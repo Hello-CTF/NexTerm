@@ -9,21 +9,22 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/Hello-CTF/NexTerm/internal/msg"
 	"github.com/Hello-CTF/NexTerm/internal/transport/base"
 	"github.com/Hello-CTF/NexTerm/internal/transport/winrm"
 	"golang.org/x/text/width"
 )
 
-var winRMBanner = []byte("[NexTerm] WinRM PowerShell 会话：命令在同一个 PowerShell 中运行，\r\n变量、函数、模块和当前目录都会保留；Ctrl+C 中断正在运行的命令。\r\n")
+var winRMBanner = []byte(msg.T("[NexTerm] WinRM PowerShell session: commands run in the same PowerShell,\r\nso variables, functions, modules, and the current directory are kept; Ctrl+C interrupts the running command.\r\n"))
 
 const (
-	winRMLineModeNotice     = "[NexTerm] WinRM 行模式：每条命令都在新的 shell 中运行。"
-	winRMFallbackNotice     = "[NexTerm] 无法启动 PowerShell 会话，已切换为行模式（每条命令在新的 shell 中运行）：%s"
-	winRMShellLimitNotice   = "[NexTerm] 远程主机的 WinRM shell 数量已达上限（MaxShellsPerUser），已切换为行模式；关闭其他 WinRM 会话后重新连接即可恢复"
-	winRMExitedNotice       = "[NexTerm] PowerShell 已退出（退出码 %d），已启动新的 PowerShell，之前的变量和函数已清空"
-	winRMInterruptNotice    = "[NexTerm] 命令没有响应 Ctrl+C，已结束并重新启动 PowerShell，之前的变量和函数已清空"
-	winRMShellLostNotice    = "[NexTerm] PowerShell 会话已中断，已启动新的 PowerShell，之前的变量和函数已清空：%s"
-	winRMCommandErrorNotice = "[NexTerm] 命令未完成：%s"
+	winRMLineModeNotice     = "[NexTerm] WinRM line mode: each command runs in a new shell."
+	winRMFallbackNotice     = "[NexTerm] Could not start a PowerShell session; switched to line mode (each command runs in a new shell): %s"
+	winRMShellLimitNotice   = "[NexTerm] The remote host has reached its WinRM shell limit (MaxShellsPerUser); switched to line mode. Close other WinRM sessions and reconnect to restore it"
+	winRMExitedNotice       = "[NexTerm] PowerShell exited (exit code %d); a new PowerShell was started and earlier variables and functions were cleared"
+	winRMInterruptNotice    = "[NexTerm] The command did not respond to Ctrl+C; PowerShell was ended and restarted, and earlier variables and functions were cleared"
+	winRMShellLostNotice    = "[NexTerm] The PowerShell session was interrupted; a new PowerShell was started and earlier variables and functions were cleared: %s"
+	winRMCommandErrorNotice = "[NexTerm] Command did not finish: %s"
 	winRMOpenTimeout        = 2 * time.Minute
 )
 

@@ -199,7 +199,7 @@ export type { RemoteHostShareIdentity };
 export const remoteHostShareApi = {
   identity: async (): Promise<RemoteHostShareIdentity> => {
     const identity = await call("host_share_identity");
-    if (identity === null) throw new Error(t("主机分享身份信息不可用"));
+    if (identity === null) throw new Error(t("Host sharing identity is unavailable"));
     return identity;
   },
 

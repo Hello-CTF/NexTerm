@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/Hello-CTF/NexTerm/internal/msg"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -15,7 +16,7 @@ var (
 	ErrDetached       = errors.New("hub channel detached")
 	ErrReplaced       = errors.New("hub channel receiver replaced")
 	ErrHubClosed      = errors.New("hub closed")
-	ErrInvalidChannel = errors.New("通道 ID 不能为空")
+	ErrInvalidChannel = msg.New("The channel ID cannot be empty")
 	ErrInvalidJSON    = errors.New("hub JSON frame is invalid")
 	ErrQueueFull      = errors.New("hub queue full")
 )

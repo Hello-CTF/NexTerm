@@ -96,10 +96,10 @@ export type ChatItem =
       risk?: string;
       commands?: string[];
       rulePattern?: string;
-      // sessionScope names what "本会话允许" covers; absent means the card
+      // sessionScope names what "Allow for this session" covers; absent means the card
       // offers no session approval (risky, production or cross-target calls).
       sessionScope?: string;
-      // permanentScope names what "永久允许" covers; absent means the card
+      // permanentScope names what "Always allow" covers; absent means the card
       // offers no permanent approval.
       permanentScope?: string;
       requestId?: string;
@@ -400,9 +400,9 @@ export function resolveInteraction(
 // Labels for an interaction another client (or the server) resolved. A confirm
 // decision keeps the source-language CONFIRM_RESOLUTION label, which the agent
 // approval view maps back to the decision.
-export const INTERACTION_HANDLED_ELSEWHERE = t("已在其他地方处理");
-const INTERACTION_ANSWERED = t("已回答");
-const INTERACTION_EXPIRED = t("等待已过期，无需再处理");
+export const INTERACTION_HANDLED_ELSEWHERE = t("Handled elsewhere");
+const INTERACTION_ANSWERED = t("Answered");
+const INTERACTION_EXPIRED = t("The wait has expired and needs no further action");
 
 function interactionResolvedLabel(role: "confirm" | "question", decision: unknown): string {
   if (decision === "expired") return INTERACTION_EXPIRED;
@@ -843,7 +843,7 @@ export function applyAiEvent(
             role: "tool",
             callId: "",
             name: "read_screen",
-            display: t("读取屏幕"),
+            display: t("Read screen"),
             summary: textOf(ev).slice(-200),
             text: textOf(ev).slice(-4000),
             ok: true,
@@ -885,28 +885,28 @@ export function applyAiEvent(
       if (attempt.kind !== "takeover") return rejected(state);
       return accepted({
         ...state,
-        status: { phase: "paused", detail: (ev.reason as string) || t("用户暂停") },
+        status: { phase: "paused", detail: (ev.reason as string) || t("Paused by user") },
       });
     case "resumed":
       if (attempt.kind !== "takeover") return rejected(state);
       return accepted({ ...state, status: null });
     case "done":
-      return accepted(settleOpenTools(finishDone(state, attempt, ev), generation, t("未返回结果"), "canceled"), "done");
+      return accepted(settleOpenTools(finishDone(state, attempt, ev), generation, t("No result returned"), "canceled"), "done");
     case "error": {
-      const message = (ev.message as string) || t("未知错误");
+      const message = (ev.message as string) || t("Unknown error");
       let next = patchAttempt(state, generation, { outcome: "error", planPending: false });
-      next = closeInteractions({ ...next, status: null }, generation, t("本次回答已出错，无需再处理"));
+      next = closeInteractions({ ...next, status: null }, generation, t("This answer ended with an error. No further action is needed."));
       next = settlePendingSteers(next, generation);
-      next = settleOpenTools(next, generation, t("回答出错而中断"), "failed");
+      next = settleOpenTools(next, generation, t("The answer was interrupted by an error"), "failed");
       next = appendOutcome(next, generation, "error", message, ev.retryable === true, ev.maxIterations === true);
       return accepted(next, "error");
     }
     case "canceled": {
-      const message = (ev.message as string) || t("已停止");
+      const message = (ev.message as string) || t("Stopped");
       let next = patchAttempt(state, generation, { outcome: "canceled", planPending: false });
-      next = closeInteractions({ ...next, status: null }, generation, t("本次回答已停止，无需再处理"));
+      next = closeInteractions({ ...next, status: null }, generation, t("This answer was stopped. No further action is needed."));
       next = settlePendingSteers(next, generation);
-      next = settleOpenTools(next, generation, t("已停止"), "canceled");
+      next = settleOpenTools(next, generation, t("Stopped"), "canceled");
       next = appendOutcome(next, generation, "canceled", message);
       return accepted(next, "canceled");
     }
@@ -922,20 +922,20 @@ function finishDone(
 ): ConversationState {
   const generation = attempt.generation;
   const raw = (ev.answer as string) || "";
-  const answer = raw || t("（无回答）");
+  const answer = raw || t("(no answer)");
   const wasPlan = attempt.planPending;
   let next = patchAttempt(state, generation, { outcome: "done", planPending: false });
-  next = closeInteractions({ ...next, status: null }, generation, t("本次回答已结束，无需再处理"));
+  next = closeInteractions({ ...next, status: null }, generation, t("This answer has finished. No further action is needed."));
   next = settlePendingSteers(next, generation);
 
   if (attempt.kind === "takeover") {
     const { id, seq } = nextId(next, "a");
     next = appendItems({ ...next, seq }, [
-      { id, attempt: generation, role: "assistant", text: t("接管结束：{answer}", { answer }) },
+      { id, attempt: generation, role: "assistant", text: t("Takeover ended: {answer}", { answer }) },
     ]);
     // Only a takeover the AI reported as done is "completed"; a reclaim, a failure or a step limit just ended.
     const completed = ev.status === undefined || ev.status === "completed";
-    return appendOutcome(next, generation, "done", completed ? t("接管已完成") : t("接管已结束"));
+    return appendOutcome(next, generation, "done", completed ? t("Takeover complete") : t("Takeover ended"));
   }
 
   const segment = finalStreamedSegment(next.items, generation);
@@ -948,7 +948,7 @@ function finishDone(
           : { ...last, text: answer }
         : item,
     );
-    return appendOutcome({ ...next, items }, generation, "done", t("回答已完成"));
+    return appendOutcome({ ...next, items }, generation, "done", t("Answer complete"));
   }
   if (!raw && segment >= 0) {
     const last = next.items[segment] as Extract<ChatItem, { role: "assistant" | "plan" }>;
@@ -958,7 +958,7 @@ function finishDone(
             index === segment ? { ...last, role: "plan" as const } : item,
           )
         : next.items;
-      return appendOutcome({ ...next, items }, generation, "done", t("回答已完成"));
+      return appendOutcome({ ...next, items }, generation, "done", t("Answer complete"));
     }
   }
   const { id, seq } = nextId(next, wasPlan ? "p" : "a");
@@ -967,7 +967,7 @@ function finishDone(
       ? { id, attempt: generation, role: "plan", text: answer }
       : { id, attempt: generation, role: "assistant", text: answer },
   ]);
-  return appendOutcome(next, generation, "done", t("回答已完成"));
+  return appendOutcome(next, generation, "done", t("Answer complete"));
 }
 
 function finalStreamedSegment(items: ChatItem[], generation: number): number {
@@ -1010,12 +1010,12 @@ export function cancelRun(
 ): ConversationState {
   const attempt = attemptOf(state, generation);
   if (!attempt || attempt.outcome) return state;
-  let next = closeInteractions({ ...state, status: null }, generation, t("本次回答已停止，无需再处理"));
+  let next = closeInteractions({ ...state, status: null }, generation, t("This answer was stopped. No further action is needed."));
   next = settlePendingSteers(next, generation);
-  next = settleOpenTools(next, generation, t("已停止"), "canceled");
+  next = settleOpenTools(next, generation, t("Stopped"), "canceled");
   if (!settle) return next;
   next = patchAttempt(next, generation, { outcome: "canceled", planPending: false });
-  return appendOutcome(next, generation, "canceled", t("已停止"));
+  return appendOutcome(next, generation, "canceled", t("Stopped"));
 }
 
 export function resetConversation(

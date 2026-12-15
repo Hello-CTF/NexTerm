@@ -4,6 +4,7 @@ import (
 	"context"
 
 	"github.com/Hello-CTF/NexTerm/internal/ids"
+	"github.com/Hello-CTF/NexTerm/internal/msg"
 	"gorm.io/gorm"
 )
 
@@ -43,7 +44,7 @@ func (s *Store) AssetTopSort(ctx context.Context, groupID *string) (int64, error
 // current project) keep their relative places, because the order is computed here from every sibling.
 func (s *Store) AssetMove(ctx context.Context, id string, groupID *string, beforeID string) (AssetRow, error) {
 	if beforeID == id {
-		return AssetRow{}, badParam(errString("资产不能排在自己前面"))
+		return AssetRow{}, badParam(errString(msg.T("An asset cannot be placed before itself")))
 	}
 	var moved AssetRow
 	err := s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
@@ -52,7 +53,7 @@ func (s *Store) AssetMove(ctx context.Context, id string, groupID *string, befor
 			return err
 		}
 		if current.Builtin || current.Kind == AssetKindDevice {
-			return badParam(errString("该资产不能调整顺序"))
+			return badParam(errString(msg.T("This asset cannot be reordered")))
 		}
 		if groupID != nil {
 			if _, err := s.groupReference(ctx, tx, *groupID); err != nil {
@@ -73,7 +74,7 @@ func (s *Store) AssetMove(ctx context.Context, id string, groupID *string, befor
 				}
 			}
 			if position < 0 {
-				return badParam(errString("目标位置已变化，请刷新后重试"))
+				return badParam(errString(msg.T("The target position has changed; refresh and try again")))
 			}
 		}
 		ordered := make([]AssetRow, 0, len(siblings)+1)
@@ -114,7 +115,7 @@ func (s *Store) AssetMove(ctx context.Context, id string, groupID *string, befor
 // beforeID is empty, and renumbers that order. Changing the parent stays with GroupUpdate.
 func (s *Store) GroupMove(ctx context.Context, id string, beforeID string) (AssetGroupRow, error) {
 	if beforeID == id {
-		return AssetGroupRow{}, badParam(errString("分组不能排在自己前面"))
+		return AssetGroupRow{}, badParam(errString(msg.T("A group cannot be placed before itself")))
 	}
 	err := s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		group := s.q.AssetGroupRow
@@ -123,7 +124,7 @@ func (s *Store) GroupMove(ctx context.Context, id string, beforeID string) (Asse
 			Where(ownerConditions(ctx, group.TableName())...).
 			First()
 		if isNoRows(err) {
-			return notFound("分组")
+			return notFound(msg.T("Group"))
 		}
 		if err != nil {
 			return err
@@ -148,7 +149,7 @@ func (s *Store) GroupMove(ctx context.Context, id string, beforeID string) (Asse
 				}
 			}
 			if position < 0 {
-				return badParam(errString("目标位置已变化，请刷新后重试"))
+				return badParam(errString(msg.T("The target position has changed; refresh and try again")))
 			}
 		}
 		ordered := make([]AssetGroupRow, 0, len(siblings)+1)

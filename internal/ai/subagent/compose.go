@@ -5,6 +5,7 @@ import (
 	"errors"
 
 	"github.com/Hello-CTF/NexTerm/internal/ai/profiles"
+	"github.com/Hello-CTF/NexTerm/internal/msg"
 	"github.com/cloudwego/eino/components/model"
 )
 
@@ -16,7 +17,7 @@ func NewProfileModelFactory(manager *profiles.Manager) ModelFactory {
 		if _, ok, err := manager.ActiveProfile(ctx); err != nil {
 			return nil, err
 		} else if !ok {
-			return nil, errors.New("未配置活动 AI 模型")
+			return nil, msg.New("No active AI model configured")
 		}
 		client, err := manager.ActiveClient(ctx)
 		if err != nil {

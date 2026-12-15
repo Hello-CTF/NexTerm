@@ -10,6 +10,7 @@ import (
 	"github.com/Hello-CTF/NexTerm/internal/ai/agent"
 	"github.com/Hello-CTF/NexTerm/internal/ai/guard"
 	"github.com/Hello-CTF/NexTerm/internal/ids"
+	"github.com/Hello-CTF/NexTerm/internal/msg"
 	"github.com/cloudwego/eino/adk"
 )
 
@@ -119,7 +120,7 @@ func (m *Manager) enterOwned(ctx context.Context, tabID string) (*ownership, err
 	m.mu.Lock()
 	if m.closed {
 		m.mu.Unlock()
-		return nil, errors.New("接管服务已关闭")
+		return nil, msg.New("The takeover service is closed")
 	}
 	previous := m.owners[tabID]
 	ownerID := requestOwnerID(ctx)
@@ -133,7 +134,7 @@ func (m *Manager) enterOwned(ctx context.Context, tabID string) (*ownership, err
 	m.mu.Unlock()
 	if previous != nil {
 		for _, state := range m.statesForOwner(previous) {
-			m.cancelState(state, "新的接管")
+			m.cancelState(state, msg.T("New takeover"))
 		}
 		previous.cancel()
 	}
@@ -147,7 +148,7 @@ func (m *Manager) reserveJob(owner *ownership, jobID string) error {
 		return ErrStaleOwnership
 	}
 	if _, exists := m.reservedJobs[jobID]; m.jobs[jobID] != nil || exists {
-		return errors.New("接管 job ID 重复")
+		return msg.New("The takeover job ID is duplicated")
 	}
 	if owner.jobID != "" {
 		return ErrOwnershipActive
@@ -173,16 +174,16 @@ func (m *Manager) releaseJob(owner *ownership, jobID string) {
 
 func (m *Manager) Run(ctx context.Context, args RunArgs, factory agent.StreamFactory) (RunResponse, error) {
 	if factory == nil || m.deps.Model == nil || m.deps.Snapshot == nil || m.deps.WriteAI == nil {
-		return RunResponse{}, errors.New("接管 Eino ChatModel、终端或事件流未配置")
+		return RunResponse{}, msg.New("Takeover: Eino ChatModel, terminal or event stream is not configured")
 	}
 	if args.TabID == "" || strings.TrimSpace(args.Instruction) == "" {
-		return RunResponse{}, errors.New("tabId 和 instruction 不能为空")
+		return RunResponse{}, msg.New("tabId and instruction cannot be empty")
 	}
 	if args.MaxSteps == 0 {
 		args.MaxSteps = 30
 	}
 	if args.MaxSteps < 1 || args.MaxSteps > 100 {
-		return RunResponse{}, errors.New("maxSteps 必须在 1-100 之间")
+		return RunResponse{}, msg.New("maxSteps must be between 1 and 100")
 	}
 	var owner *ownership
 	var err error
@@ -196,7 +197,7 @@ func (m *Manager) Run(ctx context.Context, args RunArgs, factory agent.StreamFac
 	}
 	jobID := m.deps.NewID()
 	if strings.TrimSpace(jobID) == "" {
-		return RunResponse{}, errors.New("接管 job ID 为空")
+		return RunResponse{}, msg.New("The takeover job ID is empty")
 	}
 	if err := m.reserveJob(owner, jobID); err != nil {
 		return RunResponse{}, err
@@ -214,7 +215,7 @@ func (m *Manager) Run(ctx context.Context, args RunArgs, factory agent.StreamFac
 		m.releaseJob(owner, jobID)
 		cancel()
 		forceCancel()
-		return RunResponse{}, errors.New("接管事件流为空")
+		return RunResponse{}, msg.New("The takeover event stream is empty")
 	}
 	assetID := ""
 	if m.deps.TabAsset != nil {
@@ -262,7 +263,7 @@ func (m *Manager) Cancel(jobID string) error {
 	if state == nil {
 		return ErrNotFound
 	}
-	m.cancelState(state, "用户取消")
+	m.cancelState(state, msg.T("Canceled by user"))
 	return nil
 }
 
@@ -325,7 +326,7 @@ func (m *Manager) pauseWatchdog(state *runState) {
 	stuck := state.userPaused && !state.pauseReady
 	state.pendingMu.Unlock()
 	if stuck {
-		m.completeLocked(state, runResult{err: errors.New("暂停超时：模型未在安全点内响应，任务已停止")})
+		m.completeLocked(state, runResult{err: msg.New("Pause timed out: the model did not respond within a safe point, and the task was stopped")})
 	}
 }
 
@@ -371,10 +372,10 @@ type ResumeArgs struct {
 
 func (m *Manager) Resume(ctx context.Context, args ResumeArgs, factory agent.StreamFactory) (RunResponse, error) {
 	if factory == nil || m.deps.Model == nil || m.deps.Snapshot == nil || m.deps.WriteAI == nil {
-		return RunResponse{}, errors.New("接管 Eino ChatModel、终端或事件流未配置")
+		return RunResponse{}, msg.New("Takeover: Eino ChatModel, terminal or event stream is not configured")
 	}
 	if args.TabID == "" || args.Token == "" || args.JobID == "" {
-		return RunResponse{}, errors.New("tabId、token 和 jobId 不能为空")
+		return RunResponse{}, msg.New("tabId, token and jobId cannot be empty")
 	}
 	owner, err := m.authorizeOwnership(ctx, args.TabID, args.Token)
 	if err != nil {
@@ -416,7 +417,7 @@ func (m *Manager) resumePaused(ctx context.Context, owner *ownership, state *run
 		if err != nil {
 			return RunResponse{}, err
 		}
-		return RunResponse{}, errors.New("接管事件流为空")
+		return RunResponse{}, msg.New("The takeover event stream is empty")
 	}
 	m.mu.Lock()
 	current := !m.closed && m.owners[args.TabID] == owner && m.jobs[state.id] == state
@@ -517,7 +518,7 @@ func (m *Manager) recoverJob(ctx context.Context, owner *ownership, args ResumeA
 	}
 	if stream == nil {
 		m.releaseJob(owner, args.JobID)
-		return RunResponse{}, errors.New("接管事件流为空")
+		return RunResponse{}, msg.New("The takeover event stream is empty")
 	}
 	jobContext, cancel := linkedRequestContext(ctx, owner.ctx)
 	deliveryContext, forceCancel := context.WithCancel(context.WithoutCancel(jobContext))
@@ -629,7 +630,7 @@ func (m *Manager) Exit(ctx context.Context, tabID, token, reason string) error {
 	delete(m.owners, tabID)
 	m.mu.Unlock()
 	if reason == "" {
-		reason = "用户退出"
+		reason = msg.T("Exited by user")
 	}
 	for _, state := range m.statesForOwner(owner) {
 		m.cancelState(state, reason)
@@ -651,7 +652,7 @@ func (m *Manager) statesForOwner(owner *ownership) []*runState {
 }
 
 func (m *Manager) Preempt(tabID string) {
-	m.preemptOwnership(tabID, "用户夺回")
+	m.preemptOwnership(tabID, msg.T("Taken back by user"))
 }
 
 func (m *Manager) preemptOwnership(tabID, reason string) {

@@ -9,6 +9,7 @@ import (
 	"errors"
 
 	"github.com/Hello-CTF/NexTerm/internal/ipc"
+	"github.com/Hello-CTF/NexTerm/internal/msg"
 )
 
 const CommandRepairUndecryptable = "sync_repair_undecryptable"
@@ -42,7 +43,7 @@ func syncCompareToken(session *remoteSession, optIn kindOptIn) string {
 }
 
 func repairStale() error {
-	return ipc.NewError(ipc.CodeForbidden, "本机或服务端数据已变化，请刷新对比结果后重新确认")
+	return ipc.NewError(ipc.CodeForbidden, msg.T("The local or server data has changed. Refresh the comparison and confirm again."))
 }
 
 // RepairUndecryptable is called only after a desktop user confirms one compare row. It rechecks
@@ -53,13 +54,13 @@ func (s *Service) RepairUndecryptable(ctx context.Context, request RepairUndecry
 	}
 	if !validObjectID(request.ID) || request.RemoteSeq <= 0 || len(request.RemoteBlobHash) != 64 ||
 		(request.Action != "restore-local" && request.Action != "clear-cloud") {
-		return RepairUndecryptableResult{}, ipc.NewError(ipc.CodeBadParam, "修复参数不合法，请刷新对比结果")
+		return RepairUndecryptableResult{}, ipc.NewError(ipc.CodeBadParam, msg.T("The repair parameters are invalid; refresh the comparison result"))
 	}
 	if request.Action == "restore-local" && (request.LocalKind == "" || len(request.LocalPayloadHash) != 64) {
-		return RepairUndecryptableResult{}, ipc.NewError(ipc.CodeBadParam, "本机副本校验信息不完整")
+		return RepairUndecryptableResult{}, ipc.NewError(ipc.CodeBadParam, msg.T("The checksum information of the local copy is incomplete"))
 	}
 	if request.Action == "clear-cloud" && (request.LocalKind != "" || request.LocalPayloadHash != "") {
-		return RepairUndecryptableResult{}, ipc.NewError(ipc.CodeBadParam, "清除服务端副本时不能提供本机副本")
+		return RepairUndecryptableResult{}, ipc.NewError(ipc.CodeBadParam, msg.T("A local copy cannot be provided when clearing the server copy"))
 	}
 
 	// Sync rounds and link writes run under engine.opMu, so holding it keeps
@@ -72,7 +73,7 @@ func (s *Service) RepairUndecryptable(ctx context.Context, request RepairUndecry
 		return RepairUndecryptableResult{}, err
 	}
 	if secret.URL == "" || secret.Username == "" || secret.Password == "" {
-		return RepairUndecryptableResult{}, ipc.NewError(ipc.CodeBadParam, "同步链接需要同时配置 URL、用户名和口令")
+		return RepairUndecryptableResult{}, ipc.NewError(ipc.CodeBadParam, msg.T("A sync link requires the URL, username and passphrase to be configured together"))
 	}
 	session, err := s.engine.ensureSession(ctx, remoteConfigFromSecret(secret))
 	if err != nil {
@@ -122,7 +123,7 @@ func (s *Service) RepairUndecryptable(ctx context.Context, request RepairUndecry
 		return RepairUndecryptableResult{}, repairStale()
 	}
 	if _, _, err := tryOpenObject(session.dek, pullResponse.Objects[0].Blob, request.ID); err == nil {
-		return RepairUndecryptableResult{}, ipc.NewError(ipc.CodeForbidden, "服务端数据现在可以读取，请刷新对比结果")
+		return RepairUndecryptableResult{}, ipc.NewError(ipc.CodeForbidden, msg.T("The server data can now be read. Refresh the comparison."))
 	}
 
 	// Read local data after checking the cloud. Clearing must search every
@@ -156,7 +157,7 @@ func (s *Service) RepairUndecryptable(ctx context.Context, request RepairUndecry
 			return RepairUndecryptableResult{}, err
 		}
 		if response.Applied != 1 {
-			return RepairUndecryptableResult{}, ipc.NewError(ipc.CodeForbidden, "服务端未确认修复，请刷新对比结果")
+			return RepairUndecryptableResult{}, ipc.NewError(ipc.CodeForbidden, msg.T("The server did not confirm the repair. Refresh the comparison."))
 		}
 		return RepairUndecryptableResult{Repaired: true}, nil
 	}
@@ -186,7 +187,7 @@ func (s *Service) RepairUndecryptable(ctx context.Context, request RepairUndecry
 		return RepairUndecryptableResult{}, err
 	}
 	if !response.Deleted {
-		return RepairUndecryptableResult{}, ipc.NewError(ipc.CodeForbidden, "服务端未确认清除，请刷新对比结果")
+		return RepairUndecryptableResult{}, ipc.NewError(ipc.CodeForbidden, msg.T("The server did not confirm the clear. Refresh the comparison."))
 	}
 	return RepairUndecryptableResult{Repaired: true}, nil
 }

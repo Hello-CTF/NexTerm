@@ -8,6 +8,7 @@ import (
 	"sort"
 
 	"github.com/Hello-CTF/NexTerm/internal/ipc"
+	"github.com/Hello-CTF/NexTerm/internal/msg"
 )
 
 const CommandCompare = "sync_compare"
@@ -92,7 +93,7 @@ func transcriptDisplayName(_ string, plaintext []byte) string {
 		AssetName string `json:"assetName"`
 	}
 	if err := json.Unmarshal(plaintext, &payload); err == nil && payload.AssetName != "" {
-		return payload.AssetName + " 的会话记录"
+		return payload.AssetName + msg.T(" session recording")
 	}
 	return ""
 }
@@ -102,7 +103,7 @@ func snippetStepsDisplayName(_ string, plaintext []byte) string {
 		SnippetID string `json:"snippetId"`
 	}
 	if err := json.Unmarshal(plaintext, &payload); err == nil && payload.SnippetID != "" {
-		return "片段步骤 " + payload.SnippetID
+		return msg.T("Snippet step ") + payload.SnippetID
 	}
 	return ""
 }
@@ -274,7 +275,7 @@ func (s *Service) Compare(ctx context.Context) (CompareResult, error) {
 		return CompareResult{}, err
 	}
 	if secret.URL == "" || secret.Username == "" || secret.Password == "" {
-		return CompareResult{}, ipc.NewError(ipc.CodeBadParam, "同步链接需要同时配置 URL、用户名和口令")
+		return CompareResult{}, ipc.NewError(ipc.CodeBadParam, msg.T("A sync link requires the URL, username and passphrase to be configured together"))
 	}
 	config := remoteConfigFromSecret(secret)
 	for attempt := 0; ; attempt++ {
@@ -321,7 +322,7 @@ func (s *Service) compareWithSession(ctx context.Context, session *remoteSession
 		return CompareResult{}, err
 	}
 	if missed > 0 {
-		report.warnf("%d 个服务端条目未能拉取（超出单页上限），对比结果不包含这些条目", missed)
+		report.warnf(msg.T("%d server entries could not be fetched (over the single-page limit); the comparison does not include them"), missed)
 	}
 	// buildCompareRows shrinks remote/undecryptable as it matches, so the cloud object count must be taken first.
 	remoteCount := len(remote) + len(undecryptable)

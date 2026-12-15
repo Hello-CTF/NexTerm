@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/Hello-CTF/NexTerm/internal/ipc"
+	"github.com/Hello-CTF/NexTerm/internal/msg"
 	"github.com/Hello-CTF/NexTerm/internal/session"
 )
 
@@ -26,7 +27,7 @@ func NewDeviceTerminalHolder(sessions *session.Manager) *DeviceTerminalHolder {
 // watcher are gone; a tab a browser already had open is only unpinned.
 func (h *DeviceTerminalHolder) HoldDeviceTerminal(ctx context.Context, userID, deviceID, name, durableID string) (func(), error) {
 	if userID == "" || deviceID == "" || durableID == "" {
-		return nil, ipc.BadParam(errors.New("设备终端参数不完整"))
+		return nil, ipc.BadParam(msg.New("Device terminal parameters are incomplete"))
 	}
 	// A viewer leaving does not abort an attach other viewers wait for, but the attach still ends by the caller's
 	// deadline: a device that stops answering must not stall every later attach of the terminal, which the server

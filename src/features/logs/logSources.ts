@@ -3,10 +3,10 @@ import type { LogTailSourceKind } from "../../ipc/logTailApi";
 import { t } from "../../i18n";
 
 export const SOURCE_KIND_LABELS: Record<LogTailSourceKind, string> = {
-  file: t("文件"),
+  file: t("Files"),
   journal: "journalctl",
-  docker: t("Docker 容器"),
-  winevent: t("Windows 事件日志"),
+  docker: t("Docker containers"),
+  winevent: t("Windows event log"),
 };
 
 export const SOURCE_PLACEHOLDERS: Record<LogTailSourceKind, string> = {

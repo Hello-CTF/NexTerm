@@ -6,6 +6,7 @@ import (
 
 	"github.com/Hello-CTF/NexTerm/internal/ids"
 	"github.com/Hello-CTF/NexTerm/internal/ipc"
+	"github.com/Hello-CTF/NexTerm/internal/msg"
 	"github.com/Hello-CTF/NexTerm/internal/store/model"
 	"gorm.io/gorm"
 )
@@ -72,7 +73,7 @@ func (s *Store) RunGet(ctx context.Context, id string) (RunRow, error) {
 		Where(s.aiHistoryOwnerConditions(ctx, run.TableName())...).
 		First()
 	if isNoRows(err) {
-		return RunRow{}, notFound("AI 运行")
+		return RunRow{}, notFound(msg.T("AI run"))
 	}
 	if err != nil {
 		return RunRow{}, dbError(err)
@@ -131,14 +132,14 @@ func (s *Store) RunAppendEvent(ctx context.Context, runID, eventType string, pay
 			return dbError(err)
 		}
 		if info.RowsAffected == 0 {
-			return notFound("AI 运行")
+			return notFound(msg.T("AI run"))
 		}
 		row, err := s.queryOn(tx, run.WithContext(ctx)).
 			Where(run.ID.Eq(runID)).
 			Where(s.aiHistoryOwnerConditions(ctx, run.TableName())...).
 			First()
 		if isNoRows(err) {
-			return notFound("AI 运行")
+			return notFound(msg.T("AI run"))
 		}
 		if err != nil {
 			return dbError(err)
@@ -245,7 +246,7 @@ func (s *Store) RunUpdateStatus(ctx context.Context, runID, status string) error
 		return dbError(err)
 	}
 	if info.RowsAffected == 0 {
-		return notFound("AI 运行")
+		return notFound(msg.T("AI run"))
 	}
 	return nil
 }

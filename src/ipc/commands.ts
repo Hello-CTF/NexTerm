@@ -228,7 +228,7 @@ async function callWeb<T>(cmd: string, args?: Record<string, unknown>): Promise<
   const startedEpoch = currentAuthSessionEpoch();
   const ensureCurrent = () => {
     if (currentAuthSessionEpoch() !== startedEpoch) {
-      throw { code: "account_changed", message: t("账号已切换，旧请求已取消") } satisfies AppError;
+      throw { code: "account_changed", message: t("The account was switched and the old request was canceled") } satisfies AppError;
     }
   };
   const { channel, clientId: stableClientId, ...requestBody } = args ?? {};
@@ -264,12 +264,12 @@ async function callWeb<T>(cmd: string, args?: Record<string, unknown>): Promise<
   } catch {
     throw {
       code: "internal",
-      message: t("服务未返回有效结果，请稍后重试；若持续出现，请检查服务版本或网络代理"),
+      message: t("The service did not return a valid result. Try again later. If this keeps happening, check the service version or network proxy."),
       detail: { httpStatus: res.status, body: text.slice(0, 200) },
     } satisfies AppError;
   }
   if (!body || body.ok !== true) {
-    throw (body?.error ?? { code: "internal", message: t("服务未返回有效结果，请稍后重试"), detail: { httpStatus: res.status } }) as AppError;
+    throw (body?.error ?? { code: "internal", message: t("The service did not return a valid result. Try again later."), detail: { httpStatus: res.status } }) as AppError;
   }
   return body.data as T;
 }
@@ -941,17 +941,19 @@ export interface AssetSearchResponse {
   truncated: boolean;
 }
 
-// The built-in local asset is stored under its Chinese default name (store.BuiltinLocalAssetName). Until the user
-// renames it, it shows in the interface language, and saving it unchanged keeps the stored name.
-const BUILTIN_LOCAL_ASSET_NAME = "当前设备";
+// The built-in local asset is stored under its default name (store.BuiltinLocalAssetName, "This device"; installs
+// from before English became the source language stored "当前设备"). Until the user renames it, it shows in the
+// interface language, and saving it unchanged keeps the default name.
+const BUILTIN_LOCAL_ASSET_NAME = "This device";
+const BUILTIN_LOCAL_ASSET_NAMES = new Set([BUILTIN_LOCAL_ASSET_NAME, "当前设备"]);
 const BUILTIN_LOCAL_ASSET_ID = "01J0NEXTERMLOCALDEVICE0001";
 
 function shownAsset(asset: Asset): Asset {
-  return asset?.builtin && asset.name === BUILTIN_LOCAL_ASSET_NAME ? { ...asset, name: t("当前设备") } : asset;
+  return asset?.builtin && BUILTIN_LOCAL_ASSET_NAMES.has(asset.name) ? { ...asset, name: t("This device") } : asset;
 }
 
 function storedAssetPatch<T extends Record<string, unknown>>(args: T): T {
-  const unchanged = args.id === BUILTIN_LOCAL_ASSET_ID && args.name === t("当前设备") && args.name !== BUILTIN_LOCAL_ASSET_NAME;
+  const unchanged = args.id === BUILTIN_LOCAL_ASSET_ID && args.name === t("This device") && args.name !== BUILTIN_LOCAL_ASSET_NAME;
   return unchanged ? { ...args, name: BUILTIN_LOCAL_ASSET_NAME } : args;
 }
 

@@ -24,25 +24,25 @@ function toast(kind: "info" | "success" | "error", text: string) {
 export async function rerunCommandBlock(tabId: string, block: CommandBlock): Promise<boolean> {
   const command = block.command;
   if (!command.trim()) {
-    toast("info", t("该块没有可重新运行的命令"));
+    toast("info", t("This block has no command to rerun"));
     return false;
   }
   const risk = insertRisk(command);
   if (risk !== "none") {
     const ok = await ask(
       risk === "execute"
-        ? t("命令包含回车或换行，重新运行时会逐行提交执行：\n{command}\n\n仍要重新运行吗？", { command })
-        : t("命令包含终端控制字符，可能执行 shell 代码、中断前台进程或改变终端状态：\n{command}\n\n仍要重新运行吗？", { command }),
+        ? t("The command contains carriage returns or line breaks and will be submitted line by line when rerun:\n{command}\n\nRerun anyway?", { command })
+        : t("The command contains terminal control characters that may run shell code, interrupt the foreground process or change the terminal state:\n{command}\n\nRerun anyway?", { command }),
       { kind: "warning" },
     );
     if (!ok) return false;
   }
   try {
     await terminalApi.write(tabId, new TextEncoder().encode(command + "\r"));
-    toast("success", t("已重新运行块 #{index}", { index: block.index }));
+    toast("success", t("Reran block #{index}", { index: block.index }));
     return true;
   } catch (e) {
-    toast("error", t("重新运行失败：{value}", { value: describeError(e) }));
+    toast("error", t("Rerun failed: {value}", { value: describeError(e) }));
     return false;
   }
 }
@@ -50,19 +50,19 @@ export async function rerunCommandBlock(tabId: string, block: CommandBlock): Pro
 // saveCommandBlockAsSnippet stores the block's command as a single-command snippet after asking for a name.
 export async function saveCommandBlockAsSnippet(block: CommandBlock, queryClient?: QueryClient): Promise<boolean> {
   if (!block.command.trim()) {
-    toast("info", t("该块没有可保存的命令"));
+    toast("info", t("This block has no command to save"));
     return false;
   }
-  const name = await promptText(t("片段名称"), Array.from(block.command.trim()).slice(0, SNIPPET_NAME_LIMIT).join(""));
+  const name = await promptText(t("Snippet name"), Array.from(block.command.trim()).slice(0, SNIPPET_NAME_LIMIT).join(""));
   const trimmed = name?.trim();
   if (!trimmed) return false;
   try {
     await assetApi.snippetCreate(trimmed, block.command);
     void queryClient?.invalidateQueries({ queryKey: ["snippets"] });
-    toast("success", t("已保存片段「{trimmed}」", { trimmed }));
+    toast("success", t("Saved snippet \"{trimmed}\"", { trimmed }));
     return true;
   } catch (e) {
-    toast("error", t("保存片段失败：{value}", { value: describeError(e) }));
+    toast("error", t("Failed to save snippet: {value}", { value: describeError(e) }));
     return false;
   }
 }
@@ -71,7 +71,7 @@ export async function saveCommandBlockAsSnippet(block: CommandBlock, queryClient
 // The output travels as a data reference, never as part of the user's message.
 export function explainCommandBlock(block: CommandBlock, text: string, sourceLabel: string): boolean {
   if (!text) {
-    toast("info", t("块 #{index} 的输出已滚出缓冲，无法解释", { index: block.index }));
+    toast("info", t("Block #{index} output has scrolled out of the buffer and cannot be explained", { index: block.index }));
     return false;
   }
   const id = `block:${Math.random().toString(36).slice(2)}${Date.now().toString(36)}`;
@@ -81,7 +81,7 @@ export function explainCommandBlock(block: CommandBlock, text: string, sourceLab
   ui.queueAiRef({
     kind: "text",
     id,
-    label: t("命令块 #{index} · {command}", { index: block.index, command }),
+    label: t("Command block #{index} · {command}", { index: block.index, command }),
     detail: singleLine(sourceLabel),
     refId: id,
     text: clipped,

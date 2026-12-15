@@ -4,12 +4,12 @@ package production
 
 import (
 	"context"
-	"fmt"
 	"os"
 	"os/exec"
 	"strings"
 
 	"github.com/Hello-CTF/NexTerm/internal/ipc"
+	"github.com/Hello-CTF/NexTerm/internal/msg"
 )
 
 // setClipboardPNG hands the image to the pasteboard through AppleScript, which reads it from a
@@ -17,16 +17,16 @@ import (
 func setClipboardPNG(ctx context.Context, data []byte) error {
 	file, err := os.CreateTemp("", "nexterm-clipboard-*.png")
 	if err != nil {
-		return ipc.WrapError(ipc.CodeIO, "无法暂存剪贴板图片: "+err.Error(), err)
+		return ipc.WrapError(ipc.CodeIO, msg.T("Could not stage the clipboard image: ")+err.Error(), err)
 	}
 	path := file.Name()
 	defer os.Remove(path)
 	if _, err := file.Write(data); err != nil {
 		file.Close()
-		return ipc.WrapError(ipc.CodeIO, "无法暂存剪贴板图片: "+err.Error(), err)
+		return ipc.WrapError(ipc.CodeIO, msg.T("Could not stage the clipboard image: ")+err.Error(), err)
 	}
 	if err := file.Close(); err != nil {
-		return ipc.WrapError(ipc.CodeIO, "无法暂存剪贴板图片: "+err.Error(), err)
+		return ipc.WrapError(ipc.CodeIO, msg.T("Could not stage the clipboard image: ")+err.Error(), err)
 	}
 	cmd := exec.CommandContext(ctx, "/usr/bin/osascript",
 		"-e", "on run argv",
@@ -38,7 +38,7 @@ func setClipboardPNG(ctx context.Context, data []byte) error {
 		if detail == "" {
 			detail = err.Error()
 		}
-		return ipc.WrapError(ipc.CodeIO, fmt.Sprintf("图片未能写入系统剪贴板: %s", detail), err)
+		return ipc.WrapError(ipc.CodeIO, msg.Sprintf("The image could not be written to the system clipboard: %s", detail), err)
 	}
 	return nil
 }

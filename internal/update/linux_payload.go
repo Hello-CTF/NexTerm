@@ -4,6 +4,7 @@ import (
 	"archive/tar"
 	"context"
 	"errors"
+	"github.com/Hello-CTF/NexTerm/internal/msg"
 	"io"
 	"os"
 	"path/filepath"
@@ -11,7 +12,7 @@ import (
 )
 
 // errPayloadMissingExecutable lets callers name the archive that lacked the executable.
-var errPayloadMissingExecutable = errors.New("更新包中没有 nexterm-desktop")
+var errPayloadMissingExecutable = msg.New("The update package does not contain nexterm-desktop")
 
 // installLinuxPayload stages the executable beside the current one and renames
 // it into place, so a failed or canceled update leaves the old binary intact.
@@ -39,13 +40,13 @@ func installLinuxPayload(ctx context.Context, reader *tar.Reader, executable str
 			continue
 		}
 		if header.Typeflag != tar.TypeReg {
-			return errors.New("更新包中的 nexterm-desktop 不是普通文件")
+			return msg.New("nexterm-desktop in the update package is not a regular file")
 		}
 		if header.Size < 0 || header.Size > 1<<30 {
-			return errors.New("更新包文件路径或大小无效")
+			return msg.New("The update package has an invalid file path or size")
 		}
 		if found {
-			return errors.New("更新包包含重复文件")
+			return msg.New("The update package contains duplicate files")
 		}
 		output, err := os.OpenFile(staged, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0755)
 		if err != nil {

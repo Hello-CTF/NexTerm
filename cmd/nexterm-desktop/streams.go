@@ -12,6 +12,7 @@ import (
 
 	"github.com/Hello-CTF/NexTerm/internal/diagcapture"
 	"github.com/Hello-CTF/NexTerm/internal/ipc"
+	"github.com/Hello-CTF/NexTerm/internal/msg"
 	"github.com/wailsapp/wails/v3/pkg/application"
 )
 
@@ -88,7 +89,7 @@ func (f *desktopStreamFactory) open(ctx context.Context, channel ipc.ChannelRef)
 		return nil, err
 	}
 	if channel.ID == "" {
-		return nil, ipc.BadParam(errors.New("通道 ID 不能为空"))
+		return nil, ipc.BadParam(msg.New("The channel ID cannot be empty"))
 	}
 	f.mu.Lock()
 	defer f.mu.Unlock()

@@ -30,9 +30,9 @@ export function hostKeyQuestion(detail: HostKeyDetail | undefined): string {
       .map((known) => known.fingerprint)
       .filter((fingerprint): fingerprint is string => Boolean(fingerprint))
       .join("、");
-    return t("主机 {host}:{port} 的密钥已变更\n原指纹（SHA-256）：{previous}\n新指纹（SHA-256）：{fingerprint}\n主机密钥类型：{keyType}\n仅在确认服务器更换过密钥时继续，否则可能连到冒充的主机。\n信任新指纹并继续？", { host: detail.host, port: detail.port, previous, fingerprint: detail.fingerprint, keyType: detail.keyType });
+    return t("The key of host {host}:{port} has changed\nPrevious fingerprint (SHA-256): {previous}\nNew fingerprint (SHA-256): {fingerprint}\nHost key type: {keyType}\nContinue only if you know the server's key was replaced; otherwise you may be connecting to an impostor.\nTrust the new fingerprint and continue?", { host: detail.host, port: detail.port, previous, fingerprint: detail.fingerprint, keyType: detail.keyType });
   }
-  return t("首次连接 {host}:{port}\n主机密钥类型：{keyType}\n指纹（SHA-256）：{fingerprint}\n信任并继续？之后会自动核对指纹。", { host: detail?.host, port: detail?.port, keyType: detail?.keyType, fingerprint: detail?.fingerprint });
+  return t("First connection to {host}:{port}\nHost key type: {keyType}\nFingerprint (SHA-256): {fingerprint}\nTrust and continue? The fingerprint will be checked automatically afterward.", { host: detail?.host, port: detail?.port, keyType: detail?.keyType, fingerprint: detail?.fingerprint });
 }
 
 const inflightConfirms = new Map<string, Promise<boolean>>();
@@ -42,7 +42,7 @@ export function confirmHostKey(detail: HostKeyDetail | undefined): Promise<boole
   const existing = inflightConfirms.get(key);
   if (existing) return existing;
   const promise = ask(hostKeyQuestion(detail), {
-    title: detail?.changed ? t("主机密钥变更警告") : t("确认主机指纹"),
+    title: detail?.changed ? t("Host key change warning") : t("Confirm host fingerprint"),
     kind: "warning",
   }).finally(() => {
     inflightConfirms.delete(key);
@@ -53,7 +53,7 @@ export function confirmHostKey(detail: HostKeyDetail | undefined): Promise<boole
 
 function ensureCurrent(isCurrent?: () => boolean): void {
   if (isCurrent && !isCurrent()) {
-    throw { code: "account_changed", message: t("账号已切换，旧连接已取消") };
+    throw { code: "account_changed", message: t("The account was switched and the old connection was canceled") };
   }
 }
 
@@ -88,8 +88,8 @@ export async function connectWithHostKeyConfirm<T>(connect: () => Promise<T>, is
         throw {
           ...retryPending,
           message: detail?.changed
-            ? t("主机密钥确认后仍发生变更：{host}:{port}，原指纹 {previous}，当前指纹 {fingerprint}。请核对主机后重试。", { host: detail.host, port: detail.port, previous, fingerprint: detail.fingerprint })
-            : t("主机密钥确认后仍待验证：{host}:{port}，当前指纹 {fingerprint}。请核对主机后重试。", { host: detail?.host, port: detail?.port, fingerprint: detail?.fingerprint }),
+            ? t("The host key changed again after confirmation: {host}:{port}, previous fingerprint {previous}, current fingerprint {fingerprint}. Verify the host and try again.", { host: detail.host, port: detail.port, previous, fingerprint: detail.fingerprint })
+            : t("The host key is still pending verification after confirmation: {host}:{port}, current fingerprint {fingerprint}. Verify the host and try again.", { host: detail?.host, port: detail?.port, fingerprint: detail?.fingerprint }),
         };
       }
       throw retryError;

@@ -3,6 +3,7 @@ package base
 import (
 	"context"
 	"errors"
+	"github.com/Hello-CTF/NexTerm/internal/msg"
 	"io"
 	"io/fs"
 	"time"
@@ -60,7 +61,7 @@ const (
 var ErrNoMedia = errors.New("filesystem media not ready")
 
 // ErrTransferTooLarge reports that a transfer would write more than its byte budget (TransferOptions.MaxBytes).
-var ErrTransferTooLarge = errors.New("文件超过服务端允许的大小上限，传输已中止")
+var ErrTransferTooLarge = msg.New("The file exceeds the server's size limit; the transfer was stopped")
 
 type FileRoot struct {
 	Path  string `json:"path"`

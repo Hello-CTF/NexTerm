@@ -3,7 +3,6 @@ package agent
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"log/slog"
 	"strings"
@@ -12,6 +11,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/Hello-CTF/NexTerm/internal/ai/privacy"
+	"github.com/Hello-CTF/NexTerm/internal/msg"
 	"github.com/Hello-CTF/NexTerm/internal/store"
 	"github.com/Hello-CTF/NexTerm/internal/textclip"
 	"github.com/cloudwego/eino/components/model"
@@ -36,11 +36,11 @@ type MessageDTO struct {
 	CreatedAt      int64  `json:"createdAt"`
 }
 
-// stripReferencePrefix drops the "[引用]" list the chat composer puts before
+// stripReferencePrefix drops the "[Reference]" list the chat composer puts before
 // a message with @ references, so a title describes what the user asked.
 func stripReferencePrefix(message string) string {
 	lines := strings.Split(message, "\n")
-	if len(lines) < 3 || lines[0] != "[引用]" {
+	if len(lines) < 3 || lines[0] != "[Reference]" {
 		return message
 	}
 	index := 1
@@ -66,7 +66,7 @@ func AutoTitle(message string) string {
 		return textclip.Runes(line, 24) + "…"
 	}
 	if line == "" {
-		return "新对话"
+		return msg.T("New conversation")
 	}
 	return line
 }
@@ -185,7 +185,7 @@ func generateTitle(ctx context.Context, factory ModelFactory, message string) (s
 		return "", 0, 0, err
 	}
 	if response == nil {
-		return "", 0, 0, errors.New("标题生成为空响应")
+		return "", 0, 0, msg.New("The title generation response was empty")
 	}
 	var tokensIn, tokensOut int64
 	if response.ResponseMeta != nil && response.ResponseMeta.Usage != nil {
@@ -279,7 +279,7 @@ func retitlePrompt(currentTitle, prefix string, context []string) string {
 
 func (r *Runner) RetitleConversation(ctx context.Context, conversationID string) (string, error) {
 	if r.config.Model == nil || r.store == nil {
-		return "", errors.New("标题生成未配置")
+		return "", msg.New("Title generation is not configured")
 	}
 	row, err := r.store.ConvGet(ctx, conversationID)
 	if err != nil {
@@ -299,7 +299,7 @@ func (r *Runner) RetitleConversation(ctx context.Context, conversationID string)
 		return "", err
 	}
 	if topic == "" {
-		return "", errors.New("标题生成为空响应")
+		return "", msg.New("The title generation response was empty")
 	}
 	title := prefix + topic
 	if err := r.store.ConvRename(ctx, conversationID, title); err != nil {
@@ -348,7 +348,7 @@ func messageDTO(row store.MessageRow) MessageDTO {
 
 func (r *Runner) CreateConversation(ctx context.Context, title string, scope any) (ConversationDTO, error) {
 	if strings.TrimSpace(title) == "" {
-		title = "新对话"
+		title = msg.T("New conversation")
 	}
 	row, err := r.store.ConvCreate(ctx, title, map[string]any{"scope": scope})
 	return conversationDTO(row), err

@@ -3,9 +3,9 @@ package production
 import (
 	"context"
 	"errors"
-	"fmt"
 
 	"github.com/Hello-CTF/NexTerm/internal/ipc"
+	"github.com/Hello-CTF/NexTerm/internal/msg"
 	"github.com/Hello-CTF/NexTerm/internal/store"
 	syncservice "github.com/Hello-CTF/NexTerm/internal/sync"
 	"github.com/Hello-CTF/NexTerm/internal/transcriptshare"
@@ -45,7 +45,7 @@ type transcriptShareCreateResult struct {
 	URL string `json:"url"`
 }
 
-var errTranscriptShareTooLarge = ipc.NewError(ipc.CodeBadParam, fmt.Sprintf("回放内容加密后超过 %d MiB 上限，无法分享", transcriptshare.MaxEnvelopeBytes>>20))
+var errTranscriptShareTooLarge = ipc.NewError(ipc.CodeBadParam, msg.Sprintf("The encrypted replay exceeds the %d MiB limit and cannot be shared", transcriptshare.MaxEnvelopeBytes>>20))
 
 func registerTranscriptShareCommands(dispatcher *ipc.Dispatcher, remote transcriptShareRemote, source transcriptShareSource) error {
 	registrations := []func() error{
@@ -62,7 +62,7 @@ func registerTranscriptShareCommands(dispatcher *ipc.Dispatcher, remote transcri
 		func() error {
 			return ipc.RegisterNested(dispatcher, "remote_share_transcript_revoke", func(ctx context.Context, _ *ipc.Call, input remoteIDRequest) (syncservice.RemoteOK, error) {
 				if input.ID == "" {
-					return syncservice.RemoteOK{}, ipc.NewError(ipc.CodeBadParam, "id 不能为空")
+					return syncservice.RemoteOK{}, ipc.NewError(ipc.CodeBadParam, msg.T("id cannot be empty"))
 				}
 				return remote.RevokeTranscriptLink(ctx, input.ID)
 			})
@@ -86,11 +86,11 @@ func createTranscriptShare(ctx context.Context, remote transcriptShareRemote, so
 	}
 	switch {
 	case row.EndedAt == nil:
-		return nil, ipc.BadParam(errors.New("记录结束后才能分享"))
+		return nil, ipc.BadParam(msg.New("The record can be shared once it has ended"))
 	case !row.SyncOptIn:
-		return nil, ipc.BadParam(errors.New("开启该记录的同步后才能分享"))
+		return nil, ipc.BadParam(msg.New("Turn on sync for this record before sharing it"))
 	case row.ContentOmitted:
-		return nil, ipc.BadParam(errors.New("该记录只同步了元数据，没有可分享的内容"))
+		return nil, ipc.BadParam(msg.New("This record only synced its metadata and has no content to share"))
 	}
 	base, err := remote.ServerBaseURL(ctx)
 	if err != nil {
@@ -142,7 +142,7 @@ func buildTranscriptShareEnvelope(ctx context.Context, source transcriptShareSou
 	}
 	key, err := transcriptshare.NewKey()
 	if err != nil {
-		return nil, nil, ipc.WrapError(ipc.CodeCrypto, "加密错误: 随机密钥生成失败", err)
+		return nil, nil, ipc.WrapError(ipc.CodeCrypto, msg.T("Encryption error: failed to generate the random key"), err)
 	}
 	envelope, err := transcriptshare.Encrypt(key, compressed)
 	if err != nil {
@@ -155,5 +155,5 @@ func transcriptShareBuildError(err error) error {
 	if errors.Is(err, transcriptshare.ErrTooLarge) {
 		return errTranscriptShareTooLarge
 	}
-	return ipc.WrapError(ipc.CodeInternal, "无法生成分享内容", err)
+	return ipc.WrapError(ipc.CodeInternal, msg.T("Could not build the shared content"), err)
 }

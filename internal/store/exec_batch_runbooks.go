@@ -3,6 +3,7 @@ package store
 import (
 	"context"
 	"fmt"
+	"github.com/Hello-CTF/NexTerm/internal/msg"
 	"strings"
 )
 
@@ -29,7 +30,7 @@ func (s *Store) ExecBatchRunHistoryGet(ctx context.Context, runID string) (ExecB
 		return ExecBatchRunHistory{}, dbError(err)
 	}
 	if len(rows) == 0 {
-		return ExecBatchRunHistory{}, notFound("Runbook 运行历史")
+		return ExecBatchRunHistory{}, notFound(msg.T("Runbook run history"))
 	}
 	results, err := s.execBatchRunResults(ctx, rows)
 	if err != nil {

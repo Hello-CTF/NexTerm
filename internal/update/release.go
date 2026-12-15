@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
-	"fmt"
 	"io"
 	"net/http"
 	"net/url"
@@ -12,6 +11,7 @@ import (
 	"strconv"
 	"time"
 
+	"github.com/Hello-CTF/NexTerm/internal/msg"
 	"github.com/Hello-CTF/NexTerm/internal/releasesig"
 )
 
@@ -77,11 +77,11 @@ func (m *Manager) fetchReleases(ctx context.Context) ([]Release, error) {
 	}
 	defer response.Body.Close()
 	if response.StatusCode != http.StatusOK {
-		return nil, fmt.Errorf("GitHub Releases API 返回 %s", response.Status)
+		return nil, msg.Errorf("GitHub Releases API returned %s", response.Status)
 	}
 	var releases []Release
 	if err := json.NewDecoder(response.Body).Decode(&releases); err != nil {
-		return nil, fmt.Errorf("解析 releases 响应失败: %w", err)
+		return nil, msg.Errorf("Failed to parse the releases response: %w", err)
 	}
 	return releases, nil
 }
@@ -101,13 +101,13 @@ func (m *Manager) fetchChecksums(ctx context.Context, release Release) (checksum
 	}
 	checksumAsset, ok := findReleaseAsset(release, checksumsAssetName)
 	if !ok || checksumAsset.BrowserDownloadURL == "" {
-		return checksums{}, fmt.Errorf("release %s 缺少 %s", release.TagName, checksumsAssetName)
+		return checksums{}, msg.Errorf("release %s is missing %s", release.TagName, checksumsAssetName)
 	}
 	var signatureAsset Asset
 	if required {
 		signatureAsset, ok = findReleaseAsset(release, checksumSignatureAssetName)
 		if !ok || signatureAsset.BrowserDownloadURL == "" {
-			return checksums{}, fmt.Errorf("release %s 缺少 %s，签名验证已启用", release.TagName, checksumSignatureAssetName)
+			return checksums{}, msg.Errorf("release %s is missing %s, and signature verification is enabled", release.TagName, checksumSignatureAssetName)
 		}
 	}
 	contents, err := m.fetchReleaseAssetBytes(ctx, checksumAsset, maxChecksumManifestSize)
@@ -133,15 +133,15 @@ func (m *Manager) fetchChecksums(ctx context.Context, release Release) (checksum
 func verifyChecksums(manifest, signature []byte, trust releasesig.PublicKey, required bool, version string) (map[string]string, error) {
 	if required {
 		if len(signature) == 0 {
-			return nil, fmt.Errorf("缺少 %s，签名验证已启用", checksumSignatureAssetName)
+			return nil, msg.Errorf("%s is missing, and signature verification is enabled", checksumSignatureAssetName)
 		}
 		if err := releasesig.Verify(manifest, signature, trust, releasesig.ChecksumsTrustedComment(version)); err != nil {
-			return nil, fmt.Errorf("%s 的 minisign 验证失败: %w", checksumsAssetName, err)
+			return nil, msg.Errorf("minisign verification of %s failed: %w", checksumsAssetName, err)
 		}
 	}
 	sums, err := parseSHA256SUMS(bytes.NewReader(manifest))
 	if err != nil {
-		return nil, fmt.Errorf("解析 %s 失败: %w", checksumsAssetName, err)
+		return nil, msg.Errorf("Failed to parse %s: %w", checksumsAssetName, err)
 	}
 	return sums, nil
 }
@@ -167,7 +167,7 @@ func (m *Manager) fetchReleaseAsset(ctx context.Context, asset Asset) (*http.Res
 	}
 	if response.StatusCode != http.StatusOK {
 		response.Body.Close()
-		return nil, fmt.Errorf("下载 %s 返回 %s", asset.Name, response.Status)
+		return nil, msg.Errorf("Downloading %s returned %s", asset.Name, response.Status)
 	}
 	return response, nil
 }
@@ -184,10 +184,10 @@ func (m *Manager) fetchReleaseAssetBytes(ctx context.Context, asset Asset, limit
 func readReleaseAsset(reader io.Reader, name string, limit int64) ([]byte, error) {
 	contents, err := io.ReadAll(io.LimitReader(reader, limit+1))
 	if err != nil {
-		return nil, fmt.Errorf("下载 %s 失败: %w", name, err)
+		return nil, msg.Errorf("Failed to download %s: %w", name, err)
 	}
 	if int64(len(contents)) > limit {
-		return nil, fmt.Errorf("%s 超过 %d 字节大小限制", name, limit)
+		return nil, msg.Errorf("%s exceeds the size limit of %d bytes", name, limit)
 	}
 	return contents, nil
 }

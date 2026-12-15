@@ -3,8 +3,8 @@ package skills
 import (
 	"crypto/sha256"
 	"encoding/hex"
-	"errors"
 	"fmt"
+	"github.com/Hello-CTF/NexTerm/internal/msg"
 	"regexp"
 	"strconv"
 	"strings"
@@ -18,9 +18,9 @@ const (
 )
 
 var (
-	ErrSkillNotFound = errors.New("AI 技能不存在，可能已被删除或覆盖已移除")
-	ErrSkillDisabled = errors.New("AI 技能已被禁用，请在设置中启用后重试")
-	ErrInvalidSkill  = errors.New("AI 技能内容无效")
+	ErrSkillNotFound = msg.New("The AI skill does not exist; it may have been deleted or its override removed")
+	ErrSkillDisabled = msg.New("The AI skill is disabled; enable it in Settings and try again")
+	ErrInvalidSkill  = msg.New("AI skill content is invalid")
 )
 
 var namePattern = regexp.MustCompile(`^[a-z0-9]+(-[a-z0-9]+)*$`)

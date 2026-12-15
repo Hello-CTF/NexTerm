@@ -15,6 +15,7 @@ import (
 	"github.com/Hello-CTF/NexTerm/internal/ai/guard"
 	"github.com/Hello-CTF/NexTerm/internal/ai/hitl"
 	"github.com/Hello-CTF/NexTerm/internal/ai/tools"
+	"github.com/Hello-CTF/NexTerm/internal/msg"
 	"github.com/cloudwego/eino/adk"
 	"github.com/cloudwego/eino/components/tool"
 	"github.com/cloudwego/eino/components/tool/utils"
@@ -49,7 +50,7 @@ func (m *Manager) runJob(state *runState) {
 	pauseEscalated := false
 	defer func() {
 		if recovered := recover(); recovered != nil {
-			result.err = fmt.Errorf("接管任务内部错误: %v", recovered)
+			result.err = msg.Errorf("Takeover task internal error: %v", recovered)
 			paused = false
 			userPaused = false
 			pauseEscalated = false
@@ -113,7 +114,7 @@ func (m *Manager) runJob(state *runState) {
 			return
 		}
 		if pauseEscalated {
-			m.complete(state, runResult{err: errors.New("暂停超时：模型未在安全点内响应，任务已停止")})
+			m.complete(state, runResult{err: msg.New("Pause timed out: the model did not respond within a safe point, and the task was stopped")})
 			return
 		}
 		if userPaused && state.stopReason() == "" {
@@ -130,7 +131,7 @@ func (m *Manager) runJob(state *runState) {
 				}
 			}
 			if escalated {
-				m.complete(state, runResult{err: errors.New("暂停超时：模型未在安全点内响应，任务已停止")})
+				m.complete(state, runResult{err: msg.New("Pause timed out: the model did not respond within a safe point, and the task was stopped")})
 				return
 			}
 			// Paused before the first step completed: nothing ran, so there
@@ -138,7 +139,7 @@ func (m *Manager) runJob(state *runState) {
 			// instruction afresh instead of ending the takeover.
 			fresh := !m.checkpointExists(state) && state.eino != nil && state.eino.steps == 0 && state.eino.answer == ""
 			if !fresh && !m.awaitCheckpoint(state) {
-				result.err = errors.New("接管 checkpoint 未能持久化，暂停不可恢复")
+				result.err = msg.New("The takeover checkpoint could not be persisted; the pause cannot be resumed")
 				m.complete(state, result)
 				return
 			}
@@ -156,7 +157,7 @@ func (m *Manager) runJob(state *runState) {
 			}
 			emitCtx, cancel := context.WithTimeout(context.WithoutCancel(state.ctx), time.Second)
 			defer cancel()
-			_ = state.emit(emitCtx, agent.Event{Type: "paused", Reason: "用户暂停", TabID: state.args.TabID})
+			_ = state.emit(emitCtx, agent.Event{Type: "paused", Reason: msg.T("Paused by user"), TabID: state.args.TabID})
 			if !fresh {
 				m.persistRecovery(state)
 			}
@@ -170,7 +171,7 @@ func (m *Manager) runJob(state *runState) {
 			result.reason = state.stopReason()
 		}
 		if result.reason == "" {
-			result.reason = "任务完成"
+			result.reason = msg.T("Task completed")
 		}
 		m.complete(state, result)
 	}()
@@ -369,13 +370,13 @@ func (m *Manager) consume(iterCtx context.Context, state *runState, iterator *ad
 		if !ok {
 			reason, status := runtime.reason, runtime.status
 			if reason == "" {
-				reason, status = "模型停止", EndIncomplete
+				reason, status = msg.T("Model stopped"), EndIncomplete
 			}
 			return runResult{answer: runtime.answer, reason: reason, status: status, steps: runtime.steps}
 		}
 		if event.Err != nil {
 			if errors.Is(event.Err, adk.ErrExceedMaxIterations) {
-				return runResult{answer: fmt.Sprintf("已达到 %d 步接管上限", state.args.MaxSteps), reason: "达到最大步骤", status: EndIncomplete, steps: state.args.MaxSteps}
+				return runResult{answer: msg.Sprintf("Reached the takeover limit of %d steps", state.args.MaxSteps), reason: msg.T("Reached the maximum number of steps"), status: EndIncomplete, steps: state.args.MaxSteps}
 			}
 			return runResult{err: event.Err}
 		}
@@ -422,7 +423,7 @@ func (m *Manager) consume(iterCtx context.Context, state *runState, iterator *ad
 func controlledResult(state *runState, steps int) runResult {
 	reason := state.stopReason()
 	if reason == "" {
-		reason = "用户取消"
+		reason = msg.T("Canceled by user")
 	}
 	return runResult{answer: reason, reason: reason, status: EndStopped, steps: steps}
 }
@@ -508,7 +509,7 @@ func (m *Manager) emitToolCalls(iterCtx context.Context, state *runState, calls 
 		}
 		toolCall := tools.Call{ID: call.ID, Name: call.Function.Name, Args: json.RawMessage(call.Function.Arguments)}
 		if toolCall.ID == "" {
-			return errors.New("模型返回了空 tool call ID")
+			return msg.New("The model returned an empty tool call ID")
 		}
 		if err := state.emit(iterCtx, agent.Event{Type: "toolCall", ID: toolCall.ID, Name: toolCall.Name, Args: toolCall.Args, Display: tools.DisplayCall(toolCall)}); err != nil {
 			return err
@@ -523,14 +524,14 @@ func (m *Manager) emitToolResult(iterCtx context.Context, state *runState, messa
 	}
 	var result tools.Output
 	if err := json.Unmarshal([]byte(message.Content), &result); err != nil {
-		return fmt.Errorf("解析接管工具 %s 结果失败: %w", message.ToolName, err)
+		return msg.Errorf("Failed to parse the result of take-over tool %s: %w", message.ToolName, err)
 	}
 	if message.ToolName == "done" {
 		state.eino.answer = result.Text
 		if result.OK {
-			state.eino.reason, state.eino.status = "任务完成", EndCompleted
+			state.eino.reason, state.eino.status = msg.T("Task completed"), EndCompleted
 		} else {
-			state.eino.reason, state.eino.status = "任务失败", EndFailed
+			state.eino.reason, state.eino.status = msg.T("Task failed"), EndFailed
 		}
 	}
 	text, cut := takeoverPrefix(result.Text, 64<<10)
@@ -554,7 +555,7 @@ func (m *Manager) handleInterrupt(iterCtx context.Context, state *runState, cont
 			continue
 		}
 		if interaction.Kind != "confirm" {
-			return fmt.Errorf("未知接管 HITL 类型 %s", interaction.Kind)
+			return msg.Errorf("Unknown take-over HITL type %s", interaction.Kind)
 		}
 		state.pendingMu.Lock()
 		state.pending = &pending{callID: interaction.CallID, nonce: context.ID}
@@ -562,7 +563,7 @@ func (m *Manager) handleInterrupt(iterCtx context.Context, state *runState, cont
 		args := hitl.WithNonce(json.RawMessage(interaction.Args), context.ID)
 		return state.emit(iterCtx, agent.Event{Type: "confirmRequired", ID: interaction.CallID, Tool: interaction.Tool, Args: args, Nonce: context.ID, Risk: interaction.Risk, Rendered: interaction.Rendered, Reason: interaction.Reason, Preview: interaction.Preview, SessionScope: interaction.SessionScope})
 	}
-	return errors.New("收到无法识别的接管 interrupt")
+	return msg.New("Received an unrecognized takeover interrupt")
 }
 
 func takeoverPrefix(value string, limit int) (string, bool) {
@@ -639,7 +640,7 @@ func (e *actionExecution) readScreen(ctx context.Context) (tools.Output, error) 
 	if err != nil {
 		return tools.Fail(err), nil
 	}
-	return tools.OK(fmt.Sprintf("光标 (%d, %d)，空闲 %dms\n%s", screen.CursorRow, screen.CursorCol, screen.IdleMS, screen.Text)), nil
+	return tools.OK(msg.Sprintf("Cursor (%d, %d), idle %dms\n%s", screen.CursorRow, screen.CursorCol, screen.IdleMS, screen.Text)), nil
 }
 
 func (e *actionExecution) decide(ctx context.Context, ruling guard.Ruling) guard.Decision {
@@ -653,13 +654,13 @@ func (e *actionExecution) decide(ctx context.Context, ruling guard.Ruling) guard
 // any step that cannot safely determine the scope is rejected, and the caller treats it as fail-closed.
 func (e *actionExecution) persistPermanentGrant(ctx context.Context, state tools.InteractionState) error {
 	if state.Info.Risk != "needs_confirm" || state.Info.PermanentScope == "" {
-		return errors.New("该操作不支持永久授权")
+		return msg.New("This operation does not support permanent authorization")
 	}
 	if e.manager.deps.Grants == nil {
-		return errors.New("永久授权未配置")
+		return msg.New("Permanent authorization is not configured")
 	}
 	if e.state.assetID == "" {
-		return errors.New("无法确定设备身份，不能保存永久授权")
+		return msg.New("Unable to determine the device identity; the permanent authorization cannot be saved")
 	}
 	_, err := e.manager.deps.Grants.AddRule(ctx, e.state.assetID, "send_keys", "", tools.PersistentRuleScope(state), time.Time{})
 	return err
@@ -667,7 +668,7 @@ func (e *actionExecution) persistPermanentGrant(ctx context.Context, state tools
 
 func (e *actionExecution) sendKeys(ctx context.Context, input takeoverSendKeysArgs) (tools.Output, error) {
 	if input.TabID != "" {
-		return tools.Fail(errors.New("终端接管只支持向当前接管的终端发送按键")), nil
+		return tools.Fail(msg.New("Terminal take-over can only send keys to the terminal currently being taken over")), nil
 	}
 	callID := compose.GetToolCallID(ctx)
 	if callID == "" {
@@ -680,10 +681,10 @@ func (e *actionExecution) sendKeys(ctx context.Context, input takeoverSendKeysAr
 			return tools.Output{}, tool.StatefulInterrupt(ctx, state.Info, state)
 		}
 		if decision == "deny" {
-			return tools.Fail(errors.New("用户拒绝了此操作")), nil
+			return tools.Fail(msg.New("The user rejected this operation")), nil
 		}
 		if decision != "allow" && decision != "allow_session" && decision != "allow_persistent" {
-			return tools.Fail(errors.New("确认结果无效，操作未执行")), nil
+			return tools.Fail(msg.New("The confirmation result is invalid; the operation was not run")), nil
 		}
 		screen, err := e.manager.deps.Snapshot(ctx, e.state.args.TabID)
 		if err != nil {
@@ -717,7 +718,7 @@ func (e *actionExecution) sendKeys(ctx context.Context, input takeoverSendKeysAr
 	ruling := guard.ClassifySendKeysWithCursor(input.Keys, terminalInput, cursor, input.Enter, e.runtime.permission.DangerRules)
 	decision := e.decide(ctx, ruling)
 	if decision.Action == guard.ActionDeny {
-		return tools.Fail(errors.New("权限策略已拒绝: " + ruling.Reason)), nil
+		return tools.Fail(errors.New(msg.T("Denied by permission policy: ") + ruling.Reason)), nil
 	}
 	if decision.Action == guard.ActionAsk {
 		info := tools.Interaction{Kind: "confirm", CallID: callID, Tool: "send_keys", Args: string(encodedArgs), Risk: ruling.Risk.String(), Rendered: tools.DisplaySendKeys(tools.Call{ID: callID, Name: "send_keys", Args: encodedArgs}, terminalInput, cursor), Reason: ruling.Reason}
@@ -762,21 +763,21 @@ func (e *actionExecution) writeKeys(ctx context.Context, callID string, input ta
 		if recorded.State == execStateDone {
 			return recorded.Output, nil
 		}
-		return tools.Fail(errors.New("该调用已执行但结果未知，未重复发送；请读取屏幕确认终端状态")), nil
+		return tools.Fail(msg.New("The call was run but its result is unknown, so it was not sent again. Read the screen to confirm the terminal state.")), nil
 	}
 	records[callID] = execRecord{State: execStateAttempt}
 	if err := e.manager.saveExecRecords(ctx, e.state.id, records); err != nil {
-		return tools.Fail(fmt.Errorf("无法记录执行尝试，未写入终端: %w", err)), nil
+		return tools.Fail(msg.Errorf("Unable to record the execution attempt; nothing was written to the terminal: %w", err)), nil
 	}
 	if err := e.manager.deps.WriteAI(ctx, e.state.args.TabID, encoded); err != nil {
 		return tools.Fail(err), nil
 	}
-	records[callID] = execRecord{State: execStateDone, Output: tools.OK("已发送")}
+	records[callID] = execRecord{State: execStateDone, Output: tools.OK(msg.T("Sent"))}
 	if err := e.manager.saveExecRecords(ctx, e.state.id, records); err != nil {
-		return tools.Fail(fmt.Errorf("已写入终端，但结果记录失败，请读取屏幕确认：%w", err)), nil
+		return tools.Fail(msg.Errorf("Written to the terminal, but recording the result failed; read the screen to confirm: %w", err)), nil
 	}
 	e.auditWrite(ctx, callID, input, len(encoded), false)
-	return tools.OK("已发送"), nil
+	return tools.OK(msg.T("Sent")), nil
 }
 
 func (e *actionExecution) auditWrite(ctx context.Context, callID string, input takeoverSendKeysArgs, keyBytes int, replay bool) {

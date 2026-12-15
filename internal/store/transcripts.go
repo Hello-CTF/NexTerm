@@ -7,6 +7,7 @@ import (
 
 	"github.com/Hello-CTF/NexTerm/internal/ids"
 	"github.com/Hello-CTF/NexTerm/internal/ipc"
+	"github.com/Hello-CTF/NexTerm/internal/msg"
 	"github.com/Hello-CTF/NexTerm/internal/store/model"
 	"gorm.io/gen/field"
 	"gorm.io/gorm"
@@ -117,7 +118,7 @@ func (s *Store) TranscriptAppendChunks(ctx context.Context, transcriptID string,
 		return err
 	}
 	if !exists {
-		return notFound("会话记录")
+		return notFound(msg.T("Session recording"))
 	}
 	blocks, err := encodeTranscriptChunks(chunks)
 	if err != nil {
@@ -224,7 +225,7 @@ func (s *Store) TranscriptGet(ctx context.Context, id string) (TranscriptRow, er
 		Where(ownerConditions(ctx, transcript.TableName())...).
 		First()
 	if isNoRows(err) {
-		return TranscriptRow{}, notFound("会话记录")
+		return TranscriptRow{}, notFound(msg.T("Session recording"))
 	}
 	if err != nil {
 		return TranscriptRow{}, dbError(err)
@@ -439,7 +440,7 @@ func (s *Store) TranscriptDelete(ctx context.Context, id string) error {
 			Where(ownerConditions(ctx, transcript.TableName())...).
 			First()
 		if isNoRows(err) {
-			return notFound("会话记录")
+			return notFound(msg.T("Session recording"))
 		}
 		if err != nil {
 			return err
@@ -506,7 +507,7 @@ func (s *Store) TranscriptReplaceContent(ctx context.Context, transcriptID strin
 			return err
 		}
 		if info.RowsAffected == 0 {
-			return notFound("会话记录")
+			return notFound(msg.T("Session recording"))
 		}
 		chunk := queries.TranscriptChunkRow
 		if _, err := s.queryOn(tx, chunk.WithContext(ctx)).
@@ -568,7 +569,7 @@ func (s *Store) TranscriptSetSyncOptIn(ctx context.Context, id string, optIn boo
 			Where(ownerConditions(ctx, transcript.TableName())...).
 			First()
 		if isNoRows(err) {
-			return notFound("会话记录")
+			return notFound(msg.T("Session recording"))
 		}
 		if err != nil {
 			return err
@@ -583,7 +584,7 @@ func (s *Store) TranscriptSetSyncOptIn(ctx context.Context, id string, optIn boo
 				return err
 			}
 			if count > 0 {
-				return badParam(fmt.Errorf("该记录已关闭同步并清除远端副本, 不能重新开启"))
+				return badParam(msg.Errorf("Sync has been turned off for this record and the remote copy cleared, so it cannot be turned on again"))
 			}
 		}
 		q := s.queryOn(tx, transcript.WithContext(ctx)).Where(transcript.ID.Eq(id))
@@ -596,7 +597,7 @@ func (s *Store) TranscriptSetSyncOptIn(ctx context.Context, id string, optIn boo
 			return err
 		}
 		if info.RowsAffected == 0 {
-			return badParam(fmt.Errorf("进行中的会话不能开启同步"))
+			return badParam(msg.Errorf("Sync cannot be turned on for a session in progress"))
 		}
 		if row.SyncOptIn && !optIn {
 			return s.transcriptTombstoneTx(ctx, tx, id, row.OwnerID)
@@ -638,7 +639,7 @@ func (s *Store) TranscriptInsertSynced(ctx context.Context, row TranscriptRow, c
 			return err
 		}
 		if existingOwner != "" && existingOwner != ipc.OwnerID(ctx) {
-			return ipc.NewError(ipc.CodeForbidden, "会话记录已属于其他用户, 拒绝覆盖")
+			return ipc.NewError(ipc.CodeForbidden, msg.T("The session recording already belongs to another user; overwrite refused"))
 		}
 		// Insert-if-absent never touches an existing row; the guarded UPDATE
 		// below then applies only to this owner's row or a legacy ownerless
@@ -684,12 +685,12 @@ func (s *Store) TranscriptInsertSynced(ctx context.Context, row TranscriptRow, c
 		var claimed TranscriptRow
 		if err := verify.Take(&claimed).Error; err != nil {
 			if isNoRows(err) {
-				return ipc.NewError(ipc.CodeForbidden, "会话记录已属于其他用户, 拒绝覆盖")
+				return ipc.NewError(ipc.CodeForbidden, msg.T("The session recording already belongs to another user; overwrite refused"))
 			}
 			return err
 		}
 		if claimed.OwnerID != ipc.OwnerID(ctx) {
-			return ipc.NewError(ipc.CodeForbidden, "会话记录已属于其他用户, 拒绝覆盖")
+			return ipc.NewError(ipc.CodeForbidden, msg.T("The session recording already belongs to another user; overwrite refused"))
 		}
 		chunk := s.q.TranscriptChunkRow
 		if _, err := s.queryOn(tx, chunk.WithContext(ctx)).

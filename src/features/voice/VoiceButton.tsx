@@ -69,12 +69,12 @@ export function VoiceButton({
     if (!current.started || Date.now() - current.at >= PUSH_TO_TALK_MS) void controller.stop();
   };
 
-  const label = recording ? t("停止语音输入") : busy ? t("正在识别语音") : t("语音输入");
+  const label = recording ? t("Stop voice input") : busy ? t("Recognizing speech") : t("Voice input");
   const hint = recording
-    ? t("点按结束录音；按住说话时松开即结束")
+    ? t("Tap to stop recording; when holding to talk, release to stop")
     : shortcut
-      ? t("语音输入：点按开始，再点按结束；也可以按住说话（{shortcut}）", { shortcut })
-      : t("语音输入：点按开始，再点按结束；也可以按住说话");
+      ? t("Voice input: tap to start and tap again to stop; you can also hold to talk ({shortcut})", { shortcut })
+      : t("Voice input: tap to start and tap again to stop; you can also hold to talk");
   return (
     <button
       type="button"

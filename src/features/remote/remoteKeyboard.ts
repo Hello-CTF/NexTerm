@@ -150,7 +150,7 @@ export class RemoteKeyboard {
     try {
       const refused: ClipboardOutcome = { status: "refused" };
       const sent = (await this.target()?.sendClipboard(data).catch(() => refused)) ?? refused;
-      const outcome: ClipboardOutcome = note ? { ...sent, note: [sent.note, note].filter(Boolean).join(t("；")) } : sent;
+      const outcome: ClipboardOutcome = note ? { ...sent, note: [sent.note, note].filter(Boolean).join(t("; ")) } : sent;
       this.onOutcome?.(outcome, source);
       // Local content the session cannot carry is not replaced by whatever the remote clipboard holds, and a drop
       // that delivered nothing pastes nothing. An empty local clipboard still lets the remote side paste its own.

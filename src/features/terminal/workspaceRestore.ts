@@ -42,13 +42,13 @@ export function classifyRestoredWorkspace(workspace: Workspace): WorkspaceRestor
   const containerExecSkipped = tabs.some((tab) => tab.kind === "terminal" && Boolean(tab.containerId));
   const restorableTabs = tabs.filter((tab) => tab.kind !== "terminal" || !tab.containerId);
   let skipReason: string | undefined;
-  if (workspace.kind === "db") skipReason = t("数据库工作区请在原工作区手动重新连接");
-  else if (workspace.kind !== "session") skipReason = t("不是主机工作区");
-  else if (workspace.deletedTarget) skipReason = t("原资产已删除");
-  else if (tabs.length === 0) skipReason = t("空工作区无需重新连接");
-  else if (restorableTabs.length === 0) skipReason = t("容器内命令不会自动重新打开");
+  if (workspace.kind === "db") skipReason = t("Reconnect database workspaces manually in the original workspace");
+  else if (workspace.kind !== "session") skipReason = t("Not a host workspace");
+  else if (workspace.deletedTarget) skipReason = t("The original asset was deleted");
+  else if (tabs.length === 0) skipReason = t("An empty workspace does not need to reconnect");
+  else if (restorableTabs.length === 0) skipReason = t("In-container commands are not reopened automatically");
   else if (!workspace.assetId && !workspace.quickTarget && workspace.assetKind !== "local") {
-    skipReason = t("缺少可恢复的主机目标");
+    skipReason = t("No host target to restore");
   }
   return {
     workspaceId: workspace.id,
@@ -120,14 +120,14 @@ export async function reconnectRestoredWorkspaces(
         if (outcome.ok) {
           setRestoreResult(epoch, candidate.workspaceId, {
             status: "success",
-            detail: candidate.containerExecSkipped ? t("主机已连接；容器内命令标签页未重新打开") : undefined,
+            detail: candidate.containerExecSkipped ? t("The host is connected; tabs running commands in containers were not reopened") : undefined,
           });
         } else if (outcome.canceled) {
-          setRestoreResult(epoch, candidate.workspaceId, { status: "canceled", detail: t("已取消") });
+          setRestoreResult(epoch, candidate.workspaceId, { status: "canceled", detail: t("Canceled") });
         } else {
           setRestoreResult(epoch, candidate.workspaceId, {
             status: "failed",
-            detail: outcome.error ?? t("连接失败"),
+            detail: outcome.error ?? t("Connection failed"),
           });
         }
       } catch (error) {

@@ -168,7 +168,7 @@ function AppLockScreen() {
         if (platform !== "ios" && platform !== "android") return;
         const status = await biometricApi.status();
         if (alive && status.canEvaluate && status.hasMaterial) {
-          setBiometric({ label: platform === "ios" ? t("面容 ID") : t("生物识别") });
+          setBiometric({ label: platform === "ios" ? t("Face ID") : t("Biometrics") });
         }
       } catch {
         // Password unlock stays available.
@@ -198,7 +198,7 @@ function AppLockScreen() {
       afterUnlock();
     } catch (e) {
       noteFailure();
-      setError(t("解锁失败：{value}", { value: describeError(e) }));
+      setError(t("Unlock failed: {value}", { value: describeError(e) }));
       setPassword("");
       inputRef.current?.focus();
     } finally {
@@ -213,13 +213,13 @@ function AppLockScreen() {
     try {
       const result = await biometricApi.unlock();
       if (!result.ok || !result.password) {
-        setError(result.message || t("验证未通过，请使用密码解锁"));
+        setError(result.message || t("Verification failed. Unlock with your password."));
         return;
       }
       await unlockAppWithPassword("vault", result.password);
       afterUnlock();
     } catch (e) {
-      setError(t("解锁失败：{value}", { value: describeError(e) }));
+      setError(t("Unlock failed: {value}", { value: describeError(e) }));
     } finally {
       setBusy(false);
     }
@@ -228,9 +228,9 @@ function AppLockScreen() {
   const hint =
     method.kind === "ready" && method.method === "account"
       ? username
-        ? t("输入账号 {username} 的密码解锁", { username })
-        : t("输入账号密码解锁")
-      : t("输入凭据库保护密码解锁");
+        ? t("Enter the password of account {username} to unlock", { username })
+        : t("Enter the account password to unlock")
+      : t("Enter the vault protection password to unlock");
 
   return (
     <div
@@ -243,14 +243,14 @@ function AppLockScreen() {
         <div className="mb-1 flex items-center gap-2">
           <IconLock size={15} className="text-neutral-400" />
           <span id="nx-app-lock-title" className="nx-card-title">
-            {t("NexTerm 已锁定")}
+            {t("NexTerm is locked")}
           </span>
         </div>
-        <p className="nx-hint">{t("终端与传输在后台继续运行；解锁前不显示任何内容，也不接收输入。")}</p>
+        <p className="nx-hint">{t("Terminals and transfers keep running in the background; nothing is shown and no input is accepted until you unlock.")}</p>
 
         {method.kind === "loading" && (
           <p className="nx-hint mt-3" role="status">
-            {t("正在检查解锁方式…")}
+            {t("Checking how to unlock…")}
           </p>
         )}
 
@@ -258,19 +258,19 @@ function AppLockScreen() {
           <div className="mt-3">
             <div className="nx-alert nx-alert-danger flex items-start gap-2" role="alert">
               <IconXCircle size={13} className="mt-0.5 shrink-0" />
-              <span className="min-w-0 flex-1 break-words">{t("无法确认解锁方式：{value}", { value: method.message })}</span>
+              <span className="min-w-0 flex-1 break-words">{t("Cannot determine how to unlock: {value}", { value: method.message })}</span>
             </div>
             <button type="button" className="nx-btn nx-btn-outline mt-3 w-full" onClick={() => setAttempt((n) => n + 1)}>
-              {t("重试")}
+              {t("Retry")}
             </button>
           </div>
         )}
 
         {method.kind === "none" && (
           <div className="mt-3">
-            <p className="nx-hint">{t("已没有可验证的解锁密码：{value}", { value: method.reason })}</p>
+            <p className="nx-hint">{t("No unlock password can be verified anymore: {value}", { value: method.reason })}</p>
             <button type="button" className="nx-btn nx-btn-primary mt-3 w-full" onClick={() => unlockApp()}>
-              {t("继续使用")}
+              {t("Continue")}
             </button>
           </div>
         )}
@@ -289,7 +289,7 @@ function AppLockScreen() {
                 ref={inputRef}
                 className="nx-input w-full"
                 type="password"
-                aria-label={method.method === "account" ? t("账号密码") : t("保护密码")}
+                aria-label={method.method === "account" ? t("Account password") : t("Protection password")}
                 autoComplete={method.method === "account" ? "current-password" : "off"}
                 value={password}
                 disabled={busy}
@@ -304,11 +304,11 @@ function AppLockScreen() {
             )}
             {waiting && (
               <p className="nx-hint mt-3" role="status">
-                {t("尝试过于频繁，请 {seconds} 秒后再试", { seconds: waitSeconds })}
+                {t("Too many attempts. Try again in {seconds} s", { seconds: waitSeconds })}
               </p>
             )}
             <button type="submit" className="nx-btn nx-btn-primary mt-4 w-full" disabled={busy || waiting || !password}>
-              {busy ? t("解锁中…") : t("解锁")}
+              {busy ? t("Unlocking…") : t("Unlock")}
             </button>
             {biometric && (
               <button
@@ -317,7 +317,7 @@ function AppLockScreen() {
                 disabled={busy || waiting}
                 onClick={() => void unlockWithBiometric()}
               >
-                {t("用{bioLabel}解锁", { bioLabel: biometric.label })}
+                {t("Unlock with {bioLabel}", { bioLabel: biometric.label })}
               </button>
             )}
             {WEB && method.method === "account" && (
@@ -327,7 +327,7 @@ function AppLockScreen() {
                 disabled={busy}
                 onClick={() => void logout().catch(() => undefined)}
               >
-                {t("退出登录")}
+                {t("Sign out")}
               </button>
             )}
           </form>

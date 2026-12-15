@@ -10,6 +10,7 @@ import (
 
 	"github.com/Hello-CTF/NexTerm/internal/ai/tools"
 	"github.com/Hello-CTF/NexTerm/internal/ipc"
+	"github.com/Hello-CTF/NexTerm/internal/msg"
 	"github.com/Hello-CTF/NexTerm/internal/terminal/staterule"
 	"github.com/Hello-CTF/NexTerm/internal/transport/base"
 	"github.com/cloudwego/eino/components/model"
@@ -83,7 +84,7 @@ func stateRuleDraftTargets(intent, current string) ([]string, error) {
 		}
 		return targets, nil
 	}
-	return nil, ipc.BadParam(fmt.Errorf("未知的标记意图 %q", intent))
+	return nil, ipc.BadParam(msg.Errorf("Unknown marking intent %q", intent))
 }
 
 // stateRuleDraftPrompt builds the prompt and reports whether suspected
@@ -122,25 +123,25 @@ func parseStateRuleDraft(reply string, targets []string) (stateRuleDraftDTO, err
 	}
 	start, end := strings.Index(reply, "{"), strings.LastIndex(reply, "}")
 	if start < 0 || end < start {
-		return stateRuleDraftDTO{}, errors.New("AI 的回复里没有规则")
+		return stateRuleDraftDTO{}, msg.New("The AI reply contains no rule")
 	}
 	var draft stateRuleDraftDTO
 	if err := json.Unmarshal([]byte(reply[start:end+1]), &draft); err != nil {
-		return stateRuleDraftDTO{}, fmt.Errorf("AI 的回复不是有效的规则: %w", err)
+		return stateRuleDraftDTO{}, msg.Errorf("The AI reply is not a valid rule: %w", err)
 	}
 	draft.Name = strings.TrimSpace(draft.Name)
 	draft.Region = strings.TrimSpace(draft.Region)
 	draft.State = strings.TrimSpace(draft.State)
 	draft.Explanation = strings.TrimSpace(draft.Explanation)
 	if draft.Pattern == "" {
-		return stateRuleDraftDTO{}, errors.New("AI 起草的规则没有匹配模式")
+		return stateRuleDraftDTO{}, msg.New("The rule drafted by AI has no match pattern")
 	}
 	allowed := false
 	for _, state := range targets {
 		allowed = allowed || state == draft.State
 	}
 	if !allowed {
-		return stateRuleDraftDTO{}, fmt.Errorf("AI 起草的目标状态 %q 与标记不符（应为 %s）", draft.State, strings.Join(targets, "、"))
+		return stateRuleDraftDTO{}, msg.Errorf("The target state %q drafted by AI does not match the marker (expected %s)", draft.State, strings.Join(targets, "、"))
 	}
 	return draft, nil
 }
@@ -153,27 +154,27 @@ func (r *stateRulesRuntime) draft(ctx context.Context, request stateRuleDraftReq
 		return stateRuleDraftDTO{}, err
 	}
 	if len(request.Screen.Lines) == 0 && strings.TrimSpace(request.Screen.Title) == "" {
-		return stateRuleDraftDTO{}, ipc.BadParam(errors.New("屏幕为空，没有可起草的内容"))
+		return stateRuleDraftDTO{}, ipc.BadParam(msg.New("The screen is empty; there is nothing to draft from"))
 	}
 	if r.draftModel == nil {
-		return stateRuleDraftDTO{}, ipc.NewError(ipc.CodeUnsupported, "AI 模型不可用")
+		return stateRuleDraftDTO{}, ipc.NewError(ipc.CodeUnsupported, msg.T("AI model is unavailable"))
 	}
 	ctx, cancel := context.WithTimeout(ctx, stateRuleDraftTimeout)
 	defer cancel()
 	chatModel, _, err := r.draftModel(ctx)
 	if err != nil {
-		return stateRuleDraftDTO{}, ipc.WrapError(ipc.CodeUnsupported, "AI 模型不可用: "+err.Error(), err)
+		return stateRuleDraftDTO{}, ipc.WrapError(ipc.CodeUnsupported, msg.T("AI model is unavailable: ")+err.Error(), err)
 	}
 	prompt, redacted := stateRuleDraftPrompt(request, targets)
 	response, err := chatModel.Generate(ctx, []*schema.Message{schema.UserMessage(prompt)})
 	if err != nil {
 		if errors.Is(err, context.DeadlineExceeded) {
-			return stateRuleDraftDTO{}, ipc.WrapError(ipc.CodeTimeout, "AI 起草超时", err)
+			return stateRuleDraftDTO{}, ipc.WrapError(ipc.CodeTimeout, msg.T("AI drafting timed out"), err)
 		}
-		return stateRuleDraftDTO{}, ipc.WrapError(ipc.CodeIO, "AI 起草失败: "+err.Error(), err)
+		return stateRuleDraftDTO{}, ipc.WrapError(ipc.CodeIO, msg.T("AI drafting failed: ")+err.Error(), err)
 	}
 	if response == nil {
-		return stateRuleDraftDTO{}, ipc.NewError(ipc.CodeIO, "AI 起草返回空响应")
+		return stateRuleDraftDTO{}, ipc.NewError(ipc.CodeIO, msg.T("AI drafting returned an empty response"))
 	}
 	draft, err := parseStateRuleDraft(response.Content, targets)
 	if err != nil {

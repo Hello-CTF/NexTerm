@@ -1,6 +1,7 @@
 package guard
 
 import (
+	"github.com/Hello-CTF/NexTerm/internal/msg"
 	"strings"
 	"sync"
 )
@@ -256,27 +257,27 @@ func DecideResource(config Config, ruling Ruling, memory *Memory, resource Resou
 	// A path grant only answers a pending confirmation; it never lifts a read-only or unattended denial.
 	mode := config.Normalized().Mode
 	if decision.Action == ActionAsk && (mode == ReadWrite || mode == Silent) && ruling.Risk == NeedsConfirm && memory != nil && memory.CoversPathRule(resource.Action, resource.Path) {
-		decision = Decision{Action: ActionAllow, Ruling: ruling, Reason: "本会话路径授权"}
+		decision = Decision{Action: ActionAllow, Ruling: ruling, Reason: msg.T("Path authorization for this session")}
 	}
 	decision.Production = production
 	return decision
 }
 
 var kindLabels = map[Kind]string{
-	KindSudo:              "sudo 提权",
-	KindWriteFS:           "文件写入",
-	KindService:           "服务与系统设置变更",
-	KindDockerMutate:      "Docker 容器变更",
-	KindPackage:           "软件包安装与卸载",
-	KindProcess:           "新建终端",
-	KindDBWrite:           "数据库写入",
-	KindShellPipe:         "管道执行",
-	KindSchedule:          "定时提醒",
-	KindCronJob:           "定时任务",
-	KindTerminalSubscribe: "终端订阅",
-	KindAssetWrite:        "资产配置写入",
-	KindPermission:        "权限与属主变更",
-	"shell_history":       "读取 shell 历史",
+	KindSudo:              msg.T("sudo privilege escalation"),
+	KindWriteFS:           msg.T("File write"),
+	KindService:           msg.T("Service and system settings changes"),
+	KindDockerMutate:      msg.T("Docker container change"),
+	KindPackage:           msg.T("Package installation and removal"),
+	KindProcess:           msg.T("New terminal"),
+	KindDBWrite:           msg.T("Database write"),
+	KindShellPipe:         msg.T("Piped execution"),
+	KindSchedule:          msg.T("Scheduled reminder"),
+	KindCronJob:           msg.T("Scheduled tasks"),
+	KindTerminalSubscribe: msg.T("Terminal subscription"),
+	KindAssetWrite:        msg.T("Asset configuration write"),
+	KindPermission:        msg.T("Permission and ownership changes"),
+	"shell_history":       msg.T("Read shell history"),
 }
 
 // SessionScope describes what a session approval of the ruling covers, for the
@@ -288,7 +289,7 @@ func SessionScope(ruling Ruling) string {
 	parts := make([]string, 0, len(ruling.ApprovalKinds()))
 	for _, kind := range ruling.ApprovalKinds() {
 		if kind == KindProgram {
-			parts = append(parts, strings.Join(ruling.Programs, "、")+" 命令")
+			parts = append(parts, strings.Join(ruling.Programs, ", ")+msg.T(" command"))
 			continue
 		}
 		label, ok := kindLabels[kind]
@@ -297,7 +298,7 @@ func SessionScope(ruling Ruling) string {
 		}
 		parts = append(parts, label)
 	}
-	return strings.Join(parts, "、")
+	return strings.Join(parts, ", ")
 }
 
 func Decide(config Config, ruling Ruling, memory *Memory) Decision {
@@ -313,7 +314,7 @@ func Decide(config Config, ruling Ruling, memory *Memory) Decision {
 		return Decision{Action: ActionDeny, Ruling: ruling, Reason: ruling.Reason}
 	}
 	if config.Mode == ReadOnly {
-		return Decision{Action: ActionDeny, Ruling: ruling, Reason: "只读权限模式禁止此操作"}
+		return Decision{Action: ActionDeny, Ruling: ruling, Reason: msg.T("Read-only permission mode forbids this operation")}
 	}
 	if config.Mode == FullAccess && !ruling.CustomRule && !ruling.AlwaysAsk() {
 		return Decision{Action: ActionAllow, Ruling: ruling}

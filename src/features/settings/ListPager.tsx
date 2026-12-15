@@ -19,14 +19,14 @@ export function ListPager({ currentPage, pageCount, setPage }: { currentPage: nu
   return (
     <div className="mt-1 flex items-center gap-2 px-2.5 py-1 text-[11px] text-neutral-500">
       <span>
-        {t("第 {value} / {pageCount} 页", { value: currentPage + 1, pageCount })}
+        {t("Page {value} / {pageCount}", { value: currentPage + 1, pageCount })}
       </span>
       <div className="nx-spacer" />
       <button className="nx-btn nx-btn-ghost nx-btn-xs" disabled={currentPage === 0} onClick={() => setPage(currentPage - 1)}>
-        {t("上一页")}
+        {t("Previous page")}
       </button>
       <button className="nx-btn nx-btn-ghost nx-btn-xs" disabled={currentPage >= pageCount - 1} onClick={() => setPage(currentPage + 1)}>
-        {t("下一页")}
+        {t("Next page")}
       </button>
     </div>
   );

@@ -31,9 +31,9 @@ function NoModelHint({ onConfigure }: { onConfigure: () => void }) {
   if (!none) return null;
   return (
     <div className="flex flex-col items-center gap-2">
-      <div className="text-xs text-amber-300">{tr("尚未配置模型，AI 暂时无法回答。")}</div>
+      <div className="text-xs text-amber-300">{tr("No model is configured, so the AI cannot answer for now.")}</div>
       <button className="nx-btn nx-btn-primary nx-btn-xs" onClick={onConfigure}>
-        {tr("添加模型")}
+        {tr("Add model")}
       </button>
     </div>
   );
@@ -74,13 +74,13 @@ export function AiChatMessageStream({ ctx }: { ctx: AiChatCtx }) {
         <div
           ref={setScrollEl}
           role="log"
-          aria-label={tr("AI 对话记录")}
+          aria-label={tr("AI conversation history")}
           className="h-full overflow-y-auto p-3"
         >
           {messageWindowStart > 0 && (
             <div className="mb-2 flex justify-center">
               <button className="nx-btn nx-btn-ghost nx-btn-xs" onClick={loadOlderMessages}>
-                {tr("加载更早消息")}
+                {tr("Load earlier messages")}
               </button>
             </div>
           )}
@@ -89,7 +89,7 @@ export function AiChatMessageStream({ ctx }: { ctx: AiChatCtx }) {
               <span className="nx-empty-icon">
                 <IconAlert size={19} />
               </span>
-              <div className="text-xs text-red-300">{tr("未能打开此对话：{conversationError}", { conversationError })}</div>
+              <div className="text-xs text-red-300">{tr("Could not open this conversation: {conversationError}", { conversationError })}</div>
               <button
                 className="nx-btn nx-btn-outline nx-btn-xs"
                 onClick={() => {
@@ -98,7 +98,7 @@ export function AiChatMessageStream({ ctx }: { ctx: AiChatCtx }) {
                 }}
               >
                 <IconRefresh size={11} />
-                {tr("重试")}
+                {tr("Retry")}
               </button>
             </div>
           )}
@@ -107,7 +107,7 @@ export function AiChatMessageStream({ ctx }: { ctx: AiChatCtx }) {
               <span className="nx-empty-icon">
                 <IconBot size={19} />
               </span>
-              <div className="text-xs text-neutral-400">{tr("在下方输入内容，开始新的对话。")}</div>
+              <div className="text-xs text-neutral-400">{tr("Type below to start a new conversation.")}</div>
               <NoModelHint onConfigure={() => setModelPanelOpen(true)} />
             </div>
           )}
@@ -213,7 +213,7 @@ export function AiChatMessageStream({ ctx }: { ctx: AiChatCtx }) {
                 <span
                   className="shrink-0 cursor-help text-neutral-500"
                   title={CONFIRM_HELP}
-                  aria-label={tr("授权说明")}
+                  aria-label={tr("Authorization notes")}
                   role="img"
                 >
                   <IconInfo size={12} />
@@ -233,7 +233,7 @@ export function AiChatMessageStream({ ctx }: { ctx: AiChatCtx }) {
               <div className="flex flex-wrap items-center gap-1.5">
                 <button
                   className={`nx-btn ${confirmCard.risk === "danger" ? "nx-btn-danger-solid" : "nx-btn-primary"} nx-btn-xs`}
-                  title={tr("只允许这一次")}
+                  title={tr("Allow this one time only")}
                   disabled={submittingCardId === confirmCard.id || productionBlocked}
                   onClick={() => void confirm("allow")}
                 >
@@ -242,7 +242,7 @@ export function AiChatMessageStream({ ctx }: { ctx: AiChatCtx }) {
                 {confirmCard.sessionScope && (
                   <button
                     className="nx-btn nx-btn-outline nx-btn-xs"
-                    title={tr("本次对话中不再询问：{sessionScope}", { sessionScope: confirmCard.sessionScope })}
+                    title={tr("Do not ask again in this chat: {sessionScope}", { sessionScope: confirmCard.sessionScope })}
                     disabled={submittingCardId === confirmCard.id || productionBlocked}
                     onClick={() => void confirm("allow_session")}
                   >
@@ -252,7 +252,7 @@ export function AiChatMessageStream({ ctx }: { ctx: AiChatCtx }) {
                 {confirmCard.permanentScope && (
                   <button
                     className="nx-btn nx-btn-outline nx-btn-xs"
-                    title={tr("{value}；只读模式和定时任务中不生效，可随时在授权管理中撤销", { value: permanentScopeText(confirmCard) })}
+                    title={tr("{value}; not in effect in read-only mode or scheduled jobs; can be revoked any time in Grant Management", { value: permanentScopeText(confirmCard) })}
                     disabled={submittingCardId === confirmCard.id || productionBlocked}
                     onClick={() => void confirm("allow_persistent")}
                   >
@@ -261,7 +261,7 @@ export function AiChatMessageStream({ ctx }: { ctx: AiChatCtx }) {
                 )}
                 <button
                   className="nx-btn nx-btn-ghost nx-btn-xs"
-                  title={tr("拒绝本次操作（Esc）")}
+                  title={tr("Deny this action (Esc)")}
                   disabled={submittingCardId === confirmCard.id}
                   onClick={() => void confirm("deny")}
                 >
@@ -271,13 +271,13 @@ export function AiChatMessageStream({ ctx }: { ctx: AiChatCtx }) {
                 {interceptionRuleFromCard(confirmCard) && (
                   <button
                     className="text-[10.5px] text-neutral-500 underline-offset-2 hover:text-neutral-300 hover:underline"
-                    title={tr("打开设置中的拦截规则，并预填当前操作")}
+                    title={tr("Open block rules in Settings with the current action prefilled")}
                     onClick={() => {
                       const rule = interceptionRuleFromCard(confirmCard);
                       if (!rule) return;
                       const ui = useUi.getState();
                       ui.setAiRulePrefill(rule);
-                      ui.addTab({ id: "settings", kind: "settings", title: tr("设置"), closable: true });
+                      ui.addTab({ id: "settings", kind: "settings", title: tr("Settings"), closable: true });
                     }}
                   >
                     {CONFIRM_ALWAYS_BLOCK_LABEL}
@@ -286,7 +286,7 @@ export function AiChatMessageStream({ ctx }: { ctx: AiChatCtx }) {
               </div>
               {confirmCard.sessionScope && (
                 <div className="mt-1.5 text-[10.5px] leading-relaxed text-neutral-500">
-                  {tr("「本对话允许」后，本对话不再询问：{sessionScope}", { sessionScope: confirmCard.sessionScope })}
+                  {tr("After \"Allow for this conversation\", no more asking here: {sessionScope}", { sessionScope: confirmCard.sessionScope })}
                 </div>
               )}
             </div>
@@ -302,7 +302,7 @@ export function AiChatMessageStream({ ctx }: { ctx: AiChatCtx }) {
             >
               <div className="mb-1.5 flex items-center gap-1.5 font-semibold">
                 <IconAlert size={13} />
-                {tr("AI 需要你回答")}
+                {tr("The AI needs your answer")}
               </div>
               <div className="mb-2 whitespace-pre-wrap text-[12px] leading-relaxed text-neutral-200">
                 {questionCard.question}
@@ -327,8 +327,8 @@ export function AiChatMessageStream({ ctx }: { ctx: AiChatCtx }) {
                   className="nx-textarea pointer-coarse:text-[16px] min-h-[36px] flex-1"
                   rows={2}
                   value={questionInput}
-                  placeholder={tr("输入回答…")}
-                  aria-label={tr("回答 AI 的问题")}
+                  placeholder={tr("Enter an answer…")}
+                  aria-label={tr("Answer the AI's question")}
                   onChange={(event) => setQuestionInput(event.target.value)}
                 />
                 <button
@@ -336,7 +336,7 @@ export function AiChatMessageStream({ ctx }: { ctx: AiChatCtx }) {
                   className="nx-btn nx-btn-primary nx-btn-xs shrink-0"
                   disabled={!questionInput.trim() || submittingCardId === questionCard.id}
                 >
-                  {tr("回答")}
+                  {tr("Answer")}
                 </button>
               </div>
             </form>
@@ -346,7 +346,7 @@ export function AiChatMessageStream({ ctx }: { ctx: AiChatCtx }) {
             <div className="mt-2.5 rounded-lg border border-neutral-800/60 bg-neutral-900/50 px-2.5 py-2">
               <div className="mb-1 flex items-center gap-1.5 text-[10.5px] text-neutral-400">
                 <IconList size={11} />
-                {tr("任务清单")}
+                {tr("Task list")}
                 <span className="text-[var(--nx-fg-tertiary)]">
                   {conv.todos.filter((t) => t.status === "completed").length}/{conv.todos.length}
                 </span>
@@ -385,12 +385,12 @@ export function AiChatMessageStream({ ctx }: { ctx: AiChatCtx }) {
           <button
             type="button"
             className="absolute bottom-2 left-1/2 z-10 inline-flex min-h-7 min-w-7 -translate-x-1/2 items-center justify-center gap-1 rounded-full border border-neutral-700 bg-neutral-800/95 px-3 py-1 text-[11px] text-neutral-200 shadow-lg hover:bg-neutral-700 pointer-coarse:min-h-10 pointer-coarse:min-w-10"
-            aria-label={tr("回到最新输出")}
-            title={tr("回到最新输出")}
+            aria-label={tr("Back to latest output")}
+            title={tr("Back to latest output")}
             data-new-output={follow.newOutput ? "true" : undefined}
             onClick={follow.jumpToLatest}
           >
-            {follow.newOutput ? tr("↓ 新输出") : <IconArrowDown size={12} />}
+            {follow.newOutput ? tr("↓ New output") : <IconArrowDown size={12} />}
           </button>
         )}
       </div>

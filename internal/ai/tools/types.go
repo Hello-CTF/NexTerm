@@ -3,7 +3,6 @@ package tools
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"reflect"
 	"strings"
@@ -13,6 +12,7 @@ import (
 	"github.com/Hello-CTF/NexTerm/internal/ai/guard"
 	"github.com/Hello-CTF/NexTerm/internal/db"
 	"github.com/Hello-CTF/NexTerm/internal/execbatch"
+	"github.com/Hello-CTF/NexTerm/internal/msg"
 	"github.com/Hello-CTF/NexTerm/internal/outcome"
 	"github.com/Hello-CTF/NexTerm/internal/terminal"
 	"github.com/Hello-CTF/NexTerm/internal/terminal/shellintegr"
@@ -27,34 +27,34 @@ const (
 )
 
 var (
-	ErrReadRequired         = errors.New("写入前必须先使用 read_file 成功读取目标；新文件需先用 read_file 确认不存在")
-	ErrFileChanged          = errors.New("文件在读取或确认后已变化，请重新读取并生成差异")
-	ErrInvalidToolCall      = errors.New("工具参数无效")
-	ErrCrossScope           = errors.New("终端目标不属于当前 AI 会话范围：可读写当前标签页、terminal_list 中未标记的句柄和本轮 terminal_create 创建的终端；其他连接的终端需用户在输入框用 @ 引用，引用后只能用 read_screen/wait_for 读取")
-	ErrTerminalInputChanged = errors.New("终端输入在确认后已变化，请重新评估")
-	ErrQuestionRequired     = errors.New("需要用户回答")
-	ErrDockerUnavailable    = errors.New("Docker 服务未配置")
+	ErrReadRequired         = msg.New("Before writing, you must first read the target successfully with read_file; for a new file, first confirm with read_file that it does not exist")
+	ErrFileChanged          = msg.New("The file changed after it was read or confirmed; read it again and regenerate the diff")
+	ErrInvalidToolCall      = msg.New("The tool arguments are invalid")
+	ErrCrossScope           = msg.New("The terminal target is outside the scope of the current AI session. You can read and write the current tab, unmarked handles from terminal_list, and terminals created by terminal_create in this turn. For terminals of other connections, the user must reference them with @ in the input box, and after that they can only be read with read_screen/wait_for.")
+	ErrTerminalInputChanged = msg.New("The terminal input changed after confirmation. Evaluate again.")
+	ErrQuestionRequired     = msg.New("A user answer is required")
+	ErrDockerUnavailable    = msg.New("The Docker service is not configured")
 	// ErrTerminalGone marks a handle whose tab no longer exists; the absence
 	// was verified against the live tab set, so the terminal is gone rather
 	// than merely unreachable.
-	ErrTerminalGone = errors.New("句柄对应的终端标签页已不存在")
+	ErrTerminalGone = msg.New("The terminal tab for this handle no longer exists")
 	// ErrTerminalReplaced marks a handle whose tab ID now belongs to a
 	// different session: the exact identity the handle was issued for no
 	// longer matches, so the handle must not be resolved to the new tab.
-	ErrTerminalReplaced = errors.New("句柄对应的终端标签页已被替换（会话身份不一致）")
+	ErrTerminalReplaced = msg.New("The terminal tab for this handle has been replaced (session identity mismatch)")
 	// ErrUserInputPending marks a write refused because the terminal input
 	// buffer changed after the job last observed it: new user input is
 	// present and must be looked at (read_screen) or explicitly forced
 	// through, never silently overwritten.
-	ErrUserInputPending = errors.New("终端存在自上次查看以来的新输入（可能是用户输入）；请先 read_screen 查看，确认后再发送，或用 force=true 强制发送")
+	ErrUserInputPending = msg.New("The terminal has new input since it was last viewed (possibly typed by the user). Run read_screen first, confirm, and then send, or use force=true to send anyway.")
 	// ErrTakeoverActive marks a chat-agent write refused because a terminal
 	// takeover currently owns the tab.
-	ErrTakeoverActive = errors.New("该终端正处于终端接管中，AI 对话不能同时向其写入；请等待接管结束，或改用其他终端")
+	ErrTakeoverActive = msg.New("This terminal is under takeover, so the AI chat cannot write to it at the same time; wait for the takeover to end or use another terminal")
 	// ErrNoLiveSession marks the resolver verdict that an asset has no live
 	// session right now — the only condition under which terminal_create
 	// may establish a new connection on explicit opt-in. Forbidden,
 	// unsupported, and transient resolver failures never trigger connect.
-	ErrNoLiveSession = errors.New("资产当前没有活动会话")
+	ErrNoLiveSession = msg.New("The asset has no active session right now")
 	// ErrAssetIdentityUnverifiable marks the resolver verdict that the
 	// target's immutable asset identity genuinely cannot be evidenced — for
 	// example a device or inline session with no config fingerprint source.
@@ -62,13 +62,13 @@ var (
 	// (the result marks the identity as unverifiable and the outcome binds
 	// no identity) instead of failing it, the same contract as a registry
 	// without a configured identity resolver.
-	ErrAssetIdentityUnverifiable = errors.New("资产身份不可验证")
+	ErrAssetIdentityUnverifiable = msg.New("The asset identity cannot be verified")
 	// ErrAssetIdentityChanged marks a resolved asset identity that no
 	// longer matches the session's bound identity at execution time: the
 	// asset was replaced, reconfigured, or revoked between resolution and
 	// execution, so the mutation fails closed instead of landing on the
 	// wrong asset or attributing the old result to it.
-	ErrAssetIdentityChanged = errors.New("资产身份在解析与执行之间已变化")
+	ErrAssetIdentityChanged = msg.New("The asset identity changed between resolution and execution")
 )
 
 // ScopeKindConsole marks the global assistant (the AI console): it is bound to
@@ -97,11 +97,11 @@ func (s Scope) Validate() error {
 		return nil
 	case ScopeKindConsole:
 		if s.SessionID != "" || s.TabID != "" || s.ConnID != "" || s.AssetID != "" {
-			return errors.New("AI 控制台作用域不能同时绑定会话、标签页、连接或资产")
+			return msg.New("An AI console scope cannot bind a session, tab, connection or asset at the same time")
 		}
 		return nil
 	default:
-		return fmt.Errorf("未知的 AI 作用域类型 %q", s.Kind)
+		return msg.Errorf("Unknown AI scope type %q", s.Kind)
 	}
 }
 
@@ -270,7 +270,7 @@ func OK(text string) Output {
 
 func Fail(err error) Output {
 	if err == nil {
-		err = errors.New("操作失败（原因未记录），请重试")
+		err = msg.New("The operation failed (reason not recorded); try again")
 	}
 	return Output{Text: err.Error(), ExitCode: 1}
 }
@@ -381,7 +381,7 @@ type CreateTerminalOptions struct {
 type CreatedTab struct {
 	TabID string
 	Title string
-	// Durable reports whether the tab that was actually created is a 持久终端.
+	// Durable reports whether the tab that was actually created is a Persistent terminal.
 	Durable bool
 }
 
@@ -695,7 +695,7 @@ type Dependencies struct {
 	// keeps the tool unavailable.
 	Skills SkillLoader
 
-	// DurableTerminals lets terminal_create prefer or require a 持久终端 and wait
+	// DurableTerminals lets terminal_create prefer or require a Persistent terminal and wait
 	// for its readiness; nil keeps the plain create path.
 	DurableTerminals DurableTerminals
 	// Assets backs asset_get, asset_create and asset_update (console scope only);
@@ -766,7 +766,7 @@ func capText(text string) (string, bool) {
 		truncated = true
 	}
 	if truncated {
-		text += "\n[输出已截断]"
+		text += msg.T("\n[Output truncated]")
 	}
 	return text, truncated
 }

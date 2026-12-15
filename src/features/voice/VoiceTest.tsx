@@ -70,12 +70,12 @@ export function VoiceTestControl({
           onClick={() => void controller.start()}
         >
           <IconMic size={12} />
-          {t("测试")}
+          {t("Test")}
         </button>
         <span className="nx-hint">
           {isRemoteProvider(draft.provider)
-            ? t("用表单中当前（未保存）的设置录音最多 {seconds} 秒并识别，结果不会插入任何地方。", { seconds: VOICE_TEST_SECONDS })
-            : t("用浏览器自带识别录音最多 {seconds} 秒，结果不会插入任何地方。", { seconds: VOICE_TEST_SECONDS })}
+            ? t("Records up to {seconds} seconds with the current (unsaved) settings in the form and recognizes it; the result is not inserted anywhere.", { seconds: VOICE_TEST_SECONDS })
+            : t("Records up to {seconds} seconds with the browser's built-in recognition; the result is not inserted anywhere.", { seconds: VOICE_TEST_SECONDS })}
         </span>
       </span>
       <VoicePanel
@@ -84,7 +84,7 @@ export function VoiceTestControl({
         mobile={false}
         done={
           <span className="min-w-0 flex-1">
-            <span className="block text-green-300">{t("测试成功，识别结果：")}</span>
+            <span className="block text-green-300">{t("Test succeeded, recognition result:")}</span>
             <span className="nx-voice-partial">{state.raw}</span>
           </span>
         }

@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/Hello-CTF/NexTerm/internal/execbatch"
+	"github.com/Hello-CTF/NexTerm/internal/msg"
 )
 
 const (
@@ -222,12 +223,12 @@ func finderHostResult(result execbatch.Result, matcher *finderMatcher) FinderHos
 	sections := parseProbeSections(result.Stdout)
 	host.ListenerTool = sections.tool
 	if !sections.listenerFound || sections.listenerCode < 0 {
-		host.ListenerError = resultFailure(result, "监听端口探测输出不完整")
+		host.ListenerError = resultFailure(result, msg.T("The listening port probe output is incomplete"))
 	} else if sections.listenerCode != 0 {
 		host.ListenerError = probeSectionError(sections.listenerError, sections.listenerOutput, sections.listenerCode, "ss/netstat")
 	}
 	if !sections.processFound || sections.processCode < 0 {
-		host.ProcessError = resultFailure(result, "进程探测输出不完整")
+		host.ProcessError = resultFailure(result, msg.T("The process probe output is incomplete"))
 	} else if sections.processCode != 0 {
 		host.ProcessError = probeSectionError(sections.processError, sections.processOutput, sections.processCode, "ps")
 	}
@@ -240,7 +241,7 @@ func finderHostResult(result execbatch.Result, matcher *finderMatcher) FinderHos
 		case "netstat":
 			listeners = ParseNetstat(sections.listenerOutput)
 		default:
-			host.ListenerError = "无法识别监听端口探测工具"
+			host.ListenerError = msg.T("Unable to recognize the listening port probe tool")
 		}
 	}
 	var processes []Process
@@ -294,10 +295,10 @@ func listenerMatch(listener Listener, processes map[int]Process) FinderMatch {
 
 func probeSectionError(marker, output string, code int, tool string) string {
 	if marker == "missing ss and netstat" {
-		return "缺少 ss 和 netstat，无法查询监听端口"
+		return msg.T("ss and netstat are missing, so listening ports cannot be queried")
 	}
 	if marker == "missing ps" {
-		return "缺少 ps，无法查询进程"
+		return msg.T("ps is missing, so processes cannot be queried")
 	}
 	if text := strings.TrimSpace(output); text != "" {
 		return text
@@ -305,7 +306,7 @@ func probeSectionError(marker, output string, code int, tool string) string {
 	if marker != "" {
 		return marker
 	}
-	return fmt.Sprintf("%s 执行失败（退出码 %d）", tool, code)
+	return msg.Sprintf("%s failed (exit code %d)", tool, code)
 }
 
 func resultFailure(result execbatch.Result, fallback string) string {

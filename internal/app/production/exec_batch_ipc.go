@@ -10,6 +10,7 @@ import (
 	"github.com/Hello-CTF/NexTerm/internal/ai/guard"
 	"github.com/Hello-CTF/NexTerm/internal/execbatch"
 	"github.com/Hello-CTF/NexTerm/internal/ipc"
+	"github.com/Hello-CTF/NexTerm/internal/msg"
 	"github.com/Hello-CTF/NexTerm/internal/session"
 	"github.com/Hello-CTF/NexTerm/internal/store"
 	"github.com/Hello-CTF/NexTerm/internal/transport/base"
@@ -119,7 +120,7 @@ func (s *execBatchIPCService) register(dispatcher *ipc.Dispatcher) error {
 	}
 	if err := ipc.Register(dispatcher, "exec_batch_history_list", func(ctx context.Context, _ *ipc.Call, input store.ExecBatchHistoryQuery) (store.ExecBatchHistoryPage, error) {
 		if s.history == nil {
-			return store.ExecBatchHistoryPage{}, ipc.NewError(ipc.CodeUnsupported, "批量执行历史不可用")
+			return store.ExecBatchHistoryPage{}, ipc.NewError(ipc.CodeUnsupported, msg.T("Batch run history is unavailable"))
 		}
 		return s.history.ExecBatchHistoryList(ctx, input)
 	}); err != nil {
@@ -127,7 +128,7 @@ func (s *execBatchIPCService) register(dispatcher *ipc.Dispatcher) error {
 	}
 	return ipc.Register(dispatcher, "exec_batch_history_get", func(ctx context.Context, _ *ipc.Call, input execBatchHistoryGetRequest) (store.ExecBatchHistory, error) {
 		if s.history == nil {
-			return store.ExecBatchHistory{}, ipc.NewError(ipc.CodeUnsupported, "批量执行历史不可用")
+			return store.ExecBatchHistory{}, ipc.NewError(ipc.CodeUnsupported, msg.T("Batch run history is unavailable"))
 		}
 		return s.history.ExecBatchHistoryGet(ctx, input.BatchID, input.Scope)
 	})
@@ -233,13 +234,13 @@ func execBatchIPCError(err error) error {
 	}
 	var confirmation *execbatch.ConfirmationRequiredError
 	if errors.As(err, &confirmation) {
-		return ipc.WrapError(ipc.CodeNeedsConfirm, "生产环境批量执行需要显式确认", err).WithDetail(confirmation.IPCDetail())
+		return ipc.WrapError(ipc.CodeNeedsConfirm, msg.T("Batch runs in a production environment require explicit confirmation"), err).WithDetail(confirmation.IPCDetail())
 	}
 	cause := err
 	message := err.Error()
 	var preflight *execbatch.PreflightError
 	if errors.As(err, &preflight) {
-		message = "批量执行预检失败，未执行任何命令: " + preflight.Error()
+		message = msg.T("Batch run preflight failed; no commands were run: ") + preflight.Error()
 		if len(preflight.Failures) > 0 {
 			cause = preflight.Failures[0].Err
 		}
@@ -252,7 +253,7 @@ func execBatchIPCError(err error) error {
 	switch {
 	case errors.Is(cause, execbatch.ErrStaleProductionConfirmation):
 		code = ipc.Code("conflict")
-		message = "生产确认已 stale，请重新 preflight：目标或环境已变化，请移除旧确认后重试"
+		message = msg.T("The production confirmation is stale. Run the preflight again: the targets or environment have changed, so remove the old confirmation and retry.")
 	case errors.Is(cause, execbatch.ErrInvalid):
 		code = ipc.CodeBadParam
 	case errors.Is(cause, execbatch.ErrConfirmationRequired):

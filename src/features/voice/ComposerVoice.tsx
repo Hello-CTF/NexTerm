@@ -120,17 +120,17 @@ export function useComposerVoice({
     <>
       <span className="min-w-0 flex-1 text-[var(--nx-fg-tertiary)]">
         {state.cleaned !== null
-          ? t("已把 AI 整理后的语音文字放入输入框")
-          : t("已把语音文字放入输入框")}
+          ? t("Put the AI-cleaned voice text into the input box")
+          : t("Put the voice text into the input box")}
         {state.cleanupNote && <span className="block text-amber-300">{cleanupNoteMessage(state.cleanupNote)}</span>}
       </span>
       {state.cleaned !== null ? (
-        <span className="nx-voice-choice" role="group" aria-label={t("语音文字版本")}>
+        <span className="nx-voice-choice" role="group" aria-label={t("Voice text version")}>
           <button type="button" aria-pressed={state.showing === "cleaned"} onClick={() => choose("cleaned")}>
-            {t("整理后")}
+            {t("Cleaned up")}
           </button>
           <button type="button" aria-pressed={state.showing === "raw"} onClick={() => choose("raw")}>
-            {t("原文")}
+            {t("Original")}
           </button>
         </span>
       ) : (
@@ -138,18 +138,18 @@ export function useComposerVoice({
           <button
             type="button"
             className="nx-btn nx-btn-ghost nx-btn-xs shrink-0"
-            title={t("用 AI 去掉口头语和重复，补全标点，保留原意")}
+            title={t("Use AI to remove filler words and repetitions, add punctuation, and keep the meaning")}
             onClick={() => {
               replaceNext.current = true;
               void controller.cleanupNow();
             }}
           >
             <IconSparkles size={11} />
-            {t("AI 整理")}
+            {t("AI cleanup")}
           </button>
         )
       )}
-      <button type="button" className="nx-icon-btn nx-icon-btn-sm shrink-0" aria-label={t("关闭")} onClick={() => controller.reset()}>
+      <button type="button" className="nx-icon-btn nx-icon-btn-sm shrink-0" aria-label={t("Close")} onClick={() => controller.reset()}>
         <IconClose size={11} />
       </button>
     </>

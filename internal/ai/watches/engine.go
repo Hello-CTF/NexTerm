@@ -11,6 +11,7 @@ import (
 
 	"github.com/Hello-CTF/NexTerm/internal/ids"
 	"github.com/Hello-CTF/NexTerm/internal/ipc"
+	"github.com/Hello-CTF/NexTerm/internal/msg"
 	"github.com/Hello-CTF/NexTerm/internal/store"
 	"github.com/Hello-CTF/NexTerm/internal/store/model"
 )
@@ -160,7 +161,7 @@ func (e *Engine) Attach(ctx context.Context, targetID, identity string, expected
 	targetID = strings.TrimSpace(targetID)
 	identity = strings.TrimSpace(identity)
 	if targetID == "" || identity == "" {
-		return fmt.Errorf("%w: 目标与身份不能为空", ErrIdentityMismatch)
+		return msg.Errorf("%w: target and identity cannot be empty", ErrIdentityMismatch)
 	}
 	row, err := e.store.AgentWatchTargetAttach(ctx, targetID, identity, expectedGeneration, e.opts.Now().UnixMilli())
 	if err != nil {
@@ -241,10 +242,10 @@ func (e *Engine) Create(ctx context.Context, params CreateParams) (Watch, error)
 	}
 	params.TargetID = strings.TrimSpace(params.TargetID)
 	if params.TargetID == "" {
-		return Watch{}, fmt.Errorf("%w: 目标不能为空", ErrInvalidCondition)
+		return Watch{}, msg.Errorf("%w: target cannot be empty", ErrInvalidCondition)
 	}
 	if params.AnchorSeq == 0 && len(params.LeftContext) != 0 || params.AnchorSeq > 0 && len(params.LeftContext) != min(watchContextSize, int(params.AnchorSeq)) {
-		return Watch{}, fmt.Errorf("%w: 左上下文与锚点不一致", ErrInvalidCondition)
+		return Watch{}, msg.Errorf("%w: left context does not match the anchor", ErrInvalidCondition)
 	}
 	// A left context ending mid-rune seeds the carry with the incomplete
 	// sequence and anchors at the rune start, so the first chunk completes
@@ -258,7 +259,7 @@ func (e *Engine) Create(ctx context.Context, params CreateParams) (Watch, error)
 		anchorSeq -= int64(tail)
 	}
 	if anchorSeq == 0 && len(context) != 0 {
-		return Watch{}, fmt.Errorf("%w: 左上下文与锚点不一致", ErrInvalidCondition)
+		return Watch{}, msg.Errorf("%w: left context does not match the anchor", ErrInvalidCondition)
 	}
 	binding, ok := e.binding(targetKey{owner: ipc.OwnerID(ctx), target: params.TargetID})
 	if !ok || !binding.attached {
@@ -269,7 +270,7 @@ func (e *Engine) Create(ctx context.Context, params CreateParams) (Watch, error)
 	}
 	conditionJSON, err := json.Marshal(params.Condition)
 	if err != nil {
-		return Watch{}, fmt.Errorf("%w: 条件编码失败: %v", ErrInvalidCondition, err)
+		return Watch{}, msg.Errorf("%w: failed to encode the condition: %v", ErrInvalidCondition, err)
 	}
 	now := e.opts.Now()
 	row, err := e.store.AgentWatchCreate(ctx, model.AgentWatchRow{

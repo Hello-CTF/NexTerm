@@ -3,10 +3,10 @@ package agent
 import (
 	"encoding/json"
 	"errors"
-	"fmt"
 
 	"github.com/Hello-CTF/NexTerm/internal/ai/provider"
 	"github.com/Hello-CTF/NexTerm/internal/ai/tools"
+	"github.com/Hello-CTF/NexTerm/internal/msg"
 )
 
 type Event struct {
@@ -227,22 +227,22 @@ func errorEvent(err error, retryable bool) Event {
 
 func terminalErrorMessage(err error) string {
 	if err == nil {
-		return "操作失败（原因未记录），请重试"
+		return msg.T("The operation failed (reason not recorded); try again")
 	}
 	if errors.Is(err, provider.ErrCircuitOpen) {
-		return "AI 服务连续失败，已暂停请求，请稍后重试"
+		return msg.T("The AI service failed repeatedly and requests are paused; try again later")
 	}
 	switch provider.ClassifyError(err) {
 	case provider.ErrorClassRateLimit:
-		return withProviderDetail("AI 服务请求过于频繁，请稍后重试", err)
+		return withProviderDetail(msg.T("Too many requests to the AI service; try again later"), err)
 	case provider.ErrorClassServer:
-		return withProviderDetail("AI 服务暂时不可用（服务端错误），请稍后重试", err)
+		return withProviderDetail(msg.T("The AI service is temporarily unavailable (server error); try again later"), err)
 	case provider.ErrorClassClient:
-		return withProviderDetail("AI 服务拒绝了请求，请检查模型档案中的密钥与模型配置", err)
+		return withProviderDetail(msg.T("The AI service rejected the request; check the key and model settings in the model profile"), err)
 	case provider.ErrorClassTransport:
-		return "无法连接 AI 服务，请检查网络或代理设置后重试"
+		return msg.T("Unable to connect to the AI service. Check your network or proxy settings and try again.")
 	case provider.ErrorClassProtocol:
-		return "AI 服务返回了无法解析的响应，请稍后重试或更换模型"
+		return msg.T("The AI service returned a response that could not be parsed; try again later or switch models")
 	}
 	return tools.RedactText(err.Error())
 }
@@ -255,7 +255,7 @@ func withProviderDetail(summary string, err error) string {
 		return summary
 	}
 	if detail == "" {
-		return fmt.Sprintf("%s（服务端返回 HTTP %d）", summary, status)
+		return msg.Sprintf("%s (the service returned HTTP %d)", summary, status)
 	}
-	return fmt.Sprintf("%s（服务端返回 HTTP %d：%s）", summary, status, tools.RedactText(detail))
+	return msg.Sprintf("%s (the service returned HTTP %d: %s)", summary, status, tools.RedactText(detail))
 }

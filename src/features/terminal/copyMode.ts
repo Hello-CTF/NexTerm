@@ -385,7 +385,7 @@ export function createCopyMode(term: Terminal, host: HTMLElement, options: CopyM
   const yank = () => {
     const text = selectedText();
     if (!text) {
-      publish({ message: t("先按 v 开始选择") });
+      publish({ message: t("Press v to start a selection first") });
       return;
     }
     // The clipboard result is reported by the caller; copy mode ends either way, like tmux and WezTerm.
@@ -431,7 +431,7 @@ export function createCopyMode(term: Terminal, host: HTMLElement, options: CopyM
     lastSearch = { query, direction };
     const found = searchBuffer(buffer(), term.cols, query, absolute(rel.cursor), direction);
     if (!found) {
-      publish({ message: t("未找到「{query}」", { query }) });
+      publish({ message: t("No match for \"{query}\"", { query }) });
       return;
     }
     moveTo(found);

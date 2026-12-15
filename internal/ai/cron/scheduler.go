@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/Hello-CTF/NexTerm/internal/ids"
+	"github.com/Hello-CTF/NexTerm/internal/msg"
 )
 
 type Scheduler struct {
@@ -86,13 +87,13 @@ func NewScheduler(store Store, executor Executor, options Options) (*Scheduler, 
 func (s *Scheduler) Register(ctx context.Context, registration Registration) (Job, error) {
 	registration.SessionID = strings.TrimSpace(registration.SessionID)
 	if registration.SessionID == "" {
-		return Job{}, errors.New("定时任务必须关联一个会话")
+		return Job{}, msg.New("A scheduled task must be linked to a session")
 	}
 	if strings.TrimSpace(registration.Prompt) == "" {
-		return Job{}, errors.New("定时任务的提示词不能为空")
+		return Job{}, msg.New("The scheduled task prompt cannot be empty")
 	}
 	if registration.Timeout < 0 {
-		return Job{}, errors.New("超时时间不能为负数")
+		return Job{}, msg.New("The timeout cannot be negative")
 	}
 	if registration.Timeout == 0 {
 		registration.Timeout = s.options.ExecutionTimeout
@@ -135,7 +136,7 @@ func (s *Scheduler) Register(ctx context.Context, registration Registration) (Jo
 func (s *Scheduler) List(ctx context.Context, sessionID string) ([]Job, error) {
 	sessionID = strings.TrimSpace(sessionID)
 	if sessionID == "" {
-		return nil, errors.New("定时任务必须关联一个会话")
+		return nil, msg.New("A scheduled task must be linked to a session")
 	}
 	jobs, err := s.load(ctx)
 	if err != nil {

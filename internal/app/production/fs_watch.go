@@ -5,7 +5,6 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
-	"fmt"
 	"log/slog"
 	"sort"
 	"strconv"
@@ -13,6 +12,7 @@ import (
 	"time"
 
 	"github.com/Hello-CTF/NexTerm/internal/ipc"
+	"github.com/Hello-CTF/NexTerm/internal/msg"
 	"github.com/Hello-CTF/NexTerm/internal/transport/base"
 )
 
@@ -99,13 +99,13 @@ func newFSWatchHub(filesystem func(ctx context.Context, sessionID string) (base.
 // watch replaces one subscriber's directories and renews its lease.
 func (h *fsWatchHub) watch(ctx context.Context, request fsWatchRequest) (fsWatchStatusDTO, error) {
 	if request.SessionID == "" || request.WatcherID == "" {
-		return fsWatchStatusDTO{}, ipc.BadParam(errors.New("sessionId 和 watcherId 不能为空"))
+		return fsWatchStatusDTO{}, ipc.BadParam(msg.New("sessionId and watcherId must not be empty"))
 	}
 	key := fsWatchKey{owner: ipc.OwnerID(ctx), sessionID: request.SessionID}
 	h.mu.Lock()
 	if h.closed {
 		h.mu.Unlock()
-		return fsWatchStatusDTO{}, errors.New("文件监视已停止")
+		return fsWatchStatusDTO{}, msg.New("File watching has stopped")
 	}
 	defer h.mu.Unlock()
 	runner := h.runners[key]
@@ -404,7 +404,7 @@ func (r *fsWatchRunner) open() (base.WatchHandle, context.CancelFunc, error) {
 	watcher, ok := filesystem.(base.FileWatcher)
 	if !ok {
 		if reason == "" {
-			reason = "该文件通道不支持实时监视，改为定时刷新"
+			reason = msg.T("This file channel cannot watch live, checking on a timer instead")
 		}
 		r.setStatus(fsWatchStatusDTO{Mode: fsWatchPoll, Channel: channel, Reason: reason})
 		return nil, nil, base.ErrUnsupported
@@ -435,7 +435,7 @@ func (r *fsWatchRunner) open() (base.WatchHandle, context.CancelFunc, error) {
 		if !errors.Is(err, base.ErrUnsupported) {
 			r.hub.logger.Debug("file watch failed", "session", r.key.sessionID, "error", err)
 		}
-		r.setStatus(fsWatchStatusDTO{Mode: fsWatchPoll, Channel: channel, Reason: fmt.Sprintf("实时监视不可用，改为定时刷新：%v", err)})
+		r.setStatus(fsWatchStatusDTO{Mode: fsWatchPoll, Channel: channel, Reason: msg.Sprintf("Live watching is unavailable, checking on a timer instead: %v", err)})
 		return nil, nil, err
 	}
 	r.setStatus(fsWatchStatusDTO{Mode: fsWatchPush, Channel: channel, Reason: reason})

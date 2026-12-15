@@ -7,7 +7,6 @@ import (
 	"encoding/base64"
 	"encoding/hex"
 	"errors"
-	"fmt"
 	"strings"
 	"sync"
 	"time"
@@ -18,6 +17,7 @@ import (
 	"github.com/Hello-CTF/NexTerm/internal/ai/provider"
 	"github.com/Hello-CTF/NexTerm/internal/ai/tools"
 	"github.com/Hello-CTF/NexTerm/internal/ipc"
+	"github.com/Hello-CTF/NexTerm/internal/msg"
 	"github.com/Hello-CTF/NexTerm/internal/store"
 	"github.com/Hello-CTF/NexTerm/internal/voice"
 	"github.com/cloudwego/eino/schema"
@@ -379,7 +379,7 @@ func (r *voiceRuntime) credentials(ctx context.Context, settings voice.Settings,
 	}
 	if settings.ProfileID != "" && settings.Provider.ReusesProfileKey() {
 		if r.profiles == nil {
-			return voice.Credentials{}, ipc.NewError(ipc.CodeUnsupported, "AI 模型档案不可用，无法复用其密钥")
+			return voice.Credentials{}, ipc.NewError(ipc.CodeUnsupported, msg.T("The AI model profile is unavailable, so its key cannot be reused"))
 		}
 		profile, err := r.profiles.ResolvedProfile(ctx, settings.ProfileID)
 		if err != nil {
@@ -390,12 +390,12 @@ func (r *voiceRuntime) credentials(ctx context.Context, settings voice.Settings,
 		switch settings.Provider {
 		case voice.ProviderOpenAI:
 			if profile.Kind != provider.KindOpenAI {
-				return voice.Credentials{}, ipc.NewError(ipc.CodeBadParam, "所选 AI 模型档案不是 OpenAI 兼容接口，不能用于语音转写")
+				return voice.Credentials{}, ipc.NewError(ipc.CodeBadParam, msg.T("The selected AI model profile is not an OpenAI-compatible endpoint and cannot be used for speech transcription"))
 			}
 			credentials.BaseURL = profile.BaseURL
 		case voice.ProviderDashScope:
 			if !voice.IsDashScopeURL(profile.BaseURL) {
-				return voice.Credentials{}, ipc.NewError(ipc.CodeBadParam, "所选 AI 模型档案不是阿里云百炼（DashScope）接口，不能复用其密钥")
+				return voice.Credentials{}, ipc.NewError(ipc.CodeBadParam, msg.T("The selected AI model profile is not an Alibaba Cloud Model Studio (DashScope) endpoint, so its key cannot be reused"))
 			}
 			credentials.Region = voice.DashScopeRegion(profile.BaseURL)
 		}
@@ -536,12 +536,12 @@ func (r *voiceRuntime) cleanup(ctx context.Context, input voiceCleanupRequest) (
 	}
 	if requested := voice.Style(input.Style); requested != "" {
 		if !requested.Valid() || (requested == voice.StyleCommand && input.Target != "terminal") {
-			return voiceCleanupDTO{}, ipc.BadParam(fmt.Errorf("不支持的整理方式：%s", input.Style))
+			return voiceCleanupDTO{}, ipc.BadParam(msg.Errorf("Unsupported cleanup mode: %s", input.Style))
 		}
 		style = requested
 	}
 	if strings.TrimSpace(input.Text) == "" {
-		return voiceCleanupDTO{}, ipc.BadParam(errors.New("没有可整理的文字"))
+		return voiceCleanupDTO{}, ipc.BadParam(msg.New("There is no text to clean up"))
 	}
 	ctx, cancel := context.WithTimeout(ctx, voiceCleanupTimeout)
 	defer cancel()
@@ -561,13 +561,13 @@ func (r *voiceRuntime) cleanup(ctx context.Context, input voiceCleanupRequest) (
 	result, err := voice.Cleanup(ctx, generate, options, input.Text)
 	if err != nil {
 		if errors.Is(err, context.DeadlineExceeded) {
-			return voiceCleanupDTO{}, ipc.WrapError(ipc.CodeTimeout, "AI 整理超时", err)
+			return voiceCleanupDTO{}, ipc.WrapError(ipc.CodeTimeout, msg.T("AI cleanup timed out"), err)
 		}
 		var appErr *ipc.Error
 		if errors.As(err, &appErr) {
 			return voiceCleanupDTO{}, appErr
 		}
-		return voiceCleanupDTO{}, ipc.WrapError(ipc.CodeIO, "AI 整理失败："+err.Error(), err)
+		return voiceCleanupDTO{}, ipc.WrapError(ipc.CodeIO, msg.T("AI cleanup failed: ")+err.Error(), err)
 	}
 	return voiceCleanupDTO{Text: result.Text, Applied: result.Applied, Reason: result.Reason, Rules: result.Rules}, nil
 }
@@ -579,15 +579,15 @@ func (r *voiceRuntime) generator(ctx context.Context, profileID string) (voice.G
 		return r.generate(ctx, profileID)
 	}
 	if r.profiles == nil {
-		return nil, ipc.NewError(ipc.CodeUnsupported, "AI 模型不可用，无法整理文字")
+		return nil, ipc.NewError(ipc.CodeUnsupported, msg.T("The AI model is unavailable, so the text cannot be cleaned up"))
 	}
 	client, err := r.profiles.ClientFor(ctx, profileID)
 	if err != nil {
-		return nil, ipc.WrapError(ipc.CodeUnsupported, "AI 模型不可用："+err.Error(), err)
+		return nil, ipc.WrapError(ipc.CodeUnsupported, msg.T("The AI model is unavailable: ")+err.Error(), err)
 	}
 	chatModel, _, err := client.BaseChatModel(ctx)
 	if err != nil {
-		return nil, ipc.WrapError(ipc.CodeUnsupported, "AI 模型不可用："+err.Error(), err)
+		return nil, ipc.WrapError(ipc.CodeUnsupported, msg.T("The AI model is unavailable: ")+err.Error(), err)
 	}
 	return func(ctx context.Context, system, user string) (string, error) {
 		response, err := chatModel.Generate(ctx, []*schema.Message{schema.SystemMessage(system), schema.UserMessage(user)})
@@ -595,7 +595,7 @@ func (r *voiceRuntime) generator(ctx context.Context, profileID string) (voice.G
 			return "", err
 		}
 		if response == nil {
-			return "", errors.New("AI 返回空响应")
+			return "", msg.New("AI returned an empty response")
 		}
 		return response.Content, nil
 	}, nil
@@ -613,7 +613,7 @@ func testSettings(stored voice.Settings, input voiceSettingsDTO) (voice.Settings
 	case key == voice.MaskedKey:
 		key = ""
 	case strings.ContainsAny(key, "\r\n"):
-		return voice.Settings{}, nil, ipc.BadParam(errors.New("API Key 不能包含换行"))
+		return voice.Settings{}, nil, ipc.BadParam(msg.New("The API Key cannot contain line breaks"))
 	}
 	draft.APIKey = ""
 	return draft, &key, nil
@@ -633,7 +633,7 @@ func voiceIPCError(err error) error {
 	case errors.Is(err, voice.ErrNotConfigured):
 		return ipc.WrapError(ipc.CodeUnsupported, err.Error(), err)
 	case errors.Is(err, context.DeadlineExceeded):
-		return ipc.WrapError(ipc.CodeTimeout, "语音识别超时", err)
+		return ipc.WrapError(ipc.CodeTimeout, msg.T("Speech recognition timed out"), err)
 	}
 	return ipc.WrapError(ipc.CodeIO, err.Error(), err)
 }

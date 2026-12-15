@@ -94,12 +94,12 @@ export function WorkspaceBody({
         <button
           type="button"
           className="nx-dock-backdrop"
-          aria-label={tr("收起侧栏")}
+          aria-label={tr("Collapse sidebar")}
           onClick={() => setOverlayDock(null)}
         />
       )}
       {leftDockOpen && (
-        <div className="nx-left-dock" role="navigation" aria-label={tr("左侧栏")}>
+        <div className="nx-left-dock" role="navigation" aria-label={tr("Left sidebar")}>
           {leftView === "credentials" ? (
             <Lazy fallback={dockFallback}><CredentialsSidebar /></Lazy>
           ) : leftView === "files" && ws?.sessionId ? (
@@ -136,7 +136,7 @@ export function WorkspaceBody({
             <div className="min-h-0 flex-1">
               {visibleWorkspaces.length === 0 && (
                 <div role="status" className="flex h-full items-center justify-center px-6 text-center text-sm text-neutral-500">
-                  {tr("当前项目暂无打开的工作区。切换项目不会断开其他工作区。")}
+                  {tr("No open workspaces in the current project. Switching projects does not disconnect other workspaces.")}
                 </div>
               )}
               {workspaces.map((w) => {
@@ -242,10 +242,10 @@ function WorkspaceArea({ wrapped, covered, children }: { wrapped: boolean; cover
 }
 
 const MOVE_DIRECTIONS: { direction: FocusDirection; label: string }[] = [
-  { direction: "left", label: tr("左侧窗格") },
-  { direction: "right", label: tr("右侧窗格") },
-  { direction: "up", label: tr("上方窗格") },
-  { direction: "down", label: tr("下方窗格") },
+  { direction: "left", label: tr("Left pane") },
+  { direction: "right", label: tr("Right pane") },
+  { direction: "up", label: tr("Upper pane") },
+  { direction: "down", label: tr("Lower pane") },
 ];
 
 // paneMoveTargets lists the panes a tab can move to: the geometric neighbours of its pane.

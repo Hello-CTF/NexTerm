@@ -21,6 +21,7 @@ import (
 	"github.com/Hello-CTF/NexTerm/internal/ai/usage"
 	"github.com/Hello-CTF/NexTerm/internal/ids"
 	"github.com/Hello-CTF/NexTerm/internal/ipc"
+	"github.com/Hello-CTF/NexTerm/internal/msg"
 	"github.com/Hello-CTF/NexTerm/internal/store"
 	"github.com/cloudwego/eino/adk"
 	"github.com/cloudwego/eino/schema"
@@ -47,7 +48,7 @@ type Runner struct {
 
 	conversationLocks sync.Map
 	titleInFlight     sync.Map
-	// sessionMemory keeps "本会话允许" approvals across the runs of one
+	// sessionMemory keeps "Allow for this session" approvals across the runs of one
 	// conversation and one target; see conversationMemory.
 	sessionMemory sync.Map
 	// referencedTabs keeps each conversation's @-referenced terminals; see
@@ -132,7 +133,7 @@ func (r *Runner) reserveJobID(jobID string) error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	if _, exists := r.reservedJobs[jobID]; r.closed || r.jobs[jobID] != nil || exists {
-		return errors.New("AI runner 已关闭或 job ID 重复")
+		return msg.New("AI runner is closed or the job ID is duplicated")
 	}
 	r.reservedJobs[jobID] = struct{}{}
 	return nil
@@ -146,7 +147,7 @@ func (r *Runner) releaseJobID(jobID string) {
 
 func (r *Runner) Start(ctx context.Context, args ChatArgs, factory StreamFactory) (StartResponse, error) {
 	if factory == nil {
-		return StartResponse{}, errors.New("AI 事件流未配置")
+		return StartResponse{}, msg.New("AI event stream is not configured")
 	}
 	if args.Source == SourceEvent {
 		// A run tagged as event-triggered never gets more than one; the
@@ -154,23 +155,23 @@ func (r *Runner) Start(ctx context.Context, args ChatArgs, factory StreamFactory
 		ctx = guard.WithEventTriggered(ctx)
 	}
 	if r.store == nil {
-		return StartResponse{}, errors.New("AI 对话存储未配置")
+		return StartResponse{}, msg.New("AI conversation store is not configured")
 	}
 	if strings.TrimSpace(args.Message) == "" && len(args.Images) == 0 {
-		return StartResponse{}, errors.New("消息不能为空")
+		return StartResponse{}, msg.New("The message cannot be empty")
 	}
 	if len(args.Images) > r.config.MaxImages {
-		return StartResponse{}, errors.New("图片数量超出限制")
+		return StartResponse{}, msg.New("The number of images exceeds the limit")
 	}
 	totalImageBytes := 0
 	for _, image := range args.Images {
 		size, err := decodedImageSize(image)
 		if err != nil || size > r.config.MaxImageBytes {
-			return StartResponse{}, errors.New("图片必须为有效 base64/data URI 且不超过大小限制")
+			return StartResponse{}, msg.New("Images must be valid base64/data URIs within the size limit")
 		}
 		totalImageBytes += size
 		if totalImageBytes > 4*r.config.MaxImageBytes {
-			return StartResponse{}, errors.New("图片总大小超出限制")
+			return StartResponse{}, msg.New("The total image size exceeds the limit")
 		}
 	}
 	if err := r.validateExecutionRequest(ctx); err != nil {
@@ -204,7 +205,7 @@ func (r *Runner) Start(ctx context.Context, args ChatArgs, factory StreamFactory
 		ownerID = row.OwnerID
 	}
 	if !args.Privacy.Valid() {
-		return StartResponse{}, fmt.Errorf("无效的脱敏选择：%s", args.Privacy)
+		return StartResponse{}, msg.Errorf("Invalid masking choice: %s", args.Privacy)
 	}
 	executionCtx := provider.WithRequestPrivacy(privacy.WithConversation(conversationExecutionContext(ctx, ownerID), conversationID), args.Privacy)
 	if persisted {
@@ -238,7 +239,7 @@ func (r *Runner) Start(ctx context.Context, args ChatArgs, factory StreamFactory
 	}
 	jobID := r.config.NewID()
 	if strings.TrimSpace(jobID) == "" {
-		return StartResponse{}, errors.New("AI job ID 为空")
+		return StartResponse{}, msg.New("AI job ID is empty")
 	}
 	if err := r.reserveJobID(jobID); err != nil {
 		return StartResponse{}, err
@@ -257,7 +258,7 @@ func (r *Runner) Start(ctx context.Context, args ChatArgs, factory StreamFactory
 		r.releaseJobID(jobID)
 		cancel()
 		forceCancel()
-		return StartResponse{}, errors.New("AI 事件流为空")
+		return StartResponse{}, msg.New("AI event stream is empty")
 	}
 
 	unlock := r.lockConversation(conversationID)
@@ -305,7 +306,7 @@ func (r *Runner) Start(ctx context.Context, args ChatArgs, factory StreamFactory
 		if r.runs != nil {
 			_ = r.runs.RunDelete(ctx, jobID)
 		}
-		return StartResponse{}, errors.New("AI runner 已关闭或 job ID 重复")
+		return StartResponse{}, msg.New("AI runner is closed or the job ID is duplicated")
 	}
 	r.jobs[jobID] = current
 	r.wg.Add(1)
@@ -428,7 +429,7 @@ func (r *Runner) Steer(jobID, message string) error {
 
 func (r *Runner) SteerContext(ctx context.Context, jobID, message string) error {
 	if strings.TrimSpace(message) == "" {
-		return errors.New("AI 补充指令不能为空")
+		return msg.New("AI supplementary instructions cannot be empty")
 	}
 	r.mu.Lock()
 	current := r.jobs[jobID]
@@ -623,7 +624,7 @@ func (r *Runner) pendingInterrupt(jobID, callID, nonce string, kind hitl.Kind) (
 			return pending, nil
 		}
 	}
-	return hitl.Interrupt{}, fmt.Errorf("%w: 没有待处理的确认请求匹配该调用", ErrConfirmationStale)
+	return hitl.Interrupt{}, msg.Errorf("%w: no pending confirmation request matches this call", ErrConfirmationStale)
 }
 
 // switchJobStream moves a live job's delivery to the channel of the client
@@ -635,7 +636,7 @@ func (r *Runner) switchJobStream(ctx context.Context, current *job, factory Stre
 	}
 	opened, err := factory(ctx, "", current.id)
 	if err != nil {
-		slog.Warn("AI 事件流切换失败，继续使用原事件流", "job", current.id, "error", err)
+		slog.Warn("Failed to switch the AI event stream; keeping the original stream", "job", current.id, "error", err)
 		return
 	}
 	if opened != nil {
@@ -749,10 +750,10 @@ func (r *Runner) complete(current *job, answer string, turns int, total usage.Us
 			statusErr = r.finishRun(current, answer, turns, total, terminalErr, terminal)
 			current.settled.Store(true)
 		}); err != nil {
-			slog.Warn("AI 终止事件处理失败", "job", current.id, "error", err)
+			slog.Warn("Failed to handle the AI termination event", "job", current.id, "error", err)
 		}
 		if statusErr != nil {
-			slog.Warn("AI 运行完成状态写入失败", "job", current.id, "error", statusErr)
+			slog.Warn("Failed to write the AI run completed state", "job", current.id, "error", statusErr)
 		}
 		r.maybeGenerateConversationTitle(current)
 		r.cleanup(current)

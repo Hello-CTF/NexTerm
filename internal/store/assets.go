@@ -8,6 +8,7 @@ import (
 
 	"github.com/Hello-CTF/NexTerm/internal/ids"
 	"github.com/Hello-CTF/NexTerm/internal/ipc"
+	"github.com/Hello-CTF/NexTerm/internal/msg"
 	"gorm.io/gorm"
 )
 
@@ -53,7 +54,7 @@ func (s *Store) AssetGetLive(ctx context.Context, id string) (AssetRow, error) {
 		Where(ownerConditions(ctx, asset.TableName())...).
 		First()
 	if isNoRows(err) {
-		return AssetRow{}, notFound("资产")
+		return AssetRow{}, notFound(msg.T("Asset"))
 	}
 	if err != nil {
 		return AssetRow{}, dbError(err)
@@ -72,7 +73,7 @@ func (s *Store) assetGet(ctx context.Context, db *gorm.DB, id string) (AssetRow,
 		Where(ownerConditions(ctx, asset.TableName())...).
 		First()
 	if isNoRows(err) {
-		return AssetRow{}, notFound("资产")
+		return AssetRow{}, notFound(msg.T("Asset"))
 	}
 	if err != nil {
 		return AssetRow{}, dbError(err)
@@ -84,7 +85,7 @@ func (s *Store) AssetOwnerID(ctx context.Context, id string) (string, error) {
 	asset := s.q.AssetRow
 	row, err := asset.WithContext(ctx).Where(asset.ID.Eq(id)).First()
 	if isNoRows(err) {
-		return "", notFound("资产")
+		return "", notFound(msg.T("Asset"))
 	}
 	if err != nil {
 		return "", dbError(err)
@@ -126,7 +127,7 @@ func (s *Store) assetCreate(ctx context.Context, db *gorm.DB, input AssetInput) 
 		return AssetRow{}, err
 	}
 	if strings.TrimSpace(input.Name) == "" {
-		return AssetRow{}, badParam(errString("资产名称不能为空"))
+		return AssetRow{}, badParam(errString(msg.T("The asset name cannot be empty")))
 	}
 	if input.GroupID != nil {
 		if _, err := s.groupReference(ctx, db, *input.GroupID); err != nil {
@@ -291,11 +292,11 @@ func patchedAssetKind(ctx context.Context, current AssetRow, next *string) (stri
 	kind := strings.TrimSpace(*next)
 	switch {
 	case kind == "" || kind != *next:
-		return "", badParam(errString("资产类型无效"))
+		return "", badParam(errString(msg.T("Invalid asset type")))
 	case current.Builtin:
-		return "", badParam(errString("内置资产的类型不可更改"))
+		return "", badParam(errString(msg.T("The type of the built-in asset cannot be changed")))
 	case current.Kind == AssetKindDevice || kind == AssetKindDevice:
-		return "", badParam(errString("设备记录的类型不可更改"))
+		return "", badParam(errString(msg.T("The type of a device record cannot be changed")))
 	}
 	if err := checkServerLocalAssetKind(ctx, kind); err != nil {
 		return "", err
@@ -380,7 +381,7 @@ func (s *Store) AssetDelete(ctx context.Context, id string) error {
 			return err
 		}
 		if row.Builtin {
-			return badParam(errString("\"当前设备\"是内置资产，不能删除"))
+			return badParam(errString(msg.T("\"This device\" is a built-in asset and cannot be deleted")))
 		}
 		asset := s.q.AssetRow
 		// The deletion advances the effective revision strictly past the last update
@@ -420,7 +421,7 @@ func (s *Store) AssetEnsureBuiltinLocal(ctx context.Context) (AssetRow, error) {
 		return AssetRow{}, err
 	}
 	if ipc.OwnerID(ctx) != "" {
-		return AssetRow{}, notFound("当前设备不可用")
+		return AssetRow{}, notFound(msg.T("This device is unavailable"))
 	}
 	now := ids.NowMS()
 	row = AssetRow{
@@ -578,7 +579,7 @@ func newAssetSearchMatcher(text string) (*regexp.Regexp, *string, error) {
 	pattern.WriteString(".*$")
 	matcher, err := regexp.Compile(pattern.String())
 	if err != nil {
-		return nil, nil, badParam(errString("搜索表达式无效"))
+		return nil, nil, badParam(errString(msg.T("The search expression is invalid")))
 	}
 	return matcher, nil, nil
 }
@@ -670,27 +671,27 @@ func validateInventoryUpsert(current, incoming AssetRow) error {
 	}
 	options, err := decodeInventoryOptions(current.OptionsJSON)
 	if err != nil {
-		return badParam(errString("资产现有高级选项不是有效 JSON"))
+		return badParam(errString(msg.T("The existing advanced options of the asset are not valid JSON")))
 	}
 	meta, managed, err := inventoryMetaFromOptions(options)
 	if err != nil {
-		return badParam(errString("资产清单源标记无效"))
+		return badParam(errString(msg.T("The asset inventory source marker is invalid")))
 	}
 	if managed && current.Kind != incoming.Kind {
-		return inventoryReadOnly(meta, "类型")
+		return inventoryReadOnly(meta, msg.T("Type"))
 	}
 	return nil
 }
 
 func (s *Store) assetUpsert(ctx context.Context, db *gorm.DB, row AssetRow) (bool, error) {
 	if row.ID == BuiltinLocalAssetID {
-		return false, badParam(errString("内置资产\"当前设备\"不接受同步写入（各设备身份相互独立）"))
+		return false, badParam(errString(msg.T("The built-in asset \"This device\" does not accept sync writes (each device has an independent identity)")))
 	}
 	if err := EnsureID(row.ID); err != nil {
 		return false, err
 	}
 	if strings.TrimSpace(row.Name) == "" {
-		return false, badParam(errString("资产名称不能为空"))
+		return false, badParam(errString(msg.T("The asset name cannot be empty")))
 	}
 	if row.GroupID != nil {
 		if _, err := s.groupReference(ctx, db, *row.GroupID); err != nil {
@@ -759,13 +760,13 @@ func (s *Store) AssetUpsertGuarded(ctx context.Context, row AssetRow, base *Asse
 // AssetUpsertGuardedTx is the in-transaction version of AssetUpsertGuarded.
 func (s *Store) AssetUpsertGuardedTx(ctx context.Context, tx *gorm.DB, row AssetRow, base *AssetRow) (bool, error) {
 	if row.ID == BuiltinLocalAssetID {
-		return false, badParam(errString("内置资产\"当前设备\"不接受同步写入（各设备身份相互独立）"))
+		return false, badParam(errString(msg.T("The built-in asset \"This device\" does not accept sync writes (each device has an independent identity)")))
 	}
 	if err := EnsureID(row.ID); err != nil {
 		return false, err
 	}
 	if strings.TrimSpace(row.Name) == "" {
-		return false, badParam(errString("资产名称不能为空"))
+		return false, badParam(errString(msg.T("The asset name cannot be empty")))
 	}
 	if row.GroupID != nil {
 		if _, err := s.groupReference(ctx, tx, *row.GroupID); err != nil {

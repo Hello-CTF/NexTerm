@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/Hello-CTF/NexTerm/internal/msg"
 	"io"
 	"net"
 	"strconv"
@@ -141,14 +142,14 @@ func (e *proxyCommandExitError) userDetail() string {
 	var detail string
 	switch {
 	case e.code < 0:
-		detail = "。代理命令异常结束"
+		detail = msg.T(". The proxy command terminated abnormally")
 	case e.code > 0:
-		detail = fmt.Sprintf("。代理命令以退出码 %d 结束", e.code)
+		detail = msg.Sprintf(". The proxy command exited with code %d", e.code)
 	default:
-		return fmt.Sprintf("。代理命令错误输出：%s", e.stderr)
+		return msg.Sprintf(". Proxy command error output: %s", e.stderr)
 	}
 	if e.stderr != "" {
-		detail += fmt.Sprintf("，错误输出：%s", e.stderr)
+		detail += msg.Sprintf(", error output: %s", e.stderr)
 	}
 	return detail
 }

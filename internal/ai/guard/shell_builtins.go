@@ -1,6 +1,9 @@
 package guard
 
-import "strings"
+import (
+	"github.com/Hello-CTF/NexTerm/internal/msg"
+	"strings"
+)
 
 type gnuLongOption struct {
 	name          string
@@ -200,13 +203,13 @@ func classifyStateChangingBuiltins(name string, args []string) (Ruling, bool) {
 			if strings.HasPrefix(arg, "--") {
 				option, _, attached, ok := resolveGNULongOption(arg, sortLongOptions)
 				if !ok {
-					return Indeterminate("sort 包含无法识别的长选项"), true
+					return Indeterminate(msg.T("sort contains unrecognized long options")), true
 				}
 				switch option.name {
 				case "output":
-					return Confirm(KindWriteFS, "sort 输出到文件"), true
+					return Confirm(KindWriteFS, msg.T("sort writes output to a file")), true
 				case "compress-program":
-					return Dangerous("sort 调用外部程序，内容无法验证"), true
+					return Dangerous(msg.T("sort calls an external program whose content cannot be verified")), true
 				}
 				if option.takesValue && !attached && !option.optionalValue {
 					i++
@@ -214,7 +217,7 @@ func classifyStateChangingBuiltins(name string, args []string) (Ruling, bool) {
 				continue
 			}
 			if value, ok := shortOptionValue(arg, 'o'); ok && value != "-" {
-				return Confirm(KindWriteFS, "sort 输出到文件"), true
+				return Confirm(KindWriteFS, msg.T("sort writes output to a file")), true
 			}
 		}
 		return Allow(), true
@@ -227,7 +230,7 @@ func classifyStateChangingBuiltins(name string, args []string) (Ruling, bool) {
 				continue
 			}
 			if arg == "-r" || arg == "-revert" || arg == "--revert" {
-				return Confirm(KindWriteFS, "xxd 反向转换会写入输出文件"), true
+				return Confirm(KindWriteFS, msg.T("xxd reverse conversion writes an output file")), true
 			}
 			switch arg {
 			case "-c", "-g", "-l", "-s":
@@ -239,13 +242,13 @@ func classifyStateChangingBuiltins(name string, args []string) (Ruling, bool) {
 			}
 		}
 		if positional > 1 {
-			return Confirm(KindWriteFS, "xxd 指定了输出文件"), true
+			return Confirm(KindWriteFS, msg.T("xxd specifies an output file")), true
 		}
 		return Allow(), true
 	case "hostname":
 		for _, arg := range args {
 			if !hostnameQueryOptions[arg] {
-				return Confirm(KindService, "主机名变更"), true
+				return Confirm(KindService, msg.T("Host name change")), true
 			}
 		}
 		return Allow(), true
@@ -253,7 +256,7 @@ func classifyStateChangingBuiltins(name string, args []string) (Ruling, bool) {
 		if len(args) == 0 || len(args) == 1 && args[0] == "status" {
 			return Allow(), true
 		}
-		return Confirm(KindService, "主机名或系统信息变更"), true
+		return Confirm(KindService, msg.T("Host name or system information change")), true
 	case "date":
 		skipNext := false
 		for i, arg := range args {
@@ -266,46 +269,46 @@ func classifyStateChangingBuiltins(name string, args []string) (Ruling, bool) {
 				continue
 			}
 			if arg == "-s" || strings.HasPrefix(arg, "--set") {
-				return Confirm(KindService, "系统时间变更"), true
+				return Confirm(KindService, msg.T("System time changes")), true
 			}
 			if !strings.HasPrefix(arg, "-") || i > 0 && (args[i-1] == "-d" || args[i-1] == "--date") {
-				return Confirm(KindService, "系统时间变更"), true
+				return Confirm(KindService, msg.T("System time changes")), true
 			}
 		}
 		return Allow(), true
 	case "journalctl":
 		for _, arg := range args {
 			if arg == "--rotate" || strings.HasPrefix(arg, "--vacuum-") {
-				return Confirm(KindService, "日志清理或轮转"), true
+				return Confirm(KindService, msg.T("Log cleanup or rotation")), true
 			}
 		}
 		return Allow(), true
 	case "dmesg":
 		if containsAnyFold(args, "-c", "-C", "--clear") {
-			return Confirm(KindService, "内核日志清理"), true
+			return Confirm(KindService, msg.T("Kernel log clearing")), true
 		}
 		return Allow(), true
 	case "ip":
 		for _, arg := range args {
 			switch strings.ToLower(arg) {
 			case "add", "del", "delete", "set", "change", "replace", "save", "restore", "exec":
-				return Confirm(KindService, "网络配置或网络命名空间执行"), true
+				return Confirm(KindService, msg.T("Network configuration or network namespace execution")), true
 			}
 		}
 		return Allow(), true
 	case "ifconfig":
 		if len(args) > 1 {
-			return Confirm(KindService, "网络接口配置变更"), true
+			return Confirm(KindService, msg.T("Network interface configuration changes")), true
 		}
 		return Allow(), true
 	case "route":
 		if containsAnyFold(args, "add", "del", "delete", "change") {
-			return Confirm(KindService, "路由配置变更"), true
+			return Confirm(KindService, msg.T("Routing configuration changes")), true
 		}
 		return Allow(), true
 	case "arp":
 		if containsAnyFold(args, "-d", "-s", "-f", "--delete", "--set") {
-			return Confirm(KindService, "ARP 配置变更"), true
+			return Confirm(KindService, msg.T("ARP configuration change")), true
 		}
 		return Allow(), true
 	default:

@@ -9,7 +9,7 @@ import { t } from "../../i18n";
 function securitySettingsURL(raw: string): string {
   const url = new URL(raw);
   if (!(["http:", "https:"].includes(url.protocol)) || !url.hostname || url.username || url.password || url.search || url.hash) {
-    throw new Error(t("服务端地址无效，请在账号同步中检查连接地址"));
+    throw new Error(t("The server address is invalid. Check the connection address in account sync."));
   }
   url.hash = "settings-account";
   return url.toString();
@@ -31,7 +31,7 @@ export function ServerSecurityLink() {
         await openExternalURL(url);
       } catch (e) {
         setFallbackURL(url);
-        setError(t("无法打开浏览器：{value}。请复制地址手动打开。", { value: describeError(e) }));
+        setError(t("Couldn't open the browser: {value}. Copy the address and open it manually.", { value: describeError(e) }));
       }
     } catch (e) {
       setError(describeError(e));
@@ -43,19 +43,19 @@ export function ServerSecurityLink() {
   return (
     <div className="mt-2">
       <button type="button" className="nx-btn nx-btn-outline nx-btn-sm" disabled={busy} onClick={() => void open()}>
-        {busy ? t("正在打开…") : t("打开服务端安全设置")}
+        {busy ? t("Opening…") : t("Open server security settings")}
       </button>
       {error && <p className="nx-hint mt-2 text-amber-300" role="alert">{error}</p>}
       {fallbackURL && (
         <div className="mt-2 flex flex-wrap items-center gap-2">
-          <input className="nx-input min-w-0 flex-1 font-mono" aria-label={t("服务端安全设置地址")} value={fallbackURL} readOnly onFocus={(e) => e.currentTarget.select()} />
+          <input className="nx-input min-w-0 flex-1 font-mono" aria-label={t("Server security settings address")} value={fallbackURL} readOnly onFocus={(e) => e.currentTarget.select()} />
           <button
             type="button"
             className="nx-btn nx-btn-ghost nx-btn-sm"
-            onClick={() => void copyText(fallbackURL).catch((e: unknown) => setError(t("复制失败：{value}。请手动选中地址复制。", { value: describeError(e) })))}
+            onClick={() => void copyText(fallbackURL).catch((e: unknown) => setError(t("Copy failed: {value}. Select the address and copy it manually.", { value: describeError(e) })))}
           >
             <IconCopy size={12} />
-            {t("复制地址")}
+            {t("Copy address")}
           </button>
         </div>
       )}

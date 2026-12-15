@@ -4,8 +4,8 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"github.com/Hello-CTF/NexTerm/internal/ai/provider"
+	"github.com/Hello-CTF/NexTerm/internal/msg"
 	"log/slog"
 	"strings"
 	"time"
@@ -29,7 +29,7 @@ func (r *Runner) RecoverRuns(ctx context.Context) error {
 	// run could be terminally written, so the scan refuses visibly
 	// instead of downgrading.
 	if _, ok := r.atomicFinisher(); !ok {
-		return ipc.NewError(ipc.CodeUnsupported, "AI 运行存储缺少条件完成能力")
+		return ipc.NewError(ipc.CodeUnsupported, msg.T("The AI run store lacks conditional completion support"))
 	}
 	active, err := r.activeRuns(ctx)
 	if err != nil {
@@ -110,13 +110,13 @@ func (r *Runner) recoverRun(ctx context.Context, row store.RunRow, blob hitl.Run
 			// A retryable persistence failure: keep the active row, blob,
 			// and checkpoint untouched for the next recovery and surface
 			// the error instead of converting it into permanent data loss.
-			return fmt.Errorf("AI 恢复运行 %s 失败: %w", row.ID, err)
+			return msg.Errorf("Failed to recover AI run %s: %w", row.ID, err)
 		}
 	}
 	if restored && snapshot.Terminal == nil && len(snapshot.Pending) > 0 {
 		if row.Status != store.RunStatusInterrupted {
 			if err := r.runs.RunUpdateStatus(ctx, row.ID, store.RunStatusInterrupted); err != nil {
-				slog.Warn("AI 恢复中断状态写入失败", "run", row.ID, "error", err)
+				slog.Warn("Failed to write the AI recovery interrupted state", "run", row.ID, "error", err)
 			} else {
 				// Carry the transition into the recovery state: the watch
 				// and its terminal finish must expect the new status, not
@@ -128,11 +128,11 @@ func (r *Runner) recoverRun(ctx context.Context, row store.RunRow, blob hitl.Run
 		return nil
 	}
 	status := store.RunStatusInterrupted
-	message := "AI 任务因应用重启而中断"
+	message := msg.T("AI task was interrupted by an app restart")
 	retryable := true
 	if restored && snapshot.Terminal != nil && snapshot.Terminal.Reason == hitl.TerminalExpired {
 		status = store.RunStatusExpired
-		message = "AI 确认请求已过期，请重新发送"
+		message = msg.T("The AI confirmation request has expired; send it again")
 		retryable = false
 		r.journalExpiredInteractions(ctx, row.ID)
 	}
@@ -158,7 +158,7 @@ func (r *Runner) finishRecoveredRun(ctx context.Context, row store.RunRow, statu
 	}
 	finisher, ok := r.atomicFinisher()
 	if !ok {
-		return false, ipc.NewError(ipc.CodeUnsupported, "AI 运行存储缺少条件完成能力")
+		return false, ipc.NewError(ipc.CodeUnsupported, msg.T("The AI run store lacks conditional completion support"))
 	}
 	total := r.recoveredUsage(ctx, row.ID)
 	// The event and the conditional finish are one atomic operation: a
@@ -238,15 +238,15 @@ func (r *Runner) watchRestoredRun(ctx context.Context, row store.RunRow) {
 			return
 		}
 		status := store.RunStatusInterrupted
-		message := "AI 任务已结束"
+		message := msg.T("AI task has ended")
 		switch snapshot.Terminal.Reason {
 		case hitl.TerminalExpired:
 			status = store.RunStatusExpired
-			message = "AI 确认请求已过期，请重新发送"
+			message = msg.T("The AI confirmation request has expired; send it again")
 			r.journalExpiredInteractions(ctx, row.ID)
 		case hitl.TerminalCanceled:
 			status = store.RunStatusCanceled
-			message = "AI 任务已停止"
+			message = msg.T("AI task was stopped")
 		case hitl.TerminalFailed:
 			status = store.RunStatusFailed
 			message = snapshot.Terminal.Message
@@ -256,7 +256,7 @@ func (r *Runner) watchRestoredRun(ctx context.Context, row store.RunRow) {
 		}
 		retryable := status == store.RunStatusFailed || status == store.RunStatusInterrupted
 		if _, err := r.finishRecoveredRun(ctx, row, status, message, retryable); err != nil {
-			slog.Warn("AI 恢复完成状态写入失败", "run", row.ID, "error", err)
+			slog.Warn("Failed to write the AI recovery completed state", "run", row.ID, "error", err)
 		}
 	}()
 }
@@ -274,7 +274,9 @@ type restoreSetupError struct {
 	err error
 }
 
-func (e *restoreSetupError) Error() string { return "AI 任务恢复失败: " + e.err.Error() }
+func (e *restoreSetupError) Error() string {
+	return msg.T("Failed to restore the AI task: ") + e.err.Error()
+}
 func (e *restoreSetupError) Unwrap() error { return e.err }
 
 func restoreJobError(err error) error {

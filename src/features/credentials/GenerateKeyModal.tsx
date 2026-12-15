@@ -16,21 +16,21 @@ const ALGORITHMS: { key: Algorithm; label: string; hint: () => string; sizes: nu
   {
     key: "ecdsa",
     label: "ECDSA",
-    hint: () => t("推荐：P-384 达到 CNSA 2.0 经典算法强度；P-256 兼容旧版 OpenSSH 与多数硬件设备"),
+    hint: () => t("Recommended: P-384 meets the CNSA 2.0 classical algorithm strength; P-256 is compatible with older OpenSSH and most hardware devices"),
     sizes: [256, 384, 521],
     defaultSize: 384,
   },
   {
     key: "ed25519",
     label: "Ed25519",
-    hint: () => t("速度快、兼容性广，OpenSSH 6.5 及以上均支持；更旧的设备请选 RSA"),
+    hint: () => t("Fast and widely compatible; supported by OpenSSH 6.5 and later. Choose RSA for older devices."),
     sizes: [],
     defaultSize: 0,
   },
   {
     key: "rsa",
     label: "RSA",
-    hint: () => t("兼容旧版设备；生成较慢"),
+    hint: () => t("Compatible with older devices; slower to generate"),
     sizes: [3072, 4096],
     defaultSize: 4096,
   },
@@ -72,7 +72,7 @@ export function GenerateKeyModal({
   const generate = async () => {
     setGenerating(true);
     try {
-      if (!(await ensureVaultReady(t("生成密钥前需要解锁凭据库")))) return;
+      if (!(await ensureVaultReady(t("Unlock the credential vault before generating a key")))) return;
       const result = await vaultApi.generateKey(name.trim(), algorithm, passphrase ? passphrase : undefined, {
         ...(size ? { bits: size } : {}),
         ...(comment.trim() ? { comment: comment.trim() } : {}),
@@ -91,7 +91,7 @@ export function GenerateKeyModal({
       await copyText(value);
       pushToast("success", label);
     } catch (e) {
-      pushToast("error", t("复制失败：{value}", { value: describeError(e) }));
+      pushToast("error", t("Copy failed: {value}", { value: describeError(e) }));
     }
   };
 
@@ -119,29 +119,29 @@ export function GenerateKeyModal({
       >
         <div className="nx-modal-header shrink-0">
           <span id={titleId} className="text-[13px] font-semibold text-neutral-100">
-            {t("生成密钥对")}
+            {t("Generate key pair")}
           </span>
         </div>
         <div className="nx-modal-body min-h-0 flex-1 overflow-y-auto">
           {generated === null ? (
             <>
               <div className="nx-form-row">
-                <label className="nx-label" htmlFor={nameId}>{t("名称")}</label>
+                <label className="nx-label" htmlFor={nameId}>{t("Name")}</label>
                 <input
                   id={nameId}
                   ref={nameInputRef}
                   className="nx-input"
                   value={name}
-                  placeholder={t("例如：github-deploy")}
+                  placeholder={t("For example: github-deploy")}
                   onChange={(e) => setName(e.target.value)}
                 />
                 <span className="nx-hint mt-1.5 block">
-                  {t("私钥加密存入凭据库，不会写入任何明文文件。")}
+                  {t("The private key is stored encrypted in the credential vault and is never written to any plaintext file.")}
                 </span>
               </div>
 
               <div className="nx-form-row">
-                <span className="nx-label">{t("算法")}</span>
+                <span className="nx-label">{t("Algorithm")}</span>
                 <div className="grid grid-cols-3 gap-1.5">
                   {ALGORITHMS.map((item) => {
                     const on = item.key === algorithm;
@@ -171,7 +171,7 @@ export function GenerateKeyModal({
                   })}
                 </div>
                 {algorithmMeta.sizes.length > 0 && (
-                  <div className="nx-segment mt-2" role="group" aria-label={t("密钥长度")}>
+                  <div className="nx-segment mt-2" role="group" aria-label={t("Key size")}>
                     {algorithmMeta.sizes.map((bits) => (
                       <button
                         key={bits}
@@ -182,9 +182,9 @@ export function GenerateKeyModal({
                       >
                         {algorithm === "ecdsa"
                           ? bits === 256
-                            ? t("P-{bits}（兼容）", { bits })
+                            ? t("P-{bits} (compatible)", { bits })
                             : `P-${bits}`
-                          : t("{bits} 位", { bits })}
+                          : t("{bits} bits", { bits })}
                       </button>
                     ))}
                   </div>
@@ -193,7 +193,7 @@ export function GenerateKeyModal({
               </div>
 
               <div className="nx-form-row">
-                <label className="nx-label" htmlFor={commentId}>{t("公钥注释")}</label>
+                <label className="nx-label" htmlFor={commentId}>{t("Public key comment")}</label>
                 <input
                   id={commentId}
                   className="nx-input"
@@ -202,20 +202,20 @@ export function GenerateKeyModal({
                   autoComplete="off"
                   spellCheck={false}
                   onChange={(e) => setComment(e.target.value.replace(/[\r\n]/g, " "))}
-                  placeholder={t("例如：you@laptop")}
+                  placeholder={t("For example: you@laptop")}
                 />
                 <div className="nx-hint mt-1.5">
-                  {t("↳ 选填。附在公钥行末尾，便于在 authorized_keys 中辨认。")}
+                  {t("↳ Optional. Appended to the end of the public key line so you can recognize it in authorized_keys.")}
                 </div>
               </div>
 
               <div className="nx-form-row">
                 <div className="flex items-center justify-between gap-2">
-                  <label className="nx-label" htmlFor={passphraseId}>{t("私钥口令")}</label>
+                  <label className="nx-label" htmlFor={passphraseId}>{t("Private key passphrase")}</label>
                   <GeneratorToggle
                     open={passphraseGeneratorOpen}
                     onToggle={() => setPassphraseGeneratorOpen((open) => !open)}
-                    label={t("生成随机口令")}
+                    label={t("Generate random passphrase")}
                   />
                 </div>
                 <input
@@ -225,11 +225,11 @@ export function GenerateKeyModal({
                   value={passphrase}
                   autoComplete="off"
                   onChange={(e) => setPassphrase(e.target.value)}
-                  placeholder={t("没有则留空")}
+                  placeholder={t("Leave empty if none")}
                 />
                 {passphraseGeneratorOpen && (
                   <PasswordGenerator
-                    useLabel={t("使用此口令")}
+                    useLabel={t("Use this passphrase")}
                     onUse={(generated) => {
                       setPassphrase(generated);
                       setPassphraseGeneratorOpen(false);
@@ -237,43 +237,43 @@ export function GenerateKeyModal({
                   />
                 )}
                 <div className="nx-hint mt-1.5">
-                  {t("↳ 选填。为私钥设置口令，连接时自动使用。")}
+                  {t("↳ Optional. Set a passphrase for the private key; it is used automatically when connecting.")}
                 </div>
               </div>
             </>
           ) : (
             <div role="status">
               <div className="nx-form-row">
-                <span className="nx-label">{t("SHA-256 指纹")}</span>
+                <span className="nx-label">{t("SHA-256 fingerprint")}</span>
                 <div className="flex items-start gap-2">
                   <code className="min-w-0 flex-1 break-all rounded-md border border-neutral-800/70 bg-neutral-900/60 px-2.5 py-1.5 font-mono text-[11.5px] text-neutral-300">
                     {generated.fingerprint}
                   </code>
                   <button
                     className="nx-btn nx-btn-sm shrink-0"
-                    onClick={() => void copy(generated.fingerprint, t("已复制指纹"))}
+                    onClick={() => void copy(generated.fingerprint, t("Fingerprint copied"))}
                   >
                     <IconCopy size={12} />
-                    {t("复制")}
+                    {t("Copy")}
                   </button>
                 </div>
               </div>
               <div className="nx-form-row">
-                <span className="nx-label">{t("authorized_keys 公钥行")}</span>
+                <span className="nx-label">{t("authorized_keys public key line")}</span>
                 <div className="flex items-start gap-2">
                   <pre className="nx-mono max-h-[140px] min-w-0 flex-1 overflow-auto whitespace-pre-wrap break-all rounded-md border border-purple-500/25 bg-neutral-900/60 px-2.5 py-1.5 text-[11.5px] leading-[1.5] text-neutral-300">
                     {generated.publicKey}
                   </pre>
                   <button
                     className="nx-btn nx-btn-sm shrink-0"
-                    onClick={() => void copy(generated.publicKey, t("已复制公钥行"))}
+                    onClick={() => void copy(generated.publicKey, t("Public key line copied"))}
                   >
                     <IconCopy size={12} />
-                    {t("复制")}
+                    {t("Copy")}
                   </button>
                 </div>
                 <div className="nx-hint mt-1.5">
-                  {t("↳ 把它追加到目标主机的 ~/.ssh/authorized_keys。私钥已加密入库，可在凭据详情中查看。")}
+                  {t("↳ Appended to ~/.ssh/authorized_keys on the target host. The private key is encrypted and stored; you can view it in the credential details.")}
                 </div>
               </div>
             </div>
@@ -281,7 +281,7 @@ export function GenerateKeyModal({
         </div>
         <div className="nx-modal-footer shrink-0">
           <button className="nx-btn nx-btn-ghost" onClick={onClose}>
-            {generated === null ? t("取消") : t("关闭")}
+            {generated === null ? t("Cancel") : t("Close")}
           </button>
           {generated === null && (
             <button
@@ -289,7 +289,7 @@ export function GenerateKeyModal({
               disabled={!ready}
               onClick={() => void generate()}
             >
-              {generating ? t("正在生成…") : t("生成并入库")}
+              {generating ? t("Generating…") : t("Generate and add to vault")}
             </button>
           )}
         </div>

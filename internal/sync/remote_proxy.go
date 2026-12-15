@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 
 	"github.com/Hello-CTF/NexTerm/internal/ipc"
+	"github.com/Hello-CTF/NexTerm/internal/msg"
 	"github.com/Hello-CTF/NexTerm/internal/vault"
 )
 
@@ -52,7 +53,7 @@ func (s *Service) remoteConfig(ctx context.Context) (RemoteConfig, error) {
 		return RemoteConfig{}, err
 	}
 	if secret.URL == "" || secret.Username == "" || secret.Password == "" {
-		return RemoteConfig{}, ipc.NewError(ipc.CodeBadParam, "同步链接需要同时配置 URL、用户名和口令")
+		return RemoteConfig{}, ipc.NewError(ipc.CodeBadParam, msg.T("A sync link requires the URL, username and passphrase to be configured together"))
 	}
 	return remoteConfigFromSecret(secret), nil
 }

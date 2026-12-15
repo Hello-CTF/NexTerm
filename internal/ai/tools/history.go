@@ -2,8 +2,7 @@ package tools
 
 import (
 	"context"
-	"errors"
-	"fmt"
+	"github.com/Hello-CTF/NexTerm/internal/msg"
 	"io"
 	"os"
 	"path/filepath"
@@ -51,10 +50,10 @@ func shellHistoryPaths() []shellHistoryCandidate {
 
 func (r *Registry) shellHistoryScopeError(ctx context.Context, scope Scope) error {
 	if !r.deps.LocalHistory {
-		return errors.New("shell_history 仅在 NexTerm 桌面模式的本地作用域可用")
+		return msg.New("shell_history is available only in the local scope of NexTerm desktop mode")
 	}
 	if r.remoteAsset(ctx, scope) {
-		return errors.New("shell_history 仅读取当前桌面进程 OS 用户的本机历史；远程 SSH/device 主机请使用 exec_commands 读取远程主机历史")
+		return msg.New("shell_history reads only the local history of the current desktop process OS user; for remote SSH/device hosts, use exec_commands to read the remote host's history")
 	}
 	return nil
 }
@@ -71,7 +70,7 @@ func (r *Registry) shellHistory(ctx context.Context, scope Scope, raw []byte) Ou
 		args.Limit = shellHistoryDefaultLimit
 	}
 	if args.Limit < 1 {
-		return Fail(invalid("limit 必须为正整数"))
+		return Fail(invalid("%s", msg.T("limit must be a positive integer")))
 	}
 	if args.Limit > shellHistoryMaxLimit {
 		args.Limit = shellHistoryMaxLimit
@@ -86,10 +85,10 @@ func (r *Registry) shellHistory(ctx context.Context, scope Scope, raw []byte) Ou
 	}
 	text := strings.Join(lines, "\n")
 	if text == "" {
-		text = "（历史为空）"
+		text = msg.T(" (history is empty)")
 	}
 	text, _, truncated := capHeadTail(text)
-	prefix := fmt.Sprintf("[本机 %s shell 历史，最新 %d 条]\n", shell, len(entries))
+	prefix := msg.Sprintf("[Local %s shell history, latest %d entries]\n", shell, len(entries))
 	return Output{OK: true, Text: prefix + text, Truncated: truncated}
 }
 
@@ -150,7 +149,7 @@ func readLocalShellHistory(limit int) ([]string, string, error) {
 		}
 		data, err := readFileTail(candidate.path, shellHistoryTailBytes)
 		if err != nil {
-			return nil, "", fmt.Errorf("读取 %s 历史失败: %w", candidate.shell, err)
+			return nil, "", msg.Errorf("Failed to read the %s history: %w", candidate.shell, err)
 		}
 		entries := parseShellHistory(candidate.shell, data)
 		if len(entries) > limit {
@@ -162,9 +161,9 @@ func readLocalShellHistory(limit int) ([]string, string, error) {
 		return entries, candidate.shell, nil
 	}
 	if len(attempted) == 0 {
-		return nil, "", errors.New("无法确定本机用户目录，未读取 shell 历史")
+		return nil, "", msg.New("Unable to determine the local user directory; shell history was not read")
 	}
-	return nil, "", fmt.Errorf("未找到本机 shell 历史文件（已尝试: %s）", strings.Join(attempted, "、"))
+	return nil, "", msg.Errorf("Local shell history file not found (tried: %s)", strings.Join(attempted, ", "))
 }
 
 // readFileTail reads at most max bytes from the end of the file. When the

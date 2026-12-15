@@ -2,12 +2,12 @@ package tools
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"strings"
 	"time"
 	"unicode/utf8"
 
+	"github.com/Hello-CTF/NexTerm/internal/msg"
 	"github.com/Hello-CTF/NexTerm/internal/store"
 )
 
@@ -61,24 +61,24 @@ func ValidateSubscribeArgs(now time.Time, args TerminalSubscribeArgs) (Subscript
 	subscription := Subscription{TabID: strings.TrimSpace(args.TabID), Repeat: args.Repeat}
 	if state, ok := subscribeStates[on]; ok {
 		if pattern != "" || args.Regex {
-			return Subscription{}, invalid("on=%s 不接受 pattern 或 regex", on)
+			return Subscription{}, invalid(msg.T("on=%s does not accept pattern or regex"), on)
 		}
 		subscription.On = state
 	} else if on == "output" {
 		if pattern == "" {
-			return Subscription{}, invalid("on=output 需要 pattern")
+			return Subscription{}, invalid("%s", msg.T("on=output requires pattern"))
 		}
 		if !utf8.ValidString(pattern) || len(pattern) > subscribePatternMax {
-			return Subscription{}, invalid("pattern 过长或不是有效 UTF-8（上限 %d 字节）", subscribePatternMax)
+			return Subscription{}, invalid(msg.T("pattern is too long or not valid UTF-8 (limit %d bytes)"), subscribePatternMax)
 		}
 		subscription.On, subscription.Pattern, subscription.Regex = on, pattern, args.Regex
 	} else {
-		return Subscription{}, invalid("on 必须是 needs_me、finished、exited 或 output")
+		return Subscription{}, invalid("%s", msg.T("on must be needs_me, finished, exited or output"))
 	}
 	expiry := subscribeDefaultExpiry
 	if args.ExpiresInMinutes != 0 {
 		if args.ExpiresInMinutes < 1 || time.Duration(args.ExpiresInMinutes)*time.Minute > subscribeMaxExpiry {
-			return Subscription{}, invalid("expires_in_minutes 必须在 1 到 %d 之间", int(subscribeMaxExpiry/time.Minute))
+			return Subscription{}, invalid(msg.T("expires_in_minutes must be between 1 and %d"), int(subscribeMaxExpiry/time.Minute))
 		}
 		expiry = time.Duration(args.ExpiresInMinutes) * time.Minute
 	}
@@ -96,7 +96,7 @@ func (e *Execution) executeSubscribe(ctx context.Context, call Call) Output {
 		return Fail(err)
 	}
 	if e.ConversationID == "" {
-		return Fail(errors.New("当前运行缺少会话标识，无法创建订阅"))
+		return Fail(msg.New("This run has no conversation ID, so a subscription cannot be created"))
 	}
 	tabID, err := e.Registry.resolveTab(ctx, e.JobID, e.Scope, subscription.TabID)
 	if err != nil {
@@ -105,7 +105,7 @@ func (e *Execution) executeSubscribe(ctx context.Context, call Call) Output {
 	subscription.TabID = tabID
 	result, err := e.Registry.deps.Subscriptions.Subscribe(ctx, e.ConversationID, subscription)
 	if err != nil {
-		return Fail(fmt.Errorf("创建终端订阅失败: %w", err))
+		return Fail(msg.Errorf("Failed to create the terminal subscription: %w", err))
 	}
 	if e.Registry.deps.Audit != nil {
 		entry := AuditEntry{Kind: "exec", Payload: map[string]any{"tool": call.Name, "args": redactArguments(call.Args), "run_id": e.JobID, "call_id": call.ID}}

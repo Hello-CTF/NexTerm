@@ -3,6 +3,7 @@ package supervisor
 import (
 	"errors"
 	"fmt"
+	"github.com/Hello-CTF/NexTerm/internal/msg"
 	"path/filepath"
 	"runtime"
 	"strings"
@@ -95,30 +96,30 @@ func (e *UntrustedEndpointError) Is(target error) bool {
 func untrustedAdvice(goos string, kind EndpointKind, path string, uid int) string {
 	owner := ""
 	if uid >= 0 {
-		owner = fmt.Sprintf("（uid %d）", uid)
+		owner = fmt.Sprintf(" (uid %d)", uid)
 	}
 	windows := goos == "windows"
 	switch kind {
 	case EndpointSocket:
 		dir := filepath.Dir(path)
 		if windows {
-			return fmt.Sprintf("持久终端组件端点 %s 由其他用户提供，已拒绝连接。请以当前用户运行本程序，或注销或重启后重试。", path)
+			return msg.Sprintf("The persistent terminal component endpoint %s is provided by another user and the connection was refused. Run this program as the current user, or sign out or restart and try again.", path)
 		}
-		return fmt.Sprintf("持久终端组件端点 %s 由其他用户%s提供，已拒绝连接。该端点所在目录只存放连接端点，请删除后重试（可能需要管理员权限），例如：sudo rm -r %s", path, owner, shellQuote(dir))
+		return msg.Sprintf("The persistent terminal component endpoint %s is provided by another user%s and the connection was refused. The directory holding the endpoint stores only connection endpoints; delete it and try again (administrator privileges may be required), for example: sudo rm -r %s", path, owner, shellQuote(dir))
 	case EndpointPipe:
-		return fmt.Sprintf("持久终端组件管道 %s 由其他用户提供，已拒绝连接。请注销或重启后重试。", path)
+		return msg.Sprintf("The persistent terminal component pipe %s is provided by another user and the connection was refused. Sign out or restart and try again.", path)
 	case EndpointElevated:
-		return "持久终端组件以管理员权限运行，请以相同权限启动本程序，或重启持久终端组件。"
+		return msg.T("The persistent terminal component is running with administrator privileges; start this program with the same privileges, or restart the persistent terminal component.")
 	case EndpointSocketDir:
 		if windows {
-			return fmt.Sprintf("持久终端组件端点目录 %s 属于其他 Windows 账户，已拒绝使用。该目录只存放连接端点，请以当前用户运行本程序，或在目录“属性 > 安全 > 高级”中把所有者改为当前用户。", path)
+			return msg.Sprintf("The persistent terminal component endpoint directory %s belongs to another Windows account and was refused. The directory stores only connection endpoints; run this program as the current user, or change the owner to the current user in the directory's Properties > Security > Advanced.", path)
 		}
-		return fmt.Sprintf("持久终端组件端点目录 %s 被其他用户%s占用，已拒绝使用。该目录只存放连接端点，可以删除后重试，例如：sudo rm -r %s", path, owner, shellQuote(path))
+		return msg.Sprintf("The persistent terminal component endpoint directory %s is occupied by another user%s and was refused. The directory stores only connection endpoints; you can delete it and try again, for example: sudo rm -r %s", path, owner, shellQuote(path))
 	default:
 		if windows {
-			return fmt.Sprintf("持久终端组件状态目录 %s 属于其他 Windows 账户，已拒绝使用。不要删除它，里面有持久终端数据。请以当前用户运行本程序，或在目录“属性 > 安全 > 高级”中把所有者改为当前用户。", path)
+			return msg.Sprintf("The persistent terminal component state directory %s belongs to another Windows account and was refused. Do not delete it, because it holds persistent terminal data. Run this program as the current user, or change the owner to the current user in the directory's Properties > Security > Advanced.", path)
 		}
-		return fmt.Sprintf("持久终端组件状态目录 %s 属于其他用户%s，已拒绝使用。不要删除它，里面有持久终端的会话数据。如果曾以 sudo 或其他用户运行过本程序，请修正属主后重试，例如：sudo chown -R \"$(id -u):$(id -g)\" %s", path, owner, shellQuote(path))
+		return msg.Sprintf("The persistent terminal component state directory %s belongs to another user%s and was refused. Do not delete it, because it holds persistent terminal session data. If this program was ever run with sudo or as another user, fix the ownership and try again, for example: sudo chown -R \"$(id -u):$(id -g)\" %s", path, owner, shellQuote(path))
 	}
 }
 

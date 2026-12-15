@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/Hello-CTF/NexTerm/internal/ipc"
+	"github.com/Hello-CTF/NexTerm/internal/msg"
 	"github.com/Hello-CTF/NexTerm/internal/p2p/clock"
 	"github.com/Hello-CTF/NexTerm/internal/p2p/natprobe"
 	"github.com/Hello-CTF/NexTerm/internal/p2p/selector"
@@ -950,7 +951,7 @@ func (d *device) dial(ctx context.Context, purpose string) (net.Conn, error) {
 	}
 	resumable, err := rstream.Open(ctx, conn, purpose, d.m.opts.Stream)
 	if err != nil {
-		return nil, ipc.WrapError(ipc.CodeDisconnected, "无法打开远端设备桥: "+err.Error(), err)
+		return nil, ipc.WrapError(ipc.CodeDisconnected, msg.T("Cannot open the remote device bridge: ")+err.Error(), err)
 	}
 	d.post(event{kind: evStreamAdded, stream: d.track(resumable, purpose, PathRelay)})
 	return resumable, nil

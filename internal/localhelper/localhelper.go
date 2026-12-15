@@ -19,6 +19,7 @@ import (
 	"time"
 
 	"github.com/Hello-CTF/NexTerm/internal/durable"
+	"github.com/Hello-CTF/NexTerm/internal/msg"
 	"github.com/Hello-CTF/NexTerm/internal/supervisor"
 	"github.com/Hello-CTF/NexTerm/internal/transport/base"
 	"github.com/Hello-CTF/NexTerm/internal/version"
@@ -83,7 +84,7 @@ func (e *UnavailableError) Error() string {
 	if e.Status.Reason != "" {
 		return e.Status.Reason
 	}
-	return "本机持久终端组件不可用"
+	return msg.T("The local persistent terminal component is unavailable")
 }
 
 func (e *UnavailableError) Unwrap() error { return durable.ErrUnavailable }
@@ -226,7 +227,7 @@ func New(config Config) *Service {
 	ctx, cancel := context.WithCancel(context.Background())
 	initial := Status{State: StateIdle}
 	if !Supported || config.StateDir == "" {
-		initial = Status{State: StateDisabled, Reason: "此平台没有本机持久终端组件"}
+		initial = Status{State: StateDisabled, Reason: msg.T("This platform has no local persistent terminal component")}
 	}
 	service := &Service{
 		config:   config,
@@ -398,10 +399,10 @@ func (s *Service) wait(ctx context.Context, limit time.Duration, wanted bool, pr
 			default:
 				// Not inspected yet: never answer "no helper" for a helper
 				// that may still turn out to run.
-				return nil, &UnavailableError{Status: Status{State: StateStarting, Reason: "正在检查本机持久终端组件"}}
+				return nil, &UnavailableError{Status: Status{State: StateStarting, Reason: msg.T("Checking the local persistent terminal component")}}
 			}
 			if wanted && state == StateIdle {
-				return nil, &UnavailableError{Status: Status{State: StateStarting, Reason: "本机持久终端组件正在启动"}}
+				return nil, &UnavailableError{Status: Status{State: StateStarting, Reason: msg.T("The local persistent terminal component is starting")}}
 			}
 			return provider()
 		case <-ctx.Done():
@@ -562,7 +563,7 @@ func (s *Service) run() {
 			// terminals may be alive, so this is reported, never taken for
 			// "no helper", and nothing is spawned beside it.
 			s.config.Logger.Warn("local helper cannot be inspected", "error", inspectErr)
-			s.setStatus(Status{State: StateFailed, Reason: "本机持久终端组件无响应或无法确认，暂时无法列出或新建本机持久终端：" + inspectErr.Error()}, nil)
+			s.setStatus(Status{State: StateFailed, Reason: msg.T("The local persistent terminal component did not respond or could not be confirmed. Local persistent terminals cannot be listed or created for now: ") + inspectErr.Error()}, nil)
 			s.markChecked()
 			if !s.pauseFor(s.config.PollInterval) {
 				return
@@ -584,7 +585,7 @@ func (s *Service) run() {
 		case <-s.ensure:
 		default:
 		}
-		s.setStatus(Status{State: StateStarting, Reason: "本机持久终端组件正在启动"}, nil)
+		s.setStatus(Status{State: StateStarting, Reason: msg.T("The local persistent terminal component is starting")}, nil)
 		executable, err := s.helperExecutable()
 		var helper helperHandle
 		if err == nil {
@@ -619,7 +620,7 @@ func (s *Service) run() {
 			}
 			quickExits++
 			if quickExits >= s.config.BreakerThreshold {
-				s.setStatus(Status{State: StateFailed, Reason: fmt.Sprintf("本机持久终端组件连续 %d 次未能启动，已停止自动重试（日志：%s）：%v", quickExits, s.logPath(), err)}, nil)
+				s.setStatus(Status{State: StateFailed, Reason: msg.Sprintf("The local persistent terminal component failed to start %d times in a row; automatic retry was stopped (log: %s): %v", quickExits, s.logPath(), err)}, nil)
 				s.markChecked()
 				if !s.awaitRetry(nil) {
 					return
@@ -654,7 +655,7 @@ func (s *Service) run() {
 		}
 		s.config.Logger.Warn("local helper exited", "spawned", helper.Spawned(), "uptime", lived, "quick_exits", quickExits)
 		if quickExits >= s.config.BreakerThreshold {
-			s.setStatus(Status{State: StateFailed, Reason: fmt.Sprintf("本机持久终端组件连续 %d 次启动后立即退出，已停止自动重启（日志：%s）", quickExits, s.logPath())}, nil)
+			s.setStatus(Status{State: StateFailed, Reason: msg.Sprintf("The local persistent terminal component exited immediately after starting %d times in a row; automatic restart was stopped (log: %s)", quickExits, s.logPath())}, nil)
 			if !s.awaitRetry(nil) {
 				return
 			}
@@ -667,7 +668,7 @@ func (s *Service) run() {
 		if quickExits > 0 {
 			// The exited helper's provider must not stay offered as ready
 			// while the respawn backoff runs.
-			s.setStatus(Status{State: StateStarting, Reason: "本机持久终端组件已退出，正在重新启动"}, nil)
+			s.setStatus(Status{State: StateStarting, Reason: msg.T("The local persistent terminal component has exited and is restarting")}, nil)
 			if !s.pause(quickExits) {
 				return
 			}
@@ -681,7 +682,7 @@ func (s *Service) run() {
 // returns false when the service is closed.
 func (s *Service) failUntrusted(err error) bool {
 	s.config.Logger.Warn("local helper endpoint is not trusted", "error", err)
-	s.setStatus(Status{State: StateFailed, Reason: "本机持久终端组件不可用：" + err.Error()}, nil)
+	s.setStatus(Status{State: StateFailed, Reason: msg.T("The local persistent terminal component is unavailable: ") + err.Error()}, nil)
 	s.markChecked()
 	return s.pauseFor(untrustedRecheck)
 }
@@ -698,7 +699,7 @@ func (s *Service) replacedBy(helper helperHandle) bool {
 func (s *Service) readyStatus(helper helperHandle, running supervisor.RunningHelper, inspected bool) Status {
 	status := Status{State: StateReady}
 	if helper.JobBound() {
-		status.Warning = "本机持久终端组件无法脱离当前进程所在的 Windows 作业对象，退出 NexTerm 时可能被一并结束"
+		status.Warning = msg.T("The local persistent terminal component cannot detach from the Windows job object of the current process, so it may be ended when NexTerm exits")
 	}
 	if !inspected || running.Runtime == nil {
 		return status
@@ -724,9 +725,9 @@ func (s *Service) readyStatus(helper helperHandle, running supervisor.RunningHel
 	status.ConsentToken = consentToken(running)
 	version := status.HelperVersion
 	if version == "" {
-		version = "未知"
+		version = msg.T("Unknown")
 	}
-	status.Reason = fmt.Sprintf("本机持久终端组件来自其他版本（%s），可更新；其中有 %d 个会话在运行，重启组件会结束这些会话", version, status.ActiveSessions)
+	status.Reason = msg.Sprintf("The local persistent terminal component is from a different version (%s) and can be updated. %d sessions are running in it; restarting the component will end these sessions.", version, status.ActiveSessions)
 	return status
 }
 
@@ -826,7 +827,7 @@ func (s *Service) awaitRetry(ticks <-chan time.Time) bool {
 				// Leave the failure before answering, so a caller that reads
 				// the status or waits for a terminal after Retry sees the
 				// new attempt rather than the failure it just cleared.
-				s.setStatus(Status{State: StateStarting, Reason: "本机持久终端组件正在启动"}, nil)
+				s.setStatus(Status{State: StateStarting, Reason: msg.T("The local persistent terminal component is starting")}, nil)
 				req.reply <- nil
 				return true
 			}

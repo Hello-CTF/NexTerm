@@ -32,7 +32,7 @@ const canEncryptBundle = !WEB;
 
 function isEncryptedBundleError(e: unknown): boolean {
   const o = e as { code?: unknown; message?: unknown } | null;
-  return o?.code === "bad_param" && typeof o.message === "string" && o.message.includes("已加密");
+  return o?.code === "bad_param" && typeof o.message === "string" && o.message.includes("is encrypted");
 }
 
 interface BundlePreview {
@@ -48,20 +48,20 @@ function parseBundle(text: string): { bundle?: SyncBundle; error?: string } {
   try {
     raw = JSON.parse(text);
   } catch {
-    return { error: t("不是合法的 JSON 文件") };
+    return { error: t("Not a valid JSON file") };
   }
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) {
-    return { error: t("资产包内容格式不正确") };
+    return { error: t("The asset bundle content is not formatted correctly") };
   }
   const candidate = raw as Record<string, unknown>;
   if (candidate.protocol !== BUNDLE_PROTOCOL) {
     return {
-      error: t("不支持的资产包版本（文件为 {value}，当前支持 {BUNDLE_PROTOCOL}）", { value: String(candidate.protocol), BUNDLE_PROTOCOL }),
+      error: t("Unsupported asset bundle version (file is {value}, currently supported: {BUNDLE_PROTOCOL})", { value: String(candidate.protocol), BUNDLE_PROTOCOL }),
     };
   }
   for (const key of ["groups", "assets", "creds"] as const) {
     if (candidate[key] !== undefined && !Array.isArray(candidate[key])) {
-      return { error: t("资产包中的 {key} 必须是列表", { key }) };
+      return { error: t("{key} in the asset bundle must be a list", { key }) };
     }
   }
   const bundle = candidate as unknown as SyncBundle;
@@ -79,14 +79,14 @@ function formatExportedAt(ms: number): string | null {
 // BundleProvenance lists only the provenance a bundle actually records, and nothing when it records none.
 function BundleProvenance({ origin, exportedAt }: { origin: string | undefined; exportedAt: number }) {
   const exported = formatExportedAt(exportedAt);
-  const text = [origin?.trim() ? t("来源 {trim}", { trim: origin.trim() }) : null, exported ? t("导出于 {exported}", { exported }) : null]
+  const text = [origin?.trim() ? t("Source {trim}", { trim: origin.trim() }) : null, exported ? t("Exported on {exported}", { exported }) : null]
     .filter((part): part is string => part !== null)
     .join(" · ");
   return text ? <div className="nx-hint">{text}</div> : null;
 }
 
 async function pickEncryptedBundlePayload(path: string): Promise<string | null> {
-  const password = await promptText(t("该资产包已加密。请输入口令："), "", { secret: true });
+  const password = await promptText(t("This asset bundle is encrypted. Enter the passphrase:"), "", { secret: true });
   if (!password) return null;
   return syncApi.readBundleFile(path, password);
 }
@@ -165,11 +165,11 @@ export function SyncBundleCard() {
   const doExport = async () => {
     const ids = [...selected];
     if (ids.length === 0) {
-      pushToast("error", t("请先选择要导出的资产"));
+      pushToast("error", t("Choose the assets to export first"));
       return;
     }
     if (password !== password2) {
-      setExportError(t("两次输入的导出口令不一致"));
+      setExportError(t("The two export passphrases do not match"));
       return;
     }
     setExporting(true);
@@ -200,8 +200,8 @@ export function SyncBundleCard() {
       pushToast(
         "success",
         encrypted
-          ? t("已加密导出 {length} 条资产（.nxbm 容器）", { length: bundle.assets.length })
-          : t("已导出 {length} 条资产（.nxbm 容器）", { length: bundle.assets.length }),
+          ? t("Exported {length} assets with encryption (.nxbm container)", { length: bundle.assets.length })
+          : t("Exported {length} assets (.nxbm container)", { length: bundle.assets.length }),
       );
     } catch (e) {
       setExportError(describeError(e));
@@ -218,7 +218,7 @@ export function SyncBundleCard() {
       let fileName: string;
       let payload: string;
       if (canEncryptBundle) {
-        const path = await openWailsFile([{ name: t("NexTerm 资产包"), extensions: ["nxbm"] }]);
+        const path = await openWailsFile([{ name: t("NexTerm asset bundle"), extensions: ["nxbm"] }]);
         if (!path) return;
         fileName = baseName(path);
         try {
@@ -235,7 +235,7 @@ export function SyncBundleCard() {
         fileName = picked.name;
         const parsed = parseNxbmContainer(picked.buffer);
         if (parsed.kind === "encrypted") {
-          setImportError(t("{name}：该资产包已加密，请在桌面版 NexTerm 中导入", { name: picked.name }));
+          setImportError(t("{name}: this asset bundle is encrypted; import it in NexTerm desktop", { name: picked.name }));
           return;
         }
         if (parsed.kind === "invalid") {
@@ -285,8 +285,8 @@ export function SyncBundleCard() {
       pushToast(
         touched > 0 ? "success" : "error",
         touched > 0
-          ? t("导入完成：新建 {value} · 更新 {value2}", { value: data.assetsCreated + data.groupsCreated + data.credsCreated, value2: data.assetsUpdated + data.groupsUpdated + data.credsUpdated })
-          : t("未写入任何条目，原因见下方"),
+          ? t("Import complete: {value} created · {value2} updated", { value: data.assetsCreated + data.groupsCreated + data.credsCreated, value2: data.assetsUpdated + data.groupsUpdated + data.credsUpdated })
+          : t("No entries were written. See the reasons below."),
       );
     } catch (e) {
       setImportError(describeError(e));
@@ -299,19 +299,19 @@ export function SyncBundleCard() {
     <section className="nx-card">
       <div className="mb-1 flex flex-wrap items-center gap-x-2 gap-y-1.5">
         <IconArchive size={15} className="text-neutral-400" />
-        <span className="nx-card-title">{t("资产包")}</span>
+        <span className="nx-card-title">{t("Asset bundle")}</span>
       </div>
       <p className="nx-hint mb-3.5">
-        {t("导出资产为 .nxbm 文件，或从文件导入；与上方「账号与同步」互不影响。")}
+        {t("Export assets to an .nxbm file or import from one. Independent of \"Account and sync\" above.")}
       </p>
 
       {digestError && (
         <div className="nx-alert nx-alert-danger mb-3 flex items-start gap-2">
           <IconXCircle size={13} className="mt-0.5 shrink-0" />
-          <span className="min-w-0 flex-1 break-words">{t("未能读取本机资产摘要：{digestError}", { digestError })}</span>
+          <span className="min-w-0 flex-1 break-words">{t("Could not read the local asset summary: {digestError}", { digestError })}</span>
           <button className="nx-btn nx-btn-ghost nx-btn-sm shrink-0" onClick={() => void refreshDigest()}>
             <IconRefresh size={12} />
-            {t("重试")}
+            {t("Retry")}
           </button>
         </div>
       )}
@@ -329,7 +329,7 @@ export function SyncBundleCard() {
           ) : (
             <IconChevronRight size={12} className="shrink-0" />
           )}
-          {t("导出资产包")}
+          {t("Export asset bundle")}
         </button>
         <button
           type="button"
@@ -343,25 +343,25 @@ export function SyncBundleCard() {
           ) : (
             <IconChevronRight size={12} className="shrink-0" />
           )}
-          {t("导入资产包")}
+          {t("Import asset bundle")}
         </button>
       </div>
 
       {exportOpen && (
       <div id={exportPanelId} className="mt-2 flex flex-col gap-2">
         <div className="flex flex-wrap items-center gap-2">
-          <span className="w-[76px] shrink-0 text-[12px] text-neutral-400">{t("导出")}</span>
+          <span className="w-[76px] shrink-0 text-[12px] text-neutral-400">{t("Export")}</span>
           <div className="nx-spacer" />
           <button className="nx-btn nx-btn-ghost nx-btn-sm" onClick={() => setSelected(new Set(exportable.map((a) => a.id)))}>
-            {t("全选")}
+            {t("Select all")}
           </button>
           <button className="nx-btn nx-btn-ghost nx-btn-sm" onClick={() => setSelected(new Set())}>
-            {t("清空")}
+            {t("Clear all")}
           </button>
         </div>
 
         {exportable.length === 0 ? (
-          <div className="nx-hint py-2 text-[12px]">{t("本机暂无可导出的资产。")}</div>
+          <div className="nx-hint py-2 text-[12px]">{t("This device has no assets to export.")}</div>
         ) : (
           <div className="max-h-[220px] overflow-y-auto rounded border border-neutral-800/60">
             {exportable.map((a) => (
@@ -382,8 +382,8 @@ export function SyncBundleCard() {
                   {a.host ?? a.kind}
                 </span>
                 {a.hasCred ? (
-                  <span className="nx-hint shrink-0" title={t("已关联凭据（密码或私钥）")}>
-                    {t("含凭据")}
+                  <span className="nx-hint shrink-0" title={t("Linked credential (password or private key)")}>
+                    {t("Includes credentials")}
                   </span>
                 ) : null}
               </label>
@@ -399,9 +399,9 @@ export function SyncBundleCard() {
             onChange={(e) => setWithCreds(e.target.checked)}
           />
           <span className="text-[12px] text-neutral-300">
-            {t("导出凭据（密码、内联私钥和 API Key 会随资产包写入）")}
+            {t("Export credentials (passwords, inline private keys and API keys are written into the asset bundle)")}
             <span className="nx-hint block">
-              {t("路径引用仅保存路径，目标环境须能访问同一路径。未勾选时，资产仅保留凭据引用，导入后需重新关联凭据。")}
+              {t("Path references save only the path, and the target environment must be able to access the same path. When unchecked, assets keep only the credential reference, and credentials must be linked again after import.")}
             </span>
           </span>
         </label>
@@ -410,7 +410,7 @@ export function SyncBundleCard() {
           <div className="nx-alert nx-alert-danger flex items-start gap-2">
             <IconShield size={14} className="mt-0.5 shrink-0" />
             <div>
-              <b>{t("资产包将包含敏感凭据信息")}</b>{t("：未加密时，任何获得该文件的人都能读取密码、内联私钥和 API Key；加密时，口令泄露同样有此风险。仅在可信设备间传递，用后及时删除。")}
+              <b>{t("The asset bundle will contain sensitive credential information")}</b>{t(": unencrypted, anyone with the file can read passwords, inline private keys and API keys; encrypted, a leaked passphrase carries the same risk. Move it only between trusted devices and delete it afterwards.")}
             </div>
           </div>
         )}
@@ -418,11 +418,11 @@ export function SyncBundleCard() {
         {canEncryptBundle && (
           <div className="flex flex-col gap-2">
             <p className="nx-hint text-[12px]">
-              {t("导出为")} <code>.nxbm</code> {t("容器。口令可选，留空则不加密，任何获得该文件的人都能读取。口令丢失后无法导入。")}
+              {t("Export as")} <code>.nxbm</code> {t("container. The passphrase is optional; if left empty, the file is not encrypted and anyone with it can read it. A lost passphrase cannot be recovered.")}
             </p>
             <div className="flex flex-col gap-1 sm:flex-row sm:items-center sm:gap-2">
               <label className="sm:w-[76px] sm:shrink-0 text-[12px] text-neutral-400" htmlFor="bundle-password">
-                {t("导出口令")}
+                {t("Export passphrase")}
               </label>
               <input
                 id="bundle-password"
@@ -435,7 +435,7 @@ export function SyncBundleCard() {
             </div>
             <div className="flex flex-col gap-1 sm:flex-row sm:items-center sm:gap-2">
               <label className="sm:w-[76px] sm:shrink-0 text-[12px] text-neutral-400" htmlFor="bundle-password2">
-                {t("确认口令")}
+                {t("Confirm passphrase")}
               </label>
               <input
                 id="bundle-password2"
@@ -447,14 +447,14 @@ export function SyncBundleCard() {
               />
             </div>
             {password !== password2 && (
-              <span className="text-[12px] text-amber-300">{t("两次输入的导出口令不一致")}</span>
+              <span className="text-[12px] text-amber-300">{t("The two export passphrases do not match")}</span>
             )}
           </div>
         )}
 
         {!canEncryptBundle && (
           <p className="nx-hint text-[12px]">
-            {t("浏览器只能导出未加密的 .nxbm，任何获得该文件的人都能读取；口令加密仅桌面版可用。")}
+            {t("The browser can only export an unencrypted .nxbm that anyone with the file can read. Passphrase encryption is available in the desktop app only.")}
           </p>
         )}
 
@@ -462,7 +462,7 @@ export function SyncBundleCard() {
           <div className="nx-alert nx-alert-danger flex items-start gap-2">
             <IconShield size={14} className="mt-0.5 shrink-0" />
             <div>
-              <b>{t("未设置口令")}</b>{t("：任何人都能读取导出的 .nxbm 文件，包括主机和账号；若同时导出凭据，还包括凭据内容。仅在可信设备间传递，用后及时删除。")}
+              <b>{t("No passphrase set")}</b>{t(": anyone can read the exported .nxbm file, including hosts and accounts, and credential contents if credentials are exported too. Move it only between trusted devices and delete it afterwards.")}
             </div>
           </div>
         )}
@@ -474,7 +474,7 @@ export function SyncBundleCard() {
             onClick={() => void doExport()}
           >
             {exporting ? <IconRefresh size={12} className="animate-spin" /> : <IconDownload size={12} />}
-            {exporting ? t("正在导出…") : t("导出资产包（.nxbm）")}
+            {exporting ? t("Exporting…") : t("Export asset bundle (.nxbm)")}
           </button>
         </div>
 
@@ -490,7 +490,7 @@ export function SyncBundleCard() {
             <IconCheckCircle size={13} className="mt-0.5 shrink-0" />
             <div className="min-w-0 flex-1">
               <div>
-                {t("{value}（.nxbm 容器）：资产 {assets} · 分组{value2}{groups} · 凭据 {creds}", { value: exportSummary.encrypted ? t("已加密导出") : t("已导出"), assets: exportSummary.assets, value2: " ", groups: exportSummary.groups, creds: exportSummary.creds })}
+                {t("{value} (.nxbm container): assets {assets} · groups{value2}{groups} · credentials {creds}", { value: exportSummary.encrypted ? t("Exported with encryption") : t("Exported"), assets: exportSummary.assets, value2: " ", groups: exportSummary.groups, creds: exportSummary.creds })}
               </div>
               {exportSummary.warnings.length > 0 && (
                 <ul className="mt-1 list-disc pl-4 text-[11.5px]">
@@ -508,17 +508,17 @@ export function SyncBundleCard() {
       {importOpen && (
       <div id={importPanelId} className="mt-2 flex flex-col gap-2">
         <div className="mb-2 flex flex-wrap items-center gap-2">
-          <span className="w-[76px] shrink-0 text-[12px] text-neutral-400">{t("导入")}</span>
+          <span className="w-[76px] shrink-0 text-[12px] text-neutral-400">{t("Import")}</span>
           <div className="nx-spacer" />
           <button className="nx-btn nx-btn-outline nx-btn-sm" disabled={importing} onClick={() => void doPick()}>
             <IconUpload size={12} />
-            {t("选择资产包文件…")}
+            {t("Choose asset bundle file…")}
           </button>
         </div>
         <p className="nx-hint mb-2 text-[12px]">
           {canEncryptBundle
-            ? t("仅支持 .nxbm 资产包；加密资产包需输入口令后导入。")
-            : t("仅支持未加密的 .nxbm 资产包；加密资产包请使用桌面版 NexTerm 导入。")}
+            ? t("Only .nxbm asset bundles are supported; enter the passphrase to import an encrypted asset bundle.")
+            : t("Only unencrypted .nxbm asset bundles are supported; use NexTerm desktop to import encrypted asset bundles.")}
         </p>
 
         {importError && (
@@ -534,7 +534,7 @@ export function SyncBundleCard() {
               <div className="mb-1 font-semibold text-neutral-200">{preview.fileName}</div>
               <BundleProvenance origin={preview.bundle.origin} exportedAt={preview.bundle.exportedAt} />
               <div className="mt-1">
-                {t("资产 {length}（其中 {value} 条本机已存在） · 分组 {length2} · 凭据 {length3}", { length: preview.bundle.assets.length, value: preview.existingAssetIds.size > 0 ? preview.bundle.assets.filter((a) => preview.existingAssetIds.has(a.id)).length : 0, length2: preview.bundle.groups.length, length3: preview.bundle.creds.length })}
+                {t("Assets {length} ({value} already on this machine) · groups {length2} · credentials {length3}", { length: preview.bundle.assets.length, value: preview.existingAssetIds.size > 0 ? preview.bundle.assets.filter((a) => preview.existingAssetIds.has(a.id)).length : 0, length2: preview.bundle.groups.length, length3: preview.bundle.creds.length })}
               </div>
             </div>
 
@@ -542,7 +542,7 @@ export function SyncBundleCard() {
               <div className="nx-alert nx-alert-danger flex items-start gap-2">
                 <IconLock size={14} className="mt-0.5 shrink-0" />
                 <div>
-                  <b>{t("包含 {length} 条凭据", { length: preview.bundle.creds.length })}</b>{t("（{join}），将写入本机凭据库（须已解锁）；同 ID 的本机凭据会被覆盖。", { join: preview.bundle.creds.map((c) => c.name).join("、") })}
+                  <b>{t("Includes {length} credentials", { length: preview.bundle.creds.length })}</b>{t(" ({join}). They are written to the local credential vault, which must be unlocked; local credentials with the same ID are overwritten.", { join: preview.bundle.creds.map((c) => c.name).join("、") })}
                 </div>
               </div>
             )}
@@ -551,7 +551,7 @@ export function SyncBundleCard() {
               <div className="nx-alert nx-alert-info flex items-start gap-2">
                 <IconInfo size={14} className="mt-0.5 shrink-0" />
                 <div>
-                  {t("{danglingCredAssets} 条资产引用的凭据不在包内；本机也没有同 ID 凭据时，引用将被清除，需重新关联。", { danglingCredAssets: preview.danglingCredAssets })}
+                  {t("{danglingCredAssets} assets reference credentials that are not in the bundle. If this machine has none with the same IDs, the references are cleared and must be relinked.", { danglingCredAssets: preview.danglingCredAssets })}
                 </div>
               </div>
             )}
@@ -560,7 +560,7 @@ export function SyncBundleCard() {
               <div className="nx-alert nx-alert-info flex items-start gap-2">
                 <IconInfo size={14} className="mt-0.5 shrink-0" />
                 <div>
-                  {t("包含 {tombstones} 条已删除记录，导入后本机对应资产将一并标记为已删除。", { tombstones: preview.tombstones })}
+                  {t("Includes {tombstones} deleted records; the matching assets on this machine will be marked as deleted after import.", { tombstones: preview.tombstones })}
                 </div>
               </div>
             )}
@@ -573,9 +573,9 @@ export function SyncBundleCard() {
                 onChange={(e) => setForce(e.target.checked)}
               />
               <span className="text-[12px] text-neutral-300">
-                {t("强制覆盖较新的本机条目")}
+                {t("Overwrite newer local entries")}
                 <span className="nx-hint block">
-                  {t("未勾选时跳过本机较新的资产，不被包内旧版本覆盖。")}
+                  {t("When unchecked, newer local assets are skipped and not overwritten by older ones in the bundle.")}
                 </span>
               </span>
             </label>
@@ -587,13 +587,13 @@ export function SyncBundleCard() {
                 onClick={() => void doImport()}
               >
                 {importing ? <IconRefresh size={12} className="animate-spin" /> : <IconUpload size={12} />}
-                {importing ? t("正在导入…") : t("确认导入 {length} 条资产", { length: preview.bundle.assets.length })}
+                {importing ? t("Importing…") : t("Confirm import of {length} assets", { length: preview.bundle.assets.length })}
               </button>
             </div>
           </div>
         )}
 
-        {report && <ImportReportView title={t("导入结果")} data={report} />}
+        {report && <ImportReportView title={t("Import results")} data={report} />}
       </div>
       )}
     </section>

@@ -269,11 +269,11 @@ function CodeBlock({ lang, code }: { lang: string; code: string }) {
   const insert = () => {
     const target = activeTerminalInsertTarget();
     if (!target) {
-      pushToast("info", tr("请先打开一个终端"));
+      pushToast("info", tr("Open a terminal first"));
       return;
     }
     void insertCommandAtPrompt(target, code).then((ok) => {
-      if (ok) pushToast("success", tr("已填入终端，确认后按回车执行"));
+      if (ok) pushToast("success", tr("Typed into the terminal; press Enter to run it after checking"));
     });
   };
   return (
@@ -283,8 +283,8 @@ function CodeBlock({ lang, code }: { lang: string; code: string }) {
         {canInsert && (
           <button
             className="nx-icon-btn nx-icon-btn-sm"
-            title={tr("插入到终端（不自动执行）")}
-            aria-label={tr("插入到终端")}
+            title={tr("Insert into terminal (does not run)")}
+            aria-label={tr("Insert into terminal")}
             onClick={insert}
           >
             <IconTerminal size={11} />
@@ -292,12 +292,12 @@ function CodeBlock({ lang, code }: { lang: string; code: string }) {
         )}
         <button
           className="nx-icon-btn nx-icon-btn-sm"
-          title={tr("复制代码")}
-          aria-label={tr("复制代码")}
+          title={tr("Copy code")}
+          aria-label={tr("Copy code")}
           onClick={() => {
             void copyText(code).then(
-              () => pushToast("success", tr("已复制到剪贴板")),
-              () => pushToast("error", tr("未能复制：剪贴板不可用")),
+              () => pushToast("success", tr("Copied to clipboard")),
+              () => pushToast("error", tr("Failed to copy: clipboard unavailable")),
             );
           }}
         >

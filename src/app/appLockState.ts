@@ -104,8 +104,8 @@ export function redactLockedNotification<T extends { id: string; title: string; 
   redactedCount += 1;
   return {
     id: LOCKED_NOTIFICATION_ID,
-    title: t("NexTerm 已锁定"),
-    body: t("{count} 条新通知，解锁后查看", { count: redactedCount }),
+    title: t("NexTerm is locked"),
+    body: t("{count} new notifications, unlock to view", { count: redactedCount }),
   };
 }
 

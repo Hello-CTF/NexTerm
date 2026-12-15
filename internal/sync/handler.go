@@ -6,13 +6,13 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"log/slog"
 	"net/http"
 	"strconv"
 	"strings"
 
 	"github.com/Hello-CTF/NexTerm/internal/ipc"
+	"github.com/Hello-CTF/NexTerm/internal/msg"
 	"gorm.io/gorm"
 )
 
@@ -105,7 +105,7 @@ func (h *ObjectHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	w = buffered
 	userID, ok := UserIDFromContext(r.Context())
 	if !ok || userID == "" {
-		writeSyncError(w, http.StatusUnauthorized, ipc.NewError(ipc.CodeForbidden, "会话无效或缺失，请重新登录"))
+		writeSyncError(w, http.StatusUnauthorized, ipc.NewError(ipc.CodeForbidden, msg.T("The session is invalid or missing; sign in again")))
 		return
 	}
 	switch r.URL.Path {
@@ -136,7 +136,7 @@ func (h *ObjectHandler) serveDelete(w http.ResponseWriter, r *http.Request, user
 	head, maxSeq, err := h.store.deleteObject(r.Context(), userID, request.ID, request.KnownHead, request.BlobHash)
 	if errors.Is(err, errHeadMismatch) {
 		writeSyncError(w, http.StatusConflict, ipc.NewError(ipc.CodeForbidden,
-			"服务端数据已变化，请重新获取同步清单后再确认清除"))
+			msg.T("The server data has changed. Fetch the sync manifest again before confirming the clear.")))
 		return
 	}
 	if err != nil {
@@ -165,7 +165,7 @@ func (h *ObjectHandler) servePush(w http.ResponseWriter, r *http.Request, userID
 	if errors.Is(err, errHeadMismatch) {
 		h.logger.Warn("sync push head conflict", "user", userID, "known_head", shortSyncHead(request.KnownHead))
 		writeSyncError(w, http.StatusConflict, ipc.NewError(ipc.CodeForbidden,
-			"服务端同步状态已变化：其他设备已更新或回滚了数据，请先拉取并合并，再推送本机变更"))
+			msg.T("The server-side sync state has changed: another device updated or rolled back the data. Pull and merge first, then push the local changes.")))
 		return
 	}
 	if err != nil {
@@ -260,7 +260,7 @@ func decodeSyncRequest(w http.ResponseWriter, r *http.Request, dst any) bool {
 	if strings.EqualFold(r.Header.Get("Content-Encoding"), "gzip") {
 		compressed, err := gzip.NewReader(body)
 		if err != nil {
-			writeSyncError(w, http.StatusBadRequest, ipc.BadParam(fmt.Errorf("请求体不是合法的 gzip 数据: %w", err)))
+			writeSyncError(w, http.StatusBadRequest, ipc.BadParam(msg.Errorf("The request body is not valid gzip data: %w", err)))
 			return false
 		}
 		defer compressed.Close()
@@ -270,7 +270,7 @@ func decodeSyncRequest(w http.ResponseWriter, r *http.Request, dst any) bool {
 	decoder := json.NewDecoder(r.Body)
 	decoder.DisallowUnknownFields()
 	if err := decoder.Decode(dst); err != nil {
-		writeSyncError(w, http.StatusBadRequest, ipc.BadParam(fmt.Errorf("请求体不是合法 JSON: %w", err)))
+		writeSyncError(w, http.StatusBadRequest, ipc.BadParam(msg.Errorf("The request body is not valid JSON: %w", err)))
 		return false
 	}
 	return true

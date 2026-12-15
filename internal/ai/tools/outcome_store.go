@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/Hello-CTF/NexTerm/internal/ipc"
+	"github.com/Hello-CTF/NexTerm/internal/msg"
 	"github.com/Hello-CTF/NexTerm/internal/store"
 )
 
@@ -109,7 +110,7 @@ func (d *durableStoreOutcomes) OutcomeResult(ctx context.Context, operationID st
 			return outcomeAttemptFromRow(row), nil
 		}
 	}
-	return OutcomeAttempt{}, ipc.NewError(ipc.CodeNotFound, "outcome 记录不存在")
+	return OutcomeAttempt{}, ipc.NewError(ipc.CodeNotFound, msg.T("The outcome record does not exist"))
 }
 
 func outcomeAttemptFromRow(row store.AgentOutcomeRow) OutcomeAttempt {

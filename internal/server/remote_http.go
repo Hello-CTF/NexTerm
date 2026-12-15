@@ -7,6 +7,7 @@ import (
 	"net/http"
 
 	"github.com/Hello-CTF/NexTerm/internal/ipc"
+	"github.com/Hello-CTF/NexTerm/internal/msg"
 	"github.com/Hello-CTF/NexTerm/internal/session"
 	"github.com/Hello-CTF/NexTerm/internal/wscompress"
 	"github.com/coder/websocket"
@@ -57,10 +58,10 @@ func (s *Server) serveRemoteSessionCreate(w http.ResponseWriter, r *http.Request
 	})
 	switch {
 	case errors.Is(err, session.ErrRemoteLimit):
-		writeAccountError(w, http.StatusForbidden, ipc.NewError(ipc.CodeForbidden, "远程会话数量已达上限，请先结束不再使用的会话"))
+		writeAccountError(w, http.StatusForbidden, ipc.NewError(ipc.CodeForbidden, msg.T("The number of remote sessions has reached the limit. End sessions you no longer use first.")))
 		return
 	case errors.Is(err, session.ErrInvalidSize):
-		writeAccountError(w, http.StatusBadRequest, ipc.NewError(ipc.CodeBadParam, "终端尺寸参数无效"))
+		writeAccountError(w, http.StatusBadRequest, ipc.NewError(ipc.CodeBadParam, msg.T("The terminal size parameters are invalid")))
 		return
 	case err != nil:
 		writeAccountFailure(w, err)
@@ -94,22 +95,22 @@ func (s *Server) serveRemoteSessionFeed(w http.ResponseWriter, r *http.Request) 
 	owner, err := s.remoteSessions.TabOwner(tabID)
 	switch {
 	case errors.Is(err, session.ErrTabNotFound):
-		writeAccountError(w, http.StatusNotFound, ipc.NewError(ipc.CodeNotFound, "远程会话不存在或已关闭"))
+		writeAccountError(w, http.StatusNotFound, ipc.NewError(ipc.CodeNotFound, msg.T("The remote session does not exist or has been closed")))
 		return
 	case err != nil:
 		writeAccountFailure(w, err)
 		return
 	}
 	if owner != identity.UserID {
-		writeAccountError(w, http.StatusForbidden, ipc.NewError(ipc.CodeForbidden, "远程会话不属于该用户"))
+		writeAccountError(w, http.StatusForbidden, ipc.NewError(ipc.CodeForbidden, msg.T("The remote session does not belong to this user")))
 		return
 	}
 	if _, err := s.remoteSessions.RemoteSessionInfo(tabID); err != nil {
 		switch {
 		case errors.Is(err, session.ErrUnsupported):
-			writeAccountError(w, http.StatusBadRequest, ipc.NewError(ipc.CodeBadParam, "该终端不是远程会话"))
+			writeAccountError(w, http.StatusBadRequest, ipc.NewError(ipc.CodeBadParam, msg.T("This terminal is not a remote session")))
 		case errors.Is(err, session.ErrTabClosed):
-			writeAccountError(w, http.StatusNotFound, ipc.NewError(ipc.CodeNotFound, "远程会话不存在或已关闭"))
+			writeAccountError(w, http.StatusNotFound, ipc.NewError(ipc.CodeNotFound, msg.T("The remote session does not exist or has been closed")))
 		default:
 			writeAccountFailure(w, err)
 		}
@@ -118,13 +119,13 @@ func (s *Server) serveRemoteSessionFeed(w http.ResponseWriter, r *http.Request) 
 	feedSession, err := s.remoteSessions.AttachRemoteFeed(tabID)
 	switch {
 	case errors.Is(err, session.ErrRemoteFeedAttached):
-		writeAccountError(w, http.StatusConflict, ipc.NewError(ipc.CodeForbidden, "远程会话已有活跃推流连接"))
+		writeAccountError(w, http.StatusConflict, ipc.NewError(ipc.CodeForbidden, msg.T("The remote session already has an active streaming connection")))
 		return
 	case errors.Is(err, session.ErrTabClosed):
-		writeAccountError(w, http.StatusConflict, ipc.NewError(ipc.CodeForbidden, "远程会话已结束"))
+		writeAccountError(w, http.StatusConflict, ipc.NewError(ipc.CodeForbidden, msg.T("The remote session has ended")))
 		return
 	case errors.Is(err, session.ErrTabNotFound):
-		writeAccountError(w, http.StatusNotFound, ipc.NewError(ipc.CodeNotFound, "远程会话不存在或已关闭"))
+		writeAccountError(w, http.StatusNotFound, ipc.NewError(ipc.CodeNotFound, msg.T("The remote session does not exist or has been closed")))
 		return
 	case err != nil:
 		writeAccountFailure(w, err)
@@ -132,7 +133,7 @@ func (s *Server) serveRemoteSessionFeed(w http.ResponseWriter, r *http.Request) 
 	}
 	defer s.remoteSessions.DetachRemoteFeed(feedSession)
 	if !isPreviewWSUpgrade(r) {
-		writeAccountError(w, http.StatusBadRequest, ipc.NewError(ipc.CodeBadParam, "该端点需要 WebSocket 升级"))
+		writeAccountError(w, http.StatusBadRequest, ipc.NewError(ipc.CodeBadParam, msg.T("This endpoint requires a WebSocket upgrade")))
 		return
 	}
 	relay := s.remoteRelay != nil && r.URL.Query().Get("input") == "1"
@@ -189,7 +190,7 @@ func (s *Server) pumpRemoteFeed(ctx context.Context, conn *websocket.Conn, tabID
 		case websocket.MessageText:
 			var frame remoteFeedControlFrame
 			if err := json.Unmarshal(data, &frame); err != nil {
-				s.failRemoteFeedWith(conn, "bad_param", "控制帧不是合法 JSON")
+				s.failRemoteFeedWith(conn, "bad_param", msg.T("The control frame is not valid JSON"))
 				return
 			}
 			switch frame.Type {
@@ -209,7 +210,7 @@ func (s *Server) pumpRemoteFeed(ctx context.Context, conn *websocket.Conn, tabID
 				if relay && s.handleRelayFeedFrame(tabID, frame.Type, data) {
 					continue
 				}
-				s.failRemoteFeedWith(conn, "bad_param", "未知控制帧类型")
+				s.failRemoteFeedWith(conn, "bad_param", msg.T("Unknown control frame type"))
 				return
 			}
 		}
@@ -231,11 +232,11 @@ func (s *Server) failRemoteFeedWith(conn *websocket.Conn, code, message string) 
 func remoteFeedTermination(err error) (string, string) {
 	switch {
 	case errors.Is(err, session.ErrTabNotFound), errors.Is(err, session.ErrTabClosed):
-		return "ended", "远程会话不存在或已结束"
+		return "ended", msg.T("The remote session does not exist or has ended")
 	case errors.Is(err, session.ErrInvalidSize):
-		return "bad_param", "终端尺寸参数无效"
+		return "bad_param", msg.T("The terminal size parameters are invalid")
 	}
-	return "internal", "推流暂时不可用"
+	return "internal", msg.T("Streaming is temporarily unavailable")
 }
 
 // serveRemoteSessionDelete handles DELETE /share/remote-sessions/{id}: explicitly end the remote shell,
@@ -246,22 +247,22 @@ func (s *Server) serveRemoteSessionDelete(w http.ResponseWriter, r *http.Request
 	owner, err := s.remoteSessions.TabOwner(tabID)
 	switch {
 	case errors.Is(err, session.ErrTabNotFound):
-		writeAccountError(w, http.StatusNotFound, ipc.NewError(ipc.CodeNotFound, "远程会话不存在或已关闭"))
+		writeAccountError(w, http.StatusNotFound, ipc.NewError(ipc.CodeNotFound, msg.T("The remote session does not exist or has been closed")))
 		return
 	case err != nil:
 		writeAccountFailure(w, err)
 		return
 	}
 	if owner != identity.UserID {
-		writeAccountError(w, http.StatusForbidden, ipc.NewError(ipc.CodeForbidden, "远程会话不属于该用户"))
+		writeAccountError(w, http.StatusForbidden, ipc.NewError(ipc.CodeForbidden, msg.T("The remote session does not belong to this user")))
 		return
 	}
 	if err := s.remoteSessions.CloseRemote(tabID); err != nil {
 		switch {
 		case errors.Is(err, session.ErrUnsupported):
-			writeAccountError(w, http.StatusBadRequest, ipc.NewError(ipc.CodeBadParam, "该终端不是远程会话"))
+			writeAccountError(w, http.StatusBadRequest, ipc.NewError(ipc.CodeBadParam, msg.T("This terminal is not a remote session")))
 		case errors.Is(err, session.ErrTabNotFound), errors.Is(err, session.ErrTabClosed):
-			writeAccountError(w, http.StatusNotFound, ipc.NewError(ipc.CodeNotFound, "远程会话不存在或已关闭"))
+			writeAccountError(w, http.StatusNotFound, ipc.NewError(ipc.CodeNotFound, msg.T("The remote session does not exist or has been closed")))
 		default:
 			writeAccountFailure(w, err)
 		}

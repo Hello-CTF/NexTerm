@@ -18,6 +18,7 @@ import (
 	"github.com/Hello-CTF/NexTerm/internal/ai/owner"
 	"github.com/Hello-CTF/NexTerm/internal/ai/privacy/inference"
 	"github.com/Hello-CTF/NexTerm/internal/ipc"
+	"github.com/Hello-CTF/NexTerm/internal/msg"
 	"github.com/Hello-CTF/NexTerm/internal/store"
 )
 
@@ -151,7 +152,7 @@ func (m *Manager) read(ctx context.Context, id string) (savedConfig, error) {
 		return state, err
 	}
 	if err = json.Unmarshal([]byte(raw), &state); err != nil {
-		return state, userError("AI 隐私设置损坏，请重新配置")
+		return state, userError(msg.T("AI privacy settings are corrupted; reconfigure them"))
 	}
 	if retiredPrecision(state.Precision) {
 		// An INT8 or FP16 selection from before 1.4.6 keeps its enabled switch,
@@ -159,10 +160,10 @@ func (m *Manager) read(ctx context.Context, id string) (savedConfig, error) {
 		state.Config = Config{Enabled: state.Enabled, Precision: FP32}
 	}
 	if !state.Precision.Valid() {
-		return state, userError("AI 隐私模型精度无效")
+		return state, userError(msg.T("The AI privacy model precision is invalid"))
 	}
 	if state.Revision != "" && !revisionPattern.MatchString(state.Revision) {
-		return state, userError("AI 隐私模型版本无效")
+		return state, userError(msg.T("The AI privacy model version is invalid"))
 	}
 	return state, nil
 }
@@ -188,7 +189,7 @@ func (m *Manager) canManage(ctx context.Context) bool {
 }
 func (m *Manager) authorizeManage(ctx context.Context) error {
 	if !m.canManage(ctx) {
-		return ipc.NewError(ipc.CodeForbidden, "仅超级管理员可以下载、删除或检查本地隐私模型")
+		return ipc.NewError(ipc.CodeForbidden, msg.T("Only super administrators can download, delete or check the local privacy model"))
 	}
 	return nil
 }
@@ -247,7 +248,7 @@ func (m *Manager) Status(ctx context.Context) (Status, error) {
 		directory := m.modelDir(state.Config)
 		selection := SelectionStatus{Available: true}
 		if _, err := checkInstallation(directory, state.Config); err != nil {
-			selection = SelectionStatus{Error: safeMessage(err, "本地隐私模型不可用")}
+			selection = SelectionStatus{Error: safeMessage(err, msg.T("The local privacy model is unavailable"))}
 		} else if failure := m.failure(directory); failure != "" {
 			selection = SelectionStatus{Error: failure}
 		}
@@ -320,12 +321,12 @@ func (m *Manager) Configure(ctx context.Context, enabled bool, precision Precisi
 		return Status{}, err
 	}
 	if !precision.Valid() || (revision != "" && !revisionPattern.MatchString(revision)) {
-		return Status{}, userError("无效的隐私模型选择")
+		return Status{}, userError(msg.T("Invalid privacy model selection"))
 	}
 	m.mu.Lock()
 	if m.closed {
 		m.mu.Unlock()
-		return Status{}, userError("隐私服务已关闭")
+		return Status{}, userError(msg.T("The privacy service is closed"))
 	}
 	m.clearNoticeLocked(id)
 	state, err := m.read(ctx, id)
@@ -345,7 +346,7 @@ func (m *Manager) Configure(ctx context.Context, enabled bool, precision Precisi
 	}
 	if enabled {
 		if revision == "" {
-			return Status{}, userError("请先下载并选择本地隐私模型")
+			return Status{}, userError(msg.T("Download and select a local privacy model first"))
 		}
 		if err := m.preverify(ctx, next); err != nil {
 			return Status{}, err
@@ -357,14 +358,14 @@ func (m *Manager) Configure(ctx context.Context, enabled bool, precision Precisi
 	m.mu.Lock()
 	err = func() error {
 		if m.closed {
-			return userError("隐私服务已关闭")
+			return userError(msg.T("The privacy service is closed"))
 		}
 		current, err := m.read(ctx, id)
 		if err != nil {
 			return err
 		}
 		if current.Config != state.Config {
-			return userError("隐私设置已被其他操作修改，请刷新后重试")
+			return userError(msg.T("The privacy settings were changed by another operation. Refresh and try again."))
 		}
 		if enabled {
 			if _, err := m.seed(ctx, &current); err != nil {
@@ -384,7 +385,7 @@ func (m *Manager) Configure(ctx context.Context, enabled bool, precision Precisi
 func (m *Manager) seed(ctx context.Context, state *savedConfig) ([32]byte, error) {
 	var seed [32]byte
 	if m.protector == nil {
-		return seed, userError("凭据保护服务不可用")
+		return seed, userError(msg.T("The credential protection service is unavailable"))
 	}
 	if state.Seed == "" {
 		if _, err := rand.Read(seed[:]); err != nil {
@@ -403,7 +404,7 @@ func (m *Manager) seed(ctx context.Context, state *savedConfig) ([32]byte, error
 	}
 	decoded, err := hex.DecodeString(value)
 	if err != nil || len(decoded) != len(seed) {
-		return seed, userError("隐私会话密钥无效")
+		return seed, userError(msg.T("The privacy session key is invalid"))
 	}
 	copy(seed[:], decoded)
 	return seed, nil
@@ -417,7 +418,7 @@ func (m *Manager) Exchange(ctx context.Context) (*Exchange, error) {
 	m.mu.Lock()
 	if m.closed {
 		m.mu.Unlock()
-		return nil, userError("隐私服务已关闭")
+		return nil, userError(msg.T("The privacy service is closed"))
 	}
 	state, err := m.read(ctx, id)
 	if err != nil || (!state.Enabled && !ForceEnabled(ctx)) {
@@ -427,7 +428,7 @@ func (m *Manager) Exchange(ctx context.Context) (*Exchange, error) {
 	if !state.Enabled && state.Revision == "" {
 		// A profile forces redaction on, but no local model was ever chosen: block rather than send unredacted.
 		m.mu.Unlock()
-		return nil, userError("当前模型配置强制开启了 AI 脱敏，但尚未选择本地隐私模型，请求未发送")
+		return nil, userError(msg.T("This model profile forces AI redaction on, but no local privacy model is chosen; the request was not sent"))
 	}
 	if state.Revision == "" {
 		// Redaction stays enabled from a retired INT8 or FP16 selection: block until an FP32 model is chosen.
@@ -670,13 +671,13 @@ func (m *Manager) validateEngine(ctx context.Context, config Config) error {
 // until a load succeeds.
 func (m *Manager) ensureEngine(ctx context.Context, config Config) (Engine, error) {
 	if m.stopped.Load() {
-		return nil, userError("隐私服务已关闭")
+		return nil, userError(msg.T("The privacy service is closed"))
 	}
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
 	if config.Revision == "" {
-		return nil, userError("本地隐私模型尚未下载")
+		return nil, userError(msg.T("The local privacy model has not been downloaded yet"))
 	}
 	directory := m.modelDir(config)
 	m.engineUse++
@@ -686,7 +687,7 @@ func (m *Manager) ensureEngine(ctx context.Context, config Config) (Engine, erro
 	}
 	engine, err := m.loadEngine(ctx, directory, config)
 	if err != nil && ctx.Err() == nil && !errors.Is(err, context.Canceled) {
-		m.setFailure(directory, safeMessage(err, "本地隐私模型加载失败"))
+		m.setFailure(directory, safeMessage(err, msg.T("Failed to load the local privacy model")))
 	} else if err == nil {
 		m.setFailure(directory, "")
 	}
@@ -694,17 +695,17 @@ func (m *Manager) ensureEngine(ctx context.Context, config Config) (Engine, erro
 }
 func (m *Manager) loadEngine(ctx context.Context, directory string, config Config) (Engine, error) {
 	if m.load == nil {
-		return nil, userError("本地隐私引擎不可用")
+		return nil, userError(msg.T("The local privacy engine is unavailable"))
 	}
 	installation, err := ReadInstallation(directory)
 	if errors.Is(err, os.ErrNotExist) {
-		err = userError("本地隐私模型文件缺失，请重新下载模型")
+		err = userError(msg.T("The local privacy model files are missing. Download the model again."))
 	}
 	if err != nil {
 		return nil, err
 	}
 	if installation.Revision != config.Revision || installation.Precision != config.Precision {
-		return nil, userError("隐私模型清单不匹配")
+		return nil, userError(msg.T("The privacy model manifest does not match"))
 	}
 	// The fingerprint is taken before hashing: a rewrite during verification
 	// changes it, so the next load verifies again.
@@ -713,7 +714,7 @@ func (m *Manager) loadEngine(ctx context.Context, directory string, config Confi
 		m.setVerified(directory, "")
 		if err := VerifyInstallation(ctx, directory, installation); err != nil {
 			if errors.Is(err, os.ErrNotExist) {
-				return nil, userError("本地隐私模型文件缺失，请重新下载模型")
+				return nil, userError(msg.T("The local privacy model files are missing. Download the model again."))
 			}
 			return nil, err
 		}
@@ -739,17 +740,17 @@ func (m *Manager) StartDownload(ctx context.Context, precision Precision) (Statu
 		return Status{}, err
 	}
 	if !precision.Valid() {
-		return Status{}, userError("无效的模型精度")
+		return Status{}, userError(msg.T("Invalid model precision"))
 	}
 	m.mu.Lock()
 	if m.closed {
 		m.mu.Unlock()
-		return Status{}, userError("隐私服务已关闭")
+		return Status{}, userError(msg.T("The privacy service is closed"))
 	}
 	// Public weights are shared, but progress and cancellation belong to the initiator.
 	if len(m.cancels) > 0 {
 		m.mu.Unlock()
-		return Status{}, userError("当前实例已有隐私模型下载任务，请稍后重试")
+		return Status{}, userError(msg.T("A privacy model download task is already in progress on this instance; try again later"))
 	}
 	jobCtx, cancel := context.WithCancel(context.WithoutCancel(ctx))
 	m.cancels[id] = cancel
@@ -809,7 +810,7 @@ func (m *Manager) download(ctx context.Context, id string, precision Precision) 
 			_ = m.save(ctx, id, current)
 		}
 	case errors.Is(err, context.Canceled) || ctx.Err() != nil:
-		state.Error, state.Canceled = "下载已取消", true
+		state.Error, state.Canceled = msg.T("Download canceled"), true
 	default:
 		state.Error, state.Detail = describeDownloadError(err)
 	}
@@ -843,14 +844,14 @@ func (m *Manager) Remove(ctx context.Context, revision string, precision Precisi
 		return Status{}, err
 	}
 	if !precision.Valid() || !revisionPattern.MatchString(revision) {
-		return Status{}, userError("无效的隐私模型选择")
+		return Status{}, userError(msg.T("Invalid privacy model selection"))
 	}
 	target := Config{Precision: precision, Revision: revision}
 	directory := m.modelDir(target)
 	m.mu.Lock()
 	if m.closed {
 		m.mu.Unlock()
-		return Status{}, userError("隐私服务已关闭")
+		return Status{}, userError(msg.T("The privacy service is closed"))
 	}
 	m.clearNoticeLocked(id)
 	state, err := m.read(ctx, id)
@@ -859,7 +860,7 @@ func (m *Manager) Remove(ctx context.Context, revision string, precision Precisi
 		return Status{}, err
 	}
 	if state.Enabled && state.Revision == revision && state.Precision == precision {
-		return Status{}, userError("该模型正在用于脱敏，请先关闭脱敏或切换到其他模型后再删除")
+		return Status{}, userError(msg.T("This model is being used for data masking. Turn off masking or switch to another model before deleting it."))
 	}
 	if !m.shared {
 		users, err := m.enabledAccounts(ctx, target)
@@ -867,11 +868,11 @@ func (m *Manager) Remove(ctx context.Context, revision string, precision Precisi
 			return Status{}, err
 		}
 		if users > 0 {
-			return Status{}, userError(fmt.Sprintf("有 %d 个账号正在使用该模型进行脱敏，请让这些账号关闭脱敏或切换到其他模型后再删除", users))
+			return Status{}, userError(msg.Sprintf("%d accounts are using this model for data masking. Ask them to turn off masking or switch to another model before deleting it.", users))
 		}
 	}
 	if _, err := os.Lstat(directory); errors.Is(err, os.ErrNotExist) {
-		return Status{}, userError("模型不存在或已被删除")
+		return Status{}, userError(msg.T("The model does not exist or has been deleted"))
 	} else if err != nil {
 		return Status{}, err
 	}

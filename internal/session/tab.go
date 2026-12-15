@@ -18,6 +18,7 @@ import (
 	"github.com/Hello-CTF/NexTerm/internal/durable"
 	"github.com/Hello-CTF/NexTerm/internal/hub"
 	"github.com/Hello-CTF/NexTerm/internal/ids"
+	"github.com/Hello-CTF/NexTerm/internal/msg"
 	"github.com/Hello-CTF/NexTerm/internal/supervisor"
 	"github.com/Hello-CTF/NexTerm/internal/terminal"
 	"github.com/Hello-CTF/NexTerm/internal/terminal/shellintegr"
@@ -27,11 +28,11 @@ import (
 
 // durableUnrecoverableBanner tells the user why a durable tab ended at reconnect
 // instead of silently attaching to an unverified helper session.
-var durableUnrecoverableBanner = []byte("\r\n\x1b[31m[NexTerm] 无法恢复此持久终端：没有记录到它的运行实例\x1b[0m\r\n")
-var durableHelperRestartedBanner = []byte("\r\n\x1b[31m[NexTerm] 持久终端已结束：上次接入后，持久终端组件已重启\x1b[0m\r\n")
+var durableUnrecoverableBanner = []byte(msg.T("\r\n\x1b[31m[NexTerm] Cannot recover this persistent terminal: no running instance was recorded for it\x1b[0m\r\n"))
+var durableHelperRestartedBanner = []byte(msg.T("\r\n\x1b[31m[NexTerm] Persistent terminal ended: the persistent terminal helper restarted since the last attach\x1b[0m\r\n"))
 var replayClear = []byte("\x1b[2J\x1b[3J\x1b[H")
 
-const sshFallbackNotice = "持久终端不可用，已切换为临时 SSH 终端；关闭或断开后无法恢复此终端"
+var sshFallbackNotice = msg.T("The persistent terminal is unavailable and was switched to a temporary SSH terminal; this terminal cannot be restored after it is closed or disconnected")
 
 type subscriber struct {
 	client string
@@ -457,7 +458,7 @@ func (m *Manager) OpenTab(ctx context.Context, options OpenTabOptions) (TabInfo,
 		case kind == KindSSH && options.durableCachedOnly:
 			provider = session.cachedDurableProvider(transport, generation)
 			if provider == nil {
-				return TabInfo{}, fmt.Errorf("%w: 会话已重新连接，持久终端组件需要重新准备", ErrDurableUnavailable)
+				return TabInfo{}, msg.Errorf("%w: the session reconnected; the persistent terminal component needs to be prepared again", ErrDurableUnavailable)
 			}
 		case kind == KindSSH && options.DurableFallback && !options.Durable.Recover:
 			provider, err = m.automaticDurableProvider(ctx, session, transport, generation)

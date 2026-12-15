@@ -76,7 +76,7 @@ async function handleNativeDrop(
         refreshDir: dir,
       });
     } catch (e) {
-      useUi.getState().pushToast("error", t("上传失败：{value}", { value: describeError(e) }));
+      useUi.getState().pushToast("error", t("Upload failed: {value}", { value: describeError(e) }));
     }
   }
   for (const folder of paths.filter((p) => p.dir)) {

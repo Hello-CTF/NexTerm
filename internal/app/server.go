@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/Hello-CTF/NexTerm/internal/msg"
 	"io"
 	"log/slog"
 	"net"
@@ -257,15 +258,15 @@ func WarnIfExposed(logger *slog.Logger, stderr io.Writer, address string, syncOn
 	var detail string
 	switch {
 	case syncOnly && mode == AuthOff:
-		detail = "onlyServer 模式（--auth=off）：账号功能已关闭，同步端点拒绝所有请求，仅 /healthz 保持可用。请使用防火墙限制对端地址，或改用 --auth=on。"
+		detail = msg.T("onlyServer mode (--auth=off): account features are disabled, the sync endpoint rejects all requests, and only /healthz remains available. Restrict peer addresses with a firewall, or use --auth=on instead.")
 	case syncOnly:
-		detail = "onlyServer 模式：仅提供账号登录与同步端点；能连接此端口且持有账号会话的人可以同步资产库（客户端加密，服务端只保存密文）。请使用防火墙限制对端地址。"
+		detail = msg.T("onlyServer mode: only account sign-in and sync endpoints are served; anyone who can reach this port and holds an account session can sync the asset library (encrypted on the client; the server stores only ciphertext). Restrict peer addresses with a firewall.")
 	case mode == AuthPlatform:
-		detail = "平台托管访问控制（--auth=platform）：只有携带 NEXTERM_GATEWAY_AUTH 对应请求头（由前置网关注入）的请求被放行，其余一律拒绝；首个通过网关访问的用户将成为平台所有者，此模式不使用初始化码。请确保该监听端口只对前置网关可达。"
+		detail = msg.T("Platform-managed access control (--auth=platform): only requests carrying the header for NEXTERM_GATEWAY_AUTH (injected by the upstream gateway) are allowed, and all others are rejected; the first user to arrive through the gateway becomes the platform owner, and this mode does not use an initialization code. Make sure this listening port is reachable only by the upstream gateway.")
 	case mode == AuthOff:
-		detail = "完整版访问控制已关闭（--auth=off）：/rpc、/ws 与 /files/blob 不要求任何会话，任何能连接此端口的人都能操作服务器；账号与管理员路由保持关闭。请立即用防火墙限制来源地址，或改用 --auth=on。"
+		detail = msg.T("Full edition access control is off (--auth=off): /rpc, /ws and /files/blob require no session, and anyone who can reach this port can operate the server; account and administrator routes stay disabled. Restrict source addresses with a firewall immediately, or use --auth=on instead.")
 	default:
-		detail = "完整版已启用访问控制：/rpc、/ws 与 /files/blob 要求账号会话（浏览器登录后使用），/healthz 与页面静态资源保持公开。公网部署仍建议使用 TLS 反向代理并用防火墙限制来源地址。"
+		detail = msg.T("The full edition has access control enabled: /rpc, /ws and /files/blob require an account session (use after signing in in a browser), while /healthz and the static page assets remain public. For public deployments, a TLS reverse proxy is still recommended, along with a firewall restricting source addresses.")
 	}
 	if logger != nil {
 		logger.Warn("HTTP server is listening on a non-loopback address", "listen", address, "syncOnly", syncOnly, "auth", mode, "risk", detail)

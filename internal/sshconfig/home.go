@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/Hello-CTF/NexTerm/internal/msg"
 	"golang.org/x/crypto/ssh"
 )
 
@@ -86,7 +87,7 @@ func ScanHome(dir string, limits Limits) ([]ScannedKey, []Diagnostic, error) {
 				diagnostics = append(diagnostics, Diagnostic{
 					Code:    "limit-truncated",
 					Source:  dir,
-					Message: fmt.Sprintf("目录条目数量超过上限 %d", limits.MaxFiles),
+					Message: msg.Sprintf("Directory entry count exceeds the limit of %d", limits.MaxFiles),
 				})
 			}
 			break
@@ -98,7 +99,7 @@ func ScanHome(dir string, limits Limits) ([]ScannedKey, []Diagnostic, error) {
 				diagnostics = append(diagnostics, Diagnostic{
 					Code:    "limit-truncated",
 					Source:  dir,
-					Message: fmt.Sprintf("密钥数量超过上限 %d", limits.MaxKeys),
+					Message: msg.Sprintf("Key count exceeds the limit of %d", limits.MaxKeys),
 				})
 			}
 			break
@@ -124,18 +125,18 @@ func ScanHome(dir string, limits Limits) ([]ScannedKey, []Diagnostic, error) {
 func resolveHomeEntry(dir, path string, diagnostics *[]Diagnostic) (resolved string, isSymlink, ok bool) {
 	info, err := os.Lstat(path)
 	if err != nil {
-		*diagnostics = append(*diagnostics, Diagnostic{Code: "key-unreadable", Source: path, Message: "文件无法检查"})
+		*diagnostics = append(*diagnostics, Diagnostic{Code: "key-unreadable", Source: path, Message: msg.T("The file cannot be inspected")})
 		return "", false, false
 	}
 	if info.Mode()&os.ModeSymlink != 0 {
 		target, err := filepath.EvalSymlinks(path)
 		if err != nil {
-			*diagnostics = append(*diagnostics, Diagnostic{Code: "symlink-unresolved", Source: path, Message: "无法解析符号链接的目标"})
+			*diagnostics = append(*diagnostics, Diagnostic{Code: "symlink-unresolved", Source: path, Message: msg.T("The symbolic link target cannot be resolved")})
 			return "", false, false
 		}
 		rel, ok := homePathRel(dir, target)
 		if !ok {
-			*diagnostics = append(*diagnostics, Diagnostic{Code: "symlink-escape", Source: path, Message: "符号链接指向扫描目录之外"})
+			*diagnostics = append(*diagnostics, Diagnostic{Code: "symlink-escape", Source: path, Message: msg.T("The symbolic link points outside the scanned directory")})
 			return "", false, false
 		}
 		resolved = filepath.Join(dir, rel)
@@ -158,24 +159,24 @@ func resolveHomeEntry(dir, path string, diagnostics *[]Diagnostic) (resolved str
 func inspectHomeKey(path, name string) (ScannedKey, string, string) {
 	data, err := readKeyFileBounded(path)
 	if err != nil {
-		return ScannedKey{}, "key-unreadable", "文件超过大小上限或无法读取"
+		return ScannedKey{}, "key-unreadable", msg.T("The file exceeds the size limit or cannot be read")
 	}
 	fingerprint, keyType, encrypted, ferr := fingerprintKeyMaterial(data)
 	if ferr == nil {
 		if !supportedHomeKeyType(keyType) {
-			return ScannedKey{}, "unsupported-key-type", fmt.Sprintf("密钥类型 %q 暂不支持导入", keyType)
+			return ScannedKey{}, "unsupported-key-type", msg.Sprintf("Key type %q cannot be imported yet", keyType)
 		}
 		return ScannedKey{Path: path, Name: name, Fingerprint: fingerprint, KeyType: keyType, Encrypted: encrypted}, "", ""
 	}
 	if !encrypted {
-		return ScannedKey{}, "unsupported-file", "不是受支持的私钥，已跳过"
+		return ScannedKey{}, "unsupported-file", msg.T("Not a supported private key; skipped")
 	}
 	pub, err := parsePublicKeySibling(path)
 	if err != nil {
-		return ScannedKey{}, "encrypted-key-unreadable", "加密私钥缺少可读取的公钥部分或同名 .pub 文件，无法计算指纹，已跳过"
+		return ScannedKey{}, "encrypted-key-unreadable", msg.T("The encrypted private key has no readable public part or matching .pub file to fingerprint; skipped")
 	}
 	if !supportedHomeKeyType(pub.Type()) {
-		return ScannedKey{}, "unsupported-key-type", fmt.Sprintf("密钥类型 %q 暂不支持导入", pub.Type())
+		return ScannedKey{}, "unsupported-key-type", msg.Sprintf("Key type %q cannot be imported yet", pub.Type())
 	}
 	return ScannedKey{Path: path, Name: name, Fingerprint: ssh.FingerprintSHA256(pub), KeyType: pub.Type(), Encrypted: true}, "", ""
 }
@@ -225,7 +226,7 @@ func PreviewHome(dir string, existing []ExistingAsset, existingKeys []ExistingKe
 	scanned, diagnostics, err := ScanHome(dir, limits)
 	if err != nil {
 		if os.IsNotExist(err) {
-			preview.Diagnostics = append(preview.Diagnostics, Diagnostic{Code: "home-missing", Source: dir, Message: "SSH 目录不存在"})
+			preview.Diagnostics = append(preview.Diagnostics, Diagnostic{Code: "home-missing", Source: dir, Message: msg.T("The SSH directory does not exist")})
 			return preview, nil
 		}
 		return nil, fmt.Errorf("sshconfig: scan %s: %w", dir, err)
@@ -239,7 +240,7 @@ func PreviewHome(dir string, existing []ExistingAsset, existingKeys []ExistingKe
 		parseLimits.GenerateJumpHosts = true
 		result, err := Parse(configPath, parseLimits)
 		if err != nil {
-			preview.Diagnostics = append(preview.Diagnostics, Diagnostic{Code: "config-unparsed", Source: configPath, Message: "SSH 配置文件无法解析，其中的主机未导入"})
+			preview.Diagnostics = append(preview.Diagnostics, Diagnostic{Code: "config-unparsed", Source: configPath, Message: msg.T("The SSH config could not be parsed; its hosts are not imported")})
 		} else {
 			hosts = result.Hosts
 			preview.Diagnostics = append(preview.Diagnostics, result.Diagnostics...)
@@ -299,7 +300,7 @@ func PreviewHome(dir string, existing []ExistingAsset, existingKeys []ExistingKe
 			Encrypted:   key.Encrypted,
 		}
 		if key.Encrypted {
-			item.Warnings = append(item.Warnings, "私钥受口令保护，将作为文件引用导入；请绑定凭据以提供口令")
+			item.Warnings = append(item.Warnings, msg.T("The private key is passphrase-protected; it will be imported as a file reference, so bind a credential for the passphrase"))
 		}
 		decideKeyAction(&item, seenFingerprints, existingKeyByName, existingFPNames, batchKeyNames)
 		seenFingerprints[item.Fingerprint] = true

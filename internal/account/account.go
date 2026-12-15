@@ -8,6 +8,7 @@ import (
 
 	"github.com/Hello-CTF/NexTerm/internal/ids"
 	"github.com/Hello-CTF/NexTerm/internal/ipc"
+	"github.com/Hello-CTF/NexTerm/internal/msg"
 	"github.com/Hello-CTF/NexTerm/internal/store"
 	"github.com/Hello-CTF/NexTerm/internal/store/query"
 	"gorm.io/gorm"
@@ -111,12 +112,12 @@ func dbError(err error) error {
 	if errors.As(err, &appErr) {
 		return err
 	}
-	return ipc.WrapError(ipc.CodeDB, "数据库错误: "+err.Error(), err)
+	return ipc.WrapError(ipc.CodeDB, msg.T("Database error: ")+err.Error(), err)
 }
 
 func translateUserWriteError(err error) error {
 	if store.IsUniqueErr(err) {
-		return ipc.NewError(ipc.CodeBadParam, "参数错误: 用户名已存在")
+		return ipc.NewError(ipc.CodeBadParam, msg.T("Argument error: the username already exists"))
 	}
 	return dbError(err)
 }

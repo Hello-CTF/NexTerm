@@ -10,6 +10,7 @@ import (
 	"github.com/Hello-CTF/NexTerm/internal/hub"
 	"github.com/Hello-CTF/NexTerm/internal/ipc"
 	"github.com/Hello-CTF/NexTerm/internal/localhelper"
+	"github.com/Hello-CTF/NexTerm/internal/msg"
 	"github.com/Hello-CTF/NexTerm/internal/supervisor"
 	"github.com/Hello-CTF/NexTerm/internal/transport/base"
 	"github.com/Hello-CTF/NexTerm/internal/transport/ssh"
@@ -42,7 +43,7 @@ func IPCError(err error) *ipc.Error {
 	}
 	switch {
 	case errors.Is(err, ErrForbidden):
-		return ipc.WrapError(ipc.CodeForbidden, "无权访问该会话", err)
+		return ipc.WrapError(ipc.CodeForbidden, msg.T("You have no permission to access this session"), err)
 	case errors.Is(err, durable.ErrLimit):
 		return ipc.WrapError(ipc.Code("durable_limit"), userMessage(err), err)
 	case errors.Is(err, ErrSessionNotFound), errors.Is(err, ErrTabNotFound), errors.Is(err, durable.ErrNotFound):
@@ -50,7 +51,7 @@ func IPCError(err error) *ipc.Error {
 	case errors.Is(err, ErrDisconnected), errors.Is(err, base.ErrDisconnected), errors.Is(err, ErrSessionClosed), errors.Is(err, ErrTabClosed):
 		return ipc.WrapError(ipc.CodeDisconnected, userMessage(err), err)
 	case errors.Is(err, base.ErrClosed), errors.Is(err, net.ErrClosed), errors.Is(err, io.ErrClosedPipe), errors.Is(err, io.ErrUnexpectedEOF):
-		return ipc.WrapError(ipc.CodeDisconnected, "会话已断开，请重新连接", err)
+		return ipc.WrapError(ipc.CodeDisconnected, msg.T("The session is disconnected; reconnect"), err)
 	case errors.Is(err, ErrDurableDisabled):
 		return ipc.WrapError(ipc.CodeUnsupported, userMessage(err), err)
 	case errors.Is(err, supervisor.ErrHelperUpgradeRequired):
@@ -68,7 +69,7 @@ func IPCError(err error) *ipc.Error {
 	case errors.Is(err, durable.ErrUnavailable):
 		return ipc.WrapError(ipc.CodeDisconnected, userMessage(err), err)
 	case errors.Is(err, ErrInvalidSize), errors.Is(err, ErrHidden), errors.Is(err, ErrInvalidOptions), errors.Is(err, ErrInvalidTitle), errors.Is(err, ErrTabExists), errors.Is(err, durable.ErrInvalidInput), errors.Is(err, durable.ErrAlreadyExists), errors.Is(err, hub.ErrInvalidChannel):
-		return ipc.WrapError(ipc.CodeBadParam, "参数错误: "+userMessage(err), err)
+		return ipc.WrapError(ipc.CodeBadParam, msg.T("Argument error: ")+userMessage(err), err)
 	case errors.Is(err, context.DeadlineExceeded):
 		return ipc.WrapError(ipc.CodeTimeout, userMessage(err), err)
 	case errors.Is(err, ErrAssetSessionConflict), errors.Is(err, ErrStaleGeneration):
@@ -91,57 +92,57 @@ func userMessage(err error) string {
 	}
 	switch {
 	case errors.Is(err, ErrSessionNotFound):
-		return "会话不存在或已关闭，请刷新后重试"
+		return msg.T("The session does not exist or has been closed; refresh and try again")
 	case errors.Is(err, ErrTabNotFound):
-		return "终端标签页不存在或已关闭，请刷新后重试"
+		return msg.T("The terminal tab does not exist or has been closed. Refresh and try again.")
 	case errors.Is(err, ErrSessionClosed):
-		return "会话已关闭，请重新连接"
+		return msg.T("The session is closed; reconnect")
 	case errors.Is(err, ErrTabClosed):
-		return "终端标签页已关闭，请重新打开"
+		return msg.T("The terminal tab has been closed. Open it again.")
 	case errors.Is(err, ErrDisconnected), errors.Is(err, base.ErrDisconnected):
-		return "会话已断开，请重新连接"
+		return msg.T("The session is disconnected; reconnect")
 	case errors.Is(err, supervisor.ErrHelperUpgradeRequired):
-		return "主机上的持久终端组件或设备代理版本过旧，升级后才能使用持久终端；已有会话不会被结束"
+		return msg.T("The persistent terminal component or device agent on the host is too old; upgrade it to use persistent terminals. Existing sessions will not be ended")
 	case errors.Is(err, supervisor.ErrClientUpgradeRequired):
-		return "主机上的持久终端组件版本高于当前客户端，请先升级客户端"
+		return msg.T("The persistent terminal component on the host is newer than this client; upgrade the client first")
 	case errors.Is(err, ErrDurableDisabled):
-		return "该 SSH 资产已设置为临时终端，不能新建持久终端；已有持久终端可从后台会话恢复"
+		return msg.T("This SSH asset is set to a temporary terminal, so a persistent terminal cannot be created. Existing persistent terminals can be restored from background sessions.")
 	case errors.Is(err, durable.ErrLimit):
-		return "持久终端组件已达到会话数量或创建频率上限，已拒绝新建终端；请结束不用的后台会话后重试（" + err.Error() + "）"
+		return msg.T("The persistent terminal component has reached its session count or creation rate limit and refused to create a new terminal; end unused background sessions and try again (") + err.Error() + "）"
 	case errors.Is(err, ErrAmbiguousDurable):
-		return "多个已连接主机存在同一持久终端，请指定会话后重试"
+		return msg.T("Multiple connected hosts have the same persistent terminal; specify a session and try again")
 	case errors.Is(err, ErrUnsupported), errors.Is(err, base.ErrUnsupported):
-		return "当前会话不支持此操作"
+		return msg.T("The current session does not support this operation")
 	case errors.Is(err, durable.ErrUnavailable):
-		message := "持久终端组件暂时无法访问：主机连接可能已断开，或组件暂不可用。请重新连接后重试"
+		message := msg.T("The persistent terminal component is temporarily unreachable: the host connection may have been lost, or the component may be unavailable. Reconnect and try again")
 		if detail := err.Error(); detail != durable.ErrUnavailable.Error() {
-			message += "（" + detail + "）"
+			message += " (" + detail + ")"
 		}
 		return message
 	case errors.Is(err, ErrInvalidSize):
-		return "终端尺寸无效"
+		return msg.T("The terminal size is invalid")
 	case errors.Is(err, ErrHidden):
-		return "终端已隐藏"
+		return msg.T("The terminal is hidden")
 	case errors.Is(err, ErrInvalidOptions):
-		return "终端选项无效"
+		return msg.T("The terminal options are invalid")
 	case errors.Is(err, ErrTabExists):
-		return "终端标签页已存在"
+		return msg.T("The terminal tab already exists")
 	case errors.Is(err, ErrTabOpenElsewhere):
-		return "该持久终端已在另一个工作区打开（同一主机可经「当前设备」和设备代理两条路径访问），请在那里继续使用，或先将其转入后台"
+		return msg.T("This persistent terminal is already open in another workspace (the same host can be reached through both \"This device\" and the device agent). Continue there, or move it to the background first.")
 	case errors.Is(err, ErrStaleGeneration):
-		return "会话已更新，请重试"
+		return msg.T("The session has been updated; try again")
 	case errors.Is(err, ErrAssetSessionConflict):
-		return "该资产已有活动会话，请先断开现有会话"
+		return msg.T("This asset already has an active session. Disconnect the existing session first.")
 	case errors.Is(err, ErrRecoveryOverrun):
-		return "终端输出积压过多，早期输出无法恢复"
+		return msg.T("Too much terminal output is backlogged, so earlier output cannot be recovered")
 	case errors.Is(err, ErrDurableUnrecoverable):
-		return "该持久终端没有记录会话标识，无法恢复；请关闭后新建终端"
+		return msg.T("This persistent terminal has no recorded session identifier and cannot be restored. Close it and create a new terminal.")
 	case errors.Is(err, durable.ErrGenerationMismatch):
-		return "主机上的持久终端组件已重启，该持久终端的进程已结束，请关闭后新建终端"
+		return msg.T("The persistent terminal component on the host restarted, and this persistent terminal's process has ended; close it and create a new terminal")
 	case errors.Is(err, durable.ErrNotFound):
-		return "资源不存在或已删除"
+		return msg.T("The resource does not exist or has been deleted")
 	case errors.Is(err, context.DeadlineExceeded):
-		return "操作超时，请重试"
+		return msg.T("The operation timed out; try again")
 	}
 	return err.Error()
 }

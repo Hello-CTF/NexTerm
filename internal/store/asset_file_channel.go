@@ -1,6 +1,9 @@
 package store
 
-import "encoding/json"
+import (
+	"encoding/json"
+	"github.com/Hello-CTF/NexTerm/internal/msg"
+)
 
 // AssetOptionFileChannel chooses how the file manager reaches an SSH host:
 // unset or "auto" serves files through the NexTerm helper when it can and
@@ -35,7 +38,7 @@ func validateAssetFileChannel(raw string) error {
 	}
 	var value string
 	if err := json.Unmarshal(encoded, &value); err != nil || (value != "" && value != FileChannelAuto && value != FileChannelSFTP) {
-		return badParam(errString(AssetOptionFileChannel + " 必须是 auto 或 sftp"))
+		return badParam(errString(AssetOptionFileChannel + msg.T(" must be auto or sftp")))
 	}
 	return nil
 }

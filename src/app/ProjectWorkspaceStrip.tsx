@@ -34,7 +34,7 @@ function workspaceIcon(workspace: Workspace) {
   return assetIcon(workspace.assetKind ?? "ssh");
 }
 
-// closeWorkspaceBatch closes the targets after one confirmation, the active workspace last like 关闭全部工作区, so
+// closeWorkspaceBatch closes the targets after one confirmation, the active workspace last like "Close all workspaces", so
 // focus does not step through workspaces that are about to close.
 function closeWorkspaceBatch(targets: Workspace[]): Promise<void> {
   const activeId = useUi.getState().activeWorkspaceId;
@@ -87,7 +87,7 @@ function WorkspaceStripTab({
     if (needsReconnect) {
       items.push({
         kind: "item",
-        label: t("重新连接"),
+        label: t("Reconnect"),
         icon: <IconRefresh size={13} />,
         hint: statusLabel ?? undefined,
         onSelect: () => void reconnectWorkspaceConnection(workspace.id),
@@ -96,7 +96,7 @@ function WorkspaceStripTab({
     if (canSaveLayoutTemplate(workspace)) {
       items.push({
         kind: "item",
-        label: t("保存当前布局为模板"),
+        label: t("Save current layout as template"),
         icon: <IconLayers size={13} />,
         onSelect: () => void saveWorkspaceAsLayoutTemplate(workspace.id),
       }, { kind: "separator" });
@@ -106,21 +106,21 @@ function WorkspaceStripTab({
     items.push(
       {
         kind: "item",
-        label: t("关闭工作区"),
+        label: t("Close workspace"),
         icon: <IconClose size={13} />,
         disabled: !workspace.closable,
         onSelect: () => void closeWorkspaces([workspace.id]),
       },
       {
         kind: "item",
-        label: t("关闭左侧全部工作区"),
+        label: t("Close all workspaces to the left"),
         icon: <IconClose size={13} />,
         disabled: closableLeft.length === 0,
         onSelect: () => void closeWorkspaceBatch(closableLeft),
       },
       {
         kind: "item",
-        label: t("关闭右侧全部工作区"),
+        label: t("Close all workspaces to the right"),
         icon: <IconClose size={13} />,
         disabled: closableRight.length === 0,
         onSelect: () => void closeWorkspaceBatch(closableRight),
@@ -138,7 +138,7 @@ function WorkspaceStripTab({
         tabIndex={selected ? 0 : -1}
         draggable={draggable}
         className={`nx-tab ${selected ? "is-active" : ""}${dropEdge ? ` nx-drop-${dropEdge}` : ""}${dragging ? " nx-drag-source" : ""}`}
-        title={[statusLabel, pathNote, attention?.label, t("{tabCount} 个标签", { tabCount })].filter(Boolean).join(" · ")}
+        title={[statusLabel, pathNote, attention?.label, t("{tabCount} tabs", { tabCount })].filter(Boolean).join(" · ")}
         onContextMenu={onContextMenu}
         {...handlers}
       >
@@ -253,7 +253,7 @@ export function ProjectWorkspaceStrip({
       <span className="shrink-0 px-2 text-xs font-medium text-neutral-500">{label}</span>
       <div className="nx-tabstrip-scroll">
         {visible.length > 0 ? (
-          <div role="tablist" aria-label={t("{label}工作区", { label })} className="flex items-center gap-[3px]">
+          <div role="tablist" aria-label={t("{label} workspace", { label })} className="flex items-center gap-[3px]">
             {visible.map((workspace) => (
               <WorkspaceStripTab
                 key={workspace.id}
@@ -279,7 +279,7 @@ export function ProjectWorkspaceStrip({
             ))}
           </div>
         ) : (
-          <span className="px-2 text-xs text-neutral-500">{t("没有打开的工作区")}</span>
+          <span className="px-2 text-xs text-neutral-500">{t("No open workspaces")}</span>
         )}
       </div>
     </div>

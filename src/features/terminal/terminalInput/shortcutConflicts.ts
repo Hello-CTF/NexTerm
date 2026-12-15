@@ -22,36 +22,36 @@ export interface TerminalShortcutConflict {
 }
 
 const CONTROL_MEANINGS: Record<string, string> = {
-  "\x01": t("行首；screen 前缀"),
-  "\x02": t("后退一个字符；tmux 前缀"),
-  "\x03": t("中断 SIGINT"),
-  "\x04": t("EOF / 退出"),
-  "\x05": t("行尾"),
-  "\x06": t("前进一个字符"),
-  "\x07": t("取消"),
-  "\x08": t("退格"),
-  "\t": t("补全"),
-  "\n": t("换行"),
-  "\x0b": t("删除到行尾"),
-  "\x0c": t("清屏"),
-  "\r": t("回车"),
-  "\x0e": t("下一条历史"),
-  "\x0f": t("执行并取下一条历史"),
-  "\x10": t("上一条历史"),
-  "\x11": t("恢复输出 XON"),
-  "\x12": t("反向搜索历史"),
-  "\x13": t("暂停输出 XOFF"),
-  "\x14": t("交换字符"),
-  "\x15": t("删除到行首"),
-  "\x16": t("按字面输入下一个键"),
-  "\x17": t("删除前一个词"),
-  "\x18": t("Emacs 前缀"),
-  "\x19": t("粘贴已删除文本"),
-  "\x1a": t("挂起 SIGTSTP"),
+  "\x01": t("Start of line; screen prefix"),
+  "\x02": t("Move back one character; tmux prefix"),
+  "\x03": t("Interrupt SIGINT"),
+  "\x04": t("EOF / exit"),
+  "\x05": t("End of line"),
+  "\x06": t("Forward one character"),
+  "\x07": t("Cancel"),
+  "\x08": t("Backspace"),
+  "\t": t("Completion"),
+  "\n": t("Line break"),
+  "\x0b": t("Delete to end of line"),
+  "\x0c": t("Clear screen"),
+  "\r": t("Enter"),
+  "\x0e": t("Next history entry"),
+  "\x0f": t("Run and fetch the next history entry"),
+  "\x10": t("Previous history entry"),
+  "\x11": t("Resume output (XON)"),
+  "\x12": t("Reverse history search"),
+  "\x13": t("Pause output (XOFF)"),
+  "\x14": t("Swap characters"),
+  "\x15": t("Delete to start of line"),
+  "\x16": t("Send the next key literally"),
+  "\x17": t("Delete previous word"),
+  "\x18": t("Emacs prefix"),
+  "\x19": t("Paste deleted text"),
+  "\x1a": t("Suspend (SIGTSTP)"),
   "\x1b": "Esc",
-  "\x1c": t("退出并转储 SIGQUIT"),
-  "\x1d": t("telnet 转义"),
-  "\x7f": t("退格"),
+  "\x1c": t("Quit and dump (SIGQUIT)"),
+  "\x1d": t("telnet escape"),
+  "\x7f": t("Backspace"),
 };
 
 const US_SHIFTED: Record<string, string> = {
@@ -139,7 +139,7 @@ function terminalChord(binding: string, mac: boolean, web: boolean): TerminalCho
 
 function describeDigitRange(chord: TerminalChord): Pick<TerminalShortcutConflict, "bytes" | "meaning"> {
   if (chord.ctrl && !chord.shift && !chord.alt) {
-    return { bytes: null, meaning: t("Ctrl+3…7 原为 ^[…^_（含 Ctrl+4 = SIGQUIT），Ctrl+8 原为退格") };
+    return { bytes: null, meaning: t("Ctrl+3...7 used to send ^[...^_ (Ctrl+4 = SIGQUIT), and Ctrl+8 used to send Backspace") };
   }
   return { bytes: null, meaning: null };
 }

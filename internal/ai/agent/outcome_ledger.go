@@ -8,6 +8,7 @@ import (
 
 	"github.com/Hello-CTF/NexTerm/internal/ids"
 	"github.com/Hello-CTF/NexTerm/internal/ipc"
+	"github.com/Hello-CTF/NexTerm/internal/msg"
 	"github.com/Hello-CTF/NexTerm/internal/store"
 )
 
@@ -51,7 +52,7 @@ type OutcomeRecord struct {
 
 // ErrOutcomeNotFound reports an operation with no recorded outcome: the
 // caller cannot treat it as failed or final, only as unknown.
-var ErrOutcomeNotFound = errors.New("outcome 不存在")
+var ErrOutcomeNotFound = msg.New("The outcome does not exist")
 
 // OutcomeStore is the persistence contract of the outcome ledger, satisfied
 // by *store.Store.
@@ -80,7 +81,7 @@ func NewOutcomeLedger(store OutcomeStore) *OutcomeLedger {
 // twice returns the original record unchanged.
 func (l *OutcomeLedger) Begin(ctx context.Context, operationID, kind string) (OutcomeRecord, error) {
 	if strings.TrimSpace(operationID) == "" {
-		return OutcomeRecord{}, ipc.NewError(ipc.CodeBadParam, "outcome operation_id 不能为空")
+		return OutcomeRecord{}, ipc.NewError(ipc.CodeBadParam, msg.T("outcome operation_id cannot be empty"))
 	}
 	row, _, err := l.store.AgentOutcomeBegin(ctx, store.AgentOutcomeRow{
 		OperationID: operationID, Kind: kind, State: string(OutcomeStateInitiated),
@@ -206,7 +207,7 @@ func marshalOutcomeResult(result any) (string, error) {
 	}
 	encoded, err := json.Marshal(result)
 	if err != nil {
-		return "", ipc.WrapError(ipc.CodeBadParam, "outcome 结果编码失败: "+err.Error(), err)
+		return "", ipc.WrapError(ipc.CodeBadParam, msg.T("Failed to encode the outcome result: ")+err.Error(), err)
 	}
 	return string(encoded), nil
 }

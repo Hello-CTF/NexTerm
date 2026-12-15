@@ -6,6 +6,7 @@ import (
 
 	"github.com/Hello-CTF/NexTerm/internal/account"
 	"github.com/Hello-CTF/NexTerm/internal/ipc"
+	"github.com/Hello-CTF/NexTerm/internal/msg"
 )
 
 // preferenceUpdateRequest uses set/clear to express overwrite writes and "clear to inherit the default".
@@ -28,7 +29,7 @@ func (s *Server) mountPreferenceRoutes(mux *http.ServeMux) {
 }
 
 func (s *Server) preferencesUnavailable(w http.ResponseWriter) {
-	writeAccountError(w, http.StatusInternalServerError, ipc.NewError(ipc.CodeInternal, "设置存储不可用"))
+	writeAccountError(w, http.StatusInternalServerError, ipc.NewError(ipc.CodeInternal, msg.T("Settings storage is unavailable")))
 }
 
 func (s *Server) writePreferenceScope(w http.ResponseWriter, r *http.Request, userID string) {

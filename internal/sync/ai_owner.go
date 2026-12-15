@@ -8,6 +8,7 @@ import (
 
 	"github.com/Hello-CTF/NexTerm/internal/ai/owner"
 	"github.com/Hello-CTF/NexTerm/internal/ipc"
+	"github.com/Hello-CTF/NexTerm/internal/msg"
 	"github.com/Hello-CTF/NexTerm/internal/store"
 	"gorm.io/gorm"
 )
@@ -97,7 +98,7 @@ func aiGrantTargetID(object ApplyObject) (string, bool) {
 }
 
 func foreignAIGrantTarget(deviceID string) error {
-	return ipc.NewError(ipc.CodeForbidden, "授权目标不属于当前用户: "+deviceID)
+	return ipc.NewError(ipc.CodeForbidden, msg.T("The authorization target does not belong to the current user: ")+deviceID)
 }
 
 // validateAIGrantTarget rejects only a target that is known to belong to another account.
@@ -123,7 +124,7 @@ func (e *Engine) validateAIGrantTarget(ctx context.Context, deviceID string) err
 		}
 		return nil
 	case !errors.Is(err, gorm.ErrRecordNotFound):
-		return ipc.WrapError(ipc.CodeDB, "数据库错误: "+err.Error(), err)
+		return ipc.WrapError(ipc.CodeDB, msg.T("Database error: ")+err.Error(), err)
 	}
 	if !strings.HasPrefix(deviceID, aiGrantDevicePrefix) {
 		return nil
@@ -138,7 +139,7 @@ func (e *Engine) validateAIGrantTarget(ctx context.Context, deviceID string) err
 		return nil
 	}
 	if !errors.Is(err, gorm.ErrRecordNotFound) {
-		return ipc.WrapError(ipc.CodeDB, "数据库错误: "+err.Error(), err)
+		return ipc.WrapError(ipc.CodeDB, msg.T("Database error: ")+err.Error(), err)
 	}
 	return nil
 }

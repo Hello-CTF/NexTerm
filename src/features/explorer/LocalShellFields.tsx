@@ -56,39 +56,39 @@ export function LocalShellFields({
   return (
     <>
       <div className="nx-form-row">
-        <label className="nx-label">{t("默认 Shell")}</label>
+        <label className="nx-label">{t("Default shell")}</label>
         {profiles.length > 0 && (
           <Select
             className="mb-2"
-            ariaLabel={t("选择本机 Shell")}
+            ariaLabel={t("Choose a local shell")}
             value={choice}
             onChange={choose}
             options={[
-              { value: DEFAULT_CHOICE, label: t("默认（账户登录 shell）") },
+              { value: DEFAULT_CHOICE, label: t("Default (account login shell)") },
               ...profiles.map((profile) => ({ value: profile.id, label: profile.name, description: [profile.path, ...profile.args].join(" ") })),
-              { value: CUSTOM_CHOICE, label: t("自定义") },
+              { value: CUSTOM_CHOICE, label: t("Custom") },
             ]}
           />
         )}
         <input
           className="nx-input font-mono text-[12px]"
-          aria-label={t("Shell 路径")}
+          aria-label={t("Shell path")}
           value={shell}
           onChange={(e) => onShellChange(e.target.value)}
-          placeholder={t("留空使用账户登录 shell（Windows 为 pwsh，未安装时为 powershell.exe）；填写后优先于账户设置")}
+          placeholder={t("Leave empty to use the account's login shell (pwsh on Windows, or powershell.exe when pwsh is not installed). If filled in, it takes precedence over account settings.")}
           spellCheck={false}
         />
       </div>
       <div className="nx-form-row">
-        <label className="nx-label">{t("Shell 启动参数")}</label>
+        <label className="nx-label">{t("Shell arguments")}</label>
         <input
           className="nx-input font-mono text-[12px]"
-          aria-label={t("Shell 启动参数")}
+          aria-label={t("Shell arguments")}
           aria-invalid={argsError ? true : undefined}
           aria-describedby={argsError ? argsErrorId : undefined}
           value={args}
           onChange={(e) => onArgsChange(e.target.value)}
-          placeholder={t("可选，空格分隔，含空格的参数用引号括起，如 -d Ubuntu 或 --login -i")}
+          placeholder={t("Optional, separated by spaces; quote an argument that contains spaces, e.g. -d Ubuntu or --login -i")}
           spellCheck={false}
         />
         {argsError && (

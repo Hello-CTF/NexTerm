@@ -213,8 +213,8 @@ export function ModelManager({
 
   const guardDiscard = async (what: string): Promise<boolean> => {
     if (!dirty) return true;
-    return ask(t("有未保存的修改，{what}将丢弃。确定继续吗？", { what }), {
-      title: t("放弃未保存的修改"),
+    return ask(t("You have unsaved changes; {what} will discard them. Continue?", { what }), {
+      title: t("Discard unsaved changes"),
       kind: "warning",
     });
   };
@@ -222,7 +222,7 @@ export function ModelManager({
   const selectProfile = async (id: string) => {
     const p = view?.profiles.find((x) => x.id === id);
     if (!p) return;
-    if (!(await guardDiscard(t("切换档案")))) return;
+    if (!(await guardDiscard(t("Switch profile")))) return;
     setDraft({ ...p });
     setModels([]);
     setModelsOpen(false);
@@ -230,7 +230,7 @@ export function ModelManager({
   };
 
   const newProfile = async () => {
-    if (!(await guardDiscard(t("新增档案")))) return;
+    if (!(await guardDiscard(t("Add profile")))) return;
     setDraft(blankProfile());
     setModels([]);
     setModelsOpen(false);
@@ -270,10 +270,10 @@ export function ModelManager({
             : [...prev.profiles, saved],
         };
       });
-      pushToast("info", t("已保存模型档案「{name}」", { name: saved.name }));
+      pushToast("info", t("Saved model profile \"{name}\"", { name: saved.name }));
       setTestResult(null);
     } catch (e) {
-      pushToast("error", t("未能保存：{value}", { value: describeError(e) }));
+      pushToast("error", t("Failed to save: {value}", { value: describeError(e) }));
     } finally {
       setBusy(false);
     }
@@ -281,7 +281,7 @@ export function ModelManager({
 
   const activate = async () => {
     if (!draft || !savedProfile) return;
-    if (!(await guardDiscard(t("设为默认")))) return;
+    if (!(await guardDiscard(t("Set as default")))) return;
     const target = savedProfile;
     const previousActiveId = view?.activeId ?? null;
     // The list marks the new default at once; a failed switch puts the previous mark back.
@@ -290,10 +290,10 @@ export function ModelManager({
     try {
       await modelApi.activate(target.id);
       useUi.getState().bumpModelProfilesRevision();
-      pushToast("info", t("默认模型已改为「{name}」", { name: target.name }));
+      pushToast("info", t("Default model changed to \"{name}\"", { name: target.name }));
     } catch (e) {
       setView((prev) => (prev && prev.activeId === target.id ? { ...prev, activeId: previousActiveId } : prev));
-      pushToast("error", t("未能切换模型：{value}", { value: describeError(e) }));
+      pushToast("error", t("Failed to switch model: {value}", { value: describeError(e) }));
     } finally {
       setBusy(false);
     }
@@ -302,19 +302,19 @@ export function ModelManager({
   // duplicate copies the saved profile, its API key included, and opens the copy for editing.
   const duplicate = async () => {
     if (!savedProfile) return;
-    if (!(await guardDiscard(t("复制档案")))) return;
+    if (!(await guardDiscard(t("Copy profile")))) return;
     const source = savedProfile;
     setBusy(true);
     try {
-      const copied = await modelApi.duplicate(source.id, t("{name} 副本", { name: source.name || source.model }));
+      const copied = await modelApi.duplicate(source.id, t("{name} copy", { name: source.name || source.model }));
       setDraft({ ...copied });
       setModels([]);
       setModelsOpen(false);
       setTestResult(null);
       useUi.getState().bumpModelProfilesRevision();
-      pushToast("info", t("已复制为「{name}」", { name: copied.name }));
+      pushToast("info", t("Copied as \"{name}\"", { name: copied.name }));
     } catch (e) {
-      pushToast("error", t("未能复制档案：{value}", { value: describeError(e) }));
+      pushToast("error", t("Could not copy the profile: {value}", { value: describeError(e) }));
     } finally {
       setBusy(false);
     }
@@ -322,8 +322,8 @@ export function ModelManager({
 
   const remove = async () => {
     if (!draft || !draft.id) return;
-    const ok = await ask(t("确定要删除模型档案「{value}」吗？此操作不可撤销。", { value: draft.name || draft.model }), {
-      title: t("删除档案"),
+    const ok = await ask(t("Delete the model profile \"{value}\"? This cannot be undone.", { value: draft.name || draft.model }), {
+      title: t("Delete profile"),
       kind: "warning",
     });
     if (!ok) return;
@@ -348,9 +348,9 @@ export function ModelManager({
     try {
       await modelApi.remove(removed.id);
       useUi.getState().bumpModelProfilesRevision();
-      pushToast("info", t("已删除档案「{value}」", { value: removed.name || removed.model }));
+      pushToast("info", t("Deleted profile \"{value}\"", { value: removed.name || removed.model }));
     } catch (e) {
-      pushToast("error", t("未能删除：{value}", { value: describeError(e) }));
+      pushToast("error", t("Failed to delete: {value}", { value: describeError(e) }));
       setDraft((current) => (current && current.id !== removed.id ? { ...removed } : current));
       void reload(removed.id);
     } finally {
@@ -366,12 +366,12 @@ export function ModelManager({
       setModels(list.models);
       setModelsOpen(true);
       if (list.malformed > 0) {
-        pushToast("info", t("模型列表中有 {malformed} 项无法识别，已忽略", { malformed: list.malformed }));
+        pushToast("info", t("{malformed} items in the model list were not recognized and were ignored", { malformed: list.malformed }));
       } else if (list.models.length === 0) {
-        pushToast("info", t("未返回任何模型，请检查地址和密钥，或手动填写模型名"));
+        pushToast("info", t("No models returned. Check the address and key, or enter a model name manually."));
       }
     } catch (e) {
-      pushToast("error", t("未能获取模型列表：{value}", { value: describeError(e) }));
+      pushToast("error", t("Failed to get model list: {value}", { value: describeError(e) }));
     } finally {
       setBusy(false);
     }
@@ -385,7 +385,7 @@ export function ModelManager({
       setTestResult(await modelApi.test(draft.id));
       setCircuitNonce((n) => n + 1);
     } catch (e) {
-      pushToast("error", t("未能完成连接测试：{value}", { value: describeError(e) }));
+      pushToast("error", t("Failed to complete the connection test: {value}", { value: describeError(e) }));
     } finally {
       setTesting(false);
     }
@@ -408,7 +408,7 @@ export function ModelManager({
         };
       });
     } catch (e) {
-      pushToast("error", t("未能读取预设：{value}", { value: describeError(e) }));
+      pushToast("error", t("Failed to read presets: {value}", { value: describeError(e) }));
     }
   };
 
@@ -417,12 +417,12 @@ export function ModelManager({
       <div className="flex flex-col gap-4 min-[560px]:flex-row">
         <div className={`flex flex-col ${listWidthClassName}`}>
           <div className="mb-1.5 flex items-center gap-1">
-            <span className="text-[11px] font-medium text-neutral-300">{t("模型档案")}</span>
+            <span className="text-[11px] font-medium text-neutral-300">{t("Model profile")}</span>
             <div className="nx-spacer" />
             <button
               className="nx-icon-btn nx-icon-btn-sm pointer-coarse:min-h-6 pointer-coarse:min-w-6"
-              title={t("新增档案")}
-              aria-label={t("新增档案")}
+              title={t("Add profile")}
+              aria-label={t("Add profile")}
               onClick={() => void newProfile()}
             >
               <IconPlus size={13} />
@@ -432,29 +432,29 @@ export function ModelManager({
             {!view ? (
               loadError ? (
                 <div className="px-2 py-3 text-center">
-                  <div className="nx-hint text-red-300">{t("未能读取档案列表：{loadError}", { loadError })}</div>
+                  <div className="nx-hint text-red-300">{t("Could not read the profile list: {loadError}", { loadError })}</div>
                   <button
                     className="nx-btn nx-btn-ghost nx-btn-xs mt-1.5"
                     onClick={() => void reload()}
                   >
                     <IconRefresh size={11} />
-                    {t("重试")}
+                    {t("Retry")}
                   </button>
                 </div>
               ) : (
-                <div className="nx-hint px-2 py-3 text-center text-[11px]">{t("正在读取模型档案…")}</div>
+                <div className="nx-hint px-2 py-3 text-center text-[11px]">{t("Reading model profiles…")}</div>
               )
             ) : (
               <>
                 {loadError && (
                   <div className="mb-1 border-b border-neutral-800/60 px-2 pb-2 pt-1 text-center">
-                    <div className="nx-hint text-red-300">{t("未能刷新档案列表：{loadError}", { loadError })}</div>
+                    <div className="nx-hint text-red-300">{t("Could not refresh the profile list: {loadError}", { loadError })}</div>
                     <button
                       className="nx-btn nx-btn-ghost nx-btn-xs mt-1.5"
                       onClick={() => void reload()}
                     >
                       <IconRefresh size={11} />
-                      {t("重试")}
+                      {t("Retry")}
                     </button>
                   </div>
                 )}
@@ -481,7 +481,7 @@ export function ModelManager({
                             {p.name || p.model}
                           </span>
                           {view.activeId === p.id && (
-                            <span className="nx-menu-hint shrink-0 text-green-400/80">{t("默认")}</span>
+                            <span className="nx-menu-hint shrink-0 text-green-400/80">{t("Default")}</span>
                           )}
                         </span>
                         {p.model && (
@@ -496,19 +496,19 @@ export function ModelManager({
                     </button>
                   ))
                 ) : (
-                  <div className="nx-hint px-2 py-3 text-center text-[11px]">{t("暂无模型档案。点「+」添加，或使用预设。")}</div>
+                  <div className="nx-hint px-2 py-3 text-center text-[11px]">{t("No model profiles. Click \"+\" to add one, or use a preset.")}</div>
                 )}
               </>
             )}
           </div>
           <div className="mt-2">
-            <div className="mb-1 text-[10.5px] text-neutral-500">{t("快速填充（预设）")}</div>
+            <div className="mb-1 text-[10.5px] text-neutral-500">{t("Quick fill (presets)")}</div>
             <div className="flex flex-wrap gap-1">
               {MODEL_PRESETS.map((p) => (
                 <button
                   key={p.id}
                   className="nx-chip pointer-coarse:min-h-6"
-                  title={t("填入 {id} 的默认地址和模型", { id: p.id })}
+                  title={t("Fill in the default address and model of {id}", { id: p.id })}
                   onClick={() => void applyPreset(p.id)}
                 >
                   <IconSparkles size={10} />
@@ -522,23 +522,23 @@ export function ModelManager({
         <div className="min-w-0 flex-1">
           {draft ? (
             <div className="flex flex-col gap-2.5">
-              <Field label={t("显示名称")} htmlFor={`${fieldId}-name`}>
+              <Field label={t("Display name")} htmlFor={`${fieldId}-name`}>
                 <input
                   id={`${fieldId}-name`}
                   className="nx-input"
-                  placeholder={t("例如 公司 DeepSeek")}
+                  placeholder={t("For example Company DeepSeek")}
                   value={draft.name}
                   onChange={(e) => patch({ name: e.target.value })}
                 />
               </Field>
 
-              <Field label={t("接口类型")} htmlFor={`${fieldId}-provider`}>
+              <Field label={t("API type")} htmlFor={`${fieldId}-provider`}>
                 <Select
                   id={`${fieldId}-provider`}
-                  ariaLabel={t("接口类型")}
+                  ariaLabel={t("API type")}
                   value={draft.provider ?? ""}
                   options={[
-                    { value: "", label: t("OpenAI 兼容") },
+                    { value: "", label: t("OpenAI-compatible") },
                     { value: "anthropic", label: "Anthropic" },
                   ]}
                   onChange={(value) => {
@@ -550,7 +550,7 @@ export function ModelManager({
                   }}
                 />
                 {anthropic && (
-                  <div className="nx-hint mt-1 text-[10.5px]">{t("使用 Anthropic Messages API，支持提示缓存与扩展思考。")}</div>
+                  <div className="nx-hint mt-1 text-[10.5px]">{t("Uses the Anthropic Messages API, with prompt caching and extended thinking.")}</div>
                 )}
               </Field>
 
@@ -582,10 +582,10 @@ export function ModelManager({
                     className="nx-icon-btn nx-icon-btn-sm pointer-coarse:min-h-6 pointer-coarse:min-w-6 absolute top-1/2 right-1 -translate-y-1/2 disabled:opacity-40"
                     title={
                       profileKeyUnavailable(draft)
-                        ? t("已保存的密钥不可查看，只能替换")
+                        ? t("A saved key cannot be viewed, only replaced")
                         : showKey
-                          ? t("隐藏密钥")
-                          : t("显示密钥")
+                          ? t("Hide key")
+                          : t("Show key")
                     }
                     disabled={profileKeyUnavailable(draft)}
                     onClick={() => setShowKey((v) => !v)}
@@ -595,13 +595,13 @@ export function ModelManager({
                 </div>
               </Field>
 
-              <Field label={t("模型名")} htmlFor={`${fieldId}-model`}>
+              <Field label={t("Model name")} htmlFor={`${fieldId}-model`}>
                 <div className="relative flex gap-1">
                   {anthropic ? (
                     <div className="min-w-0 flex-1">
                       <Combobox
                         id={`${fieldId}-model`}
-                        ariaLabel={t("模型名")}
+                        ariaLabel={t("Model name")}
                         className="font-mono"
                         placeholder="claude-opus-5-5"
                         value={draft.model}
@@ -620,16 +620,16 @@ export function ModelManager({
                   )}
                   <button
                     className="nx-btn nx-btn-outline shrink-0"
-                    title={t("使用当前地址和密钥获取模型列表")}
+                    title={t("Fetch the model list with the current address and key")}
                     disabled={busy}
                     onClick={() => void refreshModels()}
                   >
                     {busy ? <IconLoader size={12} className="animate-spin" /> : <IconRefresh size={12} />}
-                    {t("刷新模型列表")}
+                    {t("Refresh model list")}
                   </button>
                   {modelsOpen && models.length > 0 && (
                     <div className="absolute top-full right-0 z-10 mt-1 max-h-52 w-[min(280px,calc(100vw-64px))] overflow-y-auto rounded-md border border-neutral-700 bg-neutral-900 p-1 shadow-lg">
-                      <div className="nx-menu-title">{t("选择一项填入模型名")}</div>
+                      <div className="nx-menu-title">{t("Choose one to fill in the model name")}</div>
                       {models.map((m) => (
                         <button
                           key={m}
@@ -664,26 +664,26 @@ export function ModelManager({
                   ) : (
                     <IconChevronRight size={12} className="shrink-0" />
                   )}
-                  {t("高级参数")}
+                  {t("Advanced parameters")}
                 </button>
                 {advancedOpen && (
                   <div id={advancedPanelId} className="mt-2.5 flex flex-col gap-2.5">
-                    <div className="nx-setting-label text-neutral-500">{t("生成与上下文")}</div>
-                    <Field label={t("回退模型（可选）")} htmlFor={`${fieldId}-fallback`}>
+                    <div className="nx-setting-label text-neutral-500">{t("Generation and context")}</div>
+                    <Field label={t("Fallback model (optional)")} htmlFor={`${fieldId}-fallback`}>
                       <input
                         id={`${fieldId}-fallback`}
                         className="nx-input font-mono"
-                        placeholder={t("主模型失败时改用的模型名")}
+                        placeholder={t("Model name to use when the primary model fails")}
                         value={fallbackModelLabel(draft as ModelProfile)}
                         onChange={(e) => patch({ fallbackModel: fallbackModelFromInput(e.target.value) })}
                       />
-                      {!isNew && <div className="nx-hint mt-1 text-[10.5px]">{t("清空后保存将移除回退模型。")}</div>}
+                      {!isNew && <div className="nx-hint mt-1 text-[10.5px]">{t("Saving after clearing will remove the fallback model.")}</div>}
                     </Field>
 
                     <div className="flex flex-col gap-3 min-[400px]:flex-row">
                       {!anthropic && (
                       <div className="flex-1">
-                        <Field label={t("温度")} htmlFor={`${fieldId}-temperature`}>
+                        <Field label={t("Temperature")} htmlFor={`${fieldId}-temperature`}>
                           <input
                             id={`${fieldId}-temperature`}
                             className="nx-input font-mono"
@@ -691,7 +691,7 @@ export function ModelManager({
                             min={0}
                             max={2}
                             step={0.1}
-                            placeholder={t("接口地址默认（0–2）")}
+                            placeholder={t("API default (0–2)")}
                             value={draft.temperature ?? ""}
                             onChange={(e) =>
                               patch({ temperature: e.target.value === "" ? null : Number(e.target.value) })
@@ -701,12 +701,12 @@ export function ModelManager({
                       </div>
                       )}
                       <div className="flex-1">
-                        <Field label={t("上下文窗口")} htmlFor={`${fieldId}-context`}>
+                        <Field label={t("Context window")} htmlFor={`${fieldId}-context`}>
                           <Combobox
                             id={`${fieldId}-context`}
-                            ariaLabel={t("上下文窗口")}
+                            ariaLabel={t("Context window")}
                             className="font-mono"
-                            placeholder={t("默认（256K tokens）")}
+                            placeholder={t("Default (256K tokens)")}
                             inputMode="numeric"
                             value={draft.contextWindow?.toString() ?? ""}
                             options={CONTEXT_WINDOW_PRESETS.map((value) => ({
@@ -717,79 +717,79 @@ export function ModelManager({
                               if (value === "" || /^\d+$/.test(value)) patch({ contextWindow: value === "" ? null : Number(value) });
                             }}
                           />
-                          <div className="nx-hint mt-1 text-[10.5px]">{t("用于估算上下文用量，可自定义。")}</div>
+                          <div className="nx-hint mt-1 text-[10.5px]">{t("Used to estimate context usage. Custom values allowed.")}</div>
                         </Field>
                       </div>
                     </div>
 
-                    <Field label={t("思考强度")} htmlFor={`${fieldId}-reasoning-effort`}>
+                    <Field label={t("Reasoning effort")} htmlFor={`${fieldId}-reasoning-effort`}>
                       <Combobox
                         id={`${fieldId}-reasoning-effort`}
-                        ariaLabel={t("思考强度")}
+                        ariaLabel={t("Reasoning effort")}
                         className="font-mono"
-                        placeholder={t("使用服务商默认值")}
+                        placeholder={t("Use the provider default")}
                         value={draft.reasoningEffort ?? ""}
                         options={(anthropic ? ANTHROPIC_EFFORT_PRESETS : REASONING_EFFORT_PRESETS).map((value) => ({ value }))}
                         onChange={(value) => patch({ reasoningEffort: value })}
                       />
                       <div className="nx-hint mt-1 text-[10.5px]">
                         {anthropic
-                          ? t("作为 Anthropic 的 effort 参数发送；minimal 按 low 处理。")
-                          : t("仅对支持的 OpenAI 兼容端点生效，可自定义。")}
+                          ? t("Sent as the Anthropic effort parameter; minimal is treated as low.")
+                          : t("Applies only to supported OpenAI-compatible endpoints. Custom values allowed.")}
                       </div>
                     </Field>
 
                     {anthropic && (
-                      <Field label={t("扩展思考")} htmlFor={`${fieldId}-thinking`}>
+                      <Field label={t("Extended thinking")} htmlFor={`${fieldId}-thinking`}>
                         <Select
                           id={`${fieldId}-thinking`}
-                          ariaLabel={t("扩展思考")}
+                          ariaLabel={t("Extended thinking")}
                           value={draft.thinking ?? ""}
                           options={[
-                            { value: "", label: t("自适应（默认）") },
-                            { value: "budget", label: t("固定预算（旧模型）") },
-                            { value: "off", label: t("关闭（旧模型）") },
+                            { value: "", label: t("Adaptive (default)") },
+                            { value: "budget", label: t("Fixed budget (older models)") },
+                            { value: "off", label: t("Off (older models)") },
                           ]}
                           onChange={(value) => patch({ thinking: value as ModelThinkingMode })}
                         />
                         {draft.thinking === "budget" && (
                           <input
                             id={`${fieldId}-thinking-budget`}
-                            aria-label={t("思考预算（tokens）")}
+                            aria-label={t("Thinking budget (tokens)")}
                             className="nx-input mt-1.5 font-mono"
                             type="number"
                             min={THINKING_BUDGET_MIN}
                             max={MAX_TOKENS_HARD_LIMIT}
                             step={1}
-                            placeholder={t("思考预算（tokens），默认 8192")}
+                            placeholder={t("Thinking budget (tokens), default 8192")}
                             value={draft.thinkingBudget?.toString() ?? ""}
                             onChange={(e) => patch({ thinkingBudget: thinkingBudgetFromInput(e.target.value) })}
                           />
                         )}
                         <div className="nx-hint mt-1 text-[10.5px]">
-                          {t("当前 Claude 模型只支持自适应思考，用思考强度控制深度；固定预算和关闭仅适用于旧模型。")}
+                          {t("Current Claude models support only adaptive thinking; use reasoning effort to control depth. Fixed budget and off apply only to older models.")}
                         </div>
                       </Field>
                     )}
 
-                    <Field label={t("AI 信息脱敏")} htmlFor={`${fieldId}-privacy`}>
+                    <Field label={t("AI data masking")} htmlFor={`${fieldId}-privacy`}>
                       <Select
                         id={`${fieldId}-privacy`}
-                        ariaLabel={t("AI 信息脱敏")}
+                        ariaLabel={t("AI data masking")}
                         value={draft.privacy ?? ""}
                         options={[
-                          { value: "", label: t("跟随全局设置") },
-                          { value: "on", label: t("始终开启") },
-                          { value: "off", label: t("始终关闭") },
+                          { value: "", label: t("Follow global setting") },
+                          { value: "on", label: t("Always on") },
+                          { value: "off", label: t("Always off") },
                         ]}
                         onChange={(value) => patch({ privacy: value as ModelPrivacyOverride })}
                       />
                       <div className="nx-hint mt-1 text-[10.5px]">
-                        {t("仅对此模型生效，覆盖设置中的 AI 信息脱敏。始终开启需已选本地隐私模型，否则请求会被阻止。")}
+                        {t("Applies to this model only; overrides AI data masking in Settings. Always on requires a local privacy model, otherwise requests are blocked.")}
                       </div>
                     </Field>
 
-                    <Field label={t("最大输出")} htmlFor={`${fieldId}-max-tokens`}>
+                    <Field label={t("Max output")} htmlFor={`${fieldId}-max-tokens`}>
                       <input
                         id={`${fieldId}-max-tokens`}
                         className="nx-input font-mono"
@@ -797,18 +797,18 @@ export function ModelManager({
                         min={1}
                         max={MAX_TOKENS_HARD_LIMIT}
                         step={1}
-                        placeholder={t("使用服务商默认值")}
+                        placeholder={t("Use the provider default")}
                         value={maxTokensLabel(draft as ModelProfile)}
                         onChange={(e) => patch({ maxTokens: maxTokensFromInput(e.target.value) })}
                       />
                       <div className="nx-hint mt-1 text-[10.5px]">
-                        {t("上限为上下文窗口的一半，且不超过 {MAX_TOKENS_HARD_LIMIT} tokens。", { MAX_TOKENS_HARD_LIMIT })}</div>
+                        {t("The limit is half of the context window and at most {MAX_TOKENS_HARD_LIMIT} tokens.", { MAX_TOKENS_HARD_LIMIT })}</div>
                     </Field>
 
-                    <div className="nx-setting-label mt-1 text-neutral-500">{t("网络与容错")}</div>
+                    <div className="nx-setting-label mt-1 text-neutral-500">{t("Network and fault tolerance")}</div>
                     <div className="flex flex-col gap-3 min-[400px]:flex-row">
                       <div className="flex-1">
-                        <Field label={t("请求超时（秒）")} htmlFor={`${fieldId}-request-timeout`}>
+                        <Field label={t("Request timeout (seconds)")} htmlFor={`${fieldId}-request-timeout`}>
                           <input
                             id={`${fieldId}-request-timeout`}
                             className="nx-input font-mono"
@@ -816,14 +816,14 @@ export function ModelManager({
                             min={1}
                             max={3600}
                             step={1}
-                            placeholder={t("使用服务商默认值")}
+                            placeholder={t("Use the provider default")}
                             value={requestTimeoutLabel(draft as ModelProfile)}
                             onChange={(e) => patch({ requestTimeoutSeconds: timeoutSecondsFromInput(e.target.value, false) })}
                           />
                         </Field>
                       </div>
                       <div className="flex-1">
-                        <Field label={t("响应空闲超时（秒）")} htmlFor={`${fieldId}-idle-timeout`}>
+                        <Field label={t("Response idle timeout (seconds)")} htmlFor={`${fieldId}-idle-timeout`}>
                           <input
                             id={`${fieldId}-idle-timeout`}
                             className="nx-input font-mono"
@@ -831,7 +831,7 @@ export function ModelManager({
                             min={0}
                             max={3600}
                             step={1}
-                            placeholder={t("接口地址默认；0 为关闭")}
+                            placeholder={t("API default; 0 turns it off")}
                             value={idleTimeoutLabel(draft as ModelProfile)}
                             onChange={(e) => patch({ idleTimeoutSeconds: timeoutSecondsFromInput(e.target.value, true) })}
                           />
@@ -841,7 +841,7 @@ export function ModelManager({
 
                     <div className="flex flex-col gap-3 min-[400px]:flex-row">
                       <div className="flex-1">
-                        <Field label={t("自动暂停阈值（次）")} htmlFor={`${fieldId}-circuit-threshold`}>
+                        <Field label={t("Auto-pause threshold (times)")} htmlFor={`${fieldId}-circuit-threshold`}>
                           <input
                             id={`${fieldId}-circuit-threshold`}
                             className="nx-input font-mono"
@@ -849,14 +849,14 @@ export function ModelManager({
                             min={1}
                             max={100}
                             step={1}
-                            placeholder={t("默认 {CIRCUIT_DEFAULT_THRESHOLD}", { CIRCUIT_DEFAULT_THRESHOLD })}
+                            placeholder={t("Default {CIRCUIT_DEFAULT_THRESHOLD}", { CIRCUIT_DEFAULT_THRESHOLD })}
                             value={circuitThresholdLabel(draft as ModelProfile)}
                             onChange={(e) => patch({ circuitFailureThreshold: circuitThresholdFromInput(e.target.value) })}
                           />
                         </Field>
                       </div>
                       <div className="flex-1">
-                        <Field label={t("自动暂停时长（秒）")} htmlFor={`${fieldId}-circuit-cooldown`}>
+                        <Field label={t("Auto-pause duration (seconds)")} htmlFor={`${fieldId}-circuit-cooldown`}>
                           <input
                             id={`${fieldId}-circuit-cooldown`}
                             className="nx-input font-mono"
@@ -864,21 +864,21 @@ export function ModelManager({
                             min={1}
                             max={3600}
                             step={1}
-                            placeholder={t("默认 {CIRCUIT_DEFAULT_COOLDOWN_SECONDS}", { CIRCUIT_DEFAULT_COOLDOWN_SECONDS })}
+                            placeholder={t("Default {CIRCUIT_DEFAULT_COOLDOWN_SECONDS}", { CIRCUIT_DEFAULT_COOLDOWN_SECONDS })}
                             value={circuitCooldownLabel(draft as ModelProfile)}
                             onChange={(e) => patch({ circuitCooldownSeconds: circuitCooldownFromInput(e.target.value) })}
                           />
                         </Field>
                       </div>
                     </div>
-                    <div className="nx-hint mt-0.5 text-[10.5px]">{t("连续失败达到阈值后暂停请求，到时自动恢复。")}</div>
+                    <div className="nx-hint mt-0.5 text-[10.5px]">{t("Requests pause after consecutive failures reach the threshold, then resume automatically.")}</div>
                     {isNew ? (
-                      <div className="nx-hint mt-0.5 text-[10.5px]">{t("保存后可查看暂停状态")}</div>
+                      <div className="nx-hint mt-0.5 text-[10.5px]">{t("Pause status can be viewed after saving")}</div>
                     ) : (
                       <CircuitRuntimeStatus key={draft.id} profileId={draft.id} nonce={circuitNonce} />
                     )}
 
-                    <Field label={t("代理")} htmlFor={`${fieldId}-proxy`}>
+                    <Field label={t("Proxy")} htmlFor={`${fieldId}-proxy`}>
                       <input
                         id={`${fieldId}-proxy`}
                         className="nx-input font-mono"
@@ -886,7 +886,7 @@ export function ModelManager({
                         value={draft.proxy ?? ""}
                         onChange={(e) => patch({ proxy: e.target.value || null })}
                       />
-                      <div className="nx-hint mt-1 text-[10.5px]">{t("留空则用 HTTPS_PROXY、HTTP_PROXY 或 ALL_PROXY 环境变量；macOS 未设置时用系统代理。")}</div>
+                      <div className="nx-hint mt-1 text-[10.5px]">{t("Leave empty to use HTTPS_PROXY, HTTP_PROXY or ALL_PROXY; on macOS the system proxy is used if none is set.")}</div>
                     </Field>
 
                     <label className="flex cursor-pointer items-center gap-2 text-[12px] text-neutral-300">
@@ -896,25 +896,25 @@ export function ModelManager({
                         checked={draft.stream}
                         onChange={(e) => patch({ stream: e.target.checked })}
                       />
-                      {t("流式输出")}
+                      {t("Streaming output")}
                     </label>
                   </div>
                 )}
               </div>
 
               <div className="nx-hint mt-0.5">
-                {t("API 密钥加密保存在当前 NexTerm 实例；模型请求只发往所填接口地址。")}
+                {t("API keys are stored encrypted on this NexTerm instance; model requests go only to the endpoint you enter.")}
               </div>
             </div>
           ) : (
             <div className="flex h-full min-h-[240px] flex-col items-center justify-center gap-2 text-center">
               <IconKey size={20} className="text-[var(--nx-fg-tertiary)]" />
               <div className="nx-hint max-w-[280px]">
-                {t("选择档案编辑，或新增档案、使用预设。")}
+                {t("Select a profile to edit, add one, or use a preset.")}
               </div>
               <button className="nx-btn nx-btn-primary nx-btn-sm" onClick={() => void newProfile()}>
                 <IconPlus size={12} />
-                {t("新增档案")}
+                {t("Add profile")}
               </button>
             </div>
           )}
@@ -930,11 +930,11 @@ export function ModelManager({
           }`}
         >
           {testResult.modelsOk && testResult.chatOk ? (
-            t("连接正常，可以使用")
+            t("Connection OK; ready to use")
           ) : (
             <div className="flex flex-col gap-0.5">
-              {!testResult.modelsOk && <span>{t("未能获取模型列表：{value}", { value: testResult.modelsError || t("原因未知") })}</span>}
-              {!testResult.chatOk && <span>{t("未能发起对话：{value}", { value: testResult.chatError || t("原因未知") })}</span>}
+              {!testResult.modelsOk && <span>{t("Failed to get model list: {value}", { value: testResult.modelsError || t("Reason unknown") })}</span>}
+              {!testResult.chatOk && <span>{t("Could not start the chat: {value}", { value: testResult.chatError || t("Reason unknown") })}</span>}
             </div>
           )}
         </div>
@@ -948,58 +948,58 @@ export function ModelManager({
             <span
               data-profile-status
               className="nx-hint min-w-24 flex-1 basis-0 self-center truncate text-[10.5px]"
-              title={dirty ? t("有未保存的修改") : undefined}
+              title={dirty ? t("Unsaved changes") : undefined}
             >
-              {isNew ? t("新档案（尚未保存）") : isActive ? t("默认") : `${draft.name}`}
-              {dirty && <span className="ml-1 text-[var(--nx-fg-warning)]">{t("· 有未保存的修改")}</span>}
+              {isNew ? t("New profile (not saved yet)") : isActive ? t("Default") : `${draft.name}`}
+              {dirty && <span className="ml-1 text-[var(--nx-fg-warning)]">{t("· unsaved changes")}</span>}
             </span>
             <button
               className="nx-btn nx-btn-outline nx-btn-sm"
-              title={t("只恢复高级参数，保存后生效")}
+              title={t("Restores advanced parameters only; takes effect after saving")}
               disabled={busy || paramsAtDefaults}
               onClick={resetParams}
             >
               <IconRefresh size={12} />
-              {t("恢复默认参数")}
+              {t("Restore default parameters")}
             </button>
             <button
               className="nx-btn nx-btn-outline nx-btn-sm"
               title={
                 isNew
-                  ? t("保存后才能测试连接")
+                  ? t("Save before testing the connection")
                   : dirty
-                    ? t("有未保存的修改，保存后才能测试")
-                    : t("使用已保存的档案测试连接")
+                    ? t("Unsaved changes. Save before testing")
+                    : t("Test the connection with the saved profile")
               }
               disabled={busy || testing || isNew || dirty}
               onClick={() => void testConnection()}
             >
               {testing ? <IconLoader size={12} className="animate-spin" /> : <IconRefresh size={12} />}
-              {testing ? t("正在测试…") : t("测试连接")}
+              {testing ? t("Testing…") : t("Test connection")}
             </button>
             <button
               className="nx-btn nx-btn-outline nx-btn-sm"
               title={
                 isNew
-                  ? t("保存后才能设为默认")
+                  ? t("Save before setting as default")
                   : isActive
-                    ? t("已是默认档案")
-                    : t("设为默认：新对话和未指定模型的对话使用它")
+                    ? t("Already the default profile")
+                    : t("Set as default: used by new conversations and those without their own model")
               }
               disabled={busy || isNew || isActive}
               onClick={() => void activate()}
             >
               <IconCheck size={12} />
-              {t("设为默认")}
+              {t("Set as default")}
             </button>
             <button
               className="nx-btn nx-btn-outline nx-btn-sm"
-              title={isNew ? t("保存后才能复制") : t("复制档案（含接口地址和 API 密钥）")}
+              title={isNew ? t("Save before copying") : t("Copy profile (including endpoint and API key)")}
               disabled={busy || isNew}
               onClick={() => void duplicate()}
             >
               <IconCopy size={12} />
-              {t("复制档案")}
+              {t("Copy profile")}
             </button>
             <button
               className="nx-btn nx-btn-danger nx-btn-sm"
@@ -1007,17 +1007,17 @@ export function ModelManager({
               onClick={() => void remove()}
             >
               <IconTrash size={12} />
-              {t("删除档案")}
+              {t("Delete profile")}
             </button>
             <button className="nx-btn nx-btn-primary nx-btn-sm" disabled={busy} onClick={() => void save()}>
               {busy ? <IconLoader size={12} className="animate-spin" /> : <IconSave size={12} />}
-              {t("保存")}
+              {t("Save")}
             </button>
           </>
         ) : (
           onRequestClose && (
             <button className="nx-btn nx-btn-ghost nx-btn-sm" onClick={onRequestClose}>
-              {t("关闭")}
+              {t("Close")}
             </button>
           )
         )}
@@ -1058,9 +1058,9 @@ function CircuitRuntimeStatus({ profileId, nonce }: { profileId: string; nonce: 
     <div className="mt-0.5 flex items-start gap-1.5">
       <span className="nx-hint flex-1 text-[10.5px]">
         {error ? (
-          <span className="text-red-300">{t("未能读取暂停状态：{error}", { error })}</span>
+          <span className="text-red-300">{t("Could not read the paused state: {error}", { error })}</span>
         ) : !status ? (
-          t("暂停状态加载中…")
+          t("Loading pause status…")
         ) : (
           <span
             className={
@@ -1077,7 +1077,7 @@ function CircuitRuntimeStatus({ profileId, nonce }: { profileId: string; nonce: 
       </span>
       <button
         className="nx-icon-btn nx-icon-btn-sm pointer-coarse:min-h-6 pointer-coarse:min-w-6 shrink-0"
-        title={t("重新读取暂停状态")}
+        title={t("Reload pause status")}
         onClick={() => void load()}
       >
         <IconRefresh size={11} />
@@ -1089,11 +1089,11 @@ function CircuitRuntimeStatus({ profileId, nonce }: { profileId: string; nonce: 
 function sceneLabel(source: string): string {
   switch (source) {
     case "cron":
-      return t("定时任务");
+      return t("Scheduled tasks");
     case "subagent":
-      return t("子任务");
+      return t("Subtask");
     default:
-      return t("对话");
+      return t("Conversation");
   }
 }
 
@@ -1134,25 +1134,25 @@ export function UsageSummarySection() {
 
   return (
     <div className="border-t border-neutral-800/60 pt-3">
-      <div className="mb-1.5 text-[11px] font-medium text-neutral-300">{t("用量汇总（按场景 / 档案）")}</div>
+      <div className="mb-1.5 text-[11px] font-medium text-neutral-300">{t("Usage summary (by scenario / profile)")}</div>
       {error ? (
-        <div className="nx-hint text-red-300">{t("未能加载用量：{error}", { error })}</div>
+        <div className="nx-hint text-red-300">{t("Could not load usage: {error}", { error })}</div>
       ) : !rows ? (
-        <div className="nx-hint text-[11px]">{t("用量加载中…")}</div>
+        <div className="nx-hint text-[11px]">{t("Loading usage…")}</div>
       ) : rows.length === 0 ? (
-        <div className="nx-hint text-[11px]">{t("暂无已完成的 AI 任务")}</div>
+        <div className="nx-hint text-[11px]">{t("No completed AI tasks")}</div>
       ) : (
         <div className="max-h-40 overflow-y-auto rounded-md border border-neutral-800/70">
           <table className="w-full text-[11px]">
             <thead>
               <tr className="border-b border-neutral-800/70 text-neutral-500">
-                <th className="px-2 py-1 text-left font-medium">{t("场景")}</th>
-                <th className="px-2 py-1 text-left font-medium">{t("档案")}</th>
-                <th className="px-2 py-1 text-right font-medium">{t("运行")}</th>
-                <th className="px-2 py-1 text-right font-medium">{t("输入")}</th>
-                <th className="px-2 py-1 text-right font-medium">{t("输出")}</th>
-                <th className="px-2 py-1 text-right font-medium">{t("缓存写入")}</th>
-                <th className="px-2 py-1 text-right font-medium">{t("平均延迟")}</th>
+                <th className="px-2 py-1 text-left font-medium">{t("Scenario")}</th>
+                <th className="px-2 py-1 text-left font-medium">{t("Profile")}</th>
+                <th className="px-2 py-1 text-right font-medium">{t("Run")}</th>
+                <th className="px-2 py-1 text-right font-medium">{t("Input")}</th>
+                <th className="px-2 py-1 text-right font-medium">{t("Output")}</th>
+                <th className="px-2 py-1 text-right font-medium">{t("Cache writes")}</th>
+                <th className="px-2 py-1 text-right font-medium">{t("Average latency")}</th>
               </tr>
             </thead>
             <tbody>
@@ -1160,7 +1160,7 @@ export function UsageSummarySection() {
                 <tr key={`${row.source}/${row.profileId}`} className="border-b border-neutral-800/40 last:border-b-0">
                   <td className="px-2 py-1 text-neutral-300">{sceneLabel(row.source)}</td>
                   <td className="max-w-[140px] truncate px-2 py-1 text-neutral-300" title={row.profileId}>
-                    {row.profileId ? (names[row.profileId] ?? row.profileId) : t("未记录")}
+                    {row.profileId ? (names[row.profileId] ?? row.profileId) : t("Not recorded")}
                   </td>
                   <td className="px-2 py-1 text-right font-mono text-neutral-400">{row.runs}</td>
                   <td className="px-2 py-1 text-right font-mono text-neutral-400">{formatTokens(row.tokensIn)}</td>
@@ -1186,8 +1186,8 @@ export function ModelPanel({ onClose }: { onClose: () => void }) {
   const requestClose = async () => {
     if (
       dirty &&
-      !(await ask(t("有未保存的修改，关闭面板将丢弃。确定继续吗？"), {
-        title: t("放弃未保存的修改"),
+      !(await ask(t("You have unsaved changes; closing the panel will discard them. Continue?"), {
+        title: t("Discard unsaved changes"),
         kind: "warning",
       }))
     ) {
@@ -1219,10 +1219,10 @@ export function ModelPanel({ onClose }: { onClose: () => void }) {
       >
         <div className="nx-modal-header">
           <IconKey size={14} className="text-neutral-400" />
-          <span id={titleId} className="text-[13px] font-semibold text-neutral-100">{t("模型配置")}</span>
-          <span className="nx-hint ml-1 text-[10.5px]">{t("多档案 · 密钥加密保存")}</span>
+          <span id={titleId} className="text-[13px] font-semibold text-neutral-100">{t("Model settings")}</span>
+          <span className="nx-hint ml-1 text-[10.5px]">{t("Multiple profiles · keys stored encrypted")}</span>
           <div className="nx-spacer" />
-          <button className="nx-icon-btn nx-icon-btn-sm pointer-coarse:min-h-6 pointer-coarse:min-w-6" title={t("关闭模型配置")} aria-label={t("关闭模型配置")} onClick={() => void requestClose()}>
+          <button className="nx-icon-btn nx-icon-btn-sm pointer-coarse:min-h-6 pointer-coarse:min-w-6" title={t("Close model configuration")} aria-label={t("Close model configuration")} onClick={() => void requestClose()}>
             <IconClose size={13} />
           </button>
         </div>

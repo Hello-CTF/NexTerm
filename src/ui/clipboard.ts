@@ -44,7 +44,7 @@ export async function copyText(text: string): Promise<void> {
     try {
       await clipboard.writeText(text);
       if (WEB || (await clipboard.readText()) === text) return;
-      throw new Error(t("剪贴板写入失败"));
+      throw new Error(t("Failed to write to the clipboard"));
     } catch (e) {
       firstError = e;
     }
@@ -54,7 +54,7 @@ export async function copyText(text: string): Promise<void> {
       const { Clipboard } = await runtime();
       await Clipboard.SetText(text);
       if (await Clipboard.Text() === text) return;
-      throw new Error(t("剪贴板写入失败"));
+      throw new Error(t("Failed to write to the clipboard"));
     } catch (e) {
       firstError ??= e;
     }
@@ -64,12 +64,12 @@ export async function copyText(text: string): Promise<void> {
     try {
       const { Clipboard } = await runtime();
       if ((await Clipboard.Text()) === text) return;
-      throw new Error(t("剪贴板写入失败"));
+      throw new Error(t("Failed to write to the clipboard"));
     } catch (e) {
       firstError ??= e;
     }
   }
-  throw firstError ?? new Error(t("剪贴板不可用"));
+  throw firstError ?? new Error(t("Clipboard unavailable"));
 }
 
 export async function readText(): Promise<string> {
@@ -99,5 +99,5 @@ export async function readText(): Promise<string> {
       firstError ??= e;
     }
   }
-  throw firstError ?? new Error(t("剪贴板不可用"));
+  throw firstError ?? new Error(t("Clipboard unavailable"));
 }

@@ -3,8 +3,6 @@ package voice
 import (
 	"context"
 	"encoding/json"
-	"errors"
-	"fmt"
 	"net/http"
 	"net/url"
 	"strconv"
@@ -12,6 +10,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/Hello-CTF/NexTerm/internal/msg"
 	"github.com/coder/websocket"
 )
 
@@ -103,14 +102,14 @@ func openDeepgram(ctx context.Context, credentials Credentials, options StreamOp
 		if response != nil {
 			switch response.StatusCode {
 			case http.StatusUnauthorized, http.StatusForbidden:
-				return nil, errors.New("Deepgram 拒绝了密钥：请确认 API Key 有效且有语音识别权限")
+				return nil, msg.New("Deepgram rejected the key: check that the API key is valid and has speech recognition permission")
 			case http.StatusBadRequest:
-				return nil, errors.New("Deepgram 拒绝了识别参数：请检查模型名称和识别语言是否匹配")
+				return nil, msg.New("Deepgram rejected the recognition parameters: check that the model name matches the recognition language")
 			case http.StatusPaymentRequired:
-				return nil, errors.New("Deepgram 账户余额不足")
+				return nil, msg.New("Deepgram account balance is insufficient")
 			}
 		}
-		return nil, fmt.Errorf("连接 Deepgram 语音识别失败：%s", redactSecret(err.Error(), key))
+		return nil, msg.Errorf("Failed to connect to Deepgram speech recognition: %s", redactSecret(err.Error(), key))
 	}
 	conn.SetReadLimit(providerMessageLimit)
 	stream := &deepgramStream{conn: conn, secret: key, readDone: make(chan struct{}), hotwords: options.Hotwords}
@@ -137,7 +136,7 @@ func (s *deepgramStream) readLoop(ctx context.Context) {
 		if err != nil {
 			s.mu.Lock()
 			if !s.closing && s.err == nil && websocket.CloseStatus(err) != websocket.StatusNormalClosure {
-				s.err = fmt.Errorf("Deepgram 语音连接中断：%s", redactSecret(err.Error(), s.secret))
+				s.err = msg.Errorf("Deepgram speech connection interrupted: %s", redactSecret(err.Error(), s.secret))
 			}
 			s.mu.Unlock()
 			return
@@ -169,9 +168,9 @@ func (s *deepgramStream) readLoop(ctx context.Context) {
 					detail = message.Message
 				}
 				if detail == "" {
-					detail = "未知错误"
+					detail = msg.T("Unknown error")
 				}
-				s.err = fmt.Errorf("Deepgram 语音识别：%s", redactSecret(detail, s.secret))
+				s.err = msg.Errorf("Deepgram speech recognition: %s", redactSecret(detail, s.secret))
 			}
 		}
 		s.mu.Unlock()
@@ -193,7 +192,7 @@ func (s *deepgramStream) Write(ctx context.Context, pcm []byte) error {
 	s.pending = append(s.pending, pcm...)
 	for len(s.pending) >= deepgramChunkBytes {
 		if err := s.send(ctx, websocket.MessageBinary, s.pending[:deepgramChunkBytes]); err != nil {
-			return fmt.Errorf("发送语音数据失败：%s", redactSecret(err.Error(), s.secret))
+			return msg.Errorf("Failed to send voice data: %s", redactSecret(err.Error(), s.secret))
 		}
 		s.pending = s.pending[deepgramChunkBytes:]
 	}
@@ -226,7 +225,7 @@ func (s *deepgramStream) Finish(ctx context.Context) (string, error) {
 	}
 	if err != nil {
 		_ = s.Close()
-		return "", fmt.Errorf("结束语音会话失败：%s", redactSecret(err.Error(), s.secret))
+		return "", msg.Errorf("Failed to end the voice session: %s", redactSecret(err.Error(), s.secret))
 	}
 	// The server sends the last results and its metadata, then closes the connection.
 	timer := time.NewTimer(finishTimeout)

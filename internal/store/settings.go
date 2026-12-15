@@ -3,11 +3,11 @@ package store
 import (
 	"context"
 	"encoding/json"
-	"fmt"
 	"strings"
 
 	"github.com/Hello-CTF/NexTerm/internal/ids"
 	"github.com/Hello-CTF/NexTerm/internal/ipc"
+	"github.com/Hello-CTF/NexTerm/internal/msg"
 	"gorm.io/gen/field"
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
@@ -256,7 +256,7 @@ func (s *Store) LayoutLoad(ctx context.Context) (int64, int64, json.RawMessage, 
 func (s *Store) LayoutSave(ctx context.Context, expected int64, dataJSON string) (bool, int64, error) {
 	var data any
 	if err := json.Unmarshal([]byte(dataJSON), &data); err != nil {
-		return false, 0, badParam(fmt.Errorf("布局不是合法 JSON: %w", err))
+		return false, 0, badParam(msg.Errorf("The layout is not valid JSON: %w", err))
 	}
 	key := LayoutSettingKeyForUser(ipc.OwnerID(ctx))
 	setting := s.q.Setting
@@ -341,12 +341,12 @@ func checkLayoutFormat(storedValue string, incoming any) error {
 	}
 	incomingVersion, ok := layoutFormatVersion(incoming)
 	if !ok {
-		return badParam(fmt.Errorf("布局缺少格式版本，账号已保存的是 v%g，请刷新页面或升级 NexTerm 后再保存布局", storedVersion))
+		return badParam(msg.Errorf("The layout is missing a format version, and the account has v%g saved; refresh the page or upgrade NexTerm before saving the layout", storedVersion))
 	}
 	if incomingVersion >= storedVersion {
 		return nil
 	}
-	return badParam(fmt.Errorf("布局格式 v%g 旧于账号已保存的 v%g，请刷新页面或升级 NexTerm 后再保存布局", incomingVersion, storedVersion))
+	return badParam(msg.Errorf("Layout format v%g is older than the v%g saved for the account; refresh the page or upgrade NexTerm before saving the layout", incomingVersion, storedVersion))
 }
 
 func decodeLayout(value string) (int64, json.RawMessage) {

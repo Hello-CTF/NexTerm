@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/Hello-CTF/NexTerm/internal/ai/provider"
+	"github.com/Hello-CTF/NexTerm/internal/msg"
 )
 
 type Profile struct {
@@ -102,7 +103,7 @@ func (p Profile) Normalized() Profile {
 	if p.Name == "" {
 		p.Name = p.Model
 		if p.Name == "" {
-			p.Name = "未命名模型"
+			p.Name = msg.T("Untitled model")
 		}
 	}
 	return p

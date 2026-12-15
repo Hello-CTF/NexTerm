@@ -4,6 +4,7 @@ import (
 	"context"
 
 	"github.com/Hello-CTF/NexTerm/internal/ipc"
+	"github.com/Hello-CTF/NexTerm/internal/msg"
 )
 
 type openAccessContextKey struct{}
@@ -26,7 +27,7 @@ func ID(ctx context.Context, shared bool) (string, error) {
 	if shared || OpenAccess(ctx) {
 		return "", nil
 	}
-	return "", ipc.NewError(ipc.CodeForbidden, "AI 请求缺少账号身份")
+	return "", ipc.NewError(ipc.CodeForbidden, msg.T("The AI request has no account identity"))
 }
 
 type executionContext struct {

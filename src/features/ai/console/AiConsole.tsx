@@ -121,13 +121,13 @@ function AssistantRow(props: AssistantRowProps) {
       <span
         className={`nx-dot shrink-0 ${running ? "text-green-300" : "text-neutral-500"}`}
         role="img"
-        aria-label={running ? tr("AI 正在回答") : tr("空闲")}
+        aria-label={running ? tr("The AI is replying") : tr("Idle")}
         data-running={running ? "true" : "false"}
       />
       {editing ? (
         <input
           className="nx-input nx-input-sm min-w-0 flex-1"
-          aria-label={tr("助手名称")}
+          aria-label={tr("Assistant name")}
           value={draftTitle}
           maxLength={MAX_TITLE}
           autoFocus
@@ -152,14 +152,14 @@ function AssistantRow(props: AssistantRowProps) {
       )}
       {needsYou && (
         <span className="nx-badge nx-badge-amber shrink-0" data-ai-assistant-needs-you="true">
-          {tr("需要你")}
+          {tr("Needs you")}
         </span>
       )}
       <button
         type="button"
         className="nx-tab-close shrink-0"
-        aria-label={tr("关闭助手 {title}", { title: tab.title })}
-        title={tr("关闭助手")}
+        aria-label={tr("Close assistant {title}", { title: tab.title })}
+        title={tr("Close assistant")}
         onClick={(e) => {
           e.stopPropagation();
           props.onClose();
@@ -243,7 +243,7 @@ export function AiConsole({ visible }: { visible: boolean }) {
 
   const releaseRename = async (tab: AiDockTab) => {
     const epoch = useUi.getState().aiAccountEpoch;
-    let title = tr("新对话");
+    let title = tr("New conversation");
     if (tab.conversationId) {
       try {
         const known = (await aiApi.conversationList()).find((item) => item.id === tab.conversationId)?.title?.trim();
@@ -301,7 +301,7 @@ export function AiConsole({ visible }: { visible: boolean }) {
               : "hidden"
             : "flex w-60 shrink-0 flex-col border-r border-neutral-800/60"
         }
-        aria-label={tr("AI 助手列表")}
+        aria-label={tr("AI assistant list")}
         data-open={drawer ? "true" : undefined}
         onKeyDown={(e) => {
           if (!drawer || e.key !== "Escape" || editingId) return;
@@ -311,13 +311,13 @@ export function AiConsole({ visible }: { visible: boolean }) {
         }}
       >
         <div className="nx-panel-head flex h-[38px] shrink-0 items-center gap-1.5 border-b border-neutral-800/60 px-3">
-          <span className="text-[12.5px] font-semibold text-neutral-100">{tr("AI 助手")}</span>
+          <span className="text-[12.5px] font-semibold text-neutral-100">{tr("AI assistant")}</span>
           <div className="nx-spacer" />
           <button
             type="button"
             className="nx-icon-btn nx-icon-btn-sm"
-            title={tr("新建助手")}
-            aria-label={tr("新建助手")}
+            title={tr("New assistant")}
+            aria-label={tr("New assistant")}
             onClick={handleNew}
           >
             <IconPlus size={13} />
@@ -328,7 +328,7 @@ export function AiConsole({ visible }: { visible: boolean }) {
           role="tablist"
           tabIndex={-1}
           aria-orientation="vertical"
-          aria-label={tr("AI 助手列表")}
+          aria-label={tr("AI assistant list")}
           className="flex min-h-0 flex-1 flex-col gap-0.5 overflow-y-auto p-1.5 outline-none"
         >
           {tabs.map((tab) => (
@@ -352,21 +352,21 @@ export function AiConsole({ visible }: { visible: boolean }) {
                   y,
                   title: tab.title,
                   items: [
-                    { kind: "item", label: tr("重命名"), onSelect: () => setEditingId(tab.id) },
+                    { kind: "item", label: tr("Rename"), onSelect: () => setEditingId(tab.id) },
                     {
                       kind: "item",
-                      label: tr("上移"),
+                      label: tr("Move up"),
                       disabled: index <= 0,
                       onSelect: () => moveAiTab(AI_CONSOLE_BOARD_KEY, index, index - 1),
                     },
                     {
                       kind: "item",
-                      label: tr("下移"),
+                      label: tr("Move down"),
                       disabled: index < 0 || index >= tabs.length - 1,
                       onSelect: () => moveAiTab(AI_CONSOLE_BOARD_KEY, index, index + 1),
                     },
                     { kind: "separator" },
-                    { kind: "item", label: tr("关闭"), onSelect: () => void closeAiTabGuarded(AI_CONSOLE_BOARD_KEY, tab) },
+                    { kind: "item", label: tr("Close"), onSelect: () => void closeAiTabGuarded(AI_CONSOLE_BOARD_KEY, tab) },
                   ],
                 });
               }}
@@ -402,15 +402,15 @@ export function AiConsole({ visible }: { visible: boolean }) {
         </div>
       </aside>
 
-      <section className="flex min-h-0 min-w-0 flex-1 flex-col" aria-label={tr("AI 助手对话")}>
+      <section className="flex min-h-0 min-w-0 flex-1 flex-col" aria-label={tr("AI assistant conversation")}>
         <div className="nx-panel-head flex h-[38px] shrink-0 items-center gap-1.5 border-b border-neutral-800/60 px-3">
           {narrow && (
             <button
               ref={toggleRef}
               type="button"
               className="nx-icon-btn nx-icon-btn-sm relative -ml-1.5 shrink-0"
-              title={tr("AI 助手列表")}
-              aria-label={tr("AI 助手列表")}
+              title={tr("AI assistant list")}
+              aria-label={tr("AI assistant list")}
               aria-expanded={drawer}
               aria-controls="nx-ai-console-list"
               data-ai-console-drawer-toggle=""
@@ -421,29 +421,29 @@ export function AiConsole({ visible }: { visible: boolean }) {
                 <span
                   className="absolute right-0.5 top-0.5 h-2 w-2 rounded-full bg-amber-400"
                   role="img"
-                  aria-label={tr("需要你")}
+                  aria-label={tr("Needs you")}
                   data-ai-console-others="needs-you"
                 />
               ) : othersRunning ? (
                 <span
                   className="absolute right-0.5 top-0.5 h-2 w-2 rounded-full bg-green-300"
                   role="img"
-                  aria-label={tr("AI 正在回答")}
+                  aria-label={tr("The AI is replying")}
                   data-ai-console-others="running"
                 />
               ) : null}
             </button>
           )}
           <span className="min-w-0 truncate text-[12.5px] font-semibold text-neutral-100">
-            {tabs.find((tab) => tab.id === selectedId)?.title ?? tr("AI 助手")}
+            {tabs.find((tab) => tab.id === selectedId)?.title ?? tr("AI assistant")}
           </span>
-          <span className="shrink-0 text-[11px] text-neutral-500" title={tr("可操作所有主机；请在对话中说明要操作哪台主机")}>
-            {tr("所有主机")}
+          <span className="shrink-0 text-[11px] text-neutral-500" title={tr("Can operate all hosts; say in the conversation which host to operate on")}>
+            {tr("All hosts")}
           </span>
           {takeover && (
             <span className="nx-badge nx-badge-red">
               <span className="nx-dot nx-dot-pulse" />
-              {tr("接管中")}
+              {tr("Taking over")}
             </span>
           )}
           {narrow && (
@@ -452,8 +452,8 @@ export function AiConsole({ visible }: { visible: boolean }) {
               <button
                 type="button"
                 className="nx-icon-btn nx-icon-btn-sm -mr-1.5 shrink-0"
-                title={tr("新建助手")}
-                aria-label={tr("新建助手")}
+                title={tr("New assistant")}
+                aria-label={tr("New assistant")}
                 onClick={handleNew}
               >
                 <IconPlus size={13} />
@@ -477,7 +477,7 @@ export function AiConsole({ visible }: { visible: boolean }) {
                   updateAiTab(
                     AI_CONSOLE_BOARD_KEY,
                     tab.id,
-                    id === undefined ? { conversationId: undefined, title: tr("新对话") } : { conversationId: id, ...(title ? { title } : {}) },
+                    id === undefined ? { conversationId: undefined, title: tr("New conversation") } : { conversationId: id, ...(title ? { title } : {}) },
                     aiAccountEpoch,
                   )
                 }

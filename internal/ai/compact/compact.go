@@ -5,8 +5,8 @@ package compact
 import (
 	"context"
 	"encoding/json"
-	"fmt"
 
+	"github.com/Hello-CTF/NexTerm/internal/msg"
 	"github.com/cloudwego/eino/adk"
 	"github.com/cloudwego/eino/schema"
 )
@@ -59,7 +59,7 @@ func FitMessageBudget(messages []*schema.Message, window uint64) ([]*schema.Mess
 		compacted = true
 	}
 	if EstimatedMessages(messages) > limit {
-		return nil, compacted, fmt.Errorf("当前输入与系统上下文超过模型上下文上限（%d > %d 字节），请缩短输入或增大 contextWindow", EstimatedMessages(messages), limit)
+		return nil, compacted, msg.Errorf("The current input and system context exceed the model context limit (%d > %d bytes); shorten the input or increase contextWindow", EstimatedMessages(messages), limit)
 	}
 	return messages, compacted, nil
 }

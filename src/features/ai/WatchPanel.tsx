@@ -4,11 +4,11 @@ import { IconLoader, IconRefresh } from "../../ui/icons";
 import { t as tr } from "../../i18n";
 
 const statusLabels: Record<WatchStatus, string> = {
-  armed: tr("等待中"),
-  matched: tr("已命中"),
-  cancelled: tr("已取消"),
-  expired: tr("已过期"),
-  unverifiable: tr("无法确认"),
+  armed: tr("Waiting"),
+  matched: tr("Matched"),
+  cancelled: tr("Canceled"),
+  expired: tr("Expired"),
+  unverifiable: tr("Cannot confirm"),
 };
 
 const statusClasses: Record<WatchStatus, string> = {
@@ -19,16 +19,16 @@ const statusClasses: Record<WatchStatus, string> = {
   unverifiable: "nx-badge-red",
 };
 
-const conditionLabels = { contains: tr("出现"), regex: tr("匹配") } as const;
+const conditionLabels = { contains: tr("appears"), regex: tr("Match") } as const;
 const stateLabels: Record<string, string> = {
-  needs_me: tr("等待输入"),
-  just_finished: tr("命令结束"),
-  exited: tr("退出"),
+  needs_me: tr("Waiting for input"),
+  just_finished: tr("finishes a command"),
+  exited: tr("quit"),
 };
 
 // Settle reasons the backend records as codes; other reasons show as stored.
 const lastErrorLabels: Record<string, string> = {
-  repeat_fire_limit: tr("已达重复触发上限，监视已结束"),
+  repeat_fire_limit: tr("Repeat limit reached; the watch has ended"),
 };
 
 function lastErrorText(lastError: string): string {
@@ -36,8 +36,8 @@ function lastErrorText(lastError: string): string {
 }
 
 function conditionText(type: string, pattern: string, target: string): string {
-  if (type === "state") return tr("{target}{state}时唤醒 AI", { target, state: stateLabels[pattern] ?? pattern });
-  return tr("{value}{value2}「{pattern}」时通知 AI", { value: target, value2: conditionLabels[type as "contains" | "regex"] ?? type, pattern });
+  if (type === "state") return tr("Wake the AI when {target} {state}", { target, state: stateLabels[pattern] ?? pattern });
+  return tr("Notify the AI when {value}{value2} \"{pattern}\"", { value: target, value2: conditionLabels[type as "contains" | "regex"] ?? type, pattern });
 }
 
 // WatchPanel lists the watches the AI armed on terminals (wait until output
@@ -92,7 +92,7 @@ function WatchPanelContent({
       onChangedRef.current?.();
     } catch (err) {
       if (!aliveRef.current || gen !== loadGenRef.current) return;
-      setError(tr("未能读取监视：{value}", { value: String(err) }));
+      setError(tr("Failed to read watches: {value}", { value: String(err) }));
     } finally {
       if (aliveRef.current && gen === loadGenRef.current) setLoading(false);
     }
@@ -126,13 +126,13 @@ function WatchPanelContent({
         if (!aliveRef.current) return;
         // The row moves to the ended section at once; the reload reconciles.
         setWatches((prev) => (prev ?? []).map((w) => (w.id === watch.id ? { ...w, status: "cancelled" } : w)));
-        setNotice({ tone: "ok", text: tr("已取消监视「{name}」", { name: watch.name }) });
+        setNotice({ tone: "ok", text: tr("Stopped watching \"{name}\"", { name: watch.name }) });
         void load();
       } catch (err) {
         if (!aliveRef.current) return;
         setNotice({
           tone: "error",
-          text: tr("未能取消监视：{value}", { value: err instanceof Error ? err.message : String(err) }),
+          text: tr("Failed to cancel watch: {value}", { value: err instanceof Error ? err.message : String(err) }),
         });
       } finally {
         if (aliveRef.current) {
@@ -149,7 +149,7 @@ function WatchPanelContent({
 
   const targetLabel = (targetId: string) => {
     const t = targets.find((x) => x.targetId === targetId);
-    return t?.identity ? tr("终端 {identity}", { identity: t.identity }) : tr("终端");
+    return t?.identity ? tr("Terminal {identity}", { identity: t.identity }) : tr("Terminal");
   };
 
   const active = (watches ?? []).filter((w) => w.status === "armed" || w.status === "matched");
@@ -165,18 +165,18 @@ function WatchPanelContent({
         {conditionText(watch.condition.type, watch.condition.pattern, targetLabel(watch.targetId))}
       </span>
       <span className={`nx-badge ${statusClasses[watch.status]}`}>{statusLabels[watch.status]}</span>
-      {watch.repeat && <span className="nx-badge">{tr("重复")}</span>}
+      {watch.repeat && <span className="nx-badge">{tr("Repeat")}</span>}
       {watch.lastError && <span className="text-neutral-500">{lastErrorText(watch.lastError)}</span>}
       {canCancel && (
         <button
           type="button"
           className="nx-btn nx-btn-outline nx-btn-xs"
-          aria-label={tr("取消监视「{name}」", { name: watch.name })}
+          aria-label={tr("Stop watching \"{name}\"", { name: watch.name })}
           disabled={cancelling.has(watch.id)}
           aria-busy={cancelling.has(watch.id)}
           onClick={() => void cancel(watch)}
         >
-          {cancelling.has(watch.id) ? tr("正在取消…") : tr("取消监视")}
+          {cancelling.has(watch.id) ? tr("Canceling…") : tr("Stop watching")}
         </button>
       )}
     </div>
@@ -185,14 +185,14 @@ function WatchPanelContent({
   return (
     <div className="flex flex-col gap-1.5 p-2.5">
       <header className="flex items-center gap-1.5 text-[11.5px] font-medium text-neutral-200">
-        {tr("监视")}
-        {watches && <span className="nx-badge">{tr("{length} 个进行中", { length: active.length })}</span>}
+        {tr("Watches")}
+        {watches && <span className="nx-badge">{tr("{length} in progress", { length: active.length })}</span>}
         <span className="nx-spacer" />
         <button
           type="button"
           className="nx-icon-btn nx-icon-btn-sm"
-          title={tr("刷新")}
-          aria-label={tr("刷新监视列表")}
+          title={tr("Refresh")}
+          aria-label={tr("Refresh watch list")}
           disabled={loading}
           aria-busy={loading}
           onClick={() => void load()}
@@ -200,7 +200,7 @@ function WatchPanelContent({
           {loading ? <IconLoader size={11} className="animate-spin" /> : <IconRefresh size={11} />}
         </button>
       </header>
-      <p className="nx-hint text-[11px]">{tr("AI 持续观察指定终端，出现指定输出或进程结束时会收到通知。")}</p>
+      <p className="nx-hint text-[11px]">{tr("The AI keeps watching a terminal and is notified when given output appears or the process ends.")}</p>
       {error && (
         <div role="alert" className="nx-badge nx-badge-red">
           {error}
@@ -218,18 +218,18 @@ function WatchPanelContent({
           {notice.text}
           {notice.tone === "error" && (
             <button type="button" className="ml-1.5 underline" onClick={() => setNotice(null)}>
-              {tr("确定")}
+              {tr("OK")}
             </button>
           )}
         </div>
       )}
       {watches !== null && active.length === 0 && !error && (
-        <div className="py-1 text-[11px] text-neutral-500">{tr("暂无进行中的监视")}</div>
+        <div className="py-1 text-[11px] text-neutral-500">{tr("No active watches")}</div>
       )}
       {active.map((w) => row(w, true))}
       {ended.length > 0 && (
         <details className="text-[11px] text-neutral-500">
-          <summary className="cursor-pointer py-0.5">{tr("已结束（{length}）", { length: ended.length })}</summary>
+          <summary className="cursor-pointer py-0.5">{tr("Ended ({length})", { length: ended.length })}</summary>
           <div className="mt-1 flex flex-col gap-1">{ended.map((w) => row(w, false))}</div>
         </details>
       )}

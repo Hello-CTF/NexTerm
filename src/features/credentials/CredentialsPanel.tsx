@@ -69,22 +69,22 @@ export function CredentialsPanel({ credId }: { credId?: string }) {
     <div className="flex h-full flex-col bg-neutral-900">
       <div className="flex min-h-[38px] shrink-0 flex-wrap items-center gap-x-2 gap-y-1 border-b border-neutral-800/60 px-3 py-1">
         <IconKey size={14} className="shrink-0 text-neutral-400" />
-        <span className="shrink-0 whitespace-nowrap text-[13px] font-semibold text-neutral-100">{t("凭据")}</span>
+        <span className="shrink-0 whitespace-nowrap text-[13px] font-semibold text-neutral-100">{t("Credentials")}</span>
         {st &&
           (protectionOn ? (
             locked ? (
               <span className="nx-badge nx-badge-amber">
-                <IconLock size={11} /> {t("已锁定")}
+                <IconLock size={11} /> {t("Locked")}
               </span>
             ) : (
-              <span className="nx-badge nx-badge-green">{t("已解锁")}</span>
+              <span className="nx-badge nx-badge-green">{t("Unlocked")}</span>
             )
           ) : st.mode === "not_init" ? (
-            <span className="nx-badge nx-badge-amber">{t("未初始化")}</span>
+            <span className="nx-badge nx-badge-amber">{t("Not initialized")}</span>
           ) : st.mode === "master" ? (
-            <span className="nx-badge nx-badge-amber">{t("已启用 · 未设密码")}</span>
+            <span className="nx-badge nx-badge-amber">{t("Enabled · no password set")}</span>
           ) : (
-            <span className="nx-badge">{t("未启用密码保护")}</span>
+            <span className="nx-badge">{t("Password protection is not enabled")}</span>
           ))}
         <div className="nx-spacer" />
         <button
@@ -96,28 +96,28 @@ export function CredentialsPanel({ credId }: { credId?: string }) {
           }
         >
           <IconKey size={12} />
-          {t("生成密钥")}
+          {t("Generate key")}
         </button>
         <button className="nx-btn nx-btn-primary nx-btn-sm shrink-0" onClick={startCreate}>
           <IconPlus size={12} />
-          {t("新建凭据")}
+          {t("New credential")}
         </button>
       </div>
 
       {locked && protectionOn && (
         <div className="flex shrink-0 items-center gap-2 border-b border-amber-500/20 bg-amber-500/10 px-3 py-1.5 text-[12px] text-amber-300">
           <IconLock size={13} />
-          <span>{t("凭据库已锁定 · 解锁后可查看与使用")}</span>
+          <span>{t("Credential vault locked · Unlock to view and use")}</span>
           <div className="nx-spacer" />
           <button className="nx-btn nx-btn-sm" onClick={() => void unlock()}>
-            {t("解锁")}
+            {t("Unlock")}
           </button>
         </div>
       )}
 
       {credentials.isLoading ? (
         <div className="nx-empty" role="status">
-          {t("正在加载凭据…")}
+          {t("Loading credentials…")}
         </div>
       ) : credentials.isError && !credentials.data ? (
         <div className="nx-empty">
@@ -125,14 +125,14 @@ export function CredentialsPanel({ credId }: { credId?: string }) {
             <IconXCircle size={18} />
           </div>
           <div className="text-[12.5px] text-red-300">
-            {t("未能加载凭据列表：{value}", { value: describeError(credentials.error) })}
+            {t("Could not load the credential list: {value}", { value: describeError(credentials.error) })}
           </div>
           <button
             className="nx-btn nx-btn-ghost nx-btn-sm"
             onClick={() => void credentials.refetch()}
           >
             <IconRefresh size={12} />
-            {t("重试")}
+            {t("Retry")}
           </button>
         </div>
       ) : selected ? (
@@ -256,7 +256,7 @@ function CredentialDetail({
       await copyText(value);
       pushToast("success", label);
     } catch (e) {
-      pushToast("error", t("复制失败：{value}", { value: describeError(e) }));
+      pushToast("error", t("Copy failed: {value}", { value: describeError(e) }));
     }
   };
 
@@ -283,10 +283,10 @@ function CredentialDetail({
       pushToast(
         "success",
         patch.secret && cred.usedBy.length > 0
-          ? t("已保存 · 使用它的 {length} 个资产（{join}）下次连接生效", { length: cred.usedBy.length, join: cred.usedBy
+          ? t("Saved · the {length} assets that use it ({join}) take effect on the next connection", { length: cred.usedBy.length, join: cred.usedBy
               .map((u) => u.name)
               .join("、") })
-          : t("已保存"),
+          : t("Saved"),
       );
       setNewSecret("");
       setNewPassphrase("");
@@ -300,13 +300,13 @@ function CredentialDetail({
   };
 
   const clearPassphrase = async () => {
-    const ok = await ask(t("清除凭据库中保存的私钥口令？\n清除后，若私钥本身已加密，连接时将无法自动解密。"), {
+    const ok = await ask(t("Clear the private key passphrase saved in the credential vault?\nAfter clearing, if the private key itself is encrypted, it cannot be decrypted automatically when connecting."), {
       kind: "warning",
     });
     if (!ok) return;
     try {
       await vaultApi.updateCredential(cred.id, { passphrase: "" });
-      pushToast("success", t("已清除口令"));
+      pushToast("success", t("Passphrase cleared"));
       maskNow();
       onChanged();
     } catch (e) {
@@ -317,10 +317,10 @@ function CredentialDetail({
   const del = async () => {
     const ok = await ask(
       cred.usedBy.length > 0
-        ? t("{length} 个资产正在使用：{join}\n删除后引用置空，资产保留。确认删除？", { length: cred.usedBy.length, join: cred.usedBy
+        ? t("{length} assets are using it: {join}\nAfter deletion their references will be cleared and the assets kept. Delete?", { length: cred.usedBy.length, join: cred.usedBy
             .map((u) => u.name)
             .join("、") })
-        : t("未被引用，删除无影响。确认删除「{name}」？", { name: cred.name }),
+        : t("Not referenced, so deleting has no effect. Delete \"{name}\"?", { name: cred.name }),
       { kind: "warning" },
     );
     if (!ok) return;
@@ -328,7 +328,7 @@ function CredentialDetail({
       await vaultApi.deleteCredential(cred.id);
       pushToast(
         "success",
-        cred.usedBy.length > 0 ? t("已删除 · {length} 个资产引用已置空", { length: cred.usedBy.length }) : t("已删除"),
+        cred.usedBy.length > 0 ? t("Deleted · {length} asset references cleared", { length: cred.usedBy.length }) : t("Deleted"),
       );
       onDeleted(cred.id);
     } catch (e) {
@@ -351,43 +351,43 @@ function CredentialDetail({
               value={locked ? cred.name : name}
               disabled={locked}
               spellCheck={false}
-              aria-label={t("凭据名称")}
+              aria-label={t("Credential name")}
               onChange={(e) => setName(e.target.value)}
-              title={locked ? t("解锁后可重命名") : t("单击可重命名")}
+              title={locked ? t("Unlock to rename") : t("Click to rename")}
             />
             <div className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-[11.5px] text-neutral-500">
               <span className="nx-badge">{meta.label}</span>
               {isKey && !locked && cred.source && (
                 <span className="nx-badge">
-                  {cred.source === "file" ? t("引用本地文件") : t("已存入凭据库")}
+                  {cred.source === "file" ? t("Reference local file") : t("Saved to credential vault")}
                 </span>
               )}
-              {isKey && !locked && cred.hasPassphrase && <span className="nx-badge">{t("有口令")}</span>}
+              {isKey && !locked && cred.hasPassphrase && <span className="nx-badge">{t("Has passphrase")}</span>}
               {cred.usedBy.length > 0 ? (
                 <span>
-                  {t("被")} <span className="text-neutral-300">{cred.usedBy.length}</span> {t("个资产使用")}
+                  {t("Used by")} <span className="text-neutral-300">{cred.usedBy.length}</span> {t("assets use it")}
                 </span>
               ) : (
-                <span className="text-[var(--nx-fg-warning)]">{t("未被引用 · 可安全删除")}</span>
+                <span className="text-[var(--nx-fg-warning)]">{t("Not referenced · safe to delete")}</span>
               )}
             </div>
           </div>
         </div>
 
-        <Section title={isKey ? (isRef ? t("引用的私钥文件") : t("私钥内容")) : meta.label}>
+        <Section title={isKey ? (isRef ? t("Referenced private key file") : t("Private key content")) : meta.label}>
           {locked ? (
             <div className="flex items-center gap-2.5">
               <code className="font-mono text-[13px] tracking-[0.3em] text-neutral-600">
                 ••••••••••
               </code>
-              <span className="nx-hint">{t("解锁后可查看与修改")}</span>
+              <span className="nx-hint">{t("Unlock to view and edit")}</span>
             </div>
           ) : (
             <>
               <div className="flex flex-wrap items-start gap-2 sm:flex-nowrap">
                 {isRef ? (
                   <code className="min-w-0 flex-1 max-sm:basis-full break-all rounded-md border border-neutral-800/70 bg-neutral-900/60 px-2.5 py-1.5 font-mono text-[12px] text-neutral-300">
-                    {cred.refPath || t("（路径为空）")}
+                    {cred.refPath || t("(path is empty)")}
                   </code>
                 ) : revealed === null ? (
                   <code className="min-w-0 flex-1 max-sm:basis-full truncate rounded-md border border-neutral-800/70 bg-neutral-900/60 px-2.5 py-1.5 font-mono text-[12.5px] tracking-[0.2em] text-neutral-500">
@@ -401,21 +401,21 @@ function CredentialDetail({
                 {!isRef && (
                   <button className="nx-btn nx-btn-sm shrink-0" disabled={revealing} onClick={() => void reveal()}>
                     {revealed !== null ? <IconEyeOff size={12} /> : <IconEye size={12} />}
-                    {revealed !== null ? t("隐藏") : t("显示")}
+                    {revealed !== null ? t("Hide") : t("Show")}
                   </button>
                 )}
                 <button
                   className="nx-btn nx-btn-sm shrink-0"
-                  onClick={() => void copy("value", t("已复制"))}
+                  onClick={() => void copy("value", t("Copied"))}
                 >
                   <IconCopy size={12} />
-                  {t("复制")}
+                  {t("Copy")}
                 </button>
               </div>
               {revealed !== null && !isRef && (
                 <div className="mt-2 flex items-center gap-1.5 text-[11px] text-[var(--nx-fg-warning)]">
                   <IconEye size={11} />
-                  {t("{left} 秒后自动隐藏", { left })}
+                  {t("Hides automatically in {left} s", { left })}
                 </div>
               )}
 
@@ -424,13 +424,13 @@ function CredentialDetail({
                   <>
                     <input
                       className="nx-input font-mono text-[12px]"
-                      placeholder={t("新的私钥文件路径（留空不修改）")}
+                      placeholder={t("New private key file path (leave empty to keep)")}
                       value={newSecret}
                       spellCheck={false}
                       onChange={(e) => setNewSecret(e.target.value)}
                     />
                     <div className="nx-hint mt-1.5">
-                      {t("↳ 仅保存路径，凭据库不保存私钥内容。文件被移动后将失效，请在此更新路径。")}
+                      {t("↳ Only the path is saved; the credential vault does not store the key content. It stops working if the file is moved, so update the path here.")}
                     </div>
                   </>
                 ) : (
@@ -438,8 +438,8 @@ function CredentialDetail({
                     <input
                       type="password"
                       className="nx-input font-mono"
-                      placeholder={isKey ? t("新私钥内容（留空不修改）") : t("新值（留空不修改）")}
-                      aria-label={isKey ? t("新私钥内容") : t("新值")}
+                      placeholder={isKey ? t("New private key content (leave empty to keep)") : t("New value (leave empty to keep)")}
+                      aria-label={isKey ? t("New private key content") : t("New value")}
                       value={newSecret}
                       autoComplete="off"
                       onChange={(e) => setNewSecret(e.target.value)}
@@ -449,13 +449,13 @@ function CredentialDetail({
                         <GeneratorToggle
                           open={generatorOpen}
                           onToggle={() => setGeneratorOpen((open) => !open)}
-                          label={cred.kind === "password" ? t("生成随机密码") : t("生成随机密钥")}
+                          label={cred.kind === "password" ? t("Generate random password") : t("Generate random key")}
                         />
                       </div>
                     )}
                     {!isKey && generatorOpen && (
                       <PasswordGenerator
-                        useLabel={cred.kind === "password" ? undefined : t("使用此密钥")}
+                        useLabel={cred.kind === "password" ? undefined : t("Use this key")}
                         onUse={(generated) => {
                           setNewSecret(generated);
                           setGeneratorOpen(false);
@@ -466,7 +466,7 @@ function CredentialDetail({
                 )}
                 {newSecret.length > 0 && cred.usedBy.length > 0 && (
                   <div className="nx-hint mt-1.5">
-                    {t("保存后，使用它的 {length} 个资产下次连接时生效，无需逐个修改。", { length: cred.usedBy.length })}
+                    {t("After saving, the {length} assets that use it will pick up the change on their next connection; no need to edit them one by one.", { length: cred.usedBy.length })}
                   </div>
                 )}
               </div>
@@ -475,31 +475,31 @@ function CredentialDetail({
         </Section>
 
         {isKey && (
-          <Section title={t("私钥口令")}>
+          <Section title={t("Private key passphrase")}>
             {locked ? (
-              <span className="nx-hint">{t("解锁后可查看与修改")}</span>
+              <span className="nx-hint">{t("Unlock to view and edit")}</span>
             ) : (
               <>
                 <div className="flex items-center gap-2">
                   <span className="min-w-0 flex-1 truncate rounded-md border border-neutral-800/70 bg-neutral-900/60 px-2.5 py-1.5 font-mono text-[12.5px] text-neutral-300">
                     {!cred.hasPassphrase
-                      ? t("未设置")
+                      ? t("Not set")
                       : revealed
-                        ? revealed.passphrase || t("（空）")
+                        ? revealed.passphrase || t("(empty)")
                         : "••••••••"}
                   </span>
                   {cred.hasPassphrase && (
                     <>
                       <button className="nx-btn nx-btn-sm shrink-0" disabled={revealing} onClick={() => void reveal()}>
                         {revealed !== null ? <IconEyeOff size={12} /> : <IconEye size={12} />}
-                        {revealed !== null ? t("隐藏") : t("显示")}
+                        {revealed !== null ? t("Hide") : t("Show")}
                       </button>
                       <button
                         className="nx-btn nx-btn-sm shrink-0"
-                        onClick={() => void copy("passphrase", t("已复制口令"))}
+                        onClick={() => void copy("passphrase", t("Passphrase copied"))}
                       >
                         <IconCopy size={12} />
-                        {t("复制")}
+                        {t("Copy")}
                       </button>
                     </>
                   )}
@@ -507,21 +507,21 @@ function CredentialDetail({
                 <input
                   type="password"
                   className="nx-input mt-3 font-mono"
-                  placeholder={t("新口令（留空不修改）")}
+                  placeholder={t("New passphrase (leave empty to keep)")}
                   value={newPassphrase}
                   autoComplete="off"
                   onChange={(e) => setNewPassphrase(e.target.value)}
                 />
                 <div className="mt-1.5 flex items-center gap-2">
                   <span className="nx-hint flex-1">
-                    {t("选填。仅当私钥本身设有口令时填写；修改口令无需重新填写私钥。")}
+                    {t("Optional. Fill in only if the private key itself has a passphrase; changing the passphrase does not require entering the private key again.")}
                   </span>
                   {cred.hasPassphrase && newPassphrase.length === 0 && (
                     <button
                       className="nx-btn nx-btn-ghost nx-btn-sm text-[var(--nx-fg-warning)]"
                       onClick={() => void clearPassphrase()}
                     >
-                      {t("清除口令")}
+                      {t("Clear passphrase")}
                     </button>
                   )}
                 </div>
@@ -530,7 +530,7 @@ function CredentialDetail({
           </Section>
         )}
 
-        <Section title={t("使用它的资产")} count={cred.usedBy.length}>
+        <Section title={t("Assets that use it")} count={cred.usedBy.length}>
           {cred.usedBy.length > 0 ? (
             <div className="flex flex-wrap gap-1.5">
               {cred.usedBy.map((u) => {
@@ -539,7 +539,7 @@ function CredentialDetail({
                   <button
                     key={u.id}
                     className="nx-chip nx-chip-accent"
-                    title={t("单击可连接该资产")}
+                    title={t("Click to connect to this asset")}
                     onClick={() => void connectAsset({ id: u.id, name: u.name, kind: u.kind })}
                   >
                     <Icon size={12} />
@@ -550,14 +550,14 @@ function CredentialDetail({
             </div>
           ) : (
             <div className="nx-hint">
-              {t("暂无资产使用该凭据。")}
+              {t("No assets use this credential.")}
             </div>
           )}
         </Section>
 
         <div className="mb-5 flex flex-wrap gap-x-5 gap-y-1 text-[11px] text-neutral-500">
-          <span>{t("创建于 {value}", { value: formatTime(cred.createdAt) })}</span>
-          <span>{t("最后修改 {value}", { value: formatTime(cred.updatedAt) })}</span>
+          <span>{t("Created {value}", { value: formatTime(cred.createdAt) })}</span>
+          <span>{t("Last modified {value}", { value: formatTime(cred.updatedAt) })}</span>
         </div>
 
         <div className="flex flex-wrap items-center gap-2 border-t border-neutral-800/60 pt-4">
@@ -566,7 +566,7 @@ function CredentialDetail({
             disabled={!dirty || saving || locked}
             onClick={() => void save()}
           >
-            {saving ? t("正在保存…") : t("保存")}
+            {saving ? t("Saving…") : t("Save")}
           </button>
           {dirty && (
             <button
@@ -577,12 +577,12 @@ function CredentialDetail({
                 setNewPassphrase("");
               }}
             >
-              {t("放弃修改")}
+              {t("Discard changes")}
             </button>
           )}
           <div className="nx-spacer" />
           <button className="nx-btn nx-btn-ghost text-red-400" onClick={() => void del()}>
-            {t("删除")}
+            {t("Delete")}
           </button>
         </div>
       </div>
@@ -617,18 +617,18 @@ function EmptyDetail({ hasAny, onNew }: { hasAny: boolean; onNew: () => void }) 
         <IconFile size={18} />
       </div>
       <div className="text-[12.5px] text-neutral-400">
-        {hasAny ? t("在左侧选择一条凭据") : t("暂无任何凭据")}
+        {hasAny ? t("Select a credential on the left") : t("No credentials yet")}
       </div>
       <div className="text-[11.5px] text-neutral-500">
-        {hasAny ? t("名称 · 值 · 引用它的资产 · 最后修改时间") : t("新建资产时填写的密码会自动保存到此处")}
+        {hasAny ? t("Name · Value · Assets that reference it · Last modified") : t("Passwords entered when creating an asset are saved here automatically")}
       </div>
       <div className="mt-1 flex gap-2">
         <button className="nx-btn nx-btn-sm" onClick={openCredentialsSidebar}>
-          {t("打开凭据列表")}
+          {t("Open credential list")}
         </button>
         <button className="nx-btn nx-btn-sm nx-btn-primary" onClick={onNew}>
           <IconPlus size={12} />
-          {t("新建凭据")}
+          {t("New credential")}
         </button>
       </div>
     </div>

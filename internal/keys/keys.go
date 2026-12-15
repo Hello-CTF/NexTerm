@@ -8,12 +8,12 @@ import (
 	"crypto/rand"
 	"crypto/rsa"
 	"encoding/pem"
-	"fmt"
 	"strings"
 	"unicode"
 	"unicode/utf8"
 
 	"github.com/Hello-CTF/NexTerm/internal/ipc"
+	"github.com/Hello-CTF/NexTerm/internal/msg"
 	gossh "golang.org/x/crypto/ssh"
 )
 
@@ -70,7 +70,7 @@ func Generate(opts Options) (*KeyPair, error) {
 	switch algorithm {
 	case AlgorithmEd25519:
 		if bits != 0 {
-			return nil, ipc.NewError(ipc.CodeBadParam, "生成密钥失败: Ed25519 密钥不支持设置 RSA 位数")
+			return nil, ipc.NewError(ipc.CodeBadParam, msg.T("Failed to generate the key: Ed25519 keys do not support setting the RSA bit length"))
 		}
 		_, signer, err = ed25519.GenerateKey(rand.Reader)
 	case AlgorithmECDSA:
@@ -86,7 +86,7 @@ func Generate(opts Options) (*KeyPair, error) {
 		case 521:
 			curve = elliptic.P521()
 		default:
-			return nil, ipc.NewError(ipc.CodeBadParam, fmt.Sprintf("生成密钥失败: 不支持的 ECDSA 位数 %d", bits))
+			return nil, ipc.NewError(ipc.CodeBadParam, msg.Sprintf("Failed to generate key: unsupported ECDSA size %d", bits))
 		}
 		signer, err = ecdsa.GenerateKey(curve, rand.Reader)
 	case AlgorithmRSA:
@@ -94,14 +94,14 @@ func Generate(opts Options) (*KeyPair, error) {
 			bits = DefaultRSABits
 		}
 		if bits != 3072 && bits != 4096 {
-			return nil, ipc.NewError(ipc.CodeBadParam, fmt.Sprintf("生成密钥失败: 不支持的 RSA 位数 %d", bits))
+			return nil, ipc.NewError(ipc.CodeBadParam, msg.Sprintf("Failed to generate the key: unsupported RSA bit length %d", bits))
 		}
 		signer, err = rsa.GenerateKey(rand.Reader, bits)
 	default:
-		return nil, ipc.NewError(ipc.CodeBadParam, fmt.Sprintf("生成密钥失败: 不支持的算法 %q", algorithm))
+		return nil, ipc.NewError(ipc.CodeBadParam, msg.Sprintf("Failed to generate the key: unsupported algorithm %q", algorithm))
 	}
 	if err != nil {
-		return nil, ipc.WrapError(ipc.CodeCrypto, "生成密钥失败: 底层密钥生成错误", err)
+		return nil, ipc.WrapError(ipc.CodeCrypto, msg.T("Failed to generate the key: underlying key generation error"), err)
 	}
 
 	privateComment := comment
@@ -115,11 +115,11 @@ func Generate(opts Options) (*KeyPair, error) {
 		block, err = gossh.MarshalPrivateKeyWithPassphrase(signer, privateComment, []byte(opts.Passphrase))
 	}
 	if err != nil {
-		return nil, ipc.WrapError(ipc.CodeCrypto, "生成密钥失败: 私钥编码错误", err)
+		return nil, ipc.WrapError(ipc.CodeCrypto, msg.T("Failed to generate the key: private key encoding error"), err)
 	}
 	publicKey, err := gossh.NewPublicKey(signer.Public())
 	if err != nil {
-		return nil, ipc.WrapError(ipc.CodeCrypto, "生成密钥失败: 公钥编码错误", err)
+		return nil, ipc.WrapError(ipc.CodeCrypto, msg.T("Failed to generate the key: public key encoding error"), err)
 	}
 	line := strings.TrimSpace(string(gossh.MarshalAuthorizedKey(publicKey)))
 	if comment != "" {
@@ -139,14 +139,14 @@ func Generate(opts Options) (*KeyPair, error) {
 func normalizeComment(raw string) (string, error) {
 	comment := strings.TrimSpace(raw)
 	if !utf8.ValidString(comment) {
-		return "", ipc.NewError(ipc.CodeBadParam, "生成密钥失败: 注释不是有效的 UTF-8 文本")
+		return "", ipc.NewError(ipc.CodeBadParam, msg.T("Failed to generate key: the comment is not valid UTF-8 text"))
 	}
 	if utf8.RuneCountInString(comment) > MaxCommentLength {
-		return "", ipc.NewError(ipc.CodeBadParam, fmt.Sprintf("生成密钥失败: 注释不能超过 %d 个字符", MaxCommentLength))
+		return "", ipc.NewError(ipc.CodeBadParam, msg.Sprintf("Failed to generate key: the comment cannot exceed %d characters", MaxCommentLength))
 	}
 	for _, r := range comment {
 		if unicode.IsControl(r) || r == ' ' || r == ' ' {
-			return "", ipc.NewError(ipc.CodeBadParam, "生成密钥失败: 注释不能包含换行或控制字符")
+			return "", ipc.NewError(ipc.CodeBadParam, msg.T("Failed to generate key: the comment cannot contain line breaks or control characters"))
 		}
 	}
 	return comment, nil

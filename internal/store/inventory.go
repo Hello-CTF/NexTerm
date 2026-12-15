@@ -4,12 +4,12 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"reflect"
 	"sort"
 	"strings"
 	"sync"
 
+	"github.com/Hello-CTF/NexTerm/internal/msg"
 	"gorm.io/gorm"
 )
 
@@ -65,7 +65,7 @@ func InventoryDefaultGroupName(source string) string {
 
 func validateInventorySource(source string) error {
 	if InventoryDefaultGroupName(source) == "" {
-		return badParam(fmt.Errorf("未知的清单来源 %q", source))
+		return badParam(msg.Errorf("Unknown inventory source %q", source))
 	}
 	return nil
 }
@@ -76,7 +76,7 @@ func validateInventoryCreateOptions(raw string) error {
 		return nil
 	}
 	if _, exists := options[inventoryOptionsKey]; exists {
-		return badParam(errString("inventory 是清单源保留选项，手工资产不能伪造来源标记"))
+		return badParam(errString(msg.T("inventory is a reserved option of inventory sources; manual assets cannot forge a source marker")))
 	}
 	return nil
 }
@@ -122,7 +122,7 @@ func inventoryMetaFromOptions(options map[string]any) (inventoryMetadata, bool, 
 }
 
 func inventoryReadOnly(meta inventoryMetadata, field string) error {
-	return badParam(fmt.Errorf("资产由清单源 %s 管理，%s 为只读字段", meta.Source, field))
+	return badParam(msg.Errorf("The asset is managed by inventory source %s, and %s is a read-only field", meta.Source, field))
 }
 
 func inventoryOptionalChanged[T comparable](current *T, patch Optional[T]) bool {
@@ -139,13 +139,13 @@ func validateInventoryPatch(current AssetRow, patch AssetPatch) error {
 	currentOptions, err := decodeInventoryOptions(current.OptionsJSON)
 	if err != nil {
 		if patch.OptionsJSON != nil {
-			return badParam(errString("资产现有高级选项不是有效 JSON"))
+			return badParam(errString(msg.T("The existing advanced options of the asset are not valid JSON")))
 		}
 		return nil
 	}
 	meta, managed, err := inventoryMetaFromOptions(currentOptions)
 	if err != nil {
-		return badParam(errString("资产清单源标记无效"))
+		return badParam(errString(msg.T("The asset inventory source marker is invalid")))
 	}
 	if !managed {
 		if patch.OptionsJSON != nil {
@@ -157,15 +157,15 @@ func validateInventoryPatch(current AssetRow, patch AssetPatch) error {
 		name    string
 		changed bool
 	}{
-		{name: "类型", changed: patch.Kind != nil && *patch.Kind != current.Kind},
-		{name: "分组", changed: inventoryOptionalChanged(current.GroupID, patch.GroupID)},
-		{name: "名称", changed: patch.Name != nil && strings.TrimSpace(*patch.Name) != current.Name},
-		{name: "主机", changed: inventoryOptionalChanged(current.Host, patch.Host)},
-		{name: "端口", changed: inventoryOptionalChanged(current.Port, patch.Port)},
-		{name: "用户名", changed: inventoryOptionalChanged(current.Username, patch.Username)},
-		{name: "认证方式", changed: inventoryOptionalChanged(current.AuthKind, patch.AuthKind)},
-		{name: "私钥路径", changed: inventoryOptionalChanged(current.KeyPath, patch.KeyPath)},
-		{name: "凭据引用", changed: inventoryOptionalChanged(current.CredID, patch.CredID)},
+		{name: msg.T("Type"), changed: patch.Kind != nil && *patch.Kind != current.Kind},
+		{name: msg.T("Group"), changed: inventoryOptionalChanged(current.GroupID, patch.GroupID)},
+		{name: msg.T("Name"), changed: patch.Name != nil && strings.TrimSpace(*patch.Name) != current.Name},
+		{name: msg.T("Host"), changed: inventoryOptionalChanged(current.Host, patch.Host)},
+		{name: msg.T("Port"), changed: inventoryOptionalChanged(current.Port, patch.Port)},
+		{name: msg.T("Username"), changed: inventoryOptionalChanged(current.Username, patch.Username)},
+		{name: msg.T("Authentication method"), changed: inventoryOptionalChanged(current.AuthKind, patch.AuthKind)},
+		{name: msg.T("Private key path"), changed: inventoryOptionalChanged(current.KeyPath, patch.KeyPath)},
+		{name: msg.T("Credential reference"), changed: inventoryOptionalChanged(current.CredID, patch.CredID)},
 	} {
 		if field.changed {
 			return inventoryReadOnly(meta, field.name)
@@ -176,16 +176,16 @@ func validateInventoryPatch(current AssetRow, patch AssetPatch) error {
 	}
 	newOptions, err := decodeInventoryOptions(*patch.OptionsJSON)
 	if err != nil {
-		return badParam(errString("高级选项必须是有效的 JSON 对象"))
+		return badParam(errString(msg.T("The advanced options must be a valid JSON object")))
 	}
 	if !reflect.DeepEqual(currentOptions[inventoryOptionsKey], newOptions[inventoryOptionsKey]) {
-		return inventoryReadOnly(meta, "清单源标记")
+		return inventoryReadOnly(meta, msg.T("Inventory source marker"))
 	}
 	for _, key := range meta.Options {
 		currentValue, currentExists := currentOptions[key]
 		newValue, newExists := newOptions[key]
 		if currentExists != newExists || !reflect.DeepEqual(currentValue, newValue) {
-			return inventoryReadOnly(meta, "来源选项 "+key)
+			return inventoryReadOnly(meta, msg.T("Source option ")+key)
 		}
 	}
 	return nil
@@ -204,11 +204,11 @@ func inventoryOptionsJSON(current *AssetRow, source string, item InventoryItem) 
 	if current != nil {
 		decoded, err := decodeInventoryOptions(current.OptionsJSON)
 		if err != nil {
-			return "", badParam(errString("资产现有高级选项不是有效 JSON"))
+			return "", badParam(errString(msg.T("The existing advanced options of the asset are not valid JSON")))
 		}
 		meta, managed, err := inventoryMetaFromOptions(decoded)
 		if err != nil || !managed {
-			return "", badParam(errString("资产清单源标记无效"))
+			return "", badParam(errString(msg.T("The asset inventory source marker is invalid")))
 		}
 		for key, value := range decoded {
 			if key != inventoryOptionsKey {
@@ -230,7 +230,7 @@ func inventoryOptionsJSON(current *AssetRow, source string, item InventoryItem) 
 	options[inventoryOptionsKey] = inventoryMetadata{Source: source, Key: item.Key, Options: ownedOptionKeys}
 	encoded, err := json.Marshal(options)
 	if err != nil {
-		return "", badParam(fmt.Errorf("清单来源选项无法编码: %w", err))
+		return "", badParam(msg.Errorf("The inventory source options cannot be encoded: %w", err))
 	}
 	return string(encoded), nil
 }
@@ -307,10 +307,10 @@ func (s *Store) InventorySync(ctx context.Context, source, groupID string, items
 		item.Key = strings.TrimSpace(item.Key)
 		item.Name = strings.TrimSpace(item.Name)
 		if item.Key == "" || item.Name == "" || item.Kind == "" {
-			return InventorySyncResult{}, badParam(errString("清单项必须包含 key、类型和名称"))
+			return InventorySyncResult{}, badParam(errString(msg.T("An inventory item must include a key, type, and name")))
 		}
 		if _, exists := desired[item.Key]; exists {
-			return InventorySyncResult{}, badParam(fmt.Errorf("清单项 key %q 重复", item.Key))
+			return InventorySyncResult{}, badParam(msg.Errorf("Inventory item key %q is duplicated", item.Key))
 		}
 		desired[item.Key] = item
 	}
@@ -335,14 +335,14 @@ func (s *Store) InventorySync(ctx context.Context, source, groupID string, items
 			}
 			meta, ok, err := inventoryMetaFromOptions(options)
 			if err != nil {
-				return badParam(fmt.Errorf("资产 %s 的清单源标记无效: %w", row.ID, err))
+				return badParam(msg.Errorf("The inventory source marker of asset %s is invalid: %w", row.ID, err))
 			}
 			if !ok || meta.Source != source {
 				continue
 			}
 			managed = append(managed, row)
 			if _, exists := liveByKey[meta.Key]; exists {
-				return badParam(fmt.Errorf("清单源 %s 中存在重复资产键 %q，请先清理重复资产", source, meta.Key))
+				return badParam(msg.Errorf("Inventory source %s contains a duplicate asset key %q. Clean up the duplicate assets first.", source, meta.Key))
 			}
 			liveByKey[meta.Key] = row
 		}
@@ -361,7 +361,7 @@ func (s *Store) InventorySync(ctx context.Context, source, groupID string, items
 				}
 				changed, err := inventoryAssetChanged(current, patch, optionsJSON)
 				if err != nil {
-					return badParam(errString("资产现有高级选项不是有效 JSON"))
+					return badParam(errString(msg.T("The existing advanced options of the asset are not valid JSON")))
 				}
 				if !changed {
 					result.Unchanged++
@@ -423,7 +423,7 @@ func inventoryKeyForRow(row AssetRow) string {
 
 func (s *Store) assetDeleteCAS(ctx context.Context, db *gorm.DB, row AssetRow, expectedUpdatedAt int64) error {
 	if row.Builtin {
-		return badParam(errString("内置资产不能由清单源删除"))
+		return badParam(errString(msg.T("Built-in assets cannot be deleted by an inventory source")))
 	}
 	now := nextWriteVersion(expectedUpdatedAt)
 	asset := s.q.AssetRow

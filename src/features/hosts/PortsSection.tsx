@@ -80,51 +80,51 @@ export function PortsSection({
 
   return (
     <HostSection
-      title={t("端口")}
+      title={t("Ports")}
       icon={<IconNetwork size={14} />}
       testId="host-ports"
       actions={
         connected && visible ? (
           <>
             {query.dataUpdatedAt > 0 && (
-              <span className="nx-hint text-[11px]">{t("读取于 {toLocaleTimeString}", { toLocaleTimeString: new Date(query.dataUpdatedAt).toLocaleTimeString() })}</span>
+              <span className="nx-hint text-[11px]">{t("Read at {toLocaleTimeString}", { toLocaleTimeString: new Date(query.dataUpdatedAt).toLocaleTimeString() })}</span>
             )}
             <button
               type="button"
               className="nx-btn nx-btn-ghost nx-btn-xs"
-              aria-label={t("刷新端口")}
+              aria-label={t("Refresh ports")}
               disabled={query.isFetching}
               onClick={() => void query.refetch()}
             >
               <IconRefresh size={11} className={query.isFetching ? "animate-spin" : ""} />
-              {query.data ? t("刷新") : t("读取")}
+              {query.data ? t("Refresh") : t("Read")}
             </button>
           </>
         ) : null
       }
     >
       {!connected || !sessionId ? (
-        <SectionHint>{t("打开并连接工作区后可查看监听端口。")}</SectionHint>
+        <SectionHint>{t("Open and connect the workspace to view listening ports.")}</SectionHint>
       ) : (
         <>
           {query.isError ? (
-            <p className="m-0 text-[12px] text-red-300">{t("未能读取端口：{value}", { value: describeError(query.error) })}</p>
+            <p className="m-0 text-[12px] text-red-300">{t("Could not read ports: {value}", { value: describeError(query.error) })}</p>
           ) : !query.data ? (
-            <SectionHint>{query.isFetching ? t("正在读取监听端口…") : t("点击「读取」查看监听端口（会在主机上执行 ss 或 netstat）。")}</SectionHint>
+            <SectionHint>{query.isFetching ? t("Reading listening ports…") : t("Click \"Read\" to view listening ports (this runs ss or netstat on the host).")}</SectionHint>
           ) : listeners.length === 0 ? (
-            <SectionHint>{t("未发现监听端口。")}</SectionHint>
+            <SectionHint>{t("No listening ports found.")}</SectionHint>
           ) : (
             <>
               <ListToolbar
-                label={t("搜索端口")}
-                placeholder={t("按端口、地址、进程或 PID 搜索，空格分隔多个条件")}
+                label={t("Search ports")}
+                placeholder={t("Search by port, address, process or PID; separate multiple conditions with spaces")}
                 query={queryText}
                 onQuery={setQueryText}
                 total={listeners.length}
                 matched={matched.length}
-                unit={t("个")}
+                unit={t("items")}
               >
-                <div className="nx-segment" role="group" aria-label={t("端口范围")}>
+                <div className="nx-segment" role="group" aria-label={t("Port range")}>
                   {PORT_SCOPES.map((key) => (
                     <button
                       key={key}
@@ -140,16 +140,16 @@ export function PortsSection({
                 </div>
               </ListToolbar>
               {matched.length === 0 ? (
-                <SectionHint>{t("没有匹配的端口。")}</SectionHint>
+                <SectionHint>{t("No matching ports.")}</SectionHint>
               ) : (
                 <div className="overflow-x-auto">
                   <table className="nx-table w-full text-[12px]">
                     <thead>
                       <tr>
-                        <th>{t("端口")}</th>
-                        <th>{t("协议")}</th>
-                        <th>{t("绑定地址")}</th>
-                        <th>{t("进程")}</th>
+                        <th>{t("Ports")}</th>
+                        <th>{t("Protocol")}</th>
+                        <th>{t("Bind address")}</th>
+                        <th>{t("Process")}</th>
                         <th />
                       </tr>
                     </thead>
@@ -164,7 +164,7 @@ export function PortsSection({
                           <td>{l.proto}</td>
                           <td className="nx-mono">
                             {l.address}
-                            {isLoopback(l.address) && <span className="nx-badge ml-1.5">{t("仅本机")}</span>}
+                            {isLoopback(l.address) && <span className="nx-badge ml-1.5">{t("This machine only")}</span>}
                           </td>
                           <td>
                             {l.process || l.pid !== undefined ? (
@@ -175,8 +175,8 @@ export function PortsSection({
                                     <button
                                       type="button"
                                       className="nx-link nx-mono"
-                                      title={t("在进程列表中查看")}
-                                      aria-label={t("查看进程 {pid}", { pid: l.pid })}
+                                      title={t("View in the process list")}
+                                      aria-label={t("View process {pid}", { pid: l.pid })}
                                       onClick={() => onShowProcess(l.pid as number)}
                                     >
                                       {l.pid}
@@ -193,12 +193,12 @@ export function PortsSection({
                             <button
                               type="button"
                               className="nx-btn nx-btn-ghost nx-btn-xs"
-                              aria-label={t("转发并打开 {port}", { port: l.port })}
+                              aria-label={t("Forward and open {port}", { port: l.port })}
                               onClick={() =>
                                 void forwardAndOpen({ sessionId, host: targetHostFor(l, listeners), port: l.port })
                               }
                             >
-                              {t("转发并打开")}
+                              {t("Forward and open")}
                             </button>
                           </td>
                         </tr>
@@ -207,11 +207,11 @@ export function PortsSection({
                   </table>
                 </div>
               )}
-              <Pager label={t("端口分页")} page={paging.page} pages={paging.pages} onPage={paging.setPage} />
+              <Pager label={t("Port pagination")} page={paging.page} pages={paging.pages} onPage={paging.setPage} />
             </>
           )}
-          <SectionHint>{t("非 root 用户执行时，lsof/ss 只能列出当前用户进程的端口，进程列可能为空。")}</SectionHint>
-          {query.data?.truncated && <SectionHint>{t("端口较多，仅显示一部分。")}</SectionHint>}
+          <SectionHint>{t("When run as a non-root user, lsof/ss can only list ports of the current user's processes, so the process column may be empty.")}</SectionHint>
+          {query.data?.truncated && <SectionHint>{t("There are many ports; only some are shown.")}</SectionHint>}
           <ConnectivityTest sessionId={sessionId} hostName={hostName} assetId={workspace?.assetId} />
         </>
       )}

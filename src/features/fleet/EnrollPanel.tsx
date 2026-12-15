@@ -19,9 +19,9 @@ export interface IssuedEnrollCode {
 }
 
 export const ENROLL_TTL_OPTIONS = [
-  { label: t("5 分钟"), ms: 5 * 60_000 },
-  { label: t("15 分钟"), ms: 15 * 60_000 },
-  { label: t("1 小时"), ms: 60 * 60_000 },
+  { label: t("5 minutes"), ms: 5 * 60_000 },
+  { label: t("15 minutes"), ms: 15 * 60_000 },
+  { label: t("1 hour"), ms: 60 * 60_000 },
 ];
 
 const POLL_INTERVAL_MS = 3000;
@@ -62,10 +62,10 @@ export interface EnrollPanelProps {
 
 export function expiryText(expiresAt: number, now: number): string {
   const ms = expiresAt - now;
-  if (ms <= 0) return t("接入码已失效");
+  if (ms <= 0) return t("Enrollment code expired");
   const minutes = Math.ceil(ms / 60_000);
-  if (minutes <= 1) return t("接入码不足 1 分钟后失效");
-  return t("接入码 {minutes} 分钟后失效", { minutes });
+  if (minutes <= 1) return t("Enrollment code expires in less than 1 minute");
+  return t("Enrollment code expires in {minutes} minutes", { minutes });
 }
 
 function defaultPlatform(): Platform {
@@ -155,7 +155,7 @@ export function EnrollPanel(props: EnrollPanelProps) {
     <code
       className="nx-code block max-w-full overflow-x-auto whitespace-pre px-2 py-1.5 font-mono text-[11.5px]"
       tabIndex={0}
-      aria-label={t("安装命令")}
+      aria-label={t("Install command")}
     >
       {command}
     </code>
@@ -174,11 +174,11 @@ export function EnrollPanel(props: EnrollPanelProps) {
         <button
           type="button"
           className="nx-btn nx-btn-ghost nx-btn-xs shrink-0"
-          aria-label={t("复制{what}", { what: row.what })}
+          aria-label={t("Copy {what}", { what: row.what })}
           onClick={() => copy(row.key, row.command)}
         >
           <IconCopy size={11} />
-          {copied === row.key ? t("已复制") : t("复制")}
+          {copied === row.key ? t("Copied") : t("Copy")}
         </button>
       </div>
     </div>
@@ -191,13 +191,13 @@ export function EnrollPanel(props: EnrollPanelProps) {
       {
         key: `unix:${entry.url}`,
         label: `${entry.url} - macOS / Linux`,
-        what: t("{url} 的 macOS / Linux 安装命令", { url: entry.url }),
+        what: t("macOS / Linux install command for {url}", { url: entry.url }),
         command: oneLineInstallCommand(entry.url, insecure, code, serverVersion),
       },
       {
         key: `win:${entry.url}`,
         label: `${entry.url} - Windows`,
-        what: t("{url} 的 Windows 安装命令", { url: entry.url }),
+        what: t("Windows install command for {url}", { url: entry.url }),
         command: oneLineInstallCommandWindows(entry.url, insecure, code, serverVersion),
       },
     ];
@@ -205,21 +205,21 @@ export function EnrollPanel(props: EnrollPanelProps) {
 
   let body: ReactNode;
   if (baseUrlsStatus === "loading") {
-    body = <p className="nx-hint">{t("正在读取接入地址…")}</p>;
+    body = <p className="nx-hint">{t("Reading enrollment address…")}</p>;
   } else if (baseUrlsStatus === "error") {
-    body = <p className="nx-hint text-amber-300">{t("无法读取接入地址，暂时不能生成接入码。请在页面下方的接入地址区域重试。")}</p>;
+    body = <p className="nx-hint text-amber-300">{t("Cannot read the enrollment address, so an enrollment code cannot be generated yet. Try again in the enrollment address section below.")}</p>;
   } else if (baseUrls.length === 0) {
     body = (
       <div className="flex flex-wrap items-center gap-2 text-[12px] text-amber-300">
         {isAdmin ? (
           <>
-            <span>{t("尚未配置接入地址，设备无法接入。请先配置接入地址，再生成接入码。")}</span>
+            <span>{t("No enrollment address is configured, so devices cannot enroll. Configure an enrollment address first, then generate an enrollment code.")}</span>
             <button type="button" className="nx-btn nx-btn-outline nx-btn-sm shrink-0" onClick={onJumpBaseUrls}>
-              {t("配置接入地址")}
+              {t("Configure enrollment address")}
             </button>
           </>
         ) : (
-          <span>{t("尚未配置接入地址，新设备无法接入。请联系超级管理员配置。")}</span>
+          <span>{t("No enrollment address is configured, so new devices cannot enroll. Ask a super administrator to configure one.")}</span>
         )}
       </div>
     );
@@ -227,14 +227,14 @@ export function EnrollPanel(props: EnrollPanelProps) {
     body = issueError ? (
       <div className="nx-alert nx-alert-danger flex flex-wrap items-center gap-2" role="alert">
         <IconXCircle size={13} className="shrink-0" />
-        <span className="min-w-0 flex-1 break-words">{t("接入码生成失败：{issueError}。请检查网络后重试。", { issueError })}</span>
+        <span className="min-w-0 flex-1 break-words">{t("Failed to generate the enrollment code: {issueError}. Check your network and try again.", { issueError })}</span>
         <button type="button" className="nx-btn nx-btn-outline nx-btn-sm shrink-0" disabled={issuing} onClick={onIssue}>
-          {t("重试")}
+          {t("Retry")}
         </button>
       </div>
     ) : (
       <p className="nx-hint" role="status">
-        {t("正在生成接入码…")}
+        {t("Generating enrollment code…")}
       </p>
     );
   } else if (joined) {
@@ -245,14 +245,14 @@ export function EnrollPanel(props: EnrollPanelProps) {
       <div className="flex flex-col gap-2">
         <div className="flex items-center gap-2 text-[13px] text-green-300" role="status" aria-live="polite">
           <IconCheckCircle size={14} className="shrink-0" />
-          <span className="min-w-0 break-all">{t("已接入：{name}", { name: joined.name })}</span>
+          <span className="min-w-0 break-all">{t("Enrolled: {name}", { name: joined.name })}</span>
         </div>
         {!canOpen && (
-          <p className="nx-hint">{online ? t("该设备已关闭远程终端，开启后才能打开工作区。") : t("设备正在启动，上线后即可打开工作区。")}</p>
+          <p className="nx-hint">{online ? t("Remote terminal is turned off for this device. Turn it on to open its workspace.") : t("The device is starting. You can open its workspace once it is online.")}</p>
         )}
         {issueError && (
           <p className="text-[12px] text-red-300" role="alert">
-            {t("接入码生成失败：{issueError}。请重试。", { issueError })}
+            {t("Failed to generate the enrollment code: {issueError}. Please try again.", { issueError })}
           </p>
         )}
         {note && (
@@ -263,11 +263,11 @@ export function EnrollPanel(props: EnrollPanelProps) {
         <div className="flex flex-wrap items-center gap-2">
           <button type="button" className="nx-btn nx-btn-primary nx-btn-sm" disabled={!canOpen} onClick={() => onOpenWorkspace(joined)}>
             <IconTerminal size={12} />
-            {t("打开工作区")}
+            {t("Open workspace")}
           </button>
           <button type="button" className="nx-btn nx-btn-outline nx-btn-sm" disabled={issuing} onClick={onIssue}>
             <IconPlus size={12} />
-            {t("再接入一台")}
+            {t("Enroll another")}
           </button>
         </div>
       </div>
@@ -277,18 +277,18 @@ export function EnrollPanel(props: EnrollPanelProps) {
       <div className="flex flex-col gap-2">
         <div className="flex items-center gap-2 text-[13px] text-amber-300" role="status" aria-live="polite">
           <IconXCircle size={14} className="shrink-0" />
-          <span>{t("接入码已失效")}</span>
+          <span>{t("Enrollment code expired")}</span>
         </div>
-        <p className="nx-hint">{t("接入码超过有效期后无法再使用。请重新生成，并使用新的命令。")}</p>
+        <p className="nx-hint">{t("The enrollment code can no longer be used after it expires. Generate a new one and use the new command.")}</p>
         {issueError && (
           <p className="text-[12px] text-red-300" role="alert">
-            {t("接入码生成失败：{issueError}。请重试。", { issueError })}
+            {t("Failed to generate the enrollment code: {issueError}. Please try again.", { issueError })}
           </p>
         )}
         <div>
           <button type="button" className="nx-btn nx-btn-primary nx-btn-sm" disabled={issuing} onClick={onIssue}>
             <IconRefresh size={12} className={issuing ? "animate-spin" : ""} />
-            {issuing ? t("正在生成…") : t("重新生成")}
+            {issuing ? t("Generating…") : t("Regenerate")}
           </button>
         </div>
       </div>
@@ -302,7 +302,7 @@ export function EnrollPanel(props: EnrollPanelProps) {
       <div className="flex flex-col gap-3">
         {active ? (
           <div className="flex flex-col gap-2">
-            <div role="group" aria-label={t("目标设备系统")} className="flex flex-wrap items-center gap-2">
+            <div role="group" aria-label={t("Target device OS")} className="flex flex-wrap items-center gap-2">
               {(
                 [
                   ["unix", "macOS / Linux"],
@@ -325,29 +325,29 @@ export function EnrollPanel(props: EnrollPanelProps) {
               <button
                 type="button"
                 className="nx-btn nx-btn-outline nx-btn-sm"
-                aria-label={copied === "main" ? t("已复制安装命令") : t("复制命令")}
+                aria-label={copied === "main" ? t("Install command copied") : t("Copy command")}
                 onClick={() => copy("main", active.command)}
               >
                 <IconCopy size={12} />
-                {copied === "main" ? t("已复制") : t("复制命令")}
+                {copied === "main" ? t("Copied") : t("Copy command")}
               </button>
               <span className="text-[12px] text-neutral-300">
                 {platform === "windows"
-                  ? t("在目标设备的 PowerShell 中运行，无需管理员权限。")
-                  : t("在目标设备上用普通用户运行，无需管理员权限；使用 root 将被拒绝。")}
+                  ? t("Run in PowerShell on the target device; administrator rights are not needed.")
+                  : t("Run as a regular user on the target device; administrator rights are not needed, and running as root is rejected.")}
               </span>
             </div>
           </div>
         ) : (
           <p className="nx-hint text-amber-300">
-            {t("无法读取服务端版本，暂不能提供一键命令。请展开「手动接入」，在已安装 nexterm-agent 的设备上执行命令。")}
+            {t("Cannot read the server version, so the one-line command is unavailable. Expand \"Manual enrollment\" and run the command on a device where nexterm-agent is installed.")}
           </p>
         )}
-        <p className="nx-hint text-[11.5px]">{t("接入码仅可使用一次，设备凭据只保存在设备上。")}</p>
+        <p className="nx-hint text-[11.5px]">{t("An enrollment code can be used only once, and the device credential is stored only on the device.")}</p>
         <div className="flex flex-col gap-1">
           <div className="flex flex-wrap items-center gap-2" role="status" aria-live="polite">
             <IconRefresh size={12} className="shrink-0 animate-spin text-neutral-400" aria-hidden="true" />
-            <span className="text-[13px] text-neutral-100">{t("等待设备接入…")}</span>
+            <span className="text-[13px] text-neutral-100">{t("Waiting for the device to enroll…")}</span>
           </div>
           <div className="text-[11.5px] text-neutral-400">{expiryText(issued.expiresAt, now)}</div>
         </div>
@@ -359,10 +359,10 @@ export function EnrollPanel(props: EnrollPanelProps) {
             onLayoutChange();
           }}
         >
-          <summary className="cursor-pointer text-[12px] text-neutral-300">{t("手动接入")}</summary>
+          <summary className="cursor-pointer text-[12px] text-neutral-300">{t("Manual enrollment")}</summary>
           {(manualOpen || !active) && (
           <div className="mt-2 flex flex-col gap-2">
-            <div className="text-[11.5px] text-neutral-400">{t("接入码")}</div>
+            <div className="text-[11.5px] text-neutral-400">{t("Enrollment code")}</div>
             <div className="flex min-w-0 items-start gap-2">
               <code className="nx-code min-w-0 flex-1 overflow-x-auto whitespace-pre px-2 py-1 font-mono text-[12px]" tabIndex={0}>
                 {issued.code}
@@ -370,52 +370,52 @@ export function EnrollPanel(props: EnrollPanelProps) {
               <button
                 type="button"
                 className="nx-btn nx-btn-ghost nx-btn-xs shrink-0"
-                aria-label={t("复制接入码")}
+                aria-label={t("Copy enrollment code")}
                 onClick={() => copy("code", issued.code)}
               >
                 <IconCopy size={11} />
-                {copied === "code" ? t("已复制") : t("复制")}
+                {copied === "code" ? t("Copied") : t("Copy")}
               </button>
             </div>
-            <div className="text-[11.5px] text-neutral-400">{t("服务端地址")}</div>
+            <div className="text-[11.5px] text-neutral-400">{t("Server address")}</div>
             <code className="nx-code block max-w-full overflow-x-auto whitespace-pre px-2 py-1 font-mono text-[12px]" tabIndex={0}>
               {baseUrls[0].url}
             </code>
-            <div className="text-[11.5px] text-neutral-400">{t("设备已安装 nexterm-agent 时，依次执行以下两条命令：")}</div>
+            <div className="text-[11.5px] text-neutral-400">{t("If nexterm-agent is already installed on the device, run these two commands in order:")}</div>
             {[...manual.enroll.slice(0, 1), manual.install].map(smallRow)}
           </div>
           )}
         </details>
         <details className="rounded border border-neutral-800/70 px-2 py-1.5" onToggle={onLayoutChange}>
-          <summary className="cursor-pointer text-[12px] text-neutral-300">{t("更多选项")}</summary>
+          <summary className="cursor-pointer text-[12px] text-neutral-300">{t("More options")}</summary>
           <div className="mt-2 flex flex-col gap-2">
             <div className="flex flex-wrap items-center gap-2 text-[11.5px] text-neutral-400">
-              <span>{t("新接入码有效期")}</span>
+              <span>{t("New enrollment code validity")}</span>
               <Select
                 className="w-[120px] shrink-0"
                 value={String(ttlMs)}
-                ariaLabel={t("接入码有效期")}
+                ariaLabel={t("Enrollment code validity")}
                 onChange={(value) => onTtlChange(Number(value))}
                 options={ENROLL_TTL_OPTIONS.map((o) => ({ value: String(o.ms), label: o.label }))}
               />
               <button type="button" className="nx-btn nx-btn-outline nx-btn-sm" disabled={issuing} onClick={onIssue}>
-                {t("重新生成")}
+                {t("Regenerate")}
               </button>
             </div>
             {others.length > 0 && (
               <>
-                <div className="text-[11.5px] text-neutral-400">{t("备用接入地址按配置顺序排列，第一个可连通的地址即为接入点：")}</div>
+                <div className="text-[11.5px] text-neutral-400">{t("Fallback enrollment addresses are listed in configured order; the first reachable address is the enrollment point:")}</div>
                 {others.map(smallRow)}
               </>
             )}
             {manual.enroll.length > 1 && (
               <>
-                <div className="text-[11.5px] text-neutral-400">{t("备用地址的手动接入命令：")}</div>
+                <div className="text-[11.5px] text-neutral-400">{t("Manual enrollment command for the fallback address:")}</div>
                 {manual.enroll.slice(1).map(smallRow)}
               </>
             )}
             <div className="text-[11.5px] text-neutral-400">
-              {t("安装命令会注册随用户登录自动启动的设备代理服务（Linux 使用 systemd --user，macOS 使用 launchd，Windows 使用计划任务）。数据目录为可选项，默认 ~/.local/share/NexTerm（Windows 为 %LOCALAPPDATA%\\NexTerm），可通过环境变量 NEXTERM_DATA_DIR 或 --data-dir 指定。")}
+              {t("The install command registers a device agent service that starts automatically at user sign-in (systemd --user on Linux, launchd on macOS, Scheduled Tasks on Windows). The data directory is optional and defaults to ~/.local/share/NexTerm (%LOCALAPPDATA%\\NexTerm on Windows); set it with the NEXTERM_DATA_DIR environment variable or --data-dir.")}
             </div>
           </div>
         </details>
@@ -434,17 +434,17 @@ export function EnrollPanel(props: EnrollPanelProps) {
       <div className="mb-2 flex flex-wrap items-center gap-2">
         <IconPlus size={15} className="text-neutral-400" />
         <h2 id="enroll-panel-title" ref={headingRef} tabIndex={-1} className="nx-card-title m-0 outline-none">
-          {t("接入新设备")}
+          {t("Enroll a new device")}
         </h2>
         <div className="nx-spacer" />
         <button type="button" className="nx-btn nx-btn-ghost nx-btn-sm" onClick={onClose}>
-          {t("关闭")}
+          {t("Close")}
         </button>
       </div>
       {body}
       {copyFailed && (
         <p className="mt-2 text-[12px] text-red-300" role="alert">
-          {t("复制失败。请选中命令后手动复制。")}
+          {t("Copy failed. Select the command and copy it manually.")}
         </p>
       )}
     </section>

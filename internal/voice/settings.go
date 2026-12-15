@@ -5,11 +5,10 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
-	"errors"
-	"fmt"
 	"strings"
 
 	"github.com/Hello-CTF/NexTerm/internal/ipc"
+	"github.com/Hello-CTF/NexTerm/internal/msg"
 	"github.com/Hello-CTF/NexTerm/internal/store"
 )
 
@@ -213,7 +212,7 @@ func (s *SettingsStore) Load(ctx context.Context, owner string) (Settings, error
 	}
 	var value Settings
 	if err := json.Unmarshal([]byte(raw), &value); err != nil {
-		return Settings{}, fmt.Errorf("语音输入设置已损坏：%w", err)
+		return Settings{}, msg.Errorf("The voice input settings are corrupted: %w", err)
 	}
 	return value.Normalized(), nil
 }
@@ -234,11 +233,11 @@ func (s *SettingsStore) Save(ctx context.Context, owner string, next Settings) (
 	case key == "":
 		next.APIKey = ""
 	case strings.ContainsAny(key, "\r\n"):
-		return Settings{}, ipc.BadParam(errors.New("API Key 不能包含换行"))
+		return Settings{}, ipc.BadParam(msg.New("The API Key cannot contain line breaks"))
 	default:
 		protector := s.currentProtector()
 		if protector == nil {
-			return Settings{}, ipc.NewError(ipc.CodeVaultLocked, "凭据库不可用，无法保存语音识别密钥")
+			return Settings{}, ipc.NewError(ipc.CodeVaultLocked, msg.T("The credential vault is unavailable, so the speech recognition key cannot be saved"))
 		}
 		envelope, err := protector.EncryptSecret(ctx, key)
 		if err != nil {
@@ -271,7 +270,7 @@ func (s *SettingsStore) Key(ctx context.Context, settings Settings) (string, err
 	}
 	protector := s.currentProtector()
 	if protector == nil || !strings.HasPrefix(settings.APIKey, store.SecretEnvelopePrefix) {
-		return "", ipc.NewError(ipc.CodeVaultLocked, "凭据库不可用，无法读取语音识别密钥")
+		return "", ipc.NewError(ipc.CodeVaultLocked, msg.T("The credential vault is unavailable, so the speech recognition key cannot be read"))
 	}
 	return protector.DecryptSecret(ctx, settings.APIKey)
 }

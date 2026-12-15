@@ -4,7 +4,7 @@ import { t } from "../../i18n";
 export const TIMELINE_EXPORT_MAX = 10000;
 const EXPORT_PAGE_SIZE = 500;
 
-const HEADER = [t("时间"), t("来源"), t("主机"), t("类型"), t("命令/操作"), t("退出码"), t("耗时 ms"), t("会话"), t("详情 JSON")];
+const HEADER = [t("Time"), t("Source"), t("Host"), t("Type"), t("Command/Action"), t("Exit code"), t("Duration (ms)"), t("Sessions"), t("Details JSON")];
 
 function cell(value: string): string {
   // Spreadsheet apps evaluate cells that start with these characters as formulas.

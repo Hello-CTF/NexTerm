@@ -25,38 +25,38 @@ import {
 import { t, translateMessage } from "../../i18n";
 
 const CHANNEL_OPTIONS: ReadonlyArray<{ value: UpdateReleaseChannel; label: string }> = [
-  { value: "stable", label: t("稳定版") },
+  { value: "stable", label: t("Stable") },
   { value: "rc", label: "RC" },
 ];
 
 const RELEASES_PAGE = releasePageURL(null);
 
 const RC_RISK_NOTE =
-  t("RC 是正式发布前的候选版本，可能有未发现的问题。此设置仅对本机生效，不会同步。切回稳定版不会降级，会保持当前版本，直到有更新的稳定版。确定切换到 RC 通道吗？");
+  t("RC builds are release candidates and may contain undiscovered bugs. This setting applies to this device only and is not synced. Switching back to stable does not downgrade; you stay on the current version until a newer stable release. Switch to the RC channel?");
 
 function verdictBadge(verdict: UpdateVerdict): { text: string; tone: string } {
   switch (verdict) {
     case "checking":
-      return { text: t("检查中"), tone: "" };
+      return { text: t("Checking"), tone: "" };
     case "uptodate":
-      return { text: t("已是最新"), tone: "nx-badge-green" };
+      return { text: t("Up to date"), tone: "nx-badge-green" };
     case "available":
-      return { text: t("有更新"), tone: "nx-badge-green" };
+      return { text: t("Update available"), tone: "nx-badge-green" };
     case "unavailable":
-      return { text: t("有更新 · 不可安装"), tone: "nx-badge-amber" };
+      return { text: t("Update available · cannot be installed"), tone: "nx-badge-amber" };
     case "external":
-      return { text: t("不支持应用内更新"), tone: "" };
+      return { text: t("In-app updates are not supported"), tone: "" };
     case "check-failed":
-      return { text: t("检查失败"), tone: "nx-badge-red" };
+      return { text: t("Check failed"), tone: "nx-badge-red" };
     default:
-      return { text: t("未检查"), tone: "" };
+      return { text: t("Not checked"), tone: "" };
   }
 }
 
 // externalChannelNote says where updates come from on platforms that cannot install them inside the app.
 function externalChannelNote(channel: string | undefined): string {
-  if (channel === "app-store") return t("iOS / iPadOS 版本通过 TestFlight 或 App Store 更新。");
-  return t("此平台不支持应用内更新，请到 Releases 页面下载安装包。");
+  if (channel === "app-store") return t("On iOS / iPadOS, updates come through TestFlight or the App Store.");
+  return t("In-app updates aren't supported on this platform. Download the installer from the Releases page.");
 }
 
 export function UpdateCard() {
@@ -67,16 +67,16 @@ export function UpdateCard() {
   const badge = verdictBadge(verdict);
 
   const envReason = WEB
-    ? t("服务端模式不支持应用内安装，请前往 Releases 页面手动下载")
+    ? t("Server mode does not support in-app installation. Download manually from the Releases page.")
     : null;
   const installAllowed = updateInstallAllowed(status);
   const blockReason =
     (verdict === "available" || verdict === "unavailable") && !installAllowed
-      ? (status?.unavailableReason ? translateMessage(status.unavailableReason) : null) || envReason || t("当前环境不支持应用内安装")
+      ? (status?.unavailableReason ? translateMessage(status.unavailableReason) : null) || envReason || t("This environment does not support in-app installation")
       : null;
   const showInstall =
     verdict === "available" && installAllowed && !install.active && !readyVersion;
-  const failReason = checkError || (status?.unavailableReason ? translateMessage(status.unavailableReason) : "") || t("原因未知");
+  const failReason = checkError || (status?.unavailableReason ? translateMessage(status.unavailableReason) : "") || t("Reason unknown");
   const releasePage = releasePageURL(status);
   const hasUpdate = (verdict === "available" || verdict === "unavailable") && Boolean(status?.version);
   const skipped = hasUpdate && status?.version === update.skippedVersion;
@@ -98,20 +98,20 @@ export function UpdateCard() {
     <section className="nx-card">
       <div className="mb-1 flex flex-wrap items-center gap-2">
         <IconDownload size={15} className="text-neutral-400" />
-        <span className="nx-card-title">{t("软件更新")}</span>
+        <span className="nx-card-title">{t("Software update")}</span>
         <span className={`nx-badge ${badge.tone}`}>{badge.text}</span>
       </div>
 
       <p className="nx-hint mb-3">
-        {t("当前版本 {value}{value2}{value3}", { value: status?.currentVersion ? `v${status.currentVersion}` : "…", value2: verdict === "uptodate" ? t(" · 已是最新版本") : "", value3: " · " })}
-        <a href="/THIRD_PARTY_NOTICES.txt" target="_blank" rel="noreferrer" className="underline">{t("第三方许可")}</a>
+        {t("Current version {value}{value2}{value3}", { value: status?.currentVersion ? `v${status.currentVersion}` : "…", value2: verdict === "uptodate" ? t(" · Already up to date") : "", value3: " · " })}
+        <a href="/THIRD_PARTY_NOTICES.txt" target="_blank" rel="noreferrer" className="underline">{t("Third-party licenses")}</a>
       </p>
 
       {showChannel && (
         <div className="mb-3" data-setting="update-channel">
           <div className="mb-1 flex flex-wrap items-center gap-2">
-            <span className="text-[12.5px] text-neutral-200">{t("更新通道")}</span>
-            <div className="nx-segment" role="group" aria-label={t("更新通道")}>
+            <span className="text-[12.5px] text-neutral-200">{t("Update channel")}</span>
+            <div className="nx-segment" role="group" aria-label={t("Update channel")}>
               {CHANNEL_OPTIONS.map((option) => (
                 <button
                   key={option.value}
@@ -128,56 +128,56 @@ export function UpdateCard() {
           </div>
           <p className="nx-hint">
             {channel === "rc"
-              ? t("RC 通道接收候选版本和稳定版。仅对本机生效。")
-              : t("稳定版通道只接收正式版本。仅对本机生效。")}
+              ? t("The RC channel receives release candidates and stable releases. This device only.")
+              : t("The stable channel receives official releases only. This device only.")}
           </p>
           {channel === "stable" && runningRC && (
             <p className="nx-hint mt-1 text-amber-300">
-              {t("当前是 RC 版本。选择稳定版不会降级，会保持当前版本，直到有更新的稳定版。")}
+              {t("You are on an RC build. Choosing stable does not downgrade; you stay on this version until a newer stable release.")}
             </p>
           )}
           {update.channelError && (
-            <p className="mt-1 text-[12px] text-red-300">{t("更新通道保存失败：{channelError}", { channelError: update.channelError })}</p>
+            <p className="mt-1 text-[12px] text-red-300">{t("Failed to save the update channel: {channelError}", { channelError: update.channelError })}</p>
           )}
         </div>
       )}
 
       {verdict === "available" && status && (
         <p className="mb-2 text-[12.5px] text-neutral-200">
-          {t("发现新版本 v{version}{value}{value2}", { version: status.version, value: status.assetSize > 0 ? t(" · 安装包 {value}", { value: formatBytes(status.assetSize) }) : "", value2: status.prerelease ? t(" · RC 候选版本") : "" })}
+          {t("New version v{version} available{value}{value2}", { version: status.version, value: status.assetSize > 0 ? t(" · Installer {value}", { value: formatBytes(status.assetSize) }) : "", value2: status.prerelease ? t(" · RC candidate") : "" })}
         </p>
       )}
       {hasUpdate && (
         <div className="mb-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-[12px] text-neutral-400">
-          <UpdateLink href={releasePage}>{t("GitHub 发布页")}</UpdateLink>
+          <UpdateLink href={releasePage}>{t("GitHub release page")}</UpdateLink>
           {skipped && (
             <span>
-              {t("已跳过此版本，不再提醒")}{" "}
-              <button type="button" className="nx-btn nx-btn-ghost nx-btn-xs" onClick={update.unskipVersion}>{t("恢复提醒")}</button>
+              {t("This version was skipped; you will not be reminded again")}{" "}
+              <button type="button" className="nx-btn nx-btn-ghost nx-btn-xs" onClick={update.unskipVersion}>{t("Resume reminders")}</button>
             </span>
           )}
         </div>
       )}
       {notes && (
         <details className="mb-2 text-[12px] text-neutral-300" data-testid="update-notes">
-          <summary className="cursor-pointer select-none text-neutral-400">{t("更新说明")}</summary>
+          <summary className="cursor-pointer select-none text-neutral-400">{t("Release notes")}</summary>
           <div className="mt-1 max-h-48 overflow-auto whitespace-pre-wrap break-words rounded border border-neutral-800/60 p-2">{notes}</div>
         </details>
       )}
       {incompleteVersion && (
         <p className="mb-2 text-[12px] text-neutral-400">
-          {t("v{incompleteVersion} 没有此平台的安装包。", { incompleteVersion })}
+          {t("v{incompleteVersion} has no installer for this platform.", { incompleteVersion })}
         </p>
       )}
       {pendingVersion && (
         <p className="mb-2 text-[12px] text-neutral-400">
-          {t("v{pendingVersion} 已发布，此平台的安装包还在上传，请稍后再检查。", { pendingVersion })}
+          {t("v{pendingVersion} has been released, but the installer for this platform is still uploading. Check again later.", { pendingVersion })}
         </p>
       )}
       {verdict === "external" && (
         <p className="mb-2 text-[12.5px] text-neutral-300">
           {externalChannelNote(status?.channel)}
-          {status?.channel !== "app-store" && <> <UpdateLink href={RELEASES_PAGE}>{t("打开 Releases 页面")}</UpdateLink></>}
+          {status?.channel !== "app-store" && <> <UpdateLink href={RELEASES_PAGE}>{t("Open the Releases page")}</UpdateLink></>}
         </p>
       )}
       {blockReason && (
@@ -188,8 +188,8 @@ export function UpdateCard() {
               {" "}
               {/* In a browser the server's own package is not the user's: link the release page instead. */}
               {status?.downloadUrl && !WEB
-                ? <UpdateLink href={status.downloadUrl}>{t("下载安装包")}</UpdateLink>
-                : <UpdateLink href={releasePage}>{t("打开 Releases 页面")}</UpdateLink>}
+                ? <UpdateLink href={status.downloadUrl}>{t("Download installer")}</UpdateLink>
+                : <UpdateLink href={releasePage}>{t("Open the Releases page")}</UpdateLink>}
             </>
           )}
         </p>
@@ -197,7 +197,7 @@ export function UpdateCard() {
       {verdict === "check-failed" && (
         <div className="nx-alert nx-alert-danger mb-2 flex items-start gap-2">
           <IconXCircle size={13} className="mt-0.5 shrink-0" />
-          <span className="min-w-0 flex-1 break-words">{t("未能检查更新：{failReason}。请检查网络后选择「立即检查」。", { failReason })}</span>
+          <span className="min-w-0 flex-1 break-words">{t("Could not check for updates: {failReason}. Check your network, then choose \"Check now\".", { failReason })}</span>
         </div>
       )}
 
@@ -208,7 +208,7 @@ export function UpdateCard() {
             className="nx-btn nx-btn-outline nx-btn-sm"
             disabled={checking}
             aria-busy={checking}
-            title={checking ? t("正在检查更新") : undefined}
+            title={checking ? t("Checking for updates") : undefined}
             onClick={() => void update.check()}
           >
             {checking ? (
@@ -216,7 +216,7 @@ export function UpdateCard() {
             ) : (
               <IconRefresh size={12} />
             )}
-            {checking ? t("正在检查…") : t("立即检查")}
+            {checking ? t("Checking…") : t("Check now")}
           </button>
         )}
         {showInstall && (
@@ -226,7 +226,7 @@ export function UpdateCard() {
             onClick={() => void update.installUpdate()}
           >
             <IconDownload size={12} />
-            {t("下载更新")}
+            {t("Download update")}
           </button>
         )}
         {hasUpdate && !skipped && !install.active && !readyVersion && status && (
@@ -235,17 +235,17 @@ export function UpdateCard() {
             className="nx-btn nx-btn-ghost nx-btn-sm"
             onClick={() => update.skipVersion(status.version)}
           >
-            {t("跳过此版本")}
+            {t("Skip this version")}
           </button>
         )}
       </div>
-      {showInstall && <p className="nx-hint mt-2">{t("下载校验后不会自动重启，重启时才安装。可立即重启并安装，或稍后。")}</p>}
+      {showInstall && <p className="nx-hint mt-2">{t("After download and verification the app doesn't restart on its own; the update installs on restart. Restart and install now, or later.")}</p>}
 
       {install.active && (
         <>
-          <DownloadProgress className="mt-3" label={install.phase === "install" ? t("正在安装…") : install.phase === "verify" ? t("正在校验…") : t("正在下载…")}
+          <DownloadProgress className="mt-3" label={install.phase === "install" ? t("Installing…") : install.phase === "verify" ? t("Verifying…") : t("Downloading…")}
             transferred={install.phase === "download" ? install.transferred : 0} total={install.phase === "download" ? install.total : 0} />
-          {install.phase === "install" && <p className="nx-hint mt-1">{t("正在替换程序文件，请勿退出应用。")}</p>}
+          {install.phase === "install" && <p className="nx-hint mt-1">{t("Replacing program files. Do not quit the app.")}</p>}
         </>
       )}
 
@@ -253,15 +253,15 @@ export function UpdateCard() {
         <div className="nx-alert nx-alert-danger mt-3 flex items-start gap-2">
           <IconXCircle size={13} className="mt-0.5 shrink-0" />
           <span className="min-w-0 flex-1 break-words">
-            {t("安装失败：{error}。可选择「重试」；仍失败请到 Releases 页面手动下载。", { error: install.error })}{" "}
-            <UpdateLink href={releasePage}>{t("打开 Releases 页面")}</UpdateLink>
+            {t("Install failed: {error}. Try \"Retry\"; if it still fails, download manually from the Releases page.", { error: install.error })}{" "}
+            <UpdateLink href={releasePage}>{t("Open the Releases page")}</UpdateLink>
           </span>
           <button
             type="button"
             className="nx-btn nx-btn-ghost nx-btn-sm shrink-0"
             onClick={() => void update.installUpdate()}
           >
-            {t("重试")}
+            {t("Retry")}
           </button>
         </div>
       )}
@@ -271,8 +271,8 @@ export function UpdateCard() {
           <IconCheckCircle size={13} className="mt-0.5 shrink-0" />
           <span className="min-w-0 flex-1">
             {readyApplied
-              ? t("v{readyVersion} 已安装，重启应用后生效。", { readyVersion })
-              : t("v{readyVersion} 下载完成，重启时安装。", { readyVersion })}
+              ? t("v{readyVersion} is installed. Restart the app to apply it.", { readyVersion })
+              : t("v{readyVersion} has been downloaded and will be installed on restart.", { readyVersion })}
             <span className="mt-0.5 block text-neutral-400">{RESTART_NOTE}</span>
             {restartError && <span className="mt-0.5 block text-red-300">{restartErrorText(restartFailure, restartError)}</span>}
           </span>
@@ -285,7 +285,7 @@ export function UpdateCard() {
               onClick={() => void update.restart()}
             >
               <IconRestart size={12} />
-              {restarting ? (readyApplied ? t("正在重启…") : t("正在安装并重启…")) : readyApplied ? t("立即重启") : t("立即重启并安装")}
+              {restarting ? (readyApplied ? t("Restarting…") : t("Installing and restarting…")) : readyApplied ? t("Restart now") : t("Restart and install now")}
             </button>
           )}
         </div>

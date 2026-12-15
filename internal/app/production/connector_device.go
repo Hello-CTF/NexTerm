@@ -3,7 +3,6 @@ package production
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"log/slog"
 	"net"
@@ -14,6 +13,7 @@ import (
 	"time"
 
 	"github.com/Hello-CTF/NexTerm/internal/ipc"
+	"github.com/Hello-CTF/NexTerm/internal/msg"
 	"github.com/Hello-CTF/NexTerm/internal/session"
 	sshdaemon "github.com/Hello-CTF/NexTerm/internal/ssh"
 	"github.com/Hello-CTF/NexTerm/internal/supervisor"
@@ -66,10 +66,10 @@ func (s *ProductionServices) SetDeviceConnector(config *DeviceConnectorConfig) {
 func (c *productionConnector) connectDevice(ctx context.Context, options productionAssetOptions, generation uint64) (base.Transport, error) {
 	config := c.device.Load()
 	if config == nil || config.Dial == nil || config.Digest == nil {
-		return nil, fmt.Errorf("%w: 设备终端通道未配置", session.ErrUnsupported)
+		return nil, msg.Errorf("%w: device terminal channel is not configured", session.ErrUnsupported)
 	}
 	if options.DeviceID == "" {
-		return nil, ipc.BadParam(errors.New("设备会话缺少 deviceId"))
+		return nil, ipc.BadParam(msg.New("The device session is missing deviceId"))
 	}
 	if config.Authorize != nil {
 		userID, _ := ipc.UserIDFromContext(ctx)
@@ -317,9 +317,9 @@ func helperDTOFromDaemon(sessionID, action string, daemon *sshdaemon.Daemon) hel
 		details = append(details, daemon.Update.Reason)
 	}
 	if daemon.Update.RolledBack {
-		details = append(details, "已恢复为更新前的版本；更新时结束的进程不会恢复")
+		details = append(details, msg.T("Restored to the version before the update; processes ended by the update are not restored"))
 	}
-	update.Detail = strings.Join(details, "；")
+	update.Detail = strings.Join(details, "; ")
 	return helperOperationDTO{
 		SessionID: sessionID, Action: action,
 		Local: local, Running: running, Compatibility: helperCompatibility(running), Update: update,

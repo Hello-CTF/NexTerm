@@ -67,8 +67,8 @@ export function useChatRunRecovery(p: AiChatBase & UseChatRunSessionOut & UseCha
       pushToast(
         "error",
         error === undefined
-          ? t("未能确认任务已停止，请重试")
-          : t("未能确认任务已停止：{value}。请重试", { value: describeError(error) }),
+          ? t("Could not confirm that the task has stopped. Try again.")
+          : t("Could not confirm that the task has stopped: {value}. Try again.", { value: describeError(error) }),
       );
     }
   }, [activeRunRef, setActiveRun, cancelWaitersRef, pushToast]);
@@ -132,7 +132,7 @@ export function useChatRunRecovery(p: AiChatBase & UseChatRunSessionOut & UseCha
           stream.resolveSteer(operation.generation, item.id, "dropped");
         }
       }
-      pushToast("info", current.kind === "takeover" ? t("正在停止接管，等待终端退出…") : t("正在停止…"));
+      pushToast("info", current.kind === "takeover" ? t("Stopping takeover, waiting for the terminal to exit…") : t("Stopping…"));
     }
     // Poll the backend until the stop is confirmed or the waiters' deadline is near, whether or not a channel is
     // open: a run adopted on restore, or one whose terminal event was lost, has no channel event to wait for. A
@@ -172,7 +172,7 @@ export function useChatRunRecovery(p: AiChatBase & UseChatRunSessionOut & UseCha
           if (isCurrentAiRun(latest, generation) && latest.cancellation !== "idle") {
             setActiveRun(markAiRunCancellationUnconfirmed(latest));
           }
-          pushToast("error", t("未能确认任务已停止，请重试"));
+          pushToast("error", t("Could not confirm that the task has stopped. Try again."));
           resolve(false);
         }, 5000),
       };
@@ -354,7 +354,7 @@ export function useChatRunRecovery(p: AiChatBase & UseChatRunSessionOut & UseCha
       if (!isLifecycleActive() || !isCurrentAiRun(activeRunRef.current, generation)) return;
       terminalPollFailuresRef.current += 1;
       if (terminalPollFailuresRef.current === 3) {
-        pushToast("error", t("暂时无法获取 AI 任务状态，正在重试；也可重新打开对话查看结果"));
+        pushToast("error", t("Cannot get the AI task status right now; retrying. You can also reopen the conversation to see the result."));
       }
     }
   };

@@ -6,6 +6,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/Hello-CTF/NexTerm/internal/msg"
 	"github.com/Hello-CTF/NexTerm/internal/transport/base"
 )
 
@@ -66,7 +67,7 @@ func (c *Client) FileChannelStatus(ctx context.Context) (channel, reason string)
 	case ready != nil:
 		return base.FileChannelHelper, ""
 	case opening:
-		return base.FileChannelSFTP, "正在准备 NexTerm 文件通道"
+		return base.FileChannelSFTP, msg.T("Preparing the NexTerm file channel")
 	case failure != nil:
 		return base.FileChannelSFTP, failure.Error()
 	default:

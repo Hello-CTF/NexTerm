@@ -90,10 +90,10 @@ export function AppRail({
   }[] = [
     {
       key: "assets",
-      label: t("资产"),
+      label: t("Assets"),
       hint: hasHost
-        ? t("切换到资产树，再点一次回到文件树；双击收起左侧栏")
-        : t("管理主机和数据库；双击收起左侧栏"),
+        ? t("Switch to the asset tree; click again to return to the file tree; double-click to collapse the sidebar")
+        : t("Manage hosts and databases; double-click to collapse the sidebar"),
       icon: IconServer,
       onClick: () => {
         leaveHomeForDockedPanel();
@@ -102,8 +102,8 @@ export function AppRail({
     },
     {
       key: "credentials",
-      label: t("凭据"),
-      hint: t("管理密码和私钥；双击收起左侧栏"),
+      label: t("Credentials"),
+      hint: t("Manage passwords and private keys; double-click to collapse the sidebar"),
       icon: IconKey,
       onClick: () => {
         leaveHomeForDockedPanel();
@@ -125,15 +125,15 @@ export function AppRail({
   const globalItems: RailItem[] = [
     {
       key: "history",
-      label: t("终端历史"),
-      hint: hasHost && workspace?.assetId ? t("回看和搜索当前主机的终端历史输出") : t("回看和搜索终端的历史输出"),
+      label: t("Terminal history"),
+      hint: hasHost && workspace?.assetId ? t("Review and search the terminal history of the current host") : t("Review and search terminal history"),
       icon: IconClock,
       onClick: openHistory,
     },
     {
       key: "ai-workbench",
-      label: t("AI 工作台"),
-      hint: hasHost && workspace?.assetId ? t("查看当前主机的 AI 对话记录") : t("查看和筛选全部 AI 对话记录"),
+      label: t("AI workbench"),
+      hint: hasHost && workspace?.assetId ? t("View the AI conversation history of the current host") : t("View and filter all AI conversation history"),
       icon: IconBot,
       onClick: openAiWorkbench,
     },
@@ -141,8 +141,8 @@ export function AppRail({
       ? [
           {
             key: "db",
-            label: t("数据库"),
-            hint: t("查询 MySQL / PostgreSQL / Redis 资产"),
+            label: t("Databases"),
+            hint: t("Query MySQL / PostgreSQL / Redis assets"),
             icon: IconDatabase,
             onClick: () => void openDatabase(),
           },
@@ -154,10 +154,10 @@ export function AppRail({
   const hostItems: RailItem[] = [
     ...(backgroundAvailable ? [{
       key: "background",
-      label: t("后台会话"),
+      label: t("Background sessions"),
       hint: backgroundCount
-        ? t("该主机有 {backgroundCount} 个后台会话", { backgroundCount })
-        : t("查看并接管该主机的后台会话"),
+        ? t("This host has {backgroundCount} background sessions", { backgroundCount })
+        : t("View and take over this host's background sessions"),
       icon: IconActivity,
       onClick: openBackground,
       badge: backgroundCount ?? undefined,
@@ -166,8 +166,8 @@ export function AppRail({
       ? [
           {
             key: "host-detail",
-            label: t("主机详情"),
-            hint: t("当前主机的会话、容器、端口、进程和指标"),
+            label: t("Host details"),
+            hint: t("Sessions, containers, ports, processes and metrics of the current host"),
             icon: IconInfo,
             onClick: () => openHostDetail(hostAssetId),
           },
@@ -177,8 +177,8 @@ export function AppRail({
       ? [
           {
             key: "docker",
-            label: t("容器"),
-            hint: t("查看容器状态与日志，进入容器终端"),
+            label: t("Containers"),
+            hint: t("View container status and logs, and open container terminals"),
             icon: IconBox,
             onClick: openDocker,
           },
@@ -188,8 +188,8 @@ export function AppRail({
       ? []
       : [{
           key: "mount",
-          label: t("磁盘挂载"),
-          hint: t("将 SSH 资产的远程目录挂载到本地，作为本地磁盘访问"),
+          label: t("Disk mount"),
+          hint: t("Mount the remote directory of an SSH asset locally and access it as a local disk"),
           icon: IconDrive,
           onClick: openMount,
         }]),
@@ -197,15 +197,15 @@ export function AppRail({
       ? [
           {
             key: "forward",
-            label: t("端口转发"),
-            hint: t("本地转发、远程转发和 SOCKS5 代理"),
+            label: t("Port forwarding"),
+            hint: t("Local forwarding, remote forwarding and SOCKS5 proxies"),
             icon: IconNetwork,
             onClick: openForward,
           },
           {
             key: "logs",
-            label: t("日志"),
-            hint: t("实时查看日志文件、journalctl 或容器日志"),
+            label: t("Logs"),
+            hint: t("View log files, journalctl or container logs in real time"),
             icon: IconList,
             onClick: openLogs,
           },
@@ -233,13 +233,13 @@ export function AppRail({
   );
 
   const railBottom = [
-    { key: "devices", label: t("设备管理"), hint: t("管理已接入的设备并打开远程终端"), icon: IconMonitor, onClick: actions.openDevices },
-    { key: "audit", label: t("审计日志"), hint: t("查看用户和 AI 的操作记录"), icon: IconShieldCheck, onClick: actions.openAudit },
-    { key: "settings", label: t("设置"), hint: t("外观、快捷键、AI、凭据库与账号同步"), icon: IconSettings, onClick: actions.openSettings },
+    { key: "devices", label: t("Devices"), hint: t("Manage enrolled devices and open remote terminals"), icon: IconMonitor, onClick: actions.openDevices },
+    { key: "audit", label: t("Audit log"), hint: t("View records of user and AI actions"), icon: IconShieldCheck, onClick: actions.openAudit },
+    { key: "settings", label: t("Settings"), hint: t("Appearance, shortcuts, AI, credential vault and account sync"), icon: IconSettings, onClick: actions.openSettings },
   ];
 
   return (
-    <nav className="nx-rail" aria-label={t("主导航")}>
+    <nav className="nx-rail" aria-label={t("Main navigation")}>
       <div className="mb-2 flex items-center justify-center nx-rail-btn" data-tip="NexTerm">
         <Logo size={26} />
       </div>
@@ -258,8 +258,8 @@ export function AppRail({
       ))}
       <button
         className={`nx-rail-btn ${homeOpen ? "is-active" : ""}`}
-        data-tip={needsMe > 0 ? t("所有终端的状态一览（{needsMe} 个需要处理）", { needsMe }) : t("所有终端的状态一览")}
-        aria-label={t("终端总览")}
+        data-tip={needsMe > 0 ? t("Status of all terminals at a glance ({needsMe} need attention)", { needsMe }) : t("Status of all terminals at a glance")}
+        aria-label={t("Terminal overview")}
         aria-pressed={homeOpen}
         onClick={() => {
           if (homeOpen) {
@@ -277,9 +277,9 @@ export function AppRail({
       <button
         className={`nx-rail-btn ${aiConsoleActive ? "is-active" : ""}`}
         data-tip={aiWaiting > 0
-          ? t("多个 AI 助手同时工作，可跨主机操作；{aiWaiting} 项等待你确认或回答", { aiWaiting })
-          : t("多个 AI 助手同时工作，可跨主机操作")}
-        aria-label={t("AI 助手工作区")}
+          ? t("Multiple AI assistants work at the same time, across hosts; {aiWaiting} waiting for your confirmation or answer", { aiWaiting })
+          : t("Multiple AI assistants work at the same time, across hosts")}
+        aria-label={t("AI assistant workspace")}
         aria-current={aiConsoleActive ? "true" : undefined}
         onClick={() => {
           if (overlaySidebars) setOverlayDock(null);
@@ -292,7 +292,7 @@ export function AppRail({
       </button>
       <div className="nx-rail-sep" />
       {globalItems.map(renderItem)}
-      {hostItems.length > 0 && <div className="nx-rail-sep" role="separator" aria-label={t("当前主机")} />}
+      {hostItems.length > 0 && <div className="nx-rail-sep" role="separator" aria-label={t("Current host")} />}
       {hostItems.map(renderItem)}
       <div className="nx-spacer" />
       <div className="nx-rail-sep" />

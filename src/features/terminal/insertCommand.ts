@@ -34,10 +34,10 @@ export function terminalBufferInFront(tabId: string): "normal" | "alternate" | u
 
 function copyAction(command: string) {
   return {
-    label: t("复制命令"),
+    label: t("Copy command"),
     onSelect: () => {
       void copyText(command).catch((cause: unknown) => {
-        useUi.getState().pushToast("error", t("复制失败：{value}", { value: describeError(cause) }));
+        useUi.getState().pushToast("error", t("Copy failed: {value}", { value: describeError(cause) }));
       });
     },
   };
@@ -79,21 +79,21 @@ export async function insertCommandAtPrompt(target: CommandInsertTarget, rawComm
   const pushToast = useUi.getState().pushToast;
   const command = rawCommand.replace(/[\r\n]+$/, "");
   if (!command.trim()) {
-    pushToast("info", t("没有可插入的命令"));
+    pushToast("info", t("No command to insert"));
     return false;
   }
   if (insertRisk(command) !== "none") {
-    pushToast("info", t("命令包含换行或控制字符，未填入终端"), copyAction(command));
+    pushToast("info", t("The command contains line breaks or control characters and was not inserted into the terminal"), copyAction(command));
     return false;
   }
   // A full-screen program (vim, less, a pager or REPL) would take the text as keystrokes, not as a shell command.
   if (bufferProbes.get(target.tabId)?.() === "alternate") {
-    pushToast("info", t("终端里正在运行全屏程序，未填入命令；请退出该程序后再试"), copyAction(command));
+    pushToast("info", t("A full-screen program is running in the terminal, so the command was not typed; exit it and try again"), copyAction(command));
     return false;
   }
   if (target.productionEnvironment !== null) {
     const ok = await ask(
-      t("「{host}」属于生产环境「{environment}」。确定把这条命令填入它的终端吗？（不会自动执行）\n{command}", {
+      t("\"{host}\" belongs to the production environment \"{environment}\". Type this command into its terminal? (It will not run automatically.)\n{command}", {
         host: target.hostLabel,
         environment: target.productionEnvironment,
         command,
@@ -106,7 +106,7 @@ export async function insertCommandAtPrompt(target: CommandInsertTarget, rawComm
     await terminalApi.write(target.tabId, new TextEncoder().encode(command));
     return true;
   } catch (cause) {
-    pushToast("error", t("填入终端失败：{value}", { value: describeError(cause) }));
+    pushToast("error", t("Failed to insert into terminal: {value}", { value: describeError(cause) }));
     return false;
   }
 }

@@ -25,14 +25,14 @@ export type PasteDirResult = { ok: true; value: string } | { ok: false; error: s
 // normalizePasteDir accepts an absolute POSIX directory and returns it without duplicate or trailing slashes and
 // "." segments. Control and format characters and ".." segments are rejected. Empty input means "not configured".
 export function normalizePasteDir(raw: string): PasteDirResult {
-  if (UNSAFE_PATH_CHARS.test(raw)) return { ok: false, error: t("路径不能包含控制字符") };
+  if (UNSAFE_PATH_CHARS.test(raw)) return { ok: false, error: t("The path cannot contain control characters") };
   const value = raw.replace(/^ +| +$/g, "");
   if (!value) return { ok: true, value: "" };
-  if (!value.startsWith("/")) return { ok: false, error: t("路径必须是以 / 开头的绝对路径") };
+  if (!value.startsWith("/")) return { ok: false, error: t("The path must be an absolute path starting with /") };
   const segments: string[] = [];
   for (const segment of value.split("/")) {
     if (segment === "" || segment === ".") continue;
-    if (segment === "..") return { ok: false, error: t("路径不能包含 .. 段") };
+    if (segment === "..") return { ok: false, error: t("The path cannot contain .. segments") };
     segments.push(segment);
   }
   return { ok: true, value: `/${segments.join("/")}` };
@@ -61,11 +61,11 @@ export function validatePasteDirOptions(
   terminalRaw: string,
 ): { ok: true; uploadDir: string; terminalDir: string } | { ok: false; error: string } {
   const upload = normalizePasteDir(uploadRaw);
-  if (!upload.ok) return { ok: false, error: t("粘贴上传目录无效：{error}", { error: upload.error }) };
+  if (!upload.ok) return { ok: false, error: t("Invalid paste upload directory: {error}", { error: upload.error }) };
   const terminal = normalizePasteDir(terminalRaw);
-  if (!terminal.ok) return { ok: false, error: t("终端中的对应路径无效：{error}", { error: terminal.error }) };
+  if (!terminal.ok) return { ok: false, error: t("Invalid matching path in the terminal: {error}", { error: terminal.error }) };
   if (terminal.value && !upload.value) {
-    return { ok: false, error: t("填写终端中的对应路径时，必须同时填写粘贴上传目录") };
+    return { ok: false, error: t("To fill in the matching path in the terminal, you must also set the paste upload directory") };
   }
   return { ok: true, uploadDir: upload.value, terminalDir: terminal.value };
 }
@@ -79,10 +79,10 @@ export function pasteDirSettings(options: Record<string, unknown> | null | undef
   };
   const uploadRaw = read(PASTE_UPLOAD_DIR_KEY);
   const terminalRaw = read(PASTE_TERMINAL_DIR_KEY);
-  if (uploadRaw === null || terminalRaw === null) return { ok: false, error: t("粘贴上传目录必须是字符串") };
+  if (uploadRaw === null || terminalRaw === null) return { ok: false, error: t("The paste upload directory must be a string") };
   const flatRaw = options?.[PASTE_NO_RANDOM_DIR_KEY];
   if (flatRaw !== undefined && flatRaw !== null && typeof flatRaw !== "boolean") {
-    return { ok: false, error: t("不使用随机目录必须是布尔值") };
+    return { ok: false, error: t("No random directory must be a boolean") };
   }
   const flat = flatRaw === true;
   const result = validatePasteDirOptions(uploadRaw, terminalRaw);

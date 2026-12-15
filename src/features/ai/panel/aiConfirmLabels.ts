@@ -5,28 +5,32 @@ import { t, translateMessage } from "../../../i18n";
 export type ConfirmDecision = "allow" | "allow_session" | "allow_persistent" | "deny";
 
 export const CONFIRM_ACTION_LABELS: Record<ConfirmDecision, string> = {
-  allow: t("允许一次"),
-  allow_session: t("本对话允许"),
-  allow_persistent: t("永久允许"),
-  deny: t("拒绝"),
+  allow: t("Allow once"),
+  allow_session: t("Allow for this conversation"),
+  allow_persistent: t("Always allow"),
+  deny: t("Deny"),
 };
 
-export const CONFIRM_ALWAYS_BLOCK_LABEL = t("始终拦截");
+export const CONFIRM_ALWAYS_BLOCK_LABEL = t("Always block");
 
 // The resolution is stored with the interaction, so it stays in the source language; resolutionLabel shows it in the
-// interface language.
+// interface language. Interactions stored before English became the source language hold the Chinese text.
 export const CONFIRM_RESOLUTION: Record<ConfirmDecision, string> = {
-  allow: "已允许一次",
-  allow_session: "本会话已允许此类",
-  allow_persistent: "已永久允许（可随时在授权管理中撤销）",
-  deny: "已拒绝",
+  allow: "Allowed once",
+  allow_session: "This type is allowed for this conversation",
+  allow_persistent: "Always allowed (you can revoke it anytime in authorization management)",
+  deny: "Denied",
 };
 
 const RESOLUTION_LABELS: Record<string, string> = {
-  已允许一次: t("已允许一次"),
-  本会话已允许此类: t("本对话已允许此类"),
-  "已永久允许（可随时在授权管理中撤销）": t("已永久允许（可随时在授权管理中撤销）"),
-  已拒绝: t("已拒绝"),
+  "Allowed once": t("Allowed once"),
+  "This type is allowed for this conversation": t("This type is allowed for this conversation"),
+  "Always allowed (you can revoke it anytime in authorization management)": t("Always allowed (you can revoke it anytime in authorization management)"),
+  Denied: t("Denied"),
+  已允许一次: t("Allowed once"),
+  本会话已允许此类: t("This type is allowed for this conversation"),
+  "已永久允许（可随时在授权管理中撤销）": t("Always allowed (you can revoke it anytime in authorization management)"),
+  已拒绝: t("Denied"),
 };
 
 export function resolutionLabel(resolution: string): string {
@@ -34,19 +38,19 @@ export function resolutionLabel(resolution: string): string {
 }
 
 export const CONFIRM_HELP =
-  t("允许一次：仅本次；本对话允许：本对话不再询问；永久允许：存入授权管理，可撤销。后两者不覆盖高危、无法判断和生产环境的操作。");
+  t("Allow once: this time only. Allow for this conversation: no more asking here. Allow permanently: saved in grant management, revocable. The last two do not cover high-risk, undeterminable or production operations.");
 
 // A tool call the user refused: the badge, the screen reader status and the result body.
 export const TOOL_USER_DENIED = {
-  badge: t("已拒绝"),
-  status: t("你已拒绝"),
-  body: t("已拒绝本次操作，未执行。"),
+  badge: t("Denied"),
+  status: t("You declined"),
+  body: t("This action was denied and not run."),
 } as const;
 
 export function confirmTitle(risk: string | undefined): string {
-  if (risk === "danger") return t("高危操作，需要你确认");
-  if (risk === "unknowable") return t("无法判断影响，需要你确认");
-  return t("需要你确认");
+  if (risk === "danger") return t("High-risk action; needs your confirmation");
+  if (risk === "unknowable") return t("The impact cannot be determined. Your confirmation is required.");
+  return t("Needs your confirmation");
 }
 
 // confirmCommandText is what the approval card shows as the action: the rendered call without the tool name the card
@@ -59,41 +63,41 @@ export function confirmCommandText(tool: string, rendered: string): string {
 export function toolLabel(tool: string): string {
   switch (tool) {
     case "exec_commands":
-      return t("执行命令");
+      return t("Run commands");
     case "write_file":
-      return t("写入文件");
+      return t("Write files");
     case "edit_file":
-      return t("修改文件");
+      return t("Modify files");
     case "send_keys":
-      return t("发送按键");
+      return t("Send keys");
     case "read_screen":
-      return t("读取屏幕");
+      return t("Read screen");
     case "terminal_create":
-      return t("新建终端");
+      return t("New terminal");
     case "docker_exec":
-      return t("容器内执行");
+      return t("Run in container");
     case "docker_control":
-      return t("容器操作");
+      return t("Container actions");
     case "db_query":
-      return t("数据库查询");
+      return t("Database query");
     case "redis_command":
-      return t("Redis 命令");
+      return t("Redis command");
     case "send_reminder":
-      return t("定时提醒");
+      return t("Scheduled reminders");
     case "terminal_subscribe":
-      return t("订阅终端事件");
+      return t("Subscribe to terminal events");
     case "schedule_job":
-      return t("创建定时任务");
+      return t("Create scheduled job");
     case "list_scheduled_jobs":
-      return t("查看定时任务");
+      return t("View scheduled jobs");
     case "cancel_scheduled_job":
-      return t("删除定时任务");
+      return t("Delete scheduled job");
     case "shell_history":
-      return t("读取 shell 历史");
+      return t("Read shell history");
     case "find_files":
-      return t("查找文件");
+      return t("Find files");
     case "grep_files":
-      return t("搜索文件内容");
+      return t("Search file contents");
     default:
       return tool;
   }

@@ -2,23 +2,23 @@ import { WEB } from "../../ipc/env";
 import { useAuth } from "./store";
 import { t } from "../../i18n";
 
-const ALTERNATIVES = t("请改用跳板机或 SOCKS/HTTP 代理，私钥请上传私钥内容或使用凭据库中的私钥");
+const ALTERNATIVES = t("Use a jump host or a SOCKS/HTTP proxy instead. For private keys, upload the key content or use a key from the credential vault.");
 
 // Texts mirror the multi-user server rejections in internal/store/server_ssh_restrict.go and the import-source rejections in
 // internal/app/production (ssh_import_ipc.go, inventory_ipc.go).
 export const SERVER_RESTRICTION_TEXT = {
-  proxyCommand: t("多用户服务端不支持 SSH 选项「代理命令 proxyCommand」：它会在服务器上执行命令。{ALTERNATIVES}", { ALTERNATIVES }),
-  agentSocket: t("多用户服务端不支持 SSH 选项「Agent socket agentSocket」：它会让服务器进程读取服务器上的 SSH Agent。{ALTERNATIVES}", { ALTERNATIVES }),
-  forwardAgent: t("多用户服务端不支持 SSH 选项「转发 Agent forwardAgent」：它会使用服务器上的 SSH Agent。{ALTERNATIVES}", { ALTERNATIVES }),
-  agentAuth: t("多用户服务端不支持 SSH 选项「认证方式 agent」：它会使用服务器进程的 SSH Agent。{ALTERNATIVES}", { ALTERNATIVES }),
-  keyPath: t("多用户服务端不支持 SSH 选项「私钥路径 keyPath」：它会读取服务器上的文件。{ALTERNATIVES}", { ALTERNATIVES }),
-  certPath: t("多用户服务端不支持 SSH 选项「证书路径 certPath」：它会读取服务器上的文件。{ALTERNATIVES}", { ALTERNATIVES }),
-  fileCredential: t("多用户服务端不支持引用服务器文件的私钥凭据（会读取服务器上的文件）。{ALTERNATIVES}", { ALTERNATIVES }),
-  importSshServerPath: t("多用户服务端不支持从服务器路径导入：它会读取服务器上的 SSH 配置和私钥"),
-  importTermius: t("多用户服务端不支持从服务器路径导入：它会读取服务器上的 Termius 数据"),
-  importDockerContext: t("多用户服务端不支持从服务器路径导入：它会读取服务器上的 Docker 上下文"),
-  importKubeconfig: t("多用户服务端不支持从 kubeconfig 导入：它会读取服务器上的 kubeconfig，属于跨账号共享凭据"),
-  local: t("多用户服务端不支持本地终端资产（会在服务器上启动 shell），请改用 SSH 资产或设备"),
+  proxyCommand: t("The multi-user server does not support the SSH option \"Proxy command proxyCommand\": it would run commands on the server. {ALTERNATIVES}", { ALTERNATIVES }),
+  agentSocket: t("The multi-user server does not support the SSH option \"Agent socket agentSocket\": it would make the server process read the SSH agent on the server. {ALTERNATIVES}", { ALTERNATIVES }),
+  forwardAgent: t("The multi-user server does not support the SSH option \"Forward agent forwardAgent\": it would use the SSH agent on the server. {ALTERNATIVES}", { ALTERNATIVES }),
+  agentAuth: t("The multi-user server does not support the SSH option \"Authentication method agent\": it would use the SSH agent of the server process. {ALTERNATIVES}", { ALTERNATIVES }),
+  keyPath: t("The multi-user server does not support the SSH option \"Private key path keyPath\": it would read files on the server. {ALTERNATIVES}", { ALTERNATIVES }),
+  certPath: t("The multi-user server does not support the SSH option \"Certificate path certPath\": it would read files on the server. {ALTERNATIVES}", { ALTERNATIVES }),
+  fileCredential: t("The multi-user server does not support private key credentials that reference server files (it would read files on the server). {ALTERNATIVES}", { ALTERNATIVES }),
+  importSshServerPath: t("The multi-user server does not support importing from a server path: it would read SSH config and private keys on the server"),
+  importTermius: t("The multi-user server does not support importing from a server path: it would read Termius data on the server"),
+  importDockerContext: t("The multi-user server does not support importing from a server path: it would read Docker contexts on the server"),
+  importKubeconfig: t("The multi-user server does not support importing from kubeconfig: it would read the kubeconfig on the server, which shares credentials across accounts"),
+  local: t("The multi-user server does not support local terminal assets (they would start a shell on the server). Use an SSH asset or a device instead"),
 } as const;
 
 export interface ServerAccountRestrictions {

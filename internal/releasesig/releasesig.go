@@ -5,9 +5,9 @@ package releasesig
 import (
 	"crypto/ed25519"
 	"encoding/base64"
-	"fmt"
 	"strings"
 
+	"github.com/Hello-CTF/NexTerm/internal/msg"
 	"golang.org/x/crypto/blake2b"
 )
 
@@ -39,19 +39,19 @@ func ParsePublicKey(encoded string) (PublicKey, error) {
 	encodedKey := text
 	if len(lines) > 1 {
 		if !strings.HasPrefix(lines[0], "untrusted comment:") {
-			return publicKey, fmt.Errorf("公钥缺少 untrusted comment 行")
+			return publicKey, msg.Errorf("The public key is missing the untrusted comment line")
 		}
 		encodedKey = strings.TrimSpace(lines[1])
 	}
 	decoded, err := base64.StdEncoding.DecodeString(encodedKey)
 	if err != nil {
-		return publicKey, fmt.Errorf("公钥 Base64 解码失败: %w", err)
+		return publicKey, msg.Errorf("Failed to decode the public key from Base64: %w", err)
 	}
 	if len(decoded) != 42 {
-		return publicKey, fmt.Errorf("公钥长度为 %d，期望 42", len(decoded))
+		return publicKey, msg.Errorf("The public key length is %d; expected 42", len(decoded))
 	}
 	if string(decoded[:2]) != "Ed" {
-		return publicKey, fmt.Errorf("不支持的公钥算法 %q", decoded[:2])
+		return publicKey, msg.Errorf("Unsupported public key algorithm %q", decoded[:2])
 	}
 	copy(publicKey.keyID[:], decoded[2:10])
 	copy(publicKey.key[:], decoded[10:42])
@@ -62,51 +62,51 @@ func ParsePublicKey(encoded string) (PublicKey, error) {
 func Verify(message, encodedSignature []byte, publicKey PublicKey, expectedTrustedComment string) error {
 	lines := strings.Split(strings.TrimSpace(string(encodedSignature)), "\n")
 	if len(lines) != 4 {
-		return fmt.Errorf("签名应包含 4 行，实际为 %d", len(lines))
+		return msg.Errorf("The signature should have 4 lines but has %d", len(lines))
 	}
 	for index := range lines {
 		lines[index] = strings.TrimSuffix(lines[index], "\r")
 	}
 	if !strings.HasPrefix(lines[0], "untrusted comment:") {
-		return fmt.Errorf("签名缺少 untrusted comment 行")
+		return msg.Errorf("The signature is missing the untrusted comment line")
 	}
 	signature, err := base64.StdEncoding.DecodeString(lines[1])
 	if err != nil {
-		return fmt.Errorf("签名 Base64 解码失败: %w", err)
+		return msg.Errorf("Failed to decode the Base64 signature: %w", err)
 	}
 	if len(signature) != 74 {
-		return fmt.Errorf("签名长度为 %d，期望 74", len(signature))
+		return msg.Errorf("The signature length is %d; expected 74", len(signature))
 	}
 	if string(signature[:2]) != "ED" {
-		return fmt.Errorf("仅支持预哈希 minisign 签名")
+		return msg.Errorf("Only prehashed minisign signatures are supported")
 	}
 	if string(signature[2:10]) != string(publicKey.keyID[:]) {
-		return fmt.Errorf("签名 key ID 与受信公钥不匹配")
+		return msg.Errorf("The signature key ID does not match the trusted public key")
 	}
 	if !strings.HasPrefix(lines[2], trustedCommentPrefix) {
-		return fmt.Errorf("签名缺少 trusted comment 行")
+		return msg.Errorf("The signature is missing the trusted comment line")
 	}
 	globalSignature, err := base64.StdEncoding.DecodeString(lines[3])
 	if err != nil {
-		return fmt.Errorf("全局签名 Base64 解码失败: %w", err)
+		return msg.Errorf("Failed to decode the global signature from Base64: %w", err)
 	}
 	if len(globalSignature) != ed25519.SignatureSize {
-		return fmt.Errorf("全局签名长度为 %d，期望 %d", len(globalSignature), ed25519.SignatureSize)
+		return msg.Errorf("The global signature length is %d; expected %d", len(globalSignature), ed25519.SignatureSize)
 	}
 
 	digest := blake2b.Sum512(message)
 	if !ed25519.Verify(publicKey.key[:], digest[:], signature[10:74]) {
-		return fmt.Errorf("文件签名无效")
+		return msg.Errorf("The file signature is invalid")
 	}
 	trustedComment := lines[2][len(trustedCommentPrefix):]
 	globalMessage := make([]byte, 0, ed25519.SignatureSize+len(trustedComment))
 	globalMessage = append(globalMessage, signature[10:74]...)
 	globalMessage = append(globalMessage, trustedComment...)
 	if !ed25519.Verify(publicKey.key[:], globalMessage, globalSignature) {
-		return fmt.Errorf("可信注释的全局签名无效")
+		return msg.Errorf("The global signature of the trusted comment is invalid")
 	}
 	if trustedComment != expectedTrustedComment {
-		return fmt.Errorf("可信注释 %q 与目标发布 %q 不匹配", trustedComment, expectedTrustedComment)
+		return msg.Errorf("The trusted comment %q does not match the target release %q", trustedComment, expectedTrustedComment)
 	}
 	return nil
 }

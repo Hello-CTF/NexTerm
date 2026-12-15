@@ -29,6 +29,6 @@ export function sharedHelperPeers(devices: readonly FleetDevice[] | null | undef
 export function sharedHelperLabel(peers: readonly FleetDevice[] | undefined): string | null {
   if (!peers || peers.length === 0) return null;
   const local = peers.find((peer) => peer.kind === "local-helper");
-  if (local) return t("与本机终端共用持久终端");
-  return t("与「{name}」共用持久终端", { name: peers[0].name });
+  if (local) return t("Shares the persistent terminal with the local terminal");
+  return t("Shares the persistent terminal with \"{name}\"", { name: peers[0].name });
 }

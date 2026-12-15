@@ -4,6 +4,7 @@ import (
 	"context"
 
 	"github.com/Hello-CTF/NexTerm/internal/ipc"
+	"github.com/Hello-CTF/NexTerm/internal/msg"
 	"github.com/Hello-CTF/NexTerm/internal/store"
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
@@ -43,7 +44,7 @@ func (a *Accounts) SetUserDisabled(ctx context.Context, userID string, disabled 
 		appUser := a.q.AppUser
 		current, err := store.QueryOn(a.db, tx, appUser.WithContext(ctx)).Where(appUser.ID.Eq(userID)).First()
 		if err == gorm.ErrRecordNotFound {
-			return ipc.NewError(ipc.CodeNotFound, "用户不存在")
+			return ipc.NewError(ipc.CodeNotFound, msg.T("The user does not exist"))
 		}
 		if err != nil {
 			return dbError(err)
@@ -62,7 +63,7 @@ func (a *Accounts) SetUserDisabled(ctx context.Context, userID string, disabled 
 			return dbError(err)
 		}
 		if info.RowsAffected == 0 {
-			return ipc.NewError(ipc.CodeNotFound, "用户不存在")
+			return ipc.NewError(ipc.CodeNotFound, msg.T("The user does not exist"))
 		}
 		if !disabled && current.Role == string(RoleSuperadmin) && current.State == string(StateDisabled) {
 			reenabled = &User{Role: RoleSuperadmin, State: next}

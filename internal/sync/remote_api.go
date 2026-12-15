@@ -8,6 +8,7 @@ import (
 	"strconv"
 
 	"github.com/Hello-CTF/NexTerm/internal/ipc"
+	"github.com/Hello-CTF/NexTerm/internal/msg"
 	"github.com/Hello-CTF/NexTerm/internal/vault"
 )
 
@@ -403,7 +404,7 @@ func (c *remoteClient) AdminSetUserState(ctx context.Context, userID, state stri
 	case accountStateResetRequired:
 		action = "reset"
 	default:
-		return ipc.NewError(ipc.CodeBadParam, "不支持的目标账号状态（仅支持 disabled / reset_required）")
+		return ipc.NewError(ipc.CodeBadParam, msg.T("Unsupported target account state (only disabled / reset_required are supported)"))
 	}
 	return c.api(ctx, http.MethodPost, "/admin/users/"+url.PathEscape(userID)+"/"+action, nil, nil)
 }

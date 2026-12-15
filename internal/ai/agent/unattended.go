@@ -2,10 +2,10 @@ package agent
 
 import (
 	"context"
-	"errors"
 
 	"github.com/Hello-CTF/NexTerm/internal/ai/guard"
 	"github.com/Hello-CTF/NexTerm/internal/ai/tools"
+	"github.com/Hello-CTF/NexTerm/internal/msg"
 	"github.com/cloudwego/eino/components/tool"
 )
 
@@ -54,7 +54,7 @@ func withoutTerminalCreate(ctx context.Context, available []tool.BaseTool) ([]to
 			return nil, err
 		}
 		if info == nil {
-			return nil, errors.New("AI 工具返回空描述")
+			return nil, msg.New("AI tool returned an empty description")
 		}
 		if info.Name != "terminal_create" {
 			filtered = append(filtered, candidate)
@@ -71,7 +71,7 @@ func baseToolNames(ctx context.Context, available []tool.BaseTool) ([]string, er
 			return nil, err
 		}
 		if info == nil {
-			return nil, errors.New("AI 工具返回空描述")
+			return nil, msg.New("AI tool returned an empty description")
 		}
 		names = append(names, info.Name)
 	}

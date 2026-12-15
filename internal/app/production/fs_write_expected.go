@@ -9,6 +9,7 @@ import (
 
 	"github.com/Hello-CTF/NexTerm/internal/fs/conditional"
 	"github.com/Hello-CTF/NexTerm/internal/ipc"
+	"github.com/Hello-CTF/NexTerm/internal/msg"
 	"github.com/Hello-CTF/NexTerm/internal/transport/base"
 )
 
@@ -18,7 +19,7 @@ import (
 // the window but cannot close it.
 func writeFileExpected(ctx context.Context, filesystem base.FileSystem, input fsRequest, data []byte) error {
 	if input.ExpectedSize == nil || input.ExpectedSHA256 == "" {
-		return ipc.BadParam(errors.New("条件写入需要同时提供 expectedSize 和 expectedSha256"))
+		return ipc.BadParam(msg.New("A conditional write needs both expectedSize and expectedSha256"))
 	}
 	expected, err := conditional.Existing(*input.ExpectedSize, input.ExpectedSHA256)
 	if err != nil {

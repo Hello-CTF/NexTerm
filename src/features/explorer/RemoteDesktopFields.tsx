@@ -51,7 +51,7 @@ export function RemoteDesktopFields({
   const widthId = useId();
   const heightId = useId();
   const errorId = useId();
-  // Picking "自定义" while the size happens to equal a preset must keep the number inputs on screen.
+  // Picking "Custom" while the size happens to equal a preset must keep the number inputs on screen.
   const preset = RESOLUTION_PRESETS.find((p) => p.width === values.width && p.height === values.height);
   // Sticky: typing a preset's numbers into the inputs must not swap them for the preset mid-edit.
   const [custom, setCustom] = useState(values.resolution === "fixed" && !preset);
@@ -61,19 +61,19 @@ export function RemoteDesktopFields({
       {protocol === "rdp" && (
         <>
           <div className="nx-form-row">
-            <label className="nx-label">{t("域")}</label>
+            <label className="nx-label">{t("Domain")}</label>
             <input
               className="nx-input"
-              aria-label={t("域")}
+              aria-label={t("Domain")}
               value={values.domain}
               onChange={(event) => onChange({ domain: event.target.value })}
-              placeholder={t("可选，如 CORP")}
+              placeholder={t("Optional, such as CORP")}
             />
           </div>
           <div className="nx-form-row">
-            <label className="nx-label">{t("分辨率")}</label>
+            <label className="nx-label">{t("Resolution")}</label>
             <Select
-              ariaLabel={t("分辨率")}
+              ariaLabel={t("Resolution")}
               value={selected}
               onChange={(value) => {
                 if (value === "follow") {
@@ -89,19 +89,19 @@ export function RemoteDesktopFields({
                 }
               }}
               options={[
-                { value: "follow", label: t("跟随窗口") },
+                { value: "follow", label: t("Follow window") },
                 ...RESOLUTION_PRESETS.map((p) => ({ value: `${p.width}x${p.height}`, label: `${p.width} x ${p.height}` })),
-                { value: CUSTOM, label: t("自定义") },
+                { value: CUSTOM, label: t("Custom") },
               ]}
             />
-            <p className="nx-hint mt-0.5">{t("连接时以此大小启动；服务器支持时，会话中也可在工具栏的“分辨率”里临时调整。")}</p>
+            <p className="nx-hint mt-0.5">{t("Starts at this size when connecting. If the server supports it, you can also adjust it temporarily from \"Resolution\" in the toolbar during the session.")}</p>
             {selected === CUSTOM && (
               <div className="mt-1.5 flex items-center gap-2">
                 <input
                   id={widthId}
                   type="number"
                   className="nx-input w-[96px]"
-                  aria-label={t("宽度")}
+                  aria-label={t("Width")}
                   aria-invalid={resolutionError ? true : undefined}
                   aria-describedby={resolutionError ? errorId : undefined}
                   value={values.width}
@@ -115,7 +115,7 @@ export function RemoteDesktopFields({
                   id={heightId}
                   type="number"
                   className="nx-input w-[96px]"
-                  aria-label={t("高度")}
+                  aria-label={t("Height")}
                   aria-invalid={resolutionError ? true : undefined}
                   aria-describedby={resolutionError ? errorId : undefined}
                   value={values.height}
@@ -135,47 +135,47 @@ export function RemoteDesktopFields({
         </>
       )}
       <ToggleRow
-        label={t("每次连接时输入密码")}
-        hint={t("不保存密码。连接时弹出输入框，密码只用于本次连接。")}
+        label={t("Enter the password on every connection")}
+        hint={t("The password is not saved. A prompt appears when connecting, and the password is used only for this connection.")}
         checked={values.promptPassword}
         onChange={(promptPassword) => onChange({ promptPassword })}
       />
       <ToggleRow
-        label={t("启用剪贴板")}
-        hint={protocol === "rdp" ? t("允许在本机与远程桌面之间同步文本、图片和文件；远程复制的文件从工具栏的剪贴板菜单保存到本机。") : t("允许在本机与远程桌面之间同步文本剪贴板。图片和文件无法同步；中文等字符需要服务器支持扩展剪贴板。")}
+        label={t("Enable clipboard")}
+        hint={protocol === "rdp" ? t("Syncs text, images and files between this computer and the remote desktop. Files copied on the remote are saved here from the Clipboard menu in the toolbar.") : t("Lets text on the clipboard move between this computer and the remote desktop. Images and files cannot be synced; Chinese and other non-Latin characters need a server with the extended clipboard.")}
         checked={values.clipboard}
         onChange={(clipboard) => onChange({ clipboard })}
       />
       {values.clipboard && (
         <ToggleRow
-          label={t("自动同步剪贴板")}
-          hint={t("在远程桌面中粘贴时先发送本机剪贴板；远程复制的内容在该标签页位于前台时写入本机剪贴板。关闭后只能从工具栏手动同步。")}
+          label={t("Sync clipboard automatically")}
+          hint={t("When pasting in a remote desktop, the local clipboard is sent first; content copied remotely is written to the local clipboard while this tab is in the foreground. When off, you can only sync manually from the toolbar.")}
           checked={values.clipboardAutoSync}
           onChange={(clipboardAutoSync) => onChange({ clipboardAutoSync })}
         />
       )}
       <ToggleRow
-        label={t("在 Mac 上将 Command 当作 Ctrl")}
-        hint={t("仅在本机为 Mac 时生效：Command 键按 Ctrl 发送，例如 Command+C 在远程执行 Ctrl+C。远程也是 Mac 时请关闭。")}
+        label={t("Treat Command as Ctrl on a Mac")}
+        hint={t("Takes effect only when this machine is a Mac: the Command key is sent as Ctrl, for example Command+C runs Ctrl+C on the remote. Turn this off if the remote is also a Mac.")}
         checked={values.commandAsCtrl}
         onChange={(commandAsCtrl) => onChange({ commandAsCtrl })}
       />
       {protocol === "rdp" && (
         <>
           <ToggleRow
-            label={t("允许旧版 TLS（1.0/1.1）")}
-            hint={t("仅用于无法升级的旧主机，例如未打补丁的 Windows 7 或 Server 2008 R2。")}
+            label={t("Allow legacy TLS (1.0/1.1)")}
+            hint={t("Only for old hosts that cannot be upgraded, such as unpatched Windows 7 or Server 2008 R2.")}
             checked={values.legacyTLS}
             onChange={(legacyTLS) => onChange({ legacyTLS })}
           />
           {values.legacyTLS && (
             <p role="note" className="nx-hint -mt-1 text-amber-300">
-              {t("TLS 1.0/1.1 已不再安全，可能被中间人降级或解密，连接会记入审计日志。请尽快升级主机并关闭此选项。")}
+              {t("TLS 1.0/1.1 is no longer secure and can be downgraded or decrypted by an attacker in the middle; connections are recorded in the audit log. Upgrade the host and turn this option off as soon as possible.")}
             </p>
           )}
           <ToggleRow
-            label={t("H.264 图形编码")}
-            hint={t("由浏览器解码 H.264（通常有硬件加速），画面变化大时更流畅、更省带宽；浏览器不支持时自动改用其他编码。出现花屏、局部画面不更新或彩色文字发虚时请关闭。")}
+            label={t("H.264 graphics")}
+            hint={t("The browser decodes H.264 (usually hardware-accelerated): smoother and lighter on bandwidth when much of the screen changes. A browser without H.264 support falls back to the other codecs. Turn it off if the picture shows artifacts, parts of it stop updating, or colored text looks blurry.")}
             checked={values.h264}
             onChange={(h264) => onChange({ h264 })}
           />
@@ -183,8 +183,8 @@ export function RemoteDesktopFields({
       )}
       {protocol === "vnc" && (
         <ToggleRow
-          label={t("默认只读")}
-          hint={t("连接后先以只读方式查看，不发送键盘和鼠标输入；可在工具栏中随时切换。")}
+          label={t("Read-only by default")}
+          hint={t("After connecting, view in read-only mode first, without sending keyboard or mouse input. You can switch at any time from the toolbar.")}
           checked={values.viewOnly}
           onChange={(viewOnly) => onChange({ viewOnly })}
         />

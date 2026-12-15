@@ -5,7 +5,7 @@ import { t } from "../../../i18n";
 export interface ComposerMoreItem {
   key: string;
   label: string;
-  /** Short badge shown after the label, e.g. 实验性. */
+  /** Short badge shown after the label, e.g. Experimental. */
   badge?: string;
   title: string;
   icon: ReactNode;
@@ -75,8 +75,8 @@ export function ComposerMoreMenu({ items }: { items: ComposerMoreItem[] }) {
         ref={triggerRef}
         type="button"
         className={`nx-cbar-icon ${open ? "is-open" : ""}`}
-        title={t("更多")}
-        aria-label={t("更多")}
+        title={t("More")}
+        aria-label={t("More")}
         aria-haspopup="menu"
         aria-expanded={open}
         onClick={() => setOpen((v) => !v)}
@@ -86,7 +86,7 @@ export function ComposerMoreMenu({ items }: { items: ComposerMoreItem[] }) {
       {open && (
         <div
           role="menu"
-          aria-label={t("更多操作")}
+          aria-label={t("More actions")}
           tabIndex={-1}
           className="absolute bottom-full right-0 z-[80] mb-1 w-60 max-w-[calc(100vw-1.5rem)] rounded-md border border-neutral-700 bg-neutral-900 p-1 shadow-lg outline-none"
           onKeyDown={onMenuKeyDown}

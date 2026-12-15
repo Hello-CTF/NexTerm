@@ -2,7 +2,7 @@ package update
 
 import (
 	"errors"
-	"fmt"
+	"github.com/Hello-CTF/NexTerm/internal/msg"
 	"os"
 	"path/filepath"
 	"strings"
@@ -40,10 +40,10 @@ func installWindowsPayload(executable string, install func() error) error {
 	}
 	info, err := os.Lstat(executable)
 	if err != nil {
-		return rollback(fmt.Errorf("安装完成后文件不可用 %s: %w", executable, err))
+		return rollback(msg.Errorf("File unavailable after installation %s: %w", executable, err))
 	}
 	if !info.Mode().IsRegular() {
-		return rollback(fmt.Errorf("安装完成后文件类型无效 %s", executable))
+		return rollback(msg.Errorf("Invalid file type after installation %s", executable))
 	}
 	// Best effort only: a loaded Windows image cannot be deleted until it is
 	// unmapped; sweepWindowsBackups removes it on a later install.

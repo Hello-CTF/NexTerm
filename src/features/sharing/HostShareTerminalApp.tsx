@@ -23,24 +23,24 @@ interface ErrorCopy {
 }
 
 const CONNECT_FAILED: ErrorCopy = {
-  title: t("无法连接共享终端"),
-  detail: t("分享可能已过期或已撤销，也可能是设备离线或登录状态已失效。请稍后重试。"),
+  title: t("Cannot connect to the shared terminal"),
+  detail: t("The share may have expired or been revoked, or the device may be offline or the sign-in may have expired. Try again later."),
   retryable: true,
 };
 
 function errorCopy(failure: HostShareFailure): ErrorCopy {
   switch (failure.code) {
     case "expired":
-      return { title: t("主机分享已过期"), detail: t("请让分享者重新发起分享。"), retryable: false };
+      return { title: t("Host sharing has expired"), detail: t("Ask the sharer to start sharing again."), retryable: false };
     case "forbidden":
     case "not_found":
-      return { title: t("主机分享不可用"), detail: failure.message || t("分享已撤销，或当前账号没有访问权限。"), retryable: false };
+      return { title: t("Host sharing is unavailable"), detail: failure.message || t("The share was revoked, or the current account has no access."), retryable: false };
     case "disconnected":
-      return { title: t("共享终端连接已断开"), detail: failure.message || t("设备可能离线，请恢复连接后重试。"), retryable: true };
+      return { title: t("The shared terminal connection was lost"), detail: failure.message || t("The device may be offline. Restore the connection and try again."), retryable: true };
     case "read_only":
-      return { title: t("此分享为只读"), detail: failure.message || t("输入已被禁用，仅可查看输出。"), retryable: false };
+      return { title: t("This share is read-only"), detail: failure.message || t("Input is disabled. You can only view the output."), retryable: false };
     default:
-      return { title: t("共享终端暂时不可用"), detail: failure.message || t("请稍后重试。"), retryable: false };
+      return { title: t("The shared terminal is temporarily unavailable"), detail: failure.message || t("Try again later."), retryable: false };
   }
 }
 
@@ -91,7 +91,7 @@ export function HostShareTerminalApp({ deviceId, deviceName, ownerUsername, onCl
     } catch (error) {
       setPhase({
         kind: "error",
-        title: t("无法连接共享终端"),
+        title: t("Cannot connect to the shared terminal"),
         detail: describeError(error),
         retryable: true,
       });
@@ -122,40 +122,40 @@ export function HostShareTerminalApp({ deviceId, deviceName, ownerUsername, onCl
   const writable = phase.kind === "live" && phase.ready.permission === "read_write";
 
   return (
-    <div className="nx-fullscreen-safe-bottom fixed inset-0 z-50 flex flex-col bg-[#101217] text-neutral-200" role="dialog" aria-modal="true" aria-label={t("主机分享")}>
+    <div className="nx-fullscreen-safe-bottom fixed inset-0 z-50 flex flex-col bg-[#101217] text-neutral-200" role="dialog" aria-modal="true" aria-label={t("Host sharing")}>
       <header className="flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-neutral-800 px-3 py-2">
-        <span className="min-w-0 truncate text-sm font-medium text-neutral-100">{t("主机分享 · {deviceName}", { deviceName })}</span>
-        <span className="nx-hint text-xs">{t("来自 {ownerUsername}", { ownerUsername })}</span>
+        <span className="min-w-0 truncate text-sm font-medium text-neutral-100">{t("Host sharing · {deviceName}", { deviceName })}</span>
+        <span className="nx-hint text-xs">{t("From {ownerUsername}", { ownerUsername })}</span>
         {phase.kind === "live" && (
-          <span className={`nx-badge shrink-0 ${writable ? "nx-badge-green" : ""}`}>{writable ? t("可读写") : t("只读")}</span>
+          <span className={`nx-badge shrink-0 ${writable ? "nx-badge-green" : ""}`}>{writable ? t("Read and write") : t("Read-only")}</span>
         )}
         <div className="nx-spacer" />
-        <button type="button" className="nx-btn nx-btn-outline nx-btn-sm shrink-0" onClick={onClose}>{t("关闭")}</button>
+        <button type="button" className="nx-btn nx-btn-outline nx-btn-sm shrink-0" onClick={onClose}>{t("Close")}</button>
       </header>
       <main className="relative min-h-0 flex-1">
         <PublicShareTerminal onInput={handleInput} onHandle={handleTerminal} readOnly={!writable} />
         {phase.kind !== "live" && (
           <div className="absolute inset-0 flex items-center justify-center bg-[#101217]/95 p-4">
             <div className="w-full max-w-sm text-center">
-              {phase.kind === "connecting" && <p className="text-sm text-neutral-400">{t("正在连接共享终端…")}</p>}
+              {phase.kind === "connecting" && <p className="text-sm text-neutral-400">{t("Connecting to shared terminal…")}</p>}
               {phase.kind === "error" && (
                 <>
                   <p className="text-base font-medium text-neutral-100">{phase.title}</p>
                   <p className="mt-2 text-sm text-neutral-400">{phase.detail}</p>
-                  {phase.retryable && <button type="button" className="nx-btn nx-btn-primary mt-4" onClick={retry}>{t("重新连接")}</button>}
+                  {phase.retryable && <button type="button" className="nx-btn nx-btn-primary mt-4" onClick={retry}>{t("Reconnect")}</button>}
                 </>
               )}
               {phase.kind === "ended" && (
                 <>
-                  <p className="text-base font-medium text-neutral-100">{t("分享的终端已结束")}</p>
-                  <p className="mt-2 text-sm text-neutral-400">{t("终端已关闭。需要继续使用时，可以重新打开。")}</p>
+                  <p className="text-base font-medium text-neutral-100">{t("The shared terminal has ended")}</p>
+                  <p className="mt-2 text-sm text-neutral-400">{t("The terminal is closed. You can reopen it when you need it again.")}</p>
                 </>
               )}
               {phase.kind === "disconnected" && (
                 <>
-                  <p className="text-base font-medium text-neutral-100">{t("连接已断开")}</p>
-                  <p className="mt-2 text-sm text-neutral-400">{t("网络波动、设备离线或账号状态变化导致连接中断。")}</p>
-                  <button type="button" className="nx-btn nx-btn-primary mt-4" onClick={retry}>{t("重新连接")}</button>
+                  <p className="text-base font-medium text-neutral-100">{t("Disconnected")}</p>
+                  <p className="mt-2 text-sm text-neutral-400">{t("The connection was interrupted by network fluctuation, the device going offline, or a change in account status.")}</p>
+                  <button type="button" className="nx-btn nx-btn-primary mt-4" onClick={retry}>{t("Reconnect")}</button>
                 </>
               )}
             </div>

@@ -10,7 +10,7 @@ export function copyTextWithToast(text: string, success?: string): Promise<boole
       return true;
     },
     () => {
-      useUi.getState().pushToast("error", t("复制失败，请重试"));
+      useUi.getState().pushToast("error", t("Copy failed. Try again."));
       return false;
     },
   );

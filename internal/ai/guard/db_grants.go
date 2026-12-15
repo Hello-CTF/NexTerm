@@ -2,17 +2,17 @@ package guard
 
 import (
 	"context"
-	"errors"
 	"strings"
 	"sync"
 
 	"github.com/Hello-CTF/NexTerm/internal/ai/owner"
+	"github.com/Hello-CTF/NexTerm/internal/msg"
 )
 
 // ErrConnAssetNotFound rejects database connection IDs that do not resolve to an
 // asset bound by the requesting owner; the error deliberately does not reveal
 // whether the connection exists under another owner.
-var ErrConnAssetNotFound = errors.New("数据库连接未绑定到当前身份的资产")
+var ErrConnAssetNotFound = msg.New("The database connection is not bound to an asset of the current identity")
 
 // connAssetRegistry maps AI database connection IDs to the asset whose tunnel
 // carries them, scoped per owner: a connection bound by one owner never
@@ -33,10 +33,10 @@ func (r *connAssetRegistry) bind(ctx context.Context, connID, assetID string) er
 	connID = strings.TrimSpace(connID)
 	assetID = strings.TrimSpace(assetID)
 	if connID == "" {
-		return errors.New("数据库连接绑定缺少连接 ID")
+		return msg.New("The database connection binding is missing a connection ID")
 	}
 	if assetID == "" {
-		return errors.New("数据库连接绑定缺少资产 ID")
+		return msg.New("The database connection binding is missing an asset ID")
 	}
 	ownerID, err := owner.ID(ctx, r.shared)
 	if err != nil {

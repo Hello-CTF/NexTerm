@@ -10,19 +10,20 @@ import (
 	"github.com/Hello-CTF/NexTerm/internal/ai/agent"
 	"github.com/Hello-CTF/NexTerm/internal/ai/guard"
 	"github.com/Hello-CTF/NexTerm/internal/ai/tools"
+	"github.com/Hello-CTF/NexTerm/internal/msg"
 	"github.com/cloudwego/eino/adk"
 )
 
 var (
-	ErrNotFound        = errors.New("接管任务不存在或已结束")
-	ErrStaleOwnership  = errors.New("接管令牌已过期")
-	ErrOwnershipActive = errors.New("当前接管已有活动任务")
-	ErrWriteDisabled   = errors.New("本次接管禁止终端写入")
-	ErrResumeMismatch  = errors.New("接管恢复范围与终端当前资产不一致")
-	ErrPauseInProgress = errors.New("接管仍在暂停中，AI 完成当前步骤后才能继续")
-	errRunPaused       = errors.New("接管等待用户确认")
-	errRunUserPaused   = errors.New("接管已被用户暂停")
-	errPauseEscalated  = errors.New("接管暂停超时升级")
+	ErrNotFound        = msg.New("The takeover task does not exist or has ended")
+	ErrStaleOwnership  = msg.New("The takeover token has expired")
+	ErrOwnershipActive = msg.New("The current takeover already has an active task")
+	ErrWriteDisabled   = msg.New("Terminal writes are not allowed during this take-over")
+	ErrResumeMismatch  = msg.New("The takeover resume scope does not match the terminal's current asset")
+	ErrPauseInProgress = msg.New("The takeover is still pausing; you can continue once the AI finishes its current step")
+	errRunPaused       = msg.New("The takeover is waiting for user confirmation")
+	errRunUserPaused   = msg.New("The takeover was paused by the user")
+	errPauseEscalated  = msg.New("The takeover pause timed out and was escalated")
 )
 
 // Takeover phases reported to the frontend by pause and status.

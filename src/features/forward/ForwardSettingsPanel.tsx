@@ -14,8 +14,8 @@ import {
 import { t } from "../../i18n";
 
 const PORT_DISCOVERY_OPTIONS: { value: TerminalPortDiscovery; label: string }[] = [
-  { value: "off", label: t("关闭") },
-  { value: "on", label: t("开启") },
+  { value: "off", label: t("Close") },
+  { value: "on", label: t("Turn on") },
 ];
 
 // PortDiscoverySetting is the account preference that offers a one-click forward for ports a connected host starts
@@ -25,10 +25,10 @@ export function PortDiscoverySetting() {
   return (
     <div data-setting="terminal-port-discovery">
       <div className="nx-setting-label mb-1.5 flex items-center gap-2">
-        {t("端口发现")}
+        {t("Port discovery")}
         <SyncScopeBadge scope="sync" />
       </div>
-      <div className="nx-segment" role="group" aria-label={t("端口发现")}>
+      <div className="nx-segment" role="group" aria-label={t("Port discovery")}>
         {PORT_DISCOVERY_OPTIONS.map((option) => (
           <button
             key={option.value}
@@ -41,7 +41,7 @@ export function PortDiscoverySetting() {
           </button>
         ))}
       </div>
-      <p className="nx-hint mt-1.5">{t("每 10 秒在远端运行 ss/netstat（会留在审计记录中），发现新端口后提示一键转发。")}</p>
+      <p className="nx-hint mt-1.5">{t("Runs ss/netstat on the remote side every 10 seconds (this is kept in audit records) and offers one-click forwarding when new ports appear.")}</p>
     </div>
   );
 }
@@ -185,16 +185,16 @@ export function ForwardSettingsPanel() {
   };
 
   return (
-    <section aria-label={t("转发设置")} className="flex flex-col gap-3 text-[12px]">
+    <section aria-label={t("Forwarding settings")} className="flex flex-col gap-3 text-[12px]">
       <div>
-        <div className="mb-1 font-medium text-neutral-200">{t("自动启动规则")}</div>
+        <div className="mb-1 font-medium text-neutral-200">{t("Auto-start rules")}</div>
         <div className="nx-hint mb-2">
-          {t("仅本地固定端口转发，只监听 127.0.0.1，不会对外暴露；SOCKS5、远程转发和公共监听不支持自动启动。")}
+          {t("Local fixed-port forwards only; they listen on 127.0.0.1 only and are not exposed externally. SOCKS5, remote forwards and public listeners do not support auto-start.")}
         </div>
         {rules === null ? (
-          <div role="status" className="text-[11px] text-neutral-500">{t("正在加载…")}</div>
+          <div role="status" className="text-[11px] text-neutral-500">{t("Loading…")}</div>
         ) : rules.length === 0 ? (
-          <div className="text-[11px] text-neutral-500">{t("暂无保存的转发规则")}</div>
+          <div className="text-[11px] text-neutral-500">{t("No saved forwarding rules")}</div>
         ) : (
           <div className="flex flex-col gap-1.5">
             {rules.map((rule) => (
@@ -213,15 +213,15 @@ export function ForwardSettingsPanel() {
                     type="button"
                     role="switch"
                     aria-checked={rule.autoStart}
-                    aria-label={t("自动启动 {name}", { name: rule.name })}
+                    aria-label={t("Auto-start {name}", { name: rule.name })}
                     className="nx-btn nx-btn-ghost nx-btn-xs"
                     disabled={busy !== null}
                     onClick={() => void toggleAutoStart(rule, !rule.autoStart)}
                   >
-                    {rule.autoStart ? t("已开启") : t("已关闭")}
+                    {rule.autoStart ? t("On") : t("Off")}
                   </button>
                 ) : (
-                  <span className="text-[11px] text-neutral-500">{t("仅本地 127.0.0.1 规则支持自动启动")}</span>
+                  <span className="text-[11px] text-neutral-500">{t("Only local 127.0.0.1 rules support auto-start")}</span>
                 )}
               </div>
             ))}
@@ -230,25 +230,25 @@ export function ForwardSettingsPanel() {
       </div>
 
       <div>
-        <div className="mb-1 font-medium text-neutral-200">{t("启动恢复")}</div>
+        <div className="mb-1 font-medium text-neutral-200">{t("Restore on startup")}</div>
         <div className="mb-2 flex items-center gap-2">
           <button
             type="button"
             role="switch"
             aria-checked={recovery?.enabled ?? false}
-            aria-label={t("启动时自动恢复转发")}
+            aria-label={t("Restore forwarding automatically on startup")}
             className="nx-btn nx-btn-ghost nx-btn-xs"
             disabled={busy !== null || recovery === null}
             onClick={() => void toggleRecovery(!(recovery?.enabled ?? false))}
           >
-            {recovery?.enabled ? t("已开启") : t("已关闭")}
+            {recovery?.enabled ? t("On") : t("Off")}
           </button>
-          <span className="text-[11px] text-neutral-500">{t("默认关闭")}</span>
+          <span className="text-[11px] text-neutral-500">{t("Off by default")}</span>
         </div>
         <ul className="nx-hint list-inside list-disc space-y-0.5">
-          <li>{t("仅恢复标记为自动启动的规则")}</li>
-          <li>{t("最多同时连接 {value} 台主机", { value: recovery?.maxConcurrentConnections ?? DEFAULT_FORWARD_RECOVERY_SETTINGS.maxConcurrentConnections })}</li>
-          <li>{t("自动跳过生产环境资产")}</li>
+          <li>{t("Restore only the rules marked to start automatically")}</li>
+          <li>{t("Connect to at most {value} hosts at a time", { value: recovery?.maxConcurrentConnections ?? DEFAULT_FORWARD_RECOVERY_SETTINGS.maxConcurrentConnections })}</li>
+          <li>{t("Skip production environment assets automatically")}</li>
         </ul>
         {recovery?.enabled && (
           <button
@@ -257,14 +257,14 @@ export function ForwardSettingsPanel() {
             disabled={busy !== null}
             onClick={() => void recoverNow()}
           >
-            {t("立即恢复")}
+            {t("Restore now")}
           </button>
         )}
       </div>
 
       {skipped.length > 0 && (
         <div role="status" className="text-[11px] text-amber-300">
-          {t("已跳过 {count} 个：{items}", {
+          {t("Skipped {count}: {items}", {
             count: skipped.length,
             items: skipped.map((skip) => `${skippedLabel(skip.assetId)} — ${skip.reason}`).join("；"),
           })}

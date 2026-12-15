@@ -10,6 +10,7 @@ import (
 	"io"
 
 	"github.com/Hello-CTF/NexTerm/internal/ipc"
+	"github.com/Hello-CTF/NexTerm/internal/msg"
 	"github.com/Hello-CTF/NexTerm/internal/store"
 )
 
@@ -48,41 +49,41 @@ func objectAAD(id, kind string) []byte {
 
 func sealObject(dek, plaintext []byte, id, kind string) ([]byte, error) {
 	if len(dek) != 32 {
-		return nil, ipc.NewError(ipc.CodeCrypto, "加密错误: 数据密钥长度不合法")
+		return nil, ipc.NewError(ipc.CodeCrypto, msg.T("Encryption error: invalid data key length"))
 	}
 	block, err := aes.NewCipher(dek)
 	if err != nil {
-		return nil, ipc.WrapError(ipc.CodeCrypto, "加密错误: "+err.Error(), err)
+		return nil, ipc.WrapError(ipc.CodeCrypto, msg.T("Encryption error: ")+err.Error(), err)
 	}
 	aead, err := cipher.NewGCM(block)
 	if err != nil {
-		return nil, ipc.WrapError(ipc.CodeCrypto, "加密错误: "+err.Error(), err)
+		return nil, ipc.WrapError(ipc.CodeCrypto, msg.T("Encryption error: ")+err.Error(), err)
 	}
 	nonce := make([]byte, objectNonceSize)
 	if _, err := io.ReadFull(rand.Reader, nonce); err != nil {
-		return nil, ipc.WrapError(ipc.CodeCrypto, "加密错误: 随机数生成失败", err)
+		return nil, ipc.WrapError(ipc.CodeCrypto, msg.T("Encryption error: failed to generate random numbers"), err)
 	}
 	return aead.Seal(nonce, nonce, plaintext, objectAAD(id, kind)), nil
 }
 
 func openObject(dek, blob []byte, id, kind string) ([]byte, error) {
 	if len(dek) != 32 {
-		return nil, ipc.NewError(ipc.CodeCrypto, "加密错误: 数据密钥长度不合法")
+		return nil, ipc.NewError(ipc.CodeCrypto, msg.T("Encryption error: invalid data key length"))
 	}
 	if len(blob) <= objectNonceSize {
-		return nil, ipc.NewError(ipc.CodeDecrypt, "凭据解密失败: 同步对象长度不合法")
+		return nil, ipc.NewError(ipc.CodeDecrypt, msg.T("Credential decryption failed: invalid sync object length"))
 	}
 	block, err := aes.NewCipher(dek)
 	if err != nil {
-		return nil, ipc.WrapError(ipc.CodeCrypto, "加密错误: "+err.Error(), err)
+		return nil, ipc.WrapError(ipc.CodeCrypto, msg.T("Encryption error: ")+err.Error(), err)
 	}
 	aead, err := cipher.NewGCM(block)
 	if err != nil {
-		return nil, ipc.WrapError(ipc.CodeCrypto, "加密错误: "+err.Error(), err)
+		return nil, ipc.WrapError(ipc.CodeCrypto, msg.T("Encryption error: ")+err.Error(), err)
 	}
 	plaintext, err := aead.Open(nil, blob[:objectNonceSize], blob[objectNonceSize:], objectAAD(id, kind))
 	if err != nil {
-		return nil, ipc.WrapError(ipc.CodeDecrypt, "凭据解密失败（密钥不匹配或数据损坏）", err)
+		return nil, ipc.WrapError(ipc.CodeDecrypt, msg.T("Credential decryption failed (key mismatch or corrupted data)"), err)
 	}
 	return plaintext, nil
 }
@@ -116,7 +117,7 @@ func tryOpenObject(dek, blob []byte, id string) (string, []byte, error) {
 		}
 		return KindTranscript, plaintext, nil
 	}
-	return "", nil, ipc.NewError(ipc.CodeDecrypt, "凭据解密失败（密钥不匹配或数据损坏）")
+	return "", nil, ipc.NewError(ipc.CodeDecrypt, msg.T("Credential decryption failed (key mismatch or corrupted data)"))
 }
 
 type groupObject struct {
@@ -356,7 +357,7 @@ func (p *preferenceObject) payloadID() string    { return p.ID }
 func marshalObject(payload any) ([]byte, error) {
 	encoded, err := json.Marshal(payload)
 	if err != nil {
-		return nil, ipc.WrapError(ipc.CodeInternal, "无法编码同步对象", err)
+		return nil, ipc.WrapError(ipc.CodeInternal, msg.T("Unable to encode the sync object"), err)
 	}
 	return encoded, nil
 }

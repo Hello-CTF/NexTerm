@@ -32,18 +32,18 @@ function parse(url: string): URL | null {
 
 export function planEmbed(rawUrl: string, env: EmbedEnv): EmbedPlan {
   const plan = planTerminalLink(rawUrl);
-  if (plan.kind !== "external") return { kind: "blocked", reason: t("只能打开 http 或 https 链接") };
+  if (plan.kind !== "external") return { kind: "blocked", reason: t("Only http or https links can be opened") };
   const parsed = parse(plan.url);
   if (!parsed || (parsed.protocol !== "http:" && parsed.protocol !== "https:")) {
-    return { kind: "blocked", reason: t("只能打开 http 或 https 链接") };
+    return { kind: "blocked", reason: t("Only http or https links can be opened") };
   }
-  if (parsed.origin === env.appOrigin) return { kind: "blocked", reason: t("不能在应用内嵌入 NexTerm 自身的页面") };
+  if (parsed.origin === env.appOrigin) return { kind: "blocked", reason: t("NexTerm's own pages cannot be embedded in the app") };
   if (isWailsAssetHost(parsed.hostname)) {
-    return { kind: "blocked", reason: t("不能在应用内嵌入 NexTerm 自身的页面") };
+    return { kind: "blocked", reason: t("NexTerm's own pages cannot be embedded in the app") };
   }
-  if (env.mobile) return { kind: "external", url: plan.url, reason: t("移动端不支持应用内打开") };
+  if (env.mobile) return { kind: "external", url: plan.url, reason: t("Opening in the app is not supported on mobile") };
   if (env.web && parsed.protocol === "http:") {
-    return { kind: "external", url: plan.url, reason: t("浏览器模式只能嵌入 https 页面") };
+    return { kind: "external", url: plan.url, reason: t("In browser mode, only https pages can be embedded") };
   }
   return { kind: "embed", url: plan.url };
 }

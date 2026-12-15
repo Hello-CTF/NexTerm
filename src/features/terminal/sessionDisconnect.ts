@@ -40,16 +40,16 @@ export async function disconnectSessionWithConfirm(
   const n = await runningTerminalCount(sessionId);
   const ok = await ask(
     n > 0
-      ? tr("断开「{sessionName}」？\n\n{n} 个终端正在运行。断开后，临时终端的进程将终止且无法恢复；持久终端会保留在「后台会话」，可稍后接管", { sessionName, n })
-      : tr("断开「{sessionName}」？", { sessionName }),
-    { title: tr("断开连接"), kind: "warning" },
+      ? tr("Disconnect \"{sessionName}\"?\n\n{n} terminals are running. After disconnecting, processes in temporary terminals will be terminated and cannot be recovered. Persistent terminals will stay in \"Background sessions\" and can be taken over later.", { sessionName, n })
+      : tr("Disconnect \"{sessionName}\"?", { sessionName }),
+    { title: tr("Disconnect"), kind: "warning" },
   );
   if (!ok) return;
   const { pushToast } = useUi.getState();
   try {
     await sessionApi.disconnect(sessionId);
-    pushToast("info", tr("已断开连接"));
+    pushToast("info", tr("Disconnected"));
   } catch (e) {
-    pushToast("error", tr("断开失败：{value}", { value: describeError(e) }));
+    pushToast("error", tr("Failed to disconnect: {value}", { value: describeError(e) }));
   }
 }

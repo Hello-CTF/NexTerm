@@ -55,7 +55,7 @@ export class PreambleChannel {
     socket.addEventListener("message", (event) => this.deliver("message", event));
     socket.addEventListener("error", (event) => this.deliver("error", event));
     socket.addEventListener("close", (event) => {
-      this.ended = new Error(t("连接已关闭"));
+      this.ended = new Error(t("Connection closed"));
       for (const waiter of this.readyWaiters.splice(0)) waiter.reject(this.ended);
       this.deliver("close", event);
     });
@@ -203,7 +203,7 @@ export function setStreamFactory(factory: ((name: string) => unknown) | null): v
 }
 
 function lazyStream(): object {
-  if (!streamFactory) throw new Error(t("远程桌面传输尚未就绪"));
+  if (!streamFactory) throw new Error(t("The remote desktop transport is not ready yet"));
   return streamFactory(REMOTE_DESKTOP_STREAM) as object;
 }
 

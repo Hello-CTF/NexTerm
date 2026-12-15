@@ -12,6 +12,7 @@ import (
 	"github.com/Hello-CTF/NexTerm/internal/ai/provider"
 	"github.com/Hello-CTF/NexTerm/internal/ids"
 	"github.com/Hello-CTF/NexTerm/internal/ipc"
+	"github.com/Hello-CTF/NexTerm/internal/msg"
 	"github.com/Hello-CTF/NexTerm/internal/store"
 )
 
@@ -154,7 +155,7 @@ func registerAICommandsGuarded(dispatcher *ipc.Dispatcher, manager *profiles.Man
 				}
 				title := input.Title
 				if title == "" {
-					title = "新对话"
+					title = msg.T("New conversation")
 				}
 				row, err := database.ConvCreate(ctx, title, map[string]any{"scope": scopeValue})
 				return productionConversation(row), err
@@ -328,7 +329,7 @@ func resolveMaskedProfileKey(ctx context.Context, manager *profiles.Manager, dat
 	// The stored key may only be sent to the endpoint it was saved for; otherwise a caller could
 	// exfiltrate it by pairing the masked placeholder with an arbitrary baseUrl.
 	if normalizeBaseURL(baseURL) != normalizeBaseURL(stored.BaseURL) {
-		return "", ipc.WrapError(ipc.CodeBadParam, "接口地址与已保存的配置不同；如需改用其他地址，请重新输入 API Key", profiles.ErrProfileKeyUnavailable)
+		return "", ipc.WrapError(ipc.CodeBadParam, msg.T("The endpoint differs from the saved profile; re-enter the API key to use a different endpoint"), profiles.ErrProfileKeyUnavailable)
 	}
 	return resolveStoredProfileKey(ctx, database, stored.APIKey)
 }
@@ -353,7 +354,7 @@ func resolveStoredProfileKey(ctx context.Context, database *store.Store, stored 
 		return plaintext, nil
 	}
 	if _, err := protector.EncryptSecret(ctx, stored); err != nil {
-		return "", ipc.NewError(ipc.CodeVaultLocked, "凭据库已锁定，请先解锁")
+		return "", ipc.NewError(ipc.CodeVaultLocked, msg.T("The credential vault is locked; unlock it first"))
 	}
 	return stored, nil
 }

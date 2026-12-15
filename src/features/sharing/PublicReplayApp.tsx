@@ -20,19 +20,19 @@ type ReplayPhase =
 function failureCopy(failure: ReplayFailure): { title: string; detail: string } {
   switch (failure) {
     case "missing_key":
-      return { title: t("回放链接不完整"), detail: t("链接缺少解密密钥（# 之后的部分），请向分享者索取完整链接。") };
+      return { title: t("Incomplete replay link"), detail: t("The link is missing its decryption key (the part after #). Ask the sharer for the complete link.") };
     case "insecure":
-      return { title: t("当前连接不安全"), detail: t("浏览器只在 HTTPS 页面上提供解密功能，请通过 HTTPS 打开该链接。") };
+      return { title: t("Insecure connection"), detail: t("Browsers only provide decryption on HTTPS pages. Open this link over HTTPS.") };
     case "bad_key":
-      return { title: t("无法解密回放"), detail: t("链接中的密钥不正确或内容已损坏，请核对链接是否完整。") };
+      return { title: t("Could not decrypt the replay"), detail: t("The key in the link is wrong or the content is damaged. Check that the link is complete.") };
     case "invalid":
-      return { title: t("回放链接已失效"), detail: t("链接无效、已过期或已被撤销，请让分享者重新生成链接。") };
+      return { title: t("Replay link no longer works"), detail: t("The link is invalid, expired or revoked. Ask the sharer for a new link.") };
     case "rate_limited":
-      return { title: t("尝试过于频繁，请稍后再试"), detail: t("请稍后刷新页面重试。") };
+      return { title: t("Too many attempts, please try again later"), detail: t("Refresh the page and try again later.") };
     case "too_large":
-      return { title: t("回放内容过大"), detail: t("回放解压后超过浏览器可处理的上限。") };
+      return { title: t("Replay too large"), detail: t("The decompressed replay exceeds what the browser can handle.") };
     default:
-      return { title: t("无法加载回放"), detail: t("网络异常或服务器暂不可用，请稍后刷新页面重试。") };
+      return { title: t("Could not load the replay"), detail: t("Network error or the server is unavailable. Refresh the page later to try again.") };
   }
 }
 
@@ -102,18 +102,18 @@ export function PublicReplayApp({ token }: { token: string }) {
   return (
     <div className="flex h-dvh w-full flex-col overflow-hidden bg-[#101217] text-neutral-200" data-testid="public-replay">
       <header className="flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-neutral-800 px-3 py-2">
-        <span className="text-sm font-medium text-neutral-100">{t("NexTerm 回放")}</span>
+        <span className="text-sm font-medium text-neutral-100">{t("NexTerm Replay")}</span>
         {heading && <span className="min-w-0 max-w-full truncate text-xs text-neutral-300">{heading}</span>}
         {meta && (
           <span className="text-xs text-neutral-500">
             {formatTranscriptTime(meta.startedAt)} · {formatTranscriptDuration(meta.startedAt, meta.endedAt ?? null)}
           </span>
         )}
-        <span className="ml-auto text-xs text-neutral-500">{t("只读回放，不含键盘输入")}</span>
+        <span className="ml-auto text-xs text-neutral-500">{t("Read-only replay, keyboard input not included")}</span>
       </header>
       {phase.kind === "loading" && (
         <div className="flex flex-1 items-center justify-center text-sm text-neutral-400" role="status">
-          {t("加载回放数据…")}
+          {t("Loading replay data...")}
         </div>
       )}
       {phase.kind === "error" && (

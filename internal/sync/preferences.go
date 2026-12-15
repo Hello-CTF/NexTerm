@@ -13,6 +13,7 @@ import (
 	"github.com/Hello-CTF/NexTerm/internal/account"
 	"github.com/Hello-CTF/NexTerm/internal/ai/guard"
 	"github.com/Hello-CTF/NexTerm/internal/ipc"
+	"github.com/Hello-CTF/NexTerm/internal/msg"
 	"github.com/Hello-CTF/NexTerm/internal/store"
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
@@ -42,11 +43,11 @@ func (e *Engine) collectAIPermission(ctx context.Context, objects map[string]loc
 		return nil
 	}
 	if err != nil {
-		return ipc.WrapError(ipc.CodeDB, "数据库错误: "+err.Error(), err)
+		return ipc.WrapError(ipc.CodeDB, msg.T("Database error: ")+err.Error(), err)
 	}
 	var config guard.Config
 	if err := json.Unmarshal([]byte(row.Value), &config); err != nil {
-		return ipc.WrapError(ipc.CodeBadParam, "AI 权限配置数据损坏", err)
+		return ipc.WrapError(ipc.CodeBadParam, msg.T("AI permission configuration data is corrupted"), err)
 	}
 	config = config.Normalized()
 	payload, err := marshalObject(aiPermissionObject{ID: "global", Mode: string(config.Mode), DangerRules: config.DangerRules, UpdatedAt: row.UpdatedAt})
@@ -61,7 +62,7 @@ func (e *Engine) collectPreferences(ctx context.Context, userID string, objects 
 	prefix := account.PreferenceUserKeyPrefix(userID)
 	rows, err := e.store.SettingRowsWithPrefix(ctx, prefix)
 	if err != nil {
-		return ipc.WrapError(ipc.CodeDB, "数据库错误: "+err.Error(), err)
+		return ipc.WrapError(ipc.CodeDB, msg.T("Database error: ")+err.Error(), err)
 	}
 	for _, row := range rows {
 		key := strings.TrimPrefix(row.Key, prefix)
@@ -87,7 +88,7 @@ func (e *Engine) settingRow(ctx context.Context, key string) (string, int64, boo
 		return "", 0, false, nil
 	}
 	if err != nil {
-		return "", 0, false, ipc.WrapError(ipc.CodeDB, "数据库错误: "+err.Error(), err)
+		return "", 0, false, ipc.WrapError(ipc.CodeDB, msg.T("Database error: ")+err.Error(), err)
 	}
 	return row.Value, row.UpdatedAt, true, nil
 }
@@ -144,7 +145,7 @@ func (e *Engine) collectAIGrantObjects(ctx context.Context, objects map[string]l
 	if found && value != "" {
 		grants, err := guard.DecodeDeviceGrants(value)
 		if err != nil {
-			return ipc.WrapError(ipc.CodeBadParam, "AI 设备授权数据损坏", err)
+			return ipc.WrapError(ipc.CodeBadParam, msg.T("AI device authorization data is corrupted"), err)
 		}
 		for _, grant := range grants.Current {
 			id := aiGrantDevicePrefix + grant.DeviceID
@@ -162,7 +163,7 @@ func (e *Engine) collectAIGrantObjects(ctx context.Context, objects map[string]l
 	if found && value != "" {
 		rules, err := guard.DecodeGrantRules(value)
 		if err != nil {
-			return ipc.WrapError(ipc.CodeBadParam, "AI 授权规则数据损坏", err)
+			return ipc.WrapError(ipc.CodeBadParam, msg.T("AI authorization rule data is corrupted"), err)
 		}
 		for _, rule := range rules.Current {
 			id := guard.RuleSyncObjectID(rule)
@@ -180,7 +181,7 @@ func (e *Engine) collectAIGrantObjects(ctx context.Context, objects map[string]l
 	if found && value != "" {
 		var modes map[string]guard.Mode
 		if err := json.Unmarshal([]byte(value), &modes); err != nil {
-			return ipc.WrapError(ipc.CodeBadParam, "AI 设备权限模式数据损坏", err)
+			return ipc.WrapError(ipc.CodeBadParam, msg.T("AI device permission mode data is corrupted"), err)
 		}
 		clocks := e.deviceModeClocks(ctx)
 		for deviceID, mode := range modes {
@@ -230,39 +231,39 @@ func (e *Engine) aiGrantSettingPut(ctx context.Context, key string, value any, u
 
 func (e *Engine) applyAIPermissionObject(ctx context.Context, plaintext []byte, report *SyncReport) (bool, bool) {
 	if _, err := e.aiOwnerID(ctx); err != nil {
-		report.warnf("AI 权限应用需要账号身份: %v", err)
+		report.warnf(msg.T("Applying AI permissions requires an account identity: %v"), err)
 		return false, false
 	}
 	var payload aiPermissionObject
 	if err := unmarshalObject(plaintext, &payload); err != nil {
-		report.warnf("AI 权限数据已损坏：%v", err)
+		report.warnf(msg.T("AI permission data is corrupted: %v"), err)
 		return false, false
 	}
 	if payload.ID != "global" {
-		report.warnf("AI 权限对象 ID %s 不受支持", payload.ID)
+		report.warnf(msg.T("AI permission object ID %s is not supported"), payload.ID)
 		return false, false
 	}
 	config := guard.Config{Mode: guard.Mode(payload.Mode), DangerRules: payload.DangerRules}.Normalized()
 	if tombstone, found, err := e.syncTombstoneGet(ctx, payload.ID); err != nil {
-		report.warnf("无法检查 AI 权限删除标记：%v", err)
+		report.warnf(msg.T("Unable to check the AI permission deletion marker: %v"), err)
 		return false, false
 	} else if found && tombstone.DeletedAt >= payload.UpdatedAt {
 		return false, false
 	}
 	updatedAt, found, err := e.settingRevision(ctx, guard.PermissionSettingKeyForUser(ctx))
 	if err != nil {
-		report.warnf("无法读取 AI 权限配置: %v", err)
+		report.warnf(msg.T("Unable to read the AI permission settings: %v"), err)
 		return false, false
 	}
 	if found {
 		var local guard.Config
 		raw, _, err := e.store.SettingGet(ctx, guard.PermissionSettingKeyForUser(ctx))
 		if err != nil {
-			report.warnf("无法读取 AI 权限配置: %v", err)
+			report.warnf(msg.T("Unable to read the AI permission settings: %v"), err)
 			return false, false
 		}
 		if err := json.Unmarshal([]byte(raw), &local); err != nil {
-			report.warnf("AI 权限配置数据损坏: %v", err)
+			report.warnf(msg.T("AI permission configuration data is corrupted: %v"), err)
 			return false, false
 		}
 		local = local.Normalized()
@@ -282,11 +283,11 @@ func (e *Engine) applyAIPermissionObject(ctx context.Context, plaintext []byte, 
 		return false, false
 	}
 	if err := e.settingPut(ctx, guard.PermissionSettingKeyForUser(ctx), string(encoded), payload.UpdatedAt); err != nil {
-		report.warnf("AI 权限配置应用失败: %v", err)
+		report.warnf(msg.T("Failed to apply the AI permission configuration: %v"), err)
 		return false, false
 	}
 	if err := e.clearTombstone(ctx, payload.ID); err != nil {
-		report.warnf("AI 权限删除标记清理失败：%v", err)
+		report.warnf(msg.T("Failed to clear AI permission deletion markers: %v"), err)
 		return false, false
 	}
 	return true, false
@@ -294,7 +295,7 @@ func (e *Engine) applyAIPermissionObject(ctx context.Context, plaintext []byte, 
 
 func (e *Engine) applyAIGrantObject(ctx context.Context, objectID string, plaintext []byte, report *SyncReport) (bool, bool) {
 	if _, err := e.aiOwnerID(ctx); err != nil {
-		report.warnf("AI 授权应用需要账号身份: %v", err)
+		report.warnf(msg.T("Applying AI authorizations requires an account identity: %v"), err)
 		return false, false
 	}
 	// A remote revision far in the future would outrank every later revocation tombstone (LWW), so such
@@ -303,7 +304,7 @@ func (e *Engine) applyAIGrantObject(ctx context.Context, objectID string, plaint
 		UpdatedAt int64 `json:"updatedAt"`
 	}
 	if err := unmarshalObject(plaintext, &clock); err == nil && clock.UpdatedAt > time.Now().Add(aiGrantFutureTolerance).UnixMilli() {
-		report.warnf("AI 授权对象 %s 的时间戳超前本机时钟，已拒绝", objectID)
+		report.warnf(msg.T("The timestamp of AI authorization object %s is ahead of the local clock; rejected"), objectID)
 		return false, false
 	}
 	switch {
@@ -314,51 +315,51 @@ func (e *Engine) applyAIGrantObject(ctx context.Context, objectID string, plaint
 	case strings.HasPrefix(objectID, aiGrantModePrefix):
 		return e.applyAIGrantMode(ctx, plaintext, report)
 	default:
-		report.warnf("AI 授权对象 ID %s 不受支持", objectID)
+		report.warnf(msg.T("AI authorization object ID %s is not supported"), objectID)
 		return false, false
 	}
 }
 
 func (e *Engine) applyAIGrantDevice(ctx context.Context, plaintext []byte, report *SyncReport) (bool, bool) {
 	if _, err := e.aiOwnerID(ctx); err != nil {
-		report.warnf("AI 授权应用需要账号身份: %v", err)
+		report.warnf(msg.T("Applying AI authorizations requires an account identity: %v"), err)
 		return false, false
 	}
 	var payload aiGrantDeviceObject
 	if err := unmarshalObject(plaintext, &payload); err != nil {
-		report.warnf("AI 授权数据已损坏：%v", err)
+		report.warnf(msg.T("AI authorization data is corrupted: %v"), err)
 		return false, false
 	}
 	// DeviceID is normalized exactly like guard.Grant trims it locally; the object ID must match the normalized form,
 	// keeping LWW and tombstone identity (recorded by the guard trimmed) consistent.
 	payload.DeviceID = strings.TrimSpace(payload.DeviceID)
 	if payload.ID != aiGrantDevicePrefix+payload.DeviceID || payload.DeviceID == "" {
-		report.warnf("AI 授权对象 ID %s 不受支持", payload.ID)
+		report.warnf(msg.T("AI authorization object ID %s is not supported"), payload.ID)
 		return false, false
 	}
 	kinds, err := guard.ParseGrantKinds(payload.Kinds)
 	if err != nil {
-		report.warnf("AI 授权对象 %s 种类无效: %v", payload.ID, err)
+		report.warnf(msg.T("AI authorization object %s has an invalid kind: %v"), payload.ID, err)
 		return false, false
 	}
 	if err := e.validateAIGrantTarget(ctx, payload.DeviceID); err != nil {
-		report.warnf("AI 授权目标校验失败: %v", err)
+		report.warnf(msg.T("AI authorization target validation failed: %v"), err)
 		return false, false
 	}
 	if tombstone, found, err := e.syncTombstoneGet(ctx, payload.ID); err != nil {
-		report.warnf("无法检查 AI 授权 %s 的删除标记：%v", payload.ID, err)
+		report.warnf(msg.T("Unable to check the deletion marker for AI authorization %s: %v"), payload.ID, err)
 		return false, false
 	} else if found && tombstone.DeletedAt >= payload.UpdatedAt {
 		return false, false
 	}
 	value, revision, _, err := e.settingRow(ctx, guard.DeviceGrantsSettingKeyForUser(ctx))
 	if err != nil {
-		report.warnf("无法读取 AI 设备授权: %v", err)
+		report.warnf(msg.T("Unable to read the AI device authorizations: %v"), err)
 		return false, false
 	}
 	grants, err := guard.DecodeDeviceGrants(value)
 	if err != nil {
-		report.warnf("AI 设备授权数据损坏: %v", err)
+		report.warnf(msg.T("AI device authorization data is corrupted: %v"), err)
 		return false, false
 	}
 	local, exists := grants.Current[payload.DeviceID]
@@ -379,11 +380,11 @@ func (e *Engine) applyAIGrantDevice(ctx context.Context, plaintext []byte, repor
 	// Bystander records keep their generations.
 	grants.Current[payload.DeviceID] = guard.DeviceGrant{DeviceID: payload.DeviceID, Kinds: kinds, Permanent: true, UpdatedAt: payload.UpdatedAt}.Renewed()
 	if err := e.aiGrantSettingPut(ctx, guard.DeviceGrantsSettingKeyForUser(ctx), grants, max(revision, payload.UpdatedAt)); err != nil {
-		report.warnf("AI 设备授权应用失败: %v", err)
+		report.warnf(msg.T("Failed to apply AI device authorization: %v"), err)
 		return false, false
 	}
 	if err := e.clearTombstone(ctx, payload.ID); err != nil {
-		report.warnf("AI 授权删除标记清理失败：%v", err)
+		report.warnf(msg.T("Failed to clear AI authorization deletion markers: %v"), err)
 		return false, false
 	}
 	return true, false
@@ -406,12 +407,12 @@ func aiGrantRuleObjectFor(id string, rule guard.GrantRule) aiGrantRuleObject {
 
 func (e *Engine) applyAIGrantRule(ctx context.Context, plaintext []byte, report *SyncReport) (bool, bool) {
 	if _, err := e.aiOwnerID(ctx); err != nil {
-		report.warnf("AI 授权规则应用需要账号身份: %v", err)
+		report.warnf(msg.T("Applying AI authorization rules requires an account identity: %v"), err)
 		return false, false
 	}
 	var payload aiGrantRuleObject
 	if err := unmarshalObject(plaintext, &payload); err != nil {
-		report.warnf("AI 授权规则数据已损坏：%v", err)
+		report.warnf(msg.T("AI authorization rule data is corrupted: %v"), err)
 		return false, false
 	}
 	ruleID := ruleIDFromObjectID(payload.ID)
@@ -420,11 +421,11 @@ func (e *Engine) applyAIGrantRule(ctx context.Context, plaintext []byte, report 
 	payload.DeviceID = strings.TrimSpace(payload.DeviceID)
 	payload.Path = strings.TrimSpace(payload.Path)
 	if ruleID == "" || payload.DeviceID == "" {
-		report.warnf("AI 授权规则对象 ID %s 不受支持", payload.ID)
+		report.warnf(msg.T("AI authorization rule object ID %s is not supported"), payload.ID)
 		return false, false
 	}
 	if !guard.RuleActionSupported(payload.Action) {
-		report.warnf("AI 授权规则 %s 动作不受支持: %s", payload.ID, payload.Action)
+		report.warnf(msg.T("The action of AI authorization rule %s is not supported: %s"), payload.ID, payload.Action)
 		return false, false
 	}
 	scope := guard.RuleScope{Kinds: make([]guard.Kind, 0, len(payload.Kinds)), Programs: append([]string(nil), payload.Programs...), Unattended: payload.Unattended}
@@ -437,7 +438,7 @@ func (e *Engine) applyAIGrantRule(ctx context.Context, plaintext []byte, report 
 	scope.Programs = slices.Compact(scope.Programs)
 	// A whole-device command rule from a release before 2.0.0 has no approval kinds and fails here.
 	if err := guard.ValidateRuleScope(payload.Action, payload.Path, scope); err != nil {
-		report.warnf("AI 授权规则 %s 不受支持: %v", payload.ID, err)
+		report.warnf(msg.T("AI authorization rule %s is not supported: %v"), payload.ID, err)
 		return false, false
 	}
 	if len(scope.Kinds) == 0 {
@@ -447,23 +448,23 @@ func (e *Engine) applyAIGrantRule(ctx context.Context, plaintext []byte, report 
 		scope.Programs = nil
 	}
 	if err := e.validateAIGrantTarget(ctx, payload.DeviceID); err != nil {
-		report.warnf("AI 授权目标校验失败: %v", err)
+		report.warnf(msg.T("AI authorization target validation failed: %v"), err)
 		return false, false
 	}
 	if tombstone, found, err := e.syncTombstoneGet(ctx, payload.ID); err != nil {
-		report.warnf("无法检查 AI 授权规则 %s 的删除标记：%v", payload.ID, err)
+		report.warnf(msg.T("Unable to check the deletion marker for AI authorization rule %s: %v"), payload.ID, err)
 		return false, false
 	} else if found && tombstone.DeletedAt >= payload.UpdatedAt {
 		return false, false
 	}
 	value, revision, _, err := e.settingRow(ctx, guard.GrantRulesSettingKeyForUser(ctx))
 	if err != nil {
-		report.warnf("无法读取 AI 授权规则: %v", err)
+		report.warnf(msg.T("Unable to read the AI authorization rules: %v"), err)
 		return false, false
 	}
 	rules, err := guard.DecodeGrantRules(value)
 	if err != nil {
-		report.warnf("AI 授权规则数据损坏: %v", err)
+		report.warnf(msg.T("AI authorization rule data is corrupted: %v"), err)
 		return false, false
 	}
 	applied := guard.GrantRule{
@@ -474,7 +475,7 @@ func (e *Engine) applyAIGrantRule(ctx context.Context, plaintext []byte, report 
 	// The prefix follows the immutable scope fields: a scoped-rule/ object must carry a scope and match its own ID,
 	// and a rule/ object with a scope can only come from an unreleased build.
 	if guard.RuleSyncObjectID(applied) != payload.ID {
-		report.warnf("AI 授权规则对象 ID %s 与其范围字段不一致，已跳过", payload.ID)
+		report.warnf(msg.T("AI authorization rule object ID %s does not match its scope fields; skipped"), payload.ID)
 		return false, false
 	}
 	index := -1
@@ -488,7 +489,7 @@ func (e *Engine) applyAIGrantRule(ctx context.Context, plaintext []byte, report 
 		local := rules.Current[index]
 		if guard.RuleSyncObjectID(local) != payload.ID {
 			// An older client pushing a scope-stripped copy back, or a rule whose identity differs: never overwrite.
-			report.warnf("AI 授权规则 %s 与本地同 ID 规则的范围不一致，已跳过", payload.ID)
+			report.warnf(msg.T("The scope of AI authorization rule %s does not match the local rule with the same ID; skipped"), payload.ID)
 			return false, false
 		}
 		localPlaintext, err := marshalObject(aiGrantRuleObjectFor(payload.ID, local))
@@ -506,11 +507,11 @@ func (e *Engine) applyAIGrantRule(ctx context.Context, plaintext []byte, report 
 		rules.Current = append(rules.Current, applied)
 	}
 	if err := e.aiGrantSettingPut(ctx, guard.GrantRulesSettingKeyForUser(ctx), rules, max(revision, payload.UpdatedAt)); err != nil {
-		report.warnf("AI 授权规则应用失败: %v", err)
+		report.warnf(msg.T("Failed to apply AI authorization rule: %v"), err)
 		return false, false
 	}
 	if err := e.clearTombstone(ctx, payload.ID); err != nil {
-		report.warnf("AI 授权规则删除标记清理失败：%v", err)
+		report.warnf(msg.T("Failed to clear AI authorization rule deletion markers: %v"), err)
 		return false, false
 	}
 	return true, false
@@ -518,31 +519,31 @@ func (e *Engine) applyAIGrantRule(ctx context.Context, plaintext []byte, report 
 
 func (e *Engine) applyAIGrantMode(ctx context.Context, plaintext []byte, report *SyncReport) (bool, bool) {
 	if _, err := e.aiOwnerID(ctx); err != nil {
-		report.warnf("AI 设备权限模式应用需要账号身份: %v", err)
+		report.warnf(msg.T("Applying the AI device permission mode requires an account identity: %v"), err)
 		return false, false
 	}
 	var payload aiGrantModeObject
 	if err := unmarshalObject(plaintext, &payload); err != nil {
-		report.warnf("AI 设备权限模式数据已损坏：%v", err)
+		report.warnf(msg.T("AI device permission mode data is corrupted: %v"), err)
 		return false, false
 	}
 	// DeviceID is normalized exactly like guard.SetDeviceMode trims it locally; the object ID must match the normalized form,
 	// keeping LWW and tombstone identity (recorded by the guard trimmed) consistent.
 	payload.DeviceID = strings.TrimSpace(payload.DeviceID)
 	if payload.ID != aiGrantModePrefix+payload.DeviceID || payload.DeviceID == "" {
-		report.warnf("AI 设备权限模式对象 ID %s 不受支持", payload.ID)
+		report.warnf(msg.T("AI device permission mode object ID %s is not supported"), payload.ID)
 		return false, false
 	}
 	if !aiGrantModeValid(guard.Mode(payload.Mode)) {
-		report.warnf("AI 设备权限模式 %s 不受支持: %s", payload.ID, payload.Mode)
+		report.warnf(msg.T("AI device permission mode %s is not supported: %s"), payload.ID, payload.Mode)
 		return false, false
 	}
 	if err := e.validateAIGrantTarget(ctx, payload.DeviceID); err != nil {
-		report.warnf("AI 授权目标校验失败: %v", err)
+		report.warnf(msg.T("AI authorization target validation failed: %v"), err)
 		return false, false
 	}
 	if tombstone, found, err := e.syncTombstoneGet(ctx, payload.ID); err != nil {
-		report.warnf("无法检查 AI 设备权限模式 %s 的删除标记：%v", payload.ID, err)
+		report.warnf(msg.T("Unable to check the deletion marker for AI device permission mode %s: %v"), payload.ID, err)
 		return false, false
 	} else if found && tombstone.DeletedAt >= payload.UpdatedAt {
 		return false, false
@@ -550,13 +551,13 @@ func (e *Engine) applyAIGrantMode(ctx context.Context, plaintext []byte, report 
 	key := guard.DevicePermissionSettingKeyForUser(ctx)
 	value, revision, found, err := e.settingRow(ctx, key)
 	if err != nil {
-		report.warnf("无法读取 AI 设备权限模式: %v", err)
+		report.warnf(msg.T("Unable to read the AI device permission modes: %v"), err)
 		return false, false
 	}
 	modes := map[string]guard.Mode{}
 	if found && value != "" {
 		if err := json.Unmarshal([]byte(value), &modes); err != nil {
-			report.warnf("AI 设备权限模式数据损坏: %v", err)
+			report.warnf(msg.T("AI device permission mode data is corrupted: %v"), err)
 			return false, false
 		}
 		if modes == nil {
@@ -581,15 +582,15 @@ func (e *Engine) applyAIGrantMode(ctx context.Context, plaintext []byte, report 
 	modes[payload.DeviceID] = guard.Mode(payload.Mode)
 	clocks[payload.DeviceID] = payload.UpdatedAt
 	if err := e.aiGrantSettingPut(ctx, key, modes, max(revision, payload.UpdatedAt)); err != nil {
-		report.warnf("AI 设备权限模式应用失败: %v", err)
+		report.warnf(msg.T("Failed to apply the AI device permission mode: %v"), err)
 		return false, false
 	}
 	if err := e.putDeviceModeClocks(ctx, clocks, max(revision, payload.UpdatedAt)); err != nil {
-		report.warnf("AI 设备权限模式时钟记录失败: %v", err)
+		report.warnf(msg.T("Failed to record the clock for the AI device permission mode: %v"), err)
 		return false, false
 	}
 	if err := e.clearTombstone(ctx, payload.ID); err != nil {
-		report.warnf("AI 设备权限模式删除标记清理失败：%v", err)
+		report.warnf(msg.T("Failed to clear AI device permission mode deletion markers: %v"), err)
 		return false, false
 	}
 	return true, false
@@ -597,7 +598,7 @@ func (e *Engine) applyAIGrantMode(ctx context.Context, plaintext []byte, report 
 
 func (e *Engine) applyAIGrantTombstone(ctx context.Context, objectID string, deletedAt int64, report *SyncReport) (bool, bool) {
 	if _, err := e.aiOwnerID(ctx); err != nil {
-		report.warnf("AI 授权删除标记需要账号身份: %v", err)
+		report.warnf(msg.T("AI authorization deletion markers require an account identity: %v"), err)
 		return false, false
 	}
 	switch {
@@ -608,28 +609,28 @@ func (e *Engine) applyAIGrantTombstone(ctx context.Context, objectID string, del
 	case strings.HasPrefix(objectID, aiGrantModePrefix):
 		return e.applyAIGrantModeTombstone(ctx, objectID, deletedAt, report)
 	default:
-		report.warnf("AI 授权删除标记 ID %s 不受支持", objectID)
+		report.warnf(msg.T("The ID of AI authorization deletion marker %s is not supported"), objectID)
 		return false, false
 	}
 }
 
 func (e *Engine) applyAIGrantDeviceTombstone(ctx context.Context, objectID string, deletedAt int64, report *SyncReport) (bool, bool) {
 	if _, err := e.aiOwnerID(ctx); err != nil {
-		report.warnf("AI 授权删除标记需要账号身份: %v", err)
+		report.warnf(msg.T("AI authorization deletion markers require an account identity: %v"), err)
 		return false, false
 	}
 	if err := e.validateAIGrantTarget(ctx, strings.TrimPrefix(objectID, aiGrantDevicePrefix)); err != nil {
-		report.warnf("AI 授权目标校验失败: %v", err)
+		report.warnf(msg.T("AI authorization target validation failed: %v"), err)
 		return false, false
 	}
 	value, revision, _, err := e.settingRow(ctx, guard.DeviceGrantsSettingKeyForUser(ctx))
 	if err != nil {
-		report.warnf("无法读取 AI 设备授权: %v", err)
+		report.warnf(msg.T("Unable to read the AI device authorizations: %v"), err)
 		return false, false
 	}
 	grants, err := guard.DecodeDeviceGrants(value)
 	if err != nil {
-		report.warnf("AI 设备授权数据损坏: %v", err)
+		report.warnf(msg.T("AI device authorization data is corrupted: %v"), err)
 		return false, false
 	}
 	deviceID := strings.TrimPrefix(objectID, aiGrantDevicePrefix)
@@ -638,13 +639,13 @@ func (e *Engine) applyAIGrantDeviceTombstone(ctx context.Context, objectID strin
 		return false, false
 	}
 	if err := e.syncTombstonePut(ctx, objectID, KindAIGrant, deletedAt); err != nil {
-		report.warnf("AI 授权删除标记记录失败：%v", err)
+		report.warnf(msg.T("Failed to record AI authorization deletion markers: %v"), err)
 		return false, false
 	}
 	if exists {
 		delete(grants.Current, deviceID)
 		if err := e.aiGrantSettingPut(ctx, guard.DeviceGrantsSettingKeyForUser(ctx), grants, max(revision, deletedAt)); err != nil {
-			report.warnf("应用 AI 设备授权的删除标记失败：%v", err)
+			report.warnf(msg.T("Failed to apply the deletion marker for AI device authorization: %v"), err)
 			return false, false
 		}
 	}
@@ -653,17 +654,17 @@ func (e *Engine) applyAIGrantDeviceTombstone(ctx context.Context, objectID strin
 
 func (e *Engine) applyAIGrantRuleTombstone(ctx context.Context, objectID string, deletedAt int64, report *SyncReport) (bool, bool) {
 	if _, err := e.aiOwnerID(ctx); err != nil {
-		report.warnf("AI 授权规则删除标记需要账号身份: %v", err)
+		report.warnf(msg.T("AI authorization rule deletion markers require an account identity: %v"), err)
 		return false, false
 	}
 	value, revision, _, err := e.settingRow(ctx, guard.GrantRulesSettingKeyForUser(ctx))
 	if err != nil {
-		report.warnf("无法读取 AI 授权规则: %v", err)
+		report.warnf(msg.T("Unable to read the AI authorization rules: %v"), err)
 		return false, false
 	}
 	rules, err := guard.DecodeGrantRules(value)
 	if err != nil {
-		report.warnf("AI 授权规则数据损坏: %v", err)
+		report.warnf(msg.T("AI authorization rule data is corrupted: %v"), err)
 		return false, false
 	}
 	ruleID := ruleIDFromObjectID(objectID)
@@ -685,18 +686,18 @@ func (e *Engine) applyAIGrantRuleTombstone(ctx context.Context, objectID string,
 	}
 	if exists {
 		if err := e.validateAIGrantTarget(ctx, local.DeviceID); err != nil {
-			report.warnf("AI 授权目标校验失败: %v", err)
+			report.warnf(msg.T("AI authorization target validation failed: %v"), err)
 			return false, false
 		}
 	}
 	if err := e.syncTombstonePut(ctx, objectID, KindAIGrant, deletedAt); err != nil {
-		report.warnf("AI 授权规则删除标记记录失败：%v", err)
+		report.warnf(msg.T("Failed to record AI authorization rule deletion markers: %v"), err)
 		return false, false
 	}
 	if exists {
 		rules.Current = append(rules.Current[:index], rules.Current[index+1:]...)
 		if err := e.aiGrantSettingPut(ctx, guard.GrantRulesSettingKeyForUser(ctx), rules, max(revision, deletedAt)); err != nil {
-			report.warnf("应用 AI 授权规则的删除标记失败：%v", err)
+			report.warnf(msg.T("Failed to apply the deletion marker for AI authorization rules: %v"), err)
 			return false, false
 		}
 	}
@@ -705,23 +706,23 @@ func (e *Engine) applyAIGrantRuleTombstone(ctx context.Context, objectID string,
 
 func (e *Engine) applyAIGrantModeTombstone(ctx context.Context, objectID string, deletedAt int64, report *SyncReport) (bool, bool) {
 	if _, err := e.aiOwnerID(ctx); err != nil {
-		report.warnf("AI 设备权限模式删除标记需要账号身份: %v", err)
+		report.warnf(msg.T("AI device permission mode deletion markers require an account identity: %v"), err)
 		return false, false
 	}
 	if err := e.validateAIGrantTarget(ctx, strings.TrimPrefix(objectID, aiGrantModePrefix)); err != nil {
-		report.warnf("AI 授权目标校验失败: %v", err)
+		report.warnf(msg.T("AI authorization target validation failed: %v"), err)
 		return false, false
 	}
 	key := guard.DevicePermissionSettingKeyForUser(ctx)
 	value, revision, found, err := e.settingRow(ctx, key)
 	if err != nil {
-		report.warnf("无法读取 AI 设备权限模式: %v", err)
+		report.warnf(msg.T("Unable to read the AI device permission modes: %v"), err)
 		return false, false
 	}
 	modes := map[string]guard.Mode{}
 	if found && value != "" {
 		if err := json.Unmarshal([]byte(value), &modes); err != nil {
-			report.warnf("AI 设备权限模式数据损坏: %v", err)
+			report.warnf(msg.T("AI device permission mode data is corrupted: %v"), err)
 			return false, false
 		}
 	}
@@ -731,18 +732,18 @@ func (e *Engine) applyAIGrantModeTombstone(ctx context.Context, objectID string,
 		return false, false
 	}
 	if err := e.syncTombstonePut(ctx, objectID, KindAIGrant, deletedAt); err != nil {
-		report.warnf("AI 设备权限模式删除标记记录失败：%v", err)
+		report.warnf(msg.T("Failed to record AI device permission mode deletion markers: %v"), err)
 		return false, false
 	}
 	if _, exists := modes[deviceID]; exists {
 		delete(modes, deviceID)
 		delete(clocks, deviceID)
 		if err := e.aiGrantSettingPut(ctx, key, modes, max(revision, deletedAt)); err != nil {
-			report.warnf("应用 AI 设备权限模式的删除标记失败：%v", err)
+			report.warnf(msg.T("Failed to apply the deletion marker for the AI device permission mode: %v"), err)
 			return false, false
 		}
 		if err := e.putDeviceModeClocks(ctx, clocks, max(revision, deletedAt)); err != nil {
-			report.warnf("AI 设备权限模式时钟记录失败：%v", err)
+			report.warnf(msg.T("Failed to record the clock for the AI device permission mode: %v"), err)
 			return false, false
 		}
 	}
@@ -752,15 +753,15 @@ func (e *Engine) applyAIGrantModeTombstone(ctx context.Context, objectID string,
 func (e *Engine) applyPreferenceObject(ctx context.Context, plaintext []byte, report *SyncReport, userID string) (bool, bool) {
 	var payload preferenceObject
 	if err := unmarshalObject(plaintext, &payload); err != nil {
-		report.warnf("偏好数据已损坏：%v", err)
+		report.warnf(msg.T("Preference data is corrupted: %v"), err)
 		return false, false
 	}
 	if userID == "" {
-		report.warnf("偏好同步需要账号身份")
+		report.warnf("%s", msg.T("Preference sync requires an account identity"))
 		return false, false
 	}
 	if payload.ID != preferenceObjectPrefix+payload.Key {
-		report.warnf("偏好对象 ID 与键不匹配: %s", payload.ID)
+		report.warnf(msg.T("The preference object ID does not match the key: %s"), payload.ID)
 		return false, false
 	}
 	if !account.PreferenceKeyDeclared(payload.Key) {
@@ -769,11 +770,11 @@ func (e *Engine) applyPreferenceObject(ctx context.Context, plaintext []byte, re
 	}
 	normalized, err := account.NormalizePreferenceValue(payload.Key, payload.Value)
 	if err != nil {
-		report.warnf("偏好 %s 数据无效: %v", payload.Key, err)
+		report.warnf(msg.T("The data of preference %s is invalid: %v"), payload.Key, err)
 		return false, false
 	}
 	if tombstone, found, err := e.syncTombstoneGet(ctx, payload.ID); err != nil {
-		report.warnf("无法检查偏好 %s 的删除标记：%v", payload.Key, err)
+		report.warnf(msg.T("Unable to check the deletion marker for preference %s: %v"), payload.Key, err)
 		return false, false
 	} else if found && tombstone.DeletedAt >= payload.UpdatedAt {
 		return false, false
@@ -781,18 +782,18 @@ func (e *Engine) applyPreferenceObject(ctx context.Context, plaintext []byte, re
 	key := account.PreferenceUserKeyPrefix(userID) + payload.Key
 	updatedAt, found, err := e.settingRevision(ctx, key)
 	if err != nil {
-		report.warnf("无法读取偏好 %s: %v", payload.Key, err)
+		report.warnf(msg.T("Unable to read preference %s: %v"), payload.Key, err)
 		return false, false
 	}
 	if found {
 		localValue, _, err := e.store.SettingGet(ctx, key)
 		if err != nil {
-			report.warnf("无法读取偏好 %s: %v", payload.Key, err)
+			report.warnf(msg.T("Unable to read preference %s: %v"), payload.Key, err)
 			return false, false
 		}
 		localNormalized, err := account.NormalizePreferenceValue(payload.Key, json.RawMessage(localValue))
 		if err != nil {
-			report.warnf("本地偏好 %s 数据无效: %v", payload.Key, err)
+			report.warnf(msg.T("Local preference %s has invalid data: %v"), payload.Key, err)
 			return false, false
 		}
 		localPlaintext, err := marshalObject(preferenceObject{ID: payload.ID, Key: payload.Key, Value: json.RawMessage(localNormalized), UpdatedAt: updatedAt})
@@ -807,11 +808,11 @@ func (e *Engine) applyPreferenceObject(ctx context.Context, plaintext []byte, re
 		}
 	}
 	if err := e.settingPut(ctx, key, normalized, payload.UpdatedAt); err != nil {
-		report.warnf("偏好 %s 应用失败: %v", payload.Key, err)
+		report.warnf(msg.T("Failed to apply preference %s: %v"), payload.Key, err)
 		return false, false
 	}
 	if err := e.clearTombstone(ctx, payload.ID); err != nil {
-		report.warnf("偏好 %s 的删除标记清理失败：%v", payload.ID, err)
+		report.warnf(msg.T("Failed to clear the deletion marker for preference %s: %v"), payload.ID, err)
 		return false, false
 	}
 	return true, false
@@ -819,28 +820,28 @@ func (e *Engine) applyPreferenceObject(ctx context.Context, plaintext []byte, re
 
 func (e *Engine) applyAIPermissionTombstone(ctx context.Context, objectID string, deletedAt int64, report *SyncReport) (bool, bool) {
 	if _, err := e.aiOwnerID(ctx); err != nil {
-		report.warnf("AI 权限删除标记需要账号身份: %v", err)
+		report.warnf(msg.T("AI permission deletion markers require an account identity: %v"), err)
 		return false, false
 	}
 	if objectID != "global" {
-		report.warnf("AI 权限删除标记 ID %s 不受支持", objectID)
+		report.warnf(msg.T("The ID of AI permission deletion marker %s is not supported"), objectID)
 		return false, false
 	}
 	updatedAt, found, err := e.settingRevision(ctx, guard.PermissionSettingKeyForUser(ctx))
 	if err != nil {
-		report.warnf("无法读取 AI 权限配置: %v", err)
+		report.warnf(msg.T("Unable to read the AI permission settings: %v"), err)
 		return false, false
 	}
 	if found && updatedAt > deletedAt {
 		return false, false
 	}
 	if err := e.syncTombstonePut(ctx, objectID, KindAIPermission, deletedAt); err != nil {
-		report.warnf("AI 权限删除标记记录失败：%v", err)
+		report.warnf(msg.T("Failed to record AI permission deletion markers: %v"), err)
 		return false, false
 	}
 	if found {
 		if err := e.settingDelete(ctx, guard.PermissionSettingKeyForUser(ctx)); err != nil {
-			report.warnf("AI 权限配置删除失败: %v", err)
+			report.warnf(msg.T("Failed to delete the AI permission configuration: %v"), err)
 			return false, false
 		}
 	}
@@ -849,12 +850,12 @@ func (e *Engine) applyAIPermissionTombstone(ctx context.Context, objectID string
 
 func (e *Engine) applyPreferenceTombstone(ctx context.Context, objectID string, deletedAt int64, report *SyncReport, userID string) (bool, bool) {
 	if userID == "" {
-		report.warnf("偏好删除标记需要账号身份")
+		report.warnf("%s", msg.T("Preference deletion markers require an account identity"))
 		return false, false
 	}
 	preferenceKey := strings.TrimPrefix(objectID, preferenceObjectPrefix)
 	if objectID != preferenceObjectPrefix+preferenceKey {
-		report.warnf("偏好删除标记 ID %s 不受支持", objectID)
+		report.warnf(msg.T("The ID of preference deletion marker %s is not supported"), objectID)
 		return false, false
 	}
 	if !account.PreferenceKeyDeclared(preferenceKey) {
@@ -864,19 +865,19 @@ func (e *Engine) applyPreferenceTombstone(ctx context.Context, objectID string, 
 	key := account.PreferenceUserKeyPrefix(userID) + preferenceKey
 	updatedAt, found, err := e.settingRevision(ctx, key)
 	if err != nil {
-		report.warnf("无法读取偏好 %s: %v", objectID, err)
+		report.warnf(msg.T("Unable to read preference %s: %v"), objectID, err)
 		return false, false
 	}
 	if found && updatedAt > deletedAt {
 		return false, false
 	}
 	if err := e.syncTombstonePut(ctx, objectID, KindPreference, deletedAt); err != nil {
-		report.warnf("偏好 %s 的删除标记记录失败：%v", objectID, err)
+		report.warnf(msg.T("Failed to record the deletion marker for preference %s: %v"), objectID, err)
 		return false, false
 	}
 	if found {
 		if err := e.settingDelete(ctx, key); err != nil {
-			report.warnf("偏好 %s 删除失败: %v", objectID, err)
+			report.warnf(msg.T("Failed to delete preference %s: %v"), objectID, err)
 			return false, false
 		}
 	}
@@ -890,7 +891,7 @@ func (e *Engine) settingRevision(ctx context.Context, key string) (int64, bool, 
 		return 0, false, nil
 	}
 	if err != nil {
-		return 0, false, ipc.WrapError(ipc.CodeDB, "数据库错误: "+err.Error(), err)
+		return 0, false, ipc.WrapError(ipc.CodeDB, msg.T("Database error: ")+err.Error(), err)
 	}
 	return row.UpdatedAt, true, nil
 }
@@ -900,7 +901,7 @@ func (e *Engine) settingPut(ctx context.Context, key, value string, updatedAt in
 		Columns:   []clause.Column{{Name: "key"}},
 		DoUpdates: clause.AssignmentColumns([]string{"value", "updated_at"}),
 	}).Create(&store.Setting{Key: key, Value: value, UpdatedAt: updatedAt}).Error; err != nil {
-		return ipc.WrapError(ipc.CodeDB, "数据库错误: "+err.Error(), err)
+		return ipc.WrapError(ipc.CodeDB, msg.T("Database error: ")+err.Error(), err)
 	}
 	return nil
 }
@@ -908,7 +909,7 @@ func (e *Engine) settingPut(ctx context.Context, key, value string, updatedAt in
 func (e *Engine) settingDelete(ctx context.Context, key string) error {
 	setting := e.store.Query().Setting
 	if _, err := setting.WithContext(ctx).Where(setting.Key.Eq(key)).Delete(); err != nil {
-		return ipc.WrapError(ipc.CodeDB, "数据库错误: "+err.Error(), err)
+		return ipc.WrapError(ipc.CodeDB, msg.T("Database error: ")+err.Error(), err)
 	}
 	return nil
 }
@@ -919,7 +920,7 @@ func (e *Engine) clearTombstone(ctx context.Context, id string) error {
 		Where(tombstone.ID.Eq(id)).
 		Where(ownerConditions(ctx, tombstone.TableName())...).
 		Delete(); err != nil {
-		return ipc.WrapError(ipc.CodeDB, "数据库错误: "+err.Error(), err)
+		return ipc.WrapError(ipc.CodeDB, msg.T("Database error: ")+err.Error(), err)
 	}
 	return nil
 }
@@ -951,7 +952,7 @@ func (s *Service) preferenceUserID(ctx context.Context) (string, error) {
 		userID = s.rememberedAccount(ctx)
 	}
 	if userID == "" {
-		return "", ipc.NewError(ipc.CodeBadParam, "同步账号未登录")
+		return "", ipc.NewError(ipc.CodeBadParam, msg.T("The sync account is not signed in"))
 	}
 	return userID, nil
 }

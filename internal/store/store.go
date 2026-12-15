@@ -19,6 +19,7 @@ import (
 	"github.com/Hello-CTF/NexTerm/internal/db/sqlitedriver"
 	"github.com/Hello-CTF/NexTerm/internal/ids"
 	"github.com/Hello-CTF/NexTerm/internal/ipc"
+	"github.com/Hello-CTF/NexTerm/internal/msg"
 	"github.com/Hello-CTF/NexTerm/internal/store/model"
 	"github.com/Hello-CTF/NexTerm/internal/store/query"
 	"github.com/glebarez/sqlite"
@@ -59,7 +60,7 @@ const defaultBusyTimeoutMS = 30000
 
 func (o OpenOptions) busyTimeoutMS() (int64, error) {
 	if o.BusyTimeout < 0 {
-		return 0, badParam(fmt.Errorf("busy timeout 不能为负数"))
+		return 0, badParam(msg.Errorf("busy timeout cannot be negative"))
 	}
 	if o.BusyTimeout == 0 {
 		return defaultBusyTimeoutMS, nil
@@ -76,7 +77,7 @@ func Open(ctx context.Context, path string) (*Store, error) {
 
 func OpenWithOptions(ctx context.Context, path string, options OpenOptions) (*Store, error) {
 	if path == "" {
-		return nil, badParam(fmt.Errorf("数据库路径不能为空"))
+		return nil, badParam(msg.Errorf("The database path cannot be empty"))
 	}
 	busyTimeoutMS, err := options.busyTimeoutMS()
 	if err != nil {
@@ -84,11 +85,11 @@ func OpenWithOptions(ctx context.Context, path string, options OpenOptions) (*St
 	}
 	if dir := filepath.Dir(path); dir != "." {
 		if err := os.MkdirAll(dir, 0o700); err != nil {
-			return nil, ipc.WrapError(ipc.CodeIO, "创建数据库目录失败: "+err.Error(), err)
+			return nil, ipc.WrapError(ipc.CodeIO, msg.T("Failed to create the database directory: ")+err.Error(), err)
 		}
 	}
 	if err := prepareDatabaseFile(path); err != nil {
-		return nil, ipc.WrapError(ipc.CodeIO, "准备数据库文件失败: "+err.Error(), err)
+		return nil, ipc.WrapError(ipc.CodeIO, msg.T("Failed to prepare the database file: ")+err.Error(), err)
 	}
 	var s *Store
 	for attempt := 0; ; attempt++ {
@@ -118,7 +119,7 @@ func OpenWithOptions(ctx context.Context, path string, options OpenOptions) (*St
 	}
 	if err := hardenDatabaseFiles(path); err != nil {
 		_ = s.Close()
-		return nil, ipc.WrapError(ipc.CodeIO, "保护数据库文件失败: "+err.Error(), err)
+		return nil, ipc.WrapError(ipc.CodeIO, msg.T("Failed to protect the database file: ")+err.Error(), err)
 	}
 	return s, nil
 }
@@ -213,7 +214,7 @@ func (s *Store) rejectPreGormSchema(ctx context.Context) error {
 	if err != nil {
 		return dbError(err)
 	}
-	return ipc.NewError(ipc.CodeUnsupported, "不支持该数据库（含 schema_migrations 表），数据库表未被改动；请将该数据库文件移走后重新启动以创建新数据库")
+	return ipc.NewError(ipc.CodeUnsupported, msg.T("This database is not supported (it contains a schema_migrations table), and its tables were not modified; move the database file away and restart to create a new database"))
 }
 
 func (s *Store) DB() *sql.DB {
@@ -240,7 +241,7 @@ func (s *Store) Close() error {
 
 func EnsureID(id string) error {
 	if !ids.Valid(id) {
-		return badParam(fmt.Errorf("ID 格式不正确"))
+		return badParam(msg.Errorf("ID has an invalid format"))
 	}
 	return nil
 }
@@ -257,11 +258,11 @@ func dbError(err error) error {
 	if errors.As(err, &appErr) {
 		return err
 	}
-	return ipc.WrapError(ipc.CodeDB, "数据库错误: "+err.Error(), err)
+	return ipc.WrapError(ipc.CodeDB, msg.T("Database error: ")+err.Error(), err)
 }
 
 func migrateError(err error) error {
-	return ipc.WrapError(ipc.CodeDBMigrate, "数据库迁移错误: "+err.Error(), err)
+	return ipc.WrapError(ipc.CodeDBMigrate, msg.T("Database migration error: ")+err.Error(), err)
 }
 
 func badParam(err error) error {
@@ -269,7 +270,7 @@ func badParam(err error) error {
 }
 
 func notFound(what string) error {
-	return ipc.NewError(ipc.CodeNotFound, what+"不存在")
+	return ipc.NewError(ipc.CodeNotFound, msg.Sprintf("%s does not exist", what))
 }
 
 func isNoRows(err error) bool {

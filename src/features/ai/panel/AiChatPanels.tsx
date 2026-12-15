@@ -11,7 +11,7 @@ import { t } from "../../../i18n";
 export function AiChatPanels({ ctx }: { ctx: AiChatCtx }) {
   const { permOpen, setPermOpen, permError, loadPermission, perm, permState, permScope, switchMode, setHostOverride, planMode, setPlanMode, aiScopeAssetId, aiScopeProduction, tasksOpen } = ctx;
   const hostOverride = permState?.source === "host";
-  const confirmFullAccess = (perHost: boolean) => ask(fullAccessConfirmText(perHost), { title: t("开启完全放行"), kind: "warning" });
+  const confirmFullAccess = (perHost: boolean) => ask(fullAccessConfirmText(perHost), { title: t("Turn on full access"), kind: "warning" });
   const chooseMode = async (mode: AiPermissionMode) => {
     if (mode === perm?.mode) return;
     if (mode === "full_access" && !(await confirmFullAccess(hostOverride))) return;
@@ -30,12 +30,12 @@ export function AiChatPanels({ ctx }: { ctx: AiChatCtx }) {
         <div className="max-h-[70%] min-w-0 shrink-0 overflow-x-hidden overflow-y-auto border-b border-neutral-800/60 bg-neutral-900/60 p-2.5">
           <div className="mb-1.5 flex items-center gap-1.5 text-[11.5px] font-medium text-neutral-200">
             <IconShield size={12} />
-            {t("AI 权限")}
+            {t("AI permissions")}
             <span className="nx-spacer" />
             <button
               className="nx-icon-btn nx-icon-btn-sm"
-              title={t("关闭 AI 权限面板")}
-              aria-label={t("关闭 AI 权限面板")}
+              title={t("Close AI permissions panel")}
+              aria-label={t("Close AI permissions panel")}
               onClick={() => setPermOpen(false)}
             >
               <IconClose size={11} />
@@ -44,24 +44,24 @@ export function AiChatPanels({ ctx }: { ctx: AiChatCtx }) {
 
           {permError ? (
             <div className="px-2 py-3 text-center" role="alert">
-              <div className="nx-hint text-red-300">{t("未能读取权限设置：{permError}", { permError })}</div>
+              <div className="nx-hint text-red-300">{t("Could not read permission settings: {permError}", { permError })}</div>
               <button className="nx-btn nx-btn-ghost nx-btn-xs mt-1.5" onClick={() => void loadPermission()}>
                 <IconRefresh size={11} />
-                {t("重试")}
+                {t("Retry")}
               </button>
             </div>
           ) : !perm ? (
-            <div className="nx-hint px-2 py-3 text-center text-[11px]">{t("正在读取权限设置…")}</div>
+            <div className="nx-hint px-2 py-3 text-center text-[11px]">{t("Reading permission settings…")}</div>
           ) : (
             <>
               <div className="mb-1 flex items-center gap-1.5 text-[11px] text-neutral-300">
-                {hostOverride ? t("这台主机的模式") : t("全局模式")}
+                {hostOverride ? t("This host's mode") : t("Global mode")}
                 <span className="nx-spacer" />
                 <span className="text-[10.5px] text-neutral-500" data-testid="ai-permission-source">
-                  {hostOverride ? t("仅这台主机") : t("所有主机")}
+                  {hostOverride ? t("This host only") : t("All hosts")}
                 </span>
               </div>
-              <div className="mb-1 grid grid-cols-4 gap-1" role="radiogroup" aria-label={t("AI 权限模式")}>
+              <div className="mb-1 grid grid-cols-4 gap-1" role="radiogroup" aria-label={t("AI permission mode")}>
                 {MODE_OPTIONS.map((m) => (
                   <button
                     key={m.value}
@@ -78,7 +78,7 @@ export function AiChatPanels({ ctx }: { ctx: AiChatCtx }) {
               <div className="mb-2.5 text-[10.5px] leading-relaxed text-neutral-500">
                 {MODE_OPTIONS.find((m) => m.value === perm.mode)?.hint}
                 {capped && (
-                  <div className="mt-1 text-amber-300/90">{t("这台主机属于生产环境，完全放行在这里按「自动执行」处理。")}</div>
+                  <div className="mt-1 text-amber-300/90">{t("This host is in a production environment, so Full access is treated as Auto run here.")}</div>
                 )}
               </div>
 
@@ -90,16 +90,16 @@ export function AiChatPanels({ ctx }: { ctx: AiChatCtx }) {
                   className={`nx-menu-item mb-2.5 w-full ${hostOverride ? "bg-amber-500/10" : ""}`}
                   title={
                     hostOverride
-                      ? t("关闭后这台主机改用全局模式")
-                      : t("开启后此主机使用独立模式，不受全局模式影响")
+                      ? t("When off, this host uses the global mode")
+                      : t("When on, this host uses its own mode, unaffected by the global mode")
                   }
                   onClick={() => void toggleHostOverride()}
                 >
-                  <span className="nx-menu-label">{t("这台主机单独设置")}</span>
+                  <span className="nx-menu-label">{t("Separate setting for this host")}</span>
                   <span className="nx-menu-hint">
                     {hostOverride
-                      ? t("已开启 · 全局模式为「{mode}」", { mode: MODE_LABEL[permState.globalMode] })
-                      : t("已关闭 · 跟随全局模式")}
+                      ? t("On · global mode is “{mode}”", { mode: MODE_LABEL[permState.globalMode] })
+                      : t("Off · following the global mode")}
                   </span>
                 </button>
               )}
@@ -115,35 +115,35 @@ export function AiChatPanels({ ctx }: { ctx: AiChatCtx }) {
                 <span className={`shrink-0 ${planMode ? "text-blue-300" : "text-neutral-500"}`}>
                   <IconList size={12} />
                 </span>
-                <span className="nx-menu-label">{t("计划模式")}</span>
-                <span className="nx-menu-hint">{planMode ? t("已开启：先提供方案，确认后再执行") : t("已关闭")}</span>
+                <span className="nx-menu-label">{t("Plan mode")}</span>
+                <span className="nx-menu-hint">{planMode ? t("On: the AI proposes a plan first and runs it after you confirm") : t("Off")}</span>
               </button>
 
-              <div className="mb-1 border-t border-neutral-800/60 pt-2 text-[11px] text-neutral-300">{t("免确认授权")}</div>
+              <div className="mb-1 border-t border-neutral-800/60 pt-2 text-[11px] text-neutral-300">{t("Grants without confirmation")}</div>
               <div className="mb-2.5">
                 <GrantPanel currentAssetId={aiScopeAssetId} />
               </div>
 
               <div className="flex items-center gap-1.5 border-t border-neutral-800/60 pt-2">
-                <span className="text-[11px] text-neutral-300">{t("拦截规则")}</span>
+                <span className="text-[11px] text-neutral-300">{t("Block rules")}</span>
                 <span className="nx-count">
-                  {perm.dangerRules.length > 0 ? t("{length} 条", { length: perm.dangerRules.length }) : t("未设置")}
+                  {perm.dangerRules.length > 0 ? t("{length} entries", { length: perm.dangerRules.length }) : t("Not set")}
                 </span>
                 <span className="nx-spacer" />
                 <button
                   className="nx-btn nx-btn-outline nx-btn-xs"
-                  title={t("在设置中管理拦截规则")}
+                  title={t("Manage block rules in Settings")}
                   onClick={() =>
                     useUi
                       .getState()
-                      .addTab({ id: "settings", kind: "settings", title: t("设置"), closable: true })
+                      .addTab({ id: "settings", kind: "settings", title: t("Settings"), closable: true })
                   }
                 >
-                  {t("去设置")}
+                  {t("Go to settings")}
                 </button>
               </div>
               <div className="mt-1.5 text-[10px] leading-relaxed text-neutral-500">
-                {t("禁止的操作始终拒绝，任何模式和授权都不会跳过。除「完全放行」外，高危和无法判断的操作不会自动执行；生产环境和跨主机操作最宽松按「自动执行」处理；定时任务不使用完全放行。")}
+                {t("Forbidden operations are always refused; no mode or grant skips that. Except in Full access, high-risk and undeterminable operations never run automatically; production and cross-host operations are treated as Auto-run at most; scheduled tasks never use Full access.")}
               </div>
             </>
           )}

@@ -11,6 +11,7 @@ import (
 
 	"github.com/Hello-CTF/NexTerm/internal/account"
 	"github.com/Hello-CTF/NexTerm/internal/ipc"
+	"github.com/Hello-CTF/NexTerm/internal/msg"
 	"github.com/Hello-CTF/NexTerm/internal/session"
 	"github.com/Hello-CTF/NexTerm/internal/sharing"
 	"github.com/coder/websocket"
@@ -113,7 +114,7 @@ func (h *deviceHolds) held(tabID, ownerID string) bool {
 // ensureDeviceHold makes this server hold durable terminal tabID of ownerID's device deviceID.
 func (s *Server) ensureDeviceHold(ctx context.Context, ownerID, deviceID, name, tabID string) error {
 	if s.deviceTerminals == nil {
-		return ipc.NewError(ipc.CodeUnsupported, "服务器不支持托管设备终端")
+		return ipc.NewError(ipc.CodeUnsupported, msg.T("The server does not support hosting device terminals"))
 	}
 	unlock := s.deviceHolds.lock(tabID)
 	defer unlock()
@@ -125,7 +126,7 @@ func (s *Server) ensureDeviceHoldLocked(ctx context.Context, ownerID, deviceID, 
 	stale := s.deviceHolds.get(tabID)
 	if stale != nil {
 		if stale.ownerID != ownerID || stale.deviceID != deviceID {
-			return ipc.NewError(ipc.CodeForbidden, "终端不属于该用户")
+			return ipc.NewError(ipc.CodeForbidden, msg.T("The terminal does not belong to this user"))
 		}
 		if _, err := s.spectator.TabOwner(tabID); err == nil && s.deviceTerminals.DeviceTerminalLive(tabID) {
 			return nil
@@ -142,13 +143,13 @@ func (s *Server) ensureDeviceHoldLocked(ctx context.Context, ownerID, deviceID, 
 	}
 	if owner, err := s.spectator.TabOwner(tabID); err != nil || owner != ownerID {
 		release()
-		return ipc.NewError(ipc.CodeForbidden, "终端不属于该用户")
+		return ipc.NewError(ipc.CodeForbidden, msg.T("The terminal does not belong to this user"))
 	}
 	s.deviceHolds.mu.Lock()
 	if s.deviceHolds.closed {
 		s.deviceHolds.mu.Unlock()
 		release()
-		return ipc.NewError(ipc.CodeDisconnected, "服务器正在关闭")
+		return ipc.NewError(ipc.CodeDisconnected, msg.T("The server is shutting down"))
 	}
 	if s.deviceHolds.holds == nil {
 		s.deviceHolds.holds = make(map[string]*deviceHold)
@@ -239,11 +240,11 @@ func (s *Server) releaseAllDeviceHolds() {
 // createDevicePreviewLink serves POST /share/previews with device_id.
 func (s *Server) createDevicePreviewLink(w http.ResponseWriter, r *http.Request, identity *account.Identity, request previewLinkCreateRequest) {
 	if s.deviceTerminals == nil {
-		writeAccountError(w, http.StatusBadRequest, ipc.NewError(ipc.CodeBadParam, "服务器不支持托管设备终端"))
+		writeAccountError(w, http.StatusBadRequest, ipc.NewError(ipc.CodeBadParam, msg.T("The server does not support hosting device terminals")))
 		return
 	}
 	if request.SessionID == "" {
-		writeAccountError(w, http.StatusBadRequest, ipc.NewError(ipc.CodeBadParam, "会话 ID 不能为空"))
+		writeAccountError(w, http.StatusBadRequest, ipc.NewError(ipc.CodeBadParam, msg.T("The session ID cannot be empty")))
 		return
 	}
 	ttl := time.Duration(request.TTLMS) * time.Millisecond
@@ -276,11 +277,11 @@ func (s *Server) createDevicePreviewLink(w http.ResponseWriter, r *http.Request,
 func writeDeviceHoldFailure(w http.ResponseWriter, err error) {
 	switch {
 	case errors.Is(err, session.ErrTabNotFound):
-		writeAccountError(w, http.StatusNotFound, ipc.NewError(ipc.CodeNotFound, "设备上找不到该持久终端"))
+		writeAccountError(w, http.StatusNotFound, ipc.NewError(ipc.CodeNotFound, msg.T("The persistent terminal was not found on the device")))
 	case errors.Is(err, session.ErrTabOpenElsewhere), errors.Is(err, session.ErrForbidden):
-		writeAccountError(w, http.StatusForbidden, ipc.NewError(ipc.CodeForbidden, "无法托管该设备终端"))
+		writeAccountError(w, http.StatusForbidden, ipc.NewError(ipc.CodeForbidden, msg.T("Cannot host this device terminal")))
 	case errors.Is(err, session.ErrDisconnected), errors.Is(err, context.DeadlineExceeded):
-		writeAccountError(w, http.StatusServiceUnavailable, ipc.NewError(ipc.CodeDisconnected, "设备当前不可达"))
+		writeAccountError(w, http.StatusServiceUnavailable, ipc.NewError(ipc.CodeDisconnected, msg.T("The device is unreachable right now")))
 	default:
 		writeAccountFailure(w, err)
 	}
@@ -307,11 +308,11 @@ func (s *Server) serveDeviceOwner(w http.ResponseWriter, r *http.Request) {
 	tabID := r.URL.Query().Get("session_id")
 	state, ok := s.spectator.(DevicePreviewState)
 	if tabID == "" || !ok || s.deviceTerminals == nil {
-		writeAccountError(w, http.StatusBadRequest, ipc.NewError(ipc.CodeBadParam, "服务器不支持托管设备终端"))
+		writeAccountError(w, http.StatusBadRequest, ipc.NewError(ipc.CodeBadParam, msg.T("The server does not support hosting device terminals")))
 		return
 	}
 	if !isPreviewWSUpgrade(r) {
-		writeAccountError(w, http.StatusBadRequest, ipc.NewError(ipc.CodeBadParam, "该端点需要 WebSocket 升级"))
+		writeAccountError(w, http.StatusBadRequest, ipc.NewError(ipc.CodeBadParam, msg.T("This endpoint requires a WebSocket upgrade")))
 		return
 	}
 	conn, err := websocket.Accept(w, r, nil)

@@ -39,7 +39,7 @@ function workspaceHasTabs(workspace: Workspace): boolean {
 }
 
 export function openLayoutTemplateSettings(): void {
-  useUi.getState().addTab({ id: "settings", kind: "settings", title: t("设置"), closable: true });
+  useUi.getState().addTab({ id: "settings", kind: "settings", title: t("Settings"), closable: true });
   showSettingsSection("settings-layout-templates");
 }
 
@@ -47,8 +47,8 @@ function notifyNotices(template: LayoutTemplate, notices: readonly string[]): vo
   if (notices.length === 0) return;
   useUi.getState().pushToast(
     "info",
-    t("布局模板「{name}」：{notices}", { name: template.name, notices: notices.join("；") }),
-    { label: t("管理模板"), onSelect: openLayoutTemplateSettings },
+    t("Layout template \"{name}\": {notices}", { name: template.name, notices: notices.join("；") }),
+    { label: t("Manage templates"), onSelect: openLayoutTemplateSettings },
   );
 }
 
@@ -100,7 +100,7 @@ async function plannedSnippetRuns(
   try {
     snippets = await assetApi.snippetList();
   } catch (cause) {
-    notices.push(t("无法读取片段，未运行启动片段：{value}", { value: describeError(cause) }));
+    notices.push(t("Could not read snippets, so no startup snippets ran: {value}", { value: describeError(cause) }));
     return [];
   }
   const runs: PaneSnippetRun[] = [];
@@ -108,12 +108,12 @@ async function plannedSnippetRuns(
     if (!pane.snippetId) return;
     const snippet = snippets.find((candidate) => candidate.id === pane.snippetId);
     if (!snippet) {
-      notices.push(t("窗格 {pane} 的启动片段已不存在，已打开空终端", { pane: index + 1 }));
+      notices.push(t("The startup snippet of pane {pane} no longer exists; an empty terminal was opened", { pane: index + 1 }));
       return;
     }
     const commands = (snippet.steps?.length ?? 0) > 0 ? snippet.steps.map((step) => step.command) : [snippet.body];
     if (analyzeSnippetSteps(commands).hasVariables) {
-      notices.push(t("窗格 {pane} 的片段「{name}」带参数，请在片段面板中执行", { pane: index + 1, name: snippet.name }));
+      notices.push(t("Snippet \"{name}\" of pane {pane} has parameters; run it from the snippets panel", { pane: index + 1, name: snippet.name }));
       return;
     }
     runs.push({ pane: index + 1, paneId: paneIds[index], snippet });
@@ -122,12 +122,12 @@ async function plannedSnippetRuns(
 }
 
 function confirmSnippetRuns(template: LayoutTemplate, asset: Asset, runs: readonly PaneSnippetRun[]): Promise<boolean> {
-  const lines = runs.map((run) => t("窗格 {pane}：{name}", { pane: run.pane, name: run.snippet.name })).join("\n");
+  const lines = runs.map((run) => t("Pane {pane}: {name}", { pane: run.pane, name: run.snippet.name })).join("\n");
   const production = assetEnvironment(asset.tags ?? "") === "production";
   const message = production
-    ? t("「{host}」是生产环境主机。布局模板「{name}」将在终端就绪后运行以下启动片段：\n\n{lines}\n\n确认运行吗？", { host: asset.name, name: template.name, lines })
-    : t("布局模板「{name}」将在终端就绪后运行以下启动片段：\n\n{lines}\n\n确认运行吗？", { name: template.name, lines });
-  return ask(message, { title: t("运行启动片段"), kind: production ? "warning" : "info" });
+    ? t("\"{host}\" is a production host. Layout template \"{name}\" will run these startup snippets once the terminals are ready:\n\n{lines}\n\nRun them?", { host: asset.name, name: template.name, lines })
+    : t("Layout template \"{name}\" will run these startup snippets once the terminals are ready:\n\n{lines}\n\nRun them?", { name: template.name, lines });
+  return ask(message, { title: t("Run startup snippets"), kind: production ? "warning" : "info" });
 }
 
 /**
@@ -141,7 +141,7 @@ export async function openLayoutTemplate(
   options: { readyTimeoutMs?: number } = {},
 ): Promise<OpenLayoutTemplateResult> {
   if (openingAssets.has(template.assetId)) {
-    const message = t("该主机的布局模板正在打开，请稍候");
+    const message = t("A layout template for this host is already opening, please wait");
     useUi.getState().pushToast("info", message);
     return { ok: false, reason: "occupied", message };
   }
@@ -167,17 +167,17 @@ async function openTemplate(
   } catch (cause) {
     if (stale()) return { ok: false, reason: "canceled" };
     if ((cause as { code?: string } | null)?.code === "not_found") {
-      const message = t("布局模板「{name}」引用的主机已不存在，无法打开", { name: template.name });
-      pushToast("error", message, { label: t("管理模板"), onSelect: openLayoutTemplateSettings });
+      const message = t("The host of layout template \"{name}\" no longer exists, so it cannot be opened", { name: template.name });
+      pushToast("error", message, { label: t("Manage templates"), onSelect: openLayoutTemplateSettings });
       return { ok: false, reason: "missing-asset", message };
     }
-    const message = t("无法读取布局模板的主机：{value}", { value: describeError(cause) });
+    const message = t("Could not read the layout template's host: {value}", { value: describeError(cause) });
     pushToast("error", message);
     return { ok: false, reason: "failed", message };
   }
   if (stale()) return { ok: false, reason: "canceled" };
   if (!LAYOUT_TEMPLATE_ASSET_KINDS.has(asset.kind)) {
-    const message = t("「{name}」不是终端主机，无法按布局模板打开", { name: asset.name });
+    const message = t("\"{name}\" is not a terminal host and cannot be opened with a layout template", { name: asset.name });
     pushToast("error", message);
     return { ok: false, reason: "unsupported", message };
   }
@@ -185,7 +185,7 @@ async function openTemplate(
   const occupied = (workspace: Workspace | undefined) => {
     if (!workspace || !workspaceHasTabs(workspace)) return null;
     useUi.getState().setActiveWorkspace(workspace.id);
-    const message = t("「{name}」的工作区已有标签页，请先关闭后再按布局模板打开", { name: asset.name });
+    const message = t("The workspace of \"{name}\" already has tabs. Close them before opening it with a layout template", { name: asset.name });
     pushToast("info", message);
     return { ok: false as const, reason: "occupied" as const, message };
   };
@@ -219,7 +219,7 @@ async function openTemplate(
     try {
       tabIds.set(paneId, await openTerminalTab(session, undefined, paneId));
     } catch (cause) {
-      notices.push(t("窗格 {pane} 未能打开终端：{value}", { pane: index + 1, value: describeError(cause) }));
+      notices.push(t("Pane {pane} could not open a terminal: {value}", { pane: index + 1, value: describeError(cause) }));
     }
   }
   if (stale()) return { ok: false, reason: "canceled" };
@@ -235,13 +235,13 @@ async function openTemplate(
           : null;
         if (stale()) return { ok: false, reason: "canceled" };
         if (!tabId) {
-          notices.push(t("窗格 {pane} 的终端未就绪，未运行「{name}」", { pane: run.pane, name: run.snippet.name }));
+          notices.push(t("The terminal of pane {pane} was not ready, so \"{name}\" did not run", { pane: run.pane, name: run.snippet.name }));
           continue;
         }
         await runSnippetAction(run.snippet, "execute", { tabId });
       }
     } else {
-      notices.push(t("未运行启动片段"));
+      notices.push(t("Startup snippets were not run"));
     }
   }
   if (stale()) return { ok: false, reason: "canceled" };
@@ -255,16 +255,16 @@ export async function saveWorkspaceAsLayoutTemplate(workspaceId: string): Promis
   const workspace = useUi.getState().workspaces.find((candidate) => candidate.id === workspaceId);
   if (!workspace) return null;
   if (getLayoutTemplates().length >= LAYOUT_TEMPLATE_LIMITS.count) {
-    pushToast("error", t("最多保存 {count} 个布局模板", { count: LAYOUT_TEMPLATE_LIMITS.count }));
+    pushToast("error", t("You can save at most {count} layout templates", { count: LAYOUT_TEMPLATE_LIMITS.count }));
     return null;
   }
-  const precheck = captureLayoutTemplate(workspace, t("布局"));
+  const precheck = captureLayoutTemplate(workspace, t("Layout"));
   if ("error" in precheck) {
     pushToast("error", precheck.error);
     return null;
   }
   const epoch = useUi.getState().accountEpoch;
-  const name = await promptText(t("布局模板名称"), [...workspace.title].slice(0, LAYOUT_TEMPLATE_LIMITS.nameChars).join(""));
+  const name = await promptText(t("Layout template name"), [...workspace.title].slice(0, LAYOUT_TEMPLATE_LIMITS.nameChars).join(""));
   if (name === null || useUi.getState().accountEpoch !== epoch) return null;
   const latest = useUi.getState().workspaces.find((candidate) => candidate.id === workspaceId) ?? workspace;
   const captured = captureLayoutTemplate(latest, name);
@@ -275,12 +275,12 @@ export async function saveWorkspaceAsLayoutTemplate(workspaceId: string): Promis
   try {
     await addLayoutTemplate(captured.template);
   } catch (cause) {
-    pushToast("error", t("保存布局模板失败：{value}", { value: describeError(cause) }));
+    pushToast("error", t("Could not save the layout template: {value}", { value: describeError(cause) }));
     return null;
   }
   const paneCount = layoutTemplatePanes(captured.template.layout).length;
-  pushToast("success", t("已保存布局模板「{name}」 · {paneCount} 个窗格", { name: captured.template.name, paneCount }), {
-    label: t("管理模板"),
+  pushToast("success", t("Saved layout template \"{name}\" · {paneCount} panes", { name: captured.template.name, paneCount }), {
+    label: t("Manage templates"),
     onSelect: openLayoutTemplateSettings,
   });
   return captured.template;

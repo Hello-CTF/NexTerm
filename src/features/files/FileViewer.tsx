@@ -75,7 +75,7 @@ export function FileViewer({ sessionId, path, onClose }: FileViewerProps) {
     if (token === null) {
       // A reload that meets another read or a rename keeps what is shown; only a first load has nothing to show.
       if (currentRef.current) return;
-      pushToast("info", t("文件读取或重命名进行中，完成后请重新读取"));
+      pushToast("info", t("A file read or rename is in progress. Reload after it finishes."));
       onCloseRef.current?.();
       return;
     }
@@ -96,7 +96,7 @@ export function FileViewer({ sessionId, path, onClose }: FileViewerProps) {
       } catch (error) {
         if (cancelled) return;
         if (currentRef.current) {
-          pushToast("error", t("重新读取失败：{value}", { value: describeError(error) }));
+          pushToast("error", t("Reload failed: {value}", { value: describeError(error) }));
           return;
         }
         setState({ kind: "error", message: describeError(error) });
@@ -139,28 +139,28 @@ export function FileViewer({ sessionId, path, onClose }: FileViewerProps) {
         {state.kind === "ready" && (
           <span className="shrink-0 text-[10.5px] text-neutral-500">{formatSize(state.file.size)}</span>
         )}
-        <span className="nx-badge shrink-0">{t("只读")}</span>
+        <span className="nx-badge shrink-0">{t("Read-only")}</span>
         <div className="nx-spacer" />
         <button
           className="nx-icon-btn nx-icon-btn-sm"
-          title={t("重新读取")}
-          aria-label={t("重新读取")}
+          title={t("Reload")}
+          aria-label={t("Reload")}
           onClick={() => setReloadKey((key) => key + 1)}
         >
           <IconRefresh size={13} />
         </button>
         {onClose && (
-          <button className="nx-icon-btn" onClick={onClose} title={t("关闭")} aria-label={t("关闭")}>
+          <button className="nx-icon-btn" onClick={onClose} title={t("Close")} aria-label={t("Close")}>
             <IconClose size={14} />
           </button>
         )}
       </div>
       <div className="relative min-h-0 flex-1 overflow-hidden">
-        {state.kind === "loading" && <ViewerNotice text={t("正在读取…")} />}
-        {state.kind === "error" && <ViewerNotice text={t("打开失败：{value}", { value: state.message })} />}
+        {state.kind === "loading" && <ViewerNotice text={t("Reading…")} />}
+        {state.kind === "error" && <ViewerNotice text={t("Failed to open: {value}", { value: state.message })} />}
         {state.kind === "tooLarge" && (
           <ViewerNotice
-            text={t("文件大小 {size}，超过预览上限 {limit}；请下载到本机后打开", {
+            text={t("The file is {size}, above the {limit} preview limit; download it and open it locally", {
               size: formatSize(state.size),
               limit: formatSize(MAX_PREVIEW_BYTES),
             })}
@@ -199,27 +199,27 @@ function ImageView({ bytes, path }: { bytes: Uint8Array; path: string }) {
     const next = dir > 0 ? ZOOMS.find((z) => z > current) : [...ZOOMS].reverse().find((z) => z < current);
     if (next !== undefined) setZoom(next);
   };
-  if (failed) return <ViewerNotice text={t("无法显示此图片：当前环境不支持该格式或文件已损坏")} />;
+  if (failed) return <ViewerNotice text={t("Cannot display this image: the format is not supported here or the file is damaged")} />;
   return (
     <div className="flex h-full flex-col">
       <div className="flex h-[26px] shrink-0 items-center gap-1 border-b border-neutral-800/60 px-2 text-[10.5px] text-neutral-500">
-        <button className="nx-icon-btn nx-icon-btn-sm" title={t("缩小")} aria-label={t("缩小")} onClick={() => step(-1)}>
+        <button className="nx-icon-btn nx-icon-btn-sm" title={t("Zoom out")} aria-label={t("Zoom out")} onClick={() => step(-1)}>
           <IconMinus size={12} />
         </button>
         <span className="w-[44px] text-center" data-testid="image-zoom">
-          {zoom === "fit" ? t("适应") : `${Math.round(zoom * 100)}%`}
+          {zoom === "fit" ? t("Fit") : `${Math.round(zoom * 100)}%`}
         </span>
-        <button className="nx-icon-btn nx-icon-btn-sm" title={t("放大")} aria-label={t("放大")} onClick={() => step(1)}>
+        <button className="nx-icon-btn nx-icon-btn-sm" title={t("Zoom in")} aria-label={t("Zoom in")} onClick={() => step(1)}>
           <IconPlus size={12} />
         </button>
         <button
           className="nx-btn nx-btn-ghost nx-btn-xs"
           aria-pressed={zoom === "fit"}
           onClick={() => setZoom("fit")}
-          title={t("适应窗口")}
+          title={t("Fit to window")}
         >
           <IconMaximize size={11} />
-          {t("适应")}
+          {t("Fit")}
         </button>
         <button className="nx-btn nx-btn-ghost nx-btn-xs" aria-pressed={zoom === 1} onClick={() => setZoom(1)}>
           1:1
@@ -253,7 +253,7 @@ function MediaView({ bytes, path, kind }: { bytes: Uint8Array; path: string; kin
   useEffect(() => {
     setFailed(false);
   }, [url]);
-  if (failed) return <ViewerNotice text={t("当前环境无法播放此格式；请下载到本机后打开")} />;
+  if (failed) return <ViewerNotice text={t("This format cannot be played here; download it and open it locally")} />;
   if (!url) return null;
   return (
     <div className="flex h-full items-center justify-center p-4">
@@ -298,16 +298,16 @@ function PdfView({ bytes }: { bytes: Uint8Array }) {
       destroy?.();
     };
   }, [bytes]);
-  if (error) return <ViewerNotice text={t("无法显示此 PDF：{value}", { value: error })} />;
-  if (!doc) return <ViewerNotice text={t("正在加载 PDF…")} />;
+  if (error) return <ViewerNotice text={t("Cannot display this PDF: {value}", { value: error })} />;
+  if (!doc) return <ViewerNotice text={t("Loading PDF…")} />;
   const scale = PDF_SCALES[scaleIndex] ?? 1;
   return (
     <div className="flex h-full flex-col">
       <div className="flex h-[26px] shrink-0 items-center gap-1 border-b border-neutral-800/60 px-2 text-[10.5px] text-neutral-500">
         <button
           className="nx-icon-btn nx-icon-btn-sm"
-          title={t("缩小")}
-          aria-label={t("缩小")}
+          title={t("Zoom out")}
+          aria-label={t("Zoom out")}
           disabled={scaleIndex <= 0}
           onClick={() => setScaleIndex((i) => Math.max(0, i - 1))}
         >
@@ -316,15 +316,15 @@ function PdfView({ bytes }: { bytes: Uint8Array }) {
         <span className="w-[44px] text-center">{Math.round(scale * 100)}%</span>
         <button
           className="nx-icon-btn nx-icon-btn-sm"
-          title={t("放大")}
-          aria-label={t("放大")}
+          title={t("Zoom in")}
+          aria-label={t("Zoom in")}
           disabled={scaleIndex >= PDF_SCALES.length - 1}
           onClick={() => setScaleIndex((i) => Math.min(PDF_SCALES.length - 1, i + 1))}
         >
           <IconPlus size={12} />
         </button>
         <span className="ml-auto" data-testid="pdf-pages">
-          {t("共 {count} 页", { count: doc.numPages })}
+          {t("{count} pages", { count: doc.numPages })}
         </span>
       </div>
       <div className="min-h-0 flex-1 overflow-auto bg-neutral-900/60 p-3">
@@ -401,10 +401,10 @@ function PdfPage({ doc, pageNumber, scale }: { doc: PDFDocumentProxy; pageNumber
       style={size ? { width: size.w, height: size.h } : { width: 600 * scale, height: 800 * scale }}
       data-testid="pdf-page"
     >
-      <canvas ref={canvasRef} className="block h-full w-full" aria-label={t("第 {page} 页", { page: pageNumber })} />
+      <canvas ref={canvasRef} className="block h-full w-full" aria-label={t("Page {page}", { page: pageNumber })} />
       {failed && (
         <div className="absolute inset-0 flex items-center justify-center text-[11px] text-neutral-500">
-          {t("此页渲染失败")}
+          {t("This page failed to render")}
         </div>
       )}
     </div>

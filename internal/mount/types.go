@@ -4,10 +4,11 @@ import (
 	"context"
 	"time"
 
+	"github.com/Hello-CTF/NexTerm/internal/msg"
 	"github.com/Hello-CTF/NexTerm/internal/store"
 )
 
-const MacOSUnavailableReason = "磁盘挂载暂不支持 macOS"
+var MacOSUnavailableReason = msg.T("Disk mounts are not supported on macOS yet")
 
 type Entry struct {
 	ID         string  `json:"id"`

@@ -38,7 +38,7 @@ export function PromptModal() {
     if (!composingRef.current) settle(value);
   };
   const shortcut = isMac() ? "⌘+Enter" : "Ctrl+Enter";
-  const hint = multiLine ? t("{shortcut} 提交，Esc 取消", { shortcut }) : t("Enter 提交，Esc 取消");
+  const hint = multiLine ? t("{shortcut} to submit, Esc to cancel", { shortcut }) : t("Enter to submit, Esc to cancel");
   const onInputKeyDown = (event: ReactKeyboardEvent<HTMLInputElement | HTMLTextAreaElement>) => {
     if (isImeEnter(event)) return;
     if (
@@ -119,10 +119,10 @@ export function PromptModal() {
         </div>
         <div className="nx-modal-footer">
           <button type="button" className="nx-btn nx-btn-ghost" onClick={() => settle(null)}>
-            {t("取消")}
+            {t("Cancel")}
           </button>
           <button type="button" className="nx-btn nx-btn-primary" onClick={submit}>
-            {t("确定")}
+            {t("OK")}
           </button>
         </div>
       </div>

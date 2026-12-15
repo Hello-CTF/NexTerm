@@ -86,15 +86,15 @@ function browserNotification(): BrowserNotificationCtor | null {
 }
 
 function browserStatus(api: BrowserNotificationCtor | null): SystemNotificationStatus {
-  if (!api) return { available: false, reason: t("此浏览器不支持系统通知") };
+  if (!api) return { available: false, reason: t("This browser does not support system notifications") };
   if (typeof isSecureContext === "boolean" && !isSecureContext) {
-    return { available: false, reason: t("系统通知需要通过 HTTPS 访问") };
+    return { available: false, reason: t("System notifications require access over HTTPS") };
   }
   const permission = api.permission === "default" ? "prompt" : api.permission;
   return {
     available: true,
     permission,
-    reason: permission === "denied" ? t("浏览器已阻止此站点的通知，可在站点设置中允许") : undefined,
+    reason: permission === "denied" ? t("The browser has blocked notifications from this site. You can allow them in site settings.") : undefined,
   };
 }
 
@@ -134,7 +134,7 @@ export function createBrowserNotifier(api: BrowserNotificationCtor | null = brow
   };
 }
 
-// lockAware withholds what a notification says while NexTerm is locked: the system shows one "NexTerm 已锁定"
+// lockAware withholds what a notification says while NexTerm is locked: the system shows one "NexTerm "Locked"
 // notification with a count instead of terminal text, host names or AI output.
 export function lockAware(inner: SystemNotifier): SystemNotifier {
   return {
@@ -161,5 +161,5 @@ export function setSystemNotifierForTest(next: SystemNotifier | null): void {
 }
 
 export function notificationErrorText(error: unknown): string {
-  return t("系统通知发送失败：{value}", { value: describeError(error) });
+  return t("Failed to send system notification: {value}", { value: describeError(error) });
 }

@@ -14,6 +14,7 @@ import (
 	"github.com/Hello-CTF/NexTerm/internal/hub"
 	"github.com/Hello-CTF/NexTerm/internal/ids"
 	"github.com/Hello-CTF/NexTerm/internal/ipc"
+	"github.com/Hello-CTF/NexTerm/internal/msg"
 	"github.com/Hello-CTF/NexTerm/internal/transport/base"
 )
 
@@ -355,7 +356,7 @@ func (m *Manager) Connect(ctx context.Context, asset Asset) (*Session, error) {
 		return nil, errors.New("asset id is empty")
 	}
 	if asset.Kind == KindRDP || asset.Kind == KindVNC {
-		return nil, fmt.Errorf("%w: %w", ErrUnsupported, ipc.NewError(ipc.CodeUnsupported, "RDP/VNC 资产不支持终端连接，请使用远程桌面打开"))
+		return nil, fmt.Errorf("%w: %w", ErrUnsupported, ipc.NewError(ipc.CodeUnsupported, msg.T("RDP/VNC assets do not support terminal connections; open them with remote desktop")))
 	}
 	if asset.Kind != KindLocal && asset.Kind != KindSSH && asset.Kind != KindDocker && asset.Kind != KindWinRM && asset.Kind != KindDevice && asset.Kind != KindTelnet {
 		return nil, fmt.Errorf("%w: asset kind %s", ErrUnsupported, asset.Kind)

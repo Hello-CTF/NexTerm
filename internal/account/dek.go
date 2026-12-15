@@ -3,10 +3,10 @@ package account
 import (
 	"context"
 	"errors"
-	"fmt"
 	"strings"
 
 	"github.com/Hello-CTF/NexTerm/internal/ipc"
+	"github.com/Hello-CTF/NexTerm/internal/msg"
 	"github.com/Hello-CTF/NexTerm/internal/store"
 	"github.com/Hello-CTF/NexTerm/internal/vault"
 	"gorm.io/gorm"
@@ -17,7 +17,7 @@ func validateEnvelopes(envelopes *vault.UserDEKEnvelopes) error {
 	if envelopes == nil ||
 		len(envelopes.DEKEnvelope) == 0 || len(envelopes.KDFSalt) == 0 || envelopes.KDFParams == "" ||
 		len(envelopes.RecoveryEnvelope) == 0 || envelopes.RecoveryHash == "" {
-		return ipc.BadParam(fmt.Errorf("数据密钥封装字段不完整"))
+		return ipc.BadParam(msg.Errorf("The data key wrapping fields are incomplete"))
 	}
 	return nil
 }
@@ -39,7 +39,7 @@ func (a *Accounts) SetUserDEKEnvelopes(ctx context.Context, userID string, envel
 	return nil
 }
 
-var ErrDEKEnvelopesExist = errors.New("数据密钥已存在")
+var ErrDEKEnvelopesExist = msg.New("The data key already exists")
 
 func (a *Accounts) InsertUserDEKEnvelopes(ctx context.Context, userID string, envelopes *vault.UserDEKEnvelopes) error {
 	if err := validateEnvelopes(envelopes); err != nil {
@@ -76,7 +76,7 @@ func (a *Accounts) GetUserDEKEnvelopes(ctx context.Context, userID string) (*vau
 	userDEK := a.q.UserDEK
 	row, err := userDEK.WithContext(ctx).Where(userDEK.UserID.Eq(userID)).First()
 	if err == gorm.ErrRecordNotFound {
-		return nil, ipc.NewError(ipc.CodeNotFound, "数据密钥不存在")
+		return nil, ipc.NewError(ipc.CodeNotFound, msg.T("The data key does not exist"))
 	}
 	if err != nil {
 		return nil, dbError(err)
@@ -116,13 +116,13 @@ func (a *Accounts) PreparePasswordChange(ctx context.Context, userID, oldPasswor
 	appUser := a.q.AppUser
 	user, err := appUser.WithContext(ctx).Where(appUser.ID.Eq(userID)).First()
 	if err == gorm.ErrRecordNotFound {
-		return nil, ipc.NewError(ipc.CodeNotFound, "用户不存在")
+		return nil, ipc.NewError(ipc.CodeNotFound, msg.T("The user does not exist"))
 	}
 	if err != nil {
 		return nil, dbError(err)
 	}
 	if !verifyPassword(user.PasswordHash, oldPassword) {
-		return nil, ipc.NewError(ipc.CodeForbidden, "当前密码错误")
+		return nil, ipc.NewError(ipc.CodeForbidden, msg.T("Incorrect current password"))
 	}
 	newHash, err := hashPassword(newPassword)
 	if err != nil {
@@ -136,7 +136,7 @@ func (a *Accounts) PreparePasswordChange(ctx context.Context, userID, oldPasswor
 // landed in between fails as a wrong current password.
 func (a *Accounts) CommitPasswordChange(ctx context.Context, change *PasswordChange, keepSessionID string) error {
 	if change == nil {
-		return ipc.BadParam(errors.New("密码修改未准备"))
+		return ipc.BadParam(msg.New("Password change is not prepared"))
 	}
 	userID, newHash, envelopes := change.userID, change.newHash, change.envelopes
 	var activated *User
@@ -144,13 +144,13 @@ func (a *Accounts) CommitPasswordChange(ctx context.Context, change *PasswordCha
 		appUser := a.q.AppUser
 		user, err := store.QueryOn(a.db, tx, appUser.WithContext(ctx)).Where(appUser.ID.Eq(userID)).First()
 		if err == gorm.ErrRecordNotFound {
-			return ipc.NewError(ipc.CodeNotFound, "用户不存在")
+			return ipc.NewError(ipc.CodeNotFound, msg.T("The user does not exist"))
 		}
 		if err != nil {
 			return dbError(err)
 		}
 		if user.PasswordHash != change.verifiedHash {
-			return ipc.NewError(ipc.CodeForbidden, "当前密码错误")
+			return ipc.NewError(ipc.CodeForbidden, msg.T("Incorrect current password"))
 		}
 		now := a.now()
 		state := user.State
@@ -167,7 +167,7 @@ func (a *Accounts) CommitPasswordChange(ctx context.Context, change *PasswordCha
 			return dbError(err)
 		}
 		if info.RowsAffected == 0 {
-			return ipc.NewError(ipc.CodeForbidden, "当前密码错误")
+			return ipc.NewError(ipc.CodeForbidden, msg.T("Incorrect current password"))
 		}
 		if err := tx.Clauses(clause.OnConflict{
 			Columns:   []clause.Column{{Name: "user_id"}},
@@ -237,24 +237,24 @@ func (a *Accounts) recoveryTarget(ctx context.Context, db *gorm.DB, username, re
 	appUser := a.q.AppUser
 	user, err := store.QueryOn(a.db, db, appUser.WithContext(ctx)).Where(appUser.Username.Lower().Eq(strings.ToLower(username))).First()
 	if err == gorm.ErrRecordNotFound {
-		return nil, nil, ipc.NewError(ipc.CodeForbidden, "用户名或恢复密钥错误")
+		return nil, nil, ipc.NewError(ipc.CodeForbidden, msg.T("Incorrect username or recovery key"))
 	}
 	if err != nil {
 		return nil, nil, dbError(err)
 	}
 	if user.State == string(StateDisabled) {
-		return nil, nil, ipc.NewError(ipc.CodeForbidden, "账号已禁用")
+		return nil, nil, ipc.NewError(ipc.CodeForbidden, msg.T("The account is disabled"))
 	}
 	userDEK := a.q.UserDEK
 	dek, err := store.QueryOn(a.db, db, userDEK.WithContext(ctx)).Where(userDEK.UserID.Eq(user.ID)).First()
 	if err == gorm.ErrRecordNotFound {
-		return nil, nil, ipc.NewError(ipc.CodeForbidden, "账号未设置数据密钥，不能使用恢复密钥")
+		return nil, nil, ipc.NewError(ipc.CodeForbidden, msg.T("The account has no data key, so the recovery key cannot be used"))
 	}
 	if err != nil {
 		return nil, nil, dbError(err)
 	}
 	if !vault.VerifyRecoveryKey(recoveryKey, dek.RecoveryHash) {
-		return nil, nil, ipc.NewError(ipc.CodeForbidden, "用户名或恢复密钥错误")
+		return nil, nil, ipc.NewError(ipc.CodeForbidden, msg.T("Incorrect username or recovery key"))
 	}
 	return user, dek, nil
 }
@@ -263,7 +263,7 @@ func (a *Accounts) recoveryTarget(ctx context.Context, db *gorm.DB, username, re
 // applies the prepared reset.
 func (a *Accounts) CommitRecoveryReset(ctx context.Context, reset *RecoveryReset) error {
 	if reset == nil {
-		return ipc.BadParam(errors.New("密码重置未准备"))
+		return ipc.BadParam(msg.New("Password reset is not prepared"))
 	}
 	newHash, envelopes := reset.newHash, reset.envelopes
 	var resetUserID string
@@ -298,7 +298,7 @@ func (a *Accounts) CommitRecoveryReset(ctx context.Context, reset *RecoveryReset
 			return dbError(err)
 		}
 		if info.RowsAffected == 0 {
-			return ipc.NewError(ipc.CodeForbidden, "用户名或恢复密钥错误")
+			return ipc.NewError(ipc.CodeForbidden, msg.T("Incorrect username or recovery key"))
 		}
 		userSession := a.q.UserSession
 		if _, err := store.QueryOn(a.db, tx, userSession.WithContext(ctx)).
@@ -321,7 +321,7 @@ func (a *Accounts) AdminResetUser(ctx context.Context, userID string) error {
 		appUser := a.q.AppUser
 		current, err := store.QueryOn(a.db, tx, appUser.WithContext(ctx)).Where(appUser.ID.Eq(userID)).First()
 		if errors.Is(err, gorm.ErrRecordNotFound) {
-			return ipc.NewError(ipc.CodeNotFound, "用户不存在")
+			return ipc.NewError(ipc.CodeNotFound, msg.T("The user does not exist"))
 		}
 		if err != nil {
 			return dbError(err)
@@ -336,7 +336,7 @@ func (a *Accounts) AdminResetUser(ctx context.Context, userID string) error {
 			return dbError(err)
 		}
 		if info.RowsAffected == 0 {
-			return ipc.NewError(ipc.CodeNotFound, "用户不存在")
+			return ipc.NewError(ipc.CodeNotFound, msg.T("The user does not exist"))
 		}
 		if _, err := store.QueryOn(a.db, tx, a.q.UserDEK.WithContext(ctx)).Where(a.q.UserDEK.UserID.Eq(userID)).Delete(); err != nil {
 			return dbError(err)

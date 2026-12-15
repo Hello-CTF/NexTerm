@@ -20,6 +20,7 @@ import (
 	"golang.org/x/mod/semver"
 
 	"github.com/Hello-CTF/NexTerm/internal/ai/privacy/inference"
+	"github.com/Hello-CTF/NexTerm/internal/msg"
 	"github.com/Hello-CTF/NexTerm/internal/netproxy"
 )
 
@@ -499,17 +500,17 @@ func ReadInstallation(directory string) (Installation, error) {
 	var syntaxError *json.SyntaxError
 	var typeError *json.UnmarshalTypeError
 	if errors.As(err, &syntaxError) || errors.As(err, &typeError) || errors.Is(err, io.EOF) || errors.Is(err, io.ErrUnexpectedEOF) {
-		return installation, userError("本地隐私模型清单损坏，请重新下载模型")
+		return installation, userError(msg.T("The local privacy model manifest is corrupted. Download the model again."))
 	}
 	if err == nil && (!installation.Precision.Valid() || !revisionPattern.MatchString(installation.Revision)) {
-		err = userError("本地隐私模型清单损坏，请重新下载模型")
+		err = userError(msg.T("The local privacy model manifest is corrupted. Download the model again."))
 	}
 	return installation, err
 }
 
 func VerifyInstallation(ctx context.Context, directory string, installation Installation) error {
 	if !installation.Precision.Valid() {
-		return userError("本地隐私模型精度无效，请重新下载模型")
+		return userError(msg.T("The local privacy model precision is invalid. Download the model again."))
 	}
 	for _, name := range requiredModelFiles(installation.Precision) {
 		if err := ctx.Err(); err != nil {
@@ -517,7 +518,7 @@ func VerifyInstallation(ctx context.Context, directory string, installation Inst
 		}
 		entry, ok := installation.Files[name]
 		if !ok || entry.Size <= 0 || entry.Size > maxModelFile || !digestPattern.MatchString(entry.SHA256) {
-			return userError("本地隐私模型校验信息无效，请重新下载模型")
+			return userError(msg.T("The local privacy model checksum information is invalid. Download the model again."))
 		}
 		file, err := os.Open(filepath.Join(directory, name))
 		if err != nil {
@@ -530,7 +531,7 @@ func VerifyInstallation(ctx context.Context, directory string, installation Inst
 			return err
 		}
 		if n != entry.Size || !strings.EqualFold(hex.EncodeToString(hash.Sum(nil)), entry.SHA256) {
-			return userError("本地隐私模型校验失败，请重新下载模型")
+			return userError(msg.T("The local privacy model checksum verification failed. Download the model again."))
 		}
 	}
 	return nil
@@ -567,23 +568,23 @@ func sweepStaleDirectories(root string) error {
 func checkInstallation(directory string, config Config) (Installation, error) {
 	installation, err := ReadInstallation(directory)
 	if errors.Is(err, os.ErrNotExist) {
-		return installation, userError("本地隐私模型文件缺失，请重新下载模型")
+		return installation, userError(msg.T("The local privacy model files are missing. Download the model again."))
 	}
 	if err != nil {
 		var safe *UserError
 		if errors.As(err, &safe) {
 			return installation, err
 		}
-		return installation, userError("无法读取本地隐私模型，请检查文件权限或重新下载")
+		return installation, userError(msg.T("Unable to read the local privacy model. Check the file permissions or download it again."))
 	}
 	if installation.Revision != config.Revision || installation.Precision != config.Precision {
-		return installation, userError("隐私模型清单不匹配，请重新下载模型")
+		return installation, userError(msg.T("The privacy model manifest does not match. Download the model again."))
 	}
 	for _, name := range requiredModelFiles(installation.Precision) {
 		entry, ok := installation.Files[name]
 		info, err := os.Stat(filepath.Join(directory, name))
 		if !ok || err != nil || !info.Mode().IsRegular() || info.Size() != entry.Size {
-			return installation, userError("本地隐私模型文件缺失或不完整，请重新下载模型")
+			return installation, userError(msg.T("The local privacy model files are missing or incomplete. Download the model again."))
 		}
 	}
 	return installation, nil

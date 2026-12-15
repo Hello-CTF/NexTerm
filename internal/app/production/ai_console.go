@@ -12,7 +12,7 @@ import (
 )
 
 // aiDurableWaitSettingKey is the per-user setting capping how long
-// terminal_create waits for a 持久终端 to become ready, in seconds.
+// terminal_create waits for a Persistent terminal to become ready, in seconds.
 const aiDurableWaitSettingKey = "ai.durable_wait_seconds"
 
 const (

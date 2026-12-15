@@ -111,11 +111,11 @@ export function uninstallTrzszPickers(): void {
 }
 
 function abort(): never {
-  throw new DOMException(t("已取消"), "AbortError");
+  throw new DOMException(t("Canceled"), "AbortError");
 }
 
 function hostOf(deps: TrzszFileDeps): string {
-  return deps.context().host || t("远端主机");
+  return deps.context().host || t("The remote host");
 }
 
 // One confirmation is shown at a time and at most one more waits behind it;
@@ -175,7 +175,7 @@ function desktopFile(deps: TrzszFileDeps, path: string, name: string, size: numb
         while (offset < to) {
           const read = await deps.readRange(path, offset, Math.min(DESKTOP_READ_CHUNK_BYTES, to - offset));
           const bytes = decodeBase64(read.contentBase64);
-          if (bytes.length === 0) throw new Error(t("读取 {name} 时文件变短了", { name }));
+          if (bytes.length === 0) throw new Error(t("{name} became shorter while it was being read", { name }));
           out.set(bytes.subarray(0, to - offset), offset - from);
           offset += bytes.length;
         }
@@ -245,8 +245,8 @@ function addUploadPath(root: UploadDirectory, segments: string[], file: (() => P
 async function chooseUploadFiles(deps: TrzszFileDeps, native: Picker | undefined, options: PickerOptions): Promise<unknown> {
   await confirmRequest(
     deps,
-    t("{host}请求上传文件（trz）。选择要发送到该主机的本机文件？", { host: hostOf(deps) }),
-    t("trzsz 上传"),
+    t("{host} wants to upload files (trz). Choose local files to send to this host?", { host: hostOf(deps) }),
+    t("trzsz upload"),
   );
   if (deps.desktop) {
     const paths = await deps.openFiles();
@@ -269,8 +269,8 @@ async function chooseUploadFiles(deps: TrzszFileDeps, native: Picker | undefined
 async function chooseUploadFolder(deps: TrzszFileDeps, native: Picker | undefined, options: PickerOptions): Promise<unknown> {
   await confirmRequest(
     deps,
-    t("{host}请求上传文件夹（trz -d）。选择要发送到该主机的本机文件夹？", { host: hostOf(deps) }),
-    t("trzsz 上传"),
+    t("{host} wants to upload a folder (trz -d). Choose a local folder to send to this host?", { host: hostOf(deps) }),
+    t("trzsz upload"),
   );
   if (deps.desktop) {
     const path = await deps.openFolder();
@@ -311,7 +311,7 @@ export function safeEntryName(name: string, windows: boolean): boolean {
 }
 
 function refuseName(name: string): never {
-  throw new Error(t("远端发送的文件名不安全，已拒绝：{name}", { name: JSON.stringify(name) }));
+  throw new Error(t("The host sent an unsafe file name, refused: {name}", { name: JSON.stringify(name) }));
 }
 
 interface SaveSink {
@@ -358,10 +358,10 @@ function saveDirectory(deps: TrzszFileDeps, sink: SaveSink, segments: string[], 
     },
     getFileHandle: async (child: string) => {
       if (!safeEntryName(child, deps.windows)) refuseName(child);
-      if (budget.exceeded) throw new Error(t("传输已超出限制"));
+      if (budget.exceeded) throw new Error(t("Transfer limit exceeded"));
       budget.files += 1;
       if (budget.files > budget.limits.files) {
-        overBudget(deps, budget, t("文件数超过 {count} 个，已停止接收", { count: budget.limits.files }));
+        overBudget(deps, budget, t("More than {count} files; receiving stopped", { count: budget.limits.files }));
       }
       const path = [...segments, child];
       return {
@@ -372,10 +372,10 @@ function saveDirectory(deps: TrzszFileDeps, sink: SaveSink, segments: string[], 
     },
     getDirectoryHandle: async (child: string) => {
       if (!safeEntryName(child, deps.windows)) refuseName(child);
-      if (!sink.allowDirectories) throw new Error(t("此浏览器无法保存文件夹，请改用桌面端或支持文件系统访问的浏览器"));
-      if (budget.exceeded) throw new Error(t("传输已超出限制"));
+      if (!sink.allowDirectories) throw new Error(t("This browser cannot save folders; use the desktop app or a browser with the File System Access API"));
+      if (budget.exceeded) throw new Error(t("Transfer limit exceeded"));
       if (segments.length > budget.limits.depth) {
-        overBudget(deps, budget, t("文件夹层级超过 {count} 层，已停止接收", { count: budget.limits.depth }));
+        overBudget(deps, budget, t("Folders nested deeper than {count} levels; receiving stopped", { count: budget.limits.depth }));
       }
       return saveDirectory(deps, sink, [...segments, child], budget);
     },
@@ -392,14 +392,14 @@ function bufferedWriter(deps: TrzszFileDeps, sink: SaveSink, segments: string[],
   const wanted = segments[segments.length - 1];
   return {
     write: async (data: Uint8Array | ArrayBuffer | Blob) => {
-      if (failed) throw new Error(t("文件 {name} 已停止接收", { name: wanted }));
+      if (failed) throw new Error(t("Stopped receiving file {name}", { name: wanted }));
       const bytes = data instanceof Blob ? new Uint8Array(await data.arrayBuffer()) : new Uint8Array(data instanceof ArrayBuffer ? data : data.slice());
       total += bytes.length;
       budget.bytes += bytes.length;
       if (total > TRZSZ_BUFFERED_SAVE_MAX_BYTES) {
         failed = true;
         parts.length = 0;
-        throw new Error(t("文件 {name} 超过 {size}，已停止接收", {
+        throw new Error(t("{name} exceeds {size}; receiving stopped", {
           name: wanted,
           size: formatBytes(TRZSZ_BUFFERED_SAVE_MAX_BYTES),
         }));
@@ -407,7 +407,7 @@ function bufferedWriter(deps: TrzszFileDeps, sink: SaveSink, segments: string[],
       if (budget.bytes > budget.limits.totalBytes) {
         failed = true;
         parts.length = 0;
-        overBudget(deps, budget, t("本次传输超过 {size}，已停止接收", { size: formatBytes(budget.limits.totalBytes) }));
+        overBudget(deps, budget, t("This transfer exceeded {size}; receiving stopped", { size: formatBytes(budget.limits.totalBytes) }));
       }
       parts.push(bytes);
     },
@@ -419,7 +419,7 @@ function bufferedWriter(deps: TrzszFileDeps, sink: SaveSink, segments: string[],
       if (failed) return;
       if (epoch !== abortEpoch) {
         parts.length = 0;
-        deps.notify("info", t("传输已取消，未保存不完整的文件 {name}", { name: wanted }));
+        deps.notify("info", t("Transfer canceled; incomplete file {name} was not saved", { name: wanted }));
         return;
       }
       const joined = new Uint8Array(total);
@@ -431,9 +431,9 @@ function bufferedWriter(deps: TrzszFileDeps, sink: SaveSink, segments: string[],
       parts.length = 0;
       try {
         const saved = await sink.save(segments, joined);
-        if (saved !== wanted) deps.notify("info", t("本机已有 {name}，已另存为 {saved}", { name: wanted, saved }));
+        if (saved !== wanted) deps.notify("info", t("{name} already exists on this device; saved as {saved}", { name: wanted, saved }));
       } catch (error) {
-        deps.notify("error", t("保存 {name} 失败：{value}", { name: wanted, value: error instanceof Error ? error.message : String(error) }));
+        deps.notify("error", t("Could not save {name}: {value}", { name: wanted, value: error instanceof Error ? error.message : String(error) }));
       }
     },
   };
@@ -459,7 +459,7 @@ function desktopSink(deps: TrzszFileDeps, root: string): SaveSink {
         const result = await deps.writeFile(path, content);
         if (!result.exists) return name;
       }
-      throw new Error(t("没有可用的文件名"));
+      throw new Error(t("No free file name"));
     },
   };
 }
@@ -470,7 +470,7 @@ function browserSink(deps: TrzszFileDeps): SaveSink {
     save: async (segments, data) => {
       const name = segments[segments.length - 1];
       const blob = data instanceof Blob ? data : new Blob([data as Uint8Array<ArrayBuffer>]);
-      if (!(await deps.saveBlob(name, blob))) throw new Error(t("已取消保存"));
+      if (!(await deps.saveBlob(name, blob))) throw new Error(t("Save canceled"));
       return name;
     },
   };
@@ -478,11 +478,11 @@ function browserSink(deps: TrzszFileDeps): SaveSink {
 
 async function chooseSaveFolder(deps: TrzszFileDeps, native: Picker | undefined, options: PickerOptions): Promise<unknown> {
   const buffered = deps.desktop || !native;
-  const limit = buffered ? t("单个文件最大 {size}。", { size: formatBytes(TRZSZ_BUFFERED_SAVE_MAX_BYTES) }) : "";
+  const limit = buffered ? t("Each file can be up to {size}.", { size: formatBytes(TRZSZ_BUFFERED_SAVE_MAX_BYTES) }) : "";
   await confirmRequest(
     deps,
-    t("{host}请求向本机发送文件（tsz）。选择保存位置？{limit}", { host: hostOf(deps), limit }),
-    t("trzsz 下载"),
+    t("{host} wants to send files to this device (tsz). Choose where to save them? {limit}", { host: hostOf(deps), limit }),
+    t("trzsz download"),
   );
   if (deps.desktop) {
     const root = await deps.openFolder();
@@ -490,5 +490,5 @@ async function chooseSaveFolder(deps: TrzszFileDeps, native: Picker | undefined,
     return saveDirectory(deps, desktopSink(deps, root), [baseName(root) || root], newBudget(deps));
   }
   if (native) return native(options);
-  return saveDirectory(deps, browserSink(deps), [t("下载")], newBudget(deps));
+  return saveDirectory(deps, browserSink(deps), [t("Download")], newBudget(deps));
 }

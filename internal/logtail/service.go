@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/Hello-CTF/NexTerm/internal/hub"
+	"github.com/Hello-CTF/NexTerm/internal/msg"
 	"github.com/Hello-CTF/NexTerm/internal/transport/base"
 )
 
@@ -264,7 +265,7 @@ func (s *Service) executeSource(run *activeRun, source Source, semaphore chan st
 	}
 	source.SessionName = target.SessionName
 	if target.Transport == nil || !target.Transport.IsAlive() {
-		run.emitStatus(run.ctx, source, StatusFailed, "连接已断开，请重新连接后再试")
+		run.emitStatus(run.ctx, source, StatusFailed, msg.T("The connection was closed. Reconnect and try again."))
 		return
 	}
 	if message := platformMismatch(target.Platform, source.Kind); message != "" {
@@ -273,7 +274,7 @@ func (s *Service) executeSource(run *activeRun, source Source, semaphore chan st
 	}
 	opener, ok := target.Transport.(base.ExecStreamTransport)
 	if !ok {
-		run.emitStatus(run.ctx, source, StatusFailed, "当前连接不支持流式执行，无法跟随日志")
+		run.emitStatus(run.ctx, source, StatusFailed, msg.T("The current connection does not support streaming execution, so logs cannot be followed"))
 		return
 	}
 	generation := target.Generation
@@ -291,7 +292,7 @@ func (s *Service) executeSource(run *activeRun, source Source, semaphore chan st
 	defer channel.Close()
 	ordered, ok := channel.(base.OrderedOutput)
 	if !ok {
-		run.emitStatus(run.ctx, source, StatusFailed, "执行通道不支持有序输出，无法跟随日志")
+		run.emitStatus(run.ctx, source, StatusFailed, msg.T("The execution channel does not support ordered output, so logs cannot be followed"))
 		return
 	}
 	if !run.emitStatus(run.ctx, source, StatusRunning, "") {
@@ -442,9 +443,9 @@ func (a *lineAssembler) Flush() error {
 func platformMismatch(platform string, kind SourceKind) string {
 	switch {
 	case platform == PlatformWindows && kind != SourceWinEvent:
-		return "Windows 主机只能跟随 Windows 事件日志（tail、journalctl、docker 命令依赖 POSIX 工具）"
+		return msg.T("Windows hosts can only follow Windows event logs (tail, journalctl and docker commands depend on POSIX tools)")
 	case platform == PlatformPOSIX && kind == SourceWinEvent:
-		return "Windows 事件日志只能用于 Windows 主机"
+		return msg.T("The Windows event log can only be used on Windows hosts")
 	}
 	return ""
 }

@@ -46,11 +46,11 @@ import { t } from "../../i18n";
 // All TTL options fall within the server-side minShareTTL(1 minute)-maxShareTTL(30 days) bounds;
 // the 24h default aligns with the server defaultHostShareTTL, and ttl_ms is always sent explicitly on submit.
 const SHARE_TTL_OPTIONS = [
-  { label: t("1 小时"), ms: 60 * 60_000 },
-  { label: t("6 小时"), ms: 6 * 60 * 60_000 },
-  { label: t("24 小时"), ms: 24 * 60 * 60_000 },
-  { label: t("7 天"), ms: 7 * 24 * 60 * 60_000 },
-  { label: t("30 天"), ms: 30 * 24 * 60 * 60_000 },
+  { label: t("1 hour"), ms: 60 * 60_000 },
+  { label: t("6 hours"), ms: 6 * 60 * 60_000 },
+  { label: t("24 hours"), ms: 24 * 60 * 60_000 },
+  { label: t("7 days"), ms: 7 * 24 * 60 * 60_000 },
+  { label: t("30 days"), ms: 30 * 24 * 60 * 60_000 },
 ];
 
 function shortId(id: string): string {
@@ -59,13 +59,13 @@ function shortId(id: string): string {
 
 // permissionBadge displays anything outside the contract as read-only (consistent with publicShareApi's parsing).
 function permissionBadge(permission: SharePermission): { text: string; tone: string } {
-  return permission === "read_write" ? { text: t("读写"), tone: "nx-badge-amber" } : { text: t("只读"), tone: "" };
+  return permission === "read_write" ? { text: t("Read-write"), tone: "nx-badge-amber" } : { text: t("Read-only"), tone: "" };
 }
 
 function shareState(expiresAt: number, revokedAt: number | undefined, now: number): { text: string; tone: string } {
-  if (revokedAt) return { text: t("已撤销"), tone: "nx-badge-red" };
-  if (now >= expiresAt) return { text: t("已过期"), tone: "nx-badge-amber" };
-  return { text: t("有效"), tone: "nx-badge-green" };
+  if (revokedAt) return { text: t("Revoked"), tone: "nx-badge-red" };
+  if (now >= expiresAt) return { text: t("Expired"), tone: "nx-badge-amber" };
+  return { text: t("Valid"), tone: "nx-badge-green" };
 }
 
 function ShareUnsupported() {
@@ -73,11 +73,11 @@ function ShareUnsupported() {
     <section className="nx-card">
       <div className="mb-1 flex flex-wrap items-center gap-2">
         <IconGlobe size={15} className="text-neutral-400" />
-        <span className="nx-card-title">{t("分享")}</span>
-        <span className="nx-badge nx-badge-amber">{t("登录服务端账号后可用")}</span>
+        <span className="nx-card-title">{t("Share")}</span>
+        <span className="nx-badge nx-badge-amber">{t("Available after signing in to a server account")}</span>
       </div>
       <p className="nx-hint">
-        {t("主机分享需要服务端账号。在「设置 → 账号与同步」登录后，可将已接入的受管设备分享给其他注册用户。")}
+        {t("Host sharing needs a server account. Sign in under \"Settings > Account and sync\" to share enrolled managed devices with other registered users.")}
       </p>
       <div className="mt-3">
         <button
@@ -85,7 +85,7 @@ function ShareUnsupported() {
           className="nx-btn nx-btn-outline nx-btn-sm"
           onClick={() => showSettingsSection("settings-account")}
         >
-          {t("前往「账号与同步」登录")}
+          {t("Go to \"Account and sync\" to sign in")}
         </button>
       </div>
     </section>
@@ -98,9 +98,9 @@ function ShareLoginHint() {
     <section className="nx-card">
       <div className="mb-1 flex flex-wrap items-center gap-x-2 gap-y-1.5">
         <IconGlobe size={15} className="text-neutral-400" />
-        <span className="nx-card-title">{t("分享")}</span>
+        <span className="nx-card-title">{t("Share")}</span>
       </div>
-      <p className="nx-hint">{t("登录后可将已接入的受管设备分享给其他注册用户。")}</p>
+      <p className="nx-hint">{t("After signing in, you can share enrolled managed devices with other registered users.")}</p>
     </section>
   );
 }
@@ -110,11 +110,11 @@ function ShareAuthOff() {
     <section className="nx-card">
       <div className="mb-1 flex flex-wrap items-center gap-2">
         <IconGlobe size={15} className="text-neutral-400" />
-        <span className="nx-card-title">{t("分享")}</span>
-        <span className="nx-badge nx-badge-amber">{t("账号功能已关闭")}</span>
+        <span className="nx-card-title">{t("Share")}</span>
+        <span className="nx-badge nx-badge-amber">{t("Accounts are turned off")}</span>
       </div>
       <p className="nx-hint">
-        {t("服务端已关闭账号功能（--auth=off），终端分享不可用；主机分享需要账号。")}
+        {t("Accounts are off on this server (--auth=off), so terminal sharing is unavailable; host sharing needs an account.")}
       </p>
     </section>
   );
@@ -140,8 +140,8 @@ export function ShareCard() {
       <section className="nx-card">
         <div className="mb-1 flex flex-wrap items-center gap-x-2 gap-y-1.5">
           <IconGlobe size={15} className="text-neutral-400" />
-          <span className="nx-card-title">{t("分享")}</span>
-          <span className="nx-hint">{t("账号身份信息不可用，请重新登录。")}</span>
+          <span className="nx-card-title">{t("Share")}</span>
+          <span className="nx-hint">{t("Account identity information is unavailable. Please sign in again.")}</span>
         </div>
       </section>
     );
@@ -151,8 +151,8 @@ export function ShareCard() {
       <section className="nx-card">
         <div className="mb-1 flex flex-wrap items-center gap-x-2 gap-y-1.5">
           <IconGlobe size={15} className="text-neutral-400" />
-          <span className="nx-card-title">{t("分享")}</span>
-          <span className="nx-hint">{t("正在读取账号状态…")}</span>
+          <span className="nx-card-title">{t("Share")}</span>
+          <span className="nx-hint">{t("Reading account status…")}</span>
         </div>
       </section>
     );
@@ -260,7 +260,7 @@ function ShareManagement({ userId, scopeKey, isAdmin }: { userId: string; scopeK
     try {
       await sharingClient().createHostShare({ deviceId, recipientUsername: recipient, write, ttlMs });
       if (epoch !== accountEpoch.current) return;
-      pushToast("success", t("已将主机「{value}」分享给 {recipient}", { value: deviceName(deviceId), recipient }));
+      pushToast("success", t("Shared host \"{value}\" with {recipient}", { value: deviceName(deviceId), recipient }));
       setCreateOpen(false);
       setDeviceId("");
       setRecipientUsername("");
@@ -278,15 +278,15 @@ function ShareManagement({ userId, scopeKey, isAdmin }: { userId: string; scopeK
     // The epoch must be captured before the confirmation opens: if the account switches while the dialog is open, the old account's row must not be revoked in the new session.
     const epoch = accountEpoch.current;
     const ok = await ask(
-      t("撤销这条主机分享？\n\n「{recipient_username}」将无法再在「{value}」上新建终端，已有连接也将尽快断开。", { recipient_username: share.recipient_username, value: deviceName(share.device_id) }),
-      { title: t("撤销主机分享"), kind: "warning" },
+      t("Revoke this host share?\n\n\"{recipient_username}\" can no longer open new terminals on \"{value}\", and existing connections are cut as soon as possible.", { recipient_username: share.recipient_username, value: deviceName(share.device_id) }),
+      { title: t("Revoke host share"), kind: "warning" },
     );
     if (!ok) return;
     if (epoch !== accountEpoch.current) return;
     try {
       await sharingClient().revokeHostShare(share.id);
       if (epoch !== accountEpoch.current) return;
-      pushToast("success", t("已撤销「{recipient_username}」的主机分享", { recipient_username: share.recipient_username }));
+      pushToast("success", t("Revoked host share with \"{recipient_username}\"", { recipient_username: share.recipient_username }));
       load();
     } catch (e) {
       if (epoch !== accountEpoch.current) return;
@@ -298,8 +298,8 @@ function ShareManagement({ userId, scopeKey, isAdmin }: { userId: string; scopeK
     <section className="nx-card">
       <div className="mb-1 flex flex-wrap items-center gap-2">
         <IconGlobe size={15} className="text-neutral-400" />
-        <span className="nx-card-title">{t("分享")}</span>
-        {shares !== null && <span className="nx-badge">{t("{length} 条主机分享", { length: shares.length })}</span>}
+        <span className="nx-card-title">{t("Share")}</span>
+        {shares !== null && <span className="nx-badge">{t("{length} host shares", { length: shares.length })}</span>}
         <div className="nx-spacer" />
         <button
           className="nx-btn nx-btn-outline nx-btn-sm"
@@ -307,16 +307,16 @@ function ShareManagement({ userId, scopeKey, isAdmin }: { userId: string; scopeK
           aria-expanded={createOpen}
         >
           <IconPlus size={12} />
-          {t("新建主机分享")}
+          {t("New host share")}
         </button>
         <button className="nx-btn nx-btn-ghost nx-btn-sm" disabled={loading} onClick={() => void load()}>
           <IconRefresh size={12} className={loading ? "animate-spin" : ""} />
-          {t("刷新")}
+          {t("Refresh")}
         </button>
       </div>
 
       <p className="nx-hint mb-3">
-        {t("其他注册用户可在有效期内通过设备代理，在已接入的受管设备上新建终端。公开访问请用终端中的「预览链接」。")}
+        {t("Other registered users can open new terminals on enrolled managed devices through the device agent while the share is valid. For public access, use \"Preview link\" in a terminal.")}
       </p>
 
       {createOpen && (
@@ -324,14 +324,14 @@ function ShareManagement({ userId, scopeKey, isAdmin }: { userId: string; scopeK
           <div className="flex flex-wrap items-center gap-2">
             <Select
               className="min-w-0 flex-1 basis-40"
-              ariaLabel={t("分享主机")}
+              ariaLabel={t("Share host")}
               value={deviceId}
               onChange={setDeviceId}
-              options={[{ value: "", label: t("选择主机") }, ...shareableDevices.map((d) => ({ value: d.id, label: d.name }))]}
+              options={[{ value: "", label: t("Choose hosts") }, ...shareableDevices.map((d) => ({ value: d.id, label: d.name }))]}
             />
             <input
               className="nx-input min-w-0 flex-1 basis-40"
-              placeholder={t("接收者的用户名")}
+              placeholder={t("Recipient's username")}
               value={recipientUsername}
               autoComplete="off"
               onChange={(e) => setRecipientUsername(e.target.value)}
@@ -340,27 +340,27 @@ function ShareManagement({ userId, scopeKey, isAdmin }: { userId: string; scopeK
           <div className="flex flex-wrap items-center gap-2">
             <Select
               className="w-[120px] shrink-0"
-              ariaLabel={t("分享有效期")}
+              ariaLabel={t("Share validity")}
               value={String(ttlMs)}
               onChange={(value) => setTtlMs(Number(value))}
               options={SHARE_TTL_OPTIONS.map((o) => ({ value: String(o.ms), label: o.label }))}
             />
             <label className="flex items-center gap-1.5 text-[12px] text-neutral-300">
               <input type="checkbox" className="h-4 w-4" checked={write} onChange={(e) => setWrite(e.target.checked)} />
-              {t("允许读写")}
+              {t("Allow read and write")}
             </label>
-            <span className="nx-hint text-[11px]">{t("默认只读；勾选后，对方可在终端中输入。")}</span>
+            <span className="nx-hint text-[11px]">{t("Read-only by default. When checked, the other person can type in the terminal.")}</span>
             <div className="nx-spacer" />
             <button
               className="nx-btn nx-btn-primary"
               disabled={creating || !deviceId || !recipientUsername.trim()}
               onClick={() => void submitCreate()}
             >
-              {creating ? t("正在创建…") : t("创建分享")}
+              {creating ? t("Creating…") : t("Create share")}
             </button>
           </div>
           {devices !== null && shareableDevices.length === 0 && (
-            <p className="nx-hint text-[11px]">{t("暂无可分享的受管设备。请先在「设备管理」中接入设备并开启远程终端。")}</p>
+            <p className="nx-hint text-[11px]">{t("No managed devices available to share. Enroll a device in \"Devices\" and enable the remote terminal first.")}</p>
           )}
           {createError && (
             <div className="nx-alert nx-alert-danger flex items-start gap-2">
@@ -374,15 +374,15 @@ function ShareManagement({ userId, scopeKey, isAdmin }: { userId: string; scopeK
       {listError && (
         <div className="nx-alert nx-alert-danger mb-3 flex items-start gap-2">
           <IconXCircle size={13} className="mt-0.5 shrink-0" />
-          <span className="min-w-0 flex-1 break-words">{t("未能加载分享数据：{listError}。请重试。", { listError })}</span>
+          <span className="min-w-0 flex-1 break-words">{t("Could not load share data: {listError}. Please try again.", { listError })}</span>
           <button className="nx-btn nx-btn-ghost nx-btn-sm shrink-0" onClick={() => void load()} disabled={loading}>
             <IconRefresh size={12} />
-            {t("重试")}
+            {t("Retry")}
           </button>
         </div>
       )}
 
-      <div className="mb-1 text-[12.5px] text-neutral-200">{t("主机分享")}</div>
+      <div className="mb-1 text-[12.5px] text-neutral-200">{t("Host sharing")}</div>
       {shares !== null && shares.length > 0 && (
         <div className="max-h-[240px] overflow-y-auto rounded border border-neutral-800/60">
           {sharePager.pageItems.map((s) => {
@@ -390,10 +390,10 @@ function ShareManagement({ userId, scopeKey, isAdmin }: { userId: string; scopeK
             const perm = permissionBadge(s.permission);
             const direction =
               s.owner_id === userId
-                ? t("分享给 {recipient_username}", { recipient_username: s.recipient_username })
+                ? t("Share with {recipient_username}", { recipient_username: s.recipient_username })
                 : s.recipient_id === userId
-                  ? t("来自 {owner_username}", { owner_username: s.owner_username })
-                  : t("{owner_username} 分享给 {recipient_username}", { owner_username: s.owner_username, recipient_username: s.recipient_username });
+                  ? t("From {owner_username}", { owner_username: s.owner_username })
+                  : t("{owner_username} shared with {recipient_username}", { owner_username: s.owner_username, recipient_username: s.recipient_username });
             const canRevoke = isAdmin || s.owner_id === userId || (devices?.some((d) => d.id === s.device_id) ?? false);
             const canOpen = s.recipient_id === userId && !s.revoked_at && now < s.expires_at;
             return (
@@ -407,7 +407,7 @@ function ShareManagement({ userId, scopeKey, isAdmin }: { userId: string; scopeK
                 <span className="nx-hint min-w-0 break-words text-[11px]">{direction}</span>
                 <span className={`nx-badge shrink-0 ${perm.tone}`}>{perm.text}</span>
                 <span className={`nx-badge shrink-0 ${state.tone}`}>{state.text}</span>
-                <span className="nx-hint min-w-0 text-[11px]">{t("有效期至 {value}", { value: formatTime(s.expires_at) })}</span>
+                <span className="nx-hint min-w-0 text-[11px]">{t("Valid until {value}", { value: formatTime(s.expires_at) })}</span>
                 {canOpen && (
                   <button
                     className="nx-btn nx-btn-outline nx-btn-sm shrink-0"
@@ -417,12 +417,12 @@ function ShareManagement({ userId, scopeKey, isAdmin }: { userId: string; scopeK
                       ownerUsername: s.owner_username,
                     })}
                   >
-                    {t("打开终端")}
+                    {t("Open terminal")}
                   </button>
                 )}
                 {canRevoke && !s.revoked_at && (
                   <button className="nx-btn nx-btn-ghost nx-btn-sm shrink-0" onClick={() => void revokeHostShare(s)}>
-                    {t("撤销")}
+                    {t("Revoke")}
                   </button>
                 )}
               </div>
@@ -431,15 +431,15 @@ function ShareManagement({ userId, scopeKey, isAdmin }: { userId: string; scopeK
           {sharePager.paged && <ListPager currentPage={sharePager.currentPage} pageCount={sharePager.pageCount} setPage={sharePager.setPage} />}
         </div>
       )}
-      {shares === null && !listError && <div className="nx-hint py-1.5 text-[11.5px]">{t("正在加载分享数据…")}</div>}
+      {shares === null && !listError && <div className="nx-hint py-1.5 text-[11.5px]">{t("Loading share data…")}</div>}
       {shares !== null && shares.length === 0 && !listError && (
-        <div className="nx-hint py-1.5 text-[11.5px]">{t("暂无主机分享。")}</div>
+        <div className="nx-hint py-1.5 text-[11.5px]">{t("No host shares yet.")}</div>
       )}
 
       <div className="nx-alert nx-alert-info mt-3 flex items-start gap-2">
         <IconInfo size={14} className="mt-0.5 shrink-0" />
         <div>
-          {t("列表按账号过滤：普通用户只能看到自己授予或接收的分享，超级管理员可看全部。撤销立即生效；访问者看不到主机密码或私钥。")}
+          {t("The list is filtered by account: regular users see only shares they granted or received; the super administrator sees all. Revocation takes effect immediately, and visitors never see host passwords or private keys.")}
         </div>
       </div>
       {activeShare && (

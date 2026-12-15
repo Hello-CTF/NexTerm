@@ -31,9 +31,9 @@ function testedConfig(settings: VoiceSettings): string {
 const OPENAI_PRESETS: { id: string; label: string; baseUrl: string; model: string }[] = [
   { id: "openai", label: "OpenAI", baseUrl: "https://api.openai.com/v1", model: "gpt-4o-mini-transcribe" },
   { id: "groq", label: "Groq", baseUrl: "https://api.groq.com/openai/v1", model: "whisper-large-v3-turbo" },
-  { id: "siliconflow", label: t("硅基流动"), baseUrl: "https://api.siliconflow.cn/v1", model: "FunAudioLLM/SenseVoiceSmall" },
-  { id: "zhipu", label: t("智谱 GLM-ASR"), baseUrl: "https://open.bigmodel.cn/api/paas/v4", model: "glm-asr-2512" },
-  { id: "local", label: t("本地 Whisper 服务"), baseUrl: "http://127.0.0.1:8000/v1", model: "Systran/faster-whisper-large-v3" },
+  { id: "siliconflow", label: t("SiliconFlow"), baseUrl: "https://api.siliconflow.cn/v1", model: "FunAudioLLM/SenseVoiceSmall" },
+  { id: "zhipu", label: t("Zhipu GLM-ASR"), baseUrl: "https://open.bigmodel.cn/api/paas/v4", model: "glm-asr-2512" },
+  { id: "local", label: t("Local Whisper service"), baseUrl: "http://127.0.0.1:8000/v1", model: "Systran/faster-whisper-large-v3" },
 ];
 
 const VOLCENGINE_RESOURCES = [
@@ -150,8 +150,8 @@ function CorrectionsEditor({
         <span key={index} className="flex items-center gap-1">
           <input
             className="nx-input nx-input-sm min-w-0 flex-1"
-            aria-label={t("纠错 {n}：识别为", { n: index + 1 })}
-            placeholder={t("识别为")}
+            aria-label={t("Correction {n}: recognized as", { n: index + 1 })}
+            placeholder={t("Recognized as")}
             spellCheck={false}
             value={item.from}
             onChange={(event) => edit(index, { from: event.target.value })}
@@ -159,8 +159,8 @@ function CorrectionsEditor({
           <span aria-hidden="true">→</span>
           <input
             className="nx-input nx-input-sm min-w-0 flex-1"
-            aria-label={t("纠错 {n}：改为", { n: index + 1 })}
-            placeholder={t("改为")}
+            aria-label={t("Correction {n}: change to", { n: index + 1 })}
+            placeholder={t("Change to")}
             spellCheck={false}
             value={item.to}
             onChange={(event) => edit(index, { to: event.target.value })}
@@ -168,7 +168,7 @@ function CorrectionsEditor({
           <button
             type="button"
             className="nx-icon-btn nx-icon-btn-sm shrink-0"
-            aria-label={t("删除纠错 {n}", { n: index + 1 })}
+            aria-label={t("Delete correction {n}", { n: index + 1 })}
             onClick={() => onChange(corrections.filter((_, i) => i !== index))}
           >
             <IconClose size={11} />
@@ -181,7 +181,7 @@ function CorrectionsEditor({
         disabled={corrections.length >= 100}
         onClick={() => onChange([...corrections, { from: "", to: "" }])}
       >
-        {t("添加纠错")}
+        {t("Add correction")}
       </button>
     </div>
   );
@@ -254,9 +254,9 @@ export function VoiceInputCard() {
         setDraft(next);
         setVerification(null);
         publishVoiceSettings(next);
-        pushToast("success", t("已保存语音输入设置"));
+        pushToast("success", t("Voice input settings saved"));
       })
-      .catch((cause: unknown) => pushToast("error", t("保存语音输入设置失败：{value}", { value: describeError(cause) })))
+      .catch((cause: unknown) => pushToast("error", t("Failed to save voice input settings: {value}", { value: describeError(cause) })))
       .finally(() => setSaving(false));
   };
 
@@ -267,44 +267,44 @@ export function VoiceInputCard() {
   const providerOptions: SelectOption[] = [
     {
       value: "browser",
-      label: t("浏览器自带识别（免密钥）"),
-      description: browserSpeechAvailable() ? t("由浏览器厂商处理") : t("当前环境不可用"),
+      label: t("Built-in browser recognition (no key needed)"),
+      description: browserSpeechAvailable() ? t("Processed by the browser vendor") : t("Unavailable in this environment"),
     },
-    { value: "openai", label: t("OpenAI 兼容转写接口"), description: t("OpenAI、Groq、硅基流动、智谱或本地 Whisper；说完后识别") },
-    { value: "dashscope", label: t("阿里云百炼 Qwen3-ASR"), description: t("实时识别，边说边出字") },
-    { value: "volcengine", label: t("火山引擎豆包语音识别"), description: t("实时识别，边说边出字") },
-    { value: "deepgram", label: "Deepgram", description: t("实时识别，边说边出字") },
-    { value: "assemblyai", label: "AssemblyAI", description: t("实时识别，边说边出字") },
+    { value: "openai", label: t("OpenAI-compatible transcription API"), description: t("OpenAI, Groq, SiliconFlow, Zhipu or local Whisper; recognizes after you finish speaking") },
+    { value: "dashscope", label: t("Alibaba Cloud Model Studio Qwen3-ASR"), description: t("Real-time recognition; text appears as you speak") },
+    { value: "volcengine", label: t("Volcano Engine Doubao speech recognition"), description: t("Real-time recognition; text appears as you speak") },
+    { value: "deepgram", label: "Deepgram", description: t("Real-time recognition; text appears as you speak") },
+    { value: "assemblyai", label: "AssemblyAI", description: t("Real-time recognition; text appears as you speak") },
   ];
   const keySourceOptions: SelectOption[] = [
-    { value: "", label: t("单独填写密钥") },
-    ...reusable.map((profile) => ({ value: profile.id, label: t("复用 AI 模型档案「{name}」", { name: profile.name }) })),
+    { value: "", label: t("Enter a key separately") },
+    ...reusable.map((profile) => ({ value: profile.id, label: t("Reuse AI model profile \"{name}\"", { name: profile.name }) })),
   ];
   const languageOptions: SelectOption[] = [
-    { value: "", label: t("自动检测") },
-    { value: "zh", label: t("中文") },
+    { value: "", label: t("Auto-detect") },
+    { value: "zh", label: t("Chinese") },
     { value: "en", label: "English" },
-    { value: "yue", label: t("粤语") },
+    { value: "yue", label: t("Cantonese") },
     { value: "ja", label: "日本語" },
     { value: "ko", label: "한국어" },
   ];
   const cleanupOptions: SelectOption[] = [
-    { value: "ask", label: t("按需整理"), description: t("识别后可一键用 AI 整理") },
-    { value: "auto", label: t("自动整理"), description: t("识别后自动用 AI 整理，可切回原文") },
-    { value: "off", label: t("关闭"), description: t("只用识别原文") },
+    { value: "ask", label: t("On demand"), description: t("After recognition, clean up with AI in one click") },
+    { value: "auto", label: t("Automatic"), description: t("AI cleans up the text automatically after recognition; you can switch back to the original") },
+    { value: "off", label: t("Close"), description: t("Use only the recognized text") },
   ];
   const cleanupProfileOptions: SelectOption[] = [
-    { value: "", label: t("当前启用的模型") },
+    { value: "", label: t("Currently enabled model") },
     ...profiles.map((profile) => ({ value: profile.id, label: profile.name })),
   ];
   const chatStyleOptions: SelectOption[] = [
-    { value: "prompt", label: t("指令"), description: t("适合向 AI 提问，保留路径、命令和代码原样") },
-    { value: "plain", label: t("普通听写"), description: t("只去掉口头语并补全标点") },
+    { value: "prompt", label: t("Prompt"), description: t("Good for asking AI questions; keeps paths, commands and code as they are") },
+    { value: "plain", label: t("Plain dictation"), description: t("Only removes filler words and adds punctuation") },
   ];
   const terminalStyleOptions: SelectOption[] = [
-    { value: "prompt", label: t("指令"), description: t("适合对 Claude Code、Codex 等编码助手说话") },
-    { value: "plain", label: t("普通听写"), description: t("只去掉口头语并补全标点") },
-    { value: "command", label: t("生成命令"), description: t("把说的话变成一条命令，插入后不会自动执行") },
+    { value: "prompt", label: t("Prompt"), description: t("Good for talking to coding assistants such as Claude Code and Codex") },
+    { value: "plain", label: t("Plain dictation"), description: t("Only removes filler words and adds punctuation") },
+    { value: "command", label: t("Generate command"), description: t("Turn what you say into a command; it is not run automatically after insertion") },
   ];
 
   const destination = voiceAudioDestination(draft, profiles);
@@ -312,27 +312,27 @@ export function VoiceInputCard() {
     <section id="settings-voice" className="nx-card scroll-mt-12">
       <div className="mb-1 flex flex-wrap items-center gap-x-2 gap-y-1.5">
         <IconMic size={15} className="text-neutral-400" />
-        <span className="nx-card-title">{t("语音输入")}</span>
+        <span className="nx-card-title">{t("Voice input")}</span>
         {DESKTOP && <SyncScopeBadge scope="local" />}
       </div>
       <p className="nx-hint mb-3.5">
-        {t("在 AI 输入框和终端里点按麦克风说话，按住即按住说话；桌面端快捷键 {shortcut}。识别结果在终端里只插入、不会自动执行。", {
+        {t("Tap the microphone in the AI input box or a terminal to speak, or hold it to talk while held; desktop shortcut {shortcut}. In a terminal the recognized text is only inserted, never run automatically.", {
           shortcut: voiceShortcutLabel(),
         })}
       </p>
       {loadError && (
         <div role="alert" className="nx-alert nx-alert-danger mb-2 flex flex-wrap items-center gap-2">
-          <span className="min-w-0 flex-1 break-words">{t("读取语音输入设置失败：{loadError}", { loadError })}</span>
+          <span className="min-w-0 flex-1 break-words">{t("Failed to load voice input settings: {loadError}", { loadError })}</span>
           <button type="button" className="nx-btn nx-btn-ghost nx-btn-sm" onClick={() => load()}>
-            {t("重试")}
+            {t("Retry")}
           </button>
         </div>
       )}
       <fieldset className="m-0 min-w-0 border-0 p-0" disabled={!loaded}>
         <div className="flex flex-col gap-3">
-          <Row label={t("识别服务")} setting="voice-provider">
+          <Row label={t("Recognition service")} setting="voice-provider">
             <Select
-              ariaLabel={t("识别服务")}
+              ariaLabel={t("Recognition service")}
               value={draft.provider}
               options={providerOptions}
               // A stored key and model name belong to their service; switching services starts without them (the backend
@@ -346,27 +346,27 @@ export function VoiceInputCard() {
 
           {reusesProfileKey(draft.provider) && (
             <Row
-              label={t("密钥来源")}
+              label={t("Key source")}
               setting="voice-key-source"
               hint={
                 reusable.length === 0
                   ? draft.provider === "openai"
-                    ? t("没有可复用的 OpenAI 兼容模型档案；单独填写即可。")
-                    : t("没有接口地址为阿里云百炼（DashScope）的模型档案；单独填写即可。")
-                  : t("复用档案时使用它的接口地址、API Key 和代理，不必再次填写。")
+                    ? t("There is no OpenAI-compatible model profile to reuse; just enter the details separately.")
+                    : t("There is no model profile whose endpoint is Alibaba Cloud Model Studio (DashScope); just enter the details separately.")
+                  : t("Reusing a profile uses its endpoint URL, API Key and proxy, so you do not need to enter them again.")
               }
             >
-              <Select ariaLabel={t("密钥来源")} value={draft.profileId} options={keySourceOptions} onChange={(profileId) => update({ profileId })} />
+              <Select ariaLabel={t("Key source")} value={draft.profileId} options={keySourceOptions} onChange={(profileId) => update({ profileId })} />
             </Row>
           )}
 
           {draft.provider === "openai" && (
             <>
               {!draft.profileId && (
-                <Row label={t("接口地址")} setting="voice-base-url" hint={t("需支持 /audio/transcriptions。本地 Whisper 服务可以不填密钥。")}>
+                <Row label={t("Endpoint URL")} setting="voice-base-url" hint={t("Must support /audio/transcriptions. A local Whisper service does not need a key.")}>
                   <input
                     className="nx-input nx-input-sm"
-                    aria-label={t("接口地址")}
+                    aria-label={t("Endpoint URL")}
                     placeholder="https://api.openai.com/v1"
                     value={draft.baseUrl}
                     spellCheck={false}
@@ -387,10 +387,10 @@ export function VoiceInputCard() {
                   </span>
                 </Row>
               )}
-              <Row label={t("转写模型")} setting="voice-model" hint={t("留空时使用 whisper-1。")}>
+              <Row label={t("Transcription model")} setting="voice-model" hint={t("Leave empty to use whisper-1.")}>
                 <input
                   className="nx-input nx-input-sm"
-                  aria-label={t("转写模型")}
+                  aria-label={t("Transcription model")}
                   placeholder="whisper-1"
                   value={draft.model}
                   spellCheck={false}
@@ -398,9 +398,9 @@ export function VoiceInputCard() {
                   onChange={(event) => update({ model: event.target.value })}
                 />
               </Row>
-              <Row label={t("上传失败时的尝试次数")} setting="voice-retry" hint={t("超时、连接失败、限流（429）或服务端错误（5xx）时自动重试，其他错误不重试。")}>
+              <Row label={t("Attempts when an upload fails")} setting="voice-retry" hint={t("Retries automatically on timeouts, connection failures, rate limiting (429) or server errors (5xx); other errors are not retried.")}>
                 <NumberField
-                  label={t("上传失败时的尝试次数")}
+                  label={t("Attempts when an upload fails")}
                   value={draft.retryAttempts}
                   min={1}
                   max={5}
@@ -411,13 +411,13 @@ export function VoiceInputCard() {
           )}
 
           {draft.provider === "dashscope" && !draft.profileId && (
-            <Row label={t("地域")} setting="voice-region" hint={t("密钥需与地域一致。")}>
+            <Row label={t("Region")} setting="voice-region" hint={t("The key must match the region.")}>
               <Select
-                ariaLabel={t("地域")}
+                ariaLabel={t("Region")}
                 value={draft.region}
                 options={[
-                  { value: "", label: t("华北 2（北京）") },
-                  { value: "intl", label: t("新加坡（国际）") },
+                  { value: "", label: t("North China 2 (Beijing)") },
+                  { value: "intl", label: t("Singapore (international)") },
                 ]}
                 onChange={(region) => update({ region })}
               />
@@ -426,15 +426,15 @@ export function VoiceInputCard() {
 
           {draft.provider === "volcengine" && (
             <>
-              <Row label={t("资源")} setting="voice-resource" hint={t("与控制台开通的流式语音识别资源一致。")}>
+              <Row label={t("Resource")} setting="voice-resource" hint={t("Must match the streaming speech recognition resource enabled in the console.")}>
                 <Select
-                  ariaLabel={t("资源")}
+                  ariaLabel={t("Resource")}
                   value={draft.resourceId || VOLCENGINE_RESOURCES[0]}
                   options={VOLCENGINE_RESOURCES.map((value) => ({ value, label: value }))}
                   onChange={(resourceId) => update({ resourceId })}
                 />
               </Row>
-              <Row label={t("App ID（旧版控制台）")} setting="voice-app-id" hint={t("新版控制台的 API Key 不需要 App ID；旧版请填 App ID，并在下面填 Access Token。")}>
+              <Row label={t("App ID (legacy console)")} setting="voice-app-id" hint={t("An API Key from the new console does not need an App ID. For the legacy console, enter the App ID and the Access Token below.")}>
                 <input
                   className="nx-input nx-input-sm"
                   aria-label={t("App ID")}
@@ -448,10 +448,10 @@ export function VoiceInputCard() {
           )}
 
           {draft.provider === "deepgram" && (
-            <Row label={t("识别模型")} setting="voice-deepgram-model" hint={t("留空时使用 nova-3；nova-3 支持热词提示，未选识别语言时自动识别多语种。")}>
+            <Row label={t("Recognition model")} setting="voice-deepgram-model" hint={t("When empty, nova-3 is used; nova-3 supports hotword hints, and detects multiple languages automatically when no recognition language is selected.")}>
               <input
                 className="nx-input nx-input-sm"
-                aria-label={t("识别模型")}
+                aria-label={t("Recognition model")}
                 placeholder="nova-3"
                 value={draft.model}
                 spellCheck={false}
@@ -463,13 +463,13 @@ export function VoiceInputCard() {
 
           {draft.provider === "assemblyai" && (
             <Row
-              label={t("识别模型")}
+              label={t("Recognition model")}
               setting="voice-assemblyai-model"
-              hint={t("留空时使用 AssemblyAI 的默认实时模型。上面的识别语言设置不会发送给 AssemblyAI。")}
+              hint={t("When empty, AssemblyAI's default real-time model is used. The recognition language set above is not sent to AssemblyAI.")}
             >
               <input
                 className="nx-input nx-input-sm"
-                aria-label={t("识别模型")}
+                aria-label={t("Recognition model")}
                 placeholder="universal-3-6-pro"
                 value={draft.model}
                 spellCheck={false}
@@ -480,14 +480,14 @@ export function VoiceInputCard() {
           )}
 
           {draft.provider !== "browser" && !(draft.profileId && reusesProfileKey(draft.provider)) && (
-            <Row label={draft.provider === "volcengine" && draft.appId ? t("Access Token") : t("API Key")} setting="voice-api-key" hint={t("加密保存，只在本机或服务器上使用，不会发送到浏览器。")}>
+            <Row label={draft.provider === "volcengine" && draft.appId ? t("Access Token") : t("API Key")} setting="voice-api-key" hint={t("Stored encrypted and used only on this machine or the server; never sent to the browser.")}>
               <input
                 className="nx-input nx-input-sm"
                 type="password"
                 autoComplete="off"
                 aria-label={t("API Key")}
                 value={draft.apiKey}
-                placeholder={draft.provider === "openai" ? t("本地服务可留空") : ""}
+                placeholder={draft.provider === "openai" ? t("Can be left empty for a local service") : ""}
                 onFocus={() => {
                   if (draft.apiKey === VOICE_MASKED_KEY) update({ apiKey: "" });
                 }}
@@ -500,25 +500,25 @@ export function VoiceInputCard() {
               />
               {saved?.apiKey === VOICE_MASKED_KEY && saved.provider === draft.provider && (
                 <button type="button" className="nx-btn nx-btn-ghost nx-btn-xs self-start" onClick={() => update({ apiKey: "" })}>
-                  {t("清除已保存的密钥")}
+                  {t("Clear the saved key")}
                 </button>
               )}
             </Row>
           )}
 
-          <Row label={t("识别语言")} setting="voice-language">
-            <Select ariaLabel={t("识别语言")} value={draft.language} options={languageOptions} onChange={(language) => update({ language })} />
+          <Row label={t("Recognition language")} setting="voice-language">
+            <Select ariaLabel={t("Recognition language")} value={draft.language} options={languageOptions} onChange={(language) => update({ language })} />
           </Row>
 
           <div className="grid gap-3 border-t border-neutral-800/60 pt-3 sm:grid-cols-2">
             <Row
-              label={t("热词")}
+              label={t("Hotwords")}
               setting="voice-hotwords"
-              hint={t("每行一个专有名词、命令或人名（最多 64 个），识别服务和 AI 整理会按这里的写法拼写。")}
+              hint={t("One proper noun, command or name per line (up to 64). The recognition service and AI cleanup will spell them as written here.")}
             >
               <textarea
                 className="nx-input nx-input-sm min-h-[84px] font-mono"
-                aria-label={t("热词")}
+                aria-label={t("Hotwords")}
                 spellCheck={false}
                 autoCapitalize="none"
                 placeholder={"NexTerm\nkubectl\nClaude Code"}
@@ -526,15 +526,15 @@ export function VoiceInputCard() {
                 onChange={(event) => update({ hotwords: event.target.value.split("\n") })}
               />
             </Row>
-            <Row label={t("纠错表")} setting="voice-corrections" hint={t("识别结果里出现左边的文字时替换为右边（英文按整词、不区分大小写）。")}>
+            <Row label={t("Corrections")} setting="voice-corrections" hint={t("When the text on the left appears in the recognition result, it is replaced with the text on the right (English matches whole words, case-insensitive).")}>
               <CorrectionsEditor corrections={draft.corrections} onChange={(corrections) => update({ corrections })} />
             </Row>
           </div>
 
           <div className="grid gap-3 border-t border-neutral-800/60 pt-3 sm:grid-cols-2">
-            <Row label={t("静音阈值（dBFS）")} setting="voice-silence-threshold" hint={t("音量低于此值视为无声；整段录音都无声时不发送识别。环境嘈杂时调高。")}>
+            <Row label={t("Silence threshold (dBFS)")} setting="voice-silence-threshold" hint={t("Volume below this value counts as silence; a recording that is silent throughout is not sent for recognition. Raise it in noisy environments.")}>
               <NumberField
-                label={t("静音阈值（dBFS）")}
+                label={t("Silence threshold (dBFS)")}
                 value={draft.silenceThresholdDb}
                 min={-70}
                 max={-20}
@@ -542,12 +542,12 @@ export function VoiceInputCard() {
               />
             </Row>
             <Row
-              label={t("单次录音上限（秒）")}
+              label={t("Maximum recording length (seconds)")}
               setting="voice-max-recording"
-              hint={t("0 表示使用服务自身的上限：智谱 GLM-ASR 30 秒，其他上传识别 10 分钟，实时识别 60 分钟。")}
+              hint={t("0 uses the service's own limit: Zhipu GLM-ASR 30 seconds, other upload recognition 10 minutes, real-time recognition 60 minutes.")}
             >
               <NumberField
-                label={t("单次录音上限（秒）")}
+                label={t("Maximum recording length (seconds)")}
                 value={draft.maxRecordingSeconds}
                 min={0}
                 max={3600}
@@ -556,12 +556,12 @@ export function VoiceInputCard() {
             </Row>
             {detectsPauses(draft.provider) && (
               <Row
-                label={t("断句停顿（毫秒）")}
+                label={t("Sentence pause (ms)")}
                 setting="voice-end-silence"
-                hint={t("实时识别中停顿多久算一句话结束。说话常停顿时调大，想更快出字时调小。范围 300 到 5000，默认 800。")}
+                hint={t("How long a pause in real-time recognition ends a sentence. Increase it if you pause often while speaking, decrease it for faster text. Range 300 to 5000, default 800.")}
               >
                 <NumberField
-                  label={t("断句停顿（毫秒）")}
+                  label={t("Sentence pause (ms)")}
                   value={draft.endSilenceMs}
                   min={300}
                   max={5000}
@@ -569,9 +569,9 @@ export function VoiceInputCard() {
                 />
               </Row>
             )}
-            <Row label={t("无声自动结束（秒）")} setting="voice-silence-stop" hint={t("持续这么久没有声音就自动结束录音；0 表示不自动结束。")}>
+            <Row label={t("Auto-stop on silence (seconds)")} setting="voice-silence-stop" hint={t("Recording ends automatically after this long without sound; 0 means never end automatically.")}>
               <NumberField
-                label={t("无声自动结束（秒）")}
+                label={t("Auto-stop on silence (seconds)")}
                 value={draft.silenceAutoStopSeconds}
                 min={0}
                 max={60}
@@ -581,24 +581,24 @@ export function VoiceInputCard() {
           </div>
 
           <div className="grid gap-3 border-t border-neutral-800/60 pt-3 sm:grid-cols-2">
-            <Row label={t("AI 整理")} setting="voice-cleanup" hint={t("去掉口头语、重复和说错的部分，补全标点，保留原意和语言。")}>
-              <Select ariaLabel={t("AI 整理")} value={draft.cleanup} options={cleanupOptions} onChange={(cleanup) => update({ cleanup })} />
+            <Row label={t("AI cleanup")} setting="voice-cleanup" hint={t("Removes filler words, repetitions and slips, adds punctuation, and keeps the meaning and language.")}>
+              <Select ariaLabel={t("AI cleanup")} value={draft.cleanup} options={cleanupOptions} onChange={(cleanup) => update({ cleanup })} />
             </Row>
-            <Row label={t("整理使用的模型")} setting="voice-cleanup-model">
+            <Row label={t("Model used for cleanup")} setting="voice-cleanup-model">
               <Select
-                ariaLabel={t("整理使用的模型")}
+                ariaLabel={t("Model used for cleanup")}
                 value={draft.cleanupProfileId}
                 options={cleanupProfileOptions}
                 disabled={draft.cleanup === "off"}
                 onChange={(cleanupProfileId) => update({ cleanupProfileId })}
               />
             </Row>
-            <Row label={t("AI 输入框的整理方式")} setting="voice-chat-style">
-              <Select ariaLabel={t("AI 输入框的整理方式")} value={draft.chatStyle} options={chatStyleOptions} onChange={(chatStyle) => update({ chatStyle })} />
+            <Row label={t("Cleanup mode for the AI input box")} setting="voice-chat-style">
+              <Select ariaLabel={t("Cleanup mode for the AI input box")} value={draft.chatStyle} options={chatStyleOptions} onChange={(chatStyle) => update({ chatStyle })} />
             </Row>
-            <Row label={t("终端里的整理方式")} setting="voice-terminal-style">
+            <Row label={t("Cleanup mode in terminals")} setting="voice-terminal-style">
               <Select
-                ariaLabel={t("终端里的整理方式")}
+                ariaLabel={t("Cleanup mode in terminals")}
                 value={draft.terminalStyle}
                 options={terminalStyleOptions}
                 onChange={(terminalStyle) => update({ terminalStyle })}
@@ -609,16 +609,16 @@ export function VoiceInputCard() {
           <label className="flex cursor-pointer items-center gap-3 border-t border-neutral-800/60 pt-3">
             <div className="min-w-0 flex-1">
               <div className="text-[12.5px] text-neutral-200" data-setting="voice-terminal-enter">
-                {t("插入终端后按回车")}
+                {t("Press Enter after inserting")}
               </div>
               <p className="nx-hint mt-0.5">
-                {t("开启后识别结果插入终端会立即提交，说错的话也会被执行或发送。生成的命令始终不会自动回车。")}
+                {t("When on, recognized text inserted into a terminal is submitted immediately, so a misheard phrase is also run or sent. Generated commands never press Enter automatically.")}
               </p>
             </div>
             <input
               type="checkbox"
               className="h-4 w-4 shrink-0"
-              aria-label={t("插入终端后按回车")}
+              aria-label={t("Press Enter after inserting")}
               checked={draft.terminalEnter}
               onChange={(event) => update({ terminalEnter: event.target.checked })}
             />
@@ -627,16 +627,16 @@ export function VoiceInputCard() {
           <label className="flex cursor-pointer items-center gap-3 border-t border-neutral-800/60 pt-3">
             <div className="min-w-0 flex-1">
               <div className="text-[12.5px] text-neutral-200" data-setting="voice-context">
-                {t("使用上下文")}
+                {t("Use context")}
               </div>
               <p className="nx-hint mt-0.5">
-                {t("开启后，终端最近的输出或 AI 对话的最近几轮会发送给语音识别服务（目前仅火山引擎使用）和整理用的 AI 模型，帮助识别命令、路径和名称。发送前会去掉常见密钥，并按 AI 信息脱敏设置处理。")}
+                {t("When on, the terminal's recent output or the last few turns of the AI conversation are sent to the speech recognition service (currently used only by Volcengine) and to the AI model used for cleanup, to help recognize commands, paths and names. Common secrets are removed before sending, and AI data masking settings apply.")}
               </p>
             </div>
             <input
               type="checkbox"
               className="h-4 w-4 shrink-0"
-              aria-label={t("使用上下文")}
+              aria-label={t("Use context")}
               checked={draft.useContext}
               onChange={(event) => update({ useContext: event.target.checked })}
             />
@@ -645,14 +645,14 @@ export function VoiceInputCard() {
           <label className="flex cursor-pointer items-center gap-3 border-t border-neutral-800/60 pt-3">
             <div className="min-w-0 flex-1">
               <div className="text-[12.5px] text-neutral-200" data-setting="voice-sounds">
-                {t("提示音")}
+                {t("Cue sounds")}
               </div>
-              <p className="nx-hint mt-0.5">{t("开始、结束和取消录音时播放简短提示音。录音中按 Esc 可取消。")}</p>
+              <p className="nx-hint mt-0.5">{t("Plays a short sound when recording starts, ends or is canceled. Press Esc while recording to cancel.")}</p>
             </div>
             <input
               type="checkbox"
               className="h-4 w-4 shrink-0"
-              aria-label={t("提示音")}
+              aria-label={t("Cue sounds")}
               checked={draft.sounds}
               onChange={(event) => update({ sounds: event.target.checked })}
             />
@@ -661,21 +661,21 @@ export function VoiceInputCard() {
           <div className="nx-hint flex flex-col gap-1 border-t border-neutral-800/60 pt-3" data-setting="voice-privacy">
             <span>
               {draft.provider === "browser"
-                ? t("浏览器自带识别由浏览器厂商处理音频（例如 Chrome 会发送到 Google）；桌面与手机应用的内置网页组件通常不提供该功能。")
+                ? t("Built-in browser recognition processes audio on the browser vendor's side (for example, Chrome sends it to Google). The embedded web views of the desktop and mobile apps usually do not provide it.")
                 : WEB
-                  ? t("录音时，音频经你的 NexTerm 服务器实时转发到 {destination}，不会保存到磁盘或日志。", { destination })
-                  : t("录音时，音频由 NexTerm 实时发送到 {destination}，不会保存到磁盘或日志。", { destination })}
+                  ? t("While recording, the audio is relayed in real time through your NexTerm server to {destination}. It is not saved to disk or logs.", { destination })
+                  : t("While recording, NexTerm sends the audio to {destination} in real time. It is not saved to disk or logs.", { destination })}
             </span>
-            {draft.cleanup !== "off" && <span>{t("AI 整理会把识别出的文字（不含音频）发送给所选的 AI 模型，并按 AI 信息脱敏设置处理。")}</span>}
-            <span>{t("在手机和平板上，系统键盘自带的听写按键也可以直接在输入框里使用。")}</span>
+            {draft.cleanup !== "off" && <span>{t("AI cleanup sends the recognized text (not the audio) to the selected AI model and applies your AI data masking settings.")}</span>}
+            <span>{t("On phones and tablets, the dictation key of the system keyboard also works directly in the input box.")}</span>
           </div>
 
           <div className="flex flex-col gap-1.5 border-t border-neutral-800/60 pt-3">
             <span className="flex items-center gap-2 text-[12.5px] text-neutral-200">
-              {t("测试麦克风与识别服务")}
+              {t("Test microphone and recognition service")}
               {isRemote(draft.provider) && (
                 <span className={verified ? "text-green-300" : "text-[var(--nx-fg-tertiary)]"} data-testid="voice-verified">
-                  {verified ? t("已验证") : t("未验证")}
+                  {verified ? t("Verified") : t("Not verified")}
                 </span>
               )}
             </span>
@@ -684,7 +684,7 @@ export function VoiceInputCard() {
 
           <div className="flex justify-end">
             <button type="button" className="nx-btn nx-btn-outline nx-btn-sm" disabled={!changed || saving} onClick={save}>
-              {saving ? t("正在保存…") : t("保存")}
+              {saving ? t("Saving…") : t("Save")}
             </button>
           </div>
         </div>

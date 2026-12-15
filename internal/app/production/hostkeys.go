@@ -18,6 +18,7 @@ import (
 
 	"github.com/Hello-CTF/NexTerm/internal/atomicfile"
 	"github.com/Hello-CTF/NexTerm/internal/ipc"
+	"github.com/Hello-CTF/NexTerm/internal/msg"
 	"github.com/Hello-CTF/NexTerm/internal/store"
 	"github.com/Hello-CTF/NexTerm/internal/transport/ssh"
 	gossh "golang.org/x/crypto/ssh"
@@ -71,7 +72,7 @@ func productionHostKeyOwner(ctx context.Context, shared bool) (string, error) {
 	if ownerID, ok := ipc.UserIDFromContext(ctx); ok {
 		return ownerID, nil
 	}
-	return "", ipc.NewError(ipc.CodeForbidden, "SSH 主机信任缺少账号身份")
+	return "", ipc.NewError(ipc.CodeForbidden, msg.T("SSH host trust is missing an account identity"))
 }
 
 func (s *productionHostKeyStore) requestOwner(ctx context.Context) (string, error) {
@@ -110,14 +111,14 @@ func productionKnownHostAccept(ctx context.Context, database *store.Store, hostK
 func knownHostPresentedKeyMatches(keyType, fingerprint, key string) error {
 	decoded, err := base64.StdEncoding.DecodeString(key)
 	if err != nil {
-		return ipc.NewError(ipc.CodeBadParam, "主机密钥材料无效，未记录信任")
+		return ipc.NewError(ipc.CodeBadParam, msg.T("The host key material is invalid; trust was not recorded"))
 	}
 	parsed, err := gossh.ParsePublicKey(decoded)
 	if err != nil {
-		return ipc.NewError(ipc.CodeBadParam, "主机密钥材料无效，未记录信任")
+		return ipc.NewError(ipc.CodeBadParam, msg.T("The host key material is invalid; trust was not recorded"))
 	}
 	if parsed.Type() != keyType || gossh.FingerprintSHA256(parsed) != fingerprint {
-		return ipc.NewError(ipc.CodeBadParam, "主机密钥材料与指纹不一致，未记录信任")
+		return ipc.NewError(ipc.CodeBadParam, msg.T("The host key material does not match the fingerprint; trust was not recorded"))
 	}
 	return nil
 }

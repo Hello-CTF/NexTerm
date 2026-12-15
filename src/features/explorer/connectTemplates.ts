@@ -110,19 +110,19 @@ export function restrictTemplateForServer(t: ConnectTemplate): { template: Conne
   const next = { ...t };
   if (next.kind === "local") {
     next.kind = "ssh";
-    dropped.push(tr("本机终端类型"));
+    dropped.push(tr("Local terminal type"));
   }
   if (next.authKind === "agent") {
     next.authKind = "password";
-    dropped.push(tr("SSH Agent 认证"));
+    dropped.push(tr("SSH Agent authentication"));
   }
   if (next.proxyCommand) {
     next.proxyCommand = "";
-    dropped.push(tr("代理命令"));
+    dropped.push(tr("Proxy command"));
   }
   if (next.forwardAgent) {
     next.forwardAgent = false;
-    dropped.push(tr("Agent 转发"));
+    dropped.push(tr("Agent forwarding"));
   }
   if (next.agentSocket) {
     next.agentSocket = "";
@@ -130,10 +130,10 @@ export function restrictTemplateForServer(t: ConnectTemplate): { template: Conne
   }
   if (next.certPath) {
     next.certPath = "";
-    dropped.push(tr("证书路径"));
+    dropped.push(tr("Certificate path"));
   }
   if (next.keyPath || next.keyOrigin === "ref") {
-    if (next.keyPath) dropped.push(tr("私钥路径"));
+    if (next.keyPath) dropped.push(tr("Private key path"));
     next.keyPath = "";
     next.keyOrigin = "vault";
   }

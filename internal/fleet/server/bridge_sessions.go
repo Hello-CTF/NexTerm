@@ -8,6 +8,7 @@ import (
 
 	"github.com/Hello-CTF/NexTerm/internal/account"
 	"github.com/Hello-CTF/NexTerm/internal/ipc"
+	"github.com/Hello-CTF/NexTerm/internal/msg"
 )
 
 // defaultBridgeRevalidateInterval matches the main server's account socket recheck.
@@ -15,7 +16,7 @@ const defaultBridgeRevalidateInterval = 30 * time.Second
 
 // bridgeSessionReloginMessage is the close reason of a relay whose login session ended; it matches the account
 // socket close reason so clients show the same next step.
-const bridgeSessionReloginMessage = "会话无效或缺失，请重新登录"
+var bridgeSessionReloginMessage = msg.T("The session is invalid or missing; sign in again")
 
 var errBridgeSessionRevoked = errors.New("login session revoked")
 

@@ -4,38 +4,38 @@ import { t } from "../../i18n";
 export type ServiceStateFilter = "all" | "running" | "failed" | "inactive" | "other";
 
 export const SERVICE_ACTION_LABELS: Record<string, string> = {
-  status: t("状态"),
-  start: t("启动"),
-  stop: t("停止"),
-  restart: t("重启"),
-  reload: t("重载"),
-  enable: t("启用"),
-  disable: t("禁用"),
-  "set-automatic": t("设为自动启动"),
-  "set-manual": t("设为手动启动"),
-  "set-disabled": t("禁用启动"),
+  status: t("Status"),
+  start: t("Start"),
+  stop: t("Stop"),
+  restart: t("Restart"),
+  reload: t("Reload"),
+  enable: t("Enable"),
+  disable: t("Disable"),
+  "set-automatic": t("Set to automatic start"),
+  "set-manual": t("Set to manual start"),
+  "set-disabled": t("Disable startup"),
 };
 
 export const SYSTEMD_ROW_ACTIONS = ["status", "start", "stop", "restart", "reload", "enable", "disable"] as const;
 export const WINDOWS_ROW_ACTIONS = ["status", "start", "stop", "restart", "set-automatic", "set-manual", "set-disabled"] as const;
 
 const WINDOWS_STATE_LABELS: Record<string, string> = {
-  Running: t("运行中"),
-  Stopped: t("已停止"),
-  Paused: t("已暂停"),
-  "Start Pending": t("正在启动"),
-  "Stop Pending": t("正在停止"),
-  "Continue Pending": t("正在继续"),
-  "Pause Pending": t("正在暂停"),
+  Running: t("Running"),
+  Stopped: t("Stopped"),
+  Paused: t("Paused"),
+  "Start Pending": t("Starting"),
+  "Stop Pending": t("Stopping"),
+  "Continue Pending": t("Resuming"),
+  "Pause Pending": t("Pausing"),
 };
 
 const WINDOWS_START_MODE_LABELS: Record<string, string> = {
-  Auto: t("自动"),
-  Delayed: t("自动（延迟）"),
-  Manual: t("手动"),
-  Disabled: t("已禁用"),
-  Boot: t("引导"),
-  System: t("系统"),
+  Auto: t("Auto"),
+  Delayed: t("Automatic (delayed)"),
+  Manual: t("Manual"),
+  Disabled: t("Disabled"),
+  Boot: t("Boot"),
+  System: t("System"),
 };
 
 export function isWindowsHost(host: Pick<ServiceHostResult, "platform">): boolean {
@@ -67,11 +67,11 @@ export function bulkActionsFor(
 }
 
 export const EXEC_STATUS_LABELS: Record<string, string> = {
-  success: t("成功"),
-  exit_error: t("非零退出"),
-  transport_error: t("传输错误"),
-  timeout: t("超时"),
-  canceled: t("已取消"),
+  success: t("Success"),
+  exit_error: t("Non-zero exit"),
+  transport_error: t("Transfer error"),
+  timeout: t("Timed out"),
+  canceled: t("Canceled"),
 };
 
 function windowsStateMatches(unit: ServiceUnit, state: ServiceStateFilter): boolean {
@@ -124,10 +124,10 @@ export function filterServiceUnits(
 }
 
 const WINDOWS_FAILURE_MESSAGES: Record<string, string> = {
-  not_found: t("该主机上没有这个服务"),
-  permission: t("权限不足：需要以管理员身份连接才能管理该服务"),
-  powershell: t("该主机找不到 PowerShell，无法管理 Windows 服务"),
-  output: t("无法识别 Windows 服务列表的输出"),
+  not_found: t("This host has no such service"),
+  permission: t("Permission denied: connect as an administrator to manage this service"),
+  powershell: t("PowerShell was not found on this host, so Windows services cannot be managed"),
+  output: t("Cannot recognize the output of the Windows service list"),
 };
 
 export function serviceResultMessage(host: ServiceHostResult): string {
@@ -135,12 +135,12 @@ export function serviceResultMessage(host: ServiceHostResult): string {
     const known = host.failureKind ? WINDOWS_FAILURE_MESSAGES[host.failureKind] : undefined;
     if (known) return known;
     const result = host.result;
-    return result.error || result.stderr || result.stdout || EXEC_STATUS_LABELS[result.status] || t("执行失败");
+    return result.error || result.stderr || result.stdout || EXEC_STATUS_LABELS[result.status] || t("Run failed");
   }
-  if (host.systemd === "unsupported") return t("该主机不支持 systemd，或当前无法访问 system bus");
-  if (host.failureKind === "sudo") return t("sudo 不可用或需要密码；非交互执行未跳过该主机");
+  if (host.systemd === "unsupported") return t("This host does not support systemd, or the system bus is currently inaccessible");
+  if (host.failureKind === "sudo") return t("sudo is unavailable or requires a password; non-interactive run did not skip this host");
   const result = host.result;
-  return result.error || result.stderr || result.stdout || EXEC_STATUS_LABELS[result.status] || t("执行失败");
+  return result.error || result.stderr || result.stdout || EXEC_STATUS_LABELS[result.status] || t("Run failed");
 }
 
 export function matchPID(match: FinderMatch): number {
@@ -148,7 +148,7 @@ export function matchPID(match: FinderMatch): number {
 }
 
 export function matchCommand(match: FinderMatch): string {
-  return match.process?.args || match.listener?.program || t("（无进程信息）");
+  return match.process?.args || match.listener?.program || t("(no process information)");
 }
 
 export function listenerTargetHost(address: string): string {

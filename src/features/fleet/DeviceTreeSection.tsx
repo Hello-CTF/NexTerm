@@ -44,7 +44,7 @@ function deviceRowKeyDown(event: React.KeyboardEvent<HTMLElement>): void {
 }
 
 function openDevicesTab(): void {
-  useUi.getState().addTab({ id: "devices", kind: "devices", title: t("设备管理"), closable: true });
+  useUi.getState().addTab({ id: "devices", kind: "devices", title: t("Devices"), closable: true });
 }
 
 export interface DeviceTree {
@@ -131,20 +131,20 @@ export function useDeviceTree(extraMenuItems?: (device: FleetDevice) => MenuItem
 
   const revoke = async (device: FleetDevice) => {
     if (device.revoked_at !== 0 || busyId === device.id) return;
-    const first = await ask(t("确定要撤销设备「{name}」的接入吗？\n\n撤销后，该设备的登录凭据将立即失效，远程连接将断开。", { name: device.name }), {
-      title: t("撤销接入"),
+    const first = await ask(t("Revoke enrollment of the device \"{name}\"?\n\nOnce revoked, the device's sign-in credentials become invalid immediately and remote connections are disconnected.", { name: device.name }), {
+      title: t("Revoke enrollment"),
       kind: "warning",
     });
     if (!first) return;
     const second = await ask(
-      t("再次确认：确定要撤销「{name}」的接入吗？\n\n撤销后无法恢复；要再次使用，需要重新生成接入码并重新接入。", { name: device.name }),
-      { title: t("确认撤销"), kind: "warning" },
+      t("Confirm again: are you sure you want to revoke the enrollment of \"{name}\"?\n\nThis cannot be undone; to use it again, generate a new enrollment code and enroll it again.", { name: device.name }),
+      { title: t("Confirm revoke"), kind: "warning" },
     );
     if (!second) return;
     setBusyId(device.id);
     try {
       await fleetClient().revoke(device.id);
-      pushToast("success", t("已撤销接入「{name}」", { name: device.name }));
+      pushToast("success", t("Revoked enrollment of \"{name}\"", { name: device.name }));
       markRevoked(device.id);
     } catch (e) {
       pushToast("error", describeError(e));
@@ -157,7 +157,7 @@ export function useDeviceTree(extraMenuItems?: (device: FleetDevice) => MenuItem
     const items: MenuItem[] = [];
     items.push({
       kind: "item",
-      label: t("打开工作区"),
+      label: t("Open workspace"),
       icon: <IconTerminal size={13} />,
       disabled: disabledReason !== null,
       hint: disabledReason ?? undefined,
@@ -166,8 +166,8 @@ export function useDeviceTree(extraMenuItems?: (device: FleetDevice) => MenuItem
       },
     });
     items.push(
-      { kind: "item", label: t("主机详情"), icon: <IconInfo size={13} />, hint: t("会话、容器和指标"), onSelect: () => openHostDetail(deviceAssetId(device.id)) },
-      { kind: "item", label: t("设备管理"), icon: <IconMonitor size={13} />, hint: t("接入、自动启动与撤销"), onSelect: openDevicesTab },
+      { kind: "item", label: t("Host details"), icon: <IconInfo size={13} />, hint: t("Sessions, containers and metrics"), onSelect: () => openHostDetail(deviceAssetId(device.id)) },
+      { kind: "item", label: t("Devices"), icon: <IconMonitor size={13} />, hint: t("Enrollment, autostart and revocation"), onSelect: openDevicesTab },
     );
     const pathItems = device.revoked_at === 0 ? connectionModeMenu(device.id, 13) : [];
     if (pathItems.length > 0) items.push({ kind: "separator" }, ...pathItems);
@@ -177,11 +177,11 @@ export function useDeviceTree(extraMenuItems?: (device: FleetDevice) => MenuItem
       { kind: "separator" },
       {
         kind: "item",
-        label: t("撤销接入…"),
+        label: t("Revoke enrollment…"),
         icon: <IconTrash size={13} />,
         danger: true,
         disabled: busyId === device.id,
-        hint: t("登录凭据立即失效"),
+        hint: t("Sign-in credentials become invalid immediately"),
         onSelect: () => void revoke(device),
       },
     );
@@ -242,10 +242,10 @@ export function DeviceTreeSection() {
 }
 
 export function deviceOpenBlockReason(device: FleetDevice, online: boolean): string | null {
-  if (device.revoked_at !== 0) return t("设备已撤销接入，无法打开工作区");
-  if (!device.agent) return t("该设备未安装设备代理");
-  if (!online) return t("设备离线，无法打开工作区");
-  if (!device.agent.terminal_enabled) return t("该设备已关闭远程终端");
+  if (device.revoked_at !== 0) return t("The device's enrollment was revoked, so the workspace cannot be opened");
+  if (!device.agent) return t("The device agent is not installed on this device");
+  if (!online) return t("The device is offline, so the workspace cannot be opened");
+  if (!device.agent.terminal_enabled) return t("Remote terminal is turned off for this device");
   return null;
 }
 
@@ -268,7 +268,7 @@ export function DeviceTreeRow({
   const agent = device.agent;
   const disabledReason = deviceOpenBlockReason(device, online);
   const connectable = disabledReason === null;
-  const status = device.revoked_at !== 0 ? t("已撤销接入") : !agent ? t("未安装设备代理") : !online ? t("离线") : null;
+  const status = device.revoked_at !== 0 ? t("Enrollment revoked") : !agent ? t("Device agent not installed") : !online ? t("Offline") : null;
   const longPressTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const longPressStart = useRef<{ x: number; y: number } | null>(null);
   const suppressClick = useRef(false);
@@ -291,7 +291,7 @@ export function DeviceTreeRow({
     device.name,
     agent?.platform || "",
     pathNote ?? "",
-    disabledReason ?? t("单击打开工作区 · 右键管理"),
+    disabledReason ?? t("Click to open workspace · Right-click to manage"),
   ]
     .filter(Boolean)
     .join(" · ");
@@ -365,8 +365,8 @@ export function DeviceTreeRow({
         <span className="nx-row-actions" onClick={(e) => e.stopPropagation()} onDoubleClick={(e) => e.stopPropagation()}>
           <button
             className="nx-icon-btn nx-icon-btn-sm"
-            title={disabledReason ?? t("打开工作区")}
-            aria-label={t("打开工作区 {name}", { name: device.name })}
+            title={disabledReason ?? t("Open workspace")}
+            aria-label={t("Open workspace {name}", { name: device.name })}
             disabled={!connectable || busy}
             onClick={open}
           >

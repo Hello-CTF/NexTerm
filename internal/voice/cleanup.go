@@ -3,6 +3,7 @@ package voice
 import (
 	"context"
 	"errors"
+	"github.com/Hello-CTF/NexTerm/internal/msg"
 	"regexp"
 	"strings"
 	"sync"
@@ -284,7 +285,7 @@ func parseCommand(answer string) (string, bool) {
 func Cleanup(ctx context.Context, generate Generator, options CleanupOptions, raw string) (CleanupResult, error) {
 	raw = CleanTranscript(raw, true)
 	if raw == "" {
-		return CleanupResult{}, errors.New("没有可整理的文字")
+		return CleanupResult{}, msg.New("There is no text to clean up")
 	}
 	if !options.Style.Valid() {
 		options.Style = StylePrompt

@@ -143,10 +143,10 @@ export function reconcileActiveWorkspaceForFocus(state: ProjectFocusScope): stri
 }
 
 export function projectFocusLabel(focus: ProjectFocus, groups: readonly AssetGroup[]): string {
-  if (focus === ALL_PROJECTS) return t("全部");
-  if (focus === UNGROUPED_PROJECT) return t("未分组");
+  if (focus === ALL_PROJECTS) return t("All");
+  if (focus === UNGROUPED_PROJECT) return t("Ungrouped");
   const id = projectGroupId(focus);
-  return groups.find((group) => group.id === id && group.parentId === null)?.name ?? t("未知项目");
+  return groups.find((group) => group.id === id && group.parentId === null)?.name ?? t("Unknown project");
 }
 
 export const PROJECT_GROUP_COLLAPSE_LIMIT = 256;

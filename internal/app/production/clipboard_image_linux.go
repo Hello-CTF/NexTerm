@@ -5,12 +5,12 @@ package production
 import (
 	"bytes"
 	"context"
-	"fmt"
 	"os"
 	"os/exec"
 	"strings"
 
 	"github.com/Hello-CTF/NexTerm/internal/ipc"
+	"github.com/Hello-CTF/NexTerm/internal/msg"
 )
 
 // clipboardImageCommand picks the clipboard tool for the running session: wl-copy on Wayland,
@@ -24,7 +24,7 @@ func clipboardImageCommand(getenv func(string) string, lookPath func(string) (st
 		candidates = append(candidates, []string{"xclip", "-selection", "clipboard", "-t", "image/png", "-i"})
 	}
 	if len(candidates) == 0 {
-		return nil, ipc.NewError(ipc.CodeUnsupported, "当前桌面会话没有可用的图形剪贴板")
+		return nil, ipc.NewError(ipc.CodeUnsupported, msg.T("This desktop session has no graphical clipboard"))
 	}
 	for _, candidate := range candidates {
 		if path, err := lookPath(candidate[0]); err == nil {
@@ -35,7 +35,7 @@ func clipboardImageCommand(getenv func(string) string, lookPath func(string) (st
 	for _, candidate := range candidates {
 		names = append(names, candidate[0])
 	}
-	return nil, ipc.NewError(ipc.CodeUnsupported, fmt.Sprintf("写入图片需要安装 %s", strings.Join(names, " / ")))
+	return nil, ipc.NewError(ipc.CodeUnsupported, msg.Sprintf("Writing images requires %s", strings.Join(names, " / ")))
 }
 
 func setClipboardPNG(ctx context.Context, data []byte) error {
@@ -52,7 +52,7 @@ func setClipboardPNG(ctx context.Context, data []byte) error {
 		if detail == "" {
 			detail = err.Error()
 		}
-		return ipc.WrapError(ipc.CodeIO, fmt.Sprintf("图片未能写入系统剪贴板: %s", detail), err)
+		return ipc.WrapError(ipc.CodeIO, msg.Sprintf("The image could not be written to the system clipboard: %s", detail), err)
 	}
 	return nil
 }

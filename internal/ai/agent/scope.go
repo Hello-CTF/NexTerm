@@ -7,6 +7,7 @@ import (
 	"github.com/Hello-CTF/NexTerm/internal/ai/owner"
 	"github.com/Hello-CTF/NexTerm/internal/ai/tools"
 	"github.com/Hello-CTF/NexTerm/internal/ipc"
+	"github.com/Hello-CTF/NexTerm/internal/msg"
 )
 
 type ScopeValidator interface {
@@ -47,7 +48,7 @@ func (r *Runner) validateExecutionRequest(ctx context.Context) error {
 	if !r.config.ServerMode || ipc.OwnerID(ctx) != "" || owner.OpenAccess(ctx) {
 		return nil
 	}
-	return ipc.NewError(ipc.CodeForbidden, "AI 请求缺少账号身份")
+	return ipc.NewError(ipc.CodeForbidden, msg.T("The AI request has no account identity"))
 }
 
 func conversationExecutionContext(ctx context.Context, ownerID string) context.Context {

@@ -75,8 +75,8 @@ export function AiCommandPrompt({
           kind: "error",
           unavailable,
           text: unavailable
-            ? t("AI 不可用：请先在 AI 侧栏添加并选择模型。")
-            : t("生成命令失败：{value}", { value: describeError(cause) }),
+            ? t("AI is unavailable: add and select a model in the AI sidebar first.")
+            : t("Failed to generate command: {value}", { value: describeError(cause) }),
         });
       },
     );
@@ -98,8 +98,8 @@ export function AiCommandPrompt({
     if (phase.kind !== "result") return;
     const pushToast = useUi.getState().pushToast;
     void copyText(phase.command).then(
-      () => pushToast("success", t("已复制到剪贴板")),
-      (cause: unknown) => pushToast("error", t("复制失败：{value}", { value: describeError(cause) })),
+      () => pushToast("success", t("Copied to clipboard")),
+      (cause: unknown) => pushToast("error", t("Copy failed: {value}", { value: describeError(cause) })),
     );
   };
 
@@ -111,7 +111,7 @@ export function AiCommandPrompt({
   return (
     <div
       role="dialog"
-      aria-label={t("用 AI 生成命令")}
+      aria-label={t("Generate command with AI")}
       data-testid="ai-command-prompt"
       className="absolute inset-x-2 bottom-2 z-20 mx-auto flex max-w-[560px] flex-col gap-1.5 rounded-lg border border-neutral-700/80 bg-neutral-900/95 p-2 shadow-[0_8px_24px_rgba(0,0,0,0.5)]"
       onKeyDown={(e) => {
@@ -127,8 +127,8 @@ export function AiCommandPrompt({
         <input
           autoFocus
           className="nx-input nx-input-sm min-w-0 flex-1"
-          aria-label={t("描述要执行的操作")}
-          placeholder={t("描述要做的事，例如：找出 7 天内修改过的大于 100MB 的文件")}
+          aria-label={t("Describe what to do")}
+          placeholder={t("Describe the task, e.g. find files over 100 MB modified in the last 7 days")}
           value={prompt}
           disabled={noModel}
           onChange={(e) => {
@@ -143,29 +143,29 @@ export function AiCommandPrompt({
             else copyResult();
           }}
         />
-        <button className="nx-icon-btn nx-icon-btn-sm" aria-label={t("关闭")} title={t("关闭（Esc）")} onClick={onClose}>
+        <button className="nx-icon-btn nx-icon-btn-sm" aria-label={t("Close")} title={t("Close (Esc)")} onClick={onClose}>
           <IconClose size={11} />
         </button>
       </div>
 
       {noModel ? (
         <div className="flex items-center gap-2 px-0.5 text-[11.5px] text-amber-300">
-          {t("尚未配置模型，AI 暂时无法生成命令。")}
+          {t("No model is configured, so AI cannot generate commands yet.")}
           <button className="nx-btn nx-btn-primary nx-btn-xs" onClick={openAiSidebar}>
-            {t("打开 AI 侧栏")}
+            {t("Open AI sidebar")}
           </button>
         </div>
       ) : phase.kind === "loading" ? (
         <div role="status" className="flex items-center gap-1.5 px-0.5 text-[11.5px] text-neutral-400">
           <IconLoader size={12} className="animate-spin" />
-          {t("正在生成命令…")}
+          {t("Generating command…")}
         </div>
       ) : phase.kind === "error" ? (
         <div role="alert" className="flex items-center gap-2 px-0.5 text-[11.5px] text-red-300">
           <span className="min-w-0 flex-1">{phase.text}</span>
           {phase.unavailable && (
             <button className="nx-btn nx-btn-ghost nx-btn-xs" onClick={openAiSidebar}>
-              {t("打开 AI 侧栏")}
+              {t("Open AI sidebar")}
             </button>
           )}
         </div>
@@ -179,34 +179,34 @@ export function AiCommandPrompt({
           </pre>
           {target?.productionEnvironment && (
             <div className="px-0.5 text-[11px] text-amber-300">
-              {t("这是生产环境「{environment}」的终端，填入前会再次确认。", { environment: target.productionEnvironment })}
+              {t("This terminal belongs to the production environment \"{environment}\"; you will be asked again before it is typed.", { environment: target.productionEnvironment })}
             </div>
           )}
           <div className="flex items-center gap-1.5">
             <span className="min-w-0 flex-1 px-0.5 text-[10.5px] text-neutral-500">
               {!insertable
-                ? t("命令有多行或包含控制字符，填入会直接执行，只能复制后手动粘贴。")
+                ? t("The command has several lines or control characters and would run as soon as it is typed, so it can only be copied and pasted by hand.")
                 : target
-                  ? t("填入后不会自动执行，请检查后再按回车。")
-                  : t("当前终端已断开或已结束")}
+                  ? t("It will not run after it is typed; check it, then press Enter.")
+                  : t("The current terminal is disconnected or has ended")}
             </span>
             <button className="nx-btn nx-btn-ghost nx-btn-xs" onClick={generate}>
-              {t("重新生成")}
+              {t("Regenerate")}
             </button>
             {insertable ? (
               <button className="nx-btn nx-btn-primary nx-btn-xs" disabled={!target || inserting} onClick={() => void insert()}>
-                {t("填入终端")}
+                {t("Insert into terminal")}
               </button>
             ) : (
               <button className="nx-btn nx-btn-primary nx-btn-xs" onClick={copyResult}>
-                {t("复制命令")}
+                {t("Copy command")}
               </button>
             )}
           </div>
         </div>
       ) : (
         <div className="px-0.5 text-[10.5px] text-neutral-500">
-          {t("按回车生成；AI 只会看到描述、当前目录、主机名和 Shell 类型。")}
+          {t("Press Enter to generate. AI only sees the description, current directory, host name and shell type.")}
         </div>
       )}
     </div>

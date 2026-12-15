@@ -13,6 +13,7 @@ import (
 
 	"github.com/Hello-CTF/NexTerm/internal/deviceproto"
 	"github.com/Hello-CTF/NexTerm/internal/ipc"
+	"github.com/Hello-CTF/NexTerm/internal/msg"
 	"github.com/Hello-CTF/NexTerm/internal/wol/netrule"
 )
 
@@ -115,27 +116,27 @@ func (s *Service) Wake(ctx context.Context, assetID string) (WakeAssetResult, er
 	}
 	assetID = strings.TrimSpace(assetID)
 	if assetID == "" {
-		return WakeAssetResult{}, ipc.NewError(ipc.CodeBadParam, "资产 ID 不能为空")
+		return WakeAssetResult{}, ipc.NewError(ipc.CodeBadParam, msg.T("The asset ID cannot be empty"))
 	}
 	if s.resolver == nil {
-		return WakeAssetResult{}, ipc.NewError(ipc.CodeUnsupported, "唤醒服务未配置")
+		return WakeAssetResult{}, ipc.NewError(ipc.CodeUnsupported, msg.T("The wake service is not configured"))
 	}
 	asset, err := s.resolver.ResolveAsset(ctx, assetID)
 	if err != nil {
 		return WakeAssetResult{}, err
 	}
 	if owner := ipc.OwnerID(ctx); owner != "" && asset.OwnerID != owner {
-		return WakeAssetResult{}, ipc.NewError(ipc.CodeForbidden, "无权访问该资产")
+		return WakeAssetResult{}, ipc.NewError(ipc.CodeForbidden, msg.T("You have no permission to access this asset"))
 	}
 	if !networkKinds[asset.Kind] {
-		return WakeAssetResult{}, ipc.NewError(ipc.CodeBadParam, "该类型的资产不支持网络唤醒")
+		return WakeAssetResult{}, ipc.NewError(ipc.CodeBadParam, msg.T("This type of asset does not support Wake-on-LAN"))
 	}
 	options, err := ParseOptions(asset.OptionsJSON)
 	if err != nil {
 		return WakeAssetResult{}, err
 	}
 	if options.WakeMac == "" {
-		return WakeAssetResult{}, ipc.NewError(ipc.CodeBadParam, "该资产没有设置唤醒 MAC 地址，请在资产设置中填写")
+		return WakeAssetResult{}, ipc.NewError(ipc.CodeBadParam, msg.T("This asset has no Wake-on-LAN MAC address. Enter one in the asset settings."))
 	}
 	mac, err := ParseMAC(options.WakeMac)
 	if err != nil {
@@ -153,7 +154,7 @@ func (s *Service) Wake(ctx context.Context, assetID string) (WakeAssetResult, er
 	if strings.HasPrefix(options.ViaAssetID, DevicePrefix) {
 		result.Route, result.ViaID = RouteDevice, options.ViaAssetID
 	} else if options.ViaAssetID != "" {
-		result.Note = "该资产经 SSH 跳板连接，唤醒包仍从运行 NexTerm 的这台机器发出，不经过跳板"
+		result.Note = msg.T("This asset connects through an SSH jump host, but the wake packet is still sent from the machine running NexTerm and does not go through the jump host")
 	}
 	if err := checkRoleTarget(ctx, destination.Addr()); err != nil {
 		s.audit(ctx, asset.ID, "refused", result, err)
@@ -165,7 +166,7 @@ func (s *Service) Wake(ctx context.Context, assetID string) (WakeAssetResult, er
 	}
 	// The intent is recorded before anything leaves the machine; without a record the packet is not sent.
 	if err := s.auditStrict(ctx, asset.ID, "intent", result, nil); err != nil {
-		return WakeAssetResult{}, ipc.NewError(ipc.CodeInternal, "无法写入审计记录，未发送唤醒包: "+err.Error())
+		return WakeAssetResult{}, ipc.NewError(ipc.CodeInternal, msg.T("Unable to write the audit record; the wake packet was not sent: ")+err.Error())
 	}
 	if err := s.send(ctx, result, destination, packet); err != nil {
 		s.audit(ctx, asset.ID, "result", result, err)
@@ -174,7 +175,7 @@ func (s *Service) Wake(ctx context.Context, assetID string) (WakeAssetResult, er
 	result.SentAtMs = s.now().UnixMilli()
 	if err := s.auditStrict(ctx, asset.ID, "result", result, nil); err != nil {
 		s.logger.Warn("wake audit failed", "error", err)
-		result.Note = strings.TrimSpace(result.Note + " 唤醒包已发出，但结果审计记录写入失败")
+		result.Note = strings.TrimSpace(result.Note + msg.T(" Wake packet sent, but writing the result audit record failed"))
 	}
 	return result, nil
 }
@@ -189,7 +190,7 @@ func checkRoleTarget(ctx context.Context, addr netip.Addr) error {
 	if role, ok := ipc.RoleFromContext(ctx); ok && role == "superadmin" {
 		return nil
 	}
-	return ipc.NewError(ipc.CodeForbidden, "服务器模式下，唤醒目标只能是 255.255.255.255 或内网地址（10/8、172.16/12、192.168/16）")
+	return ipc.NewError(ipc.CodeForbidden, msg.T("In server mode, the wake target can only be 255.255.255.255 or a private network address (10/8, 172.16/12, 192.168/16)"))
 }
 
 // allow enforces the per-asset cooldown and a per-owner token bucket across all assets. Both maps are pruned on use
@@ -201,7 +202,7 @@ func (s *Service) allow(ctx context.Context, assetID string) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if at, ok := s.last[key]; ok && now.Sub(at) < cooldown {
-		return ipc.NewError(ipc.CodeBadParam, "唤醒包刚刚发送过，请几秒后再试")
+		return ipc.NewError(ipc.CodeBadParam, msg.T("A wake packet was just sent; try again in a few seconds"))
 	}
 	for k, at := range s.last {
 		if now.Sub(at) >= cooldown {
@@ -217,14 +218,14 @@ func (s *Service) allow(ctx context.Context, assetID string) error {
 				}
 			}
 			if len(s.buckets) >= maxBuckets {
-				return ipc.NewError(ipc.CodeBadParam, "唤醒请求过于频繁，请稍后再试")
+				return ipc.NewError(ipc.CodeBadParam, msg.T("Too many wake requests; try again later"))
 			}
 		}
 		bucket = &tokenBucket{tokens: bucketBurst, at: now}
 		s.buckets[owner] = bucket
 	}
 	if !bucket.take(now) {
-		return ipc.NewError(ipc.CodeBadParam, "唤醒请求过于频繁，请稍后再试")
+		return ipc.NewError(ipc.CodeBadParam, msg.T("Too many wake requests; try again later"))
 	}
 	s.last[key] = now
 	return nil
@@ -263,12 +264,12 @@ func (b *tokenBucket) take(now time.Time) bool {
 func (s *Service) send(ctx context.Context, result WakeAssetResult, destination netip.AddrPort, packet []byte) error {
 	if result.Route == RouteLocal {
 		if err := s.local(ctx, destination.String(), packet); err != nil {
-			return ipc.NewError(ipc.CodeIO, "本机发送唤醒包失败: "+err.Error())
+			return ipc.NewError(ipc.CodeIO, msg.T("Failed to send the wake packet from this device: ")+err.Error())
 		}
 		return nil
 	}
 	if s.device == nil {
-		return ipc.NewError(ipc.CodeUnsupported, "设备通道未配置，无法通过设备发送唤醒包")
+		return ipc.NewError(ipc.CodeUnsupported, msg.T("The device channel is not configured, so wake packets cannot be sent through the device"))
 	}
 	dial, err := s.device(ctx, result.ViaID)
 	if err != nil {
@@ -287,15 +288,15 @@ func sendViaDevice(ctx context.Context, dial DialFunc, target string, packet []b
 		if errors.Is(err, deviceproto.ErrInvalid) {
 			// An agent without UDP forwarding names the network; a current agent that refuses the target does not.
 			if strings.Contains(err.Error(), "unsupported dial network") {
-				return ipc.NewError(ipc.CodeUnsupported, "该设备的 Agent 版本过旧，不支持发送唤醒包，请升级 Agent 后重试")
+				return ipc.NewError(ipc.CodeUnsupported, msg.T("The Agent version on this device is too old to send wake packets. Upgrade the Agent and try again."))
 			}
-			return ipc.NewError(ipc.CodeForbidden, "设备拒绝发送唤醒包: "+err.Error())
+			return ipc.NewError(ipc.CodeForbidden, msg.T("The device refused to send the wake packet: ")+err.Error())
 		}
 		return err
 	}
 	defer func() { _ = conn.Close() }()
 	if _, err := conn.Write(packet); err != nil {
-		return ipc.NewError(ipc.CodeIO, "向设备写入唤醒包失败: "+err.Error())
+		return ipc.NewError(ipc.CodeIO, msg.T("Failed to write the wake packet to the device: ")+err.Error())
 	}
 	if closer, ok := conn.(interface{ CloseWrite() error }); ok {
 		_ = closer.CloseWrite()
@@ -304,9 +305,9 @@ func sendViaDevice(ctx context.Context, dial DialFunc, target string, packet []b
 	if _, err := io.Copy(io.Discard, conn); err != nil {
 		var netErr net.Error
 		if errors.As(err, &netErr) && netErr.Timeout() {
-			return ipc.NewError(ipc.CodeTimeout, "设备没有确认已发出唤醒包，结果未知")
+			return ipc.NewError(ipc.CodeTimeout, msg.T("The device did not confirm that the wake packet was sent, so the result is unknown"))
 		}
-		return ipc.NewError(ipc.CodeIO, "设备拒绝或中断了唤醒包: "+err.Error())
+		return ipc.NewError(ipc.CodeIO, msg.T("The device refused or interrupted the wake packet: ")+err.Error())
 	}
 	return nil
 }

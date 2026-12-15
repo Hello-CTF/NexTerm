@@ -7,12 +7,13 @@ import (
 
 	"github.com/Hello-CTF/NexTerm/internal/ids"
 	"github.com/Hello-CTF/NexTerm/internal/ipc"
+	"github.com/Hello-CTF/NexTerm/internal/msg"
 	"github.com/Hello-CTF/NexTerm/internal/store"
 )
 
 const (
 	PlatformOwnerUsername    = "owner"
-	PlatformOwnerDisplayName = "平台所有者"
+	PlatformOwnerDisplayName = "Platform owner"
 )
 
 func (a *Accounts) EnsurePlatformOwner(ctx context.Context) (*User, error) {
@@ -26,7 +27,7 @@ func (a *Accounts) EnsurePlatformOwner(ctx context.Context) (*User, error) {
 
 	raw := make([]byte, 32)
 	if _, err := rand.Read(raw); err != nil {
-		return nil, ipc.WrapError(ipc.CodeCrypto, "加密错误: 平台所有者口令生成失败", err)
+		return nil, ipc.WrapError(ipc.CodeCrypto, msg.T("Encryption error: failed to generate the platform owner passphrase"), err)
 	}
 	password, err := hashPassword("platform-owner!" + base64.RawURLEncoding.EncodeToString(raw))
 	if err != nil {

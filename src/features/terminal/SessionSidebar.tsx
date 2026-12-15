@@ -102,22 +102,22 @@ export function SessionSidebar({ workspaceId, storeTabId, kernelTabId, title, vi
   const referenceTerminal = () => {
     if (!kernelTabId) return;
     const ui = useUi.getState();
-    ui.queueAiRef({ id: `tab:${storeTabId}`, kind: "tab", label: title, detail: t("{hostName} 的终端", { hostName }), refId: kernelTabId });
+    ui.queueAiRef({ id: `tab:${storeTabId}`, kind: "tab", label: title, detail: t("Terminals of {hostName}", { hostName }), refId: kernelTabId });
     ui.setRightOpen(true);
   };
 
   return (
     <aside
       role="complementary"
-      aria-label={t("会话侧栏")}
+      aria-label={t("Session sidebar")}
       className="flex h-full w-[280px] min-w-0 shrink-0 flex-col overflow-x-hidden border-l border-neutral-800/60 bg-neutral-950 @max-[560px]:hidden"
     >
       <div className="nx-panel-head flex h-[31px] shrink-0 items-center gap-1.5 border-b border-neutral-800/60 px-2.5">
         <span className="min-w-0 truncate text-[11.5px] font-semibold text-neutral-200" title={hostName}>
-          {t("会话侧栏")}
+          {t("Session sidebar")}
         </span>
         <div className="nx-spacer" />
-        <button type="button" className="nx-icon-btn nx-icon-btn-sm" aria-label={t("收起会话侧栏")} title={t("收起会话侧栏")} onClick={onClose}>
+        <button type="button" className="nx-icon-btn nx-icon-btn-sm" aria-label={t("Collapse session sidebar")} title={t("Collapse session sidebar")} onClick={onClose}>
           <IconClose size={12} />
         </button>
       </div>
@@ -128,7 +128,7 @@ export function SessionSidebar({ workspaceId, storeTabId, kernelTabId, title, vi
           <div className="p-2">
             <PortsSection workspace={workspace} visible={visible} hostName={hostName} />
             <button type="button" className="nx-btn nx-btn-ghost nx-btn-xs mt-1" onClick={() => setPortsOpen(false)}>
-              {t("收起端口")}
+              {t("Collapse ports")}
             </button>
           </div>
         ) : (
@@ -139,19 +139,19 @@ export function SessionSidebar({ workspaceId, storeTabId, kernelTabId, title, vi
             onClick={() => setPortsOpen(true)}
           >
             <IconChevronRight size={12} />
-            {t("端口")}
+            {t("Ports")}
           </button>
         )}
 
-        <Collapsible label={t("主机监控")}>
+        <Collapsible label={t("Host monitor")}>
           <HostMonitorSection workspace={workspace} visible={visible} />
         </Collapsible>
 
-        <Collapsible label={t("最近文件")}>
+        <Collapsible label={t("Recent files")}>
           <div className="flex flex-col gap-1.5">
             {openFiles.length > 0 && (
               <div>
-                <div className="text-[10.5px] text-neutral-500">{t("已打开")}</div>
+                <div className="text-[10.5px] text-neutral-500">{t("Opened")}</div>
                 {openFiles.map((f) => (
                   <FileRow key={f.tabId} path={f.path} onClick={() => useUi.getState().setActiveTab(f.tabId)} />
                 ))}
@@ -159,43 +159,43 @@ export function SessionSidebar({ workspaceId, storeTabId, kernelTabId, title, vi
             )}
             {closedFiles.length > 0 && (
               <div>
-                <div className="text-[10.5px] text-neutral-500">{t("最近关闭")}</div>
+                <div className="text-[10.5px] text-neutral-500">{t("Recently closed")}</div>
                 {closedFiles.map((e) => (
                   <FileRow key={e.key} path={e.path ?? ""} onClick={() => void restoreClosedTab(e.key)} />
                 ))}
               </div>
             )}
-            {openFiles.length === 0 && closedFiles.length === 0 && <p className="nx-hint m-0 text-[12px]">{t("暂无最近文件")}</p>}
+            {openFiles.length === 0 && closedFiles.length === 0 && <p className="nx-hint m-0 text-[12px]">{t("No recent files")}</p>}
             <button
               type="button"
               className="nx-btn nx-btn-ghost nx-btn-xs self-start"
               disabled={!hostWorkspace}
-              title={hostWorkspace ? t("在左侧栏打开文件浏览器") : t("只在主机工作区可用")}
+              title={hostWorkspace ? t("Open file browser in the left sidebar") : t("Available in host workspaces only")}
               onClick={openExplorer}
             >
               <IconFolder size={11} />
-              {t("打开文件浏览器")}
+              {t("Open file browser")}
             </button>
-            {!hostWorkspace && <p className="nx-hint m-0 text-[11px]">{t("文件浏览器只在主机工作区可用。")}</p>}
+            {!hostWorkspace && <p className="nx-hint m-0 text-[11px]">{t("The file browser is only available in host workspaces.")}</p>}
           </div>
         </Collapsible>
       </div>
       )}
 
       <div className="flex min-h-0 flex-1 flex-col">
-        {commandBlocks ?? <p className="nx-hint m-0 p-3 text-[12px]">{t("此终端不支持命令记录。")}</p>}
+        {commandBlocks ?? <p className="nx-hint m-0 p-3 text-[12px]">{t("This terminal does not support command records.")}</p>}
       </div>
 
       <div className="shrink-0 border-t border-neutral-800/60 p-2">
         <button
           type="button"
           className="nx-btn nx-btn-ghost nx-btn-sm w-full justify-center"
-          aria-label={t("在 AI 中引用此终端")}
+          aria-label={t("Reference this terminal in AI")}
           disabled={!kernelTabId}
           onClick={referenceTerminal}
         >
           <IconSparkles size={12} />
-          {t("在 AI 中引用此终端")}
+          {t("Reference this terminal in AI")}
         </button>
       </div>
     </aside>

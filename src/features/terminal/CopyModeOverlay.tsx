@@ -42,7 +42,7 @@ function SearchPrompt({ direction, onSubmit, onCancel }: { direction: "forward" 
       <input
         ref={inputRef}
         className="nx-input nx-input-sm w-48"
-        aria-label={direction === "forward" ? t("向下搜索") : t("向上搜索")}
+        aria-label={direction === "forward" ? t("Search down") : t("Search up")}
         value={query}
         onChange={(event) => setQuery(event.target.value)}
         onKeyDown={onKeyDown}
@@ -72,7 +72,7 @@ export function CopyModeOverlay({ controller, term }: { controller: CopyModeCont
   const top = term.buffer.active.viewportY;
   const visible = (y: number) => y >= top && y < top + term.rows;
   const cursorWidth = Math.max(1, term.buffer.active.getLine(state.cursor.y)?.getCell(state.cursor.x)?.getWidth() ?? 1);
-  const hint = state.message ?? t("复制模式 · v 选择 · y 复制 · Esc 退出");
+  const hint = state.message ?? t("Copy mode · v select · y copy · Esc exit");
 
   return (
     <div ref={setRoot} className="pointer-events-none absolute inset-0 z-10" data-testid="copy-mode">

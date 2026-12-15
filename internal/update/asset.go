@@ -4,7 +4,7 @@ import (
 	"bufio"
 	"crypto/sha256"
 	"encoding/hex"
-	"fmt"
+	"github.com/Hello-CTF/NexTerm/internal/msg"
 	"io"
 	"os"
 	"strings"
@@ -69,14 +69,14 @@ func parseSHA256SUMS(reader io.Reader) (map[string]string, error) {
 		}
 		fields := strings.Fields(line)
 		if len(fields) < 2 {
-			return nil, fmt.Errorf("非法行 %q", line)
+			return nil, msg.Errorf("Invalid line %q", line)
 		}
 		digest := strings.ToLower(fields[0])
 		if len(digest) != sha256.Size*2 {
-			return nil, fmt.Errorf("非法摘要 %q", fields[0])
+			return nil, msg.Errorf("Invalid digest %q", fields[0])
 		}
 		if _, err := hex.DecodeString(digest); err != nil {
-			return nil, fmt.Errorf("非法摘要 %q", fields[0])
+			return nil, msg.Errorf("Invalid digest %q", fields[0])
 		}
 		sums[strings.TrimPrefix(fields[1], "*")] = digest
 	}
@@ -84,7 +84,7 @@ func parseSHA256SUMS(reader io.Reader) (map[string]string, error) {
 		return nil, err
 	}
 	if len(sums) == 0 {
-		return nil, fmt.Errorf("%s 为空", checksumsAssetName)
+		return nil, msg.Errorf("%s is empty", checksumsAssetName)
 	}
 	return sums, nil
 }
@@ -107,14 +107,14 @@ func fileSHA256(path string) (string, error) {
 func verifyChecksumFile(path, assetName string, sums map[string]string) error {
 	expected, ok := sums[assetName]
 	if !ok {
-		return userErrorf(UserErrorIO, "%s 缺少 %s 的校验和", checksumsAssetName, assetName)
+		return userErrorf(UserErrorIO, msg.T("%s is missing a checksum for %s"), checksumsAssetName, assetName)
 	}
 	actual, err := fileSHA256(path)
 	if err != nil {
-		return userErrorf(UserErrorIO, "计算 %s 摘要失败: %w", assetName, err)
+		return userErrorf(UserErrorIO, msg.T("Failed to compute the digest of %s: %w"), assetName, err)
 	}
 	if actual != expected {
-		return userErrorf(UserErrorIO, "%s 的 SHA-256 校验失败：期望 %s，实际 %s", assetName, expected, actual)
+		return userErrorf(UserErrorIO, msg.T("SHA-256 verification of %s failed: expected %s, got %s"), assetName, expected, actual)
 	}
 	return nil
 }

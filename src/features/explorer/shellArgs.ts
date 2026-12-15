@@ -49,13 +49,13 @@ export function readShellArgs(options: Record<string, unknown> | undefined | nul
 }
 
 export function shellArgsError(args: readonly string[]): string | null {
-  if (args.length > MAX_SHELL_ARGS) return t("Shell 启动参数最多 {count} 个", { count: MAX_SHELL_ARGS });
+  if (args.length > MAX_SHELL_ARGS) return t("At most {count} shell arguments", { count: MAX_SHELL_ARGS });
   const encoder = new TextEncoder();
   for (const arg of args) {
     if (encoder.encode(arg).length > MAX_SHELL_ARG_BYTES) {
-      return t("单个 Shell 启动参数不能超过 {count} 字节", { count: MAX_SHELL_ARG_BYTES });
+      return t("Each shell argument can be at most {count} bytes", { count: MAX_SHELL_ARG_BYTES });
     }
-    if (/[\u0000-\u001f\u007f-\u009f]/.test(arg)) return t("Shell 启动参数不能包含控制字符");
+    if (/[\u0000-\u001f\u007f-\u009f]/.test(arg)) return t("Shell arguments cannot contain control characters");
   }
   return null;
 }

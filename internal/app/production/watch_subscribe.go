@@ -7,6 +7,7 @@ import (
 	"github.com/Hello-CTF/NexTerm/internal/ai/tools"
 	"github.com/Hello-CTF/NexTerm/internal/ai/watches"
 	"github.com/Hello-CTF/NexTerm/internal/ipc"
+	"github.com/Hello-CTF/NexTerm/internal/msg"
 )
 
 // lazySubscriber resolves the watch service when a subscription is made: the
@@ -15,7 +16,7 @@ type lazySubscriber struct{ services *ProductionServices }
 
 func (l lazySubscriber) Subscribe(ctx context.Context, conversationID string, subscription tools.Subscription) (tools.SubscriptionResult, error) {
 	if l.services == nil || l.services.watches == nil {
-		return tools.SubscriptionResult{}, ipc.NewError(ipc.CodeUnsupported, "终端订阅未配置")
+		return tools.SubscriptionResult{}, ipc.NewError(ipc.CodeUnsupported, msg.T("Terminal subscriptions are not configured"))
 	}
 	return l.services.watches.Subscribe(ctx, conversationID, subscription)
 }

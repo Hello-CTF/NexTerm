@@ -1,5 +1,5 @@
 import { t } from "../../i18n";
-const USER_REF_HEADER = t("[引用]");
+const USER_REF_HEADER = t("[Reference]");
 
 // singleLine keeps a reference label on one line so the prefix stays parseable.
 function singleLine(value: string): string {

@@ -172,9 +172,9 @@ function regexSyntaxError(pattern: string): string | null {
 }
 
 function searchCountLabel(results: TerminalSearchResults): string {
-  if (results.resultCount === 0) return tr("无结果");
+  if (results.resultCount === 0) return tr("No results");
   const total = results.resultCount >= SEARCH_HIGHLIGHT_LIMIT ? `${SEARCH_HIGHLIGHT_LIMIT}+` : String(results.resultCount);
-  if (results.resultIndex < 0) return tr("{count} 个匹配", { count: total });
+  if (results.resultIndex < 0) return tr("{count} matches", { count: total });
   return `${results.resultIndex + 1}/${total}`;
 }
 
@@ -366,7 +366,7 @@ export function TerminalPane({
   const [forceRegular, setForceRegular] = useState(false);
   const [ordinaryStarting, setOrdinaryStarting] = useState(false);
   const [helperActionBusy, setHelperActionBusy] = useState(false);
-  const [helperActionLabel, setHelperActionLabel] = useState(tr("正在处理…"));
+  const [helperActionLabel, setHelperActionLabel] = useState(tr("Working…"));
   const [helperPanelOpen, setHelperPanelOpen] = useState(false);
   const [helperStatusLoading, setHelperStatusLoading] = useState(false);
   const [helperReady, setHelperReady] = useState(false);
@@ -451,8 +451,8 @@ export function TerminalPane({
     setReattaching(true);
     try {
       const outcome = await reattachLostTabs([storeTabId]);
-      if (outcome.waiting > 0) useUi.getState().pushToast("info", tr("主机未连接，请先重新连接再接管"));
-      if (outcome.failed > 0) useUi.getState().pushToast("error", tr("未能重新接管：{value}", { value: outcome.error ?? tr("未知错误") }));
+      if (outcome.waiting > 0) useUi.getState().pushToast("info", tr("The host is not connected. Reconnect before taking over"));
+      if (outcome.failed > 0) useUi.getState().pushToast("error", tr("Failed to take over again: {value}", { value: outcome.error ?? tr("Unknown error") }));
     } finally {
       setReattaching(false);
     }
@@ -463,7 +463,7 @@ export function TerminalPane({
     useUi.getState().addTab({
       id: `background-${found?.ws.id ?? sessionId}`,
       kind: "background",
-      title: tr("后台会话"),
+      title: tr("Background sessions"),
       sessionId,
       closable: true,
     });
@@ -591,14 +591,14 @@ export function TerminalPane({
   const hostWaitText = containerId || control?.exited || recovery?.phase === "ended" || sessionStatus === "connected"
     ? null
     : sessionStatus === "reconnecting"
-      ? tr("主机重新连接中，连上后自动恢复此终端")
+      ? tr("Reconnecting to the host; this terminal resumes once it is back")
       : hostWaiting
-        ? tr("等待主机连接…")
+        ? tr("Waiting for the host to connect…")
         : storeTabDurable === true
-          ? tr("主机连接已断开。持久终端仍在主机上运行，重新连接后可继续使用")
+          ? tr("Disconnected from the host. The persistent terminal keeps running there; reconnect to continue")
           : storeTabDurable === false
-            ? tr("主机连接已断开，临时终端已随连接结束")
-            : tr("主机连接已断开，重新连接后恢复此终端");
+            ? tr("Disconnected from the host; the temporary terminal ended with the connection")
+            : tr("Disconnected from the host; this terminal resumes after reconnecting");
   const blocksSupported = !effectiveWinrm;
   const bindings = useKeybindings();
   const searchBindingLabel = formatBinding(bindings.terminalSearch);
@@ -610,14 +610,14 @@ export function TerminalPane({
       writeText: async (text) => copyText(text),
       authorize: async () => {
         const choice = await askChoice(
-          tr("「{current}」请求写入剪贴板（OSC 52）。允许该会话写剪贴板？", { current: sessionNameRef.current }),
+          tr("\"{current}\" requests to write to the clipboard (OSC 52). Allow this session to write to the clipboard?", { current: sessionNameRef.current }),
           {
-            title: tr("剪贴板写入请求"),
+            title: tr("Clipboard write request"),
             level: "warning",
             choices: [
-              { key: "once", label: tr("允许本次"), hint: tr("只写入这一次，下次再询问"), primary: true },
-              { key: "session", label: tr("本会话允许"), hint: tr("该终端会话内不再询问") },
-              { key: "deny", label: tr("拒绝"), hint: tr("本会话内一律忽略写入请求"), danger: true },
+              { key: "once", label: tr("Allow this time"), hint: tr("Write this one time only; ask again next time"), primary: true },
+              { key: "session", label: tr("Allow for this session"), hint: tr("Do not ask again in this terminal session") },
+              { key: "deny", label: tr("Deny"), hint: tr("Ignore all write requests in this session"), danger: true },
             ],
           },
         );
@@ -626,7 +626,7 @@ export function TerminalPane({
       onError: (e) =>
         pushToast(
           "error",
-          tr("「{current}」写入剪贴板失败：{value}。剪贴板权限可能被浏览器或系统拒绝。", { current: sessionNameRef.current, value: describeError(e) }),
+          tr("Failed to write \"{current}\" to the clipboard: {value}. Clipboard permission may have been denied by the browser or system.", { current: sessionNameRef.current, value: describeError(e) }),
         ),
     }),
   ).current;
@@ -708,7 +708,7 @@ export function TerminalPane({
       try {
         await terminalApi.takeSize(tabId);
       } catch (e) {
-        pushToast("error", tr("无法改用本机尺寸：{value}", { value: describeError(e) }));
+        pushToast("error", tr("Cannot switch to this device's size: {value}", { value: describeError(e) }));
       }
       await refreshControl(tabId);
     },
@@ -720,7 +720,7 @@ export function TerminalPane({
       try {
         await terminalApi.takeBackGuest(tabId);
       } catch (e) {
-        pushToast("error", tr("无法收回控制：{value}", { value: describeError(e) }));
+        pushToast("error", tr("Could not take back control: {value}", { value: describeError(e) }));
       }
     },
     [pushToast],
@@ -731,7 +731,7 @@ export function TerminalPane({
       try {
         await terminalApi.kickViewer(tabId, viewerId);
       } catch (e) {
-        pushToast("error", tr("无法踢出访客：{value}", { value: describeError(e) }));
+        pushToast("error", tr("Could not remove the guest: {value}", { value: describeError(e) }));
       }
     },
     [pushToast],
@@ -789,12 +789,12 @@ export function TerminalPane({
     pendingBroadcastConfirmations.current = [];
     broadcastConfirmationRef.current = null;
     setBroadcastConfirmation(null);
-    if (notify && hadPending) pushToast("info", tr("已取消生产广播，待确认输入未发送"));
+    if (notify && hadPending) pushToast("info", tr("Production broadcast canceled; the pending input was not sent"));
   }, [pushToast]);
 
   useEffect(() => {
     if (broadcastConfirmationRef.current !== null || pendingBroadcastConfirmations.current.length > 0) {
-      pushToast("info", tr("广播目标已变化，待确认输入未发送"));
+      pushToast("info", tr("The broadcast targets changed; the pending input was not sent"));
     }
     clearBroadcastConfirmations(false);
   }, [broadcastRevision, clearBroadcastConfirmations, pushToast]);
@@ -864,7 +864,7 @@ export function TerminalPane({
             const now = Date.now();
             if (opts?.fromCommand || now - writeErrorAt.current > 5000) {
               writeErrorAt.current = now;
-              pushToast("error", tr("广播写入失败：{value}", { value: describeError(cause) }));
+              pushToast("error", tr("Broadcast write failed: {value}", { value: describeError(cause) }));
             }
           }
           return "failed";
@@ -881,7 +881,7 @@ export function TerminalPane({
         const now = Date.now();
         if (opts?.fromCommand || now - writeErrorAt.current > 5000) {
           writeErrorAt.current = now;
-          pushToast("error", tr("写入终端失败：{value}", { value: describeError(e) }));
+          pushToast("error", tr("Failed to write to the terminal: {value}", { value: describeError(e) }));
         }
         return "failed";
       }
@@ -897,7 +897,7 @@ export function TerminalPane({
       try {
         const current = readBroadcastContext(useUi.getState(), storeTabId);
         if (current?.generation !== pending.generation) {
-          pushToast("info", tr("广播目标已变化，过期生产输入未发送"));
+          pushToast("info", tr("The broadcast targets changed; the outdated production input was not sent"));
           return;
         }
         await sendData(pending.data, undefined, {
@@ -954,14 +954,14 @@ export function TerminalPane({
         pushToast(
           "info",
           scope === "pane"
-            ? tr("当前分屏的可广播终端不足 2 个")
-            : tr("全部已打开工作区的可广播终端不足 2 个"),
+            ? tr("Fewer than 2 broadcastable terminals in the current split pane")
+            : tr("Fewer than 2 broadcastable terminals across all open workspaces"),
         );
         return;
       }
       const mix = localRemoteMix(candidates.filter((candidate) => ids.includes(candidate.storeTabId)));
       const confirmed = await ask(broadcastRiskMessage(ids.length, mix), {
-        title: tr("开启命令广播"),
+        title: tr("Turn on command broadcast"),
         kind: "warning",
       });
       if (!confirmed) return;
@@ -969,14 +969,14 @@ export function TerminalPane({
         origin: { workspaceId: found.wsId, storeTabId },
         targetIds: ids,
       });
-      pushToast("info", tr("广播已开启：输入将发送到 {length} 个终端", { length: ids.length }));
+      pushToast("info", tr("Broadcast is on: input will be sent to {length} terminal(s)", { length: ids.length }));
     },
     [storeTabId, pushToast],
   );
 
   const closeBroadcast = useCallback(() => {
     useUi.getState().setBroadcast(null);
-    pushToast("info", tr("广播已关闭，输入只发送到当前终端"));
+    pushToast("info", tr("Broadcast is off; input goes only to the current terminal"));
   }, [pushToast]);
 
   const controlVersions = useRef(new EventVersionGate());
@@ -1175,9 +1175,9 @@ export function TerminalPane({
   const searchFlagsActive = searchFlags.caseSensitive || searchFlags.wholeWord || searchFlags.regex;
   const searchFlagButtons = (
     [
-      ["caseSensitive", "Aa", tr("区分大小写")],
-      ["wholeWord", "ab", tr("全字匹配")],
-      ["regex", ".*", tr("正则表达式")],
+      ["caseSensitive", "Aa", tr("Case-sensitive")],
+      ["wholeWord", "ab", tr("Match whole word")],
+      ["regex", ".*", tr("Regular expression")],
     ] as const
   ).map(([flag, glyph, label]) => (
     <button
@@ -1230,7 +1230,7 @@ export function TerminalPane({
       e.preventDefault();
       e.stopPropagation();
       if (paneNarrowRef.current) {
-        pushToast("info", tr("窗格太窄，无法显示会话侧栏"));
+        pushToast("info", tr("The pane is too narrow to show the session sidebar"));
         return;
       }
       toggleSidebarHere();
@@ -1282,12 +1282,12 @@ export function TerminalPane({
   const copyLastOutput = useCallback(() => {
     const output = handleRef.current?.selectLastOutput?.();
     if (!output) {
-      pushToast("info", tr("没有可复制的命令输出"));
+      pushToast("info", tr("No command output to copy"));
       return;
     }
     void copyText(output.text).then(
-      () => pushToast("success", tr("已复制命令 #{index} 的输出", { index: output.index })),
-      (e: unknown) => pushToast("error", tr("复制失败：{value}", { value: describeError(e) })),
+      () => pushToast("success", tr("Copied output of command #{index}", { index: output.index })),
+      (e: unknown) => pushToast("error", tr("Copy failed: {value}", { value: describeError(e) })),
     );
   }, [pushToast]);
 
@@ -1456,9 +1456,9 @@ export function TerminalPane({
         if (other) {
           const target = other;
           void useUi.getState().closeTab(storeTabId).then(() => useUi.getState().setActiveTab(target.tabId));
-          pushToast("info", tr("该持久终端已在「{workspaceTitle}」工作区打开，已切换过去", { workspaceTitle: target.workspaceTitle }));
+          pushToast("info", tr("This persistent terminal is already open in workspace \"{workspaceTitle}\"; switched to it", { workspaceTitle: target.workspaceTitle }));
         } else {
-          pushToast("error", tr("该持久终端已在另一个窗口或设备代理工作区打开，请在那里继续使用，或先将其转入后台"));
+          pushToast("error", tr("This persistent terminal is already open in another window or device agent workspace. Keep using it there, or move it to the background first."));
         }
         return;
       }
@@ -1468,14 +1468,14 @@ export function TerminalPane({
       if (forceRegular) {
         setOrdinaryStarting(false);
         if (code !== "not_found") {
-          if (ordinaryStarting) pushToast("error", tr("无法新建临时终端，原持久终端没有被改动。请稍后重试"));
+          if (ordinaryStarting) pushToast("error", tr("Cannot create a temporary terminal. The original persistent terminal was not changed. Try again later."));
           return;
         }
         stopRecoveryTimer();
         st.updateTab(storeTabId, { dead: true });
         setKernelTabId(null);
         setRecovery({ phase: "exhausted" });
-        pushToast("error", tr("无法新建临时终端：连接已不存在，原持久终端没有被改动。请先重新连接"));
+        pushToast("error", tr("Cannot create a temporary terminal: the connection no longer exists. The original persistent terminal was not changed. Reconnect first."));
         return;
       }
       // The host is not connected (or its session record is not known yet): nothing can be restored now, the view
@@ -1492,9 +1492,9 @@ export function TerminalPane({
         resumeRef.current = undefined;
         useUi.getState().updateTab(storeTabId, { tabId: undefined, dead: false });
         setEpoch((n) => n + 1);
-        pushToast("info", tr("原终端已不存在，已为你打开新终端"));
+        pushToast("info", tr("The original terminal no longer exists; a new terminal was opened for you"));
       };
-      // Only proof from the host ends a terminal: it reported the process dead, or a 临时终端 lost its connection.
+      // Only proof from the host ends a terminal: it reported the process dead, or a Temporary terminal lost its connection.
       const end = () => {
         stopRecoveryTimer();
         setRecovery({ phase: "ended" });
@@ -1505,7 +1505,7 @@ export function TerminalPane({
         stopRecoveryTimer();
         setRecovery({ phase: "exhausted", unlisted });
         useUi.getState().updateTab(storeTabId, { dead: true });
-        if (!local) useUi.getState().failHelperRestore(storeTabId, tr("原持久终端未能恢复，主机上的进程可能仍在运行"));
+        if (!local) useUi.getState().failHelperRestore(storeTabId, tr("The original persistent terminal could not be restored; its process may still be running on the host"));
       };
       const schedule = (delay?: number) => {
         run.attempt += 1;
@@ -1537,7 +1537,7 @@ export function TerminalPane({
         schedule();
         return;
       }
-      // not_found from a connected host: a 临时终端 cannot outlive its connection, so that is proof. A 持久终端 is asked
+      // not_found from a connected host: a Temporary terminal cannot outlive its connection, so that is proof. A Persistent terminal is asked
       // about through the host's listing: reported dead, or missing from a listing twice in a row, it has ended. A
       // listing that fails, or the local helper's empty listing (it lists nothing while it is not running), proves
       // nothing and the terminal is retried.
@@ -1582,8 +1582,8 @@ export function TerminalPane({
     [storeTabId, containerId, markExecInterrupted, pushToast, forceRegular, ordinaryStarting, restartAttach, stopRecoveryTimer],
   );
 
-  // Closing a terminal that is being restored never ends it: a 持久终端 goes to the background sessions (its process
-  // may well still run), and only an ended terminal or a 临时终端 takes the regular close.
+  // Closing a terminal that is being restored never ends it: a Persistent terminal goes to the background sessions (its process
+  // may well still run), and only an ended terminal or a Temporary terminal takes the regular close.
   const closeRecoveringTab = async () => {
     stopRecoveryTimer();
     const tab = findStoreTab(useUi.getState().workspaces, storeTabId);
@@ -1613,16 +1613,16 @@ export function TerminalPane({
 
   const applyEncoding = async (v: string) => {
     if (!kernelTabId) {
-      pushToast("error", tr("终端尚未连接，无法切换编码"));
+      pushToast("error", tr("The terminal is not connected yet, so the encoding cannot be changed"));
       return;
     }
     try {
       await terminalApi.switchEncoding(kernelTabId, v);
       encodingTouchedRef.current = true;
       setEncoding(v);
-      pushToast("info", tr("编码已切换为 {v}（仅影响后续输出）", { v }));
+      pushToast("info", tr("Encoding switched to {v} (affects later output only)", { v }));
     } catch (e) {
-      pushToast("error", tr("编码切换失败：{value}", { value: describeError(e) }));
+      pushToast("error", tr("Failed to switch encoding: {value}", { value: describeError(e) }));
     }
   };
 
@@ -1632,18 +1632,18 @@ export function TerminalPane({
       const text = await readText();
       if (text && (await confirmMultilinePaste(text, storeTabId, handleRef.current?.bracketedPasteMode() ?? false))) handleRef.current?.paste(text);
     } catch (e) {
-      pushToast("error", tr("未能读取剪贴板：{value}", { value: describeError(e) }));
+      pushToast("error", tr("Failed to read clipboard: {value}", { value: describeError(e) }));
     }
   };
 
   const handleSelectionCopy = (_text: string, error: unknown | null) => {
     if (error) {
       const name = (error as { name?: string } | null)?.name;
-      const reason = name === "NotAllowedError" ? tr("剪贴板权限被拒绝") : describeError(error);
-      pushToast("error", tr("复制选中内容失败：{reason}", { reason }));
+      const reason = name === "NotAllowedError" ? tr("Clipboard permission denied") : describeError(error);
+      pushToast("error", tr("Failed to copy selection: {reason}", { reason }));
       return;
     }
-    pushToast("success", tr("已复制选中内容"));
+    pushToast("success", tr("Selection copied"));
   };
 
   const disconnectSession = async () => {
@@ -1670,12 +1670,12 @@ export function TerminalPane({
       if (isSessionSuspect(sessionStatus, sessionLiveness) && !(await confirmSuspectReconnect(workspace?.id))) return;
       const result = await reconnectLiveSession(sessionId, workspace?.id);
       if (result.kind === "missing") {
-        pushToast("error", tr("原连接已失效，请选择「重新连接」"));
+        pushToast("error", tr("The original connection is no longer valid. Choose \"Reconnect\""));
         return;
       }
       if (result.kind === "pending") return;
       if (result.kind === "canceled") {
-        pushToast("info", tr("已取消重新连接"));
+        pushToast("info", tr("Reconnect canceled"));
         return;
       }
       const current = useUi
@@ -1697,14 +1697,14 @@ export function TerminalPane({
       setEpoch((n) => n + 1);
     } catch (e) {
       if ((e as { code?: string } | null)?.code === "not_found") {
-        pushToast("error", tr("原连接已失效，请选择「重新连接」"));
+        pushToast("error", tr("The original connection is no longer valid. Choose \"Reconnect\""));
         return;
       }
-      pushToast("error", tr("重新连接失败：{value}。请检查网络后重试", { value: describeError(e) }));
+      pushToast("error", tr("Reconnect failed: {value}. Check your network and try again.", { value: describeError(e) }));
     }
   };
 
-  const runHelperAction = async (action: () => Promise<void>, generation?: number, label = tr("正在处理…")) => {
+  const runHelperAction = async (action: () => Promise<void>, generation?: number, label = tr("Working…")) => {
     if (helperActionBusy) return;
     setHelperActionBusy(true);
     setHelperStatusLoading(false);
@@ -1714,7 +1714,7 @@ export function TerminalPane({
     } catch (error) {
       if (helperDetailsSessionRef.current === sessionId && (generation === undefined || helperRequestIsCurrent(generation, sessionId))) {
         setHelperPanelError(describeError(error));
-        pushToast("error", tr("持久终端组件操作失败：{value}", { value: describeError(error) }));
+        pushToast("error", tr("Persistent terminal component operation failed: {value}", { value: describeError(error) }));
       }
     } finally {
       if (helperDetailsSessionRef.current === sessionId && (generation === undefined || helperRequestIsCurrent(generation, sessionId))) {
@@ -1778,7 +1778,7 @@ export function TerminalPane({
       if (!helperRequestIsCurrent(generation, sessionId)) return;
       const message = describeError(error);
       setHelperPanelError(message);
-      pushToast("error", tr("未能读取持久终端组件状态：{message}", { message }));
+      pushToast("error", tr("Failed to read the persistent terminal component status: {message}", { message }));
     } finally {
       if (helperRequestIsCurrent(generation, sessionId)) setHelperStatusLoading(false);
     }
@@ -1846,8 +1846,8 @@ export function TerminalPane({
     // A toast instead of opening the dialog keeps focus with whatever the user is typing.
     pushToast(
       helperOperation.kind === "reattach" ? "error" : "info",
-      helperOperation.kind === "reattach" ? tr("未能恢复原持久终端，请选择重试或新建临时终端") : tr("暂时无法使用持久终端，该标签页已改用临时终端"),
-      { label: tr("查看选项"), onSelect: () => setHelperPanelOpen(true) },
+      helperOperation.kind === "reattach" ? tr("Failed to restore the original persistent terminal. Choose retry or create a temporary terminal.") : tr("Persistent terminals are temporarily unavailable, so this tab now uses a temporary terminal"),
+      { label: tr("View options"), onSelect: () => setHelperPanelOpen(true) },
     );
   }, [helperOperation?.operationId, helperOperation?.status, helperOperation?.kind, pushToast]);
 
@@ -1861,7 +1861,7 @@ export function TerminalPane({
     else void refreshHelperDetails();
   };
   const openLocalHelperSettings = () => {
-    useUi.getState().addTab({ id: "settings", kind: "settings", title: tr("设置"), closable: true });
+    useUi.getState().addTab({ id: "settings", kind: "settings", title: tr("Settings"), closable: true });
     showSettingsSection("settings-terminal");
   };
   // Only sessions served by a durable helper can reopen as durable or manage the helper.
@@ -1874,7 +1874,7 @@ export function TerminalPane({
   const importOfflineHelper = async () => {
     if (helperActionBusy) return;
     const requestSessionId = sessionId;
-    const selected = await promptText(tr("离线组件文件的本地路径（请先核对 SHA-256 与协议，确认前不会用于部署）"), "");
+    const selected = await promptText(tr("Local path of the offline component file (verify the SHA-256 and protocol first; it will not be used for deployment until confirmed)"), "");
     if (!selected?.trim() || helperDetailsSessionRef.current !== requestSessionId) return;
     const path = selected.trim();
     setHelperPanelOpen(true);
@@ -1899,7 +1899,7 @@ export function TerminalPane({
       setHelperDetails((current) => current ? { ...current, offline: result.offline } : result);
       if (result.offline?.trusted) {
         closeHelperPanel();
-        pushToast("success", tr("已信任所选的离线组件文件，后续连接将使用它"));
+        pushToast("success", tr("Trusted the selected offline component file; later connections will use it"));
       }
     }, generation);
   };
@@ -1910,8 +1910,8 @@ export function TerminalPane({
     return runHelperAction(async () => {
       try {
         if (interruptActive) {
-          const confirmed = await ask(tr("更新将结束该主机上所有持久终端中运行的进程，且无法恢复。是否中断并更新？"), {
-            title: tr("中断进程并更新"), kind: "warning",
+          const confirmed = await ask(tr("Updating will end the processes running in all persistent terminals on this host, and they cannot be recovered. Interrupt them and update?"), {
+            title: tr("Interrupt the process and update"), kind: "warning",
           });
           if (!confirmed || !helperRequestIsCurrent(generation, sessionId)) return;
         }
@@ -1922,16 +1922,16 @@ export function TerminalPane({
         const status = result.update?.status;
         if (status === "current" || status === "updated" || (status === "interrupted" && result.update?.updated)) {
           setHelperPanelOpen(false);
-          pushToast("success", status === "current" ? tr("持久终端组件已是最新版本") : tr("持久终端组件已更新"));
+          pushToast("success", status === "current" ? tr("The persistent terminal component is up to date") : tr("Persistent terminal component updated"));
         } else if (status === "deferred") {
           setHelperPanelOpen(false);
-          pushToast("info", tr("当前有进程在运行，组件更新已延后"), {
-            label: tr("查看"), onSelect: () => {
+          pushToast("info", tr("Processes are running, so the component update was postponed"), {
+            label: tr("View"), onSelect: () => {
               if (helperRequestIsCurrent(generation, sessionId)) setHelperPanelOpen(true);
             },
           });
         } else {
-          setHelperPanelError(result.update?.detail || tr("暂时无法确认更新结果，请重新检查组件状态"));
+          setHelperPanelError(result.update?.detail || tr("Cannot confirm the update result right now. Check the component status again."));
         }
       } catch (error) {
         if (!helperRequestIsCurrent(generation, sessionId)) return;
@@ -1940,16 +1940,16 @@ export function TerminalPane({
         setHelperDetails(rollback);
         setHelperPanelError(describeError(error));
       }
-    }, generation, tr("正在更新持久终端组件…"));
+    }, generation, tr("Updating persistent terminal component…"));
   };
 
   const deferHelperUpdate = () => {
     setHelperDetails((current) => current?.update ? {
       ...current,
-      update: { status: "deferred", detail: tr("已选择稍后更新") },
+      update: { status: "deferred", detail: tr("Update postponed") },
     } : current);
     closeHelperPanel();
-    pushToast("info", tr("暂不更新，下次查看持久终端状态时仍会提示"));
+    pushToast("info", tr("Do not update now. You will be prompted again the next time you check the persistent terminal status."));
   };
 
   const startRecording = async () => {
@@ -1960,7 +1960,7 @@ export function TerminalPane({
     try {
       await terminalApi.recordStart(kernelTabId, path);
     } catch (e) {
-      pushToast("error", tr("无法开始录制：{value}", { value: describeError(e) }));
+      pushToast("error", tr("Cannot start recording: {value}", { value: describeError(e) }));
     } finally {
       await useUi.getState().resyncRecording(kernelTabId);
     }
@@ -1971,7 +1971,7 @@ export function TerminalPane({
     try {
       await terminalApi.recordStop(kernelTabId);
     } catch (e) {
-      pushToast("error", tr("无法停止录制：{value}", { value: describeError(e) }));
+      pushToast("error", tr("Cannot stop recording: {value}", { value: describeError(e) }));
     } finally {
       await useUi.getState().resyncRecording(kernelTabId);
     }
@@ -1987,10 +1987,10 @@ export function TerminalPane({
       const where = await finishSave(path, name);
       pushToast(
         where ? "success" : "info",
-        where ? tr("已导出到 {where}", { where }) : tr("已取消保存"),
+        where ? tr("Exported to {where}", { where }) : tr("Save canceled"),
       );
     } catch (e) {
-      pushToast("error", tr("导出失败：{value}", { value: describeError(e) }));
+      pushToast("error", tr("Export failed: {value}", { value: describeError(e) }));
     }
   };
 
@@ -2007,12 +2007,12 @@ export function TerminalPane({
       // /tmp and the file channel only make sense for POSIX hosts: WinRM has no /tmp and a 48 KiB write limit,
       // and a container terminal would receive files on the host instead of in the container.
       if (effectiveWinrm || sessionKind === "docker" || containerId) {
-        pushToast("info", tr("当前终端类型不支持粘贴上传文件，请在文件面板中上传"));
+        pushToast("info", tr("This terminal type does not support pasting to upload files. Upload them in the file panel"));
         return;
       }
       // A Telnet terminal has no file channel at all.
       if (!hostToolsSupported(sessionKind)) {
-        pushToast("info", tr("这个终端无法接收文件：Telnet 连接没有文件传输通道"));
+        pushToast("info", tr("This terminal cannot receive files: a Telnet connection has no file transfer channel"));
         return;
       }
       if (!kernelTabId) return;
@@ -2020,14 +2020,14 @@ export function TerminalPane({
       const notes: string[] = [];
       if (skipped.length > 0) {
         notes.push(
-          tr("已跳过超过 {value} MB 的文件：{join}", { value: MAX_PASTE_FILE_BYTES / 1024 / 1024, join: skipped.map((f) => displayFileName(f.name)).join("、") }),
+          tr("Skipped files larger than {value} MB: {join}", { value: MAX_PASTE_FILE_BYTES / 1024 / 1024, join: skipped.map((f) => displayFileName(f.name)).join("、") }),
         );
       }
-      if (skippedEntries.length > 0) notes.push(tr("已跳过无法上传的条目：{join}", { join: skippedEntries.join("、") }));
+      if (skippedEntries.length > 0) notes.push(tr("Skipped items that cannot be uploaded: {join}", { join: skippedEntries.join("、") }));
       const skippedNote = notes.join("；");
       if (skippedNote) pushToast("info", skippedNote);
       if (accepted.length === 0) {
-        setImagePaste({ phase: "error", message: skippedNote || tr("没有可上传的文件") });
+        setImagePaste({ phase: "error", message: skippedNote || tr("No files to upload") });
         return;
       }
       // Hosts with Windows paths (a local session on a Windows desktop, OpenSSH on Windows) have no /tmp; the private
@@ -2039,7 +2039,7 @@ export function TerminalPane({
         pathStyle = undefined;
       }
       if (pathStyle === "windows") {
-        setImagePaste({ phase: "error", message: tr("该主机使用 Windows 路径，没有 /tmp；请改用文件面板上传") });
+        setImagePaste({ phase: "error", message: tr("This host uses Windows paths and has no /tmp. Upload from the files panel instead.") });
         return;
       }
       // The asset may map the upload directory (as the file channel sees it) to another path in the shell, for
@@ -2054,7 +2054,7 @@ export function TerminalPane({
         }
         const resolved = pasteDirSettings(options);
         if (!resolved.ok) {
-          setImagePaste({ phase: "error", message: tr("资产高级选项中的{error}；请在资产设置中修正", { error: resolved.error }) });
+          setImagePaste({ phase: "error", message: tr("{error} in the asset's advanced options; fix it in the asset settings", { error: resolved.error }) });
           return;
         }
         pasteDirs = resolved.settings;
@@ -2068,7 +2068,7 @@ export function TerminalPane({
       pasteUploadRef.current = run;
       const totalBytes = accepted.reduce((sum, file) => sum + file.size, 0);
       const uploadingMessage = (done: number) =>
-        tr("正在上传 {length} 个文件到该主机的 {terminalDir}…{value}", { length: accepted.length, terminalDir: pasteDirs.terminalDir, value: totalBytes > 0 ? ` ${Math.min(100, Math.floor((done / totalBytes) * 100))}%` : "" });
+        tr("Uploading {length} files to {terminalDir} on this host…{value}", { length: accepted.length, terminalDir: pasteDirs.terminalDir, value: totalBytes > 0 ? ` ${Math.min(100, Math.floor((done / totalBytes) * 100))}%` : "" });
       setImagePaste({ phase: "uploading", message: uploadingMessage(0), cancellable: true });
       // An unguessable, exclusively created 0700 directory: nobody else on the host can pre-create, link or read it.
       // With the asset option that skips it, files go straight into the upload directory under names with a random
@@ -2125,11 +2125,11 @@ export function TerminalPane({
         if (run.cancelled) throw new PasteUploadCancelled();
         const text = links.join(" ");
         // Last line of defence: the link goes straight to the shell, so no control byte may reach it.
-        if (TERMINAL_CONTROL.test(text)) throw new Error(tr("生成的链接包含控制字符，已拒绝插入"));
+        if (TERMINAL_CONTROL.test(text)) throw new Error(tr("The generated link contains control characters and was not inserted"));
         handleRef.current?.paste(text);
         setImagePaste({
           phase: "success",
-          message: tr("已上传 {length} 个文件到该主机的 {terminalDir} 并插入链接{value}", { length: links.length, terminalDir: pasteDirs.terminalDir, value: skippedNote ? `；${skippedNote}` : "" }),
+          message: tr("Uploaded {length} files to {terminalDir} on this host and inserted the links{value}", { length: links.length, terminalDir: pasteDirs.terminalDir, value: skippedNote ? `；${skippedNote}` : "" }),
         });
       } catch (e) {
         let cleanupNote = "";
@@ -2137,7 +2137,7 @@ export function TerminalPane({
           try {
             await fsApi.delete(sessionId, dir, true);
           } catch {
-            cleanupNote = tr("；未能清理 {dir}，请手动删除", { dir });
+            cleanupNote = tr("; could not clean up {dir}; delete it manually", { dir });
           }
         }
         const leftover: string[] = [];
@@ -2149,16 +2149,16 @@ export function TerminalPane({
             if ((cleanupError as { code?: unknown } | null)?.code !== "not_found") leftover.push(path);
           }
         }
-        if (leftover.length > 0) cleanupNote = tr("；未能清理 {join}，请手动删除", { join: leftover.join("、") });
+        if (leftover.length > 0) cleanupNote = tr("; could not clean up {join}; delete them manually", { join: leftover.join("、") });
         const message =
           e instanceof PasteUploadCancelled || run.cancelled
-            ? tr("已取消上传{cleanupNote}", { cleanupNote })
+            ? tr("Upload canceled{cleanupNote}", { cleanupNote })
             : (e as { code?: unknown } | null)?.code === "not_found"
               ? pasteDirs.custom
-                ? tr("文件上传到 {uploadDir} 失败：该主机的 SFTP 中没有该目录，请检查资产高级选项中的粘贴上传目录{cleanupNote}", { uploadDir: pasteDirs.uploadDir, cleanupNote })
+                ? tr("Failed to upload the file to {uploadDir}: this directory does not exist in the host's SFTP. Check the paste upload directory in the asset's advanced options.{cleanupNote}", { uploadDir: pasteDirs.uploadDir, cleanupNote })
                 : // The SFTP view has no /tmp, typically a chrooted SFTP account.
-                  tr("文件上传到 /tmp 失败：该主机的 SFTP 中没有 /tmp（常见于受限的 chroot SFTP 账号），请改用文件面板上传到可写目录，或在资产高级选项中设置粘贴上传目录{cleanupNote}", { cleanupNote })
-              : tr("文件上传到 {uploadDir} 失败：{value}{cleanupNote}", { uploadDir: pasteDirs.uploadDir, value: describeError(e), cleanupNote });
+                  tr("Failed to upload the file to /tmp: /tmp does not exist in this host's SFTP (common with restricted chroot SFTP accounts). Upload to a writable directory from the file panel instead, or set a paste upload directory in the asset's advanced options.{cleanupNote}", { cleanupNote })
+              : tr("Failed to upload the file to {uploadDir}: {value}{cleanupNote}", { uploadDir: pasteDirs.uploadDir, value: describeError(e), cleanupNote });
         setImagePaste({ phase: "error", message });
       } finally {
         if (pasteUploadRef.current === run) pasteUploadRef.current = null;
@@ -2171,17 +2171,17 @@ export function TerminalPane({
     const run = pasteUploadRef.current;
     if (!run) return;
     run.cancelled = true;
-    setImagePaste({ phase: "uploading", message: tr("正在取消上传…") });
+    setImagePaste({ phase: "uploading", message: tr("Canceling upload…") });
     if (run.transfer) void fsApi.cancel(run.transfer.taskId, run.transfer.attemptId).catch(() => undefined);
   };
 
   const pasteImagesFromClipboard = async () => {
     if (!kernelTabId) return;
     const pasteKey = pasteShortcutLabel(getCtrlVPaste());
-    const pasteHint = tr("请在终端内按 {pasteKey} 粘贴文件，或将文件拖入终端", { pasteKey });
+    const pasteHint = tr("Press {pasteKey} in the terminal to paste a file, or drag the file into the terminal", { pasteKey });
     if (typeof navigator.clipboard?.read !== "function") {
       handleRef.current?.focus();
-      pushToast("info", tr("当前环境不支持直接读取剪贴板图片；{pasteHint}", { pasteHint }));
+      pushToast("info", tr("This environment does not support reading clipboard images directly; {pasteHint}", { pasteHint }));
       return;
     }
     const files: File[] = [];
@@ -2197,14 +2197,14 @@ export function TerminalPane({
       const name = (e as { name?: string } | null)?.name;
       if (name === "NotAllowedError" || name === "SecurityError") {
         handleRef.current?.focus();
-        pushToast("info", tr("当前环境未允许直接读取剪贴板图片；{pasteHint}", { pasteHint }));
+        pushToast("info", tr("This environment has not allowed reading clipboard images directly; {pasteHint}", { pasteHint }));
       } else {
-        pushToast("error", tr("未能读取剪贴板图片：{value}", { value: describeError(e) }));
+        pushToast("error", tr("Failed to read clipboard image: {value}", { value: describeError(e) }));
       }
       return;
     }
     if (files.length === 0) {
-      pushToast("info", tr("剪贴板中没有图片：请先截图或复制图片文件，再在终端中按 {pasteKey} 或拖入", { pasteKey }));
+      pushToast("info", tr("There is no image on the clipboard: take a screenshot or copy an image file first, then press {pasteKey} in the terminal or drag it in", { pasteKey }));
       return;
     }
     await handlePasteFiles(files);
@@ -2219,13 +2219,13 @@ export function TerminalPane({
 
   const inputCommand = async () => {
     if (!kernelTabId) return;
-    const cmd = await promptText(tr("要发送到终端的命令（可多行，回车换行）"), "", {
+    const cmd = await promptText(tr("Command to send to the terminal (multiple lines allowed; Enter adds a new line)"), "", {
       multiLine: true,
     });
     if (!cmd) return;
     const body = cmd.endsWith("\n") ? cmd : `${cmd}\n`;
     const result = await sendData(body, { fromCommand: true });
-    if (result === "sent") pushToast("success", tr("命令已发送"));
+    if (result === "sent") pushToast("success", tr("Command sent"));
   };
 
   const toggleBlocksPanel = () => {
@@ -2237,37 +2237,37 @@ export function TerminalPane({
   const narrowStatusItems: MenuItem[] = [
     ...(staleConfig
       ? ([
-          { kind: "item", label: tr("配置已修改，重连后生效"), disabled: true },
+          { kind: "item", label: tr("The configuration was changed and takes effect after reconnecting"), disabled: true },
           {
             kind: "item",
-            label: tr("使用当前配置重连"),
+            label: tr("Reconnect with the current configuration"),
             disabled: !canReconnect,
             onSelect: () => void reconnectSession(),
           },
         ] satisfies MenuItem[])
       : []),
-    ...(effectiveWinrm ? ([{ kind: "item", label: tr("PowerShell 会话（WinRM）"), disabled: true }] satisfies MenuItem[]) : []),
+    ...(effectiveWinrm ? ([{ kind: "item", label: tr("PowerShell session (WinRM)"), disabled: true }] satisfies MenuItem[]) : []),
     ...(containerId
-      ? ([{ kind: "item", label: execInterrupted ? tr("容器命令已结束") : tr("容器内命令"), disabled: true }] satisfies MenuItem[])
+      ? ([{ kind: "item", label: execInterrupted ? tr("Container command ended") : tr("In-container command"), disabled: true }] satisfies MenuItem[])
       : []),
-    ...(aiInputAt !== null ? ([{ kind: "item", label: tr("AI 正在输入"), disabled: true }] satisfies MenuItem[]) : []),
+    ...(aiInputAt !== null ? ([{ kind: "item", label: tr("AI typing"), disabled: true }] satisfies MenuItem[]) : []),
     ...(throttleNow?.active
-      ? ([{ kind: "item", label: tr("输出未及时送达，画面可能有延迟"), disabled: true }] satisfies MenuItem[])
+      ? ([{ kind: "item", label: tr("Output is not reaching this window in time; the display may lag"), disabled: true }] satisfies MenuItem[])
       : []),
     ...(throttleNow?.resyncing
-      ? ([{ kind: "item", label: tr("输出过快，正在同步画面"), disabled: true }] satisfies MenuItem[])
+      ? ([{ kind: "item", label: tr("Output is too fast; syncing the display"), disabled: true }] satisfies MenuItem[])
       : []),
     ...(streamBacklog
-      ? ([{ kind: "item", label: tr("渲染跟不上输出，画面可能有延迟"), disabled: true }] satisfies MenuItem[])
+      ? ([{ kind: "item", label: tr("Rendering cannot keep up with the output; the display may lag"), disabled: true }] satisfies MenuItem[])
       : []),
     ...(recording?.state === "failed"
-      ? ([{ kind: "item", label: tr("录制失败"), hint: recording.safeError || undefined, disabled: true }] satisfies MenuItem[])
+      ? ([{ kind: "item", label: tr("Recording failed"), hint: recording.safeError || undefined, disabled: true }] satisfies MenuItem[])
       : []),
     ...(cwd
       ? ([
           {
             kind: "item",
-            label: tr("复制当前目录"),
+            label: tr("Copy current directory"),
             hint: cwd,
             onSelect: () => void copyTextWithToast(cwd),
           },
@@ -2283,12 +2283,12 @@ export function TerminalPane({
 
   const buildToolbarOverflowMenu = (): MenuItem[] => [
     ...(narrowStatusItems.length > 0
-      ? ([{ kind: "group", label: tr("状态") }, ...narrowStatusItems, { kind: "separator" }] satisfies MenuItem[])
+      ? ([{ kind: "group", label: tr("Status") }, ...narrowStatusItems, { kind: "separator" }] satisfies MenuItem[])
       : []),
-    { kind: "group", label: tr("操作") },
+    { kind: "group", label: tr("Actions") },
     {
       kind: "item",
-      label: tr("搜索终端内容"),
+      label: tr("Search terminal content"),
       icon: <IconSearch size={13} />,
       accel: searchBindingLabel,
       onSelect: () => {
@@ -2302,14 +2302,14 @@ export function TerminalPane({
     },
     {
       kind: "item",
-      label: tr("快速选择"),
+      label: tr("Quick select"),
       accel: formatBinding(bindings.terminalQuickSelect),
       // After the menu closes, so the overlay's keyboard handling starts with the terminal focused.
       onSelect: () => window.setTimeout(() => startTerminalQuickSelect(storeTabId), 0),
     },
     {
       kind: "item",
-      label: tr("语音输入"),
+      label: tr("Voice input"),
       icon: <IconMic size={13} />,
       accel: voiceShortcutLabel(),
       disabled: !kernelTabId,
@@ -2318,9 +2318,9 @@ export function TerminalPane({
     },
     {
       kind: "item",
-      label: tr("会话侧栏"),
+      label: tr("Session sidebar"),
       icon: <IconPanelRight size={13} />,
-      hint: sidebarShown ? tr("已打开") : undefined,
+      hint: sidebarShown ? tr("Opened") : undefined,
       accel: formatBinding(bindings.sessionSidebar),
       onSelect: toggleSidebarHere,
     },
@@ -2328,9 +2328,9 @@ export function TerminalPane({
       ? ([
           {
             kind: "item",
-            label: tr("预览链接"),
+            label: tr("Preview link"),
             icon: <IconGlobe size={13} />,
-            hint: previewActive ? tr("分享中") : tr("创建或管理预览链接"),
+            hint: previewActive ? tr("Sharing") : tr("Create or manage preview links"),
             onSelect: () => setPreviewOpenRequest((n) => n + 1),
           },
         ] satisfies MenuItem[])
@@ -2338,10 +2338,10 @@ export function TerminalPane({
     ...(blocksSupported
       ? ([
           { kind: "separator" },
-          { kind: "group", label: tr("命令列表") },
+          { kind: "group", label: tr("Command list") },
           {
             kind: "item",
-            label: tr("上一条命令"),
+            label: tr("Previous command"),
             icon: <IconArrowUp size={13} />,
             disabled: !blocks.length,
             hint: formatBinding(bindings.previousPrompt) || undefined,
@@ -2349,7 +2349,7 @@ export function TerminalPane({
           },
           {
             kind: "item",
-            label: tr("下一条命令"),
+            label: tr("Next command"),
             icon: <IconArrowDown size={13} />,
             disabled: !blocks.length,
             hint: formatBinding(bindings.nextPrompt) || undefined,
@@ -2357,7 +2357,7 @@ export function TerminalPane({
           },
           {
             kind: "item",
-            label: tr("复制上一条命令的输出"),
+            label: tr("Copy output of last command"),
             icon: <IconCopy size={13} />,
             disabled: !blocks.some((b) => b.endedAt !== null),
             hint: formatBinding(bindings.copyLastOutput) || undefined,
@@ -2365,7 +2365,7 @@ export function TerminalPane({
           },
           {
             kind: "item",
-            label: tr("用 AI 生成命令"),
+            label: tr("Generate command with AI"),
             icon: <IconSparkles size={13} />,
             disabled: !kernelTabId,
             hint: formatBinding(bindings.generateCommand) || undefined,
@@ -2373,62 +2373,62 @@ export function TerminalPane({
           },
           {
             kind: "item",
-            label: tr("命令列表"),
+            label: tr("Command list"),
             icon: <IconList size={13} />,
-            hint: blocks.length > 0 ? tr("{length} 条", { length: blocks.length }) : tr("折叠、复制或定位命令输出"),
+            hint: blocks.length > 0 ? tr("{length} entries", { length: blocks.length }) : tr("Fold, copy or locate command output"),
             onSelect: toggleBlocksPanel,
           },
         ] satisfies MenuItem[])
       : []),
     { kind: "separator" },
-    { kind: "group", label: tr("命令广播") },
+    { kind: "group", label: tr("Command broadcast") },
     {
       kind: "item",
-      label: tr("广播到当前分屏"),
+      label: tr("Broadcast to the current split panes"),
       icon: <IconZap size={13} />,
-      hint: tr("同面板全部终端"),
+      hint: tr("All terminals in this pane"),
       onSelect: () => void enableBroadcastScope("pane"),
     },
     {
       kind: "item",
-      label: tr("广播到全部终端"),
-      hint: tr("全部已打开工作区"),
+      label: tr("Broadcast to all terminals"),
+      hint: tr("All open workspaces"),
       onSelect: () => void enableBroadcastScope("all"),
     },
     {
       kind: "item",
-      label: tr("选择广播目标…"),
-      hint: broadcastCount > 0 ? tr("已选 {broadcastCount} 个", { broadcastCount }) : tr("逐个勾选"),
+      label: tr("Choose broadcast targets…"),
+      hint: broadcastCount > 0 ? tr("{broadcastCount} selected", { broadcastCount }) : tr("Pick individually"),
       onSelect: () => setBroadcastPickerOpen(true),
     },
     ...(broadcastCount > 0
       ? ([
           {
             kind: "item",
-            label: tr("关闭广播"),
+            label: tr("Turn off broadcast"),
             danger: true,
             onSelect: closeBroadcast,
           },
         ] satisfies MenuItem[])
       : []),
     { kind: "separator" },
-    { kind: "group", label: tr("录制") },
+    { kind: "group", label: tr("Record") },
     {
       kind: "item",
-      label: recording?.state === "running" ? tr("停止录制") : recording?.state === "failed" ? tr("重新开始录制…") : tr("开始录制…"),
+      label: recording?.state === "running" ? tr("Stop recording") : recording?.state === "failed" ? tr("Restart recording…") : tr("Starting recording…"),
       icon: <IconSave size={13} />,
-      hint: recording?.state === "running" ? tr("停止并保存当前录制") : tr("录制后续终端输出"),
+      hint: recording?.state === "running" ? tr("Stop and save the current recording") : tr("Record subsequent terminal output"),
       disabled: !kernelTabId,
       onSelect: () => void (recording?.state === "running" ? stopRecording() : startRecording()),
     },
     { kind: "separator" },
     {
       kind: "item",
-      label: tr("字符编码"),
+      label: tr("Character encoding"),
       submenu: ENCODINGS.map((enc) => ({
         kind: "item",
         label: enc,
-        hint: enc === encoding ? tr("当前") : undefined,
+        hint: enc === encoding ? tr("Current") : undefined,
         onSelect: () => void applyEncoding(enc),
       })),
     },
@@ -2437,11 +2437,11 @@ export function TerminalPane({
           { kind: "separator" },
           {
             kind: "item",
-            label: tr("持久终端组件…"),
+            label: tr("Persistent terminal component…"),
             onSelect: () => void refreshHelperDetails(),
           },
           ...(!WEB
-            ? ([{ kind: "item", label: tr("导入离线组件文件…"), onSelect: () => void importOfflineHelper() }] satisfies MenuItem[])
+            ? ([{ kind: "item", label: tr("Import offline component file…"), onSelect: () => void importOfflineHelper() }] satisfies MenuItem[])
             : []),
         ] satisfies MenuItem[])
       : []),
@@ -2454,7 +2454,7 @@ export function TerminalPane({
   const openToolbarOverflow = (e: ReactMouseEvent<HTMLButtonElement>) => {
     e.stopPropagation();
     const r = e.currentTarget.getBoundingClientRect();
-    setMenu({ x: r.left, y: r.bottom, title: tr("终端操作"), items: buildToolbarOverflowMenu() });
+    setMenu({ x: r.left, y: r.bottom, title: tr("Terminal actions"), items: buildToolbarOverflowMenu() });
   };
 
   // Link actions for the terminal menu: right-click on a hovered link, or a
@@ -2464,24 +2464,24 @@ export function TerminalPane({
     const plan = planTerminalLink(uri);
     const webUrl = plan.kind === "external" && /^https?:/i.test(plan.url) ? plan.url : null;
     return [
-    { kind: "group", label: tr("链接") },
+    { kind: "group", label: tr("Links") },
     {
       kind: "item",
-      label: tr("打开链接"),
-      hint: tr("不受修饰键和鼠标捕获影响"),
+      label: tr("Open link"),
+      hint: tr("Not affected by modifier keys or mouse capture"),
       onSelect: () => handleRef.current?.openLink(uri),
     },
     ...(inApp && webUrl
-      ? [{ kind: "item" as const, label: tr("在 NexTerm 中打开"), onSelect: () => inApp(webUrl) }]
+      ? [{ kind: "item" as const, label: tr("Open in NexTerm"), onSelect: () => inApp(webUrl) }]
       : []),
     {
       kind: "item",
-      label: tr("复制链接"),
+      label: tr("Copy link"),
       icon: <IconCopy size={13} />,
       onSelect: () =>
         void copyText(cleanTerminalLink(uri)).then(
-          () => pushToast("success", tr("已复制链接")),
-          (e: unknown) => pushToast("error", tr("复制链接失败：{value}", { value: describeError(e) })),
+          () => pushToast("success", tr("Link copied")),
+          (e: unknown) => pushToast("error", tr("Failed to copy link: {value}", { value: describeError(e) })),
         ),
     },
     ];
@@ -2497,7 +2497,7 @@ export function TerminalPane({
       createLocalForward: terminalIntegrations().createLocalForward,
       forwardSupported: hostToolsSupported(sessionKind),
       openForwardTab: (id) =>
-        useUi.getState().addTab({ id: nextTabId(`forward-${id}`), kind: "forward", title: tr("端口转发"), sessionId: id, closable: true }),
+        useUi.getState().addTab({ id: nextTabId(`forward-${id}`), kind: "forward", title: tr("Port forwarding"), sessionId: id, closable: true }),
       copy: copyText,
       toast: pushToast,
       describeError,
@@ -2525,38 +2525,38 @@ export function TerminalPane({
     const staleSession = sessionStatus === undefined;
 
     return [
-      { kind: "group", label: tr("操作") },
+      { kind: "group", label: tr("Actions") },
       {
         kind: "item",
-        label: tr("复制"),
+        label: tr("Copy"),
         icon: <IconCopy size={13} />,
         disabled: !hasSel,
         onSelect: () => void copyTextWithToast(selected),
       },
       {
         kind: "item",
-        label: tr("粘贴"),
+        label: tr("Paste"),
         disabled: !kernelTabId,
         onSelect: () => void pasteIntoTerminal(),
       },
       {
         kind: "item",
-        label: tr("粘贴图片"),
-        hint: tr("上传到该主机的 /tmp，插入链接"),
+        label: tr("Paste image"),
+        hint: tr("Upload to /tmp on this host and insert the link"),
         disabled: !kernelTabId,
         onSelect: () => void pasteImagesFromClipboard(),
       },
       {
         kind: "item",
-        label: tr("粘贴选中文本"),
+        label: tr("Paste selected text"),
         icon: <IconEdit size={13} />,
-        hint: tr("不修改剪贴板"),
+        hint: tr("Do not change the clipboard"),
         disabled: !hasSel || !kernelTabId,
         onSelect: () => void pasteSelectionBack(),
       },
       {
         kind: "item",
-        label: tr("向 AI 询问选中内容"),
+        label: tr("Ask AI about selection"),
         icon: <IconSparkles size={13} />,
         accel: formatBinding(bindings.askAiSelection),
         disabled: !hasSel,
@@ -2564,7 +2564,7 @@ export function TerminalPane({
       },
       {
         kind: "item",
-        label: tr("搜索选中内容的首行"),
+        label: tr("Search for the first line of the selection"),
         icon: <IconSearch size={13} />,
         accel: searchBindingLabel,
         disabled: !hasSel,
@@ -2574,47 +2574,47 @@ export function TerminalPane({
       },
       {
         kind: "item",
-        label: tr("命令输入"),
+        label: tr("Command input"),
         icon: <IconCommand size={13} />,
-        hint: tr("多行，直接执行"),
+        hint: tr("Multiple lines, run directly"),
         disabled: !kernelTabId,
         onSelect: () => void inputCommand(),
       },
       { kind: "separator" },
-      { kind: "group", label: tr("终端") },
+      { kind: "group", label: tr("Terminal") },
       {
         kind: "item",
-        label: tr("清屏"),
+        label: tr("Clear screen"),
         disabled: !kernelTabId,
         onSelect: () => handleRef.current?.clear(),
       },
       {
         kind: "item",
-        label: recording?.state === "running" ? tr("停止录制") : recording?.state === "failed" ? tr("重新开始录制…") : tr("开始录制…"),
+        label: recording?.state === "running" ? tr("Stop recording") : recording?.state === "failed" ? tr("Restart recording…") : tr("Starting recording…"),
         icon: <IconSave size={13} />,
-        hint: recording?.state === "running" ? tr("停止并保存当前录制") : tr("录制后续终端输出"),
+        hint: recording?.state === "running" ? tr("Stop and save the current recording") : tr("Record subsequent terminal output"),
         disabled: !kernelTabId,
         onSelect: () => void (recording?.state === "running" ? stopRecording() : startRecording()),
       },
       {
         kind: "item",
-        label: tr("导出当前输出…"),
+        label: tr("Export current output…"),
         icon: <IconSave size={13} />,
-        hint: tr("屏幕与滚动历史"),
+        hint: tr("Screen and scrollback"),
         disabled: !kernelTabId,
         onSelect: () => void saveLogToFile(),
       },
       {
         kind: "item",
-        label: tr("重新连接"),
+        label: tr("Reconnect"),
         icon: <IconRefresh size={13} />,
-        hint: reconnecting ? tr("正在重新连接…") : statusText,
+        hint: reconnecting ? tr("Reconnecting…") : statusText,
         disabled: reconnecting || (!staleSession && !canReconnect),
         onSelect: () => void (staleSession ? reconnectHost() : reconnectSession()),
       },
       {
         kind: "item",
-        label: tr("断开连接"),
+        label: tr("Disconnect"),
         icon: <IconPlug size={13} />,
         danger: true,
         disabled: !canDisconnect,
@@ -2622,10 +2622,10 @@ export function TerminalPane({
         onSelect: () => void disconnectSession(),
       },
       { kind: "separator" },
-      { kind: "group", label: tr("分屏") },
+      { kind: "group", label: tr("Split panes") },
       ...([
-        { direction: "right", label: tr("向右分屏"), icon: <IconSplitV size={13} />, binding: bindings.splitRight },
-        { direction: "down", label: tr("向下分屏"), icon: <IconSplitH size={13} />, binding: bindings.splitDown },
+        { direction: "right", label: tr("Split right"), icon: <IconSplitV size={13} />, binding: bindings.splitRight },
+        { direction: "down", label: tr("Split down"), icon: <IconSplitH size={13} />, binding: bindings.splitDown },
       ] as const).map(({ direction, label, icon, binding }): MenuItem => {
         const tooShort = direction === "down" && !splitAllowedForHeight(window.innerHeight);
         return {
@@ -2634,7 +2634,7 @@ export function TerminalPane({
           icon,
           accel: formatBinding(binding),
           disabled: !ws || !pane || tooShort,
-          hint: tooShort ? tr("窗口高度不足") : undefined,
+          hint: tooShort ? tr("Window height is too small") : undefined,
           onSelect: () => {
             if (ws && pane) useUi.getState().splitPane(direction, pane.id, ws.id);
           },
@@ -2642,11 +2642,11 @@ export function TerminalPane({
       }),
       {
         kind: "item",
-        label: tr("关闭窗格（保留标签页）"),
+        label: tr("Close pane (keep tabs)"),
         icon: <IconMergeH size={13} />,
         disabled: !isSplit || !pane,
         accel: formatBinding(bindings.closePane),
-        hint: isSplit ? tr("标签页移到相邻窗格") : undefined,
+        hint: isSplit ? tr("Move tab to the adjacent pane") : undefined,
         onSelect: () => {
           if (ws && pane) useUi.getState().closePane(pane.id, ws.id);
         },
@@ -2734,7 +2734,7 @@ export function TerminalPane({
               ? `${connectProgress.host}:${connectProgress.port}`
               : statusText
           }
-          aria-label={tr("连接状态：{statusText}", { statusText })}
+          aria-label={tr("Connection status: {statusText}", { statusText })}
         >
           <span className="nx-dot" />
           <span className="nx-term-status-text">
@@ -2747,33 +2747,33 @@ export function TerminalPane({
         {staleConfig && (
           <>
             <span className="nx-badge nx-badge-amber" role="status">
-              {tr("资产配置已修改，重新连接后生效")}
+              {tr("The asset configuration was changed and takes effect after reconnecting")}
             </span>
             <button
               type="button"
               className="nx-btn nx-btn-ghost nx-btn-sm"
               disabled={!canReconnect || reconnecting}
-              title={tr("使用新的资产配置重新连接，保留当前终端")}
+              title={tr("Reconnect with the new asset configuration and keep the current terminal")}
               onClick={() => void reconnectSession()}
             >
-              {tr("重新连接")}
+              {tr("Reconnect")}
             </button>
           </>
         )}
         {effectiveWinrm && (
           <span
             className="nx-badge nx-badge-amber"
-            title={tr("WinRM PowerShell 会话：变量、模块和当前目录会保留；不支持 vim/top 等全屏界面和等待键盘输入的程序。无法建立会话时改为每条命令单独执行，终端里会提示")}
+            title={tr("WinRM PowerShell session: variables, modules, and the current directory are kept; full-screen interfaces such as vim/top and programs that wait for keyboard input are not supported. If the session cannot be established, each command runs on its own instead, and the terminal shows a notice")}
           >
-            {tr("PowerShell 会话")}
+            {tr("PowerShell session")}
           </span>
         )}
         {containerId && (
           <span
             className={`nx-badge ${execInterrupted ? "nx-badge-amber" : "nx-badge-purple"}`}
-            title={tr("docker exec 终端：关闭标签页即结束，不能转入后台")}
+            title={tr("docker exec terminal: closing the tab ends it, and it cannot be moved to the background")}
           >
-            {execInterrupted ? tr("容器命令已结束") : tr("容器内命令")}
+            {execInterrupted ? tr("Container command ended") : tr("In-container command")}
           </span>
         )}
         {aiInputAt !== null && (
@@ -2781,42 +2781,42 @@ export function TerminalPane({
             className="nx-badge nx-badge-purple"
             role="status"
             data-ai-input-mark=""
-            title={tr("AI 刚刚向此终端写入了输入")}
+            title={tr("The AI just typed input into this terminal")}
           >
             <IconSparkles size={11} />
-            {tr("AI 正在输入")}
+            {tr("AI typing")}
           </span>
         )}
         {throttleNow?.active && (
           <span
             className="nx-badge nx-badge-amber"
-            title={tr("终端输出未及时送达此窗口（{inflightBytes} 字节排队中），画面可能有延迟", { inflightBytes: throttleNow.inflightBytes })}
+            title={tr("Terminal output is not reaching this window in time ({inflightBytes} bytes queued); the display may lag", { inflightBytes: throttleNow.inflightBytes })}
           >
-            {tr("传输延迟")}
+            {tr("Delivery delay")}
           </span>
         )}
         {throttleNow?.resyncing && (
-          <span className="nx-badge" role="status" title={tr("输出速度较快，画面将自动同步，无需操作")}>
-            {tr("输出过快，正在同步画面")}
+          <span className="nx-badge" role="status" title={tr("Output is fast. The display will sync automatically; no action needed.")}>
+            {tr("Output is too fast; syncing the display")}
           </span>
         )}
         {throttleNow?.recovered && (
-          <span className="nx-badge nx-badge-green" title={tr("终端输出已跟上，画面恢复实时")}>
-            {tr("输出已恢复")}
+          <span className="nx-badge nx-badge-green" title={tr("Terminal output has caught up and the display is live again")}>
+            {tr("Output restored")}
           </span>
         )}
         {streamBacklog && (
           <span
             className="nx-badge nx-badge-amber"
-            title={tr("终端渲染跟不上输出（{pendingBytes} 字节待显示），画面可能有延迟", { pendingBytes: streamBacklog.pendingBytes })}
+            title={tr("Terminal rendering cannot keep up with the output ({pendingBytes} bytes waiting to be shown); the display may lag", { pendingBytes: streamBacklog.pendingBytes })}
           >
-            {tr("渲染延迟")}
+            {tr("Rendering delay")}
           </span>
         )}
         {recording?.state === "running" && (
-          <span className="nx-badge nx-badge-red" title={recording.path || tr("正在录制")}>
+          <span className="nx-badge nx-badge-red" title={recording.path || tr("Recording")}>
             <span className="nx-dot nx-dot-pulse" />
-            {tr("录制中")}
+            {tr("Recording")}
           </span>
         )}
         <Cwd cwd={cwd} />
@@ -2833,19 +2833,19 @@ export function TerminalPane({
 
         <button
           className={`nx-btn nx-btn-ghost nx-btn-sm nx-term-collapsible @max-[560px]:hidden ${searchOpen ? "bg-neutral-800 text-neutral-100" : ""}`}
-          title={tr("搜索终端内容 ({searchBindingLabel})", { searchBindingLabel })}
-          aria-label={tr("搜索")}
+          title={tr("Search terminal content ({searchBindingLabel})", { searchBindingLabel })}
+          aria-label={tr("Search")}
           aria-pressed={searchOpen}
           onClick={() => (searchOpen ? closeSearch() : setSearchOpen(true))}
         >
           <IconSearch size={13} />
-          <span className="nx-term-btn-label">{tr("搜索")}</span>
+          <span className="nx-term-btn-label">{tr("Search")}</span>
         </button>
 
         {encoding !== "utf-8" && (
           <span
             className="nx-badge nx-badge-amber font-mono @max-[560px]:order-1"
-            title={tr("终端字符编码")}
+            title={tr("Terminal character encoding")}
           >
             {encoding}
           </span>
@@ -2857,8 +2857,8 @@ export function TerminalPane({
             <button
               className="nx-icon-btn nx-icon-btn-sm nx-term-collapsible @max-[560px]:hidden"
               disabled={!blocks.length}
-              aria-label={tr("上一条命令")}
-              title={tr("上一条命令")}
+              aria-label={tr("Previous command")}
+              title={tr("Previous command")}
               onClick={() => handleRef.current?.navigateBlock("prev")}
             >
               <IconArrowUp size={13} />
@@ -2866,20 +2866,20 @@ export function TerminalPane({
             <button
               className="nx-icon-btn nx-icon-btn-sm nx-term-collapsible @max-[560px]:hidden"
               disabled={!blocks.length}
-              aria-label={tr("下一条命令")}
-              title={tr("下一条命令")}
+              aria-label={tr("Next command")}
+              title={tr("Next command")}
               onClick={() => handleRef.current?.navigateBlock("next")}
             >
               <IconArrowDown size={13} />
             </button>
             <button
               className={`nx-btn nx-btn-sm nx-term-collapsible @max-[560px]:hidden ${blocksOpen ? "nx-btn-ghost bg-neutral-800 text-neutral-100" : "nx-btn-ghost"}`}
-              title={tr("命令列表：按命令查看、复制或定位输出")}
-              aria-label={tr("命令列表")}
+              title={tr("Command list: view, copy or locate output by command")}
+              aria-label={tr("Command list")}
               onClick={toggleBlocksPanel}
             >
               <IconList size={13} />
-              <span className="nx-term-btn-label">{tr("命令列表")}</span>
+              <span className="nx-term-btn-label">{tr("Command list")}</span>
               {blocks.length > 0 && <span className="nx-count">{blocks.length}</span>}
             </button>
           </>
@@ -2887,29 +2887,29 @@ export function TerminalPane({
         <button
           className={`nx-btn nx-btn-sm nx-term-collapsible @max-[560px]:hidden ${sidebarShown ? "nx-btn-ghost bg-neutral-800 text-neutral-100" : "nx-btn-ghost"}`}
           aria-pressed={sidebarShown}
-          aria-label={tr("侧栏")}
-          title={tr("会话侧栏 ({value})", { value: formatBinding(bindings.sessionSidebar) })}
+          aria-label={tr("Sidebar")}
+          title={tr("Session sidebar ({value})", { value: formatBinding(bindings.sessionSidebar) })}
           onClick={toggleSidebarHere}
         >
           <IconPanelRight size={13} />
-          <span className="nx-term-btn-label">{tr("侧栏")}</span>
+          <span className="nx-term-btn-label">{tr("Sidebar")}</span>
         </button>
         {broadcastCount > 0 && (
           <button
             type="button"
             className="nx-badge nx-badge-red shrink-0 cursor-pointer @max-[560px]:order-1"
-            title={tr("命令广播已开启（{broadcastCount} 个终端），只读终端会跳过；单击关闭", { broadcastCount })}
-            aria-label={tr("关闭命令广播")}
+            title={tr("Command broadcast is on ({broadcastCount} terminals); read-only terminals are skipped. Click to turn it off", { broadcastCount })}
+            aria-label={tr("Turn off command broadcast")}
             onClick={closeBroadcast}
           >
             <span className="nx-dot nx-dot-pulse" />
-            {tr("广播 {broadcastCount}", { broadcastCount })}
+            {tr("Broadcast {broadcastCount}", { broadcastCount })}
           </button>
         )}
         <button
           className="nx-icon-btn nx-icon-btn-sm nx-term-more"
-          title={tr("更多终端操作（搜索 / 编码 / 命令列表）")}
-          aria-label={tr("更多终端操作")}
+          title={tr("More terminal actions (search / encoding / command list)")}
+          aria-label={tr("More terminal actions")}
           onClick={openToolbarOverflow}
         >
           ⋯
@@ -2917,7 +2917,7 @@ export function TerminalPane({
             <span
               className="nx-dot nx-term-more-dot ml-0.5 align-middle"
               role="img"
-              aria-label={tr("预览链接分享中")}
+              aria-label={tr("Preview link being shared")}
               data-testid="preview-active-dot"
             />
           )}
@@ -2925,7 +2925,7 @@ export function TerminalPane({
             <span
               className="nx-dot nx-dot-pulse nx-term-more-dot ml-0.5 align-middle"
               role="img"
-              aria-label={tr("有提示需要查看，请打开菜单")}
+              aria-label={tr("There are hints to review. Open the menu.")}
               data-testid="toolbar-status-dot"
             />
           )}
@@ -2934,39 +2934,39 @@ export function TerminalPane({
 
       {containerId && execInterrupted && (
         <div role="alert" className="flex shrink-0 flex-wrap items-center gap-2 border-b border-amber-800/50 bg-amber-950/30 px-2.5 py-1.5 text-xs text-amber-300">
-          <span>{tr("容器内的命令已中断，原进程和输入无法恢复。重新打开将启动新的命令。")}</span>
+          <span>{tr("The command in the container was interrupted, and the original process and input cannot be recovered. Reopening starts a new command.")}</span>
           <button
             type="button"
             className="nx-btn nx-btn-ghost nx-btn-sm"
             disabled={sessionStatus !== "connected" || !execTargetMatches}
             onClick={restartExec}
           >
-            {sessionStatus === "connected" ? tr("重新打开") : tr("等待主机重新连接")}
+            {sessionStatus === "connected" ? tr("Reopen") : tr("Waiting for the host to reconnect")}
           </button>
-          {!execTargetMatches && <span>{tr("原主机已改变，请从容器列表重新打开。")}</span>}
+          {!execTargetMatches && <span>{tr("The original host has changed; reopen it from the container list.")}</span>}
         </div>
       )}
 
       {recording?.state === "failed" && (
         <div role="alert" className="flex shrink-0 flex-wrap items-center gap-2 border-b border-red-900/50 bg-red-950/30 px-2.5 py-1.5 text-xs text-red-200">
-          <span>{tr("录制失败：{value}", { value: recording.safeError || tr("原因未知") })}</span>
-          {recording.path && <span className="font-mono break-all">{tr("路径：{path}", { path: recording.path })}</span>}
+          <span>{tr("Recording failed: {value}", { value: recording.safeError || tr("Reason unknown") })}</span>
+          {recording.path && <span className="font-mono break-all">{tr("Path: {path}", { path: recording.path })}</span>}
           <button
             type="button"
             className="nx-btn nx-btn-ghost nx-btn-sm"
-            title={tr("复制录制错误")}
-            onClick={() => void copyTextWithToast(recording.safeError || tr("未知错误"))}
+            title={tr("Copy recording error")}
+            onClick={() => void copyTextWithToast(recording.safeError || tr("Unknown error"))}
           >
-            {tr("复制错误")}
+            {tr("Copy error")}
           </button>
           {recording.path && (
             <button
               type="button"
               className="nx-btn nx-btn-ghost nx-btn-sm"
-              title={tr("复制录制路径")}
+              title={tr("Copy recording path")}
               onClick={() => void copyTextWithToast(recording.path || "")}
             >
-              {tr("复制路径")}
+              {tr("Copy path")}
             </button>
           )}
         </div>
@@ -2977,7 +2977,7 @@ export function TerminalPane({
           <ProductionWriteRiskNotice
             environment={productionClassification.environment}
             production
-            operation={tr("终端")}
+            operation={tr("Terminal")}
           />
         </div>
       )}
@@ -3000,7 +3000,7 @@ export function TerminalPane({
               autoFocus
               ref={searchInputRef}
               className="nx-input nx-input-sm"
-              placeholder={tr("搜索终端内容…")}
+              placeholder={tr("Search terminal content…")}
               value={query}
               aria-invalid={searchRegexError ? true : undefined}
               onChange={(e) => setQuery(e.target.value)}
@@ -3024,8 +3024,8 @@ export function TerminalPane({
             <button
               type="button"
               className={`nx-icon-btn ${searchOptionsOpen || searchFlagsActive ? "bg-neutral-800 text-neutral-100" : ""}`}
-              aria-label={tr("搜索选项")}
-              title={tr("搜索选项")}
+              aria-label={tr("Search options")}
+              title={tr("Search options")}
               aria-haspopup="true"
               aria-expanded={searchOptionsOpen}
               onClick={() => setSearchOptionsOpen((open) => !open)}
@@ -3058,27 +3058,27 @@ export function TerminalPane({
               data-testid="terminal-search-status"
               title={searchRegexError ?? undefined}
             >
-              {searchRegexError ? tr("正则表达式无效") : searchResults ? searchCountLabel(searchResults) : ""}
+              {searchRegexError ? tr("Invalid regular expression") : searchResults ? searchCountLabel(searchResults) : ""}
             </span>
           )}
           <button
             className="nx-icon-btn"
-            aria-label={tr("上一个匹配")}
-            title={tr("上一个")}
+            aria-label={tr("Previous match")}
+            title={tr("Previous")}
             onClick={() => runSearch("previous")}
           >
             <IconArrowUp size={13} />
           </button>
           <button
             className="nx-icon-btn"
-            aria-label={tr("下一个匹配")}
-            title={tr("下一个")}
+            aria-label={tr("Next match")}
+            title={tr("Next")}
             onClick={() => runSearch("next")}
           >
             <IconArrowDown size={13} />
           </button>
           <div className="nx-spacer @max-[560px]:hidden" />
-          <button className="nx-icon-btn" aria-label={tr("关闭搜索")} title={tr("关闭搜索")} onClick={closeSearch}>
+          <button className="nx-icon-btn" aria-label={tr("Close search")} title={tr("Close search")} onClick={closeSearch}>
             <IconClose size={12} />
           </button>
         </div>
@@ -3207,27 +3207,27 @@ export function TerminalPane({
                   if (command) {
                     void terminalApi
                       .write(id, new TextEncoder().encode(`${command}\n`))
-                      .catch((e) => pushToast("error", tr("切换目录失败：{value}", { value: describeError(e) })));
+                      .catch((e) => pushToast("error", tr("Failed to change directory: {value}", { value: describeError(e) })));
                   } else {
                     const reason =
                       failure === "control"
-                        ? tr("目录包含控制字符")
+                        ? tr("The directory contains control characters")
                         : failure === "unquotable"
-                          ? tr("目录包含 cmd 无法安全引用的字符（\" 或 %）")
+                          ? tr("The directory contains characters cmd cannot quote safely (\" or %)")
                           : failure === "unc"
-                            ? tr("cmd 不能把网络路径设为当前目录")
-                            : tr("无法确认当前终端 Shell");
+                            ? tr("cmd cannot make a network path its current directory")
+                            : tr("Cannot confirm the current terminal shell");
                     void copyText(pending)
                       .then(() => {
                         pushToast(
                           failure === "control" ? "error" : "info",
-                          tr("{reason}，未发送命令；路径已复制，请手动切换", { reason }),
+                          tr("{reason}; command not sent; the path was copied, switch manually", { reason }),
                         );
                       })
                       .catch((e) => {
                         pushToast(
                           "error",
-                          tr("{reason}，未发送命令；复制路径失败：{value}。路径：{pending}", { reason, value: describeError(e), pending }),
+                          tr("{reason}; command not sent; failed to copy the path: {value}. Path: {pending}", { reason, value: describeError(e), pending }),
                         );
                       });
                   }
@@ -3324,7 +3324,7 @@ export function TerminalPane({
               className="pointer-events-none absolute inset-0 z-10 flex items-center justify-center bg-neutral-950/45 px-6 text-center backdrop-blur-[1px]"
             >
               <span className="rounded-md border border-blue-400/30 bg-neutral-950/75 px-3 py-2 text-xs text-blue-100 shadow-lg">
-                {tr("正在切换终端…")}
+                {tr("Switching terminal…")}
               </span>
             </div>
           )}
@@ -3336,12 +3336,12 @@ export function TerminalPane({
             >
               <span className="flex items-center gap-1.5 text-[13px] font-semibold text-neutral-100">
                 <IconEye size={15} className="nx-term-overlay-warn text-amber-300" />
-                {exitedMayRun ? tr("终端连接已中断") : tr("终端进程已结束")}
+                {exitedMayRun ? tr("The terminal connection was interrupted") : tr("The terminal process has ended")}
               </span>
               <span className="max-w-[440px] text-[11.5px] leading-relaxed text-neutral-200">
                 {exitedMayRun
-                  ? tr("主机上的进程可能仍在运行。可重新接管该终端，或在后台会话中查看")
-                  : tr("只能查看最后的终端输出。请新建终端继续操作")}
+                  ? tr("The process on the host may still be running. You can take the terminal over again or check it in background sessions")
+                  : tr("Only the last terminal output can be viewed. Create a new terminal to continue")}
               </span>
               <div className="flex flex-wrap items-center justify-center gap-2">
                 {exitedMayRun && (
@@ -3352,10 +3352,10 @@ export function TerminalPane({
                       onClick={() => void reattachExited()}
                     >
                       <IconRefresh size={13} className={reattaching ? "animate-spin" : undefined} />
-                      {tr("重新接管")}
+                      {tr("Take over again")}
                     </button>
                     <button className="nx-btn nx-btn-ghost nx-btn-sm pointer-events-auto" onClick={openBackgroundSessions}>
-                      {tr("在后台会话中查看")}
+                      {tr("View in background sessions")}
                     </button>
                   </>
                 )}
@@ -3365,7 +3365,7 @@ export function TerminalPane({
                   onClick={() => void requestCloseTab(storeTabId)}
                 >
                   <IconClose size={13} />
-                  {tr("关闭标签页")}
+                  {tr("Close tab")}
                 </button>
               </div>
             </div>
@@ -3389,14 +3389,14 @@ export function TerminalPane({
               <span className="min-w-0 break-all">{imagePaste.message}</span>
               {imagePaste.phase === "uploading" && imagePaste.cancellable && (
                 <button type="button" className="nx-btn nx-btn-ghost nx-btn-sm shrink-0" onClick={cancelPasteUpload}>
-                  {tr("取消")}
+                  {tr("Cancel")}
                 </button>
               )}
               <button
                 type="button"
                 className="nx-icon-btn nx-icon-btn-sm shrink-0"
-                aria-label={tr("关闭文件粘贴提示")}
-                title={tr("关闭")}
+                aria-label={tr("Dismiss file paste hint")}
+                title={tr("Close")}
                 onClick={() => setImagePaste(null)}
               >
                 <IconClose size={12} />
@@ -3430,22 +3430,22 @@ export function TerminalPane({
                   className={recovery.phase === "retrying" ? "animate-spin text-neutral-200" : "nx-term-overlay-warn text-amber-300"}
                 />
                 {recovery.phase === "ended"
-                  ? tr("终端进程已结束")
+                  ? tr("The terminal process has ended")
                   : recovery.phase === "exhausted"
-                    ? tr("暂时无法恢复此终端")
+                    ? tr("This terminal cannot be restored right now")
                     : recovery.nextAt === null
-                      ? tr("正在恢复终端…")
-                      : tr("正在恢复终端（第 {attempt} 次，{seconds} 秒后重试）", {
+                      ? tr("Restoring terminal…")
+                      : tr("Restoring terminal (attempt {attempt}, retrying in {seconds}s)", {
                           attempt: recovery.attempt,
                           seconds: Math.max(0, Math.ceil((recovery.nextAt - recoveryNow) / 1000)),
                         })}
               </span>
               <span className="max-w-[440px] text-[11.5px] leading-relaxed text-neutral-200">
                 {recovery.phase === "ended"
-                  ? tr("主机上已找不到该终端，进程已结束")
+                  ? tr("The host no longer has this terminal; its process has ended")
                   : recovery.phase === "exhausted" && recovery.unlisted
-                    ? tr("主机上已找不到该终端，进程可能已结束")
-                    : tr("主机上的进程可能仍在运行，可稍后重试或在「后台会话」中查看")}
+                    ? tr("This terminal can no longer be found on the host; the process may have ended")
+                    : tr("The process may still be running on the host. Try again later or check Background sessions")}
               </span>
               <div className="flex flex-wrap items-center justify-center gap-2">
                 {recovery.phase !== "ended" && (
@@ -3456,12 +3456,12 @@ export function TerminalPane({
                     onClick={retryAttachNow}
                   >
                     <IconRefresh size={13} />
-                    {tr("立即重试")}
+                    {tr("Retry now")}
                   </button>
                 )}
                 {recovery.phase !== "ended" && sessionId && (
                   <button className="nx-btn nx-btn-ghost nx-btn-sm pointer-events-auto" onClick={openBackgroundSessions}>
-                    {tr("在后台会话中查看")}
+                    {tr("View in background sessions")}
                   </button>
                 )}
                 <button
@@ -3470,7 +3470,7 @@ export function TerminalPane({
                   onClick={() => void closeRecoveringTab()}
                 >
                   <IconClose size={13} />
-                  {recovery.phase === "ended" ? tr("关闭标签页") : tr("关闭标签页（转入后台）")}
+                  {recovery.phase === "ended" ? tr("Close tab") : tr("Close tab (move to background)")}
                 </button>
               </div>
             </div>
@@ -3513,7 +3513,7 @@ export function TerminalPane({
             offlineTrust={helperDetails?.offline ?? null}
             update={helperDetails?.update ?? null}
             restoreFailure={helperOperation?.kind === "reattach" && helperOperation.originalSession === "not_restored"}
-            busyLabel={helperActionBusy ? helperActionLabel : helperStatusLoading ? tr("正在检查持久终端组件…") : helperRetryPending ? tr("正在重试…") : ordinaryStarting ? tr("正在打开临时终端…") : undefined}
+            busyLabel={helperActionBusy ? helperActionLabel : helperStatusLoading ? tr("Checking persistent terminal component…") : helperRetryPending ? tr("Retrying…") : ordinaryStarting ? tr("Opening temporary terminal…") : undefined}
             controlsDisabled={helperActionBusy || helperRetryPending || ordinaryStarting}
             onRetryPersistent={helperOperation?.status === "awaiting_choice" ? () => void retryPersistent() : undefined}
             onContinueOrdinary={helperOperation?.status === "awaiting_choice" ? () => void continueOrdinary() : undefined}
@@ -3555,7 +3555,7 @@ export function TerminalPane({
             onClose={() => setAssetDraft(null)}
             onSaved={() => {
               setAssetDraft(null);
-              pushToast("success", tr("已创建资产"));
+              pushToast("success", tr("Asset created"));
             }}
           />
         </Lazy>

@@ -1,6 +1,7 @@
 package guard
 
 import (
+	"github.com/Hello-CTF/NexTerm/internal/msg"
 	"strconv"
 	"strings"
 	"unicode"
@@ -16,11 +17,11 @@ type sqlToken struct {
 func ClassifySQL(statement string, rules []string) Ruling {
 	result := Allow()
 	if matchDangerRule(statement, rules) {
-		result = CustomRuleHit("命中自定义危险规则")
+		result = CustomRuleHit(msg.T("Matches a custom dangerous rule"))
 	}
 	statements, err := splitSQL(statement)
 	if err != nil {
-		return Worst(result, Indeterminate("SQL 引号或注释未闭合，无法安全分析"))
+		return Worst(result, Indeterminate(msg.T("SQL quotes or comments are not closed, so it cannot be analyzed safely")))
 	}
 	for _, tokens := range statements {
 		if len(tokens) == 0 {
@@ -32,7 +33,7 @@ func ClassifySQL(statement string, rules []string) Ruling {
 		}
 	}
 	if len(statements) == 0 {
-		return Worst(result, Confirm(KindDBWrite, "空 SQL 或无有效语句"))
+		return Worst(result, Confirm(KindDBWrite, msg.T("Empty SQL or no valid statements")))
 	}
 	if result.Risk == Safe && strings.TrimSpace(statement) != "" {
 		return result
@@ -53,40 +54,40 @@ func classifySQLStatement(tokens []sqlToken) Ruling {
 				if i+1 < len(tokens) {
 					return classifySQLStatement(tokens[i+1:])
 				}
-				return Confirm(KindDBWrite, "EXPLAIN ANALYZE 目标不明确")
+				return Confirm(KindDBWrite, msg.T("EXPLAIN ANALYZE target is unclear"))
 			}
 		}
 		if len(tokens) > 1 {
 			next := strings.ToUpper(tokens[1].text)
 			if next != "SELECT" && next != "WITH" && next != "SHOW" && next != "DESC" && next != "DESCRIBE" {
-				return Confirm(KindDBWrite, "EXPLAIN 非只读语句需要确认")
+				return Confirm(KindDBWrite, msg.T("EXPLAIN with a non-read-only statement requires confirmation"))
 			}
 		}
 		return classifyReadSQL(tokens)
 	case "DROP":
 		if hasKeywordSequence(tokens, "DATABASE") || hasKeywordSequence(tokens, "SCHEMA") {
-			return Deny("禁止 DROP DATABASE / DROP SCHEMA")
+			return Deny(msg.T("DROP DATABASE / DROP SCHEMA is not allowed"))
 		}
-		return Dangerous("DROP 会删除数据库对象")
+		return Dangerous(msg.T("DROP deletes database objects"))
 	case "TRUNCATE":
-		return Dangerous("TRUNCATE 会清空数据表")
+		return Dangerous(msg.T("TRUNCATE empties tables"))
 	case "DELETE":
-		return Dangerous("DELETE 会删除数据")
+		return Dangerous(msg.T("DELETE deletes data"))
 	case "COPY":
 		if hasKeywordSequence(tokens, "PROGRAM") {
-			return Dangerous("COPY PROGRAM 执行系统命令")
+			return Dangerous(msg.T("COPY PROGRAM runs system commands"))
 		}
-		return Confirm(KindDBWrite, "COPY 会读写数据库或文件")
+		return Confirm(KindDBWrite, msg.T("COPY reads and writes the database or files"))
 	case "INSERT", "UPDATE", "REPLACE", "MERGE", "CREATE", "ALTER", "RENAME", "GRANT", "REVOKE", "SET", "USE", "CALL", "DO", "LOAD", "IMPORT", "ATTACH", "DETACH", "VACUUM", "OPTIMIZE", "ANALYZE", "LOCK", "UNLOCK", "BEGIN", "START", "COMMIT", "ROLLBACK", "SAVEPOINT", "RELEASE":
-		return Confirm(KindDBWrite, "SQL 写入、会话或事务控制")
+		return Confirm(KindDBWrite, msg.T("SQL write, session or transaction control"))
 	default:
-		return Confirm(KindDBWrite, "未知 SQL 语句需要确认")
+		return Confirm(KindDBWrite, msg.T("Unknown SQL statement requires confirmation"))
 	}
 }
 
 func classifyReadSQL(tokens []sqlToken) Ruling {
 	if hasUnknownSQLFunction(tokens) {
-		return Confirm(KindDBWrite, "未知 SQL 函数可能有写入或锁副作用")
+		return Confirm(KindDBWrite, msg.T("Unknown SQL function may have write or lock side effects"))
 	}
 	for i, token := range tokens {
 		if i+1 < len(tokens) && tokens[i+1].text == "(" {
@@ -100,30 +101,30 @@ func classifyReadSQL(tokens []sqlToken) Ruling {
 		switch token.text {
 		case "INSERT", "UPDATE", "DELETE", "REPLACE", "MERGE", "CREATE", "ALTER", "DROP", "TRUNCATE", "GRANT", "REVOKE", "CALL", "LOAD", "SET", "USE":
 			if i == 0 && (token.text == "SET" || token.text == "USE") {
-				return Confirm(KindDBWrite, "SQL 会话状态变更")
+				return Confirm(KindDBWrite, msg.T("SQL session state change"))
 			}
-			return Confirm(KindDBWrite, "只读前缀中包含写操作")
+			return Confirm(KindDBWrite, msg.T("The read-only prefix contains a write operation"))
 		case "OUTFILE", "DUMPFILE":
 			if i+1 < len(tokens) && isCriticalWriteTarget(tokens[i+1].literal) {
-				return Dangerous("SELECT 写入关键系统路径")
+				return Dangerous(msg.T("SELECT writes to a critical system path"))
 			}
-			return Confirm(KindWriteFS, "SELECT 会写入服务器文件")
+			return Confirm(KindWriteFS, msg.T("SELECT writes to server files"))
 		case "INTO":
 			if i+1 < len(tokens) && tokens[i+1].keyword && (tokens[i+1].text == "OUTFILE" || tokens[i+1].text == "DUMPFILE") {
 				if i+2 < len(tokens) && isCriticalWriteTarget(tokens[i+2].literal) {
-					return Dangerous("SELECT 写入关键系统路径")
+					return Dangerous(msg.T("SELECT writes to a critical system path"))
 				}
-				return Confirm(KindWriteFS, "SELECT 会写入服务器文件")
+				return Confirm(KindWriteFS, msg.T("SELECT writes to server files"))
 			}
 			if startsWithKeyword(tokens[0], "SELECT") {
-				return Confirm(KindDBWrite, "SELECT INTO 会创建或修改表")
+				return Confirm(KindDBWrite, msg.T("SELECT INTO creates or modifies tables"))
 			}
 		case "FOR":
 			if i+1 < len(tokens) && tokens[i+1].keyword && tokens[i+1].text == "UPDATE" {
-				return Confirm(KindDBWrite, "锁行查询需要确认")
+				return Confirm(KindDBWrite, msg.T("Row-locking queries require confirmation"))
 			}
 		case "LOCK":
-			return Confirm(KindDBWrite, "锁表或锁行查询需要确认")
+			return Confirm(KindDBWrite, msg.T("Table-locking or row-locking queries require confirmation"))
 		}
 	}
 	return Allow()

@@ -131,7 +131,7 @@ export function createUiSlice(set: UiSet, get: UiGet) {
       const detail = kind === "error" ? detailForText(text) ?? undefined : undefined;
       if (group !== undefined) {
         const repeat = (previous?.repeat ?? (previous ? 1 : 0)) + 1;
-        const shown = repeat > 1 ? `${text}${tr("（同类通知共 {count} 条）", { count: repeat })}` : text;
+        const shown = repeat > 1 ? `${text}${tr(" ({count} similar notifications)", { count: repeat })}` : text;
         set((st) => ({
           toasts: limitToasts(
             [...st.toasts.filter((toast) => toast.id !== previous?.id), { id, kind, text: shown, action, detail, persistent: true, group, repeat }],

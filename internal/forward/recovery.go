@@ -3,12 +3,12 @@ package forward
 import (
 	"context"
 	"errors"
-	"fmt"
 	"strings"
 	"sync"
 
 	"github.com/Hello-CTF/NexTerm/internal/ai/guard"
 	"github.com/Hello-CTF/NexTerm/internal/ipc"
+	"github.com/Hello-CTF/NexTerm/internal/msg"
 )
 
 // MaxConcurrentRecoveryConnections caps how many devices startup recovery
@@ -56,7 +56,7 @@ func (s *Service) StartAutoStartRules(ctx context.Context, sessionID string) ([]
 		}
 		rule, err := s.StartRule(ctx, row.ID, sessionID)
 		if err != nil {
-			errs = append(errs, fmt.Errorf("自动启动转发规则 %s: %w", row.ID, err))
+			errs = append(errs, msg.Errorf("Auto-start forwarding rule %s: %w", row.ID, err))
 			continue
 		}
 		started = append(started, rule)
@@ -100,20 +100,20 @@ func (s *Service) RecoverAutoStartRules(ctx context.Context, devices []RecoveryD
 	for index, device := range devices {
 		assetID := strings.TrimSpace(device.AssetID)
 		if assetID == "" {
-			outcomes[index] = RecoveryOutcome{Err: ipc.BadParam(errors.New("恢复设备资产 ID 不能为空"))}
+			outcomes[index] = RecoveryOutcome{Err: ipc.BadParam(msg.New("The recovery device asset ID cannot be empty"))}
 			continue
 		}
 		if device.Connect == nil {
-			outcomes[index] = RecoveryOutcome{AssetID: assetID, Err: ipc.BadParam(errors.New("恢复设备缺少连接接口"))}
+			outcomes[index] = RecoveryOutcome{AssetID: assetID, Err: ipc.BadParam(msg.New("The recovery device has no connection interface"))}
 			continue
 		}
 		if _, duplicate := seen[assetID]; duplicate {
-			outcomes[index] = RecoveryOutcome{AssetID: assetID, Skipped: "重复设备"}
+			outcomes[index] = RecoveryOutcome{AssetID: assetID, Skipped: msg.T("Duplicate device")}
 			continue
 		}
 		seen[assetID] = struct{}{}
 		if autoStartByAsset[assetID] == 0 {
-			outcomes[index] = RecoveryOutcome{AssetID: assetID, Skipped: "没有自动启动规则"}
+			outcomes[index] = RecoveryOutcome{AssetID: assetID, Skipped: msg.T("No auto-start rules")}
 			continue
 		}
 		environment, err := rules.ForwardRuleAssetEnvironment(ctx, assetID)
@@ -130,7 +130,7 @@ func (s *Service) RecoverAutoStartRules(ctx context.Context, devices []RecoveryD
 			}
 		}
 		if production {
-			outcomes[index] = RecoveryOutcome{AssetID: assetID, Skipped: "生产环境资产不参与启动恢复"}
+			outcomes[index] = RecoveryOutcome{AssetID: assetID, Skipped: msg.T("Production assets do not take part in startup recovery")}
 			continue
 		}
 		wg.Add(1)
@@ -145,7 +145,7 @@ func (s *Service) RecoverAutoStartRules(ctx context.Context, devices []RecoveryD
 			}
 			sessionID, err := connect(ctx)
 			if err != nil {
-				outcomes[index] = RecoveryOutcome{AssetID: assetID, Err: fmt.Errorf("恢复设备连接失败: %w", err)}
+				outcomes[index] = RecoveryOutcome{AssetID: assetID, Err: msg.Errorf("Failed to connect the recovery device: %w", err)}
 				return
 			}
 			hostID, err := s.hostFor(ctx, sessionID)
@@ -156,7 +156,7 @@ func (s *Service) RecoverAutoStartRules(ctx context.Context, devices []RecoveryD
 			if hostID != assetID {
 				outcomes[index] = RecoveryOutcome{
 					AssetID: assetID, SessionID: sessionID,
-					Err: ipc.NewError(ipc.CodeBadParam, "恢复设备会话不属于目标资产"),
+					Err: ipc.NewError(ipc.CodeBadParam, msg.T("The recovery device session does not belong to the target asset")),
 				}
 				return
 			}
@@ -167,7 +167,7 @@ func (s *Service) RecoverAutoStartRules(ctx context.Context, devices []RecoveryD
 			}
 			outcomes[index] = outcome
 			if err != nil {
-				s.report(fmt.Errorf("设备 %s 自动启动恢复未完成: %w", assetID, err))
+				s.report(msg.Errorf("Auto-start recovery for device %s did not finish: %w", assetID, err))
 			}
 		}(index, assetID, device.Connect)
 	}

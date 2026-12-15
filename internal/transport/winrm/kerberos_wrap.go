@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"sync"
 
+	"github.com/Hello-CTF/NexTerm/internal/msg"
 	"github.com/jcmturner/gokrb5/v8/crypto"
 	"github.com/jcmturner/gokrb5/v8/crypto/etype"
 	"github.com/jcmturner/gokrb5/v8/iana/etypeID"
@@ -42,7 +43,7 @@ func newKerberosMessageProtector(key types.EncryptionKey, initiator, acceptorSub
 	switch key.KeyType {
 	case etypeID.AES128_CTS_HMAC_SHA1_96, etypeID.AES256_CTS_HMAC_SHA1_96:
 	default:
-		return nil, fmt.Errorf("Kerberos 会话密钥的加密类型 %d 不支持 WinRM 消息加密（仅支持 AES）", key.KeyType)
+		return nil, msg.Errorf("Kerberos session key encryption type %d does not support WinRM message encryption (only AES is supported)", key.KeyType)
 	}
 	et, err := crypto.GetEtype(key.KeyType)
 	if err != nil {

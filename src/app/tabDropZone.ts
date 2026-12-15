@@ -82,4 +82,4 @@ export function dropPreviewRect(region: DropRegion): { x: number; y: number; wid
   }
 }
 
-export const EDGE_LABEL: Record<PaneEdge, string> = { left: t("向左"), right: t("向右"), top: t("向上"), bottom: t("向下") };
+export const EDGE_LABEL: Record<PaneEdge, string> = { left: t("Left"), right: t("Right"), top: t("Up"), bottom: t("Down") };

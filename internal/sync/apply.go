@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/Hello-CTF/NexTerm/internal/ipc"
+	"github.com/Hello-CTF/NexTerm/internal/msg"
 	"github.com/Hello-CTF/NexTerm/internal/store"
 )
 
@@ -111,7 +112,7 @@ func (e *Engine) applyPlainObjects(ctx context.Context, request ApplyObjectsRequ
 	defer e.opMu.Unlock()
 	if len(request.Objects) > maxApplyObjectsPerCall {
 		return ApplyObjectsResult{}, ipc.NewError(ipc.CodeBadParam,
-			fmt.Sprintf("单次应用对象数超过上限 %d", maxApplyObjectsPerCall))
+			msg.Sprintf("A single apply exceeds the object limit of %d", maxApplyObjectsPerCall))
 	}
 	if err := e.preflightAIObjects(ctx, request.Objects); err != nil {
 		return ApplyObjectsResult{}, err
@@ -132,7 +133,7 @@ func (e *Engine) applyPlainObjects(ctx context.Context, request ApplyObjectsRequ
 		object := request.Objects[index]
 		var entry ApplyObjectResult
 		if gate && !optIn.allowsServerApply(object) {
-			entry = ApplyObjectResult{ID: object.ID, Kind: object.Kind, Result: ApplyResultSkipped, Warning: "该同步内容开关未开启，已跳过"}
+			entry = ApplyObjectResult{ID: object.ID, Kind: object.Kind, Result: ApplyResultSkipped, Warning: msg.T("This sync content switch is off, so it was skipped")}
 		} else {
 			entry = e.applyPlainObject(ctx, object, userIDs...)
 		}
@@ -202,20 +203,20 @@ func (e *Engine) applyPlainObject(ctx context.Context, object ApplyObject, userI
 	}
 	spec, ok := lookupKind(object.Kind)
 	if !ok {
-		return reject("不支持的同步对象种类 %q", object.Kind)
+		return reject(msg.T("Unsupported sync object kind %q"), object.Kind)
 	}
 	if spec.strictID {
 		if err := store.EnsureID(object.ID); err != nil {
 			return reject("%v", err)
 		}
 	} else if !validObjectID(object.ID) {
-		return reject("%v", ipc.NewError(ipc.CodeBadParam, "同步对象 ID 不合法"))
+		return reject("%v", ipc.NewError(ipc.CodeBadParam, msg.T("The sync object ID is invalid")))
 	}
 	if len(object.Payload) == 0 {
-		return reject("对象数据为空")
+		return reject("%s", msg.T("The object data is empty"))
 	}
 	if len(object.Payload) > maxApplyObjectBytes {
-		return reject("对象数据超过大小上限 %d 字节", int64(maxApplyObjectBytes))
+		return reject(msg.T("The object data exceeds the size limit of %d bytes"), int64(maxApplyObjectBytes))
 	}
 	canonical, err := canonicalApplyPayload(object)
 	if err != nil {
@@ -244,24 +245,24 @@ func (e *Engine) applyPlainObject(ctx context.Context, object ApplyObject, userI
 func canonicalApplyPayload(object ApplyObject) ([]byte, error) {
 	spec, ok := lookupKind(object.Kind)
 	if !ok {
-		return nil, ipc.NewError(ipc.CodeBadParam, "不支持的同步对象种类")
+		return nil, ipc.NewError(ipc.CodeBadParam, msg.T("Unsupported sync object kind"))
 	}
 	decoded, err := spec.newPayload(object.ID)
 	if err != nil {
 		return nil, err
 	}
 	if !json.Valid(object.Payload) {
-		return nil, ipc.NewError(ipc.CodeBadParam, "对象数据不是合法 JSON")
+		return nil, ipc.NewError(ipc.CodeBadParam, msg.T("The object data is not valid JSON"))
 	}
 	decoder := json.NewDecoder(bytes.NewReader(object.Payload))
 	decoder.DisallowUnknownFields()
 	if err := decoder.Decode(decoded); err != nil {
-		return nil, ipc.WrapError(ipc.CodeBadParam, "对象数据与对象种类不匹配", err)
+		return nil, ipc.WrapError(ipc.CodeBadParam, msg.T("The object data does not match the object kind"), err)
 	}
 	if spec.idInPayload {
 		identified, ok := decoded.(identifiedPayload)
 		if !ok || identified.payloadID() != object.ID {
-			return nil, ipc.NewError(ipc.CodeBadParam, "对象数据 ID 与对象 ID 不一致")
+			return nil, ipc.NewError(ipc.CodeBadParam, msg.T("The object data ID does not match the object ID"))
 		}
 	}
 	return marshalObject(decoded)
@@ -302,18 +303,18 @@ func (e *Engine) validateGroupApply(ctx context.Context, canonical []byte) strin
 		return ""
 	}
 	if *group.ParentID == group.ID {
-		return "分组不能将自身设为父级"
+		return msg.T("A group cannot be its own parent")
 	}
 	if _, err := e.store.GroupGet(ctx, *group.ParentID); isNotFound(err) {
 		tombstone, found, tombstoneErr := e.syncTombstoneGet(ctx, *group.ParentID)
 		if tombstoneErr != nil {
-			return fmt.Sprintf("无法检查父级删除标记：%v", tombstoneErr)
+			return msg.Sprintf("Unable to check the parent deletion marker: %v", tombstoneErr)
 		}
 		if !found || tombstone.Kind != KindGroup || tombstone.DeletedAt < group.UpdatedAt {
-			return fmt.Sprintf("父级分组 %s 尚未同步，稍后重试", *group.ParentID)
+			return msg.Sprintf("Parent group %s has not been synced yet. Try again later.", *group.ParentID)
 		}
 	} else if err != nil {
-		return fmt.Sprintf("无法检查父级分组：%v", err)
+		return msg.Sprintf("Unable to check the parent group: %v", err)
 	}
 	return ""
 }

@@ -136,11 +136,11 @@ function SetupForm() {
     setFormError(null);
     clearError();
     if (password.length < 8) {
-      setFormError(t("密码至少 8 位"));
+      setFormError(t("Password must be at least 8 characters"));
       return;
     }
     if (password !== confirm) {
-      setFormError(t("两次输入的密码不一致"));
+      setFormError(t("The two passwords do not match"));
       return;
     }
     setBusy(true);
@@ -157,17 +157,17 @@ function SetupForm() {
     <form onSubmit={(e) => void submit(e)}>
       <div className="mb-1 flex items-center gap-2">
         <IconShield size={15} className="text-neutral-400" />
-        <span className="nx-card-title">{t("初始化 NexTerm")}</span>
+        <span className="nx-card-title">{t("Initialize NexTerm")}</span>
       </div>
-      <p className="nx-hint">{t("输入服务端控制台打印的一次性初始化码，创建超级管理员。")}</p>
-      <Field label={t("初始化码")} value={code} onChange={setCode} mono placeholder={t("控制台输出的初始化码")} autoComplete="off" />
-      <Field label={t("用户名")} value={username} onChange={setUsername} placeholder={t("超级管理员用户名")} autoComplete="username" />
-      <Field label={t("密码")} value={password} onChange={setPassword} type="password" placeholder={t("至少 8 位")} autoComplete="new-password" />
-      <Field label={t("确认密码")} value={confirm} onChange={setConfirm} type="password" placeholder={t("再输入一次")} autoComplete="new-password" />
+      <p className="nx-hint">{t("Enter the one-time setup code printed in the server console to create the super administrator.")}</p>
+      <Field label={t("Initialization code")} value={code} onChange={setCode} mono placeholder={t("Initialization code printed in the console")} autoComplete="off" />
+      <Field label={t("Username")} value={username} onChange={setUsername} placeholder={t("Super administrator username")} autoComplete="username" />
+      <Field label={t("Password")} value={password} onChange={setPassword} type="password" placeholder={t("At least 8 characters")} autoComplete="new-password" />
+      <Field label={t("Confirm password")} value={confirm} onChange={setConfirm} type="password" placeholder={t("Enter again")} autoComplete="new-password" />
       {formError && <GateError error={{ code: "bad_param", message: formError }} />}
       <GateError error={error} />
       <button className="nx-btn nx-btn-primary mt-4 w-full" disabled={busy || !code.trim() || !username.trim()}>
-        {busy ? t("正在创建…") : t("创建超级管理员")}
+        {busy ? t("Creating…") : t("Create super administrator")}
       </button>
       {status?.auth === "loopback" && (
         <button
@@ -175,7 +175,7 @@ function SetupForm() {
           className="nx-btn nx-btn-ghost nx-btn-sm mt-3 w-full"
           onClick={() => useAuth.setState({ gate: "ready" })}
         >
-          {t("暂不初始化，匿名使用")}
+          {t("Skip setup and use anonymously")}
         </button>
       )}
       {status?.auth === "off" && (
@@ -184,7 +184,7 @@ function SetupForm() {
           className="nx-btn nx-btn-ghost nx-btn-sm mt-3 w-full"
           onClick={() => useAuth.setState({ gate: "ready" })}
         >
-          {t("账号功能已关闭，返回应用")}
+          {t("Accounts are turned off. Back to the app.")}
         </button>
       )}
     </form>
@@ -216,21 +216,21 @@ function LoginForm({ onNavigate, registrationOpen }: { onNavigate: (s: Screen) =
     <form onSubmit={(e) => void submit(e)}>
       <div className="mb-1 flex items-center gap-2">
         <IconLock size={15} className="text-neutral-400" />
-        <span className="nx-card-title">{t("登录")}</span>
+        <span className="nx-card-title">{t("Sign in")}</span>
       </div>
-      <Field label={t("用户名")} value={username} onChange={setUsername} autoComplete="username" />
-      <Field label={t("密码")} value={password} onChange={setPassword} type="password" autoComplete="current-password" />
+      <Field label={t("Username")} value={username} onChange={setUsername} autoComplete="username" />
+      <Field label={t("Password")} value={password} onChange={setPassword} type="password" autoComplete="current-password" />
       <GateError error={error} />
       <button className="nx-btn nx-btn-primary mt-4 w-full" disabled={busy || !username.trim() || !password}>
-        {busy ? t("正在登录…") : t("登录")}
+        {busy ? t("Signing in…") : t("Sign in")}
       </button>
       <div className="mt-3 flex flex-wrap items-center justify-between gap-x-2 gap-y-1 text-[12px]">
         <button type="button" className="nx-btn nx-btn-ghost nx-btn-sm" onClick={() => onNavigate("recovery")}>
-          {t("使用恢复密钥重置密码")}
+          {t("Reset password with recovery key")}
         </button>
         {registrationOpen && (
           <button type="button" className="nx-btn nx-btn-ghost nx-btn-sm" onClick={() => onNavigate("register")}>
-            {t("注册新账号")}
+            {t("Register a new account")}
           </button>
         )}
       </div>
@@ -263,16 +263,16 @@ function TotpChallengeForm() {
     <form onSubmit={(e) => void submit(e)}>
       <div className="mb-1 flex items-center gap-2">
         <IconShield size={15} className="text-neutral-400" />
-        <span className="nx-card-title">{t("两步验证")}</span>
+        <span className="nx-card-title">{t("Two-factor authentication")}</span>
       </div>
-      <p className="nx-hint">{t("输入认证器中的 6 位动态码，或一个未使用的恢复码。")}</p>
-      <Field label={t("动态码 / 恢复码")} value={code} onChange={setCode} mono placeholder={t("6 位数字或恢复码")} autoComplete="one-time-code" />
+      <p className="nx-hint">{t("Enter the 6-digit code from your authenticator, or an unused recovery code.")}</p>
+      <Field label={t("Verification code / recovery code")} value={code} onChange={setCode} mono placeholder={t("6-digit code or recovery code")} autoComplete="one-time-code" />
       <GateError error={error} />
       <button className="nx-btn nx-btn-primary mt-4 w-full" disabled={busy || !code.trim()}>
-        {busy ? t("正在验证…") : t("验证并登录")}
+        {busy ? t("Verifying…") : t("Verify and sign in")}
       </button>
       <button type="button" className="nx-btn nx-btn-ghost nx-btn-sm mt-3 w-full" onClick={cancelMfa}>
-        {t("返回登录")}
+        {t("Back to sign-in")}
       </button>
     </form>
   );
@@ -311,7 +311,7 @@ function MfaEnrollForm() {
   const submitConfirm = async (e: FormEvent) => {
     e.preventDefault();
     if (code.trim().length !== 6) {
-      setError(t("请输入认证器中的 6 位动态码"));
+      setError(t("Enter the 6-digit code from your authenticator"));
       return;
     }
     setBusy(true);
@@ -348,7 +348,7 @@ function MfaEnrollForm() {
       setConfirmed(true);
     } catch {
       setConfirmed(true);
-      setError(t("复制失败，请手动复制恢复码"));
+      setError(t("Copy failed. Copy the recovery codes manually."));
     }
   };
 
@@ -357,7 +357,7 @@ function MfaEnrollForm() {
     try {
       await copyText(value);
     } catch {
-      setError(t("复制失败，请手动复制"));
+      setError(t("Copy failed. Copy it manually."));
     }
   };
 
@@ -366,9 +366,9 @@ function MfaEnrollForm() {
       <div>
         <div className="mb-1 flex items-center gap-2">
           <IconShield size={15} className="text-amber-300" />
-          <span className="nx-card-title">{t("保存恢复码")}</span>
+          <span className="nx-card-title">{t("Save recovery codes")}</span>
         </div>
-        <p className="nx-hint">{t("无法使用认证器时可用恢复码登录，每个限用一次。关闭后无法再次查看。")}</p>
+        <p className="nx-hint">{t("If you cannot use your authenticator, sign in with a recovery code. Each code can be used only once. You cannot view them again after closing.")}</p>
         <div className="nx-alert nx-alert-danger mt-3 flex flex-col gap-2">
           <div className="grid grid-cols-2 gap-x-4 gap-y-0.5 font-mono text-[12.5px]">
             {recoveryCodes.map((recoveryCode) => (
@@ -382,16 +382,16 @@ function MfaEnrollForm() {
               onClick={() => void copyRecoveryCodes()}
             >
               <IconCopy size={12} />
-              {copied ? t("已复制") : t("复制全部")}
+              {copied ? t("Copied") : t("Copy all")}
             </button>
           </div>
         </div>
         {error && <GateError error={{ code: "internal", message: error }} />}
         <button className="nx-btn nx-btn-primary mt-4 w-full" disabled={busy || !confirmed} onClick={() => void finish()}>
           <IconCheckCircle size={12} />
-          {t("已保存，进入应用")}
+          {t("Saved, enter the app")}
         </button>
-        {!confirmed && <p className="nx-hint mt-2 text-center text-[11px]">{t("请先复制或手动保存恢复码")}</p>}
+        {!confirmed && <p className="nx-hint mt-2 text-center text-[11px]">{t("Copy or manually save the recovery code first")}</p>}
       </div>
     );
   }
@@ -401,15 +401,15 @@ function MfaEnrollForm() {
       <div>
         <div className="mb-1 flex items-center gap-2">
           <IconShield size={15} className="text-amber-300" />
-          <span className="nx-card-title">{t("必须启用两步验证")}</span>
+          <span className="nx-card-title">{t("Two-factor authentication must be enabled")}</span>
         </div>
-        <p className="nx-hint">{t("超级管理员已要求所有账号启用 TOTP 两步验证，完成绑定前无法使用其他功能。")}</p>
+        <p className="nx-hint">{t("The super administrator requires TOTP two-factor authentication for all accounts. Other features are unavailable until binding is complete.")}</p>
         {error && <GateError error={{ code: "internal", message: error }} />}
         <button className="nx-btn nx-btn-primary mt-4 w-full" disabled={busy} onClick={() => void startSetup()}>
-          {busy ? t("正在生成…") : t("重试")}
+          {busy ? t("Generating…") : t("Retry")}
         </button>
         <button type="button" className="nx-btn nx-btn-ghost nx-btn-sm mt-3 w-full" onClick={() => void logout()}>
-          {t("退出登录")}
+          {t("Sign out")}
         </button>
       </div>
     );
@@ -419,9 +419,9 @@ function MfaEnrollForm() {
     <form onSubmit={(e) => void submitConfirm(e)}>
       <div className="mb-1 flex items-center gap-2">
         <IconShield size={15} className="text-amber-300" />
-        <span className="nx-card-title">{t("必须启用两步验证")}</span>
+        <span className="nx-card-title">{t("Two-factor authentication must be enabled")}</span>
       </div>
-      <p className="nx-hint">{t("完成绑定前无法使用其他功能；在认证器 App 中导入绑定链接或手动输入密钥。")}</p>
+      <p className="nx-hint">{t("Other features are unavailable until binding is complete; import the binding link in your authenticator app or enter the key manually.")}</p>
       <div className="nx-alert nx-alert-info mt-3 flex flex-col gap-2">
         <div className="flex flex-wrap items-center gap-2">
           <code className="nx-code break-all font-mono text-[12.5px]">{setup.otpauth_uri}</code>
@@ -431,7 +431,7 @@ function MfaEnrollForm() {
             onClick={() => void copySetupValue(setup.otpauth_uri)}
           >
             <IconCopy size={12} />
-            {t("复制")}
+            {t("Copy")}
           </button>
         </div>
         <div className="flex flex-wrap items-center gap-2">
@@ -442,17 +442,17 @@ function MfaEnrollForm() {
             onClick={() => void copySetupValue(setup.secret)}
           >
             <IconCopy size={12} />
-            {t("复制")}
+            {t("Copy")}
           </button>
         </div>
       </div>
-      <Field label={t("动态码")} value={code} onChange={setCode} mono placeholder={t("输入 6 位动态码完成绑定")} autoComplete="one-time-code" />
+      <Field label={t("Verification code")} value={code} onChange={setCode} mono placeholder={t("Enter the 6-digit code to finish binding")} autoComplete="one-time-code" />
       <GateError error={error ? { code: "internal", message: error } : null} />
       <button className="nx-btn nx-btn-primary mt-4 w-full" disabled={busy || code.trim().length === 0}>
-        {busy ? t("正在确认…") : t("确认绑定")}
+        {busy ? t("Confirming…") : t("Confirm binding")}
       </button>
       <button type="button" className="nx-btn nx-btn-ghost nx-btn-sm mt-3 w-full" onClick={() => void logout()}>
-        {t("退出登录")}
+        {t("Sign out")}
       </button>
     </form>
   );
@@ -474,11 +474,11 @@ function RegisterForm({ onBack }: { onBack: () => void }) {
     setFormError(null);
     clearError();
     if (password.length < 8) {
-      setFormError(t("密码至少 8 位"));
+      setFormError(t("Password must be at least 8 characters"));
       return;
     }
     if (password !== confirm) {
-      setFormError(t("两次输入的密码不一致"));
+      setFormError(t("The two passwords do not match"));
       return;
     }
     setBusy(true);
@@ -495,20 +495,20 @@ function RegisterForm({ onBack }: { onBack: () => void }) {
     <form onSubmit={(e) => void submit(e)}>
       <div className="mb-1 flex items-center gap-2">
         <IconKey size={15} className="text-neutral-400" />
-        <span className="nx-card-title">{t("注册")}</span>
+        <span className="nx-card-title">{t("Register")}</span>
       </div>
-      <p className="nx-hint">{t("超级管理员已开放注册，可创建普通用户账号。")}</p>
-      <Field label={t("用户名")} value={username} onChange={setUsername} autoComplete="username" />
-      <Field label={t("显示名（可选）")} value={displayName} onChange={setDisplayName} />
-      <Field label={t("密码")} value={password} onChange={setPassword} type="password" placeholder={t("至少 8 位")} autoComplete="new-password" />
-      <Field label={t("确认密码")} value={confirm} onChange={setConfirm} type="password" placeholder={t("再输入一次")} autoComplete="new-password" />
+      <p className="nx-hint">{t("The super administrator has opened registration. You can create a regular user account.")}</p>
+      <Field label={t("Username")} value={username} onChange={setUsername} autoComplete="username" />
+      <Field label={t("Display name (optional)")} value={displayName} onChange={setDisplayName} />
+      <Field label={t("Password")} value={password} onChange={setPassword} type="password" placeholder={t("At least 8 characters")} autoComplete="new-password" />
+      <Field label={t("Confirm password")} value={confirm} onChange={setConfirm} type="password" placeholder={t("Enter again")} autoComplete="new-password" />
       {formError && <GateError error={{ code: "bad_param", message: formError }} />}
       <GateError error={error} />
       <button className="nx-btn nx-btn-primary mt-4 w-full" disabled={busy || !username.trim()}>
-        {busy ? t("正在注册…") : t("注册并登录")}
+        {busy ? t("Registering…") : t("Register and sign in")}
       </button>
       <button type="button" className="nx-btn nx-btn-ghost nx-btn-sm mt-3 w-full" onClick={onBack}>
-        {t("返回登录")}
+        {t("Back to sign-in")}
       </button>
     </form>
   );
@@ -529,11 +529,11 @@ function ResetRequiredForm() {
     setFormError(null);
     clearError();
     if (newPassword.length < 8) {
-      setFormError(t("新密码至少 8 位"));
+      setFormError(t("The new password must be at least 8 characters"));
       return;
     }
     if (newPassword !== confirm) {
-      setFormError(t("两次输入的密码不一致"));
+      setFormError(t("The two passwords do not match"));
       return;
     }
     setBusy(true);
@@ -550,16 +550,16 @@ function ResetRequiredForm() {
     <form onSubmit={(e) => void submit(e)}>
       <div className="mb-1 flex items-center gap-2">
         <IconShield size={15} className="text-amber-300" />
-        <span className="nx-card-title">{t("必须先设置新密码")}</span>
+        <span className="nx-card-title">{t("You must set a new password first")}</span>
       </div>
-      <p className="nx-hint">{t("当前临时密码仅用于本次验证。数据密钥、会话和两步验证已清除，需从仍持有数据的设备重新同步。")}</p>
-      <Field label={t("当前临时密码")} value={tempPassword} onChange={setTempPassword} type="password" autoComplete="current-password" />
-      <Field label={t("新密码")} value={newPassword} onChange={setNewPassword} type="password" placeholder={t("至少 8 位")} autoComplete="new-password" />
-      <Field label={t("确认新密码")} value={confirm} onChange={setConfirm} type="password" placeholder={t("再输入一次")} autoComplete="new-password" />
+      <p className="nx-hint">{t("The current temporary password is for this verification only. The data key, sessions and two-factor authentication have been cleared; sync again from a device that still holds the data.")}</p>
+      <Field label={t("Current temporary password")} value={tempPassword} onChange={setTempPassword} type="password" autoComplete="current-password" />
+      <Field label={t("New password")} value={newPassword} onChange={setNewPassword} type="password" placeholder={t("At least 8 characters")} autoComplete="new-password" />
+      <Field label={t("Confirm new password")} value={confirm} onChange={setConfirm} type="password" placeholder={t("Enter again")} autoComplete="new-password" />
       {formError && <GateError error={{ code: "bad_param", message: formError }} />}
       <GateError error={error} />
       <button className="nx-btn nx-btn-primary mt-4 w-full" disabled={busy || !tempPassword || !newPassword}>
-        {busy ? t("正在设置…") : t("设置新密码")}
+        {busy ? t("Setting up…") : t("Set new password")}
       </button>
     </form>
   );
@@ -581,11 +581,11 @@ function RecoveryForm({ onBack }: { onBack: () => void }) {
     setFormError(null);
     clearError();
     if (newPassword.length < 8) {
-      setFormError(t("新密码至少 8 位"));
+      setFormError(t("The new password must be at least 8 characters"));
       return;
     }
     if (newPassword !== confirm) {
-      setFormError(t("两次输入的密码不一致"));
+      setFormError(t("The two passwords do not match"));
       return;
     }
     setBusy(true);
@@ -602,22 +602,22 @@ function RecoveryForm({ onBack }: { onBack: () => void }) {
     <form onSubmit={(e) => void submit(e)}>
       <div className="mb-1 flex items-center gap-2">
         <IconKey size={15} className="text-neutral-400" />
-        <span className="nx-card-title">{t("用恢复密钥重置")}</span>
+        <span className="nx-card-title">{t("Reset with recovery key")}</span>
       </div>
       <p className="nx-hint">
-        {t("重置后，旧密码、数据密钥、所有会话和两步验证绑定将失效；请从仍持有数据的设备重新同步服务端密文。")}
+        {t("After the reset, the old password, data key, all sessions, and the two-factor authentication binding become invalid. Resync the server ciphertext from a device that still holds the data.")}
       </p>
-      <Field label={t("用户名")} value={username} onChange={setUsername} autoComplete="username" />
-      <Field label={t("恢复密钥")} value={recoveryKey} onChange={setRecoveryKey} mono placeholder="XXXX-XXXX-XXXX-XXXX-XXXX-XXXX-XXXX-XXXX" autoComplete="off" />
-      <Field label={t("新密码")} value={newPassword} onChange={setNewPassword} type="password" placeholder={t("至少 8 位")} autoComplete="new-password" />
-      <Field label={t("确认新密码")} value={confirm} onChange={setConfirm} type="password" placeholder={t("再输入一次")} autoComplete="new-password" />
+      <Field label={t("Username")} value={username} onChange={setUsername} autoComplete="username" />
+      <Field label={t("Recovery key")} value={recoveryKey} onChange={setRecoveryKey} mono placeholder="XXXX-XXXX-XXXX-XXXX-XXXX-XXXX-XXXX-XXXX" autoComplete="off" />
+      <Field label={t("New password")} value={newPassword} onChange={setNewPassword} type="password" placeholder={t("At least 8 characters")} autoComplete="new-password" />
+      <Field label={t("Confirm new password")} value={confirm} onChange={setConfirm} type="password" placeholder={t("Enter again")} autoComplete="new-password" />
       {formError && <GateError error={{ code: "bad_param", message: formError }} />}
       <GateError error={error} />
       <button className="nx-btn nx-btn-primary mt-4 w-full" disabled={busy || !username.trim() || !recoveryKey.trim() || !newPassword}>
-        {busy ? t("正在重置…") : t("重置密码并登录")}
+        {busy ? t("Resetting…") : t("Reset password and sign in")}
       </button>
       <button type="button" className="nx-btn nx-btn-ghost nx-btn-sm mt-3 w-full" onClick={onBack}>
-        {t("返回登录")}
+        {t("Back to sign-in")}
       </button>
     </form>
   );
@@ -639,7 +639,7 @@ function RecoveryKeyScreen({ issue, onDone }: { issue: RecoveryKeyIssue; onDone:
     } catch {
       setRevealed(true);
       setConfirmed(true);
-      setCopyError(t("复制失败，请手动复制恢复密钥"));
+      setCopyError(t("Copy failed. Copy the recovery key manually."));
     }
   };
 
@@ -647,18 +647,18 @@ function RecoveryKeyScreen({ issue, onDone }: { issue: RecoveryKeyIssue; onDone:
     <div>
       <div className="mb-1 flex items-center gap-2">
         <IconShield size={15} className="text-amber-300" />
-        <span className="nx-card-title">{t("恢复密钥（仅显示一次）")}</span>
+        <span className="nx-card-title">{t("Recovery key (shown only once)")}</span>
       </div>
-      <p className="nx-hint">{t("找回账号的唯一凭据，关闭后无法再次查看，请存入密码管理器。")}</p>
+      <p className="nx-hint">{t("The only credential for recovering the account. You cannot view it again after closing, so store it in a password manager.")}</p>
       <div className="nx-alert nx-alert-danger mt-3 flex flex-col gap-2">
         <code className="nx-code break-all font-mono text-[13px]">{revealed ? issue.formatted : "•".repeat(39)}</code>
         <div className="flex flex-wrap items-center gap-2">
           <button className="nx-btn nx-btn-ghost nx-btn-sm" onClick={() => setRevealed((v) => !v)}>
-            {revealed ? t("隐藏") : t("显示")}
+            {revealed ? t("Hide") : t("Show")}
           </button>
           <button className="nx-btn nx-btn-outline nx-btn-sm" onClick={() => void copy()}>
             <IconCopy size={12} />
-            {copied ? t("已复制") : t("复制")}
+            {copied ? t("Copied") : t("Copy")}
           </button>
         </div>
       </div>
@@ -671,14 +671,14 @@ function RecoveryKeyScreen({ issue, onDone }: { issue: RecoveryKeyIssue; onDone:
       <div className="nx-alert nx-alert-info mt-3 flex items-start gap-2">
         <IconInfo size={14} className="mt-0.5 shrink-0" />
         <div>
-          {t("恢复密钥仅用于忘记密码时重置账号；日常解密使用密码。两者都需要保密。")}
+          {t("The recovery key is used only to reset the account if you forget your password; day-to-day decryption uses the password. Keep both secret.")}
         </div>
       </div>
       <button className="nx-btn nx-btn-primary mt-4 w-full" disabled={!confirmed} onClick={onDone}>
         <IconCheckCircle size={12} />
-        {t("已保存，进入应用")}
+        {t("Saved, enter the app")}
       </button>
-      {!confirmed && <p className="nx-hint mt-2 text-center text-[11px]">{t("先复制或保存恢复密钥")}</p>}
+      {!confirmed && <p className="nx-hint mt-2 text-center text-[11px]">{t("Copy or save the recovery key first")}</p>}
     </div>
   );
 }

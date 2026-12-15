@@ -3,8 +3,8 @@ package tools
 import (
 	"bytes"
 	"context"
-	"errors"
 	"fmt"
+	"github.com/Hello-CTF/NexTerm/internal/msg"
 	"regexp"
 	"strings"
 	"time"
@@ -17,7 +17,7 @@ const (
 )
 
 // waitNoCompleteRound is the quiet state a tab reports when the wait timed out before one complete read of it.
-const waitNoCompleteRound = "等待超时前未完成一次完整的安静状态读取"
+var waitNoCompleteRound = msg.T("Timed out before one complete read of the quiet state")
 
 // waitTarget is the per-tab scan state of an anchored multi-tab wait_for
 // call. The anchor is the exact output sequence the wait started from, so
@@ -51,14 +51,14 @@ type waitTarget struct {
 // wait observed at start.
 func (r *Registry) waitForTabs(waitContext context.Context, jobID string, scope Scope, tabIDs []string, regex *regexp.Regexp, pattern string, lines int, quietMS int64, mode string, sinceSeq uint64) Output {
 	if len(tabIDs) > maxWaitTabs {
-		return Fail(invalid("tab_ids 最多 %d 个标签页", maxWaitTabs))
+		return Fail(invalid(msg.T("tab_ids allows at most %d tabs"), maxWaitTabs))
 	}
 	if sinceSeq > 0 && len(tabIDs) > 1 {
-		return Fail(invalid("多标签等待不能使用单一 since_seq 锚点；每个标签自动以等待开始时的最新序号为锚点"))
+		return Fail(invalid("%s", msg.T("Multi-tab waits cannot use a single since_seq anchor; each tab is automatically anchored to its latest sequence number when the wait begins")))
 	}
 	if quietMS > 0 {
 		if _, ok := r.deps.Terminal.(WaitSnapshotTerminal); !ok {
-			return Fail(errors.New("该终端不支持同步安静快照"))
+			return Fail(msg.New("This terminal does not support synchronous quiet snapshots"))
 		}
 	}
 	targets := make([]*waitTarget, 0, len(tabIDs))
@@ -138,7 +138,7 @@ func (r *Registry) waitForTabs(waitContext context.Context, jobID string, scope 
 					// wait deadline keeps the last observed state for the
 					// timeout output instead.
 					target.idleMS = -1
-					target.idleErr = "安静快照失败: " + err.Error()
+					target.idleErr = msg.T("Quiet snapshot failed: ") + err.Error()
 				}
 				// A quiet-only wait is satisfied by silence itself.
 				if quietOnly {
@@ -204,7 +204,7 @@ func (r *Registry) waitForTabs(waitContext context.Context, jobID string, scope 
 				} else if final := evaluate(false); (mode == "any" && final > 0) || (mode == "all" && final == len(targets)) {
 					result := r.waitTabsResult(waitContext, targets, mode, true, false)
 					result.Notes += "; multi-tab quiet state is a best-effort serial snapshot, not a consistent group version"
-					result.Text += "；多标签安静状态为尽力串行快照，非一致版本"
+					result.Text += msg.T("; the multi-tab quiet state is a best-effort serial snapshot, not a consistent version")
 					return result
 				}
 			} else {
@@ -247,11 +247,11 @@ func (r *Registry) quietGroupConsistent(waitContext context.Context, targets []*
 			return snapshotter.QuietGroupSnapshot(waitContext, tabIDs)
 		})
 		if err != nil {
-			markGroupQuietFailure(targets, "组快照读取失败: "+err.Error())
+			markGroupQuietFailure(targets, msg.T("Failed to read the group snapshot: ")+err.Error())
 			return nil, false, true
 		}
 		if !quietRosterExact(current, requested) {
-			markGroupQuietFailure(targets, "组快照 roster 不完整（存在缺失、重复或额外的标签页）")
+			markGroupQuietFailure(targets, msg.T("The group snapshot roster is incomplete (tabs are missing, duplicated, or extra)"))
 			return nil, false, true
 		}
 		if previous != nil && quietVersionsEqual(previous, current) {
@@ -259,7 +259,7 @@ func (r *Registry) quietGroupConsistent(waitContext context.Context, targets []*
 		}
 		previous = current
 	}
-	markGroupQuietFailure(targets, "组快照版本持续变化，无法取得一致状态")
+	markGroupQuietFailure(targets, msg.T("The group snapshot version keeps changing, so a consistent state cannot be obtained"))
 	return nil, false, true
 }
 
@@ -333,7 +333,7 @@ func applyGroupQuietStates(targets []*waitTarget, states []TabQuietState, quietM
 				if state.Closed {
 					target.satisfied = false
 					target.idleMS = -1
-					target.idleErr = "标签页已关闭"
+					target.idleErr = msg.T("The tab is closed")
 					break
 				}
 				target.idleMS = state.IdleMS
@@ -355,12 +355,12 @@ func (r *Registry) scanWaitTarget(waitContext context.Context, target *waitTarge
 	data, start, latest, err := r.waitOutputSince(waitContext, target.tabID, target.scanPos, waitScanBytes)
 	if err != nil {
 		if waitContext.Err() == nil {
-			target.note = "输出读取失败: " + err.Error()
+			target.note = msg.T("Failed to read the output: ") + err.Error()
 		}
 		return
 	}
 	if start > target.scanPos && target.note == "" {
-		target.note = "部分输出已被淘汰"
+		target.note = msg.T("Some output has been evicted")
 	}
 	// New lines are counted from the raw stream: each line feed completes one
 	// line, and a trailing partial line counts once its line feed arrives.
@@ -447,13 +447,13 @@ func (r *Registry) waitTabsResult(ctx context.Context, targets []*waitTarget, mo
 	var headline string
 	switch {
 	case satisfied && mode == "any":
-		headline = fmt.Sprintf("标签页 %s 已满足等待条件", strings.Join(matchedIDs, "、"))
+		headline = msg.Sprintf("Tab %s met the wait condition", strings.Join(matchedIDs, ", "))
 	case satisfied:
-		headline = fmt.Sprintf("全部 %d 个标签页已满足等待条件", len(targets))
+		headline = msg.Sprintf("All %d tabs have met the wait condition", len(targets))
 	case timedOut && mode == "any":
-		headline = fmt.Sprintf("等待超时，%d/%d 个标签页满足条件", len(matchedIDs), len(targets))
+		headline = msg.Sprintf("Wait timed out; %d/%d tabs met the condition", len(matchedIDs), len(targets))
 	default:
-		headline = fmt.Sprintf("等待超时，仅 %d/%d 个标签页满足条件", len(matchedIDs), len(targets))
+		headline = msg.Sprintf("Wait timed out; only %d/%d tabs met the condition", len(matchedIDs), len(targets))
 	}
 	exit := 0
 	if !satisfied {

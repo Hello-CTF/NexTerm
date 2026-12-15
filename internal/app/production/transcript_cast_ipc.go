@@ -10,6 +10,7 @@ import (
 	"github.com/Hello-CTF/NexTerm/internal/atomicfile"
 	fslocal "github.com/Hello-CTF/NexTerm/internal/fs/local"
 	"github.com/Hello-CTF/NexTerm/internal/ipc"
+	"github.com/Hello-CTF/NexTerm/internal/msg"
 	"github.com/Hello-CTF/NexTerm/internal/store"
 	"github.com/Hello-CTF/NexTerm/internal/transport/base"
 )
@@ -37,7 +38,7 @@ func (s *terminalCommandService) exportTranscriptCast(ctx context.Context, input
 		return transcriptExportCastResult{}, err
 	}
 	if row.ContentOmitted {
-		return transcriptExportCastResult{}, ipc.BadParam(errors.New("该录像只同步了元数据，没有可导出的内容"))
+		return transcriptExportCastResult{}, ipc.BadParam(msg.New("This recording only synced its metadata and has no content to export"))
 	}
 	path, maxBytes, release, err := resolveStagedWriteTarget(ctx, s.stagedBlobs, input.Path)
 	if err != nil {

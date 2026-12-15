@@ -190,12 +190,12 @@ export function EarlierHistoryPanel({
   const copySelection = useCallback(() => {
     const text = terminalRef.current?.getSelection() ?? "";
     if (!text) {
-      setCopyNote({ text: t("没有选中的内容"), failed: false });
+      setCopyNote({ text: t("Nothing selected"), failed: false });
       return;
     }
     copyText(text).then(
-      () => mountedRef.current && setCopyNote({ text: t("已复制"), failed: false }),
-      (cause: unknown) => mountedRef.current && setCopyNote({ text: t("复制失败：{value}", { value: describeError(cause) }), failed: true }),
+      () => mountedRef.current && setCopyNote({ text: t("Copied"), failed: false }),
+      (cause: unknown) => mountedRef.current && setCopyNote({ text: t("Copy failed: {value}", { value: describeError(cause) }), failed: true }),
     );
   }, []);
 
@@ -208,20 +208,20 @@ export function EarlierHistoryPanel({
 
   const canLoad = canLoadEarlierHistory(state) && !loading;
   let status: string;
-  if (error) status = t("加载失败：{error}", { error });
-  else if (loading && state.bytes === 0) status = t("正在加载更早历史…");
-  else if (state.capped === "lines") status = t("已加载 {value}，达到回放行数上限，更早的输出不再加载", { value: formatHistoryBytes(state.bytes) });
-  else if (state.truncated) status = t("早期历史已截断：更早的输出超出持久终端历史上限，已被丢弃");
-  else if (state.capped === "bytes") status = t("已加载 {value}，达到单次查看上限", { value: formatHistoryBytes(state.bytes) });
-  else if (state.exhausted) status = state.bytes === 0 ? t("没有更早的输出") : t("已到会话开头");
-  else status = t("已加载 {value}", { value: formatHistoryBytes(state.bytes) });
+  if (error) status = t("Failed to load: {error}", { error });
+  else if (loading && state.bytes === 0) status = t("Loading earlier history…");
+  else if (state.capped === "lines") status = t("Loaded {value}; reached the replay line limit, and earlier output is no longer loaded", { value: formatHistoryBytes(state.bytes) });
+  else if (state.truncated) status = t("Earlier history was truncated: older output exceeded the persistent terminal history limit and was discarded");
+  else if (state.capped === "bytes") status = t("Loaded {value}; reached the limit for a single view", { value: formatHistoryBytes(state.bytes) });
+  else if (state.exhausted) status = state.bytes === 0 ? t("No earlier output") : t("Reached the start of the session");
+  else status = t("Loaded {value}", { value: formatHistoryBytes(state.bytes) });
 
   // Keys and the context menu stay inside the panel: the live terminal's menu,
   // shortcuts and search act on the live terminal, not on this replay.
   return (
     <div
       role="dialog"
-      aria-label={t("更早历史")}
+      aria-label={t("Earlier history")}
       data-testid="earlier-history"
       {...{ [EARLIER_HISTORY_PANEL_ATTRIBUTE]: "" }}
       className="absolute inset-0 z-20 flex min-h-0 flex-col bg-neutral-950"
@@ -245,8 +245,8 @@ export function EarlierHistoryPanel({
     >
       <div className="flex shrink-0 flex-wrap items-center gap-2 border-b border-neutral-800/60 px-3 py-1.5">
         <IconHistory size={13} className="text-neutral-400" />
-        <span className="text-[12px] font-semibold text-neutral-200">{t("更早历史")}</span>
-        <span className="nx-badge">{t("只读回放")}</span>
+        <span className="text-[12px] font-semibold text-neutral-200">{t("Earlier history")}</span>
+        <span className="nx-badge">{t("Read-only replay")}</span>
         <span
           role="status"
           aria-live="polite"
@@ -266,13 +266,13 @@ export function EarlierHistoryPanel({
           onClick={() => void loadMore()}
         >
           {loading ? <IconRefresh size={12} className="animate-spin" /> : <IconArrowUp size={12} />}
-          {error ? t("重试") : t("加载更早")}
+          {error ? t("Retry") : t("Load earlier")}
         </button>
         <button type="button" className="nx-btn nx-btn-ghost nx-btn-sm" onClick={copySelection}>
           <IconCopy size={12} />
-          {t("复制所选")}
+          {t("Copy selected")}
         </button>
-        <button type="button" className="nx-icon-btn nx-icon-btn-sm" aria-label={t("关闭更早历史")} title={t("关闭")} onClick={onClose}>
+        <button type="button" className="nx-icon-btn nx-icon-btn-sm" aria-label={t("Close earlier history")} title={t("Close")} onClick={onClose}>
           <IconClose size={12} />
         </button>
       </div>
@@ -281,7 +281,7 @@ export function EarlierHistoryPanel({
       </div>
       {(overlap || copyNote) && (
         <div className="flex shrink-0 gap-3 border-t border-neutral-800/60 px-3 py-1 text-[11px] text-neutral-500">
-          {overlap && <span data-testid="earlier-history-overlap">{t("可能与当前终端内容有重叠")}</span>}
+          {overlap && <span data-testid="earlier-history-overlap">{t("May overlap with the current terminal content")}</span>}
           {copyNote && <span role="status">{copyNote.text}</span>}
         </div>
       )}
@@ -347,7 +347,7 @@ export function EarlierHistory({
         data-testid="earlier-history-entry"
         className="pointer-events-none absolute left-1/2 top-2 z-10 max-w-[92%] -translate-x-1/2 rounded-md border border-amber-400/30 bg-neutral-900/95 px-3 py-1 text-[11.5px] text-amber-300 shadow-lg"
       >
-        {t("早期历史已截断：更早的输出超出持久终端历史上限，已被丢弃")}
+        {t("Earlier history was truncated: older output exceeded the persistent terminal history limit and was discarded")}
       </div>
     );
   }
@@ -362,7 +362,7 @@ export function EarlierHistory({
       }}
     >
       <IconHistory size={12} />
-      {t("加载更早历史")}
+      {t("Load earlier history")}
     </button>
   );
 }

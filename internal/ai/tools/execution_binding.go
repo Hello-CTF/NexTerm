@@ -5,12 +5,11 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
-	"errors"
-	"fmt"
+	"github.com/Hello-CTF/NexTerm/internal/msg"
 	"strings"
 )
 
-var errExecutionTargetChanged = errors.New("执行目标、资产身份或运行实例在授权后已变化，请重新评估")
+var errExecutionTargetChanged = msg.New("The execution target, asset identity or running instance changed after authorization; evaluate again")
 
 func (r *Registry) bindExecutionTarget(ctx context.Context, jobID string, scope Scope, call *Call) error {
 	var current *TargetBinding
@@ -83,7 +82,7 @@ func (r *Registry) bindExecutionTarget(ctx context.Context, jobID string, scope 
 		return errExecutionTargetChanged
 	}
 	if call.Target != nil && *call.Target != *current {
-		return fmt.Errorf("%w: 原绑定=%+v 当前=%+v", errExecutionTargetChanged, *call.Target, *current)
+		return msg.Errorf("%w: original binding=%+v current=%+v", errExecutionTargetChanged, *call.Target, *current)
 	}
 	call.Target = current
 	return nil
@@ -94,7 +93,7 @@ func (r *Registry) revalidateExecutionAuthorization(ctx context.Context, call Ca
 		return nil
 	}
 	if r.deps.Grants == nil {
-		return errors.New("自动授权管理未配置，无法复核执行准入")
+		return msg.New("Automatic authorization management is not configured, so execution admission cannot be rechecked")
 	}
 	if call.Target != nil && call.Target.Asset.AssetID != call.Authorization.DeviceID {
 		return errExecutionTargetChanged

@@ -13,6 +13,7 @@ import (
 	"github.com/Hello-CTF/NexTerm/internal/hub"
 	"github.com/Hello-CTF/NexTerm/internal/ids"
 	"github.com/Hello-CTF/NexTerm/internal/ipc"
+	"github.com/Hello-CTF/NexTerm/internal/msg"
 	"github.com/Hello-CTF/NexTerm/internal/session"
 	"github.com/Hello-CTF/NexTerm/internal/sharing"
 	"github.com/Hello-CTF/NexTerm/internal/wscompress"
@@ -103,21 +104,21 @@ func (s *Server) servePreviewLinkCreate(w http.ResponseWriter, r *http.Request) 
 	owner, err := s.spectator.TabOwner(request.SessionID)
 	switch {
 	case errors.Is(err, session.ErrTabNotFound):
-		writeAccountError(w, http.StatusNotFound, ipc.NewError(ipc.CodeNotFound, "终端标签页不存在或已关闭"))
+		writeAccountError(w, http.StatusNotFound, ipc.NewError(ipc.CodeNotFound, msg.T("The terminal tab does not exist or has been closed")))
 		return
 	case err != nil:
 		writeAccountFailure(w, err)
 		return
 	}
 	if owner != identity.UserID {
-		writeAccountError(w, http.StatusForbidden, ipc.NewError(ipc.CodeForbidden, "终端不属于该用户"))
+		writeAccountError(w, http.StatusForbidden, ipc.NewError(ipc.CodeForbidden, msg.T("The terminal does not belong to this user")))
 		return
 	}
 	// A remote session shell (desktop-relayed) has an input path only when its feeder declared it (remote_relay.go):
 	// for any other shell WriteGuest returns ErrUnsupported, so a read_write link would advertise control and silently
 	// drop every keystroke.
 	if request.Write && s.isRemoteSessionTab(request.SessionID) && !s.isRelayShell(request.SessionID) {
-		writeAccountError(w, http.StatusBadRequest, ipc.NewError(ipc.CodeBadParam, "远程会话暂不支持可写预览"))
+		writeAccountError(w, http.StatusBadRequest, ipc.NewError(ipc.CodeBadParam, msg.T("Remote sessions do not support writable previews yet")))
 		return
 	}
 	link, token, err := s.previews.CreatePreviewLink(r.Context(), identity, request.SessionID, request.Write, time.Duration(request.TTLMS)*time.Millisecond)
@@ -220,7 +221,7 @@ func (s *Server) serveSharePreview(page http.Handler) http.HandlerFunc {
 		}
 		key := "preview-resolve|" + clientIP(r)
 		if !s.previewResolve.Allow(key) {
-			writeAccountJSON(w, http.StatusTooManyRequests, ipc.Failure(ipc.NewError(ipc.CodeForbidden, "尝试过于频繁，请稍后再试")))
+			writeAccountJSON(w, http.StatusTooManyRequests, ipc.Failure(ipc.NewError(ipc.CodeForbidden, msg.T("Too many attempts; try again later"))))
 			return
 		}
 		grant, err := s.previews.ResolvePreview(r.Context(), r.PathValue("token"))
@@ -362,7 +363,7 @@ func (s *Server) pumpSharePreview(ctx context.Context, conn *websocket.Conn, rec
 			if err != nil {
 				code, message := previewTermination(err)
 				if s.spectator.ViewerKicked(grant.SessionID, client) {
-					code, message = "kicked", "已被分享者移出预览"
+					code, message = "kicked", msg.T("You were removed from the preview by the sharer")
 				}
 				terminalErr = err
 				payload, marshalErr := json.Marshal(previewErrorFrame{Type: "error", Code: code, Message: message})
@@ -636,15 +637,15 @@ func (h *previewViewerHandler) rejectInput(err error) {
 	var frame previewErrorFrame
 	switch {
 	case errors.Is(err, sharing.ErrPreviewRevoked):
-		frame = previewErrorFrame{Type: "error", Code: "revoked", Message: "分享链接已撤销"}
+		frame = previewErrorFrame{Type: "error", Code: "revoked", Message: msg.T("The share link has been revoked")}
 		h.notifyRelayLink("revoked")
 	case errors.Is(err, sharing.ErrPreviewExpired):
-		frame = previewErrorFrame{Type: "error", Code: "expired", Message: "分享链接已过期"}
+		frame = previewErrorFrame{Type: "error", Code: "expired", Message: msg.T("The share link has expired")}
 		h.notifyRelayLink("expired")
 	case errors.Is(err, sharing.ErrPreviewInvalid):
 		return
 	case ipc.NormalizeError(err).Code == ipc.CodeForbidden:
-		frame = previewErrorFrame{Type: "error", Code: "read_only", Message: "预览当前为只读"}
+		frame = previewErrorFrame{Type: "error", Code: "read_only", Message: msg.T("The preview is read-only")}
 	default:
 		return
 	}
@@ -680,19 +681,19 @@ func writePreviewJSON(ctx context.Context, conn *websocket.Conn, frame any) erro
 func previewTermination(err error) (string, string) {
 	switch {
 	case errors.Is(err, sharing.ErrPreviewExpired):
-		return "expired", "分享链接已过期"
+		return "expired", msg.T("The share link has expired")
 	case errors.Is(err, sharing.ErrPreviewRevoked):
-		return "revoked", "分享链接已撤销"
+		return "revoked", msg.T("The share link has been revoked")
 	case errors.Is(err, sharing.ErrPreviewInvalid), errors.Is(err, sharing.ErrTokenNotFound):
-		return "not_found", "分享链接无效"
+		return "not_found", msg.T("The share link is invalid")
 	case errors.Is(err, session.ErrTabNotFound), errors.Is(err, session.ErrTabClosed):
-		return "not_found", "会话不存在或已关闭"
+		return "not_found", msg.T("The session does not exist or has been closed")
 	case errors.Is(err, session.ErrDisconnected), errors.Is(err, context.DeadlineExceeded):
-		return "offline", "设备当前不可达，请稍后重试"
+		return "offline", msg.T("The device is unreachable right now. Try again later")
 	case errors.Is(err, hub.ErrClosed), errors.Is(err, hub.ErrDetached):
-		return "ended", "分享已结束"
+		return "ended", msg.T("The share has ended")
 	}
-	return "internal", "分享暂时不可用"
+	return "internal", msg.T("The share is temporarily unavailable")
 }
 
 // servePreviewPage serves the existing SPA with the static entry (same index.html as "/", no redirect

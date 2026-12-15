@@ -15,6 +15,7 @@ import (
 	"unicode/utf16"
 	"unicode/utf8"
 
+	"github.com/Hello-CTF/NexTerm/internal/msg"
 	"golang.org/x/text/encoding/charmap"
 	"golang.org/x/text/encoding/simplifiedchinese"
 )
@@ -75,7 +76,7 @@ func (c *clientCollector) add(session clientSession) {
 		name = sanitizeValue(session.host)
 	}
 	if protocol := strings.ToLower(strings.TrimSpace(session.protocol)); protocol != "ssh" {
-		c.diagnose("session-protocol-skipped", session.where, "会话 %q 使用 %s 协议，NexTerm 目前只导入 SSH 会话，已跳过", name, session.protocol)
+		c.diagnose("session-protocol-skipped", session.where, msg.T("Session %q uses the %s protocol; NexTerm currently imports only SSH sessions; skipped"), name, session.protocol)
 		return
 	}
 	host := sanitizeValue(session.host)
@@ -87,14 +88,14 @@ func (c *clientCollector) add(session clientSession) {
 		host = host[at+1:]
 	}
 	if host == "" {
-		c.diagnose("session-host-missing", session.where, "会话 %q 未设置主机地址，已跳过", name)
+		c.diagnose("session-host-missing", session.where, msg.T("Session %q has no host address; skipped"), name)
 		return
 	}
 	port := 22
 	if raw := strings.TrimSpace(session.port); raw != "" {
 		value, err := strconv.Atoi(raw)
 		if err != nil || value < 1 || value > 65535 {
-			c.diagnose("invalid-port", session.where, "会话 %q 的端口 %q 无效，已跳过", name, raw)
+			c.diagnose("invalid-port", session.where, msg.T("Session %q has an invalid port %q; skipped"), name, raw)
 			return
 		}
 		port = value
@@ -102,7 +103,7 @@ func (c *clientCollector) add(session clientSession) {
 	if len(c.result.Hosts) >= c.limits.MaxHosts {
 		if !c.result.Truncated {
 			c.result.Truncated = true
-			c.diagnose("limit-truncated", session.where, "主机数量超过上限 %d", c.limits.MaxHosts)
+			c.diagnose("limit-truncated", session.where, msg.T("Host count exceeds the limit of %d"), c.limits.MaxHosts)
 		}
 		return
 	}
@@ -123,13 +124,13 @@ func (c *clientCollector) add(session clientSession) {
 		item.Warnings = append(item.Warnings, session.keyWarning)
 	case strings.EqualFold(filepath.Ext(strings.ReplaceAll(keyFile, `\`, "/")), ".ppk"):
 		item.AuthMethod = ""
-		item.Warnings = append(item.Warnings, fmt.Sprintf("私钥 %s 是 PuTTY 格式（.ppk），NexTerm 无法直接使用；请用 PuTTYgen 导出为 OpenSSH 格式后导入密钥并绑定到该主机", keyFile))
+		item.Warnings = append(item.Warnings, msg.Sprintf("Private key %s is in PuTTY format (.ppk), which NexTerm cannot use directly; export it to OpenSSH format with PuTTYgen, then import the key and bind it to this host", keyFile))
 	case keyFile != "":
 		item.IdentityFiles = []string{expandPath(keyFile)}
 		item.AuthMethod = ""
 	}
 	if username == "" {
-		item.Warnings = append(item.Warnings, "会话未保存用户名；请在导入后填写，否则连接时使用 root")
+		item.Warnings = append(item.Warnings, msg.T("The session does not store a username; fill it in after importing, otherwise root is used when connecting"))
 	}
 	c.result.Hosts = append(c.result.Hosts, item)
 }
@@ -151,7 +152,7 @@ func (c *clientCollector) finish(where string) *Result {
 		}
 	}
 	if len(c.result.Hosts) > 0 {
-		c.diagnose("password-not-imported", where, "%s 保存的密码经过加密或混淆，不会导入；使用密码认证的主机需在连接时重新输入或绑定密码", c.client)
+		c.diagnose("password-not-imported", where, msg.T("%s stores passwords encrypted or obfuscated, so they are not imported; hosts that use password authentication need the password entered again when connecting, or bound"), c.client)
 	}
 	return &c.result
 }
@@ -249,7 +250,7 @@ func reportAssumedEncoding(result *Result, where, assumed string) {
 	result.Diagnostics = append(result.Diagnostics, Diagnostic{
 		Code:    "encoding-assumed",
 		Source:  where,
-		Message: fmt.Sprintf("%s 不是 Unicode 编码，已按 %s 解码；如果名称显示为乱码，请先将该文件另存为 UTF-8", where, assumed),
+		Message: msg.Sprintf("%s is not Unicode-encoded and was decoded as %s. If names look garbled, save the file as UTF-8 first.", where, assumed),
 	})
 }
 
@@ -381,7 +382,7 @@ func walkClientSessions(dir, ext string, c *clientCollector, visit func(file, gr
 			if file == dir {
 				return walkErr
 			}
-			c.diagnose("file-unreadable", file, "无法读取 %s，已跳过", file)
+			c.diagnose("file-unreadable", file, msg.T("Cannot read %s; skipped"), file)
 			if entry != nil && entry.IsDir() {
 				return filepath.SkipDir
 			}
@@ -389,7 +390,7 @@ func walkClientSessions(dir, ext string, c *clientCollector, visit func(file, gr
 		}
 		if entry.IsDir() {
 			if rel, relErr := filepath.Rel(dir, file); relErr == nil && rel != "." && strings.Count(filepath.ToSlash(rel), "/")+1 > maxClientDepth {
-				c.diagnose("limit-depth", file, "目录层级超过上限 %d，已跳过 %s", maxClientDepth, file)
+				c.diagnose("limit-depth", file, msg.T("Directory depth exceeds the limit of %d; skipped %s"), maxClientDepth, file)
 				return filepath.SkipDir
 			}
 			return nil
@@ -399,13 +400,13 @@ func walkClientSessions(dir, ext string, c *clientCollector, visit func(file, gr
 		}
 		// Lstat keeps the walk inside the chosen folder: symlinked files are not followed.
 		if li, lerr := os.Lstat(file); lerr != nil || !li.Mode().IsRegular() {
-			c.diagnose("file-unreadable", file, "无法读取 %s，已跳过", file)
+			c.diagnose("file-unreadable", file, msg.T("Cannot read %s; skipped"), file)
 			return nil
 		}
 		if files >= maxClientFiles {
 			if !c.result.Truncated {
 				c.result.Truncated = true
-				c.diagnose("limit-truncated", file, "会话文件数量超过上限 %d", maxClientFiles)
+				c.diagnose("limit-truncated", file, msg.T("Session file count exceeds the limit of %d"), maxClientFiles)
 			}
 			return filepath.SkipAll
 		}
@@ -415,7 +416,7 @@ func walkClientSessions(dir, ext string, c *clientCollector, visit func(file, gr
 		if total > maxClientTotalBytes {
 			if !c.result.Truncated {
 				c.result.Truncated = true
-				c.diagnose("limit-truncated", file, "会话文件总大小超过上限 %d 字节", int64(maxClientTotalBytes))
+				c.diagnose("limit-truncated", file, msg.T("Total session file size exceeds the limit of %d bytes"), int64(maxClientTotalBytes))
 			}
 			return filepath.SkipAll
 		}
@@ -423,7 +424,7 @@ func walkClientSessions(dir, ext string, c *clientCollector, visit func(file, gr
 		found = true
 		data, err := readClientFile(file)
 		if err != nil {
-			c.diagnose("file-unreadable", file, "无法读取 %s，已跳过", file)
+			c.diagnose("file-unreadable", file, msg.T("Cannot read %s; skipped"), file)
 			return nil
 		}
 		rel, err := filepath.Rel(dir, filepath.Dir(file))

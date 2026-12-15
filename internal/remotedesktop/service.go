@@ -7,7 +7,6 @@ import (
 	"crypto/x509"
 	"encoding/base64"
 	"errors"
-	"fmt"
 	"io"
 	"log/slog"
 	"net"
@@ -17,6 +16,7 @@ import (
 
 	"github.com/Hello-CTF/NexTerm/internal/ids"
 	"github.com/Hello-CTF/NexTerm/internal/ipc"
+	"github.com/Hello-CTF/NexTerm/internal/msg"
 )
 
 const (
@@ -174,30 +174,30 @@ func pendingKey(owner, assetID string) string { return owner + "\x00" + assetID 
 
 func (s *Service) loadAsset(ctx context.Context, assetID string) (Asset, Options, error) {
 	if s.resolver == nil {
-		return Asset{}, Options{}, ipc.NewError(ipc.CodeUnsupported, "远程桌面服务未配置")
+		return Asset{}, Options{}, ipc.NewError(ipc.CodeUnsupported, msg.T("The remote desktop service is not configured"))
 	}
 	assetID = strings.TrimSpace(assetID)
 	if assetID == "" {
-		return Asset{}, Options{}, ipc.NewError(ipc.CodeBadParam, "资产 ID 不能为空")
+		return Asset{}, Options{}, ipc.NewError(ipc.CodeBadParam, msg.T("The asset ID cannot be empty"))
 	}
 	asset, err := s.resolver.ResolveAsset(ctx, assetID)
 	if err != nil {
 		return Asset{}, Options{}, err
 	}
 	if owner := ipc.OwnerID(ctx); owner != "" && asset.OwnerID != owner {
-		return Asset{}, Options{}, ipc.NewError(ipc.CodeForbidden, "无权访问该资产")
+		return Asset{}, Options{}, ipc.NewError(ipc.CodeForbidden, msg.T("You have no permission to access this asset"))
 	}
 	if asset.Kind != KindRDP && asset.Kind != KindVNC {
-		return Asset{}, Options{}, ipc.NewError(ipc.CodeBadParam, "该资产不是远程桌面（RDP/VNC）资产")
+		return Asset{}, Options{}, ipc.NewError(ipc.CodeBadParam, msg.T("This asset is not a remote desktop (RDP/VNC) asset"))
 	}
 	if strings.TrimSpace(asset.Host) == "" {
-		return Asset{}, Options{}, ipc.NewError(ipc.CodeBadParam, "资产没有填写主机地址，请先补全")
+		return Asset{}, Options{}, ipc.NewError(ipc.CodeBadParam, msg.T("The asset has no host address. Fill it in first."))
 	}
 	if asset.Port == 0 {
 		asset.Port = kindPort(asset.Kind)
 	}
 	if asset.Port < 1 || asset.Port > 65535 {
-		return Asset{}, Options{}, ipc.NewError(ipc.CodeBadParam, "资产端口无效")
+		return Asset{}, Options{}, ipc.NewError(ipc.CodeBadParam, msg.T("The asset port is invalid"))
 	}
 	options, err := ParseOptions(asset.OptionsJSON)
 	if err != nil {
@@ -219,7 +219,7 @@ func (s *Service) Prepare(ctx context.Context, assetID string) (RemoteDesktopPre
 	closed := s.closed
 	s.mu.Unlock()
 	if closed || (loginSession != "" && revoked) {
-		return RemoteDesktopPrepareResult{}, ipc.NewError(ipc.CodeForbidden, "登录会话已失效")
+		return RemoteDesktopPrepareResult{}, ipc.NewError(ipc.CodeForbidden, msg.T("The sign-in session has expired"))
 	}
 	asset, options, err := s.loadAsset(ctx, assetID)
 	if err != nil {
@@ -245,7 +245,7 @@ func (s *Service) SetPassword(ctx context.Context, token, password string) error
 		return err
 	}
 	if password == "" || len(password) > 1024 {
-		return ipc.NewError(ipc.CodeBadParam, "密码不能为空且长度不能超过 1024")
+		return ipc.NewError(ipc.CodeBadParam, msg.T("The password cannot be empty and cannot exceed 1024 characters"))
 	}
 	t, err := s.tickets.setPassword(token, ipc.OwnerID(ctx), ipc.AccountSessionID(ctx), KindVNC, password)
 	if err != nil {
@@ -257,7 +257,7 @@ func (s *Service) SetPassword(ctx context.Context, token, password string) error
 	}
 	if !options.PromptPassword {
 		s.tickets.clearPassword(token)
-		return ipc.NewError(ipc.CodeBadParam, "该资产没有设置连接时输入密码")
+		return ipc.NewError(ipc.CodeBadParam, msg.T("This asset is not set to enter the password at connect time"))
 	}
 	return nil
 }
@@ -282,10 +282,10 @@ func (s *Service) ReleaseSecret(ctx context.Context, token string) (RemoteDeskto
 		return deny("asset", err)
 	}
 	if asset.Kind != KindRDP {
-		return deny("kind", ipc.NewError(ipc.CodeForbidden, "仅 RDP 资产可以释放凭据"))
+		return deny("kind", ipc.NewError(ipc.CodeForbidden, msg.T("Only RDP assets can release credentials")))
 	}
 	if options.PromptPassword {
-		return deny("prompt", ipc.NewError(ipc.CodeForbidden, "该资产设置为连接时输入密码，不会释放已保存的凭据"))
+		return deny("prompt", ipc.NewError(ipc.CodeForbidden, msg.T("This asset is set to enter the password at connect time, so saved credentials are not released")))
 	}
 	password := ""
 	if asset.HasPassword {
@@ -294,7 +294,7 @@ func (s *Service) ReleaseSecret(ctx context.Context, token string) (RemoteDeskto
 		}
 	}
 	if err := s.auditStrict(ctx, AuditSecretRelease, asset.ID, map[string]any{"protocol": asset.Kind, "hasPassword": password != ""}); err != nil {
-		return RemoteDesktopSecretResult{}, ipc.WrapError(ipc.CodeInternal, "写入审计日志失败，已拒绝释放凭据", err)
+		return RemoteDesktopSecretResult{}, ipc.WrapError(ipc.CodeInternal, msg.T("Write audit log failed; credential release refused"), err)
 	}
 	return RemoteDesktopSecretResult{Username: asset.Username, Domain: options.Domain, Password: password}, nil
 }
@@ -336,7 +336,7 @@ func (s *Service) CloseConnection(ctx context.Context, id string) error {
 		return nil
 	}
 	if owner != "" && c.owner != owner {
-		return ipc.NewError(ipc.CodeForbidden, "无权关闭该远程桌面连接")
+		return ipc.NewError(ipc.CodeForbidden, msg.T("You have no permission to close this remote desktop connection"))
 	}
 	c.cancel()
 	return nil
@@ -351,10 +351,10 @@ func fingerprintOf(der []byte) string {
 // is parked for an explicit Trust call and the connection is refused.
 func (s *Service) verifyCertificate(ctx context.Context, asset Asset, chain [][]byte, leaf *x509.Certificate) error {
 	if s.certs == nil {
-		return ipc.NewError(ipc.CodeUnsupported, "证书信任存储未配置，无法验证服务器证书")
+		return ipc.NewError(ipc.CodeUnsupported, msg.T("The certificate trust store is not configured, so the server certificate cannot be verified"))
 	}
 	if len(chain) == 0 {
-		return userErr("服务器没有提供证书")
+		return userErr(msg.T("The server did not provide a certificate"))
 	}
 	fingerprint := fingerprintOf(chain[0])
 	keyType := certKeyType(asset.Kind)
@@ -378,11 +378,11 @@ func (s *Service) verifyCertificate(ctx context.Context, asset Asset, chain [][]
 		status.Subject = leaf.Subject.String()
 		status.NotAfterMs = leaf.NotAfter.UnixMilli()
 	}
-	message := fmt.Sprintf("首次连接 %s:%d，请核对并确认服务器证书指纹 %s", asset.Host, asset.Port, fingerprint)
+	message := msg.Sprintf("First connection to %s:%d. Verify and confirm the server certificate fingerprint %s.", asset.Host, asset.Port, fingerprint)
 	if found {
 		status.Status = CertChanged
 		status.PreviousFingerprint = pinned
-		message = fmt.Sprintf("服务器 %s:%d 的证书已变更（原指纹 %s，现指纹 %s），连接已阻止；确认可信后需手动重新确认", asset.Host, asset.Port, pinned, fingerprint)
+		message = msg.Sprintf("The certificate of server %s:%d has changed (old fingerprint %s, new fingerprint %s). The connection was blocked; once you trust it, you must confirm it again manually.", asset.Host, asset.Port, pinned, fingerprint)
 	}
 	s.mu.Lock()
 	s.pending[key] = &pendingCert{status: status, expires: s.now().Add(pendingCertTTL)}
@@ -427,20 +427,20 @@ func (s *Service) TrustCertificate(ctx context.Context, assetID, fingerprint str
 		return RemoteDesktopCertificateStatus{}, err
 	}
 	if s.certs == nil {
-		return RemoteDesktopCertificateStatus{}, ipc.NewError(ipc.CodeUnsupported, "证书信任存储未配置")
+		return RemoteDesktopCertificateStatus{}, ipc.NewError(ipc.CodeUnsupported, msg.T("The certificate trust store is not configured"))
 	}
 	key := pendingKey(ipc.OwnerID(ctx), asset.ID)
 	s.mu.Lock()
 	pending := s.pending[key]
 	s.mu.Unlock()
 	if pending == nil || !s.now().Before(pending.expires) {
-		return RemoteDesktopCertificateStatus{}, ipc.NewError(ipc.CodeBadParam, "没有待确认的证书，请先发起连接以获取服务器证书指纹")
+		return RemoteDesktopCertificateStatus{}, ipc.NewError(ipc.CodeBadParam, msg.T("No certificate is pending confirmation. Start a connection first to get the server certificate fingerprint."))
 	}
 	if pending.status.Host != asset.Host || pending.status.Port != asset.Port {
-		return RemoteDesktopCertificateStatus{}, ipc.NewError(ipc.CodeBadParam, "资产地址已修改，请重新连接以获取新的证书指纹")
+		return RemoteDesktopCertificateStatus{}, ipc.NewError(ipc.CodeBadParam, msg.T("The asset address was changed. Reconnect to get the new certificate fingerprint."))
 	}
 	if fingerprint != pending.status.Fingerprint {
-		return RemoteDesktopCertificateStatus{}, ipc.NewError(ipc.CodeBadParam, "证书指纹与最近一次连接观察到的不一致，请重新连接")
+		return RemoteDesktopCertificateStatus{}, ipc.NewError(ipc.CodeBadParam, msg.T("The certificate fingerprint does not match the one observed in the most recent connection. Reconnect."))
 	}
 	if err := s.certs.Accept(ctx, asset.Host, asset.Port, certKeyType(asset.Kind), fingerprint); err != nil {
 		return RemoteDesktopCertificateStatus{}, err
@@ -466,14 +466,14 @@ func (s *Service) dialFunc(ctx context.Context, asset Asset, options Options) (f
 		return func(ctx context.Context) (net.Conn, error) { return dialer.DialContext(ctx, "tcp", addr) }, nil
 	}
 	if s.newDialer == nil {
-		return nil, ipc.NewError(ipc.CodeUnsupported, "SSH 跳板拨号未配置")
+		return nil, ipc.NewError(ipc.CodeUnsupported, msg.T("SSH jump dialing is not configured"))
 	}
 	dial, err := s.newDialer(ctx, options.ViaAssetID)
 	if err != nil {
 		return nil, err
 	}
 	if dial == nil {
-		return nil, ipc.NewError(ipc.CodeUnsupported, "SSH 跳板拨号器未配置")
+		return nil, ipc.NewError(ipc.CodeUnsupported, msg.T("The SSH jump dialer is not configured"))
 	}
 	return func(ctx context.Context) (net.Conn, error) {
 		ctx, cancel := context.WithTimeout(ctx, dialTimeout)
@@ -496,7 +496,7 @@ func (s *Service) Serve(ctx context.Context, fc FrameConn, ident Identity, ticke
 			return err
 		}
 		if len(frame) > FirstFrameLimit {
-			return ipc.NewError(ipc.CodeBadParam, "首帧过大")
+			return ipc.NewError(ipc.CodeBadParam, msg.T("The first frame is too large"))
 		}
 		if strings.HasPrefix(string(frame), TicketPreamble) {
 			token = strings.TrimSpace(string(frame[len(TicketPreamble):]))
@@ -532,7 +532,7 @@ func (s *Service) Serve(ctx context.Context, fc FrameConn, ident Identity, ticke
 	_, revoked := s.revoked[t.loginSession]
 	if s.closed || (t.loginSession != "" && revoked) || s.userRevocations.Stale(t.userID, userEpoch, t.loginSession) {
 		s.mu.Unlock()
-		return ipc.NewError(ipc.CodeForbidden, "登录会话已失效")
+		return ipc.NewError(ipc.CodeForbidden, msg.T("The sign-in session has expired"))
 	}
 	s.conns[id] = live
 	s.mu.Unlock()
@@ -559,7 +559,7 @@ func (s *Service) Serve(ctx context.Context, fc FrameConn, ident Identity, ticke
 		return fail(err)
 	}
 	if asset.Kind != t.protocol {
-		return fail(ipc.NewError(ipc.CodeForbidden, "资产类型已变化，请重新连接"))
+		return fail(ipc.NewError(ipc.CodeForbidden, msg.T("The asset type has changed. Reconnect.")))
 	}
 	dial, err := s.dialFunc(connCtx, asset, options)
 	if err != nil {
@@ -633,7 +633,7 @@ func errorSummary(err error) string {
 	if errors.As(err, &ue) {
 		return ue.msg
 	}
-	return "连接错误"
+	return msg.T("Connection error")
 }
 
 func (s *Service) serveVNC(ctx context.Context, fc FrameConn, asset Asset, options Options, typedPassword string, dial func(context.Context) (net.Conn, error), verify func([][]byte, *x509.Certificate) error, connected func()) error {
@@ -641,8 +641,8 @@ func (s *Service) serveVNC(ctx context.Context, fc FrameConn, asset Asset, optio
 	password := ""
 	if options.PromptPassword {
 		if typedPassword == "" {
-			vncRejectClient(client, "该资产设置为连接时输入密码，请先输入密码")
-			return ipc.NewError(ipc.CodeBadParam, "未提供 VNC 密码")
+			vncRejectClient(client, msg.T("This asset is set to enter the password at connect time. Enter the password first."))
+			return ipc.NewError(ipc.CodeBadParam, msg.T("No VNC password provided"))
 		}
 		password = typedPassword
 	} else if asset.HasPassword {
@@ -686,5 +686,5 @@ func userMessage(err error) string {
 	if errors.As(err, &ue) {
 		return ue.msg
 	}
-	return "无法连接远程桌面"
+	return msg.T("Unable to connect to the remote desktop")
 }

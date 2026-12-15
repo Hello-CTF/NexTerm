@@ -5,6 +5,7 @@ import (
 	"errors"
 
 	"github.com/Hello-CTF/NexTerm/internal/ipc"
+	"github.com/Hello-CTF/NexTerm/internal/msg"
 	"github.com/Hello-CTF/NexTerm/internal/update"
 )
 
@@ -100,10 +101,10 @@ func registerUpdateChannelCommands(dispatcher *ipc.Dispatcher, store update.Chan
 	return ipc.Register(dispatcher, "app_update_channel_set", func(ctx context.Context, _ *ipc.Call, input updateChannelRequest) (updateChannelResponse, error) {
 		channel, ok := update.ParseReleaseChannel(input.ReleaseChannel)
 		if !ok {
-			return updateChannelResponse{}, ipc.NewError(ipc.CodeBadParam, "更新通道只能是 stable 或 rc")
+			return updateChannelResponse{}, ipc.NewError(ipc.CodeBadParam, msg.T("The update channel must be stable or rc"))
 		}
 		if err := update.StoreChannel(ctx, store, channel); err != nil {
-			return updateChannelResponse{}, ipc.WrapError(ipc.CodeDB, "保存更新通道失败: "+err.Error(), err)
+			return updateChannelResponse{}, ipc.WrapError(ipc.CodeDB, msg.T("Failed to save the update channel: ")+err.Error(), err)
 		}
 		if onChange != nil {
 			onChange(ctx, channel)

@@ -13,6 +13,7 @@ import (
 	"github.com/Hello-CTF/NexTerm/internal/fleet/agent"
 	"github.com/Hello-CTF/NexTerm/internal/ids"
 	"github.com/Hello-CTF/NexTerm/internal/ipc"
+	"github.com/Hello-CTF/NexTerm/internal/msg"
 	"github.com/Hello-CTF/NexTerm/internal/relaymux"
 	"github.com/Hello-CTF/NexTerm/internal/version"
 )
@@ -90,9 +91,9 @@ func (r *relayService) kickAgent(deviceID, reason string) {
 	if link == nil {
 		return
 	}
-	message := "设备已撤销"
+	message := msg.T("The device has been revoked")
 	if reason == agent.ErrorCodeOwnerUnavailable {
-		message = "设备所属账号暂不可用"
+		message = msg.T("The account that owns the device is temporarily unavailable")
 	}
 	link.Goaway(relaymux.Reply{Status: http.StatusForbidden, Code: string(ipc.CodeForbidden), Reason: reason, Message: message})
 }
@@ -159,11 +160,11 @@ func (s *Service) serveRelaySession(session relaymux.Session) {
 		return
 	}
 	if s.authOff {
-		pending.Refuse(relaymux.Reply{Status: http.StatusForbidden, Code: string(ipc.CodeForbidden), Message: "当前为共享工作区模式（未启用账号登录），设备管理不可用"})
+		pending.Refuse(relaymux.Reply{Status: http.StatusForbidden, Code: string(ipc.CodeForbidden), Message: msg.T("Shared workspace mode is active (account sign-in is not enabled), so device management is unavailable")})
 		return
 	}
 	if pending.Hello.Version != relaymux.Version {
-		pending.Refuse(relaymux.Reply{Status: http.StatusUpgradeRequired, Code: "version_mismatch", Message: "中转协议版本不兼容", ServerVersion: version.Version})
+		pending.Refuse(relaymux.Reply{Status: http.StatusUpgradeRequired, Code: "version_mismatch", Message: msg.T("Incompatible relay protocol version"), ServerVersion: version.Version})
 		return
 	}
 	switch pending.Hello.Role {
@@ -172,7 +173,7 @@ func (s *Service) serveRelaySession(session relaymux.Session) {
 	case relaymux.RoleAgent:
 		s.serveRelayAgent(pending)
 	default:
-		pending.Refuse(relaymux.Reply{Status: http.StatusBadRequest, Code: string(ipc.CodeBadParam), Message: "未知的中转会话角色"})
+		pending.Refuse(relaymux.Reply{Status: http.StatusBadRequest, Code: string(ipc.CodeBadParam), Message: msg.T("Unknown relay session role")})
 	}
 }
 
@@ -201,7 +202,7 @@ func (s *Service) authenticateRelayClient(ctx context.Context, token string) (*a
 		return nil, &reloginReply
 	}
 	if identity.State == account.StateResetRequired {
-		refusal := relayReply(http.StatusForbidden, ipc.CodeForbidden, "必须先完成密码重置")
+		refusal := relayReply(http.StatusForbidden, ipc.CodeForbidden, msg.T("Complete the password reset first"))
 		return nil, &refusal
 	}
 	if !identity.MFAEnabled {
@@ -211,7 +212,7 @@ func (s *Service) authenticateRelayClient(ctx context.Context, token string) (*a
 			return nil, &refusal
 		}
 		if required {
-			refusal := relayReply(http.StatusForbidden, ipc.CodeMFAEnrollmentRequired, "超级管理员已要求启用两步验证：完成 TOTP 绑定前，该账号只能使用绑定相关功能")
+			refusal := relayReply(http.StatusForbidden, ipc.CodeMFAEnrollmentRequired, msg.T("The super administrator requires two-factor authentication. Until TOTP is set up, this account can only use the features related to setting it up."))
 			return nil, &refusal
 		}
 	}
@@ -355,11 +356,11 @@ func (s *Service) openRelayDeviceStream(ctx context.Context, deviceID string, pl
 func (s *Service) serveRelayAgent(pending *relaymux.PendingLink) {
 	hello := pending.Hello
 	if hello.Protocol != agent.ProtocolVersion {
-		pending.Refuse(relaymux.Reply{Status: http.StatusUpgradeRequired, Code: "version_mismatch", Message: "控制通道协议版本不兼容", ServerVersion: version.Version})
+		pending.Refuse(relaymux.Reply{Status: http.StatusUpgradeRequired, Code: "version_mismatch", Message: msg.T("The control channel protocol version is incompatible"), ServerVersion: version.Version})
 		return
 	}
 	if hello.DeviceID == "" || hello.Secret == "" {
-		pending.Refuse(relaymux.Reply{Status: http.StatusForbidden, Code: string(ipc.CodeForbidden), Message: "设备凭据无效"})
+		pending.Refuse(relaymux.Reply{Status: http.StatusForbidden, Code: string(ipc.CodeForbidden), Message: msg.T("The device credential is invalid")})
 		return
 	}
 	if _, err := s.AuthenticateAgent(context.Background(), hello.DeviceID, hello.Secret); err != nil {

@@ -17,33 +17,33 @@ export function WinRMAuthFields({
   return (
     <>
       <div className="nx-form-row">
-        <label className="nx-label">{t("WinRM 认证协议")}</label>
+        <label className="nx-label">{t("WinRM authentication protocol")}</label>
         <Select
-          ariaLabel={t("WinRM 认证协议")}
+          ariaLabel={t("WinRM authentication protocol")}
           value={values.auth}
           onChange={(value) => onChange({ auth: value as WinRMAuth })}
           options={[
             { value: "ntlm", label: "NTLM" },
             { value: "kerberos", label: "Kerberos" },
-            ...(values.auth === "basic" ? [{ value: "basic", label: t("Basic（明文密码，仅限 HTTPS）") }] : []),
+            ...(values.auth === "basic" ? [{ value: "basic", label: t("Basic (plaintext password, HTTPS only)") }] : []),
           ]}
         />
         {values.auth === "kerberos" && (
           <div className="nx-hint mt-1.5">
-            {t("↳ 用户名填写 user@域名 或 域\\user，主机地址填写主机在域中的完整域名；HTTP 端口的消息由 Kerberos 加密。")}
+            {t("↳ Enter the user name as user@domain or DOMAIN\\user, and the host address as the host's fully qualified domain name; messages on the HTTP port are encrypted by Kerberos.")}
           </div>
         )}
       </div>
       {values.auth === "kerberos" && (
         <>
           <div className="nx-form-row">
-            <label className="nx-label">{t("Kerberos 域")}</label>
+            <label className="nx-label">{t("Kerberos realm")}</label>
             <input
               className="nx-input"
-              aria-label={t("Kerberos 域")}
+              aria-label={t("Kerberos realm")}
               value={values.kerberosRealm}
               onChange={(event) => onChange({ kerberosRealm: event.target.value })}
-              placeholder={t("可选，默认取用户名中的域，如 CORP.EXAMPLE.COM")}
+              placeholder={t("Optional, defaults to the domain in the user name, e.g. CORP.EXAMPLE.COM")}
               spellCheck={false}
               autoCapitalize="off"
               autoCorrect="off"
@@ -57,31 +57,31 @@ export function WinRMAuthFields({
               aria-controls={advancedId}
               onClick={() => setAdvancedOpen((open) => !open)}
             >
-              {t("Kerberos 高级设置")}
+              {t("Kerberos advanced settings")}
             </button>
             {advancedOpen && (
               <div id={advancedId} className="mt-2 space-y-2">
                 <input
                   className="nx-input"
-                  aria-label={t("KDC 地址")}
+                  aria-label={t("KDC address")}
                   value={values.kerberosKdc}
                   onChange={(event) => onChange({ kerberosKdc: event.target.value })}
-                  placeholder={t("KDC 地址，可选，多个用逗号分隔；留空则通过 DNS 查找")}
+                  placeholder={t("KDC addresses, optional, comma-separated; leave empty to look them up through DNS")}
                   spellCheck={false}
                   autoCapitalize="off"
                   autoCorrect="off"
                 />
                 <input
                   className="nx-input"
-                  aria-label={t("服务主体名称（SPN）")}
+                  aria-label={t("Service principal name (SPN)")}
                   value={values.kerberosSpn}
                   onChange={(event) => onChange({ kerberosSpn: event.target.value })}
-                  placeholder={t("SPN，可选，默认 HTTP/主机地址")}
+                  placeholder={t("SPN, optional, defaults to HTTP/host address")}
                   spellCheck={false}
                   autoCapitalize="off"
                   autoCorrect="off"
                 />
-                <p className="nx-hint">{t("KDC 连接不经过代理，需能直接访问 TCP 88 端口。")}</p>
+                <p className="nx-hint">{t("KDC connections do not go through the proxy and need direct access to TCP port 88.")}</p>
               </div>
             )}
           </div>

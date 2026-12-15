@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/Hello-CTF/NexTerm/internal/durable"
+	"github.com/Hello-CTF/NexTerm/internal/msg"
 	"github.com/Hello-CTF/NexTerm/internal/supervisor"
 	"github.com/Hello-CTF/NexTerm/internal/transport/base"
 	transportssh "github.com/Hello-CTF/NexTerm/internal/transport/ssh"
@@ -410,9 +411,9 @@ func (r *Resolver) uploadSource(info targetInfo) (*UploadSource, bool, error) {
 func retainedHelperReason(running, local supervisor.RuntimeMetadata) string {
 	switch {
 	case supervisor.ReleaseNewer(running, local):
-		return fmt.Sprintf("主机上的持久终端组件版本较新（%s，本机 %s），继续使用，不降级", running.Version, local.Version)
+		return msg.Sprintf("The persistent terminal component on the host is newer (%s, local %s); it stays in use and is not downgraded", running.Version, local.Version)
 	case supervisor.SameRelease(running, local):
-		return fmt.Sprintf("主机上的持久终端组件与本机同为 %s 版本，继续使用", running.Version)
+		return msg.Sprintf("The persistent terminal component on the host is the same version as this app (%s); it stays in use", running.Version)
 	}
 	return ""
 }

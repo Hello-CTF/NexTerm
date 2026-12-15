@@ -3,6 +3,7 @@ package guard
 import (
 	"bytes"
 	"encoding/json"
+	"github.com/Hello-CTF/NexTerm/internal/msg"
 	"strconv"
 	"strings"
 )
@@ -13,7 +14,7 @@ func ClassifyTool(name string, args json.RawMessage, config Config) Ruling {
 		return ruling
 	}
 	if matchDangerArgs(args, config.DangerRules) {
-		return Worst(ruling, CustomRuleHit("工具参数命中自定义危险规则"))
+		return Worst(ruling, CustomRuleHit(msg.T("The tool arguments match a custom dangerous rule")))
 	}
 	return ruling
 }
@@ -61,7 +62,7 @@ func classifyTool(name string, args json.RawMessage, config Config) Ruling {
 	if len(args) != 0 {
 		if err := json.Unmarshal(args, &fields); err != nil || fields == nil {
 
-			return Indeterminate("工具参数不是有效 JSON 对象")
+			return Indeterminate(msg.T("The tool arguments are not a valid JSON object"))
 		}
 	}
 	if fields == nil {
@@ -72,13 +73,13 @@ func classifyTool(name string, args json.RawMessage, config Config) Ruling {
 		return Allow()
 	case "write_file", "edit_file":
 		if matchDangerRule(stringField(fields, "path"), config.DangerRules) {
-			return CustomRuleHit("文件路径命中自定义危险规则")
+			return CustomRuleHit(msg.T("The file path matches a custom dangerous rule"))
 		}
-		return Confirm(KindWriteFS, "写入或编辑文件")
+		return Confirm(KindWriteFS, msg.T("Write or edit files"))
 	case "exec_commands":
 		var commands []string
 		if err := json.Unmarshal(fields["commands"], &commands); err != nil || commands == nil {
-			return Indeterminate("命令列表无效")
+			return Indeterminate(msg.T("The command list is invalid"))
 		}
 		if len(commands) == 0 {
 			return Allow()
@@ -93,35 +94,35 @@ func classifyTool(name string, args json.RawMessage, config Config) Ruling {
 	case "terminal_rename":
 		return Allow()
 	case "shell_history":
-		return Confirm(Kind("shell_history"), "读取本机 shell 历史文件（历史常包含敏感命令，需要确认）")
+		return Confirm(Kind("shell_history"), msg.T("Read the local shell history file (history often contains sensitive commands, so confirmation is required)"))
 	case "terminal_create":
-		result := Confirm(KindProcess, "新建终端会启动新的 shell 进程")
+		result := Confirm(KindProcess, msg.T("A new terminal starts a new shell process"))
 		return Worst(result, ClassifyCommand(stringField(fields, "command"), config.DangerRules))
 	case "asset_create":
-		return Confirm(KindAssetWrite, "新建资产会写入资产配置，每次都需要确认")
+		return Confirm(KindAssetWrite, msg.T("Creating an asset writes asset configuration; confirmation is required every time"))
 	case "asset_update":
-		return Confirm(KindAssetWrite, "修改资产配置，每次都需要确认")
+		return Confirm(KindAssetWrite, msg.T("Modifies asset configuration; confirmation is required every time"))
 	case "docker_exec":
-		result := Confirm(KindDockerMutate, "容器内执行命令")
+		result := Confirm(KindDockerMutate, msg.T("Run commands inside a container"))
 		if matchDangerRule(stringField(fields, "container_id"), config.DangerRules) {
-			result = Worst(result, CustomRuleHit("容器参数命中自定义危险规则"))
+			result = Worst(result, CustomRuleHit(msg.T("Container arguments match a custom dangerous rule")))
 		}
 		return Worst(result, ClassifyCommand(stringField(fields, "cmd"), config.DangerRules))
 	case "docker_control":
 		if stringField(fields, "action") == "rm" {
-			return Dangerous("删除容器需要始终确认")
+			return Dangerous(msg.T("Deleting a container always requires confirmation"))
 		}
-		return Confirm(KindDockerMutate, "Docker 容器状态变更")
+		return Confirm(KindDockerMutate, msg.T("Docker container state change"))
 	case "db_query":
 		return ClassifySQL(stringField(fields, "sql"), config.DangerRules)
 	case "send_reminder":
-		return Confirm(KindSchedule, "创建定时提醒，到时间后将在本会话投递消息")
+		return Confirm(KindSchedule, msg.T("Create a scheduled reminder; a message will be delivered in this session when the time comes"))
 	case "terminal_subscribe":
-		return Confirm(KindTerminalSubscribe, "订阅终端事件，触发后将在本会话启动一次无人值守运行")
+		return Confirm(KindTerminalSubscribe, msg.T("Subscribe to terminal events; when one fires, an unattended run starts in this conversation"))
 	case "schedule_job":
-		return Confirm(KindCronJob, "创建循环执行的定时任务，每次到点 AI 会在本会话无人值守地运行")
+		return Confirm(KindCronJob, msg.T("Create a recurring scheduled job; at every occurrence the AI runs it unattended in this session"))
 	case "cancel_scheduled_job":
-		return Confirm(KindCronJob, "删除本会话的定时任务")
+		return Confirm(KindCronJob, msg.T("Delete a scheduled job of this session"))
 	case "redis_command":
 		var command []string
 		if json.Unmarshal(fields["command"], &command) != nil {
@@ -129,7 +130,7 @@ func classifyTool(name string, args json.RawMessage, config Config) Ruling {
 		}
 		return classifyRedis(command)
 	default:
-		return Indeterminate("未知工具")
+		return Indeterminate(msg.T("Unknown tool"))
 	}
 }
 
@@ -147,20 +148,20 @@ func ClassifySendKeysWithCursor(keys, buffered string, cursor int, enter bool, r
 	for _, control := range controls {
 		switch strings.ToLower(strings.TrimSpace(control)) {
 		case "up", "down", "tab completion":
-			result = Worst(result, Dangerous("无法验证历史或补全后的终端输入"))
+			result = Worst(result, Dangerous(msg.T("Unable to verify the terminal input after history or completion")))
 		default:
-			result = Worst(result, Confirm(KindProcess, "终端控制键可能中断或改变程序"))
+			result = Worst(result, Confirm(KindProcess, msg.T("Terminal control keys may interrupt or change the program")))
 		}
 	}
 	if !submits {
 		return result
 	}
 	if len(commands) == 0 {
-		return Worst(result, Confirm(KindUnknown, "回车会提交终端中已有的命令"))
+		return Worst(result, Confirm(KindUnknown, msg.T("Enter submits the command already in the terminal")))
 	}
 	for _, command := range commands {
 		if strings.TrimSpace(command) == "" {
-			result = Worst(result, Confirm(KindUnknown, "回车会提交终端中已有的命令"))
+			result = Worst(result, Confirm(KindUnknown, msg.T("Enter submits the command already in the terminal")))
 			continue
 		}
 		result = Worst(result, ClassifyCommand(command, rules))

@@ -15,6 +15,7 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 
 	"github.com/Hello-CTF/NexTerm/internal/ipc"
+	"github.com/Hello-CTF/NexTerm/internal/msg"
 )
 
 // Failure kinds reported by DescribeTestFailure.
@@ -68,64 +69,64 @@ func DescribeTestFailure(err error, service, endpoint string) (kind, message str
 		target = name + " " + endpoint
 	}
 	if errors.Is(err, context.Canceled) {
-		return TestKindCanceled, "已取消"
+		return TestKindCanceled, msg.T("Canceled")
 	}
 	var ipcErr *ipc.Error
 	if errors.As(err, &ipcErr) {
 		switch ipcErr.Code {
 		case ipc.CodeVaultLocked, ipc.CodeVaultNotInit, ipc.CodeBadMasterPass, ipc.CodeDecrypt:
-			return TestKindVault, "凭据库尚未解锁，或该资产绑定的凭据无法读取。请先解锁凭据库，再检查资产绑定的凭据"
+			return TestKindVault, msg.T("The credential vault is not unlocked, or the credential bound to the asset cannot be read. Unlock the credential vault first, then check the credential bound to the asset")
 		case ipc.CodeNotFound:
-			return TestKindNotFound, "资产不存在，可能已被删除，请刷新后重试"
+			return TestKindNotFound, msg.T("The asset does not exist and may have been deleted. Refresh and try again.")
 		case ipc.CodeBadParam:
-			return TestKindConfig, "资产配置不完整或无效，请检查主机、端口、用户名、数据库名和 TLS 设置"
+			return TestKindConfig, msg.T("The asset configuration is incomplete or invalid. Check the host, port, username, database name, and TLS settings.")
 		case ipc.CodeUnsupported, ipc.CodeDisconnected, ipc.CodeForbidden:
-			return TestKindTunnel, target + " 需要经过 SSH 跳板连接，但跳板不可用。请先连接作为跳板的 SSH 资产，再重新测试"
+			return TestKindTunnel, target + msg.T(" must be reached through an SSH jump host, but the jump host is unavailable. Connect the SSH asset used as the jump host first, then test again")
 		}
 	}
 	if errors.Is(err, context.DeadlineExceeded) {
-		return TestKindTimeout, "连接 " + target + " 超时，请检查网络、防火墙和服务是否在运行"
+		return TestKindTimeout, msg.T("Connect ") + target + msg.T(" timed out; check the network, firewall and whether the service is running")
 	}
 	var mysqlErr *mysqlDriver.MySQLError
 	if errors.As(err, &mysqlErr) {
 		switch mysqlErr.Number {
 		case 1044, 1045, 1698, 1130:
-			return TestKindAuth, target + " 已连通，但账号或密码被拒绝。请检查用户名、密码，以及该账号是否允许从本机登录"
+			return TestKindAuth, target + msg.T(" is reachable, but the account or password was rejected. Check the username and password, and whether this account is allowed to log in from this machine")
 		case 1049:
-			return TestKindDatabase, target + " 已连通，但指定的数据库不存在，请检查资产里的数据库名"
+			return TestKindDatabase, target + msg.T(" is reachable, but the specified database does not exist; check the database name in the asset")
 		}
 	}
 	var pgErr *pgconn.PgError
 	if errors.As(err, &pgErr) {
 		switch {
 		case strings.HasPrefix(pgErr.Code, "28"):
-			return TestKindAuth, target + " 已连通，但账号或密码被拒绝。请检查用户名、密码，以及 pg_hba 是否允许该账号登录"
+			return TestKindAuth, target + msg.T(" is reachable, but the account or password was rejected. Check the username and password, and whether pg_hba allows this account to log in")
 		case pgErr.Code == "3D000":
-			return TestKindDatabase, target + " 已连通，但指定的数据库不存在，请检查资产里的数据库名"
+			return TestKindDatabase, target + msg.T(" is reachable, but the specified database does not exist; check the database name in the asset")
 		}
 	}
 	if isTLSFailure(err) {
-		return TestKindTLS, target + " 的 TLS 校验没有通过（证书不受信任、主机名不匹配，或服务器不支持 TLS）。连接测试不会自动信任证书，请在资产的 TLS 设置里提供 CA 证书、核对服务器名称，或确认服务器已启用 TLS"
+		return TestKindTLS, target + msg.T(" failed the TLS check (the certificate is untrusted, the host name does not match, or the server does not support TLS). The connection test does not trust certificates automatically; provide a CA certificate in the asset's TLS settings, check the server name, or confirm that TLS is enabled on the server")
 	}
 	if service == "redis" && isRedisAuthFailure(err) {
-		return TestKindAuth, target + " 已连通，但需要密码或账号密码被拒绝。请检查资产绑定的凭据和用户名"
+		return TestKindAuth, target + msg.T(" is reachable, but a password is required or the account or password was rejected. Check the credential bound to the asset and the username")
 	}
 	var netErr net.Error
 	var dnsErr *net.DNSError
 	switch {
 	case errors.As(err, &dnsErr):
-		return TestKindDNS, "无法解析 " + target + " 的主机名，请检查地址是否拼写正确"
+		return TestKindDNS, msg.T("Unable to resolve ") + target + msg.T(" host name; check that the address is spelled correctly")
 	case isConnRefused(err):
-		return TestKindRefused, target + " 拒绝了连接，请确认服务已启动且端口正确"
+		return TestKindRefused, target + msg.T(" refused the connection; make sure the service is running and the port is correct")
 	case isUnreachable(err):
-		return TestKindUnreachable, "无法连接到 " + target + "，请检查网络、VPN 和防火墙"
+		return TestKindUnreachable, msg.T("Unable to connect to ") + target + msg.T(". Check the network, VPN, and firewall")
 	case errors.As(err, &netErr) && netErr.Timeout():
-		return TestKindTimeout, "连接 " + target + " 超时，请检查网络、防火墙和服务是否在运行"
+		return TestKindTimeout, msg.T("Connect ") + target + msg.T(" timed out; check the network, firewall and whether the service is running")
 	case errors.As(err, &netErr), errors.Is(err, io.EOF), errors.Is(err, io.ErrUnexpectedEOF), errors.Is(err, net.ErrClosed),
 		errors.Is(err, driver.ErrBadConn), errors.Is(err, mysqlDriver.ErrInvalidConn):
-		return TestKindNetwork, "无法连接到 " + target + "，或连接被中途断开，请检查网络和防火墙"
+		return TestKindNetwork, msg.T("Unable to connect to ") + target + msg.T(", or the connection was interrupted midway. Check the network and firewall.")
 	}
-	return TestKindInternal, "测试没有完成，请重试；如果反复出现，请查看应用日志"
+	return TestKindInternal, msg.T("The test did not finish. Try again; if it keeps happening, check the application logs.")
 }
 
 func serviceLabel(service string) string {
@@ -137,7 +138,7 @@ func serviceLabel(service string) string {
 	case "redis":
 		return "Redis"
 	}
-	return "数据库"
+	return msg.T("Database")
 }
 
 func isTLSFailure(err error) bool {

@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/Hello-CTF/NexTerm/internal/ipc"
+	"github.com/Hello-CTF/NexTerm/internal/msg"
 	"github.com/Hello-CTF/NexTerm/internal/sharing"
 	"github.com/Hello-CTF/NexTerm/internal/transcriptshare"
 )
@@ -103,7 +104,7 @@ func (s *Server) serveTranscriptLinkCreate(w http.ResponseWriter, r *http.Reques
 	if raw := values.Get("ttl_ms"); raw != "" {
 		parsed, err := strconv.ParseInt(raw, 10, 64)
 		if err != nil {
-			writeAccountError(w, http.StatusBadRequest, ipc.NewError(ipc.CodeBadParam, "分享有效期格式不正确"))
+			writeAccountError(w, http.StatusBadRequest, ipc.NewError(ipc.CodeBadParam, msg.T("Invalid share validity format")))
 			return
 		}
 		ttlMS = parsed
@@ -153,7 +154,7 @@ func (s *Server) serveTranscriptReplayData(w http.ResponseWriter, r *http.Reques
 	w.Header().Set("Cache-Control", "no-store")
 	key := "replay-resolve|" + clientIP(r)
 	if !s.previewResolve.Allow(key) {
-		writeAccountError(w, http.StatusTooManyRequests, ipc.NewError(ipc.CodeForbidden, "尝试过于频繁，请稍后再试"))
+		writeAccountError(w, http.StatusTooManyRequests, ipc.NewError(ipc.CodeForbidden, msg.T("Too many attempts; try again later")))
 		return
 	}
 	replay, err := s.previews.OpenTranscriptReplay(r.Context(), r.PathValue("token"))
@@ -162,16 +163,16 @@ func (s *Server) serveTranscriptReplayData(w http.ResponseWriter, r *http.Reques
 		s.previewResolve.RecordSuccess(key)
 	case errors.Is(err, sharing.ErrTokenNotFound):
 		s.previewResolve.RecordFailure(key)
-		writeAccountError(w, http.StatusNotFound, ipc.NewError(ipc.CodeNotFound, "分享链接无效"))
+		writeAccountError(w, http.StatusNotFound, ipc.NewError(ipc.CodeNotFound, msg.T("The share link is invalid")))
 		return
 	case errors.Is(err, sharing.ErrTranscriptLinkRevoked):
-		writeAccountError(w, http.StatusGone, ipc.NewError(ipc.CodeNotFound, "分享链接已撤销"))
+		writeAccountError(w, http.StatusGone, ipc.NewError(ipc.CodeNotFound, msg.T("The share link has been revoked")))
 		return
 	case errors.Is(err, sharing.ErrTranscriptLinkExpired):
-		writeAccountError(w, http.StatusGone, ipc.NewError(ipc.CodeNotFound, "分享链接已过期"))
+		writeAccountError(w, http.StatusGone, ipc.NewError(ipc.CodeNotFound, msg.T("The share link has expired")))
 		return
 	default:
-		writeAccountError(w, http.StatusInternalServerError, ipc.NewError(ipc.CodeInternal, "分享暂时不可用"))
+		writeAccountError(w, http.StatusInternalServerError, ipc.NewError(ipc.CodeInternal, msg.T("The share is temporarily unavailable")))
 		return
 	}
 	defer replay.File.Close()

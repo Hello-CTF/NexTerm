@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"errors"
 
+	"github.com/Hello-CTF/NexTerm/internal/msg"
 	"github.com/Hello-CTF/NexTerm/internal/store"
 )
 
@@ -55,7 +56,7 @@ func (e *Engine) collectSnippetStepsObjects(ctx context.Context, c *localCollect
 	for _, snippet := range snippets {
 		object, ok, err := snippetStepsObjectFromRow(snippet)
 		if err != nil {
-			c.report.warnf("片段 %s 的步骤数据已损坏，本次不同步步骤：%v", snippet.ID, err)
+			c.report.warnf(msg.T("The step data of snippet %s is corrupted, so its steps were not synced this time: %v"), snippet.ID, err)
 			continue
 		}
 		if !ok {
@@ -77,14 +78,14 @@ func (payload snippetStepsObject) validated() ([]store.SnippetStep, error) {
 		return nil, err
 	}
 	if payload.ID != store.SnippetStepsObjectID(payload.SnippetID) {
-		return nil, errors.New("步骤对象 ID 与片段不匹配")
+		return nil, msg.New("The step object ID does not match the snippet")
 	}
 	steps := make([]store.SnippetStep, len(payload.Steps))
 	for i, step := range payload.Steps {
 		steps[i] = store.SnippetStep(step)
 	}
 	if len(steps) == 0 {
-		return nil, errors.New("步骤为空")
+		return nil, msg.New("The steps are empty")
 	}
 	if err := store.ValidateSnippetSteps(steps); err != nil {
 		return nil, err
@@ -93,7 +94,7 @@ func (payload snippetStepsObject) validated() ([]store.SnippetStep, error) {
 		return nil, err
 	}
 	if payload.BodyHash != snippetBodyHash(store.SnippetStepsBody(steps)) {
-		return nil, errors.New("步骤与其内容哈希不一致")
+		return nil, msg.New("The step does not match its content hash")
 	}
 	return steps, nil
 }
@@ -148,10 +149,10 @@ func (e *Engine) validateSnippetStepsApply(ctx context.Context, canonical []byte
 	}
 	decision, _, err := e.decideSnippetSteps(ctx, payload)
 	if err != nil {
-		return "无法检查片段：" + err.Error()
+		return msg.T("Unable to check the snippet: ") + err.Error()
 	}
 	if decision == stepsRetry {
-		return "片段 " + payload.SnippetID + " 尚未同步，稍后重试"
+		return msg.T("Snippet ") + payload.SnippetID + msg.T(" has not been synced yet; try again later")
 	}
 	return ""
 }
@@ -162,17 +163,17 @@ func (e *Engine) validateSnippetStepsApply(ctx context.Context, canonical []byte
 func (e *Engine) applySnippetStepsObject(ctx context.Context, plaintext []byte, report *SyncReport) (bool, bool) {
 	var payload snippetStepsObject
 	if err := unmarshalObject(plaintext, &payload); err != nil {
-		report.warnf("片段步骤数据已损坏：%v", err)
+		report.warnf(msg.T("The snippet step data is corrupted: %v"), err)
 		return false, false
 	}
 	steps, err := payload.validated()
 	if err != nil {
-		report.warnf("片段 %s 的步骤不合法，已跳过：%v", payload.SnippetID, err)
+		report.warnf(msg.T("The steps of snippet %s are invalid and were skipped: %v"), payload.SnippetID, err)
 		return false, false
 	}
 	decision, local, err := e.decideSnippetSteps(ctx, payload)
 	if err != nil {
-		report.warnf("无法检查片段 %s 的步骤：%v", payload.SnippetID, err)
+		report.warnf(msg.T("Unable to check the steps of snippet %s: %v"), payload.SnippetID, err)
 		return false, false
 	}
 	switch decision {
@@ -197,7 +198,7 @@ func (e *Engine) applySnippetStepsObject(ctx context.Context, plaintext []byte, 
 	}
 	encoded, err := marshalObject(steps)
 	if err != nil {
-		report.warnf("片段 %s 的步骤编码失败：%v", payload.SnippetID, err)
+		report.warnf(msg.T("Failed to encode the steps of snippet %s: %v"), payload.SnippetID, err)
 		return false, false
 	}
 	row := local
@@ -206,13 +207,13 @@ func (e *Engine) applySnippetStepsObject(ctx context.Context, plaintext []byte, 
 		if errors.Is(err, store.ErrWriteConflict) {
 			report.markUnresolvedRef(payload.ID)
 		} else {
-			report.warnf("片段 %s 的步骤应用失败：%v", payload.SnippetID, err)
+			report.warnf(msg.T("Failed to apply the steps of snippet %s: %v"), payload.SnippetID, err)
 		}
 		return false, false
 	}
 	marker := e.store.Query().SyncTombstone
 	if _, err := marker.WithContext(ctx).Where(marker.ID.Eq(payload.ID)).Where(ownerConditions(ctx, marker.TableName())...).Delete(); err != nil {
-		report.warnf("片段 %s 的步骤删除标记清理失败：%v", payload.SnippetID, err)
+		report.warnf(msg.T("Failed to clean up the step deletion markers of snippet %s: %v"), payload.SnippetID, err)
 	}
 	report.markChanged(KindSnippet)
 	return true, false
@@ -235,7 +236,7 @@ func sameSnippetSteps(left, right []store.SnippetStep) bool {
 func (e *Engine) applySnippetStepsTombstone(ctx context.Context, objectID string, deletedAt int64, report *SyncReport) (bool, bool) {
 	snippets, err := e.store.SnippetList(ctx)
 	if err != nil {
-		report.warnf("无法检查片段步骤 %s：%v", objectID, err)
+		report.warnf(msg.T("Unable to check snippet step %s: %v"), objectID, err)
 		return false, false
 	}
 	var target *store.SnippetRow
@@ -249,7 +250,7 @@ func (e *Engine) applySnippetStepsTombstone(ctx context.Context, objectID string
 		return false, false
 	}
 	if err := e.syncTombstonePut(ctx, objectID, KindSnippetSteps, deletedAt); err != nil {
-		report.warnf("片段步骤 %s 的删除标记记录失败：%v", objectID, err)
+		report.warnf(msg.T("Failed to record the deletion marker of snippet step %s: %v"), objectID, err)
 		return false, false
 	}
 	if target == nil {
@@ -258,7 +259,7 @@ func (e *Engine) applySnippetStepsTombstone(ctx context.Context, objectID string
 	row := *target
 	row.Description, row.Steps = "", ""
 	if err := e.snippetUpsert(ctx, row, target); err != nil {
-		report.warnf("片段 %s 的步骤清除失败：%v", target.ID, err)
+		report.warnf(msg.T("Failed to clear the steps of snippet %s: %v"), target.ID, err)
 		return false, false
 	}
 	report.markChanged(KindSnippet)

@@ -36,11 +36,11 @@ export interface EditorSelectionRef {
 // never as part of the user's message.
 export function askAiAboutEditorSelection(selection: EditorSelectionRef): boolean {
   if (!selection.text.trim()) {
-    toast(t("请先在编辑器中选中要询问的内容"));
+    toast(t("Select something in the editor to ask about first"));
     return false;
   }
   const { text, clipped } = clipRefText(selection.text, "head");
-  if (clipped) toast(t("选中内容较长，AI 只会看到前 {limit} 个字符", { limit: REF_TEXT_RUNES }));
+  if (clipped) toast(t("The selection is long; the AI only sees the first {limit} characters", { limit: REF_TEXT_RUNES }));
   const id = newRefId("editor");
   const ui = useUi.getState();
   ui.queueAiRef({
@@ -87,7 +87,7 @@ export function askAiAboutFile(sessionId: string, path: string): boolean {
 // revealFileSource opens the file a reference came from and moves to its line range.
 export function revealFileSource(source: RefFileSource): boolean {
   if (!useUi.getState().sessions.some((session) => session.id === source.sessionId)) {
-    toast(t("来源文件所在的会话已关闭"));
+    toast(t("The session of the source file is closed"));
     return false;
   }
   if (source.line) {

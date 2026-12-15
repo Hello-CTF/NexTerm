@@ -44,7 +44,7 @@ function useNarrow<T extends HTMLElement>(): [RefObject<T | null>, boolean] {
 
 export function useWorkbenchHostLabel(): (assetId: string) => string {
   const label = useHostLabeler();
-  return useCallback((assetId: string) => (assetId ? label(assetId) || assetId : t("未关联主机")), [label]);
+  return useCallback((assetId: string) => (assetId ? label(assetId) || assetId : t("No host")), [label]);
 }
 
 // AiWorkbenchView is the global AI workbench in the tools workspace: every conversation, filtered by host, status,
@@ -62,7 +62,7 @@ export function AiWorkbenchView({ visible, assetId }: { visible: boolean; assetI
   const [archiveOpen, setArchiveOpen] = useState(false);
   const [listWidth, setListWidth] = usePaneWidth("ai-workbench-list", WORKBENCH_LIST_WIDTH);
 
-  // "去到全局" re-opens this tab with a host; the tab's assetId follows the picker, so a new value is a new request.
+  // "Go to global view" re-opens this tab with a host; the tab's assetId follows the picker, so a new value is a new request.
   useEffect(() => {
     if (assetId) setHost(assetId);
   }, [assetId]);
@@ -97,9 +97,9 @@ export function AiWorkbenchView({ visible, assetId }: { visible: boolean; assetI
     const ids = pages.hosts.map((entry) => entry.assetId).filter((id) => id !== "");
     if (host && host !== UNLINKED_HOST && !ids.includes(host)) ids.unshift(host);
     return [
-      { value: "", label: t("全部主机") },
+      { value: "", label: t("All hosts") },
       ...ids.map((id) => ({ value: id, label: counts.has(id) ? `${hostLabel(id)} (${counts.get(id)})` : hostLabel(id) })),
-      { value: UNLINKED_HOST, label: counts.has("") ? `${t("未关联主机")} (${counts.get("")})` : t("未关联主机") },
+      { value: UNLINKED_HOST, label: counts.has("") ? `${t("No host")} (${counts.get("")})` : t("No host") },
     ];
   }, [pages.hosts, host, hostLabel]);
 
@@ -118,34 +118,34 @@ export function AiWorkbenchView({ visible, assetId }: { visible: boolean; assetI
     <aside
       className={`flex min-h-0 flex-col border-neutral-800/60 ${narrow ? "max-h-[45vh] border-b" : "w-[var(--nx-ai-workbench-list-w)] shrink-0 border-r"}`}
       style={narrow ? undefined : ({ "--nx-ai-workbench-list-w": `${listWidth}px` } as CSSProperties)}
-      aria-label={t("对话筛选和列表")}
+      aria-label={t("Conversation filters and list")}
     >
       <div className="flex shrink-0 flex-col gap-1.5 border-b border-neutral-800/60 p-2">
         <div className="flex items-center gap-1">
           <IconSearch size={12} className="shrink-0 text-neutral-500" />
           <input
             className="nx-input nx-input-sm min-w-0 flex-1"
-            placeholder={t("搜索标题或对话内容")}
-            aria-label={t("搜索 AI 对话")}
+            placeholder={t("Search titles or conversation content")}
+            aria-label={t("Search AI conversations")}
             value={queryInput}
             onChange={(event) => setQueryInput(event.target.value)}
           />
         </div>
-        <Select ariaLabel={t("按主机筛选")} value={host} options={hostOptions} onChange={chooseHost} />
+        <Select ariaLabel={t("Filter by host")} value={host} options={hostOptions} onChange={chooseHost} />
         <div className="flex gap-1.5">
           <div className="min-w-0 flex-1">
             <Select
-              ariaLabel={t("按状态筛选")}
+              ariaLabel={t("Filter by status")}
               value={status}
-              options={[{ value: "", label: t("全部状态") }, ...WORKBENCH_STATUSES.map((value) => ({ value, label: conversationStatusLabel(value) }))]}
+              options={[{ value: "", label: t("All statuses") }, ...WORKBENCH_STATUSES.map((value) => ({ value, label: conversationStatusLabel(value) }))]}
               onChange={(value) => setStatus(value as AiConversationStatus | "")}
             />
           </div>
           <div className="min-w-0 flex-1">
             <Select
-              ariaLabel={t("按时间筛选")}
+              ariaLabel={t("Filter by time")}
               value={preset}
-              options={[...RANGE_PRESETS.map((option) => ({ value: option.value, label: option.label() })), { value: "custom", label: t("自定义") }]}
+              options={[...RANGE_PRESETS.map((option) => ({ value: option.value, label: option.label() })), { value: "custom", label: t("Custom") }]}
               onChange={(value) => choosePreset(value as RangePreset)}
             />
           </div>
@@ -155,7 +155,7 @@ export function AiWorkbenchView({ visible, assetId }: { visible: boolean; assetI
             <input
               type="date"
               className="nx-input nx-input-sm min-w-0 flex-1"
-              aria-label={t("开始日期")}
+              aria-label={t("Start date")}
               value={dates.from}
               onChange={(event) => setDates((current) => ({ ...current, from: event.target.value }))}
             />
@@ -163,21 +163,21 @@ export function AiWorkbenchView({ visible, assetId }: { visible: boolean; assetI
             <input
               type="date"
               className="nx-input nx-input-sm min-w-0 flex-1"
-              aria-label={t("结束日期")}
+              aria-label={t("End date")}
               value={dates.to}
               onChange={(event) => setDates((current) => ({ ...current, to: event.target.value }))}
             />
           </div>
         ) : null}
-        {!bounds.valid ? <div className="text-[11.5px] text-red-300" role="alert">{t("结束日期不能早于开始日期")}</div> : null}
+        {!bounds.valid ? <div className="text-[11.5px] text-red-300" role="alert">{t("The end date cannot be earlier than the start date")}</div> : null}
         <div className="flex items-center gap-1">
-          <span className="nx-hint min-w-0 flex-1 truncate" aria-live="polite">{t("共 {count} 个对话", { count: pages.total })}</span>
-          <button type="button" className="nx-icon-btn nx-icon-btn-sm" title={t("刷新")} aria-label={t("刷新对话列表")} onClick={pages.reload}>
+          <span className="nx-hint min-w-0 flex-1 truncate" aria-live="polite">{t("{count} conversations", { count: pages.total })}</span>
+          <button type="button" className="nx-icon-btn nx-icon-btn-sm" title={t("Refresh")} aria-label={t("Refresh conversation list")} onClick={pages.reload}>
             <IconRefresh size={12} />
           </button>
-          <button type="button" className="nx-btn nx-btn-ghost nx-btn-xs" title={t("按当前筛选批量导出对话")} onClick={() => setArchiveOpen(true)}>
+          <button type="button" className="nx-btn nx-btn-ghost nx-btn-xs" title={t("Batch export conversations with the current filters")} onClick={() => setArchiveOpen(true)}>
             <IconDownload size={12} />
-            {t("批量导出")}
+            {t("Batch export")}
           </button>
         </div>
       </div>
@@ -186,7 +186,7 @@ export function AiWorkbenchView({ visible, assetId }: { visible: boolean; assetI
         selectedId={selection.summary?.id ?? null}
         onSelect={(item: AiConversationSummaryDto) => selection.select(item)}
         hostLabel={(item) => hostLabel(item.assetId)}
-        emptyText={filter && Object.keys(filter).length > 0 ? t("没有符合筛选条件的对话") : t("尚无 AI 对话")}
+        emptyText={filter && Object.keys(filter).length > 0 ? t("No conversations match the filters") : t("No AI conversations yet")}
       />
     </aside>
   );
@@ -208,7 +208,7 @@ export function AiWorkbenchView({ visible, assetId }: { visible: boolean; assetI
           max={WORKBENCH_LIST_WIDTH.max}
           defaultWidth={WORKBENCH_LIST_WIDTH.default}
           onChange={setListWidth}
-          label={t("调整对话列表宽度")}
+          label={t("Resize conversation list")}
         />
       )}
       <div className={`flex min-w-0 flex-col ${narrow ? "min-h-[60vh]" : "min-h-0 flex-1"}`}>
@@ -217,7 +217,7 @@ export function AiWorkbenchView({ visible, assetId }: { visible: boolean; assetI
       {selection.summary ? (
         <aside
           className={`border-neutral-800/60 ${narrow ? "border-t" : "w-[290px] shrink-0 overflow-y-auto border-l"}`}
-          aria-label={t("对话详情")}
+          aria-label={t("Conversation details")}
         >
           <ConversationDetails summary={selection.summary} hostLabel={selectedHost} items={selection.record.items} />
         </aside>

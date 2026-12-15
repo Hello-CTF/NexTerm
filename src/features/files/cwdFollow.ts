@@ -257,7 +257,7 @@ export function useCwdFollow(
       .catch((e: unknown) => {
         if (cancelled || notifiedFailures.has(sessionId)) return;
         notifiedFailures.add(sessionId);
-        pushToast("info", tr("无法跟随终端切换到 {next}：{value}", { next, value: describeError(e) }));
+        pushToast("info", tr("Cannot follow the terminal to {next}: {value}", { next, value: describeError(e) }));
       });
     return () => {
       cancelled = true;

@@ -17,6 +17,7 @@ import (
 	"github.com/Hello-CTF/NexTerm/internal/ai/profiles"
 	"github.com/Hello-CTF/NexTerm/internal/ai/tools"
 	"github.com/Hello-CTF/NexTerm/internal/ipc"
+	"github.com/Hello-CTF/NexTerm/internal/msg"
 	"github.com/Hello-CTF/NexTerm/internal/session"
 	"github.com/Hello-CTF/NexTerm/internal/store"
 )
@@ -173,14 +174,14 @@ type cronConnectEvidence struct {
 
 func (e cronConnectEvidence) asset(ctx context.Context, assetID string) (store.AssetRow, error) {
 	if e.services.Store == nil {
-		return store.AssetRow{}, ipc.NewError(ipc.CodeUnsupported, "资产存储未配置")
+		return store.AssetRow{}, ipc.NewError(ipc.CodeUnsupported, msg.T("Asset storage is not configured"))
 	}
 	return e.services.Store.AssetGetLive(ctx, assetID)
 }
 
 func (e cronConnectEvidence) resolvedAsset(ctx context.Context, assetID string) (store.ResolvedAsset, error) {
 	if e.services.Store == nil {
-		return store.ResolvedAsset{}, ipc.NewError(ipc.CodeUnsupported, "资产存储未配置")
+		return store.ResolvedAsset{}, ipc.NewError(ipc.CodeUnsupported, msg.T("Asset storage is not configured"))
 	}
 	return e.services.Store.AssetGetLiveResolved(ctx, assetID)
 }
@@ -189,7 +190,7 @@ func (e cronConnectEvidence) OwnerMatch(ctx context.Context, _ cron.Trigger, ass
 	if strings.HasPrefix(assetID, "device/") {
 		// Devices are connected through their agent and carry no host key, credential or environment, so
 		// the connect gates have no evidence to evaluate; never fall through to the SSH asset lookup.
-		return false, ipc.NewError(ipc.CodeDisconnected, "受管设备当前未连接，定时任务不会自动连接设备；请先在设备页连接该设备，或让设备保持在线后再运行")
+		return false, ipc.NewError(ipc.CodeDisconnected, msg.T("The managed device is not currently connected, and scheduled tasks do not connect devices automatically; connect the device on the Devices page first, or keep it online before running"))
 	}
 	// The scope validator enforces owner scoping for account users and shared
 	// visibility for desktop/open mode.
@@ -285,7 +286,7 @@ func cronConnectDial(services *ProductionServices) func(context.Context, cron.Tr
 // every hop; the owner ID scopes the session asset conversion.
 func dialAssetStrict(ctx context.Context, services *ProductionServices, ownerID, assetID string) (string, error) {
 	if services.Store == nil || services.Sessions == nil {
-		return "", ipc.NewError(ipc.CodeUnsupported, "终端会话服务未配置")
+		return "", ipc.NewError(ipc.CodeUnsupported, msg.T("The terminal session service is not configured"))
 	}
 	row, err := services.Store.AssetGetLiveResolved(ctx, assetID)
 	if err != nil {
@@ -446,7 +447,7 @@ type scheduledJobService struct {
 	now            func() time.Time
 }
 
-var errScheduledJobTooFrequent = errors.New("定时任务的执行间隔不能短于 1 分钟")
+var errScheduledJobTooFrequent = msg.New("Scheduled job runs must be at least 1 minute apart")
 
 func (s scheduledJobService) ValidateSchedule(_ context.Context, expression, timezone string) error {
 	if cron.OneShot(expression) {
@@ -533,7 +534,7 @@ func truncatedJobName(text string) string {
 }
 
 func reminderName(message string) string {
-	return "提醒：" + truncatedJobName(message)
+	return msg.T("Reminder: ") + truncatedJobName(message)
 }
 
 func cronModule(runtime *cronRuntime) Module {
@@ -638,13 +639,13 @@ func (c *cronRuntime) registerCommands(dispatcher *ipc.Dispatcher) error {
 		func() error {
 			return ipc.Register(dispatcher, "cron_register", func(ctx context.Context, _ *ipc.Call, input cronRegisterRequest) (cron.Job, error) {
 				if strings.TrimSpace(input.SessionID) == "" {
-					return cron.Job{}, ipc.BadParam(errors.New("定时任务必须关联一个会话"))
+					return cron.Job{}, ipc.BadParam(msg.New("A scheduled task must be linked to a session"))
 				}
 				if strings.TrimSpace(input.Prompt) == "" {
-					return cron.Job{}, ipc.BadParam(errors.New("定时任务的提示词不能为空"))
+					return cron.Job{}, ipc.BadParam(msg.New("The scheduled task prompt cannot be empty"))
 				}
 				if input.TimeoutMS < 0 {
-					return cron.Job{}, ipc.BadParam(errors.New("超时时间不能为负数"))
+					return cron.Job{}, ipc.BadParam(msg.New("The timeout cannot be negative"))
 				}
 				if c.conversations != nil {
 					if _, err := validatedConversationScope(ctx, c.conversations, c.scopeValidator, input.SessionID); err != nil {
@@ -676,7 +677,7 @@ func (c *cronRuntime) registerCommands(dispatcher *ipc.Dispatcher) error {
 		func() error {
 			return ipc.Register(dispatcher, "cron_list", func(ctx context.Context, _ *ipc.Call, input cronJobRequest) ([]cron.Job, error) {
 				if strings.TrimSpace(input.SessionID) == "" {
-					return nil, ipc.BadParam(errors.New("定时任务必须关联一个会话"))
+					return nil, ipc.BadParam(msg.New("A scheduled task must be linked to a session"))
 				}
 				jobs, err := c.scheduler.List(ctx, input.SessionID)
 				return jobs, cronIPCError(err)

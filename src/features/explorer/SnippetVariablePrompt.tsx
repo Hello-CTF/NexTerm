@@ -39,7 +39,7 @@ export function SnippetVariablePrompt({
     event.preventDefault();
     const missing = variables.find((variable) => variable.required && values[variable.name]?.length === 0);
     if (missing) {
-      setError(t("必填变量「{name}」不能为空", { name: missing.name }));
+      setError(t("The required variable \"{name}\" cannot be empty", { name: missing.name }));
       return;
     }
     onSubmit(values);
@@ -79,7 +79,7 @@ export function SnippetVariablePrompt({
         </div>
         <form className="flex min-h-0 flex-col" noValidate onSubmit={submit}>
           <div className="nx-modal-body min-h-0 flex-1 overflow-y-auto">
-            <p className="nx-hint mb-3">{t("变量值会原样替换到命令中；内建资产变量自动使用当前目标值。")}</p>
+            <p className="nx-hint mb-3">{t("Variable values are substituted into the command as is; built-in asset variables automatically use the current target's value.")}</p>
             {variables.map((variable, index) => {
               const inputId = `${formId}-${index}`;
               const value = values[variable.name] ?? "";
@@ -88,7 +88,7 @@ export function SnippetVariablePrompt({
                   <label className="nx-label" htmlFor={inputId}>
                     {variable.name}
                     <span className="ml-1.5 font-normal text-neutral-500">
-                      {variable.required ? t("必填") : t("可选")}{variable.multiline ? t(" · 多行") : ""}
+                      {variable.required ? t("Required") : t("Optional")}{variable.multiline ? t(" · Multiline") : ""}
                     </span>
                   </label>
                   {variable.multiline ? (
@@ -98,7 +98,7 @@ export function SnippetVariablePrompt({
                       rows={4}
                       value={value}
                       required={variable.required}
-                      aria-label={t("变量 {name}", { name: variable.name })}
+                      aria-label={t("Variable {name}", { name: variable.name })}
                       onChange={(event) => {
                         setValues((current) => ({ ...current, [variable.name]: event.target.value }));
                         setError(null);
@@ -110,7 +110,7 @@ export function SnippetVariablePrompt({
                       className="nx-input font-mono text-xs"
                       value={value}
                       required={variable.required}
-                      aria-label={t("变量 {name}", { name: variable.name })}
+                      aria-label={t("Variable {name}", { name: variable.name })}
                       onChange={(event) => {
                         setValues((current) => ({ ...current, [variable.name]: event.target.value }));
                         setError(null);
@@ -127,8 +127,8 @@ export function SnippetVariablePrompt({
             )}
           </div>
           <div className="nx-modal-footer shrink-0">
-            <button type="button" className="nx-btn nx-btn-ghost" onClick={onCancel}>{t("取消")}</button>
-            <button type="submit" className="nx-btn nx-btn-primary">{t("继续")}</button>
+            <button type="button" className="nx-btn nx-btn-ghost" onClick={onCancel}>{t("Cancel")}</button>
+            <button type="submit" className="nx-btn nx-btn-primary">{t("Continue")}</button>
           </div>
         </form>
       </div>

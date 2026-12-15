@@ -12,6 +12,7 @@ import (
 	"github.com/cloudwego/eino/schema"
 
 	"github.com/Hello-CTF/NexTerm/internal/ai/provider"
+	"github.com/Hello-CTF/NexTerm/internal/msg"
 )
 
 const SpawnToolName = "spawn_subagent"
@@ -58,7 +59,7 @@ func NewSpawnTool(manager *Manager, scope Scope, factories ...ObserverFactory) (
 				return SpawnOutput{Text: err.Error(), ExitCode: 1}, nil
 			}
 			return SpawnOutput{
-				Text:      "子代理无法启动：" + err.Error(),
+				Text:      msg.T("The subagent could not start: ") + err.Error(),
 				ModelText: "the subagent could not be started: " + provider.ProjectModelErrorText(err.Error()),
 				ExitCode:  1,
 			}, nil
@@ -115,14 +116,14 @@ func (m *Manager) failureOutput(result Result, err error) SpawnOutput {
 	}
 
 	var zh, en strings.Builder
-	fmt.Fprintf(&zh, "子代理未完成（状态：%s，已执行 %d 步）。\n原因：%s。", status, result.Turns, zhReason)
-	fmt.Fprintf(&en, "The subagent did not finish (status: %s, %d steps taken).\nReason: %s.", status, result.Turns, enReason)
+	fmt.Fprintf(&zh, msg.T("The subagent did not finish (status: %s, %d steps taken).\nReason: %s."), status, result.Turns, zhReason)
+	fmt.Fprintf(&en, msg.T("The subagent did not finish (status: %s, %d steps taken).\nReason: %s."), status, result.Turns, enReason)
 	if partial != "" {
-		zh.WriteString("\n部分输出：\n" + partial)
+		zh.WriteString(msg.T("\nPartial output:\n") + partial)
 		en.WriteString("\nPartial output:\n" + partial)
 	}
 	if len(calls) > 0 {
-		zh.WriteString("\n最近的工具调用：")
+		zh.WriteString(msg.T("\nRecent tool calls:"))
 		en.WriteString("\nRecent tool calls:")
 		for _, call := range calls {
 			zh.WriteString("\n- " + call.zh)
@@ -130,7 +131,7 @@ func (m *Manager) failureOutput(result Result, err error) SpawnOutput {
 		}
 	}
 	if partial == "" && len(calls) == 0 {
-		zh.WriteString("\n子代理没有产生输出，也没有完成任何工具调用。")
+		zh.WriteString(msg.T("\nThe subagent produced no output and completed no tool calls."))
 		en.WriteString("\nThe subagent produced no output and completed no tool calls.")
 	}
 	en.WriteString("\nIts work is incomplete: perform the remaining steps yourself, retry with a narrower task, or ask the user.")
@@ -140,19 +141,19 @@ func (m *Manager) failureOutput(result Result, err error) SpawnOutput {
 func (m *Manager) failureReason(err error) (string, string) {
 	switch {
 	case errors.Is(err, ErrIterationLimit):
-		return fmt.Sprintf("达到步数上限（%d 步）时仍未完成", m.config.MaxIterations),
+		return msg.Sprintf("it had not finished when it reached its step limit (%d steps)", m.config.MaxIterations),
 			fmt.Sprintf("it reached its step limit (%d steps) before finishing", m.config.MaxIterations)
 	case errors.Is(err, ErrInteractionUnsupported):
-		return "它需要用户交互，但子代理内无法请求用户交互",
+		return msg.T("it needed user interaction, which a subagent cannot request"),
 			"it needed user interaction, which is not available inside a subagent"
 	case errors.Is(err, context.DeadlineExceeded):
-		return fmt.Sprintf("超出运行时限（%s）", m.config.MaxRunTime),
+		return msg.Sprintf("it exceeded its time limit (%s)", m.config.MaxRunTime),
 			fmt.Sprintf("it ran out of time (limit %s)", m.config.MaxRunTime)
 	case errors.Is(err, context.Canceled):
-		return "已被取消", "it was canceled"
+		return msg.T("it was canceled"), "it was canceled"
 	default:
 		text := err.Error()
-		return "运行出错：" + text, "it failed with an error: " + provider.ProjectModelErrorText(text)
+		return msg.T("it failed: ") + text, "it failed with an error: " + provider.ProjectModelErrorText(text)
 	}
 }
 
@@ -217,9 +218,9 @@ func reportResult(name, content string) (string, string) {
 		modelText = provider.ProjectModelOutput(name, *envelope.OK, envelope.Text, envelope.Truncated, envelope.Panic)
 	}
 	if *envelope.OK {
-		return "成功：" + capLine(envelope.Text), "ok: " + capLine(modelText)
+		return msg.T("Succeeded: ") + capLine(envelope.Text), "ok: " + capLine(modelText)
 	}
-	return "失败：" + capLine(envelope.Text), "failed: " + capLine(modelText)
+	return msg.T("Failed: ") + capLine(envelope.Text), "failed: " + capLine(modelText)
 }
 
 func capLine(text string) string {

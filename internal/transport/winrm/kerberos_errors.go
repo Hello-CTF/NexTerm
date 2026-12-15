@@ -6,6 +6,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/Hello-CTF/NexTerm/internal/msg"
 	"github.com/jcmturner/gokrb5/v8/iana/errorcode"
 	"github.com/jcmturner/gokrb5/v8/krberror"
 	"github.com/jcmturner/gokrb5/v8/messages"
@@ -32,20 +33,20 @@ const (
 )
 
 var kerberosFailureMessages = map[kerberosFailure]string{
-	kerberosFailureKDCUnreachable:    "无法连接 Kerberos KDC（域控制器）：请检查网络、防火墙（TCP 88）和 KDC 地址",
-	kerberosFailureKDCNotFound:       "找不到域的 Kerberos KDC：DNS 中没有 _kerberos._tcp SRV 记录，请检查 DNS 设置或在 Kerberos 设置中填写 KDC 地址",
-	kerberosFailureClockSkew:         "Kerberos 时间偏差过大：本机与域控制器或目标主机的时间相差超过 5 分钟，请同步系统时间",
-	kerberosFailurePrincipalUnknown:  "Kerberos 找不到该用户：请检查用户名和域（realm）",
-	kerberosFailureSPNUnknown:        "域控制器中找不到目标主机的服务主体名称（SPN）：请使用主机在域中的完整域名，或在 Kerberos 设置中指定 SPN",
-	kerberosFailureBadPassword:       "Kerberos 预认证失败：用户名或密码错误",
-	kerberosFailureAccountRevoked:    "Kerberos 拒绝该账户：账户已禁用、锁定或过期",
-	kerberosFailurePasswordExpired:   "Kerberos 拒绝该账户：密码已过期，请先修改密码",
-	kerberosFailureEncryptionType:    "域控制器不支持所需的加密类型：NexTerm 的 Kerberos 仅使用 AES，请确认账户和目标主机已启用 AES",
-	kerberosFailureWrongRealm:        "Kerberos 域（realm）不正确：请填写域的 DNS 名称，如 CORP.EXAMPLE.COM",
-	kerberosFailureTicketNotAccepted: "目标主机无法验证 Kerberos 票据：SPN 可能注册在其他账户上，或主机的计算机账户密码与域不同步",
-	kerberosFailureRejected:          "目标主机拒绝了 Kerberos 认证：请确认 WinRM 已启用 Kerberos 认证，且该用户有远程管理权限",
-	kerberosFailureNoMutualAuth:      "目标主机没有返回 Kerberos 双向认证应答，无法建立 WinRM 消息加密",
-	kerberosFailureMutualAuth:        "目标主机的 Kerberos 双向认证应答无效",
+	kerberosFailureKDCUnreachable:    msg.T("Cannot reach the Kerberos KDC (domain controller): check the network, firewall (TCP 88), and KDC address"),
+	kerberosFailureKDCNotFound:       msg.T("No Kerberos KDC found for the realm: DNS has no _kerberos._tcp SRV record; check the DNS settings or enter the KDC address in the Kerberos settings"),
+	kerberosFailureClockSkew:         msg.T("Kerberos clock skew too large: this machine's time differs from the domain controller or target host by more than 5 minutes; synchronize the system time"),
+	kerberosFailurePrincipalUnknown:  msg.T("Kerberos cannot find this user: check the user name and realm"),
+	kerberosFailureSPNUnknown:        msg.T("The domain controller has no service principal name (SPN) for the target host: use the host's fully qualified domain name, or specify the SPN in the Kerberos settings"),
+	kerberosFailureBadPassword:       msg.T("Kerberos pre-authentication failed: incorrect user name or password"),
+	kerberosFailureAccountRevoked:    msg.T("Kerberos rejected the account: the account is disabled, locked, or expired"),
+	kerberosFailurePasswordExpired:   msg.T("Kerberos rejected the account: the password has expired; change the password first"),
+	kerberosFailureEncryptionType:    msg.T("The domain controller does not support the required encryption types: NexTerm Kerberos uses only AES; make sure AES is enabled for the account and the target host"),
+	kerberosFailureWrongRealm:        msg.T("Incorrect Kerberos realm: enter the domain's DNS name, such as CORP.EXAMPLE.COM"),
+	kerberosFailureTicketNotAccepted: msg.T("The target host cannot verify the Kerberos ticket: the SPN may be registered on another account, or the host's computer account password is out of sync with the domain"),
+	kerberosFailureRejected:          msg.T("The target host rejected Kerberos authentication: make sure Kerberos authentication is enabled for WinRM and the user has remote management permission"),
+	kerberosFailureNoMutualAuth:      msg.T("The target host returned no Kerberos mutual authentication reply; cannot set up WinRM message encryption"),
+	kerberosFailureMutualAuth:        msg.T("The target host's Kerberos mutual authentication reply is invalid"),
 }
 
 // kerberosError is a classified Kerberos failure. Its text is the user-facing explanation; the library error stays
@@ -64,9 +65,9 @@ func (e *kerberosError) Error() string {
 		return message
 	}
 	if e.cause == nil {
-		return "Kerberos 认证失败"
+		return msg.T("Kerberos authentication failed")
 	}
-	return "Kerberos 认证失败：" + e.cause.Error()
+	return msg.T("Kerberos authentication failed: ") + e.cause.Error()
 }
 
 func (e *kerberosError) Unwrap() error {

@@ -158,13 +158,13 @@ function logoutFailure(cleanupFailures: DeviceSessionCleanupFailure[], revocatio
   if (revocationError) {
     return {
       code: "logout_failed",
-      message: t("本地已退出登录，但服务端退出请求失败：{message}{value}", { message: toAppError(revocationError).message, value: cleanupMessage ? `；${cleanupMessage}` : "" }),
+      message: t("Signed out locally, but the sign-out request to the server failed: {message}{value}", { message: toAppError(revocationError).message, value: cleanupMessage ? `；${cleanupMessage}` : "" }),
     };
   }
   if (cleanupMessage) {
     return {
       code: "cleanup_failed",
-      message: t("已退出登录；{cleanupMessage}。服务端已收到退出请求，并将按原会话补充清理。", { cleanupMessage }),
+      message: t("Signed out; {cleanupMessage}. The server received the sign-out request and will finish cleanup for the original session.", { cleanupMessage }),
     };
   }
   return null;

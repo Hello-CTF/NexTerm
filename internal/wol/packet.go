@@ -5,7 +5,6 @@ package wol
 import (
 	"context"
 	"encoding/json"
-	"fmt"
 	"net"
 	"net/netip"
 	"strconv"
@@ -13,6 +12,7 @@ import (
 	"time"
 
 	"github.com/Hello-CTF/NexTerm/internal/ipc"
+	"github.com/Hello-CTF/NexTerm/internal/msg"
 	"github.com/Hello-CTF/NexTerm/internal/wol/netrule"
 )
 
@@ -70,7 +70,7 @@ func isHex(c byte) bool {
 }
 
 func badMAC() error {
-	return ipc.NewError(ipc.CodeBadParam, "MAC 地址格式无效，请使用 AA:BB:CC:DD:EE:FF 或 AA-BB-CC-DD-EE-FF")
+	return ipc.NewError(ipc.CodeBadParam, msg.T("The MAC address format is invalid; use AA:BB:CC:DD:EE:FF or AA-BB-CC-DD-EE-FF"))
 }
 
 // MagicPacket builds the 102-byte payload: six 0xFF bytes then the MAC sixteen times.
@@ -111,14 +111,14 @@ func ParseOptions(raw string) (Options, error) {
 		if encoded, ok := fields[key]; ok && string(encoded) != "null" {
 			var text string
 			if err := json.Unmarshal(encoded, &text); err != nil {
-				return Options{}, ipc.NewError(ipc.CodeBadParam, key+" 必须是字符串")
+				return Options{}, ipc.NewError(ipc.CodeBadParam, key+msg.T(" must be a string"))
 			}
 		}
 	}
 	if encoded, ok := fields["wakePort"]; ok && string(encoded) != "null" {
 		var port int
 		if err := json.Unmarshal(encoded, &port); err != nil {
-			return Options{}, ipc.NewError(ipc.CodeBadParam, "唤醒端口必须是整数")
+			return Options{}, ipc.NewError(ipc.CodeBadParam, msg.T("The wake port must be an integer"))
 		}
 		options.WakePort = &port
 	}
@@ -159,14 +159,14 @@ func (o Options) Destination() (netip.AddrPort, error) {
 		port = *o.WakePort
 	}
 	if port < 1 || port > 65535 {
-		return netip.AddrPort{}, ipc.NewError(ipc.CodeBadParam, "唤醒端口必须在 1 到 65535 之间")
+		return netip.AddrPort{}, ipc.NewError(ipc.CodeBadParam, msg.T("The wake port must be between 1 and 65535"))
 	}
 	addr, err := netip.ParseAddr(host)
 	if err != nil || !addr.Is4() {
-		return netip.AddrPort{}, ipc.NewError(ipc.CodeBadParam, "广播地址必须是 IPv4 地址（例如 192.168.1.255）")
+		return netip.AddrPort{}, ipc.NewError(ipc.CodeBadParam, msg.T("The broadcast address must be an IPv4 address (for example 192.168.1.255)"))
 	}
 	if reason := netrule.Denied(addr); reason != "" {
-		return netip.AddrPort{}, ipc.NewError(ipc.CodeBadParam, "广播地址"+reason)
+		return netip.AddrPort{}, ipc.NewError(ipc.CodeBadParam, msg.Sprintf("Broadcast address: %s", reason))
 	}
 	return netip.AddrPortFrom(addr, uint16(port)), nil
 }
@@ -183,7 +183,7 @@ func SendUDP(ctx context.Context, target string, packet []byte) error {
 	defer cancel()
 	conn, err := (&net.Dialer{}).DialContext(dialCtx, "udp4", target)
 	if err != nil {
-		return fmt.Errorf("打开 UDP 套接字失败: %w", err)
+		return msg.Errorf("Failed to open the UDP socket: %w", err)
 	}
 	defer func() { _ = conn.Close() }()
 	if deadline, ok := dialCtx.Deadline(); ok {
@@ -191,10 +191,10 @@ func SendUDP(ctx context.Context, target string, packet []byte) error {
 	}
 	n, err := conn.Write(packet)
 	if err != nil {
-		return fmt.Errorf("发送唤醒包失败: %w", err)
+		return msg.Errorf("Failed to send the wake packet: %w", err)
 	}
 	if n != len(packet) {
-		return fmt.Errorf("唤醒包只发送了 %d/%d 字节", n, len(packet))
+		return msg.Errorf("Only %d/%d bytes of the wake packet were sent", n, len(packet))
 	}
 	return nil
 }

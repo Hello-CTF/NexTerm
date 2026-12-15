@@ -20,7 +20,7 @@ export function rejectPendingFileLocator(tab: AppTab): boolean {
   ) {
     return false;
   }
-  useUi.getState().pushToast("info", tr("重命名进行中，完成后才能打开该文件"));
+  useUi.getState().pushToast("info", tr("A rename is in progress. You can open the file after it finishes."));
   return true;
 }
 
@@ -31,7 +31,7 @@ export function resolveWorkspaceId(
   activate = true,
 ): string {
   const ensureWorkspace = (spec: WorkspaceSpec) => useUi.getState().ensureWorkspace(spec, { activate });
-  if (isWorkspaceToolTab(tab)) return ensureWorkspace({ kind: "tools", title: tr("工具") });
+  if (isWorkspaceToolTab(tab)) return ensureWorkspace({ kind: "tools", title: tr("Tools") });
   if (tab.sessionId) {
     const hit = st.workspaces.find((w) => w.sessionId === tab.sessionId);
     if (hit) return hit.id;
@@ -45,7 +45,7 @@ export function resolveWorkspaceId(
     return ensureWorkspace({
       kind: "session",
       sessionId: tab.sessionId,
-      title: s?.name ?? tr("会话"),
+      title: s?.name ?? tr("Sessions"),
       assetId: s?.assetId ?? undefined,
       assetKind: s?.kind,
     });
@@ -65,7 +65,7 @@ export function resolveWorkspaceId(
   // The AI workspace holds assistants only; a tab opened while it is in front goes to the tools workspace.
   const activeWorkspace = st.workspaces.find((w) => w.id === st.activeWorkspaceId);
   if (st.activeWorkspaceId && activeWorkspace?.kind !== "ai") return st.activeWorkspaceId;
-  return ensureWorkspace({ kind: "tools", title: tr("工具") });
+  return ensureWorkspace({ kind: "tools", title: tr("Tools") });
 }
 
 export function useActiveWorkspace(): Workspace | null {
@@ -159,7 +159,7 @@ export async function openTerminalTab(
     {
       id,
       kind: "terminal",
-      title: title ?? tr("终端 {number}", { number }),
+      title: title ?? tr("Terminal {number}", { number }),
       sessionId: session.id,
       pendingDirectory: options?.directory,
       ...(regularReason ? { regularReason } : {}),
@@ -316,7 +316,7 @@ export function openCredentialsTab(credId?: string) {
   useUi.getState().addTab({
     id: "tab-credentials",
     kind: "credentials",
-    title: tr("凭据"),
+    title: tr("Credentials"),
     ...(credId !== undefined ? { credId } : {}),
     closable: true,
   });
@@ -339,5 +339,5 @@ export function useCredentialsTabId(): string | undefined {
 export function openAiWorkspace(options: { activate?: boolean } = {}): string {
   const st = useUi.getState();
   st.ensureAiBoard(AI_CONSOLE_BOARD_KEY);
-  return st.ensureWorkspace({ kind: "ai", title: tr("AI 助手") }, { activate: options.activate !== false });
+  return st.ensureWorkspace({ kind: "ai", title: tr("AI assistant") }, { activate: options.activate !== false });
 }

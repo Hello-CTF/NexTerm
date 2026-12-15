@@ -7,6 +7,7 @@ import (
 	"github.com/Hello-CTF/NexTerm/internal/account"
 	"github.com/Hello-CTF/NexTerm/internal/fleet/agent"
 	"github.com/Hello-CTF/NexTerm/internal/ipc"
+	"github.com/Hello-CTF/NexTerm/internal/msg"
 	"github.com/Hello-CTF/NexTerm/internal/p2p/grant"
 	"github.com/Hello-CTF/NexTerm/internal/store"
 	"gorm.io/gorm"
@@ -61,7 +62,7 @@ func (s *Service) RegisterP2PDeviceKey(ctx context.Context, deviceID string, pub
 			return agent.P2PKeyResponse{}, err
 		}
 		if row == nil {
-			return agent.P2PKeyResponse{}, ipc.NewError(ipc.CodeNotFound, "设备不存在")
+			return agent.P2PKeyResponse{}, ipc.NewError(ipc.CodeNotFound, msg.T("The device does not exist"))
 		}
 		created = row.PublicKey == encoded
 	}
@@ -104,7 +105,7 @@ func (s *Service) ConfirmP2PDeviceKey(ctx context.Context, identity *account.Ide
 		return dbError(err)
 	}
 	if updated.RowsAffected == 0 {
-		return ipc.NewError(ipc.CodeBadParam, "设备没有与之匹配的待确认直连密钥，请刷新后重试")
+		return ipc.NewError(ipc.CodeBadParam, msg.T("The device has no matching pending direct-connection key; refresh and try again"))
 	}
 	return nil
 }

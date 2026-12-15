@@ -48,29 +48,29 @@ interface ErrorCopy {
 }
 
 const CONNECT_FAILED_COPY: ErrorCopy = {
-  title: t("无法连接预览终端"),
-  detail: t("链接可能无效、已过期或已撤销，也可能是网络异常。请核对链接是否完整后重试。"),
+  title: t("Cannot connect to the preview terminal"),
+  detail: t("The link may be invalid, expired, or revoked, or there may be a network problem. Check that the link is complete and try again."),
   retryable: true,
 };
 
 function errorCopy(failure: PreviewFailure): ErrorCopy {
   switch (failure.code) {
     case "expired":
-      return { title: t("预览链接已过期"), detail: t("请让分享者重新生成链接后再打开。"), retryable: false };
+      return { title: t("The preview link has expired"), detail: t("Ask the sharer to generate the link again before opening it."), retryable: false };
     case "revoked":
-      return { title: t("预览链接已撤销"), detail: t("分享者已停止本次分享，可向其确认是否重新分享。"), retryable: false };
+      return { title: t("The preview link was revoked"), detail: t("The sharer has stopped this share; ask them whether they will share it again."), retryable: false };
     case "not_found":
-      return { title: t("预览链接无效"), detail: t("请核对链接是否完整，或向分享者确认预览状态。"), retryable: false };
+      return { title: t("The preview link is not valid"), detail: t("Check that the link is complete, or ask the sharer about the preview status."), retryable: false };
     case "ended":
-      return { title: t("预览已结束"), detail: t("会话已被分享者关闭或退出。"), retryable: false };
+      return { title: t("The preview has ended"), detail: t("The session was closed or exited by the sharer."), retryable: false };
     case "kicked":
-      return { title: t("你已被移出预览"), detail: t("分享者断开了你的预览连接。"), retryable: false };
+      return { title: t("You were removed from the preview"), detail: t("The sharer disconnected your preview."), retryable: false };
     case "offline":
-      return { title: t("设备暂时不可达"), detail: t("托管该终端的设备当前无法连接，请稍后重试。"), retryable: true };
+      return { title: t("Device temporarily unreachable"), detail: t("The device hosting this terminal can’t be reached right now. Please try again later."), retryable: true };
     default:
       return {
-        title: failure.message || t("预览暂时不可用"),
-        detail: t("请稍后刷新页面重试。"),
+        title: failure.message || t("The preview is temporarily unavailable"),
+        detail: t("Refresh the page and try again later."),
         retryable: false,
       };
   }
@@ -80,7 +80,7 @@ function formatExpiry(expiresAt: number): string | null {
   if (!Number.isFinite(expiresAt) || expiresAt <= 0) return null;
   const date = new Date(expiresAt);
   if (Number.isNaN(date.getTime())) return null;
-  return t("有效期至 {toLocaleString}", { toLocaleString: date.toLocaleString() });
+  return t("Valid until {toLocaleString}", { toLocaleString: date.toLocaleString() });
 }
 
 // ViewerControl is who controls the terminal as this viewer sees it; revoked lasts until until (Unix ms). offline only
@@ -95,20 +95,20 @@ interface ViewerControl {
 const INITIAL_CONTROL: ViewerControl = { state: "owner", fit: false };
 
 function holderName(control: ViewerControl): string {
-  return control.holder ? previewViewerName(control.holder) : t("另一位访客");
+  return control.holder ? previewViewerName(control.holder) : t("Another guest");
 }
 
 function controlBadge(writable: boolean, control: ViewerControl): { text: string; tone: string } {
-  if (!writable) return { text: t("只读"), tone: "bg-sky-900/60 text-sky-300" };
+  if (!writable) return { text: t("Read-only"), tone: "bg-sky-900/60 text-sky-300" };
   switch (control.state) {
     case "guest":
-      return { text: t("你正在控制"), tone: "bg-emerald-900/60 text-emerald-300" };
+      return { text: t("You are in control"), tone: "bg-emerald-900/60 text-emerald-300" };
     case "busy":
-      return { text: t("{name} 控制中", { name: holderName(control) }), tone: "bg-amber-900/60 text-amber-300" };
+      return { text: t("{name} in control", { name: holderName(control) }), tone: "bg-amber-900/60 text-amber-300" };
     case "revoked":
-      return { text: t("分享者已收回控制"), tone: "bg-amber-900/60 text-amber-300" };
+      return { text: t("The sharer took control back"), tone: "bg-amber-900/60 text-amber-300" };
     default:
-      return { text: t("分享者控制中"), tone: "bg-neutral-800 text-neutral-300" };
+      return { text: t("Sharer is in control"), tone: "bg-neutral-800 text-neutral-300" };
   }
 }
 
@@ -116,15 +116,15 @@ function controlBadge(writable: boolean, control: ViewerControl): { text: string
 function replyHint(control: PreviewControl): string | null {
   switch (control.state) {
     case "owner":
-      return t("分享者正在输入，请稍后再试");
+      return t("The sharer is typing; try again in a moment");
     case "busy":
       return control.holder
-        ? t("{name} 正在控制终端，对方停止输入后可接手", { name: previewViewerName(control.holder) })
-        : t("另一位访客正在控制终端，对方停止输入后可接手");
+        ? t("{name} is controlling the terminal; you can take over once they stop typing", { name: previewViewerName(control.holder) })
+        : t("Another guest is controlling the terminal; you can take over once they stop typing");
     case "revoked":
-      return t("分享者已收回控制，稍后可再次输入");
+      return t("The sharer took control back; you can type again shortly");
     case "offline":
-      return control.reason === "too_large" ? t("输入过大，未发送给分享者") : t("分享者的桌面暂时无法接收输入，请稍后再试");
+      return control.reason === "too_large" ? t("The input is too large and was not sent to the sharer") : t("The sharer's desktop cannot take input right now. Try again later");
     default:
       return null;
   }
@@ -154,7 +154,7 @@ export function PublicPreviewApp({ token }: { token: string }) {
   const showReadOnlyHint = useCallback((message: string) => {
     if (readOnlyHintedRef.current) return;
     readOnlyHintedRef.current = true;
-    setReadOnlyHint(message || t("输入未被接受：当前没有控制权"));
+    setReadOnlyHint(message || t("Input not accepted: you do not have control right now"));
     readOnlyHintTimerRef.current = window.setTimeout(() => {
       readOnlyHintTimerRef.current = null;
       setReadOnlyHint(null);
@@ -315,7 +315,7 @@ export function PublicPreviewApp({ token }: { token: string }) {
 
   const handleSelectionCopy = useCallback((text: string, error: unknown | null) => {
     if (copyHintTimerRef.current !== null) window.clearTimeout(copyHintTimerRef.current);
-    setCopyHint(error ? t("复制失败，请长按或右键手动复制") : t("已复制 {length} 个字符", { length: text.length }));
+    setCopyHint(error ? t("Copy failed. Long-press or right-click to copy manually.") : t("Copied {length} characters", { length: text.length }));
     copyHintTimerRef.current = window.setTimeout(() => {
       copyHintTimerRef.current = null;
       setCopyHint(null);
@@ -338,33 +338,33 @@ export function PublicPreviewApp({ token }: { token: string }) {
   const selfId = live ? phase.ready.viewerId : "";
   const banner =
     writable && control.state === "busy"
-      ? t("{name} 正在控制终端，对方停止输入后可接手", { name: holderName(control) })
+      ? t("{name} is controlling the terminal; you can take over once they stop typing", { name: holderName(control) })
       : writable && control.state === "revoked"
-        ? t("分享者已收回控制，稍后可再次输入")
+        ? t("The sharer took control back; you can type again shortly")
         : null;
-  const watchers = viewers.map((viewer) => (viewer.id === selfId ? t("{name}（你）", { name: previewViewerName(viewer) }) : previewViewerName(viewer)));
+  const watchers = viewers.map((viewer) => (viewer.id === selfId ? t("{name} (you)", { name: previewViewerName(viewer) }) : previewViewerName(viewer)));
 
   return (
     <div className="flex h-dvh w-full flex-col overflow-hidden bg-[#101217] text-neutral-200">
       <header className="flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-neutral-800 px-3 py-2">
-        <span className="text-sm font-medium text-neutral-100">{t("NexTerm 预览")}</span>
+        <span className="text-sm font-medium text-neutral-100">{t("NexTerm preview")}</span>
         {badge && (
           <span className={`max-w-full truncate rounded-full px-2 py-0.5 text-xs ${badge.tone}`} data-preview-control={control.state}>
             {badge.text}
           </span>
         )}
         {!writable && live && control.state === "busy" && (
-          <span className="max-w-full truncate text-xs text-neutral-400">{t("{name} 控制中", { name: holderName(control) })}</span>
+          <span className="max-w-full truncate text-xs text-neutral-400">{t("{name} in control", { name: holderName(control) })}</span>
         )}
         {writable && control.state === "guest" && (
           <button
             type="button"
             className="rounded-md border border-neutral-700 px-2 py-0.5 text-xs min-h-8 text-neutral-200 hover:bg-neutral-800"
-            title={control.fit ? t("让终端恢复分享者的窗口大小") : t("让终端改用你的窗口大小，分享者随后按比例显示")}
+            title={control.fit ? t("Return the terminal to the sharer's window size") : t("Size the terminal to your window; the sharer then sees it scaled")}
             data-preview-fit-toggle={control.fit ? "host" : "me"}
             onClick={toggleFit}
           >
-            {control.fit ? t("恢复分享者大小") : t("按我的窗口大小")}
+            {control.fit ? t("Restore sharer's size") : t("Fit to my window")}
           </button>
         )}
         {expiry && <span className="text-xs text-neutral-500">{expiry}</span>}
@@ -372,14 +372,14 @@ export function PublicPreviewApp({ token }: { token: string }) {
           <div className="ml-auto flex min-w-0 flex-wrap items-center gap-2">
             {viewers.length > 0 && (
               <span className="truncate text-xs text-neutral-400" title={watchers.join("\n")} data-preview-presence="">
-                {t("{count} 人在看", { count: viewers.length })}
+                {t("{count} watching", { count: viewers.length })}
               </span>
             )}
             <input
               type="text"
               className="w-28 min-w-0 rounded border border-neutral-700 bg-neutral-900 px-2 py-0.5 text-xs min-h-8 text-neutral-200 placeholder:text-neutral-600"
-              aria-label={t("你的名字")}
-              placeholder={t("你的名字")}
+              aria-label={t("Your name")}
+              placeholder={t("Your name")}
               maxLength={VIEWER_NAME_MAX}
               defaultValue={viewerName}
               key={viewerName}
@@ -412,8 +412,8 @@ export function PublicPreviewApp({ token }: { token: string }) {
             <div className="w-full max-w-sm text-center">
               {phase.kind === "connecting" && (
                 <>
-                  <p className="text-sm text-neutral-400">{t("正在连接预览终端…")}</p>
-                  <p className="mt-2 text-xs text-neutral-600">{t("首次连接可能需要几秒")}</p>
+                  <p className="text-sm text-neutral-400">{t("Connecting to preview terminal…")}</p>
+                  <p className="mt-2 text-xs text-neutral-600">{t("The first connection may take a few seconds")}</p>
                 </>
               )}
               {phase.kind === "error" && (
@@ -426,27 +426,27 @@ export function PublicPreviewApp({ token }: { token: string }) {
                       className="mt-4 rounded-md bg-indigo-600 px-4 py-2 text-sm min-h-10 text-white hover:bg-indigo-500"
                       onClick={retry}
                     >
-                      {t("重新连接")}
+                      {t("Reconnect")}
                     </button>
                   )}
                 </>
               )}
               {phase.kind === "ended" && (
                 <>
-                  <p className="text-base font-medium text-neutral-100">{t("预览已结束")}</p>
-                  <p className="mt-2 text-sm text-neutral-400">{t("会话已被分享者关闭或退出。如需继续查看，请让分享者重新发起预览。")}</p>
+                  <p className="text-base font-medium text-neutral-100">{t("The preview has ended")}</p>
+                  <p className="mt-2 text-sm text-neutral-400">{t("The session was closed or exited by the sharer. To keep watching, ask the sharer to start a new preview.")}</p>
                 </>
               )}
               {phase.kind === "disconnected" && (
                 <>
-                  <p className="text-base font-medium text-neutral-100">{t("连接已断开")}</p>
-                  <p className="mt-2 text-sm text-neutral-400">{t("网络波动导致连接中断，可尝试重新连接。")}</p>
+                  <p className="text-base font-medium text-neutral-100">{t("Disconnected")}</p>
+                  <p className="mt-2 text-sm text-neutral-400">{t("Network fluctuation interrupted the connection. Try reconnecting.")}</p>
                   <button
                     type="button"
                     className="mt-4 rounded-md bg-indigo-600 px-4 py-2 text-sm min-h-10 text-white hover:bg-indigo-500"
                     onClick={retry}
                   >
-                    {t("重新连接")}
+                    {t("Reconnect")}
                   </button>
                 </>
               )}

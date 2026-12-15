@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"github.com/Hello-CTF/NexTerm/internal/ipc"
+	"github.com/Hello-CTF/NexTerm/internal/msg"
 	"golang.org/x/crypto/argon2"
 )
 
@@ -86,7 +87,7 @@ func GenerateUserDEKEnvelopes(password string) (dek []byte, envelopes *UserDEKEn
 
 func WrapUserDEK(password string, dek []byte) (envelope, salt []byte, params string, returnErr error) {
 	if len(dek) != DEKLength {
-		return nil, nil, "", ipc.NewError(ipc.CodeCrypto, "加密错误: 密钥长度不合法")
+		return nil, nil, "", ipc.NewError(ipc.CodeCrypto, msg.T("Encryption error: invalid key length"))
 	}
 	salt = make([]byte, 16)
 	if err := randomBytes(salt); err != nil {
@@ -104,7 +105,7 @@ func WrapUserDEK(password string, dek []byte) (envelope, salt []byte, params str
 	}
 	encoded, err := json.Marshal(kdf)
 	if err != nil {
-		return nil, nil, "", ipc.WrapError(ipc.CodeCrypto, "加密错误: KDF 参数编码失败", err)
+		return nil, nil, "", ipc.WrapError(ipc.CodeCrypto, msg.T("Encryption error: failed to encode KDF parameters"), err)
 	}
 	return append(nonce, ciphertext...), salt, string(encoded), nil
 }
@@ -120,7 +121,7 @@ func UnwrapUserDEK(password string, envelope, salt []byte, params string) ([]byt
 	}
 	defer kek.destroy()
 	if len(envelope) != nonceLength+DEKLength+16 {
-		return nil, ipc.NewError(ipc.CodeDecrypt, "凭据解密失败: 账号加密密钥数据长度不合法")
+		return nil, ipc.NewError(ipc.CodeDecrypt, msg.T("Credential decryption failed: invalid account encryption key data length"))
 	}
 	plaintext, err := open(kek, envelope[:nonceLength], envelope[nonceLength:], userDEKAAD)
 	if err != nil {
@@ -136,10 +137,10 @@ func UnwrapUserDEK(password string, envelope, salt []byte, params string) ([]byt
 
 func WrapUserDEKWithRecovery(recoveryKey string, dek []byte) ([]byte, error) {
 	if len(dek) != DEKLength {
-		return nil, ipc.NewError(ipc.CodeCrypto, "加密错误: 密钥长度不合法")
+		return nil, ipc.NewError(ipc.CodeCrypto, msg.T("Encryption error: invalid key length"))
 	}
 	if NormalizeRecoveryKey(recoveryKey) == "" {
-		return nil, ipc.BadParam(errString("恢复密钥为空"))
+		return nil, ipc.BadParam(errString(msg.T("The recovery key is empty")))
 	}
 	key := recoveryKeyMaterial(recoveryKey)
 	defer clear(key)
@@ -155,10 +156,10 @@ func WrapUserDEKWithRecovery(recoveryKey string, dek []byte) ([]byte, error) {
 
 func UnwrapUserDEKWithRecovery(recoveryKey string, envelope []byte) ([]byte, error) {
 	if NormalizeRecoveryKey(recoveryKey) == "" {
-		return nil, ipc.BadParam(errString("恢复密钥为空"))
+		return nil, ipc.BadParam(errString(msg.T("The recovery key is empty")))
 	}
 	if len(envelope) != nonceLength+DEKLength+16 {
-		return nil, ipc.NewError(ipc.CodeDecrypt, "凭据解密失败: 恢复密钥数据长度不合法")
+		return nil, ipc.NewError(ipc.CodeDecrypt, msg.T("Credential decryption failed: invalid recovery key data length"))
 	}
 	key := recoveryKeyMaterial(recoveryKey)
 	defer clear(key)
@@ -180,7 +181,7 @@ func UnwrapUserDEKWithRecovery(recoveryKey string, envelope []byte) ([]byte, err
 func GenerateRecoveryKey() (string, error) {
 	raw := make([]byte, recoveryKeyBytes)
 	if _, err := rand.Read(raw); err != nil {
-		return "", ipc.WrapError(ipc.CodeCrypto, "加密错误: 恢复密钥生成失败", err)
+		return "", ipc.WrapError(ipc.CodeCrypto, msg.T("Encryption error: failed to generate the recovery key"), err)
 	}
 	return recoveryKeyEncoding.EncodeToString(raw), nil
 }
@@ -218,7 +219,7 @@ func VerifyRecoveryKey(recoveryKey, hash string) bool {
 
 func deriveUserKEK(password string, salt []byte, params UserDEKKDFParams) (*secretKey, error) {
 	if len(salt) < 16 {
-		return nil, ipc.NewError(ipc.CodeCrypto, "加密错误: salt 过短")
+		return nil, ipc.NewError(ipc.CodeCrypto, msg.T("Encryption error: the salt is too short"))
 	}
 	key := &secretKey{}
 	copy(key.bytes[:], argon2.IDKey([]byte(password), salt, params.Time, params.MemoryKiB, uint8(params.Threads), DEKLength))
@@ -228,12 +229,12 @@ func deriveUserKEK(password string, salt []byte, params UserDEKKDFParams) (*secr
 func parseUserDEKKDFParams(raw string) (*UserDEKKDFParams, error) {
 	var params UserDEKKDFParams
 	if err := json.Unmarshal([]byte(raw), &params); err != nil {
-		return nil, ipc.WrapError(ipc.CodeBadParam, "参数错误: KDF 参数不是合法 JSON", err)
+		return nil, ipc.WrapError(ipc.CodeBadParam, msg.T("Argument error: KDF parameters are not valid JSON"), err)
 	}
 	if params.Time == 0 || params.Time > maxKDFTime ||
 		params.MemoryKiB < minKDFMemoryKiB || params.MemoryKiB > maxKDFMemoryKiB ||
 		params.Threads == 0 || params.Threads > maxKDFThreads {
-		return nil, ipc.NewError(ipc.CodeBadParam, "参数错误: KDF 参数越界")
+		return nil, ipc.NewError(ipc.CodeBadParam, msg.T("Argument error: KDF parameters are out of range"))
 	}
 	return &params, nil
 }

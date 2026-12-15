@@ -5,7 +5,6 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"io"
 	"os"
 	"path/filepath"
@@ -16,6 +15,7 @@ import (
 	"github.com/Hello-CTF/NexTerm/internal/account"
 	"github.com/Hello-CTF/NexTerm/internal/ids"
 	"github.com/Hello-CTF/NexTerm/internal/ipc"
+	"github.com/Hello-CTF/NexTerm/internal/msg"
 	"github.com/Hello-CTF/NexTerm/internal/store"
 	"github.com/Hello-CTF/NexTerm/internal/transcriptshare"
 	"gorm.io/gorm"
@@ -45,12 +45,12 @@ const (
 )
 
 var (
-	ErrTranscriptLinkRevoked = ipc.NewError(ipc.CodeForbidden, "分享链接已撤销")
-	ErrTranscriptLinkExpired = ipc.NewError(ipc.CodeForbidden, "分享链接已过期")
+	ErrTranscriptLinkRevoked = ipc.NewError(ipc.CodeForbidden, msg.T("The share link has been revoked"))
+	ErrTranscriptLinkExpired = ipc.NewError(ipc.CodeForbidden, msg.T("The share link has expired"))
 	// ErrTranscriptTooLarge rejects a replay over transcriptshare.MaxEnvelopeBytes.
-	ErrTranscriptTooLarge = ipc.NewError(ipc.CodeBadParam, fmt.Sprintf("回放内容加密后超过 %d MiB 上限，无法分享", transcriptshare.MaxEnvelopeBytes>>20))
+	ErrTranscriptTooLarge = ipc.NewError(ipc.CodeBadParam, msg.Sprintf("The encrypted replay exceeds the %d MiB limit and cannot be shared", transcriptshare.MaxEnvelopeBytes>>20))
 	// ErrTranscriptSharesDisabled means the server has no transcript share directory.
-	ErrTranscriptSharesDisabled = ipc.NewError(ipc.CodeUnsupported, "该服务器未启用终端历史分享")
+	ErrTranscriptSharesDisabled = ipc.NewError(ipc.CodeUnsupported, msg.T("Terminal history sharing is not enabled on this server"))
 )
 
 // WithTranscriptStore enables transcript share links, keeping their ciphertext under dir.
@@ -117,7 +117,7 @@ func (s *Service) CreateTranscriptLink(ctx context.Context, identity *account.Id
 	}
 	label = strings.TrimSpace(label)
 	if !utf8.ValidString(label) || utf8.RuneCountInString(label) > maxTranscriptLabelRunes {
-		return nil, "", ipc.BadParam(fmt.Errorf("分享标签不能超过 %d 个字符", maxTranscriptLabelRunes))
+		return nil, "", ipc.BadParam(msg.Errorf("The share label cannot exceed %d characters", maxTranscriptLabelRunes))
 	}
 	ttl, err := normalizeTTL(ttl, defaultTranscriptLinkTTL)
 	if err != nil {
@@ -157,11 +157,11 @@ func (s *Service) CreateTranscriptLink(ctx context.Context, identity *account.Id
 // that is not a transcript share envelope, and one over the size cap.
 func (s *Service) storeTranscriptFile(id string, body io.Reader) (int64, error) {
 	if err := os.MkdirAll(s.transcriptDir, 0o700); err != nil {
-		return 0, ipc.WrapError(ipc.CodeInternal, "无法保存分享内容", err)
+		return 0, ipc.WrapError(ipc.CodeInternal, msg.T("Could not save the shared content"), err)
 	}
 	file, err := os.CreateTemp(s.transcriptDir, transcriptUploadPrefix+"*")
 	if err != nil {
-		return 0, ipc.WrapError(ipc.CodeInternal, "无法保存分享内容", err)
+		return 0, ipc.WrapError(ipc.CodeInternal, msg.T("Could not save the shared content"), err)
 	}
 	temporary := file.Name()
 	keep := false
@@ -175,29 +175,29 @@ func (s *Service) storeTranscriptFile(id string, body io.Reader) (int64, error) 
 	read, err := io.ReadFull(body, head)
 	if err != nil || !bytes.Equal(head[:4], []byte("NXRS")) || head[4] != transcriptshare.Version {
 		if read == 0 && errors.Is(err, io.EOF) {
-			return 0, ipc.BadParam(errors.New("分享内容为空"))
+			return 0, ipc.BadParam(msg.New("The shared content is empty"))
 		}
-		return 0, ipc.BadParam(errors.New("分享内容格式不正确"))
+		return 0, ipc.BadParam(msg.New("The shared content has an invalid format"))
 	}
 	if _, err := file.Write(head); err != nil {
-		return 0, ipc.WrapError(ipc.CodeInternal, "无法保存分享内容", err)
+		return 0, ipc.WrapError(ipc.CodeInternal, msg.T("Could not save the shared content"), err)
 	}
 	copied, err := io.Copy(file, io.LimitReader(body, transcriptshare.MaxEnvelopeBytes-int64(len(head))+1))
 	size := int64(len(head)) + copied
 	if err != nil {
-		return 0, ipc.WrapError(ipc.CodeBadParam, "分享内容上传中断", err)
+		return 0, ipc.WrapError(ipc.CodeBadParam, msg.T("The shared content upload was interrupted"), err)
 	}
 	if size > transcriptshare.MaxEnvelopeBytes {
 		return 0, ErrTranscriptTooLarge
 	}
 	if err := file.Sync(); err != nil {
-		return 0, ipc.WrapError(ipc.CodeInternal, "无法保存分享内容", err)
+		return 0, ipc.WrapError(ipc.CodeInternal, msg.T("Could not save the shared content"), err)
 	}
 	if err := file.Close(); err != nil {
-		return 0, ipc.WrapError(ipc.CodeInternal, "无法保存分享内容", err)
+		return 0, ipc.WrapError(ipc.CodeInternal, msg.T("Could not save the shared content"), err)
 	}
 	if err := os.Rename(temporary, s.transcriptPath(id)); err != nil {
-		return 0, ipc.WrapError(ipc.CodeInternal, "无法保存分享内容", err)
+		return 0, ipc.WrapError(ipc.CodeInternal, msg.T("Could not save the shared content"), err)
 	}
 	keep = true
 	return size, nil
@@ -206,7 +206,7 @@ func (s *Service) storeTranscriptFile(id string, body io.Reader) (int64, error) 
 func (s *Service) writeTranscriptAudit(ctx context.Context, tx *gorm.DB, kind string, payload transcriptAuditPayload) error {
 	encoded, err := json.Marshal(payload)
 	if err != nil {
-		return ipc.WrapError(ipc.CodeInternal, "数据编码失败: "+err.Error(), err)
+		return ipc.WrapError(ipc.CodeInternal, msg.T("Data encoding failed: ")+err.Error(), err)
 	}
 	row := store.AuditRow{TS: s.now(), Source: auditSourceSharing, Kind: kind, PayloadJSON: string(encoded), OwnerID: ipc.OwnerID(ctx)}
 	if err := store.QueryOn(s.db, tx, s.q.AuditRow.WithContext(ctx)).Create(&row); err != nil {
@@ -238,7 +238,7 @@ func (s *Service) RevokeTranscriptLink(ctx context.Context, identity *account.Id
 	links := s.q.ShareTranscriptLink
 	row, err := links.WithContext(ctx).Where(links.ID.Eq(linkID)).First()
 	if errors.Is(err, gorm.ErrRecordNotFound) {
-		return ipc.NewError(ipc.CodeNotFound, "分享链接不存在")
+		return ipc.NewError(ipc.CodeNotFound, msg.T("The share link does not exist"))
 	}
 	if err != nil {
 		return dbError(err)
@@ -255,14 +255,14 @@ func (s *Service) RevokeTranscriptLink(ctx context.Context, identity *account.Id
 	}
 	if row.OwnerID != identity.UserID {
 		// A link of another account is reported like a missing one.
-		return ipc.NewError(ipc.CodeNotFound, "分享链接不存在")
+		return ipc.NewError(ipc.CodeNotFound, msg.T("The share link does not exist"))
 	}
 	if _, err := links.WithContext(ctx).Where(links.ID.Eq(linkID), links.RevokedAt.IsNull()).UpdateColumns(map[string]any{"revoked_at": s.now()}); err != nil {
 		return dbError(err)
 	}
 	if s.TranscriptSharesEnabled() {
 		if err := os.Remove(s.transcriptPath(linkID)); err != nil && !errors.Is(err, os.ErrNotExist) {
-			return ipc.WrapError(ipc.CodeInternal, "无法删除分享内容", err)
+			return ipc.WrapError(ipc.CodeInternal, msg.T("Could not delete the shared content"), err)
 		}
 	}
 	return nil
@@ -311,12 +311,12 @@ func (s *Service) OpenTranscriptReplay(ctx context.Context, token string) (*Tran
 		return deny("content_missing", ErrTranscriptLinkExpired)
 	}
 	if err != nil {
-		return nil, ipc.WrapError(ipc.CodeInternal, "无法读取分享内容", err)
+		return nil, ipc.WrapError(ipc.CodeInternal, msg.T("Could not read the shared content"), err)
 	}
 	info, err := file.Stat()
 	if err != nil {
 		_ = file.Close()
-		return nil, ipc.WrapError(ipc.CodeInternal, "无法读取分享内容", err)
+		return nil, ipc.WrapError(ipc.CodeInternal, msg.T("Could not read the shared content"), err)
 	}
 	if _, err := links.WithContext(ctx).Where(links.ID.Eq(row.ID)).UpdateColumns(map[string]any{"last_accessed_at": s.now()}); err != nil {
 		_ = file.Close()

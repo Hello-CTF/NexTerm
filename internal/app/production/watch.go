@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"log/slog"
 	"sync"
 	"time"
@@ -12,6 +11,7 @@ import (
 	"github.com/Hello-CTF/NexTerm/internal/ai/agent"
 	"github.com/Hello-CTF/NexTerm/internal/ai/watches"
 	"github.com/Hello-CTF/NexTerm/internal/ipc"
+	"github.com/Hello-CTF/NexTerm/internal/msg"
 	"github.com/Hello-CTF/NexTerm/internal/session"
 	"github.com/Hello-CTF/NexTerm/internal/store"
 	"github.com/Hello-CTF/NexTerm/internal/store/model"
@@ -79,7 +79,7 @@ func (s *watchService) executorFor(ctx context.Context, owner string) (*watches.
 	s.mu.Lock()
 	if s.closed {
 		s.mu.Unlock()
-		return nil, errors.New("watch service 已关闭")
+		return nil, msg.New("The watch service is closed")
 	}
 	if executor, ok := s.executors[owner]; ok {
 		s.mu.Unlock()
@@ -147,10 +147,10 @@ func (s *watchService) needsAttach(ctx context.Context, executor *watches.Execut
 func (s *watchService) ensureAttached(ctx context.Context, executor *watches.Executor, targetID string) error {
 	state, ok := s.sessions.WatchStreamState(ctx, targetID)
 	if !ok {
-		return ipc.NewError(ipc.CodeNotFound, "watch 目标不存在")
+		return ipc.NewError(ipc.CodeNotFound, msg.T("The watch target does not exist"))
 	}
 	if !state.EpisodeOK {
-		return ipc.NewError(ipc.CodeUnsupported, "watch 目标身份不可验证")
+		return ipc.NewError(ipc.CodeUnsupported, msg.T("The watch target identity cannot be verified"))
 	}
 	identity := state.WatchIdentity()
 	needed, fence, err := s.needsAttach(ctx, executor, targetID, identity)
@@ -385,10 +385,10 @@ func mapWatchSourceError(err error) error {
 		return &watches.TerminalError{Err: err}
 	}
 	if errors.Is(err, session.ErrWatchEpisodeUnevidenced) {
-		return ipc.NewError(ipc.CodeUnsupported, "watch 目标身份不可验证")
+		return ipc.NewError(ipc.CodeUnsupported, msg.T("The watch target identity cannot be verified"))
 	}
 	if errors.Is(err, session.ErrUnsupported) {
-		return ipc.NewError(ipc.CodeUnsupported, "watch 目标终端不支持序列跟踪")
+		return ipc.NewError(ipc.CodeUnsupported, msg.T("The watch target terminal does not support sequence tracking"))
 	}
 	return err
 }
@@ -428,7 +428,7 @@ type WatchTargetSummary struct {
 func watchSummaryFromRow(row model.AgentWatchRow) (WatchSummary, error) {
 	var condition watches.Condition
 	if err := json.Unmarshal([]byte(row.ConditionJSON), &condition); err != nil {
-		return WatchSummary{}, fmt.Errorf("%w: watch %s 条件损坏", watches.ErrEventCorrupt, row.ID)
+		return WatchSummary{}, msg.Errorf("%w: watch %s condition is corrupted", watches.ErrEventCorrupt, row.ID)
 	}
 	return WatchSummary{
 		ID: row.ID, TargetID: row.TargetID, Name: row.Name,

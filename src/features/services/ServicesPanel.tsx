@@ -104,10 +104,10 @@ export function ServicesPanel({
   const bulkActionValue = bulkActions.includes(bulkAction) ? bulkAction : "restart";
   const windowsSelected = bulkActions === WINDOWS_ROW_ACTIONS;
 
-  const selectionError = selectedIds.length === 0 ? t("请至少选择一个已连接的 SSH 或受管设备会话") : null;
+  const selectionError = selectedIds.length === 0 ? t("Choose at least one connected SSH or managed device session") : null;
 
   return (
-    <section className="flex min-h-0 flex-1 flex-col" aria-label={t("systemd 与 Windows 服务管理")} data-testid="services-panel">
+    <section className="flex min-h-0 flex-1 flex-col" aria-label={t("systemd and Windows service management")} data-testid="services-panel">
       <div className="flex max-h-[52%] min-h-[220px] flex-col gap-3 overflow-y-auto border-b border-neutral-800/70 px-3 py-3">
         <TargetSetPicker
           targets={targets}
@@ -119,17 +119,17 @@ export function ServicesPanel({
           disabled={operation.running}
           maxTargets={MAX_TARGETS}
           metadataError={metadataError}
-          legend={t("服务管理目标")}
-          searchAriaLabel={t("搜索服务管理目标")}
+          legend={t("Service management targets")}
+          searchAriaLabel={t("Search service management targets")}
         />
         <div className="flex flex-wrap items-end gap-2">
           <label className="flex min-w-52 flex-1 flex-col gap-1 text-[11px] text-neutral-500">
-            {windowsSelected ? t("跨目标服务名") : t("跨目标 unit")}
+            {windowsSelected ? t("Service name across targets") : t("Units across targets")}
             <input
               className="nx-input font-mono text-xs"
               value={unitName}
               disabled={operation.running}
-              aria-label={t("批量服务 unit")}
+              aria-label={t("Bulk service units")}
               placeholder={windowsSelected ? "Spooler" : "nginx.service"}
               onChange={(event) => {
                 setUnitName(event.target.value);
@@ -138,8 +138,8 @@ export function ServicesPanel({
             />
           </label>
           <div className="flex flex-col gap-1 text-[11px] text-neutral-500">
-            {t("操作")}
-            <Select className="w-28" value={bulkActionValue} disabled={operation.running} ariaLabel={t("批量服务操作")} onChange={(value) => {
+            {t("Actions")}
+            <Select className="w-28" value={bulkActionValue} disabled={operation.running} ariaLabel={t("Bulk service actions")} onChange={(value) => {
               setBulkAction(value);
               operation.clearProduction();
             }} options={bulkActions.map((action) => ({ value: action, label: SERVICE_ACTION_LABELS[action] ?? action }))} />
@@ -149,7 +149,7 @@ export function ServicesPanel({
               setSudo(event.target.checked);
               operation.clearProduction();
             }} />
-            {t("需要权限时使用 sudo -n")}
+            {t("Use sudo -n when permission is needed")}
           </label>
           <span className="nx-spacer" />
           <button type="button" className="nx-btn" disabled={operation.running || targets.length === 0} onClick={() => {
@@ -159,14 +159,14 @@ export function ServicesPanel({
             }
             load();
           }}>
-            <IconRefresh size={13} />{t("加载服务")}
+            <IconRefresh size={13} />{t("Load services")}
           </button>
           <button type="button" className="nx-btn nx-btn-primary" disabled={operation.running || targets.length === 0 || !unitName.trim()} onClick={() => runAction(bulkActionValue, unitName, selectedIds)}>
-            <IconPlay size={13} />{t("应用到已选目标")}
+            <IconPlay size={13} />{t("Apply to selected targets")}
           </button>
         </div>
         <div className="text-[11px] leading-relaxed text-neutral-500">
-          {t("sudo 仅非交互执行；需要密码或不可用时会显示在对应主机结果中。status 与 journal 为只读，写操作受批量执行的生产环境保护。Windows 主机通过 PowerShell 管理，不使用 sudo；Windows 与 Linux 主机需分开操作。")}
+          {t("sudo runs non-interactively only; if a password is required or sudo is unavailable, it is shown in that host's result. status and journal are read-only, and write operations are covered by batch run production safety. Windows hosts are managed through PowerShell without sudo; operate on Windows and Linux hosts separately.")}
         </div>
         {selectionError && <div className="text-[11px] text-amber-300" role="status">{selectionError}</div>}
       </div>
@@ -177,12 +177,12 @@ export function ServicesPanel({
       {!journal && listBatch && (
         <div className="flex flex-wrap items-center gap-2 border-b border-neutral-800/70 px-3 py-2">
           <IconServer size={13} className="text-neutral-500" />
-          <input className="nx-input nx-input-sm w-full sm:w-64" value={filter} placeholder={t("过滤 unit / 服务名 / 描述 / 状态")} aria-label={t("过滤服务")} onChange={(event) => setFilter(event.target.value)} />
-          <Select className="w-32" value={stateFilter} ariaLabel={t("服务状态过滤")} onChange={(value) => setStateFilter(value as ServiceStateFilter)} options={[
-            { value: "all", label: t("全部状态") }, { value: "running", label: t("运行中") }, { value: "failed", label: t("失败") },
-            { value: "inactive", label: t("未运行") }, { value: "other", label: t("其他") },
+          <input className="nx-input nx-input-sm w-full sm:w-64" value={filter} placeholder={t("Filter unit / service name / description / status")} aria-label={t("Filter services")} onChange={(event) => setFilter(event.target.value)} />
+          <Select className="w-32" value={stateFilter} ariaLabel={t("Service status filter")} onChange={(value) => setStateFilter(value as ServiceStateFilter)} options={[
+            { value: "all", label: t("All statuses") }, { value: "running", label: t("Running") }, { value: "failed", label: t("Failed") },
+            { value: "inactive", label: t("Not running") }, { value: "other", label: t("Other") },
           ]} />
-          <span className="nx-hint">{t("批次 {batchId}", { batchId: listBatch.batchId })}</span>
+          <span className="nx-hint">{t("Batch {batchId}", { batchId: listBatch.batchId })}</span>
         </div>
       )}
 
@@ -196,7 +196,7 @@ export function ServicesPanel({
       ) : (
         <div className="min-h-0 flex-1 overflow-auto">
           {!listBatch ? (
-            <div className="px-3 py-8 text-center text-[11px] text-neutral-500">{t("选择主机并加载 systemd services 或 Windows 服务；未使用 systemd 的 Linux 主机将标记为「不支持」。")}</div>
+            <div className="px-3 py-8 text-center text-[11px] text-neutral-500">{t("Choose hosts and load systemd services or Windows services. Linux hosts that do not use systemd are marked \"Not supported\".")}</div>
           ) : listBatch.hosts.map((host) => {
             const windows = isWindowsHost(host);
             const units = filterServiceUnits(host.units, filter, stateFilter, windows);
@@ -205,31 +205,31 @@ export function ServicesPanel({
               <article key={host.result.sessionId} className="border-b border-neutral-800/70 px-3 py-3" data-session-id={host.result.sessionId}>
                 <div className="mb-2 flex flex-wrap items-center gap-2 text-[11px]">
                   <h3 className="font-medium text-neutral-200">{hostName}</h3>
-                  {host.systemd === "unsupported" ? <span className="nx-badge nx-badge-amber">{t("不支持：主机无 systemd")}</span> : (
-                    <span className={host.result.status === "success" ? "text-green-300" : "text-red-300"}>{host.result.status === "success" ? (windows ? t("{length} 个 Windows 服务", { length: host.units.length }) : t("{length} 个服务单元", { length: host.units.length })) : t("加载失败")}</span>
+                  {host.systemd === "unsupported" ? <span className="nx-badge nx-badge-amber">{t("Not supported: the host has no systemd")}</span> : (
+                    <span className={host.result.status === "success" ? "text-green-300" : "text-red-300"}>{host.result.status === "success" ? (windows ? t("{length} Windows services", { length: host.units.length }) : t("{length} service units", { length: host.units.length })) : t("Failed to load")}</span>
                   )}
-                  {host.result.truncated && <span className="nx-badge nx-badge-amber">{t("输出截断，列表可能不完整")}</span>}
+                  {host.result.truncated && <span className="nx-badge nx-badge-amber">{t("Output truncated; the list may be incomplete")}</span>}
                   <span className="nx-hint">{host.result.sessionId}</span>
                 </div>
                 {host.result.status !== "success" && (
                   <div role="alert" className="mb-2 whitespace-pre-wrap break-all text-[11px] text-red-300">{serviceResultMessage(host)}</div>
                 )}
                 {host.result.status === "success" && units.length === 0 && (
-                  <div className="py-2 text-[11px] text-neutral-500">{t("没有匹配当前过滤条件的 service unit。")}</div>
+                  <div className="py-2 text-[11px] text-neutral-500">{t("No service units match the current filter.")}</div>
                 )}
                 {units.length > 0 && (
                   windows ? (
                     <div className="nx-cards-wrap overflow-x-auto">
                       <table className="nx-table nx-table-cards nx-table-fixed min-w-[1120px]" data-platform="windows">
-                        <thead><tr><th className="w-1/5">{t("服务名")}</th><th className="w-24">{t("状态")}</th><th className="w-28">{t("启动类型")}</th><th className="w-16">PID</th><th>{t("显示名称")}</th><th className="w-[560px]">{t("操作")}</th></tr></thead>
+                        <thead><tr><th className="w-1/5">{t("Service name")}</th><th className="w-24">{t("Status")}</th><th className="w-28">{t("Startup type")}</th><th className="w-16">PID</th><th>{t("Display name")}</th><th className="w-[560px]">{t("Actions")}</th></tr></thead>
                         <tbody>
                           {units.map((unit) => (
                             <tr key={unit.name} data-unit={unit.name}>
                               <td data-label="" className="truncate font-mono text-neutral-200" title={unit.name}>{unit.name}</td>
-                              <td data-label={t("状态")} className={windowsStateTone(unit.active)}>{windowsStateLabel(unit.active)}</td>
-                              <td data-label={t("启动类型")}>{windowsStartModeLabel(unit.startMode)}</td>
+                              <td data-label={t("Status")} className={windowsStateTone(unit.active)}>{windowsStateLabel(unit.active)}</td>
+                              <td data-label={t("Startup type")}>{windowsStartModeLabel(unit.startMode)}</td>
                               <td data-label="PID">{unit.pid ? unit.pid : ""}</td>
-                              <td data-label={t("显示名称")} className="truncate text-neutral-400" title={unit.description}>{unit.description}</td>
+                              <td data-label={t("Display name")} className="truncate text-neutral-400" title={unit.description}>{unit.description}</td>
                               <td data-label="">
                                 <div className="flex flex-nowrap gap-1 @max-[640px]:flex-wrap">
                                   {WINDOWS_ROW_ACTIONS.map((action) => (
@@ -245,13 +245,13 @@ export function ServicesPanel({
                   ) : (
                   <div className="nx-cards-wrap overflow-x-auto">
                     <table className="nx-table nx-table-cards nx-table-fixed min-w-[1120px]">
-                      <thead><tr><th className="w-1/4">Unit</th><th className="w-20">LOAD</th><th className="w-20">ACTIVE</th><th className="w-24">SUB</th><th>{t("描述")}</th><th className="w-[490px]">{t("操作")}</th></tr></thead>
+                      <thead><tr><th className="w-1/4">Unit</th><th className="w-20">LOAD</th><th className="w-20">ACTIVE</th><th className="w-24">SUB</th><th>{t("Description")}</th><th className="w-[490px]">{t("Actions")}</th></tr></thead>
                       <tbody>
                         {units.map((unit) => (
                           <tr key={unit.name} data-unit={unit.name}>
                             <td data-label="" className="truncate font-mono text-neutral-200" title={unit.name}>{unit.name}</td>
                             <td data-label="LOAD">{unit.load}</td><td data-label="ACTIVE" className={unit.active === "failed" ? "text-red-300" : unit.active === "active" ? "text-green-300" : "text-neutral-400"}>{unit.active}</td><td data-label="SUB">{unit.sub}</td>
-                            <td data-label={t("描述")} className="truncate text-neutral-400" title={unit.description}>{unit.description}</td>
+                            <td data-label={t("Description")} className="truncate text-neutral-400" title={unit.description}>{unit.description}</td>
                             <td data-label="">
                               <div className="flex flex-nowrap gap-1 @max-[640px]:flex-wrap">
                                 {SYSTEMD_ROW_ACTIONS.map((action) => (
@@ -270,7 +270,7 @@ export function ServicesPanel({
               </article>
             );
           })}
-          {actionBatch && <ServiceOperationResults batch={actionBatch} title={t("服务操作逐目标结果")} />}
+          {actionBatch && <ServiceOperationResults batch={actionBatch} title={t("Per-target service action results")} />}
         </div>
       )}
     </section>

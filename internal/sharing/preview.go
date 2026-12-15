@@ -9,6 +9,7 @@ import (
 	"github.com/Hello-CTF/NexTerm/internal/account"
 	"github.com/Hello-CTF/NexTerm/internal/ids"
 	"github.com/Hello-CTF/NexTerm/internal/ipc"
+	"github.com/Hello-CTF/NexTerm/internal/msg"
 	"github.com/Hello-CTF/NexTerm/internal/store"
 	"gorm.io/gorm"
 )
@@ -23,9 +24,9 @@ const (
 // Denial-reason sentinels for preview links: the subscribe channel maps termination reasons to deliverable error codes from these,
 // without matching message text.
 var (
-	ErrPreviewInvalid = ipc.NewError(ipc.CodeForbidden, "分享链接无效")
-	ErrPreviewRevoked = ipc.NewError(ipc.CodeForbidden, "分享链接已撤销")
-	ErrPreviewExpired = ipc.NewError(ipc.CodeForbidden, "分享链接已过期")
+	ErrPreviewInvalid = ipc.NewError(ipc.CodeForbidden, msg.T("The share link is invalid"))
+	ErrPreviewRevoked = ipc.NewError(ipc.CodeForbidden, msg.T("The share link has been revoked"))
+	ErrPreviewExpired = ipc.NewError(ipc.CodeForbidden, msg.T("The share link has expired"))
 )
 
 // PreviewLink is a remote preview link: it binds one terminal
@@ -81,14 +82,14 @@ func (s *Service) CreatePreviewLink(ctx context.Context, identity *account.Ident
 // to the terminal again when a viewer arrives after a restart.
 func (s *Service) CreateDevicePreviewLink(ctx context.Context, identity *account.Identity, deviceID, durableID string, write bool, ttl time.Duration) (*PreviewLink, string, error) {
 	if deviceID == "" {
-		return nil, "", ipc.BadParam(errors.New("设备 ID 不能为空"))
+		return nil, "", ipc.BadParam(msg.New("Device ID is required"))
 	}
 	return s.createPreviewLink(ctx, identity, deviceID, durableID, write, ttl)
 }
 
 func (s *Service) createPreviewLink(ctx context.Context, identity *account.Identity, deviceID, sessionID string, write bool, ttl time.Duration) (*PreviewLink, string, error) {
 	if sessionID == "" {
-		return nil, "", ipc.BadParam(errors.New("会话 ID 不能为空"))
+		return nil, "", ipc.BadParam(msg.New("The session ID cannot be empty"))
 	}
 	ttl, err := normalizeTTL(ttl, defaultLinkTTL)
 	if err != nil {
@@ -133,7 +134,7 @@ func (s *Service) createPreviewLink(ctx context.Context, identity *account.Ident
 func (s *Service) writeAuditTx(ctx context.Context, tx *gorm.DB, kind string, payload auditPayload) error {
 	encoded, err := json.Marshal(payload)
 	if err != nil {
-		return ipc.WrapError(ipc.CodeInternal, "数据编码失败: "+err.Error(), err)
+		return ipc.WrapError(ipc.CodeInternal, msg.T("Data encoding failed: ")+err.Error(), err)
 	}
 	row := store.AuditRow{TS: s.now(), Source: auditSourceSharing, Kind: kind, PayloadJSON: string(encoded), OwnerID: ipc.OwnerID(ctx)}
 	if err := store.QueryOn(s.db, tx, s.q.AuditRow.WithContext(ctx)).Create(&row); err != nil {
@@ -238,7 +239,7 @@ func (s *Service) RevalidatePreviewInput(ctx context.Context, grant *PreviewGran
 	refreshed, reason, err := s.revalidatePreview(ctx, grant)
 	if err == nil && !refreshed.Permission.AllowsWrite() {
 		reason = "read_only"
-		err = ipc.NewError(ipc.CodeForbidden, "分享链接为只读")
+		err = ipc.NewError(ipc.CodeForbidden, msg.T("The share link is read-only"))
 	}
 	payload := auditPayload{Action: "input", Requester: "", Outcome: "deny", Reason: reason}
 	if grant != nil {
@@ -278,7 +279,7 @@ func (s *Service) RevokePreviewLink(ctx context.Context, identity *account.Ident
 	sharePreviewLink := s.q.SharePreviewLink
 	row, err := sharePreviewLink.WithContext(ctx).Where(sharePreviewLink.ID.Eq(linkID)).First()
 	if errors.Is(err, gorm.ErrRecordNotFound) {
-		return ipc.NewError(ipc.CodeNotFound, "分享链接不存在")
+		return ipc.NewError(ipc.CodeNotFound, msg.T("The share link does not exist"))
 	}
 	if err != nil {
 		return dbError(err)
@@ -287,7 +288,7 @@ func (s *Service) RevokePreviewLink(ctx context.Context, identity *account.Ident
 	var decision error
 	if row.OwnerID != identity.UserID {
 		outcome, reason = "deny", "not_owner"
-		decision = ipc.NewError(ipc.CodeForbidden, "分享链接不属于该用户")
+		decision = ipc.NewError(ipc.CodeForbidden, msg.T("The share link does not belong to this user"))
 	}
 	if auditErr := s.audit(ctx, auditKindPreviewRevoke, auditPayload{
 		Action: "revoke", ShareID: linkID, SessionID: row.SessionID,

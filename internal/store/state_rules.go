@@ -12,6 +12,7 @@ import (
 
 	"github.com/Hello-CTF/NexTerm/internal/ids"
 	"github.com/Hello-CTF/NexTerm/internal/ipc"
+	"github.com/Hello-CTF/NexTerm/internal/msg"
 	"github.com/Hello-CTF/NexTerm/internal/store/model"
 	"github.com/Hello-CTF/NexTerm/internal/terminal/staterule"
 	"gorm.io/gorm"
@@ -63,8 +64,8 @@ func StateRuleFromRow(row StateRuleRow) staterule.Rule {
 
 // stateRuleFieldMessages names a rule field for users.
 var stateRuleFieldMessages = map[string]string{
-	"id": "ID", "region": "区域", "lines": "行数", "pattern": "匹配模式",
-	"state": "目标状态", "keys": "按键序列", "rules": "规则数量",
+	"id": "ID", "region": msg.T("Region"), "lines": msg.T("Line count"), "pattern": msg.T("Match pattern"),
+	"state": msg.T("Target status"), "keys": msg.T("Key sequence"), "rules": msg.T("Rule count"),
 }
 
 // stateRuleError turns a validation error into a visible parameter error.
@@ -77,9 +78,9 @@ func stateRuleError(prefix string, err error) error {
 			field = typed.Field
 		}
 		if errors.Is(err, staterule.ErrLimit) {
-			return badParam(fmt.Errorf("%s%s超出上限 %d: %v", prefix, field, typed.Limit, typed.Err))
+			return badParam(msg.Errorf("%s%s exceeds the limit of %d: %v", prefix, field, typed.Limit, typed.Err))
 		}
-		return badParam(fmt.Errorf("%s%s无效: %v", prefix, field, typed.Err))
+		return badParam(msg.Errorf("%s%s is invalid: %v", prefix, field, typed.Err))
 	}
 	return badParam(fmt.Errorf("%s%v", prefix, err))
 }
@@ -89,17 +90,17 @@ func normalizeStateRuleInput(input StateRuleInput, prefix string) (StateRuleInpu
 	input.Name = strings.TrimSpace(input.Name)
 	input.AssetID = strings.TrimSpace(input.AssetID)
 	if utf8.RuneCountInString(input.Name) > MaxStateRuleNameRunes {
-		return StateRuleInput{}, badParam(fmt.Errorf("%s名称不能超过 %d 个字符", prefix, MaxStateRuleNameRunes))
+		return StateRuleInput{}, badParam(msg.Errorf("%s name cannot exceed %d characters", prefix, MaxStateRuleNameRunes))
 	}
 	switch input.Scope {
 	case StateRuleScopeGlobal:
 		input.AssetID = ""
 	case StateRuleScopeHost:
 		if input.AssetID == "" {
-			return StateRuleInput{}, badParam(fmt.Errorf("%s主机范围的规则需要选择主机", prefix))
+			return StateRuleInput{}, badParam(msg.Errorf("%s rules scoped to hosts require a host to be selected", prefix))
 		}
 	default:
-		return StateRuleInput{}, badParam(fmt.Errorf("%s范围无效: %q", prefix, input.Scope))
+		return StateRuleInput{}, badParam(msg.Errorf("%s scope is invalid: %q", prefix, input.Scope))
 	}
 	rule := staterule.Normalize(staterule.Rule{
 		ID: input.ID, Region: input.Region, Lines: int(input.Lines),
@@ -198,7 +199,7 @@ func (s *Store) StateRuleSave(ctx context.Context, input StateRuleInput) (StateR
 				Where(ownerConditions(ctx, rule.TableName())...).
 				First()
 			if isNoRows(err) {
-				return notFound("状态规则")
+				return notFound(msg.T("Status rules"))
 			}
 			if err != nil {
 				return err
@@ -276,13 +277,13 @@ func (s *Store) stateRuleAssetAvailable(ctx context.Context, tx *gorm.DB, input 
 		Where(ownerConditions(ctx, asset.TableName())...).
 		First()
 	if isNoRows(err) {
-		return badParam(fmt.Errorf("%s规则的主机不存在或不属于当前用户", prefix))
+		return badParam(msg.Errorf("The host of the %s rule does not exist or does not belong to the current user", prefix))
 	}
 	if err != nil {
 		return err
 	}
 	if row.DeletedAt != nil {
-		return badParam(fmt.Errorf("%s规则的主机已删除", prefix))
+		return badParam(msg.Errorf("The host of the %s rule has been deleted", prefix))
 	}
 	return nil
 }
@@ -323,14 +324,14 @@ func (s *Store) checkStateRuleLimits(ctx context.Context, tx *gorm.DB, changes [
 		merged = append(merged, value)
 	}
 	if len(merged) > staterule.MaxRules {
-		return badParam(fmt.Errorf("状态规则最多 %d 条", staterule.MaxRules))
+		return badParam(msg.Errorf("At most %d status rules are allowed", staterule.MaxRules))
 	}
 	if _, err := staterule.NewSet(merged); err != nil {
 		var typed *staterule.Error
 		if errors.As(err, &typed) && typed.Field == "rules" {
-			return badParam(fmt.Errorf("状态规则的匹配模式总体过于复杂（上限 %d）", typed.Limit))
+			return badParam(msg.Errorf("The match patterns of the status rules are too complex overall (limit %d)", typed.Limit))
 		}
-		return stateRuleError("已保存的规则: ", err)
+		return stateRuleError(msg.T("Saved rules: "), err)
 	}
 	return nil
 }
@@ -341,7 +342,7 @@ func (s *Store) checkStateRuleLimits(ctx context.Context, tx *gorm.DB, changes [
 // the change.
 func (s *Store) StateRuleReorder(ctx context.Context, order []string) ([]StateRuleRow, error) {
 	if len(order) > staterule.MaxRules {
-		return nil, badParam(fmt.Errorf("状态规则最多 %d 条", staterule.MaxRules))
+		return nil, badParam(msg.Errorf("At most %d status rules are allowed", staterule.MaxRules))
 	}
 	wanted := make(map[string]int, len(order))
 	for i, id := range order {
@@ -350,7 +351,7 @@ func (s *Store) StateRuleReorder(ctx context.Context, order []string) ([]StateRu
 			return nil, err
 		}
 		if _, dup := wanted[id]; dup {
-			return nil, badParam(fmt.Errorf("规则 %s 重复出现", id))
+			return nil, badParam(msg.Errorf("Rule %s appears more than once", id))
 		}
 		wanted[id] = i
 	}
@@ -367,13 +368,13 @@ func (s *Store) StateRuleReorder(ctx context.Context, order []string) ([]StateRu
 				return err
 			}
 			if len(rows) != len(wanted) {
-				return badParam(errors.New("规则列表已变化，请刷新后重试"))
+				return badParam(msg.New("The rule list has changed. Refresh and try again."))
 			}
 			moved := make([]*StateRuleRow, 0, len(rows))
 			for _, row := range rows {
 				i, ok := wanted[row.ID]
 				if !ok {
-					return badParam(errors.New("规则列表已变化，请刷新后重试"))
+					return badParam(msg.New("The rule list has changed. Refresh and try again."))
 				}
 				if row.Position != int64(i+1) {
 					moved = append(moved, row)
@@ -420,7 +421,7 @@ func (s *Store) StateRuleDelete(ctx context.Context, id string) error {
 			return err
 		}
 		if result.RowsAffected == 0 {
-			return notFound("状态规则")
+			return notFound(msg.T("Status rules"))
 		}
 		// The tombstone lets the deletion reach the owner's other devices.
 		return s.recordSyncTombstoneNow(ctx, tx, id, SyncTombstoneKindStateRule)
@@ -440,21 +441,21 @@ func (s *Store) StateRuleDelete(ctx context.Context, id string) error {
 // export updates the copy instead of adding another.
 func (s *Store) StateRuleImport(ctx context.Context, inputs []StateRuleInput) (StateRuleImportResult, error) {
 	if len(inputs) > staterule.MaxRules {
-		return StateRuleImportResult{}, badParam(fmt.Errorf("一次最多导入 %d 条状态规则", staterule.MaxRules))
+		return StateRuleImportResult{}, badParam(msg.Errorf("You can import at most %d status rules at a time", staterule.MaxRules))
 	}
 	now := ids.NowMS()
 	normalized := make([]StateRuleInput, len(inputs))
 	seen := make(map[string]struct{}, len(inputs))
 	for i, input := range inputs {
-		prefix := fmt.Sprintf("第 %d 条规则: ", i+1)
+		prefix := msg.Sprintf("Rule #%d: ", i+1)
 		input.ID = strings.TrimSpace(input.ID)
 		if input.ID == "" {
 			input.ID = ids.New()
 		} else if !ids.Valid(input.ID) {
-			return StateRuleImportResult{}, badParam(fmt.Errorf("%sID 格式不正确", prefix))
+			return StateRuleImportResult{}, badParam(msg.Errorf("%s ID has an invalid format", prefix))
 		}
 		if _, dup := seen[input.ID]; dup {
-			return StateRuleImportResult{}, badParam(fmt.Errorf("%sID 重复", prefix))
+			return StateRuleImportResult{}, badParam(msg.Errorf("%s ID is duplicated", prefix))
 		}
 		seen[input.ID] = struct{}{}
 		if input.UpdatedAt <= 0 || input.UpdatedAt > now {
@@ -489,7 +490,7 @@ func (s *Store) StateRuleImport(ctx context.Context, inputs []StateRuleInput) (S
 				return row, err
 			}
 			for i, input := range normalized {
-				if err := s.stateRuleAssetAvailable(ctx, tx, input, fmt.Sprintf("第 %d 条规则: ", i+1)); err != nil {
+				if err := s.stateRuleAssetAvailable(ctx, tx, input, msg.Sprintf("Rule #%d: ", i+1)); err != nil {
 					return err
 				}
 				existing, err := owned(input.ID)

@@ -3,13 +3,13 @@ package production
 import (
 	"context"
 	"errors"
-	"fmt"
 	"io"
 	"time"
 
 	"github.com/Hello-CTF/NexTerm/internal/atomicfile"
 	fslocal "github.com/Hello-CTF/NexTerm/internal/fs/local"
 	"github.com/Hello-CTF/NexTerm/internal/ipc"
+	"github.com/Hello-CTF/NexTerm/internal/msg"
 	"github.com/Hello-CTF/NexTerm/internal/store"
 	"github.com/Hello-CTF/NexTerm/internal/termtext"
 	"github.com/Hello-CTF/NexTerm/internal/transport/base"
@@ -53,7 +53,7 @@ func (s *terminalCommandService) exportTranscriptText(ctx context.Context, input
 		return transcriptExportTextResult{}, err
 	}
 	if row.ContentOmitted {
-		return transcriptExportTextResult{}, ipc.BadParam(errors.New("该录像只同步了元数据，没有可导出的内容"))
+		return transcriptExportTextResult{}, ipc.BadParam(msg.New("This recording only synced its metadata and has no content to export"))
 	}
 	path, maxBytes, release, err := resolveStagedWriteTarget(ctx, s.stagedBlobs, input.Path)
 	if err != nil {
@@ -92,12 +92,12 @@ func viewerLocation(timeZone string, utcOffsetMinutes *int) (*time.Location, err
 	if utcOffsetMinutes != nil {
 		offset := *utcOffsetMinutes
 		if offset < -maxUTCOffsetMinutes || offset > maxUTCOffsetMinutes {
-			return nil, ipc.BadParam(errors.New("时区偏移超出范围"))
+			return nil, ipc.BadParam(msg.New("Time zone offset is out of range"))
 		}
 		return termtext.FixedOffset(offset), nil
 	}
 	if timeZone != "" {
-		return nil, ipc.BadParam(fmt.Errorf("无法识别时区：%s", truncateForError(timeZone)))
+		return nil, ipc.BadParam(msg.Errorf("Unrecognized time zone: %s", truncateForError(timeZone)))
 	}
 	return time.Local, nil
 }

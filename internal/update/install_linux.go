@@ -7,13 +7,13 @@ import (
 	"compress/gzip"
 	"context"
 	"errors"
-	"fmt"
 	"io"
 	"os"
 	"path/filepath"
 	"strconv"
 	"strings"
 
+	"github.com/Hello-CTF/NexTerm/internal/msg"
 	"github.com/ulikunitz/xz"
 )
 
@@ -28,11 +28,11 @@ func (m *Manager) installBlocker() string {
 		return ""
 	}
 	if debPackageOwns(dpkgInfoDir, m.ExePath) {
-		return "NexTerm 由系统软件包（deb）安装，应用内更新会绕过软件包管理器；请下载新版 .deb 安装包，用系统软件包管理器安装"
+		return msg.T("NexTerm was installed from a system package (deb), and an in-app update would bypass the package manager. Download the new .deb package and install it with the system package manager")
 	}
 	directory := filepath.Dir(m.ExePath)
 	if err := directoryWritable(directory); err != nil {
-		return fmt.Sprintf("安装目录 %s 不可写，无法在应用内更新；请下载新版 .deb 安装包，用系统软件包管理器安装", directory)
+		return msg.Sprintf("The installation directory %s is not writable, so the app cannot update itself. Download the new .deb package and install it with the system package manager", directory)
 	}
 	return ""
 }
@@ -96,22 +96,22 @@ func extractDebPayload(ctx context.Context, file *os.File, name, executable stri
 	case "data.tar.xz":
 		reader, err := xz.NewReader(source)
 		if err != nil {
-			return userErrorf(UserErrorIO, "解压 %s 失败: %w", name, err)
+			return userErrorf(UserErrorIO, msg.T("Failed to extract %s: %w"), name, err)
 		}
 		payload = reader
 	default:
 		reader, err := gzip.NewReader(source)
 		if err != nil {
-			return userErrorf(UserErrorIO, "解压 %s 失败: %w", name, err)
+			return userErrorf(UserErrorIO, msg.T("Failed to extract %s: %w"), name, err)
 		}
 		defer reader.Close()
 		payload = reader
 	}
 	if err := installLinuxPayload(ctx, tar.NewReader(payload), executable); err != nil {
 		if errors.Is(err, errPayloadMissingExecutable) {
-			return userErrorf(UserErrorIO, "%s 中没有 nexterm-desktop", name)
+			return userErrorf(UserErrorIO, msg.T("%s does not contain nexterm-desktop"), name)
 		}
-		return userErrorf(UserErrorIO, "安装更新文件失败: %w", err)
+		return userErrorf(UserErrorIO, msg.T("Failed to install the update file: %w"), err)
 	}
 	return nil
 }
@@ -125,22 +125,22 @@ func debDataTar(file *os.File) (io.Reader, string, error) {
 	}
 	header := make([]byte, 8)
 	if _, err := io.ReadFull(file, header); err != nil || string(header) != "!<arch>\n" {
-		return nil, "", userErrorf(UserErrorIO, "不是合法的 deb 包")
+		return nil, "", userErrorf(UserErrorIO, "%s", msg.T("Not a valid deb package"))
 	}
 	for {
 		member := make([]byte, 60)
 		if _, err := io.ReadFull(file, member); err == io.EOF {
 			break
 		} else if err != nil {
-			return nil, "", userErrorf(UserErrorIO, "读取 deb 成员头失败: %w", err)
+			return nil, "", userErrorf(UserErrorIO, msg.T("Failed to read the deb member header: %w"), err)
 		}
 		if string(member[58:60]) != "`\n" {
-			return nil, "", userErrorf(UserErrorIO, "deb 成员头损坏")
+			return nil, "", userErrorf(UserErrorIO, "%s", msg.T("The deb member header is corrupted"))
 		}
 		name := strings.TrimRight(string(member[0:16]), " ")
 		size, err := strconv.Atoi(strings.TrimSpace(string(member[48:58])))
 		if err != nil || size < 0 {
-			return nil, "", userErrorf(UserErrorIO, "deb 成员大小非法: %q", string(member[48:58]))
+			return nil, "", userErrorf(UserErrorIO, msg.T("Invalid deb member size: %q"), string(member[48:58]))
 		}
 		if name == "data.tar.xz/" || name == "data.tar.gz/" {
 			return io.LimitReader(file, int64(size)), strings.TrimSuffix(name, "/"), nil
@@ -149,5 +149,5 @@ func debDataTar(file *os.File) (io.Reader, string, error) {
 			return nil, "", err
 		}
 	}
-	return nil, "", userErrorf(UserErrorIO, "deb 包中没有 data.tar.xz 或 data.tar.gz")
+	return nil, "", userErrorf(UserErrorIO, "%s", msg.T("The deb package has no data.tar.xz or data.tar.gz"))
 }

@@ -10,6 +10,7 @@ import (
 
 	"github.com/Hello-CTF/NexTerm/internal/ai/hitl"
 	"github.com/Hello-CTF/NexTerm/internal/ipc"
+	"github.com/Hello-CTF/NexTerm/internal/msg"
 	"github.com/Hello-CTF/NexTerm/internal/store"
 )
 
@@ -98,13 +99,13 @@ func (s *journalStream) send(ctx, deliveryParent context.Context, event Event, b
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.closed {
-		return errors.New("AI 事件流已关闭")
+		return msg.New("AI event stream is closed")
 	}
 	if s.flushContext == nil {
 		// Keep the run's owner scope after the request or job is canceled.
 		s.flushContext = context.WithoutCancel(ctx)
 	} else if ipc.OwnerID(ctx) != ipc.OwnerID(s.flushContext) {
-		return errors.New("AI 事件流账号上下文不一致")
+		return msg.New("AI event stream account context is inconsistent")
 	}
 	if journalBatchable(event.Type) {
 		s.bufferLocked(event)
@@ -220,7 +221,7 @@ func (s *journalStream) flushLocked(ctx context.Context) error {
 				s.retryDelay = min(2*s.retryDelay, journalRetryMax)
 			}
 			if !s.flushWarned {
-				slog.Warn("AI 事件日志写入失败", "job", s.runID, "error", err)
+				slog.Warn("Failed to write the AI event log", "job", s.runID, "error", err)
 				s.flushWarned = true
 			}
 			s.scheduleFlushLocked()

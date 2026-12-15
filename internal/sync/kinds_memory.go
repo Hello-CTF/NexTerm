@@ -8,6 +8,7 @@ import (
 
 	"github.com/Hello-CTF/NexTerm/internal/ai/memory"
 	"github.com/Hello-CTF/NexTerm/internal/ai/owner"
+	"github.com/Hello-CTF/NexTerm/internal/msg"
 )
 
 // memoryObject is one AI memory entry. Content is redacted with the
@@ -81,28 +82,28 @@ func (e *Engine) collectMemoryObjects(ctx context.Context, c *localCollection) e
 func (e *Engine) applyMemoryObject(ctx context.Context, plaintext []byte, report *SyncReport) (bool, bool) {
 	var payload memoryObject
 	if err := unmarshalObject(plaintext, &payload); err != nil {
-		report.warnf("AI 记忆数据已损坏：%v", err)
+		report.warnf(msg.T("AI memory data is corrupted: %v"), err)
 		return false, false
 	}
 	entries, scope, err := e.memoryScope(ctx)
 	if err != nil {
-		report.warnf("AI 记忆 %s 无法应用：%v", payload.ID, err)
+		report.warnf(msg.T("AI memory %s cannot be applied: %v"), payload.ID, err)
 		return false, false
 	}
-	if deleted, ok := e.tombstoneWins(ctx, payload.ID, payload.UpdatedAt, report, " AI 记忆"); !ok || deleted {
+	if deleted, ok := e.tombstoneWins(ctx, payload.ID, payload.UpdatedAt, report, msg.T(" AI memory")); !ok || deleted {
 		return false, false
 	}
 	local, err := entries.Get(ctx, scope, payload.ID)
 	exists := err == nil
 	if err != nil && !errors.Is(err, memory.ErrNotFound) {
-		report.warnf("无法检查 AI 记忆 %s: %v", payload.ID, err)
+		report.warnf(msg.T("Unable to check AI memory %s: %v"), payload.ID, err)
 		return false, false
 	}
 	var expected *memory.Entry
 	if exists {
 		localPayload, err := marshalObject(memoryPayload(local))
 		if err != nil {
-			report.warnf("AI 记忆 %s 本机数据编码失败：%v", payload.ID, err)
+			report.warnf(msg.T("Failed to encode local data for AI memory %s: %v"), payload.ID, err)
 			return false, false
 		}
 		if bytes.Equal(plaintext, localPayload) {
@@ -120,13 +121,13 @@ func (e *Engine) applyMemoryObject(ctx context.Context, plaintext []byte, report
 	switch {
 	case err == nil:
 		if err := e.clearTombstone(ctx, payload.ID); err != nil {
-			report.warnf("AI 记忆 %s 的删除标记清除失败：%v", payload.ID, err)
+			report.warnf(msg.T("Failed to clear the deletion marker for AI memory %s: %v"), payload.ID, err)
 		}
 		return true, false
 	case errors.Is(err, memory.ErrSyncConflict):
 		report.markUnresolvedRef(payload.ID)
 	default:
-		report.warnf("AI 记忆 %s 应用失败: %v", payload.ID, err)
+		report.warnf(msg.T("Failed to apply AI memory %s: %v"), payload.ID, err)
 	}
 	return false, false
 }
@@ -134,19 +135,19 @@ func (e *Engine) applyMemoryObject(ctx context.Context, plaintext []byte, report
 func (e *Engine) applyMemoryTombstone(ctx context.Context, objectID string, deletedAt int64, report *SyncReport) (bool, bool) {
 	entries, scope, err := e.memoryScope(ctx)
 	if err != nil {
-		report.warnf("应用 AI 记忆 %s 的删除标记失败：%v", objectID, err)
+		report.warnf(msg.T("Failed to apply the deletion marker for AI memory %s: %v"), objectID, err)
 		return false, false
 	}
 	removed, err := entries.DeleteSynced(ctx, scope, objectID, deletedAt)
 	if err != nil {
-		report.warnf("应用 AI 记忆 %s 的删除标记失败：%v", objectID, err)
+		report.warnf(msg.T("Failed to apply the deletion marker for AI memory %s: %v"), objectID, err)
 		return false, false
 	}
 	if !removed {
 		return false, false
 	}
 	if err := e.syncTombstonePut(ctx, objectID, KindMemory, deletedAt); err != nil {
-		report.warnf("AI 记忆 %s 的删除标记记录失败：%v", objectID, err)
+		report.warnf(msg.T("Failed to record the deletion marker for AI memory %s: %v"), objectID, err)
 		return false, false
 	}
 	return true, false

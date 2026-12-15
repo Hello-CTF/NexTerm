@@ -5,6 +5,7 @@ import (
 
 	"github.com/Hello-CTF/NexTerm/internal/ids"
 	"github.com/Hello-CTF/NexTerm/internal/ipc"
+	"github.com/Hello-CTF/NexTerm/internal/msg"
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
 )
@@ -54,7 +55,7 @@ func (s *Store) SnippetGet(ctx context.Context, id string) (SnippetRow, error) {
 		Where(ownerConditions(ctx, snippet.TableName())...).
 		First()
 	if isNoRows(err) {
-		return SnippetRow{}, notFound("片段")
+		return SnippetRow{}, notFound(msg.T("Snippets"))
 	}
 	if err != nil {
 		return SnippetRow{}, dbError(err)

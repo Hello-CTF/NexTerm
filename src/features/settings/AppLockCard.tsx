@@ -37,13 +37,13 @@ export function AppLockCard() {
     const trimmed = draft.trim();
     const minutes = Number(trimmed);
     if (trimmed === "" || !Number.isInteger(minutes) || minutes < 0 || minutes > MAX_APP_LOCK_IDLE_MINUTES) {
-      pushToast("error", t("时长须为 0 至 1440 的整数分钟（0 为不自动锁定）"));
+      pushToast("error", t("Enter a whole number of minutes from 0 to 1440 (0 turns auto-lock off)"));
       return;
     }
     setAppLockIdleMinutes(minutes);
     pushToast(
       "success",
-      minutes === 0 ? t("已关闭闲置自动锁定 NexTerm") : t("闲置 {minutes} 分钟后自动锁定 NexTerm", { minutes }),
+      minutes === 0 ? t("Idle auto-lock for NexTerm turned off") : t("NexTerm locks after {minutes} idle minutes", { minutes }),
     );
   };
 
@@ -51,18 +51,18 @@ export function AppLockCard() {
     <section id="settings-app-lock" className="nx-card scroll-mt-12">
       <div className="mb-1 flex flex-wrap items-center gap-x-2 gap-y-1.5">
         <IconLock size={15} className="text-neutral-400" />
-        <span className="nx-card-title">{t("锁定 NexTerm")}</span>
+        <span className="nx-card-title">{t("Lock NexTerm")}</span>
       </div>
       <p className="nx-hint mt-1">
         {WEB
-          ? t("锁定后界面隐藏、不接收输入，终端与传输继续运行；输入账号密码解锁。锁定期间的系统通知只显示“NexTerm 已锁定”和条数。")
-          : t("锁定后界面隐藏、不接收输入，终端与传输继续运行；输入凭据库保护密码解锁（移动端可用生物识别）。锁定期间的系统通知只显示“NexTerm 已锁定”和条数。")}
+          ? t("When locked, the UI is hidden and ignores input while terminals and transfers keep running. Unlock with your account password. System notifications while locked show only \"NexTerm is locked\" and a count.")
+          : t("When locked, the UI is hidden and ignores input while terminals and transfers keep running. Unlock with the credential vault protection password (biometrics on mobile). System notifications while locked show only \"NexTerm is locked\" and a count.")}
       </p>
       {!available && (
         <p className="nx-hint mt-1.5 text-amber-300" data-setting="app-lock-unavailable">
           {WEB
-            ? t("需要登录服务端账号后才能锁定。")
-            : t("需先在上方「凭据保护」设置保护密码。")}
+            ? t("Sign in to a server account before locking.")
+            : t("Set a protection password under \"Credential protection\" above first.")}
         </p>
       )}
       <div className="mt-3 flex flex-wrap items-center gap-2">
@@ -72,21 +72,21 @@ export function AppLockCard() {
           disabled={!available}
           onClick={() => void requestAppLock()}
         >
-          {t("立即锁定")}
+          {t("Lock now")}
         </button>
         <span className="nx-hint">
-          {binding ? t("快捷键 {binding}", { binding: formatBinding(binding) }) : t("未绑定快捷键，可在「快捷键」中设置")}
+          {binding ? t("Shortcut {binding}", { binding: formatBinding(binding) }) : t("No shortcut assigned; set one under Shortcuts")}
         </span>
       </div>
       <div className="mt-3 border-t border-neutral-800/60 pt-3">
         <div className="flex flex-wrap items-center gap-2">
           <span className="text-[12.5px] text-neutral-200" data-setting="app-lock-idle">
-            {t("闲置自动锁定 NexTerm")}
+            {t("Idle auto-lock for NexTerm")}
           </span>
           <input
             type="number"
             className="nx-input nx-input-sm w-[96px]"
-            aria-label={t("闲置自动锁定 NexTerm 的分钟数")}
+            aria-label={t("Minutes of inactivity before NexTerm locks")}
             min={0}
             max={MAX_APP_LOCK_IDLE_MINUTES}
             step={1}
@@ -99,19 +99,19 @@ export function AppLockCard() {
               }
             }}
           />
-          <span className="nx-hint">{t("分钟，0 为不自动锁定")}</span>
+          <span className="nx-hint">{t("minutes; 0 disables auto-lock")}</span>
           <button
             type="button"
             className="nx-btn nx-btn-outline nx-btn-sm"
             disabled={unchanged}
-            title={unchanged ? t("尚无改动") : undefined}
+            title={unchanged ? t("No changes yet") : undefined}
             onClick={save}
           >
-            {t("保存")}
+            {t("Save")}
           </button>
         </div>
         <p className="nx-hint mt-1.5">
-          {t("本机设置，不随账号同步。无键盘、鼠标或触摸操作超过该时长后自动锁定；终端输出不算操作。")}
+          {t("Setting for this device only, not synced with the account. Locks after this long without keyboard, mouse, or touch input; terminal output does not count as input.")}
         </p>
       </div>
     </section>

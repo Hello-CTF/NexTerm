@@ -333,7 +333,7 @@ type ControlEvent struct {
 }
 
 // PreviewViewer is one anonymous preview-link viewer of a tab. ID is the server-assigned viewer ID, Name the display
-// name it chose (sanitized, untrusted; "" until it sets one, shown as "访客 <Ordinal>"), Ordinal numbers the tab's
+// name it chose (sanitized, untrusted; "" until it sets one, shown as "Guest <Ordinal>"), Ordinal numbers the tab's
 // viewers in join order, and Controlling marks the guest holding input control.
 type PreviewViewer struct {
 	ID          string `json:"id"`

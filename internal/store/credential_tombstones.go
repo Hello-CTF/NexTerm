@@ -4,6 +4,7 @@ import (
 	"context"
 
 	"github.com/Hello-CTF/NexTerm/internal/ipc"
+	"github.com/Hello-CTF/NexTerm/internal/msg"
 	"github.com/Hello-CTF/NexTerm/internal/store/model"
 	"gorm.io/gorm/clause"
 )
@@ -30,7 +31,7 @@ func (s *Store) CredentialTombstoneGet(ctx context.Context, id string) (Credenti
 		Where(ownerConditions(ctx, tombstone.TableName())...).
 		First()
 	if isNoRows(err) {
-		return CredentialTombstone{}, notFound("凭据墓碑")
+		return CredentialTombstone{}, notFound(msg.T("Credential tombstones"))
 	}
 	if err != nil {
 		return CredentialTombstone{}, dbError(err)

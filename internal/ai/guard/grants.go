@@ -2,7 +2,6 @@ package guard
 
 import (
 	"context"
-	"errors"
 	"slices"
 	"strings"
 	"sync"
@@ -11,6 +10,7 @@ import (
 	"github.com/Hello-CTF/NexTerm/internal/ai/owner"
 	"github.com/Hello-CTF/NexTerm/internal/ids"
 	"github.com/Hello-CTF/NexTerm/internal/ipc"
+	"github.com/Hello-CTF/NexTerm/internal/msg"
 )
 
 const DeviceGrantsSettingKey = "ai.device_grants"
@@ -18,9 +18,9 @@ const DeviceGrantsSettingKey = "ai.device_grants"
 // Sentinel validation errors for grant mutations; IPC layers classify them
 // with errors.Is instead of matching error text.
 var (
-	ErrGrantKindsRequired  = errors.New("设备授权至少需要一个种类")
-	ErrInvalidGrantKind    = errors.New("设备授权种类仅支持 terminal_write/session_exec/db_query")
-	ErrGrantDeviceRequired = errors.New("设备授权缺少设备 ID")
+	ErrGrantKindsRequired  = msg.New("A device authorization requires at least one kind")
+	ErrInvalidGrantKind    = msg.New("The device authorization kind must be terminal_write, session_exec, or db_query")
+	ErrGrantDeviceRequired = msg.New("The device authorization is missing the device ID")
 )
 
 func DeviceGrantsSettingKeyForUser(ctx context.Context) string {
@@ -260,7 +260,7 @@ func (g *Grants) Grant(ctx context.Context, deviceID string, kinds []GrantKind) 
 		return DeviceGrant{}, ErrGrantDeviceRequired
 	}
 	if len(kinds) == 0 {
-		return DeviceGrant{}, errors.New("设备授权至少需要一个种类")
+		return DeviceGrant{}, msg.New("A device authorization requires at least one kind")
 	}
 	if err := g.authorizeMutation(ctx); err != nil {
 		return DeviceGrant{}, err
@@ -600,15 +600,15 @@ func (g *Grants) EvaluateResource(ctx context.Context, config Config, ruling Rul
 	}
 	if ruleOK {
 		g.emitAudit(ctx, GrantAuditEvent{Action: "use_rule", DeviceID: deviceID, Operation: action, RunID: runID, RuleID: rule.ID, RulePath: rule.Path})
-		reason := "路径规则授权"
+		reason := msg.T("Path rule authorization")
 		if !RuleActionNeedsPath(rule.Action) {
-			reason = "授权规则"
+			reason = msg.T("Authorization rules")
 		}
 		return Decision{Action: ActionAllow, Ruling: ruling, Reason: reason, Authorization: &AuthorizationBinding{Kind: "rule", DeviceID: deviceID, RuleID: rule.ID, Generation: rule.generation}}
 	}
 	if grantCovers {
 		g.emitAudit(ctx, GrantAuditEvent{Action: "use", DeviceID: deviceID, Kinds: grant.Kinds, Operation: operation, RunID: runID})
-		return Decision{Action: ActionAllow, Ruling: ruling, Reason: "设备长期授权", Authorization: &AuthorizationBinding{Kind: "grant", DeviceID: deviceID, Generation: grant.generation}}
+		return Decision{Action: ActionAllow, Ruling: ruling, Reason: msg.T("Long-term device authorization"), Authorization: &AuthorizationBinding{Kind: "grant", DeviceID: deviceID, Generation: grant.generation}}
 	}
 	return DecideResource(config, ruling, memory, resource)
 }
@@ -623,7 +623,7 @@ func (g *Grants) RevalidateAuthorization(ctx context.Context, binding *Authoriza
 		return nil
 	}
 	if binding.Generation == "" {
-		return errors.New("自动授权缺少代际绑定，请重新评估")
+		return msg.New("The automatic authorization has no generation binding. Evaluate again.")
 	}
 	if err := g.authorizeTarget(ctx, binding.DeviceID); err != nil {
 		return err
@@ -660,7 +660,7 @@ func (g *Grants) RevalidateAuthorization(ctx context.Context, binding *Authoriza
 		}
 		g.mu.RUnlock()
 		if !valid {
-			return errors.New("自动授权已撤销或变化，请重新评估")
+			return msg.New("The automatic authorization was revoked or changed. Evaluate again.")
 		}
 		return nil
 	}

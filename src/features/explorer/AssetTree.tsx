@@ -164,16 +164,16 @@ function watchAssetIdentityWidth(nodes: Element[], measure: () => void): () => v
 const KIND_LABEL: Record<string, string> = {
   ssh: "SSH",
   telnet: "Telnet",
-  local: tr("本机终端"),
+  local: tr("Local terminal"),
   winrm: "WinRM",
   rdp: "RDP",
   vnc: "VNC",
   mysql: "MySQL / MariaDB",
   postgres: "PostgreSQL",
   redis: "Redis",
-  docker: tr("Docker 主机"),
-  "docker-context": tr("Docker context（仅记录，不可连接）"),
-  kubernetes: tr("Kubernetes（仅记录，不可连接）"),
+  docker: tr("Docker host"),
+  "docker-context": tr("Docker context (record only, cannot connect)"),
+  kubernetes: tr("Kubernetes (record only, cannot connect)"),
 };
 
 
@@ -187,13 +187,13 @@ const ASSET_FIELD_IDLE_VALIDATION_MS = 500;
 
 function validateAssetHost(value: string): string | null {
   const h = value.trim();
-  if (!h) return tr("请填写主机");
-  if (/\s/.test(h)) return tr("主机不能包含空格");
+  if (!h) return tr("Enter a host");
+  if (/\s/.test(h)) return tr("The host cannot contain spaces");
   return null;
 }
 
 function validateAssetPort(port: number): string | null {
-  if (!Number.isInteger(port) || port < 1 || port > 65535) return tr("端口需在 1-65535 之间");
+  if (!Number.isInteger(port) || port < 1 || port > 65535) return tr("The port must be between 1 and 65535");
   return null;
 }
 
@@ -220,7 +220,7 @@ function parseEnvText(text: string): { ok: true; env: Record<string, string> } |
     if (!line) continue;
     const match = ENV_LINE_PATTERN.exec(line);
     if (!match) {
-      return { ok: false, error: tr("环境变量第 {value} 行不是有效的 KEY=VALUE：{line}", { value: index + 1, line }) };
+      return { ok: false, error: tr("Line {value} of the environment variables is not a valid KEY=VALUE: {line}", { value: index + 1, line }) };
     }
     env[match[1]] = match[2];
   }
@@ -243,8 +243,8 @@ const SKELETON_ROW_WIDTHS = ["w-3/5", "w-2/5", "w-1/2", "w-3/5", "w-2/5"];
 
 function AssetTreeSkeleton() {
   return (
-    <div role="status" aria-label={tr("正在加载资产")}>
-      <span className="nx-sr-only">{tr("正在加载资产…")}</span>
+    <div role="status" aria-label={tr("Loading assets")}>
+      <span className="nx-sr-only">{tr("Loading assets…")}</span>
       <div aria-hidden="true">
         {SKELETON_ROW_WIDTHS.map((width, i) => (
           <div key={i} className="nx-row cursor-default">
@@ -412,7 +412,7 @@ export function AssetTree() {
   const deviceTree = useDeviceTree((device) =>
     deviceGroupIdsRef.current.has(device.id) ? [{
       kind: "item",
-      label: tr("移出分组"),
+      label: tr("Remove from group"),
       icon: <IconFolder size={13} />,
       onSelect: () => void moveAsset(deviceAssetId(device.id), null),
     }] : [],
@@ -641,29 +641,29 @@ export function AssetTree() {
       if (!created) return;
       void qc.invalidateQueries({ queryKey: ["assets"] });
       void qc.invalidateQueries({ queryKey: ["asset-search"] });
-      pushToast("success", tr("已克隆为「{name}」", { name: created.name }));
+      pushToast("success", tr("Cloned as \"{name}\"", { name: created.name }));
     } catch (e) {
-      pushToast("error", tr("无法克隆资产：{value}", { value: describeError(e) }));
+      pushToast("error", tr("Cannot clone asset: {value}", { value: describeError(e) }));
     }
   };
 
   const onHide = (a: Asset) => {
     hide(a.id);
-    pushToast("info", tr("已隐藏「{name}」。可在「视图」菜单中选择「显示已隐藏的资产」恢复", { name: a.name }));
+    pushToast("info", tr("Hid \"{name}\". Choose \"Show hidden assets\" in the View menu to restore it", { name: a.name }));
   };
 
   const onUnhide = (a: Asset) => {
     unhide(a.id);
-    pushToast("info", tr("已取消隐藏「{name}」", { name: a.name }));
+    pushToast("info", tr("Unhide canceled for \"{name}\"", { name: a.name }));
   };
 
   const onCopySshCommand = async (a: Asset) => {
     const command = formatSshCommand(a);
     try {
       await copyText(command);
-      pushToast("success", tr("已复制 SSH 命令：{command}", { command }));
+      pushToast("success", tr("Copied SSH command: {command}", { command }));
     } catch (e) {
-      pushToast("error", tr("无法复制：{value}", { value: describeError(e) }));
+      pushToast("error", tr("Cannot copy: {value}", { value: describeError(e) }));
     }
   };
 
@@ -671,7 +671,7 @@ export function AssetTree() {
     const host = a.host?.trim();
     if (!host) return;
     const epoch = useUi.getState().accountEpoch;
-    const username = (await promptText(tr("使用其他用户名连接「{name}」", { name: a.name }), a.username ?? ""))?.trim();
+    const username = (await promptText(tr("Connect to \"{name}\" with a different username", { name: a.name }), a.username ?? ""))?.trim();
     if (!username || useUi.getState().accountEpoch !== epoch) return;
     void connectQuickTarget({ host, port: a.port ?? 22, username });
   };
@@ -712,11 +712,11 @@ export function AssetTree() {
       void qc.invalidateQueries({ queryKey: ["assets"] });
       void qc.invalidateQueries({ queryKey: ["asset-search"] });
       void qc.invalidateQueries({ queryKey: ["credentials"] });
-      pushToast("info", tr("已删除资产「{name}」", { name: a.name }));
+      pushToast("info", tr("Deleted asset \"{name}\"", { name: a.name }));
     } catch (e) {
       if (stale()) return;
       const detail = closedWorkspaceCount > 0
-        ? tr("{value}。已关闭的工作区可在资产列表中重新打开", { value: describeError(e) })
+        ? tr("{value}. Closed workspaces can be reopened from the asset list", { value: describeError(e) })
         : describeError(e);
       setAssetError({ id: a.id, message: detail, mode });
     }
@@ -725,7 +725,7 @@ export function AssetTree() {
   // Groups that use this asset as their default jump host: deleting it makes their members' connections fail.
   const jumpGroupNotice = (a: Asset) => {
     const names = (groups.data ?? []).filter((group) => group.defaultJumpAssetId === a.id).map((group) => `「${group.name}」`);
-    return names.length === 0 ? "" : tr("\n\n分组 {join} 把它设为默认跳板机；删除后这些分组内的资产会连接失败，需要在分组的连接默认值中重新选择。", { join: names.join("、") });
+    return names.length === 0 ? "" : tr("\n\nGroups {join} use it as their default jump host. After it is deleted, the assets in those groups will fail to connect, and you will need to select a new one in the groups' connection defaults.", { join: names.join("、") });
   };
   const onDelete = async (a: Asset) => {
     const epoch = useUi.getState().accountEpoch;
@@ -735,17 +735,17 @@ export function AssetTree() {
       s.assetId === a.id && s.status !== "disconnected" && s.status !== "failed",
     );
     if (workspaces.length > 0 || liveSessions.length > 0) {
-      const workspaceNotice = workspaces.length > 0 ? tr("有 {length} 个工作区正在使用此资产。", { length: workspaces.length }) : "";
-      const sessionNotice = liveSessions.length > 0 ? tr("有 {length} 个后台会话正在使用此资产。", { length: liveSessions.length }) : "";
+      const workspaceNotice = workspaces.length > 0 ? tr("{length} workspaces are using this asset.", { length: workspaces.length }) : "";
+      const sessionNotice = liveSessions.length > 0 ? tr("{length} background sessions are using this asset.", { length: liveSessions.length }) : "";
       const action = await askChoice(
-        tr("删除资产「{name}」？\n\n{workspaceNotice}{sessionNotice}资产会从列表移除；凭据库里的凭据会保留，已有的终端历史仍可查看。{value}", { name: a.name, workspaceNotice, sessionNotice, value: jumpGroupNotice(a) }),
+        tr("Delete asset \"{name}\"?\n\n{workspaceNotice}{sessionNotice}The asset is removed from the list; credentials in the credential vault are kept, and existing terminal history can still be viewed. {value}", { name: a.name, workspaceNotice, sessionNotice, value: jumpGroupNotice(a) }),
         {
-          title: tr("删除资产"),
+          title: tr("Delete asset"),
           level: "warning",
           choices: [
-            { key: "keep", label: workspaces.length > 0 ? tr("保留工作区并删除资产") : tr("保留会话并删除资产"), hint: tr("工作区会提示资产已删除，仍可查看或关闭。"), primary: true },
-            ...(liveSessions.length > 0 ? [{ key: "disconnect", label: tr("断开会话并删除资产"), hint: tr("断开会话并停止端口转发，工作区保留。"), danger: true }] : []),
-            ...(workspaces.length > 0 ? [{ key: "close", label: tr("关闭工作区并删除资产"), hint: tr("先关闭相关工作区再删除；中途取消则不会删除。"), danger: true }] : []),
+            { key: "keep", label: workspaces.length > 0 ? tr("Keep workspaces and delete asset") : tr("Keep sessions and delete asset"), hint: tr("The workspace will show that the asset was deleted; you can still view or close it."), primary: true },
+            ...(liveSessions.length > 0 ? [{ key: "disconnect", label: tr("Disconnect the session and delete the asset"), hint: tr("Disconnect the session and stop port forwarding. The workspace is kept."), danger: true }] : []),
+            ...(workspaces.length > 0 ? [{ key: "close", label: tr("Close workspace and delete asset"), hint: tr("Close the related workspaces before deleting; if you cancel midway, nothing is deleted."), danger: true }] : []),
           ],
         },
       );
@@ -754,7 +754,7 @@ export function AssetTree() {
       await runDeleteAsset(a, epoch, action);
       return;
     }
-    const ok = await ask(tr("删除资产「{name}」？\n\n资产会从列表移除；凭据库里的凭据会保留，已有的终端历史仍可查看。{value}", { name: a.name, value: jumpGroupNotice(a) }), { kind: "warning" });
+    const ok = await ask(tr("Delete asset \"{name}\"?\n\nThe asset is removed from the list; credentials in the credential vault are kept, and existing terminal history can still be viewed. {value}", { name: a.name, value: jumpGroupNotice(a) }), { kind: "warning" });
     if (ok && useUi.getState().accountEpoch === epoch) await runDeleteAsset(a, epoch);
   };
 
@@ -773,11 +773,11 @@ export function AssetTree() {
     if (pendingMovesRef.current.has(assetId)) return;
     const asset = [...(assets.data ?? []), ...deviceAssets].find((item) => item.id === assetId) ?? filtered.find((item) => item.id === assetId);
     if (!asset) {
-      pushToast("error", tr("无法移动：资产已不在列表中，请刷新后重试"));
+      pushToast("error", tr("Cannot move: the asset is no longer in the list. Refresh and try again."));
       return;
     }
     const groupName = (id: string | null) =>
-      id === null ? tr("根目录") : groupPaths.get(id) ?? tr("未知分组");
+      id === null ? tr("Root directory") : groupPaths.get(id) ?? tr("Unknown group");
     if (asset.kind !== "device") {
       // A move can change which credential, authentication or jump host the asset really uses; say so first.
       const changes = await inheritanceChangesOnMove(asset, groupId);
@@ -796,7 +796,7 @@ export function AssetTree() {
       if (asset.kind === "device") {
         await moveDevice(asset, groupId);
         void qc.invalidateQueries({ queryKey: ["device-refs"] });
-        pushToast("info", groupId ? tr("已将「{name}」移入分组", { name: asset.name }) : tr("已将「{name}」移出分组", { name: asset.name }));
+        pushToast("info", groupId ? tr("Moved \"{name}\" into the group", { name: asset.name }) : tr("Moved \"{name}\" out of the group", { name: asset.name }));
         return;
       }
       await assetApi.update({ id: assetId, groupId });
@@ -805,7 +805,7 @@ export function AssetTree() {
       qc.setQueryData<Asset[]>(["assets"], updateCachedGroup);
       void qc.invalidateQueries({ queryKey: ["assets"] });
       void qc.invalidateQueries({ queryKey: ["asset-search"] });
-      pushToast("info", groupId ? tr("已将「{name}」移入分组", { name: asset.name }) : tr("已将「{name}」移出分组", { name: asset.name }));
+      pushToast("info", groupId ? tr("Moved \"{name}\" into the group", { name: asset.name }) : tr("Moved \"{name}\" out of the group", { name: asset.name }));
     } catch (e) {
       const message = describeError(e);
       setMoveErrors((prev) => ({
@@ -820,7 +820,7 @@ export function AssetTree() {
       if (asset.groupId && useGroupCollapse.getState().collapsedIds.includes(asset.groupId)) {
         useGroupCollapse.getState().toggle(asset.groupId);
       }
-      pushToast("error", tr("无法移动「{name}」，仍在原位置。可选择该资产下方的「重试移动」。原因：{message}", { name: asset.name, message }));
+      pushToast("error", tr("Cannot move \"{name}\"; it is still in its original location. Choose \"Retry move\" below the asset. Reason: {message}", { name: asset.name, message }));
     } finally {
       pendingMovesRef.current.delete(assetId);
       setMovingTargets((prev) => {
@@ -842,7 +842,7 @@ export function AssetTree() {
   // asset of the group, so assets this view hides keep their relative places.
   const placeAsset = async (asset: Asset, groupId: string | null, beforeId: string) => {
     if (pendingMovesRef.current.has(asset.id)) return;
-    const groupName = (id: string | null) => id === null ? tr("根目录") : groupPaths.get(id) ?? tr("未知分组");
+    const groupName = (id: string | null) => id === null ? tr("Root directory") : groupPaths.get(id) ?? tr("Unknown group");
     if (asset.groupId !== groupId) {
       const changes = await inheritanceChangesOnMove(asset, groupId);
       if (changes.length > 0 && !(await ask(moveConfirmationText([{ name: asset.name, targetName: groupName(groupId), changes }]), { kind: "warning" }))) {
@@ -855,7 +855,7 @@ export function AssetTree() {
       void qc.invalidateQueries({ queryKey: ["assets"] });
       void qc.invalidateQueries({ queryKey: ["asset-search"] });
     } catch (e) {
-      pushToast("error", tr("无法调整「{name}」的位置：{error}", { name: asset.name, error: describeError(e) }));
+      pushToast("error", tr("Could not move \"{name}\": {error}", { name: asset.name, error: describeError(e) }));
     } finally {
       pendingMovesRef.current.delete(asset.id);
     }
@@ -889,7 +889,7 @@ export function AssetTree() {
     const beforeId = position === "before" ? target.id : siblings[index + 1]?.id ?? "";
     void assetApi.groupMove(dragged.id, beforeId || undefined).then(
       () => void qc.invalidateQueries({ queryKey: ["groups"] }),
-      (e: unknown) => pushToast("error", tr("无法调整分组「{name}」的位置：{error}", { name: dragged.name, error: describeError(e) })),
+      (e: unknown) => pushToast("error", tr("Could not move group \"{name}\": {error}", { name: dragged.name, error: describeError(e) })),
     );
   };
 
@@ -901,12 +901,12 @@ export function AssetTree() {
     const items: MenuItem[] = [];
     if (index > 0) {
       items.push(
-        { kind: "item", label: tr("移到顶部"), icon: <IconArrowUp size={13} />, onSelect: () => void placeAsset(asset, asset.groupId, siblings[0]!.id) },
-        { kind: "item", label: tr("上移"), icon: <IconArrowUp size={13} />, onSelect: () => void placeAsset(asset, asset.groupId, siblings[index - 1]!.id) },
+        { kind: "item", label: tr("Move to top"), icon: <IconArrowUp size={13} />, onSelect: () => void placeAsset(asset, asset.groupId, siblings[0]!.id) },
+        { kind: "item", label: tr("Move up"), icon: <IconArrowUp size={13} />, onSelect: () => void placeAsset(asset, asset.groupId, siblings[index - 1]!.id) },
       );
     }
     if (index < siblings.length - 1) {
-      items.push({ kind: "item", label: tr("下移"), icon: <IconArrowDown size={13} />, onSelect: () => void placeAsset(asset, asset.groupId, siblings[index + 2]?.id ?? "") });
+      items.push({ kind: "item", label: tr("Move down"), icon: <IconArrowDown size={13} />, onSelect: () => void placeAsset(asset, asset.groupId, siblings[index + 2]?.id ?? "") });
     }
     return items;
   };
@@ -929,7 +929,7 @@ export function AssetTree() {
       void qc.invalidateQueries({ queryKey: ["groups"] });
       void qc.invalidateQueries({ queryKey: ["assets"] });
       void qc.invalidateQueries({ queryKey: ["asset-search"] });
-      pushToast("info", tr("已删除分组「{name}」", { name: g.name }));
+      pushToast("info", tr("Deleted group \"{name}\"", { name: g.name }));
     } catch (e) {
       if (stale()) return;
       setGroupError({ id: g.id, message: describeError(e), action: "delete" });
@@ -941,7 +941,7 @@ export function AssetTree() {
   const deleteGroup = async (g: AssetGroup) => {
     if (groupBusyId) return;
     const epoch = useUi.getState().accountEpoch;
-    const ok = await ask(tr("删除分组「{name}」？\n组内资产会移到「未分组」，并不再继承该分组的连接默认值；子分组会被一并删除。", { name: g.name }), {
+    const ok = await ask(tr("Delete group \"{name}\"?\nAssets in it move to \"Ungrouped\" and no longer inherit this group's connection defaults; subgroups are deleted with it.", { name: g.name }), {
       kind: "warning",
     });
     if (!ok || useUi.getState().accountEpoch !== epoch) return;
@@ -960,7 +960,7 @@ export function AssetTree() {
       await qc.invalidateQueries({ queryKey: ["groups"] });
       if (stale()) return;
       void qc.invalidateQueries({ queryKey: ["asset-search"] });
-      pushToast("success", tr("已将「{name}」移到根目录", { name: g.name }));
+      pushToast("success", tr("Moved \"{name}\" to the root", { name: g.name }));
     } catch (e) {
       if (stale()) return;
       setGroupError({ id: g.id, message: describeError(e), action: "repair" });
@@ -983,53 +983,53 @@ export function AssetTree() {
       ? [
           {
             kind: "item",
-            label: tr("新建资产"),
+            label: tr("New asset"),
             icon: <IconPlus size={13} />,
             onSelect: () => {
               setPresetGroup(null);
               setEditing("asset");
             },
           },
-          { kind: "item", label: tr("新建分组"), icon: <IconFolder size={13} />, onSelect: () => setEditing("group") },
+          { kind: "item", label: tr("New group"), icon: <IconFolder size={13} />, onSelect: () => setEditing("group") },
           { kind: "separator" },
           {
             kind: "item",
-            label: tr("导入 SSH 配置"),
+            label: tr("Import SSH config"),
             icon: <IconDownload size={13} />,
-            hint: tr("~/.ssh/config 或 Termius"),
+            hint: tr("~/.ssh/config or Termius"),
             onSelect: () => setImporting(true),
           },
           {
             kind: "item",
-            label: tr("从外部来源同步主机"),
+            label: tr("Sync hosts from an external source"),
             icon: <IconGlobe size={13} />,
             hint: "SSH、Docker、Kubernetes",
             onSelect: () => setInventoryOpen(true),
           },
         ]
       : [
-          { kind: "group", label: tr("显示") },
+          { kind: "group", label: tr("Show") },
           {
             kind: "item",
-            label: detailedIdentity ? tr("紧凑显示（隐藏主机地址）") : tr("显示主机地址"),
+            label: detailedIdentity ? tr("Compact view (hide host addresses)") : tr("Show host address"),
             icon: detailedIdentity ? <IconCheck size={13} /> : <IconList size={13} />,
             onSelect: toggleDetailedIdentity,
           },
           ...(hiddenIds.length > 0
             ? [{
                 kind: "item" as const,
-                label: showHidden ? tr("收起已隐藏的资产") : tr("显示已隐藏的资产（{length}）", { length: hiddenIds.length }),
+                label: showHidden ? tr("Collapse hidden assets") : tr("Show hidden assets ({length})", { length: hiddenIds.length }),
                 icon: showHidden ? <IconEyeOff size={13} /> : <IconEye size={13} />,
                 onSelect: () => setShowHidden(!showHidden),
               }]
             : []),
           { kind: "separator" },
-          { kind: "group", label: tr("维护") },
+          { kind: "group", label: tr("Maintenance") },
           {
             kind: "item",
-            label: tr("批量维护"),
+            label: tr("Bulk maintenance"),
             icon: <IconServer size={13} />,
-            hint: tr("批量执行维护操作"),
+            hint: tr("Run maintenance actions in bulk"),
             onSelect: () => setBulkMaintenanceOpen(true),
           },
         ];
@@ -1041,15 +1041,15 @@ export function AssetTree() {
     const detailLabel = hostDetailLabel(asset.kind);
     const main: MenuItem[] = [
       ...(connectable
-        ? [{ kind: "item" as const, label: tr("连接"), icon: <IconPlay size={13} />, onSelect: () => void connectAsset(asset) }]
+        ? [{ kind: "item" as const, label: tr("Connect"), icon: <IconPlay size={13} />, onSelect: () => void connectAsset(asset) }]
         : []),
       // Connecting a remote desktop again shows its open workspace; a second, parallel connection is asked for here.
       ...(connectable && (asset.kind === "rdp" || asset.kind === "vnc")
         ? [{
             kind: "item" as const,
-            label: tr("新建连接"),
+            label: tr("New connection"),
             icon: <IconPlus size={13} />,
-            hint: tr("另开一个工作区"),
+            hint: tr("Opens a separate workspace"),
             onSelect: () => void connectAsset(asset, { newConnection: true }),
           }]
         : []),
@@ -1059,65 +1059,65 @@ export function AssetTree() {
       ...(canWake(asset.options)
         ? [{
             kind: "item" as const,
-            label: tr("唤醒"),
+            label: tr("Wake"),
             icon: <IconPlug size={13} />,
-            hint: tr("仅发送唤醒包，不保证主机开机"),
+            hint: tr("Only sends a wake packet; the host is not guaranteed to power on"),
             onSelect: () => void wakeAsset(asset.id, asset.name),
           }]
         : []),
-      { kind: "item", label: tr("编辑"), icon: <IconEdit size={13} />, onSelect: () => setEditingAsset(asset) },
+      { kind: "item", label: tr("Edit"), icon: <IconEdit size={13} />, onSelect: () => setEditingAsset(asset) },
     ];
     const share: MenuItem[] = [
       {
         kind: "item",
-        label: tr("克隆"),
+        label: tr("Clone"),
         icon: <IconCopy size={13} />,
-        hint: tr("共用同一份登录凭据"),
+        hint: tr("Share the same sign-in credentials"),
         onSelect: () => void onClone(asset),
       },
       ...(sshCommandCopyable(asset)
         ? [{
             kind: "item" as const,
-            label: tr("复制 SSH 命令"),
+            label: tr("Copy SSH command"),
             icon: <IconTerminal size={13} />,
-            hint: tr("粘贴到任意终端使用"),
+            hint: tr("Paste into any terminal to use"),
             onSelect: () => void onCopySshCommand(asset),
           }]
         : []),
       ...(canConnectAs
         ? [{
             kind: "item" as const,
-            label: tr("使用其他用户名连接"),
+            label: tr("Connect with a different username"),
             icon: <IconPlug size={13} />,
-            hint: tr("临时输入，不会保存"),
+            hint: tr("Temporary input, not saved"),
             onSelect: () => void onConnectAsUser(asset),
           }]
         : []),
       {
         kind: "item",
-        label: tr("复制资产链接"),
+        label: tr("Copy asset link"),
         icon: <IconGlobe size={13} />,
-        hint: tr("用 NexTerm 打开此资产"),
+        hint: tr("Open this asset with NexTerm"),
         onSelect: () => copyAssetDeepLink(asset.id),
       },
     ];
     const careful: MenuItem[] = [
       isHidden(asset.id)
-        ? { kind: "item", label: tr("取消隐藏"), icon: <IconEye size={13} />, onSelect: () => onUnhide(asset) }
+        ? { kind: "item", label: tr("Unhide"), icon: <IconEye size={13} />, onSelect: () => onUnhide(asset) }
         : {
             kind: "item",
-            label: tr("在列表中隐藏"),
+            label: tr("Hide from list"),
             icon: <IconEyeOff size={13} />,
-            hint: tr("不会删除资产"),
+            hint: tr("Assets will not be deleted"),
             onSelect: () => onHide(asset),
           },
       ...(asset.builtin
         ? []
         : [{
             kind: "item" as const,
-            label: tr("删除资产…"),
+            label: tr("Delete asset..."),
             icon: <IconClose size={13} />,
-            hint: tr("凭据库中的凭据保留"),
+            hint: tr("Credentials in the credential vault are kept"),
             danger: true,
             onSelect: () => void onDelete(asset),
           }]),
@@ -1184,7 +1184,7 @@ export function AssetTree() {
         key={group.id}
         group={group}
         path={node.path}
-        contextPath={group.parentId ? groupPaths.get(group.parentId) ?? tr("父分组缺失") : tr("根目录")}
+        contextPath={group.parentId ? groupPaths.get(group.parentId) ?? tr("Parent group is missing") : tr("Root directory")}
         showPath={duplicateGroupNames.has(group.name)}
         issue={node.issue}
         level={level}
@@ -1241,8 +1241,8 @@ export function AssetTree() {
       <div>
         {renderAssetRow(item.asset, 1)}
         <div className="mx-1 mb-1 flex items-center gap-2 rounded bg-amber-500/10 px-2 py-1.5 text-[11.5px] text-amber-300">
-          <span className="min-w-0 flex-1">{tr("所属分组已不存在，已临时放入根目录。")}</span>
-          <button className="nx-link shrink-0" onClick={() => void moveAsset(item.asset.id, null)}>{tr("移到根目录")}</button>
+          <span className="min-w-0 flex-1">{tr("The group no longer exists, so the item was temporarily placed in the root.")}</span>
+          <button className="nx-link shrink-0" onClick={() => void moveAsset(item.asset.id, null)}>{tr("Move to root")}</button>
         </div>
       </div>
     ) : renderAssetRow(item.asset, 1);
@@ -1257,27 +1257,27 @@ export function AssetTree() {
       style={{ width: leftWidth }}
     >
       <div className="nx-panel-head flex min-h-[34px] shrink-0 flex-wrap items-center gap-1 px-2.5">
-        <span className="shrink-0 whitespace-nowrap text-xs font-semibold tracking-wide text-neutral-200">{tr("资产")}</span>
+        <span className="shrink-0 whitespace-nowrap text-xs font-semibold tracking-wide text-neutral-200">{tr("Assets")}</span>
         <div className="nx-spacer" />
         <button
           type="button"
           className="nx-btn nx-btn-sm nx-btn-primary"
           aria-haspopup="menu"
-          title={tr("新建资产或分组，或导入已有配置")}
+          title={tr("Create an asset or group, or import an existing configuration")}
           onClick={(e) => {
             const r = e.currentTarget.getBoundingClientRect();
             setHeaderMenu({ kind: "new", x: r.left, y: r.bottom });
           }}
         >
           <IconPlus size={12} />
-          {tr("新建")}
+          {tr("New")}
         </button>
         <button
           type="button"
           className={`nx-icon-btn nx-icon-btn-sm ${detailedIdentity || showHidden ? "is-active" : ""}`}
           aria-haspopup="menu"
-          title={tr("视图：显示方式与批量维护")}
-          aria-label={tr("视图")}
+          title={tr("View: display options and bulk maintenance")}
+          aria-label={tr("View mode")}
           onClick={(e) => {
             const r = e.currentTarget.getBoundingClientRect();
             setHeaderMenu({ kind: "view", x: r.left, y: r.bottom });
@@ -1296,8 +1296,8 @@ export function AssetTree() {
           </span>
           <input
             className="nx-input nx-input-sm"
-            placeholder={tr("搜索资产名称、地址或用户")}
-            aria-label={tr("搜索资产名称、地址或用户")}
+            placeholder={tr("Search asset names, addresses or users")}
+            aria-label={tr("Search asset names, addresses or users")}
             value={query}
             onChange={(e) => {
               const next = e.target.value;
@@ -1312,14 +1312,14 @@ export function AssetTree() {
 
       {searchSummary && !listError && (
         <div className="px-2 pb-1 text-[11px] text-neutral-500" role="status">
-          {tr("找到 {total} 个匹配{value}", { total: searchSummary.total, value: searchSummary.truncated ? tr("，仅显示前 {returned} 个。请输入更具体的关键字", { returned: searchSummary.returned }) : "" })}
+          {tr("{total} matches found{value}", { total: searchSummary.total, value: searchSummary.truncated ? tr(", showing only the first {returned}. Enter a more specific keyword.", { returned: searchSummary.returned }) : "" })}
         </div>
       )}
 
       <div
         ref={treeRef}
         role="tree"
-        aria-label={tr("资产")}
+        aria-label={tr("Assets")}
         className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden px-1.5 pb-2"
         onDragOver={(e) => {
           if (e.dataTransfer.types.includes(DRAG_ASSET)) e.preventDefault();
@@ -1337,7 +1337,7 @@ export function AssetTree() {
         {assets.isPending ? (
           <AssetTreeSkeleton />
         ) : listError ? (
-          <LoadError title={query.trim() ? tr("搜索失败") : tr("未能加载资产列表")} error={listError} onRetry={retryList} />
+          <LoadError title={query.trim() ? tr("Search failed") : tr("Failed to load asset list")} error={listError} onRetry={retryList} />
         ) : (
           <>
             {treeVirtualized ? (
@@ -1360,12 +1360,12 @@ export function AssetTree() {
             {visible.length === 0 && (
               <div className="nx-hint px-2 py-8 text-center">
                 {query
-                  ? tr("没有匹配的资产")
+                  ? tr("No matching assets")
                   : activeProject !== ALL_PROJECTS
-                    ? tr("当前项目没有可显示的资产")
+                    ? tr("No assets to show in the current project")
                     : (assets.data?.length ?? 0) > 0
-                      ? tr("全部资产已隐藏。在「视图」菜单中选择「显示已隐藏的资产」查看")
-                      : tr("暂无资产。选择上方的「新建」添加资产")}
+                      ? tr("All assets are hidden. Choose \"Show hidden assets\" in the View menu to see them")
+                      : tr("No assets yet. Choose \"New\" above to add one.")}
               </div>
             )}
           </>
@@ -1374,11 +1374,11 @@ export function AssetTree() {
 
       <button
         className="mx-1.5 mb-1 mt-auto flex h-[32px] shrink-0 items-center gap-2 rounded-md border border-transparent px-2.5 text-[12.5px] text-neutral-400 transition-colors hover:bg-neutral-800/70 hover:text-neutral-100"
-        title={tr("打开命令片段")}
+        title={tr("Open command snippets")}
         onClick={() => setSnippetsOpen(true)}
       >
         <IconCommand size={14} className="shrink-0 text-neutral-500" />
-        <span className="flex-1 text-left">{tr("命令片段")}</span>
+        <span className="flex-1 text-left">{tr("Command snippets")}</span>
         <span className="nx-count">{snippets.data?.length ?? "…"}</span>
         <IconChevronRight size={12} className="shrink-0 text-neutral-600" />
       </button>
@@ -1471,7 +1471,7 @@ export function AssetTree() {
                 items: [
                   {
                     kind: "item",
-                    label: tr("新建分组"),
+                    label: tr("New group"),
                     icon: <IconFolder size={13} />,
                     onSelect: () => setEditing("group"),
                   },
@@ -1544,7 +1544,7 @@ function AssetRow({
   const label = asset.name;
   const target = asset.host ? `${asset.host}${asset.port ? `:${asset.port}` : ""}` : "";
   const targetSummary = inventoryTargetText(asset.options);
-  const identity = target ? `${asset.username?.trim() ? `${asset.username.trim()}@` : ""}${target}` : targetSummary || (asset.builtin ? tr("本机") : "");
+  const identity = target ? `${asset.username?.trim() ? `${asset.username.trim()}@` : ""}${target}` : targetSummary || (asset.builtin ? tr("This computer") : "");
   const env = asset.options?.env;
   const envCount = env && typeof env === "object" && !Array.isArray(env) ? Object.keys(env).length : 0;
   const identityAreaRef = useRef<HTMLSpanElement>(null);
@@ -1580,12 +1580,12 @@ function AssetRow({
   const compactActions = coarse;
   const tip = [
     asset.name,
-    target || targetSummary || (asset.builtin ? tr("本机") : ""),
-    managed ? tr("来自「{value}」同步 · 名称和连接信息随来源更新", { value: inventorySourceLabel(managed.source) }) : "",
-    asset.builtin ? tr("本机资产 · 不能删除") : "",
-    hidden ? tr("已隐藏") : "",
-    connectionProblem ? tr("连接失败：{summary}", { summary: connectionProblem.summary }) : "",
-    inventoryOnly ? tr("仅作清单记录 · 暂不能打开终端") : tr("双击连接 · 可拖动排序或拖入分组"),
+    target || targetSummary || (asset.builtin ? tr("This computer") : ""),
+    managed ? tr("Synced from \"{value}\" · name and connection details follow the source", { value: inventorySourceLabel(managed.source) }) : "",
+    asset.builtin ? tr("Local asset · cannot be deleted") : "",
+    hidden ? tr("Hidden") : "",
+    connectionProblem ? tr("Connection failed: {summary}", { summary: connectionProblem.summary }) : "",
+    inventoryOnly ? tr("Inventory record only · cannot open a terminal yet") : tr("Double-click to connect · drag to reorder or into a group"),
   ]
     .filter(Boolean)
     .join(" · ");
@@ -1669,31 +1669,31 @@ function AssetRow({
       <span aria-hidden="true" className="nx-asset-row-measures pointer-events-none invisible whitespace-nowrap" style={{ position: "absolute", width: 0, height: 0, overflow: "hidden" }}>
         <span ref={nameMeasureRef} className="nx-asset-row-name-measure inline-block whitespace-nowrap">{label}</span>
       </span>
-      {managed && <span className="nx-badge nx-badge-blue shrink-0" title={tr("来自「{value}」同步；名称和连接信息随来源更新，不能在这里修改", { value: inventorySourceLabel(managed.source) })}>{inventorySourceLabel(managed.source)}</span>}
-      {envCount > 0 && <span className="nx-badge nx-badge-amber" title={tr("已设置 {envCount} 个环境变量", { envCount })}>env {envCount}</span>}
-      {hidden && <span className="nx-badge">{tr("已隐藏")}</span>}
-      {asset.builtin && <span className="nx-badge nx-badge-blue">{tr("本机")}</span>}
+      {managed && <span className="nx-badge nx-badge-blue shrink-0" title={tr("Synced from \"{value}\". The name and connection details follow the source and cannot be edited here.", { value: inventorySourceLabel(managed.source) })}>{inventorySourceLabel(managed.source)}</span>}
+      {envCount > 0 && <span className="nx-badge nx-badge-amber" title={tr("{envCount} environment variables set", { envCount })}>env {envCount}</span>}
+      {hidden && <span className="nx-badge">{tr("Hidden")}</span>}
+      {asset.builtin && <span className="nx-badge nx-badge-blue">{tr("This computer")}</span>}
       {connectionProblem && !inventoryOnly && (
         <button
           type="button"
           className="nx-badge nx-badge-red shrink-0 cursor-pointer"
-          title={tr("连接失败：{summary}。选择可重试", { summary: connectionProblem.summary })}
-          aria-label={tr("重试连接 {name}", { name: asset.name })}
+          title={tr("Connection failed: {summary}. Select to retry.", { summary: connectionProblem.summary })}
+          aria-label={tr("Retry connecting to {name}", { name: asset.name })}
           onClick={(event) => {
             event.stopPropagation();
             void connectAsset(asset);
           }}
           onDoubleClick={(event) => event.stopPropagation()}
         >
-          {tr("连接失败，重试")}
+          {tr("Connection failed, retry")}
         </button>
       )}
       {compactActions ? (
         <button
           ref={moreRef}
           className="nx-icon-btn nx-icon-btn-sm nx-row-more"
-          title={tr("更多操作")}
-          aria-label={tr("更多操作 {name}", { name: asset.name })}
+          title={tr("More actions")}
+          aria-label={tr("More actions for {name}", { name: asset.name })}
           onClick={(e) => {
             e.stopPropagation();
             const r = e.currentTarget.getBoundingClientRect();
@@ -1708,16 +1708,16 @@ function AssetRow({
           {!inventoryOnly && inlineCount > 0 && (connecting ? (
             <span
               className="nx-icon-btn nx-icon-btn-sm"
-              title={tr("正在连接…")}
-              aria-label={tr("正在连接 {name}", { name: asset.name })}
+              title={tr("Connecting…")}
+              aria-label={tr("Connecting to {name}", { name: asset.name })}
             >
               <IconLoader size={12} className="animate-spin" />
             </span>
           ) : (
             <button
               className="nx-icon-btn nx-icon-btn-sm"
-              title={tr("连接")}
-              aria-label={tr("连接 {name}", { name: asset.name })}
+              title={tr("Connect")}
+              aria-label={tr("Connect {name}", { name: asset.name })}
               onClick={(e) => {
                 e.stopPropagation();
                 void connectAsset(asset);
@@ -1729,8 +1729,8 @@ function AssetRow({
           <button
             ref={moreRef}
             className={`nx-icon-btn nx-icon-btn-sm ${inlineCount === 0 ? "nx-row-more" : ""}`}
-            title={tr("更多操作")}
-            aria-label={tr("更多操作 {name}", { name: asset.name })}
+            title={tr("More actions")}
+            aria-label={tr("More actions for {name}", { name: asset.name })}
             onClick={(e) => {
               e.stopPropagation();
               const r = e.currentTarget.getBoundingClientRect();
@@ -1746,13 +1746,13 @@ function AssetRow({
       <div className="mx-1 mb-1 flex items-center gap-2 rounded bg-red-500/10 px-2 py-1.5 text-[11.5px] text-red-400">
         <IconXCircle size={12} className="shrink-0" />
         <span className="min-w-0 flex-1 truncate" title={error}>
-          {tr("删除失败：{error}", { error })}
+          {tr("Delete failed: {error}", { error })}
         </span>
         <button className="nx-link shrink-0" onClick={onRetry}>
-          {tr("重试")}
+          {tr("Retry")}
         </button>
         <button className="nx-link shrink-0" onClick={onDismissError}>
-          {tr("知道了")}
+          {tr("Got it")}
         </button>
       </div>
     )}
@@ -1760,15 +1760,15 @@ function AssetRow({
       <div role="alert" className="mx-1 mb-1 flex items-center gap-2 rounded bg-red-500/10 px-2 py-1.5 text-[11.5px] text-red-400">
         <IconXCircle size={12} className="shrink-0" />
         <span className="min-w-0 flex-1" title={moveError.message}>
-          {tr("未能移动，仍在「{sourceName}」（目标：「{targetName}」）。原因：{message}", { sourceName: moveError.sourceName, targetName: moveError.targetName, message: moveError.message })}
+          {tr("Could not move; it is still in \"{sourceName}\" (target: \"{targetName}\"). Reason: {message}", { sourceName: moveError.sourceName, targetName: moveError.targetName, message: moveError.message })}
         </span>
-        <button className="nx-link shrink-0" onClick={onRetryMove}>{tr("重试移动")}</button>
-        <button className="nx-link shrink-0" onClick={onCancelMove}>{tr("取消移动")}</button>
+        <button className="nx-link shrink-0" onClick={onRetryMove}>{tr("Retry move")}</button>
+        <button className="nx-link shrink-0" onClick={onCancelMove}>{tr("Cancel move")}</button>
       </div>
     )}
     {movingTarget && (
       <div role="status" className="nx-alert nx-alert-info mx-1 mb-1 px-2 py-1.5 text-[11.5px]">
-        {tr("正在移动到「{movingTarget}」…", { movingTarget })}</div>
+        {tr("Moving to \"{movingTarget}\"…", { movingTarget })}</div>
     )}
     </>
   );
@@ -2029,8 +2029,8 @@ function GroupNode({
         {coarse ? (
           <button
             className="nx-icon-btn nx-icon-btn-sm nx-row-more"
-            title={tr("更多操作")}
-            aria-label={tr("更多操作 {name}", { name: group.name })}
+            title={tr("More actions")}
+            aria-label={tr("More actions for {name}", { name: group.name })}
             disabled={busy}
             onClick={(e) => {
               e.stopPropagation();
@@ -2045,8 +2045,8 @@ function GroupNode({
           <span className="nx-row-actions">
             <button
               className="nx-icon-btn nx-icon-btn-sm"
-              title={tr("在此分组内新建资产")}
-              aria-label={tr("在分组「{name}」内新建资产", { name: group.name })}
+              title={tr("New asset in this group")}
+              aria-label={tr("New asset in group \"{name}\"", { name: group.name })}
               disabled={busy}
               onClick={(e) => {
                 e.stopPropagation();
@@ -2057,8 +2057,8 @@ function GroupNode({
             </button>
             <button
               className="nx-icon-btn nx-icon-btn-sm"
-              title={tr("更多操作")}
-              aria-label={tr("更多操作 {name}", { name: group.name })}
+              title={tr("More actions")}
+              aria-label={tr("More actions for {name}", { name: group.name })}
               disabled={busy}
               onClick={(e) => {
                 e.stopPropagation();
@@ -2074,21 +2074,21 @@ function GroupNode({
       {issue && (
         <div className="mx-1 mb-1 flex items-center gap-2 rounded bg-amber-500/10 px-2 py-1.5 text-[11.5px] text-amber-300">
           <IconXCircle size={12} className="shrink-0" />
-          <span className="min-w-0 flex-1">{issue === "cycle" ? tr("分组的上下级关系出现循环，已临时放入根目录。") : tr("上级分组已不存在，已临时放入根目录。")}</span>
-          <button className="nx-link shrink-0" disabled={busy} onClick={onRepair}>{tr("移到根目录")}</button>
+          <span className="min-w-0 flex-1">{issue === "cycle" ? tr("The group hierarchy contains a cycle; the group was temporarily placed in the root.") : tr("The parent group no longer exists; the item was temporarily placed in the root.")}</span>
+          <button className="nx-link shrink-0" disabled={busy} onClick={onRepair}>{tr("Move to root")}</button>
         </div>
       )}
       {error && (
         <div className="mx-1 mb-1 flex items-center gap-2 rounded bg-red-500/10 px-2 py-1.5 text-[11.5px] text-red-400">
           <IconXCircle size={12} className="shrink-0" />
           <span className="min-w-0 flex-1 truncate" title={error}>
-            {errorAction === "repair" ? tr("修复失败：") : tr("删除失败：")}{error}
+            {errorAction === "repair" ? tr("Repair failed:") : tr("Delete failed:")}{error}
           </span>
           <button className="nx-link shrink-0" onClick={onRetry}>
-            {tr("重试")}
+            {tr("Retry")}
           </button>
           <button className="nx-link shrink-0" onClick={onDismissError}>
-            {tr("知道了")}
+            {tr("Got it")}
           </button>
         </div>
       )}
@@ -2114,7 +2114,7 @@ function GroupNode({
         <div>
           {assets.map(renderGroupAsset)}
           {assets.length === 0 && children.length === 0 && (
-            <div className="px-2 py-1.5 text-[11px] text-neutral-500">{tr("分组为空。可拖入资产，或选择「新建资产」。")}</div>
+            <div className="px-2 py-1.5 text-[11px] text-neutral-500">{tr("This group is empty. Drag assets into it, or choose \"New asset\".")}</div>
           )}
         </div>
       )}{children.map(renderChildGroup)}</div>}
@@ -2128,38 +2128,38 @@ function GroupNode({
                 items: [
                   {
                     kind: "item",
-                    label: tr("在此分组内新建资产"),
+                    label: tr("New asset in this group"),
                     icon: <IconPlus size={13} />,
                     disabled: busy,
                     onSelect: onCreateIn,
                   },
                   {
                     kind: "item",
-                    label: tr("新建子分组"),
+                    label: tr("New subgroup"),
                     icon: <IconFolder size={13} />,
                     disabled: busy,
                     onSelect: onCreateChild,
                   },
                   {
                     kind: "item",
-                    label: tr("重命名分组"),
+                    label: tr("Rename group"),
                     icon: <IconEdit size={13} />,
                     disabled: busy,
                     onSelect: onRename,
                   },
                   {
                     kind: "item",
-                    label: tr("连接默认值…"),
+                    label: tr("Connection defaults…"),
                     icon: <IconPlug size={13} />,
-                    hint: tr("组内资产留空时继承"),
+                    hint: tr("Assets in the group inherit this when left empty"),
                     disabled: busy,
                     onSelect: onEditDefaults,
                   },
                   {
                     kind: "item",
-                    label: tr("删除分组…"),
+                    label: tr("Delete group..."),
                     icon: <IconTrash size={13} />,
-                    hint: tr("资产改为未分组，不再继承默认值"),
+                    hint: tr("The asset becomes ungrouped and no longer inherits defaults"),
                     danger: true,
                     disabled: busy,
                     onSelect: onDeleteGroup,
@@ -2206,7 +2206,7 @@ function GroupRenameDialog({
       onClose();
       return;
     }
-    const ok = await ask(tr("放弃未保存的修改？"), { kind: "warning" });
+    const ok = await ask(tr("Discard unsaved changes?"), { kind: "warning" });
     if (ok) onClose();
   };
 
@@ -2214,7 +2214,7 @@ function GroupRenameDialog({
     if (saving) return;
     const next = name.trim();
     if (!next) {
-      setError(tr("分组名不能为空"));
+      setError(tr("The group name cannot be empty"));
       return;
     }
     if (next === group.name && parentId === group.parentId) {
@@ -2226,7 +2226,7 @@ function GroupRenameDialog({
     try {
       if (parentId !== group.parentId) await assetApi.groupUpdate(group.id, next !== group.name ? next : undefined, parentId);
       else await assetApi.groupUpdate(group.id, next);
-      pushToast("success", parentId !== group.parentId ? tr("已更新分组位置") : tr("已重命名"));
+      pushToast("success", parentId !== group.parentId ? tr("Group position updated") : tr("Renamed"));
       onRenamed();
     } catch (e) {
       setError(describeError(e));
@@ -2258,12 +2258,12 @@ function GroupRenameDialog({
       >
         <div className="nx-modal-header shrink-0">
           <span id={titleId} className="text-[13px] font-semibold text-neutral-100">
-            {tr("重命名分组")}
+            {tr("Rename group")}
           </span>
         </div>
         <div className="nx-modal-body min-h-0 flex-1 overflow-y-auto">
           <div className="nx-form-row">
-            <label className="nx-label">{tr("名称")}</label>
+            <label className="nx-label">{tr("Name")}</label>
             <input
               ref={nameInputRef}
               className="nx-input"
@@ -2275,12 +2275,12 @@ function GroupRenameDialog({
             />
           </div>
           <div className="nx-form-row">
-            <label className="nx-label">{tr("父分组")}</label>
+            <label className="nx-label">{tr("Parent group")}</label>
             <Select
-              ariaLabel={tr("父分组")}
+              ariaLabel={tr("Parent group")}
               value={parentId ?? ""}
               onChange={(value) => setParentId(value || null)}
-              options={[{ value: "", label: tr("（根目录）") }, ...parentOptions.map((option) => ({ value: option.id, label: option.path }))]}
+              options={[{ value: "", label: tr("(root directory)") }, ...parentOptions.map((option) => ({ value: option.id, label: option.path }))]}
             />
           </div>
           {error && (
@@ -2291,14 +2291,14 @@ function GroupRenameDialog({
         </div>
         <div className="nx-modal-footer shrink-0">
           <button className="nx-btn nx-btn-ghost" onClick={() => void requestClose()} disabled={saving}>
-            {tr("取消")}
+            {tr("Cancel")}
           </button>
           <button
             className="nx-btn nx-btn-primary"
             disabled={saving || !name.trim()}
             onClick={() => void save()}
           >
-            {saving ? tr("正在保存…") : tr("保存")}
+            {saving ? tr("Saving…") : tr("Save")}
           </button>
         </div>
       </div>
@@ -2309,8 +2309,8 @@ function GroupRenameDialog({
 type CredChoice = "new" | "none" | string;
 
 const CRED_KIND_LABEL: Record<string, string> = {
-  password: tr("密码"),
-  private_key: tr("私钥"),
+  password: tr("Password"),
+  private_key: tr("Private key"),
   api_key: "API Key",
 };
 
@@ -2512,7 +2512,7 @@ export function AssetEditor({
     const h = host.trim();
     const p = Number(port);
     if (!h || !Number.isFinite(p) || p <= 0 || p > 65535) {
-      pushToast("error", tr("请先填写有效的主机地址和端口"));
+      pushToast("error", tr("Enter a valid host address and port first"));
       return;
     }
     if (probe.status === "pending") return;
@@ -2528,7 +2528,7 @@ export function AssetEditor({
         setProbe({ status: "idle" });
         return;
       }
-      setProbe(res.open ? { status: "ok" } : { status: "fail", error: res.error || tr("端口无法连通") });
+      setProbe(res.open ? { status: "ok" } : { status: "fail", error: res.error || tr("Port cannot be reached") });
     } catch (e) {
       if (seq !== probeSeq.current) return;
       setProbe({ status: "fail", error: describeError(e) });
@@ -2592,19 +2592,19 @@ export function AssetEditor({
     ...(kindFields.via === "ssh-or-device"
       ? (fleetDevices.data ?? [])
           .filter((device) => device.revoked_at === 0)
-          .map((device) => ({ id: deviceAssetId(device.id), label: tr("{name}（受管设备）", { name: device.name }) }))
+          .map((device) => ({ id: deviceAssetId(device.id), label: tr("{name} (managed device)", { name: device.name }) }))
       : []),
   ];
 
   const createGroupInline = async () => {
-    const name = (await promptText(tr("新建分组"), ""))?.trim();
+    const name = (await promptText(tr("New group"), ""))?.trim();
     if (!name) return;
     try {
       const group = groupId ? await assetApi.groupCreate(name, groupId) : await assetApi.groupCreate(name);
       await qc.invalidateQueries({ queryKey: ["groups"] });
       setGroupId(group.id);
     } catch (e) {
-      pushToast("error", tr("无法新建分组：{value}", { value: describeError(e) }));
+      pushToast("error", tr("Cannot create group: {value}", { value: describeError(e) }));
     }
   };
 
@@ -2804,7 +2804,7 @@ export function AssetEditor({
         (keyAuth && keyOrigin === "ref" && (passphrase.length > 0 || boundIsRefKey)) ||
         (keyAuth && keyOrigin === "vault" && vaultMode === "new")
       );
-      if (willWriteVault && !(await ensureVaultReady(tr("保存凭据前需要解锁凭据库")))) return;
+      if (willWriteVault && !(await ensureVaultReady(tr("Unlock the credential vault before saving credentials")))) return;
       if (stale()) return;
       let finalKeyPath: string | null = null;
       let credId: string | null = null;
@@ -2818,7 +2818,7 @@ export function AssetEditor({
         if (keyOrigin === "ref") {
           const path = keyPath.trim();
           if (!path && !initial) {
-            pushToast("error", tr("请选择私钥文件，或改选「存入凭据库」"));
+            pushToast("error", tr("Choose a private key file, or switch to \"Save to credential vault\""));
             return;
           }
           if (passphrase || boundIsRefKey) {
@@ -2836,7 +2836,7 @@ export function AssetEditor({
           }
         } else if (vaultMode === "existing") {
           if (!vaultCredId) {
-            pushToast("error", tr("请选择一条私钥凭据"));
+            pushToast("error", tr("Choose a private key credential"));
             return;
           }
           finalKeyPath = null;
@@ -2844,11 +2844,11 @@ export function AssetEditor({
         } else {
           if (keyContentMode === "paste") {
             if (!pastedKey.trim()) {
-              pushToast("error", tr("请粘贴私钥内容"));
+              pushToast("error", tr("Paste the private key content"));
               return;
             }
           } else if (!keyPath.trim()) {
-            pushToast("error", tr("请选择私钥文件"));
+            pushToast("error", tr("Choose a private key file"));
             return;
           }
           const content =
@@ -2925,7 +2925,7 @@ export function AssetEditor({
         initial !== undefined && value === "" && (stored ?? "") === "";
       const savedUsername = unchangedEmpty(username, initial?.username) ? initial?.username ?? null : username;
       const passwordKind = groupKind === "rdp" || groupKind === "vnc" || groupKind === "winrm";
-      // 不使用密码 is an explicit stored choice that no group default overrides.
+      // No password is an explicit stored choice that no group default overrides.
       // A host switched from SSH keeps its key or agent choice in state; these protocols authenticate only by password.
       const ownAuthKind = passwordKind && authKind !== "" ? "password" : authKind;
       // A kind that authenticates inside its terminal (local, telnet) stores no authentication of its own.
@@ -2987,7 +2987,7 @@ export function AssetEditor({
     if (serverLimited) {
       const restricted = restrictTemplateForServer(original);
       t = restricted.template;
-      if (restricted.dropped.length > 0) pushToast("info", tr("多用户服务端不支持：{join}，已忽略", { join: restricted.dropped.join("、") }));
+      if (restricted.dropped.length > 0) pushToast("info", tr("Not supported by the multi-user server and ignored: {join}", { join: restricted.dropped.join("、") }));
     }
     setGroupKind(t.kind);
     setHostError(null);
@@ -3021,7 +3021,7 @@ export function AssetEditor({
   };
 
   const saveAsTemplate = async () => {
-    const templateName = (await promptText(tr("模板名称"), name.trim()))?.trim();
+    const templateName = (await promptText(tr("Template name"), name.trim()))?.trim();
     if (!templateName) return;
     useConnectTemplates.getState().add({
       name: templateName,
@@ -3041,13 +3041,13 @@ export function AssetEditor({
       encoding,
       envText,
     });
-    pushToast("success", tr("已存为模板「{templateName}」", { templateName }));
+    pushToast("success", tr("Saved as template \"{templateName}\"", { templateName }));
   };
 
   const deleteTemplate = () => {
     useConnectTemplates.getState().remove(templateId);
     setTemplateId("");
-    pushToast("info", tr("已删除该模板"));
+    pushToast("info", tr("Template deleted"));
   };
 
   const requestClose = async () => {
@@ -3056,7 +3056,7 @@ export function AssetEditor({
       onClose();
       return;
     }
-    const ok = await ask(tr("放弃未保存的修改？"), { kind: "warning" });
+    const ok = await ask(tr("Discard unsaved changes?"), { kind: "warning" });
     if (ok) onClose();
   };
 
@@ -3084,7 +3084,7 @@ export function AssetEditor({
       >
         <div className="nx-modal-header shrink-0">
           <span id={titleId} className="text-[13px] font-semibold text-neutral-100">
-            {kind === "group" ? (initialGroup ? tr("编辑分组") : tr("新建分组")) : initial ? tr("编辑资产") : tr("新建资产")}
+            {kind === "group" ? (initialGroup ? tr("Edit group") : tr("New group")) : initial ? tr("Edit asset") : tr("New asset")}
           </span>
         </div>
         <div
@@ -3093,14 +3093,14 @@ export function AssetEditor({
         >
           {managed && (
             <div className="mb-3 rounded-md border border-blue-500/25 bg-blue-500/10 px-3 py-2 text-[12px] text-blue-300" role="note">
-              {tr("由 {value} 同步。名称、分组、地址和认证方式随来源更新，不能在这里修改。", { value: inventorySourceLabel(managed.source) })}
+              {tr("Synced from {value}. The name, group, address, and authentication method follow the source and cannot be changed here.", { value: inventorySourceLabel(managed.source) })}
             </div>
           )}
           {kind === "asset" && (
             <div className="nx-form-row">
-              <label className="nx-label">{tr("类型")}</label>
+              <label className="nx-label">{tr("Type")}</label>
               <Select
-                ariaLabel={tr("类型")}
+                ariaLabel={tr("Type")}
                 value={groupKind}
                 disabled={initial?.builtin || managed !== null}
                 options={Object.entries(KIND_LABEL)
@@ -3109,7 +3109,7 @@ export function AssetEditor({
                     value: k,
                     label,
                     ...(k === "local" && serverLimited && initial?.kind !== "local"
-                      ? { disabled: true, description: tr("多用户服务端不可用") }
+                      ? { disabled: true, description: tr("Multi-user server unavailable") }
                       : {}),
                   }))}
                 onChange={(value) => {
@@ -3130,7 +3130,7 @@ export function AssetEditor({
               {serverLimited && initial?.kind !== "local" && <ServerRestrictionNote text={serverText.local} />}
               {initial?.builtin && (
                 <div className="nx-hint mt-1">
-                  {tr("↳ 内置的「当前设备」，始终指向本机，类型不可更改，名称可以修改")}
+                  {tr("↳ The built-in \"This device\" always points to this machine. Its type cannot be changed, but its name can.")}
                 </div>
               )}
             </div>
@@ -3138,13 +3138,13 @@ export function AssetEditor({
 
           {kind === "asset" && !initial && templates.length > 0 && (
             <div className="nx-form-row">
-              <label className="nx-label">{tr("模板")}</label>
+              <label className="nx-label">{tr("Template")}</label>
               <div className="flex min-w-0 items-center gap-2">
                 <Select
                   className="min-w-0 flex-1"
-                  ariaLabel={tr("从模板创建")}
+                  ariaLabel={tr("Create from template")}
                   value={templateId}
-                  options={[{ value: "", label: tr("从模板创建…") }, ...templates.map((t) => ({ value: t.id, label: t.name }))]}
+                  options={[{ value: "", label: tr("Create from template...") }, ...templates.map((t) => ({ value: t.id, label: t.name }))]}
                   onChange={(id) => {
                     setTemplateId(id);
                     const t = templates.find((x) => x.id === id);
@@ -3157,7 +3157,7 @@ export function AssetEditor({
                     className="nx-btn nx-btn-ghost nx-btn-sm shrink-0"
                     onClick={deleteTemplate}
                   >
-                    {tr("删除模板")}
+                    {tr("Delete template")}
                   </button>
                 )}
               </div>
@@ -3165,20 +3165,20 @@ export function AssetEditor({
           )}
 
           <div className="nx-form-row">
-            <label className="nx-label">{tr("名称")}</label>
+            <label className="nx-label">{tr("Name")}</label>
             <input
               ref={nameInputRef}
               className="nx-input"
               value={name}
               disabled={managed !== null}
               onChange={(e) => (kind === "group" ? setName(e.target.value) : syncCredName(e.target.value))}
-              placeholder={kind === "group" ? tr("生产环境") : "web-01"}
+              placeholder={kind === "group" ? tr("Production environment") : "web-01"}
             />
           </div>
 
           {kind === "asset" && (
             <div className="nx-form-row">
-              <label className="nx-label">{tr("图标")}</label>
+              <label className="nx-label">{tr("Icon")}</label>
               <div className="min-w-0">
                 <div className="flex items-center gap-2">
                   <button
@@ -3188,7 +3188,7 @@ export function AssetEditor({
                     onClick={() => setIconPickerOpen((v) => !v)}
                   >
                     <IconPreview size={14} />
-                    {tr("选择图标")}
+                    {tr("Choose icon")}
                   </button>
                   {icon && (
                     <button
@@ -3199,7 +3199,7 @@ export function AssetEditor({
                         setDirty(true);
                       }}
                     >
-                      {tr("恢复默认")}
+                      {tr("Restore defaults")}
                     </button>
                   )}
                 </div>
@@ -3218,7 +3218,7 @@ export function AssetEditor({
                                 : "border-transparent text-neutral-400 hover:bg-neutral-800/60 hover:text-neutral-100"
                             }`}
                             title={name}
-                            aria-label={tr("选择图标 {name}", { name })}
+                            aria-label={tr("Choose icon {name}", { name })}
                             onClick={() => {
                               setIcon(name);
                               setDirty(true);
@@ -3238,16 +3238,16 @@ export function AssetEditor({
 
           {(kind === "asset" || kind === "group") && (
             <div className="nx-form-row">
-              <label className="nx-label">{kind === "group" ? tr("父分组") : tr("分组")}</label>
+              <label className="nx-label">{kind === "group" ? tr("Parent group") : tr("Group")}</label>
               <div className="flex min-w-0 items-center gap-2">
                 <Select
                   className="min-w-0 flex-1"
-                  ariaLabel={kind === "group" ? tr("父分组") : tr("分组")}
+                  ariaLabel={kind === "group" ? tr("Parent group") : tr("Group")}
                   value={groupId ?? ""}
                   disabled={managed !== null}
                   onChange={(value) => setGroupId(value || null)}
                   options={[
-                    { value: "", label: kind === "group" ? tr("（根目录）") : tr("（不分组）") },
+                    { value: "", label: kind === "group" ? tr("(root directory)") : tr("(no group)") },
                     ...groupOptions.filter((g) => g.id !== initialGroup?.id).map((g) => ({ value: g.id, label: g.path })),
                   ]}
                 />
@@ -3257,7 +3257,7 @@ export function AssetEditor({
                   onClick={() => void createGroupInline()}
                 >
                   <IconPlus size={11} />
-                  {tr("新建分组")}
+                  {tr("New group")}
                 </button>}
               </div>
             </div>
@@ -3269,10 +3269,10 @@ export function AssetEditor({
 
           {kind === "asset" && inventoryOnly && (
             <div className="nx-form-row">
-              <span className="nx-label">{tr("同步来源")}</span>
+              <span className="nx-label">{tr("Sync source")}</span>
               <div className="rounded-md border border-neutral-800/70 bg-neutral-950/40 px-3 py-2 text-[12px] text-neutral-400">
-                <div className="break-all">{initial?.host || inventoryTargetText(initial?.options) || tr("仅记录，不可连接")}</div>
-                <div className="nx-hint mt-1">{tr("此类型仅作清单展示，暂不能打开终端；连接信息随同步来源更新。")}</div>
+                <div className="break-all">{initial?.host || inventoryTargetText(initial?.options) || tr("Record only, cannot connect")}</div>
+                <div className="nx-hint mt-1">{tr("This type is shown in the inventory only and cannot open a terminal yet. Connection details follow the sync source.")}</div>
               </div>
             </div>
           )}
@@ -3287,16 +3287,16 @@ export function AssetEditor({
                 onArgsChange={setShellArgs}
               />
               <div className="nx-form-row">
-                <label className="nx-label">{tr("起始目录")}</label>
+                <label className="nx-label">{tr("Start directory")}</label>
                 <input
                   className="nx-input font-mono text-[12px]"
                   value={cwd}
                   onChange={(e) => setCwd(e.target.value)}
-                  placeholder={tr("留空使用用户主目录")}
+                  placeholder={tr("Leave empty to use the user's home directory")}
                 />
               </div>
               <div className="nx-hint mb-3">
-                {tr("↳ 只对新开的终端生效，已打开的标签页不变。本机资产双击即连，不需要凭据。")}
+                {tr("↳ Applies only to newly opened terminals; open tabs are unchanged. Local assets connect on double-click and need no credentials.")}
               </div>
             </>
           )}
@@ -3306,7 +3306,7 @@ export function AssetEditor({
               <fieldset disabled={managed !== null} className="contents">
               <div className="mb-3 flex gap-2">
                 <div className="min-w-0 flex-1">
-                  <label className="nx-label" htmlFor={hostInputId}>{tr("主机")}</label>
+                  <label className="nx-label" htmlFor={hostInputId}>{tr("Host")}</label>
                   <input
                     id={hostInputId}
                     className="nx-input"
@@ -3324,7 +3324,7 @@ export function AssetEditor({
                   )}
                 </div>
                 <div className="w-[86px] shrink-0">
-                  <label className="nx-label" htmlFor={portInputId}>{tr("端口")}</label>
+                  <label className="nx-label" htmlFor={portInputId}>{tr("Ports")}</label>
                   <input
                     id={portInputId}
                     type="number"
@@ -3355,52 +3355,52 @@ export function AssetEditor({
                   ) : (
                     <IconPlug size={12} />
                   )}
-                  {tr("测试端口")}
+                  {tr("Test port")}
                 </button>
                 {probe.status === "ok" && (
-                  <span className="text-[11.5px] text-green-300">{tr("端口可达")}</span>
+                  <span className="text-[11.5px] text-green-300">{tr("Port reachable")}</span>
                 )}
                 {probe.status === "fail" && (
                   <span className="min-w-0 truncate text-[11.5px] text-red-400" title={probe.error}>
-                    {tr("端口不可达：")}{probe.error}
+                    {tr("Port unreachable:")}{probe.error}
                   </span>
                 )}
-                <span className="nx-hint ml-auto">{tr("只探测端口，不带凭据")}</span>
+                <span className="nx-hint ml-auto">{tr("Probes the port only, without credentials")}</span>
               </div>
 
               {kindFields.plaintext && (
                 <div className="mb-3 rounded-md border border-amber-500/25 bg-amber-500/10 px-3 py-2 text-[12px] text-amber-300" role="note">
-                  {tr("Telnet 不加密，用户名、密码和全部终端内容都以明文传输，只应在可信网络中使用；设备支持时请改用 SSH。")}
+                  {tr("Telnet is unencrypted: usernames, passwords and all terminal content travel as plain text. Use it only on trusted networks, and switch to SSH when the device supports it.")}
                 </div>
               )}
 
               {kindFields.terminalEncoding && !kindFields.sshAdvanced && (
                 <div className="nx-form-row">
-                  <label className="nx-label">{tr("终端编码")}</label>
+                  <label className="nx-label">{tr("Terminal encoding")}</label>
                   <Select
-                    ariaLabel={tr("终端编码")}
+                    ariaLabel={tr("Terminal encoding")}
                     value={encoding}
                     onChange={setEncoding}
                     options={TERMINAL_ENCODINGS.map((option) => ({ value: option, label: option }))}
                   />
-                  <div className="nx-hint mt-1.5">{tr("↳ 用户名和密码在终端里按设备提示输入。编码连接后自动应用，也可在终端「更多终端操作」中临时切换。")}</div>
+                  <div className="nx-hint mt-1.5">{tr("↳ Enter the username and password in the terminal when the device asks. The encoding applies after connecting and can be switched temporarily under \"More terminal actions\".")}</div>
                 </div>
               )}
 
               {kindFields.telnetOptions && (
                 <div className="nx-form-row">
-                  <label className="nx-label">{tr("本地回显")}</label>
+                  <label className="nx-label">{tr("Local echo")}</label>
                   <Select
-                    ariaLabel={tr("本地回显")}
+                    ariaLabel={tr("Local echo")}
                     value={telnetEcho}
                     onChange={(value) => setTelnetEcho(value as TelnetLocalEcho)}
                     options={[
-                      { value: "auto", label: tr("自动（主机不回显时本地显示）") },
-                      { value: "on", label: tr("始终本地显示") },
-                      { value: "off", label: tr("不本地显示") },
+                      { value: "auto", label: tr("Auto (echo locally when the host does not)") },
+                      { value: "on", label: tr("Always echo locally") },
+                      { value: "off", label: tr("No local echo") },
                     ]}
                   />
-                  <div className="nx-hint mt-1.5">{tr("↳ 输入的字符看不到时选「始终本地显示」，出现两遍时选「不本地显示」。")}</div>
+                  <div className="nx-hint mt-1.5">{tr("↳ Choose \"Always echo locally\" when typed characters do not appear, or \"No local echo\" when they appear twice.")}</div>
                 </div>
               )}
 
@@ -3408,15 +3408,15 @@ export function AssetEditor({
                 <div className="nx-form-row">
                   <label className="flex cursor-pointer items-start gap-3">
                     <div className="min-w-0 flex-1">
-                      <div className="text-[12.5px] text-neutral-200">{tr("回车发送 CR LF")}</div>
+                      <div className="text-[12.5px] text-neutral-200">{tr("Enter sends CR LF")}</div>
                       <p className="nx-hint mt-0.5">
-                        {tr("默认按 Telnet 标准发送 CR NUL；连接 SMTP、HTTP 等文本协议端口时开启。")}
+                        {tr("By default Enter sends CR NUL as the Telnet standard requires; turn this on for SMTP, HTTP and other text protocol ports.")}
                       </p>
                     </div>
                     <input
                       type="checkbox"
                       className="mt-0.5 h-4 w-4 shrink-0"
-                      aria-label={tr("回车发送 CR LF")}
+                      aria-label={tr("Enter sends CR LF")}
                       checked={sendCrlf}
                       onChange={(e) => setSendCrlf(e.target.checked)}
                     />
@@ -3426,7 +3426,7 @@ export function AssetEditor({
 
               {kindFields.username && (
               <div className="nx-form-row">
-                <label className="nx-label">{tr("用户名")}</label>
+                <label className="nx-label">{tr("Username")}</label>
                 <input
                   className="nx-input"
                   value={username}
@@ -3439,19 +3439,19 @@ export function AssetEditor({
 
               {kindFields.authMethod && (
                 <div className="nx-form-row">
-                  <label className="nx-label">{tr("认证方式")}</label>
+                  <label className="nx-label">{tr("Authentication method")}</label>
                   <Select
-                    ariaLabel={tr("认证方式")}
+                    ariaLabel={tr("Authentication method")}
                     value={authKind}
                     onChange={setAuthKind}
                     options={[
                       ...(groupKind === "ssh" || groupKind === "docker"
-                        ? [{ value: "", label: inheritedPlaceholder(inheritance, "auth", tr("（未设置）")) ?? tr("（未设置）") }]
+                        ? [{ value: "", label: inheritedPlaceholder(inheritance, "auth", tr("(not set)")) ?? tr("(not set)") }]
                         : []),
-                      { value: "password", label: tr("密码") },
-                      { value: "keyboard-interactive", label: tr("键盘交互（密码）") },
-                      { value: "key", label: tr("私钥文件") },
-                      { value: "agent", label: serverLimited ? tr("SSH Agent（多用户服务端不可用）") : "SSH Agent", disabled: serverLimited },
+                      { value: "password", label: tr("Password") },
+                      { value: "keyboard-interactive", label: tr("Keyboard-interactive (password)") },
+                      { value: "key", label: tr("Private key file") },
+                      { value: "agent", label: serverLimited ? tr("SSH Agent (not available on a multi-user server)") : "SSH Agent", disabled: serverLimited },
                     ]}
                   />
                   {serverLimited && authKind === "agent" && <ServerRestrictionNote text={serverText.agentAuth} />}
@@ -3463,23 +3463,23 @@ export function AssetEditor({
 
               {kindFields.via && (
                 <div className="nx-form-row">
-                  <label className="nx-label">{kindFields.via === "ssh" ? tr("通过 SSH 资产连接") : tr("通过跳板机连接")}</label>
+                  <label className="nx-label">{kindFields.via === "ssh" ? tr("Connect through an SSH asset") : tr("Connect through a jump host")}</label>
                   <Select
-                    ariaLabel={kindFields.via === "ssh" ? tr("通过 SSH 资产连接") : tr("通过跳板机连接")}
+                    ariaLabel={kindFields.via === "ssh" ? tr("Connect through an SSH asset") : tr("Connect through a jump host")}
                     value={viaAssetId}
                     onChange={setViaAssetId}
                     options={[
-                      { value: "", label: tr("（直连，不经过 SSH）") },
+                      { value: "", label: tr("(direct, not through SSH)") },
                       ...(viaAssetId && !viaCandidates.some((a) => a.id === viaAssetId)
-                        ? [{ value: viaAssetId, label: tr("当前配置的 SSH 资产（不在可选列表）") }]
+                        ? [{ value: viaAssetId, label: tr("Currently configured SSH asset (not in the selectable list)") }]
                         : []),
                       ...viaCandidates.map((a) => ({ value: a.id, label: a.label })),
                     ]}
                   />
                   <div className="nx-hint mt-1.5">
                     {kindFields.via === "ssh"
-                      ? tr("↳ 默认直连；选择后复用该资产已建立的 SSH 连接，不会自动连接。")
-                      : tr("↳ 默认直连；选择 SSH 资产或受管设备后，经它转发到目标主机。")}
+                      ? tr("↳ Connects directly by default; if selected, the SSH connection already established by that asset is reused and no connection is started automatically.")
+                      : tr("↳ Connects directly by default; if you select an SSH asset or managed device, traffic is forwarded through it to the target host.")}
                   </div>
                   <InheritanceHint view={inheritance} field="jump" empty={viaAssetId === ""} />
                 </div>
@@ -3506,14 +3506,14 @@ export function AssetEditor({
 
               {keyAuth && (
                 <div className="nx-form-row">
-                  <label className="nx-label">{tr("私钥来源")}</label>
+                  <label className="nx-label">{tr("Private key source")}</label>
                   <div className="nx-segment mb-2">
                     <button
                       type="button"
                       className={`nx-segment-item ${keyOrigin === "vault" ? "is-active" : ""}`}
                       onClick={() => changeKeyOrigin("vault")}
                     >
-                      {tr("存入凭据库")}
+                      {tr("Save to credential vault")}
                     </button>
                     <button
                       type="button"
@@ -3522,7 +3522,7 @@ export function AssetEditor({
                       title={serverLimited ? serverText.keyPath : undefined}
                       onClick={() => changeKeyOrigin("ref")}
                     >
-                      {tr("引用文件路径")}
+                      {tr("Reference file path")}
                     </button>
                   </div>
 
@@ -3534,7 +3534,7 @@ export function AssetEditor({
                           value={keyPath}
                           disabled={serverLimited}
                           onChange={(e) => setKeyPath(e.target.value)}
-                          placeholder={tr("选择或输入私钥路径")}
+                          placeholder={tr("Choose or enter a private key path")}
                         />
                         {!webFiles && !serverLimited && (
                           <button
@@ -3549,7 +3549,7 @@ export function AssetEditor({
                               })
                             }
                           >
-                            {tr("浏览…")}
+                            {tr("Browse…")}
                           </button>
                         )}
                       </div>
@@ -3561,19 +3561,19 @@ export function AssetEditor({
                       )}
                       <div className="nx-hint mt-1.5">
                         {webFiles
-                          ? tr("↳ Web 模式只能填服务器上的私钥路径；浏览器侧的私钥请用「存入凭据库」。")
-                          : tr("↳ 仅保存路径，私钥不存入凭据库；文件移动后需更新路径。")}
+                          ? tr("↳ In web mode you can only enter a private key path on the server; for a browser-side key, use \"Save to credential vault\".")
+                          : tr("↳ Only the path is saved; the private key is not stored in the credential vault. Update the path if the file moves.")}
                       </div>
                     </>
                   ) : (
                     <>
                       <Select
-                        ariaLabel={tr("私钥凭据来源")}
+                        ariaLabel={tr("Private key credential source")}
                         value={vaultMode}
                         onChange={(value) => setVaultMode(value as "new" | "existing")}
                         options={[
-                          { value: "new", label: tr("新建凭据") },
-                          { value: "existing", label: tr("选择已有私钥凭据") },
+                          { value: "new", label: tr("New credential") },
+                          { value: "existing", label: tr("Choose an existing private key credential") },
                         ]}
                       />
 
@@ -3588,7 +3588,7 @@ export function AssetEditor({
                                 setKeyContentMode("file");
                               }}
                             >
-                              {tr("私钥文件")}
+                              {tr("Private key file")}
                             </button>
                             <button
                               type="button"
@@ -3598,7 +3598,7 @@ export function AssetEditor({
                                 setKeyContentMode("paste");
                               }}
                             >
-                              {tr("粘贴内容")}
+                              {tr("Pasted content")}
                             </button>
                           </div>
                           {keyContentMode === "file" ? (
@@ -3607,7 +3607,7 @@ export function AssetEditor({
                                 className="nx-input font-mono text-[12px]"
                                 value={keyPath}
                                 onChange={(e) => changeInlinePath(e.target.value)}
-                                placeholder={tr("选择私钥文件")}
+                                placeholder={tr("Choose private key file")}
                               />
                               <button
                                 type="button"
@@ -3615,7 +3615,7 @@ export function AssetEditor({
                                 onClick={() => void pickInline()}
                                 disabled={inlinePicker.pending}
                               >
-                                {tr("浏览…")}
+                                {tr("Browse…")}
                               </button>
                             </div>
                           ) : (
@@ -3631,35 +3631,35 @@ export function AssetEditor({
                           )}
                           <div className="nx-hint mt-1.5">
                             {keyContentMode === "file"
-                              ? tr("↳ 保存时读取私钥并加密入库，之后不再依赖原文件。")
-                              : tr("↳ 保存时将粘贴的私钥加密入库。")}
+                              ? tr("↳ The private key is read, encrypted and stored on save; the original file is no longer needed afterwards.")
+                              : tr("↳ The pasted private key is encrypted and stored on save.")}
                           </div>
                         </>
                       ) : (
                         <>
                           <Select
                             className="mt-2"
-                            ariaLabel={tr("选择私钥凭据")}
+                            ariaLabel={tr("Choose private key credential")}
                             value={vaultCredId}
                             onChange={setVaultCredId}
                             options={[
-                              { value: "", label: tr("选择私钥凭据…") },
+                              { value: "", label: tr("Choose private key credential…") },
                               ...privateKeys.map((c) => ({
                                 value: c.id,
-                                label: `${c.name}${c.source === "file" ? tr("（引用文件）") : tr("（已入库）")}${
-                                  c.usedBy.length > 0 ? tr(" · 被 {length} 个资产使用", { length: c.usedBy.length }) : tr(" · 未使用")
-                                }${serverLimited && c.source === "file" ? tr(" · 多用户服务端不可用") : ""}`,
+                                label: `${c.name}${c.source === "file" ? tr("(referenced file)") : tr("(saved to vault)")}${
+                                  c.usedBy.length > 0 ? tr(" · Used by {length} assets", { length: c.usedBy.length }) : tr(" · Unused")
+                                }${serverLimited && c.source === "file" ? tr(" · Not available on a multi-user server") : ""}`,
                                 disabled: serverLimited && c.source === "file",
                               })),
                             ]}
                           />
                           {privateKeys.length === 0 && (
                             <div className="nx-hint mt-1.5">
-                              {tr("↳ 凭据库里暂无私钥：改成「新建凭据」，或先在左侧栏「凭据」中新建。")}
+                              {tr("↳ The credential vault has no private keys yet: switch to \"New credential\", or create one first under \"Credentials\" in the left sidebar.")}
                             </div>
                           )}
                           {vaultCredId && (
-                            <div className="nx-hint mt-1.5">{tr("↳ 修改该凭据会影响所有使用它的资产。")}</div>
+                            <div className="nx-hint mt-1.5">{tr("↳ Changing this credential affects all assets that use it.")}</div>
                           )}
                         </>
                       )}
@@ -3667,7 +3667,7 @@ export function AssetEditor({
                   )}
 
                   <div className="mt-3 border-t border-neutral-800/60 pt-2.5">
-                    <label className="nx-label">{tr("私钥口令")}</label>
+                    <label className="nx-label">{tr("Private key passphrase")}</label>
                     <input
                       type="password"
                       className="nx-input font-mono"
@@ -3677,13 +3677,13 @@ export function AssetEditor({
                       onChange={(e) => setPassphrase(e.target.value)}
                       placeholder={
                         keyOrigin === "vault" && vaultMode === "existing"
-                          ? tr("口令随所选凭据管理，请在凭据库中修改")
-                          : tr("无口令时留空")
+                          ? tr("The passphrase is managed with the selected credential; change it in the credential vault")
+                          : tr("Leave empty if there is no passphrase")
                       }
                     />
                     <div className="nx-hint mt-1.5">
-                      {tr("↳ 私钥设有口令时填写，连接时自动使用。{value}", { value: keyOrigin === "ref" && !passphrase
-                        ? tr(" 留空时仅引用本地文件，不保存私钥内容。")
+                      {tr("↳ Fill in if the private key has a passphrase; it is used automatically when connecting. {value}", { value: keyOrigin === "ref" && !passphrase
+                        ? tr(" Leave empty to reference the local file only without saving the private key content.")
                         : "" })}
                     </div>
                   </div>
@@ -3692,22 +3692,22 @@ export function AssetEditor({
 
               {usesCred && (
                 <div className="nx-form-row">
-                  <label className="nx-label">{tr("密码")}</label>
+                  <label className="nx-label">{tr("Password")}</label>
                   <Select
-                    ariaLabel={tr("密码")}
+                    ariaLabel={tr("Password")}
                     value={credChoice}
                     onChange={setCredChoice}
                     options={[
-                      { value: "new", label: tr("新建凭据") },
+                      { value: "new", label: tr("New credential") },
                       ...(credentials.data ?? []).map((c) => ({
                         value: c.id,
                         label: `${c.name}（${CRED_KIND_LABEL[c.kind] ?? c.kind} · ${
-                          c.usedBy.length > 0 ? tr("被 {length} 个资产使用", { length: c.usedBy.length }) : tr("未使用")
+                          c.usedBy.length > 0 ? tr("Used by {length} assets", { length: c.usedBy.length }) : tr("Unused")
                         }）`,
                       })),
                       {
                         value: "none",
-                        label: groupKind === "rdp" || groupKind === "vnc" || groupKind === "winrm" ? tr("不使用密码") : tr("（不使用凭据）"),
+                        label: groupKind === "rdp" || groupKind === "vnc" || groupKind === "winrm" ? tr("No password") : tr("(no credential)"),
                       },
                     ]}
                   />
@@ -3715,7 +3715,7 @@ export function AssetEditor({
                     <>
                       <input
                         className="nx-input mt-1.5"
-                        placeholder={tr("凭据名称（默认同资产名）")}
+                        placeholder={tr("Credential name (defaults to the asset name)")}
                         value={credName}
                         onChange={(e) => {
                           credNameTouched.current = true;
@@ -3728,15 +3728,15 @@ export function AssetEditor({
                         value={password}
                         autoComplete="off"
                         onChange={(e) => setPassword(e.target.value)}
-                        placeholder={tr("密码")}
-                        aria-label={tr("凭据密码")}
+                        placeholder={tr("Password")}
+                        aria-label={tr("Credential password")}
                       />
                       <div className="nx-hint mt-1">
-                        {tr("↳ 保存后存入凭据库，可重命名，其他资产也可选用。")}
+                        {tr("↳ Saved to the credential vault on save; it can be renamed and used by other assets.")}
                       </div>
                     </>
                   ) : credChoice !== "none" ? (
-                    <div className="nx-hint mt-1">{tr("↳ 修改该凭据会影响所有使用它的资产。")}</div>
+                    <div className="nx-hint mt-1">{tr("↳ Changing this credential affects all assets that use it.")}</div>
                   ) : null}
                   {groupKind !== "ssh" && groupKind !== "docker" && (
                     <InheritanceHint
@@ -3763,59 +3763,59 @@ export function AssetEditor({
                     ) : (
                       <IconChevronRight size={12} className="shrink-0" />
                     )}
-                    {tr("高级选项")}
+                    {tr("Advanced options")}
                   </button>
                   {advancedOpen && (
                     <div id={advancedPanelId} className="mt-2.5">
                       {groupKind === "ssh" && (
                         <div className="nx-form-row">
-                          <label className="nx-label" htmlFor={terminalModeId}>{tr("终端模式")}</label>
+                          <label className="nx-label" htmlFor={terminalModeId}>{tr("Terminal mode")}</label>
                           <Select
                             id={terminalModeId}
-                            ariaLabel={tr("终端模式")}
+                            ariaLabel={tr("Terminal mode")}
                             value={terminalMode}
                             onChange={(value) => setTerminalMode(value as "auto" | "durable" | "regular")}
                             options={[
-                              { value: "auto", label: tr("默认（使用全局设置）") },
-                              { value: "durable", label: tr("持久终端（断开后可在后台接管）") },
-                              { value: "regular", label: tr("临时终端（随连接断开结束）") },
+                              { value: "auto", label: tr("Default (use global setting)") },
+                              { value: "durable", label: tr("Persistent terminal (can be taken over in the background after disconnecting)") },
+                              { value: "regular", label: tr("Temporary terminal (ends when the connection drops)") },
                             ]}
                           />
-                          <div className="nx-hint mt-1.5">{tr("首次连接会自动安装持久终端组件，期间使用临时终端；只影响新开的终端。")}</div>
+                          <div className="nx-hint mt-1.5">{tr("The first connection installs the persistent terminal component automatically and uses a temporary terminal in the meantime. Only newly opened terminals are affected.")}</div>
                         </div>
                       )}
                       {groupKind === "ssh" && (
                         <div className="nx-form-row">
-                          <label className="nx-label" htmlFor={fileChannelId}>{tr("文件通道")}</label>
+                          <label className="nx-label" htmlFor={fileChannelId}>{tr("File channel")}</label>
                           <Select
                             id={fileChannelId}
-                            ariaLabel={tr("文件通道")}
+                            ariaLabel={tr("File channel")}
                             value={fileChannel}
                             onChange={(value) => setFileChannel(value === "sftp" ? "sftp" : "auto")}
                             options={[
-                              { value: "auto", label: tr("自动（优先使用 NexTerm 文件通道）") },
-                              { value: "sftp", label: tr("始终使用 SFTP") },
+                              { value: "auto", label: tr("Automatic (prefer the NexTerm file channel)") },
+                              { value: "sftp", label: tr("Always use SFTP") },
                             ]}
                           />
                           <div className="nx-hint mt-1.5">
-                            {tr("NexTerm 文件通道由持久终端组件提供，以登录用户的权限访问文件，并能实时同步文件变化；主机不支持时自动改用 SFTP。修改后无需重新连接。")}
+                            {tr("The NexTerm file channel is provided by the persistent terminal component. It accesses files with the login user's permissions and syncs file changes in real time; hosts that do not support it use SFTP automatically. Changes apply without reconnecting.")}
                           </div>
                         </div>
                       )}
                       <div className="nx-form-row">
-                        <label className="nx-label">{tr("跳板机")}</label>
+                        <label className="nx-label">{tr("Jump host")}</label>
                         <Select
-                          ariaLabel={tr("跳板机")}
+                          ariaLabel={tr("Jump host")}
                           value={jumpAssetId}
                           disabled={managed !== null}
                           onChange={setJumpAssetId}
                           options={[
-                            { value: "", label: tr("（不使用跳板机）") },
+                            { value: "", label: tr("(no jump host)") },
                             ...jumpCandidates.map((a) => ({ value: a.id, label: `${a.name}（${a.host}:${a.port}）` })),
                           ]}
                         />
                         <div className="nx-hint mt-1.5">
-                          {tr("↳ 先登录跳板机，再连接目标资产；两者分别验证凭据。")}
+                          {tr("↳ Sign in to the jump host first, then connect to the target asset; credentials are verified separately for each.")}
                         </div>
                         <InheritanceHint view={inheritance} field="jump" empty={jumpAssetId === ""} />
                       </div>
@@ -3836,21 +3836,21 @@ export function AssetEditor({
                             onClear={proxyCommand ? () => { setProxyCommand(""); setDirty(true); } : undefined}
                           />
                         )}
-                        <div className="nx-hint mt-1.5">{tr("↳ 选填。%h 为主机，%p 为端口，%% 为百分号。")}</div>
+                        <div className="nx-hint mt-1.5">{tr("↳ Optional. %h is the host, %p is the port, %% is a percent sign.")}</div>
                       </div>
 
                       <div className="nx-form-row">
                         <label className="flex cursor-pointer items-start gap-3">
                           <div className="min-w-0 flex-1">
-                            <div className="text-[12.5px] text-neutral-200">{tr("ssh-agent 转发")}</div>
+                            <div className="text-[12.5px] text-neutral-200">{tr("ssh-agent forwarding")}</div>
                             <p className="nx-hint mt-0.5">
-                              {tr("远端可借本机 ssh-agent 登录其他主机，私钥不离开本机；仅对可信主机开启。")}
+                              {tr("The remote host can use this machine's ssh-agent to sign in to other hosts, and the private key never leaves this machine. Turn this on only for trusted hosts.")}
                             </p>
                           </div>
                           <input
                             type="checkbox"
                             className="mt-0.5 h-4 w-4 shrink-0"
-                            aria-label={tr("ssh-agent 转发")}
+                            aria-label={tr("ssh-agent forwarding")}
                             checked={forwardAgent}
                             disabled={serverLimited && !forwardAgent}
                             onChange={(e) => setForwardAgent(e.target.checked)}
@@ -3864,7 +3864,7 @@ export function AssetEditor({
                             aria-label="Agent socket"
                             disabled={serverLimited}
                             onChange={(e) => setAgentSocket(e.target.value)}
-                            placeholder={tr("留空使用 $SSH_AUTH_SOCK")}
+                            placeholder={tr("Leave empty to use $SSH_AUTH_SOCK")}
                           />
                         )}
                         {serverLimited && agentSocket && (
@@ -3877,14 +3877,14 @@ export function AssetEditor({
 
                       {keyAuth && (
                         <div className="nx-form-row">
-                          <label className="nx-label">{tr("SSH 证书")}</label>
+                          <label className="nx-label">{tr("SSH certificate")}</label>
                           <input
                             className="nx-input font-mono text-[12px]"
                             value={certPath}
-                            aria-label={tr("SSH 证书")}
+                            aria-label={tr("SSH certificate")}
                             disabled={serverLimited}
                             onChange={(e) => setCertPath(e.target.value)}
-                            placeholder={tr("id_ed25519-cert.pub（可选）")}
+                            placeholder={tr("id_ed25519-cert.pub (optional)")}
                           />
                           {serverLimited && (
                             <ServerRestrictionNote
@@ -3892,57 +3892,57 @@ export function AssetEditor({
                               onClear={certPath ? () => { setCertPath(""); setDirty(true); } : undefined}
                             />
                           )}
-                          <div className="nx-hint mt-1.5">{tr("↳ 选填。与私钥配对的证书文件。")}</div>
+                          <div className="nx-hint mt-1.5">{tr("↳ Optional. The certificate file paired with the private key.")}</div>
                         </div>
                       )}
 
                       <div className="mt-3 border-t border-neutral-800/60 pt-2.5">
                         <div className="nx-form-row">
-                          <label className="nx-label">{tr("启动命令")}</label>
+                          <label className="nx-label">{tr("Startup command")}</label>
                           <input
                             className="nx-input font-mono text-[12px]"
                             value={startupCommand}
                             onChange={(e) => setStartupCommand(e.target.value)}
-                            placeholder={tr("连接成功后在该终端自动执行")}
+                            placeholder={tr("Run automatically in this terminal after connecting")}
                           />
-                          <div className="nx-hint mt-1.5">{tr("↳ 选填。相当于连接后手动输入并回车，失败不影响连接；仅 SSH/Docker 资产执行。")}</div>
+                          <div className="nx-hint mt-1.5">{tr("↳ Optional. Equivalent to typing it manually after connecting and pressing Enter; failure does not affect the connection. Runs for SSH/Docker assets only.")}</div>
                         </div>
 
                         <div className="nx-form-row">
-                          <label className="nx-label">{tr("终端编码")}</label>
+                          <label className="nx-label">{tr("Terminal encoding")}</label>
                           <Select
-                            ariaLabel={tr("终端编码")}
+                            ariaLabel={tr("Terminal encoding")}
                             value={encoding}
                             onChange={setEncoding}
                             options={TERMINAL_ENCODINGS.map((option) => ({ value: option, label: option }))}
                           />
-                          <div className="nx-hint mt-1.5">{tr("↳ 连接后自动应用；也可在终端「更多终端操作」中临时切换。")}</div>
+                          <div className="nx-hint mt-1.5">{tr("↳ Applied automatically after connecting; you can also switch it temporarily from \"More terminal actions\" in the terminal.")}</div>
                         </div>
 
                         <div className="nx-form-row">
-                          <label className="nx-label">{tr("环境变量")}</label>
+                          <label className="nx-label">{tr("Environment variables")}</label>
                           <textarea
                             className="nx-textarea font-mono text-[11.5px]"
                             rows={3}
                             value={envText}
                             onChange={(e) => setEnvText(e.target.value)}
-                            placeholder={tr("每行一个 KEY=VALUE\n例如：\nLANG=en_US.UTF-8")}
+                            placeholder={tr("One KEY=VALUE per line\nFor example:\nLANG=en_US.UTF-8")}
                           />
-                          <div className="nx-hint mt-1.5">{tr("↳ 选填。需服务端 sshd 配置 AcceptEnv，被拒绝时不影响连接。")}</div>
+                          <div className="nx-hint mt-1.5">{tr("↳ Optional. Requires AcceptEnv in the server's sshd config; being rejected does not affect the connection.")}</div>
                         </div>
 
                         <div className="nx-form-row">
                           <label className="flex cursor-pointer items-start gap-3">
                             <div className="min-w-0 flex-1">
-                              <div className="text-[12.5px] text-neutral-200">{tr("覆盖文件前在主机上保留 .nexterm-bak 备份")}</div>
+                              <div className="text-[12.5px] text-neutral-200">{tr("Keep a .nexterm-bak backup on the host before overwriting a file")}</div>
                               <p className="nx-hint mt-0.5">
-                                {tr("AI 写入文件或 Compose 重新部署覆盖文件前，在同目录保留备份。")}
+                                {tr("Before the AI writes a file or a Compose redeploy overwrites one, keep a backup in the same directory.")}
                               </p>
                             </div>
                             <input
                               type="checkbox"
                               className="mt-0.5 h-4 w-4 shrink-0"
-                              aria-label={tr("覆盖文件前保留 .nexterm-bak 备份")}
+                              aria-label={tr("Keep a .nexterm-bak backup before overwriting a file")}
                               checked={backupBeforeOverwrite}
                               onChange={(e) => setBackupBeforeOverwrite(e.target.checked)}
                             />
@@ -3954,7 +3954,7 @@ export function AssetEditor({
                         <div className="mt-3 border-t border-neutral-800/60 pt-2.5">
                           <div className="nx-form-row">
                             <label className="nx-label" htmlFor={pasteUploadDirId}>
-                              {tr("粘贴上传目录")}
+                              {tr("Paste upload directory")}
                             </label>
                             <input
                               id={pasteUploadDirId}
@@ -3966,31 +3966,31 @@ export function AssetEditor({
                           </div>
                           <div className="nx-form-row">
                             <label className="nx-label" htmlFor={pasteTerminalDirId}>
-                              {tr("终端中的对应路径")}
+                              {tr("Matching path in the terminal")}
                             </label>
                             <input
                               id={pasteTerminalDirId}
                               className="nx-input font-mono text-[12px]"
                               value={pasteTerminalDir}
                               onChange={(e) => setPasteTerminalDir(e.target.value)}
-                              placeholder={tr("与上传目录相同")}
+                              placeholder={tr("Same as the upload directory")}
                             />
                             <div className="nx-hint mt-1.5">
-                              {tr("↳ 选填。用于 chroot 的 SFTP 账号（如上传目录填 /，此处填 /tmp），需同时填写上传目录。")}
+                              {tr("↳ Optional. For an SFTP account with chroot (for example, if the upload directory is /, enter /tmp here); the upload directory must also be set.")}
                             </div>
                           </div>
                           <div className="nx-form-row">
                             <label className="flex cursor-pointer items-start gap-3">
                               <div className="min-w-0 flex-1">
-                                <div className="text-[12.5px] text-neutral-200">{tr("不使用随机目录")}</div>
+                                <div className="text-[12.5px] text-neutral-200">{tr("No random directory")}</div>
                                 <p className="nx-hint mt-0.5">
-                                  {tr("文件直接放入上传目录（文件名加随机后缀），能列出该目录的其他用户可以读取。")}
+                                  {tr("Files are placed directly in the upload directory (with a random suffix added to the file name), so other users who can list that directory can read them.")}
                                 </p>
                               </div>
                               <input
                                 type="checkbox"
                                 className="mt-0.5 h-4 w-4 shrink-0"
-                                aria-label={tr("不使用随机目录")}
+                                aria-label={tr("No random directory")}
                                 checked={pasteNoRandomDir}
                                 onChange={(e) => setPasteNoRandomDir(e.target.checked)}
                               />
@@ -4007,23 +4007,23 @@ export function AssetEditor({
           {kind === "asset" && (
             <>
               <div className="nx-form-row">
-                <label className="nx-label">{tr("标签")}</label>
+                <label className="nx-label">{tr("Tags")}</label>
                 <input
                   className="nx-input"
                   value={tags}
                   onChange={(e) => setTags(e.target.value)}
-                  placeholder={tr("用逗号分隔，如 production, 欧洲")}
+                  placeholder={tr("Separate with commas, e.g. production, europe")}
                 />
-                <div className="nx-hint mt-1.5">{tr("保存时会去掉首尾空格并合并重复标签。")}</div>
+                <div className="nx-hint mt-1.5">{tr("Leading and trailing spaces are removed and duplicate tags are merged on save.")}</div>
               </div>
               <div className="nx-form-row">
-                <label className="nx-label">{tr("备注")}</label>
+                <label className="nx-label">{tr("Notes")}</label>
                 <textarea
                   className="nx-textarea"
                   rows={3}
                   value={note}
                   onChange={(e) => setNote(e.target.value)}
-                  placeholder={tr("备注（可选）")}
+                  placeholder={tr("Notes (optional)")}
                 />
               </div>
             </>
@@ -4042,11 +4042,11 @@ export function AssetEditor({
               disabled={saving}
               onClick={() => void saveAsTemplate()}
             >
-              {tr("存为模板")}
+              {tr("Save as template")}
             </button>
           )}
           <button className="nx-btn nx-btn-ghost" onClick={() => void requestClose()} disabled={saving}>
-            {tr("取消")}
+            {tr("Cancel")}
           </button>
           <button
             className="nx-btn nx-btn-primary"
@@ -4063,7 +4063,7 @@ export function AssetEditor({
             }
             onClick={() => void save()}
           >
-            {saving ? tr("正在保存…") : tr("保存")}
+            {saving ? tr("Saving…") : tr("Save")}
           </button>
         </div>
       </div>

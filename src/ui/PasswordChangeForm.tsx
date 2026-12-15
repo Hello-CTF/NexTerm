@@ -19,7 +19,7 @@ export interface PasswordChangeFormProps {
 function Check({ ok, failed, children }: { ok: boolean; failed?: boolean; children: string }) {
   const tone = ok ? "text-green-400" : failed ? "text-red-400" : "text-neutral-500";
   return (
-    <li className={`flex items-center gap-1 ${tone}`} aria-label={`${children}：${ok ? t("已满足") : t("未满足")}`}>
+    <li className={`flex items-center gap-1 ${tone}`} aria-label={`${children}：${ok ? t("Met") : t("Not met")}`}>
       {failed ? <IconXCircle size={11} /> : <IconCheck size={11} className={ok ? "" : "opacity-40"} />}
       {children}
     </li>
@@ -65,8 +65,8 @@ export function PasswordChangeForm({ requireCurrent, submitLabel, allowEmpty = f
         <input
           className="nx-input"
           type={type}
-          placeholder={t("当前密码")}
-          aria-label={t("当前密码")}
+          placeholder={t("Current password")}
+          aria-label={t("Current password")}
           value={current}
           autoComplete="current-password"
           autoFocus
@@ -77,8 +77,8 @@ export function PasswordChangeForm({ requireCurrent, submitLabel, allowEmpty = f
         <input
           className="nx-input w-full pr-8"
           type={type}
-          placeholder={t("新密码（至少 {MIN_PASSWORD_LENGTH} 位）", { MIN_PASSWORD_LENGTH })}
-          aria-label={t("新密码")}
+          placeholder={t("New password (at least {MIN_PASSWORD_LENGTH} characters)", { MIN_PASSWORD_LENGTH })}
+          aria-label={t("New password")}
           aria-describedby={checksId}
           value={next}
           autoComplete="new-password"
@@ -88,8 +88,8 @@ export function PasswordChangeForm({ requireCurrent, submitLabel, allowEmpty = f
         <button
           type="button"
           className="nx-icon-btn nx-icon-btn-sm absolute right-1 top-1/2 -translate-y-1/2"
-          title={visible ? t("隐藏密码") : t("显示密码")}
-          aria-label={visible ? t("隐藏密码") : t("显示密码")}
+          title={visible ? t("Hide password") : t("Show password")}
+          aria-label={visible ? t("Hide password") : t("Show password")}
           onClick={() => setVisible((value) => !value)}
         >
           {visible ? <IconEyeOff size={12} /> : <IconEye size={12} />}
@@ -98,8 +98,8 @@ export function PasswordChangeForm({ requireCurrent, submitLabel, allowEmpty = f
       <input
         className={`nx-input ${mismatch ? "border-red-500/60" : matches ? "border-green-500/50" : ""}`}
         type={type}
-        placeholder={t("再输入一次新密码")}
-        aria-label={t("确认新密码")}
+        placeholder={t("Enter the new password again")}
+        aria-label={t("Confirm new password")}
         aria-invalid={mismatch}
         value={confirm}
         autoComplete="new-password"
@@ -107,11 +107,11 @@ export function PasswordChangeForm({ requireCurrent, submitLabel, allowEmpty = f
       />
       {removing ? (
         <div id={checksId} className="text-[11px] text-amber-300">
-          {t("两个新密码都留空，将{value}。", { value: emptyLabel ?? t("移除密码") })}</div>
+          {t("If both new password fields are left empty, this will {value}.", { value: emptyLabel ?? t("Remove password") })}</div>
       ) : (
         <ul id={checksId} className="flex flex-wrap gap-x-3 gap-y-0.5 text-[11px]">
-          <Check ok={longEnough}>{t("至少 {MIN_PASSWORD_LENGTH} 位", { MIN_PASSWORD_LENGTH })}</Check>
-          <Check ok={matches} failed={mismatch}>{mismatch ? t("两次输入不一致") : t("两次输入一致")}</Check>
+          <Check ok={longEnough}>{t("At least {MIN_PASSWORD_LENGTH} characters", { MIN_PASSWORD_LENGTH })}</Check>
+          <Check ok={matches} failed={mismatch}>{mismatch ? t("The two entries do not match") : t("The two entries match")}</Check>
         </ul>
       )}
       {error && (
@@ -122,10 +122,10 @@ export function PasswordChangeForm({ requireCurrent, submitLabel, allowEmpty = f
       )}
       <div className="flex gap-1.5">
         <button type="submit" className={`nx-btn nx-btn-sm ${removing ? "nx-btn-danger" : "nx-btn-primary"}`} disabled={!valid || busy}>
-          {busy ? t("正在处理…") : removing ? (emptyLabel ?? t("移除密码")) : submitLabel}
+          {busy ? t("Working…") : removing ? (emptyLabel ?? t("Remove password")) : submitLabel}
         </button>
         <button type="button" className="nx-btn nx-btn-ghost nx-btn-sm" disabled={busy} onClick={onCancel}>
-          {t("取消")}
+          {t("Cancel")}
         </button>
       </div>
     </form>

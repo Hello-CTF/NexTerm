@@ -2,10 +2,10 @@ package account
 
 import (
 	"context"
-	"fmt"
 
 	"github.com/Hello-CTF/NexTerm/internal/ids"
 	"github.com/Hello-CTF/NexTerm/internal/ipc"
+	"github.com/Hello-CTF/NexTerm/internal/msg"
 	"github.com/Hello-CTF/NexTerm/internal/store"
 	"gorm.io/gen/field"
 	"gorm.io/gorm"
@@ -28,10 +28,10 @@ type Device struct {
 
 func (a *Accounts) RegisterDevice(ctx context.Context, userID, name, kind string) (*Device, error) {
 	if name == "" || len(name) > maxDeviceNameLength {
-		return nil, ipc.BadParam(fmt.Errorf("设备名长度需在 1-%d 之间", maxDeviceNameLength))
+		return nil, ipc.BadParam(msg.Errorf("The device name must be 1-%d characters long", maxDeviceNameLength))
 	}
 	if kind == "" || len(kind) > maxDeviceKindLength {
-		return nil, ipc.BadParam(fmt.Errorf("设备类型长度需在 1-%d 之间", maxDeviceKindLength))
+		return nil, ipc.BadParam(msg.Errorf("The device type must be 1-%d characters long", maxDeviceKindLength))
 	}
 	if _, err := a.GetUser(ctx, userID); err != nil {
 		return nil, err
@@ -49,7 +49,7 @@ func (a *Accounts) GetDevice(ctx context.Context, deviceID string) (*Device, err
 	row, err := userDevice.WithContext(ctx).Where(userDevice.ID.Eq(deviceID)).First()
 	if err != nil {
 		if err == gorm.ErrRecordNotFound {
-			return nil, ipc.NewError(ipc.CodeNotFound, "设备不存在")
+			return nil, ipc.NewError(ipc.CodeNotFound, msg.T("The device does not exist"))
 		}
 		return nil, dbError(err)
 	}
@@ -94,16 +94,16 @@ func (a *Accounts) RevokeDevice(ctx context.Context, userID, deviceID string) er
 			userDevice := a.q.UserDevice
 			row, err := store.QueryOn(a.db, tx, userDevice.WithContext(ctx)).Where(userDevice.ID.Eq(deviceID)).First()
 			if err == gorm.ErrRecordNotFound {
-				return ipc.NewError(ipc.CodeNotFound, "设备不存在")
+				return ipc.NewError(ipc.CodeNotFound, msg.T("The device does not exist"))
 			}
 			if err != nil {
 				return dbError(err)
 			}
 			if row.UserID != userID {
-				return ipc.NewError(ipc.CodeForbidden, "设备不属于该用户")
+				return ipc.NewError(ipc.CodeForbidden, msg.T("The device does not belong to this user"))
 			}
 			if row.RevokedAt != nil {
-				return ipc.NewError(ipc.CodeForbidden, "设备已撤销")
+				return ipc.NewError(ipc.CodeForbidden, msg.T("The device has been revoked"))
 			}
 			now := a.now()
 			info, err := store.QueryOn(a.db, tx, userDevice.WithContext(ctx)).
@@ -113,7 +113,7 @@ func (a *Accounts) RevokeDevice(ctx context.Context, userID, deviceID string) er
 				return dbError(err)
 			}
 			if info.RowsAffected == 0 {
-				return ipc.NewError(ipc.CodeForbidden, "设备已撤销")
+				return ipc.NewError(ipc.CodeForbidden, msg.T("The device has been revoked"))
 			}
 			userSession := a.q.UserSession
 			if _, err := store.QueryOn(a.db, tx, userSession.WithContext(ctx)).

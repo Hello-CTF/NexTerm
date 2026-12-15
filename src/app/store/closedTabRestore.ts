@@ -19,14 +19,14 @@ export async function restoreClosedTab(key?: string): Promise<boolean> {
     : closedTabs.stack.entries.find((candidate) => candidate.key === key);
   if (!entry) {
     // The shortcut (no key) must not fail silently when there is nothing to bring back.
-    if (key === undefined) useUi.getState().pushToast("info", tr("没有可恢复的已关闭标签页"));
+    if (key === undefined) useUi.getState().pushToast("info", tr("No closed tabs to restore"));
     return false;
   }
   const reattach = entry.kind === "detached-terminal" && entry.tabKind === "terminal";
   if (reattach) {
     const session = useUi.getState().sessions.find((s) => s.id === entry.sessionId);
     if (!session || session.status !== "connected") {
-      useUi.getState().pushToast("error", tr("原会话未连接，请重新连接后再接管"));
+      useUi.getState().pushToast("error", tr("The original session is not connected; reconnect before taking it over"));
       return false;
     }
   }
@@ -53,7 +53,7 @@ function resolveClosedTabTarget(entry: ClosedTabEntry, reattach: boolean): Works
       kind: "session",
       sessionId: entry.sessionId,
       ...(entry.assetId ? { assetId: entry.assetId } : {}),
-      title: session?.name ?? tr("会话"),
+      title: session?.name ?? tr("Sessions"),
     });
     return useUi.getState().workspaces.find((w) => w.id === workspaceId);
   }
@@ -70,7 +70,7 @@ function resolveClosedTabTarget(entry: ClosedTabEntry, reattach: boolean): Works
       kind: "session",
       ...(entry.sessionId ? { sessionId: entry.sessionId } : {}),
       ...(entry.assetId ? { assetId: entry.assetId } : {}),
-      title: session?.name ?? tr("会话"),
+      title: session?.name ?? tr("Sessions"),
     });
     target = useUi.getState().workspaces.find((w) => w.id === workspaceId);
   }
@@ -91,9 +91,9 @@ function applyRestoredClosedTab(tab: AppTab, target: Workspace | undefined): voi
 export async function reconnectRestoredTab(tabId: string): Promise<ConnectOutcome> {
   const st = useUi.getState();
   const hit = findTabLocation(st.workspaces, st.activeWorkspaceId, tabId);
-  if (!hit) return { ok: false, error: tr("标签页不存在") };
+  if (!hit) return { ok: false, error: tr("The tab does not exist") };
   const workspace = hit.workspace;
-  if (workspace.deletedTarget) return { ok: false, error: tr("原资产已删除，请从资产树选择其他目标") };
+  if (workspace.deletedTarget) return { ok: false, error: tr("The original asset was deleted; choose another target from the asset tree") };
   const session = st.sessions.find((s) => s.id === workspace.sessionId);
   const live = session && ["connecting", "connected", "reconnecting"].includes(session.status);
   if (live) {

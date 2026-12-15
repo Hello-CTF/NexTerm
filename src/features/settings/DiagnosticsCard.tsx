@@ -67,10 +67,10 @@ export function DiagnosticsCard() {
   };
 
   const toggle = (armed: boolean) =>
-    run(armed ? t("正在开启调试模式…") : t("正在取消调试模式…"), undefined, async () => {
+    run(armed ? t("Turning on debug mode…") : t("Turning off debug mode…"), undefined, async () => {
       const next = await diagnosticsApi.arm(armed);
       if (mounted.current) setStatus(next);
-      return armed ? t("已开启。重启应用后开始记录（仅一次）。") : t("已取消，下次启动不会记录调试信息。");
+      return armed ? t("Enabled. Restart the app to start recording (once only).") : t("Canceled. Debug information will not be recorded at the next launch.");
     });
 
   const openFolder = async (path: string) => {
@@ -95,48 +95,48 @@ export function DiagnosticsCard() {
     setError(null);
     try {
       await copyText(path);
-      setNotice(t("已复制路径。"));
+      setNotice(t("Path copied."));
     } catch (e) {
       fail(e);
     }
   };
 
   const pack = (capture: DiagnosticsCapture) =>
-    run(t("正在打包…"), capture.name, async () => {
+    run(t("Packing…"), capture.name, async () => {
       const result = await diagnosticsApi.pack(capture.path);
       if (mounted.current) setPacked((prev) => ({ ...prev, [capture.name]: result.path }));
       const next = await diagnosticsApi.status();
       if (mounted.current) setStatus(next);
-      return t("已打包 {name}：{path}", { name: capture.name, path: result.path });
+      return t("Packed {name}: {path}", { name: capture.name, path: result.path });
     });
 
   const remove = async (capture: DiagnosticsCapture) => {
-    if (!(await ask(t("确定要删除调试记录 {name} 吗？\n\n文件夹和压缩包将一并删除，且无法恢复。", { name: capture.name }), { kind: "warning" }))) return;
-    await run(t("正在删除…"), capture.name, async () => {
+    if (!(await ask(t("Delete debug record {name}?\n\nIts folder and archive are deleted too and cannot be recovered.", { name: capture.name }), { kind: "warning" }))) return;
+    await run(t("Deleting…"), capture.name, async () => {
       const next = await diagnosticsApi.remove(capture.path);
       if (mounted.current) setStatus(next);
-      return t("已删除 {name}。", { name: capture.name });
+      return t("Deleted {name}.", { name: capture.name });
     });
   };
 
   const clearAll = async () => {
-    if (!(await ask(t("确定要清空全部调试记录吗？\n\n除本次正在记录的以外，所有文件夹和压缩包将被删除，且无法恢复。"), { kind: "warning" }))) return;
-    await run(t("正在清空…"), undefined, async () => {
+    if (!(await ask(t("Clear all debug records?\n\nAll folders and archives will be deleted except the one currently being recorded, and this cannot be undone."), { kind: "warning" }))) return;
+    await run(t("Clearing…"), undefined, async () => {
       const next = await diagnosticsApi.clear();
       if (mounted.current) setStatus(next);
-      return t("已清空历史调试记录。");
+      return t("Cleared debug history.");
     });
   };
 
   // Non-admin accounts on a server cannot use these commands; keep the navigation target but say why it is empty.
   if (forbidden) {
     return (
-      <section className="nx-card" aria-label={t("诊断与调试")}>
+      <section className="nx-card" aria-label={t("Diagnostics and debugging")}>
         <div className="mb-1 flex flex-wrap items-center gap-2">
           <IconActivity size={15} className="text-neutral-400" />
-          <span className="nx-card-title">{t("诊断与调试")}</span>
+          <span className="nx-card-title">{t("Diagnostics and debugging")}</span>
         </div>
-        <div className="nx-hint">{t("仅超级管理员可使用调试模式。")}</div>
+        <div className="nx-hint">{t("Only super administrators can use debug mode.")}</div>
       </section>
     );
   }
@@ -146,21 +146,21 @@ export function DiagnosticsCard() {
   const activeDir = status?.active ? status.activeDir ?? "" : "";
 
   return (
-    <section className="nx-card" aria-label={t("诊断与调试")}>
+    <section className="nx-card" aria-label={t("Diagnostics and debugging")}>
       <div className="mb-1 flex flex-wrap items-center gap-2">
         <IconActivity size={15} className="text-neutral-400" />
-        <span className="nx-card-title">{t("诊断与调试")}</span>
+        <span className="nx-card-title">{t("Diagnostics and debugging")}</span>
       </div>
 
       {status?.active && (
         <div className="nx-alert mb-3" role="status">
-          <div className="font-medium">{t("本次启动正在记录调试信息")}</div>
+          <div className="font-medium">{t("Debug information is being recorded for this launch")}</div>
           <div className="mt-1 break-all text-[12px]">{activeDir}</div>
           <div className="mt-2 flex flex-wrap gap-2">
             {canOpen && (
               <button type="button" className="nx-btn nx-btn-outline nx-btn-sm" onClick={() => void openFolder(activeDir)}>
                 <IconFolderOpen size={12} />
-                {t("打开文件夹")}
+                {t("Open folder")}
               </button>
             )}
             <button
@@ -173,21 +173,21 @@ export function DiagnosticsCard() {
               }}
             >
               <IconArchive size={12} />
-              {t("打包")}
+              {t("Package")}
             </button>
           </div>
         </div>
       )}
 
       <p className="nx-hint">
-        {t("下次启动时生效，最长记录 24 小时、上限 500 MB，重启应用即可提前结束，期间速度可能略降。记录性能数据、调试日志和系统信息，不含终端输入输出，密码、令牌和私钥已隐去。发送前请自行检查主机名、路径等信息。")}
+        {t("Takes effect at the next launch; records up to 24 hours or 500 MB, and restarting the app ends it early. May slow the app slightly. Captures performance data, debug logs and system info, never terminal input or output; passwords, tokens and private keys are redacted. Check host names, paths and similar details before sharing.")}
       </p>
       <div className="mt-3 flex flex-wrap items-center gap-2">
         {status?.armed ? (
           <>
-            <span className="text-[12.5px] text-neutral-200">{t("已开启：重启应用后开始记录（仅一次）")}</span>
+            <span className="text-[12.5px] text-neutral-200">{t("On: recording starts after the app restarts (once only)")}</span>
             <button type="button" className="nx-btn nx-btn-outline nx-btn-sm" disabled={busy} onClick={() => void toggle(false)}>
-              {t("取消")}
+              {t("Cancel")}
             </button>
           </>
         ) : (
@@ -197,13 +197,13 @@ export function DiagnosticsCard() {
             disabled={status === null || busy}
             onClick={() => void toggle(true)}
           >
-            {t("开启下次启动的调试模式")}
+            {t("Turn on debug mode for the next launch")}
           </button>
         )}
         {canOpen && (
           <button type="button" className="nx-btn nx-btn-outline nx-btn-sm" onClick={() => void openFolder("")}>
             <IconFolderOpen size={12} />
-            {t("打开记录目录")}
+            {t("Open log folder")}
           </button>
         )}
       </div>
@@ -213,14 +213,14 @@ export function DiagnosticsCard() {
       </div>
       {error && (
         <div className="nx-alert nx-alert-danger mt-3" role="alert">
-          {t("未能完成：{error}", { error })}
+          {t("Failed: {error}", { error })}
         </div>
       )}
 
       {captures.length > 0 && (
         <div className="mt-4">
           <div className="mb-1 flex flex-wrap items-center gap-x-2 gap-y-1.5">
-            <span className="text-[12px] text-neutral-400">{t("历史记录")}</span>
+            <span className="text-[12px] text-neutral-400">{t("History")}</span>
             <button
               type="button"
               className="nx-btn nx-btn-ghost nx-btn-sm ml-auto"
@@ -228,7 +228,7 @@ export function DiagnosticsCard() {
               onClick={() => void clearAll()}
             >
               <IconTrash size={12} />
-              {t("清空全部记录")}
+              {t("Clear all records")}
             </button>
           </div>
           <ul className="flex flex-col gap-2">
@@ -243,62 +243,62 @@ export function DiagnosticsCard() {
                     <button
                       type="button"
                       className="nx-btn nx-btn-outline nx-btn-sm"
-                      aria-label={t("打开 {name}", { name: capture.name })}
+                      aria-label={t("Open {name}", { name: capture.name })}
                       onClick={() => void openFolder(capture.path)}
                     >
                       <IconFolderOpen size={12} />
-                      {t("打开")}
+                      {t("Open")}
                     </button>
                   )}
                   <button
                     type="button"
                     className="nx-btn nx-btn-outline nx-btn-sm"
-                    aria-label={t("打包 {name}", { name: capture.name })}
+                    aria-label={t("Package {name}", { name: capture.name })}
                     disabled={busy}
                     onClick={() => void pack(capture)}
                   >
-                    {task?.name === capture.name && task.label === t("正在打包…") ? (
+                    {task?.name === capture.name && task.label === t("Packing…") ? (
                       <IconLoader size={12} className="animate-spin" />
                     ) : (
                       <IconArchive size={12} />
                     )}
-                    {t("打包")}
+                    {t("Package")}
                   </button>
                   {capture.path !== activeDir && (
                     <button
                       type="button"
                       className="nx-btn nx-btn-outline nx-btn-sm is-danger"
-                      aria-label={t("删除 {name}", { name: capture.name })}
+                      aria-label={t("Delete {name}", { name: capture.name })}
                       disabled={busy}
                       onClick={() => void remove(capture)}
                     >
                       <IconTrash size={12} />
-                      {t("删除")}
+                      {t("Delete")}
                     </button>
                   )}
                 </div>
                 {(packed[capture.name] || capture.archive) && (
                   <div className="mt-1 flex flex-wrap items-center gap-2">
-                    <span className="nx-hint min-w-0 flex-1 break-all">{t("压缩包：")}{packed[capture.name] || capture.archive}</span>
+                    <span className="nx-hint min-w-0 flex-1 break-all">{t("Archive:")}{packed[capture.name] || capture.archive}</span>
                     {canOpen && (
                       <button
                         type="button"
                         className="nx-btn nx-btn-outline nx-btn-sm"
-                        aria-label={t("在文件夹中显示 {name}", { name: capture.name })}
+                        aria-label={t("Show {name} in folder", { name: capture.name })}
                         onClick={() => void revealArchive(packed[capture.name] || capture.archive || "")}
                       >
                         <IconFolderOpen size={12} />
-                        {t("在文件夹中显示")}
+                        {t("Show in folder")}
                       </button>
                     )}
                     <button
                       type="button"
                       className="nx-btn nx-btn-outline nx-btn-sm"
-                      aria-label={t("复制路径 {name}", { name: capture.name })}
+                      aria-label={t("Copy path {name}", { name: capture.name })}
                       onClick={() => void copyPath(packed[capture.name] || capture.archive || "")}
                     >
                       <IconCopy size={12} />
-                      {t("复制路径")}
+                      {t("Copy path")}
                     </button>
                   </div>
                 )}

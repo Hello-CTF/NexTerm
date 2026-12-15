@@ -87,15 +87,15 @@ export function WorkspaceConnectionBar({
     try {
       const outcome = await reattachLostTabs(tabIds);
       const { pushToast } = useUi.getState();
-      if (outcome.waiting > 0) pushToast("info", t("主机未连接，请先重新连接再接管"));
-      if (outcome.failed > 0) pushToast("error", t("{failed} 个终端未能重新接管：{value}", { failed: outcome.failed, value: outcome.error ?? t("未知错误") }));
+      if (outcome.waiting > 0) pushToast("info", t("The host is not connected. Reconnect before taking over"));
+      if (outcome.failed > 0) pushToast("error", t("{failed} terminals could not be taken over again: {value}", { failed: outcome.failed, value: outcome.error ?? t("Unknown error") }));
     } finally {
       setBusy(false);
     }
   };
   const openBackground = () => {
     if (!ws.sessionId) return;
-    useUi.getState().addTab({ id: `background-${ws.id}`, kind: "background", title: t("后台会话"), sessionId: ws.sessionId, closable: true });
+    useUi.getState().addTab({ id: `background-${ws.id}`, kind: "background", title: t("Background sessions"), sessionId: ws.sessionId, closable: true });
   };
   if (state === "connecting") {
     return (
@@ -106,7 +106,7 @@ export function WorkspaceConnectionBar({
         className={BAR_CLASS}
       >
         <IconRefresh size={12} className="shrink-0 animate-spin text-[var(--nx-fg-tertiary)]" aria-hidden="true" />
-        <BarText text={t("正在连接 {name}", { name: ws.title })} />
+        <BarText text={t("Connecting to {name}", { name: ws.title })} />
       </div>
     );
   }
@@ -124,27 +124,27 @@ export function WorkspaceConnectionBar({
         className={BAR_CLASS}
       >
         <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-amber-500" aria-hidden="true" />
-        <BarText text={t("{length} 个终端连接丢失，主机上的进程可能仍在运行", { length: lost.length })} />
+        <BarText text={t("{length} terminal connections were lost; processes on the host may still be running", { length: lost.length })} />
         <button
           type="button"
           className={`${ACTION_CLASS} nx-btn-primary`}
-          aria-label={t("重新接管")}
-          title={t("重新接管")}
+          aria-label={t("Take over again")}
+          title={t("Take over again")}
           disabled={busy}
           onClick={() => void reattach(lost.map((tab) => tab.id))}
         >
           <IconRefresh size={13} className={busy ? "animate-spin" : undefined} />
-          <ActionLabel>{t("重新接管")}</ActionLabel>
+          <ActionLabel>{t("Take over again")}</ActionLabel>
         </button>
         <button
           type="button"
           className={`${ACTION_CLASS} nx-btn-ghost`}
-          aria-label={t("在后台会话中查看")}
-          title={t("在后台会话中查看")}
+          aria-label={t("View in background sessions")}
+          title={t("View in background sessions")}
           onClick={openBackground}
         >
           <IconLayers size={13} />
-          <ActionLabel>{t("在后台会话中查看")}</ActionLabel>
+          <ActionLabel>{t("View in background sessions")}</ActionLabel>
         </button>
       </div>
     );
@@ -166,7 +166,7 @@ export function WorkspaceConnectionBar({
     setRetryKey(statusKey);
     void sessionApi.reconnectNow(ws.sessionId).catch((err: unknown) => {
       setRetryKey(null);
-      useUi.getState().pushToast("error", t("重试失败：{value}", { value: describeError(err) }));
+      useUi.getState().pushToast("error", t("Retry failed: {value}", { value: describeError(err) }));
     });
   };
   const dialing = reconnecting && reconnectDialing(session, now, retrying);
@@ -174,12 +174,12 @@ export function WorkspaceConnectionBar({
   const message = reconnecting
     ? reconnectingText(session, now, retrying)
     : suspect
-      ? t("连接不稳定")
-      : t("与 {title} 的连接已断开", { title: ws.title });
+      ? t("Connection unstable")
+      : t("Connection to {title} was lost", { title: ws.title });
   const showReason = Boolean(reason) && !reconnecting && !suspect;
   const actionLabel = reconnecting
     ? dialing ? RETRY_DIALING_LABEL : RETRY_NOW_LABEL
-    : suspect ? t("立即重新连接") : t("重新连接");
+    : suspect ? t("Reconnect now") : t("Reconnect");
   return (
     <div
       role="status"
@@ -193,14 +193,14 @@ export function WorkspaceConnectionBar({
         <button
           type="button"
           className={`${ACTION_CLASS} nx-btn-ghost`}
-          aria-label={t("查看详情")}
+          aria-label={t("View details")}
           aria-expanded={detailsOpen}
           aria-controls={`nx-conn-reason-${ws.id}`}
-          title={t("查看详情")}
+          title={t("View details")}
           onClick={() => setDetailsOpen((open) => !open)}
         >
           <IconInfo size={13} />
-          <ActionLabel>{t("查看详情")}</ActionLabel>
+          <ActionLabel>{t("View details")}</ActionLabel>
         </button>
       )}
       <button

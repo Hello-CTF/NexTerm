@@ -6,12 +6,12 @@ package voice
 
 import (
 	"context"
-	"errors"
 	"net/http"
 	"net/url"
 	"strings"
 	"time"
 
+	"github.com/Hello-CTF/NexTerm/internal/msg"
 	"github.com/Hello-CTF/NexTerm/internal/netproxy"
 )
 
@@ -67,12 +67,12 @@ func (p Provider) ReusesProfileKey() bool {
 }
 
 var (
-	ErrNotConfigured   = errors.New("尚未配置语音识别服务，请在「设置 → 语音输入」中选择服务并填写密钥")
-	ErrSessionNotFound = errors.New("语音会话不存在或已结束")
-	ErrTooManySessions = errors.New("同时进行的语音输入过多，请先结束其他录音")
-	ErrSequence        = errors.New("语音数据顺序错误，请重新录音")
-	ErrTooLong         = errors.New("单次录音已达到时长上限")
-	ErrBadAudio        = errors.New("语音数据格式无效")
+	ErrNotConfigured   = msg.New("No speech recognition service is configured. Choose a service and enter the key in \"Settings → Voice input\".")
+	ErrSessionNotFound = msg.New("The voice session does not exist or has ended")
+	ErrTooManySessions = msg.New("Too many voice inputs are running at once. End other recordings first.")
+	ErrSequence        = msg.New("Voice data arrived out of order. Record again.")
+	ErrTooLong         = msg.New("The single-recording time limit was reached")
+	ErrBadAudio        = msg.New("Invalid voice data format")
 )
 
 // Credentials is everything a provider needs to open a stream. Endpoint overrides the provider's fixed URL and is
@@ -148,12 +148,12 @@ func httpClient(proxy *string) (*http.Client, error) {
 	if proxy != nil && strings.TrimSpace(*proxy) != "" {
 		proxyURL, err := url.Parse(strings.TrimSpace(*proxy))
 		if err != nil || proxyURL.Hostname() == "" {
-			return nil, errors.New("代理地址无效")
+			return nil, msg.New("Invalid proxy address")
 		}
 		switch proxyURL.Scheme {
 		case "http", "https", "socks5":
 		default:
-			return nil, errors.New("不支持的代理协议")
+			return nil, msg.New("Unsupported proxy protocol")
 		}
 		transport.Proxy = http.ProxyURL(proxyURL)
 	}

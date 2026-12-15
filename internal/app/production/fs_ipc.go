@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/base64"
 	"errors"
-	"fmt"
 	"io"
 	"io/fs"
 	"math"
@@ -18,6 +17,7 @@ import (
 	sshfs "github.com/Hello-CTF/NexTerm/internal/fs/ssh"
 	"github.com/Hello-CTF/NexTerm/internal/ids"
 	"github.com/Hello-CTF/NexTerm/internal/ipc"
+	"github.com/Hello-CTF/NexTerm/internal/msg"
 	"github.com/Hello-CTF/NexTerm/internal/platform"
 	"github.com/Hello-CTF/NexTerm/internal/session"
 	"github.com/Hello-CTF/NexTerm/internal/transport/base"
@@ -48,19 +48,19 @@ func resolveStagedLocalPath(ctx context.Context, staged StagedBlobResolver, path
 	if staged == nil {
 		if resolved, ok, err := platform.MobileDownloadPath(path); ok {
 			if err != nil {
-				return "", ipc.NewError(ipc.CodeInternal, "无法创建应用下载目录: "+err.Error())
+				return "", ipc.NewError(ipc.CodeInternal, msg.T("Unable to create the app download directory: ")+err.Error())
 			}
 			return resolved, nil
 		}
 		return path, nil
 	}
 	if filepath.IsAbs(path) {
-		return "", ipc.NewError(ipc.CodeBadParam, "参数错误: Web 模式下的本地路径必须是暂存引用")
+		return "", ipc.NewError(ipc.CodeBadParam, msg.T("Argument error: a local path in web mode must be a staged reference"))
 	}
 	userID, _ := ipc.UserIDFromContext(ctx)
 	resolved, err := staged.ResolveStagedPath(path, userID)
 	if err != nil {
-		return "", ipc.NewError(ipc.CodeNotFound, "暂存文件不存在或已过期").WithDetail(map[string]any{
+		return "", ipc.NewError(ipc.CodeNotFound, msg.T("The staged file does not exist or has expired")).WithDetail(map[string]any{
 			"resource": "local_staging", "reason": "staged_not_found",
 		})
 	}
@@ -270,9 +270,9 @@ func (r *fsTransferRegistry) beginWithExpiry(ctx context.Context, taskID, attemp
 			r.scheduleLocked(key, existing)
 			return nil, "", nil, context.Canceled
 		case fsTransferAttemptRunning:
-			return nil, "", nil, ipc.NewError(ipc.Code("conflict"), "文件传输任务 attempt 正在运行")
+			return nil, "", nil, ipc.NewError(ipc.Code("conflict"), msg.T("The file transfer task attempt is running"))
 		default:
-			return nil, "", nil, ipc.NewError(ipc.Code("conflict"), "文件传输任务 attempt 已结束")
+			return nil, "", nil, ipc.NewError(ipc.Code("conflict"), msg.T("The file transfer task attempt has ended"))
 		}
 	}
 	transferCtx, cancel := context.WithCancel(ctx)
@@ -320,7 +320,7 @@ func (r *fsTransferRegistry) cancelLegacyLocked(owner, taskID string, now time.T
 	}
 	for other := range r.attempts {
 		if other.taskID == taskID {
-			return false, ipc.NewError(ipc.CodeForbidden, "不能取消其他账号的文件传输")
+			return false, ipc.NewError(ipc.CodeForbidden, msg.T("Cannot cancel another account's file transfer"))
 		}
 	}
 	key := fsTransferAttemptKey{owner: owner, taskID: taskID, attemptID: taskID}
@@ -331,7 +331,7 @@ func (r *fsTransferRegistry) cancelLegacyLocked(owner, taskID string, now time.T
 
 func (r *fsTransferRegistry) cancel(ctx context.Context, taskID, attemptID string) (bool, error) {
 	if taskID == "" {
-		return false, ipc.BadParam(errors.New("taskId 不能为空"))
+		return false, ipc.BadParam(msg.New("taskId cannot be empty"))
 	}
 	owner := ipc.OwnerID(ctx)
 	now := time.Now()
@@ -361,7 +361,7 @@ func (r *fsTransferRegistry) cancel(ctx context.Context, taskID, attemptID strin
 	}
 	for other := range r.attempts {
 		if other.taskID == taskID && other.attemptID == attemptID {
-			return false, ipc.NewError(ipc.CodeForbidden, "不能取消其他账号的文件传输")
+			return false, ipc.NewError(ipc.CodeForbidden, msg.T("Cannot cancel another account's file transfer"))
 		}
 	}
 	// A pending entry is a tombstone for a cancel RPC that wins the race with begin.
@@ -597,14 +597,14 @@ func registerFSCommandsWithAssets(dispatcher *ipc.Dispatcher, sessions *session.
 					return fsRangeReadDTO{}, fsIPCError(kind, err)
 				}
 				if input.Offset < 0 {
-					return fsRangeReadDTO{}, ipc.BadParam(fmt.Errorf("offset 不能为负数"))
+					return fsRangeReadDTO{}, ipc.BadParam(msg.Errorf("offset cannot be negative"))
 				}
 				maxBytes := input.MaxBytes
 				if maxBytes == 0 {
 					maxBytes = fsRangeReadDefaultMaxBytes
 				}
 				if maxBytes < 0 || maxBytes > fsRangeReadMaxBytes {
-					return fsRangeReadDTO{}, ipc.BadParam(fmt.Errorf("maxBytes 必须在 1 到 %d 字节之间", fsRangeReadMaxBytes))
+					return fsRangeReadDTO{}, ipc.BadParam(msg.Errorf("maxBytes must be between 1 and %d bytes", fsRangeReadMaxBytes))
 				}
 				data, size, err := readRange(ctx, filesystem, input.Path, input.Offset, maxBytes)
 				return fsRangeReadDTO{
@@ -620,7 +620,7 @@ func registerFSCommandsWithAssets(dispatcher *ipc.Dispatcher, sessions *session.
 			return ipc.RegisterNested(dispatcher, "fs_write", func(ctx context.Context, _ *ipc.Call, input fsRequest) (any, error) {
 				data, err := base64.StdEncoding.DecodeString(input.ContentBase64)
 				if err != nil {
-					return nil, ipc.BadParam(fmt.Errorf("文件内容不是有效的 Base64: %w", err))
+					return nil, ipc.BadParam(msg.Errorf("The file content is not valid Base64: %w", err))
 				}
 				transferCtx, _, finish, err := transfers.begin(ctx, input.TaskID, input.AttemptID)
 				if err != nil {
@@ -823,14 +823,14 @@ func registerFSCommandsWithAssets(dispatcher *ipc.Dispatcher, sessions *session.
 func createFile(ctx context.Context, filesystem base.FileSystem, path string) error {
 	creator, ok := filesystem.(base.FileCreator)
 	if !ok {
-		return fmt.Errorf("%w: 当前文件服务无法在不覆盖同名文件的前提下新建文件", base.ErrUnsupported)
+		return msg.Errorf("%w: this file service cannot create a file without risking overwriting one with the same name", base.ErrUnsupported)
 	}
 	return creator.CreateFile(ctx, path)
 }
 
 func createFileIPCError(kind string, err error) error {
 	if errors.Is(err, fs.ErrExist) {
-		return ipc.WrapError(ipc.Code("conflict"), "同名文件或目录已存在，未创建也未修改: "+err.Error(), err).WithDetail(map[string]any{
+		return ipc.WrapError(ipc.Code("conflict"), msg.T("A file or directory with that name already exists; nothing was created or changed: ")+err.Error(), err).WithDetail(map[string]any{
 			"resource": "path", "reason": "exists",
 		})
 	}
@@ -842,7 +842,7 @@ func fsIPCError(transportKind string, err error) error {
 		return nil
 	}
 	if errors.Is(err, context.Canceled) {
-		return ipc.WrapError(ipc.Code("cancelled"), "文件传输已取消", err)
+		return ipc.WrapError(ipc.Code("cancelled"), msg.T("The file transfer was canceled"), err)
 	}
 	if errors.Is(err, fslocal.ErrResumeMismatch) {
 		return ipc.WrapError(ipc.Code("conflict"), err.Error(), err).WithDetail(map[string]any{
@@ -858,7 +858,7 @@ func fsIPCError(transportKind string, err error) error {
 		return ipc.WrapError(ipc.CodeIO, err.Error(), err).WithDetail(map[string]any{"resource": "path", "reason": "no_media"})
 	}
 	if errors.Is(err, conditional.ErrVersionMismatch) {
-		return ipc.WrapError(ipc.Code("conflict"), "文件在打开后已被修改", err).WithDetail(map[string]any{
+		return ipc.WrapError(ipc.Code("conflict"), msg.T("The file was changed after it was opened"), err).WithDetail(map[string]any{
 			"resource": "path", "reason": "changed",
 		})
 	}

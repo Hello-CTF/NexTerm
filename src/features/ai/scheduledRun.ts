@@ -30,16 +30,16 @@ function timeText(at: number | undefined): string {
 
 export function scheduledRunLabel(name: string | undefined, at: number | undefined): string {
   const time = timeText(at);
-  if (name && time) return t("定时任务「{name}」触发的运行 · {time}", { name, time });
-  if (name) return t("定时任务「{name}」触发的运行", { name });
-  if (time) return t("定时任务触发的运行 · {time}", { time });
-  return t("定时任务触发的运行");
+  if (name && time) return t("Run triggered by scheduled task \"{name}\" · {time}", { name, time });
+  if (name) return t("Run triggered by scheduled task \"{name}\"", { name });
+  if (time) return t("Run triggered by a scheduled task · {time}", { time });
+  return t("Run triggered by a scheduled task");
 }
 
 export function scheduledRunSkippedText(name: string | undefined, at: number | undefined): string {
   const time = timeText(at);
-  return t("定时任务「{name}」本次运行已跳过：会话仍有任务在运行或等待确认{time}", {
-    name: name || t("定时任务"),
+  return t("Scheduled task \"{name}\" skipped this run: the session still has a task running or awaiting confirmation{time}", {
+    name: name || t("Scheduled tasks"),
     time: time ? ` · ${time}` : "",
   });
 }

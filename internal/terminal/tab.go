@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"errors"
 	"fmt"
+	"github.com/Hello-CTF/NexTerm/internal/msg"
 	"io"
 	"os"
 	"strings"
@@ -25,7 +26,7 @@ var ErrRecordingSaturated = errors.New("terminal: recording saturated")
 
 // ErrRecordingTooLarge marks a recording that reached the byte cap passed to
 // StartRecordingLimited; the file keeps the bytes written up to the cap.
-var ErrRecordingTooLarge = errors.New("录制文件已达到大小上限，录制已停止")
+var ErrRecordingTooLarge = msg.New("The recording reached its size limit and has stopped")
 
 // ErrRecordingDrainTimeout marks a stop whose queued chunks could not be
 // written within the drain timeout; the queue was abandoned.

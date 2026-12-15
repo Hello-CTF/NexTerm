@@ -2,33 +2,33 @@ package cron
 
 import (
 	"context"
-	"errors"
 	"fmt"
+	"github.com/Hello-CTF/NexTerm/internal/msg"
 	"time"
 )
 
 var (
-	ErrNotFound         = errors.New("定时任务不存在，可能已被删除，请刷新后重试")
-	ErrConflict         = errors.New("定时任务已被其他操作修改，请刷新后重试")
-	ErrJobLimit         = errors.New("当前会话的定时任务数量已达上限，请删除不再需要的任务后再创建")
-	ErrJobRunning       = errors.New("任务运行中，请等待结束后再操作")
-	ErrAlreadyRunning   = errors.New("定时任务调度器已在运行")
-	ErrInvalidSchedule  = errors.New("定时表达式无效，请检查格式（分 时 日 月 周，如 0 9 * * *）")
-	ErrStorage          = errors.New("定时任务存储失败，请重试")
-	ErrExecutionTimeout = errors.New("定时任务执行超时")
-	ErrLeaseLost        = errors.New("定时任务租约丢失，本次运行已中断")
-	ErrInvalidOwner     = errors.New("定时任务所有者信息无效")
-	ErrForeignScope     = errors.New("定时任务会话不属于任务所有者")
-	ErrForeignDevice    = errors.New("定时任务绑定在其他设备上，只能在该设备上修改；可在同步设置中删除")
+	ErrNotFound         = msg.New("The scheduled task does not exist; it may have been deleted. Refresh and try again")
+	ErrConflict         = msg.New("The scheduled task was modified by another operation; refresh and try again")
+	ErrJobLimit         = msg.New("The current session has reached its scheduled task limit; delete tasks you no longer need before creating more")
+	ErrJobRunning       = msg.New("The task is running; wait for it to finish before continuing")
+	ErrAlreadyRunning   = msg.New("The scheduled task scheduler is already running")
+	ErrInvalidSchedule  = msg.New("The schedule expression is invalid; check the format (minute hour day month weekday, such as 0 9 * * *)")
+	ErrStorage          = msg.New("Failed to store the scheduled task; try again")
+	ErrExecutionTimeout = msg.New("The scheduled task timed out")
+	ErrLeaseLost        = msg.New("The scheduled task lease was lost; this run was interrupted")
+	ErrInvalidOwner     = msg.New("The scheduled task owner information is invalid")
+	ErrForeignScope     = msg.New("The scheduled task session does not belong to the task owner")
+	ErrForeignDevice    = msg.New("This scheduled task is bound to another device and can be changed only on that device; you can delete it in sync settings")
 	// ErrRunSkipped marks a run that did not start because its conversation
 	// still had a task running or waiting for confirmation. It is recorded
 	// and reported but does not count as a failure.
-	ErrRunSkipped = errors.New("会话仍有任务在运行或等待确认，本次定时运行已跳过")
+	ErrRunSkipped = msg.New("The conversation still has a task running or awaiting confirmation; this scheduled run was skipped")
 )
 
 // ErrOpenJobUnattributed marks Open-mode jobs disabled after switching to
 // account mode because their conversation no longer exists.
-var ErrOpenJobUnattributed = errors.New("开放模式创建的定时任务找不到所属会话，切换到账号模式后已停用，请重新创建")
+var ErrOpenJobUnattributed = msg.New("A scheduled task created in open mode could not find its session and was disabled after switching to account mode; create it again")
 
 type StorageError struct {
 	Op    string

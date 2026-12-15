@@ -17,10 +17,10 @@ export async function confirmDirtyEditors(tabs: AppTab[], title: string): Promis
   if (dirty.length === 0) return true;
   const { ask } = await import("../../ui/dialogs");
   const names = dirty.map((tab) => tab.title).join("、");
-  return ask(tr("有 {length} 个文件尚未保存：{names}\n关闭后会丢失这些改动。仍要继续？", { length: dirty.length, names }), {
+  return ask(tr("{length} files have unsaved changes: {names}\nThese changes will be lost when you close. Continue anyway?", { length: dirty.length, names }), {
     title,
     kind: "warning",
-    confirmLabel: tr("放弃改动"),
+    confirmLabel: tr("Discard changes"),
   });
 }
 
@@ -68,11 +68,11 @@ function endsOnClose(block: DetachBlock | null): block is Exclude<DetachBlock, "
 }
 
 function detachBlockLabel(block: Exclude<DetachBlock, "unattached">): string {
-  if (block === "exec") return tr("容器 exec");
-  if (block === "regular") return tr("临时");
-  if (block === "winrm") return tr("WinRM 非交互");
-  if (block === "local") return tr("本地");
-  return tr("其他");
+  if (block === "exec") return tr("Container exec");
+  if (block === "regular") return tr("Temporary");
+  if (block === "winrm") return tr("WinRM non-interactive");
+  if (block === "local") return tr("Local");
+  return tr("Other");
 }
 
 function assetKindForTab(t: AppTab): string | undefined {
@@ -253,7 +253,7 @@ export async function confirmWorkspaceClose(
   summary: WorkspaceCloseSummary,
   title: string,
   detachOnly = false,
-  dialogTitle = tr("关闭「{title}」", { title }),
+  dialogTitle = tr("Close \"{title}\"", { title }),
   offerDisconnect = false,
 ): Promise<boolean> {
   const action = detachOnly ? "detach" : getTerminalPrefs().closeAction;
@@ -268,11 +268,11 @@ export async function confirmWorkspaceClose(
   const destructive = summary.dirty.length > 0 || confirmBlocked || summary.hasSqlDraft || summary.runningAiTabs.length > 0 || summary.liveRemote.length > 0;
   if (choose) {
     const { askChoiceRemember } = await import("../../ui/dialogs");
-    const question = tr("{length} 个终端的进程正在运行。\n转到后台后，可在「后台会话」中随时接管；直接关闭会结束进程。", { length: summary.detachable.length });
+    const question = tr("{length} terminals have running processes.\nIf you move them to the background, you can take them over any time in Background Sessions; closing them directly ends the processes.", { length: summary.detachable.length });
     const result = await askChoiceRemember(lines.length > 0 ? `${question}\n\n${lines.join("\n")}` : question, {
       title: dialogTitle,
       choices: offerDisconnect ? WORKSPACE_CLOSE_CHOICE_OPTIONS : CLOSE_CHOICE_OPTIONS,
-      rememberLabel: tr("以后都按此选择"),
+      rememberLabel: tr("Always use this choice"),
       // Either choice also discards what the lines name, so the dialog warns and Enter does not pick a choice.
       ...(destructive ? { level: "warning" as const, focusCancel: true } : {}),
     });
@@ -285,10 +285,10 @@ export async function confirmWorkspaceClose(
   }
   if (!destructive && unconfirmed === 0) return true;
   const { ask } = await import("../../ui/dialogs");
-  return ask(tr("{join}\n仍要继续？", { join: lines.join("\n") }), {
+  return ask(tr("{join}\nContinue anyway?", { join: lines.join("\n") }), {
     title: dialogTitle,
     kind: "warning",
-    confirmLabel: tr("关闭"),
+    confirmLabel: tr("Close"),
     danger: destructive || summary.preferredKills.length > 0,
   });
 }
@@ -301,29 +301,29 @@ function workspaceCloseLines(summary: WorkspaceCloseSummary, withDecision: boole
   const lines: string[] = [];
   if (summary.dirty.length > 0) {
     lines.push(
-      tr("· {length} 个文件尚未保存，关闭后会丢失改动：{join}", { length: summary.dirty.length, join: summary.dirty.map((t) => t.title).join("、") }),
+      tr("· {length} files are unsaved and changes will be lost on close: {join}", { length: summary.dirty.length, join: summary.dirty.map((t) => t.title).join("、") }),
     );
   }
   if (summary.hasSqlDraft) {
-    lines.push(tr("· 此工作区仍有未保存的 SQL 草稿，关闭后将丢失"));
+    lines.push(tr("· this workspace still has an unsaved SQL draft that will be lost on close"));
   }
   if (summary.liveRemote.length > 0) {
-    lines.push(tr("· {length} 个远程桌面仍在连接，断开后会话结束", { length: summary.liveRemote.length }));
+    lines.push(tr("· {length} remote desktops are still connected; the sessions end when disconnected", { length: summary.liveRemote.length }));
   }
   if (summary.runningAiTabs.length > 0) {
-    lines.push(tr("· {length} 个 AI 标签页仍在运行：{join}", { length: summary.runningAiTabs.length, join: summary.runningAiTabs.map((tab) => tab.title).join("、") }));
+    lines.push(tr("· {length} AI tabs are still running: {join}", { length: summary.runningAiTabs.length, join: summary.runningAiTabs.map((tab) => tab.title).join("、") }));
   }
   if (confirmBlocked) {
-    lines.push(tr("· {length} 个{blockedKinds}终端不支持转入后台，将结束进程", { length: summary.blocked.length, blockedKinds: summary.blockedKinds }));
+    lines.push(tr("· {length} {blockedKinds} terminals cannot be moved to the background; their processes will end", { length: summary.blocked.length, blockedKinds: summary.blockedKinds }));
   }
   if (withDecision && summary.preferredKills.length > 0) {
-    lines.push(tr("· {length} 个运行中的终端将结束进程", { length: summary.preferredKills.length }));
+    lines.push(tr("· {length} running terminals will have their processes ended", { length: summary.preferredKills.length }));
   }
   if (withDecision && summary.detachable.length > 0) {
-    lines.push(tr("· {length} 个运行中的终端将转入后台", { length: summary.detachable.length }));
+    lines.push(tr("· {length} running terminals will be moved to the background", { length: summary.detachable.length }));
   }
   if (unconfirmed > 0) {
-    lines.push(tr("· {unconfirmed} 个终端无法确认状态，主机上可能仍在运行，将转入后台", { unconfirmed }));
+    lines.push(tr("· {unconfirmed} terminals could not be confirmed and may still be running on the host; they will be moved to the background", { unconfirmed }));
   }
   return lines;
 }
@@ -370,67 +370,67 @@ export async function executeWorkspaceClose(summary: WorkspaceCloseSummary): Pro
 export function pushWorkspaceCloseToast(title: string, outcome: WorkspaceCloseOutcome, deleted: boolean): void {
   const { pushToast } = useUi.getState();
   const parts: string[] = [];
-  if (outcome.detached > 0) parts.push(tr("{detached} 个终端转入后台，可在「后台会话」接管", { detached: outcome.detached }));
-  if (outcome.killed > 0) parts.push(tr("{killed} 个进程已结束", { killed: outcome.killed }));
+  if (outcome.detached > 0) parts.push(tr("{detached} terminals moved to the background; take them over in Background Sessions", { detached: outcome.detached }));
+  if (outcome.killed > 0) parts.push(tr("{killed} processes ended", { killed: outcome.killed }));
   if (outcome.failed > 0) {
-    pushToast("error", tr("关闭「{title}」：{failed} 个终端操作失败：{failureText}", { title, failed: outcome.failed, failureText: outcome.failureText }));
+    pushToast("error", tr("Close \"{title}\": {failed} terminal operations failed: {failureText}", { title, failed: outcome.failed, failureText: outcome.failureText }));
     return;
   }
   if (outcome.killUnreachable > 0) {
     // The kill was skipped, not performed: say so as a warning, never inside the success summary.
     parts.push(
-      tr("{killUnreachable} 个终端所在主机已断开或无法访问，远端进程未能结束，仍在「后台会话」中，重新连接后可接管或结束", { killUnreachable: outcome.killUnreachable }),
+      tr("{killUnreachable} terminals are on hosts that are disconnected or unreachable, so the remote processes could not be ended. They remain in Background Sessions; reconnect to take them over or end them", { killUnreachable: outcome.killUnreachable }),
     );
     // A process left running stays on screen until the user dismisses the notice.
-    pushToast("error", `${deleted ? tr("已关闭「{title}」", { title }) : tr("已关闭部分标签页「{title}」", { title })}：${parts.join("，")}`, undefined, { persistent: true, group: REMOTE_KILL_SKIPPED_TOAST });
+    pushToast("error", `${deleted ? tr("Closed \"{title}\"", { title }) : tr("Closed some tabs of \"{title}\"", { title })}：${parts.join("，")}`, undefined, { persistent: true, group: REMOTE_KILL_SKIPPED_TOAST });
     return;
   }
   if (parts.length === 0) return;
-  pushToast("info", `${deleted ? tr("已关闭「{title}」", { title }) : tr("已关闭部分标签页「{title}」", { title })}：${parts.join("，")}`);
+  pushToast("info", `${deleted ? tr("Closed \"{title}\"", { title }) : tr("Closed some tabs of \"{title}\"", { title })}：${parts.join("，")}`);
 }
 
 export function closeActionHint(t: AppTab): string | undefined {
   if (t.kind !== "terminal" || !t.tabId || t.dead || t.exited) return undefined;
   const block = detachBlockOf(t, useUi.getState().sessions, assetKindForTab(t));
-  if (block === "exec") return tr("结束容器内命令进程");
-  if (block === "winrm") return tr("结束 WinRM 命令");
-  if (block === "local") return tr("结束本机进程");
-  if (block === "unattached") return tr("终端未连接，仅关闭标签页");
-  if (block === "regular" || block === "unknown") return tr("结束进程");
+  if (block === "exec") return tr("End command process in container");
+  if (block === "winrm") return tr("End WinRM command");
+  if (block === "local") return tr("End local process");
+  if (block === "unattached") return tr("The terminal is not connected; only the tab will be closed");
+  if (block === "regular" || block === "unknown") return tr("End process");
   const action = getTerminalPrefs().closeAction;
-  if (action === "kill") return tr("结束进程");
-  if (action === "detach" || action === "detach-disconnect") return tr("转入后台");
-  return tr("转入后台或结束进程");
+  if (action === "kill") return tr("End process");
+  if (action === "detach" || action === "detach-disconnect") return tr("Move to background");
+  return tr("Move to background or end process");
 }
 
 export function closeTabHint(t: AppTab): string {
-  if (t.kind === "remote") return tr("关闭标签页（断开后会话结束）");
-  if (t.kind !== "terminal" || !t.tabId || t.dead) return tr("关闭标签页");
-  if (isUnconfirmedDurableExit(t)) return tr("关闭标签页（转入后台）");
-  if (t.exited) return tr("关闭标签页（进程已结束）");
+  if (t.kind === "remote") return tr("Close tab (session ends when disconnected)");
+  if (t.kind !== "terminal" || !t.tabId || t.dead) return tr("Close tab");
+  if (isUnconfirmedDurableExit(t)) return tr("Close tab (move to background)");
+  if (t.exited) return tr("Close tab (process ended)");
   const action = closeActionHint(t);
-  return action ? tr("关闭标签页（{action}）", { action }) : tr("关闭标签页");
+  return action ? tr("Close tab ({action})", { action }) : tr("Close tab");
 }
 
 const CLOSE_CHOICE_OPTIONS: ChoiceOption[] = [
-  { key: "detach", label: tr("转入后台"), hint: tr("进程继续运行，可在「后台会话」随时接管"), primary: true },
-  { key: "kill", label: tr("直接关闭"), hint: tr("结束进程，无法恢复"), danger: true },
+  { key: "detach", label: tr("Move to background"), hint: tr("The process keeps running; you can take it over anytime in \"Background sessions\""), primary: true },
+  { key: "kill", label: tr("Close directly"), hint: tr("End process; this cannot be undone"), danger: true },
 ];
 
 // A workspace close can also end the connection: background terminals keep running on the host, but their state and
 // alerts pause until the host is connected again.
 const WORKSPACE_CLOSE_CHOICE_OPTIONS: ChoiceOption[] = [
-  { key: "detach", label: tr("转入后台"), hint: tr("进程继续运行，保持连接以更新状态和提醒"), primary: true },
+  { key: "detach", label: tr("Move to background"), hint: tr("The process keeps running; the connection stays open to update its status and alerts"), primary: true },
   {
     key: "detach-disconnect",
-    label: tr("转入后台并断开连接"),
-    hint: tr("进程继续在主机上运行，重新连接前不更新状态和提醒"),
+    label: tr("Move to background and disconnect"),
+    hint: tr("The process keeps running on the host; its status and alerts pause until you reconnect"),
   },
-  { key: "kill", label: tr("直接关闭"), hint: tr("结束进程，无法恢复"), danger: true },
+  { key: "kill", label: tr("Close directly"), hint: tr("End process; this cannot be undone"), danger: true },
 ];
 
 export interface CloseRequestOptions {
-  // The close came from a key chord: every dialog focuses 取消 first, and a close that ends a running process always
+  // The close came from a key chord: every dialog focuses Cancel first, and a close that ends a running process always
   // asks once, whatever the preferences say, so a stray chord never ends one.
   viaShortcut?: boolean;
 }
@@ -441,13 +441,13 @@ async function requestCloseTabWithAction(id: string, options: CloseRequestOption
   const found = findTab(id);
   if (!found) return;
   const { tab: target, ws } = found;
-  if (!(await confirmDirtyEditors([target], tr("关闭「{title}」", { title: target.title })))) return;
+  if (!(await confirmDirtyEditors([target], tr("Close \"{title}\"", { title: target.title })))) return;
   if (isLiveRemoteTab(target)) {
     const { ask } = await import("../../ui/dialogs");
-    const ok = await ask(tr("「{title}」的远程桌面仍在连接。\n断开后会话结束，仍要关闭？", { title: ws.title }), {
-      title: tr("关闭「{title}」", { title: ws.title }),
+    const ok = await ask(tr("The remote desktop of \"{title}\" is still connected.\nThe session ends when it is disconnected. Close anyway?", { title: ws.title }), {
+      title: tr("Close \"{title}\"", { title: ws.title }),
       kind: "warning",
-      confirmLabel: tr("断开"),
+      confirmLabel: tr("Unmount"),
     });
     if (!ok) return;
   }
@@ -466,12 +466,12 @@ async function requestCloseTabWithAction(id: string, options: CloseRequestOption
       if (viaShortcut || (prefs.closeAction !== "kill" && prefs.confirmTemporaryClose)) {
         // A regular SSH terminal has a single outcome, so offer only the red close action.
         const { askChoiceRemember } = await import("../../ui/dialogs");
-        const choice = await askChoiceRemember(tr("「{title}」是临时终端，进程随连接结束，不能转到后台。", { title: target.title }), {
-          title: tr("关闭「{title}」", { title: target.title }),
+        const choice = await askChoiceRemember(tr("\"{title}\" is a temporary terminal; its process ends with the connection and cannot be moved to the background.", { title: target.title }), {
+          title: tr("Close \"{title}\"", { title: target.title }),
           level: "warning",
-          choices: [{ key: "kill", label: tr("直接关闭"), hint: tr("结束进程，无法恢复"), danger: true }],
+          choices: [{ key: "kill", label: tr("Close directly"), hint: tr("End process; this cannot be undone"), danger: true }],
           // A chord always asks, so the dialog it opens offers no way to stop asking.
-          rememberLabel: viaShortcut ? undefined : tr("不再询问"),
+          rememberLabel: viaShortcut ? undefined : tr("Don't ask again"),
           focusCancel: viaShortcut,
         });
         if (choice?.key !== "kill") return;
@@ -480,8 +480,8 @@ async function requestCloseTabWithAction(id: string, options: CloseRequestOption
     } else if (viaShortcut || prefs.closeAction !== "kill") {
       const { ask } = await import("../../ui/dialogs");
       const ok = await ask(
-        tr("「{title}」是{value}终端，不支持转入后台。\n关闭会结束这个进程，仍要关闭？", { title: target.title, value: detachBlockLabel(block) }),
-        { title: tr("关闭「{title}」", { title: target.title }), kind: "warning", confirmLabel: tr("结束进程") },
+        tr("\"{title}\" is a {value} terminal and cannot be moved to the background.\nClosing it will end this process. Close anyway?", { title: target.title, value: detachBlockLabel(block) }),
+        { title: tr("Close \"{title}\"", { title: target.title }), kind: "warning", confirmLabel: tr("End process") },
       );
       if (!ok) return;
     }
@@ -492,10 +492,10 @@ async function requestCloseTabWithAction(id: string, options: CloseRequestOption
   if (prefs.closeAction === "ask") {
     const { askChoiceRemember } = await import("../../ui/dialogs");
     const result = await askChoiceRemember(
-      tr("「{title}」的进程正在运行。\n转到后台后，可在「后台会话」中随时接管；直接关闭会结束进程。", { title: target.title }),
+      tr("Processes in \"{title}\" are running.\nIf you move them to the background, you can take them over any time in Background Sessions; closing directly ends the processes.", { title: target.title }),
       {
-        title: tr("关闭「{title}」", { title: target.title }),
-        rememberLabel: tr("以后都按此选择"),
+        title: tr("Close \"{title}\"", { title: target.title }),
+        rememberLabel: tr("Always use this choice"),
         choices: CLOSE_CHOICE_OPTIONS,
         focusCancel: viaShortcut,
       },
@@ -505,10 +505,10 @@ async function requestCloseTabWithAction(id: string, options: CloseRequestOption
     if (result.remember) setTerminalCloseAction(action);
   } else if (action === "kill" && viaShortcut) {
     const { ask } = await import("../../ui/dialogs");
-    const ok = await ask(tr("结束「{title}」里的进程？\n\n进程会被终止，无法恢复。", { title: target.title }), {
-      title: tr("关闭「{title}」", { title: target.title }),
+    const ok = await ask(tr("End the process in \"{title}\"?\n\nThe process will be terminated and cannot be recovered.", { title: target.title }), {
+      title: tr("Close \"{title}\"", { title: target.title }),
       kind: "warning",
-      confirmLabel: tr("结束进程"),
+      confirmLabel: tr("End process"),
     });
     if (!ok) return;
   }
@@ -517,7 +517,7 @@ async function requestCloseTabWithAction(id: string, options: CloseRequestOption
     return;
   }
   if (await st.closeTab(id, "detach")) {
-    st.pushToast("info", tr("「{title}」已转入后台，可在「后台会话」接管", { title: target.title }));
+    st.pushToast("info", tr("\"{title}\" was moved to the background; take it over in Background Sessions", { title: target.title }));
   }
 }
 
@@ -599,7 +599,7 @@ export async function requestCloseTab(id: string, options: CloseRequestOptions =
   await requestCloseTabWithAction(id, options);
 }
 
-// requestCloseTabs closes several tabs (关闭左侧 / 右侧标签页) as one batch: it plans every close, asks once for all of
+// requestCloseTabs closes several tabs (close tabs to the left / right) as one batch: it plans every close, asks once for all of
 // them, then closes. Cancel closes nothing.
 export async function requestCloseTabs(ids: string[]): Promise<void> {
   await reconcileTerminalCloseState(ids);
@@ -629,8 +629,8 @@ export async function requestCloseTabs(ids: string[]): Promise<void> {
     })),
   );
   const title = plan.tabs.every((tab) => tab.kind === "terminal")
-    ? tr("关闭终端标签页")
-    : tr("关闭 {length} 个标签页", { length: plan.tabs.length });
+    ? tr("Close terminal tab")
+    : tr("Close {length} tabs", { length: plan.tabs.length });
   if (!(await confirmWorkspaceClose(plan, "", false, title))) return;
   const outcome = await executeWorkspaceClose(plan);
   const handled = new Set(
@@ -641,15 +641,15 @@ export async function requestCloseTabs(ids: string[]): Promise<void> {
   }
   const first = [...groups.values()][0].ws;
   // One notice per batch: the summary when every terminal closed, otherwise the failure count with the first reason.
-  if (outcome.failed === 0) pushWorkspaceCloseToast(groups.size === 1 ? first.title : tr("多个工作区"), outcome, false);
+  if (outcome.failed === 0) pushWorkspaceCloseToast(groups.size === 1 ? first.title : tr("Multiple workspaces"), outcome, false);
   const failed = ids.filter((id) => findTab(id)?.tab.closeError).length;
   if (failed > 0) {
-    const text = tr("{failed} 个标签页未能关闭，已保留并在标签页上标出原因", { failed });
+    const text = tr("{failed} tabs could not be closed; they were kept and the reason is shown on each tab", { failed });
     useUi.getState().pushToast("error", outcome.failureText ? `${text}：${outcome.failureText}` : text);
   }
 }
 
-// closeWorkspaces closes several workspaces (关闭全部工作区) as one batch: one dialog confirms everything they would
+// closeWorkspaces closes several workspaces (close all workspaces) as one batch: one dialog confirms everything they would
 // end, then each closes under that decision. Cancel closes nothing; a workspace that gained content since asks again.
 export async function closeWorkspaces(ids: string[]): Promise<void> {
   const present = (id: string) => useUi.getState().workspaces.find((w) => w.id === id);
@@ -667,7 +667,7 @@ export async function closeWorkspaces(ids: string[]): Promise<void> {
   }
   if (summaries.size === 0) return;
   const merged = mergeWorkspaceCloseSummaries([...summaries.values()]);
-  if (!(await confirmWorkspaceClose(merged, "", false, tr("关闭 {length} 个工作区", { length: summaries.size }), true))) return;
+  if (!(await confirmWorkspaceClose(merged, "", false, tr("Close {length} workspaces", { length: summaries.size }), true))) return;
   const action = confirmedCloseAction(merged);
   for (const [id, confirmed] of summaries) {
     confirmed.disconnectAfterDetach = merged.disconnectAfterDetach;
@@ -685,15 +685,15 @@ export async function requestKillTab(id: string): Promise<void> {
     return;
   }
   const { ask } = await import("../../ui/dialogs");
-  const ok = await ask(tr("结束「{title}」里的进程？\n\n进程会被终止，无法恢复。", { title: target.title }), {
-    title: tr("结束进程"),
+  const ok = await ask(tr("End the process in \"{title}\"?\n\nThe process will be terminated and cannot be recovered.", { title: target.title }), {
+    title: tr("End process"),
     kind: "warning",
-    confirmLabel: tr("结束进程"),
+    confirmLabel: tr("End process"),
   });
   if (!ok) return;
   const report: CloseTabReport = {};
   if ((await st.closeTab(id, "kill", false, report)) && !report.remoteKillSkipped) {
-    st.pushToast("success", tr("已结束「{title}」的进程", { title: target.title }));
+    st.pushToast("success", tr("Ended the processes of \"{title}\"", { title: target.title }));
   }
 }
 
@@ -703,14 +703,14 @@ export async function requestKillWorkspaceTerminals(workspaceId: string): Promis
   const st = useUi.getState();
   const live = before.panes.flatMap((p) => p.tabs).filter(isRunningTerminal);
   if (live.length === 0) {
-    st.pushToast("info", tr("该工作区里没有正在运行的终端"));
+    st.pushToast("info", tr("No terminals are running in this workspace"));
     return;
   }
   const { ask } = await import("../../ui/dialogs");
-  const ok = await ask(tr("结束「{title}」里 {length} 个终端的进程？\n\n进程会被终止，无法恢复。", { title: before.title, length: live.length }), {
-    title: tr("结束全部终端进程"),
+  const ok = await ask(tr("End the processes of {length} terminals in \"{title}\"?\n\nThe processes will be terminated and cannot be recovered.", { title: before.title, length: live.length }), {
+    title: tr("End all terminal processes"),
     kind: "warning",
-    confirmLabel: tr("结束进程"),
+    confirmLabel: tr("End process"),
   });
   if (!ok) return;
   // The dialog can stay open for a while; resolve session kinds from the state at confirmation time.
@@ -725,9 +725,9 @@ export async function requestKillWorkspaceTerminals(workspaceId: string): Promis
   );
   const failed = results.filter((r) => r.status === "rejected").length;
   if (failed) {
-    st.pushToast("error", tr("{failed}/{length} 个终端结束失败", { failed, length: live.length }));
+    st.pushToast("error", tr("{failed}/{length} terminals failed to end", { failed, length: live.length }));
   } else {
-    st.pushToast("success", tr("已结束 {length} 个终端进程", { length: live.length }));
+    st.pushToast("success", tr("Ended {length} terminal processes", { length: live.length }));
   }
   live.forEach((t, i) => {
     const result = results[i];

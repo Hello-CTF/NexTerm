@@ -52,13 +52,13 @@ export async function openTerminalPath(target: PathTarget, deps: PathOpenDeps): 
   if (target.cwdHost) {
     const matches = fileLinkHostMatches(target.cwdHost, await deps.sessionHost());
     if (matches === false) {
-      deps.notify("info", t("终端当前位于其他主机 {host}，未打开：{shown}", { host: target.cwdHost, shown }));
+      deps.notify("info", t("The terminal is now on another host, {host}; not opened: {shown}", { host: target.cwdHost, shown }));
       return;
     }
     if (matches === null) {
       const ok = await deps.confirm(
-        t("终端当前位于主机 {host}，无法确认它就是当前会话的主机。\n\n{shown}\n\n要在当前会话中打开它吗？", { host: target.cwdHost, shown }),
-        t("打开文件路径"),
+        t("The terminal is on host {host}, which cannot be confirmed as this session's host.\n\n{shown}\n\nOpen it in this session?", { host: target.cwdHost, shown }),
+        t("Open file path"),
       );
       if (!ok) return;
     }
@@ -74,7 +74,7 @@ export async function openTerminalPath(target: PathTarget, deps: PathOpenDeps): 
   }
   const resolved = resolveTerminalPath(target.path, { cwd: target.cwd, home, windows: target.windows });
   if (!resolved) {
-    deps.notify("info", t("无法确定 {shown} 所在的目录", { shown }));
+    deps.notify("info", t("Cannot tell which directory {shown} is in", { shown }));
     return;
   }
   const split = splitParent(resolved);
@@ -86,7 +86,7 @@ export async function openTerminalPath(target: PathTarget, deps: PathOpenDeps): 
   try {
     entries = await deps.listDirectory(deps.sessionId, split.parent);
   } catch (error) {
-    deps.notify("error", t("无法打开 {path}：{describeError}", { path: resolved, describeError: deps.describeError(error) }));
+    deps.notify("error", t("Cannot open {path}: {describeError}", { path: resolved, describeError: deps.describeError(error) }));
     return;
   }
   const same = target.windows
@@ -94,7 +94,7 @@ export async function openTerminalPath(target: PathTarget, deps: PathOpenDeps): 
     : (a: string) => a === split.name;
   const entry = entries.find((candidate) => same(candidate.name));
   if (!entry) {
-    deps.notify("error", t("文件不存在：{path}", { path: resolved }));
+    deps.notify("error", t("File not found: {path}", { path: resolved }));
     return;
   }
   const path = entry.path || resolved;
@@ -103,11 +103,11 @@ export async function openTerminalPath(target: PathTarget, deps: PathOpenDeps): 
     return;
   }
   if (entry.kind === "symlink" && !entry.targetKind) {
-    deps.notify("error", t("链接指向的目标不存在或无法访问：{path}", { path: resolved }));
+    deps.notify("error", t("The link target does not exist or cannot be accessed: {path}", { path: resolved }));
     return;
   }
   if (!deps.canOpenFile(entry.name)) {
-    deps.notify("info", t("「{name}」无法在应用内打开；可以下载到本机后打开", { name: entry.name }));
+    deps.notify("info", t("“{name}” cannot be opened in the app; you can download it and open it locally", { name: entry.name }));
     return;
   }
   deps.openFile(deps.sessionId, path, target.line ? { line: target.line, ...(target.col ? { col: target.col } : {}) } : undefined);

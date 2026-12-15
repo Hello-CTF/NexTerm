@@ -62,17 +62,17 @@ export function KnownHostsCard() {
 
   const revoke = async (host: KnownHostDto) => {
     const ok = await ask(
-      t("确定要撤销对 {host}:{port} 的信任吗？\n指纹（{keyType}）：{fingerprint}\n\n撤销后，下次连接将重新确认指纹。", { host: host.host, port: host.port, keyType: host.keyType, fingerprint: host.fingerprint }),
-      { title: t("撤销主机信任"), kind: "warning" },
+      t("Revoke trust for {host}:{port}?\nFingerprint ({keyType}): {fingerprint}\n\nThe next connection will ask you to confirm the fingerprint again.", { host: host.host, port: host.port, keyType: host.keyType, fingerprint: host.fingerprint }),
+      { title: t("Revoke host trust"), kind: "warning" },
     );
     if (!ok) return;
     setRevokingId(host.id);
     try {
       await assetApi.knownHostRemove(host.id);
-      pushToast("success", t("已撤销对 {host}:{port} 的信任，下次连接时将重新确认指纹", { host: host.host, port: host.port }));
+      pushToast("success", t("Revoked trust for {host}:{port}; the fingerprint will be confirmed again at the next connection", { host: host.host, port: host.port }));
       await reload();
     } catch (e) {
-      pushToast("error", t("撤销失败：{value}", { value: describeError(e) }));
+      pushToast("error", t("Revoke failed: {value}", { value: describeError(e) }));
     } finally {
       if (aliveRef.current) setRevokingId(null);
     }
@@ -99,14 +99,14 @@ export function KnownHostsCard() {
     <section className="nx-card">
       <div className="mb-1 flex flex-wrap items-center gap-x-2 gap-y-1.5">
         <IconShield size={15} className="text-neutral-400" />
-        <span className="nx-card-title">{t("已知主机")}</span>
-        {hosts && <span className="nx-badge">{t("{length} 台", { length: filtered.length })}</span>}
+        <span className="nx-card-title">{t("Known hosts")}</span>
+        {hosts && <span className="nx-badge">{t("{length} hosts", { length: filtered.length })}</span>}
         <div className="nx-spacer" />
         {hosts && hosts.length > 0 && (
           <input
             className="nx-input nx-input-sm w-full sm:w-40"
-            aria-label={t("搜索已知主机")}
-            placeholder={t("搜索主机 / 指纹")}
+            aria-label={t("Search known hosts")}
+            placeholder={t("Search hosts / fingerprints")}
             value={query}
             onChange={(e) => {
               setQuery(e.target.value);
@@ -116,11 +116,11 @@ export function KnownHostsCard() {
         )}
         <button className="nx-btn nx-btn-ghost nx-btn-sm" aria-busy={loading} onClick={() => void reload()}>
           <IconRefresh size={11} className={loading ? "animate-spin" : undefined} />
-          {t("刷新")}
+          {t("Refresh")}
         </button>
       </div>
       <p className="nx-hint mb-3.5">
-        {t("首次连接 SSH 服务器并确认指纹后记录在此。撤销信任后，下次连接会重新确认指纹；服务器重装或更换主机密钥后，请撤销旧条目并重新确认。")}
+        {t("Hosts are recorded here after you first connect to an SSH server and confirm its fingerprint. Revoking trust makes the next connection ask again. After a server reinstall or host key change, revoke the old entry and confirm again.")}
       </p>
 
       {hosts === null ? (
@@ -128,24 +128,24 @@ export function KnownHostsCard() {
           <div className="nx-alert nx-alert-danger flex items-start gap-2">
             <IconXCircle size={13} className="mt-0.5 shrink-0" />
             <div className="min-w-0 flex-1">
-              <div className="break-words">{t("未能读取：{error}", { error })}</div>
+              <div className="break-words">{t("Could not read: {error}", { error })}</div>
               <button className="nx-btn nx-btn-outline nx-btn-sm mt-2" onClick={() => void reload()}>
                 <IconRefresh size={11} />
-                {t("重试")}
+                {t("Retry")}
               </button>
             </div>
           </div>
         ) : (
-          <div className="nx-hint py-2 text-[12px]">{t("正在读取…")}</div>
+          <div className="nx-hint py-2 text-[12px]">{t("Reading…")}</div>
         )
       ) : hosts.length === 0 ? (
-        <div className="nx-hint py-2 text-[12px]">{t("尚未信任任何主机。")}</div>
+        <div className="nx-hint py-2 text-[12px]">{t("No hosts are trusted yet.")}</div>
       ) : (
         <div className="flex flex-col gap-1">
           {error && (
             <div className="nx-alert nx-alert-danger mb-1 flex items-center gap-2 text-[12px]">
               <IconXCircle size={13} className="shrink-0" />
-              <span className="min-w-0 break-words">{t("未能读取：{error}。请选择「刷新」重试。", { error })}</span>
+              <span className="min-w-0 break-words">{t("Could not read: {error}. Choose \"Refresh\" to try again.", { error })}</span>
             </div>
           )}
           {pageHosts.map((h) => (
@@ -165,7 +165,7 @@ export function KnownHostsCard() {
                 className="nx-btn nx-btn-outline nx-btn-sm shrink-0"
                 disabled={revokingId !== null}
                 aria-busy={revokingId === h.id}
-                title={revokingId !== null && revokingId !== h.id ? t("正在撤销另一台主机") : t("撤销对 {host}:{port} 的信任", { host: h.host, port: h.port })}
+                title={revokingId !== null && revokingId !== h.id ? t("Revoking another host") : t("Revoke trust for {host}:{port}", { host: h.host, port: h.port })}
                 onClick={() => void revoke(h)}
               >
                 {revokingId === h.id ? (
@@ -173,14 +173,14 @@ export function KnownHostsCard() {
                 ) : (
                   <IconTrash size={11} />
                 )}
-                {revokingId === h.id ? t("正在撤销…") : t("撤销信任")}
+                {revokingId === h.id ? t("Revoking…") : t("Revoke trust")}
               </button>
             </div>
           ))}
           {filtered.length > pageSize && (
             <div className="mt-1 flex items-center gap-2 text-[11px] text-neutral-500">
               <span>
-                {t("第 {value} / {pageCount} 页", { value: currentPage + 1, pageCount })}
+                {t("Page {value} / {pageCount}", { value: currentPage + 1, pageCount })}
               </span>
               <div className="nx-spacer" />
               <button
@@ -188,14 +188,14 @@ export function KnownHostsCard() {
                 disabled={currentPage === 0}
                 onClick={() => setPage((p) => Math.max(0, p - 1))}
               >
-                {t("上一页")}
+                {t("Previous page")}
               </button>
               <button
                 className="nx-btn nx-btn-ghost nx-btn-xs"
                 disabled={currentPage >= pageCount - 1}
                 onClick={() => setPage((p) => Math.min(pageCount - 1, p + 1))}
               >
-                {t("下一页")}
+                {t("Next page")}
               </button>
             </div>
           )}

@@ -5,18 +5,19 @@ import (
 	"errors"
 
 	"github.com/Hello-CTF/NexTerm/internal/ipc"
+	"github.com/Hello-CTF/NexTerm/internal/msg"
 	"github.com/Hello-CTF/NexTerm/internal/store"
 )
 
 // ErrCaptureUntrusted rejects sealing a capture that did not come from the
 // trusted recorder's recording path, such as a decoded or externally
 // constructed one.
-var ErrCaptureUntrusted = errors.New("capture 不是受信录制路径的产物，不能签发")
+var ErrCaptureUntrusted = msg.New("The capture was not produced by a trusted recording path and cannot be issued")
 
 // ErrCaptureAlreadySanitized rejects re-sanitizing a sanitized copy:
 // sanitized evidence is a terminal review artifact, and a second pass
 // would orphan its persisted anchor.
-var ErrCaptureAlreadySanitized = errors.New("capture 已是脱敏副本，不能再次脱敏")
+var ErrCaptureAlreadySanitized = msg.New("The capture is already a masked copy and cannot be masked again")
 
 // EvidenceStore persists the recorder's key and issued anchors across
 // restarts. It is satisfied by *store.Store: the key is created once per
@@ -87,7 +88,7 @@ func NewEvidenceVerifier(store EvidenceStore) *EvidenceVerifier {
 // its ID plus its current chain head, which a moved capture cannot match.
 func (v *EvidenceVerifier) Replay(ctx context.Context, capture *Capture) ([]CaptureEvent, error) {
 	if capture == nil {
-		return nil, ipc.NewError(ipc.CodeBadParam, "capture 不能为空")
+		return nil, ipc.NewError(ipc.CodeBadParam, msg.T("capture cannot be empty"))
 	}
 	if !capture.Sealed {
 		return nil, ErrCaptureNotSealed
@@ -106,7 +107,7 @@ func (v *EvidenceVerifier) Replay(ctx context.Context, capture *Capture) ([]Capt
 // anchor.
 func (v *EvidenceVerifier) Sanitize(ctx context.Context, capture *Capture) (*Capture, *ProvenanceAnchor, error) {
 	if capture == nil {
-		return nil, nil, ipc.NewError(ipc.CodeBadParam, "capture 不能为空")
+		return nil, nil, ipc.NewError(ipc.CodeBadParam, msg.T("capture cannot be empty"))
 	}
 	if !capture.Sealed {
 		return nil, nil, ErrCaptureNotSealed

@@ -7,7 +7,6 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"net"
 	"os"
 	"strconv"
@@ -21,6 +20,7 @@ import (
 	"github.com/Hello-CTF/NexTerm/internal/ids"
 	"github.com/Hello-CTF/NexTerm/internal/ipc"
 	"github.com/Hello-CTF/NexTerm/internal/localhelper"
+	"github.com/Hello-CTF/NexTerm/internal/msg"
 	"github.com/Hello-CTF/NexTerm/internal/session"
 	"github.com/Hello-CTF/NexTerm/internal/store"
 	"github.com/Hello-CTF/NexTerm/internal/terminal"
@@ -466,7 +466,7 @@ func (s *terminalCommandService) registerSession(dispatcher *ipc.Dispatcher) err
 		func() error {
 			return ipc.RegisterNested(dispatcher, "session_connect_quick", func(ctx context.Context, _ *ipc.Call, input sessionQuickConnectRequest) (sessionInfoDTO, error) {
 				if !s.desktop {
-					return sessionInfoDTO{}, ipc.NewError(ipc.CodeUnsupported, "快速连接只在桌面端可用")
+					return sessionInfoDTO{}, ipc.NewError(ipc.CodeUnsupported, msg.T("Quick connect is available only on desktop"))
 				}
 				return s.connectQuick(ctx, input)
 			})
@@ -478,7 +478,7 @@ func (s *terminalCommandService) registerSession(dispatcher *ipc.Dispatcher) err
 			return ipc.RegisterNested(dispatcher, "session_connect_device", func(ctx context.Context, _ *ipc.Call, input sessionConnectDeviceRequest) (sessionInfoDTO, error) {
 				ctx = productionSessionRequestContext(ctx)
 				if input.DeviceID == "" {
-					return sessionInfoDTO{}, ipc.BadParam(errors.New("deviceId 不能为空"))
+					return sessionInfoDTO{}, ipc.BadParam(msg.New("deviceId cannot be empty"))
 				}
 				name := strings.TrimSpace(input.Name)
 				if name == "" {
@@ -501,7 +501,7 @@ func (s *terminalCommandService) registerSession(dispatcher *ipc.Dispatcher) err
 		func() error {
 			return ipc.Register(dispatcher, "session_quick_connect_user", func(_ context.Context, _ *ipc.Call, _ struct{}) (string, error) {
 				if !s.desktop {
-					return "", ipc.NewError(ipc.CodeUnsupported, "快速连接只在桌面端可用")
+					return "", ipc.NewError(ipc.CodeUnsupported, msg.T("Quick connect is available only on desktop"))
 				}
 				return quickConnectDefaultUsername(), nil
 			})
@@ -516,11 +516,11 @@ func (s *terminalCommandService) registerSession(dispatcher *ipc.Dispatcher) err
 					return "", terminalIPCError(err)
 				}
 				if connected.Asset().Kind != session.KindLocal {
-					return "", ipc.NewError(ipc.CodeUnsupported, "只有本机会话提供本机主机名")
+					return "", ipc.NewError(ipc.CodeUnsupported, msg.T("Only local sessions provide the local host name"))
 				}
 				name, err := os.Hostname()
 				if err != nil {
-					return "", ipc.NewError(ipc.CodeUnsupported, "无法读取本机主机名")
+					return "", ipc.NewError(ipc.CodeUnsupported, msg.T("Unable to read the local host name"))
 				}
 				return name, nil
 			})
@@ -788,7 +788,7 @@ func (s *terminalCommandService) registerSession(dispatcher *ipc.Dispatcher) err
 					}
 				}
 				if !ids.ValidTerminal(input.TabID) {
-					return attachedTabDTO{}, ipc.BadParam(errors.New("终端标签页 ID 无效"))
+					return attachedTabDTO{}, ipc.BadParam(msg.New("Invalid terminal tab ID"))
 				}
 				if ids.Valid(input.TabID) && (input.Durable == nil || *input.Durable) {
 					recovered, recoveryErr := s.recoverRemoteDurable(ctx, call, input.TabID, input.SessionID)
@@ -1138,7 +1138,7 @@ func (s *terminalCommandService) registerSession(dispatcher *ipc.Dispatcher) err
 			return ipc.Register(dispatcher, "terminal_close_tab", func(ctx context.Context, call *ipc.Call, input terminalIDRequest) (any, error) {
 				ctx = productionSessionRequestContext(ctx)
 				if input.Mode != "" && input.Mode != "detach" && input.Mode != "kill" {
-					return nil, ipc.BadParam(errors.New("终端关闭模式无效"))
+					return nil, ipc.BadParam(msg.New("The terminal close mode is invalid"))
 				}
 				// A host whose helper accepts requests but never answers must not hold a close forever.
 				ctx, cancel := context.WithTimeout(ctx, terminalCloseTimeout)
@@ -1231,7 +1231,7 @@ func (s *terminalCommandService) registerSession(dispatcher *ipc.Dispatcher) err
 				switch action {
 				case "cancel", "retry":
 					if input.OperationID == "" {
-						return helperOperationDTO{}, ipc.BadParam(errors.New("持久终端操作缺少操作标识"))
+						return helperOperationDTO{}, ipc.BadParam(msg.New("The persistent terminal operation is missing an operation identifier"))
 					}
 					var err error
 					if action == "cancel" {
@@ -1260,7 +1260,7 @@ func (s *terminalCommandService) registerSession(dispatcher *ipc.Dispatcher) err
 					result.Accepted = action != "status"
 					return result, nil
 				default:
-					return helperOperationDTO{}, ipc.BadParam(errors.New("未知的持久终端操作"))
+					return helperOperationDTO{}, ipc.BadParam(msg.New("Unknown persistent terminal action"))
 				}
 			})
 		},
@@ -1486,7 +1486,7 @@ func productionSessionAsset(resolved store.ResolvedAsset, acceptHostKey bool, tr
 	row := resolved.AssetRow
 	options, err := productionResolvedOptionMap(resolved)
 	if err != nil {
-		return session.Asset{}, ipc.BadParam(fmt.Errorf("资产选项不是有效的 JSON: %w", err))
+		return session.Asset{}, ipc.BadParam(msg.Errorf("The asset options are not valid JSON: %w", err))
 	}
 	if row.Kind == session.KindSSH || row.Kind == session.KindDocker {
 		delete(options, "userId")
@@ -1507,7 +1507,7 @@ func productionSessionAsset(resolved store.ResolvedAsset, acceptHostKey bool, tr
 	if value, ok := options["env"]; ok {
 		raw, _ := json.Marshal(value)
 		if err := json.Unmarshal(raw, &environment); err != nil {
-			return session.Asset{}, ipc.BadParam(fmt.Errorf("资产环境变量无效: %w", err))
+			return session.Asset{}, ipc.BadParam(msg.Errorf("The asset environment variables are invalid: %w", err))
 		}
 	}
 	return session.Asset{
@@ -1545,7 +1545,7 @@ func productionTerminalMode(options map[string]any) (string, error) {
 	}
 	mode, ok := configured.(string)
 	if !ok || mode != session.TerminalModeAuto && mode != "durable" && mode != session.TerminalModeRegular {
-		return "", ipc.BadParam(errors.New("终端模式无效"))
+		return "", ipc.BadParam(msg.New("The terminal mode is invalid"))
 	}
 	return mode, nil
 }
@@ -1583,7 +1583,7 @@ func newProductionTerminalModeResolver(database *store.Store) func(context.Conte
 		var preferred string
 		if raw, ok := defaults["terminal.defaultMode"]; ok {
 			if err := json.Unmarshal(raw, &preferred); err != nil || preferred != "durable" && preferred != session.TerminalModeRegular {
-				return "", ipc.BadParam(errors.New("默认终端模式无效"))
+				return "", ipc.BadParam(msg.New("The default terminal mode is invalid"))
 			}
 		}
 		if preferred == session.TerminalModeRegular {
@@ -1673,7 +1673,7 @@ func productionBytes(values []int) ([]byte, error) {
 	result := make([]byte, len(values))
 	for index, value := range values {
 		if value < 0 || value > 255 {
-			return nil, ipc.BadParam(fmt.Errorf("序数 %d 的终端字节超出 0..255 范围", index))
+			return nil, ipc.BadParam(msg.Errorf("The terminal byte at ordinal %d is outside the 0..255 range", index))
 		}
 		result[index] = byte(value)
 	}
@@ -1689,7 +1689,7 @@ func gridRequestClient(environmentClient, requestClient string) string {
 
 func (s *terminalCommandService) closeDockerSession(ctx context.Context, sessionID string) {
 	if err := s.docker.CloseSession(sessionID); err != nil {
-		reportAppError(ctx, s.events, "docker", "Docker 容器会话关闭失败，请检查 Docker 服务状态后重试", err)
+		reportAppError(ctx, s.events, "docker", msg.T("Failed to close the Docker container session; check the Docker service status and try again"), err)
 	}
 }
 
@@ -1705,13 +1705,13 @@ func terminalIPCError(err error) error {
 		return ipc.WrapError(ipc.CodeDisconnected, err.Error(), err)
 	}
 	if errors.Is(err, docker.ErrNotInstalled) {
-		return ipc.WrapError(ipc.Code("docker_not_installed"), "这台主机没有安装 Docker", err)
+		return ipc.WrapError(ipc.Code("docker_not_installed"), msg.T("Docker is not installed on this host"), err)
 	}
 	if errors.Is(err, docker.ErrAccessDenied) {
-		return ipc.WrapError(ipc.Code("docker_forbidden"), "当前登录用户没有权限访问 Docker，可将该用户加入 docker 用户组后重新连接", err)
+		return ipc.WrapError(ipc.Code("docker_forbidden"), msg.T("The signed-in user has no permission to access Docker; add this user to the docker group and reconnect"), err)
 	}
 	if errors.Is(err, docker.ErrDaemonUnavailable) {
-		return ipc.WrapError(ipc.Code("docker_unavailable"), "Docker 服务未运行或无法连接，请在主机上启动 Docker 后重试", err)
+		return ipc.WrapError(ipc.Code("docker_unavailable"), msg.T("The Docker service is not running or cannot be reached; start Docker on the host and try again"), err)
 	}
 	if errors.Is(err, durable.ErrSeenUnsupported) {
 		return ipc.WrapError(ipc.CodeUnsupported, err.Error(), err).WithDetail(map[string]any{"reason": "seen_unsupported"})

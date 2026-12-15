@@ -6,7 +6,7 @@ import { t } from "../../../i18n";
 
 // CONTINUE_MESSAGE is the user message that resumes a run stopped at the step limit; the model picks up from the
 // persisted tool history of the conversation.
-export const CONTINUE_MESSAGE = t("继续");
+export const CONTINUE_MESSAGE = t("Continue");
 
 // continuableOutcomeId returns the step-limit notice that can still be continued: the latest outcome of the
 // conversation, with no user message after it.
@@ -32,7 +32,7 @@ export function useContinueRun(ctx: ContinueCtx): () => void {
   return useCallback(() => {
     const { send, busy, activeRunRef, pushToast, conv, conversationRuns, requestSnapshotsRef, input, images, refs, setInput, setImages, setRefs } = latest.current;
     if (busy || aiRunBlocksStart(activeRunRef.current)) {
-      pushToast("info", t("AI 正在回答，请等待当前回答结束"));
+      pushToast("info", t("The AI is answering; wait for the current answer to finish"));
       return;
     }
     const id = continuableOutcomeId(conv.items);

@@ -11,6 +11,7 @@ import (
 
 	"github.com/Hello-CTF/NexTerm/internal/ids"
 	"github.com/Hello-CTF/NexTerm/internal/ipc"
+	"github.com/Hello-CTF/NexTerm/internal/msg"
 	"github.com/Hello-CTF/NexTerm/internal/relaymux"
 	"github.com/Hello-CTF/NexTerm/internal/supervisor"
 )
@@ -266,7 +267,7 @@ func (r *Runtime) serveRelayStream(incoming *relaymux.IncomingStream, env []stri
 	header := incoming.Header
 	purpose := header.Purpose
 	if !r.TerminalEnabled() {
-		incoming.Refuse(relaymux.Reply{Status: http.StatusForbidden, Code: string(ipc.CodeForbidden), Message: "设备已关闭远程访问"})
+		incoming.Refuse(relaymux.Reply{Status: http.StatusForbidden, Code: string(ipc.CodeForbidden), Message: msg.T("The device has disabled remote access")})
 		return
 	}
 	var handler PurposeHandler
@@ -275,7 +276,7 @@ func (r *Runtime) serveRelayStream(incoming *relaymux.IncomingStream, env []stri
 		handler = r.purposeHandlers[purpose]
 		r.mu.Unlock()
 		if handler == nil {
-			incoming.Refuse(relaymux.Reply{Status: http.StatusForbidden, Code: string(ipc.CodeForbidden), Message: "设备代理不提供该通道"})
+			incoming.Refuse(relaymux.Reply{Status: http.StatusForbidden, Code: string(ipc.CodeForbidden), Message: msg.T("The device agent does not provide this channel")})
 			return
 		}
 	}

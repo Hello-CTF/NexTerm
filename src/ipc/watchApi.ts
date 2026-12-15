@@ -76,22 +76,22 @@ function asMember<Value extends string>(value: string, allowed: readonly Value[]
   if ((allowed as readonly string[]).includes(value)) {
     return value as Value;
   }
-  throw new Error(t("watch {what} 包含无法识别的后端取值：{value}", { what, value }));
+  throw new Error(t("watch {what} contains an unrecognized backend value: {value}", { what, value }));
 }
 
 function toWatchSummaryView(summary: WatchSummary): WatchSummaryView {
   return {
     ...summary,
     condition: {
-      type: asMember(summary.condition.type, watchConditionTypes, t("条件类型")),
+      type: asMember(summary.condition.type, watchConditionTypes, t("Condition type")),
       pattern: summary.condition.pattern,
     },
-    status: asMember(summary.status, watchStatuses, t("状态")),
+    status: asMember(summary.status, watchStatuses, t("Status")),
   };
 }
 
 function toWatchTargetView(target: WatchTargetSummary): WatchTargetView {
-  return { ...target, state: asMember(target.state, watchTargetStates, t("目标状态")) };
+  return { ...target, state: asMember(target.state, watchTargetStates, t("Target state")) };
 }
 
 function isWatchToolDataEvent(payload: unknown): payload is WatchToolDataEventPayload {

@@ -4,6 +4,7 @@ import (
 	"strings"
 
 	"github.com/Hello-CTF/NexTerm/internal/ai/guard"
+	"github.com/Hello-CTF/NexTerm/internal/msg"
 	"github.com/Hello-CTF/NexTerm/internal/terminal"
 )
 
@@ -39,7 +40,7 @@ type TerminalInput struct {
 
 // UnknownInputBoundaryReason explains why keys that submit are confirmed when
 // no prompt was recognized on a row that already shows text.
-const UnknownInputBoundaryReason = "未识别出终端提示符，无法确认当前行已有的文字是否会随回车一起执行；本次发送的按键已单独检查"
+var UnknownInputBoundaryReason = msg.T("No terminal prompt was recognized, so it is unknown whether text already on the line would run with Enter; the keys sent this time were checked on their own")
 
 // ClassifyTerminalKeys classifies send_keys input against the terminal input
 // line it will join. With a known input boundary the keys are applied to the

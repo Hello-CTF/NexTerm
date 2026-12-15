@@ -8,6 +8,7 @@ import (
 	"github.com/Hello-CTF/NexTerm/internal/account"
 	"github.com/Hello-CTF/NexTerm/internal/ids"
 	"github.com/Hello-CTF/NexTerm/internal/ipc"
+	"github.com/Hello-CTF/NexTerm/internal/msg"
 	"github.com/Hello-CTF/NexTerm/internal/store"
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
@@ -45,14 +46,14 @@ func (s *Service) CreateHostShare(ctx context.Context, identity *account.Identit
 		return nil, err
 	}
 	if recipient.ID == grant.userID {
-		return nil, ipc.BadParam(errors.New("不能分享给设备所有者"))
+		return nil, ipc.BadParam(msg.New("Cannot share with the device owner"))
 	}
 	owner, err := s.accounts.GetUser(ctx, identity.UserID)
 	if err != nil {
 		return nil, err
 	}
 	if recipient.State != account.StateActive {
-		return nil, ipc.NewError(ipc.CodeForbidden, "接收者账号不可用")
+		return nil, ipc.NewError(ipc.CodeForbidden, msg.T("The recipient's account is unavailable"))
 	}
 	ttl, err = normalizeTTL(ttl, defaultHostShareTTL)
 	if err != nil {
@@ -158,7 +159,7 @@ func (s *Service) RevokeHostShare(ctx context.Context, identity *account.Identit
 	hostShare := s.q.HostShare
 	row, err := hostShare.WithContext(ctx).Where(hostShare.ID.Eq(shareID)).First()
 	if errors.Is(err, gorm.ErrRecordNotFound) {
-		return ipc.NewError(ipc.CodeNotFound, "主机分享不存在")
+		return ipc.NewError(ipc.CodeNotFound, msg.T("The host share does not exist"))
 	}
 	if err != nil {
 		return dbError(err)
@@ -167,7 +168,7 @@ func (s *Service) RevokeHostShare(ctx context.Context, identity *account.Identit
 	userDevice := s.q.UserDevice
 	device, err := userDevice.WithContext(ctx).Where(userDevice.ID.Eq(share.DeviceID)).First()
 	if errors.Is(err, gorm.ErrRecordNotFound) {
-		return ipc.NewError(ipc.CodeNotFound, "主机分享不存在")
+		return ipc.NewError(ipc.CodeNotFound, msg.T("The host share does not exist"))
 	}
 	if err != nil {
 		return dbError(err)
@@ -175,7 +176,7 @@ func (s *Service) RevokeHostShare(ctx context.Context, identity *account.Identit
 	outcome, reason := "allow", ""
 	var decision error
 	if identity.UserID != share.OwnerID && identity.UserID != device.UserID {
-		outcome, reason, decision = "deny", "not_owner", ipc.NewError(ipc.CodeForbidden, "无权限撤销该分享")
+		outcome, reason, decision = "deny", "not_owner", ipc.NewError(ipc.CodeForbidden, msg.T("You have no permission to revoke this share"))
 	}
 	auditErr := s.audit(ctx, auditKindHostRevoke, auditPayload{
 		Action: "revoke", ShareID: share.ID, DeviceID: share.DeviceID, OwnerID: share.OwnerID,
@@ -271,7 +272,7 @@ func (s *Service) AuthorizeTerminalOpen(ctx context.Context, identity *account.I
 		return nil, err
 	}
 	if grant.revoked {
-		return deny("device_revoked", ipc.NewError(ipc.CodeForbidden, "设备已撤销"))
+		return deny("device_revoked", ipc.NewError(ipc.CodeForbidden, msg.T("The device has been revoked")))
 	}
 	if grant.localHelper {
 		return deny("local_helper", errLocalHelperNotShareable)
@@ -284,7 +285,7 @@ func (s *Service) AuthorizeTerminalOpen(ctx context.Context, identity *account.I
 		return nil, err
 	}
 	if len(shares) == 0 {
-		return deny("no_share", ipc.NewError(ipc.CodeForbidden, "没有该设备的有效分享"))
+		return deny("no_share", ipc.NewError(ipc.CodeForbidden, msg.T("There is no valid share for this device")))
 	}
 	if err := s.requireDaemon(ctx, deviceID); err != nil {
 		reason := "daemon_unavailable"
@@ -316,14 +317,14 @@ func (s *Service) AuthorizeTerminalOpen(ctx context.Context, identity *account.I
 
 func (s *Service) validateHostRecipientSession(ctx context.Context, userID, sessionID string) error {
 	if userID == "" || sessionID == "" {
-		return ipc.NewError(ipc.CodeForbidden, "接收者会话已失效，请重新登录")
+		return ipc.NewError(ipc.CodeForbidden, msg.T("The recipient's session is no longer valid; sign in again"))
 	}
 	user, err := s.accounts.GetUser(ctx, userID)
 	if err != nil {
 		return err
 	}
 	if user.State != account.StateActive {
-		return ipc.NewError(ipc.CodeForbidden, "接收者账号不可用")
+		return ipc.NewError(ipc.CodeForbidden, msg.T("The recipient's account is unavailable"))
 	}
 	sessions, err := s.accounts.ListUserSessions(ctx, userID)
 	if err != nil {
@@ -334,7 +335,7 @@ func (s *Service) validateHostRecipientSession(ctx context.Context, userID, sess
 			return nil
 		}
 	}
-	return ipc.NewError(ipc.CodeForbidden, "接收者会话已失效，请重新登录")
+	return ipc.NewError(ipc.CodeForbidden, msg.T("The recipient's session is no longer valid; sign in again"))
 }
 
 // RevalidateHostAccess re-reads host share rows by ShareIDs and verifies device/recipient/session binding:
@@ -342,7 +343,7 @@ func (s *Service) validateHostRecipientSession(ctx context.Context, userID, sess
 // recomputes the union over the remaining rows. Permission may shrink to read, and the expiry follows the rows still backing that level.
 func (s *Service) RevalidateHostAccess(ctx context.Context, grant *HostGrant) (*HostGrant, error) {
 	if grant == nil || len(grant.ShareIDs) == 0 || grant.Recipient == "" {
-		return nil, ipc.NewError(ipc.CodeForbidden, "没有该设备的有效分享")
+		return nil, ipc.NewError(ipc.CodeForbidden, msg.T("There is no valid share for this device"))
 	}
 	if err := s.validateHostRecipientSession(ctx, grant.Recipient, grant.RecipientSessionID); err != nil {
 		return nil, err
@@ -389,17 +390,17 @@ func (s *Service) RevalidateHostAccess(ctx context.Context, grant *HostGrant) (*
 func hostShareDenyMessage(reason string) string {
 	switch reason {
 	case "revoked":
-		return "主机分享已撤销"
+		return msg.T("The host share has been revoked")
 	case "expired":
-		return "主机分享已过期"
+		return msg.T("The host share has expired")
 	case "device_revoked":
-		return "设备已撤销"
+		return msg.T("The device has been revoked")
 	case "owner_mismatch":
-		return "设备归属与授权不一致"
+		return msg.T("The device ownership does not match the authorization")
 	case "device_not_found":
-		return "设备不存在"
+		return msg.T("The device does not exist")
 	default:
-		return "没有该设备的有效分享"
+		return msg.T("There is no valid share for this device")
 	}
 }
 

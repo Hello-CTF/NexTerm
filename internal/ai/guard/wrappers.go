@@ -1,6 +1,7 @@
 package guard
 
 import (
+	"github.com/Hello-CTF/NexTerm/internal/msg"
 	"strconv"
 	"strings"
 )
@@ -158,7 +159,7 @@ func parseWrapper(name string, wrapper execWrapper, args []string) wrapperParse 
 				index++
 				continue
 			}
-			return wrapperParse{reason: name + " 包含无法识别的长选项"}
+			return wrapperParse{reason: name + msg.T(" contains unrecognized long options")}
 		}
 		if strings.HasPrefix(arg, "-") && arg != "-" {
 			letters := arg[1:]
@@ -184,7 +185,7 @@ func parseWrapper(name string, wrapper execWrapper, args []string) wrapperParse 
 					letters = letters[1:]
 					continue
 				}
-				return wrapperParse{reason: name + " 包含无法识别的选项"}
+				return wrapperParse{reason: name + msg.T(" contains unrecognized options")}
 			}
 			index++
 			continue
@@ -209,25 +210,25 @@ func (c *classifier) classifyWrapper(name string, wrapper execWrapper, args []st
 	if wrapper.stdinCommand {
 
 		if scan.fileInput != "" {
-			return Dangerous(name + " 执行文件中的命令，内容无法验证")
+			return Dangerous(name + msg.T(" runs commands from a file whose content cannot be verified"))
 		}
 		if scan.listOnly {
 			return Allow()
 		}
 		if scan.removeOnly {
-			return Confirm(KindService, name+" 删除计划任务")
+			return Confirm(KindService, name+msg.T(" deletes a scheduled task"))
 		}
 		if stdin.kind == stdinPipe || stdin.kind == stdinHeredoc {
 			if !stdin.ok {
-				return Dangerous("管道把内容交给解释器执行，NexTerm 无法审查这些内容")
+				return Dangerous(msg.T("The pipe hands content to an interpreter to run, and NexTerm cannot review that content"))
 			}
 
-			return Worst(Confirm(KindService, name+" 安装计划任务"), c.classifyText(stdin.text))
+			return Worst(Confirm(KindService, name+msg.T(" installs a scheduled task")), c.classifyText(stdin.text))
 		}
-		return Dangerous(name + " 执行标准输入中的命令")
+		return Dangerous(name + msg.T(" runs commands from standard input"))
 	}
 	if wrapper.pidOption && scan.pidMode {
-		return Confirm(KindProcess, "进程调度参数变更")
+		return Confirm(KindProcess, msg.T("Process scheduling parameter changes"))
 	}
 	if len(parsed.nested) == 0 {
 		if wrapper.stdinArgs {
@@ -238,7 +239,7 @@ func (c *classifier) classifyWrapper(name string, wrapper execWrapper, args []st
 
 			return Allow()
 		}
-		return Indeterminate(name + " 缺少要执行的命令")
+		return Indeterminate(name + msg.T(" is missing the command to run"))
 	}
 	if wrapper.stdinArgs {
 		return c.classifyXargs(parsed.nested, scan, stdin)
@@ -252,35 +253,35 @@ func (c *classifier) classifyWrapper(name string, wrapper execWrapper, args []st
 
 func (c *classifier) classifyXargs(nested []string, scan wrapperScan, stdin pipeInput) Ruling {
 	if scan.fileInput != "" {
-		return Dangerous("xargs 从文件构建命令")
+		return Dangerous(msg.T("xargs builds commands from a file"))
 	}
 	if stdin.kind == stdinFile {
-		return Dangerous("xargs 从文件构建命令")
+		return Dangerous(msg.T("xargs builds commands from a file"))
 	}
 	if stdin.kind != stdinPipe && stdin.kind != stdinHeredoc || !stdin.ok {
 		if recursiveDeleteCommand(nested) {
-			return Dangerous("xargs 以未受控输入调用递归删除")
+			return Dangerous(msg.T("xargs invokes recursive deletion on uncontrolled input"))
 		}
-		return Dangerous("xargs 从标准输入构建命令")
+		return Dangerous(msg.T("xargs builds commands from standard input"))
 	}
 	if scan.replace != "" {
 		return c.classifyXargsReplace(nested, scan, stdin.text)
 	}
 	if scan.sizeLimit != "" {
-		return Dangerous("xargs 的分批参数无法精确建模")
+		return Dangerous(msg.T("The xargs batching arguments cannot be modeled precisely"))
 	}
 	if scan.linesLimit != "" {
 		if scan.maxArgs != "" {
-			return Dangerous("xargs 的分批参数冲突")
+			return Dangerous(msg.T("The xargs batching arguments conflict"))
 		}
 		return c.classifyXargsLineBatches(nested, scan, stdin)
 	}
 	if scan.nulMode && scan.hasDelimiter {
-		return Dangerous("xargs 的分隔符参数冲突")
+		return Dangerous(msg.T("The xargs delimiter arguments conflict"))
 	}
 	words, ok := xargsInputWords(scan, stdin.text)
 	if !ok {
-		return Dangerous("xargs 输入无法精确解析")
+		return Dangerous(msg.T("The xargs input cannot be parsed precisely"))
 	}
 	if len(words) == 0 {
 		if scan.noRunIfEmpty {
@@ -293,7 +294,7 @@ func (c *classifier) classifyXargs(nested []string, scan wrapperScan, stdin pipe
 	if scan.maxArgs != "" {
 		value, err := strconv.Atoi(scan.maxArgs)
 		if err != nil || value <= 0 {
-			return Indeterminate("xargs -n 参数无效")
+			return Indeterminate(msg.T("The xargs -n argument is invalid"))
 		}
 		batch = value
 	}
@@ -314,7 +315,7 @@ func (c *classifier) classifyXargs(nested []string, scan wrapperScan, stdin pipe
 func (c *classifier) classifyXargsLineBatches(nested []string, scan wrapperScan, stdin pipeInput) Ruling {
 	limit, err := strconv.Atoi(scan.linesLimit)
 	if err != nil || limit <= 0 {
-		return Indeterminate("xargs -L 参数无效")
+		return Indeterminate(msg.T("The xargs -L argument is invalid"))
 	}
 	lines := xargsLogicalLines(stdin.text)
 	if len(lines) == 0 {
@@ -331,7 +332,7 @@ func (c *classifier) classifyXargsLineBatches(nested []string, scan wrapperScan,
 		}
 		words, ok := xargsWords(strings.Join(lines[start:end], "\n"))
 		if !ok {
-			return Dangerous("xargs 输入无法精确解析")
+			return Dangerous(msg.T("The xargs input cannot be parsed precisely"))
 		}
 		argv := make([]string, 0, len(nested)+len(words))
 		argv = append(argv, nested...)
@@ -372,7 +373,7 @@ func (c *classifier) classifyXargsReplace(nested []string, scan wrapperScan, inp
 		result = Worst(result, c.classifyXargsLine(nested, scan, line))
 	}
 	if classified == 0 {
-		return Dangerous("xargs 从标准输入构建命令")
+		return Dangerous(msg.T("xargs builds commands from standard input"))
 	}
 	return result
 }
@@ -494,7 +495,7 @@ func xargsProcessedLine(line string) (string, bool) {
 func (c *classifier) classifyXargsLine(nested []string, scan wrapperScan, line string) Ruling {
 	processed, ok := xargsProcessedLine(line)
 	if !ok {
-		return Dangerous("xargs 输入无法精确解析")
+		return Dangerous(msg.T("The xargs input cannot be parsed precisely"))
 	}
 	substituted := make([]string, len(nested))
 	for i, token := range nested {
@@ -504,7 +505,7 @@ func (c *classifier) classifyXargsLine(nested []string, scan wrapperScan, line s
 	if scan.replaceSplit {
 		words, ok := xargsWords(line)
 		if !ok {
-			return Worst(result, Dangerous("xargs 输入无法精确解析"))
+			return Worst(result, Dangerous(msg.T("The xargs input cannot be parsed precisely")))
 		}
 		combined := make([]string, 0, len(nested)+len(words))
 		replaced := false

@@ -33,8 +33,8 @@ export function TerminalLinkPanel({ links, onOpen, onClose }: TerminalLinkPanelP
   const copy = (url: string) => {
     const pushToast = useUi.getState().pushToast;
     void copyText(cleanTerminalLink(url)).then(
-      () => pushToast("success", t("已复制链接")),
-      (e: unknown) => pushToast("error", t("复制链接失败：{value}", { value: describeError(e) })),
+      () => pushToast("success", t("Link copied")),
+      (e: unknown) => pushToast("error", t("Failed to copy link: {value}", { value: describeError(e) })),
     );
   };
 
@@ -55,7 +55,7 @@ export function TerminalLinkPanel({ links, onOpen, onClose }: TerminalLinkPanelP
           onClose();
         } else {
           const why = plan.kind === "blocked" ? `（${plan.reason}）` : "";
-          useUi.getState().pushToast("info", t("只能在 NexTerm 中打开 http/https 链接{why}", { why }));
+          useUi.getState().pushToast("info", t("Only http/https links can be opened in NexTerm{why}", { why }));
         }
       }
     } else if (e.key === "Enter") {
@@ -70,18 +70,18 @@ export function TerminalLinkPanel({ links, onOpen, onClose }: TerminalLinkPanelP
   };
 
   return (
-    <div className="nx-term-link-panel" role="dialog" aria-label={t("终端链接面板")}>
+    <div className="nx-term-link-panel" role="dialog" aria-label={t("Terminal links panel")}>
       <div
         ref={listRef}
         className="nx-term-link-list"
         role="listbox"
-        aria-label={t("终端链接")}
+        aria-label={t("Terminal links")}
         tabIndex={0}
         aria-activedescendant={links[selected] ? `nx-term-link-${selected}` : undefined}
         onKeyDown={onKeyDown}
       >
         {links.length === 0 ? (
-          <div className="nx-term-link-empty">{t("当前终端没有可识别的链接")}</div>
+          <div className="nx-term-link-empty">{t("The current terminal has no recognizable links")}</div>
         ) : (
           links.map((link, i) => {
             const context = cleanTerminalLink(link.context);
@@ -103,7 +103,7 @@ export function TerminalLinkPanel({ links, onOpen, onClose }: TerminalLinkPanelP
         )}
       </div>
       <div className="nx-term-link-footer">
-        {t("↑↓ 选择 · Enter 打开 · C 复制{value} · Esc 关闭", { value: openInApp ? t(" · Shift+Enter 在 NexTerm 中打开") : "" })}
+        {t("↑↓ select · Enter open · C copy{value} · Esc close", { value: openInApp ? t(" · Shift+Enter opens in NexTerm") : "" })}
       </div>
     </div>
   );

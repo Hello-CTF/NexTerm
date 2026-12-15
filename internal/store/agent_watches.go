@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/Hello-CTF/NexTerm/internal/ipc"
+	"github.com/Hello-CTF/NexTerm/internal/msg"
 	"github.com/Hello-CTF/NexTerm/internal/store/model"
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
@@ -39,7 +40,7 @@ const (
 )
 
 var (
-	ErrAgentWatchNotFound = ipc.NewError(ipc.CodeNotFound, "监视不存在")
+	ErrAgentWatchNotFound = ipc.NewError(ipc.CodeNotFound, msg.T("The watch does not exist"))
 	ErrAgentWatchConflict = errors.New("agent watch revision conflict")
 	ErrAgentWatchIdentity = errors.New("agent watch identity mismatch")
 	ErrAgentWatchState    = errors.New("agent watch state conflict")
@@ -81,7 +82,7 @@ func (s *Store) agentWatchTargetForUpdate(ctx context.Context, db *gorm.DB, targ
 // survives restarts and stale attachments cannot resurrect old watches.
 func (s *Store) AgentWatchTargetAttach(ctx context.Context, targetID, identity string, expectedGeneration uint64, now int64) (model.AgentWatchTargetRow, error) {
 	if targetID == "" || identity == "" {
-		return model.AgentWatchTargetRow{}, badParam(fmt.Errorf("agent watch 目标与身份不能为空"))
+		return model.AgentWatchTargetRow{}, badParam(msg.Errorf("The agent watch target and identity cannot be empty"))
 	}
 	var out model.AgentWatchTargetRow
 	err := s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
@@ -91,7 +92,7 @@ func (s *Store) AgentWatchTargetAttach(ctx context.Context, targetID, identity s
 		}
 		if !found {
 			if expectedGeneration != 0 {
-				return fmt.Errorf("agent watch target %s 代际已推进: %w", targetID, ErrAgentWatchConflict)
+				return msg.Errorf("agent watch target %s generation has advanced: %w", targetID, ErrAgentWatchConflict)
 			}
 			out = model.AgentWatchTargetRow{TargetID: targetID, OwnerID: ipc.OwnerID(ctx), Identity: identity, Generation: 1, UpdatedAt: now}
 			if err := tx.Create(&out).Error; err != nil {
@@ -103,7 +104,7 @@ func (s *Store) AgentWatchTargetAttach(ctx context.Context, targetID, identity s
 			return nil
 		}
 		if row.Generation != expectedGeneration {
-			return fmt.Errorf("agent watch target %s 代际已推进: %w", targetID, ErrAgentWatchConflict)
+			return msg.Errorf("agent watch target %s generation has advanced: %w", targetID, ErrAgentWatchConflict)
 		}
 		if row.Identity == identity && !row.Gone {
 			out = row
@@ -224,19 +225,19 @@ func (s *Store) agentWatchEventByID(ctx context.Context, db *gorm.DB, deliveryID
 // attached to.
 func (s *Store) AgentWatchCreate(ctx context.Context, row model.AgentWatchRow, generation uint64) (model.AgentWatchRow, error) {
 	if row.ID == "" {
-		return model.AgentWatchRow{}, badParam(fmt.Errorf("agent watch 缺少 ID"))
+		return model.AgentWatchRow{}, badParam(msg.Errorf("The agent watch is missing an ID"))
 	}
 	if row.TargetID == "" {
-		return model.AgentWatchRow{}, badParam(fmt.Errorf("agent watch 缺少目标"))
+		return model.AgentWatchRow{}, badParam(msg.Errorf("The agent watch is missing a target"))
 	}
 	if !json.Valid([]byte(row.ConditionJSON)) {
-		return model.AgentWatchRow{}, badParam(fmt.Errorf("agent watch 条件不是有效 JSON"))
+		return model.AgentWatchRow{}, badParam(msg.Errorf("The agent watch condition is not valid JSON"))
 	}
 	if row.AnchorSeq == 0 && len(row.ContextBlob) != 0 || row.AnchorSeq > 0 && len(row.ContextBlob) == 0 {
-		return model.AgentWatchRow{}, badParam(fmt.Errorf("agent watch 左上下文与锚点不一致"))
+		return model.AgentWatchRow{}, badParam(msg.Errorf("The agent watch left context does not match the anchor"))
 	}
 	if len(row.ContextBlob) > agentWatchMaxContextBytes {
-		return model.AgentWatchRow{}, badParam(fmt.Errorf("agent watch 左上下文超过 %d 字节", agentWatchMaxContextBytes))
+		return model.AgentWatchRow{}, badParam(msg.Errorf("The agent watch left context exceeds %d bytes", agentWatchMaxContextBytes))
 	}
 	err := s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		target, found, err := s.agentWatchTargetForUpdate(ctx, tx, row.TargetID)
@@ -297,7 +298,7 @@ func (s *Store) AgentWatchListByOwner(ctx context.Context) ([]model.AgentWatchRo
 
 func agentWatchCarry(carry []byte) ([]byte, error) {
 	if len(carry) > AgentWatchMaxCarryBytes {
-		return nil, badParam(fmt.Errorf("agent watch overlap 超过 %d 字节", AgentWatchMaxCarryBytes))
+		return nil, badParam(msg.Errorf("agent watch overlap exceeds %d bytes", AgentWatchMaxCarryBytes))
 	}
 	if len(carry) == 0 {
 		return nil, nil
@@ -307,7 +308,7 @@ func agentWatchCarry(carry []byte) ([]byte, error) {
 
 func agentWatchContext(context []byte) ([]byte, error) {
 	if len(context) > agentWatchMaxContextBytes {
-		return nil, badParam(fmt.Errorf("agent watch 左上下文超过 %d 字节", agentWatchMaxContextBytes))
+		return nil, badParam(msg.Errorf("The agent watch left context exceeds %d bytes", agentWatchMaxContextBytes))
 	}
 	if len(context) == 0 {
 		return nil, nil
@@ -330,7 +331,7 @@ func (s *Store) AgentWatchAdvance(ctx context.Context, watchID string, expectedR
 		return model.AgentWatchRow{}, err
 	}
 	if carryLive < 0 || carryLive > int64(len(carry)) {
-		return model.AgentWatchRow{}, badParam(fmt.Errorf("agent watch 活后缀长度无效"))
+		return model.AgentWatchRow{}, badParam(msg.Errorf("The agent watch live suffix length is invalid"))
 	}
 	var updated model.AgentWatchRow
 	err = s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
@@ -381,7 +382,7 @@ func (s *Store) AgentWatchConsume(ctx context.Context, watchID string, expectedR
 		return model.AgentWatchRow{}, err
 	}
 	if carryLive < 0 || carryLive > int64(len(carry)) {
-		return model.AgentWatchRow{}, badParam(fmt.Errorf("agent watch 活后缀长度无效"))
+		return model.AgentWatchRow{}, badParam(msg.Errorf("The agent watch live suffix length is invalid"))
 	}
 	var updated model.AgentWatchRow
 	err = s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
@@ -453,10 +454,10 @@ type AgentWatchFireParams struct {
 // Now settles as expired without an outbox row and returns ErrAgentWatchState.
 func (s *Store) AgentWatchFire(ctx context.Context, params AgentWatchFireParams) (model.AgentWatchOutboxRow, error) {
 	if params.DeliveryID == "" || params.RunID == "" {
-		return model.AgentWatchOutboxRow{}, badParam(fmt.Errorf("agent watch 触发缺少固定的 DeliveryID/RunID"))
+		return model.AgentWatchOutboxRow{}, badParam(msg.Errorf("The agent watch trigger is missing a fixed DeliveryID/RunID"))
 	}
 	if !json.Valid([]byte(params.EventJSON)) {
-		return model.AgentWatchOutboxRow{}, badParam(fmt.Errorf("agent watch 事件不是有效 JSON"))
+		return model.AgentWatchOutboxRow{}, badParam(msg.Errorf("The agent watch event is not valid JSON"))
 	}
 	carry, err := agentWatchCarry(params.Carry)
 	if err != nil {
@@ -467,7 +468,7 @@ func (s *Store) AgentWatchFire(ctx context.Context, params AgentWatchFireParams)
 		return model.AgentWatchOutboxRow{}, err
 	}
 	if params.CarryLive < 0 || params.CarryLive > int64(len(carry)) {
-		return model.AgentWatchOutboxRow{}, badParam(fmt.Errorf("agent watch 活后缀长度无效"))
+		return model.AgentWatchOutboxRow{}, badParam(msg.Errorf("The agent watch live suffix length is invalid"))
 	}
 	var out model.AgentWatchOutboxRow
 	expired := false

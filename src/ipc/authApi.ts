@@ -195,7 +195,7 @@ function browserClientKind(): "browser" | "mobile" {
 
 function ensureAuthEpoch(startedEpoch: number): void {
   if (currentAuthSessionEpoch() !== startedEpoch) {
-    throw new AuthApiError("account_changed", t("账号已切换，旧请求已取消"), 0);
+    throw new AuthApiError("account_changed", t("The account was switched and the old request was canceled"), 0);
   }
 }
 
@@ -214,7 +214,7 @@ export async function request<T>(method: string, path: string, body?: unknown, o
     });
   } catch (e) {
     ensureAuthEpoch(startedEpoch);
-    throw new AuthApiError("disconnected", t("无法连接服务端：{value}", { value: e instanceof Error ? e.message : String(e) }), 0);
+    throw new AuthApiError("disconnected", t("Cannot connect to the server: {value}", { value: e instanceof Error ? e.message : String(e) }), 0);
   }
   ensureAuthEpoch(startedEpoch);
   const text = await response.text();
@@ -224,13 +224,13 @@ export async function request<T>(method: string, path: string, body?: unknown, o
     try {
       payload = JSON.parse(text);
     } catch {
-      throw new AuthApiError("internal", t("服务未返回有效结果，请稍后重试；若持续出现，请检查服务版本或网络代理"), response.status);
+      throw new AuthApiError("internal", t("The service did not return a valid result. Try again later. If this keeps happening, check the service version or network proxy."), response.status);
     }
   }
   if (!response.ok) {
     const failure = payload as { error?: { code?: string; message?: string } } | null;
     const code = failure?.error?.code ?? "internal";
-    const message = failure?.error?.message ?? t("请求未成功，请稍后重试");
+    const message = failure?.error?.message ?? t("The request did not succeed. Try again later.");
     if (response.status === 401) {
       window.dispatchEvent(new CustomEvent(SESSION_EXPIRED_EVENT));
     }

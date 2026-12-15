@@ -51,11 +51,11 @@ export function BaseUrlsSection({ entries, isAdmin, onSaved, status = "ready", l
       return;
     }
     if (draft.some((e) => e.url === result.url)) {
-      setInputError(t("该地址已在列表中"));
+      setInputError(t("This address is already in the list"));
       return;
     }
     if (draft.length >= MAX_BASE_URLS) {
-      setInputError(t("接入地址最多 {MAX_BASE_URLS} 个", { MAX_BASE_URLS }));
+      setInputError(t("At most {MAX_BASE_URLS} enrollment addresses are allowed", { MAX_BASE_URLS }));
       return;
     }
     setDraft([...draft, { url: result.url, ...(insecure ? { insecure: true } : {}) }]);
@@ -88,7 +88,7 @@ export function BaseUrlsSection({ entries, isAdmin, onSaved, status = "ready", l
       setDraft(saved.base_urls);
       setDirty(false);
       skipPropSync.current = true;
-      pushToast("success", t("接入地址已保存"));
+      pushToast("success", t("Enrollment address saved"));
     } catch (e) {
       setSaveError(describeError(e));
     } finally {
@@ -100,23 +100,23 @@ export function BaseUrlsSection({ entries, isAdmin, onSaved, status = "ready", l
     <section className="nx-card">
       <div className="flex flex-wrap items-center gap-2">
         <IconGlobe size={15} className="text-neutral-400" />
-        <span className="nx-card-title">{t("接入地址")}</span>
+        <span className="nx-card-title">{t("Enrollment address")}</span>
         <span className="nx-hint min-w-0 flex-1 truncate">
           {status === "loading"
-            ? t("正在读取…")
+            ? t("Reading…")
             : status === "error"
-              ? t("未能读取")
+              ? t("Failed to read")
               : draft.length === 0
                 ? isAdmin
-                  ? t("未配置：新设备无法接入，展开以添加")
-                  : t("未配置：新设备无法接入，请联系超级管理员")
-                : t("{length} 个地址 · {url}{value} · 按顺序尝试，以第一个可达地址为当前接入点", { length: draft.length, url: draft[0].url, value: draft.length > 1 ? t(" 等") : "" })}
+                  ? t("Not configured: new devices cannot enroll. Expand to add one.")
+                  : t("Not configured: new devices cannot enroll. Contact a super administrator.")
+                : t("{length} addresses · {url}{value} · Tried in order; the first reachable address is the current endpoint", { length: draft.length, url: draft[0].url, value: draft.length > 1 ? t(" etc.") : "" })}
         </span>
-        {dirty && status === "ready" && <span className="nx-badge nx-badge-amber shrink-0">{t("有未保存的修改")}</span>}
+        {dirty && status === "ready" && <span className="nx-badge nx-badge-amber shrink-0">{t("Unsaved changes")}</span>}
         {status === "error" && (
           <button type="button" className="nx-btn nx-btn-ghost nx-btn-xs shrink-0" onClick={onRetry}>
             <IconRefresh size={11} />
-            {t("重试")}
+            {t("Retry")}
           </button>
         )}
         <button
@@ -126,27 +126,27 @@ export function BaseUrlsSection({ entries, isAdmin, onSaved, status = "ready", l
           onClick={() => setOpen((v) => !v)}
         >
           <IconChevronRight size={11} className={open ? "rotate-90" : ""} />
-          {open ? t("收起") : isAdmin ? t("展开编辑") : t("展开")}
+          {open ? t("Collapse") : isAdmin ? t("Expand to edit") : t("Expand")}
         </button>
       </div>
 
-      {open && status === "loading" && <div className="nx-hint py-2 text-[12px]">{t("正在读取接入地址…")}</div>}
+      {open && status === "loading" && <div className="nx-hint py-2 text-[12px]">{t("Reading enrollment address…")}</div>}
       {open && status === "error" && (
         <div className="nx-alert nx-alert-danger mt-2 flex items-start gap-2">
           <IconXCircle size={13} className="mt-0.5 shrink-0" />
-          <span className="min-w-0 flex-1 break-words">{t("未能读取接入地址：")}{loadError}</span>
+          <span className="min-w-0 flex-1 break-words">{t("Failed to read enrollment address:")}{loadError}</span>
         </div>
       )}
       {open && status === "ready" && (
         <>
           <p className="nx-hint mb-3 mt-1">
-            {t("设备连接此服务端的地址（如 https://nexterm.example.com），修改只影响之后接入的设备。")}
-            {!isAdmin && t(" 仅超级管理员可修改。")}
+            {t("The address devices use to connect to this server (for example https://nexterm.example.com). Changes only affect devices enrolled afterward.")}
+            {!isAdmin && t(" Only a super administrator can change this.")}
           </p>
 
           {draft.length === 0 && (
             <div className="nx-hint py-1 text-[12px]">
-              {isAdmin ? t("尚未配置接入地址，新设备无法接入。请在下方添加设备可访问的服务端地址。") : t("尚未配置接入地址，新设备无法接入。请联系超级管理员配置。")}
+              {isAdmin ? t("No enrollment address is configured, so new devices cannot enroll. Add a server address that devices can reach below.") : t("No enrollment address is configured, so new devices cannot enroll. Ask a super administrator to configure one.")}
             </div>
           )}
 
@@ -162,8 +162,8 @@ export function BaseUrlsSection({ entries, isAdmin, onSaved, status = "ready", l
                     {entry.url}
                   </code>
                   {entry.insecure && (
-                    <span className="nx-badge nx-badge-amber shrink-0" title={t("允许明文 HTTP 或跳过 TLS 校验，仅限内网或自签名证书环境")}>
-                      {t("不安全传输")}
+                    <span className="nx-badge nx-badge-amber shrink-0" title={t("Allow plaintext HTTP or skip TLS verification; for internal networks or self-signed certificates only")}>
+                      {t("Insecure transport")}
                     </span>
                   )}
                   {isAdmin && (
@@ -172,8 +172,8 @@ export function BaseUrlsSection({ entries, isAdmin, onSaved, status = "ready", l
                         type="button"
                         className="nx-btn nx-btn-ghost nx-btn-xs"
                         disabled={saving || index === 0}
-                        title={t("上移")}
-                        aria-label={t("上移 {url}", { url: entry.url })}
+                        title={t("Move up")}
+                        aria-label={t("Move {url} up", { url: entry.url })}
                         onClick={() => move(index, -1)}
                       >
                         <IconArrowUp size={11} />
@@ -182,8 +182,8 @@ export function BaseUrlsSection({ entries, isAdmin, onSaved, status = "ready", l
                         type="button"
                         className="nx-btn nx-btn-ghost nx-btn-xs"
                         disabled={saving || index === draft.length - 1}
-                        title={t("下移")}
-                        aria-label={t("下移 {url}", { url: entry.url })}
+                        title={t("Move down")}
+                        aria-label={t("Move {url} down", { url: entry.url })}
                         onClick={() => move(index, 1)}
                       >
                         <IconArrowDown size={11} />
@@ -192,8 +192,8 @@ export function BaseUrlsSection({ entries, isAdmin, onSaved, status = "ready", l
                         type="button"
                         className="nx-btn nx-btn-ghost nx-btn-xs"
                         disabled={saving}
-                        title={t("删除")}
-                        aria-label={t("删除 {url}", { url: entry.url })}
+                        title={t("Delete")}
+                        aria-label={t("Delete {url}", { url: entry.url })}
                         onClick={() => remove(index)}
                       >
                         <IconTrash size={11} />
@@ -213,7 +213,7 @@ export function BaseUrlsSection({ entries, isAdmin, onSaved, status = "ready", l
                   style={{ maxWidth: 420 }}
                   placeholder="https://nexterm.example.com"
                   value={input}
-                  aria-label={t("新接入地址")}
+                  aria-label={t("New enrollment address")}
                   disabled={saving}
                   onChange={(e) => {
                     setInput(e.target.value);
@@ -236,7 +236,7 @@ export function BaseUrlsSection({ entries, isAdmin, onSaved, status = "ready", l
                       setInputError(null);
                     }}
                   />
-                  {t("允许明文 HTTP 或跳过 TLS 校验")}
+                  {t("Allow plaintext HTTP or skip TLS verification")}
                 </label>
                 <button
                   type="button"
@@ -245,7 +245,7 @@ export function BaseUrlsSection({ entries, isAdmin, onSaved, status = "ready", l
                   onClick={add}
                 >
                   <IconPlus size={12} />
-                  {t("添加")}
+                  {t("Add")}
                 </button>
               </div>
               {inputError && (
@@ -257,7 +257,7 @@ export function BaseUrlsSection({ entries, isAdmin, onSaved, status = "ready", l
               {saveError && (
                 <div className="nx-alert nx-alert-danger flex items-start gap-2">
                   <IconXCircle size={13} className="mt-0.5 shrink-0" />
-                  <span className="min-w-0 flex-1 break-words">{t("未能保存接入地址：{saveError}", { saveError })}</span>
+                  <span className="min-w-0 flex-1 break-words">{t("Could not save the access address: {saveError}", { saveError })}</span>
                 </div>
               )}
               <div className="flex items-center gap-2">
@@ -268,9 +268,9 @@ export function BaseUrlsSection({ entries, isAdmin, onSaved, status = "ready", l
                   onClick={() => void save()}
                 >
                   <IconSave size={12} />
-                  {saving ? t("正在保存…") : t("保存修改")}
+                  {saving ? t("Saving…") : t("Save changes")}
                 </button>
-                {!saving && dirty && <span className="nx-hint text-[11px]">{t("有未保存的修改")}</span>}
+                {!saving && dirty && <span className="nx-hint text-[11px]">{t("Unsaved changes")}</span>}
               </div>
             </div>
           )}

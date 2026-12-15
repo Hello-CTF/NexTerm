@@ -10,6 +10,7 @@ import (
 	"github.com/Hello-CTF/NexTerm/internal/forward"
 	"github.com/Hello-CTF/NexTerm/internal/fs/chunked"
 	"github.com/Hello-CTF/NexTerm/internal/ipc"
+	"github.com/Hello-CTF/NexTerm/internal/msg"
 	"github.com/Hello-CTF/NexTerm/internal/session"
 	"github.com/Hello-CTF/NexTerm/internal/store"
 	"github.com/Hello-CTF/NexTerm/internal/transport/base"
@@ -147,7 +148,7 @@ func (r *forwardRuntime) RecoverStartup(ctx context.Context, devices []forward.R
 		for index, device := range devices {
 			outcomes[index] = forward.RecoveryOutcome{
 				AssetID: device.AssetID,
-				Err:     ipc.NewError(ipc.CodeUnsupported, "转发服务未配置"),
+				Err:     ipc.NewError(ipc.CodeUnsupported, msg.T("The forwarding service is not configured")),
 			}
 		}
 		return outcomes

@@ -23,7 +23,7 @@ type ArchiveScope = "host" | "unlinked" | "all";
 type ArchiveFormat = "zip" | "tar.gz";
 
 export interface ConversationArchiveDefaults {
-  // unlinked starts from the conversations without a host (the global view's "未关联主机" filter).
+  // unlinked starts from the conversations without a host (the global view's "No host" filter).
   unlinked?: boolean;
   status?: AiConversationStatus;
   query?: string;
@@ -32,9 +32,9 @@ export interface ConversationArchiveDefaults {
 }
 
 export function conversationArchiveMessage(result: AiConversationExportResult, where: string): string {
-  let message = t("已导出 {count} 个对话到 {where}", { count: result.exported, where });
+  let message = t("Exported {count} conversations to {where}", { count: result.exported, where });
   if (result.skipped.running > 0) {
-    message += t("。已跳过 {count} 个仍在运行的对话", { count: result.skipped.running });
+    message += t(". Skipped {count} conversations that are still running", { count: result.skipped.running });
   }
   return message;
 }
@@ -149,11 +149,11 @@ export function ConversationArchiveDialog({
       const names = { ...(hostNames ?? {}), ...(assetId && hostName ? { [assetId]: hostName } : {}) };
       const result = await aiApi.conversationExport({ ...request, path, labels: conversationExportLabels(), hostNames: names });
       const where = await finishSave(path, name);
-      if (!where) pushToast("info", t("已取消保存"));
+      if (!where) pushToast("info", t("Save canceled"));
       else pushToast("success", conversationArchiveMessage(result, where));
       if (aliveRef.current) onClose();
     } catch (error) {
-      pushToast("error", t("导出失败：{value}", { value: describeError(error) }));
+      pushToast("error", t("Export failed: {value}", { value: describeError(error) }));
     } finally {
       if (aliveRef.current) setBusy(false);
     }
@@ -185,12 +185,12 @@ export function ConversationArchiveDialog({
       >
         <div className="nx-modal-body flex max-h-[75vh] flex-col gap-3 overflow-y-auto text-[12.5px]">
           <h2 id={titleId} className="text-[14px] font-semibold text-neutral-100">
-            {t("批量导出 AI 对话")}
+            {t("Batch export AI conversations")}
           </h2>
 
           <div className="flex flex-col gap-1.5">
-            <span className="nx-hint">{t("时间范围（按最后活动时间）")}</span>
-            <div className="nx-segment flex-wrap" role="group" aria-label={t("快速选择时间范围")}>
+            <span className="nx-hint">{t("Time range (by last activity)")}</span>
+            <div className="nx-segment flex-wrap" role="group" aria-label={t("Quick time range")}>
               {RANGE_PRESETS.map((option) => (
                 <button
                   key={option.value}
@@ -207,7 +207,7 @@ export function ConversationArchiveDialog({
               <input
                 type="date"
                 className="nx-input w-[150px]"
-                aria-label={t("开始日期")}
+                aria-label={t("Start date")}
                 value={dates.from}
                 onChange={(event) => {
                   setPreset("custom");
@@ -218,7 +218,7 @@ export function ConversationArchiveDialog({
               <input
                 type="date"
                 className="nx-input w-[150px]"
-                aria-label={t("结束日期")}
+                aria-label={t("End date")}
                 value={dates.to}
                 onChange={(event) => {
                   setPreset("custom");
@@ -226,38 +226,38 @@ export function ConversationArchiveDialog({
                 }}
               />
             </div>
-            {!bounds.valid && <div className="text-[12px] text-red-300" role="alert">{t("结束日期不能早于开始日期")}</div>}
+            {!bounds.valid && <div className="text-[12px] text-red-300" role="alert">{t("The end date cannot be earlier than the start date")}</div>}
           </div>
 
           <div className="flex flex-wrap gap-3">
             {allowAllHosts && (
               <label className="flex min-w-[180px] flex-1 flex-col gap-1.5">
-                <span className="nx-hint">{t("范围")}</span>
+                <span className="nx-hint">{t("Scope")}</span>
                 <Select
-                  ariaLabel={t("导出范围")}
+                  ariaLabel={t("Export scope")}
                   value={scope}
                   options={[
-                    { value: "host", label: assetId ? t("当前主机：{name}", { name: hostName }) : t("当前主机"), disabled: !assetId },
-                    { value: "unlinked", label: t("未关联主机") },
-                    { value: "all", label: t("全部主机") },
+                    { value: "host", label: assetId ? t("Current host: {name}", { name: hostName }) : t("Current host"), disabled: !assetId },
+                    { value: "unlinked", label: t("No host") },
+                    { value: "all", label: t("All hosts") },
                   ]}
                   onChange={(value) => setScope(value === "all" ? "all" : value === "unlinked" ? "unlinked" : "host")}
                 />
               </label>
             )}
             <label className="flex min-w-[140px] flex-1 flex-col gap-1.5">
-              <span className="nx-hint">{t("状态")}</span>
+              <span className="nx-hint">{t("Status")}</span>
               <Select
-                ariaLabel={t("导出的对话状态")}
+                ariaLabel={t("Status of exported conversations")}
                 value={status}
-                options={[{ value: "", label: t("全部状态") }, ...WORKBENCH_STATUSES.map((value) => ({ value, label: conversationStatusLabel(value) }))]}
+                options={[{ value: "", label: t("All statuses") }, ...WORKBENCH_STATUSES.map((value) => ({ value, label: conversationStatusLabel(value) }))]}
                 onChange={(value) => setStatus(value as AiConversationStatus | "")}
               />
             </label>
             <label className="flex min-w-[120px] flex-1 flex-col gap-1.5">
-              <span className="nx-hint">{t("压缩格式")}</span>
+              <span className="nx-hint">{t("Archive format")}</span>
               <Select
-                ariaLabel={t("压缩格式")}
+                ariaLabel={t("Archive format")}
                 value={format}
                 options={[
                   { value: "zip", label: "zip" },
@@ -267,42 +267,42 @@ export function ConversationArchiveDialog({
               />
             </label>
           </div>
-          {query ? <div className="nx-hint">{t("只导出匹配搜索「{query}」的对话", { query })}</div> : null}
+          {query ? <div className="nx-hint">{t("Export only conversations matching the search \"{query}\"", { query })}</div> : null}
 
           <label className="flex items-center gap-2">
             <input type="checkbox" checked={includeJson} onChange={(event) => setIncludeJson(event.target.checked)} />
-            {t("同时导出原始 JSON 记录")}
+            {t("Also export the raw JSON records")}
           </label>
 
           <div className="nx-hint" data-testid="ai-archive-preview" aria-live="polite">
             {previewError
-              ? t("无法统计对话：{value}", { value: previewError })
+              ? t("Could not count conversations: {value}", { value: previewError })
               : preview
                 ? (
                   <>
-                    {t("匹配 {matched} 个对话，将导出 {exported} 个", { matched: preview.matched, exported: preview.exported })}
+                    {t("{matched} conversations match, {exported} will be exported", { matched: preview.matched, exported: preview.exported })}
                     {preview.skipped.running > 0 && (
                       <div className="text-amber-300">
-                        {t("将跳过 {count} 个仍在运行的对话", { count: preview.skipped.running })}
+                        {t("{count} conversations that are still running will be skipped", { count: preview.skipped.running })}
                       </div>
                     )}
                   </>
                 )
                 : request
-                  ? t("正在统计…")
+                  ? t("Counting…")
                   : null}
           </div>
           <p className="nx-hint text-[11.5px]">
-            {t("每个对话导出为 Markdown，含对话文字、工具调用摘要、文件变更差异和确认记录。manifest.json 列出每个对话及跳过原因。")}
+            {t("Each conversation is exported as Markdown with its text, tool call summaries, file change diffs and approvals. manifest.json lists every conversation and why any were skipped.")}
           </p>
         </div>
         <div className="nx-modal-footer">
           <button type="button" className="nx-btn nx-btn-ghost" disabled={busy} onClick={close}>
-            {t("取消")}
+            {t("Cancel")}
           </button>
           <button type="button" className="nx-btn nx-btn-primary" disabled={!canExport} onClick={() => void runExport()}>
             {busy ? <IconRefresh size={12} className="animate-spin" /> : null}
-            {busy ? t("正在导出…") : t("导出")}
+            {busy ? t("Exporting…") : t("Export")}
           </button>
         </div>
       </div>

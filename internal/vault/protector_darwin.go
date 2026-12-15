@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"github.com/Hello-CTF/NexTerm/internal/ipc"
+	"github.com/Hello-CTF/NexTerm/internal/msg"
 )
 
 const (
@@ -31,7 +32,7 @@ func systemProtect(data []byte) ([]byte, error) {
 	cmd := exec.Command("/usr/bin/security", "-i")
 	cmd.Stdin = strings.NewReader(command)
 	if err := cmd.Run(); err != nil {
-		return nil, ipc.WrapError(ipc.CodeCrypto, "加密错误: 钥匙串写入失败: "+err.Error(), err)
+		return nil, ipc.WrapError(ipc.CodeCrypto, msg.T("Encryption error: failed to write to the Keychain: ")+err.Error(), err)
 	}
 	return envelope, nil
 }
@@ -44,14 +45,14 @@ func systemUnprotect(envelope []byte) ([]byte, error) {
 	cmd := exec.Command("/usr/bin/security", "find-generic-password", "-a", account, "-s", keychainService, "-w")
 	output, err := cmd.Output()
 	if err != nil {
-		return nil, ipc.WrapError(ipc.CodeCrypto, "加密错误: 钥匙串读取失败", err)
+		return nil, ipc.WrapError(ipc.CodeCrypto, msg.T("Encryption error: failed to read from the Keychain"), err)
 	}
 	plaintext, err := base64.StdEncoding.DecodeString(strings.TrimSpace(string(output)))
 	for i := range output {
 		output[i] = 0
 	}
 	if err != nil {
-		return nil, ipc.WrapError(ipc.CodeCrypto, "加密错误: 钥匙串数据损坏", err)
+		return nil, ipc.WrapError(ipc.CodeCrypto, msg.T("Encryption error: the Keychain data is corrupted"), err)
 	}
 	return plaintext, nil
 }

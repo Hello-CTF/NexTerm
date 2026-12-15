@@ -6,31 +6,31 @@ import type { TerminalVoiceBlock } from "./terminalVoice";
 export function voiceErrorMessage(error: VoiceError, mobile: boolean): string {
   switch (error.kind) {
     case "denied":
-      return t("麦克风权限被拒绝。请在系统设置或浏览器的网站设置中允许 NexTerm 使用麦克风后重试。");
+      return t("Microphone permission was denied. Allow NexTerm to use the microphone in system settings or the browser's site settings, then try again.");
     case "insecure":
-      return t("浏览器只允许 HTTPS 页面使用麦克风，请通过 HTTPS 访问 NexTerm 服务器。");
+      return t("The browser only allows HTTPS pages to use the microphone. Access the NexTerm server over HTTPS.");
     case "unsupported":
       return mobile
-        ? t("当前环境不支持录音。可以改用系统键盘上的听写（麦克风）按键输入。")
-        : t("当前环境不支持录音。");
+        ? t("Recording is not supported in this environment. You can use the dictation (microphone) key on the system keyboard instead.")
+        : t("Recording is not supported in this environment.");
     case "no-device":
-      return t("没有找到可用的麦克风。");
+      return t("No usable microphone was found.");
     case "busy":
-      return t("麦克风正被其他程序占用，或无法启动。");
+      return t("The microphone is in use by another program or could not be started.");
     case "not-configured":
       return error.detail
         ? error.detail
         : mobile
-          ? t("尚未配置语音识别服务，且当前环境没有浏览器自带的语音识别。请在设置中选择服务，或使用系统键盘上的听写按键。")
-          : t("尚未配置语音识别服务，且当前环境没有浏览器自带的语音识别。请在设置中选择语音识别服务。");
+          ? t("No speech recognition service is configured, and this environment has no built-in browser speech recognition. Choose a service in Settings, or use the dictation key on the system keyboard.")
+          : t("No speech recognition service is configured, and this environment has no built-in browser speech recognition. Choose a speech recognition service in Settings.");
     case "network":
-      return t("浏览器自带的语音识别不可用或无法联网。可以在设置中改用其他语音识别服务。");
+      return t("The browser's built-in speech recognition is unavailable or cannot reach the network. You can switch to another speech recognition service in Settings.");
     case "empty":
-      return t("没有识别到语音。");
+      return t("No speech was recognized.");
     case "no-speech":
-      return t("没有听到声音，录音未发送识别。请检查麦克风，或在设置中调低静音阈值。");
+      return t("No sound was heard, so the recording was not sent for recognition. Check your microphone, or lower the silence threshold in Settings.");
     case "provider":
-      return error.detail ? t("语音识别失败：{detail}", { detail: error.detail }) : t("语音识别失败。");
+      return error.detail ? t("Speech recognition failed: {detail}", { detail: error.detail }) : t("Speech recognition failed.");
   }
 }
 
@@ -42,30 +42,30 @@ export function voiceErrorNeedsSettings(error: VoiceError): boolean {
 export function terminalBlockMessage(block: TerminalVoiceBlock): string {
   switch (block) {
     case "detached":
-      return t("终端当前无法输入（未连接或已结束），未插入文字。");
+      return t("The terminal cannot take input right now (disconnected or ended), so no text was inserted.");
     case "takeover":
-      return t("AI 正在接管该终端，未插入文字。");
+      return t("AI is taking over this terminal, so no text was inserted.");
     case "copy-mode":
-      return t("终端处于复制模式，未插入文字。");
+      return t("The terminal is in copy mode, so no text was inserted.");
     case "broadcast":
-      return t("命令广播已开启，语音输入不会同时写入多个终端。请关闭广播后重试，或复制文字。");
+      return t("Command broadcast is on, and voice input is not written to several terminals at once. Turn off broadcast and try again, or copy the text.");
   }
 }
 
 export function cleanupNoteMessage(note: string): string {
   switch (note) {
     case "rules":
-      return t("AI 整理没有成功，已改用规则去掉口头语、重复和改口。");
+      return t("AI cleanup did not succeed, so rules were used to remove filler words, repetitions and self-corrections.");
     case "added_content":
-      return t("AI 整理结果添加了原话没有的内容，已保留原文。");
+      return t("The AI cleanup result added content that was not in what you said; the original text was kept.");
     case "dropped_content":
-      return t("AI 整理结果丢失了较多内容，已保留原文。");
+      return t("The AI cleanup result lost a lot of content; the original text was kept.");
     case "empty":
     case "markup":
     case "too_long":
     case "not_a_command":
     case "rejected":
-      return t("AI 整理结果不可用，已保留原文。");
+      return t("The AI cleanup result is unusable; the original text was kept.");
   }
-  return t("AI 整理失败，已保留原文：{note}", { note });
+  return t("AI cleanup failed; the original text was kept: {note}", { note });
 }

@@ -2,15 +2,15 @@ import type { ImportReport, SkippedNewerEntry } from "../../ipc/types";
 import { t } from "../../i18n";
 
 const KIND_LABELS: Record<string, string> = {
-  asset: t("资产"),
-  credential: t("凭据"),
-  snippet: t("片段"),
+  asset: t("Assets"),
+  credential: t("Credentials"),
+  snippet: t("Snippets"),
 };
 
 function revisionLabels(dir?: "push" | "pull"): { local: string; remote: string } {
-  if (dir === "push") return { local: t("对端"), remote: t("本机") };
-  if (dir === "pull") return { local: t("本机"), remote: t("对端") };
-  return { local: t("本机"), remote: t("包内") };
+  if (dir === "push") return { local: t("Remote"), remote: t("This computer") };
+  if (dir === "pull") return { local: t("This computer"), remote: t("Remote") };
+  return { local: t("This computer"), remote: t("In bundle") };
 }
 
 function SkippedNewerLine({ entry, labels }: { entry: SkippedNewerEntry; labels: { local: string; remote: string } }) {
@@ -19,8 +19,8 @@ function SkippedNewerLine({ entry, labels }: { entry: SkippedNewerEntry; labels:
       {entry.name || entry.id}
       <span className="nx-hint">（{KIND_LABELS[entry.kind] ?? entry.kind}）</span>
       {entry.equalRevision
-        ? t(" — {local}与{remote}修订号相同（{localRevision}），按设备标识排序决定", { local: labels.local, remote: labels.remote, localRevision: entry.localRevision })
-        : t(" — {local}修订 {localRevision} 较{remote}修订 {remoteRevision} 新，未覆盖", { local: labels.local, localRevision: entry.localRevision, remote: labels.remote, remoteRevision: entry.remoteRevision })}
+        ? t(" — {local} and {remote} have the same revision ({localRevision}); decided by device identifier order", { local: labels.local, remote: labels.remote, localRevision: entry.localRevision })
+        : t(" — {local} revision {localRevision} is newer than {remote} revision {remoteRevision}; not overwritten", { local: labels.local, localRevision: entry.localRevision, remote: labels.remote, remoteRevision: entry.remoteRevision })}
     </li>
   );
 }
@@ -49,9 +49,9 @@ export function ImportReportView({
     <div className={`mt-3 nx-alert ${touched > 0 ? "" : "nx-alert-danger"}`}>
       <div className="mb-1 font-semibold">{title}</div>
       <div className="font-mono text-[11px]">
-        {t("资产：新建 {assetsCreated} / 更新 {assetsUpdated}；凭据：新建 {credsCreated} / 更新{value}{credsUpdated}{value2}；分组：新建 {groupsCreated} / 更新{value3}{groupsUpdated}{value4}；跳过（{value5}） {skippedNewer}；已拒绝 {refused}", { assetsCreated: data.assetsCreated, assetsUpdated: data.assetsUpdated, credsCreated: data.credsCreated, value: " ", credsUpdated: data.credsUpdated, value2: data.credsDeleted > 0 ? t(" / 删除 {credsDeleted}", { credsDeleted: data.credsDeleted }) : "", groupsCreated: data.groupsCreated, value3: " ", groupsUpdated: data.groupsUpdated, value4: data.snippetsCreated + data.snippetsUpdated > 0
-          ? t("；片段：新建 {snippetsCreated} / 更新 {snippetsUpdated}", { snippetsCreated: data.snippetsCreated, snippetsUpdated: data.snippetsUpdated })
-          : "", value5: dir === "push" ? t("对端较新") : t("本机较新"), skippedNewer: data.skippedNewer, refused: data.refused })}
+        {t("Assets: {assetsCreated} created / {assetsUpdated} updated; credentials: {credsCreated} created / {value}{credsUpdated}{value2} updated; groups: {groupsCreated} created / {value3}{groupsUpdated}{value4} updated; skipped ({value5}) {skippedNewer}; refused {refused}", { assetsCreated: data.assetsCreated, assetsUpdated: data.assetsUpdated, credsCreated: data.credsCreated, value: " ", credsUpdated: data.credsUpdated, value2: data.credsDeleted > 0 ? t(" / deleted {credsDeleted}", { credsDeleted: data.credsDeleted }) : "", groupsCreated: data.groupsCreated, value3: " ", groupsUpdated: data.groupsUpdated, value4: data.snippetsCreated + data.snippetsUpdated > 0
+          ? t("; snippets: created {snippetsCreated} / updated {snippetsUpdated}", { snippetsCreated: data.snippetsCreated, snippetsUpdated: data.snippetsUpdated })
+          : "", value5: dir === "push" ? t("Remote is newer") : t("Device is newer"), skippedNewer: data.skippedNewer, refused: data.refused })}
       </div>
       {details.length > 0 && (
         <ul className="mt-2 list-disc pl-4 text-[11.5px] text-neutral-300">
@@ -62,7 +62,7 @@ export function ImportReportView({
       )}
       {data.skippedNewer > 0 && (
         <p className="nx-hint mt-2 text-[11px]">
-          {t("冲突按最后修改时间判定，请保持各设备时钟准确。如需覆盖较新的版本，请在导入时勾选「强制覆盖较新的本机条目」。")}
+          {t("Conflicts are decided by last-modified time, so keep device clocks accurate. To overwrite newer versions, tick \"Overwrite newer local entries\" when importing.")}
         </p>
       )}
       {data.warnings.length > 0 && (

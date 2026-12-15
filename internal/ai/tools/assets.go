@@ -2,8 +2,8 @@ package tools
 
 import (
 	"context"
-	"errors"
 	"fmt"
+	"github.com/Hello-CTF/NexTerm/internal/msg"
 	"slices"
 	"strings"
 	"unicode"
@@ -12,7 +12,7 @@ import (
 
 // ErrAssetConflict marks an asset write whose expected version no longer matches
 // the stored asset: it changed after the model last read it.
-var ErrAssetConflict = errors.New("资产已被修改（版本不匹配），请用 asset_get 重新读取后再试")
+var ErrAssetConflict = msg.New("The asset was modified (version mismatch); read it again with asset_get and retry")
 
 // Asset kinds the console may create. Local and device rows are never created
 // by the assistant.
@@ -73,10 +73,10 @@ type AssetAdmin interface {
 
 func (r *Registry) assetAdmin(scope Scope) (AssetAdmin, error) {
 	if !scope.Console() {
-		return nil, errors.New("资产管理工具只在 AI 控制台中可用")
+		return nil, msg.New("Asset management tools are available only in the AI console")
 	}
 	if r.deps.Assets == nil {
-		return nil, errors.New("资产服务未配置")
+		return nil, msg.New("The asset service is not configured")
 	}
 	return r.deps.Assets, nil
 }
@@ -95,7 +95,7 @@ func (r *Registry) assetGet(ctx context.Context, scope Scope, raw []byte) Output
 		return Fail(err)
 	}
 	if strings.TrimSpace(args.AssetID) == "" {
-		return Fail(invalid("asset_id 不能为空"))
+		return Fail(invalid("%s", msg.T("asset_id is required")))
 	}
 	detail, err := admin.Get(ctx, args.AssetID)
 	if err != nil {
@@ -121,7 +121,7 @@ func (r *Registry) assetCreate(ctx context.Context, scope Scope, raw []byte) Out
 	if err != nil {
 		return Fail(err)
 	}
-	return Output{OK: true, Text: "已创建资产\n" + strings.Join(assetLines(detail), "\n")}
+	return Output{OK: true, Text: msg.T("Asset created\n") + strings.Join(assetLines(detail), "\n")}
 }
 
 func (r *Registry) assetUpdate(ctx context.Context, scope Scope, raw []byte) Output {
@@ -134,7 +134,7 @@ func (r *Registry) assetUpdate(ctx context.Context, scope Scope, raw []byte) Out
 		return Fail(err)
 	}
 	if strings.TrimSpace(args.AssetID) == "" {
-		return Fail(invalid("asset_id 不能为空"))
+		return Fail(invalid("%s", msg.T("asset_id is required")))
 	}
 	fields := args.fields()
 	if err := validateAssetFields(ctx, admin, fields, false); err != nil {
@@ -144,7 +144,7 @@ func (r *Registry) assetUpdate(ctx context.Context, scope Scope, raw []byte) Out
 	if err != nil {
 		return Fail(err)
 	}
-	return OK("已更新资产\n" + strings.Join(assetLines(detail), "\n"))
+	return OK(msg.T("Asset updated\n") + strings.Join(assetLines(detail), "\n"))
 }
 
 // prepareAssetWrite builds the confirmation preview of an asset write: a
@@ -167,18 +167,18 @@ func (r *Registry) prepareAssetWrite(ctx context.Context, scope Scope, call Call
 			return nil, err
 		}
 		after := applyAssetFields(AssetDetail{}, fields)
-		return &Preview{Path: "新建资产 " + *fields.Name, Before: "", After: strings.Join(assetDiffLines(after, fields), "\n"), Kind: "asset"}, nil
+		return &Preview{Path: msg.T("New asset ") + *fields.Name, Before: "", After: strings.Join(assetDiffLines(after, fields), "\n"), Kind: "asset"}, nil
 	default:
 		var args AssetUpdateArgs
 		if err := decode(call.Args, &args); err != nil {
 			return nil, err
 		}
 		if strings.TrimSpace(args.AssetID) == "" {
-			return nil, invalid("asset_id 不能为空")
+			return nil, invalid("%s", msg.T("asset_id is required"))
 		}
 		fields := args.fields()
 		if fields.isEmpty() {
-			return nil, invalid("没有要修改的字段")
+			return nil, invalid("%s", msg.T("No fields to modify"))
 		}
 		if err := validateAssetFields(ctx, admin, fields, false); err != nil {
 			return nil, err
@@ -188,14 +188,14 @@ func (r *Registry) prepareAssetWrite(ctx context.Context, scope Scope, call Call
 			return nil, err
 		}
 		if before.Builtin {
-			return nil, errors.New("内置资产不能通过助手修改")
+			return nil, msg.New("Built-in assets cannot be modified through the assistant")
 		}
 		if before.Version != args.ExpectedVersion {
 			return nil, ErrAssetConflict
 		}
 		after := applyAssetFields(before, fields)
 		return &Preview{
-			Path:   "资产 " + before.Name + " (asset_id=" + before.ID + ")",
+			Path:   msg.T("Asset ") + before.Name + " (asset_id=" + before.ID + ")",
 			Before: strings.Join(assetDiffLines(before, AssetFields{}), "\n"),
 			After:  strings.Join(assetDiffLines(after, fields), "\n"),
 			Kind:   "asset",
@@ -329,25 +329,25 @@ func validateAssetFields(ctx context.Context, admin AssetAdmin, fields AssetFiel
 	text := func(label string, value *string, max int, required bool) error {
 		if value == nil {
 			if required {
-				return invalid("缺少 %s", label)
+				return invalid(msg.T("Missing %s"), label)
 			}
 			return nil
 		}
 		trimmed := strings.TrimSpace(*value)
 		if trimmed == "" && required {
-			return invalid("%s 不能为空", label)
+			return invalid(msg.T("%s is required"), label)
 		}
 		if utf8.RuneCountInString(trimmed) > max || hasControl(trimmed) {
-			return invalid("%s 过长或包含控制字符", label)
+			return invalid(msg.T("%s is too long or contains control characters"), label)
 		}
 		return nil
 	}
 	if create {
 		if fields.Kind == nil || !slices.Contains(assetCreateKinds, *fields.Kind) {
-			return invalid("kind 必须是 %s 之一", strings.Join(assetCreateKinds, "、"))
+			return invalid(msg.T("kind must be one of %s"), strings.Join(assetCreateKinds, ", "))
 		}
 	} else if fields.Kind != nil {
-		return invalid("资产类型不能通过 asset_update 修改")
+		return invalid("%s", msg.T("The asset type cannot be changed through asset_update"))
 	}
 	if err := text("name", fields.Name, 128, create); err != nil {
 		return err
@@ -356,45 +356,45 @@ func validateAssetFields(ctx context.Context, admin AssetAdmin, fields AssetFiel
 		return err
 	}
 	if fields.Host != nil && strings.ContainsAny(*fields.Host, " \t") {
-		return invalid("host 不能包含空白")
+		return invalid("%s", msg.T("host cannot contain whitespace"))
 	}
 	if err := text("username", fields.Username, 128, false); err != nil {
 		return err
 	}
 	if fields.Port != nil && (*fields.Port < 1 || *fields.Port > 65535) {
-		return invalid("port 必须在 1-65535 之间")
+		return invalid("%s", msg.T("port must be between 1 and 65535"))
 	}
 	if fields.Tags != nil {
 		if len(*fields.Tags) > 32 {
-			return invalid("tags 最多 32 个")
+			return invalid("%s", msg.T("At most 32 tags"))
 		}
 		for _, tag := range *fields.Tags {
 			trimmed := strings.TrimSpace(tag)
 			if trimmed == "" || utf8.RuneCountInString(trimmed) > 64 || hasControl(trimmed) || strings.Contains(trimmed, ",") {
-				return invalid("tag %q 无效：不能为空、含逗号或控制字符，且不超过 64 个字符", tag)
+				return invalid(msg.T("tag %q is invalid: it cannot be empty, contain a comma or control characters, or exceed 64 characters"), tag)
 			}
 		}
 	}
 	if fields.TerminalMode != nil && !slices.Contains(assetTerminalModes, *fields.TerminalMode) {
-		return invalid("terminal_mode 必须是 %s 之一", strings.Join(assetTerminalModes, "、"))
+		return invalid(msg.T("terminal_mode must be one of %s"), strings.Join(assetTerminalModes, ", "))
 	}
 	if err := text("encoding", fields.Encoding, 32, false); err != nil {
 		return err
 	}
 	if fields.CredentialRef != nil && fields.ClearCredential {
-		return invalid("credential_ref 与 clear_credential 不能同时使用")
+		return invalid("%s", msg.T("credential_ref and clear_credential cannot be used together"))
 	}
 	if fields.CredentialRef != nil {
 		ref := *fields.CredentialRef
 		if strings.TrimSpace(ref) == "" || strings.TrimSpace(ref) != ref || utf8.RuneCountInString(ref) > 191 || hasControl(ref) {
-			return invalid("credential_ref 必须是已有密码库凭据的 id")
+			return invalid("%s", msg.T("credential_ref must be the id of an existing vault credential"))
 		}
 		exists, err := admin.CredentialExists(ctx, ref)
 		if err != nil {
 			return err
 		}
 		if !exists {
-			return invalid("credential_ref 不是你的密码库中的凭据；密钥或密码不能通过对话传入，请先在密码库中创建凭据")
+			return invalid("%s", msg.T("credential_ref is not a credential in your vault; keys and passwords cannot be passed through the conversation, so create the credential in the vault first"))
 		}
 	}
 	return nil

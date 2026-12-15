@@ -11,6 +11,7 @@ import (
 	"encoding/binary"
 	"errors"
 	"fmt"
+	"github.com/Hello-CTF/NexTerm/internal/msg"
 	"io"
 	"math/big"
 	"net"
@@ -52,9 +53,11 @@ func (e *userError) Error() string {
 }
 func (e *userError) Unwrap() error { return e.cause }
 
-func userErr(msg string) error                  { return &userError{msg: msg} }
-func userErrf(format string, a ...any) error    { return &userError{msg: fmt.Sprintf(format, a...)} }
-func userErrWrap(msg string, cause error) error { return &userError{msg: msg, cause: cause} }
+func userErr(message string) error           { return &userError{msg: message} }
+func userErrf(format string, a ...any) error { return &userError{msg: fmt.Sprintf(format, a...)} }
+func userErrWrap(message string, cause error) error {
+	return &userError{msg: message, cause: cause}
+}
 
 var errNoSecurityType = errors.New("no usable security type")
 
@@ -75,7 +78,7 @@ type vncUpstreamConfig struct {
 	Timeout time.Duration
 }
 
-var errTLSDowngrade = userErr("服务器不再提供 TLS 加密，与已记录的证书信任不符，已拒绝连接（未发送任何凭据）；如服务器配置确实已更改，请先在已知主机中删除该证书记录")
+var errTLSDowngrade = userErr(msg.T("The server no longer provides TLS encryption, which does not match the recorded certificate trust. The connection was refused (no credentials were sent). If the server configuration has really changed, first delete the certificate record from known hosts."))
 
 // vncDialUpstream connects, completes RFB security itself and returns a connection positioned right after the
 // SecurityResult (the next bytes are ClientInit / ServerInit).
@@ -112,17 +115,17 @@ func vncDialUpstream(ctx context.Context, dial func(context.Context) (net.Conn, 
 			return nil, errTLSDowngrade
 		}
 		if vencryptFailed && cfg.Password != "" && errors.Is(err, errNoSecurityType) {
-			return nil, userErr("服务器仅提供匿名 TLS 加密（TLSNone/TLSVnc/TLSPlain），无法验证证书，不受支持")
+			return nil, userErr(msg.T("The server only provides anonymous TLS encryption (TLSNone/TLSVnc/TLSPlain), so the certificate cannot be verified. This is not supported."))
 		}
 		return nil, err
 	}
-	return nil, userErr("VNC 握手失败")
+	return nil, userErr(msg.T("VNC handshake failed"))
 }
 
 func readFull(r io.Reader, n int) ([]byte, error) {
 	buf := make([]byte, n)
 	if _, err := io.ReadFull(r, buf); err != nil {
-		return nil, userErrWrap("VNC 服务器连接中断", err)
+		return nil, userErrWrap(msg.T("The VNC server connection was interrupted"), err)
 	}
 	return buf, nil
 }
@@ -150,11 +153,11 @@ func vncUpstreamHandshake(conn net.Conn, cfg vncUpstreamConfig, allowVeNCrypt bo
 	}
 	text := string(banner)
 	if !strings.HasPrefix(text, "RFB 003.") || text[11] != '\n' {
-		return nil, userErr("目标不是 VNC (RFB) 服务器")
+		return nil, userErr(msg.T("The target is not a VNC (RFB) server"))
 	}
 	minor := 0
 	if _, err := fmt.Sscanf(text[8:11], "%d", &minor); err != nil {
-		return nil, userErr("无法识别 VNC 协议版本")
+		return nil, userErr(msg.T("Unable to recognize the VNC protocol version"))
 	}
 	version := 8
 	switch {
@@ -166,7 +169,7 @@ func vncUpstreamHandshake(conn net.Conn, cfg vncUpstreamConfig, allowVeNCrypt bo
 		version = 3
 	}
 	if _, err := fmt.Fprintf(conn, "RFB 003.%03d\n", version); err != nil {
-		return nil, userErrWrap("VNC 服务器连接中断", err)
+		return nil, userErrWrap(msg.T("The VNC server connection was interrupted"), err)
 	}
 
 	var secType uint32
@@ -177,13 +180,13 @@ func vncUpstreamHandshake(conn net.Conn, cfg vncUpstreamConfig, allowVeNCrypt bo
 		}
 		secType = binary.BigEndian.Uint32(raw)
 		if secType == 0 {
-			return nil, userErrf("VNC 服务器拒绝连接: %s", readReason(conn))
+			return nil, userErrf(msg.T("The VNC server refused the connection: %s"), readReason(conn))
 		}
 		if cfg.RequireTLS {
 			return nil, errTLSDowngrade
 		}
 		if secType != rfbSecNone && secType != rfbSecVNCAuth {
-			return nil, userErrf("不支持的 VNC 安全类型 %d", secType)
+			return nil, userErrf(msg.T("Unsupported VNC security type %d"), secType)
 		}
 	} else {
 		count, err := readFull(conn, 1)
@@ -191,7 +194,7 @@ func vncUpstreamHandshake(conn net.Conn, cfg vncUpstreamConfig, allowVeNCrypt bo
 			return nil, err
 		}
 		if count[0] == 0 {
-			return nil, userErrf("VNC 服务器拒绝连接: %s", readReason(conn))
+			return nil, userErrf(msg.T("The VNC server refused the connection: %s"), readReason(conn))
 		}
 		types, err := readFull(conn, int(count[0]))
 		if err != nil {
@@ -205,7 +208,7 @@ func vncUpstreamHandshake(conn net.Conn, cfg vncUpstreamConfig, allowVeNCrypt bo
 			return nil, unsupportedSecurity(types, cfg)
 		}
 		if _, err := conn.Write([]byte{byte(secType)}); err != nil {
-			return nil, userErrWrap("VNC 服务器连接中断", err)
+			return nil, userErrWrap(msg.T("The VNC server connection was interrupted"), err)
 		}
 	}
 
@@ -236,7 +239,7 @@ func vncUpstreamHandshake(conn net.Conn, cfg vncUpstreamConfig, allowVeNCrypt bo
 	case rfbSecVeNCrypt:
 		return veNCryptAuth(conn, cfg, version)
 	}
-	return nil, userErrf("不支持的 VNC 安全类型 %d", secType)
+	return nil, userErrf(msg.T("Unsupported VNC security type %d"), secType)
 }
 
 func chooseSecurityType(offered []byte, cfg vncUpstreamConfig, allowVeNCrypt bool) uint32 {
@@ -266,7 +269,7 @@ func unsupportedSecurity(offered []byte, cfg vncUpstreamConfig) error {
 	if cfg.Password == "" {
 		for _, t := range offered {
 			if t == rfbSecVNCAuth || t == rfbSecVeNCrypt || t == rfbSecARD {
-				return &userError{msg: "VNC 服务器需要密码，请在资产中填写密码", kind: errNoSecurityType}
+				return &userError{msg: msg.T("The VNC server requires a password; enter it in the asset"), kind: errNoSecurityType}
 			}
 		}
 	}
@@ -274,7 +277,7 @@ func unsupportedSecurity(offered []byte, cfg vncUpstreamConfig) error {
 	for _, t := range offered {
 		names = append(names, fmt.Sprint(t))
 	}
-	return &userError{msg: fmt.Sprintf("VNC 服务器仅提供不支持的安全类型（%s），支持 None、VNC 密码、VeNCrypt(X509) 与 Apple ARD", strings.Join(names, ",")), kind: errNoSecurityType}
+	return &userError{msg: msg.Sprintf("The VNC server offers only unsupported security types (%s); supported types are None, VNC password, VeNCrypt (X509) and Apple ARD", strings.Join(names, ",")), kind: errNoSecurityType}
 }
 
 func readSecurityResult(conn io.Reader, version int) error {
@@ -287,10 +290,10 @@ func readSecurityResult(conn io.Reader, version int) error {
 	}
 	if version >= 8 {
 		if reason := readReason(conn); reason != "" {
-			return userErrf("VNC 认证失败: %s", reason)
+			return userErrf(msg.T("VNC authentication failed: %s"), reason)
 		}
 	}
-	return userErr("VNC 认证失败，请检查用户名或密码")
+	return userErr(msg.T("VNC authentication failed; check the username or password"))
 }
 
 func reverseBits(b byte) byte {
@@ -324,10 +327,10 @@ func vncAuth(conn io.ReadWriter, password string) error {
 	}
 	response, err := vncChallengeResponse(challenge, password)
 	if err != nil {
-		return userErrWrap("VNC 密码处理失败", err)
+		return userErrWrap(msg.T("Failed to process the VNC password"), err)
 	}
 	if _, err := conn.Write(response); err != nil {
-		return userErrWrap("VNC 服务器连接中断", err)
+		return userErrWrap(msg.T("The VNC server connection was interrupted"), err)
 	}
 	return nil
 }
@@ -342,7 +345,7 @@ func ardAuth(conn io.ReadWriter, username, password string) error {
 	generator := int64(binary.BigEndian.Uint16(head[:2]))
 	keyLen := int(binary.BigEndian.Uint16(head[2:]))
 	if keyLen == 0 || keyLen > 1024 {
-		return userErr("Apple ARD 密钥长度无效")
+		return userErr(msg.T("The Apple ARD key length is invalid"))
 	}
 	material, err := readFull(conn, 2*keyLen)
 	if err != nil {
@@ -352,7 +355,7 @@ func ardAuth(conn io.ReadWriter, username, password string) error {
 	serverPub := new(big.Int).SetBytes(material[keyLen:])
 	privRaw := make([]byte, keyLen)
 	if _, err := rand.Read(privRaw); err != nil {
-		return userErrWrap("生成随机数失败", err)
+		return userErrWrap(msg.T("Failed to generate a random number"), err)
 	}
 	priv := new(big.Int).SetBytes(privRaw)
 	pub := new(big.Int).Exp(big.NewInt(generator), priv, prime)
@@ -362,7 +365,7 @@ func ardAuth(conn io.ReadWriter, username, password string) error {
 
 	credentials := make([]byte, 128)
 	if _, err := rand.Read(credentials); err != nil {
-		return userErrWrap("生成随机数失败", err)
+		return userErrWrap(msg.T("Failed to generate a random number"), err)
 	}
 	copyTerminated := func(dst []byte, s string) {
 		if len(s) > len(dst)-1 {
@@ -375,7 +378,7 @@ func ardAuth(conn io.ReadWriter, username, password string) error {
 	copyTerminated(credentials[64:], password)
 	block, err := aes.NewCipher(key[:])
 	if err != nil {
-		return userErrWrap("Apple ARD 加密失败", err)
+		return userErrWrap(msg.T("Apple ARD encryption failed"), err)
 	}
 	encrypted := make([]byte, 128)
 	for i := 0; i < 128; i += aes.BlockSize {
@@ -383,7 +386,7 @@ func ardAuth(conn io.ReadWriter, username, password string) error {
 	}
 	out := append(encrypted, pub.FillBytes(make([]byte, keyLen))...)
 	if _, err := conn.Write(out); err != nil {
-		return userErrWrap("VNC 服务器连接中断", err)
+		return userErrWrap(msg.T("The VNC server connection was interrupted"), err)
 	}
 	return nil
 }
@@ -394,17 +397,17 @@ func veNCryptAuth(conn net.Conn, cfg vncUpstreamConfig, version int) (net.Conn, 
 		return nil, err
 	}
 	if ver[0] != 0 || ver[1] < 2 {
-		return nil, userErrf("不支持的 VeNCrypt 版本 %d.%d", ver[0], ver[1])
+		return nil, userErrf(msg.T("Unsupported VeNCrypt version %d.%d"), ver[0], ver[1])
 	}
 	if _, err := conn.Write([]byte{0, 2}); err != nil {
-		return nil, userErrWrap("VNC 服务器连接中断", err)
+		return nil, userErrWrap(msg.T("The VNC server connection was interrupted"), err)
 	}
 	ack, err := readFull(conn, 1)
 	if err != nil {
 		return nil, err
 	}
 	if ack[0] != 0 {
-		return nil, userErr("VNC 服务器不接受 VeNCrypt 0.2")
+		return nil, userErr(msg.T("The VNC server does not accept VeNCrypt 0.2"))
 	}
 	count, err := readFull(conn, 1)
 	if err != nil {
@@ -438,14 +441,14 @@ func veNCryptAuth(conn net.Conn, cfg vncUpstreamConfig, version int) (net.Conn, 
 	var choice [4]byte
 	binary.BigEndian.PutUint32(choice[:], subtype)
 	if _, err := conn.Write(choice[:]); err != nil {
-		return nil, userErrWrap("VNC 服务器连接中断", err)
+		return nil, userErrWrap(msg.T("The VNC server connection was interrupted"), err)
 	}
 	accepted, err := readFull(conn, 1)
 	if err != nil {
 		return nil, err
 	}
 	if accepted[0] == 0 {
-		return nil, userErr("VNC 服务器拒绝了所选的 VeNCrypt 认证方式")
+		return nil, userErr(msg.T("The VNC server rejected the selected VeNCrypt authentication method"))
 	}
 
 	secured := conn
@@ -463,7 +466,7 @@ func veNCryptAuth(conn net.Conn, cfg vncUpstreamConfig, version int) (net.Conn, 
 		payload := append(header, cfg.Username...)
 		payload = append(payload, cfg.Password...)
 		if _, err := secured.Write(payload); err != nil {
-			return nil, userErrWrap("VNC 服务器连接中断", err)
+			return nil, userErrWrap(msg.T("The VNC server connection was interrupted"), err)
 		}
 	case vencryptX509Vnc:
 		if err := vncAuth(secured, cfg.Password); err != nil {
@@ -498,10 +501,10 @@ func upgradeVNCTLS(conn net.Conn, cfg vncUpstreamConfig) (net.Conn, error) {
 	ctx, cancel := contextWithTimeout(15 * time.Second)
 	defer cancel()
 	if err := tlsConn.HandshakeContext(ctx); err != nil {
-		return nil, userErrWrap("VNC TLS 握手失败", err)
+		return nil, userErrWrap(msg.T("VNC TLS handshake failed"), err)
 	}
 	if len(chain) == 0 {
-		return nil, userErr("VNC 服务器没有提供证书")
+		return nil, userErr(msg.T("The VNC server did not provide a certificate"))
 	}
 	if cfg.VerifyCert != nil {
 		if err := cfg.VerifyCert(chain, leaf); err != nil {

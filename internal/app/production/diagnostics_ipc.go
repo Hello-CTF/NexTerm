@@ -13,6 +13,7 @@ import (
 	"github.com/Hello-CTF/NexTerm/internal/ai/owner"
 	"github.com/Hello-CTF/NexTerm/internal/diagcapture"
 	"github.com/Hello-CTF/NexTerm/internal/ipc"
+	"github.com/Hello-CTF/NexTerm/internal/msg"
 	"github.com/Hello-CTF/NexTerm/internal/platform"
 )
 
@@ -124,24 +125,24 @@ func sanitizeNamed(items []diagnosticsNamedValue) ([]diagnosticsNamedValue, bool
 // encode validates the report and returns the JSON line to store.
 func (r diagnosticsFrontendReport) encode() ([]byte, error) {
 	if r.Kind != "start" && r.Kind != "window" {
-		return nil, ipc.NewError(ipc.CodeBadParam, "无效的前端性能数据类型")
+		return nil, ipc.NewError(ipc.CodeBadParam, msg.T("Invalid frontend performance data type"))
 	}
 	if !finiteNumbers(r.ViewWidth, r.ViewHeight, r.WindowMs, r.LagMaxMs, r.LagP95Ms, r.Fps, r.MaxFrameGapMs, r.Mutations,
 		r.Animations, r.StoreSets, r.DomNodes, r.Xterms, r.LongTasks, r.LongTaskMsMax, r.HeapUsedMB) {
-		return nil, ipc.NewError(ipc.CodeBadParam, "前端性能数据包含无效数字")
+		return nil, ipc.NewError(ipc.CodeBadParam, msg.T("The frontend performance data contains an invalid number"))
 	}
 	var ok bool
 	if r.DomChurn, ok = sanitizeNamed(r.DomChurn); !ok {
-		return nil, ipc.NewError(ipc.CodeBadParam, "前端性能数据包含无效数字")
+		return nil, ipc.NewError(ipc.CodeBadParam, msg.T("The frontend performance data contains an invalid number"))
 	}
 	if r.Events, ok = sanitizeNamed(r.Events); !ok {
-		return nil, ipc.NewError(ipc.CodeBadParam, "前端性能数据包含无效数字")
+		return nil, ipc.NewError(ipc.CodeBadParam, msg.T("The frontend performance data contains an invalid number"))
 	}
 	if r.IPC, ok = sanitizeNamed(r.IPC); !ok {
-		return nil, ipc.NewError(ipc.CodeBadParam, "前端性能数据包含无效数字")
+		return nil, ipc.NewError(ipc.CodeBadParam, msg.T("The frontend performance data contains an invalid number"))
 	}
 	if r.StoreKeys, ok = sanitizeNamed(r.StoreKeys); !ok {
-		return nil, ipc.NewError(ipc.CodeBadParam, "前端性能数据包含无效数字")
+		return nil, ipc.NewError(ipc.CodeBadParam, msg.T("The frontend performance data contains an invalid number"))
 	}
 	r.Agent = sanitizeName(r.Agent)
 	line, err := json.Marshal(struct {
@@ -149,7 +150,7 @@ func (r diagnosticsFrontendReport) encode() ([]byte, error) {
 		diagnosticsFrontendReport
 	}{TimeMs: time.Now().UnixMilli(), diagnosticsFrontendReport: r})
 	if err != nil {
-		return nil, ipc.WrapError(ipc.CodeInternal, "无法编码前端性能数据", err)
+		return nil, ipc.WrapError(ipc.CodeInternal, msg.T("Unable to encode the frontend performance data"), err)
 	}
 	return line, nil
 }
@@ -186,7 +187,7 @@ func (s *diagnosticsService) authorize(ctx context.Context) error {
 	if role, ok := ipc.RoleFromContext(ctx); ok && role == "superadmin" {
 		return nil
 	}
-	return ipc.NewError(ipc.CodeForbidden, "仅超级管理员可使用诊断功能")
+	return ipc.NewError(ipc.CodeForbidden, msg.T("Only super administrators can use diagnostics"))
 }
 
 func (s *diagnosticsService) status() (diagnosticsStatusDTO, error) {
@@ -214,9 +215,9 @@ func diagnosticsIPCError(err error) error {
 	case err == nil:
 		return nil
 	case errors.Is(err, os.ErrNotExist):
-		return ipc.WrapError(ipc.CodeNotFound, "诊断数据不存在", err)
+		return ipc.WrapError(ipc.CodeNotFound, msg.T("The diagnostics data does not exist"), err)
 	default:
-		return ipc.WrapError(ipc.CodeBadParam, "诊断数据路径无效："+err.Error(), err)
+		return ipc.WrapError(ipc.CodeBadParam, msg.T("The diagnostics data path is invalid: ")+err.Error(), err)
 	}
 }
 
@@ -242,7 +243,7 @@ func registerDiagnosticsCommands(dispatcher *ipc.Dispatcher, s *diagnosticsServi
 					err = diagcapture.Disarm(s.paths)
 				}
 				if err != nil {
-					return diagnosticsStatusDTO{}, ipc.WrapError(ipc.CodeIO, "无法更新调试模式开关："+err.Error(), err)
+					return diagnosticsStatusDTO{}, ipc.WrapError(ipc.CodeIO, msg.T("Unable to update the debug mode switch: ")+err.Error(), err)
 				}
 				return s.status()
 			})
@@ -253,7 +254,7 @@ func registerDiagnosticsCommands(dispatcher *ipc.Dispatcher, s *diagnosticsServi
 					return nil, err
 				}
 				if !s.desktop {
-					return nil, ipc.NewError(ipc.CodeUnsupported, "网页模式无法在服务器上打开文件夹，请使用“打包”并从服务器取回压缩包")
+					return nil, ipc.NewError(ipc.CodeUnsupported, msg.T("Web mode cannot open folders on the server. Use \"Package\" and retrieve the archive from the server."))
 				}
 				target := diagcapture.Root(s.paths)
 				if input.Path != "" {
@@ -263,10 +264,10 @@ func registerDiagnosticsCommands(dispatcher *ipc.Dispatcher, s *diagnosticsServi
 					}
 					target = resolved
 				} else if err := os.MkdirAll(target, 0o700); err != nil {
-					return nil, ipc.WrapError(ipc.CodeIO, "无法创建诊断文件夹："+err.Error(), err)
+					return nil, ipc.WrapError(ipc.CodeIO, msg.T("Unable to create the diagnostics folder: ")+err.Error(), err)
 				}
 				if err := s.openPath(target); err != nil {
-					return nil, ipc.WrapError(ipc.CodeIO, "无法打开文件夹："+err.Error(), err)
+					return nil, ipc.WrapError(ipc.CodeIO, msg.T("Unable to open the folder: ")+err.Error(), err)
 				}
 				return nil, nil
 			})
@@ -277,14 +278,14 @@ func registerDiagnosticsCommands(dispatcher *ipc.Dispatcher, s *diagnosticsServi
 					return nil, err
 				}
 				if !s.desktop {
-					return nil, ipc.NewError(ipc.CodeUnsupported, "网页模式无法在服务器上打开文件夹")
+					return nil, ipc.NewError(ipc.CodeUnsupported, msg.T("Web mode cannot open folders on the server"))
 				}
 				archive, err := diagcapture.ResolveArchive(s.paths, input.Path)
 				if err != nil {
 					return nil, diagnosticsIPCError(err)
 				}
 				if err := s.revealPath(archive); err != nil {
-					return nil, ipc.WrapError(ipc.CodeIO, "无法在文件夹中显示压缩包："+err.Error(), err)
+					return nil, ipc.WrapError(ipc.CodeIO, msg.T("Unable to reveal the archive in the folder: ")+err.Error(), err)
 				}
 				return nil, nil
 			})
@@ -310,7 +311,7 @@ func registerDiagnosticsCommands(dispatcher *ipc.Dispatcher, s *diagnosticsServi
 				}
 				if err := diagcapture.Delete(s.paths, input.Path, s.activeDir()); err != nil {
 					if errors.Is(err, diagcapture.ErrCaptureActive) {
-						return diagnosticsStatusDTO{}, ipc.WrapError(ipc.CodeBadParam, "这次启动正在记录，无法删除", err)
+						return diagnosticsStatusDTO{}, ipc.WrapError(ipc.CodeBadParam, msg.T("This launch is being recorded and cannot be deleted"), err)
 					}
 					return diagnosticsStatusDTO{}, diagnosticsIPCError(err)
 				}
@@ -323,7 +324,7 @@ func registerDiagnosticsCommands(dispatcher *ipc.Dispatcher, s *diagnosticsServi
 					return diagnosticsStatusDTO{}, err
 				}
 				if _, err := diagcapture.Clear(s.paths, s.activeDir()); err != nil {
-					return diagnosticsStatusDTO{}, ipc.WrapError(ipc.CodeIO, "部分调试记录无法删除："+err.Error(), err)
+					return diagnosticsStatusDTO{}, ipc.WrapError(ipc.CodeIO, msg.T("Some debug records could not be deleted: ")+err.Error(), err)
 				}
 				return s.status()
 			})
@@ -340,11 +341,11 @@ func registerDiagnosticsCommands(dispatcher *ipc.Dispatcher, s *diagnosticsServi
 				if err := diagcapture.AppendFrontend(line); err != nil {
 					switch {
 					case errors.Is(err, diagcapture.ErrNoActiveCapture):
-						return nil, ipc.WrapError(ipc.CodeBadParam, "当前没有正在进行的调试记录", err)
+						return nil, ipc.WrapError(ipc.CodeBadParam, msg.T("There is no debug recording in progress"), err)
 					case errors.Is(err, diagcapture.ErrFrontendFull):
-						return nil, ipc.WrapError(ipc.CodeBadParam, "前端性能数据已达上限", err)
+						return nil, ipc.WrapError(ipc.CodeBadParam, msg.T("The frontend performance data has reached its limit"), err)
 					}
-					return nil, ipc.WrapError(ipc.CodeIO, "无法写入前端性能数据", err)
+					return nil, ipc.WrapError(ipc.CodeIO, msg.T("Unable to write frontend performance data"), err)
 				}
 				return nil, nil
 			})

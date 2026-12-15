@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/Hello-CTF/NexTerm/internal/ipc"
+	"github.com/Hello-CTF/NexTerm/internal/msg"
 	"github.com/Hello-CTF/NexTerm/internal/session"
 	"github.com/Hello-CTF/NexTerm/internal/transport/base"
 	"github.com/Hello-CTF/NexTerm/internal/transport/device"
@@ -264,7 +265,7 @@ func (s *sessionAggregateService) deviceTargets(ctx context.Context, owner strin
 	devices, stale, err := s.accountDevices(ctx, owner, config)
 	if err != nil {
 		return []session.AggregateTarget{{
-			Host:   session.AggregateHost{Key: session.AggregateKeyDevice + "*", Kind: session.KindDevice, Name: "设备列表"},
+			Host:   session.AggregateHost{Key: session.AggregateKeyDevice + "*", Kind: session.KindDevice, Name: msg.T("Device list")},
 			Failed: err,
 		}}
 	}
@@ -285,7 +286,7 @@ func (s *sessionAggregateService) deviceTargets(ctx context.Context, owner strin
 		target := session.AggregateTarget{Host: host, Stale: stale}
 		switch {
 		case !listed.TerminalEnabled:
-			target.Failed = ipc.NewError(ipc.CodeForbidden, "设备已关闭终端访问")
+			target.Failed = ipc.NewError(ipc.CodeForbidden, msg.T("The device has disabled terminal access"))
 		case !listed.Online || listed.Digest == "":
 			target.Offline = true
 		default:
@@ -418,7 +419,7 @@ func (s *sessionAggregateService) fetchRemote(ctx context.Context, config *Devic
 		return markRemoteStale(next.list, next.failed), current
 	}
 	failed := session.AggregateHostStatus{
-		AggregateHost: session.AggregateHost{Key: session.AggregateKeyDevice + "*", Kind: session.KindDevice, Name: "设备列表"},
+		AggregateHost: session.AggregateHost{Key: session.AggregateKeyDevice + "*", Kind: session.KindDevice, Name: msg.T("Device list")},
 		Status:        session.AggregateHostFailed,
 		AnsweredAt:    next.at.UnixMilli(),
 	}

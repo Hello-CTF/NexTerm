@@ -12,6 +12,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/Hello-CTF/NexTerm/internal/msg"
 	"github.com/Hello-CTF/NexTerm/internal/transport/base"
 )
 
@@ -125,7 +126,7 @@ func (q searchRequest) tool() string {
 
 // searchInvalid is an argument error, with the model wording next to the display wording.
 func searchInvalid(display, model string) Output {
-	return Output{Text: "工具参数无效: " + display, ModelText: "invalid tool arguments: " + model, ExitCode: 1}
+	return Output{Text: msg.T("The tool arguments are invalid: ") + display, ModelText: "invalid tool arguments: " + model, ExitCode: 1}
 }
 
 func searchFailure(display, model string) Output {
@@ -137,7 +138,7 @@ func normalizePaging(headLimit, offset, defaultLimit int) (int, int, *Output) {
 		headLimit = defaultLimit
 	}
 	if headLimit < 1 || headLimit > searchMaxHeadLimit || offset < 0 {
-		failure := searchInvalid(fmt.Sprintf("head_limit 必须在 1-%d 之间，offset 不能为负数", searchMaxHeadLimit),
+		failure := searchInvalid(msg.Sprintf("head_limit must be between 1 and %d, and offset cannot be negative", searchMaxHeadLimit),
 			fmt.Sprintf("head_limit must be between 1 and %d, and offset cannot be negative", searchMaxHeadLimit))
 		return 0, 0, &failure
 	}
@@ -148,7 +149,7 @@ func normalizeFindArgs(args FindFilesArgs) (searchRequest, *Output) {
 	request := searchRequest{find: true, path: strings.TrimSpace(args.Path), includeIgnored: args.IncludeIgnored}
 	pattern := strings.TrimSpace(args.Pattern)
 	if pattern == "" {
-		failure := searchInvalid("pattern 不能为空：请传文件名 glob，例如 *.go 或 src/**/*.ts", "pattern cannot be empty: pass a file glob such as *.go or src/**/*.ts")
+		failure := searchInvalid(msg.T("pattern cannot be empty: pass a file name glob, such as *.go or src/**/*.ts"), "pattern cannot be empty: pass a file glob such as *.go or src/**/*.ts")
 		return request, &failure
 	}
 	var failure *Output
@@ -159,7 +160,7 @@ func normalizeFindArgs(args FindFilesArgs) (searchRequest, *Output) {
 	request.pattern = pattern
 	matcher, err := compileGlob(pattern)
 	if err != nil {
-		failure := searchInvalid(fmt.Sprintf("文件名 glob 无效: %v", err), fmt.Sprintf("invalid file glob: %v", err))
+		failure := searchInvalid(msg.Sprintf("The file name glob is invalid: %v", err), fmt.Sprintf("invalid file glob: %v", err))
 		return request, &failure
 	}
 	request.names = matcher
@@ -174,11 +175,11 @@ func normalizeGrepArgs(args GrepFilesArgs) (searchRequest, *Output) {
 		mode: strings.TrimSpace(args.OutputMode), fileType: strings.ToLower(strings.TrimSpace(args.Type)),
 	}
 	if strings.TrimSpace(args.Pattern) == "" {
-		failure := searchInvalid("pattern 不能为空：请传要在文件内容中查找的正则表达式", "pattern cannot be empty: pass the regular expression to look for in file contents")
+		failure := searchInvalid(msg.T("pattern cannot be empty: pass a regular expression to find in file contents"), "pattern cannot be empty: pass the regular expression to look for in file contents")
 		return request, &failure
 	}
 	if strings.ContainsAny(args.Pattern, "\x00\n\r") {
-		failure := searchInvalid("pattern 不能包含换行或 NUL 字符；跨行匹配请设置 multiline=true 并在正则中写 \\n", "pattern cannot contain a newline or NUL character; to match across lines set multiline=true and write \\n in the regex")
+		failure := searchInvalid(msg.T("pattern cannot contain newline or NUL characters; for multiline matching, set multiline=true and write \\n in the regular expression"), "pattern cannot contain a newline or NUL character; to match across lines set multiline=true and write \\n in the regex")
 		return request, &failure
 	}
 	switch request.mode {
@@ -186,11 +187,11 @@ func normalizeGrepArgs(args GrepFilesArgs) (searchRequest, *Output) {
 		request.mode = searchOutputFiles
 	case searchOutputFiles, searchOutputContent, searchOutputCount:
 	default:
-		failure := searchInvalid("output_mode 必须为 files_with_matches、content 或 count", "output_mode must be files_with_matches, content or count")
+		failure := searchInvalid(msg.T("output_mode must be files_with_matches, content or count"), "output_mode must be files_with_matches, content or count")
 		return request, &failure
 	}
 	if request.context < 0 || request.context > searchMaxContext {
-		failure := searchInvalid(fmt.Sprintf("context 必须在 0-%d 行之间", searchMaxContext), fmt.Sprintf("context must be between 0 and %d lines", searchMaxContext))
+		failure := searchInvalid(msg.Sprintf("context must be between 0 and %d lines", searchMaxContext), fmt.Sprintf("context must be between 0 and %d lines", searchMaxContext))
 		return request, &failure
 	}
 	if request.mode != searchOutputContent {
@@ -205,7 +206,7 @@ func normalizeGrepArgs(args GrepFilesArgs) (searchRequest, *Output) {
 		}
 		matcher, err := compileGlob(glob)
 		if err != nil {
-			failure := searchInvalid(fmt.Sprintf("glob 无效: %v", err), fmt.Sprintf("invalid glob: %v", err))
+			failure := searchInvalid(msg.Sprintf("glob is invalid: %v", err), fmt.Sprintf("invalid glob: %v", err))
 			return request, &failure
 		}
 		request.glob, request.names = glob, matcher
@@ -214,7 +215,7 @@ func normalizeGrepArgs(args GrepFilesArgs) (searchRequest, *Output) {
 		globs, ok := searchFileTypes[request.fileType]
 		if !ok {
 			names := searchTypeNames()
-			failure := searchInvalid(fmt.Sprintf("不支持的文件类型 %s；可用类型：%s", args.Type, strings.Join(names, ", ")),
+			failure := searchInvalid(msg.Sprintf("Unsupported file type %s; available types: %s", args.Type, strings.Join(names, ", ")),
 				fmt.Sprintf("unsupported file type %s; available types: %s", args.Type, strings.Join(names, ", ")))
 			return request, &failure
 		}
@@ -262,7 +263,7 @@ func splitAbsoluteGlob(root, pattern string) (string, string, *Output) {
 	if relative, ok := strings.CutPrefix(pattern, base+"/"); ok && relative != "" {
 		return root, relative, nil
 	}
-	failure := searchInvalid(fmt.Sprintf("glob %s 不在 path %s 下；glob 相对于 path，请把目录写进 path", pattern, root),
+	failure := searchInvalid(msg.Sprintf("glob %s is not under path %s; glob is relative to path, so put the directory in path", pattern, root),
 		fmt.Sprintf("glob %s is not under path %s; globs are relative to path, so put the directory in path", pattern, root))
 	return root, pattern, &failure
 }
@@ -636,22 +637,22 @@ func (q searchRequest) finish(result searchResult, caseInsensitivePaths bool) Ou
 	text := strings.TrimSuffix(body.String(), "\n")
 	model := text
 	if total == 0 {
-		text, model = "无匹配", "no matches"
+		text, model = msg.T("No match"), "no matches"
 	} else if start >= total {
-		text = fmt.Sprintf("offset=%d 超出结果数 %d", q.offset, total)
+		text = msg.Sprintf("offset=%d exceeds the result count %d", q.offset, total)
 		model = fmt.Sprintf("offset=%d is past the %d results", q.offset, total)
 	}
-	unit, unitModel := "条", "results"
+	unit, unitModel := msg.T("entries"), "results"
 	if q.mode == searchOutputContent {
-		unit, unitModel = "行", "lines"
+		unit, unitModel = msg.T("lines"), "lines"
 	}
 	var notes, modelNotes []string
 	incomplete := len(result.incomplete) > 0
 	if end < total {
-		notes = append(notes, fmt.Sprintf("[已显示第 %d-%d %s，共 %d %s；继续请传 offset=%d]", start+1, end, unit, total, unit, end))
+		notes = append(notes, msg.Sprintf("[Showing %d-%d %s of %d %s; pass offset=%d to continue]", start+1, end, unit, total, unit, end))
 		modelNotes = append(modelNotes, fmt.Sprintf("[showing %s %d-%d of %d; to see more, call %s again with offset=%d]", unitModel, start+1, end, total, q.tool(), end))
 	} else if start > 0 && start < total {
-		notes = append(notes, fmt.Sprintf("[已显示第 %d-%d %s，共 %d %s]", start+1, end, unit, total, unit))
+		notes = append(notes, msg.Sprintf("[Showing %d-%d %s of %d %s]", start+1, end, unit, total, unit))
 		modelNotes = append(modelNotes, fmt.Sprintf("[showing %s %d-%d of %d]", unitModel, start+1, end, total))
 	}
 	notes = append(notes, result.incomplete...)
@@ -664,13 +665,13 @@ func (q searchRequest) finish(result searchResult, caseInsensitivePaths bool) Ou
 	}
 	order, orderModel := "", ""
 	if q.find && result.newestFirst {
-		order, orderModel = "；按修改时间从新到旧", "; newest first"
+		order, orderModel = msg.T("; newest first by modification time"), "; newest first"
 	}
 	if result.file {
-		notes = append(notes, fmt.Sprintf("[文件：%s；后端：%s]", where, result.backend))
+		notes = append(notes, msg.Sprintf("[File: %s; backend: %s]", where, result.backend))
 		modelNotes = append(modelNotes, fmt.Sprintf("[searched file %s with %s]", whereModel, result.backend))
 	} else {
-		notes = append(notes, fmt.Sprintf("[目录：%s；路径相对于该目录；后端：%s%s]", where, result.backend, order))
+		notes = append(notes, msg.Sprintf("[Directory: %s; paths are relative to it; backend: %s%s]", where, result.backend, order))
 		modelNotes = append(modelNotes, fmt.Sprintf("[searched %s with %s; paths are relative to it%s]", whereModel, result.backend, orderModel))
 	}
 	text += "\n" + strings.Join(notes, "\n")
@@ -766,7 +767,7 @@ func searchErrorNotes(stderr string) ([]string, []string) {
 	if len([]rune(first)) > 200 {
 		first = string([]rune(first)[:200]) + "…"
 	}
-	return []string{fmt.Sprintf("[已跳过：%d 条路径无法搜索（如权限不足），首条：%s]", len(lines), first)},
+	return []string{msg.Sprintf("[Skipped: %d paths could not be searched (for example, permission denied); first: %s]", len(lines), first)},
 		[]string{fmt.Sprintf("[skipped: %d paths could not be searched (for example permission denied); first: %s]", len(lines), first)}
 }
 
@@ -793,10 +794,10 @@ func pathErrorsOnly(stderr string) bool {
 func searchLimitNotes(truncated, timedOut bool) ([]string, []string) {
 	switch {
 	case timedOut:
-		return []string{fmt.Sprintf("[搜索超时（%d 秒），以上为部分结果；请缩小 path 或加 glob/type]", int(searchExecTimeout/time.Second))},
+		return []string{msg.Sprintf("[Search timed out (%d s); the results above are partial; narrow path or add glob/type]", int(searchExecTimeout/time.Second))},
 			[]string{fmt.Sprintf("[search timed out after %ds; the results above are partial; narrow path or add glob/type]", int(searchExecTimeout/time.Second))}
 	case truncated:
-		return []string{"[输出达到上限，结果不完整；请缩小 path 或加 glob/type]"},
+		return []string{msg.T("[Output limit reached, results incomplete; narrow path or add glob/type]")},
 			[]string{"[the search output hit its size limit, so results are incomplete; narrow path or add glob/type]"}
 	}
 	return nil, nil

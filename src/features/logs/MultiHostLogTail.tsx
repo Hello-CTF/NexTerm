@@ -46,8 +46,8 @@ const MAX_TARGETS = 64;
 const MAX_CONCURRENT = 32;
 const MAX_LINES = 50_000;
 const STOP_CONFIRM_TIMEOUT_MS = 31_000;
-const STOP_CONFIRM_ERROR = t("日志流已停止，但结束状态未确认；未收到的末尾事件已放弃。");
-const CANCEL_UNCONFIRMED_ERROR = t("取消未确认，远端可能仍在运行。");
+const STOP_CONFIRM_ERROR = t("The log stream stopped, but its end status was not confirmed. Trailing events that were not received were discarded.");
+const CANCEL_UNCONFIRMED_ERROR = t("The cancellation is unconfirmed; the remote may still be running.");
 
 interface SourceViewStatus {
   status: LogTailSourceStatus | "idle";
@@ -89,7 +89,7 @@ function allSourcesTerminal(
 }
 
 const INFO_TEXT =
-  t("只执行只读日志命令，无需生产确认；仅支持已连接的 SSH 和受管设备。Windows 主机请选择 Windows 事件日志。");
+  t("Runs read-only log commands only, with no production confirmation; supported only for connected SSH hosts and managed devices. Choose the Windows event log for Windows hosts.");
 
 function workspaceIncludesSession(workspace: Workspace, sessionId: string): boolean {
   if (workspace.sessionId === sessionId) return true;
@@ -119,7 +119,7 @@ function collectTargets(
         id: session.id,
         label: asset?.name.trim() || session.name,
         sessionName: session.name,
-        endpoint: host ? `${username ? `${username}@` : ""}${host}` : session.kind === "device" ? t("受管设备") : null,
+        endpoint: host ? `${username ? `${username}@` : ""}${host}` : session.kind === "device" ? t("Managed device") : null,
         tags: assetTagValues(asset?.tags ?? ""),
         workspaceNames: [...new Set(sources.map((workspace) => workspace.title || workspace.id))],
         envCount: assetEnvCount(asset),
@@ -285,15 +285,15 @@ export function MultiHostLogTail({
     setSaveMessage(null);
     if (selectedIds.length === 0) {
       setHostsOpen(true);
-      setRunError(t("请至少选择一个已连接的 SSH 或受管设备会话"));
+      setRunError(t("Choose at least one connected SSH or managed device session"));
       return;
     }
     if (!Number.isInteger(maxConcurrent) || maxConcurrent < 1 || maxConcurrent > MAX_CONCURRENT) {
-      setRunError(t("并发数必须是 1-{MAX_CONCURRENT} 的整数", { MAX_CONCURRENT }));
+      setRunError(t("Concurrency must be an integer from 1 to {MAX_CONCURRENT}", { MAX_CONCURRENT }));
       return;
     }
     if (!Number.isInteger(maxLines) || maxLines < 100 || maxLines > MAX_LINES) {
-      setRunError(t("行数上限必须是 100-{MAX_LINES} 的整数", { MAX_LINES }));
+      setRunError(t("The line limit must be an integer from 100 to {MAX_LINES}", { MAX_LINES }));
       return;
     }
     const targetsById = new Map(targets.map((target) => [target.id, target]));
@@ -304,7 +304,7 @@ export function MultiHostLogTail({
       const draft = drafts[sessionId] ?? defaultSourceDraft(target?.windows === true);
       if (!draft.value.trim()) {
         setHostsOpen(true);
-        setRunError(t("请填写目标「{value}」的日志来源", { value: target?.label ?? sessionId }));
+        setRunError(t("Enter the log source for target \"{value}\"", { value: target?.label ?? sessionId }));
         return;
       }
       sources.push({ sourceId: sessionId, sessionId, kind: draft.kind, value: draft.value });
@@ -410,15 +410,15 @@ export function MultiHostLogTail({
     try {
       if (WEB) {
         const saved = await saveBrowserBlob(name, new Blob([content], { type: "text/plain;charset=utf-8" }));
-        if (saved) setSaveMessage(t("已保存 {length} 行合并日志", { length: bufferRef.current.retainedLines().length }));
+        if (saved) setSaveMessage(t("Saved {length} lines of merged logs", { length: bufferRef.current.retainedLines().length }));
       } else {
         const path = await pickSavePath(name);
         if (!path) return;
         const result = await logTailApi.save(path, content);
-        setSaveMessage(t("已保存到 {path}", { path: result.path }));
+        setSaveMessage(t("Saved to {path}", { path: result.path }));
       }
     } catch (cause) {
-      setRunError(t("保存失败：{value}", { value: describeError(cause) }));
+      setRunError(t("Save failed: {value}", { value: describeError(cause) }));
     } finally {
       setSaving(false);
     }
@@ -435,31 +435,31 @@ export function MultiHostLogTail({
     if (!content) return;
     try {
       await copyText(content);
-      setSaveMessage(t("已复制 {length} 行日志", { length: visibleLines.length }));
+      setSaveMessage(t("Copied {length} log lines", { length: visibleLines.length }));
     } catch (cause) {
-      setRunError(t("复制失败：{value}", { value: describeError(cause) }));
+      setRunError(t("Copy failed: {value}", { value: describeError(cause) }));
     }
   };
 
   const retained = bufferRef.current.retainedLines().length;
   const failedSources = runSources.filter((source) => statuses[source.sourceId]?.status === "failed").length;
-  const hostsSummary = selectedIds.length === 0 ? t("选择主机") : t("{length} 台主机", { length: selectedIds.length });
+  const hostsSummary = selectedIds.length === 0 ? t("Choose hosts") : t("{length} hosts", { length: selectedIds.length });
   const emptyMessage =
     targets.length === 0
-      ? t("没有已连接的 SSH / 受管设备。先在左侧连接主机，再回到这里合并跟随日志。")
+      ? t("No connected SSH or managed devices. Connect to a host on the left first, then come back here to follow merged logs.")
       : retained > 0
-        ? t("没有匹配当前过滤条件的日志")
+        ? t("No logs match the current filter")
         : running
-          ? t("等待日志…")
+          ? t("Waiting for logs…")
           : selectedIds.length === 0
-            ? t("点击上方「选择主机」，勾选主机并填写日志来源，然后开始跟随。")
-            : t("点击「开始跟随」查看合并日志。");
+            ? t("Click \"Select hosts\" above, tick the hosts and enter the log sources, then start following.")
+            : t("Click \"Start following\" to view the merged logs.");
 
   return (
-    <section className="nx-pane" aria-label={t("多主机日志合并")} data-testid="multi-host-log-tail">
+    <section className="nx-pane" aria-label={t("Merge multi-host logs")} data-testid="multi-host-log-tail">
       <div className="flex flex-none flex-wrap items-center gap-1.5 border-b border-neutral-800/70 px-2.5 py-1.5" data-testid="log-toolbar">
         <IconServer size={14} className="text-neutral-500" />
-        <h2 className="nx-toolbar-title min-w-0 truncate">{t("多主机日志")}</h2>
+        <h2 className="nx-toolbar-title min-w-0 truncate">{t("Multi-host logs")}</h2>
         <span
           className="inline-flex items-center justify-center text-neutral-500 pointer-coarse:min-h-10 pointer-coarse:min-w-10"
           role="img"
@@ -472,13 +472,13 @@ export function MultiHostLogTail({
         <LogPopover
           open={hostsOpen}
           onOpenChange={setHostsOpen}
-          label={t("选择主机与来源")}
+          label={t("Choose hosts and sources")}
           trigger={
             <button
               type="button"
               className="nx-btn nx-btn-ghost nx-btn-sm"
               aria-expanded={hostsOpen}
-              aria-label={t("选择主机与来源")}
+              aria-label={t("Choose hosts and sources")}
               onClick={() => setHostsOpen((current) => !current)}
             >
               {hostsSummary}
@@ -493,7 +493,7 @@ export function MultiHostLogTail({
               onChange={setSelected}
               disabled={running}
               maxTargets={MAX_TARGETS}
-              metadataError={assetsQuery.isError ? t("未能加载资产详情：{value}", { value: describeError(assetsQuery.error) }) : null}
+              metadataError={assetsQuery.isError ? t("Failed to load asset details: {value}", { value: describeError(assetsQuery.error) }) : null}
             />
             {selectedIds.length > 0 && (
               <div className="flex flex-col gap-2">
@@ -510,7 +510,7 @@ export function MultiHostLogTail({
                         triggerClassName="nx-input nx-input-sm nx-select-trigger"
                         value={draft.kind}
                         disabled={running}
-                        ariaLabel={t("来源类型 {value}", { value: target?.label ?? sessionId })}
+                        ariaLabel={t("Source type {value}", { value: target?.label ?? sessionId })}
                         onChange={(value) =>
                           setDrafts((current) => ({
                             ...current,
@@ -524,7 +524,7 @@ export function MultiHostLogTail({
                         value={draft.value}
                         disabled={running}
                         placeholder={SOURCE_PLACEHOLDERS[draft.kind]}
-                        aria-label={t("来源 {value}", { value: target?.label ?? sessionId })}
+                        aria-label={t("Source {value}", { value: target?.label ?? sessionId })}
                         onChange={(event) =>
                           setDrafts((current) => ({
                             ...current,
@@ -542,26 +542,26 @@ export function MultiHostLogTail({
         <input
           className="nx-input nx-input-sm min-w-0 flex-1 basis-40 font-mono max-[560px]:order-last max-[560px]:basis-full sm:max-w-xs"
           value={include}
-          placeholder={t("只显示匹配的行（正则表达式），例如 ERROR|WARN")}
-          aria-label={t("包含正则")}
+          placeholder={t("Show only matching lines (regular expression), for example ERROR|WARN")}
+          aria-label={t("Matches regex")}
           onChange={(event) => setInclude(event.target.value)}
         />
         <span className="nx-spacer max-[560px]:hidden" />
         {running ? (
           <button type="button" className="nx-btn nx-btn-danger nx-btn-sm" disabled={stopping} onClick={() => void stop()}>
             <IconStop size={13} />
-            {stopping ? t("正在取消…") : t("停止全部")}
+            {stopping ? t("Canceling…") : t("Stop all")}
           </button>
         ) : (
           <button
             type="button"
             className="nx-btn nx-btn-primary nx-btn-sm"
             disabled={targets.length === 0}
-            title={targets.length === 0 ? t("当前没有已连接的 SSH 或受管设备会话，请先连接主机") : undefined}
+            title={targets.length === 0 ? t("No connected SSH or managed device session. Connect a host first") : undefined}
             onClick={start}
           >
             <IconPlay size={13} />
-            {t("开始跟随")}
+            {t("Start following")}
           </button>
         )}
         <button
@@ -575,20 +575,20 @@ export function MultiHostLogTail({
             setRevision((current) => current + 1);
           }}
         >
-          {paused ? t("继续显示") : t("暂停显示")}
+          {paused ? t("Keep showing") : t("Pause display")}
         </button>
         <LogPopover
           open={moreOpen}
           onOpenChange={setMoreOpen}
-          label={t("更多选项")}
+          label={t("More options")}
           align="right"
           widthClass="w-[min(18rem,calc(100vw-1.5rem))]"
           trigger={
             <button
               type="button"
               className="nx-icon-btn"
-              title={t("更多选项")}
-              aria-label={t("更多选项")}
+              title={t("More options")}
+              aria-label={t("More options")}
               aria-expanded={moreOpen}
               onClick={() => setMoreOpen((current) => !current)}
             >
@@ -598,18 +598,18 @@ export function MultiHostLogTail({
         >
           <div className="flex flex-col gap-3">
             <label className="flex flex-col gap-1 text-[11px] text-neutral-500">
-              {t("排除（正则表达式）")}
+              {t("Exclude (regular expression)")}
               <input
                 className="nx-input nx-input-sm font-mono"
                 value={exclude}
-                placeholder={t("隐藏匹配的行（正则表达式）")}
-                aria-label={t("排除正则")}
+                placeholder={t("Hide matching lines (regular expression)")}
+                aria-label={t("Exclude regex")}
                 onChange={(event) => setExclude(event.target.value)}
               />
             </label>
             <div className="flex gap-2">
               <label className="flex flex-1 flex-col gap-1 text-[11px] text-neutral-500">
-                {t("并发数")}
+                {t("Concurrency")}
                 <input
                   type="number"
                   className="nx-input nx-input-sm"
@@ -621,7 +621,7 @@ export function MultiHostLogTail({
                 />
               </label>
               <label className="flex flex-1 flex-col gap-1 text-[11px] text-neutral-500">
-                {t("保留行数")}
+                {t("Lines to keep")}
                 <input
                   type="number"
                   className="nx-input nx-input-sm"
@@ -635,7 +635,7 @@ export function MultiHostLogTail({
             </div>
             <label className="flex items-center gap-2 text-[12px] text-neutral-300 pointer-coarse:min-h-11">
               <input type="checkbox" checked={wrap} onChange={(event) => setWrap(event.target.checked)} />
-              {t("自动换行")}
+              {t("Word wrap")}
             </label>
             <div className="flex flex-wrap gap-2">
               <button
@@ -645,7 +645,7 @@ export function MultiHostLogTail({
                 onClick={() => void copyVisible()}
               >
                 <IconCopy size={13} />
-                {t("复制日志")}
+                {t("Copy logs")}
               </button>
               <button
                 type="button"
@@ -654,7 +654,7 @@ export function MultiHostLogTail({
                 onClick={() => void save()}
               >
                 <IconDownload size={13} />
-                {saving ? t("正在保存…") : t("保存日志")}
+                {saving ? t("Saving…") : t("Save log")}
               </button>
               <button
                 type="button"
@@ -665,7 +665,7 @@ export function MultiHostLogTail({
                 }}
               >
                 <IconTrash size={13} />
-                {t("清空日志")}
+                {t("Clear logs")}
               </button>
             </div>
           </div>
@@ -680,7 +680,7 @@ export function MultiHostLogTail({
       {saveMessage && <div role="status" className="px-3 py-1.5 text-[11px] text-green-300">{saveMessage}</div>}
       {paused && (
         <div role="status" className="border-b border-neutral-800/70 px-3 py-1 text-[11px] text-amber-300">
-          {t("显示已暂停；后台仍在接收（保留数量有上限），恢复后将显示最新内容。")}
+          {t("Display is paused. Output is still being received in the background (the retained amount is limited) and the latest content will be shown when you resume.")}
         </div>
       )}
 
@@ -688,7 +688,7 @@ export function MultiHostLogTail({
         <div
           ref={logRef}
           role="log"
-          aria-label={t("多主机合并日志内容")}
+          aria-label={t("Merged multi-host log content")}
           data-wrap={wrap ? "true" : "false"}
           className="min-h-0 flex-1 overflow-auto overscroll-contain bg-term px-2 py-2 font-mono text-[12px] leading-[1.55]"
           onScroll={(event) => {
@@ -730,7 +730,7 @@ export function MultiHostLogTail({
             onClick={() => setFollow(true)}
           >
             <IconChevronDown size={13} />
-            {t("跳到最新")}
+            {t("Jump to latest")}
           </button>
         )}
       </div>
@@ -738,7 +738,7 @@ export function MultiHostLogTail({
       {runSources.length > 0 && (
         <details className="shrink-0 border-t border-neutral-800/70 px-3 py-1" open={failedSources > 0}>
           <summary className="flex cursor-pointer select-none items-center text-[11px] text-neutral-400 pointer-coarse:min-h-10">
-            {t("来源状态（{length}{value}）", { length: runSources.length, value: failedSources > 0 ? t("，{failedSources} 个失败", { failedSources }) : "" })}</summary>
+            {t("Source status ({length}{value})", { length: runSources.length, value: failedSources > 0 ? t(", {failedSources} failed", { failedSources }) : "" })}</summary>
           <div className="mt-1 grid max-h-32 grid-cols-1 gap-1 overflow-y-auto xl:grid-cols-2">
             {runSources.map((source) => {
               const state = statuses[source.sourceId] ?? { status: "idle" as const };
@@ -756,7 +756,7 @@ export function MultiHostLogTail({
       )}
       <div className="flex-none border-t border-neutral-800/70 px-3 py-1">
         <span className="nx-hint" role="status">
-          {t("显示 {length} · 保留 {retained} / {capacity} · 已丢弃 {droppedCount}", { length: visibleLines.length, retained, capacity, droppedCount: bufferRef.current.droppedCount })}
+          {t("Showing {length} · kept {retained} / {capacity} · dropped {droppedCount}", { length: visibleLines.length, retained, capacity, droppedCount: bufferRef.current.droppedCount })}
         </span>
       </div>
     </section>

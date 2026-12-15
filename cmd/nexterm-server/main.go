@@ -29,6 +29,7 @@ import (
 	fleetserver "github.com/Hello-CTF/NexTerm/internal/fleet/server"
 	"github.com/Hello-CTF/NexTerm/internal/ipc"
 	"github.com/Hello-CTF/NexTerm/internal/metrics"
+	"github.com/Hello-CTF/NexTerm/internal/msg"
 	"github.com/Hello-CTF/NexTerm/internal/p2p/agentside"
 	"github.com/Hello-CTF/NexTerm/internal/platform"
 	"github.com/Hello-CTF/NexTerm/internal/pprof"
@@ -376,7 +377,7 @@ func run(args []string) int {
 			Digest: func(_ context.Context, deviceID string) (string, error) {
 				digest, ok := fleetService.DeviceStateDigest(deviceID)
 				if !ok || digest == "" {
-					return "", ipc.NewError(ipc.CodeDisconnected, "设备未返回终端状态，可能已离线")
+					return "", ipc.NewError(ipc.CodeDisconnected, msg.T("The device did not return the terminal state and may be offline"))
 				}
 				return digest, nil
 			},
@@ -611,7 +612,7 @@ func printAccountInitCode(ctx context.Context, accounts *account.Accounts, stder
 		}
 		return err
 	}
-	fmt.Fprintf(stderr, "\nnexterm-server: 账号系统尚未初始化\nnexterm-server: 一次性初始化码: %s\nnexterm-server: 请在浏览器中打开本服务完成超级管理员账号初始化（初始化码仅可使用一次）\n\n", code)
+	fmt.Fprintf(stderr, "\nnexterm-server: The account system has not been initialized\nnexterm-server: One-time initialization code: %s\nnexterm-server: Open this service in a browser to finish creating the super administrator account (the initialization code can be used only once)\n\n", code)
 	return nil
 }
 
@@ -629,7 +630,7 @@ const (
 
 // initAdminPasswordMarker prefixes the one-time initial-password line the
 // init-admin command prints to stdout after the admin was actually created.
-const initAdminPasswordMarker = "初始密码: "
+const initAdminPasswordMarker = "Initial password: "
 
 // initAdminSettingKey mirrors internal/account's unexported initCodeSettingKey.
 // The key is stable and documented by the server's own operational guidance
@@ -760,7 +761,7 @@ func runInitAdmin(args []string, getenv func(string) string, stdout, stderr io.W
 	}
 	switch options.auth {
 	case core.AuthOff, core.AuthPlatform:
-		fmt.Fprintf(stderr, "nexterm-server init-admin: NEXTERM_AUTH=%s 模式下账号由部署环境自行管理，跳过超级管理员引导\n", options.auth)
+		fmt.Fprintf(stderr, "nexterm-server init-admin: With NEXTERM_AUTH=%s, accounts are managed by the deployment environment; skipping super administrator bootstrap\n", options.auth)
 		return initAdminExitUnavailable
 	}
 	ctx := context.Background()
@@ -786,7 +787,7 @@ func runInitAdmin(args []string, getenv func(string) string, stdout, stderr io.W
 		return 1
 	}
 	if count > 0 {
-		fmt.Fprintln(stderr, "nexterm-server init-admin: 账号系统已初始化，跳过超级管理员引导")
+		fmt.Fprintln(stderr, "nexterm-server init-admin: The account system is already initialized; skipping super administrator bootstrap")
 		return initAdminExitUnavailable
 	}
 	policy := account.InitialPasswordRandom
@@ -797,7 +798,7 @@ func runInitAdmin(args []string, getenv func(string) string, stdout, stderr io.W
 	code, err := accounts.GenerateInitCode(ctx)
 	if err != nil {
 		if ipc.NormalizeError(err).Code == ipc.CodeForbidden {
-			fmt.Fprintln(stderr, "nexterm-server init-admin: 一次性初始化码已生成，请改用服务器日志中的初始化码在浏览器中完成初始化")
+			fmt.Fprintln(stderr, "nexterm-server init-admin: A one-time initialization code has been generated; use the code in the server log to finish initialization in a browser")
 			return initAdminExitCodeIssued
 		}
 		fmt.Fprintln(stderr, "nexterm-server init-admin:", applog.RedactText(err.Error()))
@@ -811,7 +812,7 @@ func runInitAdmin(args []string, getenv func(string) string, stdout, stderr io.W
 		// on "already generated"; a code issued by anyone else fails the
 		// contract's hash match and is left untouched.
 		if releaseErr := accounts.ReleaseInitCode(ctx, code); releaseErr != nil {
-			fmt.Fprintln(stderr, "nexterm-server init-admin: 清理未使用的初始化码失败（若重跑提示初始化码已生成，请清除 setting 表 "+initAdminSettingKey+" 后重试）:", applog.RedactText(releaseErr.Error()))
+			fmt.Fprintln(stderr, "nexterm-server init-admin: Failed to clear the unused initialization code (if rerunning reports that a code was already generated, clear the setting table "+initAdminSettingKey+" and try again):", applog.RedactText(releaseErr.Error()))
 		}
 		fmt.Fprintln(stderr, "nexterm-server init-admin:", applog.RedactText(err.Error()))
 		return 1
@@ -820,11 +821,11 @@ func runInitAdmin(args []string, getenv func(string) string, stdout, stderr io.W
 	if policy == account.InitialPasswordSupplied {
 		password = supplied
 	}
-	fmt.Fprintf(stdout, "\nnexterm-server: 超级管理员账号已创建\nnexterm-server: 用户名: %s\nnexterm-server: %s%s（仅显示一次，请立即妥善保存）\n", user.Username, initAdminPasswordMarker, password)
+	fmt.Fprintf(stdout, "\nnexterm-server: Super administrator account created\nnexterm-server: Username: %s\nnexterm-server: %s%s (shown only once, save it somewhere safe now)\n", user.Username, initAdminPasswordMarker, password)
 	if policy == account.InitialPasswordRandom {
-		fmt.Fprintln(stdout, "nexterm-server: 该密码为随机首装密码，首次登录时必须修改")
+		fmt.Fprintln(stdout, "nexterm-server: This is a random first-install password and must be changed at first login")
 	} else {
-		fmt.Fprintln(stdout, "nexterm-server: 该密码由安装方指定，首次登录不强制修改")
+		fmt.Fprintln(stdout, "nexterm-server: This password was set by the installer and is not forced to change at first login")
 	}
 	fmt.Fprintln(stdout)
 	return 0

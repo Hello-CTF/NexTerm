@@ -6,6 +6,7 @@ import (
 	"errors"
 
 	"github.com/Hello-CTF/NexTerm/internal/ipc"
+	"github.com/Hello-CTF/NexTerm/internal/msg"
 )
 
 // The macOS Keychain envelope names the Keychain account that holds the DEK: every
@@ -34,15 +35,15 @@ func newKeychainEnvelope(accountBase string) (envelope []byte, account string, e
 // hex characters is rejected.
 func parseKeychainEnvelope(envelope []byte, accountBase string) (string, error) {
 	if !bytes.HasPrefix(envelope, []byte(keychainEnvelopePrefix)) {
-		return "", ipc.WrapError(ipc.CodeCrypto, "加密错误：钥匙串数据格式无效", errKeychainEnvelope)
+		return "", ipc.WrapError(ipc.CodeCrypto, msg.T("Encryption error: the Keychain data format is invalid"), errKeychainEnvelope)
 	}
 	id := envelope[len(keychainEnvelopePrefix):]
 	if len(id) != keychainVaultIDBytes*2 {
-		return "", ipc.WrapError(ipc.CodeCrypto, "加密错误：钥匙串数据格式无效", errKeychainEnvelope)
+		return "", ipc.WrapError(ipc.CodeCrypto, msg.T("Encryption error: the Keychain data format is invalid"), errKeychainEnvelope)
 	}
 	for _, c := range id {
 		if (c < '0' || c > '9') && (c < 'a' || c > 'f') {
-			return "", ipc.WrapError(ipc.CodeCrypto, "加密错误：钥匙串数据格式无效", errKeychainEnvelope)
+			return "", ipc.WrapError(ipc.CodeCrypto, msg.T("Encryption error: the Keychain data format is invalid"), errKeychainEnvelope)
 		}
 	}
 	return accountBase + "/" + string(id), nil

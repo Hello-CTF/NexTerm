@@ -91,7 +91,7 @@ export async function cancelOperation(scope: string): Promise<void> {
     await execBatchApi.cancel(active);
   } catch (cause) {
     if (getOperationSlot(scope).runningId === active) {
-      patch(scope, { cancelError: t("取消失败：{value}", { value: describeError(cause) }) });
+      patch(scope, { cancelError: t("Cancel failed: {value}", { value: describeError(cause) }) });
     }
   } finally {
     if (getOperationSlot(scope).runningId === active) patch(scope, { canceling: false });

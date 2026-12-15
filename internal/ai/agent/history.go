@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/Hello-CTF/NexTerm/internal/ai/tools"
+	"github.com/Hello-CTF/NexTerm/internal/msg"
 	"github.com/Hello-CTF/NexTerm/internal/store"
 	"github.com/cloudwego/eino/schema"
 )
@@ -137,7 +138,7 @@ func historyMessages(rows []store.MessageRow, jobID string) []*schema.Message {
 		if len(rows) > 0 {
 			conversationID = rows[0].ConversationID
 		}
-		slog.Warn("修复 AI 工具历史配对", "conversation", conversationID, "job", jobID, "orphanResults", orphanResults, "unansweredCalls", unansweredCalls)
+		slog.Warn("Repair AI tool history pairing", "conversation", conversationID, "job", jobID, "orphanResults", orphanResults, "unansweredCalls", unansweredCalls)
 	}
 	return repaired
 }
@@ -345,7 +346,7 @@ func rebuildHistory(rows []store.MessageRow, jobID string) []*schema.Message {
 func interruptedToolResult(callID string) *schema.Message {
 	envelope, _ := json.Marshal(tools.Output{
 		OK:        false,
-		Text:      "工具调用未完成：本轮在返回结果前已中断，操作可能已执行，也可能未执行",
+		Text:      msg.T("Tool call did not complete: the run was interrupted before a result came back; the operation may or may not have taken effect"),
 		ModelText: "Tool call did not complete: the run was interrupted before a result came back. The action may or may not have taken effect; check the current state before relying on it.",
 	})
 	return schema.ToolMessage(string(envelope), callID)

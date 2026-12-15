@@ -65,7 +65,7 @@ function snippetHint(snippet: SnippetDto): string {
   const source = steps.length > 0 ? steps[0].command : snippet.body;
   const first = source.split(/\r?\n/, 1)[0]?.trim() ?? "";
   const text = first.length > 36 ? `${first.slice(0, 36)}…` : first;
-  return steps.length > 0 ? t("{length} 步 · {text}", { length: steps.length, text }) : text;
+  return steps.length > 0 ? t("{length} steps · {text}", { length: steps.length, text }) : text;
 }
 
 function workspaceIcon(workspace: Workspace) {
@@ -108,20 +108,20 @@ export function useJumpCommands({ assets, snippets, onEditAsset, onShowHosts }: 
       const created = await cloneAsset(asset);
       if (!created) return;
       await qc.invalidateQueries({ queryKey: ["assets"] });
-      pushToast("success", t("已复制为「{name}」", { name: created.name }));
+      pushToast("success", t("Copied as \"{name}\"", { name: created.name }));
     } catch (e) {
-      pushToast("error", t("复制失败：{value}", { value: describeError(e) }));
+      pushToast("error", t("Copy failed: {value}", { value: describeError(e) }));
     }
   }, [qc, pushToast]);
 
   const hideAsset = useCallback((asset: Asset) => {
     useAssetVisibility.getState().hide(asset.id);
-    pushToast("info", t("已隐藏「{name}」，可通过资产树中的眼睛图标恢复显示", { name: asset.name }));
+    pushToast("info", t("Hid \"{name}\". Use the eye icon in the asset tree to show it again", { name: asset.name }));
   }, [pushToast]);
 
   const unhideAsset = useCallback((asset: Asset) => {
     useAssetVisibility.getState().unhide(asset.id);
-    pushToast("info", t("已取消隐藏「{name}」", { name: asset.name }));
+    pushToast("info", t("Unhide canceled for \"{name}\"", { name: asset.name }));
   }, [pushToast]);
 
   const backgroundAvailable = useBackgroundSessionsAccess(workspaces.find((workspace) => workspace.id === activeWorkspaceId) ?? workspaces[workspaces.length - 1]);
@@ -142,11 +142,11 @@ export function useJumpCommands({ assets, snippets, onEditAsset, onShowHosts }: 
     const workspaceActions: JumpCommand[] = workspaces.map((workspace) => ({
       id: `workspace-${workspace.id}`,
       label: workspace.title,
-      section: t("已打开的工作区"),
+      section: t("Open workspaces"),
       hint: [
-        workspace.id === currentWorkspace?.id ? t("当前") : null,
-        workspace.kind === "ai" ? null : t("{length} 个标签页", { length: workspace.panes.flatMap((pane) => pane.tabs).length }),
-        workspace.panes.length > 1 ? t("已分屏") : null,
+        workspace.id === currentWorkspace?.id ? t("Current") : null,
+        workspace.kind === "ai" ? null : t("{length} tabs", { length: workspace.panes.flatMap((pane) => pane.tabs).length }),
+        workspace.panes.length > 1 ? t("Split") : null,
       ].filter(Boolean).join(" · "),
       icon: workspaceIcon(workspace),
       run: () => {
@@ -160,7 +160,7 @@ export function useJumpCommands({ assets, snippets, onEditAsset, onShowHosts }: 
       currentWorkspace && workspaceNeedsReconnect(workspaceConnectionState(currentWorkspace, sessions))
         ? [{
             id: "reconnect-workspace",
-            label: t("重新连接当前工作区"),
+            label: t("Reconnect current workspace"),
             hint: currentWorkspace.title,
             icon: IconRefresh,
             run: () => void reconnectWorkspaceConnection(currentWorkspace.id),
@@ -170,8 +170,8 @@ export function useJumpCommands({ assets, snippets, onEditAsset, onShowHosts }: 
       ...reconnectCommands,
       {
         id: "quick-connect",
-        label: t("快速连接…"),
-        hint: keyHint("quickConnect", t("只看主机 · Tab 切换")),
+        label: t("Quick connect…"),
+        hint: keyHint("quickConnect", t("Hosts only · Tab to switch")),
         icon: IconZap,
         keepOpen: true,
         run: onShowHosts,
@@ -181,8 +181,8 @@ export function useJumpCommands({ assets, snippets, onEditAsset, onShowHosts }: 
         : [
             {
               id: "local-terminal",
-              label: t("打开本机终端"),
-              hint: t("当前设备"),
+              label: t("Open local terminal"),
+              hint: t("This device"),
               icon: IconTerminal,
               run: () => {
                 void sessionApi
@@ -196,18 +196,18 @@ export function useJumpCommands({ assets, snippets, onEditAsset, onShowHosts }: 
             } satisfies JumpCommand,
           ]),
       ...([
-        { id: "split-right", label: t("向右分屏"), direction: "right", icon: IconSplitV },
-        { id: "split-down", label: t("向下分屏"), direction: "down", icon: IconSplitH },
+        { id: "split-right", label: t("Split right"), direction: "right", icon: IconSplitV },
+        { id: "split-down", label: t("Split down"), direction: "down", icon: IconSplitH },
       ] as const).map(({ id, label, direction, icon }): JumpCommand => ({
         id,
         label,
-        hint: keyHint(direction === "right" ? "splitRight" : "splitDown", t("拆分当前窗格")),
+        hint: keyHint(direction === "right" ? "splitRight" : "splitDown", t("Split current pane")),
         icon,
         run: () => {
           const current = useUi.getState();
           const workspace = current.workspaces.find((item) => item.id === current.activeWorkspaceId);
           if (!workspace) {
-            pushToast("info", t("请先连接主机（双击左侧资产）"));
+            pushToast("info", t("Connect a host first (double-click an asset on the left)"));
             return;
           }
           current.splitPane(direction, undefined, workspace.id);
@@ -215,14 +215,14 @@ export function useJumpCommands({ assets, snippets, onEditAsset, onShowHosts }: 
       })),
       {
         id: "close-pane",
-        label: t("关闭当前窗格（保留标签页）"),
-        hint: keyHint("closePane", t("标签页将移到相邻窗格")),
+        label: t("Close current pane (keep tabs)"),
+        hint: keyHint("closePane", t("The tab will move to the adjacent pane")),
         icon: IconMergeH,
         run: () => {
           const current = useUi.getState();
           const workspace = current.workspaces.find((item) => item.id === current.activeWorkspaceId);
           if (!workspace || workspace.panes.length < 2) {
-            pushToast("info", t("当前工作区未分屏"));
+            pushToast("info", t("The current workspace has no split panes"));
             return;
           }
           current.closePane(workspace.activePaneId, workspace.id);
@@ -230,12 +230,12 @@ export function useJumpCommands({ assets, snippets, onEditAsset, onShowHosts }: 
       },
       // Keyboard equivalents of dropping the current tab on the current pane's right or bottom edge.
       ...([
-        { id: "tab-to-new-pane-right", label: t("移到右侧新窗格"), edge: "right", icon: IconSplitV },
-        { id: "tab-to-new-pane-down", label: t("移到下方新窗格"), edge: "bottom", icon: IconSplitH },
+        { id: "tab-to-new-pane-right", label: t("Move to new pane on the right"), edge: "right", icon: IconSplitV },
+        { id: "tab-to-new-pane-down", label: t("Move to new pane below"), edge: "bottom", icon: IconSplitH },
       ] as const).map(({ id, label, edge, icon }): JumpCommand => ({
         id,
         label,
-        hint: t("将当前标签页移到新拆分的窗格"),
+        hint: t("Move the current tab to a new split pane"),
         icon,
         run: () => {
           const current = useUi.getState();
@@ -246,7 +246,7 @@ export function useJumpCommands({ assets, snippets, onEditAsset, onShowHosts }: 
           const pane = workspace?.panes.find((item) => item.id === paneId);
           const tabId = pane?.activeTabId ?? pane?.tabs[pane.tabs.length - 1]?.id;
           if (!workspace || !pane || !tabId) {
-            pushToast("info", t("当前窗格无标签页"));
+            pushToast("info", t("The current pane has no tabs"));
             return;
           }
           current.splitPaneWithTab(tabId, pane.id, edge, workspace.id);
@@ -254,8 +254,8 @@ export function useJumpCommands({ assets, snippets, onEditAsset, onShowHosts }: 
       })),
       {
         id: "port-forward",
-        label: t("打开端口转发"),
-        hint: t("本地 / SOCKS5"),
+        label: t("Open port forwarding"),
+        hint: t("Local / SOCKS5"),
         icon: IconNetwork,
         run: () => {
           const current = useUi.getState();
@@ -264,13 +264,13 @@ export function useJumpCommands({ assets, snippets, onEditAsset, onShowHosts }: 
             current.workspaces[current.workspaces.length - 1];
           const sessionId = workspace?.kind === "session" ? workspace.sessionId : undefined;
           if (!sessionId) {
-            current.pushToast("info", t("请先连接主机（双击左侧资产）"));
+            current.pushToast("info", t("Connect a host first (double-click an asset on the left)"));
             return;
           }
           current.addTab({
             id: nextTabId(`forward-${sessionId}`),
             kind: "forward",
-            title: t("端口转发"),
+            title: t("Port forwarding"),
             sessionId,
             closable: true,
           });
@@ -278,56 +278,56 @@ export function useJumpCommands({ assets, snippets, onEditAsset, onShowHosts }: 
       },
       {
         id: "forward-overview",
-        label: t("查看全部端口转发"),
-        hint: t("所有会话"),
+        label: t("View all port forwarding"),
+        hint: t("All sessions"),
         icon: IconNetwork,
         run: () =>
           addTab({
             id: "forward-overview",
             kind: "forward",
-            title: t("端口转发"),
+            title: t("Port forwarding"),
             closable: true,
           }),
       },
       {
         id: "exec-batch",
-        label: t("批量执行命令"),
-        hint: t("已连接 SSH / 设备"),
+        label: t("Run batch command"),
+        hint: t("Connected SSH / devices"),
         icon: IconZap,
-        run: () => addTab({ id: "exec-batch", kind: "execBatch", title: t("批量执行"), closable: true }),
+        run: () => addTab({ id: "exec-batch", kind: "execBatch", title: t("Batch run"), closable: true }),
       },
       {
         id: MULTI_HOST_LOG_TAB_ID,
-        label: t("多主机日志合并"),
-        hint: t("文件 / journalctl / Docker · 已连接 SSH / 设备"),
+        label: t("Merge multi-host logs"),
+        hint: t("Files / journalctl / Docker · Connected SSH / devices"),
         icon: IconCommand,
-        run: () => addTab({ id: createMultiHostLogTabId(), kind: "log", title: t("多主机日志"), closable: true }),
+        run: () => addTab({ id: createMultiHostLogTabId(), kind: "log", title: t("Multi-host logs"), closable: true }),
       },
       {
         id: FLEET_HEALTH_TAB_ID,
-        label: t("主机概览"),
-        hint: t("当前项目的主机状态 · 只读 · 手动刷新"),
+        label: t("Host overview"),
+        hint: t("Host status of the current project · read-only · refresh manually"),
         icon: IconActivity,
-        run: () => addTab({ id: createFleetHealthTabId(), kind: "log", title: t("主机概览"), closable: true }),
+        run: () => addTab({ id: createFleetHealthTabId(), kind: "log", title: t("Host overview"), closable: true }),
       },
       {
         id: "settings",
-        label: t("打开设置"),
-        hint: t("AI / 凭据库"),
+        label: t("Open Settings"),
+        hint: t("AI / Credential vault"),
         icon: IconSettings,
-        run: () => addTab({ id: "settings", kind: "settings", title: t("设置"), closable: true }),
+        run: () => addTab({ id: "settings", kind: "settings", title: t("Settings"), closable: true }),
       },
       {
         id: "lock-app",
-        label: t("锁定 NexTerm"),
-        hint: keyHint("lockApp", t("遮挡界面，输入密码后解锁；终端继续运行")),
+        label: t("Lock NexTerm"),
+        hint: keyHint("lockApp", t("Hides the interface until you enter your password; terminals keep running")),
         icon: IconLock,
         run: () => void requestAppLock(),
       },
       ...(backgroundAvailable ? [{
         id: "background",
-        label: t("打开后台会话"),
-        hint: t("查看主机上转入后台的终端进程"),
+        label: t("Open background sessions"),
+        hint: t("View terminal processes moved to the background on a host"),
         icon: IconActivity,
         run: () => {
           const current = useUi.getState();
@@ -335,13 +335,13 @@ export function useJumpCommands({ assets, snippets, onEditAsset, onShowHosts }: 
             current.workspaces.find((item) => item.id === current.activeWorkspaceId) ??
             current.workspaces[current.workspaces.length - 1];
           if (workspace?.kind !== "session" || !workspace.sessionId) {
-            current.pushToast("info", t("请先连接主机（双击左侧资产）"));
+            current.pushToast("info", t("Connect a host first (double-click an asset on the left)"));
             return;
           }
           current.addTab({
             id: `background-${workspace.id}`,
             kind: "background",
-            title: t("后台会话"),
+            title: t("Background sessions"),
             sessionId: workspace.sessionId,
             closable: true,
           });
@@ -349,21 +349,21 @@ export function useJumpCommands({ assets, snippets, onEditAsset, onShowHosts }: 
       }] : []),
       {
         id: "history",
-        label: t("打开终端历史"),
-        hint: t("回看和搜索终端输出"),
+        label: t("Open terminal history"),
+        hint: t("Review and search terminal output"),
         icon: IconClock,
         run: () => {
           const current = useUi.getState();
           const active =
             current.workspaces.find((item) => item.id === current.activeWorkspaceId) ??
             current.workspaces[current.workspaces.length - 1];
-          addTab(hostHistoryTab(active) ?? { id: "history", kind: "history", title: t("终端历史"), closable: true });
+          addTab(hostHistoryTab(active) ?? { id: "history", kind: "history", title: t("Terminal history"), closable: true });
         },
       },
       {
         id: "ai-console",
-        label: t("打开 AI 助手工作区"),
-        hint: t("多个 AI 助手同时工作，可跨主机操作"),
+        label: t("Open AI assistant workspace"),
+        hint: t("Multiple AI assistants work at the same time, across hosts"),
         icon: IconSparkles,
         run: () => {
           openAiWorkspace();
@@ -371,8 +371,8 @@ export function useJumpCommands({ assets, snippets, onEditAsset, onShowHosts }: 
       },
       {
         id: "ai-workbench",
-        label: t("打开 AI 工作台"),
-        hint: t("回看 AI 对话、运行记录和确认记录"),
+        label: t("Open AI workbench"),
+        hint: t("Review AI conversations, run records and approvals"),
         icon: IconBot,
         run: () => {
           const current = useUi.getState();
@@ -384,14 +384,14 @@ export function useJumpCommands({ assets, snippets, onEditAsset, onShowHosts }: 
       },
       {
         id: "ai-workbench-global",
-        label: t("打开全局 AI 工作台"),
-        hint: t("筛选全部主机的 AI 对话"),
+        label: t("Open global AI workbench"),
+        hint: t("Filter AI conversations across all hosts"),
         icon: IconBot,
         run: () => addTab(aiWorkbenchTab()),
       },
       {
         id: "refresh-status",
-        label: t("刷新会话列表与凭据库状态"),
+        label: t("Refresh session list and credential vault status"),
         icon: IconRefresh,
         run: () => {
           void useUi.getState().resyncSessions();
@@ -400,35 +400,35 @@ export function useJumpCommands({ assets, snippets, onEditAsset, onShowHosts }: 
       },
       {
         id: "devices",
-        label: t("打开设备管理"),
-        hint: t("已安装设备代理的设备"),
+        label: t("Open Devices"),
+        hint: t("Devices with the device agent installed"),
         icon: IconMonitor,
-        run: () => addTab({ id: "devices", kind: "devices", title: t("设备管理"), closable: true }),
+        run: () => addTab({ id: "devices", kind: "devices", title: t("Devices"), closable: true }),
       },
       ...(
         [
-          ["system", t("主题：跟随系统")],
-          ["light", t("主题：浅色")],
-          ["dark", t("主题：深色")],
+          ["system", t("Theme: Follow system")],
+          ["light", t("Theme: Light")],
+          ["dark", t("Theme: Dark")],
         ] as const
       ).map(([value, label]) => ({
         id: `theme-${value}`,
         label,
-        hint: themeMode === value ? t("当前") : undefined,
+        hint: themeMode === value ? t("Current") : undefined,
         icon: IconMonitor,
         run: () => setThemeMode(value),
       })),
       {
         id: "audit",
-        label: t("查看审计日志"),
-        hint: t("用户和 AI 的操作记录"),
+        label: t("View audit log"),
+        hint: t("Records of user and AI actions"),
         icon: IconShieldCheck,
-        run: () => addTab({ id: "audit", kind: "audit", title: t("审计日志"), closable: true }),
+        run: () => addTab({ id: "audit", kind: "audit", title: t("Audit log"), closable: true }),
       },
       {
         id: "kill-terminal",
-        label: t("结束当前终端进程…"),
-        hint: t("进程会结束，无法恢复"),
+        label: t("End current terminal process…"),
+        hint: t("The process will end and cannot be recovered"),
         icon: IconTerminal,
         run: () => {
           const st = useUi.getState();
@@ -438,7 +438,7 @@ export function useJumpCommands({ assets, snippets, onEditAsset, onShowHosts }: 
             pane?.tabs.find((item) => item.id === pane.activeTabId) ??
             pane?.tabs[pane.tabs.length - 1];
           if (!tab || tab.kind !== "terminal" || !tab.tabId || tab.dead || tab.exited) {
-            pushToast("info", t("当前标签页不是运行中的终端"));
+            pushToast("info", t("The current tab is not a running terminal"));
             return;
           }
           void requestKillTab(tab.id);
@@ -452,25 +452,25 @@ export function useJumpCommands({ assets, snippets, onEditAsset, onShowHosts }: 
       const hidden = isHidden(asset.id);
       list.push({
         id: `edit-${asset.id}`,
-        label: t("编辑资产 {name}", { name: asset.name }),
-        section: t("资产操作"),
-        hint: t("主机 / 端口 / 凭据"),
+        label: t("Edit asset {name}", { name: asset.name }),
+        section: t("Asset actions"),
+        hint: t("Host / port / credential"),
         icon: IconEdit,
         run: () => onEditAsset?.(asset),
       });
       list.push({
         id: `clone-${asset.id}`,
-        label: t("复制资产 {name}", { name: asset.name }),
-        section: t("资产操作"),
-        hint: t("与原资产共用凭据"),
+        label: t("Copy asset {name}", { name: asset.name }),
+        section: t("Asset actions"),
+        hint: t("Shares credentials with the original asset"),
         icon: IconCopy,
         run: () => void runClone(asset),
       });
       list.push({
         id: `${hidden ? "unhide" : "hide"}-${asset.id}`,
-        label: t("{value}资产 {name}", { value: hidden ? t("取消隐藏") : t("隐藏"), name: asset.name }),
-        section: t("资产操作"),
-        hint: hidden ? t("恢复显示") : t("仅界面隐藏"),
+        label: t("{value} asset {name}", { value: hidden ? t("Unhide") : t("Hide"), name: asset.name }),
+        section: t("Asset actions"),
+        hint: hidden ? t("Show again") : t("Hidden in the UI only"),
         icon: hidden ? IconEye : IconEyeOff,
         run: () => (hidden ? unhideAsset(asset) : hideAsset(asset)),
       });
@@ -478,9 +478,9 @@ export function useJumpCommands({ assets, snippets, onEditAsset, onShowHosts }: 
     for (const template of layoutTemplates) {
       list.push({
         id: `layout-template-${template.id}`,
-        label: t("打开布局模板 {name}", { name: template.name }),
-        section: t("布局模板"),
-        hint: template.description || t("{count} 个窗格", { count: layoutTemplatePanes(template.layout).length }),
+        label: t("Open layout template {name}", { name: template.name }),
+        section: t("Layout templates"),
+        hint: template.description || t("{count} panes", { count: layoutTemplatePanes(template.layout).length }),
         icon: IconLayers,
         run: () => void openLayoutTemplate(template),
       });
@@ -488,8 +488,8 @@ export function useJumpCommands({ assets, snippets, onEditAsset, onShowHosts }: 
     if (currentWorkspace && canSaveLayoutTemplate(currentWorkspace)) {
       list.push({
         id: "layout-template-save",
-        label: t("保存当前布局为模板"),
-        section: t("布局模板"),
+        label: t("Save current layout as template"),
+        section: t("Layout templates"),
         hint: currentWorkspace.title,
         icon: IconLayers,
         run: () => void saveWorkspaceAsLayoutTemplate(currentWorkspace.id),
@@ -502,12 +502,12 @@ export function useJumpCommands({ assets, snippets, onEditAsset, onShowHosts }: 
       const needsPanel = multi && analyzeSnippetSteps((s.steps ?? []).map((x) => x.command)).hasVariables;
       list.push({
         id: `snippet-${s.id}`,
-        label: t("{value}片段 {name}", { value: multi ? t("执行") : t("插入"), name: s.name }),
-        section: t("片段"),
+        label: t("{value} snippet {name}", { value: multi ? t("Run") : t("Insert"), name: s.name }),
+        section: t("Snippets"),
         hint: snippetHint(s),
         icon: IconCommand,
         run: () => {
-          if (needsPanel) pushToast("info", t("带参数的片段请在片段面板中执行"));
+          if (needsPanel) pushToast("info", t("Run snippets with parameters from the snippets panel"));
           else void (multi ? executeSnippet(s) : insertSnippet(s));
         },
       });

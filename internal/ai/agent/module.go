@@ -11,6 +11,7 @@ import (
 	"github.com/Hello-CTF/NexTerm/internal/ai/tools"
 	"github.com/Hello-CTF/NexTerm/internal/app"
 	"github.com/Hello-CTF/NexTerm/internal/ipc"
+	"github.com/Hello-CTF/NexTerm/internal/msg"
 )
 
 // guardGrantMutation requires an account or explicit Open identity; target ownership is enforced by Grants.
@@ -21,7 +22,7 @@ func (r *Runner) guardGrantMutation(ctx context.Context) error {
 	if _, ok := ipc.UserIDFromContext(ctx); ok || owner.OpenAccess(ctx) {
 		return nil
 	}
-	return ipc.NewError(ipc.CodeForbidden, "AI 请求缺少账号身份")
+	return ipc.NewError(ipc.CodeForbidden, msg.T("The AI request has no account identity"))
 }
 
 func channelStreamFactory(call *ipc.Call) StreamFactory {
@@ -75,14 +76,14 @@ func agentIPCError(err error) error {
 		return ipc.WrapError(ipc.CodeBadParam, err.Error(), err)
 	}
 	switch err.Error() {
-	case "AI 补充指令不能为空",
-		"只能编辑用户消息",
-		"无法确定当前主机，不能单独设置它的模式；请重新连接后重试",
-		"缺少配置":
+	case "AI supplementary instructions cannot be empty",
+		"Only user messages can be edited",
+		"The current host cannot be identified, so its mode cannot be set separately; reconnect and try again",
+		"Missing configuration":
 		return ipc.WrapError(ipc.CodeBadParam, err.Error(), err)
-	case "消息不存在":
+	case "The message does not exist":
 		return ipc.WrapError(ipc.CodeNotFound, err.Error(), err)
-	case "AI 对话存储未配置", "AI 对话存储不支持消息截断", "权限设置未配置", "设备授权未配置":
+	case "AI conversation store is not configured", "The AI conversation store does not support message truncation", "Permission settings are not configured", "Device authorization is not configured":
 		return ipc.WrapError(ipc.CodeUnsupported, err.Error(), err)
 	default:
 		return err
@@ -206,7 +207,7 @@ func (r *Runner) RegisterCommands(dispatcher *ipc.Dispatcher) error {
 				Scope tools.Scope `json:"scope"`
 			}) (guard.Config, error) {
 				if r.config.Permissions == nil {
-					return guard.Config{}, ipc.NewError(ipc.CodeUnsupported, "权限设置未配置")
+					return guard.Config{}, ipc.NewError(ipc.CodeUnsupported, msg.T("Permission settings are not configured"))
 				}
 				config, err := r.config.Permissions.Get(ctx)
 				if err != nil {
@@ -226,20 +227,20 @@ func (r *Runner) RegisterCommands(dispatcher *ipc.Dispatcher) error {
 				FollowGlobal bool `json:"followGlobal,omitempty"`
 			}) (PermissionState, error) {
 				if r.config.Permissions == nil {
-					return PermissionState{}, ipc.NewError(ipc.CodeUnsupported, "权限设置未配置")
+					return PermissionState{}, ipc.NewError(ipc.CodeUnsupported, msg.T("Permission settings are not configured"))
 				}
 				if args.HostOnly || args.FollowGlobal {
 					if args.HostOnly && args.FollowGlobal {
-						return PermissionState{}, ipc.NewError(ipc.CodeBadParam, "hostOnly 与 followGlobal 不能同时使用")
+						return PermissionState{}, ipc.NewError(ipc.CodeBadParam, msg.T("hostOnly and followGlobal cannot be used together"))
 					}
 					deviceID := tools.ResolveGrantDeviceID(ctx, r.config.Tools, args.Scope)
 					if deviceID == "" {
-						return PermissionState{}, ipc.NewError(ipc.CodeBadParam, "无法确定当前主机，不能单独设置它的模式；请重新连接后重试")
+						return PermissionState{}, ipc.NewError(ipc.CodeBadParam, msg.T("The current host cannot be identified, so its mode cannot be set separately; reconnect and try again"))
 					}
 					mode := guard.Mode("")
 					if args.HostOnly {
 						if args.Config == nil {
-							return PermissionState{}, ipc.NewError(ipc.CodeBadParam, "缺少配置")
+							return PermissionState{}, ipc.NewError(ipc.CodeBadParam, msg.T("Missing configuration"))
 						}
 						mode = args.Config.Mode
 					}
@@ -253,7 +254,7 @@ func (r *Runner) RegisterCommands(dispatcher *ipc.Dispatcher) error {
 				// terminal the panel is opened on: a host override is never created
 				// implicitly.
 				if args.Config == nil {
-					return PermissionState{}, ipc.NewError(ipc.CodeBadParam, "缺少配置")
+					return PermissionState{}, ipc.NewError(ipc.CodeBadParam, msg.T("Missing configuration"))
 				}
 				if err := r.config.Permissions.Set(ctx, *args.Config); err != nil {
 					return PermissionState{}, agentIPCError(err)
@@ -267,7 +268,7 @@ func (r *Runner) RegisterCommands(dispatcher *ipc.Dispatcher) error {
 				Scope tools.Scope `json:"scope"`
 			}) (PermissionState, error) {
 				if r.config.Permissions == nil {
-					return PermissionState{}, ipc.NewError(ipc.CodeUnsupported, "权限设置未配置")
+					return PermissionState{}, ipc.NewError(ipc.CodeUnsupported, msg.T("Permission settings are not configured"))
 				}
 				state, err := r.permissionState(ctx, args.Scope)
 				return state, agentIPCError(err)
@@ -286,7 +287,7 @@ func (r *Runner) RegisterCommands(dispatcher *ipc.Dispatcher) error {
 		func() error {
 			return ipc.Register(dispatcher, "ai_grant_list", func(ctx context.Context, _ *ipc.Call, _ struct{}) ([]guard.DeviceGrant, error) {
 				if r.config.Grants == nil {
-					return nil, ipc.NewError(ipc.CodeUnsupported, "设备授权未配置")
+					return nil, ipc.NewError(ipc.CodeUnsupported, msg.T("Device authorization is not configured"))
 				}
 				grants, err := r.config.Grants.List(ctx)
 				return grants, agentIPCError(err)
@@ -301,7 +302,7 @@ func (r *Runner) RegisterCommands(dispatcher *ipc.Dispatcher) error {
 					return guard.DeviceGrant{}, agentIPCError(err)
 				}
 				if r.config.Grants == nil {
-					return guard.DeviceGrant{}, ipc.NewError(ipc.CodeUnsupported, "设备授权未配置")
+					return guard.DeviceGrant{}, ipc.NewError(ipc.CodeUnsupported, msg.T("Device authorization is not configured"))
 				}
 				kinds, err := guard.ParseGrantKinds(args.Kinds)
 				if err != nil {
@@ -319,7 +320,7 @@ func (r *Runner) RegisterCommands(dispatcher *ipc.Dispatcher) error {
 					return nil, agentIPCError(err)
 				}
 				if r.config.Grants == nil {
-					return nil, ipc.NewError(ipc.CodeUnsupported, "设备授权未配置")
+					return nil, ipc.NewError(ipc.CodeUnsupported, msg.T("Device authorization is not configured"))
 				}
 				return nil, agentIPCError(r.config.Grants.Revoke(ctx, args.DeviceID))
 			})
@@ -327,7 +328,7 @@ func (r *Runner) RegisterCommands(dispatcher *ipc.Dispatcher) error {
 		func() error {
 			return ipc.Register(dispatcher, "ai_grant_rule_list", func(ctx context.Context, _ *ipc.Call, _ struct{}) ([]guard.GrantRule, error) {
 				if r.config.Grants == nil {
-					return nil, ipc.NewError(ipc.CodeUnsupported, "设备授权未配置")
+					return nil, ipc.NewError(ipc.CodeUnsupported, msg.T("Device authorization is not configured"))
 				}
 				rules, err := r.config.Grants.Rules(ctx)
 				return rules, agentIPCError(err)
@@ -347,7 +348,7 @@ func (r *Runner) RegisterCommands(dispatcher *ipc.Dispatcher) error {
 					return guard.GrantRule{}, agentIPCError(err)
 				}
 				if r.config.Grants == nil {
-					return guard.GrantRule{}, ipc.NewError(ipc.CodeUnsupported, "设备授权未配置")
+					return guard.GrantRule{}, ipc.NewError(ipc.CodeUnsupported, msg.T("Device authorization is not configured"))
 				}
 				var expiresAt time.Time
 				if args.ExpiresAt != 0 {
@@ -365,7 +366,7 @@ func (r *Runner) RegisterCommands(dispatcher *ipc.Dispatcher) error {
 					return nil, agentIPCError(err)
 				}
 				if r.config.Grants == nil {
-					return nil, ipc.NewError(ipc.CodeUnsupported, "设备授权未配置")
+					return nil, ipc.NewError(ipc.CodeUnsupported, msg.T("Device authorization is not configured"))
 				}
 				return nil, agentIPCError(r.config.Grants.RevokeRule(ctx, args.ID))
 			})

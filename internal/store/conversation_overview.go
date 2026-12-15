@@ -3,10 +3,10 @@ package store
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"sort"
 	"strings"
 
+	"github.com/Hello-CTF/NexTerm/internal/msg"
 	"gorm.io/gen/field"
 )
 
@@ -61,10 +61,10 @@ func ConversationAssetID(scopeJSON string) string {
 // ConvOverview lists the caller's conversations matching the filter, most recently active first.
 func (s *Store) ConvOverview(ctx context.Context, filter ConvOverviewFilter) ([]ConvOverviewRow, error) {
 	if len(filter.Query) > MaxConvOverviewQueryBytes {
-		return nil, badParam(errors.New("搜索内容过长"))
+		return nil, badParam(msg.New("The search text is too long"))
 	}
 	if filter.UpdatedFrom < 0 || filter.UpdatedBefore < 0 || (filter.UpdatedBefore > 0 && filter.UpdatedBefore <= filter.UpdatedFrom) {
-		return nil, badParam(errors.New("时间范围无效"))
+		return nil, badParam(msg.New("Invalid time range"))
 	}
 	queries := s.q
 	conversation := queries.ConversationRow

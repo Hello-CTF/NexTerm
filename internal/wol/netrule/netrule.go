@@ -4,6 +4,7 @@ package netrule
 
 import (
 	"bytes"
+	"github.com/Hello-CTF/NexTerm/internal/msg"
 	"net/netip"
 )
 
@@ -25,24 +26,24 @@ var (
 // Only IPv4 literals are accepted at all.
 func Denied(addr netip.Addr) string {
 	if !addr.Is4() {
-		return "只支持 IPv4 地址"
+		return msg.T("Only IPv4 addresses are supported")
 	}
 	if addr == limitedBroadcast {
 		return ""
 	}
 	switch {
 	case thisNetwork.Contains(addr):
-		return "不能是 0.0.0.0/8 地址"
+		return msg.T("Cannot be a 0.0.0.0/8 address")
 	case loopback.Contains(addr):
-		return "不能是回环地址"
+		return msg.T("Cannot be a loopback address")
 	case linkLocal.Contains(addr):
-		return "不能是链路本地地址"
+		return msg.T("Cannot be a link-local address")
 	case multicast.Contains(addr):
-		return "不能是组播地址"
+		return msg.T("Cannot be a multicast address")
 	case sharedAddress.Contains(addr):
-		return "不能是 100.64.0.0/10 共享地址"
+		return msg.T("Cannot be a 100.64.0.0/10 shared address")
 	case reserved.Contains(addr):
-		return "不能是 240.0.0.0/4 保留地址"
+		return msg.T("Cannot be a 240.0.0.0/4 reserved address")
 	}
 	return ""
 }

@@ -4,10 +4,10 @@ import (
 	"context"
 	"encoding/base64"
 	"encoding/json"
-	"errors"
 	"regexp"
 	"strings"
 
+	"github.com/Hello-CTF/NexTerm/internal/msg"
 	"github.com/Hello-CTF/NexTerm/internal/terminal"
 )
 
@@ -64,7 +64,7 @@ func (r *Registry) outputSince(ctx context.Context, tabID string, seq uint64, ma
 	if terminal, ok := r.deps.Terminal.(OutputSinceTerminal); ok {
 		return terminal.OutputSince(ctx, tabID, seq, maxBytes)
 	}
-	return nil, 0, 0, errors.New("该终端不支持锚定输出读取")
+	return nil, 0, 0, msg.New("This terminal does not support anchored output reads")
 }
 
 // historyScanBytes bounds the raw window replayed for a deep-history read.
@@ -121,14 +121,14 @@ func encodeScreenCursor(cursor screenCursor) string {
 func decodeScreenCursor(value string) (screenCursor, error) {
 	decoded, err := base64.RawURLEncoding.DecodeString(value)
 	if err != nil {
-		return screenCursor{}, invalid("游标无法解码")
+		return screenCursor{}, invalid("%s", msg.T("The cursor cannot be decoded"))
 	}
 	var cursor screenCursor
 	if err := json.Unmarshal(decoded, &cursor); err != nil {
-		return screenCursor{}, invalid("游标无法解析")
+		return screenCursor{}, invalid("%s", msg.T("The cursor cannot be parsed"))
 	}
 	if cursor.Version != 1 || cursor.Kind != "raw" {
-		return screenCursor{}, invalid("游标版本或类型不受支持")
+		return screenCursor{}, invalid("%s", msg.T("The cursor version or type is not supported"))
 	}
 	return cursor, nil
 }
@@ -140,7 +140,7 @@ func decodeScreenCursor(value string) (screenCursor, error) {
 // acknowledge deliberate control bytes explicitly.
 func validatePasteText(text string, allowControl bool) error {
 	if strings.ContainsRune(text, '\r') {
-		return invalid("paste 内容包含回车符（\\r）；请移除并使用 enter=true 提交，避免粘贴内容提前执行")
+		return invalid("%s", msg.T("The paste content contains a carriage return (\\r); remove it and submit with enter=true to avoid the pasted content running early"))
 	}
 	if !allowControl {
 		for _, r := range text {
@@ -148,7 +148,7 @@ func validatePasteText(text string, allowControl bool) error {
 				continue
 			}
 			if r < 0x20 || r == 0x7f {
-				return invalid("paste 内容包含控制字符（U+%04X）；确认需要原样发送时请设置 allow_control=true", r)
+				return invalid(msg.T("The paste content contains a control character (U+%04X); set allow_control=true if you confirm it must be sent as is"), r)
 			}
 		}
 	}
@@ -161,7 +161,7 @@ var keyTagPattern = regexp.MustCompile(`<[a-zA-Z][a-zA-Z0-9+_-]{0,15}>`)
 // text verbatim, so "<enter>" would arrive as those literal characters.
 func pasteLiteralNote(text string) string {
 	if keyTagPattern.MatchString(text) {
-		return "；paste 内容按字面发送，<...> 不会被解析为按键"
+		return msg.T("; the paste content is sent literally, and <...> is not parsed as keys")
 	}
 	return ""
 }

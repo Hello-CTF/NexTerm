@@ -22,6 +22,7 @@ import (
 	"time"
 
 	"github.com/Hello-CTF/NexTerm/internal/idleread"
+	"github.com/Hello-CTF/NexTerm/internal/msg"
 	"github.com/Hello-CTF/NexTerm/internal/netproxy"
 	"github.com/Hello-CTF/NexTerm/internal/platform/psquote"
 	"github.com/Hello-CTF/NexTerm/internal/releasesig"
@@ -174,11 +175,11 @@ func (u *Upgrader) trustedKey() (releasesig.PublicKey, error) {
 		encoded = releasesig.EmbeddedPublicKey
 	}
 	if encoded == "" {
-		return releasesig.PublicKey{}, fmt.Errorf("%w: 此构建未内置发布签名公钥（开发构建），已拒绝自升级；请用 install-device.sh 或官方发行版重新安装", errUpgradeRefused)
+		return releasesig.PublicKey{}, msg.Errorf("%w: this build does not embed a release signing public key (development build); self-upgrade refused. Reinstall with install-device.sh or an official release", errUpgradeRefused)
 	}
 	key, err := releasesig.ParsePublicKey(encoded)
 	if err != nil {
-		return releasesig.PublicKey{}, fmt.Errorf("%w: 受信发布签名公钥无效: %v", errUpgradeRefused, err)
+		return releasesig.PublicKey{}, msg.Errorf("%w: trusted release signing public key is invalid: %v", errUpgradeRefused, err)
 	}
 	return key, nil
 }
@@ -193,13 +194,13 @@ func (u *Upgrader) verifiedChecksums(ctx context.Context, tag, targetVersion str
 	signature, err := u.fetch(ctx, tag+"/"+checksumsFileName+checksumSignatureSuffix, maxChecksumSignatureBytes)
 	var statusErr *downloadStatusError
 	if errors.As(err, &statusErr) && statusErr.status == http.StatusNotFound {
-		return nil, fmt.Errorf("%w: release 缺少 %s%s: %v", errUpgradeRefused, checksumsFileName, checksumSignatureSuffix, err)
+		return nil, msg.Errorf("%w: release is missing %s%s: %v", errUpgradeRefused, checksumsFileName, checksumSignatureSuffix, err)
 	}
 	if err != nil {
 		return nil, err
 	}
 	if err := releasesig.Verify(sums, signature, key, releasesig.ChecksumsTrustedComment(targetVersion)); err != nil {
-		return nil, fmt.Errorf("%w: %s 的 minisign 验证失败: %v", errUpgradeRefused, checksumsFileName, err)
+		return nil, msg.Errorf("%w: minisign verification of %s failed: %v", errUpgradeRefused, checksumsFileName, err)
 	}
 	return sums, nil
 }
@@ -222,10 +223,10 @@ func (u *Upgrader) attempt(ctx context.Context, targetVersion string) error {
 	defer func() { _ = os.RemoveAll(stageDir) }()
 	expected := parseSHA256SUMS(sumsContent)[asset]
 	if len(expected) != sha256.Size*2 {
-		return fmt.Errorf("%s 中没有 %s 的合法校验和条目, 拒绝升级", checksumsFileName, asset)
+		return msg.Errorf("%s has no valid checksum entry for %s; upgrade refused", checksumsFileName, asset)
 	}
 	if _, err := hex.DecodeString(expected); err != nil {
-		return fmt.Errorf("%s 中 %s 的校验和不是合法 sha256, 拒绝升级", checksumsFileName, asset)
+		return msg.Errorf("The checksum for %s in %s is not a valid sha256; upgrade refused", checksumsFileName, asset)
 	}
 	archivePath := filepath.Join(stageDir, asset)
 	if err := u.download(ctx, tag+"/"+asset, archivePath); err != nil {
@@ -236,7 +237,7 @@ func (u *Upgrader) attempt(ctx context.Context, targetVersion string) error {
 		return err
 	}
 	if actual != expected {
-		return fmt.Errorf("SHA-256 校验失败 (%s): 期望 %s, 实际 %s, 拒绝升级", asset, expected, actual)
+		return msg.Errorf("SHA-256 verification failed (%s): expected %s, got %s; upgrade refused", asset, expected, actual)
 	}
 	target := u.Executable
 	staged := filepath.Join(filepath.Dir(target), "."+filepath.Base(target)+".nexterm-new")

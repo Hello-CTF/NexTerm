@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/Hello-CTF/NexTerm/internal/ipc"
+	"github.com/Hello-CTF/NexTerm/internal/msg"
 	"github.com/Hello-CTF/NexTerm/internal/store"
 	"gorm.io/gorm"
 )
@@ -83,7 +84,7 @@ func (report *SyncReport) flushClockSkewWarning() {
 	if report.futureSkipped == 0 {
 		return
 	}
-	report.warnf("有 %d 项来自其他设备的更改，其时间比当前时间快超过 24 小时，已跳过。请校准相关设备的时间。", report.futureSkipped)
+	report.warnf(msg.T("%d changes from other devices were skipped because their time is more than 24 hours ahead of the current time. Correct the clock on the devices involved."), report.futureSkipped)
 	report.futureSkipped = 0
 }
 
@@ -139,14 +140,14 @@ func (e *Engine) collectCredentialObjects(ctx context.Context, c *localCollectio
 		// Credentials are not synced this round while the vault is locked/uninitialized (same deferred semantics as keyed AI profiles); other objects are collected as usual.
 		// Credentials stay out of objects, so no reconciliation state is written; the next round after unlock pushes them automatically.
 		if err := e.requireVault(ctx); err != nil {
-			c.report.warnf("%d 条凭据因凭据库未解锁而跳过本次同步，其余条目正常同步：%v", len(credentials), err)
+			c.report.warnf(msg.T("%d credentials were skipped in this sync because the credential vault is locked; the remaining entries synced normally: %v"), len(credentials), err)
 			credentials = nil
 		}
 	}
 	for _, row := range credentials {
 		secret, err := e.vault.DecryptCredentialString(ctx, row)
 		if err != nil {
-			c.report.warnf("凭据 %s 解密失败，本次不同步：%v", row.ID, err)
+			c.report.warnf(msg.T("Failed to decrypt credential %s; not synced this time: %v"), row.ID, err)
 			continue
 		}
 		payload, err := marshalObject(credentialObject{
@@ -207,7 +208,7 @@ func (e *Engine) collectTranscriptObjects(ctx context.Context, c *localCollectio
 	for _, transcript := range transcripts {
 		payload, err := e.transcriptPayload(ctx, transcript)
 		if err != nil {
-			c.report.warnf("会话记录 %s 打包失败，本次不同步：%v", transcript.ID, err)
+			c.report.warnf(msg.T("Failed to package session recording %s; not synced this time: %v"), transcript.ID, err)
 			continue
 		}
 		c.objects[transcript.ID] = localObject{KindTranscript, payload}
@@ -239,13 +240,13 @@ func (e *Engine) collectAIProfileObjects(ctx context.Context, c *localCollection
 		if !errors.Is(err, errAIProfilesCorrupt) {
 			return err
 		}
-		c.report.warnf("AI 模型档案数据损坏，本次不同步：%v", err)
+		c.report.warnf(msg.T("AI model profile data is corrupted; not synced this time: %v"), err)
 		return nil
 	}
 	for _, record := range profileState.Profiles {
 		key, err := e.revealAIProfileKey(ctx, record.APIKey)
 		if err != nil {
-			c.report.warnf("AI 模型档案 %s 解密失败，本次不同步：%v", record.ID, err)
+			c.report.warnf(msg.T("Failed to decrypt AI model profile %s; not synced this time: %v"), record.ID, err)
 			continue
 		}
 		record.APIKey = key
@@ -414,7 +415,7 @@ func (e *Engine) applyRemoteObject(ctx context.Context, userID string, object Wi
 	}
 	if err != nil {
 		report.DecryptFailed++
-		report.warnf("对象 %s 解密失败（密钥不匹配或数据损坏），已隔离", object.ID)
+		report.warnf(msg.T("Failed to decrypt object %s (key mismatch or corrupted data); quarantined"), object.ID)
 		return e.quarantineObject(ctx, userID, object.ID, hashBlob(object.Blob))
 	}
 	if !optIn.allowsRemote(kind, plaintext) {
@@ -427,7 +428,7 @@ func (e *Engine) applyRemoteObject(ctx context.Context, userID string, object Wi
 		if err := e.requireVault(ctx); err != nil {
 			report.PullSkipped++
 			report.leftPending = true
-			report.warnf("凭据 %s 暂缓应用：凭据库未解锁，解锁后下一轮同步自动重试", object.ID)
+			report.warnf(msg.T("Applying credential %s is deferred: the credential vault is locked, and the next sync round will retry automatically after you unlock it"), object.ID)
 			return nil
 		}
 	}
@@ -439,7 +440,7 @@ func (e *Engine) applyRemoteObject(ctx context.Context, userID string, object Wi
 				report.PullSkipped++
 				// Also keeps this round from pushing the local copy of the same profile back over the pending remote one.
 				report.markUnresolvedRef(object.ID)
-				report.warnf("AI 模型档案 %s 暂缓应用：凭据库未解锁，解锁后下一轮同步自动重试", object.ID)
+				report.warnf(msg.T("AI model profile %s deferred: the credential vault is locked; it is retried automatically in the next sync after unlocking"), object.ID)
 				return nil
 			}
 		}
@@ -475,17 +476,17 @@ func (e *Engine) quarantineObject(ctx context.Context, userID, objectID string, 
 func (e *Engine) applyGroupObject(ctx context.Context, plaintext []byte, report *SyncReport) (bool, bool) {
 	var payload groupObject
 	if err := unmarshalObject(plaintext, &payload); err != nil {
-		report.warnf("分组数据已损坏：%v", err)
+		report.warnf(msg.T("Group data is corrupted: %v"), err)
 		return false, false
 	}
 	local, err := e.store.GroupGet(ctx, payload.ID)
 	exists := err == nil
 	if err != nil && !isNotFound(err) {
-		report.warnf("无法检查分组 %s: %v", payload.ID, err)
+		report.warnf(msg.T("Unable to check group %s: %v"), payload.ID, err)
 		return false, false
 	}
 	if tombstone, found, err := e.syncTombstoneGet(ctx, payload.ID); err != nil {
-		report.warnf("无法检查分组 %s 的删除标记：%v", payload.ID, err)
+		report.warnf(msg.T("Unable to check the deletion marker for group %s: %v"), payload.ID, err)
 		return false, false
 	} else if found && tombstone.DeletedAt >= payload.UpdatedAt {
 		return false, false
@@ -500,17 +501,17 @@ func (e *Engine) applyGroupObject(ctx context.Context, plaintext []byte, report 
 			parentID = nil
 			deleted, found, tombstoneErr := e.syncTombstoneGet(ctx, *payload.ParentID)
 			if tombstoneErr != nil {
-				report.warnf("无法检查分组 %s 的父级删除标记: %v", payload.ID, tombstoneErr)
+				report.warnf(msg.T("Unable to check the parent deletion marker of group %s: %v"), payload.ID, tombstoneErr)
 				return false, false
 			}
 			unresolvedParent = !found || deleted.Kind != KindGroup || deleted.DeletedAt < payload.UpdatedAt
 			if unresolvedParent {
-				report.warnf("分组 %s 的父级 %s 尚未同步，暂时按顶级分组导入，父级到达后自动恢复", payload.ID, *payload.ParentID)
+				report.warnf(msg.T("The parent %s of group %s has not been synced yet; imported as a top-level group for now and restored automatically once the parent arrives"), payload.ID, *payload.ParentID)
 			} else {
-				report.warnf("分组 %s 的父级 %s 已删除，按顶级分组导入", payload.ID, *payload.ParentID)
+				report.warnf(msg.T("The parent %s of group %s has been deleted; imported as a top-level group"), payload.ID, *payload.ParentID)
 			}
 		} else if err != nil {
-			report.warnf("无法检查分组 %s 的父级: %v", payload.ID, err)
+			report.warnf(msg.T("Unable to check the parent of group %s: %v"), payload.ID, err)
 			return false, false
 		}
 	}
@@ -519,16 +520,16 @@ func (e *Engine) applyGroupObject(ctx context.Context, plaintext []byte, report 
 	if payload.DefaultCredID != nil {
 		if _, err := e.store.CredentialGetRow(ctx, *payload.DefaultCredID); isNotFound(err) {
 			unresolvedCred = true
-			report.warnf("分组 %s 的默认凭据 %s 尚未同步到本机，已暂时清除该引用，凭据同步后自动恢复", payload.ID, *payload.DefaultCredID)
+			report.warnf(msg.T("The default credential %s of group %s has not been synced to this machine yet; the reference was cleared temporarily and will be restored automatically after the credential syncs"), payload.ID, *payload.DefaultCredID)
 		} else if err != nil {
-			report.warnf("无法检查分组 %s 的默认凭据: %v", payload.ID, err)
+			report.warnf(msg.T("Unable to check the default credential of group %s: %v"), payload.ID, err)
 			return false, false
 		}
 	}
 	if exists {
 		localPayload, err := marshalObject(groupObjectFromRow(local))
 		if err != nil {
-			report.warnf("分组 %s 本机数据编码失败：%v", payload.ID, err)
+			report.warnf(msg.T("Failed to encode local data for group %s: %v"), payload.ID, err)
 			return false, false
 		}
 		if bytes.Equal(plaintext, localPayload) {
@@ -564,7 +565,7 @@ func (e *Engine) applyGroupObject(ctx context.Context, plaintext []byte, report 
 				}
 				degradedPayload, err := marshalObject(degraded)
 				if err != nil {
-					report.warnf("分组 %s 的兼容格式编码失败：%v", payload.ID, err)
+					report.warnf(msg.T("Failed to encode the compatibility format of group %s: %v"), payload.ID, err)
 					return false, false
 				}
 				if bytes.Equal(degradedPayload, localPayload) {
@@ -582,15 +583,15 @@ func (e *Engine) applyGroupObject(ctx context.Context, plaintext []byte, report 
 	if parentID != nil {
 		parents, err := e.groupParents(ctx)
 		if err != nil {
-			report.warnf("无法读取本机分组拓扑: %v", err)
+			report.warnf(msg.T("Unable to read the local group topology: %v"), err)
 			return false, false
 		}
 		switch mergedGroupTopology(payload.ID, parentID, parents) {
 		case groupTopologyCycle:
-			report.warnf("分组 %s 的父级会在合并后形成循环，已按顶级分组导入", payload.ID)
+			report.warnf(msg.T("The parent of group %s would form a cycle after merging; imported as a top-level group"), payload.ID)
 			parentID = nil
 		case groupTopologyTooDeep:
-			report.warnf("分组 %s 合并后的祖先链超过 64 层，已按顶级分组导入", payload.ID)
+			report.warnf(msg.T("The merged ancestor chain of group %s exceeds 64 levels; imported as a top-level group"), payload.ID)
 			parentID = nil
 		}
 	}
@@ -599,7 +600,7 @@ func (e *Engine) applyGroupObject(ctx context.Context, plaintext []byte, report 
 		snapshot = &local
 	}
 	if err := e.groupUpsert(ctx, payload, parentID, snapshot); err != nil {
-		report.warnf("分组 %s 应用失败: %v", payload.ID, err)
+		report.warnf(msg.T("Failed to apply group %s: %v"), payload.ID, err)
 		return false, false
 	}
 	if unresolvedParent || unresolvedCred {
@@ -626,7 +627,7 @@ func (e *Engine) groupUpsert(ctx context.Context, payload groupObject, parentID 
 		return err
 	}
 	if strings.TrimSpace(payload.Name) == "" {
-		return ipc.NewError(ipc.CodeBadParam, "分组名称不能为空")
+		return ipc.NewError(ipc.CodeBadParam, msg.T("The group name cannot be empty"))
 	}
 	return e.store.GORM().WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		return e.groupUpsertTxBound(ctx, tx, payload, parentID, snapshot)
@@ -654,7 +655,7 @@ func (e *Engine) groupUpsertTxBound(ctx context.Context, tx *gorm.DB, payload gr
 		Where(tombstone.ID.Eq(payload.ID)).
 		Where(ownerConditions(ctx, tombstone.TableName())...).
 		Delete(); err != nil {
-		return ipc.WrapError(ipc.CodeDB, "数据库错误: "+err.Error(), err)
+		return ipc.WrapError(ipc.CodeDB, msg.T("Database error: ")+err.Error(), err)
 	}
 	return nil
 }
@@ -689,17 +690,17 @@ func (e *Engine) groupParents(ctx context.Context) (map[string]*string, error) {
 func (e *Engine) applyAssetObject(ctx context.Context, plaintext []byte, report *SyncReport) (bool, bool) {
 	var payload assetObject
 	if err := unmarshalObject(plaintext, &payload); err != nil {
-		report.warnf("资产数据已损坏：%v", err)
+		report.warnf(msg.T("The asset data is corrupted: %v"), err)
 		return false, false
 	}
 	if payload.ID == store.BuiltinLocalAssetID {
-		report.warnf("内置\"当前设备\"不接受同步覆盖")
+		report.warnf("%s", msg.T("The built-in \"This device\" does not accept sync overwrites"))
 		return false, false
 	}
 	local, err := e.store.AssetGet(ctx, payload.ID)
 	exists := err == nil
 	if err != nil && !isNotFound(err) {
-		report.warnf("无法检查资产 %s: %v", payload.ID, err)
+		report.warnf(msg.T("Unable to check asset %s: %v"), payload.ID, err)
 		return false, false
 	}
 	if exists {
@@ -714,7 +715,7 @@ func (e *Engine) applyAssetObject(ctx context.Context, plaintext []byte, report 
 			UpdatedAt: local.UpdatedAt, DeletedAt: local.DeletedAt,
 		})
 		if err != nil {
-			report.warnf("资产 %s 本机数据编码失败：%v", payload.ID, err)
+			report.warnf(msg.T("Failed to encode the local data of asset %s: %v"), payload.ID, err)
 			return false, false
 		}
 		if bytes.Equal(plaintext, localPayload) {
@@ -726,7 +727,7 @@ func (e *Engine) applyAssetObject(ctx context.Context, plaintext []byte, report 
 		degraded.CredID = nil
 		degradedPayload, err := marshalObject(degraded)
 		if err != nil {
-			report.warnf("资产 %s 的兼容格式编码失败：%v", payload.ID, err)
+			report.warnf(msg.T("Failed to encode the compatibility format of asset %s: %v"), payload.ID, err)
 			return false, false
 		}
 		if bytes.Equal(degradedPayload, localPayload) {
@@ -734,7 +735,7 @@ func (e *Engine) applyAssetObject(ctx context.Context, plaintext []byte, report 
 				report.markUnresolvedRef(payload.ID)
 				return false, false
 			} else if err != nil {
-				report.warnf("无法检查资产 %s 的凭据: %v", payload.ID, err)
+				report.warnf(msg.T("Unable to check the credential of asset %s: %v"), payload.ID, err)
 				return false, false
 			}
 		} else if !remoteWins(objectRevision(payload.UpdatedAt, payload.DeletedAt), objectRevision(local.UpdatedAt, local.DeletedAt), plaintext, localPayload) {
@@ -752,10 +753,10 @@ func (e *Engine) applyAssetObject(ctx context.Context, plaintext []byte, report 
 		if *row.GroupID == "" {
 			row.GroupID = nil
 		} else if _, err := e.store.GroupGet(ctx, *row.GroupID); isNotFound(err) {
-			report.warnf("资产 %s 引用的分组 %s 不存在，已清除该引用", payload.ID, *row.GroupID)
+			report.warnf(msg.T("Asset %s references group %s, which does not exist, so the reference was cleared"), payload.ID, *row.GroupID)
 			row.GroupID = nil
 		} else if err != nil {
-			report.warnf("无法检查资产 %s 的分组: %v", payload.ID, err)
+			report.warnf(msg.T("Unable to check the group of asset %s: %v"), payload.ID, err)
 			return false, false
 		}
 	}
@@ -765,11 +766,11 @@ func (e *Engine) applyAssetObject(ctx context.Context, plaintext []byte, report 
 		} else if _, err := e.store.CredentialGetRow(ctx, *row.CredID); isNotFound(err) {
 			// cred_id has an FK constraint (OnDelete:SET NULL); a dangling reference cannot be written to the database and can only be cleared by degradation;
 			// after marking the unresolved reference the engine does not reconcile, and the next round's re-pull restores the reference automatically via the degraded-form check once the credential arrives.
-			report.warnf("资产 %s 引用的凭据 %s 尚未同步到本机，已暂时清除该引用，凭据同步后自动恢复", payload.ID, *row.CredID)
+			report.warnf(msg.T("Asset %s references credential %s, which has not been synced to this device yet. The reference was cleared for now and will be restored after the credential syncs."), payload.ID, *row.CredID)
 			row.CredID = nil
 			report.markUnresolvedRef(payload.ID)
 		} else if err != nil {
-			report.warnf("无法检查资产 %s 的凭据: %v", payload.ID, err)
+			report.warnf(msg.T("Unable to check the credential of asset %s: %v"), payload.ID, err)
 			return false, false
 		}
 	}
@@ -783,10 +784,10 @@ func (e *Engine) applyAssetObject(ctx context.Context, plaintext []byte, report 
 	}
 	if _, err := e.store.AssetUpsertGuarded(ctx, row, base); err != nil {
 		if errors.Is(err, store.ErrWriteConflict) {
-			report.warnf("资产 %s 在本机已被更新，本次未覆盖，将在下一轮同步重新合并", payload.ID)
+			report.warnf(msg.T("Asset %s was updated on this device and was not overwritten this time. It will be merged again in the next sync round."), payload.ID)
 			return false, false
 		}
-		report.warnf("资产 %s 应用失败: %v", payload.ID, err)
+		report.warnf(msg.T("Failed to apply asset %s: %v"), payload.ID, err)
 		return false, false
 	}
 	if warning := store.ServerSSHAssetWarning(ctx, row); warning != "" {
@@ -798,36 +799,36 @@ func (e *Engine) applyAssetObject(ctx context.Context, plaintext []byte, report 
 func (e *Engine) applyCredentialObject(ctx context.Context, plaintext []byte, report *SyncReport) (bool, bool) {
 	var payload credentialObject
 	if err := unmarshalObject(plaintext, &payload); err != nil {
-		report.warnf("凭据数据已损坏：%v", err)
+		report.warnf(msg.T("Credential data is corrupted: %v"), err)
 		return false, false
 	}
 	if err := e.requireVault(ctx); err != nil {
-		report.warnf("凭据 %s 需要解锁凭据库才能应用: %v", payload.ID, err)
+		report.warnf(msg.T("Credential %s requires the credential vault to be unlocked before it can be applied: %v"), payload.ID, err)
 		return false, false
 	}
 	local, err := e.store.CredentialGetRow(ctx, payload.ID)
 	exists := err == nil
 	if err != nil && !isNotFound(err) {
-		report.warnf("无法检查凭据 %s: %v", payload.ID, err)
+		report.warnf(msg.T("Unable to check credential %s: %v"), payload.ID, err)
 		return false, false
 	}
 	if tombstone, err := e.store.CredentialTombstoneGet(ctx, payload.ID); err == nil && tombstone.DeletedAt >= payload.UpdatedAt {
 		return false, false
 	} else if err != nil && !isNotFound(err) {
-		report.warnf("无法检查凭据 %s 的删除标记：%v", payload.ID, err)
+		report.warnf(msg.T("Unable to check the deletion marker for credential %s: %v"), payload.ID, err)
 		return false, false
 	}
 	if exists {
 		secret, err := e.vault.DecryptCredentialString(ctx, local)
 		if err != nil {
-			report.warnf("凭据 %s 本地解密失败: %v", payload.ID, err)
+			report.warnf(msg.T("Failed to decrypt credential %s locally: %v"), payload.ID, err)
 			return false, false
 		}
 		localPayload, err := marshalObject(credentialObject{
 			ID: local.ID, Name: local.Name, Kind: local.Kind, Secret: secret, UpdatedAt: local.UpdatedAt,
 		})
 		if err != nil {
-			report.warnf("凭据 %s 本机数据编码失败：%v", payload.ID, err)
+			report.warnf(msg.T("Failed to encode local data for credential %s: %v"), payload.ID, err)
 			return false, false
 		}
 		if bytes.Equal(plaintext, localPayload) {
@@ -839,7 +840,7 @@ func (e *Engine) applyCredentialObject(ctx context.Context, plaintext []byte, re
 	}
 	nonce, blob, err := e.vault.EncryptCredential(ctx, payload.Secret)
 	if err != nil {
-		report.warnf("凭据 %s 重加密失败: %v", payload.ID, err)
+		report.warnf(msg.T("Failed to re-encrypt credential %s: %v"), payload.ID, err)
 		return false, false
 	}
 	var snapshot *store.CredentialRow
@@ -847,7 +848,7 @@ func (e *Engine) applyCredentialObject(ctx context.Context, plaintext []byte, re
 		snapshot = &local
 	}
 	if err := e.credentialUpsert(ctx, payload, nonce, blob, snapshot); err != nil {
-		report.warnf("凭据 %s 应用失败: %v", payload.ID, err)
+		report.warnf(msg.T("Failed to apply credential %s: %v"), payload.ID, err)
 		return false, false
 	}
 	return true, false
@@ -891,7 +892,7 @@ func (e *Engine) credentialUpsertTxBound(ctx context.Context, tx *gorm.DB, paylo
 		Where(tombstone.ID.Eq(payload.ID)).
 		Where(ownerConditions(ctx, tombstone.TableName())...).
 		Delete(); err != nil {
-		return false, ipc.WrapError(ipc.CodeDB, "数据库错误: "+err.Error(), err)
+		return false, ipc.WrapError(ipc.CodeDB, msg.T("Database error: ")+err.Error(), err)
 	}
 	return landed, nil
 }
@@ -918,18 +919,18 @@ func snippetRowFromObject(payload snippetObject) store.SnippetRow {
 func (e *Engine) applySnippetObject(ctx context.Context, plaintext []byte, report *SyncReport) (bool, bool) {
 	var payload snippetObject
 	if err := unmarshalObject(plaintext, &payload); err != nil {
-		report.warnf("片段数据已损坏：%v", err)
+		report.warnf(msg.T("The snippet data is corrupted: %v"), err)
 		return false, false
 	}
 	row := snippetRowFromObject(payload)
 	local, err := e.store.SnippetGet(ctx, payload.ID)
 	exists := err == nil
 	if err != nil && !isNotFound(err) {
-		report.warnf("无法检查片段 %s: %v", payload.ID, err)
+		report.warnf(msg.T("Unable to check snippet %s: %v"), payload.ID, err)
 		return false, false
 	}
 	if tombstone, found, err := e.syncTombstoneGet(ctx, payload.ID); err != nil {
-		report.warnf("无法检查片段 %s 的删除标记：%v", payload.ID, err)
+		report.warnf(msg.T("Unable to check the deletion marker for snippet %s: %v"), payload.ID, err)
 		return false, false
 	} else if found && tombstone.DeletedAt >= payload.UpdatedAt {
 		return false, false
@@ -937,7 +938,7 @@ func (e *Engine) applySnippetObject(ctx context.Context, plaintext []byte, repor
 	if exists {
 		localPayload, err := marshalObject(snippetObjectFromRow(local))
 		if err != nil {
-			report.warnf("片段 %s 本机数据编码失败：%v", payload.ID, err)
+			report.warnf(msg.T("Failed to encode the local data of snippet %s: %v"), payload.ID, err)
 			return false, false
 		}
 		if bytes.Equal(plaintext, localPayload) {
@@ -951,10 +952,10 @@ func (e *Engine) applySnippetObject(ctx context.Context, plaintext []byte, repor
 		if *row.GroupID == "" {
 			row.GroupID = nil
 		} else if _, err := e.store.GroupGet(ctx, *row.GroupID); isNotFound(err) {
-			report.warnf("片段 %s 引用的分组 %s 不存在，已清除该引用", payload.ID, *row.GroupID)
+			report.warnf(msg.T("Group %s referenced by snippet %s does not exist, so the reference was cleared"), payload.ID, *row.GroupID)
 			row.GroupID = nil
 		} else if err != nil {
-			report.warnf("无法检查片段 %s 的分组: %v", payload.ID, err)
+			report.warnf(msg.T("Unable to check the group of snippet %s: %v"), payload.ID, err)
 			return false, false
 		}
 	}
@@ -964,7 +965,7 @@ func (e *Engine) applySnippetObject(ctx context.Context, plaintext []byte, repor
 		row.Description, row.Steps = keptSnippetSteps(local, row.Body)
 	}
 	if err := e.snippetUpsert(ctx, row, snapshot); err != nil {
-		report.warnf("片段 %s 应用失败: %v", payload.ID, err)
+		report.warnf(msg.T("Failed to apply snippet %s: %v"), payload.ID, err)
 		return false, false
 	}
 	return true, false
@@ -973,12 +974,12 @@ func (e *Engine) applySnippetObject(ctx context.Context, plaintext []byte, repor
 func (e *Engine) applyTombstoneObject(ctx context.Context, objectID string, plaintext []byte, report *SyncReport, userID string) (bool, bool) {
 	var payload tombstoneObject
 	if err := unmarshalObject(plaintext, &payload); err != nil {
-		report.warnf("删除标记数据已损坏：%v", err)
+		report.warnf(msg.T("Deletion marker data is corrupted: %v"), err)
 		return false, false
 	}
 	target, ok := lookupKind(payload.TargetKind)
 	if !ok || target.applyTombstone == nil {
-		report.warnf("删除标记对象目标种类 %s 不受支持", payload.TargetKind)
+		report.warnf(msg.T("The target kind %s of the deletion marker object is not supported"), payload.TargetKind)
 		return false, false
 	}
 	applied, identical := target.applyTombstone(e, ctx, objectID, payload, report, userID)
@@ -992,7 +993,7 @@ func (e *Engine) applyGroupTombstone(ctx context.Context, objectID string, delet
 	local, err := e.store.GroupGet(ctx, objectID)
 	exists := err == nil
 	if err != nil && !isNotFound(err) {
-		report.warnf("无法检查分组 %s: %v", objectID, err)
+		report.warnf(msg.T("Unable to check group %s: %v"), objectID, err)
 		return false, false
 	}
 	if exists && local.UpdatedAt > deletedAt {
@@ -1000,11 +1001,11 @@ func (e *Engine) applyGroupTombstone(ctx context.Context, objectID string, delet
 	}
 	if exists {
 		if err := e.store.GroupDeleteAt(ctx, objectID, deletedAt); err != nil {
-			report.warnf("应用分组 %s 的删除标记失败：%v", objectID, err)
+			report.warnf(msg.T("Failed to apply the deletion marker for group %s: %v"), objectID, err)
 			return false, false
 		}
 	} else if err := e.syncTombstonePut(ctx, objectID, KindGroup, deletedAt); err != nil {
-		report.warnf("分组 %s 的删除标记记录失败：%v", objectID, err)
+		report.warnf(msg.T("Failed to record the deletion marker for group %s: %v"), objectID, err)
 		return false, false
 	}
 	return true, false
@@ -1014,19 +1015,19 @@ func (e *Engine) applySnippetTombstone(ctx context.Context, objectID string, del
 	local, err := e.store.SnippetGet(ctx, objectID)
 	exists := err == nil
 	if err != nil && !isNotFound(err) {
-		report.warnf("无法检查片段 %s: %v", objectID, err)
+		report.warnf(msg.T("Unable to check snippet %s: %v"), objectID, err)
 		return false, false
 	}
 	if exists && local.UpdatedAt > deletedAt {
 		return false, false
 	}
 	if err := e.syncTombstonePut(ctx, objectID, KindSnippet, deletedAt); err != nil {
-		report.warnf("片段 %s 的删除标记记录失败：%v", objectID, err)
+		report.warnf(msg.T("Failed to record the deletion marker of snippet %s: %v"), objectID, err)
 		return false, false
 	}
 	if exists {
 		if err := e.store.SnippetDeleteSynced(ctx, objectID); err != nil {
-			report.warnf("应用片段 %s 的删除标记失败：%v", objectID, err)
+			report.warnf(msg.T("Failed to apply the deletion marker for snippet %s: %v"), objectID, err)
 			return false, false
 		}
 	}
@@ -1037,7 +1038,7 @@ func (e *Engine) applyCredentialTombstone(ctx context.Context, objectID string, 
 	local, err := e.store.CredentialGetRow(ctx, objectID)
 	exists := err == nil
 	if err != nil && !isNotFound(err) {
-		report.warnf("无法检查凭据 %s: %v", objectID, err)
+		report.warnf(msg.T("Unable to check credential %s: %v"), objectID, err)
 		return false, false
 	}
 	if exists && local.UpdatedAt > deletedAt {
@@ -1045,12 +1046,12 @@ func (e *Engine) applyCredentialTombstone(ctx context.Context, objectID string, 
 	}
 	if exists {
 		if err := e.store.CredentialDeleteRow(ctx, objectID); err != nil {
-			report.warnf("应用凭据 %s 的删除标记失败：%v", objectID, err)
+			report.warnf(msg.T("Failed to apply the deletion marker for credential %s: %v"), objectID, err)
 			return false, false
 		}
 	}
 	if err := e.store.CredentialTombstonePut(ctx, objectID, deletedAt); err != nil {
-		report.warnf("凭据 %s 的删除标记记录失败：%v", objectID, err)
+		report.warnf(msg.T("Failed to record the deletion marker for credential %s: %v"), objectID, err)
 		return false, false
 	}
 	return true, false
@@ -1060,7 +1061,7 @@ func (e *Engine) applyTranscriptTombstone(ctx context.Context, objectID string, 
 	local, err := e.store.TranscriptGet(ctx, objectID)
 	exists := err == nil
 	if err != nil && !isNotFound(err) {
-		report.warnf("无法检查会话记录 %s: %v", objectID, err)
+		report.warnf(msg.T("Unable to check session recording %s: %v"), objectID, err)
 		return false, false
 	}
 	if exists && !local.SyncOptIn {
@@ -1070,17 +1071,17 @@ func (e *Engine) applyTranscriptTombstone(ctx context.Context, objectID string, 
 	if exists && local.Starred {
 		// Another device deleted its copy (often by its own cleanup); the star keeps this one, now as a local-only record.
 		if err := e.store.TranscriptKeepLocal(ctx, objectID); err != nil {
-			report.warnf("会话记录 %s 已加星标，保留本机副本失败：%v", objectID, err)
+			report.warnf(msg.T("Session recording %s is starred, but keeping the local copy failed: %v"), objectID, err)
 			return false, false
 		}
 		if err := e.syncTombstonePut(ctx, objectID, KindTranscript, deletedAt); err != nil {
-			report.warnf("会话记录 %s 的删除标记记录失败：%v", objectID, err)
+			report.warnf(msg.T("Failed to record the deletion marker for session recording %s: %v"), objectID, err)
 			return false, false
 		}
 		return false, true
 	}
 	if err := e.syncTombstonePut(ctx, objectID, KindTranscript, deletedAt); err != nil {
-		report.warnf("会话记录 %s 的删除标记记录失败：%v", objectID, err)
+		report.warnf(msg.T("Failed to record the deletion marker for session recording %s: %v"), objectID, err)
 		return false, false
 	}
 	if exists {
@@ -1089,7 +1090,7 @@ func (e *Engine) applyTranscriptTombstone(ctx context.Context, objectID string, 
 			Where(transcript.ID.Eq(objectID)).
 			Where(ownerConditions(ctx, transcript.TableName())...).
 			Delete(); err != nil {
-			report.warnf("应用会话记录 %s 的删除标记失败：%v", objectID, err)
+			report.warnf(msg.T("Failed to apply the deletion marker for session recording %s: %v"), objectID, err)
 			return false, false
 		}
 	}
@@ -1099,15 +1100,15 @@ func (e *Engine) applyTranscriptTombstone(ctx context.Context, objectID string, 
 func (e *Engine) applyTranscriptObject(ctx context.Context, plaintext []byte, report *SyncReport) (bool, bool) {
 	var payload transcriptObject
 	if err := unmarshalObject(plaintext, &payload); err != nil {
-		report.warnf("会话记录数据已损坏：%v", err)
+		report.warnf(msg.T("Session recording data is corrupted: %v"), err)
 		return false, false
 	}
 	if payload.EndedAt <= 0 {
-		report.warnf("会话记录 %s 未结束，不同步", payload.ID)
+		report.warnf(msg.T("Session recording %s has not ended; not synced"), payload.ID)
 		return false, false
 	}
 	if _, found, err := e.syncTombstoneGet(ctx, payload.ID); err != nil {
-		report.warnf("无法检查会话记录 %s 的删除标记：%v", payload.ID, err)
+		report.warnf(msg.T("Unable to check the deletion marker for session recording %s: %v"), payload.ID, err)
 		return false, false
 	} else if found {
 		return false, false
@@ -1115,13 +1116,13 @@ func (e *Engine) applyTranscriptObject(ctx context.Context, plaintext []byte, re
 	local, err := e.store.TranscriptGet(ctx, payload.ID)
 	exists := err == nil
 	if err != nil && !isNotFound(err) {
-		report.warnf("无法检查会话记录 %s: %v", payload.ID, err)
+		report.warnf(msg.T("Unable to check session recording %s: %v"), payload.ID, err)
 		return false, false
 	}
 	if exists {
 		if local.ContentOmitted && !payload.ContentOmitted && len(payload.Content) > 0 {
 			if err := e.upgradeTranscriptContent(ctx, local.ID, payload); err != nil {
-				report.warnf("会话记录 %s 内容补全失败: %v", payload.ID, err)
+				report.warnf(msg.T("Failed to complete the content of session recording %s: %v"), payload.ID, err)
 				return false, false
 			}
 			return true, false
@@ -1141,7 +1142,7 @@ func (e *Engine) applyTranscriptObject(ctx context.Context, plaintext []byte, re
 		chunks = append(chunks, store.TranscriptChunkRow{Seq: chunk.Seq, TabID: chunk.TabID, TS: chunk.TS, Kind: chunk.Kind, Data: chunk.Data})
 	}
 	if err := e.store.TranscriptInsertSynced(ctx, row, chunks); err != nil {
-		report.warnf("会话记录 %s 应用失败: %v", payload.ID, err)
+		report.warnf(msg.T("Failed to apply session recording %s: %v"), payload.ID, err)
 		return false, false
 	}
 	return true, false
@@ -1162,18 +1163,18 @@ func chunksToRows(chunks []transcriptChunkObject) []store.TranscriptChunkRow {
 func (e *Engine) applyKnownHostObject(ctx context.Context, plaintext []byte, report *SyncReport) (bool, bool) {
 	var payload knownHostObject
 	if err := unmarshalObject(plaintext, &payload); err != nil {
-		report.warnf("已知主机数据已损坏：%v", err)
+		report.warnf(msg.T("Known hosts data is corrupted: %v"), err)
 		return false, false
 	}
 	if tombstone, found, err := e.syncTombstoneGet(ctx, payload.ID); err != nil {
-		report.warnf("无法检查已知主机 %s 的删除标记：%v", payload.ID, err)
+		report.warnf(msg.T("Unable to check the deletion marker for known host %s: %v"), payload.ID, err)
 		return false, false
 	} else if found && tombstone.DeletedAt >= payload.AddedAt {
 		return false, false
 	}
 	local, exists, err := e.knownHostByID(ctx, payload.ID)
 	if err != nil {
-		report.warnf("无法检查已知主机 %s: %v", payload.ID, err)
+		report.warnf(msg.T("Unable to check known host %s: %v"), payload.ID, err)
 		return false, false
 	}
 	if exists {
@@ -1182,7 +1183,7 @@ func (e *Engine) applyKnownHostObject(ctx context.Context, plaintext []byte, rep
 			Fingerprint: local.Fingerprint, AddedAt: local.AddedAt,
 		})
 		if err != nil {
-			report.warnf("已知主机 %s 本机数据编码失败：%v", payload.ID, err)
+			report.warnf(msg.T("Failed to encode local data for known host %s: %v"), payload.ID, err)
 			return false, false
 		}
 		if bytes.Equal(plaintext, localPayload) {
@@ -1196,7 +1197,7 @@ func (e *Engine) applyKnownHostObject(ctx context.Context, plaintext []byte, rep
 	// the loser row is deleted and tombstoned at the winner's revision, so multiple devices converge on one object per host.
 	displacedID := ""
 	if conflict, found, err := e.store.KnownHostGet(ctx, payload.Host, payload.Port, payload.KeyType); err != nil {
-		report.warnf("无法检查已知主机 %s 的主机、端口和密钥类型组合冲突：%v", payload.ID, err)
+		report.warnf(msg.T("Unable to check host, port and key type combination conflicts for known host %s: %v"), payload.ID, err)
 		return false, false
 	} else if found && conflict.ID != payload.ID {
 		conflictPayload, err := marshalObject(knownHostObject{
@@ -1204,7 +1205,7 @@ func (e *Engine) applyKnownHostObject(ctx context.Context, plaintext []byte, rep
 			Fingerprint: conflict.Fingerprint, AddedAt: conflict.AddedAt,
 		})
 		if err != nil {
-			report.warnf("已知主机 %s 冲突数据编码失败：%v", payload.ID, err)
+			report.warnf(msg.T("Failed to encode conflict data for known host %s: %v"), payload.ID, err)
 			return false, false
 		}
 		if !remoteWins(payload.AddedAt, conflict.AddedAt, plaintext, conflictPayload) {
@@ -1216,7 +1217,7 @@ func (e *Engine) applyKnownHostObject(ctx context.Context, plaintext []byte, rep
 				incarnation = &local
 			}
 			if err := e.knownHostTombstoneLoser(ctx, payload, incarnation, conflict.AddedAt); err != nil {
-				report.warnf("已知主机冲突项 %s 的删除标记记录失败：%v", payload.ID, err)
+				report.warnf(msg.T("Failed to record the deletion marker for known host conflict entry %s: %v"), payload.ID, err)
 				return false, false
 			}
 			return false, false
@@ -1228,7 +1229,7 @@ func (e *Engine) applyKnownHostObject(ctx context.Context, plaintext []byte, rep
 		snapshot = &local
 	}
 	if err := e.knownHostUpsert(ctx, payload, displacedID, snapshot); err != nil {
-		report.warnf("已知主机 %s 应用失败: %v", payload.ID, err)
+		report.warnf(msg.T("Failed to apply known host %s: %v"), payload.ID, err)
 		return false, false
 	}
 	return true, false
@@ -1241,7 +1242,7 @@ func (e *Engine) applyKnownHostObject(ctx context.Context, plaintext []byte, rep
 func (e *Engine) applyKnownHostTombstone(ctx context.Context, objectID string, payload tombstoneObject, report *SyncReport) (bool, bool) {
 	local, exists, err := e.knownHostByID(ctx, objectID)
 	if err != nil {
-		report.warnf("无法检查已知主机 %s: %v", objectID, err)
+		report.warnf(msg.T("Unable to check known host %s: %v"), objectID, err)
 		return false, false
 	}
 	if exists && local.AddedAt > payload.DeletedAt {
@@ -1251,7 +1252,7 @@ func (e *Engine) applyKnownHostTombstone(ctx context.Context, objectID string, p
 	if exists && conflict && (local.Host != payload.Host || local.Port != payload.Port || local.KeyType != payload.KeyType) {
 		newID, err := e.knownHostReincarnationID(&local)
 		if err != nil {
-			report.warnf("已知主机冲突项 %s 重新分配 ID 失败：%v", objectID, err)
+			report.warnf(msg.T("Failed to reassign an ID to known host conflict entry %s: %v"), objectID, err)
 			return false, false
 		}
 		err = e.store.GORM().WithContext(ctx).Transaction(func(tx *gorm.DB) error {
@@ -1265,7 +1266,7 @@ func (e *Engine) applyKnownHostTombstone(ctx context.Context, objectID string, p
 			return e.knownHostTombstoneRecordTx(ctx, tx, objectID, payload.DeletedAt, &knownHostTombstoneMeta{Host: payload.Host, Port: payload.Port, KeyType: payload.KeyType})
 		})
 		if err != nil {
-			report.warnf("已知主机 %s 的冲突项删除标记记录失败：%v", objectID, err)
+			report.warnf(msg.T("Failed to record the deletion marker for the conflict entry of known host %s: %v"), objectID, err)
 			return false, false
 		}
 		return true, false
@@ -1287,7 +1288,7 @@ func (e *Engine) applyKnownHostTombstone(ctx context.Context, objectID string, p
 		return e.knownHostTombstoneRecordTx(ctx, tx, objectID, payload.DeletedAt, meta)
 	})
 	if err != nil {
-		report.warnf("已知主机 %s 的删除标记记录失败：%v", objectID, err)
+		report.warnf(msg.T("Failed to record the deletion marker for known host %s: %v"), objectID, err)
 		return false, false
 	}
 	return true, false
@@ -1295,27 +1296,27 @@ func (e *Engine) applyKnownHostTombstone(ctx context.Context, objectID string, p
 
 func (e *Engine) applyAIProfileObject(ctx context.Context, plaintext []byte, report *SyncReport) (bool, bool) {
 	if _, err := e.aiOwnerID(ctx); err != nil {
-		report.warnf("AI 模型档案应用需要账号身份: %v", err)
+		report.warnf(msg.T("Applying AI model profiles requires an account identity: %v"), err)
 		return false, false
 	}
 	var payload aiProfileObject
 	if err := unmarshalObject(plaintext, &payload); err != nil {
-		report.warnf("AI 模型档案数据已损坏：%v", err)
+		report.warnf(msg.T("AI model profile data is corrupted: %v"), err)
 		return false, false
 	}
 	if payload.APIKey != "" {
 		if err := e.requireVault(ctx); err != nil {
-			report.warnf("AI 模型档案 %s 需要解锁凭据库才能应用: %v", payload.ID, err)
+			report.warnf(msg.T("AI model profile %s requires the credential vault to be unlocked before it can be applied: %v"), payload.ID, err)
 			return false, false
 		}
 	}
 	state, revision, _, err := e.aiProfilesLoad(ctx)
 	if err != nil {
-		report.warnf("无法读取 AI 模型档案 %s: %v", payload.ID, err)
+		report.warnf(msg.T("Unable to read AI model profile %s: %v"), payload.ID, err)
 		return false, false
 	}
 	if tombstone, found, err := e.syncTombstoneGet(ctx, payload.ID); err != nil {
-		report.warnf("无法检查 AI 模型档案 %s 的删除标记：%v", payload.ID, err)
+		report.warnf(msg.T("Unable to check the deletion marker for AI model profile %s: %v"), payload.ID, err)
 		return false, false
 	} else if found && tombstone.DeletedAt >= payload.UpdatedAt {
 		return false, false
@@ -1324,20 +1325,20 @@ func (e *Engine) applyAIProfileObject(ctx context.Context, plaintext []byte, rep
 	if exists {
 		localKey, err := e.revealAIProfileKey(ctx, local.APIKey)
 		if err != nil {
-			report.warnf("AI 模型档案 %s 本地解密失败: %v", payload.ID, err)
+			report.warnf(msg.T("Failed to decrypt AI model profile %s locally: %v"), payload.ID, err)
 			return false, false
 		}
 		local.APIKey = localKey
 		localPayload, err := marshalObject(aiProfilePayloadFromRecord(local, local.revision(revision)))
 		if err != nil {
-			report.warnf("AI 模型档案 %s 本机数据编码失败：%v", payload.ID, err)
+			report.warnf(msg.T("Failed to encode local data for AI model profile %s: %v"), payload.ID, err)
 			return false, false
 		}
 		if bytes.Equal(plaintext, localPayload) {
 			return false, true
 		}
 		if !remoteWins(payload.UpdatedAt, local.revision(revision), plaintext, localPayload) {
-			report.warnf("AI 模型档案 %s 的本机修改较新，已保留本机版本并将同步到其他设备", payload.ID)
+			report.warnf(msg.T("The local changes to AI model profile %s are newer; the local version was kept and will sync to other devices"), payload.ID)
 			return false, false
 		}
 	}
@@ -1346,7 +1347,7 @@ func (e *Engine) applyAIProfileObject(ctx context.Context, plaintext []byte, rep
 	if record.APIKey != "" {
 		envelope, err := e.protectAIProfileKey(ctx, record.APIKey)
 		if err != nil {
-			report.warnf("AI 模型档案 %s 重加密失败: %v", payload.ID, err)
+			report.warnf(msg.T("Failed to re-encrypt AI model profile %s: %v"), payload.ID, err)
 			return false, false
 		}
 		record.APIKey = envelope
@@ -1359,7 +1360,7 @@ func (e *Engine) applyAIProfileObject(ctx context.Context, plaintext []byte, rep
 		revision = payload.UpdatedAt
 	}
 	if err := e.aiProfilesSave(ctx, state, revision, payload.ID); err != nil {
-		report.warnf("AI 模型档案 %s 应用失败: %v", payload.ID, err)
+		report.warnf(msg.T("Failed to apply AI model profile %s: %v"), payload.ID, err)
 		return false, false
 	}
 	return true, false
@@ -1367,12 +1368,12 @@ func (e *Engine) applyAIProfileObject(ctx context.Context, plaintext []byte, rep
 
 func (e *Engine) applyAIProfileTombstone(ctx context.Context, objectID string, deletedAt int64, report *SyncReport) (bool, bool) {
 	if _, err := e.aiOwnerID(ctx); err != nil {
-		report.warnf("AI 模型档案删除标记需要账号身份: %v", err)
+		report.warnf(msg.T("AI model profile deletion markers require an account identity: %v"), err)
 		return false, false
 	}
 	state, revision, _, err := e.aiProfilesLoad(ctx)
 	if err != nil {
-		report.warnf("无法读取 AI 模型档案 %s: %v", objectID, err)
+		report.warnf(msg.T("Unable to read AI model profile %s: %v"), objectID, err)
 		return false, false
 	}
 	local, exists := state.find(objectID)
@@ -1380,7 +1381,7 @@ func (e *Engine) applyAIProfileTombstone(ctx context.Context, objectID string, d
 		return false, false
 	}
 	if err := e.syncTombstonePut(ctx, objectID, KindAIProfile, deletedAt); err != nil {
-		report.warnf("AI 模型档案 %s 的删除标记记录失败：%v", objectID, err)
+		report.warnf(msg.T("Failed to record the deletion marker for AI model profile %s: %v"), objectID, err)
 		return false, false
 	}
 	if exists {
@@ -1388,7 +1389,7 @@ func (e *Engine) applyAIProfileTombstone(ctx context.Context, objectID string, d
 		state.pinLegacyRevisions(revision)
 		state.ensureActive()
 		if err := e.aiProfilesSave(ctx, state, revision, ""); err != nil {
-			report.warnf("应用 AI 模型档案 %s 的删除标记失败：%v", objectID, err)
+			report.warnf(msg.T("Failed to apply the deletion marker for AI model profile %s: %v"), objectID, err)
 			return false, false
 		}
 	}
@@ -1397,21 +1398,21 @@ func (e *Engine) applyAIProfileTombstone(ctx context.Context, objectID string, d
 
 func unmarshalObject(plaintext []byte, dst any) error {
 	if err := json.Unmarshal(plaintext, dst); err != nil {
-		return ipc.WrapError(ipc.CodeBadParam, "同步对象数据不是合法 JSON", err)
+		return ipc.WrapError(ipc.CodeBadParam, msg.T("The sync object data is not valid JSON"), err)
 	}
 	return nil
 }
 
 func (e *Engine) requireVault(ctx context.Context) error {
 	if e.vault == nil {
-		return ipc.NewError(ipc.CodeVaultLocked, "凭据库不可用，无法同步凭据")
+		return ipc.NewError(ipc.CodeVaultLocked, msg.T("The credential vault is unavailable; credentials cannot be synced"))
 	}
 	status := e.vault.Status()
 	if !status.Initialized {
-		return ipc.NewError(ipc.CodeVaultNotInit, "凭据库未初始化，无法同步凭据")
+		return ipc.NewError(ipc.CodeVaultNotInit, msg.T("The credential vault is not initialized; credentials cannot be synced"))
 	}
 	if !status.Unlocked {
-		return ipc.NewError(ipc.CodeVaultLocked, "凭据库已锁定，请先解锁")
+		return ipc.NewError(ipc.CodeVaultLocked, msg.T("The credential vault is locked; unlock it first"))
 	}
 	return nil
 }

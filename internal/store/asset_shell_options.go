@@ -2,7 +2,7 @@ package store
 
 import (
 	"encoding/json"
-	"fmt"
+	"github.com/Hello-CTF/NexTerm/internal/msg"
 	"unicode"
 )
 
@@ -18,15 +18,15 @@ const (
 // bytes each, without control characters.
 func ValidateShellArgs(args []string) error {
 	if len(args) > maxShellArgs {
-		return fmt.Errorf("Shell 启动参数最多 %d 个", maxShellArgs)
+		return msg.Errorf("At most %d shell arguments", maxShellArgs)
 	}
 	for _, arg := range args {
 		if len(arg) > maxShellArgLength {
-			return fmt.Errorf("单个 Shell 启动参数不能超过 %d 字节", maxShellArgLength)
+			return msg.Errorf("Each shell argument can be at most %d bytes", maxShellArgLength)
 		}
 		for _, r := range arg {
 			if unicode.IsControl(r) {
-				return errString("Shell 启动参数不能包含控制字符")
+				return errString(msg.T("Shell arguments cannot contain control characters"))
 			}
 		}
 	}
@@ -46,7 +46,7 @@ func validateAssetShellOptions(raw string) error {
 	}
 	var args []string
 	if err := json.Unmarshal(encoded, &args); err != nil {
-		return badParam(errString(AssetOptionShellArgs + " 必须是字符串数组"))
+		return badParam(errString(AssetOptionShellArgs + msg.T(" must be an array of strings")))
 	}
 	if err := ValidateShellArgs(args); err != nil {
 		return badParam(err)

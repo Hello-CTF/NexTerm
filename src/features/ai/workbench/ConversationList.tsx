@@ -23,15 +23,15 @@ export function ConversationList({
     <div className="flex min-h-0 flex-1 flex-col">
       {error ? (
         <div className="px-3 py-3 text-center">
-          <div className="text-[12px] text-red-300" role="alert">{t("未能读取对话列表：{value}", { value: error })}</div>
+          <div className="text-[12px] text-red-300" role="alert">{t("Failed to read the conversation list: {value}", { value: error })}</div>
           <button type="button" className="nx-btn nx-btn-ghost nx-btn-xs mt-1.5" onClick={reload}>
             <IconRefresh size={11} />
-            {t("重试")}
+            {t("Retry")}
           </button>
         </div>
       ) : null}
       {!error && !loading && items.length === 0 ? <div className="nx-hint px-3 py-6 text-center">{emptyText}</div> : null}
-      <ul className="min-h-0 flex-1 overflow-y-auto p-1" aria-label={t("AI 对话列表")}>
+      <ul className="min-h-0 flex-1 overflow-y-auto p-1" aria-label={t("AI conversation list")}>
         {items.map((item) => (
           <li key={item.id}>
             <button
@@ -56,11 +56,11 @@ export function ConversationList({
         {hasMore ? (
           <li className="flex justify-center py-1.5">
             <button type="button" className="nx-btn nx-btn-ghost nx-btn-xs" disabled={loading} onClick={loadMore}>
-              {t("加载更多（已显示 {shown} / {total}）", { shown: items.length, total })}
+              {t("Load more ({shown} / {total} shown)", { shown: items.length, total })}
             </button>
           </li>
         ) : null}
-        {loading && items.length === 0 ? <li className="nx-hint px-3 py-6 text-center">{t("正在读取…")}</li> : null}
+        {loading && items.length === 0 ? <li className="nx-hint px-3 py-6 text-center">{t("Reading…")}</li> : null}
       </ul>
     </div>
   );

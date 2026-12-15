@@ -8,11 +8,11 @@ import { t } from "../../i18n";
 type ShortcutArea = "navigation" | "panes" | "terminal" | "sidebars" | "security";
 
 const AREA_LABELS: Record<ShortcutArea, string> = {
-  navigation: t("导航"),
-  panes: t("标签页与窗格"),
-  terminal: t("终端"),
-  sidebars: t("侧栏与 AI"),
-  security: t("安全"),
+  navigation: t("Navigation"),
+  panes: t("Tabs and panes"),
+  terminal: t("Terminal"),
+  sidebars: t("Sidebars and AI"),
+  security: t("Security"),
 };
 
 const AREA_ORDER: ShortcutArea[] = ["navigation", "panes", "terminal", "sidebars", "security"];
@@ -161,9 +161,9 @@ export function ShortcutsOverlay({ onClose }: { onClose: () => void }) {
           <span className="flex shrink-0 text-blue-400" aria-hidden="true">
             <IconCommand size={14} />
           </span>
-          <span id={titleId} className="truncate">{t("快捷键速查")}</span>
+          <span id={titleId} className="truncate">{t("Keyboard shortcuts")}</span>
           <div className="nx-spacer" />
-          <button type="button" className="nx-icon-btn nx-icon-btn-sm" aria-label={t("关闭")} onClick={onClose}>
+          <button type="button" className="nx-icon-btn nx-icon-btn-sm" aria-label={t("Close")} onClick={onClose}>
             <IconClose size={13} />
           </button>
         </div>
@@ -172,15 +172,15 @@ export function ShortcutsOverlay({ onClose }: { onClose: () => void }) {
             ref={inputRef}
             type="search"
             className="nx-input w-full"
-            placeholder={t("按名称或按键筛选")}
-            aria-label={t("筛选快捷键")}
+            placeholder={t("Filter by name or key")}
+            aria-label={t("Filter shortcuts")}
             value={filter}
             onChange={(event) => setFilter(event.target.value)}
           />
           <div className="mt-3 min-h-0 flex-1 overflow-y-auto">
             {groups.length === 0 && (
               <p role="status" className="py-6 text-center text-[12px] text-neutral-500">
-                {t("没有匹配的快捷键")}
+                {t("No matching shortcuts")}
               </p>
             )}
             {groups.map((group) => (

@@ -10,6 +10,7 @@ import (
 
 	"github.com/Hello-CTF/NexTerm/internal/deviceproto"
 	"github.com/Hello-CTF/NexTerm/internal/fs/transfer"
+	"github.com/Hello-CTF/NexTerm/internal/msg"
 	"github.com/Hello-CTF/NexTerm/internal/transport/base"
 )
 
@@ -29,7 +30,7 @@ func (f *FileSystem) Extract(ctx context.Context, archivePath string) (string, e
 	if (deviceproto.UnsupportedRequest(err) || errors.Is(err, base.ErrUnsupported)) && f.platform != "windows" && f.exec != nil {
 		return f.extractWithShell(ctx, archivePath)
 	}
-	return "", f.unsupportedRequest(err, "解压")
+	return "", f.unsupportedRequest(err, msg.T("extraction"))
 }
 
 // PackDownload downloads a directory as a gzipped tar packed by the server
@@ -45,7 +46,7 @@ func (f *FileSystem) PackDownload(ctx context.Context, remotePath, localPath str
 		if deviceproto.UnsupportedRequest(err) && f.platform != "windows" && f.exec != nil {
 			return f.packDownloadWithShell(ctx, remotePath, localPath, options)
 		}
-		return 0, f.unsupportedRequest(err, "打包下载")
+		return 0, f.unsupportedRequest(err, msg.T("packed downloads"))
 	}
 	defer stream.Close()
 	return writeDownload(localPath, stream, options)

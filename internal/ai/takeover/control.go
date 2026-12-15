@@ -2,11 +2,11 @@ package takeover
 
 import (
 	"context"
-	"errors"
 
 	"github.com/Hello-CTF/NexTerm/internal/ai/agent"
 	"github.com/Hello-CTF/NexTerm/internal/ai/owner"
 	"github.com/Hello-CTF/NexTerm/internal/ipc"
+	"github.com/Hello-CTF/NexTerm/internal/msg"
 )
 
 func requestOwnerID(ctx context.Context) string {
@@ -34,7 +34,7 @@ func (m *Manager) authorizeTab(ctx context.Context, tabID string) error {
 		return err
 	}
 	if tabID == "" || m.deps.Snapshot == nil {
-		return errors.New("tabId 或终端服务无效")
+		return msg.New("tabId or the terminal service is invalid")
 	}
 	_, err := m.deps.Snapshot(ctx, tabID)
 	return err
@@ -53,7 +53,7 @@ func (m *Manager) authorizeOwnership(ctx context.Context, tabID, token string) (
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	if m.closed {
-		return nil, errors.New("接管服务已关闭")
+		return nil, msg.New("The takeover service is closed")
 	}
 	owner := m.owners[tabID]
 	if owner == nil || owner.token != token || owner.ownerID != requestOwnerID(ctx) || owner.ctx.Err() != nil {
@@ -120,7 +120,7 @@ func (m *Manager) CancelContext(ctx context.Context, jobID string) error {
 	if err != nil {
 		return err
 	}
-	m.cancelState(state, "用户取消")
+	m.cancelState(state, msg.T("Canceled by user"))
 	return nil
 }
 

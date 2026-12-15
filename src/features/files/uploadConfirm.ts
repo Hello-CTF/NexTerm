@@ -20,10 +20,10 @@ export async function checkUploadOverwrite(
   const kind = useUi.getState().sessions.find((s) => s.id === sessionId)?.kind ?? "";
   const conflict = findConflict(baseName(remote), siblings, conflictCaseInsensitive(kind, cachedFsRoots(sessionId)));
   if (!conflict) return "proceed";
-  const detail = conflict.kind === "dir" ? t("目录") : t("文件 · {value}", { value: formatSize(conflict.size) });
+  const detail = conflict.kind === "dir" ? t("Directory") : t("Files · {value}", { value: formatSize(conflict.size) });
   const ok = await ask(
-    t("「{remote}」已存在（{detail}）。继续上传会用本地文件覆盖它，远端现有内容将丢失；取消则保持原样。\n\n覆盖「{remote2}」？", { remote, detail, remote2: remote }),
-    { title: t("上传覆盖确认"), kind: "warning" },
+    t("\"{remote}\" already exists ({detail}). Continuing the upload will overwrite it with the local file and the existing remote content will be lost; cancel to leave it unchanged.\n\nOverwrite \"{remote2}\"?", { remote, detail, remote2: remote }),
+    { title: t("Confirm upload overwrite"), kind: "warning" },
   );
   return ok ? "proceed" : "cancelled";
 }

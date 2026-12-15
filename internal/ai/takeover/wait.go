@@ -2,23 +2,23 @@ package takeover
 
 import (
 	"context"
-	"fmt"
 	"strings"
 	"time"
 
 	"github.com/Hello-CTF/NexTerm/internal/ai/tools"
+	"github.com/Hello-CTF/NexTerm/internal/msg"
 )
 
 func (m *Manager) waitFor(ctx context.Context, tabID, pattern string, timeoutMS int64) (tools.Output, error) {
 	regex, err := tools.CompileWaitPattern(pattern)
 	if err != nil {
-		return tools.Fail(fmt.Errorf("正则无效: %w", err)), nil
+		return tools.Fail(msg.Errorf("Invalid regular expression: %w", err)), nil
 	}
 	if timeoutMS == 0 {
 		timeoutMS = 10_000
 	}
 	if timeoutMS < 1 || timeoutMS > 60_000 {
-		return tools.Fail(fmt.Errorf("timeout_ms 必须在 1-60000 之间")), nil
+		return tools.Fail(msg.Errorf("timeout_ms must be between 1 and 60000")), nil
 	}
 	waitContext, cancel := context.WithTimeout(ctx, time.Duration(timeoutMS)*time.Millisecond)
 	defer cancel()
@@ -40,7 +40,7 @@ func (m *Manager) waitFor(ctx context.Context, tabID, pattern string, timeoutMS 
 			tail = tail[len(tail)-30:]
 		}
 		if tools.MatchWaitLines(regex, tail) {
-			return tools.OK("模式已出现"), nil
+			return tools.OK(msg.T("Pattern appeared")), nil
 		}
 		select {
 		case <-ctx.Done():
@@ -49,7 +49,7 @@ func (m *Manager) waitFor(ctx context.Context, tabID, pattern string, timeoutMS 
 			if len(tail) > 10 {
 				tail = tail[len(tail)-10:]
 			}
-			return tools.Output{Text: "等待超时，最近输出：\n" + strings.Join(tail, "\n"), ExitCode: 1}, nil
+			return tools.Output{Text: msg.T("Wait timed out. Recent output:\n") + strings.Join(tail, "\n"), ExitCode: 1}, nil
 		case <-ticker.C:
 		}
 	}

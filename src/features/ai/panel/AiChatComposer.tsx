@@ -48,13 +48,13 @@ export function AiChatComposer({ ctx }: { ctx: AiChatCtx }) {
   // The indicator names the mode tool calls here are decided with, and why it applies.
   const applied = perm ? appliedPermissionMode(perm.mode, aiScopeProduction?.production === true) : null;
   const permReason = applied?.capped
-    ? t("生产环境中「完全放行」按「自动执行」处理")
+    ? t("In production, Full access is treated as Auto run")
     : permissionSourceText(permState?.source ?? "global");
   const permTitle = permError
-    ? t("未能读取 AI 权限（点按查看并重试）")
+    ? t("Failed to read AI permissions (click to view and retry)")
     : applied
-      ? t("AI 权限与模式：{value}（{value2}），含计划模式和免确认授权", { value: MODE_LABEL[applied.mode], value2: permReason })
-      : t("AI 权限与模式：读取中（点按设置）");
+      ? t("AI permissions and mode: {value} ({value2}), including plan mode and confirmation-free authorizations", { value: MODE_LABEL[applied.mode], value2: permReason })
+      : t("AI permissions and mode: loading (click to set)");
   // Rarely used or experimental actions live here; with no terminal tab the
   // takeover entry is omitted instead of shown disabled.
   const conversationId = ctx.conversationId;
@@ -62,9 +62,9 @@ export function AiChatComposer({ ctx }: { ctx: AiChatCtx }) {
     ? [
         {
           key: "export",
-          label: t("导出当前对话"),
+          label: t("Export current conversation"),
           icon: <IconDownload size={12} />,
-          title: t("将当前对话导出为 Markdown 文件"),
+          title: t("Export the current conversation as a Markdown file"),
           run: () => void exportConversationMarkdown({ id: conversationId, title: dockTitle }),
         },
       ]
@@ -73,14 +73,14 @@ export function AiChatComposer({ ctx }: { ctx: AiChatCtx }) {
     ? [
         {
           key: "takeover",
-          label: t("终端接管"),
-          badge: t("实验性"),
+          label: t("Terminal takeover"),
+          badge: t("Experimental"),
           icon: <IconMonitor size={12} />,
           title: bindings.reclaimTakeover
-            ? t("终端接管（实验性）：AI 直接接手当前终端，按 {reclaimKeyLabel} 收回控制权", { reclaimKeyLabel })
-            : t("终端接管（实验性）：AI 直接接手当前终端"),
+            ? t("Terminal takeover (experimental): the AI takes over the current terminal; press {reclaimKeyLabel} to take back control", { reclaimKeyLabel })
+            : t("Terminal takeover (experimental): the AI takes over the current terminal"),
           disabled: busy,
-          disabledReason: t("AI 运行中，结束后可用"),
+          disabledReason: t("Available after the AI run finishes"),
           run: () => void runTakeover(),
         },
       ]
@@ -91,28 +91,28 @@ export function AiChatComposer({ ctx }: { ctx: AiChatCtx }) {
         {planMode && (
           <div className="mb-1.5 flex items-center gap-1.5 text-[11px] text-blue-300">
             <IconList size={10} className="shrink-0" />
-            <span className="truncate">{t("计划模式 · {PLAN_MODE_HINT}", { PLAN_MODE_HINT })}</span>
+            <span className="truncate">{t("Plan mode · {PLAN_MODE_HINT}", { PLAN_MODE_HINT })}</span>
           </div>
         )}
         {editing && (
           <div className="mb-1.5 flex items-center gap-1.5 rounded-lg border border-blue-500/30 bg-blue-500/10 px-2 py-1 text-[11px] text-blue-300">
             <IconEdit size={10} className="shrink-0" />
             <span className="min-w-0 flex-1 truncate">
-              {editSubmitting ? t("正在编辑并重新发送…") : t("编辑并重新发送将删除此消息后的消息和运行记录")}
+              {editSubmitting ? t("Editing and resending…") : t("Editing and resending will delete the messages and run records after this message")}
             </span>
             <button
               className="nx-btn nx-btn-primary nx-btn-xs shrink-0"
               disabled={!input.trim() || editSubmitting}
               onClick={() => void submitEditResend()}
             >
-              {t("编辑并重新发送")}
+              {t("Edit and resend")}
             </button>
             <button
               className="nx-btn nx-btn-ghost nx-btn-xs shrink-0"
               disabled={editSubmitting}
               onClick={() => setEditing(null)}
             >
-              {t("取消")}
+              {t("Cancel")}
             </button>
           </div>
         )}
@@ -124,16 +124,16 @@ export function AiChatComposer({ ctx }: { ctx: AiChatCtx }) {
           >
             <IconAlert size={10} className="shrink-0" />
             <span className="truncate">
-              {activeRun.cancellation === "cancelling" ? t("正在停止，等待任务结束…") : t("停止未确认")}
+              {activeRun.cancellation === "cancelling" ? t("Stopping, waiting for the task to end…") : t("Stop not confirmed")}
             </span>
             {activeRun.cancellation === "unconfirmed" && !activeRun.settled && (
               <button className="nx-btn nx-btn-outline nx-btn-xs shrink-0" onClick={stop}>
-                {t("重试")}
+                {t("Retry")}
               </button>
             )}
             {activeRun.cancellation === "unconfirmed" && (
               <button className="nx-btn nx-btn-ghost nx-btn-xs shrink-0" onClick={follow.jumpToLatest}>
-                {t("查看任务")}
+                {t("View tasks")}
               </button>
             )}
           </div>
@@ -147,12 +147,12 @@ export function AiChatComposer({ ctx }: { ctx: AiChatCtx }) {
             {syncNotice.phase === "syncing" ? (
               <>
                 <IconLoader size={10} className="animate-spin text-amber-300/80" />
-                <span className="truncate">{t("连接已恢复，正在补齐输出…")}</span>
+                <span className="truncate">{t("Connection restored; filling in missing output…")}</span>
               </>
             ) : syncNotice.phase === "failed" ? (
               <>
                 <IconAlert size={10} className="shrink-0 text-red-300" />
-                <span className="truncate">{t("补齐失败，输出可能不完整")}</span>
+                <span className="truncate">{t("Completion failed. The output may be incomplete.")}</span>
                 <button
                   className="nx-btn nx-btn-outline nx-btn-xs shrink-0"
                   onClick={() => {
@@ -160,12 +160,12 @@ export function AiChatComposer({ ctx }: { ctx: AiChatCtx }) {
                     if (current?.jobId) resyncRun(current.generation, current.jobId);
                   }}
                 >
-                  {t("重新补齐")}
+                  {t("Fill in again")}
                 </button>
               </>
             ) : (
               <span className="truncate text-[var(--nx-fg-tertiary)]">
-                {syncNotice.count > 0 ? t("已补齐断线期间的 {count} 条输出", { count: syncNotice.count }) : t("连接已恢复，输出无缺失")}
+                {syncNotice.count > 0 ? t("Caught up on {count} output lines missed while disconnected", { count: syncNotice.count }) : t("Connection restored; no output missing")}
               </span>
             )}
           </div>
@@ -218,7 +218,7 @@ export function AiChatComposer({ ctx }: { ctx: AiChatCtx }) {
                 )}
                 <button
                   className="nx-chip-x"
-                  title={t("移除引用")}
+                  title={t("Remove reference")}
                   onClick={() => setRefs((prev) => prev.filter((x) => x.id !== r.id))}
                 >
                   <IconClose size={10} />
@@ -231,11 +231,11 @@ export function AiChatComposer({ ctx }: { ctx: AiChatCtx }) {
         {images.length > 0 && (
           <div className="mb-1.5 flex flex-wrap gap-1.5">
             {images.map((src, i) => (
-              <span key={i} className="nx-attach" title={t("粘贴的图片")}>
+              <span key={i} className="nx-attach" title={t("Pasted image")}>
                 <img src={src} alt="" draggable={false} />
                 <button
                   className="nx-attach-x"
-                  title={t("移除图片")}
+                  title={t("Remove image")}
                   onClick={() => setImages((prev) => prev.filter((_, j) => j !== i))}
                 >
                   <IconClose size={10} />
@@ -250,13 +250,13 @@ export function AiChatComposer({ ctx }: { ctx: AiChatCtx }) {
             <IconAlert size={10} className="shrink-0" />
             <span className="min-w-0 flex-1">{PRIVACY_IMAGE_NOTICE}</span>
             <button className="nx-btn nx-btn-ghost nx-btn-xs shrink-0" onClick={acknowledgePrivacyImageNotice}>
-              {t("确定")}
+              {t("OK")}
             </button>
           </div>
         )}
 
         {slashMenuOpen && (
-          <div className="mb-1.5 max-h-56 overflow-y-auto rounded-lg border border-neutral-800 bg-neutral-900 p-1" role="listbox" aria-label={t("命令与技能")}>
+          <div className="mb-1.5 max-h-56 overflow-y-auto rounded-lg border border-neutral-800 bg-neutral-900 p-1" role="listbox" aria-label={t("Commands and skills")}>
             {slashItems.length === 0 ? (
               <div className="px-2 py-1.5 text-[11.5px] text-neutral-500">{slashEmptyText}</div>
             ) : (
@@ -275,15 +275,15 @@ export function AiChatComposer({ ctx }: { ctx: AiChatCtx }) {
               ))
             )}
             {modelQuery === null && skillOptions !== null && skillOptions.length === 0 && (
-              <div className="border-t border-neutral-800/70 px-2 pt-1.5 text-[10.5px] text-neutral-500">{t("在「设置 → AI 技能」中定义的技能也会显示在此处。")}</div>
+              <div className="border-t border-neutral-800/70 px-2 pt-1.5 text-[10.5px] text-neutral-500">{t("Skills defined in \"Settings → AI skills\" also appear here.")}</div>
             )}
           </div>
         )}
 
         {atOpen && (
-          <div className="mb-1.5 max-h-56 overflow-y-auto rounded-lg border border-neutral-800 bg-neutral-900 p-1" role="listbox" aria-label={t("引用")}>
+          <div className="mb-1.5 max-h-56 overflow-y-auto rounded-lg border border-neutral-800 bg-neutral-900 p-1" role="listbox" aria-label={t("Reference")}>
             {atItems.length === 0 ? (
-              <div className="px-2 py-1.5 text-[11.5px] text-neutral-500">{t("无匹配的终端或文件")}</div>
+              <div className="px-2 py-1.5 text-[11.5px] text-neutral-500">{t("No matching terminals or files")}</div>
             ) : (
               atItems.map((r, index) => (
                 <button
@@ -310,20 +310,20 @@ export function AiChatComposer({ ctx }: { ctx: AiChatCtx }) {
           placeholder={
             touch
               ? busy
-                ? t("运行中：可发送补充指令，AI 在当前步骤完成后收到")
+                ? t("Running: send an extra instruction; the AI gets it after the current step")
                 : sessionId || ctx.surface === "console"
-                  ? t("向 NexTerm 提问，@ 引用，/ 命令与技能")
-                  : t("未连接终端，仍可直接提问")
+                  ? t("Ask NexTerm; @ to reference, / for commands and skills")
+                  : t("No terminal connected; you can still ask questions")
               : busy
-                ? t("运行中：Enter 发送补充指令，AI 在当前步骤完成后收到")
+                ? t("Running: press Enter to send an extra instruction; the AI gets it after the current step")
                 : sessionId || ctx.surface === "console"
                   ? DESKTOP
-                    ? t("向 NexTerm 提问（Enter 发送，Shift+Enter 换行），@ 引用，/ 命令与技能")
-                    : t("向 NexTerm 提问（Enter 发送，Shift+Enter 换行），@ 引用，/ 命令与技能，可粘贴图片")
-                  : t("未连接终端，仍可直接提问")
+                    ? t("Ask NexTerm (Enter to send, Shift+Enter for a new line), @ to reference, / for commands and skills")
+                    : t("Ask NexTerm (Enter to send, Shift+Enter for a new line), @ to reference, / for commands and skills, paste images")
+                  : t("No terminal connected; you can still ask questions")
           }
           enterKeyHint={touch ? "enter" : "send"}
-          aria-label={t("消息输入")}
+          aria-label={t("Message input")}
           value={input}
           rows={3}
           onChange={(e) => onInputChange(e.target.value)}
@@ -388,8 +388,8 @@ export function AiChatComposer({ ctx }: { ctx: AiChatCtx }) {
             <button
               type="button"
               className="nx-cbar-icon"
-              title={`${DESKTOP ? t("添加图片") : t("添加图片（也可以直接粘贴）")}${privacyGuard.enabled ? t("，图片不会脱敏") : ""}`}
-              aria-label={t("添加图片")}
+              title={`${DESKTOP ? t("Add image") : t("Add image (you can also paste it)")}${privacyGuard.enabled ? t(", images are not masked") : ""}`}
+              aria-label={t("Add image")}
               onClick={() => imageInputRef.current?.click()}
             >
               <IconImage size={14} />
@@ -406,7 +406,7 @@ export function AiChatComposer({ ctx }: { ctx: AiChatCtx }) {
               onClick={() => setPermOpen((v) => !v)}
             >
               {permError ? <IconAlert size={13} /> : <IconKey size={13} />}
-              <span className="nx-cbar-label">{permError ? t("权限异常") : applied ? MODE_LABEL[applied.mode] : t("权限")}</span>
+              <span className="nx-cbar-label">{permError ? t("Permissions error") : applied ? MODE_LABEL[applied.mode] : t("Permissions")}</span>
             </button>
             <PrivacyIndicator guard={privacyGuard} chat={chatPrivacy} />
             <UsageRing
@@ -416,20 +416,20 @@ export function AiChatComposer({ ctx }: { ctx: AiChatCtx }) {
             />
             <ComposerMoreMenu items={[...moreItems, ...exportItems]} />
             {busy && touch && input.trim() && (
-              <button className="nx-send-btn" aria-label={t("发送")} title={t("发送")} onClick={() => void steer()}>
+              <button className="nx-send-btn" aria-label={t("Send")} title={t("Send")} onClick={() => void steer()}>
                 <IconSendArrow />
               </button>
             )}
             {busy ? (
               <button
                 className="nx-send-btn nx-send-btn-stop"
-                aria-label={t("停止")}
+                aria-label={t("Stop")}
                 title={
                   activeRun?.cancellation === "cancelling"
-                    ? t("停止当前任务：已提交停止请求，等待任务结束")
+                    ? t("Stop the current task: stop requested, waiting for the task to end")
                     : activeRun?.cancellation === "unconfirmed"
-                      ? t("停止当前任务：停止未确认，点按重试")
-                      : t("停止当前任务（保留已完成的输出）")
+                      ? t("Stop the current task: stop not confirmed, click to retry")
+                      : t("Stop the current task (keep completed output)")
                 }
                 disabled={activeRun?.cancellation === "cancelling"}
                 onClick={() => void stop()}
@@ -439,9 +439,9 @@ export function AiChatComposer({ ctx }: { ctx: AiChatCtx }) {
             ) : (
               <button
                 className="nx-send-btn"
-                aria-label={editing ? t("编辑并重新发送") : t("发送")}
+                aria-label={editing ? t("Edit and resend") : t("Send")}
                 aria-keyshortcuts={touch ? undefined : "Enter"}
-                title={editing ? t("编辑并重新发送") : touch ? t("发送") : t("发送（Enter）")}
+                title={editing ? t("Edit and resend") : touch ? t("Send") : t("Send (Enter)")}
                 disabled={sendDisabled}
                 onClick={() => (editing ? void submitEditResend() : sendMessage())}
               >

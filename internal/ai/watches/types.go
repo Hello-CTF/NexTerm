@@ -1,9 +1,9 @@
 package watches
 
 import (
-	"errors"
 	"time"
 
+	"github.com/Hello-CTF/NexTerm/internal/msg"
 	"github.com/Hello-CTF/NexTerm/internal/store"
 	"github.com/Hello-CTF/NexTerm/internal/store/model"
 )
@@ -43,12 +43,12 @@ const (
 )
 
 var (
-	ErrNotFound         = errors.New("watch 不存在")
-	ErrConflict         = errors.New("watch 已被其他操作修改")
-	ErrDetached         = errors.New("watch 目标未连接，输出不可验证")
-	ErrIdentityMismatch = errors.New("watch 目标身份不匹配，输出不可验证")
-	ErrInvalidCondition = errors.New("watch 条件无效")
-	ErrEventCorrupt     = errors.New("watch 事件数据损坏")
+	ErrNotFound         = msg.New("The watch does not exist")
+	ErrConflict         = msg.New("The watch was modified by another operation")
+	ErrDetached         = msg.New("The watch target is not connected; output cannot be verified")
+	ErrIdentityMismatch = msg.New("The watch target identity does not match; output cannot be verified")
+	ErrInvalidCondition = msg.New("The watch condition is invalid")
+	ErrEventCorrupt     = msg.New("The watch event data is corrupted")
 )
 
 // Condition is the persistent match condition evaluated against observed

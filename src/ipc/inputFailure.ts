@@ -27,14 +27,14 @@ export const INPUT_MAX_PENDING_BYTES = 4 * 1024 * 1024;
 
 /** The error reported when queued terminal input exceeds the cap and part of it is discarded. */
 export function inputOverflowError(): { code: string; message: string } {
-  return { code: "input_overflow", message: t("终端输入积压超过 4 MiB，部分输入已丢弃") };
+  return { code: "input_overflow", message: t("Terminal input backlog exceeded 4 MiB and some input was discarded") };
 }
 
 export function isConnectionLostError(error: unknown): boolean {
   if (!error || typeof error !== "object") return false;
   const { code, message } = error as { code?: unknown; message?: unknown };
   if (code === "disconnected" || code === "tab_closed" || code === "not_found") return true;
-  return typeof message === "string" && /标签页已关闭|已断开/.test(message);
+  return typeof message === "string" && /tab (?:is|has been) closed|disconnected/i.test(message);
 }
 
 // reportInputFailure is throttled: a burst of failed keystrokes yields one report, and a connection-lost error

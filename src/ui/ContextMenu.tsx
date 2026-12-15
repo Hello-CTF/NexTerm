@@ -251,7 +251,7 @@ function FloatingContextMenu({
       ref={boxRef}
       className="nx-menu"
       role="menu"
-      aria-label={state.title ?? t("上下文菜单")}
+      aria-label={state.title ?? t("Context menu")}
       tabIndex={-1}
       style={{
         left: pos?.left ?? state.x,
@@ -673,7 +673,7 @@ function ContextMenuSheet({
         ref={boxRef}
         className="nx-menu-sheet"
         role="menu"
-        aria-label={state.title ?? t("上下文菜单")}
+        aria-label={state.title ?? t("Context menu")}
         tabIndex={-1}
         style={{
           transform: dragOffset > 0 ? `translateY(${dragOffset}px)` : undefined,

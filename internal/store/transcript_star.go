@@ -3,6 +3,7 @@ package store
 import (
 	"context"
 
+	"github.com/Hello-CTF/NexTerm/internal/msg"
 	"gorm.io/gen"
 )
 
@@ -17,7 +18,7 @@ func (s *Store) TranscriptSetStarred(ctx context.Context, id string, starred boo
 		return dbError(err)
 	}
 	if count == 0 {
-		return notFound("会话记录")
+		return notFound(msg.T("Session recording"))
 	}
 	if _, err := transcript.WithContext(ctx).
 		Where(transcript.ID.Eq(id)).

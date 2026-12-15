@@ -11,6 +11,7 @@ import (
 	"unicode"
 
 	"github.com/Hello-CTF/NexTerm/internal/ipc"
+	"github.com/Hello-CTF/NexTerm/internal/msg"
 	"github.com/Hello-CTF/NexTerm/internal/store"
 	"github.com/Hello-CTF/NexTerm/internal/transport/base"
 )
@@ -83,7 +84,7 @@ func validPrivateDir(dir, parent string) bool {
 // unguessable name, so the window between the presence check and Mkdir cannot be targeted.
 func mkdirPrivate(ctx context.Context, filesystem base.FileSystem, dir, parent string) error {
 	if !validPrivateDir(dir, parent) {
-		return ipc.BadParam(fmt.Errorf("私有目录必须是 %s 下以 %s 开头的直接子目录: %q", parent, privateDirPrefix, dir))
+		return ipc.BadParam(msg.Errorf("The private directory must be a direct subdirectory of %s that starts with %s: %q", parent, privateDirPrefix, dir))
 	}
 	if creator, ok := filesystem.(base.PrivateDirCreator); ok {
 		return creator.MkdirPrivate(ctx, dir)
@@ -154,12 +155,12 @@ func listedEntry(ctx context.Context, filesystem base.FileSystem, parent, name s
 // privateDirIPCError keeps an occupied or unverifiable private directory visible as its own reason.
 func privateDirIPCError(kind string, err error) error {
 	if errors.Is(err, fs.ErrExist) {
-		return ipc.WrapError(ipc.Code("conflict"), "临时目录已存在，已拒绝复用: "+err.Error(), err).WithDetail(map[string]any{
+		return ipc.WrapError(ipc.Code("conflict"), msg.T("The temporary directory already exists; reuse refused: ")+err.Error(), err).WithDetail(map[string]any{
 			"resource": "path", "reason": "exists",
 		})
 	}
 	if errors.Is(err, base.ErrNotPrivateDir) {
-		return ipc.WrapError(ipc.Code("conflict"), "临时目录不是仅限当前用户访问的真实目录: "+err.Error(), err).WithDetail(map[string]any{
+		return ipc.WrapError(ipc.Code("conflict"), msg.T("The temporary directory is not a real directory accessible only to the current user: ")+err.Error(), err).WithDetail(map[string]any{
 			"resource": "path", "reason": "not_private",
 		})
 	}

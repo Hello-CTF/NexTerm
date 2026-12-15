@@ -2,7 +2,6 @@ package fleetserver
 
 import (
 	"context"
-	"errors"
 	"net"
 	"slices"
 	"sync"
@@ -10,6 +9,7 @@ import (
 
 	"github.com/Hello-CTF/NexTerm/internal/fleet/agent"
 	"github.com/Hello-CTF/NexTerm/internal/ids"
+	"github.com/Hello-CTF/NexTerm/internal/msg"
 	"github.com/coder/websocket"
 )
 
@@ -18,9 +18,9 @@ import (
 const bridgeWaitTimeout = 60 * time.Second
 
 var (
-	errDeviceOffline      = errors.New("设备不在线")
-	errBridgeNotPending   = errors.New("桥接请求不存在或已超时")
-	errPurposeUnsupported = errors.New("该设备代理版本过旧，不支持此通道，请在设备上升级设备代理后重试")
+	errDeviceOffline      = msg.New("The device is offline")
+	errBridgeNotPending   = msg.New("The bridge request does not exist or has timed out")
+	errPurposeUnsupported = msg.New("This device agent version is too old to support this channel. Upgrade the device agent on the device and try again.")
 )
 
 type controlChannel struct {
@@ -291,7 +291,7 @@ func purposeUnsupportedMessage(purpose string) string {
 	if purpose == "" {
 		purpose = agent.PurposeTerminal
 	}
-	return "该设备代理版本过旧，不支持「" + purpose + "」通道，请在设备上升级设备代理后重试"
+	return msg.T("This device agent version is too old to support \"") + purpose + msg.T("\" channel; upgrade the device agent on the device and try again")
 }
 
 // hasCapability reports whether an agent advertised capability.

@@ -60,11 +60,11 @@ export function ForwardStartupRecovery({ api = defaultApi }: { api?: ForwardStar
   useEffect(() => {
     if (!ready) return;
     const run = startForwardStartupRecovery(api, (error) => {
-      pushToast("error", t("启动恢复失败：{value}", { value: describeError(error) }));
+      pushToast("error", t("Failed to restore on startup: {value}", { value: describeError(error) }));
     }, (skips) => {
       pushToast(
         "info",
-        t("已跳过 {count} 个：{items}", {
+        t("Skipped {count}: {items}", {
           count: skips.length,
           items: skips.map((skip) => `${skip.assetId} — ${skip.reason}`).join("；"),
         }),

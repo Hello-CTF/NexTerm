@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/Hello-CTF/NexTerm/internal/ipc"
+	"github.com/Hello-CTF/NexTerm/internal/msg"
 	"github.com/Hello-CTF/NexTerm/internal/session"
 	"github.com/Hello-CTF/NexTerm/internal/store"
 )
@@ -192,10 +193,10 @@ func dockerMutationIPCError(err error) error {
 	}
 	var confirmation *dockerConfirmationRequiredError
 	if errors.As(err, &confirmation) {
-		return ipc.WrapError(ipc.CodeNeedsConfirm, "生产环境 Docker 操作需要输入实际环境名确认", err).WithDetail(confirmation.ipcDetail())
+		return ipc.WrapError(ipc.CodeNeedsConfirm, msg.T("Docker operations in a production environment require typing the actual environment name to confirm"), err).WithDetail(confirmation.ipcDetail())
 	}
 	if errors.Is(err, errDockerStaleProductionConfirmation) {
-		return ipc.WrapError(ipc.Code("conflict"), "生产确认已 stale，请重新 preflight：目标或环境已变化，请移除旧确认后重试", err)
+		return ipc.WrapError(ipc.Code("conflict"), msg.T("The production confirmation is stale. Run the preflight again: the targets or environment have changed, so remove the old confirmation and retry."), err)
 	}
 	return terminalIPCError(err)
 }

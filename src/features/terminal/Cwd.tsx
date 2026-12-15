@@ -17,14 +17,14 @@ export function Cwd({ cwd }: { cwd: string | null }) {
   const pushToast = useUi((s) => s.pushToast);
   const copy = useCallback(() => {
     void copyText(cwd ?? "")
-      .then(() => pushToast("success", t("已复制工作目录")))
-      .catch((e) => pushToast("error", t("复制工作目录失败：{value}", { value: describeError(e) })));
+      .then(() => pushToast("success", t("Working directory copied")))
+      .catch((e) => pushToast("error", t("Failed to copy working directory: {value}", { value: describeError(e) })));
   }, [cwd, pushToast]);
   if (!cwd) return null;
   return (
     <button
       className="nx-badge nx-cwd max-w-[220px] truncate font-mono text-neutral-400 hover:text-neutral-100"
-      title={t("工作目录：{cwd}\n单击复制完整路径", { cwd })}
+      title={t("Working directory: {cwd}\nClick to copy the full path", { cwd })}
       onClick={copy}
     >
       {shortenCwd(cwd)}

@@ -25,10 +25,10 @@ import { t, translateMessage } from "../../i18n";
 
 function stateBadge(user: AccountUser, deleting: boolean): { text: string; tone: string } {
   // A deletion in flight, or one the server has not finished, is not an ordinary disabled account.
-  if (deleting || user.deleting) return { text: t("正在删除…"), tone: "nx-badge-amber" };
-  if (user.state === "disabled") return { text: t("已禁用"), tone: "nx-badge-red" };
-  if (user.state === "reset_required") return { text: t("待重置密码"), tone: "nx-badge-amber" };
-  return { text: t("正常"), tone: "nx-badge-green" };
+  if (deleting || user.deleting) return { text: t("Deleting…"), tone: "nx-badge-amber" };
+  if (user.state === "disabled") return { text: t("Disabled"), tone: "nx-badge-red" };
+  if (user.state === "reset_required") return { text: t("Password reset pending"), tone: "nx-badge-amber" };
+  return { text: t("Normal"), tone: "nx-badge-green" };
 }
 
 export function AccountCard() {
@@ -118,7 +118,7 @@ export function AccountCard() {
     const stillCurrent = () => currentIdentity.current === actionIdentity && identityEpoch.current === actionEpoch;
     setCreateError(null);
     if (password.length < 8) {
-      setCreateError(t("密码至少 8 位"));
+      setCreateError(t("Password must be at least 8 characters"));
       return;
     }
     setCreateBusy(true);
@@ -129,7 +129,7 @@ export function AccountCard() {
         await adminApi.createUser(username.trim(), password, displayName.trim());
       }
       if (!stillCurrent()) return;
-      pushToast("success", t("已创建用户「{trim}」，请将初始密码告知对方", { trim: username.trim() }));
+      pushToast("success", t("Created user \"{trim}\". Tell them the initial password.", { trim: username.trim() }));
       setUsername("");
       setDisplayName("");
       setPassword("");
@@ -147,8 +147,8 @@ export function AccountCard() {
     const actionEpoch = identityEpoch.current;
     const stillCurrent = () => currentIdentity.current === actionIdentity && identityEpoch.current === actionEpoch;
     const ok = await ask(
-      t("禁用用户「{username}」？\n\n其所有会话立即失效，且无法登录（可随后重置）。", { username: target.username }),
-      { title: t("禁用用户"), kind: "warning" },
+      t("Disable the user \"{username}\"?\n\nAll their sessions end immediately and they cannot sign in (you can reset them later).", { username: target.username }),
+      { title: t("Disable user"), kind: "warning" },
     );
     if (!ok || !stillCurrent()) return;
     try {
@@ -158,7 +158,7 @@ export function AccountCard() {
         await adminApi.disableUser(target.id);
       }
       if (!stillCurrent()) return;
-      pushToast("success", t("已禁用「{username}」", { username: target.username }));
+      pushToast("success", t("Disabled \"{username}\"", { username: target.username }));
       await load();
     } catch (e) {
       if (stillCurrent()) pushToast("error", describeError(e));
@@ -170,8 +170,8 @@ export function AccountCard() {
     const actionEpoch = identityEpoch.current;
     const stillCurrent = () => currentIdentity.current === actionIdentity && identityEpoch.current === actionEpoch;
     const ok = await ask(
-      t("重置用户「{username}」？\n\n将清除其数据密钥、所有会话和两步验证绑定；\n其下次登录须设置新密码，服务端密文需从仍持有数据的设备重新同步。", { username: target.username }),
-      { title: t("重置用户"), kind: "warning" },
+      t("Reset the user \"{username}\"?\n\nTheir data key, all sessions and two-factor binding are cleared.\nThey must set a new password at next sign-in, and server ciphertext must be re-synced from a device that still holds the data.", { username: target.username }),
+      { title: t("Reset user"), kind: "warning" },
     );
     if (!ok || !stillCurrent()) return;
     try {
@@ -181,7 +181,7 @@ export function AccountCard() {
         await adminApi.resetUser(target.id);
       }
       if (!stillCurrent()) return;
-      pushToast("success", t("已重置「{username}」", { username: target.username }));
+      pushToast("success", t("Reset \"{username}\"", { username: target.username }));
       await load();
     } catch (e) {
       if (stillCurrent()) pushToast("error", describeError(e));
@@ -193,8 +193,8 @@ export function AccountCard() {
     const actionEpoch = identityEpoch.current;
     const stillCurrent = () => currentIdentity.current === actionIdentity && identityEpoch.current === actionEpoch;
     const ok = await ask(
-      t("永久删除用户「{username}」？\n\n该账号及其服务端全部数据（资产、凭据、同步密文、终端记录、AI 会话与定时任务、已登记设备和共享）将立即删除，无法恢复。\n其所有会话和设备连接会立即断开。", { username: target.username }),
-      { title: t("删除用户"), kind: "warning", confirmLabel: t("永久删除") },
+      t("Permanently delete the user \"{username}\"?\n\nThe account and all its server data (assets, credentials, sync ciphertext, terminal records, AI sessions and scheduled tasks, registered devices and shares) are deleted immediately and cannot be recovered.\nAll their sessions and device connections are dropped at once.", { username: target.username }),
+      { title: t("Delete user"), kind: "warning", confirmLabel: t("Delete permanently") },
     );
     if (!ok || !stillCurrent()) return;
     const settle = () => setDeletingIds((ids) => {
@@ -211,9 +211,9 @@ export function AccountCard() {
       settle();
       const warnings = (result.warnings ?? []).map(translateMessage);
       if (warnings.length > 0) {
-        pushToast("error", t("已删除「{username}」，但部分清理未完成：{warnings}", { username: target.username, warnings: warnings.join("；") }));
+        pushToast("error", t("Deleted \"{username}\", but some cleanup did not finish: {warnings}", { username: target.username, warnings: warnings.join("；") }));
       } else {
-        pushToast("success", t("已删除「{username}」", { username: target.username }));
+        pushToast("success", t("Deleted \"{username}\"", { username: target.username }));
       }
       await load();
     } catch (e) {
@@ -228,14 +228,14 @@ export function AccountCard() {
   const userActions = (target: AccountUser): MenuItem[] => {
     // A pending deletion can only be deleted again; disabling or resetting it would be refused.
     if (target.deleting) {
-      return [{ kind: "item", label: t("删除"), icon: <IconTrash size={13} />, danger: true, onSelect: () => void deleteUser(target) }];
+      return [{ kind: "item", label: t("Delete"), icon: <IconTrash size={13} />, danger: true, onSelect: () => void deleteUser(target) }];
     }
     const items: MenuItem[] = [];
-    if (target.state === "active") items.push({ kind: "item", label: t("禁用"), onSelect: () => void disableUser(target) });
+    if (target.state === "active") items.push({ kind: "item", label: t("Disable"), onSelect: () => void disableUser(target) });
     items.push(
-      { kind: "item", label: t("重置"), hint: t("清除数据密钥、所有会话和两步验证绑定，对方下次登录须设置新密码"), onSelect: () => void resetUser(target) },
+      { kind: "item", label: t("Reset"), hint: t("Clears the data key, all sessions and the two-factor authentication binding. The user must set a new password at the next sign-in."), onSelect: () => void resetUser(target) },
       { kind: "separator" },
-      { kind: "item", label: t("删除"), hint: t("永久删除该用户及其在服务端的全部数据"), icon: <IconTrash size={13} />, danger: true, onSelect: () => void deleteUser(target) },
+      { kind: "item", label: t("Delete"), hint: t("Permanently delete this user and all of their data on the server"), icon: <IconTrash size={13} />, danger: true, onSelect: () => void deleteUser(target) },
     );
     return items;
   };
@@ -252,7 +252,7 @@ export function AccountCard() {
       setSettings(next);
       setRegistrationDraft(next.registration_open);
       setMfaDraft(next.mfa_required);
-      pushToast("success", t("设置已保存"));
+      pushToast("success", t("Settings saved"));
       // The registration switch in /auth/status changed; refresh the gate status cache
       void authApi.status().then((s) => {
         if (stillCurrent()) useAuth.setState({ status: s });
@@ -272,21 +272,21 @@ export function AccountCard() {
     <section className="nx-card">
       <div className="mb-1 flex flex-wrap items-center gap-2">
         <IconShield size={15} className="text-neutral-400" />
-        <span className="nx-card-title">{t("用户管理")}</span>
-        <span className="nx-badge nx-badge-blue">{t("超级管理员")}</span>
+        <span className="nx-card-title">{t("User management")}</span>
+        <span className="nx-badge nx-badge-blue">{t("Super administrator")}</span>
         <div className="nx-spacer" />
         <button className="nx-btn nx-btn-ghost nx-btn-sm" onClick={() => void load()}>
           <IconRefresh size={12} />
-          {t("刷新")}
+          {t("Refresh")}
         </button>
         <button className="nx-btn nx-btn-primary nx-btn-sm" onClick={() => setCreateOpen((v) => !v)}>
           <IconPlus size={12} />
-          {t("添加用户")}
+          {t("Add user")}
         </button>
       </div>
 
       <p className="nx-hint mb-3">
-        {t("用户使用初始密码登录。禁用使其所有会话立即失效；重置清除数据密钥、所有会话和两步验证绑定，下次登录须设置新密码并重新同步服务端密文；删除永久移除该用户及其服务端全部数据，无法恢复。超级管理员无法获取或解密用户数据。")}
+        {t("Users sign in with the initial password. Disabling ends all their sessions at once. Resetting clears the data key, all sessions and two-factor binding; the user must set a new password at next sign-in and re-sync server ciphertext. Deleting permanently removes the user and all their server data and cannot be undone. The super administrator cannot obtain or decrypt user data.")}
       </p>
 
       {createOpen && (
@@ -294,14 +294,14 @@ export function AccountCard() {
           <div className="flex flex-wrap items-center gap-2">
             <input
               className="nx-input min-w-0 flex-1 basis-40"
-              placeholder={t("用户名")}
+              placeholder={t("Username")}
               value={username}
               autoComplete="off"
               onChange={(e) => setUsername(e.target.value)}
             />
             <input
               className="nx-input min-w-0 flex-1 basis-40"
-              placeholder={t("显示名（可选）")}
+              placeholder={t("Display name (optional)")}
               value={displayName}
               autoComplete="off"
               onChange={(e) => setDisplayName(e.target.value)}
@@ -311,16 +311,16 @@ export function AccountCard() {
             <input
               className="nx-input min-w-0 flex-1 basis-40 font-mono"
               type="password"
-              placeholder={t("初始密码（至少 8 位）")}
+              placeholder={t("Initial password (at least 8 characters)")}
               value={password}
               autoComplete="new-password"
               onChange={(e) => setPassword(e.target.value)}
             />
             <button className="nx-btn nx-btn-primary" disabled={createBusy || !username.trim() || !password}>
-              {createBusy ? t("正在创建…") : t("创建")}
+              {createBusy ? t("Creating…") : t("Create")}
             </button>
             <button type="button" className="nx-btn nx-btn-ghost" onClick={() => setCreateOpen(false)}>
-              {t("取消")}
+              {t("Cancel")}
             </button>
           </div>
           {createError && (
@@ -335,10 +335,10 @@ export function AccountCard() {
       {listError && (
         <div className="nx-alert nx-alert-danger flex items-start gap-2">
           <IconXCircle size={13} className="mt-0.5 shrink-0" />
-          <span className="min-w-0 flex-1 break-words">{t("未能读取用户列表：{listError}", { listError })}</span>
+          <span className="min-w-0 flex-1 break-words">{t("Could not read the user list: {listError}", { listError })}</span>
           <button className="nx-btn nx-btn-ghost nx-btn-sm shrink-0" onClick={() => void load()}>
             <IconRefresh size={12} />
-            {t("重试")}
+            {t("Retry")}
           </button>
         </div>
       )}
@@ -357,25 +357,25 @@ export function AccountCard() {
                 <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-3 gap-y-1">
                   <span className="min-w-0 max-w-full flex-1 basis-24 truncate text-[12.5px] text-neutral-200" title={u.username}>
                     {u.username}
-                    {isSelf && <span className="nx-hint ml-1.5">{t("（我）")}</span>}
+                    {isSelf && <span className="nx-hint ml-1.5">{t("(you)")}</span>}
                   </span>
-                  {u.role === "superadmin" && <span className="nx-badge shrink-0 nx-badge-blue">{t("超级管理员")}</span>}
+                  {u.role === "superadmin" && <span className="nx-badge shrink-0 nx-badge-blue">{t("Super administrator")}</span>}
                   <span className={`nx-badge shrink-0 ${st.tone}`}>{st.text}</span>
                   {u.mfa_enabled ? (
-                    <span className="nx-badge shrink-0 nx-badge-green">{t("两步验证已开启")}</span>
+                    <span className="nx-badge shrink-0 nx-badge-green">{t("Two-factor authentication is on")}</span>
                   ) : settings?.mfa_required ? (
                     // Only a missing binding the policy demands needs attention.
-                    <span className="nx-badge shrink-0 nx-badge-amber">{t("两步验证未绑定")}</span>
+                    <span className="nx-badge shrink-0 nx-badge-amber">{t("Two-factor authentication is not set up")}</span>
                   ) : null}
-                  <span className="nx-hint shrink-0 text-[11px]">{t("最近登录 {value}", { value: formatTime(u.last_login_at) })}</span>
+                  <span className="nx-hint shrink-0 text-[11px]">{t("Last sign-in {value}", { value: formatTime(u.last_login_at) })}</span>
                 </div>
                 {!isSelf && (
                   <button
                     type="button"
                     className="nx-btn nx-btn-ghost nx-btn-sm shrink-0 pointer-coarse:h-8"
-                    aria-label={t("更多操作")}
+                    aria-label={t("More actions")}
                     aria-haspopup="menu"
-                    title={t("更多操作")}
+                    title={t("More actions")}
                     disabled={deleting}
                     onClick={(e) => {
                       const rect = e.currentTarget.getBoundingClientRect();
@@ -402,11 +402,11 @@ export function AccountCard() {
             onChange={(e) => setRegistrationDraft(e.target.checked)}
           />
           <span className="text-[12.5px] text-neutral-200">
-            {t("开放注册")}
+            {t("Open registration")}
             <span className="nx-hint block">
               {registrationDraft
-                ? t("知道服务端地址的人都能注册普通账号。建议仅在可信网络中临时开放。")
-                : t("默认关闭。新用户只能由超级管理员添加。")}
+                ? t("Anyone who knows the server address can register a regular account. Open it only temporarily, on a trusted network.")
+                : t("Off by default. New users can only be added by a super administrator.")}
             </span>
           </span>
         </label>
@@ -418,11 +418,11 @@ export function AccountCard() {
             onChange={(e) => setMfaDraft(e.target.checked)}
           />
           <span className="text-[12.5px] text-neutral-200">
-            {t("要求两步验证")}
+            {t("Require two-factor authentication")}
             <span className="nx-hint block">
               {mfaDraft
-                ? t("未绑定 TOTP 的账号登录后只能进入绑定页，完成前无法使用其他功能（包括管理）；已绑定的账号登录须输入动态码。开启前请确认所有用户都能完成绑定。")
-                : t("默认不强制。用户可在账号设置中开启 TOTP 两步验证。")}
+                ? t("Accounts without TOTP can only reach the setup page after sign-in and cannot use anything else, including administration, until done. Accounts with TOTP must enter the code. Make sure every user can finish setup before turning this on.")
+                : t("Not enforced by default. Users can turn on TOTP two-factor authentication in account settings.")}
             </span>
           </span>
         </label>
@@ -432,14 +432,14 @@ export function AccountCard() {
             disabled={settingsBusy || !settings || (registrationDraft === settings.registration_open && mfaDraft === settings.mfa_required)}
             onClick={() => void saveSettings()}
           >
-            {settingsBusy ? t("正在保存…") : t("保存")}
+            {settingsBusy ? t("Saving…") : t("Save")}
           </button>
         </div>
       </div>
       )}
 
       {DESKTOP && (
-        <p className="nx-hint mt-3 border-t border-neutral-800/60 pt-3">{t("开放注册与两步验证策略在服务端 Web 界面的「服务端账号」中管理。")}</p>
+        <p className="nx-hint mt-3 border-t border-neutral-800/60 pt-3">{t("Open registration and the two-factor policy are managed in the server web UI, under \"Server account\".")}</p>
       )}
     </section>
   );

@@ -6,7 +6,7 @@ import (
 	"encoding/binary"
 	"encoding/json"
 	"errors"
-	"fmt"
+	"github.com/Hello-CTF/NexTerm/internal/msg"
 	"io"
 	"mime/multipart"
 	"net/http"
@@ -78,10 +78,10 @@ func transcriptionURL(base string) (string, error) {
 	}
 	parsed, err := url.Parse(base)
 	if err != nil || parsed.Host == "" || (parsed.Scheme != "http" && parsed.Scheme != "https") {
-		return "", errors.New("语音识别接口地址必须以 http:// 或 https:// 开头")
+		return "", msg.New("The speech recognition endpoint URL must start with http:// or https://")
 	}
 	if parsed.User != nil {
-		return "", errors.New("语音识别接口地址不能包含用户名或密码")
+		return "", msg.New("The speech recognition endpoint URL cannot contain a user name or password")
 	}
 	path := strings.TrimRight(parsed.Path, "/")
 	if !strings.HasSuffix(path, "/audio/transcriptions") {
@@ -252,12 +252,12 @@ func (s *openAIStream) postOnce(ctx context.Context, endpoint, contentType strin
 	response, err := s.client.Do(request)
 	if err != nil {
 		// The client's own timeout and connection failures are transient; the caller's cancellation is not.
-		return "", ctx.Err() == nil, fmt.Errorf("语音识别请求失败：%s", redactSecret(err.Error(), s.credentials.APIKey))
+		return "", ctx.Err() == nil, msg.Errorf("Speech recognition request failed: %s", redactSecret(err.Error(), s.credentials.APIKey))
 	}
 	defer response.Body.Close()
 	data, err := io.ReadAll(io.LimitReader(response.Body, openAIReplyLimit))
 	if err != nil {
-		return "", ctx.Err() == nil, fmt.Errorf("读取语音识别结果失败：%w", err)
+		return "", ctx.Err() == nil, msg.Errorf("Failed to read the speech recognition result: %w", err)
 	}
 	if response.StatusCode != http.StatusOK {
 		statusErr := openAIStatusError(response.StatusCode, data, s.credentials.APIKey)
@@ -278,7 +278,7 @@ func (s *openAIStream) postOnce(ctx context.Context, endpoint, contentType strin
 		Text string `json:"text"`
 	}
 	if err := json.Unmarshal(data, &reply); err != nil {
-		return "", false, errors.New("语音识别服务返回了无法解析的结果，请确认接口地址支持 /audio/transcriptions")
+		return "", false, msg.New("The speech recognition service returned a result that cannot be parsed. Make sure the endpoint URL supports /audio/transcriptions.")
 	}
 	return strings.TrimSpace(reply.Text), false, nil
 }
@@ -327,13 +327,13 @@ func openAIStatusError(status int, body []byte, secret string) error {
 	detail = clip(redactSecret(detail, secret), 200)
 	switch status {
 	case http.StatusUnauthorized, http.StatusForbidden:
-		return fmt.Errorf("语音识别服务拒绝了密钥（HTTP %d）：%s", status, detail)
+		return msg.Errorf("The speech recognition service rejected the key (HTTP %d): %s", status, detail)
 	case http.StatusNotFound, http.StatusMethodNotAllowed:
-		return fmt.Errorf("该接口不提供语音转写（HTTP %d），请确认服务支持 /audio/transcriptions 并检查模型名", status)
+		return msg.Errorf("This endpoint does not provide speech transcription (HTTP %d). Make sure the service supports /audio/transcriptions and check the model name.", status)
 	case http.StatusTooManyRequests:
-		return fmt.Errorf("语音识别服务限流或额度不足（HTTP 429）：%s", detail)
+		return msg.Errorf("The speech recognition service is rate limited or out of quota (HTTP 429): %s", detail)
 	}
-	return fmt.Errorf("语音识别失败（HTTP %d）：%s", status, detail)
+	return msg.Errorf("Speech recognition failed (HTTP %d): %s", status, detail)
 }
 
 // WAV wraps 16 kHz mono 16-bit PCM in a RIFF header.

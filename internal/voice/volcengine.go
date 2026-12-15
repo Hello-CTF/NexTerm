@@ -6,14 +6,13 @@ import (
 	"context"
 	"encoding/binary"
 	"encoding/json"
-	"errors"
-	"fmt"
 	"io"
 	"net/http"
 	"strings"
 	"sync"
 	"time"
 
+	"github.com/Hello-CTF/NexTerm/internal/msg"
 	"github.com/coder/websocket"
 )
 
@@ -98,9 +97,9 @@ func openVolcengine(ctx context.Context, credentials Credentials, options Stream
 	conn, response, err := websocket.Dial(dialCtx, endpoint, &websocket.DialOptions{HTTPClient: client, HTTPHeader: header})
 	if err != nil {
 		if response != nil && (response.StatusCode == http.StatusUnauthorized || response.StatusCode == http.StatusForbidden) {
-			return nil, errors.New("火山引擎拒绝了密钥：请确认 API Key（或 App ID 与 Access Token）有效，且已开通所选的语音识别资源")
+			return nil, msg.New("Volcano Engine rejected the key. Make sure the API Key (or App ID and Access Token) is valid and the selected speech recognition resource is enabled.")
 		}
-		return nil, fmt.Errorf("连接火山引擎语音识别失败：%s", redactSecret(err.Error(), key))
+		return nil, msg.Errorf("Failed to connect to Volcano Engine speech recognition: %s", redactSecret(err.Error(), key))
 	}
 	conn.SetReadLimit(providerMessageLimit)
 	stream := &volcengineStream{
@@ -155,18 +154,18 @@ func (s *volcengineStream) handshake(ctx context.Context, options StreamOptions)
 	ctx, cancel := context.WithTimeout(ctx, handshakeTimeout)
 	defer cancel()
 	if err := s.conn.Write(ctx, websocket.MessageBinary, frame); err != nil {
-		return fmt.Errorf("配置火山引擎语音会话失败：%s", redactSecret(err.Error(), s.secret))
+		return msg.Errorf("Failed to configure the Volcano Engine voice session: %s", redactSecret(err.Error(), s.secret))
 	}
 	_, data, err := s.conn.Read(ctx)
 	if err != nil {
-		return fmt.Errorf("火山引擎语音会话未就绪：%s", redactSecret(err.Error(), s.secret))
+		return msg.Errorf("The Volcano Engine voice session is not ready: %s", redactSecret(err.Error(), s.secret))
 	}
 	response, err := parseVolcFrame(data)
 	if err != nil {
 		return err
 	}
 	if response.err != "" {
-		return fmt.Errorf("火山引擎语音识别：%s", redactSecret(response.err, s.secret))
+		return msg.Errorf("Volcano Engine speech recognition: %s", redactSecret(response.err, s.secret))
 	}
 	return nil
 }
@@ -220,7 +219,7 @@ func (s *volcengineStream) readLoop(ctx context.Context) {
 		if err != nil {
 			s.mu.Lock()
 			if !s.closing && s.err == nil {
-				s.err = fmt.Errorf("火山引擎语音连接中断：%s", redactSecret(err.Error(), s.secret))
+				s.err = msg.Errorf("The Volcano Engine voice connection was interrupted: %s", redactSecret(err.Error(), s.secret))
 			}
 			s.mu.Unlock()
 			return
@@ -232,7 +231,7 @@ func (s *volcengineStream) readLoop(ctx context.Context) {
 		s.mu.Lock()
 		if response.err != "" {
 			if s.err == nil {
-				s.err = fmt.Errorf("火山引擎语音识别：%s", redactSecret(response.err, s.secret))
+				s.err = msg.Errorf("Volcano Engine speech recognition: %s", redactSecret(response.err, s.secret))
 			}
 		} else if response.hasText {
 			s.text = response.text
@@ -274,7 +273,7 @@ func (s *volcengineStream) sendAudio(ctx context.Context, chunk []byte, last boo
 	ctx, cancel := context.WithTimeout(ctx, writeTimeout)
 	defer cancel()
 	if err := s.conn.Write(ctx, websocket.MessageBinary, frame); err != nil {
-		return fmt.Errorf("发送语音数据失败：%s", redactSecret(err.Error(), s.secret))
+		return msg.Errorf("Failed to send voice data: %s", redactSecret(err.Error(), s.secret))
 	}
 	s.sent = true
 	return nil
@@ -374,7 +373,7 @@ type volcResponse struct {
 }
 
 func parseVolcFrame(frame []byte) (volcResponse, error) {
-	malformed := errors.New("火山引擎返回了无法解析的消息")
+	malformed := msg.New("Volcano Engine returned a message that cannot be parsed")
 	if len(frame) < 4 {
 		return volcResponse{}, malformed
 	}
@@ -413,7 +412,7 @@ func parseVolcFrame(frame []byte) (volcResponse, error) {
 	}
 	if len(frame) < offset+4 {
 		if messageType == volcErrorResponse {
-			return volcResponse{err: fmt.Sprintf("错误码 %d", code)}, nil
+			return volcResponse{err: msg.Sprintf("Error code %d", code)}, nil
 		}
 		return volcResponse{}, malformed
 	}
@@ -435,7 +434,7 @@ func parseVolcFrame(frame []byte) (volcResponse, error) {
 	}
 	if serialization != volcSerialJSON || len(payload) == 0 {
 		if messageType == volcErrorResponse {
-			return volcResponse{err: fmt.Sprintf("错误码 %d", code)}, nil
+			return volcResponse{err: msg.Sprintf("Error code %d", code)}, nil
 		}
 		return response, nil
 	}
@@ -459,7 +458,7 @@ func parseVolcFrame(frame []byte) (volcResponse, error) {
 			message = body.Error
 		}
 		if message == "" {
-			message = fmt.Sprintf("错误码 %d", code)
+			message = msg.Sprintf("Error code %d", code)
 		}
 		response.err = message
 		return response, nil

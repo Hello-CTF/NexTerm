@@ -50,10 +50,10 @@ function RemoteWorkspaceEmpty({ workspaceId, paneId }: { workspaceId: string; pa
   const [busy, setBusy] = useState(false);
   if (!workspace) return null;
   if (workspace.deletedTarget) {
-    return <EmptyCard title={t("远程桌面已关闭")} subtitle={t("「{title}」的资产已删除，无法重新连接。", { title: workspace.title })} />;
+    return <EmptyCard title={t("The remote desktop is closed")} subtitle={t("The asset for \"{title}\" has been deleted and it cannot be reconnected.", { title: workspace.title })} />;
   }
   const openElsewhere = workspace.panes.some((pane) => pane.tabs.some((tab) => tab.kind === "remote"));
-  if (openElsewhere) return <EmptyCard title={t("此窗格暂无内容")} subtitle={t("远程桌面在其他窗格中打开。")} />;
+  if (openElsewhere) return <EmptyCard title={t("This pane is empty")} subtitle={t("The remote desktop is open in another pane.")} />;
   const reconnect = () => {
     setBusy(true);
     void reopenRemoteDesktopTab(workspaceId, paneId)
@@ -63,9 +63,9 @@ function RemoteWorkspaceEmpty({ workspaceId, paneId }: { workspaceId: string; pa
       .finally(() => setBusy(false));
   };
   return (
-    <EmptyCard title={t("远程桌面已关闭")} subtitle={t("「{title}」的连接已断开。", { title: workspace.title })}>
+    <EmptyCard title={t("The remote desktop is closed")} subtitle={t("The connection of \"{title}\" was lost.", { title: workspace.title })}>
       <button type="button" className="nx-btn nx-btn-primary" disabled={busy} onClick={reconnect}>
-        {busy ? t("正在连接…") : t("重新连接")}
+        {busy ? t("Connecting…") : t("Reconnect")}
       </button>
     </EmptyCard>
   );
@@ -78,12 +78,12 @@ function DatabaseWorkspaceEmpty({ workspaceId, paneId }: { workspaceId: string; 
   const [busy, setBusy] = useState(false);
   if (!workspace) return null;
   if (workspace.deletedTarget) {
-    return <EmptyCard title={t("此窗格暂无内容")} subtitle={t("「{title}」的资产已删除，无法重新连接。", { title: workspace.title })} />;
+    return <EmptyCard title={t("This pane is empty")} subtitle={t("The asset for \"{title}\" has been deleted and it cannot be reconnected.", { title: workspace.title })} />;
   }
   const openElsewhere = workspace.panes.some((pane) => pane.tabs.some((tab) => tab.kind === "db"));
   const assetId = workspace.assetId;
   if (openElsewhere || !assetId) {
-    return <EmptyCard title={t("此窗格暂无内容")} subtitle={t("从左侧栏或跳转面板打开所需的面板。")} />;
+    return <EmptyCard title={t("This pane is empty")} subtitle={t("Open the panel you need from the left sidebar or the jump palette.")} />;
   }
   const reopen = () => {
     setBusy(true);
@@ -97,9 +97,9 @@ function DatabaseWorkspaceEmpty({ workspaceId, paneId }: { workspaceId: string; 
       .finally(() => setBusy(false));
   };
   return (
-    <EmptyCard title={t("数据库已关闭")} subtitle={t("「{title}」的数据库面板已关闭。", { title: workspace.title })}>
+    <EmptyCard title={t("Database closed")} subtitle={t("The database panel of \"{title}\" is closed.", { title: workspace.title })}>
       <button type="button" className="nx-btn nx-btn-primary" disabled={busy} onClick={reopen}>
-        {busy ? t("正在连接…") : t("重新打开数据库")}
+        {busy ? t("Connecting…") : t("Reopen database")}
       </button>
     </EmptyCard>
   );
@@ -112,12 +112,12 @@ export function WorkspaceEmpty({ onNew, workspaceId, paneId }: { onNew: () => vo
   if (workspaceId && kind === "db") return <DatabaseWorkspaceEmpty workspaceId={workspaceId} paneId={paneId} />;
   // A tools workspace holds several kinds of panels; the sidebar and the jump palette open the one wanted, and a
   // terminal button here would open a local terminal in another workspace.
-  if (kind === "tools" || kind === "ai") return <EmptyCard title={t("此窗格暂无内容")} subtitle={t("从左侧栏或跳转面板打开所需的面板。")} />;
+  if (kind === "tools" || kind === "ai") return <EmptyCard title={t("This pane is empty")} subtitle={t("Open the panel you need from the left sidebar or the jump palette.")} />;
   return (
-    <EmptyCard title={t("暂无终端")}>
+    <EmptyCard title={t("No terminals")}>
       <button className="nx-btn nx-btn-primary" onClick={onNew}>
         <IconPlus size={14} />
-        {t("新建终端")}
+        {t("New terminal")}
       </button>
       {workspaceId && kind === "session" && <HostBackgroundTerminals workspaceId={workspaceId} paneId={paneId} />}
     </EmptyCard>
@@ -126,7 +126,7 @@ export function WorkspaceEmpty({ onNew, workspaceId, paneId }: { onNew: () => vo
 
 const BACKGROUND_LIST_LIMIT = 5;
 
-// HostBackgroundTerminals lists the host's 持久终端 that run without a tab here, so opening a saved host (which opens
+// HostBackgroundTerminals lists the host's Persistent terminal that run without a tab here, so opening a saved host (which opens
 // no terminal by itself) offers taking one over next to starting a new one. It shares the activity-bar badge's host
 // listing poll: right after connecting, the host's durable helper may still be starting and list nothing yet.
 function HostBackgroundTerminals({ workspaceId, paneId }: { workspaceId: string; paneId?: string }) {
@@ -149,14 +149,14 @@ function HostBackgroundTerminals({ workspaceId, paneId }: { workspaceId: string;
           const owner = useUi.getState().workspaces.find((item) => item.id === workspaceId);
           const remoteOwner = resolveHostGate(owner, session, {}).remoteOwner;
           if (!owner || owner.sessionId !== session.id || (remoteOwner && !workspaceSessionMatches(owner, session, {}))) {
-            throw new Error(t("该终端不属于当前主机，请重新连接后再接管"));
+            throw new Error(t("This terminal does not belong to the current host. Reconnect before taking it over."));
           }
           // The takeover adds the tab to the active pane right after this check: make that the pane that was used.
           if (paneId && owner.panes.some((pane) => pane.id === paneId)) useUi.getState().setActivePane(paneId, workspaceId);
         },
       });
       if (!result.ok && "error" in result) {
-        useUi.getState().pushToast("error", t("接管失败：{error}", { error: result.error }));
+        useUi.getState().pushToast("error", t("Takeover failed: {error}", { error: result.error }));
         setRetryToken((value) => value + 1);
       }
     } finally {
@@ -165,8 +165,8 @@ function HostBackgroundTerminals({ workspaceId, paneId }: { workspaceId: string;
   };
   const shown = tabs.slice(0, BACKGROUND_LIST_LIMIT);
   return (
-    <section aria-label={t("后台运行的持久终端")} className="w-full border-t border-neutral-800/70 pt-3 text-left">
-      <div className="mb-1 text-[11.5px] font-medium text-neutral-500">{t("后台运行的持久终端")}</div>
+    <section aria-label={t("Persistent terminals running in the background")} className="w-full border-t border-neutral-800/70 pt-3 text-left">
+      <div className="mb-1 text-[11.5px] font-medium text-neutral-500">{t("Persistent terminals running in the background")}</div>
       <ul className="flex flex-col gap-1">
         {shown.map((tab) => {
           const key = backgroundTabKey(tab);
@@ -180,11 +180,11 @@ function HostBackgroundTerminals({ workspaceId, paneId }: { workspaceId: string;
               <button
                 type="button"
                 className="nx-btn nx-btn-outline nx-btn-xs shrink-0"
-                aria-label={t("接管 {name}", { name })}
+                aria-label={t("Take over {name}", { name })}
                 disabled={busy !== null}
                 onClick={() => void takeOver(tab)}
               >
-                {t("接管")}
+                {t("Take over")}
               </button>
             </li>
           );
@@ -192,7 +192,7 @@ function HostBackgroundTerminals({ workspaceId, paneId }: { workspaceId: string;
       </ul>
       {tabs.length > shown.length && (
         <div className="mt-1 text-[11px] text-neutral-500">
-          {t("另有 {count} 个，可在「后台会话」查看", { count: tabs.length - shown.length })}
+          {t("{count} more in \"Background sessions\"", { count: tabs.length - shown.length })}
         </div>
       )}
     </section>
@@ -209,7 +209,7 @@ export function EmptyState({ onLocal, onPalette }: { onLocal?: () => void; onPal
       <div className="text-center">
         <div className="text-[17px] font-semibold tracking-tight text-neutral-100">NexTerm</div>
         <div className="mt-1 text-xs text-neutral-500">
-          {t("SSH、WinRM、文件、Docker、数据库和 AI，集中在一个工作台")}
+          {t("SSH, WinRM, files, Docker, databases, and AI in one workbench")}
         </div>
       </div>
       <div className="flex items-center gap-2">
@@ -228,24 +228,24 @@ export function EmptyState({ onLocal, onPalette }: { onLocal?: () => void; onPal
             }}
           >
             <IconTerminal size={14} />
-            {t("打开本机终端")}
+            {t("Open local terminal")}
           </button>
         )}
         {onPalette && (
           <button className="nx-btn nx-btn-outline" onClick={onPalette}>
             <IconCommand size={14} />
-            {t("跳转面板")}
+            {t("Jump palette")}
           </button>
         )}
       </div>
       <div className="flex flex-wrap items-center justify-center gap-x-3 gap-y-1 text-[11px] text-neutral-500">
         {(
           [
-            ["newTerminal", t("新建终端")],
-            ["quickConnect", t("快速连接")],
-            ["commandPalette", t("跳转面板")],
-            ["toggleSidebar", t("左侧栏")],
-            ["toggleAiSidebar", t("AI 侧栏")],
+            ["newTerminal", t("New terminal")],
+            ["quickConnect", t("Quick connect")],
+            ["commandPalette", t("Jump palette")],
+            ["toggleSidebar", t("Left sidebar")],
+            ["toggleAiSidebar", t("AI sidebar")],
           ] as const
         ).map(([id, label]) => (
           <span key={id} className="inline-flex items-center gap-1">
@@ -260,7 +260,7 @@ export function EmptyState({ onLocal, onPalette }: { onLocal?: () => void; onPal
 
 function RecentRow({ asset, at, onOpen }: { asset: Asset; at: number; onOpen: () => void }) {
   const Icon = assetIcon(asset.kind, typeof asset.options?.icon === "string" ? asset.options.icon : undefined);
-  const detail = asset.kind === "local" ? t("本机") : asset.host?.trim() || assetKindName(asset.kind);
+  const detail = asset.kind === "local" ? t("This computer") : asset.host?.trim() || assetKindName(asset.kind);
   return (
     <button
       type="button"
@@ -330,62 +330,62 @@ export function WelcomePage({
         <Logo size={48} />
         <div className="text-center">
           <div className="text-[17px] font-semibold tracking-tight text-neutral-100">NexTerm</div>
-          <div className="mt-1 text-xs text-neutral-500">{t("SSH、WinRM、远程桌面、文件、Docker、数据库和 AI，集中在一个工作台")}</div>
+          <div className="mt-1 text-xs text-neutral-500">{t("SSH, WinRM, remote desktop, files, Docker, databases, and AI in one workbench")}</div>
         </div>
         <div className="flex flex-wrap items-center justify-center gap-2">
           {onQuickConnect && (
             <button className="nx-btn nx-btn-primary" onClick={onQuickConnect}>
               <IconSearch size={14} />
-              {t("快速连接")}
+              {t("Quick connect")}
             </button>
           )}
           <button className={onQuickConnect ? "nx-btn nx-btn-outline" : "nx-btn nx-btn-primary"} onClick={() => setCreating(true)}>
             <IconPlus size={14} />
-            {t("新建资产")}
+            {t("New asset")}
           </button>
           {!mobile && (
             <button className="nx-btn nx-btn-outline" onClick={openLocal}>
               <IconTerminal size={14} />
-              {t("打开本机终端")}
+              {t("Open local terminal")}
             </button>
           )}
           {onPalette && (
             <button className="nx-btn nx-btn-outline" onClick={onPalette}>
               <IconCommand size={14} />
-              {t("跳转面板")}
+              {t("Jump palette")}
             </button>
           )}
         </div>
 
         {firstRun ? (
-          <section aria-label={t("开始使用")} className="w-full rounded-xl border border-neutral-800/70 bg-neutral-950/45 px-4 py-3.5">
-            <div className="text-[12.5px] font-semibold text-neutral-100">{t("开始使用")}</div>
+          <section aria-label={t("Get started")} className="w-full rounded-xl border border-neutral-800/70 bg-neutral-950/45 px-4 py-3.5">
+            <div className="text-[12.5px] font-semibold text-neutral-100">{t("Get started")}</div>
             <p className="mt-2 text-[12px] text-neutral-400">
-              {onQuickConnect && !WEB ? t("新建资产后立即连接；临时连接可用「快速连接」输入 user@host。") : t("新建资产后立即连接。")}
+              {onQuickConnect && !WEB ? t("Connect right after creating an asset. For a one-off connection, enter user@host in \"Quick connect\".") : t("Connect right after creating an asset.")}
             </p>
             {canImportSsh && (
               <div className="mt-3 flex flex-col items-start gap-1.5">
                 <button className="nx-btn nx-btn-primary nx-btn-sm" onClick={() => setImporting(true)}>
                   <IconDownload size={13} />
-                  {t("从 SSH 配置导入")}
+                  {t("Import from SSH config")}
                 </button>
-                <span className="text-[11px] text-neutral-500">{t("把 ~/.ssh/config 里的主机导入为资产。")}</span>
+                <span className="text-[11px] text-neutral-500">{t("Import the hosts in ~/.ssh/config as assets.")}</span>
               </div>
             )}
           </section>
         ) : (
-          <section aria-label={t("最近连接")} className="w-full">
-            <div className="mb-1 px-2.5 text-[11.5px] font-medium text-neutral-500">{t("最近连接")}</div>
+          <section aria-label={t("Recent connections")} className="w-full">
+            <div className="mb-1 px-2.5 text-[11.5px] font-medium text-neutral-500">{t("Recent connections")}</div>
             {assets.isPending ? (
               <div className="nx-hint px-2.5 py-2" role="status">
-                {t("正在加载…")}
+                {t("Loading…")}
               </div>
             ) : assets.isError ? (
               <div className="nx-hint px-2.5 py-2" role="status">
-                {t("无法加载资产列表，最近连接暂不可用。")}
+                {t("Cannot load the asset list, so recent connections are unavailable.")}
               </div>
             ) : recent.length === 0 ? (
-              <div className="nx-hint px-2.5 py-2">{t("还没有连接记录。连接过的主机会显示在这里。")}</div>
+              <div className="nx-hint px-2.5 py-2">{t("No connection history yet. Hosts you have connected to appear here.")}</div>
             ) : (
               <ul className="flex flex-col">
                 {recent.map(({ asset, at }) => (
@@ -402,10 +402,10 @@ export function WelcomePage({
           <div className="flex flex-wrap items-center justify-center gap-x-3 gap-y-1 text-[11px] text-neutral-500">
             {(
               [
-                ["quickConnect", t("快速连接")],
-                ["newTerminal", t("新建终端")],
-                ["commandPalette", t("跳转面板")],
-                ["toggleSidebar", t("左侧栏")],
+                ["quickConnect", t("Quick connect")],
+                ["newTerminal", t("New terminal")],
+                ["commandPalette", t("Jump palette")],
+                ["toggleSidebar", t("Left sidebar")],
               ] as const
             ).map(([id, label]) => (
               <span key={id} className="inline-flex items-center gap-1">

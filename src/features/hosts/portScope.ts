@@ -5,12 +5,12 @@ export type PortScope = "all" | "exposed" | "loopback";
 
 export const PORT_SCOPES: readonly PortScope[] = ["all", "exposed", "loopback"];
 
-export const SCOPE_LABELS: Record<PortScope, string> = { all: t("全部"), exposed: t("对外"), loopback: t("仅本机") };
+export const SCOPE_LABELS: Record<PortScope, string> = { all: t("All"), exposed: t("External"), loopback: t("This machine only") };
 
 export const SCOPE_TITLES: Record<PortScope, string> = {
-  all: t("所有监听端口"),
-  exposed: t("绑定在通配地址或具体网卡地址上，其他机器可能访问到"),
-  loopback: t("只绑定在 127.0.0.1 或 ::1 上，只有本机能访问"),
+  all: t("All listening ports"),
+  exposed: t("Bound to a wildcard address or a specific network interface address, so other machines may be able to reach it"),
+  loopback: t("Bound only to 127.0.0.1 or ::1, so only this machine can access it"),
 };
 
 // isLoopback reports a listener only this host can reach.

@@ -15,9 +15,9 @@ import "./a11y.css";
 import { t } from "../i18n";
 
 const DEFAULT_TITLE = {
-  ask: t("确认"),
-  confirm: t("确认"),
-  message: t("提示"),
+  ask: t("Confirm"),
+  confirm: t("Confirm"),
+  message: t("Notice"),
 } as const;
 
 const FOCUSABLE = [
@@ -374,7 +374,7 @@ export function DialogHost() {
   let content = null;
   if (choice) {
     const warning = choice.level === "warning";
-    // A dialog a key chord opened focuses 取消, so a held or repeated key cannot pick a choice.
+    // A dialog a key chord opened focuses Cancel, so a held or repeated key cannot pick a choice.
     const defaultChoice = choice.focusCancel
       ? null
       : (choice.options.find((option) => option.primary && !option.danger) ??
@@ -448,7 +448,7 @@ export function DialogHost() {
               className="nx-btn nx-btn-ghost"
               onClick={cancelActive}
             >
-              {t("取消")}
+              {t("Cancel")}
             </button>
           </div>
         </div>
@@ -493,7 +493,7 @@ export function DialogHost() {
                   if (useUi.getState().appDialog === dialog) close(false);
                 }}
               >
-                {t("取消")}
+                {t("Cancel")}
               </button>
             )}
             <button
@@ -504,7 +504,7 @@ export function DialogHost() {
                 if (useUi.getState().appDialog === dialog) close(true);
               }}
             >
-              {dialog.confirmLabel ?? t("确定")}
+              {dialog.confirmLabel ?? t("OK")}
             </button>
           </div>
         </div>

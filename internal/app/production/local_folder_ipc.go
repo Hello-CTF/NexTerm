@@ -18,6 +18,7 @@ import (
 
 	"github.com/Hello-CTF/NexTerm/internal/atomicfile"
 	"github.com/Hello-CTF/NexTerm/internal/ipc"
+	"github.com/Hello-CTF/NexTerm/internal/msg"
 )
 
 const localFileReadDefaultMaxBytes = 256 << 20
@@ -188,11 +189,11 @@ func listLocalFolder(root string) (localFolderListDTO, error) {
 		return localFolderListDTO{}, localFolderError(err)
 	}
 	if !info.IsDir() {
-		return localFolderListDTO{}, ipc.BadParam(fmt.Errorf("%s 不是文件夹", root))
+		return localFolderListDTO{}, ipc.BadParam(msg.Errorf("%s is not a folder", root))
 	}
 	name := filepath.Base(filepath.Clean(root))
 	if name == "" || name == "/" || name == `\` || name == "." {
-		return localFolderListDTO{}, ipc.BadParam(fmt.Errorf("不能上传磁盘根目录 %s，请选择其中的文件夹", root))
+		return localFolderListDTO{}, ipc.BadParam(msg.Errorf("Cannot upload the disk root %s; choose a folder inside it", root))
 	}
 	result := localFolderListDTO{
 		Name:      name,
@@ -251,10 +252,10 @@ func readLocalFile(path string, maxBytes int64) (fsReadDTO, error) {
 		return fsReadDTO{}, localFolderError(err)
 	}
 	if !info.Mode().IsRegular() {
-		return fsReadDTO{}, ipc.BadParam(fmt.Errorf("%s 不是常规文件", path))
+		return fsReadDTO{}, ipc.BadParam(msg.Errorf("%s is not a regular file", path))
 	}
 	if info.Size() > maxBytes {
-		return fsReadDTO{}, ipc.BadParam(fmt.Errorf("文件 %s 的大小 %d 字节超过读取上限 %d 字节", path, info.Size(), maxBytes))
+		return fsReadDTO{}, ipc.BadParam(msg.Errorf("The size of file %s, %d bytes, exceeds the read limit of %d bytes", path, info.Size(), maxBytes))
 	}
 	data, err := os.ReadFile(path)
 	if err != nil {
@@ -267,14 +268,14 @@ func readLocalFile(path string, maxBytes int64) (fsReadDTO, error) {
 // path the user picked. Missing parent folders are created; an existing entry is never replaced.
 func saveLocalFile(path, contentBase64 string) (localFileWriteDTO, error) {
 	if path == "" || !filepath.IsAbs(path) {
-		return localFileWriteDTO{}, ipc.BadParam(fmt.Errorf("保存路径必须是绝对路径"))
+		return localFileWriteDTO{}, ipc.BadParam(msg.Errorf("The save path must be absolute"))
 	}
 	data, err := base64.StdEncoding.DecodeString(contentBase64)
 	if err != nil {
-		return localFileWriteDTO{}, ipc.BadParam(fmt.Errorf("文件内容不是有效的 Base64: %w", err))
+		return localFileWriteDTO{}, ipc.BadParam(msg.Errorf("The file content is not valid Base64: %w", err))
 	}
 	if int64(len(data)) > localFileReadDefaultMaxBytes {
-		return localFileWriteDTO{}, ipc.BadParam(fmt.Errorf("文件大小 %d 字节超过写入上限 %d 字节", len(data), localFileReadDefaultMaxBytes))
+		return localFileWriteDTO{}, ipc.BadParam(msg.Errorf("The file is %d bytes, over the write limit of %d bytes", len(data), localFileReadDefaultMaxBytes))
 	}
 	if _, err := os.Lstat(path); err == nil {
 		return localFileWriteDTO{Path: path, Exists: true}, nil
@@ -295,13 +296,13 @@ func saveLocalFile(path, contentBase64 string) (localFileWriteDTO, error) {
 
 func readLocalFileRange(path string, offset, maxBytes int64) (fsRangeReadDTO, error) {
 	if offset < 0 {
-		return fsRangeReadDTO{}, ipc.BadParam(fmt.Errorf("offset 不能为负数"))
+		return fsRangeReadDTO{}, ipc.BadParam(msg.Errorf("offset cannot be negative"))
 	}
 	if maxBytes == 0 {
 		maxBytes = 1 << 20
 	}
 	if maxBytes < 0 || maxBytes > fsRangeReadMaxBytes {
-		return fsRangeReadDTO{}, ipc.BadParam(fmt.Errorf("maxBytes 必须在 1 到 %d 字节之间", fsRangeReadMaxBytes))
+		return fsRangeReadDTO{}, ipc.BadParam(msg.Errorf("maxBytes must be between 1 and %d bytes", fsRangeReadMaxBytes))
 	}
 	file, err := os.Open(path)
 	if err != nil {
@@ -313,10 +314,10 @@ func readLocalFileRange(path string, offset, maxBytes int64) (fsRangeReadDTO, er
 		return fsRangeReadDTO{}, localFolderError(err)
 	}
 	if !info.Mode().IsRegular() {
-		return fsRangeReadDTO{}, ipc.BadParam(fmt.Errorf("%s 不是常规文件", path))
+		return fsRangeReadDTO{}, ipc.BadParam(msg.Errorf("%s is not a regular file", path))
 	}
 	if offset > info.Size() {
-		return fsRangeReadDTO{}, ipc.BadParam(fmt.Errorf("offset %d 超过文件大小 %d", offset, info.Size()))
+		return fsRangeReadDTO{}, ipc.BadParam(msg.Errorf("offset %d exceeds the file size %d", offset, info.Size()))
 	}
 	if _, err := file.Seek(offset, io.SeekStart); err != nil {
 		return fsRangeReadDTO{}, localFolderError(err)
@@ -357,7 +358,7 @@ func newLocalFolderGrants(now func() time.Time) *localFolderGrants {
 
 func (g *localFolderGrants) authorize(path string) (localFolderAuthorizeDTO, error) {
 	if path == "" || !filepath.IsAbs(path) {
-		return localFolderAuthorizeDTO{}, ipc.BadParam(fmt.Errorf("本地目录路径必须是绝对路径: %q", path))
+		return localFolderAuthorizeDTO{}, ipc.BadParam(msg.Errorf("Local folder path must be absolute: %q", path))
 	}
 	root, err := filepath.EvalSymlinks(filepath.Clean(path))
 	if err != nil {
@@ -368,10 +369,10 @@ func (g *localFolderGrants) authorize(path string) (localFolderAuthorizeDTO, err
 		return localFolderAuthorizeDTO{}, localFolderError(err)
 	}
 	if !info.IsDir() {
-		return localFolderAuthorizeDTO{}, ipc.BadParam(fmt.Errorf("%s 不是文件夹", path))
+		return localFolderAuthorizeDTO{}, ipc.BadParam(msg.Errorf("%s is not a folder", path))
 	}
 	if filepath.Dir(root) == root {
-		return localFolderAuthorizeDTO{}, ipc.BadParam(fmt.Errorf("不能把磁盘根目录 %s 作为下载目标，请选择其中的文件夹", path))
+		return localFolderAuthorizeDTO{}, ipc.BadParam(msg.Errorf("The disk root %s cannot be a download target; pick a folder inside it", path))
 	}
 	var raw [16]byte
 	if _, err := rand.Read(raw[:]); err != nil {
@@ -405,7 +406,7 @@ func (g *localFolderGrants) resolve(token string) (string, error) {
 	grant, ok := g.grants[token]
 	if !ok || !grant.expires.After(g.now()) {
 		delete(g.grants, token)
-		return "", ipc.BadParam(fmt.Errorf("下载目标文件夹授权已失效，请重新选择文件夹"))
+		return "", ipc.BadParam(msg.Errorf("The download folder authorization has expired; pick the folder again"))
 	}
 	return grant.root, nil
 }
@@ -414,11 +415,11 @@ func (g *localFolderGrants) resolve(token string) (string, error) {
 // lie inside root; the root itself yields no segments.
 func localDirRelative(root, path string) ([]string, error) {
 	if path == "" || !filepath.IsAbs(path) {
-		return nil, ipc.BadParam(fmt.Errorf("本地目录路径必须是绝对路径: %q", path))
+		return nil, ipc.BadParam(msg.Errorf("Local folder path must be absolute: %q", path))
 	}
 	rel, err := filepath.Rel(root, filepath.Clean(path))
 	if err != nil || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) || filepath.IsAbs(rel) {
-		return nil, ipc.BadParam(fmt.Errorf("路径 %s 不在所选下载文件夹内", path))
+		return nil, ipc.BadParam(msg.Errorf("The path %s is not inside the selected download folder", path))
 	}
 	if rel == "." {
 		return nil, nil
@@ -428,7 +429,7 @@ func localDirRelative(root, path string) ([]string, error) {
 
 func validateLocalDirPaths(root string, paths []string) ([][]string, error) {
 	if len(paths) > localDirsMaxPaths {
-		return nil, ipc.BadParam(fmt.Errorf("一次最多处理 %d 个本地目录", localDirsMaxPaths))
+		return nil, ipc.BadParam(msg.Errorf("At most %d local folders can be processed at once", localDirsMaxPaths))
 	}
 	result := make([][]string, 0, len(paths))
 	for _, path := range paths {
@@ -443,7 +444,7 @@ func validateLocalDirPaths(root string, paths []string) ([][]string, error) {
 
 // errLocalSymlink marks a path that crosses a symlink below the granted root; downloads never write
 // through links.
-var errLocalSymlink = errors.New("路径包含符号链接，不会被跟随")
+var errLocalSymlink = msg.New("The path contains a symbolic link, which is not followed")
 
 // lstatBelow Lstats root/segments one component at a time and stops at the first symlink, so a link
 // inside the granted folder is never traversed. A missing component or a file in the middle reports

@@ -3,6 +3,7 @@ package guard
 import (
 	"strings"
 
+	"github.com/Hello-CTF/NexTerm/internal/msg"
 	"mvdan.cc/sh/v3/syntax"
 )
 
@@ -56,13 +57,13 @@ func classifySystemSetting(args []string) Ruling {
 	if verb == "" || verb == "status" || verb == "show" || verb == "timesync-status" || verb == "show-timesync" || strings.HasPrefix(verb, "list-") {
 		return Allow()
 	}
-	return Confirm(KindService, "系统设置变更")
+	return Confirm(KindService, msg.T("System settings changes"))
 }
 
 func classifyMount(args []string) Ruling {
 	for _, arg := range args {
 		if arg != "-l" {
-			return Confirm(KindService, "挂载或卸载文件系统")
+			return Confirm(KindService, msg.T("Mount or unmount file systems"))
 		}
 	}
 	return Allow()
@@ -73,9 +74,9 @@ func classifyNginx(argv0 string, args []string) Ruling {
 		switch arg {
 		case "-t", "-T", "-v", "-V", "-q", "-h", "-?":
 		case "-s":
-			return Confirm(KindService, "向 nginx 发送控制信号")
+			return Confirm(KindService, msg.T("Send a control signal to nginx"))
 		default:
-			return ConfirmProgram(programKey(argv0), "nginx 的这个参数没有对应规则")
+			return ConfirmProgram(programKey(argv0), msg.T("This nginx argument has no matching rule"))
 		}
 	}
 	return Allow()
@@ -89,15 +90,15 @@ func classifyLanguagePackage(argv0, name string, args []string) Ruling {
 	}
 	readOnly := map[string]bool{"list": true, "ls": true, "show": true, "freeze": true, "check": true, "view": true, "info": true, "outdated": true, "why": true, "root": true}
 	if name == "yarn" && verb == "" {
-		return Confirm(KindPackage, "软件包管理操作")
+		return Confirm(KindPackage, msg.T("Package management operations"))
 	}
 	switch {
 	case readOnly[verb]:
 		return Allow()
 	case verb == "install" || verb == "i" || verb == "add" || verb == "uninstall" || verb == "remove" || verb == "rm" || verb == "update" || verb == "upgrade" || verb == "ci" || verb == "download":
-		return Confirm(KindPackage, "软件包管理操作")
+		return Confirm(KindPackage, msg.T("Package management operations"))
 	}
-	return ConfirmProgram(programKey(argv0), name+" 的这个子命令没有对应规则")
+	return ConfirmProgram(programKey(argv0), name+msg.T(" has no rule for this subcommand"))
 }
 
 func classifyGoTool(argv0 string, args []string) Ruling {
@@ -109,7 +110,7 @@ func classifyGoTool(argv0 string, args []string) Ruling {
 			return Allow()
 		}
 	}
-	return ConfirmProgram(programKey(argv0), "go 的这个子命令会编译或运行代码")
+	return ConfirmProgram(programKey(argv0), msg.T("This go subcommand compiles or runs code"))
 }
 
 // programKey names a program for session approvals: a bare name covers that
@@ -138,7 +139,7 @@ func classifySed(argv0 string, args []string) Ruling {
 		switch {
 		case arg == "-e" || arg == "--expression":
 			if index+1 >= len(args) {
-				return ConfirmProgram(programKey(argv0), "sed 参数不完整")
+				return ConfirmProgram(programKey(argv0), msg.T("The sed arguments are incomplete"))
 			}
 			scripts = append(scripts, args[index+1])
 			explicit = true
@@ -153,7 +154,7 @@ func classifySed(argv0 string, args []string) Ruling {
 			index = len(args)
 		case strings.HasPrefix(arg, "-") && arg != "-":
 			if !sedSafeOptions[arg] && !sedSafeShortCluster(arg) {
-				return ConfirmProgram(programKey(argv0), "sed 会就地修改文件或读取脚本文件")
+				return ConfirmProgram(programKey(argv0), msg.T("sed modifies files in place or reads script files"))
 			}
 		default:
 			if !explicit && operands == 0 {
@@ -163,11 +164,11 @@ func classifySed(argv0 string, args []string) Ruling {
 		}
 	}
 	if len(scripts) == 0 {
-		return ConfirmProgram(programKey(argv0), "sed 缺少脚本")
+		return ConfirmProgram(programKey(argv0), msg.T("sed is missing a script"))
 	}
 	for _, script := range scripts {
 		if !sedScriptReadOnly(script) {
-			return ConfirmProgram(programKey(argv0), "sed 脚本会写文件或执行命令")
+			return ConfirmProgram(programKey(argv0), msg.T("The sed script writes files or runs commands"))
 		}
 	}
 	return Allow()

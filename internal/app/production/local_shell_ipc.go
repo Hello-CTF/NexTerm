@@ -4,6 +4,7 @@ import (
 	"context"
 
 	"github.com/Hello-CTF/NexTerm/internal/ipc"
+	"github.com/Hello-CTF/NexTerm/internal/msg"
 	"github.com/Hello-CTF/NexTerm/internal/transport/local"
 )
 
@@ -13,7 +14,7 @@ import (
 func registerLocalShellProfiles(dispatcher *ipc.Dispatcher, restricted func(context.Context) bool) error {
 	return ipc.Register(dispatcher, "local_shell_profiles", func(ctx context.Context, _ *ipc.Call, _ struct{}) ([]local.ShellProfile, error) {
 		if restricted(ctx) {
-			return nil, ipc.NewError(ipc.CodeUnsupported, "多用户服务端不支持本地终端资产，无法列出服务器上的 Shell")
+			return nil, ipc.NewError(ipc.CodeUnsupported, msg.T("Multi-user servers do not support local terminal assets, so the server's shells cannot be listed"))
 		}
 		profiles := local.ShellProfiles()
 		if profiles == nil {

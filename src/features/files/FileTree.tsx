@@ -238,13 +238,13 @@ const TreeRow = memo(function TreeRow({
         <div className="min-w-0 flex-1 text-[11px] leading-relaxed text-red-200">
           <div className="break-words">
             {error.gone
-              ? t("连接已失效，请重新连接该主机后继续浏览")
+              ? t("The connection is no longer valid. Reconnect to this host to continue browsing")
               : error.message}
           </div>
           <div className="flex gap-2">
             {!error.gone && (
               <button className="nx-link mt-0.5 text-[11px]" onClick={() => actions.retryDir(dir)}>
-                {t("重试")}
+                {t("Retry")}
               </button>
             )}
             {error.gone && (
@@ -253,7 +253,7 @@ const TreeRow = memo(function TreeRow({
                 disabled={reconnecting}
                 onClick={() => actions.reconnect()}
               >
-                {reconnecting ? t("正在重新连接…") : t("重新连接该主机")}
+                {reconnecting ? t("Reconnecting…") : t("Reconnect to this host")}
               </button>
             )}
           </div>
@@ -268,7 +268,7 @@ const TreeRow = memo(function TreeRow({
     entry.kind !== "symlink"
       ? entry.path
       : entryIsBrokenLink(entry)
-        ? t("{path} → {target}（无法解析链接目标，可能已失效）", { path: entry.path, target: entry.symlinkTarget ?? t("未知目标") })
+        ? t("{path} → {target} (link target cannot be resolved; it may be broken)", { path: entry.path, target: entry.symlinkTarget ?? t("Unknown target") })
         : `${entry.path} → ${entry.symlinkTarget}`;
   return (
     <div
@@ -395,7 +395,7 @@ const TreeRow = memo(function TreeRow({
           className="shrink-0"
           checked={isSel}
           tabIndex={-1}
-          aria-label={t("选择 {name}", { name: entry.name })}
+          aria-label={t("Select {name}", { name: entry.name })}
           onChange={() => {}}
         />
       )}
@@ -406,8 +406,8 @@ const TreeRow = memo(function TreeRow({
             e.stopPropagation();
             actions.toggle(entry.path);
           }}
-          title={open ? t("收起") : t("展开")}
-          aria-label={`${open ? t("收起") : t("展开")} ${entry.name}`}
+          title={open ? t("Collapse") : t("Expand")}
+          aria-label={`${open ? t("Collapse") : t("Expand")} ${entry.name}`}
           aria-expanded={open}
         >
           {open ? <IconChevronDown size={11} /> : <IconChevronRight size={11} />}
@@ -425,12 +425,12 @@ const TreeRow = memo(function TreeRow({
       >
         {entry.name}
       </span>
-      {entryIsBrokenLink(entry) && <span className="nx-sr-only">{t("（链接目标无法解析）")}</span>}
+      {entryIsBrokenLink(entry) && <span className="nx-sr-only">{t(" (link target cannot be resolved)")}</span>}
       {coarse ? (
         multiMode ? null : <button
           className="nx-icon-btn nx-icon-btn-sm nx-row-more"
-          title={t("更多操作 {name}", { name: entry.name })}
-          aria-label={t("更多操作 {name}", { name: entry.name })}
+          title={t("More actions for {name}", { name: entry.name })}
+          aria-label={t("More actions for {name}", { name: entry.name })}
           onClick={(e) => {
             e.stopPropagation();
             const r = e.currentTarget.getBoundingClientRect();
@@ -445,8 +445,8 @@ const TreeRow = memo(function TreeRow({
           {!isDir && (
             <button
               className="nx-icon-btn nx-icon-btn-sm"
-              title={t("下载")}
-              aria-label={t("下载 {name}", { name: entry.name })}
+              title={t("Download")}
+              aria-label={t("Download {name}", { name: entry.name })}
               onClick={(e) => {
                 e.stopPropagation();
                 void actions.download(entry.path);
@@ -458,8 +458,8 @@ const TreeRow = memo(function TreeRow({
           {!rootEntry && (
             <button
               className="nx-icon-btn nx-icon-btn-sm is-danger"
-              title={t("删除")}
-              aria-label={t("删除 {name}", { name: entry.name })}
+              title={t("Delete")}
+              aria-label={t("Delete {name}", { name: entry.name })}
               onClick={(e) => {
                 e.stopPropagation();
                 void actions.remove(entry.path);
@@ -470,8 +470,8 @@ const TreeRow = memo(function TreeRow({
           )}
           <button
             className="nx-icon-btn nx-icon-btn-sm"
-            title={t("更多操作 {name}", { name: entry.name })}
-            aria-label={t("更多操作 {name}", { name: entry.name })}
+            title={t("More actions for {name}", { name: entry.name })}
+            aria-label={t("More actions for {name}", { name: entry.name })}
             onClick={(e) => {
               e.stopPropagation();
               const r = e.currentTarget.getBoundingClientRect();
@@ -499,7 +499,7 @@ export interface FileTreeProps {
 function FsWatchBadge({ status }: { status: FsWatchStatus }) {
   const live = status.mode === "push";
   const channel = fileChannelLabel(status.channel);
-  const mode = live ? t("实时同步文件变化") : t("定时检查文件变化");
+  const mode = live ? t("Syncs file changes in real time") : t("Checks for file changes periodically");
   const summary = [channel, mode].filter(Boolean).join(" · ");
   const title = summary + (status.reason ? `\n${status.reason}` : "");
   return (
@@ -519,13 +519,13 @@ function FsWatchBadge({ status }: { status: FsWatchStatus }) {
 function fileChannelLabel(channel: string | undefined): string {
   switch (channel) {
     case "helper":
-      return t("NexTerm 文件通道");
+      return t("NexTerm file channel");
     case "sftp":
       return "SFTP";
     case "device":
-      return t("设备代理");
+      return t("Device agent");
     case "local":
-      return t("本机");
+      return t("This computer");
     case "winrm":
       return "WinRM";
     default:
@@ -625,8 +625,8 @@ function FileTreeInner({ sessionId, follow: followControl, embedded = false }: F
       pushToast(
         "error",
         resolved.reason === "driveRelative"
-          ? t("Windows 驱动器相对路径无法直接跳转，需要绝对路径（如 D:/Projects）")
-          : t("「此电脑」下不能输入相对路径，请输入绝对路径（如 D:/Projects）"),
+          ? t("A relative path on a Windows drive cannot be jumped to directly; an absolute path is required (such as D:/Projects)")
+          : t("Relative paths cannot be entered under \"This PC\"; enter an absolute path (such as D:/Projects)"),
       );
       return;
     }
@@ -731,20 +731,20 @@ function FileTreeInner({ sessionId, follow: followControl, embedded = false }: F
 
   const sessionGone =
     rootsSessionGone || results.some((result) => fsErrorResource(result.error) === "session");
-  const goneHint = t("连接已失效，请重新连接该主机");
+  const goneHint = t("The connection is no longer valid. Reconnect to this host");
   const [reconnecting, setReconnecting] = useState(false);
 
   const reconnectHost = useCallback(async () => {
     const ws = useUi.getState().workspaces.find((w) => w.sessionId === sessionId);
     if (!ws) {
-      pushToast("error", t("找不到该工作区的主机信息，请在左侧资产树中手动连接"));
+      pushToast("error", t("Could not find host information for this workspace. Connect manually from the asset tree on the left"));
       return;
     }
     setReconnecting(true);
     try {
       const s = await reconnectDeadHost(ws);
       if (!s) {
-        pushToast("info", t("已取消重新连接"));
+        pushToast("info", t("Reconnect canceled"));
         return;
       }
       const list = useUi.getState().sessions;
@@ -753,9 +753,9 @@ function FileTreeInner({ sessionId, follow: followControl, embedded = false }: F
         s,
       ]);
       useUi.getState().updateWorkspaceSession(ws.id, s.id);
-      pushToast("info", t("已重新连接，正在重新加载文件列表"));
+      pushToast("info", t("Reconnected; reloading the file list"));
     } catch (e) {
-      pushToast("error", t("重新连接失败：{value}", { value: describeError(e) }));
+      pushToast("error", t("Reconnect failed: {value}", { value: describeError(e) }));
     } finally {
       setReconnecting(false);
     }
@@ -884,12 +884,12 @@ function FileTreeInner({ sessionId, follow: followControl, embedded = false }: F
 
   const openFile = (entry: FileEntryDto) => {
     if (entryIsBrokenLink(entry)) {
-      pushToast("error", t("链接指向的目标不存在或无法访问：{path}", { path: entry.path }));
+      pushToast("error", t("The link target does not exist or cannot be accessed: {path}", { path: entry.path }));
       return;
     }
     if (!isOpenableFile(entry.name)) {
-      pushToast("info", t("「{name}」无法在应用内打开；可以下载到本机后打开", { name: entry.name }), {
-        label: t("下载"),
+      pushToast("info", t("“{name}” cannot be opened in the app; you can download it and open it locally", { name: entry.name }), {
+        label: t("Download"),
         onSelect: () => void download(entry.path),
       });
       return;
@@ -897,12 +897,12 @@ function FileTreeInner({ sessionId, follow: followControl, embedded = false }: F
     if (previewKind(entry.name) && entry.size > MAX_PREVIEW_BYTES) {
       pushToast(
         "info",
-        t("「{name}」大小 {size}，超过预览上限 {limit}；可以下载到本机后打开", {
+        t("“{name}” is {size}, above the {limit} preview limit; you can download it and open it locally", {
           name: entry.name,
           size: formatSize(entry.size),
           limit: formatSize(MAX_PREVIEW_BYTES),
         }),
-        { label: t("下载"), onSelect: () => void download(entry.path) },
+        { label: t("Download"), onSelect: () => void download(entry.path) },
       );
       return;
     }
@@ -924,7 +924,7 @@ function FileTreeInner({ sessionId, follow: followControl, embedded = false }: F
   const [dropDir, setDropDir] = useState<string | null>(null);
   const announceDrop = (dir: string) => {
     setDropDir(null);
-    if (dir) pushToast("info", t("上传到 {dir}", { dir }));
+    if (dir) pushToast("info", t("Upload to {dir}", { dir }));
   };
 
   const treeDropRef = useRef<HTMLDivElement>(null);
@@ -937,7 +937,7 @@ function FileTreeInner({ sessionId, follow: followControl, embedded = false }: F
   });
 
   const existingNameMessage = (name: string) =>
-    t("无法创建：「{name}」已存在，原有内容未被修改。请换一个名称。", { name });
+    t("Cannot create: \"{name}\" already exists and its content was left unchanged. Choose a different name.", { name });
 
   // rejectExistingName refuses a name the loaded listing already holds, using the session's case rules.
   const rejectExistingName = (dir: string, name: string): boolean => {
@@ -948,11 +948,11 @@ function FileTreeInner({ sessionId, follow: followControl, embedded = false }: F
   };
 
   const newFileIn = async (dir: string) => {
-    const name = await promptText(t("新建文件名"), "");
+    const name = await promptText(t("New file name"), "");
     if (name === null) return;
     const problem = validateEntryName(name, pathStyle);
     if (problem) {
-      pushToast("error", t("无法创建：{problem}", { problem }));
+      pushToast("error", t("Cannot create: {problem}", { problem }));
       return;
     }
     if (rejectExistingName(dir, name)) return;
@@ -961,23 +961,23 @@ function FileTreeInner({ sessionId, follow: followControl, embedded = false }: F
       // fs_create refuses an existing path atomically, so a name the listing has not shown yet is never truncated.
       await fsApi.create(sessionId, path);
       refresh();
-      pushToast("success", t("已创建 {path}", { path }));
+      pushToast("success", t("Created {path}", { path }));
     } catch (e) {
       if ((e as { code?: unknown } | null)?.code === "conflict") {
         refresh();
         pushToast("error", existingNameMessage(name));
         return;
       }
-      pushToast("error", t("创建失败：{value}", { value: describeError(e) }));
+      pushToast("error", t("Failed to create: {value}", { value: describeError(e) }));
     }
   };
 
   const newDirIn = async (dir: string) => {
-    const name = await promptText(t("新建文件夹名"), "");
+    const name = await promptText(t("New folder name"), "");
     if (name === null) return;
     const problem = validateEntryName(name, pathStyle);
     if (problem) {
-      pushToast("error", t("无法创建：{problem}", { problem }));
+      pushToast("error", t("Cannot create: {problem}", { problem }));
       return;
     }
     if (rejectExistingName(dir, name)) return;
@@ -986,9 +986,9 @@ function FileTreeInner({ sessionId, follow: followControl, embedded = false }: F
       await fsApi.mkdir(sessionId, path);
       refresh();
       if (dir !== root && !expanded.includes(dir)) toggle(dir);
-      pushToast("success", t("已创建 {path}", { path }));
+      pushToast("success", t("Created {path}", { path }));
     } catch (e) {
-      pushToast("error", t("创建失败：{value}", { value: describeError(e) }));
+      pushToast("error", t("Failed to create: {value}", { value: describeError(e) }));
     }
   };
 
@@ -1000,14 +1000,14 @@ function FileTreeInner({ sessionId, follow: followControl, embedded = false }: F
     try {
       const check = await checkUploadOverwrite(sessionId, dir, remote);
       if (check === "cancelled") {
-        pushToast("info", t("已取消上传，{remote} 保持原样", { remote }));
+        pushToast("info", t("Upload canceled; {remote} left unchanged", { remote }));
         return;
       }
-      pushToast("info", t("开始上传…"));
+      pushToast("info", t("Starting upload…"));
       handed = true;
       enqueueUploads(sessionId, [{ localPath: file, remotePath: remote }], dir);
     } catch (e) {
-      pushToast("error", t("上传失败：{value}", { value: describeError(e) }));
+      pushToast("error", t("Upload failed: {value}", { value: describeError(e) }));
     } finally {
       if (!handed) await discardStaged(file);
     }
@@ -1027,7 +1027,7 @@ function FileTreeInner({ sessionId, follow: followControl, embedded = false }: F
     try {
       return await pickDownloadTarget(name);
     } catch (e) {
-      pushToast("error", t("无法选择保存位置：{value}", { value: describeError(e) }));
+      pushToast("error", t("Cannot choose a save location: {value}", { value: describeError(e) }));
       return null;
     }
   };
@@ -1035,7 +1035,7 @@ function FileTreeInner({ sessionId, follow: followControl, embedded = false }: F
   const download = async (path: string) => {
     const target = await pickTarget(baseName(path));
     if (!target) return;
-    pushToast("info", t("开始下载…"));
+    pushToast("info", t("Starting download…"));
     enqueueDownload(sessionId, { remotePath: path, localPath: target });
   };
 
@@ -1046,7 +1046,7 @@ function FileTreeInner({ sessionId, follow: followControl, embedded = false }: F
     const dir = dropDirAt(event.target);
     if (!dir) {
       setDropDir(null);
-      pushToast("info", t("请先选择实际目录再上传"));
+      pushToast("info", t("Choose an actual directory before uploading"));
       return;
     }
     announceDrop(dir);
@@ -1064,19 +1064,19 @@ function FileTreeInner({ sessionId, follow: followControl, embedded = false }: F
     // Only a real directory is deleted recursively; a link, even one to a directory, is removed by itself.
     const isDir = entry?.kind === "dir";
     const tip = isDir
-      ? t("\n\n目录会被递归删除，不可恢复。")
+      ? t("\n\nThe directory will be deleted recursively and cannot be recovered.")
       : entry?.kind === "symlink"
-        ? t("\n\n只删除链接本身，不影响它指向的目标。")
+        ? t("\n\nOnly the link itself is deleted; its target is not affected.")
         : "";
-    if (!(await ask(t("删除 {path}？{tip}", { path, tip }), { kind: "warning" }))) return;
+    if (!(await ask(t("Delete {path}? {tip}", { path, tip }), { kind: "warning" }))) return;
     try {
       await fsApi.delete(sessionId, path, isDir);
       multi.drop([path]);
       setExpanded((prev) => prev.filter((p) => p !== path));
       refresh();
-      pushToast("success", t("已删除"));
+      pushToast("success", t("Deleted"));
     } catch (e) {
-      pushToast("error", t("删除失败：{value}", { value: describeError(e) }));
+      pushToast("error", t("Delete failed: {value}", { value: describeError(e) }));
     }
   };
 
@@ -1097,11 +1097,11 @@ function FileTreeInner({ sessionId, follow: followControl, embedded = false }: F
         queued += 1;
       }
       const skipped = files.length - queued;
-      if (queued === 0) pushToast("info", t("没有加入任何下载任务"));
+      if (queued === 0) pushToast("info", t("No download tasks were added"));
       else
         pushToast(
           "success",
-          skipped > 0 ? t("已加入 {queued} 个下载任务，{skipped} 个已取消", { queued, skipped }) : t("已加入 {queued} 个下载任务", { queued }),
+          skipped > 0 ? t("Queued {queued} download tasks, {skipped} canceled", { queued, skipped }) : t("Queued {queued} download tasks", { queued }),
         );
     } finally {
       batchBusy.current = false;
@@ -1113,9 +1113,9 @@ function FileTreeInner({ sessionId, follow: followControl, embedded = false }: F
     const hasDir = items.some((x) => x.kind === "dir");
     const hasLink = items.some((x) => x.kind === "symlink");
     const tip =
-      (hasDir ? t("\n\n其中包含目录，目录会被递归删除，不可恢复。") : "") +
-      (hasLink ? t("\n\n其中的链接只删除链接本身，不影响它指向的目标。") : "");
-    if (!(await ask(t("删除选中的 {length} 项？{tip}", { length: items.length, tip }), { kind: "warning" }))) return;
+      (hasDir ? t("\n\nIt contains directories, which will be deleted recursively and cannot be recovered.") : "") +
+      (hasLink ? t("\n\nLinks among them are removed by themselves; their targets are not affected.") : "");
+    if (!(await ask(t("Delete the {length} selected items? {tip}", { length: items.length, tip }), { kind: "warning" }))) return;
     batchBusy.current = true;
     const deleted: string[] = [];
     const failed: string[] = [];
@@ -1131,8 +1131,8 @@ function FileTreeInner({ sessionId, follow: followControl, embedded = false }: F
       multi.drop(deleted);
       setExpanded((prev) => prev.filter((p) => !deleted.includes(p)));
       refresh();
-      if (failed.length === 0) pushToast("success", t("已删除 {length} 项", { length: deleted.length }));
-      else pushToast("error", t("已删除 {length} 项，{length2} 项失败：{join}", { length: deleted.length, length2: failed.length, join: failed.join("；") }));
+      if (failed.length === 0) pushToast("success", t("Deleted {length} items", { length: deleted.length }));
+      else pushToast("error", t("Deleted {length} items, {length2} failed: {join}", { length: deleted.length, length2: failed.length, join: failed.join("；") }));
     } finally {
       batchBusy.current = false;
     }
@@ -1149,12 +1149,12 @@ function FileTreeInner({ sessionId, follow: followControl, embedded = false }: F
   const packDownload = async (dir: string) => {
     const target = await pickTarget(`${baseName(dir)}.tar.gz`);
     if (!target) return;
-    pushToast("info", t("正在主机上打包，完成后开始下载…"));
+    pushToast("info", t("Packaging on the host; the download starts when it finishes…"));
     enqueuePackDownload(sessionId, { remotePath: dir, localPath: target });
   };
 
   const extractHere = async (archive: string) => {
-    pushToast("info", t("正在解压…"));
+    pushToast("info", t("Extracting…"));
     try {
       const target = await fsApi.extract(sessionId, archive);
       const parent = parentOf(target) ?? root ?? HOME;
@@ -1163,32 +1163,32 @@ function FileTreeInner({ sessionId, follow: followControl, embedded = false }: F
       }
       void qc.invalidateQueries({ queryKey: ["fs", sessionId, parent] });
       void qc.invalidateQueries({ queryKey: ["fs", sessionId, target] });
-      pushToast("success", t("已解压到 {target}", { target }));
+      pushToast("success", t("Extracted to {target}", { target }));
     } catch (e) {
-      pushToast("error", t("解压失败：{value}", { value: describeError(e) }));
+      pushToast("error", t("Extraction failed: {value}", { value: describeError(e) }));
     }
   };
 
   const notifyDirectoryFailure = (dir: string, failure: DirectoryCommandFailure | null) => {
     const reason =
       failure === "control"
-        ? t("目录包含控制字符")
+        ? t("The directory contains control characters")
         : failure === "unquotable"
-          ? t("目录包含 cmd 无法安全引用的字符（\" 或 %）")
+          ? t("The directory contains characters cmd cannot quote safely (\" or %)")
           : failure === "unc"
-            ? t("cmd 不能把网络路径设为当前目录")
-            : t("无法确认当前终端 Shell");
+            ? t("cmd cannot make a network path its current directory")
+            : t("Cannot confirm the current terminal shell");
     void copyText(dir)
       .then(() => {
         pushToast(
           failure === "control" ? "error" : "info",
-          t("{reason}，未发送命令；路径已复制，请手动切换", { reason }),
+          t("{reason}; command not sent; the path was copied, switch manually", { reason }),
         );
       })
       .catch((e) => {
         pushToast(
           "error",
-          t("{reason}，未发送命令；复制路径失败：{value}。路径：{dir}", { reason, value: describeError(e), dir }),
+          t("{reason}; command not sent; failed to copy the path: {value}. Path: {dir}", { reason, value: describeError(e), dir }),
         );
       });
   };
@@ -1196,7 +1196,7 @@ function FileTreeInner({ sessionId, follow: followControl, embedded = false }: F
   const openTerminalAt = (dir: string) => {
     const session = useUi.getState().sessions.find((s) => s.id === sessionId);
     if (!session) {
-      pushToast("error", t("当前会话已断开，无法打开终端"));
+      pushToast("error", t("The current session is disconnected, so the terminal cannot be opened"));
       return;
     }
     if (sessionKind !== "winrm") {
@@ -1227,7 +1227,7 @@ function FileTreeInner({ sessionId, follow: followControl, embedded = false }: F
               tab.kind === "terminal" && tab.sessionId === sessionId && !previous.has(tab.id),
           );
         if (!created) {
-          pushToast("error", t("新终端创建失败，无法切换目录"));
+          pushToast("error", t("Failed to create a new terminal, so the directory cannot be changed"));
           return;
         }
         let finished = false;
@@ -1245,18 +1245,18 @@ function FileTreeInner({ sessionId, follow: followControl, embedded = false }: F
           unsubscribe();
           void sessionApi
             .lineExec(tab.tabId, command)
-            .catch((e) => pushToast("error", t("切换目录失败：{value}", { value: describeError(e) })));
+            .catch((e) => pushToast("error", t("Failed to change directory: {value}", { value: describeError(e) })));
         };
         const timeout = window.setTimeout(() => {
           if (finished) return;
           finished = true;
           unsubscribe();
-          pushToast("error", t("新终端尚未就绪，无法切换目录"));
+          pushToast("error", t("The new terminal is not ready yet, so the directory cannot be changed"));
         }, 10000);
         unsubscribe = useUi.subscribe(execute);
         execute();
       })
-      .catch((e) => pushToast("error", t("打开终端失败：{value}", { value: describeError(e) })));
+      .catch((e) => pushToast("error", t("Failed to open terminal: {value}", { value: describeError(e) })));
   };
 
   // An SSH terminal opened before the file browser probed its host does not know its shell yet; the backend may know
@@ -1316,33 +1316,33 @@ function FileTreeInner({ sessionId, follow: followControl, embedded = false }: F
   const cdTerminalTo = async (dir: string) => {
     const target = currentTerminal();
     if (!target) {
-      pushToast("info", t("当前工作区没有可用终端，已新建一个"));
+      pushToast("info", t("The current workspace had no available terminal, so a new one was created"));
       openTerminalAt(dir);
       return;
     }
     // Text typed into a full-screen program or a running command would be read as its input, not as a shell command.
-    const openNew = { label: t("在新终端打开"), onSelect: () => openTerminalAt(dir) };
+    const openNew = { label: t("Open in new terminal"), onSelect: () => openTerminalAt(dir) };
     if (terminalBufferInFront(target.tabId) === "alternate") {
       showTerminal(target.id);
-      pushToast("info", t("终端里正在运行全屏程序，未切换目录；请退出该程序后再试"), openNew);
+      pushToast("info", t("A full-screen program is running in the terminal, so the directory was not changed; exit it and try again"), openNew);
       return;
     }
     const awareness = tabAwareness(target.tabId);
     if (awareness?.state === "running" && awareness.reason === "command_start") {
       showTerminal(target.id);
-      pushToast("info", t("终端里有命令正在运行，未切换目录；请等命令结束后再试"), openNew);
+      pushToast("info", t("A command is running in the terminal, so the directory was not changed; wait for it to finish and try again"), openNew);
       return;
     }
     // The busy check above relies on shell integration. A remote terminal whose state is unknown may be running a
     // program such as tail -f that would read the command as input, so the user decides.
     if (sessionKind !== "local" && (!awareness || awareness.state === "unknown")) {
       showTerminal(target.id);
-      const choice = await askChoice(t("无法确认当前终端是否空闲：正在运行的程序（如 tail -f）会把切换目录的命令当作输入。"), {
-        title: t("在当前终端打开"),
+      const choice = await askChoice(t("Cannot confirm the terminal is idle: a running program (such as tail -f) would receive the change-directory command as input."), {
+        title: t("Open in the current terminal"),
         level: "warning",
         choices: [
-          { key: "current", label: t("在当前终端打开") },
-          { key: "new", label: t("在新终端打开"), primary: true },
+          { key: "current", label: t("Open in the current terminal") },
+          { key: "new", label: t("Open in new terminal"), primary: true },
         ],
       });
       if (choice === "new") openTerminalAt(dir);
@@ -1360,12 +1360,12 @@ function FileTreeInner({ sessionId, follow: followControl, embedded = false }: F
     if (sessionKind === "winrm") {
       void sessionApi
         .lineExec(target.tabId, command)
-        .catch((e) => pushToast("error", t("切换目录失败：{value}", { value: describeError(e) })));
+        .catch((e) => pushToast("error", t("Failed to change directory: {value}", { value: describeError(e) })));
       return;
     }
     void terminalApi
       .write(target.tabId, new TextEncoder().encode(`${command}\n`))
-      .catch((e) => pushToast("error", t("切换目录失败：{value}", { value: describeError(e) })));
+      .catch((e) => pushToast("error", t("Failed to change directory: {value}", { value: describeError(e) })));
   };
 
   const remapAfterRename = (from: string, to: string) => {
@@ -1411,38 +1411,38 @@ function FileTreeInner({ sessionId, follow: followControl, embedded = false }: F
     setMenu({
       x,
       y,
-      title: t("已选 {length} 项", { length: items.length }),
+      title: t("{length} selected", { length: items.length }),
       items: [
-        { kind: "group", label: t("已选 {length} 项", { length: items.length }) },
+        { kind: "group", label: t("{length} selected", { length: items.length }) },
         folderDownloadAvailable()
           ? {
               kind: "item" as const,
-              label: t("下载到文件夹…"),
+              label: t("Download to folder…"),
               icon: <IconDownload size={13} />,
-              hint: t("保留目录结构"),
+              hint: t("Keeps the folder structure"),
               disabled: sessionGone,
               onSelect: () => void startFolderDownload(sessionId, items),
             }
           : {
               kind: "item" as const,
-              label: t("下载 {length} 个文件", { length: items.length }),
+              label: t("Download {length} files", { length: items.length }),
               icon: <IconDownload size={13} />,
-              hint: hasDir ? t("目录请单独打包下载") : undefined,
+              hint: hasDir ? t("Download directories as a package separately") : undefined,
               disabled: hasDir || sessionGone,
               onSelect: () => void batchDownload(items),
             },
         { kind: "separator" },
-        { kind: "group", label: t("危险操作") },
+        { kind: "group", label: t("Dangerous operations") },
         {
           kind: "item",
-          label: t("删除 {length} 项…", { length: items.length }),
+          label: t("Delete {length} items...", { length: items.length }),
           icon: <IconTrash size={13} />,
           danger: true,
           disabled: sessionGone,
           onSelect: () => void batchDelete(items),
         },
         { kind: "separator" },
-        { kind: "item", label: t("取消选择"), onSelect: multi.clear },
+        { kind: "item", label: t("Deselect"), onSelect: multi.clear },
       ],
     });
   };
@@ -1465,8 +1465,8 @@ function FileTreeInner({ sessionId, follow: followControl, embedded = false }: F
         y,
         title: entry.path,
         items: [
-          { kind: "group", label: t("磁盘") },
-          { kind: "item", label: t("打开此磁盘"), onSelect: () => enterDir(entry.path) },
+          { kind: "group", label: t("Disk") },
+          { kind: "item", label: t("Open this disk"), onSelect: () => enterDir(entry.path) },
         ],
       });
       return;
@@ -1475,31 +1475,31 @@ function FileTreeInner({ sessionId, follow: followControl, embedded = false }: F
     const dir = isDir ? entry.path : (parentOf(entry.path) ?? root ?? HOME);
     const readOnly = chmodMode === "readonly" ? windowsReadOnly(entry.mode) === true : false;
     const items: MenuItem[] = [
-      { kind: "group", label: t("终端") },
+      { kind: "group", label: t("Terminal") },
       {
         kind: "item",
-        label: t("在当前终端打开"),
+        label: t("Open in the current terminal"),
         icon: <IconTerminal size={13} />,
-        hint: t("已有终端"),
+        hint: t("Existing terminal"),
         onSelect: () => void cdTerminalTo(dir),
       },
       {
         kind: "item",
-        label: t("在新终端打开"),
+        label: t("Open in new terminal"),
         icon: <IconTerminal size={13} />,
-        hint: t("新标签页"),
+        hint: t("New tab"),
         onSelect: () => openTerminalAt(dir),
       },
       { kind: "separator" },
-      { kind: "group", label: isDir ? t("目录") : t("文件") },
+      { kind: "group", label: isDir ? t("Directory") : t("Files") },
     ];
     if (isDir) {
       if (folderDownloadAvailable()) {
         items.push({
           kind: "item",
-          label: t("下载到文件夹…"),
+          label: t("Download to folder…"),
           icon: <IconDownload size={13} />,
-          hint: t("保留目录结构"),
+          hint: t("Keeps the folder structure"),
           onSelect: () => void startFolderDownload(sessionId, [entry]),
         });
       }
@@ -1507,7 +1507,7 @@ function FileTreeInner({ sessionId, follow: followControl, embedded = false }: F
       if (!packHidden && entry.kind === "dir") {
         items.push({
           kind: "item",
-          label: t("打包下载当前目录"),
+          label: t("Download current directory as archive"),
           icon: <IconArchive size={13} />,
           hint: "tar.gz",
           onSelect: () => void packDownload(entry.path),
@@ -1516,37 +1516,37 @@ function FileTreeInner({ sessionId, follow: followControl, embedded = false }: F
     } else {
       items.push({
         kind: "item",
-        label: previewKind(entry.name) ? t("在下方打开") : t("在下方编辑"),
+        label: previewKind(entry.name) ? t("Open below") : t("Edit below"),
         icon: <IconEdit size={13} />,
         disabled: !isOpenableFile(entry.name),
         onSelect: () => openFileTabInSplit(sessionId, entry.path),
       });
       items.push({
         kind: "item",
-        label: t("查看日志"),
+        label: t("View logs"),
         icon: <IconEye size={13} />,
-        hint: t("只读"),
+        hint: t("Read-only"),
         disabled: !isEditableFile(entry.name),
         onSelect: () => openLogTab(sessionId, entry.path),
       });
       if (canExtract && isExtractableArchive(entry.name)) {
         items.push({
           kind: "item",
-          label: t("解压"),
+          label: t("Extract"),
           icon: <IconArchive size={13} />,
-          hint: t("到同名目录"),
+          hint: t("To the directory with the same name"),
           onSelect: () => void extractHere(entry.path),
         });
       }
       items.push({
         kind: "item",
-        label: t("下载当前文件"),
+        label: t("Download current file"),
         icon: <IconDownload size={13} />,
         onSelect: () => void download(entry.path),
       });
       items.push({
         kind: "item",
-        label: t("引用到 AI"),
+        label: t("Reference in AI"),
         icon: <IconSparkles size={13} />,
         disabled: !isEditableFile(entry.name),
         onSelect: () => askAiAboutFile(sessionId, entry.path),
@@ -1554,7 +1554,7 @@ function FileTreeInner({ sessionId, follow: followControl, embedded = false }: F
     }
     items.push({
       kind: "item",
-      label: t("重命名"),
+      label: t("Rename"),
       icon: <IconEdit size={13} />,
       accel: "F2",
       disabled: fileOps.busy !== null,
@@ -1563,7 +1563,7 @@ function FileTreeInner({ sessionId, follow: followControl, embedded = false }: F
     if (chmodMode === "posix") {
       items.push({
         kind: "item",
-        label: t("权限…"),
+        label: t("Permissions…"),
         icon: <IconLock size={13} />,
         hint: "chmod",
         disabled: fileOps.busy !== null,
@@ -1573,9 +1573,9 @@ function FileTreeInner({ sessionId, follow: followControl, embedded = false }: F
       // The attribute change would follow a link to its target, so links get no read-only toggle.
       items.push({
         kind: "item",
-        label: readOnly ? t("取消只读") : t("设为只读"),
+        label: readOnly ? t("Clear read-only") : t("Make read-only"),
         icon: <IconLock size={13} />,
-        hint: readOnly ? t("当前只读") : undefined,
+        hint: readOnly ? t("Currently read-only") : undefined,
         disabled: fileOps.busy !== null,
         onSelect: () => void fileOps.setReadOnlyEntry(entry, listKey, !readOnly),
       });
@@ -1583,7 +1583,7 @@ function FileTreeInner({ sessionId, follow: followControl, embedded = false }: F
     if (!isDir) {
       items.push({
         kind: "item",
-        label: t("校验值…"),
+        label: t("Checksum…"),
         icon: <IconShieldCheck size={13} />,
         hint: "md5/sha256",
         disabled: fileOps.busy !== null,
@@ -1592,10 +1592,10 @@ function FileTreeInner({ sessionId, follow: followControl, embedded = false }: F
     }
     items.push(
       { kind: "separator" },
-      { kind: "group", label: t("危险操作") },
+      { kind: "group", label: t("Dangerous operations") },
       {
         kind: "item",
-        label: t("删除"),
+        label: t("Delete"),
         icon: <IconTrash size={13} />,
         danger: true,
         hint: sessionGone ? goneHint : undefined,
@@ -1625,12 +1625,12 @@ function FileTreeInner({ sessionId, follow: followControl, embedded = false }: F
       setMenu({
         x: e.clientX,
         y: e.clientY,
-        title: windowsComputer ? t("此电脑") : t("文件"),
+        title: windowsComputer ? t("This PC") : t("Files"),
         items: [
-          { kind: "group", label: windowsComputer ? t("此电脑") : t("文件") },
+          { kind: "group", label: windowsComputer ? t("This PC") : t("Files") },
           {
             kind: "item",
-            label: t("刷新"),
+            label: t("Refresh"),
             icon: <IconRefresh size={13} />,
             onSelect: refresh,
           },
@@ -1639,13 +1639,13 @@ function FileTreeInner({ sessionId, follow: followControl, embedded = false }: F
       return;
     }
     const gone = sessionGone
-      ? { hint: t("会话已删除"), disabled: true }
+      ? { hint: t("Session deleted"), disabled: true }
       : { hint: undefined, disabled: false };
     const items: MenuItem[] = [
-      { kind: "group", label: t("当前目录") },
+      { kind: "group", label: t("Current directory") },
       {
         kind: "item",
-        label: t("上传到当前目录"),
+        label: t("Upload to current directory"),
         icon: <IconUpload size={13} />,
         hint: gone.hint,
         disabled: gone.disabled,
@@ -1653,7 +1653,7 @@ function FileTreeInner({ sessionId, follow: followControl, embedded = false }: F
       },
       {
         kind: "item",
-        label: t("上传文件夹到当前目录"),
+        label: t("Upload folder to current directory"),
         icon: <IconFolderPlus size={13} />,
         hint: gone.hint,
         disabled: gone.disabled,
@@ -1661,7 +1661,7 @@ function FileTreeInner({ sessionId, follow: followControl, embedded = false }: F
       },
       {
         kind: "item",
-        label: t("新建文件夹"),
+        label: t("New folder"),
         icon: <IconFolderPlus size={13} />,
         hint: gone.hint,
         disabled: gone.disabled,
@@ -1669,7 +1669,7 @@ function FileTreeInner({ sessionId, follow: followControl, embedded = false }: F
       },
       {
         kind: "item",
-        label: t("新建文件"),
+        label: t("New file"),
         icon: <IconFilePlus size={13} />,
         hint: gone.hint,
         disabled: gone.disabled,
@@ -1677,7 +1677,7 @@ function FileTreeInner({ sessionId, follow: followControl, embedded = false }: F
       },
       {
         kind: "item",
-        label: t("刷新"),
+        label: t("Refresh"),
         icon: <IconRefresh size={13} />,
         hint: gone.hint,
         disabled: gone.disabled,
@@ -1903,39 +1903,39 @@ function FileTreeInner({ sessionId, follow: followControl, embedded = false }: F
   const crumbs = root ? crumbsOf(root) : [];
   const parent = root ? parentOf(root) : null;
   const upToComputer = root !== null && parent === null && windowsComputer && isRoot(root);
-  const up = parent ?? (upToComputer ? t("此电脑") : null);
+  const up = parent ?? (upToComputer ? t("This PC") : null);
   const loading = !environmentSettled || dirs.some((_, i) => results[i]?.isLoading);
 
   // barMenuItems are the file bar actions kept out of its row; a narrow bar also folds upload and follow in here.
   const barMenuItems = (): MenuItem[] => {
-    const needsDir = sessionGone ? goneHint : computer ? t("请选择实际目录") : undefined;
+    const needsDir = sessionGone ? goneHint : computer ? t("Choose an actual directory") : undefined;
     const items: MenuItem[] = [
-      { kind: "item", label: t("新建文件"), icon: <IconFilePlus size={13} />, hint: needsDir, disabled: sessionGone || computer, onSelect: () => void newFileIn(targetDir()) },
-      { kind: "item", label: t("新建文件夹"), icon: <IconFolderPlus size={13} />, hint: needsDir, disabled: sessionGone || computer, onSelect: () => void newDirIn(targetDir()) },
+      { kind: "item", label: t("New file"), icon: <IconFilePlus size={13} />, hint: needsDir, disabled: sessionGone || computer, onSelect: () => void newFileIn(targetDir()) },
+      { kind: "item", label: t("New folder"), icon: <IconFolderPlus size={13} />, hint: needsDir, disabled: sessionGone || computer, onSelect: () => void newDirIn(targetDir()) },
       { kind: "separator" },
-      { kind: "item", label: t("上传文件…"), icon: <IconUpload size={13} />, hint: needsDir, disabled: sessionGone || computer, onSelect: () => void uploadTo(targetDir()) },
-      { kind: "item", label: t("上传文件夹…"), icon: <IconUpload size={13} />, hint: needsDir, disabled: sessionGone || computer, onSelect: () => void uploadFolderTo(targetDir()) },
+      { kind: "item", label: t("Upload files…"), icon: <IconUpload size={13} />, hint: needsDir, disabled: sessionGone || computer, onSelect: () => void uploadTo(targetDir()) },
+      { kind: "item", label: t("Upload folder…"), icon: <IconUpload size={13} />, hint: needsDir, disabled: sessionGone || computer, onSelect: () => void uploadFolderTo(targetDir()) },
       { kind: "separator" },
       {
         kind: "item",
-        label: t("显示隐藏文件"),
+        label: t("Show hidden files"),
         icon: showHidden ? <IconEye size={13} /> : <IconEyeOff size={13} />,
-        hint: showHidden ? t("开") : t("关"),
+        hint: showHidden ? t("On") : t("Off"),
         onSelect: () => setShowHidden((value) => !value),
       },
     ];
     if (follow.supported) {
       items.push({
         kind: "item",
-        label: t("跟随终端目录"),
+        label: t("Follow terminal directory"),
         icon: <IconLocate size={13} />,
-        hint: follow.enabled ? t("开") : t("关"),
+        hint: follow.enabled ? t("On") : t("Off"),
         onSelect: follow.toggle,
       });
     }
     items.push({
       kind: "item",
-      label: t("折叠全部目录"),
+      label: t("Collapse all directories"),
       icon: <IconFoldAll size={13} />,
       onSelect: () => {
         setExpanded([]);
@@ -1954,14 +1954,14 @@ function FileTreeInner({ sessionId, follow: followControl, embedded = false }: F
     >
       <div className="nx-files-bar flex h-[34px] shrink-0 items-center gap-0.5 px-2">
         <span className="shrink-0 text-xs font-semibold tracking-wide text-neutral-200">
-          {t("文件")}
+          {t("Files")}
         </span>
         {watchStatus && !sessionGone && <FsWatchBadge status={watchStatus} />}
         <div className="nx-spacer" />
         <button
           className="nx-icon-btn nx-icon-btn-sm hidden @min-[15rem]/files:inline-flex"
-          title={sessionGone ? goneHint : computer ? t("请选择实际目录") : t("上传到当前目录")}
-          aria-label={t("上传到当前目录")}
+          title={sessionGone ? goneHint : computer ? t("Choose an actual directory") : t("Upload to current directory")}
+          aria-label={t("Upload to current directory")}
           disabled={sessionGone || computer}
           onClick={() => void uploadTo(targetDir())}
         >
@@ -1972,10 +1972,10 @@ function FileTreeInner({ sessionId, follow: followControl, embedded = false }: F
             className={`nx-icon-btn nx-icon-btn-sm hidden @min-[15rem]/files:inline-flex${follow.enabled ? " is-active" : ""}`}
             title={
               follow.enabled
-                ? t("跟随终端目录：开。终端切换目录时，文件树自动跟随")
-                : t("跟随终端目录：关。单击可开启自动跟随")
+                ? t("Follow terminal directory: on. The file tree follows when the terminal changes directory.")
+                : t("Follow terminal directory: off. Click to turn on auto-follow.")
             }
-            aria-label={t("跟随终端目录")}
+            aria-label={t("Follow terminal directory")}
             aria-pressed={follow.enabled}
             onClick={follow.toggle}
           >
@@ -1984,8 +1984,8 @@ function FileTreeInner({ sessionId, follow: followControl, embedded = false }: F
         )}
         <button
           className="nx-icon-btn nx-icon-btn-sm"
-          title={sessionGone ? goneHint : t("刷新")}
-          aria-label={t("刷新文件列表")}
+          title={sessionGone ? goneHint : t("Refresh")}
+          aria-label={t("Refresh file list")}
           disabled={sessionGone}
           onClick={refresh}
         >
@@ -1993,12 +1993,12 @@ function FileTreeInner({ sessionId, follow: followControl, embedded = false }: F
         </button>
         <button
           className="nx-icon-btn nx-icon-btn-sm"
-          title={t("更多文件操作")}
-          aria-label={t("更多文件操作")}
+          title={t("More file actions")}
+          aria-label={t("More file actions")}
           aria-haspopup="menu"
           onClick={(e) => {
             const rect = e.currentTarget.getBoundingClientRect();
-            setMenu({ x: rect.left, y: rect.bottom + 2, title: t("文件"), items: barMenuItems() });
+            setMenu({ x: rect.left, y: rect.bottom + 2, title: t("Files"), items: barMenuItems() });
           }}
         >
           <IconMore size={14} />
@@ -2008,8 +2008,8 @@ function FileTreeInner({ sessionId, follow: followControl, embedded = false }: F
       <div className="nx-pathbar">
         <button
           className="nx-tree-caret"
-          title={up ? t("上级：{up}", { up }) : computer ? t("已经在此电脑") : t("已经在根目录")}
-          aria-label={up ? t("上级目录 {up}", { up }) : computer ? t("已经在此电脑") : t("已经在根目录")}
+          title={up ? t("Parent: {up}", { up }) : computer ? t("Already on This PC") : t("Already at the root directory")}
+          aria-label={up ? t("Parent directory {up}", { up }) : computer ? t("Already on This PC") : t("Already at the root directory")}
           disabled={!up}
           onClick={() => {
             if (parent) navigateRoot(parent);
@@ -2024,7 +2024,7 @@ function FileTreeInner({ sessionId, follow: followControl, embedded = false }: F
             autoFocus
             spellCheck={false}
             value={draft}
-            placeholder={t("输入路径后回车（支持 ~ 与 C:/）")}
+            placeholder={t("Enter a path and press Enter (~ and C:/ supported)")}
             onChange={(e) => setDraft(e.target.value)}
             onKeyDown={(e) => {
               if (e.key === "Enter" && !isImeKeyEvent(e)) {
@@ -2044,18 +2044,18 @@ function FileTreeInner({ sessionId, follow: followControl, embedded = false }: F
             onClick={(e) => {
               if (e.target === e.currentTarget) beginEdit();
             }}
-            title={t("单击空白处可直接输入路径")}
+            title={t("Click a blank area to type a path directly")}
           >
             {computer ? (
               <span className="nx-path-crumb is-current" aria-current="location">
-                {t("此电脑")}
+                {t("This PC")}
               </span>
             ) : (
               <>
                 {windowsComputer && (
                   <span className="flex shrink-0 items-center gap-0.5">
                     <button className="nx-path-crumb" onClick={() => navigateRoot(null)}>
-                      {t("此电脑")}
+                      {t("This PC")}
                     </button>
                     <span className="text-neutral-600">/</span>
                   </span>
@@ -2081,16 +2081,16 @@ function FileTreeInner({ sessionId, follow: followControl, embedded = false }: F
         )}
         <button
           className="nx-tree-caret"
-          title={editing ? t("取消编辑（Esc）") : t("输入路径跳转")}
-          aria-label={editing ? t("取消编辑路径") : t("输入路径跳转")}
+          title={editing ? t("Cancel editing (Esc)") : t("Go to path")}
+          aria-label={editing ? t("Cancel path editing") : t("Go to path")}
           onClick={() => (editing ? setEditing(false) : beginEdit())}
         >
           {editing ? <IconClose size={11} /> : <IconEdit size={11} />}
         </button>
         <button
           className="nx-tree-caret"
-          title={homeSupported ? t("回到主目录（~）") : t("WinRM 主机不支持 ~（主目录）")}
-          aria-label={homeSupported ? t("回到主目录（~）") : t("WinRM 主机不支持 ~（主目录）")}
+          title={homeSupported ? t("Go to home directory (~)") : t("WinRM hosts do not support ~ (home directory)")}
+          aria-label={homeSupported ? t("Go to home directory (~)") : t("WinRM hosts do not support ~ (home directory)")}
           disabled={!homeSupported || root === homeTarget}
           onClick={() => {
             if (homeSupported) navigateRoot(homeTarget);
@@ -2104,40 +2104,40 @@ function FileTreeInner({ sessionId, follow: followControl, embedded = false }: F
         <div
           className="flex shrink-0 flex-wrap items-center gap-1 border-b border-neutral-800/60 bg-blue-500/[0.08] px-2 py-1 text-[12px]"
           role="toolbar"
-          aria-label={t("多选操作")}
+          aria-label={t("Multi-select actions")}
         >
-          <span className="shrink-0 whitespace-nowrap">{t("已选 {length} 项", { length: pickedEntries.length })}</span>
+          <span className="shrink-0 whitespace-nowrap">{t("{length} selected", { length: pickedEntries.length })}</span>
           <span className="flex-1" />
           <button className="nx-btn nx-btn-sm" onClick={() => multi.selectAll(orderedPaths)}>
-            {t("全选")}
+            {t("Select all")}
           </button>
           <button
             className="nx-btn nx-btn-sm"
             disabled={(pickedHasDir && !folderDownloadAvailable()) || sessionGone || pickedEntries.length === 0}
-            title={folderDownloadAvailable() ? t("下载到文件夹…") : pickedHasDir ? t("目录请单独打包下载") : t("下载选中的文件")}
+            title={folderDownloadAvailable() ? t("Download to folder…") : pickedHasDir ? t("Download directories as a package separately") : t("Download selected files")}
             onClick={() => void batchDownload(pickedEntries)}
           >
             <IconDownload size={13} />
-            {t("下载")}
+            {t("Download")}
           </button>
           <button
             className="nx-btn nx-btn-danger nx-btn-sm"
             disabled={sessionGone || pickedEntries.length === 0}
-            title={t("删除选中项")}
+            title={t("Delete selected items")}
             onClick={() => void batchDelete(pickedEntries)}
           >
             <IconTrash size={13} />
-            {t("删除")}
+            {t("Delete")}
           </button>
           <button className="nx-btn nx-btn-sm" onClick={multi.clear}>
-            {t("取消")}
+            {t("Cancel")}
           </button>
         </div>
       )}
 
       <div
         role="tree"
-        aria-label={t("文件")}
+        aria-label={t("Files")}
         ref={treeDropRef}
         className="relative min-h-0 flex-1 overflow-y-auto overflow-x-hidden px-1 py-1"
         data-file-drop-target={computer ? undefined : ""}
@@ -2160,8 +2160,8 @@ function FileTreeInner({ sessionId, follow: followControl, embedded = false }: F
             <div className="min-w-0 flex-1 text-[11px] leading-relaxed text-red-200">
               <div className="break-words">
                 {rootsSessionGone
-                  ? t("连接已失效，请重新连接该主机后继续浏览")
-                  : t("无法读取磁盘根信息：{value}", { value: describeError(rootsQuery.error) })}
+                  ? t("The connection is no longer valid. Reconnect to this host to continue browsing")
+                  : t("Cannot read disk root information: {value}", { value: describeError(rootsQuery.error) })}
               </div>
               <div className="flex gap-2">
                 {!rootsSessionGone && (
@@ -2169,7 +2169,7 @@ function FileTreeInner({ sessionId, follow: followControl, embedded = false }: F
                     className="nx-link mt-0.5 text-[11px]"
                     onClick={() => void qc.invalidateQueries({ queryKey: ["fsRoots", sessionId] })}
                   >
-                    {t("重试")}
+                    {t("Retry")}
                   </button>
                 )}
                 {rootsSessionGone && (
@@ -2178,7 +2178,7 @@ function FileTreeInner({ sessionId, follow: followControl, embedded = false }: F
                     disabled={reconnecting}
                     onClick={() => void reconnectHost()}
                   >
-                    {reconnecting ? t("正在重新连接…") : t("重新连接该主机")}
+                    {reconnecting ? t("Reconnecting…") : t("Reconnect to this host")}
                   </button>
                 )}
               </div>
@@ -2212,40 +2212,40 @@ function FileTreeInner({ sessionId, follow: followControl, embedded = false }: F
         )}
 
         {loading && rows.length === 0 && (
-          <div role="status" aria-label={t("加载中")}>
+          <div role="status" aria-label={t("Loading")}>
             {Array.from({ length: 8 }, (_, i) => (
               <div key={i} className="nx-skeleton-row" aria-hidden="true">
                 <span className="nx-skeleton nx-skeleton-icon" />
                 <span className="nx-skeleton min-w-0 flex-1" />
               </div>
             ))}
-            <span className="nx-sr-only">{t("正在加载…")}</span>
+            <span className="nx-sr-only">{t("Loading…")}</span>
           </div>
         )}
         {!loading && rows.length === 0 && dirErrors.size === 0 && !rootsQuery.isError && (
-          <div className="nx-hint px-2 py-6 text-center">{computer ? t("没有可用磁盘") : t("该目录是空的")}</div>
+          <div className="nx-hint px-2 py-6 text-center">{computer ? t("No disks available") : t("This directory is empty")}</div>
         )}
       </div>
 
       <div className="flex h-[24px] shrink-0 items-center gap-2 border-t border-neutral-800/60 px-2.5 text-[10.5px] text-neutral-500">
         {dropDir ? (
           <span className="min-w-0 flex-1 truncate text-blue-300" role="status" title={dropDir}>
-            {t("上传到 {dir}", { dir: dropDir })}
+            {t("Upload to {dir}", { dir: dropDir })}
           </span>
         ) : (
-          <span>{t("{entryCount} 项", { entryCount })}</span>
+          <span>{t("{entryCount} items", { entryCount })}</span>
         )}
         {!dropDir && pickedEntries.length > 1 && (
           <>
             <span className="text-neutral-700">|</span>
-            <span className="shrink-0 whitespace-nowrap">{t("已选 {length} 项", { length: pickedEntries.length })}</span>
+            <span className="shrink-0 whitespace-nowrap">{t("{length} selected", { length: pickedEntries.length })}</span>
           </>
         )}
         {!dropDir && pickedEntries.length <= 1 && selectedEntry && (
           <>
             <span className="text-neutral-700">|</span>
             <span className="min-w-0 flex-1 truncate" title={selectedEntry.path}>
-              {entryIsDir(selectedEntry) ? t("目录") : formatSize(selectedEntry.size)}
+              {entryIsDir(selectedEntry) ? t("Directory") : formatSize(selectedEntry.size)}
             </span>
           </>
         )}

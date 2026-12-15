@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/Hello-CTF/NexTerm/internal/msg"
 	"io"
 	"io/fs"
 	"os"
@@ -91,7 +92,7 @@ func (m *Manager) stagedDigest(staged stagedPackage) (string, error) {
 		return "", err
 	}
 	if !required {
-		return "", fmt.Errorf("%w: 此构建未内置发布签名公钥，不应用未签名的更新包", errStagedTampered)
+		return "", msg.Errorf("%w: this build does not embed a release signing public key; unsigned update packages are not applied", errStagedTampered)
 	}
 	directory := filepath.Join(m.stageDir(), stagedPackageDir)
 	manifest, err := readRegular(filepath.Join(directory, checksumsAssetName), maxChecksumManifestSize)
@@ -108,7 +109,7 @@ func (m *Manager) stagedDigest(staged stagedPackage) (string, error) {
 	}
 	digest, ok := sums[staged.AssetName]
 	if !ok {
-		return "", fmt.Errorf("%w: %s 缺少 %s 的校验和", errStagedTampered, checksumsAssetName, staged.AssetName)
+		return "", msg.Errorf("%w: %s is missing a checksum for %s", errStagedTampered, checksumsAssetName, staged.AssetName)
 	}
 	return digest, nil
 }
@@ -117,11 +118,11 @@ func (m *Manager) stagedDigest(staged stagedPackage) (string, error) {
 func (m *Manager) stagedProblem(ctx context.Context, staged stagedPackage) string {
 	switch {
 	case !staged.validFor(m.GOOS, m.GOARCH) || !releaseVersionForm(staged.Version):
-		return "已下载的更新包不属于当前平台，已丢弃"
+		return msg.T("The downloaded update package is not for this platform and was discarded")
 	case !isNewerVersion(staged.Version, m.CurrentVersion):
-		return fmt.Sprintf("已下载的更新 %s 不比当前版本新，已丢弃", staged.Version)
+		return msg.Sprintf("The downloaded update %s is not newer than the current version and was discarded", staged.Version)
 	case m.offChannel(ctx, staged.Version):
-		return fmt.Sprintf("已切换到稳定版通道，已丢弃下载的候选版本 %s", staged.Version)
+		return msg.Sprintf("Switched to the stable channel; the downloaded release candidate %s was discarded", staged.Version)
 	}
 	return ""
 }
@@ -318,12 +319,12 @@ func openRegular(path string) (*os.File, error) {
 		return nil, err
 	}
 	if !inspected.Mode().IsRegular() {
-		return nil, fmt.Errorf("%w: %s 不是普通文件", errStagedTampered, filepath.Base(path))
+		return nil, msg.Errorf("%w: %s is not a regular file", errStagedTampered, filepath.Base(path))
 	}
 	file, err := openNoFollow(path)
 	if err != nil {
 		if errors.Is(err, syscallELOOP) {
-			return nil, fmt.Errorf("%w: %s 是符号链接", errStagedTampered, filepath.Base(path))
+			return nil, msg.Errorf("%w: %s is a symbolic link", errStagedTampered, filepath.Base(path))
 		}
 		return nil, err
 	}
@@ -334,7 +335,7 @@ func openRegular(path string) (*os.File, error) {
 	}
 	if !os.SameFile(inspected, opened) {
 		_ = file.Close()
-		return nil, fmt.Errorf("%w: %s 在打开时被替换", errStagedTampered, filepath.Base(path))
+		return nil, msg.Errorf("%w: %s was replaced while it was being opened", errStagedTampered, filepath.Base(path))
 	}
 	return file, nil
 }
@@ -360,7 +361,7 @@ func hashMatches(path, digest string) error {
 		return err
 	}
 	if hex.EncodeToString(hash.Sum(nil)) != digest {
-		return fmt.Errorf("%w: %s 的 SHA-256 与签名的校验和不一致", errStagedTampered, filepath.Base(path))
+		return msg.Errorf("%w: the SHA-256 of %s does not match the signed checksum", errStagedTampered, filepath.Base(path))
 	}
 	return nil
 }
@@ -398,7 +399,7 @@ func copyVerified(path, parent, digest string) (*os.File, func(), error) {
 	}
 	if hex.EncodeToString(hash.Sum(nil)) != digest {
 		cleanup()
-		return nil, nil, fmt.Errorf("%w: %s 的 SHA-256 与签名的校验和不一致", errStagedTampered, filepath.Base(path))
+		return nil, nil, msg.Errorf("%w: the SHA-256 of %s does not match the signed checksum", errStagedTampered, filepath.Base(path))
 	}
 	if _, err := copied.Seek(0, io.SeekStart); err != nil {
 		cleanup()

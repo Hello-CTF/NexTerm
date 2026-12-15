@@ -58,52 +58,52 @@ export function layoutTemplatePanes(node: LayoutTemplateNode): { snippetId?: str
 }
 
 function layoutNodeError(node: unknown, depth: number, panes: { count: number }): string | null {
-  if (!node || typeof node !== "object") return t("布局结构无效");
+  if (!node || typeof node !== "object") return t("Invalid layout structure");
   const raw = node as Record<string, unknown>;
   if (raw.type === "leaf") {
     panes.count += 1;
-    if (panes.count > LAYOUT_TEMPLATE_LIMITS.panes) return t("模板最多 {panes} 个窗格", { panes: LAYOUT_TEMPLATE_LIMITS.panes });
-    if ("dir" in raw || "ratio" in raw || "a" in raw || "b" in raw) return t("布局结构无效");
-    if (raw.snippetId !== undefined && (typeof raw.snippetId !== "string" || !REF_PATTERN.test(raw.snippetId))) return t("启动片段无效");
+    if (panes.count > LAYOUT_TEMPLATE_LIMITS.panes) return t("A template can have at most {panes} panes", { panes: LAYOUT_TEMPLATE_LIMITS.panes });
+    if ("dir" in raw || "ratio" in raw || "a" in raw || "b" in raw) return t("Invalid layout structure");
+    if (raw.snippetId !== undefined && (typeof raw.snippetId !== "string" || !REF_PATTERN.test(raw.snippetId))) return t("Invalid startup snippet");
     return null;
   }
-  if (raw.type !== "split") return t("布局结构无效");
-  if (depth >= LAYOUT_TEMPLATE_LIMITS.depth) return t("分屏最多嵌套 {depth} 层", { depth: LAYOUT_TEMPLATE_LIMITS.depth });
-  if ("snippetId" in raw) return t("布局结构无效");
-  if (raw.dir !== "row" && raw.dir !== "col") return t("布局结构无效");
-  if (typeof raw.ratio !== "number" || !(raw.ratio >= SPLIT_RATIO_MIN && raw.ratio <= SPLIT_RATIO_MAX)) return t("布局结构无效");
+  if (raw.type !== "split") return t("Invalid layout structure");
+  if (depth >= LAYOUT_TEMPLATE_LIMITS.depth) return t("Splits can be nested at most {depth} levels", { depth: LAYOUT_TEMPLATE_LIMITS.depth });
+  if ("snippetId" in raw) return t("Invalid layout structure");
+  if (raw.dir !== "row" && raw.dir !== "col") return t("Invalid layout structure");
+  if (typeof raw.ratio !== "number" || !(raw.ratio >= SPLIT_RATIO_MIN && raw.ratio <= SPLIT_RATIO_MAX)) return t("Invalid layout structure");
   return layoutNodeError(raw.a, depth + 1, panes) ?? layoutNodeError(raw.b, depth + 1, panes);
 }
 
 /** Returns why a template cannot be saved, or null when it is valid. */
 export function layoutTemplateError(template: LayoutTemplate): string | null {
-  if (!ID_PATTERN.test(template.id)) return t("模板标识无效");
+  if (!ID_PATTERN.test(template.id)) return t("Invalid template ID");
   const name = template.name;
-  if (!name.trim()) return t("请填写名称");
-  if ([...name].length > LAYOUT_TEMPLATE_LIMITS.nameChars) return t("名称最多 {nameChars} 个字符", { nameChars: LAYOUT_TEMPLATE_LIMITS.nameChars });
-  if (CONTROL_CHARS.test(name)) return t("名称不能包含换行或控制字符");
+  if (!name.trim()) return t("Enter a name");
+  if ([...name].length > LAYOUT_TEMPLATE_LIMITS.nameChars) return t("Name can be at most {nameChars} characters", { nameChars: LAYOUT_TEMPLATE_LIMITS.nameChars });
+  if (CONTROL_CHARS.test(name)) return t("Name cannot contain line breaks or control characters");
   const description = template.description ?? "";
   if ([...description].length > LAYOUT_TEMPLATE_LIMITS.descriptionChars) {
-    return t("说明最多 {descriptionChars} 个字符", { descriptionChars: LAYOUT_TEMPLATE_LIMITS.descriptionChars });
+    return t("Description can be at most {descriptionChars} characters", { descriptionChars: LAYOUT_TEMPLATE_LIMITS.descriptionChars });
   }
-  if (CONTROL_CHARS.test(description)) return t("说明不能包含换行或控制字符");
-  if (template.icon !== undefined && !ICON_PATTERN.test(template.icon)) return t("图标无效");
-  if (!REF_PATTERN.test(template.assetId)) return t("模板未关联主机");
+  if (CONTROL_CHARS.test(description)) return t("Description cannot contain line breaks or control characters");
+  if (template.icon !== undefined && !ICON_PATTERN.test(template.icon)) return t("Invalid icon");
+  if (!REF_PATTERN.test(template.assetId)) return t("The template has no host");
   return layoutNodeError(template.layout, 0, { count: 0 });
 }
 
 /** Returns why the whole list cannot be saved, or null when it is valid. */
 export function layoutTemplateListError(templates: readonly LayoutTemplate[]): string | null {
-  if (templates.length > LAYOUT_TEMPLATE_LIMITS.count) return t("最多保存 {count} 个布局模板", { count: LAYOUT_TEMPLATE_LIMITS.count });
+  if (templates.length > LAYOUT_TEMPLATE_LIMITS.count) return t("You can save at most {count} layout templates", { count: LAYOUT_TEMPLATE_LIMITS.count });
   const ids = new Set<string>();
   for (const template of templates) {
     const error = layoutTemplateError(template);
     if (error) return `「${template.name}」：${error}`;
-    if (ids.has(template.id)) return t("模板标识重复");
+    if (ids.has(template.id)) return t("Duplicate template ID");
     ids.add(template.id);
   }
   if (encoder.encode(JSON.stringify(templates)).length > LAYOUT_TEMPLATE_LIMITS.totalBytes) {
-    return t("布局模板总大小超过 48 KiB，请删减内容");
+    return t("Layout templates exceed 48 KiB in total; remove some content");
   }
   return null;
 }
@@ -175,10 +175,10 @@ export function canSaveLayoutTemplate(workspace: Pick<Workspace, "kind" | "asset
  * live sessions and terminal ids are not, and every pane of the template opens a terminal.
  */
 export function captureLayoutTemplate(workspace: Workspace, name: string, id = newLayoutTemplateId()): LayoutCapture {
-  if (workspace.kind === "session" && !workspace.assetId) return { error: t("临时连接没有保存为资产，无法保存为布局模板") };
-  if (!canSaveLayoutTemplate(workspace) || !workspace.assetId) return { error: t("只有主机工作区可以保存为布局模板") };
+  if (workspace.kind === "session" && !workspace.assetId) return { error: t("A temporary connection is not saved as an asset and cannot be saved as a layout template") };
+  if (!canSaveLayoutTemplate(workspace) || !workspace.assetId) return { error: t("Only host workspaces can be saved as layout templates") };
   const tree = workspaceLayoutTree(workspace);
-  if (!tree) return { error: t("工作区没有可保存的窗格") };
+  if (!tree) return { error: t("The workspace has no panes to save") };
   const template: LayoutTemplate = { id, name: name.trim(), assetId: workspace.assetId, layout: nodeFromTree(tree) };
   const error = layoutTemplateError(template);
   return error ? { error } : { template };
@@ -248,7 +248,7 @@ export async function addLayoutTemplate(template: LayoutTemplate): Promise<void>
 
 export async function updateLayoutTemplate(template: LayoutTemplate): Promise<void> {
   const current = getLayoutTemplates();
-  if (!current.some((entry) => entry.id === template.id)) throw new Error(t("布局模板已不存在"));
+  if (!current.some((entry) => entry.id === template.id)) throw new Error(t("The layout template no longer exists"));
   await saveLayoutTemplates(current.map((entry) => (entry.id === template.id ? template : entry)));
 }
 

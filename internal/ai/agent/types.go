@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"github.com/Hello-CTF/NexTerm/internal/ai/provider"
+	"github.com/Hello-CTF/NexTerm/internal/msg"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -26,15 +27,15 @@ import (
 )
 
 var (
-	ErrJobNotFound         = errors.New("AI 任务不存在或已结束")
-	ErrJobForbidden        = errors.New("无权操作该 AI 任务")
-	ErrConfirmationStale   = errors.New("确认已过期、重复或不属于当前工具调用")
-	ErrInvalidConfirmation = errors.New("确认必须包含 callId、nonce 和有效 decision")
-	ErrSteerQueueFull      = errors.New("AI 补充指令队列已满，请稍后再试")
-	errRunPaused           = errors.New("AI 任务等待用户交互")
+	ErrJobNotFound         = msg.New("AI task does not exist or has ended")
+	ErrJobForbidden        = msg.New("You have no permission to operate this AI task")
+	ErrConfirmationStale   = msg.New("The confirmation has expired, is a duplicate, or does not belong to the current tool call")
+	ErrInvalidConfirmation = msg.New("A confirmation must include callId, nonce, and a valid decision")
+	ErrSteerQueueFull      = msg.New("The AI supplementary instruction queue is full; try again later")
+	errRunPaused           = msg.New("AI task is waiting for user interaction")
 	// errRunShutdown records a run stopped because the app closed; it reuses
 	// the restart wording and stays retryable.
-	errRunShutdown = errors.New("AI 任务因应用重启而中断")
+	errRunShutdown = msg.New("AI task was interrupted by an app restart")
 )
 
 type openAccessContextKey struct{}
@@ -62,7 +63,7 @@ func activeProfileModel(manager *profiles.Manager) ModelFactory {
 		if _, ok, err := manager.ActiveProfile(ctx); err != nil {
 			return nil, 0, err
 		} else if !ok {
-			return nil, 0, errors.New("未配置活动 AI 模型")
+			return nil, 0, msg.New("No active AI model configured")
 		}
 		client, err := manager.ActiveClient(ctx)
 		if err != nil {
@@ -71,7 +72,7 @@ func activeProfileModel(manager *profiles.Manager) ModelFactory {
 		if adapter, ok := any(client).(baseChatModelClient); ok {
 			return adapter.BaseChatModel(ctx)
 		}
-		return nil, 0, errors.New("当前 provider 未提供 Eino ChatModel 适配")
+		return nil, 0, msg.New("The current provider does not provide an Eino ChatModel adapter")
 	}
 }
 
@@ -405,7 +406,7 @@ func (j *job) finish(answer string, turns int, total usage.Usage, terminalErr er
 		var event Event
 		if terminalErr != nil {
 			if isCancellation(terminalErr) {
-				event = Event{Type: "canceled", Message: "已停止本轮"}
+				event = Event{Type: "canceled", Message: msg.T("Stopped this turn")}
 			} else {
 				var exceeded *maxIterationsError
 				retryable := !errors.As(terminalErr, &exceeded)

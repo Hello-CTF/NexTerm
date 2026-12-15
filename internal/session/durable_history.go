@@ -3,14 +3,14 @@ package session
 import (
 	"context"
 	"errors"
-	"fmt"
 
+	"github.com/Hello-CTF/NexTerm/internal/msg"
 	"github.com/Hello-CTF/NexTerm/internal/transport/base"
 )
 
 // durableHistoryGapBanner is rendered (never transcribed) where a durable tab's stream skipped
 // output the helper dropped under its history limit before it was streamed.
-var durableHistoryGapBanner = []byte("\r\n\x1b[33m[NexTerm] 早期历史已截断：超出持久终端历史上限的输出已被丢弃\x1b[0m\r\n")
+var durableHistoryGapBanner = []byte(msg.T("\r\n\x1b[33m[NexTerm] Early history truncated: output beyond the persistent terminal history limit was discarded\x1b[0m\r\n"))
 
 // MaxDurableHistoryRead bounds one ReadDurableHistoryFor reply.
 const MaxDurableHistoryRead = 192 << 10
@@ -32,7 +32,7 @@ func (m *Manager) transcriptGap(ctx context.Context, tab *Tab, skipped int64) {
 	if skipped <= 0 {
 		return
 	}
-	m.transcriptNotice(ctx, tab, []byte(fmt.Sprintf("\r\n\x1b[33m[NexTerm] 此处有 %d 字节输出超出持久终端历史上限，在录制前已被丢弃\x1b[0m\r\n", skipped)))
+	m.transcriptNotice(ctx, tab, []byte(msg.Sprintf("\r\n\x1b[33m[NexTerm] %d bytes of output exceeded the persistent terminal history limit and were dropped before recording\x1b[0m\r\n", skipped)))
 }
 
 // startDurableReplay runs when a pump starts on a durable channel: it reports

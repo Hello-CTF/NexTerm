@@ -4,10 +4,10 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"strings"
 
 	"github.com/Hello-CTF/NexTerm/internal/ipc"
+	"github.com/Hello-CTF/NexTerm/internal/msg"
 	"github.com/Hello-CTF/NexTerm/internal/store"
 )
 
@@ -37,7 +37,7 @@ func (a *storeAssetAdmin) Get(ctx context.Context, assetID string) (AssetDetail,
 		return AssetDetail{}, err
 	}
 	if row.Kind == store.AssetKindDevice {
-		return AssetDetail{}, errors.New("设备记录不是可编辑的资产")
+		return AssetDetail{}, msg.New("The device record is not an editable asset")
 	}
 	return assetDetailFromRow(row), nil
 }
@@ -92,7 +92,7 @@ func (a *storeAssetAdmin) CredentialExists(ctx context.Context, credentialID str
 
 func (a *storeAssetAdmin) Create(ctx context.Context, fields AssetFields) (AssetDetail, error) {
 	if fields.Kind == nil || fields.Name == nil {
-		return AssetDetail{}, invalid("缺少 kind 或 name")
+		return AssetDetail{}, invalid("%s", msg.T("kind or name is missing"))
 	}
 	options := map[string]any{}
 	setAssetOptions(options, fields)
@@ -138,7 +138,7 @@ func (a *storeAssetAdmin) Update(ctx context.Context, assetID string, expectedVe
 		return AssetDetail{}, err
 	}
 	if current.Kind == store.AssetKindDevice || current.Builtin {
-		return AssetDetail{}, errors.New("设备记录和内置资产不能通过助手修改")
+		return AssetDetail{}, msg.New("Device records and built-in assets cannot be modified through the assistant")
 	}
 	if current.UpdatedAt != expectedVersion {
 		return AssetDetail{}, ErrAssetConflict
@@ -184,7 +184,7 @@ func (a *storeAssetAdmin) Update(ctx context.Context, assetID string, expectedVe
 		if errors.Is(err, store.ErrWriteConflict) {
 			return AssetDetail{}, ErrAssetConflict
 		}
-		return AssetDetail{}, fmt.Errorf("更新资产失败: %w", err)
+		return AssetDetail{}, msg.Errorf("Failed to update asset: %w", err)
 	}
 	a.notify(ctx)
 	return assetDetailFromRow(row), nil

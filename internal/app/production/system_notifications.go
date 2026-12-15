@@ -6,6 +6,7 @@ import (
 	"unicode"
 
 	"github.com/Hello-CTF/NexTerm/internal/ipc"
+	"github.com/Hello-CTF/NexTerm/internal/msg"
 )
 
 // System notification permission states.
@@ -57,10 +58,10 @@ const (
 	maxSystemNotificationID = 128
 )
 
-var errSystemNotificationsUnsupported = ipc.NewError(ipc.CodeUnsupported, "当前客户端不支持系统通知")
+var errSystemNotificationsUnsupported = ipc.NewError(ipc.CodeUnsupported, msg.T("The current client does not support system notifications"))
 
 func registerSystemNotificationCommands(dispatcher *ipc.Dispatcher, notifier SystemNotifier) error {
-	unavailable := SystemNotificationStatus{Reason: "当前客户端不支持系统通知"}
+	unavailable := SystemNotificationStatus{Reason: msg.T("The current client does not support system notifications")}
 	registrations := []func() error{
 		func() error {
 			return ipc.Register(dispatcher, "system_notification_status", func(ctx context.Context, _ *ipc.Call, _ struct{}) (SystemNotificationStatus, error) {
@@ -87,10 +88,10 @@ func registerSystemNotificationCommands(dispatcher *ipc.Dispatcher, notifier Sys
 				input.Title = clipNotificationText(input.Title, maxSystemNotificationTitle)
 				input.Body = clipNotificationText(input.Body, maxSystemNotificationBody)
 				if input.ID == "" || input.Title == "" {
-					return nil, ipc.NewError(ipc.CodeBadParam, "系统通知需要 id 和标题")
+					return nil, ipc.NewError(ipc.CodeBadParam, msg.T("A system notification requires an id and a title"))
 				}
 				if !validNotificationID(input.ID) || (input.TabID != "" && !validNotificationID(input.TabID)) {
-					return nil, ipc.NewError(ipc.CodeBadParam, "系统通知 id 无效")
+					return nil, ipc.NewError(ipc.CodeBadParam, msg.T("The system notification id is invalid"))
 				}
 				return nil, notifier.Notify(ctx, input)
 			})
@@ -101,7 +102,7 @@ func registerSystemNotificationCommands(dispatcher *ipc.Dispatcher, notifier Sys
 					return nil, errSystemNotificationsUnsupported
 				}
 				if strings.TrimSpace(input.ID) == "" || !validNotificationID(input.ID) {
-					return nil, ipc.NewError(ipc.CodeBadParam, "缺少通知 id")
+					return nil, ipc.NewError(ipc.CodeBadParam, msg.T("Missing notification id"))
 				}
 				return nil, notifier.Remove(ctx, input.ID)
 			})

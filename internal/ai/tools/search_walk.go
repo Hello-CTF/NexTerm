@@ -11,6 +11,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/Hello-CTF/NexTerm/internal/msg"
 	"github.com/Hello-CTF/NexTerm/internal/transport/base"
 )
 
@@ -38,7 +39,7 @@ type fileSearch struct {
 
 func (r *Registry) walkSearch(ctx context.Context, scope Scope, request searchRequest) Output {
 	if request.multiline {
-		return searchFailure("multiline=true 需要主机上安装 ripgrep (rg)；该会话没有可用的命令通道，只能逐个读取文件搜索，请去掉 multiline 改用单行正则",
+		return searchFailure(msg.T("multiline=true requires ripgrep (rg) on the host; this session has no command channel available and can only search by reading files one by one; remove multiline and use a single-line regular expression"),
 			"multiline=true needs ripgrep (rg); this session has no usable command channel and is searched file by file, so drop multiline and use a single-line regex")
 	}
 	files, err := r.fileSystem(ctx, scope)
@@ -49,11 +50,11 @@ func (r *Registry) walkSearch(ctx context.Context, scope Scope, request searchRe
 	if root == "~" || strings.HasPrefix(root, "~/") {
 		provider, ok := files.(base.RootsProvider)
 		if !ok {
-			return searchFailure("无法确定主目录，请传绝对路径 path", "cannot resolve the home directory; pass an absolute path")
+			return searchFailure(msg.T("Cannot determine the home directory; pass an absolute path in path"), "cannot resolve the home directory; pass an absolute path")
 		}
 		roots, err := provider.Roots(ctx)
 		if err != nil || roots.HomePath == "" {
-			return searchFailure("无法确定主目录，请传绝对路径 path", "cannot resolve the home directory; pass an absolute path")
+			return searchFailure(msg.T("Cannot determine the home directory; pass an absolute path in path"), "cannot resolve the home directory; pass an absolute path")
 		}
 		root = strings.TrimRight(roots.HomePath, "/") + strings.TrimPrefix(root, "~")
 	}
@@ -65,7 +66,7 @@ func (r *Registry) walkSearch(ctx context.Context, scope Scope, request searchRe
 		}
 		search.regex, err = regexp.Compile(expression)
 		if err != nil {
-			return searchFailure(fmt.Sprintf("内容正则无效: %v", err), fmt.Sprintf("invalid content regex: %v", err))
+			return searchFailure(msg.Sprintf("The content regular expression is invalid: %v", err), fmt.Sprintf("invalid content regex: %v", err))
 		}
 	}
 	searchContext, cancel := context.WithTimeout(ctx, searchWalkTimeout)
@@ -216,10 +217,10 @@ func (s *fileSearch) searchContent(name string, content []byte) {
 func (s *fileSearch) limitNotes(timedOut bool) ([]string, []string) {
 	switch {
 	case timedOut:
-		return []string{fmt.Sprintf("[搜索超时（%d 秒），以上为部分结果]", int(searchWalkTimeout/time.Second))},
+		return []string{msg.Sprintf("[Search timed out (%d s); the results above are partial]", int(searchWalkTimeout/time.Second))},
 			[]string{fmt.Sprintf("[search timed out after %ds; the results above are partial]", int(searchWalkTimeout/time.Second))}
 	case s.limited:
-		return []string{fmt.Sprintf("[结果不完整：逐个读取文件的搜索最多进入 %d 层目录、检查 %d 个条目]", searchWalkMaxDepth, searchWalkMaxEntries)},
+		return []string{msg.Sprintf("[Results incomplete: the file-by-file search descends at most %d directory levels and checks at most %d entries]", searchWalkMaxDepth, searchWalkMaxEntries)},
 			[]string{fmt.Sprintf("[results incomplete: the file-by-file search stops at %d directory levels and %d entries]", searchWalkMaxDepth, searchWalkMaxEntries)}
 	}
 	return nil, nil
@@ -233,14 +234,14 @@ func (s *fileSearch) skippedNotes() ([]string, []string) {
 			skippedModel = append(skippedModel, fmt.Sprintf(english, count))
 		}
 	}
-	add(s.skippedLarge, "%d 个超过 1 MiB 的文件", "%d files over 1 MiB")
-	add(s.skippedBinary, "%d 个非 UTF-8 文件", "%d non-UTF-8 files")
-	add(s.skippedUnreadable, "%d 个无法读取的文件", "%d unreadable files")
-	add(s.skippedDirs, "%d 个无法列出的目录", "%d directories that could not be listed")
+	add(s.skippedLarge, msg.T("%d files over 1 MiB"), "%d files over 1 MiB")
+	add(s.skippedBinary, msg.T("%d non-UTF-8 files"), "%d non-UTF-8 files")
+	add(s.skippedUnreadable, msg.T("%d unreadable files"), "%d unreadable files")
+	add(s.skippedDirs, msg.T("%d unlistable directories"), "%d directories that could not be listed")
 	if len(skippedText) == 0 {
 		return nil, nil
 	}
-	return []string{"[已跳过：" + strings.Join(skippedText, "，") + "]"}, []string{"[skipped: " + strings.Join(skippedModel, ", ") + "]"}
+	return []string{msg.T("[skipped: ") + strings.Join(skippedText, ", ") + "]"}, []string{"[skipped: " + strings.Join(skippedModel, ", ") + "]"}
 }
 
 // nameGlob is one glob alternative. A pattern without "/" matches the file's base name, as path.Match does; a

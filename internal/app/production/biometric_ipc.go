@@ -2,10 +2,10 @@ package production
 
 import (
 	"context"
-	"errors"
 
 	"github.com/Hello-CTF/NexTerm/internal/biometric"
 	"github.com/Hello-CTF/NexTerm/internal/ipc"
+	"github.com/Hello-CTF/NexTerm/internal/msg"
 	"github.com/Hello-CTF/NexTerm/internal/vault"
 )
 
@@ -19,7 +19,7 @@ type biometricEnableRequest struct {
 	Password string `json:"password"`
 }
 
-var errBiometricVaultLocked = errors.New("凭据库已锁定，请先解锁再启用生物识别")
+var errBiometricVaultLocked = msg.New("The credential vault is locked; unlock it before enabling biometrics")
 
 // biometricBackend isolates platform-specific implementations; tests swap in fakes.
 type biometricBackend interface {
@@ -61,7 +61,7 @@ func registerBiometricCommands(dispatcher *ipc.Dispatcher, backend biometricBack
 		func() error {
 			return ipc.Register(dispatcher, "biometric_enable", func(_ context.Context, _ *ipc.Call, input biometricEnableRequest) (any, error) {
 				if input.Password == "" {
-					return nil, ipc.BadParam(errors.New("解锁材料为空"))
+					return nil, ipc.BadParam(msg.New("The unlock material is empty"))
 				}
 				if vaultState == nil || !vaultState.Status().Unlocked {
 					return nil, ipc.WrapError(ipc.CodeVaultLocked, errBiometricVaultLocked.Error(), errBiometricVaultLocked)

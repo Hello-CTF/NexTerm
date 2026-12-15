@@ -11,6 +11,7 @@ import (
 
 	"github.com/Hello-CTF/NexTerm/internal/account"
 	"github.com/Hello-CTF/NexTerm/internal/ipc"
+	"github.com/Hello-CTF/NexTerm/internal/msg"
 )
 
 const (
@@ -28,9 +29,9 @@ const (
 	mfaLockDuration    = 15 * time.Minute
 	mfaLockMaxDuration = 24 * time.Hour
 	mfaLockDecay       = 24 * time.Hour
-
-	mfaLockedMessage = "第二因素验证失败次数过多，已暂时锁定，请稍后再试"
 )
+
+var mfaLockedMessage = msg.T("Too many second-factor verification failures. The account is temporarily locked; try again later.")
 
 type mfaTicket struct {
 	userID    string
@@ -339,13 +340,13 @@ func (s *Server) serveAccountTOTPLogin(w http.ResponseWriter, r *http.Request) {
 	}
 	entry, ok := s.mfaTickets.get(request.Ticket)
 	if !ok {
-		writeAccountError(w, http.StatusForbidden, ipc.NewError(ipc.CodeForbidden, "登录状态已过期，请重新登录"))
+		writeAccountError(w, http.StatusForbidden, ipc.NewError(ipc.CodeForbidden, msg.T("Your sign-in has expired. Sign in again.")))
 		return
 	}
 	key := mfaThrottleKey(r, request.Ticket)
 	if !s.accountThrottle.mfa.Allow(key) {
 		s.metrics.login(loginStepTOTP, loginThrottled)
-		writeAccountError(w, http.StatusTooManyRequests, ipc.NewError(ipc.CodeForbidden, "验证尝试过于频繁，请稍后再试"))
+		writeAccountError(w, http.StatusTooManyRequests, ipc.NewError(ipc.CodeForbidden, msg.T("Too many verification attempts. Try again later.")))
 		return
 	}
 	if !s.mfaLock.begin(entry.userID) {
@@ -367,7 +368,7 @@ func (s *Server) serveAccountTOTPLogin(w http.ResponseWriter, r *http.Request) {
 		if fails, until, level, locked := s.mfaLock.failure(entry.userID); locked {
 			s.auditMFALockout(r, entry.userID, fails, until, level)
 		}
-		writeAccountError(w, http.StatusForbidden, ipc.NewError(ipc.CodeForbidden, "验证码错误"))
+		writeAccountError(w, http.StatusForbidden, ipc.NewError(ipc.CodeForbidden, msg.T("Incorrect verification code")))
 		s.auditLoginFailure(r, "totp", entry.userID, "rejected")
 		return
 	}
@@ -438,7 +439,7 @@ func (s *Server) serveAccountTOTPSetup(w http.ResponseWriter, r *http.Request) {
 	// The rebind re-verification credential can be brute-forced (6-digit TOTP code), so it must be throttled; the next attempt is allowed only after a successful bind.
 	key := "mfa-setup|" + identity.UserID
 	if !s.accountThrottle.mfa.Allow(key) {
-		writeAccountError(w, http.StatusTooManyRequests, ipc.NewError(ipc.CodeForbidden, "尝试过于频繁，请稍后再试"))
+		writeAccountError(w, http.StatusTooManyRequests, ipc.NewError(ipc.CodeForbidden, msg.T("Too many attempts; try again later")))
 		return
 	}
 	// Serialize with revocations: the pending binding's epoch note and the
@@ -516,7 +517,7 @@ func (s *Server) serveAccountTOTPConfirm(w http.ResponseWriter, r *http.Request)
 	// The confirmation code is a 6-digit number and must be throttled against brute force; the next bind attempt is allowed only after a successful bind.
 	key := "mfa-confirm|" + identity.UserID
 	if !s.accountThrottle.mfa.Allow(key) {
-		writeAccountError(w, http.StatusTooManyRequests, ipc.NewError(ipc.CodeForbidden, "尝试过于频繁，请稍后再试"))
+		writeAccountError(w, http.StatusTooManyRequests, ipc.NewError(ipc.CodeForbidden, msg.T("Too many attempts; try again later")))
 		return
 	}
 	// Serialize with revocations: the pending-epoch check and the confirm
@@ -564,7 +565,7 @@ func (s *Server) serveAccountTOTPDisable(w http.ResponseWriter, r *http.Request)
 	}
 	key := "mfa-disable|" + identity.UserID
 	if !s.accountThrottle.mfa.Allow(key) {
-		writeAccountError(w, http.StatusTooManyRequests, ipc.NewError(ipc.CodeForbidden, "尝试过于频繁，请稍后再试"))
+		writeAccountError(w, http.StatusTooManyRequests, ipc.NewError(ipc.CodeForbidden, msg.T("Too many attempts; try again later")))
 		return
 	}
 	verifyCtx, recoveryUsed := account.TrackRecoveryCodeUse(r.Context())

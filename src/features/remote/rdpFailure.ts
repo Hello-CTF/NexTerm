@@ -35,21 +35,21 @@ const MAX_DETAIL = 2000;
 // Documented logon NTSTATUS values. Each message says what the code means and stops there: the same code can come
 // from a wrong user name, so the advice always lists what to check.
 const NSTATUS_TEXT: Record<string, { title: string; advice: string }> = {
-  C000006D: { title: t("登录被拒绝：用户名或密码不正确"), advice: t("请检查用户名、密码和域是否正确（本地账户的域留空，或填主机名）。") },
-  C000006A: { title: t("登录被拒绝：密码不正确"), advice: t("请检查密码是否正确，注意大小写和输入法。") },
-  C0000064: { title: t("登录被拒绝：用户名不存在"), advice: t("远程主机找不到该用户。请检查用户名和域是否正确。") },
-  C0000071: { title: t("登录被拒绝：密码已过期"), advice: t("请先在远程主机上修改该账户的密码，再重新连接。") },
-  C0000224: { title: t("登录被拒绝：需要先修改密码"), advice: t("该账户要求下次登录时修改密码。请在远程主机上修改后再连接。") },
-  C0000072: { title: t("登录被拒绝：账户已被禁用"), advice: t("请联系管理员启用该账户，或换用其他账户。") },
-  C0000234: { title: t("登录被拒绝：账户已被锁定"), advice: t("多次输错密码可能导致锁定。请等待锁定时间结束或联系管理员解锁，先不要反复重试。") },
-  C000006E: { title: t("登录被拒绝：账户受到限制"), advice: t("账户可能被限制登录，例如不允许空密码或不在允许的登录时间内。请联系管理员或检查账户策略。") },
-  C000015B: { title: t("登录被拒绝：该账户没有远程登录权限"), advice: t("请把该用户加入远程主机的“Remote Desktop Users”组，或授予“允许通过远程桌面服务登录”。") },
-  C0000193: { title: t("登录被拒绝：账户已过期"), advice: t("请联系管理员延长该账户的有效期，或换用其他账户。") },
+  C000006D: { title: t("Sign-in denied: incorrect username or password"), advice: t("Check that the username, password, and domain are correct (for a local account, leave the domain empty or enter the host name).") },
+  C000006A: { title: t("Sign-in denied: incorrect password"), advice: t("Check that the password is correct, paying attention to letter case and input method.") },
+  C0000064: { title: t("Sign-in denied: the username does not exist"), advice: t("The remote host could not find this user. Check that the username and domain are correct.") },
+  C0000071: { title: t("Sign-in denied: the password has expired"), advice: t("Change this account's password on the remote host first, then reconnect.") },
+  C0000224: { title: t("Sign-in denied: the password must be changed first"), advice: t("This account requires a password change at next sign-in. Change it on the remote host, then connect.") },
+  C0000072: { title: t("Sign-in denied: the account is disabled"), advice: t("Ask an administrator to enable this account, or use another account.") },
+  C0000234: { title: t("Sign-in denied: the account is locked"), advice: t("Too many wrong password attempts can lock the account. Wait for the lockout to end or contact an administrator to unlock it, and do not keep retrying.") },
+  C000006E: { title: t("Sign-in denied: the account is restricted"), advice: t("The account may be restricted from signing in, for example blank passwords are not allowed or it is outside permitted sign-in hours. Contact an administrator or check the account policy.") },
+  C000015B: { title: t("Sign-in denied: this account does not have remote sign-in permission"), advice: t("Add this user to the \"Remote Desktop Users\" group on the remote host, or grant \"Allow log on through Remote Desktop Services\".") },
+  C0000193: { title: t("Sign-in denied: the account has expired"), advice: t("Ask an administrator to extend this account's validity, or use another account.") },
 };
 
 const GENERIC_LOGIN: Pick<FailureText, "title" | "advice"> = {
-  title: t("登录被拒绝"),
-  advice: t("远程主机在身份验证（CredSSP/NLA）阶段拒绝了登录，原因未给出。请检查用户名、密码和域是否正确（域可留空或填主机名），并确认该账户允许远程桌面登录。"),
+  title: t("Sign-in denied"),
+  advice: t("The remote host rejected the sign-in during authentication (CredSSP/NLA) without giving a reason. Check that the username, password, and domain are correct (the domain can be empty or the host name), and make sure the account is allowed to sign in with remote desktop."),
 };
 
 export function parseNstatus(text: string): string | null {
@@ -93,21 +93,21 @@ function withDetail(text: Omit<FailureText, "detail">, failure: EngineFailure): 
 function relayFailure(failure: EngineFailure): Omit<FailureText, "detail"> | null {
   switch (failure.wsaError) {
     case WSA_CONN_REFUSED:
-      return { title: t("远程主机拒绝了连接"), advice: t("主机在线，但该端口没有 RDP 服务在监听。请确认远程桌面已启用，并检查端口号和防火墙。") };
+      return { title: t("The remote host refused the connection"), advice: t("The host is online, but no RDP service is listening on this port. Make sure remote desktop is enabled, and check the port number and firewall.") };
     case WSA_TIMED_OUT:
-      return { title: t("连接远程主机超时"), advice: t("没有收到主机的响应。请确认主机已开机、网络可达、端口号正确，且防火墙放行了 RDP。") };
+      return { title: t("Connecting to the remote host timed out"), advice: t("No response from the host. Make sure the host is powered on, reachable over the network, the port number is correct, and the firewall allows RDP.") };
     case WSA_HOST_UNREACHABLE:
       return {
-        title: t("无法访问远程主机"),
+        title: t("Remote host unreachable"),
         advice: isMac()
-          ? t("没有到达主机的网络路由。请确认主机地址和网络可达；在 macOS 上还需在「系统设置 > 隐私与安全性 > 本地网络」中允许 NexTerm 访问。")
-          : t("没有到达主机的网络路由。请确认主机地址正确、网络可达。"),
+          ? t("There is no network route to the host. Check the host address and that the network is reachable; on macOS also allow NexTerm under System Settings > Privacy & Security > Local Network.")
+          : t("There is no network route to the host. Check that the host address is correct and the network is reachable."),
       };
     case WSA_HOST_NOT_FOUND:
-      return { title: t("找不到远程主机"), advice: t("无法解析主机地址。请检查资产里的主机名或 IP 是否正确。") };
+      return { title: t("Remote host not found"), advice: t("Cannot resolve the host address. Check that the host name or IP in the asset is correct.") };
     default:
       return failure.wsaError !== undefined
-        ? { title: t("无法连接到远程主机"), advice: t("网络连接失败。请确认主机已开机、地址和端口正确、网络可达。") }
+        ? { title: t("Cannot connect to the remote host"), advice: t("Network connection failed. Make sure the host is powered on, the address and port are correct, and the network is reachable.") }
         : null;
   }
 }
@@ -128,38 +128,38 @@ export function describeRdpFailure(failure: EngineFailure): FailureText {
   switch (failure.rdpKind) {
     case IRON_WRONG_PASSWORD:
     case IRON_LOGON_FAILURE:
-      return withDetail({ title: t("登录被拒绝：用户名或密码不正确"), advice: t("请检查用户名、密码和域是否正确。") }, failure);
+      return withDetail({ title: t("Sign-in denied: incorrect username or password"), advice: t("Check that the username, password, and domain are correct.") }, failure);
     case IRON_ACCESS_DENIED:
-      return withDetail({ title: t("远程主机拒绝了访问"), advice: t("账户可能没有远程桌面登录权限。请把用户加入“Remote Desktop Users”组，或联系管理员。") }, failure);
+      return withDetail({ title: t("The remote host denied access"), advice: t("The account may not have remote desktop sign-in permission. Add the user to the \"Remote Desktop Users\" group, or contact an administrator.") }, failure);
     case IRON_NEGOTIATION:
       return withDetail(
         {
-          title: t("无法与远程主机协商安全协议"),
-          advice: t("NexTerm 需要 TLS 或 NLA，而主机不接受（例如只允许传统 RDP 安全层，或要求了不同的安全设置）。请在主机的远程桌面设置中启用网络级别身份验证（NLA）。"),
+          title: t("Unable to negotiate a security protocol with the remote host"),
+          advice: t("NexTerm requires TLS or NLA, but the host does not accept it (for example, it only allows the legacy RDP security layer or requires different security settings). Enable Network Level Authentication (NLA) in the host's remote desktop settings."),
         },
         failure,
       );
     case IRON_PROXY_CONNECT:
-      return withDetail({ title: t("无法连接到 NexTerm 中继"), advice: t("本机到中继的连接失败。请检查网络，稍后重新连接。") }, failure);
+      return withDetail({ title: t("Cannot connect to the NexTerm relay"), advice: t("The connection from this device to the relay failed. Check your network and reconnect later.") }, failure);
     case IRON_RDCLEANPATH: {
-      if (failure.httpStatus === 403) return withDetail({ title: t("服务器证书需要确认"), advice: t("请信任该主机的证书后重新连接。") }, failure);
-      if (failure.httpStatus === 401) return withDetail({ title: t("连接票据已失效"), advice: t("请重新连接。") }, failure);
+      if (failure.httpStatus === 403) return withDetail({ title: t("The server certificate needs to be confirmed"), advice: t("Trust this host's certificate and reconnect.") }, failure);
+      if (failure.httpStatus === 401) return withDetail({ title: t("The connection ticket is no longer valid"), advice: t("Please reconnect.") }, failure);
       const relay = relayFailure(failure);
       if (relay) return withDetail(relay, failure);
       if (failure.tlsAlert === TLS_ALERT_PROTOCOL_VERSION) {
         return withDetail(
           {
-            title: t("远程主机只支持旧版 TLS（1.0/1.1）"),
-            advice: t("请优先为主机安装更新以启用 TLS 1.2。若是无法升级的旧系统（如未打补丁的 Windows 7 或 Server 2008 R2），可在资产设置中开启“允许旧版 TLS（1.0/1.1）”后重新连接。"),
+            title: t("The remote host supports only legacy TLS (1.0/1.1)"),
+            advice: t("Install updates on the host to enable TLS 1.2 first. For an old system that cannot be upgraded (such as unpatched Windows 7 or Server 2008 R2), turn on \"Allow legacy TLS (1.0/1.1)\" in the asset settings and connect again."),
           },
           failure,
         );
       }
       if (failure.tlsAlert !== undefined || /tls/i.test(raw)) {
-        return withDetail({ title: t("与远程主机的 TLS 握手失败"), advice: t("主机可能未启用 TLS，或证书、协议版本不被接受。请检查主机的远程桌面安全设置后重试。") }, failure);
+        return withDetail({ title: t("TLS handshake with the remote host failed"), advice: t("The host may not have TLS enabled, or its certificate or protocol version is not accepted. Check the host's remote desktop security settings and try again.") }, failure);
       }
       return withDetail(
-        { title: t("远程主机在握手阶段中断了连接"), advice: t("可能是 TLS 握手失败、主机没有返回有效应答或在连接建立前关闭了连接。请确认主机的远程桌面可用后重新连接。") },
+        { title: t("The remote host dropped the connection during the handshake"), advice: t("This may be a failed TLS handshake, the host not returning a valid response, or the connection closing before it was established. Make sure remote desktop is available on the host, then reconnect.") },
         failure,
       );
     }
@@ -169,19 +169,19 @@ export function describeRdpFailure(failure: EngineFailure): FailureText {
 
   if (/invalid state|this is a bug/i.test(raw)) {
     return withDetail(
-      { title: t("RDP 连接在握手阶段失败"), advice: t("客户端和主机在连接初始化时状态不一致，原因未能确定。请重新连接一次；如果反复出现，请复制详情反馈。") },
+      { title: t("The RDP connection failed during the handshake"), advice: t("The client and host were out of sync during connection setup; the cause could not be determined. Reconnect once; if it keeps happening, copy the details and report it.") },
       failure,
     );
   }
 
   // A message that is already Chinese (from the app or the relay) is safe to show once paths are gone.
   if (clean && CJK.test(clean) && failure.rdpKind === undefined) {
-    return { title: failure.wasConnected ? t("连接已中断") : t("无法连接远程桌面"), advice: clean, detail: clean === (failure.detail ?? failure.message) ? "" : rawOf(failure) };
+    return { title: failure.wasConnected ? t("Connection interrupted") : t("Cannot connect to the remote desktop"), advice: clean, detail: clean === (failure.detail ?? failure.message) ? "" : rawOf(failure) };
   }
   return withDetail(
     {
-      title: failure.wasConnected ? t("远程桌面连接已中断") : t("RDP 连接失败"),
-      advice: t("远程桌面返回了未能识别的错误。请重新连接；如果反复出现，请展开详情并复制反馈。"),
+      title: failure.wasConnected ? t("The remote desktop connection was interrupted") : t("RDP connection failed"),
+      advice: t("The remote desktop returned an unrecognized error. Reconnect; if it keeps happening, expand the details and copy them for feedback."),
     },
     failure,
   );
@@ -191,11 +191,11 @@ export function describeRdpFailure(failure: EngineFailure): FailureText {
 export function describeVncFailure(failure: EngineFailure): FailureText {
   const clean = stripBuildPaths(failure.message ?? "");
   if (clean && CJK.test(clean)) {
-    return { title: failure.wasConnected ? t("连接已中断") : t("无法连接远程桌面"), advice: clean, detail: clean === failure.message ? "" : clip(failure.message) };
+    return { title: failure.wasConnected ? t("Connection interrupted") : t("Cannot connect to the remote desktop"), advice: clean, detail: clean === failure.message ? "" : clip(failure.message) };
   }
   return {
-    title: failure.stage === "security" ? t("VNC 安全协商失败") : t("VNC 连接失败"),
-    advice: t("VNC 服务器返回了未能识别的信息。请确认服务器的地址、端口和密码，然后重新连接。"),
+    title: failure.stage === "security" ? t("VNC security negotiation failed") : t("VNC connection failed"),
+    advice: t("The VNC server returned information that could not be recognized. Check the server address, port, and password, and then reconnect."),
     detail: clip(failure.message ?? ""),
   };
 }

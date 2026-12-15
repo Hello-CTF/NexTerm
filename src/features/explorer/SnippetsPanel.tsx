@@ -86,7 +86,7 @@ export function SnippetsPanel({ onClose }: { onClose: () => void }) {
       const analysis = analyzeSnippetSteps(commands);
       if (!analysis.hasVariables) return s;
       if (analysis.unknownVariables.length > 0) {
-        pushToast("error", t("片段包含未识别的变量：{join}", { join: analysis.unknownVariables.map((name) => `「${name}」`).join("、") }));
+        pushToast("error", t("The snippet contains unrecognized variables: {join}", { join: analysis.unknownVariables.map((name) => `「${name}」`).join("、") }));
         return null;
       }
       let asset: SnippetAsset | undefined;
@@ -94,17 +94,17 @@ export function SnippetsPanel({ onClose }: { onClose: () => void }) {
         try {
           asset = await assetApi.get(assetId);
         } catch (cause) {
-          pushToast("error", t("无法读取资产信息：{value}", { value: describeError(cause) }));
+          pushToast("error", t("Cannot read asset information: {value}", { value: describeError(cause) }));
           return null;
         }
       }
-      const values = await promptForValues(t("填写片段变量 · {name}", { name: s.name }), analysis.variables);
+      const values = await promptForValues(t("Fill in snippet variables · {name}", { name: s.name }), analysis.variables);
       if (values === null) return null;
       if (!multi) return { ...s, body: renderSnippetTemplate(s.body, values, asset) };
       const steps = (s.steps ?? []).map((step) => ({ ...step, command: renderSnippetTemplate(step.command, values, asset) }));
       return { ...s, steps, body: steps.map((step) => step.command).join("\n") };
     } catch (cause) {
-      pushToast("error", t("无法解析片段变量：{value}", { value: describeError(cause) }));
+      pushToast("error", t("Cannot parse snippet variables: {value}", { value: describeError(cause) }));
       return null;
     }
   };
@@ -116,7 +116,7 @@ export function SnippetsPanel({ onClose }: { onClose: () => void }) {
     // focus moves while the asset loads or the variable dialog is open.
     const target = terminalTarget();
     if ("blocked" in target) {
-      pushToast("info", t("{blocked}，才能{label}片段", { blocked: target.blocked, label: action === "insert" ? t("插入") : t("执行") }));
+      pushToast("info", t("{blocked} before you can {label} the snippet", { blocked: target.blocked, label: action === "insert" ? t("Insert") : t("Run") }));
       return;
     }
     const rendered = await prepareSnippet(s, terminalAssetId(target.tabId));
@@ -135,15 +135,15 @@ export function SnippetsPanel({ onClose }: { onClose: () => void }) {
     // The confirmation is account-scoped: a late resolve after an account switch must not
     // delete the snippet under the new account.
     const epoch = useUi.getState().accountEpoch;
-    const ok = await ask(t("删除片段「{name}」？删除后无法恢复。", { name: s.name }), { kind: "warning" });
+    const ok = await ask(t("Delete snippet \"{name}\"? This cannot be undone.", { name: s.name }), { kind: "warning" });
     if (!ok || useUi.getState().accountEpoch !== epoch) return;
     setDeletingId(s.id);
     try {
       await assetApi.snippetDelete(s.id);
-      pushToast("info", t("已删除片段「{name}」", { name: s.name }));
+      pushToast("info", t("Deleted snippet \"{name}\"", { name: s.name }));
       refresh();
     } catch (e) {
-      pushToast("error", t("无法删除片段：{value}", { value: describeError(e) }));
+      pushToast("error", t("Cannot delete snippet: {value}", { value: describeError(e) }));
     } finally {
       setDeletingId(null);
     }
@@ -192,56 +192,56 @@ export function SnippetsPanel({ onClose }: { onClose: () => void }) {
         onKeyDown={onModalKeyDown}
       >
         <div className="nx-modal-header shrink-0">
-          <span id={titleId} className="text-[13px] font-semibold text-neutral-100">{t("命令片段")}</span>
+          <span id={titleId} className="text-[13px] font-semibold text-neutral-100">{t("Command snippets")}</span>
           <div className="nx-spacer" />
-          <button type="button" className="nx-btn nx-btn-primary nx-btn-sm" title={t("新建片段")} onClick={() => setEditing("new")}>
+          <button type="button" className="nx-btn nx-btn-primary nx-btn-sm" title={t("New snippet")} onClick={() => setEditing("new")}>
             <IconPlus size={12} />
-            {t("新建片段")}
+            {t("New snippet")}
           </button>
         </div>
         <div className="nx-modal-body flex min-h-[320px] flex-1 flex-col overflow-y-auto">
-          <p className="nx-hint mb-2.5">{t("插入：只写入不回车；执行：写入并回车。含换行或控制字符的片段会先确认。")}</p>
+          <p className="nx-hint mb-2.5">{t("Insert: writes without pressing Enter. Run: writes and presses Enter. Snippets with line breaks or control characters ask for confirmation first.")}</p>
           {blockedReason && (snippets.data?.length ?? 0) > 0 && (
-            <p className="nx-hint mb-2.5" role="status">{t("{blockedReason}，才能插入或执行片段。仍可新建、编辑或删除片段。", { blockedReason })}</p>
+            <p className="nx-hint mb-2.5" role="status">{t("{blockedReason} before you can insert or run snippets. You can still create, edit, or delete snippets.", { blockedReason })}</p>
           )}
           {(snippets.data?.length ?? 0) > 6 && (
             <input
               className="nx-input mb-2"
-              placeholder={t("搜索片段名称或命令")}
-              aria-label={t("搜索片段")}
+              placeholder={t("Search snippet names or commands")}
+              aria-label={t("Search snippets")}
               value={query}
               onChange={(event) => setQuery(event.target.value)}
             />
           )}
           {snippets.isPending && (
             <div className="flex items-center gap-2 px-1 py-6 text-[12px] text-neutral-500">
-              <IconLoader size={13} className="animate-spin" /> {t("正在加载片段…")}
+              <IconLoader size={13} className="animate-spin" /> {t("Loading snippets…")}
             </div>
           )}
           {snippets.isError && (
-            <LoadError title={t("未能加载片段")} error={snippets.error} onRetry={() => void snippets.refetch()} />
+            <LoadError title={t("Failed to load snippets")} error={snippets.error} onRetry={() => void snippets.refetch()} />
           )}
           {snippets.data && snippets.data.length === 0 && (
             <div className="flex flex-1 flex-col items-center justify-center gap-3 py-8 text-center">
               <span className="nx-empty-icon">
                 <IconCommand size={18} />
               </span>
-              <div className="nx-hint">{t("暂无命令片段。可将常用命令保存为片段，之后可直接插入或执行。")}</div>
+              <div className="nx-hint">{t("No command snippets yet. Save frequently used commands as snippets to insert or run them directly later.")}</div>
               <button type="button" className="nx-btn nx-btn-sm" onClick={() => setEditing("new")}>
                 <IconPlus size={12} />
-                {t("新建第一个片段")}
+                {t("Create your first snippet")}
               </button>
             </div>
           )}
           {snippets.data && snippets.data.length > 0 && visible.length === 0 && (
-            <div className="nx-hint py-6 text-center">{t("没有匹配的片段。")}</div>
+            <div className="nx-hint py-6 text-center">{t("No matching snippets.")}</div>
           )}
           <div className="flex flex-col gap-1">
             {visible.map((s) => {
-              const insertLabel = t("插入片段「{name}」", { name: s.name });
-              const executeLabel = t("执行片段「{name}」", { name: s.name });
+              const insertLabel = t("Insert snippet \"{name}\"", { name: s.name });
+              const executeLabel = t("Run snippet \"{name}\"", { name: s.name });
               const multi = isMultiStep(s);
-              const multiHostLabel = t("在多台主机执行片段「{name}」", { name: s.name });
+              const multiHostLabel = t("Run snippet \"{name}\" on multiple hosts", { name: s.name });
               const preview = (multi ? s.steps?.[0]?.command ?? s.body : s.body).split("\n")[0];
               return (
                 <div key={s.id} data-snippet-row className="flex items-center gap-2 rounded-md border border-neutral-800/70 px-2.5 py-1.5">
@@ -249,7 +249,7 @@ export function SnippetsPanel({ onClose }: { onClose: () => void }) {
                   <div className="min-w-0 flex-1">
                     <div className="flex items-center gap-1.5">
                       <span className="truncate text-[12.5px] text-neutral-200">{s.name}</span>
-                      {multi && <span className="nx-badge shrink-0">{t("{value} 步", { value: s.steps?.length ?? 0 })}</span>}
+                      {multi && <span className="nx-badge shrink-0">{t("{value} steps", { value: s.steps?.length ?? 0 })}</span>}
                     </div>
                     {s.description && <div className="truncate text-[11px] text-neutral-400" title={s.description}>{s.description}</div>}
                     <div className="truncate font-mono text-[11px] text-neutral-500" title={s.body}>
@@ -259,38 +259,38 @@ export function SnippetsPanel({ onClose }: { onClose: () => void }) {
                   </div>
                   <button
                     className="nx-btn nx-btn-outline nx-btn-xs shrink-0"
-                    title={multi ? t("多步片段只能执行") : (blockedReason ?? t("插入到当前终端"))}
+                    title={multi ? t("Multi-step snippets can only be run") : (blockedReason ?? t("Insert into the current terminal"))}
                     aria-label={insertLabel}
                     disabled={deletingId === s.id || blockedReason !== null || multi}
                     onClick={() => void insert(s)}
                   >
                     <IconInsert size={11} />
-                    {t("插入")}
+                    {t("Insert")}
                   </button>
                   <button
                     className="nx-btn nx-btn-outline nx-btn-xs shrink-0"
-                    title={blockedReason ?? t("在当前终端执行")}
+                    title={blockedReason ?? t("Run in the current terminal")}
                     aria-label={executeLabel}
                     disabled={deletingId === s.id || blockedReason !== null}
                     onClick={() => void execute(s)}
                   >
                     <IconPlay size={11} />
-                    {t("执行")}
+                    {t("Run")}
                   </button>
                   <button
                     className="nx-btn nx-btn-outline nx-btn-xs shrink-0"
-                    title={t("在多台主机执行…")}
+                    title={t("Run on multiple hosts…")}
                     aria-label={multiHostLabel}
                     disabled={deletingId === s.id}
                     onClick={() => setMultiHostSnippet(s)}
                   >
                     <IconServer size={11} />
-                    {t("多主机…")}
+                    {t("Multiple hosts…")}
                   </button>
                   <button
                     className="nx-icon-btn nx-icon-btn-sm shrink-0"
-                    title={t("编辑片段")}
-                    aria-label={t("编辑片段「{name}」", { name: s.name })}
+                    title={t("Edit snippet")}
+                    aria-label={t("Edit snippet \"{name}\"", { name: s.name })}
                     disabled={deletingId === s.id}
                     onClick={() => setEditing(s)}
                   >
@@ -298,8 +298,8 @@ export function SnippetsPanel({ onClose }: { onClose: () => void }) {
                   </button>
                   <button
                     className="nx-icon-btn nx-icon-btn-sm is-danger shrink-0"
-                    title={t("删除片段")}
-                    aria-label={t("删除片段「{name}」", { name: s.name })}
+                    title={t("Delete snippet")}
+                    aria-label={t("Delete snippet \"{name}\"", { name: s.name })}
                     disabled={deletingId === s.id}
                     onClick={() => void remove(s)}
                   >
@@ -313,7 +313,7 @@ export function SnippetsPanel({ onClose }: { onClose: () => void }) {
         <div className="nx-modal-footer shrink-0">
           <div className="nx-spacer" />
           <button className="nx-btn nx-btn-ghost" onClick={onClose}>
-            {t("关闭")}
+            {t("Close")}
           </button>
         </div>
       </div>
@@ -380,16 +380,16 @@ function stepWaitProblem(step: EditorStep, index: number, regex: { engine: Regex
   const pattern = step.waitFor ?? "";
   if (pattern.trim() === "") return null;
   if (waitPatternBytes(pattern) > MAX_WAIT_FOR_BYTES) {
-    return t("第 {value} 步的等待条件不能超过 {max} 字节", { value: index + 1, max: MAX_WAIT_FOR_BYTES });
+    return t("Step {value} wait condition cannot exceed {max} bytes", { value: index + 1, max: MAX_WAIT_FOR_BYTES });
   }
   if (step.timeoutMs !== undefined && (!Number.isFinite(step.timeoutMs) || step.timeoutMs < MIN_WAIT_TIMEOUT_MS || step.timeoutMs > MAX_WAIT_TIMEOUT_MS)) {
-    return t("第 {value} 步的超时须在 {min} 到 {max} 秒之间", { value: index + 1, min: MIN_WAIT_TIMEOUT_MS / 1000, max: MAX_WAIT_TIMEOUT_MS / 1000 });
+    return t("Step {value} timeout must be between {min} and {max} seconds", { value: index + 1, min: MIN_WAIT_TIMEOUT_MS / 1000, max: MAX_WAIT_TIMEOUT_MS / 1000 });
   }
   if (step.waitForRegex !== true) return null;
-  if (regex.loadError !== null) return t("无法加载正则表达式引擎：{value}", { value: regex.loadError });
+  if (regex.loadError !== null) return t("Could not load the regular expression engine: {value}", { value: regex.loadError });
   if (!regex.engine) return null;
   const regexError = regexPatternError(regex.engine, pattern);
-  return regexError === null ? null : t("第 {value} 步的正则表达式无效：{error}", { value: index + 1, error: regexError });
+  return regexError === null ? null : t("Step {value} has an invalid regular expression: {error}", { value: index + 1, error: regexError });
 }
 
 function StepWaitFields({
@@ -410,8 +410,8 @@ function StepWaitFields({
       <div className="flex flex-wrap items-center gap-2">
         <input
           className="nx-input min-w-40 flex-1 font-mono text-[11.5px]"
-          aria-label={t("步骤 {value} 等待输出", { value: index + 1 })}
-          placeholder={index === 0 ? t("执行前等待输出（可选），如 $ ") : t("等待上一步输出（可选），如 password:")}
+          aria-label={t("Step {value} wait for output", { value: index + 1 })}
+          placeholder={index === 0 ? t("Wait for output before running (optional), e.g. $ ") : t("Wait for output of the previous step (optional), e.g. password:")}
           value={step.waitFor ?? ""}
           onChange={(e) => onChange({ waitFor: e.target.value })}
         />
@@ -419,19 +419,19 @@ function StepWaitFields({
           <input
             type="checkbox"
             className="accent-blue-500"
-            aria-label={t("步骤 {value} 等待条件使用正则表达式", { value: index + 1 })}
+            aria-label={t("Step {value} wait condition is a regular expression", { value: index + 1 })}
             checked={step.waitForRegex === true}
             disabled={!hasWait}
             onChange={(e) => onChange({ waitForRegex: e.target.checked || undefined })}
           />
-          {t("正则")}
+          {t("Regex")}
         </label>
         <label className="flex items-center gap-1.5 text-[11px] text-neutral-400">
-          {t("超时")}
+          {t("Timed out")}
           <input
             type="number"
             className="nx-input w-16"
-            aria-label={t("步骤 {value} 等待超时（秒）", { value: index + 1 })}
+            aria-label={t("Step {value} wait timeout (seconds)", { value: index + 1 })}
             min={MIN_WAIT_TIMEOUT_MS / 1000}
             max={MAX_WAIT_TIMEOUT_MS / 1000}
             step={1}
@@ -442,7 +442,7 @@ function StepWaitFields({
               onChange({ timeoutMs: Number.isFinite(value) ? Math.round(value * 1000) : Number.NaN });
             }}
           />
-          {t("秒")}
+          {t("s")}
         </label>
       </div>
       {problem && <div role="alert" className="mt-1 text-[11px] text-red-400">{problem}</div>}
@@ -514,8 +514,8 @@ function SnippetEditor({
     if (saving) return;
     if (
       dirty &&
-      !(await ask(t("当前修改尚未保存，关闭编辑器将丢弃这些改动。确定要继续？"), {
-        title: t("放弃未保存的修改"),
+      !(await ask(t("The current changes are not saved, and closing the editor will discard them. Continue?"), {
+        title: t("Discard unsaved changes"),
         kind: "warning",
       }))
     ) {
@@ -530,8 +530,8 @@ function SnippetEditor({
     if (!valid) {
       setError(
         multi
-          ? (waitProblems.find((problem) => problem !== null) ?? t("名称不能为空，且每一步都要填写命令"))
-          : t("名称和内容都不能为空"),
+          ? (waitProblems.find((problem) => problem !== null) ?? t("Name cannot be empty, and every step needs a command"))
+          : t("Name and content cannot be empty"),
       );
       return;
     }
@@ -560,7 +560,7 @@ function SnippetEditor({
           ? assetApi.snippetCreate(n, body, undefined, undefined, descriptionPatch)
           : assetApi.snippetCreate(n, body));
       }
-      pushToast("success", initial ? t("已保存片段") : t("已创建片段"));
+      pushToast("success", initial ? t("Snippet saved") : t("Snippet created"));
       onSaved();
     } catch (e) {
       setError(describeError(e));
@@ -600,24 +600,24 @@ function SnippetEditor({
       >
         <div className="nx-modal-header shrink-0">
           <span id={titleId} className="text-[13px] font-semibold text-neutral-100">
-            {initial ? t("编辑片段") : t("新建片段")}
+            {initial ? t("Edit snippet") : t("New snippet")}
           </span>
         </div>
         <div className="nx-modal-body min-h-0 flex-1 overflow-y-auto">
           <div className="nx-form-row">
-            <label className="nx-label" htmlFor="snippet-name">{t("名称")}</label>
+            <label className="nx-label" htmlFor="snippet-name">{t("Name")}</label>
             <input
               id="snippet-name"
               ref={nameInputRef}
               className="nx-input"
               value={name}
               onChange={(e) => setName(e.target.value)}
-              placeholder={t("看容器状态")}
+              placeholder={t("Check container status")}
             />
           </div>
           {multi ? (
             <div className="nx-form-row">
-              <label className="nx-label" htmlFor="snippet-description">{t("说明（可选）")}</label>
+              <label className="nx-label" htmlFor="snippet-description">{t("Description (optional)")}</label>
               <input
                 id="snippet-description"
                 className="nx-input"
@@ -627,16 +627,16 @@ function SnippetEditor({
             </div>
           ) : initial?.description ? (
             <div className="nx-form-row">
-              <span className="nx-label">{t("说明")}</span>
+              <span className="nx-label">{t("Description")}</span>
               <div data-testid="snippet-description-readonly" className="text-[12px] text-neutral-400">{initial.description}</div>
             </div>
           ) : null}
           <div className="nx-form-row">
             <div className="flex items-center gap-2">
-              <span className="nx-label">{multi ? t("步骤") : t("内容")}</span>
+              <span className="nx-label">{multi ? t("Steps") : t("Content")}</span>
               <div className="nx-spacer" />
               <button type="button" className="nx-btn nx-btn-sm" onClick={multi ? toSingle : toMulti}>
-                {multi ? t("改为单条") : t("改为多步")}
+                {multi ? t("Switch to single command") : t("Switch to multi-step")}
               </button>
             </div>
             {!multi ? (
@@ -647,7 +647,7 @@ function SnippetEditor({
                 value={body}
                 onChange={(e) => setBody(e.target.value)}
                 placeholder="docker ps --format '{{.Names}}'"
-                aria-label={t("内容")}
+                aria-label={t("Content")}
                 aria-describedby={hintId}
               />
             ) : (
@@ -658,53 +658,53 @@ function SnippetEditor({
                       <span className="nx-badge">{index + 1}</span>
                       <input
                         className="nx-input min-w-40 flex-1"
-                        aria-label={t("步骤 {value} 名称", { value: index + 1 })}
-                        placeholder={t("步骤名称（可选）")}
+                        aria-label={t("Step {value} name", { value: index + 1 })}
+                        placeholder={t("Step name (optional)")}
                         value={step.name}
                         onChange={(e) => updateStep(step.id, { name: e.target.value })}
                       />
-                      <button type="button" className="nx-icon-btn nx-icon-btn-sm" disabled={index === 0} aria-label={t("上移步骤 {value}", { value: index + 1 })} title={t("上移")} onClick={() => moveStep(index, -1)}><IconArrowUp size={12} /></button>
-                      <button type="button" className="nx-icon-btn nx-icon-btn-sm" disabled={index === steps.length - 1} aria-label={t("下移步骤 {value}", { value: index + 1 })} title={t("下移")} onClick={() => moveStep(index, 1)}><IconArrowDown size={12} /></button>
-                      <button type="button" className="nx-icon-btn nx-icon-btn-sm is-danger" aria-label={t("删除步骤 {value}", { value: index + 1 })} title={t("删除步骤")} onClick={() => setSteps((current) => current.filter((candidate) => candidate.id !== step.id))}><IconTrash size={12} /></button>
+                      <button type="button" className="nx-icon-btn nx-icon-btn-sm" disabled={index === 0} aria-label={t("Move step {value} up", { value: index + 1 })} title={t("Move up")} onClick={() => moveStep(index, -1)}><IconArrowUp size={12} /></button>
+                      <button type="button" className="nx-icon-btn nx-icon-btn-sm" disabled={index === steps.length - 1} aria-label={t("Move step {value} down", { value: index + 1 })} title={t("Move down")} onClick={() => moveStep(index, 1)}><IconArrowDown size={12} /></button>
+                      <button type="button" className="nx-icon-btn nx-icon-btn-sm is-danger" aria-label={t("Delete step {value}", { value: index + 1 })} title={t("Delete step")} onClick={() => setSteps((current) => current.filter((candidate) => candidate.id !== step.id))}><IconTrash size={12} /></button>
                     </div>
                     <textarea
                       className="nx-textarea font-mono text-[11.5px]"
                       rows={2}
-                      aria-label={t("步骤 {value} 命令", { value: index + 1 })}
+                      aria-label={t("Step {value} command", { value: index + 1 })}
                       aria-describedby={hintId}
                       value={step.command}
                       onChange={(e) => updateStep(step.id, { command: e.target.value })}
                     />
                     <label className="mt-1.5 flex items-center gap-1.5 text-[11px] text-neutral-400">
-                      <input type="checkbox" className="accent-blue-500" aria-label={t("步骤 {value} 执行前确认", { value: index + 1 })} checked={step.confirm === true} onChange={(e) => updateStep(step.id, { confirm: e.target.checked || undefined })} />
-                      {t("执行前确认")}
+                      <input type="checkbox" className="accent-blue-500" aria-label={t("Confirm before running step {value}", { value: index + 1 })} checked={step.confirm === true} onChange={(e) => updateStep(step.id, { confirm: e.target.checked || undefined })} />
+                      {t("Confirm before running")}
                     </label>
                     <label className="mt-1 flex items-center gap-1.5 text-[11px] text-neutral-400">
-                      <input type="checkbox" className="accent-blue-500" aria-label={t("步骤 {value} 启用脚本交互指令", { value: index + 1 })} checked={step.interactive === true} onChange={(e) => updateStep(step.id, { interactive: e.target.checked || undefined })} />
-                      {t("启用脚本交互指令（仅多主机执行；开启后该步骤输出中的 @NEXTERM: 行会被解释，并保持标准输入打开）")}
+                      <input type="checkbox" className="accent-blue-500" aria-label={t("Enable script interaction directives for step {value}", { value: index + 1 })} checked={step.interactive === true} onChange={(e) => updateStep(step.id, { interactive: e.target.checked || undefined })} />
+                      {t("Enable script interaction directives (multi-host runs only; when on, @NEXTERM: lines in this step's output are interpreted and standard input stays open)")}
                     </label>
                     <StepWaitFields step={step} index={index} problem={waitProblems[index] ?? null} onChange={(patch) => updateStep(step.id, patch)} />
                   </div>
                 ))}
                 <div>
                   <button type="button" className="nx-btn nx-btn-sm" onClick={() => setSteps((current) => [...current, blankStep()])}>
-                    <IconPlus size={12} />{t("添加步骤")}
+                    <IconPlus size={12} />{t("Add step")}
                   </button>
                 </div>
               </div>
             )}
             <div id={hintId} className="nx-hint mt-1.5 leading-relaxed">
               <div>
-                {t("支持使用变量，运行时需填写：")}<code>{"{{service}}"}</code> {t("必填，")}<code>{"{{service=nginx}}"}</code> {t("或")} <code>{"{{service:nginx}}"}</code> {t("带默认值，")}<code>{"{{service|multiline}}"}</code> {t("多行输入。")}
-                {multi && t("多步片段的所有步骤共用同一组变量，只填写一次。")}
+                {t("Variables are supported and must be filled in when run:")}<code>{"{{service}}"}</code> {t("Required,")}<code>{"{{service=nginx}}"}</code> {t("or")} <code>{"{{service:nginx}}"}</code> {t("with default, ")}<code>{"{{service|multiline}}"}</code> {t("Multiline input.")}
+                {multi && t("All steps of a multi-step snippet share the same variables; fill them in once.")}
               </div>
               {multi && (
                 <div className="mt-1">
-                  {t("在当前终端执行时，填写了等待输出的步骤会等终端出现该文本后再发送：第一步从当前屏幕开始匹配，之后匹配上一步发送后的输出（包括终端回显的上一步命令本身）；超时或取消会停止执行并提示。正则使用 RE2 语法和多行模式，不支持前后断言和反向引用。多主机执行逐步等待命令结束，不使用等待条件。")}
+                  {t("When run in the current terminal, a step with a wait condition is sent only after that text appears in the terminal: the first step matches from the current screen, later steps match the output after the previous step was sent (including the terminal's echo of that command); a timeout or cancel stops the run with a notice. Regexes use RE2 syntax in multiline mode and do not support lookaround or backreferences. Multi-host runs wait for each command to finish and do not use wait conditions.")}
                 </div>
               )}
               <div className="mt-1">
-                {t("自动填入当前主机信息：")}<code>{"{{asset.name}}"}</code> {t("名称、")}<code>{"{{asset.host}}"}</code> {t("地址、")}<code>{"{{asset.tags}}"}</code> {t("标签。")}
+                {t("Fills in the current host information automatically:")}<code>{"{{asset.name}}"}</code> {t("name,")}<code>{"{{asset.host}}"}</code> {t("address,")}<code>{"{{asset.tags}}"}</code> {t("tags.")}
               </div>
             </div>
           </div>
@@ -716,14 +716,14 @@ function SnippetEditor({
         </div>
         <div className="nx-modal-footer shrink-0">
           <button className="nx-btn nx-btn-ghost" onClick={() => void requestClose()} disabled={saving}>
-            {t("取消")}
+            {t("Cancel")}
           </button>
           <button
             className="nx-btn nx-btn-primary"
             disabled={saving || !valid}
             onClick={() => void save()}
           >
-            {saving ? t("正在保存…") : t("保存")}
+            {saving ? t("Saving…") : t("Save")}
           </button>
         </div>
       </div>

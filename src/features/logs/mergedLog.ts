@@ -75,7 +75,7 @@ export class MergedLogBuffer {
   private dropped = 0;
 
   constructor(private readonly capacity: number) {
-    if (!Number.isInteger(capacity) || capacity < 1) throw new Error(t("日志行数上限必须是正整数"));
+    if (!Number.isInteger(capacity) || capacity < 1) throw new Error(t("The log line limit must be a positive integer"));
   }
 
   append(line: MergedLogLine): void {
@@ -160,16 +160,16 @@ export function exportMergedLines(lines: readonly MergedLogLine[]): string {
 }
 
 export const LOG_STATUS_LABELS: Record<LogTailSourceStatus | "idle", string> = {
-  idle: t("未启动"),
-  queued: t("排队等待"),
-  starting: t("启动中"),
-  running: t("跟随中"),
-  exited: t("已退出"),
-  failed: t("失败"),
-  canceled: t("已取消"),
+  idle: t("Not started"),
+  queued: t("Waiting in queue"),
+  starting: t("Starting"),
+  running: t("Following"),
+  exited: t("Exited"),
+  failed: t("Failed"),
+  canceled: t("Canceled"),
 };
 
 // regexErrorNotice states a filter problem in plain words; the engine's own message follows only as a detail.
 export function regexErrorNotice(detail: string): string {
-  return t("正则表达式写法有误，当前显示未过滤的日志。请检查括号和转义符是否成对（技术详情：{detail}）", { detail });
+  return t("The regular expression is invalid, so unfiltered logs are shown. Check that brackets and escape characters are paired (technical details: {detail})", { detail });
 }

@@ -2,9 +2,9 @@ package store
 
 import (
 	"context"
-	"fmt"
 
 	"github.com/Hello-CTF/NexTerm/internal/ipc"
+	"github.com/Hello-CTF/NexTerm/internal/msg"
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
 )
@@ -64,70 +64,70 @@ func syncOptInValue(enabled bool) string {
 
 func (s *Store) KnownHostSyncOptIn(ctx context.Context, userID string) (bool, error) {
 	if userID == "" {
-		return false, badParam(fmt.Errorf("开启已知主机同步需要先登录账号"))
+		return false, badParam(msg.Errorf("You must sign in to an account before turning on known hosts sync"))
 	}
 	return s.syncOptInGet(ctx, knownHostOptInKey(userID))
 }
 
 func (s *Store) SetKnownHostSyncOptIn(ctx context.Context, userID string, enabled bool) error {
 	if userID == "" {
-		return badParam(fmt.Errorf("开启已知主机同步需要先登录账号"))
+		return badParam(msg.Errorf("You must sign in to an account before turning on known hosts sync"))
 	}
 	return s.SettingSet(ctx, knownHostOptInKey(userID), syncOptInValue(enabled))
 }
 
 func (s *Store) AIProfileSyncOptIn(ctx context.Context, userID string) (bool, error) {
 	if userID == "" {
-		return false, badParam(fmt.Errorf("开启 AI 模型档案同步需要先登录账号"))
+		return false, badParam(msg.Errorf("You must sign in to an account before turning on AI model profile sync"))
 	}
 	return s.syncOptInGet(ctx, aiProfileOptInKey(userID))
 }
 
 func (s *Store) SetAIProfileSyncOptIn(ctx context.Context, userID string, enabled bool) error {
 	if userID == "" {
-		return badParam(fmt.Errorf("开启 AI 模型档案同步需要先登录账号"))
+		return badParam(msg.Errorf("You must sign in to an account before turning on AI model profile sync"))
 	}
 	return s.SettingSet(ctx, aiProfileOptInKey(userID), syncOptInValue(enabled))
 }
 
 func (s *Store) AIPermissionSyncOptIn(ctx context.Context, userID string) (bool, error) {
 	if userID == "" {
-		return false, badParam(fmt.Errorf("开启 AI 权限同步需要先登录账号"))
+		return false, badParam(msg.Errorf("You must sign in to an account before turning on AI permission sync"))
 	}
 	return s.syncOptInGet(ctx, "sync.optin.ai_permission."+userID)
 }
 
 func (s *Store) SetAIPermissionSyncOptIn(ctx context.Context, userID string, enabled bool) error {
 	if userID == "" {
-		return badParam(fmt.Errorf("开启 AI 权限同步需要先登录账号"))
+		return badParam(msg.Errorf("You must sign in to an account before turning on AI permission sync"))
 	}
 	return s.SettingSet(ctx, "sync.optin.ai_permission."+userID, syncOptInValue(enabled))
 }
 
 func (s *Store) PreferencesSyncOptIn(ctx context.Context, userID string) (bool, error) {
 	if userID == "" {
-		return false, badParam(fmt.Errorf("开启外观与快捷键同步需要先登录账号"))
+		return false, badParam(msg.Errorf("You must sign in to an account before turning on appearance and shortcut sync"))
 	}
 	return s.syncOptInGet(ctx, "sync.optin.preferences."+userID)
 }
 
 func (s *Store) SetPreferencesSyncOptIn(ctx context.Context, userID string, enabled bool) error {
 	if userID == "" {
-		return badParam(fmt.Errorf("开启外观与快捷键同步需要先登录账号"))
+		return badParam(msg.Errorf("You must sign in to an account before turning on appearance and shortcut sync"))
 	}
 	return s.SettingSet(ctx, "sync.optin.preferences."+userID, syncOptInValue(enabled))
 }
 
 func (s *Store) AIGrantSyncOptIn(ctx context.Context, userID string) (bool, error) {
 	if userID == "" {
-		return false, badParam(fmt.Errorf("开启 AI 授权同步需要先登录账号"))
+		return false, badParam(msg.Errorf("You must sign in to an account before turning on AI authorization sync"))
 	}
 	return s.syncOptInGet(ctx, "sync.optin.ai_grant."+userID)
 }
 
 func (s *Store) SetAIGrantSyncOptIn(ctx context.Context, userID string, enabled bool) error {
 	if userID == "" {
-		return badParam(fmt.Errorf("开启 AI 授权同步需要先登录账号"))
+		return badParam(msg.Errorf("You must sign in to an account before turning on AI authorization sync"))
 	}
 	return s.SettingSet(ctx, "sync.optin.ai_grant."+userID, syncOptInValue(enabled))
 }
@@ -146,34 +146,34 @@ func (s *Store) syncOptInGetOr(ctx context.Context, key string, fallback bool) (
 
 func syncOptInUser(userID, what string) error {
 	if userID == "" {
-		return badParam(fmt.Errorf("开启%s同步需要先登录账号", what))
+		return badParam(msg.Errorf("You must sign in to an account before turning on %s sync", what))
 	}
 	return nil
 }
 
 func (s *Store) StateRuleSyncOptIn(ctx context.Context, userID string) (bool, error) {
-	if err := syncOptInUser(userID, "状态规则"); err != nil {
+	if err := syncOptInUser(userID, msg.T("Status rules")); err != nil {
 		return false, err
 	}
 	return s.syncOptInGetOr(ctx, "sync.optin.state_rule."+userID, true)
 }
 
 func (s *Store) SetStateRuleSyncOptIn(ctx context.Context, userID string, enabled bool) error {
-	if err := syncOptInUser(userID, "状态规则"); err != nil {
+	if err := syncOptInUser(userID, msg.T("Status rules")); err != nil {
 		return err
 	}
 	return s.SettingSet(ctx, "sync.optin.state_rule."+userID, syncOptInValue(enabled))
 }
 
 func (s *Store) SkillSyncOptIn(ctx context.Context, userID string) (bool, error) {
-	if err := syncOptInUser(userID, " AI 技能"); err != nil {
+	if err := syncOptInUser(userID, msg.T(" AI skills")); err != nil {
 		return false, err
 	}
 	return s.syncOptInGetOr(ctx, "sync.optin.skill."+userID, true)
 }
 
 func (s *Store) SetSkillSyncOptIn(ctx context.Context, userID string, enabled bool) error {
-	if err := syncOptInUser(userID, " AI 技能"); err != nil {
+	if err := syncOptInUser(userID, msg.T(" AI skills")); err != nil {
 		return err
 	}
 	return s.SettingSet(ctx, "sync.optin.skill."+userID, syncOptInValue(enabled))
@@ -181,14 +181,14 @@ func (s *Store) SetSkillSyncOptIn(ctx context.Context, userID string, enabled bo
 
 // MemorySyncOptIn defaults off: AI memory may hold sensitive notes, so it syncs only when the user opts in.
 func (s *Store) MemorySyncOptIn(ctx context.Context, userID string) (bool, error) {
-	if err := syncOptInUser(userID, " AI 记忆"); err != nil {
+	if err := syncOptInUser(userID, msg.T(" AI memory")); err != nil {
 		return false, err
 	}
 	return s.syncOptInGetOr(ctx, "sync.optin.memory."+userID, false)
 }
 
 func (s *Store) SetMemorySyncOptIn(ctx context.Context, userID string, enabled bool) error {
-	if err := syncOptInUser(userID, " AI 记忆"); err != nil {
+	if err := syncOptInUser(userID, msg.T(" AI memory")); err != nil {
 		return err
 	}
 	return s.SettingSet(ctx, "sync.optin.memory."+userID, syncOptInValue(enabled))
@@ -196,14 +196,14 @@ func (s *Store) SetMemorySyncOptIn(ctx context.Context, userID string, enabled b
 
 // CronSyncOptIn defaults off: synced scheduled jobs carry AI prompts and only ever run on the device they are bound to.
 func (s *Store) CronSyncOptIn(ctx context.Context, userID string) (bool, error) {
-	if err := syncOptInUser(userID, "定时任务"); err != nil {
+	if err := syncOptInUser(userID, msg.T("Scheduled tasks")); err != nil {
 		return false, err
 	}
 	return s.syncOptInGetOr(ctx, "sync.optin.cron."+userID, false)
 }
 
 func (s *Store) SetCronSyncOptIn(ctx context.Context, userID string, enabled bool) error {
-	if err := syncOptInUser(userID, "定时任务"); err != nil {
+	if err := syncOptInUser(userID, msg.T("Scheduled tasks")); err != nil {
 		return err
 	}
 	return s.SettingSet(ctx, "sync.optin.cron."+userID, syncOptInValue(enabled))

@@ -2,7 +2,6 @@ package guard
 
 import (
 	"context"
-	"errors"
 	"path"
 	"path/filepath"
 	"runtime"
@@ -12,6 +11,7 @@ import (
 	"time"
 
 	"github.com/Hello-CTF/NexTerm/internal/ipc"
+	"github.com/Hello-CTF/NexTerm/internal/msg"
 )
 
 // GrantRulesSettingKey persists path-level grant rules; it shares the settings storage with device-level grants, so no migration is needed.
@@ -20,14 +20,14 @@ const GrantRulesSettingKey = "ai.grant_rules"
 // Sentinel validation errors for grant-rule mutations; IPC layers classify
 // them with errors.Is instead of matching error text.
 var (
-	ErrRuleDeviceRequired    = errors.New("授权规则缺少设备 ID")
-	ErrRuleActionUnsupported = errors.New("授权规则动作仅支持 write_file/edit_file/exec_commands/send_keys")
-	ErrRulePathRequired      = errors.New("文件写入规则必须限定路径范围")
-	ErrRulePathUnsupported   = errors.New("该动作的规则不支持路径范围")
-	ErrRuleExpiryInvalid     = errors.New("授权规则过期时间必须晚于当前时间")
-	ErrRuleIDRequired        = errors.New("授权规则缺少规则 ID")
-	ErrRuleScopeRequired     = errors.New("命令类授权规则必须限定操作种类，不能整机放行")
-	ErrRuleScopeUnsupported  = errors.New("路径类授权规则不支持操作种类范围")
+	ErrRuleDeviceRequired    = msg.New("The authorization rule is missing a device ID")
+	ErrRuleActionUnsupported = msg.New("Authorization rule actions support only write_file/edit_file/exec_commands/send_keys")
+	ErrRulePathRequired      = msg.New("A file write rule must be limited to a path scope")
+	ErrRulePathUnsupported   = msg.New("The rules for this action do not support a path scope")
+	ErrRuleExpiryInvalid     = msg.New("The authorization rule expiry time must be later than the current time")
+	ErrRuleIDRequired        = msg.New("The authorization rule is missing a rule ID")
+	ErrRuleScopeRequired     = msg.New("A command-type authorization rule must be limited to an operation kind and cannot allow everything on the machine")
+	ErrRuleScopeUnsupported  = msg.New("Path-based authorization rules do not support an action kind scope")
 )
 
 func GrantRulesSettingKeyForUser(ctx context.Context) string {
@@ -326,12 +326,12 @@ func PermanentScope(ruling Ruling, resource Resource) string {
 		if pattern == "" {
 			return ""
 		}
-		verb := "写入"
+		verb := msg.T("Write")
 		if resource.Action == "edit_file" {
-			verb = "修改"
+			verb = msg.T("Modify")
 		}
 		if dir, ok := strings.CutSuffix(pattern, "/**"); ok {
-			return verb + " " + dir + " 下的文件"
+			return verb + " " + dir + msg.T(" files under")
 		}
 		return verb + " " + pattern
 	}
@@ -339,5 +339,5 @@ func PermanentScope(ruling Ruling, resource Resource) string {
 	if scope == "" {
 		return ""
 	}
-	return "该设备上的" + scope
+	return msg.T("On this device: ") + scope
 }

@@ -9,9 +9,9 @@ export function DeviceSessionNotice({ feature }: { feature: string }) {
   return (
     <div className="flex h-full min-h-0 w-full items-center justify-center overflow-hidden px-6 py-8">
       <div className="max-w-[420px] text-center">
-        <div className="text-[13px] font-semibold text-neutral-200">{t("设备会话不支持{feature}", { feature })}</div>
+        <div className="text-[13px] font-semibold text-neutral-200">{t("Device sessions do not support {feature}", { feature })}</div>
         <p className="mt-2 text-[12px] leading-relaxed text-neutral-500">
-          {t("磁盘挂载由本机 sshfs / net use 直连远端实现，设备代理没有对应的数据通道，设备会话暂无法使用。")}
+          {t("Disk mounts connect directly to the remote host through local sshfs / net use. The device agent has no matching data channel, so device sessions are not available yet.")}
         </p>
       </div>
     </div>

@@ -7,10 +7,10 @@ import (
 	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
-	"fmt"
 
 	"github.com/Hello-CTF/NexTerm/internal/ids"
 	"github.com/Hello-CTF/NexTerm/internal/ipc"
+	"github.com/Hello-CTF/NexTerm/internal/msg"
 	"github.com/Hello-CTF/NexTerm/internal/store"
 	"github.com/Hello-CTF/NexTerm/internal/vault"
 	"gorm.io/gorm"
@@ -47,13 +47,13 @@ type initCodeState struct {
 func (a *Accounts) GenerateInitCode(ctx context.Context) (string, error) {
 	raw := make([]byte, 32)
 	if _, err := rand.Read(raw); err != nil {
-		return "", ipc.WrapError(ipc.CodeCrypto, "加密错误: 初始化码生成失败", err)
+		return "", ipc.WrapError(ipc.CodeCrypto, msg.T("Encryption error: failed to generate the initialization code"), err)
 	}
 	code := base64.RawURLEncoding.EncodeToString(raw)
 	digest := sha256.Sum256([]byte(code))
 	encoded, err := json.Marshal(initCodeState{Hash: hex.EncodeToString(digest[:])})
 	if err != nil {
-		return "", ipc.WrapError(ipc.CodeInternal, "内部错误: 初始化码编码失败", err)
+		return "", ipc.WrapError(ipc.CodeInternal, msg.T("Internal error: failed to encode the initialization code"), err)
 	}
 	if err := a.db.WithContext(ctx).Clauses(clause.OnConflict{
 		Columns:   []clause.Column{{Name: "key"}},
@@ -67,7 +67,7 @@ func (a *Accounts) GenerateInitCode(ctx context.Context) (string, error) {
 		return "", dbError(err)
 	}
 	if row.Value != string(encoded) {
-		return "", ipc.NewError(ipc.CodeForbidden, "初始化码已生成，请查看服务端控制台")
+		return "", ipc.NewError(ipc.CodeForbidden, msg.T("The initialization code has been generated; check the server console"))
 	}
 	return code, nil
 }
@@ -76,25 +76,25 @@ func (a *Accounts) consumeInitCode(ctx context.Context, tx *gorm.DB, code string
 	setting := a.q.Setting
 	row, err := store.QueryOn(a.db, tx, setting.WithContext(ctx)).Where(setting.Key.Eq(initCodeSettingKey)).First()
 	if err == gorm.ErrRecordNotFound {
-		return ipc.NewError(ipc.CodeForbidden, "初始化码不存在，请重启服务端生成")
+		return ipc.NewError(ipc.CodeForbidden, msg.T("The initialization code does not exist; restart the server to generate one"))
 	}
 	if err != nil {
 		return dbError(err)
 	}
 	var state initCodeState
 	if err := json.Unmarshal([]byte(row.Value), &state); err != nil {
-		return ipc.WrapError(ipc.CodeInternal, "内部错误: 初始化码状态损坏", err)
+		return ipc.WrapError(ipc.CodeInternal, msg.T("Internal error: the initialization code state is corrupted"), err)
 	}
 	if state.Consumed {
-		return ipc.NewError(ipc.CodeForbidden, "初始化码已被使用，服务端已完成初始化，请直接登录")
+		return ipc.NewError(ipc.CodeForbidden, msg.T("The initialization code has been used and the server is already initialized; sign in directly"))
 	}
 	digest := sha256.Sum256([]byte(code))
 	if state.Hash != hex.EncodeToString(digest[:]) {
-		return ipc.NewError(ipc.CodeForbidden, "初始化码错误")
+		return ipc.NewError(ipc.CodeForbidden, msg.T("Incorrect initialization code"))
 	}
 	consumed, err := json.Marshal(initCodeState{Hash: state.Hash, Consumed: true})
 	if err != nil {
-		return ipc.WrapError(ipc.CodeInternal, "内部错误: 初始化码编码失败", err)
+		return ipc.WrapError(ipc.CodeInternal, msg.T("Internal error: failed to encode the initialization code"), err)
 	}
 	info, err := store.QueryOn(a.db, tx, setting.WithContext(ctx)).
 		Where(setting.Key.Eq(initCodeSettingKey), setting.Value.Eq(row.Value)).
@@ -103,7 +103,7 @@ func (a *Accounts) consumeInitCode(ctx context.Context, tx *gorm.DB, code string
 		return dbError(err)
 	}
 	if info.RowsAffected != 1 {
-		return ipc.NewError(ipc.CodeForbidden, "初始化码已被使用，服务端已完成初始化，请直接登录")
+		return ipc.NewError(ipc.CodeForbidden, msg.T("The initialization code has been used and the server is already initialized; sign in directly"))
 	}
 	return nil
 }
@@ -131,14 +131,14 @@ func (a *Accounts) ReleaseInitCode(ctx context.Context, code string) error {
 	}
 	var state initCodeState
 	if err := json.Unmarshal([]byte(row.Value), &state); err != nil {
-		return ipc.WrapError(ipc.CodeInternal, "内部错误: 初始化码状态损坏", err)
+		return ipc.WrapError(ipc.CodeInternal, msg.T("Internal error: the initialization code state is corrupted"), err)
 	}
 	if state.Consumed {
-		return ipc.NewError(ipc.CodeForbidden, "初始化码已被使用，服务端已完成初始化，请直接登录")
+		return ipc.NewError(ipc.CodeForbidden, msg.T("The initialization code has been used and the server is already initialized; sign in directly"))
 	}
 	digest := sha256.Sum256([]byte(code))
 	if state.Hash != hex.EncodeToString(digest[:]) {
-		return ipc.NewError(ipc.CodeForbidden, "初始化码错误")
+		return ipc.NewError(ipc.CodeForbidden, msg.T("Incorrect initialization code"))
 	}
 	info, err := setting.WithContext(ctx).
 		Where(setting.Key.Eq(initCodeSettingKey), setting.Value.Eq(row.Value)).
@@ -147,7 +147,7 @@ func (a *Accounts) ReleaseInitCode(ctx context.Context, code string) error {
 		return dbError(err)
 	}
 	if info.RowsAffected != 1 {
-		return ipc.NewError(ipc.CodeForbidden, "初始化码状态已变化，请重新生成")
+		return ipc.NewError(ipc.CodeForbidden, msg.T("The initialization code state has changed; generate it again"))
 	}
 	return nil
 }
@@ -194,7 +194,7 @@ func (a *Accounts) initSuperadmin(ctx context.Context, code, username, password 
 		password = generated
 		state = StateResetRequired
 	default:
-		return nil, "", ipc.BadParam(fmt.Errorf("未知的首装密码策略: %d", policy))
+		return nil, "", ipc.BadParam(msg.Errorf("Unknown initial password policy: %d", policy))
 	}
 	hash, err := hashPassword(password)
 	if err != nil {
@@ -208,7 +208,7 @@ func (a *Accounts) initSuperadmin(ctx context.Context, code, username, password 
 			return dbError(err)
 		}
 		if users > 0 {
-			return ipc.NewError(ipc.CodeForbidden, "服务端已完成初始化，不能重复初始化")
+			return ipc.NewError(ipc.CodeForbidden, msg.T("The server has already been initialized and cannot be initialized again"))
 		}
 		if err := a.consumeInitCode(ctx, tx, code); err != nil {
 			return err
@@ -247,7 +247,7 @@ func (a *Accounts) initSuperadmin(ctx context.Context, code, username, password 
 func generateInitialPassword() (string, error) {
 	raw := make([]byte, initialPasswordRandomBytes)
 	if _, err := rand.Read(raw); err != nil {
-		return "", ipc.WrapError(ipc.CodeCrypto, "加密错误: 初始密码生成失败", err)
+		return "", ipc.WrapError(ipc.CodeCrypto, msg.T("Encryption error: failed to generate the initial password"), err)
 	}
 	return base64.RawURLEncoding.EncodeToString(raw), nil
 }

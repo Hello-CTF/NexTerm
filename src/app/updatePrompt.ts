@@ -28,14 +28,14 @@ export async function promptUpdateIfNeeded(): Promise<void> {
   // Record before prompting: re-entry during await will not prompt twice for the same version; only one prompt per launch.
   useUpdateStore.setState({ remindedVersion: status.version });
   const choice = await askChoice(
-    t("发现新版本 v{version}{value}（当前 v{currentVersion}）", { version: status.version, value: status.prerelease ? t("（RC 候选版本）") : "", currentVersion: status.currentVersion }),
+    t("New version available v{version}{value} (current v{currentVersion})", { version: status.version, value: status.prerelease ? t("(RC release candidate)") : "", currentVersion: status.currentVersion }),
     {
-      title: t("软件更新"),
+      title: t("Software update"),
       level: "info",
       choices: [
-        { key: "update", label: t("更新"), hint: t("下载 v{version}，重启时安装", { version: status.version }), primary: true },
-        { key: "skip", label: t("跳过当前版本"), hint: t("不再提醒此版本") },
-        { key: "later", label: t("稍后再说") },
+        { key: "update", label: t("Update"), hint: t("Download v{version} and install on restart", { version: status.version }), primary: true },
+        { key: "skip", label: t("Skip this version"), hint: t("Do not remind me about this version") },
+        { key: "later", label: t("Remind me later") },
       ],
     },
   );

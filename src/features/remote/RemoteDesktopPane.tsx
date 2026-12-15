@@ -34,43 +34,43 @@ const NOTICE_MS = 4000;
 // clipboard on a key paste is not an error either, the remote side then pastes its own clipboard.
 export function pasteNotice(outcome: ClipboardOutcome, source: PasteSource): string | null {
   if (outcome.note) return outcome.note;
-  if (outcome.status === "refused") return source === "drop" ? t("拖入的内容未能发送") : t("无法读取本机剪贴板，远程桌面粘贴的是它自己的剪贴板内容");
-  if (outcome.status === "empty" && source === "drop") return t("拖入的内容中没有可发送的项目");
+  if (outcome.status === "refused") return source === "drop" ? t("The dropped content could not be sent") : t("Could not read the local clipboard; the remote desktop pasted its own clipboard");
+  if (outcome.status === "empty" && source === "drop") return t("Nothing in the dropped content can be sent");
   return null;
 }
 
 export function sendNotice(outcome: ClipboardOutcome): string {
-  if (outcome.status === "done") return outcome.note ?? t("已发送本机剪贴板");
-  if (outcome.status === "empty") return t("本机剪贴板为空");
-  return outcome.note ?? t("无法读取本机剪贴板");
+  if (outcome.status === "done") return outcome.note ?? t("Local clipboard sent");
+  if (outcome.status === "empty") return t("The local clipboard is empty");
+  return outcome.note ?? t("Could not read the local clipboard");
 }
 
 export function fetchNotice(outcome: ClipboardOutcome): string {
-  if (outcome.status === "done") return outcome.note ?? t("已复制远程剪贴板");
-  if (outcome.status === "empty") return t("远程剪贴板暂无内容");
-  return outcome.note ?? t("无法写入本机剪贴板");
+  if (outcome.status === "done") return outcome.note ?? t("Remote clipboard copied");
+  if (outcome.status === "empty") return t("The remote clipboard is empty");
+  return outcome.note ?? t("Could not write the local clipboard");
 }
 const PENDING_RETRY_MS = 600;
 const PENDING_RETRY_MAX = 10;
-const NOTICE_RECONNECT = t("可重新连接，按所选大小启动。");
-const NOTICE_UNCONFIRMED = t("远程主机尚未确认这次分辨率调整，所选分辨率尚未生效。{NOTICE_RECONNECT}", { NOTICE_RECONNECT });
-const NOTICE_UNSUPPORTED = t("这台远程主机不支持在线调整分辨率，所选分辨率尚未生效。{NOTICE_RECONNECT}", { NOTICE_RECONNECT });
-const NOTICE_REFUSED = t("远程主机拒绝了这次分辨率调整，所选分辨率尚未生效。{NOTICE_RECONNECT}", { NOTICE_RECONNECT });
+const NOTICE_RECONNECT = t("You can reconnect; it starts at the selected size.");
+const NOTICE_UNCONFIRMED = t("The remote host has not confirmed this resolution change, so the selected resolution has not taken effect. {NOTICE_RECONNECT}", { NOTICE_RECONNECT });
+const NOTICE_UNSUPPORTED = t("This remote host does not support changing the resolution live, so the selected resolution has not taken effect. {NOTICE_RECONNECT}", { NOTICE_RECONNECT });
+const NOTICE_REFUSED = t("The remote host rejected this resolution change, so the selected resolution has not taken effect. {NOTICE_RECONNECT}", { NOTICE_RECONNECT });
 
 function failureTitle(failure: Failure): string {
   switch (failure.kind) {
     case "auth":
-      return t("认证失败");
+      return t("Authentication failed");
     case "certificate":
-      return t("服务器证书未确认");
+      return t("The server certificate is not confirmed");
     case "permission":
-      return t("没有权限连接");
+      return t("No permission to connect");
     case "ended":
-      return t("远程桌面已断开");
+      return t("The remote desktop is disconnected");
     case "retryable":
-      return t("连接已中断");
+      return t("Connection interrupted");
     default:
-      return t("无法连接远程桌面");
+      return t("Cannot connect to the remote desktop");
   }
 }
 
@@ -85,10 +85,10 @@ function FailureDetail({ text }: { text: string }) {
   };
   return (
     <details className="max-w-md text-left text-[11.5px] text-neutral-400" data-testid="remote-failure-detail">
-      <summary className="cursor-pointer text-center">{t("详情")}</summary>
+      <summary className="cursor-pointer text-center">{t("Details")}</summary>
       <pre className="mt-1 max-h-40 overflow-auto rounded bg-black/50 p-2 break-words whitespace-pre-wrap select-text">{text}</pre>
       <button type="button" className="nx-btn nx-btn-outline mt-1" onClick={copy}>
-        {copied ? t("已复制") : t("复制详情")}
+        {copied ? t("Copied") : t("Copy details")}
       </button>
     </details>
   );
@@ -131,18 +131,18 @@ function DisconnectOverlay({
       {failure.detail && <FailureDetail text={failure.detail} />}
       {retryIn !== null && (
         <div className="text-[12.5px] text-neutral-300" role="status" data-testid="remote-retry-countdown">
-          {t("{retryIn} 秒后自动重新连接（第 {value} 次）", { retryIn, value: attempt + 1 })}
+          {t("Reconnecting automatically in {retryIn} s (attempt {value})", { retryIn, value: attempt + 1 })}
         </div>
       )}
       {reconnectPaused && (
         <div className="max-w-md text-[12.5px] text-amber-300" role="status" data-testid="remote-reconnect-paused">
-          {t("{value} 分钟内已自动重新连接 {MAX_AUTO_RECONNECTS} 次，已暂停自动重连。可能有另一台设备正在使用同一个远程桌面，确认后请手动重新连接。", { value: AUTO_RECONNECT_WINDOW_MS / 60_000, MAX_AUTO_RECONNECTS })}
+          {t("Reconnected automatically {MAX_AUTO_RECONNECTS} times within {value} minutes; automatic reconnection is paused. Another device may be using the same remote desktop. Reconnect manually after checking.", { value: AUTO_RECONNECT_WINDOW_MS / 60_000, MAX_AUTO_RECONNECTS })}
         </div>
       )}
-      {never && <div className="text-[11.5px] text-neutral-400">{t("这类失败不会自动重试，请处理后手动重新连接。")}</div>}
+      {never && <div className="text-[11.5px] text-neutral-400">{t("This kind of failure is not retried automatically. Fix it, then reconnect manually.")}</div>}
       <div className="flex items-center gap-2">
         <button type="button" className="nx-btn nx-btn-primary" onClick={onReconnect}>
-          {t("重新连接")}
+          {t("Reconnect")}
         </button>
         {showWake && (
           <button
@@ -154,11 +154,11 @@ function DisconnectOverlay({
               void onWake().finally(() => setWaking(false));
             }}
           >
-            {t("唤醒")}
+            {t("Wake")}
           </button>
         )}
         <button type="button" className="nx-btn nx-btn-outline" onClick={onClose}>
-          {t("关闭")}
+          {t("Close")}
         </button>
       </div>
       {showWake && <div className="max-w-md text-[11.5px] text-neutral-400">{WAKE_DISCLAIMER}</div>}
@@ -352,7 +352,7 @@ export function RemoteDesktopPane({ tabId, assetId, visible }: { tabId: string; 
       // WebView2 also reports this drop as a native one; that copy must not be sent again.
       noteHtml5Drop();
       clientRef.current?.focus();
-      if (!keyboard.handlePaste(event.dataTransfer, "drop")) showNoticeRef.current(t("「自动同步剪贴板」已关闭，拖入的文件未发送"));
+      if (!keyboard.handlePaste(event.dataTransfer, "drop")) showNoticeRef.current(t("\"Sync clipboard automatically\" is off; the dropped files were not sent"));
     };
     wrap.addEventListener("focusin", onFocusIn);
     wrap.addEventListener("focusout", onFocusOut);
@@ -386,18 +386,18 @@ export function RemoteDesktopPane({ tabId, assetId, visible }: { tabId: string; 
       if (!point || !viewportRef.current?.contains(point)) return;
       // VNC carries text only, so the files are not read at all.
       if (protocol !== "rdp") {
-        showNoticeRef.current(t("VNC 只能同步文本，图片和文件未发送"));
+        showNoticeRef.current(t("VNC carries text only; images and files were not sent"));
         return;
       }
       clientRef.current?.focus();
       void readNativeDrop(event.paths).then(({ files, skipped }) => {
         if (disposed) return;
-        const note = skipped.length > 0 ? t("未发送：{value}", { value: skipped.join(t("、")) }) : undefined;
+        const note = skipped.length > 0 ? t("Not sent: {value}", { value: skipped.join(t(", ")) }) : undefined;
         if (files.length === 0) {
-          showNoticeRef.current(note ?? t("拖入的内容中没有可发送的项目"));
+          showNoticeRef.current(note ?? t("Nothing in the dropped content can be sent"));
           return;
         }
-        if (!keyboard.handlePaste(filesTransfer(files), "drop", note)) showNoticeRef.current(t("「自动同步剪贴板」已关闭，拖入的文件未发送"));
+        if (!keyboard.handlePaste(filesTransfer(files), "drop", note)) showNoticeRef.current(t("\"Sync clipboard automatically\" is off; the dropped files were not sent"));
       });
     }).then((unlisten) => {
       if (disposed) unlisten();
@@ -525,7 +525,7 @@ export function RemoteDesktopPane({ tabId, assetId, visible }: { tabId: string; 
   );
 
   const chooseCustomResolution = useCallback(async () => {
-    let message = t("输入分辨率（宽 x 高），例如 1600 x 900。\n仅对本次连接生效，不会保存到资产。");
+    let message = t("Enter a resolution (width x height), for example 1600 x 900.\nApplies to this connection only and is not saved to the asset.");
     for (;;) {
       const text = await promptText(message, "");
       if (text === null) return;
@@ -534,7 +534,7 @@ export function RemoteDesktopPane({ tabId, assetId, visible }: { tabId: string; 
         chooseResolution({ width: parsed.width, height: parsed.height });
         return;
       }
-      message = t("{error}\n\n输入分辨率（宽 x 高），例如 1600 x 900。", { error: parsed.error });
+      message = t("{error}\n\nEnter a resolution (width x height), for example 1600 x 900.", { error: parsed.error });
     }
   }, [chooseResolution]);
 
@@ -615,7 +615,7 @@ export function RemoteDesktopPane({ tabId, assetId, visible }: { tabId: string; 
     }
     void withLatches(() => {
       const skipped = client.sendText(text);
-      if (skipped > 0) showNotice(t("{count} 个字符无法发送到远程桌面，已跳过", { count: skipped }));
+      if (skipped > 0) showNotice(t("{count} characters could not be sent to the remote desktop and were skipped", { count: skipped }));
     });
   };
 
@@ -722,8 +722,8 @@ export function RemoteDesktopPane({ tabId, assetId, visible }: { tabId: string; 
         <button
           type="button"
           className="absolute top-0 left-1/2 z-20 h-3 w-16 -translate-x-1/2 rounded-b-md bg-neutral-700/70 hover:bg-neutral-600"
-          aria-label={t("显示工具栏")}
-          title={t("显示工具栏")}
+          aria-label={t("Show toolbar")}
+          title={t("Show toolbar")}
           onClick={reveal}
           onMouseDown={(event) => event.preventDefault()}
         />
@@ -765,10 +765,10 @@ export function RemoteDesktopPane({ tabId, assetId, visible }: { tabId: string; 
           >
             <span>{resolutionNotice}</span>
             <button type="button" className="nx-btn nx-btn-primary shrink-0" onClick={session.connect}>
-              {t("重新连接")}
+              {t("Reconnect")}
             </button>
             <button type="button" className="nx-btn nx-btn-outline shrink-0" onClick={() => setResolutionNotice(null)}>
-              {t("忽略")}
+              {t("Ignore")}
             </button>
           </div>
         )}
@@ -787,16 +787,16 @@ export function RemoteDesktopPane({ tabId, assetId, visible }: { tabId: string; 
             className="pointer-events-none absolute bottom-3 left-1/2 z-20 -translate-x-1/2 rounded-full bg-neutral-800/90 px-3 py-1 text-[12px] text-neutral-100"
             data-testid="remote-capture-hint"
           >
-            {t("键盘已交给远程桌面，按 {RELEASE_CHORD_LABEL} 释放", { RELEASE_CHORD_LABEL })}
+            {t("Keyboard captured by the remote desktop; press {RELEASE_CHORD_LABEL} to release", { RELEASE_CHORD_LABEL })}
           </div>
         )}
         {effectiveViewOnly && connected && (
-          <div className="pointer-events-none absolute top-2 right-2 z-20 rounded bg-neutral-800/90 px-2 py-0.5 text-[11.5px] text-neutral-200">{t("只读")}</div>
+          <div className="pointer-events-none absolute top-2 right-2 z-20 rounded bg-neutral-800/90 px-2 py-0.5 text-[11.5px] text-neutral-200">{t("Read-only")}</div>
         )}
         {session.status === "connecting" && (
           <div className="absolute inset-0 z-20 flex flex-col items-center justify-center gap-2 text-[13px] text-neutral-300" role="status" data-testid="remote-connecting">
             <IconLoader size={18} className="animate-spin" />
-            {t("正在连接远程桌面…")}
+            {t("Connecting to remote desktop…")}
           </div>
         )}
         {session.status === "disconnected" && session.failure && (
@@ -809,7 +809,7 @@ export function RemoteDesktopPane({ tabId, assetId, visible }: { tabId: string; 
       {touch && (
         <input
           ref={keyboardInputRef}
-          aria-label={t("远程键盘输入")}
+          aria-label={t("Remote keyboard input")}
           className="pointer-events-none fixed bottom-0 left-0 h-px w-px opacity-0"
           autoCapitalize="off"
           autoComplete="off"

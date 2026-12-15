@@ -6,13 +6,14 @@ import (
 
 	"github.com/Hello-CTF/NexTerm/internal/ids"
 	"github.com/Hello-CTF/NexTerm/internal/ipc"
+	"github.com/Hello-CTF/NexTerm/internal/msg"
 	"gorm.io/gorm"
 )
 
 func marshalJSON(value any) (string, error) {
 	encoded, err := json.Marshal(value)
 	if err != nil {
-		return "", ipc.WrapError(ipc.CodeInternal, "数据编码失败: "+err.Error(), err)
+		return "", ipc.WrapError(ipc.CodeInternal, msg.T("Data encoding failed: ")+err.Error(), err)
 	}
 	return string(encoded), nil
 }
@@ -38,7 +39,7 @@ func (s *Store) ConvGet(ctx context.Context, id string) (ConversationRow, error)
 		Where(s.aiHistoryOwnerConditions(ctx, conversation.TableName())...).
 		First()
 	if isNoRows(err) {
-		return ConversationRow{}, notFound("会话")
+		return ConversationRow{}, notFound(msg.T("Session"))
 	}
 	if err != nil {
 		return ConversationRow{}, dbError(err)
@@ -155,7 +156,7 @@ func (s *Store) MsgTruncateAfter(ctx context.Context, conversationID, messageID 
 			Where(s.aiHistoryOwnerConditions(ctx, message.TableName())...).
 			First()
 		if isNoRows(err) {
-			return notFound("消息")
+			return notFound(msg.T("Messages"))
 		}
 		if err != nil {
 			return err

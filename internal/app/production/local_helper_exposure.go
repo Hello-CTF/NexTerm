@@ -13,6 +13,7 @@ import (
 	"github.com/Hello-CTF/NexTerm/internal/fleet/exposure"
 	"github.com/Hello-CTF/NexTerm/internal/ipc"
 	"github.com/Hello-CTF/NexTerm/internal/localhelper"
+	"github.com/Hello-CTF/NexTerm/internal/msg"
 	"github.com/Hello-CTF/NexTerm/internal/netproxy"
 	"github.com/Hello-CTF/NexTerm/internal/p2p/agentside"
 	syncservice "github.com/Hello-CTF/NexTerm/internal/sync"
@@ -79,14 +80,14 @@ func (h *localHelperExposureHost) Blocked(ctx context.Context) string {
 
 func localHelperExposureBlocked(ctx context.Context, helper *localhelper.Service, settings localTerminalModeStore) string {
 	if helper == nil {
-		return "本机终端在此环境中不使用持久终端组件，无法开放给服务端"
+		return msg.T("Local terminals do not use the persistent terminal component in this environment, so they cannot be exposed to the server")
 	}
 	mode, err := localTerminalMode(ctx, settings)
 	if err != nil {
-		return "无法读取本机终端模式：" + err.Error()
+		return msg.T("Unable to read the local terminal mode: ") + err.Error()
 	}
 	if mode == "regular" {
-		return "本机终端为临时终端，不向服务端开放"
+		return msg.T("The local terminal is a temporary terminal and is not exposed to the server")
 	}
 	return ""
 }
@@ -128,7 +129,7 @@ func (h *localHelperExposureHost) LoadEnrollment(ctx context.Context) (*exposure
 	}
 	var enrollment exposure.Enrollment
 	if err := json.Unmarshal([]byte(plaintext), &enrollment); err != nil {
-		return nil, fmt.Errorf("本机设备凭据损坏: %w", err)
+		return nil, msg.Errorf("The local device credential is corrupted: %w", err)
 	}
 	return &enrollment, nil
 }
@@ -159,7 +160,7 @@ func (h *localHelperExposureHost) Enroll(ctx context.Context, account exposure.A
 	// The code belongs to whichever account the link named when it was
 	// issued; one that moved meanwhile is not used, so no device is enrolled.
 	if current, err := h.Account(ctx); err != nil || !current.Same(account) {
-		return nil, errors.New("注册期间同步账号已变更，已放弃这次注册")
+		return nil, msg.New("The sync account changed during registration, so this registration was abandoned")
 	}
 	client, err := agent.NewEndpointClient(agent.BaseURLEntry{URL: account.URL, Insecure: account.Insecure, Proxy: account.Proxy})
 	if err != nil {
@@ -253,7 +254,7 @@ func localHelperExposureStatus(status exposure.Status) localHelperExposureDTO {
 }
 
 func registerLocalHelperExposureCommands(dispatcher *ipc.Dispatcher, controller *exposure.Controller) error {
-	unsupported := localHelperExposureDTO{State: string(exposure.StateUnavailable), Reason: "此环境不能向服务端开放本机终端"}
+	unsupported := localHelperExposureDTO{State: string(exposure.StateUnavailable), Reason: msg.T("This environment cannot expose the local terminal to the server")}
 	if err := ipc.Register(dispatcher, "local_helper_expose_get", func(context.Context, *ipc.Call, struct{}) (localHelperExposureDTO, error) {
 		if controller == nil {
 			return unsupported, nil

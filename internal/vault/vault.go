@@ -12,6 +12,7 @@ import (
 
 	"github.com/Hello-CTF/NexTerm/internal/ids"
 	"github.com/Hello-CTF/NexTerm/internal/ipc"
+	"github.com/Hello-CTF/NexTerm/internal/msg"
 	"github.com/Hello-CTF/NexTerm/internal/store"
 )
 
@@ -175,7 +176,7 @@ func (v *Vault) noteLoadError(key string, err error) {
 
 func (v *Vault) guardLoadError() error {
 	if v.loadErr != nil {
-		return ipc.NewError(ipc.CodeCrypto, "加密错误：读取凭据库设置失败，已拒绝初始化；请检查数据库")
+		return ipc.NewError(ipc.CodeCrypto, msg.T("Encryption error: failed to read the credential vault settings; initialization refused, so check the database"))
 	}
 	return nil
 }
@@ -235,20 +236,20 @@ func (v *Vault) InitMaster(ctx context.Context, password string) error {
 
 func (v *Vault) initMasterLocked(ctx context.Context, password string) error {
 	if v.mode != ModeNotInit {
-		return ipc.NewError(ipc.CodeVaultAlreadyInit, "凭据库已初始化，不能重复初始化")
+		return ipc.NewError(ipc.CodeVaultAlreadyInit, msg.T("The credential vault is already initialized and cannot be initialized again"))
 	}
 	if err := v.guardLoadError(); err != nil {
 		return err
 	}
 	if password != "" && len(password) < 8 {
-		return ipc.BadParam(errString("保护密码至少 8 位；留空则不设置密码"))
+		return ipc.BadParam(errString(msg.T("The protection password must be at least 8 characters; leave it empty to set no password")))
 	}
 	hasSecrets, err := v.hasUndecryptableSecrets(ctx)
 	if err != nil {
 		return err
 	}
 	if hasSecrets {
-		return ipc.NewError(ipc.CodeCrypto, "加密错误：库内仍有密文，已拒绝重新初始化，以免替换密钥后无法解密")
+		return ipc.NewError(ipc.CodeCrypto, msg.T("Encryption error: ciphertext still exists in the database; reinitialization refused to avoid being unable to decrypt after the key is replaced"))
 	}
 	salt := make([]byte, 16)
 	if err := randomBytes(salt); err != nil {
@@ -316,7 +317,7 @@ func (v *Vault) InitDPAPI(ctx context.Context, password string) error {
 
 func (v *Vault) initDPAPILocked(ctx context.Context, password string) error {
 	if v.mode == ModeDPAPI {
-		return ipc.NewError(ipc.CodeVaultAlreadyInit, "凭据库已初始化，不能重复初始化")
+		return ipc.NewError(ipc.CodeVaultAlreadyInit, msg.T("The credential vault is already initialized and cannot be initialized again"))
 	}
 	if err := v.guardLoadError(); err != nil {
 		return err
@@ -385,7 +386,7 @@ func (v *Vault) unlockDPAPILocked(ctx context.Context) error {
 			return err
 		}
 		if hasSecrets {
-			return ipc.NewError(ipc.CodeCrypto, "加密错误：密钥信封已丢失且库内仍有密文，已拒绝重建密钥")
+			return ipc.NewError(ipc.CodeCrypto, msg.T("Encryption error: the key envelope is missing while ciphertext still exists in the database; rebuilding the key refused"))
 		}
 		dek, err = generateKey()
 		if err != nil {
@@ -413,7 +414,7 @@ func (v *Vault) unlockDPAPILocked(ctx context.Context) error {
 	} else {
 		envelope, err := base64.StdEncoding.DecodeString(encoded)
 		if err != nil {
-			return ipc.WrapError(ipc.CodeCrypto, "加密错误: 信封解码失败", err)
+			return ipc.WrapError(ipc.CodeCrypto, msg.T("Encryption error: failed to decode the envelope"), err)
 		}
 		plaintext, err := v.protector.Unprotect(envelope)
 		if err != nil {
@@ -441,9 +442,9 @@ var secretEnvelopePattern = regexp.MustCompile(regexp.QuoteMeta(store.SecretEnve
 
 func errKeyMismatch(mode Mode) error {
 	if mode == ModeDPAPI {
-		return ipc.NewError(ipc.CodeCrypto, "加密错误：系统保护的数据密钥与本凭据库不匹配（macOS 上可能是钥匙串条目被其他数据目录覆盖），已拒绝解锁；找不回原密钥时，请删除无法解密的凭据和 AI Key 后重新初始化")
+		return ipc.NewError(ipc.CodeCrypto, msg.T("Encryption error: the system-protected data key does not match this credential vault (on macOS, the Keychain entry may have been overwritten by another data directory), so unlocking was refused; if the original key cannot be recovered, delete the credentials and AI keys that cannot be decrypted, then reinitialize"))
 	}
-	return ipc.NewError(ipc.CodeCrypto, "加密错误：数据密钥与本凭据库不匹配，数据库可能被部分恢复或修改，已拒绝解锁")
+	return ipc.NewError(ipc.CodeCrypto, msg.T("Encryption error: the data key does not match this credential vault; the database may have been partially restored or modified, so unlocking was refused"))
 }
 
 // verifyOrAdoptKeyCheckLocked proves dek belongs to this database. It destroys dek when it
@@ -535,13 +536,13 @@ func (v *Vault) UnlockMaster(ctx context.Context, password string) error {
 
 func (v *Vault) unlockMasterLocked(ctx context.Context, password string) error {
 	if v.mode == ModeNotInit {
-		return ipc.NewError(ipc.CodeVaultNotInit, "凭据库尚未初始化，请先在\"设置 → 凭据保护\"中完成初始化")
+		return ipc.NewError(ipc.CodeVaultNotInit, msg.T("The credential vault has not been initialized; complete setup first in Settings > Credential protection"))
 	}
 	if v.mode != ModeMaster {
-		return ipc.NewError(ipc.CodeUnsupported, "不支持的操作: 当前凭据库未使用保护密码")
+		return ipc.NewError(ipc.CodeUnsupported, msg.T("Unsupported operation: the current credential vault does not use a protection password"))
 	}
 	if len(v.salt) == 0 {
-		return ipc.NewError(ipc.CodeVaultNotInit, "凭据库尚未初始化")
+		return ipc.NewError(ipc.CodeVaultNotInit, msg.T("The credential vault has not been initialized"))
 	}
 	kek, err := v.derive(password, v.salt)
 	if err != nil {
@@ -554,12 +555,12 @@ func (v *Vault) unlockMasterLocked(ctx context.Context, password string) error {
 	}
 	if !found {
 		kek.destroy()
-		return ipc.NewError(ipc.CodeVaultNotInit, "凭据库尚未初始化")
+		return ipc.NewError(ipc.CodeVaultNotInit, msg.T("The credential vault has not been initialized"))
 	}
 	envelope, err := base64.StdEncoding.DecodeString(encoded)
 	if err != nil {
 		kek.destroy()
-		return ipc.WrapError(ipc.CodeCrypto, "加密错误: 信封解码失败", err)
+		return ipc.WrapError(ipc.CodeCrypto, msg.T("Encryption error: failed to decode the envelope"), err)
 	}
 	dek, err := openDEK(kek, envelope)
 	if err != nil {
@@ -594,7 +595,7 @@ func (v *Vault) clearKeysLocked() {
 
 func (v *Vault) SetAutoLock(ctx context.Context, minutes uint64) error {
 	if minutes > maxAutoLockMS/60_000 {
-		return ipc.BadParam(errString("自动锁定时长需在 0（禁用）至 1440 分钟之间"))
+		return ipc.BadParam(errString(msg.T("The auto-lock duration must be between 0 (disabled) and 1440 minutes")))
 	}
 	milliseconds := minutes * 60_000
 	v.autoLockMu.Lock()
@@ -622,9 +623,9 @@ func (v *Vault) currentDEK(ctx context.Context) (*secretKey, error) {
 			return nil, v.unlockErr
 		}
 		if v.mode == ModeNotInit {
-			return nil, ipc.NewError(ipc.CodeVaultNotInit, "凭据库尚未初始化，请先在\"设置 → 凭据保护\"中完成初始化")
+			return nil, ipc.NewError(ipc.CodeVaultNotInit, msg.T("The credential vault has not been initialized; complete setup first in Settings > Credential protection"))
 		}
-		return nil, ipc.NewError(ipc.CodeVaultLocked, "凭据库已锁定，请先解锁")
+		return nil, ipc.NewError(ipc.CodeVaultLocked, msg.T("The credential vault is locked; unlock it first"))
 	}
 	return v.dek.clone(), nil
 }
@@ -662,7 +663,7 @@ func (v *Vault) EncryptCredential(ctx context.Context, plaintext string) ([]byte
 
 func (v *Vault) DecryptCredential(ctx context.Context, row store.CredentialRow) ([]byte, error) {
 	if row.Cipher != store.CipherAES256GCM {
-		return nil, ipc.NewError(ipc.CodeUnsupported, "不支持的操作: 未知凭据加密格式 "+row.Cipher)
+		return nil, ipc.NewError(ipc.CodeUnsupported, msg.T("Unsupported operation: unknown credential encryption format ")+row.Cipher)
 	}
 	dek, err := v.currentDEK(ctx)
 	if err != nil {
@@ -700,13 +701,13 @@ func (v *Vault) ChangeMasterPassword(ctx context.Context, oldPassword, newPasswo
 	v.mu.Lock()
 	defer v.mu.Unlock()
 	if v.mode != ModeMaster {
-		return ipc.NewError(ipc.CodeUnsupported, "不支持的操作: 当前凭据库未使用保护密码")
+		return ipc.NewError(ipc.CodeUnsupported, msg.T("Unsupported operation: the current credential vault does not use a protection password"))
 	}
 	if newPassword != "" && len(newPassword) < 8 {
-		return ipc.BadParam(errString("保护密码至少 8 位；留空则不设置密码"))
+		return ipc.BadParam(errString(msg.T("The protection password must be at least 8 characters; leave it empty to set no password")))
 	}
 	if len(v.salt) == 0 {
-		return ipc.NewError(ipc.CodeVaultNotInit, "凭据库尚未初始化")
+		return ipc.NewError(ipc.CodeVaultNotInit, msg.T("The credential vault has not been initialized"))
 	}
 	oldKEK, err := v.derive(oldPassword, v.salt)
 	if err != nil {
@@ -719,12 +720,12 @@ func (v *Vault) ChangeMasterPassword(ctx context.Context, oldPassword, newPasswo
 	}
 	if !found {
 		oldKEK.destroy()
-		return ipc.NewError(ipc.CodeVaultNotInit, "凭据库尚未初始化")
+		return ipc.NewError(ipc.CodeVaultNotInit, msg.T("The credential vault has not been initialized"))
 	}
 	envelope, err := base64.StdEncoding.DecodeString(encoded)
 	if err != nil {
 		oldKEK.destroy()
-		return ipc.WrapError(ipc.CodeCrypto, "加密错误: 信封解码失败", err)
+		return ipc.WrapError(ipc.CodeCrypto, msg.T("Encryption error: failed to decode the envelope"), err)
 	}
 	dek, err := openDEK(oldKEK, envelope)
 	oldKEK.destroy()

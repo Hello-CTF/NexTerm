@@ -3,7 +3,6 @@ package mount
 import (
 	"context"
 	"errors"
-	"fmt"
 	"os/exec"
 	"runtime"
 	"strings"
@@ -13,6 +12,7 @@ import (
 
 	"github.com/Hello-CTF/NexTerm/internal/ids"
 	"github.com/Hello-CTF/NexTerm/internal/ipc"
+	"github.com/Hello-CTF/NexTerm/internal/msg"
 	"github.com/Hello-CTF/NexTerm/internal/session"
 	"github.com/Hello-CTF/NexTerm/internal/store"
 )
@@ -82,7 +82,7 @@ func (s *Service) reserve(ctx context.Context, key string) error {
 		select {
 		case <-done:
 		case <-ctx.Done():
-			return ipc.WrapError(ipc.CodeIO, "已取消", ctx.Err())
+			return ipc.WrapError(ipc.CodeIO, msg.T("Canceled"), ctx.Err())
 		}
 	}
 }
@@ -110,7 +110,7 @@ func (s *Service) Shutdown(context.Context) error {
 
 // MultiUserUnavailableReason explains why accounts-based servers do not mount disks: sshfs would run on
 // the server with the service process's SSH configuration, keys and agent.
-const MultiUserUnavailableReason = "多用户服务端不支持挂载：它会在服务器上用服务进程的 SSH 配置和凭据执行 sshfs"
+var MultiUserUnavailableReason = msg.T("The multi-user server does not support mounts: it would run sshfs on the server with the service process's SSH config and credentials")
 
 // CapabilityFor adds the per-request owner check to Capability: a request that carries an account owner is
 // never allowed to mount, even when the service was not flagged multi-user at assembly time.
@@ -132,7 +132,7 @@ func (s *Service) Capability() *string {
 		return &reason
 	}
 	if s.goos != "windows" && s.goos != "linux" {
-		reason := "当前操作系统不支持磁盘挂载"
+		reason := msg.T("The current operating system does not support disk mounting")
 		return &reason
 	}
 	return nil
@@ -158,7 +158,7 @@ func (s *Service) Create(ctx context.Context, args CreateArgs) (Entry, error) {
 	if _, exists := s.owned[key]; exists {
 		s.releaseLocked(key)
 		s.mu.Unlock()
-		return Entry{}, ipc.NewError(ipc.CodeBadParam, "该挂载点已有本应用管理的挂载；请先断开原挂载")
+		return Entry{}, ipc.NewError(ipc.CodeBadParam, msg.T("This mount point already has a mount managed by this app. Unmount the existing one first."))
 	}
 	s.mu.Unlock()
 	entry, err := s.create(ctx, args)
@@ -191,7 +191,7 @@ func (s *Service) create(ctx context.Context, args CreateArgs) (Entry, error) {
 	switch s.goos {
 	case "windows":
 		var executable string
-		executable, err = s.lookPath("net", "未找到 Windows net 命令")
+		executable, err = s.lookPath("net", msg.T("Windows net command not found"))
 		if err != nil {
 			return Entry{}, err
 		}
@@ -204,7 +204,7 @@ func (s *Service) create(ctx context.Context, args CreateArgs) (Entry, error) {
 		input.args = append(input.args, "/persistent:yes")
 	case "linux":
 		var executable string
-		executable, err = s.lookPath("sshfs", "未找到 sshfs：请先安装（Debian/Ubuntu: apt install sshfs）")
+		executable, err = s.lookPath("sshfs", msg.T("sshfs not found. Install it first (Debian/Ubuntu: apt install sshfs)."))
 		if err != nil {
 			return Entry{}, err
 		}
@@ -222,7 +222,7 @@ func (s *Service) create(ctx context.Context, args CreateArgs) (Entry, error) {
 			input.stdin = []byte(args.Password + "\n")
 		}
 	}
-	if _, err := s.run(ctx, input, "挂载磁盘", args.Password); err != nil {
+	if _, err := s.run(ctx, input, msg.T("Mount disk"), args.Password); err != nil {
 		return Entry{}, err
 	}
 	return entry, nil
@@ -254,12 +254,12 @@ func (s *Service) Remove(ctx context.Context, args RemoveArgs) error {
 	if !exists {
 		s.releaseLocked(key)
 		s.mu.Unlock()
-		return ipc.NewError(ipc.CodeNotFound, "无法确认挂载归属；应用重启后请使用系统工具卸载")
+		return ipc.NewError(ipc.CodeNotFound, msg.T("Unable to confirm the mount ownership. After the app restarts, unmount it with system tools."))
 	}
 	if owned.entry.SessionID == nil || *owned.entry.SessionID != args.SessionID || owned.hostID != hostID {
 		s.releaseLocked(key)
 		s.mu.Unlock()
-		return ipc.NewError(ipc.CodeForbidden, "只能断开当前会话创建的挂载")
+		return ipc.NewError(ipc.CodeForbidden, msg.T("Only mounts created by the current session can be disconnected"))
 	}
 	s.mu.Unlock()
 	// forget drops the entry this call checked unless a listing pruned it
@@ -282,7 +282,7 @@ func (s *Service) Remove(ctx context.Context, args RemoveArgs) error {
 			s.releaseLocked(key)
 			forget()
 			s.mu.Unlock()
-			return ipc.NewError(ipc.CodeNotFound, "原挂载已不存在或挂载点已被其他挂载占用；未执行卸载")
+			return ipc.NewError(ipc.CodeNotFound, msg.T("The original mount no longer exists or the mount point is occupied by another mount; no unmount was performed"))
 		}
 	}
 	err = s.remove(ctx, args.LocalPoint)
@@ -301,7 +301,7 @@ func (s *Service) authorizeSession(ctx context.Context, sessionID string) (strin
 		return "", nil
 	}
 	if sessionID == "" {
-		return "", ipc.NewError(ipc.CodeBadParam, "缺少会话 ID")
+		return "", ipc.NewError(ipc.CodeBadParam, msg.T("Missing session ID"))
 	}
 	hostID, err := s.sessionHost(ctx, sessionID)
 	if err == nil {
@@ -314,7 +314,7 @@ func (s *Service) authorizeSession(ctx context.Context, sessionID string) (strin
 	case errors.Is(err, session.ErrSessionNotFound):
 		code = ipc.CodeNotFound
 	}
-	return "", ipc.WrapError(code, "无法访问当前会话", err)
+	return "", ipc.WrapError(code, msg.T("Unable to access the current session"), err)
 }
 
 func (s *Service) mountKey(point string) string {
@@ -342,7 +342,7 @@ func (s *Service) ListFor(ctx context.Context, args listRequest) ([]Entry, error
 		return nil, ipc.NewError(ipc.CodeUnsupported, MultiUserUnavailableReason)
 	}
 	if args.SessionID == "" {
-		return nil, ipc.NewError(ipc.CodeBadParam, "请指定当前会话")
+		return nil, ipc.NewError(ipc.CodeBadParam, msg.T("Specify the current session"))
 	}
 	hostID, err := s.authorizeSession(ctx, args.SessionID)
 	if err != nil {
@@ -383,7 +383,7 @@ func (s *Service) remove(ctx context.Context, localPoint string) error {
 	var input command
 	switch s.goos {
 	case "windows":
-		executable, err := s.lookPath("net", "未找到 Windows net 命令")
+		executable, err := s.lookPath("net", msg.T("Windows net command not found"))
 		if err != nil {
 			return err
 		}
@@ -394,11 +394,11 @@ func (s *Service) remove(ctx context.Context, localPoint string) error {
 			executable, err = s.runner.LookPath("fusermount")
 		}
 		if err != nil {
-			return ipc.WrapError(ipc.CodeUnsupported, "未找到 fusermount3 或 fusermount：请先安装 FUSE 工具", err)
+			return ipc.WrapError(ipc.CodeUnsupported, msg.T("fusermount3 or fusermount not found. Install the FUSE tools first."), err)
 		}
 		input = command{name: executable, args: []string{"-u", localPoint}}
 	}
-	_, err := s.run(ctx, input, "卸载磁盘", "")
+	_, err := s.run(ctx, input, msg.T("Unmount disk"), "")
 	return err
 }
 
@@ -406,21 +406,21 @@ func (s *Service) List(ctx context.Context, _ bool) ([]Entry, error) {
 	var input command
 	switch s.goos {
 	case "windows":
-		executable, err := s.lookPath("net", "未找到 Windows net 命令")
+		executable, err := s.lookPath("net", msg.T("Windows net command not found"))
 		if err != nil {
 			return nil, err
 		}
 		input = command{name: executable, args: []string{"use"}}
 	case "darwin", "linux":
-		executable, err := s.lookPath("mount", "未找到 mount 命令，无法读取系统挂载表")
+		executable, err := s.lookPath("mount", msg.T("mount command not found; unable to read the system mount table"))
 		if err != nil {
 			return nil, err
 		}
 		input = command{name: executable}
 	default:
-		return nil, ipc.NewError(ipc.CodeUnsupported, "当前操作系统不支持挂载表解析")
+		return nil, ipc.NewError(ipc.CodeUnsupported, msg.T("The current operating system does not support parsing the mount table"))
 	}
-	result, err := s.run(ctx, input, "读取系统挂载表", "")
+	result, err := s.run(ctx, input, msg.T("Read the system mount table"), "")
 	if err != nil {
 		return nil, err
 	}
@@ -467,7 +467,7 @@ func (s *Service) run(ctx context.Context, input command, action, secret string)
 	if detail == "" {
 		detail = redact(err.Error(), secret)
 	}
-	return result, ipc.WrapError(code, action+"失败: "+detail, err)
+	return result, ipc.WrapError(code, msg.Sprintf("%s failed: %s", action, detail), err)
 }
 
 type auditPayload struct {
@@ -499,48 +499,48 @@ func (s *Service) audit(ctx context.Context, sessionID, operation, remote, point
 		DurationMS: &duration,
 	})
 	if err != nil && s.onError != nil {
-		s.onError(fmt.Errorf("写入挂载审计失败: %w", err))
+		s.onError(msg.Errorf("Failed to write the mount audit: %w", err))
 	}
 }
 
 func validateCreate(platform string, args CreateArgs) error {
 	if strings.TrimSpace(args.RemotePath) == "" {
-		return errors.New("远端路径不能为空")
+		return msg.New("The remote path cannot be empty")
 	}
 	if strings.TrimSpace(args.LocalPoint) == "" {
-		return errors.New("挂载点不能为空")
+		return msg.New("The mount point cannot be empty")
 	}
 	if strings.ContainsRune(args.RemotePath, 0) || strings.ContainsRune(args.LocalPoint, 0) {
-		return errors.New("挂载路径不能包含 NUL 字符")
+		return msg.New("A mount path cannot contain NUL characters")
 	}
 	if strings.ContainsAny(args.Password, "\r\n\x00") {
-		return errors.New("密码不能包含换行或 NUL 字符")
+		return msg.New("The password cannot contain newlines or NUL characters")
 	}
 	if strings.ContainsAny(args.Username, "\r\n\x00") {
-		return errors.New("用户名不能包含换行或 NUL 字符")
+		return msg.New("The username cannot contain line breaks or NUL characters")
 	}
 	switch platform {
 	case "windows":
 		if args.Password != "" && args.Username == "" {
-			return errors.New("Windows 挂载使用密码时必须同时提供用户名")
+			return msg.New("A Windows mount that uses a password must also provide a username")
 		}
 		if windowsOption(args.RemotePath) || windowsOption(args.LocalPoint) {
-			return errors.New("Windows 挂载路径不能以选项前缀开头")
+			return msg.New("A Windows mount path cannot start with an option prefix")
 		}
 		if !validWindowsDrive(args.LocalPoint) {
-			return errors.New("Windows 挂载点必须指定驱动器号（如 Z:），不能使用通配符")
+			return msg.New("A Windows mount point must specify a drive letter (such as Z:); wildcards are not allowed")
 		}
 	case "linux":
 		if strings.HasPrefix(args.RemotePath, "-") || strings.HasPrefix(args.LocalPoint, "-") {
-			return errors.New("SSHFS 路径不能以选项前缀开头")
+			return msg.New("An SSHFS path cannot start with an option prefix")
 		}
 		colon := sshRemoteColon(args.RemotePath)
 		if colon <= 0 {
-			return errors.New("SSHFS 远端必须为 [user@]host:/path")
+			return msg.New("The SSHFS remote must be [user@]host:/path")
 		}
 		if strings.Contains(args.RemotePath[:colon], "@") {
 			if args.Username != "" {
-				return errors.New("远端路径已包含用户名，请勿重复填写用户名")
+				return msg.New("The remote path already contains the username. Do not enter the username again.")
 			}
 		} else if args.Username != "" {
 			if err := validateSSHUsername(args.Username); err != nil {
@@ -553,16 +553,16 @@ func validateCreate(platform string, args CreateArgs) error {
 
 func validateRemove(platform string, args RemoveArgs) error {
 	if strings.TrimSpace(args.LocalPoint) == "" {
-		return errors.New("挂载点不能为空")
+		return msg.New("The mount point cannot be empty")
 	}
 	if strings.ContainsRune(args.LocalPoint, 0) {
-		return errors.New("挂载路径不能包含 NUL 字符")
+		return msg.New("A mount path cannot contain NUL characters")
 	}
 	if platform == "windows" && windowsOption(args.LocalPoint) || platform == "linux" && strings.HasPrefix(args.LocalPoint, "-") {
-		return errors.New("卸载路径不能以选项前缀开头")
+		return msg.New("An unmount path cannot start with an option prefix")
 	}
 	if platform == "windows" && !validWindowsDrive(args.LocalPoint) {
-		return errors.New("Windows 卸载点必须指定驱动器号（如 Z:），不能使用通配符")
+		return msg.New("A Windows unmount point must specify a drive letter (such as Z:); wildcards are not allowed")
 	}
 	return nil
 }
@@ -573,7 +573,7 @@ func windowsOption(value string) bool {
 
 func validateSSHUsername(username string) error {
 	if username == "" || strings.ContainsAny(username, "@/") || strings.IndexFunc(username, unicode.IsSpace) >= 0 {
-		return errors.New("SSHFS 用户名无效")
+		return msg.New("The SSHFS username is invalid")
 	}
 	return nil
 }

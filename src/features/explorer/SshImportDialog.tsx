@@ -51,58 +51,58 @@ import {
 type Phase = "form" | "loading" | "preview" | "applying" | "done";
 
 const ACTION_LABELS: Record<string, string> = {
-  add: t("新增"),
-  "skip-duplicate": t("重复 · 跳过"),
-  "conflict-alias": t("别名冲突"),
-  "conflict-endpoint": t("地址冲突"),
-  "blocked-jump": t("跳板配置不可导入"),
+  add: t("Add"),
+  "skip-duplicate": t("Duplicate · skipped"),
+  "conflict-alias": t("Alias conflict"),
+  "conflict-endpoint": t("Address conflict"),
+  "blocked-jump": t("Jump host configuration cannot be imported"),
 };
 
 const DIAGNOSTIC_LABELS: Record<string, string> = {
-  "host-pattern-skipped": t("通配 Host 不单独导入"),
-  "match-skipped": t("Match 块已跳过"),
-  "include-not-read": t("Include 未读取"),
-  "duplicate-alias": t("重复的 Host 已合并"),
-  "invalid-port": t("端口无效"),
-  "hostname-token-unsupported": t("HostName 变量未展开"),
-  "include-cycle": t("Include 循环引用"),
-  "include-depth-exceeded": t("Include 嵌套过深"),
-  "include-ignored": t("Include 已忽略"),
-  "include-out-of-bounds": t("Include 超出允许目录"),
-  "file-too-large": t("文件过大"),
-  "unsupported-key-type": t("不支持的密钥类型"),
-  "key-unreadable": t("文件无法读取"),
-  "symlink-unresolved": t("符号链接无法解析"),
-  "symlink-escape": t("符号链接指向扫描目录外"),
-  "limit-truncated": t("超出数量上限"),
-  "home-missing": t("SSH 目录不存在"),
-  "config-unparsed": t("配置文件解析失败"),
-  "termius-key-unparsed": t("Termius 密钥无法解析"),
-  "unsupported-file": t("不支持的文件类型"),
-  "encrypted-key-unreadable": t("加密私钥无法读取"),
-  "session-protocol-skipped": t("非 SSH 会话已跳过"),
-  "session-host-missing": t("会话缺少主机地址"),
-  "template-skipped": t("默认模板已跳过"),
-  "password-not-imported": t("密码未导入"),
-  "file-unreadable": t("文件无法读取"),
-  "encoding-assumed": t("文件编码为推测"),
-  "limit-depth": t("目录层级过深"),
+  "host-pattern-skipped": t("Wildcard Host not imported as a host"),
+  "match-skipped": t("Match blocks skipped"),
+  "include-not-read": t("Include not read"),
+  "duplicate-alias": t("Repeated Host merged"),
+  "invalid-port": t("Invalid port"),
+  "hostname-token-unsupported": t("HostName token not expanded"),
+  "include-cycle": t("Include cycle"),
+  "include-depth-exceeded": t("Include nested too deeply"),
+  "include-ignored": t("Include ignored"),
+  "include-out-of-bounds": t("Include outside the allowed directory"),
+  "file-too-large": t("File too large"),
+  "unsupported-key-type": t("Unsupported key type"),
+  "key-unreadable": t("File cannot be read"),
+  "symlink-unresolved": t("The symbolic link cannot be resolved"),
+  "symlink-escape": t("The symbolic link points outside the scanned directory"),
+  "limit-truncated": t("Exceeds the count limit"),
+  "home-missing": t("The SSH directory does not exist"),
+  "config-unparsed": t("Failed to parse the configuration file"),
+  "termius-key-unparsed": t("The Termius key cannot be parsed"),
+  "unsupported-file": t("Unsupported file type"),
+  "encrypted-key-unreadable": t("The encrypted private key cannot be read"),
+  "session-protocol-skipped": t("Non-SSH session skipped"),
+  "session-host-missing": t("Session has no host address"),
+  "template-skipped": t("Default template skipped"),
+  "password-not-imported": t("Passwords not imported"),
+  "file-unreadable": t("File cannot be read"),
+  "encoding-assumed": t("File encoding is a guess"),
+  "limit-depth": t("Directory nesting is too deep"),
 };
 
 const FILTER_LABELS: Record<HostFilter, string> = {
-  all: t("全部"),
-  add: t("新增"),
-  conflict: t("冲突"),
-  duplicate: t("重复"),
-  blocked: t("不可导入"),
+  all: t("All"),
+  add: t("Add"),
+  conflict: t("Conflict"),
+  duplicate: t("Repeat"),
+  blocked: t("Cannot import"),
 };
 
 const NOT_IMPORTED_LABELS: Record<NotImportedReason, string> = {
-  unselected: t("未勾选"),
-  duplicate: t("已存在，无需导入"),
-  "conflict-alias": t("别名冲突，已选择跳过"),
-  "conflict-endpoint": t("地址已存在，已选择跳过"),
-  "blocked-jump": t("跳板配置不可导入"),
+  unselected: t("Not selected"),
+  duplicate: t("Already exists; no import needed"),
+  "conflict-alias": t("Alias conflict; skipping was chosen"),
+  "conflict-endpoint": t("The address already exists; skipping was chosen"),
+  "blocked-jump": t("Jump host configuration cannot be imported"),
 };
 
 // The backend refuses pasted config text above this size.
@@ -124,27 +124,27 @@ const CLIENT_SOURCES: Record<SshImportClientSource, ClientSourceInfo> = {
     label: "PuTTY",
     pick: "file",
     extensions: ["reg"],
-    pathLabel: t("PuTTY 会话导出文件（.reg）"),
-    hint: t("在 Windows 上用 regedit 导出 HKEY_CURRENT_USER\\Software\\SimonTatham\\PuTTY\\Sessions，然后选择该 .reg 文件。"),
+    pathLabel: t("PuTTY session export (.reg)"),
+    hint: t("On Windows, export HKEY_CURRENT_USER\\Software\\SimonTatham\\PuTTY\\Sessions with regedit, then choose that .reg file."),
   },
   mobaxterm: {
     label: "MobaXterm",
     pick: "file",
     extensions: ["ini"],
-    pathLabel: t("MobaXterm.ini 文件"),
-    hint: t("位于 MobaXterm 程序目录（便携版）或 %APPDATA%\\MobaXterm；书签文件夹会映射为分组。"),
+    pathLabel: t("MobaXterm.ini file"),
+    hint: t("Found in the MobaXterm program folder (portable edition) or %APPDATA%\\MobaXterm; bookmark folders become groups."),
   },
   xshell: {
     label: "Xshell",
     pick: "folder",
-    pathLabel: t("Xshell 会话文件夹"),
-    hint: t("通常位于“文档\\NetSarang Computer\\<版本>\\Xshell\\Sessions”；子文件夹会映射为分组。"),
+    pathLabel: t("Xshell sessions folder"),
+    hint: t("Usually “Documents\\NetSarang Computer\\<version>\\Xshell\\Sessions”; subfolders become groups."),
   },
   securecrt: {
     label: "SecureCRT",
     pick: "folder",
-    pathLabel: t("SecureCRT Sessions 文件夹"),
-    hint: t("通常位于 %APPDATA%\\VanDyke\\Config\\Sessions；子文件夹会映射为分组。"),
+    pathLabel: t("SecureCRT Sessions folder"),
+    hint: t("Usually %APPDATA%\\VanDyke\\Config\\Sessions; subfolders become groups."),
   },
 };
 
@@ -280,7 +280,7 @@ export function SshImportDialog({ onClose }: { onClose: () => void }) {
   const uploadConfig = async (file: File | undefined) => {
     if (!file) return;
     if (file.size > MAX_CONFIG_TEXT_BYTES) {
-      setError(t("文件超过 1 MB 上限，请分批导入"));
+      setError(t("The file exceeds the 1 MB limit. Import it in batches."));
       return;
     }
     try {
@@ -307,7 +307,7 @@ export function SshImportDialog({ onClose }: { onClose: () => void }) {
   const runPreview = async () => {
     if (previewBlocked) return;
     if (termius && !termiusSupported) {
-      setError(t("当前平台不支持 Termius 导入：读取系统钥匙串目前仅支持 macOS。"));
+      setError(t("Termius import is not supported on this platform: reading the system keychain is currently supported on macOS only."));
       return;
     }
     setPhase("loading");
@@ -369,12 +369,12 @@ export function SshImportDialog({ onClose }: { onClose: () => void }) {
       notifyAssetDataChanged();
       pushToast(
         "success",
-        t("导入完成 · 新增 {assetsCreated} 台主机 / {credentialsCreated} 条密钥", { assetsCreated: result.assetsCreated, credentialsCreated: result.credentialsCreated }),
+        t("Import complete · {assetsCreated} hosts / {credentialsCreated} keys added", { assetsCreated: result.assetsCreated, credentialsCreated: result.credentialsCreated }),
       );
     } catch (e) {
       const message = describeError(e);
-      setError(t("导入失败：{message}", { message }));
-      if (describeErrorSource(e).includes("重新预览")) {
+      setError(t("Import failed: {message}", { message }));
+      if (describeErrorSource(e).includes("preview again")) {
         setPassphrases({});
         setPreview(null);
         setHostActions({});
@@ -442,7 +442,7 @@ export function SshImportDialog({ onClose }: { onClose: () => void }) {
         >
           <div className="nx-modal-header shrink-0">
             <span id={titleId} className="text-[13px] font-semibold text-neutral-100">
-              {t("导入 SSH 主机与密钥")}
+              {t("Import SSH hosts and keys")}
             </span>
           </div>
           <div className="nx-modal-body min-h-0 flex-1 overflow-y-auto">
@@ -451,7 +451,7 @@ export function SshImportDialog({ onClose }: { onClose: () => void }) {
                 <IconXCircle size={14} className="mt-0.5 shrink-0" />
                 <span className="min-w-0 flex-1">{error}</span>
                 <button className="nx-btn nx-btn-ghost nx-btn-sm shrink-0" onClick={backToForm}>
-                  {t("返回")}
+                  {t("Back")}
                 </button>
               </div>
             )}
@@ -459,14 +459,14 @@ export function SshImportDialog({ onClose }: { onClose: () => void }) {
             {phase === "form" && (
               <>
                 <div className="nx-form-row">
-                  <span className="nx-label">{t("来源")}</span>
+                  <span className="nx-label">{t("Source")}</span>
                   <div className="nx-segment mb-2 max-w-full flex-wrap">
                     <button
                       type="button"
                       className={`nx-segment-item ${source === "ssh-config" ? "is-active" : ""}`}
                       onClick={() => chooseSource("ssh-config")}
                     >
-                      {t("OpenSSH 配置")}
+                      {t("OpenSSH config")}
                     </button>
                     <button
                       type="button"
@@ -475,14 +475,14 @@ export function SshImportDialog({ onClose }: { onClose: () => void }) {
                       title={serverLimited ? serverText.importSshServerPath : undefined}
                       onClick={() => chooseSource("ssh-home")}
                     >
-                      {t("~/.ssh 目录")}
+                      {t("~/.ssh directory")}
                     </button>
                     {!WEB && !mobile && (
                       <button
                         type="button"
                         className={`nx-segment-item ${source === "termius" ? "is-active" : ""}`}
                         disabled={!termiusSupported}
-                        title={termiusSupported ? t("从本机 Termius 导入") : t("Termius 导入目前仅支持 macOS")}
+                        title={termiusSupported ? t("Import from local Termius") : t("Termius import is currently supported on macOS only")}
                         onClick={() => {
                           if (termiusSupported) chooseSource("termius");
                         }}
@@ -493,25 +493,25 @@ export function SshImportDialog({ onClose }: { onClose: () => void }) {
                   </div>
                   {serverLimited && <ServerRestrictionNote text={serverText.importSshServerPath} />}
                   {serverLimited && (
-                    <div className="nx-hint mt-1.5">{t("仍可粘贴或上传 OpenSSH 配置的内容来导入主机。")}</div>
+                    <div className="nx-hint mt-1.5">{t("You can still paste or upload the content of an OpenSSH config to import hosts.")}</div>
                   )}
                   {termiusUnsupported && (
                     <div className="nx-hint mt-1.5" role="note">
-                      {t("当前平台不支持 Termius 导入：读取系统钥匙串目前仅支持 macOS。")}
+                      {t("Termius import is not supported on this platform: reading the system keychain is currently supported on macOS only.")}
                     </div>
                   )}
                 </div>
 
                 <div className="nx-form-row">
-                  <span className="nx-label">{t("从其他客户端导入")}</span>
-                  <div className="nx-segment mb-2 max-w-full flex-wrap" role="group" aria-label={t("从其他客户端导入")}>
+                  <span className="nx-label">{t("Import from other clients")}</span>
+                  <div className="nx-segment mb-2 max-w-full flex-wrap" role="group" aria-label={t("Import from other clients")}>
                     {CLIENT_SOURCE_IDS.map((id) => (
                       <button
                         key={id}
                         type="button"
                         className={`nx-segment-item ${source === id ? "is-active" : ""}`}
                         disabled={!clientSupported}
-                        title={clientSupported ? t("从 {client} 导入", { client: CLIENT_SOURCES[id].label }) : t("从其他客户端导入仅支持桌面版")}
+                        title={clientSupported ? t("Import from {client}", { client: CLIENT_SOURCES[id].label }) : t("Importing from other clients is desktop-only")}
                         onClick={() => chooseSource(id)}
                       >
                         {CLIENT_SOURCES[id].label}
@@ -520,51 +520,51 @@ export function SshImportDialog({ onClose }: { onClose: () => void }) {
                   </div>
                   {!clientSupported && (
                     <div className="nx-hint mt-1.5">
-                      {t("从 PuTTY、MobaXterm、Xshell 和 SecureCRT 导入仅支持桌面版：需要读取本机上的会话文件，浏览器和移动端无法读取。")}
+                      {t("Importing from PuTTY, MobaXterm, Xshell and SecureCRT is desktop-only: it reads session files on this computer, which the browser and mobile app cannot read.")}
                     </div>
                   )}
                 </div>
 
                 <div className="nx-form-row">
-                  <label className="nx-label" htmlFor="ssh-import-group">{t("导入到分组")}</label>
+                  <label className="nx-label" htmlFor="ssh-import-group">{t("Import to group")}</label>
                   <Select
                     id="ssh-import-group"
-                    ariaLabel={t("导入到分组")}
+                    ariaLabel={t("Import to group")}
                     value={groupId}
                     options={[
-                      { value: "", label: t("不指定（新资产不分组，覆盖保留原分组）") },
+                      { value: "", label: t("Unspecified (new assets are not grouped; overwriting keeps the original group)") },
                       ...(groups.data ?? []).map((group) => ({ value: group.id, label: group.name })),
                     ]}
                     onChange={setGroupId}
                   />
                 </div>
                 <div className="nx-form-row">
-                  <label className="nx-label" htmlFor="ssh-import-tags">{t("统一标签")}</label>
+                  <label className="nx-label" htmlFor="ssh-import-tags">{t("Common tags")}</label>
                   <input
                     key="ssh-import-tags"
                     id="ssh-import-tags"
                     className="nx-input"
                     value={tags}
                     onChange={(e) => setTags(e.target.value)}
-                    placeholder={t("可选，用逗号分隔")}
+                    placeholder={t("Optional, comma-separated")}
                   />
                   <div className="nx-hint mt-1.5">
                     {client
-                      ? t("仅为本次导入的主机添加统一标签；来源中的文件夹会在所选分组下创建为同名分组。")
-                      : t("仅为本次导入的主机添加统一标签；不读取来源分组信息。")}
+                      ? t("Adds common tags to the hosts of this import only; folders in the source are created as groups of the same name under the selected group.")
+                      : t("Adds a common tag only to the hosts imported this time; source group information is not read.")}
                   </div>
                 </div>
 
                 {source === "ssh-config" && !serverLimited && (
                   <div className="nx-form-row">
-                    <div className="nx-segment max-w-full flex-wrap" role="group" aria-label={t("配置来源")}>
+                    <div className="nx-segment max-w-full flex-wrap" role="group" aria-label={t("Config source")}>
                       <button
                         type="button"
                         className={`nx-segment-item ${!textMode ? "is-active" : ""}`}
                         aria-pressed={!textMode}
                         onClick={() => setConfigMode("path")}
                       >
-                        {WEB ? t("服务器上的文件") : t("文件路径")}
+                        {WEB ? t("File on the server") : t("File path")}
                       </button>
                       <button
                         type="button"
@@ -572,7 +572,7 @@ export function SshImportDialog({ onClose }: { onClose: () => void }) {
                         aria-pressed={textMode}
                         onClick={() => setConfigMode("text")}
                       >
-                        {t("粘贴或上传内容")}
+                        {t("Paste or upload content")}
                       </button>
                     </div>
                   </div>
@@ -582,20 +582,20 @@ export function SshImportDialog({ onClose }: { onClose: () => void }) {
                   <div className="nx-form-row">
                     <div className="mb-1 flex flex-wrap items-center gap-2">
                       <label className="nx-label mb-0 min-w-0 flex-1" htmlFor={textId}>
-                        {t("OpenSSH 配置内容")}
+                        {t("OpenSSH config content")}
                       </label>
                       <input
                         ref={uploadRef}
                         type="file"
                         className="hidden"
-                        aria-label={t("上传配置文件")}
+                        aria-label={t("Upload config file")}
                         onChange={(e) => {
                           void uploadConfig(e.target.files?.[0]);
                           e.target.value = "";
                         }}
                       />
                       <button type="button" className="nx-btn nx-btn-ghost nx-btn-sm shrink-0" onClick={() => uploadRef.current?.click()}>
-                        {t("上传文件…")}
+                        {t("Upload files…")}
                       </button>
                     </div>
                     <textarea
@@ -611,11 +611,11 @@ export function SshImportDialog({ onClose }: { onClose: () => void }) {
                     />
                     {configTextTooLarge && (
                       <span className="mt-1.5 block text-[11.5px] text-red-300" role="alert">
-                        {t("内容超过 1 MB 上限，请分批导入")}
+                        {t("The content exceeds the 1 MB limit. Import it in batches.")}
                       </span>
                     )}
                     <span className="nx-hint mt-1.5 block">
-                      {t("粘贴或上传你电脑上 ~/.ssh/config 的内容。只读取这段文本：Include 引用的文件和 IdentityFile 指向的密钥不会读取，预览中会逐项列出，密钥需在导入后绑定。")}
+                      {t("Paste or upload the content of ~/.ssh/config from your computer. Only this text is read: files referenced by Include and keys that IdentityFile points to are not read. The preview lists each of them, and keys must be bound after the import.")}
                     </span>
                   </div>
                 )}
@@ -623,7 +623,7 @@ export function SshImportDialog({ onClose }: { onClose: () => void }) {
                 {source === "ssh-config" && !textMode && (
                   <div className="nx-form-row">
                     <label className="nx-label" htmlFor={pathId}>
-                      {WEB ? t("服务器 SSH 配置文件路径") : t("配置文件路径")}
+                      {WEB ? t("Server SSH config file path") : t("Configuration file path")}
                     </label>
                     <div className="flex gap-2">
                       <input
@@ -638,14 +638,14 @@ export function SshImportDialog({ onClose }: { onClose: () => void }) {
                       />
                       {canPickConfig && (
                         <button type="button" className="nx-btn nx-btn-ghost shrink-0" onClick={() => void pickConfigPath()}>
-                          {t("选择文件…")}
+                          {t("Choose file…")}
                         </button>
                       )}
                     </div>
                     <span className="nx-hint mt-1.5 block">
                       {WEB
-                        ? t("留空使用服务器上的 ~/.ssh/config，不会读取浏览器所在电脑的文件。")
-                        : t("留空使用默认路径。")}
+                        ? t("Leave empty to use ~/.ssh/config on the server. Files on the computer running the browser are not read.")
+                        : t("Leave empty to use the default path.")}
                     </span>
                   </div>
                 )}
@@ -653,7 +653,7 @@ export function SshImportDialog({ onClose }: { onClose: () => void }) {
                 {source === "ssh-home" && (
                   <div className="nx-form-row">
                     <span className="nx-hint block">
-                      {t("{value}：自动发现受支持的私钥并按 config 关联到 Host；只读取，不修改任何原始文件。", { value: WEB ? t("将扫描服务器上的 ~/.ssh 目录") : t("将扫描 ~/.ssh 目录") })}
+                      {t("{value}: automatically discovers supported private keys and links them to Host entries per config. Read-only; no original files are modified.", { value: WEB ? t("~/.ssh on the server will be scanned") : t("~/.ssh will be scanned") })}
                     </span>
                   </div>
                 )}
@@ -673,24 +673,24 @@ export function SshImportDialog({ onClose }: { onClose: () => void }) {
                         onChange={(e) => setClientPath(e.target.value)}
                         placeholder={
                           puttyRegistry
-                            ? t("留空读取本机注册表")
+                            ? t("Leave empty to read the registry")
                             : clientDefaultLocation
-                              ? t("留空自动查找默认位置")
+                              ? t("Leave empty to look in the default location automatically")
                               : undefined
                         }
                         autoComplete="off"
                       />
                       <button type="button" className="nx-btn nx-btn-ghost shrink-0" onClick={() => void pickClientPath()}>
-                        {client.pick === "folder" ? t("选择文件夹…") : t("选择文件…")}
+                        {client.pick === "folder" ? t("Choose folder…") : t("Choose file…")}
                       </button>
                     </div>
                     <span className="nx-hint mt-1.5 block">
                       {puttyRegistry
-                        ? t("留空直接读取本机注册表中的 PuTTY 会话，也可选择 regedit 导出的 .reg 文件。")
+                        ? t("Leave empty to read the PuTTY sessions from this computer's registry, or choose a .reg file exported with regedit.")
                         : client.hint}
                     </span>
                     <span className="nx-hint mt-1 block">
-                      {t("不会导入密码：这些客户端保存的密码经过加密或混淆，导入后需重新输入；只读取，不修改原始文件。")}
+                      {t("Passwords are not imported: these clients store them encrypted or obfuscated, so re-enter them after importing. The original files are only read, never modified.")}
                     </span>
                   </div>
                 )}
@@ -706,11 +706,11 @@ export function SshImportDialog({ onClose }: { onClose: () => void }) {
                         onChange={(e) => setConfirmed(e.target.checked)}
                       />
                       <span>
-                        {t("我确认允许 NexTerm 在本次导入流程中读取本机 Termius 数据（先展示预览；选择导入前不会写入资产或凭据）")}
+                        {t("I confirm that NexTerm may read local Termius data during this import (a preview is shown first; no assets or credentials are written until you choose to import)")}
                       </span>
                     </label>
                     <span className="nx-hint mt-1.5 block">
-                      {t("需要从系统钥匙串读取解密密钥，目前仅支持 macOS；私钥与密码内容不会显示在预览中。")}
+                      {t("The decryption key must be read from the system keychain, which is currently supported on macOS only. Private key and password contents are not shown in the preview.")}
                     </span>
                   </div>
                 )}
@@ -720,10 +720,10 @@ export function SshImportDialog({ onClose }: { onClose: () => void }) {
             {(phase === "loading" || phase === "applying") && (
               <div className="nx-empty" role="status">
                 <div className="text-[12.5px] text-neutral-400">
-                  {phase === "loading" ? t("正在读取并生成预览…") : t("正在导入…")}
+                  {phase === "loading" ? t("Reading and generating preview…") : t("Importing…")}
                 </div>
                 <div className="nx-hint mt-1">
-                  {phase === "loading" ? t("仅生成预览，不会写入资产或凭据") : t("写入资产库与凭据库")}
+                  {phase === "loading" ? t("Generates a preview only; no assets or credentials are written") : t("Write to asset library and credential vault")}
                 </div>
               </div>
             )}
@@ -752,14 +752,14 @@ export function SshImportDialog({ onClose }: { onClose: () => void }) {
             {phase === "done" && applyResult !== null && (
               <div role="status">
                 <div className="mb-3 flex flex-wrap gap-1.5">
-                  <span className="nx-badge nx-badge-green">{t("新增主机 {assetsCreated}", { assetsCreated: applyResult.assetsCreated })}</span>
-                  <span className="nx-badge">{t("覆盖主机 {assetsUpdated}", { assetsUpdated: applyResult.assetsUpdated })}</span>
-                  <span className="nx-badge nx-badge-green">{t("新增密钥 {credentialsCreated}", { credentialsCreated: applyResult.credentialsCreated })}</span>
-                  <span className="nx-badge">{t("覆盖密钥 {credentialsUpdated}", { credentialsUpdated: applyResult.credentialsUpdated })}</span>
+                  <span className="nx-badge nx-badge-green">{t("Hosts added {assetsCreated}", { assetsCreated: applyResult.assetsCreated })}</span>
+                  <span className="nx-badge">{t("Hosts overwritten {assetsUpdated}", { assetsUpdated: applyResult.assetsUpdated })}</span>
+                  <span className="nx-badge nx-badge-green">{t("Keys added {credentialsCreated}", { credentialsCreated: applyResult.credentialsCreated })}</span>
+                  <span className="nx-badge">{t("Keys overwritten {credentialsUpdated}", { credentialsUpdated: applyResult.credentialsUpdated })}</span>
                   {(applyResult.groupsCreated ?? 0) > 0 && (
-                    <span className="nx-badge nx-badge-green">{t("新建分组 {groupsCreated}", { groupsCreated: applyResult.groupsCreated ?? 0 })}</span>
+                    <span className="nx-badge nx-badge-green">{t("Groups created {groupsCreated}", { groupsCreated: applyResult.groupsCreated ?? 0 })}</span>
                   )}
-                  <span className="nx-badge">{t("跳过 {skipped}", { skipped: applyResult.skipped })}</span>
+                  <span className="nx-badge">{t("Skipped {skipped}", { skipped: applyResult.skipped })}</span>
                 </div>
                 {applyResult.warnings.length > 0 && (
                   <div className="rounded-md border border-amber-500/25 bg-amber-500/10 px-3 py-2 text-[12px] text-amber-300">
@@ -776,7 +776,7 @@ export function SshImportDialog({ onClose }: { onClose: () => void }) {
                   </div>
                 )}
                 <div className="nx-hint mt-3">
-                  {t("可在资产树与凭据列表中查看导入结果。")}
+                  {t("You can see the import results in the asset tree and the credential list.")}
                 </div>
               </div>
             )}
@@ -784,29 +784,29 @@ export function SshImportDialog({ onClose }: { onClose: () => void }) {
           <div className="nx-modal-footer shrink-0 flex-wrap items-center">
             {phase === "preview" && (
               <button className="nx-btn nx-btn-ghost" onClick={backToForm}>
-                {t("返回")}
+                {t("Back")}
               </button>
             )}
             {phase === "preview" && selection !== null && (
               <span className="min-w-0 text-[11.5px] text-neutral-500" role="status">
-                {t("已选 {hosts} 台主机 · {keys} 个密钥", { hosts: selection.hosts, keys: selection.keys })}
+                {t("{hosts} hosts selected · {keys} keys", { hosts: selection.hosts, keys: selection.keys })}
                 {selection.overwrites > 0 && (
                   <span className="text-amber-300">
                     {" · "}
-                    {t("其中覆盖 {overwrites} 项", { overwrites: selection.overwrites })}
+                    {t("{overwrites} of them overwrite existing items", { overwrites: selection.overwrites })}
                   </span>
                 )}
               </span>
             )}
             {phase === "done" && (
               <button className="nx-btn nx-btn-ghost" onClick={importAnother}>
-                {t("继续导入")}
+                {t("Continue import")}
               </button>
             )}
             <div className="nx-spacer" />
             {phase !== "done" && phase !== "applying" && (
               <button className="nx-btn nx-btn-ghost" onClick={onClose}>
-                {t("取消")}
+                {t("Cancel")}
               </button>
             )}
             {phase === "form" && (
@@ -815,7 +815,7 @@ export function SshImportDialog({ onClose }: { onClose: () => void }) {
                 disabled={previewBlocked}
                 onClick={() => void runPreview()}
               >
-                {t("预览")}
+                {t("Preview")}
               </button>
             )}
             {phase === "preview" && (
@@ -824,12 +824,12 @@ export function SshImportDialog({ onClose }: { onClose: () => void }) {
                 disabled={!canApply}
                 onClick={runApplySelection}
               >
-                {t("导入选中项")}
+                {t("Import selected")}
               </button>
             )}
             {phase === "done" && (
               <button className="nx-btn nx-btn-primary" onClick={onClose}>
-                {t("完成")}
+                {t("Done")}
               </button>
             )}
           </div>
@@ -883,7 +883,7 @@ function PreviewBody({
           <div className="nx-empty-icon">
             <IconServer size={18} />
           </div>
-          <div className="text-[12.5px] text-neutral-400">{t("没有发现可导入的主机或密钥")}</div>
+          <div className="text-[12.5px] text-neutral-400">{t("No hosts or keys found to import")}</div>
         </div>
         <Diagnostics diagnostics={preview.diagnostics} />
       </div>
@@ -903,10 +903,10 @@ function PreviewBody({
     <div>
       <div className="mb-2 flex flex-wrap items-center gap-1.5 text-[11.5px] text-neutral-500">
         <span>
-          {t("{length} 台主机（{importableHosts} 台可新增）· {length2} 个密钥（{importableKeys} 个可新增）", { length: preview.hosts.length, importableHosts: counts.add, length2: preview.keys.length, importableKeys })}
+          {t("{length} hosts ({importableHosts} can be added) · {length2} keys ({importableKeys} can be added)", { length: preview.hosts.length, importableHosts: counts.add, length2: preview.keys.length, importableKeys })}
         </span>
         {preview.truncated && (
-          <span className="nx-badge nx-badge-amber">{t("数量超限已截断")}</span>
+          <span className="nx-badge nx-badge-amber">{t("Truncated: count limit exceeded")}</span>
         )}
       </div>
 
@@ -914,14 +914,14 @@ function PreviewBody({
 
       {preview.hosts.length > 0 && (
         <div className="mb-2 mt-3">
-          <div className="mb-1 text-[11.5px] font-medium tracking-wide text-neutral-400">{t("主机")}</div>
+          <div className="mb-1 text-[11.5px] font-medium tracking-wide text-neutral-400">{t("Host")}</div>
           <div className="relative mb-1.5">
             <IconSearch size={12} className="pointer-events-none absolute left-2 top-1/2 -translate-y-1/2 text-neutral-500" />
             <input
               type="search"
               className="nx-input nx-input-sm w-full pl-7"
-              aria-label={t("筛选主机")}
-              placeholder={t("筛选：名称、地址、用户、分组")}
+              aria-label={t("Filter hosts")}
+              placeholder={t("Filter: name, address, user, group")}
               value={query}
               onChange={(e) => {
                 setQuery(e.target.value);
@@ -930,7 +930,7 @@ function PreviewBody({
             />
           </div>
           <div className="flex flex-wrap items-center gap-1.5">
-            <div className="nx-segment max-w-full flex-wrap" role="group" aria-label={t("按状态筛选")}>
+            <div className="nx-segment max-w-full flex-wrap" role="group" aria-label={t("Filter by status")}>
               {(["all", ...HOST_BUCKETS] as HostFilter[])
                 .filter((id) => id === "all" || counts[id] > 0)
                 .map((id) => (
@@ -950,23 +950,23 @@ function PreviewBody({
             </div>
             <span className="nx-spacer" />
             <button type="button" className="nx-btn nx-btn-ghost nx-btn-sm" onClick={selectVisible}>
-              {filtered ? t("勾选筛选结果") : t("全选")}
+              {filtered ? t("Select filtered results") : t("Select all")}
             </button>
             <button type="button" className="nx-btn nx-btn-ghost nx-btn-sm" onClick={clearVisible}>
-              {filtered ? t("取消筛选结果") : t("全不选")}
+              {filtered ? t("Deselect filtered results") : t("Deselect all")}
             </button>
             {hasAliasConflict && (
               <button
                 type="button"
                 className="nx-btn nx-btn-ghost nx-btn-sm"
-                title={t("把列出的别名冲突全部设为覆盖同名资产")}
+                title={t("Set every listed alias conflict to overwrite the asset with the same name")}
                 onClick={() =>
                   onHostActions(
                     applyBulkAction(hostActions, "host", visibleHosts, "overwrite", (action) => action === "conflict-alias"),
                   )
                 }
               >
-                {t("冲突全部覆盖")}
+                {t("Overwrite all conflicts")}
               </button>
             )}
           </div>
@@ -982,17 +982,17 @@ function PreviewBody({
           />
         ))}
         {preview.hosts.length > 0 && visibleHosts.length === 0 && (
-          <div className="nx-hint px-1 py-2">{t("没有符合筛选条件的主机")}</div>
+          <div className="nx-hint px-1 py-2">{t("No hosts match the filter")}</div>
         )}
         {visibleHosts.length > shown && (
           <button type="button" className="nx-btn nx-btn-ghost nx-btn-sm self-start" onClick={() => setShown(shown + HOST_PAGE)}>
-            {t("显示其余 {count} 台主机", { count: visibleHosts.length - shown })}
+            {t("Show the other {count} hosts", { count: visibleHosts.length - shown })}
           </button>
         )}
       </div>
 
       {preview.keys.length > 0 && (
-        <div className="mb-1 text-[11.5px] font-medium tracking-wide text-neutral-400">{t("密钥")}</div>
+        <div className="mb-1 text-[11.5px] font-medium tracking-wide text-neutral-400">{t("Secret key")}</div>
       )}
       {/* Termius keys are always stored by content; the choice is about key files referenced by path. */}
       {preview.keys.some((key) => key.path !== "" && key.source !== "termius") && (
@@ -1005,14 +1005,14 @@ function PreviewBody({
               disabled={vaultLocked}
               onChange={(e) => onCopyKeys(e.target.checked)}
             />
-            <span className="min-w-0">{t("把密钥内容复制到凭据库，随同步带到其他设备")}</span>
+            <span className="min-w-0">{t("Copy the key content into the credential vault so it syncs to other devices")}</span>
           </label>
           <div className="nx-hint mt-1">
             {vaultLocked
-              ? t("凭据库已锁定：导入前需要先解锁，解锁后才能选择复制密钥；不复制时只保存密钥文件的路径。")
+              ? t("The credential vault is locked. Unlock it before importing to choose whether to copy keys; if you do not copy them, only the key file paths are saved.")
               : copyKeys
-                ? t("受口令保护的密钥需要在下方填写口令；无法复制的密钥仍按文件路径导入，结果中会逐个说明。")
-                : t("不勾选时只保存密钥文件的路径，密钥留在这台电脑上。")}
+                ? t("Keys protected by a passphrase need the passphrase below. Keys that cannot be copied are still imported by file path, and the results explain each one.")
+                : t("If unchecked, only the key file path is saved and the key stays on this computer.")}
           </div>
         </div>
       )}
@@ -1041,7 +1041,7 @@ function Diagnostics({ diagnostics }: { diagnostics: SshImportPreviewDto["diagno
     <details className="rounded-md border border-neutral-800/70 bg-neutral-950/40 px-3 py-2" open={diagnostics.length <= 4}>
       <summary className="cursor-pointer text-[11.5px] text-neutral-400">
         <IconAlert size={12} className="mr-1.5 inline-block align-[-2px] text-amber-300" />
-        {t("诊断")} {diagnostics.length}
+        {t("Diagnostics")} {diagnostics.length}
         <span className="ml-2 text-neutral-500">
           {groups
             .map((group) => `${DIAGNOSTIC_LABELS[group.code] ?? group.code}${group.items.length > 1 ? ` ×${group.items.length}` : ""}`)
@@ -1070,7 +1070,7 @@ function NotImportedList({ items }: { items: NotImportedItem[] }) {
   return (
     <details className="mt-3 rounded-md border border-neutral-800/70 bg-neutral-950/40 px-3 py-2" open={items.length <= 12}>
       <summary className="cursor-pointer text-[11.5px] text-neutral-400">
-        {t("未导入 {count} 项", { count: items.length })}
+        {t("{count} items not imported", { count: items.length })}
       </summary>
       <div className="mt-1.5 flex flex-col gap-1">
         {items.map((item) => (
@@ -1092,17 +1092,17 @@ function KeyResults({ results }: { results: SshImportKeyResultDto[] }) {
   if (results.length === 0) return null;
   return (
     <div className="mt-3 rounded-md border border-neutral-800/70 bg-neutral-950/40 px-3 py-2">
-      <div className="mb-1 text-[11.5px] text-neutral-400">{t("密钥入库结果")}</div>
+      <div className="mb-1 text-[11.5px] text-neutral-400">{t("Key import results")}</div>
       <div className="flex flex-col gap-1">
         {results.map((result) => (
           <div key={result.id} className="text-[11.5px] text-neutral-500">
             <IconKey size={11} className="mr-1 inline-block align-[-1px] text-purple-400" />
             <span className="break-all font-mono text-neutral-300">{result.name}</span>
             {result.outcome === "copied" ? (
-              <span className="ml-1.5 text-green-300">· {t("已复制到凭据库")}</span>
+              <span className="ml-1.5 text-green-300">· {t("Copied to the credential vault")}</span>
             ) : (
               <span className="ml-1.5 break-words text-amber-300">
-                · {t("未复制")}
+                · {t("Not copied")}
                 {result.reason ? `：${translateMessage(result.reason)}` : ""}
               </span>
             )}
@@ -1125,9 +1125,9 @@ function StrategySelect({
   label: string;
 }) {
   const labels: Record<SshImportItemAction, string> = {
-    skip: t("跳过"),
-    overwrite: t("覆盖同名项"),
-    import: t("仍然导入（保留两者）"),
+    skip: t("Skip"),
+    overwrite: t("Overwrite items with the same name"),
+    import: t("Import anyway (keep both)"),
   };
   return (
     <Select
@@ -1176,7 +1176,7 @@ function HostRow({
           <input
             type="checkbox"
             className="shrink-0"
-            aria-label={t("导入主机 {alias}", { alias: host.alias })}
+            aria-label={t("Import host {alias}", { alias: host.alias })}
             checked={action === "import"}
             onChange={(e) => onAction(e.target.checked ? "import" : "skip")}
           />
@@ -1189,18 +1189,18 @@ function HostRow({
         </span>
         <span className="flex min-w-0 flex-wrap items-center gap-1.5">
           {host.group && (
-            <span className="nx-badge max-w-full shrink truncate" title={t("导入到分组 {group}", { group: host.group })}>
+            <span className="nx-badge max-w-full shrink truncate" title={t("Imported into group {group}", { group: host.group })}>
               {host.group}
             </span>
           )}
           {host.proxyJump && (
             <span className="nx-badge max-w-full shrink truncate" title={`ProxyJump ${host.proxyJump}`}>
-              {t("跳板 {proxyJump}", { proxyJump: host.proxyJump })}
+              {t("Jump {proxyJump}", { proxyJump: host.proxyJump })}
             </span>
           )}
           {host.authMethod && (
             <span className="nx-badge shrink-0">
-              {host.authMethod === "key" ? t("密钥") : host.authMethod === "password" ? t("密码") : "ssh-agent"}
+              {host.authMethod === "key" ? t("Secret key") : host.authMethod === "password" ? t("Password") : "ssh-agent"}
             </span>
           )}
           <ActionBadge action={host.action} />
@@ -1209,7 +1209,7 @@ function HostRow({
               action={action}
               options={choices}
               onAction={onAction}
-              label={t("主机 {alias} 的冲突处理", { alias: host.alias })}
+              label={t("Conflict handling for host {alias}", { alias: host.alias })}
             />
           )}
         </span>
@@ -1244,7 +1244,7 @@ function KeyRow({
           <input
             type="checkbox"
             className="shrink-0"
-            aria-label={t("导入密钥 {name}", { name })}
+            aria-label={t("Import key {name}", { name })}
             checked={action === "import"}
             onChange={(e) => onAction(e.target.checked ? "import" : "skip")}
           />
@@ -1269,7 +1269,7 @@ function KeyRow({
             action={action}
             options={choices}
             onAction={onAction}
-            label={t("密钥 {name} 的冲突处理", { name })}
+            label={t("Resolve conflict for key {name}", { name })}
           />
         )}
       </div>
@@ -1277,8 +1277,8 @@ function KeyRow({
         <input
           type="password"
           className="nx-input nx-input-sm mt-1.5 w-full"
-          aria-label={t("密钥 {name} 的口令", { name })}
-          placeholder={t("私钥口令（留空则按文件路径导入）")}
+          aria-label={t("Passphrase for key {name}", { name })}
+          placeholder={t("Private key passphrase (leave empty to import by file path)")}
           autoComplete="off"
           value={passphrase}
           onChange={(e) => onPassphrase(e.target.value)}

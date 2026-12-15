@@ -2,10 +2,10 @@ package guard
 
 import (
 	"encoding/json"
-	"errors"
 	"fmt"
 
 	"github.com/Hello-CTF/NexTerm/internal/ids"
+	"github.com/Hello-CTF/NexTerm/internal/msg"
 )
 
 // Persisted records without the current marker (explicit permanence and a
@@ -15,7 +15,7 @@ import (
 // errMissingGeneration guards the write side: every current-format record
 // must carry a generation, so a record without one is never persisted as if it
 // were current.
-var errMissingGeneration = errors.New("AI 授权记录缺少代际标识，拒绝写入")
+var errMissingGeneration = msg.New("AI authorization record is missing a generation identifier; write refused")
 
 // DeviceGrantSet is the decoded persisted device grant map.
 type DeviceGrantSet struct {

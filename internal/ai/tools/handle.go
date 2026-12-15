@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"github.com/Hello-CTF/NexTerm/internal/ipc"
+	"github.com/Hello-CTF/NexTerm/internal/msg"
 	"github.com/Hello-CTF/NexTerm/internal/session"
 )
 
@@ -32,7 +33,7 @@ func (h TerminalHandle) String() string {
 func ParseTerminalHandle(value string) (TerminalHandle, error) {
 	parts := strings.Split(value, "/")
 	if len(parts) != 3 || parts[0] != "t" || parts[1] == "" || parts[2] == "" {
-		return TerminalHandle{}, invalid("终端句柄格式无效: %q", value)
+		return TerminalHandle{}, invalid(msg.T("Invalid terminal handle format: %q"), value)
 	}
 	return TerminalHandle{TabID: parts[1], SessionID: parts[2]}, nil
 }
@@ -55,7 +56,7 @@ func (r *Registry) resolveHandle(ctx context.Context, handle TerminalHandle) (st
 	terminal, ok := r.deps.Terminal.(TabSessionTerminal)
 	if !ok {
 		if r.deps.TabSession == nil {
-			return "", errors.New("终端服务不支持句柄解析")
+			return "", msg.New("The terminal service does not support handle resolution")
 		}
 		sessionID := r.deps.TabSession(handle.TabID)
 		if sessionID == "" {
@@ -102,11 +103,11 @@ func (r *Registry) terminalList(ctx context.Context, jobID string, scope Scope, 
 		args.Limit = terminalListDefaultLimit
 	}
 	if args.Limit < 1 || args.Limit > terminalListMaxLimit {
-		return Fail(invalid("limit 必须在 1-%d 之间", terminalListMaxLimit))
+		return Fail(invalid(msg.T("limit must be between 1 and %d"), terminalListMaxLimit))
 	}
 	listing, ok := r.deps.Terminal.(ListTabsTerminal)
 	if !ok {
-		return Fail(errors.New("该终端不支持列出标签页"))
+		return Fail(msg.New("This terminal does not support listing tabs"))
 	}
 	tabs, err := listing.ListTerminalTabs(ctx)
 	if err != nil {
@@ -148,12 +149,12 @@ func (r *Registry) terminalList(ctx context.Context, jobID string, scope Scope, 
 		next = page[len(page)-1].TabID
 	}
 	var output strings.Builder
-	fmt.Fprintf(&output, "共 %d 个终端标签页，本页 %d 个", total, len(page))
+	fmt.Fprintf(&output, msg.T("%d terminal tabs in total, %d on this page"), total, len(page))
 	if next != "" {
-		fmt.Fprintf(&output, "；下一页 cursor=%s", next)
+		fmt.Fprintf(&output, msg.T("; next page cursor=%s"), next)
 	}
 	if hidden > 0 {
-		fmt.Fprintf(&output, "\n另有 %d 个已退出标签页已隐藏，可用 include_exited=true 查看", hidden)
+		fmt.Fprintf(&output, msg.T("\n%d more exited tabs are hidden; use include_exited=true to view them"), hidden)
 	}
 	state := r.state(jobID)
 	outside := false
@@ -163,7 +164,7 @@ func (r *Registry) terminalList(ctx context.Context, jobID string, scope Scope, 
 		}
 	}
 	if outside {
-		output.WriteString("\n标记 outside_scope 的终端不在当前 AI 会话范围，无法读写；需用户在输入框用 @ 引用后才能读取。标记 read_only 的终端已被用户 @ 引用，只能用 read_screen/wait_for 读取")
+		output.WriteString(msg.T("\nTerminals marked outside_scope are outside the current AI session scope and cannot be read or written; the user must reference them with @ in the input box before they can be read. Terminals marked read_only were referenced by the user with @ and can only be read with read_screen/wait_for"))
 	}
 	for _, tab := range page {
 		line := "\n" + tab.Handle
@@ -230,10 +231,10 @@ func (r *Registry) operationResult(ctx context.Context, scope Scope, raw []byte)
 		return Fail(err)
 	}
 	if strings.TrimSpace(args.OperationID) == "" {
-		return Fail(invalid("operation_id 不能为空"))
+		return Fail(invalid("%s", msg.T("operation_id cannot be empty")))
 	}
 	if r.deps.DurableOutcomes == nil {
-		return Fail(errors.New("结果查询未配置"))
+		return Fail(msg.New("The result query is not configured"))
 	}
 	record, err := r.deps.DurableOutcomes.OutcomeResult(ctx, args.OperationID)
 	if err != nil {
@@ -241,26 +242,26 @@ func (r *Registry) operationResult(ctx context.Context, scope Scope, raw []byte)
 		if errors.As(err, &appErr) && appErr.Code == ipc.CodeNotFound {
 			// A missing record is not evidence that the operation never ran: it may predate recording, still be in
 			// progress, or have lost its record write.
-			return Fail(fmt.Errorf("操作 %s 没有执行记录：该操作未被记录或仍在执行中，这不代表它没有执行；请先检查实际状态（屏幕、文件、进程等）再决定是否重试", args.OperationID))
+			return Fail(msg.Errorf("Operation %s has no record: it was not recorded or is still running, which does not mean it never ran; check the actual state (screen, files, processes) before deciding whether to retry", args.OperationID))
 		}
 		return Fail(err)
 	}
 	var detail strings.Builder
-	fmt.Fprintf(&detail, "操作 %s：state=%s kind=%s", record.OperationID, record.State, record.Kind)
+	fmt.Fprintf(&detail, msg.T("Operation %s: state=%s kind=%s"), record.OperationID, record.State, record.Kind)
 	if record.FailureStage != "" {
-		fmt.Fprintf(&detail, "，失败阶段=%s", record.FailureStage)
+		fmt.Fprintf(&detail, msg.T(", failed stage=%s"), record.FailureStage)
 	}
 	if record.ResidualSessionID != "" {
-		fmt.Fprintf(&detail, "，残留会话 session_id=%s（未自动清理）", record.ResidualSessionID)
+		fmt.Fprintf(&detail, msg.T(", leftover session session_id=%s (not cleaned up automatically)"), record.ResidualSessionID)
 	}
 	if record.ResidualResource != "" {
-		fmt.Fprintf(&detail, "，残留资源=%s", record.ResidualResource)
+		fmt.Fprintf(&detail, msg.T(", leftover resource=%s"), record.ResidualResource)
 	}
 	if record.Error != "" {
-		fmt.Fprintf(&detail, "，错误=%s", record.Error)
+		fmt.Fprintf(&detail, msg.T(", error=%s"), record.Error)
 	}
 	if len(record.Result) > 0 && string(record.Result) != "{}" {
-		detail.WriteString("，结果=" + string(record.Result))
+		detail.WriteString(msg.T(", result=") + string(record.Result))
 	}
 	return OK(detail.String())
 }

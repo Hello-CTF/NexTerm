@@ -68,16 +68,16 @@ function paneSize(paneId: string, tree: SplitNode): { width: number; height: num
 }
 
 // splitRefusal explains why `paneId` cannot be split now (window too short, pane too small), or null.
-// `label` names the direction in the message ("向右", "向上", ...).
+// `label` names the direction in the message ("Right", "Up", ...).
 function splitRefusal(direction: "right" | "down", label: string, paneId: string, tree: SplitNode): string | null {
-  if (direction === "down" && !splitAllowedForHeight(windowHeight())) return t("窗口高度不足，无法{label}分屏", { label });
+  if (direction === "down" && !splitAllowedForHeight(windowHeight())) return t("Window height is too small to split {label}", { label });
   if (!splitFitsPane(direction, paneSize(paneId, tree))) {
-    return t("窗格太小，无法{label}分屏（每侧至少需要 {SPLIT_MIN_COLS} 列 × {SPLIT_MIN_ROWS} 行）", { label, SPLIT_MIN_COLS, SPLIT_MIN_ROWS });
+    return t("The pane is too small to split {label} (each side needs at least {SPLIT_MIN_COLS} columns × {SPLIT_MIN_ROWS} rows)", { label, SPLIT_MIN_COLS, SPLIT_MIN_ROWS });
   }
   return null;
 }
 
-const SPLIT_DEPTH_REFUSAL = t("分屏最多嵌套 {SPLIT_TREE_MAX_DEPTH} 层，已保持当前布局", { SPLIT_TREE_MAX_DEPTH });
+const SPLIT_DEPTH_REFUSAL = t("Split panes can be nested at most {SPLIT_TREE_MAX_DEPTH} levels deep; the current layout was kept", { SPLIT_TREE_MAX_DEPTH });
 
 // otherPaneFor picks where "open in the other pane" lands: the pane below the active one, else the
 // nearest pane in any direction, else none (the caller splits).
@@ -309,7 +309,7 @@ export function createWorkspaceSlice(set: UiSet, get: UiGet) {
       if (mode === "detach" && closePlan.blocked.length > 0) {
         get().pushToast(
           "error",
-          t("「{title}」有 {length} 个{blockedKinds}终端不支持转入后台；工作区已保留，未结束任何进程", { title: currentTarget.title, length: closePlan.blocked.length, blockedKinds: closePlan.blockedKinds }),
+          t("\"{title}\" has {length} {blockedKinds} terminals that cannot be moved to the background; the workspace was kept and no processes were ended", { title: currentTarget.title, length: closePlan.blocked.length, blockedKinds: closePlan.blockedKinds }),
         );
         return false;
       }
@@ -320,7 +320,7 @@ export function createWorkspaceSlice(set: UiSet, get: UiGet) {
       for (const tab of closePlan.runningAiTabs) {
         const cancelAndConfirm = aiTabRunControls.get(tab.id);
         if (!cancelAndConfirm) {
-          get().pushToast("error", t("未能确认是否已停止，标签页已保留，请稍后重试"));
+          get().pushToast("error", t("Could not confirm whether it has stopped. The tab was kept. Try again later."));
           return false;
         }
         if (!(await confirmAiRunCancellation(cancelAndConfirm))) return false;
@@ -337,7 +337,7 @@ export function createWorkspaceSlice(set: UiSet, get: UiGet) {
       if (outcome.dbFailed > 0) {
         get().pushToast(
           "error",
-          t("「{titleNow}」保持打开：{dbFailed}/{length} 个数据库断开失败：{dbError}", { titleNow, dbFailed: outcome.dbFailed, length: closePlan.dbConnIds.length, dbError: outcome.dbError }),
+          t("\"{titleNow}\" stays open: {dbFailed}/{length} databases failed to disconnect: {dbError}", { titleNow, dbFailed: outcome.dbFailed, length: closePlan.dbConnIds.length, dbError: outcome.dbError }),
         );
       }
 
@@ -375,7 +375,7 @@ export function createWorkspaceSlice(set: UiSet, get: UiGet) {
       if (hasNewContent) {
         get().pushToast(
           "info",
-          t("「{title}」保持打开：关闭期间新增了未保存内容或其它标签页，请处理后再次关闭", { title: target.title }),
+          t("\"{title}\" stays open: unsaved content or other tabs were added while closing; resolve them and close again", { title: target.title }),
         );
       }
 
@@ -436,7 +436,7 @@ export function createWorkspaceSlice(set: UiSet, get: UiGet) {
       const targetId = paneId ?? w.activePaneId;
       const tree = workspaceLayoutTree(w);
       if (!tree || !w.panes.some((pane) => pane.id === targetId)) return null;
-      const refusal = splitRefusal(direction, direction === "right" ? t("向右") : t("向下"), targetId, tree);
+      const refusal = splitRefusal(direction, direction === "right" ? t("Right") : t("Down"), targetId, tree);
       if (refusal) {
         get().pushToast("info", refusal);
         return null;
@@ -473,12 +473,12 @@ export function createWorkspaceSlice(set: UiSet, get: UiGet) {
         workspaceId !== undefined &&
         (!explicitWorkspace || !explicitWorkspaceMatchesTab(tab, explicitWorkspace))
       ) {
-        get().pushToast("info", t("该标签页不属于当前工作区，未执行操作"));
+        get().pushToast("info", t("This tab does not belong to the current workspace; no action was taken"));
         return;
       }
       const id = resolveWorkspaceId(tab, st, workspaceId);
       if (workspaceId !== undefined && id !== workspaceId) {
-        get().pushToast("info", t("该标签页不属于当前工作区，未执行操作"));
+        get().pushToast("info", t("This tab does not belong to the current workspace; no action was taken"));
         return;
       }
       const w = get().workspaces.find((x) => x.id === id);
@@ -490,7 +490,7 @@ export function createWorkspaceSlice(set: UiSet, get: UiGet) {
       }
       if (!splitAllowedForHeight(windowHeight())) {
         get().addTab(tab, w.activePaneId ?? w.panes[0]?.id);
-        get().pushToast("info", t("窗口高度不足，已在当前栏打开"));
+        get().pushToast("info", t("Window height is too small, opened in the current column"));
         return;
       }
       const tree = workspaceLayoutTree(w);
@@ -639,7 +639,7 @@ export function createWorkspaceSlice(set: UiSet, get: UiGet) {
       const tree = workspaceLayoutTree(w);
       if (!tree || !w.panes.some((pane) => pane.id === paneId)) return null;
       if (hit.pane.id === paneId && hit.pane.tabs.length < 2) {
-        get().pushToast("info", t("窗格中只有一个标签页，无需移到新窗格"));
+        get().pushToast("info", t("The pane has only one tab, so there is no need to move it to a new pane"));
         return null;
       }
       const split = edgeSplit(edge);

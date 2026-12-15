@@ -44,12 +44,12 @@ export function pasteUploadFiles(data: DataTransfer | null, { keepImagesWithText
       }
       if (entry?.isDirectory) {
         onlyImages = false;
-        skipped.push(t("文件夹「{value}」", { value: displayFileName(entry.name ?? "") }));
+        skipped.push(t("Folder \"{value}\"", { value: displayFileName(entry.name ?? "") }));
         continue;
       }
       const file = item.getAsFile();
       if (file) files.push(file);
-      else skipped.push(t("无法读取的项目"));
+      else skipped.push(t("Items that cannot be read"));
     }
   } else {
     for (const file of data.files ?? []) {
@@ -157,7 +157,7 @@ export function randomizedPasteFileName(name: string, token: string): string {
 
 // displayFileName renders an untrusted name for status messages without control or format characters.
 export function displayFileName(name: string): string {
-  return name.replace(UNSAFE_TEXT, "") || t("未命名");
+  return name.replace(UNSAFE_TEXT, "") || t("Untitled");
 }
 
 // clipboardHasPlainText reports whether a mixed clipboard has usable plain text:

@@ -51,11 +51,11 @@ function percentLabel(scale: number): string {
 }
 
 function scaleLabel(scale: ScaleMode): string {
-  return scale === "fit" ? t("适应窗口") : percentLabel(scale);
+  return scale === "fit" ? t("Fit to window") : percentLabel(scale);
 }
 
 function resolutionLabel(choice: ResolutionChoice): string {
-  return choice === "follow" ? t("跟随窗口") : `${choice.width} x ${choice.height}`;
+  return choice === "follow" ? t("Follow window") : `${choice.width} x ${choice.height}`;
 }
 
 function ToolButton({
@@ -111,7 +111,7 @@ function ComboPopover({ onPick, onClose }: { onPick: (combo: KeyCombo) => void; 
     <div
       ref={rootRef}
       role="dialog"
-      aria-label={t("发送组合键")}
+      aria-label={t("Send key combination")}
       className="nx-popover absolute top-full left-1/2 z-30 mt-1 w-[min(18rem,calc(100vw-1.5rem))] -translate-x-1/2 rounded-md border border-[var(--nx-border-strong)] bg-[var(--nx-bg-raised)] p-2 shadow-lg"
       onKeyDown={(event) => {
         if (event.key === "Escape") {
@@ -123,13 +123,13 @@ function ComboPopover({ onPick, onClose }: { onPick: (combo: KeyCombo) => void; 
       <input
         ref={inputRef}
         className="nx-input mb-2"
-        placeholder={t("搜索组合键")}
-        aria-label={t("搜索组合键")}
+        placeholder={t("Search key combinations")}
+        aria-label={t("Search key combinations")}
         value={query}
         onChange={(event) => setQuery(event.target.value)}
       />
       <div className="max-h-64 overflow-y-auto">
-        {combos.length === 0 && <div className="nx-hint px-1 py-2">{t("没有匹配的组合键")}</div>}
+        {combos.length === 0 && <div className="nx-hint px-1 py-2">{t("No matching key combinations")}</div>}
         {groups.map((group) => (
           <div key={group} role="group" aria-label={group}>
             <div className="px-1 pt-1 pb-0.5 text-[11px] text-[var(--nx-fg-soft)]">{group}</div>
@@ -175,11 +175,11 @@ export function RemoteToolbar(props: RemoteToolbarProps) {
   };
 
   const scaleItems = (): MenuItem[] => [
-    { kind: "item", label: t("适应窗口"), accel: scale === "fit" ? t("当前") : undefined, onSelect: () => props.onScale("fit") },
+    { kind: "item", label: t("Fit to window"), accel: scale === "fit" ? t("Current") : undefined, onSelect: () => props.onScale("fit") },
     ...FIXED_SCALES.map<MenuItem>((value) => ({
       kind: "item",
       label: percentLabel(value),
-      accel: scale === value ? t("当前") : undefined,
+      accel: scale === value ? t("Current") : undefined,
       // noVNC can only show the picture at its own size or fitted.
       disabled: protocol === "vnc" && value !== 1,
       onSelect: () => props.onScale(value),
@@ -187,35 +187,35 @@ export function RemoteToolbar(props: RemoteToolbarProps) {
   ];
 
   const clipboardItems = (): MenuItem[] => [
-    { kind: "item", label: t("发送本机剪贴板到远程"), disabled: !props.clipboardEnabled || props.viewOnly, onSelect: props.onSendClipboard },
-    { kind: "item", label: t("取回远程剪贴板到本机"), disabled: !props.clipboardEnabled, onSelect: props.onFetchClipboard },
-    ...(props.clipboardEnabled ? [] : [{ kind: "item" as const, label: t("此资产已关闭剪贴板"), disabled: true }]),
+    { kind: "item", label: t("Send local clipboard to remote"), disabled: !props.clipboardEnabled || props.viewOnly, onSelect: props.onSendClipboard },
+    { kind: "item", label: t("Fetch remote clipboard to local"), disabled: !props.clipboardEnabled, onSelect: props.onFetchClipboard },
+    ...(props.clipboardEnabled ? [] : [{ kind: "item" as const, label: t("The clipboard is turned off for this asset"), disabled: true }]),
   ];
 
   const resolutionItems = (): MenuItem[] => {
     if (protocol !== "rdp") {
-      const size = props.desktopSize && props.desktopSize.width > 0 ? t("当前 {width} x {height}。", { width: props.desktopSize.width, height: props.desktopSize.height }) : "";
+      const size = props.desktopSize && props.desktopSize.width > 0 ? t("Currently {width} x {height}.", { width: props.desktopSize.width, height: props.desktopSize.height }) : "";
       return [
-        { kind: "group", label: t("分辨率") },
-        { kind: "item", label: t("VNC 的分辨率由服务器决定"), hint: t("{size}客户端无法修改，请在服务器端调整。", { size }), disabled: true },
+        { kind: "group", label: t("Resolution") },
+        { kind: "item", label: t("VNC resolution is decided by the server"), hint: t("The {size} client cannot be changed; adjust it on the server.", { size }), disabled: true },
       ];
     }
     const current = props.resolution;
     const isPreset = current !== "follow" && RESOLUTION_PRESETS.some((p) => p.width === current.width && p.height === current.height);
     return [
-      { kind: "group", label: t("分辨率（仅本次连接）") },
-      { kind: "item", label: t("跟随窗口大小"), accel: current === "follow" ? t("当前") : undefined, onSelect: () => props.onResolution("follow") },
+      { kind: "group", label: t("Resolution (this connection only)") },
+      { kind: "item", label: t("Follow window size"), accel: current === "follow" ? t("Current") : undefined, onSelect: () => props.onResolution("follow") },
       ...RESOLUTION_PRESETS.map<MenuItem>((preset) => ({
         kind: "item",
         label: `${preset.width} x ${preset.height}`,
-        accel: current !== "follow" && current.width === preset.width && current.height === preset.height ? t("当前") : undefined,
+        accel: current !== "follow" && current.width === preset.width && current.height === preset.height ? t("Current") : undefined,
         onSelect: () => props.onResolution({ ...preset }),
       })),
       ...(props.onCustomResolution
-        ? [{ kind: "item" as const, label: t("自定义…"), accel: current !== "follow" && !isPreset ? t("当前") : undefined, onSelect: props.onCustomResolution }]
+        ? [{ kind: "item" as const, label: t("Custom…"), accel: current !== "follow" && !isPreset ? t("Current") : undefined, onSelect: props.onCustomResolution }]
         : []),
       { kind: "separator" },
-      { kind: "item", label: t("要长期使用某个分辨率，请在资产设置里修改"), disabled: true },
+      { kind: "item", label: t("To keep using a resolution, change it in the asset settings"), disabled: true },
     ];
   };
 
@@ -223,17 +223,17 @@ export function RemoteToolbar(props: RemoteToolbarProps) {
     const items: MenuItem[] = [];
     if (props.touch) {
       items.push(
-        { kind: "group", label: t("触控方式") },
-        { kind: "item", label: t("直接点按"), accel: props.touchMode === "direct" ? t("当前") : undefined, onSelect: () => props.onTouchMode("direct") },
-        { kind: "item", label: t("虚拟触控板"), accel: props.touchMode === "trackpad" ? t("当前") : undefined, onSelect: () => props.onTouchMode("trackpad") },
+        { kind: "group", label: t("Touch mode") },
+        { kind: "item", label: t("Tap directly"), accel: props.touchMode === "direct" ? t("Current") : undefined, onSelect: () => props.onTouchMode("direct") },
+        { kind: "item", label: t("Virtual trackpad"), accel: props.touchMode === "trackpad" ? t("Current") : undefined, onSelect: () => props.onTouchMode("trackpad") },
         { kind: "separator" },
       );
     }
     items.push(
-      { kind: "item", label: props.viewOnly ? t("退出只读模式") : t("只读模式"), hint: props.viewOnly ? t("当前不发送键盘和鼠标输入") : t("开启后不发送键盘和鼠标输入"), onSelect: () => props.onViewOnly(!props.viewOnly) },
-      { kind: "item", label: t("释放键盘"), accel: RELEASE_CHORD_LABEL, disabled: !props.captured, onSelect: props.onReleaseKeyboard },
+      { kind: "item", label: props.viewOnly ? t("Exit read-only mode") : t("Read-only mode"), hint: props.viewOnly ? t("Keyboard and mouse input is not being sent") : t("When on, keyboard and mouse input is not sent"), onSelect: () => props.onViewOnly(!props.viewOnly) },
+      { kind: "item", label: t("Release keyboard"), accel: RELEASE_CHORD_LABEL, disabled: !props.captured, onSelect: props.onReleaseKeyboard },
       { kind: "separator" },
-      { kind: "item", label: t("断开连接"), hint: t("断开后会话结束"), danger: true, onSelect: props.onDisconnect },
+      { kind: "item", label: t("Disconnect"), hint: t("The session ends after disconnecting"), danger: true, onSelect: props.onDisconnect },
     );
     return items;
   };
@@ -243,7 +243,7 @@ export function RemoteToolbar(props: RemoteToolbarProps) {
       <div
         className={`absolute top-1.5 left-1/2 z-20 -translate-x-1/2 transition-opacity duration-150 ${props.visible || pinned ? "opacity-100" : "pointer-events-none opacity-0"}`}
         role="toolbar"
-        aria-label={t("远程桌面工具栏")}
+        aria-label={t("Remote desktop toolbar")}
         data-testid="remote-toolbar"
         data-visible={props.visible || pinned ? "true" : "false"}
       >
@@ -252,52 +252,52 @@ export function RemoteToolbar(props: RemoteToolbarProps) {
             <ToolButton
               onClick={props.leftDock.toggle}
               pressed={props.leftDock.open}
-              title={props.leftDock.open ? t("收起左侧栏 ({value})", { value: sidebarKey }) : t("展开左侧栏 ({value})", { value: sidebarKey })}
-              label={props.leftDock.open ? t("收起左侧栏") : t("展开左侧栏")}
+              title={props.leftDock.open ? t("Collapse left sidebar ({value})", { value: sidebarKey }) : t("Expand left sidebar ({value})", { value: sidebarKey })}
+              label={props.leftDock.open ? t("Collapse left sidebar") : t("Expand left sidebar")}
             >
               <IconChevronLeft size={13} className={props.leftDock.open ? "" : "rotate-180"} />
             </ToolButton>
           )}
-          <ToolButton onClick={(event) => openMenu(event, scaleItems(), t("缩放"))} title={t("缩放：{value}", { value: scaleLabel(scale) })}>
-            {t("缩放")}
+          <ToolButton onClick={(event) => openMenu(event, scaleItems(), t("Zoom"))} title={t("Zoom: {value}", { value: scaleLabel(scale) })}>
+            {t("Zoom")}
             <IconChevronDown size={11} />
           </ToolButton>
-          <ToolButton onClick={() => setComboOpen((open) => !open)} pressed={comboOpen} title={t("发送组合键，如 Ctrl+Alt+Del")}>
-            {t("按键")}
+          <ToolButton onClick={() => setComboOpen((open) => !open)} pressed={comboOpen} title={t("Send a key combination, such as Ctrl+Alt+Del")}>
+            {t("Keys")}
             <IconChevronDown size={11} />
           </ToolButton>
           {MODIFIER_KEYS.map((key) => (
-            <ToolButton key={key} pressed={held.has(key)} onClick={() => props.onToggleHeld(key)} title={t("按住 {value}，再点一次释放", { value: MODIFIER_LABEL[key] })} disabled={props.viewOnly}>
+            <ToolButton key={key} pressed={held.has(key)} onClick={() => props.onToggleHeld(key)} title={t("Hold {value}, then click again to release", { value: MODIFIER_LABEL[key] })} disabled={props.viewOnly}>
               {MODIFIER_LABEL[key]}
             </ToolButton>
           ))}
           <ToolButton
-            onClick={(event) => openMenu(event, resolutionItems(), t("分辨率"))}
-            title={protocol === "rdp" ? t("分辨率：{value}（仅本次连接）", { value: resolutionLabel(props.resolution) }) : t("VNC 的分辨率由服务器决定")}
+            onClick={(event) => openMenu(event, resolutionItems(), t("Resolution"))}
+            title={protocol === "rdp" ? t("Resolution: {value} (this connection only)", { value: resolutionLabel(props.resolution) }) : t("VNC resolution is decided by the server")}
           >
-            {t("分辨率")}
+            {t("Resolution")}
             <IconChevronDown size={11} />
           </ToolButton>
-          <ToolButton onClick={(event) => openMenu(event, clipboardItems(), t("剪贴板"))} title={t("剪贴板")}>
-            {t("剪贴板")}
+          <ToolButton onClick={(event) => openMenu(event, clipboardItems(), t("Clipboard"))} title={t("Clipboard")}>
+            {t("Clipboard")}
             <IconChevronDown size={11} />
           </ToolButton>
           {props.canFullscreen && (
-            <ToolButton onClick={props.onFullscreen} pressed={props.fullscreen} title={props.fullscreen ? t("退出全屏") : t("全屏")} label={t("全屏")}>
+            <ToolButton onClick={props.onFullscreen} pressed={props.fullscreen} title={props.fullscreen ? t("Exit full screen") : t("Full screen")} label={t("Full screen")}>
               <IconMaximize size={13} />
             </ToolButton>
           )}
-          <ToolButton onClick={(event) => openMenu(event, moreItems())} title={t("更多")} label={t("更多")}>
+          <ToolButton onClick={(event) => openMenu(event, moreItems())} title={t("More")} label={t("More")}>
             <IconMore size={13} />
           </ToolButton>
-          <ToolButton onClick={props.onDisconnect} title={t("断开后会话结束")} label={t("断开连接")} danger>
+          <ToolButton onClick={props.onDisconnect} title={t("The session ends after disconnecting")} label={t("Disconnect")} danger>
             <IconClose size={13} />
           </ToolButton>
           {comboOpen && <ComboPopover onPick={props.onCombo} onClose={() => setComboOpen(false)} />}
         </div>
         <div className="sr-only" aria-live="polite">
-          {props.viewOnly ? t("只读模式") : ""}
-          {protocol === "rdp" ? t("分辨率 {value}", { value: resolutionLabel(props.resolution) }) : ""}
+          {props.viewOnly ? t("Read-only mode") : ""}
+          {protocol === "rdp" ? t("Resolution {value}", { value: resolutionLabel(props.resolution) }) : ""}
         </div>
       </div>
       <ContextMenu state={menu} onClose={() => setMenu(null)} />

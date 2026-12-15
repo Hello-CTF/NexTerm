@@ -27,7 +27,7 @@ const DEFAULT_PORT: Record<Kind, string> = { local: "13306", socks: "1080", remo
 const FIELD_IDLE_VALIDATION_MS = 500;
 
 function validateRequired(label: string, value: string): string | null {
-  if (!value.trim()) return tr("{label}不能为空", { label });
+  if (!value.trim()) return tr("{label} cannot be empty", { label });
   return null;
 }
 
@@ -38,7 +38,7 @@ function isValidPort(value: string): boolean {
 
 function validatePort(label: string, value: string): string | null {
   if (isValidPort(value)) return null;
-  return tr("{label}须为 1-65535 之间的整数", { label });
+  return tr("{label} must be an integer between 1 and 65535", { label });
 }
 
 function isLoopbackHost(host: string): boolean {
@@ -74,9 +74,9 @@ function ForwardPanelInner({ sessionId }: { sessionId?: string }) {
   const sessions = useSessionList();
   const visible = useForwardPanelVisible(sessionId);
   const localSession = sessions.find((s) => s.id === sessionId)?.kind === "local";
-  const localMachine = WEB ? tr("NexTerm 所在主机") : tr("本机");
-  const remoteTarget = WEB ? tr("NexTerm 所在主机") : tr("本地");
-  const remoteService = WEB ? tr("NexTerm 所在主机上的服务") : tr("本地服务");
+  const localMachine = WEB ? tr("The host running NexTerm") : tr("This computer");
+  const remoteTarget = WEB ? tr("The host running NexTerm") : tr("Local");
+  const remoteService = WEB ? tr("Services on the host running NexTerm") : tr("Local service");
   const [kind, setKind] = useState<Kind>("local");
   const [listenPort, setListenPort] = useState(DEFAULT_PORT.local);
   const [bindHost, setBindHost] = useState("127.0.0.1");
@@ -115,7 +115,7 @@ function ForwardPanelInner({ sessionId }: { sessionId?: string }) {
 
   const refresh = () => void qc.invalidateQueries({ queryKey: ["forwards"] });
 
-  const listenPortLabel = kind === "remote" ? tr("远端端口") : exposed ? tr("监听端口") : tr("本地端口");
+  const listenPortLabel = kind === "remote" ? tr("Remote port") : exposed ? tr("Listening port") : tr("Local port");
   const listenPortErrorId = useId();
   const bindHostErrorId = useId();
   const targetHostErrorId = useId();
@@ -171,7 +171,7 @@ function ForwardPanelInner({ sessionId }: { sessionId?: string }) {
     if (bindHostTimer.current !== null) window.clearTimeout(bindHostTimer.current);
     bindHostTimer.current = window.setTimeout(() => {
       bindHostTimer.current = null;
-      setBindHostError(validateRequired(tr("远端监听地址"), value));
+      setBindHostError(validateRequired(tr("Remote listen address"), value));
     }, FIELD_IDLE_VALIDATION_MS);
   };
   const onBindHostBlur = () => {
@@ -179,14 +179,14 @@ function ForwardPanelInner({ sessionId }: { sessionId?: string }) {
       window.clearTimeout(bindHostTimer.current);
       bindHostTimer.current = null;
     }
-    setBindHostError(validateRequired(tr("远端监听地址"), bindHostValueRef.current));
+    setBindHostError(validateRequired(tr("Remote listen address"), bindHostValueRef.current));
   };
   const onTargetHostChange = (value: string) => {
     setTargetHost(value);
     if (targetHostTimer.current !== null) window.clearTimeout(targetHostTimer.current);
     targetHostTimer.current = window.setTimeout(() => {
       targetHostTimer.current = null;
-      setTargetHostError(validateRequired(tr("目标主机"), value));
+      setTargetHostError(validateRequired(tr("Target host"), value));
     }, FIELD_IDLE_VALIDATION_MS);
   };
   const onTargetHostBlur = () => {
@@ -194,14 +194,14 @@ function ForwardPanelInner({ sessionId }: { sessionId?: string }) {
       window.clearTimeout(targetHostTimer.current);
       targetHostTimer.current = null;
     }
-    setTargetHostError(validateRequired(tr("目标主机"), targetHostValueRef.current));
+    setTargetHostError(validateRequired(tr("Target host"), targetHostValueRef.current));
   };
   const onTargetPortChange = (value: string) => {
     setTargetPort(value);
     if (targetPortTimer.current !== null) window.clearTimeout(targetPortTimer.current);
     targetPortTimer.current = window.setTimeout(() => {
       targetPortTimer.current = null;
-      setTargetPortError(validatePort(tr("目标端口"), value));
+      setTargetPortError(validatePort(tr("Target port"), value));
     }, FIELD_IDLE_VALIDATION_MS);
   };
   const onTargetPortBlur = () => {
@@ -209,7 +209,7 @@ function ForwardPanelInner({ sessionId }: { sessionId?: string }) {
       window.clearTimeout(targetPortTimer.current);
       targetPortTimer.current = null;
     }
-    setTargetPortError(validatePort(tr("目标端口"), targetPortValueRef.current));
+    setTargetPortError(validatePort(tr("Target port"), targetPortValueRef.current));
   };
 
   const switchKind = (k: Kind) => {
@@ -227,24 +227,24 @@ function ForwardPanelInner({ sessionId }: { sessionId?: string }) {
 
   const create = async () => {
     if (!sessionId) {
-      pushToast("info", tr("请先连接一台主机。端口转发须通过主机的 SSH 连接建立。"));
+      pushToast("info", tr("Connect a host first. Port forwarding is set up through the host's SSH connection."));
       return;
     }
     if (localSession) {
       pushToast(
         "info",
-        tr("当前是「当前设备」会话，本机即为目标主机，无需转发；如需访问内网其他主机，请先连接一台 SSH 资产"),
+        tr("This is a \"This device\" session; this computer is the target host, so no forwarding is needed. To reach other hosts on the internal network, connect an SSH asset first"),
       );
       return;
     }
     if (!env.data) {
-      pushToast("info", env.isError ? tr("转发环境检查失败，请重试") : tr("正在检查转发环境，请稍候"));
+      pushToast("info", env.isError ? tr("The forwarding environment check failed. Try again.") : tr("Checking forwarding environment. Please wait."));
       return;
     }
     const portInvalid = !isValidPort(listenPort);
-    const bindHostErr = kind === "remote" ? validateRequired(tr("远端监听地址"), bindHost) : null;
-    const hostErr = kind === "socks" ? null : validateRequired(tr("目标主机"), targetHost);
-    const tPortErr = kind === "socks" ? null : validatePort(tr("目标端口"), targetPort);
+    const bindHostErr = kind === "remote" ? validateRequired(tr("Remote listen address"), bindHost) : null;
+    const hostErr = kind === "socks" ? null : validateRequired(tr("Target host"), targetHost);
+    const tPortErr = kind === "socks" ? null : validatePort(tr("Target port"), targetPort);
     setListenPortInvalid(portInvalid);
     setBindHostError(bindHostErr);
     setTargetHostError(hostErr);
@@ -262,12 +262,12 @@ function ForwardPanelInner({ sessionId }: { sessionId?: string }) {
     try {
       if (kind === "socks") {
         await forwardApi.createSocks(sessionId, port);
-        pushToast("success", tr("SOCKS5 代理已就绪 → {listenHost}:{port}", { listenHost, port }));
+        pushToast("success", tr("SOCKS5 proxy ready -> {listenHost}:{port}", { listenHost, port }));
       } else if (kind === "remote") {
         await forwardApi.createRemote(sessionId, bindHost.trim(), port, targetHost.trim(), Number(targetPort.trim()));
         pushToast(
           "success",
-          tr("远程转发已就绪 → 远端 {trim}:{port} → {remoteTarget} {trim2}:{trim3}", { trim: bindHost.trim(), port, remoteTarget, trim2: targetHost.trim(), trim3: targetPort.trim() }),
+          tr("Remote forward ready → remote {trim}:{port} → {remoteTarget} {trim2}:{trim3}", { trim: bindHost.trim(), port, remoteTarget, trim2: targetHost.trim(), trim3: targetPort.trim() }),
         );
       } else {
         await forwardApi.create(
@@ -279,8 +279,8 @@ function ForwardPanelInner({ sessionId }: { sessionId?: string }) {
         pushToast(
           "success",
           exposed
-            ? tr("转发已就绪 → {listenHost}:{port}（对外可访问）", { listenHost, port })
-            : tr("转发已就绪 → {listenHost}:{port}（仅{localMachine}可访问）", { listenHost, port, localMachine }),
+            ? tr("Forward ready → {listenHost}:{port} (reachable externally)", { listenHost, port })
+            : tr("Forward ready → {listenHost}:{port} (only reachable from {localMachine})", { listenHost, port, localMachine }),
         );
       }
       refresh();
@@ -290,42 +290,42 @@ function ForwardPanelInner({ sessionId }: { sessionId?: string }) {
         const remote = kind === "remote";
         const ok = await ask(
           remote
-            ? tr("远端监听 {confirmedHost}:{port} 将对远端网络开放。\n\n任何能连到该端口的人都能访问{remoteService} {trim}:{trim2}，请确认目标服务有鉴权。", { confirmedHost, port, remoteService, trim: targetHost.trim(), trim2: targetPort.trim() })
-            : tr("监听 {confirmedHost}:{port} 将创建无认证的开放 SOCKS5 代理。\n\n任何能连到该端口的人都能经当前 SSH 会话访问远端网络。", { confirmedHost, port }),
-          { title: remote ? tr("确认远程转发风险") : tr("确认开放代理风险"), kind: "warning" },
+            ? tr("Remote listening on {confirmedHost}:{port} will be open to the remote network.\n\nAnyone who can reach this port can access {remoteService} {trim}:{trim2}. Make sure the target service requires authentication.", { confirmedHost, port, remoteService, trim: targetHost.trim(), trim2: targetPort.trim() })
+            : tr("Listening on {confirmedHost}:{port} will create an open SOCKS5 proxy without authentication.\n\nAnyone who can reach this port can access the remote network through the current SSH session.", { confirmedHost, port }),
+          { title: remote ? tr("Confirm remote forwarding risk") : tr("Confirm open proxy risk"), kind: "warning" },
         );
         if (ok) {
           try {
             if (remote) {
               await forwardApi.createRemote(sessionId, bindHost.trim(), port, targetHost.trim(), Number(targetPort.trim()), true);
-              pushToast("success", tr("远程转发已就绪 → 远端 {confirmedHost}:{port} → {remoteTarget} {trim}:{trim2}", { confirmedHost, port, remoteTarget, trim: targetHost.trim(), trim2: targetPort.trim() }));
+              pushToast("success", tr("Remote forward ready → remote {confirmedHost}:{port} → {remoteTarget} {trim}:{trim2}", { confirmedHost, port, remoteTarget, trim: targetHost.trim(), trim2: targetPort.trim() }));
             } else {
               await forwardApi.createSocks(sessionId, port, true);
-              pushToast("success", tr("SOCKS5 代理已就绪 → {confirmedHost}:{port}", { confirmedHost, port }));
+              pushToast("success", tr("SOCKS5 proxy ready -> {confirmedHost}:{port}", { confirmedHost, port }));
             }
             refresh();
           } catch (retryError) {
-            pushToast("error", tr("无法创建转发：{value}", { value: describeForwardError(retryError, port) }));
+            pushToast("error", tr("Cannot create forward: {value}", { value: describeForwardError(retryError, port) }));
           }
         }
         return;
       }
-      pushToast("error", tr("无法创建转发：{value}", { value: describeForwardError(e, port) }));
+      pushToast("error", tr("Cannot create forward: {value}", { value: describeForwardError(e, port) }));
     } finally {
       setBusy(false);
     }
   };
 
   const remove = async (forward: ForwardSpec, label: string) => {
-    if ((forward.status ?? "active") === "active" && !(await ask(tr("停止转发 {label}？\n\n已经建立的连接会被断开。", { label }), { kind: "warning" }))) return;
+    if ((forward.status ?? "active") === "active" && !(await ask(tr("Stop forward {label}?\n\nEstablished connections will be disconnected.", { label }), { kind: "warning" }))) return;
     setBusyForwardId(forward.id);
     try {
       await forwardApi.remove(forward.id);
       refresh();
-      pushToast("success", (forward.status ?? "active") === "active" ? tr("已停止") : tr("已移除转发记录"));
+      pushToast("success", (forward.status ?? "active") === "active" ? tr("Stopped") : tr("Forwarding record removed"));
     } catch (e) {
       refresh();
-      pushToast("error", tr("停止失败：{value}", { value: describeError(e) }));
+      pushToast("error", tr("Failed to stop: {value}", { value: describeError(e) }));
     } finally {
       setBusyForwardId(null);
     }
@@ -340,18 +340,18 @@ function ForwardPanelInner({ sessionId }: { sessionId?: string }) {
     const selected = exactSession ?? current ?? (candidates.length === 1 ? candidates[0] : undefined);
     if (!selected) {
       pushToast("info", candidates.length > 1
-        ? tr("同一资产有多个连接，请打开所属主机工作区后重试")
-        : tr("所属主机尚未连接，请先重新连接该 SSH 资产"));
+        ? tr("This asset has multiple connections; open its host workspace and try again")
+        : tr("The host it belongs to is not connected. Reconnect the SSH asset first"));
       return;
     }
     setBusyForwardId(forward.id);
     try {
       await forwardApi.retry(forward.id, selected.id);
       refresh();
-      pushToast("success", tr("转发已恢复"));
+      pushToast("success", tr("Forward restored"));
     } catch (e) {
       refresh();
-      pushToast("error", tr("重试失败：{value}", { value: describeError(e) }));
+      pushToast("error", tr("Retry failed: {value}", { value: describeError(e) }));
     } finally {
       setBusyForwardId(null);
     }
@@ -386,17 +386,17 @@ function ForwardPanelInner({ sessionId }: { sessionId?: string }) {
         {isSocks ? (
           <>
             <IconGlobe size={11} />
-            {tr("SOCKS5 代理")}
+            {tr("SOCKS5 proxy")}
           </>
         ) : isRemote ? (
           <>
             <IconDownload size={11} />
-            {tr("远程转发")}
+            {tr("Remote forwarding")}
           </>
         ) : (
           <>
             <IconPlug size={11} />
-            {tr("本地转发")}
+            {tr("Local forwarding")}
           </>
         )}
       </span>
@@ -405,7 +405,7 @@ function ForwardPanelInner({ sessionId }: { sessionId?: string }) {
 
   const statusText = (f: ForwardSpec) => (
     <span className={`shrink-0 ${f.status === "failed" ? "text-red-300" : f.status === "reconnecting" ? "text-amber-300" : "text-green-300"}`}>
-      {f.status === "failed" ? tr("失败") : f.status === "reconnecting" ? tr("重新连接中") : tr("运行中")}
+      {f.status === "failed" ? tr("Failed") : f.status === "reconnecting" ? tr("Reconnecting") : tr("Running")}
     </span>
   );
 
@@ -413,8 +413,8 @@ function ForwardPanelInner({ sessionId }: { sessionId?: string }) {
     const isSocks = f.kind === "socks";
     const isRemote = f.kind === "remote";
     const host = f.listenHost ?? listenHost;
-    const label = `${host || tr("未知")}:${f.listenPort}`;
-    const target = isSocks ? tr("由客户端指定") : `${isRemote ? `${remoteTarget} ` : ""}${f.targetHost}:${f.targetPort}`;
+    const label = `${host || tr("Unknown")}:${f.listenPort}`;
+    const target = isSocks ? tr("Set by the client") : `${isRemote ? `${remoteTarget} ` : ""}${f.targetHost}:${f.targetPort}`;
     const open = expandedCards.has(f.id);
     // Truncated text has no hover title on touch screens, so tapping the info block reveals it in full.
     const clip = open ? "break-all" : "truncate";
@@ -425,7 +425,7 @@ function ForwardPanelInner({ sessionId }: { sessionId?: string }) {
           role="button"
           tabIndex={0}
           aria-expanded={open}
-          aria-label={tr("{label} 详情", { label })}
+          aria-label={tr("{label} details", { label })}
           onClick={() => toggleCard(f.id)}
           onKeyDown={(e) => {
             if (e.target !== e.currentTarget) return;
@@ -438,7 +438,7 @@ function ForwardPanelInner({ sessionId }: { sessionId?: string }) {
           <div className="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-0.5">
             {typeBadge(f)}
             {f.temporary && (
-              <span className="nx-badge shrink-0" title={tr("会话关闭时自动移除，仅监听 127.0.0.1")}>{tr("临时")}</span>
+              <span className="nx-badge shrink-0" title={tr("Removed automatically when the session closes; listens on 127.0.0.1 only")}>{tr("Temporary")}</span>
             )}
             <span className={`nx-mono min-w-0 text-[12px] font-semibold text-neutral-100 ${clip}`} title={label}>{label}</span>
             <span className="text-[11px]">{statusText(f)}</span>
@@ -451,7 +451,7 @@ function ForwardPanelInner({ sessionId }: { sessionId?: string }) {
           {f.status && f.status !== "active" && (
             <button className="nx-btn nx-btn-ghost nx-btn-xs" disabled={busyForwardId === f.id} onClick={() => void retry(f)}>
               <IconRefresh size={11} />
-              {tr("重试")}
+              {tr("Retry")}
             </button>
           )}
           <button
@@ -460,7 +460,7 @@ function ForwardPanelInner({ sessionId }: { sessionId?: string }) {
             onClick={() => void remove(f, label)}
           >
             <IconTrash size={11} />
-            {f.status === "active" || !f.status ? tr("停止") : tr("移除")}
+            {f.status === "active" || !f.status ? tr("Stop") : tr("Remove")}
           </button>
         </div>
       </div>
@@ -471,55 +471,55 @@ function ForwardPanelInner({ sessionId }: { sessionId?: string }) {
     <div ref={paneRef} className="nx-pane">
       <div className="nx-toolbar">
         <IconNetwork size={14} className="text-neutral-500" />
-        <span className="nx-toolbar-title">{tr("端口转发")}</span>
+        <span className="nx-toolbar-title">{tr("Port forwarding")}</span>
         <span className="nx-hint hidden min-[560px]:inline">
           {forwards.data
-            ? tr("{localCount} 条本地转发 · {remoteCount} 条远程转发 · {socksCount} 条 SOCKS5 代理 · 每 5 秒自动刷新", { localCount, remoteCount, socksCount })
+            ? tr("{localCount} local forwards · {remoteCount} remote forwards · {socksCount} SOCKS5 proxies · refreshes every 5s", { localCount, remoteCount, socksCount })
             : forwardsFailed
-              ? tr("未能加载转发列表")
-              : tr("转发列表加载中")}
+              ? tr("Failed to load forward list")
+              : tr("Loading forwards")}
         </span>
         <div className="nx-spacer" />
         {sessionId && (
           <button
             className="nx-btn nx-btn-ghost nx-btn-sm"
             aria-pressed={!showAll}
-            title={showAll ? tr("当前显示全部会话的转发，单击仅查看当前会话") : tr("当前只显示当前会话的转发，单击可切换为全部")}
+            title={showAll ? tr("Showing forwards for all sessions; click to show the current session only") : tr("Showing forwards for the current session only; click to show all")}
             onClick={() => setShowAll((v) => !v)}
           >
-            {showAll ? tr("全部会话") : tr("仅当前会话")}
+            {showAll ? tr("All sessions") : tr("Current session only")}
           </button>
         )}
         <button className="nx-btn nx-btn-ghost nx-btn-sm" onClick={refresh}>
           <IconRefresh size={13} />
-          {tr("刷新")}
+          {tr("Refresh")}
         </button>
       </div>
 
       <div className="min-h-0 flex-1 overflow-auto">
         {forwardsRefreshFailed && (
           <div className="flex flex-wrap items-center gap-2 border-b border-neutral-800/60 px-3 py-2 text-[11px] text-amber-300" role="status">
-            <span>{tr("未能刷新转发列表：{value}；已保留上次成功结果。", { value: describeError(forwards.error) })}</span>
+            <span>{tr("Could not refresh the forwarding list: {value}. The last successful result is kept.", { value: describeError(forwards.error) })}</span>
             <button className="nx-btn nx-btn-ghost nx-btn-xs" onClick={() => void forwards.refetch()}>
               <IconRefresh size={12} />
-              {tr("重试")}
+              {tr("Retry")}
             </button>
           </div>
         )}
         {compact ? (
           <div>
             {forwards.isPending ? (
-              <div className="nx-table-empty">{tr("正在加载转发列表…")}</div>
+              <div className="nx-table-empty">{tr("Loading forward list…")}</div>
             ) : forwardsFailed ? (
               <div className="nx-table-empty">
-                <span className="text-red-300">{tr("未能加载转发列表：{value}", { value: describeError(forwards.error) })}</span>
+                <span className="text-red-300">{tr("Could not load the forwarding list: {value}", { value: describeError(forwards.error) })}</span>
                 <button className="nx-btn nx-btn-ghost nx-btn-sm ml-2" onClick={() => void forwards.refetch()}>
                   <IconRefresh size={12} />
-                  {tr("重试")}
+                  {tr("Retry")}
                 </button>
               </div>
             ) : list.length === 0 ? (
-              <div className="nx-table-empty">{scoped && all.length > 0 ? tr("当前会话暂无转发") : tr("暂无任何转发")}</div>
+              <div className="nx-table-empty">{scoped && all.length > 0 ? tr("This session has no forwards yet") : tr("No forwards yet")}</div>
             ) : (
               list.map(compactCard)
             )}
@@ -528,11 +528,11 @@ function ForwardPanelInner({ sessionId }: { sessionId?: string }) {
         <table className="nx-table">
           <thead>
             <tr>
-              <th style={{ width: 132 }}>{tr("类型")}</th>
-              <th style={{ width: 130 }}>{tr("监听地址")}</th>
-              <th>{tr("目标")}</th>
-              <th style={{ width: 150 }}>{tr("所属会话")}</th>
-              <th style={{ width: 110 }}>{tr("状态")}</th>
+              <th style={{ width: 132 }}>{tr("Type")}</th>
+              <th style={{ width: 130 }}>{tr("Listen address")}</th>
+              <th>{tr("Target")}</th>
+              <th style={{ width: 150 }}>{tr("Session")}</th>
+              <th style={{ width: 110 }}>{tr("Status")}</th>
               <th className="right-0 w-[150px] shadow-[inset_1px_0_0_var(--nx-border)]" />
             </tr>
           </thead>
@@ -540,26 +540,26 @@ function ForwardPanelInner({ sessionId }: { sessionId?: string }) {
             {forwards.isPending ? (
               <tr>
                 <td colSpan={6} className="nx-table-empty">
-                  {tr("正在加载转发列表…")}
+                  {tr("Loading forward list…")}
                 </td>
               </tr>
             ) : forwardsFailed ? (
               <tr>
                 <td colSpan={6} className="nx-table-empty">
-                  <span className="text-red-300">{tr("未能加载转发列表：{value}", { value: describeError(forwards.error) })}</span>
+                  <span className="text-red-300">{tr("Could not load the forwarding list: {value}", { value: describeError(forwards.error) })}</span>
                   <button
                     className="nx-btn nx-btn-ghost nx-btn-sm ml-2"
                     onClick={() => void forwards.refetch()}
                   >
                     <IconRefresh size={12} />
-                    {tr("重试")}
+                    {tr("Retry")}
                   </button>
                 </td>
               </tr>
             ) : list.length === 0 ? (
               <tr>
                 <td colSpan={6} className="nx-table-empty">
-                  {scoped && all.length > 0 ? tr("当前会话暂无转发") : tr("暂无任何转发")}
+                  {scoped && all.length > 0 ? tr("This session has no forwards yet") : tr("No forwards yet")}
                 </td>
               </tr>
             ) : (
@@ -567,7 +567,7 @@ function ForwardPanelInner({ sessionId }: { sessionId?: string }) {
               const isSocks = f.kind === "socks";
               const isRemote = f.kind === "remote";
               const host = f.listenHost ?? listenHost;
-              const label = `${host || tr("未知")}:${f.listenPort}`;
+              const label = `${host || tr("Unknown")}:${f.listenPort}`;
               return (
                 <tr key={f.id}>
                   <td>
@@ -575,29 +575,29 @@ function ForwardPanelInner({ sessionId }: { sessionId?: string }) {
                       {isSocks ? (
                         <>
                           <IconGlobe size={11} />
-                          {tr("SOCKS5 代理")}
+                          {tr("SOCKS5 proxy")}
                         </>
                       ) : isRemote ? (
                         <>
                           <IconDownload size={11} />
-                          {tr("远程转发")}
+                          {tr("Remote forwarding")}
                         </>
                       ) : (
                         <>
                           <IconPlug size={11} />
-                          {tr("本地转发")}
+                          {tr("Local forwarding")}
                         </>
                       )}
                     </span>
                     {f.temporary && (
-                      <span className="nx-badge ml-1" title={tr("会话关闭时自动移除，仅监听 127.0.0.1")}>{tr("临时")}</span>
+                      <span className="nx-badge ml-1" title={tr("Removed automatically when the session closes; listens on 127.0.0.1 only")}>{tr("Temporary")}</span>
                     )}
                   </td>
                   <td className="nx-mono font-semibold text-neutral-100">{label}</td>
                   <td className="nx-mono">
                     {isSocks ? (
                       <span className="text-neutral-500">
-                        {tr("由客户端指定（浏览器 / curl 里填")} <span className="nx-code">{label}</span>）
+                        {tr("Set by the client (in the browser / curl, enter")} <span className="nx-code">{label}</span>）
                       </span>
                     ) : (
                       <span>
@@ -613,7 +613,7 @@ function ForwardPanelInner({ sessionId }: { sessionId?: string }) {
                   </td>
                   <td>
                     <span className={f.status === "failed" ? "text-red-300" : f.status === "reconnecting" ? "text-amber-300" : "text-green-300"}>
-                      {f.status === "failed" ? tr("失败") : f.status === "reconnecting" ? tr("重新连接中") : tr("运行中")}
+                      {f.status === "failed" ? tr("Failed") : f.status === "reconnecting" ? tr("Reconnecting") : tr("Running")}
                     </span>
                     {f.error && <div className="max-w-56 break-words text-[11px] text-red-300" role="alert">{f.error}</div>}
                   </td>
@@ -622,7 +622,7 @@ function ForwardPanelInner({ sessionId }: { sessionId?: string }) {
                       {f.status && f.status !== "active" && (
                         <button className="nx-btn nx-btn-ghost nx-btn-xs" disabled={busyForwardId === f.id} onClick={() => void retry(f)}>
                           <IconRefresh size={11} />
-                          {tr("重试")}
+                          {tr("Retry")}
                         </button>
                       )}
                       <button
@@ -631,7 +631,7 @@ function ForwardPanelInner({ sessionId }: { sessionId?: string }) {
                         onClick={() => void remove(f, label)}
                       >
                         <IconTrash size={11} />
-                        {f.status === "active" || !f.status ? tr("停止") : tr("移除")}
+                        {f.status === "active" || !f.status ? tr("Stop") : tr("Remove")}
                       </button>
                     </div>
                   </td>
@@ -648,7 +648,7 @@ function ForwardPanelInner({ sessionId }: { sessionId?: string }) {
       {compact && (
         <div className="flex shrink-0 items-center border-t border-neutral-800/60 bg-neutral-950/40 px-2.5 py-1">
           <button className="nx-btn nx-btn-ghost nx-btn-sm" aria-expanded={formOpen} onClick={() => setFormOpen((v) => !v)}>
-            {formOpen ? tr("收起") : tr("+ 新建转发")}
+            {formOpen ? tr("Collapse") : tr("+ New forward")}
           </button>
         </div>
       )}
@@ -658,24 +658,24 @@ function ForwardPanelInner({ sessionId }: { sessionId?: string }) {
       >
         {env.isPending && (
           <div className="mb-2 text-[11px] text-neutral-500" role="status">
-            {tr("正在检查转发环境…")}
+            {tr("Checking forwarding environment…")}
           </div>
         )}
         {envFailed && (
           <div className="mb-2 flex flex-wrap items-center gap-2 text-[11px] text-red-300" role="alert">
-            <span>{tr("未能检查转发环境：{value}", { value: describeError(env.error) })}</span>
+            <span>{tr("Could not check the forwarding environment: {value}", { value: describeError(env.error) })}</span>
             <button className="nx-btn nx-btn-ghost nx-btn-xs" onClick={() => void env.refetch()}>
               <IconRefresh size={12} />
-              {tr("重试")}
+              {tr("Retry")}
             </button>
           </div>
         )}
         {envRefreshFailed && (
           <div className="mb-2 flex flex-wrap items-center gap-2 text-[11px] text-amber-300" role="status">
-            <span>{tr("未能刷新转发环境：{value}；已保留上次成功结果。", { value: describeError(env.error) })}</span>
+            <span>{tr("Could not refresh the forwarding environment: {value}. The last successful result is kept.", { value: describeError(env.error) })}</span>
             <button className="nx-btn nx-btn-ghost nx-btn-xs" onClick={() => void env.refetch()}>
               <IconRefresh size={12} />
-              {tr("重试")}
+              {tr("Retry")}
             </button>
           </div>
         )}
@@ -685,32 +685,32 @@ function ForwardPanelInner({ sessionId }: { sessionId?: string }) {
             onClick={() => switchKind("local")}
           >
             <IconPlug size={13} />
-            {tr("本地转发")}
+            {tr("Local forwarding")}
           </button>
           <button
             className={`nx-btn nx-btn-sm ${kind === "remote" ? "nx-btn-primary" : "nx-btn-ghost"}`}
             onClick={() => switchKind("remote")}
           >
             <IconDownload size={13} />
-            {tr("远程转发")}
+            {tr("Remote forwarding")}
           </button>
           <button
             className={`nx-btn nx-btn-sm ${kind === "socks" ? "nx-btn-primary" : "nx-btn-ghost"}`}
             onClick={() => switchKind("socks")}
           >
             <IconGlobe size={13} />
-            {tr("SOCKS5 代理")}
+            {tr("SOCKS5 proxy")}
           </button>
           <span className={compact ? "col-span-3 text-[11px] text-neutral-500" : "ml-1 text-[11px] text-neutral-500"}>
             {kind === "local"
               ? exposed
-                ? tr("把远端某个固定端口映射到服务端（适用于连接 MySQL / Redis）")
-                : tr("把远端某个固定端口映射到{localMachine}（适用于连接 MySQL / Redis）", { localMachine })
+                ? tr("Map a fixed remote port to the server (for connecting to MySQL / Redis)")
+                : tr("Map a fixed remote port to {localMachine} (for connecting to MySQL / Redis)", { localMachine })
               : kind === "remote"
-                ? tr("在远端主机上监听一个端口，把连入的流量转回{remoteTarget}（让远端访问{value}）", { remoteTarget, value: WEB ? remoteService : tr("本机服务") })
+                ? tr("Listen on a port on the remote host and forward incoming traffic back to {remoteTarget} (lets the remote side reach {value})", { remoteTarget, value: WEB ? remoteService : tr("Local service") })
                 : exposed
-                  ? tr("在服务端开一个 SOCKS5 代理，目标由客户端在连接时指定（适用于浏览器、curl、proxychains）")
-                  : tr("在{localMachine}开一个 SOCKS5 代理，目标由客户端在连接时指定（适用于浏览器、curl、proxychains）", { localMachine })}
+                  ? tr("Open a SOCKS5 proxy on the server; the client specifies the target when connecting (works with browsers, curl and proxychains)")
+                  : tr("Open a SOCKS5 proxy on {localMachine}; the client specifies the target when connecting (works with browsers, curl and proxychains)", { localMachine })}
           </span>
         </div>
 
@@ -719,7 +719,7 @@ function ForwardPanelInner({ sessionId }: { sessionId?: string }) {
             <>
               <div className={compact ? "order-none col-span-2 flex min-w-0 flex-col gap-1" : "contents"}>
               <label className="text-[11.5px] text-neutral-400" htmlFor={bindHostId}>
-                {tr("远端监听")}
+                {tr("Remote listen")}
               </label>
               <div className={compact ? "min-w-0" : "w-[150px] shrink-0"}>
                 <input
@@ -730,7 +730,7 @@ function ForwardPanelInner({ sessionId }: { sessionId?: string }) {
                   onChange={(e) => onBindHostChange(e.target.value)}
                   onBlur={onBindHostBlur}
                   placeholder="127.0.0.1"
-                  aria-label={tr("远端监听地址")}
+                  aria-label={tr("Remote listen address")}
                   autoComplete="off"
                   aria-invalid={bindHostError ? true : undefined}
                   aria-describedby={bindHostError ? bindHostErrorId : undefined}
@@ -765,7 +765,7 @@ function ForwardPanelInner({ sessionId }: { sessionId?: string }) {
             />
             {listenPortInvalid && (
               <p id={listenPortErrorId} role="alert" className="mt-1 break-words text-[11px] text-red-400">
-                {tr("{listenPortLabel}须为 1-65535 之间的整数", { listenPortLabel })}
+                {tr("{listenPortLabel} must be an integer between 1 and 65535", { listenPortLabel })}
               </p>
             )}
           </div>
@@ -774,7 +774,7 @@ function ForwardPanelInner({ sessionId }: { sessionId?: string }) {
             <>
               <span className={compact ? "hidden" : "text-neutral-600"}>→</span>
               <div className={compact ? "order-3 col-span-2 flex min-w-0 flex-col gap-1" : "contents"}>
-              {compact && <span className="text-[11.5px] text-neutral-400" aria-hidden="true">{tr("目标主机")}</span>}
+              {compact && <span className="text-[11.5px] text-neutral-400" aria-hidden="true">{tr("Target host")}</span>}
               <div className={compact ? "min-w-0" : "min-w-[200px] flex-1"}>
                 <input
                   ref={targetHostRef}
@@ -785,11 +785,11 @@ function ForwardPanelInner({ sessionId }: { sessionId?: string }) {
                   placeholder={
                     kind === "remote"
                       ? WEB
-                        ? tr("服务主机（在 NexTerm 所在主机解析，如 127.0.0.1）")
-                        : tr("本地服务主机（在本机解析，如 127.0.0.1）")
-                      : tr("目标主机（在远端主机上解析，如 172.17.0.5 / db.internal）")
+                        ? tr("Service host (resolved on the machine running NexTerm, e.g. 127.0.0.1)")
+                        : tr("Local service host (resolved on this device, e.g. 127.0.0.1)")
+                      : tr("Target host (resolved on the remote host, e.g. 172.17.0.5 / db.internal)")
                   }
-                  aria-label={tr("目标主机")}
+                  aria-label={tr("Target host")}
                   autoComplete="off"
                   aria-invalid={targetHostError ? true : undefined}
                   aria-describedby={targetHostError ? targetHostErrorId : undefined}
@@ -803,7 +803,7 @@ function ForwardPanelInner({ sessionId }: { sessionId?: string }) {
               </div>
               <span className={compact ? "hidden" : "text-neutral-600"}>:</span>
               <div className={compact ? "order-2 flex min-w-0 flex-col gap-1" : "contents"}>
-              {compact && <span className="text-[11.5px] text-neutral-400" aria-hidden="true">{tr("目标端口")}</span>}
+              {compact && <span className="text-[11.5px] text-neutral-400" aria-hidden="true">{tr("Target port")}</span>}
               <div className={compact ? "min-w-0" : "w-[92px] shrink-0"}>
                 <input
                   ref={targetPortRef}
@@ -812,7 +812,7 @@ function ForwardPanelInner({ sessionId }: { sessionId?: string }) {
                   onChange={(e) => onTargetPortChange(e.target.value)}
                   onBlur={onTargetPortBlur}
                   placeholder="3306"
-                  aria-label={tr("目标端口")}
+                  aria-label={tr("Target port")}
                   autoComplete="off"
                   inputMode="numeric"
                   aria-invalid={targetPortError ? true : undefined}
@@ -834,42 +834,42 @@ function ForwardPanelInner({ sessionId }: { sessionId?: string }) {
           <button
             className={`nx-btn nx-btn-primary nx-btn-sm ${compact ? "order-4 col-span-2 w-full justify-center" : ""}`}
             disabled={busy || !sessionId || localSession || !env.data}
-            title={!env.data ? tr("等待转发环境检查成功") : undefined}
+            title={!env.data ? tr("Waiting for the forwarding environment check to succeed") : undefined}
             onClick={() => void create()}
           >
             {busy ? <IconRefresh size={13} className="animate-spin" /> : null}
-            {tr("创建")}
+            {tr("Create")}
           </button>
         </div>
 
         <div className="nx-hint mt-2">
           {localSession ? (
-            tr("「当前设备」不能作为转发出口，请先连接一台 SSH 资产再新建转发。")
+            tr("\"This device\" cannot be used as a forwarding exit. Connect an SSH asset first, then create the forward.")
           ) : sessionId && !env.data ? (
-            tr("转发环境检查成功后才会显示监听地址并允许创建。")
+            tr("The listen address is shown and creation is allowed only after the forwarding environment check succeeds.")
           ) : sessionId ? (
             kind === "remote" ? (
               <>
-                {tr("经当前会话（{value}）的 SSH 连接转发；远端监听地址为{value2}", { value: sessionName(sessionId), value2: " " })}
+                {tr("Forwarded through the SSH connection of the current session ({value}); the remote listen address is {value2}", { value: sessionName(sessionId), value2: " " })}
                 <span className="nx-code">
                   {bindHost}:{listenPort}
-                </span>{tr("{value}（绑定在远端主机上{value2}）。重新连接后会自动尝试恢复。", { value: " ", value2: isLoopbackHost(bindHost) ? tr("，只有远端本机能连") : tr("，对远端网络开放，创建前会确认风险") })}
+                </span>{tr("{value} (bound on the remote host{value2}). It will be restored automatically after reconnecting.", { value: " ", value2: isLoopbackHost(bindHost) ? tr(", and only the remote machine itself can connect") : tr(", and open to the remote network; the risk is confirmed before creating") })}
               </>
             ) : (
             <>
-              {tr("经当前会话（{value}）的 SSH 连接转发；监听地址为{value2}", { value: sessionName(sessionId), value2: " " })}
+              {tr("Forwarded through the SSH connection of the current session ({value}); the listen address is {value2}", { value: sessionName(sessionId), value2: " " })}
               <span className="nx-code">
                 {listenHost}:{listenPort}
               </span>
-              {tr("{value}会话断开后转发自动停止。", { value: !exposed
-                ? tr("，只有{localMachine}能连。", { localMachine })
+              {tr("{value}Forwarding stops automatically when the session disconnects.", { value: !exposed
+                ? tr(", and only {localMachine} can connect.", { localMachine })
                 : kind === "socks"
-                  ? tr("，对外开放，创建前会确认风险。")
-                  : tr("。任何能连到该端口的人都能访问目标服务，请确认目标服务有鉴权。") })}
+                  ? tr(", and open to the outside; the risk is confirmed before creating.")
+                  : tr(". Anyone who can reach this port can access the target service, so make sure the target service requires authentication.") })}
             </>
             )
           ) : (
-            tr("当前没有可用的 SSH 会话，请先连接一台主机，再新建转发。")
+            tr("No SSH session is available. Connect a host first, then create a forward.")
           )}
         </div>
       </div>

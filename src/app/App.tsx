@@ -40,7 +40,7 @@ export {
 export default function App() {
   return (
     <>
-      <ErrorBoundary title={tr("应用界面发生错误")}>
+      <ErrorBoundary title={tr("An app interface error occurred")}>
         <AppShell />
       </ErrorBoundary>
       <AppLockLayer />

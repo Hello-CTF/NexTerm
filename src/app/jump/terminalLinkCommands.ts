@@ -14,7 +14,7 @@ export function terminalLinkCommands(source: TerminalLinkSource, bindingHint?: s
   const commands: JumpCommand[] = [
     {
       id: "terminal-links-panel",
-      label: t("终端链接面板"),
+      label: t("Terminal links panel"),
       hint: bindingHint,
       icon: IconTerminal,
       run: () => source.openPanel(),
@@ -27,7 +27,7 @@ export function terminalLinkCommands(source: TerminalLinkSource, bindingHint?: s
       id: `terminal-link-${index}`,
       label: displayTerminalLink(link.url),
       hint: context || undefined,
-      section: t("当前终端链接"),
+      section: t("Current terminal links"),
       ephemeral: true,
       icon: IconTerminal,
       run: () => source.open(link.url),

@@ -6,16 +6,16 @@ const WINDOWS_RESERVED_NAME = /^(?:CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9])(?:\..*)?$/
 // validateEntryName checks a single path component for the target: a POSIX name may hold a backslash, while a
 // Windows name also rejects reserved device names, a trailing dot or space and the characters <>:"|?*.
 export function validateEntryName(name: string, pathStyle: PathStyle = "unknown"): string | null {
-  if (!name.trim()) return t("名称不能为空");
-  if (name !== name.trim()) return t("名称首尾不能是空白字符");
+  if (!name.trim()) return t("Name cannot be empty");
+  if (name !== name.trim()) return t("Name cannot start or end with whitespace");
   if (name.includes("/") || (pathStyle !== "posix" && name.includes("\\")))
-    return t("名称不能包含路径分隔符（重命名不能用来移动文件/目录）");
-  if (name === "." || name === "..") return t("名称不能是 . 或 ..");
-  if (name.includes("\0")) return t("名称不能包含 NUL 字符");
+    return t("Name cannot contain path separators (rename cannot be used to move files or directories)");
+  if (name === "." || name === "..") return t("Name cannot be . or ..");
+  if (name.includes("\0")) return t("Name cannot contain NUL characters");
   if (pathStyle === "windows") {
-    if (/[<>:"|?*\x01-\x1f]/.test(name)) return t('Windows 名称不能包含 < > : " | ? * 或控制字符');
-    if (/[. ]$/.test(name)) return t("Windows 名称不能以点或空格结尾");
-    if (WINDOWS_RESERVED_NAME.test(name)) return t("「{name}」是 Windows 保留的设备名，不能用作文件名", { name });
+    if (/[<>:"|?*\x01-\x1f]/.test(name)) return t("Windows names cannot contain < > : \" | ? * or control characters");
+    if (/[. ]$/.test(name)) return t("Windows names cannot end with a dot or space");
+    if (WINDOWS_RESERVED_NAME.test(name)) return t("\"{name}\" is a reserved Windows device name and cannot be used as a file name", { name });
   }
   return null;
 }
@@ -24,11 +24,11 @@ export type ParsedMode = { ok: true; mode: number } | { ok: false; reason: strin
 
 export function parseOctalMode(input: string): ParsedMode {
   const text = input.trim();
-  if (!text) return { ok: false, reason: t("权限不能为空") };
+  if (!text) return { ok: false, reason: t("Permissions cannot be empty") };
   if (!/^[0-7]{1,4}$/.test(text))
-    return { ok: false, reason: t("权限只能是 0-7 的八进制数字（最多 4 位）") };
+    return { ok: false, reason: t("Permissions must be octal digits 0-7 (up to 4 digits)") };
   const mode = parseInt(text, 8);
-  if (mode > 0o777) return { ok: false, reason: t("权限超出范围（最大为八进制 777）") };
+  if (mode > 0o777) return { ok: false, reason: t("Permissions out of range (maximum is octal 777)") };
   return { ok: true, mode };
 }
 
@@ -51,8 +51,8 @@ export function losesOwnerAccess(current: number, next: number): boolean {
 }
 
 export const CHECKSUM_ALGOS: { key: string; label: string; hint: string }[] = [
-  { key: "sha256", label: "SHA-256", hint: t("默认；更长、更安全") },
-  { key: "md5", label: "MD5", hint: t("仅用于匹配旧系统的校验值") },
+  { key: "sha256", label: "SHA-256", hint: t("Default; longer and safer") },
+  { key: "md5", label: "MD5", hint: t("Used only to match checksums of legacy systems") },
 ];
 
 export const DEFAULT_CHECKSUM_ALGO = "sha256";

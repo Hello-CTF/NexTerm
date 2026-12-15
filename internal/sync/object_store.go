@@ -11,6 +11,7 @@ import (
 	"strings"
 
 	"github.com/Hello-CTF/NexTerm/internal/ipc"
+	"github.com/Hello-CTF/NexTerm/internal/msg"
 	"github.com/Hello-CTF/NexTerm/internal/store"
 	"github.com/Hello-CTF/NexTerm/internal/store/query"
 	"gorm.io/gorm"
@@ -91,7 +92,7 @@ func (o *objectStore) currentHead(ctx context.Context, userID string) (string, e
 		return genesisHead(userID), nil
 	}
 	if err != nil {
-		return "", ipc.WrapError(ipc.CodeDB, "数据库错误: "+err.Error(), err)
+		return "", ipc.WrapError(ipc.CodeDB, msg.T("Database error: ")+err.Error(), err)
 	}
 	return row.HeadHash, nil
 }
@@ -104,7 +105,7 @@ func (o *objectStore) maxSeq(ctx context.Context, userID string) (int64, error) 
 		UnderlyingDB().
 		Select("COALESCE(MAX(seq), 0)").
 		Scan(&maxSeq).Error; err != nil {
-		return 0, ipc.WrapError(ipc.CodeDB, "数据库错误: "+err.Error(), err)
+		return 0, ipc.WrapError(ipc.CodeDB, msg.T("Database error: ")+err.Error(), err)
 	}
 	return maxSeq, nil
 }
@@ -121,13 +122,13 @@ func (o *objectStore) push(ctx context.Context, userID, knownHead string, object
 		return 0, 0, current, 0, err
 	}
 	if len(objects) > maxPushObjects {
-		return 0, 0, "", 0, ipc.NewError(ipc.CodeBadParam, fmt.Sprintf("单批推送对象数超过 %d", maxPushObjects))
+		return 0, 0, "", 0, ipc.NewError(ipc.CodeBadParam, msg.Sprintf("A single push contains more than %d objects", maxPushObjects))
 	}
 	err := o.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		headModel := o.q.UserSyncHead
 		if err := tx.Clauses(clause.OnConflict{Columns: []clause.Column{{Name: "user_id"}}, DoNothing: true}).
 			Create(&store.UserSyncHead{UserID: userID, HeadHash: genesisHead(userID)}).Error; err != nil {
-			return ipc.WrapError(ipc.CodeDB, "数据库错误: "+err.Error(), err)
+			return ipc.WrapError(ipc.CodeDB, msg.T("Database error: ")+err.Error(), err)
 		}
 		// Serialize sequence allocation on the per-user head row. Without a row
 		// lock, concurrent transactions can observe the same MAX(seq) and
@@ -135,7 +136,7 @@ func (o *objectStore) push(ctx context.Context, userID, knownHead string, object
 		q := store.QueryOn(o.db, tx, headModel.WithContext(ctx)).Clauses(clause.Locking{Strength: "UPDATE"}).Where(headModel.UserID.Eq(userID))
 		row, err := q.First()
 		if err != nil {
-			return ipc.WrapError(ipc.CodeDB, "数据库错误: "+err.Error(), err)
+			return ipc.WrapError(ipc.CodeDB, msg.T("Database error: ")+err.Error(), err)
 		}
 		current := row.HeadHash
 		if current != knownHead {
@@ -147,19 +148,19 @@ func (o *objectStore) push(ctx context.Context, userID, knownHead string, object
 			UnderlyingDB().
 			Select("COALESCE(MAX(seq), 0)").
 			Scan(&maxSeq).Error; err != nil {
-			return ipc.WrapError(ipc.CodeDB, "数据库错误: "+err.Error(), err)
+			return ipc.WrapError(ipc.CodeDB, msg.T("Database error: ")+err.Error(), err)
 		}
 		entries := make([]appliedEntry, 0, len(objects))
 		seen := make(map[string]bool, len(objects))
 		for _, object := range objects {
 			if !validObjectID(object.ID) {
-				return ipc.NewError(ipc.CodeBadParam, "同步对象 ID 不合法")
+				return ipc.NewError(ipc.CodeBadParam, msg.T("The sync object ID is invalid"))
 			}
 			if len(object.Blob) == 0 || len(object.Blob) > maxSyncObjectBytes {
-				return ipc.NewError(ipc.CodeBadParam, "同步对象大小超出限制")
+				return ipc.NewError(ipc.CodeBadParam, msg.T("The sync object size exceeds the limit"))
 			}
 			if seen[object.ID] {
-				return ipc.NewError(ipc.CodeBadParam, "同一批推送包含重复对象 ID")
+				return ipc.NewError(ipc.CodeBadParam, msg.T("The same push contains duplicate object IDs"))
 			}
 			seen[object.ID] = true
 			existing, err := store.QueryOn(o.db, tx, objectModel.WithContext(ctx)).
@@ -170,7 +171,7 @@ func (o *objectStore) push(ctx context.Context, userID, knownHead string, object
 				skipped++
 				continue
 			case err != nil && !errors.Is(err, gorm.ErrRecordNotFound):
-				return ipc.WrapError(ipc.CodeDB, "数据库错误: "+err.Error(), err)
+				return ipc.WrapError(ipc.CodeDB, msg.T("Database error: ")+err.Error(), err)
 			}
 			maxSeq++
 			blobHash := hashBlob(object.Blob)
@@ -178,7 +179,7 @@ func (o *objectStore) push(ctx context.Context, userID, knownHead string, object
 				Columns:   []clause.Column{{Name: "user_id"}, {Name: "id"}},
 				DoUpdates: clause.AssignmentColumns([]string{"seq", "blob", "blob_hash"}),
 			}).Create(&store.UserSyncObject{UserID: userID, ID: object.ID, Seq: maxSeq, Blob: object.Blob, BlobHash: blobHash[:]}).Error; err != nil {
-				return ipc.WrapError(ipc.CodeDB, "数据库错误: "+err.Error(), err)
+				return ipc.WrapError(ipc.CodeDB, msg.T("Database error: ")+err.Error(), err)
 			}
 			entries = append(entries, appliedEntry{seq: maxSeq, id: object.ID, blobHash: hashBlobHex(object.Blob)})
 		}
@@ -194,7 +195,7 @@ func (o *objectStore) push(ctx context.Context, userID, knownHead string, object
 				Columns:   []clause.Column{{Name: "user_id"}},
 				DoUpdates: clause.AssignmentColumns([]string{"head_hash"}),
 			}).Create(&store.UserSyncHead{UserID: userID, HeadHash: current}).Error; err != nil {
-				return ipc.WrapError(ipc.CodeDB, "数据库错误: "+err.Error(), err)
+				return ipc.WrapError(ipc.CodeDB, msg.T("Database error: ")+err.Error(), err)
 			}
 		}
 		applied = len(entries)
@@ -205,7 +206,7 @@ func (o *objectStore) push(ctx context.Context, userID, knownHead string, object
 		if errors.Is(err, errHeadMismatch) {
 			return 0, 0, "", 0, errHeadMismatch
 		}
-		return 0, 0, "", 0, ipc.WrapError(ipc.CodeDB, "数据库错误: "+err.Error(), err)
+		return 0, 0, "", 0, ipc.WrapError(ipc.CodeDB, msg.T("Database error: ")+err.Error(), err)
 	}
 	return applied, skipped, head, maxSeq, nil
 }
@@ -214,14 +215,14 @@ func (o *objectStore) push(ctx context.Context, userID, knownHead string, object
 // marker. A later push must never reuse a sequence already seen by a client.
 func (o *objectStore) deleteObject(ctx context.Context, userID, id, knownHead, blobHash string) (head string, maxSeq int64, returnErr error) {
 	if !validObjectID(id) || len(knownHead) != 64 || len(blobHash) != 64 {
-		return "", 0, ipc.NewError(ipc.CodeBadParam, "同步对象删除参数不合法")
+		return "", 0, ipc.NewError(ipc.CodeBadParam, msg.T("The sync object deletion parameters are invalid"))
 	}
 	if _, err := hex.DecodeString(knownHead); err != nil {
-		return "", 0, ipc.NewError(ipc.CodeBadParam, "同步状态摘要不合法")
+		return "", 0, ipc.NewError(ipc.CodeBadParam, msg.T("The sync state digest is invalid"))
 	}
 	expectedHash, err := hex.DecodeString(blobHash)
 	if err != nil {
-		return "", 0, ipc.NewError(ipc.CodeBadParam, "同步对象摘要不合法")
+		return "", 0, ipc.NewError(ipc.CodeBadParam, msg.T("The sync object digest is invalid"))
 	}
 	err = o.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		headModel := o.q.UserSyncHead
@@ -274,14 +275,14 @@ func (o *objectStore) deleteObject(ctx context.Context, userID, id, knownHead, b
 		return "", 0, errHeadMismatch
 	}
 	if err != nil {
-		return "", 0, ipc.WrapError(ipc.CodeDB, "数据库错误: "+err.Error(), err)
+		return "", 0, ipc.WrapError(ipc.CodeDB, msg.T("Database error: ")+err.Error(), err)
 	}
 	return head, maxSeq, nil
 }
 
 func (o *objectStore) pull(ctx context.Context, userID string, sinceSeq int64, ids []string, maxBytes int64) (objects []WireObjectSeq, head string, maxSeq, nextSeq int64, cursorDone bool, returnErr error) {
 	if len(ids) > maxPullIDLookup {
-		return nil, "", 0, 0, false, ipc.NewError(ipc.CodeBadParam, fmt.Sprintf("按 ID 拉取的对象数超过 %d", maxPullIDLookup))
+		return nil, "", 0, 0, false, ipc.NewError(ipc.CodeBadParam, msg.Sprintf("More than %d objects were requested by ID", maxPullIDLookup))
 	}
 	if maxBytes <= 0 || maxBytes > maxPullWireBytes {
 		maxBytes = maxPullWireBytes
@@ -303,7 +304,7 @@ func (o *objectStore) pull(ctx context.Context, userID string, sinceSeq int64, i
 		Where(objectModel.UserID.Eq(userID), objectModel.Seq.Gt(sinceSeq)).
 		Order(objectModel.Seq).
 		Scan(&rows); err != nil {
-		return nil, "", 0, 0, false, ipc.WrapError(ipc.CodeDB, "数据库错误: "+err.Error(), err)
+		return nil, "", 0, 0, false, ipc.WrapError(ipc.CodeDB, msg.T("Database error: ")+err.Error(), err)
 	}
 	for _, row := range rows {
 		if len(row.Blob) == 0 {
@@ -335,7 +336,7 @@ func (o *objectStore) pull(ctx context.Context, userID string, sinceSeq int64, i
 			continue
 		}
 		if err != nil {
-			return nil, "", 0, 0, false, ipc.WrapError(ipc.CodeDB, "数据库错误: "+err.Error(), err)
+			return nil, "", 0, 0, false, ipc.WrapError(ipc.CodeDB, msg.T("Database error: ")+err.Error(), err)
 		}
 		if len(row.Blob) == 0 {
 			continue
@@ -367,14 +368,14 @@ func (o *objectStore) idList(ctx context.Context, userID string) (entries []IDEn
 		Order(objectModel.Seq).
 		Limit(maxIDListEntries + 1).
 		Scan(&rows); err != nil {
-		return nil, "", 0, ipc.WrapError(ipc.CodeDB, "数据库错误: "+err.Error(), err)
+		return nil, "", 0, ipc.WrapError(ipc.CodeDB, msg.T("Database error: ")+err.Error(), err)
 	}
 	entries = []IDEntry{}
 	for _, row := range rows {
 		entries = append(entries, IDEntry{ID: row.ID, Seq: row.Seq, BlobHash: hex.EncodeToString(row.BlobHash)})
 	}
 	if len(entries) > maxIDListEntries {
-		return nil, "", 0, ipc.NewError(ipc.CodeBadParam, "同步对象数量超出清单上限")
+		return nil, "", 0, ipc.NewError(ipc.CodeBadParam, msg.T("The number of sync objects exceeds the manifest limit"))
 	}
 	return entries, head, maxSeq, nil
 }

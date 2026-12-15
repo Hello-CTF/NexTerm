@@ -9,7 +9,7 @@ afterEach(async () => {
   mounted?.unmount();
   mounted = undefined;
   const i18n = await import("../../i18n");
-  i18n.applyLocale("zh-CN", {}, {});
+  i18n.applyLocale("en", {}, {});
   vi.resetModules();
 });
 
@@ -17,17 +17,17 @@ describe("interface language", () => {
   it("renders interface text, including text built when a module loads, in the chosen language", async () => {
     vi.resetModules();
     const i18n = await import("../../i18n");
-    const ui = (await import("../../i18n/locales/en/ui.json")).default;
-    const server = (await import("../../i18n/locales/en/server.json")).default;
+    const ui = (await import("../../i18n/locales/zh-CN/ui.json")).default;
+    const server = (await import("../../i18n/locales/zh-CN/server.json")).default;
     // Catalogs load before the interface modules, as the bootstrap does.
-    i18n.applyLocale("en", ui, server);
+    i18n.applyLocale("zh-CN", ui, server);
     const { AppearanceCard } = await import("../../features/settings/AppearanceCard");
     mounted = mount(createElement(AppearanceCard));
     const text = mounted.container.textContent ?? "";
-    expect(text).toContain(ui["界面语言"] as string);
-    expect(text).toContain(ui["跟随系统"] as string);
-    expect(text).not.toMatch(/[一-鿿]/);
-    expect(document.documentElement.lang).toBe("en");
+    expect(text).toContain(ui["Interface language"]);
+    expect(text).toContain(ui["Follow system"]);
+    expect(text).not.toContain("Interface language");
+    expect(document.documentElement.lang).toBe("zh-CN");
   });
 
   it("translates backend messages through the server catalog", async () => {
@@ -61,9 +61,9 @@ describe("built-in local asset name", () => {
     const { assetApi } = await import("../../ipc/commands");
     const [builtin, other] = await assetApi.list();
     expect(builtin.name).toBe("This device");
-    expect(other.name).toBe("当前设备");
+    expect(other.name).toBe("This device");
     const saved = await assetApi.update({ id: LOCAL_ID, name: "This device" });
-    expect(calls.find(([command]) => command === "asset_update")?.[1]).toEqual({ args: { id: LOCAL_ID, name: "当前设备" } });
+    expect(calls.find(([command]) => command === "asset_update")?.[1]).toEqual({ args: { id: LOCAL_ID, name: "This device" } });
     expect(saved.name).toBe("This device");
     // Another asset the user names "This device" keeps that name.
     await assetApi.update({ id: "a", name: "This device" });

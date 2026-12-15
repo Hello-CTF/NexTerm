@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"github.com/Hello-CTF/NexTerm/internal/ai/skills"
+	"github.com/Hello-CTF/NexTerm/internal/msg"
 	"log/slog"
 	"strings"
 	stdsync "sync"
@@ -191,7 +192,7 @@ func (s *Service) Start(ctx context.Context) error {
 	s.lifecycleMu.Lock()
 	defer s.lifecycleMu.Unlock()
 	if s.stopping {
-		return errors.New("同步服务正在关闭")
+		return msg.New("The sync service is shutting down")
 	}
 	if s.cancel != nil {
 		return nil
@@ -545,7 +546,7 @@ func (s *Service) LinkGet(ctx context.Context) (Link, error) {
 	}
 	var secret linkSecret
 	if err := json.Unmarshal([]byte(plaintext), &secret); err != nil {
-		return Link{}, ipc.WrapError(ipc.CodeInternal, "同步链接设置损坏", err)
+		return Link{}, ipc.WrapError(ipc.CodeInternal, msg.T("The sync link settings are corrupted"), err)
 	}
 	link.URL = strings.TrimSpace(secret.URL)
 	link.Username = strings.TrimSpace(secret.Username)
@@ -569,7 +570,7 @@ func (s *Service) LinkSet(ctx context.Context, patch LinkPatch) (LinkResult, err
 		}
 	}()
 	if initialized, _ := s.vaultStatus(); !initialized {
-		return LinkResult{}, ipc.NewError(ipc.CodeVaultNotInit, "凭据库尚未初始化，无法安全保存同步链接设置；请先完成凭据保护初始化")
+		return LinkResult{}, ipc.NewError(ipc.CodeVaultNotInit, msg.T("The credential vault has not been initialized, so the sync link settings cannot be saved securely; complete credential protection setup first"))
 	}
 	secret, previous, err := s.writeLinkPatch(ctx, patch)
 	if err != nil {
@@ -620,7 +621,7 @@ func (s *Service) writeLinkPatch(ctx context.Context, patch LinkPatch) (linkSecr
 			return linkSecret{}, linkSecret{}, err
 		}
 		if err := json.Unmarshal([]byte(plaintext), &secret); err != nil {
-			return linkSecret{}, linkSecret{}, ipc.WrapError(ipc.CodeInternal, "同步链接设置损坏", err)
+			return linkSecret{}, linkSecret{}, ipc.WrapError(ipc.CodeInternal, msg.T("The sync link settings are corrupted"), err)
 		}
 	}
 	previous := secret
@@ -702,7 +703,7 @@ func (s *Service) LinkMFA(ctx context.Context, code string) (LinkResult, error) 
 		return LinkResult{}, err
 	}
 	if strings.TrimSpace(code) == "" {
-		return LinkResult{}, ipc.NewError(ipc.CodeBadParam, "验证码不能为空")
+		return LinkResult{}, ipc.NewError(ipc.CodeBadParam, msg.T("The verification code cannot be empty"))
 	}
 	connect, err := s.engine.completeMFALocked(ctx, remoteConfigFromSecret(secret), strings.TrimSpace(code))
 	if err != nil {
@@ -731,7 +732,7 @@ func (s *Service) LinkResetPassword(ctx context.Context, newPassword string) (Li
 		return LinkResult{}, err
 	}
 	if newPassword == "" {
-		return LinkResult{}, ipc.NewError(ipc.CodeBadParam, "新密码不能为空")
+		return LinkResult{}, ipc.NewError(ipc.CodeBadParam, msg.T("The new password cannot be empty"))
 	}
 	connect, err := s.engine.completeResetPasswordLocked(ctx, remoteConfigFromSecret(secret), newPassword)
 	if err != nil {
@@ -795,7 +796,7 @@ func (s *Service) saveLinkPassword(ctx context.Context, password string) (linkSe
 func (s *Service) saveLinkSecretNotify(ctx context.Context, secret linkSecret, notify bool) error {
 	encoded, err := json.Marshal(secret)
 	if err != nil {
-		return ipc.WrapError(ipc.CodeInternal, "无法编码同步链接设置", err)
+		return ipc.WrapError(ipc.CodeInternal, msg.T("Unable to encode the sync link settings"), err)
 	}
 	protected, err := s.protectSettingSecret(ctx, string(encoded))
 	if err != nil {
@@ -869,14 +870,14 @@ func (s *Service) linkSecret(ctx context.Context) (linkSecret, error) {
 		return secret, err
 	}
 	if !found || strings.TrimSpace(value) == "" {
-		return secret, ipc.NewError(ipc.CodeBadParam, "同步链接未配置")
+		return secret, ipc.NewError(ipc.CodeBadParam, msg.T("The sync link is not configured"))
 	}
 	plaintext, err := s.revealSettingSecret(ctx, value)
 	if err != nil {
 		return secret, err
 	}
 	if err := json.Unmarshal([]byte(plaintext), &secret); err != nil {
-		return secret, ipc.WrapError(ipc.CodeInternal, "同步链接设置损坏", err)
+		return secret, ipc.WrapError(ipc.CodeInternal, msg.T("The sync link settings are corrupted"), err)
 	}
 	return secret, nil
 }
@@ -944,7 +945,7 @@ func (s *Service) syncRound(ctx context.Context) (SyncReport, error) {
 		return SyncReport{}, err
 	}
 	if secret.URL == "" || secret.Username == "" || secret.Password == "" {
-		return SyncReport{}, ipc.NewError(ipc.CodeBadParam, "同步链接需要同时配置 URL、用户名和口令")
+		return SyncReport{}, ipc.NewError(ipc.CodeBadParam, msg.T("A sync link requires the URL, username and passphrase to be configured together"))
 	}
 	report, syncErr := s.engine.syncLocked(ctx, remoteConfigFromSecret(secret))
 	s.recordProbe(ctx, secret, syncErr)

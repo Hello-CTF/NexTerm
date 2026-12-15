@@ -202,7 +202,7 @@ export const BatchProgressPanel = forwardRef<BatchProgressHandle, {
         const next = await api.progress(activeBatchId);
         if (stopped || current !== generation) return;
         if (!isProgressSnapshot(next)) {
-          setError(t("进度响应格式错误"));
+          setError(t("Malformed progress response"));
           stopped = true;
           return;
         }
@@ -341,7 +341,7 @@ export const BatchProgressPanel = forwardRef<BatchProgressHandle, {
 
   return (
     <fieldset className="min-w-0">
-      <legend className="mb-1.5 text-[11px] text-neutral-500">{t("批次进度")}</legend>
+      <legend className="mb-1.5 text-[11px] text-neutral-500">{t("Batch progress")}</legend>
       {error !== null && (
         <div className="mb-2 text-[11px] text-amber-300" role="alert">
           {error}
@@ -351,22 +351,22 @@ export const BatchProgressPanel = forwardRef<BatchProgressHandle, {
         <div className="flex flex-col gap-2">
           <div className="flex flex-wrap items-center gap-2 text-[11px] text-neutral-400">
             <span>
-              {t("成功 {succeeded} · 失败 {failed} · 取消 {canceled} / 共{value}{total}", { succeeded: snapshot.batch.succeeded, failed: snapshot.batch.failed, canceled: snapshot.batch.canceled, value: " ", total: snapshot.batch.total })}
+              {t("Succeeded {succeeded} · failed {failed} · canceled {canceled} / total {value}{total}", { succeeded: snapshot.batch.succeeded, failed: snapshot.batch.failed, canceled: snapshot.batch.canceled, value: " ", total: snapshot.batch.total })}
             </span>
             {(snapshot.batch.skipped ?? 0) > 0 && (
-              <span className="text-amber-300">{t("跳过 {skipped}", { skipped: snapshot.batch.skipped ?? 0 })}</span>
+              <span className="text-amber-300">{t("Skipped {skipped}", { skipped: snapshot.batch.skipped ?? 0 })}</span>
             )}
             {snapshot.batch.phase === "running" && (
               <button type="button" className="nx-link" disabled={busy} onClick={cancel}>
-                {t("取消执行")}
+                {t("Cancel run")}
               </button>
             )}
             {snapshot.batch.phase === "finished" && snapshot.batch.failed > 0 && !rerunDisabled && (
               <>
                 <button type="button" className="nx-link" disabled={busy} onClick={rerun}>
-                  {t("重新执行失败目标")}
+                  {t("Rerun failed targets")}
                 </button>
-                <span className="nx-hint">{t("{failed} 个失败目标将按原顺序重新执行，生产目标需要重新确认", { failed: snapshot.batch.failed })}</span>
+                <span className="nx-hint">{t("{failed} failed targets will run again in the original order; production targets need to be confirmed again", { failed: snapshot.batch.failed })}</span>
               </>
             )}
           </div>
@@ -396,7 +396,7 @@ export const BatchProgressPanel = forwardRef<BatchProgressHandle, {
       )}
       {visibleFinalBatch !== null && (
         <div className="flex flex-col gap-2">
-          <div className="text-[11px] text-neutral-400">{t("批次 {batchId} 已结束", { batchId: visibleFinalBatch.batchId })}</div>
+          <div className="text-[11px] text-neutral-400">{t("Batch {batchId} finished", { batchId: visibleFinalBatch.batchId })}</div>
           <ul className="grid max-h-64 grid-cols-1 gap-1 overflow-y-auto rounded border border-neutral-800/70 p-2">
             {visibleFinalBatch.results.map((result) => (
               <li key={result.sessionId} className="min-w-0 px-1.5 py-1 text-[11px]">
@@ -444,7 +444,7 @@ function OutputLine({ label, output }: { label: string; output: BatchOutputSnaps
     <div className="min-w-0 font-mono text-[10px] text-neutral-400">
       <span className="text-neutral-500">{label}:</span>{" "}
       <span className="whitespace-pre-wrap break-all">{output.head}</span>
-      {output.truncated && <span className="text-neutral-500">{t("… 中间省略 {droppedBytes} 字节 …", { droppedBytes: output.droppedBytes })}</span>}
+      {output.truncated && <span className="text-neutral-500">{t("… {droppedBytes} bytes omitted in the middle …", { droppedBytes: output.droppedBytes })}</span>}
       <span className="whitespace-pre-wrap break-all">{output.tail}</span>
     </div>
   );

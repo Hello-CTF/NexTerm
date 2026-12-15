@@ -56,7 +56,7 @@ export function ListToolbar({
       />
       {children}
       <span className="nx-hint whitespace-nowrap text-[11.5px]" data-list-count="">
-        {matched === total ? t("共 {total} {unit}", { total, unit }) : t("匹配 {matched} / {total} {unit}", { matched, total, unit })}
+        {matched === total ? t("{total} {unit} in total", { total, unit }) : t("Matched {matched} / {total} {unit}", { matched, total, unit })}
       </span>
     </div>
   );
@@ -68,13 +68,13 @@ export function Pager({ label, page, pages, onPage }: { label: string; page: num
   return (
     <div className="flex items-center justify-end gap-1.5 text-[11.5px]" role="group" aria-label={label}>
       <button type="button" className="nx-btn nx-btn-ghost nx-btn-xs" disabled={page === 0} onClick={() => onPage(page - 1)}>
-        {t("上一页")}
+        {t("Previous page")}
       </button>
       <span className="nx-hint" aria-live="polite">
-        {t("第 {value} / {pages} 页", { value: page + 1, pages })}
+        {t("Page {value} / {pages}", { value: page + 1, pages })}
       </span>
       <button type="button" className="nx-btn nx-btn-ghost nx-btn-xs" disabled={page >= pages - 1} onClick={() => onPage(page + 1)}>
-        {t("下一页")}
+        {t("Next page")}
       </button>
     </div>
   );

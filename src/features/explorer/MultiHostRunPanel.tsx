@@ -46,7 +46,7 @@ function snippetRunSteps(snippet: Snippet): RunbookStep[] {
   if (isMultiStep(snippet)) {
     return (snippet.steps ?? []).map((step, index) => ({
       id: step.id,
-      name: step.name.trim() || t("步骤 {value}", { value: index + 1 }),
+      name: step.name.trim() || t("Step {value}", { value: index + 1 }),
       ...(step.description ? { description: step.description } : {}),
       command: step.command,
       ...(step.confirm ? { confirm: true } : {}),
@@ -57,28 +57,28 @@ function snippetRunSteps(snippet: Snippet): RunbookStep[] {
 }
 
 const RUN_STATUS_LABELS: Record<string, string> = {
-  awaiting_render: t("等待填写变量"),
-  awaiting_confirmation: t("等待确认"),
-  running: t("执行中"),
-  awaiting_production_confirmation: t("等待生产确认"),
-  success: t("成功"),
-  failed: t("失败"),
-  canceled: t("已取消"),
+  awaiting_render: t("Waiting for variables"),
+  awaiting_confirmation: t("Waiting for confirmation"),
+  running: t("Running"),
+  awaiting_production_confirmation: t("Waiting for production confirmation"),
+  success: t("Success"),
+  failed: t("Failed"),
+  canceled: t("Canceled"),
 };
 
 const STEP_STATUS_LABELS: Record<string, string> = {
   ...RUN_STATUS_LABELS,
-  pending: t("待执行"),
-  skipped: t("已跳过"),
+  pending: t("Pending"),
+  skipped: t("Skipped"),
 };
 
 const TARGET_STATUS_LABELS: Record<ExecBatchStatus, string> = {
-  success: t("成功"),
-  exit_error: t("命令失败"),
-  transport_error: t("连接出错"),
-  timeout: t("超时"),
-  canceled: t("已取消"),
-  skipped: t("已跳过"),
+  success: t("Success"),
+  exit_error: t("Command failed"),
+  transport_error: t("Connection error"),
+  timeout: t("Timed out"),
+  canceled: t("Canceled"),
+  skipped: t("Skipped"),
 };
 
 function statusClass(status: string): string {
@@ -99,7 +99,7 @@ function collectTargets(sessions: readonly SessionInfo[], assets: readonly Asset
         id: session.id,
         label: asset?.name.trim() || session.name,
         sessionName: session.name,
-        endpoint: asset?.host ?? (session.kind === "device" ? t("受管设备 · 执行前需确认") : null),
+        endpoint: asset?.host ?? (session.kind === "device" ? t("Managed device · Confirm before running") : null),
         tags: assetTagValues(asset?.tags ?? ""),
         workspaceNames: [],
         envCount: 0,
@@ -114,7 +114,7 @@ function LiveResultMatrix({ step }: { step: RunbookStepState }) {
       {step.error && <div className="mb-2 whitespace-pre-wrap break-all text-[11px] text-red-300">{step.error}</div>}
       {step.results.length > 0 && (
         <table className="nx-table min-w-[560px]">
-          <thead><tr><th>{t("目标")}</th><th>{t("状态")}</th><th>{t("退出码")}</th><th>{t("输出 / 错误")}</th></tr></thead>
+          <thead><tr><th>{t("Target")}</th><th>{t("Status")}</th><th>{t("Exit code")}</th><th>{t("Output / Error")}</th></tr></thead>
           <tbody>
             {step.results.map((result) => (
               <LiveResultRow key={result.sessionId} result={result} />
@@ -138,7 +138,7 @@ function LiveResultRow({ result }: { result: ExecBatchResult }) {
         {result.error && <div className="whitespace-pre-wrap break-all text-red-300">{result.error}</div>}
         {(result.stdout || result.stderr) && (
           <details>
-            <summary className="cursor-pointer text-neutral-400">{t("查看输出")}</summary>
+            <summary className="cursor-pointer text-neutral-400">{t("View output")}</summary>
             {result.stdout && <pre className="nx-pre mt-1 max-h-32 overflow-auto whitespace-pre-wrap break-all">{result.stdout}</pre>}
             {result.stderr && <pre className="nx-pre mt-1 max-h-32 overflow-auto whitespace-pre-wrap break-all">{result.stderr}</pre>}
           </details>
@@ -163,17 +163,17 @@ function RunHistoryView({ history }: { history: RunbookHistory }) {
   return (
     <div className="mt-3 border-t border-neutral-800 pt-3" data-testid="runbook-history">
       <div className="mb-2 flex flex-wrap gap-2 text-[11px] text-neutral-400">
-        <span title={t("片段 {runbookId} · 运行 {runId}", { runbookId: history.runbookId, runId: history.runId })}>{t("本次运行")}</span>
-        <span>{t("执行到第 {reachedStep} / {stepCount} 步", { reachedStep: history.reachedStep, stepCount: history.stepCount })}</span>
+        <span title={t("Snippet {runbookId} · run {runId}", { runbookId: history.runbookId, runId: history.runId })}>{t("This run")}</span>
+        <span>{t("Reached step {reachedStep} / {stepCount}", { reachedStep: history.reachedStep, stepCount: history.stepCount })}</span>
         <span className={statusClass(history.status)}>{RUN_STATUS_LABELS[history.status] ?? history.status}</span>
       </div>
       {history.batches.map((batch) => (
         <div key={batch.batch.id} className="mb-3 rounded border border-neutral-800 p-2">
           <div className="mb-1 text-[11px] text-neutral-400">
-            <span title={t("批次 {id}", { id: batch.batch.id })}>{t("第")} {batch.batch.stepNumber} {t("步")}</span> · {RUN_STATUS_LABELS[batch.batch.status] ?? batch.batch.status}
+            <span title={t("Batch {id}", { id: batch.batch.id })}>{t("Page")} {batch.batch.stepNumber} {t("​")}</span> · {RUN_STATUS_LABELS[batch.batch.status] ?? batch.batch.status}
           </div>
           <table className="nx-table min-w-[520px]">
-            <thead><tr><th>{t("目标")}</th><th>{t("状态")}</th><th>{t("退出码")}</th><th>{t("失败原因")}</th></tr></thead>
+            <thead><tr><th>{t("Target")}</th><th>{t("Status")}</th><th>{t("Exit code")}</th><th>{t("Failure reason")}</th></tr></thead>
             <tbody>{batch.results.map((result) => <HistoryResult key={result.sessionId} result={result} />)}</tbody>
           </table>
         </div>
@@ -229,7 +229,7 @@ export function MultiHostRunPanel({ snippet, onClose, onBack }: { snippet: Snipp
 
   const start = () => {
     if (selected.length === 0) {
-      setLocalError(t("请至少选择一个已连接的 SSH 或受管设备会话"));
+      setLocalError(t("Choose at least one connected SSH or managed device session"));
       return;
     }
     if (promptingRef.current || busy) return;
@@ -244,7 +244,7 @@ export function MultiHostRunPanel({ snippet, onClose, onBack }: { snippet: Snipp
         return;
       }
       if (analysis.unknownVariables.length > 0) {
-        setLocalError(t("未知变量：{join}", { join: analysis.unknownVariables.map((variable) => `「${variable}」`).join("、") }));
+        setLocalError(t("Unknown variables: {join}", { join: analysis.unknownVariables.map((variable) => `「${variable}」`).join("、") }));
         return;
       }
       setMultiHostRenderContext(snippet.id, renderContext);
@@ -259,7 +259,7 @@ export function MultiHostRunPanel({ snippet, onClose, onBack }: { snippet: Snipp
           if (!analysis.hasVariables) return {};
           promptingRef.current = true;
           try {
-            return await promptForValues(t("填写变量 · {name}", { name: snippet.name }), analysis.variables);
+            return await promptForValues(t("Fill in variables · {name}", { name: snippet.name }), analysis.variables);
           } finally {
             promptingRef.current = false;
           }
@@ -295,7 +295,7 @@ export function MultiHostRunPanel({ snippet, onClose, onBack }: { snippet: Snipp
       const result = await runbookApi.historyGet(runId);
       if (mountedRef.current) setHistory(result);
     } catch (cause) {
-      if (mountedRef.current) setHistoryError(t("未能读取历史：{value}", { value: describeError(cause) }));
+      if (mountedRef.current) setHistoryError(t("Failed to read history: {value}", { value: describeError(cause) }));
     } finally {
       if (mountedRef.current) setHistoryLoading(false);
     }
@@ -330,11 +330,11 @@ export function MultiHostRunPanel({ snippet, onClose, onBack }: { snippet: Snipp
         <div className="nx-modal-header shrink-0 flex-wrap">
           {onBack && (
             <button type="button" className="nx-btn nx-btn-ghost nx-btn-sm" onClick={backToSnippets}>
-              {t("← 命令片段")}
+              {t("← Snippets")}
             </button>
           )}
-          <span id={titleId} className="text-[13px] font-semibold text-neutral-100">{t("在多台主机执行 · {name}", { name: snippet.name })}</span>
-          <span className="nx-hint hidden sm:inline">{t("按顺序在多台主机上执行片段的每一步，默认每一步都先确认")}</span>
+          <span id={titleId} className="text-[13px] font-semibold text-neutral-100">{t("Run on multiple hosts · {name}", { name: snippet.name })}</span>
+          <span className="nx-hint hidden sm:inline">{t("Run each step of the snippet on multiple hosts in order; every step asks for confirmation first by default")}</span>
         </div>
         <div className="nx-modal-body min-h-0 flex-1 overflow-y-auto">
           {error && <div role="alert" className="mb-3 flex items-start gap-1.5 text-[12px] text-red-400"><IconXCircle size={13} className="mt-0.5 shrink-0" />{error}</div>}
@@ -344,18 +344,18 @@ export function MultiHostRunPanel({ snippet, onClose, onBack }: { snippet: Snipp
               {snippet.description && <p className="mb-2 text-[11.5px] text-neutral-400">{snippet.description}</p>}
               {snippet.steps?.some((step) => step.waitFor) && (
                 <p className="nx-hint mb-2" role="note" data-testid="multi-host-wait-ignored">
-                  {t("多主机执行时每一步都会等上一步的命令结束再开始，步骤里的“等待输出”条件不会使用。")}
+                  {t("In a multi-host run each step starts after the previous command finishes, so the steps' “wait for output” conditions are not used.")}
                 </p>
               )}
               <ScriptDirectiveHelp />
-              <div className="mb-3 flex flex-col gap-2" aria-label={t("片段步骤")}>
+              <div className="mb-3 flex flex-col gap-2" aria-label={t("Snippet steps")}>
                 {steps.map((step, index) => (
                   <div key={step.id} className="rounded border border-neutral-800 p-2.5" data-testid={`multi-host-step-${index + 1}`}>
                     <div className="mb-1.5 flex flex-wrap items-center gap-2 text-[12px]">
                       <span className="nx-badge">{index + 1}</span>
                       <span className="font-medium text-neutral-200">{step.name}</span>
-                      {step.confirm && <span className="nx-badge text-amber-300">{t("执行前确认")}</span>}
-                      {step.interactive && <span className="nx-badge">{t("交互指令")}</span>}
+                      {step.confirm && <span className="nx-badge text-amber-300">{t("Confirm before running")}</span>}
+                      {step.interactive && <span className="nx-badge">{t("Interactive commands")}</span>}
                     </div>
                     {step.description && <p className="mb-1.5 text-[11px] text-neutral-500">{step.description}</p>}
                     <pre className="nx-pre whitespace-pre-wrap break-all text-[11px]">{step.command}</pre>
@@ -369,26 +369,26 @@ export function MultiHostRunPanel({ snippet, onClose, onBack }: { snippet: Snipp
                 selectedIds={selected}
                 onChange={setSelected}
                 maxTargets={MAX_TARGETS}
-                legend={t("在哪些主机上执行")}
-                searchAriaLabel={t("搜索执行目标")}
-                metadataError={assetsQuery.isError ? t("未能加载资产详情：{value}", { value: describeError(assetsQuery.error) }) : null}
+                legend={t("Hosts to run on")}
+                searchAriaLabel={t("Search run targets")}
+                metadataError={assetsQuery.isError ? t("Failed to load asset details: {value}", { value: describeError(assetsQuery.error) }) : null}
               />
               <div className="mt-3 flex flex-col gap-2 text-[11px] text-neutral-400">
                 <div className="flex flex-col gap-1">
-                  <span>{t("执行前确认")}</span>
+                  <span>{t("Confirm before running")}</span>
                   <Select
-                    ariaLabel={t("执行前确认")}
+                    ariaLabel={t("Confirm before running")}
                     value={policy}
                     options={[
-                      { value: "every_step", label: t("每一步都确认") },
-                      { value: "production_only", label: t("只确认标记了『执行前确认』的步骤和生产主机") },
+                      { value: "every_step", label: t("Confirm every step") },
+                      { value: "production_only", label: t("Confirms only steps marked \"Confirm before running\" and production hosts") },
                     ]}
                     onChange={(value) => setPolicy(value as RunbookConfirmationPolicy)}
                   />
                 </div>
                 <label className="flex items-center gap-1.5">
                   <input type="checkbox" className="accent-blue-500" checked={stopOnFailure} onChange={(event) => setStopOnFailure(event.target.checked)} />
-                  {t("有主机失败就停止后续步骤（默认）")}
+                  {t("Stop the remaining steps if any host fails (default)")}
                 </label>
               </div>
             </div>
@@ -398,7 +398,7 @@ export function MultiHostRunPanel({ snippet, onClose, onBack }: { snippet: Snipp
               <div className="mb-3 flex flex-wrap items-center gap-2">
                 <span className="font-medium text-neutral-200">{run.runbookName}</span>
                 <span className={statusClass(run.status)}>{RUN_STATUS_LABELS[run.status] ?? run.status}</span>
-                <span className="nx-hint">{t("第 {currentStep} / {stepCount} 步 · {value}", { currentStep: run.currentStep, stepCount: run.stepCount, value: run.stopOnFailure ? t("失败即停") : t("失败后继续") })}</span>
+                <span className="nx-hint">{t("Step {currentStep} / {stepCount} · {value}", { currentStep: run.currentStep, stepCount: run.stepCount, value: run.stopOnFailure ? t("Stop on failure") : t("Continue on failure") })}</span>
               </div>
               <div className="flex flex-col gap-2">
                 {run.steps.map((step) => (
@@ -411,7 +411,7 @@ export function MultiHostRunPanel({ snippet, onClose, onBack }: { snippet: Snipp
                     {step.step.description && <p className="mt-1 text-[11px] text-neutral-500">{step.step.description}</p>}
                     {step.number === run.currentStep && step.status === "awaiting_confirmation" && (
                       <div className="mt-2" data-testid="runbook-step-confirmation">
-                        <div className="mb-1 text-[11px] text-amber-300">{t("请确认下列命令；该步骤执行完成后才会进入下一步。")}</div>
+                        <div className="mb-1 text-[11px] text-amber-300">{t("Confirm the commands below. The next step starts only after this step finishes.")}</div>
                         {(step.renderedCommands ?? []).map((rendered) => (
                           <div key={rendered.sessionId} className="mb-1">
                             <div className="text-[10.5px] text-neutral-500" title={rendered.sessionId}>{targets.find((target) => target.id === rendered.sessionId)?.label ?? rendered.sessionId}</div>
@@ -427,17 +427,17 @@ export function MultiHostRunPanel({ snippet, onClose, onBack }: { snippet: Snipp
               <ScriptPrompts prompts={run.prompts ?? []} disabled={canceling || terminalRun(run.status)} onRespond={respondToPrompt} />
               <ScriptActivity live={run.live ?? []} answers={run.answers ?? []} />
               {run.status === "awaiting_render" && !busy && (
-                <button type="button" className="nx-btn mt-3" onClick={retryPrepare}>{t("重新准备当前步骤")}</button>
+                <button type="button" className="nx-btn mt-3" onClick={retryPrepare}>{t("Prepare the current step again")}</button>
               )}
               {run.status === "awaiting_confirmation" && (
                 <button type="button" className="nx-btn nx-btn-primary mt-3" disabled={busy || canceling} onClick={confirmStep}>
-                  <IconPlay size={13} />{t("确认并执行第 {currentStep} 步", { currentStep: run.currentStep })}
+                  <IconPlay size={13} />{t("Confirm and run step {currentStep}", { currentStep: run.currentStep })}
                 </button>
               )}
-              {run.status === "running" && <div role="status" className="mt-3 text-[11px] text-blue-300" title={run.activeBatchId ? t("批次 {activeBatchId}", { activeBatchId: run.activeBatchId }) : undefined}>{t("正在执行第 {currentStep} 步…", { currentStep: run.currentStep })}</div>}
+              {run.status === "running" && <div role="status" className="mt-3 text-[11px] text-blue-300" title={run.activeBatchId ? t("Batch {activeBatchId}", { activeBatchId: run.activeBatchId }) : undefined}>{t("Running step {currentStep}…", { currentStep: run.currentStep })}</div>}
               {terminalRun(run.status) && run.steps.some((step) => step.batchIds.length > 0) && (
                 <button type="button" className="nx-btn mt-3" disabled={historyLoading} onClick={() => void loadHistory()}>
-                  {historyLoading ? t("正在读取历史…") : t("查看本次运行历史")}
+                  {historyLoading ? t("Reading history…") : t("View history of this run")}
                 </button>
               )}
               {historyError && <div role="alert" className="mt-2 text-[11px] text-red-300">{historyError}</div>}
@@ -446,11 +446,11 @@ export function MultiHostRunPanel({ snippet, onClose, onBack }: { snippet: Snipp
           )}
         </div>
         <div className="nx-modal-footer shrink-0">
-          <span className="nx-hint mr-auto">{t("取消会停止当前步骤和后续步骤，不会关闭终端。")}</span>
-          {run && terminalRun(run.status) && <button type="button" className="nx-btn" onClick={() => { dismissMultiHostRun(snippet.id); setHistory(null); setLocalError(null); }}>{t("返回")}</button>}
-          {active && <button type="button" className="nx-btn nx-btn-danger" disabled={canceling} onClick={() => void cancelRun()}><IconStop size={12} />{canceling ? t("正在取消…") : t("取消执行")}</button>}
-          {!run && <button type="button" className="nx-btn nx-btn-primary" disabled={busy || targets.length === 0} onClick={start}><IconPlay size={13} />{t("开始运行")}</button>}
-          <button type="button" className="nx-btn nx-btn-ghost" onClick={closePanel}>{t("关闭")}</button>
+          <span className="nx-hint mr-auto">{t("Cancelling stops the current step and later steps; it does not close the terminal.")}</span>
+          {run && terminalRun(run.status) && <button type="button" className="nx-btn" onClick={() => { dismissMultiHostRun(snippet.id); setHistory(null); setLocalError(null); }}>{t("Back")}</button>}
+          {active && <button type="button" className="nx-btn nx-btn-danger" disabled={canceling} onClick={() => void cancelRun()}><IconStop size={12} />{canceling ? t("Canceling…") : t("Cancel run")}</button>}
+          {!run && <button type="button" className="nx-btn nx-btn-primary" disabled={busy || targets.length === 0} onClick={start}><IconPlay size={13} />{t("Start run")}</button>}
+          <button type="button" className="nx-btn nx-btn-ghost" onClick={closePanel}>{t("Close")}</button>
         </div>
       </div>
       {promptElement}

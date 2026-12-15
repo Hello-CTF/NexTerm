@@ -50,7 +50,7 @@ export function createForwardSettingsIpcApi(): ForwardSettingsApi {
         const lines = failures.map((outcome) => `${outcome.assetId}: ${outcome.error}`);
         if (skips.length > 0) {
           lines.push(
-            t("已跳过 {count} 个：{items}", {
+            t("Skipped {count}: {items}", {
               count: skips.length,
               items: skips.map((skip) => `${skip.assetId} — ${skip.reason}`).join("；"),
             }),

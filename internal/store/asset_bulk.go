@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"github.com/Hello-CTF/NexTerm/internal/msg"
 	"strings"
 )
 
@@ -35,27 +36,27 @@ func (p AssetBulkEditPatch) empty() bool {
 
 func (s *Store) AssetBulkEdit(ctx context.Context, targets []AssetBulkEditTarget, patch AssetBulkEditPatch) ([]AssetBulkEditResult, error) {
 	if len(targets) == 0 || len(targets) > AssetBulkEditMaxTargets {
-		return nil, badParam(errString("批量编辑目标数必须在 1-64 之间"))
+		return nil, badParam(errString(msg.T("The number of batch edit targets must be between 1 and 64")))
 	}
 	if patch.empty() {
-		return nil, badParam(errString("批量编辑至少需要一个修改字段"))
+		return nil, badParam(errString(msg.T("A batch edit needs at least one field to change")))
 	}
 	if patch.Port.Set && patch.Port.Value != nil && (*patch.Port.Value < 1 || *patch.Port.Value > 65535) {
-		return nil, badParam(errString("端口需在 1-65535 之间"))
+		return nil, badParam(errString(msg.T("The port must be between 1 and 65535")))
 	}
 	seen := make(map[string]struct{}, len(targets))
 	for _, target := range targets {
 		if strings.TrimSpace(target.AssetID) == "" {
-			return nil, badParam(errString("批量编辑目标缺少资产 ID"))
+			return nil, badParam(errString(msg.T("A batch edit target is missing an asset ID")))
 		}
 		if _, exists := seen[target.AssetID]; exists {
-			return nil, badParam(errString("批量编辑目标不能重复"))
+			return nil, badParam(errString(msg.T("Batch edit targets cannot repeat")))
 		}
 		seen[target.AssetID] = struct{}{}
 	}
 	if patch.CredentialID.Set && patch.CredentialID.Value != nil {
 		if strings.TrimSpace(*patch.CredentialID.Value) == "" {
-			return nil, badParam(errString("凭据 ID 不能为空"))
+			return nil, badParam(errString(msg.T("The credential ID cannot be empty")))
 		}
 		if _, err := s.CredentialGetRow(ctx, *patch.CredentialID.Value); err != nil {
 			return nil, err
@@ -63,14 +64,14 @@ func (s *Store) AssetBulkEdit(ctx context.Context, targets []AssetBulkEditTarget
 	}
 	if patch.JumpAssetID.Set && patch.JumpAssetID.Value != nil {
 		if strings.TrimSpace(*patch.JumpAssetID.Value) == "" {
-			return nil, badParam(errString("跳板机资产 ID 不能为空"))
+			return nil, badParam(errString(msg.T("The jump host asset ID cannot be empty")))
 		}
 		jump, err := s.AssetGetLive(ctx, *patch.JumpAssetID.Value)
 		if err != nil {
 			return nil, err
 		}
 		if jump.Kind != "ssh" && jump.Kind != "docker" {
-			return nil, badParam(errString("跳板机必须是 SSH 或 Docker 资产"))
+			return nil, badParam(errString(msg.T("The jump host must be an SSH or Docker asset")))
 		}
 	}
 
@@ -94,7 +95,7 @@ func (s *Store) assetBulkEditTarget(ctx context.Context, target AssetBulkEditTar
 		return result
 	}
 	if patch.JumpAssetID.Set && patch.JumpAssetID.Value != nil && *patch.JumpAssetID.Value == current.ID {
-		result.Err = badParam(errString("资产不能把自身设为跳板机"))
+		result.Err = badParam(errString(msg.T("An asset cannot be set as its own jump host")))
 		return result
 	}
 	var optionsJSON *string
@@ -102,7 +103,7 @@ func (s *Store) assetBulkEditTarget(ctx context.Context, target AssetBulkEditTar
 		options := map[string]any{}
 		if strings.TrimSpace(current.OptionsJSON) != "" {
 			if err := json.Unmarshal([]byte(current.OptionsJSON), &options); err != nil {
-				result.Err = badParam(errString("资产现有高级选项不是有效 JSON"))
+				result.Err = badParam(errString(msg.T("The existing advanced options of the asset are not valid JSON")))
 				return result
 			}
 		}

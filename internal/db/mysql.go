@@ -5,7 +5,6 @@ import (
 	"database/sql"
 	"database/sql/driver"
 	"errors"
-	"fmt"
 	"io"
 	"net"
 	"strconv"
@@ -14,6 +13,7 @@ import (
 	"unicode"
 
 	"github.com/Hello-CTF/NexTerm/internal/ipc"
+	"github.com/Hello-CTF/NexTerm/internal/msg"
 	mysqlDriver "github.com/go-sql-driver/mysql"
 )
 
@@ -47,7 +47,7 @@ func connectMySQL(ctx context.Context, config MySQLConfig) (*mysqlConnection, er
 
 	connector, err := mysqlDriver.NewConnector(driverConfig)
 	if err != nil {
-		return nil, badParam(fmt.Errorf("MySQL 配置无效: %w", err))
+		return nil, badParam(msg.Errorf("MySQL configuration is invalid: %w", err))
 	}
 	database := sql.OpenDB(connector)
 	database.SetMaxOpenConns(4)
@@ -60,7 +60,7 @@ func connectMySQL(ctx context.Context, config MySQLConfig) (*mysqlConnection, er
 	cancel()
 	if err != nil {
 		_ = database.Close()
-		return nil, internalError("MySQL 连接失败", err)
+		return nil, internalError(msg.T("MySQL connection failed"), err)
 	}
 	return &mysqlConnection{db: database, database: config.Database}, nil
 }
@@ -68,7 +68,7 @@ func connectMySQL(ctx context.Context, config MySQLConfig) (*mysqlConnection, er
 func mysqlSchemas(ctx context.Context, connection *mysqlConnection) ([]string, error) {
 	schemas, err := queryStrings(ctx, connection.db, "SHOW DATABASES")
 	if err != nil {
-		return nil, internalError("读取 MySQL 数据库列表", err)
+		return nil, internalError(msg.T("Read MySQL database list"), err)
 	}
 	return schemas, nil
 }
@@ -80,7 +80,7 @@ func mysqlTables(ctx context.Context, connection *mysqlConnection, schema string
 	}
 	tables, err := queryStrings(ctx, connection.db, "SELECT table_name FROM information_schema.tables WHERE table_schema = ? ORDER BY table_name", schema)
 	if err != nil {
-		return nil, internalError("读取 MySQL 表列表", err)
+		return nil, internalError(msg.T("Read MySQL table list"), err)
 	}
 	return tables, nil
 }
@@ -91,14 +91,14 @@ func mysqlDescribe(ctx context.Context, connection *mysqlConnection, schema, tab
 		return TableDescribe{}, err
 	}
 	if table == "" {
-		return TableDescribe{}, badParam(errors.New("表名不能为空"))
+		return TableDescribe{}, badParam(msg.New("The table name cannot be empty"))
 	}
 
 	description := TableDescribe{Columns: []TableColumn{}, Indexes: []TableIndex{}}
 	columns, err := connection.db.QueryContext(ctx, `SELECT column_name, data_type, is_nullable, column_key, column_default, extra
 		FROM information_schema.columns WHERE table_schema = ? AND table_name = ? ORDER BY ordinal_position`, schema, table)
 	if err != nil {
-		return TableDescribe{}, internalError("读取 MySQL 字段列表", err)
+		return TableDescribe{}, internalError(msg.T("Read MySQL column list"), err)
 	}
 	for columns.Next() {
 		var column TableColumn
@@ -106,7 +106,7 @@ func mysqlDescribe(ctx context.Context, connection *mysqlConnection, schema, tab
 		var defaultValue sql.NullString
 		if err := columns.Scan(&column.Name, &column.Type, &nullable, &column.Key, &defaultValue, &column.Extra); err != nil {
 			_ = columns.Close()
-			return TableDescribe{}, internalError("读取 MySQL 字段列表", err)
+			return TableDescribe{}, internalError(msg.T("Read MySQL column list"), err)
 		}
 		column.Nullable = nullable == "YES"
 		if defaultValue.Valid {
@@ -116,13 +116,13 @@ func mysqlDescribe(ctx context.Context, connection *mysqlConnection, schema, tab
 		description.Columns = append(description.Columns, column)
 	}
 	if err := errors.Join(columns.Err(), columns.Close()); err != nil {
-		return TableDescribe{}, internalError("读取 MySQL 字段列表", err)
+		return TableDescribe{}, internalError(msg.T("Read MySQL column list"), err)
 	}
 
 	indexes, err := connection.db.QueryContext(ctx, `SELECT index_name, non_unique, seq_in_index, column_name
 		FROM information_schema.statistics WHERE table_schema = ? AND table_name = ? ORDER BY index_name, seq_in_index`, schema, table)
 	if err != nil {
-		return TableDescribe{}, internalError("读取 MySQL 索引列表", err)
+		return TableDescribe{}, internalError(msg.T("Read MySQL index list"), err)
 	}
 	for indexes.Next() {
 		var index TableIndex
@@ -130,14 +130,14 @@ func mysqlDescribe(ctx context.Context, connection *mysqlConnection, schema, tab
 		var columnName sql.NullString
 		if err := indexes.Scan(&index.Name, &nonUnique, &index.Seq, &columnName); err != nil {
 			_ = indexes.Close()
-			return TableDescribe{}, internalError("读取 MySQL 索引列表", err)
+			return TableDescribe{}, internalError(msg.T("Read MySQL index list"), err)
 		}
 		index.Unique = nonUnique == 0
 		index.Column = columnName.String
 		description.Indexes = append(description.Indexes, index)
 	}
 	if err := errors.Join(indexes.Err(), indexes.Close()); err != nil {
-		return TableDescribe{}, internalError("读取 MySQL 索引列表", err)
+		return TableDescribe{}, internalError(msg.T("Read MySQL index list"), err)
 	}
 	return description, nil
 }
@@ -181,13 +181,13 @@ func querySQL(ctx context.Context, database *sql.DB, statement string, dialect s
 		return result, ipcErr
 	}
 	if errors.Is(queryContext.Err(), context.DeadlineExceeded) || errors.Is(err, context.DeadlineExceeded) {
-		return result, ipc.WrapError(ipc.CodeTimeout, fmt.Sprintf("SQL 执行超时（%s）", formatDuration(timeout)), err)
+		return result, ipc.WrapError(ipc.CodeTimeout, msg.Sprintf("SQL execution timed out (%s)", formatDuration(timeout)), err)
 	}
 	if errors.Is(queryContext.Err(), context.Canceled) {
-		return result, internalError("SQL 执行已取消", queryContext.Err())
+		return result, internalError(msg.T("SQL execution was canceled"), queryContext.Err())
 	}
 	if isSQLTransportError(err) {
-		return result, ipc.WrapError(ipc.CodeDisconnected, fmt.Sprintf("SQL 执行时数据库连接已断开: %v", err), err)
+		return result, ipc.WrapError(ipc.CodeDisconnected, msg.Sprintf("The database connection was lost during SQL execution: %v", err), err)
 	}
 	message := err.Error()
 	result.Error = &message
@@ -269,10 +269,10 @@ func mysqlSchema(ctx context.Context, connection *mysqlConnection, schema string
 	}
 	var current sql.NullString
 	if err := connection.db.QueryRowContext(ctx, "SELECT DATABASE()").Scan(&current); err != nil {
-		return "", internalError("读取当前 MySQL 数据库", err)
+		return "", internalError(msg.T("Read the current MySQL database"), err)
 	}
 	if !current.Valid || current.String == "" {
-		return "", badParam(errors.New("未选择数据库，请先选择 schema"))
+		return "", badParam(msg.New("No database selected. Select a schema first."))
 	}
 	return current.String, nil
 }

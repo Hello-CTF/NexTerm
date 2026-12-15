@@ -7,7 +7,6 @@ import (
 	"crypto/tls"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"io"
 	"mime"
 	"net"
@@ -19,6 +18,7 @@ import (
 	"time"
 
 	"github.com/Hello-CTF/NexTerm/internal/ipc"
+	"github.com/Hello-CTF/NexTerm/internal/msg"
 	"github.com/Hello-CTF/NexTerm/internal/netproxy"
 	"github.com/Hello-CTF/NexTerm/internal/vault"
 )
@@ -122,11 +122,11 @@ type loginOutcome struct {
 func (c *remoteClient) login(ctx context.Context, username, password string) (*loginOutcome, error) {
 	body, err := json.Marshal(map[string]string{"username": username, "password": password})
 	if err != nil {
-		return nil, ipc.WrapError(ipc.CodeInternal, "无法编码登录请求", err)
+		return nil, ipc.WrapError(ipc.CodeInternal, msg.T("Unable to encode the sign-in request"), err)
 	}
 	request, err := http.NewRequestWithContext(ctx, http.MethodPost, c.base+"/auth/login", bytes.NewReader(body))
 	if err != nil {
-		return nil, ipc.WrapError(ipc.CodeBadParam, "同步链接不合法", err)
+		return nil, ipc.WrapError(ipc.CodeBadParam, msg.T("The sync link is invalid"), err)
 	}
 	request.Header.Set("Content-Type", "application/json")
 	request.Header.Set("Accept", "application/json")
@@ -136,7 +136,7 @@ func (c *remoteClient) login(ctx context.Context, username, password string) (*l
 	}
 	response, err := c.httpClient().Do(request)
 	if err != nil {
-		return nil, ipc.WrapError(ipc.CodeDisconnected, "无法连接远端同步服务: "+err.Error(), err)
+		return nil, ipc.WrapError(ipc.CodeDisconnected, msg.T("Unable to connect to the remote sync service: ")+err.Error(), err)
 	}
 	defer response.Body.Close()
 	if response.StatusCode != http.StatusOK {
@@ -148,7 +148,7 @@ func (c *remoteClient) login(ctx context.Context, username, password string) (*l
 		ExpiresAt int64  `json:"expires_at"`
 	}
 	if err := json.NewDecoder(response.Body).Decode(&view); err != nil {
-		return nil, ipc.WrapError(ipc.CodeInternal, "远端登录响应结构无效", err)
+		return nil, ipc.WrapError(ipc.CodeInternal, msg.T("The remote sign-in response has an invalid structure"), err)
 	}
 	if view.Ticket != "" {
 		return &loginOutcome{mfaTicket: view.Ticket, mfaExpiresAt: view.ExpiresAt}, nil
@@ -166,18 +166,18 @@ func (c *remoteClient) login(ctx context.Context, username, password string) (*l
 func (c *remoteClient) loginTOTP(ctx context.Context, ticket, code string) error {
 	body, err := json.Marshal(map[string]string{"ticket": ticket, "code": code})
 	if err != nil {
-		return ipc.WrapError(ipc.CodeInternal, "无法编码登录请求", err)
+		return ipc.WrapError(ipc.CodeInternal, msg.T("Unable to encode the sign-in request"), err)
 	}
 	request, err := http.NewRequestWithContext(ctx, http.MethodPost, c.base+"/auth/totp/login", bytes.NewReader(body))
 	if err != nil {
-		return ipc.WrapError(ipc.CodeBadParam, "同步链接不合法", err)
+		return ipc.WrapError(ipc.CodeBadParam, msg.T("The sync link is invalid"), err)
 	}
 	request.Header.Set("Content-Type", "application/json")
 	request.Header.Set("Accept", "application/json")
 	request.Header.Set("X-NexTerm-Client", "desktop")
 	response, err := c.httpClient().Do(request)
 	if err != nil {
-		return ipc.WrapError(ipc.CodeDisconnected, "无法连接远端同步服务: "+err.Error(), err)
+		return ipc.WrapError(ipc.CodeDisconnected, msg.T("Unable to connect to the remote sync service: ")+err.Error(), err)
 	}
 	defer response.Body.Close()
 	if response.StatusCode != http.StatusOK {
@@ -185,7 +185,7 @@ func (c *remoteClient) loginTOTP(ctx context.Context, ticket, code string) error
 	}
 	var session accountSessionView
 	if err := json.NewDecoder(response.Body).Decode(&session); err != nil {
-		return ipc.WrapError(ipc.CodeInternal, "远端登录响应结构无效", err)
+		return ipc.WrapError(ipc.CodeInternal, msg.T("The remote sign-in response has an invalid structure"), err)
 	}
 	return c.holdSession(response, session.CSRFToken)
 }
@@ -207,7 +207,7 @@ func (c *remoteClient) holdSession(response *http.Response, csrfToken string) er
 		}
 	}
 	if cookie == "" {
-		return ipc.NewError(ipc.CodeInternal, "远端登录响应缺少会话 cookie")
+		return ipc.NewError(ipc.CodeInternal, msg.T("The remote sign-in response is missing the session cookie"))
 	}
 	c.authMu.Lock()
 	if hasDeviceToken {
@@ -225,7 +225,7 @@ func (c *remoteClient) me(ctx context.Context) (string, error) {
 		return "", err
 	}
 	if session.User.ID == "" {
-		return "", ipc.NewError(ipc.CodeInternal, "远端会话响应缺少用户 ID")
+		return "", ipc.NewError(ipc.CodeInternal, msg.T("The remote session response is missing the user ID"))
 	}
 	c.authMu.Lock()
 	c.csrfToken = session.CSRFToken
@@ -347,7 +347,7 @@ func (c *remoteClient) wait(ctx context.Context, knownHead string) (*WaitRespons
 func (c *remoteClient) get(ctx context.Context, path string, out any) error {
 	request, err := http.NewRequestWithContext(ctx, http.MethodGet, c.base+path, nil)
 	if err != nil {
-		return ipc.WrapError(ipc.CodeBadParam, "同步链接不合法", err)
+		return ipc.WrapError(ipc.CodeBadParam, msg.T("The sync link is invalid"), err)
 	}
 	status, rpcErr, err := c.do(request, out, false)
 	if err != nil {
@@ -370,13 +370,13 @@ func (c *remoteClient) request(ctx context.Context, method, path string, payload
 	if payload != nil {
 		encoded, err := json.Marshal(payload)
 		if err != nil {
-			return 0, nil, ipc.WrapError(ipc.CodeInternal, "无法编码远端请求", err)
+			return 0, nil, ipc.WrapError(ipc.CodeInternal, msg.T("Unable to encode the remote request"), err)
 		}
 		body = bytes.NewReader(encoded)
 	}
 	request, err := http.NewRequestWithContext(ctx, method, c.base+path, body)
 	if err != nil {
-		return 0, nil, ipc.WrapError(ipc.CodeBadParam, "同步链接不合法", err)
+		return 0, nil, ipc.WrapError(ipc.CodeBadParam, msg.T("The sync link is invalid"), err)
 	}
 	if payload != nil {
 		request.Header.Set("Content-Type", "application/json")
@@ -411,15 +411,15 @@ func remoteAPIError(status int, rpcErr *ipc.Error) error {
 	}
 	switch {
 	case status == http.StatusBadRequest:
-		return ipc.NewError(ipc.CodeBadParam, fmt.Sprintf("远端服务拒绝了请求参数（HTTP %d）", status))
+		return ipc.NewError(ipc.CodeBadParam, msg.Sprintf("The remote service rejected the request parameters (HTTP %d)", status))
 	case status == http.StatusForbidden || status == http.StatusTooManyRequests:
-		return ipc.NewError(ipc.CodeForbidden, fmt.Sprintf("远端服务拒绝了请求（HTTP %d）", status))
+		return ipc.NewError(ipc.CodeForbidden, msg.Sprintf("The remote service rejected the request (HTTP %d)", status))
 	case status == http.StatusNotFound:
-		return ipc.NewError(ipc.CodeNotFound, fmt.Sprintf("远端资源不存在或该功能未启用（HTTP %d）", status))
+		return ipc.NewError(ipc.CodeNotFound, msg.Sprintf("The remote resource does not exist or the feature is not enabled (HTTP %d)", status))
 	case status >= http.StatusInternalServerError:
-		return ipc.NewError(ipc.CodeDisconnected, fmt.Sprintf("远端服务暂不可用（HTTP %d）", status))
+		return ipc.NewError(ipc.CodeDisconnected, msg.Sprintf("The remote service is temporarily unavailable (HTTP %d)", status))
 	default:
-		return ipc.NewError(ipc.CodeInternal, fmt.Sprintf("远端服务返回 HTTP %d", status))
+		return ipc.NewError(ipc.CodeInternal, msg.Sprintf("The remote service returned HTTP %d", status))
 	}
 }
 
@@ -463,7 +463,7 @@ func (c *remoteClient) post(ctx context.Context, path string, payload, out any, 
 func (c *remoteClient) postWithHeader(ctx context.Context, path string, payload, out any, csrf bool) (int, http.Header, *ipc.Error, error) {
 	body, err := json.Marshal(payload)
 	if err != nil {
-		return 0, nil, nil, ipc.WrapError(ipc.CodeInternal, "无法编码同步请求", err)
+		return 0, nil, nil, ipc.WrapError(ipc.CodeInternal, msg.T("Unable to encode the sync request"), err)
 	}
 	wireBody := body
 	contentEncoding := ""
@@ -471,10 +471,10 @@ func (c *remoteClient) postWithHeader(ctx context.Context, path string, payload,
 		var compressed bytes.Buffer
 		writer := gzip.NewWriter(&compressed)
 		if _, err := writer.Write(body); err != nil {
-			return 0, nil, nil, ipc.WrapError(ipc.CodeInternal, "无法压缩同步请求", err)
+			return 0, nil, nil, ipc.WrapError(ipc.CodeInternal, msg.T("Unable to compress the sync request"), err)
 		}
 		if err := writer.Close(); err != nil {
-			return 0, nil, nil, ipc.WrapError(ipc.CodeInternal, "无法压缩同步请求", err)
+			return 0, nil, nil, ipc.WrapError(ipc.CodeInternal, msg.T("Unable to compress the sync request"), err)
 		}
 		if compressed.Len() < len(body) {
 			wireBody = compressed.Bytes()
@@ -483,7 +483,7 @@ func (c *remoteClient) postWithHeader(ctx context.Context, path string, payload,
 	}
 	request, err := http.NewRequestWithContext(ctx, http.MethodPost, c.base+path, bytes.NewReader(wireBody))
 	if err != nil {
-		return 0, nil, nil, ipc.WrapError(ipc.CodeBadParam, "同步链接不合法", err)
+		return 0, nil, nil, ipc.WrapError(ipc.CodeBadParam, msg.T("The sync link is invalid"), err)
 	}
 	if contentEncoding != "" {
 		request.Header.Set("Content-Encoding", contentEncoding)
@@ -541,12 +541,12 @@ func (c *remoteClient) doOnce(request *http.Request, out any, csrf bool) (int, h
 	}
 	response, err := c.httpClient().Do(request)
 	if err != nil {
-		return 0, nil, nil, ipc.WrapError(ipc.CodeDisconnected, "无法连接远端同步服务: "+err.Error(), err)
+		return 0, nil, nil, ipc.WrapError(ipc.CodeDisconnected, msg.T("Unable to connect to the remote sync service: ")+err.Error(), err)
 	}
 	defer response.Body.Close()
 	raw, err := io.ReadAll(io.LimitReader(response.Body, maxPullWireBytes+(1<<20)+1))
 	if err != nil {
-		return 0, nil, nil, ipc.WrapError(ipc.CodeDisconnected, "读取远端同步响应失败", err)
+		return 0, nil, nil, ipc.WrapError(ipc.CodeDisconnected, msg.T("Failed to read the remote sync response"), err)
 	}
 	if response.StatusCode != http.StatusOK {
 		var failure struct {
@@ -572,53 +572,53 @@ func invalidResponseMessage(contentType string) string {
 	mediaType, _, _ := mime.ParseMediaType(contentType)
 	switch {
 	case mediaType == "text/html":
-		return "远端同步响应数据结构无效：服务端返回了网页而不是接口数据，请求可能被反向代理拦截或地址有误"
+		return msg.T("Invalid remote sync response: the server returned a web page instead of API data. The request may have been intercepted by a reverse proxy, or the address may be wrong.")
 	case mediaType != "" && mediaType != "application/json":
-		return "远端同步响应数据结构无效（Content-Type: " + mediaType + "）"
+		return msg.T("The remote sync response has an invalid data structure (Content-Type: ") + mediaType + ")"
 	default:
-		return "远端同步响应数据结构无效"
+		return msg.T("The remote sync response has an invalid data structure")
 	}
 }
 
 func remoteStatusError(status int, rpcErr *ipc.Error) error {
 	if rpcErr != nil {
-		return ipc.NewError(rpcErr.Code, "远端同步失败: "+rpcErr.Message)
+		return ipc.NewError(rpcErr.Code, msg.T("Remote sync failed: ")+rpcErr.Message)
 	}
-	return ipc.NewError(ipc.CodeInternal, fmt.Sprintf("远端同步服务返回 HTTP %d", status))
+	return ipc.NewError(ipc.CodeInternal, msg.Sprintf("The remote sync service returned HTTP %d", status))
 }
 
 func accountRouteError(response *http.Response) error {
 	raw, err := io.ReadAll(io.LimitReader(response.Body, 1<<20))
 	if err != nil {
-		return ipc.WrapError(ipc.CodeDisconnected, "读取远端登录响应失败", err)
+		return ipc.WrapError(ipc.CodeDisconnected, msg.T("Failed to read the remote sign-in response"), err)
 	}
 	var failure struct {
 		Error *ipc.Error `json:"error"`
 	}
 	if err := json.Unmarshal(raw, &failure); err == nil && failure.Error != nil {
-		return ipc.NewError(failure.Error.Code, "远端登录失败: "+failure.Error.Message)
+		return ipc.NewError(failure.Error.Code, msg.T("Remote sign-in failed: ")+failure.Error.Message)
 	}
-	return ipc.NewError(ipc.CodeForbidden, "远端登录失败")
+	return ipc.NewError(ipc.CodeForbidden, msg.T("Remote sign-in failed"))
 }
 
 func normalizeBase(raw string) (string, error) {
 	raw = strings.TrimSpace(raw)
 	parsed, err := url.Parse(raw)
 	if err != nil {
-		return "", ipc.WrapError(ipc.CodeBadParam, "同步链接 URL 不合法", err)
+		return "", ipc.WrapError(ipc.CodeBadParam, msg.T("The sync link URL is invalid"), err)
 	}
 	scheme := strings.ToLower(parsed.Scheme)
 	if (scheme != "http" && scheme != "https") || parsed.Host == "" {
-		return "", ipc.NewError(ipc.CodeBadParam, "同步链接必须显式使用 http:// 或 https://，并包含主机名")
+		return "", ipc.NewError(ipc.CodeBadParam, msg.T("A sync link must explicitly use http:// or https:// and include a host name"))
 	}
 	if parsed.User != nil || parsed.RawQuery != "" || parsed.Fragment != "" || parsed.ForceQuery {
-		return "", ipc.NewError(ipc.CodeBadParam, "同步链接不能包含用户信息、查询参数或片段")
+		return "", ipc.NewError(ipc.CodeBadParam, msg.T("A sync link cannot contain user info, query parameters or a fragment"))
 	}
 	parsed.Scheme = scheme
 	parsed.Path = strings.TrimRight(parsed.Path, "/")
 	parsed.RawPath = ""
 	if scheme == "http" && !isLocalOrPrivate(parsed.Hostname()) {
-		return "", ipc.NewError(ipc.CodeForbidden, "公网地址必须使用 HTTPS；同步口令和凭据不能通过明文 HTTP 传输")
+		return "", ipc.NewError(ipc.CodeForbidden, msg.T("A public address must use HTTPS; sync passphrases and credentials cannot be sent over plain HTTP"))
 	}
 	return strings.TrimRight(parsed.String(), "/"), nil
 }

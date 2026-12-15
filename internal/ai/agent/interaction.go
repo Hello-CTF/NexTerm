@@ -73,7 +73,7 @@ func (r *Runner) emitInteractionResolved(current *job, callID, decision string) 
 	ctx, cancel := context.WithTimeout(parent, 5*time.Second)
 	defer cancel()
 	if err := current.emit(ctx, interactionResolvedEvent(callID, decision)); err != nil {
-		slog.Warn("AI 交互结果事件发送失败", "job", current.id, "call", callID, "error", err)
+		slog.Warn("Failed to send the AI interaction result event", "job", current.id, "call", callID, "error", err)
 	}
 }
 
@@ -94,7 +94,7 @@ func (r *Runner) journalExpiredInteractions(ctx context.Context, runID string) {
 	}
 	rows, err := r.runs.RunEventsAfter(ctx, runID, 0)
 	if err != nil {
-		slog.Warn("AI 交互过期事件读取失败", "run", runID, "error", err)
+		slog.Warn("Failed to read AI interaction events for expiry", "run", runID, "error", err)
 		return
 	}
 	var open []string
@@ -120,7 +120,7 @@ func (r *Runner) journalExpiredInteractions(ctx context.Context, runID string) {
 			event.Seq = seq
 			return json.Marshal(event)
 		}); err != nil {
-			slog.Warn("AI 交互过期事件写入失败", "run", runID, "call", callID, "error", err)
+			slog.Warn("Failed to write the AI interaction expiry event", "run", runID, "call", callID, "error", err)
 		}
 	}
 }

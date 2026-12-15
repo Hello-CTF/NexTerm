@@ -22,6 +22,7 @@ import (
 	"github.com/Hello-CTF/NexTerm/internal/fleet/alerts"
 	"github.com/Hello-CTF/NexTerm/internal/ids"
 	"github.com/Hello-CTF/NexTerm/internal/ipc"
+	"github.com/Hello-CTF/NexTerm/internal/msg"
 	"github.com/Hello-CTF/NexTerm/internal/sharing"
 	"github.com/Hello-CTF/NexTerm/internal/store"
 	"github.com/Hello-CTF/NexTerm/internal/store/query"
@@ -172,7 +173,7 @@ func New(config Config, options ...Option) (*Service, error) {
 	sharingService, err := sharing.New(sharing.Config{DB: config.DB, Accounts: config.Accounts},
 		sharing.WithAgentProbe(func(ctx context.Context, deviceID string) error {
 			if !s.registry.AgentOnline(deviceID) {
-				return ipc.NewError(ipc.CodeDisconnected, "设备代理离线")
+				return ipc.NewError(ipc.CodeDisconnected, msg.T("The device agent is offline"))
 			}
 			return nil
 		}))
@@ -192,7 +193,7 @@ func dbError(err error) error {
 	if errors.As(err, &appErr) {
 		return err
 	}
-	return ipc.WrapError(ipc.CodeDB, "数据库错误: "+err.Error(), err)
+	return ipc.WrapError(ipc.CodeDB, msg.T("Database error: ")+err.Error(), err)
 }
 
 func hashSecret(secret string) string {
@@ -203,7 +204,7 @@ func hashSecret(secret string) string {
 func randomSecret(bytes int) (string, error) {
 	raw := make([]byte, bytes)
 	if _, err := rand.Read(raw); err != nil {
-		return "", ipc.WrapError(ipc.CodeCrypto, "加密错误: 随机密钥生成失败", err)
+		return "", ipc.WrapError(ipc.CodeCrypto, msg.T("Encryption error: failed to generate the random key"), err)
 	}
 	return base64.RawURLEncoding.EncodeToString(raw), nil
 }
@@ -287,7 +288,7 @@ type auditPayload struct {
 func (s *Service) audit(ctx context.Context, kind string, payload auditPayload) error {
 	encoded, err := json.Marshal(payload)
 	if err != nil {
-		return ipc.WrapError(ipc.CodeInternal, "数据编码失败: "+err.Error(), err)
+		return ipc.WrapError(ipc.CodeInternal, msg.T("Data encoding failed: ")+err.Error(), err)
 	}
 	row := store.AuditRow{
 		TS: s.now(), Source: auditSourceFleet, Kind: kind,
@@ -377,7 +378,7 @@ func (s *Service) loadGrant(ctx context.Context, deviceID string) (*deviceGrant,
 	userDevice := s.q.UserDevice
 	device, err := userDevice.WithContext(ctx).Where(userDevice.ID.Eq(deviceID)).First()
 	if errors.Is(err, gorm.ErrRecordNotFound) {
-		return nil, ipc.NewError(ipc.CodeNotFound, "设备不存在")
+		return nil, ipc.NewError(ipc.CodeNotFound, msg.T("The device does not exist"))
 	}
 	if err != nil {
 		return nil, dbError(err)
@@ -395,9 +396,9 @@ func (s *Service) authorize(ctx context.Context, identity *account.Identity, dev
 	case err != nil:
 		outcome, reason, decision = "deny", "not_found", err
 	case grant.revoked:
-		outcome, reason, decision = "deny", "device_revoked", ipc.NewError(ipc.CodeForbidden, "设备已撤销")
+		outcome, reason, decision = "deny", "device_revoked", ipc.NewError(ipc.CodeForbidden, msg.T("The device has been revoked"))
 	case grant.userID != identity.UserID:
-		outcome, reason, decision = "deny", "not_owner", ipc.NewError(ipc.CodeForbidden, "设备不属于该用户")
+		outcome, reason, decision = "deny", "not_owner", ipc.NewError(ipc.CodeForbidden, msg.T("The device does not belong to this user"))
 	}
 	payload := auditPayload{Action: action, DeviceID: deviceID, Requester: identity.UserID, Outcome: outcome, Reason: reason}
 	for _, detail := range details {
@@ -420,10 +421,10 @@ func (s *Service) canAccess(ctx context.Context, identity *account.Identity, dev
 		return nil, err
 	}
 	if grant.revoked {
-		return nil, ipc.NewError(ipc.CodeForbidden, "设备已撤销")
+		return nil, ipc.NewError(ipc.CodeForbidden, msg.T("The device has been revoked"))
 	}
 	if grant.userID != identity.UserID {
-		return nil, ipc.NewError(ipc.CodeForbidden, "设备不属于该用户")
+		return nil, ipc.NewError(ipc.CodeForbidden, msg.T("The device does not belong to this user"))
 	}
 	return grant, nil
 }
@@ -442,7 +443,7 @@ func (s *Service) IssueEnrollCode(ctx context.Context, identity *account.Identit
 	ownerID := identity.UserID
 	if targetUserID != "" && targetUserID != identity.UserID {
 		if identity.Role != account.RoleSuperadmin {
-			return "", 0, ipc.NewError(ipc.CodeForbidden, "需要超级管理员权限")
+			return "", 0, ipc.NewError(ipc.CodeForbidden, msg.T("Super administrator permission is required"))
 		}
 		ownerID = targetUserID
 	}
@@ -453,7 +454,7 @@ func (s *Service) IssueEnrollCode(ctx context.Context, identity *account.Identit
 		ttl = defaultEnrollCodeTTL
 	}
 	if ttl < minEnrollCodeTTL || ttl > maxEnrollCodeTTL {
-		return "", 0, ipc.BadParam(fmt.Errorf("设备注册码有效期需在 %s-%s 之间", minEnrollCodeTTL, maxEnrollCodeTTL))
+		return "", 0, ipc.BadParam(msg.Errorf("The device enrollment code validity must be between %s and %s", minEnrollCodeTTL, maxEnrollCodeTTL))
 	}
 	code, err := randomSecret(enrollCodeBytes)
 	if err != nil {
@@ -483,17 +484,17 @@ func (s *Service) ConsumeEnrollCodeKind(ctx context.Context, code, name, platfor
 	case agent.DeviceKindLocalHelper:
 		deviceKind = store.DeviceKindLocalHelper
 	default:
-		return nil, ipc.BadParam(fmt.Errorf("未知的设备类型 %q", kind))
+		return nil, ipc.BadParam(msg.Errorf("Unknown device type %q", kind))
 	}
 	desiredAutostart := deviceKind == agentDeviceKind
 	if name == "" || len(name) > maxAgentNameLength {
-		return nil, ipc.BadParam(fmt.Errorf("设备名长度需在 1-%d 之间", maxAgentNameLength))
+		return nil, ipc.BadParam(msg.Errorf("The device name must be 1-%d characters long", maxAgentNameLength))
 	}
 	if len(platform) > maxPlatformLength {
-		return nil, ipc.BadParam(fmt.Errorf("平台长度需在 0-%d 之间", maxPlatformLength))
+		return nil, ipc.BadParam(msg.Errorf("The platform length must be between 0 and %d", maxPlatformLength))
 	}
 	if len(appVersion) > maxAppVersionLength {
-		return nil, ipc.BadParam(fmt.Errorf("版本号长度需在 0-%d 之间", maxAppVersionLength))
+		return nil, ipc.BadParam(msg.Errorf("The version must be 0-%d characters long", maxAppVersionLength))
 	}
 	baseURLs, err := s.BaseURLs(ctx)
 	if err != nil {
@@ -516,7 +517,7 @@ func (s *Service) ConsumeEnrollCodeKind(ctx context.Context, code, name, platfor
 			return dbError(err)
 		}
 		if claimed.RowsAffected == 0 {
-			return ipc.NewError(ipc.CodeForbidden, "设备注册码无效或已过期，请重新生成")
+			return ipc.NewError(ipc.CodeForbidden, msg.T("The device enrollment code is invalid or has expired. Generate a new one."))
 		}
 		consumed, err := store.QueryOn(s.db, tx, enrollCode.WithContext(ctx)).Where(enrollCode.CodeHash.Eq(hashSecret(code))).First()
 		if err != nil {
@@ -526,7 +527,7 @@ func (s *Service) ConsumeEnrollCodeKind(ctx context.Context, code, name, platfor
 		if err := s.requireOwnerUsableOn(ctx, tx, ownerID); err != nil {
 			if isOwnerUnavailable(err) {
 				// A new enrollment is an ordinary denial; only an existing device waits for its owner to recover.
-				return ipc.NewError(ipc.CodeForbidden, "设备所属账号已禁用或需要重置密码")
+				return ipc.NewError(ipc.CodeForbidden, msg.T("The account that owns the device is disabled or needs a password reset"))
 			}
 			return err
 		}
@@ -550,7 +551,7 @@ func (s *Service) ConsumeEnrollCodeKind(ctx context.Context, code, name, platfor
 		}
 		payload, err := json.Marshal(auditPayload{Action: "enroll", DeviceID: deviceID, Requester: ownerID, Outcome: "allow"})
 		if err != nil {
-			return ipc.WrapError(ipc.CodeInternal, "数据编码失败: "+err.Error(), err)
+			return ipc.WrapError(ipc.CodeInternal, msg.T("Data encoding failed: ")+err.Error(), err)
 		}
 		auditRow := store.AuditRow{
 			TS: now, AssetID: &deviceID, Source: auditSourceFleet, Kind: auditKindDeviceEnroll,
@@ -583,7 +584,7 @@ func (s *Service) AuthenticateAgent(ctx context.Context, deviceID, secret string
 		Where(syncCredential.SecretHash.Eq(hashSecret(secret)), syncCredential.Purpose.Eq(PurposeDeviceAgent)).
 		First()
 	if errors.Is(err, gorm.ErrRecordNotFound) {
-		return "", ipc.NewError(ipc.CodeForbidden, "设备凭据无效")
+		return "", ipc.NewError(ipc.CodeForbidden, msg.T("The device credential is invalid"))
 	}
 	if err != nil {
 		return "", dbError(err)
@@ -591,20 +592,20 @@ func (s *Service) AuthenticateAgent(ctx context.Context, deviceID, secret string
 	userDevice := s.q.UserDevice
 	device, err := userDevice.WithContext(ctx).Where(userDevice.ID.Eq(credential.DeviceID)).First()
 	if errors.Is(err, gorm.ErrRecordNotFound) {
-		return "", ipc.NewError(ipc.CodeForbidden, "设备凭据无效")
+		return "", ipc.NewError(ipc.CodeForbidden, msg.T("The device credential is invalid"))
 	}
 	if err != nil {
 		return "", dbError(err)
 	}
 	switch {
 	case credential.DeviceID != deviceID:
-		return "", ipc.NewError(ipc.CodeForbidden, "设备凭据与设备不匹配")
+		return "", ipc.NewError(ipc.CodeForbidden, msg.T("The device credential does not match the device"))
 	case credential.RevokedAt != nil:
-		return "", ipc.NewError(ipc.CodeForbidden, "设备凭据已撤销")
+		return "", ipc.NewError(ipc.CodeForbidden, msg.T("The device credential has been revoked"))
 	case credential.ExpiresAt > 0 && s.now() >= credential.ExpiresAt:
-		return "", ipc.NewError(ipc.CodeForbidden, "设备凭据已过期")
+		return "", ipc.NewError(ipc.CodeForbidden, msg.T("The device credential has expired"))
 	case device.RevokedAt != nil:
-		return "", ipc.NewError(ipc.CodeForbidden, "设备已撤销")
+		return "", ipc.NewError(ipc.CodeForbidden, msg.T("The device has been revoked"))
 	}
 	if err := s.requireOwnerUsable(ctx, device.UserID); err != nil {
 		return "", err
@@ -642,7 +643,7 @@ func (s *Service) requireOwnerUsableOn(ctx context.Context, db *gorm.DB, ownerID
 		return dbError(err)
 	}
 	if owner.State == string(account.StateDisabled) || owner.State == string(account.StateResetRequired) {
-		return ipc.NewError(codeOwnerUnavailable, "设备所属账号已禁用或需要重置密码")
+		return ipc.NewError(codeOwnerUnavailable, msg.T("The account that owns the device is disabled or needs a password reset"))
 	}
 	return nil
 }
@@ -661,13 +662,13 @@ func (s *Service) recheckDevice(ctx context.Context, deviceID string) error {
 	userDevice := s.q.UserDevice
 	device, err := userDevice.WithContext(ctx).Where(userDevice.ID.Eq(deviceID)).First()
 	if errors.Is(err, gorm.ErrRecordNotFound) {
-		return ipc.NewError(ipc.CodeForbidden, "设备凭据无效")
+		return ipc.NewError(ipc.CodeForbidden, msg.T("The device credential is invalid"))
 	}
 	if err != nil {
 		return dbError(err)
 	}
 	if device.RevokedAt != nil {
-		return ipc.NewError(ipc.CodeForbidden, "设备已撤销")
+		return ipc.NewError(ipc.CodeForbidden, msg.T("The device has been revoked"))
 	}
 	return s.requireOwnerUsable(ctx, device.UserID)
 }
@@ -813,7 +814,7 @@ func (s *Service) AgentDesiredConfig(ctx context.Context, deviceID string) (Agen
 	deviceAgent := s.q.DeviceAgent
 	agent, err := deviceAgent.WithContext(ctx).Where(deviceAgent.DeviceID.Eq(deviceID)).First()
 	if errors.Is(err, gorm.ErrRecordNotFound) {
-		return AgentConfig{}, ipc.NewError(ipc.CodeNotFound, "设备代理不存在")
+		return AgentConfig{}, ipc.NewError(ipc.CodeNotFound, msg.T("The device agent does not exist"))
 	}
 	if err != nil {
 		return AgentConfig{}, dbError(err)
@@ -838,7 +839,7 @@ func (s *Service) SetDesiredAutostart(ctx context.Context, identity *account.Ide
 		return err
 	}
 	if desired && grant.kind == store.DeviceKindLocalHelper {
-		return ipc.NewError(ipc.CodeBadParam, "该设备随 NexTerm 桌面应用运行，不使用自启动服务")
+		return ipc.NewError(ipc.CodeBadParam, msg.T("This device runs with the NexTerm desktop app and does not use an auto-start service"))
 	}
 	deviceAgent := s.q.DeviceAgent
 	updated, err := deviceAgent.WithContext(ctx).Where(deviceAgent.DeviceID.Eq(deviceID)).
@@ -847,7 +848,7 @@ func (s *Service) SetDesiredAutostart(ctx context.Context, identity *account.Ide
 		return dbError(err)
 	}
 	if updated.RowsAffected == 0 {
-		return ipc.NewError(ipc.CodeNotFound, "设备代理不存在")
+		return ipc.NewError(ipc.CodeNotFound, msg.T("The device agent does not exist"))
 	}
 	s.pushDesiredConfig(ctx, deviceID)
 	return nil
@@ -881,7 +882,7 @@ func (s *Service) SetTerminalEnabled(ctx context.Context, identity *account.Iden
 		return dbError(err)
 	}
 	if updated.RowsAffected == 0 {
-		return ipc.NewError(ipc.CodeNotFound, "设备代理不存在")
+		return ipc.NewError(ipc.CodeNotFound, msg.T("The device agent does not exist"))
 	}
 	if !enabled {
 		s.revokeP2PGrants(func(entry *activeGrant) bool { return entry.deviceID == deviceID }, p2pRevokeTerminal, true)
@@ -908,7 +909,7 @@ func (s *Service) BaseURLs(ctx context.Context) ([]BaseURLEntry, error) {
 
 func (s *Service) SetBaseURLs(ctx context.Context, entries []BaseURLEntry) ([]BaseURLEntry, error) {
 	if len(entries) > maxBaseURLs {
-		return nil, ipc.BadParam(fmt.Errorf("接入地址最多 %d 个", maxBaseURLs))
+		return nil, ipc.BadParam(msg.Errorf("At most %d access addresses are allowed", maxBaseURLs))
 	}
 	normalized := make([]BaseURLEntry, 0, len(entries))
 	seen := make(map[string]bool, len(entries))
@@ -925,7 +926,7 @@ func (s *Service) SetBaseURLs(ctx context.Context, entries []BaseURLEntry) ([]Ba
 	}
 	encoded, err := json.Marshal(normalized)
 	if err != nil {
-		return nil, ipc.WrapError(ipc.CodeInternal, "数据编码失败: "+err.Error(), err)
+		return nil, ipc.WrapError(ipc.CodeInternal, msg.T("Data encoding failed: ")+err.Error(), err)
 	}
 	row := store.Setting{Key: baseURLsSettingKey, Value: string(encoded), UpdatedAt: s.now()}
 	if err := s.q.Setting.WithContext(ctx).
@@ -942,24 +943,24 @@ func (s *Service) SetBaseURLs(ctx context.Context, entries []BaseURLEntry) ([]Ba
 func normalizeBaseURL(entry BaseURLEntry) (BaseURLEntry, error) {
 	raw := strings.TrimSpace(entry.URL)
 	if raw == "" || len(raw) > maxBaseURLLength {
-		return BaseURLEntry{}, ipc.BadParam(fmt.Errorf("接入地址长度需在 1-%d 之间", maxBaseURLLength))
+		return BaseURLEntry{}, ipc.BadParam(msg.Errorf("The access address length must be between 1 and %d", maxBaseURLLength))
 	}
 	parsed, err := url.Parse(raw)
 	if err != nil {
-		return BaseURLEntry{}, ipc.WrapError(ipc.CodeBadParam, "接入地址 URL 不合法", err)
+		return BaseURLEntry{}, ipc.WrapError(ipc.CodeBadParam, msg.T("The access address URL is invalid"), err)
 	}
 	scheme := strings.ToLower(parsed.Scheme)
 	if (scheme != "http" && scheme != "https") || parsed.Host == "" {
-		return BaseURLEntry{}, ipc.NewError(ipc.CodeBadParam, "接入地址必须显式使用 http:// 或 https://，并包含主机名")
+		return BaseURLEntry{}, ipc.NewError(ipc.CodeBadParam, msg.T("An access address must explicitly use http:// or https:// and include a host name"))
 	}
 	if parsed.User != nil || parsed.RawQuery != "" || parsed.Fragment != "" || parsed.ForceQuery {
-		return BaseURLEntry{}, ipc.NewError(ipc.CodeBadParam, "接入地址不能包含用户信息、查询参数或片段")
+		return BaseURLEntry{}, ipc.NewError(ipc.CodeBadParam, msg.T("An access address cannot contain user info, query parameters or a fragment"))
 	}
 	parsed.Scheme = scheme
 	parsed.Path = strings.TrimRight(parsed.Path, "/")
 	parsed.RawPath = ""
 	if scheme == "http" && !entry.Insecure && !isLocalOrPrivate(parsed.Hostname()) {
-		return BaseURLEntry{}, ipc.NewError(ipc.CodeForbidden, "公网地址必须使用 HTTPS；设备凭据不能通过明文 HTTP 传输")
+		return BaseURLEntry{}, ipc.NewError(ipc.CodeForbidden, msg.T("A public address must use HTTPS; device credentials cannot be sent over plain HTTP"))
 	}
 	entry.URL = strings.TrimRight(parsed.String(), "/")
 	return entry, nil
@@ -982,13 +983,13 @@ func (s *Service) RecordMetrics(ctx context.Context, deviceID string, sample Met
 	userDevice := s.q.UserDevice
 	device, err := userDevice.WithContext(ctx).Where(userDevice.ID.Eq(deviceID)).First()
 	if errors.Is(err, gorm.ErrRecordNotFound) {
-		return ipc.NewError(ipc.CodeNotFound, "设备不存在")
+		return ipc.NewError(ipc.CodeNotFound, msg.T("The device does not exist"))
 	}
 	if err != nil {
 		return dbError(err)
 	}
 	if device.RevokedAt != nil {
-		return ipc.NewError(ipc.CodeForbidden, "设备已撤销")
+		return ipc.NewError(ipc.CodeForbidden, msg.T("The device has been revoked"))
 	}
 	sample.TS = s.trustedMetricTS(deviceID, sample.TS)
 	row := store.DeviceMetrics{
@@ -1348,7 +1349,7 @@ GROUP BY device_id, (ts - ts % 3600000)
 func (s *Service) UpdateServiceState(ctx context.Context, deviceID string, state ServiceState) error {
 	encoded, err := json.Marshal(state)
 	if err != nil {
-		return ipc.WrapError(ipc.CodeInternal, "数据编码失败: "+err.Error(), err)
+		return ipc.WrapError(ipc.CodeInternal, msg.T("Data encoding failed: ")+err.Error(), err)
 	}
 	deviceAgent := s.q.DeviceAgent
 	updated, err := deviceAgent.WithContext(ctx).Where(deviceAgent.DeviceID.Eq(deviceID)).
@@ -1357,7 +1358,7 @@ func (s *Service) UpdateServiceState(ctx context.Context, deviceID string, state
 		return dbError(err)
 	}
 	if updated.RowsAffected == 0 {
-		return ipc.NewError(ipc.CodeNotFound, "设备代理不存在")
+		return ipc.NewError(ipc.CodeNotFound, msg.T("The device agent does not exist"))
 	}
 	return nil
 }
@@ -1373,11 +1374,11 @@ func (s *Service) SetCurrentURL(ctx context.Context, deviceID, url, reason strin
 			return dbError(err)
 		}
 		if updated.RowsAffected == 0 {
-			return ipc.NewError(ipc.CodeNotFound, "设备代理不存在")
+			return ipc.NewError(ipc.CodeNotFound, msg.T("The device agent does not exist"))
 		}
 		payload, err := json.Marshal(auditPayload{Action: "failover", DeviceID: deviceID, Requester: deviceID, Outcome: "allow", Reason: reason, URL: url})
 		if err != nil {
-			return ipc.WrapError(ipc.CodeInternal, "数据编码失败: "+err.Error(), err)
+			return ipc.WrapError(ipc.CodeInternal, msg.T("Data encoding failed: ")+err.Error(), err)
 		}
 		auditRow := store.AuditRow{
 			TS: s.now(), AssetID: &deviceID, Source: auditSourceFleet, Kind: auditKindDeviceFailover,

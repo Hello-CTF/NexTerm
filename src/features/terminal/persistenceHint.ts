@@ -71,7 +71,7 @@ export function persistenceHint(input: PersistenceHintInput): PersistenceHint | 
     case "preparing":
       return { kind: "preparing" };
     case "unavailable":
-      return { kind: "regular", reason: `${DURABLE_UNAVAILABLE_PREFIX}：${live.reason || t("原因未知")}`, failure: true };
+      return { kind: "regular", reason: `${DURABLE_UNAVAILABLE_PREFIX}：${live.reason || t("Reason unknown")}`, failure: true };
   }
   if (reason === DURABLE_PREPARING_REASON) return { kind: "preparing" };
   return { kind: "regular", reason, failure: reason !== DURABLE_NOT_READY_AT_OPEN_REASON };
@@ -99,37 +99,37 @@ function clause(text: string): string {
   return text.replace(/[。.]+$/, "");
 }
 
-const REGULAR_TAIL = t("本标签页是临时终端，断开后进程会结束。");
+const REGULAR_TAIL = t("This tab is a temporary terminal. Its processes end when it disconnects.");
 
 // persistenceHintNote names the state in a few words for the tab tooltip.
 export function persistenceHintNote(hint: PersistenceHint): string {
   switch (hint.kind) {
     case "ready":
-      return t("临时终端：持久终端已就绪，新建的终端将是持久终端");
+      return t("Temporary terminal: the persistent terminal is ready; new terminals will be persistent terminals");
     case "preparing":
-      return t("临时终端：持久终端组件准备中");
+      return t("Temporary terminal: the persistent terminal component is being prepared");
     case "attention":
-      return hint.message ? t("临时终端：持久终端暂时不可用：{value}", { value: clause(hint.message) }) : t("临时终端：持久终端暂时不可用");
+      return hint.message ? t("Temporary terminal: the persistent terminal is temporarily unavailable: {value}", { value: clause(hint.message) }) : t("Temporary terminal: the persistent terminal is temporarily unavailable");
     case "restore":
-      return hint.message ? t("原持久终端恢复失败：{value}", { value: clause(hint.message) }) : t("原持久终端恢复失败");
+      return hint.message ? t("Restoring the original persistent terminal failed: {value}", { value: clause(hint.message) }) : t("Restoring the original persistent terminal failed");
     default:
-      return t("临时终端：{value}", { value: clause(hint.reason) });
+      return t("Temporary terminal: {value}", { value: clause(hint.reason) });
   }
 }
 
 export function persistenceHintMessage(hint: PersistenceHint, local: boolean): string {
   switch (hint.kind) {
     case "ready":
-      return t("{value}的持久终端已就绪。{REGULAR_TAIL}", { value: local ? t("本机") : t("该主机"), REGULAR_TAIL });
+      return t("The persistent terminal for {value} is ready. {REGULAR_TAIL}", { value: local ? t("This computer") : t("this host"), REGULAR_TAIL });
     case "preparing":
-      return t("持久终端组件准备中。{REGULAR_TAIL}", { REGULAR_TAIL });
+      return t("Preparing persistent terminal component. {REGULAR_TAIL}", { REGULAR_TAIL });
     case "attention":
-      return hint.message ? t("持久终端暂时不可用：{value}。{REGULAR_TAIL}", { value: clause(hint.message), REGULAR_TAIL }) : t("持久终端暂时不可用。{REGULAR_TAIL}", { REGULAR_TAIL });
+      return hint.message ? t("Persistent terminal temporarily unavailable: {value}. {REGULAR_TAIL}", { value: clause(hint.message), REGULAR_TAIL }) : t("Persistent terminal temporarily unavailable. {REGULAR_TAIL}", { REGULAR_TAIL });
     case "restore":
       return hint.message
-        ? t("原持久终端恢复失败：{value}。可重试恢复，或改用新的临时终端。", { value: clause(hint.message) })
-        : t("原持久终端恢复失败。可重试恢复，或改用新的临时终端。");
+        ? t("Restoring the original persistent terminal failed: {value}. You can retry the restore or use a new temporary terminal instead.", { value: clause(hint.message) })
+        : t("Restoring the original persistent terminal failed. You can retry the restore or use a new temporary terminal instead.");
     default:
-      return t("本标签页是临时终端（{value}），断开后进程会结束。", { value: clause(hint.reason) });
+      return t("This tab is a temporary terminal ({value}). Its processes end when it disconnects.", { value: clause(hint.reason) });
   }
 }

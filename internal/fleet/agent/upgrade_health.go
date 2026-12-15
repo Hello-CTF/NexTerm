@@ -5,6 +5,7 @@ import (
 	"bytes"
 	"errors"
 	"fmt"
+	"github.com/Hello-CTF/NexTerm/internal/msg"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -30,9 +31,9 @@ type upgradeFailure struct {
 func (f upgradeFailure) describe() string {
 	reason := f.Reason
 	if reason == upgradeFailureUnhealthy {
-		reason = fmt.Sprintf("新版本启动后 %d 秒内未连上服务端", replaceHealthTimeoutSeconds)
+		reason = msg.Sprintf("The new version did not connect to the server within %d seconds of starting", replaceHealthTimeoutSeconds)
 	}
-	return fmt.Sprintf("自动升级到 %s 失败（%s），已于 %s 回滚到之前的版本", f.Version, reason, f.At.Local().Format(time.DateTime))
+	return msg.Sprintf("Automatic upgrade to %s failed (%s); rolled back to the previous version at %s", f.Version, reason, f.At.Local().Format(time.DateTime))
 }
 
 func resolvedExecutable(executable string) string {

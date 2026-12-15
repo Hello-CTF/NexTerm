@@ -84,18 +84,18 @@ function MultilinePasteDialog({ prompt }: { prompt: MultilinePastePrompt }) {
           <span className="flex shrink-0 text-amber-300" aria-hidden="true">
             <IconAlert size={14} />
           </span>
-          <span id={titleId} className="truncate">{t("粘贴多行文本")}</span>
+          <span id={titleId} className="truncate">{t("Paste multiple lines")}</span>
         </div>
         <div className="nx-modal-body flex flex-col gap-3">
           <p id={descriptionId} className="text-[12.5px] leading-relaxed text-neutral-200">
-            {t("即将向终端粘贴 {lineCount} 行文本。{MULTILINE_PASTE_WARNING}", { lineCount: prompt.lineCount, MULTILINE_PASTE_WARNING })}
+            {t("You are about to paste {lineCount} lines of text into the terminal. {MULTILINE_PASTE_WARNING}", { lineCount: prompt.lineCount, MULTILINE_PASTE_WARNING })}
           </p>
           <pre
-            aria-label={t("粘贴内容预览")}
+            aria-label={t("Pasted content preview")}
             className="max-h-40 overflow-auto rounded border border-neutral-800/70 bg-neutral-950/60 px-2.5 py-2 font-mono text-[11.5px] leading-relaxed whitespace-pre text-neutral-300"
           >
             {prompt.preview.join("\n")}
-            {more > 0 && t("\n…（共 {lineCount} 行）", { lineCount: prompt.lineCount })}
+            {more > 0 && t("\n... ({lineCount} lines in total)", { lineCount: prompt.lineCount })}
           </pre>
           <div className="flex flex-col gap-2 text-[12px] text-neutral-300">
             {prompt.tabScoped && (
@@ -106,7 +106,7 @@ function MultilinePasteDialog({ prompt }: { prompt: MultilinePastePrompt }) {
                   checked={skipTab}
                   onChange={(event) => setSkipTab(event.target.checked)}
                 />
-                {t("本终端不再提示")}
+                {t("Do not ask again for this terminal")}
               </label>
             )}
             <label className="flex cursor-pointer items-start gap-2">
@@ -117,18 +117,18 @@ function MultilinePasteDialog({ prompt }: { prompt: MultilinePastePrompt }) {
                 onChange={(event) => setSkipAlways(event.target.checked)}
               />
               <span>
-                {t("以后都不再提示")}
-                <span className="nx-hint block">{t("可在 设置 > 终端 > 多行粘贴确认 中重新开启")}</span>
+                {t("Never ask again")}
+                <span className="nx-hint block">{t("You can turn this back on in Settings > Terminal > Confirm multiline paste")}</span>
               </span>
             </label>
           </div>
         </div>
         <div className="nx-modal-footer">
           <button ref={cancelRef} type="button" className="nx-btn nx-btn-ghost" onClick={cancel}>
-            {t("取消")}
+            {t("Cancel")}
           </button>
           <button ref={pasteRef} type="button" className="nx-btn nx-btn-primary" onClick={confirm}>
-            {t("粘贴")}
+            {t("Paste")}
           </button>
         </div>
       </div>

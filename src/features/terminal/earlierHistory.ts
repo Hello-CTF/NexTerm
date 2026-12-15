@@ -88,7 +88,7 @@ export function nextEarlierHistoryRead(state: EarlierHistoryState): EarlierHisto
 
 export class EarlierHistoryMismatchError extends Error {
   constructor() {
-    super(t("历史读取结果与请求的位置不一致"));
+    super(t("The history read result does not match the requested position"));
     this.name = "EarlierHistoryMismatchError";
   }
 }

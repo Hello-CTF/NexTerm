@@ -4,12 +4,12 @@ package hostmonitor
 import (
 	"context"
 	"errors"
-	"fmt"
 	"strings"
 	"sync"
 	"time"
 
 	"github.com/Hello-CTF/NexTerm/internal/ipc"
+	"github.com/Hello-CTF/NexTerm/internal/msg"
 	"github.com/Hello-CTF/NexTerm/internal/transport/base"
 )
 
@@ -94,17 +94,17 @@ func (s *Service) Forget(sessionID string) {
 
 func (s *Service) target(ctx context.Context, sessionID string) (Target, error) {
 	if strings.TrimSpace(sessionID) == "" {
-		return Target{}, ipc.BadParam(errors.New("会话 ID 不能为空"))
+		return Target{}, ipc.BadParam(msg.New("The session ID cannot be empty"))
 	}
 	if s.resolve == nil {
-		return Target{}, ipc.NewError(ipc.CodeUnsupported, "主机监控未配置")
+		return Target{}, ipc.NewError(ipc.CodeUnsupported, msg.T("The host monitor is not configured"))
 	}
 	target, err := s.resolve(ctx, sessionID)
 	if err != nil {
 		return Target{}, err
 	}
 	if target.Runner == nil && target.Unsupported == "" {
-		target.Unsupported = "当前会话不支持独立命令通道"
+		target.Unsupported = msg.T("The current session does not support a separate command channel")
 	}
 	return target, nil
 }
@@ -225,11 +225,13 @@ type runResult struct {
 	dfTimedOut bool
 }
 
-const (
-	reasonNoShell      = "主机上既没有可用的 POSIX sh，也没有可用的 PowerShell，无法采集指标"
-	reasonNoPOSIXSh    = "主机没有可用的 POSIX sh，无法采集指标"
-	reasonNoPowerShell = "主机上没有可用的 PowerShell，无法采集指标"
-)
+const ()
+
+var reasonNoPowerShell = msg.T("The host has no usable PowerShell; cannot collect metrics")
+
+var reasonNoPOSIXSh = msg.T("The host has no usable POSIX sh; cannot collect metrics")
+
+var reasonNoShell = msg.T("The host has neither a usable POSIX sh nor a usable PowerShell; cannot collect metrics")
 
 // run executes one sample with the script for platform. An unknown platform runs the POSIX script first and falls
 // back to PowerShell when the host has no sh or its sh is a POSIX layer on Windows.
@@ -259,9 +261,9 @@ func (s *Service) runPOSIX(ctx context.Context, runner Runner, platform Platform
 	case err == nil && windowsOSName(raw.OS) && platform != PlatformPOSIX:
 		return runResult{}, true
 	case err == nil && raw.OS != "Linux":
-		return unsupportedResult("主机监控目前只支持 Linux 和 Windows 主机", raw.OS), false
+		return unsupportedResult(msg.T("Host monitor currently only supports Linux and Windows hosts"), raw.OS), false
 	case err != nil:
-		return runResult{snapshot: failedSnapshot("无法读取主机指标：/proc 不可读"), raw: raw, outcome: outcomeFailed, platform: PlatformPOSIX}, false
+		return runResult{snapshot: failedSnapshot(msg.T("Cannot read host metrics: /proc is not readable")), raw: raw, outcome: outcomeFailed, platform: PlatformPOSIX}, false
 	}
 	return runResult{snapshot: s.compute(prev, prevAt, raw), raw: raw, outcome: outcomeOK, platform: PlatformPOSIX}, false
 }
@@ -297,7 +299,7 @@ func (s *Service) exec(ctx context.Context, runner Runner, command string) (stri
 			return "", &runResult{outcome: outcomeCanceled}
 		}
 		timedOut := errors.Is(err, context.DeadlineExceeded) || errors.Is(ctx.Err(), context.DeadlineExceeded)
-		return "", &runResult{snapshot: failedSnapshot(fmt.Sprintf("采样失败：%v", err)), outcome: outcomeFailed, dfTimedOut: timedOut}
+		return "", &runResult{snapshot: failedSnapshot(msg.Sprintf("Sampling failed: %v", err)), outcome: outcomeFailed, dfTimedOut: timedOut}
 	}
 	return dropCutLine(res.Stdout, res.Truncated), nil
 }

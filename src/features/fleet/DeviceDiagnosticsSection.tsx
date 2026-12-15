@@ -1,4 +1,4 @@
-// 连接诊断 card of a managed device's detail page: how the client reaches the device (relay or direct) and why.
+// Connection diagnostics card of a managed device's detail page: how the client reaches the device (relay or direct) and why.
 // It reads on first show and on refresh, and again when the device's path changes. Desktop and mobile only.
 
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -15,26 +15,26 @@ const MAX_SWITCHES = 5;
 function natLabel(nat: string): string {
   switch (nat) {
     case "independent":
-      return t("端点无关映射");
+      return t("Endpoint-independent mapping");
     case "dependent":
-      return t("端点相关映射");
+      return t("Endpoint-dependent mapping");
     case "blocked":
-      return t("UDP 受阻");
+      return t("UDP blocked");
     default:
-      return t("未知");
+      return t("Unknown");
   }
 }
 
 function serverPolicyLabel(state: string): string {
-  if (state === "on") return t("已开启");
-  if (state === "off") return t("已关闭");
-  return t("未知");
+  if (state === "on") return t("On");
+  if (state === "off") return t("Off");
+  return t("Unknown");
 }
 
 function devicePolicyLabel(state: string, key: string): string {
-  if (state === "on") return t("已启用");
-  if (state === "off") return key === "pending" ? t("密钥待确认") : t("未注册直连密钥");
-  return t("未知");
+  if (state === "on") return t("Enabled");
+  if (state === "off") return key === "pending" ? t("Key awaiting confirmation") : t("No direct-connection key registered");
+  return t("Unknown");
 }
 
 interface Verdict {
@@ -51,27 +51,27 @@ function pathVerdict(data: DeviceP2PDiagnostics): Verdict {
   const { status, policy } = data;
   const path = devicePathLabel(status.path);
   const modeLabel = connectionModeLabel(status.mode);
-  if (status.path !== "relay") return { text: t("当前：{path}", { path }), mode: modeLabel };
+  if (status.path !== "relay") return { text: t("Current: {path}", { path }), mode: modeLabel };
   const overridable = status.mode !== "relay";
   if (policy.server === "off") {
     return {
-      text: t("当前：{path} — {cause}", { path, cause: t("服务器已关闭直连") }),
-      mode: overridable ? t("{mode}（服务器未开启直连，暂用中转）", { mode: modeLabel }) : modeLabel,
+      text: t("Current: {path} — {cause}", { path, cause: t("The server has turned off direct connections") }),
+      mode: overridable ? t("{mode} (the server has not enabled direct connections; using the relay for now)", { mode: modeLabel }) : modeLabel,
     };
   }
   if (policy.device === "off") {
-    const cause = policy.deviceKey === "pending" ? t("设备直连密钥待确认") : t("设备未启用直连（代理未注册直连密钥）");
+    const cause = policy.deviceKey === "pending" ? t("The device's direct-connection key awaits confirmation") : t("The device has not enabled direct connections (its agent has not registered a direct-connection key)");
     return {
-      text: t("当前：{path} — {cause}", { path, cause }),
-      mode: overridable ? t("{mode}（设备未启用直连，暂用中转）", { mode: modeLabel }) : modeLabel,
+      text: t("Current: {path} — {cause}", { path, cause }),
+      mode: overridable ? t("{mode} (the device has not enabled direct connections; using the relay for now)", { mode: modeLabel }) : modeLabel,
     };
   }
   // A refused grant is reported as server_disabled; with the server switch on it was the grant, not the switch.
   const cause =
     status.mode !== "relay" && status.reason === "server_disabled" && policy.server === "on"
-      ? t("服务器拒绝了直连授权")
+      ? t("The server refused the direct connection grant")
       : devicePathReasonText(status.mode === "relay" ? "mode_relay" : status.reason);
-  return { text: cause ? t("当前：{path} — {cause}", { path, cause }) : t("当前：{path}", { path }), mode: modeLabel };
+  return { text: cause ? t("Current: {path} — {cause}", { path, cause }) : t("Current: {path}", { path }), mode: modeLabel };
 }
 
 function ms(value: number | null | undefined): string {
@@ -138,32 +138,32 @@ export function DeviceDiagnosticsSection({ deviceId, visible }: { deviceId: stri
   const probed = data?.probed === true;
   const details: { label: string; value: string }[] = data
     ? [
-        { label: t("服务器直连"), value: serverPolicyLabel(data.policy.server) },
-        { label: t("设备直连"), value: devicePolicyLabel(data.policy.device, data.policy.deviceKey) },
-        { label: t("本机 NAT"), value: probed ? natLabel(data.localNat) : t("未检测") },
-        { label: t("设备 NAT"), value: probed ? natLabel(data.remoteNat) : t("未检测") },
-        { label: "STUN", value: probed ? (data.stunReachable ? t("可达") : t("不可达")) : t("未检测") },
-        { label: t("丢包"), value: data.lossPct == null ? "—" : `${data.lossPct.toFixed(1)}%` },
-        { label: t("直连 RTT"), value: ms(data.directRttMs) },
-        { label: t("中转 RTT"), value: ms(data.relayRttMs) },
+        { label: t("Server direct connections"), value: serverPolicyLabel(data.policy.server) },
+        { label: t("Device direct connections"), value: devicePolicyLabel(data.policy.device, data.policy.deviceKey) },
+        { label: t("Local NAT"), value: probed ? natLabel(data.localNat) : t("Not checked") },
+        { label: t("Device NAT"), value: probed ? natLabel(data.remoteNat) : t("Not checked") },
+        { label: "STUN", value: probed ? (data.stunReachable ? t("Reachable") : t("Unreachable")) : t("Not checked") },
+        { label: t("Packet loss"), value: data.lossPct == null ? "—" : `${data.lossPct.toFixed(1)}%` },
+        { label: t("Direct RTT"), value: ms(data.directRttMs) },
+        { label: t("Relay RTT"), value: ms(data.relayRttMs) },
       ]
     : [];
 
   return (
     <HostSection
-      title={t("连接诊断")}
+      title={t("Connection diagnostics")}
       icon={<IconNetwork size={14} />}
       testId="host-path-diagnostics"
       actions={
         <button type="button" className="nx-btn nx-btn-ghost nx-btn-xs" disabled={loading} onClick={() => void load()}>
           <IconRefresh size={11} className={loading ? "animate-spin" : ""} />
-          {t("刷新")}
+          {t("Refresh")}
         </button>
       }
     >
-      {error && <p className="m-0 text-[12px] text-red-300">{t("读取失败：{error}", { error })}</p>}
+      {error && <p className="m-0 text-[12px] text-red-300">{t("Could not read: {error}", { error })}</p>}
       {!data ? (
-        !error && <SectionHint>{t("正在读取…")}</SectionHint>
+        !error && <SectionHint>{t("Reading…")}</SectionHint>
       ) : (
         <>
           <p className="m-0 break-words text-[12px] text-neutral-100" data-testid="host-path-verdict">
@@ -171,13 +171,13 @@ export function DeviceDiagnosticsSection({ deviceId, visible }: { deviceId: stri
           </p>
           <dl className="m-0 text-[12px]">
             <div className="min-w-0">
-              <dt className="nx-hint text-[11px]">{t("连接方式")}</dt>
+              <dt className="nx-hint text-[11px]">{t("Connection method")}</dt>
               <dd className="m-0 break-words text-neutral-100">{verdict?.mode}</dd>
             </div>
           </dl>
-          <SectionHint>{t("中转经服务器转发，始终可用；直连为点对点，延迟更低，需服务器与设备都支持。")}</SectionHint>
+          <SectionHint>{t("The relay forwards traffic through the server and always works; a direct connection is peer-to-peer with lower latency, and needs both the server and the device to support it.")}</SectionHint>
           <details className="min-w-0 text-[12px]">
-            <summary className="nx-hint cursor-pointer select-none text-[11px]">{t("详细信息")}</summary>
+            <summary className="nx-hint cursor-pointer select-none text-[11px]">{t("Details")}</summary>
             <dl className="m-0 mt-1.5 grid grid-cols-2 gap-x-4 gap-y-1.5">
               {details.map((row) => (
                 <div key={row.label} className="min-w-0">
@@ -186,18 +186,18 @@ export function DeviceDiagnosticsSection({ deviceId, visible }: { deviceId: stri
                 </div>
               ))}
               <div className="col-span-2 min-w-0">
-                <dt className="nx-hint text-[11px]">{t("选中的候选对")}</dt>
+                <dt className="nx-hint text-[11px]">{t("Selected candidate pair")}</dt>
                 <dd className="m-0 break-all font-mono text-neutral-100">
                   {pair ? `${pair.local} ↔ ${pair.remote}${pair.type ? ` · ${pair.type}` : ""}` : "—"}
                 </dd>
               </div>
             </dl>
             <div className="mt-1.5 flex min-w-0 flex-col gap-0.5">
-              <span className="nx-hint text-[11px]">{t("最近切换")}</span>
+              <span className="nx-hint text-[11px]">{t("Recent switches")}</span>
               {switches.length === 0 ? (
-                <SectionHint>{t("暂无切换记录")}</SectionHint>
+                <SectionHint>{t("No switches yet")}</SectionHint>
               ) : (
-                <ul className="m-0 flex list-none flex-col gap-0.5 p-0" aria-label={t("最近切换")}>
+                <ul className="m-0 flex list-none flex-col gap-0.5 p-0" aria-label={t("Recent switches")}>
                   {switches.map((item) => {
                     const why = devicePathReasonText(item.reason);
                     return (

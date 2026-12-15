@@ -52,9 +52,9 @@ export function sessionReconnectStatusText(
       ? Date.parse(session.nextRetryAt)
       : null;
   const next = retryAt !== null && Number.isFinite(retryAt) && retryAt > 0
-    ? t("下次重新连接 {value}", { value: formatTime(retryAt) })
+    ? t("Next reconnect {value}", { value: formatTime(retryAt) })
     : null;
-  return [attempt > 0 ? t("重新连接尝试 {attempt} 次", { attempt }) : t("准备第 1 次重新连接"), next]
+  return [attempt > 0 ? t("{attempt} reconnect attempts", { attempt }) : t("Preparing reconnect attempt 1"), next]
     .filter(Boolean)
     .join(" · ");
 }
@@ -85,7 +85,7 @@ export function applySessionStatusEvent(p: SessionStatusEvent): void {
   // started reports its own outcome.
   const quiet = !sessionShownInWorkspace(state.workspaces, p.sessionId) || isSessionReconnectPending(p.sessionId);
   if (p.status === "connected" && current?.status === "reconnecting" && !quiet) {
-    state.pushToast("success", t("会话「{name}」已重新连接", { name: current.name }));
+    state.pushToast("success", t("Session \"{name}\" reconnected", { name: current.name }));
   }
   if (p.status !== "connecting" && p.status !== "reconnecting" && current?.assetId) {
     state.setConnectProgress(current.assetId, null);
@@ -100,7 +100,7 @@ export function applySessionStatusEvent(p: SessionStatusEvent): void {
     // automatic second attempt (connectWithHostKeyConfirm), so a toast here would only be noise.
     const awaitingHostKeyDialog = (p.errorCode === "host_key_pending" || p.errorCode === "host_key_changed") &&
       current?.status !== "reconnecting" && current?.status !== "connected" && attempt === 0;
-    if (p.error && !awaitingHostKeyDialog) state.pushToast("error", t("会话失败：{error}", { error: p.error }));
+    if (p.error && !awaitingHostKeyDialog) state.pushToast("error", t("Session failed: {error}", { error: p.error }));
     return;
   }
   if (p.status !== "disconnected" && !retryableFailed) return;
@@ -113,10 +113,10 @@ export function applySessionStatusEvent(p: SessionStatusEvent): void {
   abnormalDisconnectNotices.add(p.sessionId);
   const name = current?.name ?? p.sessionId;
   const message = retryableFailed
-    ? t("会话「{name}」自动重新连接失败：{value}", { name, value: p.error ?? p.errorCode })
-    : t("会话「{name}」异常断开：{value}", { name, value: p.error ?? p.errorCode });
+    ? t("Automatic reconnect of session \"{name}\" failed: {value}", { name, value: p.error ?? p.errorCode })
+    : t("Session \"{name}\" disconnected unexpectedly: {value}", { name, value: p.error ?? p.errorCode });
   state.pushToast("error", message, {
-    label: t("重新连接"),
+    label: t("Reconnect"),
     onSelect: () => void reconnectSessionAfterDisconnect(p.sessionId),
   });
 }
@@ -131,7 +131,7 @@ async function reconnectSessionAfterDisconnect(sessionId: string): Promise<void>
   const state = useUi.getState();
   const session = state.sessions.find((item) => item.id === sessionId);
   if (!session) {
-    state.pushToast("error", t("重新连接失败：会话已不存在，请刷新会话列表"));
+    state.pushToast("error", t("Reconnect failed: the session no longer exists. Refresh the session list."));
     return;
   }
   // Route through the target-aware workspace reconnect so the connection problem settles against
@@ -145,7 +145,7 @@ async function reconnectSessionAfterDisconnect(sessionId: string): Promise<void>
     const latest = useUi.getState();
     latest.setSessions([...latest.sessions.filter((item) => item.id !== fresh.id), fresh]);
   } catch (error) {
-    useUi.getState().pushToast("error", t("重新连接失败：{value}", { value: describeError(error) }));
+    useUi.getState().pushToast("error", t("Reconnect failed: {value}", { value: describeError(error) }));
   }
 }
 
@@ -155,25 +155,25 @@ export function isSessionSuspect(status: SessionInfo["status"] | undefined, live
 }
 
 export function sessionStatusText(status: SessionInfo["status"] | undefined, liveness?: string | null): string {
-  if (isSessionSuspect(status, liveness)) return t("连接不稳定");
-  if (status === "connected") return t("已连接");
-  if (status === "reconnecting") return t("重新连接中");
-  if (status === "connecting") return t("连接中");
-  if (status === "failed") return t("连接失败");
-  return t("已断开");
+  if (isSessionSuspect(status, liveness)) return t("Connection unstable");
+  if (status === "connected") return t("Connected");
+  if (status === "reconnecting") return t("Reconnecting");
+  if (status === "connecting") return t("Connecting");
+  if (status === "failed") return t("Connection failed");
+  return t("Disconnected");
 }
 
 export function connectStageText(stage: string): string {
-  if (stage === "auth") return t("准备认证");
-  if (stage === "dial") return t("TCP 拨号");
-  if (stage === "channel") return t("经跳板打开通道");
-  if (stage === "handshake") return t("SSH 握手认证");
+  if (stage === "auth") return t("Preparing authentication");
+  if (stage === "dial") return t("TCP dial");
+  if (stage === "channel") return t("Open channel through jump host");
+  if (stage === "handshake") return t("SSH handshake authentication");
   return stage;
 }
 
 export function connectProgressText(progress: ConnectProgressEvent): string {
   const hop =
-    progress.hop > 0 ? t("跳板 {hop}/{hops}", { hop: progress.hop, hops: progress.hops }) : t("目标主机");
+    progress.hop > 0 ? t("Jump host {hop}/{hops}", { hop: progress.hop, hops: progress.hops }) : t("Target host");
   return `${hop} · ${connectStageText(progress.stage)}`;
 }
 

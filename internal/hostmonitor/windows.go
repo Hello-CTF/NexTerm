@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/Hello-CTF/NexTerm/internal/msg"
 	"github.com/Hello-CTF/NexTerm/internal/platform/psquote"
 )
 
@@ -112,7 +113,7 @@ func ParseWindowsOutput(stdout string) (Raw, error) {
 	}
 	var sections map[string]json.RawMessage
 	if err := json.NewDecoder(strings.NewReader(rest)).Decode(&sections); err != nil || sections == nil {
-		return raw, fmt.Errorf("%w: 输出不是有效的 JSON", ErrNoMetrics)
+		return raw, msg.Errorf("%w: the output is not valid JSON", ErrNoMetrics)
 	}
 	var reasons []string
 	if list, ok := decodeList[string](sections["errors"]); ok {
@@ -304,11 +305,11 @@ func windowsDisksOf(entries []windowsDiskEntry, systemDrive string) []Disk {
 func windowsFailure(err error) string {
 	detail, ok := strings.CutPrefix(err.Error(), ErrNoMetrics.Error()+": ")
 	if !ok || !errors.Is(err, ErrNoMetrics) {
-		return "无法读取 Windows 主机指标"
+		return msg.T("Could not read Windows host metrics")
 	}
 	const maxDetail = 300
 	if len(detail) > maxDetail {
 		detail = strings.ToValidUTF8(detail[:maxDetail], "") + "…"
 	}
-	return fmt.Sprintf("无法读取 Windows 主机指标：%s", detail)
+	return msg.Sprintf("Could not read Windows host metrics: %s", detail)
 }

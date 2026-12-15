@@ -414,9 +414,9 @@ export function TranscriptReplayView({
   const emptyRecording = loadPhase === "ready" && !hasChunks;
   const status =
     loadPhase === "loading" && hasChunks
-      ? t("加载中…")
+      ? t("Loading...")
       : indexPercent !== null
-        ? t("正在建立快速跳转索引 {indexPercent}%", { indexPercent })
+        ? t("Building quick-jump index {indexPercent}%", { indexPercent })
         : null;
 
   return (
@@ -426,15 +426,15 @@ export function TranscriptReplayView({
           className="nx-btn nx-btn-ghost nx-btn-sm pointer-coarse:min-h-11 pointer-coarse:px-4"
           disabled={!interactive || loadError !== null || duration <= 0}
           onClick={togglePlay}
-          aria-label={playing ? t("暂停回放") : t("开始回放")}
+          aria-label={playing ? t("Pause playback") : t("Start replay")}
         >
           {playing ? null : <IconPlay size={12} />}
-          {playing ? t("暂停") : t("播放")}
+          {playing ? t("Pause") : t("Play")}
         </button>
         <Select
           className="w-[76px] shrink-0"
           triggerClassName="nx-input nx-select-trigger nx-select-ghost"
-          ariaLabel={t("回放倍速")}
+          ariaLabel={t("Replay speed")}
           value={String(speed)}
           disabled={!interactive || loadError !== null}
           onChange={(value) => changeSpeed(Number(value))}
@@ -442,7 +442,7 @@ export function TranscriptReplayView({
         />
         <label
           className="flex shrink-0 cursor-pointer items-center gap-1.5 whitespace-nowrap text-[11px] text-neutral-400"
-          title={t("超过 {seconds} 秒的停顿按 {seconds} 秒播放", { seconds: REPLAY_IDLE_CAP_MS / 1000 })}
+          title={t("Pauses longer than {seconds} s play as {seconds} s", { seconds: REPLAY_IDLE_CAP_MS / 1000 })}
         >
           <input
             type="checkbox"
@@ -452,14 +452,14 @@ export function TranscriptReplayView({
             disabled={!interactive || loadError !== null}
             onChange={(event) => changeSkipIdle(event.target.checked)}
           />
-          {t("跳过空闲")}
+          {t("Skip idle")}
         </label>
         <input
           type="range"
           // The thumb owns horizontal drags; vertical pans still scroll the page. On phones the slider gets its own full-width row.
           className="h-6 min-w-[120px] flex-1 touch-pan-y pointer-coarse:h-11 max-[560px]:order-last max-[560px]:basis-full"
           data-testid="replay-seek"
-          aria-label={t("回放进度")}
+          aria-label={t("Replay progress")}
           min={0}
           max={Math.max(1, duration)}
           step={100}
@@ -494,7 +494,7 @@ export function TranscriptReplayView({
         </div>
         {!interactive && !loadError && (
           <div className="absolute inset-0 flex items-center justify-center bg-neutral-900/80 text-[12px] text-neutral-500">
-            {t("加载回放数据…")}
+            {t("Loading replay data...")}
           </div>
         )}
         {seekBusy && !loadError && (
@@ -502,18 +502,18 @@ export function TranscriptReplayView({
             className="absolute inset-0 flex items-center justify-center bg-neutral-900/60 text-[12px] text-neutral-400"
             data-testid="replay-seek-busy"
           >
-            {t("跳转中…")}
+            {t("Jumping…")}
           </div>
         )}
         {loadError && (
           <div className="absolute inset-0 flex items-center justify-center gap-2 bg-neutral-900/80 text-[12px] text-red-300">
             <IconAlert size={13} />
-            {t("未能加载回放数据：{loadError}", { loadError })}
+            {t("Could not load replay data: {loadError}", { loadError })}
           </div>
         )}
         {emptyRecording && !loadError && (
           <div className="absolute inset-0 flex items-center justify-center bg-neutral-900/80 text-[12px] text-neutral-500">
-            {contentOmitted ? t("仅保留元数据") : t("该记录没有任何可回放的内容")}
+            {contentOmitted ? t("Metadata only") : t("This record has nothing to replay")}
           </div>
         )}
       </div>

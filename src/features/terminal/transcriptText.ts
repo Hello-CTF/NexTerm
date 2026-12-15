@@ -195,12 +195,12 @@ export function formatTranscriptBytes(bytes: number): string {
 export function formatTranscriptDuration(startedAt: number, endedAt: number | null): string {
   const end = endedAt ?? Date.now();
   const seconds = Math.max(0, Math.round((end - startedAt) / 1000));
-  if (seconds < 60) return t("{seconds} 秒", { seconds });
+  if (seconds < 60) return t("{seconds} sec", { seconds });
   const minutes = Math.floor(seconds / 60);
-  if (minutes < 60) return t("{minutes} 分钟", { minutes });
+  if (minutes < 60) return t("{minutes} min", { minutes });
   const hours = Math.floor(minutes / 60);
-  if (hours < 24) return t("{hours} 小时", { hours });
-  return t("{floor} 天", { floor: Math.floor(hours / 24) });
+  if (hours < 24) return t("{hours} hr", { hours });
+  return t("{floor} days", { floor: Math.floor(hours / 24) });
 }
 
 export function formatTranscriptTime(ts: number): string {

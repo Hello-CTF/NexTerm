@@ -17,6 +17,7 @@ import (
 	"unicode"
 
 	"github.com/Hello-CTF/NexTerm/internal/ids"
+	"github.com/Hello-CTF/NexTerm/internal/msg"
 )
 
 const (
@@ -28,22 +29,23 @@ const (
 	DefaultBlobDownloadMax    int64 = 2 << 30
 	DefaultBlobDiskMaxPercent       = 90.0
 	blobCopyBuffer                  = 256 << 10
-	blobTooLargeMessage             = "文件超出大小限制，请压缩或拆分后重试"
 	blobMetaName                    = ".meta.json"
 )
+
+var blobTooLargeMessage = msg.T("The file exceeds the size limit; compress or split it and try again")
 
 // DefaultBlobStageMaxEntries bounds how many staged entries one owner may hold at once, so empty
 // reservations cannot exhaust inodes while the byte quota stays untouched.
 const DefaultBlobStageMaxEntries = 1000
 
 var (
-	errBlobPersistQuota  = errors.New("持久化存储配额已用尽，请清理空间后重试")
-	errBlobDiskThreshold = errors.New("磁盘使用率超过阈值，无法继续持久化存储")
-	errStagedNotFound    = errors.New("暂存文件不存在或已过期")
-	errBlobStageQuota    = errors.New("暂存空间已达上限，请等待已有传输完成或稍后重试")
-	errBlobStageDisk     = errors.New("服务端磁盘使用率超过阈值，暂时无法暂存文件")
-	errBlobStageUsage    = errors.New("暂存空间用量获取失败，请稍后重试")
-	errBlobStageDir      = errors.New("暂存目录不可用，请稍后重试")
+	errBlobPersistQuota  = msg.New("The persistent storage quota is used up; free some space and try again")
+	errBlobDiskThreshold = msg.New("Disk usage exceeds the threshold, so storage can no longer be persisted")
+	errStagedNotFound    = msg.New("The staged file does not exist or has expired")
+	errBlobStageQuota    = msg.New("Staging space is full. Wait for current transfers to finish or try again later")
+	errBlobStageDisk     = msg.New("Server disk usage is above the threshold; files cannot be staged right now")
+	errBlobStageUsage    = msg.New("Could not read staging space usage. Try again later")
+	errBlobStageDir      = msg.New("The staging directory is unavailable. Try again later.")
 )
 
 type BlobStore struct {
@@ -216,7 +218,7 @@ func (b *BlobStore) keepRoot() string  { return filepath.Join(b.dataDir, "files"
 func (b *BlobStore) Stage(w http.ResponseWriter, r *http.Request) {
 	persist, err := optionalBool(r, "persist")
 	if err != nil {
-		http.Error(w, "persist 参数不是合法的布尔值", http.StatusBadRequest)
+		http.Error(w, msg.T("The persist parameter is not a valid boolean"), http.StatusBadRequest)
 		return
 	}
 	limit := b.maxBlobBytes()
@@ -239,7 +241,7 @@ func (b *BlobStore) Stage(w http.ResponseWriter, r *http.Request) {
 				http.Error(w, errBlobPersistQuota.Error(), http.StatusInsufficientStorage)
 				return
 			}
-			http.Error(w, "持久化存储用量获取失败，请稍后重试", http.StatusInternalServerError)
+			http.Error(w, msg.T("Failed to get persistent storage usage; try again later"), http.StatusInternalServerError)
 			return
 		}
 		if err := b.checkDiskThreshold(); err != nil {
@@ -247,18 +249,18 @@ func (b *BlobStore) Stage(w http.ResponseWriter, r *http.Request) {
 				http.Error(w, errBlobDiskThreshold.Error(), http.StatusInsufficientStorage)
 				return
 			}
-			http.Error(w, "磁盘用量获取失败，请稍后重试", http.StatusInternalServerError)
+			http.Error(w, msg.T("Failed to get disk usage. Try again later."), http.StatusInternalServerError)
 			return
 		}
 	}
 	dir, id, err := b.createItemDir(root)
 	if err != nil {
-		http.Error(w, "暂存目录不可用，请稍后重试", http.StatusInternalServerError)
+		http.Error(w, msg.T("The staging directory is unavailable. Try again later."), http.StatusInternalServerError)
 		return
 	}
 	if err := b.writeOwnerMeta(dir, r); err != nil {
 		_ = os.RemoveAll(dir)
-		http.Error(w, "暂存写入失败，请稍后重试", http.StatusInternalServerError)
+		http.Error(w, msg.T("Failed to write the staged file. Try again later."), http.StatusInternalServerError)
 		return
 	}
 	name := SafeBlobName(r.URL.Query().Get("name"))
@@ -266,7 +268,7 @@ func (b *BlobStore) Stage(w http.ResponseWriter, r *http.Request) {
 	file, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
 	if err != nil {
 		_ = os.RemoveAll(dir)
-		http.Error(w, "暂存文件创建失败，请稍后重试", http.StatusInternalServerError)
+		http.Error(w, msg.T("Failed to create the staged file. Try again later."), http.StatusInternalServerError)
 		return
 	}
 	written, copyErr := io.CopyBuffer(file, r.Body, make([]byte, blobCopyBuffer))
@@ -278,7 +280,7 @@ func (b *BlobStore) Stage(w http.ResponseWriter, r *http.Request) {
 			http.Error(w, blobTooLargeMessage, http.StatusRequestEntityTooLarge)
 			return
 		}
-		http.Error(w, "暂存写入失败，请稍后重试", http.StatusInternalServerError)
+		http.Error(w, msg.T("Failed to write the staged file. Try again later."), http.StatusInternalServerError)
 		return
 	}
 	if persist {
@@ -288,7 +290,7 @@ func (b *BlobStore) Stage(w http.ResponseWriter, r *http.Request) {
 				http.Error(w, errBlobPersistQuota.Error(), http.StatusInsufficientStorage)
 				return
 			}
-			http.Error(w, "持久化存储用量获取失败，请稍后重试", http.StatusInternalServerError)
+			http.Error(w, msg.T("Failed to get persistent storage usage; try again later"), http.StatusInternalServerError)
 			return
 		}
 	}
@@ -310,7 +312,7 @@ func (b *BlobStore) stageUpload(w http.ResponseWriter, r *http.Request, limit in
 	file, err := os.OpenFile(filepath.Join(dir, name), os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
 	if err != nil {
 		_ = os.RemoveAll(dir)
-		http.Error(w, "暂存文件创建失败，请稍后重试", http.StatusInternalServerError)
+		http.Error(w, msg.T("Failed to create the staged file. Try again later."), http.StatusInternalServerError)
 		return
 	}
 	written, copyErr := io.CopyBuffer(file, r.Body, make([]byte, blobCopyBuffer))
@@ -324,7 +326,7 @@ func (b *BlobStore) stageUpload(w http.ResponseWriter, r *http.Request, limit in
 		case errors.As(copyErr, &maxBytesErr):
 			http.Error(w, blobTooLargeMessage, http.StatusRequestEntityTooLarge)
 		default:
-			http.Error(w, "暂存写入失败，请稍后重试", http.StatusInternalServerError)
+			http.Error(w, msg.T("Failed to write the staged file. Try again later."), http.StatusInternalServerError)
 		}
 		return
 	}
@@ -349,12 +351,12 @@ func (b *BlobStore) Reserve(w http.ResponseWriter, r *http.Request) {
 	file, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
 	if err != nil {
 		_ = os.RemoveAll(dir)
-		http.Error(w, "无法为文件分配存储空间，请稍后重试", http.StatusInternalServerError)
+		http.Error(w, msg.T("Unable to allocate storage for the file; try again later"), http.StatusInternalServerError)
 		return
 	}
 	if err := file.Close(); err != nil {
 		_ = os.RemoveAll(dir)
-		http.Error(w, "无法为文件分配存储空间，请稍后重试", http.StatusInternalServerError)
+		http.Error(w, msg.T("Unable to allocate storage for the file; try again later"), http.StatusInternalServerError)
 		return
 	}
 	writeBlobJSON(w, stagedBlob{ID: id, Path: id + "/" + name})
@@ -363,27 +365,27 @@ func (b *BlobStore) Reserve(w http.ResponseWriter, r *http.Request) {
 func (b *BlobStore) Download(w http.ResponseWriter, r *http.Request) {
 	id := r.URL.Query().Get("id")
 	if !ids.Valid(id) {
-		http.Error(w, "id 参数无效", http.StatusBadRequest)
+		http.Error(w, msg.T("The id parameter is invalid"), http.StatusBadRequest)
 		return
 	}
 	path, err := findBlob(b.stageRoot(), id)
 	if err != nil {
-		http.Error(w, "暂存文件不存在或已过期", http.StatusNotFound)
+		http.Error(w, msg.T("The staged file does not exist or has expired"), http.StatusNotFound)
 		return
 	}
 	if !b.canAccess(r, filepath.Dir(path)) {
-		http.Error(w, "暂存文件不存在或已过期", http.StatusNotFound)
+		http.Error(w, msg.T("The staged file does not exist or has expired"), http.StatusNotFound)
 		return
 	}
 	file, err := os.Open(path)
 	if err != nil {
-		http.Error(w, "暂存文件不可读", http.StatusNotFound)
+		http.Error(w, msg.T("The staged file is unreadable"), http.StatusNotFound)
 		return
 	}
 	defer file.Close()
 	info, err := file.Stat()
 	if err != nil || !info.Mode().IsRegular() {
-		http.Error(w, "暂存文件不可读", http.StatusNotFound)
+		http.Error(w, msg.T("The staged file is unreadable"), http.StatusNotFound)
 		return
 	}
 	w.Header().Set("Content-Type", "application/octet-stream")
@@ -395,25 +397,25 @@ func (b *BlobStore) Download(w http.ResponseWriter, r *http.Request) {
 func (b *BlobStore) Delete(w http.ResponseWriter, r *http.Request) {
 	id := r.URL.Query().Get("id")
 	if !ids.Valid(id) {
-		http.Error(w, "id 参数无效", http.StatusBadRequest)
+		http.Error(w, msg.T("The id parameter is invalid"), http.StatusBadRequest)
 		return
 	}
 	dir := filepath.Join(b.stageRoot(), id)
 	info, err := os.Lstat(dir)
 	if errors.Is(err, os.ErrNotExist) {
-		http.Error(w, "暂存文件不存在或已过期", http.StatusNotFound)
+		http.Error(w, msg.T("The staged file does not exist or has expired"), http.StatusNotFound)
 		return
 	}
 	if err != nil || !info.IsDir() {
-		http.Error(w, "暂存文件不存在或已过期", http.StatusNotFound)
+		http.Error(w, msg.T("The staged file does not exist or has expired"), http.StatusNotFound)
 		return
 	}
 	if !b.canAccess(r, dir) {
-		http.Error(w, "暂存文件不存在或已过期", http.StatusNotFound)
+		http.Error(w, msg.T("The staged file does not exist or has expired"), http.StatusNotFound)
 		return
 	}
 	if err := os.RemoveAll(dir); err != nil {
-		http.Error(w, "删除失败，请稍后重试", http.StatusInternalServerError)
+		http.Error(w, msg.T("Delete failed; try again later"), http.StatusInternalServerError)
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)

@@ -7,6 +7,7 @@ import (
 	"encoding/binary"
 
 	"github.com/Hello-CTF/NexTerm/internal/ipc"
+	"github.com/Hello-CTF/NexTerm/internal/msg"
 	"github.com/Hello-CTF/NexTerm/internal/vault"
 	"golang.org/x/crypto/argon2"
 )
@@ -67,7 +68,7 @@ func (h *bundleHeader) marshal() []byte {
 
 func parseBundleHeader(data []byte) (*bundleHeader, error) {
 	if len(data) < bundleHeaderSize || string(data[0:4]) != bundleMagic || data[4] != bundleVersion {
-		return nil, ipc.NewError(ipc.CodeBadParam, "资产包头不合法")
+		return nil, ipc.NewError(ipc.CodeBadParam, msg.T("The asset bundle header is invalid"))
 	}
 	h := &bundleHeader{
 		encrypted: data[5]&bundleFlagEncrypted != 0,
@@ -80,7 +81,7 @@ func parseBundleHeader(data []byte) (*bundleHeader, error) {
 		cipherLen: binary.BigEndian.Uint64(data[56:64]),
 	}
 	if data[18] != bundleSaltSize || data[35] != bundleNonceSize {
-		return nil, ipc.NewError(ipc.CodeBadParam, "资产包头不合法")
+		return nil, ipc.NewError(ipc.CodeBadParam, msg.T("The asset bundle header is invalid"))
 	}
 	copy(h.salt[:], data[19:35])
 	copy(h.nonce[:], data[36:48])
@@ -88,10 +89,10 @@ func parseBundleHeader(data []byte) (*bundleHeader, error) {
 		if h.kdf.Time == 0 || h.kdf.Time > bundleMaxKDFTime ||
 			h.kdf.MemoryKiB < 8*1024 || h.kdf.MemoryKiB > bundleMaxKDFMemory ||
 			h.kdf.Threads == 0 || h.kdf.Threads > bundleMaxKDFThreads {
-			return nil, ipc.NewError(ipc.CodeBadParam, "资产包加密参数无效或不受支持")
+			return nil, ipc.NewError(ipc.CodeBadParam, msg.T("The asset bundle encryption parameters are invalid or not supported"))
 		}
 		if h.cipherLen != h.plainLen+bundleGCMTagSize {
-			return nil, ipc.NewError(ipc.CodeBadParam, "资产包长度字段不一致")
+			return nil, ipc.NewError(ipc.CodeBadParam, msg.T("The asset bundle length fields are inconsistent"))
 		}
 	}
 	return h, nil
@@ -106,11 +107,11 @@ func sealBundle(plaintext []byte, password string, header *bundleHeader) ([]byte
 	defer clear(key)
 	block, err := aes.NewCipher(key)
 	if err != nil {
-		return nil, ipc.NewError(ipc.CodeCrypto, "资产包加密失败")
+		return nil, ipc.NewError(ipc.CodeCrypto, msg.T("Asset bundle encryption failed"))
 	}
 	aead, err := cipher.NewGCM(block)
 	if err != nil {
-		return nil, ipc.NewError(ipc.CodeCrypto, "资产包加密失败")
+		return nil, ipc.NewError(ipc.CodeCrypto, msg.T("Asset bundle encryption failed"))
 	}
 	return aead.Seal(nil, header.nonce[:], plaintext, header.marshal()), nil
 }
@@ -124,10 +125,10 @@ func encodeBundleContainer(plaintext []byte, password string) ([]byte, error) {
 	header.kdf = bundleKDFDefaults()
 	header.cipherLen = header.plainLen + bundleGCMTagSize
 	if _, err := rand.Read(header.salt[:]); err != nil {
-		return nil, ipc.NewError(ipc.CodeCrypto, "资产包加密失败")
+		return nil, ipc.NewError(ipc.CodeCrypto, msg.T("Asset bundle encryption failed"))
 	}
 	if _, err := rand.Read(header.nonce[:]); err != nil {
-		return nil, ipc.NewError(ipc.CodeCrypto, "资产包加密失败")
+		return nil, ipc.NewError(ipc.CodeCrypto, msg.T("Asset bundle encryption failed"))
 	}
 	ciphertext, err := sealBundle(plaintext, password, header)
 	if err != nil {
@@ -144,32 +145,32 @@ func decodeBundleContainer(data []byte, password string) ([]byte, error) {
 	body := data[bundleHeaderSize:]
 	if !header.encrypted {
 		if uint64(len(body)) != header.plainLen {
-			return nil, ipc.NewError(ipc.CodeBadParam, "资产包长度字段不一致")
+			return nil, ipc.NewError(ipc.CodeBadParam, msg.T("The asset bundle length fields are inconsistent"))
 		}
 		return body, nil
 	}
 	if uint64(len(body)) != header.cipherLen {
-		return nil, ipc.NewError(ipc.CodeBadParam, "资产包数据不完整")
+		return nil, ipc.NewError(ipc.CodeBadParam, msg.T("The asset bundle data is incomplete"))
 	}
 	key := deriveBundleKey(password, header.salt[:], header.kdf)
 	defer clear(key)
 	block, err := aes.NewCipher(key)
 	if err != nil {
-		return nil, ipc.NewError(ipc.CodeCrypto, "资产包解密失败")
+		return nil, ipc.NewError(ipc.CodeCrypto, msg.T("Asset bundle decryption failed"))
 	}
 	aead, err := cipher.NewGCM(block)
 	if err != nil {
-		return nil, ipc.NewError(ipc.CodeCrypto, "资产包解密失败")
+		return nil, ipc.NewError(ipc.CodeCrypto, msg.T("Asset bundle decryption failed"))
 	}
 	plaintext, err := aead.Open(nil, header.nonce[:], body, data[:bundleHeaderSize])
 	if err != nil {
 		if password == "" {
-			return nil, ipc.NewError(ipc.CodeBadParam, "资产包已加密，请提供口令")
+			return nil, ipc.NewError(ipc.CodeBadParam, msg.T("The asset bundle is encrypted. Provide the passphrase."))
 		}
-		return nil, ipc.NewError(ipc.CodeDecrypt, "资产包解密失败：口令错误或数据已被篡改")
+		return nil, ipc.NewError(ipc.CodeDecrypt, msg.T("Asset bundle decryption failed: the passphrase is wrong or the data has been tampered with"))
 	}
 	if uint64(len(plaintext)) != header.plainLen {
-		return nil, ipc.NewError(ipc.CodeDecrypt, "资产包解密失败：口令错误或数据已被篡改")
+		return nil, ipc.NewError(ipc.CodeDecrypt, msg.T("Asset bundle decryption failed: the passphrase is wrong or the data has been tampered with"))
 	}
 	return plaintext, nil
 }

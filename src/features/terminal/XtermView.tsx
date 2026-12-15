@@ -102,7 +102,7 @@ function showWebglFallbackNotice(): void {
   webglFallbackNoticeShown = true;
   useUi
     .getState()
-    .pushToast("info", tr("GPU 渲染多次失效，部分终端已改用兼容渲染。可在设置 > 终端 > GPU 加速中调整。"));
+    .pushToast("info", tr("GPU rendering failed repeatedly, so some terminals switched to compatibility rendering. You can change this in Settings > Terminal > GPU acceleration."));
 }
 
 function sameGrid(
@@ -247,11 +247,11 @@ function LinesBelowBadge({ tabId, onJump }: { tabId: string; onJump: () => void 
     <button
       type="button"
       className="nx-btn nx-btn-sm pointer-coarse:min-h-11 pointer-coarse:px-3 absolute bottom-1.5 right-3 z-10 border border-neutral-700/80 bg-neutral-800/95 text-neutral-100 shadow-lg"
-      aria-label={tr("回到底部，下方还有 {linesBelow} 行", { linesBelow })}
+      aria-label={tr("Back to bottom, {linesBelow} more lines below", { linesBelow })}
       onClick={onJump}
     >
       <IconArrowDown size={12} />
-      {tr("回到底部 · {linesBelow} 行", { linesBelow })}
+      {tr("Back to bottom · {linesBelow} lines", { linesBelow })}
     </button>
   );
 }
@@ -912,7 +912,7 @@ export function XtermView(props: XtermViewProps) {
           const code = (e as { code?: string } | null)?.code;
           if (code === "not_found" || code === "unsupported") {
             // No retry will help: surface the accurate terminal state.
-            useUi.getState().pushToast("error", tr("终端输出流恢复失败，画面可能停滞，请重新连接"));
+            useUi.getState().pushToast("error", tr("Terminal output stream recovery failed. The display may be stalled; please reconnect."));
             return;
           }
           if (code === "forbidden") {
@@ -970,7 +970,7 @@ export function XtermView(props: XtermViewProps) {
       const delay = exhausted ? 5000 : resumeRetryDelays[resumeAttempts];
       resumeAttempts += 1;
       if (exhausted && resumeAttempts === resumeRetryDelays.length + 1) {
-        useUi.getState().pushToast("error", tr("终端输出流恢复失败，画面可能停滞，正在尝试恢复"));
+        useUi.getState().pushToast("error", tr("Terminal output stream recovery failed. The display may be stalled; trying to recover."));
       }
       resumeRetryTimer = window.setTimeout(() => {
         resumeRetryTimer = undefined;
@@ -1049,7 +1049,7 @@ export function XtermView(props: XtermViewProps) {
           // window): the view is missing output and cannot silently
           // resync, so surface the accurate state instead of a false
           // "recovering" notice.
-          useUi.getState().pushToast("error", tr("终端输出积压过长，早期输出无法恢复，画面可能不完整"));
+          useUi.getState().pushToast("error", tr("The terminal output backlog was too long, so earlier output could not be recovered. The display may be incomplete."));
         });
     };
     const refuseStream = () => {
@@ -1083,8 +1083,8 @@ export function XtermView(props: XtermViewProps) {
           .pushToast(
             replayable ? "info" : "error",
             replayable
-              ? tr("终端输出积压，正在重新同步，画面将自动恢复")
-              : tr("终端输出积压，正在重新同步，画面将自动恢复"),
+              ? tr("Terminal output backlog; resyncing. The display will recover automatically.")
+              : tr("Terminal output backlog; resyncing. The display will recover automatically."),
           );
       }
     };
@@ -1171,7 +1171,7 @@ export function XtermView(props: XtermViewProps) {
         if (!disposed) setTrzszActive(active);
       },
       onError: (error) => {
-        useUi.getState().pushToast("error", tr("无法启动 trzsz 文件传输：{value}", { value: describeError(error) }));
+        useUi.getState().pushToast("error", tr("Could not start the trzsz file transfer: {value}", { value: describeError(error) }));
       },
     });
     cancelTrzszRef.current = () => trzsz.cancel();
@@ -1227,7 +1227,7 @@ export function XtermView(props: XtermViewProps) {
     };
     let expiredNoticePending = false;
     const writeExpiredNotice = () => {
-      streamWriter.writeLocalText(tr("\u001b[33m[输出历史已过期，已刷新屏幕]\u001b[0m\n"));
+      streamWriter.writeLocalText(tr("\u001b[33m[Output history expired; the screen was refreshed]\u001b[0m\n"));
     };
     const channel = createBinaryChannel(
       (bytes) => {
@@ -1459,7 +1459,7 @@ export function XtermView(props: XtermViewProps) {
                 const asset = current.assetId ? await assetApi.get(current.assetId) : null;
                 regular = asset?.options?.terminalMode !== "durable";
               } catch (error) {
-                if (!disposed) useUi.getState().pushToast("error", tr("无法读取资产终端模式，本次按持久终端打开：{value}", { value: describeError(error) }));
+                if (!disposed) useUi.getState().pushToast("error", tr("Cannot read the asset's terminal mode, so it is opened as a persistent terminal this time: {value}", { value: describeError(error) }));
               }
             }
           }
@@ -1516,10 +1516,10 @@ export function XtermView(props: XtermViewProps) {
           if (!disposed) onAttachFailedRef.current?.(code as string);
         } else if (code === "not_found") {
           if (!disposed) onAttachFailedRef.current?.(code);
-          streamWriter.writeLocalText(tr("\r\n\u001b[33m[连接已失效] 该终端所属的连接已在服务端删除\u001b[0m\n"));
+          streamWriter.writeLocalText(tr("\r\n\u001b[33m[Connection expired] The connection that owns this terminal was deleted on the server\u001b[0m\n"));
         } else {
           if (!disposed) onAttachFailedRef.current?.(code ?? "internal");
-          streamWriter.writeLocalText(tr("\r\n\u001b[31m[连接失败] {value}\u001b[0m\n", { value: describeError(e) }));
+          streamWriter.writeLocalText(tr("\r\n\u001b[31m[Connection failed] {value}\u001b[0m\n", { value: describeError(e) }));
         }
       } finally {
         attaching = false;
@@ -2006,9 +2006,9 @@ export function XtermView(props: XtermViewProps) {
           role="status"
           className="absolute right-3 top-2 z-10 flex items-center gap-2 rounded-md border border-neutral-700/80 bg-neutral-800/95 px-2.5 py-1.5 text-[12px] text-neutral-100 shadow-lg"
         >
-          <span>{tr("trzsz 文件传输中，Ctrl+C 可取消")}</span>
+          <span>{tr("trzsz transfer in progress, press Ctrl+C to cancel")}</span>
           <button type="button" className="nx-btn nx-btn-sm" onClick={() => cancelTrzszRef.current?.()}>
-            {tr("取消传输")}
+            {tr("Cancel transfer")}
           </button>
         </div>
       )}

@@ -3,7 +3,6 @@ package update
 import (
 	"context"
 	"errors"
-	"fmt"
 	"io"
 	"net/http"
 	"os"
@@ -15,6 +14,7 @@ import (
 
 	"github.com/Hello-CTF/NexTerm/internal/idleread"
 	"github.com/Hello-CTF/NexTerm/internal/ids"
+	"github.com/Hello-CTF/NexTerm/internal/msg"
 	"github.com/Hello-CTF/NexTerm/internal/netproxy"
 )
 
@@ -268,7 +268,7 @@ func (m *Manager) check(ctx context.Context, channel ReleaseChannel) (Status, *r
 	defer cancel()
 	releases, err := m.fetchReleases(ctx)
 	if err != nil {
-		return fail(fmt.Errorf("检查更新失败: %w", err).Error())
+		return fail(msg.Errorf("Failed to check for updates: %w", err).Error())
 	}
 	for _, release := range candidateReleases(releases, m.CurrentVersion, channel) {
 		asset, ok := matchAsset(release, m.GOOS, m.GOARCH)
@@ -286,10 +286,10 @@ func (m *Manager) check(ctx context.Context, channel ReleaseChannel) (Status, *r
 		}
 		fetched, err := m.fetchChecksums(ctx, release)
 		if err != nil {
-			return fail(fmt.Errorf("获取校验和失败: %w", err).Error())
+			return fail(msg.Errorf("Failed to get the checksums: %w", err).Error())
 		}
 		if _, ok := fetched.sums[asset.Name]; !ok {
-			return fail(fmt.Sprintf("%s 缺少 %s 的校验和", checksumsAssetName, asset.Name))
+			return fail(msg.Sprintf("%s is missing a checksum for %s", checksumsAssetName, asset.Name))
 		}
 		status.Available = true
 		status.Version = release.version()
@@ -326,13 +326,13 @@ func releaseHasChecksums(release Release) bool {
 // verified again and reused instead of downloaded; one for another version is discarded once the new one is staged.
 func (m *Manager) Install(ctx context.Context, version string) (Result, error) {
 	if !m.CanInstall {
-		return Result{UnavailableReason: "服务端模式不支持桌面应用内安装"}, nil
+		return Result{UnavailableReason: msg.T("Server mode does not support installing within the desktop app")}, nil
 	}
 	if m.StageDir == "" {
-		return Result{UnavailableReason: "未配置更新暂存目录，无法在应用内安装"}, nil
+		return Result{UnavailableReason: msg.T("No update staging directory is configured, so the update cannot be installed in the app")}, nil
 	}
 	if !m.installing.CompareAndSwap(false, true) {
-		return Result{}, userErrorf(UserErrorBadParam, "正在安装更新，请稍候")
+		return Result{}, userErrorf(UserErrorBadParam, "%s", msg.T("Installing the update. Please wait."))
 	}
 	defer m.installing.Store(false)
 	m.loadStaged()
@@ -360,7 +360,7 @@ func (m *Manager) Install(ctx context.Context, version string) (Result, error) {
 		restore()
 		reason := status.UnavailableReason
 		if reason == "" {
-			reason = "当前已是最新版本"
+			reason = msg.T("Already on the latest version")
 		}
 		return Result{UnavailableReason: reason}, nil
 	}
@@ -370,13 +370,13 @@ func (m *Manager) Install(ctx context.Context, version string) (Result, error) {
 	}
 	if version != "" && version != status.Version {
 		restore()
-		return Result{}, userErrorf(UserErrorBadParam, "待安装版本 %s 与最新版本 %s 不一致", version, status.Version)
+		return Result{}, userErrorf(UserErrorBadParam, msg.T("The version to install, %s, does not match the latest version %s"), version, status.Version)
 	}
 	asset := found.asset
 	// Only a package named exactly as the release build names it can be staged: the restart accepts no other.
 	if !(stagedPackage{Version: status.Version, AssetName: asset.Name}).validFor(m.GOOS, m.GOARCH) {
 		restore()
-		return Result{}, userErrorf(UserErrorIO, "安装包 %s 的名称与版本 %s 不符", asset.Name, status.Version)
+		return Result{}, userErrorf(UserErrorIO, msg.T("The installer name %s does not match version %s"), asset.Name, status.Version)
 	}
 	if staged, ok := m.stagedPackage(); ok && staged.Version == status.Version && staged.AssetName == asset.Name {
 		if digest, err := m.stagedDigest(staged); err == nil && digest == found.sums[asset.Name] &&
@@ -417,7 +417,7 @@ func (m *Manager) Install(ctx context.Context, version string) (Result, error) {
 	if err := stagePackage(stageDir, archive, staged, found.checksums); err != nil {
 		// Staging removed the previous package first, so nothing is ready any more.
 		m.discardStaged()
-		return failed(PhaseVerify, asset.Size, asset.Size, userErrorf(UserErrorIO, "保存更新包失败: %w", err))
+		return failed(PhaseVerify, asset.Size, asset.Size, userErrorf(UserErrorIO, msg.T("Failed to save the update package: %w"), err))
 	}
 	m.mu.Lock()
 	m.state = InstallState{Phase: StateReady, Version: status.Version, TaskID: taskID, ReadyVersion: status.Version}
@@ -444,13 +444,13 @@ func (m *Manager) download(ctx context.Context, asset Asset, dest, taskID string
 	request.Header.Set("User-Agent", "NexTerm-updater")
 	response, err := m.httpClient().Do(request)
 	if err != nil {
-		return userErrorf(UserErrorIO, "下载 %s 失败: %w", asset.Name, idleread.Cause(ctx, err))
+		return userErrorf(UserErrorIO, msg.T("Failed to download %s: %w"), asset.Name, idleread.Cause(ctx, err))
 	}
 	watchdog.Touch()
 	body := watchdog.Reader(response.Body)
 	defer response.Body.Close()
 	if response.StatusCode != http.StatusOK {
-		return userErrorf(UserErrorIO, "下载 %s 返回 %s", asset.Name, response.Status)
+		return userErrorf(UserErrorIO, msg.T("Downloading %s returned %s"), asset.Name, response.Status)
 	}
 	total := asset.Size
 	if response.ContentLength > 0 {
@@ -468,7 +468,7 @@ func (m *Manager) download(ctx context.Context, asset Asset, dest, taskID string
 		count, readErr := body.Read(buffer)
 		if count > 0 {
 			if _, err := file.Write(buffer[:count]); err != nil {
-				return userErrorf(UserErrorIO, "写入 %s 失败: %w", asset.Name, err)
+				return userErrorf(UserErrorIO, msg.T("Failed to write %s: %w"), asset.Name, err)
 			}
 			transferred += int64(count)
 			m.report(ctx, Progress{TaskID: taskID, Phase: PhaseDownload, Transferred: transferred, Total: total}, true)
@@ -477,7 +477,7 @@ func (m *Manager) download(ctx context.Context, asset Asset, dest, taskID string
 			break
 		}
 		if readErr != nil {
-			return userErrorf(UserErrorIO, "下载 %s 失败: %w", asset.Name, idleread.Cause(ctx, readErr))
+			return userErrorf(UserErrorIO, msg.T("Failed to download %s: %w"), asset.Name, idleread.Cause(ctx, readErr))
 		}
 	}
 	m.report(ctx, Progress{TaskID: taskID, Phase: PhaseDownload, Transferred: transferred, Total: total, Done: true}, false)
@@ -492,11 +492,11 @@ func (m *Manager) download(ctx context.Context, asset Asset, dest, taskID string
 // failed apply leaves the app as it was and keeps the package; a successful one removes it.
 func (m *Manager) Restart(ctx context.Context) Result {
 	if m.RestartFunc == nil {
-		return Result{Failure: FailureApply, UnavailableReason: "服务端模式不支持应用内重启"}
+		return Result{Failure: FailureApply, UnavailableReason: msg.T("Server mode does not support in-app restart")}
 	}
 	ctx = context.WithoutCancel(ctx)
 	if !m.installing.CompareAndSwap(false, true) {
-		return Result{Failure: FailureApply, UnavailableReason: "正在安装更新，请等待安装完成后再重启"}
+		return Result{Failure: FailureApply, UnavailableReason: msg.T("An update is being installed; wait for it to finish before restarting")}
 	}
 	defer m.installing.Store(false)
 	m.loadStaged()
@@ -519,13 +519,13 @@ func (m *Manager) Restart(ctx context.Context) Result {
 		// Only the version the interface offered is installed; anything else in its place is refused.
 		if expected != "" && staged.Version != expected {
 			m.discardStaged()
-			return applyFailed(fmt.Sprintf("已下载的更新 %s 不是待安装的 %s，已丢弃", staged.Version, expected))
+			return applyFailed(msg.Sprintf("The downloaded update %s is not the pending %s; it was discarded", staged.Version, expected))
 		}
 	} else if expected != "" {
 		// The interface offered an install that is no longer staged: relaunching would report an update that
 		// never happened.
 		m.discardStaged()
-		return applyFailed("已下载的更新包不见了，请重新下载")
+		return applyFailed(msg.T("The downloaded update package is gone; download it again"))
 	}
 	result := Result{}
 	if ok {
@@ -548,12 +548,12 @@ func (m *Manager) Restart(ctx context.Context) Result {
 	}
 	if target == "" {
 		result.Failure = FailureRelaunch
-		result.UnavailableReason = "无法确定当前可执行文件路径"
+		result.UnavailableReason = msg.T("Unable to determine the current executable path")
 		return result
 	}
 	if err := m.RestartFunc(ctx, target); err != nil {
 		result.Failure = FailureRelaunch
-		result.UnavailableReason = "重启失败: " + err.Error()
+		result.UnavailableReason = msg.T("Restart failed: ") + err.Error()
 		return result
 	}
 	result.Restarted = true
@@ -565,9 +565,9 @@ func (m *Manager) applyStaged(ctx context.Context, staged stagedPackage) (string
 	refuse := func(err error) (string, error) {
 		if errors.Is(err, errStagedTampered) {
 			m.discardStaged()
-			return "", userErrorf(UserErrorIO, "已下载的更新包校验失败，已丢弃，请重新下载: %w", err)
+			return "", userErrorf(UserErrorIO, msg.T("The downloaded update package failed verification and was discarded; download it again: %w"), err)
 		}
-		return "", userErrorf(UserErrorIO, "读取已下载的更新包失败，可稍后重试: %w", err)
+		return "", userErrorf(UserErrorIO, msg.T("Failed to read the downloaded update package; you can try again later: %w"), err)
 	}
 	digest, err := m.stagedDigest(staged)
 	if err != nil {

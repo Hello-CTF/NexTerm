@@ -17,6 +17,7 @@ import (
 
 	"github.com/Hello-CTF/NexTerm/internal/ai/guard"
 	"github.com/Hello-CTF/NexTerm/internal/ai/provider"
+	"github.com/Hello-CTF/NexTerm/internal/msg"
 	"github.com/Hello-CTF/NexTerm/internal/outcome"
 )
 
@@ -193,29 +194,29 @@ func ValidateCall(schema Schema, args json.RawMessage) error {
 		return invalid("JSON: %v", err)
 	}
 	if decoder.More() {
-		return invalid("JSON 后存在多余内容")
+		return invalid("%s", msg.T("Extra content after the JSON"))
 	}
 	object, ok := value.(map[string]any)
 	if !ok {
-		return invalid("参数必须是 JSON 对象")
+		return invalid("%s", msg.T("Arguments must be a JSON object"))
 	}
 	properties, _ := schema.Parameters["properties"].(map[string]any)
 	for key := range object {
 		if _, ok := properties[key]; !ok {
-			return invalid("未知参数 %s", key)
+			return invalid(msg.T("Unknown argument %s"), key)
 		}
 	}
 	required := requiredStrings(schema.Parameters["required"])
 	for _, key := range required {
 		if _, ok := object[key]; !ok {
-			return invalid("缺少必填参数 %s", key)
+			return invalid(msg.T("Missing required argument %s"), key)
 		}
 	}
 	for key, raw := range object {
 		definition, _ := properties[key].(map[string]any)
 		kind, _ := definition["type"].(string)
 		if !validJSONType(raw, kind) {
-			return invalid("参数 %s 应为 %s", key, kind)
+			return invalid(msg.T("Argument %s should be %s"), key, kind)
 		}
 		if enum, ok := definition["enum"].([]any); ok {
 			text, _ := raw.(string)
@@ -224,7 +225,7 @@ func ValidateCall(schema Schema, args json.RawMessage) error {
 				valid = valid || text == candidate
 			}
 			if !valid {
-				return invalid("参数 %s 的值 %q 不在允许范围", key, text)
+				return invalid(msg.T("Argument %s has the value %q, which is outside the allowed range"), key, text)
 			}
 		}
 	}
@@ -287,7 +288,7 @@ func (r *Registry) Validate(call Call) error {
 			return ValidateCall(schema, call.Args)
 		}
 	}
-	return invalid("未知工具 %s", call.Name)
+	return invalid(msg.T("Unknown tool %s"), call.Name)
 }
 
 func (r *Registry) Prepare(ctx context.Context, jobID string, scope Scope, call Call) (*Preparation, error) {
@@ -337,7 +338,7 @@ func (r *Registry) Execute(ctx context.Context, jobID string, scope Scope, call 
 			// connection before the ledger can see it.
 			release, acquired := r.acquireOperationFlight(OutcomeKey(jobID, call.ID))
 			if !acquired {
-				failure := Fail(errors.New("相同调用正在执行中，未重复执行"))
+				failure := Fail(msg.New("The same call is already running, so it was not run again"))
 				failure.OperationID = operationID(jobID, call.ID, call.Name)
 				return failure
 			}
@@ -460,7 +461,7 @@ func (r *Registry) bindCallAssetIdentities(ctx context.Context, jobID string, ca
 				// target fails closed instead of executing on, recording
 				// against, or replaying under the old identity.
 				if len(call.AssetIdentities) > 0 {
-					failure := Fail(fmt.Errorf("身份解析失败: 目标资产身份已不可验证，与操作绑定身份不一致: %w", ErrAssetIdentityChanged))
+					failure := Fail(msg.Errorf("Identity resolution failed: the identity of the target asset can no longer be verified and does not match the identity bound to the operation: %w", ErrAssetIdentityChanged))
 					return &failure
 				}
 				// The batch's identity genuinely cannot be evidenced: it
@@ -468,11 +469,11 @@ func (r *Registry) bindCallAssetIdentities(ctx context.Context, jobID string, ca
 				// same contract as a registry without the identity resolver.
 				return nil
 			}
-			failure := Fail(fmt.Errorf("身份解析失败: %w", err))
+			failure := Fail(msg.Errorf("Identity resolution failed: %w", err))
 			return &failure
 		}
 		if err := validateTargetIdentitySet(targets.IdentityBoundSessionIDs(), identities); err != nil {
-			failure := Fail(fmt.Errorf("身份解析失败: %w", err))
+			failure := Fail(msg.Errorf("Identity resolution failed: %w", err))
 			return &failure
 		}
 		call.AssetIdentities = identities
@@ -495,7 +496,7 @@ func (r *Registry) bindTerminalCreateIdentity(ctx context.Context, jobID string,
 		sessionID, identity, err := r.deps.ResolveAssetSessionIdentity(ctx, assetID)
 		if err == nil {
 			if identity.AssetID == "" || identity.ConfigFingerprint == "" {
-				failure := Fail(fmt.Errorf("身份解析失败: 资产 %s 的身份为空: %w", assetID, ErrAssetIdentityChanged))
+				failure := Fail(msg.Errorf("Identity resolution failed: the identity of asset %s is empty: %w", assetID, ErrAssetIdentityChanged))
 				return &failure
 			}
 			call.AssetIdentities = []AssetIdentity{identity}
@@ -505,7 +506,7 @@ func (r *Registry) bindTerminalCreateIdentity(ctx context.Context, jobID string,
 		}
 		if !errors.Is(err, ErrAssetIdentityUnverifiable) {
 			if !errors.Is(err, ErrNoLiveSession) || !connect {
-				failure := Fail(fmt.Errorf("身份解析失败: %w", err))
+				failure := Fail(msg.Errorf("Identity resolution failed: %w", err))
 				return &failure
 			}
 			// Before any ConnectAsset, adjudicate the operation's existing
@@ -536,7 +537,7 @@ func (r *Registry) bindTerminalCreateIdentity(ctx context.Context, jobID string,
 		// unverifiable target. Only an originally unbound call falls through
 		// to the plain-resolver path, which keeps it visibly unverifiable.
 		if len(call.AssetIdentities) > 0 {
-			failure := Fail(fmt.Errorf("身份解析失败: 资产 %s 的身份已不可验证，与操作绑定身份不一致: %w", assetID, ErrAssetIdentityChanged))
+			failure := Fail(msg.Errorf("Identity resolution failed: the identity of asset %s can no longer be verified and does not match the identity bound to the operation: %w", assetID, ErrAssetIdentityChanged))
 			return &failure
 		}
 	}
@@ -598,7 +599,7 @@ func (r *Registry) adjudicateRecordedCreate(ctx context.Context, jobID string, c
 			continue
 		}
 		if err != nil {
-			failure := Fail(fmt.Errorf("执行记录查询失败: %w", err))
+			failure := Fail(msg.Errorf("Failed to query execution records: %w", err))
 			failure.OperationID = operationID(jobID, call.ID, "terminal_create")
 			return &failure, true
 		}
@@ -610,7 +611,7 @@ func (r *Registry) adjudicateRecordedCreate(ctx context.Context, jobID string, c
 		if canonErr != nil || record.AuthorizationID != outcomeAuthorizationID(*call) ||
 			record.Kind != sideEffectKind(call.Name) ||
 			!bytes.Equal(record.CanonicalArguments, canonical) {
-			failure := Fail(fmt.Errorf("调用与已记录的执行冲突（授权或参数不一致）: %w", outcome.ErrIdempotenceConflict))
+			failure := Fail(msg.Errorf("The call conflicts with the recorded execution (the authorization or arguments do not match): %w", outcome.ErrIdempotenceConflict))
 			failure.OperationID = operationID(jobID, call.ID, "terminal_create")
 			failure.Text += originalSessionNote(binding)
 			failure.Notes += originalSessionNote(binding)
@@ -637,13 +638,13 @@ func (r *Registry) adjudicateRecordedCreate(ctx context.Context, jobID string, c
 			output.Notes += originalSessionNote(binding)
 			return &output, true
 		case outcome.ExecutionRunning:
-			failure := Fail(errors.New("相同调用正在执行中，未重复执行"))
+			failure := Fail(msg.New("The same call is already running, so it was not run again"))
 			failure.OperationID = operationID(jobID, call.ID, "terminal_create")
 			failure.Text += originalSessionNote(binding)
 			failure.Notes += originalSessionNote(binding)
 			return &failure, true
 		default:
-			failure := Fail(fmt.Errorf("相同调用已有未完成的执行记录（state=%s），未重复执行", record.State))
+			failure := Fail(msg.Errorf("The same call already has an unfinished execution record (state=%s), so it was not run again", record.State))
 			failure.OperationID = operationID(jobID, call.ID, "terminal_create")
 			failure.Text += originalSessionNote(binding)
 			failure.Notes += originalSessionNote(binding)
@@ -660,7 +661,7 @@ func originalSessionNote(binding assetOperationBinding) string {
 	if binding.connectedSessionID == "" {
 		return ""
 	}
-	return fmt.Sprintf("；原执行建立的连接 session_id=%s（残留资源保留，未自动清理）", binding.connectedSessionID)
+	return msg.Sprintf("; the connection session_id=%s established by the original run (leftover resource kept, not cleaned up automatically)", binding.connectedSessionID)
 }
 
 // recordStaleAfterReconfigure reports whether the session the operation
@@ -749,20 +750,20 @@ func (r *Registry) adjudicateAndBeginDurableCreate(ctx context.Context, jobID st
 	operation := operationID(jobID, call.ID, "terminal_create")
 	adjudication, err := r.deps.DurableOutcomes.AdjudicateOutcome(ctx, operation)
 	if err != nil {
-		failure := Fail(fmt.Errorf("执行记录裁定查询失败: %w", err))
+		failure := Fail(msg.Errorf("Failed to query the execution record ruling: %w", err))
 		return nil, &failure
 	}
 	freshAfterFailure := false
 	switch {
 	case adjudication.Conflict:
-		failure := Fail(errors.New("相同调用存在冲突的执行记录，未重复执行"))
+		failure := Fail(msg.New("The same call has conflicting execution records, so it was not run again"))
 		failure.OperationID = operation
 		return nil, &failure
 	case adjudication.Pending != nil:
-		failure := Fail(fmt.Errorf("相同调用已有未完成的执行记录（state=%s），未重复执行", adjudication.Pending.State))
+		failure := Fail(msg.Errorf("The same call already has an unfinished execution record (state=%s), so it was not run again", adjudication.Pending.State))
 		failure.OperationID = operation
 		if adjudication.Pending.ResidualSessionID != "" {
-			note := fmt.Sprintf("；残留会话 session_id=%s（未自动清理）", adjudication.Pending.ResidualSessionID)
+			note := msg.Sprintf("; leftover session session_id=%s (not cleaned up automatically)", adjudication.Pending.ResidualSessionID)
 			failure.Text += note
 			failure.Notes += note
 		}
@@ -777,7 +778,7 @@ func (r *Registry) adjudicateAndBeginDurableCreate(ctx context.Context, jobID st
 	}
 	claimID, claimed, err := r.deps.DurableOutcomes.ClaimOutcome(ctx, operation, "terminal_create")
 	if err != nil {
-		failure := Fail(fmt.Errorf("执行记录登记失败: %w", err))
+		failure := Fail(msg.Errorf("Failed to register the execution record: %w", err))
 		return nil, &failure
 	}
 	if !claimed {
@@ -786,13 +787,13 @@ func (r *Registry) adjudicateAndBeginDurableCreate(ctx context.Context, jobID st
 		// the winner's record, and never connect.
 		adjudication, err := r.deps.DurableOutcomes.AdjudicateOutcome(ctx, operation)
 		if err != nil {
-			failure := Fail(fmt.Errorf("执行记录裁定查询失败: %w", err))
+			failure := Fail(msg.Errorf("Failed to query the execution record ruling: %w", err))
 			return nil, &failure
 		}
-		failure := Fail(errors.New("相同调用已有未完成的执行记录（state=initiated），未重复执行"))
+		failure := Fail(msg.New("The same call already has an unfinished execution record (state=initiated), so it was not run again"))
 		if adjudication.Pending != nil && adjudication.Pending.ResidualSessionID != "" {
-			failure.Text += fmt.Sprintf("；残留会话 session_id=%s（未自动清理）", adjudication.Pending.ResidualSessionID)
-			failure.Notes += fmt.Sprintf("；残留会话 session_id=%s（未自动清理）", adjudication.Pending.ResidualSessionID)
+			failure.Text += msg.Sprintf("; leftover session session_id=%s (not cleaned up automatically)", adjudication.Pending.ResidualSessionID)
+			failure.Notes += msg.Sprintf("; leftover session session_id=%s (not cleaned up automatically)", adjudication.Pending.ResidualSessionID)
 		}
 		failure.OperationID = operation
 		return nil, &failure
@@ -805,22 +806,22 @@ func (r *Registry) adjudicateAndBeginDurableCreate(ctx context.Context, jobID st
 	// other than this caller's own in-flight row aborts safely.
 	adjudication, err = r.deps.DurableOutcomes.AdjudicateOutcome(ctx, operation)
 	if err != nil {
-		failure := Fail(fmt.Errorf("执行记录裁定查询失败: %w", err))
+		failure := Fail(msg.Errorf("Failed to query the execution record ruling: %w", err))
 		r.abortDurableClaim(ctx, operation, &failure)
 		return nil, &failure
 	}
 	switch {
 	case adjudication.Conflict:
-		failure := Fail(errors.New("相同调用存在冲突的执行记录，未重复执行"))
+		failure := Fail(msg.New("The same call has conflicting execution records, so it was not run again"))
 		failure.OperationID = operation
 		r.abortDurableClaim(ctx, operation, &failure)
 		return nil, &failure
 	case adjudication.Pending != nil && adjudication.Pending.OperationID != claimID:
-		failure := Fail(errors.New("相同调用已有未完成的执行记录（state=initiated），未重复执行"))
+		failure := Fail(msg.New("The same call already has an unfinished execution record (state=initiated), so it was not run again"))
 		failure.OperationID = operation
 		if adjudication.Pending.ResidualSessionID != "" {
-			failure.Text += fmt.Sprintf("；残留会话 session_id=%s（未自动清理）", adjudication.Pending.ResidualSessionID)
-			failure.Notes += fmt.Sprintf("；残留会话 session_id=%s（未自动清理）", adjudication.Pending.ResidualSessionID)
+			failure.Text += msg.Sprintf("; leftover session session_id=%s (not cleaned up automatically)", adjudication.Pending.ResidualSessionID)
+			failure.Notes += msg.Sprintf("; leftover session session_id=%s (not cleaned up automatically)", adjudication.Pending.ResidualSessionID)
 		}
 		r.abortDurableClaim(ctx, operation, &failure)
 		return nil, &failure
@@ -851,7 +852,7 @@ func (r *Registry) adjudicateAndBeginDurableCreate(ctx context.Context, jobID st
 // failure is appended to the result instead of hidden.
 func (r *Registry) abortDurableClaim(ctx context.Context, family string, result *Output) {
 	if err := r.deps.DurableOutcomes.ReleaseOutcome(ctx, family); err != nil {
-		note := fmt.Sprintf("；durable 执行记录释放失败: %v", err)
+		note := msg.Sprintf("; failed to release the durable execution record: %v", err)
 		result.Text += note
 		result.Notes += note
 	}
@@ -869,7 +870,7 @@ func (r *Registry) replayDurableCreate(ctx context.Context, jobID string, call *
 		recorded.Binding.AuthorizationID != call.AuthorizationID ||
 		recorded.Binding.Kind != string(sideEffectKind(call.Name)) ||
 		recorded.Binding.CanonicalArgs != string(canonical) {
-		failure := Fail(fmt.Errorf("调用与已记录的执行冲突（授权或参数不一致）: %w", outcome.ErrIdempotenceConflict))
+		failure := Fail(msg.Errorf("The call conflicts with the recorded execution (the authorization or arguments do not match): %w", outcome.ErrIdempotenceConflict))
 		failure.OperationID = operation
 		return &failure, true
 	}
@@ -881,7 +882,7 @@ func (r *Registry) replayDurableCreate(ctx context.Context, jobID string, call *
 	// path there.
 	if len(recorded.Identities) > 0 && r.deps.ResolveAssetSessionIdentity != nil {
 		if _, _, err := r.deps.ResolveAssetSessionIdentity(ctx, recorded.Identities[0].AssetID); errors.Is(err, ErrAssetIdentityUnverifiable) {
-			failure := Fail(fmt.Errorf("资产 %s 的身份已不可验证，与已记录执行的绑定身份不一致: %w", recorded.Identities[0].AssetID, ErrAssetIdentityChanged))
+			failure := Fail(msg.Errorf("The identity of asset %s can no longer be verified and does not match the identity bound to the recorded execution: %w", recorded.Identities[0].AssetID, ErrAssetIdentityChanged))
 			failure.OperationID = operation
 			return &failure, true
 		}
@@ -889,9 +890,9 @@ func (r *Registry) replayDurableCreate(ctx context.Context, jobID string, call *
 	if record.State != "succeeded" || r.durableCreateStale(ctx, recorded) {
 		return nil, false
 	}
-	output := Output{OK: true, Text: fmt.Sprintf("调用已执行过，返回已记录的结果（outcome=%s）", record.State), OperationID: operation}
+	output := Output{OK: true, Text: msg.Sprintf("The call has already been run; returning the recorded result (outcome=%s)", record.State), OperationID: operation}
 	if recorded.ConnectedSessionID != "" {
-		note := fmt.Sprintf("；原执行建立的连接 session_id=%s（残留资源保留，未自动清理）", recorded.ConnectedSessionID)
+		note := msg.Sprintf("; the connection session_id=%s established by the original run (leftover resource kept, not cleaned up automatically)", recorded.ConnectedSessionID)
 		output.Text += note
 		output.Notes += note
 	}
@@ -987,7 +988,7 @@ func (r *Registry) completeDurableCreate(ctx context.Context, family, attemptID 
 		attempt.Result = encoded
 	}
 	if err := r.deps.DurableOutcomes.CompleteOutcome(ctx, family, attempt); err != nil {
-		note := fmt.Sprintf("；durable 执行记录写入失败: %v", err)
+		note := msg.Sprintf("; failed to write the durable execution record: %v", err)
 		result.Text += note
 		result.Notes += note
 	}
@@ -1039,7 +1040,7 @@ func (r *Registry) recordOperationOutcome(ctx context.Context, call Call, operat
 	writeCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), durableOutcomeWriteTimeout)
 	defer cancel()
 	if err := r.deps.DurableOutcomes.CompleteOutcome(writeCtx, operation, attempt); err != nil {
-		note := fmt.Sprintf("；执行结果记录写入失败，operation_result 将查不到该操作: %v", err)
+		note := msg.Sprintf("; the result record could not be written, so operation_result will not find this operation: %v", err)
 		result.Text += note
 		result.Notes += note
 		if result.ModelText != "" {
@@ -1105,14 +1106,14 @@ func (r *Registry) executeRecorded(ctx context.Context, jobID string, scope Scop
 	case err == nil:
 		return branch
 	case errors.Is(err, outcome.ErrInProgress):
-		return withConnectedResidual(call, operation, Fail(fmt.Errorf("相同调用正在执行中，未重复执行: %w", err)))
+		return withConnectedResidual(call, operation, Fail(msg.Errorf("The same call is already running, so it was not run again: %w", err)))
 	case errors.Is(err, outcome.ErrIdempotenceConflict):
-		return withConnectedResidual(call, operation, Fail(fmt.Errorf("调用与已记录的执行冲突（授权、参数或执行目标不一致）: %w", err)))
+		return withConnectedResidual(call, operation, Fail(msg.Errorf("The call conflicts with the recorded execution (the authorization, arguments, or execution target do not match): %w", err)))
 	case !ranEffect:
-		return withConnectedResidual(call, operation, Fail(fmt.Errorf("执行结果记录失败: %w", err)))
+		return withConnectedResidual(call, operation, Fail(msg.Errorf("Failed to record the execution result: %w", err)))
 	case record.State != outcome.ExecutionFinished || record.Audit.State == outcome.AuditPending:
 
-		result := Fail(fmt.Errorf("操作已执行，但结果记录失败：%w", err))
+		result := Fail(msg.Errorf("The operation was performed, but recording the result failed: %w", err))
 		result.OperationID = branch.OperationID
 		if result.OperationID == "" {
 			result.OperationID = operation
@@ -1122,7 +1123,7 @@ func (r *Registry) executeRecorded(ctx context.Context, jobID string, scope Scop
 		if branch.ModelText == "" {
 			branch.ModelText = provider.ProjectModelOutput(call.Name, branch.OK, branch.Text, branch.Truncated, branch.Panic)
 		}
-		branch.Text += "\n[结果审计写入失败: " + record.Audit.Error + "]"
+		branch.Text += msg.T("\n[Failed to write result audit: ") + record.Audit.Error + "]"
 		branch.ModelText += "\n[audit write failed: " + provider.ProjectModelErrorText(record.Audit.Error) + "]"
 		return branch
 	default:
@@ -1141,7 +1142,7 @@ func withConnectedResidual(call Call, operation string, output Output) Output {
 	if output.OperationID == "" {
 		output.OperationID = operation
 	}
-	note := fmt.Sprintf("；已建立的会话 session_id=%s 作为残留资源保留（未自动清理）", call.ConnectedSessionID)
+	note := msg.Sprintf("; the established session session_id=%s was kept as a leftover resource (not cleaned up automatically)", call.ConnectedSessionID)
 	output.Text += note
 	output.Notes += note
 	return output
@@ -1152,7 +1153,7 @@ func completionFromOutput(output Output) (outcome.Completion, error) {
 		return outcome.Completion{}, errors.New(output.Text)
 	}
 	if output.Truncated || output.ExecFailed {
-		return outcome.Completion{}, errors.New("工具输出被截断或传输失败，无法确定执行结果")
+		return outcome.Completion{}, msg.New("The tool output was truncated or the transfer failed, so the execution result cannot be determined")
 	}
 	if output.ExitUnknown {
 		return outcome.Completion{Outcome: outcome.OutcomeUnknown}, nil
@@ -1165,7 +1166,7 @@ func completionFromOutput(output Output) (outcome.Completion, error) {
 }
 
 func replayOutput(record outcome.Record) Output {
-	text := fmt.Sprintf("调用已执行过，返回已记录的结果（outcome=%s）", record.Outcome)
+	text := msg.Sprintf("The call has already been run; returning the recorded result (outcome=%s)", record.Outcome)
 	switch record.Outcome {
 	case outcome.OutcomeAccepted:
 		return Output{OK: true, Text: text}
@@ -1265,11 +1266,11 @@ func (r *Registry) executeTool(ctx context.Context, jobID string, scope Scope, c
 		return r.notify(ctx, call.Args)
 	case "load_skill":
 		if !skillLoaderConfigured(r.deps.Skills) {
-			return Fail(fmt.Errorf("未知工具 %s", call.Name))
+			return Fail(msg.Errorf("Unknown tool %s", call.Name))
 		}
 		return r.deps.Skills.LoadSkill(ctx, call.Args)
 	default:
-		return Fail(fmt.Errorf("未知工具 %s", call.Name))
+		return Fail(msg.Errorf("Unknown tool %s", call.Name))
 	}
 }
 

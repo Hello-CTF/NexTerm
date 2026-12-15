@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"net/http"
 	"net/url"
 	"sort"
@@ -14,6 +13,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/Hello-CTF/NexTerm/internal/msg"
 	"github.com/coder/websocket"
 )
 
@@ -96,9 +96,9 @@ func openAssemblyAI(ctx context.Context, credentials Credentials, options Stream
 	conn, response, err := websocket.Dial(dialCtx, endpoint+"?"+assemblyAIQuery(credentials, options).Encode(), &websocket.DialOptions{HTTPClient: client, HTTPHeader: header})
 	if err != nil {
 		if response != nil && (response.StatusCode == http.StatusUnauthorized || response.StatusCode == http.StatusForbidden) {
-			return nil, errors.New("AssemblyAI 拒绝了密钥：请确认 API Key 有效且账户已开通实时识别")
+			return nil, msg.New("AssemblyAI rejected the key: check that the API key is valid and the account has real-time recognition enabled")
 		}
-		return nil, fmt.Errorf("连接 AssemblyAI 语音识别失败：%s", redactSecret(err.Error(), key))
+		return nil, msg.Errorf("Failed to connect to AssemblyAI speech recognition: %s", redactSecret(err.Error(), key))
 	}
 	conn.SetReadLimit(providerMessageLimit)
 	stream := &assemblyAIStream{conn: conn, secret: key, turns: map[int]assemblyAITurn{}, readDone: make(chan struct{}), hotwords: options.Hotwords}
@@ -140,7 +140,7 @@ func (s *assemblyAIStream) readLoop(ctx context.Context) {
 			}
 			s.turns[message.TurnOrder] = assemblyAITurn{text: text, ended: message.EndOfTurn}
 		case message.Error != "" && s.err == nil:
-			s.err = fmt.Errorf("AssemblyAI 语音识别：%s", redactSecret(message.Error, s.secret))
+			s.err = msg.Errorf("AssemblyAI speech recognition: %s", redactSecret(message.Error, s.secret))
 		}
 		s.mu.Unlock()
 	}
@@ -155,14 +155,14 @@ func assemblyAICloseError(err error, secret string) error {
 		}
 		reason := strings.TrimSpace(closeErr.Reason)
 		if strings.Contains(strings.ToLower(reason), "auth") {
-			return errors.New("AssemblyAI 拒绝了密钥：请确认 API Key 有效且账户已开通实时识别")
+			return msg.New("AssemblyAI rejected the key: check that the API key is valid and the account has real-time recognition enabled")
 		}
 		if reason == "" {
 			reason = strconv.Itoa(int(closeErr.Code))
 		}
-		return fmt.Errorf("AssemblyAI 语音识别：%s", redactSecret(reason, secret))
+		return msg.Errorf("AssemblyAI speech recognition: %s", redactSecret(reason, secret))
 	}
-	return fmt.Errorf("AssemblyAI 语音连接中断：%s", redactSecret(err.Error(), secret))
+	return msg.Errorf("AssemblyAI speech connection interrupted: %s", redactSecret(err.Error(), secret))
 }
 
 func (s *assemblyAIStream) send(ctx context.Context, kind websocket.MessageType, data []byte) error {
@@ -180,7 +180,7 @@ func (s *assemblyAIStream) Write(ctx context.Context, pcm []byte) error {
 	s.pending = append(s.pending, pcm...)
 	for len(s.pending) >= assemblyAIChunkBytes {
 		if err := s.send(ctx, websocket.MessageBinary, s.pending[:assemblyAIChunkBytes]); err != nil {
-			return fmt.Errorf("发送语音数据失败：%s", redactSecret(err.Error(), s.secret))
+			return msg.Errorf("Failed to send voice data: %s", redactSecret(err.Error(), s.secret))
 		}
 		s.pending = s.pending[assemblyAIChunkBytes:]
 	}
@@ -228,7 +228,7 @@ func (s *assemblyAIStream) Finish(ctx context.Context) (string, error) {
 	}
 	if err != nil {
 		_ = s.Close()
-		return "", fmt.Errorf("结束语音会话失败：%s", redactSecret(err.Error(), s.secret))
+		return "", msg.Errorf("Failed to end the voice session: %s", redactSecret(err.Error(), s.secret))
 	}
 	// The service finishes the last turn, sends Termination and closes the connection.
 	timer := time.NewTimer(finishTimeout)

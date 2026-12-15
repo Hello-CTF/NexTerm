@@ -69,7 +69,7 @@ export function AiRulesCard() {
         pushToast("success", done);
         return true;
       } catch (e) {
-        pushToast("error", t("保存拦截规则失败：{value}，规则未改动", { value: describeError(e) }));
+        pushToast("error", t("Failed to save block rules: {value}. Rules unchanged.", { value: describeError(e) }));
         load();
         return false;
       }
@@ -98,9 +98,9 @@ export function AiRulesCard() {
         return null;
       }
       return [...cur, r];
-    }, t("已添加拦截规则「{r}」", { r }));
+    }, t("Added block rule \"{r}\"", { r }));
     if (duplicate) {
-      pushToast("info", t("规则「{r}」已存在，未重复添加", { r }));
+      pushToast("info", t("Rule \"{r}\" already exists and was not added again", { r }));
       return;
     }
     if (ok) {
@@ -119,43 +119,43 @@ export function AiRulesCard() {
         return null;
       }
       return cur.map((x) => (x === orig ? r : x));
-    }, t("已修改拦截规则「{r}」", { r }));
-    if (duplicate) pushToast("info", t("规则「{r}」已存在，未修改", { r }));
+    }, t("Block rule \"{r}\" modified", { r }));
+    if (duplicate) pushToast("info", t("Rule \"{r}\" already exists and was not changed", { r }));
     return ok;
   };
 
   const removeRule = async (rule: string) => {
-    const confirmed = await ask(t("确定要删除拦截规则「{rule}」吗？\n删除后，命中该规则的命令将不再需要确认或被拒绝。", { rule }), {
-      title: t("删除拦截规则"),
+    const confirmed = await ask(t("Delete the block rule \"{rule}\"?\nOnce deleted, commands matching this rule will no longer require confirmation or be rejected.", { rule }), {
+      title: t("Delete block rule"),
       kind: "warning",
     });
     if (!confirmed) return;
-    await change((cur) => cur.filter((x) => x !== rule), t("已删除拦截规则「{rule}」", { rule }));
+    await change((cur) => cur.filter((x) => x !== rule), t("Deleted block rule \"{rule}\"", { rule }));
   };
 
   return (
     <section id="settings-ai-rules" className="nx-card scroll-mt-12">
       <div className="mb-1 flex flex-wrap items-center gap-x-2 gap-y-1.5">
         <IconShield size={15} className="text-neutral-400" />
-        <span className="nx-card-title">{t("AI 拦截规则")}</span>
+        <span className="nx-card-title">{t("AI block rules")}</span>
         {aiPerm && (
-          <span className={`nx-badge ${rules.length ? "nx-badge-amber" : ""}`}>{t("{length} 条", { length: rules.length })}</span>
+          <span className={`nx-badge ${rules.length ? "nx-badge-amber" : ""}`}>{t("{length} entries", { length: rules.length })}</span>
         )}
         {saving && (
           <span className="nx-hint" role="status">
-            {t("正在保存…")}
+            {t("Saving…")}
           </span>
         )}
       </div>
       <p className="nx-hint mb-3.5">
-        {t("命中命令、路径或 SQL 时，读写、自动执行和完全放行模式要求确认，只读和无人值守模式直接拒绝。按整词匹配，不区分大小写。修改后立即保存。")}
+        {t("On a matching command, path or SQL, read-write, auto-run and full-access modes ask for confirmation; read-only and unattended modes refuse it. Whole-word, case-insensitive matching. Changes are saved immediately.")}
       </p>
 
       {loadError && (
         <div role="alert" className="nx-alert nx-alert-danger mb-2 flex flex-wrap items-center gap-2">
-          <span className="min-w-0 flex-1 break-words">{t("读取拦截规则失败：{loadError}", { loadError })}</span>
+          <span className="min-w-0 flex-1 break-words">{t("Failed to read block rules: {loadError}", { loadError })}</span>
           <button type="button" className="nx-btn nx-btn-ghost nx-btn-sm" onClick={load}>
-            {t("重试")}
+            {t("Retry")}
           </button>
         </div>
       )}
@@ -163,8 +163,8 @@ export function AiRulesCard() {
       {rules.length > 0 && (
         <input
           className="nx-input nx-input-sm mb-1.5 w-full font-mono"
-          aria-label={t("搜索拦截规则")}
-          placeholder={t("搜索规则")}
+          aria-label={t("Search block rules")}
+          placeholder={t("Search rules")}
           value={query}
           onChange={(e) => {
             setQuery(e.target.value);
@@ -177,7 +177,7 @@ export function AiRulesCard() {
           <div key={r} className="flex items-center gap-1">
             <input
               className="nx-input nx-input-sm min-w-0 flex-1 font-mono"
-              aria-label={t("拦截规则 {r}", { r })}
+              aria-label={t("Block rule {r}", { r })}
               defaultValue={r}
               title={r}
               disabled={saving}
@@ -197,8 +197,8 @@ export function AiRulesCard() {
             <button
               type="button"
               className="nx-icon-btn"
-              title={t("删除规则")}
-              aria-label={t("删除拦截规则 {r}", { r })}
+              title={t("Delete rule")}
+              aria-label={t("Delete block rule {r}", { r })}
               disabled={saving}
               onClick={() => void removeRule(r)}
             >
@@ -210,8 +210,8 @@ export function AiRulesCard() {
           <input
             autoFocus
             className="nx-input nx-input-sm w-full font-mono"
-            aria-label={t("新拦截规则")}
-            placeholder={t("例如 kubectl delete，Enter 保存，Esc 取消")}
+            aria-label={t("New block rule")}
+            placeholder={t("For example kubectl delete; Enter to save, Esc to cancel")}
             value={draft}
             disabled={saving}
             onChange={(e) => setDraft(e.target.value)}
@@ -227,15 +227,15 @@ export function AiRulesCard() {
             }}
           />
         )}
-        {aiPerm && rules.length === 0 && !draftOpen && <div className="nx-hint text-[11px]">{t("暂无拦截规则")}</div>}
+        {aiPerm && rules.length === 0 && !draftOpen && <div className="nx-hint text-[11px]">{t("No block rules")}</div>}
         {aiPerm && rules.length > 0 && filtered.length === 0 && (
-          <div className="nx-hint text-[11px]">{t("无匹配的规则")}</div>
+          <div className="nx-hint text-[11px]">{t("No matching rules")}</div>
         )}
       </div>
       {filtered.length > RULE_PAGE_SIZE && (
         <div className="mb-1.5 flex items-center gap-2 text-[11px] text-neutral-500">
           <span>
-            {t("第 {value} / {pageCount} 页", { value: currentPage + 1, pageCount })}
+            {t("Page {value} / {pageCount}", { value: currentPage + 1, pageCount })}
           </span>
           <div className="nx-spacer" />
           <button
@@ -244,7 +244,7 @@ export function AiRulesCard() {
             disabled={currentPage === 0}
             onClick={() => setPage((p) => Math.max(0, p - 1))}
           >
-            {t("上一页")}
+            {t("Previous page")}
           </button>
           <button
             type="button"
@@ -252,7 +252,7 @@ export function AiRulesCard() {
             disabled={currentPage >= pageCount - 1}
             onClick={() => setPage((p) => Math.min(pageCount - 1, p + 1))}
           >
-            {t("下一页")}
+            {t("Next page")}
           </button>
         </div>
       )}
@@ -263,11 +263,11 @@ export function AiRulesCard() {
         onClick={() => setDraftOpen(true)}
       >
         <IconPlus size={11} />
-        {t("添加规则")}
+        {t("Add rule")}
       </button>
 
       <p className="nx-hint mt-3 border-t border-neutral-800/60 pt-2 text-[11px]">
-        {t("不可逆操作（格式化磁盘、清空系统目录、删除数据库）将被直接拒绝。")}
+        {t("Irreversible operations (formatting disks, wiping system directories, dropping databases) are rejected outright.")}
       </p>
     </section>
   );

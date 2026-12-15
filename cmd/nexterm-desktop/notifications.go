@@ -9,6 +9,7 @@ import (
 
 	production "github.com/Hello-CTF/NexTerm/internal/app/production"
 	"github.com/Hello-CTF/NexTerm/internal/ipc"
+	"github.com/Hello-CTF/NexTerm/internal/msg"
 )
 
 // notificationClickEvent carries the clicked notification to the frontend.
@@ -89,16 +90,16 @@ func (n *desktopNotifier) status(ctx context.Context, ask bool) production.Syste
 		return production.SystemNotificationStatus{Reason: n.unsupported}
 	}
 	if err := n.start(ctx); err != nil {
-		return production.SystemNotificationStatus{Reason: "系统通知服务不可用：" + err.Error()}
+		return production.SystemNotificationStatus{Reason: msg.T("The system notification service is unavailable: ") + err.Error()}
 	}
 	granted, err := n.backend.Authorized(ctx, ask)
 	switch {
 	case err != nil:
-		return production.SystemNotificationStatus{Reason: "无法读取系统通知权限：" + err.Error()}
+		return production.SystemNotificationStatus{Reason: msg.T("Unable to read the system notification permission: ") + err.Error()}
 	case granted:
 		return production.SystemNotificationStatus{Available: true, Permission: production.SystemNotificationGranted}
 	case ask:
-		return production.SystemNotificationStatus{Available: true, Permission: production.SystemNotificationDenied, Reason: "系统设置不允许 NexTerm 发送通知"}
+		return production.SystemNotificationStatus{Available: true, Permission: production.SystemNotificationDenied, Reason: msg.T("System settings do not allow NexTerm to send notifications")}
 	default:
 		return production.SystemNotificationStatus{Available: true, Permission: production.SystemNotificationPrompt}
 	}

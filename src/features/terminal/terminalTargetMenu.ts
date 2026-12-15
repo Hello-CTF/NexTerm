@@ -31,30 +31,30 @@ async function openExistingAsset(host: string, deps: TargetMenuDeps): Promise<vo
   try {
     assets = await deps.listAssets();
   } catch (error) {
-    deps.toast("error", t("读取资产列表失败：{describeError}", { describeError: deps.describeError(error) }));
+    deps.toast("error", t("Failed to read the asset list: {describeError}", { describeError: deps.describeError(error) }));
     return;
   }
   const wanted = host.toLowerCase();
   const matches = assets.filter((asset) => (asset.host ?? "").toLowerCase() === wanted);
   if (matches.length === 0) {
-    deps.toast("info", t("没有主机为 {host} 的资产", { host }));
+    deps.toast("info", t("No asset has host {host}", { host }));
     return;
   }
   deps.openHostDetail(matches[0].id);
   if (matches.length > 1) {
-    deps.toast("info", t("共有 {length} 个资产的主机为 {host}，已打开第一个：{name}", { length: matches.length, host, name: matches[0].name }));
+    deps.toast("info", t("{length} assets have the host {host}; the first one was opened: {name}", { length: matches.length, host, name: matches[0].name }));
   }
 }
 
 export function buildTargetMenu(target: DetectedTarget, deps: TargetMenuDeps): MenuItem[] {
-  const items: MenuItem[] = [{ kind: "group", label: t("地址 {text}", { text: target.text }) }];
+  const items: MenuItem[] = [{ kind: "group", label: t("Address {text}", { text: target.text }) }];
   const bareHost = target.host.replace(/^\[|\]$/g, "");
   if (isIpAddress(target.host)) {
     items.push(
-      { kind: "item", label: t("打开已有资产"), onSelect: () => void openExistingAsset(bareHost, deps) },
+      { kind: "item", label: t("Open existing asset"), onSelect: () => void openExistingAsset(bareHost, deps) },
       {
         kind: "item",
-        label: t("新建 SSH 资产"),
+        label: t("New SSH asset"),
         onSelect: () => deps.openAssetDraft({ kind: "ssh", name: bareHost, host: bareHost, port: 22 }),
       },
     );
@@ -63,26 +63,26 @@ export function buildTargetMenu(target: DetectedTarget, deps: TargetMenuDeps): M
     const port = target.port;
     items.push({
       kind: "item",
-      label: t("建立本地转发 → {bareHost}:{port}", { bareHost, port }),
+      label: t("Create local forward → {bareHost}:{port}", { bareHost, port }),
       onSelect: () => {
         if (deps.createLocalForward) {
           void Promise.resolve(deps.createLocalForward({ sessionId: deps.sessionId, host: bareHost, port })).catch(
-            (error: unknown) => deps.toast("error", t("建立本地转发失败：{describeError}", { describeError: deps.describeError(error) })),
+            (error: unknown) => deps.toast("error", t("Failed to create local forward: {describeError}", { describeError: deps.describeError(error) })),
           );
           return;
         }
         deps.openForwardTab(deps.sessionId);
-        deps.toast("info", t("请在端口转发中填写目标 {bareHost}:{port}", { bareHost, port }));
+        deps.toast("info", t("Enter the target {bareHost}:{port} in port forwarding", { bareHost, port }));
       },
     });
   }
   items.push({
     kind: "item",
-    label: t("复制地址"),
+    label: t("Copy address"),
     onSelect: () =>
       void deps.copy(target.text).then(
-        () => deps.toast("success", t("已复制地址")),
-        (error: unknown) => deps.toast("error", t("复制地址失败：{describeError}", { describeError: deps.describeError(error) })),
+        () => deps.toast("success", t("Address copied")),
+        (error: unknown) => deps.toast("error", t("Failed to copy address: {describeError}", { describeError: deps.describeError(error) })),
       ),
   });
   return items;

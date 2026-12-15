@@ -121,29 +121,29 @@ const POLICY_REASONS = new Set(["server_disabled", "device_unsupported", "key_pe
 export function devicePathReasonText(reason: string): string {
   switch (reason) {
     case "mode_relay":
-      return t("连接方式为中转");
+      return t("Connection method set to relay");
     case "server_disabled":
-      return t("管理员已禁用直连");
+      return t("Direct connections disabled by the administrator");
     case "device_unsupported":
-      return t("设备代理版本不支持直连");
+      return t("Device agent version does not support direct connections");
     case "key_pending":
-      return t("设备密钥已变化，待确认");
+      return t("Device key changed, awaiting confirmation");
     case "browser_or_share":
-      return t("浏览器和分享连接只经中转");
+      return t("Browser and shared connections always use the relay");
     case "nat_blocked":
-      return t("当前网络无法直连");
+      return t("This network cannot connect directly");
     case "connect_failed":
-      return t("直连建立失败");
+      return t("Direct connection failed");
     case "unstable":
-      return t("直连不稳定");
+      return t("Direct connection unstable");
     case "background":
-      return t("应用在后台");
+      return t("App in background");
     case "proxy":
-      return t("经代理连接服务器");
+      return t("Server reached through a proxy");
     case "insecure":
-      return t("与服务器的连接未验证证书");
+      return t("Server connection does not verify the certificate");
     case "offline":
-      return t("设备离线");
+      return t("Device offline");
     default:
       return "";
   }
@@ -153,26 +153,26 @@ export function devicePathReasonText(reason: string): string {
 // set up reads as relayed: streams use the relay until it is ready, and the diagnostics show the attempt.
 export function devicePathTooltip(status: DevicePathStatus): string | null {
   if (status.reason === "offline") return null;
-  if (status.path === "direct") return t("直连");
+  if (status.path === "direct") return t("Direct");
   const reason = devicePathReasonText(status.reason);
   if (status.mode === "direct") {
-    if (status.path === "connecting_direct") return t("正在建立直连，当前经中转");
-    return reason ? t("直连不可用，当前经中转（{reason}）", { reason }) : t("直连不可用，当前经中转");
+    if (status.path === "connecting_direct") return t("Setting up a direct connection, using the relay for now");
+    return reason ? t("Direct connection unavailable, using the relay ({reason})", { reason }) : t("Direct connection unavailable, using the relay");
   }
-  if (reason && POLICY_REASONS.has(status.reason)) return t("经中转（{reason}）", { reason });
-  return t("经中转");
+  if (reason && POLICY_REASONS.has(status.reason)) return t("Via relay ({reason})", { reason });
+  return t("Via relay");
 }
 
 export function devicePathLabel(path: DevicePath | string): string {
-  if (path === "direct") return t("直连");
-  if (path === "connecting_direct") return t("直连建立中");
-  return t("中转");
+  if (path === "direct") return t("Direct");
+  if (path === "connecting_direct") return t("Setting up direct connection");
+  return t("Relay");
 }
 
 export function connectionModeLabel(mode: DeviceConnectionMode | string): string {
-  if (mode === "relay") return t("中转");
-  if (mode === "direct") return t("直连");
-  return t("自动");
+  if (mode === "relay") return t("Relay");
+  if (mode === "direct") return t("Direct");
+  return t("Auto");
 }
 
 // ensureConnectionMode reads a device's stored mode for a menu about to show it; a failed read leaves it unknown.
@@ -200,27 +200,27 @@ export async function setConnectionMode(deviceId: string, mode: DeviceConnection
       };
     });
   } catch (error) {
-    useUi.getState().pushToast("error", t("设置连接方式失败：{message}", { message: describeError(error) }));
+    useUi.getState().pushToast("error", t("Could not set the connection method: {message}", { message: describeError(error) }));
   }
 }
 
 const MODES: DeviceConnectionMode[] = ["auto", "relay", "direct"];
 
-// connectionModeMenu is the "连接方式" submenu of a device connection, or an empty list in browser mode. The
+// connectionModeMenu is the "Connection method" submenu of a device connection, or an empty list in browser mode. The
 // selected mode is the one stored for the device; while it is unknown no item is checked.
 export function connectionModeMenu(deviceId: string, iconSize = 12): MenuItem[] {
   if (WEB) return [];
   ensureConnectionMode(deviceId);
   const current = useDevicePathStore.getState().modes[deviceId];
   const hints: Record<DeviceConnectionMode, string> = {
-    auto: t("能直连时自动切换"),
-    relay: t("不尝试直连"),
-    direct: t("不可用时经中转"),
+    auto: t("Switch to direct when possible"),
+    relay: t("Never try direct"),
+    direct: t("Use the relay when unavailable"),
   };
   return [
     {
       kind: "item",
-      label: t("连接方式"),
+      label: t("Connection method"),
       submenu: MODES.map((mode): MenuItem => ({
         kind: "item",
         label: connectionModeLabel(mode),

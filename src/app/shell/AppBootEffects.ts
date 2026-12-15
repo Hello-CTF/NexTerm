@@ -72,7 +72,7 @@ export function useAppDialogHandlers(): void {
       choose: (message, options) =>
         new Promise<ChoiceResult | null>((resolve) => {
           useUi.getState().openAppChoice({
-            title: options?.title ?? t("请选择"),
+            title: options?.title ?? t("Choose"),
             message,
             options: options?.choices ?? [],
             level: options?.level ?? "info",

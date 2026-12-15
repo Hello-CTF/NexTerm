@@ -19,6 +19,7 @@ import (
 
 	"github.com/Hello-CTF/NexTerm/internal/ids"
 	"github.com/Hello-CTF/NexTerm/internal/ipc"
+	"github.com/Hello-CTF/NexTerm/internal/msg"
 	"github.com/Hello-CTF/NexTerm/internal/store"
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
@@ -59,7 +60,7 @@ func SetTOTPConfirmGateForTest(gate func(ctx context.Context, userID string)) (r
 func generateTOTPSecret() ([]byte, error) {
 	secret := make([]byte, totpSecretBytes)
 	if _, err := rand.Read(secret); err != nil {
-		return nil, ipc.WrapError(ipc.CodeCrypto, "加密错误: TOTP 密钥生成失败", err)
+		return nil, ipc.WrapError(ipc.CodeCrypto, msg.T("Encryption error: failed to generate the TOTP key"), err)
 	}
 	return secret, nil
 }
@@ -114,22 +115,22 @@ func (a *Accounts) sealTOTPSecret(userID string, secret []byte) ([]byte, error) 
 	}
 	block, err := aes.NewCipher(key)
 	if err != nil {
-		return nil, ipc.WrapError(ipc.CodeCrypto, "加密错误: "+err.Error(), err)
+		return nil, ipc.WrapError(ipc.CodeCrypto, msg.T("Encryption error: ")+err.Error(), err)
 	}
 	aead, err := cipher.NewGCM(block)
 	if err != nil {
-		return nil, ipc.WrapError(ipc.CodeCrypto, "加密错误: "+err.Error(), err)
+		return nil, ipc.WrapError(ipc.CodeCrypto, msg.T("Encryption error: ")+err.Error(), err)
 	}
 	nonce := make([]byte, totpNonceLength)
 	if _, err := rand.Read(nonce); err != nil {
-		return nil, ipc.WrapError(ipc.CodeCrypto, "加密错误: nonce 生成失败", err)
+		return nil, ipc.WrapError(ipc.CodeCrypto, msg.T("Encryption error: failed to generate the nonce"), err)
 	}
 	return aead.Seal(nonce, nonce, secret, totpAAD(userID)), nil
 }
 
 func (a *Accounts) openTOTPSecret(userID string, envelope []byte) ([]byte, error) {
 	if len(envelope) <= totpNonceLength {
-		return nil, ipc.NewError(ipc.CodeDecrypt, "TOTP 密钥信封长度不合法")
+		return nil, ipc.NewError(ipc.CodeDecrypt, msg.T("The TOTP key envelope length is invalid"))
 	}
 	key, err := a.totpKey()
 	if err != nil {
@@ -137,15 +138,15 @@ func (a *Accounts) openTOTPSecret(userID string, envelope []byte) ([]byte, error
 	}
 	block, err := aes.NewCipher(key)
 	if err != nil {
-		return nil, ipc.WrapError(ipc.CodeCrypto, "加密错误: "+err.Error(), err)
+		return nil, ipc.WrapError(ipc.CodeCrypto, msg.T("Encryption error: ")+err.Error(), err)
 	}
 	aead, err := cipher.NewGCM(block)
 	if err != nil {
-		return nil, ipc.WrapError(ipc.CodeCrypto, "加密错误: "+err.Error(), err)
+		return nil, ipc.WrapError(ipc.CodeCrypto, msg.T("Encryption error: ")+err.Error(), err)
 	}
 	plaintext, err := aead.Open(nil, envelope[:totpNonceLength], envelope[totpNonceLength:], totpAAD(userID))
 	if err != nil {
-		return nil, ipc.WrapError(ipc.CodeDecrypt, "TOTP 密钥解密失败", err)
+		return nil, ipc.WrapError(ipc.CodeDecrypt, msg.T("Failed to decrypt the TOTP key"), err)
 	}
 	return plaintext, nil
 }
@@ -155,7 +156,7 @@ func generateRecoveryCodes() ([]string, error) {
 	for i := 0; i < recoveryCodeCount; i++ {
 		raw := make([]byte, recoveryCodeBytes)
 		if _, err := rand.Read(raw); err != nil {
-			return nil, ipc.WrapError(ipc.CodeCrypto, "加密错误: 恢复码生成失败", err)
+			return nil, ipc.WrapError(ipc.CodeCrypto, msg.T("Encryption error: failed to generate the recovery codes"), err)
 		}
 		codes = append(codes, totpSecretEncoding.EncodeToString(raw))
 	}
@@ -243,7 +244,7 @@ func (a *Accounts) BeginTOTPSetup(ctx context.Context, userID, reverify string) 
 	appUser := a.q.AppUser
 	user, err := appUser.WithContext(ctx).Where(appUser.ID.Eq(userID)).First()
 	if err == gorm.ErrRecordNotFound {
-		return "", "", ipc.NewError(ipc.CodeNotFound, "用户不存在")
+		return "", "", ipc.NewError(ipc.CodeNotFound, msg.T("The user does not exist"))
 	}
 	if err != nil {
 		return "", "", dbError(err)
@@ -270,7 +271,7 @@ func (a *Accounts) BeginTOTPSetup(ctx context.Context, userID, reverify string) 
 
 func (a *Accounts) verifyTOTPRebind(ctx context.Context, userID, reverify string) error {
 	if reverify == "" {
-		return ipc.NewError(ipc.CodeForbidden, "已开启两步验证：更换绑定前需验证当前动态码、恢复码或登录密码")
+		return ipc.NewError(ipc.CodeForbidden, msg.T("Two-factor authentication is on: before changing the binding, verify the current code, a recovery code or the sign-in password"))
 	}
 	if valid, err := a.VerifyTOTPLoginCode(ctx, userID, reverify); err != nil {
 		return err
@@ -285,14 +286,14 @@ func (a *Accounts) verifyTOTPRebind(ctx context.Context, userID, reverify string
 	if verifyPassword(user.PasswordHash, reverify) {
 		return nil
 	}
-	return ipc.NewError(ipc.CodeForbidden, "验证失败: 动态码、恢复码或密码错误")
+	return ipc.NewError(ipc.CodeForbidden, msg.T("Verification failed: the authenticator code, recovery code, or password is incorrect"))
 }
 
 func (a *Accounts) ConfirmTOTPSetup(ctx context.Context, userID, code string) ([]string, error) {
 	userTOTP := a.q.UserTOTP
 	row, err := userTOTP.WithContext(ctx).Where(userTOTP.UserID.Eq(userID)).First()
 	if err == gorm.ErrRecordNotFound || (err == nil && len(row.PendingSecretEnvelope) == 0) {
-		return nil, ipc.NewError(ipc.CodeBadParam, "参数错误: 尚未开始 TOTP 绑定")
+		return nil, ipc.NewError(ipc.CodeBadParam, msg.T("Argument error: TOTP binding has not been started"))
 	}
 	if err != nil {
 		return nil, dbError(err)
@@ -300,7 +301,7 @@ func (a *Accounts) ConfirmTOTPSetup(ctx context.Context, userID, code string) ([
 	// The pending binding belongs to the account generation that started it; a
 	// revocation, reset, or disable in between invalidates the confirm.
 	if !a.epochs.checkPending(userID) {
-		return nil, ipc.NewError(ipc.CodeBadParam, "参数错误：绑定已失效，请重新开始")
+		return nil, ipc.NewError(ipc.CodeBadParam, msg.T("Argument error: the binding is no longer valid; start over"))
 	}
 	if totpConfirmGate != nil {
 		totpConfirmGate(ctx, userID)
@@ -312,7 +313,7 @@ func (a *Accounts) ConfirmTOTPSetup(ctx context.Context, userID, code string) ([
 	}
 	step, ok := verifyTOTPCode(secret, code, a.now()/1000)
 	if !ok {
-		return nil, ipc.NewError(ipc.CodeForbidden, "验证码错误")
+		return nil, ipc.NewError(ipc.CodeForbidden, msg.T("Incorrect verification code"))
 	}
 	codes, err := generateRecoveryCodes()
 	if err != nil {
@@ -323,7 +324,7 @@ func (a *Accounts) ConfirmTOTPSetup(ctx context.Context, userID, code string) ([
 		totp := a.q.UserTOTP
 		current, err := store.QueryOn(a.db, tx, totp.WithContext(ctx)).Where(totp.UserID.Eq(userID)).First()
 		if err == gorm.ErrRecordNotFound || (err == nil && !bytes.Equal(current.PendingSecretEnvelope, pending)) {
-			return ipc.NewError(ipc.CodeBadParam, "参数错误：绑定已确认或已失效，请重新开始")
+			return ipc.NewError(ipc.CodeBadParam, msg.T("Argument error: the binding has been confirmed or is no longer valid; start over"))
 		}
 		if err != nil {
 			return dbError(err)
@@ -335,7 +336,7 @@ func (a *Accounts) ConfirmTOTPSetup(ctx context.Context, userID, code string) ([
 			return dbError(err)
 		}
 		if info.RowsAffected == 0 {
-			return ipc.NewError(ipc.CodeBadParam, "参数错误：绑定已确认或已失效，请重新开始")
+			return ipc.NewError(ipc.CodeBadParam, msg.T("Argument error: the binding has been confirmed or is no longer valid; start over"))
 		}
 		recoveryCode := a.q.UserTOTPRecoveryCode
 		if _, err := store.QueryOn(a.db, tx, recoveryCode.WithContext(ctx)).Where(recoveryCode.UserID.Eq(userID)).Delete(); err != nil {
@@ -430,7 +431,7 @@ func (a *Accounts) DisableTOTP(ctx context.Context, userID, code string) error {
 		return err
 	}
 	if !valid {
-		return ipc.NewError(ipc.CodeForbidden, "验证码错误")
+		return ipc.NewError(ipc.CodeForbidden, msg.T("Incorrect verification code"))
 	}
 	err = a.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		if _, err := store.QueryOn(a.db, tx, a.q.UserTOTP.WithContext(ctx)).Where(a.q.UserTOTP.UserID.Eq(userID)).Delete(); err != nil {

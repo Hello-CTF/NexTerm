@@ -26,8 +26,8 @@ const PAGE_SIZE = 100;
 const SKELETON_ROWS = 8;
 
 const SOURCE_LABELS: Record<string, string> = {
-  terminal: t("终端"),
-  exec: t("执行"),
+  terminal: t("Terminal"),
+  exec: t("Run"),
 };
 
 function toEntry(r: CommandEntryDto): CommandEntry {
@@ -201,44 +201,44 @@ export function CommandLogView({ onShowAudit, onShowTimeline }: { onShowAudit: (
     <div className="nx-pane">
       <div className="nx-toolbar flex-wrap">
         <IconTerminal size={14} className="text-neutral-500" />
-        <span className="nx-toolbar-title">{t("命令记录")}</span>
+        <span className="nx-toolbar-title">{t("Command log")}</span>
         <div className="nx-segment">
           <button className="nx-segment-item" onClick={onShowAudit}>
-            {t("审计")}
+            {t("Audit")}
           </button>
           <button className="nx-segment-item is-active" disabled>
-            {t("命令")}
+            {t("Commands")}
           </button>
           {onShowTimeline && (
             <button className="nx-segment-item" onClick={onShowTimeline}>
-              {t("时间线")}
+              {t("Timeline")}
             </button>
           )}
         </div>
         <span className="nx-hint">
           {error && entries.length === 0
-            ? t("未能加载命令记录")
+            ? t("Failed to load command records")
             : knownTotal !== null
-              ? t("共 {knownTotal} 条", { knownTotal })
-              : t("已加载 {length} 条", { length: entries.length })}
+              ? t("{knownTotal} in total", { knownTotal })
+              : t("Loaded {length}", { length: entries.length })}
         </span>
         {error && entries.length > 0 && (
-          <span className="nx-hint text-red-300">{t("刷新失败：{error}", { error })}</span>
+          <span className="nx-hint text-red-300">{t("Refresh failed: {error}", { error })}</span>
         )}
         <div className="nx-spacer" />
         <Select
           className="w-[140px] shrink-0"
-          ariaLabel={t("按设备过滤")}
+          ariaLabel={t("Filter by device")}
           value={assetId}
           onChange={setAssetId}
-          options={[{ value: "", label: t("全部设备") }, ...(assets ?? []).map((a) => ({ value: a.id, label: a.name }))]}
+          options={[{ value: "", label: t("All devices") }, ...(assets ?? []).map((a) => ({ value: a.id, label: a.name }))]}
         />
         {!userFilterLocked && (
           <input
             className="nx-input shrink-0"
             style={{ width: 120 }}
-            aria-label={t("按用户过滤")}
-            placeholder={t("用户 ID")}
+            aria-label={t("Filter by user")}
+            placeholder={t("User ID")}
             value={userId}
             onChange={(e) => setUserId(e.target.value.trim())}
           />
@@ -246,8 +246,8 @@ export function CommandLogView({ onShowAudit, onShowTimeline }: { onShowAudit: (
         <input
           className="nx-input shrink-0"
           style={{ width: 140 }}
-          aria-label={t("按会话过滤")}
-          placeholder={t("会话 ID")}
+          aria-label={t("Filter by session")}
+          placeholder={t("Session ID")}
           value={sessionId}
           onChange={(e) => setSessionId(e.target.value.trim())}
         />
@@ -257,13 +257,13 @@ export function CommandLogView({ onShowAudit, onShowTimeline }: { onShowAudit: (
           disabled={loading}
         >
           <IconRefresh size={13} className={loading ? "animate-spin" : ""} />
-          {t("刷新")}
+          {t("Refresh")}
         </button>
       </div>
 
       <div ref={bodyRef} className="min-h-0 flex-1 overflow-auto">
         {compact ? (
-        <ul className="m-0 flex list-none flex-col p-0" aria-label={t("命令记录")} data-testid="command-cards">
+        <ul className="m-0 flex list-none flex-col p-0" aria-label={t("Command log")} data-testid="command-cards">
           {entries.map((e) => (
             <li key={e.id} className="flex flex-col gap-1 border-b border-neutral-800/60 px-3 py-2.5">
               <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
@@ -274,7 +274,7 @@ export function CommandLogView({ onShowAudit, onShowTimeline }: { onShowAudit: (
                   {assetName(e.assetId)}
                 </span>
                 {e.exitCode !== null && (
-                  <span className={`text-[12px] ${e.exitCode === 0 ? "text-green-300" : "text-red-300"}`} title={e.exitCode === 0 ? t("成功") : t("失败")}>
+                  <span className={`text-[12px] ${e.exitCode === 0 ? "text-green-300" : "text-red-300"}`} title={e.exitCode === 0 ? t("Success") : t("Failed")}>
                     {e.exitCode === 0 ? "✓ 0" : `✗ ${e.exitCode}`}
                   </span>
                 )}
@@ -288,32 +288,32 @@ export function CommandLogView({ onShowAudit, onShowTimeline }: { onShowAudit: (
               </div>
             </li>
           ))}
-          {entries.length === 0 && loading && <li className="nx-hint px-3 py-4 text-center">{t("正在加载…")}</li>}
+          {entries.length === 0 && loading && <li className="nx-hint px-3 py-4 text-center">{t("Loading…")}</li>}
           {entries.length === 0 && !loading && error && (
             <li className="flex flex-wrap items-center justify-center gap-2 px-3 py-4 text-center text-[12px]">
-              <span className="min-w-0 break-words text-red-300">{t("未能加载命令记录：{error}", { error })}</span>
+              <span className="min-w-0 break-words text-red-300">{t("Could not load command records: {error}", { error })}</span>
               <button className="nx-btn nx-btn-ghost nx-btn-sm" onClick={() => void loadFirstPage(assetId, userId, sessionId)} disabled={loading}>
                 <IconRefresh size={12} />
-                {t("重试")}
+                {t("Retry")}
               </button>
             </li>
           )}
           {entries.length === 0 && !loading && !error && (
-            <li className="nx-hint px-3 py-4 text-center">{t("暂无记录。仅记录启用了 OSC 133 集成的 shell 中执行的命令。")}</li>
+            <li className="nx-hint px-3 py-4 text-center">{t("No records yet. Only commands run in shells with OSC 133 integration enabled are recorded.")}</li>
           )}
         </ul>
         ) : (
         <table className="nx-table nx-table-fixed">
           <thead>
             <tr>
-              <th style={{ width: 168 }}>{t("时间")}</th>
-              <th style={{ width: 110 }}>{t("设备")}</th>
-              <th style={{ width: 90 }}>{t("用户")}</th>
-              <th style={{ width: 110 }}>{t("会话")}</th>
-              <th>{t("命令")}</th>
-              <th style={{ width: 72 }}>{t("来源")}</th>
+              <th style={{ width: 168 }}>{t("Time")}</th>
+              <th style={{ width: 110 }}>{t("Device")}</th>
+              <th style={{ width: 90 }}>{t("User")}</th>
+              <th style={{ width: 110 }}>{t("Sessions")}</th>
+              <th>{t("Commands")}</th>
+              <th style={{ width: 72 }}>{t("Source")}</th>
               <th style={{ width: 84 }} className="nx-right">
-                {t("退出码")}
+                {t("Exit code")}
               </th>
             </tr>
           </thead>
@@ -342,11 +342,11 @@ export function CommandLogView({ onShowAudit, onShowTimeline }: { onShowAudit: (
                   {e.exitCode === null ? (
                     <span className="text-neutral-600">—</span>
                   ) : e.exitCode === 0 ? (
-                    <span className="text-green-300" title={t("成功")}>
+                    <span className="text-green-300" title={t("Success")}>
                       ✓ 0
                     </span>
                   ) : (
-                    <span className="text-red-300" title={t("失败")}>
+                    <span className="text-red-300" title={t("Failed")}>
                       ✗ {e.exitCode}
                     </span>
                   )}
@@ -358,21 +358,21 @@ export function CommandLogView({ onShowAudit, onShowTimeline }: { onShowAudit: (
             ) : entries.length === 0 && error ? (
               <tr>
                 <td colSpan={7} className="nx-table-empty">
-                  <span className="text-red-300">{t("未能加载命令记录：{error}", { error })}</span>
+                  <span className="text-red-300">{t("Could not load command records: {error}", { error })}</span>
                   <button
                     className="nx-btn nx-btn-ghost nx-btn-sm ml-2"
                     onClick={() => void loadFirstPage(assetId, userId, sessionId)}
                     disabled={loading}
                   >
                     <IconRefresh size={12} />
-                    {t("重试")}
+                    {t("Retry")}
                   </button>
                 </td>
               </tr>
             ) : entries.length === 0 ? (
               <tr>
                 <td colSpan={7} className="nx-table-empty">
-                  {t("暂无记录。仅记录启用了 OSC 133 集成的 shell 中执行的命令。")}
+                  {t("No records yet. Only commands run in shells with OSC 133 integration enabled are recorded.")}
                 </td>
               </tr>
             ) : null}
@@ -384,19 +384,19 @@ export function CommandLogView({ onShowAudit, onShowTimeline }: { onShowAudit: (
       {entries.length > 0 && (
         <div className="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-1 border-t border-neutral-800/60 bg-neutral-950/40 px-3 py-1.5 text-[11px] text-neutral-500">
           <span className="nx-hint min-w-0 truncate">
-            {knownTotal !== null ? t("已显示 {length} / {knownTotal} 条", { length: entries.length, knownTotal }) : t("已显示 {length} 条", { length: entries.length })}
+            {knownTotal !== null ? t("Showing {length} / {knownTotal}", { length: entries.length, knownTotal }) : t("Showing {length}", { length: entries.length })}
           </span>
           <div className="nx-spacer" />
           {moreError ? (
             <>
-              <span className="min-w-0 break-words text-red-300">{t("未能加载更多：{moreError}", { moreError })}</span>
+              <span className="min-w-0 break-words text-red-300">{t("Could not load more: {moreError}", { moreError })}</span>
               <button
                 className="nx-btn nx-btn-ghost nx-btn-xs"
                 onClick={() => void loadMore()}
                 disabled={loadingMore}
               >
                 {loadingMore ? <IconRefresh size={11} className="animate-spin" /> : null}
-                {t("重试")}
+                {t("Retry")}
               </button>
             </>
           ) : hasMore ? (
@@ -406,17 +406,17 @@ export function CommandLogView({ onShowAudit, onShowTimeline }: { onShowAudit: (
               disabled={loadingMore}
             >
               {loadingMore ? <IconRefresh size={11} className="animate-spin" /> : null}
-              {t("加载更多")}
+              {t("Load more")}
             </button>
           ) : (
-            <span>{t("已加载全部")}</span>
+            <span>{t("All loaded")}</span>
           )}
         </div>
       )}
 
       <div className="flex shrink-0 items-center gap-3 border-t border-neutral-800/60 bg-neutral-950/40 px-3 py-1.5 text-[11px] text-neutral-500">
         <span>
-          {t("仅记录启用 OSC 133 shell 集成的会话（本地注入或远端支持）。命令文本取自屏幕行，可能含提示符；纯输出和其他来源不记录。")}
+          {t("Only sessions with OSC 133 shell integration are recorded (injected locally or supported remotely). Command text comes from the screen line and may include the prompt; plain output and other sources are not recorded.")}
         </span>
       </div>
     </div>

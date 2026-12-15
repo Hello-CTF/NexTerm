@@ -2,7 +2,7 @@ import { useSyncExternalStore } from "react";
 import { findTab, useUi } from "../../app/store";
 
 // The multi-line paste prompt: a queue of open requests shown one at a time by MultilinePasteDialogHost, and the
-// in-memory set of terminal tabs whose user chose 本终端不再提示.
+// in-memory set of terminal tabs whose user chose Do not ask again for this terminal.
 
 export interface MultilinePasteDecision {
   paste: boolean;
@@ -15,7 +15,7 @@ export interface MultilinePastePrompt {
   id: number;
   lineCount: number;
   preview: string[];
-  // tabScoped offers 本终端不再提示; a paste without a known tab cannot remember it.
+  // tabScoped offers Do not ask again for this terminal; a paste without a known tab cannot remember it.
   tabScoped: boolean;
   // The workspace tab the paste goes to; the prompt is cancelled if that tab closes while it is open.
   tabId: string | null;

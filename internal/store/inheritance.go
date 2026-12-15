@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/Hello-CTF/NexTerm/internal/ipc"
+	"github.com/Hello-CTF/NexTerm/internal/msg"
 )
 
 // Group connection defaults.
@@ -157,10 +158,10 @@ func groupChain(byID map[string]AssetGroupRow, groupID string) ([]AssetGroupRow,
 			break
 		}
 		if seen[cursor] {
-			return nil, badParam(fmt.Errorf("分组「%s」的上级分组形成了循环，无法解析继承的连接默认值", row.Name))
+			return nil, badParam(msg.Errorf("The parent groups of group \"%s\" form a cycle; the inherited connection defaults cannot be resolved", row.Name))
 		}
 		if len(chain) >= MaxGroupDepth {
-			return nil, badParam(fmt.Errorf("分组嵌套超过 %d 层，无法解析继承的连接默认值", MaxGroupDepth))
+			return nil, badParam(msg.Errorf("Groups are nested more than %d levels deep; the inherited connection defaults cannot be resolved", MaxGroupDepth))
 		}
 		seen[cursor] = true
 		chain = append(chain, row)
@@ -173,7 +174,7 @@ func groupChain(byID map[string]AssetGroupRow, groupID string) ([]AssetGroupRow,
 }
 
 func groupError(group AssetGroupRow, format string, args ...any) error {
-	return badParam(fmt.Errorf("分组「%s」的%s", group.Name, fmt.Sprintf(format, args...)))
+	return badParam(msg.Errorf("%s of group \"%s\"", group.Name, fmt.Sprintf(format, args...)))
 }
 
 // resolveInheritance is the single decision procedure for group defaults.
@@ -207,7 +208,7 @@ func (s *Store) resolveInheritance(ctx context.Context, draft InheritanceDraft, 
 			if trimmed(group.DefaultUsername) != "" || groupHasAuth(group) || trimmed(group.DefaultJumpAssetID) != "" {
 				outcome.fields = append(outcome.fields, InheritedValue{
 					Field: InheritAll, GroupID: group.ID, GroupName: group.Name,
-					Reason: "该资产类型不继承分组连接默认值",
+					Reason: msg.T("This asset type does not inherit group connection defaults"),
 				})
 				break
 			}
@@ -268,13 +269,13 @@ func (s *Store) groupCredential(ctx context.Context, group AssetGroupRow, credID
 	credential := s.q.CredentialRow
 	row, err := credential.WithContext(ctx).Where(credential.ID.Eq(credID)).First()
 	if isNoRows(err) {
-		return CredentialRow{}, groupError(group, "默认凭据不存在，请在分组连接默认值中重新选择")
+		return CredentialRow{}, groupError(group, "%s", msg.T("The default credential does not exist. Select one again in the group connection defaults."))
 	}
 	if err != nil {
 		return CredentialRow{}, dbError(err)
 	}
 	if row.OwnerID != group.OwnerID {
-		return CredentialRow{}, ipc.NewError(ipc.CodeForbidden, fmt.Sprintf("分组「%s」的默认凭据不属于该分组的所有者，已拒绝使用", group.Name))
+		return CredentialRow{}, ipc.NewError(ipc.CodeForbidden, msg.Sprintf("The default credential of group \"%s\" does not belong to the group's owner; use refused", group.Name))
 	}
 	return *row, nil
 }
@@ -295,31 +296,31 @@ func (s *Store) applyGroupAuth(ctx context.Context, draft InheritanceDraft, grou
 		protocol := strings.ToUpper(draft.Kind)
 		switch {
 		case authKind != "" && authKind != "password":
-			item.Reason = fmt.Sprintf("%s 仅支持密码凭据，已跳过分组默认的%s认证", protocol, authKindLabel(authKind))
+			item.Reason = msg.Sprintf("%s supports password credentials only; the group's default %s authentication was skipped", protocol, authKindLabel(authKind))
 		case credID == "":
-			item.Reason = fmt.Sprintf("分组默认认证没有密码凭据，%s 无法使用", protocol)
+			item.Reason = msg.Sprintf("The group's default authentication has no password credential, so %s cannot be used", protocol)
 		case credential.Kind == credentialKindPrivateKey:
-			item.Reason = fmt.Sprintf("%s 仅支持密码凭据，已跳过分组默认的私钥凭据", protocol)
+			item.Reason = msg.Sprintf("%s supports password credentials only; the group's default private key credential was skipped", protocol)
 		default:
 			outcome.credID = &credID
 			item.Applied = true
-			item.Value = "密码 · " + credential.Name
+			item.Value = msg.T("Password · ") + credential.Name
 		}
 	default:
 		switch authKind {
 		case "password", "keyboard-interactive":
 			if credID == "" || credential.Kind == credentialKindPrivateKey {
-				item.Reason = "分组默认的密码认证没有可用的密码凭据"
+				item.Reason = msg.T("The group's default password authentication has no usable password credential")
 			}
 		case "key":
 			if keyPath == "" && credID == "" {
-				item.Reason = "分组默认的密钥认证没有密钥路径或私钥凭据"
+				item.Reason = msg.T("The group's default key authentication has no key path or private key credential")
 			} else if keyPath == "" && credential.Kind != credentialKindPrivateKey {
-				item.Reason = "分组默认的密钥认证所选凭据不是私钥"
+				item.Reason = msg.T("The credential selected for the group's default key authentication is not a private key")
 			}
 		case "agent":
 		default:
-			item.Reason = "分组默认认证方式无效"
+			item.Reason = msg.T("The group's default authentication method is invalid")
 		}
 		if item.Reason == "" {
 			outcome.authKind = &authKind
@@ -346,13 +347,13 @@ func (s *Store) applyGroupAuth(ctx context.Context, draft InheritanceDraft, grou
 func authKindLabel(kind string) string {
 	switch kind {
 	case "password":
-		return "密码"
+		return msg.T("Password")
 	case "key":
-		return "密钥"
+		return msg.T("Key")
 	case "agent":
 		return "SSH Agent"
 	case "keyboard-interactive":
-		return "键盘交互"
+		return msg.T("Keyboard interactive")
 	}
 	return kind
 }
@@ -362,26 +363,26 @@ func (s *Store) applyGroupJump(ctx context.Context, draft InheritanceDraft, grou
 	asset := s.q.AssetRow
 	jump, err := asset.WithContext(ctx).Where(asset.ID.Eq(jumpID)).First()
 	if isNoRows(err) {
-		return groupError(group, "默认跳板机不存在，请在分组连接默认值中重新选择")
+		return groupError(group, "%s", msg.T("The default jump host does not exist. Select one again in the group connection defaults."))
 	}
 	if err != nil {
 		return dbError(err)
 	}
 	if jump.OwnerID != group.OwnerID {
-		return ipc.NewError(ipc.CodeForbidden, fmt.Sprintf("分组「%s」的默认跳板机不属于该分组的所有者，已拒绝使用", group.Name))
+		return ipc.NewError(ipc.CodeForbidden, msg.Sprintf("The default jump host of group \"%s\" does not belong to the group's owner; use refused", group.Name))
 	}
 	if jump.DeletedAt != nil {
-		return groupError(group, "默认跳板机「%s」已删除，请在分组连接默认值中重新选择", jump.Name)
+		return groupError(group, msg.T("The default jump host \"%s\" has been deleted. Select one again in the group connection defaults."), jump.Name)
 	}
 	if jump.Kind != assetKindSSH && jump.Kind != assetKindDocker {
-		return groupError(group, "默认跳板机「%s」不是 SSH 资产", jump.Name)
+		return groupError(group, msg.T("The default jump host \"%s\" is not an SSH asset"), jump.Name)
 	}
 	item.Value = jump.Name
 	switch {
 	case jump.ID == draft.AssetID:
-		item.Reason = "该资产本身就是分组的默认跳板机，不再经由自己跳转"
+		item.Reason = msg.T("This asset is itself the default jump host of its group, so it no longer connects through itself")
 	case (draft.Kind == assetKindRDP || draft.Kind == assetKindVNC) && jump.Kind != assetKindSSH:
-		item.Reason = "远程桌面只能经由 SSH 资产跳转，已跳过分组默认跳板机"
+		item.Reason = msg.T("A remote desktop can only be reached through an SSH asset, so the group's default jump host was skipped")
 	default:
 		outcome.jump = &jump.ID
 		item.Applied = true
@@ -565,61 +566,61 @@ func (s *Store) validateGroupDefaults(ctx context.Context, ownerID string, defau
 	switch defaults.AuthKind {
 	case "", "password", "key", "agent", "keyboard-interactive":
 	default:
-		return badParam(fmt.Errorf("分组默认认证方式无效: %s", defaults.AuthKind))
+		return badParam(msg.Errorf("The group's default authentication method is invalid: %s", defaults.AuthKind))
 	}
 	var credential CredentialRow
 	if defaults.CredID != "" {
 		table := s.q.CredentialRow
 		row, err := table.WithContext(ctx).Where(table.ID.Eq(defaults.CredID)).First()
 		if isNoRows(err) {
-			return badParam(fmt.Errorf("分组默认凭据不存在"))
+			return badParam(msg.Errorf("The group's default credential does not exist"))
 		}
 		if err != nil {
 			return dbError(err)
 		}
 		if row.OwnerID != ownerID {
-			return ipc.NewError(ipc.CodeForbidden, "分组默认凭据不属于当前用户")
+			return ipc.NewError(ipc.CodeForbidden, msg.T("The group's default credential does not belong to the current user"))
 		}
 		credential = *row
 	}
 	switch defaults.AuthKind {
 	case "password", "keyboard-interactive":
 		if defaults.CredID == "" {
-			return badParam(fmt.Errorf("分组默认的密码认证需要选择凭据"))
+			return badParam(msg.Errorf("The group's default password authentication requires a credential to be selected"))
 		}
 		if credential.Kind == credentialKindPrivateKey {
-			return badParam(fmt.Errorf("分组默认的密码认证不能使用私钥凭据"))
+			return badParam(msg.Errorf("The group's default password authentication cannot use a private key credential"))
 		}
 	case "key":
 		if defaults.KeyPath == "" && defaults.CredID == "" {
-			return badParam(fmt.Errorf("分组默认的密钥认证需要密钥路径或私钥凭据"))
+			return badParam(msg.Errorf("The group's default key authentication requires a key path or a private key credential"))
 		}
 		if defaults.KeyPath == "" && credential.Kind != credentialKindPrivateKey {
-			return badParam(fmt.Errorf("分组默认的密钥认证需要私钥凭据"))
+			return badParam(msg.Errorf("The group's default key authentication requires a private key credential"))
 		}
 	case "agent":
 	case "":
 		if defaults.KeyPath != "" || defaults.CredID != "" {
-			return badParam(fmt.Errorf("分组默认认证需要先选择认证方式"))
+			return badParam(msg.Errorf("The group's default authentication requires an authentication method to be selected first"))
 		}
 	}
 	if defaults.JumpAssetID != "" {
 		table := s.q.AssetRow
 		jump, err := table.WithContext(ctx).Where(table.ID.Eq(defaults.JumpAssetID)).First()
 		if isNoRows(err) {
-			return badParam(fmt.Errorf("分组默认跳板机不存在"))
+			return badParam(msg.Errorf("The group's default jump host does not exist"))
 		}
 		if err != nil {
 			return dbError(err)
 		}
 		if jump.OwnerID != ownerID {
-			return ipc.NewError(ipc.CodeForbidden, "分组默认跳板机不属于当前用户")
+			return ipc.NewError(ipc.CodeForbidden, msg.T("The group's default jump host does not belong to the current user"))
 		}
 		if jump.DeletedAt != nil {
-			return badParam(fmt.Errorf("分组默认跳板机已删除"))
+			return badParam(msg.Errorf("The group's default jump host has been deleted"))
 		}
 		if jump.Kind != assetKindSSH && jump.Kind != assetKindDocker {
-			return badParam(fmt.Errorf("分组默认跳板机必须是 SSH 资产"))
+			return badParam(msg.Errorf("The group's default jump host must be an SSH asset"))
 		}
 	}
 	return nil
@@ -644,7 +645,7 @@ func (s *Store) GroupSanitizeDefaults(ctx context.Context, id string) ([]string,
 			return nil, dbError(err)
 		}
 		if err != nil || credential.OwnerID != row.OwnerID {
-			messages = append(messages, fmt.Sprintf("分组「%s」的默认凭据不可用，已清除该默认认证", row.Name))
+			messages = append(messages, msg.Sprintf("The default credential of group \"%s\" is unavailable; the default authentication was cleared", row.Name))
 			values["default_cred_id"], values["default_auth_kind"], values["default_key_path"] = nil, nil, nil
 		}
 	}
@@ -655,7 +656,7 @@ func (s *Store) GroupSanitizeDefaults(ctx context.Context, id string) ([]string,
 			return nil, dbError(err)
 		}
 		if err != nil || jump.OwnerID != row.OwnerID || jump.DeletedAt != nil {
-			messages = append(messages, fmt.Sprintf("分组「%s」的默认跳板机不可用，已清除该默认值", row.Name))
+			messages = append(messages, msg.Sprintf("The default jump host of group \"%s\" is unavailable; the default was cleared", row.Name))
 			values["default_jump_asset_id"] = nil
 		}
 	}

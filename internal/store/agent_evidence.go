@@ -3,11 +3,11 @@ package store
 import (
 	"context"
 	"crypto/rand"
-	"errors"
 	"time"
 
 	"github.com/Hello-CTF/NexTerm/internal/ids"
 	"github.com/Hello-CTF/NexTerm/internal/ipc"
+	"github.com/Hello-CTF/NexTerm/internal/msg"
 	"github.com/Hello-CTF/NexTerm/internal/store/model"
 )
 
@@ -16,7 +16,7 @@ type AgentEvidenceAnchorRow = model.AgentEvidenceAnchorRow
 
 // ErrEvidenceAnchorNotFound reports a capture with no trusted anchor for the
 // presented chain head: evidence operations must refuse, not re-issue.
-var ErrEvidenceAnchorNotFound = errors.New("evidence anchor 不存在")
+var ErrEvidenceAnchorNotFound = msg.New("The evidence anchor does not exist")
 
 const (
 	// evidenceWinnerReadAttempts bounds how often the winner read retries
@@ -111,7 +111,7 @@ func (s *Store) PutEvidenceAnchor(ctx context.Context, captureID, chainHead, env
 			if stored.EnvelopeHash == row.EnvelopeHash && stored.MAC == row.MAC {
 				return nil
 			}
-			return ipc.NewError(ipc.Code("conflict"), "evidence anchor 与已存记录冲突")
+			return ipc.NewError(ipc.Code("conflict"), msg.T("The evidence anchor conflicts with a stored record"))
 		}
 		return dbError(err)
 	}

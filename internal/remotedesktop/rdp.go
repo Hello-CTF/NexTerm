@@ -6,6 +6,7 @@ import (
 	"crypto/x509"
 	"encoding/binary"
 	"errors"
+	"github.com/Hello-CTF/NexTerm/internal/msg"
 	"io"
 	"net"
 	"slices"
@@ -64,11 +65,11 @@ func readTPKT(r io.Reader) ([]byte, error) {
 		return nil, err
 	}
 	if head[0] != 3 {
-		return nil, userErr("RDP 服务器返回了无效的 TPKT 报文")
+		return nil, userErr(msg.T("The RDP server returned an invalid TPKT packet"))
 	}
 	total := int(binary.BigEndian.Uint16(head[2:]))
 	if total < 7 || total > maxTPKT {
-		return nil, userErr("RDP 服务器返回了无效的 TPKT 长度")
+		return nil, userErr(msg.T("The RDP server returned an invalid TPKT length"))
 	}
 	rest, err := readFull(r, total-4)
 	if err != nil {
@@ -80,7 +81,7 @@ func readTPKT(r io.Reader) ([]byte, error) {
 // selectedProtocol extracts the protocol of an X.224 Connection Confirm. failure reports RDP_NEG_FAILURE.
 func selectedProtocol(cc []byte) (protocol uint32, failure bool, err error) {
 	if len(cc) < 11 || cc[5] != x224Confirm {
-		return 0, false, userErr("RDP 服务器没有返回 X.224 连接确认")
+		return 0, false, userErr(msg.T("The RDP server did not return an X.224 connection confirm"))
 	}
 	if len(cc) < 19 {
 		return 0, false, nil // no negotiation block: standard RDP security
@@ -137,9 +138,9 @@ func (rdCleanPathEngine) Serve(ctx context.Context, session RDPSession) error {
 	if err != nil || request.Error != nil || !request.HasX224 || len(request.X224) == 0 {
 		_ = client.WriteFrame(newRDCleanPathGeneralError())
 		if err == nil {
-			err = userErr("RDCleanPath 请求缺少 X.224 连接请求")
+			err = userErr(msg.T("The RDCleanPath request is missing the X.224 connection request"))
 		}
-		return userErrWrap("RDP 代理请求无效", err)
+		return userErrWrap(msg.T("The RDP proxy request is invalid"), err)
 	}
 
 	up, frame, tlsFailed, err := connectUpstream(ctx, session, request.X224, tls.VersionTLS12, true)
@@ -161,7 +162,7 @@ func (rdCleanPathEngine) Serve(ctx context.Context, session RDPSession) error {
 	}
 	if len(chain) == 0 {
 		_ = client.WriteFrame(newRDCleanPathGeneralError())
-		return userErr("RDP 服务器没有提供证书")
+		return userErr(msg.T("The RDP server did not provide a certificate"))
 	}
 	if session.VerifyCert != nil {
 		if err := session.VerifyCert(chain, leaf); err != nil {
@@ -217,7 +218,7 @@ func connectUpstream(ctx context.Context, session RDPSession, x224 []byte, maxVe
 	_ = upstream.SetDeadline(time.Now().Add(30 * time.Second))
 	if _, err := upstream.Write(x224); err != nil {
 		closeAll()
-		return nil, newRDCleanPathWSAError(wsaCode(err)), false, userErrWrap("发送 RDP 连接请求失败", err)
+		return nil, newRDCleanPathWSAError(wsaCode(err)), false, userErrWrap(msg.T("Failed to send the RDP connection request"), err)
 	}
 	confirm, err := readTPKT(upstream)
 	if err != nil {
@@ -231,7 +232,7 @@ func connectUpstream(ctx context.Context, session RDPSession, x224 []byte, maxVe
 	}
 	if failure || protocol&(protoTLS|protoHybrid|protoHybridEx) == 0 {
 		closeAll()
-		return nil, newRDCleanPathNegotiationError(confirm), false, userErr("RDP 服务器不支持 TLS/NLA 安全层（仅支持标准 RDP 安全），无法连接")
+		return nil, newRDCleanPathNegotiationError(confirm), false, userErr(msg.T("The RDP server does not support the TLS/NLA security layer (only standard RDP security), so the connection cannot be made"))
 	}
 
 	up := &rdpUpstream{conn: upstream, confirm: confirm, close: closeAll}
@@ -260,9 +261,9 @@ func connectUpstream(ctx context.Context, session RDPSession, x224 []byte, maxVe
 	if err := up.tls.HandshakeContext(ctx); err != nil {
 		closeAll()
 		if !session.LegacyTLS && isTLSVersionRefusal(err) {
-			return nil, newRDCleanPathTLSError(tlsAlertProtocolVersion), true, userErr("RDP 服务器只支持 TLS 1.0/1.1。若这是无法升级的旧系统（如未打补丁的 Windows 7 或 Server 2008 R2），可在资产设置中开启「允许旧版 TLS」")
+			return nil, newRDCleanPathTLSError(tlsAlertProtocolVersion), true, userErr(msg.T("The RDP server supports only TLS 1.0/1.1. If this is an old system that cannot be upgraded (such as unpatched Windows 7 or Server 2008 R2), turn on \"Allow legacy TLS\" in the asset settings"))
 		}
-		return nil, newRDCleanPathGeneralError(), true, userErrWrap("与 RDP 服务器的 TLS 握手失败", err)
+		return nil, newRDCleanPathGeneralError(), true, userErrWrap(msg.T("TLS handshake with the RDP server failed"), err)
 	}
 	return up, nil, false, nil
 }

@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/Hello-CTF/NexTerm/internal/execbatch"
+	"github.com/Hello-CTF/NexTerm/internal/msg"
 	"github.com/Hello-CTF/NexTerm/internal/platform/psquote"
 )
 
@@ -150,7 +151,7 @@ func windowsHostResult(result execbatch.Result, list bool) ServiceHostResult {
 			return host
 		}
 		host.FailureKind = "output"
-		host.Result.Error = "无法识别 Windows 服务列表的输出"
+		host.Result.Error = msg.T("Cannot recognize the output of the Windows service list")
 		return host
 	}
 	host.FailureKind = classifyWindowsFailure(result)

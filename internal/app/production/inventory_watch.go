@@ -11,6 +11,7 @@ import (
 	"github.com/Hello-CTF/NexTerm/internal/docker"
 	fleetinventory "github.com/Hello-CTF/NexTerm/internal/fleet/inventory"
 	"github.com/Hello-CTF/NexTerm/internal/ipc"
+	"github.com/Hello-CTF/NexTerm/internal/msg"
 	"github.com/Hello-CTF/NexTerm/internal/session"
 	"github.com/Hello-CTF/NexTerm/internal/sshconfig"
 	"github.com/Hello-CTF/NexTerm/internal/store"
@@ -155,7 +156,7 @@ func inventoryWatchStore(desktop bool, dataDir string) (fleetinventory.WatchStor
 		return fleetinventory.NewMemoryWatchStore(), nil
 	}
 	if strings.TrimSpace(dataDir) == "" {
-		return nil, ipc.NewError(ipc.CodeUnsupported, "服务端模式缺少数据目录，无法持久化 SSH 清单 watch")
+		return nil, ipc.NewError(ipc.CodeUnsupported, msg.T("Server mode has no data directory, so the SSH inventory watch cannot be persisted"))
 	}
 	return fleetinventory.NewFileWatchStore(filepath.Join(dataDir, inventoryWatchStoreFileName)), nil
 }
@@ -255,7 +256,7 @@ func (s *inventoryService) startWatch(ctx context.Context, path, groupID string)
 	s.configureMu.Lock()
 	defer s.configureMu.Unlock()
 	if s.closed {
-		return inventorySSHWatchDTO{}, ipc.NewError(ipc.CodeUnsupported, "清单服务已关闭")
+		return inventorySSHWatchDTO{}, ipc.NewError(ipc.CodeUnsupported, msg.T("The inventory service is closed"))
 	}
 	if s.watchStoreErr != nil {
 		return inventorySSHWatchDTO{}, s.watchStoreErr

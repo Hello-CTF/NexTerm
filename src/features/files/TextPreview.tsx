@@ -33,14 +33,14 @@ function SvgPreview({ text }: { text: string }) {
   if (failed) {
     return (
       <div className="flex h-full items-center justify-center p-6 text-[12px] text-neutral-400" role="status">
-        {t("SVG 无法渲染，请检查内容是否完整")}
+        {t("The SVG cannot be rendered; check that its content is complete")}
       </div>
     );
   }
   return (
     <div className="flex h-full items-center justify-center overflow-auto p-4">
       {url && (
-        <img src={url} alt={t("SVG 预览")} className="max-h-full max-w-full object-contain" onError={() => setFailed(true)} />
+        <img src={url} alt={t("SVG preview")} className="max-h-full max-w-full object-contain" onError={() => setFailed(true)} />
       )}
     </div>
   );
@@ -51,7 +51,7 @@ export function TextPreview({ kind, text }: { kind: TextPreviewKind; text: strin
   if (kind === "html") {
     return (
       <iframe
-        title={t("HTML 预览")}
+        title={t("HTML preview")}
         sandbox=""
         referrerPolicy="no-referrer"
         srcDoc={htmlPreviewDocument(text)}

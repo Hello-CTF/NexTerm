@@ -48,7 +48,7 @@ export function VaultCard() {
       refreshVault();
       return true;
     } catch (e) {
-      pushToast("error", t("{value}。凭据未改动。", { value: describeError(e) }));
+      pushToast("error", t("{value}. Credentials are unchanged.", { value: describeError(e) }));
       return false;
     } finally {
       setBusy(false);
@@ -60,12 +60,12 @@ export function VaultCard() {
     const trimmed = autoLockDraft.trim();
     const minutes = Number(trimmed);
     if (trimmed === "" || !Number.isInteger(minutes) || minutes < 0 || minutes > 1440) {
-      pushToast("error", t("时长须为 0 至 1440 的整数分钟（0 为不自动锁定）"));
+      pushToast("error", t("Enter a whole number of minutes from 0 to 1440 (0 turns auto-lock off)"));
       return;
     }
     void run(
       () => vaultApi.setAutoLock(minutes),
-      minutes === 0 ? t("已关闭闲置自动锁定") : t("闲置 {minutes} 分钟后自动锁定", { minutes }),
+      minutes === 0 ? t("Idle auto-lock turned off") : t("Auto-lock after {minutes} minutes idle", { minutes }),
     );
   };
 
@@ -76,7 +76,7 @@ export function VaultCard() {
     await vaultApi.unlock(old);
     if (next === "" && systemProtection) {
       await vaultApi.initDpapi(old);
-      pushToast("success", t("已关闭密码保护 · 凭据改由系统级密钥保护"));
+      pushToast("success", t("Password protection turned off · credentials are now protected by a system-level key"));
     } else {
       await vaultApi.changePassword(old, next);
       // On iOS/Android with biometric material enrolled, silently re-store it with the new password after a change; otherwise biometric unlock would consistently fail
@@ -91,10 +91,10 @@ export function VaultCard() {
       pushToast(
         "success",
         next === ""
-          ? t("已关闭密码保护 · 凭据不受影响")
+          ? t("Password protection turned off · credentials are not affected")
           : vaultPasswordless
-            ? t("已开启密码保护 · 凭据不受影响")
-            : t("密码已修改 · 凭据不受影响"),
+            ? t("Password protection turned on · credentials are not affected")
+            : t("Password changed · credentials are not affected"),
       );
     }
     setVaultPasswordOpen(false);
@@ -102,21 +102,21 @@ export function VaultCard() {
   };
 
   const disableVaultEncryption = async () => {
-    const ok = await ask(t("确定要关闭加密吗？\n关闭后凭据改由系统级密钥保护，无需密码即可使用。"));
+    const ok = await ask(t("Turn off encryption?\nOnce off, credentials are protected by a system-level key and can be used without a password."));
     if (!ok) return;
-    await run(() => vaultApi.initDpapi(""), t("已关闭加密 · 凭据改由系统级密钥保护"));
+    await run(() => vaultApi.initDpapi(""), t("Encryption turned off · credentials are now protected by a system-level key"));
   };
 
   const disablePasswordProtection = async () => {
     const confirmText = systemProtection
-      ? t("确定要关闭密码保护吗？\n关闭后凭据改由系统级密钥保护，无需密码即可使用。")
-      : t("确定要关闭密码保护吗？\n关闭后凭据无需密码即可使用，但任何获得数据目录的人均可解密。");
+      ? t("Turn off password protection?\nOnce off, credentials are protected by a system-level key and can be used without a password.")
+      : t("Turn off password protection?\nOnce off, credentials can be used without a password, but anyone who obtains the data directory can decrypt them.");
     if (!(await ask(confirmText))) return;
-    const old = await promptText(t("输入当前保护密码："), "", { secret: true });
+    const old = await promptText(t("Enter the current protection password:"), "", { secret: true });
     if (old === null) return;
     await run(
       () => (systemProtection ? vaultApi.initDpapi(old) : vaultApi.changePassword(old, "")),
-      t("已关闭密码保护"),
+      t("Password protection turned off"),
     );
   };
 
@@ -124,22 +124,22 @@ export function VaultCard() {
     <section id="settings-vault" className="nx-card scroll-mt-12">
       <div className="mb-1 flex flex-wrap items-center gap-x-2 gap-y-1.5">
         <IconLock size={15} className="text-neutral-400" />
-        <span className="nx-card-title">{t("凭据保护")}</span>
+        <span className="nx-card-title">{t("Credential protection")}</span>
         {vault &&
           (managed ? (
-            <span className="nx-badge">{t("服务端托管")}</span>
+            <span className="nx-badge">{t("Server-managed")}</span>
           ) : vaultPasswordProtected ? (
-            <span className="nx-badge nx-badge-green">{t("已开启")}</span>
+            <span className="nx-badge nx-badge-green">{t("On")}</span>
           ) : vault.mode === "not_init" ? (
-            <span className="nx-badge nx-badge-amber">{t("未初始化")}</span>
+            <span className="nx-badge nx-badge-amber">{t("Not initialized")}</span>
           ) : vaultPasswordless ? (
-            <span className="nx-badge nx-badge-amber">{t("加密已启用 · 未设置密码")}</span>
+            <span className="nx-badge nx-badge-amber">{t("Encryption enabled · no password set")}</span>
           ) : (
-            <span className="nx-badge">{t("未开启")}</span>
+            <span className="nx-badge">{t("Not enabled")}</span>
           ))}
         {busy && (
           <span className="nx-hint" role="status">
-            {t("正在处理…")}
+            {t("Working…")}
           </span>
         )}
       </div>
@@ -147,11 +147,11 @@ export function VaultCard() {
       {managed ? (
         <>
           <p className="nx-hint mt-1" data-setting="vault-managed">
-            {t("服务端凭据库由服务端托管，无需在此初始化、设置密码或锁定。")}
+            {t("The server credential vault is managed by the server. There is no need to initialize it, set a password or lock it here.")}
           </p>
           {vault && !vault.unlocked && (
             <p className="nx-hint mt-1.5 text-amber-300" role="alert" data-setting="vault-managed-locked">
-              {t("服务端凭据库未能解锁，请联系管理员。")}
+              {t("The server credential vault could not be unlocked. Contact your administrator.")}
             </p>
           )}
         </>
@@ -159,15 +159,15 @@ export function VaultCard() {
         <>
           <label className="flex cursor-pointer items-start gap-3">
             <div className="min-w-0 flex-1">
-              <div className="text-[12.5px] text-neutral-200" data-setting="vault-password">{t("用密码保护凭据")}</div>
+              <div className="text-[12.5px] text-neutral-200" data-setting="vault-password">{t("Protect credentials with a password")}</div>
               <p className="nx-hint mt-0.5">
                 {vaultPasswordProtected
-                  ? t("开启：每次启动需输入密码后方可使用凭据。")
+                  ? t("On: the password is required at every launch before credentials can be used.")
                   : vault?.mode === "not_init"
-                    ? t("尚未初始化：启用保护后才能保存密码或私钥。")
+                    ? t("Not initialized yet: you can save passwords or private keys only after enabling protection.")
                     : vaultPasswordless
-                      ? t("已启用：凭据加密保存，无需密码即可使用，但获得数据目录的人均可解密；设置密码后，每次启动需输入。")
-                      : t("关闭：无需密码，凭据由系统级密钥保护，启动后直接使用。")}
+                      ? t("Enabled: credentials are stored encrypted and work without a password, but anyone with the data directory can decrypt them. Set a password to require it at every launch.")
+                      : t("Off: no password is needed, credentials are protected by a system-level key and used directly after launch.")}
               </p>
             </div>
             <input
@@ -193,8 +193,8 @@ export function VaultCard() {
               <input
                 type="password"
                 className="nx-input max-w-[240px]"
-                aria-label={t("保护密码")}
-                placeholder={t("保护密码（至少 8 位，留空不设置）")}
+                aria-label={t("Protection password")}
+                placeholder={t("Protection password (8+ characters, leave blank for none)")}
                 value={protPwd}
                 autoComplete="off"
                 disabled={busy}
@@ -204,23 +204,23 @@ export function VaultCard() {
                 type="button"
                 className="nx-btn nx-btn-primary"
                 disabled={busy || (protPwd.length > 0 && protPwd.length < 8)}
-                title={protPwd.length > 0 && protPwd.length < 8 ? t("密码至少 8 位") : undefined}
+                title={protPwd.length > 0 && protPwd.length < 8 ? t("Password must be at least 8 characters") : undefined}
                 onClick={() =>
                   void run(
                     () => vaultApi.initMaster(protPwd),
-                    protPwd === "" ? t("已完成初始化，未设置密码") : t("已开启密码保护"),
+                    protPwd === "" ? t("Initialization complete, no password set") : t("Password protection turned on"),
                   ).then((ok) => {
                     if (ok) setPendingEnable(false);
                   })
                 }
               >
-                {busy ? t("正在启用…") : t("启用保护")}
+                {busy ? t("Enabling…") : t("Enable protection")}
               </button>
               <button type="button" className="nx-btn nx-btn-ghost" disabled={busy} onClick={() => setPendingEnable(false)}>
-                {t("取消")}
+                {t("Cancel")}
               </button>
               <p className="nx-hint w-full text-[11px]">
-                {t("保护密码仅用于本机凭据库，不随账号同步。留空则不设密码，获得数据目录的人均可解密；忘记密码后，已保存的凭据无法恢复。")}
+                {t("The protection password applies only to this device's credential vault and is not synced. Leave it blank for no password; anyone with the data directory can then decrypt credentials. If you forget it, saved credentials cannot be recovered.")}
               </p>
             </div>
           )}
@@ -229,26 +229,26 @@ export function VaultCard() {
             <div className="mt-3">
               <PasswordChangeForm
                 requireCurrent={!vaultPasswordless}
-                submitLabel={vaultPasswordless ? t("设置密码") : t("确认修改")}
+                submitLabel={vaultPasswordless ? t("Set password") : t("Confirm change")}
                 allowEmpty={!vaultPasswordless}
-                emptyLabel={t("关闭密码保护")}
+                emptyLabel={t("Turn off password protection")}
                 onSubmit={changeVaultPassword}
                 onCancel={() => setVaultPasswordOpen(false)}
               />
-              <p className="nx-hint mt-1.5 text-[11px]">{t("保护密码仅用于本机的凭据库，忘记后已保存的凭据将无法恢复。")}</p>
+              <p className="nx-hint mt-1.5 text-[11px]">{t("The protection password is used only for this machine's credential vault. If you forget it, saved credentials cannot be recovered.")}</p>
             </div>
           )}
 
           {vault?.mode === "master" && !vaultPasswordOpen && (
             <div className="mt-3 flex flex-wrap items-center gap-2">
-              {!vaultPasswordless && <span className="nx-hint">{t("锁定与解锁在「凭据」页操作")}</span>}
+              {!vaultPasswordless && <span className="nx-hint">{t("Lock and unlock on the \"Credentials\" page")}</span>}
               <button
                 type="button"
                 className={`nx-btn nx-btn-sm ${vaultPasswordless ? "nx-btn-primary" : "nx-btn-outline"}`}
                 disabled={busy}
                 onClick={() => setVaultPasswordOpen(true)}
               >
-                {vaultPasswordless ? t("设置密码") : t("修改密码")}
+                {vaultPasswordless ? t("Set password") : t("Change password")}
               </button>
               {vaultPasswordless && systemProtection && (
                 <button
@@ -257,7 +257,7 @@ export function VaultCard() {
                   disabled={busy}
                   onClick={() => void disableVaultEncryption()}
                 >
-                  {t("关闭加密")}
+                  {t("Turn off encryption")}
                 </button>
               )}
             </div>
@@ -266,11 +266,11 @@ export function VaultCard() {
           {vaultPasswordProtected && (
             <div className="mt-3 border-t border-neutral-800/60 pt-3">
               <div className="flex flex-wrap items-center gap-2">
-                <span className="text-[12.5px] text-neutral-200" data-setting="vault-auto-lock">{t("闲置自动锁定")}</span>
+                <span className="text-[12.5px] text-neutral-200" data-setting="vault-auto-lock">{t("Auto-lock when idle")}</span>
                 <input
                   type="number"
                   className="nx-input nx-input-sm w-[96px]"
-                  aria-label={t("闲置自动锁定分钟数")}
+                  aria-label={t("Idle auto-lock minutes")}
                   min={0}
                   max={1440}
                   step={1}
@@ -284,19 +284,19 @@ export function VaultCard() {
                     }
                   }}
                 />
-                <span className="nx-hint">{t("分钟，0 为不自动锁定")}</span>
+                <span className="nx-hint">{t("minutes; 0 disables auto-lock")}</span>
                 <button
                   type="button"
                   className="nx-btn nx-btn-outline nx-btn-sm"
                   disabled={busy || autoLockUnchanged}
-                  title={autoLockUnchanged ? t("尚无改动") : undefined}
+                  title={autoLockUnchanged ? t("No changes yet") : undefined}
                   onClick={saveAutoLock}
                 >
-                  {t("保存")}
+                  {t("Save")}
                 </button>
               </div>
               <p className="nx-hint mt-1.5">
-                {t("闲置超时后凭据库自动锁定，再次使用需输入保护密码。")}
+                {t("The vault locks automatically after this idle time; enter the protection password to use it again.")}
               </p>
             </div>
           )}

@@ -5,7 +5,7 @@ import { t } from "../i18n";
 // The fallback stays invisible for a short grace period so chunks that arrive from cache never flash a placeholder.
 const REVEAL_DELAY_MS = 150;
 
-export function PanelFallback({ label = t("正在加载") }: { label?: string }) {
+export function PanelFallback({ label = t("Loading") }: { label?: string }) {
   const [visible, setVisible] = useState(false);
   useEffect(() => {
     const timer = window.setTimeout(() => setVisible(true), REVEAL_DELAY_MS);

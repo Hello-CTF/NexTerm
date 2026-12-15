@@ -21,11 +21,11 @@ type ArchiveContent = "cast" | "text" | "both";
 type ArchiveFormat = "zip" | "tar.gz";
 
 const PRESETS: { value: Exclude<RangePreset, "custom">; label: () => string }[] = [
-  { value: "1", label: () => t("最近 1 天") },
-  { value: "7", label: () => t("最近 7 天") },
-  { value: "30", label: () => t("最近 30 天") },
-  { value: "90", label: () => t("最近 90 天") },
-  { value: "all", label: () => t("全部") },
+  { value: "1", label: () => t("Last 1 day") },
+  { value: "7", label: () => t("Last 7 days") },
+  { value: "30", label: () => t("Last 30 days") },
+  { value: "90", label: () => t("Last 90 days") },
+  { value: "all", label: () => t("All") },
 ];
 
 // presetDates returns the inclusive local day range of a quick pick: the last N days end today.
@@ -51,7 +51,7 @@ const PROGRESS_POLL_MS = 250;
 
 // Only transcripts whose content was not synced here are skipped; ones still recording are exported up to now.
 function skippedReasons(result: TranscriptExportArchiveResult): string {
-  return t("{count} 条只同步了元数据，没有内容", { count: result.skipped.contentOmitted });
+  return t("{count} with only synced metadata and no content", { count: result.skipped.contentOmitted });
 }
 
 function skippedCount(result: TranscriptExportArchiveResult): number {
@@ -59,15 +59,15 @@ function skippedCount(result: TranscriptExportArchiveResult): number {
 }
 
 export function archiveResultMessage(result: TranscriptExportArchiveResult, where: string): string {
-  let message = t("已导出 {count} 条记录到 {where}", { count: result.exported, where });
+  let message = t("Exported {count} records to {where}", { count: result.exported, where });
   const skipped = skippedCount(result);
-  if (skipped > 0) message += t("。已跳过 {count} 条：{reasons}", { count: skipped, reasons: skippedReasons(result) });
-  if (result.partial > 0) message += t("。{count} 条仍在录制，只导出到开始导出时", { count: result.partial });
+  if (skipped > 0) message += t(". Skipped {count} records: {reasons}", { count: skipped, reasons: skippedReasons(result) });
+  if (result.partial > 0) message += t(". {count} still recording, exported only up to when the export started", { count: result.partial });
   if (result.fullScreenSegments > 0) {
-    message += t("。{count} 段全屏程序（如 vim、top）的画面不在文本中", { count: result.fullScreenSegments });
+    message += t(". {count} full-screen program sessions (such as vim or top) are not in the text", { count: result.fullScreenSegments });
   }
   if (result.timingEstimated > 0) {
-    message += t("。{count} 个录像的部分时间戳缺失，已按固定间隔估算", { count: result.timingEstimated });
+    message += t(". Some timestamps of {count} recordings are missing and were estimated at a fixed interval", { count: result.timingEstimated });
   }
   return message;
 }
@@ -204,16 +204,16 @@ export function TranscriptArchiveDialog({
       const result = await transcriptApi.exportArchive({ ...request, path, taskId: id });
       const where = await finishSave(path, name);
       if (!where) {
-        pushToast("info", t("已取消保存"));
+        pushToast("info", t("Save canceled"));
       } else {
         pushToast("success", archiveResultMessage(result, where));
       }
       if (aliveRef.current) onClose();
     } catch (error) {
       if (cancelledRef.current) {
-        pushToast("info", t("已取消导出，未保存文件"));
+        pushToast("info", t("Export cancelled; no file was saved"));
       } else {
-        pushToast("error", t("导出失败：{value}", { value: describeError(error) }));
+        pushToast("error", t("Export failed: {value}", { value: describeError(error) }));
       }
     } finally {
       if (aliveRef.current) {
@@ -232,7 +232,7 @@ export function TranscriptArchiveDialog({
     transcriptApi.cancelArchive(taskId).catch((error: unknown) => {
       cancelledRef.current = false;
       if (aliveRef.current) setCancelling(false);
-      pushToast("error", t("无法取消导出：{value}", { value: describeError(error) }));
+      pushToast("error", t("Could not cancel the export: {value}", { value: describeError(error) }));
     });
   };
 
@@ -267,12 +267,12 @@ export function TranscriptArchiveDialog({
       >
         <div className="nx-modal-body flex max-h-[75vh] flex-col gap-3 overflow-y-auto text-[12.5px]">
           <h2 id={titleId} className="text-[14px] font-semibold text-neutral-100">
-            {t("批量导出终端历史")}
+            {t("Batch export terminal history")}
           </h2>
 
           <div className="flex flex-col gap-1.5">
-            <span className="nx-hint">{t("时间范围（按记录开始时间）")}</span>
-            <div className="nx-segment flex-wrap" role="group" aria-label={t("快速选择时间范围")}>
+            <span className="nx-hint">{t("Time range (by record start time)")}</span>
+            <div className="nx-segment flex-wrap" role="group" aria-label={t("Quick time range")}>
               {PRESETS.map((option) => (
                 <button
                   key={option.value}
@@ -289,7 +289,7 @@ export function TranscriptArchiveDialog({
               <input
                 type="date"
                 className="nx-input w-[150px]"
-                aria-label={t("开始日期")}
+                aria-label={t("Start date")}
                 value={dates.from}
                 onChange={(event) => {
                   setPreset("custom");
@@ -300,7 +300,7 @@ export function TranscriptArchiveDialog({
               <input
                 type="date"
                 className="nx-input w-[150px]"
-                aria-label={t("结束日期")}
+                aria-label={t("End date")}
                 value={dates.to}
                 onChange={(event) => {
                   setPreset("custom");
@@ -308,18 +308,18 @@ export function TranscriptArchiveDialog({
                 }}
               />
             </div>
-            {!bounds.valid && <div className="text-[12px] text-red-300" role="alert">{t("结束日期不能早于开始日期")}</div>}
+            {!bounds.valid && <div className="text-[12px] text-red-300" role="alert">{t("The end date cannot be earlier than the start date")}</div>}
           </div>
 
           {allowAllHosts && (
             <label className="flex flex-col gap-1.5">
-              <span className="nx-hint">{t("范围")}</span>
+              <span className="nx-hint">{t("Scope")}</span>
               <Select
-                ariaLabel={t("导出范围")}
+                ariaLabel={t("Export scope")}
                 value={scope}
                 options={[
-                  { value: "host", label: assetId ? t("当前主机：{name}", { name: hostName }) : t("当前主机"), disabled: !assetId },
-                  { value: "all", label: t("全部主机") },
+                  { value: "host", label: assetId ? t("Current host: {name}", { name: hostName }) : t("Current host"), disabled: !assetId },
+                  { value: "all", label: t("All hosts") },
                 ]}
                 onChange={(value) => setScope(value === "all" ? "all" : "host")}
               />
@@ -328,22 +328,22 @@ export function TranscriptArchiveDialog({
 
           <div className="flex flex-wrap gap-3">
             <label className="flex min-w-[180px] flex-1 flex-col gap-1.5">
-              <span className="nx-hint">{t("内容")}</span>
+              <span className="nx-hint">{t("Content")}</span>
               <Select
-                ariaLabel={t("导出内容")}
+                ariaLabel={t("Export content")}
                 value={content}
                 options={[
-                  { value: "cast", label: t("asciicast 录像（.cast）") },
-                  { value: "text", label: t("纯文本（.txt）") },
-                  { value: "both", label: t("录像和纯文本") },
+                  { value: "cast", label: t("asciicast recording (.cast)") },
+                  { value: "text", label: t("Plain text (.txt)") },
+                  { value: "both", label: t("Recordings and plain text") },
                 ]}
                 onChange={(value) => setContent(value as ArchiveContent)}
               />
             </label>
             <label className="flex min-w-[140px] flex-1 flex-col gap-1.5">
-              <span className="nx-hint">{t("压缩格式")}</span>
+              <span className="nx-hint">{t("Archive format")}</span>
               <Select
-                ariaLabel={t("压缩格式")}
+                ariaLabel={t("Archive format")}
                 value={format}
                 options={[
                   { value: "zip", label: "zip" },
@@ -357,54 +357,54 @@ export function TranscriptArchiveDialog({
           {content !== "cast" && (
             <label className="flex items-center gap-2">
               <input type="checkbox" checked={timestamps} onChange={(event) => setTimestamps(event.target.checked)} />
-              {t("纯文本每行带时间戳")}
+              {t("Timestamp on each plain text line")}
             </label>
           )}
           <label className="flex items-center gap-2">
             <input type="checkbox" checked={starredOnly} onChange={(event) => setStarredOnly(event.target.checked)} />
-            {t("只导出星标记录")}
+            {t("Export starred records only")}
           </label>
 
           <div className="nx-hint" data-testid="transcript-archive-preview" aria-live="polite">
             {previewError
-              ? t("无法统计记录：{value}", { value: previewError })
+              ? t("Could not count records: {value}", { value: previewError })
               : preview
                 ? (
                   <>
-                    {t("匹配 {matched} 条记录，将导出 {exported} 条（录像约 {size}，导出后大小会不同）", {
+                    {t("{matched} records match, {exported} will be exported (recordings about {size}; the exported size will differ)", {
                       matched: preview.matched,
                       exported: preview.exported,
                       size: formatTranscriptBytes(preview.estimatedBytes),
                     })}
                     {skippedCount(preview) > 0 && (
                       <div className="text-amber-300">
-                        {t("将跳过 {count} 条：{reasons}", { count: skippedCount(preview), reasons: skippedReasons(preview) })}
+                        {t("{count} records will be skipped: {reasons}", { count: skippedCount(preview), reasons: skippedReasons(preview) })}
                       </div>
                     )}
                     {preview.partial > 0 && (
-                      <div>{t("{count} 条仍在录制，将导出到开始导出时为止", { count: preview.partial })}</div>
+                      <div>{t("{count} still recording; exported up to when the export started", { count: preview.partial })}</div>
                     )}
                   </>
                 )
                 : request
-                  ? t("正在统计…")
+                  ? t("Counting…")
                   : null}
           </div>
-          <p className="nx-hint text-[11.5px]">{t("导出内容不含键盘输入。压缩包内含 manifest.json，列出每条记录和跳过的原因。")}</p>
+          <p className="nx-hint text-[11.5px]">{t("Exports do not include keyboard input. The archive contains manifest.json, which lists every record and the reasons for skipping.")}</p>
           {busy && shown && (
             <div className="flex flex-col gap-1.5" data-testid="transcript-archive-progress">
               {/* Recorded bytes measure the work; empty recordings fall back to the transcript count. */}
               <ProgressBar
-                label={t("导出进度")}
+                label={t("Export progress")}
                 transferred={shown.bytes > 0 ? shown.doneBytes : shown.doneTranscripts}
                 total={shown.bytes > 0 ? shown.bytes : shown.transcripts}
               />
               <div className="nx-hint flex flex-wrap justify-between gap-2 tabular-nums">
                 <span>
-                  {t("{done} / {total} 条记录", { done: shown.doneTranscripts, total: shown.transcripts })}
+                  {t("{done} / {total} records", { done: shown.doneTranscripts, total: shown.transcripts })}
                 </span>
                 <span>
-                  {t("录像 {done} / {total}", {
+                  {t("Recordings {done} / {total}", {
                     done: formatTranscriptBytes(shown.doneBytes),
                     total: formatTranscriptBytes(shown.bytes),
                   })}
@@ -412,7 +412,7 @@ export function TranscriptArchiveDialog({
               </div>
               {shown.current && (
                 <div className="nx-hint truncate" title={shown.current}>
-                  {t("正在导出：{name}", { name: shown.current })}
+                  {t("Exporting: {name}", { name: shown.current })}
                 </div>
               )}
             </div>
@@ -421,16 +421,16 @@ export function TranscriptArchiveDialog({
         <div className="nx-modal-footer">
           {busy ? (
             <button type="button" className="nx-btn nx-btn-ghost" disabled={cancelling} onClick={cancelExport}>
-              {cancelling ? t("正在取消…") : t("取消导出")}
+              {cancelling ? t("Canceling…") : t("Cancel export")}
             </button>
           ) : (
             <button type="button" className="nx-btn nx-btn-ghost" onClick={close}>
-              {t("取消")}
+              {t("Cancel")}
             </button>
           )}
           <button type="button" className="nx-btn nx-btn-primary" disabled={!canExport} onClick={() => void runExport()}>
             {busy ? <IconRefresh size={12} className="animate-spin" /> : null}
-            {busy ? t("正在导出…") : t("导出")}
+            {busy ? t("Exporting…") : t("Export")}
           </button>
         </div>
       </div>

@@ -15,7 +15,7 @@ import { t } from "../../../i18n";
 const HOST_AI_LIST_WIDTH = { min: 200, max: 560, default: 280 };
 
 // HostAiHistoryPanel is the AI workbench of one host workspace: only the conversations whose scope names this host,
-// without filters. "去到全局" opens the global workbench in the tools workspace with this host preselected.
+// without filters. "Go to global view" opens the global workbench in the tools workspace with this host preselected.
 export function HostAiHistoryPanel({ visible, assetId }: { visible: boolean; assetId?: string }) {
   const label = useHostLabeler();
   const hostName = assetId ? label(assetId) || assetId : "";
@@ -31,29 +31,29 @@ export function HostAiHistoryPanel({ visible, assetId }: { visible: boolean; ass
     <div className="flex h-full min-h-0 flex-col" data-testid="host-ai-history">
       <div className="flex shrink-0 items-center gap-1.5 border-b border-neutral-800/60 px-3 py-1.5">
         <span className="min-w-0 flex-1 truncate text-[12.5px] font-medium text-neutral-200">
-          {t("{host} 的 AI 对话（{count}）", { host: hostName, count: pages.total })}
+          {t("AI conversations on {host} ({count})", { host: hostName, count: pages.total })}
         </span>
-        <button type="button" className="nx-icon-btn nx-icon-btn-sm" title={t("刷新")} aria-label={t("刷新对话列表")} onClick={pages.reload}>
+        <button type="button" className="nx-icon-btn nx-icon-btn-sm" title={t("Refresh")} aria-label={t("Refresh conversation list")} onClick={pages.reload}>
           <IconRefresh size={12} />
         </button>
         <button
           type="button"
           className="nx-btn nx-btn-ghost nx-btn-xs"
-          title={t("批量导出此主机的 AI 对话")}
+          title={t("Batch export this host's AI conversations")}
           disabled={!assetId}
           onClick={() => setArchiveOpen(true)}
         >
           <IconDownload size={12} />
-          {t("批量导出")}
+          {t("Batch export")}
         </button>
         <button
           type="button"
           className="nx-btn nx-btn-outline nx-btn-xs"
-          title={t("打开全局 AI 工作台，查看全部主机的对话")}
+          title={t("Open the global AI workbench to see conversations across all hosts")}
           onClick={openGlobal}
         >
           <IconGlobe size={12} />
-          {t("去到全局")}
+          {t("Go to global view")}
         </button>
       </div>
       <div className="flex min-h-0 flex-1 flex-col md:flex-row">
@@ -66,7 +66,7 @@ export function HostAiHistoryPanel({ visible, assetId }: { visible: boolean; ass
             pages={pages}
             selectedId={selection.summary?.id ?? null}
             onSelect={(item) => selection.select(item)}
-            emptyText={t("此主机还没有 AI 对话")}
+            emptyText={t("This host has no AI conversations yet")}
           />
         </div>
         <div className="hidden md:block">
@@ -77,7 +77,7 @@ export function HostAiHistoryPanel({ visible, assetId }: { visible: boolean; ass
             max={HOST_AI_LIST_WIDTH.max}
             defaultWidth={HOST_AI_LIST_WIDTH.default}
             onChange={setListWidth}
-            label={t("调整对话列表宽度")}
+            label={t("Resize conversation list")}
           />
         </div>
         <div className="flex min-h-0 min-w-0 flex-1 flex-col">

@@ -2,7 +2,6 @@ package fleetserver
 
 import (
 	"context"
-	"fmt"
 	"slices"
 	"sync"
 	"time"
@@ -10,6 +9,7 @@ import (
 	"github.com/Hello-CTF/NexTerm/internal/deviceproto"
 	"github.com/Hello-CTF/NexTerm/internal/fleet/agent"
 	"github.com/Hello-CTF/NexTerm/internal/ipc"
+	"github.com/Hello-CTF/NexTerm/internal/msg"
 	"github.com/Hello-CTF/NexTerm/internal/p2p/grant"
 )
 
@@ -65,7 +65,7 @@ func p2pAuditAction(purpose string) (string, bool) {
 // Rejected records are reported back, never dropped silently.
 func (s *Service) RecordP2PAudit(ctx context.Context, deviceID, ownerID string, request agent.P2PAuditRequest) (agent.P2PAuditResponse, error) {
 	if len(request.Grants) > maxP2PAuditGrants || len(request.Records) > maxP2PAuditRecords {
-		return agent.P2PAuditResponse{}, ipc.BadParam(fmt.Errorf("一次最多上报 %d 个授权和 %d 条记录", maxP2PAuditGrants, maxP2PAuditRecords))
+		return agent.P2PAuditResponse{}, ipc.BadParam(msg.Errorf("At most %d grants and %d records can be reported at once", maxP2PAuditGrants, maxP2PAuditRecords))
 	}
 	keys, err := s.p2p.keys.all(ctx, s)
 	if err != nil {

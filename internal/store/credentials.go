@@ -6,6 +6,7 @@ import (
 
 	"github.com/Hello-CTF/NexTerm/internal/ids"
 	"github.com/Hello-CTF/NexTerm/internal/ipc"
+	"github.com/Hello-CTF/NexTerm/internal/msg"
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
 )
@@ -121,7 +122,7 @@ func (s *Store) credentialGetRow(ctx context.Context, db *gorm.DB, id string) (C
 		Where(ownerConditions(ctx, credential.TableName())...).
 		First()
 	if isNoRows(err) {
-		return CredentialRow{}, notFound("凭据")
+		return CredentialRow{}, notFound(msg.T("Credential"))
 	}
 	if err != nil {
 		return CredentialRow{}, dbError(err)

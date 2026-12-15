@@ -5,6 +5,7 @@ import (
 	"net"
 
 	"github.com/Hello-CTF/NexTerm/internal/ipc"
+	"github.com/Hello-CTF/NexTerm/internal/msg"
 	"github.com/Hello-CTF/NexTerm/internal/store"
 	"github.com/Hello-CTF/NexTerm/internal/wol"
 )
@@ -35,7 +36,7 @@ func (r wakeStoreResolver) ResolveAsset(ctx context.Context, id string) (wol.Ass
 		return wol.Asset{}, err
 	}
 	if stored.DeletedAt != nil {
-		return wol.Asset{}, ipc.NewError(ipc.CodeNotFound, "资产已删除")
+		return wol.Asset{}, ipc.NewError(ipc.CodeNotFound, msg.T("The asset has been deleted"))
 	}
 	// A remote desktop asset's inherited jump is the route its wake packet takes too.
 	row, err := r.store.ResolveAsset(ctx, stored)
