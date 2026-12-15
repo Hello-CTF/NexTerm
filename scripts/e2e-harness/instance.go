@@ -169,7 +169,7 @@ func readLogFrom(path string, offset int64) string {
 }
 
 func (in *instance) initCode() (string, error) {
-	const marker = "一次性初始化码: "
+	const marker = "One-time initialization code: "
 	deadline := time.Now().Add(15 * time.Second)
 	for time.Now().Before(deadline) {
 		raw, _ := os.ReadFile(in.logPath)
