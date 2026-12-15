@@ -34,6 +34,12 @@ vi.mock("../../../ui/Select", () => ({
     ),
 }));
 
+// The test control records through the microphone; here it only reports a successful test of what it was given.
+vi.mock("../../../features/voice/VoiceTest", () => ({
+  VoiceTestControl: ({ draft, onVerified }: { draft: VoiceSettings; onVerified: (token: string, tested: VoiceSettings) => void }) =>
+    createElement("button", { type: "button", onClick: () => onVerified("tok-1", draft) }, "模拟测试成功"),
+}));
+
 import { VoiceInputCard, voiceAudioDestination } from "../../../features/settings/VoiceInputCard";
 import { defaultVoiceSettings, onVoiceSettings, VOICE_MASKED_KEY } from "../../../features/voice/voiceApi";
 import { useUi } from "../../../app/store";
@@ -163,6 +169,34 @@ describe("voice input settings card", () => {
     await act(async () => saveButton().click());
     await flush();
     expect(mocks.save).toHaveBeenCalledWith(expect.objectContaining({ silenceThresholdDb: -35, silenceAutoStopSeconds: 0, maxRecordingSeconds: 120, sounds: true }));
+  });
+
+  it("marks a tested configuration verified, saving it at once when nothing else changed", async () => {
+    await open();
+    const badge = () => mounted!.container.querySelector('[data-testid="voice-verified"]')!.textContent;
+    expect(badge()).toBe("未验证");
+    mocks.save.mockImplementationOnce(async (next: VoiceSettings) => ({ ...next, verifyToken: undefined, verified: true }));
+    await act(async () => [...mounted!.container.querySelectorAll("button")].find((b) => b.textContent === "模拟测试成功")!.click());
+    await flush();
+    expect(mocks.save).toHaveBeenCalledWith(expect.objectContaining({ verifyToken: "tok-1", provider: "dashscope" }));
+    expect(badge()).toBe("已验证");
+    // Changing what was tested makes it untested again.
+    choose("地域", "intl");
+    expect(badge()).toBe("未验证");
+    choose("地域", "");
+    expect(badge()).toBe("已验证");
+  });
+
+  it("keeps the token of a test of unsaved values for the next save", async () => {
+    await open();
+    choose("地域", "intl");
+    await act(async () => [...mounted!.container.querySelectorAll("button")].find((b) => b.textContent === "模拟测试成功")!.click());
+    await flush();
+    expect(mocks.save).not.toHaveBeenCalled();
+    expect(mounted!.container.querySelector('[data-testid="voice-verified"]')!.textContent).toBe("已验证");
+    await act(async () => saveButton().click());
+    await flush();
+    expect(mocks.save).toHaveBeenCalledWith(expect.objectContaining({ region: "intl", verifyToken: "tok-1" }));
   });
 
   it("clears a stored key on request and keeps it when the field is left empty", async () => {

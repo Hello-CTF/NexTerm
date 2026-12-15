@@ -129,6 +129,34 @@ func TestSettingsMaxRecordingClamp(t *testing.T) {
 	}
 }
 
+func TestSettingsVerifiedMarkFollowsTheTestedConfiguration(t *testing.T) {
+	ctx := context.Background()
+	store := NewSettingsStore(&memoryKV{}, protector)
+	saved, err := store.Save(ctx, "", Settings{Provider: ProviderOpenAI, BaseURL: "https://api.groq.com/openai/v1", APIKey: "gsk-1", Verified: VerifyPending})
+	if err != nil || !saved.IsVerified() {
+		t.Fatalf("pending mark not stored: %+v, %v", saved, err)
+	}
+	// A client cannot forge the mark, and unrelated edits keep it.
+	kept, err := store.Save(ctx, "", Settings{Provider: ProviderOpenAI, BaseURL: "https://api.groq.com/openai/v1", APIKey: MaskedKey, Language: "en", Verified: "forged"})
+	if err != nil || !kept.IsVerified() {
+		t.Fatalf("unrelated edit dropped the mark: %+v, %v", kept, err)
+	}
+	for name, edit := range map[string]Settings{
+		"model":    {Provider: ProviderOpenAI, BaseURL: "https://api.groq.com/openai/v1", APIKey: MaskedKey, Model: "whisper-large-v3"},
+		"endpoint": {Provider: ProviderOpenAI, BaseURL: "https://api.openai.com/v1", APIKey: MaskedKey},
+		"key":      {Provider: ProviderOpenAI, BaseURL: "https://api.groq.com/openai/v1", APIKey: "gsk-2"},
+		"source":   {Provider: ProviderOpenAI, ProfileID: "p1"},
+	} {
+		if _, err := store.Save(ctx, "", Settings{Provider: ProviderOpenAI, BaseURL: "https://api.groq.com/openai/v1", APIKey: "gsk-1", Verified: VerifyPending}); err != nil {
+			t.Fatal(err)
+		}
+		changed, err := store.Save(ctx, "", edit)
+		if err != nil || changed.IsVerified() || changed.Verified != "" {
+			t.Errorf("%s change kept the mark: %+v, %v", name, changed, err)
+		}
+	}
+}
+
 func TestSettingsKeyEncryptedMaskedAndKept(t *testing.T) {
 	kv := &memoryKV{}
 	settings := NewSettingsStore(kv, protector)

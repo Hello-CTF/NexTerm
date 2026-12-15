@@ -35,6 +35,7 @@ export function defaultVoiceSettings(): VoiceSettings {
     silenceAutoStopSeconds: 6,
     maxRecordingSeconds: 0,
     sounds: false,
+    verified: false,
   };
 }
 
@@ -44,7 +45,8 @@ export const VOICE_MASKED_KEY = "••••••••••••";
 export interface VoiceApi {
   settings: () => Promise<VoiceSettings>;
   saveSettings: (settings: VoiceSettings) => Promise<VoiceSettings>;
-  start: (language?: string) => Promise<VoiceStartDTO>;
+  /** Starts a session; test runs it with unsaved settings from the settings card. */
+  start: (options?: { language?: string; test?: VoiceSettings }) => Promise<VoiceStartDTO>;
   append: (sessionId: string, seq: number, audio: string) => Promise<VoiceAppendDTO>;
   stop: (sessionId: string) => Promise<VoiceStopDTO>;
   cancel: (sessionId: string) => Promise<unknown>;
@@ -54,7 +56,7 @@ export interface VoiceApi {
 export const voiceApi: VoiceApi = {
   settings: () => call("voice_settings_get", {}),
   saveSettings: (settings) => call("voice_settings_set", { ...settings }),
-  start: (language) => call("voice_start", language ? { language } : {}),
+  start: (options = {}) => call("voice_start", { ...options }),
   append: (sessionId, seq, audio) => call("voice_append", { sessionId, seq, audio }),
   stop: (sessionId) => call("voice_stop", { sessionId }),
   cancel: (sessionId) => call("voice_cancel", { sessionId }),

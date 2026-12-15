@@ -24,7 +24,7 @@ describe("voiceApi", () => {
     await voiceApi.settings();
     await voiceApi.saveSettings({ provider: "openai" } as VoiceSettings);
     await voiceApi.start();
-    await voiceApi.start("zh");
+    await voiceApi.start({ language: "zh" });
     await voiceApi.append("s1", 3, "AAA=");
     await voiceApi.stop("s1");
     await voiceApi.cancel("s1");

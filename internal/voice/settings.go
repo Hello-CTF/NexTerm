@@ -2,6 +2,8 @@ package voice
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -59,6 +61,29 @@ type Settings struct {
 	MaxRecordingSeconds int `json:"maxRecordingSeconds,omitempty"`
 	// Sounds plays short tones when a recording starts, stops or is cancelled.
 	Sounds bool `json:"sounds,omitempty"`
+
+	// Verified is the fingerprint of the configuration a test from the settings card last succeeded with. It stops
+	// matching, and the configuration reads as unverified, once the service, endpoint, model, key source or key change.
+	Verified string `json:"verified,omitempty"`
+}
+
+// VerifyPending asks Save to mark the saved configuration as verified; the caller checked a successful test.
+const VerifyPending = "pending"
+
+// Fingerprint identifies the parts of the configuration a test exercises. The key enters as its stored envelope, so
+// a newly entered key changes it without the key itself being hashed.
+func (s Settings) Fingerprint() string {
+	sum := sha256.New()
+	for _, part := range []string{string(s.Provider), s.ProfileID, s.BaseURL, s.Model, s.Region, s.ResourceID, s.AppID, s.APIKey} {
+		sum.Write([]byte(part))
+		sum.Write([]byte{0})
+	}
+	return hex.EncodeToString(sum.Sum(nil))
+}
+
+// IsVerified reports whether the configuration is the one a test last succeeded with.
+func (s Settings) IsVerified() bool {
+	return s.Verified != "" && s.Verified == s.Fingerprint()
 }
 
 const (
@@ -205,6 +230,14 @@ func (s *SettingsStore) Save(ctx context.Context, owner string, next Settings) (
 			return Settings{}, err
 		}
 		next.APIKey = envelope
+	}
+	switch {
+	case next.Verified == VerifyPending:
+		next.Verified = next.Fingerprint()
+	case current.IsVerified() && next.Fingerprint() == current.Verified:
+		next.Verified = current.Verified
+	default:
+		next.Verified = ""
 	}
 	encoded, err := json.Marshal(next)
 	if err != nil {

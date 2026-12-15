@@ -2,10 +2,14 @@ package production
 
 import (
 	"context"
+	"crypto/rand"
+	"crypto/sha256"
 	"encoding/base64"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/Hello-CTF/NexTerm/internal/ai/owner"
@@ -43,11 +47,20 @@ type voiceSettingsDTO struct {
 	// MaxRecordingSeconds caps a recording below the provider's limit; 0 uses the provider's limit.
 	MaxRecordingSeconds int  `json:"maxRecordingSeconds"`
 	Sounds              bool `json:"sounds"`
+	// Verified is set when a test from the settings card succeeded with exactly this service, endpoint, model, key
+	// source and key. It is read-only.
+	Verified bool `json:"verified"`
+	// VerifyToken, sent with a save, is the token a successful test returned; it marks the saved settings verified
+	// when they are the ones tested.
+	VerifyToken string `json:"verifyToken,omitempty"`
 }
 
 type voiceStartRequest struct {
 	// Language overrides the configured recognition language for this session; empty keeps it.
 	Language string `json:"language,omitempty"`
+	// Test runs this session with unsaved settings from the settings card instead of the stored ones. A masked key
+	// stands for the stored key of the same service. A successful stop returns a token for voice_settings_set.
+	Test *voiceSettingsDTO `json:"test,omitempty"`
 }
 
 type voiceStartDTO struct {
@@ -78,6 +91,8 @@ type voiceSessionRequest struct {
 
 type voiceStopDTO struct {
 	Text string `json:"text"`
+	// VerifyToken is set when a test session produced text; saving the tested settings with it marks them verified.
+	VerifyToken string `json:"verifyToken,omitempty"`
 }
 
 type voiceCancelDTO struct {
@@ -112,6 +127,91 @@ type voiceRuntime struct {
 	open func(ctx context.Context, credentials voice.Credentials, options voice.StreamOptions) (voice.Stream, error)
 	// generate runs a cleanup model call; nil uses the profile manager.
 	generate func(ctx context.Context, profileID string) (voice.Generator, error)
+
+	verifyMu sync.Mutex
+	// tests are the running test sessions and the configuration each tests, by session ID.
+	tests map[string]voiceTested
+	// verified are tokens of successful tests, waiting for the tested settings to be saved.
+	verified map[string]voiceTested
+}
+
+// voiceTested is a tested configuration: the fields a test exercises, with the key as typed (or masked) reduced to a
+// digest so a typed key is not kept in memory longer than the session.
+type voiceTested struct {
+	owner   string
+	config  string
+	expires time.Time
+}
+
+const (
+	voiceVerifyLifetime = 30 * time.Minute
+	voiceVerifyMax      = 16
+)
+
+func voiceTestedConfig(input voiceSettingsDTO) string {
+	sum := sha256.New()
+	for _, part := range []string{input.Provider, input.ProfileID, input.BaseURL, input.Model, input.Region, input.ResourceID, input.AppID, input.APIKey} {
+		sum.Write([]byte(strings.TrimSpace(part)))
+		sum.Write([]byte{0})
+	}
+	return hex.EncodeToString(sum.Sum(nil))
+}
+
+func (r *voiceRuntime) rememberTest(sessionID, owner string, input voiceSettingsDTO) {
+	r.verifyMu.Lock()
+	defer r.verifyMu.Unlock()
+	if r.tests == nil {
+		r.tests = map[string]voiceTested{}
+	}
+	now := time.Now()
+	// A session the reaper ended never reaches stop or cancel; its entry lapses here.
+	for id, entry := range r.tests {
+		if now.After(entry.expires) {
+			delete(r.tests, id)
+		}
+	}
+	r.tests[sessionID] = voiceTested{owner: owner, config: voiceTestedConfig(input), expires: now.Add(voiceVerifyLifetime)}
+}
+
+// finishTest forgets a test session and, when it succeeded, returns a token for the tested configuration.
+func (r *voiceRuntime) finishTest(sessionID string, succeeded bool) string {
+	r.verifyMu.Lock()
+	defer r.verifyMu.Unlock()
+	tested, ok := r.tests[sessionID]
+	delete(r.tests, sessionID)
+	if !ok || !succeeded {
+		return ""
+	}
+	if r.verified == nil {
+		r.verified = map[string]voiceTested{}
+	}
+	now := time.Now()
+	for token, entry := range r.verified {
+		if now.After(entry.expires) || len(r.verified) >= voiceVerifyMax {
+			delete(r.verified, token)
+		}
+	}
+	var raw [16]byte
+	_, _ = rand.Read(raw[:])
+	token := hex.EncodeToString(raw[:])
+	tested.expires = now.Add(voiceVerifyLifetime)
+	r.verified[token] = tested
+	return token
+}
+
+// redeemVerify reports whether token belongs to owner and to a test of exactly the configuration being saved.
+func (r *voiceRuntime) redeemVerify(owner string, input voiceSettingsDTO) bool {
+	if input.VerifyToken == "" {
+		return false
+	}
+	r.verifyMu.Lock()
+	defer r.verifyMu.Unlock()
+	tested, ok := r.verified[input.VerifyToken]
+	if !ok || tested.owner != owner || time.Now().After(tested.expires) || tested.config != voiceTestedConfig(input) {
+		return false
+	}
+	delete(r.verified, input.VerifyToken)
+	return true
 }
 
 func newVoiceRuntime(database *store.Store, manager *profiles.Manager, shared bool) *voiceRuntime {
@@ -143,7 +243,7 @@ func (r *voiceRuntime) register(dispatcher *ipc.Dispatcher) error {
 				if err != nil {
 					return voiceSettingsDTO{}, err
 				}
-				return voiceSettingsToDTO(settings.Masked()), nil
+				return voiceSettingsToDTO(settings.Masked(), settings.IsVerified()), nil
 			})
 		},
 		func() error {
@@ -152,11 +252,15 @@ func (r *voiceRuntime) register(dispatcher *ipc.Dispatcher) error {
 				if err != nil {
 					return voiceSettingsDTO{}, err
 				}
-				saved, err := r.settings.Save(ctx, ownerID, voiceSettingsFromDTO(input))
+				next := voiceSettingsFromDTO(input)
+				if r.redeemVerify(ownerID, input) {
+					next.Verified = voice.VerifyPending
+				}
+				saved, err := r.settings.Save(ctx, ownerID, next)
 				if err != nil {
 					return voiceSettingsDTO{}, err
 				}
-				return voiceSettingsToDTO(saved.Masked()), nil
+				return voiceSettingsToDTO(saved.Masked(), saved.IsVerified()), nil
 			})
 		},
 		func() error {
@@ -176,10 +280,11 @@ func (r *voiceRuntime) register(dispatcher *ipc.Dispatcher) error {
 					return voiceStopDTO{}, err
 				}
 				text, err := r.service.Stop(ctx, ownerID, input.SessionID)
+				token := r.finishTest(input.SessionID, err == nil && text != "")
 				if err != nil {
 					return voiceStopDTO{}, voiceIPCError(err)
 				}
-				return voiceStopDTO{Text: text}, nil
+				return voiceStopDTO{Text: text, VerifyToken: token}, nil
 			})
 		},
 		func() error {
@@ -191,6 +296,7 @@ func (r *voiceRuntime) register(dispatcher *ipc.Dispatcher) error {
 				if err := r.service.Cancel(ownerID, input.SessionID); err != nil {
 					return voiceCancelDTO{}, voiceIPCError(err)
 				}
+				r.finishTest(input.SessionID, false)
 				return voiceCancelDTO{Canceled: true}, nil
 			})
 		},
@@ -214,7 +320,7 @@ func (r *voiceRuntime) Shutdown(ctx context.Context) error {
 
 // credentials resolves what the configured provider needs, reading the key from the reused AI profile or from the
 // voice settings.
-func (r *voiceRuntime) credentials(ctx context.Context, settings voice.Settings) (voice.Credentials, error) {
+func (r *voiceRuntime) credentials(ctx context.Context, settings voice.Settings, typedKey *string) (voice.Credentials, error) {
 	credentials := voice.Credentials{
 		Provider: settings.Provider, BaseURL: settings.BaseURL, AppID: settings.AppID, Model: settings.Model,
 		Region: settings.Region, ResourceID: settings.ResourceID,
@@ -246,9 +352,15 @@ func (r *voiceRuntime) credentials(ctx context.Context, settings voice.Settings)
 		}
 		return credentials, nil
 	}
-	key, err := r.settings.Key(ctx, settings)
-	if err != nil {
-		return voice.Credentials{}, err
+	var key string
+	if typedKey != nil {
+		key = *typedKey
+	} else {
+		stored, err := r.settings.Key(ctx, settings)
+		if err != nil {
+			return voice.Credentials{}, err
+		}
+		key = stored
 	}
 	credentials.APIKey = key
 	if key == "" && settings.Provider != voice.ProviderOpenAI {
@@ -266,7 +378,14 @@ func (r *voiceRuntime) start(ctx context.Context, input voiceStartRequest) (voic
 	if err != nil {
 		return voiceStartDTO{}, err
 	}
-	credentials, err := r.credentials(ctx, settings)
+	var typedKey *string
+	if input.Test != nil {
+		settings, typedKey, err = testSettings(settings, *input.Test)
+		if err != nil {
+			return voiceStartDTO{}, err
+		}
+	}
+	credentials, err := r.credentials(ctx, settings, typedKey)
 	if err != nil {
 		return voiceStartDTO{}, err
 	}
@@ -281,6 +400,9 @@ func (r *voiceRuntime) start(ctx context.Context, input voiceStartRequest) (voic
 	})
 	if err != nil {
 		return voiceStartDTO{}, voiceIPCError(err)
+	}
+	if input.Test != nil {
+		r.rememberTest(id, ownerID, *input.Test)
 	}
 	return voiceStartDTO{
 		SessionID: id, Provider: string(settings.Provider), Streaming: settings.Provider.Streaming(),
@@ -381,6 +503,24 @@ func (r *voiceRuntime) generator(ctx context.Context, profileID string) (voice.G
 	}, nil
 }
 
+// testSettings turns the card's unsaved settings into the ones a test session runs with. A masked key stands for the
+// stored key of the same service; any other key is used as typed and never stored.
+func testSettings(stored voice.Settings, input voiceSettingsDTO) (voice.Settings, *string, error) {
+	draft := voiceSettingsFromDTO(input).Normalized()
+	key := strings.TrimSpace(draft.APIKey)
+	switch {
+	case key == voice.MaskedKey && draft.Provider == stored.Provider:
+		draft.APIKey = stored.APIKey
+		return draft, nil, nil
+	case key == voice.MaskedKey:
+		key = ""
+	case strings.ContainsAny(key, "\r\n"):
+		return voice.Settings{}, nil, ipc.BadParam(errors.New("API Key 不能包含换行"))
+	}
+	draft.APIKey = ""
+	return draft, &key, nil
+}
+
 func voiceIPCError(err error) error {
 	var appErr *ipc.Error
 	switch {
@@ -400,7 +540,7 @@ func voiceIPCError(err error) error {
 	return ipc.WrapError(ipc.CodeIO, err.Error(), err)
 }
 
-func voiceSettingsToDTO(settings voice.Settings) voiceSettingsDTO {
+func voiceSettingsToDTO(settings voice.Settings, verified bool) voiceSettingsDTO {
 	return voiceSettingsDTO{
 		Provider: string(settings.Provider), ProfileID: settings.ProfileID, BaseURL: settings.BaseURL,
 		APIKey: settings.APIKey, AppID: settings.AppID, Model: settings.Model, Region: settings.Region,
@@ -409,7 +549,7 @@ func voiceSettingsToDTO(settings voice.Settings) voiceSettingsDTO {
 		TerminalStyle: string(settings.TerminalStyle), TerminalEnter: settings.TerminalEnter,
 		RetryAttempts: settings.RetryAttempts, SilenceThresholdDB: settings.SilenceThresholdDB,
 		SilenceAutoStopSeconds: settings.AutoStopSeconds(), MaxRecordingSeconds: settings.MaxRecordingSeconds,
-		Sounds: settings.Sounds,
+		Sounds: settings.Sounds, Verified: verified,
 	}
 }
 

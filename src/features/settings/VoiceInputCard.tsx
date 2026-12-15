@@ -8,8 +8,23 @@ import { t } from "../../i18n";
 import { SyncScopeBadge } from "./SyncScopeBadge";
 import { IconMic } from "../voice/voiceIcon";
 import { browserSpeechAvailable } from "../voice/browserSpeech";
-import { defaultVoiceSettings, publishVoiceSettings, voiceApi, VOICE_MASKED_KEY, type VoiceSettings } from "../voice/voiceApi";
+import { defaultVoiceSettings, isRemoteProvider as isRemote, publishVoiceSettings, voiceApi, VOICE_MASKED_KEY, type VoiceSettings } from "../voice/voiceApi";
 import { voiceShortcutLabel } from "../voice/voiceShortcut";
+import { VoiceTestControl } from "../voice/VoiceTest";
+
+// The fields a test exercises; changing any of them makes the configuration untested again.
+function testedConfig(settings: VoiceSettings): string {
+  return JSON.stringify([
+    settings.provider,
+    settings.profileId,
+    settings.baseUrl,
+    settings.model,
+    settings.region,
+    settings.resourceId,
+    settings.appId,
+    settings.apiKey,
+  ]);
+}
 
 // OpenAI-compatible transcription endpoints the card can fill in. Any other base URL works too.
 const OPENAI_PRESETS: { id: string; label: string; baseUrl: string; model: string }[] = [
@@ -127,6 +142,8 @@ export function VoiceInputCard() {
   const [profiles, setProfiles] = useState<ModelProfile[]>([]);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+  // The token of the last successful test and the configuration it tested.
+  const [verification, setVerification] = useState<{ token: string; config: string } | null>(null);
 
   const load = useCallback(() => {
     let cancelled = false;
@@ -152,16 +169,33 @@ export function VoiceInputCard() {
   }, [accountEpoch, load]);
 
   const update = (patch: Partial<VoiceSettings>) => setDraft((current) => (current ? { ...current, ...patch } : current));
+  // A test of the saved settings marks them verified at once; a test of unsaved ones waits for Save.
+  const onVerified = (token: string, tested: VoiceSettings) => {
+    setVerification({ token, config: testedConfig(tested) });
+    if (!saved || JSON.stringify(tested) !== JSON.stringify(saved)) return;
+    voiceApi
+      .saveSettings({ ...saved, verifyToken: token })
+      .then((next) => {
+        setSaved(next);
+        setDraft((current) => (current && JSON.stringify(current) === JSON.stringify(saved) ? next : current));
+        setVerification(null);
+      })
+      .catch(() => undefined);
+  };
   const changed = useMemo(() => !!loaded && !!saved && JSON.stringify(loaded) !== JSON.stringify(saved), [loaded, saved]);
+
+  const verifyToken = loaded && verification?.config === testedConfig(loaded) ? verification.token : undefined;
+  const verified = !!loaded && (!!verifyToken || (!!saved?.verified && testedConfig(saved) === testedConfig(loaded)));
 
   const save = () => {
     if (!loaded || saving) return;
     setSaving(true);
     voiceApi
-      .saveSettings(loaded)
+      .saveSettings(verifyToken ? { ...loaded, verifyToken } : loaded)
       .then((next) => {
         setSaved(next);
         setDraft(next);
+        setVerification(null);
         publishVoiceSettings(next);
         pushToast("success", t("已保存语音输入设置"));
       })
@@ -487,6 +521,18 @@ export function VoiceInputCard() {
             </span>
             {draft.cleanup !== "off" && <span>{t("AI 整理会把识别出的文字（不含音频）发送给所选的 AI 模型，并按 AI 信息脱敏设置处理。")}</span>}
             <span>{t("在手机和平板上，系统键盘自带的听写按键也可以直接在输入框里使用。")}</span>
+          </div>
+
+          <div className="flex flex-col gap-1.5 border-t border-neutral-800/60 pt-3">
+            <span className="flex items-center gap-2 text-[12.5px] text-neutral-200">
+              {t("测试麦克风与识别服务")}
+              {isRemote(draft.provider) && (
+                <span className={verified ? "text-green-300" : "text-[var(--nx-fg-tertiary)]"} data-testid="voice-verified">
+                  {verified ? t("已验证") : t("未验证")}
+                </span>
+              )}
+            </span>
+            <VoiceTestControl draft={draft} disabled={!loaded} onVerified={onVerified} />
           </div>
 
           <div className="flex justify-end">

@@ -327,7 +327,78 @@ func TestVoiceSettingsDTORoundTrip(t *testing.T) {
 			t.Fatalf("unhandled field kind %s", field.Kind())
 		}
 	}
-	if got := voiceSettingsToDTO(voiceSettingsFromDTO(dto)); !reflect.DeepEqual(got, dto) {
+	// The token is input only and the verified flag output only.
+	dto.VerifyToken = ""
+	if got := voiceSettingsToDTO(voiceSettingsFromDTO(dto), dto.Verified); !reflect.DeepEqual(got, dto) {
 		t.Fatalf("round trip lost data:\n got %+v\nwant %+v", got, dto)
+	}
+}
+
+func TestVoiceTestRunsUnsavedSettingsAndMarksThemVerified(t *testing.T) {
+	h := newVoiceHarness(t, false, nil)
+	alice := ipc.WithUserID(context.Background(), "alice")
+	bob := ipc.WithUserID(context.Background(), "bob")
+	if err := h.call(t, alice, "voice_settings_set", voiceSettingsDTO{Provider: "dashscope", APIKey: "sk-stored"}, nil); err != nil {
+		t.Fatal(err)
+	}
+	draft := voiceSettingsDTO{Provider: "openai", BaseURL: "https://api.groq.com/openai/v1", APIKey: "gsk-typed", Model: "whisper-large-v3-turbo"}
+	runTest := func(ctx context.Context, input voiceSettingsDTO) voiceStopDTO {
+		t.Helper()
+		var started voiceStartDTO
+		if err := h.call(t, ctx, "voice_start", voiceStartRequest{Test: &input}, &started); err != nil {
+			t.Fatal(err)
+		}
+		var stopped voiceStopDTO
+		if err := h.call(t, ctx, "voice_stop", voiceSessionRequest{SessionID: started.SessionID}, &stopped); err != nil {
+			t.Fatal(err)
+		}
+		return stopped
+	}
+	stopped := runTest(alice, draft)
+	if got := <-h.opened; got.Provider != voice.ProviderOpenAI || got.APIKey != "gsk-typed" || got.BaseURL != draft.BaseURL {
+		t.Fatalf("test credentials = %+v", got)
+	}
+	if stopped.Text == "" || stopped.VerifyToken == "" {
+		t.Fatalf("test stop = %+v", stopped)
+	}
+	// Testing saved nothing.
+	var loaded voiceSettingsDTO
+	if err := h.call(t, alice, "voice_settings_get", struct{}{}, &loaded); err != nil || loaded.Provider != "dashscope" || loaded.Verified {
+		t.Fatalf("settings after test = %+v, %v", loaded, err)
+	}
+	// Another account cannot use the token, and a changed model does not match it.
+	other := draft
+	other.VerifyToken = stopped.VerifyToken
+	var saved voiceSettingsDTO
+	if err := h.call(t, bob, "voice_settings_set", other, &saved); err != nil || saved.Verified {
+		t.Fatalf("bob redeemed alice's token: %+v, %v", saved, err)
+	}
+	changed := other
+	changed.Model = "whisper-1"
+	if err := h.call(t, alice, "voice_settings_set", changed, &saved); err != nil || saved.Verified {
+		t.Fatalf("changed model verified: %+v, %v", saved, err)
+	}
+	// The tested settings, saved with the token, are verified; the mark survives a reload and an unrelated edit.
+	if err := h.call(t, alice, "voice_settings_set", other, &saved); err != nil || !saved.Verified {
+		t.Fatalf("tested settings not verified: %+v, %v", saved, err)
+	}
+	saved.Language = "en"
+	if err := h.call(t, alice, "voice_settings_set", saved, &saved); err != nil || !saved.Verified {
+		t.Fatalf("unrelated edit dropped the mark: %+v, %v", saved, err)
+	}
+	// A token works once.
+	if err := h.call(t, alice, "voice_settings_set", changed, &saved); err != nil || saved.Verified {
+		t.Fatalf("reused token: %+v, %v", saved, err)
+	}
+
+	// A masked key in the test stands for the stored key of the same service.
+	stored := voiceSettingsDTO{Provider: "openai", BaseURL: "https://api.groq.com/openai/v1", APIKey: voice.MaskedKey}
+	runTest(alice, stored)
+	if got := <-h.opened; got.APIKey != "gsk-typed" {
+		t.Fatalf("masked key resolved to %q", got.APIKey)
+	}
+	switched := voiceSettingsDTO{Provider: "dashscope", APIKey: voice.MaskedKey}
+	if err := h.call(t, alice, "voice_start", voiceStartRequest{Test: &switched}, nil); err == nil || err.Code != ipc.CodeUnsupported {
+		t.Fatalf("masked key crossed services: %v", err)
 	}
 }

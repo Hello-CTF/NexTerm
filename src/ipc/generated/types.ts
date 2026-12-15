@@ -4036,6 +4036,8 @@ export type VoiceSettingsDTO = {
   silenceAutoStopSeconds: number;
   maxRecordingSeconds: number;
   sounds: boolean;
+  verified: boolean;
+  verifyToken?: string;
 };
 
 export type VoiceStartDTO = {
@@ -4047,10 +4049,12 @@ export type VoiceStartDTO = {
 
 export type VoiceStartRequest = {
   language?: string;
+  test?: VoiceSettingsDTO | null;
 };
 
 export type VoiceStopDTO = {
   text: string;
+  verifyToken?: string;
 };
 
 export type VolumeUsage = {
