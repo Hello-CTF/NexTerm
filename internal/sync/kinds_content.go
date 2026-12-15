@@ -27,26 +27,6 @@ type stateRuleObject struct {
 	UpdatedAt int64  `json:"updatedAt"`
 }
 
-type runbookTemplateStepObject struct {
-	ID          string `json:"id"`
-	SnippetID   string `json:"snippetId,omitempty"`
-	Name        string `json:"name"`
-	Description string `json:"description,omitempty"`
-	Command     string `json:"command"`
-	Interactive bool   `json:"interactive,omitempty"`
-}
-
-// runbookTemplateObject is a runbook template with its step command snapshots.
-type runbookTemplateObject struct {
-	ID          string                      `json:"id"`
-	Name        string                      `json:"name"`
-	Description string                      `json:"description"`
-	Steps       []runbookTemplateStepObject `json:"steps"`
-	Version     int32                       `json:"version"`
-	CreatedAt   int64                       `json:"createdAt"`
-	UpdatedAt   int64                       `json:"updatedAt"`
-}
-
 // skillObject is a user override of a built-in AI skill or a custom skill;
 // built-in skill content never syncs. The object ID is skill/<name>.
 type skillObject struct {
@@ -58,9 +38,8 @@ type skillObject struct {
 	UpdatedAt   int64   `json:"updatedAt"`
 }
 
-func (p *stateRuleObject) payloadID() string       { return p.ID }
-func (p *runbookTemplateObject) payloadID() string { return p.ID }
-func (p *skillObject) payloadID() string           { return p.ID }
+func (p *stateRuleObject) payloadID() string { return p.ID }
+func (p *skillObject) payloadID() string     { return p.ID }
 
 func stateRulePayload(row store.StateRuleRow) stateRuleObject {
 	return stateRuleObject{
@@ -112,12 +91,6 @@ func (e *Engine) collectStateRuleObjects(ctx context.Context, c *localCollection
 		}
 		c.objects[row.ID] = localObject{KindStateRule, payload}
 	}
-	return nil
-}
-
-// collectRunbookTemplateObjects collects nothing: runbook_template is a receive-only legacy kind.
-// Templates became multi-step snippets, which sync as snippets, and nothing about the old kind is pushed.
-func (e *Engine) collectRunbookTemplateObjects(context.Context, *localCollection) error {
 	return nil
 }
 
@@ -255,106 +228,6 @@ func (e *Engine) applyStateRuleTombstone(ctx context.Context, objectID string, d
 		return false, false
 	}
 	return applied, false
-}
-
-// applyRunbookTemplateObject converts a template pushed by an older client into the multi-step
-// snippet with the derived ID that the startup migration produces, so every device agrees on it.
-func (e *Engine) applyRunbookTemplateObject(ctx context.Context, plaintext []byte, report *SyncReport) (bool, bool) {
-	var payload runbookTemplateObject
-	if err := unmarshalObject(plaintext, &payload); err != nil {
-		report.warnf("Runbook 模板数据已损坏：%v", err)
-		return false, false
-	}
-	steps := make([]store.RunbookTemplateStep, len(payload.Steps))
-	for i, step := range payload.Steps {
-		steps[i] = store.RunbookTemplateStep{
-			ID: step.ID, SnippetID: step.SnippetID, Name: step.Name, Description: step.Description, Command: step.Command, Interactive: step.Interactive,
-		}
-	}
-	if strings.TrimSpace(payload.Name) == "" {
-		report.warnf("Runbook 模板 %s 内容不合法，已跳过", payload.ID)
-		return false, false
-	}
-	description, body, encodedSteps, err := store.NormalizeSnippetContent(store.SnippetContent{
-		Description: payload.Description, Steps: store.SnippetStepsFromRunbookTemplate(steps),
-	})
-	if err != nil || encodedSteps == "" {
-		report.warnf("Runbook 模板 %s 无法转换为片段，已跳过：%v", payload.ID, err)
-		return false, false
-	}
-	snippetID, err := e.store.ResolveRunbookTemplateSnippetID(ctx, payload.ID)
-	if err != nil {
-		report.warnf("无法确定 Runbook 模板 %s 对应的片段：%v", payload.ID, err)
-		return false, false
-	}
-	row := store.SnippetRow{
-		ID: snippetID, Name: payload.Name, Body: body, Description: description, Steps: encodedSteps,
-		CreatedAt: payload.CreatedAt, UpdatedAt: payload.UpdatedAt,
-	}
-	local, err := e.store.SnippetGet(ctx, row.ID)
-	exists := err == nil
-	if err != nil && !isNotFound(err) {
-		report.warnf("无法检查 Runbook 模板 %s 对应的片段: %v", payload.ID, err)
-		return false, false
-	}
-	if tombstone, found, err := e.syncTombstoneGet(ctx, row.ID); err != nil {
-		report.warnf("无法检查 Runbook 模板 %s 对应片段的删除标记：%v", payload.ID, err)
-		return false, false
-	} else if found && tombstone.DeletedAt >= payload.UpdatedAt {
-		return false, false
-	}
-	var snapshot *store.SnippetRow
-	if exists {
-		if local.UpdatedAt >= payload.UpdatedAt {
-			return false, local.UpdatedAt == payload.UpdatedAt
-		}
-		// Placement is local: an existing snippet keeps its group and position.
-		row.GroupID, row.Sort = local.GroupID, local.Sort
-		snapshot = &local
-	}
-	if err := e.snippetUpsert(ctx, row, snapshot); err != nil {
-		if errors.Is(err, store.ErrWriteConflict) {
-			report.markUnresolvedRef(payload.ID)
-		} else {
-			report.warnf("Runbook 模板 %s 转换为片段失败: %v", payload.ID, err)
-		}
-		return false, false
-	}
-	report.markChanged(KindSnippet)
-	return true, false
-}
-
-// applyRunbookTemplateTombstone removes the snippet a template was converted to, unless that snippet
-// changed after the deletion, and records the deletion as a snippet tombstone.
-func (e *Engine) applyRunbookTemplateTombstone(ctx context.Context, objectID string, deletedAt int64, report *SyncReport) (bool, bool) {
-	snippetID, found, err := e.store.LookupRunbookTemplateSnippetID(ctx, objectID)
-	if err != nil {
-		report.warnf("无法确定 Runbook 模板 %s 对应的片段：%v", objectID, err)
-		return false, false
-	}
-	if !found {
-		return false, false
-	}
-	local, err := e.store.SnippetGet(ctx, snippetID)
-	if err != nil {
-		if !isNotFound(err) {
-			report.warnf("无法检查 Runbook 模板 %s 对应的片段: %v", objectID, err)
-		}
-		return false, false
-	}
-	if local.UpdatedAt > deletedAt {
-		return false, false
-	}
-	if err := e.syncTombstonePut(ctx, snippetID, KindSnippet, deletedAt); err != nil {
-		report.warnf("Runbook 模板 %s 的删除标记记录失败：%v", objectID, err)
-		return false, false
-	}
-	if err := e.store.SnippetDeleteSynced(ctx, snippetID); err != nil {
-		report.warnf("应用 Runbook 模板 %s 的删除标记失败：%v", objectID, err)
-		return false, false
-	}
-	report.markChanged(KindSnippet)
-	return true, false
 }
 
 func (e *Engine) applySkillObject(ctx context.Context, objectID string, plaintext []byte, report *SyncReport) (bool, bool) {

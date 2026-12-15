@@ -93,11 +93,11 @@ function seed(): void {
 		gate: "ready",
 		error: null, cleanupError: null,
 	});
-	setCsrfToken("csrf-a");
+	setCsrfToken("csrf-a", "tag-a");
 }
 
 function adoptB(): import("../app/store").Workspace {
-	setCsrfToken("csrf-b");
+	setCsrfToken("csrf-b", "tag-b");
 	useAuth.setState({ user: { ...USER, display_name: "Alice next" }, gate: "ready" });
 	const workspaceB = {
 		id: "ws-b",

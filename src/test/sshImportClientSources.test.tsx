@@ -174,6 +174,33 @@ describe("SSH import from other clients", () => {
     await waitForRendered(() => expect(mounted!.container.textContent).toContain("db01.example.com"));
   });
 
+  it("previews a client's default session location without a path where the platform has one", async () => {
+    platformMocks.windows = true;
+    mounted = mountDialog();
+    await flush();
+    clickButton(mounted.container, "Xshell");
+    expect(mounted.container.querySelector<HTMLInputElement>("input.font-mono")?.placeholder).toBe("留空自动查找默认位置");
+    expect(button(mounted.container, "预览").disabled).toBe(false);
+    clickButton(mounted.container, "预览");
+    await waitFor(() => expect(mocks.preview).toHaveBeenCalledTimes(1));
+    expect(mocks.preview).toHaveBeenCalledWith({ source: "xshell", path: undefined });
+  });
+
+  it("picks an OpenSSH config file on desktop", async () => {
+    mocks.openFile.mockResolvedValue("/home/alice/exported_config");
+    mounted = mountDialog();
+    await flush();
+    clickButton(mounted.container, "选择文件…");
+    await waitForRendered(() =>
+      expect(mounted!.container.querySelector<HTMLInputElement>('input[placeholder="~/.ssh/config"]')?.value).toBe(
+        "/home/alice/exported_config",
+      ),
+    );
+    clickButton(mounted.container, "预览");
+    await waitFor(() => expect(mocks.preview).toHaveBeenCalledTimes(1));
+    expect(mocks.preview).toHaveBeenCalledWith({ source: "ssh-config", path: "/home/alice/exported_config" });
+  });
+
   it("accepts a typed path", async () => {
     mounted = mountDialog();
     await flush();

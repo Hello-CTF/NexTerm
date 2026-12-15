@@ -38,9 +38,9 @@ var (
 	// doing so.
 	ErrHelperUpgradeRequired = fmt.Errorf("%w: supervisor helper needs upgrade", ErrVersionMismatch)
 	ErrClientUpgradeRequired = fmt.Errorf("%w: client needs upgrade", ErrVersionMismatch)
-	// ErrLegacyHelperRunning is the helper upgrade case where this side is
-	// current but an older helper still owns the state directory, as opposed
-	// to an older helper or agent answering the hello itself.
+	// ErrLegacyHelperRunning reports a helper of an older build that still
+	// owns the state directory and no longer matches the consent given to
+	// replace it.
 	ErrLegacyHelperRunning = fmt.Errorf("%w: an older helper still owns the state directory", ErrHelperUpgradeRequired)
 )
 

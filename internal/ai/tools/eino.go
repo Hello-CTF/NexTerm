@@ -5,7 +5,6 @@ import (
 	"encoding/gob"
 	"encoding/json"
 	"errors"
-	"slices"
 	"strings"
 	"time"
 
@@ -409,41 +408,6 @@ func (e *Execution) Tools() ([]tool.BaseTool, error) {
 	return result, nil
 }
 
-// DeprecatedToolHandler answers calls to the deprecated search_files, which is no longer offered to the model but
-// may still be called from an older conversation, by running it as find_files or grep_files. Every other unknown
-// name goes to next.
-func (e *Execution) DeprecatedToolHandler(next UnknownToolHandler) UnknownToolHandler {
-	return func(ctx context.Context, name, input string) (string, error) {
-		if name != SearchFilesAlias || !e.enabled(SearchFilesAlias) {
-			return next(ctx, name, input)
-		}
-		var args SearchFilesArgs
-		output := Output{}
-		if err := json.Unmarshal([]byte(input), &args); err != nil {
-			output = searchInvalid("search_files 的参数不是有效 JSON；search_files 已弃用，请改用 find_files 或 grep_files",
-				"the search_files arguments are not valid JSON; search_files is deprecated, use find_files or grep_files instead")
-		} else {
-			var err error
-			output, err = e.run(ctx, SearchFilesAlias, args)
-			if err != nil {
-				// The unknown-tool path cannot pause for a confirmation; the new tools can.
-				output = searchFailure("search_files 已弃用，本次调用未执行，请改用 find_files 或 grep_files: "+err.Error(),
-					"search_files is deprecated and this call was not run; use find_files or grep_files instead: "+err.Error())
-			}
-		}
-		encoded, err := json.Marshal(output)
-		if err != nil {
-			return "", err
-		}
-		// Unknown tools bypass the tool middleware, so adk emits no result event; send it here so the run loop
-		// persists and shows the result like any other.
-		message := schema.ToolMessage(string(encoded), compose.GetToolCallID(ctx), schema.WithToolName(name))
-		adk.EnsureMessageID(message)
-		_ = adk.SendEvent(ctx, adk.EventFromMessage(message, nil, schema.Tool, name))
-		return string(encoded), nil
-	}
-}
-
 func (e *Execution) enabled(name string) bool {
 	if e.Registry == nil || e.PlanMode && !PlanAllowed(name) {
 		return false
@@ -452,7 +416,7 @@ func (e *Execution) enabled(name string) bool {
 	switch name {
 	case "exec_commands":
 		return e.Scope.SessionID != "" && (deps.Transport != nil || deps.ExecBatch != nil && deps.ResolveExecTargets != nil)
-	case "read_file", "write_file", "list_dir", FindFilesTool, GrepFilesTool, SearchFilesAlias, "edit_file":
+	case "read_file", "write_file", "list_dir", FindFilesTool, GrepFilesTool, "edit_file":
 		return deps.Transport != nil && e.Scope.SessionID != ""
 	case "read_screen", "send_keys", "wait_for":
 		return deps.Terminal != nil && (e.Scope.TabID != "" || e.Scope.Console())
@@ -518,12 +482,7 @@ func (e *Execution) subagentSpawnTool() (tool.InvokableTool, error) {
 	limits.ResolveDefaultProfileID = e.Subagents.ActiveProfileID
 	limits.OnFinish = e.persistSubagentRun
 	limits.ToolSafety = func(allowed []string) (adk.ChatModelAgentMiddleware, func(context.Context, string, string) (string, error)) {
-		handler, unknown := NewToolSafety(allowed)
-		child := &Execution{JobID: e.JobID, ConversationID: e.ConversationID, Registry: e.Registry, Scope: e.Scope, Permission: e.Permission, PermissionSource: e.PermissionSource, Memory: e.Memory, PlanMode: e.PlanMode, Subagent: true}
-		if !slices.Contains(allowed, FindFilesTool) || !slices.Contains(allowed, GrepFilesTool) {
-			return handler, unknown
-		}
-		return handler, child.DeprecatedToolHandler(unknown)
+		return NewToolSafety(allowed)
 	}
 	var manager *subagent.Manager
 	limits.NewTools = func(ctx context.Context, _ subagent.Scope) ([]tool.BaseTool, error) {
@@ -664,18 +623,9 @@ func (e *Execution) subagentAllowedTools() []string {
 	if len(configured) == 0 {
 		configured = einoNames
 	}
-	// A list written before search_files was split names the old tool; it grants both of its replacements.
-	expanded := make([]string, 0, len(configured)+1)
+	allowed := make([]string, 0, len(configured))
+	seen := make(map[string]struct{}, len(configured))
 	for _, name := range configured {
-		if strings.TrimSpace(name) == SearchFilesAlias {
-			expanded = append(expanded, FindFilesTool, GrepFilesTool)
-			continue
-		}
-		expanded = append(expanded, name)
-	}
-	allowed := make([]string, 0, len(expanded))
-	seen := make(map[string]struct{}, len(expanded))
-	for _, name := range expanded {
 		name = strings.TrimSpace(name)
 		if name == "" || name == "ask_user" || name == "exit_plan_mode" || name == ReminderTool || name == SubscribeTool || scheduledJobTool(name) {
 			continue

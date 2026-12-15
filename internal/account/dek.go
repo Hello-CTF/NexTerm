@@ -319,6 +319,16 @@ func (a *Accounts) CommitRecoveryReset(ctx context.Context, reset *RecoveryReset
 func (a *Accounts) AdminResetUser(ctx context.Context, userID string) error {
 	err := a.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		appUser := a.q.AppUser
+		current, err := store.QueryOn(a.db, tx, appUser.WithContext(ctx)).Where(appUser.ID.Eq(userID)).First()
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return ipc.NewError(ipc.CodeNotFound, "用户不存在")
+		}
+		if err != nil {
+			return dbError(err)
+		}
+		if current.DeletingAt != nil {
+			return errUserDeleting
+		}
 		info, err := store.QueryOn(a.db, tx, appUser.WithContext(ctx)).
 			Where(appUser.ID.Eq(userID)).
 			UpdateColumns(map[string]any{"state": string(StateResetRequired), "must_change_password": true, "updated_at": a.now()})

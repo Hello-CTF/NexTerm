@@ -76,15 +76,6 @@ export function SnippetsPanel({ onClose }: { onClose: () => void }) {
     refetchOnWindowFocus: false,
   });
 
-  // A failed lookup only hides the notice.
-  const migration = useQuery({
-    queryKey: ["snippet-migration-status"],
-    queryFn: () => assetApi.snippetMigrationStatus(),
-    refetchOnWindowFocus: false,
-    retry: false,
-  });
-  const unmigrated = migration.data?.unmigratedRunbookTemplates ?? 0;
-
   const refresh = () => void qc.invalidateQueries({ queryKey: ["snippets"] });
 
   // Variables are asked for once; every step of a multi-step snippet renders with the same values.
@@ -192,7 +183,7 @@ export function SnippetsPanel({ onClose }: { onClose: () => void }) {
     <div className="nx-overlay" onClick={onClose}>
       <div
         ref={modalRef}
-        className="nx-modal flex nx-modal-md max-h-[80vh] flex-col"
+        className="nx-modal flex nx-modal-md max-h-[min(80vh,100%)] flex-col"
         role="dialog"
         aria-modal="true"
         aria-labelledby={titleId}
@@ -210,11 +201,6 @@ export function SnippetsPanel({ onClose }: { onClose: () => void }) {
         </div>
         <div className="nx-modal-body flex min-h-[320px] flex-1 flex-col overflow-y-auto">
           <p className="nx-hint mb-2.5">{t("插入：只写入不回车；执行：写入并回车。含换行或控制字符的片段会先确认。")}</p>
-          {unmigrated > 0 && (
-            <p className="nx-hint mb-2.5" role="status" data-testid="snippet-migration-notice">
-              {t("有 {unmigrated} 个旧版执行流程模板未能迁移为片段，内容仍保留在本机数据库中。", { unmigrated })}
-            </p>
-          )}
           {blockedReason && (snippets.data?.length ?? 0) > 0 && (
             <p className="nx-hint mb-2.5" role="status">{t("{blockedReason}，才能插入或执行片段。仍可新建、编辑或删除片段。", { blockedReason })}</p>
           )}
@@ -604,7 +590,7 @@ function SnippetEditor({
     >
       <div
         ref={modalRef}
-        className="nx-modal flex nx-modal-md max-h-[88dvh] flex-col"
+        className="nx-modal flex nx-modal-md max-h-[min(88dvh,100%)] flex-col"
         role="dialog"
         aria-modal="true"
         aria-labelledby={titleId}

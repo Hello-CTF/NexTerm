@@ -1,0 +1,283 @@
+package production
+
+import (
+	"context"
+	"encoding/base64"
+	"encoding/json"
+	"errors"
+	"strings"
+	"sync"
+	"testing"
+
+	"github.com/Hello-CTF/NexTerm/internal/ai/profiles"
+	"github.com/Hello-CTF/NexTerm/internal/ai/provider"
+	"github.com/Hello-CTF/NexTerm/internal/ipc"
+	"github.com/Hello-CTF/NexTerm/internal/store"
+	"github.com/Hello-CTF/NexTerm/internal/voice"
+)
+
+type voiceTestKV struct {
+	mu     sync.Mutex
+	values map[string]string
+}
+
+func (m *voiceTestKV) SettingGet(_ context.Context, key string) (string, bool, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	value, ok := m.values[key]
+	return value, ok, nil
+}
+
+func (m *voiceTestKV) SettingSet(_ context.Context, key, value string) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.values[key] = value
+	return nil
+}
+
+type voiceTestProtector struct{}
+
+func (voiceTestProtector) EncryptSecret(_ context.Context, plaintext string) (string, error) {
+	return store.SecretEnvelopePrefix + base64.StdEncoding.EncodeToString([]byte(plaintext)), nil
+}
+
+func (voiceTestProtector) DecryptSecret(_ context.Context, envelope string) (string, error) {
+	data, err := base64.StdEncoding.DecodeString(strings.TrimPrefix(envelope, store.SecretEnvelopePrefix))
+	return string(data), err
+}
+
+type voiceTestProfiles struct {
+	profiles map[string]profiles.Profile
+}
+
+func (p voiceTestProfiles) ResolvedProfile(_ context.Context, id string) (profiles.Profile, error) {
+	profile, ok := p.profiles[id]
+	if !ok {
+		return profiles.Profile{}, profiles.ErrProfileNotFound
+	}
+	return profile, nil
+}
+
+func (voiceTestProfiles) ClientFor(context.Context, string, ...provider.Option) (*provider.Client, error) {
+	return nil, errors.New("not used")
+}
+
+type voiceTestStream struct {
+	mu      sync.Mutex
+	written int
+}
+
+func (s *voiceTestStream) Write(_ context.Context, pcm []byte) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.written += len(pcm)
+	return nil
+}
+func (s *voiceTestStream) Partial() string                        { return "部分\x1b[2J" }
+func (s *voiceTestStream) Err() error                             { return nil }
+func (s *voiceTestStream) Finish(context.Context) (string, error) { return "最终文字", nil }
+func (s *voiceTestStream) Close() error                           { return nil }
+
+type voiceHarness struct {
+	runtime    *voiceRuntime
+	dispatcher *ipc.Dispatcher
+	opened     chan voice.Credentials
+	system     chan string
+}
+
+func newVoiceHarness(t *testing.T, shared bool, profileSet map[string]profiles.Profile) *voiceHarness {
+	t.Helper()
+	h := &voiceHarness{dispatcher: ipc.NewDispatcher(), opened: make(chan voice.Credentials, 4), system: make(chan string, 4)}
+	h.runtime = &voiceRuntime{
+		service:  voice.NewService(),
+		settings: voice.NewSettingsStore(&voiceTestKV{values: map[string]string{}}, func() store.SecretProtector { return voiceTestProtector{} }),
+		profiles: voiceTestProfiles{profiles: profileSet},
+		shared:   shared,
+		open: func(_ context.Context, credentials voice.Credentials, _ voice.StreamOptions) (voice.Stream, error) {
+			h.opened <- credentials
+			return &voiceTestStream{}, nil
+		},
+		generate: func(_ context.Context, _ string) (voice.Generator, error) {
+			return func(_ context.Context, system, user string) (string, error) {
+				h.system <- system
+				return strings.TrimSuffix(strings.TrimPrefix(user, "<transcript>\n"), "\n</transcript>") + "。", nil
+			}, nil
+		},
+	}
+	t.Cleanup(func() { _ = h.runtime.Shutdown(context.Background()) })
+	if err := h.runtime.register(h.dispatcher); err != nil {
+		t.Fatal(err)
+	}
+	return h
+}
+
+func (h *voiceHarness) call(t *testing.T, ctx context.Context, command string, args any, out any) *ipc.Error {
+	t.Helper()
+	raw, err := json.Marshal(args)
+	if err != nil {
+		t.Fatal(err)
+	}
+	response := h.dispatcher.Dispatch(ctx, ipc.Request{Command: command, Args: raw}, ipc.Environment{})
+	if !response.OK {
+		return response.Error
+	}
+	if out != nil {
+		if err := json.Unmarshal(response.Data, out); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return nil
+}
+
+func TestVoiceSettingsMaskKey(t *testing.T) {
+	h := newVoiceHarness(t, true, nil)
+	ctx := context.Background()
+	var saved voiceSettingsDTO
+	if err := h.call(t, ctx, "voice_settings_set", voiceSettingsDTO{Provider: "volcengine", APIKey: "vk-secret", TerminalEnter: true}, &saved); err != nil {
+		t.Fatal(err)
+	}
+	if saved.APIKey != voice.MaskedKey || saved.Provider != "volcengine" || !saved.TerminalEnter || saved.Cleanup != "ask" || saved.TerminalStyle != "prompt" {
+		t.Fatalf("saved = %+v", saved)
+	}
+	var loaded voiceSettingsDTO
+	if err := h.call(t, ctx, "voice_settings_get", struct{}{}, &loaded); err != nil {
+		t.Fatal(err)
+	}
+	if loaded.APIKey != voice.MaskedKey {
+		t.Fatalf("loaded key = %q", loaded.APIKey)
+	}
+	loaded.Language = "zh"
+	if err := h.call(t, ctx, "voice_settings_set", loaded, &saved); err != nil {
+		t.Fatal(err)
+	}
+	var started voiceStartDTO
+	if err := h.call(t, ctx, "voice_start", voiceStartRequest{}, &started); err != nil {
+		t.Fatal(err)
+	}
+	if got := <-h.opened; got.APIKey != "vk-secret" || got.Provider != voice.ProviderVolcengine {
+		t.Fatalf("credentials = %+v", got)
+	}
+	if !started.Streaming || started.Provider != "volcengine" {
+		t.Fatalf("started = %+v", started)
+	}
+}
+
+func TestVoiceSessionFlowIsPerAccount(t *testing.T) {
+	h := newVoiceHarness(t, false, nil)
+	alice := ipc.WithUserID(context.Background(), "alice")
+	bob := ipc.WithUserID(context.Background(), "bob")
+	if err := h.call(t, alice, "voice_settings_set", voiceSettingsDTO{Provider: "openai", BaseURL: "http://127.0.0.1:9/v1"}, nil); err != nil {
+		t.Fatal(err)
+	}
+	// Bob has not configured a remote provider.
+	if err := h.call(t, bob, "voice_start", voiceStartRequest{}, nil); err == nil || err.Code != ipc.CodeUnsupported {
+		t.Fatalf("bob start = %v", err)
+	}
+	var started voiceStartDTO
+	if err := h.call(t, alice, "voice_start", voiceStartRequest{}, &started); err != nil {
+		t.Fatal(err)
+	}
+	if started.Streaming {
+		t.Fatal("OpenAI-compatible transcription reported as streaming")
+	}
+	audio := base64.StdEncoding.EncodeToString(make([]byte, 3200))
+	if err := h.call(t, bob, "voice_append", voiceAppendRequest{SessionID: started.SessionID, Seq: 0, Audio: audio}, nil); err == nil || err.Code != ipc.CodeNotFound {
+		t.Fatalf("bob fed alice's session: %v", err)
+	}
+	var appended voiceAppendDTO
+	if err := h.call(t, alice, "voice_append", voiceAppendRequest{SessionID: started.SessionID, Seq: 0, Audio: audio}, &appended); err != nil {
+		t.Fatal(err)
+	}
+	if appended.Partial != "部分[2J" {
+		t.Fatalf("partial = %q", appended.Partial)
+	}
+	if err := h.call(t, alice, "voice_append", voiceAppendRequest{SessionID: started.SessionID, Seq: 1, Audio: "%%%"}, nil); err == nil || err.Code != ipc.CodeBadParam {
+		t.Fatalf("bad base64 = %v", err)
+	}
+	var stopped voiceStopDTO
+	if err := h.call(t, alice, "voice_stop", voiceSessionRequest{SessionID: started.SessionID}, &stopped); err != nil {
+		t.Fatal(err)
+	}
+	if stopped.Text != "最终文字" {
+		t.Fatalf("text = %q", stopped.Text)
+	}
+	var cancelled voiceCancelDTO
+	if err := h.call(t, alice, "voice_cancel", voiceSessionRequest{SessionID: started.SessionID}, &cancelled); err != nil || !cancelled.Canceled {
+		t.Fatalf("cancel after stop = %+v, %v", cancelled, err)
+	}
+}
+
+func TestVoiceReusesAIProfileCredentials(t *testing.T) {
+	proxy := "http://proxy.internal:3128"
+	h := newVoiceHarness(t, true, map[string]profiles.Profile{
+		"openai":    {ID: "openai", Kind: provider.KindOpenAI, BaseURL: "https://api.groq.com/openai/v1", APIKey: "gsk", Proxy: &proxy},
+		"claude":    {ID: "claude", Kind: provider.KindAnthropic, BaseURL: "https://api.anthropic.com", APIKey: "ak"},
+		"qwen-intl": {ID: "qwen-intl", BaseURL: "https://dashscope-intl.aliyuncs.com/compatible-mode/v1", APIKey: "sk-ds"},
+	})
+	ctx := context.Background()
+	start := func(settings voiceSettingsDTO) (*ipc.Error, voice.Credentials) {
+		if err := h.call(t, ctx, "voice_settings_set", settings, nil); err != nil {
+			t.Fatal(err)
+		}
+		var started voiceStartDTO
+		if err := h.call(t, ctx, "voice_start", voiceStartRequest{}, &started); err != nil {
+			return err, voice.Credentials{}
+		}
+		_ = h.call(t, ctx, "voice_cancel", voiceSessionRequest{SessionID: started.SessionID}, nil)
+		return nil, <-h.opened
+	}
+
+	err, credentials := start(voiceSettingsDTO{Provider: "openai", ProfileID: "openai", BaseURL: "https://ignored.example", Model: "whisper-large-v3-turbo"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if credentials.BaseURL != "https://api.groq.com/openai/v1" || credentials.APIKey != "gsk" || credentials.Proxy == nil || *credentials.Proxy != proxy || credentials.Model != "whisper-large-v3-turbo" {
+		t.Fatalf("openai credentials = %+v", credentials)
+	}
+	if err, _ := start(voiceSettingsDTO{Provider: "openai", ProfileID: "claude"}); err == nil || err.Code != ipc.CodeBadParam {
+		t.Fatalf("anthropic profile accepted: %v", err)
+	}
+	err, credentials = start(voiceSettingsDTO{Provider: "dashscope", ProfileID: "qwen-intl"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if credentials.APIKey != "sk-ds" || credentials.Region != voice.DashScopeRegionIntl {
+		t.Fatalf("dashscope credentials = %+v", credentials)
+	}
+	if err, _ := start(voiceSettingsDTO{Provider: "dashscope", ProfileID: "openai"}); err == nil || err.Code != ipc.CodeBadParam {
+		t.Fatalf("non-DashScope profile accepted: %v", err)
+	}
+	if err, _ := start(voiceSettingsDTO{Provider: "dashscope", ProfileID: "missing"}); err == nil || err.Code != ipc.CodeNotFound {
+		t.Fatalf("missing profile: %v", err)
+	}
+}
+
+func TestVoiceCleanupStyles(t *testing.T) {
+	h := newVoiceHarness(t, true, nil)
+	ctx := context.Background()
+	if err := h.call(t, ctx, "voice_settings_set", voiceSettingsDTO{Provider: "browser", ChatStyle: "plain", TerminalStyle: "prompt"}, nil); err != nil {
+		t.Fatal(err)
+	}
+	var result voiceCleanupDTO
+	if err := h.call(t, ctx, "voice_cleanup", voiceCleanupRequest{Text: "运行 make test", Target: "terminal"}, &result); err != nil {
+		t.Fatal(err)
+	}
+	if !result.Applied || result.Text != "运行 make test。" {
+		t.Fatalf("result = %+v", result)
+	}
+	if system := <-h.system; !strings.Contains(system, "coding agent") {
+		t.Fatalf("terminal cleanup did not use the prompt style: %q", system)
+	}
+	if err := h.call(t, ctx, "voice_cleanup", voiceCleanupRequest{Text: "你好", Target: "chat"}, &result); err != nil {
+		t.Fatal(err)
+	}
+	if system := <-h.system; !strings.Contains(system, "ordinary dictation") {
+		t.Fatalf("chat cleanup did not use the plain style: %q", system)
+	}
+	if err := h.call(t, ctx, "voice_cleanup", voiceCleanupRequest{Text: "list files", Target: "chat", Style: "command"}, nil); err == nil || err.Code != ipc.CodeBadParam {
+		t.Fatalf("command style allowed in chat: %v", err)
+	}
+	if err := h.call(t, ctx, "voice_cleanup", voiceCleanupRequest{Text: "  ", Target: "chat"}, nil); err == nil {
+		t.Fatal("empty text accepted")
+	}
+}

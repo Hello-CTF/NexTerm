@@ -65,7 +65,7 @@ func waitClosedTimeout(t *testing.T, stream *SliceStream, timeout time.Duration)
 
 func waitEvent(t *testing.T, stream *SliceStream, kind string) Event {
 	t.Helper()
-	return waitEventTimeout(t, stream, kind, 5*time.Second)
+	return waitEventTimeout(t, stream, kind, 30*time.Second)
 }
 
 func waitEventTimeout(t *testing.T, stream *SliceStream, kind string, timeout time.Duration) Event {

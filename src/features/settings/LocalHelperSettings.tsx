@@ -16,7 +16,6 @@ const STATE_TEXT: Record<string, string> = {
   idle: t("未运行"),
   starting: t("正在启动"),
   ready: t("运行中"),
-  outdated: t("旧版本"),
   failed: t("启动失败"),
 };
 
@@ -95,7 +94,7 @@ export function LocalHelperSettings() {
   };
 
   const badge = status.state === "ready" ? "nx-badge nx-badge-green" : status.state === "starting" || status.state === "idle" ? "nx-badge" : "nx-badge nx-badge-amber";
-  const restartable = status.consentToken && (status.state === "outdated" || status.updateAvailable);
+  const restartable = status.consentToken && status.updateAvailable;
   return (
     <div data-local-helper-state={status.state}>
       <div className="nx-setting-label mb-1.5 flex flex-wrap items-center gap-2">

@@ -131,7 +131,7 @@ func TestProductionKnownHostAcceptRejectsTamperedPublicKey(t *testing.T) {
 	requireProductionNullHostKey(t, dispatchHostKeyTest(t, production, "session_disconnect", `{"sessionId":"`+connected.ID+`"}`))
 }
 
-func TestProductionKnownHostAcceptFingerprintOnlyStaysLegacy(t *testing.T) {
+func TestProductionKnownHostAcceptRequiresPublicKey(t *testing.T) {
 	server := newHostKeyTestServer(t)
 	production := newHostKeyTestProduction(t)
 	assetID := createHostKeyTestAsset(t, production, server.port())
@@ -139,18 +139,15 @@ func TestProductionKnownHostAcceptFingerprintOnlyStaysLegacy(t *testing.T) {
 	response := dispatchHostKeyTest(t, production, "session_connect", `{"args":{"assetId":"`+assetID+`"}}`)
 	detail := requireHostKeyMaterialPending(t, response, false)
 
-	requireProductionNullHostKey(t, acceptHostKeyMaterial(t, production, detail, ""))
-	rows := knownHostTestRows(t, production)
-	if len(rows) != 1 || rows[0].Fingerprint != detail.Fingerprint || rows[0].Key != "" {
-		t.Fatalf("legacy fingerprint-only accept = %+v, want a material-less row", rows)
+	response = acceptHostKeyMaterial(t, production, detail, "")
+	if response.OK || response.Error == nil || response.Error.Code != ipc.CodeBadParam {
+		t.Fatalf("fingerprint-only accept = %+v, want bad_param", response)
 	}
-
-	connected := connectHostKeyTestAsset(t, production, assetID)
-	requireProductionNullHostKey(t, dispatchHostKeyTest(t, production, "session_disconnect", `{"sessionId":"`+connected.ID+`"}`))
-	rows = knownHostTestRows(t, production)
-	if len(rows) != 1 || rows[0].Key != detail.Key {
-		t.Fatalf("connect after a legacy accept did not fill the presented material: %+v", rows)
+	if rows := knownHostTestRows(t, production); len(rows) != 0 {
+		t.Fatalf("fingerprint-only accept recorded trust: %+v", rows)
 	}
+	response = dispatchHostKeyTest(t, production, "session_connect", `{"args":{"assetId":"`+assetID+`"}}`)
+	requireHostKeyMaterialPending(t, response, false)
 }
 
 func TestProductionSessionProbeHostKeyCarriesPresentedPublicKey(t *testing.T) {

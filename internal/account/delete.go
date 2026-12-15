@@ -2,6 +2,7 @@ package account
 
 import (
 	"context"
+	"errors"
 	"strings"
 
 	"github.com/Hello-CTF/NexTerm/internal/ids"
@@ -13,11 +14,16 @@ import (
 // memoryUserTenant is the memory scope tenant of server accounts; the subject is the user ID.
 const memoryUserTenant = "user"
 
-// BeginDeleteUser is the first, reversible step of an administrator deleting an account: it checks the
-// target exists and is not the last active superadmin, then disables it and revokes its login sessions,
-// so no new work can be admitted for the account while its live state is stopped and PurgeUser runs.
-// The blocked listeners run after the commit, while the account's device rows still exist.
-func (a *Accounts) BeginDeleteUser(ctx context.Context, userID string) (*User, error) {
+// errUserDeleting refuses an administrator action on an account whose deletion has not finished purging.
+var errUserDeleting = ipc.NewError(ipc.CodeBadParam, "该用户正在删除，只能重新执行删除")
+
+// BeginDeleteUser is the first step of an administrator deleting an account: it checks the target exists
+// and is not the last active superadmin, then disables it, marks it pending deletion and revokes its login
+// sessions, so no new work can be admitted for the account while its live state is stopped and PurgeUser
+// runs. The mark keeps the account from being re-enabled or reset and lets PendingDeletions resume a purge
+// a crash or failure interrupted; PurgeUser removes the row and with it the mark. The blocked listeners run
+// after the commit, while the account's device rows still exist.
+func (a *Accounts) BeginDeleteUser(ctx context.Context, userID, actorID string) (*User, error) {
 	if !ids.Valid(userID) {
 		return nil, ipc.NewError(ipc.CodeNotFound, "用户不存在")
 	}
@@ -25,7 +31,7 @@ func (a *Accounts) BeginDeleteUser(ctx context.Context, userID string) (*User, e
 	err := a.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		appUser := a.q.AppUser
 		row, err := store.QueryOn(a.db, tx, appUser.WithContext(ctx)).Where(appUser.ID.Eq(userID)).First()
-		if err == gorm.ErrRecordNotFound {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
 			return ipc.NewError(ipc.CodeNotFound, "用户不存在")
 		}
 		if err != nil {
@@ -44,8 +50,13 @@ func (a *Accounts) BeginDeleteUser(ctx context.Context, userID string) (*User, e
 				return ipc.NewError(ipc.CodeBadParam, "不能删除最后一个可用的超级管理员")
 			}
 		}
+		now := a.now()
+		columns := map[string]any{"state": string(StateDisabled), "updated_at": now, "deleting_by": actorID}
+		if row.DeletingAt == nil {
+			columns["deleting_at"] = now
+		}
 		if _, err := store.QueryOn(a.db, tx, appUser.WithContext(ctx)).Where(appUser.ID.Eq(userID)).
-			UpdateColumns(map[string]any{"state": string(StateDisabled), "updated_at": a.now()}); err != nil {
+			UpdateColumns(columns); err != nil {
 			return dbError(err)
 		}
 		userSession := a.q.UserSession
@@ -66,17 +77,52 @@ func (a *Accounts) BeginDeleteUser(ctx context.Context, userID string) (*User, e
 	return target, nil
 }
 
+// PendingDeletion is an account BeginDeleteUser marked whose purge has not completed.
+type PendingDeletion struct {
+	UserID string
+	// ActorID is the administrator who last started the deletion.
+	ActorID string
+}
+
+// PendingDeletions lists the accounts whose deletion has not completed, oldest first.
+func (a *Accounts) PendingDeletions(ctx context.Context) ([]PendingDeletion, error) {
+	appUser := a.q.AppUser
+	rows, err := appUser.WithContext(ctx).Where(appUser.DeletingAt.IsNotNull()).Order(appUser.DeletingAt, appUser.ID).Find()
+	if err != nil {
+		return nil, dbError(err)
+	}
+	pending := make([]PendingDeletion, 0, len(rows))
+	for _, row := range rows {
+		entry := PendingDeletion{UserID: row.ID}
+		if row.DeletingBy != nil {
+			entry.ActorID = *row.DeletingBy
+		}
+		pending = append(pending, entry)
+	}
+	return pending, nil
+}
+
+// PurgeUserData removes every row PurgeUser removes except the account row itself, so the pending
+// deletion mark survives until the caller has also removed the account's files and calls PurgeUser.
+func (a *Accounts) PurgeUserData(ctx context.Context, userID string) error {
+	return a.purgeUser(ctx, userID, true)
+}
+
 // PurgeUser irreversibly removes the account row and every row owned by, shared with, or keyed by the
 // user in one transaction. It is idempotent so a caller can sweep again after late writers settle; audit
 // records the user owns go with the account, while records other accounts own (an administrator's
 // record of this deletion) stay. User IDs are random ULIDs, so a recreated username never matches them.
 func (a *Accounts) PurgeUser(ctx context.Context, userID string) error {
+	return a.purgeUser(ctx, userID, false)
+}
+
+func (a *Accounts) purgeUser(ctx context.Context, userID string, keepAccount bool) error {
 	// Every account ID is a ULID; anything else could match unrelated setting key segments (".user.").
 	if !ids.Valid(userID) {
 		return ipc.NewError(ipc.CodeBadParam, "参数错误: 用户 ID 无效")
 	}
 	err := a.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		return a.purgeUserRows(ctx, tx, userID)
+		return a.purgeUserRows(ctx, tx, userID, keepAccount)
 	})
 	if err != nil {
 		return dbError(err)
@@ -86,7 +132,7 @@ func (a *Accounts) PurgeUser(ctx context.Context, userID string) error {
 	return nil
 }
 
-func (a *Accounts) purgeUserRows(ctx context.Context, tx *gorm.DB, userID string) error {
+func (a *Accounts) purgeUserRows(ctx context.Context, tx *gorm.DB, userID string, keepAccount bool) error {
 	q := a.q
 
 	// Rows keyed only by a device ID: resolve the user's devices before their rows go.
@@ -274,7 +320,7 @@ func (a *Accounts) purgeUserRows(ctx context.Context, tx *gorm.DB, userID string
 			_, err := store.QueryOn(a.db, tx, q.SharePreviewLink.WithContext(ctx)).Where(q.SharePreviewLink.OwnerID.Eq(userID)).Delete()
 			return err
 		},
-		// Batch execution and runbooks.
+		// Batch execution.
 		func() error {
 			_, err := store.QueryOn(a.db, tx, q.ExecBatchRow.WithContext(ctx)).Where(q.ExecBatchRow.OwnerID.Eq(userID)).Delete()
 			return err
@@ -289,10 +335,6 @@ func (a *Accounts) purgeUserRows(ctx context.Context, tx *gorm.DB, userID string
 		},
 		func() error {
 			_, err := store.QueryOn(a.db, tx, q.ExecTargetSetItemRow.WithContext(ctx)).Where(q.ExecTargetSetItemRow.OwnerID.Eq(userID)).Delete()
-			return err
-		},
-		func() error {
-			_, err := store.QueryOn(a.db, tx, q.RunbookTemplateRow.WithContext(ctx)).Where(q.RunbookTemplateRow.OwnerID.Eq(userID)).Delete()
 			return err
 		},
 		// AI assistant: conversations, runs, scheduled jobs, memory, watches and agent state.
@@ -375,6 +417,9 @@ func (a *Accounts) purgeUserRows(ctx context.Context, tx *gorm.DB, userID string
 		},
 		// The account itself goes last.
 		func() error {
+			if keepAccount {
+				return nil
+			}
 			_, err := store.QueryOn(a.db, tx, q.AppUser.WithContext(ctx)).Where(q.AppUser.ID.Eq(userID)).Delete()
 			return err
 		},

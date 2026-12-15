@@ -64,16 +64,6 @@ const COMMAND_KIND_LABEL: Record<string, string> = {
   shell_history: tr("读取 shell 历史"),
 };
 
-function isCommandRule(rule: AiGrantRule): boolean {
-  return rule.action === "exec_commands" || rule.action === "send_keys";
-}
-
-// Command rules without kinds predate scoped rules: they are kept and
-// revocable but the guard no longer auto-approves them.
-function isLegacyRule(rule: AiGrantRule): boolean {
-  return isCommandRule(rule) && (rule.kinds ?? []).length === 0;
-}
-
 const RULE_EXPIRY_OPTIONS: { value: string; label: string; millis: number }[] = [
   { value: "1d", label: tr("1 天"), millis: 86_400_000 },
   { value: "1h", label: tr("1 小时"), millis: 3600_000 },
@@ -465,14 +455,6 @@ function HostGrantEditor({ target, state }: { target: GrantTarget; state: GrantS
               <span className="min-w-0 flex-1 truncate font-mono text-neutral-300" title={ruleScopeText(rule)}>
                 {ruleScopeText(rule)}
               </span>
-              {isLegacyRule(rule) && (
-                <span
-                  className="nx-count shrink-0 text-red-300"
-                  title={tr("旧版整机规则不再自动放行，操作会重新询问；可撤销后在确认卡上按范围重新永久允许")}
-                >
-                  {tr("已停用")}
-                </span>
-              )}
               {rule.unattended && (
                 <span className="nx-count shrink-0" title={tr("定时任务运行时也会自动放行匹配的操作")}>
                   {tr("定时任务可用")}

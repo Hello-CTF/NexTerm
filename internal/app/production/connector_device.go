@@ -181,21 +181,6 @@ type helperUpdateDTO struct {
 	Updated     bool   `json:"updated"`
 	Interrupted bool   `json:"interrupted"`
 	RolledBack  bool   `json:"rolledBack"`
-	// ReplacedLegacy reports that an older-protocol helper was ended with the
-	// user's consent, with the EndedSessions they agreed to end.
-	ReplacedLegacy bool `json:"replacedLegacy,omitempty"`
-	// Stopped reports that this action ended the older helper; false when
-	// it had already exited or another replacement ended it, so the
-	// sessions were not ended by it. Meaningful with ReplacedLegacy.
-	Stopped bool `json:"stopped,omitempty"`
-	// EndedSessions is always sent with ReplacedLegacy, 0 included.
-	EndedSessions int `json:"endedSessions"`
-	// EndedCount is how exact EndedSessions is: "exact", "atLeast" (only
-	// terminal sessions were counted) or "unknown".
-	EndedCount string `json:"endedCount,omitempty"`
-	// Forced reports that the older helper ignored TERM and was killed, so
-	// processes it started may still run.
-	Forced bool `json:"forced,omitempty"`
 }
 
 type helperOfflineDTO struct {
@@ -216,9 +201,6 @@ type helperOperationDTO struct {
 	Compatibility string            `json:"compatibility"`
 	Update        *helperUpdateDTO  `json:"update,omitempty"`
 	Offline       *helperOfflineDTO `json:"offline,omitempty"`
-	// Legacy is an older-protocol helper that still owns the host's helper
-	// state: what ending it would end, and the token to approve that.
-	Legacy *session.LegacyHelperDetail `json:"legacy,omitempty"`
 }
 
 type trustedOfflineHelper struct {
@@ -311,12 +293,8 @@ func helperDTOFromDaemon(sessionID, action string, daemon *sshdaemon.Daemon) hel
 	update := &helperUpdateDTO{
 		Status: "unknown", Updated: daemon.Update.Updated,
 		Interrupted: daemon.Update.Interrupted, RolledBack: daemon.Update.RolledBack,
-		ReplacedLegacy: daemon.Update.ReplacedLegacy, EndedSessions: daemon.Update.EndedSessions,
-		EndedCount: daemon.Update.EndedCount, Stopped: daemon.Update.StoppedLegacy, Forced: daemon.Update.ForcedLegacy,
 	}
 	switch {
-	case daemon.Update.ReplacedLegacy:
-		update.Status = "replaced"
 	case daemon.Update.RolledBack:
 		update.Status = "rolled_back"
 	case daemon.Update.Updated && daemon.Update.Interrupted:
@@ -348,74 +326,23 @@ func helperDTOFromDaemon(sessionID, action string, daemon *sshdaemon.Daemon) hel
 	}
 }
 
-// legacyHelperDTO reports an older helper that blocks durable terminals:
-// what ending it would end and the token to approve that. It is a result,
-// not an error, so the helper window can ask for consent.
-func legacyHelperDTO(sessionID, action string, err error) (helperOperationDTO, bool) {
-	detail := session.LegacyHelperDetailFor(err)
-	if detail == nil {
-		return helperOperationDTO{}, false
-	}
-	protocol := detail.Protocol
-	running := helperVersionDTO{Known: detail.Release != "", Release: detail.Release, Protocol: &protocol}
-	return helperOperationDTO{
-		SessionID: sessionID, Action: action, Local: helperVersionDTO{Known: false}, Running: running,
-		Compatibility: "incompatible", Update: &helperUpdateDTO{Status: "legacy"}, Legacy: detail,
-	}, true
-}
-
-// replacedLegacy finishes a consented replacement: the tabs that ended with
-// the legacy banner learn that their sessions were ended.
-func (s *productionHelperService) replacedLegacy(ctx context.Context, sessionID string) {
-	s.sessions.LegacyHelperReplaced(ctx, sessionID)
-}
-
-// replaceFailed tells those tabs as well when the older helper was ended
-// before the replacement failed: their sessions are gone either way.
-func (s *productionHelperService) replaceFailed(ctx context.Context, sessionID string, err error) {
-	if failure := session.HelperReplaceFailureFor(err); failure != nil && failure.Stopped {
-		s.replacedLegacy(ctx, sessionID)
-	}
-}
-
-// ensureDevice reads or replaces the helper of a managed device through its
-// terminal bridge; the device's agent acts only on the consent sent here.
-func (s *productionHelperService) ensureDevice(ctx context.Context, sessionID, action, consentToken string, transport base.Transport) (helperOperationDTO, error) {
+// ensureDevice reads the helper of a managed device through its terminal
+// bridge.
+func (s *productionHelperService) ensureDevice(ctx context.Context, sessionID, action string, transport base.Transport) (helperOperationDTO, error) {
 	provider, ok := transport.(interface {
 		Provider() *supervisor.RemoteProvider
 	})
 	if !ok || provider.Provider() == nil {
 		return helperOperationDTO{}, session.ErrUnsupported
 	}
-	var replaced supervisor.ReplaceResult
-	switch action {
-	case "status":
-	case "replace_legacy":
-		var err error
-		replaced, err = provider.Provider().ReplaceLegacyHelper(ctx, consentToken)
-		if err != nil {
-			if result, ok := legacyHelperDTO(sessionID, action, err); ok {
-				return result, nil
-			}
-			s.replaceFailed(ctx, sessionID, err)
-			return helperOperationDTO{}, err
-		}
-		s.replacedLegacy(ctx, sessionID)
-	default:
+	if action != "status" {
 		return helperOperationDTO{}, session.ErrUnsupported
 	}
 	metadata, known, err := provider.Provider().HelperStatus(ctx)
 	if err != nil {
-		if result, ok := legacyHelperDTO(sessionID, action, err); ok {
-			return result, nil
-		}
 		return helperOperationDTO{}, err
 	}
-	result := deviceHelperDTO(sessionID, action, metadata, known)
-	if action == "replace_legacy" {
-		result.Update = replacedUpdateDTO(consentToken, replaced)
-	}
-	return result, nil
+	return deviceHelperDTO(sessionID, action, metadata, known), nil
 }
 
 // deviceHelperDTO reports a managed device's helper. The device agent is the
@@ -439,17 +366,7 @@ func appHelperVersion(release, commit string) helperVersionDTO {
 	return local
 }
 
-// replacedUpdateDTO describes a replacement the device bridge completed.
-func replacedUpdateDTO(consentToken string, replaced supervisor.ReplaceResult) *helperUpdateDTO {
-	update := &helperUpdateDTO{Status: "replaced", ReplacedLegacy: true, Stopped: replaced.Stopped, Forced: replaced.Forced}
-	if consent, ok := supervisor.ParseHelperConsent(consentToken); ok {
-		update.EndedSessions = consent.Activity.Total()
-		update.EndedCount = sshdaemon.EndedCountOf(consent)
-	}
-	return update
-}
-
-func (s *productionHelperService) ensure(ctx context.Context, sessionID, action, consentToken string) (helperOperationDTO, error) {
+func (s *productionHelperService) ensure(ctx context.Context, sessionID, action string) (helperOperationDTO, error) {
 	connected, err := s.sessions.SessionFor(ctx, sessionID)
 	if err != nil {
 		return helperOperationDTO{}, err
@@ -463,7 +380,7 @@ func (s *productionHelperService) ensure(ctx context.Context, sessionID, action,
 		return helperOperationDTO{}, err
 	}
 	if asset.Kind == session.KindDevice {
-		return s.ensureDevice(ctx, sessionID, action, consentToken, transport)
+		return s.ensureDevice(ctx, sessionID, action, transport)
 	}
 	client, ok := transport.(*transportssh.Client)
 	if !ok {
@@ -477,19 +394,9 @@ func (s *productionHelperService) ensure(ctx context.Context, sessionID, action,
 		resolver.DisableAutoInstall = true
 	}
 	options := sshdaemon.EnsureOptions{InterruptActive: action == "update_interrupt"}
-	if action == "replace_legacy" {
-		options.ReplaceLegacy = consentToken
-	}
 	daemon, err := resolver.EnsureDaemonWithOptions(ctx, client, options)
 	if daemon == nil {
-		if result, ok := legacyHelperDTO(sessionID, action, err); ok {
-			return result, nil
-		}
-		s.replaceFailed(ctx, sessionID, err)
 		return helperOperationDTO{}, err
-	}
-	if daemon.Update.ReplacedLegacy {
-		s.replacedLegacy(ctx, sessionID)
 	}
 	return helperDTOFromDaemon(sessionID, action, daemon), err
 }

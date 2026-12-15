@@ -4,6 +4,7 @@ package sshconfig
 import (
 	"bufio"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -18,6 +19,9 @@ type Limits struct {
 	MaxFiles        int
 	MaxHosts        int
 	MaxKeys         int
+	// GenerateJumpHosts makes a ProxyJump hop that names no Host alias a host of its own (see addLiteralJumpHosts).
+	// The import sets it; other consumers keep one host per Host alias.
+	GenerateJumpHosts bool
 	// RootDir confines the root config file and every file reached through
 	// Include directives (after glob expansion and symlink resolution) to its
 	// directory tree. Empty disables the confinement (desktop behavior).
@@ -41,12 +45,15 @@ type Host struct {
 	IdentityFiles []string
 	ProxyJump     string
 	Source        string
-	// Group, AuthMethod and Warnings are only set by the parsers of other clients' session files: the session's
-	// folder path, "password" when the session authenticates with a password that is never imported, and notes
-	// about settings the import drops.
+	// Group and AuthMethod are only set by the parsers of other clients' session files and of pasted text: the
+	// session's folder path, and "password" or "key" when the host authenticates with a password or key file that is
+	// never imported. Warnings are notes about settings the import drops.
 	Group      string
 	AuthMethod string
 	Warnings   []string
+	// GeneratedJump marks a host made from a ProxyJump hop that names no Host alias. The preview drops it when an
+	// existing asset already has that name, because the jump then resolves to that asset.
+	GeneratedJump bool
 }
 
 type Diagnostic struct {
@@ -69,6 +76,15 @@ type fileParser struct {
 	files    int
 	blocks   []*block
 	boundary string
+	// literal, general and reportedTokens are set by resolveHosts for resolveAlias: the blocks naming each alias, the
+	// global and wildcard blocks, and the HostName tokens already reported.
+	literal        map[string][]int
+	general        []int
+	reportedTokens map[string]bool
+	// textOnly parses pasted text: no file is opened for Include, and IdentityFile paths stay as written.
+	textOnly bool
+	// rootDir is the directory of the root config file; relative Include paths resolve against it first.
+	rootDir string
 }
 
 type directive struct {
@@ -113,10 +129,41 @@ func Parse(path string, limits Limits) (*Result, error) {
 		}
 		abs = resolved
 	}
+	p.rootDir = filepath.Dir(abs)
 	if err := p.parseFile(abs, 0); err != nil {
 		return nil, err
 	}
 	p.resolveHosts()
+	p.addLiteralJumpHosts()
+	return &p.result, nil
+}
+
+// TextSource is the Source of hosts and diagnostics parsed from pasted config text.
+const TextSource = "pasted"
+
+// ParseText parses OpenSSH config text that was pasted or uploaded instead of read from a path on this machine. It
+// opens no file: every Include is reported and skipped, and IdentityFile paths, which belong to the machine the text
+// came from, are dropped with a warning on each host that names one.
+func ParseText(text string, limits Limits) (*Result, error) {
+	limits = withDefaultLimits(limits)
+	if int64(len(text)) > limits.MaxFileBytes {
+		return nil, fmt.Errorf("sshconfig: pasted config exceeds size limit %d", limits.MaxFileBytes)
+	}
+	p := &fileParser{limits: limits, visited: map[string]bool{}, active: map[string]bool{}, textOnly: true}
+	if err := p.parseReader(strings.NewReader(text), TextSource, 0); err != nil {
+		return nil, err
+	}
+	p.resolveHosts()
+	p.addLiteralJumpHosts()
+	for i := range p.result.Hosts {
+		host := &p.result.Hosts[i]
+		if len(host.IdentityFiles) == 0 {
+			continue
+		}
+		host.Warnings = append(host.Warnings, fmt.Sprintf("IdentityFile %s 未读取：粘贴的配置不读取密钥文件，导入后该主机使用密钥认证但未绑定凭据，请为它绑定密钥", sanitizeValue(strings.Join(host.IdentityFiles, "、"))))
+		host.IdentityFiles = nil
+		host.AuthMethod = "key"
+	}
 	return &p.result, nil
 }
 
@@ -200,7 +247,10 @@ func (p *fileParser) parseFile(path string, depth int) error {
 		return err
 	}
 	defer f.Close()
+	return p.parseReader(f, path, depth)
+}
 
+func (p *fileParser) parseReader(f io.Reader, path string, depth int) error {
 	var cur *block
 	var global *block
 	inMatch := false
@@ -235,13 +285,17 @@ func (p *fileParser) parseFile(path string, depth int) error {
 			p.diagnose("match-skipped", path, lineNo, "Match 块不受支持，已跳过其中的设置")
 			continue
 		case "include":
+			if p.textOnly {
+				p.diagnose("include-not-read", path, lineNo, "粘贴的配置不读取 Include 文件，%s 中的主机未导入；请把这些文件的内容一并粘贴", val)
+				continue
+			}
 			if cur != nil || inMatch {
 				p.diagnose("include-ignored", path, lineNo, "Host 或 Match 块内的 Include 已忽略")
 				continue
 			}
 			// Directives after the included files belong to a new global section, so file order is kept.
 			global = nil
-			for _, match := range resolveIncludes(filepath.Dir(path), val) {
+			for _, match := range p.includeMatches(filepath.Dir(path), val) {
 				if p.boundary != "" {
 					resolved, err := filepath.EvalSymlinks(match)
 					if err != nil || !pathWithinDir(p.boundary, resolved) {
@@ -261,7 +315,7 @@ func (p *fileParser) parseFile(path string, depth int) error {
 		}
 		lower := strings.ToLower(key)
 		switch lower {
-		case "hostname", "user", "identityfile", "proxyjump":
+		case "hostname", "user", "identityfile", "proxyjump", "proxycommand":
 		case "port":
 			if port, err := strconv.Atoi(val); err != nil || port < 1 || port > 65535 {
 				p.diagnose("invalid-port", path, lineNo, "端口 %q 无效，已忽略", val)
@@ -334,7 +388,7 @@ func (p *fileParser) resolveHosts() {
 		}
 	}
 
-	reportedTokens := map[string]bool{}
+	p.literal, p.general, p.reportedTokens = literal, general, map[string]bool{}
 	for _, entry := range aliases {
 		if len(p.result.Hosts) >= p.limits.MaxHosts {
 			if !p.result.Truncated {
@@ -343,76 +397,205 @@ func (p *fileParser) resolveHosts() {
 			}
 			return
 		}
-		host := Host{Alias: entry.alias, Source: entry.source}
-		var hostname, username, proxyJump string
-		var hostnameDirective directive
-		var hostnameSource string
-		apply := func(b *block) {
-			for _, d := range b.directives {
-				switch d.key {
-				case "hostname":
-					if hostname == "" {
-						hostname = d.val
-						hostnameDirective = d
-						hostnameSource = b.source
-					}
-				case "port":
-					if host.Port == 0 {
-						host.Port, _ = strconv.Atoi(d.val)
-					}
-				case "user":
-					if username == "" {
-						username = d.val
-					}
-				case "identityfile":
-					if ident := expandPath(d.val); !containsString(host.IdentityFiles, ident) {
-						host.IdentityFiles = append(host.IdentityFiles, ident)
-					}
-				case "proxyjump":
-					if proxyJump == "" {
-						proxyJump = d.val
-					}
+		p.result.Hosts = append(p.result.Hosts, p.resolveAlias(entry.alias, entry.source))
+	}
+}
+
+// resolveAlias applies every block that matches alias in file order, the first value winning.
+func (p *fileParser) resolveAlias(alias, source string) Host {
+	host := Host{Alias: alias, Source: source}
+	var hostname, username, proxyJump, proxyCommand string
+	var hostnameDirective directive
+	var hostnameSource string
+	apply := func(b *block) {
+		for _, d := range b.directives {
+			switch d.key {
+			case "hostname":
+				if hostname == "" {
+					hostname = d.val
+					hostnameDirective = d
+					hostnameSource = b.source
+				}
+			case "port":
+				if host.Port == 0 {
+					host.Port, _ = strconv.Atoi(d.val)
+				}
+			case "user":
+				if username == "" {
+					username = d.val
+				}
+			case "identityfile":
+				ident := d.val
+				if !p.textOnly {
+					ident = expandPath(ident)
+				}
+				if !containsString(host.IdentityFiles, ident) {
+					host.IdentityFiles = append(host.IdentityFiles, ident)
+				}
+			case "proxyjump":
+				// OpenSSH keeps whichever of ProxyJump and ProxyCommand comes first.
+				if proxyJump == "" && proxyCommand == "" {
+					proxyJump = d.val
+				}
+			case "proxycommand":
+				if proxyJump == "" && proxyCommand == "" {
+					proxyCommand = d.val
 				}
 			}
 		}
-		// literal[entry.alias] (blocks naming the alias) and general (global and wildcard blocks) are both ascending
-		// block indexes; merge them to keep file order.
-		lits := literal[entry.alias]
-		i, j := 0, 0
-		for i < len(lits) || j < len(general) {
-			if j >= len(general) || i < len(lits) && lits[i] < general[j] {
-				apply(p.blocks[lits[i]])
-				i++
+	}
+	// literal[alias] (blocks naming the alias) and general (global and wildcard blocks) are both ascending block
+	// indexes; merge them to keep file order.
+	lits := p.literal[alias]
+	i, j := 0, 0
+	for i < len(lits) || j < len(p.general) {
+		if j >= len(p.general) || i < len(lits) && lits[i] < p.general[j] {
+			apply(p.blocks[lits[i]])
+			i++
+			continue
+		}
+		if b := p.blocks[p.general[j]]; b.global || hostPatternsMatch(b.patterns, alias) {
+			apply(b)
+		}
+		j++
+	}
+	if hostname != "" {
+		expanded, unsupported := expandHostnameTokens(hostname, alias)
+		hostname = expanded
+		for _, token := range unsupported {
+			where := fmt.Sprintf("%s:%d", hostnameSource, hostnameDirective.line)
+			if p.reportedTokens[where+token] {
 				continue
 			}
-			if b := p.blocks[general[j]]; b.global || hostPatternsMatch(b.patterns, entry.alias) {
-				apply(b)
-			}
-			j++
+			p.reportedTokens[where+token] = true
+			p.diagnose("hostname-token-unsupported", hostnameSource, hostnameDirective.line, "HostName 中的 %s 暂不支持展开，已按原样保留", token)
 		}
-		if hostname != "" {
-			expanded, unsupported := expandHostnameTokens(hostname, entry.alias)
-			hostname = expanded
-			for _, token := range unsupported {
-				where := fmt.Sprintf("%s:%d", hostnameSource, hostnameDirective.line)
-				if reportedTokens[where+token] {
+	}
+	host.Hostname = sanitizeValue(hostname)
+	host.Username = sanitizeValue(username)
+	host.ProxyJump = sanitizeValue(proxyJump)
+	if host.Hostname == "" {
+		host.Hostname = alias
+	}
+	if host.Port == 0 {
+		host.Port = 22
+	}
+	if command := sanitizeValue(proxyCommand); command != "" && !strings.EqualFold(command, "none") {
+		host.Warnings = append(host.Warnings, fmt.Sprintf("ProxyCommand %q 不会导入，该主机将直接连接；如需经跳板连接，请在导入后为它设置跳板机", command))
+	}
+	return host
+}
+
+// addLiteralJumpHosts reports a ProxyJump hop that names a Host alias but overrides its user or port, because an
+// asset jump link uses the alias's own settings. With Limits.GenerateJumpHosts it also turns a hop that names no
+// alias ("ProxyJump admin@10.0.0.1:2222") into a host of its own, so the hosts behind it import with their jump
+// instead of being blocked. Wildcard blocks apply to it as they do when OpenSSH connects to the hop; user and port
+// written in the hop win.
+func (p *fileParser) addLiteralJumpHosts() {
+	byAlias := map[string]int{}
+	for i, host := range p.result.Hosts {
+		if _, ok := byAlias[strings.ToLower(host.Alias)]; !ok {
+			byAlias[strings.ToLower(host.Alias)] = i
+		}
+	}
+	count := len(p.result.Hosts)
+	for i := 0; i < count; i++ {
+		for _, hop := range parseJumpHops(p.result.Hosts[i].ProxyJump) {
+			if hop.host == "" || strings.EqualFold(hop.host, p.result.Hosts[i].Alias) {
+				continue
+			}
+			idx, known := byAlias[strings.ToLower(hop.host)]
+			if !known {
+				if !p.limits.GenerateJumpHosts {
 					continue
 				}
-				reportedTokens[where+token] = true
-				p.diagnose("hostname-token-unsupported", hostnameSource, hostnameDirective.line, "HostName 中的 %s 暂不支持展开，已按原样保留", token)
+				if len(p.result.Hosts) >= p.limits.MaxHosts {
+					if !p.result.Truncated {
+						p.result.Truncated = true
+						p.diagnose("limit-truncated", p.result.Hosts[i].Source, 0, "主机数量超过上限 %d", p.limits.MaxHosts)
+					}
+					return
+				}
+				jump := p.resolveAlias(hop.host, p.result.Hosts[i].Source)
+				// The hop's own jump settings are not followed: OpenSSH would, but a generated host stays one link.
+				if jump.ProxyJump != "" && !strings.EqualFold(jump.ProxyJump, "none") {
+					jump.Warnings = append(jump.Warnings, fmt.Sprintf("通配 Host 为它设置的 ProxyJump %s 未导入；如需要，请在导入后为它设置跳板机", jump.ProxyJump))
+				}
+				jump.ProxyJump = ""
+				jump.GeneratedJump = true
+				if hop.user != "" {
+					jump.Username = hop.user
+				}
+				if hop.port != 0 {
+					jump.Port = hop.port
+				}
+				jump.Warnings = append(jump.Warnings, fmt.Sprintf("由主机 %q 的 ProxyJump %s 自动生成的跳板机", p.result.Hosts[i].Alias, hop.raw))
+				byAlias[strings.ToLower(hop.host)] = len(p.result.Hosts)
+				p.result.Hosts = append(p.result.Hosts, jump)
+				continue
+			}
+			target := p.result.Hosts[idx]
+			if hop.user != "" && hop.user != target.Username || hop.port != 0 && hop.port != target.Port {
+				warning := fmt.Sprintf("ProxyJump %s 指定的用户或端口与主机 %q 的设置（%s）不同；导入后跳板按 %q 自身的设置连接", hop.raw, target.Alias, endpointLabel(target), target.Alias)
+				if !containsString(p.result.Hosts[i].Warnings, warning) {
+					p.result.Hosts[i].Warnings = append(p.result.Hosts[i].Warnings, warning)
+				}
 			}
 		}
-		host.Hostname = sanitizeValue(hostname)
-		host.Username = sanitizeValue(username)
-		host.ProxyJump = sanitizeValue(proxyJump)
-		if host.Hostname == "" {
-			host.Hostname = entry.alias
-		}
-		if host.Port == 0 {
-			host.Port = 22
-		}
-		p.result.Hosts = append(p.result.Hosts, host)
 	}
+}
+
+func endpointLabel(host Host) string {
+	label := fmt.Sprintf("%s:%d", host.Hostname, host.Port)
+	if host.Username != "" {
+		label = host.Username + "@" + label
+	}
+	return label
+}
+
+type jumpHop struct {
+	raw  string
+	user string
+	host string
+	port int
+}
+
+// parseJumpHops splits a ProxyJump value into its [user@]host[:port] hops; ssh:// URIs are accepted.
+func parseJumpHops(raw string) []jumpHop {
+	raw = strings.TrimSpace(raw)
+	if raw == "" || strings.EqualFold(raw, "none") {
+		return nil
+	}
+	var hops []jumpHop
+	for _, field := range strings.Split(raw, ",") {
+		field = strings.TrimSpace(field)
+		if field == "" {
+			continue
+		}
+		hop := jumpHop{raw: field}
+		rest := field
+		if at := strings.LastIndex(rest, "@"); at >= 0 {
+			hop.user = strings.TrimPrefix(rest[:at], "ssh://")
+			rest = rest[at+1:]
+		}
+		rest = strings.TrimPrefix(rest, "ssh://")
+		port := ""
+		if strings.HasPrefix(rest, "[") {
+			if end := strings.Index(rest, "]"); end > 0 {
+				hop.host = rest[1:end]
+				port = strings.TrimPrefix(rest[end+1:], ":")
+			}
+		} else if colon := strings.LastIndex(rest, ":"); colon > 0 && strings.Count(rest, ":") == 1 {
+			hop.host, port = rest[:colon], rest[colon+1:]
+		} else {
+			hop.host = rest
+		}
+		if value, err := strconv.Atoi(strings.TrimSuffix(port, "/")); err == nil && value >= 1 && value <= 65535 {
+			hop.port = value
+		}
+		hops = append(hops, hop)
+	}
+	return hops
 }
 
 // hostPatternsMatch reports whether a Host line matches alias: some pattern matches and no negated pattern does.
@@ -502,7 +685,7 @@ func (p *fileParser) diagnose(code, source string, line int, format string, args
 }
 
 func splitDirective(line string) (string, string, bool) {
-	line = strings.TrimSpace(line)
+	line = strings.TrimSpace(stripTrailingComment(line))
 	if line == "" {
 		return "", "", false
 	}
@@ -526,6 +709,26 @@ func splitDirective(line string) (string, string, bool) {
 	return key, val, true
 }
 
+// stripTrailingComment drops a comment that follows a directive on the same line, which OpenSSH allows: a # that
+// starts a word outside quotes.
+func stripTrailingComment(line string) string {
+	var quote byte
+	for i := 0; i < len(line); i++ {
+		c := line[i]
+		switch {
+		case quote != 0:
+			if c == quote {
+				quote = 0
+			}
+		case c == '"' || c == '\'':
+			quote = c
+		case c == '#' && (i == 0 || line[i-1] == ' ' || line[i-1] == '\t'):
+			return line[:i]
+		}
+	}
+	return line
+}
+
 func trimQuotes(s string) string {
 	if len(s) >= 2 {
 		if s[0] == '"' && s[len(s)-1] == '"' {
@@ -536,6 +739,24 @@ func trimQuotes(s string) string {
 		}
 	}
 	return s
+}
+
+// includeMatches resolves an Include value. OpenSSH looks for relative paths in ~/.ssh, the directory of the root
+// config, rather than next to the including file; the including file's directory stays as a fallback for a pattern
+// that matches nothing there.
+func (p *fileParser) includeMatches(includingDir, raw string) []string {
+	if p.rootDir == "" || p.rootDir == includingDir {
+		return resolveIncludes(includingDir, raw)
+	}
+	var out []string
+	for _, field := range strings.Fields(raw) {
+		matches := resolveIncludes(p.rootDir, field)
+		if len(matches) == 0 {
+			matches = resolveIncludes(includingDir, field)
+		}
+		out = append(out, matches...)
+	}
+	return out
 }
 
 func resolveIncludes(baseDir, raw string) []string {

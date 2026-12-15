@@ -280,6 +280,12 @@ func (p *RemoteProxy) AdminSetUserState(ctx context.Context, userID, state strin
 	return RemoteOK{OK: err == nil}, err
 }
 
+func (p *RemoteProxy) AdminDeleteUser(ctx context.Context, userID string) (*RemoteAccountDeleteResult, error) {
+	return remoteGet(ctx, p, func(ctx context.Context, client *remoteClient) (*RemoteAccountDeleteResult, error) {
+		return client.AdminDeleteUser(ctx, userID)
+	})
+}
+
 // ChangeMyPassword is the proactive password change: unwrap the DEK with the old password and re-wrap it with the new password and a new recovery key
 // (ciphertext untouched, same semantics as WEB changePassword); on success the locally saved link password is updated too.
 func (p *RemoteProxy) ChangeMyPassword(ctx context.Context, oldPassword, newPassword string) (*RemotePasswordChangeResult, error) {

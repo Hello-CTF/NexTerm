@@ -30,7 +30,7 @@ func TestKnownHostMigrationReadDatabase(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	rows, err := database.KnownHostListForMigration(ctx)
+	rows, err := database.KnownHostListAllOwners(ctx)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -6,9 +6,7 @@
 // Data sources switch by TRANSPORT: WEB talks to previewApi directly (server-hosted tab with the same id); desktop goes through the
 // remote relay - create via preview_share_create (remote shell + link + output relay), the list filters remoteSharingApi.previewLinks by the
 // current tab's active relay shell id, and revoke likewise goes remote.
-// Desktop relay links support control only when the account's server relays it back (preview_share_active / the create result
-// report canWrite); against an older server the checkbox is disabled with a hint and links stay read-only. On mobile the relay
-// runs only while the app is in the foreground, which a hint states.
+// On mobile the desktop relay runs only while the app is in the foreground, which a hint states.
 // A durable device terminal is linked in "device" mode when the server supports it: the server holds the terminal itself,
 // so the link outlives this desktop; its links carry the tab id as session id. The menu says so instead of the
 // foreground hint only once the tab has a device link; before that, a create may still fall back to the relay, so
@@ -131,8 +129,6 @@ export function PreviewShareMenu({ tabId, sessionName, openRequest, onActiveChan
   const [open, setOpen] = useState(false);
   const [ttlMs, setTtlMs] = useState(PREVIEW_TTL_OPTIONS[1].ms);
   const [allowWrite, setAllowWrite] = useState(false);
-  // Desktop: whether the account's server relays control; unknown counts as capable until a create or the active query says otherwise.
-  const [relayCanWrite, setRelayCanWrite] = useState(true);
   // Desktop: how the tab's links are served, from the active query or the last create.
   const [mode, setMode] = useState<PreviewShareMode>("relay");
   // Desktop: the tab is a device terminal with no relay active, so a new link may or may not outlive this desktop.
@@ -171,7 +167,6 @@ export function PreviewShareMenu({ tabId, sessionName, openRequest, onActiveChan
         // Desktop: links hang off remote shells; query the current tab's active relay shell id first, then filter.
         const active = await remotePreviewApi.active(tabId);
         if (epoch !== epochRef.current || unmountedRef.current) return;
-        setRelayCanWrite(active.canWrite !== false);
         setMode(active.mode === "device" ? "device" : "relay");
         setDeviceCapable(active.sessionId === tabId);
         if (!active.sessionId) {
@@ -274,9 +269,8 @@ export function PreviewShareMenu({ tabId, sessionName, openRequest, onActiveChan
         if (epoch !== epochRef.current || unmountedRef.current) return;
         setCreatedUrl(previewPublicUrl(link.token));
       } else {
-        const created = await remotePreviewApi.create(tabId, ttlMs, allowWrite && relayCanWrite);
+        const created = await remotePreviewApi.create(tabId, ttlMs, allowWrite);
         if (epoch !== epochRef.current || unmountedRef.current) return;
-        setRelayCanWrite(created.canWrite !== false);
         setMode(created.mode === "device" ? "device" : "relay");
         setCreatedUrl(created.url);
       }
@@ -288,7 +282,7 @@ export function PreviewShareMenu({ tabId, sessionName, openRequest, onActiveChan
     } finally {
       if (epoch === epochRef.current && !unmountedRef.current) setCreating(false);
     }
-  }, [creating, tabId, ttlMs, allowWrite, relayCanWrite, refresh]);
+  }, [creating, tabId, ttlMs, allowWrite, refresh]);
 
   const revoke = useCallback(
     async (id: string) => {
@@ -323,9 +317,8 @@ export function PreviewShareMenu({ tabId, sessionName, openRequest, onActiveChan
   const intro = t("为「{value}」创建预览链接：获得链接的人无需登录即可查看当前屏幕和后续输出。默认只读，观看者不能输入。", { value: NAME_SLOT });
   const [introBefore, introAfter] = intro.split(NAME_SLOT);
   const displayName = sessionName || t("当前终端");
-  const writeUnsupported = !WEB && !relayCanWrite;
   const deviceMode = !WEB && mode === "device";
-  const deviceWritable = deviceMode && ((allowWrite && !writeUnsupported) || links.some((link) => previewPermission(link) === "read_write"));
+  const deviceWritable = deviceMode && (allowWrite || links.some((link) => previewPermission(link) === "read_write"));
 
   return (
     <div ref={rootRef} className="relative inline-block">
@@ -387,13 +380,11 @@ export function PreviewShareMenu({ tabId, sessionName, openRequest, onActiveChan
             <label className="flex min-w-0 items-center gap-1.5 text-xs text-neutral-300">
               <input
                 type="checkbox"
-                checked={allowWrite && !writeUnsupported}
-                disabled={writeUnsupported}
+                checked={allowWrite}
                 onChange={(event) => setAllowWrite(event.target.checked)}
               />
               {t("允许控制")}
             </label>
-            {writeUnsupported && <span className="min-w-0 text-xs text-neutral-500">{t("所连接的服务器版本过旧，暂不支持远程控制")}</span>}
           </div>
           {deviceMode && <p className="mt-2 min-w-0 text-xs text-neutral-500">{t("该终端由设备托管：关闭桌面后链接仍可使用")}</p>}
           {deviceWritable && <p className="mt-1 min-w-0 text-xs text-neutral-500">{t("无人在场时访客可直接输入")}</p>}

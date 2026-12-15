@@ -345,14 +345,7 @@ func (p *RemoteProvider) UpdateWaiting() bool {
 	return p != nil && p.updateWaiting
 }
 
-// ReplaceLegacyHelper asks the helper's host to end the older helper the
-// consent token names; see Client.ReplaceLegacyHelper.
-func (p *RemoteProvider) ReplaceLegacyHelper(ctx context.Context, token string) (ReplaceResult, error) {
-	return p.client.ReplaceLegacyHelper(ctx, token)
-}
-
-// HelperStatus reads the serving helper's runtime metadata; an older helper
-// that owns the state directory is reported as a *LegacyHelperError.
+// HelperStatus reads the serving helper's runtime metadata.
 func (p *RemoteProvider) HelperStatus(ctx context.Context) (RuntimeMetadata, bool, error) {
 	return p.client.RuntimeMetadata(ctx)
 }

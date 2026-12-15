@@ -24,6 +24,7 @@ const mocks = vi.hoisted(() => {
     adminUsers: vi.fn(),
     adminCreateUser: vi.fn(),
     adminSetUserState: vi.fn(),
+    adminDeleteUser: vi.fn(),
     changePassword: vi.fn(),
     ask: vi.fn(),
     toast: vi.fn(),
@@ -49,6 +50,7 @@ vi.mock("../ipc/remoteApi", async (importOriginal) => {
       adminUsers: mocks.adminUsers,
       adminCreateUser: mocks.adminCreateUser,
       adminSetUserState: mocks.adminSetUserState,
+      adminDeleteUser: mocks.adminDeleteUser,
       changePassword: mocks.changePassword,
     },
   };
@@ -140,6 +142,21 @@ function rowOf(container: ParentNode, username: string): HTMLElement {
   return row;
 }
 
+// Opens the row's action menu and returns its item labels; rows without a menu return [].
+function menuLabels(container: ParentNode, username: string): string[] {
+  const trigger = rowOf(container, username).querySelector<HTMLButtonElement>('button[aria-haspopup="menu"]');
+  if (!trigger) return [];
+  act(() => trigger.click());
+  return [...document.querySelectorAll('[role="menuitem"] .nx-menu-label')].map((label) => label.textContent?.trim() ?? "");
+}
+
+function chooseAction(container: ParentNode, username: string, label: string): void {
+  menuLabels(container, username);
+  const item = [...document.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')].find((el) => el.querySelector(".nx-menu-label")?.textContent?.trim() === label);
+  if (!item) throw new Error(`menu item ${label} not found for ${username}`);
+  act(() => item.click());
+}
+
 beforeEach(() => {
   vi.clearAllMocks();
   document.body.replaceChildren();
@@ -148,6 +165,7 @@ beforeEach(() => {
   mocks.deviceRevoke.mockResolvedValue({ ok: true });
   mocks.adminCreateUser.mockResolvedValue({ user: ALICE });
   mocks.adminSetUserState.mockResolvedValue({ ok: true });
+  mocks.adminDeleteUser.mockResolvedValue({ ok: true, warnings: [] });
   mocks.ask.mockResolvedValue(true);
 });
 
@@ -357,8 +375,7 @@ describe("desktop account card superadmin", () => {
     await flushUntil(() => (mounted!.container.textContent ?? "").includes("alice"));
     const confirmation = deferred<boolean>();
     mocks.ask.mockImplementationOnce(() => confirmation.promise);
-    const disable = [...rowOf(mounted!.container, "alice").querySelectorAll("button")].find((button) => button.textContent?.trim() === "禁用")!;
-    act(() => { disable.dispatchEvent(new MouseEvent("click", { bubbles: true })); });
+    chooseAction(mounted!.container, "alice", "禁用");
     await flushUntil(() => mocks.ask.mock.calls.length === 1);
 
     const nextAdmin = { ...ADMIN, id: "u-admin-b", username: "second-admin" };
@@ -394,8 +411,7 @@ describe("desktop account card superadmin", () => {
     expect(text).toContain("（我）");
     expect(text).toContain("开放注册与两步验证策略在服务端 Web 界面的「服务端账号」中管理");
     expect(mounted!.container.querySelector('input[type="checkbox"]')).toBeNull();
-    const labels = [...rowOf(mounted!.container, "alice").querySelectorAll("button")].map((b) => b.textContent?.trim());
-    expect(labels).toEqual(["禁用", "重置"]);
+    expect(menuLabels(mounted!.container, "alice")).toEqual(["禁用", "重置", "删除"]);
     expect(rowOf(mounted!.container, "root").querySelectorAll("button")).toHaveLength(0);
   });
 
@@ -421,10 +437,7 @@ describe("desktop account card superadmin", () => {
     mountCards("account");
     await flushUntil(() => (mounted!.container.textContent ?? "").includes("alice"));
 
-    const btn = [...rowOf(mounted!.container, "alice").querySelectorAll("button")].find((b) => b.textContent?.trim() === "禁用")!;
-    act(() => {
-      btn.dispatchEvent(new MouseEvent("click", { bubbles: true }));
-    });
+    chooseAction(mounted!.container, "alice", "禁用");
     await flushUntil(() => mocks.adminSetUserState.mock.calls.length === 1);
     expect(mocks.adminSetUserState).toHaveBeenCalledWith("u-alice", "disabled");
     await flushUntil(() => mocks.adminUsers.mock.calls.length >= 2);
@@ -435,15 +448,25 @@ describe("desktop account card superadmin", () => {
     mountCards("account");
     await flushUntil(() => (mounted!.container.textContent ?? "").includes("alice"));
 
-    const btn = [...rowOf(mounted!.container, "alice").querySelectorAll("button")].find((b) => b.textContent?.trim() === "重置")!;
-    act(() => {
-      btn.dispatchEvent(new MouseEvent("click", { bubbles: true }));
-    });
+    chooseAction(mounted!.container, "alice", "重置");
     await flushUntil(() => mocks.adminSetUserState.mock.calls.length === 1);
     const question = String(mocks.ask.mock.calls[0]?.[0]);
     expect(question).toContain("数据密钥");
     expect(question).toContain("两步验证绑定");
     expect(mocks.adminSetUserState).toHaveBeenCalledWith("u-alice", "reset_required");
+  });
+
+  it("deletes a user through the proxy and drops its row", async () => {
+    seedAdmin();
+    mountCards("account");
+    await flushUntil(() => (mounted!.container.textContent ?? "").includes("alice"));
+
+    mocks.adminUsers.mockResolvedValue({ users: [ADMIN] });
+    chooseAction(mounted!.container, "alice", "删除");
+    await flushUntil(() => mocks.adminDeleteUser.mock.calls.length === 1);
+    expect(mocks.adminDeleteUser).toHaveBeenCalledWith("u-alice");
+    expect(String(mocks.ask.mock.calls[0]?.[0])).toContain("无法恢复");
+    await flushUntil(() => !(mounted!.container.textContent ?? "").includes("alice"));
   });
 });
 

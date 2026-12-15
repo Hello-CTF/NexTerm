@@ -442,7 +442,7 @@ func TestP2PRevokeBeforeOwnerKick(t *testing.T) {
 			return f.accounts.AdminResetUser(context.Background(), owner.ID)
 		}},
 		{"deleted", func(f *p2pFixture, owner *account.User) error {
-			_, err := f.accounts.BeginDeleteUser(context.Background(), owner.ID)
+			_, err := f.accounts.BeginDeleteUser(context.Background(), owner.ID, "")
 			return err
 		}},
 	} {

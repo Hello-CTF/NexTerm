@@ -13,7 +13,7 @@ var secureCRTLine = regexp.MustCompile(`^([A-Za-z]):"([^"]*)"=(.*)$`)
 func PreviewSecureCRT(dir string, existing []ExistingAsset, existingKeys []ExistingKey, limits Limits) (*ImportPreview, error) {
 	c := newClientCollector("SecureCRT", limits)
 	if err := walkClientSessions(dir, ".ini", c, func(file, group, name string, data []byte) {
-		addSecureCRTSession(c, decodeClientText(data), file, group, name)
+		addSecureCRTSession(c, c.decode(data, file), file, group, name)
 	}); err != nil {
 		return nil, err
 	}

@@ -39,7 +39,7 @@ type RemoteFleetAgent struct {
 	StateDigest      string                  `json:"state_digest,omitempty"`
 	HelperInstanceID string                  `json:"helper_instance_id,omitempty"`
 	// P2PKey is the device's direct-connection key; state "pending" means the owner must confirm PendingKey
-	// before the device accepts direct connections. Servers that predate direct connections omit it.
+	// before the device accepts direct connections. Absent while the device has registered no key.
 	P2PKey *RemoteFleetP2PKey `json:"p2p_key,omitempty"`
 }
 
@@ -136,7 +136,7 @@ type RemotePreviewLink struct {
 	RevokedAt      int64  `json:"revoked_at,omitempty"`
 	LastAccessedAt int64  `json:"last_accessed_at,omitempty"`
 	// DeviceID is set on a link whose terminal the server holds itself from the account's device (a durable device
-	// terminal); its session_id is then the durable session ID. Older servers omit it.
+	// terminal); its session_id is then the durable session ID. Absent on relay links.
 	DeviceID string `json:"device_id,omitempty"`
 }
 
@@ -157,8 +157,6 @@ type RemoteSession struct {
 	SessionID string `json:"session_id"`
 	Cols      uint32 `json:"cols"`
 	Rows      uint32 `json:"rows"`
-	// Input reports that the server relays viewer control to a feed dialed with input; older servers omit it.
-	Input bool `json:"input,omitempty"`
 }
 
 type RemoteAccountDevice struct {
@@ -185,6 +183,8 @@ type RemoteAccountUser struct {
 	CreatedAt          int64  `json:"created_at"`
 	UpdatedAt          int64  `json:"updated_at"`
 	LastLoginAt        int64  `json:"last_login_at"`
+	// Deleting marks an account whose server-side deletion has not finished.
+	Deleting bool `json:"deleting,omitempty"`
 }
 
 type RemoteAccountUsers struct {
@@ -332,12 +332,8 @@ func (c *remoteClient) RemoteSessionDelete(ctx context.Context, id string) error
 	return c.api(ctx, http.MethodDelete, "/share/remote-sessions/"+url.PathEscape(id), nil, nil)
 }
 
-// CreatePreviewLink sends write only when set, so read-only creates keep the request older servers accept.
 func (c *remoteClient) CreatePreviewLink(ctx context.Context, sessionID string, ttlMS int64, write bool) (*RemotePreviewLinkCreate, error) {
-	payload := map[string]any{"session_id": sessionID, "ttl_ms": ttlMS}
-	if write {
-		payload["write"] = true
-	}
+	payload := map[string]any{"session_id": sessionID, "ttl_ms": ttlMS, "write": write}
 	var view RemotePreviewLinkCreate
 	if err := c.api(ctx, http.MethodPost, "/share/previews", payload, &view); err != nil {
 		return nil, err
@@ -346,13 +342,9 @@ func (c *remoteClient) CreatePreviewLink(ctx context.Context, sessionID string, 
 }
 
 // CreateDevicePreviewLink asks the server to hold durable terminal sessionID of the account's device deviceID itself
-// and link to it. Servers that predate device links reject the unknown fields with bad_param; a server that accepted
-// the request without holding the device terminal answers without device_id, which the caller checks.
+// and link to it.
 func (c *remoteClient) CreateDevicePreviewLink(ctx context.Context, sessionID string, ttlMS int64, write bool, deviceID, deviceName string) (*RemotePreviewLinkCreate, error) {
-	payload := map[string]any{"session_id": sessionID, "ttl_ms": ttlMS, "device_id": deviceID}
-	if write {
-		payload["write"] = true
-	}
+	payload := map[string]any{"session_id": sessionID, "ttl_ms": ttlMS, "write": write, "device_id": deviceID}
 	if deviceName != "" {
 		payload["device_name"] = deviceName
 	}
@@ -414,6 +406,24 @@ func (c *remoteClient) AdminSetUserState(ctx context.Context, userID, state stri
 		return ipc.NewError(ipc.CodeBadParam, "不支持的目标账号状态（仅支持 disabled / reset_required）")
 	}
 	return c.api(ctx, http.MethodPost, "/admin/users/"+url.PathEscape(userID)+"/"+action, nil, nil)
+}
+
+// RemoteAccountDeleteResult reports a completed account deletion; Warnings lists cleanup steps that did not finish.
+type RemoteAccountDeleteResult struct {
+	OK       bool     `json:"ok"`
+	Warnings []string `json:"warnings"`
+}
+
+// AdminDeleteUser irreversibly deletes the account and all of its server-side data.
+func (c *remoteClient) AdminDeleteUser(ctx context.Context, userID string) (*RemoteAccountDeleteResult, error) {
+	view := RemoteAccountDeleteResult{Warnings: []string{}}
+	if err := c.api(ctx, http.MethodDelete, "/admin/users/"+url.PathEscape(userID), nil, &view); err != nil {
+		return nil, err
+	}
+	if view.Warnings == nil {
+		view.Warnings = []string{}
+	}
+	return &view, nil
 }
 
 // changeMyPassword submits the password change with the new DEK envelope; the caller generates the envelope by re-wrapping with the old and new passwords.

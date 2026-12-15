@@ -1,4 +1,4 @@
-import { useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent } from "react";
+import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type RefObject } from "react";
 import { isTouchShell } from "../app/shell";
 import { IconCheck, IconChevronDown } from "./icons";
 import { t } from "../i18n";
@@ -30,20 +30,69 @@ interface SelectProps {
 }
 
 // popupPlacement puts the list under the trigger, or above it when there is little room below. The list is
-// position: fixed, so a toolbar, table or dialog with overflow set does not clip or scroll it.
-function popupPlacement(trigger: HTMLElement): CSSProperties {
-  const rect = trigger.getBoundingClientRect();
+// position: fixed, so a toolbar, table or dialog with overflow set does not clip or scroll it. The list never grows
+// past the viewport: its height is capped by the room on the chosen side and its width by the room right of it.
+export function popupPlacement(
+  rect: Pick<DOMRect, "left" | "top" | "bottom" | "width">,
+  viewport: { width: number; height: number },
+): CSSProperties {
   const margin = 8;
-  const width = Math.max(rect.width, 180);
-  const below = window.innerHeight - rect.bottom - margin;
-  const above = rect.top - margin;
+  const gap = 4;
+  const width = Math.min(Math.max(rect.width, 180), Math.max(0, viewport.width - 2 * margin));
+  const below = viewport.height - rect.bottom - gap - margin;
+  const above = rect.top - gap - margin;
   const flip = below < 160 && above > below;
+  const left = Math.max(margin, Math.min(rect.left, viewport.width - width - margin));
   return {
-    left: Math.max(margin, Math.min(rect.left, window.innerWidth - width - margin)),
+    left,
     minWidth: width,
-    maxHeight: Math.max(120, Math.min(280, flip ? above : below)),
-    ...(flip ? { bottom: window.innerHeight - rect.top + 4 } : { top: rect.bottom + 4 }),
+    maxWidth: Math.max(width, viewport.width - left - margin),
+    maxHeight: Math.max(0, Math.min(280, flip ? above : below)),
+    ...(flip ? { bottom: viewport.height - rect.top + gap } : { top: rect.bottom + gap }),
   };
+}
+
+function placePopup(anchor: HTMLElement): CSSProperties {
+  return popupPlacement(anchor.getBoundingClientRect(), { width: window.innerWidth, height: window.innerHeight });
+}
+
+function anchorVisible(anchor: HTMLElement): boolean {
+  const rect = anchor.getBoundingClientRect();
+  return rect.bottom > 0 && rect.right > 0 && rect.top < window.innerHeight && rect.left < window.innerWidth;
+}
+
+// usePopupPlacement places a fixed list from its anchor while it is open. The list does not follow its anchor, so a
+// scroll outside the list closes it; a resize (a window resize, a rotation, a foldable folding or unfolding) places
+// it again while the anchor is still on screen and closes it otherwise.
+export function usePopupPlacement(
+  open: boolean,
+  listId: string,
+  anchorRef: RefObject<HTMLElement | null>,
+  close: () => void,
+): CSSProperties {
+  const [placement, setPlacement] = useState<CSSProperties>({});
+  useLayoutEffect(() => {
+    if (open && anchorRef.current) setPlacement(placePopup(anchorRef.current));
+  }, [open, anchorRef]);
+  useEffect(() => {
+    if (!open) return;
+    const onScroll = (event: Event) => {
+      if (event.target instanceof Node && document.getElementById(listId)?.contains(event.target)) return;
+      close();
+    };
+    const onResize = () => {
+      const anchor = anchorRef.current;
+      if (anchor && anchorVisible(anchor)) setPlacement(placePopup(anchor));
+      else close();
+    };
+    window.addEventListener("scroll", onScroll, true);
+    window.addEventListener("resize", onResize);
+    return () => {
+      window.removeEventListener("scroll", onScroll, true);
+      window.removeEventListener("resize", onResize);
+    };
+  }, [open, listId, anchorRef, close]);
+  return placement;
 }
 
 export function Select({ id, ariaLabel, value, options, onChange, disabled, className = "", placeholder = t("请选择"), title, triggerClassName, ariaInvalid, ariaDescribedBy }: SelectProps) {
@@ -53,27 +102,10 @@ export function Select({ id, ariaLabel, value, options, onChange, disabled, clas
   const [open, setOpen] = useState(false);
   const selectedIndex = options.findIndex((option) => option.value === value);
   const [active, setActive] = useState(Math.max(0, selectedIndex));
-  const [placement, setPlacement] = useState<CSSProperties>({});
   const selected = selectedIndex >= 0 ? options[selectedIndex] : undefined;
 
-  useLayoutEffect(() => {
-    if (open && triggerRef.current) setPlacement(popupPlacement(triggerRef.current));
-  }, [open]);
-
-  useEffect(() => {
-    if (!open) return;
-    // The fixed list does not follow its trigger, so a scroll outside the list or a resize closes it.
-    const close = (event: Event) => {
-      if (event.target instanceof Node && document.getElementById(listId)?.contains(event.target)) return;
-      setOpen(false);
-    };
-    window.addEventListener("scroll", close, true);
-    window.addEventListener("resize", close);
-    return () => {
-      window.removeEventListener("scroll", close, true);
-      window.removeEventListener("resize", close);
-    };
-  }, [open, listId]);
+  const closeList = useCallback(() => setOpen(false), []);
+  const placement = usePopupPlacement(open, listId, triggerRef, closeList);
 
   useEffect(() => {
     if (!open) return;

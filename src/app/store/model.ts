@@ -335,7 +335,11 @@ function hasValidAiBoard(aiBoards: Record<string, unknown> | undefined, workspac
   });
 }
 
-export function migrateToolTabs(
+// consolidateToolsWorkspace keeps every tool tab in one Tools workspace, one tab per tool key: it creates the
+// workspace when a tool tab needs it, folds duplicate Tools workspaces (a duplicate with its own AI board stays,
+// emptied), and moves in tool tabs found elsewhere, such as a host forward tab whose session a layout restore
+// cleared, which then reads as the global forward overview.
+export function consolidateToolsWorkspace(
   workspaces: Workspace[],
   aiBoards?: Record<string, unknown>,
 ): Workspace[] {
@@ -390,26 +394,8 @@ export function migrateToolTabs(
     for (const pane of w.panes) {
       for (const tab of pane.tabs) {
         if (!isWorkspaceToolTab(tab)) continue;
-        const candidate =
-          tab.kind === "history" && w.kind === "session"
-            ? {
-                ...tab,
-                sessionId: tab.sessionId ?? w.sessionId,
-                assetId: tab.assetId ?? w.assetId,
-              }
-            : tab;
         const key = toolTabKey(tab);
-        const existing = selected.get(key);
-        if (!existing) {
-          selected.set(key, candidate);
-          continue;
-        }
-        if (tab.kind !== "history") continue;
-        const sessionId = existing.sessionId ?? candidate.sessionId;
-        const assetId = existing.assetId ?? candidate.assetId;
-        if (sessionId !== existing.sessionId || assetId !== existing.assetId) {
-          selected.set(key, { ...existing, sessionId, assetId });
-        }
+        if (!selected.has(key)) selected.set(key, tab);
       }
     }
   };

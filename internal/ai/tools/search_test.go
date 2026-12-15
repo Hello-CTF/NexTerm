@@ -498,40 +498,9 @@ func TestSearchDefaultsToTerminalDirectory(t *testing.T) {
 	}
 }
 
-func TestSearchFilesAliasMapsToNewTools(t *testing.T) {
-	files := searchTree()
-	files.files["/src/main.go"] = []byte("package main\n// TODO: wire flags\n")
-	registry := searchRegistry(files)
-	for _, test := range []struct {
-		args, want, tool string
-	}{
-		{`{"path":"/src","pattern":"*.go","by":"name"}`, "pkg/util.go", FindFilesTool},
-		{`{"path":"/src","pattern":"TODO","by":"content"}`, "main.go:2:// TODO: wire flags", GrepFilesTool},
-		{`{"path":"/src","pattern":"**/*.go"}`, "pkg/deep/inner.go", FindFilesTool},
-		{`{"path":"/src","pattern":"TODO|FIXME"}`, "main.go:2:// TODO: wire flags", GrepFilesTool},
-		{`{"path":"/src","pattern":"TODO"}`, "main.go:2:// TODO: wire flags", GrepFilesTool},
-	} {
-		result := executeTool(registry, "j", SearchFilesAlias, test.args)
-		if !result.OK || !strings.Contains(result.Text, test.want) || !strings.Contains(result.ModelText, "search_files is deprecated and was run as "+test.tool) {
-			t.Errorf("%s: %+v", test.args, result)
-		}
-	}
-	if result := executeTool(registry, "j", SearchFilesAlias, `{"path":"/src","pattern":"x","by":"regex"}`); result.OK || !strings.Contains(result.ModelText, "by must be name or content") {
-		t.Fatalf("invalid by = %+v", result)
-	}
-	for pattern, glob := range map[string]bool{"*.go": true, "src/**/*.ts": true, "nginx": false, "TODO.*fix": false, `\bmain\b`: false, "a|b": false, "conf.d/": true} {
-		if looksLikeGlob(pattern) != glob {
-			t.Errorf("looksLikeGlob(%q) = %v", pattern, !glob)
-		}
-	}
-}
-
-func TestSearchFilesAliasHiddenFromModelButCallable(t *testing.T) {
-	for _, schema := range einoToolSchemas() {
-		if schema.Name == SearchFilesAlias {
-			t.Fatal("search_files is still offered to the model")
-		}
-	}
+// The search_files tool of releases before 2.0.0 is gone: an older conversation that calls it gets the
+// unknown-tool reply.
+func TestRetiredSearchFilesIsAnUnknownTool(t *testing.T) {
 	files := searchTree()
 	registry := searchRegistry(files)
 	execution := &Execution{JobID: "j", Registry: registry, Scope: Scope{SessionID: "s"}}
@@ -540,11 +509,11 @@ func TestSearchFilesAliasHiddenFromModelButCallable(t *testing.T) {
 		t.Fatal(err)
 	}
 	names, _ := ToolNames(context.Background(), available)
-	if !containsString(names, FindFilesTool) || !containsString(names, GrepFilesTool) || containsString(names, SearchFilesAlias) {
+	if !containsString(names, FindFilesTool) || !containsString(names, GrepFilesTool) || containsString(names, "search_files") {
 		t.Fatalf("tools = %v", names)
 	}
 	_, unknown := NewToolSafety(names)
-	node, err := compose.NewToolNode(context.Background(), &compose.ToolsNodeConfig{Tools: available, UnknownToolsHandler: execution.DeprecatedToolHandler(unknown)})
+	node, err := compose.NewToolNode(context.Background(), &compose.ToolsNodeConfig{Tools: available, UnknownToolsHandler: unknown})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -560,11 +529,8 @@ func TestSearchFilesAliasHiddenFromModelButCallable(t *testing.T) {
 		}
 		return output
 	}
-	if output := call(SearchFilesAlias, `{"path":"/src","pattern":"*.go","by":"name"}`); !output.OK || !strings.Contains(output.Text, "pkg/util.go") {
-		t.Fatalf("alias call = %+v", output)
-	}
-	if output := call("ghost_tool", `{}`); output.OK || !strings.Contains(output.ModelText, "does not exist") {
-		t.Fatalf("other unknown tools still go to the unknown-tool reply: %+v", output)
+	if output := call("search_files", `{"path":"/src","pattern":"*.go","by":"name"}`); output.OK || !strings.Contains(output.ModelText, "does not exist") {
+		t.Fatalf("search_files call = %+v, want the unknown-tool reply", output)
 	}
 }
 
@@ -573,13 +539,6 @@ func TestSplitSearchOutputSkipsStartupNoise(t *testing.T) {
 	header, data := splitSearchOutput(stdout, searchPOSIXSentinel)
 	if !header.shell || header.root != "/srv" || header.backend != "find" || data != "./a.go\n" {
 		t.Fatalf("header = %+v, data = %q", header, data)
-	}
-}
-
-func TestSubagentAllowListMapsSearchFiles(t *testing.T) {
-	execution := &Execution{Registry: searchRegistry(searchTree()), Scope: Scope{SessionID: "s"}, Subagents: &SubagentConfig{AllowedTools: []string{"read_file", SearchFilesAlias}}}
-	if got := strings.Join(execution.subagentAllowedTools(), ","); got != "read_file,find_files,grep_files" {
-		t.Fatalf("allowed = %q", got)
 	}
 }
 
@@ -642,7 +601,6 @@ func TestDisplaySearchCall(t *testing.T) {
 	for _, test := range []struct{ name, args, want string }{
 		{GrepFilesTool, `{"pattern":"TODO","path":"/src","glob":"*.go","case_insensitive":true,"output_mode":"content","context":2}`, `grep_files "TODO" in /src (glob *.go, -i, content, -C 2)`},
 		{FindFilesTool, `{"pattern":"**/*.conf"}`, `find_files "**/*.conf"`},
-		{SearchFilesAlias, `{"pattern":"*.go","path":"/src","by":"name"}`, `search_files name "*.go" in /src`},
 	} {
 		if got := DisplayCall(Call{Name: test.name, Args: json.RawMessage(test.args)}); got != test.want {
 			t.Errorf("DisplayCall(%s) = %q, want %q", test.name, got, test.want)
@@ -651,7 +609,7 @@ func TestDisplaySearchCall(t *testing.T) {
 }
 
 func TestSearchToolsAreReadOnlyAndPlanAllowed(t *testing.T) {
-	for _, name := range []string{FindFilesTool, GrepFilesTool, SearchFilesAlias} {
+	for _, name := range []string{FindFilesTool, GrepFilesTool} {
 		if ruling := guard.ClassifyTool(name, json.RawMessage(`{"pattern":"x"}`), guard.Config{}); ruling.Risk != guard.Safe {
 			t.Errorf("%s ruling = %+v", name, ruling)
 		}

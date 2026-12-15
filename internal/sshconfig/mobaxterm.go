@@ -27,10 +27,12 @@ func PreviewMobaXterm(path string, existing []ExistingAsset, existingKeys []Exis
 	if err != nil {
 		return nil, err
 	}
-	result, err := ParseMobaXterm(decodeClientText(data), path, limits)
+	text, assumed := decodeClientTextLegacy(data)
+	result, err := ParseMobaXterm(text, path, limits)
 	if err != nil {
 		return nil, err
 	}
+	reportAssumedEncoding(result, path, assumed)
 	return previewClientResult(SourceMobaXterm, result, existing, existingKeys, limits), nil
 }
 

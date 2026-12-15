@@ -27,7 +27,7 @@ function capture(): CapturedRequest[] {
     return {
       ok: true,
       status: 200,
-      text: async () => JSON.stringify({ ok: true, user: { id: "u-1" }, csrf_token: "csrf-1" }),
+      text: async () => JSON.stringify({ ok: true, user: { id: "u-1" }, csrf_token: "csrf-1", session_tag: "tag-1" }),
     };
   });
   return calls;
@@ -100,7 +100,7 @@ describe("authApi production contract", () => {
   it("sends the CSRF header on mutations but not queries", async () => {
     const calls = capture();
     vi.stubGlobal("fetch", mocks.fetch);
-    setCsrfToken("csrf-9");
+    setCsrfToken("csrf-9", "tag-9");
 
     await authApi.logout();
     await authApi.changePassword({
@@ -123,7 +123,7 @@ describe("authApi production contract", () => {
   it("uses DELETE and encodes the path in deviceRevoke", async () => {
     const calls = capture();
     vi.stubGlobal("fetch", mocks.fetch);
-    setCsrfToken("csrf-9");
+    setCsrfToken("csrf-9", "tag-9");
 
     await authApi.deviceRevoke("d/1");
     expect(calls[0]).toMatchObject({ url: "/auth/devices/d%2F1", method: "DELETE" });
@@ -133,7 +133,7 @@ describe("authApi production contract", () => {
   it("lists active login sessions and revokes one session with CSRF protection", async () => {
     const calls = capture();
     vi.stubGlobal("fetch", mocks.fetch);
-    setCsrfToken("csrf-9");
+    setCsrfToken("csrf-9", "tag-9");
 
     await authApi.sessions();
     await authApi.sessionRevoke("s/1");
@@ -180,7 +180,7 @@ describe("adminApi production contract", () => {
   it("uses the expected paths and methods for user management and the registration toggle", async () => {
     const calls = capture();
     vi.stubGlobal("fetch", mocks.fetch);
-    setCsrfToken("csrf-9");
+    setCsrfToken("csrf-9", "tag-9");
 
     await adminApi.users();
     await adminApi.createUser("bob", "bob-pw-123", "Bob");
@@ -210,17 +210,17 @@ describe("syncV2Api production contract", () => {
   it("uses the expected ids/pull/push/delete paths and protocol fields", async () => {
     const calls = capture();
     vi.stubGlobal("fetch", mocks.fetch);
-    setCsrfToken("csrf-9");
+    setCsrfToken("csrf-9", "tag-9");
 
     await syncV2Api.ids();
     await syncV2Api.pull(42, ["a1", "a2"], 1024);
     await syncV2Api.push("head-1", [{ id: "a1", blob: "blob-1" }]);
     await syncV2Api.deleteObject("head-2", "a1", "hash-1");
 
-    expect(calls[0]).toMatchObject({ url: "/sync/v2/ids", body: { protocol: 3 } });
-    expect(calls[1]).toMatchObject({ url: "/sync/v2/pull", body: { protocol: 3, since_seq: 42, ids: ["a1", "a2"], max_bytes: 1024 } });
-    expect(calls[2]).toMatchObject({ url: "/sync/v2/push", body: { protocol: 3, known_head: "head-1", objects: [{ id: "a1", blob: "blob-1" }] } });
-    expect(calls[3]).toMatchObject({ url: "/sync/v2/delete", body: { protocol: 3, known_head: "head-2", id: "a1", blob_hash: "hash-1" } });
+    expect(calls[0]).toMatchObject({ url: "/sync/v2/ids", body: { protocol: 4 } });
+    expect(calls[1]).toMatchObject({ url: "/sync/v2/pull", body: { protocol: 4, since_seq: 42, ids: ["a1", "a2"], max_bytes: 1024 } });
+    expect(calls[2]).toMatchObject({ url: "/sync/v2/push", body: { protocol: 4, known_head: "head-1", objects: [{ id: "a1", blob: "blob-1" }] } });
+    expect(calls[3]).toMatchObject({ url: "/sync/v2/delete", body: { protocol: 4, known_head: "head-2", id: "a1", blob_hash: "hash-1" } });
     expect(calls[2]?.headers["X-NexTerm-CSRF"]).toBe("csrf-9");
     expect(calls[3]?.headers["X-NexTerm-CSRF"]).toBe("csrf-9");
     expect(calls[1]?.headers["X-NexTerm-CSRF"]).toBeUndefined();

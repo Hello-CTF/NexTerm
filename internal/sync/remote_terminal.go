@@ -101,17 +101,13 @@ func (p *RemoteProxy) dialDeviceBridgeCarrier(ctx context.Context, deviceID, pur
 
 // RemoteSessionFeedDial completes the WS upgrade against the remote shell feed endpoint with the logged-in session, returning a message-level
 // connection: binary frames carry output bytes verbatim, text frames are control frames ({"type":"end"}/{"type":"resize"}).
-// 401 goes through remoteCall's dropSession re-login loop, same semantics as the typed remote methods. input declares
-// that the feeder handles relayed viewer control (?input=1); only a server that advertised it (RemoteSession.Input)
-// honours it, older ones ignore the query.
-func (p *RemoteProxy) RemoteSessionFeedDial(ctx context.Context, sessionID string, input bool) (*websocket.Conn, error) {
+// 401 goes through remoteCall's dropSession re-login loop, same semantics as the typed remote methods. The dial
+// declares that the feeder handles relayed viewer control (?input=1).
+func (p *RemoteProxy) RemoteSessionFeedDial(ctx context.Context, sessionID string) (*websocket.Conn, error) {
 	if sessionID == "" {
 		return nil, ipc.NewError(ipc.CodeBadParam, "sessionId 不能为空")
 	}
-	path := "/share/remote-sessions/" + urlpkg.PathEscape(sessionID) + "/feed"
-	if input {
-		path += "?input=1"
-	}
+	path := "/share/remote-sessions/" + urlpkg.PathEscape(sessionID) + "/feed?input=1"
 	var conn *websocket.Conn
 	err := p.call(ctx, func(ctx context.Context, client *remoteClient) error {
 		dialed, err := client.dialRemoteWS(ctx, path, "远程会话推流端点")

@@ -57,9 +57,7 @@ static or linked against glibc only (no minimum glibc version), and musl
 distributions such as Alpine are not supported. Local AI redaction is built
 into the binary and needs no extra library. Before changing anything,
 `install.sh` runs the payload's `nexterm-server --version` and stops if it
-cannot execute on this host. Upgrading from a release before 1.4.6-rc.4
-removes the old `ai-runtime/` directory (ONNX Runtime); a rollback restores
-it with the old binary.
+cannot execute on this host.
 
 The automated suite (`go test ./scripts/installer`) exercises detection
 against staged roots with stubbed `uname` and `systemctl`; live systemd and
@@ -149,26 +147,16 @@ An upgrade (detected from an existing `/opt/nexterm/nexterm-server`,
   previous effective location on upgrades when the fallback directory
   holds data, so an existing database is never moved to the example
   location;
-- migrates legacy units (older releases kept `--listen`, `--auth`,
-  `--data-dir`, `--web-root` and `--master-key-file` flags in
-  `ExecStart`): explicit flag values move into the corresponding env
-  files (they were the effective settings; a migrated
-  `--master-key-file` becomes an explicit `NEXTERM_MASTER_KEY_FILE` that
-  wins over the data-dir fallback). ExecStart values are tokenized with
-  systemd's unquote/C-unescape rules, so quoted paths and escapes such
-  as `\s` or `\x20` migrate intact, invalid escapes stay literal, the
-  distinct `\u`/`\U` noncharacter rules are honored, empty arguments are
-  preserved, and duplicate flags keep the last value like the server
-  CLI. Values that cannot be represented safely are rejected before
-  anything is replaced: newlines and carriage returns (no line-based env
-  representation), systemd specifiers other than `%%` (which becomes a
-  literal `%`), and bytes that fail EnvironmentFile UTF-8 validation
-  (decoded `\uFFFF`/`\uD800`/`\xFF` and friends). An empty
-  `--master-key-file` override clears a stale env key and follows the
-  server's data-dir fallback. Only the effective unit per systemd
-  priority (`/etc/systemd/system/`, then `/usr/lib/systemd/system/`,
-  then `/lib/systemd/system/`) is consulted; lower-priority copies are
-  removed without applying their values;
+- replaces the units in `/etc/systemd/system/` and removes lower-priority
+  copies in `/usr/lib/systemd/system/` and `/lib/systemd/system/`; the
+  effective unit's `WorkingDirectory` still decides how relative paths
+  resolve;
+- before upgrading a 1.x install to 2.0, warns that 2.0 drops backward
+  compatibility: data and settings from 1.x may need manual migration,
+  so back up the data directory, `/etc/nexterm` and any remote database
+  first. Options passed as `ExecStart` flags in a 1.x unit are not carried over;
+  set them in the env files. With a terminal the installer asks for
+  confirmation; `--yes` skips it;
 - saves the previous payload to `/opt/nexterm/.rollback` and restarts only
   the units that were active. With SQLite the active units are stopped
   first and `data.db` with its `-wal`/`-shm` files is copied into
@@ -177,11 +165,10 @@ An upgrade (detected from an existing `/opt/nexterm/nexterm-server`,
   PostgreSQL, MySQL and MariaDB are not snapshotted: dump them before
   upgrading. An interrupted upgrade keeps that original
   backup across retries, records whether each env file predates the
-  transaction and which units were active, and recovers legacy unit
-  settings from the backup, so a retry never overwrites the rollback
-  point, adopts an installer-written example env as explicit
-  configuration, loses pending migrations, or skips restarting a unit
-  that was active before the interruption.
+  transaction and which units were active, so a retry never overwrites
+  the rollback point, adopts an installer-written example env as explicit
+  configuration, or skips restarting a unit that was active before the
+  interruption.
 
 Options: `--source DIR` (payload directory, default the script's own),
 `--root DIR` (staged install prefix, for testing), `--rollback`,

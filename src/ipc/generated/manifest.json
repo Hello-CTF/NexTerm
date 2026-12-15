@@ -86,11 +86,6 @@
       "channel": false,
       "stream": "none"
     },
-    "ai_get_provider": {
-      "nested": false,
-      "channel": false,
-      "stream": "none"
-    },
     "ai_grant_list": {
       "scope": "ai-grant",
       "nested": false,
@@ -262,11 +257,6 @@
       "stream": "none"
     },
     "ai_set_permission": {
-      "nested": false,
-      "channel": false,
-      "stream": "none"
-    },
-    "ai_set_provider": {
       "nested": false,
       "channel": false,
       "stream": "none"
@@ -1524,6 +1514,12 @@
       "channel": false,
       "stream": "none"
     },
+    "remote_account_admin_delete_user": {
+      "scope": "remote",
+      "nested": true,
+      "channel": false,
+      "stream": "none"
+    },
     "remote_account_admin_set_user_state": {
       "scope": "remote",
       "nested": true,
@@ -1910,12 +1906,6 @@
       "stream": "none"
     },
     "snippet_list": {
-      "scope": "snippet",
-      "nested": false,
-      "channel": false,
-      "stream": "none"
-    },
-    "snippet_migration_status": {
       "scope": "snippet",
       "nested": false,
       "channel": false,
@@ -2600,6 +2590,48 @@
       "channel": false,
       "stream": "none"
     },
+    "voice_append": {
+      "scope": "voice",
+      "nested": false,
+      "channel": false,
+      "stream": "none"
+    },
+    "voice_cancel": {
+      "scope": "voice",
+      "nested": false,
+      "channel": false,
+      "stream": "none"
+    },
+    "voice_cleanup": {
+      "scope": "voice",
+      "nested": false,
+      "channel": false,
+      "stream": "none"
+    },
+    "voice_settings_get": {
+      "scope": "voice",
+      "nested": false,
+      "channel": false,
+      "stream": "none"
+    },
+    "voice_settings_set": {
+      "scope": "voice",
+      "nested": false,
+      "channel": false,
+      "stream": "none"
+    },
+    "voice_start": {
+      "scope": "voice",
+      "nested": false,
+      "channel": false,
+      "stream": "none"
+    },
+    "voice_stop": {
+      "scope": "voice",
+      "nested": false,
+      "channel": false,
+      "stream": "none"
+    },
     "wake_asset": {
       "scope": "wake",
       "nested": false,
@@ -2623,7 +2655,6 @@
     "ai_conversation_retitle",
     "ai_edit_resend",
     "ai_get_permission",
-    "ai_get_provider",
     "ai_hitl_events",
     "ai_hitl_snapshot",
     "ai_messages",
@@ -2647,7 +2678,6 @@
     "ai_run_get",
     "ai_run_list",
     "ai_set_permission",
-    "ai_set_provider",
     "ai_steer",
     "ai_takeover_cancel",
     "ai_takeover_confirm",

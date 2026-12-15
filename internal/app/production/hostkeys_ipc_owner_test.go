@@ -3,12 +3,16 @@ package production
 import (
 	"bytes"
 	"context"
+	"crypto/ed25519"
+	"crypto/rand"
+	"encoding/base64"
 	"encoding/json"
 	"path/filepath"
 	"testing"
 
 	"github.com/Hello-CTF/NexTerm/internal/ipc"
 	"github.com/Hello-CTF/NexTerm/internal/store"
+	gossh "golang.org/x/crypto/ssh"
 )
 
 func TestKnownHostIPCAccountMissingOwnerFailsClosed(t *testing.T) {
@@ -73,7 +77,7 @@ func TestKnownHostIPCAccountMissingOwnerFailsClosed(t *testing.T) {
 					}
 				}
 			}
-			rows, err := database.KnownHostListForMigration(ctx)
+			rows, err := database.KnownHostListAllOwners(ctx)
 			if err != nil || len(rows) != 2 {
 				t.Fatalf("identity-less IPC changed the ledger: %+v, %v", rows, err)
 			}
@@ -126,7 +130,22 @@ func TestKnownHostIPCSharedNilAndStoreCompatibility(t *testing.T) {
 			if len(rows) != 1 || rows[0].ID != legacy.ID {
 				t.Fatalf("shared list = %+v", rows)
 			}
-			requireProductionNullHostKey(t, dispatch("known_host_accept", `{"host":"new.test","port":22,"keyType":"ssh-ed25519","fingerprint":"SHA256:new"}`))
+			public, _, err := ed25519.GenerateKey(rand.Reader)
+			if err != nil {
+				t.Fatal(err)
+			}
+			presented, err := gossh.NewPublicKey(public)
+			if err != nil {
+				t.Fatal(err)
+			}
+			accept, err := json.Marshal(map[string]any{
+				"host": "new.test", "port": 22, "keyType": presented.Type(),
+				"fingerprint": gossh.FingerprintSHA256(presented), "key": base64.StdEncoding.EncodeToString(presented.Marshal()),
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			requireProductionNullHostKey(t, dispatch("known_host_accept", string(accept)))
 			requireProductionNullHostKey(t, dispatch("known_host_remove", `{"id":`+strconvQuote(legacy.ID)+`}`))
 			response = dispatch("known_host_list", `null`)
 			rows = nil

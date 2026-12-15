@@ -356,11 +356,6 @@ func TestCollectKindObjectsMatchesEngineCollection(t *testing.T) {
 	if !strings.Contains(collectedPayload[KindCron], `"deviceId":"`+jobs.Device().ID+`"`) {
 		t.Fatalf("cron payload %s, want the unbound job sent as bound to this device %s", collectedPayload[KindCron], jobs.Device().ID)
 	}
-	// The legacy runbook_template kind is receive-only: generic collection yields nothing.
-	legacy, err := instance.service.CollectKindObjects(ctx, CollectKindObjectsRequest{Kind: KindRunbookTemplate})
-	if err != nil || len(legacy.Objects) != 0 {
-		t.Fatalf("runbook_template collected %+v, %v", legacy, err)
-	}
 	if _, err := instance.service.CollectKindObjects(ctx, CollectKindObjectsRequest{Kind: KindAsset}); err == nil {
 		t.Fatal("kinds with their own collect command must be rejected")
 	}

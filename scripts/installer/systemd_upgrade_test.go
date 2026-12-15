@@ -62,17 +62,17 @@ func TestSystemdUpgradePreservesEnvAndMasterKey(t *testing.T) {
 	expect(t, strings.Contains(s.read("opt/nexterm/.rollback/nexterm-server"), "v1"), "backup must hold the v1 binary")
 }
 
-func TestSystemdUpgradeMigratesLegacyUnits(t *testing.T) {
+func TestSystemdUpgradeReplacesUnitsAndRemovesLowerPriorityCopies(t *testing.T) {
 	s := newSandbox(t, stubOptions{})
 	s.seedFirstInstall()
-	s.write("etc/systemd/system/nexterm-server.service", legacyUnit)
-	s.write("usr/lib/systemd/system/nexterm-server.service", legacyUnit)
-	got := s.mustInstall(s.payload("v2"), installOptions{})
-	expect(t, strings.Contains(got.stdout, "migrating legacy unit nexterm-server.service"), "stdout: %s", got.stdout)
+	edited := systemdSource(t, "nexterm-server.service") + "# local edit\n"
+	s.write("etc/systemd/system/nexterm-server.service", edited)
+	s.write("usr/lib/systemd/system/nexterm-server.service", edited)
+	s.mustInstall(s.payload("v2"), installOptions{})
 	expect(t, s.read("etc/systemd/system/nexterm-server.service") == systemdSource(t, "nexterm-server.service"), "unit not replaced")
-	expect(t, !s.exists("usr/lib/systemd/system/nexterm-server.service"), "legacy /usr/lib copy not removed")
-	expect(t, s.read("opt/nexterm/.rollback/units/etc/systemd/system/nexterm-server.service") == legacyUnit, "etc unit not backed up")
-	expect(t, s.read("opt/nexterm/.rollback/units/usr/lib/systemd/system/nexterm-server.service") == legacyUnit, "lib unit not backed up")
+	expect(t, !s.exists("usr/lib/systemd/system/nexterm-server.service"), "/usr/lib copy not removed")
+	expect(t, s.read("opt/nexterm/.rollback/units/etc/systemd/system/nexterm-server.service") == edited, "etc unit not backed up")
+	expect(t, s.read("opt/nexterm/.rollback/units/usr/lib/systemd/system/nexterm-server.service") == edited, "lib unit not backed up")
 }
 
 func TestSystemdUpgradeWithoutEnvWritesSafeDefaults(t *testing.T) {
@@ -140,40 +140,16 @@ func expectDataDirKeyAdopted(t *testing.T, s *sandbox, keyPath string) {
 	}
 }
 
-func TestSystemdUpgradePreservesLegacyKeyFileSetting(t *testing.T) {
+func TestSystemdUpgradePreservesConfiguredKeyFile(t *testing.T) {
 	s := newSandbox(t, stubOptions{})
 	s.seedFirstInstall()
 	s.write("etc/nexterm/nexterm.env", "NEXTERM_LISTEN=127.0.0.1:8080\nNEXTERM_AUTH=on\nNEXTERM_DATA_DIR=/var/lib/nexterm\nNEXTERM_WEB_ROOT=/opt/nexterm/web\nNEXTERM_MASTER_KEY_FILE=/srv/keys/nexterm.key\nNEXTERM_DB=sqlite\n")
-	s.write("srv/keys/nexterm.key", "legacy-key-material\n")
+	s.write("srv/keys/nexterm.key", "configured-key-material\n")
 	s.removeLog("openssl.log")
 	s.mustInstall(s.payload("v2"), installOptions{})
-	expect(t, s.read("srv/keys/nexterm.key") == "legacy-key-material\n", "legacy key file must be untouched")
+	expect(t, s.read("srv/keys/nexterm.key") == "configured-key-material\n", "configured key file must be untouched")
 	expect(t, len(s.opensslCalls()) == 0, "no key generation while the configured key exists")
 	expectValue(t, s.envValues("etc/nexterm/nexterm.env"), "NEXTERM_MASTER_KEY_FILE", "/srv/keys/nexterm.key")
-}
-
-func TestSystemdUpgradeMigratesLegacyNonDefaultFlags(t *testing.T) {
-	s := newSandbox(t, stubOptions{})
-	s.seedFirstInstall()
-	s.write("etc/systemd/system/nexterm-server.service", legacyUnitNonDefault)
-	s.write("etc/nexterm/nexterm.env", "NEXTERM_LISTEN=127.0.0.1:8080\n")
-	s.write("srv/nexterm-data/master.key", "srv-data-key\n")
-	s.removeLog("openssl.log")
-	s.mustInstall(s.payload("v2"), installOptions{})
-	expectNonDefaultMigrated(t, s)
-	expect(t, len(s.opensslCalls()) == 0, "no key generation while the migrated data-dir key exists")
-	expect(t, s.read("etc/systemd/system/nexterm-server.service") == systemdSource(t, "nexterm-server.service"), "unit not replaced")
-}
-
-func expectNonDefaultMigrated(t *testing.T, s *sandbox) {
-	t.Helper()
-	values := s.envValues("etc/nexterm/nexterm.env")
-	expectValue(t, values, "NEXTERM_LISTEN", "0.0.0.0:9000")
-	expectValue(t, values, "NEXTERM_AUTH", "off")
-	expectValue(t, values, "NEXTERM_DATA_DIR", "/srv/nexterm-data")
-	expectValue(t, values, "NEXTERM_WEB_ROOT", "/srv/nexterm-web")
-	expectValue(t, values, "NEXTERM_MASTER_KEY_FILE", "/srv/nexterm-data/master.key")
-	expect(t, s.read("srv/nexterm-data/master.key") == "srv-data-key\n", "migrated data-dir key must be adopted, not regenerated")
 }
 
 func TestSystemdBackfillWithoutTrailingNewline(t *testing.T) {
@@ -202,17 +178,18 @@ func TestSystemdBackfillWithoutTrailingNewline(t *testing.T) {
 func TestSystemdRollbackRestoresPreviousPayload(t *testing.T) {
 	s := newSandbox(t, stubOptions{})
 	v1 := s.seedFirstInstall()
-	s.write("etc/systemd/system/nexterm-server.service", legacyUnit)
+	edited := systemdSource(t, "nexterm-server.service") + "# local edit\n"
+	s.write("etc/systemd/system/nexterm-server.service", edited)
 	s.write("etc/nexterm/nexterm.env", "NEXTERM_LISTEN=0.0.0.0:9000\n")
 	v2 := s.payload("v2")
 	s.mustInstall(v2, installOptions{active: "nexterm-server.service"})
 	expect(t, s.read("opt/nexterm/nexterm-server") != readPath(t, filepath.Join(v1, "nexterm-server")), "upgrade did not replace the binary")
 	envAfterUpgrade := s.read("etc/nexterm/nexterm.env")
-	expect(t, contains(strings.Split(envAfterUpgrade, "\n"), "NEXTERM_LISTEN=127.0.0.1:8080"), "legacy unit flags migrate into the env during the upgrade")
+	expect(t, contains(strings.Split(envAfterUpgrade, "\n"), "NEXTERM_LISTEN=0.0.0.0:9000"), "the upgrade must keep the configured listen address")
 	s.removeLog("systemctl.log")
 	s.mustInstall(v2, installOptions{args: []string{"--rollback"}, active: "nexterm-server.service"})
 	expect(t, s.read("opt/nexterm/nexterm-server") == readPath(t, filepath.Join(v1, "nexterm-server")), "binary not restored")
-	expect(t, s.read("etc/systemd/system/nexterm-server.service") == legacyUnit, "unit not restored")
+	expect(t, s.read("etc/systemd/system/nexterm-server.service") == edited, "unit not restored")
 	expect(t, s.read("etc/nexterm/nexterm.env") == envAfterUpgrade, "env must not be touched by rollback")
 	expect(t, s.read("etc/nexterm/master.key") == fakeKeyHex+"\n", "master key must not be touched")
 	calls := s.systemctlCalls()
@@ -254,19 +231,6 @@ func TestSystemdFailedMasterKeyRetryPreservesDataDirKey(t *testing.T) {
 	expectDataDirKeyAdopted(t, s, "/var/lib/nexterm/master.key")
 }
 
-func TestSystemdFailedEnvRetryRecoversLegacyValues(t *testing.T) {
-	s := newSandbox(t, stubOptions{})
-	s.seedLegacyBinary()
-	s.write("etc/systemd/system/nexterm-server.service", legacyUnitNonDefault)
-	s.write("srv/nexterm-data/master.key", "srv-data-key\n")
-	v2 := s.payload("v2")
-	s.mustFail(v2, installOptions{failAt: "env"})
-	expect(t, s.read("etc/systemd/system/nexterm-server.service") == systemdSource(t, "nexterm-server.service"), "the failed attempt already replaced the unit")
-	retry := s.mustInstall(v2, installOptions{})
-	expect(t, strings.Contains(retry.stdout, "recovering legacy unit settings"), "stdout: %s", retry.stdout)
-	expectNonDefaultMigrated(t, s)
-}
-
 func TestSystemdQuotedDataDirAndDuplicateAssignments(t *testing.T) {
 	t.Run("last assignment wins", func(t *testing.T) {
 		s := newSandbox(t, stubOptions{})
@@ -306,34 +270,6 @@ func TestSystemdQuotedDataDirAndDuplicateAssignments(t *testing.T) {
 	}
 }
 
-func TestSystemdLowerPriorityLegacyUnitDoesNotOverrideEtc(t *testing.T) {
-	t.Run("etc unit is current", func(t *testing.T) {
-		s := newSandbox(t, stubOptions{})
-		s.seedFirstInstall()
-		s.write("etc/nexterm/nexterm.env", "NEXTERM_LISTEN=127.0.0.1:9000\nNEXTERM_AUTH=on\nNEXTERM_DATA_DIR=/var/lib/nexterm\nNEXTERM_WEB_ROOT=/opt/nexterm/web\nNEXTERM_MASTER_KEY_FILE=/etc/nexterm/master.key\nNEXTERM_DB=sqlite\n")
-		s.write("usr/lib/systemd/system/nexterm-server.service", legacyUnitNonDefault)
-		got := s.mustInstall(s.payload("v2"), installOptions{})
-		values := s.envValues("etc/nexterm/nexterm.env")
-		expectValue(t, values, "NEXTERM_LISTEN", "127.0.0.1:9000")
-		expectValue(t, values, "NEXTERM_AUTH", "on")
-		expect(t, !s.exists("usr/lib/systemd/system/nexterm-server.service"), "lower-priority copy must still be removed")
-		expect(t, !strings.Contains(got.stdout, "migrating legacy unit"), "lower-priority legacy values must not be applied")
-		expect(t, s.read("opt/nexterm/.rollback/units/usr/lib/systemd/system/nexterm-server.service") == legacyUnitNonDefault, "lib unit not backed up")
-	})
-	t.Run("both legacy", func(t *testing.T) {
-		s := newSandbox(t, stubOptions{})
-		s.seedFirstInstall()
-		s.write("etc/systemd/system/nexterm-server.service", legacyUnitNonDefault)
-		other := strings.NewReplacer("0.0.0.0:9000", "0.0.0.0:9001", "/srv/nexterm-data", "/srv/other-data").Replace(legacyUnitNonDefault)
-		s.write("usr/lib/systemd/system/nexterm-server.service", other)
-		s.mustInstall(s.payload("v2"), installOptions{})
-		values := s.envValues("etc/nexterm/nexterm.env")
-		expectValue(t, values, "NEXTERM_LISTEN", "0.0.0.0:9000")
-		expectValue(t, values, "NEXTERM_DATA_DIR", "/srv/nexterm-data")
-		expect(t, !s.exists("usr/lib/systemd/system/nexterm-server.service"), "lower-priority copy must still be removed")
-	})
-}
-
 func TestSystemdFirstInstallMasterKeyRetryPreservesDataDirKey(t *testing.T) {
 	s := newSandbox(t, stubOptions{})
 	s.write("var/lib/nexterm/master.key", "data-dir-key-material\n")
@@ -346,36 +282,6 @@ func TestSystemdFirstInstallMasterKeyRetryPreservesDataDirKey(t *testing.T) {
 	expect(t, strings.Contains(retry.stdout, "resuming incomplete first install"), "stdout: %s", retry.stdout)
 	expectDataDirKeyAdopted(t, s, "/var/lib/nexterm/master.key")
 	expect(t, contains(s.systemctlCalls(), "enable --now nexterm-server.service"), "the resumed first install must enable and start the unit")
-}
-
-func TestSystemdLegacyMasterKeyFileFlagMigratesWithPrecedence(t *testing.T) {
-	seed := func(s *sandbox) {
-		s.seedLegacyBinary()
-		s.write("etc/systemd/system/nexterm-server.service", legacyUnitKeyFile)
-		s.write("srv/nexterm-data/master.key", "data-dir-key\n")
-		s.write("srv/keys/legacy.key", "explicit-legacy-key\n")
-	}
-	expectMigrated := func(t *testing.T, s *sandbox) {
-		expectValue(t, s.envValues("etc/nexterm/nexterm.env"), "NEXTERM_MASTER_KEY_FILE", "/srv/keys/legacy.key")
-		expect(t, s.read("srv/keys/legacy.key") == "explicit-legacy-key\n", "explicit key changed")
-		expect(t, s.read("srv/nexterm-data/master.key") == "data-dir-key\n", "data-dir key changed")
-	}
-	t.Run("direct", func(t *testing.T) {
-		s := newSandbox(t, stubOptions{})
-		seed(s)
-		got := s.mustInstall(s.payload("v2"), installOptions{})
-		expect(t, strings.Contains(got.stdout, "migrated legacy unit setting NEXTERM_MASTER_KEY_FILE=/srv/keys/legacy.key"), "stdout: %s", got.stdout)
-		expectMigrated(t, s)
-	})
-	t.Run("retry", func(t *testing.T) {
-		s := newSandbox(t, stubOptions{})
-		seed(s)
-		v2 := s.payload("v2")
-		s.mustFail(v2, installOptions{failAt: "env"})
-		retry := s.mustInstall(v2, installOptions{})
-		expect(t, strings.Contains(retry.stdout, "recovering legacy unit settings"), "stdout: %s", retry.stdout)
-		expectMigrated(t, s)
-	})
 }
 
 func TestSystemdEnvValueWhitespaceAndQuoteVariants(t *testing.T) {
@@ -606,4 +512,26 @@ func TestSystemdNoEnableAndMissingPayload(t *testing.T) {
 	expect(t, strings.Contains(missing.stderr, "payload is missing"), "stderr: %s", missing.stderr)
 	_, err := os.Stat(filepath.Join(root2, "opt/nexterm"))
 	expect(t, os.IsNotExist(err), "failed preflight must not create directories")
+}
+
+func TestSystemdUpgradeWarnsWhenLeaving1x(t *testing.T) {
+	for _, test := range []struct {
+		installed string
+		warn      bool
+	}{
+		{installed: "1.5.2", warn: true},
+		{installed: "", warn: true},
+		{installed: "2.0.0", warn: false},
+		{installed: "v2.1.0-rc.1", warn: false},
+	} {
+		t.Run("installed="+test.installed, func(t *testing.T) {
+			s := newSandbox(t, stubOptions{})
+			s.seedFirstInstall()
+			writeFile(t, s.path("opt/nexterm/nexterm-server"), "#!/bin/sh\nprintf '%s\\n' '"+test.installed+"'\n", 0o755)
+			got := s.mustInstall(s.payload("v2"), installOptions{})
+			warned := strings.Contains(got.stdout, "to 2.0 or newer is a breaking change") &&
+				strings.Contains(got.stdout, "may need manual migration")
+			expect(t, warned == test.warn, "warned=%v stdout: %s", warned, got.stdout)
+		})
+	}
 }

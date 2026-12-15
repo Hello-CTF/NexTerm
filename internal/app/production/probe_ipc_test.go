@@ -169,7 +169,7 @@ func TestProductionSessionProbeHostKeyTrustTransitions(t *testing.T) {
 		t.Fatalf("probe persisted trust for an unknown key: %+v", listed)
 	}
 
-	acceptHostKeyTest(t, production, hostKeyDetailDTO{Host: pending.Host, Port: pending.Port, KeyType: pending.KeyType, Fingerprint: pending.Fingerprint})
+	acceptHostKeyTest(t, production, hostKeyDetailDTO{Host: pending.Host, Port: pending.Port, KeyType: pending.KeyType, Fingerprint: pending.Fingerprint, Key: pending.Key})
 	response = dispatchHostKeyTest(t, production, "session_probe_host_key", `{"args":{"assetId":"`+assetID+`"}}`)
 	var known hostKeyProbeDTO
 	requireStoreTestResponse(t, response, &known)
@@ -315,7 +315,7 @@ func TestProductionSessionProbeHostKeyThroughJump(t *testing.T) {
 	if listed := knownHostTestFingerprints(t, production); len(listed) != 1 {
 		t.Fatalf("probe persisted trust for the target key: %+v", listed)
 	}
-	acceptHostKeyTest(t, production, hostKeyDetailDTO{Host: targetPending.Host, Port: targetPending.Port, KeyType: targetPending.KeyType, Fingerprint: targetPending.Fingerprint})
+	acceptHostKeyTest(t, production, hostKeyDetailDTO{Host: targetPending.Host, Port: targetPending.Port, KeyType: targetPending.KeyType, Fingerprint: targetPending.Fingerprint, Key: targetPending.Key})
 
 	response = dispatchHostKeyTest(t, production, "session_probe_host_key", `{"args":{"assetId":"`+targetAssetID+`"}}`)
 	var known hostKeyProbeDTO

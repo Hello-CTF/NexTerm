@@ -6,7 +6,6 @@ import { helperTargets } from "../../.github/scripts/helper-matrix.mjs";
 import { HOST_OS, LINUX_DESKTOP_ENTRY, ROOT, SOURCE_DATE_EPOCH, VERSION, VERSION_INFO, archiveTool, die, log, option, run, wailsConfig } from "./build-context.mjs";
 import { runWails } from "./build-wails.mjs";
 import { validateBinaryForPackaging } from "./build-evidence.mjs";
-import { writeLegacyRuntimeMarker } from "./legacy-runtime-marker.mjs";
 import { inspectBinary } from "./build-inspect.mjs";
 import { runRetryingBusy, sleepSync } from "./retry-busy.mjs";
 
@@ -75,7 +74,6 @@ function packageLinuxDesktop(binary, goarch) {
   fs.mkdirSync(assets, { recursive: true });
   fs.copyFileSync(binary, path.join(dataDir, "usr/bin/nexterm-desktop"));
   copyHelpers(path.join(dataDir, "usr/bin"));
-  writeLegacyRuntimeMarker(path.join(dataDir, "usr/bin/ai-runtime"));
   fs.copyFileSync(path.join(ROOT, "public/brand/nexterm-mark-256.png"), path.join(dataDir, "usr/share/icons/hicolor/256x256/apps/nexterm.png"));
   fs.copyFileSync(path.join(ROOT, "LICENSE"), path.join(dataDir, "usr/share/doc/nexterm/copyright"));
   fs.writeFileSync(path.join(dataDir, LINUX_DESKTOP_ENTRY), `[Desktop Entry]\nType=Application\nName=NexTerm\nComment=SSH / SFTP / Docker / database operations terminal\nExec=nexterm-desktop %u\nIcon=nexterm\nTerminal=false\nCategories=System;TerminalEmulator;\nMimeType=x-scheme-handler/nexterm;\nStartupWMClass=${wailsConfig.info.productIdentifier}\n`);
@@ -119,13 +117,24 @@ function packageDarwin(binary, goarch) {
   const icon = path.join(ROOT, "public/brand/icon.icns");
   if (!fs.existsSync(icon)) die("macOS icon.icns asset is missing");
   fs.copyFileSync(icon, path.join(app, "Contents/Resources/icon.icns"));
-  const plist = `<?xml version="1.0" encoding="UTF-8"?>\n<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">\n<plist version="1.0"><dict>\n<key>CFBundleDisplayName</key><string>NexTerm</string>\n<key>CFBundleExecutable</key><string>NexTerm</string>\n<key>CFBundleIdentifier</key><string>${wailsConfig.info.productIdentifier}</string>\n<key>CFBundleIconFile</key><string>icon.icns</string>\n<key>CFBundleLocalizations</key><array><string>zh-Hans</string><string>zh-Hant</string><string>en</string><string>ja</string><string>ko</string><string>de</string><string>fr</string><string>es</string><string>ru</string></array>\n<key>CFBundleName</key><string>NexTerm</string>\n<key>CFBundlePackageType</key><string>APPL</string>\n<key>CFBundleShortVersionString</key><string>${VERSION}</string>\n<key>CFBundleURLTypes</key><array><dict>\n<key>CFBundleURLName</key><string>${wailsConfig.info.productIdentifier}</string>\n<key>CFBundleURLSchemes</key><array><string>nexterm</string></array>\n</dict></array>\n<key>CFBundleVersion</key><string>${VERSION}</string>\n<key>LSMinimumSystemVersion</key><string>12.0</string>\n<key>NSLocalNetworkUsageDescription</key><string>NexTerm needs access to your local network to connect to SSH, RDP, VNC, and other hosts.</string>\n<key>NSHighResolutionCapable</key><true/>\n</dict></plist>\n`;
+  const plist = `<?xml version="1.0" encoding="UTF-8"?>\n<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">\n<plist version="1.0"><dict>\n<key>CFBundleDisplayName</key><string>NexTerm</string>\n<key>CFBundleExecutable</key><string>NexTerm</string>\n<key>CFBundleIdentifier</key><string>${wailsConfig.info.productIdentifier}</string>\n<key>CFBundleIconFile</key><string>icon.icns</string>\n<key>CFBundleLocalizations</key><array><string>zh-Hans</string><string>zh-Hant</string><string>en</string><string>ja</string><string>ko</string><string>de</string><string>fr</string><string>es</string><string>ru</string></array>\n<key>CFBundleName</key><string>NexTerm</string>\n<key>CFBundlePackageType</key><string>APPL</string>\n<key>CFBundleShortVersionString</key><string>${VERSION}</string>\n<key>CFBundleURLTypes</key><array><dict>\n<key>CFBundleURLName</key><string>${wailsConfig.info.productIdentifier}</string>\n<key>CFBundleURLSchemes</key><array><string>nexterm</string></array>\n</dict></array>\n<key>CFBundleVersion</key><string>${VERSION}</string>\n<key>LSMinimumSystemVersion</key><string>12.0</string>\n<key>NSLocalNetworkUsageDescription</key><string>NexTerm needs access to your local network to connect to SSH, RDP, VNC, and other hosts.</string>\n<key>NSMicrophoneUsageDescription</key><string>NexTerm records audio while you use voice input and sends it to the speech recognition service you chose. Recordings are never saved.</string>\n<key>NSHighResolutionCapable</key><true/>\n</dict></plist>\n`;
   fs.writeFileSync(path.join(app, "Contents/Info.plist"), plist);
   run("plutil", ["-lint", path.join(app, "Contents/Info.plist")]);
   const signIdentity = process.env.NEXTERM_MACOS_SIGN_IDENTITY || "-";
   const signArgs = ["--force", "--sign", signIdentity];
   if (signIdentity !== "-") signArgs.push("--options", "runtime", "--timestamp");
   run("codesign", [...signArgs, "--deep", app]);
+  if (signIdentity !== "-") {
+    // The hardened runtime blocks the microphone (voice input) unless the app itself carries this entitlement; the
+    // nested helpers keep their plain signatures.
+    // Outside the work folder, which becomes the disk image.
+    const entitlements = path.join(ROOT, "target/package-work/darwin", `entitlements-${goarch}.plist`);
+    fs.writeFileSync(
+      entitlements,
+      `<?xml version="1.0" encoding="UTF-8"?>\n<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">\n<plist version="1.0"><dict>\n<key>com.apple.security.device.audio-input</key><true/>\n</dict></plist>\n`,
+    );
+    run("codesign", [...signArgs, "--entitlements", entitlements, app]);
+  }
   run("codesign", ["--verify", "--deep", "--strict", app]);
   fs.symlinkSync("/Applications", path.join(work, "Applications"));
   fs.mkdirSync(assets, { recursive: true });
@@ -179,12 +188,8 @@ function packageWindows(binary, goarch) {
   const icon = path.join(ROOT, "public/brand/icon.ico");
   if (!fs.existsSync(icon)) die("Windows icon.ico asset is missing");
   const installer = path.join(assets, `nexterm-desktop_windows_${goarch}_${VERSION}.exe`);
-  const legacyMarker = path.join(work, "ai-runtime");
-  fs.rmSync(legacyMarker, { recursive: true, force: true });
-  writeLegacyRuntimeMarker(legacyMarker);
   const defines = [
     `NEXTERM_BINARY=${binary}`,
-    `NEXTERM_LEGACY_RUNTIME_MARKER=${legacyMarker}`,
     `NEXTERM_VERSION=${VERSION}`,
     `NEXTERM_NUMERIC_VERSION=${VERSION_INFO.core}.0`,
     `NEXTERM_OUT=${installer}`,

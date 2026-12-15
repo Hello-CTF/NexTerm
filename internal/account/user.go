@@ -52,7 +52,9 @@ type User struct {
 	CreatedAt          int64
 	UpdatedAt          int64
 	LastLoginAt        int64
-	passwordHash       string
+	// Deleting is set while an administrator's deletion of the account has not finished purging.
+	Deleting     bool
+	passwordHash string
 }
 
 func (u *User) PasswordHash() string {

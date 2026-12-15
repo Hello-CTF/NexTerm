@@ -67,9 +67,8 @@ type ProductionConfig struct {
 	// server. LocalHelperExecutable overrides the binary started as the helper.
 	LocalHelper bool
 	// SharedHelperStateDir, when set with LocalHelper, is the helper state
-	// directory shared with the NexTerm agent of the same OS user; the data
-	// directory's own durable/supervisor is then the previous directory the
-	// helper migrates from. Leave empty to keep an isolated helper.
+	// directory shared with the NexTerm agent of the same OS user. Leave empty
+	// to keep an isolated helper in the data directory's durable/supervisor.
 	SharedHelperStateDir  string
 	LocalHelperExecutable string
 }
@@ -547,7 +546,6 @@ func (c *productionUpgradeCoordinator) report(ctx context.Context, report upgrad
 	values := []any{
 		"ownership_assigned", report.Ownership.Assigned,
 		"ownership_conflicts", report.Ownership.Conflicts,
-		"device_audit_owners", report.DeviceAuditOwners,
 		"layout_copied", report.Layout.Copied,
 		"layout_existing", report.Layout.Existing,
 		"layout_conflicts", report.Layout.Conflicts,
@@ -577,7 +575,7 @@ func (c *productionUpgradeCoordinator) report(ctx context.Context, report upgrad
 		c.emit(ctx, "数据升级存在未自动处理的冲突或孤立记录；原始记录已保留，请查看服务端日志")
 		return
 	}
-	changed := report.Ownership.Assigned+report.Layout.Copied+aiSettings.Migrated+report.DeviceAuditOwners > 0 || report.AI.Changed()
+	changed := report.Ownership.Assigned+report.Layout.Copied+aiSettings.Migrated > 0 || report.AI.Changed()
 	if changed {
 		c.logger.Info("completed data upgrade", values...)
 	}

@@ -186,7 +186,7 @@ func TestPreviewDeviceCreate(t *testing.T) {
 	ctx := context.Background()
 
 	// Before a link exists a create may still fall back to the relay, so nothing claims device mode yet.
-	if active := rig.manager.Active(ctx, rig.tab.ID); active.Mode != previewDeviceModeRelay || active.SessionID != rig.tab.ID || !active.CanWrite {
+	if active := rig.manager.Active(ctx, rig.tab.ID); active.Mode != previewDeviceModeRelay || active.SessionID != rig.tab.ID {
 		t.Fatalf("active before any link = %+v", active)
 	}
 
@@ -194,7 +194,7 @@ func TestPreviewDeviceCreate(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if first.Mode != previewDeviceModeDevice || first.SessionID != rig.tab.ID || !first.Write || !first.CanWrite {
+	if first.Mode != previewDeviceModeDevice || first.SessionID != rig.tab.ID || !first.Write {
 		t.Fatalf("device result = %+v", first)
 	}
 	if first.URL != "http://relay.test/share/preview/"+first.Token || first.Token == "" {
@@ -209,7 +209,7 @@ func TestPreviewDeviceCreate(t *testing.T) {
 	if request != (relayTestDeviceCreate{sessionID: rig.tab.ID, deviceID: "dev-1", name: "web-01", ttlMS: 3_600_000, write: true}) {
 		t.Fatalf("device create request = %+v", request)
 	}
-	if active := rig.manager.Active(ctx, rig.tab.ID); active.Mode != previewDeviceModeDevice || active.SessionID != rig.tab.ID || !active.CanWrite {
+	if active := rig.manager.Active(ctx, rig.tab.ID); active.Mode != previewDeviceModeDevice || active.SessionID != rig.tab.ID {
 		t.Fatalf("active = %+v", active)
 	}
 
@@ -246,34 +246,27 @@ func TestPreviewDeviceCreate(t *testing.T) {
 	}
 }
 
-// TestPreviewDeviceFallback pins the fallback to the relay: an older server (bad_param naming the unknown device
-// field, or an answer without the device echo, whose stray link is revoked) is remembered and not asked again until
-// the memory expires, while any other refusal (a rejected value, not_found, forbidden) is asked again on the next
-// create, and a device link then retires the relay.
+// TestPreviewDeviceFallback pins the fallback to the relay: any refusal (a server without device terminals, a
+// rejected value, not_found, forbidden) relays this create only, the server is asked again on the next create, and a
+// device link then retires the relay.
 func TestPreviewDeviceFallback(t *testing.T) {
 	cases := []struct {
-		name     string
-		setup    func(remote *relayTestRemote)
-		remember bool
+		name string
+		err  error
 	}{
-		{"unknown field", func(remote *relayTestRemote) {
-			remote.deviceErr = ipc.NewError(ipc.CodeBadParam, `参数错误: 请求体不是合法 JSON: json: unknown field "device_id"`)
-		}, true},
-		{"bad value", func(remote *relayTestRemote) {
-			remote.deviceErr = ipc.NewError(ipc.CodeBadParam, "参数错误: ttl_ms 超出范围")
-		}, false},
-		{"missing echo", func(remote *relayTestRemote) { remote.deviceNoEcho = true }, true},
-		{"not_found", func(remote *relayTestRemote) { remote.deviceErr = ipc.NewError(ipc.CodeNotFound, "no terminal") }, false},
-		{"forbidden", func(remote *relayTestRemote) { remote.deviceErr = ipc.NewError(ipc.CodeForbidden, "terminal disabled") }, false},
+		{"no device terminals", ipc.NewError(ipc.CodeBadParam, "服务器不支持托管设备终端")},
+		{"bad value", ipc.NewError(ipc.CodeBadParam, "参数错误: ttl_ms 超出范围")},
+		{"not_found", ipc.NewError(ipc.CodeNotFound, "no terminal")},
+		{"forbidden", ipc.NewError(ipc.CodeForbidden, "terminal disabled")},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			rig := newDeviceTestRig(t, nil)
 			feed := newRelayTestFeed(1 << 30)
-			rig.manager.dialFeed = func(context.Context, string, bool) (previewRelayFeed, error) { return feed, nil }
+			rig.manager.dialFeed = func(context.Context, string) (previewRelayFeed, error) { return feed, nil }
 			ctx := context.Background()
 			rig.remote.mu.Lock()
-			tc.setup(rig.remote)
+			rig.remote.deviceErr = tc.err
 			rig.remote.mu.Unlock()
 
 			result, err := rig.manager.Create(ctx, rig.tab.ID, 3_600_000, false)
@@ -287,13 +280,10 @@ func TestPreviewDeviceFallback(t *testing.T) {
 				t.Fatalf("active with a fallback relay = %+v", active)
 			}
 			rig.remote.mu.Lock()
-			if tc.name == "missing echo" && !slices.Equal(rig.remote.revoked, []string{"link-1"}) {
-				t.Errorf("stray link not revoked: %v", rig.remote.revoked)
-			}
-			rig.remote.deviceErr, rig.remote.deviceNoEcho = nil, false
+			rig.remote.deviceErr = nil
 			rig.remote.mu.Unlock()
 
-			// A different TTL replaces the relay's link and asks the server again unless it is known to lack device links.
+			// A different TTL replaces the relay's link and asks the server again.
 			next, err := rig.manager.Create(ctx, rig.tab.ID, 900_000, false)
 			if err != nil {
 				t.Fatal(err)
@@ -301,24 +291,6 @@ func TestPreviewDeviceFallback(t *testing.T) {
 			rig.remote.mu.Lock()
 			creates := len(rig.remote.deviceCreates)
 			rig.remote.mu.Unlock()
-			if tc.remember {
-				if next.Mode != previewDeviceModeRelay || creates != 1 {
-					t.Fatalf("remembered server: result = %+v, device creates = %d", next, creates)
-				}
-				// The memory expires, so a server upgraded meanwhile gets device links.
-				rig.clock.Advance(previewDeviceUnsupportedTTL + time.Second)
-				later, err := rig.manager.Create(ctx, rig.tab.ID, 3_600_000, false)
-				if err != nil {
-					t.Fatal(err)
-				}
-				rig.remote.mu.Lock()
-				creates = len(rig.remote.deviceCreates)
-				rig.remote.mu.Unlock()
-				if later.Mode != previewDeviceModeDevice || creates != 2 {
-					t.Fatalf("after the memory expired: result = %+v, device creates = %d", later, creates)
-				}
-				return
-			}
 			if next.Mode != previewDeviceModeDevice || creates != 2 {
 				t.Fatalf("retried server: result = %+v, device creates = %d", next, creates)
 			}

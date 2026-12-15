@@ -303,6 +303,24 @@ func (m *Manager) Profile(ctx context.Context, id string) (Profile, bool, error)
 	return cloneProfile(profile), true, nil
 }
 
+// ResolvedProfile returns a copy of the profile with its API key decrypted, for a feature that reuses the profile's
+// endpoint and key against another API of the same provider (voice transcription). The key must not leave the backend.
+func (m *Manager) ResolvedProfile(ctx context.Context, id string) (Profile, error) {
+	profile, ok, err := m.Profile(ctx, id)
+	if err != nil {
+		return Profile{}, err
+	}
+	if !ok {
+		return Profile{}, fmt.Errorf("%w: %s", ErrProfileNotFound, id)
+	}
+	key, err := m.resolveAPIKey(profile)
+	if err != nil {
+		return Profile{}, err
+	}
+	profile.APIKey = key
+	return profile, nil
+}
+
 func (m *Manager) ClientFor(ctx context.Context, id string, options ...provider.Option) (*provider.Client, error) {
 	if id == "" {
 		return m.ActiveClient(ctx, options...)

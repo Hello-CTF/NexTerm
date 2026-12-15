@@ -231,7 +231,7 @@ export type SyncReport = {
 };
 
 export type SyncApplyObjectKind = "group" | "asset" | "credential" | "snippet" | "tombstone" | "transcript" | "known_host" | "ai_profile" | "ai_permission" | "ai_grant" | "preference"
-  | "state_rule" | "runbook_template" | "skill" | "memory" | "cron" | "snippet_steps";
+  | "state_rule" | "skill" | "memory" | "cron" | "snippet_steps";
 
 export type SyncApplyObject = { id: string, kind: SyncApplyObjectKind, payload: JsonValue, };
 
@@ -276,7 +276,7 @@ export type SyncCollectAIProfilesResult = { profiles: SyncCollectAIProfile[], ha
 
 // Per-account-user sync opt-in (default on); user identity is injected by the server session, not reported by the client.
 export type SyncKindOptIn = { knownHost: boolean, aiProfile: boolean, aiPermission: boolean, aiGrant: boolean, preferences: boolean,
-stateRules: boolean, runbookTemplates: boolean, skills: boolean, memory: boolean, cron: boolean, };
+stateRules: boolean, skills: boolean, memory: boolean, cron: boolean, };
 
 // A synced scheduled job bound to another device: shown here, run only there.
 export type SyncForeignCronJob = { id: string, name: string, prompt: string, schedule: string, timezone: string, enabled: boolean, deviceId: string, deviceName: string, };
@@ -306,7 +306,9 @@ identityFiles: string[], keyName: string, keyFingerprint: string, proxyJump: str
 source: string, action: SshImportAction, warnings: string[], };
 
 export type SshImportKeyDto = { id: string, aliases: string[], fingerprint: string, keyType: string,
-path: string, source: string, action: SshImportAction, warnings: string[], };
+path: string, source: string, action: SshImportAction, warnings: string[], encrypted?: boolean, };
+
+export type SshImportKeyResultDto = { id: string, name: string, outcome: "copied" | "referenced", reason: string, };
 
 export type SshImportDiagnosticDto = { code: string, source: string, message: string, };
 
@@ -314,7 +316,8 @@ export type SshImportPreviewDto = { source: string, path: string,
 hosts: SshImportHostDto[], keys: SshImportKeyDto[], diagnostics: SshImportDiagnosticDto[], truncated: boolean, };
 
 export type SshImportApplyDto = { assetsCreated: number, assetsUpdated: number,
-credentialsCreated: number, credentialsUpdated: number, groupsCreated?: number, skipped: number, warnings: string[], };
+credentialsCreated: number, credentialsUpdated: number, groupsCreated?: number, skipped: number, warnings: string[],
+keys?: SshImportKeyResultDto[], };
 
 export type GeneratedKeyDto = import("./generated/types").GeneratedKeyDTO;
 

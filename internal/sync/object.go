@@ -28,11 +28,10 @@ const (
 	KindAIGrant      = "ai_grant"
 	KindPreference   = "preference"
 
-	KindStateRule       = "state_rule"
-	KindRunbookTemplate = "runbook_template"
-	KindSkill           = "skill"
-	KindMemory          = "memory"
-	KindCron            = "cron"
+	KindStateRule = "state_rule"
+	KindSkill     = "skill"
+	KindMemory    = "memory"
+	KindCron      = "cron"
 )
 
 const (
@@ -89,6 +88,21 @@ func openObject(dek, blob []byte, id, kind string) ([]byte, error) {
 }
 
 // tryOpenObject attempts decryption with the registered kind enumeration; if all fail, the key does not match or the data was tampered with.
+// retiredKinds are kinds that releases before 2.0.0 synced and this build no longer reads. Their objects can stay on
+// a server; they are recognized only so they are left alone rather than reported as undecryptable.
+var retiredKinds = []string{"runbook_template"}
+
+// isRetiredObject reports whether blob is an object of a retired kind. AAD binds the kind, so only authenticating
+// the blob against a retired kind identifies it; the plaintext is discarded.
+func isRetiredObject(dek, blob []byte, id string) bool {
+	for _, kind := range retiredKinds {
+		if _, err := openObject(dek, blob, id, kind); err == nil {
+			return true
+		}
+	}
+	return false
+}
+
 func tryOpenObject(dek, blob []byte, id string) (string, []byte, error) {
 	for _, kind := range objectKinds {
 		plaintext, err := openObject(dek, blob, id, kind)

@@ -252,25 +252,6 @@ func TestHistoryReloadWithoutChainIsUnavailable(t *testing.T) {
 			t.Fatalf("read of an unavailable history = %v", err)
 		}
 	})
-	// A legacy recording stays read-only: with segments beside it nothing is
-	// moved, and the history is reported unavailable.
-	t.Run("legacy recording beside segments", func(t *testing.T) {
-		recorded := buildSegmentedHistory(t)
-		legacy := filepath.Join(recorded.dir, recordingName)
-		if err := os.WriteFile(legacy, []byte("old"), 0o600); err != nil {
-			t.Fatal(err)
-		}
-		reloaded := loadHistory(recorded.dir, MinHistoryLimit)
-		if err := reloaded.usable(); !errors.Is(err, ErrHistoryQuarantined) {
-			t.Fatalf("usable = %v, want unavailable", err)
-		}
-		if data, err := os.ReadFile(legacy); err != nil || string(data) != "old" {
-			t.Fatalf("legacy recording was touched: %q, %v", data, err)
-		}
-		if names := quarantinedNames(t, recorded.dir); len(names) != 0 {
-			t.Fatalf("files moved beside a legacy recording: %v", names)
-		}
-	})
 }
 
 // Modes set long before the history base survive eviction and a reload, and
@@ -311,23 +292,6 @@ func TestHistoryModesSurviveEvictionWithBoundedScan(t *testing.T) {
 		t.Fatal(err)
 	}
 	check(t, loadHistory(recorded.dir, MinHistoryLimit))
-}
-
-func TestHistoryReloadReadsLegacyRecording(t *testing.T) {
-	dir := t.TempDir()
-	if err := os.WriteFile(filepath.Join(dir, recordingName), []byte("legacy output"), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	recorded := loadHistory(dir, DefaultHistoryLimit)
-	if err := recorded.usable(); err != nil {
-		t.Fatal(err)
-	}
-	if base, next := recorded.bounds(); base != 0 || next != uint64(len("legacy output")) {
-		t.Fatalf("legacy bounds = %d..%d", base, next)
-	}
-	if got := readAll(t, recorded, 0); string(got) != "legacy output" {
-		t.Fatalf("legacy read = %q", got)
-	}
 }
 
 // A failed write (a full disk) stops recording at the bytes that reached the

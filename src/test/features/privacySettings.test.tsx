@@ -134,32 +134,9 @@ describe("AI privacy settings", () => {
     await waitForRendered(() => expect(mounted!.container.textContent).toContain("新版本 v2.0.0 需要先更新 NexTerm"));
   });
 
-  it("lists an INT8 model from an earlier release as unsupported but removable, and never selects or enables it", async () => {
-    const state = baseline();
-    const legacy = { version: "v0.1.3", revision: "b".repeat(40), precision: "int8" as const, files: { "model_int8.onnx": { size: 2 * 1024 * 1024, sha256: "a".repeat(64) } } };
-    state.config = { enabled: false, precision: "int8", revision: legacy.revision, version: legacy.version };
-    state.installed = [legacy];
-    state.diskUsage = 2 * 1024 * 1024;
-    mocks.status.mockResolvedValue(state);
-    mounted = mount(createElement(PrivacyCard));
-    await waitForRendered(() => expect(button("管理")).toBeTruthy());
-    expect(mounted.container.querySelector<HTMLInputElement>('input[type="checkbox"]')!.disabled).toBe(true);
-    click(button("管理"));
-    expect(document.body.textContent).toContain("AstrLink Guard · INT8 · v0.1.3 · 2.0 MiB · 当前 · 此版本不再支持");
-    click(control("使用的本地隐私模型"));
-    const option = [...document.body.querySelectorAll<HTMLElement>('[role="option"]')].find((item) => item.textContent?.includes("INT8"));
-    expect(option?.textContent).toContain("此版本不再支持，可删除");
-    expect(option?.getAttribute("aria-disabled")).toBe("true");
-    mocks.confirm.mockResolvedValue(true);
-    mocks.remove.mockResolvedValue({ ...baseline() });
-    click(button("删除"));
-    await waitForRendered(() => expect(mocks.remove).toHaveBeenCalledWith({ revision: legacy.revision, precision: "int8" }));
-    expect(mocks.configure).not.toHaveBeenCalled();
-  });
-
   it("warns that requests are blocked when the enabled selection is missing and keeps it visible", async () => {
     const state = baseline();
-    state.config = { enabled: true, precision: "fp16", revision: "d".repeat(40), version: "v0.1.3" };
+    state.config = { enabled: true, precision: "fp32", revision: "d".repeat(40), version: "v0.1.3" };
     state.selection = { available: false, error: "本地隐私模型文件缺失，请重新下载模型" };
     mocks.status.mockResolvedValue(state);
     mounted = mount(createElement(PrivacyCard));
@@ -175,13 +152,14 @@ describe("AI privacy settings", () => {
     expect(mounted.container.querySelector('[role="alert"]')).toBeNull();
   });
 
-  it("tells the user to download FP32 when an enabled INT8 selection blocks requests", async () => {
+  it("tells the user to download FP32 when an enabled selection from before 1.4.6 blocks requests", async () => {
     const state = baseline();
-    state.config = { enabled: true, precision: "int8", revision: "d".repeat(40), version: "v0.1.3" };
+    state.config = { enabled: true, precision: "fp32", revision: "", version: "" };
     state.selection = { available: false, error: "本地隐私引擎只支持 FP32 模型，请下载 FP32 模型后选择它" };
     mocks.status.mockResolvedValue(state);
     mounted = mount(createElement(PrivacyCard));
     await waitForRendered(() => expect(mounted!.container.querySelector('[role="alert"]')?.textContent).toContain("已启用脱敏，但所选模型不可用：本地隐私引擎只支持 FP32 模型"));
+    expect(mounted.container.querySelector<HTMLInputElement>('input[type="checkbox"]')!.disabled).toBe(false);
   });
 
   it("asks accounts that cannot manage models to contact an administrator", async () => {

@@ -40,7 +40,6 @@ export const COMPARE_KIND_LABELS: Record<string, string> = {
   ai_grant: t("AI 授权"),
   preference: t("偏好设置"),
   state_rule: t("状态规则"),
-  runbook_template: t("旧版执行流程模板（只读，会转换为片段）"),
   skill: t("AI 技能"),
   memory: t("AI 记忆"),
   cron: t("定时任务"),
@@ -70,7 +69,7 @@ export function compareRowLabel(state: CompareRowState): { text: string; tone: s
 
 const SUMMARY_KIND_ORDER = [
   "asset", "group", "snippet", "snippet_steps", "credential", "known_host", "ai_profile", "ai_permission",
-  "ai_grant", "preference", "state_rule", "runbook_template", "skill", "memory", "cron", "transcript", "tombstone",
+  "ai_grant", "preference", "state_rule", "skill", "memory", "cron", "transcript", "tombstone",
 ];
 
 // Internal bookkeeping objects are not worth a count when they match; a differing one is described plainly.

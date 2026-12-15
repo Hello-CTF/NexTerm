@@ -9,6 +9,7 @@ import { isMac, isWindows } from "../../app/platform";
 import { isMobileShell } from "../../app/shell/shellMode";
 import { terminalDefaultUsesAccount } from "../../app/preferences";
 import { DESKTOP } from "../../ipc/env";
+import { IconMic } from "../voice/voiceIcon";
 import {
   IconActivity,
   IconAlert,
@@ -47,6 +48,7 @@ export type SettingsSectionId =
   | "settings-ai-privacy"
   | "settings-ai-rules"
   | "settings-ai-run"
+  | "settings-voice"
   | "settings-ai-skills"
   | "settings-memory"
   | "settings-vault"
@@ -79,6 +81,7 @@ const ALL_SETTINGS_SECTIONS = [
   { id: "settings-ai-privacy", label: t("AI 信息脱敏"), icon: IconShield, group: "ai" },
   { id: "settings-ai-rules", label: t("AI 拦截规则"), icon: IconShield, group: "ai" },
   { id: "settings-ai-run", label: t("AI 运行"), icon: IconActivity, group: "ai" },
+  { id: "settings-voice", label: t("语音输入"), icon: IconMic, group: "ai" },
   { id: "settings-ai-skills", label: t("技能"), icon: IconLayers, group: "ai" },
   { id: "settings-memory", label: t("记忆"), icon: IconBot, group: "ai" },
   { id: "settings-vault", label: t("凭据保护"), icon: IconLock, group: "security" },
@@ -157,6 +160,10 @@ export const SECTION_SEARCH: Record<SettingsSectionId, SettingsSearchMeta> = {
   "settings-ai-run": {
     description: t("AI 助手单轮回答的最大步数"),
     keywords: ["step", "steps", "limit", "iteration", "max turns", t("步数"), t("最大步数"), t("迭代"), t("上限"), t("继续")],
+  },
+  "settings-voice": {
+    description: t("AI 输入框和终端的语音输入：识别服务、密钥、语言和 AI 整理"),
+    keywords: ["voice", "speech", "dictation", "microphone", "asr", "whisper", "transcribe", t("语音"), t("听写"), t("麦克风"), t("识别"), t("整理")],
   },
   "settings-ai-skills": {
     description: t("管理 AI 技能"),
@@ -260,6 +267,10 @@ export const SETTINGS_ITEMS: readonly SettingsItem[] = [
   { id: "quick-commands", section: "settings-quick-commands", label: t("快捷命令"), description: t("在终端按键条中发送的常用命令"), keywords: ["quick command", "snippet", "macro", t("命令"), t("常用命令"), t("片段"), t("按键条")] },
   { id: "ai-max-turns", section: "settings-ai-run", label: t("单轮最大步数"), description: t("AI 助手每轮回答最多执行的步数，1-999"), keywords: ["step", "steps", "limit", "max turns", t("步数"), t("最大步数"), t("上限")] },
   { id: "ai-record-evidence", section: "settings-ai-run", label: t("记录运行证据"), description: t("把每轮运行的工具输出和最终回答封存为证据记录"), keywords: ["evidence", "audit", "record", "capture", t("证据"), t("审计"), t("记录")] },
+  { id: "voice-provider", section: "settings-voice", label: t("识别服务"), description: t("语音识别服务：浏览器自带、OpenAI 兼容、阿里云百炼或火山引擎"), keywords: ["voice", "speech", "asr", "whisper", "dashscope", "volcengine", "groq", t("语音"), t("识别"), t("听写")] },
+  { id: "voice-language", section: "settings-voice", label: t("识别语言"), description: t("语音识别的语言"), keywords: ["voice", "language", t("语音"), t("语言")] },
+  { id: "voice-cleanup", section: "settings-voice", label: t("AI 整理"), description: t("用 AI 整理识别出的文字：关闭、按需或自动"), keywords: ["voice", "cleanup", "polish", t("语音"), t("整理"), t("润色")] },
+  { id: "voice-terminal-enter", section: "settings-voice", label: t("插入终端后按回车"), description: t("语音文字插入终端后立即提交（默认关闭）"), keywords: ["voice", "enter", "submit", "terminal", t("语音"), t("回车"), t("终端")] },
   { id: "memory-mode", section: "settings-memory", label: t("AI 使用记忆"), description: t("引用记忆、允许记忆工具或关闭"), keywords: ["memory", "inject", "tool", t("记忆"), t("记忆工具"), t("引用")] },
   { id: "vault-password", section: "settings-vault", label: t("用密码保护凭据"), keywords: ["password", "credential", "vault", t("密码"), t("凭据")] },
   { id: "vault-auto-lock", section: "settings-vault", label: t("闲置自动锁定"), keywords: ["lock", "idle", "timeout", t("锁定"), t("凭据")] },

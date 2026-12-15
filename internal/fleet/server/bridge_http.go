@@ -111,11 +111,5 @@ func (s *Service) serveDeviceBridgeRelay(w http.ResponseWriter, r *http.Request)
 		_ = user.Close(websocket.StatusPolicyViolation, "device bridge unavailable")
 		return
 	}
-	relayed := bridge.(*wsConn)
-	if stream {
-		// A stream bridge carries rstream frames; the agent adds the session variables itself (the capability
-		// implies it), so no create-frame rewrite may touch the bytes.
-		relayed.createEnv = nil
-	}
-	pipeBridge(ctx, user, relayed)
+	pipeBridge(ctx, user, bridge.(*wsConn))
 }

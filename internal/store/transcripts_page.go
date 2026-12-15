@@ -227,7 +227,7 @@ var transcriptSeekBeforeAdvanceHook func()
 // duplicate timestamps resolve to the first chunk of the group — the same
 // semantics as the reference model's SeekToTime. The candidate query, the
 // verification scan, and the final page all read one REPEATABLE READ
-// snapshot: a concurrent replace or an in-flight backfill can never mix
+// snapshot: a concurrent replace can never mix
 // old and new content or masquerade as corruption. With a complete index
 // the seek verifies only the blocks beyond the persisted verification
 // watermark and answers from the candidate block; when the bounded pass
@@ -293,42 +293,28 @@ func (s *Store) transcriptSeekToTimePageTx(ctx context.Context, tx *gorm.DB, tra
 	if !found {
 		return TranscriptPage{Chunks: []TranscriptChunkRow{}}, false, nil, nil
 	}
-	complete, verified, revision, found, err := s.transcriptTSIndexState(ctx, tx, transcriptID)
+	// Every writer indexes each block it stores, so the index is always complete; a block without an index row
+	// for the current content is reported as corruption by the verification pass.
+	verified, revision, found, err := s.transcriptTSIndexState(ctx, tx, transcriptID)
 	if err != nil {
 		return TranscriptPage{}, false, nil, err
-	}
-	if complete {
-		return s.seekIndexedAtLeastTx(ctx, tx, transcriptID, atMS, maxBytes, verified, revision)
-	}
-	s.kickTranscriptTSIndexBackfill(ipc.OwnerID(ctx))
-	gen, err := s.transcriptContentGen(ctx, tx, transcriptID)
-	if err != nil {
-		return TranscriptPage{}, false, nil, err
-	}
-	seq, found, pending, err := s.scanBlocksAtLeast(ctx, tx, transcriptID, atMS, gen, transcriptSeekScanBudget, 0, true)
-	if err != nil {
-		return TranscriptPage{}, false, nil, err
-	}
-	if pending {
-		return TranscriptPage{}, true, nil, nil
 	}
 	if !found {
-		page, err := s.transcriptFirstScreenPageTx(ctx, tx, transcriptID, maxBytes)
-		return page, false, nil, err
+		verified = -1
 	}
-	page, err := s.transcriptPageAfterTx(ctx, tx, transcriptID, seq, maxBytes)
-	return page, false, nil, err
+	return s.seekIndexedAtLeastTx(ctx, tx, transcriptID, atMS, maxBytes, verified, revision)
 }
 
-// transcriptSeekScanBudget bounds the block rows one incomplete-index pass
+// transcriptSeekScanBudget bounds the block rows one verification pass
 // decodes before it reports the explicit pending state. It is a variable so
 // tests can exercise the pending path without a multi-million-chunk
 // fixture.
 var transcriptSeekScanBudget = 8192
 
-// ErrTranscriptSeekIndexing reports that the transcript's timestamp index
-// is still being built and the bounded pass could not reach the answer in
-// this pass; the caller retries once the backfill advances. It is an
+// ErrTranscriptSeekIndexing reports that the bounded verification pass
+// could not reach the answer in this call, or that its watermark advance
+// was discarded by a concurrent write; the caller retries and the next pass
+// resumes from the watermark. It is an
 // explicit, visible state — never an error page and never a silent
 // unsupported answer.
 var ErrTranscriptSeekIndexing = ipc.NewError(ipc.Code("transcript_indexing"), "transcript timestamp index is still building; retry shortly")
@@ -504,71 +490,6 @@ func (s *Store) transcriptIndexedBlockTS(ctx context.Context, tx *gorm.DB, trans
 		return 0, false, nil
 	}
 	return maxTS, true, nil
-}
-
-// scanBlocksAtLeast streams the transcript's blocks in seq order from the
-// start to stopAtSeq (or to the tail when stopAtSeq is 0), decoding every
-// block and checking its true maximum timestamp against its index row for
-// the current content generation: a mismatch is explicit corruption, never
-// a silently eliminated match, and the first chunk with TS >= at is the
-// answer, matching the reference model exactly. The pass is capped at
-// budget block rows and reports pending on exhaustion, so an incomplete
-// index never turns the seek into an unbounded scan.
-func (s *Store) scanBlocksAtLeast(ctx context.Context, tx *gorm.DB, transcriptID string, atMS, gen int64, budget int, stopAtSeq int64, bounded bool) (int64, bool, bool, error) {
-	query := tx.WithContext(ctx).Model(&model.TranscriptChunkRow{}).
-		Select("transcript_chunk.*, idx.max_ts AS indexed_max_ts").
-		Joins("LEFT JOIN transcript_chunk_ts idx ON idx.transcript_id = transcript_chunk.transcript_id AND idx.block_seq = transcript_chunk.seq AND idx.gen = ?", gen).
-		Where("transcript_chunk.transcript_id = ?", transcriptID).
-		Order("transcript_chunk.seq")
-	if stopAtSeq > 0 {
-		query = query.Where("transcript_chunk.seq <= ?", stopAtSeq)
-	}
-	if ownerID := ipc.OwnerID(ctx); ownerID != "" {
-		query = query.Where("transcript_chunk.owner_id = ?", ownerID)
-	}
-	rows, err := query.Rows()
-	if err != nil {
-		return 0, false, false, dbError(err)
-	}
-	defer rows.Close()
-	scanned := 0
-	for rows.Next() {
-		scanned++
-		if bounded && scanned > budget {
-			return 0, false, true, nil
-		}
-		var stored struct {
-			model.TranscriptChunkRow
-			IndexedMaxTS sql.NullInt64 `gorm:"column:indexed_max_ts"`
-		}
-		if err := tx.ScanRows(rows, &stored); err != nil {
-			return 0, false, false, dbError(err)
-		}
-		chunks, err := decodeTranscriptBlockVerified(stored.TranscriptChunkRow)
-		if err != nil {
-			return 0, false, false, err
-		}
-		if stored.IndexedMaxTS.Valid {
-			maxTS := chunks[0].TS
-			for _, chunk := range chunks[1:] {
-				if chunk.TS > maxTS {
-					maxTS = chunk.TS
-				}
-			}
-			if maxTS != stored.IndexedMaxTS.Int64 {
-				return 0, false, false, transcriptIndexCorruptError(transcriptID, stored.Seq)
-			}
-		}
-		for _, row := range chunks {
-			if row.TS >= atMS {
-				return row.Seq, true, false, nil
-			}
-		}
-	}
-	if err := rows.Err(); err != nil {
-		return 0, false, false, dbError(err)
-	}
-	return 0, false, false, nil
 }
 
 // transcriptBlockBoundaries reads the seq of the oldest and newest blocks

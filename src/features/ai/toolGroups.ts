@@ -26,8 +26,6 @@ const CATEGORY_BY_TOOL: Record<string, ToolCategory> = {
   edit_file: "write",
   find_files: "search",
   grep_files: "search",
-  // Deprecated alias; history rows still carry it.
-  search_files: "search",
   memory_recall: "search",
   read_screen: "screen",
   send_keys: "keys",

@@ -23,8 +23,6 @@ func TestKindOptInSwitchesAreIndependent(t *testing.T) {
 		{"aiGrant", KindOptInPatch{AIGrant: boolPtr(false)}, func(v KindOptIn) bool { return !v.AIGrant }, KindAIGrant},
 		{"preferences", KindOptInPatch{Preferences: boolPtr(false)}, func(v KindOptIn) bool { return !v.Preferences }, KindPreference},
 		{"stateRules", KindOptInPatch{StateRules: boolPtr(false)}, func(v KindOptIn) bool { return !v.StateRules }, KindStateRule},
-		// The runbookTemplates switch is stored and shown but gates nothing: templates always convert to snippets.
-		{"runbookTemplates", KindOptInPatch{RunbookTemplates: boolPtr(false)}, func(v KindOptIn) bool { return !v.RunbookTemplates }, ""},
 		{"skills", KindOptInPatch{Skills: boolPtr(false)}, func(v KindOptIn) bool { return !v.Skills }, KindSkill},
 		{"memory", KindOptInPatch{Memory: boolPtr(false)}, func(v KindOptIn) bool { return !v.Memory }, KindMemory},
 		{"cron", KindOptInPatch{Cron: boolPtr(false)}, func(v KindOptIn) bool { return !v.Cron }, KindCron},
@@ -46,7 +44,7 @@ func TestKindOptInSwitchesAreIndependent(t *testing.T) {
 				t.Fatalf("switch not disabled: %+v", view)
 			}
 			disabled := 0
-			for _, flag := range []bool{view.KnownHost, view.AIProfile, view.AIPermission, view.AIGrant, view.Preferences, view.StateRules, view.RunbookTemplates, view.Skills, view.Memory, view.Cron} {
+			for _, flag := range []bool{view.KnownHost, view.AIProfile, view.AIPermission, view.AIGrant, view.Preferences, view.StateRules, view.Skills, view.Memory, view.Cron} {
 				if !flag {
 					disabled++
 				}
@@ -68,7 +66,7 @@ func TestKindOptInSwitchesAreIndependent(t *testing.T) {
 					t.Fatalf("allowsRemote(tombstone->%s)=%v, want %v", kind, got, want)
 				}
 			}
-			for _, kind := range []string{KindGroup, KindAsset, KindCredential, KindSnippet, KindSnippetSteps, KindRunbookTemplate, KindTranscript, KindTombstone} {
+			for _, kind := range []string{KindGroup, KindAsset, KindCredential, KindSnippet, KindSnippetSteps, KindTranscript, KindTombstone} {
 				if !optIn.allowsKind(kind) {
 					t.Fatalf("always-on kind %s gated", kind)
 				}
@@ -83,20 +81,21 @@ func TestKindOptInDefaults(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if view.Memory || view.Cron || !view.StateRules || !view.RunbookTemplates || !view.Skills || !view.Preferences {
+	if view.Memory || view.Cron || !view.StateRules || !view.Skills || !view.Preferences {
 		t.Fatalf("defaults=%+v, want memory and cron off and the others on", view)
 	}
 }
 
-// The opt-in key is stored with reconciled cursors; its encoding must not change for existing switches.
+// The opt-in key is stored with reconciled cursors; its encoding must not change for existing switches. (2.0.0
+// removed the runbookTemplates switch, so 1.x cursors reconcile once more.)
 func TestKindOptInKeyEncoding(t *testing.T) {
-	if got := (kindOptIn{}).key(); got != "optin:0000000000" {
+	if got := (kindOptIn{}).key(); got != "optin:000000000" {
 		t.Fatalf("zero key=%q", got)
 	}
-	if got := (kindOptIn{optInKnownHost: true, optInAIGrant: true}).key(); got != "optin:1001000000" {
+	if got := (kindOptIn{optInKnownHost: true, optInAIGrant: true}).key(); got != "optin:100100000" {
 		t.Fatalf("key=%q", got)
 	}
-	if got := allKindOptIn().key(); got != "optin:1111111111" {
+	if got := allKindOptIn().key(); got != "optin:111111111" {
 		t.Fatalf("all key=%q", got)
 	}
 }
@@ -141,13 +140,12 @@ func TestSortObjectsForPushKindOrder(t *testing.T) {
 		"k-group":      {kind: KindGroup, plaintext: []byte(`{}`)},
 		"l-unknown":    {kind: "unknown_kind"},
 		"m-rule":       {kind: KindStateRule},
-		"n-runbook":    {kind: KindRunbookTemplate},
 		"o-skill":      {kind: KindSkill},
 		"p-memory":     {kind: KindMemory},
 		"q-cron":       {kind: KindCron},
 	}
 	want := []string{"k-group", "j-credential", "i-snippet", "h-asset", "g-knownhost", "f-profile",
-		"e-permission", "d-grant", "c-preference", "m-rule", "n-runbook", "o-skill", "p-memory", "q-cron", "b-tombstone", "a-transcript", "l-unknown"}
+		"e-permission", "d-grant", "c-preference", "m-rule", "o-skill", "p-memory", "q-cron", "b-tombstone", "a-transcript", "l-unknown"}
 	got := sortObjectsForPush(objects)
 	if len(got) != len(want) {
 		t.Fatalf("order=%v", got)

@@ -47,7 +47,7 @@ beforeEach(() => {
 		error: null,
 		cleanupError: null,
 	});
-	setCsrfToken("csrf-a");
+	setCsrfToken("csrf-a", "tag-a");
 	useUi.setState({ workspaces: [], sessions: [], activeWorkspaceId: null, toasts: [] });
 	expired = vi.fn();
 	identityChanged = vi.fn();
@@ -87,7 +87,7 @@ async function expectLateMeIsolated(status: number, throughRefresh = false): Pro
 		if (url === "/auth/me") return meResponse;
 		if (url === "/auth/logout") return Promise.resolve(jsonResponse(200, { ok: true }));
 		if (url === "/auth/login") {
-			return Promise.resolve(jsonResponse(200, { user: USER_B, csrf_token: "csrf-b", mfa_required: false }));
+			return Promise.resolve(jsonResponse(200, { user: USER_B, csrf_token: "csrf-b", session_tag: "tag-b", mfa_required: false }));
 		}
 		if (url === "/auth/dek") {
 			return Promise.resolve(jsonResponse(200, {
@@ -122,7 +122,7 @@ async function expectLateMeIsolated(status: number, throughRefresh = false): Pro
 	useUi.setState({ workspaces: [workspaceB], activeWorkspaceId: "ws-b" });
 
 	respond(jsonResponse(status, status === 200
-		? { user: USER_A, csrf_token: "csrf-a-late", mfa_required: false }
+		? { user: USER_A, csrf_token: "csrf-a-late", session_tag: "tag-a-late", mfa_required: false }
 		: { error: { code: "forbidden", message: "session expired" } }));
 	if (throughRefresh) await meA;
 	else await expect(meA).rejects.toMatchObject({ code: "account_changed" });
@@ -157,7 +157,7 @@ describe("authApi account epoch isolation", () => {
 		vi.stubGlobal("fetch", fetchMock);
 		const logoutA = useAuth.getState().logout();
 		await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
-		setCsrfToken("csrf-b");
+		setCsrfToken("csrf-b", "tag-b");
 		useAuth.setState({ user: USER_B, gate: "ready" });
 
 		respond(jsonResponse(200, { ok: true }));

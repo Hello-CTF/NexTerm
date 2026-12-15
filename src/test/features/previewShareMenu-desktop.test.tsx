@@ -1,9 +1,8 @@
 /** @vitest-environment jsdom */
 // Desktop preview links: PreviewShareMenu dispatches by TRANSPORT - creation goes through the preview_share_create
 // relay (showing the backend-assembled url), list/revoke go through remoteSharingApi filtered by the shell id of the
-// active relay of the current tab; the "allow control" checkbox follows the relay's canWrite (the server relays control
-// since stage C1; this replaced the earlier pin that the checkbox is always disabled on desktop) and its value is sent as
-// write; mobile adds a foreground hint; the login-gating hook of the TerminalPane entry returns false on logged-out desktop
+// active relay of the current tab; the "allow control" checkbox is enabled (the server relays control since stage C1)
+// and its value is sent as write; mobile adds a foreground hint; the login-gating hook of the TerminalPane entry returns false on logged-out desktop
 // (hiding the entry).
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, createElement } from "react";
@@ -77,9 +76,9 @@ beforeEach(() => {
     url: "https://sync.example.com/share/preview/tok-1",
     sessionId: "shell-1",
     write: false,
-    canWrite: true,
+    mode: "relay",
   });
-  mocks.active.mockResolvedValue({ sessionId: "shell-1", canWrite: true });
+  mocks.active.mockResolvedValue({ sessionId: "shell-1", mode: "relay" });
   mocks.previewLinks.mockResolvedValue({ links: [] });
   mocks.revokePreviewLink.mockResolvedValue({ ok: true });
 });
@@ -139,42 +138,10 @@ describe("PreviewShareMenu desktop dispatch", () => {
     await settle();
     const checkbox = allowControlCheckbox(container);
     expect(checkbox.disabled).toBe(false);
-    expect(container.textContent).not.toContain("所连接的服务器版本过旧，暂不支持远程控制");
     act(() => checkbox.click());
     await createLink(container);
     expect(mocks.create).toHaveBeenCalledWith("tab-1", 3_600_000, true);
     await settle(2);
-  });
-
-  it("disables the allow-control checkbox with the hint when the server cannot relay control", async () => {
-    mocks.active.mockResolvedValue({ sessionId: "shell-1", canWrite: false });
-    const container = mountMenu();
-    await flushUntil(() => container.textContent?.includes("所连接的服务器版本过旧，暂不支持远程控制") === true);
-    await settle();
-    const checkbox = allowControlCheckbox(container);
-    expect(checkbox.disabled).toBe(true);
-    expect(checkbox.checked).toBe(false);
-  });
-
-  it("disables control once a create shows the server cannot relay it", async () => {
-    mocks.create.mockResolvedValue({
-      token: "tok-1",
-      url: "https://sync.example.com/share/preview/tok-1",
-      sessionId: "shell-1",
-      write: false,
-      canWrite: false,
-    });
-    const container = mountMenu();
-    await settle();
-    // The list refresh after the create fails, so only the create result can disable control.
-    mocks.active.mockRejectedValue(new Error("offline"));
-    act(() => allowControlCheckbox(container).click());
-    await createLink(container);
-    await flushUntil(() => container.textContent?.includes("所连接的服务器版本过旧，暂不支持远程控制") === true);
-    expect(mocks.create).toHaveBeenCalledWith("tab-1", 3_600_000, true);
-    expect(allowControlCheckbox(container).disabled).toBe(true);
-    await flushUntil(() => mocks.active.mock.calls.length >= 2);
-    await flush();
   });
 
   it("tells mobile users that relay links work only in the foreground", async () => {
@@ -215,7 +182,7 @@ describe("PreviewShareMenu desktop dispatch", () => {
 
   it("lists device links by the tab ID and says they outlive the desktop instead of the foreground hint", async () => {
     mocks.mobile = true;
-    mocks.active.mockResolvedValue({ sessionId: "tab-1", canWrite: true, mode: "device" });
+    mocks.active.mockResolvedValue({ sessionId: "tab-1", mode: "device" });
     mocks.previewLinks.mockResolvedValue({
       links: [linkOn("tab-1", "l-1", { device_id: "dev-1" }), linkOn("shell-1", "l-2")],
     });
@@ -235,7 +202,7 @@ describe("PreviewShareMenu desktop dispatch", () => {
 
   it("makes no device claim for a device terminal before it has a device link", async () => {
     mocks.mobile = true;
-    mocks.active.mockResolvedValue({ sessionId: "tab-1", canWrite: true, mode: "relay" });
+    mocks.active.mockResolvedValue({ sessionId: "tab-1", mode: "relay" });
     mocks.previewLinks.mockResolvedValue({ links: [linkOn("tab-1", "l-1", { device_id: "dev-1", revoked_at: NOW - 1_000 })] });
     const container = mountMenu();
     await settle();
@@ -245,7 +212,7 @@ describe("PreviewShareMenu desktop dispatch", () => {
   });
 
   it("shows the device hint for a listed device link before the backend reports device mode", async () => {
-    mocks.active.mockResolvedValue({ sessionId: "tab-1", canWrite: true, mode: "relay" });
+    mocks.active.mockResolvedValue({ sessionId: "tab-1", mode: "relay" });
     mocks.previewLinks.mockResolvedValue({ links: [linkOn("tab-1", "l-1", { device_id: "dev-1" })] });
     const container = mountMenu();
     await flushUntil(() => container.textContent?.includes("进行中的预览") === true);
@@ -254,13 +221,12 @@ describe("PreviewShareMenu desktop dispatch", () => {
   });
 
   it("switches to the device hints after a device-mode create", async () => {
-    mocks.active.mockResolvedValueOnce({ canWrite: true, mode: "relay" }).mockResolvedValue({ sessionId: "tab-1", canWrite: true, mode: "device" });
+    mocks.active.mockResolvedValueOnce({ mode: "relay" }).mockResolvedValue({ sessionId: "tab-1", mode: "device" });
     mocks.create.mockResolvedValue({
       token: "tok-d",
       url: "https://sync.example.com/share/preview/tok-d",
       sessionId: "tab-1",
       write: true,
-      canWrite: true,
       mode: "device",
     });
     mocks.previewLinks.mockResolvedValue({ links: [linkOn("tab-1", "l-1", { device_id: "dev-1", permission: "read_write" })] });

@@ -173,8 +173,9 @@ type helloMsg struct {
 	// SpawnedBy records who started the helper; additive like StartEnv.
 	SpawnedBy string `json:"spawned_by,omitempty"`
 	// ReplaceLegacy is sent by a client only: the consent token of a
-	// legacy_helper_running rejection the user approved. A bridge that stands
-	// in for that older helper replaces it; a current helper ignores it.
+	// same-protocol helper of an older build the user agreed to end. A device
+	// bridge intercepts it and replaces that helper (ReplaceStaleHelperFrame);
+	// a helper ignores it.
 	ReplaceLegacy string `json:"replace_legacy,omitempty"`
 	// StateRules is sent by the helper only, and is required in its
 	// acknowledgement: the revision of the hello's rule owner's state rules
@@ -290,9 +291,10 @@ type errorMsg struct {
 	TitleChangedAt   int64  `json:"title_changed_at,omitempty"`
 	// Version accompanies codeVersionMismatch: the protocol the rejecting
 	// helper speaks. Helpers before version 3 leave it empty. With
-	// codeLegacyHelper it is the protocol of the older helper.
+	// codeLegacyHelper it is the protocol of the inspected helper.
 	Version int `json:"version,omitempty"`
-	// Legacy accompanies codeLegacyHelper: the inspected older helper.
+	// Legacy accompanies codeLegacyHelper: the helper of an older build that
+	// a consented replacement found changed.
 	Legacy *legacyErrorWire `json:"legacy,omitempty"`
 	// Stage, Stopped, Forced and RolledBack accompany codeReplaceFailed.
 	Stage      string `json:"stage,omitempty"`

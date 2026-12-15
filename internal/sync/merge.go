@@ -270,8 +270,8 @@ func (e *Engine) collectTombstoneObjects(ctx context.Context, c *localCollection
 		return err
 	}
 	for _, tombstone := range tombstones {
-		if !c.optIn.allowsKind(tombstone.Kind) || tombstone.Kind == KindRunbookTemplate {
-			// runbook_template is receive-only: its deletions are never pushed again.
+		if _, known := lookupKind(tombstone.Kind); !known || !c.optIn.allowsKind(tombstone.Kind) {
+			// A deletion of a kind this build does not sync (such as a retired kind left in an old database) is never pushed.
 			continue
 		}
 		if live, exists := c.objects[tombstone.ID]; exists && localRevision(live.kind, live.plaintext) > tombstone.DeletedAt {
@@ -407,6 +407,11 @@ func (e *Engine) transcriptChunksAll(ctx context.Context, transcriptID string) (
 func (e *Engine) applyRemoteObject(ctx context.Context, userID string, object WireObjectSeq, dek []byte, report *SyncReport, optIn kindOptIn) error {
 	report.Pulled++
 	kind, plaintext, err := tryOpenObject(dek, object.Blob, object.ID)
+	if err != nil && isRetiredObject(dek, object.Blob, object.ID) {
+		// Recorded as seen so it is not pulled again; nothing local is collected for it, so it is never pushed.
+		report.PullSkipped++
+		return e.syncStatePut(ctx, userID, object.ID, nil, hashBlob(object.Blob))
+	}
 	if err != nil {
 		report.DecryptFailed++
 		report.warnf("对象 %s 解密失败（密钥不匹配或数据损坏），已隔离", object.ID)

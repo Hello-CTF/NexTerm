@@ -3,8 +3,6 @@ import { spawnSync } from "node:child_process";
 import test from "node:test";
 import { androidVersionCode, parseReleaseVersion, parseSemVer, releaseVersionProblem } from "./lib/semver.mjs";
 
-const OLD_SCHEME_LATEST = 1 * 1000000 + 3 * 1000 + 6; // v1.3.6
-
 const code = (version) => androidVersionCode(parseSemVer(version));
 
 test("versionCode strictly increases rc.1 < rc.2 < rc.10 < final < next core", () => {
@@ -13,11 +11,6 @@ test("versionCode strictly increases rc.1 < rc.2 < rc.10 < final < next core", (
   for (let index = 1; index < codes.length; index += 1) {
     assert.ok(codes[index] > codes[index - 1], `${ordered[index]} (${codes[index]}) must exceed ${ordered[index - 1]} (${codes[index - 1]})`);
   }
-});
-
-test("versionCode exceeds every code of the old scheme issued up to v1.3.6", () => {
-  assert.ok(code("1.4.0-rc.1") > OLD_SCHEME_LATEST);
-  assert.ok(code("1.3.6") > OLD_SCHEME_LATEST);
 });
 
 test("versionCode values and bounds", () => {

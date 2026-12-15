@@ -105,6 +105,17 @@ export function ToastStack({ children }: { children?: ReactNode }) {
     others.at(-1)?.querySelector<HTMLElement>("button[data-toast-close]")?.focus();
   }, []);
 
+  // A stack taller than its room scrolls (.nx-toasts in shell.css). It shows its bottom, where the errors are, unless
+  // that would cut off the top of the newest toast.
+  const newest = toasts.at(-1)?.id;
+  useEffect(() => {
+    const stack = stackRef.current;
+    if (newest === undefined || !stack || stack.scrollHeight <= stack.clientHeight) return;
+    stack.scrollTop = stack.scrollHeight;
+    const toast = stack.querySelector<HTMLElement>(`[data-toast-id="${newest}"]`);
+    if (toast && toast.offsetTop < stack.scrollTop) stack.scrollTop = toast.offsetTop;
+  }, [newest]);
+
   // The regions are not live: the app's announcer speaks toasts once, and a live role here would repeat them.
   const alerts = shown.filter((e) => e.toast.kind === "error");
   const statuses = shown.filter((e) => e.toast.kind !== "error");
@@ -154,6 +165,7 @@ function Toast({
   return (
     <div
       ref={rootRef}
+      data-toast-id={t.id}
       data-toast-kind={t.kind}
       data-held={t.held ? "" : undefined}
       aria-hidden={leaving || undefined}
@@ -164,30 +176,34 @@ function Toast({
       onBlur={() => releaseToast(t.id)}
       className={`nx-toast${leaving ? " is-leaving" : ""} pointer-events-auto relative flex items-start gap-2.5 overflow-hidden rounded-lg border px-3.5 py-2.5 text-left text-xs leading-relaxed shadow-[var(--shadow-pop)] backdrop-blur ${TONES[t.kind]}`}
     >
-      <div className="flex min-w-0 flex-1 items-start gap-2.5 text-left">
-        <Icon size={14} className={`mt-px shrink-0 ${ICON_TONES[t.kind]}`} />
-        <div className="min-w-0 flex-1 select-text">
-          <span>{t.text}</span>
-          {t.detail ? (
-            <details className="mt-1" onToggle={(event) => (event.currentTarget.open ? holdToast(t.id) : releaseToast(t.id))}>
-              <summary className="cursor-pointer text-[11px] opacity-80">{tr("详情")}</summary>
-              <pre className="mt-1 max-h-32 overflow-auto whitespace-pre-wrap break-words text-[11px] opacity-80">{t.detail}</pre>
-            </details>
-          ) : null}
+      {/* The action button sits beside the text while the text keeps room for a few words, and wraps under it
+          otherwise, so a narrow screen or a large text size never squeezes the text into a one-word column. */}
+      <div className="flex min-w-0 flex-1 flex-wrap items-start justify-end gap-x-2.5 gap-y-1">
+        <div className="flex min-w-0 flex-[1_1_12em] items-start gap-2.5 text-left">
+          <Icon size={14} className={`mt-px shrink-0 ${ICON_TONES[t.kind]}`} />
+          <div className="min-w-0 flex-1 select-text">
+            <span>{t.text}</span>
+            {t.detail ? (
+              <details className="mt-1" onToggle={(event) => (event.currentTarget.open ? holdToast(t.id) : releaseToast(t.id))}>
+                <summary className="cursor-pointer text-[11px] opacity-80">{tr("详情")}</summary>
+                <pre className="mt-1 max-h-32 overflow-auto whitespace-pre-wrap break-words text-[11px] opacity-80">{t.detail}</pre>
+              </details>
+            ) : null}
+          </div>
         </div>
+        {t.action ? (
+          <button
+            type="button"
+            className="nx-btn nx-btn-ghost nx-btn-sm shrink-0"
+            onClick={() => {
+              dismiss();
+              t.action?.onSelect();
+            }}
+          >
+            {t.action.label}
+          </button>
+        ) : null}
       </div>
-      {t.action ? (
-        <button
-          type="button"
-          className="nx-btn nx-btn-ghost nx-btn-sm shrink-0"
-          onClick={() => {
-            dismiss();
-            t.action?.onSelect();
-          }}
-        >
-          {t.action.label}
-        </button>
-      ) : null}
       <button
         type="button"
         className="nx-btn nx-btn-ghost nx-btn-sm shrink-0"

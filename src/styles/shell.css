@@ -54,8 +54,64 @@
   text-overflow: ellipsis;
 }
 
+/* The workspace connection bar keeps its message and actions on one row: the message clamps to two lines, and below
+   about 34 characters of width the action labels give way to their icons (the buttons keep them as names). */
+.nx-conn-bar {
+  container: nx-conn-bar / inline-size;
+}
+
+.nx-conn-text {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  overflow-wrap: anywhere;
+}
+
+.nx-conn-text.is-whole {
+  display: block;
+}
+
+.nx-conn-reason {
+  max-height: 6rem;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  overflow-wrap: anywhere;
+  user-select: text;
+}
+
+.nx-conn-label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+@container nx-conn-bar (max-width: 34em) {
+  .nx-conn-label {
+    display: none;
+  }
+}
+
+/* Every side keeps clear of notches, the home indicator and the soft keyboard; narrow and short viewports lower the gap. */
 .nx-overlay {
-  padding-bottom: calc(24px + var(--nx-kb-inset, 0px) + var(--nx-safe-bottom));
+  --nx-overlay-gap: 24px;
+  padding-top: calc(var(--nx-overlay-gap) + var(--nx-safe-top));
+  padding-right: calc(var(--nx-overlay-gap) + var(--nx-safe-right));
+  padding-bottom: calc(var(--nx-overlay-gap) + var(--nx-kb-inset, 0px) + var(--nx-safe-bottom));
+  padding-left: calc(var(--nx-overlay-gap) + var(--nx-safe-left));
+}
+
+/* The jump palette sits high on a roomy screen so its results grow downward. */
+.nx-overlay.nx-jump-overlay {
+  padding-top: calc(96px + var(--nx-safe-top));
+}
+
+@media (max-width: 560px), (max-height: 560px) {
+  .nx-overlay.nx-jump-overlay {
+    padding-top: calc(var(--nx-overlay-gap) + var(--nx-safe-top));
+  }
 }
 
 .nx-app,
@@ -113,8 +169,18 @@
   z-index: 60;
   bottom: calc(36px + var(--nx-kb-inset, 0px) + var(--nx-safe-bottom));
   max-height: calc(100dvh - 120px - var(--nx-kb-inset, 0px) - var(--nx-safe-bottom));
-  overflow: hidden;
-  justify-content: flex-end;
+  /* More toasts than fit scroll instead of being cut off at the top; ToastStack scrolls the newest into view. */
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+}
+
+/* A short screen (a phone on its side) keeps at least half of its height clear of toasts. */
+@media (max-height: 500px) {
+  .nx-app .nx-toasts {
+    max-height: 50dvh;
+  }
 }
 
 .nx-toasts > *,

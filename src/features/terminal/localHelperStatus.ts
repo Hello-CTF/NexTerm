@@ -47,7 +47,7 @@ export function getLocalHelperStatus(): LocalHelperStatus | null {
 }
 
 // localDurableEnabled is true once the backend reported a local helper, whatever its state: its
-// terminals may exist even while it is starting, outdated or failed, and listing them shows why.
+// terminals may exist even while it is starting or failed, and listing them shows why.
 export function localDurableEnabled(status: LocalHelperStatus | null = current): boolean {
   return status !== null && status.state !== "disabled";
 }

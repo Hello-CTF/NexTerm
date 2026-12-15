@@ -5,6 +5,7 @@ import (
 	"context"
 	"crypto/ed25519"
 	"crypto/rand"
+	"encoding/base64"
 	"encoding/json"
 	"net"
 	"os"
@@ -356,7 +357,7 @@ func TestTestLoginIPCRealHandshakeFailureClasses(t *testing.T) {
 		t.Fatalf("unknown key probe state = %q", okPending.State)
 	}
 	acceptHostKeyTest(t, production, hostKeyDetailDTO{
-		Host: okPending.Host, Port: okPending.Port, KeyType: okPending.KeyType, Fingerprint: okPending.Fingerprint,
+		Host: okPending.Host, Port: okPending.Port, KeyType: okPending.KeyType, Fingerprint: okPending.Fingerprint, Key: okPending.Key,
 	})
 
 	byID = testLoginResultsByID(t, dispatchTestLoginBatch(t, production, 5000,
@@ -401,6 +402,7 @@ func TestTestLoginIPCHostKeyChanged(t *testing.T) {
 	acceptHostKeyTest(t, production, hostKeyDetailDTO{
 		Host: "127.0.0.1", Port: server.port(),
 		KeyType: firstKey.PublicKey().Type(), Fingerprint: gossh.FingerprintSHA256(firstKey.PublicKey()),
+		Key: base64.StdEncoding.EncodeToString(firstKey.PublicKey().Marshal()),
 	})
 	batch = dispatchTestLoginBatch(t, production, 5000, assetID)
 	if len(batch.Results) != 1 || !batch.Results[0].Reachable || batch.Results[0].Kind != "" {
@@ -445,7 +447,7 @@ func TestTestLoginIPCThroughJump(t *testing.T) {
 	}
 	acceptHostKeyTest(t, production, hostKeyDetailDTO{
 		Host: targetPending.Host, Port: targetPending.Port,
-		KeyType: targetPending.KeyType, Fingerprint: targetPending.Fingerprint,
+		KeyType: targetPending.KeyType, Fingerprint: targetPending.Fingerprint, Key: targetPending.Key,
 	})
 
 	batch = dispatchTestLoginBatch(t, production, 5000, targetAssetID)

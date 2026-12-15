@@ -1,7 +1,7 @@
 /** @vitest-environment jsdom */
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { createElement } from "react";
+import { act, createElement } from "react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import {
   click,
@@ -32,6 +32,7 @@ vi.mock("../app/platform", async (importOriginal) => {
 });
 const gateMocks = vi.hoisted(() => ({
   ensureVaultInit: vi.fn(),
+  vaultStatus: { initialized: true, unlocked: true },
 }));
 vi.mock("../ipc/commands", async (importOriginal) => {
   const actual = await importOriginal<typeof import("../ipc/commands")>();
@@ -46,7 +47,7 @@ vi.mock("../features/credentials/useVaultInitGate", () => ({
   useVaultInitGate: () => ({
     ensureVaultInit: gateMocks.ensureVaultInit,
     vaultInitGate: null,
-    vaultStatus: { initialized: true, unlocked: true },
+    vaultStatus: gateMocks.vaultStatus,
   }),
 }));
 
@@ -152,6 +153,7 @@ beforeEach(() => {
   platformMocks.mobile = false;
   useUi.setState({ pushToast: mocks.toast, appDialog: null });
   gateMocks.ensureVaultInit.mockResolvedValue(true);
+  gateMocks.vaultStatus = { initialized: true, unlocked: true };
   mocks.groupList.mockResolvedValue([{ id: "g1", parentId: null, name: "生产", sort: 0, createdAt: 1, updatedAt: 1 }]);
   mocks.preview.mockResolvedValue(PREVIEW);
   mocks.apply.mockResolvedValue({
@@ -350,7 +352,7 @@ describe("quick import from the SSH ~/.ssh directory", () => {
     );
   });
 
-  it("shows counts and selects new items by default; one-click import submits only new items, excluding manual skips and conflict overwrites", async () => {
+  it("shows counts and selects new items by default; the single import button sends every row with the choice made for it", async () => {
     mounted = mountDialog();
     clickButton(mounted.container, "~/.ssh 目录");
     clickButton(mounted.container, "预览");
@@ -361,45 +363,42 @@ describe("quick import from the SSH ~/.ssh directory", () => {
     expect(text).toContain("导入 SSH 主机与密钥");
     expect(text).toContain("3 台主机（1 台可新增）");
     expect(text).toContain("2 个密钥（2 个可新增）");
+    expect(text).toContain("已选 1 台主机 · 2 个密钥");
     const bastionBox = mounted.container.querySelector<HTMLInputElement>(
       'input[aria-label="导入主机 bastion"]',
     )!;
     expect(bastionBox.checked).toBe(true);
-    const rsaBox = mounted.container.querySelector<HTMLInputElement>(
-      'input[aria-label="导入密钥 id_rsa_demo"]',
-    )!;
-    expect(rsaBox.checked).toBe(true);
     const edBox = mounted.container.querySelector<HTMLInputElement>(
       'input[aria-label="导入密钥 id_ed25519_demo"]',
     )!;
     expect(edBox.checked).toBe(true);
 
-    // Manually uncheck one host and one key; switch the conflicting host to overwrite
+    // Uncheck one host and one key; switch the conflicting host to overwrite.
     click(bastionBox);
     click(edBox);
     await flush();
     chooseSelectOption(mounted.container, "主机 nat-01 的冲突处理", "覆盖同名项");
     await flush();
+    expect(mounted.container.textContent).toContain("已选 1 台主机 · 1 个密钥");
+    expect(mounted.container.textContent).toContain("其中覆盖 1 项");
+    expect(mounted.container.textContent).not.toContain("导入已勾选的新增项");
 
-    mocks.apply.mockResolvedValue({
-      assetsCreated: 0,
-      assetsUpdated: 0,
-      credentialsCreated: 1,
-      credentialsUpdated: 0,
-      skipped: 0,
-      warnings: [],
-    });
-    clickButton(mounted.container, "导入已勾选的新增项（1）");
+    clickButton(mounted.container, "导入选中项");
     await waitFor(() => expect(mocks.apply).toHaveBeenCalled());
     expect(gateMocks.ensureVaultInit).toHaveBeenCalled();
     expect(mocks.apply).toHaveBeenCalledWith({
       source: "ssh-home",
       path: undefined,
-      hosts: [],
-      keys: [{ id: "k0", action: "import" }],
+      hosts: [
+        { id: "h0", action: "skip" },
+        { id: "h1", action: "skip" },
+        { id: "h2", action: "overwrite" },
+      ],
+      keys: [
+        { id: "k0", action: "import" },
+        { id: "k1", action: "skip" },
+      ],
     });
-    await flush();
-    expect(mounted.container.textContent).toContain("新增密钥 1");
   });
 
   it("aborts import when the vault is uninitialized and the user cancels initialization", async () => {
@@ -459,5 +458,294 @@ describe("SSH import dialog tolerates null list fields", () => {
     await flush();
 
     expect(mounted.container.textContent).toContain("没有发现可导入的主机或密钥");
+  });
+});
+
+function manyHostsPreview(count: number): SshImportPreviewDto {
+  const template = PREVIEW.hosts[0]!;
+  return {
+    ...PREVIEW,
+    hosts: [
+      ...Array.from({ length: count }, (_, index) => ({
+        ...template,
+        id: `m${index}`,
+        alias: index % 2 === 0 ? `web-${index}` : `db-${index}`,
+        hostname: `10.0.${Math.floor(index / 250)}.${index % 250}`,
+        group: index % 2 === 0 ? "生产/网站" : "生产/数据库",
+      })),
+      { ...PREVIEW.hosts[1]!, id: "dup" },
+      { ...PREVIEW.hosts[2]!, id: "conflict", alias: "nat-01" },
+      {
+        ...template,
+        id: "endpoint",
+        alias: "bastion-copy",
+        action: "conflict-endpoint" as const,
+        warnings: ["地址 bastion.example.com:22 已作为 \"bastion\" 导入"],
+      },
+      {
+        ...template,
+        id: "blocked",
+        alias: "behind-loop",
+        proxyJump: "loop",
+        action: "blocked-jump" as const,
+        warnings: ["跳板链经由 \"loop\" 形成循环"],
+      },
+    ],
+    keys: [],
+    diagnostics: [
+      { code: "match-skipped", source: "/home/demo/.ssh/config:40", message: "Match 块不受支持，已跳过其中的设置" },
+      { code: "match-skipped", source: "/home/demo/.ssh/config:52", message: "Match 块不受支持，已跳过其中的设置" },
+    ],
+  };
+}
+
+function hostBoxes(container: HTMLElement): HTMLInputElement[] {
+  return [...container.querySelectorAll<HTMLInputElement>('input[type=checkbox][aria-label^="导入主机 "]')];
+}
+
+function appliedHosts(): Record<string, string> {
+  const args = mocks.apply.mock.calls[0]![0] as { hosts: { id: string; action: string }[] };
+  return Object.fromEntries(args.hosts.map((host) => [host.id, host.action]));
+}
+
+describe("SSH import preview of a large source", () => {
+  async function openPreview(count: number) {
+    mocks.preview.mockResolvedValue(manyHostsPreview(count));
+    mounted = mountDialog();
+    clickButton(mounted.container, "预览");
+    await waitFor(() => expect(mocks.preview).toHaveBeenCalled());
+    await flush();
+    return mounted;
+  }
+
+  it("filters by text and status, and bulk selection only touches the listed rows", async () => {
+    const view = await openPreview(40);
+    expect(hostBoxes(view.container)).toHaveLength(40);
+    expect(view.container.textContent).toContain("已选 40 台主机 · 0 个密钥");
+
+    clickButton(view.container, "全不选");
+    await flush();
+    expect(view.container.textContent).toContain("已选 0 台主机 · 0 个密钥");
+
+    setInputValue(view.container.querySelector<HTMLInputElement>('input[aria-label="筛选主机"]')!, "数据库");
+    await flush();
+    expect(hostBoxes(view.container)).toHaveLength(20);
+    clickButton(view.container, "勾选筛选结果");
+    await flush();
+    expect(view.container.textContent).toContain("已选 20 台主机 · 0 个密钥");
+
+    setInputValue(view.container.querySelector<HTMLInputElement>('input[aria-label="筛选主机"]')!, "");
+    await flush();
+    clickButton(view.container, "冲突 2");
+    await flush();
+    expect(hostBoxes(view.container)).toHaveLength(0);
+    expect(view.container.textContent).toContain("nat-01");
+    expect(view.container.textContent).toContain("bastion-copy");
+    clickButton(view.container, "冲突全部覆盖");
+    await flush();
+    // An endpoint conflict has no asset of that name to overwrite; keeping both is chosen per row.
+    chooseSelectOption(view.container, "主机 bastion-copy 的冲突处理", "仍然导入（保留两者）");
+    await flush();
+    expect(view.container.textContent).toContain("已选 22 台主机 · 0 个密钥");
+
+    clickButton(view.container, "导入选中项");
+    await waitFor(() => expect(mocks.apply).toHaveBeenCalled());
+    const sent = appliedHosts();
+    expect(sent.m1).toBe("import");
+    expect(sent.m0).toBe("skip");
+    expect(sent.conflict).toBe("overwrite");
+    expect(sent.endpoint).toBe("import");
+    expect(sent.dup).toBe("skip");
+    expect(sent.blocked).toBe("skip");
+  });
+
+  it("renders a long list in pages and still imports the rows that are not rendered yet", async () => {
+    const view = await openPreview(450);
+    expect(hostBoxes(view.container)).toHaveLength(200);
+    clickButton(view.container, "显示其余 254 台主机");
+    await flush();
+    expect(hostBoxes(view.container)).toHaveLength(400);
+    clickButton(view.container, "导入选中项");
+    await waitFor(() => expect(mocks.apply).toHaveBeenCalled());
+    const sent = appliedHosts();
+    expect(Object.values(sent).filter((action) => action === "import")).toHaveLength(450);
+  });
+
+  it("groups diagnostics with their location above the hosts", async () => {
+    const view = await openPreview(3);
+    const details = view.container.querySelector("details")!;
+    expect(details.querySelector("summary")?.textContent).toContain("诊断 2");
+    expect(details.querySelector("summary")?.textContent).toContain("Match 块已跳过 ×2");
+    expect(details.textContent).toContain("/home/demo/.ssh/config:52");
+    const firstRow = hostBoxes(view.container)[0]!;
+    expect(details.compareDocumentPosition(firstRow) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it("lists what was not imported with the reason after applying, and can start another import", async () => {
+    const view = await openPreview(3);
+    click(hostBoxes(view.container)[0]!);
+    await flush();
+    clickButton(view.container, "导入选中项");
+    await waitFor(() => expect(mocks.apply).toHaveBeenCalled());
+    await waitFor(() => expect(view.container.textContent).toContain("未导入 5 项"));
+    const text = view.container.textContent ?? "";
+    expect(text).toContain("web-0");
+    expect(text).toContain("未勾选");
+    expect(text).toContain("已存在，无需导入");
+    expect(text).toContain("别名冲突，已选择跳过");
+    expect(text).toContain("地址已存在，已选择跳过");
+    expect(text).toContain("跳板配置不可导入");
+    expect(text).toContain("形成循环");
+    expect(text).toContain("Match 块已跳过");
+
+    clickButton(view.container, "继续导入");
+    await flush();
+    expect(view.container.querySelector("button.nx-btn-primary")?.textContent).toBe("预览");
+  });
+});
+
+describe("SSH import from pasted or uploaded config text", () => {
+  it("sends the pasted text for preview and apply and no path", async () => {
+    mounted = mountDialog();
+    setInputValue(mounted.container.querySelector<HTMLInputElement>('input[placeholder="~/.ssh/config"]')!, "/old/path");
+    clickButton(mounted.container, "粘贴或上传内容");
+    await flush();
+    expect(mounted.container.querySelector('input[placeholder="~/.ssh/config"]')).toBeNull();
+    const previewButton = [...mounted.container.querySelectorAll("button")].find((b) => b.textContent?.trim() === "预览")!;
+    expect(previewButton.disabled).toBe(true);
+    setInputValue(mounted.container.querySelector("textarea")!, "Host bastion\n  HostName bastion.example.com\n");
+    await flush();
+    clickButton(mounted.container, "预览");
+    await waitFor(() => expect(mocks.preview).toHaveBeenCalled());
+    expect(mocks.preview).toHaveBeenCalledWith({
+      source: "ssh-config",
+      path: undefined,
+      text: "Host bastion\n  HostName bastion.example.com\n",
+    });
+    await flush();
+    clickButton(mounted.container, "导入选中项");
+    await waitFor(() => expect(mocks.apply).toHaveBeenCalled());
+    expect(mocks.apply).toHaveBeenCalledWith(
+      expect.objectContaining({ source: "ssh-config", path: undefined, text: "Host bastion\n  HostName bastion.example.com\n" }),
+    );
+  });
+
+  it("starts on pasted content on a phone", async () => {
+    platformMocks.mobile = true;
+    mounted = mountDialog();
+    await flush();
+    expect(mounted.container.querySelector("textarea")).not.toBeNull();
+    expect(mounted.container.querySelector('input[placeholder="~/.ssh/config"]')).toBeNull();
+  });
+
+  it("fills the text from an uploaded file and refuses one over the size limit", async () => {
+    mounted = mountDialog();
+    clickButton(mounted.container, "粘贴或上传内容");
+    await flush();
+    const upload = mounted.container.querySelector<HTMLInputElement>('input[type=file]')!;
+    // The file's text is handed over as an already-resolved promise so the read settles inside the act scope.
+    const pick = async (file: File, content?: string) => {
+      if (content !== undefined) Object.defineProperty(file, "text", { value: () => Promise.resolve(content) });
+      Object.defineProperty(upload, "files", { configurable: true, value: [file] });
+      await act(async () => {
+        upload.dispatchEvent(new Event("change", { bubbles: true }));
+        await Promise.resolve();
+      });
+      await flush();
+    };
+    const content = "Host up\n  HostName up.example.com\n";
+    await pick(new File([content], "config"), content);
+    expect(mounted.container.querySelector("textarea")!.value).toBe(content);
+    await pick(new File([new Uint8Array((1 << 20) + 1)], "huge"));
+    await waitFor(() => expect(mounted!.container.querySelector("[role=alert]")?.textContent).toContain("1 MB"));
+    expect(mounted.container.querySelector("textarea")!.value).toBe("Host up\n  HostName up.example.com\n");
+  });
+});
+
+describe("copying imported keys into the vault", () => {
+  const ENCRYPTED: SshImportPreviewDto = {
+    ...PREVIEW,
+    keys: [PREVIEW.keys[0]!, { ...PREVIEW.keys[1]!, encrypted: true }],
+  };
+  const copyBox = (container: HTMLElement) =>
+    [...container.querySelectorAll<HTMLInputElement>("label input[type=checkbox]")].find((box) =>
+      box.closest("label")?.textContent?.includes("复制到凭据库"),
+    )!;
+
+  async function openPreview() {
+    mocks.preview.mockResolvedValue(ENCRYPTED);
+    mounted = mountDialog();
+    clickButton(mounted.container, "预览");
+    await waitFor(() => expect(mocks.preview).toHaveBeenCalled());
+    await flush();
+    return mounted;
+  }
+
+  it("keeps file references by default and asks nothing", async () => {
+    const view = await openPreview();
+    expect(copyBox(view.container).checked).toBe(false);
+    expect(view.container.querySelector("input[type=password]")).toBeNull();
+    clickButton(view.container, "导入选中项");
+    await waitFor(() => expect(mocks.apply).toHaveBeenCalled());
+    const args = mocks.apply.mock.calls[0]![0] as Record<string, unknown>;
+    expect(args.copyKeys).toBeUndefined();
+    expect(args.keyPassphrases).toBeUndefined();
+  });
+
+  it("asks for the passphrase of an encrypted key, sends it, and shows how each key was stored", async () => {
+    mocks.apply.mockResolvedValue({
+      assetsCreated: 1,
+      assetsUpdated: 0,
+      credentialsCreated: 2,
+      credentialsUpdated: 0,
+      skipped: 2,
+      warnings: [],
+      keys: [
+        { id: "k0", name: "id_rsa_demo", outcome: "copied", reason: "" },
+        { id: "k1", name: "id_ed25519_demo", outcome: "referenced", reason: "口令不正确，已按文件引用导入" },
+      ],
+    });
+    const view = await openPreview();
+    click(copyBox(view.container));
+    await flush();
+    const fields = [...view.container.querySelectorAll<HTMLInputElement>("input[type=password]")];
+    expect(fields.map((field) => field.getAttribute("aria-label"))).toEqual(["密钥 id_ed25519_demo 的口令"]);
+    setInputValue(fields[0]!, "not it");
+    await flush();
+    clickButton(view.container, "导入选中项");
+    await waitFor(() => expect(mocks.apply).toHaveBeenCalled());
+    expect(mocks.apply).toHaveBeenCalledWith(
+      expect.objectContaining({ copyKeys: true, keyPassphrases: { k1: "not it" } }),
+    );
+    await waitFor(() => expect(view.container.textContent).toContain("密钥入库结果"));
+    const text = view.container.textContent ?? "";
+    expect(text).toContain("已复制到凭据库");
+    expect(text).toContain("未复制");
+    expect(text).toContain("口令不正确");
+    expect(view.container.querySelector("input[type=password]")).toBeNull();
+  });
+
+  it("does not send the passphrase of a key that is not imported", async () => {
+    const view = await openPreview();
+    click(copyBox(view.container));
+    await flush();
+    setInputValue(view.container.querySelector<HTMLInputElement>("input[type=password]")!, "secret");
+    await flush();
+    click(view.container.querySelector<HTMLInputElement>('input[aria-label="导入密钥 id_ed25519_demo"]')!);
+    await flush();
+    expect(view.container.querySelector("input[type=password]")).toBeNull();
+    clickButton(view.container, "导入选中项");
+    await waitFor(() => expect(mocks.apply).toHaveBeenCalled());
+    expect(mocks.apply).toHaveBeenCalledWith(expect.objectContaining({ copyKeys: true, keyPassphrases: {} }));
+  });
+
+  it("says so and keeps file references while the vault is locked", async () => {
+    gateMocks.vaultStatus = { initialized: true, unlocked: false };
+    const view = await openPreview();
+    expect(copyBox(view.container).disabled).toBe(true);
+    expect(view.container.textContent).toContain("凭据库已锁定");
+    clickButton(view.container, "导入选中项");
+    await waitFor(() => expect(mocks.apply).toHaveBeenCalled());
+    expect((mocks.apply.mock.calls[0]![0] as Record<string, unknown>).copyKeys).toBeUndefined();
   });
 });

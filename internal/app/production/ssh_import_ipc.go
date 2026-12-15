@@ -24,8 +24,11 @@ import (
 )
 
 type sshImportPreviewRequest struct {
-	Source    string `json:"source"`
-	Path      string `json:"path"`
+	Source string `json:"source"`
+	Path   string `json:"path"`
+	// Text is OpenSSH config text pasted or uploaded by the user (source "ssh-config" only). It replaces Path: no
+	// file on this machine is read for it, neither Include files nor keys.
+	Text      string `json:"text"`
 	Confirmed bool   `json:"confirmed"`
 }
 
@@ -37,11 +40,17 @@ type sshImportItemAction struct {
 type sshImportApplyRequest struct {
 	Source    string                `json:"source"`
 	Path      string                `json:"path"`
+	Text      string                `json:"text"`
 	Confirmed bool                  `json:"confirmed"`
 	GroupID   *string               `json:"groupId"`
 	Tags      *string               `json:"tags"`
 	Hosts     []sshImportItemAction `json:"hosts"`
 	Keys      []sshImportItemAction `json:"keys"`
+	// CopyKeys stores the content of imported key files in the vault instead of a reference to their path, so the
+	// keys sync to other devices. KeyPassphrases maps key ids to the passphrase of an encrypted key file; a key that
+	// cannot be copied is imported as a file reference and reported in the result.
+	CopyKeys       bool              `json:"copyKeys"`
+	KeyPassphrases map[string]string `json:"keyPassphrases"`
 }
 
 type sshImportHostDTO struct {
@@ -70,6 +79,16 @@ type sshImportKeyDTO struct {
 	Source      string   `json:"source"`
 	Action      string   `json:"action"`
 	Warnings    []string `json:"warnings"`
+	Encrypted   bool     `json:"encrypted"`
+}
+
+// sshImportKeyResultDTO reports how one imported key was stored: "copied" into the vault or "referenced" by file
+// path, with the reason when a requested copy was not possible.
+type sshImportKeyResultDTO struct {
+	ID      string `json:"id"`
+	Name    string `json:"name"`
+	Outcome string `json:"outcome"`
+	Reason  string `json:"reason"`
 }
 
 type sshImportDiagnosticDTO struct {
@@ -88,25 +107,29 @@ type sshImportPreviewDTO struct {
 }
 
 type sshImportApplyDTO struct {
-	AssetsCreated      int      `json:"assetsCreated"`
-	AssetsUpdated      int      `json:"assetsUpdated"`
-	CredentialsCreated int      `json:"credentialsCreated"`
-	CredentialsUpdated int      `json:"credentialsUpdated"`
-	GroupsCreated      int      `json:"groupsCreated"`
-	Skipped            int      `json:"skipped"`
-	Warnings           []string `json:"warnings"`
+	AssetsCreated      int                     `json:"assetsCreated"`
+	AssetsUpdated      int                     `json:"assetsUpdated"`
+	CredentialsCreated int                     `json:"credentialsCreated"`
+	CredentialsUpdated int                     `json:"credentialsUpdated"`
+	GroupsCreated      int                     `json:"groupsCreated"`
+	Skipped            int                     `json:"skipped"`
+	Warnings           []string                `json:"warnings"`
+	Keys               []sshImportKeyResultDTO `json:"keys"`
 }
 
 type vaultGenerateKeyRequest struct {
 	Name       string `json:"name"`
 	Algorithm  string `json:"algorithm"`
+	Bits       int    `json:"bits"`
 	Passphrase string `json:"passphrase"`
+	Comment    string `json:"comment"`
 }
 
 type generatedKeyDTO struct {
 	ID          string `json:"id"`
 	Name        string `json:"name"`
 	Algorithm   string `json:"algorithm"`
+	Bits        int    `json:"bits"`
 	Fingerprint string `json:"fingerprint"`
 	PublicKey   string `json:"publicKey"`
 }
@@ -143,7 +166,7 @@ func (p *sshImportPlanner) registerCommands(dispatcher *ipc.Dispatcher) error {
 	registrations := []func() error{
 		func() error {
 			return ipc.RegisterNested(dispatcher, "ssh_import_preview", func(ctx context.Context, _ *ipc.Call, input sshImportPreviewRequest) (sshImportPreviewDTO, error) {
-				plan, err := p.derive(ctx, input.Source, input.Path, input.Confirmed, false)
+				plan, err := p.deriveText(ctx, input.Source, input.Path, input.Text, input.Confirmed, false)
 				if err != nil {
 					return sshImportPreviewDTO{}, err
 				}
@@ -207,6 +230,7 @@ func sshImportPreviewDTOFromPlan(plan *sshImportPlan) sshImportPreviewDTO {
 			Source:      key.Source,
 			Action:      string(key.Action),
 			Warnings:    nonNilStrings(key.Warnings),
+			Encrypted:   key.Encrypted,
 		})
 	}
 	for _, diagnostic := range plan.preview.Diagnostics {
@@ -270,6 +294,35 @@ func sshImportPreviewIDs(preview *sshconfig.ImportPreview) ([]string, []string) 
 }
 
 func (p *sshImportPlanner) derive(ctx context.Context, source, path string, confirmed, withMaterial bool) (*sshImportPlan, error) {
+	return p.deriveText(ctx, source, path, "", confirmed, withMaterial)
+}
+
+// maxImportTextBytes bounds pasted config text; a config of a few thousand hosts stays far below it.
+const maxImportTextBytes = 1 << 20
+
+// deriveText plans an import. Pasted text (source "ssh-config") reads nothing from this machine, so it is the one
+// OpenSSH source a multi-user server, a browser and a phone can use.
+func (p *sshImportPlanner) deriveText(ctx context.Context, source, path, text string, confirmed, withMaterial bool) (*sshImportPlan, error) {
+	pasted := strings.TrimSpace(text) != ""
+	if pasted {
+		if source != "ssh-config" {
+			return nil, ipc.NewError(ipc.CodeBadParam, "只有 OpenSSH 配置支持粘贴内容导入")
+		}
+		if len(text) > maxImportTextBytes {
+			return nil, ipc.NewError(ipc.CodeBadParam, fmt.Sprintf("粘贴的 SSH 配置超过大小上限 %d KB，请分批导入", maxImportTextBytes>>10))
+		}
+		existing, err := p.loadExisting(ctx)
+		if err != nil {
+			return nil, err
+		}
+		result, err := sshconfig.ParseText(text, sshconfig.Limits{MaxFileBytes: maxImportTextBytes, GenerateJumpHosts: true})
+		if err != nil {
+			return nil, ipc.NewError(ipc.CodeBadParam, "解析 SSH 配置失败: "+err.Error())
+		}
+		plan := &sshImportPlan{existing: existing, preview: sshconfig.PreviewSSHConfigText(result, existing.assets, sshconfig.Limits{})}
+		blockUnmappableJumps(plan.preview)
+		return plan, nil
+	}
 	if p.multiUser || ipc.OwnerID(ctx) != "" {
 		switch source {
 		case "ssh-config", "ssh-home":
@@ -298,7 +351,7 @@ func (p *sshImportPlanner) derive(ctx context.Context, source, path string, conf
 		if err := p.guardServerImportPath(effective); err != nil {
 			return nil, err
 		}
-		result, err := sshconfig.Parse(effective, sshconfig.Limits{RootDir: p.serverSSHRoot()})
+		result, err := sshconfig.Parse(effective, sshconfig.Limits{RootDir: p.serverSSHRoot(), GenerateJumpHosts: true})
 		if err != nil {
 			if os.IsNotExist(err) {
 				return nil, ipc.NewError(ipc.CodeBadParam, fmt.Sprintf("找不到 SSH 配置文件 %s", effective))
@@ -401,7 +454,16 @@ var sshImportClientNames = map[string]string{
 func previewClientSource(source, path string, existing sshImportExisting) (*sshconfig.ImportPreview, string, error) {
 	client := sshImportClientNames[source]
 	if path == "" && source != sshconfig.SourcePuTTY {
-		return nil, "", ipc.NewError(ipc.CodeBadParam, fmt.Sprintf("请选择要导入的 %s 会话文件或文件夹", client))
+		// Without a path the client's own default session location is used, so preview and apply read the same place.
+		found, tried := sshconfig.FindClientDefaultPath(source)
+		if found == "" {
+			message := fmt.Sprintf("请选择要导入的 %s 会话文件或文件夹", client)
+			if len(tried) > 0 {
+				message = fmt.Sprintf("未在默认位置找到 %s 会话（已查找 %s），请选择要导入的 %s 会话文件或文件夹", client, strings.Join(tried, "、"), client)
+			}
+			return nil, "", ipc.NewError(ipc.CodeBadParam, message)
+		}
+		path = found
 	}
 	var (
 		preview *sshconfig.ImportPreview
@@ -709,8 +771,8 @@ func productionReadKeyFileBounded(path string) ([]byte, error) {
 }
 
 func (p *sshImportPlanner) apply(ctx context.Context, input sshImportApplyRequest) (sshImportApplyDTO, error) {
-	result := sshImportApplyDTO{Warnings: []string{}}
-	plan, err := p.derive(ctx, input.Source, input.Path, input.Confirmed, true)
+	result := sshImportApplyDTO{Warnings: []string{}, Keys: []sshImportKeyResultDTO{}}
+	plan, err := p.deriveText(ctx, input.Source, input.Path, input.Text, input.Confirmed, true)
 	if err != nil {
 		return result, err
 	}
@@ -892,10 +954,12 @@ func (p *sshImportPlanner) applyWrites(ctx context.Context, tx *gorm.DB, plan *s
 		outcome := keyOutcome{Name: name, Fingerprint: item.Fingerprint}
 		switch {
 		case selection.Action == "import" && item.Action == sshconfig.PlanAdd:
-			payload, err := p.importKeyPayload(ctx, plan, item)
+			payload, stored, err := p.importKeyPayload(ctx, plan, item, input.CopyKeys, input.KeyPassphrases[selection.ID])
 			if err != nil {
 				return fmt.Errorf("第 %d 条密钥 %q 读取失败: %w", index+1, name, err)
 			}
+			stored.ID, stored.Name = selection.ID, name
+			result.Keys = append(result.Keys, stored)
 			id, err := createProductionCredentialTx(ctx, p.vault, p.database, tx, name, vault.KindPrivateKey, payload)
 			if err != nil {
 				return fmt.Errorf("第 %d 条密钥 %q 写入失败: %w", index+1, name, err)
@@ -922,10 +986,12 @@ func (p *sshImportPlanner) applyWrites(ctx context.Context, tx *gorm.DB, plan *s
 			if err := p.validateCredentialTarget(ctx, tx, item); err != nil {
 				return fmt.Errorf("第 %d 条密钥 %q 的冲突目标校验失败: %w", index+1, name, err)
 			}
-			payload, err := p.importKeyPayload(ctx, plan, item)
+			payload, stored, err := p.importKeyPayload(ctx, plan, item, input.CopyKeys, input.KeyPassphrases[selection.ID])
 			if err != nil {
 				return fmt.Errorf("第 %d 条密钥 %q 读取失败: %w", index+1, name, err)
 			}
+			stored.ID, stored.Name = selection.ID, name
+			result.Keys = append(result.Keys, stored)
 			if err := overwriteProductionCredentialTx(ctx, p.vault, p.database, tx, id, item.TargetUpdatedAt, name, vault.KindPrivateKey, payload); err != nil {
 				return fmt.Errorf("第 %d 条密钥 %q 写入失败: %w", index+1, name, err)
 			}
@@ -963,7 +1029,12 @@ func (p *sshImportPlanner) applyWrites(ctx context.Context, tx *gorm.DB, plan *s
 		}
 		outcome := hostOutcome{Alias: item.Alias}
 		switch {
-		case selection.Action == "import" && item.Action == sshconfig.PlanAdd:
+		case selection.Action == "import" && item.Action == sshconfig.PlanConflictEndpoint && createdIDByAlias[strings.ToLower(item.Alias)] != "":
+			result.Warnings = append(result.Warnings, fmt.Sprintf("主机 %q 已在本次导入中新增，同名的重复项已跳过", item.Alias))
+			result.Skipped++
+			outcome.Action = "skipped"
+		// An endpoint conflict is the same address under another name; importing it keeps both assets.
+		case selection.Action == "import" && (item.Action == sshconfig.PlanAdd || item.Action == sshconfig.PlanConflictEndpoint):
 			groupID, err := groups.resolve(ctx, tx, item.Group)
 			if err != nil {
 				return fmt.Errorf("第 %d 条主机 %q 的分组 %q 创建失败: %w", index+1, item.Alias, item.Group, err)
@@ -1120,21 +1191,56 @@ func (g *sshImportGroups) resolve(ctx context.Context, tx *gorm.DB, folder strin
 	return parent, nil
 }
 
-func (p *sshImportPlanner) importKeyPayload(ctx context.Context, plan *sshImportPlan, item *sshconfig.KeyPreview) (string, error) {
+// importKeyPayload returns the credential payload of one imported key and how it is stored. A key file is referenced
+// by path unless copying was requested and the file can be read and opened, with the given passphrase when it is
+// encrypted; a copy that is not possible falls back to the reference and says why.
+func (p *sshImportPlanner) importKeyPayload(ctx context.Context, plan *sshImportPlan, item *sshconfig.KeyPreview, copyKey bool, passphrase string) (string, sshImportKeyResultDTO, error) {
 	if item.Source == "termius" {
 		material, ok := plan.termiusKeys[item.Fingerprint]
 		if !ok {
-			return "", ipc.NewError(ipc.CodeInternal, fmt.Sprintf("Termius 密钥 %q 的材料不可用", item.Aliases[0]))
+			return "", sshImportKeyResultDTO{}, ipc.NewError(ipc.CodeInternal, fmt.Sprintf("Termius 密钥 %q 的材料不可用", item.Aliases[0]))
 		}
-		return vault.InlinePrivateKey(material, nil).Encode(), nil
+		return vault.InlinePrivateKey(material, nil).Encode(), sshImportKeyResultDTO{Outcome: "copied"}, nil
 	}
 	if ipc.OwnerID(ctx) != "" {
-		return "", store.RejectServerSSHFile()
+		return "", sshImportKeyResultDTO{}, store.RejectServerSSHFile()
 	}
-	return vault.ReferencedPrivateKey(item.Path, nil).Encode(), nil
+	reference := vault.ReferencedPrivateKey(item.Path, nil).Encode()
+	if !copyKey {
+		return reference, sshImportKeyResultDTO{Outcome: "referenced"}, nil
+	}
+	referenced := func(reason string) (string, sshImportKeyResultDTO, error) {
+		return reference, sshImportKeyResultDTO{Outcome: "referenced", Reason: reason}, nil
+	}
+	data, err := productionReadKeyFileBounded(item.Path)
+	if err != nil {
+		return referenced("无法读取密钥文件，已按文件引用导入")
+	}
+	var stored *string
+	var signer gossh.Signer
+	if item.Encrypted {
+		if passphrase == "" {
+			return referenced("私钥受口令保护但未提供口令，已按文件引用导入")
+		}
+		// The vault stores a passphrase without surrounding spaces, so the copy is only made when that form opens the key.
+		trimmed := strings.TrimSpace(passphrase)
+		if signer, err = gossh.ParsePrivateKeyWithPassphrase(data, []byte(trimmed)); err != nil {
+			if trimmed != passphrase {
+				return referenced("口令首尾带有空格，凭据库无法原样保存，已按文件引用导入")
+			}
+			return referenced("口令不正确，已按文件引用导入")
+		}
+		stored = &trimmed
+	} else if signer, err = gossh.ParsePrivateKey(data); err != nil {
+		return referenced("密钥文件无法解析，已按文件引用导入")
+	}
+	if item.Fingerprint != "" && gossh.FingerprintSHA256(signer.PublicKey()) != item.Fingerprint {
+		return referenced("密钥文件在预览后发生了变化，已按文件引用导入")
+	}
+	return vault.InlinePrivateKey(string(data), stored).Encode(), sshImportKeyResultDTO{Outcome: "copied"}, nil
 }
 
-func (p *sshImportPlanner) hostAuth(plan *sshImportPlan, item *sshconfig.HostPreview, credIDByKeyFP map[string]string) (authKind, credID, keyPath string, warnings []string) {
+func (p *sshImportPlanner) hostAuth(ctx context.Context, plan *sshImportPlan, item *sshconfig.HostPreview, credIDByKeyFP map[string]string) (authKind, credID, keyPath string, warnings []string) {
 	if item.Source == "termius" {
 		if item.KeyFingerprint != "" {
 			if id, ok := credIDByKeyFP[item.KeyFingerprint]; ok {
@@ -1180,6 +1286,16 @@ func (p *sshImportPlanner) hostAuth(plan *sshImportPlan, item *sshconfig.HostPre
 		warnings = append(warnings, fmt.Sprintf("主机 %q 使用密码认证，请手动绑定凭据", item.Alias))
 		return "password", "", "", warnings
 	}
+	// Pasted config text names key files that were not read.
+	if item.AuthMethod == "key" {
+		warnings = append(warnings, fmt.Sprintf("主机 %q 的密钥未随粘贴的配置导入，请手动绑定凭据", item.Alias))
+		return "key", "", "", warnings
+	}
+	// A multi-user server has no agent of the user's own: the asset asks for a password until a credential is bound.
+	if p.multiUser || ipc.OwnerID(ctx) != "" {
+		warnings = append(warnings, fmt.Sprintf("多用户服务端不支持 ssh-agent 认证，主机 %q 已设为密码认证，请绑定凭据", item.Alias))
+		return "password", "", "", warnings
+	}
 	return "agent", "", "", nil
 }
 
@@ -1198,7 +1314,7 @@ func previewKeysForHost(plan *sshImportPlan, item *sshconfig.HostPreview) []*ssh
 }
 
 func (p *sshImportPlanner) importHost(ctx context.Context, tx *gorm.DB, plan *sshImportPlan, item *sshconfig.HostPreview, credIDByKeyFP map[string]string, result *sshImportApplyDTO, groupID, tags *string) (string, error) {
-	authKind, credID, keyPath, warnings := p.hostAuth(plan, item, credIDByKeyFP)
+	authKind, credID, keyPath, warnings := p.hostAuth(ctx, plan, item, credIDByKeyFP)
 	result.Warnings = append(result.Warnings, warnings...)
 	assetInput := store.AssetInput{
 		GroupID:     groupID,
@@ -1226,7 +1342,7 @@ func (p *sshImportPlanner) importHost(ctx context.Context, tx *gorm.DB, plan *ss
 }
 
 func (p *sshImportPlanner) overwriteHost(ctx context.Context, tx *gorm.DB, plan *sshImportPlan, item *sshconfig.HostPreview, id string, credIDByKeyFP map[string]string, result *sshImportApplyDTO, groupID, tags *string) error {
-	authKind, credID, keyPath, warnings := p.hostAuth(plan, item, credIDByKeyFP)
+	authKind, credID, keyPath, warnings := p.hostAuth(ctx, plan, item, credIDByKeyFP)
 	result.Warnings = append(result.Warnings, warnings...)
 	options := map[string]any{}
 	if row, err := p.database.AssetGetTx(ctx, tx, id); err == nil {
@@ -1370,7 +1486,12 @@ func (p *sshImportPlanner) generateKey(ctx context.Context, input vaultGenerateK
 	if passphrase != nil {
 		passphraseValue = *passphrase
 	}
-	pair, err := keys.Generate(keys.Options{Algorithm: algorithm, Passphrase: passphraseValue})
+	pair, err := keys.Generate(keys.Options{
+		Algorithm:  algorithm,
+		Bits:       input.Bits,
+		Passphrase: passphraseValue,
+		Comment:    input.Comment,
+	})
 	if err != nil {
 		return generatedKeyDTO{}, err
 	}
@@ -1383,6 +1504,7 @@ func (p *sshImportPlanner) generateKey(ctx context.Context, input vaultGenerateK
 		ID:          id,
 		Name:        name,
 		Algorithm:   string(pair.Algorithm),
+		Bits:        pair.Bits,
 		Fingerprint: pair.Fingerprint,
 		PublicKey:   pair.PublicKeyLine,
 	}, nil

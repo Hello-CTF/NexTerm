@@ -97,11 +97,7 @@ func productionKnownHostAccept(ctx context.Context, database *store.Store, hostK
 	} else if _, err := productionHostKeyOwner(ctx, shared); err != nil {
 		return err
 	}
-	if key == "" {
-		// Legacy fingerprint-only acceptance: recorded key material stays untouched until an acceptance or
-		// the next direct connect carries the complete public key.
-		return database.KnownHostAccept(ctx, host, port, keyType, fingerprint)
-	}
+	// SSH acceptance always carries the presented public key; an empty or mismatched key is refused.
 	if err := knownHostPresentedKeyMatches(keyType, fingerprint, key); err != nil {
 		return err
 	}
@@ -254,7 +250,7 @@ func (s *productionHostKeyStore) PutHostKey(ctx context.Context, key ssh.HostKey
 	mirrorReplace := replace
 	if !mirrorReplace && previous != nil && previous.Fingerprint == key.Fingerprint {
 		// The ledger already trusts exactly this key, so a different-key mirror entry for the same endpoint
-		// is a stale leftover (for example a replacement confirmed through the fingerprint-only IPC path);
+		// is a stale leftover (for example from a row recorded before its key material was);
 		// overwrite it instead of failing on a conflict the ledger has already resolved.
 		mirrorReplace = true
 	}
@@ -271,7 +267,7 @@ func (s *productionHostKeyStore) reconcileMirrors(ctx context.Context) error {
 	if s.shared {
 		return s.reconcileMirror(ctx, ctx)
 	}
-	rows, err := s.database.KnownHostListForMigration(ctx)
+	rows, err := s.database.KnownHostListAllOwners(ctx)
 	if err != nil {
 		return err
 	}

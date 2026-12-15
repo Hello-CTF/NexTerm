@@ -12,20 +12,6 @@ import (
 	"github.com/Hello-CTF/NexTerm/internal/shellenv"
 )
 
-// ServiceEnvironment is a SHELL and PATH found in an installed service definition. Current installs record
-// neither: the shell and environment are resolved at runtime. Values here come from older installs, are no
-// longer authoritative, and disappear when the service is installed again.
-type ServiceEnvironment struct {
-	Shell string
-	Path  string
-}
-
-// EnvironmentReporter is implemented by service managers that can read the environment stored in the
-// service definition. It reports false when nothing is installed.
-type EnvironmentReporter interface {
-	RecordedEnvironment() (ServiceEnvironment, bool)
-}
-
 // shellFile is the explicit shell setting inside the data directory.
 func shellFile(dataDir string) string { return filepath.Join(dataDir, shellenv.ShellFileName) }
 

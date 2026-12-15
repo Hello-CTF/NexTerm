@@ -1,0 +1,138 @@
+package voice
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"strings"
+	"sync"
+	"testing"
+
+	"github.com/Hello-CTF/NexTerm/internal/store"
+)
+
+type memoryKV struct {
+	mu     sync.Mutex
+	values map[string]string
+}
+
+func (m *memoryKV) SettingGet(_ context.Context, key string) (string, bool, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	value, ok := m.values[key]
+	return value, ok, nil
+}
+
+func (m *memoryKV) SettingSet(_ context.Context, key, value string) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.values == nil {
+		m.values = map[string]string{}
+	}
+	m.values[key] = value
+	return nil
+}
+
+type reverseProtector struct{}
+
+func reverse(text string) string {
+	runes := []rune(text)
+	for i, j := 0, len(runes)-1; i < j; i, j = i+1, j-1 {
+		runes[i], runes[j] = runes[j], runes[i]
+	}
+	return string(runes)
+}
+
+func (reverseProtector) EncryptSecret(_ context.Context, plaintext string) (string, error) {
+	return store.SecretEnvelopePrefix + reverse(plaintext), nil
+}
+
+func (reverseProtector) DecryptSecret(_ context.Context, envelope string) (string, error) {
+	if !strings.HasPrefix(envelope, store.SecretEnvelopePrefix) {
+		return "", errors.New("not an envelope")
+	}
+	return reverse(strings.TrimPrefix(envelope, store.SecretEnvelopePrefix)), nil
+}
+
+func protector() store.SecretProtector { return reverseProtector{} }
+
+func TestSettingsDefaults(t *testing.T) {
+	settings, err := NewSettingsStore(&memoryKV{}, protector).Load(context.Background(), "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if settings.Provider != ProviderBrowser || settings.Cleanup != CleanupAsk || settings.TerminalStyle != StylePrompt || settings.TerminalEnter {
+		t.Fatalf("defaults = %+v", settings)
+	}
+	normalized := Settings{Provider: "nope", Cleanup: "always", ChatStyle: StyleCommand, TerminalStyle: "x", Region: "eu", Language: "zh-CN"}.Normalized()
+	if normalized.Provider != ProviderBrowser || normalized.Cleanup != CleanupAsk || normalized.ChatStyle != StylePrompt ||
+		normalized.TerminalStyle != StylePrompt || normalized.Region != "" || normalized.Language != "zh-CN" {
+		t.Fatalf("normalized = %+v", normalized)
+	}
+}
+
+func TestSettingsKeyEncryptedMaskedAndKept(t *testing.T) {
+	kv := &memoryKV{}
+	settings := NewSettingsStore(kv, protector)
+	ctx := context.Background()
+	saved, err := settings.Save(ctx, "u1", Settings{Provider: ProviderDashScope, APIKey: "sk-live"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(kv.values[SettingKeyForUser("u1")], "sk-live") {
+		t.Fatal("key stored in plain text")
+	}
+	if saved.Masked().APIKey != MaskedKey {
+		t.Fatalf("masked = %q", saved.Masked().APIKey)
+	}
+	if key, err := settings.Key(ctx, saved); err != nil || key != "sk-live" {
+		t.Fatalf("key = %q, %v", key, err)
+	}
+
+	// Sending the mask back with other changes keeps the key.
+	kept, err := settings.Save(ctx, "u1", Settings{Provider: ProviderDashScope, APIKey: MaskedKey, Language: "en"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if key, _ := settings.Key(ctx, kept); key != "sk-live" || kept.Language != "en" {
+		t.Fatalf("mask did not keep the key: %q %+v", key, kept)
+	}
+	// The mask never carries a key over to another service.
+	switched, err := settings.Save(ctx, "u1", Settings{Provider: ProviderVolcengine, APIKey: MaskedKey})
+	if err != nil || switched.APIKey != "" {
+		t.Fatalf("key followed a provider switch: %+v, %v", switched, err)
+	}
+	if _, err := settings.Save(ctx, "u1", Settings{Provider: ProviderDashScope, APIKey: "sk-live"}); err != nil {
+		t.Fatal(err)
+	}
+	// Owners do not share settings.
+	if other, _ := settings.Load(ctx, "u2"); other.APIKey != "" || other.Provider != ProviderBrowser {
+		t.Fatalf("u2 sees u1 settings: %+v", other)
+	}
+	// An empty key clears it.
+	cleared, err := settings.Save(ctx, "u1", Settings{Provider: ProviderDashScope})
+	if err != nil || cleared.APIKey != "" {
+		t.Fatalf("cleared = %+v, %v", cleared, err)
+	}
+	var stored map[string]any
+	_ = json.Unmarshal([]byte(kv.values[SettingKeyForUser("u1")]), &stored)
+	if _, has := stored["apiKey"]; has {
+		t.Fatalf("cleared key still stored: %v", stored)
+	}
+}
+
+func TestSettingsRefuseKeyWithoutVault(t *testing.T) {
+	settings := NewSettingsStore(&memoryKV{}, func() store.SecretProtector { return nil })
+	if _, err := settings.Save(context.Background(), "", Settings{Provider: ProviderOpenAI, APIKey: "sk"}); err == nil {
+		t.Fatal("stored a key without the vault")
+	}
+	if _, err := settings.Save(context.Background(), "", Settings{Provider: ProviderOpenAI, BaseURL: "http://127.0.0.1:8000/v1"}); err != nil {
+		t.Fatalf("keyless local endpoint refused: %v", err)
+	}
+}
+
+func TestSettingKeyForUser(t *testing.T) {
+	if SettingKeyForUser("") != "voice.settings" || SettingKeyForUser("abc") != "user.voice.abc" {
+		t.Fatal("setting keys")
+	}
+}

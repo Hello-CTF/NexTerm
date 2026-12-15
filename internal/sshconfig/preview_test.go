@@ -94,10 +94,16 @@ func TestPreviewProxyJump(t *testing.T) {
 		warnings[host.Alias] = host.Warnings
 		actions[host.Alias] = host.Action
 	}
-	for _, alias := range []string{"bastion", "app", "db", "nonejump", "external"} {
+	// "jumpuser@asset1:2222" resolves to the existing asset by name, which connects with its own user and port.
+	if !hasWarning(warnings["external"], "jumpuser@asset1:2222") || !hasWarning(warnings["external"], "现有资产") {
+		t.Errorf("external hop override not reported: %v", warnings["external"])
+	}
+	for _, alias := range []string{"bastion", "app", "db", "nonejump"} {
 		if len(warnings[alias]) != 0 {
 			t.Errorf("%s unexpected warnings: %v", alias, warnings[alias])
 		}
+	}
+	for _, alias := range []string{"bastion", "app", "db", "nonejump", "external"} {
 		if actions[alias] != PlanAdd {
 			t.Errorf("%s action = %q, want add", alias, actions[alias])
 		}
@@ -389,4 +395,42 @@ func hasWarning(warnings []string, substring string) bool {
 		}
 	}
 	return false
+}
+
+// The import asks the parser for jump hosts: a hop that names no Host alias is a host of its own, as it is for
+// OpenSSH, and the hosts behind it keep their jump instead of being blocked.
+func TestPreviewGeneratedJumpHosts(t *testing.T) {
+	limits := DefaultLimits
+	limits.GenerateJumpHosts = true
+	result, err := Parse(filepath.Join("..", "..", "testdata", "sshconfig", "proxyjump"), limits)
+	if err != nil {
+		t.Fatalf("Parse: %v", err)
+	}
+	existing := []ExistingAsset{{Name: "asset1", Host: "asset1.example.com", Port: 22}}
+	preview := PreviewSSHConfig(result, existing, nil, DefaultLimits)
+	warnings := map[string][]string{}
+	actions := map[string]PlanAction{}
+	for _, host := range preview.Hosts {
+		warnings[host.Alias] = host.Warnings
+		actions[host.Alias] = host.Action
+	}
+	for _, alias := range []string{"dangling", "ipv6", "upstream-dangling", "chainmid", "chainapp", "external"} {
+		if actions[alias] != PlanAdd {
+			t.Errorf("%s action = %q, want add: %v", alias, actions[alias], warnings[alias])
+		}
+	}
+	for _, alias := range []string{"ghost", "2001:db8::1", "ghost2"} {
+		if actions[alias] != PlanAdd || !hasWarning(warnings[alias], "自动生成") {
+			t.Errorf("generated jump host %s: action %q warnings %v", alias, actions[alias], warnings[alias])
+		}
+	}
+	// The existing asset is the jump of "external"; no second row is offered for it.
+	if _, listed := actions["asset1"]; listed {
+		t.Errorf("a jump host was generated for the existing asset asset1")
+	}
+	for _, alias := range []string{"loop1", "loop2", "selfy", "upstream-cycle"} {
+		if actions[alias] != PlanBlockedJump {
+			t.Errorf("%s action = %q, want blocked-jump", alias, actions[alias])
+		}
+	}
 }

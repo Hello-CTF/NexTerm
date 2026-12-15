@@ -135,10 +135,10 @@ var consumerOptionalRequestFields = map[string]map[string]bool{
 		"Sort": true,
 	},
 	"github.com/Hello-CTF/NexTerm/internal/app/production.sshImportPreviewRequest": {
-		"Path": true, "Confirmed": true,
+		"Path": true, "Text": true, "Confirmed": true,
 	},
 	"github.com/Hello-CTF/NexTerm/internal/app/production.sshImportApplyRequest": {
-		"Path": true, "Confirmed": true, "GroupID": true, "Tags": true,
+		"Path": true, "Text": true, "Confirmed": true, "GroupID": true, "Tags": true, "CopyKeys": true, "KeyPassphrases": true,
 	},
 	"github.com/Hello-CTF/NexTerm/internal/app/production.transcriptListRequest": {
 		"StarredOnly": true,
@@ -147,7 +147,7 @@ var consumerOptionalRequestFields = map[string]map[string]bool{
 		"MaxBytes": true,
 	},
 	"github.com/Hello-CTF/NexTerm/internal/app/production.vaultGenerateKeyRequest": {
-		"Algorithm": true, "Passphrase": true,
+		"Algorithm": true, "Bits": true, "Passphrase": true, "Comment": true,
 	},
 	"github.com/Hello-CTF/NexTerm/internal/app/production.vaultPasswordRequest": {
 		"Password": true, "OldPassword": true, "NewPassword": true,

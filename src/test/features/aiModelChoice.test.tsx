@@ -1,20 +1,21 @@
 /** @vitest-environment jsdom */
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { createElement } from "react";
-import { click, flush, mount, type MountedView } from "./reactTestUtils";
+import { act, createElement } from "react";
+import { click, deferred, flush, mount, type MountedView } from "./reactTestUtils";
 
 const mocks = vi.hoisted(() => ({
   overview: vi.fn(),
   presets: vi.fn(),
   activate: vi.fn(),
+  remove: vi.fn(),
   duplicate: vi.fn(),
   ask: vi.fn(),
   toast: vi.fn(),
 }));
 
 vi.mock("../../ipc/commands", () => ({
-  modelApi: { overview: mocks.overview, presets: mocks.presets, activate: mocks.activate, duplicate: mocks.duplicate },
+  modelApi: { overview: mocks.overview, presets: mocks.presets, activate: mocks.activate, remove: mocks.remove, duplicate: mocks.duplicate },
   aiApi: {},
   dbApi: {},
   sessionApi: {},
@@ -38,7 +39,7 @@ function chip(view: MountedView): HTMLButtonElement {
 
 function menuItem(view: MountedView, name: string): HTMLButtonElement {
   return [...view.container.querySelectorAll<HTMLButtonElement>("button.nx-menu-item")].find((b) =>
-    b.querySelector(".nx-menu-label")?.textContent === name,
+    b.querySelector("[data-model-option-name]")?.textContent === name,
   )!;
 }
 
@@ -67,9 +68,11 @@ describe("choosing a model in the AI panel", () => {
 
     click(chip(first));
     await flush();
-    // The default profile keeps its model name next to the default mark.
-    expect(menuItem(first, "Work").querySelector(".nx-menu-hint")?.textContent).toBe("默认 · a-model");
-    expect(menuItem(first, "Fast").querySelector(".nx-menu-hint")?.textContent).toBe("b-model");
+    // Each option shows its name and, on its own line, its model id; the default profile carries the default mark.
+    expect(menuItem(first, "Work").querySelector("[data-model-option-model]")?.textContent).toBe("a-model");
+    expect(menuItem(first, "Work").textContent).toContain("默认");
+    expect(menuItem(first, "Fast").querySelector("[data-model-option-model]")?.textContent).toBe("b-model");
+    expect(menuItem(first, "Fast").textContent).not.toContain("默认");
     expect(chip(first).title).toContain("Work · a-model");
     click(menuItem(first, "Fast"));
     await flush();
@@ -94,6 +97,119 @@ describe("choosing a model in the AI panel", () => {
     await flush();
     expect(chatModelChoice("tab-1")).toBeUndefined();
     expect(chip(view).textContent).toContain("Work");
+  });
+});
+
+describe("model names in the AI panel", () => {
+  it("shows every profile's own name with its model id and names the chosen profile on the chip", async () => {
+    const longModel = "deepseek-reasoner-v3.2-exp-2026-11-preview-long-context";
+    mocks.overview.mockResolvedValue({
+      profiles: [{ ...profile("a", "公司 DeepSeek 主力"), model: longModel }, profile("b", "Fast")],
+      activeId: "a",
+    });
+    const view = mount(createElement(ModelSelector, { onManage: () => undefined, tabKey: "tab-1" }));
+    views.push(view);
+    await flush();
+    expect(view.container.querySelector("[data-model-trigger-name]")?.textContent).toBe("公司 DeepSeek 主力");
+
+    click(chip(view));
+    await flush();
+    const options = [...view.container.querySelectorAll<HTMLElement>("[data-model-option]")];
+    expect(
+      options.map((o) => [
+        o.querySelector("[data-model-option-name]")?.textContent,
+        o.querySelector("[data-model-option-model]")?.textContent,
+      ]),
+    ).toEqual([
+      ["公司 DeepSeek 主力", longModel],
+      ["Fast", "b-model"],
+    ]);
+    expect(options[0].title).toBe(`公司 DeepSeek 主力 · ${longModel}`);
+  });
+
+  it("closes the menu as soon as a finger lands outside it", async () => {
+    const view = mount(createElement(ModelSelector, { onManage: () => undefined, tabKey: "tab-1" }));
+    views.push(view);
+    await flush();
+    click(chip(view));
+    await flush();
+    expect(chip(view).getAttribute("aria-expanded")).toBe("true");
+
+    // A touch that starts a scroll emits pointerdown but no mousedown.
+    act(() => {
+      document.body.dispatchEvent(new Event("pointerdown", { bubbles: true }));
+    });
+    expect(chip(view).getAttribute("aria-expanded")).toBe("false");
+  });
+
+  it("lists the model id under each profile name in the model settings", async () => {
+    const view = mount(createElement(ModelManager, {}));
+    views.push(view);
+    await flush();
+    const rows = [...view.container.querySelectorAll<HTMLElement>("[data-profile-option]")];
+    expect(
+      rows.map((r) => [
+        r.querySelector("[data-profile-option-name]")?.textContent,
+        r.querySelector("[data-profile-option-model]")?.textContent,
+      ]),
+    ).toEqual([
+      ["Work", "a-model"],
+      ["Fast", "b-model"],
+    ]);
+  });
+});
+
+function profileRow(view: MountedView, id: string): HTMLElement {
+  return view.container.querySelector<HTMLElement>(`[data-profile-option="${id}"]`)!;
+}
+
+function button(view: MountedView, text: string): HTMLButtonElement {
+  return [...view.container.querySelectorAll<HTMLButtonElement>("button")].find((b) => b.textContent === text)!;
+}
+
+describe("model settings respond before the backend answers", () => {
+  it("marks the new default at once and puts the old mark back when the switch fails", async () => {
+    const view = mount(createElement(ModelManager, {}));
+    views.push(view);
+    await flush();
+    click(profileRow(view, "b"));
+    await flush();
+
+    const pending = deferred<void>();
+    mocks.activate.mockReturnValue(pending.promise);
+    click(button(view, "设为默认"));
+    await flush();
+    expect(profileRow(view, "b").textContent).toContain("默认");
+    expect(profileRow(view, "a").textContent).not.toContain("默认");
+    expect(view.container.querySelector("[data-profile-status]")?.textContent).toBe("默认");
+
+    pending.reject(new Error("offline"));
+    await flush();
+    expect(profileRow(view, "a").textContent).toContain("默认");
+    expect(profileRow(view, "b").textContent).not.toContain("默认");
+    expect(mocks.toast).toHaveBeenCalledWith("error", "未能切换模型：offline");
+  });
+
+  it("drops a deleted profile from the list at once and restores it when the delete fails", async () => {
+    const view = mount(createElement(ModelManager, {}));
+    views.push(view);
+    await flush();
+    click(profileRow(view, "b"));
+    await flush();
+
+    const pending = deferred<void>();
+    mocks.remove.mockReturnValue(pending.promise);
+    click(button(view, "删除档案"));
+    await flush();
+    expect(mocks.remove).toHaveBeenCalledWith("b");
+    expect(profileRow(view, "b")).toBeNull();
+    expect((view.container.querySelector("#" + CSS.escape(view.container.querySelector("label")!.htmlFor)) as HTMLInputElement).value).toBe("Work");
+
+    pending.reject(new Error("offline"));
+    await flush();
+    expect(profileRow(view, "b")).not.toBeNull();
+    expect(profileRow(view, "b").className).toContain("bg-blue-500/15");
+    expect(mocks.toast).toHaveBeenCalledWith("error", "未能删除：offline");
   });
 });
 

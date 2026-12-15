@@ -134,8 +134,8 @@ func TestCatalogUsesLatestStableImmutableRevisionAndChecksums(t *testing.T) {
 }
 
 func TestCatalogRejectsCorruptDownloadsAndCleansPartialFiles(t *testing.T) {
-	installation, files := fixtureInstallation(t, FP16)
-	files[modelFileName(FP16)] = []byte("corrupted")
+	installation, files := fixtureInstallation(t, FP32)
+	files[modelFileName(FP32)] = []byte("corrupted")
 	fixture := newCatalogFixture(t, installation, files)
 	root := t.TempDir()
 	if _, err := fixture.catalog.Download(t.Context(), root, installation, nil, nil); err == nil {
@@ -151,7 +151,7 @@ func TestCatalogRejectsCorruptDownloadsAndCleansPartialFiles(t *testing.T) {
 }
 
 func TestCatalogCancellationDoesNotPublish(t *testing.T) {
-	installation, files := fixtureInstallation(t, INT8)
+	installation, files := fixtureInstallation(t, FP32)
 	fixture := newCatalogFixture(t, installation, files)
 	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()
@@ -170,11 +170,11 @@ func TestCatalogCancellationDoesNotPublish(t *testing.T) {
 }
 
 func TestCatalogRedownloadRepairsCorruptExistingInstallation(t *testing.T) {
-	installation, files := fixtureInstallation(t, INT8)
+	installation, files := fixtureInstallation(t, FP32)
 	fixture := newCatalogFixture(t, installation, files)
 	root := t.TempDir()
 	directory := writeFixtureInstallation(t, root, installation, files)
-	if err := os.WriteFile(filepath.Join(directory, modelFileName(INT8)), []byte("damaged"), 0600); err != nil {
+	if err := os.WriteFile(filepath.Join(directory, modelFileName(FP32)), []byte("damaged"), 0600); err != nil {
 		t.Fatal(err)
 	}
 	repaired, err := fixture.catalog.Download(t.Context(), root, installation, nil, nil)
@@ -200,17 +200,17 @@ func TestCatalogManifestRejectsMissingOrUnsafeEntries(t *testing.T) {
 			i.Files["config.json"] = entry
 		},
 	} {
-		installation, files := fixtureInstallation(t, INT8)
+		installation, files := fixtureInstallation(t, FP32)
 		change(&installation)
 		fixture := newCatalogFixture(t, installation, files)
-		if _, err := fixture.catalog.Manifest(t.Context(), installation.ModelRelease, INT8); err == nil {
+		if _, err := fixture.catalog.Manifest(t.Context(), installation.ModelRelease, FP32); err == nil {
 			t.Fatal("unsafe manifest accepted")
 		}
 	}
-	installation, files := fixtureInstallation(t, INT8)
+	installation, files := fixtureInstallation(t, FP32)
 	installation.Files["../../outside"] = installation.Files["config.json"]
 	fixture := newCatalogFixture(t, installation, files)
-	manifest, err := fixture.catalog.Manifest(t.Context(), installation.ModelRelease, INT8)
+	manifest, err := fixture.catalog.Manifest(t.Context(), installation.ModelRelease, FP32)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -260,7 +260,7 @@ func TestCatalogChoosesByContentNotVersionNumber(t *testing.T) {
 	a, b, c := strings.Repeat("a", 40), strings.Repeat("b", 40), strings.Repeat("c", 40)
 
 	// A release that publishes no FP32 files cannot run on the local engine.
-	if got, err := buildServing([]release{{"v1.0.0", a, "ok"}}, INT8).Resolve(t.Context()); err == nil {
+	if got, err := buildServing([]release{{"v1.0.0", a, "ok"}}, Precision("int8")).Resolve(t.Context()); err == nil {
 		t.Fatalf("INT8-only release chosen: %+v", got)
 	}
 

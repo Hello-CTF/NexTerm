@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"golang.org/x/crypto/ssh"
@@ -234,12 +235,15 @@ func PreviewHome(dir string, existing []ExistingAsset, existingKeys []ExistingKe
 	var hosts []Host
 	configPath := filepath.Join(dir, "config")
 	if _, err := os.Stat(configPath); err == nil {
-		result, err := Parse(configPath, limits)
+		parseLimits := limits
+		parseLimits.GenerateJumpHosts = true
+		result, err := Parse(configPath, parseLimits)
 		if err != nil {
 			preview.Diagnostics = append(preview.Diagnostics, Diagnostic{Code: "config-unparsed", Source: configPath, Message: "SSH 配置文件无法解析，其中的主机未导入"})
 		} else {
 			hosts = result.Hosts
 			preview.Diagnostics = append(preview.Diagnostics, result.Diagnostics...)
+			preview.Truncated = result.Truncated
 		}
 	}
 
@@ -249,6 +253,9 @@ func PreviewHome(dir string, existing []ExistingAsset, existingKeys []ExistingKe
 	hostPreviews := make([]HostPreview, 0, len(hosts))
 	reportedIdentities := map[string]bool{}
 	for _, host := range hosts {
+		if _, exists := existingByName[strings.ToLower(host.Alias)]; exists && host.GeneratedJump {
+			continue
+		}
 		item := HostPreview{
 			Alias:         host.Alias,
 			Hostname:      host.Hostname,
@@ -258,6 +265,7 @@ func PreviewHome(dir string, existing []ExistingAsset, existingKeys []ExistingKe
 			ProxyJump:     host.ProxyJump,
 			Source:        host.Source,
 			Action:        PlanAdd,
+			Warnings:      slices.Clone(host.Warnings),
 		}
 		if len(item.IdentityFiles) > 0 {
 			item.AuthMethod = "key"
@@ -288,6 +296,7 @@ func PreviewHome(dir string, existing []ExistingAsset, existingKeys []ExistingKe
 			AltPaths:    key.AltPaths,
 			Source:      "ssh-home",
 			Action:      PlanAdd,
+			Encrypted:   key.Encrypted,
 		}
 		if key.Encrypted {
 			item.Warnings = append(item.Warnings, "私钥受口令保护，将作为文件引用导入；请绑定凭据以提供口令")

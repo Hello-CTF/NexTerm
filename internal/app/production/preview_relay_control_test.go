@@ -95,21 +95,15 @@ func isRelayControl(viewerID, state string, reply bool) func(map[string]any) boo
 func newControlRelay(t *testing.T, write bool) (*previewRelayManager, *session.Manager, *relayTestRemote, *relayTestClock, *relayTestFeed, session.TabInfo, *previewShareCreateResult) {
 	t.Helper()
 	manager, sessions, remote, clock := newRelayTestRigWithClock(t)
-	remote.input = true
 	feed := newRelayTestFeed(1 << 30)
-	manager.dialFeed = func(_ context.Context, _ string, input bool) (previewRelayFeed, error) {
-		if !input {
-			t.Error("relay dialed without input against a server that advertised it")
-		}
-		return feed, nil
-	}
+	manager.dialFeed = func(context.Context, string) (previewRelayFeed, error) { return feed, nil }
 	tab := openRelayTestTab(t, sessions)
 	result, err := manager.Create(context.Background(), tab.ID, 3_600_000, write)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if result.Write != write || !result.CanWrite {
-		t.Fatalf("create result = %+v, want write %v canWrite true", result, write)
+	if result.Write != write {
+		t.Fatalf("create result = %+v, want write %v", result, write)
 	}
 	return manager, sessions, remote, clock, feed, tab, result
 }
@@ -160,9 +154,9 @@ func TestPreviewRelayReadOnlyRefusesInput(t *testing.T) {
 // admitted once the requested TTL has passed on the desktop's clock.
 func TestPreviewRelayRefusesAfterDeadline(t *testing.T) {
 	manager, sessions, remote, clock := newRelayTestRigWithClock(t)
-	remote.input, remote.zeroExpiry = true, true
+	remote.zeroExpiry = true
 	feed := newRelayTestFeed(1 << 30)
-	manager.dialFeed = func(context.Context, string, bool) (previewRelayFeed, error) { return feed, nil }
+	manager.dialFeed = func(context.Context, string) (previewRelayFeed, error) { return feed, nil }
 	tab := openRelayTestTab(t, sessions)
 	if _, err := manager.Create(context.Background(), tab.ID, 60_000, true); err != nil {
 		t.Fatal(err)
@@ -239,11 +233,10 @@ func TestPreviewRelayOwnerControls(t *testing.T) {
 // TestPreviewRelayFeedDropReleasesGuests pins feed loss: the controlling relayed guest loses control and every relayed
 // viewer is removed, and the viewers the server replays on the new feed are registered again.
 func TestPreviewRelayFeedDropReleasesGuests(t *testing.T) {
-	manager, sessions, remote, _ := newRelayTestRigWithClock(t)
-	remote.input = true
+	manager, sessions, _, _ := newRelayTestRigWithClock(t)
 	first, second := newRelayTestFeed(1<<30), newRelayTestFeed(1<<30)
 	dialed := make(chan struct{}, 2)
-	manager.dialFeed = func(context.Context, string, bool) (previewRelayFeed, error) {
+	manager.dialFeed = func(context.Context, string) (previewRelayFeed, error) {
 		dialed <- struct{}{}
 		if len(dialed) == 1 {
 			return first, nil
@@ -268,53 +261,11 @@ func TestPreviewRelayFeedDropReleasesGuests(t *testing.T) {
 	}
 }
 
-// TestPreviewRelayOldServerStaysReadOnly pins a desktop facing a server without relayed control: it dials without
-// input, a requested write yields a read-only link reported as such, and the menu learns canWrite false.
-func TestPreviewRelayOldServerStaysReadOnly(t *testing.T) {
-	manager, sessions, remote := newRelayTestRig(t)
-	if active := manager.Active(context.Background(), "no-tab"); !active.CanWrite {
-		t.Fatalf("active before any create = %+v, want canWrite (server not asked yet)", active)
-	}
-	feed := newRelayTestFeed(1 << 30)
-	manager.dialFeed = func(_ context.Context, _ string, input bool) (previewRelayFeed, error) {
-		if input {
-			t.Error("relay declared input to a server that did not advertise it")
-		}
-		return feed, nil
-	}
-	tab := openRelayTestTab(t, sessions)
-	result, err := manager.Create(context.Background(), tab.ID, 3_600_000, true)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if result.Write || result.CanWrite {
-		t.Fatalf("create against an old server = %+v, want a read-only link", result)
-	}
-	links, _ := remote.ListPreviewLinks(context.Background())
-	if len(links.Links) != 1 || links.Links[0].Permission != "read" {
-		t.Fatalf("links = %+v, want one read-only link", links.Links)
-	}
-	if active := manager.Active(context.Background(), tab.ID); active.CanWrite {
-		t.Fatalf("active = %+v, want canWrite false", active)
-	}
-	if active := manager.Active(context.Background(), "other-tab"); active.CanWrite {
-		t.Fatalf("active without relay after an old server answered = %+v, want canWrite false", active)
-	}
-	// The same request again is the same effective link, not a replacement.
-	again, err := manager.Create(context.Background(), tab.ID, 3_600_000, true)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if *again != *result {
-		t.Fatalf("repeated create = %+v, want %+v", again, result)
-	}
-}
-
 // TestPreviewRelayCreateReplacesOnWriteChange pins the reuse key: asking for control on a tab with a read-only relay
 // replaces its link, and the same request again reuses it.
 func TestPreviewRelayCreateReplacesOnWriteChange(t *testing.T) {
 	manager, _, remote, _, _, tab, first := newControlRelay(t, false)
-	manager.dialFeed = func(context.Context, string, bool) (previewRelayFeed, error) { return newRelayTestFeed(1 << 30), nil }
+	manager.dialFeed = func(context.Context, string) (previewRelayFeed, error) { return newRelayTestFeed(1 << 30), nil }
 	second, err := manager.Create(context.Background(), tab.ID, 3_600_000, true)
 	if err != nil {
 		t.Fatal(err)
@@ -361,11 +312,10 @@ func activeRelay(t *testing.T, manager *previewRelayManager, tabID string) *prev
 // newRedialRelay is a writable relay whose feed redials from first to second.
 func newRedialRelay(t *testing.T) (*previewRelayManager, *session.Manager, session.TabInfo, *relayTestFeed, *relayTestFeed) {
 	t.Helper()
-	manager, sessions, remote, _ := newRelayTestRigWithClock(t)
-	remote.input = true
+	manager, sessions, _, _ := newRelayTestRigWithClock(t)
 	first, second := newRelayTestFeed(1<<30), newRelayTestFeed(1<<30)
 	dialed := make(chan struct{}, 2)
-	manager.dialFeed = func(context.Context, string, bool) (previewRelayFeed, error) {
+	manager.dialFeed = func(context.Context, string) (previewRelayFeed, error) {
 		dialed <- struct{}{}
 		if len(dialed) == 1 {
 			return first, nil

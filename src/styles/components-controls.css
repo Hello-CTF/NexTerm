@@ -47,15 +47,19 @@
     align-items: center;
     justify-content: center;
     gap: 6px;
-    height: 30px;
-    padding: 0 10px;
+    /* Minimum heights instead of fixed ones: the default text fits inside them, and a larger text size or a long
+       label wrapped to the width available grows the button instead of spilling out of it. */
+    max-width: 100%;
+    min-height: 30px;
+    padding: 4px 10px;
     border: 1px solid transparent;
     border-radius: var(--radius-sm);
     background: var(--nx-bg-raised);
     color: var(--nx-fg-emphasis);
     font-size: calc(12px * var(--nx-ui-text-factor));
     font-weight: 500;
-    white-space: nowrap;
+    text-align: center;
+    overflow-wrap: break-word;
     cursor: pointer;
   }
   .nx-btn:hover:not(:disabled) {
@@ -128,13 +132,13 @@
   }
 
   .nx-btn-sm {
-    height: 26px;
-    padding: 0 9px;
+    min-height: 26px;
+    padding: 3px 9px;
     font-size: calc(11.5px * var(--nx-ui-text-factor));
   }
   .nx-btn-xs {
-    height: 22px;
-    padding: 0 7px;
+    min-height: 22px;
+    padding: 1px 7px;
     font-size: calc(11px * var(--nx-ui-text-factor));
     gap: 4px;
   }

@@ -9,10 +9,14 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"runtime"
 	"strconv"
 	"strings"
 	"unicode/utf16"
 	"unicode/utf8"
+
+	"golang.org/x/text/encoding/charmap"
+	"golang.org/x/text/encoding/simplifiedchinese"
 )
 
 // Session files of other clients are read whole; a session directory of a few
@@ -192,10 +196,17 @@ func readClientFile(name string) ([]byte, error) {
 	return data, nil
 }
 
-// decodeClientText decodes the text encodings Windows clients write: UTF-8 with or without BOM, and UTF-16 (regedit
-// exports and Xshell sessions) with a BOM or, little-endian, without one. Line endings become "\n".
+// decodeClientText decodes the text encodings Windows clients write: UTF-8 with or without BOM, UTF-16 (regedit
+// exports and Xshell sessions) with a BOM or, little-endian, without one, and the ANSI code page of older files.
+// Line endings become "\n".
 func decodeClientText(data []byte) string {
-	var text string
+	text, _ := decodeClientTextLegacy(data)
+	return text
+}
+
+// decodeClientTextLegacy also names the legacy code page it had to assume for text that is not Unicode: the file
+// does not say which one it uses, so GB18030 (a superset of GBK) is tried first and Windows-1252 is the fallback.
+func decodeClientTextLegacy(data []byte) (text, assumed string) {
 	switch {
 	case bytes.HasPrefix(data, []byte{0xEF, 0xBB, 0xBF}):
 		text = string(data[3:])
@@ -205,14 +216,102 @@ func decodeClientText(data []byte) string {
 		text = decodeUTF16(data[2:], true)
 	case len(data) >= 4 && data[0] != 0 && data[1] == 0 && data[2] != 0 && data[3] == 0:
 		text = decodeUTF16(data, false)
-	default:
+	case utf8.Valid(data):
 		text = string(data)
+	default:
+		if decoded, err := simplifiedchinese.GB18030.NewDecoder().Bytes(data); err == nil && !bytes.ContainsRune(decoded, utf8.RuneError) {
+			text, assumed = string(decoded), "GB18030"
+		} else if decoded, err := charmap.Windows1252.NewDecoder().Bytes(data); err == nil {
+			text, assumed = string(decoded), "Windows-1252"
+		} else {
+			text = string(data)
+		}
 	}
 	if !utf8.ValidString(text) {
-		text = strings.ToValidUTF8(text, "�")
+		text = strings.ToValidUTF8(text, "\uFFFD")
 	}
 	text = strings.ReplaceAll(text, "\r\n", "\n")
-	return strings.ReplaceAll(text, "\r", "\n")
+	return strings.ReplaceAll(text, "\r", "\n"), assumed
+}
+
+// decode decodes one session file and reports a legacy code page it had to assume, since names read with the wrong
+// one come out garbled.
+func (c *clientCollector) decode(data []byte, where string) string {
+	text, assumed := decodeClientTextLegacy(data)
+	reportAssumedEncoding(&c.result, where, assumed)
+	return text
+}
+
+func reportAssumedEncoding(result *Result, where, assumed string) {
+	if assumed == "" {
+		return
+	}
+	result.Diagnostics = append(result.Diagnostics, Diagnostic{
+		Code:    "encoding-assumed",
+		Source:  where,
+		Message: fmt.Sprintf("%s 不是 Unicode 编码，已按 %s 解码；如果名称显示为乱码，请先将该文件另存为 UTF-8", where, assumed),
+	})
+}
+
+// ClientDefaultPaths lists where a client keeps its sessions on the given OS, most recent version first. PuTTY has
+// none: on Windows its sessions are read from the registry.
+func ClientDefaultPaths(source, goos, home string, getenv func(string) string) []string {
+	if home == "" {
+		return nil
+	}
+	sep := "/"
+	if goos == "windows" {
+		sep = `\`
+	}
+	join := func(parts ...string) string { return strings.Join(parts, sep) }
+	switch source {
+	case SourceMobaXterm:
+		if goos != "windows" {
+			return nil
+		}
+		paths := []string{join(home, "Documents", "MobaXterm", "MobaXterm.ini")}
+		if appdata := getenv("APPDATA"); appdata != "" {
+			paths = append(paths, join(appdata, "MobaXterm", "MobaXterm.ini"))
+		}
+		return paths
+	case SourceXshell:
+		if goos != "windows" {
+			return nil
+		}
+		base := join(home, "Documents", "NetSarang Computer")
+		return []string{
+			join(base, "8", "Xshell", "Sessions"),
+			join(base, "7", "Xshell", "Sessions"),
+			join(base, "6", "Xshell", "Sessions"),
+			join(home, "Documents", "NetSarang", "Xshell", "Sessions"),
+		}
+	case SourceSecureCRT:
+		switch goos {
+		case "windows":
+			if appdata := getenv("APPDATA"); appdata != "" {
+				return []string{join(appdata, "VanDyke", "Config", "Sessions")}
+			}
+			return nil
+		case "darwin":
+			return []string{join(home, "Library", "Application Support", "VanDyke", "SecureCRT", "Config", "Sessions")}
+		default:
+			return []string{join(home, ".vandyke", "SecureCRT", "Config", "Sessions")}
+		}
+	}
+	return nil
+}
+
+// FindClientDefaultPath returns the first default session location of a client that exists on this machine, and the
+// locations it looked at.
+func FindClientDefaultPath(source string) (found string, tried []string) {
+	home, _ := os.UserHomeDir()
+	tried = ClientDefaultPaths(source, runtime.GOOS, home, os.Getenv)
+	for _, candidate := range tried {
+		if _, err := os.Stat(candidate); err == nil {
+			return candidate, tried
+		}
+	}
+	return "", tried
 }
 
 func decodeUTF16(data []byte, bigEndian bool) string {

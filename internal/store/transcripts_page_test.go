@@ -5,19 +5,14 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"log/slog"
 	"math"
 	"math/rand"
-	"strings"
-	"sync"
 	"sync/atomic"
 	"testing"
-	"time"
 
 	"github.com/Hello-CTF/NexTerm/internal/ids"
 	"github.com/Hello-CTF/NexTerm/internal/ipc"
 	"github.com/Hello-CTF/NexTerm/internal/store/model"
-	"go.uber.org/goleak"
 )
 
 // naiveTranscriptChunks reads the full chunk history through the production
@@ -580,12 +575,13 @@ func TestTranscriptPageNonZeroStart(t *testing.T) {
 	}
 }
 
-// insertRawTranscriptBlocks writes chunk blocks directly through the DB
-// handle, bypassing the store's append invariants — the faithful shape of
-// legacy data written before the timestamp-order invariant existed. The
-// block rows carry the chunks' owner.
+// insertRawTranscriptBlocks writes chunk blocks and their timestamp-index
+// rows directly through the DB handle, bypassing the store's append-time
+// timestamp-order check, so a test can store any timestamp order. The rows
+// carry the chunks' owner.
 func insertRawTranscriptBlocks(t *testing.T, db *Store, transcriptID string, chunks []TranscriptChunkRow) {
 	t.Helper()
+	ctx := context.Background()
 	blocks, err := encodeTranscriptChunks(chunks)
 	if err != nil {
 		t.Fatal(err)
@@ -593,17 +589,29 @@ func insertRawTranscriptBlocks(t *testing.T, db *Store, transcriptID string, chu
 	for _, block := range blocks {
 		block.TranscriptID = transcriptID
 		block.OwnerID = chunks[0].OwnerID
-		if err := db.db.WithContext(context.Background()).Create(&block).Error; err != nil {
+		if err := db.db.WithContext(ctx).Create(&block).Error; err != nil {
 			t.Fatal(err)
 		}
 	}
+	gen, err := db.transcriptContentGen(ctx, db.db, transcriptID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, index := range transcriptBlockMaxTimestamps(chunks) {
+		if err := db.transcriptTSIndexUpsertCurrent(ctx, db.db, transcriptID, index.blockSeq, index.maxTS, gen, chunks[0].OwnerID); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := db.transcriptTSIndexStateUpsert(ipc.WithUserID(ctx, chunks[0].OwnerID), db.db, transcriptID, true); err != nil {
+		t.Fatal(err)
+	}
 }
 
-// Out-of-order timestamps (clock steps, concurrent writers, legacy data)
-// must not break the seek: it resolves the first chunk by seq with TS >= at
-// under any timestamp order, and duplicate groups spanning block boundaries
-// resolve to the first matching chunk. The disorder is written as legacy
-// data: the current store rejects it at append time.
+// Out-of-order timestamps (clock steps, concurrent writers) must not break
+// the seek: it resolves the first chunk by seq with TS >= at under any
+// timestamp order, and duplicate groups spanning block boundaries resolve to
+// the first matching chunk. The disorder is written straight to the tables:
+// the current store rejects it at append time.
 func TestTranscriptSeekToTimeDisorderParity(t *testing.T) {
 	db := testStore(t)
 	id := startTranscript(t, db, "asset-1", 1000)
@@ -632,9 +640,8 @@ func TestTranscriptSeekToTimeDisorderParity(t *testing.T) {
 	}
 }
 
-// Legacy ordered data (written before the timestamp index) is backfilled on
-// first seek and then takes the bounded index path, with parity against
-// the naive scan.
+// Ordered data written straight to the tables takes the bounded index path,
+// with parity against the naive scan.
 func TestTranscriptSeekLegacyOrderedValidation(t *testing.T) {
 	db := testStore(t)
 	id := startTranscript(t, db, "asset-1", 1000)
@@ -704,79 +711,6 @@ func TestTranscriptSeekLargeTranscriptBeyondOldBudget(t *testing.T) {
 	}
 	if len(mid.Chunks) == 0 || mid.Chunks[0].Seq != 3000*256 {
 		t.Fatalf("mid seek starts at %+v, want seq %d", mid.Chunks, 3000*256)
-	}
-}
-
-// The seek and the backfill are one consistent read: a legacy block the
-// backfill indexes mid-seek is never skipped between two queries, so the
-// review's interleave — empty candidate, backfill indexes seq 0, remainder
-// would have skipped it — cannot produce a wrong page.
-func TestTranscriptSeekConsistentUnderBackfillInterleave(t *testing.T) {
-	db := testStore(t)
-	id := startTranscript(t, db, "asset-1", 1000)
-	// Legacy data: two single-chunk blocks, the first holding the match.
-	insertRawTranscriptBlocks(t, db, id, []TranscriptChunkRow{
-		{Seq: 0, TabID: "tab-a", TS: 1000, Data: []byte("a")},
-	})
-	insertRawTranscriptBlocks(t, db, id, []TranscriptChunkRow{
-		{Seq: 1, TabID: "tab-a", TS: 0, Data: []byte("b")},
-	})
-	// Kick the backfill concurrently with the seek: whichever way the
-	// interleave lands, the answer is the reference's — seq 0, never the
-	// seq-1 tail page.
-	db.kickTranscriptTSIndexBackfill("")
-	page, err := db.TranscriptSeekToTimePage(context.Background(), id, 1000, 1)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if len(page.Chunks) == 0 || page.Chunks[0].Seq != 0 {
-		t.Fatalf("seek page = %+v, want it to start at seq 0", page.Chunks)
-	}
-	// A later seek after the backfill completes agrees.
-	waitForTranscriptTSIndexComplete(t, db, id)
-	again, err := db.TranscriptSeekToTimePage(context.Background(), id, 1000, 1)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if len(again.Chunks) == 0 || again.Chunks[0].Seq != 0 {
-		t.Fatalf("post-backfill seek = %+v, want it to start at seq 0", again.Chunks)
-	}
-}
-
-// waitForTranscriptTSIndexComplete polls the completeness flag until the
-// backfill finishes or the deadline expires.
-func waitForTranscriptTSIndexComplete(t *testing.T, db *Store, id string) {
-	t.Helper()
-	deadline := time.Now().Add(10 * time.Second)
-	for {
-		complete, err := db.transcriptTSIndexComplete(context.Background(), db.db, id)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if complete {
-			return
-		}
-		if time.Now().After(deadline) {
-			t.Fatal("backfill never completed")
-		}
-		time.Sleep(10 * time.Millisecond)
-	}
-}
-
-// waitForTranscriptBackfillLoop waits until the store's backfill loop
-// registration is gone: the loop deletes its registration only as it
-// exits, so every batch log is on record once this returns.
-func waitForTranscriptBackfillLoop(t *testing.T, db *Store) {
-	t.Helper()
-	deadline := time.Now().Add(10 * time.Second)
-	for {
-		if _, running := transcriptTSIndexBackfills.Load(db); !running {
-			return
-		}
-		if time.Now().After(deadline) {
-			t.Fatal("backfill loop never finished")
-		}
-		time.Sleep(10 * time.Millisecond)
 	}
 }
 
@@ -957,103 +891,6 @@ func TestTranscriptSeekHealthyReplaceLowersTS(t *testing.T) {
 	}
 }
 
-// The backfill loop's defers run in the right order (Done last) and the
-// lifecycle lock keeps Close's Add/Wait contract: an old loop finishing
-// cannot unregister a new loop, and a kick racing Close cannot start work
-// that Close would not join.
-func TestBackfillDeferOrderAndCloseInterleave(t *testing.T) {
-	db := testStore(t)
-	id := startTranscript(t, db, "asset-1", 1000)
-	insertRawTranscriptBlocks(t, db, id, []TranscriptChunkRow{
-		{Seq: 0, TabID: "tab-a", TS: 1000, Data: []byte("a")},
-	})
-	// Kick a loop, let it finish, then kick again while Close runs: the
-	// second loop is joined by Close and no duplicate escapes.
-	db.kickTranscriptTSIndexBackfill("")
-	waitForTranscriptTSIndexComplete(t, db, id)
-	db.kickTranscriptTSIndexBackfill("")
-	closed := make(chan error, 1)
-	go func() { closed <- db.Close() }()
-	select {
-	case err := <-closed:
-		if err != nil {
-			t.Fatalf("Close = %v", err)
-		}
-	case <-time.After(10 * time.Second):
-		t.Fatal("Close never returned; the second backfill loop was not joined")
-	}
-	goleak.VerifyNone(t)
-}
-
-// Persistently corrupt blocks never fill the selection window or stall the
-// loop: after 64 corrupt blocks, another owner's large healthy legacy
-// transcript still completes its backfill and its repeated seeks recover.
-func TestTranscriptBackfillCorruptBlocksDontStallRecovery(t *testing.T) {
-	db := testStore(t)
-	ownerA := ipc.WithUserID(context.Background(), "user-a")
-	ownerB := ipc.WithUserID(context.Background(), "user-b")
-	// Owner B: 64 corrupt blocks that can never be indexed.
-	corruptID := ids.New()
-	if err := db.TranscriptStart(ownerB, TranscriptRow{ID: corruptID, SessionID: "sess-b", AssetID: "asset-b", StartedAt: 1000}); err != nil {
-		t.Fatal(err)
-	}
-	for seq := 0; seq < 64; seq++ {
-		if err := db.db.WithContext(context.Background()).Create(&TranscriptChunkRow{
-			TranscriptID: corruptID, Seq: int64(seq), TabID: "tab-b", TS: int64(1000 + seq), Data: []byte("corrupt"), OwnerID: "user-b",
-		}).Error; err != nil {
-			t.Fatal(err)
-		}
-	}
-	// Owner A: a large healthy legacy transcript (over the lowered scan
-	// budget) that must still complete and recover.
-	healthyID := ids.New()
-	if err := db.TranscriptStart(ownerA, TranscriptRow{ID: healthyID, SessionID: "sess-a", AssetID: "asset-a", StartedAt: 1000}); err != nil {
-		t.Fatal(err)
-	}
-	chunks := make([]TranscriptChunkRow, 0, 128*256)
-	for seq := 0; seq < 128*256; seq++ {
-		chunks = append(chunks, TranscriptChunkRow{Seq: int64(seq), TabID: "tab-a", TS: int64(1000 + seq), Data: []byte("x"), OwnerID: "user-a"})
-		if len(chunks) == 65536 {
-			if err := db.TranscriptAppendChunks(ownerA, healthyID, chunks); err != nil {
-				t.Fatal(err)
-			}
-			chunks = chunks[:0]
-		}
-	}
-	if len(chunks) > 0 {
-		if err := db.TranscriptAppendChunks(ownerA, healthyID, chunks); err != nil {
-			t.Fatal(err)
-		}
-	}
-	// Simulate legacy: drop the index rows and the state row so the
-	// transcript is incomplete like pre-index data.
-	if err := db.db.WithContext(context.Background()).Exec("DELETE FROM transcript_chunk_ts WHERE transcript_id = ?", healthyID).Error; err != nil {
-		t.Fatal(err)
-	}
-	if err := db.db.WithContext(context.Background()).Exec("DELETE FROM transcript_ts_index WHERE transcript_id = ?", healthyID).Error; err != nil {
-		t.Fatal(err)
-	}
-	// Lower the scan budget so the healthy transcript's seeks hit the
-	// pending path until the backfill catches up.
-	oldBudget := transcriptSeekScanBudget
-	transcriptSeekScanBudget = 64
-	defer func() { transcriptSeekScanBudget = oldBudget }()
-	// Owner A's first seek reports pending (bounded pass cannot reach the
-	// answer) and kicks the backfill; the corrupt blocks are skipped and
-	// the healthy transcript completes.
-	if _, err := db.TranscriptSeekToTimePage(ownerA, healthyID, 1000+30000, 1<<20); !errors.Is(err, ErrTranscriptSeekIndexing) {
-		t.Fatalf("first seek = %v, want ErrTranscriptSeekIndexing", err)
-	}
-	waitForTranscriptTSIndexComplete(t, db, healthyID)
-	// Repeated seeks now answer from the completed index.
-	for i := 0; i < 3; i++ {
-		page := seekWithRetry(t, db, ownerA, healthyID, 1000+30000, 1<<20)
-		if len(page.Chunks) == 0 || page.Chunks[0].Seq != 30000 {
-			t.Fatalf("recovered seek %d = %+v, want it to start at seq 30000", i, page.Chunks)
-		}
-	}
-}
-
 // A corrupt index row fails the seek explicitly: a high index value sends
 // the candidate to a block whose content predates the target, and the
 // mismatch is reported as corruption, never a silent tail page.
@@ -1185,106 +1022,6 @@ func TestTranscriptSeekConcurrentReplaceStaysConsistent(t *testing.T) {
 		}
 	}
 	<-done
-}
-
-// A persistently corrupt block never stalls the backfill: other
-// transcripts complete on schedule, and the corrupt transcript's seek
-// fails explicitly on the corrupt block instead of hanging or answering
-// from a wrong page.
-func TestTranscriptBackfillSkipsCorruptBlock(t *testing.T) {
-	db := testStore(t)
-	corruptID := startTranscript(t, db, "asset-1", 1000)
-	insertRawTranscriptBlocks(t, db, corruptID, []TranscriptChunkRow{
-		{Seq: 0, TabID: "tab-a", TS: 1000, Data: []byte("healthy")},
-	})
-	if err := db.db.WithContext(context.Background()).Create(&TranscriptChunkRow{
-		TranscriptID: corruptID, Seq: 1, TabID: "tab-a", TS: 1001, Data: []byte("corrupt"),
-	}).Error; err != nil {
-		t.Fatal(err)
-	}
-	healthyID := startTranscript(t, db, "asset-1", 1000)
-	appendPagedFixture(t, db, healthyID, []TranscriptChunkRow{
-		{Seq: 0, TabID: "tab-a", TS: 1000, Data: []byte("fine")},
-	})
-	// The healthy transcript's append already indexed it; the corrupt one
-	// is legacy and incomplete.
-	db.kickTranscriptTSIndexBackfill("")
-	waitForTranscriptTSIndexComplete(t, db, healthyID)
-	// The corrupt transcript's seek fails explicitly on the corrupt block.
-	if _, err := db.TranscriptSeekToTimePage(context.Background(), corruptID, 1001, 1<<20); err == nil {
-		t.Fatal("seek over a corrupt block = nil error, want explicit failure")
-	}
-	// And the healthy transcript still answers.
-	page, err := db.TranscriptSeekToTimePage(context.Background(), healthyID, 1000, 1<<20)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if len(page.Chunks) == 0 || page.Chunks[0].Seq != 0 {
-		t.Fatalf("healthy seek = %+v, want it to start at seq 0", page.Chunks)
-	}
-}
-
-// The backfill prioritizes the seeking owner's transcripts: another
-// owner's data is never scanned by the seek, and the owner's own
-// transcript completes first.
-func TestTranscriptBackfillOwnerScheduling(t *testing.T) {
-	db := testStore(t)
-	ownerA := ipc.WithUserID(context.Background(), "user-a")
-	ownerB := ipc.WithUserID(context.Background(), "user-b")
-	idA := ids.New()
-	if err := db.TranscriptStart(ownerA, TranscriptRow{ID: idA, SessionID: "sess-a", AssetID: "asset-a", StartedAt: 1000}); err != nil {
-		t.Fatal(err)
-	}
-	insertRawTranscriptBlocks(t, db, idA, []TranscriptChunkRow{
-		{Seq: 0, TabID: "tab-a", TS: 1000, Data: []byte("a"), OwnerID: "user-a"},
-	})
-	idB := ids.New()
-	if err := db.TranscriptStart(ownerB, TranscriptRow{ID: idB, SessionID: "sess-b", AssetID: "asset-b", StartedAt: 1000}); err != nil {
-		t.Fatal(err)
-	}
-	insertRawTranscriptBlocks(t, db, idB, []TranscriptChunkRow{
-		{Seq: 0, TabID: "tab-b", TS: 1000, Data: []byte("b"), OwnerID: "user-b"},
-	})
-	// Owner A's seek kicks the backfill: A's transcript completes first,
-	// and the seek never touches B's data.
-	db.kickTranscriptTSIndexBackfill("user-a")
-	waitForTranscriptTSIndexComplete(t, db, idA)
-	page, err := db.TranscriptSeekToTimePage(ownerA, idA, 1000, 1<<20)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if len(page.Chunks) == 0 || page.Chunks[0].Seq != 0 {
-		t.Fatalf("owner A seek = %+v, want it to start at seq 0", page.Chunks)
-	}
-	// Owner B's transcript completes too, and B's seek is owner-isolated.
-	waitForTranscriptTSIndexComplete(t, db, idB)
-	if _, err := db.TranscriptSeekToTimePage(ownerA, idB, 1000, 1<<20); err == nil {
-		t.Fatal("cross-owner seek = nil error, want not-found")
-	} else {
-		requireCode(t, err, ipc.CodeNotFound)
-	}
-}
-
-// Close cancels and joins the backfill loop: the store closes promptly
-// and leaves no goroutine behind.
-func TestStoreCloseJoinsBackfill(t *testing.T) {
-	db := testStore(t)
-	id := startTranscript(t, db, "asset-1", 1000)
-	insertRawTranscriptBlocks(t, db, id, []TranscriptChunkRow{
-		{Seq: 0, TabID: "tab-a", TS: 1000, Data: []byte("a")},
-	})
-	db.kickTranscriptTSIndexBackfill("")
-	closed := make(chan error, 1)
-	go func() { closed <- db.Close() }()
-	select {
-	case err := <-closed:
-		if err != nil {
-			t.Fatalf("Close = %v", err)
-		}
-	case <-time.After(10 * time.Second):
-		t.Fatal("Close never returned; the backfill loop was not joined")
-	}
-	goleak.VerifyNone(t)
 }
 
 // A corrupt stored block fails the seek explicitly instead of answering
@@ -1677,106 +1414,6 @@ func TestTranscriptSeekDuringReplaceSeesOneVersion(t *testing.T) {
 	}
 }
 
-// lockedBuffer is a goroutine-safe log sink: the backfill loop writes logs
-// from its own goroutine while the test reads them.
-type lockedBuffer struct {
-	mu  sync.Mutex
-	buf bytes.Buffer
-}
-
-func (b *lockedBuffer) Write(p []byte) (int, error) {
-	b.mu.Lock()
-	defer b.mu.Unlock()
-	return b.buf.Write(p)
-}
-
-func (b *lockedBuffer) String() string {
-	b.mu.Lock()
-	defer b.mu.Unlock()
-	return b.buf.String()
-}
-
-// The backfill scheduling is owner-explainable and the ownerID parameter
-// actually takes effect: with 64 corrupt blocks sorting before the healthy
-// transcript, a kick naming the healthy owner serves it first (the corrupt
-// window never delays it), while a kick without an owner serves the corrupt
-// window first in (owner, transcript, seq) order — and either way the
-// corrupt blocks are skipped without stalling the healthy transcript.
-func TestTranscriptBackfillOwnerPriorityAndFairness(t *testing.T) {
-	newBackfillStore := func(t *testing.T) (*Store, *lockedBuffer) {
-		t.Helper()
-		logs := &lockedBuffer{}
-		db, err := OpenInMemoryWithOptions(context.Background(), OpenOptions{
-			Logger: slog.New(slog.NewTextHandler(logs, &slog.HandlerOptions{Level: slog.LevelInfo})),
-		})
-		if err != nil {
-			t.Fatal(err)
-		}
-		t.Cleanup(func() { _ = db.Close() })
-		return db, logs
-	}
-	seed := func(t *testing.T, db *Store) (healthyID string) {
-		t.Helper()
-		ownerA := ipc.WithUserID(context.Background(), "user-a")
-		ownerB := ipc.WithUserID(context.Background(), "user-b")
-		// Owner A: 64 corrupt blocks that can never be indexed, sorting
-		// before every healthy block in (owner, transcript, seq) order.
-		corruptID := ids.New()
-		if err := db.TranscriptStart(ownerA, TranscriptRow{ID: corruptID, SessionID: "sess-a", AssetID: "asset-a", StartedAt: 1000}); err != nil {
-			t.Fatal(err)
-		}
-		for seq := 0; seq < 64; seq++ {
-			if err := db.db.WithContext(context.Background()).Create(&TranscriptChunkRow{
-				TranscriptID: corruptID, Seq: int64(seq), TabID: "tab-a", TS: int64(1000 + seq), Data: []byte("corrupt"), OwnerID: "user-a",
-			}).Error; err != nil {
-				t.Fatal(err)
-			}
-		}
-		// Owner B: a healthy legacy transcript.
-		healthyID = ids.New()
-		if err := db.TranscriptStart(ownerB, TranscriptRow{ID: healthyID, SessionID: "sess-b", AssetID: "asset-b", StartedAt: 1000}); err != nil {
-			t.Fatal(err)
-		}
-		insertRawTranscriptBlocks(t, db, healthyID, []TranscriptChunkRow{
-			{Seq: 0, TabID: "tab-b", TS: 1000, Data: []byte("b0"), OwnerID: "user-b"},
-			{Seq: 1, TabID: "tab-b", TS: 1001, Data: []byte("b1"), OwnerID: "user-b"},
-		})
-		return healthyID
-	}
-
-	t.Run("kick with the healthy owner serves it before the corrupt window", func(t *testing.T) {
-		db, logs := newBackfillStore(t)
-		healthyID := seed(t, db)
-		db.kickTranscriptTSIndexBackfill("user-b")
-		waitForTranscriptTSIndexComplete(t, db, healthyID)
-		waitForTranscriptBackfillLoop(t, db)
-		text := logs.String()
-		priority := strings.Index(text, "prioritizing the kicked owner")
-		healthy := strings.Index(text, "owners=user-b")
-		corrupt := strings.Index(text, "owners=user-a")
-		if priority < 0 || healthy < 0 || corrupt < 0 {
-			t.Fatalf("backfill logs missing scheduling evidence:\n%s", text)
-		}
-		if !(priority < healthy && healthy < corrupt) {
-			t.Fatalf("the healthy owner was not served first:\n%s", text)
-		}
-	})
-
-	t.Run("kick without an owner serves the corrupt window first without stalling", func(t *testing.T) {
-		db, logs := newBackfillStore(t)
-		healthyID := seed(t, db)
-		db.kickTranscriptTSIndexBackfill("")
-		waitForTranscriptTSIndexComplete(t, db, healthyID)
-		waitForTranscriptBackfillLoop(t, db)
-		text := logs.String()
-		corrupt := strings.Index(text, "owners=user-a")
-		healthy := strings.Index(text, "owners=user-b")
-		if corrupt < 0 || healthy < 0 || corrupt > healthy {
-			t.Fatalf("global order did not serve the corrupt window first or stalled:\n%s", text)
-		}
-	})
-}
-
 // A legal out-of-order append can insert blocks at or before the
 // verification watermark: those blocks are unverified, so the watermark
 // must roll back to keep them inside the next bounded verification pass —
@@ -2136,5 +1773,33 @@ func TestTranscriptSeekAdvanceDiscardsRolledBackWatermarkABA(t *testing.T) {
 	}
 	if _, err := db.TranscriptSeekToTimePage(ctx, id, 1500, 1<<20); err == nil || errors.Is(err, ErrTranscriptSeekIndexing) {
 		t.Fatalf("retry after a low-corrupted appended block = %v, want explicit corruption", err)
+	}
+}
+
+// Every writer indexes the blocks it stores, so there is no backfill: blocks
+// without index rows (transcripts written before 1.2.8) fail the seek
+// explicitly as corrupt instead of waiting for an index that is never built.
+func TestTranscriptSeekWithoutIndexRowsFailsAsCorrupt(t *testing.T) {
+	db := testStore(t)
+	ctx := context.Background()
+	id := startTranscript(t, db, "asset-1", 1000)
+	appendPagedFixture(t, db, id, pagedFixtureChunks(10))
+	if err := db.db.WithContext(ctx).Exec("DELETE FROM transcript_chunk_ts WHERE transcript_id = ?", id).Error; err != nil {
+		t.Fatal(err)
+	}
+	if err := db.db.WithContext(ctx).Exec("DELETE FROM transcript_ts_index WHERE transcript_id = ?", id).Error; err != nil {
+		t.Fatal(err)
+	}
+	_, err := db.TranscriptSeekToTimePage(ctx, id, 1005, 1<<20)
+	var appErr *ipc.Error
+	if !errors.As(err, &appErr) || appErr.Code != ipc.Code("transcript_corrupt") {
+		t.Fatalf("seek without index rows = %v, want transcript_corrupt", err)
+	}
+	// A later append records a complete state again; the unindexed blocks stay reported.
+	if err := db.TranscriptAppendChunks(ctx, id, []TranscriptChunkRow{{Seq: 10, TabID: "tab-a", TS: 2000, Data: []byte("x")}}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.TranscriptSeekToTimePage(ctx, id, 1005, 1<<20); !errors.As(err, &appErr) || appErr.Code != ipc.Code("transcript_corrupt") {
+		t.Fatalf("seek after append = %v, want transcript_corrupt", err)
 	}
 }

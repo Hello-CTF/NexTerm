@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"reflect"
 	"testing"
 
 	"github.com/Hello-CTF/NexTerm/internal/ids"
@@ -213,7 +214,9 @@ func TestAdminUserDeleteRunsAccountCleanupAroundTheDisable(t *testing.T) {
 	}
 }
 
-func TestAdminUserDeleteFailedPurgeLeavesAccountDisabledAndAudited(t *testing.T) {
+// A purge that fails after the disable leaves the account pending deletion rather than an ordinary
+// disabled account: the list marks it, it cannot be revived or reset, and the next start finishes it.
+func TestAdminUserDeleteFailedPurgeStaysPendingAndResumes(t *testing.T) {
 	fixture := newAuthAuditFixture(t)
 	admin, _ := fixture.initSuperadmin(t, "operator-1", "operator-password1")
 	adminID := admin.user["id"].(string)
@@ -230,8 +233,8 @@ func TestAdminUserDeleteFailedPurgeLeavesAccountDisabledAndAudited(t *testing.T)
 		t.Fatalf("delete with a failing purge status=%d body=%v", call.status, call.body)
 	}
 	user, err := fixture.accounts.GetUser(context.Background(), erin.ID)
-	if err != nil || user.State != "disabled" {
-		t.Fatalf("account after a failed purge = %+v, %v; want it kept and disabled", user, err)
+	if err != nil || user.State != "disabled" || !user.Deleting {
+		t.Fatalf("account after a failed purge = %+v, %v; want it kept disabled and pending deletion", user, err)
 	}
 	if call := fixture.call(t, http.MethodPost, "/auth/login", map[string]any{"username": "erin", "password": "erin-password1"}, nil, "", nil); call.status == http.StatusOK {
 		t.Fatal("a half-deleted account can still sign in")
@@ -240,4 +243,146 @@ func TestAdminUserDeleteFailedPurgeLeavesAccountDisabledAndAudited(t *testing.T)
 	if countKind(fixture.rows(t), "admin_delete_user") != 0 {
 		t.Fatal("a failed delete was audited as completed")
 	}
+	if listed := adminListedUser(t, fixture, admin, erin.ID); listed == nil || listed["deleting"] != true || listed["state"] != "disabled" {
+		t.Fatalf("listed pending deletion = %v; want deleting with state disabled", listed)
+	}
+	if call := fixture.call(t, http.MethodPost, "/admin/users/"+erin.ID+"/reset", map[string]any{}, admin, admin.csrf, nil); call.status != http.StatusBadRequest {
+		t.Fatalf("reset of a pending deletion status=%d body=%v", call.status, call.body)
+	}
+
+	if err := fixture.database.GORM().AutoMigrate(&store.SnippetRow{}); err != nil {
+		t.Fatal(err)
+	}
+	events := make(chan string, 8)
+	fixture.server.accountCleanupPrepare = func(_ context.Context, ownerID, cleanupID string) (func(...string), func(), error) {
+		return func(...string) { events <- "cleanup:" + ownerID + ":" + cleanupID }, func() { events <- "rollback" }, nil
+	}
+	fixture.server.accountPurge = func(_ context.Context, ownerID string) error {
+		events <- "purge:" + ownerID
+		return nil
+	}
+	if err := fixture.server.ResumeAccountDeletions(context.Background()); err != nil {
+		t.Fatalf("resume deletions: %v", err)
+	}
+	close(events)
+	var got []string
+	for event := range events {
+		got = append(got, event)
+	}
+	if want := []string{"cleanup:" + erin.ID + ":delete:" + erin.ID, "purge:" + erin.ID}; !reflect.DeepEqual(got, want) {
+		t.Fatalf("resume live-state steps = %v, want %v", got, want)
+	}
+	if _, err := fixture.accounts.GetUser(context.Background(), erin.ID); err == nil {
+		t.Fatal("resumed deletion left the account row")
+	}
+	if listed := adminListedUser(t, fixture, admin, erin.ID); listed != nil {
+		t.Fatalf("deleted account still listed: %v", listed)
+	}
+	if pending, err := fixture.accounts.PendingDeletions(context.Background()); err != nil || len(pending) != 0 {
+		t.Fatalf("pending deletions after resume = %v, %v", pending, err)
+	}
+	expectResumedDeleteAudit(t, fixture, adminID, erin.ID)
+	fixture.createUser(t, "erin", "erin-password2")
+}
+
+// A crash after the data purge but before the file purge leaves the account row pending, so the next
+// start removes the account's files and only then the row.
+func TestResumeAccountDeletionRemovesFilesAfterCrashBeforeFilePurge(t *testing.T) {
+	fixture := newAuthAuditFixture(t)
+	admin, _ := fixture.initSuperadmin(t, "operator-1", "operator-password1")
+	adminID := admin.user["id"].(string)
+	fixture.createUser(t, "ivy", "ivy-password1")
+	ivy, err := fixture.accounts.GetUserByUsername(context.Background(), "ivy")
+	if err != nil {
+		t.Fatal(err)
+	}
+	blobs := fixture.server.blobStore
+	if blobs == nil {
+		t.Fatal("blob store not mounted")
+	}
+	staged := writeOwnedBlob(t, blobs.stageRoot(), ivy.ID)
+	kept := writeOwnedBlob(t, blobs.keepRoot(), ivy.ID)
+	adminKept := writeOwnedBlob(t, blobs.keepRoot(), adminID)
+
+	// The steps of an interrupted delete request up to the crash.
+	if _, err := fixture.accounts.BeginDeleteUser(context.Background(), ivy.ID, adminID); err != nil {
+		t.Fatal(err)
+	}
+	if err := fixture.accounts.PurgeUserData(context.Background(), ivy.ID); err != nil {
+		t.Fatal(err)
+	}
+	if listed := adminListedUser(t, fixture, admin, ivy.ID); listed == nil || listed["deleting"] != true {
+		t.Fatalf("interrupted deletion listed as %v; want it pending", listed)
+	}
+
+	if err := fixture.server.ResumeAccountDeletions(context.Background()); err != nil {
+		t.Fatalf("resume deletions: %v", err)
+	}
+	for _, dir := range []string{staged, kept} {
+		if _, err := os.Stat(dir); !errors.Is(err, os.ErrNotExist) {
+			t.Fatalf("file of the deleted account survived the resume: %s (%v)", dir, err)
+		}
+	}
+	if _, err := os.Stat(adminKept); err != nil {
+		t.Fatalf("another account's file was removed: %v", err)
+	}
+	if _, err := fixture.accounts.GetUser(context.Background(), ivy.ID); err == nil {
+		t.Fatal("resumed deletion left the account row")
+	}
+	expectResumedDeleteAudit(t, fixture, adminID, ivy.ID)
+}
+
+// expectResumedDeleteAudit checks the single admin_delete_user record a resumed deletion writes.
+func expectResumedDeleteAudit(t *testing.T, fixture *authAuditFixture, adminID, targetID string) {
+	t.Helper()
+	row := fixture.only(t, "admin_delete_user")
+	if row.owner != adminID {
+		t.Fatalf("resumed delete audit owner = %q, want %q", row.owner, adminID)
+	}
+	for key, want := range map[string]any{"actor_id": adminID, "route": "delete_user", "target_user_id": targetID, "resumed": true} {
+		if row.payload[key] != want {
+			t.Fatalf("resumed delete audit %s = %v, want %v (payload %v)", key, row.payload[key], want, row.payload)
+		}
+	}
+}
+
+func TestAdminUserDeleteRemovesDisabledAccountFromList(t *testing.T) {
+	fixture := newAuthAuditFixture(t)
+	admin, _ := fixture.initSuperadmin(t, "operator-1", "operator-password1")
+	fixture.createUser(t, "frank", "frank-password1")
+	frank, err := fixture.accounts.GetUserByUsername(context.Background(), "frank")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if call := fixture.call(t, http.MethodPost, "/admin/users/"+frank.ID+"/disable", map[string]any{}, admin, admin.csrf, nil); call.status != http.StatusOK {
+		t.Fatalf("disable status=%d body=%v", call.status, call.body)
+	}
+	if listed := adminListedUser(t, fixture, admin, frank.ID); listed == nil || listed["state"] != "disabled" || listed["deleting"] != nil {
+		t.Fatalf("disabled account listed as %v", listed)
+	}
+	if call := fixture.call(t, http.MethodDelete, "/admin/users/"+frank.ID, nil, admin, admin.csrf, nil); call.status != http.StatusOK {
+		t.Fatalf("delete disabled account status=%d body=%v", call.status, call.body)
+	}
+	if listed := adminListedUser(t, fixture, admin, frank.ID); listed != nil {
+		t.Fatalf("deleted account still listed: %v", listed)
+	}
+	if err := fixture.server.ResumeAccountDeletions(context.Background()); err != nil {
+		t.Fatalf("resume with nothing pending: %v", err)
+	}
+}
+
+// adminListedUser returns the admin list entry for userID, or nil when the list omits it.
+func adminListedUser(t *testing.T, fixture *authAuditFixture, admin *accountTestSession, userID string) map[string]any {
+	t.Helper()
+	call := fixture.call(t, http.MethodGet, "/admin/users", nil, admin, "", nil)
+	if call.status != http.StatusOK {
+		t.Fatalf("list users status=%d body=%v", call.status, call.body)
+	}
+	users, _ := call.body["users"].([]any)
+	for _, entry := range users {
+		if user, ok := entry.(map[string]any); ok && user["id"] == userID {
+			return user
+		}
+	}
+	return nil
 }

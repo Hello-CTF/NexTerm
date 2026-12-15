@@ -9,7 +9,7 @@ import (
 func PreviewXshell(dir string, existing []ExistingAsset, existingKeys []ExistingKey, limits Limits) (*ImportPreview, error) {
 	c := newClientCollector("Xshell", limits)
 	if err := walkClientSessions(dir, ".xsh", c, func(file, group, name string, data []byte) {
-		addXshellSession(c, decodeClientText(data), file, group, name)
+		addXshellSession(c, c.decode(data, file), file, group, name)
 	}); err != nil {
 		return nil, err
 	}

@@ -155,41 +155,40 @@ describe("AppearanceCard appearance preferences", () => {
     expect(c.querySelector('input[aria-label="自定义界面字号"]')).toBeNull();
   });
 
-  it("shows a stored legacy preset and scale pair as its effective size without rewriting it", async () => {
+  it("shows a stored size that matches no preset as custom without rewriting it", async () => {
     vi.resetModules();
-    localStorage.setItem(KEY, JSON.stringify({ uiFontPreset: 14.5, uiFontScale: 1.5 }));
+    localStorage.setItem(KEY, JSON.stringify({ uiFontPreset: 21.5 }));
     const prefs = await import("../app/preferences");
     const { AppearanceCard: FreshCard } = await import("../features/settings/AppearanceCard");
-    expect(textFactor()).toBeCloseTo((14.5 * 1.5) / 13, 10);
+    expect(textFactor()).toBeCloseTo(21.5 / 13, 10);
 
     mounted = mount(createElement(FreshCard));
     const c = mounted.container;
     expect(groupButton(c, "界面字号", "自定义").getAttribute("aria-pressed")).toBe("true");
     const input = c.querySelector<HTMLInputElement>('input[aria-label="自定义界面字号"]')!;
-    expect(input.value).toBe("21.75");
+    expect(input.value).toBe("21.5");
 
     act(() => input.focus());
     act(() => input.blur());
-    expect(prefs.getAppearancePrefs()).toMatchObject({ uiFontPreset: 14.5, uiFontScale: 1.5 });
-    expect(JSON.parse(localStorage.getItem(KEY) ?? "{}")).toEqual({ uiFontPreset: 14.5, uiFontScale: 1.5 });
-    expect(textFactor()).toBeCloseTo((14.5 * 1.5) / 13, 10);
+    expect(prefs.getAppearancePrefs()).toMatchObject({ uiFontPreset: 21.5 });
+    expect(JSON.parse(localStorage.getItem(KEY) ?? "{}")).toEqual({ uiFontPreset: 21.5 });
 
     act(() => input.focus());
     setInputValue(input, "20");
     act(() => input.blur());
-    expect(prefs.getAppearancePrefs()).toMatchObject({ uiFontPreset: 20, uiFontScale: 1 });
+    expect(prefs.getAppearancePrefs()).toMatchObject({ uiFontPreset: 20 });
     expect(textFactor()).toBeCloseTo(20 / 13, 10);
   });
 
-  it("marks the preset matching a legacy pair's effective size", async () => {
+  it("ignores a uiFontScale stored by a release before 2.0.0", async () => {
     vi.resetModules();
     localStorage.setItem(KEY, JSON.stringify({ uiFontPreset: 12, uiFontScale: 1.5 }));
+    const prefs = await import("../app/preferences");
     const { AppearanceCard: FreshCard } = await import("../features/settings/AppearanceCard");
     mounted = mount(createElement(FreshCard));
-    expect(groupButton(mounted.container, "界面字号", "18").getAttribute("aria-pressed")).toBe("true");
-    expect(groupButton(mounted.container, "界面字号", "自定义").getAttribute("aria-pressed")).toBe("false");
-    expect(mounted.container.querySelector('input[aria-label="自定义界面字号"]')).toBeNull();
-    expect(JSON.parse(localStorage.getItem(KEY) ?? "{}")).toEqual({ uiFontPreset: 12, uiFontScale: 1.5 });
+    expect(groupButton(mounted.container, "界面字号", "12").getAttribute("aria-pressed")).toBe("true");
+    expect(prefs.getAppearancePrefs()).not.toHaveProperty("uiFontScale");
+    expect(textFactor()).toBeCloseTo(12 / 13, 10);
   });
 
   it("switches the terminal theme without touching the interface theme", () => {
@@ -245,7 +244,6 @@ describe("AppearanceCard appearance preferences", () => {
     expect(localStorage.getItem("nexterm.theme.v1")).toBe("system");
     expect(getAppearancePrefs()).toEqual({
       uiFontPreset: 13,
-      uiFontScale: 1,
       terminalFontSize: 13,
       terminalFontFamily: "cascadia",
       terminalTheme: "dark",

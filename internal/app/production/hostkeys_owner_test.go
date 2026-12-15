@@ -265,7 +265,7 @@ func TestProductionHostKeyAccountMissingOwnerFailsClosed(t *testing.T) {
 	if err != nil || !bytes.Equal(after, original) {
 		t.Fatalf("identity-less operations changed the legacy file: %v", err)
 	}
-	rows, err := database.KnownHostListForMigration(ctx)
+	rows, err := database.KnownHostListAllOwners(ctx)
 	if err != nil || len(rows) != 1 || rows[0].OwnerID != "" {
 		t.Fatalf("identity-less operations changed the ledger: %+v, %v", rows, err)
 	}

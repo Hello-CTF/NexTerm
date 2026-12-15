@@ -1,7 +1,8 @@
-import { useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
+import { useCallback, useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
 import { isTouchShell } from "../app/shell";
 import { isImeEnter } from "./imeEnter";
 import { IconCheck, IconChevronDown } from "./icons";
+import { usePopupPlacement } from "./Select";
 import { t } from "../i18n";
 
 export interface ComboboxOption {
@@ -33,6 +34,8 @@ export function Combobox({ id, ariaLabel, value, options, onChange, disabled, cl
     !normalized || option.value.toLocaleLowerCase().includes(normalized) || option.label?.toLocaleLowerCase().includes(normalized));
 
   useEffect(() => setActive(0), [query, open]);
+  const closeList = useCallback(() => setOpen(false), []);
+  const placement = usePopupPlacement(open, listId, rootRef, closeList);
   useEffect(() => {
     if (!open) return;
     const onPointerDown = (event: PointerEvent) => {
@@ -95,7 +98,7 @@ export function Combobox({ id, ariaLabel, value, options, onChange, disabled, cl
         <IconChevronDown size={12} className={open ? "rotate-180" : ""} />
       </button>
       {open && filtered.length > 0 && (
-        <ul id={listId} role="listbox" aria-label={t("{ariaLabel}预设", { ariaLabel })} className="nx-select-popup">
+        <ul id={listId} role="listbox" aria-label={t("{ariaLabel}预设", { ariaLabel })} className="nx-select-popup" style={placement}>
           {filtered.map((option, index) => (
             <li key={option.value} id={`${listId}-${index}`} role="option" aria-selected={option.value === value}
               className={`nx-select-option ${index === active ? "is-active" : ""}`}

@@ -94,8 +94,6 @@ export function toolLabel(tool: string): string {
       return t("查找文件");
     case "grep_files":
       return t("搜索文件内容");
-    case "search_files":
-      return t("搜索文件");
     default:
       return tool;
   }

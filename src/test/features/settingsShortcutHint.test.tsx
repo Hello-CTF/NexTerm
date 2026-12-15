@@ -23,6 +23,8 @@ vi.mock("../../app/platform", () => ({
 }));
 
 vi.mock("../../ipc/commands", () => ({
+  call: vi.fn(() => new Promise(() => {})),
+  modelApi: { overview: vi.fn(() => new Promise(() => {})) },
   assetApi: {},
   dbApi: {},
   sessionApi: {},

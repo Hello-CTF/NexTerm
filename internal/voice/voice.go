@@ -1,0 +1,167 @@
+// Package voice turns microphone audio into text through a remote speech recognition provider, and optionally tidies
+// the transcript with one of the user's AI model profiles. The frontend captures audio and sends it here, so provider
+// credentials stay in the encrypted settings and the same path works on the desktop, on mobile and in browser mode.
+// Audio is only held in memory for the length of one session; it is never written to disk or logged.
+package voice
+
+import (
+	"context"
+	"errors"
+	"net/http"
+	"net/url"
+	"strings"
+
+	"github.com/Hello-CTF/NexTerm/internal/netproxy"
+)
+
+// SampleRate is the only capture format accepted: 16 kHz mono signed 16-bit little-endian PCM.
+const SampleRate = 16000
+
+// Provider names a speech recognition engine.
+type Provider string
+
+const (
+	// ProviderBrowser is the browser's own Web Speech API, run entirely by the frontend.
+	ProviderBrowser Provider = "browser"
+	// ProviderOpenAI is any endpoint that implements POST /audio/transcriptions (OpenAI, Groq, SiliconFlow, Zhipu
+	// GLM-ASR, a local faster-whisper or LocalAI server). It transcribes once, after recording stops.
+	ProviderOpenAI Provider = "openai"
+	// ProviderDashScope is Alibaba Cloud Model Studio's realtime Qwen3-ASR over WebSocket, with live partial text.
+	ProviderDashScope Provider = "dashscope"
+	// ProviderVolcengine is Volcengine (Doubao) streaming ASR over WebSocket, with live partial text.
+	ProviderVolcengine Provider = "volcengine"
+)
+
+// Valid reports whether p is a known provider.
+func (p Provider) Valid() bool {
+	switch p {
+	case ProviderBrowser, ProviderOpenAI, ProviderDashScope, ProviderVolcengine:
+		return true
+	}
+	return false
+}
+
+// Remote reports whether the backend runs the provider.
+func (p Provider) Remote() bool {
+	return p == ProviderOpenAI || p == ProviderDashScope || p == ProviderVolcengine
+}
+
+// Streaming reports whether the provider returns text while audio is still arriving.
+func (p Provider) Streaming() bool {
+	return p == ProviderDashScope || p == ProviderVolcengine
+}
+
+var (
+	ErrNotConfigured   = errors.New("尚未配置语音识别服务，请在「设置 → 语音输入」中选择服务并填写密钥")
+	ErrSessionNotFound = errors.New("语音会话不存在或已结束")
+	ErrTooManySessions = errors.New("同时进行的语音输入过多，请先结束其他录音")
+	ErrSequence        = errors.New("语音数据顺序错误，请重新录音")
+	ErrTooLong         = errors.New("单次录音已达到时长上限")
+	ErrBadAudio        = errors.New("语音数据格式无效")
+)
+
+// Credentials is everything a provider needs to open a stream. Endpoint overrides the provider's fixed URL and is
+// only set by tests: user settings never choose the WebSocket host of a streaming provider.
+type Credentials struct {
+	Provider   Provider
+	BaseURL    string
+	APIKey     string
+	AppID      string
+	Model      string
+	Region     string
+	ResourceID string
+	Proxy      *string
+	Endpoint   string
+}
+
+// StreamOptions are per-session choices.
+type StreamOptions struct {
+	// Language is a BCP 47 primary tag ("zh", "en") or empty to let the provider detect it.
+	Language string
+	// Prompt is optional vocabulary context for providers that accept one.
+	Prompt string
+}
+
+// Stream is one recognition session.
+type Stream interface {
+	// Write sends PCM audio in SampleRate mono 16-bit little endian.
+	Write(ctx context.Context, pcm []byte) error
+	// Partial is the best transcript so far; empty for providers that only answer at the end.
+	Partial() string
+	// Err is the asynchronous provider failure, if any.
+	Err() error
+	// Finish ends the audio and returns the final transcript.
+	Finish(ctx context.Context) (string, error)
+	// Close releases the connection without waiting for a result.
+	Close() error
+}
+
+// Open starts a stream for the credentials' provider.
+func Open(ctx context.Context, credentials Credentials, options StreamOptions) (Stream, error) {
+	switch credentials.Provider {
+	case ProviderOpenAI:
+		return openOpenAI(credentials, options)
+	case ProviderDashScope:
+		return openDashScope(ctx, credentials, options)
+	case ProviderVolcengine:
+		return openVolcengine(ctx, credentials, options)
+	}
+	return nil, ErrNotConfigured
+}
+
+// httpClient builds the client a provider uses: the system or environment proxy, or the AI profile's own proxy when
+// the credentials were borrowed from a profile.
+func httpClient(proxy *string) (*http.Client, error) {
+	transport := netproxy.Transport()
+	if proxy != nil && strings.TrimSpace(*proxy) != "" {
+		proxyURL, err := url.Parse(strings.TrimSpace(*proxy))
+		if err != nil || proxyURL.Hostname() == "" {
+			return nil, errors.New("代理地址无效")
+		}
+		switch proxyURL.Scheme {
+		case "http", "https", "socks5":
+		default:
+			return nil, errors.New("不支持的代理协议")
+		}
+		transport.Proxy = http.ProxyURL(proxyURL)
+	}
+	return &http.Client{Transport: transport}, nil
+}
+
+// normalizeLanguage reduces a tag such as "zh-CN" to its primary subtag; "auto" and empty mean detection.
+func normalizeLanguage(language string) string {
+	language = strings.ToLower(strings.TrimSpace(language))
+	if language == "" || language == "auto" {
+		return ""
+	}
+	if index := strings.IndexAny(language, "-_"); index > 0 {
+		language = language[:index]
+	}
+	for _, r := range language {
+		if r < 'a' || r > 'z' {
+			return ""
+		}
+	}
+	if len(language) > 3 {
+		return ""
+	}
+	return language
+}
+
+// redactSecret removes a key from a provider message before it reaches the user.
+func redactSecret(message, secret string) string {
+	if secret = strings.TrimSpace(secret); secret != "" {
+		message = strings.ReplaceAll(message, secret, "[redacted]")
+	}
+	return message
+}
+
+// clip shortens provider error bodies so a misconfigured endpoint's HTML page does not flood the UI.
+func clip(text string, limit int) string {
+	text = strings.TrimSpace(text)
+	runes := []rune(text)
+	if len(runes) <= limit {
+		return text
+	}
+	return string(runes[:limit]) + "…"
+}

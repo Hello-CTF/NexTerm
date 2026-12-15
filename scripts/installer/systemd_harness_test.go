@@ -30,67 +30,6 @@ var (
 	}
 )
 
-const legacyUnit = `[Unit]
-Description=NexTerm server (legacy inline-flag layout)
-After=network-online.target
-
-[Service]
-Type=simple
-User=nexterm
-Group=nexterm
-EnvironmentFile=-/etc/nexterm/nexterm.env
-ExecStart=/opt/nexterm/nexterm-server \
-  --listen 127.0.0.1:8080 \
-  --auth loopback \
-  --data-dir /var/lib/nexterm \
-  --web-root /opt/nexterm/web
-Restart=on-failure
-
-[Install]
-WantedBy=multi-user.target
-`
-
-const legacyUnitNonDefault = `[Unit]
-Description=NexTerm server (legacy non-default inline flags)
-After=network-online.target
-
-[Service]
-Type=simple
-User=nexterm
-Group=nexterm
-EnvironmentFile=-/etc/nexterm/nexterm.env
-ExecStart=/opt/nexterm/nexterm-server \
-  --listen 0.0.0.0:9000 \
-  --auth off \
-  --data-dir /srv/nexterm-data \
-  --web-root /srv/nexterm-web
-Restart=on-failure
-
-[Install]
-WantedBy=multi-user.target
-`
-
-const legacyUnitKeyFile = `[Unit]
-Description=NexTerm server (legacy inline master-key-file)
-After=network-online.target
-
-[Service]
-Type=simple
-User=nexterm
-Group=nexterm
-EnvironmentFile=-/etc/nexterm/nexterm.env
-ExecStart=/opt/nexterm/nexterm-server \
-  --listen 127.0.0.1:8080 \
-  --auth on \
-  --data-dir /srv/nexterm-data \
-  --web-root /srv/nexterm-web \
-  --master-key-file /srv/keys/legacy.key
-Restart=on-failure
-
-[Install]
-WantedBy=multi-user.target
-`
-
 const systemctlStub = `#!/bin/sh
 printf '%s\n' "$*" >> "$SYSTEMCTL_LOG"
 cmd="${1:-}"

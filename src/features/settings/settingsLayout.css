@@ -5,6 +5,24 @@
  * 720px column is unchanged. These rules stay unlayered on purpose: they must
  * override the Tailwind flex utilities on the same elements.
  */
+/* At a large text size on a narrow screen a label row, status badge or segmented control can be wider than its
+   card. The row wraps its badge onto the next line, the badge grows to fit its text, and the segment wraps its
+   options, instead of being clipped at the right edge. */
+.nx-settings-view .nx-badge {
+  max-width: 100%;
+  height: auto;
+  min-height: 18px;
+  white-space: normal;
+  overflow-wrap: break-word;
+}
+.nx-settings-view .nx-setting-label.flex {
+  flex-wrap: wrap;
+}
+.nx-settings-view .nx-segment {
+  max-width: 100%;
+  flex-wrap: wrap;
+}
+
 @container settings (min-width: 60rem) {
   .nx-settings-column {
     max-width: 880px;

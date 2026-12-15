@@ -90,7 +90,7 @@ describe("Generate key pair dialog", () => {
     clickButton(mounted.container, "生成并入库");
 
     await waitForRendered(() =>
-      expect(mocks.generateKey).toHaveBeenCalledWith("deploy-key", "ed25519", undefined),
+      expect(mocks.generateKey).toHaveBeenCalledWith("deploy-key", "ecdsa", undefined, { bits: 384 }),
     );
     await waitForRendered(() => expect(mounted!.container.textContent).toContain("SHA256:9f8e7d6c5b4a3210"));
     expect(mounted.container.textContent).toContain(GENERATED.publicKey);
@@ -104,7 +104,7 @@ describe("Generate key pair dialog", () => {
   it("passes the RSA algorithm and passphrase to IPC", async () => {
     mocks.generateKey.mockResolvedValue({ ...GENERATED, algorithm: "rsa", publicKey: "ssh-rsa AAAAB3Fake" });
     mounted = mountModal();
-    clickButton(mounted.container, "RSA 4096");
+    clickButton(mounted.container, "RSA");
     setInputValue(
       mounted.container.querySelector<HTMLInputElement>('input[placeholder="例如：github-deploy"]')!,
       "legacy-key",
@@ -113,7 +113,85 @@ describe("Generate key pair dialog", () => {
     clickButton(mounted.container, "生成并入库");
 
     await waitForRendered(() =>
-      expect(mocks.generateKey).toHaveBeenCalledWith("legacy-key", "rsa", "hunter2"),
+      expect(mocks.generateKey).toHaveBeenCalledWith("legacy-key", "rsa", "hunter2", { bits: 4096 }),
+    );
+  });
+
+  it("defaults to ECDSA P-384 and keeps Ed25519 selectable without a size", async () => {
+    mounted = mountModal();
+    const pressed = (label: string) =>
+      [...mounted!.container.querySelectorAll("button")]
+        .find((b) => b.textContent?.trim() === label)
+        ?.getAttribute("aria-pressed");
+    expect(pressed("ECDSA")).toBe("true");
+    expect(pressed("P-384")).toBe("true");
+    expect(mounted.container.textContent).toContain("P-256（兼容）");
+    expect(mounted.container.textContent).not.toMatch(/推荐[^。]*Ed25519/);
+
+    clickButton(mounted.container, "Ed25519");
+    setInputValue(
+      mounted.container.querySelector<HTMLInputElement>('input[placeholder="例如：github-deploy"]')!,
+      "edge-key",
+    );
+    clickButton(mounted.container, "生成并入库");
+    await waitForRendered(() =>
+      expect(mocks.generateKey).toHaveBeenCalledWith("edge-key", "ed25519", undefined, {}),
+    );
+  });
+
+  it("passes the ECDSA curve size and a trimmed comment to IPC", async () => {
+    mounted = mountModal();
+    clickButton(mounted.container, "RSA");
+    clickButton(mounted.container, "ECDSA");
+    clickButton(mounted.container, "P-256（兼容）");
+    setInputValue(
+      mounted.container.querySelector<HTMLInputElement>('input[placeholder="例如：github-deploy"]')!,
+      "ops-key",
+    );
+    setInputValue(
+      mounted.container.querySelector<HTMLInputElement>('input[placeholder="例如：you@laptop"]')!,
+      "  ops@laptop ",
+    );
+    clickButton(mounted.container, "生成并入库");
+
+    await waitForRendered(() =>
+      expect(mocks.generateKey).toHaveBeenCalledWith("ops-key", "ecdsa", undefined, {
+        bits: 256,
+        comment: "ops@laptop",
+      }),
+    );
+  });
+
+  it("starts with the name carried over from the new-credential dialog", () => {
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    mounted = mount(
+      createElement(
+        QueryClientProvider,
+        { client },
+        createElement(GenerateKeyModal, { onClose: () => undefined, onSaved: () => undefined, initialName: "web-key" }),
+      ),
+    );
+    expect(
+      mounted.container.querySelector<HTMLInputElement>('input[placeholder="例如：github-deploy"]')!.value,
+    ).toBe("web-key");
+  });
+
+  it("fills the private key passphrase from the random generator", async () => {
+    mounted = mountModal();
+    clickButton(mounted.container, "生成随机口令");
+    const generated = mounted.container.querySelector('[data-testid="generated-password"]')!.textContent!;
+    expect(generated).toHaveLength(20);
+    clickButton(mounted.container, "使用此口令");
+    expect(mounted.container.querySelector<HTMLInputElement>("input[type=password]")!.value).toBe(generated);
+    expect(mounted.container.querySelector('[data-testid="generated-password"]')).toBeNull();
+
+    setInputValue(
+      mounted.container.querySelector<HTMLInputElement>('input[placeholder="例如：github-deploy"]')!,
+      "deploy-key",
+    );
+    clickButton(mounted.container, "生成并入库");
+    await waitForRendered(() =>
+      expect(mocks.generateKey).toHaveBeenCalledWith("deploy-key", "ecdsa", generated, { bits: 384 }),
     );
   });
 
@@ -147,7 +225,7 @@ describe("Generate key pair dialog", () => {
         secret: true,
       }),
     );
-    await waitForRendered(() => expect(mocks.generateKey).toHaveBeenCalledWith("deploy-key", "ed25519", undefined));
+    await waitForRendered(() => expect(mocks.generateKey).toHaveBeenCalledWith("deploy-key", "ecdsa", undefined, { bits: 384 }));
   });
 
   it("reports unlock failure inline without generating and preserves the form", async () => {

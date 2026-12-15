@@ -14,8 +14,8 @@ import (
 // testKeyCheckSetting is spelled out so the tests pin the persisted key name.
 const testKeyCheckSetting = "vault.key_check"
 
-// slotKeychain models the legacy macOS behaviour: one slot shared by every
-// data directory, each Protect overwriting the previous key.
+// slotKeychain models a key store with one slot shared by every data directory,
+// each Protect overwriting the previous key.
 type slotKeychain struct {
 	mu  sync.Mutex
 	key []byte
@@ -39,8 +39,7 @@ func (p slotProtector) Unprotect(envelope []byte) ([]byte, error) {
 	return append([]byte(nil), p.slot.key...), nil
 }
 
-// envelopeProtector gives every Protect its own envelope and can pretend that
-// "env:v1" is the legacy format.
+// envelopeProtector gives every Protect its own envelope.
 type envelopeProtector struct {
 	mu          sync.Mutex
 	keys        map[string][]byte
@@ -99,16 +98,6 @@ func (p *envelopeProtector) Unprotect(envelope []byte) ([]byte, error) {
 		return nil, errors.New("unknown envelope")
 	}
 	return append([]byte(nil), key...), nil
-}
-
-func (p *envelopeProtector) IsLegacyEnvelope(envelope []byte) bool {
-	return string(envelope) == "env:v1"
-}
-
-func (p *envelopeProtector) setLegacy(key []byte) {
-	p.mu.Lock()
-	defer p.mu.Unlock()
-	p.keys["env:v1"] = append([]byte(nil), key...)
 }
 
 func testDEK(seed byte) *secretKey {
@@ -369,85 +358,6 @@ func TestLegacyVaultProbeUsesSecretSettings(t *testing.T) {
 	}
 }
 
-func TestLegacyEnvelopeMigratesAfterVerifiedUnlock(t *testing.T) {
-	ctx := context.Background()
-	db := testStore(t)
-	p := newEnvelopeProtector()
-	dek := testDEK(4)
-	p.setLegacy(dek.bytes[:])
-	row := putCredential(t, db, dek, "migrate-me")
-	if err := db.SettingSetMany(ctx, map[string]string{
-		settingMode:     string(ModeDPAPI),
-		settingEnvelope: base64.StdEncoding.EncodeToString([]byte("env:v1")),
-	}); err != nil {
-		t.Fatal(err)
-	}
-
-	v := loadTestVault(db, p)
-	if !v.Status().Unlocked {
-		t.Fatal("legacy envelope must stay readable")
-	}
-	stored, _, _ := db.SettingGet(ctx, settingEnvelope)
-	raw, _ := base64.StdEncoding.DecodeString(stored)
-	if p.IsLegacyEnvelope(raw) || len(raw) == 0 {
-		t.Fatalf("envelope was not rewritten: %q", raw)
-	}
-	again := loadTestVault(db, p)
-	plaintext, err := again.DecryptCredential(ctx, row)
-	if err != nil || string(plaintext) != "migrate-me" {
-		t.Fatalf("after migration plaintext=%q err=%v", plaintext, err)
-	}
-}
-
-func TestLegacyEnvelopeMigrationFailureKeepsUnlockedAndEnvelope(t *testing.T) {
-	ctx := context.Background()
-	db := testStore(t)
-	p := newEnvelopeProtector()
-	dek := testDEK(4)
-	p.setLegacy(dek.bytes[:])
-	putCredential(t, db, dek, "migrate-me")
-	if err := db.SettingSetMany(ctx, map[string]string{
-		settingMode:     string(ModeDPAPI),
-		settingEnvelope: base64.StdEncoding.EncodeToString([]byte("env:v1")),
-	}); err != nil {
-		t.Fatal(err)
-	}
-	p.failProtect = true
-	v := loadTestVault(db, p)
-	if !v.Status().Unlocked {
-		t.Fatal("failed migration must not lock the vault")
-	}
-	stored, _, _ := db.SettingGet(ctx, settingEnvelope)
-	if raw, _ := base64.StdEncoding.DecodeString(stored); string(raw) != "env:v1" {
-		t.Fatalf("envelope changed despite failed Protect: %q", raw)
-	}
-}
-
-func TestLegacyEnvelopeNotMigratedWhenDEKMismatches(t *testing.T) {
-	ctx := context.Background()
-	db := testStore(t)
-	p := newEnvelopeProtector()
-	p.setLegacy(testDEK(5).bytes[:])
-	putCredential(t, db, testDEK(4), "other-dek")
-	if err := db.SettingSetMany(ctx, map[string]string{
-		settingMode:     string(ModeDPAPI),
-		settingEnvelope: base64.StdEncoding.EncodeToString([]byte("env:v1")),
-	}); err != nil {
-		t.Fatal(err)
-	}
-	v := loadTestVault(db, p)
-	if v.Status().Unlocked {
-		t.Fatal("mismatching DEK must not unlock")
-	}
-	if p.protects != 0 {
-		t.Fatalf("mismatching DEK must not be migrated, Protect called %d times", p.protects)
-	}
-	stored, _, _ := db.SettingGet(ctx, settingEnvelope)
-	if raw, _ := base64.StdEncoding.DecodeString(stored); string(raw) != "env:v1" {
-		t.Fatalf("envelope changed: %q", raw)
-	}
-}
-
 func TestSeparateEnvelopesKeepTwoDatabasesIndependent(t *testing.T) {
 	ctx := context.Background()
 	p := newEnvelopeProtector()
@@ -516,29 +426,6 @@ func TestFirstDEKPersistFailureDiscardsIssuedEnvelope(t *testing.T) {
 	requireOnlyIssuedEnvelopeDiscarded(t, p, 0)
 	if p.liveEntries() != 0 {
 		t.Fatalf("live entries=%d", p.liveEntries())
-	}
-}
-
-func TestLegacyMigrationPersistFailureDiscardsOnlyNewEnvelope(t *testing.T) {
-	ctx := context.Background()
-	db := testStore(t)
-	p := newEnvelopeProtector()
-	dek := testDEK(4)
-	p.setLegacy(dek.bytes[:])
-	putCredential(t, db, dek, "keep")
-	if err := db.SettingSetMany(ctx, map[string]string{
-		settingMode:     string(ModeDPAPI),
-		settingEnvelope: base64.StdEncoding.EncodeToString([]byte("env:v1")),
-	}); err != nil {
-		t.Fatal(err)
-	}
-	p.afterIssue = func() { _ = db.Close() }
-	if v := loadTestVault(db, p); !v.Status().Unlocked {
-		t.Fatal("vault must stay unlocked when migration cannot persist")
-	}
-	requireOnlyIssuedEnvelopeDiscarded(t, p, 0)
-	if _, ok := p.keys["env:v1"]; !ok {
-		t.Fatal("the old envelope must not be discarded")
 	}
 }
 

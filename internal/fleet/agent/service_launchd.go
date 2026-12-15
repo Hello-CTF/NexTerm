@@ -94,36 +94,6 @@ func (m *launchdManager) Status(ctx context.Context) ServiceState {
 	return status
 }
 
-// RecordedEnvironment reads a SHELL and PATH that an older install stored in the plist.
-func (m *launchdManager) RecordedEnvironment() (ServiceEnvironment, bool) {
-	data, err := os.ReadFile(m.plistPath)
-	if err != nil {
-		return ServiceEnvironment{}, false
-	}
-	var env ServiceEnvironment
-	env.Shell = plistString(string(data), "SHELL")
-	env.Path = plistString(string(data), "PATH")
-	return env, true
-}
-
-func plistString(plist, key string) string {
-	marker := "<key>" + key + "</key>\n    <string>"
-	start := strings.Index(plist, marker)
-	if start < 0 {
-		return ""
-	}
-	rest := plist[start+len(marker):]
-	end := strings.Index(rest, "</string>")
-	if end < 0 {
-		return ""
-	}
-	return xmlUnescape(rest[:end])
-}
-
-func xmlUnescape(value string) string {
-	return strings.NewReplacer("&quot;", "\"", "&apos;", "'", "&lt;", "<", "&gt;", ">", "&amp;", "&").Replace(value)
-}
-
 func launchdState(output string) string {
 	for _, line := range strings.Split(output, "\n") {
 		line = strings.TrimSpace(line)

@@ -43,31 +43,29 @@ type LinkResetPasswordRequest struct {
 
 // KindOptIn is the per-account-user isolated sync opt-in view: known_host (host trust), AI model profiles, AI permissions,
 // AI grants (device authorization and permission modes), and appearance shortcuts are enabled by default.
-// State rules, runbook templates and AI skill overrides are enabled by default too; AI memory and scheduled jobs are off by default.
+// State rules and AI skill overrides are enabled by default too; AI memory and scheduled jobs are off by default.
 type KindOptIn struct {
-	KnownHost        bool `json:"knownHost"`
-	AIProfile        bool `json:"aiProfile"`
-	AIPermission     bool `json:"aiPermission"`
-	AIGrant          bool `json:"aiGrant"`
-	Preferences      bool `json:"preferences"`
-	StateRules       bool `json:"stateRules"`
-	RunbookTemplates bool `json:"runbookTemplates"`
-	Skills           bool `json:"skills"`
-	Memory           bool `json:"memory"`
-	Cron             bool `json:"cron"`
+	KnownHost    bool `json:"knownHost"`
+	AIProfile    bool `json:"aiProfile"`
+	AIPermission bool `json:"aiPermission"`
+	AIGrant      bool `json:"aiGrant"`
+	Preferences  bool `json:"preferences"`
+	StateRules   bool `json:"stateRules"`
+	Skills       bool `json:"skills"`
+	Memory       bool `json:"memory"`
+	Cron         bool `json:"cron"`
 }
 
 type KindOptInPatch struct {
-	KnownHost        *bool `json:"knownHost,omitempty"`
-	AIProfile        *bool `json:"aiProfile,omitempty"`
-	AIPermission     *bool `json:"aiPermission,omitempty"`
-	AIGrant          *bool `json:"aiGrant,omitempty"`
-	Preferences      *bool `json:"preferences,omitempty"`
-	StateRules       *bool `json:"stateRules,omitempty"`
-	RunbookTemplates *bool `json:"runbookTemplates,omitempty"`
-	Skills           *bool `json:"skills,omitempty"`
-	Memory           *bool `json:"memory,omitempty"`
-	Cron             *bool `json:"cron,omitempty"`
+	KnownHost    *bool `json:"knownHost,omitempty"`
+	AIProfile    *bool `json:"aiProfile,omitempty"`
+	AIPermission *bool `json:"aiPermission,omitempty"`
+	AIGrant      *bool `json:"aiGrant,omitempty"`
+	Preferences  *bool `json:"preferences,omitempty"`
+	StateRules   *bool `json:"stateRules,omitempty"`
+	Skills       *bool `json:"skills,omitempty"`
+	Memory       *bool `json:"memory,omitempty"`
+	Cron         *bool `json:"cron,omitempty"`
 }
 
 // kindOptInUserID resolves the owning user of the opt-in: the /rpc session-injected identity takes precedence; desktop anonymous

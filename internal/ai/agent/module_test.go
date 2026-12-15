@@ -200,7 +200,7 @@ func TestModuleComposesAfterOwnerModules(t *testing.T) {
 		"ai_conversation_create", "ai_conversation_list", "ai_conversation_delete", "ai_messages",
 		"ai_presets", "ai_models", "ai_model_refresh", "ai_model_profiles", "ai_model_save",
 		"ai_model_delete", "ai_model_activate", "ai_model_preset",
-		"ai_test_provider", "ai_get_provider", "ai_set_provider",
+		"ai_test_provider",
 	}
 	for _, command := range ownerCommands {
 		if err := dispatcher.RegisterRaw(command, func(context.Context, *ipc.Call) (any, error) { return nil, nil }); err != nil {

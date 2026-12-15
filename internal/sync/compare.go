@@ -385,6 +385,9 @@ func (s *Service) fetchRemoteEntities(ctx context.Context, session *remoteSessio
 					continue
 				}
 				kind, plaintext, err := tryOpenObject(session.dek, wire.Blob, entry.ID)
+				if err != nil && isRetiredObject(session.dek, wire.Blob, entry.ID) {
+					continue
+				}
 				if err != nil {
 					undecryptable[entry.ID] = true
 					continue

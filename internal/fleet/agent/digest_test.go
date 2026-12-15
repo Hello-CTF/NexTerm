@@ -1,7 +1,6 @@
 package agent
 
 import (
-	"context"
 	"os"
 	"path/filepath"
 	"sync"
@@ -85,11 +84,6 @@ func TestRuntimeHelperConfigKeepsEnvStaleOnlyInTheSharedDir(t *testing.T) {
 	dataDir, shared := filepath.Join(t.TempDir(), "agent"), filepath.Join(t.TempDir(), "shared")
 	shareHelperDir(t, dataDir, shared)
 	agentRuntime := newStateRuntime(t, Options{DataDir: dataDir})
-	if agentRuntime.helperConfig().KeepEnvStale {
-		t.Fatal("the previous directory is the agent's own; env-stale helpers there are replaced")
-	}
-	agentRuntime.settleSteps = idleLegacy(0, true)
-	agentRuntime.settleStateDir(context.Background())
 	config := agentRuntime.helperConfig()
 	if config.StateDir != shared || !config.KeepEnvStale {
 		t.Fatalf("config = %+v; want the shared dir with KeepEnvStale", config)

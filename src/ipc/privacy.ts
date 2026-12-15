@@ -1,7 +1,7 @@
 import { call } from "./commands";
 
-export type PrivacyPrecision = "int8" | "fp32" | "fp16";
-/** The only precision the local engine runs; INT8 and FP16 installs from earlier releases can only be removed. */
+/** The only precision the local engine runs. */
+export type PrivacyPrecision = "fp32";
 export const supportedPrivacyPrecision: PrivacyPrecision = "fp32";
 export interface PrivacyRelease { version: string; revision: string }
 export interface PrivacyInstallation extends PrivacyRelease {

@@ -1586,6 +1586,7 @@ export type GeneratedKeyDTO = {
   id: string;
   name: string;
   algorithm: string;
+  bits: number;
   fingerprint: string;
   publicKey: string;
 };
@@ -1641,7 +1642,6 @@ export type HelperOperationDTO = {
   compatibility: string;
   update?: HelperUpdateDTO | null;
   offline?: HelperOfflineDTO | null;
-  legacy?: LegacyHelperDetail | null;
 };
 
 export type HelperOperationRequest = {
@@ -1649,7 +1649,6 @@ export type HelperOperationRequest = {
   operationId?: string;
   action: string;
   interruptActive?: boolean;
-  consentToken?: string;
 };
 
 export type HelperUpdateDTO = {
@@ -1658,11 +1657,6 @@ export type HelperUpdateDTO = {
   updated: boolean;
   interrupted: boolean;
   rolledBack: boolean;
-  replacedLegacy?: boolean;
-  stopped?: boolean;
-  endedSessions: number;
-  endedCount?: string;
-  forced?: boolean;
 };
 
 export type HelperVersionDTO = {
@@ -1959,7 +1953,6 @@ export type KindOptIn = {
   aiGrant: boolean;
   preferences: boolean;
   stateRules: boolean;
-  runbookTemplates: boolean;
   skills: boolean;
   memory: boolean;
   cron: boolean;
@@ -1972,7 +1965,6 @@ export type KindOptInPatch = {
   aiGrant?: boolean | null;
   preferences?: boolean | null;
   stateRules?: boolean | null;
-  runbookTemplates?: boolean | null;
   skills?: boolean | null;
   memory?: boolean | null;
   cron?: boolean | null;
@@ -2001,18 +1993,6 @@ export type LayoutSaveDTO = {
   saved: boolean;
   revision: number;
   conflict: boolean;
-};
-
-export type LegacyHelperDetail = {
-  protocol: number;
-  pid?: number;
-  ptySessions: number;
-  execSessions: number;
-  activityKnown: boolean;
-  ptyListed: boolean;
-  release?: string;
-  consentToken?: string;
-  stale?: boolean;
 };
 
 export type Link = {
@@ -2346,7 +2326,6 @@ export type PreviewShareActiveRequest = {
 
 export type PreviewShareActiveResult = {
   sessionId?: string;
-  canWrite: boolean;
   mode: string;
 };
 
@@ -2361,7 +2340,6 @@ export type PreviewShareCreateResult = {
   url: string;
   sessionId: string;
   write: boolean;
-  canWrite: boolean;
   mode: string;
 };
 
@@ -2532,6 +2510,11 @@ export type RedisTTLRequest = {
   seconds: number;
 };
 
+export type RemoteAccountDeleteResult = {
+  ok: boolean;
+  warnings: string[];
+};
+
 export type RemoteAccountDevice = {
   id: string;
   name: string;
@@ -2561,6 +2544,7 @@ export type RemoteAccountUser = {
   created_at: number;
   updated_at: number;
   last_login_at: number;
+  deleting?: boolean;
 };
 
 export type RemoteAccountUserResult = {
@@ -2575,6 +2559,10 @@ export type RemoteAdminCreateUserRequest = {
   username: string;
   password: string;
   displayName: string;
+};
+
+export type RemoteAdminDeleteUserRequest = {
+  userId: string;
 };
 
 export type RemoteAdminSetStateRequest = {
@@ -3166,10 +3154,6 @@ export type SnippetInputRequest = {
   steps?: SnippetStep[];
 };
 
-export type SnippetMigrationStatusDTO = {
-  unmigratedRunbookTemplates: number;
-};
-
 export type SnippetPatchRequest = {
   id: string;
   name: string;
@@ -3227,16 +3211,20 @@ export type SshImportApplyDTO = {
   groupsCreated: number;
   skipped: number;
   warnings: string[];
+  keys: SshImportKeyResultDTO[];
 };
 
 export type SshImportApplyRequest = {
   source: string;
   path?: string;
+  text?: string;
   confirmed?: boolean;
   groupId?: string | null;
   tags?: string | null;
   hosts: SshImportItemAction[];
   keys: SshImportItemAction[];
+  copyKeys?: boolean;
+  keyPassphrases?: Record<string, string>;
 };
 
 export type SshImportDiagnosticDTO = {
@@ -3276,6 +3264,14 @@ export type SshImportKeyDTO = {
   source: string;
   action: string;
   warnings: string[];
+  encrypted: boolean;
+};
+
+export type SshImportKeyResultDTO = {
+  id: string;
+  name: string;
+  outcome: string;
+  reason: string;
 };
 
 export type SshImportPreviewDTO = {
@@ -3290,6 +3286,7 @@ export type SshImportPreviewDTO = {
 export type SshImportPreviewRequest = {
   source: string;
   path?: string;
+  text?: string;
   confirmed?: boolean;
 };
 
@@ -3964,7 +3961,9 @@ export type VaultAutoLockRequest = {
 export type VaultGenerateKeyRequest = {
   name: string;
   algorithm?: string;
+  bits?: number;
   passphrase?: string;
+  comment?: string;
 };
 
 export type VaultPasswordRequest = {
@@ -3984,6 +3983,68 @@ export type VaultStatus = {
 
 export type VaultStatusDTO = VaultStatus & {
   managed: boolean;
+};
+
+export type VoiceAppendDTO = {
+  partial: string;
+  limit: boolean;
+};
+
+export type VoiceAppendRequest = {
+  sessionId: string;
+  seq: number;
+  audio: string;
+};
+
+export type VoiceCancelDTO = {
+  canceled: boolean;
+};
+
+export type VoiceCleanupDTO = {
+  text: string;
+  applied: boolean;
+  reason?: string;
+};
+
+export type VoiceCleanupRequest = {
+  text: string;
+  target: string;
+  style?: string;
+};
+
+export type VoiceSessionRequest = {
+  sessionId: string;
+};
+
+export type VoiceSettingsDTO = {
+  provider: string;
+  profileId: string;
+  baseUrl: string;
+  apiKey: string;
+  appId: string;
+  model: string;
+  region: string;
+  resourceId: string;
+  language: string;
+  cleanup: string;
+  cleanupProfileId: string;
+  chatStyle: string;
+  terminalStyle: string;
+  terminalEnter: boolean;
+};
+
+export type VoiceStartDTO = {
+  sessionId: string;
+  provider: string;
+  streaming: boolean;
+};
+
+export type VoiceStartRequest = {
+  language?: string;
+};
+
+export type VoiceStopDTO = {
+  text: string;
 };
 
 export type VolumeUsage = {

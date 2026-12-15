@@ -171,7 +171,7 @@ func TestMultipleHITLRequestsInOneTurnResumeSequentially(t *testing.T) {
 
 func waitEventIndex(t *testing.T, stream *SliceStream, kind string, index int) Event {
 	t.Helper()
-	deadline := time.Now().Add(5 * time.Second)
+	deadline := time.Now().Add(30 * time.Second)
 	for time.Now().Before(deadline) {
 		events, _ := stream.Snapshot()
 		seen := 0

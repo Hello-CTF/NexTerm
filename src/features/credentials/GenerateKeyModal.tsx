@@ -7,27 +7,52 @@ import { useUi } from "../../app/store";
 import { isImeKeyEvent, trapOverlayTab, useOverlayFocus } from "../../ui/DialogHost";
 import { IconCopy, IconKey } from "../../ui/icons";
 import { useVaultInitGate } from "./useVaultInitGate";
+import { GeneratorToggle, PasswordGenerator } from "./PasswordGenerator";
 import { t } from "../../i18n";
 
-type Algorithm = "ed25519" | "rsa";
+type Algorithm = "ed25519" | "ecdsa" | "rsa";
 
-const ALGORITHMS: { key: Algorithm; label: string; hint: string }[] = [
-  { key: "ed25519", label: "Ed25519", hint: t("推荐：速度更快、安全性更高，需 OpenSSH 6.5 及以上版本") },
-  { key: "rsa", label: "RSA 4096", hint: t("兼容旧版设备；生成较慢") },
+const ALGORITHMS: { key: Algorithm; label: string; hint: () => string; sizes: number[]; defaultSize: number }[] = [
+  {
+    key: "ecdsa",
+    label: "ECDSA",
+    hint: () => t("推荐：P-384 达到 CNSA 2.0 经典算法强度；P-256 兼容旧版 OpenSSH 与多数硬件设备"),
+    sizes: [256, 384, 521],
+    defaultSize: 384,
+  },
+  {
+    key: "ed25519",
+    label: "Ed25519",
+    hint: () => t("速度快、兼容性广，OpenSSH 6.5 及以上均支持；更旧的设备请选 RSA"),
+    sizes: [],
+    defaultSize: 0,
+  },
+  {
+    key: "rsa",
+    label: "RSA",
+    hint: () => t("兼容旧版设备；生成较慢"),
+    sizes: [3072, 4096],
+    defaultSize: 4096,
+  },
 ];
 
 export function GenerateKeyModal({
   onClose,
   onSaved,
+  initialName = "",
 }: {
   onClose: () => void;
   onSaved: (id: string) => void;
+  initialName?: string;
 }) {
   const pushToast = useUi((s) => s.pushToast);
   const { ensureVaultReady, vaultInitGate } = useVaultInitGate();
-  const [name, setName] = useState("");
-  const [algorithm, setAlgorithm] = useState<Algorithm>("ed25519");
+  const [name, setName] = useState(initialName);
+  const [algorithm, setAlgorithm] = useState<Algorithm>("ecdsa");
+  const [size, setSize] = useState(384);
+  const [comment, setComment] = useState("");
   const [passphrase, setPassphrase] = useState("");
+  const [passphraseGeneratorOpen, setPassphraseGeneratorOpen] = useState(false);
   const [generating, setGenerating] = useState(false);
   const [generated, setGenerated] = useState<GeneratedKeyDto | null>(null);
 
@@ -36,6 +61,8 @@ export function GenerateKeyModal({
   const titleId = useId();
   const nameId = useId();
   const passphraseId = useId();
+  const commentId = useId();
+  const algorithmMeta = ALGORITHMS.find((item) => item.key === algorithm)!;
   const layer = useOverlayFocus(true, modalRef, {
     initialFocus: () => nameInputRef.current,
   });
@@ -46,11 +73,10 @@ export function GenerateKeyModal({
     setGenerating(true);
     try {
       if (!(await ensureVaultReady(t("生成密钥前需要解锁凭据库")))) return;
-      const result = await vaultApi.generateKey(
-        name.trim(),
-        algorithm,
-        passphrase ? passphrase : undefined,
-      );
+      const result = await vaultApi.generateKey(name.trim(), algorithm, passphrase ? passphrase : undefined, {
+        ...(size ? { bits: size } : {}),
+        ...(comment.trim() ? { comment: comment.trim() } : {}),
+      });
       setGenerated(result);
       onSaved(result.id);
     } catch (e) {
@@ -116,7 +142,7 @@ export function GenerateKeyModal({
 
               <div className="nx-form-row">
                 <span className="nx-label">{t("算法")}</span>
-                <div className="grid grid-cols-2 gap-1.5">
+                <div className="grid grid-cols-3 gap-1.5">
                   {ALGORITHMS.map((item) => {
                     const on = item.key === algorithm;
                     return (
@@ -129,7 +155,10 @@ export function GenerateKeyModal({
                             ? "border-blue-500/50 bg-blue-500/10 text-neutral-100"
                             : "border-neutral-800/80 text-neutral-400 hover:border-neutral-700 hover:text-neutral-200"
                         }`}
-                        onClick={() => setAlgorithm(item.key)}
+                        onClick={() => {
+                          setAlgorithm(item.key);
+                          setSize(item.defaultSize);
+                        }}
                       >
                         <span
                           className={`hidden min-[400px]:flex h-6 w-6 shrink-0 items-center justify-center rounded bg-purple-500/12 text-purple-400`}
@@ -141,13 +170,54 @@ export function GenerateKeyModal({
                     );
                   })}
                 </div>
-                <span className="nx-hint mt-1.5 block">
-                  {ALGORITHMS.find((item) => item.key === algorithm)?.hint}
-                </span>
+                {algorithmMeta.sizes.length > 0 && (
+                  <div className="nx-segment mt-2" role="group" aria-label={t("密钥长度")}>
+                    {algorithmMeta.sizes.map((bits) => (
+                      <button
+                        key={bits}
+                        type="button"
+                        aria-pressed={bits === size}
+                        className={`nx-segment-item ${bits === size ? "is-active" : ""}`}
+                        onClick={() => setSize(bits)}
+                      >
+                        {algorithm === "ecdsa"
+                          ? bits === 256
+                            ? t("P-{bits}（兼容）", { bits })
+                            : `P-${bits}`
+                          : t("{bits} 位", { bits })}
+                      </button>
+                    ))}
+                  </div>
+                )}
+                <span className="nx-hint mt-1.5 block">{algorithmMeta.hint()}</span>
               </div>
 
               <div className="nx-form-row">
-                <label className="nx-label" htmlFor={passphraseId}>{t("私钥口令")}</label>
+                <label className="nx-label" htmlFor={commentId}>{t("公钥注释")}</label>
+                <input
+                  id={commentId}
+                  className="nx-input"
+                  value={comment}
+                  maxLength={128}
+                  autoComplete="off"
+                  spellCheck={false}
+                  onChange={(e) => setComment(e.target.value.replace(/[\r\n]/g, " "))}
+                  placeholder={t("例如：you@laptop")}
+                />
+                <div className="nx-hint mt-1.5">
+                  {t("↳ 选填。附在公钥行末尾，便于在 authorized_keys 中辨认。")}
+                </div>
+              </div>
+
+              <div className="nx-form-row">
+                <div className="flex items-center justify-between gap-2">
+                  <label className="nx-label" htmlFor={passphraseId}>{t("私钥口令")}</label>
+                  <GeneratorToggle
+                    open={passphraseGeneratorOpen}
+                    onToggle={() => setPassphraseGeneratorOpen((open) => !open)}
+                    label={t("生成随机口令")}
+                  />
+                </div>
                 <input
                   id={passphraseId}
                   type="password"
@@ -157,6 +227,15 @@ export function GenerateKeyModal({
                   onChange={(e) => setPassphrase(e.target.value)}
                   placeholder={t("没有则留空")}
                 />
+                {passphraseGeneratorOpen && (
+                  <PasswordGenerator
+                    useLabel={t("使用此口令")}
+                    onUse={(generated) => {
+                      setPassphrase(generated);
+                      setPassphraseGeneratorOpen(false);
+                    }}
+                  />
+                )}
                 <div className="nx-hint mt-1.5">
                   {t("↳ 选填。为私钥设置口令，连接时自动使用。")}
                 </div>

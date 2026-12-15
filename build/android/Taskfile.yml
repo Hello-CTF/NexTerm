@@ -103,8 +103,6 @@ tasks:
 
         go build -buildmode=c-shared -overlay build/android/overlay.json {{.BUILD_FLAGS}} \
           -o build/android/app/src/main/jniLibs/$JNI_DIR/libwails.so ./cmd/nexterm-desktop
-        # Builds before 1.4.6-rc.4 staged ONNX Runtime here; never package a stale copy.
-        rm -rf build/android/gen/privacy-assets build/android/gen/privacy-runtime "build/android/app/src/main/jniLibs/$JNI_DIR/libonnxruntime.so"
     vars:
       BUILD_FLAGS:
         sh: 'node scripts/mobile-source.mjs ldflags --platform=android --production={{.PRODUCTION | default "false"}}'
@@ -260,23 +258,6 @@ tasks:
           }
           fs.writeFileSync(file, JSON.stringify(overlay, null, 2) + "\n");
         '
-
-  generate:android:bindings:
-    internal: true
-    summary: Generates bindings for Android
-    sources:
-      - "**/*.go"
-      - go.mod
-      - go.sum
-    generates:
-      - frontend/bindings/**/*
-    cmds:
-      # Bindings are generated from the Go AST; CGO is disabled so the NDK
-      # is not required for this step
-      - wails3 generate bindings -f '-tags android' -clean=true
-    env:
-      GOOS: android
-      CGO_ENABLED: 0
 
   ensure-emulator:
     internal: true
@@ -464,6 +445,6 @@ tasks:
     summary: Clean build artifacts
     cmds:
       - rm -rf {{.BIN_DIR}}
-      - rm -rf build/android/app/build build/android/gen/privacy-assets build/android/gen/privacy-runtime
-      - rm -f build/android/app/src/main/jniLibs/*/libwails.so build/android/app/src/main/jniLibs/*/libonnxruntime.so
+      - rm -rf build/android/app/build
+      - rm -f build/android/app/src/main/jniLibs/*/libwails.so
       - rm -rf build/android/.gradle

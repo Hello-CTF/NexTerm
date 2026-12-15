@@ -429,34 +429,12 @@ func (v *Vault) unlockDPAPILocked(ctx context.Context) error {
 		if err := v.verifyOrAdoptKeyCheckLocked(ctx, dek, ModeDPAPI); err != nil {
 			return err
 		}
-		v.migrateLegacyEnvelopeLocked(ctx, envelope, dek)
 	}
 	v.dek.destroy()
 	v.dek = dek
 	v.unlockErr = nil
 	v.lastUsedAt = v.now()
 	return nil
-}
-
-// migrateLegacyEnvelopeLocked rewrites an envelope in a superseded platform format (for
-// example the fixed macOS Keychain account) once the DEK has been verified against this
-// database. Old entries stay readable until then and are never deleted, because they may
-// still back another data directory. Failures only log: the vault stays unlocked and the
-// next start retries.
-func (v *Vault) migrateLegacyEnvelopeLocked(ctx context.Context, envelope []byte, dek *secretKey) {
-	detector, ok := v.protector.(legacyEnvelopeDetector)
-	if !ok || !detector.IsLegacyEnvelope(envelope) {
-		return
-	}
-	protected, err := v.protector.Protect(dek.bytes[:])
-	if err != nil {
-		slog.Warn("failed to migrate legacy system-protection envelope; keeping the old one", "error", err)
-		return
-	}
-	if err := v.store.SettingSet(ctx, settingEnvelope, base64.StdEncoding.EncodeToString(protected)); err != nil {
-		slog.Warn("failed to store migrated system-protection envelope; keeping the old one", "error", err)
-		v.discardEnvelope(protected)
-	}
 }
 
 var secretEnvelopePattern = regexp.MustCompile(regexp.QuoteMeta(store.SecretEnvelopePrefix) + `[A-Za-z0-9+/=]+`)

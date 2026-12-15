@@ -171,6 +171,11 @@ describe("coarse pointer form controls", () => {
         (rule) => rule.style.getPropertyValue("height").trim() === "30px",
       ),
     ).toBe(true);
+    // Buttons keep their compact sizes as minimums, so a larger text size or a wrapped label grows them.
+    expect(base(".nx-btn", "min-height")).toBe("30px");
+    expect(base(".nx-btn-sm", "min-height")).toBe("26px");
+    expect(base(".nx-btn-xs", "min-height")).toBe("22px");
+    for (const size of [".nx-btn", ".nx-btn-sm", ".nx-btn-xs"]) expect(base(size, "height")).toBeUndefined();
     expect(base(".nx-tab", "height")).toBe("28px");
     expect(base(".nx-ws-switch", "height")).toBe("26px");
     expect(base(".nx-segment-item", "height")).toBe("24px");
@@ -235,10 +240,11 @@ describe("toast placement rules", () => {
     expect(declared(rules, narrowAi, "top", NARROW)).toBe(topOffset);
   });
 
-  it("toast stack is constrained in height and keeps the newest toasts", () => {
+  // Toasts beyond the room scroll instead of being cut off at the top; ToastStack scrolls the newest into view.
+  it("toast stack is constrained in height and scrolls what does not fit", () => {
     expect(base(".nx-toasts", "max-height")).toBeTruthy();
-    expect(base(".nx-toasts", "overflow")).toBe("hidden");
-    expect(base(".nx-toasts", "justify-content")).toBe("flex-end");
+    expect(base(".nx-toasts", "overflow-y")).toBe("auto");
+    expect(base(".nx-toasts", "justify-content")).toBeFalsy();
   });
 });
 

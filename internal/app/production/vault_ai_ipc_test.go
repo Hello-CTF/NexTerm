@@ -30,7 +30,7 @@ func TestVaultCredentialAndAIProfileCommands(t *testing.T) {
 	if err := registerAICommands(dispatcher, profileManager, database); err != nil {
 		t.Fatal(err)
 	}
-	for _, command := range []string{"vault_status", "vault_set_credential", "vault_list_credentials", "vault_reveal_credential", "credential_update", "ai_model_profiles", "ai_model_save", "ai_get_provider", "ai_set_provider", "ai_conversation_create", "ai_messages"} {
+	for _, command := range []string{"vault_status", "vault_set_credential", "vault_list_credentials", "vault_reveal_credential", "credential_update", "ai_model_profiles", "ai_model_save", "ai_conversation_create", "ai_messages"} {
 		if !slices.Contains(dispatcher.Commands(), command) {
 			t.Fatalf("missing %s", command)
 		}
@@ -83,12 +83,10 @@ func TestVaultCredentialAndAIProfileCommands(t *testing.T) {
 	if overview.ActiveID == nil || *overview.ActiveID != profile.ID || len(overview.Profiles) != 1 {
 		t.Fatalf("profile overview = %+v", overview)
 	}
-	requireProductionNull(t, dispatchStoreTest(dispatcher, "ai_set_provider", `{"config":{"baseUrl":"https://other.example/v1","apiKey":"next","model":"model-b","temperature":0.3,"contextWindow":2000,"stream":true}}`))
-	response = dispatchStoreTest(dispatcher, "ai_get_provider", `null`)
-	var config map[string]any
-	requireStoreTestResponse(t, response, &config)
-	if config["baseUrl"] != "https://other.example/v1" || config["model"] != "model-b" {
-		t.Fatalf("provider config = %+v", config)
+	for _, command := range []string{"ai_get_provider", "ai_set_provider"} {
+		if slices.Contains(dispatcher.Commands(), command) {
+			t.Fatalf("removed command %s is still registered", command)
+		}
 	}
 	response = dispatchStoreTest(dispatcher, "ai_presets", `null`)
 	var presets []string

@@ -125,6 +125,27 @@ describe("ContextMenu coarse-pointer action sheet", () => {
     expect(onClose).toHaveBeenCalledTimes(1);
   });
 
+  it("stays open through a keyboard, rotation or fold resize", () => {
+    const realWidth = window.innerWidth;
+    const realHeight = window.innerHeight;
+    const onClose = vi.fn();
+    view = mount(createElement(ContextMenu, { state: menuState([{ kind: "item", label: "Copy" }]), onClose }));
+    try {
+      for (const [width, height] of [[realWidth, realHeight + 300], [realWidth + 300, realHeight]]) {
+        Object.defineProperty(window, "innerWidth", { configurable: true, value: width });
+        Object.defineProperty(window, "innerHeight", { configurable: true, value: height });
+        act(() => {
+          window.dispatchEvent(new Event("resize"));
+        });
+      }
+      expect(onClose).not.toHaveBeenCalled();
+      expect(view.container.querySelector(".nx-menu-sheet")).not.toBeNull();
+    } finally {
+      Object.defineProperty(window, "innerWidth", { configurable: true, value: realWidth });
+      Object.defineProperty(window, "innerHeight", { configurable: true, value: realHeight });
+    }
+  });
+
   it("Escape closes the sheet", () => {
     const onClose = vi.fn();
     view = mount(

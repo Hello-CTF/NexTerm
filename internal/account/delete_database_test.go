@@ -304,7 +304,7 @@ func TestDatabasePurgeUserRemovesEveryOwnedRow(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if _, err := a.BeginDeleteUser(ctx, target.ID); err != nil {
+	if _, err := a.BeginDeleteUser(ctx, target.ID, ""); err != nil {
 		t.Fatal(err)
 	}
 	if err := a.PurgeUser(ctx, target.ID); err != nil {
@@ -384,7 +384,7 @@ func TestDatabasePurgeUserRemovesEveryOwnedRow(t *testing.T) {
 func TestDatabaseBeginDeleteUserGuards(t *testing.T) {
 	a, _ := testDatabaseAccounts(t)
 	ctx := context.Background()
-	if _, err := a.BeginDeleteUser(ctx, ids.New()); err == nil {
+	if _, err := a.BeginDeleteUser(ctx, ids.New(), ""); err == nil {
 		t.Fatal("unknown user accepted")
 	} else {
 		requireCode(t, err, ipc.CodeNotFound)
@@ -396,7 +396,7 @@ func TestDatabaseBeginDeleteUserGuards(t *testing.T) {
 	if err := a.db.Model(&store.AppUser{}).Where("id = ?", only.ID).Update("role", string(RoleSuperadmin)).Error; err != nil {
 		t.Fatal(err)
 	}
-	if _, err := a.BeginDeleteUser(ctx, only.ID); err == nil {
+	if _, err := a.BeginDeleteUser(ctx, only.ID, ""); err == nil {
 		t.Fatal("last active superadmin accepted")
 	} else {
 		requireCode(t, err, ipc.CodeBadParam)
@@ -417,7 +417,7 @@ func TestDatabaseBeginDeleteUserGuards(t *testing.T) {
 		t.Fatal(err)
 	}
 	epoch := a.Epoch(second.ID)
-	if _, err := a.BeginDeleteUser(ctx, second.ID); err != nil {
+	if _, err := a.BeginDeleteUser(ctx, second.ID, ""); err != nil {
 		t.Fatal(err)
 	}
 	requireCode(t, validateErr(a, ctx, token), ipc.CodeForbidden)
@@ -472,7 +472,7 @@ func TestDatabaseBeginDeleteUserNotifiesWhileDevicesExist(t *testing.T) {
 		}
 		observed <- result
 	})
-	if _, err := a.BeginDeleteUser(ctx, target.ID); err != nil {
+	if _, err := a.BeginDeleteUser(ctx, target.ID, ""); err != nil {
 		t.Fatal(err)
 	}
 	select {
@@ -506,7 +506,7 @@ func TestDatabasePurgeUserRejectsNonAccountIDs(t *testing.T) {
 	}
 	for _, id := range []string{"", "user", "permission", "%"} {
 		requireCode(t, a.PurgeUser(ctx, id), ipc.CodeBadParam)
-		if _, err := a.BeginDeleteUser(ctx, id); err == nil {
+		if _, err := a.BeginDeleteUser(ctx, id, ""); err == nil {
 			t.Fatalf("begin delete accepted %q", id)
 		} else {
 			requireCode(t, err, ipc.CodeNotFound)
@@ -515,5 +515,118 @@ func TestDatabasePurgeUserRejectsNonAccountIDs(t *testing.T) {
 	var count int64
 	if err := a.db.Model(&model.Setting{}).Where(&model.Setting{Key: key}).Count(&count).Error; err != nil || count != 1 {
 		t.Fatalf("per-user setting after rejected purges = %d, %v", count, err)
+	}
+}
+
+func TestDatabaseDeleteUserMarksPendingUntilPurged(t *testing.T) {
+	a, _ := testDatabaseAccounts(t)
+	ctx := context.Background()
+	operator, err := a.CreateUser(ctx, "operator", "", "synthetic-password-1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	active, err := a.CreateUser(ctx, "active-user", "", "synthetic-password-1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	disabled, err := a.CreateUser(ctx, "disabled-user", "", "synthetic-password-1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := a.SetUserDisabled(ctx, disabled.ID, true); err != nil {
+		t.Fatal(err)
+	}
+	if pending, err := a.PendingDeletions(ctx); err != nil || len(pending) != 0 {
+		t.Fatalf("pending deletions before any delete = %v, %v", pending, err)
+	}
+
+	for _, target := range []*User{active, disabled} {
+		if _, err := a.BeginDeleteUser(ctx, target.ID, "earlier-admin"); err != nil {
+			t.Fatalf("begin delete %s: %v", target.Username, err)
+		}
+		user, err := a.GetUser(ctx, target.ID)
+		if err != nil || !user.Deleting || user.State != StateDisabled {
+			t.Fatalf("%s after begin delete = %+v, %v; want disabled and pending deletion", target.Username, user, err)
+		}
+		// A pending deletion is neither revived nor reset; only the delete can be repeated.
+		requireCode(t, a.SetUserDisabled(ctx, target.ID, false), ipc.CodeBadParam)
+		requireCode(t, a.AdminResetUser(ctx, target.ID), ipc.CodeBadParam)
+		if _, err := a.BeginDeleteUser(ctx, target.ID, operator.ID); err != nil {
+			t.Fatalf("repeated begin delete %s: %v", target.Username, err)
+		}
+	}
+	pending, err := a.PendingDeletions(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// The administrator who last started the deletion owns its resumed audit record.
+	want := map[PendingDeletion]bool{{UserID: active.ID, ActorID: operator.ID}: true, {UserID: disabled.ID, ActorID: operator.ID}: true}
+	if len(pending) != len(want) || !want[pending[0]] || !want[pending[1]] {
+		t.Fatalf("pending deletions = %v, want %v", pending, want)
+	}
+
+	// PurgeUserData keeps the account row, so the deletion stays pending until PurgeUser.
+	if err := a.PurgeUserData(ctx, active.ID); err != nil {
+		t.Fatal(err)
+	}
+	if user, err := a.GetUser(ctx, active.ID); err != nil || !user.Deleting {
+		t.Fatalf("account after the data purge = %+v, %v; want it kept pending deletion", user, err)
+	}
+	if pending, err := a.PendingDeletions(ctx); err != nil || len(pending) != 2 {
+		t.Fatalf("pending deletions after the data purge = %v, %v", pending, err)
+	}
+
+	for _, target := range []*User{active, disabled} {
+		if err := a.PurgeUser(ctx, target.ID); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if pending, err := a.PendingDeletions(ctx); err != nil || len(pending) != 0 {
+		t.Fatalf("pending deletions after the purge = %v, %v", pending, err)
+	}
+	users, err := a.ListUsers(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, user := range users {
+		if user.ID == active.ID || user.ID == disabled.ID {
+			t.Fatalf("deleted account %s still listed", user.Username)
+		}
+	}
+	// The purge removes the row, so the username is free again under a new account ID.
+	again, err := a.CreateUser(ctx, "disabled-user", "", "synthetic-password-2")
+	if err != nil {
+		t.Fatalf("recreate a deleted username: %v", err)
+	}
+	if again.ID == disabled.ID || again.State != StateActive || again.Deleting {
+		t.Fatalf("recreated account = %+v", again)
+	}
+}
+
+func TestDatabaseBeginDeleteUserAllowsDisabledSuperadmin(t *testing.T) {
+	a, _ := testDatabaseAccounts(t)
+	ctx := context.Background()
+	only, err := a.CreateUser(ctx, "only-admin", "", "synthetic-password-1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	retired, err := a.CreateUser(ctx, "retired-admin", "", "synthetic-password-1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := a.db.Model(&store.AppUser{}).Where("id IN ?", []string{only.ID, retired.ID}).Update("role", string(RoleSuperadmin)).Error; err != nil {
+		t.Fatal(err)
+	}
+	if err := a.SetUserDisabled(ctx, retired.ID, true); err != nil {
+		t.Fatal(err)
+	}
+	// A disabled superadmin is not the last active one, so it can be deleted; the active one still cannot.
+	if _, err := a.BeginDeleteUser(ctx, retired.ID, ""); err != nil {
+		t.Fatalf("delete a disabled superadmin: %v", err)
+	}
+	if _, err := a.BeginDeleteUser(ctx, only.ID, ""); err == nil {
+		t.Fatal("last active superadmin accepted")
+	} else {
+		requireCode(t, err, ipc.CodeBadParam)
 	}
 }

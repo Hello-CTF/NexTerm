@@ -525,9 +525,8 @@ func (s *Store) TranscriptReplaceContent(ctx context.Context, transcriptID strin
 		// The replacement is the transcript's whole content: rebuild its
 		// timestamp index from the same chunks and mark it complete. The
 		// generation bump above invalidates every row written for the old
-		// content — including a backfill insert that raced this replace and
-		// landed after the delete below: it carries the old generation and
-		// is never read for the current content.
+		// content: such a row carries the old generation and is never read
+		// for the current content.
 		if err := tx.WithContext(ctx).
 			Where("transcript_id = ?", transcriptID).
 			Delete(&model.TranscriptChunkTS{}).Error; err != nil {
@@ -709,9 +708,8 @@ func (s *Store) TranscriptInsertSynced(ctx context.Context, row TranscriptRow, c
 		// The synced content is the transcript's whole content: rebuild its
 		// timestamp index from the same chunks and mark it complete. The
 		// generation bump above invalidates every row written for the old
-		// content — including a backfill insert that raced this apply and
-		// landed after the delete below: it carries the old generation and
-		// is never read for the current content.
+		// content: such a row carries the old generation and is never read
+		// for the current content.
 		if err := tx.WithContext(ctx).
 			Where("transcript_id = ?", row.ID).
 			Delete(&model.TranscriptChunkTS{}).Error; err != nil {

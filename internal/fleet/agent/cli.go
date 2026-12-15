@@ -427,13 +427,9 @@ func cliStatus(args []string, getenv func(string) string, stdout, stderr io.Writ
 		fmt.Fprintf(stdout, "服务详情：installed=%t enabled=%t active=%t\n", status.Installed, status.Enabled, status.Active)
 		printStatusShell(stdout, dir, getenv, 8*time.Second, runtime.GOOS, exec.LookPath)
 	}
-	stateDir, stateNote := statusStateDir(ctx, dir)
+	stateDir, stateNote := statusStateDir(dir)
 	if *verbose {
-		if stateNote != "" {
-			fmt.Fprintf(stdout, "持久终端组件目录：%s（%s）\n", stateDir, stateNote)
-		} else {
-			fmt.Fprintf(stdout, "持久终端组件目录：%s\n", stateDir)
-		}
+		fmt.Fprintf(stdout, "持久终端组件目录：%s（%s）\n", stateDir, stateNote)
 	}
 	if endpoint, err := supervisor.HelperEndpoint(stateDir); err == nil {
 		probeCtx, probeCancel := context.WithTimeout(ctx, 3*time.Second)
@@ -593,21 +589,11 @@ func orNone(value string) string {
 	return value
 }
 
-// statusStateDir is the helper directory `status` inspects: the one the running agent would use, with why. It never
-// stops a helper, so an idle helper in the previous directory is reported where it runs.
-func statusStateDir(ctx context.Context, dataDir string) (string, string) {
-	own := filepath.Join(dataDir, "durable", "supervisor")
+// statusStateDir is the helper directory `status` inspects: the one the running agent would use, with why.
+func statusStateDir(dataDir string) (string, string) {
 	shared, ok := sharedHelperDir(dataDir)
 	if !ok {
-		return own, "独立目录：使用了自定义数据目录或此平台不共享，不与桌面应用共用"
+		return filepath.Join(dataDir, "durable", "supervisor"), "独立目录：使用了自定义数据目录或此平台不共享，不与桌面应用共用"
 	}
-	readOnly := supervisor.StateDirSteps{Stop: func(context.Context, string, supervisor.RunningHelper) error {
-		return errors.New("status does not stop helpers")
-	}}
-	choice := supervisor.SettleStateDir(ctx, shared, own, readOnly)
-	if !choice.Legacy {
-		return choice.Dir, "与桌面应用共用"
-	}
-	// A directory left by an earlier version is used until its terminals end; it is shown without a note.
-	return choice.Dir, ""
+	return shared, "与桌面应用共用"
 }

@@ -46,9 +46,8 @@ func TestReplaceTransitionTableEndsEveryPathWithoutLoops(t *testing.T) {
 func TestHelperConsentTokenRoundTripsAndCovers(t *testing.T) {
 	digest := strings.Repeat("ab", 32)
 	for _, helper := range []RunningHelper{
-		{Protocol: 2, PID: 41, Activity: ActivitySnapshot{PTY: 2, Exec: 1}, ActivityKnown: true, StartTime: 9001, StateDigest: digest},
-		{Protocol: 2, PID: 41, Activity: ActivitySnapshot{PTY: 2}, PTYListed: true, StateDigest: digest},
-		{Protocol: 2, PID: 41, StateDigest: digest},
+		{Protocol: ProtocolVersion, PID: 41, Activity: ActivitySnapshot{PTY: 2, Exec: 1}, ActivityKnown: true, StartTime: 9001, StateDigest: digest},
+		{Protocol: ProtocolVersion, PID: 41, StateDigest: digest},
 	} {
 		parsed, ok := ParseHelperConsent(HelperConsentToken(helper))
 		if !ok || !ConsentCovers(parsed, helper) || parsed.StartTime != helper.StartTime {
@@ -56,17 +55,17 @@ func TestHelperConsentTokenRoundTripsAndCovers(t *testing.T) {
 		}
 	}
 	// Platforms that cannot read the start time leave it empty.
-	if parsed, ok := ParseHelperConsent("2:41:1:1::" + digest[:consentDigestLength]); !ok || parsed.StartTime != 0 {
+	if parsed, ok := ParseHelperConsent("3:41:1:1::" + digest[:consentDigestLength]); !ok || parsed.StartTime != 0 {
 		t.Fatalf("token without start time = %+v, %v", parsed, ok)
 	}
-	consent := RunningHelper{Protocol: 2, PID: 41, Activity: ActivitySnapshot{PTY: 2}, ActivityKnown: true, StartTime: 9001, StateDigest: digest[:consentDigestLength]}
+	consent := RunningHelper{Protocol: ProtocolVersion, PID: 41, Activity: ActivitySnapshot{PTY: 2}, ActivityKnown: true, StartTime: 9001, StateDigest: digest[:consentDigestLength]}
 	for name, current := range map[string]RunningHelper{
-		"more sessions":    {Protocol: 2, PID: 41, Activity: ActivitySnapshot{PTY: 2, Exec: 1}, ActivityKnown: true, StartTime: 9001, StateDigest: digest},
-		"another pid":      {Protocol: 2, PID: 42, Activity: ActivitySnapshot{PTY: 1}, ActivityKnown: true, StartTime: 9001, StateDigest: digest},
-		"a reused pid":     {Protocol: 2, PID: 41, Activity: ActivitySnapshot{PTY: 1}, ActivityKnown: true, StartTime: 9002, StateDigest: digest},
-		"another state":    {Protocol: 2, PID: 41, Activity: ActivitySnapshot{PTY: 1}, ActivityKnown: true, StartTime: 9001, StateDigest: strings.Repeat("cd", 32)},
-		"count now hidden": {Protocol: 2, PID: 41, StartTime: 9001, StateDigest: digest},
-		"another protocol": {Protocol: 3, PID: 41, ActivityKnown: true, StartTime: 9001, StateDigest: digest},
+		"more sessions":    {Protocol: ProtocolVersion, PID: 41, Activity: ActivitySnapshot{PTY: 2, Exec: 1}, ActivityKnown: true, StartTime: 9001, StateDigest: digest},
+		"another pid":      {Protocol: ProtocolVersion, PID: 42, Activity: ActivitySnapshot{PTY: 1}, ActivityKnown: true, StartTime: 9001, StateDigest: digest},
+		"a reused pid":     {Protocol: ProtocolVersion, PID: 41, Activity: ActivitySnapshot{PTY: 1}, ActivityKnown: true, StartTime: 9002, StateDigest: digest},
+		"another state":    {Protocol: ProtocolVersion, PID: 41, Activity: ActivitySnapshot{PTY: 1}, ActivityKnown: true, StartTime: 9001, StateDigest: strings.Repeat("cd", 32)},
+		"count now hidden": {Protocol: ProtocolVersion, PID: 41, StartTime: 9001, StateDigest: digest},
+		"another protocol": {Protocol: ProtocolVersion + 1, PID: 41, ActivityKnown: true, StartTime: 9001, StateDigest: digest},
 	} {
 		if ConsentCovers(consent, current) {
 			t.Fatalf("%s: consent %+v covered %+v", name, consent, current)
@@ -74,18 +73,18 @@ func TestHelperConsentTokenRoundTripsAndCovers(t *testing.T) {
 	}
 	downgraded := consent
 	downgraded.StartTime = 0
-	if ConsentCovers(downgraded, RunningHelper{Protocol: 2, PID: 41, ActivityKnown: true, StartTime: 9001, StateDigest: digest}) {
+	if ConsentCovers(downgraded, RunningHelper{Protocol: ProtocolVersion, PID: 41, ActivityKnown: true, StartTime: 9001, StateDigest: digest}) {
 		t.Fatal("a consent without start time covered a helper with one")
 	}
 	noDigest := consent
 	noDigest.StateDigest = ""
-	if ConsentCovers(noDigest, RunningHelper{Protocol: 2, PID: 41, ActivityKnown: true, StartTime: 9001, StateDigest: digest}) {
+	if ConsentCovers(noDigest, RunningHelper{Protocol: ProtocolVersion, PID: 41, ActivityKnown: true, StartTime: 9001, StateDigest: digest}) {
 		t.Fatal("a consent without a state digest covered a helper")
 	}
-	if !ConsentCovers(consent, RunningHelper{Protocol: 2, PID: 41, Activity: ActivitySnapshot{PTY: 1}, ActivityKnown: true, StartTime: 9001, StateDigest: digest}) {
+	if !ConsentCovers(consent, RunningHelper{Protocol: ProtocolVersion, PID: 41, Activity: ActivitySnapshot{PTY: 1}, ActivityKnown: true, StartTime: 9001, StateDigest: digest}) {
 		t.Fatal("consent did not cover a helper whose sessions dropped since")
 	}
-	for _, token := range []string{"", "2:41:1", "2:41:1:3", "0:41:1:1", "2:0:1:1", "2:41:-1:1", "x:41:1:1", "2:41:1:1:x:", "2:41:1:1:0:", "2:41:1:1:5:XYZ", "2:41:1:1:5", "2:41:1:1", "2:41:1:1::", "2:41:1:1:5:"} {
+	for _, token := range []string{"", "2:41:1", "2:41:1:3", "2:41:1:2:5:ab", "0:41:1:1", "2:0:1:1", "2:41:-1:1", "x:41:1:1", "2:41:1:1:x:", "2:41:1:1:0:", "2:41:1:1:5:XYZ", "2:41:1:1:5", "2:41:1:1", "2:41:1:1::", "2:41:1:1:5:"} {
 		if _, ok := ParseHelperConsent(token); ok {
 			t.Fatalf("malformed token %q parsed", token)
 		}
@@ -113,13 +112,13 @@ var (
 // TestReplaceStepsFollowTheTable runs every combination of step outcomes and
 // checks the stages taken, what was called and the reported result.
 func TestReplaceStepsFollowTheTable(t *testing.T) {
-	consent := RunningHelper{Protocol: 2, PID: 7, Activity: ActivitySnapshot{PTY: 1}, ActivityKnown: true, StateDigest: strings.Repeat("ab", 8)}
+	consent := RunningHelper{Protocol: ProtocolVersion, PID: 7, Activity: ActivitySnapshot{PTY: 1}, ActivityKnown: true, StateDigest: strings.Repeat("ab", 8)}
 	for _, verify := range []error{nil, ErrHelperNotRunning, inspectErr} {
 		for _, stale := range []bool{false, true} {
 			for _, executable := range []bool{false, true} {
 				for _, forced := range []bool{false, true} {
 					for _, stop := range []error{nil, stopErr} {
-						for _, start := range []error{nil, startErr, ErrLegacyHelperRunning} {
+						for _, start := range []error{nil, startErr} {
 							for _, restore := range []error{nil, restoreErr} {
 								for _, ours := range []bool{false, true} {
 									outcome := replaceOutcome{verify: verify, stale: stale, executable: executable, forced: forced, stop: stop, start: start, restore: restore, ours: ours}
@@ -172,6 +171,7 @@ func checkReplaceOutcome(t *testing.T, consent RunningHelper, outcome replaceOut
 			}
 			return outcome.ours, outcome.restore
 		},
+		stillOlder: func(RunningHelper) bool { return true },
 	}
 	helper, result, trace, err := steps.run(context.Background(), consent)
 	for index := 1; index < len(trace); index++ {
@@ -213,7 +213,7 @@ func checkReplaceOutcome(t *testing.T, consent RunningHelper, outcome replaceOut
 			t.Fatal("a helper that already exited was stopped")
 		}
 	default:
-		restoring := outcome.verify == nil && outcome.executable && !errors.Is(outcome.start, ErrLegacyHelperRunning)
+		restoring := outcome.verify == nil && outcome.executable
 		if slices.Contains(calls, "restore") != restoring {
 			t.Fatalf("calls %v, restore expected %v", calls, restoring)
 		}
@@ -227,13 +227,21 @@ func checkReplaceOutcome(t *testing.T, consent RunningHelper, outcome replaceOut
 	}
 }
 
-func TestRegistryKeepsAnOlderHelpersRecordingWithoutItsEntry(t *testing.T) {
+func TestRegistryRemovesProtocol2Recordings(t *testing.T) {
 	stateDir := filepath.Join(t.TempDir(), "state")
 	orphan := filepath.Join(stateDir, sessionsDirName, ids.New())
-	if err := os.MkdirAll(orphan, 0o700); err != nil {
-		t.Fatal(err)
+	recorded := filepath.Join(stateDir, sessionsDirName, ids.New())
+	for _, dir := range []string{orphan, recorded} {
+		if err := os.MkdirAll(dir, 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(dir, recordingName), []byte("old"), 0o600); err != nil {
+			t.Fatal(err)
+		}
 	}
-	if err := os.WriteFile(filepath.Join(orphan, recordingName), []byte("old"), 0o600); err != nil {
+	entry := fmt.Sprintf(`{"id":%q,"created_at":%q,"incarnation":%q,"cols":80,"rows":24,"running":true}`,
+		filepath.Base(recorded), time.Now().UTC().Format(time.RFC3339Nano), ids.New())
+	if err := os.WriteFile(filepath.Join(recorded, entryName), []byte(entry), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	supervisor, err := New(Config{StateDir: stateDir, CommandTimeout: 5 * time.Second})
@@ -241,7 +249,16 @@ func TestRegistryKeepsAnOlderHelpersRecordingWithoutItsEntry(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = supervisor.Close() })
-	if data, err := os.ReadFile(filepath.Join(orphan, recordingName)); err != nil || string(data) != "old" {
-		t.Fatalf("older helper's recording after load = %q, %v; want it untouched", data, err)
+	for _, dir := range []string{orphan, recorded} {
+		if _, err := os.Lstat(dir); !errors.Is(err, os.ErrNotExist) {
+			t.Fatalf("protocol 2 session directory %s after load: %v, want it removed", dir, err)
+		}
+	}
+	sessions, err := supervisor.List(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(sessions) != 0 {
+		t.Fatalf("sessions after load = %+v, want none", sessions)
 	}
 }

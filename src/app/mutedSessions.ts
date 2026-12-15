@@ -2,7 +2,7 @@ import { useSyncExternalStore } from "react";
 import { createSyncedPreference } from "./syncedPreference";
 
 // A muted session's needs_me and just_finished states are hidden everywhere: no notification, no inbox entry, no
-// badge. The list follows the account, so muting on one device mutes on all of them; a durable terminal keeps its
+// badge; its output does not light the unread dot on its tab either. The list follows the account, so muting on one device mutes on all of them; a durable terminal keeps its
 // tab id on every device that takes it over.
 export const MUTED_SESSIONS_PREFERENCE_KEY = "terminal.mutedSessions";
 const STORAGE_KEY = "nexterm.mutedSessions.v1";
@@ -11,8 +11,8 @@ const STORAGE_KEY = "nexterm.mutedSessions.v1";
 // sessions that ended long ago.
 export const MUTED_SESSIONS_LIMIT = 200;
 
-// A temporary terminal's tab id is 32 lowercase hex characters; a durable terminal's is the 26-character id the backend
-// generates with ids.New, the same on every device. internal/account/preferences.go accepts exactly these two forms.
+// A Docker exec tab's id is 32 lowercase hex characters; any other terminal's is the 26-character id the backend
+// generates with ids.New. internal/account/preferences.go accepts exactly these two forms.
 const TAB_ID = /^(?:[0-9a-f]{32}|[0-9A-Za-z]{26})$/;
 
 export function parseMutedSessions(value: unknown): string[] | null {

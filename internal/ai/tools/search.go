@@ -10,11 +10,9 @@ import (
 	"sort"
 	"strconv"
 	"strings"
-	"sync"
 	"time"
 
 	"github.com/Hello-CTF/NexTerm/internal/transport/base"
-	"github.com/cloudwego/eino/components/tool/utils"
 )
 
 // find_files and grep_files search the session's host read-only. They run ripgrep, grep/find or PowerShell
@@ -22,9 +20,6 @@ import (
 const (
 	FindFilesTool = "find_files"
 	GrepFilesTool = "grep_files"
-	// SearchFilesAlias is the deprecated single search tool. It stays callable for one release and maps to
-	// find_files or grep_files; it is not offered to the model.
-	SearchFilesAlias = "search_files"
 )
 
 const (
@@ -101,30 +96,6 @@ type GrepFilesArgs struct {
 	Offset          int    `json:"offset,omitempty" jsonschema_description:"Number of entries to skip before returning head_limit of them, to page through a long result (default 0)"`
 }
 
-// SearchFilesArgs is the deprecated search_files payload. by is optional now: without it a glob-looking pattern
-// searches names and anything else searches contents.
-type SearchFilesArgs struct {
-	Path    string `json:"path,omitempty" jsonschema_description:"Directory to search under"`
-	Pattern string `json:"pattern" jsonschema:"required" jsonschema_description:"File name glob when by=name; regular expression when by=content"`
-	By      string `json:"by,omitempty" jsonschema_description:"Match file names (name) or file contents (content)"`
-}
-
-// searchFilesAliasSchema validates search_files calls; it is never offered to the model.
-var searchFilesAliasSchema = sync.OnceValue(func() Schema {
-	info, err := utils.GoStruct2ToolInfo[SearchFilesArgs](SearchFilesAlias, "Deprecated: use find_files or grep_files.")
-	if err != nil {
-		panic(err)
-	}
-	converted, err := info.ParamsOneOf.ToJSONSchema()
-	if err != nil {
-		panic(err)
-	}
-	var parameters map[string]any
-	encoded, _ := json.Marshal(converted)
-	_ = json.Unmarshal(encoded, &parameters)
-	return Schema{Name: SearchFilesAlias, Description: info.Desc, Parameters: parameters}
-})
-
 // searchRequest is a validated find_files or grep_files call.
 type searchRequest struct {
 	find           bool
@@ -143,8 +114,6 @@ type searchRequest struct {
 	// names filters by the find pattern or the grep glob; types by the grep type. Both may be empty.
 	names globMatcher
 	types globMatcher
-	// alias marks a call that came in as search_files, so the result can point the model at the new tools.
-	alias string
 }
 
 func (q searchRequest) tool() string {
@@ -542,49 +511,6 @@ func (r *Registry) grepFiles(ctx context.Context, scope Scope, raw []byte) Outpu
 	return r.runSearch(ctx, scope, request)
 }
 
-// searchFilesAlias maps a search_files call: by=name to find_files, by=content to grep_files in content mode (the
-// old tool returned matching lines). Without by, a pattern that looks like a glob searches names.
-func (r *Registry) searchFilesAlias(ctx context.Context, scope Scope, raw []byte) Output {
-	var args SearchFilesArgs
-	if err := decode(raw, &args); err != nil {
-		return Fail(err)
-	}
-	by := strings.TrimSpace(args.By)
-	if by == "" {
-		by = "content"
-		if looksLikeGlob(args.Pattern) {
-			by = "name"
-		}
-	}
-	var request searchRequest
-	var failure *Output
-	switch by {
-	case "name":
-		request, failure = normalizeFindArgs(FindFilesArgs{Pattern: args.Pattern, Path: args.Path})
-	case "content":
-		request, failure = normalizeGrepArgs(GrepFilesArgs{Pattern: args.Pattern, Path: args.Path, OutputMode: searchOutputContent})
-	default:
-		output := searchInvalid("by 必须为 name 或 content（可以省略）；search_files 已弃用，请改用 find_files 或 grep_files",
-			"by must be name or content (or omitted); search_files is deprecated, use find_files or grep_files instead")
-		return output
-	}
-	if failure != nil {
-		return *failure
-	}
-	request.alias = by
-	return r.runSearch(ctx, scope, request)
-}
-
-// looksLikeGlob tells a file glob from a regular expression for a search_files call without by. Regex-only syntax
-// (escapes, groups, alternation, anchors, ".*") means content; glob wildcards or a path means name; plain text is a
-// content search.
-func looksLikeGlob(pattern string) bool {
-	if strings.ContainsAny(pattern, `\()|+^$`) || strings.Contains(pattern, ".*") || strings.Contains(pattern, ".+") {
-		return false
-	}
-	return strings.ContainsAny(pattern, "*?[/{")
-}
-
 func (r *Registry) runSearch(ctx context.Context, scope Scope, request searchRequest) Output {
 	transport, err := r.transport(ctx, scope)
 	if err != nil {
@@ -603,9 +529,6 @@ func (r *Registry) runSearch(ctx context.Context, scope Scope, request searchReq
 		output = runPowerShellSearch(ctx, transport, request)
 	default:
 		output = r.walkSearch(ctx, scope, request)
-	}
-	if request.alias != "" && output.ModelText != "" {
-		output.ModelText += fmt.Sprintf("\n[search_files is deprecated and was run as %s; call %s directly next time]", request.tool(), request.tool())
 	}
 	return output
 }
@@ -1058,7 +981,6 @@ func DisplaySearchCall(call Call) string {
 	var fields struct {
 		Pattern         string `json:"pattern"`
 		Path            string `json:"path"`
-		By              string `json:"by"`
 		Glob            string `json:"glob"`
 		Type            string `json:"type"`
 		CaseInsensitive bool   `json:"case_insensitive"`
@@ -1069,11 +991,7 @@ func DisplaySearchCall(call Call) string {
 		Offset          int    `json:"offset"`
 	}
 	_ = json.Unmarshal(call.Args, &fields)
-	display := call.Name
-	if call.Name == SearchFilesAlias && fields.By != "" {
-		display += " " + fields.By
-	}
-	display += " " + displayValue(fields.Pattern)
+	display := call.Name + " " + displayValue(fields.Pattern)
 	if fields.Path != "" {
 		display += " in " + fields.Path
 	}

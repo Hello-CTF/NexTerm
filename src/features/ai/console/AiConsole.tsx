@@ -1,8 +1,8 @@
-import { useEffect, useRef, useState, useSyncExternalStore, type DragEvent as ReactDragEvent } from "react";
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type DragEvent as ReactDragEvent, type RefObject } from "react";
 import { AI_CONSOLE_BOARD_KEY, useUi, type AiDockTab } from "../../../app/store";
 import { aiApi } from "../../../ipc/commands";
 import { ContextMenu, type ContextMenuState } from "../../../ui/ContextMenu";
-import { IconClose, IconPlus } from "../../../ui/icons";
+import { IconClose, IconPanelLeft, IconPlus } from "../../../ui/icons";
 import { clipText } from "../../../ui/textClip";
 import { useAiTabNeedsInput } from "../aiNeedsInput";
 import { closeAiTabGuarded } from "../aiTabClose";
@@ -12,6 +12,29 @@ import { t as tr } from "../../../i18n";
 
 const DRAG_AI_ASSISTANT = "application/x-nexterm-ai-assistant";
 const MAX_TITLE = 80;
+
+// Below this console width the assistant list leaves the side and becomes a drawer over the chat, so a phone, a folded
+// phone's inner screen or a narrow window gives the whole height to the conversation; a tablet in landscape and the
+// desktop keep both panes, leaving the chat at least ~480px beside the 240px list.
+export const CONSOLE_DRAWER_WIDTH = 720;
+
+// useConsoleNarrow measures the console itself, not the viewport, since docks and the rail take part of the window.
+// Without ResizeObserver it stays wide.
+function useConsoleNarrow<T extends HTMLElement>(): [RefObject<T | null>, boolean] {
+  const ref = useRef<T>(null);
+  const [narrow, setNarrow] = useState(false);
+  useEffect(() => {
+    const element = ref.current;
+    if (!element || typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver((entries) => {
+      const width = entries[0]?.contentRect.width ?? element.clientWidth;
+      if (width > 0) setNarrow(width < CONSOLE_DRAWER_WIDTH);
+    });
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, []);
+  return [ref, narrow];
+}
 
 interface AssistantRowProps {
   tab: AiDockTab;
@@ -30,6 +53,7 @@ interface AssistantRowProps {
   onDrop: (e: ReactDragEvent<HTMLElement>) => void;
   onDragEnd: () => void;
   onMove: (step: -1 | 1) => void;
+  onNeedsYou: (id: string, needsYou: boolean) => void;
 }
 
 function AssistantRow(props: AssistantRowProps) {
@@ -37,6 +61,11 @@ function AssistantRow(props: AssistantRowProps) {
   useSyncExternalStore(subscribeAiTabBusy, getAiTabBusyVersion);
   const running = aiTabBusyIds.has(tab.id);
   const needsYou = useAiTabNeedsInput(tab.id);
+  const { onNeedsYou } = props;
+  useEffect(() => {
+    onNeedsYou(tab.id, needsYou);
+    return () => onNeedsYou(tab.id, false);
+  }, [onNeedsYou, tab.id, needsYou]);
   const [draftTitle, setDraftTitle] = useState(tab.title);
   const settled = useRef(false);
   useEffect(() => {
@@ -157,7 +186,22 @@ export function AiConsole({ visible }: { visible: boolean }) {
   const [editingId, setEditingId] = useState<string | null>(null);
   const [menu, setMenu] = useState<ContextMenuState | null>(null);
   const [dropTarget, setDropTarget] = useState<{ id: string; before: boolean } | null>(null);
+  const [rootRef, narrow] = useConsoleNarrow<HTMLDivElement>();
+  const [drawerOpen, setDrawerOpen] = useState(false);
+  const [needingYou, setNeedingYou] = useState<ReadonlySet<string>>(() => new Set());
+  const toggleRef = useRef<HTMLButtonElement>(null);
+  const listRef = useRef<HTMLDivElement>(null);
   useSyncExternalStore(subscribeAiTabBusy, getAiTabBusyVersion);
+
+  const noteNeedsYou = useCallback((id: string, value: boolean) => {
+    setNeedingYou((current) => {
+      if (current.has(id) === value) return current;
+      const next = new Set(current);
+      if (value) next.add(id);
+      else next.delete(id);
+      return next;
+    });
+  }, []);
 
   useEffect(() => {
     ensureAiBoard(AI_CONSOLE_BOARD_KEY);
@@ -165,11 +209,36 @@ export function AiConsole({ visible }: { visible: boolean }) {
 
   const tabs = board?.tabs ?? [];
   const selectedId = board?.activeTabId ?? tabs[tabs.length - 1]?.id ?? null;
+  const drawer = narrow && drawerOpen;
+  // What the closed drawer hides: another assistant waiting for an answer or still running.
+  const othersNeedYou = tabs.some((tab) => tab.id !== selectedId && needingYou.has(tab.id));
+  const othersRunning = tabs.some((tab) => tab.id !== selectedId && aiTabBusyIds.has(tab.id));
+
+  useEffect(() => {
+    if (!narrow) setDrawerOpen(false);
+  }, [narrow]);
+
+  useEffect(() => {
+    if (!drawer) return;
+    const list = listRef.current;
+    (list?.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]') ?? list)?.focus();
+  }, [drawer]);
+
+  const closeDrawer = (returnFocus: boolean) => {
+    setDrawerOpen(false);
+    if (returnFocus) toggleRef.current?.focus();
+  };
+
+  const select = (id: string) => {
+    setActiveAiTab(AI_CONSOLE_BOARD_KEY, id);
+    if (narrow) setDrawerOpen(false);
+  };
 
   const handleNew = () => {
     const blank = tabs.find((tab) => !tab.conversationId && !(tab.draft ?? "").trim() && !aiTabBusyIds.has(tab.id));
     if (blank) setActiveAiTab(AI_CONSOLE_BOARD_KEY, blank.id);
     else addAiTab(AI_CONSOLE_BOARD_KEY);
+    if (narrow) setDrawerOpen(false);
   };
 
   const releaseRename = async (tab: AiDockTab) => {
@@ -214,10 +283,32 @@ export function AiConsole({ visible }: { visible: boolean }) {
   };
 
   return (
-    <div className="flex h-full min-h-0 flex-col bg-neutral-950 sm:flex-row" data-ai-console="">
+    <div
+      ref={rootRef}
+      className="relative flex h-full min-h-0 flex-row bg-neutral-950"
+      data-ai-console=""
+      data-layout={narrow ? "drawer" : "columns"}
+    >
+      {drawer && (
+        <div className="absolute inset-0 z-20 bg-black/50" aria-hidden="true" onClick={() => closeDrawer(false)} />
+      )}
       <aside
-        className="flex shrink-0 flex-col border-b border-neutral-800/60 sm:w-60 sm:border-b-0 sm:border-r"
+        id="nx-ai-console-list"
+        className={
+          narrow
+            ? drawer
+              ? "absolute inset-y-0 left-0 z-30 flex w-[min(85%,300px)] flex-col border-r border-neutral-800/60 bg-neutral-950 shadow-2xl"
+              : "hidden"
+            : "flex w-60 shrink-0 flex-col border-r border-neutral-800/60"
+        }
         aria-label={tr("AI 助手列表")}
+        data-open={drawer ? "true" : undefined}
+        onKeyDown={(e) => {
+          if (!drawer || e.key !== "Escape" || editingId) return;
+          e.preventDefault();
+          e.stopPropagation();
+          closeDrawer(true);
+        }}
       >
         <div className="nx-panel-head flex h-[38px] shrink-0 items-center gap-1.5 border-b border-neutral-800/60 px-3">
           <span className="text-[12.5px] font-semibold text-neutral-100">{tr("AI 助手")}</span>
@@ -233,10 +324,12 @@ export function AiConsole({ visible }: { visible: boolean }) {
           </button>
         </div>
         <div
+          ref={listRef}
           role="tablist"
+          tabIndex={-1}
           aria-orientation="vertical"
           aria-label={tr("AI 助手列表")}
-          className="flex max-h-40 min-h-0 flex-1 flex-col gap-0.5 overflow-y-auto p-1.5 sm:max-h-none"
+          className="flex min-h-0 flex-1 flex-col gap-0.5 overflow-y-auto p-1.5 outline-none"
         >
           {tabs.map((tab) => (
             <AssistantRow
@@ -245,7 +338,8 @@ export function AiConsole({ visible }: { visible: boolean }) {
               selected={tab.id === selectedId}
               editing={editingId === tab.id}
               dropEdge={dropTarget?.id === tab.id ? (dropTarget.before ? "before" : "after") : null}
-              onSelect={() => setActiveAiTab(AI_CONSOLE_BOARD_KEY, tab.id)}
+              onSelect={() => select(tab.id)}
+              onNeedsYou={noteNeedsYou}
               onStartRename={() => setEditingId(tab.id)}
               onCommitRename={(title) => commitRename(tab, title)}
               onCancelRename={() => setEditingId(null)}
@@ -310,6 +404,36 @@ export function AiConsole({ visible }: { visible: boolean }) {
 
       <section className="flex min-h-0 min-w-0 flex-1 flex-col" aria-label={tr("AI 助手对话")}>
         <div className="nx-panel-head flex h-[38px] shrink-0 items-center gap-1.5 border-b border-neutral-800/60 px-3">
+          {narrow && (
+            <button
+              ref={toggleRef}
+              type="button"
+              className="nx-icon-btn nx-icon-btn-sm relative -ml-1.5 shrink-0"
+              title={tr("AI 助手列表")}
+              aria-label={tr("AI 助手列表")}
+              aria-expanded={drawer}
+              aria-controls="nx-ai-console-list"
+              data-ai-console-drawer-toggle=""
+              onClick={() => setDrawerOpen((open) => !open)}
+            >
+              <IconPanelLeft size={13} />
+              {othersNeedYou ? (
+                <span
+                  className="absolute right-0.5 top-0.5 h-2 w-2 rounded-full bg-amber-400"
+                  role="img"
+                  aria-label={tr("需要你")}
+                  data-ai-console-others="needs-you"
+                />
+              ) : othersRunning ? (
+                <span
+                  className="absolute right-0.5 top-0.5 h-2 w-2 rounded-full bg-green-300"
+                  role="img"
+                  aria-label={tr("AI 正在回答")}
+                  data-ai-console-others="running"
+                />
+              ) : null}
+            </button>
+          )}
           <span className="min-w-0 truncate text-[12.5px] font-semibold text-neutral-100">
             {tabs.find((tab) => tab.id === selectedId)?.title ?? tr("AI 助手")}
           </span>
@@ -321,6 +445,20 @@ export function AiConsole({ visible }: { visible: boolean }) {
               <span className="nx-dot nx-dot-pulse" />
               {tr("接管中")}
             </span>
+          )}
+          {narrow && (
+            <>
+              <div className="nx-spacer" />
+              <button
+                type="button"
+                className="nx-icon-btn nx-icon-btn-sm -mr-1.5 shrink-0"
+                title={tr("新建助手")}
+                aria-label={tr("新建助手")}
+                onClick={handleNew}
+              >
+                <IconPlus size={13} />
+              </button>
+            </>
           )}
         </div>
         {tabs.map((tab) => {

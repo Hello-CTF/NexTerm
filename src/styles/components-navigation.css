@@ -18,12 +18,38 @@
     flex-shrink: 0;
   }
 
+  /* A short window shrinks the buttons (down to 28px) and the separators so the bottom ones are never cut off; the
+     rail clips instead of scrolling while it can, because scrolling would clip the tooltips beside it. */
+  .nx-rail > .nx-rail-btn {
+    flex-shrink: 1;
+    min-height: 28px;
+  }
+
   .nx-rail-sep {
     width: 24px;
     height: 1px;
     margin: 6px 0;
     flex-shrink: 0;
     background: var(--nx-border-strong);
+  }
+
+  @media (max-height: 720px) {
+    .nx-rail {
+      gap: 2px;
+      padding-block: 6px;
+    }
+
+    .nx-rail-sep {
+      margin-block: 3px;
+    }
+  }
+
+  @media (max-height: 520px) {
+    .nx-rail {
+      overflow-x: hidden;
+      overflow-y: auto;
+      scrollbar-width: none;
+    }
   }
 
   .nx-rail-btn {
@@ -117,14 +143,17 @@
     cursor: default;
   }
 
-  .nx-menu-item:hover:not(:disabled) {
-    background: color-mix(in srgb, var(--color-accent) 18%, transparent);
-    color: var(--nx-fg-strong);
-  }
+  /* Touch screens keep :hover after a tap, so the highlight would stick to the tapped row. */
+  @media (hover: hover) {
+    .nx-menu-item:hover:not(:disabled) {
+      background: color-mix(in srgb, var(--color-accent) 18%, transparent);
+      color: var(--nx-fg-strong);
+    }
 
-  .nx-menu-item.is-danger:hover:not(:disabled) {
-    background: color-mix(in srgb, var(--color-red-500) 20%, transparent);
-    color: var(--color-red-300);
+    .nx-menu-item.is-danger:hover:not(:disabled) {
+      background: color-mix(in srgb, var(--color-red-500) 20%, transparent);
+      color: var(--color-red-300);
+    }
   }
 
   .nx-menu-item:disabled {
@@ -140,8 +169,10 @@
     color: var(--nx-fg-tertiary);
   }
 
-  .nx-menu-item:hover:not(:disabled) .nx-menu-icon {
-    color: var(--color-blue-300);
+  @media (hover: hover) {
+    .nx-menu-item:hover:not(:disabled) .nx-menu-icon {
+      color: var(--color-blue-300);
+    }
   }
 
   .nx-menu-label {
@@ -204,9 +235,11 @@
     cursor: default;
   }
 
-  .nx-menu-trailing:hover:not(:disabled) {
-    background: color-mix(in srgb, var(--color-red-500) 20%, transparent);
-    color: var(--color-red-300);
+  @media (hover: hover) {
+    .nx-menu-trailing:hover:not(:disabled) {
+      background: color-mix(in srgb, var(--color-red-500) 20%, transparent);
+      color: var(--color-red-300);
+    }
   }
 
   .nx-menu-trailing:disabled {
@@ -235,7 +268,7 @@
     left: 100%;
     z-index: 1;
     min-width: 176px;
-    max-width: 340px;
+    max-width: min(340px, calc(100vw - 16px));
     margin-left: 2px;
     padding: 4px;
     border: 1px solid var(--nx-border-strong);
@@ -318,6 +351,8 @@
   .nx-modal-footer {
     display: flex;
     flex: 0 0 auto;
+    /* Buttons move to a new row, and then wrap their own text, before they would spill past the dialog's edge. */
+    flex-wrap: wrap;
     justify-content: flex-end;
     gap: 8px;
     padding: 12px 18px;
@@ -353,8 +388,10 @@
     text-align: left;
     cursor: pointer;
   }
-  .nx-command-item:hover {
-    background: color-mix(in srgb, var(--color-neutral-800) 60%, transparent);
+  @media (hover: hover) {
+    .nx-command-item:hover {
+      background: color-mix(in srgb, var(--color-neutral-800) 60%, transparent);
+    }
   }
   .nx-command-item.is-active {
     background: color-mix(in srgb, var(--color-accent) 18%, transparent);

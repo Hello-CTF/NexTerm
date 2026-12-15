@@ -89,11 +89,6 @@ export const ipcContractManifest = {
       channel: false,
       stream: "none",
     },
-    "ai_get_provider": {
-      nested: false,
-      channel: false,
-      stream: "none",
-    },
     "ai_grant_list": {
       scope: "ai-grant",
       nested: false,
@@ -285,11 +280,6 @@ export const ipcContractManifest = {
       output: { go: "github.com/Hello-CTF/NexTerm/internal/ai/agent.RunSettings", ts: "RunSettings" },
     },
     "ai_set_permission": {
-      nested: false,
-      channel: false,
-      stream: "none",
-    },
-    "ai_set_provider": {
       nested: false,
       channel: false,
       stream: "none",
@@ -1939,6 +1929,14 @@ export const ipcContractManifest = {
       input: { go: "github.com/Hello-CTF/NexTerm/internal/app/production.remoteAdminCreateUserRequest", ts: "RemoteAdminCreateUserRequest" },
       output: { go: "*github.com/Hello-CTF/NexTerm/internal/sync.RemoteAccountUserResult", ts: "RemoteAccountUserResult | null" },
     },
+    "remote_account_admin_delete_user": {
+      scope: "remote",
+      nested: true,
+      channel: false,
+      stream: "none",
+      input: { go: "github.com/Hello-CTF/NexTerm/internal/app/production.remoteAdminDeleteUserRequest", ts: "RemoteAdminDeleteUserRequest" },
+      output: { go: "*github.com/Hello-CTF/NexTerm/internal/sync.RemoteAccountDeleteResult", ts: "RemoteAccountDeleteResult | null" },
+    },
     "remote_account_admin_set_user_state": {
       scope: "remote",
       nested: true,
@@ -2452,14 +2450,6 @@ export const ipcContractManifest = {
       stream: "none",
       input: { go: "struct{}", ts: "Record<string, never>" },
       output: { go: "[]github.com/Hello-CTF/NexTerm/internal/app/production.snippetDTO", ts: "SnippetDTO[]" },
-    },
-    "snippet_migration_status": {
-      scope: "snippet",
-      nested: false,
-      channel: false,
-      stream: "none",
-      input: { go: "struct{}", ts: "Record<string, never>" },
-      output: { go: "github.com/Hello-CTF/NexTerm/internal/app/production.snippetMigrationStatusDTO", ts: "SnippetMigrationStatusDTO" },
     },
     "snippet_update": {
       scope: "snippet",
@@ -3339,6 +3329,62 @@ export const ipcContractManifest = {
       input: { go: "github.com/Hello-CTF/NexTerm/internal/app/production.vaultPasswordRequest", ts: "VaultPasswordRequest" },
       output: { go: "any", ts: "unknown" },
     },
+    "voice_append": {
+      scope: "voice",
+      nested: false,
+      channel: false,
+      stream: "none",
+      input: { go: "github.com/Hello-CTF/NexTerm/internal/app/production.voiceAppendRequest", ts: "VoiceAppendRequest" },
+      output: { go: "github.com/Hello-CTF/NexTerm/internal/app/production.voiceAppendDTO", ts: "VoiceAppendDTO" },
+    },
+    "voice_cancel": {
+      scope: "voice",
+      nested: false,
+      channel: false,
+      stream: "none",
+      input: { go: "github.com/Hello-CTF/NexTerm/internal/app/production.voiceSessionRequest", ts: "VoiceSessionRequest" },
+      output: { go: "github.com/Hello-CTF/NexTerm/internal/app/production.voiceCancelDTO", ts: "VoiceCancelDTO" },
+    },
+    "voice_cleanup": {
+      scope: "voice",
+      nested: false,
+      channel: false,
+      stream: "none",
+      input: { go: "github.com/Hello-CTF/NexTerm/internal/app/production.voiceCleanupRequest", ts: "VoiceCleanupRequest" },
+      output: { go: "github.com/Hello-CTF/NexTerm/internal/app/production.voiceCleanupDTO", ts: "VoiceCleanupDTO" },
+    },
+    "voice_settings_get": {
+      scope: "voice",
+      nested: false,
+      channel: false,
+      stream: "none",
+      input: { go: "struct{}", ts: "Record<string, never>" },
+      output: { go: "github.com/Hello-CTF/NexTerm/internal/app/production.voiceSettingsDTO", ts: "VoiceSettingsDTO" },
+    },
+    "voice_settings_set": {
+      scope: "voice",
+      nested: false,
+      channel: false,
+      stream: "none",
+      input: { go: "github.com/Hello-CTF/NexTerm/internal/app/production.voiceSettingsDTO", ts: "VoiceSettingsDTO" },
+      output: { go: "github.com/Hello-CTF/NexTerm/internal/app/production.voiceSettingsDTO", ts: "VoiceSettingsDTO" },
+    },
+    "voice_start": {
+      scope: "voice",
+      nested: false,
+      channel: false,
+      stream: "none",
+      input: { go: "github.com/Hello-CTF/NexTerm/internal/app/production.voiceStartRequest", ts: "VoiceStartRequest" },
+      output: { go: "github.com/Hello-CTF/NexTerm/internal/app/production.voiceStartDTO", ts: "VoiceStartDTO" },
+    },
+    "voice_stop": {
+      scope: "voice",
+      nested: false,
+      channel: false,
+      stream: "none",
+      input: { go: "github.com/Hello-CTF/NexTerm/internal/app/production.voiceSessionRequest", ts: "VoiceSessionRequest" },
+      output: { go: "github.com/Hello-CTF/NexTerm/internal/app/production.voiceStopDTO", ts: "VoiceStopDTO" },
+    },
     "wake_asset": {
       scope: "wake",
       nested: false,
@@ -3364,7 +3410,6 @@ export const ipcContractManifest = {
     "ai_conversation_retitle",
     "ai_edit_resend",
     "ai_get_permission",
-    "ai_get_provider",
     "ai_hitl_events",
     "ai_hitl_snapshot",
     "ai_messages",
@@ -3388,7 +3433,6 @@ export const ipcContractManifest = {
     "ai_run_get",
     "ai_run_list",
     "ai_set_permission",
-    "ai_set_provider",
     "ai_steer",
     "ai_takeover_cancel",
     "ai_takeover_confirm",
@@ -4434,6 +4478,10 @@ export interface IPCCommandTypeMap {
     input: contractTypes.RemoteAdminCreateUserRequest;
     output: contractTypes.RemoteAccountUserResult | null;
   };
+  "remote_account_admin_delete_user": {
+    input: contractTypes.RemoteAdminDeleteUserRequest;
+    output: contractTypes.RemoteAccountDeleteResult | null;
+  };
   "remote_account_admin_set_user_state": {
     input: contractTypes.RemoteAdminSetStateRequest;
     output: contractTypes.RemoteOK;
@@ -4679,10 +4727,6 @@ export interface IPCCommandTypeMap {
   "snippet_list": {
     input: Record<string, never>;
     output: contractTypes.SnippetDTO[];
-  };
-  "snippet_migration_status": {
-    input: Record<string, never>;
-    output: contractTypes.SnippetMigrationStatusDTO;
   };
   "snippet_update": {
     input: contractTypes.SnippetPatchRequest;
@@ -5079,6 +5123,34 @@ export interface IPCCommandTypeMap {
   "vault_unlock": {
     input: contractTypes.VaultPasswordRequest;
     output: unknown;
+  };
+  "voice_append": {
+    input: contractTypes.VoiceAppendRequest;
+    output: contractTypes.VoiceAppendDTO;
+  };
+  "voice_cancel": {
+    input: contractTypes.VoiceSessionRequest;
+    output: contractTypes.VoiceCancelDTO;
+  };
+  "voice_cleanup": {
+    input: contractTypes.VoiceCleanupRequest;
+    output: contractTypes.VoiceCleanupDTO;
+  };
+  "voice_settings_get": {
+    input: Record<string, never>;
+    output: contractTypes.VoiceSettingsDTO;
+  };
+  "voice_settings_set": {
+    input: contractTypes.VoiceSettingsDTO;
+    output: contractTypes.VoiceSettingsDTO;
+  };
+  "voice_start": {
+    input: contractTypes.VoiceStartRequest;
+    output: contractTypes.VoiceStartDTO;
+  };
+  "voice_stop": {
+    input: contractTypes.VoiceSessionRequest;
+    output: contractTypes.VoiceStopDTO;
   };
   "wake_asset": {
     input: contractTypes.WakeAssetRequest;

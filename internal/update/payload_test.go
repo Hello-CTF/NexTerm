@@ -59,27 +59,24 @@ func requirePayloadFile(t *testing.T, path, body string) {
 	}
 }
 
-func TestLinuxPayloadStagesAndRejectsInvalidRuntime(t *testing.T) {
-	marker := `{"unavailable":"the privacy engine is built into the application"}`
-	valid := []payloadEntry{{"usr/bin/nexterm-desktop", "new", 0}, {"usr/bin/ai-runtime/runtime.json", marker, 0}}
+func TestLinuxPayloadReplacesExecutableOrLeavesItIntact(t *testing.T) {
+	executable := payloadEntry{"usr/bin/nexterm-desktop", "new", 0}
 	for _, test := range []struct {
 		name         string
 		entries      []payloadEntry
 		cancel, fail bool
 	}{
-		{name: "legacy runtime marker", entries: valid},
-		{name: "payload without runtime", entries: valid[:1]},
-		{name: "duplicate", entries: append(append([]payloadEntry{}, valid...), valid[1]), fail: true},
-		{name: "traversal", entries: append(append([]payloadEntry{}, valid...), payloadEntry{"usr/bin/ai-runtime/../../outside", "bad", 0}), fail: true},
-		{name: "symlink", entries: append(append([]payloadEntry{}, valid...), payloadEntry{"usr/bin/ai-runtime/link", "", tar.TypeSymlink}), fail: true},
-		{name: "canceled", entries: valid, cancel: true, fail: true},
+		{name: "executable", entries: []payloadEntry{executable}},
+		{name: "other entries ignored", entries: []payloadEntry{{"usr/share/doc/nexterm/copyright", "doc", 0}, {"usr/bin", "", tar.TypeDir}, executable}},
+		{name: "missing executable", entries: []payloadEntry{{"usr/share/doc/nexterm/copyright", "doc", 0}}, fail: true},
+		{name: "duplicate", entries: []payloadEntry{executable, executable}, fail: true},
+		{name: "symlink", entries: []payloadEntry{{"usr/bin/nexterm-desktop", "", tar.TypeSymlink}}, fail: true},
+		{name: "canceled", entries: []payloadEntry{executable}, cancel: true, fail: true},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			dir := t.TempDir()
 			exe := filepath.Join(dir, "nexterm-desktop")
-			runtime := filepath.Join(dir, "ai-runtime/libonnxruntime.so")
 			writePayloadFile(t, exe, "old")
-			writePayloadFile(t, runtime, "old-native")
 			ctx, cancel := context.WithCancel(context.Background())
 			defer cancel()
 			if test.cancel {
@@ -91,68 +88,34 @@ func TestLinuxPayloadStagesAndRejectsInvalidRuntime(t *testing.T) {
 					t.Fatal("expected failure")
 				}
 				requirePayloadFile(t, exe, "old")
-				requirePayloadFile(t, runtime, "old-native")
-				return
+			} else {
+				if err != nil {
+					t.Fatal(err)
+				}
+				requirePayloadFile(t, exe, "new")
 			}
-			if err != nil {
-				t.Fatal(err)
-			}
-			requirePayloadFile(t, exe, "new")
-			if len(test.entries) == 1 {
-				// A payload without ai-runtime leaves the existing directory alone.
-				requirePayloadFile(t, runtime, "old-native")
-				return
-			}
-			// The marker replaces the ONNX Runtime an older release installed.
-			requirePayloadFile(t, filepath.Join(dir, "ai-runtime/runtime.json"), marker)
-			if _, err := os.Stat(runtime); !errors.Is(err, os.ErrNotExist) {
-				t.Fatalf("stale library survived the runtime marker: %v", err)
+			if staged, _ := filepath.Glob(filepath.Join(dir, ".nexterm-update-*")); len(staged) != 0 {
+				t.Fatalf("staging directory remains: %v", staged)
 			}
 		})
 	}
 }
 
-func TestLinuxPayloadRestoresRuntimeWhenExecutableCannotBeReplaced(t *testing.T) {
-	dir := t.TempDir()
-	exe := filepath.Join(dir, "nexterm-desktop")
-	if err := os.Mkdir(exe, 0755); err != nil {
-		t.Fatal(err)
-	}
-	library := filepath.Join(dir, "ai-runtime/libonnxruntime.so")
-	writePayloadFile(t, library, "old")
-	err := installLinuxPayload(context.Background(), payloadTar(t, payloadEntry{"usr/bin/nexterm-desktop", "new", 0}, payloadEntry{"usr/bin/ai-runtime/runtime.json", `{"unavailable":"built in"}`, 0}), exe)
-	if err == nil {
-		t.Fatal("expected executable replacement failure")
-	}
-	requirePayloadFile(t, library, "old")
-}
-
-func TestWindowsPayloadRollsBackBothImages(t *testing.T) {
-	const marker = `{"unavailable":"the privacy engine is built into the application"}`
-	for _, mode := range []string{"success", "installer error", "missing executable", "no old runtime"} {
+func TestWindowsPayloadRollsBackExecutable(t *testing.T) {
+	for _, mode := range []string{"success", "installer error", "missing executable"} {
 		t.Run(mode, func(t *testing.T) {
 			dir := t.TempDir()
 			exe := filepath.Join(dir, "nexterm.exe")
-			library := filepath.Join(dir, "ai-runtime/onnxruntime.dll")
-			license := filepath.Join(dir, "ai-runtime/licenses/ONNX-RUNTIME-LICENSE")
-			manifest := filepath.Join(dir, "ai-runtime/runtime.json")
 			writePayloadFile(t, exe, "old")
-			if mode != "no old runtime" {
-				writePayloadFile(t, library, "old-ort")
-				writePayloadFile(t, license, "old-license")
-			}
 			err := installWindowsPayload(exe, func() error {
-				for _, name := range []string{exe, library, license} {
-					if _, err := os.Stat(name); !errors.Is(err, os.ErrNotExist) {
-						t.Fatalf("loaded image %s not moved aside", name)
-					}
+				if _, err := os.Stat(exe); !errors.Is(err, os.ErrNotExist) {
+					t.Fatal("running executable not moved aside")
 				}
-				writePayloadFile(t, manifest, marker)
 				if mode == "missing executable" {
 					return nil
 				}
 				writePayloadFile(t, exe, "new")
-				if mode == "installer error" || mode == "no old runtime" {
+				if mode == "installer error" {
 					return errors.New("failed installer")
 				}
 				return nil
@@ -162,27 +125,13 @@ func TestWindowsPayloadRollsBackBothImages(t *testing.T) {
 					t.Fatal(err)
 				}
 				requirePayloadFile(t, exe, "new")
-				requirePayloadFile(t, manifest, marker)
-				for _, name := range []string{library, license} {
-					if _, err := os.Stat(name); !errors.Is(err, os.ErrNotExist) {
-						t.Fatalf("old runtime file %s survived: %v", name, err)
-					}
-				}
 			} else {
 				if err == nil {
 					t.Fatal("expected failure")
 				}
 				requirePayloadFile(t, exe, "old")
-				if mode != "no old runtime" {
-					requirePayloadFile(t, library, "old-ort")
-					requirePayloadFile(t, license, "old-license")
-				} else if _, err := os.Stat(filepath.Dir(library)); !errors.Is(err, os.ErrNotExist) {
-					t.Fatalf("partial runtime remains: %v", err)
-				}
 			}
-			if mode != "success" {
-				requireNoWindowsBackups(t, dir)
-			}
+			requireNoWindowsBackups(t, dir)
 		})
 	}
 }
@@ -191,11 +140,10 @@ func TestWindowsPayloadSweepsStaleBackups(t *testing.T) {
 	dir := t.TempDir()
 	exe := filepath.Join(dir, "nexterm.exe")
 	writePayloadFile(t, exe, "old")
-	writePayloadFile(t, filepath.Join(dir, windowsBackupPrefix+"stale", "ai-runtime", "onnxruntime.dll"), "stale")
+	writePayloadFile(t, filepath.Join(dir, windowsBackupPrefix+"stale", "nexterm.exe"), "stale")
 	writePayloadFile(t, filepath.Join(dir, "unrelated", "keep"), "keep")
 	if err := installWindowsPayload(exe, func() error {
 		writePayloadFile(t, exe, "new")
-		writePayloadFile(t, filepath.Join(dir, "ai-runtime/runtime.json"), `{"unavailable":"built in"}`)
 		return nil
 	}); err != nil {
 		t.Fatal(err)
@@ -209,24 +157,5 @@ func requireNoWindowsBackups(t *testing.T, dir string) {
 	matches, err := filepath.Glob(filepath.Join(dir, windowsBackupPrefix+"*"))
 	if err != nil || len(matches) != 0 {
 		t.Fatalf("stale update backups remain: %v %v", matches, err)
-	}
-}
-
-func TestWindowsPayloadDoesNotRequireRuntime(t *testing.T) {
-	for _, withMarker := range []bool{true, false} {
-		dir := t.TempDir()
-		exe := filepath.Join(dir, "nexterm.exe")
-		writePayloadFile(t, exe, "old")
-		err := installWindowsPayload(exe, func() error {
-			writePayloadFile(t, exe, "new")
-			if withMarker {
-				writePayloadFile(t, filepath.Join(dir, "ai-runtime/runtime.json"), `{"unavailable":"built in"}`)
-			}
-			return nil
-		})
-		if err != nil {
-			t.Fatalf("payload (marker %v) rejected: %v", withMarker, err)
-		}
-		requirePayloadFile(t, exe, "new")
 	}
 }

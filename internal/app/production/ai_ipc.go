@@ -20,10 +20,6 @@ type aiProfileRequest struct {
 	Preset  string           `json:"preset"`
 }
 
-type aiProviderRequest struct {
-	Config provider.Config `json:"config"`
-}
-
 type aiTestProviderRequest struct {
 	ID string `json:"id"`
 }
@@ -105,44 +101,6 @@ func registerAICommandsGuarded(dispatcher *ipc.Dispatcher, manager *profiles.Man
 					return provider.TestResult{}, aiIPCError(err)
 				}
 				return client.Test(ctx), nil
-			})
-		},
-		func() error {
-			return ipc.Register(dispatcher, "ai_get_provider", func(ctx context.Context, _ *ipc.Call, _ struct{}) (provider.Config, error) {
-				config, ok, err := manager.ActiveConfig(ctx)
-				if err != nil {
-					return provider.Config{}, aiIPCError(err)
-				}
-				if !ok {
-					config = provider.DefaultConfig()
-				}
-				config.APIKey = profiles.MaskAPIKey(config.APIKey)
-				return config, nil
-			})
-		},
-		func() error {
-			return ipc.Register(dispatcher, "ai_set_provider", func(ctx context.Context, _ *ipc.Call, input aiProviderRequest) (any, error) {
-				profile, ok, err := manager.ActiveProfile(ctx)
-				if err != nil {
-					return nil, aiIPCError(err)
-				}
-				if !ok {
-					profile = profiles.DefaultProfile()
-				}
-				config := input.Config
-				// The provider kind and thinking settings are edited on the
-				// profile itself; this legacy call keeps the stored ones.
-				profile.BaseURL = config.BaseURL
-				profile.APIKey = config.APIKey
-				profile.Model = config.Model
-				profile.FallbackModel = config.FallbackModel
-				profile.Temperature = config.Temperature
-				profile.ReasoningEffort = config.ReasoningEffort
-				profile.ContextWindow = config.ContextWindow
-				profile.Proxy = config.Proxy
-				profile.Stream = config.Stream
-				_, err = manager.Save(ctx, profile)
-				return nil, aiIPCError(err)
 			})
 		},
 		func() error {

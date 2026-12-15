@@ -856,7 +856,7 @@ export function JumpPalette({
           <span className="min-w-0 flex-1 truncate">
             <MatchText text={row.command.label} query={query} keywords={[row.command.section, row.command.hint]} />
           </span>
-          {row.command.hint && <span className="nx-command-hint shrink-0 text-[11px]">{row.command.hint}</span>}
+          {row.command.hint && <span className="nx-command-hint min-w-0 max-w-[45%] shrink truncate text-[11px]" title={row.command.hint}>{row.command.hint}</span>}
           {numberHint}
         </button>
       );
@@ -920,7 +920,7 @@ export function JumpPalette({
 
   return (
     <>
-    <div className="nx-overlay items-start justify-center pt-24" onClick={closeOverlay}>
+    <div className="nx-overlay nx-jump-overlay items-start justify-center" onClick={closeOverlay}>
       <div
         ref={modalRef}
         className="nx-modal nx-command-modal w-[560px] overflow-hidden p-0"

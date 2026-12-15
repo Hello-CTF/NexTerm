@@ -311,17 +311,12 @@ describe("desktop command envelopes", () => {
     });
   });
 
-  it("carries known-host accept material only when the presented key is provided", async () => {
+  it("carries the presented key with a known-host accept", async () => {
     runtime.Call.ByName.mockResolvedValue({ ok: true, data: null });
     const { assetApi } = await import("../ipc/commands");
 
-    await assetApi.knownHostAccept("10.0.0.8", 22, "ssh-ed25519", "SHA256:abc");
-    expect(requestAt(0)).toEqual({
-      cmd: "known_host_accept",
-      args: { host: "10.0.0.8", port: 22, keyType: "ssh-ed25519", fingerprint: "SHA256:abc" },
-    });
     await assetApi.knownHostAccept("10.0.0.8", 22, "ssh-ed25519", "SHA256:abc", "ZmFrZS1rZXk=");
-    expect(requestAt(1)).toEqual({
+    expect(requestAt(0)).toEqual({
       cmd: "known_host_accept",
       args: { host: "10.0.0.8", port: 22, keyType: "ssh-ed25519", fingerprint: "SHA256:abc", key: "ZmFrZS1rZXk=" },
     });
@@ -1048,7 +1043,7 @@ describe("web command behavior compatibility", () => {
     vi.stubGlobal("fetch", fetchMock);
     const { systemApi } = await import("../ipc/commands");
     const { setCsrfToken } = await import("../ipc/authApi");
-    setCsrfToken("csrf-1");
+    setCsrfToken("csrf-1", "tag-1");
 
     await expect(systemApi.platform()).resolves.toBe("linux");
     const [url, init] = fetchMock.mock.calls[0] as [string, { body: string }];
@@ -1066,7 +1061,7 @@ describe("web command behavior compatibility", () => {
     vi.stubGlobal("fetch", fetchMock);
     const { aiApi } = await import("../ipc/commands");
     const { setCsrfToken } = await import("../ipc/authApi");
-    setCsrfToken("csrf-1");
+    setCsrfToken("csrf-1", "tag-1");
 
     await aiApi.takeoverRun({
       tabId: "tab-1",
@@ -1098,7 +1093,7 @@ describe("web command behavior compatibility", () => {
     vi.stubGlobal("fetch", fetchMock);
     const { sessionApi } = await import("../ipc/commands");
     const { setCsrfToken } = await import("../ipc/authApi");
-    setCsrfToken("csrf-1");
+    setCsrfToken("csrf-1", "tag-1");
 
     await sessionApi.openLineTab("session-1", 120, 40, { toJSON: () => "line-1" });
     await sessionApi.lineExec("tab-1", "Set-Location -LiteralPath 'D:/Project'");
@@ -1130,7 +1125,7 @@ describe("web command behavior compatibility", () => {
     );
     const { terminalApi } = await import("../ipc/commands");
     const { setCsrfToken } = await import("../ipc/authApi");
-    setCsrfToken("csrf-1");
+    setCsrfToken("csrf-1", "tag-1");
 
     await expect(terminalApi.write("tab-1", new Uint8Array([1]))).rejects.toEqual(error);
   });
@@ -1141,7 +1136,7 @@ describe("web command behavior compatibility", () => {
     vi.stubGlobal("fetch", fetchMock);
     const { dbApi } = await import("../ipc/commands");
     const { setCsrfToken } = await import("../ipc/authApi");
-    setCsrfToken("csrf-1");
+    setCsrfToken("csrf-1", "tag-1");
 
     await expect(dbApi.query("c1", "UPDATE orders SET paid = true")).rejects.toEqual({
       code: "disconnected",
@@ -1161,7 +1156,7 @@ describe("web command behavior compatibility", () => {
     );
     const { dbApi } = await import("../ipc/commands");
     const { setCsrfToken } = await import("../ipc/authApi");
-    setCsrfToken("csrf-1");
+    setCsrfToken("csrf-1", "tag-1");
 
     await expect(dbApi.query("c1", "INSERT INTO orders VALUES (1)")).rejects.toEqual({
       code: "disconnected",
@@ -1174,7 +1169,7 @@ describe("web command behavior compatibility", () => {
     vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new Error("Failed to fetch")));
     const { dbApi } = await import("../ipc/commands");
     const { setCsrfToken } = await import("../ipc/authApi");
-    setCsrfToken("csrf-1");
+    setCsrfToken("csrf-1", "tag-1");
 
     await expect(dbApi.query("c1", "SELECT 1")).rejects.toEqual({
       code: "internal",
@@ -1197,7 +1192,7 @@ describe("web command behavior compatibility", () => {
     );
     const { systemApi } = await import("../ipc/commands");
     const { setCsrfToken } = await import("../ipc/authApi");
-    setCsrfToken("csrf-1");
+    setCsrfToken("csrf-1", "tag-1");
 
     await expect(systemApi.platform()).rejects.toEqual(error);
     await expect(systemApi.platform()).rejects.toMatchObject({

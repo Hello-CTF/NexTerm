@@ -11,6 +11,10 @@ type AppUser struct {
 	CreatedAt          int64  `gorm:"column:created_at;not null" json:"createdAt"`
 	UpdatedAt          int64  `gorm:"column:updated_at;not null" json:"updatedAt"`
 	LastLoginAt        *int64 `gorm:"column:last_login_at" json:"lastLoginAt"`
+	// DeletingAt marks an account an administrator deleted whose purge has not finished; the purge removes the row.
+	DeletingAt *int64 `gorm:"column:deleting_at" json:"deletingAt"`
+	// DeletingBy is the administrator who last started that deletion, for the audit record of a resumed purge.
+	DeletingBy *string `gorm:"column:deleting_by;size:191" json:"deletingBy"`
 }
 
 func (AppUser) TableName() string { return "app_user" }

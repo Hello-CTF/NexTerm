@@ -67,6 +67,8 @@ type KeyPreview struct {
 	Warnings        []string
 	TargetID        string
 	TargetUpdatedAt int64
+	// Encrypted reports a passphrase-protected key file: copying it into the vault needs the passphrase.
+	Encrypted bool
 }
 
 type ImportPreview struct {
@@ -83,6 +85,11 @@ type endpoint struct {
 	username string
 }
 
+// PreviewSSHConfigText plans hosts parsed from pasted config text. It reads no key file.
+func PreviewSSHConfigText(result *Result, existing []ExistingAsset, limits Limits) *ImportPreview {
+	return previewHosts("ssh-config", result, existing, nil, limits)
+}
+
 func PreviewSSHConfig(result *Result, existing []ExistingAsset, existingKeys []ExistingKey, limits Limits) *ImportPreview {
 	return previewHosts("ssh-config", result, existing, existingKeys, limits)
 }
@@ -91,13 +98,16 @@ func PreviewSSHConfig(result *Result, existing []ExistingAsset, existingKeys []E
 // clients, which share the duplicate, conflict, key and jump planning.
 func previewHosts(source string, result *Result, existing []ExistingAsset, existingKeys []ExistingKey, limits Limits) *ImportPreview {
 	limits = withDefaultLimits(limits)
-	preview := &ImportPreview{Source: source, Diagnostics: result.Diagnostics}
+	preview := &ImportPreview{Source: source, Diagnostics: result.Diagnostics, Truncated: result.Truncated}
 	existingByName, existingByEndpoint := indexExistingAssets(existing)
 	batchNames := map[string]endpoint{}
 	batchEndpoints := map[endpoint]string{}
 	hosts := make([]HostPreview, 0, len(result.Hosts))
 	reportedIdentities := map[string]bool{}
 	for _, host := range result.Hosts {
+		if _, exists := existingByName[strings.ToLower(host.Alias)]; exists && host.GeneratedJump {
+			continue
+		}
 		item := HostPreview{
 			Alias:         host.Alias,
 			Hostname:      host.Hostname,
@@ -115,6 +125,9 @@ func previewHosts(source string, result *Result, existing []ExistingAsset, exist
 			item.AuthMethod = "key"
 		case host.AuthMethod == "password":
 			item.AuthMethod = "password"
+		case host.AuthMethod == "key":
+			// Pasted text: the host names a key file that was not read.
+			item.AuthMethod = "key"
 		}
 		planHostAction(&item, existingByName, existingByEndpoint, batchNames, batchEndpoints)
 		ep := endpointOf(item.Hostname, item.Port, item.Username)
@@ -227,6 +240,7 @@ func planConfigKeys(preview *ImportPreview, hosts []HostPreview, existingKeys []
 			Path:        path,
 			Source:      preview.Source,
 			Action:      PlanAdd,
+			Encrypted:   info.Encrypted,
 		}
 		decideKeyAction(&item, seenFingerprints, existingByName, existingFPNames, batchNames)
 		seenFingerprints[info.Fingerprint] = true
@@ -267,8 +281,13 @@ func hasKeyName(byName map[string]ExistingKey, name string) bool {
 
 func validateProxyJumps(hosts []HostPreview, existing []ExistingAsset) {
 	existingNames := map[string]bool{}
+	existingByName := map[string]ExistingAsset{}
 	for _, asset := range existing {
-		existingNames[strings.ToLower(asset.Name)] = true
+		lower := strings.ToLower(asset.Name)
+		if !existingNames[lower] {
+			existingByName[lower] = asset
+		}
+		existingNames[lower] = true
 	}
 	canonicalAdd := map[string]int{}
 	for i := range hosts {
@@ -284,6 +303,17 @@ func validateProxyJumps(hosts []HostPreview, existing []ExistingAsset) {
 	blocked := make([]bool, len(hosts))
 	for i := range hosts {
 		imported := hosts[i].Action == PlanAdd
+		// A hop that resolves to an existing asset connects with that asset's settings; say so when the hop asks for
+		// another user or port.
+		for _, hop := range parseJumpHops(hosts[i].ProxyJump) {
+			asset, ok := existingByName[strings.ToLower(hop.host)]
+			if !ok || strings.EqualFold(hop.host, hosts[i].Alias) {
+				continue
+			}
+			if hop.user != "" && hop.user != asset.Username || hop.port != 0 && hop.port != int(asset.Port) {
+				hosts[i].Warnings = append(hosts[i].Warnings, fmt.Sprintf("ProxyJump %s 指定的用户或端口与现有资产 %q 的设置不同；导入后跳板按该资产自身的设置连接", hop.raw, asset.Name))
+			}
+		}
 		for _, hop := range jumpHops(hosts[i].ProxyJump) {
 			if strings.EqualFold(hop, hosts[i].Alias) {
 				hosts[i].Warnings = append(hosts[i].Warnings, fmt.Sprintf("跳板 %q 是该主机自身", hop))

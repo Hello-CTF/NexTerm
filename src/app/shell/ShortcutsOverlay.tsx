@@ -149,7 +149,7 @@ export function ShortcutsOverlay({ onClose }: { onClose: () => void }) {
     <div className="nx-overlay" onClick={onClose}>
       <div
         ref={modalRef}
-        className="nx-modal nx-shortcuts-modal"
+        className="nx-modal nx-modal-md nx-shortcuts-modal"
         role="dialog"
         aria-modal="true"
         aria-labelledby={titleId}
@@ -167,7 +167,7 @@ export function ShortcutsOverlay({ onClose }: { onClose: () => void }) {
             <IconClose size={13} />
           </button>
         </div>
-        <div className="nx-modal-body">
+        <div className="nx-modal-body flex flex-col">
           <input
             ref={inputRef}
             type="search"
@@ -177,7 +177,7 @@ export function ShortcutsOverlay({ onClose }: { onClose: () => void }) {
             value={filter}
             onChange={(event) => setFilter(event.target.value)}
           />
-          <div className="mt-3 max-h-[60vh] overflow-y-auto">
+          <div className="mt-3 min-h-0 flex-1 overflow-y-auto">
             {groups.length === 0 && (
               <p role="status" className="py-6 text-center text-[12px] text-neutral-500">
                 {t("没有匹配的快捷键")}
@@ -186,11 +186,11 @@ export function ShortcutsOverlay({ onClose }: { onClose: () => void }) {
             {groups.map((group) => (
               <section key={group.area} aria-label={group.label} className="mb-3">
                 <h3 className="mb-1 text-[11px] font-semibold uppercase tracking-wide text-neutral-500">{group.label}</h3>
-                <dl className="grid grid-cols-[1fr_auto] gap-x-4 gap-y-1 text-[12.5px]">
+                <dl className="grid grid-cols-[1fr_auto] gap-x-4 gap-y-1 max-[480px]:grid-cols-1 text-[12.5px]">
                   {group.rows.map((row) => (
                     <div key={row.id} className="contents" data-shortcut={row.id}>
                       <dt className="text-neutral-200">{row.label}</dt>
-                      <dd className="flex flex-wrap justify-end gap-1">
+                      <dd className="flex flex-wrap justify-end gap-1 max-[480px]:mb-1.5 max-[480px]:justify-start">
                         {row.chords.length === 0 ? (
                           <span className="text-neutral-500">{formatBinding(null)}</span>
                         ) : (

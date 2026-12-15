@@ -566,13 +566,13 @@ func (c *remoteClient) doOnce(request *http.Request, out any, csrf bool) (int, h
 }
 
 // invalidResponseMessage names what came back instead of JSON. A web page
-// means the route reached the server's web app (an older server without the
-// route, or a proxy page) rather than its API.
+// means the request reached a web page (a proxy page or a wrong address)
+// rather than the server's API.
 func invalidResponseMessage(contentType string) string {
 	mediaType, _, _ := mime.ParseMediaType(contentType)
 	switch {
 	case mediaType == "text/html":
-		return "远端同步响应数据结构无效：服务端返回了网页而不是接口数据，服务端版本可能过旧，或请求被反向代理拦截"
+		return "远端同步响应数据结构无效：服务端返回了网页而不是接口数据，请求可能被反向代理拦截或地址有误"
 	case mediaType != "" && mediaType != "application/json":
 		return "远端同步响应数据结构无效（Content-Type: " + mediaType + "）"
 	default:

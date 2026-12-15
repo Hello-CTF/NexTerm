@@ -35,7 +35,9 @@ export function ModelSelector({ onManage, tabKey = "" }: { onManage: () => void;
 
   useEffect(() => {
     if (!open) return;
-    const onDown = (e: MouseEvent) => {
+    // pointerdown fires as a finger lands, including one that starts a scroll; a touch emits mousedown only after
+    // the tap ends and never for a scroll, so the menu would close late or stay open.
+    const onDown = (e: PointerEvent) => {
       if (boxRef.current && !boxRef.current.contains(e.target as Node)) setOpen(false);
     };
     const onKey = (e: KeyboardEvent) => {
@@ -44,10 +46,10 @@ export function ModelSelector({ onManage, tabKey = "" }: { onManage: () => void;
         chipRef.current?.focus();
       }
     };
-    document.addEventListener("mousedown", onDown);
+    document.addEventListener("pointerdown", onDown);
     document.addEventListener("keydown", onKey);
     return () => {
-      document.removeEventListener("mousedown", onDown);
+      document.removeEventListener("pointerdown", onDown);
       document.removeEventListener("keydown", onKey);
     };
   }, [open]);
@@ -99,8 +101,8 @@ export function ModelSelector({ onManage, tabKey = "" }: { onManage: () => void;
         ) : (
           <IconPlus size={11} />
         )}
-        <span className="min-w-0 truncate">
-          {active?.name || (loadError ? t("未能读取模型档案") : t("添加模型"))}
+        <span className="min-w-0 truncate" data-model-trigger-name>
+          {active ? active.name || active.model : loadError ? t("未能读取模型档案") : t("添加模型")}
         </span>
         <IconChevronUp size={10} className="shrink-0 opacity-60" />
       </button>
@@ -122,20 +124,38 @@ export function ModelSelector({ onManage, tabKey = "" }: { onManage: () => void;
             view.profiles.map((p) => (
               <button
                 key={p.id}
-                className="nx-menu-item w-full"
-                title={p.model || p.baseUrl}
+                className="nx-menu-item w-full items-start"
+                title={p.model ? `${p.name} · ${p.model}` : p.baseUrl}
+                role="menuitemradio"
+                aria-checked={effectiveId === p.id}
+                data-model-option={p.id}
                 onClick={() => choose(p.id, p.name)}
               >
-                <span className="nx-menu-icon">
+                <span className="nx-menu-icon mt-0.5">
                   {effectiveId === p.id ? (
                     <IconCheck size={12} className="text-green-300" />
                   ) : (
                     <span className="nx-dot" />
                   )}
                 </span>
-                <span className="nx-menu-label">{p.name}</span>
-                <span className="nx-menu-hint">
-                  {view.activeId === p.id ? (p.model ? `${t("默认")} · ${p.model}` : t("默认")) : p.model}
+                {/* The name shows in full on the first line; the model id, often long, wraps on a muted second line. */}
+                <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+                  <span className="flex min-w-0 items-baseline gap-1.5">
+                    <span data-model-option-name className="min-w-0 flex-1 break-words [overflow-wrap:anywhere]">
+                      {p.name || p.model}
+                    </span>
+                    {view.activeId === p.id && (
+                      <span className="nx-menu-hint shrink-0 text-green-400/80">{t("默认")}</span>
+                    )}
+                  </span>
+                  {p.model && (
+                    <span
+                      data-model-option-model
+                      className="font-mono text-[10.5px] leading-snug text-[var(--nx-fg-tertiary)] [overflow-wrap:anywhere]"
+                    >
+                      {p.model}
+                    </span>
+                  )}
                 </span>
               </button>
             ))

@@ -29,6 +29,7 @@ var puttyProxyMethods = map[string]string{"1": "SOCKS 4", "2": "SOCKS 5", "3": "
 // registry (Windows only).
 func PreviewPuTTY(path string, existing []ExistingAsset, existingKeys []ExistingKey, limits Limits) (*ImportPreview, error) {
 	var sessions []PuTTYSession
+	assumed := ""
 	if strings.TrimSpace(path) == "" {
 		var err error
 		if sessions, err = readPuTTYRegistry(); err != nil {
@@ -39,11 +40,15 @@ func PreviewPuTTY(path string, existing []ExistingAsset, existingKeys []Existing
 		if err != nil {
 			return nil, err
 		}
-		if sessions, err = ParsePuTTYReg(decodeClientText(data), path); err != nil {
+		text, encoding := decodeClientTextLegacy(data)
+		if sessions, err = ParsePuTTYReg(text, path); err != nil {
 			return nil, err
 		}
+		assumed = encoding
 	}
-	return previewClientResult(SourcePuTTY, PuTTYResult(sessions, limits), existing, existingKeys, limits), nil
+	result := PuTTYResult(sessions, limits)
+	reportAssumedEncoding(result, path, assumed)
+	return previewClientResult(SourcePuTTY, result, existing, existingKeys, limits), nil
 }
 
 // ParsePuTTYReg extracts the PuTTY sessions of a regedit export (.reg, version 5 or REGEDIT4).

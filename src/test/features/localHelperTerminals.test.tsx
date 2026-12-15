@@ -122,14 +122,14 @@ describe("local terminals in the local helper", () => {
     }
   });
 
-  it("restarts an outdated helper only after the user confirms ending its sessions", async () => {
-    setLocalHelperStatusForTest({ state: "outdated", reason: "本机持久终端组件为旧版本", activeSessions: 2, activityKnown: true, consentToken: "2:42:2:1" });
+  it("restarts a helper of another build only after the user confirms ending its sessions", async () => {
+    setLocalHelperStatusForTest({ state: "ready", updateAvailable: true, reason: "本机持久终端组件来自其他版本", activeSessions: 2, activityKnown: true, consentToken: "3:42:2:1" });
     mocks.getMode.mockResolvedValue("durable");
     mocks.restart.mockResolvedValue({ state: "ready" });
     const view = mount(createElement(LocalHelperSettings));
     try {
       await flush();
-      expect(view.container.textContent).toContain("本机持久终端组件为旧版本");
+      expect(view.container.textContent).toContain("本机持久终端组件来自其他版本");
       const restart = [...view.container.querySelectorAll<HTMLButtonElement>("button")].find((button) => button.textContent?.includes("结束 2 个会话"));
       expect(restart).toBeDefined();
       mocks.ask.mockResolvedValueOnce(false);
@@ -140,7 +140,7 @@ describe("local terminals in the local helper", () => {
       mocks.ask.mockResolvedValueOnce(true);
       await act(async () => restart!.click());
       await flush();
-      expect(mocks.restart).toHaveBeenCalledWith("2:42:2:1");
+      expect(mocks.restart).toHaveBeenCalledWith("3:42:2:1");
     } finally {
       view.unmount();
     }
@@ -161,7 +161,7 @@ describe("local terminals in the local helper", () => {
   });
 
   it("names an unknown session count instead of zero", async () => {
-    setLocalHelperStatusForTest({ state: "outdated", reason: "旧版本", activityKnown: false, consentToken: "2:7:0:0" });
+    setLocalHelperStatusForTest({ state: "ready", updateAvailable: true, activityKnown: false, consentToken: "3:7:0:0" });
     mocks.getMode.mockResolvedValue("durable");
     const view = mount(createElement(LocalHelperSettings));
     try {

@@ -5,6 +5,7 @@ import { useUi } from "../../app/store";
 import { openCredentialsTab, useCredentialsTabId } from "../../app/store";
 import { isWidthOverlayViewport } from "../../app/shell";
 import { NewCredentialModal } from "./NewCredentialModal";
+import { GenerateKeyModal } from "./GenerateKeyModal";
 import { KIND_META, KIND_ORDER, kindMeta } from "./meta";
 import { useRefreshCredentials, useVaultUnlock } from "./useVaultUnlock";
 import { useVaultInitGate } from "./useVaultInitGate";
@@ -30,6 +31,9 @@ export function CredentialsSidebar() {
   const [page, setPage] = useState(0);
   const pageSize = 30;
   const [creating, setCreating] = useState(false);
+  // The initial name of an open key-pair generator; null while it is closed.
+  const [generating, setGenerating] = useState<string | null>(null);
+  const [generatedId, setGeneratedId] = useState<string | null>(null);
   const pushToast = useUi((s) => s.pushToast);
 
   const startCreate = () =>
@@ -269,6 +273,25 @@ export function CredentialsSidebar() {
             setCreating(false);
             refresh();
             openCredentialsTab(id);
+          }}
+          onGenerateKey={(initialName) => {
+            setCreating(false);
+            setGenerating(initialName);
+          }}
+        />
+      )}
+      {generating !== null && (
+        <GenerateKeyModal
+          initialName={generating}
+          onClose={() => {
+            setGenerating(null);
+            // Open the new key only once the dialog showing its public key is dismissed.
+            if (generatedId) openCredentialsTab(generatedId);
+            setGeneratedId(null);
+          }}
+          onSaved={(id) => {
+            refresh();
+            setGeneratedId(id);
           }}
         />
       )}

@@ -62,7 +62,7 @@ describe("sharingApi live contract", () => {
   it("creates host shares via POST /share/host-shares with snake_case fields and CSRF", async () => {
     const calls = capture();
     vi.stubGlobal("fetch", mocks.fetch);
-    setCsrfToken("csrf-9");
+    setCsrfToken("csrf-9", "tag-9");
 
     await sharingApi.createHostShare({ deviceId: "d-1", recipientUsername: "alice", write: true, ttlMs: 3_600_000 });
 
@@ -77,7 +77,7 @@ describe("sharingApi live contract", () => {
   it("revokes host shares via POST /share/host-shares/{id}/revoke with an encoded path and CSRF", async () => {
     const calls = capture();
     vi.stubGlobal("fetch", mocks.fetch);
-    setCsrfToken("csrf-9");
+    setCsrfToken("csrf-9", "tag-9");
 
     await sharingApi.revokeHostShare("s/1");
 

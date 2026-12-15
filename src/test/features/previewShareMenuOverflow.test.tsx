@@ -36,7 +36,7 @@ async function render(props: Partial<ComponentProps<typeof PreviewShareMenu>>) {
 
 beforeEach(() => {
   vi.clearAllMocks();
-  setCsrfToken("csrf-1");
+  setCsrfToken("csrf-1", "tag-1");
   vi.stubGlobal("fetch", mocks.fetch);
 });
 

@@ -22,6 +22,8 @@ import android.provider.MediaStore;
 import android.provider.OpenableColumns;
 import android.util.Base64;
 import android.util.Log;
+import android.webkit.PermissionRequest;
+import android.webkit.WebChromeClient;
 import android.webkit.WebResourceRequest;
 import android.webkit.WebResourceResponse;
 import android.webkit.WebSettings;
@@ -69,6 +71,9 @@ public class MainActivity extends AppCompatActivity {
     private static final int PHOTO_CAPTURE_REQUEST = 7002;
     private static final int VIDEO_CAPTURE_REQUEST = 7003;
     private static final int CAMERA_PERMISSION_REQUEST = 7010;
+    private static final int AUDIO_PERMISSION_REQUEST = 7011;
+    // A page microphone request (voice input) waiting for the RECORD_AUDIO runtime permission.
+    private PermissionRequest pendingAudioRequest;
     private File pendingCaptureFile;
     private boolean pendingCaptureIsVideo;
 
@@ -200,8 +205,47 @@ public class MainActivity extends AppCompatActivity {
             }
         });
 
+        // Voice input uses getUserMedia, which a WebView denies unless the app grants it here. Only microphone
+        // capture is granted, and only to the app's own origin; every other resource request is refused.
+        webView.setWebChromeClient(new WebChromeClient() {
+            @Override
+            public void onPermissionRequest(final PermissionRequest request) {
+                runOnUiThread(() -> handleWebPermissionRequest(request));
+            }
+
+            @Override
+            public void onPermissionRequestCanceled(PermissionRequest request) {
+                if (pendingAudioRequest == request) pendingAudioRequest = null;
+            }
+        });
+
         // Add JavaScript interface for Go communication
         webView.addJavascriptInterface(new WailsJSBridge(bridge, webView), "wails");
+    }
+
+    private void handleWebPermissionRequest(PermissionRequest request) {
+        Uri origin = request.getOrigin();
+        boolean ownOrigin = origin != null && WAILS_HOST.equals(origin.getHost()) && WAILS_SCHEME.equals(origin.getScheme());
+        boolean audioOnly = false;
+        for (String resource : request.getResources()) {
+            if (PermissionRequest.RESOURCE_AUDIO_CAPTURE.equals(resource)) {
+                audioOnly = true;
+            } else {
+                audioOnly = false;
+                break;
+            }
+        }
+        if (!ownOrigin || !audioOnly) {
+            request.deny();
+            return;
+        }
+        if (checkSelfPermission("android.permission.RECORD_AUDIO") == PackageManager.PERMISSION_GRANTED) {
+            request.grant(new String[]{PermissionRequest.RESOURCE_AUDIO_CAPTURE});
+            return;
+        }
+        if (pendingAudioRequest != null) pendingAudioRequest.deny();
+        pendingAudioRequest = request;
+        requestPermissions(new String[]{"android.permission.RECORD_AUDIO"}, AUDIO_PERMISSION_REQUEST);
     }
 
     private void loadApplication() {
@@ -245,6 +289,18 @@ public class MainActivity extends AppCompatActivity {
     @Override
     public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] grantResults) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults);
+        if (requestCode == AUDIO_PERMISSION_REQUEST) {
+            PermissionRequest request = pendingAudioRequest;
+            pendingAudioRequest = null;
+            if (request != null) {
+                if (grantResults.length > 0 && grantResults[0] == PackageManager.PERMISSION_GRANTED) {
+                    request.grant(new String[]{PermissionRequest.RESOURCE_AUDIO_CAPTURE});
+                } else {
+                    request.deny();
+                }
+            }
+            return;
+        }
         if (requestCode == CAMERA_PERMISSION_REQUEST) {
             if (grantResults.length > 0 && grantResults[0] == PackageManager.PERMISSION_GRANTED) {
                 launchCameraCapture(pendingCaptureIsVideo);

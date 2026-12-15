@@ -50,8 +50,7 @@ func (TranscriptChunkRow) TableName() string { return "transcript_chunk" }
 // whose maximum timestamp is below the target provably holds no qualifying
 // chunk under any timestamp order — so seeks stay bounded and correct for
 // both ordered and out-of-order data, without narrowing what may be
-// written. Rows are maintained by every chunk write path and backfilled
-// for pre-index transcripts in resumable batches.
+// written. Rows are maintained by every chunk write path.
 type TranscriptChunkTS struct {
 	TranscriptID string `gorm:"column:transcript_id;primaryKey;index:idx_transcript_chunk_ts_max,priority:1" json:"transcriptId"`
 	BlockSeq     int64  `gorm:"column:block_seq;primaryKey;index:idx_transcript_chunk_ts_max,priority:3" json:"blockSeq"`
@@ -59,7 +58,7 @@ type TranscriptChunkTS struct {
 	// Gen is the content generation of the transcript the row was computed
 	// from: rows stamped with an older generation are stale (a replace
 	// rebuilt the content and the index) and every index read filters them
-	// out, so a backfill insert racing a replace can never be mistaken for
+	// out, so a row computed for replaced content can never be mistaken for
 	// the current index.
 	Gen        int64         `gorm:"column:gen;not null;default:0" json:"gen"`
 	OwnerID    string        `gorm:"size:191;column:owner_id;not null;default:'';index:idx_transcript_chunk_ts_owner" json:"owner_id"`
@@ -68,11 +67,10 @@ type TranscriptChunkTS struct {
 
 func (TranscriptChunkTS) TableName() string { return "transcript_chunk_ts" }
 
-// TranscriptTSIndex tracks a transcript's timestamp-index completeness.
-// Complete reports every stored block has an index row, so the seek can
-// trust the index alone; until then the seek eliminates candidates from
-// the indexed prefix and scans the remaining suffix soundly while the
-// backfill advances in bounded batches. VerifiedThrough is the seek-side
+// TranscriptTSIndex tracks a transcript's timestamp-index state. Complete is
+// always true: every chunk write path indexes the blocks it stores (the
+// column remains from releases that backfilled pre-index transcripts).
+// VerifiedThrough is the seek-side
 // verification watermark: every block with seq <= VerifiedThrough has had
 // its decoded content verified against its index row for the current
 // content, so a seek whose candidate lies beyond it only verifies the

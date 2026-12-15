@@ -271,8 +271,7 @@ func streamStaleConsent(sessions int) RunningHelper {
 func TestSameProtocolReplacementNeverEndsSessionsBeyondConsent(t *testing.T) {
 	run := func(consent, current RunningHelper, older bool) (calls []string, err error) {
 		steps := replaceSteps{
-			sameProtocol: true,
-			stillOlder:   func(RunningHelper) bool { return older },
+			stillOlder: func(RunningHelper) bool { return older },
 			verify: func(context.Context, int) (RunningHelper, error) {
 				calls = append(calls, "verify")
 				return current, nil

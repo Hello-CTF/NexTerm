@@ -10,11 +10,11 @@ import { moveItem } from "../tabReorder";
 import { clearTabUnread } from "../unreadStore";
 import { closedTabEntryFromTab, useClosedTabs } from "../closedTabs";
 import {
+  consolidateToolsWorkspace,
   explicitWorkspaceMatchesTab,
   findTabLocation,
   isWorkspaceToolTab,
   makePane,
-  migrateToolTabs,
   migrateWorkspaceFileLocators,
   neighbourAfterRemoval,
   REMOTE_KILL_SKIPPED_TOAST,
@@ -80,8 +80,8 @@ export function createTabSlice(set: UiSet, get: UiGet) {
       const wsId = resolveWorkspaceId(tab, get(), paneWorkspace?.id, focus);
       if (isWorkspaceToolTab(tab)) {
         const current = get();
-        const migrated = migrateToolTabs(current.workspaces, current.aiBoards);
-        if (migrated !== current.workspaces) set({ workspaces: migrated });
+        const consolidated = consolidateToolsWorkspace(current.workspaces, current.aiBoards);
+        if (consolidated !== current.workspaces) set({ workspaces: consolidated });
       }
       const w = get().workspaces.find((x) => x.id === wsId);
       if (!w) return;

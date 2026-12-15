@@ -1,0 +1,415 @@
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
+import { useUi } from "../../app/store";
+import { DESKTOP, WEB } from "../../ipc/env";
+import { modelApi, type ModelProfile } from "../../ipc/commands";
+import { describeError } from "../../ui/errorText";
+import { Select, type SelectOption } from "../../ui/Select";
+import { t } from "../../i18n";
+import { SyncScopeBadge } from "./SyncScopeBadge";
+import { IconMic } from "../voice/voiceIcon";
+import { browserSpeechAvailable } from "../voice/browserSpeech";
+import { publishVoiceSettings, voiceApi, VOICE_MASKED_KEY, type VoiceSettings } from "../voice/voiceApi";
+import { voiceShortcutLabel } from "../voice/voiceShortcut";
+
+// OpenAI-compatible transcription endpoints the card can fill in. Any other base URL works too.
+const OPENAI_PRESETS: { id: string; label: string; baseUrl: string; model: string }[] = [
+  { id: "openai", label: "OpenAI", baseUrl: "https://api.openai.com/v1", model: "gpt-4o-mini-transcribe" },
+  { id: "groq", label: "Groq", baseUrl: "https://api.groq.com/openai/v1", model: "whisper-large-v3-turbo" },
+  { id: "siliconflow", label: t("硅基流动"), baseUrl: "https://api.siliconflow.cn/v1", model: "FunAudioLLM/SenseVoiceSmall" },
+  { id: "zhipu", label: t("智谱 GLM-ASR"), baseUrl: "https://open.bigmodel.cn/api/paas/v4", model: "glm-asr-2512" },
+  { id: "local", label: t("本地 Whisper 服务"), baseUrl: "http://127.0.0.1:8000/v1", model: "Systran/faster-whisper-large-v3" },
+];
+
+const VOLCENGINE_RESOURCES = [
+  "volc.seedasr.sauc.duration",
+  "volc.seedasr.sauc.concurrent",
+  "volc.bigasr.sauc.duration",
+  "volc.bigasr.sauc.concurrent",
+];
+
+function isDashScope(baseUrl: string): boolean {
+  try {
+    const host = new URL(baseUrl).hostname.toLowerCase();
+    return host === "dashscope.aliyuncs.com" || host === "dashscope-intl.aliyuncs.com";
+  } catch {
+    return false;
+  }
+}
+
+/** Where the audio goes with these settings, for the privacy note. */
+export function voiceAudioDestination(settings: VoiceSettings, profiles: ModelProfile[]): string {
+  const profile = profiles.find((item) => item.id === settings.profileId);
+  switch (settings.provider) {
+    case "openai": {
+      const base = settings.profileId && profile ? profile.baseUrl : settings.baseUrl || "https://api.openai.com/v1";
+      try {
+        return new URL(base).host;
+      } catch {
+        return base;
+      }
+    }
+    case "dashscope": {
+      const intl = settings.profileId && profile ? profile.baseUrl.includes("dashscope-intl") : settings.region === "intl";
+      return intl ? "dashscope-intl.aliyuncs.com" : "dashscope.aliyuncs.com";
+    }
+    case "volcengine":
+      return "openspeech.bytedance.com";
+  }
+  return "";
+}
+
+// Shown, disabled, until the stored settings load, so the card keeps its layout and search anchors.
+const LOADING_SETTINGS: VoiceSettings = {
+  provider: "browser",
+  profileId: "",
+  baseUrl: "",
+  apiKey: "",
+  appId: "",
+  model: "",
+  region: "",
+  resourceId: "",
+  language: "",
+  cleanup: "ask",
+  cleanupProfileId: "",
+  chatStyle: "prompt",
+  terminalStyle: "prompt",
+  terminalEnter: false,
+};
+
+function Row({ label, setting, hint, children }: { label: string; setting: string; hint?: ReactNode; children: ReactNode }) {
+  return (
+    <div className="flex flex-col gap-1">
+      <span className="text-[12.5px] text-neutral-200" data-setting={setting}>
+        {label}
+      </span>
+      {children}
+      {hint && <p className="nx-hint">{hint}</p>}
+    </div>
+  );
+}
+
+// VoiceInputCard configures voice input for the AI composer and terminals: the recognition service, its key (or an AI
+// model profile whose key it reuses), the language and the AI cleanup. The desktop keeps it on this device, the
+// server per account; it does not sync, and the key is stored encrypted like AI model keys.
+export function VoiceInputCard() {
+  const pushToast = useUi((s) => s.pushToast);
+  const accountEpoch = useUi((s) => s.accountEpoch);
+  const [saved, setSaved] = useState<VoiceSettings | null>(null);
+  const [loaded, setDraft] = useState<VoiceSettings | null>(null);
+  const draft = loaded ?? LOADING_SETTINGS;
+  const [profiles, setProfiles] = useState<ModelProfile[]>([]);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
+
+  const load = useCallback(() => {
+    let cancelled = false;
+    setLoadError(null);
+    Promise.all([voiceApi.settings(), modelApi.overview().catch(() => ({ profiles: [], activeId: null }))])
+      .then(([settings, overview]) => {
+        if (cancelled) return;
+        setSaved(settings);
+        setDraft(settings);
+        setProfiles(overview.profiles);
+      })
+      .catch((cause: unknown) => {
+        if (!cancelled) setLoadError(describeError(cause));
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+  useEffect(() => {
+    setSaved(null);
+    setDraft(null);
+    return load();
+  }, [accountEpoch, load]);
+
+  const update = (patch: Partial<VoiceSettings>) => setDraft((current) => (current ? { ...current, ...patch } : current));
+  const changed = useMemo(() => !!loaded && !!saved && JSON.stringify(loaded) !== JSON.stringify(saved), [loaded, saved]);
+
+  const save = () => {
+    if (!loaded || saving) return;
+    setSaving(true);
+    voiceApi
+      .saveSettings(loaded)
+      .then((next) => {
+        setSaved(next);
+        setDraft(next);
+        publishVoiceSettings(next);
+        pushToast("success", t("已保存语音输入设置"));
+      })
+      .catch((cause: unknown) => pushToast("error", t("保存语音输入设置失败：{value}", { value: describeError(cause) })))
+      .finally(() => setSaving(false));
+  };
+
+  // DashScope's OpenAI-compatible mode has no /audio/transcriptions; its profiles are offered under DashScope instead.
+  const openaiProfiles = profiles.filter((profile) => !profile.provider && !isDashScope(profile.baseUrl));
+  const dashscopeProfiles = profiles.filter((profile) => isDashScope(profile.baseUrl));
+  const reusable = draft.provider === "openai" ? openaiProfiles : draft.provider === "dashscope" ? dashscopeProfiles : [];
+  const providerOptions: SelectOption[] = [
+    {
+      value: "browser",
+      label: t("浏览器自带识别（免密钥）"),
+      description: browserSpeechAvailable() ? t("由浏览器厂商处理") : t("当前环境不可用"),
+    },
+    { value: "openai", label: t("OpenAI 兼容转写接口"), description: t("OpenAI、Groq、硅基流动、智谱或本地 Whisper；说完后识别") },
+    { value: "dashscope", label: t("阿里云百炼 Qwen3-ASR"), description: t("实时识别，边说边出字") },
+    { value: "volcengine", label: t("火山引擎豆包语音识别"), description: t("实时识别，边说边出字") },
+  ];
+  const keySourceOptions: SelectOption[] = [
+    { value: "", label: t("单独填写密钥") },
+    ...reusable.map((profile) => ({ value: profile.id, label: t("复用 AI 模型档案「{name}」", { name: profile.name }) })),
+  ];
+  const languageOptions: SelectOption[] = [
+    { value: "", label: t("自动检测") },
+    { value: "zh", label: t("中文") },
+    { value: "en", label: "English" },
+    { value: "yue", label: t("粤语") },
+    { value: "ja", label: "日本語" },
+    { value: "ko", label: "한국어" },
+  ];
+  const cleanupOptions: SelectOption[] = [
+    { value: "ask", label: t("按需整理"), description: t("识别后可一键用 AI 整理") },
+    { value: "auto", label: t("自动整理"), description: t("识别后自动用 AI 整理，可切回原文") },
+    { value: "off", label: t("关闭"), description: t("只用识别原文") },
+  ];
+  const cleanupProfileOptions: SelectOption[] = [
+    { value: "", label: t("当前启用的模型") },
+    ...profiles.map((profile) => ({ value: profile.id, label: profile.name })),
+  ];
+  const chatStyleOptions: SelectOption[] = [
+    { value: "prompt", label: t("指令"), description: t("适合向 AI 提问，保留路径、命令和代码原样") },
+    { value: "plain", label: t("普通听写"), description: t("只去掉口头语并补全标点") },
+  ];
+  const terminalStyleOptions: SelectOption[] = [
+    { value: "prompt", label: t("指令"), description: t("适合对 Claude Code、Codex 等编码助手说话") },
+    { value: "plain", label: t("普通听写"), description: t("只去掉口头语并补全标点") },
+    { value: "command", label: t("生成命令"), description: t("把说的话变成一条命令，插入后不会自动执行") },
+  ];
+
+  const destination = voiceAudioDestination(draft, profiles);
+  return (
+    <section id="settings-voice" className="nx-card scroll-mt-12">
+      <div className="mb-1 flex flex-wrap items-center gap-x-2 gap-y-1.5">
+        <IconMic size={15} className="text-neutral-400" />
+        <span className="nx-card-title">{t("语音输入")}</span>
+        {DESKTOP && <SyncScopeBadge scope="local" />}
+      </div>
+      <p className="nx-hint mb-3.5">
+        {t("在 AI 输入框和终端里点按麦克风说话，按住即按住说话；桌面端快捷键 {shortcut}。识别结果在终端里只插入、不会自动执行。", {
+          shortcut: voiceShortcutLabel(),
+        })}
+      </p>
+      {loadError && (
+        <div role="alert" className="nx-alert nx-alert-danger mb-2 flex flex-wrap items-center gap-2">
+          <span className="min-w-0 flex-1 break-words">{t("读取语音输入设置失败：{loadError}", { loadError })}</span>
+          <button type="button" className="nx-btn nx-btn-ghost nx-btn-sm" onClick={() => load()}>
+            {t("重试")}
+          </button>
+        </div>
+      )}
+      <fieldset className="m-0 min-w-0 border-0 p-0" disabled={!loaded}>
+        <div className="flex flex-col gap-3">
+          <Row label={t("识别服务")} setting="voice-provider">
+            <Select
+              ariaLabel={t("识别服务")}
+              value={draft.provider}
+              options={providerOptions}
+              // A stored key belongs to its service; switching services starts without it (the backend agrees).
+              onChange={(provider) =>
+                update({ provider, profileId: "", apiKey: saved && provider === saved.provider ? saved.apiKey : "" })
+              }
+            />
+          </Row>
+
+          {(draft.provider === "openai" || draft.provider === "dashscope") && (
+            <Row
+              label={t("密钥来源")}
+              setting="voice-key-source"
+              hint={
+                reusable.length === 0
+                  ? draft.provider === "openai"
+                    ? t("没有可复用的 OpenAI 兼容模型档案；单独填写即可。")
+                    : t("没有接口地址为阿里云百炼（DashScope）的模型档案；单独填写即可。")
+                  : t("复用档案时使用它的接口地址、API Key 和代理，不必再次填写。")
+              }
+            >
+              <Select ariaLabel={t("密钥来源")} value={draft.profileId} options={keySourceOptions} onChange={(profileId) => update({ profileId })} />
+            </Row>
+          )}
+
+          {draft.provider === "openai" && (
+            <>
+              {!draft.profileId && (
+                <Row label={t("接口地址")} setting="voice-base-url" hint={t("需支持 /audio/transcriptions。本地 Whisper 服务可以不填密钥。")}>
+                  <input
+                    className="nx-input nx-input-sm"
+                    aria-label={t("接口地址")}
+                    placeholder="https://api.openai.com/v1"
+                    value={draft.baseUrl}
+                    spellCheck={false}
+                    autoCapitalize="none"
+                    onChange={(event) => update({ baseUrl: event.target.value })}
+                  />
+                  <span className="flex flex-wrap gap-1">
+                    {OPENAI_PRESETS.map((preset) => (
+                      <button
+                        key={preset.id}
+                        type="button"
+                        className="nx-btn nx-btn-ghost nx-btn-xs"
+                        onClick={() => update({ baseUrl: preset.baseUrl, model: preset.model })}
+                      >
+                        {preset.label}
+                      </button>
+                    ))}
+                  </span>
+                </Row>
+              )}
+              <Row label={t("转写模型")} setting="voice-model" hint={t("留空时使用 whisper-1。")}>
+                <input
+                  className="nx-input nx-input-sm"
+                  aria-label={t("转写模型")}
+                  placeholder="whisper-1"
+                  value={draft.model}
+                  spellCheck={false}
+                  autoCapitalize="none"
+                  onChange={(event) => update({ model: event.target.value })}
+                />
+              </Row>
+            </>
+          )}
+
+          {draft.provider === "dashscope" && !draft.profileId && (
+            <Row label={t("地域")} setting="voice-region" hint={t("密钥需与地域一致。")}>
+              <Select
+                ariaLabel={t("地域")}
+                value={draft.region}
+                options={[
+                  { value: "", label: t("华北 2（北京）") },
+                  { value: "intl", label: t("新加坡（国际）") },
+                ]}
+                onChange={(region) => update({ region })}
+              />
+            </Row>
+          )}
+
+          {draft.provider === "volcengine" && (
+            <>
+              <Row label={t("资源")} setting="voice-resource" hint={t("与控制台开通的流式语音识别资源一致。")}>
+                <Select
+                  ariaLabel={t("资源")}
+                  value={draft.resourceId || VOLCENGINE_RESOURCES[0]}
+                  options={VOLCENGINE_RESOURCES.map((value) => ({ value, label: value }))}
+                  onChange={(resourceId) => update({ resourceId })}
+                />
+              </Row>
+              <Row label={t("App ID（旧版控制台）")} setting="voice-app-id" hint={t("新版控制台的 API Key 不需要 App ID；旧版请填 App ID，并在下面填 Access Token。")}>
+                <input
+                  className="nx-input nx-input-sm"
+                  aria-label={t("App ID")}
+                  value={draft.appId}
+                  spellCheck={false}
+                  autoCapitalize="none"
+                  onChange={(event) => update({ appId: event.target.value })}
+                />
+              </Row>
+            </>
+          )}
+
+          {draft.provider !== "browser" && !(draft.profileId && draft.provider !== "volcengine") && (
+            <Row label={draft.provider === "volcengine" && draft.appId ? t("Access Token") : t("API Key")} setting="voice-api-key" hint={t("加密保存，只在本机或服务器上使用，不会发送到浏览器。")}>
+              <input
+                className="nx-input nx-input-sm"
+                type="password"
+                autoComplete="off"
+                aria-label={t("API Key")}
+                value={draft.apiKey}
+                placeholder={draft.provider === "openai" ? t("本地服务可留空") : ""}
+                onFocus={() => {
+                  if (draft.apiKey === VOICE_MASKED_KEY) update({ apiKey: "" });
+                }}
+                onBlur={() => {
+                  if (draft.apiKey === "" && saved?.apiKey === VOICE_MASKED_KEY && saved.provider === draft.provider) {
+                    update({ apiKey: VOICE_MASKED_KEY });
+                  }
+                }}
+                onChange={(event) => update({ apiKey: event.target.value })}
+              />
+              {saved?.apiKey === VOICE_MASKED_KEY && saved.provider === draft.provider && (
+                <button type="button" className="nx-btn nx-btn-ghost nx-btn-xs self-start" onClick={() => update({ apiKey: "" })}>
+                  {t("清除已保存的密钥")}
+                </button>
+              )}
+            </Row>
+          )}
+
+          <Row label={t("识别语言")} setting="voice-language">
+            <Select ariaLabel={t("识别语言")} value={draft.language} options={languageOptions} onChange={(language) => update({ language })} />
+          </Row>
+
+          <div className="grid gap-3 border-t border-neutral-800/60 pt-3 sm:grid-cols-2">
+            <Row label={t("AI 整理")} setting="voice-cleanup" hint={t("去掉口头语、重复和说错的部分，补全标点，保留原意和语言。")}>
+              <Select ariaLabel={t("AI 整理")} value={draft.cleanup} options={cleanupOptions} onChange={(cleanup) => update({ cleanup })} />
+            </Row>
+            <Row label={t("整理使用的模型")} setting="voice-cleanup-model">
+              <Select
+                ariaLabel={t("整理使用的模型")}
+                value={draft.cleanupProfileId}
+                options={cleanupProfileOptions}
+                disabled={draft.cleanup === "off"}
+                onChange={(cleanupProfileId) => update({ cleanupProfileId })}
+              />
+            </Row>
+            <Row label={t("AI 输入框的整理方式")} setting="voice-chat-style">
+              <Select ariaLabel={t("AI 输入框的整理方式")} value={draft.chatStyle} options={chatStyleOptions} onChange={(chatStyle) => update({ chatStyle })} />
+            </Row>
+            <Row label={t("终端里的整理方式")} setting="voice-terminal-style">
+              <Select
+                ariaLabel={t("终端里的整理方式")}
+                value={draft.terminalStyle}
+                options={terminalStyleOptions}
+                onChange={(terminalStyle) => update({ terminalStyle })}
+              />
+            </Row>
+          </div>
+
+          <label className="flex cursor-pointer items-center gap-3 border-t border-neutral-800/60 pt-3">
+            <div className="min-w-0 flex-1">
+              <div className="text-[12.5px] text-neutral-200" data-setting="voice-terminal-enter">
+                {t("插入终端后按回车")}
+              </div>
+              <p className="nx-hint mt-0.5">
+                {t("开启后识别结果插入终端会立即提交，说错的话也会被执行或发送。生成的命令始终不会自动回车。")}
+              </p>
+            </div>
+            <input
+              type="checkbox"
+              className="h-4 w-4 shrink-0"
+              aria-label={t("插入终端后按回车")}
+              checked={draft.terminalEnter}
+              onChange={(event) => update({ terminalEnter: event.target.checked })}
+            />
+          </label>
+
+          <div className="nx-hint flex flex-col gap-1 border-t border-neutral-800/60 pt-3" data-setting="voice-privacy">
+            <span>
+              {draft.provider === "browser"
+                ? t("浏览器自带识别由浏览器厂商处理音频（例如 Chrome 会发送到 Google）；桌面与手机应用的内置网页组件通常不提供该功能。")
+                : WEB
+                  ? t("录音时，音频经你的 NexTerm 服务器实时转发到 {destination}，不会保存到磁盘或日志。", { destination })
+                  : t("录音时，音频由 NexTerm 实时发送到 {destination}，不会保存到磁盘或日志。", { destination })}
+            </span>
+            {draft.cleanup !== "off" && <span>{t("AI 整理会把识别出的文字（不含音频）发送给所选的 AI 模型，并按 AI 信息脱敏设置处理。")}</span>}
+            <span>{t("在手机和平板上，系统键盘自带的听写按键也可以直接在输入框里使用。")}</span>
+          </div>
+
+          <div className="flex justify-end">
+            <button type="button" className="nx-btn nx-btn-outline nx-btn-sm" disabled={!changed || saving} onClick={save}>
+              {saving ? t("正在保存…") : t("保存")}
+            </button>
+          </div>
+        </div>
+      </fieldset>
+    </section>
+  );
+}

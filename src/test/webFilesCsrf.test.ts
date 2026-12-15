@@ -208,7 +208,7 @@ function pngBytes() {
 describe("webFiles blob transfer session/CSRF contract", () => {
   it("stageFile sends X-NexTerm-CSRF for a signed-in session and stages successfully", async () => {
     jarCookie = "nexterm_session=s-1";
-    setCsrfToken("csrf-1");
+    setCsrfToken("csrf-1", "tag-1");
 
     const ref = await stageFile(new File([pngBytes()], "a.png", { type: "image/png" }));
 
@@ -223,7 +223,7 @@ describe("webFiles blob transfer session/CSRF contract", () => {
     const session = await authApi.login("u", "p");
     if (isMfaChallenge(session)) throw new Error("unexpected MFA challenge");
     // The caller remembers the CSRF token once the session is established (login may return an MFA challenge, so it cannot be remembered on the caller's behalf)
-    setCsrfToken(session.csrf_token);
+    setCsrfToken(session.csrf_token, session.session_tag);
 
     expect(session.user.username).toBe("u");
     expect(getCsrfToken()).toBe("csrf-1");
@@ -249,7 +249,7 @@ describe("webFiles blob transfer session/CSRF contract", () => {
 
   it("stageFile with an expired token refreshes through /auth/me on an exact CSRF 403 and retries once without duplicating the upload", async () => {
     jarCookie = "nexterm_session=s-1";
-    setCsrfToken("csrf-stale");
+    setCsrfToken("csrf-stale", "tag-stale");
 
     const ref = await stageFile(new File([pngBytes()], "d.png", { type: "image/png" }));
 
@@ -267,7 +267,7 @@ describe("webFiles blob transfer session/CSRF contract", () => {
 
   it("stageFile does not retry again when the retry still returns CSRF 403", async () => {
     jarCookie = "nexterm_session=s-1";
-    setCsrfToken("csrf-stale");
+    setCsrfToken("csrf-stale", "tag-stale");
     alwaysCsrfFail = true;
 
     const failure = await stageFile(new File([pngBytes()], "e.png", { type: "image/png" })).catch(
@@ -282,7 +282,7 @@ describe("webFiles blob transfer session/CSRF contract", () => {
 
   it("stageFile does not retry or refresh the session for non-CSRF 403 responses", async () => {
     jarCookie = "nexterm_session=s-1";
-    setCsrfToken("csrf-1");
+    setCsrfToken("csrf-1", "tag-1");
     blobPostForbidden = true;
 
     const failure = await stageFile(new File([pngBytes()], "f.png", { type: "image/png" })).catch(
@@ -308,7 +308,7 @@ describe("webFiles blob transfer session/CSRF contract", () => {
 
   it("reserveTarget and deleteBlob send the session CSRF header, and reserved blobs can be deleted", async () => {
     jarCookie = "nexterm_session=s-1";
-    setCsrfToken("csrf-1");
+    setCsrfToken("csrf-1", "tag-1");
 
     const ref = await stageFile(new File([pngBytes()], "g.png", { type: "image/png" }), { persist: true });
     expect(ref.id.length).toBeGreaterThan(0);
@@ -331,11 +331,11 @@ describe("webFiles blob transfer session/CSRF contract", () => {
 
   it("deleteBlob refreshes and retries once on token expiry, but deletes only once", async () => {
     jarCookie = "nexterm_session=s-1";
-    setCsrfToken("csrf-1");
+    setCsrfToken("csrf-1", "tag-1");
 
     const ref = await stageFile(new File([pngBytes()], "h.png", { type: "image/png" }));
     expect(stagedBlobs.has(ref.id)).toBe(true);
-    setCsrfToken("csrf-stale");
+    setCsrfToken("csrf-stale", "tag-stale");
 
     await dropStaged(ref.path);
 
@@ -351,7 +351,7 @@ describe("webFiles blob transfer session/CSRF contract", () => {
 
   it("deleteBlob stays silent for non-CSRF failures (no throw and no retry)", async () => {
     jarCookie = "nexterm_session=s-1";
-    setCsrfToken("csrf-1");
+    setCsrfToken("csrf-1", "tag-1");
 
     const ref = await stageFile(new File([pngBytes()], "i.png", { type: "image/png" }));
     // Delete the server record directly, so the following DELETE hits a 404 (not a CSRF failure).
@@ -366,7 +366,7 @@ describe("webFiles blob transfer session/CSRF contract", () => {
 
   it("relative id/name target: requestSaveTarget reserves, then deliverStaged reads by ID, writes the handle, and deletes the staged blob", async () => {
     jarCookie = "nexterm_session=s-1";
-    setCsrfToken("csrf-1");
+    setCsrfToken("csrf-1", "tag-1");
 
     const writes: string[] = [];
     const handle = {

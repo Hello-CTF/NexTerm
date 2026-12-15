@@ -40,7 +40,11 @@ export function AppBanners({ ws, onOpenSettings, onPickOtherAsset }: AppBannersP
           </span>
         </div>
       )}
-      <WorkspaceRestoreBanner />
+      {/* The slot gives the restore notice a class that does not depend on the interface language, for the compact
+          and hidden layouts in mobile-shell.css. */}
+      <div className="nx-restore-banner contents">
+        <WorkspaceRestoreBanner />
+      </div>
       {ws?.deletedTarget && (
         <div role="alert" className="flex shrink-0 flex-wrap items-center gap-2 border-b border-amber-500/30 bg-amber-950/30 px-4 py-2 text-xs text-amber-300">
           <span>{t("「{title}」的资产已删除。现有标签页可继续查看，但此工作区无法重新连接。", { title: ws.title })}</span>

@@ -35,7 +35,6 @@ func TestPreferenceKeysWhitelist(t *testing.T) {
 	}
 	for _, key := range []string{
 		"appearance.uiFontPreset",
-		"appearance.uiFontScale",
 		"appearance.terminalFontSize",
 		"appearance.terminalFontFamily",
 		"appearance.terminalTheme",
@@ -59,13 +58,9 @@ func TestPreferenceKeysWhitelist(t *testing.T) {
 		"keybinding.previousWorkspace",
 		"keybinding.nextTab",
 		"keybinding.previousTab",
-		"keybinding.focusUpperPane",
-		"keybinding.focusLowerPane",
 		"keybinding.toggleSidebar",
 		"keybinding.toggleAiSidebar",
-		"keybinding.toggleSessionPanel",
 		"keybinding.closeTab",
-		"keybinding.toggleSplit",
 		"keybinding.splitRight",
 		"keybinding.splitDown",
 		"keybinding.closePane",
@@ -150,7 +145,6 @@ func TestNormalizePreferenceBinding(t *testing.T) {
 func TestValidatePreferenceValue(t *testing.T) {
 	valid := map[string]string{
 		"appearance.uiFontPreset":        "15.5",
-		"appearance.uiFontScale":         "1.25",
 		"appearance.terminalFontSize":    "32",
 		"appearance.terminalFontFamily":  `"jetbrains-mono"`,
 		"appearance.terminalTheme":       `"light"`,
@@ -211,7 +205,6 @@ func TestValidatePreferenceValue(t *testing.T) {
 	}
 	invalid := map[string][]string{
 		"appearance.uiFontPreset":        {`"13"`, "7.5", "13.25", "32.5", "null", "true"},
-		"appearance.uiFontScale":         {"1.1", "2.5", "null", `{"v":1}`},
 		"appearance.terminalFontSize":    {"7", "33", "13.5", `"13"`, "null"},
 		"appearance.terminalFontFamily":  {`"downloaded-font"`, `"Cascadia Mono"`, "1", "null", "true"},
 		"appearance.terminalTheme":       {`"blue"`, "1", "null", "true"},
@@ -253,8 +246,6 @@ func TestNavigationKeybindingPreferences(t *testing.T) {
 		{key: "keybinding.previousWorkspace", input: `"Alt+Mod+ArrowLeft"`, want: `"Mod+Alt+ArrowLeft"`},
 		{key: "keybinding.nextTab", input: `"Shift+Mod+]"`, want: `"Mod+Shift+]"`},
 		{key: "keybinding.previousTab", input: `"Shift+Mod+["`, want: `"Mod+Shift+["`},
-		{key: "keybinding.focusUpperPane", input: `"Alt+Mod+ArrowUp"`, want: `"Mod+Alt+ArrowUp"`},
-		{key: "keybinding.focusLowerPane", input: `"Alt+Mod+ArrowDown"`, want: `"Mod+Alt+ArrowDown"`},
 		{key: "keybinding.lockApp", input: `"Shift+Mod+L"`, want: `"Mod+Shift+l"`},
 	}
 	for _, test := range tests {
@@ -328,15 +319,15 @@ func TestPreferencesDefaultsUpdateAndClear(t *testing.T) {
 	}
 	updated, err := preferences.UpdateDefaults(ctx, map[string]json.RawMessage{
 		"appearance.terminalTheme": json.RawMessage(`"dark"`),
-		"appearance.uiFontScale":   json.RawMessage("1.5"),
+		"appearance.uiFontPreset":  json.RawMessage("15.5"),
 	}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if string(updated["appearance.terminalTheme"]) != `"dark"` || string(updated["appearance.uiFontScale"]) != "1.5" {
+	if string(updated["appearance.terminalTheme"]) != `"dark"` || string(updated["appearance.uiFontPreset"]) != "15.5" {
 		t.Fatalf("updated defaults=%v", updated)
 	}
-	updated, err = preferences.UpdateDefaults(ctx, nil, []string{"appearance.uiFontScale"})
+	updated, err = preferences.UpdateDefaults(ctx, nil, []string{"appearance.uiFontPreset"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -659,5 +650,34 @@ func TestTerminalMutedSessionsPreference(t *testing.T) {
 		if got, err := validatePreferenceValue("terminal.mutedSessions", json.RawMessage(raw)); err == nil {
 			t.Fatalf("muted sessions %.40s accepted as %q", raw, got)
 		}
+	}
+}
+
+// Values stored under keys that 2.0.0 no longer declares (the split-era pane bindings, the session panel binding,
+// appearance.uiFontScale) are ignored on every read instead of failing it, and declared values still apply.
+func TestUndeclaredStoredPreferencesAreIgnored(t *testing.T) {
+	ctx := context.Background()
+	preferences := testPreferences(t)
+	userPrefix := preferenceUserKeyPrefix("user-1")
+	if err := preferences.store.SettingSetManyDelete(ctx, map[string]string{
+		preferenceDefaultPrefix + "appearance.uiFontScale":   "1.5",
+		preferenceDefaultPrefix + "appearance.terminalTheme": `"dark"`,
+		userPrefix + "keybinding.toggleSplit":                `"Mod+Shift+d"`,
+		userPrefix + "keybinding.toggleSessionPanel":         `"Mod+Shift+e"`,
+		userPrefix + "keybinding.closeTab":                   `"Mod+Shift+w"`,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	defaults, err := preferences.Defaults(ctx)
+	if err != nil || len(defaults) != 1 || string(defaults["appearance.terminalTheme"]) != `"dark"` {
+		t.Fatalf("defaults=%v err=%v", defaults, err)
+	}
+	overrides, err := preferences.UserOverrides(ctx, "user-1")
+	if err != nil || len(overrides) != 1 || string(overrides["keybinding.closeTab"]) != `"Mod+Shift+w"` {
+		t.Fatalf("overrides=%v err=%v", overrides, err)
+	}
+	// Writing a declared key next to the ignored rows still succeeds.
+	if _, err := preferences.UpdateUserOverrides(ctx, "user-1", map[string]json.RawMessage{"keybinding.nextTab": json.RawMessage(`"Mod+]"`)}, nil); err != nil {
+		t.Fatal(err)
 	}
 }

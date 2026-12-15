@@ -340,6 +340,71 @@ describe("muted sessions preference", () => {
     expect(isSessionMuted(B)).toBe(true);
   });
 
+  it("keeps a mute shown when an account refresh read before the write lands while it is in flight", async () => {
+    const store = memoryStore({ [MUTED_SESSIONS_PREFERENCE_KEY]: [A] });
+    await signIn(store);
+    let release: () => void = () => {};
+    const held = new Promise<void>((resolve) => (release = resolve));
+    const put = store.putOverrides.bind(store);
+    store.putOverrides = async (set) => {
+      await held;
+      await put(set);
+    };
+
+    const muting = setSessionMuted(D, true);
+    await flushMacrotask();
+    expect(isSessionMuted(D)).toBe(true);
+
+    // A sync round registers a fresh store object (useWebAutoSync, useDesktopAutoSync); its view is read before the
+    // write reached the account.
+    const refresh = memoryStore({ [MUTED_SESSIONS_PREFERENCE_KEY]: [A] });
+    await signIn(refresh);
+    release();
+    await muting;
+    await flushMacrotask();
+
+    expect(store.data[MUTED_SESSIONS_PREFERENCE_KEY]).toEqual([A, D]);
+    expect(isSessionMuted(D)).toBe(true);
+  });
+
+  it("keeps a mute shown when a refresh read before the write lands only after the write settled", async () => {
+    const store = memoryStore({ [MUTED_SESSIONS_PREFERENCE_KEY]: [A] });
+    await signIn(store);
+    const refresh = memoryStore({ [MUTED_SESSIONS_PREFERENCE_KEY]: [A] });
+    let deliver: () => void = () => {};
+    const stale = refresh.getView();
+    refresh.getView = () => new Promise((resolve) => (deliver = () => resolve(stale)));
+    registerAccountPreferenceStore(refresh);
+    await flushMacrotask();
+
+    // The write goes to the store the round registered; the round's view was read before it.
+    refresh.getView = store.getView.bind(store);
+    refresh.putOverrides = store.putOverrides.bind(store);
+    await setSessionMuted(D, true);
+    expect(store.data[MUTED_SESSIONS_PREFERENCE_KEY]).toEqual([A, D]);
+    deliver();
+    await flushMacrotask();
+
+    expect(isSessionMuted(D)).toBe(true);
+  });
+
+  it("shows the refreshed account list again when the write in flight fails", async () => {
+    const store = memoryStore({ [MUTED_SESSIONS_PREFERENCE_KEY]: [A] });
+    await signIn(store);
+    let fail: () => void = () => {};
+    store.putOverrides = () => new Promise<void>((_, reject) => (fail = () => reject(new Error("offline"))));
+
+    const muting = setSessionMuted(D, true);
+    await flushMacrotask();
+    await signIn(memoryStore({ [MUTED_SESSIONS_PREFERENCE_KEY]: [A, B] }));
+    expect(isSessionMuted(D)).toBe(true);
+    fail();
+    await expect(muting).rejects.toThrow("offline");
+
+    expect(isSessionMuted(D)).toBe(false);
+    expect(isSessionMuted(B)).toBe(true);
+  });
+
   it("adds a device list from before the account as a whole", () => {
     expect(reconcileMutedSessions([A], [B, A], null)).toEqual([A, B]);
     expect(reconcileMutedSessions([A, B], [A], [A, B])).toEqual([A]);

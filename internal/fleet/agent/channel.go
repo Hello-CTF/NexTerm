@@ -86,8 +86,8 @@ type HelloMessage struct {
 	// HelperInstanceID is the random id of the helper state directory. It only tells apart helpers on different
 	// machines that happen to share uid and path (and thus StateDigest); it is not a credential.
 	HelperInstanceID string `json:"helper_instance_id,omitempty"`
-	// SessionEnv says the agent gives the terminals of its bridges SSH_CONNECTION and SSH_CLIENT itself. The server
-	// adds them to the terminal bridges of an agent that predates it.
+	// SessionEnv says the agent gives the terminals of its bridges SSH_CONNECTION and SSH_CLIENT itself. Every
+	// current agent sets it; servers before 2.0 add the variables for an agent that does not.
 	SessionEnv bool `json:"session_env,omitempty"`
 }
 

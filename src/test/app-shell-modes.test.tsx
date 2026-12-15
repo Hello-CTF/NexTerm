@@ -125,6 +125,9 @@ import { setMacPlatform } from "../app/platform";
 import { useShell } from "../app/shell";
 import { openCredentialsTab, useUi } from "../app/store";
 import { resetMobileHomeForTest } from "../app/shell/mobileHome";
+import { overlaySidebarsFor, shellModeFor, singlePaneFor } from "../app/shell/shellMode";
+import { isPhoneScreen } from "../app/device";
+import { workspaceViewport } from "../features/terminal/workspaceLayout";
 
 interface DeviceProfile {
   mobileUserAgent: boolean;
@@ -250,6 +253,53 @@ describe("useShell", () => {
     });
     expect(mode()).toBe("compact");
     view.unmount();
+  });
+
+  it("keeps a foldable in the mobile shell while unfolding crosses the overlay threshold", () => {
+    stubDevice({ mobileUserAgent: true, coarsePointer: true, width: 460, height: 669 });
+    const view = mount(createElement(ShellProbe));
+    const mode = () => view.container.querySelector("output")?.getAttribute("data-shell");
+    expect(mode()).toBe("mobile");
+    for (const width of [700, 821, 1376, 460]) {
+      act(() => {
+        stubDevice({ mobileUserAgent: true, coarsePointer: true, width, height: 995 });
+        window.dispatchEvent(new Event("resize"));
+      });
+      expect(mode()).toBe("mobile");
+    }
+    view.unmount();
+  });
+});
+
+// A foldable resizes the viewport while sessions stay attached: the cover screen is a phone, the inner screen a
+// tablet, and the docks become overlays up to 820 CSS px whatever the device.
+describe("fold widths", () => {
+  function layoutAt(width: number, height: number) {
+    const viewport = workspaceViewport(width, true, height);
+    const mode = shellModeFor(true, overlaySidebarsFor(viewport.overlaySidebars, false));
+    return {
+      overlay: viewport.overlaySidebars,
+      singlePane: singlePaneFor(mode, viewport.compact, isPhoneScreen(width, height)),
+      keys: viewport.terminalKeys,
+    };
+  }
+
+  it("shows one pane with overlay docks on the cover screen and split panes on the inner screen", () => {
+    expect(layoutAt(280, 653)).toEqual({ overlay: true, singlePane: true, keys: true });
+    expect(layoutAt(460, 669)).toEqual({ overlay: true, singlePane: true, keys: true });
+    expect(layoutAt(673, 841)).toEqual({ overlay: true, singlePane: false, keys: true });
+    expect(layoutAt(700, 995)).toEqual({ overlay: true, singlePane: false, keys: true });
+    expect(layoutAt(995, 700)).toEqual({ overlay: false, singlePane: false, keys: true });
+  });
+
+  it("splits at the 600px tablet line and docks beside the panes above 820px", () => {
+    expect(isPhoneScreen(599, 900)).toBe(true);
+    expect(isPhoneScreen(600, 900)).toBe(false);
+    expect(isPhoneScreen(601, 900)).toBe(false);
+    expect(layoutAt(820, 1180).overlay).toBe(true);
+    expect(layoutAt(821, 1180).overlay).toBe(false);
+    expect(shellModeFor(false, workspaceViewport(820, false).overlaySidebars)).toBe("compact");
+    expect(shellModeFor(false, workspaceViewport(821, false).overlaySidebars)).toBe("desktop");
   });
 });
 

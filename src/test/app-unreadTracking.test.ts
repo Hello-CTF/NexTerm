@@ -1,6 +1,6 @@
 /** @vitest-environment jsdom */
 
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({ listLive: vi.fn() }));
 vi.mock("../ipc/commands", () => ({
@@ -14,6 +14,7 @@ vi.mock("../ipc/commands", () => ({
 import { pollUnreadTabsOnce, resetUnreadTrackingForTest } from "../app/unread";
 import { useUi, type AppTab, type Pane, type Workspace } from "../app/store";
 import { isTabUnread } from "../app/unreadStore";
+import { setSessionMuted } from "../app/mutedSessions";
 import type { LiveTabInfo } from "../ipc/commands";
 
 function terminal(id: string, tabId: string): AppTab {
@@ -210,5 +211,46 @@ describe("background tab unread markers", () => {
     useUi.setState({ activeWorkspaceId: "ws2" });
     await pollUnreadTabsOnce();
     expect(isTabUnread("t9")).toBe(false);
+  });
+
+  describe("muted sessions", () => {
+    // A backend tab id as ids.New makes it, the form an SSH or durable terminal carries.
+    const QUIET = "01JCZ8Q4V7M3N5P6R8S9T0VWX2";
+
+    beforeEach(() => {
+      useUi.setState({
+        workspaces: [ws([{ id: "p", tabs: [terminal("t1", "T1"), terminal("t2", QUIET)], activeTabId: "t1" }])],
+        activeWorkspaceId: "ws",
+      });
+    });
+
+    afterEach(async () => {
+      await setSessionMuted(QUIET, false);
+    });
+
+    it("does not mark a muted background session that keeps printing", async () => {
+      await setSessionMuted(QUIET, true);
+      mocks.listLive.mockResolvedValue([live("T1", 1000), live(QUIET, 1000)]);
+      await pollUnreadTabsOnce();
+      mocks.listLive.mockResolvedValue([live("T1", 1000), live(QUIET, 2000)]);
+      await pollUnreadTabsOnce();
+      expect(isTabUnread("t2")).toBe(false);
+    });
+
+    it("clears the marker a session already carried when it is muted, and marks it again once unmuted", async () => {
+      mocks.listLive.mockResolvedValue([live(QUIET, 1000)]);
+      await pollUnreadTabsOnce();
+      mocks.listLive.mockResolvedValue([live(QUIET, 2000)]);
+      await pollUnreadTabsOnce();
+      expect(isTabUnread("t2")).toBe(true);
+
+      await setSessionMuted(QUIET, true);
+      expect(isTabUnread("t2")).toBe(false);
+
+      await setSessionMuted(QUIET, false);
+      mocks.listLive.mockResolvedValue([live(QUIET, 3000)]);
+      await pollUnreadTabsOnce();
+      expect(isTabUnread("t2")).toBe(true);
+    });
   });
 });

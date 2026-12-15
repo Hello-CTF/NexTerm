@@ -4,13 +4,14 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createElement } from "react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act } from "react";
-import { click, clickButton, flushUntil, mount, type MountedView } from "./reactTestUtils";
+import { click, clickButton, flushUntil, mount, setInputValue, type MountedView } from "./reactTestUtils";
 
 const mocks = vi.hoisted(() => ({
   vaultStatus: vi.fn(),
   listCredentials: vi.fn(),
   assetList: vi.fn(),
   setCredential: vi.fn(),
+  updateCredential: vi.fn(),
   unlock: vi.fn(),
   toast: vi.fn(),
 }));
@@ -25,7 +26,7 @@ vi.mock("../../ipc/commands", async (importOriginal) => {
       lock: vi.fn(),
       unlock: mocks.unlock,
       revealCredential: vi.fn(),
-      updateCredential: vi.fn(),
+      updateCredential: mocks.updateCredential,
       deleteCredential: vi.fn(),
     },
     assetApi: {
@@ -195,6 +196,25 @@ describe("CredentialsPanel states", () => {
   });
 });
 
+describe("CredentialsPanel password generator", () => {
+  it("fills a new value for an existing password credential and saves it", async () => {
+    mocks.vaultStatus.mockResolvedValue({ initialized: true, mode: "master", unlocked: true, passwordless: false });
+    mocks.listCredentials.mockResolvedValue([UNUSED_CRED]);
+    mocks.updateCredential.mockResolvedValue(undefined);
+    mounted = withClient(createElement(CredentialsPanel, { credId: "c1" }));
+    await flushUntil(() => text().includes("生成随机密码"));
+    clickButton(mounted.container, "生成随机密码");
+    const generated = mounted.container.querySelector('[data-testid="generated-password"]')!.textContent!;
+    clickButton(mounted.container, "使用此密码");
+    expect(mounted.container.querySelector<HTMLInputElement>('input[aria-label="新值"]')!.value).toBe(generated);
+
+    clickButton(mounted.container, "保存");
+    await flushUntil(() => mocks.toast.mock.calls.some(([kind]) => kind === "success"));
+    expect(mocks.updateCredential).toHaveBeenCalledWith("c1", { secret: generated });
+    await flushUntil(() => !mounted!.container.textContent?.includes("正在保存"));
+  });
+});
+
 describe("CredentialsPanel vault status badges", () => {
   it("uninitialized shows Not initialized instead of password protection off", async () => {
     mocks.vaultStatus.mockResolvedValue({
@@ -312,6 +332,60 @@ describe("NewCredentialModal form and keyboard", () => {
       );
     });
     expect(document.activeElement).toBe(first);
+  });
+
+  it("fills the value from the random password generator", () => {
+    mountModal();
+    const doc = mounted!.container;
+    clickButton(doc, "生成随机密码");
+    const output = doc.querySelector('[data-testid="generated-password"]')!;
+    const first = output.textContent!;
+    expect(first).toHaveLength(20);
+    expect(doc.querySelector('[data-testid="password-strength"]')?.textContent).toMatch(/\d+ 位熵/);
+
+    const lengthInput = doc.querySelector<HTMLInputElement>('input[type="number"]')!;
+    setInputValue(lengthInput, "32");
+    act(() => {
+      lengthInput.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+    });
+    const longer = doc.querySelector('[data-testid="generated-password"]')!.textContent!;
+    expect(longer).toHaveLength(32);
+
+    clickButton(doc, "使用此密码");
+    const valueLabel = [...doc.querySelectorAll("label")].find((l) => l.textContent?.trim() === "值")!;
+    expect(doc.querySelector<HTMLInputElement>(`input[id="${valueLabel.htmlFor}"]`)!.value).toBe(longer);
+    expect(doc.querySelector('[data-testid="generated-password"]')).toBeNull();
+  });
+
+  it("keeps at least one character class selected", () => {
+    mountModal();
+    const doc = mounted!.container;
+    clickButton(doc, "生成随机密码");
+    for (const label of ["A-Z", "a-z", "0-9", "!#$%"]) clickButton(doc, label);
+    const pressed = [...doc.querySelectorAll<HTMLButtonElement>('[aria-label="字符类型"] button')].filter(
+      (b) => b.getAttribute("aria-pressed") === "true",
+    );
+    expect(pressed.map((b) => b.textContent)).toEqual(["!#$%"]);
+    expect(doc.querySelector('[data-testid="generated-password"]')!.textContent).toMatch(/^[^A-Za-z0-9]+$/);
+  });
+
+  it("offers key-pair generation from the private key type, carrying the typed name", () => {
+    const onGenerateKey = vi.fn();
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    mounted = mount(
+      createElement(
+        QueryClientProvider,
+        { client },
+        createElement(NewCredentialModal, { onClose: vi.fn(), onSaved: vi.fn(), onGenerateKey }),
+      ),
+    );
+    const doc = mounted.container;
+    expect(text()).not.toContain("生成新密钥对");
+    clickButton(doc, "私钥");
+    const nameLabel = [...doc.querySelectorAll("label")].find((l) => l.textContent?.trim() === "名称")!;
+    setInputValue(doc.querySelector<HTMLInputElement>(`input[id="${nameLabel.htmlFor}"]`)!, " deploy ");
+    clickButton(doc, "生成新密钥对");
+    expect(onGenerateKey).toHaveBeenCalledWith("deploy");
   });
 
   it("role=dialog + aria-modal + labelled-by title", () => {

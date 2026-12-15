@@ -289,12 +289,6 @@ func ValidateRuleScope(action, path string, scope RuleScope) error {
 	return nil
 }
 
-// Legacy reports an old whole-device command rule: it is kept and listed but
-// never authorizes anything automatically.
-func (r GrantRule) Legacy() bool {
-	return !RuleActionNeedsPath(r.Action) && len(r.Kinds) == 0
-}
-
 // Covers reports whether the rule covers the given action, path and ruling
 // (ignoring device ownership and expiry).
 func (r GrantRule) Covers(action, path string, ruling Ruling) bool {
@@ -304,7 +298,8 @@ func (r GrantRule) Covers(action, path string, ruling Ruling) bool {
 	if RuleActionNeedsPath(r.Action) {
 		return true
 	}
-	if r.Legacy() {
+	if len(r.Kinds) == 0 {
+		// A command rule without approval kinds covers nothing; decoding drops such rules.
 		return false
 	}
 	for _, kind := range ruling.ApprovalKinds() {
