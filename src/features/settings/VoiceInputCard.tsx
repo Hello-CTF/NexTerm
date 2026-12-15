@@ -7,6 +7,7 @@ import { Select, type SelectOption } from "../../ui/Select";
 import { t } from "../../i18n";
 import { SyncScopeBadge } from "./SyncScopeBadge";
 import { IconMic } from "../voice/voiceIcon";
+import { IconClose } from "../../ui/icons";
 import { browserSpeechAvailable } from "../voice/browserSpeech";
 import { defaultVoiceSettings, isRemoteProvider as isRemote, publishVoiceSettings, voiceApi, VOICE_MASKED_KEY, type VoiceSettings } from "../voice/voiceApi";
 import { voiceShortcutLabel } from "../voice/voiceShortcut";
@@ -127,6 +128,58 @@ function NumberField({
       }}
       onBlur={(event) => commit(event.target.value)}
     />
+  );
+}
+
+function CorrectionsEditor({
+  corrections,
+  onChange,
+}: {
+  corrections: VoiceSettings["corrections"];
+  onChange: (corrections: VoiceSettings["corrections"]) => void;
+}) {
+  const edit = (index: number, patch: Partial<VoiceSettings["corrections"][number]>) =>
+    onChange(corrections.map((item, i) => (i === index ? { ...item, ...patch } : item)));
+  return (
+    <div className="flex flex-col gap-1">
+      {corrections.map((item, index) => (
+        <span key={index} className="flex items-center gap-1">
+          <input
+            className="nx-input nx-input-sm min-w-0 flex-1"
+            aria-label={t("纠错 {n}：识别为", { n: index + 1 })}
+            placeholder={t("识别为")}
+            spellCheck={false}
+            value={item.from}
+            onChange={(event) => edit(index, { from: event.target.value })}
+          />
+          <span aria-hidden="true">→</span>
+          <input
+            className="nx-input nx-input-sm min-w-0 flex-1"
+            aria-label={t("纠错 {n}：改为", { n: index + 1 })}
+            placeholder={t("改为")}
+            spellCheck={false}
+            value={item.to}
+            onChange={(event) => edit(index, { to: event.target.value })}
+          />
+          <button
+            type="button"
+            className="nx-icon-btn nx-icon-btn-sm shrink-0"
+            aria-label={t("删除纠错 {n}", { n: index + 1 })}
+            onClick={() => onChange(corrections.filter((_, i) => i !== index))}
+          >
+            <IconClose size={11} />
+          </button>
+        </span>
+      ))}
+      <button
+        type="button"
+        className="nx-btn nx-btn-ghost nx-btn-xs self-start"
+        disabled={corrections.length >= 100}
+        onClick={() => onChange([...corrections, { from: "", to: "" }])}
+      >
+        {t("添加纠错")}
+      </button>
+    </div>
   );
 }
 
@@ -416,6 +469,27 @@ export function VoiceInputCard() {
           <Row label={t("识别语言")} setting="voice-language">
             <Select ariaLabel={t("识别语言")} value={draft.language} options={languageOptions} onChange={(language) => update({ language })} />
           </Row>
+
+          <div className="grid gap-3 border-t border-neutral-800/60 pt-3 sm:grid-cols-2">
+            <Row
+              label={t("热词")}
+              setting="voice-hotwords"
+              hint={t("每行一个专有名词、命令或人名（最多 64 个），识别服务和 AI 整理会按这里的写法拼写。")}
+            >
+              <textarea
+                className="nx-input nx-input-sm min-h-[84px] font-mono"
+                aria-label={t("热词")}
+                spellCheck={false}
+                autoCapitalize="none"
+                placeholder={"NexTerm\nkubectl\nClaude Code"}
+                value={draft.hotwords.join("\n")}
+                onChange={(event) => update({ hotwords: event.target.value.split("\n") })}
+              />
+            </Row>
+            <Row label={t("纠错表")} setting="voice-corrections" hint={t("识别结果里出现左边的文字时替换为右边（英文按整词、不区分大小写）。")}>
+              <CorrectionsEditor corrections={draft.corrections} onChange={(corrections) => update({ corrections })} />
+            </Row>
+          </div>
 
           <div className="grid gap-3 border-t border-neutral-800/60 pt-3 sm:grid-cols-2">
             <Row label={t("静音阈值（dBFS）")} setting="voice-silence-threshold" hint={t("音量低于此值视为无声；整段录音都无声时不发送识别。环境嘈杂时调高。")}>

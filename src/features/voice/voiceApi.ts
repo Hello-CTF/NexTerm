@@ -2,6 +2,7 @@ import { call } from "../../ipc/commands";
 import type {
   VoiceAppendDTO,
   VoiceCleanupDTO,
+  VoiceFinalizeDTO,
   VoiceSettingsDTO,
   VoiceStartDTO,
   VoiceStopDTO,
@@ -36,6 +37,8 @@ export function defaultVoiceSettings(): VoiceSettings {
     maxRecordingSeconds: 0,
     sounds: false,
     verified: false,
+    hotwords: [],
+    corrections: [],
   };
 }
 
@@ -49,6 +52,8 @@ export interface VoiceApi {
   start: (options?: { language?: string; test?: VoiceSettings }) => Promise<VoiceStartDTO>;
   append: (sessionId: string, seq: number, audio: string) => Promise<VoiceAppendDTO>;
   stop: (sessionId: string) => Promise<VoiceStopDTO>;
+  /** Applies the correction table to a transcript of the browser's own recognizer; test uses unsaved settings. */
+  finalize: (text: string, test?: VoiceSettings) => Promise<VoiceFinalizeDTO>;
   cancel: (sessionId: string) => Promise<unknown>;
   cleanup: (text: string, target: VoiceTarget, style?: VoiceStyle) => Promise<VoiceCleanupDTO>;
 }
@@ -59,6 +64,7 @@ export const voiceApi: VoiceApi = {
   start: (options = {}) => call("voice_start", { ...options }),
   append: (sessionId, seq, audio) => call("voice_append", { sessionId, seq, audio }),
   stop: (sessionId) => call("voice_stop", { sessionId }),
+  finalize: (text, test) => call("voice_finalize", test ? { text, test } : { text }),
   cancel: (sessionId) => call("voice_cancel", { sessionId }),
   cleanup: (text, target, style) => call("voice_cleanup", style ? { text, target, style } : { text, target }),
 };

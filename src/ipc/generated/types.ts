@@ -4012,6 +4012,20 @@ export type VoiceCleanupRequest = {
   style?: string;
 };
 
+export type VoiceCorrectionDTO = {
+  from: string;
+  to: string;
+};
+
+export type VoiceFinalizeDTO = {
+  text: string;
+};
+
+export type VoiceFinalizeRequest = {
+  text: string;
+  test?: VoiceSettingsDTO | null;
+};
+
 export type VoiceSessionRequest = {
   sessionId: string;
 };
@@ -4036,6 +4050,8 @@ export type VoiceSettingsDTO = {
   silenceAutoStopSeconds: number;
   maxRecordingSeconds: number;
   sounds: boolean;
+  hotwords: string[];
+  corrections: VoiceCorrectionDTO[];
   verified: boolean;
   verifyToken?: string;
 };

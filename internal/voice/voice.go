@@ -82,6 +82,8 @@ type StreamOptions struct {
 	Prompt string
 	// RetryAttempts is the total number of attempts of a one-shot upload; zero or one means no retry.
 	RetryAttempts int
+	// Hotwords bias recognition towards these spellings where the provider has a field for them.
+	Hotwords []string
 }
 
 // Stream is one recognition session.

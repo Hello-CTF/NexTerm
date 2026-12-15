@@ -72,6 +72,7 @@ function setup(settings: Partial<VoiceSettings> = {}, target: "chat" | "terminal
       return reply.promise;
     }),
     stop: vi.fn(async () => ({ text: "  hello world  " })),
+    finalize: vi.fn(async (text: string) => ({ text: text.replace("cube cuttle", "kubectl") })),
     cancel: vi.fn(async () => ({ canceled: true })),
     cleanup: vi.fn(async () => ({ text: "Hello, world.", applied: true })),
   } satisfies VoiceApi;
@@ -543,5 +544,31 @@ describe("chimes", () => {
 
   it("stays silent when sounds are off", async () => {
     expect(await run(false)).not.toHaveBeenCalled();
+  });
+});
+
+describe("browser engine corrections", () => {
+  it("applies the correction table to the browser's transcript through the backend", async () => {
+    const { controller, recognizer, api } = setup({ provider: "browser", corrections: [{ from: "cube cuttle", to: "kubectl" }] });
+    (controller as unknown as { deps: VoiceDeps }).deps.browserSpeechAvailable = () => true;
+    vi.mocked(recognizer.stop).mockResolvedValueOnce("cube cuttle get pods");
+    await controller.start();
+    await controller.stop();
+    expect(api.finalize).toHaveBeenCalledWith("cube cuttle get pods");
+    expect(controller.state.raw).toBe("kubectl get pods");
+  });
+
+  it("keeps the transcript when there is nothing to correct or the call fails", async () => {
+    const plain = setup({ provider: "browser" });
+    (plain.controller as unknown as { deps: VoiceDeps }).deps.browserSpeechAvailable = () => true;
+    await plain.controller.start();
+    await plain.controller.stop();
+    expect(plain.api.finalize).not.toHaveBeenCalled();
+    const failing = setup({ provider: "browser", corrections: [{ from: "a", to: "b" }] });
+    (failing.controller as unknown as { deps: VoiceDeps }).deps.browserSpeechAvailable = () => true;
+    failing.api.finalize.mockRejectedValueOnce(new Error("offline"));
+    await failing.controller.start();
+    await failing.controller.stop();
+    expect(failing.controller.state.raw).toBe("browser text");
   });
 });

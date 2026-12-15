@@ -3353,6 +3353,14 @@ export const ipcContractManifest = {
       input: { go: "github.com/Hello-CTF/NexTerm/internal/app/production.voiceCleanupRequest", ts: "VoiceCleanupRequest" },
       output: { go: "github.com/Hello-CTF/NexTerm/internal/app/production.voiceCleanupDTO", ts: "VoiceCleanupDTO" },
     },
+    "voice_finalize": {
+      scope: "voice",
+      nested: false,
+      channel: false,
+      stream: "none",
+      input: { go: "github.com/Hello-CTF/NexTerm/internal/app/production.voiceFinalizeRequest", ts: "VoiceFinalizeRequest" },
+      output: { go: "github.com/Hello-CTF/NexTerm/internal/app/production.voiceFinalizeDTO", ts: "VoiceFinalizeDTO" },
+    },
     "voice_settings_get": {
       scope: "voice",
       nested: false,
@@ -5135,6 +5143,10 @@ export interface IPCCommandTypeMap {
   "voice_cleanup": {
     input: contractTypes.VoiceCleanupRequest;
     output: contractTypes.VoiceCleanupDTO;
+  };
+  "voice_finalize": {
+    input: contractTypes.VoiceFinalizeRequest;
+    output: contractTypes.VoiceFinalizeDTO;
   };
   "voice_settings_get": {
     input: Record<string, never>;

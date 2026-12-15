@@ -31,6 +31,7 @@ function harness(overrides: Partial<VoiceApi> = {}) {
     stop: vi.fn(async () => ({ text: "测试一下", verifyToken: "tok-1" })),
     cancel: vi.fn(async () => ({ canceled: true })),
     cleanup: vi.fn(),
+    finalize: vi.fn(async (text: string) => ({ text })),
     ...overrides,
   };
   const deps: VoiceDeps = {

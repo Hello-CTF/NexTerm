@@ -199,6 +199,26 @@ describe("voice input settings card", () => {
     expect(mocks.save).toHaveBeenCalledWith(expect.objectContaining({ region: "intl", verifyToken: "tok-1" }));
   });
 
+  it("edits hotwords one per line and the correction table", async () => {
+    await open();
+    const area = mounted!.container.querySelector<HTMLTextAreaElement>('textarea[aria-label="热词"]')!;
+    setInputValue(area, "NexTerm\nkubectl\n");
+    expect(area.value).toBe("NexTerm\nkubectl\n");
+    const add = () => [...mounted!.container.querySelectorAll("button")].find((b) => b.textContent === "添加纠错")!;
+    act(() => add().click());
+    act(() => add().click());
+    setInputValue(input("纠错 1：识别为")!, "cube cuttle");
+    setInputValue(input("纠错 1：改为")!, "kubectl");
+    setInputValue(input("纠错 2：识别为")!, "drop me");
+    act(() => (mounted!.container.querySelector('button[aria-label="删除纠错 2"]') as HTMLButtonElement).click());
+    expect(input("纠错 2：识别为")).toBeNull();
+    await act(async () => saveButton().click());
+    await flush();
+    expect(mocks.save).toHaveBeenCalledWith(
+      expect.objectContaining({ hotwords: ["NexTerm", "kubectl", ""], corrections: [{ from: "cube cuttle", to: "kubectl" }] }),
+    );
+  });
+
   it("clears a stored key on request and keeps it when the field is left empty", async () => {
     await open();
     const key = input("API Key")!;

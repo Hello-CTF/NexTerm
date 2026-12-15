@@ -48,6 +48,7 @@ export function VoiceTestControl({
           return voiceTestSettings(draftRef.current);
         },
         start: (options) => api.start({ ...options, test: voiceTestSettings(tested.current ?? draftRef.current) }),
+        finalize: (text) => api.finalize(text, voiceTestSettings(tested.current ?? draftRef.current)),
         stop: async (sessionId) => {
           const result = await api.stop(sessionId);
           if (result.verifyToken && tested.current) onVerifiedRef.current(result.verifyToken, tested.current);

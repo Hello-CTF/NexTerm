@@ -16,9 +16,9 @@ const (
 	idleTimeout  = 30 * time.Second
 	reapInterval = 5 * time.Second
 	maxPerOwner  = 2
-	// stopWaitTimeout covers a one-shot upload's every attempt (MaxRetryAttempts of openAIAttemptTimeout) and the
-	// backoff between them.
-	stopWaitTimeout = MaxRetryAttempts*openAIAttemptTimeout + time.Minute
+	// stopWaitTimeout covers a one-shot upload's every attempt (MaxRetryAttempts of openAIAttemptTimeout), the
+	// backoff between them, and the single attempt that repeats an upload whose answer echoed the hotwords.
+	stopWaitTimeout = (MaxRetryAttempts+1)*openAIAttemptTimeout + time.Minute
 )
 
 // Opener starts a provider stream for a session; ctx lives as long as the session.
@@ -30,6 +30,8 @@ type SessionConfig struct {
 	Limit time.Duration
 	// Upload marks a one-shot upload, whose audio also stays under the upload size limit.
 	Upload bool
+	// Finalize rewrites the final transcript, such as applying the user's corrections; nil keeps it.
+	Finalize func(string) string
 }
 
 // Service keeps the recognition sessions in progress. Each belongs to one owner (the account in browser mode, the
@@ -50,6 +52,7 @@ type session struct {
 	started  time.Time
 	limit    time.Duration
 	maxBytes int
+	finalize func(string) string
 
 	// op serialises the operations on one session: a stream is not safe for concurrent writes.
 	op       sync.Mutex
@@ -104,7 +107,7 @@ func (s *Service) Start(ctx context.Context, owner string, config SessionConfig,
 	sessionCtx, cancel := context.WithCancel(context.WithoutCancel(ctx))
 	entry := &session{
 		id: newSessionID(), owner: owner, cancel: cancel, started: now, lastSeen: now,
-		limit: config.Limit, maxBytes: limitBytes(config.Limit, config.Upload),
+		limit: config.Limit, maxBytes: limitBytes(config.Limit, config.Upload), finalize: config.Finalize,
 	}
 	// The session is listed before the provider is dialled, so the owner's limit counts a slow connect too.
 	entry.op.Lock()
@@ -212,7 +215,11 @@ func (s *Service) Stop(ctx context.Context, owner, id string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	return CleanTranscript(text, true), nil
+	text = CleanTranscript(text, true)
+	if entry.finalize != nil {
+		text = CleanTranscript(entry.finalize(text), true)
+	}
+	return text, nil
 }
 
 // Cancel drops a session without a result. Cancelling a session that already ended is not an error.

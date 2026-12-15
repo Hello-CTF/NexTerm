@@ -589,6 +589,13 @@ export class VoiceController {
       const recognizer = this.recognizer;
       this.recognizer = null;
       raw = recognizer ? await recognizer.stop() : "";
+      // The browser's transcript never passes through a backend session, so the corrections are applied here.
+      if (raw.trim() && (this.settings?.corrections?.length ?? 0) > 0) {
+        raw = await this.deps.api.finalize(raw).then(
+          (result) => result.text,
+          () => raw,
+        );
+      }
     } else {
       this.capture?.stop();
       this.capture = null;

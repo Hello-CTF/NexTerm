@@ -61,6 +61,10 @@ type Settings struct {
 	MaxRecordingSeconds int `json:"maxRecordingSeconds,omitempty"`
 	// Sounds plays short tones when a recording starts, stops or is cancelled.
 	Sounds bool `json:"sounds,omitempty"`
+	// Hotwords are terms the recognizer and the cleanup model should spell exactly so.
+	Hotwords []string `json:"hotwords,omitempty"`
+	// Corrections replace recurring misrecognitions in every final transcript.
+	Corrections []Correction `json:"corrections,omitempty"`
 
 	// Verified is the fingerprint of the configuration a test from the settings card last succeeded with. It stops
 	// matching, and the configuration reads as unverified, once the service, endpoint, model, key source or key change.
@@ -158,6 +162,8 @@ func (s Settings) Normalized() Settings {
 	s.SilenceThresholdDB = clampInt(s.SilenceThresholdDB, defaults.SilenceThresholdDB, MinSilenceThresholdDB, MaxSilenceThresholdDB)
 	s.SilenceAutoStopSeconds = intPointer(s.AutoStopSeconds())
 	s.MaxRecordingSeconds = max(0, min(MaxRecordingSeconds, s.MaxRecordingSeconds))
+	s.Hotwords = NormalizeHotwords(s.Hotwords)
+	s.Corrections = NormalizeCorrections(s.Corrections)
 	return s
 }
 

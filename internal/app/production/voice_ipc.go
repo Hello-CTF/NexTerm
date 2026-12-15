@@ -47,12 +47,32 @@ type voiceSettingsDTO struct {
 	// MaxRecordingSeconds caps a recording below the provider's limit; 0 uses the provider's limit.
 	MaxRecordingSeconds int  `json:"maxRecordingSeconds"`
 	Sounds              bool `json:"sounds"`
+	// Hotwords are spelled exactly so by the recognizer (where it has a field) and the cleanup model.
+	Hotwords []string `json:"hotwords"`
+	// Corrections replace recurring misrecognitions in every final transcript.
+	Corrections []voiceCorrectionDTO `json:"corrections"`
 	// Verified is set when a test from the settings card succeeded with exactly this service, endpoint, model, key
 	// source and key. It is read-only.
 	Verified bool `json:"verified"`
 	// VerifyToken, sent with a save, is the token a successful test returned; it marks the saved settings verified
 	// when they are the ones tested.
 	VerifyToken string `json:"verifyToken,omitempty"`
+}
+
+type voiceCorrectionDTO struct {
+	From string `json:"from"`
+	To   string `json:"to"`
+}
+
+type voiceFinalizeRequest struct {
+	// Text is a transcript the browser's own recognizer produced.
+	Text string `json:"text"`
+	// Test applies these unsaved settings, as voice_start does, instead of the stored ones.
+	Test *voiceSettingsDTO `json:"test,omitempty"`
+}
+
+type voiceFinalizeDTO struct {
+	Text string `json:"text"`
 }
 
 type voiceStartRequest struct {
@@ -301,6 +321,11 @@ func (r *voiceRuntime) register(dispatcher *ipc.Dispatcher) error {
 			})
 		},
 		func() error {
+			return ipc.Register(dispatcher, "voice_finalize", func(ctx context.Context, _ *ipc.Call, input voiceFinalizeRequest) (voiceFinalizeDTO, error) {
+				return r.finalize(ctx, input)
+			})
+		},
+		func() error {
 			return ipc.Register(dispatcher, "voice_cleanup", func(ctx context.Context, _ *ipc.Call, input voiceCleanupRequest) (voiceCleanupDTO, error) {
 				return r.cleanup(ctx, input)
 			})
@@ -389,12 +414,16 @@ func (r *voiceRuntime) start(ctx context.Context, input voiceStartRequest) (voic
 	if err != nil {
 		return voiceStartDTO{}, err
 	}
-	options := voice.StreamOptions{Language: settings.Language, RetryAttempts: settings.RetryAttempts}
+	options := voice.StreamOptions{Language: settings.Language, RetryAttempts: settings.RetryAttempts, Hotwords: settings.Hotwords}
 	if language := strings.TrimSpace(input.Language); language != "" {
 		options.Language = language
 	}
 	limit := voice.RecordingLimit(credentials, settings.MaxRecordingSeconds)
-	config := voice.SessionConfig{Limit: limit, Upload: !settings.Provider.Streaming()}
+	corrections := settings.Corrections
+	config := voice.SessionConfig{
+		Limit: limit, Upload: !settings.Provider.Streaming(),
+		Finalize: func(text string) string { return voice.ApplyCorrections(text, corrections) },
+	}
 	id, err := r.service.Start(ctx, ownerID, config, func(sessionCtx context.Context) (voice.Stream, error) {
 		return r.open(sessionCtx, credentials, options)
 	})
@@ -432,6 +461,24 @@ func (r *voiceRuntime) append(ctx context.Context, input voiceAppendRequest) (vo
 	return voiceAppendDTO{Partial: voice.CleanTranscript(partial, true)}, nil
 }
 
+// finalize applies the corrections to a transcript the browser's own recognizer produced, which never passes through
+// a session.
+func (r *voiceRuntime) finalize(ctx context.Context, input voiceFinalizeRequest) (voiceFinalizeDTO, error) {
+	ownerID, err := r.owner(ctx)
+	if err != nil {
+		return voiceFinalizeDTO{}, err
+	}
+	settings, err := r.settings.Load(ctx, ownerID)
+	if err != nil {
+		return voiceFinalizeDTO{}, err
+	}
+	if input.Test != nil {
+		settings = voiceSettingsFromDTO(*input.Test).Normalized()
+	}
+	text := voice.CleanTranscript(input.Text, true)
+	return voiceFinalizeDTO{Text: voice.CleanTranscript(voice.ApplyCorrections(text, settings.Corrections), true)}, nil
+}
+
 func (r *voiceRuntime) cleanup(ctx context.Context, input voiceCleanupRequest) (voiceCleanupDTO, error) {
 	ownerID, err := r.owner(ctx)
 	if err != nil {
@@ -460,7 +507,8 @@ func (r *voiceRuntime) cleanup(ctx context.Context, input voiceCleanupRequest) (
 	if err != nil {
 		return voiceCleanupDTO{}, err
 	}
-	result, err := voice.Cleanup(ctx, generate, style, settings.Language, input.Text)
+	options := voice.CleanupOptions{Style: style, Language: settings.Language, Hotwords: settings.Hotwords, Corrections: settings.Corrections}
+	result, err := voice.Cleanup(ctx, generate, options, input.Text)
 	if err != nil {
 		if errors.Is(err, context.DeadlineExceeded) {
 			return voiceCleanupDTO{}, ipc.WrapError(ipc.CodeTimeout, "AI 整理超时", err)
@@ -541,7 +589,7 @@ func voiceIPCError(err error) error {
 }
 
 func voiceSettingsToDTO(settings voice.Settings, verified bool) voiceSettingsDTO {
-	return voiceSettingsDTO{
+	dto := voiceSettingsDTO{
 		Provider: string(settings.Provider), ProfileID: settings.ProfileID, BaseURL: settings.BaseURL,
 		APIKey: settings.APIKey, AppID: settings.AppID, Model: settings.Model, Region: settings.Region,
 		ResourceID: settings.ResourceID, Language: settings.Language, Cleanup: string(settings.Cleanup),
@@ -550,11 +598,16 @@ func voiceSettingsToDTO(settings voice.Settings, verified bool) voiceSettingsDTO
 		RetryAttempts: settings.RetryAttempts, SilenceThresholdDB: settings.SilenceThresholdDB,
 		SilenceAutoStopSeconds: settings.AutoStopSeconds(), MaxRecordingSeconds: settings.MaxRecordingSeconds,
 		Sounds: settings.Sounds, Verified: verified,
+		Hotwords: append([]string{}, settings.Hotwords...), Corrections: []voiceCorrectionDTO{},
 	}
+	for _, correction := range settings.Corrections {
+		dto.Corrections = append(dto.Corrections, voiceCorrectionDTO{From: correction.From, To: correction.To})
+	}
+	return dto
 }
 
 func voiceSettingsFromDTO(input voiceSettingsDTO) voice.Settings {
-	return voice.Settings{
+	settings := voice.Settings{
 		Provider: voice.Provider(input.Provider), ProfileID: input.ProfileID, BaseURL: input.BaseURL,
 		APIKey: input.APIKey, AppID: input.AppID, Model: input.Model, Region: input.Region,
 		ResourceID: input.ResourceID, Language: input.Language, Cleanup: voice.CleanupMode(input.Cleanup),
@@ -562,6 +615,10 @@ func voiceSettingsFromDTO(input voiceSettingsDTO) voice.Settings {
 		TerminalStyle: voice.Style(input.TerminalStyle), TerminalEnter: input.TerminalEnter,
 		RetryAttempts: input.RetryAttempts, SilenceThresholdDB: input.SilenceThresholdDB,
 		SilenceAutoStopSeconds: &input.SilenceAutoStopSeconds, MaxRecordingSeconds: input.MaxRecordingSeconds,
-		Sounds: input.Sounds,
+		Sounds: input.Sounds, Hotwords: input.Hotwords,
 	}
+	for _, correction := range input.Corrections {
+		settings.Corrections = append(settings.Corrections, voice.Correction{From: correction.From, To: correction.To})
+	}
+	return settings
 }

@@ -83,6 +83,7 @@ type dashScopeStream struct {
 	finish   sync.Once
 	readDone chan struct{}
 	closing  bool
+	hotwords []string
 }
 
 func openDashScope(ctx context.Context, credentials Credentials, options StreamOptions) (*dashScopeStream, error) {
@@ -106,7 +107,10 @@ func openDashScope(ctx context.Context, credentials Credentials, options StreamO
 		return nil, fmt.Errorf("连接阿里云百炼语音识别失败：%s", redactSecret(err.Error(), key))
 	}
 	conn.SetReadLimit(providerMessageLimit)
-	stream := &dashScopeStream{conn: conn, secret: key, seen: map[string]bool{}, finished: make(chan struct{}), readDone: make(chan struct{})}
+	stream := &dashScopeStream{
+		conn: conn, secret: key, seen: map[string]bool{}, finished: make(chan struct{}), readDone: make(chan struct{}),
+		hotwords: options.Hotwords,
+	}
 	if err := stream.handshake(ctx, options); err != nil {
 		_ = conn.Close(websocket.StatusNormalClosure, "")
 		return nil, err
@@ -138,8 +142,16 @@ func (s *dashScopeStream) handshake(ctx context.Context, options StreamOptions) 
 		"sample_rate":        SampleRate,
 		"turn_detection":     map[string]any{"type": "server_vad", "threshold": 0.0, "silence_duration_ms": 400},
 	}
+	transcription := map[string]any{}
 	if language := normalizeLanguage(options.Language); language != "" {
-		session["input_audio_transcription"] = map[string]any{"language": language}
+		transcription["language"] = language
+	}
+	if len(options.Hotwords) > 0 {
+		// Qwen3-ASR takes context text that biases recognition towards the terms in it.
+		transcription["corpus"] = map[string]any{"text": hotwordPrompt(options.Hotwords, MaxHotwordRunes+MaxHotwords*2)}
+	}
+	if len(transcription) > 0 {
+		session["input_audio_transcription"] = transcription
 	}
 	if err := s.send(ctx, map[string]any{"event_id": eventID(), "type": "session.update", "session": session}); err != nil {
 		return fmt.Errorf("配置阿里云百炼语音会话失败：%w", err)
@@ -231,7 +243,8 @@ func (s *dashScopeStream) readLoop(ctx context.Context) {
 				if event.itemID != "" {
 					s.seen[event.itemID] = true
 				}
-				if text := strings.TrimSpace(event.text); text != "" {
+				// An utterance that is only the vocabulary read back is dropped, not inserted.
+				if text := strings.TrimSpace(event.text); text != "" && !HotwordEcho(text, s.hotwords) {
 					s.items = append(s.items, text)
 				}
 			}

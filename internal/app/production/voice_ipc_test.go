@@ -83,19 +83,24 @@ type voiceHarness struct {
 	runtime    *voiceRuntime
 	dispatcher *ipc.Dispatcher
 	opened     chan voice.Credentials
+	options    chan voice.StreamOptions
 	system     chan string
 }
 
 func newVoiceHarness(t *testing.T, shared bool, profileSet map[string]profiles.Profile) *voiceHarness {
 	t.Helper()
-	h := &voiceHarness{dispatcher: ipc.NewDispatcher(), opened: make(chan voice.Credentials, 4), system: make(chan string, 4)}
+	h := &voiceHarness{dispatcher: ipc.NewDispatcher(), opened: make(chan voice.Credentials, 4), options: make(chan voice.StreamOptions, 4), system: make(chan string, 4)}
 	h.runtime = &voiceRuntime{
 		service:  voice.NewService(),
 		settings: voice.NewSettingsStore(&voiceTestKV{values: map[string]string{}}, func() store.SecretProtector { return voiceTestProtector{} }),
 		profiles: voiceTestProfiles{profiles: profileSet},
 		shared:   shared,
-		open: func(_ context.Context, credentials voice.Credentials, _ voice.StreamOptions) (voice.Stream, error) {
+		open: func(_ context.Context, credentials voice.Credentials, options voice.StreamOptions) (voice.Stream, error) {
 			h.opened <- credentials
+			select {
+			case h.options <- options:
+			default:
+			}
 			return &voiceTestStream{}, nil
 		},
 		generate: func(_ context.Context, _ string) (voice.Generator, error) {
@@ -400,5 +405,54 @@ func TestVoiceTestRunsUnsavedSettingsAndMarksThemVerified(t *testing.T) {
 	switched := voiceSettingsDTO{Provider: "dashscope", APIKey: voice.MaskedKey}
 	if err := h.call(t, alice, "voice_start", voiceStartRequest{Test: &switched}, nil); err == nil || err.Code != ipc.CodeUnsupported {
 		t.Fatalf("masked key crossed services: %v", err)
+	}
+}
+
+func TestVoiceHotwordsAndCorrections(t *testing.T) {
+	h := newVoiceHarness(t, true, nil)
+	ctx := context.Background()
+	var loaded voiceSettingsDTO
+	if err := h.call(t, ctx, "voice_settings_get", struct{}{}, &loaded); err != nil {
+		t.Fatal(err)
+	}
+	if loaded.Hotwords == nil || loaded.Corrections == nil {
+		t.Fatalf("empty lists must be [], not null: %+v", loaded)
+	}
+	input := voiceSettingsDTO{
+		Provider: "openai", BaseURL: "http://127.0.0.1:9/v1", Cleanup: "auto",
+		Hotwords:    []string{" NexTerm ", "nexterm", "", "kubectl"},
+		Corrections: []voiceCorrectionDTO{{From: "最终", To: "final "}, {From: "", To: "x"}},
+	}
+	var saved voiceSettingsDTO
+	if err := h.call(t, ctx, "voice_settings_set", input, &saved); err != nil {
+		t.Fatal(err)
+	}
+	if strings.Join(saved.Hotwords, "|") != "NexTerm|kubectl" || len(saved.Corrections) != 1 {
+		t.Fatalf("saved = %+v", saved)
+	}
+	var started voiceStartDTO
+	if err := h.call(t, ctx, "voice_start", voiceStartRequest{}, &started); err != nil {
+		t.Fatal(err)
+	}
+	<-h.opened
+	if options := <-h.options; strings.Join(options.Hotwords, "|") != "NexTerm|kubectl" {
+		t.Fatalf("stream hotwords = %q", options.Hotwords)
+	}
+	var stopped voiceStopDTO
+	if err := h.call(t, ctx, "voice_stop", voiceSessionRequest{SessionID: started.SessionID}, &stopped); err != nil {
+		t.Fatal(err)
+	}
+	if stopped.Text != "final文字" {
+		t.Fatalf("corrected text = %q", stopped.Text)
+	}
+	var finalized voiceFinalizeDTO
+	if err := h.call(t, ctx, "voice_finalize", voiceFinalizeRequest{Text: "最终答案"}, &finalized); err != nil || finalized.Text != "final答案" {
+		t.Fatalf("finalize = %+v, %v", finalized, err)
+	}
+	if err := h.call(t, ctx, "voice_cleanup", voiceCleanupRequest{Text: "open nexterm", Target: "chat"}, nil); err != nil {
+		t.Fatal(err)
+	}
+	if system := <-h.system; !strings.Contains(system, "<vocabulary>\nNexTerm\nkubectl\n</vocabulary>") || !strings.Contains(system, "最终 => final") {
+		t.Fatalf("cleanup prompt lacks the vocabulary: %s", system)
 	}
 }

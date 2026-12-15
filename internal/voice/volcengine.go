@@ -49,19 +49,21 @@ var VolcengineResourceIDs = []string{
 // volcengineStream speaks the binary protocol of Volcengine's bigmodel_async endpoint: a 4-byte header, a sequence
 // number, a payload size and a gzip payload. The server's result.text is the whole transcript so far.
 type volcengineStream struct {
-	conn     *websocket.Conn
-	secret   string
-	writeMu  sync.Mutex
-	sequence int32
-	pending  []byte
-	sent     bool
-	mu       sync.Mutex
-	text     string
-	err      error
-	closing  bool
-	final    chan struct{}
-	finalize sync.Once
-	readDone chan struct{}
+	conn       *websocket.Conn
+	secret     string
+	writeMu    sync.Mutex
+	sequence   int32
+	pending    []byte
+	sent       bool
+	mu         sync.Mutex
+	text       string
+	err        error
+	closing    bool
+	final      chan struct{}
+	finalize   sync.Once
+	readDone   chan struct{}
+	hotwords   []string
+	utterances []string
 }
 
 func openVolcengine(ctx context.Context, credentials Credentials, options StreamOptions) (*volcengineStream, error) {
@@ -101,7 +103,10 @@ func openVolcengine(ctx context.Context, credentials Credentials, options Stream
 		return nil, fmt.Errorf("连接火山引擎语音识别失败：%s", redactSecret(err.Error(), key))
 	}
 	conn.SetReadLimit(providerMessageLimit)
-	stream := &volcengineStream{conn: conn, secret: key, sequence: 1, final: make(chan struct{}), readDone: make(chan struct{})}
+	stream := &volcengineStream{
+		conn: conn, secret: key, sequence: 1, final: make(chan struct{}), readDone: make(chan struct{}),
+		hotwords: options.Hotwords,
+	}
 	if err := stream.handshake(ctx, options); err != nil {
 		_ = conn.Close(websocket.StatusNormalClosure, "")
 		return nil, err
@@ -129,10 +134,14 @@ func (s *volcengineStream) handshake(ctx context.Context, options StreamOptions)
 	if language := volcengineLanguage(options.Language); language != "" {
 		audio["language"] = language
 	}
+	request := map[string]any{"model_name": "bigmodel", "enable_itn": true, "enable_punc": true, "enable_ddc": true, "show_utterances": true}
+	if corpus := volcengineCorpus(options); corpus != "" {
+		request["corpus"] = map[string]any{"context": corpus}
+	}
 	payload := map[string]any{
 		"user":    map[string]any{"uid": "nexterm"},
 		"audio":   audio,
-		"request": map[string]any{"model_name": "bigmodel", "enable_itn": true, "enable_punc": true, "enable_ddc": true, "show_utterances": true},
+		"request": request,
 	}
 	body, err := json.Marshal(payload)
 	if err != nil {
@@ -161,6 +170,27 @@ func (s *volcengineStream) handshake(ctx context.Context, options StreamOptions)
 	return nil
 }
 
+// volcengineCorpus is request.corpus.context: a JSON string holding the hotwords.
+func volcengineCorpus(options StreamOptions) string {
+	if len(options.Hotwords) == 0 {
+		return ""
+	}
+	type word struct {
+		Word string `json:"word"`
+	}
+	context := struct {
+		Hotwords []word `json:"hotwords"`
+	}{}
+	for _, term := range options.Hotwords {
+		context.Hotwords = append(context.Hotwords, word{Word: term})
+	}
+	encoded, err := json.Marshal(context)
+	if err != nil {
+		return ""
+	}
+	return string(encoded)
+}
+
 func (s *volcengineStream) readLoop(ctx context.Context) {
 	defer close(s.readDone)
 	defer s.finalize.Do(func() { close(s.final) })
@@ -185,6 +215,7 @@ func (s *volcengineStream) readLoop(ctx context.Context) {
 			}
 		} else if response.hasText {
 			s.text = response.text
+			s.utterances = response.utterances
 		}
 		s.mu.Unlock()
 		if response.last || response.err != "" {
@@ -257,13 +288,35 @@ func (s *volcengineStream) Finish(ctx context.Context) (string, error) {
 		}
 	}
 	s.mu.Lock()
-	text, err := strings.TrimSpace(s.text), s.err
+	text, utterances, err := strings.TrimSpace(s.text), s.utterances, s.err
 	s.mu.Unlock()
 	_ = s.Close()
+	text = withoutEchoes(text, utterances, s.hotwords)
 	if text == "" && err != nil {
 		return "", err
 	}
 	return text, nil
+}
+
+// withoutEchoes drops utterances in which the recognizer read the vocabulary back instead of hearing speech; the
+// session text stays as it came when none did.
+func withoutEchoes(text string, utterances, hotwords []string) string {
+	if len(utterances) == 0 {
+		if HotwordEcho(text, hotwords) {
+			return ""
+		}
+		return text
+	}
+	kept := make([]string, 0, len(utterances))
+	for _, utterance := range utterances {
+		if !HotwordEcho(utterance, hotwords) {
+			kept = append(kept, utterance)
+		}
+	}
+	if len(kept) == len(utterances) {
+		return text
+	}
+	return joinSegments(kept...)
 }
 
 func (s *volcengineStream) Close() error {
@@ -292,10 +345,11 @@ func volcFrame(messageType, flags, serialization byte, payload []byte, sequence 
 }
 
 type volcResponse struct {
-	text    string
-	hasText bool
-	last    bool
-	err     string
+	text       string
+	hasText    bool
+	utterances []string
+	last       bool
+	err        string
 }
 
 func parseVolcFrame(frame []byte) (volcResponse, error) {
@@ -391,6 +445,9 @@ func parseVolcFrame(frame []byte) (volcResponse, error) {
 	}
 	if messageType != volcFullServerResponse {
 		return response, nil
+	}
+	for _, utterance := range body.Result.Utterances {
+		response.utterances = append(response.utterances, utterance.Text)
 	}
 	if body.Result.Text != nil {
 		response.text, response.hasText = *body.Result.Text, true

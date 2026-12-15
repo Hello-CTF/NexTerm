@@ -27,6 +27,8 @@ describe("voiceApi", () => {
     await voiceApi.start({ language: "zh" });
     await voiceApi.append("s1", 3, "AAA=");
     await voiceApi.stop("s1");
+    await voiceApi.finalize("t");
+    await voiceApi.finalize("t", { provider: "browser" } as VoiceSettings);
     await voiceApi.cancel("s1");
     await voiceApi.cleanup("hi", "chat");
     await voiceApi.cleanup("ls", "terminal", "command");
@@ -37,6 +39,8 @@ describe("voiceApi", () => {
       ["voice_start", { language: "zh" }],
       ["voice_append", { sessionId: "s1", seq: 3, audio: "AAA=" }],
       ["voice_stop", { sessionId: "s1" }],
+      ["voice_finalize", { text: "t" }],
+      ["voice_finalize", { text: "t", test: { provider: "browser" } }],
       ["voice_cancel", { sessionId: "s1" }],
       ["voice_cleanup", { text: "hi", target: "chat" }],
       ["voice_cleanup", { text: "ls", target: "terminal", style: "command" }],

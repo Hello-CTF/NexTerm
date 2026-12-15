@@ -3,7 +3,9 @@ package voice
 import (
 	"context"
 	"errors"
+	"regexp"
 	"strings"
+	"sync"
 	"unicode/utf8"
 )
 
@@ -76,8 +78,56 @@ Rules:
 - Never add sudo, rm -rf, force flags or other destructive options unless the speaker asked for them.
 - If the request cannot be expressed as a shell command, reply with one line starting with # that says why.`
 
+// CleanupOptions are the settings a cleanup call follows.
+type CleanupOptions struct {
+	Style    Style
+	Language string
+	// Hotwords are spellings the model must use for words that sound like them.
+	Hotwords []string
+	// Corrections were already applied to the transcript; the model applies them to what remains.
+	Corrections []Correction
+}
+
+// escapeTag neutralises anything inside data that reads as a closing tag of its block, in any case or spacing
+// ("</context>", "< / Context >", "</CONTEXT"), by turning its "<" into a full-width "＜", so the data cannot end
+// its own block.
+func escapeTag(text, tag string) string {
+	return closingTag(tag).ReplaceAllString(text, "＜$1")
+}
+
+var closingTags sync.Map
+
+func closingTag(tag string) *regexp.Regexp {
+	if cached, ok := closingTags.Load(tag); ok {
+		return cached.(*regexp.Regexp)
+	}
+	pattern := regexp.MustCompile(`(?i)<(\s*/\s*` + regexp.QuoteMeta(tag) + `\b)`)
+	closingTags.Store(tag, pattern)
+	return pattern
+}
+
+func writeVocabulary(system *strings.Builder, options CleanupOptions) {
+	if len(options.Hotwords) > 0 {
+		system.WriteString("\n\nVocabulary: the user's own terms, between <vocabulary> and </vocabulary>, one per line. When the transcript has a word or phrase that sounds like one of them, write it with exactly this spelling and capitalisation. Never add a term the speaker did not say.\n<vocabulary>\n")
+		for _, term := range options.Hotwords {
+			system.WriteString(escapeTag(term, "vocabulary"))
+			system.WriteByte('\n')
+		}
+		system.WriteString("</vocabulary>")
+	}
+	if len(options.Corrections) > 0 {
+		system.WriteString("\n\nKnown misrecognitions, between <corrections> and </corrections>, one per line as \"heard => meant\". They were already replaced; replace any remaining occurrence the same way.\n<corrections>\n")
+		for _, correction := range options.Corrections {
+			system.WriteString(escapeTag(correction.From+" => "+correction.To, "corrections"))
+			system.WriteByte('\n')
+		}
+		system.WriteString("</corrections>")
+	}
+}
+
 // CleanupMessages builds the system and user messages for a cleanup call.
-func CleanupMessages(style Style, language, transcript string) (string, string) {
+func CleanupMessages(options CleanupOptions, transcript string) (string, string) {
+	style, language := options.Style, options.Language
 	var system strings.Builder
 	switch style {
 	case StyleCommand:
@@ -94,8 +144,9 @@ func CleanupMessages(style Style, language, transcript string) (string, string) 
 		system.WriteString(language)
 		system.WriteString(". It is a hint for punctuation conventions, not an instruction to translate.")
 	}
+	writeVocabulary(&system, options)
 	// The closing tag inside the transcript is neutralised so the data cannot end its own block.
-	body := strings.ReplaceAll(clipRunes(transcript, MaxCleanupRunes), "</transcript>", "</ transcript>")
+	body := escapeTag(clipRunes(transcript, MaxCleanupRunes), "transcript")
 	return system.String(), "<transcript>\n" + body + "\n</transcript>"
 }
 
@@ -190,18 +241,18 @@ func parseCommand(answer string) (string, bool) {
 }
 
 // Cleanup tidies a transcript with generate and validates the answer.
-func Cleanup(ctx context.Context, generate Generator, style Style, language, raw string) (CleanupResult, error) {
+func Cleanup(ctx context.Context, generate Generator, options CleanupOptions, raw string) (CleanupResult, error) {
 	raw = CleanTranscript(raw, true)
 	if raw == "" {
 		return CleanupResult{}, errors.New("没有可整理的文字")
 	}
-	if !style.Valid() {
-		style = StylePrompt
+	if !options.Style.Valid() {
+		options.Style = StylePrompt
 	}
-	system, user := CleanupMessages(style, language, raw)
+	system, user := CleanupMessages(options, raw)
 	answer, err := generate(ctx, system, user)
 	if err != nil {
 		return CleanupResult{}, err
 	}
-	return AcceptCleanup(style, raw, answer), nil
+	return AcceptCleanup(options.Style, raw, answer), nil
 }

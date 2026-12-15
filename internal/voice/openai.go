@@ -131,6 +131,26 @@ func (s *openAIStream) Finish(ctx context.Context) (string, error) {
 }
 
 func (s *openAIStream) transcribe(ctx context.Context, pcm []byte) (string, error) {
+	prompt := strings.TrimSpace(s.options.Prompt)
+	fromHotwords := false
+	if prompt == "" && len(s.options.Hotwords) > 0 {
+		// The transcription prompt biases spelling; Whisper reads at most 224 tokens of it.
+		prompt, fromHotwords = hotwordPrompt(s.options.Hotwords, hotwordPromptRunes), true
+	}
+	wav := WAV(pcm)
+	text, err := s.upload(ctx, wav, prompt, s.options.RetryAttempts)
+	if err != nil || !fromHotwords || !HotwordEcho(text, s.options.Hotwords) {
+		return text, err
+	}
+	// The model read the vocabulary back instead of transcribing; ask once more without it, a single attempt, and
+	// only when a whole attempt still fits before the caller gives up.
+	if deadline, ok := ctx.Deadline(); ok && time.Until(deadline) < openAIAttemptTimeout {
+		return "", nil
+	}
+	return s.upload(ctx, wav, "", 1)
+}
+
+func (s *openAIStream) upload(ctx context.Context, wav []byte, prompt string, attempts int) (string, error) {
 	endpoint, err := transcriptionURL(s.credentials.BaseURL)
 	if err != nil {
 		return "", err
@@ -143,14 +163,14 @@ func (s *openAIStream) transcribe(ctx context.Context, pcm []byte) (string, erro
 	if language := normalizeLanguage(s.options.Language); language != "" {
 		fields = append(fields, [2]string{"language", language})
 	}
-	if prompt := strings.TrimSpace(s.options.Prompt); prompt != "" {
-		fields = append(fields, [2]string{"prompt", clip(prompt, 400)})
+	if prompt != "" {
+		fields = append(fields, [2]string{"prompt", clip(prompt, hotwordPromptRunes)})
 	}
-	body, contentType, err := transcriptionBody(fields, WAV(pcm))
+	body, contentType, err := transcriptionBody(fields, wav)
 	if err != nil {
 		return "", err
 	}
-	return s.post(ctx, endpoint, contentType, body)
+	return s.post(ctx, endpoint, contentType, body, attempts)
 }
 
 func transcriptionBody(fields [][2]string, wav []byte) ([]byte, string, error) {
@@ -177,10 +197,9 @@ func transcriptionBody(fields [][2]string, wav []byte) ([]byte, string, error) {
 	return body.Bytes(), writer.FormDataContentType(), nil
 }
 
-// post uploads the body, retrying a timeout, a connection failure, HTTP 429 and 5xx up to the configured number of
-// attempts. Any other answer, and a cancelled context, ends at once.
-func (s *openAIStream) post(ctx context.Context, endpoint, contentType string, body []byte) (string, error) {
-	attempts := s.options.RetryAttempts
+// post uploads the body, retrying a timeout, a connection failure, HTTP 429 and 5xx up to attempts in total. Any
+// other answer, and a cancelled context, ends at once.
+func (s *openAIStream) post(ctx context.Context, endpoint, contentType string, body []byte, attempts int) (string, error) {
 	if attempts < 1 {
 		attempts = 1
 	}
