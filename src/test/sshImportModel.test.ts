@@ -87,7 +87,7 @@ describe("SSH import filtering", () => {
     const ids = (query: string, filter: Parameters<typeof filterHosts>[2] = "all") =>
       filterHosts(HOSTS, query, filter).map((item) => item.id);
     expect(ids("")).toHaveLength(6);
-    expect(ids("Production")).toEqual(["web", "db"]);
+    expect(ids("生产")).toEqual(["web", "db"]);
     expect(ids("生产 数据库")).toEqual(["db"]);
     expect(ids("BASTION")).toEqual(["db"]);
     expect(ids("循环")).toEqual(["loop"]);

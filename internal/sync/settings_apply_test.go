@@ -599,7 +599,7 @@ func TestApplyAIProfileKeylessAppliesWhileVaultLocked(t *testing.T) {
 	keyed := fullTestAIProfile(ids.New())
 	result := mustApplyObjects(t, instance, applyAIProfile(t, keyed))
 	requireApplyResult(t, result.Objects[0], ApplyResultSkipped)
-	if !strings.Contains(result.Objects[0].Warning, "凭据库") {
+	if !strings.Contains(result.Objects[0].Warning, "requires the credential vault to be unlocked") {
 		t.Fatalf("locked vault warning=%q", result.Objects[0].Warning)
 	}
 	state, _ := requireAIProfileState(t, instance)
@@ -616,7 +616,7 @@ func TestApplyAIProfileKeyedSkippedWhenVaultUnavailable(t *testing.T) {
 	profileID := ids.New()
 	result := mustApplyObjects(t, instance, applyAIProfile(t, fullTestAIProfile(profileID)))
 	requireApplyResult(t, result.Objects[0], ApplyResultSkipped)
-	if !strings.Contains(result.Objects[0].Warning, "凭据库") {
+	if !strings.Contains(result.Objects[0].Warning, "requires the credential vault to be unlocked") {
 		t.Fatalf("unavailable vault warning=%q", result.Objects[0].Warning)
 	}
 }

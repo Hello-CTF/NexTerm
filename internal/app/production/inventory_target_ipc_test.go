@@ -1425,7 +1425,7 @@ func TestInventoryServerWatchStoreRequiresDataDir(t *testing.T) {
 	ctx := context.Background()
 	path := filepath.Join(home, ".ssh", "config")
 	writeInventoryTestFile(t, path, "Host alpha\n  HostName 10.0.0.1\n")
-	if _, err := service.startWatch(ctx, path, ""); err == nil || !strings.Contains(err.Error(), "数据目录") {
+	if _, err := service.startWatch(ctx, path, ""); err == nil || !strings.Contains(err.Error(), "data directory") {
 		t.Fatalf("startWatch with an empty data dir must fail visibly: %v", err)
 	}
 	if status := service.watchStatus(ctx); status.Watching {

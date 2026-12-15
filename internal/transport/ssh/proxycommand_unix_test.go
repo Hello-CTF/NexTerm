@@ -91,7 +91,7 @@ func TestProxyCommandFailureReportsExitStatusAndStderr(t *testing.T) {
 		}
 	}
 	message := connectErr.UserMessage()
-	for _, want := range []string{"退出码 3", "boom"} {
+	for _, want := range []string{"exited with code 3", "boom"} {
 		if !strings.Contains(message, want) {
 			t.Fatalf("user message %q does not contain %q", message, want)
 		}

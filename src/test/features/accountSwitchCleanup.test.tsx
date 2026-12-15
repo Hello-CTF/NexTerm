@@ -257,7 +257,7 @@ describe("queued dialog account isolation", () => {
       await waitForRendered(() => expect(mounted?.container.textContent).toContain("A snippet"));
 
       // Click delete twice: the second confirmation queues behind the first.
-      const deleteButton = mounted.container.querySelector<HTMLButtonElement>('button[aria-label="删除片段「A snippet」"]');
+      const deleteButton = mounted.container.querySelector<HTMLButtonElement>('button[aria-label=\'Delete snippet "A snippet"\']');
       if (!deleteButton) throw new Error("delete button not found");
       click(deleteButton);
       click(deleteButton);

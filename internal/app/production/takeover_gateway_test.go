@@ -262,7 +262,7 @@ func TestProductionTakeoverGatewayIdentityLessFailsClosed(t *testing.T) {
 	// writes nothing into the terminal.
 	token := fixture.enterTakeover(t, fixture.alice, tab.ID)
 	fixture.requireStatus(t, fixture.alice, tab.ID, token, true)
-	if fixture.screenContains(t, tab.ID, "AI 正在操作") {
+	if fixture.screenContains(t, tab.ID, "The AI is operating") {
 		t.Fatal("takeover enter wrote a banner into the terminal")
 	}
 
@@ -290,7 +290,7 @@ func TestProductionTakeoverGatewayIdentityLessFailsClosed(t *testing.T) {
 	fixture.requireStatus(t, fixture.alice, tab.ID, token, true)
 	fixture.exitTakeover(t, fixture.alice, tab.ID, token, "alice leaves")
 	fixture.requireStatus(t, fixture.alice, tab.ID, token, false)
-	if fixture.screenContains(t, tab.ID, "接管") {
+	if fixture.screenContains(t, tab.ID, "take over") {
 		t.Fatal("takeover exit wrote into the terminal")
 	}
 	requireTakeoverGatewayForbidden(t, fixture.gatewayRPC(t, "ai_takeover_enter", map[string]any{"tabId": tab.ID}), "gateway re-enter after owner exit")

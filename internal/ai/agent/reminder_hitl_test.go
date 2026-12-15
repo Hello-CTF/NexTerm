@@ -105,7 +105,7 @@ func TestSendReminderDenyKeepsSchedulerUnused(t *testing.T) {
 			result = event
 		}
 	}
-	if result.OK || !strings.Contains(result.Text, "拒绝") {
+	if result.OK || !strings.Contains(result.Text, "rejected") {
 		t.Fatalf("toolResult = %+v", result)
 	}
 }
@@ -131,7 +131,7 @@ func TestSendReminderRejectsInvalidTimeWithoutScheduling(t *testing.T) {
 			result = event
 		}
 	}
-	if result.OK || !strings.Contains(result.Text, "晚于当前时间") {
+	if result.OK || !strings.Contains(result.Text, "later than the current time") {
 		t.Fatalf("toolResult = %+v", result)
 	}
 }

@@ -41,7 +41,7 @@ describe("header search pill", () => {
     const view = render(onOpenPalette);
     const pill = view.container.querySelector<HTMLButtonElement>(".nx-header-search");
     expect(pill).not.toBeNull();
-    expect(pill!.getAttribute("aria-label")).toMatch(/^跳转面板/);
+    expect(pill!.getAttribute("aria-label")).toMatch(/^Jump palette/);
     expect(pill!.textContent).toContain("Search sessions, hosts or commands");
     expect([...pill!.querySelectorAll(".nx-kbd")].map((key) => key.textContent)).toEqual(["Ctrl", "Shift", "P"]);
     expect(pill!.style.getPropertyValue("--wails-draggable")).toBe("no-drag");
@@ -71,7 +71,7 @@ describe("header AI button", () => {
       setAiTabNeedsInput("tab-b", true);
     });
     expect(button().querySelector("[data-ai-needs-input]")?.textContent).toBe("2");
-    expect(button().getAttribute("aria-label")).toContain("2 项等待你确认或回答");
+    expect(button().getAttribute("aria-label")).toContain("2 items awaiting your confirmation or reply");
 
     act(() => {
       setAiTabNeedsInput("tab-a", false);

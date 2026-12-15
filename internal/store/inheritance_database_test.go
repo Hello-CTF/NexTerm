@@ -395,7 +395,7 @@ func TestGroupChainCycleAndDepthDatabase(t *testing.T) {
 		}
 		// Only values nobody supplies walk the whole chain; the username is found on a before the loop closes.
 		other := f.asset(ctx, "n", "ssh", &b.ID, func(input *store.AssetInput) { input.Username = ptr("own") })
-		if _, err := f.db.ResolveAsset(ctx, other); err == nil || !strings.Contains(err.Error(), "循环") {
+		if _, err := f.db.ResolveAsset(ctx, other); err == nil || !strings.Contains(err.Error(), "form a cycle") {
 			t.Fatalf("error = %v", err)
 		}
 		if _, err := f.db.ResolveAsset(ctx, member); err == nil {
@@ -414,7 +414,7 @@ func TestGroupChainCycleAndDepthDatabase(t *testing.T) {
 			parent = leaf.ID
 		}
 		row := f.asset(ctx, "deep", "ssh", &leaf.ID, nil)
-		if _, err := f.db.ResolveAsset(ctx, row); err == nil || !strings.Contains(err.Error(), "嵌套") {
+		if _, err := f.db.ResolveAsset(ctx, row); err == nil || !strings.Contains(err.Error(), "nested more than") {
 			t.Fatalf("error = %v", err)
 		}
 	})

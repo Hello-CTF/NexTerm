@@ -4,11 +4,9 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"io"
 	"net/http"
 	"reflect"
-	"strings"
 	"testing"
 
 	"github.com/cloudwego/eino/components/model"
@@ -259,275 +257,99 @@ func TestProjectModelMessagesIsCloneAndIdempotent(t *testing.T) {
 	}
 }
 
-func TestModelTextCatalogStaticEntries(t *testing.T) {
-	catalogs := []struct {
-		name    string
-		entries map[string]string
-	}{
-		{name: "primary", entries: modelStaticText},
-		{name: "takeover cron and store", entries: modelAdditionalStaticText},
-	}
-	for _, catalog := range catalogs {
-		for source, want := range catalog.entries {
-			t.Run(fmt.Sprintf("%s/%x", catalog.name, len(source)+len(want)), func(t *testing.T) {
-				if got := projectMachineText(source); got != want {
-					t.Fatalf("projection = %q, want %q", got, want)
-				}
-			})
-		}
-	}
-}
-
-func formatCatalogExample(t *testing.T, format string, projected bool) string {
-	t.Helper()
-	tokens, err := parseModelTextFormat(format)
-	if err != nil {
-		t.Fatal(err)
-	}
-	maxArgument := -1
-	for _, token := range tokens {
-		if token.verb != 0 {
-			maxArgument = max(maxArgument, token.argument)
-		}
-	}
-	args := make([]any, maxArgument+1)
-	for _, token := range tokens {
-		if token.verb == 0 {
-			continue
-		}
-		switch token.verb {
-		case 'd':
-			args[token.argument] = 7
-		case 'v', 'w':
-			args[token.argument] = "The connection was closed: the database service has shut down. Reconnect."
-			if projected {
-				args[token.argument] = "disconnected: database service is closed; reconnect"
-			}
-		case 'e':
-			args[token.argument] = "内部错误: Redis TYPE 失败: 没有资产"
-			if projected {
-				args[token.argument] = "internal error: Redis TYPE failed: 没有资产"
-			}
-		default:
-			args[token.argument] = "用户「数据」"
-		}
-	}
-	format = strings.NewReplacer("%w", "%v", "%e", "%v").Replace(format)
-	return fmt.Sprintf(format, args...)
-}
-
-func TestModelTextCatalogTemplates(t *testing.T) {
-	for index, spec := range modelTextTemplateSpecs {
-		t.Run(fmt.Sprintf("template-%03d", index), func(t *testing.T) {
-			input := formatCatalogExample(t, spec.source, false)
-			want := formatCatalogExample(t, spec.target, true)
-			if got := projectMachineText(input); got != want {
-				t.Fatalf("projection = %q, want %q\nsource format = %q", got, want, spec.source)
-			}
-		})
-	}
-}
-
-func TestModelProjectionPreservesFreeContentAndRealNames(t *testing.T) {
+func TestModelProjectionPassesSourceTextThrough(t *testing.T) {
 	tests := []struct {
 		name string
 		view modelResultView
-		want string
 	}{
-		{name: "file content is never statically translated", view: modelResultView{Tool: "read_file", OK: true, Text: "没有资产\n用户中文"}, want: "没有资产\n用户中文"},
-		{name: "legacy empty table text stays ambiguous", view: modelResultView{Tool: "db_list_tables", OK: true, Text: "No tables"}, want: "No tables"},
-		{name: "legacy empty search text stays ambiguous", view: modelResultView{Tool: "search_files", OK: true, Text: "No match"}, want: "No match"},
-		{name: "legacy docker log text stays ambiguous", view: modelResultView{Tool: "docker_logs", OK: true, Text: "The log is empty"}, want: "The log is empty"},
-		{name: "legacy docker output text stays ambiguous", view: modelResultView{Tool: "docker_exec", OK: true, Text: "(no output)"}, want: "(no output)"},
-		{name: "subagent answer stays Chinese", view: modelResultView{Tool: "done", OK: true, Text: "没有资产\n模型中文回答"}, want: "没有资产\n模型中文回答"},
-		{name: "failed done summary stays Chinese", view: modelResultView{Tool: "done", OK: false, Text: "没有资产\n失败摘要"}, want: "没有资产\n失败摘要"},
-		{name: "normal subagent answer stays Chinese", view: modelResultView{Tool: "spawn_subagent", OK: true, Text: "没有资产\n子代理中文答案"}, want: "没有资产\n子代理中文答案"},
-		{name: "subagent panic translates only the outer error", view: modelResultView{Tool: "spawn_subagent", Text: "工具 spawn_subagent 执行时崩溃：没有资产", Panic: true}, want: "tool spawn_subagent panicked during execution: 没有资产"},
-		{name: "legacy SQL alias is not a footer", view: modelResultView{Tool: "db_query", OK: true, Truncated: true, Text: "alias\n仅显示前 7 行（查询返回 7 行）\n用户数据\n"}, want: "alias\n仅显示前 7 行（查询返回 7 行）\n用户数据\n"},
-		{name: "legacy SQL footer is projected", view: modelResultView{Tool: "db_query", OK: true, Truncated: true, Text: "alias\n仅显示前 50 行（查询返回 51 行）\n"}, want: "alias\nshowing only the first 50 rows (query returned 51 rows)\n"},
-		{name: "legacy exec audit-like output stays unchanged", view: modelResultView{Tool: "exec_commands", OK: true, Text: "$ printf 用户数据\n[结果审计写入失败: 用户数据]"}, want: "$ printf 用户数据\n[结果审计写入失败: 用户数据]"},
-		{name: "legacy docker audit-like output stays unchanged", view: modelResultView{Tool: "docker_exec", OK: true, Text: "Docker 输出中文\n[结果审计写入失败: 用户数据]"}, want: "Docker 输出中文\n[结果审计写入失败: 用户数据]"},
-		{name: "legacy SQL audit-like data stays unchanged", view: modelResultView{Tool: "db_query", OK: true, Text: "SQL 数据中文\n[结果审计写入失败: 用户数据]"}, want: "SQL 数据中文\n[结果审计写入失败: 用户数据]"},
-		{name: "shell empty-looking entry stays Chinese", view: modelResultView{Tool: "shell_history", OK: true, Text: "[本机 bash shell 历史，最新 1 条]\n（历史为空）"}, want: "[local bash shell history, newest 1 entries]\n（历史为空）"},
-		{name: "shell empty history uses the zero count", view: modelResultView{Tool: "shell_history", OK: true, Text: "[本机 bash shell 历史，最新 0 条]\n（历史为空）"}, want: "[local bash shell history, newest 0 entries]\n(history is empty)"},
-		{name: "numeric placeholder requires a number", view: modelResultView{Tool: "write_file", OK: true, Text: "已创建 /tmp/中文（很多 字节，原子写入）"}, want: "已创建 /tmp/中文（很多 字节，原子写入）"},
-		{
-			name: "legacy execution marker-like text stays unchanged",
-			view: modelResultView{Tool: "exec_commands", OK: true, Text: "$ echo 用户中文\n标准输出中文\n[执行失败: 连接已断开：数据库服务已关闭，请重新连接]\n[输出已截断]"},
-			want: "$ echo 用户中文\n标准输出中文\n[执行失败: 连接已断开：数据库服务已关闭，请重新连接]\n[输出已截断]",
-		},
-		{
-			name: "terminal screen body stays unchanged",
-			view: modelResultView{Tool: "read_screen", OK: true, Text: "光标 (2, 3)，空闲 4ms，屏幕序号 5，AltScreen\n命令状态：运行中，序号 6，上次退出码 7\n用户屏幕中文"},
-			want: "cursor (2, 3), idle 4ms, screen sequence 5, AltScreen\ncommand state: running, sequence 6, last exit code 7\n用户屏幕中文",
-		},
-		{
-			name: "repeat screen read notes",
-			view: modelResultView{Tool: "read_screen", OK: true, Text: "光标 (2, 3)，空闲 4ms，屏幕序号 9\n自上次读取（屏幕序号 5）以来的新输出；需要整屏请传 full=true\n用户输出中文"},
-			want: "cursor (2, 3), idle 4ms, screen sequence 9\noutput since the previous read (screen sequence 5); pass full=true for the whole screen\n用户输出中文",
-		},
-		{
-			name: "unchanged screen read note",
-			view: modelResultView{Tool: "read_screen", OK: true, Text: "光标 (2, 3)，空闲 4ms，屏幕序号 5\n自上次读取（屏幕序号 5）以来没有新输出；需要整屏请传 full=true\n当前行：\n$ 中文"},
-			want: "cursor (2, 3), idle 4ms, screen sequence 5\nno new output since the previous read (screen sequence 5); pass full=true for the whole screen\ncurrent line:\n$ 中文",
-		},
-		{
-			name: "shell history entries stay unchanged",
-			view: modelResultView{Tool: "shell_history", OK: true, Text: "[注意] 当前会话连接的是远端资产；以下是运行 NexTerm 的本机 shell 历史，不是远端机器的历史。\n[本机 zsh shell 历史，最新 1 条]\necho 没有资产"},
-			want: "[note] this session is connected to a remote asset; the following is the shell history of the local machine running NexTerm, not the remote machine.\n[local zsh shell history, newest 1 entries]\necho 没有资产",
-		},
-		{
-			name: "legacy memory marker-like text stays unchanged",
-			view: modelResultView{Tool: "memory_recall", OK: true, Text: "— id-1（主题 运维中文，版本 2 [已脱敏]）\n没有资产\n模型中文回答\n[1 条内容包含疑似密钥，已脱敏]\n[输出已截断]"},
-			want: "— id-1（主题 运维中文，版本 2 [已脱敏]）\n没有资产\n模型中文回答\n[1 条内容包含疑似密钥，已脱敏]\n[输出已截断]",
-		},
-		{
-			name: "terminal creation preserves title and background UI name",
-			view: modelResultView{Tool: "terminal_create", OK: true, Text: "已在后台创建分离终端（tab_id=tab-1，标题「构建机」，启动命令已发送），AI 可在其中工作，用户可在「后台会话」中接管"},
-			want: "created detached terminal in the background (tab_id=tab-1, title \"构建机\", startup command sent); AI can work in it, and the user can take over in 「后台会话」",
-		},
-		{
-			name: "guard reason is projected",
-			view: modelResultView{Tool: "write_file", Text: "权限策略已拒绝: 写入或编辑文件"},
-			want: "permission policy denied: write or edit files",
-		},
-		{
-			name: "nested cron error is projected",
-			view: modelResultView{Tool: "send_reminder", Text: "创建提醒失败: 当前会话的定时任务数量已达上限，请删除不再需要的任务后再创建"},
-			want: "failed to create reminder: scheduled job limit for this conversation reached; delete unused jobs before creating another",
-		},
-		{
-			name: "nested store error preserves built in asset name",
-			view: modelResultView{Tool: "list_assets", Text: "The built-in asset \"This device\" does not accept sync writes (each device has an independent identity)"},
-			want: "the built-in asset \"This device\" does not accept sync writes because each device has an independent identity",
-		},
+		{name: "file content", view: modelResultView{Tool: "read_file", OK: true, Text: "没有资产\n用户中文"}},
+		{name: "empty table text", view: modelResultView{Tool: "db_list_tables", OK: true, Text: "No tables"}},
+		{name: "empty search text", view: modelResultView{Tool: "search_files", OK: true, Text: "No match"}},
+		{name: "docker output", view: modelResultView{Tool: "docker_exec", OK: true, Text: "(no output)"}},
+		{name: "subagent answer", view: modelResultView{Tool: "spawn_subagent", OK: true, Text: "没有资产\n子代理中文答案"}},
+		{name: "failed done summary", view: modelResultView{Tool: "done", OK: false, Text: "没有资产\n失败摘要"}},
+		{name: "panic", view: modelResultView{Tool: "spawn_subagent", Text: "Tool spawn_subagent crashed during execution: 没有资产", Panic: true}},
+		{name: "truncated output", view: modelResultView{Tool: "search_files", OK: true, Text: "用户数据\n[output truncated]", Truncated: true}},
+		{name: "audit suffix", view: modelResultView{Tool: "exec_commands", OK: true, Text: "$ printf 用户数据\n[audit write failed: 用户数据]"}},
+		{name: "built-in asset name", view: modelResultView{Tool: "list_assets", Text: "The built-in asset \"This device\" does not accept sync writes (each device has an independent identity)"}},
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
-			if got := projectModelResult(test.view); got != test.want {
-				t.Fatalf("projection = %q, want %q", got, test.want)
+			got := projectModelResult(test.view)
+			if got != test.view.Text {
+				t.Fatalf("projection = %q, want %q", got, test.view.Text)
+			}
+			test.view.Text = got
+			if second := projectModelResult(test.view); second != got {
+				t.Fatalf("second projection = %q, want %q", second, got)
 			}
 		})
 	}
 }
 
-func TestModelProjectionAuditSuffixUsesNestedErrorProjection(t *testing.T) {
-	view := modelResultView{
-		Tool:      "docker_exec",
-		OK:        true,
-		Text:      "Docker 输出中文\n[结果审计写入失败: 数据编码失败: 用户详情]",
-		ModelText: "Docker 输出中文\n[结果审计写入失败: 数据编码失败: 用户详情]",
-	}
-	want := "Docker 输出中文\n[audit write failed: failed to encode data: 用户详情]"
-	if got := projectModelResult(view); got != want {
-		t.Fatalf("projection = %q, want %q", got, want)
-	}
-	view.ModelText = want
-	if got := projectModelResult(view); got != want {
-		t.Fatalf("second projection = %q, want %q", got, want)
-	}
-	view.ModelText = "Docker 输出中文"
+func TestModelProjectionPrefersModelText(t *testing.T) {
+	view := modelResultView{Tool: "docker_exec", OK: true, Text: "Docker 输出中文\n[audit write failed: 用户详情]", ModelText: "Docker 输出中文"}
 	if got := projectModelResult(view); got != view.ModelText {
-		t.Fatalf("body-only legacy model text was changed: %q", got)
+		t.Fatalf("projection = %q, want model text %q", got, view.ModelText)
 	}
 }
 
-func TestModelProjectionLegacyAuditSuffixUsesNestedErrorProjection(t *testing.T) {
-	const uiSuffix = "\n[结果审计写入失败: 数据编码失败: 用户详情]"
-	const modelSuffix = "\n[audit write failed: failed to encode data: 用户详情]"
-	for _, test := range []struct {
-		tool   string
-		prefix string
-	}{
-		{tool: "exec_commands", prefix: "$ printf 用户数据\n标准输出中文"},
-		{tool: "docker_exec", prefix: "Docker 输出中文\n没有资产"},
-		{tool: "db_query", prefix: "SQL 数据中文\n没有资产"},
-	} {
-		t.Run(test.tool, func(t *testing.T) {
-			content, err := json.Marshal(map[string]any{"ok": true, "text": test.prefix + uiSuffix, "exitCode": 0, "truncated": false})
-			if err != nil {
-				t.Fatal(err)
-			}
-			message := schema.ToolMessage(string(content), "legacy-"+test.tool)
-			message.ToolName = test.tool
-			original := message.Content
-			first := ProjectModelMessages([]*schema.Message{message})
-			if message.Content != original {
-				t.Fatalf("UI record changed: %q", message.Content)
-			}
-			var envelope struct {
-				Text string `json:"text"`
-			}
-			if err := json.Unmarshal([]byte(first[0].Content), &envelope); err != nil {
-				t.Fatal(err)
-			}
-			want := test.prefix + modelSuffix
-			if envelope.Text != want {
-				t.Fatalf("model text = %q, want %q", envelope.Text, want)
-			}
-			if strings.Count(envelope.Text, "[audit write failed:") != 1 {
-				t.Fatalf("audit suffix was duplicated: %q", envelope.Text)
-			}
-			second := ProjectModelMessages(first)
-			if second[0].Content != first[0].Content {
-				t.Fatalf("second projection changed the record:\nfirst=%s\nsecond=%s", first[0].Content, second[0].Content)
-			}
-		})
+func TestProjectModelErrorTextKeepsTheError(t *testing.T) {
+	const text = "The connection was closed: the database service has shut down. Reconnect. 用户「数据」"
+	if got := ProjectModelErrorText(text); got != text {
+		t.Fatalf("error projection = %q, want %q", got, text)
+	}
+	if got := ProjectModelOutput("db_query", false, text, true, true); got != text {
+		t.Fatalf("output projection = %q, want %q", got, text)
 	}
 }
 
-func TestProjectModelMessagesReadsSubagentPanicField(t *testing.T) {
+func TestProjectModelMessagesKeepsEnvelopeFields(t *testing.T) {
 	messages := []*schema.Message{
-		schema.ToolMessage(`{"ok":false,"text":"工具 spawn_subagent 执行时崩溃：没有资产","exitCode":1,"truncated":false,"panic":true}`, "panic"),
-		schema.ToolMessage(`{"ok":true,"text":"没有资产\n子代理中文答案","exitCode":0,"truncated":false,"panic":false}`, "normal"),
+		schema.ToolMessage(`{"ok":false,"text":"Tool spawn_subagent crashed during execution: 没有资产","exitCode":1,"truncated":false,"panic":true}`, "panic"),
+		schema.ToolMessage(`{"ok":true,"text":"用户数据\n[output truncated]","exitCode":0,"truncated":true}`, "truncated"),
 	}
 	for _, message := range messages {
 		message.ToolName = "spawn_subagent"
 	}
-	projected := ProjectModelMessages(messages)
-	var panicEnvelope, normalEnvelope map[string]any
-	if err := json.Unmarshal([]byte(projected[0].Content), &panicEnvelope); err != nil {
-		t.Fatal(err)
-	}
-	if err := json.Unmarshal([]byte(projected[1].Content), &normalEnvelope); err != nil {
-		t.Fatal(err)
-	}
-	if panicEnvelope["text"] != "tool spawn_subagent panicked during execution: 没有资产" {
-		t.Fatalf("panic projection = %q", panicEnvelope["text"])
-	}
-	if normalEnvelope["text"] != "没有资产\n子代理中文答案" {
-		t.Fatalf("normal subagent answer changed: %q", normalEnvelope["text"])
-	}
-}
-
-func TestModelProjectionTruncationIsIdempotent(t *testing.T) {
-	view := modelResultView{Tool: "search_files", OK: true, Text: "用户数据", Truncated: true}
-	if got := projectModelResult(view); got != "用户数据" {
-		t.Fatalf("truncation without a marker invented output: %q", got)
-	}
-	view.Text = "用户数据\n[输出已截断]"
-	first := projectModelResult(view)
-	if first != "用户数据\n[output truncated]" {
-		t.Fatalf("first projection = %q", first)
-	}
-	view.Text = first
-	if second := projectModelResult(view); second != first {
-		t.Fatalf("second projection = %q, want %q", second, first)
+	originals := []string{messages[0].Content, messages[1].Content}
+	first := ProjectModelMessages(messages)
+	second := ProjectModelMessages(first)
+	for index := range messages {
+		if messages[index].Content != originals[index] {
+			t.Fatalf("message %d source changed: %s", index, messages[index].Content)
+		}
+		var want, got map[string]any
+		if err := json.Unmarshal([]byte(originals[index]), &want); err != nil {
+			t.Fatal(err)
+		}
+		if err := json.Unmarshal([]byte(first[index].Content), &got); err != nil {
+			t.Fatal(err)
+		}
+		if !reflect.DeepEqual(got, want) {
+			t.Fatalf("message %d envelope = %+v, want %+v", index, got, want)
+		}
+		if second[index].Content != first[index].Content {
+			t.Fatalf("message %d second projection changed:\nfirst=%s\nsecond=%s", index, first[index].Content, second[index].Content)
+		}
 	}
 }
 
-func TestProjectModelMessagesRecoversToolNameFromCallID(t *testing.T) {
+func TestProjectModelMessagesUsesModelTextOfCallIDMatchedResult(t *testing.T) {
 	input := []*schema.Message{
 		schema.AssistantMessage("", []schema.ToolCall{{ID: "call-1", Function: schema.FunctionCall{Name: "read_file", Arguments: `{}`}}}),
-		schema.ToolMessage(`{"ok":true,"text":"没有资产","exitCode":0,"truncated":false}`, "call-1"),
+		schema.ToolMessage(`{"ok":true,"text":"没有资产","modelText":"model view","exitCode":0,"truncated":false}`, "call-1"),
 	}
 	projected := ProjectModelMessages(input)
 	var envelope map[string]any
 	if err := json.Unmarshal([]byte(projected[1].Content), &envelope); err != nil {
 		t.Fatal(err)
 	}
-	if envelope["text"] != "No assets" {
-		t.Fatalf("tool name was not recovered from call ID: %+v", envelope)
+	if envelope["text"] != "model view" {
+		t.Fatalf("model text was not used: %+v", envelope)
+	}
+	if _, exists := envelope["modelText"]; exists {
+		t.Fatalf("modelText leaked: %+v", envelope)
 	}
 }
 
@@ -537,15 +359,5 @@ func TestProjectModelMessagesLeavesUnrecognizedJSONUntouched(t *testing.T) {
 	projected := ProjectModelMessages([]*schema.Message{message})
 	if projected[0].Content != content {
 		t.Fatalf("unrecognized JSON changed: %s", projected[0].Content)
-	}
-}
-
-func TestProjectOmissionMarkerOnlyRewritesTruncatedResults(t *testing.T) {
-	text := "head\n[... 已省略 3 行 / 40 字节 ...]\ntail"
-	if got := projectOmissionMarker(text, true); got != "head\n[... omitted 3 lines / 40 bytes ...]\ntail" {
-		t.Fatalf("truncated projection = %q", got)
-	}
-	if got := projectOmissionMarker(text, false); got != text {
-		t.Fatalf("untruncated output was rewritten: %q", got)
 	}
 }

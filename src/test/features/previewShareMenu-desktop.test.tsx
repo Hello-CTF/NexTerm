@@ -127,7 +127,7 @@ describe("PreviewShareMenu desktop dispatch", () => {
     await settle();
     await createLink(container);
     await flushUntil(
-      () => container.querySelector<HTMLInputElement>('input[aria-label="预览链接"]')?.value === "https://sync.example.com/share/preview/tok-1",
+      () => container.querySelector<HTMLInputElement>('input[aria-label="Preview link"]')?.value === "https://sync.example.com/share/preview/tok-1",
     );
     expect(mocks.create).toHaveBeenCalledWith("tab-1", 3_600_000, false);
     await settle(2);
@@ -194,7 +194,7 @@ describe("PreviewShareMenu desktop dispatch", () => {
     expect(container.textContent).not.toContain("When no one is at the terminal, guests can type directly");
     expect([...container.querySelectorAll("button")].filter((b) => b.textContent?.trim() === "Revoke link")).toHaveLength(1);
     // A link found after a restart has no token here, so no URL is offered for it.
-    expect(container.querySelector('input[aria-label="预览链接"]')).toBeNull();
+    expect(container.querySelector('input[aria-label="Preview link"]')).toBeNull();
 
     act(() => allowControlCheckbox(container).click());
     expect(container.textContent).toContain("When no one is at the terminal, guests can type directly");
@@ -242,7 +242,7 @@ describe("PreviewShareMenu desktop dispatch", () => {
     act(() => allowControlCheckbox(container).click());
     await createLink(container);
     await flushUntil(
-      () => container.querySelector<HTMLInputElement>('input[aria-label="预览链接"]')?.value === "https://sync.example.com/share/preview/tok-d",
+      () => container.querySelector<HTMLInputElement>('input[aria-label="Preview link"]')?.value === "https://sync.example.com/share/preview/tok-d",
     );
     expect(mocks.create).toHaveBeenCalledWith("tab-1", 3_600_000, true);
     await settle(1);

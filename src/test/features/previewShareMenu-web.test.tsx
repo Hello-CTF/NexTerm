@@ -67,10 +67,10 @@ describe("PreviewShareMenu WEB dispatch", () => {
       open.click();
       await flush();
     });
-    expect(container.querySelector('button[aria-label="预览链接有效期"]')).not.toBeNull();
+    expect(container.querySelector('button[aria-label="Preview link validity"]')).not.toBeNull();
     clickButton(container, "Create link");
     await flushUntil(
-      () => container.querySelector<HTMLInputElement>('input[aria-label="预览链接"]')?.value === `${window.location.origin}/share/preview/tok-web`,
+      () => container.querySelector<HTMLInputElement>('input[aria-label="Preview link"]')?.value === `${window.location.origin}/share/preview/tok-web`,
     );
     await flushUntil(() => mocks.listPreviewLinks.mock.calls.length >= 2);
     await flush();
@@ -86,7 +86,7 @@ describe("PreviewShareMenu WEB dispatch", () => {
       open.click();
       await flush();
     });
-    await flushUntil(() => container.querySelector('button[aria-label="预览链接有效期"]') !== null);
+    await flushUntil(() => container.querySelector('button[aria-label="Preview link validity"]') !== null);
     const checkbox = [...container.querySelectorAll<HTMLInputElement>('input[type="checkbox"]')].find((candidate) =>
       candidate.closest("label")?.textContent?.includes("Allow control"),
     );
@@ -97,7 +97,7 @@ describe("PreviewShareMenu WEB dispatch", () => {
     expect(checkbox!.checked).toBe(true);
     clickButton(container, "Create link");
     await flushUntil(
-      () => container.querySelector<HTMLInputElement>('input[aria-label="预览链接"]')?.value === `${window.location.origin}/share/preview/tok-web`,
+      () => container.querySelector<HTMLInputElement>('input[aria-label="Preview link"]')?.value === `${window.location.origin}/share/preview/tok-web`,
     );
     await flushUntil(() => mocks.listPreviewLinks.mock.calls.length >= 2);
     await flush();

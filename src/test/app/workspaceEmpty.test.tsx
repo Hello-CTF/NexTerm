@@ -84,7 +84,7 @@ describe("WorkspaceEmpty", () => {
     expect(mocks.reopen).not.toHaveBeenCalled();
   });
 
-  it("lists the host's background 持久终端 next to 新建终端 and takes one over into this pane", async () => {
+  it("lists the host's background persistent terminals next to New terminal and takes one over into this pane", async () => {
     const session = { id: "s1", assetId: "a1", name: "prod", kind: "ssh", status: "connected" as const, tabs: [], createdAt: 0 };
     useUi.setState({
       sessions: [session],
@@ -113,7 +113,7 @@ describe("WorkspaceEmpty", () => {
     expect(text()).toContain("deploy");
     expect(mocks.listDurable).toHaveBeenCalledWith("s1");
 
-    click(view!.container.querySelector<HTMLButtonElement>('button[aria-label="接管 deploy"]')!);
+    click(view!.container.querySelector<HTMLButtonElement>('button[aria-label="Take over deploy"]')!);
     await waitForRendered(() =>
       expect(useUi.getState().workspaces[0]?.panes.find((pane) => pane.id === "p1")?.tabs).toEqual([
         expect.objectContaining({ kind: "terminal", sessionId: "s1", tabId: "d1", title: "deploy" }),
@@ -161,7 +161,7 @@ describe("WorkspaceEmpty", () => {
       mocks.sessionList.mockReturnValue(list.promise);
       render();
       await waitForRendered(() => expect(buttons()).toEqual(["New terminal", "Take over"]));
-      click(view!.container.querySelector<HTMLButtonElement>('button[aria-label="接管 deploy"]')!);
+      click(view!.container.querySelector<HTMLButtonElement>('button[aria-label="Take over deploy"]')!);
       return list;
     }
 
@@ -194,11 +194,11 @@ describe("WorkspaceEmpty", () => {
       });
       await flush();
       expect(terminalTabs()).toEqual([]);
-      expect(useUi.getState().toasts.map((toast) => toast.text).join("\n")).toContain("不属于当前主机");
+      expect(useUi.getState().toasts.map((toast) => toast.text).join("\n")).toContain("does not belong to the current host");
     });
   });
 
-  it("shows only 新建终端 when the host has no background terminal", async () => {
+  it("shows only New terminal when the host has no background terminal", async () => {
     useUi.setState({
       sessions: [{ id: "s1", assetId: "a1", name: "prod", kind: "ssh", status: "connected", tabs: [], createdAt: 0 }],
       workspaces: [workspace({ sessionId: "s1", assetId: "a1", assetKind: "ssh" })],
@@ -213,8 +213,8 @@ describe("WorkspaceEmpty", () => {
     useUi.setState({ workspaces: [workspace({ kind: "remote", assetId: "a1", assetKind: "rdp" })] });
     const onNew = render();
     expect(text()).toContain("The remote desktop is closed");
-    expect(text()).not.toContain("Terminal");
-    expect(text()).not.toContain("文件树");
+    expect(text()).not.toMatch(/terminal/i);
+    expect(text()).not.toMatch(/file tree/i);
     expect(buttons()).toEqual(["Reconnect"]);
     click(view!.container.querySelector("button")!);
     await flush();
@@ -225,7 +225,7 @@ describe("WorkspaceEmpty", () => {
   it("shows no reconnect button when the asset was deleted", () => {
     useUi.setState({ workspaces: [workspace({ kind: "remote", assetId: "a1", deletedTarget: true })] });
     render();
-    expect(text()).toContain("Deleted");
+    expect(text()).toContain("has been deleted");
     expect(buttons()).toEqual([]);
   });
 
@@ -267,7 +267,7 @@ describe("WorkspaceEmpty", () => {
       });
       useUi.setState({ workspaces: [dbWorkspace()] });
       const onNew = render();
-      expect(text()).not.toContain("Terminal");
+      expect(text()).not.toMatch(/terminal/i);
       expect(buttons()).toEqual(["Reopen database"]);
 
       click(view!.container.querySelector("button")!);
@@ -297,7 +297,7 @@ describe("WorkspaceEmpty", () => {
     it("offers nothing to reopen when the asset was deleted", () => {
       useUi.setState({ workspaces: [dbWorkspace({ deletedTarget: true })] });
       render();
-      expect(text()).toContain("Deleted");
+      expect(text()).toContain("has been deleted");
       expect(buttons()).toEqual([]);
     });
   });

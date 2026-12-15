@@ -107,7 +107,7 @@ describe("TakeoverBanner controls", () => {
     expect(useUi.getState().takeover?.paused).not.toBe(true);
     expect(useUi.getState().takeover?.control).toBeUndefined();
     expect(toggle(banner).textContent).toBe("Pause");
-    expect(mocks.toast).toHaveBeenCalledWith("info", expect.stringContaining("Confirm"));
+    expect(mocks.toast).toHaveBeenCalledWith("info", expect.stringContaining("waiting for you to confirm"));
   });
 
   it("resumes the same job through the panel handler and keeps it paused when that fails", async () => {
@@ -120,7 +120,7 @@ describe("TakeoverBanner controls", () => {
       expect(handler).toHaveBeenCalledOnce();
       expect(useUi.getState().takeover?.paused).toBe(true);
       expect(toggle(banner).disabled).toBe(false);
-      expect(mocks.toast).toHaveBeenCalledWith("error", expect.stringContaining("恢复接管失败"));
+      expect(mocks.toast).toHaveBeenCalledWith("error", expect.stringContaining("Failed to resume takeover"));
 
       press(toggle(banner));
       await flush();

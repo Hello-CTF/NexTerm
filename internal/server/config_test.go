@@ -268,10 +268,10 @@ func TestNonLoopbackWarningsReachLoggerAndStderr(t *testing.T) {
 		if syncOnly && !strings.Contains(stderr.String(), "onlyServer") {
 			t.Fatalf("onlyServer warning = %q", stderr.String())
 		}
-		if syncOnly && strings.Contains(stderr.String(), "完整版") {
+		if syncOnly && strings.Contains(stderr.String(), "full edition") {
 			t.Fatalf("sync-only warning carries full-mode wording: %q", stderr.String())
 		}
-		if !syncOnly && !strings.Contains(stderr.String(), "完整版") {
+		if !syncOnly && !strings.Contains(stderr.String(), "full edition") {
 			t.Fatalf("full-mode warning = %q", stderr.String())
 		}
 	}

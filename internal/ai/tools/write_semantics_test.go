@@ -34,10 +34,10 @@ func TestR1IndeterminateWriteIsReconciledOnceWithoutRetry(t *testing.T) {
 				t.Fatalf("write was retried %d times", files.writeCalls)
 			}
 			if committed {
-				if !result.OK || !strings.Contains(result.Text, "原始写入结果不确定") || !strings.Contains(result.Text, "未重试") {
+				if !result.OK || !strings.Contains(result.Text, "the raw write result is uncertain") || !strings.Contains(result.Text, "not retried") {
 					t.Fatalf("indeterminate confirmed result = %+v", result)
 				}
-			} else if result.OK || !strings.Contains(result.Text, "未重试") {
+			} else if result.OK || !strings.Contains(result.Text, "not retried") {
 				t.Fatalf("indeterminate differing result = %+v", result)
 			}
 		})
@@ -80,7 +80,7 @@ func TestR4CanceledIndeterminateWriteStillReconcilesAndAudits(t *testing.T) {
 	files.writeErrAfterCommit = true
 	files.writeHook = cancel
 	result := registry.Execute(ctx, "j", Scope{SessionID: "s"}, write, preparation)
-	if !result.OK || !strings.Contains(result.Text, "原始写入结果不确定") || files.writeCalls != 1 {
+	if !result.OK || !strings.Contains(result.Text, "the raw write result is uncertain") || files.writeCalls != 1 {
 		t.Fatalf("canceled reconciliation result = %+v, calls = %d", result, files.writeCalls)
 	}
 	verified := false

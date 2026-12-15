@@ -68,7 +68,7 @@ func TestSessionAdapterSendKeysNeverSplitsPasteSubmit(t *testing.T) {
 	if !result.OK {
 		t.Fatalf("paste submit send_keys = %+v", result)
 	}
-	if strings.Contains(result.Notes, "separate writes") || strings.Contains(result.Text, "分次写入") {
+	if strings.Contains(result.Notes, "separate writes") || strings.Contains(result.Text, "written separately") {
 		t.Fatalf("session-backed send_keys still splits the submission: %+v", result)
 	}
 	writes := fixture.channel.successfulWrites()
@@ -171,7 +171,7 @@ func TestSessionAdapterMultiTabQuietWaitNotDegraded(t *testing.T) {
 	if !result.OK || result.Wait == nil || !result.Wait.Satisfied {
 		t.Fatalf("multi-tab quiet wait = %+v", result)
 	}
-	if strings.Contains(result.Notes, "best-effort serial snapshot") || strings.Contains(result.Text, "非一致版本") {
+	if strings.Contains(result.Notes, "best-effort serial snapshot") || strings.Contains(result.Text, "not a consistent version") {
 		t.Fatalf("session-backed quiet wait degraded to the serial fallback: %+v", result)
 	}
 	for _, tab := range result.Wait.Tabs {
@@ -263,12 +263,12 @@ func TestQuietConsistentGroupClosedTabNeverSatisfied(t *testing.T) {
 			if tab.Matched {
 				t.Fatalf("closed tab counted as satisfied: %+v", result.Wait.Tabs)
 			}
-			if !strings.Contains(tab.Note, "已关闭") {
+			if !strings.Contains(tab.Note, "is closed") {
 				t.Fatalf("closed tab note = %q", tab.Note)
 			}
 		}
 	}
-	if strings.Contains(result.Text, "标签页 t1 ") || strings.Contains(result.Text, "标签页 t1 已满足") {
+	if strings.Contains(result.Text, "Tab t1 ") || strings.Contains(result.Text, "Tab t1,") {
 		t.Fatalf("headline claimed the closed tab: %q", result.Text)
 	}
 }

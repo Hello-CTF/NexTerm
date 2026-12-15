@@ -138,7 +138,7 @@ describe("saved forward rules", () => {
     await expand();
     await flushUntil(() => mounted!.container.textContent?.includes("database") ?? false);
     clickButton(mounted!.container, "Edit");
-    const name = mounted!.container.querySelector<HTMLInputElement>('input[aria-label="规则名称"]')!;
+    const name = mounted!.container.querySelector<HTMLInputElement>('input[aria-label="Rule name"]')!;
     setInputValue(name, "renamed");
     clickButton(mounted!.container, "Save edit");
     await flushUntil(() => mocks.save.mock.calls.length === 1);

@@ -134,7 +134,7 @@ describe("FileEditor reviews an AI change", () => {
     disk = "name: app\nport: 9000\nworkers: 4\nlog: debug\n";
     await mountReview();
     await waitFor(() => expect(reviewBar().dataset.conflict).toBe("changed"));
-    expect(reviewBar().querySelector('[role="alert"]')?.textContent).toContain("不能逐处撤销");
+    expect(reviewBar().querySelector('[role="alert"]')?.textContent).toContain("not revert individual changes");
     await waitFor(() => expect(mounted!.container.querySelector(".cm-deletedChunk")).not.toBeNull());
     expect(revertButtons()).toHaveLength(0);
     expect(barButton("Restore all")).toBeUndefined();
@@ -186,7 +186,7 @@ describe("FileEditor reviews an AI change", () => {
           .querySelector<HTMLElement>(".cm-content")!
           .dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: 5, clientY: 5 }));
       });
-      const item = [...document.querySelectorAll<HTMLElement>("[role='menuitem']")].find((el) => el.textContent?.includes("评论选中行"))!;
+      const item = [...document.querySelectorAll<HTMLElement>("[role='menuitem']")].find((el) => el.textContent?.includes("Comment on selected lines"))!;
       click(item);
       await act(async () => {
         await Promise.resolve();
@@ -195,10 +195,10 @@ describe("FileEditor reviews an AI change", () => {
     await comment(4);
     await comment(2);
     await waitFor(() => expect(reviewBar().querySelectorAll("[data-comment-id]")).toHaveLength(2));
-    expect(mocks.promptText).toHaveBeenCalledWith(`评论 ${PATH}:4`, "", { multiLine: true });
+    expect(mocks.promptText).toHaveBeenCalledWith(`Comment on ${PATH}:4`, "", { multiLine: true });
     click(barButton("Send to AI")!);
     expect(useUi.getState().aiPendingPrompt).toBe(
-      `我对 ${PATH} 的修改有以下评论：\n- ${PATH}:2: why 8080?\n  > port: 8080\n- ${PATH}:4: keep info in production\n  > log: debug`,
+      `My comments on the changes to ${PATH}:\n- ${PATH}:2: why 8080?\n  > port: 8080\n- ${PATH}:4: keep info in production\n  > log: debug`,
     );
     expect(useUi.getState().aiPendingRefs).toEqual([expect.objectContaining({ kind: "file", path: PATH, sessionId: "s" })]);
     expect(reviewBar().querySelectorAll("[data-comment-id]")).toHaveLength(0);
@@ -206,7 +206,7 @@ describe("FileEditor reviews an AI change", () => {
 
   it("quotes only the first line of a multi-line comment range", () => {
     expect(composeLineComments("/a", [{ id: "1", line: 3, endLine: 5, text: "one\ntwo", quote: "x = 1" }])).toBe(
-      "我对 /a 的修改有以下评论：\n- /a:3-5: one\n  two\n  > x = 1",
+      "My comments on the changes to /a:\n- /a:3-5: one\n  two\n  > x = 1",
     );
   });
 });

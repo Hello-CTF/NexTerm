@@ -268,7 +268,7 @@ describe("status bar sync state", () => {
     mocks.syncLinkGet.mockResolvedValue(SAVED_LINK);
     mocks.syncStatus.mockImplementation(() => Promise.resolve(current));
     mounted = mountApp();
-    await flushUntil(() => document.body.textContent?.includes("同步警告 1") ?? false);
+    await flushUntil(() => document.body.textContent?.includes("Sync warnings 1") ?? false);
 
     current = {
       ...current, lastError: "connection refused", lastAttemptAt: "2026-01-02T04:05:00.000Z",
@@ -277,7 +277,7 @@ describe("status bar sync state", () => {
     fireSyncEvent("sync://round-complete");
     await flushUntil(() => syncFailureControl() !== null);
     expect(syncFailureControl()?.textContent).toContain("View");
-    expect(document.body.textContent).not.toContain("同步警告 1");
+    expect(document.body.textContent).not.toContain("Sync warnings 1");
 
     current = {
       ...current, lastError: "", lastAttemptAt: "2026-01-02T05:06:00.000Z",
@@ -329,20 +329,20 @@ describe("status bar sync state", () => {
       window.dispatchEvent(new CustomEvent(WEB_SYNC_ERROR_EVENT, { detail: failure }));
     });
     await flushUntil(() => syncFailureControl() !== null);
-    expect(useUi.getState().toasts.filter((toast) => toast.text === "同步失败：offline")).toHaveLength(1);
+    expect(useUi.getState().toasts.filter((toast) => toast.text === "Sync failed: offline")).toHaveLength(1);
 
     act(() => {
       window.dispatchEvent(new CustomEvent(WEB_SYNC_ERROR_EVENT, { detail: failure }));
     });
     await flush();
-    expect(useUi.getState().toasts.filter((toast) => toast.text === "同步失败：offline")).toHaveLength(1);
+    expect(useUi.getState().toasts.filter((toast) => toast.text === "Sync failed: offline")).toHaveLength(1);
 
     act(() => {
       window.dispatchEvent(new CustomEvent(WEB_SYNC_RESULT_EVENT, {
         detail: { warnings: ["latest warning"], lastSuccessAt: Date.now() },
       }));
     });
-    await flushUntil(() => document.body.textContent?.includes("同步警告 1") ?? false);
+    await flushUntil(() => document.body.textContent?.includes("Sync warnings 1") ?? false);
     expect(document.querySelector("button.nx-badge")?.getAttribute("title")).toBe("latest warning");
 
     act(() => {
@@ -350,7 +350,7 @@ describe("status bar sync state", () => {
         detail: { warnings: [], lastSuccessAt: Date.now() },
       }));
     });
-    await flushUntil(() => !document.body.textContent?.includes("同步警告 1"));
+    await flushUntil(() => !document.body.textContent?.includes("Sync warnings 1"));
   });
 });
 
@@ -438,7 +438,7 @@ describe("desktop account sync card", () => {
         password: "correct horse battery staple",
       }),
     );
-    expect(document.body.textContent).toContain("自动同步已开启");
+    expect(document.body.textContent).toContain("Automatic sync is on.");
     expect(document.body.textContent).not.toContain("Sync now");
   });
 
@@ -448,8 +448,8 @@ describe("desktop account sync card", () => {
 
     const text = document.body.textContent ?? "";
     expect(text).toContain("Server account");
-    expect(text).not.toContain("终端录像默认不同步");
-    expect(text).not.toContain("到「会话记录」里");
+    expect(text).not.toContain("Terminal recordings are not synced by default");
+    expect(text).not.toContain('in "Terminal history"');
   });
 });
 

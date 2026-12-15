@@ -69,8 +69,8 @@ func TestValidateScheduleJobArgs(t *testing.T) {
 	}{
 		{"empty prompt", ScheduleJobArgs{Schedule: "0 9 * * *"}, "Scheduled job prompt cannot be empty"},
 		{"blank prompt", ScheduleJobArgs{Prompt: "  ", Schedule: "0 9 * * *"}, "Scheduled job prompt cannot be empty"},
-		{"long prompt", ScheduleJobArgs{Prompt: strings.Repeat("x", scheduledJobPromptMax+1), Schedule: "0 9 * * *"}, "定时任务内容过长"},
-		{"long name", ScheduleJobArgs{Prompt: "p", Name: strings.Repeat("名", scheduledJobNameMax+1), Schedule: "0 9 * * *"}, "定时任务名称过长"},
+		{"long prompt", ScheduleJobArgs{Prompt: strings.Repeat("x", scheduledJobPromptMax+1), Schedule: "0 9 * * *"}, "Scheduled job prompt is too long"},
+		{"long name", ScheduleJobArgs{Prompt: "p", Name: strings.Repeat("名", scheduledJobNameMax+1), Schedule: "0 9 * * *"}, "Scheduled job name is too long"},
 		{"missing schedule", ScheduleJobArgs{Prompt: "p"}, "schedule cannot be empty"},
 		{"one-shot schedule", ScheduleJobArgs{Prompt: "p", Schedule: "@at 2026-01-02T09:00:00Z"}, "send_reminder"},
 		{"valid", ScheduleJobArgs{Prompt: " 检查磁盘 ", Name: " 巡检 ", Schedule: " 0 9 * * * ", Timezone: " Asia/Shanghai "}, ""},
@@ -176,7 +176,7 @@ func TestUnattendedRunCannotCreateOrCancelScheduledJobs(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if output.OK || !strings.Contains(output.Text, "权限策略已拒绝") {
+		if output.OK || !strings.Contains(output.Text, "Denied by permission policy") {
 			t.Fatalf("%s unattended output = %+v", call.Name, output)
 		}
 	}
@@ -200,7 +200,7 @@ func TestScheduledJobPrecheckFailsBeforeConfirmation(t *testing.T) {
 		args string
 		want string
 	}{
-		{`{"prompt":"p","schedule":"@every 10s"}`, "1 分钟"},
+		{`{"prompt":"p","schedule":"@every 10s"}`, "at least 1 minute apart"},
 		{`{"prompt":"","schedule":"0 9 * * *"}`, "Scheduled job prompt cannot be empty"},
 		{`{"prompt":"p","schedule":"@at 2026-01-02T09:00:00Z"}`, "send_reminder"},
 	} {
@@ -212,7 +212,7 @@ func TestScheduledJobPrecheckFailsBeforeConfirmation(t *testing.T) {
 	}
 	noConversation := &Execution{JobID: "run-1", Registry: NewRegistry(Dependencies{ScheduledJobs: jobs}), Permission: guard.Config{Mode: guard.ReadWrite}}
 	output, err := noConversation.initial(context.Background(), Call{ID: "c", Name: CancelScheduledJobTool, Args: json.RawMessage(`{"job_id":"cron-1"}`)})
-	if err != nil || output.OK || !strings.Contains(output.Text, "会话标识") {
+	if err != nil || output.OK || !strings.Contains(output.Text, "no session identifier") {
 		t.Fatalf("without conversation: output = %+v err = %v", output, err)
 	}
 	if created, cancelled := jobs.calls(); created != 0 || cancelled != 0 {

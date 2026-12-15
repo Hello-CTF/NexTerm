@@ -143,7 +143,7 @@ describe("AssetEditor SSH connectivity", () => {
   it("saves authKind and password credentials for keyboard-interactive authentication", async () => {
     mountEditor();
     await flush();
-    chooseSelectOption(mounted!.container, "Authentication method", "Keyboard interactive");
+    chooseSelectOption(mounted!.container, "Authentication method", "Keyboard-interactive (password)");
     await flush();
     fillName("interactive-01");
     fillHost("10.0.0.8");
@@ -211,7 +211,7 @@ describe("AssetEditor SSH connectivity", () => {
     expect(selectTrigger("Jump host").textContent).toContain("jump-host");
     const labels = selectOptionTexts("Jump host");
     expect(labels.some((label) => label.includes("web-01"))).toBe(false);
-    chooseSelectOption(mounted!.container, "Jump host", "No jump host");
+    chooseSelectOption(mounted!.container, "Jump host", "(no jump host)");
     click(saveButton());
     await flushUntil(() => mocks.update.mock.calls.length > 0 && !mounted!.container.textContent?.includes("Saving…"));
     expect(updatedPayload().options).toEqual({});
@@ -224,7 +224,7 @@ describe("AssetEditor SSH connectivity", () => {
     expect(mounted!.container.textContent).toContain(
       "The remote host can use this machine's ssh-agent to sign in to other hosts, and the private key never leaves this machine. Turn this on only for trusted hosts.",
     );
-    const checkbox = mounted!.container.querySelector('input[aria-label="ssh-agent 转发"]') as HTMLInputElement;
+    const checkbox = mounted!.container.querySelector('input[aria-label="ssh-agent forwarding"]') as HTMLInputElement;
     expect(checkbox.checked).toBe(false);
     click(checkbox);
     await flush();
@@ -297,7 +297,7 @@ describe("AssetEditor SSH connectivity", () => {
     click(advancedToggle());
     expect(selectTrigger("Terminal mode").textContent).toContain("Default");
     chooseSelectOption(mounted!.container, "Terminal mode", "Temporary terminal");
-    expect(mounted?.container.textContent).toContain("只影响新开的终端");
+    expect(mounted?.container.textContent).toContain("Only newly opened terminals are affected.");
     fillName("ordinary-ssh");
     fillHost("10.0.0.8");
     click(saveButton());
@@ -310,7 +310,7 @@ describe("AssetEditor SSH connectivity", () => {
     expect(advancedToggle().getAttribute("aria-expanded")).toBe("false");
     expect(mounted?.container.textContent).not.toContain("Terminal mode");
     click(advancedToggle());
-    expect(selectOptionTexts("Terminal mode").map((text) => text.replace(/（.*$/, ""))).toEqual(["Default", "Persistent terminal", "Temporary terminal"]);
+    expect(selectOptionTexts("Terminal mode").map((text) => text.replace(/ \(.*$/, ""))).toEqual(["Default", "Persistent terminal", "Temporary terminal"]);
     chooseSelectOption(mounted!.container, "Terminal mode", "Persistent terminal");
     fillName("durable-ssh");
     fillHost("10.0.0.8");
@@ -377,7 +377,7 @@ describe("AssetEditor SSH advanced options collapsing", () => {
     const toggle = advancedToggle();
     expect(toggle.getAttribute("aria-expanded")).toBe("false");
     expect(document.getElementById(toggle.getAttribute("aria-controls") ?? "")).toBeNull();
-    expect(mounted!.container.querySelector('button[aria-label="跳板机"]')).toBeNull();
+    expect(mounted!.container.querySelector('button[aria-label="Jump host"]')).toBeNull();
   });
 
   it("collapses jump host options when editing until they are expanded manually", async () => {
@@ -405,7 +405,7 @@ describe("AssetEditor SSH advanced options collapsing", () => {
     expandAdvanced();
     await flush();
     const checkbox = mounted!.container.querySelector(
-      'input[aria-label="ssh-agent 转发"]',
+      'input[aria-label="ssh-agent forwarding"]',
     ) as HTMLInputElement;
     expect(checkbox.checked).toBe(true);
     expect(findInput("$SSH_AUTH_SOCK")).toBeTruthy();
@@ -424,7 +424,7 @@ describe("AssetEditor SSH advanced options collapsing", () => {
     await flush();
     setInputValue(findInput("nc %h %p"), "nc -X 5 %h %p");
     const checkbox = mounted!.container.querySelector(
-      'input[aria-label="ssh-agent 转发"]',
+      'input[aria-label="ssh-agent forwarding"]',
     ) as HTMLInputElement;
     click(checkbox);
     await flush();
@@ -438,7 +438,7 @@ describe("AssetEditor SSH advanced options collapsing", () => {
     expect(advancedToggle().getAttribute("aria-expanded")).toBe("true");
     expect(findInput("nc %h %p").value).toBe("nc -X 5 %h %p");
     const recheck = mounted!.container.querySelector(
-      'input[aria-label="ssh-agent 转发"]',
+      'input[aria-label="ssh-agent forwarding"]',
     ) as HTMLInputElement;
     expect(recheck.checked).toBe(true);
     expect(findInput("$SSH_AUTH_SOCK")).toBeTruthy();
@@ -469,8 +469,8 @@ describe("AssetEditor tags and note", () => {
     } as unknown as Asset;
     mountEditor(initial);
     await flush();
-    const tagsInput = findInput("用逗号分隔");
-    const noteInput = mounted!.container.querySelector<HTMLTextAreaElement>('textarea[placeholder="备注（可选）"]')!;
+    const tagsInput = findInput("Separate with commas");
+    const noteInput = mounted!.container.querySelector<HTMLTextAreaElement>('textarea[placeholder="Notes (optional)"]')!;
     expect(tagsInput.value).toBe("legacy, blue");
     expect(noteInput.value).toBe("  keep this note\n");
     setInputValue(tagsInput, " Prod, prod, 欧洲，PROD ");

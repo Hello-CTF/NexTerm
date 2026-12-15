@@ -343,7 +343,7 @@ func TestAuditIntentFailureBlocksTheSendAndResultFailureIsVisible(t *testing.T) 
 	if err != nil || len(f.local) != 1 {
 		t.Fatalf("result-audit failure must not undo the send: %v", err)
 	}
-	if !strings.Contains(result.Note, "审计") {
+	if !strings.Contains(result.Note, "audit record") {
 		t.Fatalf("result audit failure not visible: %q", result.Note)
 	}
 }
@@ -357,7 +357,7 @@ func TestDeviceRefusalIsNotReportedAsOldAgent(t *testing.T) {
 	}
 	_, err := f.svc.Wake(ipc.WithUserID(t.Context(), "u1"), "dev")
 	var coded *ipc.Error
-	if !errors.As(err, &coded) || coded.Code != ipc.CodeForbidden || strings.Contains(coded.Message, "版本过旧") || !strings.Contains(coded.Message, "udp target refused") {
+	if !errors.As(err, &coded) || coded.Code != ipc.CodeForbidden || strings.Contains(coded.Message, "too old") || !strings.Contains(coded.Message, "udp target refused") {
 		t.Fatalf("err = %v", err)
 	}
 }

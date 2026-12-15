@@ -455,8 +455,8 @@ func TestEndpointRefusalMatchesTheUpgradeMapping(t *testing.T) {
 		rpcErr *ipc.Error
 	}{
 		{status: http.StatusUnauthorized},
-		{status: http.StatusForbidden, body: `{"error":{"code":"forbidden","message":"设备已关闭远程访问"}}`, rpcErr: ipc.NewError(ipc.CodeForbidden, "The device has disabled remote access")},
-		{status: http.StatusConflict, body: `{"error":{"code":"unsupported","message":"设备代理不支持续传通道"}}`, rpcErr: ipc.NewError(ipc.CodeUnsupported, "The device agent does not support resumable channels")},
+		{status: http.StatusForbidden, body: `{"error":{"code":"forbidden","message":"The device has disabled remote access"}}`, rpcErr: ipc.NewError(ipc.CodeForbidden, "The device has disabled remote access")},
+		{status: http.StatusConflict, body: `{"error":{"code":"unsupported","message":"The device agent does not support resumable channels"}}`, rpcErr: ipc.NewError(ipc.CodeUnsupported, "The device agent does not support resumable channels")},
 		{status: http.StatusServiceUnavailable},
 	} {
 		response := &http.Response{StatusCode: tc.status, Body: io.NopCloser(strings.NewReader(tc.body))}

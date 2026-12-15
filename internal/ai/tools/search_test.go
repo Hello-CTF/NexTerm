@@ -562,7 +562,7 @@ func TestSearchFinishPagingAndTruncation(t *testing.T) {
 		{path: "node_modules/z.go", line: 1, match: true, text: "x"},
 	}
 	result := request.finish(searchResult{backend: "grep -E", root: "/r", records: records, incomplete: []string{"[输出达到上限]"}, incompleteModel: []string{"[hit limit]"}}, false)
-	want := "a.go:2:ctx\n--\na.go:9:x9\n--\nb.go:1:x\n[已显示第 2-4 行，共 4 行]\n[输出达到上限]\n[目录：/r；路径相对于该目录；后端：grep -E]"
+	want := "a.go:2:ctx\n--\na.go:9:x9\n--\nb.go:1:x\n[Showing 2-4 lines of 4 lines]\n[输出达到上限]\n[Directory: /r; paths are relative to it; backend: grep -E]"
 	if result.Text != want || !result.Truncated {
 		t.Fatalf("text = %q, truncated %v", result.Text, result.Truncated)
 	}

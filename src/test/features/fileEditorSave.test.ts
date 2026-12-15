@@ -44,7 +44,7 @@ describe("FileEditor save-time disk baseline", () => {
       editorBase: "opening",
       content: "edited",
       encoding: "auto",
-    })).rejects.toThrow("外部修改");
+    })).rejects.toThrow("modified externally");
     expect(mocks.write).not.toHaveBeenCalled();
   });
 });

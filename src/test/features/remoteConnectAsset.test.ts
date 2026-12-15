@@ -79,7 +79,7 @@ describe("opening a remote desktop asset", () => {
     await connectAsset(rdp, { newConnection: true });
     const { workspaces, activeWorkspaceId } = useUi.getState();
     expect(workspaces).toHaveLength(2);
-    expect(workspaces.map((workspace) => workspace.title)).toEqual(["win-01", "win-01（2）"]);
+    expect(workspaces.map((workspace) => workspace.title)).toEqual(["win-01", "win-01 (2)"]);
     expect(activeWorkspaceId).toBe(workspaces[1].id);
     expect(new Set(workspaces.flatMap((workspace) => workspace.panes.flatMap((pane) => pane.tabs.map((tab) => tab.id)))).size).toBe(2);
   });
@@ -102,7 +102,7 @@ describe("closing remote desktops", () => {
     expect(summary.liveRemote).toHaveLength(1);
     expect(await confirmWorkspaceClose(summary, workspace.title)).toBe(true);
     expect(mocks.ask).toHaveBeenCalledTimes(1);
-    expect(String(mocks.ask.mock.calls[0][0])).toContain("The session ends after disconnecting");
+    expect(String(mocks.ask.mock.calls[0][0])).toContain("the sessions end when disconnected");
   });
 
   it("returns false when the user keeps the connection", async () => {
@@ -124,7 +124,7 @@ describe("closing remote desktops", () => {
   });
 
   it("describes the close button as ending the session", () => {
-    expect(closeTabHint({ id: "t", kind: "remote", title: "Remote desktop", closable: true })).toContain("The session ends after disconnecting");
+    expect(closeTabHint({ id: "t", kind: "remote", title: "Remote desktop", closable: true })).toContain("session ends when disconnected");
   });
 });
 

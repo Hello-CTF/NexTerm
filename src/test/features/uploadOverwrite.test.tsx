@@ -168,7 +168,7 @@ describe("upload overwrite confirmation (FileTree)", () => {
       expect.objectContaining({ kind: "warning" }),
     );
     expect(mocks.upload).not.toHaveBeenCalled();
-    await waitForRendered(() => expect(mocks.toast).toHaveBeenCalledWith("info", expect.stringContaining("保持原样")));
+    await waitForRendered(() => expect(mocks.toast).toHaveBeenCalledWith("info", expect.stringContaining("left unchanged")));
 
     mocks.ask.mockResolvedValueOnce(true);
     click(buttonByTitle(mounted!.container, "Upload to current directory"));

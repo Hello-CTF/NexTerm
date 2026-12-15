@@ -145,7 +145,7 @@ func TestRunnerHITLTTLConfigDrivesExpiry(t *testing.T) {
 		t.Fatalf("terminal counts done=%d error=%d events=%+v", done, failed, events)
 	}
 	for _, event := range events {
-		if event.Type == "error" && !strings.Contains(event.Message, "过期") {
+		if event.Type == "error" && !strings.Contains(event.Message, "expired") {
 			t.Fatalf("terminal error does not report expiry: %+v", event)
 		}
 	}
@@ -176,7 +176,7 @@ func TestRunnerHITLTTLConfigSurvivesRestartRecovery(t *testing.T) {
 		t.Fatal(err)
 	}
 	row := waitRunStatus(t, storage, response.JobID, store.RunStatusExpired)
-	if !strings.Contains(row.Error, "过期") {
+	if !strings.Contains(row.Error, "expired") {
 		t.Fatalf("recovered row = %+v", row)
 	}
 	snapshot, err := restarted.HITLSnapshot(response.JobID)

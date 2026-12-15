@@ -84,7 +84,7 @@ describe("WorkspaceConnectionBar", () => {
   it("shows for a disconnected workspace with no tabs and with a files tab", () => {
     useUi.setState({ sessions: [session("disconnected", { error: "connection reset" })] });
     renderBar(workspace([]), null);
-    expect(bar()?.textContent).toContain("与 prod-host 的连接已断开");
+    expect(bar()?.textContent).toContain("Connection to prod-host was lost");
     expect(bar()?.textContent).toContain("connection reset");
     mounted?.unmount();
     renderBar(workspace([filesTab]), filesTab);
@@ -100,7 +100,7 @@ describe("WorkspaceConnectionBar", () => {
       const tabs = [lostTab("a"), lostTab("b", { durableLost: true, exited: undefined }), lostTab("c", { exitCode: 0 }), filesTab];
       renderBar(workspace(tabs), filesTab);
       expect(bar()?.getAttribute("data-state")).toBe("terminals-lost");
-      expect(bar()?.textContent).toContain("2 个终端连接丢失");
+      expect(bar()?.textContent).toContain("2 terminal connections were lost");
       clickButton(mounted!.container, "Take over again");
       await flush();
       expect(mocks.reattach).toHaveBeenCalledWith(["a", "b"]);
@@ -145,33 +145,33 @@ describe("WorkspaceConnectionBar", () => {
   it("shows the attempt count and retry countdown while reconnecting, with only a retry-now button", () => {
     useUi.setState({ sessions: [session("reconnecting", { attempt: 3, nextRetryAt: Date.now() + 30_000 })] });
     renderBar(workspace([filesTab]), filesTab);
-    expect(bar()?.textContent).toMatch(/正在重新连接（第 3 次，\d+ 秒后重试）/);
+    expect(bar()?.textContent).toMatch(/Reconnecting \(attempt 3, retrying in \d+ seconds\)/);
     const buttons = [...mounted!.container.querySelectorAll("button")].map((b) => b.textContent?.trim());
     expect(buttons).toEqual(["Retry now"]);
   });
 
-  it("立即重试 asks for an attempt now and shows it dialing until the next status", async () => {
+  it("Retry now asks for an attempt now and shows it dialing until the next status", async () => {
     useUi.setState({ sessions: [session("reconnecting", { attempt: 2, nextRetryAt: Date.now() + 30_000 })] });
     renderBar(workspace([]), null);
     clickButton(mounted!.container, "Retry now");
     await flush();
     expect(mocks.reconnectNow).toHaveBeenCalledWith("s1");
     expect(mocks.reconnect).not.toHaveBeenCalled();
-    expect(bar()?.textContent).toContain("第 3 次尝试中");
+    expect(bar()?.textContent).toContain("attempt 3 in progress");
     const button = bar()?.querySelector<HTMLButtonElement>("button");
     expect(button?.disabled).toBe(true);
     expect(button?.textContent?.trim()).toBe("Connecting");
 
     // The attempt failed and the backend scheduled the next one: the button is usable again.
     act(() => useUi.setState({ sessions: [session("reconnecting", { attempt: 3, nextRetryAt: Date.now() + 30_000 })] }));
-    expect(bar()?.textContent).toMatch(/第 3 次，\d+ 秒后重试/);
+    expect(bar()?.textContent).toMatch(/attempt 3, retrying in \d+ seconds/);
     expect(bar()?.querySelector<HTMLButtonElement>("button")?.disabled).toBe(false);
   });
 
   it("says an attempt is running once its scheduled time has passed instead of counting down from zero", () => {
     useUi.setState({ sessions: [session("reconnecting", { attempt: 4, nextRetryAt: Date.now() - 1_000 })] });
     renderBar(workspace([]), null);
-    expect(bar()?.textContent).toContain("第 5 次尝试中");
+    expect(bar()?.textContent).toContain("attempt 5 in progress");
     expect(bar()?.querySelector<HTMLButtonElement>("button")?.disabled).toBe(true);
   });
 
@@ -186,7 +186,7 @@ describe("WorkspaceConnectionBar", () => {
       renderBar(ws, tabs[0] ?? null);
     }
 
-    it("shows 连接不稳定 with 立即重新连接 while connected but suspect", () => {
+    it("shows Unstable connection with Reconnect now while connected but suspect", () => {
       setup([filesTab]);
       expect(bar()?.textContent).toContain("Connection unstable");
       expect(bar()?.getAttribute("data-state")).toBe("connected");
@@ -239,21 +239,21 @@ describe("WorkspaceConnectionBar", () => {
     useUi.setState({ sessions: [session("connecting")] });
     renderBar(workspace([termTab]), termTab);
     expect(bar()?.getAttribute("data-state")).toBe("connecting");
-    expect(bar()?.textContent).toContain("正在连接 prod-host");
+    expect(bar()?.textContent).toContain("Connecting to prod-host");
     expect(bar()?.querySelector("button")).toBeNull();
   });
 
   // The bar stays one row: the reason opens on request below it, and the message keeps its full text as a title.
-  it("keeps the disconnect reason behind 查看详情 and names its buttons for icon-only narrow layouts", () => {
+  it("keeps the disconnect reason behind View details and names its buttons for icon-only narrow layouts", () => {
     useUi.setState({ sessions: [session("disconnected", { error: "connection reset by peer" })] });
     renderBar(workspace([termTab]), termTab);
-    const details = mounted!.container.querySelector<HTMLButtonElement>('button[aria-label="查看详情"]');
+    const details = mounted!.container.querySelector<HTMLButtonElement>('button[aria-label="View details"]');
     const reason = bar()?.querySelector<HTMLElement>(`#${details?.getAttribute("aria-controls")}`);
     expect(details?.getAttribute("aria-expanded")).toBe("false");
     expect(reason?.hidden).toBe(true);
     expect(reason?.textContent).toBe("connection reset by peer");
-    expect(bar()?.querySelector('[title="与 prod-host 的连接已断开"]')).not.toBeNull();
-    expect(bar()?.querySelector('button[aria-label="重新连接"]')).not.toBeNull();
+    expect(bar()?.querySelector('[title="Connection to prod-host was lost"]')).not.toBeNull();
+    expect(bar()?.querySelector('button[aria-label="Reconnect"]')).not.toBeNull();
     click(details!);
     expect(details?.getAttribute("aria-expanded")).toBe("true");
     expect(reason?.hidden).toBe(false);
@@ -264,7 +264,7 @@ describe("WorkspaceConnectionBar", () => {
   it("offers no details while reconnecting or unstable, where there is no reason to show", () => {
     useUi.setState({ sessions: [session("reconnecting", { attempt: 2, error: "timeout" })] });
     renderBar(workspace([termTab]), termTab);
-    expect(bar()?.querySelector('button[aria-label="查看详情"]')).toBeNull();
+    expect(bar()?.querySelector('button[aria-label="View details"]')).toBeNull();
     expect(bar()?.textContent).not.toContain("timeout");
   });
 });
@@ -293,7 +293,7 @@ describe("workspace strip reconnect menu", () => {
   const menuItem = () =>
     [...document.querySelectorAll("button")].find((b) => b.textContent?.includes("Reconnect"));
 
-  it("offers 重新连接 only when disconnected, and runs the shared helper", () => {
+  it("offers Reconnect only when disconnected, and runs the shared helper", () => {
     openMenu("disconnected");
     const item = menuItem();
     expect(item).toBeDefined();

@@ -132,7 +132,7 @@ func TestFinderUsesNetstatAndReportsMissingTools(t *testing.T) {
 	missing := "__NEXTERM_LISTENER_BEGIN__\n__NEXTERM_LISTENER_ERROR__missing ss and netstat\n__NEXTERM_LISTENER_END__:127\n" +
 		"__NEXTERM_PS_BEGIN__\n__NEXTERM_PS_ERROR__missing ps\n__NEXTERM_PS_END__:127\n"
 	host = finderHostResult(execbatch.Result{Status: execbatch.StatusSuccess, Stdout: missing}, matcher)
-	if !strings.Contains(host.ListenerError, "缺少 ss 和 netstat") || !strings.Contains(host.ProcessError, "缺少 ps") || len(host.Matches) != 0 {
+	if !strings.Contains(host.ListenerError, "ss and netstat are missing") || !strings.Contains(host.ProcessError, "ps is missing") || len(host.Matches) != 0 {
 		t.Fatalf("missing tools = %+v", host)
 	}
 

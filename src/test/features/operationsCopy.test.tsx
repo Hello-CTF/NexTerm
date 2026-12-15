@@ -178,15 +178,15 @@ describe("DockerPanel copy", () => {
     mounted = withClient(createElement(DockerPanel, { sessionId: "s1", visible: true }));
     await flushUntil(() => text().includes("web"));
 
-    click(mounted.container.querySelector('button[title="重启"]')!);
+    click(mounted.container.querySelector('button[title="Restart"]')!);
     await waitFor(() =>
-      expect(mocks.toast).toHaveBeenCalledWith("success", "已重启容器 web"),
+      expect(mocks.toast).toHaveBeenCalledWith("success", "Restart completed for container web"),
     );
 
     mocks.action.mockRejectedValueOnce(new Error("daemon unavailable"));
-    click(mounted.container.querySelector('button[title="停止"]')!);
+    click(mounted.container.querySelector('button[title="Stop"]')!);
     await waitFor(() =>
-      expect(mocks.toast).toHaveBeenCalledWith("error", "停止容器 web 失败：daemon unavailable。请刷新列表后重试。"),
+      expect(mocks.toast).toHaveBeenCalledWith("error", "Stop container web failed: daemon unavailable. Refresh the list and try again."),
     );
   });
 
@@ -197,51 +197,51 @@ describe("DockerPanel copy", () => {
     expect(text()).toContain("Stopped");
     expect(text()).toContain("Up 2 hours");
     expect(text()).toContain("Exited (0) 1 hour ago");
-    expect(text()).not.toContain("exit 0 · 已停止");
+    expect(text()).not.toContain("exit 0 · Stopped");
   });
 
   it("states the actual refresh cadence in the toolbar and uses the same empty-state style for images and containers", async () => {
     mounted = withClient(createElement(DockerPanel, { sessionId: "s1", visible: true }));
     await flushUntil(() => text().includes("Auto refresh"));
-    expect(text()).not.toContain("容器 5s · 镜像与主机概览 30s 自动刷新");
-    const select = mounted.container.querySelector<HTMLElement>('button[aria-label="自动刷新间隔"]');
+    expect(text()).not.toContain("Containers 5s · images and host overview 30s auto refresh");
+    const select = mounted.container.querySelector<HTMLElement>('button[aria-label="Auto refresh interval"]');
     expect(select).not.toBeNull();
-    expect(select!.textContent).toContain("30 秒");
+    expect(select!.textContent).toContain("30 sec");
     const segment = [...mounted.container.querySelectorAll(".nx-segment-item")].find((b) =>
       b.textContent?.includes("Images"),
     );
     click(segment!);
     await flushUntil(() => text().includes("No images on this host"));
-    expect(text()).not.toContain("本机没有镜像");
+    expect(text()).not.toContain("No images on this machine");
   });
 
   it("uses complete sentences for image pull feedback and a full-width colon on failure", async () => {
     mounted = withClient(createElement(DockerPanel, { sessionId: "s1", visible: true }));
     await flushUntil(() => text().includes("web"));
-    const input = mounted.container.querySelector<HTMLInputElement>('[aria-label="拉取镜像名称"]')!;
+    const input = mounted.container.querySelector<HTMLInputElement>('[aria-label="Image name to pull"]')!;
     setInputValue(input, "nginx:alpine");
     clickButton(mounted.container, "Pull");
     await waitFor(() =>
-      expect(mocks.toast).toHaveBeenCalledWith("info", "正在拉取 nginx:alpine（最长 10 分钟）…"),
+      expect(mocks.toast).toHaveBeenCalledWith("info", "Pulling nginx:alpine (up to 10 minutes)…"),
     );
     await waitFor(() =>
-      expect(mocks.toast).toHaveBeenCalledWith("success", "nginx:alpine 拉取完成"),
+      expect(mocks.toast).toHaveBeenCalledWith("success", "nginx:alpine pull complete"),
     );
 
     setInputValue(input, "redis:7");
     mocks.imagePull.mockRejectedValueOnce(new Error("registry timeout"));
     clickButton(mounted.container, "Pull");
     await waitFor(() =>
-      expect(mocks.toast).toHaveBeenCalledWith("error", "拉取失败：registry timeout"),
+      expect(mocks.toast).toHaveBeenCalledWith("error", "Pull failed: registry timeout"),
     );
   });
 
   it("localizes log attach failures and uses a full-width colon", async () => {
     mounted = withClient(createElement(DockerPanel, { sessionId: "s1", visible: true }));
     await flushUntil(() => text().includes("web"));
-    click(mounted.container.querySelector('button[title="查看日志"]')!);
+    click(mounted.container.querySelector('button[title="View logs"]')!);
     await waitFor(() =>
-      expect(mocks.toast).toHaveBeenCalledWith("error", "未能读取日志：daemon unavailable"),
+      expect(mocks.toast).toHaveBeenCalledWith("error", "Failed to read logs: daemon unavailable"),
     );
   });
 });
@@ -250,9 +250,9 @@ describe("DbPanel copy", () => {
   it("standardizes SQL execution terminology as run", async () => {
     mounted = mount(createElement(DbPanel, { connId: "c1", kind: "mysql" }));
     await flushUntil(() => text().includes("mydb"));
-    expect(text()).toContain("输入 SQL");
+    expect(text()).toContain("Enter SQL");
     const run = mounted.container.querySelector<HTMLButtonElement>(
-      'button[title="运行光标所在的语句，或只运行选中部分（一次只执行一条语句）"]',
+      'button[title="Run the statement under the cursor, or only the selection (one statement at a time)"]',
     );
     expect(run).not.toBeNull();
     const view = EditorView.findFromDOM(mounted.container.querySelector<HTMLElement>(".cm-editor")!)!;
@@ -262,8 +262,8 @@ describe("DbPanel copy", () => {
     expect(run!.textContent).toContain("Run");
     click(run!);
     await flushUntil(() => text().includes("Run succeeded"));
-    expect(text()).toContain("3 行受影响");
-    expect(text()).not.toContain("执行成功");
+    expect(text()).toContain("3 rows affected");
+    expect(text()).not.toContain("Executed successfully");
   });
 
   it("describes actual Redis console behavior without internal section references", async () => {
@@ -288,7 +288,7 @@ describe("ForwardPanel copy", () => {
     await flushUntil(() => text().includes("10.0.0.8"));
     expect(text()).toContain("Local forwarding");
     expect(text()).toContain("SOCKS5 proxy");
-    expect(text()).not.toContain("本地静态");
+    expect(text()).not.toContain("Local static");
   });
 
   it("states localhost-only access in the successful local-listen toast", async () => {
@@ -298,7 +298,7 @@ describe("ForwardPanel copy", () => {
     await waitFor(() =>
       expect(mocks.toast).toHaveBeenCalledWith(
         "success",
-        "转发已就绪 → 127.0.0.1:13306（仅本机可访问）",
+        "Forward ready → 127.0.0.1:13306 (only reachable from This computer)",
       ),
     );
   });
@@ -333,8 +333,8 @@ describe("AuditView copy", () => {
     mounted = mount(createElement(AuditView));
     await flushUntil(() => text().includes("✓ 0"));
     expect(text()).toContain("Records session commands, AI actions, file writes and device online/offline events, with source, exit code and duration.");
-    expect(text()).not.toContain("齐全");
-    expect(text()).not.toContain("可导出");
+    expect(text()).not.toContain("comprehensive");
+    expect(text()).not.toContain("exportable");
     expect(text()).not.toContain("§");
     const rows = [...mounted.container.querySelectorAll("tbody tr")];
     expect(rows[0].textContent).toContain("✓ 0");

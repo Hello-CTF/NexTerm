@@ -77,15 +77,15 @@ func TestSendKeysStalledWriteTimesOutWithVisibleError(t *testing.T) {
 	if result.OK || result.ExitCode == 0 {
 		t.Fatalf("result = %+v, want a failure", result)
 	}
-	if !strings.Contains(result.Text, "发送按键超时") || !strings.Contains(result.Text, "终端可能无响应") {
+	if !strings.Contains(result.Text, "Sending keys timed out") || !strings.Contains(result.Text, "may be unresponsive") {
 		t.Fatalf("text = %q, want the send_keys timeout message", result.Text)
 	}
 	if result.OperationID == "" {
 		t.Fatalf("timed-out write must keep its operation ID: %+v", result)
 	}
 	projected := provider.ProjectModelOutput("send_keys", result.OK, result.Text, false, false)
-	if !strings.Contains(projected, "sending keys timed out") {
-		t.Fatalf("model projection = %q, want the translated timeout", projected)
+	if !strings.Contains(projected, "Sending keys timed out") {
+		t.Fatalf("model projection = %q, want the timeout", projected)
 	}
 }
 
@@ -104,7 +104,7 @@ func TestSendKeysStalledWriteReturnsOnCancel(t *testing.T) {
 	if result.OK {
 		t.Fatalf("result = %+v, want a failure", result)
 	}
-	if strings.Contains(result.Text, "发送按键超时") {
+	if strings.Contains(result.Text, "Sending keys timed out") {
 		t.Fatalf("a cancelled run must not be reported as a terminal timeout: %q", result.Text)
 	}
 }
@@ -250,7 +250,7 @@ func TestRunWatchedAbandonsBlockedTool(t *testing.T) {
 		}
 		return output
 	})
-	if output.OK || !strings.Contains(output.Text, "仍未返回") {
+	if output.OK || !strings.Contains(output.Text, "did not return within") {
 		t.Fatalf("output = %+v, want the watchdog failure", output)
 	}
 	projected := provider.ProjectModelOutput("wait_for", output.OK, output.Text, false, false)

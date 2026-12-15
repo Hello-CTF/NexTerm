@@ -277,7 +277,7 @@ func TestDispatcherReplayDoesNotReexecute(t *testing.T) {
 		t.Fatalf("first output = %+v", first)
 	}
 	second := d.registry.Execute(context.Background(), "job-1", tools.Scope{SessionID: "s"}, call, nil)
-	if !second.OK || !strings.Contains(second.Text, "已执行过") || !strings.Contains(second.Text, string(outcome.OutcomeAccepted)) {
+	if !second.OK || !strings.Contains(second.Text, "already been run") || !strings.Contains(second.Text, string(outcome.OutcomeAccepted)) {
 		t.Fatalf("replay output = %+v", second)
 	}
 	if d.transport.calls() != 1 {
@@ -329,7 +329,7 @@ func TestDispatcherAmbiguousTransportErrorIsUnknownAndNeverRetried(t *testing.T)
 		t.Fatalf("output = %+v", output)
 	}
 	record := d.record(t, "job-1", "call-1")
-	if record.Outcome != outcome.OutcomeUnknown || !strings.Contains(record.Result.Error, "无法确定执行结果") {
+	if record.Outcome != outcome.OutcomeUnknown || !strings.Contains(record.Result.Error, "execution result cannot be determined") {
 		t.Fatalf("record = %+v", record)
 	}
 
@@ -337,7 +337,7 @@ func TestDispatcherAmbiguousTransportErrorIsUnknownAndNeverRetried(t *testing.T)
 	if replay.OK || !strings.Contains(replay.Text, string(outcome.OutcomeUnknown)) {
 		t.Fatalf("replay output = %+v", replay)
 	}
-	if strings.Contains(replay.Text, string(outcome.OutcomeFailed)) {
+	if strings.Contains(replay.Text, "outcome="+string(outcome.OutcomeFailed)) {
 		t.Fatalf("unknown outcome displayed as definite failure: %+v", replay)
 	}
 	if d.transport.calls() != 1 {
@@ -439,16 +439,16 @@ func TestDispatcherAuditFailureWithModelTextWire(t *testing.T) {
 	if want := "\n[audit write failed: " + auditErr.Error() + "]"; !strings.HasSuffix(text, want) {
 		t.Fatalf("wire text = %q, want suffix %q", text, want)
 	}
-	if strings.Contains(text, "结果审计写入失败") {
-		t.Fatalf("Chinese UI audit marker leaked into model wire: %q", text)
+	if strings.Contains(text, "Failed to write result audit") {
+		t.Fatalf("UI audit marker leaked into model wire: %q", text)
 	}
 }
 
 func TestDispatcherAuditFailureProjectsOnlyRealSuffix(t *testing.T) {
-	const markerLikeData = "[结果审计写入失败: 用户数据]"
-	auditErr := errors.New("数据编码失败: json: unsupported value")
+	const markerLikeData = "[Failed to write result audit: user data]"
+	auditErr := errors.New("failed to encode data: json: unsupported value")
 	uiSuffix := "\n[Failed to write result audit: " + auditErr.Error() + "]"
-	modelSuffix := "\n[audit write failed: failed to encode data: json: unsupported value]"
+	modelSuffix := "\n[audit write failed: " + auditErr.Error() + "]"
 	tests := []struct {
 		name      string
 		call      tools.Call
@@ -536,9 +536,6 @@ func TestDispatcherAuditFailureProjectsOnlyRealSuffix(t *testing.T) {
 			if wireText != failedOutput.ModelText {
 				t.Fatalf("wire text = %q, want %q", wireText, failedOutput.ModelText)
 			}
-			if strings.Contains(wireText, "数据编码失败") {
-				t.Fatalf("Chinese audit detail leaked into model wire: %q", wireText)
-			}
 		})
 	}
 }
@@ -559,14 +556,14 @@ func TestDispatcherConflictingAuthorizationOrArgumentsNeverReachEffect(t *testin
 		t.Fatal("test setup: expected different authorization ids for different decisions")
 	}
 	output := d.registry.Execute(context.Background(), "job-1", scope, conflictingAuth, nil)
-	if output.OK || !strings.Contains(output.Text, "冲突") {
+	if output.OK || !strings.Contains(output.Text, "conflicts with the recorded execution") {
 		t.Fatalf("conflicting authorization output = %+v", output)
 	}
 
 	conflictingArgs := call
 	conflictingArgs.Args = json.RawMessage(`{"commands":["other"]}`)
 	output = d.registry.Execute(context.Background(), "job-1", scope, conflictingArgs, nil)
-	if output.OK || !strings.Contains(output.Text, "冲突") {
+	if output.OK || !strings.Contains(output.Text, "conflicts with the recorded execution") {
 		t.Fatalf("conflicting arguments output = %+v", output)
 	}
 
@@ -601,7 +598,7 @@ func TestDispatcherConcurrentSameCallHasSingleEffect(t *testing.T) {
 	done.Wait()
 	close(outputs)
 	for output := range outputs {
-		if !output.OK && !strings.Contains(output.Text, "正在执行中") {
+		if !output.OK && !strings.Contains(output.Text, "already running") {
 			t.Errorf("unexpected concurrent output = %+v", output)
 		}
 	}

@@ -129,7 +129,7 @@ function keyDown(target: EventTarget, key: string, init: KeyboardEventInit = {})
 
 function overflowButton(): HTMLButtonElement {
   const button = mounted?.container.querySelector<HTMLButtonElement>(
-    'button[aria-label="更多终端操作"]',
+    'button[aria-label="More terminal actions"]',
   );
   if (!button) throw new Error("toolbar overflow button not found");
   return button;
@@ -257,7 +257,7 @@ describe("terminal toolbar overflow", () => {
       /utf-8|gbk|gb18030|big5|latin1/.test(b.textContent ?? ""),
     );
     expect(encodingBadge).toBeUndefined();
-    const search = toolbar.querySelector<HTMLButtonElement>('button[title^="搜索终端内容"]');
+    const search = toolbar.querySelector<HTMLButtonElement>('button[title^="Search terminal content"]');
     expect(search?.className).toContain("@max-[560px]:hidden");
     const blocks = [...toolbar.querySelectorAll<HTMLButtonElement>("button")].find((b) =>
       b.textContent?.includes("Command list"),
@@ -273,7 +273,7 @@ describe("terminal toolbar overflow", () => {
     clickMenuItem("Search terminal content");
     await flush();
     const input = mounted!.container.querySelector<HTMLInputElement>(
-      'input[placeholder="搜索终端内容…"]',
+      'input[placeholder="Search terminal content…"]',
     );
     expect(input).not.toBeNull();
     await waitFor(() => expect(document.activeElement).toBe(input));
@@ -339,9 +339,9 @@ describe("terminal toolbar overflow", () => {
     const toolbar = mounted!.container.querySelector(".nx-toolbar");
     if (!toolbar) throw new Error("toolbar not found");
     const collapsible = [
-      toolbar.querySelector('button[title^="搜索终端内容"]'),
-      toolbar.querySelector('button[title="上一条命令"]'),
-      toolbar.querySelector('button[title="下一条命令"]'),
+      toolbar.querySelector('button[title^="Search terminal content"]'),
+      toolbar.querySelector('button[title="Previous command"]'),
+      toolbar.querySelector('button[title="Next command"]'),
       [...toolbar.querySelectorAll("button")].find((b) => b.textContent?.includes("Command list")),
       toolbar.querySelector(".nx-divider-v"),
     ];
@@ -413,10 +413,10 @@ describe("terminal toolbar overflow", () => {
   it("folds the buttons into the menu at any width once the toolbar is collapsed", async () => {
     const toolbar = mounted!.container.querySelector(".nx-term-toolbar")!;
     for (const el of [
-      toolbar.querySelector('button[title^="搜索终端内容"]'),
-      toolbar.querySelector('button[title="上一条命令"]'),
+      toolbar.querySelector('button[title^="Search terminal content"]'),
+      toolbar.querySelector('button[title="Previous command"]'),
       [...toolbar.querySelectorAll("button")].find((b) => b.textContent?.includes("Command list")),
-      toolbar.querySelector('button[title^="会话侧栏"]'),
+      toolbar.querySelector('button[title^="Session sidebar"]'),
     ]) {
       expect(el?.classList.contains("nx-term-collapsible")).toBe(true);
     }

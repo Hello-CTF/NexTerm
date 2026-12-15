@@ -483,7 +483,7 @@ func TestSpawnToolDispatchIterationLimitReturnsPartialResult(t *testing.T) {
 	if spawned.OK {
 		t.Fatalf("iteration limit reported as success: %+v", spawned)
 	}
-	for _, want := range []string{"2 步", "found server on pass 2", "list_assets"} {
+	for _, want := range []string{"2 steps", "found server on pass 2", "list_assets"} {
 		if !strings.Contains(spawned.Text, want) {
 			t.Fatalf("spawn result missing %q: %s", want, spawned.Text)
 		}

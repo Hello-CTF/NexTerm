@@ -84,7 +84,7 @@ describe("ForwardPanel phone form and rows", () => {
     mountForward();
     await flushUntil(() => (mounted!.container.textContent ?? "").includes("db.internal:3306"));
     clickButton(mounted!.container, "+ New forward");
-    const grid = mounted!.container.querySelector("input[aria-label='目标主机']")!.closest(".grid");
+    const grid = mounted!.container.querySelector("input[aria-label='Target host']")!.closest(".grid");
     expect(grid).not.toBeNull();
     expect(grid!.className).toContain("grid-cols-2");
     const submit = Array.from(mounted!.container.querySelectorAll("button")).find((b) => b.textContent?.trim() === "Create");
@@ -97,7 +97,7 @@ describe("ForwardPanel phone form and rows", () => {
     mountForward();
     await flushUntil(() => (mounted!.container.textContent ?? "").includes("db.internal:3306"));
     clickButton(mounted!.container, "+ New forward");
-    const form = mounted!.container.querySelector("input[aria-label='目标主机']")!.closest(".overflow-auto")!;
+    const form = mounted!.container.querySelector("input[aria-label='Target host']")!.closest(".overflow-auto")!;
     // The app root already ends above the soft keyboard; adding its height again would push the form out of view.
     expect(form.className).not.toContain("var(--nx-kb-inset");
     expect(form.className).toContain("var(--nx-safe-bottom");
@@ -106,7 +106,7 @@ describe("ForwardPanel phone form and rows", () => {
   it("expands a truncated row on tap so the full target is readable", async () => {
     mountForward();
     await flushUntil(() => (mounted!.container.textContent ?? "").includes("db.internal:3306"));
-    const info = mounted!.container.querySelector("[aria-label$='详情']") as HTMLElement;
+    const info = mounted!.container.querySelector("[aria-label$=' details']") as HTMLElement;
     expect(info.getAttribute("aria-expanded")).toBe("false");
     expect(info.querySelector(".truncate")).not.toBeNull();
     click(info);

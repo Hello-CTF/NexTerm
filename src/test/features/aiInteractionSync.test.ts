@@ -33,7 +33,7 @@ function withQuestion(): ConversationState {
   return apply(state, {
     type: "questionRequired",
     id: "call-q",
-    question: { question: "继续吗？", options: ["Continue"] },
+    question: { question: "Continue?", options: ["Continue"] },
     confirmationNonce: "nonce-q",
   });
 }
@@ -48,7 +48,7 @@ describe("interaction resolution from the run stream", () => {
     const result = applyAiEvent(withConfirm(), 1, { type: "interactionResolved", callId: "call-1", decision: "allow_session", seq: 3 });
     expect(result.accepted).toBe(true);
     expect(pendingInteraction(result.state, 1, "confirm")).toBeNull();
-    expect(resolutionOf(result.state, "confirm")).toBe("本会话已允许此类");
+    expect(resolutionOf(result.state, "confirm")).toBe("This type is allowed for this conversation");
   });
 
   it("resolves an answered question and an expired confirmation with their outcome", () => {

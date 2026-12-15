@@ -287,20 +287,20 @@ describe("BackgroundSessions skeleton", () => {
       () => mounted!.container.querySelectorAll('tbody tr[aria-hidden="true"]').length > 0,
     );
     expect(mounted!.container.querySelectorAll('tbody tr[aria-hidden="true"]').length).toBeGreaterThan(0);
-    expect(mounted!.container.textContent).not.toContain("没有在后台运行的终端");
+    expect(mounted!.container.textContent).not.toContain("No terminals are running in the background");
 
     d.resolve(LIVE_TABS.map((t) => ({ ...t })));
     // The host name lives in the toolbar; the row itself is the terminal.
     await flushUntil(() => mounted!.container.querySelector('tbody tr[data-background-row="t1"]') !== null);
     expect(mounted!.container.querySelector('tbody tr[aria-hidden="true"]')).toBeNull();
-    expect(mounted!.container.textContent).not.toContain("没有在后台运行的终端");
+    expect(mounted!.container.textContent).not.toContain("No terminals are running in the background");
   });
 
   it("shows the empty state instead of skeleton rows after a genuinely empty result arrives", async () => {
     mocks.listLive.mockResolvedValue([]);
     mounted = mount(createElement(BackgroundSessions, { visible: true, sessionId: "s1" }));
     await flushUntil(
-      () => mounted!.container.textContent?.includes("没有在后台运行的终端") ?? false,
+      () => mounted!.container.textContent?.includes("No terminals are running in the background") ?? false,
     );
     expect(mounted!.container.querySelector('tbody tr[aria-hidden="true"]')).toBeNull();
   });

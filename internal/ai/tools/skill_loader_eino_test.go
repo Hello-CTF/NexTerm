@@ -166,7 +166,7 @@ func TestLoadSkillEinoToolHonorsOverrideDisabledAndOwners(t *testing.T) {
 		t.Fatal(err)
 	}
 	contentA = invokeLoadSkill(t, execution, ctxA, `{"name":"ops-check"}`)
-	if !strings.Contains(contentA, `"ok":false`) || !strings.Contains(contentA, "禁用") {
+	if !strings.Contains(contentA, `"ok":false`) || !strings.Contains(contentA, "disabled") {
 		t.Fatalf("disabled load_skill result = %s", contentA)
 	}
 	if contentB = invokeLoadSkill(t, execution, ctxB, `{"name":"ops-check"}`); !strings.Contains(contentB, `"ok":true`) {

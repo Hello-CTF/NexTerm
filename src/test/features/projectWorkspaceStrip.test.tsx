@@ -279,7 +279,7 @@ describe("ProjectWorkspaceStrip close menu", () => {
     openMenu("ws-current");
 
     const labels = [...document.querySelectorAll('[role="menuitem"]')].map((node) => node.textContent?.trim());
-    expect(labels).toEqual(expect.arrayContaining([expect.stringMatching(/^重新连接/), "Close workspace", "Close all workspaces to the left", "Close all workspaces to the right"]));
+    expect(labels).toEqual(expect.arrayContaining([expect.stringMatching(/^Reconnect/), "Close workspace", "Close all workspaces to the left", "Close all workspaces to the right"]));
   });
 
   describe("with the real close path", () => {
@@ -308,7 +308,7 @@ describe("ProjectWorkspaceStrip close menu", () => {
       await flushUntil(() => useUi.getState().workspaces.length === 1);
 
       expect(dialogMocks.ask).toHaveBeenCalledTimes(1);
-      expect(String(dialogMocks.ask.mock.calls[0][0])).toContain("The session ends after disconnecting");
+      expect(String(dialogMocks.ask.mock.calls[0][0])).toContain("the sessions end when disconnected");
       expect(useUi.getState().workspaces.map((item) => item.id)).toEqual(["ws-current"]);
     });
 

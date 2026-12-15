@@ -34,13 +34,13 @@ describe("tab persistence mark", () => {
   it("leaves durable, unknown and non-terminal tabs unmarked", () => {
     expect(mark(terminal({ durable: true }))).toBeNull();
     expect(mark(terminal())).toBeNull();
-    expect(mark(terminal({ regularReason: "持久终端组件不可用：创建持久终端失败，已改用临时终端" }))).toBeNull();
+    expect(mark(terminal({ regularReason: "Persistent terminal component unavailable: failed to create a persistent terminal, using a temporary terminal instead" }))).toBeNull();
     expect(mark({ id: "f1", kind: "files", title: "Files", closable: true, durable: false })).toBeNull();
   });
 
   it("keeps the full regular reason in the tab tooltip", () => {
-    expect(tabTooltip(terminal({ regularReason: "持久终端组件不可用：创建持久终端失败，已改用临时终端" }), false)).toBe(
-      "终端 1（临时终端：持久终端组件不可用：创建持久终端失败，已改用临时终端）",
+    expect(tabTooltip(terminal({ regularReason: "Persistent terminal component unavailable: failed to create a persistent terminal, using a temporary terminal instead" }), false)).toBe(
+      "终端 1（Temporary terminal: Persistent terminal component unavailable: failed to create a persistent terminal, using a temporary terminal instead）",
     );
     expect(tabTooltip(terminal({ durable: true }), false)).toContain("Persistent terminal");
     expect(tabTooltip(terminal({ durable: false }), false)).toContain("Temporary terminal");
@@ -50,10 +50,10 @@ describe("tab persistence mark", () => {
   it("prefers the pane's live note and names a dismissed failure", () => {
     const tab = terminal({ regularReason: "Preparing persistent terminal component" });
     expect(tabTooltip(tab, false, { note: "Temporary terminal: the persistent terminal is ready; new terminals will be persistent terminals" })).toBe(
-      "终端 1（临时终端：持久终端已就绪，新建的终端将是持久终端）",
+      "终端 1（Temporary terminal: the persistent terminal is ready; new terminals will be persistent terminals）",
     );
-    const failed = tabTooltip(tab, false, { note: "临时终端：持久终端组件不可用：x", failureMark: "本标签页是临时终端（持久终端组件不可用：x），断开后进程会结束。" });
-    expect(failed).toContain("本标签页是临时终端（持久终端组件不可用：x）");
+    const failed = tabTooltip(tab, false, { note: "Temporary terminal: Persistent terminal component unavailable: x", failureMark: "This tab is a temporary terminal (Persistent terminal component unavailable: x). Its processes end when it disconnects." });
+    expect(failed).toContain("This tab is a temporary terminal (Persistent terminal component unavailable: x)");
     expect(failed).not.toContain("Preparing persistent terminal component");
   });
 });

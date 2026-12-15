@@ -268,20 +268,20 @@ function mountTree() {
 
 function tree(): HTMLElement {
   const el = document.querySelector<HTMLElement>('[role="tree"]');
-  if (!el) throw new Error("资产树未渲染");
+  if (!el) throw new Error("Asset tree not rendered");
   return el;
 }
 
 function deviceRow(name: string): HTMLElement {
   const row = [...tree().querySelectorAll<HTMLElement>('[role="treeitem"]')].find((r) => r.textContent?.includes(name));
-  if (!row) throw new Error(`设备行未找到: ${name}`);
+  if (!row) throw new Error(`Device row not found: ${name}`);
   return row;
 }
 
 // A device inside a group is nested in the group's own treeitem, so the menu targets the innermost matching row.
 function leafRow(name: string): HTMLElement {
   const row = [...tree().querySelectorAll<HTMLElement>('[role="treeitem"]')].reverse().find((r) => r.textContent?.includes(name));
-  if (!row) throw new Error(`设备行未找到: ${name}`);
+  if (!row) throw new Error(`Device row not found: ${name}`);
   return row;
 }
 
@@ -295,7 +295,7 @@ function clickDeviceMenuItem(label: string): void {
   const item = [...document.querySelectorAll<HTMLButtonElement>(".nx-menu-item")].find((button) =>
     button.textContent?.includes(label),
   );
-  if (!item) throw new Error(`设备菜单项未找到: ${label}`);
+  if (!item) throw new Error(`Device menu item not found: ${label}`);
   click(item);
 }
 
@@ -381,7 +381,7 @@ describe("Asset tree device rows - placement and login gating", () => {
     await flush();
 
     expect(tree().textContent ?? "").not.toContain("web-01");
-    expect(document.querySelector('[role="group"][aria-label="设备"]')).toBeNull();
+    expect(document.querySelector('[role="group"][aria-label="Device"]')).toBeNull();
     expect(calls.filter((c) => c.url.startsWith("/fleet") || c.url.startsWith("/device"))).toHaveLength(0);
     expect(mocks.deviceStatusHandlers).toHaveLength(0);
     expect(mocks.resyncHandlers).toHaveLength(0);
@@ -396,9 +396,9 @@ describe("Asset tree device rows - rows only", () => {
     await flushUntil(() => document.body.textContent?.includes("web-01") ?? false);
 
     expect(deviceRow("web-01").getAttribute("role")).toBe("treeitem");
-    expect(document.querySelector('[role="group"][aria-label="设备"]')).toBeNull();
-    expect(document.querySelector('button[aria-label="刷新设备列表"]')).toBeNull();
-    for (const hint of ["设备列表加载中", "设备列表加载失败", "暂无已接入的设备", "设备都不在线"]) {
+    expect(document.querySelector('[role="group"][aria-label="Device"]')).toBeNull();
+    expect(document.querySelector('button[aria-label="Refresh device list"]')).toBeNull();
+    for (const hint of ["Loading device list", "Failed to load device list", "No enrolled devices yet", "No devices are online"]) {
       expect(tree().textContent ?? "").not.toContain(hint);
     }
   });
@@ -418,8 +418,8 @@ describe("Asset tree device rows - rows only", () => {
     await flushUntil(() => mocks.fetch.mock.calls.some((c) => String(c[0]) === "/fleet/devices"));
     await flush();
 
-    expect(tree().textContent ?? "").not.toContain("设备列表加载中");
-    expect(document.querySelector('[role="group"][aria-label="设备"]')).toBeNull();
+    expect(tree().textContent ?? "").not.toContain("Loading device list");
+    expect(document.querySelector('[role="group"][aria-label="Device"]')).toBeNull();
   });
 
   it("renders no error row or retry button when device loading fails", async () => {
@@ -437,9 +437,9 @@ describe("Asset tree device rows - rows only", () => {
     await flushUntil(() => mocks.fetch.mock.calls.some((c) => String(c[0]) === "/fleet/devices"));
     await flush();
 
-    expect(tree().textContent ?? "").not.toContain("设备列表加载失败");
+    expect(tree().textContent ?? "").not.toContain("Failed to load device list");
     expect(tree().textContent ?? "").not.toContain("Retry");
-    expect(document.querySelector('[role="group"][aria-label="设备"]')).toBeNull();
+    expect(document.querySelector('[role="group"][aria-label="Device"]')).toBeNull();
   });
 
   it("renders no empty-state hint when no devices are enrolled", async () => {
@@ -450,8 +450,8 @@ describe("Asset tree device rows - rows only", () => {
     await flushUntil(() => calls.some((c) => c.url === "/fleet/devices" && c.method === "GET"));
     await flush();
 
-    expect(tree().textContent ?? "").not.toContain("暂无已接入的设备");
-    expect(document.querySelector('[role="group"][aria-label="设备"]')).toBeNull();
+    expect(tree().textContent ?? "").not.toContain("No enrolled devices yet");
+    expect(document.querySelector('[role="group"][aria-label="Device"]')).toBeNull();
   });
 
   it("keeps an all-offline device visible and disabled without an empty-state hint", async () => {
@@ -465,8 +465,8 @@ describe("Asset tree device rows - rows only", () => {
     expect(tree().textContent ?? "").toContain("db-02");
     expect(deviceRow("db-02").getAttribute("aria-disabled")).toBe("true");
     expect(deviceRow("db-02").textContent).toContain("Offline");
-    expect(tree().textContent ?? "").not.toContain("设备都不在线");
-    expect(document.querySelector('[role="group"][aria-label="设备"]')).toBeNull();
+    expect(tree().textContent ?? "").not.toContain("No devices are online");
+    expect(document.querySelector('[role="group"][aria-label="Device"]')).toBeNull();
   });
 });
 
@@ -480,7 +480,7 @@ describe("Asset tree device rows - row behavior", () => {
     const row = deviceRow("web-01");
     expect(row.getAttribute("role")).toBe("treeitem");
     const actions = [...row.querySelectorAll<HTMLButtonElement>(".nx-row-actions button")];
-    expect(actions.map((button) => button.getAttribute("aria-label"))).toEqual(["打开工作区 web-01"]);
+    expect(actions.map((button) => button.getAttribute("aria-label"))).toEqual(["Open workspace web-01"]);
     expect(row.querySelector(".nx-row-more")).toBeNull();
 
     click(actions[0]);
@@ -563,7 +563,7 @@ describe("Asset tree device rows - row behavior", () => {
     expect(deviceRow("web-01").querySelectorAll(".nx-row-actions button")).toHaveLength(1);
     openDeviceMenu("web-01");
     await flushUntil(() => document.querySelector(".nx-menu-item") !== null);
-    expect(document.body.textContent).toContain("Details");
+    expect(document.body.textContent).toContain("Host details");
     const revokeItem = [...document.querySelectorAll<HTMLButtonElement>(".nx-menu-item")].find((b) =>
       b.textContent?.includes("Revoke enrollment"),
     );
@@ -677,7 +677,7 @@ describe("Asset tree device rows - automatic convergence", () => {
     await flushUntil(() => document.body.textContent?.includes("web-01") ?? false);
 
     const handler = mocks.deviceStatusHandlers.at(-1);
-    if (!handler) throw new Error("device://status 未订阅");
+    if (!handler) throw new Error("device://status not subscribed");
     const fetchesBefore = calls.length;
 
     act(() => handler({ deviceId: "d-x", online: false }));
@@ -709,7 +709,7 @@ describe("Asset tree device rows - automatic convergence", () => {
     await flushUntil(() => document.body.textContent?.includes("web-01") ?? false);
 
     const resync = mocks.resyncHandlers.at(-1);
-    if (!resync) throw new Error("onEventsResync 未订阅");
+    if (!resync) throw new Error("onEventsResync not subscribed");
     const deviceFetches = () => calls.filter((c) => c.url === "/fleet/devices" && c.method === "GET").length;
     const before = deviceFetches();
 
@@ -738,8 +738,8 @@ describe("Asset tree device rows - two-step revoke confirmation", () => {
     expect(mocks.ask).toHaveBeenCalledTimes(2);
     expect(String(mocks.ask.mock.calls[0]?.[1]?.kind)).toBe("warning");
     expect(String(mocks.ask.mock.calls[1]?.[1]?.kind)).toBe("warning");
-    expect(String(mocks.ask.mock.calls[1]?.[0])).toContain("撤销后无法恢复");
-    expect(String(mocks.ask.mock.calls[1]?.[0])).toContain("撤销后无法恢复");
+    expect(String(mocks.ask.mock.calls[1]?.[0])).toContain("This cannot be undone");
+    expect(String(mocks.ask.mock.calls[1]?.[0])).toContain("This cannot be undone");
     expect(tree().textContent).not.toContain("web-01");
     expect(tree().textContent).toContain("nas-01");
   });
@@ -787,7 +787,7 @@ describe("DevicesView and AssetTree cache synchronization", () => {
     mounted = mountWithClient(
       createElement("div", null, createElement(AssetTree), createElement(DevicesView)),
     );
-    await flushUntil(() => document.body.textContent?.includes("共 0 台") ?? false);
+    await flushUntil(() => document.body.textContent?.includes("0 in total") ?? false);
     await flushUntil(() => document.body.textContent?.includes("web-asset") ?? false);
     await flushUntil(() => deviceFetches() >= 2);
     await flush();
@@ -801,7 +801,7 @@ describe("DevicesView and AssetTree cache synchronization", () => {
     if (!refresh) throw new Error("Refresh button not found");
     click(refresh);
 
-    await flushUntil(() => management.textContent?.includes("共 1 台") ?? false);
+    await flushUntil(() => management.textContent?.includes("1 in total") ?? false);
     await flushUntil(() => tree().textContent?.includes("web-01") ?? false);
     expect(management.textContent).toContain("web-01");
     expect(deviceFetches()).toBe(before + 1);
@@ -822,8 +822,8 @@ describe("DevicesView MetricsPanel reuse regression", () => {
 
     expect(card?.querySelector("polyline")).not.toBeNull();
     expect(card?.textContent).toContain("12.5%");
-    expect(card?.textContent).not.toContain("趋势窗口");
-    expect(card?.textContent).not.toContain("采样点");
+    expect(card?.textContent).not.toContain("Trend window");
+    expect(card?.textContent).not.toContain("samples");
   });
 });
 

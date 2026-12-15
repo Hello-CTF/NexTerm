@@ -146,7 +146,7 @@ describe("inbox entries", () => {
     expect(entries.map((entry) => entry.tabId)).toEqual(["T9", "T2", "T1"]);
     const [unopened, deploy, build] = entries;
     expect(deploy).toMatchObject({ uiTabId: "migrate", title: "migrate", place: "db-01", detail: "Deploy：approve?" });
-    expect(build).toMatchObject({ uiTabId: "build", detail: "命令已结束，退出码 2" });
+    expect(build).toMatchObject({ uiTabId: "build", detail: "Command finished, exit code 2" });
     expect(build.badge.kind).toBe("just_finished");
     // A session no workspace here shows stays visible, but cannot be opened from this client.
     expect(unopened.uiTabId).toBeUndefined();
@@ -161,7 +161,7 @@ describe("system notifications", () => {
     await grace();
     // The title is the workspace the user named; the program's text only reaches the body.
     expect(notifier.shown).toEqual([
-      { id: "attention:T2", title: "db-01 · 需要处理", body: "来自 db-01：migration waits", tabId: "T2" },
+      { id: "attention:T2", title: "db-01 · Needs attention", body: "From db-01: migration waits", tabId: "T2" },
     ]);
     expect(toasts).toEqual([]);
 
@@ -214,7 +214,7 @@ describe("system notifications", () => {
     expect(notifier.shown).toEqual([]);
     live(attention({ tabId: "T2", state: "just_finished", reason: "command_end", exitCode: 0, notable: true, since: "2026-10-27T11:00:00Z" }));
     await grace();
-    expect(notifier.shown.map((n) => n.title)).toEqual(["db-01 · 命令已结束"]);
+    expect(notifier.shown.map((n) => n.title)).toEqual(["db-01 · Command finished"]);
 
     setNotificationPrefs({ needsMe: false });
     live(attention({ tabId: "T2", since: "2026-10-27T12:00:00Z" }));
@@ -228,7 +228,7 @@ describe("system notifications", () => {
     live(attention({ tabId: "T2", reason: "notify", body: "migration waits" }));
     await grace();
     expect(notifier.shown).toEqual([]);
-    expect(toasts).toEqual(["db-01 · 需要处理：migration waits"]);
+    expect(toasts).toEqual(["db-01 · Needs attention: migration waits"]);
     toastActions[0]();
     expect(useUi.getState().activeWorkspaceId).toBe("ws2");
 
@@ -246,12 +246,12 @@ describe("system notifications", () => {
     notifier.show = () => Promise.reject(new Error("permission refused"));
     live(attention({ tabId: "T2", reason: "notify", body: "migration waits" }));
     await grace();
-    expect(toasts).toEqual(["db-01 · 需要处理：migration waits"]);
+    expect(toasts).toEqual(["db-01 · Needs attention: migration waits"]);
 
     notifier.status = () => Promise.resolve({ available: true, permission: "denied" });
     live(attention({ tabId: "T2", since: "2026-10-27T11:00:00Z", body: "second" }));
     await grace();
-    expect(toasts).toEqual(["db-01 · 需要处理：migration waits", "db-01 · 需要处理：second"]);
+    expect(toasts).toEqual(["db-01 · Needs attention: migration waits", "db-01 · Needs attention: second"]);
   });
 
   it("notifies at the grace period when this device typed last", async () => {
@@ -403,7 +403,7 @@ describe("inbox button", () => {
     ]);
     view = mountWithClient(createElement(InboxButton));
     const bell = view.container.querySelector('button[aria-haspopup="dialog"]') as HTMLButtonElement;
-    expect(bell.getAttribute("aria-label")).toContain("2 个会话");
+    expect(bell.getAttribute("aria-label")).toContain("2 sessions");
 
     click(bell);
     // Focus moves into the list and comes back to the bell on Escape.
@@ -419,7 +419,7 @@ describe("inbox button", () => {
     expect(rows.map((row) => row.getAttribute("data-inbox-tab"))).toEqual(["T2", "T1"]);
     expect(rows[0].querySelector('[data-attention="needs_me"]')).not.toBeNull();
 
-    click(rows[1].querySelector('button[aria-label^="标记"]') as Element);
+    click(rows[1].querySelector('button[aria-label^="Mark "]') as Element);
     await flush();
     expect(mocks.attentionSeen).toHaveBeenCalledWith("T1", "2026-10-27T10:00:00Z");
 
@@ -428,15 +428,15 @@ describe("inbox button", () => {
     expect(view.container.querySelector('[role="dialog"]')).toBeNull();
 
     act(() => applyAwareness([attention({ tabId: "T2", seen: true }), attention({ tabId: "T1", state: "idle", reason: "input" })]));
-    expect(bell.getAttribute("aria-label")).toContain("None yet");
+    expect(bell.getAttribute("aria-label")).toContain("no sessions need attention");
 
     // An older helper cannot share the mark: the entry clears on this device only.
     act(() => applyAwareness([attention({ tabId: "T2", since: "2026-10-27T11:00:00Z" })]));
     mocks.attentionSeen.mockRejectedValueOnce({ code: "unsupported", message: "old helper", detail: { reason: "seen_unsupported" } });
     click(view.container.querySelector('button[aria-haspopup="dialog"]') as Element);
-    click(view.container.querySelector('[data-inbox-tab="T2"] button[aria-label^="标记"]') as Element);
+    click(view.container.querySelector('[data-inbox-tab="T2"] button[aria-label^="Mark "]') as Element);
     await flush();
-    expect(bell.getAttribute("aria-label")).toContain("None yet");
+    expect(bell.getAttribute("aria-label")).toContain("no sessions need attention");
   });
 
   it("explains disabled rows inline, starts focus on the first row, and closes when focus leaves", () => {

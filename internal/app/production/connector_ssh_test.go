@@ -321,13 +321,13 @@ func TestProductionSSHJumpAssetCycleAndValidation(t *testing.T) {
 	requireStoreTestResponse(t, winrmResponse, &winrmAsset)
 	wrongKindID := createConnectorTestAsset(t, production, "wrong-kind-hop", "127.0.0.1", target.port(), "password", credID,
 		`{"jumpAssetId":"`+winrmAsset.ID+`"}`)
-	requireConnectorConnectError(t, production, wrongKindID, "必须是 SSH 资产")
+	requireConnectorConnectError(t, production, wrongKindID, "must be an SSH asset")
 
 	deletedID := createConnectorTestAsset(t, production, "deleted-hop", "127.0.0.1", target.port(), "password", credID, "")
 	requireProductionNullHostKey(t, dispatchHostKeyTest(t, production, "asset_delete", `{"id":"`+deletedID+`"}`))
 	goneID := createConnectorTestAsset(t, production, "gone-hop", "127.0.0.1", target.port(), "password", credID,
 		`{"jumpAssetId":"`+deletedID+`"}`)
-	requireConnectorConnectError(t, production, goneID, "已删除")
+	requireConnectorConnectError(t, production, goneID, "has been deleted")
 }
 
 func (r *ipcEventRecorder) connectProgress() []ipc.ConnectProgressEvent {

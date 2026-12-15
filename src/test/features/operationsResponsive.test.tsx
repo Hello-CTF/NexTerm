@@ -158,7 +158,7 @@ describe("IME guards for Enter submission", () => {
     await settle();
     await flushUntil(() => mounted!.container.textContent?.includes("k1") ?? false);
     const callsAfterLoad = mocks.redisScan.mock.calls.length;
-    const input = mounted.container.querySelector<HTMLInputElement>('[aria-label="键匹配模式"]');
+    const input = mounted.container.querySelector<HTMLInputElement>('[aria-label="Key match pattern"]');
     if (!input) throw new Error("pattern input not found");
     keyDown(input, "Enter", { isComposing: true });
     keyDown(input, "Enter", { keyCode: 229 } as KeyboardEventInit);
@@ -166,7 +166,7 @@ describe("IME guards for Enter submission", () => {
     keyDown(input, "Enter");
     await settle();
     await flushUntil(() =>
-      mocks.redisScan.mock.calls.length === callsAfterLoad + 1 && !mounted!.container.textContent?.includes("键列表加载中…"),
+      mocks.redisScan.mock.calls.length === callsAfterLoad + 1 && !mounted!.container.textContent?.includes("Loading key list…"),
     );
   });
 
@@ -180,10 +180,10 @@ describe("IME guards for Enter submission", () => {
     if (!bar) throw new Error("console collapse bar not found");
     click(bar);
     await flushUntil(
-      () => mounted!.container.querySelector('input[aria-label="Redis 命令"]') !== null,
+      () => mounted!.container.querySelector('input[aria-label="Redis command"]') !== null,
     );
     const cmdInput = mounted.container.querySelector<HTMLInputElement>(
-      'input[aria-label="Redis 命令"]',
+      'input[aria-label="Redis command"]',
     );
     if (!cmdInput) throw new Error("redis command input not found");
     keyDown(cmdInput, "Enter", { isComposing: true });
@@ -200,7 +200,7 @@ describe("IME guards for Enter submission", () => {
     await flushUntil(() => mounted!.container.textContent?.includes("mydb") ?? false);
     const host = mounted.container.querySelector<HTMLElement>(".bg-term");
     if (!host) throw new Error("editor host not found");
-    const runButton = mounted.container.querySelector<HTMLButtonElement>('button[title^="运行光标所在的语句"]')!;
+    const runButton = mounted.container.querySelector<HTMLButtonElement>('button[title^="Run the statement under the cursor"]')!;
     const view = EditorView.findFromDOM(mounted.container.querySelector<HTMLElement>(".cm-editor")!)!;
     act(() => {
       view.dispatch({ changes: { from: 0, insert: "SELECT 1;" } });
@@ -218,7 +218,7 @@ describe("IME guards for Enter submission", () => {
     mounted = mount(withQueryClient(createElement(DockerPanel, { sessionId: "s" })));
     await settle();
     await flushUntil(() => mounted!.container.textContent?.includes("web") ?? false);
-    const input = mounted.container.querySelector<HTMLInputElement>('[aria-label="拉取镜像名称"]');
+    const input = mounted.container.querySelector<HTMLInputElement>('[aria-label="Image name to pull"]');
     if (!input) throw new Error("pull input not found");
     setInputValue(input, "nginx:alpine");
     keyDown(input, "Enter", { isComposing: true });
@@ -226,7 +226,7 @@ describe("IME guards for Enter submission", () => {
     keyDown(input, "Enter");
     await settle();
     expect(mocks.imagePull).toHaveBeenCalledTimes(1);
-    const currentInput = mounted.container.querySelector<HTMLInputElement>('[aria-label="拉取镜像名称"]')!;
+    const currentInput = mounted.container.querySelector<HTMLInputElement>('[aria-label="Image name to pull"]')!;
     const currentButton = [...mounted.container.querySelectorAll("button")].find((button) => button.textContent?.includes("Pull"))!;
     expect(currentInput.value).toBe("");
     expect(currentButton.textContent?.trim()).toBe("Pull");
@@ -241,7 +241,7 @@ describe("IME guards for Enter submission", () => {
         (button) => button.textContent?.trim() === "Create" && !button.disabled,
       ),
     );
-    const input = mounted.container.querySelector<HTMLInputElement>('[aria-label="目标端口"]');
+    const input = mounted.container.querySelector<HTMLInputElement>('[aria-label="Target port"]');
     if (!input) throw new Error("target port input not found");
     const createButton = [...mounted.container.querySelectorAll("button")].find((button) => button.textContent?.trim() === "Create")!;
     mocks.list.mockResolvedValue([{
@@ -294,7 +294,7 @@ describe("small-screen responsive structure contract", () => {
     const table = mounted.container.querySelector("table");
     const lastTh = table?.querySelector("thead th:last-child");
     expect(lastTh?.className).toContain("right-0");
-    const actionButton = table?.querySelector<HTMLButtonElement>('tbody button[title="重启"]');
+    const actionButton = table?.querySelector<HTMLButtonElement>('tbody button[title="Restart"]');
     const actionCell = actionButton?.closest("td");
     expect(actionCell?.className).toContain("sticky");
     expect(actionCell?.className).toContain("right-0");

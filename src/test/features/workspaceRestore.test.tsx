@@ -174,7 +174,7 @@ describe("workspace restore readiness and banner", () => {
     seed([hostWorkspace("ws")]);
     useUi.setState({ layoutSyncCompleted: false, sessionResyncCompleted: false });
     const view = mountBanner();
-    const banner = () => view.container.querySelector('section[aria-label="工作区恢复"]');
+    const banner = () => view.container.querySelector('section[aria-label="Workspace restore"]');
     expect(banner()).toBeNull();
 
     act(() => {
@@ -184,11 +184,11 @@ describe("workspace restore readiness and banner", () => {
     act(() => {
       useUi.setState(order === "layout-first" ? { sessionResyncCompleted: true } : { layoutSyncCompleted: true });
     });
-    expect(banner()?.textContent).toContain("1 个主机工作区需要重新连接");
+    expect(banner()?.textContent).toContain("1 host workspaces need to reconnect");
     expect(mocks.sessionConnect).not.toHaveBeenCalled();
 
     clickButton(view.container, "Select…");
-    expect(view.container.querySelector('input[aria-label="选择 ws"]')).not.toBeNull();
+    expect(view.container.querySelector('input[aria-label="Select ws"]')).not.toBeNull();
     expect(mocks.sessionConnect).not.toHaveBeenCalled();
     await flush();
   });
@@ -198,13 +198,13 @@ describe("workspace restore readiness and banner", () => {
     try {
       seed([hostWorkspace("ws")]);
       const view = mountBanner();
-      const banner = () => view.container.querySelector('section[aria-label="工作区恢复"]');
+      const banner = () => view.container.querySelector('section[aria-label="Workspace restore"]');
       clickButton(view.container, "Reconnect all");
       await act(async () => {
         await vi.advanceTimersByTimeAsync(0);
       });
       expect(useUi.getState().workspaceRestoreResults.ws?.status).toBe("success");
-      expect(banner()?.textContent).toContain("已恢复 1 个工作区");
+      expect(banner()?.textContent).toContain("Restored 1 workspace(s)");
       await act(async () => {
         await vi.advanceTimersByTimeAsync(3500);
       });
@@ -222,16 +222,16 @@ describe("workspace restore readiness and banner", () => {
     });
     const view = mountBanner();
     clickButton(view.container, "Reconnect all");
-    await flushUntil(() => (view.container.textContent ?? "").includes("1 个主机工作区连接失败"));
+    await flushUntil(() => (view.container.textContent ?? "").includes("1 host workspaces failed to connect"));
     expect(view.container.textContent).toContain("refused");
-    expect(view.container.querySelector('input[aria-label="选择 ws-bad"]')).not.toBeNull();
+    expect(view.container.querySelector('input[aria-label="Select ws-bad"]')).not.toBeNull();
   });
 
   it("keeps dismissal for the current session without persistent storage", async () => {
     seed([hostWorkspace("ws")]);
     const view = mountBanner();
-    const banner = () => document.querySelector('section[aria-label="工作区恢复"]');
-    click(view.container.querySelector('button[aria-label="关闭工作区恢复提示"]')!);
+    const banner = () => document.querySelector('section[aria-label="Workspace restore"]');
+    click(view.container.querySelector('button[aria-label="Dismiss workspace restore notice"]')!);
     expect(banner()).toBeNull();
     expect(localStorage.length).toBe(0);
 
@@ -251,7 +251,7 @@ describe("previewed account layout", () => {
     seed([hostWorkspace("ws")]);
     mocks.layoutStatus = { pending: false, preview: true, count: 2 };
     const view = mountBanner();
-    expect(view.container.textContent).toContain("已载入账号中的 2 个工作区，尚未连接");
+    expect(view.container.textContent).toContain("Loaded 2 workspaces from your account, not connected yet");
     clickButton(view.container, "Restore and connect all");
     await flushUntil(() => useUi.getState().workspaceRestoreResults.ws?.status === "success");
     expect(mocks.finishLayoutRestore).toHaveBeenCalledTimes(1);
@@ -389,7 +389,7 @@ describe("workspace restore queue", () => {
     expect(mocks.sessionConnect).toHaveBeenCalledTimes(1);
     expect(mocks.sessionConnect).toHaveBeenCalledWith("asset-normal");
     expect(mocks.dbConnect).not.toHaveBeenCalled();
-    expect(view.container.textContent).toContain("已恢复 1 个工作区，4 个已跳过");
+    expect(view.container.textContent).toContain("Restored 1 workspace(s), 4 skipped");
     expectFocusPreserved();
   });
 

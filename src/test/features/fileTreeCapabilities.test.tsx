@@ -152,7 +152,7 @@ describe("FileTree symbolic links", () => {
     const link = row("linkdir");
     expect(link.getAttribute("aria-expanded")).toBe("false");
     expect(row("broken").hasAttribute("data-broken-link")).toBe(true);
-    expect(row("broken").getAttribute("title")).toContain("无法解析链接目标");
+    expect(row("broken").getAttribute("title")).toContain("link target cannot be resolved");
     expect(link.hasAttribute("data-broken-link")).toBe(false);
 
     click(link.querySelector("button.nx-tree-caret")!);
@@ -166,8 +166,8 @@ describe("FileTree symbolic links", () => {
     keyDown(link, "Delete");
     await waitForRendered(() => expect(mocks.remove).toHaveBeenCalledWith(SID, "~/linkdir", false));
     const [message] = mocks.ask.mock.calls[0] as [string];
-    expect(message).toContain("只删除链接本身");
-    expect(message).not.toContain("递归删除");
+    expect(message).toContain("Only the link itself is deleted");
+    expect(message).not.toContain("deleted recursively");
   });
 });
 
@@ -176,7 +176,7 @@ describe("FileTree hidden entries", () => {
     await mountWith(POSIX_CAPS);
     expect(rows().some((r) => r.dataset.rowPath === "~/.secret")).toBe(false);
     const hiddenItem = async (): Promise<HTMLElement> => {
-      click(mounted!.container.querySelector('button[aria-label="更多文件操作"]')!);
+      click(mounted!.container.querySelector('button[aria-label="More file actions"]')!);
       await waitForRendered(() => expect(mounted!.container.querySelector('[role="menu"]')).not.toBeNull());
       return [...mounted!.container.querySelectorAll<HTMLElement>('[role="menuitem"]')].find((b) => b.textContent?.includes("Show hidden files"))!;
     };
@@ -311,7 +311,7 @@ describe("FileTree keyboard navigation", () => {
       target.dispatchEvent(new KeyboardEvent("keydown", { key: "F2", bubbles: true, cancelable: true }));
       await Promise.resolve();
     });
-    expect(mocks.promptText).toHaveBeenCalledWith("重命名 ~/a.zip", "a.zip");
+    expect(mocks.promptText).toHaveBeenCalledWith("Rename ~/a.zip", "a.zip");
 
     const before = mocks.list.mock.calls.length;
     act(() => target.focus());
@@ -322,7 +322,7 @@ describe("FileTree keyboard navigation", () => {
 
   it("leaves Backspace to the path input while it is edited", async () => {
     await mountWith(POSIX_CAPS);
-    click(mounted!.container.querySelector('button[aria-label="输入路径跳转"]')!);
+    click(mounted!.container.querySelector('button[aria-label="Go to path"]')!);
     const input = mounted!.container.querySelector<HTMLInputElement>(".nx-pathbar input")!;
     keyDown(input, "Backspace");
     await flush();
@@ -333,7 +333,7 @@ describe("FileTree keyboard navigation", () => {
 describe("FileTree typed path", () => {
   it("resolves a relative path against the shown directory", async () => {
     await mountWith(POSIX_CAPS);
-    click(mounted!.container.querySelector('button[aria-label="输入路径跳转"]')!);
+    click(mounted!.container.querySelector('button[aria-label="Go to path"]')!);
     const input = mounted!.container.querySelector<HTMLInputElement>(".nx-pathbar input")!;
     setInputValue(input, "sub");
     keyDown(input, "Enter");

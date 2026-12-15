@@ -44,7 +44,7 @@ func TestSessionTabDetailCustomTitlePrecedence(t *testing.T) {
 	}
 	// The read_screen header carries the same custom title.
 	result := fixture.registry().Execute(ctx, "job", fixture.scope(), Call{ID: "r", Name: "read_screen"}, nil)
-	if !result.OK || !strings.Contains(result.Text, "「构建机」") {
+	if !result.OK || !strings.Contains(result.Text, `"构建机"`) {
 		t.Fatalf("read_screen header = %+v", result)
 	}
 }
@@ -68,7 +68,7 @@ func TestSessionTabDetailOSCTitleWithoutCustomTitle(t *testing.T) {
 	}
 	// The read_screen header carries the live dynamic title.
 	result := fixture.registry().Execute(ctx, "job", fixture.scope(), Call{ID: "r", Name: "read_screen"}, nil)
-	if !result.OK || !strings.Contains(result.Text, "「icon title」") {
+	if !result.OK || !strings.Contains(result.Text, `"icon title"`) {
 		t.Fatalf("read_screen header = %+v", result)
 	}
 	// A later custom title takes precedence over the dynamic title.
@@ -130,10 +130,10 @@ func TestSendKeysSessionPasteUsesLiteralGuard(t *testing.T) {
 	// window note is gone; the combined paste-submit capability is wired too,
 	// so the paste and the Enter land under one write lock and the
 	// split-write note is gone as well.
-	if strings.Contains(result.Text, "on→off 切换窗口未覆盖") || strings.Contains(result.Notes, "on→off") {
+	if strings.Contains(result.Text, "on→off") || strings.Contains(result.Notes, "on→off") {
 		t.Fatalf("stale mode-flip degradation note: %+v", result)
 	}
-	if strings.Contains(result.Text, "分次写入") || strings.Contains(result.Notes, "separate writes") {
+	if strings.Contains(result.Text, "written separately") || strings.Contains(result.Notes, "separate writes") {
 		t.Fatalf("stale split-write degradation note: %+v", result)
 	}
 	writes := fixture.channel.successfulWrites()
@@ -146,7 +146,7 @@ func TestSendKeysSessionPasteNewlineRefusedWhenModeOff(t *testing.T) {
 	fixture := newAtomicSessionFixture(t, false)
 	result := fixture.registry().Execute(trustedContext(), "job", fixture.scope(), Call{ID: "p", Name: "send_keys",
 		Args: json.RawMessage(`{"keys":"line1\nline2","paste":true}`)}, nil)
-	if result.OK || !strings.Contains(result.Text, "bracketed-paste") {
+	if result.OK || !strings.Contains(result.Text, "Bracketed paste") {
 		t.Fatalf("unguarded newline paste = %+v", result)
 	}
 	if writes := fixture.channel.successfulWrites(); len(writes) != 0 {

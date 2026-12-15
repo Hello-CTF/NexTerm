@@ -86,7 +86,7 @@ describe("BrowserPane", () => {
     await flush();
     expect(mocks.openExternalURL).toHaveBeenCalledTimes(1);
     expect(mocks.openExternalURL).toHaveBeenCalledWith("https://example.com/");
-    expect(mocks.pushToast).toHaveBeenCalledWith("info", expect.stringContaining("不允许嵌入"));
+    expect(mocks.pushToast).toHaveBeenCalledWith("info", expect.stringContaining("does not allow embedding"));
   });
 
   it("shows unreachable without opening the system browser", async () => {
@@ -94,7 +94,7 @@ describe("BrowserPane", () => {
     render("https://example.com/");
     await flush();
     expect(mocks.openExternalURL).not.toHaveBeenCalled();
-    expect(text()).toContain("无法连接该地址");
+    expect(text()).toContain("Unable to connect to this address");
     expect(text()).toContain("connection refused");
   });
 
@@ -130,10 +130,10 @@ describe("BrowserPane", () => {
     await flush();
     const frame = container.querySelector("iframe")!;
     fireLoad(frame);
-    expect(text()).not.toContain("跨源页面无法读取当前地址");
+    expect(text()).not.toContain("the current address cannot be read for cross-origin pages");
     fireLoad(frame);
-    expect(text()).toContain("页面已在框架内跳转");
-    expect(view!.container.querySelector<HTMLInputElement>('input[aria-label="地址"]')!.value).toBe("https://example.com/");
+    expect(text()).toContain("The page navigated inside the frame");
+    expect(view!.container.querySelector<HTMLInputElement>('input[aria-label="Address"]')!.value).toBe("https://example.com/");
   });
 
   it("copies the address and reports the result", async () => {
@@ -152,7 +152,7 @@ describe("BrowserPane", () => {
       const { container } = render("https://example.com/");
       await flush();
       fireLoad(container.querySelector("iframe")!);
-      expect(text()).toContain("若页面空白，该网站可能不允许嵌入");
+      expect(text()).toContain("if the page is blank, the site may not allow embedding");
       const buttons = Array.from(container.querySelectorAll("button")).filter((b) => b.textContent === "Open in system browser");
       expect(buttons.length).toBeGreaterThanOrEqual(2);
       act(() => buttons[buttons.length - 1].click());
@@ -165,6 +165,6 @@ describe("BrowserPane", () => {
   it("does not show the blank-page warning on desktop", async () => {
     render("https://example.com/");
     await flush();
-    expect(text()).not.toContain("若页面空白");
+    expect(text()).not.toContain("if the page is blank");
   });
 });

@@ -59,7 +59,7 @@ func TestCLIStatusMissingDataDirMessage(t *testing.T) {
 	if code := RunCLI([]string{"status"}, getenv, &stdout, &stderr); code != ExitError {
 		t.Fatalf("code = %d", code)
 	}
-	want := "未找到设备代理的数据目录：" + missing + "。设备可能尚未接入。"
+	want := "Data directory of the device agent not found: " + missing + ". The device may not be connected yet."
 	if !strings.Contains(stderr.String(), want) {
 		t.Fatalf("stderr = %q", stderr.String())
 	}
@@ -71,7 +71,7 @@ func TestCLIStatusExplicitDataDirStillWorks(t *testing.T) {
 	if code := RunCLI([]string{"status", "--data-dir", t.TempDir()}, func(string) string { return "" }, &stdout, &stderr); code != ExitOK {
 		t.Fatalf("code = %d stderr=%s", code, stderr.String())
 	}
-	if !strings.Contains(stdout.String(), "未注册") {
+	if !strings.Contains(stdout.String(), "Device: not enrolled") {
 		t.Fatalf("stdout = %q", stdout.String())
 	}
 }

@@ -242,7 +242,7 @@ describe("ShareCard creation entry and roles", () => {
     expect(document.body.textContent).toContain("New host share");
     click([...document.querySelectorAll("button")].find((b) => b.textContent?.includes("New host share")) as HTMLButtonElement);
 
-    expect(document.querySelector('button[aria-label="分享主机"]')).not.toBeNull();
+    expect(document.querySelector('button[aria-label="Share host"]')).not.toBeNull();
     // Only enrolled devices (device agent installed, terminal enabled, not revoked) can be shared
     expect(selectOptionLabels("Share host")).toEqual(["Choose hosts", "web-01", "web-02"]);
     expect(recipientInput()).toBeDefined();
@@ -264,7 +264,7 @@ describe("ShareCard creation entry and roles", () => {
     const calls = route(shareHandler());
     seedUser(null);
     mounted = mountWithClient(createElement(ShareCard));
-    await flushUntil(() => document.body.textContent?.includes("登录后可将已接入的受管设备分享给其他注册用户") ?? false);
+    await flushUntil(() => document.body.textContent?.includes("After signing in, you can share enrolled managed devices with other registered users.") ?? false);
 
     expect(mounted.container.querySelectorAll("button").length).toBe(0);
     expect(calls.filter((c) => c.url.startsWith("/share") || c.url.startsWith("/fleet") || c.url.startsWith("/admin"))).toHaveLength(0);
@@ -276,11 +276,11 @@ describe("ShareCard auth=off/on/loopback", () => {
     const calls = route(shareHandler());
     seedUser(null, "off");
     mounted = mountWithClient(createElement(ShareCard));
-    await flushUntil(() => document.body.textContent?.includes("已关闭账号功能") ?? false);
+    await flushUntil(() => document.body.textContent?.includes("Accounts are off on this server") ?? false);
 
     const text = document.body.textContent ?? "";
-    expect(text).toContain("服务端已关闭账号功能（--auth=off），终端分享不可用");
-    expect(text).not.toContain("登录后可将已接入的受管设备分享给其他注册用户");
+    expect(text).toContain("Accounts are off on this server (--auth=off), so terminal sharing is unavailable");
+    expect(text).not.toContain("After signing in, you can share enrolled managed devices with other registered users.");
     expect(mounted.container.querySelectorAll("button").length).toBe(0);
     expect(calls.filter((c) => c.url.startsWith("/share") || c.url.startsWith("/fleet") || c.url.startsWith("/admin"))).toHaveLength(0);
   });
@@ -289,14 +289,14 @@ describe("ShareCard auth=off/on/loopback", () => {
     const calls = route(shareHandler());
     seedUser(SUPERADMIN, "off");
     mounted = mountWithClient(createElement(ShareCard));
-    await flushUntil(() => document.body.textContent?.includes("终端分享不可用") ?? false);
+    await flushUntil(() => document.body.textContent?.includes("terminal sharing is unavailable") ?? false);
 
     expect(document.body.textContent).not.toContain("New host share");
     expect(mounted.container.querySelectorAll("button").length).toBe(0);
     await flush();
     await flush();
     expect(calls.filter((c) => c.url.startsWith("/share") || c.url.startsWith("/fleet") || c.url.startsWith("/admin"))).toHaveLength(0);
-    expect(document.body.textContent).toContain("终端分享不可用");
+    expect(document.body.textContent).toContain("terminal sharing is unavailable");
 
     await act(async () => {
       seedUser(SUPERADMIN, "on");
@@ -315,9 +315,9 @@ describe("ShareCard auth=off/on/loopback", () => {
     const calls = route(shareHandler());
     seedUser(null, "on");
     mounted = mountWithClient(createElement(ShareCard));
-    await flushUntil(() => document.body.textContent?.includes("登录后可将已接入的受管设备分享给其他注册用户") ?? false);
+    await flushUntil(() => document.body.textContent?.includes("After signing in, you can share enrolled managed devices with other registered users.") ?? false);
 
-    expect(document.body.textContent).not.toContain("终端分享不可用");
+    expect(document.body.textContent).not.toContain("terminal sharing is unavailable");
     expect(mounted.container.querySelectorAll("button").length).toBe(0);
     expect(calls.filter((c) => c.url.startsWith("/share") || c.url.startsWith("/fleet") || c.url.startsWith("/admin"))).toHaveLength(0);
   });
@@ -326,9 +326,9 @@ describe("ShareCard auth=off/on/loopback", () => {
     const calls = route(shareHandler());
     seedUser(null, "loopback");
     mounted = mountWithClient(createElement(ShareCard));
-    await flushUntil(() => document.body.textContent?.includes("登录后可将已接入的受管设备分享给其他注册用户") ?? false);
+    await flushUntil(() => document.body.textContent?.includes("After signing in, you can share enrolled managed devices with other registered users.") ?? false);
 
-    expect(document.body.textContent).not.toContain("终端分享不可用");
+    expect(document.body.textContent).not.toContain("terminal sharing is unavailable");
     expect(mounted.container.querySelectorAll("button").length).toBe(0);
     expect(calls.filter((c) => c.url.startsWith("/share") || c.url.startsWith("/fleet") || c.url.startsWith("/admin"))).toHaveLength(0);
   });
@@ -339,44 +339,44 @@ describe("ShareCard lists and states", () => {
     route(shareHandler());
     seedUser(SUPERADMIN);
     mounted = mountWithClient(createElement(ShareCard));
-    await flushUntil(() => document.body.textContent?.includes("分享给 alice") ?? false);
+    await flushUntil(() => document.body.textContent?.includes("Share with alice") ?? false);
 
     const text = document.body.textContent ?? "";
-    expect(text).toContain("5 条主机分享");
-    expect(text).not.toContain("旧版链接");
-    expect(text).toContain("公开访问请用终端中的「预览链接」");
-    expect(text).toContain("分享给 alice");
-    expect(text).toContain("来自 alice");
-    expect(text).toContain("alice 分享给 carol");
+    expect(text).toContain("5 host shares");
+    expect(text).not.toContain("Legacy link");
+    expect(text).toContain('For public access, use "Preview link" in a terminal.');
+    expect(text).toContain("Share with alice");
+    expect(text).toContain("From alice");
+    expect(text).toContain("alice shared with carol");
     expect(text).toContain("Read-only");
     expect(text).toContain("Read-write");
     expect(text).toContain("Valid");
     expect(text).toContain("Revoked");
     expect(text).toContain("Expired");
-    expect(text).toContain("通过设备代理，在已接入的受管设备上新建终端");
-    expect(text.match(/主机密码或私钥/g)).toHaveLength(1);
+    expect(text).toContain("open new terminals on enrolled managed devices through the device agent");
+    expect(text.match(/host passwords or private keys/g)).toHaveLength(1);
   });
 
   it("shows empty states, load errors with retry, and the offline reason when disconnected", async () => {
     route(shareHandler({ shares: { shares: [] }}));
     seedUser(SUPERADMIN);
     mounted = mountWithClient(createElement(ShareCard));
-    await flushUntil(() => document.body.textContent?.includes("暂无主机分享") ?? false);
-    expect(document.body.textContent).not.toContain("旧版链接");
-    expect(document.body.textContent).toContain("「预览链接」");
+    await flushUntil(() => document.body.textContent?.includes("No host shares yet.") ?? false);
+    expect(document.body.textContent).not.toContain("Legacy link");
+    expect(document.body.textContent).toContain('"Preview link"');
     mounted.unmount();
 
     route(() => ({ status: 500, payload: { error: { code: "internal", message: "database error" } } }));
     mounted = mountWithClient(createElement(ShareCard));
-    await flushUntil(() => document.body.textContent?.includes("未能加载分享数据") ?? false);
+    await flushUntil(() => document.body.textContent?.includes("Could not load share data") ?? false);
     expect(document.body.textContent).toContain("database error");
     mounted.unmount();
 
     mocks.fetch.mockRejectedValue(new Error("connect ECONNREFUSED"));
     vi.stubGlobal("fetch", mocks.fetch);
     mounted = mountWithClient(createElement(ShareCard));
-    await flushUntil(() => document.body.textContent?.includes("无法连接服务端") ?? false);
-    expect(document.body.textContent).toContain("未能加载分享数据");
+    await flushUntil(() => document.body.textContent?.includes("Cannot connect to the server") ?? false);
+    expect(document.body.textContent).toContain("Could not load share data");
   });
 });
 
@@ -391,7 +391,7 @@ describe("ShareCard host-share creation", () => {
     chooseSelectOption(document, "Share host", "web-01");
     setInputValue(recipientInput(), "  alice  ");
     // The default lifetime is 24 hours, and every offered lifetime is within the server-side 1 minute - 30 day bounds.
-    expect(document.querySelector('button[aria-label="分享有效期"]')?.textContent).toContain("24 hours");
+    expect(document.querySelector('button[aria-label="Share validity"]')?.textContent).toContain("24 hours");
     expect(selectOptionLabels("Share validity")).toEqual(["1 hour", "6 hours", "24 hours", "7 days", "30 days"]);
     click([...document.querySelectorAll("button")].find((b) => b.textContent?.trim() === "Create share") as HTMLButtonElement);
     await flushUntil(() => calls.some((c) => c.url === "/share/host-shares" && c.method === "POST"));
@@ -399,7 +399,7 @@ describe("ShareCard host-share creation", () => {
     const create = calls.find((c) => c.url === "/share/host-shares" && c.method === "POST");
     expect(create?.body).toEqual({ device_id: "d-1", recipient_username: "alice", write: false, ttl_ms: 86_400_000 });
     await flushUntil(() => calls.filter((c) => c.url === "/share/host-shares" && c.method === "GET").length >= 2);
-    expect(document.querySelector('button[aria-label="分享主机"]')).toBeNull();
+    expect(document.querySelector('button[aria-label="Share host"]')).toBeNull();
   });
 
   it("creates a share as a regular user with recipient_username under the same contract as a superadmin", async () => {
@@ -494,10 +494,10 @@ describe("ShareCard revocation", () => {
     mocks.ask.mockResolvedValue(true);
     seedUser(SUPERADMIN);
     mounted = mountWithClient(createElement(ShareCard));
-    await flushUntil(() => document.body.textContent?.includes("分享给 alice") ?? false);
+    await flushUntil(() => document.body.textContent?.includes("Share with alice") ?? false);
 
     const card = shareCard();
-    const row = [...(card?.querySelectorAll("div.border-b") ?? [])].find((d) => d.textContent?.includes("分享给 alice") && !d.textContent?.includes("Revoked"));
+    const row = [...(card?.querySelectorAll("div.border-b") ?? [])].find((d) => d.textContent?.includes("Share with alice") && !d.textContent?.includes("Revoked"));
     const revokeButton = [...(row?.querySelectorAll("button") ?? [])].find((b) => b.textContent?.trim() === "Revoke");
     click(revokeButton as HTMLButtonElement);
     await flushUntil(() => calls.some((c) => c.url === "/share/host-shares/hs-1/revoke"));
@@ -507,7 +507,7 @@ describe("ShareCard revocation", () => {
     await flushUntil(() => calls.filter((c) => c.url === "/share/host-shares" && c.method === "GET").length >= 2);
 
     // hs-4 is revoked: no revoke button in the row anymore
-    const revokedRow = [...(card?.querySelectorAll("div.border-b") ?? [])].find((d) => d.textContent?.includes("分享给 alice") && d.textContent?.includes("Revoked"));
+    const revokedRow = [...(card?.querySelectorAll("div.border-b") ?? [])].find((d) => d.textContent?.includes("Share with alice") && d.textContent?.includes("Revoked"));
     expect(revokedRow).toBeDefined();
     expect([...(revokedRow?.querySelectorAll("button") ?? [])].some((b) => b.textContent?.trim() === "Revoke")).toBe(false);
   });
@@ -517,10 +517,10 @@ describe("ShareCard revocation", () => {
     mocks.ask.mockResolvedValue(false);
     seedUser(SUPERADMIN);
     mounted = mountWithClient(createElement(ShareCard));
-    await flushUntil(() => document.body.textContent?.includes("分享给 alice") ?? false);
+    await flushUntil(() => document.body.textContent?.includes("Share with alice") ?? false);
 
     const card = shareCard();
-    const row = [...(card?.querySelectorAll("div.border-b") ?? [])].find((d) => d.textContent?.includes("分享给 alice") && !d.textContent?.includes("Revoked"));
+    const row = [...(card?.querySelectorAll("div.border-b") ?? [])].find((d) => d.textContent?.includes("Share with alice") && !d.textContent?.includes("Revoked"));
     click([...(row?.querySelectorAll("button") ?? [])].find((b) => b.textContent?.trim() === "Revoke") as HTMLButtonElement);
     await flushUntil(() => mocks.ask.mock.calls.length === 1);
     await flush();
@@ -537,10 +537,10 @@ describe("ShareCard account isolation while confirmation is open", () => {
     mocks.ask.mockReturnValue(dialog.promise);
     seedUser(SUPERADMIN);
     mounted = mountWithClient(createElement(ShareCard));
-    await flushUntil(() => document.body.textContent?.includes("分享给 alice") ?? false);
+    await flushUntil(() => document.body.textContent?.includes("Share with alice") ?? false);
 
     const card = shareCard();
-    const row = [...(card?.querySelectorAll("div.border-b") ?? [])].find((d) => d.textContent?.includes("分享给 alice") && !d.textContent?.includes("Revoked"));
+    const row = [...(card?.querySelectorAll("div.border-b") ?? [])].find((d) => d.textContent?.includes("Share with alice") && !d.textContent?.includes("Revoked"));
     click([...(row?.querySelectorAll("button") ?? [])].find((b) => b.textContent?.trim() === "Revoke") as HTMLButtonElement);
     await flushUntil(() => mocks.ask.mock.calls.length === 1);
 
@@ -564,13 +564,13 @@ describe("ShareCard has no legacy public-link section", () => {
     route(shareHandler());
     seedUser(SUPERADMIN);
     mounted = mountWithClient(createElement(ShareCard));
-    await flushUntil(() => document.body.textContent?.includes("分享给 alice") ?? false);
+    await flushUntil(() => document.body.textContent?.includes("Share with alice") ?? false);
 
     const card = shareCard();
     expect(card).toBeDefined();
-    expect(card?.textContent).not.toContain("旧版链接");
+    expect(card?.textContent).not.toContain("Legacy link");
     const buttons = [...(card?.querySelectorAll("button") ?? [])].map((b) => b.textContent ?? "");
-    expect(buttons.some((t) => t.includes("Create link") || t.includes("新建链接") || t.includes("生成链接"))).toBe(false);
+    expect(buttons.some((t) => t.includes("Create link") || t.includes("New link") || t.includes("Generate link"))).toBe(false);
     expect(card?.textContent?.toLowerCase()).not.toContain("token");
 
     // With the creation form open, the only free-text input in the card is the recipient username (no forged session_id entry)
@@ -612,7 +612,7 @@ describe("ShareCard account-switch isolation", () => {
       seedUser(ALICE);
       await flush();
     });
-    await flushUntil(() => document.body.textContent?.includes("分享给 carol") === true && shareRefreshEnabled());
+    await flushUntil(() => document.body.textContent?.includes("Share with carol") === true && shareRefreshEnabled());
 
     // The old account's late response arrives only now: it must not overwrite the new account's list.
     await act(async () => {
@@ -623,8 +623,8 @@ describe("ShareCard account-switch isolation", () => {
       });
       await flush();
     });
-    expect(document.body.textContent).not.toContain("分享给 alice");
-    expect(document.body.textContent).toContain("分享给 carol");
+    expect(document.body.textContent).not.toContain("Share with alice");
+    expect(document.body.textContent).toContain("Share with carol");
   });
 
   it("discards an old create response after an account switch without blocking creation for the new account", async () => {
@@ -649,7 +649,7 @@ describe("ShareCard account-switch isolation", () => {
     vi.stubGlobal("fetch", mocks.fetch);
     seedUser(SUPERADMIN);
     mounted = mountWithClient(createElement(ShareCard));
-    await flushUntil(() => document.body.textContent?.includes("暂无主机分享") ?? false);
+    await flushUntil(() => document.body.textContent?.includes("No host shares yet.") ?? false);
 
     click([...document.querySelectorAll("button")].find((b) => b.textContent?.includes("New host share")) as HTMLButtonElement);
     chooseSelectOption(document, "Share host", "web-01");
@@ -662,8 +662,8 @@ describe("ShareCard account-switch isolation", () => {
       seedUser(ALICE);
       await flush();
     });
-    await flushUntil(() => !document.body.textContent?.includes("正在创建") && shareRefreshEnabled());
-    expect(document.body.textContent).not.toContain("正在创建");
+    await flushUntil(() => !document.body.textContent?.includes("Creating…") && shareRefreshEnabled());
+    expect(document.body.textContent).not.toContain("Creating…");
 
     // The old account's creation response arrives only now: it must not trigger the old account's refresh or any write.
     await act(async () => {
@@ -681,13 +681,13 @@ describe("ShareCard account-switch isolation", () => {
     click([...document.querySelectorAll("button")].find((b) => b.textContent?.includes("New host share")) as HTMLButtonElement);
     // Wait for the device list to be ready before selecting, so an empty list does not swallow the choice.
     await flushUntil(
-      () => document.querySelector('button[aria-label="分享主机"]') !== null && selectOptionLabels("Share host").includes("web-01"),
+      () => document.querySelector('button[aria-label="Share host"]') !== null && selectOptionLabels("Share host").includes("web-01"),
     );
     chooseSelectOption(document, "Share host", "web-01");
     setInputValue(recipientInput(), "alice");
     click([...document.querySelectorAll("button")].find((b) => b.textContent?.trim() === "Create share") as HTMLButtonElement);
     await flushUntil(() =>
-      createCalls === 2 && document.querySelector('button[aria-label="分享主机"]') === null && shareRefreshEnabled(),
+      createCalls === 2 && document.querySelector('button[aria-label="Share host"]') === null && shareRefreshEnabled(),
     );
     expect(createCalls).toBe(2);
   });

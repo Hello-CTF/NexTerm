@@ -186,7 +186,7 @@ describe("opening a path", () => {
     const d = deps();
     await openTerminalPath(target("src/missing.ts", { line: 3 }), d);
     expect(d.openFile).not.toHaveBeenCalled();
-    expect(d.notify).toHaveBeenCalledWith("error", expect.stringContaining("文件不存在"));
+    expect(d.notify).toHaveBeenCalledWith("error", expect.stringContaining("File not found"));
     expect(d.notify.mock.calls[0][1]).toContain("/home/u/proj/src/missing.ts");
   });
 

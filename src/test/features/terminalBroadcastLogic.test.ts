@@ -213,7 +213,7 @@ describe("localRemoteMix / broadcastRiskMessage", () => {
     const candidates = collectBroadcastCandidates([ws], [session("s1", "local"), session("s2", "ssh")]);
     const mix = localRemoteMix(candidates);
     expect(mix).toEqual({ local: 1, remote: 1, mixed: true });
-    expect(broadcastRiskMessage(2, mix)).toContain("本机终端（1 个）与远程终端（1 个）");
+    expect(broadcastRiskMessage(2, mix)).toContain("both local terminals (1) and remote terminals (1)");
   });
 
   it("does not add the mixed warning for pure remote sets", () => {
@@ -222,8 +222,8 @@ describe("localRemoteMix / broadcastRiskMessage", () => {
     const mix = localRemoteMix(candidates);
     expect(mix.mixed).toBe(false);
     const message = broadcastRiskMessage(2, mix);
-    expect(message).toContain("2 个终端");
-    expect(message).not.toContain("Local terminal");
+    expect(message).toContain("to 2 terminals at once");
+    expect(message).not.toContain("local terminals");
   });
 });
 
@@ -570,7 +570,7 @@ describe("describeBroadcastSkips", () => {
       { title: "e", reason: "r" },
     ]);
     expect(text).toContain("「a」r");
-    expect(text).toContain("另有 2 个");
+    expect(text).toContain("Another 2");
     expect(text).not.toContain("「d」");
   });
 });

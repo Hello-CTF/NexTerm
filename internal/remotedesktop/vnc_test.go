@@ -280,24 +280,24 @@ func TestVNCAnonymousTLSOnlyIsRejectedClearly(t *testing.T) {
 		_, _ = io.ReadFull(conn, make([]byte, 4))
 	})
 	_, err := vncDialUpstream(background(), dialTo(host, port), vncUpstreamConfig{Password: "p"})
-	if err == nil || !strings.Contains(err.Error(), "匿名 TLS") {
+	if err == nil || !strings.Contains(err.Error(), "anonymous TLS") {
 		t.Fatalf("err = %v", err)
 	}
 }
 
 func TestVNCUnsupportedAndMissingPassword(t *testing.T) {
 	host, port := listen(t, func(conn net.Conn) { rfbServerStart(t, conn, 5, 6) })
-	if _, err := vncDialUpstream(background(), dialTo(host, port), vncUpstreamConfig{Password: "p"}); err == nil || !strings.Contains(err.Error(), "不支持的安全类型") {
+	if _, err := vncDialUpstream(background(), dialTo(host, port), vncUpstreamConfig{Password: "p"}); err == nil || !strings.Contains(err.Error(), "unsupported security types") {
 		t.Fatalf("unsupported err = %v", err)
 	}
 	host, port = listen(t, func(conn net.Conn) { rfbServerStart(t, conn, rfbSecVNCAuth) })
-	if _, err := vncDialUpstream(background(), dialTo(host, port), vncUpstreamConfig{}); err == nil || !strings.Contains(err.Error(), "需要密码") {
+	if _, err := vncDialUpstream(background(), dialTo(host, port), vncUpstreamConfig{}); err == nil || !strings.Contains(err.Error(), "requires a password") {
 		t.Fatalf("missing password err = %v", err)
 	}
 	host, port = listen(t, func(conn net.Conn) {
 		_, _ = conn.Write([]byte("SSH-2.0-OpenSSH\n"))
 	})
-	if _, err := vncDialUpstream(background(), dialTo(host, port), vncUpstreamConfig{}); err == nil || !strings.Contains(err.Error(), "不是 VNC") {
+	if _, err := vncDialUpstream(background(), dialTo(host, port), vncUpstreamConfig{}); err == nil || !strings.Contains(err.Error(), "not a VNC") {
 		t.Fatalf("non-vnc err = %v", err)
 	}
 }
@@ -346,7 +346,7 @@ func TestVNCRequireTLSRefusesEveryPlainPath(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			host, port := listen(t, handler)
 			_, err := vncDialUpstream(background(), dialTo(host, port), vncUpstreamConfig{Username: "u", Password: "p", RequireTLS: true})
-			if err == nil || !strings.Contains(err.Error(), "不再提供 TLS") {
+			if err == nil || !strings.Contains(err.Error(), "no longer provides TLS") {
 				t.Fatalf("err = %v", err)
 			}
 		})
@@ -408,7 +408,7 @@ func TestVNCAnonymousTLSMessageOnlyWithPassword(t *testing.T) {
 		_, _ = io.ReadFull(conn, make([]byte, 4))
 	}
 	host, port := listen(t, offer)
-	if _, err := vncDialUpstream(background(), dialTo(host, port), vncUpstreamConfig{}); err == nil || !strings.Contains(err.Error(), "需要密码") || strings.Contains(err.Error(), "匿名") {
+	if _, err := vncDialUpstream(background(), dialTo(host, port), vncUpstreamConfig{}); err == nil || !strings.Contains(err.Error(), "requires a password") || strings.Contains(err.Error(), "anonymous") {
 		t.Fatalf("no password: err = %v", err)
 	}
 }

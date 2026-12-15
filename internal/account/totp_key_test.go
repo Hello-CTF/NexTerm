@@ -69,7 +69,7 @@ func TestTOTPKeyFailClosedWithoutKeyFile(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, _, err := a.BeginTOTPSetup(ctx, user.ID, ""); err == nil || !strings.Contains(err.Error(), "未配置") {
+	if _, _, err := a.BeginTOTPSetup(ctx, user.ID, ""); err == nil || !strings.Contains(err.Error(), "not configured") {
 		t.Fatalf("setup without key file must fail closed: %v", err)
 	}
 }

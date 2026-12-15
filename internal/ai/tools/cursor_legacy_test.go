@@ -50,7 +50,7 @@ func TestLegacyResolverCursorNotIssuedWhenIdentityEmpty(t *testing.T) {
 	if regexp.MustCompile(`cursor=[A-Za-z0-9_-]+`).MatchString(result.Text) {
 		t.Fatalf("unbound cursor issued from empty legacy identity: %q", result.Text)
 	}
-	if !strings.Contains(result.Text, "身份解析失败") || !strings.Contains(result.Text, "since_seq=5") {
+	if !strings.Contains(result.Text, "identity resolution failed") || !strings.Contains(result.Text, "since_seq=5") {
 		t.Fatalf("issuance read missing visible degradation: %q", result.Text)
 	}
 }
@@ -63,7 +63,7 @@ func TestLegacyResolverCursorRejectsUnboundCursor(t *testing.T) {
 	unbound := encodeScreenCursor(screenCursor{Version: 1, Kind: "raw", Seq: 5, TabID: "tab", Cols: 80, Rows: 24})
 	result := registry.Execute(context.Background(), "job", scope,
 		p1Call("r", "read_screen", fmt.Sprintf(`{"cursor":%q}`, unbound)), nil)
-	if result.OK || !strings.Contains(result.Text, "缺少会话绑定") || !strings.Contains(result.Text, "since_seq=5") {
+	if result.OK || !strings.Contains(result.Text, "has no session binding") || !strings.Contains(result.Text, "since_seq=5") {
 		t.Fatalf("unbound cursor accepted with legacy resolver: %+v", result)
 	}
 }
@@ -88,7 +88,7 @@ func TestLegacyResolverCursorSessionReplacement(t *testing.T) {
 	// cursor's own binding check must reject it.
 	result := registry.Execute(context.Background(), "job", Scope{SessionID: "s2", TabID: "tab"},
 		p1Call("r2", "read_screen", fmt.Sprintf(`{"cursor":%q}`, match[1])), nil)
-	if result.OK || !strings.Contains(result.Text, "已变化") || !strings.Contains(result.Text, "since_seq=5") {
+	if result.OK || !strings.Contains(result.Text, "has changed") || !strings.Contains(result.Text, "since_seq=5") {
 		t.Fatalf("legacy session replacement = %+v", result)
 	}
 	if strings.Contains(result.Text, ErrTerminalGone.Error()) {

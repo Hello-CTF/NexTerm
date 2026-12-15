@@ -69,7 +69,7 @@ async function expandDetails(card: Element | null | undefined): Promise<void> {
 }
 
 function pickMenuItem(card: Element | null | undefined, label: string): void {
-  const more = card?.querySelector<HTMLButtonElement>('button[aria-label="更多操作"]');
+  const more = card?.querySelector<HTMLButtonElement>('button[aria-label="More actions"]');
   if (!more) throw new Error("more button not found");
   click(more);
   const item = [...document.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')].find((b) => b.textContent?.includes(label));
@@ -286,7 +286,7 @@ describe("Device management view - role differences", () => {
     await flushUntil(() => document.body.textContent?.includes("web-01") ?? false);
     expect(document.querySelector(".nx-toolbar")?.textContent).toContain("Devices");
     expect(
-      document.querySelector('.nx-toolbar span[title="全局面板：内容不随工作区切换"]'),
+      document.querySelector('.nx-toolbar span[title="Global panel: content does not change with the workspace"]'),
     ).toBeNull();
   });
 
@@ -301,10 +301,10 @@ describe("Device management view - role differences", () => {
     const expand = [...document.querySelectorAll("button")].find(
       (b) => b.textContent?.trim() === "Expand to edit",
     );
-    if (!expand) throw new Error("展开编辑按钮未找到");
+    if (!expand) throw new Error("Expand to edit button not found");
     click(expand);
-    await flushUntil(() => document.querySelector('input[aria-label="新接入地址"]') !== null);
-    expect(document.body.textContent).toContain("共 4 台");
+    await flushUntil(() => document.querySelector('input[aria-label="New enrollment address"]') !== null);
+    expect(document.body.textContent).toContain("4 in total");
   });
 
   it("hides the owner badge and editor from regular users and keeps base URLs read-only", async () => {
@@ -316,10 +316,10 @@ describe("Device management view - role differences", () => {
     const expand = [...document.querySelectorAll("button")].find(
       (b) => b.textContent?.trim() === "Expand",
     );
-    if (!expand) throw new Error("展开按钮未找到");
+    if (!expand) throw new Error("Expand button not found");
     click(expand);
-    await flushUntil(() => document.body.textContent?.includes("仅超级管理员可修改") ?? false);
-    expect(document.querySelector('input[aria-label="新接入地址"]')).toBeNull();
+    await flushUntil(() => document.body.textContent?.includes("Only a super administrator can change this.") ?? false);
+    expect(document.querySelector('input[aria-label="New enrollment address"]')).toBeNull();
     const card = [...document.querySelectorAll(".nx-card")].find((c) => c.textContent?.includes("web-01"));
     expect(card?.textContent).not.toContain("alice");
   });
@@ -328,9 +328,9 @@ describe("Device management view - role differences", () => {
     const calls = route(fleetHandler());
     useAuth.setState({ user: null, gate: "ready", status: { initialized: true, registration_open: false, auth: "on" } });
     mounted = mountWithClient(createElement(DevicesView));
-    await flushUntil(() => document.body.textContent?.includes("登录后方可查看") ?? false);
+    await flushUntil(() => document.body.textContent?.includes("Sign in to view and manage devices.") ?? false);
 
-    expect(document.body.textContent).toContain("登录入口位于「设置 → 账号与同步」的「账号」卡片");
+    expect(document.body.textContent).toContain("Sign in from the \"Account\" card under \"Settings > Account and sync\".");
     expect(mounted.container.querySelectorAll("button").length).toBe(0);
     expect(calls.filter((c) => c.url.startsWith("/fleet") || c.url.startsWith("/device"))).toHaveLength(0);
   });
@@ -339,10 +339,10 @@ describe("Device management view - role differences", () => {
     const calls = route(fleetHandler());
     useAuth.setState({ user: null, gate: "ready", status: { initialized: false, registration_open: false, auth: "off" } });
     mounted = mountWithClient(createElement(DevicesView));
-    await flushUntil(() => document.body.textContent?.includes("已关闭账号功能") ?? false);
+    await flushUntil(() => document.body.textContent?.includes("Accounts are turned off on this server") ?? false);
 
     expect(document.body.textContent).toContain("Accounts are turned off on this server, so device management is unavailable.");
-    expect(document.body.textContent).not.toContain("登录入口位于");
+    expect(document.body.textContent).not.toContain("Sign in from the");
     expect(mounted.container.querySelectorAll("button").length).toBe(0);
     expect(calls.filter((c) => c.url.startsWith("/fleet") || c.url.startsWith("/device"))).toHaveLength(0);
   });
@@ -357,7 +357,7 @@ describe("Device management view - device list and metrics", () => {
 
     const card = [...document.querySelectorAll(".nx-card")].find((c) => c.textContent?.includes("web-01"));
     expect(card?.textContent).toContain("Online");
-    expect(card?.textContent).toContain("上报");
+    expect(card?.textContent).toContain("Reported by");
     expect(card?.textContent).not.toContain("https://nexterm.example.com");
     await expandDetails(card);
     expect(card?.textContent).toContain("https://nexterm.example.com");
@@ -366,9 +366,9 @@ describe("Device management view - device list and metrics", () => {
     await flushUntil(() => card?.textContent?.includes("12.5%") ?? false);
     expect(card?.textContent).toContain("8.0 GiB / 16.0 GiB");
     expect(card?.textContent).toContain("100 GiB / 200 GiB");
-    expect(card?.textContent).toContain("1 天 2 小时");
+    expect(card?.textContent).toContain("1d 2h");
 
-    const refresh = card?.querySelector<HTMLButtonElement>('button[aria-label="刷新指标"]');
+    const refresh = card?.querySelector<HTMLButtonElement>('button[aria-label="Refresh metrics"]');
     expect(refresh).not.toBeNull();
     click(refresh as HTMLButtonElement);
     await flushUntil(() => calls.filter((c) => c.url === "/fleet/devices/d-1/metrics").length === 2);
@@ -403,8 +403,8 @@ describe("Device management view - device list and metrics", () => {
     await flushUntil(() => container.querySelector("polyline") !== null);
 
     expect(container.querySelectorAll("polyline")).toHaveLength(6); // one trend line per metric chart, each broken into two segments
-    expect(container.textContent).toContain("数据已");
-    expect(container.textContent).toContain("未更新");
+    expect(container.textContent).toContain("data not updated for");
+    expect(container.textContent).toContain("not updated");
   });
 
   it("ages latest with the local clock and keeps late responses from reverting freshness", async () => {
@@ -423,16 +423,16 @@ describe("Device management view - device list and metrics", () => {
       }));
       const container = mountMetrics();
       await flushUntil(() => container.textContent?.includes("11.0%") ?? false);
-      expect(container.textContent).not.toContain("未更新");
+      expect(container.textContent).not.toContain("data not updated for");
 
       await act(async () => {
         await vi.advanceTimersByTimeAsync(11_000);
       });
-      expect(container.textContent).toContain("未更新");
+      expect(container.textContent).toContain("data not updated for");
 
       const oldRequest = deferred<MockResponse>();
       mocks.fetch.mockImplementation(() => oldRequest.promise);
-      click(container.querySelector('button[aria-label="刷新指标"]') as HTMLButtonElement);
+      click(container.querySelector('button[aria-label="Refresh metrics"]') as HTMLButtonElement);
       const nextRequest = deferred<MockResponse>();
       mocks.fetch.mockImplementation(() => nextRequest.promise);
       act(() => {
@@ -447,7 +447,7 @@ describe("Device management view - device list and metrics", () => {
         sampleIntervalMs: 60_000,
       }));
       await flushUntil(() => container.textContent?.includes("22.0%") ?? false);
-      expect(container.textContent).not.toContain("未更新");
+      expect(container.textContent).not.toContain("data not updated for");
 
       oldRequest.resolve(jsonResponse({
         samples: [metricAt(NOW - 600_000, 33)],
@@ -460,7 +460,7 @@ describe("Device management view - device list and metrics", () => {
       await flush();
       expect(container.textContent).toContain("22.0%");
       expect(container.textContent).not.toContain("33.0%");
-      expect(container.textContent).not.toContain("未更新");
+      expect(container.textContent).not.toContain("data not updated for");
     } finally {
       vi.useRealTimers();
     }
@@ -484,10 +484,10 @@ describe("Device management view - device list and metrics", () => {
     await flushUntil(() => container.textContent?.includes("99.0%") ?? false);
 
     expect(container.textContent).toContain("99.0%");
-    expect(container.textContent).toContain("数据已 10 分钟未更新");
-    expect(container.textContent).not.toContain("趋势窗口");
-    expect(container.textContent).not.toContain("采样点");
-    expect(container.textContent).not.toContain("过期阈值");
+    expect(container.textContent).toContain("data not updated for 10 min");
+    expect(container.textContent).not.toContain("Trend window");
+    expect(container.textContent).not.toContain("samples");
+    expect(container.textContent).not.toContain("Stale threshold");
     expect(container.textContent).toContain(formatTime(latest.ts));
   });
 
@@ -538,15 +538,15 @@ describe("Device management view - device list and metrics", () => {
     const container = mountMetrics();
     await flushUntil(() => container.textContent?.includes("11.0%") ?? false);
     expect(urls[0]).toBe("/fleet/devices/d-1/metrics");
-    const labels = [...container.querySelectorAll('[aria-label="时间范围"] button')].map((b) => b.textContent);
+    const labels = [...container.querySelectorAll('[aria-label="Time range"] button')].map((b) => b.textContent);
     expect(labels).toEqual(["1 hour", "6 hours", "24 hours", "48 hours"]);
-    expect(container.querySelector('[aria-label="时间范围"] button[aria-pressed="true"]')?.textContent).toBe("24 hours");
+    expect(container.querySelector('[aria-label="Time range"] button[aria-pressed="true"]')?.textContent).toBe("24 hours");
 
     click(buttonByText(container, "1 hour") as HTMLButtonElement);
     await flushUntil(() => container.textContent?.includes("55.0%") ?? false);
     const since = Number(new URL(urls[urls.length - 1], "http://x").searchParams.get("since_ms"));
     expect(Math.abs(Date.now() - 3600_000 - since)).toBeLessThan(60_000);
-    expect(container.querySelector('[aria-label="时间范围"] button[aria-pressed="true"]')?.textContent).toBe("1 hour");
+    expect(container.querySelector('[aria-label="Time range"] button[aria-pressed="true"]')?.textContent).toBe("1 hour");
   });
 
   it("shows a hover readout with time and value", async () => {
@@ -649,8 +649,8 @@ describe("Device management view - device list and metrics", () => {
     await flushUntil(() => container.textContent?.includes(formatTime(latest.ts)) ?? false);
 
     expect(container.textContent).toContain("66.0%");
-    expect(container.textContent).toContain("所选时间范围内暂无数据");
-    expect(container.textContent).not.toContain("采样点数");
+    expect(container.textContent).toContain("No data in the selected time range.");
+    expect(container.textContent).not.toContain("Sample count");
   });
 
   it("keeps independent latest visible when the trend fails", async () => {
@@ -664,12 +664,12 @@ describe("Device management view - device list and metrics", () => {
       },
     }));
     const container = mountMetrics("d-1", false);
-    await flushUntil(() => container.textContent?.includes("Device offline") || container.textContent?.includes("未能加载趋势") || false);
+    await flushUntil(() => container.textContent?.includes("Device offline") || container.textContent?.includes("Could not load trends") || false);
 
     expect(container.textContent).toContain("66.0%");
-    expect(container.textContent).toContain("未能加载趋势");
+    expect(container.textContent).toContain("Could not load trends");
     expect(container.textContent).toContain("context deadline exceeded");
-    expect(container.textContent).not.toContain("设备离线，暂无近期指标");
+    expect(container.textContent).not.toContain("The device is offline and has no recent metrics.");
   });
 
   it("does not confuse a trend failure without latest with an empty device", async () => {
@@ -682,10 +682,10 @@ describe("Device management view - device list and metrics", () => {
       },
     }));
     const container = mountMetrics("d-1", false);
-    await flushUntil(() => container.textContent?.includes("未能加载趋势") ?? false);
+    await flushUntil(() => container.textContent?.includes("Could not load trends") ?? false);
 
     expect(container.textContent).toContain("database unavailable");
-    expect(container.textContent).not.toContain("设备离线，暂无近期指标");
+    expect(container.textContent).not.toContain("The device is offline and has no recent metrics.");
   });
 
   it("uses the requested window for a single sample time axis", async () => {
@@ -748,7 +748,7 @@ describe("Device management view - device list and metrics", () => {
 
     const oldRequest = deferred<MockResponse>();
     mocks.fetch.mockImplementation(() => oldRequest.promise);
-    click(container.querySelector('button[aria-label="刷新指标"]') as HTMLButtonElement);
+    click(container.querySelector('button[aria-label="Refresh metrics"]') as HTMLButtonElement);
     const nextRequest = deferred<MockResponse>();
     mocks.fetch.mockImplementation(() => nextRequest.promise);
     act(() => {
@@ -767,19 +767,19 @@ describe("Device management view - device list and metrics", () => {
   it("does not infer latest samples or window metadata from a samples-only response", async () => {
     route(() => ({ payload: { samples: [metricAt(NOW - 60_000, 12.5)] } }));
     const container = mountMetrics();
-    await flushUntil(() => container.textContent?.includes("设备尚未上报指标") ?? false);
+    await flushUntil(() => container.textContent?.includes("The device has not reported metrics yet") ?? false);
 
     expect(container.textContent).not.toContain("12.5%");
-    expect(container.textContent).not.toContain("趋势窗口");
-    expect(container.textContent).not.toContain("窗口完整性未知");
+    expect(container.textContent).not.toContain("Trend window");
+    expect(container.textContent).not.toContain("Window completeness unknown");
   });
 
   it("keeps the offline empty state distinct from a trend error", async () => {
     route(() => ({ payload: { samples: [], windowStart: NOW - 3600_000, windowEnd: NOW } }));
     const container = mountMetrics("d-1", false);
-    await flushUntil(() => container.textContent?.includes("设备离线，暂无近期指标") ?? false);
+    await flushUntil(() => container.textContent?.includes("The device is offline and has no recent metrics.") ?? false);
 
-    expect(container.textContent).not.toContain("未能加载趋势");
+    expect(container.textContent).not.toContain("Could not load trends");
   });
 
   it("filters the current list locally by search and all/online/offline/revoked status without new requests", async () => {
@@ -790,8 +790,8 @@ describe("Device management view - device list and metrics", () => {
 
     const cardOf = (name: string) => [...document.querySelectorAll(".nx-card")].find((c) => c.textContent?.includes(name));
     const requestCount = calls.length;
-    const search = document.querySelector<HTMLInputElement>('input[aria-label="搜索设备"]');
-    const filter = document.querySelector<HTMLButtonElement>('button[aria-label="设备状态过滤"]');
+    const search = document.querySelector<HTMLInputElement>('input[aria-label="Search devices"]');
+    const filter = document.querySelector<HTMLButtonElement>('button[aria-label="Device status filter"]');
     expect(search).not.toBeNull();
     expect(filter).not.toBeNull();
 
@@ -825,7 +825,7 @@ describe("Device management view - device list and metrics", () => {
     expect(cardOf("db-02")).toBeTruthy();
     expect(cardOf("browser-01")).toBeTruthy();
     expect(cardOf("old-laptop")).toBeFalsy();
-    expect(document.body.textContent).toContain("已隐藏 1 台已撤销接入的设备");
+    expect(document.body.textContent).toContain("1 devices with revoked enrollment are hidden");
     expect(calls).toHaveLength(requestCount);
   });
 
@@ -847,7 +847,7 @@ describe("Device management view - device list and metrics", () => {
     const cardOf = (name: string) => [...document.querySelectorAll("section.nx-card")].find((card) => card.textContent?.includes(name));
     expect(document.querySelectorAll("section.nx-card").length).toBeLessThan(devices.length);
 
-    const search = document.querySelector<HTMLInputElement>('input[aria-label="搜索设备"]');
+    const search = document.querySelector<HTMLInputElement>('input[aria-label="Search devices"]');
     if (!search) throw new Error("Device search input not found");
     act(() => search.focus());
     setInputValue(search, "needle-device");
@@ -858,7 +858,7 @@ describe("Device management view - device list and metrics", () => {
     expect([...(target?.querySelectorAll("button") ?? [])].map((button) => button.textContent?.trim())).toEqual(
       expect.arrayContaining(["Open workspace", "Details"]),
     );
-    expect(target?.querySelector('button[aria-label="更多操作"]')).not.toBeNull();
+    expect(target?.querySelector('button[aria-label="More actions"]')).not.toBeNull();
     expect(document.activeElement).toBe(search);
 
     setInputValue(search, "");
@@ -1079,7 +1079,7 @@ describe("Device management view - device list and metrics", () => {
 
       // The code is issued automatically when the panel opens.
       issuedShown = true;
-      await flushUntil(() => document.body.textContent?.includes("等待设备接入") ?? false);
+      await flushUntil(() => document.body.textContent?.includes("Waiting for the device to enroll") ?? false);
       expect(firstItem?.style.transform).toBe("translateY(-240px)");
 
       const details = [...document.querySelectorAll("details")].find((d) => d.querySelector("summary")?.textContent === "More options");
@@ -1126,7 +1126,7 @@ describe("Device management view - device list and metrics", () => {
     await flushUntil(() => document.body.textContent?.includes("browser-01") ?? false);
 
     const browserCard = [...document.querySelectorAll(".nx-card")].find((c) => c.textContent?.includes("browser-01"));
-    expect(browserCard?.textContent).toContain("无运行状态和指标");
+    expect(browserCard?.textContent).toContain("so there is no status or metrics");
     expect([...(browserCard?.querySelectorAll("button") ?? [])].some((b) => b.textContent?.trim() === "Metrics")).toBe(false);
 
     expect([...document.querySelectorAll(".nx-card")].find((c) => c.textContent?.includes("old-laptop"))).toBeUndefined();
@@ -1140,13 +1140,13 @@ describe("Device management view - device list and metrics", () => {
     route(fleetHandler({ devices: { devices: [] } }));
     seedUser(SUPERADMIN);
     mounted = mountWithClient(createElement(DevicesView));
-    await flushUntil(() => document.body.textContent?.includes("暂无已接入的设备") ?? false);
+    await flushUntil(() => document.body.textContent?.includes("No enrolled devices yet.") ?? false);
     mounted.unmount();
 
-    route(() => ({ status: 500, payload: { error: { code: "internal", message: "数据库错误" } } }));
+    route(() => ({ status: 500, payload: { error: { code: "internal", message: "database error" } } }));
     mounted = mountWithClient(createElement(DevicesView));
     await flushUntil(() => document.body.textContent?.includes("Failed to load device list") ?? false);
-    expect(document.body.textContent).toContain("数据库错误");
+    expect(document.body.textContent).toContain("database error");
   });
 });
 
@@ -1155,7 +1155,7 @@ describe("Device management view - enrollment code issuance", () => {
     mounted = mountWithClient(createElement(DevicesView));
     await flushUntil(() => document.body.textContent?.includes("web-01") ?? false);
     click([...document.querySelectorAll("button")].find((b) => b.textContent?.includes("Enroll a new device")) as HTMLButtonElement);
-    await flushUntil(() => document.body.textContent?.includes("等待设备接入") ?? false);
+    await flushUntil(() => document.body.textContent?.includes("Waiting for the device to enroll") ?? false);
   };
   const buttonTexts = () => [...document.querySelectorAll("button")].map((b) => b.textContent?.trim());
 
@@ -1171,15 +1171,15 @@ describe("Device management view - enrollment code issuance", () => {
 
     const text = document.body.textContent ?? "";
     expect(text).toContain("An enrollment code can be used only once, and the device credential is stored only on the device.");
-    expect(text).toContain("接入码 15 分钟后失效");
-    expect(text).toContain("无法读取服务端版本");
-    expect(text).toContain("随用户登录自动启动");
-    expect(text).not.toContain("高级说明");
-    expect(text).not.toContain("散列");
+    expect(text).toContain("Enrollment code expires in 15 minutes");
+    expect(text).toContain("Cannot read the server version");
+    expect(text).toContain("starts automatically at user sign-in");
+    expect(text).not.toContain("Advanced notes");
+    expect(text).not.toContain("hash");
     const labels = buttonTexts();
     expect(labels).toContain("Close");
     expect(labels).not.toContain("Done");
-    expect(labels).not.toContain("刷新设备列表");
+    expect(labels).not.toContain("Refresh device list");
 
     // The data directory is optional: the CLI resolves --data-dir > NEXTERM_DATA_DIR > default itself.
     const codes = [...document.querySelectorAll("code")].map((c) => c.textContent ?? "");
@@ -1187,7 +1187,7 @@ describe("Device management view - enrollment code issuance", () => {
       `nexterm-agent enroll --server 'https://nexterm.example.com' --code 'fleet-code-1'`,
     );
     expect(codes).toContain(`nexterm-agent install`);
-    // The fallback address lives inside the "更多选项" disclosure.
+    // The fallback address lives inside the "More options" disclosure.
     const more = [...document.querySelectorAll("details")].find((d) => d.querySelector("summary")?.textContent === "More options");
     expect(more?.open).toBe(false);
     expect(more?.textContent).toContain(
@@ -1209,7 +1209,7 @@ describe("Device management view - enrollment code issuance", () => {
     expect(enrollToggle().getAttribute("aria-expanded")).toBe("false");
 
     click(enrollToggle());
-    expect(document.body.textContent).toContain("等待设备接入");
+    expect(document.body.textContent).toContain("Waiting for the device to enroll");
     expect(issueCount()).toBe(1);
     await flush();
 
@@ -1235,18 +1235,18 @@ describe("Device management view - enrollment code issuance", () => {
     const handler = fleetHandler();
     route((url, method, body) =>
       url === "/device/enroll-codes" && fail
-        ? { status: 500, payload: { error: { code: "internal", message: "数据库错误" } } }
+        ? { status: 500, payload: { error: { code: "internal", message: "database error" } } }
         : handler(url, method, body),
     );
     seedUser(SUPERADMIN);
     mounted = mountWithClient(createElement(DevicesView));
     await flushUntil(() => document.body.textContent?.includes("web-01") ?? false);
     click([...document.querySelectorAll("button")].find((b) => b.textContent?.includes("Enroll a new device")) as HTMLButtonElement);
-    await flushUntil(() => document.body.textContent?.includes("接入码生成失败") ?? false);
-    expect(document.body.textContent).toContain("请检查网络后重试");
+    await flushUntil(() => document.body.textContent?.includes("Failed to generate the enrollment code") ?? false);
+    expect(document.body.textContent).toContain("Check your network and try again.");
     fail = false;
     click([...document.querySelectorAll("button")].find((b) => b.textContent?.trim() === "Retry" && b.closest("#enroll-panel-title, section[aria-labelledby]")) as HTMLButtonElement);
-    await flushUntil(() => document.body.textContent?.includes("等待设备接入") ?? false);
+    await flushUntil(() => document.body.textContent?.includes("Waiting for the device to enroll") ?? false);
   });
 
   it("explains how to proceed when no base URL is configured and issues no code", async () => {
@@ -1255,7 +1255,7 @@ describe("Device management view - enrollment code issuance", () => {
     mounted = mountWithClient(createElement(DevicesView));
     await flushUntil(() => document.body.textContent?.includes("web-01") ?? false);
     click([...document.querySelectorAll("button")].find((b) => b.textContent?.includes("Enroll a new device")) as HTMLButtonElement);
-    await flushUntil(() => document.body.textContent?.includes("尚未配置接入地址") ?? false);
+    await flushUntil(() => document.body.textContent?.includes("No enrollment address is configured") ?? false);
     expect(buttonTexts()).toContain("Configure enrollment address");
     expect(calls.some((c) => c.url === "/device/enroll-codes")).toBe(false);
   });
@@ -1266,10 +1266,10 @@ describe("Device management view - enrollment code issuance", () => {
     await openPanel();
 
     vi.stubGlobal("navigator", { clipboard: undefined });
-    click(document.querySelector<HTMLButtonElement>('button[aria-label="复制接入码"]') as HTMLButtonElement);
+    click(document.querySelector<HTMLButtonElement>('button[aria-label="Copy enrollment code"]') as HTMLButtonElement);
     await flush();
     expect(document.body.textContent).toContain("Copy failed");
-    expect(document.querySelector('[role="alert"]')?.textContent).toContain("手动复制");
+    expect(document.querySelector('[role="alert"]')?.textContent).toContain("manually");
   });
 
   it("gates issuance and overwrite saving on base URL loading, error, and ready states and allows retry after failure", async () => {
@@ -1303,24 +1303,24 @@ describe("Device management view - enrollment code issuance", () => {
     click([...document.querySelectorAll("button")].find((b) => b.textContent?.includes("Enroll a new device")) as HTMLButtonElement);
     expect(enrollCalls).toBe(0);
     click([...document.querySelectorAll("button")].find((b) => b.textContent?.trim() === "Expand to edit") as HTMLButtonElement);
-    await flushUntil(() => document.body.textContent?.includes("正在读取接入地址") ?? false);
-    expect(document.querySelector('input[aria-label="新接入地址"]')).toBeNull();
+    await flushUntil(() => document.body.textContent?.includes("Reading enrollment address") ?? false);
+    expect(document.querySelector('input[aria-label="New enrollment address"]')).toBeNull();
     expect([...document.querySelectorAll("button")].some((b) => b.textContent?.includes("Save changes"))).toBe(false);
 
     await act(async () => {
-      firstBaseUrls.reject(new Error("地址服务不可用"));
+      firstBaseUrls.reject(new Error("address service unavailable"));
       await firstBaseUrls.promise.catch(() => {});
     });
-    await flushUntil(() => document.body.textContent?.includes("无法读取接入地址") ?? false);
-    expect(document.body.textContent).toContain("地址服务不可用");
+    await flushUntil(() => document.body.textContent?.includes("Cannot read the enrollment address") ?? false);
+    expect(document.body.textContent).toContain("address service unavailable");
     expect(enrollCalls).toBe(0);
-    expect(document.querySelector('input[aria-label="新接入地址"]')).toBeNull();
+    expect(document.querySelector('input[aria-label="New enrollment address"]')).toBeNull();
 
     const baseCard = document.querySelector("#fleet-base-urls");
     const retry = [...(baseCard?.querySelectorAll("button") ?? [])].find((b) => b.textContent?.trim() === "Retry");
     expect(retry).toBeTruthy();
     click(retry as HTMLButtonElement);
-    await flushUntil(() => baseUrlCalls === 2 && document.querySelector('input[aria-label="新接入地址"]') !== null);
+    await flushUntil(() => baseUrlCalls === 2 && document.querySelector('input[aria-label="New enrollment address"]') !== null);
     const save = [...document.querySelectorAll("button")].find((b) => b.textContent?.includes("Save changes"));
     expect(save).toBeTruthy();
 
@@ -1342,8 +1342,8 @@ describe("Device management view - revocation and autostart", () => {
     await flushUntil(() => calls.some((c) => c.url === "/fleet/devices/d-1/revoke"));
 
     expect(mocks.ask).toHaveBeenCalledTimes(1);
-    expect(String(mocks.ask.mock.calls[0]?.[0])).toContain("无法恢复");
-    expect(String(mocks.ask.mock.calls[0]?.[0])).toContain("重新生成接入码");
+    expect(String(mocks.ask.mock.calls[0]?.[0])).toContain("cannot be undone");
+    expect(String(mocks.ask.mock.calls[0]?.[0])).toContain("generate a new enrollment code");
     expect(calls.filter((c) => c.url === "/fleet/devices" && c.method === "GET").length).toBeGreaterThanOrEqual(2);
   });
 
@@ -1369,7 +1369,7 @@ describe("Device management view - revocation and autostart", () => {
 
     const card = [...document.querySelectorAll(".nx-card")].find((c) => c.textContent?.includes("web-01"));
     await expandDetails(card);
-    const checkbox = card?.querySelector<HTMLInputElement>('input[aria-label="随登录自动启动"]');
+    const checkbox = card?.querySelector<HTMLInputElement>('input[aria-label="Start automatically at sign-in"]');
     expect(checkbox?.checked).toBe(true);
     click(checkbox as HTMLInputElement);
     await flushUntil(() => calls.some((c) => c.url === "/fleet/devices/d-1/autostart"));
@@ -1392,7 +1392,7 @@ describe("Device management view - revocation and autostart", () => {
     const card = [...document.querySelectorAll(".nx-card")].find((c) => c.textContent?.includes("desk-01"));
     await expandDetails(card);
     expect(card?.textContent).toContain("Device agent service");
-    expect(card?.querySelector('input[aria-label="随登录自动启动"]')).toBeNull();
+    expect(card?.querySelector('input[aria-label="Start automatically at sign-in"]')).toBeNull();
   });
 
   it("marks an agent device and a local-helper device that share one helper, and no others", async () => {
@@ -1414,12 +1414,12 @@ describe("Device management view - revocation and autostart", () => {
 
     const cardOf = (name: string) => [...document.querySelectorAll(".nx-card")].find((c) => c.textContent?.includes(name));
     expect(cardOf("box-agent")?.textContent).toContain("Shares the persistent terminal with the local terminal");
-    expect(cardOf("box-desktop")?.textContent).toContain("与「box-agent」共用持久终端");
-    expect(cardOf("other-box")?.textContent).not.toContain("共用持久终端");
-    expect(cardOf("no-digest")?.textContent).not.toContain("共用持久终端");
+    expect(cardOf("box-desktop")?.textContent).toContain("Shares the persistent terminal with \"box-agent\"");
+    expect(cardOf("other-box")?.textContent).not.toContain("Shares the persistent terminal");
+    expect(cardOf("no-digest")?.textContent).not.toContain("Shares the persistent terminal");
     // Same digest but another instance id (another machine), or no id (older agent): never paired.
-    expect(cardOf("twin-box")?.textContent).not.toContain("共用持久终端");
-    expect(cardOf("old-agent")?.textContent).not.toContain("共用持久终端");
+    expect(cardOf("twin-box")?.textContent).not.toContain("Shares the persistent terminal");
+    expect(cardOf("old-agent")?.textContent).not.toContain("Shares the persistent terminal");
   });
 
   it("confirms that offline autostart changes only save desired state", async () => {
@@ -1431,14 +1431,14 @@ describe("Device management view - revocation and autostart", () => {
 
     const card = [...document.querySelectorAll(".nx-card")].find((c) => c.textContent?.includes("db-02"));
     await expandDetails(card);
-    const checkbox = card?.querySelector<HTMLInputElement>('input[aria-label="随登录自动启动"]');
+    const checkbox = card?.querySelector<HTMLInputElement>('input[aria-label="Start automatically at sign-in"]');
     expect(checkbox?.checked).toBe(false);
     click(checkbox as HTMLInputElement);
     await flushUntil(() => calls.some((c) => c.url === "/fleet/devices/d-2/autostart"));
 
     expect(mocks.ask).toHaveBeenCalledTimes(1);
-    expect(String(mocks.ask.mock.calls[0]?.[0])).toContain("Offline");
-    expect(String(mocks.ask.mock.calls[0]?.[0])).toContain("Settings saved");
+    expect(String(mocks.ask.mock.calls[0]?.[0])).toContain("is currently offline");
+    expect(String(mocks.ask.mock.calls[0]?.[0])).toContain("The settings are saved");
     const autostartCall = calls.find((c) => c.url === "/fleet/devices/d-2/autostart");
     expect(autostartCall?.body).toEqual({ desired: true });
   });
@@ -1455,8 +1455,8 @@ describe("Device management view - remote terminal switch and version note", () 
     mounted = mountWithClient(createElement(DevicesView));
     await flushUntil(() => document.body.textContent?.includes("web-01") ?? false);
 
-    expect(cardWith("web-01")?.textContent).toContain("远程终端已开启");
-    expect(cardWith("db-02")?.textContent).toContain("远程终端已关闭");
+    expect(cardWith("web-01")?.textContent).toContain("remote terminal On");
+    expect(cardWith("db-02")?.textContent).toContain("remote terminal Off");
   });
 
   it("turns the remote terminal on with one click, even for an offline device after its info dialog", async () => {
@@ -1468,13 +1468,13 @@ describe("Device management view - remote terminal switch and version note", () 
 
     const card = cardWith("db-02");
     await expandDetails(card);
-    const checkbox = card?.querySelector<HTMLInputElement>('input[aria-label="远程终端"]');
+    const checkbox = card?.querySelector<HTMLInputElement>('input[aria-label="Remote terminal"]');
     expect(checkbox?.checked).toBe(false);
     click(checkbox as HTMLInputElement);
     await flushUntil(() => calls.some((c) => c.url === "/fleet/devices/d-2/terminal-access"));
 
     expect(calls.find((c) => c.url === "/fleet/devices/d-2/terminal-access")?.body).toEqual({ enabled: true });
-    await flushUntil(() => cardWith("db-02")?.textContent?.includes("远程终端已开启") ?? false);
+    await flushUntil(() => cardWith("db-02")?.textContent?.includes("remote terminal On") ?? false);
   });
 
   it("enables an online device without any confirmation", async () => {
@@ -1487,7 +1487,7 @@ describe("Device management view - remote terminal switch and version note", () 
 
     const card = cardWith("web-01");
     await expandDetails(card);
-    click(card?.querySelector<HTMLInputElement>('input[aria-label="远程终端"]') as HTMLInputElement);
+    click(card?.querySelector<HTMLInputElement>('input[aria-label="Remote terminal"]') as HTMLInputElement);
     await flushUntil(() => calls.some((c) => c.url === "/fleet/devices/d-1/terminal-access"));
 
     expect(mocks.ask).not.toHaveBeenCalled();
@@ -1502,12 +1502,12 @@ describe("Device management view - remote terminal switch and version note", () 
 
     const card = cardWith("web-01");
     await expandDetails(card);
-    const checkbox = card?.querySelector<HTMLInputElement>('input[aria-label="远程终端"]') as HTMLInputElement;
+    const checkbox = card?.querySelector<HTMLInputElement>('input[aria-label="Remote terminal"]') as HTMLInputElement;
     click(checkbox);
     await flushUntil(() => mocks.ask.mock.calls.length === 1);
     const message = String(mocks.ask.mock.calls[0]?.[0]);
-    expect(message).toContain("拒绝新的远程终端");
-    expect(message).toContain("已有连接保留");
+    expect(message).toContain("rejects new remote terminal");
+    expect(message).toContain("Existing connections are kept");
     await flush();
     expect(calls.some((c) => c.url.endsWith("/terminal-access"))).toBe(false);
 
@@ -1515,11 +1515,11 @@ describe("Device management view - remote terminal switch and version note", () 
     click(checkbox);
     await flushUntil(() => calls.some((c) => c.url === "/fleet/devices/d-1/terminal-access"));
     expect(calls.find((c) => c.url === "/fleet/devices/d-1/terminal-access")?.body).toEqual({ enabled: false });
-    await flushUntil(() => cardWith("web-01")?.textContent?.includes("远程终端已关闭") ?? false);
+    await flushUntil(() => cardWith("web-01")?.textContent?.includes("remote terminal Off") ?? false);
   });
 
   it("labels an automatic upgrade failure apart from a background service error", async () => {
-    const upgrade = "自动升级到 0.3.0 失败（新版本启动后 120 秒内未连上服务端），已于 2026-11-20 10:00:00 回滚到之前的版本";
+    const upgrade = "Automatic upgrade to 0.3.0 failed (The new version did not connect to the server within 120 seconds of starting); rolled back to the previous version at 2026-11-20 10:00:00";
     route(
       fleetHandler({
         devices: {
@@ -1536,10 +1536,10 @@ describe("Device management view - remote terminal switch and version note", () 
     await flushUntil(() => document.body.textContent?.includes("both-01") ?? false);
 
     expect(cardWith("up-01")?.textContent).toContain(upgrade);
-    expect(cardWith("up-01")?.textContent).not.toContain("自动升级失败：");
-    expect(cardWith("up-01")?.textContent).not.toContain("设备代理服务出错");
-    expect(cardWith("both-01")?.textContent).toContain("设备代理服务出错：unit failed");
-    expect(cardWith("both-01")?.textContent).not.toContain("设备代理服务出错：unit failed; ");
+    expect(cardWith("up-01")?.textContent).not.toContain("Automatic upgrade failed:");
+    expect(cardWith("up-01")?.textContent).not.toContain("Device agent service error");
+    expect(cardWith("both-01")?.textContent).toContain("Device agent service error: unit failed");
+    expect(cardWith("both-01")?.textContent).not.toContain("Device agent service error: unit failed; ");
     expect(cardWith("both-01")?.textContent).toContain(upgrade);
   });
 
@@ -1563,10 +1563,10 @@ describe("Device management view - remote terminal switch and version note", () 
     mounted = mountWithClient(createElement(DevicesView));
     await flushUntil(() => document.body.textContent?.includes("old-01") ?? false);
 
-    expect(cardWith("old-01")?.textContent).toContain("设备代理版本过旧（设备 0.2.2，服务端 0.3.0）");
+    expect(cardWith("old-01")?.textContent).toContain("The device agent is too old (device 0.2.2, server 0.3.0)");
     expect(cardWith("old-01")?.textContent).toContain("nexterm-agent update");
     for (const name of ["new-01", "same-01", "dev-01", "zero-01", "db-02"]) {
-      expect(cardWith(name)?.textContent).not.toContain("服务端 0.3.0");
+      expect(cardWith(name)?.textContent).not.toContain("server 0.3.0");
     }
   });
 
@@ -1601,10 +1601,10 @@ describe("Device management view - autostart drift from installed/enabled", () =
     await flushUntil(() => document.body.textContent?.includes("drift-01") ?? false);
 
     const card = [...document.querySelectorAll(".nx-card")].find((c) => c.textContent?.includes("drift-01"));
-    expect(card?.textContent).not.toContain("没有生效");
+    expect(card?.textContent).not.toContain("is not in effect");
     expect(card?.querySelector('[role="status"]')).toBeNull();
     await expandDetails(card);
-    expect(card?.textContent).toContain("当前已生效");
+    expect(card?.textContent).toContain("current In effect");
     expect(card?.textContent).toContain("Device agent service");
     expect(card?.textContent).toContain("Not running");
   });
@@ -1618,7 +1618,7 @@ describe("Device management view - autostart drift from installed/enabled", () =
     const card = [...document.querySelectorAll(".nx-card")].find((c) => c.textContent?.includes("drift-01"));
     expect(card?.querySelector('[role="status"]')?.textContent).toContain("Start at user sign-in is set, but it is not in effect right now");
     await expandDetails(card);
-    expect(card?.textContent).toContain("当前未生效");
+    expect(card?.textContent).toContain("current Not in effect");
     expect(card?.textContent).toContain("Running");
   });
 });
@@ -1635,10 +1635,10 @@ describe("Device management view - card layout", () => {
     expect(buttonByText(cardOf("web-01"), "Offline reason")).toBeUndefined();
 
     const offline = cardOf("db-02");
-    expect(offline?.textContent).not.toContain("常见原因");
+    expect(offline?.textContent).not.toContain("Common causes");
     click(buttonByText(offline, "Offline reason") as HTMLButtonElement);
-    expect(offline?.textContent).toContain("常见原因");
-    expect(offline?.textContent).toContain("Enroll a new device");
+    expect(offline?.textContent).toContain("Common causes");
+    expect(offline?.textContent).toContain("\"Enroll new device\"");
   });
 
   it("hides internal jargon and shows relative time with the absolute time on hover", async () => {
@@ -1649,7 +1649,7 @@ describe("Device management view - card layout", () => {
     const card = [...document.querySelectorAll(".nx-card")].find((c) => c.textContent?.includes("web-01"));
 
     expect(card?.textContent).not.toContain("Revoke");
-    expect(card?.textContent).not.toContain("期望自启动");
+    expect(card?.textContent).not.toContain("Expected autostart");
     expect(card?.querySelector("time")?.getAttribute("title")).toBe(formatTime(AGENT_DEVICE.agent.last_seen_at));
     expect(card?.textContent).toContain("Linux");
   });
@@ -1664,7 +1664,7 @@ describe("Device management view - card layout", () => {
     expect(card?.querySelector('[role="status"]')).toBeNull();
     await expandDetails(card);
     expect(card?.textContent).toContain("Allow new terminals, files and port forwarding connections");
-    expect(card?.querySelector('button[aria-label="复制接入地址"]')).not.toBeNull();
+    expect(card?.querySelector('button[aria-label="Copy enrollment address"]')).not.toBeNull();
     expect(card?.querySelector("code")?.textContent).toBe("https://nexterm.example.com");
   });
 
@@ -1687,7 +1687,7 @@ describe("Device management view - card layout", () => {
     mounted = mountWithClient(createElement(DevicesView));
     await flushUntil(() => document.body.textContent?.includes("rev-drift") ?? false);
     const card = [...document.querySelectorAll(".nx-card")].find((c) => c.textContent?.includes("rev-drift"));
-    expect(card?.querySelector('[role="status"]')?.textContent).toContain("已设置不自动启动");
+    expect(card?.querySelector('[role="status"]')?.textContent).toContain("Autostart is off");
   });
 });
 
@@ -1734,7 +1734,7 @@ describe("Device management view - account switching isolation", () => {
     seedUser(SUPERADMIN);
     mounted = mountWithClient(createElement(DevicesView));
 
-    await flushUntil(() => document.body.textContent?.includes("2 个地址") ?? false);
+    await flushUntil(() => document.body.textContent?.includes("2 addresses") ?? false);
     const openButton = [...document.querySelectorAll("button")].find((b) => b.textContent?.includes("Enroll a new device"));
     click(openButton as HTMLButtonElement);
     await flushUntil(() => document.body.textContent?.includes("old-admin-code") ?? false);
@@ -1815,7 +1815,7 @@ describe("Device management view - account isolation during issuance", () => {
     await flush();
     await flush();
     expect(document.body.textContent).not.toContain("old-admin-code");
-    expect(document.body.textContent).not.toContain("正在生成");
+    expect(document.body.textContent).not.toContain("Generating");
 
     // The new account can reopen the enrollment panel and issue normally; issuing is not stuck by the old finally.
     click([...document.querySelectorAll("button")].find((b) => b.textContent?.includes("Enroll a new device")) as HTMLButtonElement);
@@ -1837,7 +1837,7 @@ describe("Device management view - real-time online/offline events", () => {
     expect(cardOf("web-01")?.textContent).toContain("Online");
 
     const handler = mocks.deviceStatusHandlers.at(-1);
-    if (!handler) throw new Error("device://status 未订阅");
+    if (!handler) throw new Error("device://status not subscribed");
     const fetchesBefore = calls.length;
 
     // Unknown device ID (someone else's device): ignored, no card is polluted.

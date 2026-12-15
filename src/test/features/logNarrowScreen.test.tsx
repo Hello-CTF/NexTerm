@@ -128,7 +128,7 @@ describe("log views on narrow screens", () => {
 
   it("puts the include filter on its own full-width row", () => {
     mounted = mountWithClient(createElement(MultiHostLogTail, { sessions }));
-    const input = mounted.container.querySelector<HTMLInputElement>('input[aria-label="包含正则"]')!;
+    const input = mounted.container.querySelector<HTMLInputElement>('input[aria-label="Matches regex"]')!;
     expect(input.className).toContain("max-[560px]:basis-full");
     expect(input.className).toContain("max-[560px]:order-last");
   });
@@ -138,7 +138,7 @@ describe("log views on narrow screens", () => {
     mounted = mountWithClient(createElement(MultiHostLogTail, { sessions, initialSelected: ["s1"] }));
     const log = logArea(mounted.container);
     expect(log.dataset.wrap).toBe("true");
-    const toggle = mounted.container.querySelector<HTMLButtonElement>('button[aria-label="更多选项"]')!;
+    const toggle = mounted.container.querySelector<HTMLButtonElement>('button[aria-label="More options"]')!;
     click(toggle);
     const box = Array.from(mounted.container.querySelectorAll<HTMLInputElement>('input[type="checkbox"]')).find(
       (input) => input.closest("label")?.textContent?.includes("Word wrap"),
@@ -157,8 +157,8 @@ describe("log views on narrow screens", () => {
   it("offers a jump-to-latest button once the user scrolls away, and hides it again on tap", async () => {
     setNarrow(false);
     mounted = mountWithClient(createElement(MultiHostLogTail, { sessions, initialSelected: ["s1"] }));
-    click(mounted.container.querySelector<HTMLButtonElement>('button[aria-label="选择主机与来源"]')!);
-    const sourceInput = mounted.container.querySelector<HTMLInputElement>('input[aria-label="来源 host-one"]')!;
+    click(mounted.container.querySelector<HTMLButtonElement>('button[aria-label="Choose hosts and sources"]')!);
+    const sourceInput = mounted.container.querySelector<HTMLInputElement>('input[aria-label="Source host-one"]')!;
     setInputValue(sourceInput, "/var/log/one.log");
     clickButton(mounted.container, "Start following");
     await flushUntil(() => mocks.start.mock.calls.length === 1);
@@ -187,7 +187,7 @@ describe("ServiceJournal on narrow screens", () => {
   it("lets the filters share a row and wraps lines by default on a phone", () => {
     setNarrow(true);
     mounted = mountWithClient(createElement(ServiceJournal, { session, host: "host-one", unit: "nginx.service", onClose: vi.fn() }));
-    const include = mounted.container.querySelector<HTMLInputElement>('input[aria-label="日志匹配正则"]')!;
+    const include = mounted.container.querySelector<HTMLInputElement>('input[aria-label="Log match regex"]')!;
     expect(include.className).toContain("flex-1");
     expect(include.className).not.toMatch(/(^|\s)w-52(\s|$)/);
     expect(logArea(mounted.container).dataset.wrap).toBe("true");

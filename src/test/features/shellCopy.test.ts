@@ -45,7 +45,7 @@ function ws(panes: Pane[]): Workspace {
 }
 
 describe("describeError", () => {
-  it("turns technical messages into plain Chinese by code and keeps the raw text for the details disclosure", () => {
+  it("turns technical messages into plain language by code and keeps the raw text for the details disclosure", () => {
     const err = { code: "not_found", message: "session not found" };
     expect(describeError(err)).toBe("The content was not found. It may have been deleted.");
     expect(describeErrorDetail(err)).toBe("code=not_found | session not found");
@@ -58,11 +58,11 @@ describe("describeError", () => {
     expect(describeError({ code: "ssh", message: "SSH dial host:22: refused" })).toContain("SSH");
   });
 
-  it("keeps messages that are already readable Chinese", () => {
+  it("keeps messages that are already readable", () => {
     expect(describeError({ code: "bad_param", message: "参数错误: 请选择 schema" })).toBe("参数错误: 请选择 schema");
     expect(describeError({ code: "vault_locked", message: "The credential vault is locked; unlock it first" })).toBe("The credential vault is locked; unlock it first");
     expect(describeErrorDetail({ code: "vault_locked", message: "The credential vault is locked; unlock it first" })).toBe(
-      "code=vault_locked | 凭据库已锁定，请先解锁",
+      "code=vault_locked | The credential vault is locked; unlock it first",
     );
   });
 
@@ -71,7 +71,7 @@ describe("describeError", () => {
     const text = describeError(err);
     expect(text).not.toMatch(/HTTP|JSON|404/);
     expect(describeErrorDetail(err)).toContain("404");
-    expect(describeError(new Error("上传失败（HTTP 502）"))).toBe("上传失败");
+    expect(describeError(new Error("Upload failed (HTTP 502)"))).toBe("Upload failed");
     expect(describeError(new TypeError("Failed to fetch"))).toBe("The network request failed. Check your network connection and try again.");
   });
 
@@ -123,9 +123,9 @@ describe("connectProgressText", () => {
   });
 
   it("distinguishes the target host from the hop number", () => {
-    expect(connectProgressText(at("dial", 0))).toBe("目标主机 · TCP 拨号");
-    expect(connectProgressText(at("handshake", 1, 2))).toBe("跳板 1/2 · SSH 握手认证");
-    expect(connectProgressText(at("channel", 2, 2))).toBe("跳板 2/2 · 经跳板打开通道");
+    expect(connectProgressText(at("dial", 0))).toBe("Target host · TCP dial");
+    expect(connectProgressText(at("handshake", 1, 2))).toBe("Jump host 1/2 · SSH handshake authentication");
+    expect(connectProgressText(at("channel", 2, 2))).toBe("Jump host 2/2 · Open channel through jump host");
   });
 });
 
@@ -175,7 +175,8 @@ describe("closeWorkspace batch close", () => {
     const toasts = useUi.getState().toasts;
     expect(toasts).toHaveLength(1);
     expect(toasts[0].kind).toBe("error");
-    expect(toasts[0].text).toContain("1 个终端操作失败：连接已断开，请重新连接后再试");
+    expect(toasts[0].text).toContain("1 terminal operation");
+    expect(toasts[0].text).toContain("failed: The connection was lost. Reconnect and try again.");
     expect(useUi.getState().workspaces).toHaveLength(1);
     expect(useUi.getState().workspaces[0].panes[0].tabs).toEqual([
       { ...failed, closeError: "The connection was lost. Reconnect and try again." },
@@ -227,12 +228,12 @@ describe("closeWorkspace batch close", () => {
 
     expect(mocks.ask).toHaveBeenCalledTimes(1);
     const message = mocks.ask.mock.calls[0][0] as string;
-    expect(message).toContain("尚未保存");
+    expect(message).toContain("files are unsaved and changes will be lost on close");
     expect(message).toContain("notes.txt");
     expect(message).toContain("WinRM non-interactive");
     expect(useUi.getState().workspaces).toHaveLength(0);
     const toasts = useUi.getState().toasts;
     expect(toasts).toHaveLength(1);
-    expect(toasts[0].text).toContain("1 个进程已结束");
+    expect(toasts[0].text).toContain("1 processes ended");
   });
 });

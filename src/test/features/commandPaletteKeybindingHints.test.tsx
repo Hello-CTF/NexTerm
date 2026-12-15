@@ -81,10 +81,10 @@ afterEach(() => {
 describe("command palette keybinding hints", () => {
   it("shows the default bindings with their descriptions", async () => {
     await show();
-    expect(optionHint("Quick connect…")).toBe("Ctrl+Shift+K · 只看主机 · Tab 切换");
+    expect(optionHint("Quick connect…")).toBe("Ctrl+Shift+K · Hosts only · Tab to switch");
     expect(optionHint("Open local terminal")).toBe("This device");
-    expect(optionHint("Split down")).toBe("Ctrl+Shift+D · 拆分当前窗格");
-    expect(optionHint("Split right")).toBe("Ctrl+Shift+\\ · 拆分当前窗格");
+    expect(optionHint("Split down")).toBe("Ctrl+Shift+D · Split current pane");
+    expect(optionHint("Split right")).toBe("Ctrl+Shift+\\ · Split current pane");
   });
 
   it("follows rebound bindings and the displayed key matches the dispatched action", async () => {
@@ -94,9 +94,9 @@ describe("command palette keybinding hints", () => {
       setKeybinding("splitDown", "Alt+s");
     });
     await show();
-    expect(optionHint("Quick connect…")).toBe("Alt+Q · 只看主机 · Tab 切换");
+    expect(optionHint("Quick connect…")).toBe("Alt+Q · Hosts only · Tab to switch");
     expect(optionHint("Open local terminal")).toBe("This device");
-    expect(optionHint("Split down")).toBe("Alt+S · 拆分当前窗格");
+    expect(optionHint("Split down")).toBe("Alt+S · Split current pane");
 
     const quick = matchAppKeybinding(
       new KeyboardEvent("keydown", { key: "q", altKey: true }),
@@ -130,9 +130,9 @@ describe("command palette keybinding hints", () => {
     );
     act(() => loadKeybindings());
     await show();
-    expect(optionHint("Quick connect…")).toBe("Alt+Q · 只看主机 · Tab 切换");
+    expect(optionHint("Quick connect…")).toBe("Alt+Q · Hosts only · Tab to switch");
     expect(optionHint("Open local terminal")).toBe("This device");
-    expect(optionHint("Split down")).toBe("Alt+S · 拆分当前窗格");
+    expect(optionHint("Split down")).toBe("Alt+S · Split current pane");
     expect(getKeybinding("quickConnect")).toBe("Alt+q");
     expect(getKeybinding("closeTab")).toBe("Ctrl+Alt+w");
   });

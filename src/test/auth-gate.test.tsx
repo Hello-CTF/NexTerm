@@ -98,7 +98,7 @@ beforeEach(() => {
   mocks.writeText.mockResolvedValue(undefined);
   Object.assign(navigator, { clipboard: { writeText: mocks.writeText } });
   mocks.status.mockResolvedValue({ initialized: true, registration_open: false, auth: "on" });
-  mocks.me.mockRejectedValue({ code: "forbidden", message: "会话无效或缺失", status: 401 });
+  mocks.me.mockRejectedValue({ code: "forbidden", message: "The session is invalid or missing; sign in again", status: 401 });
   mocks.init.mockResolvedValue({ user: ADMIN, csrf_token: "csrf-1" });
   mocks.login.mockResolvedValue({ user: ADMIN, csrf_token: "csrf-1" });
   mocks.logout.mockResolvedValue({ ok: true });
@@ -213,7 +213,7 @@ describe("AuthGate loopback login bypass", () => {
     mocks.status.mockResolvedValue({ initialized: false, registration_open: false, auth: "on" });
     mounted = mountGate();
     await flushUntil(() => mounted!.container.textContent?.includes("Initialize NexTerm"));
-    const skip = [...mounted.container.querySelectorAll("button")].find((b) => b.textContent?.includes("暂不初始化"));
+    const skip = [...mounted.container.querySelectorAll("button")].find((b) => b.textContent?.includes("Skip setup"));
     expect(skip).toBeUndefined();
   });
 
@@ -241,7 +241,7 @@ describe("AuthGate loopback login bypass", () => {
 
 describe("AuthGate auth=off", () => {
   it("normalizes an auth=off 403 during refresh to anonymous ready with no gate or error", async () => {
-    mocks.status.mockRejectedValue(new AuthApiError("forbidden", "--auth=off 下账号功能已关闭", 403));
+    mocks.status.mockRejectedValue(new AuthApiError("forbidden", "Account features are disabled under --auth=off", 403));
     mounted = mountGate();
     await flushUntil(() => useAuth.getState().gate === "ready");
     expect(useAuth.getState().status?.auth).toBe("off");
@@ -361,14 +361,14 @@ describe("AuthGate login", () => {
 
     await flushUntil(() => mounted!.container.textContent?.includes("Signing in…"));
     expect(mounted.container.textContent).not.toContain("Unlock");
-    expect(mounted.container.textContent).not.toContain("解密");
+    expect(mounted.container.textContent).not.toMatch(/decrypt/i);
     resolveLogin({ user: ADMIN, csrf_token: "csrf-1" });
     await flushUntil(() => useAuth.getState().gate === "ready");
   });
 
   it("generates and uploads an envelope locally for an admin-created user's first login, then shows the recovery key", async () => {
     // GET /auth/dek returns not_found (users created by an admin have no DEK envelope yet)
-    mocks.dekGet.mockRejectedValue({ code: "not_found", message: "未找到: DEK 信封", status: 404 });
+    mocks.dekGet.mockRejectedValue({ code: "not_found", message: "Not found: DEK envelope", status: 404 });
     mounted = mountGate();
     await flushUntil(() => mounted!.container.textContent?.includes("Sign in"));
 
@@ -441,10 +441,10 @@ describe("AuthGate reset_required forced password change", () => {
 
     await flushUntil(() => mounted!.container.textContent?.includes("You must set a new password first"));
     const resetText = mounted.container.textContent ?? "";
-    expect(resetText).toContain("当前临时密码仅用于本次验证");
-    expect(resetText).toContain("数据密钥、会话和两步验证已清除");
-    expect(resetText).toContain("需从仍持有数据的设备重新同步");
-    expect(resetText).not.toContain("旧密码与加密数据已被清除");
+    expect(resetText).toContain("The current temporary password is for this verification only.");
+    expect(resetText).toContain("The data key, sessions and two-factor authentication have been cleared");
+    expect(resetText).toContain("sync again from a device that still holds the data");
+    expect(resetText).not.toMatch(/encrypted data (?:has|have) been cleared/i);
     const resetInputs = mounted.container.querySelectorAll("input");
     setInputValue(resetInputs[0], "temp-pw-123");
     setInputValue(resetInputs[1], "new-pw-123");
@@ -465,7 +465,7 @@ describe("AuthGate reset_required forced password change", () => {
       user: { ...ADMIN, state: "reset_required", must_change_password: true },
       csrf_token: "csrf-1",
     });
-    mocks.changePassword.mockRejectedValueOnce({ code: "forbidden", message: "原密码错误", status: 403 });
+    mocks.changePassword.mockRejectedValueOnce({ code: "forbidden", message: "Incorrect current password", status: 403 });
     mounted = mountGate();
     await flushUntil(() => mounted!.container.textContent?.includes("Sign in"));
 
@@ -482,7 +482,7 @@ describe("AuthGate reset_required forced password change", () => {
     setInputValue(resetInputs[2], "new-pw-123");
     await flush();
     clickButton(mounted.container, "Set new password");
-    await flushUntil(() => mounted!.container.textContent?.includes("原密码错误"));
+    await flushUntil(() => mounted!.container.textContent?.includes("Incorrect current password"));
 
     // Retry: the correct temp password should reach changePassword (not 409 at dekUpload first)
     const retryInputs = mounted.container.querySelectorAll("input");
@@ -504,7 +504,7 @@ describe("AuthGate recovery-key reset", () => {
 
     clickButton(mounted.container, "Reset password with recovery key");
     await flushUntil(() => mounted!.container.textContent?.includes("Reset with recovery key"));
-    expect(mounted.container.textContent).toContain("重置后，旧密码、数据密钥、所有会话和两步验证绑定将失效");
+    expect(mounted.container.textContent).toContain("After the reset, the old password, data key, all sessions, and the two-factor authentication binding become invalid.");
 
     const inputs = mounted.container.querySelectorAll("input");
     setInputValue(inputs[0], "root");

@@ -18,8 +18,8 @@ let mounted: MountedView | undefined;
 function mountTest() {
   mounted = mountWithClient(createElement(ConnectivityTest, { sessionId: "s1", hostName: "web-01" }));
   const root = mounted.container;
-  setInputValue(root.querySelector<HTMLInputElement>('input[aria-label="目标主机"]')!, "db.internal");
-  setInputValue(root.querySelector<HTMLInputElement>('input[aria-label="目标端口"]')!, "5432");
+  setInputValue(root.querySelector<HTMLInputElement>('input[aria-label="Target host"]')!, "db.internal");
+  setInputValue(root.querySelector<HTMLInputElement>('input[aria-label="Target port"]')!, "5432");
   return root;
 }
 
@@ -66,7 +66,7 @@ describe("ConnectivityTest", () => {
     click(testButton(root));
     await flushUntil(() => mocks.confirmDialog.mock.calls.length > 0);
     const text = mocks.confirmDialog.mock.calls[0][0] as string;
-    expect(text).toContain("实际执行的脚本：\nTest-NetConnection db.internal");
+    expect(text).toContain("Script actually run:\nTest-NetConnection db.internal");
     expect(text).toContain("-EncodedCommand QUJD");
   });
 

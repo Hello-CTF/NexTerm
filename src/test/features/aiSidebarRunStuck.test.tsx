@@ -115,7 +115,7 @@ function permissionStateOf(mode: string, hostMode?: string) {
 
 function stripTabs(view: MountedView): HTMLElement[] {
   return [
-    ...view.container.querySelectorAll<HTMLElement>('[aria-label="对话标签页"] [role="tab"]'),
+    ...view.container.querySelectorAll<HTMLElement>('[aria-label="Conversation tabs"] [role="tab"]'),
   ];
 }
 
@@ -123,7 +123,7 @@ async function send(view: MountedView, text: string) {
   const textarea = view.container.querySelector("textarea");
   if (!textarea) throw new Error("input textarea not found");
   setInputValue(textarea, text);
-  click(view.container.querySelector('button[title="发送（Enter）"]')!);
+  click(view.container.querySelector('button[title="Send (Enter)"]')!);
   await flush();
 }
 
@@ -222,7 +222,7 @@ describe("AiSidebar stuck busy-state fixes", () => {
     vi.useFakeTimers();
     await flush();
     await send(view!, "Long-running task");
-    click(view!.container.querySelector('button[title^="停止当前任务"]')!);
+    click(view!.container.querySelector('button[title^="Stop the current task"]')!);
     await flush();
 
     await act(async () => { await vi.advanceTimersByTimeAsync(5000); });
@@ -257,7 +257,7 @@ describe("AiSidebar stuck busy-state fixes", () => {
       await flushReplay();
     }
 
-    expect(textOf(view!)).toContain("补齐失败");
+    expect(textOf(view!)).toContain("Completion failed. The output may be incomplete.");
     expect(textOf(view!)).toContain("Fill in again");
     expect(useUi.getState().aiBusy).toBe(true);
 
@@ -267,7 +267,7 @@ describe("AiSidebar stuck busy-state fixes", () => {
     await flushReplay();
     act(runFrames);
     expect(textOf(view!)).toContain("onetwothree");
-    expect(textOf(view!)).not.toContain("补齐失败");
+    expect(textOf(view!)).not.toContain("Completion failed. The output may be incomplete.");
 
     emit({ type: "delta", text: " four", seq: 4 });
     act(runFrames);
@@ -294,7 +294,7 @@ describe("AiSidebar stuck busy-state fixes", () => {
       });
       await flushReplay();
     }
-    expect(textOf(view!)).toContain("补齐失败");
+    expect(textOf(view!)).toContain("Completion failed. The output may be incomplete.");
     expect(useUi.getState().aiBusy).toBe(true);
 
     mocks.runEvents.mockResolvedValue([
@@ -303,7 +303,7 @@ describe("AiSidebar stuck busy-state fixes", () => {
     ]);
     clickButton(view!.container, "Fill in again");
     await flushReplay();
-    expect(textOf(view!)).not.toContain("补齐失败");
+    expect(textOf(view!)).not.toContain("Completion failed. The output may be incomplete.");
 
     // Events after the manual replay still apply on the live channel.
     emit({ type: "done", answer: "完整答案", seq: 4 });
@@ -393,7 +393,7 @@ describe("AiSidebar stuck busy-state fixes", () => {
   it("closes the permission panel automatically after sending a message", async () => {
     await flush();
     const shield = view!.container.querySelector<HTMLButtonElement>(
-      'button[title^="AI 权限与模式"]',
+      'button[title^="AI permissions and mode"]',
     )!;
     click(shield);
     await flush();
@@ -426,17 +426,17 @@ describe("AiSidebar stuck busy-state fixes", () => {
     });
     await flush();
     const shield = view!.container.querySelector<HTMLButtonElement>(
-      'button[title^="AI 权限与模式"]',
+      'button[title^="AI permissions and mode"]',
     )!;
     // Opening the panel reloads the permission, which now reports the host's own mode.
     click(shield);
     await flush();
-    expect(shield.title).toContain("自动执行（这台主机单独设置）");
+    expect(shield.title).toContain("Auto run (Separate setting for this host)");
 
     expect(textOf(view!)).toContain("This host's mode");
     const override = view!.container.querySelector<HTMLButtonElement>('button[role="switch"][aria-checked="true"]')!;
     expect(override.textContent).toContain("Separate setting for this host");
-    expect(override.textContent).toContain("全局模式为「读写」");
+    expect(override.textContent).toContain("global mode is “Read-write”");
 
     const readonlyOption = view!.container.querySelector<HTMLButtonElement>('[role="radiogroup"] [role="radio"]')!;
     expect(readonlyOption.textContent).toBe("Read-only");
@@ -614,7 +614,7 @@ describe("AiSidebar stuck busy-state fixes", () => {
     await flush();
     await send(view!, "Long task");
 
-    click(view!.container.querySelector('button[title^="停止当前任务"]')!);
+    click(view!.container.querySelector('button[title^="Stop the current task"]')!);
     await flush();
     expect(mocks.cancel).toHaveBeenCalledWith("job-1");
     expect(textOf(view!)).toContain("Stopping");
@@ -639,7 +639,7 @@ describe("AiSidebar stuck busy-state fixes", () => {
       textarea.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }));
     });
     await flush();
-    expect(textOf(view!)).toContain("等待送达");
+    expect(textOf(view!)).toContain("Extra instruction · Waiting to be delivered…");
 
     const events = deferred<Record<string, unknown>[]>();
     mocks.runs.mockResolvedValue([
@@ -651,7 +651,7 @@ describe("AiSidebar stuck busy-state fixes", () => {
       },
     ]);
     mocks.runEvents.mockReturnValue(events.promise);
-    click(view!.container.querySelector('button[title^="停止当前任务"]')!);
+    click(view!.container.querySelector('button[title^="Stop the current task"]')!);
     await flushUntil(() => mocks.runEvents.mock.calls.length > 0);
     expect(mocks.runEvents).toHaveBeenCalledWith("job-1", 0, 200);
 
@@ -660,7 +660,7 @@ describe("AiSidebar stuck busy-state fixes", () => {
     expect(textOf(view!)).toContain("Stopped");
     // A stopped run hands the instruction it never read back to the composer instead of sending it.
     expect(view!.container.querySelector("textarea")!.value).toBe("Pending steer");
-    expect(textOf(view!)).not.toContain("未送达");
+    expect(textOf(view!)).not.toContain("Not delivered");
     expect(useUi.getState().aiBusy).toBe(false);
 
     emit({ type: "done", answer: "late answer must not replace canceled" });
@@ -808,7 +808,7 @@ describe("AiSidebar stuck busy-state fixes", () => {
     ]);
     mocks.runEvents.mockReturnValue(events.promise);
 
-    click(view!.container.querySelector('button[title^="停止当前任务"]')!);
+    click(view!.container.querySelector('button[title^="Stop the current task"]')!);
     await flushUntil(() => mocks.runEvents.mock.calls.length > 0);
     const before = useUi.getState().aiBoards[GLOBAL_AI_BOARD_KEY].tabs[0].id;
     click(stripTabs(view!)[0].querySelector("button")!);
@@ -861,7 +861,7 @@ describe("AiSidebar stuck busy-state fixes", () => {
     emit({ type: "delta", text: "one", seq: 1 }, 0);
     act(runFrames);
     mocks.runEvents.mockRejectedValue(new Error("offline"));
-    click(view!.container.querySelector('button[title^="停止当前任务"]')!);
+    click(view!.container.querySelector('button[title^="Stop the current task"]')!);
     await flush();
 
     emit({ type: "delta", text: "three", seq: 3 }, 0);
@@ -873,7 +873,7 @@ describe("AiSidebar stuck busy-state fixes", () => {
       await flushReplay();
     }
 
-    expect(textOf(view!)).toContain("补齐失败");
+    expect(textOf(view!)).toContain("Completion failed. The output may be incomplete.");
     expect(useUi.getState().aiBusy).toBe(true);
     emit({ type: "canceled", message: "Stopped" }, 0);
     await flush();
@@ -931,7 +931,7 @@ describe("AiSidebar stuck busy-state fixes", () => {
     await flushReplay();
     expect(useUi.getState().aiBusy).toBe(true);
 
-    click(view!.container.querySelector('button[title^="停止当前任务"]')!);
+    click(view!.container.querySelector('button[title^="Stop the current task"]')!);
     await flush();
     for (let i = 0; i < 12; i++) {
       await act(async () => {
@@ -1022,7 +1022,7 @@ describe("AiSidebar stuck busy-state fixes", () => {
       act(() => {
         view!.root.render(createElement(AiSidebar, { sessionId: "s1", tabId: "t1" }));
       });
-      const textarea = () => view!.container.querySelector<HTMLTextAreaElement>('textarea[aria-label="消息输入"]')!;
+      const textarea = () => view!.container.querySelector<HTMLTextAreaElement>('textarea[aria-label="Message input"]')!;
       expect(textarea().getAttribute("enterkeyhint")).toBe("enter");
       setInputValue(textarea(), "first line");
       const enter = new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true });
@@ -1034,15 +1034,15 @@ describe("AiSidebar stuck busy-state fixes", () => {
       expect(enter.defaultPrevented).toBe(false);
       expect(mocks.chat).not.toHaveBeenCalled();
 
-      click(view!.container.querySelector<HTMLButtonElement>('button.nx-send-btn[aria-label="发送"]')!);
+      click(view!.container.querySelector<HTMLButtonElement>('button.nx-send-btn[aria-label="Send"]')!);
       await flush();
       expect(mocks.chat).toHaveBeenCalledTimes(1);
       expect(mocks.chat.mock.calls[0][0].message).toBe("first line");
 
       // While the task runs the stop button takes the send button's place; typed text gets its own send button.
-      expect(view!.container.querySelector('button.nx-send-btn[aria-label="发送"]')).toBeNull();
+      expect(view!.container.querySelector('button.nx-send-btn[aria-label="Send"]')).toBeNull();
       setInputValue(textarea(), "and check the logs");
-      click(view!.container.querySelector<HTMLButtonElement>('button.nx-send-btn[aria-label="发送"]')!);
+      click(view!.container.querySelector<HTMLButtonElement>('button.nx-send-btn[aria-label="Send"]')!);
       await flush();
       expect(mocks.steer).toHaveBeenCalledWith("job-1", "and check the logs");
       expect(view!.container.querySelector('button.nx-send-btn-stop')).not.toBeNull();

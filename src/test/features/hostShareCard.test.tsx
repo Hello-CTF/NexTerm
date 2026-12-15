@@ -76,18 +76,18 @@ afterEach(() => {
 describe("ShareCard host share recipient entry", () => {
   it("offers open only on the current recipient's effective rows", async () => {
     mounted = mountWithClient(createElement(ShareCard));
-    await flushUntil(() => document.body.textContent?.includes("来自 owner") ?? false);
+    await flushUntil(() => document.body.textContent?.includes("From owner") ?? false);
     const buttons = [...document.querySelectorAll("button")].filter((button) => button.textContent === "Open terminal");
     expect(buttons).toHaveLength(1);
     const row = buttons[0].closest("div.border-b");
-    expect(row?.textContent).toContain("来自 owner");
+    expect(row?.textContent).toContain("From owner");
     expect(row?.textContent).not.toContain("Revoked");
     expect(row?.textContent).not.toContain("Expired");
   });
 
   it("opens the dedicated viewer and closes it on demand", async () => {
     mounted = mountWithClient(createElement(ShareCard));
-    await flushUntil(() => document.body.textContent?.includes("来自 owner") ?? false);
+    await flushUntil(() => document.body.textContent?.includes("From owner") ?? false);
     const button = [...document.querySelectorAll("button")].find((item) => item.textContent === "Open terminal")!;
     await act(async () => {
       button.dispatchEvent(new MouseEvent("click", { bubbles: true }));
@@ -99,7 +99,7 @@ describe("ShareCard host share recipient entry", () => {
 
   it("unmounts the old account viewer on account switch", async () => {
     mounted = mountWithClient(createElement(ShareCard));
-    await flushUntil(() => document.body.textContent?.includes("来自 owner") ?? false);
+    await flushUntil(() => document.body.textContent?.includes("From owner") ?? false);
     const button = [...document.querySelectorAll("button")].find((item) => item.textContent === "Open terminal")!;
     await act(async () => {
       button.dispatchEvent(new MouseEvent("click", { bubbles: true }));

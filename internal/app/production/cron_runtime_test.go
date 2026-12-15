@@ -85,9 +85,9 @@ func TestComposedCronRuntimeCommandsAndSessionIsolation(t *testing.T) {
 	}
 
 	requireCronError(t, dispatchCronTest(dispatcher, "cron_register",
-		`{"sessionId":"`+conversationA.ID+`","prompt":"  ","schedule":"0 0 1 1 *"}`), "提示词")
+		`{"sessionId":"`+conversationA.ID+`","prompt":"  ","schedule":"0 0 1 1 *"}`), "prompt cannot be empty")
 	requireCronError(t, dispatchCronTest(dispatcher, "cron_register",
-		`{"sessionId":"`+conversationA.ID+`","prompt":"p","schedule":"not-a-schedule"}`), "定时表达式")
+		`{"sessionId":"`+conversationA.ID+`","prompt":"p","schedule":"not-a-schedule"}`), "schedule expression is invalid")
 
 	var listed []cron.Job
 	requireCronData(t, dispatchCronTest(dispatcher, "cron_list", `{"sessionId":"`+conversationA.ID+`"}`), &listed)
@@ -136,7 +136,7 @@ func TestComposedCronRuntimeCommandsAndSessionIsolation(t *testing.T) {
 	if err := database.Close(); err != nil {
 		t.Fatal(err)
 	}
-	requireCronError(t, dispatchCronTest(dispatcher, "cron_list", `{"sessionId":"`+conversationA.ID+`"}`), "定时任务存储失败")
+	requireCronError(t, dispatchCronTest(dispatcher, "cron_list", `{"sessionId":"`+conversationA.ID+`"}`), "Failed to store the scheduled task")
 }
 
 func TestComposedCronRuntimeSurvivesRestart(t *testing.T) {

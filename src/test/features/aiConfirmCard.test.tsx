@@ -97,7 +97,7 @@ describe("AI confirmation card", () => {
     expect(text).not.toContain("Waiting for confirmation");
     expect(text).not.toContain("Tool running");
     const group = container.querySelector('[role="group"]');
-    expect(group?.getAttribute("aria-label")).toBe("需要你确认：发送按键");
+    expect(group?.getAttribute("aria-label")).toBe("Needs your confirmation: Send keys");
     expect(group?.querySelector("pre")?.textContent).toBe(`${COMMAND} <enter>`);
     expect(group?.textContent).toContain("Package management operations");
     const buttons = [...(group?.querySelectorAll("button") ?? [])].map((button) => button.textContent);
@@ -130,7 +130,7 @@ describe("AI confirmation card", () => {
     );
     const text = container.textContent ?? "";
     expect(container.querySelector('[role="group"]')).toBeNull();
-    expect(text).toContain("发送按键 · 已允许一次");
+    expect(text).toContain("Send keys · Allowed once");
     expect(occurrences(text, COMMAND)).toBe(1);
   });
 

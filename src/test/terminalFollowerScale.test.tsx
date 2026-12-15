@@ -539,8 +539,8 @@ describe("follower size badge", () => {
     try {
       act(() => badgeRoot.render(createElement(FollowerSizeBadge, { scale: scale({}), ownedElsewhere: true, zoom: "fit", onZoom })));
       const chip = element.querySelector<HTMLButtonElement>("[data-follower-chip]")!;
-      expect(chip.textContent).toBe("跟随 · 40%");
-      expect(chip.getAttribute("aria-label")).toBe("终端尺寸跟随另一台设备，缩放到 40%");
+      expect(chip.textContent).toBe("Follow · 40%");
+      expect(chip.getAttribute("aria-label")).toBe("Terminal size follows another device, scaled to 40%");
       expect(element.querySelector('[role="status"]')?.textContent).toBe("Terminal size follows another device");
       expect(element.querySelector("[data-follower-small]")).not.toBeNull();
 
@@ -550,7 +550,7 @@ describe("follower size badge", () => {
         chip.dispatchEvent(new MouseEvent("click", { bubbles: true }));
       });
       expect(chip.getAttribute("aria-expanded")).toBe("true");
-      expect(element.querySelector("[data-follower-why]")?.textContent).toContain("即改用本设备尺寸");
+      expect(element.querySelector("[data-follower-why]")?.textContent).toContain("to switch to this device's size");
       act(() => {
         chip.dispatchEvent(new MouseEvent("click", { bubbles: true }));
       });
@@ -569,7 +569,7 @@ describe("follower size badge", () => {
       expect(pressed.getAttribute("aria-pressed")).toBe("true");
 
       act(() => badgeRoot.render(createElement(FollowerSizeBadge, { scale: scale({ ratio: 0.31, panX: true, panY: true }), ownedElsewhere: true, zoom: "fit", onZoom })));
-      expect(element.querySelector("[data-follower-small]")?.textContent).toContain("上下滑动查看");
+      expect(element.querySelector("[data-follower-small]")?.textContent).toContain("Swipe up or down to view");
 
       act(() => badgeRoot.render(createElement(FollowerSizeBadge, { scale: scale({ ratio: 1 }), ownedElsewhere: true, zoom: "fit", onZoom })));
       // A grid that fits at the user's size has nothing to zoom.
@@ -618,7 +618,7 @@ describe("follower size badge", () => {
       window.matchMedia = ((query: string) => ({ ...original(query), matches: true })) as typeof window.matchMedia;
       const touchRoot = createRoot(element);
       act(() => touchRoot.render(createElement(FollowerSizeBadge, { scale, ownedElsewhere: true, zoom: "fit", onZoom: vi.fn() })));
-      expect(element.querySelector("[data-follower-small]")?.textContent).toContain("双指张开");
+      expect(element.querySelector("[data-follower-small]")?.textContent).toContain("Pinch out");
       act(() => touchRoot.unmount());
     } finally {
       window.matchMedia = original;

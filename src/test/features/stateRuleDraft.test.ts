@@ -114,10 +114,10 @@ describe("rule files", () => {
   it("rejects files that are not rule exports or exceed the limits", () => {
     expect(() => parseRuleFile("{")).toThrow("Not valid JSON");
     expect(() => parseRuleFile(JSON.stringify({ ...exported, format: "other" }))).toThrow("Not a recognizable status rules file");
-    expect(() => parseRuleFile(JSON.stringify({ ...exported, rules: [{ name: "x" }] }))).toThrow("第 1 条规则格式不正确");
+    expect(() => parseRuleFile(JSON.stringify({ ...exported, rules: [{ name: "x" }] }))).toThrow("Rule 1 is not formatted correctly");
     const long = { ...exported.rules[0], pattern: "x".repeat(STATE_RULE_MAX_PATTERN_BYTES + 1) };
-    expect(() => parseRuleFile(JSON.stringify({ ...exported, rules: [long] }))).toThrow("超过 512 字节");
+    expect(() => parseRuleFile(JSON.stringify({ ...exported, rules: [long] }))).toThrow("exceeds 512 bytes");
     const many = Array.from({ length: STATE_RULE_MAX_RULES + 1 }, () => exported.rules[0]);
-    expect(() => parseRuleFile(JSON.stringify({ ...exported, rules: many }))).toThrow("最多导入");
+    expect(() => parseRuleFile(JSON.stringify({ ...exported, rules: many }))).toThrow("You can import at most");
   });
 });

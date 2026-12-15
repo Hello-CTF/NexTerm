@@ -262,7 +262,7 @@ func TestTranscriptWriterBackpressureDropsWithoutBlocking(t *testing.T) {
 	}
 	chunks := readTranscriptAll(t, database, rows[0].ID)
 	requireStartResize(t, chunks)
-	if !bytes.Contains(chunks[5].Data, []byte("省略了 60 段输出")) {
+	if !bytes.Contains(chunks[5].Data, []byte("60 output segment(s)")) {
 		t.Fatalf("degradation marker must describe the loss: %+v", chunks[5])
 	}
 }
@@ -297,7 +297,7 @@ func TestTranscriptWriterTruncatesAtSessionCap(t *testing.T) {
 	payloadChunks := 0
 	var recorded []byte
 	for _, chunk := range chunks[1:] {
-		if bytes.Contains(chunk.Data, []byte("录制已达大小上限")) {
+		if bytes.Contains(chunk.Data, []byte("Recording size limit reached")) {
 			markers++
 			continue
 		}
@@ -588,7 +588,7 @@ func TestTranscriptWriterBackpressureEndFollowsQueuedOutputAndDropMarker(t *test
 			t.Fatalf("accepted output changed order at %d: %+v", index, chunks[index])
 		}
 	}
-	if !bytes.Contains(chunks[5].Data, []byte("省略了 1 段输出")) || bytes.Contains(chunks[5].Data, []byte("tail-output")) {
+	if !bytes.Contains(chunks[5].Data, []byte("1 output segment(s)")) || bytes.Contains(chunks[5].Data, []byte("tail-output")) {
 		t.Fatalf("the dropped tail must be represented by its marker before End: %+v", chunks[5])
 	}
 }
@@ -901,7 +901,7 @@ func TestTranscriptWriterTruncationStopsResize(t *testing.T) {
 		t.Fatalf("payload kinds before the cap: %+v", chunks)
 	}
 	marker := chunks[3]
-	if marker.Kind != store.TranscriptChunkKindOutput || !bytes.Contains(marker.Data, []byte("录制已达大小上限")) {
+	if marker.Kind != store.TranscriptChunkKindOutput || !bytes.Contains(marker.Data, []byte("Recording size limit reached")) {
 		t.Fatalf("truncation marker must be an output chunk: %+v", marker)
 	}
 }
@@ -1060,7 +1060,7 @@ func TestTranscriptWriterKeepsRecordingWhoseOutputWasDropped(t *testing.T) {
 		t.Fatalf("a recording with dropped output must be kept truncated: %+v", rows)
 	}
 	chunks := readTranscriptAll(t, database, rows[0].ID)
-	if len(chunks) != 2 || !bytes.Contains(chunks[1].Data, []byte("省略了 1 段输出")) {
+	if len(chunks) != 2 || !bytes.Contains(chunks[1].Data, []byte("1 output segment(s)")) {
 		t.Fatalf("the recording must carry the start resize and the drop marker: %+v", chunks)
 	}
 	requireStartResize(t, chunks)

@@ -306,7 +306,7 @@ func TestEnableNeedsAccountAndHelper(t *testing.T) {
 	if _, err := controller.SetEnabled(context.Background(), true); err == nil {
 		t.Fatal("exposure turned on without a linked account")
 	}
-	host.set(func(h *fakeHost) { h.accountErr, h.blocked = nil, "本机终端为临时终端" })
+	host.set(func(h *fakeHost) { h.accountErr, h.blocked = nil, "The local terminal is a temporary terminal" })
 	if _, err := controller.SetEnabled(context.Background(), true); err == nil {
 		t.Fatal("exposure turned on while the local helper cannot be exposed")
 	}
@@ -378,7 +378,7 @@ func TestAccountChangeStopsExposureForGood(t *testing.T) {
 	if status.State != StateOff {
 		t.Fatalf("status = %+v, want off after the account changed", status)
 	}
-	if !strings.Contains(status.Reason, "撤销") {
+	if !strings.Contains(status.Reason, "revoke it there") {
 		t.Fatalf("reason = %q, want advice to revoke the device under the earlier account", status.Reason)
 	}
 	select {
@@ -429,7 +429,7 @@ func TestBlockedPausesAndResumesExposure(t *testing.T) {
 	enable(t, controller)
 	runner := runners.last(t)
 
-	host.set(func(h *fakeHost) { h.blocked = "本机终端为临时终端" })
+	host.set(func(h *fakeHost) { h.blocked = "The local terminal is a temporary terminal" })
 	if status := reconcileNow(t, controller); status.State != StateUnavailable {
 		t.Fatalf("status = %+v, want unavailable", status)
 	}
@@ -583,7 +583,7 @@ func TestFailedFailClosedRevokeNamesTheDevice(t *testing.T) {
 	runners := &runnerLog{}
 	controller := newTestController(t, host, runners)
 	_, err := controller.SetEnabled(context.Background(), true)
-	if err == nil || !strings.Contains(err.Error(), "device-1") || !strings.Contains(err.Error(), "请在设备列表中撤销") {
+	if err == nil || !strings.Contains(err.Error(), "device-1") || !strings.Contains(err.Error(), "revoke it in the device list") {
 		t.Fatalf("enable error = %v, want the device ID and how to revoke it", err)
 	}
 	if status := controller.Status(); !strings.Contains(status.Reason, "device-1") {

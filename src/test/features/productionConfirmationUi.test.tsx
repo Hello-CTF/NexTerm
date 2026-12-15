@@ -81,20 +81,20 @@ function mountPanel(): MountedView {
 }
 
 function dialog(): HTMLElement {
-  const el = document.body.querySelector<HTMLElement>('[role="dialog"][aria-label="确认生产环境执行"]');
+  const el = document.body.querySelector<HTMLElement>('[role="dialog"][aria-label="Confirm production environment Run"]');
   if (!el) throw new Error("production dialog not found");
   return el;
 }
 
 function environmentInput(label: string): HTMLInputElement {
-  const input = dialog().querySelector<HTMLInputElement>(`input[aria-label="输入环境名 ${label}"]`);
+  const input = dialog().querySelector<HTMLInputElement>(`input[aria-label="Enter the environment name ${label}"]`);
   if (!input) throw new Error(`environment input for ${label} not found`);
   return input;
 }
 
 function confirmButton(): HTMLButtonElement {
   const button = [...dialog().querySelectorAll<HTMLButtonElement>("button")].find(
-    (candidate) => candidate.textContent?.trim() === "确认执行（1）",
+    (candidate) => candidate.textContent?.trim() === "Confirm Run (1)",
   );
   if (!button) throw new Error("confirm button not found");
   return button;
@@ -115,9 +115,9 @@ async function openTypedChallenge(): Promise<void> {
   const checkbox = mounted!.container.querySelector<HTMLInputElement>('input[type="checkbox"]');
   if (!checkbox) throw new Error("target checkbox not found");
   click(checkbox);
-  setInputValue(mounted!.container.querySelector<HTMLInputElement>('input[aria-label="批量执行命令"]')!, "deploy --safe");
+  setInputValue(mounted!.container.querySelector<HTMLInputElement>('input[aria-label="Run batch command"]')!, "deploy --safe");
   clickButton(mounted!.container, "Run");
-  await flushUntil(() => document.body.querySelector('[role="dialog"][aria-label="确认生产环境执行"]') !== null);
+  await flushUntil(() => document.body.querySelector('[role="dialog"][aria-label="Confirm production environment Run"]') !== null);
 }
 
 beforeEach(() => {
@@ -152,7 +152,7 @@ describe("ProductionConfirmationDialog typed environment confirmation", () => {
       }),
     );
     const confirm = [...dialog().querySelectorAll<HTMLButtonElement>("button")].find(
-      (candidate) => candidate.textContent?.trim() === "确认执行（2）",
+      (candidate) => candidate.textContent?.trim() === "Confirm Run (2)",
     );
     if (!confirm) throw new Error("confirm button not found");
     expect(confirm.disabled).toBe(true);
@@ -182,10 +182,10 @@ describe("ProductionConfirmationDialog typed environment confirmation", () => {
         onConfirm: () => undefined,
       }),
     );
-    expect(dialog().textContent).toContain("受管设备没有环境标签，一律按生产环境处理");
+    expect(dialog().textContent).toContain("A managed device has no environment label and is always treated as production");
     expect(dialog().textContent).toContain("Managed device (no environment label, treated as production)");
     const confirm = [...dialog().querySelectorAll<HTMLButtonElement>("button")].find(
-      (candidate) => candidate.textContent?.trim() === "确认执行（1）",
+      (candidate) => candidate.textContent?.trim() === "Confirm Run (1)",
     );
     if (!confirm) throw new Error("confirm button not found");
     expect(confirm.disabled).toBe(true);
@@ -211,7 +211,7 @@ describe("ProductionConfirmationDialog typed environment confirmation", () => {
       }),
     );
     const confirm = [...dialog().querySelectorAll<HTMLButtonElement>("button")].find(
-      (candidate) => candidate.textContent?.trim() === "确认执行（2）",
+      (candidate) => candidate.textContent?.trim() === "Confirm Run (2)",
     );
     if (!confirm) throw new Error("confirm button not found");
     // Swapped names: each input is a real environment name but on the wrong target.
@@ -260,11 +260,11 @@ describe("ProductionConfirmationDialog typed environment confirmation", () => {
       );
     });
     const confirm = [...dialog().querySelectorAll<HTMLButtonElement>("button")].find(
-      (candidate) => candidate.textContent?.trim() === "确认执行（1）",
+      (candidate) => candidate.textContent?.trim() === "Confirm Run (1)",
     );
     if (!confirm) throw new Error("confirm button not found");
     expect(confirm.disabled).toBe(true);
-    expect(dialog().textContent).toContain("不属于当前目标集合");
+    expect(dialog().textContent).toContain("are not part of the current target set");
 
     clickButton(dialog(), "Clear expired input");
     expect(confirm.disabled).toBe(true);
@@ -289,9 +289,9 @@ describe("ProductionConfirmationDialog typed environment confirmation", () => {
       }),
     );
 
-    expect(dialog().textContent).toContain("缺少必需的环境名");
+    expect(dialog().textContent).toContain("missing the required environment name");
     const confirm = [...dialog().querySelectorAll<HTMLButtonElement>("button")].find(
-      (candidate) => candidate.textContent?.trim() === "确认执行（1）",
+      (candidate) => candidate.textContent?.trim() === "Confirm Run (1)",
     );
     if (!confirm) throw new Error("confirm button not found");
     setInputValue(environmentInput("one.prod.internal"), "production");
@@ -334,15 +334,15 @@ describe("ExecBatchPanel typed production confirmation", () => {
   it("cancel sends nothing and keeps the challenge closed", async () => {
     await openTypedChallenge();
     clickButton(dialog(), "Cancel");
-    expect(document.body.querySelector('[role="dialog"][aria-label="确认生产环境执行"]')).toBeNull();
+    expect(document.body.querySelector('[role="dialog"][aria-label="Confirm production environment Run"]')).toBeNull();
     expect(mocks.execute).toHaveBeenCalledTimes(1);
     expect(mocks.cancel).not.toHaveBeenCalled();
   });
 
   it("editing the command discards the pending challenge (stale identity)", async () => {
     await openTypedChallenge();
-    setInputValue(mounted!.container.querySelector<HTMLInputElement>('input[aria-label="批量执行命令"]')!, "deploy --other");
-    expect(document.body.querySelector('[role="dialog"][aria-label="确认生产环境执行"]')).toBeNull();
+    setInputValue(mounted!.container.querySelector<HTMLInputElement>('input[aria-label="Run batch command"]')!, "deploy --other");
+    expect(document.body.querySelector('[role="dialog"][aria-label="Confirm production environment Run"]')).toBeNull();
     expect(mocks.execute).toHaveBeenCalledTimes(1);
   });
 });

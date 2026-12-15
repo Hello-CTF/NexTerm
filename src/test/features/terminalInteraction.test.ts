@@ -64,12 +64,12 @@ describe("confirmMultilinePaste", () => {
     await expect(confirmMultilinePaste(text)).resolves.toBe(true);
     expect(ask).toHaveBeenCalledTimes(1);
     const [message, options] = vi.mocked(ask).mock.calls[0];
-    expect(message).toContain("7 行");
+    expect(message).toContain("About to paste 7 lines");
     expect(message).toContain("Multiline content may contain several commands, and some programs run them line by line immediately. Check the source and content.");
     expect(message).toContain("l1");
     expect(message).toContain("l5");
     expect(message).not.toContain("l6");
-    expect(message).toContain("…（共 7 行）");
+    expect(message).toContain("... (7 lines in total)");
     expect(options).toEqual({ title: "Paste multiple lines", kind: "warning" });
   });
 

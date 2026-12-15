@@ -86,7 +86,7 @@ function text(): string {
 }
 
 async function openHistory() {
-  const btn = mounted!.container.querySelector<HTMLButtonElement>('button[title="终端历史"]');
+  const btn = mounted!.container.querySelector<HTMLButtonElement>('button[title="Terminal history"]');
   if (!btn) throw new Error("history button not found");
   click(btn);
   await flush();
@@ -96,14 +96,14 @@ describe("AiSidebar history conversation states", () => {
   it("shows an error and retry instead of the empty-history message when loading fails", async () => {
     mocks.conversationList.mockRejectedValueOnce(new Error("Conversation store unavailable"));
     await openHistory();
-    await flushUntil(() => text().includes("未能加载终端历史：Conversation store unavailable"));
+    await flushUntil(() => text().includes("Failed to load terminal history: Conversation store unavailable"));
     expect(text()).not.toContain("No terminal history yet");
   });
 
   it("shows the empty-history message only after a successful retry with no conversations", async () => {
     mocks.conversationList.mockRejectedValueOnce(new Error("Conversation store unavailable"));
     await openHistory();
-    await flushUntil(() => text().includes("未能加载终端历史"));
+    await flushUntil(() => text().includes("Failed to load terminal history"));
     const retry = [...mounted!.container.querySelectorAll("button")].find(
       (b) => b.textContent?.trim() === "Retry",
     );

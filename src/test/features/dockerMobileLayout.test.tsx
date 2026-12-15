@@ -94,7 +94,7 @@ afterEach(() => {
 async function openLogsOnPhone(): Promise<void> {
   mounted = mountPanel();
   await waitFor(() => expect(mounted!.container.textContent).toContain(container.name));
-  click(mounted.container.querySelector<HTMLButtonElement>(`button[aria-label="${container.name} 更多操作"]`)!);
+  click(mounted.container.querySelector<HTMLButtonElement>(`button[aria-label="More actions for ${container.name}"]`)!);
   const item = [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].find((el) => el.textContent?.includes("View logs"));
   click(item!);
   await flush();
@@ -115,7 +115,7 @@ describe("docker panel on a phone-width pane", () => {
     expect(image.className).toContain("break-all");
     expect(root.querySelector(".nx-docker-toolbar")!.className).toContain("flex-wrap");
     // The auto-refresh interval stays reachable on a narrow pane; only its caption is hidden.
-    expect(root.querySelector('[aria-label="自动刷新间隔"]')).not.toBeNull();
+    expect(root.querySelector('[aria-label="Auto refresh interval"]')).not.toBeNull();
   });
 });
 
@@ -129,15 +129,15 @@ describe("docker log stream on a phone-width pane", () => {
     const log = root.querySelector('[role="log"]')!;
     expect(log.textContent).toContain("beta two");
 
-    setInputValue(root.querySelector<HTMLInputElement>('input[aria-label="过滤日志"]')!, "alpha");
+    setInputValue(root.querySelector<HTMLInputElement>('input[aria-label="Filter logs"]')!, "alpha");
     expect(log.textContent).toContain("alpha one");
     expect(log.textContent).not.toContain("beta two");
 
-    click(root.querySelector<HTMLButtonElement>('button[aria-label="复制日志"]')!);
+    click(root.querySelector<HTMLButtonElement>('button[aria-label="Copy logs"]')!);
     await flush();
     expect(mocks.copyText).toHaveBeenCalledWith("alpha one\nalpha three");
 
-    setInputValue(root.querySelector<HTMLInputElement>('input[aria-label="过滤日志"]')!, "");
+    setInputValue(root.querySelector<HTMLInputElement>('input[aria-label="Filter logs"]')!, "");
     const pause = [...root.querySelectorAll("button")].find((b) => b.textContent?.trim() === "Pause")!;
     click(pause);
     emitLog("gamma four\n");

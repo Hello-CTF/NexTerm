@@ -134,7 +134,7 @@ func TestRestartRefusesTamperedStagedPackage(t *testing.T) {
 		t.Fatal(err)
 	}
 	result := stage.manager.Restart(context.Background())
-	if result.Installed || result.Restarted || !strings.Contains(result.UnavailableReason, "校验失败") {
+	if result.Installed || result.Restarted || !strings.Contains(result.UnavailableReason, "failed verification") {
 		t.Fatalf("restart = %+v, want the changed package refused", result)
 	}
 	if stage.restarts != 0 || stage.content(t) != "old-binary" {
@@ -185,7 +185,7 @@ func TestStaleStagedPackageIsDiscarded(t *testing.T) {
 	}
 	next.manager.CurrentVersion = "0.3.0"
 	result := next.manager.Restart(context.Background())
-	if result.Installed || !strings.Contains(result.UnavailableReason, "不比当前版本新") || next.content(t) != "old-binary" {
+	if result.Installed || !strings.Contains(result.UnavailableReason, "is not newer than the current version") || next.content(t) != "old-binary" {
 		t.Fatalf("restart = %+v, content = %q", result, next.content(t))
 	}
 	requireStageEmpty(t, stageDir)
@@ -245,7 +245,7 @@ func TestRestartRefusesPackageWithForgedChecksums(t *testing.T) {
 		t.Fatal(err)
 	}
 	result := stage.requireRefused(t, stage.manager)
-	if !strings.Contains(result.UnavailableReason, "校验失败") {
+	if !strings.Contains(result.UnavailableReason, "failed verification") {
 		t.Fatalf("reason = %q", result.UnavailableReason)
 	}
 }
@@ -413,7 +413,7 @@ func TestUnreadablePackageIsKeptNotDiscarded(t *testing.T) {
 	}
 	t.Cleanup(func() { _ = os.Chmod(path, 0o600) })
 	result := stage.manager.Restart(context.Background())
-	if result.Installed || result.Failure != FailureApply || !strings.Contains(result.UnavailableReason, "可稍后重试") {
+	if result.Installed || result.Failure != FailureApply || !strings.Contains(result.UnavailableReason, "you can try again later") {
 		t.Fatalf("restart = %+v", result)
 	}
 	if _, ok := stage.manager.stagedPackage(); !ok {

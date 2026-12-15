@@ -45,7 +45,7 @@ function mountBanner(): MountedView {
 }
 
 function banner(): HTMLElement | null {
-  return mounted?.container.querySelector<HTMLElement>("[role='region'][aria-label='凭据库已锁定']") ?? null;
+  return mounted?.container.querySelector<HTMLElement>("[role='region'][aria-label='Credential vault locked']") ?? null;
 }
 
 function passwordInput(): HTMLInputElement | null {
@@ -123,12 +123,12 @@ describe("desktop unlock", () => {
   });
 
   it("shows an inline error and clears the password on failure, then unlocks with the correct password", async () => {
-    mocks.unlock.mockImplementationOnce(() => Promise.reject(new Error("主密码错误，无法解锁凭据库")));
+    mocks.unlock.mockImplementationOnce(() => Promise.reject(new Error("Wrong master password; cannot unlock the credential vault")));
     mounted = mountBanner();
     await flushUntil(() => banner() !== null);
     setInputValue(passwordInput()!, "bad-pw");
     clickButton(mounted.container, "Unlock");
-    await flushUntil(() => banner()!.textContent!.includes("主密码错误，无法解锁凭据库"));
+    await flushUntil(() => banner()!.textContent!.includes("Wrong master password; cannot unlock the credential vault"));
     expect(mounted.container.querySelector("[role='alert']")).not.toBeNull();
     expect(passwordInput()!.value).toBe("");
     expect(banner()).not.toBeNull();

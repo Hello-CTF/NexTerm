@@ -113,7 +113,7 @@ describe("openDeepLink", () => {
   it("shows an error for an unrecognized link", async () => {
     await openDeepLink("nexterm://wat");
     expect(mocks.get).not.toHaveBeenCalled();
-    expect(mocks.toast).toHaveBeenCalledWith("error", expect.stringContaining("无法识别"));
+    expect(mocks.toast).toHaveBeenCalledWith("error", expect.stringContaining("Unrecognized"));
   });
 });
 
@@ -125,7 +125,7 @@ describe("copyAssetDeepLink", () => {
     copyAssetDeepLink("a-1");
     expect(writeText).toHaveBeenCalledWith("nexterm://connect/a-1");
     await vi.waitFor(() =>
-      expect(mocks.toast).toHaveBeenCalledWith("success", expect.stringContaining("Copied")),
+      expect(mocks.toast).toHaveBeenCalledWith("success", expect.stringContaining("Link copied")),
     );
   });
 

@@ -27,7 +27,7 @@ func TestPrintAccountInitCodeLifecycle(t *testing.T) {
 		t.Fatal(err)
 	}
 	output := console.String()
-	const marker = "一次性初始化码: "
+	const marker = "One-time initialization code: "
 	index := strings.Index(output, marker)
 	if index < 0 {
 		t.Fatalf("initialization code was not printed to console: %q", output)

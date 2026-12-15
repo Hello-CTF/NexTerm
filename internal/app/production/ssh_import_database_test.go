@@ -206,7 +206,7 @@ func TestSSHImportLaterHostRollbackDatabase(t *testing.T) {
 	hosts, keys := fixture.selection(t)
 	fixture.failCreates(t, "db-host")
 	_, response := fixture.apply(t, hosts, keys)
-	if response.OK || response.Error == nil || !strings.Contains(response.Error.Message, "回滚") {
+	if response.OK || response.Error == nil || !strings.Contains(response.Error.Message, "rolled back") {
 		t.Fatalf("later host failure = %+v, want rollback error", response)
 	}
 	fixture.assertRolledBack(t)
@@ -217,7 +217,7 @@ func TestSSHImportAuditRollbackDatabase(t *testing.T) {
 	hosts, keys := fixture.selection(t)
 	fixture.failCreates(t, "audit")
 	_, response := fixture.apply(t, hosts, keys)
-	if response.OK || response.Error == nil || !strings.Contains(response.Error.Message, "回滚") {
+	if response.OK || response.Error == nil || !strings.Contains(response.Error.Message, "rolled back") {
 		t.Fatalf("audit failure = %+v, want rollback error", response)
 	}
 	fixture.assertRolledBack(t)
@@ -264,7 +264,7 @@ func TestSSHImportRejectsSoftDeletedTargetDatabase(t *testing.T) {
 	err = fixture.database.GORM().WithContext(t.Context()).Transaction(func(tx *gorm.DB) error {
 		return fixture.planner.applyWrites(t.Context(), tx, plan, input, nil, &result)
 	})
-	if err == nil || !strings.Contains(err.Error(), "重新预览") {
+	if err == nil || !strings.Contains(err.Error(), "preview again") {
 		t.Fatalf("soft-deleted target error = %v, want re-preview", err)
 	}
 	deleted, err := fixture.database.AssetGet(t.Context(), fixture.oldAsset.ID)
@@ -282,7 +282,7 @@ func TestSSHImportAssetCASRollbackDatabase(t *testing.T) {
 	hosts, keys := fixture.selection(t)
 	fixture.failUpdateCAS(t, "asset")
 	_, response := fixture.apply(t, hosts, keys)
-	if response.OK || response.Error == nil || !strings.Contains(response.Error.Message, "重新预览") {
+	if response.OK || response.Error == nil || !strings.Contains(response.Error.Message, "preview again") {
 		t.Fatalf("asset CAS failure = %+v, want re-preview", response)
 	}
 	fixture.assertRolledBack(t)
@@ -293,7 +293,7 @@ func TestSSHImportCredentialCASRollbackDatabase(t *testing.T) {
 	hosts, keys := fixture.selection(t)
 	fixture.failUpdateCAS(t, "credential")
 	_, response := fixture.apply(t, hosts, keys)
-	if response.OK || response.Error == nil || !strings.Contains(response.Error.Message, "重新预览") {
+	if response.OK || response.Error == nil || !strings.Contains(response.Error.Message, "preview again") {
 		t.Fatalf("credential CAS failure = %+v, want re-preview", response)
 	}
 	fixture.assertRolledBack(t)

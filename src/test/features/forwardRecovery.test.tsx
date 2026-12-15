@@ -117,7 +117,7 @@ describe("ForwardStartupRecovery", () => {
     mountRecovery(api);
 
     await waitForRendered(() => expect(toast).toHaveBeenCalledOnce());
-    expect(toast).toHaveBeenCalledWith("info", expect.stringContaining("asset-prod — 生产环境资产不参与启动恢复"));
+    expect(toast).toHaveBeenCalledWith("info", expect.stringContaining("asset-prod — Production assets do not take part in startup recovery"));
   });
 
   it("drops a previous account generation's late settings before starting the new generation", async () => {
@@ -180,7 +180,7 @@ describe("ForwardStartupRecovery", () => {
     });
     mountRecovery(current);
     await waitForRendered(() =>
-      expect(toast).toHaveBeenCalledWith("error", expect.stringContaining("启动恢复失败：dial failed")),
+      expect(toast).toHaveBeenCalledWith("error", expect.stringContaining("Failed to restore on startup: dial failed")),
     );
   });
 

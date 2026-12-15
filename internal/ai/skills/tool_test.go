@@ -77,7 +77,7 @@ func TestLoadSkillHonorsOverrideAndDisabled(t *testing.T) {
 		t.Fatal(err)
 	}
 	output = manager.LoadSkill(ctxA, json.RawMessage(`{"name":"alpha-skill"}`))
-	if output.OK || !strings.Contains(output.Text, "禁用") {
+	if output.OK || !strings.Contains(output.Text, "disabled") {
 		t.Fatalf("disabled load_skill output = %+v", output)
 	}
 	if outputB = manager.LoadSkill(ctxB, json.RawMessage(`{"name":"alpha-skill"}`)); !outputB.OK {

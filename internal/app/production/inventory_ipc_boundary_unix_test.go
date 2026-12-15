@@ -30,7 +30,7 @@ func TestInventoryServerIncludeSymlinkEscapeRejected(t *testing.T) {
 	ctx := context.Background()
 	if _, err := service.sync(ctx, inventorySyncRequest{Source: store.InventorySourceSSHConfig, Path: mainPath}); err == nil {
 		t.Fatal("server sync accepted a symlink escape include")
-	} else if !strings.Contains(err.Error(), "快照不完整") {
+	} else if !strings.Contains(err.Error(), "snapshot is incomplete") {
 		t.Fatalf("sync error = %v, want incomplete snapshot", err)
 	}
 	if rows, err := database.AssetList(ctx, false); err != nil || len(rows) != 0 {

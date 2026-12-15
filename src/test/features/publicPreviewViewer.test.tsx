@@ -252,7 +252,7 @@ afterEach(() => {
 describe("PublicPreviewApp", () => {
   it("shows connecting copy before the ready frame", async () => {
     const view = await mountViewer();
-    expect(view.container.textContent).toContain("正在连接预览终端");
+    expect(view.container.textContent).toContain("Connecting to preview terminal");
     expect(lastSocket().url).toContain("/share/preview/test-preview-token");
   });
 
@@ -260,7 +260,7 @@ describe("PublicPreviewApp", () => {
     const view = await mountViewer();
     await goLive();
     expect(badgeText(view)).toBe("Read-only");
-    expect(view.container.textContent).toContain("有效期至");
+    expect(view.container.textContent).toContain("Valid until");
   });
 
   it("renders the snapshot into a fresh terminal and places the cursor", async () => {
@@ -341,8 +341,8 @@ describe("PublicPreviewApp", () => {
     const socket = await goLive("read_write");
     socket.emitText({ type: "control", state: "busy", holder: { id: "other", ordinal: 2 } });
     await flush();
-    expect(badgeText(view)).toBe("访客 2 控制中");
-    expect(view.container.querySelector("[data-preview-banner]")?.textContent).toBe("访客 2 正在控制终端，对方停止输入后可接手");
+    expect(badgeText(view)).toBe("Guest 2 in control");
+    expect(view.container.querySelector("[data-preview-banner]")?.textContent).toBe("Guest 2 is controlling the terminal; you can take over once they stop typing");
     lastTerminal().dataCallbacks.forEach((callback) => callback("ls\r"));
     await flush();
     expect(socket.sent).toHaveLength(1);
@@ -353,7 +353,7 @@ describe("PublicPreviewApp", () => {
     const socket = await goLive("read_write");
     socket.emitText({ type: "control", state: "busy", holder: { id: "other", name: "Bob", ordinal: 2 } });
     await flush();
-    expect(badgeText(view)).toBe("Bob 控制中");
+    expect(badgeText(view)).toBe("Bob in control");
     lastTerminal().dataCallbacks.forEach((callback) => callback("a"));
     await flush();
     expect(socket.sent).toHaveLength(1);
@@ -408,11 +408,11 @@ describe("PublicPreviewApp", () => {
     socket.emitText({ type: "control", state: "offline", reply: true });
     await flush();
     expect(view.container.textContent).toContain("The sharer's desktop cannot take input right now. Try again later");
-    expect(badgeText(view)).toBe("Bob 控制中");
+    expect(badgeText(view)).toBe("Bob in control");
     socket.emitText({ type: "control", state: "offline", reply: true, reason: "too_large" });
     await flush();
     expect(view.container.textContent).toContain("The input is too large and was not sent to the sharer");
-    expect(badgeText(view)).toBe("Bob 控制中");
+    expect(badgeText(view)).toBe("Bob in control");
   });
 
   it("renders the host's PTY size instead of fitting the window, and follows resize frames after earlier output", async () => {
@@ -467,8 +467,8 @@ describe("PublicPreviewApp", () => {
     socket.emitText({ type: "presence", viewers: [{ id: "me", ordinal: 1 }, { id: "other", name: "Bob", ordinal: 2 }] });
     await flush();
     const presence = view.container.querySelector("[data-preview-presence]");
-    expect(presence?.textContent).toBe("2 人在看");
-    expect(presence?.getAttribute("title")).toBe("访客 1（你）\nBob");
+    expect(presence?.textContent).toBe("2 watching");
+    expect(presence?.getAttribute("title")).toBe("Guest 1 (you)\nBob");
 
     const input = view.container.querySelector<HTMLInputElement>("[data-preview-name]")!;
     setInputValue(input, "  Alice ");

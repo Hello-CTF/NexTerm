@@ -82,7 +82,7 @@ function mountWithClient(node: ReactNode): MountedView {
 function openRowMenu(container: HTMLElement, name: string): void {
   click(
     [...container.querySelectorAll("button")].find(
-      (b) => b.getAttribute("aria-label") === `更多操作 ${name}`,
+      (b) => b.getAttribute("aria-label") === `More actions for ${name}`,
     ) ?? (() => { throw new Error(`More button not found: ${name}`); })(),
   );
 }
@@ -130,7 +130,7 @@ describe("asset link copying", () => {
 
     await waitForRendered(() => expect(mocks.writeText).toHaveBeenCalledWith("nexterm://connect/a1"));
     await waitForRendered(() =>
-      expect(mocks.toast).toHaveBeenCalledWith("success", expect.stringContaining("Copied")),
+      expect(mocks.toast).toHaveBeenCalledWith("success", expect.stringContaining("Link copied")),
     );
   });
 

@@ -150,7 +150,7 @@ describe("ModelManager fallback editing", () => {
 
   function fallbackInput(): HTMLInputElement {
     const label = [...view2!.container.querySelectorAll("label")].find((l) =>
-      l.textContent?.trim().startsWith("回退模型"),
+      l.textContent?.trim().startsWith("Fallback model"),
     );
     const id = label?.htmlFor;
     const input = id ? view2!.container.querySelector(`input[id="${id}"]`) : null;
@@ -182,16 +182,16 @@ describe("ModelManager fallback editing", () => {
   });
 
   it("marks a fallback-only edit as unsaved and saves the new value", async () => {
-    expect(view2!.container.textContent).not.toContain("Unsaved changes");
+    expect(view2!.container.textContent).not.toContain("unsaved changes");
     setInputValue(fallbackInput(), "fb-2");
-    expect(view2!.container.textContent).toContain("Unsaved changes");
+    expect(view2!.container.textContent).toContain("unsaved changes");
     clickButton(view2!.container, "Save");
     await flush();
     expect(mocks.save.mock.calls[0][0]).toMatchObject({ id: "p1", fallbackModel: "fb-2" });
   });
 
   it("starts a brand-new profile with an explicitly empty fallback", async () => {
-    click(view2!.container.querySelector('button[title="新增档案"]')!);
+    click(view2!.container.querySelector('button[title="Add profile"]')!);
     await flush();
     // New profile params all default: advanced params collapsed, the fallback model field only visible after expanding
     clickButton(view2!.container, "Advanced parameters");
@@ -275,11 +275,11 @@ describe("ModelManager timeouts and connectivity testing", () => {
   }
 
   it("shows saved timeout values and saves edits", async () => {
-    expect(inputByLabel("请求超时").value).toBe("300");
-    expect(inputByLabel("响应空闲超时").value).toBe("60");
-    setInputValue(inputByLabel("请求超时"), "30");
-    setInputValue(inputByLabel("响应空闲超时"), "0");
-    expect(view3!.container.textContent).toContain("Unsaved changes");
+    expect(inputByLabel("Request timeout").value).toBe("300");
+    expect(inputByLabel("Response idle timeout").value).toBe("60");
+    setInputValue(inputByLabel("Request timeout"), "30");
+    setInputValue(inputByLabel("Response idle timeout"), "0");
+    expect(view3!.container.textContent).toContain("unsaved changes");
     clickButton(view3!.container, "Save");
     await flush();
     expect(mocks.save).toHaveBeenCalledOnce();
@@ -295,7 +295,7 @@ describe("ModelManager timeouts and connectivity testing", () => {
     await flush();
     expect(mocks.test).toHaveBeenCalledOnce();
     expect(mocks.test).toHaveBeenCalledWith("p1");
-    expect(view3!.container.textContent).toContain("连接正常");
+    expect(view3!.container.textContent).toContain("Connection OK");
   });
 
   it("renders honest failure details from the test result", async () => {
@@ -307,14 +307,14 @@ describe("ModelManager timeouts and connectivity testing", () => {
     });
     click(testButton());
     await flush();
-    expect(view3!.container.textContent).toContain("模型列表：HTTP 401: bad key");
+    expect(view3!.container.textContent).toContain("Failed to get model list: HTTP 401: bad key");
   });
 
   it("disables the test button for unsaved or dirty drafts", async () => {
     expect(testButton().disabled).toBe(false);
-    setInputValue(inputByLabel("请求超时"), "30");
+    setInputValue(inputByLabel("Request timeout"), "30");
     expect(testButton().disabled).toBe(true);
-    click(view3!.container.querySelector('button[title="新增档案"]')!);
+    click(view3!.container.querySelector('button[title="Add profile"]')!);
     await flush();
     expect(testButton().disabled).toBe(true);
   });
@@ -326,7 +326,7 @@ describe("ModelManager timeouts and connectivity testing", () => {
     expect(mocks.refresh).toHaveBeenCalledOnce();
     expect(mocks.toast).toHaveBeenCalledWith(
       "info",
-      "模型列表中有 2 项无法识别，已忽略",
+      "2 items in the model list were not recognized and were ignored",
     );
   });
 });

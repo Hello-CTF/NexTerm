@@ -234,11 +234,11 @@ describe("FleetHealthPanel", () => {
     await waitForHosts();
     vi.useFakeTimers();
 
-    const interval = mounted!.container.querySelector<HTMLInputElement>('input[aria-label="自动刷新间隔（分钟）"]');
+    const interval = mounted!.container.querySelector<HTMLInputElement>('input[aria-label="Auto refresh interval (minutes)"]');
     if (!interval) throw new Error("interval input not found");
     setInputValue(interval, "0");
     expect(interval.value).toBe("1");
-    const toggle = mounted!.container.querySelector<HTMLInputElement>('input[aria-label="按项目自动刷新"]');
+    const toggle = mounted!.container.querySelector<HTMLInputElement>('input[aria-label="Refresh automatically by project"]');
     if (!toggle) throw new Error("auto polling toggle not found");
     click(toggle);
     await waitFor(() => expect(mocks.healthProbe).toHaveBeenCalledTimes(1));
@@ -259,7 +259,7 @@ describe("FleetHealthPanel", () => {
     await waitForHosts();
     vi.useFakeTimers();
 
-    const toggle = mounted!.container.querySelector<HTMLInputElement>('input[aria-label="按项目自动刷新"]');
+    const toggle = mounted!.container.querySelector<HTMLInputElement>('input[aria-label="Refresh automatically by project"]');
     if (!toggle) throw new Error("auto polling toggle not found");
     click(toggle);
     await waitFor(() => expect(mocks.healthProbe).toHaveBeenCalledTimes(1));
@@ -286,7 +286,7 @@ describe("FleetHealthPanel", () => {
     await waitForHosts();
     vi.useFakeTimers();
 
-    const toggle = mounted!.container.querySelector<HTMLInputElement>('input[aria-label="按项目自动刷新"]');
+    const toggle = mounted!.container.querySelector<HTMLInputElement>('input[aria-label="Refresh automatically by project"]');
     if (!toggle) throw new Error("auto polling toggle not found");
     click(toggle);
     await waitFor(() => expect(mocks.healthProbe).toHaveBeenCalledTimes(1));
@@ -315,7 +315,7 @@ describe("FleetHealthPanel", () => {
     await waitForHosts();
     vi.useFakeTimers();
 
-    const toggle = mounted!.container.querySelector<HTMLInputElement>('input[aria-label="按项目自动刷新"]');
+    const toggle = mounted!.container.querySelector<HTMLInputElement>('input[aria-label="Refresh automatically by project"]');
     if (!toggle) throw new Error("auto polling toggle not found");
     click(toggle);
     await flushUntil(() => mocks.healthProbe.mock.calls.length === 1);

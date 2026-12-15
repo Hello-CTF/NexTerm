@@ -41,7 +41,7 @@ function kbdText(id: string): string {
 }
 
 function editButton(id: string): HTMLButtonElement {
-  const btn = row(id).querySelector<HTMLButtonElement>(`button[aria-label="修改快捷键：${rowLabel(id)}"]`);
+  const btn = row(id).querySelector<HTMLButtonElement>(`button[aria-label="Change shortcut: ${rowLabel(id)}"]`);
   if (!btn) throw new Error(`edit button not found: ${id}`);
   return btn;
 }
@@ -51,7 +51,7 @@ function rowLabel(id: string): string {
 }
 
 function captureInput(): HTMLInputElement | null {
-  return mounted?.container.querySelector<HTMLInputElement>('input[aria-label^="捕获快捷键："]') ?? null;
+  return mounted?.container.querySelector<HTMLInputElement>('input[aria-label^="Capture shortcut: "]') ?? null;
 }
 
 function show(): void {
@@ -75,14 +75,14 @@ afterEach(() => {
 
 describe("shortcuts editor", () => {
   it("clears a single binding with the clear button and restores it from default", () => {
-    const clear = row("closeTab").querySelector<HTMLButtonElement>('button[aria-label="清除快捷键：关闭当前标签页"]');
+    const clear = row("closeTab").querySelector<HTMLButtonElement>('button[aria-label="Clear shortcut: Close current tab"]');
     expect(clear).not.toBeNull();
     click(clear as HTMLButtonElement);
     expect(getKeybinding("closeTab")).toBeNull();
     expect(kbdText("closeTab")).toBe("Unbound");
-    expect(row("closeTab").querySelector('button[aria-label^="清除快捷键"]')).toBeNull();
+    expect(row("closeTab").querySelector('button[aria-label^="Clear shortcut"]')).toBeNull();
     expect(getKeybinding("newTerminal")).toBe("Ctrl+Alt+n");
-    const reset = row("closeTab").querySelector<HTMLButtonElement>('button[aria-label="恢复默认快捷键：关闭当前标签页"]');
+    const reset = row("closeTab").querySelector<HTMLButtonElement>('button[aria-label="Restore default shortcut: Close current tab"]');
     click(reset as HTMLButtonElement);
     expect(getKeybinding("closeTab")).toBe("Ctrl+Alt+w");
   });
@@ -125,7 +125,7 @@ describe("shortcuts editor", () => {
     keyDown(input as HTMLInputElement, "a", { code: "KeyA" });
     expect(getKeybinding("commandPalette")).toBe("Mod+Shift+p");
     expect(captureInput()).not.toBeNull();
-    expect(row("commandPalette").querySelector('[role="alert"]')?.textContent).toContain("修饰键");
+    expect(row("commandPalette").querySelector('[role="alert"]')?.textContent).toContain("at least one modifier");
   });
 
   it("cancels capture with Escape", () => {
@@ -149,7 +149,7 @@ describe("shortcuts editor", () => {
     const badge = row("commandPalette").querySelector(".nx-badge-amber");
     expect(badge?.textContent).toContain("Conflict");
     expect(row("quickConnect").querySelector(".nx-badge-amber")).not.toBeNull();
-    expect(mounted?.container.textContent).toContain("排在前面的操作生效");
+    expect(mounted?.container.textContent).toContain("When shortcuts match, the action listed first wins.");
   });
 
   it("restores a single row to its default", () => {
@@ -157,7 +157,7 @@ describe("shortcuts editor", () => {
     keyDown(captureInput() as HTMLInputElement, "n", { code: "KeyN", ctrlKey: true });
     expect(kbdText("newTerminal")).toBe("Ctrl+N");
     const reset = row("newTerminal").querySelector<HTMLButtonElement>(
-      'button[aria-label="恢复默认快捷键：新建终端标签页"]',
+      'button[aria-label="Restore default shortcut: New terminal tab"]',
     );
     expect(reset).not.toBeNull();
     click(reset as HTMLButtonElement);
@@ -217,10 +217,10 @@ describe("shortcuts editor", () => {
     keyDown(captureInput() as HTMLInputElement, "q", { code: "KeyQ", altKey: true });
     expect(getKeybinding("switchTab")).toBe("Ctrl+Alt+1-9");
     expect(captureInput()).not.toBeNull();
-    expect(mounted?.container.textContent).toContain("只支持数字键");
+    expect(mounted?.container.textContent).toContain("Tab switching only supports number keys");
   });
 
   it("mentions the fixed SQL run shortcut", () => {
-    expect(mounted?.container.textContent).toContain("SQL 编辑器中的运行快捷键固定为 Ctrl+Enter");
+    expect(mounted?.container.textContent).toContain("The run shortcut in the SQL editor is fixed to Ctrl+Enter");
   });
 });

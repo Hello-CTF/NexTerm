@@ -110,9 +110,9 @@ describe("CommandBlockPanel actions", () => {
       <CommandBlockPanel {...base} blocks={[done]} onRerun={onRerun} onSaveAsSnippet={onSaveAsSnippet} onExplain={onExplain} />,
     );
     const row = mounted.container.querySelector("[data-command-block='1']")!;
-    (row.querySelector('button[title="重新运行"]') as HTMLElement).click();
-    (row.querySelector('button[title="保存为片段"]') as HTMLElement).click();
-    (row.querySelector('button[title="让 AI 解释这段输出"]') as HTMLElement).click();
+    (row.querySelector('button[title="Rerun"]') as HTMLElement).click();
+    (row.querySelector('button[title="Save as snippet"]') as HTMLElement).click();
+    (row.querySelector('button[title="Ask AI to explain this output"]') as HTMLElement).click();
     expect(onRerun).toHaveBeenCalledWith(done);
     expect(onSaveAsSnippet).toHaveBeenCalledWith(done);
     expect(onExplain).toHaveBeenCalledWith(done, "out");
@@ -123,7 +123,7 @@ describe("CommandBlockPanel actions", () => {
     mounted = mount(
       <CommandBlockPanel {...base} blocks={[mk(1, "ls", true), mk(2, "pwd", true), mk(3, "sleep 9", false)]} onRerun={onRerun} />,
     );
-    const buttons = Array.from(mounted.container.querySelectorAll<HTMLButtonElement>('button[aria-label="重新运行"]'));
+    const buttons = Array.from(mounted.container.querySelectorAll<HTMLButtonElement>('button[aria-label="Rerun"]'));
     expect(buttons.length).toBeGreaterThan(0);
     for (const button of buttons) {
       expect(button.disabled).toBe(true);
@@ -139,7 +139,7 @@ describe("CommandBlockPanel actions", () => {
     mounted = mount(
       <CommandBlockPanel {...base} getText={() => ""} onToast={onToast} blocks={[mk(1, "ls", true)]} onExplain={onExplain} />,
     );
-    (mounted.container.querySelector('button[title="让 AI 解释这段输出"]') as HTMLElement).click();
+    (mounted.container.querySelector('button[title="Ask AI to explain this output"]') as HTMLElement).click();
     expect(onExplain).not.toHaveBeenCalled();
     expect(onToast).toHaveBeenCalledWith("info", expect.any(String));
   });

@@ -106,7 +106,7 @@ describe("local asset shell picker", () => {
     mountLocalEditor({ shell: WSL, shellArgs: ["-d", "Ubuntu"] });
     await flush();
     await flush();
-    const picker = mounted!.container.querySelector<HTMLButtonElement>('button[aria-label="选择本机 Shell"]');
+    const picker = mounted!.container.querySelector<HTMLButtonElement>('button[aria-label="Choose a local shell"]');
     expect(picker?.textContent).toContain("WSL: Ubuntu");
     expect(input("Shell arguments").value).toBe("-d Ubuntu");
 
@@ -129,7 +129,7 @@ describe("local asset shell picker", () => {
     mountLocalEditor({ shell: "/opt/bin/nu" });
     await flush();
     await flush();
-    const picker = mounted!.container.querySelector<HTMLButtonElement>('button[aria-label="选择本机 Shell"]');
+    const picker = mounted!.container.querySelector<HTMLButtonElement>('button[aria-label="Choose a local shell"]');
     expect(picker?.textContent).toContain("Custom");
     setInputValue(input("Shell arguments"), "   ");
     click(saveButton());
@@ -157,7 +157,7 @@ describe("local asset shell picker", () => {
     mountLocalEditor({});
     await flush();
     await flush();
-    expect(mounted!.container.querySelector('button[aria-label="选择本机 Shell"]')).toBeNull();
+    expect(mounted!.container.querySelector('button[aria-label="Choose a local shell"]')).toBeNull();
     expect(input("Shell path").value).toBe("");
   });
 });

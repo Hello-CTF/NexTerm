@@ -53,7 +53,7 @@ func TestBlobStageQuotaIsPerOwner(t *testing.T) {
 	if recorder := stage("12345678", owner, true); recorder.Code != http.StatusOK {
 		t.Fatalf("stage within quota = %d %s", recorder.Code, recorder.Body.String())
 	}
-	if recorder := stage("abcd", owner, true); recorder.Code != http.StatusInsufficientStorage || !strings.Contains(recorder.Body.String(), "暂存空间已达上限") {
+	if recorder := stage("abcd", owner, true); recorder.Code != http.StatusInsufficientStorage || !strings.Contains(recorder.Body.String(), "Staging space is full") {
 		t.Fatalf("declared stage past quota = %d %q, want 507", recorder.Code, recorder.Body.String())
 	}
 	if recorder := stage("abcd", owner, false); recorder.Code != http.StatusInsufficientStorage {
@@ -96,7 +96,7 @@ func TestBlobStageAndReserveHonorDiskThreshold(t *testing.T) {
 	store.diskUsage = func(string) (float64, error) { return 0.95, nil }
 	stage := httptest.NewRecorder()
 	store.Stage(stage, blobRequest(http.MethodPost, "/files/blob?name=a.bin", strings.NewReader("abc"), nil))
-	if stage.Code != http.StatusInsufficientStorage || !strings.Contains(stage.Body.String(), "磁盘使用率超过阈值") {
+	if stage.Code != http.StatusInsufficientStorage || !strings.Contains(stage.Body.String(), "disk usage is above the threshold") {
 		t.Fatalf("stage past disk threshold = %d %q, want 507", stage.Code, stage.Body.String())
 	}
 	reserve := httptest.NewRecorder()

@@ -80,7 +80,7 @@ func TestEngineCredentialDeferredWhileVaultLocked(t *testing.T) {
 	if err != nil {
 		t.Fatalf("locked vault must not fail the round: %v", err)
 	}
-	if !warningsContain(report.Warnings, "Credential") {
+	if !warningsContain(report.Warnings, "credentials were skipped in this sync because the credential vault is locked") {
 		t.Fatalf("locked round must warn about deferred credentials: %+v", report)
 	}
 	objects := serverObjectIDs(t, server)
@@ -92,7 +92,7 @@ func TestEngineCredentialDeferredWhileVaultLocked(t *testing.T) {
 	}
 
 	reportB := syncDevice(t, deviceB, server, "alice", "alice-pw-123")
-	if !warningsContain(reportB.Warnings, "尚未同步到本机") {
+	if !warningsContain(reportB.Warnings, "which has not been synced to this device yet") {
 		t.Fatalf("deviceB must warn about the not-yet-arrived credential: %+v", reportB)
 	}
 	asset, err := deviceB.db.AssetGet(ctx, assetID)
@@ -160,7 +160,7 @@ func TestEngineCredentialPullDeferredWhileVaultLocked(t *testing.T) {
 	if err != nil {
 		t.Fatalf("locked vault must not fail the round: %v", err)
 	}
-	if !warningsContain(report.Warnings, "暂缓应用") {
+	if !warningsContain(report.Warnings, "is deferred: the credential vault is locked") {
 		t.Fatalf("locked pull must warn about the deferred credential: %+v", report)
 	}
 	if _, err := deviceB.db.CredentialGetRow(ctx, credentialID); !isNotFound(err) {
@@ -214,7 +214,7 @@ func TestApplyAssetRestoresCredentialReference(t *testing.T) {
 	})}
 	result := mustApplyObjects(t, instance, asset)
 	requireApplyResult(t, result.Objects[0], ApplyResultApplied)
-	if !strings.Contains(result.Objects[0].Warning, "已暂时清除该引用") {
+	if !strings.Contains(result.Objects[0].Warning, "The reference was cleared for now") {
 		t.Fatalf("warning=%q", result.Objects[0].Warning)
 	}
 	row, err := instance.db.AssetGet(ctx, assetID)
@@ -291,7 +291,7 @@ func TestSyncBackgroundNotesVaultBlocked(t *testing.T) {
 	lastError := instance.service.roundStatus.LastError
 	lastAttempt := instance.service.roundStatus.LastAttemptAt
 	instance.service.roundMu.RUnlock()
-	if !strings.Contains(lastError, "凭据库已锁定") {
+	if !strings.Contains(lastError, "The credential vault is locked") {
 		t.Fatalf("blocked round must record lastError, got %q", lastError)
 	}
 	if lastAttempt.IsZero() {

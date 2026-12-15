@@ -87,7 +87,7 @@ func TestNotifyDeliversThroughDependency(t *testing.T) {
 	if len(delivered) != 1 || delivered[0] != "构建完成" {
 		t.Fatalf("delivered=%v", delivered)
 	}
-	if !strings.Contains(result.Text, "写进当轮回复") {
+	if !strings.Contains(result.Text, "include the notification content in this turn's reply") {
 		t.Fatalf("result must remind the model to repeat the notice in the reply: %q", result.Text)
 	}
 }

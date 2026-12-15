@@ -121,7 +121,7 @@ describe("updateVerdict three states and separation of available/canInstall", ()
 
   it("check failed: transport error thrown", () => {
     expect(
-      updateVerdict({ status: null, checking: false, checkError: "网络不可达" }),
+      updateVerdict({ status: null, checking: false, checkError: "network unreachable" }),
     ).toBe("check-failed");
   });
 
@@ -133,7 +133,7 @@ describe("updateVerdict three states and separation of available/canInstall", ()
           version: "",
           assetName: "",
           assetSize: 0,
-          unavailableReason: "检查更新失败: 连接超时",
+          unavailableReason: "Failed to check for updates: connection timed out",
         }),
         checking: false,
         checkError: null,
@@ -162,10 +162,10 @@ describe("UpdateCard check flow", () => {
     useUpdateStore.setState({ status: makeStatus() });
     mounted = mount(createElement(UpdateCard));
     const text = mounted.container.textContent ?? "";
-    expect(text).toContain("当前版本 v0.2.2");
-    expect(text).toContain("发现新版本 v0.3.0");
+    expect(text).toContain("Current version v0.2.2");
+    expect(text).toContain("New version v0.3.0 available");
     expect(text).toContain("Update available");
-    expect(text).not.toContain("不可安装");
+    expect(text).not.toContain("cannot be installed");
     expect(
       [...mounted.container.querySelectorAll("button")].some(
         (b) => b.textContent?.trim() === "Download update",
@@ -175,12 +175,12 @@ describe("UpdateCard check flow", () => {
 
   it("update available but not installable: explains the reason and hides the install button", async () => {
     useUpdateStore.setState({
-      status: makeStatus({ canInstall: false, unavailableReason: "当前平台没有安装包" }),
+      status: makeStatus({ canInstall: false, unavailableReason: "No installer for this platform" }),
     });
     mounted = mount(createElement(UpdateCard));
     const text = mounted.container.textContent ?? "";
     expect(text).toContain("Update available · cannot be installed");
-    expect(text).toContain("当前平台没有安装包");
+    expect(text).toContain("No installer for this platform");
     expect(
       [...mounted.container.querySelectorAll("button")].some(
         (b) => b.textContent?.trim() === "Download update",
@@ -189,11 +189,11 @@ describe("UpdateCard check flow", () => {
   });
 
   it("shows check failure reasons and succeeds when immediate check is retried", async () => {
-    mocks.check.mockRejectedValueOnce(new Error("网络不可达"));
+    mocks.check.mockRejectedValueOnce(new Error("network unreachable"));
     mounted = mount(createElement(UpdateCard));
     clickButton(mounted.container, "Check now");
     await flushUntil(() => (mounted?.container.textContent ?? "").includes("Check failed"));
-    expect(mounted.container.textContent).toContain("网络不可达");
+    expect(mounted.container.textContent).toContain("network unreachable");
 
     mocks.check.mockResolvedValue(makeStatus({ available: false, version: "", assetName: "", assetSize: 0 }));
     clickButton(mounted.container, "Check now");
@@ -226,7 +226,7 @@ describe("UpdateCard check flow", () => {
     const button = clickButton(mounted.container, "Check now");
     await flush();
     expect(button.disabled).toBe(true);
-    expect(mounted.container.textContent).toContain("正在检查");
+    expect(mounted.container.textContent).toContain("Checking");
     pending.resolve(makeStatus());
     await flushUntil(() => !button.disabled);
   });
@@ -262,19 +262,19 @@ describe("UpdateCard installation flow", () => {
     );
     expect(mounted.container.textContent).toContain("Installing");
     expect(mounted.container.textContent).toContain("Please wait");
-    expect(mounted.container.textContent).not.toContain("进度未知");
+    expect(mounted.container.textContent).not.toContain("amount unknown");
 
     pending.resolve({ ready: true, installed: false, restarted: false, version: "0.3.0", unavailableReason: "" });
-    await flushUntil(() => (mounted?.container.textContent ?? "").includes("v0.3.0 下载完成"));
+    await flushUntil(() => (mounted?.container.textContent ?? "").includes("v0.3.0 has been downloaded"));
   });
 
   it("shows installation failure reasons and calls install again on retry", async () => {
-    mocks.install.mockRejectedValueOnce(new Error("磁盘已满"));
+    mocks.install.mockRejectedValueOnce(new Error("disk full"));
     useUpdateStore.setState({ status: makeStatus() });
     mounted = mount(createElement(UpdateCard));
     clickButton(mounted.container, "Download update");
-    await flushUntil(() => (mounted?.container.textContent ?? "").includes("安装失败"));
-    expect(mounted.container.textContent).toContain("磁盘已满");
+    await flushUntil(() => (mounted?.container.textContent ?? "").includes("Install failed"));
+    expect(mounted.container.textContent).toContain("disk full");
 
     mocks.install.mockResolvedValueOnce({
       ready: true,
@@ -284,7 +284,7 @@ describe("UpdateCard installation flow", () => {
       unavailableReason: "",
     });
     clickButton(mounted.container, "Retry");
-    await flushUntil(() => (mounted?.container.textContent ?? "").includes("v0.3.0 下载完成"));
+    await flushUntil(() => (mounted?.container.textContent ?? "").includes("v0.3.0 has been downloaded"));
     expect(mocks.install).toHaveBeenCalledTimes(2);
   });
 
@@ -305,24 +305,24 @@ describe("UpdateCard installation flow", () => {
     });
     await flush();
     expect(toast).not.toHaveBeenCalled();
-    pending.reject(new Error("SHA-256 校验失败"));
-    await flushUntil(() => (mounted?.container.textContent ?? "").includes("安装失败"));
-    expect(mounted.container.textContent).toContain("SHA-256 校验失败");
+    pending.reject(new Error("SHA-256 verification failed"));
+    await flushUntil(() => (mounted?.container.textContent ?? "").includes("Install failed"));
+    expect(mounted.container.textContent).toContain("SHA-256 verification failed");
     expect(toast).toHaveBeenCalledTimes(1);
-    expect(toast).toHaveBeenCalledWith("error", "更新安装失败：SHA-256 校验失败");
+    expect(toast).toHaveBeenCalledWith("error", "Update installation failed: SHA-256 verification failed");
   });
 
   it("refreshes the status before a retry so a newer release replaces the failed one", async () => {
-    mocks.install.mockRejectedValueOnce(new Error("待安装版本 0.3.0 与最新版本 0.3.1 不一致"));
+    mocks.install.mockRejectedValueOnce(new Error("pending version 0.3.0 does not match the latest version 0.3.1"));
     useUpdateStore.setState({ status: makeStatus() });
     mounted = mount(createElement(UpdateCard));
     clickButton(mounted.container, "Download update");
-    await flushUntil(() => (mounted?.container.textContent ?? "").includes("安装失败"));
+    await flushUntil(() => (mounted?.container.textContent ?? "").includes("Install failed"));
 
     mocks.check.mockResolvedValue(makeStatus({ version: "0.3.1" }));
     mocks.install.mockResolvedValueOnce({ ready: true, installed: false, restarted: false, version: "0.3.1", unavailableReason: "" });
     clickButton(mounted.container, "Retry");
-    await flushUntil(() => (mounted?.container.textContent ?? "").includes("v0.3.1 下载完成"));
+    await flushUntil(() => (mounted?.container.textContent ?? "").includes("v0.3.1 has been downloaded"));
     expect(mocks.check).toHaveBeenCalledTimes(1);
     expect(mocks.install).toHaveBeenLastCalledWith("0.3.1");
   });
@@ -331,13 +331,13 @@ describe("UpdateCard installation flow", () => {
     mocks.install.mockResolvedValue({ ready: true, installed: false, restarted: false, version: "0.3.0", unavailableReason: "" });
     useUpdateStore.setState({ status: makeStatus() });
     mounted = mount(createElement(UpdateCard));
-    expect(mounted.container.textContent).toContain("不会自动重启");
+    expect(mounted.container.textContent).toContain("doesn't restart on its own");
     clickButton(mounted.container, "Download update");
-    await flushUntil(() => (mounted?.container.textContent ?? "").includes("v0.3.0 下载完成"));
+    await flushUntil(() => (mounted?.container.textContent ?? "").includes("v0.3.0 has been downloaded"));
     const text = mounted.container.textContent ?? "";
-    expect(text).toContain("临时终端会结束");
-    expect(text).toContain("持久终端继续运行");
-    expect(text).not.toContain("自动恢复");
+    expect(text).toContain("temporary terminals end");
+    expect(text).toContain("persistent terminals keep running");
+    expect(text).not.toContain("resume");
     expect(mocks.restart).not.toHaveBeenCalled();
   });
 
@@ -346,7 +346,7 @@ describe("UpdateCard installation flow", () => {
     mocks.state.mockResolvedValue({ phase: "ready", version: "0.3.0", taskId: "", transferred: 0, total: 0, error: "", readyVersion: "0.3.0" });
     useUpdateStore.setState({ status: makeStatus(), readyVersion: "0.3.0" });
     mounted = mount(createElement(UpdateCard));
-    expect(mounted.container.textContent).toContain("重启时安装");
+    expect(mounted.container.textContent).toContain("installed on restart");
     clickButton(mounted.container, "Restart and install now");
     await flushUntil(() => (mounted?.container.textContent ?? "").includes("Unable to determine current executable path"));
     expect(mocks.restart).toHaveBeenCalledTimes(1);
@@ -358,20 +358,20 @@ describe("UpdateBanner desktop banner", () => {
     useUpdateStore.setState({ status: makeStatus() });
     const onOpenSettings = vi.fn();
     mounted = mount(createElement(UpdateBanner, { onOpenSettings }));
-    const banner = mounted.container.querySelector('[aria-label="软件更新"]');
+    const banner = mounted.container.querySelector('[aria-label="Software update"]');
     expect(banner?.textContent).toContain("v0.3.0");
-    expect(banner?.textContent).toContain("当前 v0.2.2");
+    expect(banner?.textContent).toContain("Current v0.2.2");
 
     clickButton(mounted.container, "View update");
     expect(onOpenSettings).toHaveBeenCalledTimes(1);
 
     act(() => {
-      mounted?.container.querySelector<HTMLButtonElement>('[aria-label="本次启动内不再提示"]')?.dispatchEvent(
+      mounted?.container.querySelector<HTMLButtonElement>(`[aria-label="Don't remind me again until next launch"]`)?.dispatchEvent(
         new MouseEvent("click", { bubbles: true }),
       );
     });
     await flush();
-    expect(mounted.container.querySelector('[aria-label="软件更新"]')).toBeNull();
+    expect(mounted.container.querySelector('[aria-label="Software update"]')).toBeNull();
     expect(window.localStorage.getItem("nexterm.update.v1")).toBeNull();
     expect(useUpdateStore.getState().skippedVersion).toBeNull();
 
@@ -379,23 +379,23 @@ describe("UpdateBanner desktop banner", () => {
       useUpdateStore.setState({ status: makeStatus({ version: "0.3.1" }) });
     });
     await flush();
-    expect(mounted.container.querySelector('[aria-label="软件更新"]')?.textContent).toContain("v0.3.1");
+    expect(mounted.container.querySelector('[aria-label="Software update"]')?.textContent).toContain("v0.3.1");
   });
 
   it("offers a later restart that hides the restart banner", async () => {
     useUpdateStore.setState({ status: makeStatus(), readyVersion: "0.3.0" });
     mounted = mount(createElement(UpdateBanner, { onOpenSettings: vi.fn() }));
-    expect(mounted.container.textContent).toContain("重启时安装");
+    expect(mounted.container.textContent).toContain("installs on restart");
     clickButton(mounted.container, "Later");
     await flush();
-    expect(mounted.container.querySelector('[aria-label="软件更新"]')).toBeNull();
+    expect(mounted.container.querySelector('[aria-label="Software update"]')).toBeNull();
     expect(mocks.restart).not.toHaveBeenCalled();
   });
 
   it("hides the banner for skipped versions", async () => {
     useUpdateStore.setState({ status: makeStatus(), skippedVersion: "0.3.0" });
     mounted = mount(createElement(UpdateBanner, { onOpenSettings: vi.fn() }));
-    expect(mounted.container.querySelector('[aria-label="软件更新"]')).toBeNull();
+    expect(mounted.container.querySelector('[aria-label="Software update"]')).toBeNull();
   });
 
   it("shows progress during installation and uses indeterminate progress when total is missing", async () => {
@@ -433,7 +433,7 @@ describe("UpdateBanner desktop banner", () => {
     await flush();
     expect(mounted.container.textContent).toContain("Installing");
     expect(mounted.container.textContent).toContain("Please wait");
-    expect(mounted.container.textContent).not.toContain("进度未知");
+    expect(mounted.container.textContent).not.toContain("amount unknown");
     expect(
       mounted.container.querySelector('[role="progressbar"]')?.getAttribute("aria-valuenow"),
     ).toBeNull();
@@ -451,29 +451,29 @@ describe("UpdateBanner desktop banner", () => {
           phase: null,
           transferred: 0,
           total: 0,
-          error: "磁盘已满",
+          error: "disk full",
           taskId: null,
         },
       });
     });
     await flush();
-    expect(toast).toHaveBeenCalledWith("error", "更新安装失败：磁盘已满");
+    expect(toast).toHaveBeenCalledWith("error", "Update installation failed: disk full");
   });
 
   it("hides the banner when there is no update and shows the restart view after installation", async () => {
     useUpdateStore.setState({ status: makeStatus({ available: false, version: "" }) });
     mounted = mount(createElement(UpdateBanner, { onOpenSettings: vi.fn() }));
-    expect(mounted.container.querySelector('[aria-label="软件更新"]')).toBeNull();
+    expect(mounted.container.querySelector('[aria-label="Software update"]')).toBeNull();
 
     const restart = vi.fn();
     act(() => {
       useUpdateStore.setState({ status: makeStatus(), readyVersion: "0.3.0", restart });
     });
     await flush();
-    const banner = mounted.container.querySelector('[aria-label="软件更新"]');
+    const banner = mounted.container.querySelector('[aria-label="Software update"]');
     expect(banner).not.toBeNull();
-    expect(banner!.textContent).toContain("v0.3.0 下载完成");
-    expect(banner!.textContent).toContain("重启时安装");
+    expect(banner!.textContent).toContain("v0.3.0 downloaded");
+    expect(banner!.textContent).toContain("installs on restart");
     clickButton(mounted.container, "Restart and install now");
     expect(restart).toHaveBeenCalled();
   });
@@ -494,7 +494,7 @@ describe("UpdateCard release details", () => {
     clickButton(mounted.container, "Skip this version");
     await flush();
     expect(window.localStorage.getItem("nexterm.update.v1")).toBe("0.3.0");
-    expect(mounted.container.textContent).toContain("已跳过此版本");
+    expect(mounted.container.textContent).toContain("This version was skipped");
     clickButton(mounted.container, "Resume reminders");
     await flush();
     expect(window.localStorage.getItem("nexterm.update.v1")).toBeNull();
@@ -504,15 +504,15 @@ describe("UpdateCard release details", () => {
     useUpdateStore.setState({
       status: makeStatus({
         canInstall: false,
-        unavailableReason: "安装目录 /usr/bin 不可写，无法在应用内更新；请下载新版 .deb 安装包，用系统软件包管理器安装",
+        unavailableReason: "The installation directory /usr/bin is not writable, so the app cannot update itself. Download the new .deb package and install it with the system package manager",
         downloadUrl: "https://example.invalid/nexterm-desktop_linux_amd64_0.3.0.deb",
         pendingVersion: "0.4.0",
       }),
     });
     mounted = mount(createElement(UpdateCard));
     const text = mounted.container.textContent ?? "";
-    expect(text).toContain("/usr/bin 不可写");
-    expect(text).toContain("v0.4.0 已发布");
+    expect(text).toContain("/usr/bin is not writable");
+    expect(text).toContain("v0.4.0 has been released");
     const link = [...mounted.container.querySelectorAll("a")].find((a) => a.textContent === "Download installer");
     expect(link?.getAttribute("href")).toBe("https://example.invalid/nexterm-desktop_linux_amd64_0.3.0.deb");
     expect(
@@ -521,37 +521,37 @@ describe("UpdateCard release details", () => {
   });
 
   it("translates backend reasons like errors", async () => {
-    applyLocale("en", {}, { "当前平台没有安装包": "No package for this platform" });
+    applyLocale("zh-CN", {}, { "No installer for this platform": "当前平台没有安装包" });
     try {
-      useUpdateStore.setState({ status: makeStatus({ canInstall: false, unavailableReason: "当前平台没有安装包" }) });
+      useUpdateStore.setState({ status: makeStatus({ canInstall: false, unavailableReason: "No installer for this platform" }) });
       mounted = mount(createElement(UpdateCard));
-      expect(mounted.container.textContent).toContain("No package for this platform");
+      expect(mounted.container.textContent).toContain("当前平台没有安装包");
     } finally {
-      applyLocale("zh-CN", {}, {});
+      applyLocale("en", {}, {});
     }
   });
 });
 
 describe("install only at restart", () => {
-  it("installs nothing when the download completes and applies the package on 立即重启并安装", async () => {
+  it("installs nothing when the download completes and applies the package on Restart and install now", async () => {
     mocks.install.mockResolvedValue({ ready: true, installed: false, restarted: false, version: "0.3.0", unavailableReason: "" });
     mocks.restart.mockResolvedValue({ ready: false, installed: true, restarted: true, version: "0.3.0", unavailableReason: "" });
     useUpdateStore.setState({ status: makeStatus() });
     mounted = mount(createElement(UpdateCard));
     clickButton(mounted.container, "Download update");
-    await flushUntil(() => (mounted?.container.textContent ?? "").includes("v0.3.0 下载完成，重启时安装"));
+    await flushUntil(() => (mounted?.container.textContent ?? "").includes("v0.3.0 has been downloaded and will be installed on restart"));
     expect(mocks.restart).not.toHaveBeenCalled();
     clickButton(mounted.container, "Restart and install now");
     await flushUntil(() => mocks.restart.mock.calls.length === 1);
   });
 
   it("drops the restart offer when the restart refuses a changed package", async () => {
-    mocks.restart.mockResolvedValue({ installed: false, restarted: false, version: "", unavailableReason: "已下载的更新包校验失败，已丢弃，请重新下载: x" });
-    mocks.state.mockResolvedValue({ phase: "failed", version: "0.3.0", taskId: "", transferred: 0, total: 0, error: "已下载的更新包校验失败", readyVersion: "" });
+    mocks.restart.mockResolvedValue({ installed: false, restarted: false, version: "", unavailableReason: "The downloaded update package failed verification and was discarded; download it again: x" });
+    mocks.state.mockResolvedValue({ phase: "failed", version: "0.3.0", taskId: "", transferred: 0, total: 0, error: "The downloaded update package failed verification", readyVersion: "" });
     useUpdateStore.setState({ status: makeStatus(), readyVersion: "0.3.0" });
     mounted = mount(createElement(UpdateCard));
     clickButton(mounted.container, "Restart and install now");
-    await flushUntil(() => (mounted?.container.textContent ?? "").includes("校验失败"));
+    await flushUntil(() => (mounted?.container.textContent ?? "").includes("failed verification"));
     await flushUntil(() => useUpdateStore.getState().readyVersion === null);
     expect([...mounted.container.querySelectorAll("button")].some((b) => b.textContent?.trim() === "Download update")).toBe(true);
   });
@@ -577,37 +577,37 @@ describe("install only at restart", () => {
       emitProgress({ taskId: "a1", phase: "install", transferred: 0, total: 0, done: true, error: "disk full" });
     });
     pending.resolve({ failure: "apply", installed: false, restarted: false, version: "", unavailableReason: "disk full" });
-    await flushUntil(() => (mounted?.container.textContent ?? "").includes("更新未安装：disk full"));
+    await flushUntil(() => (mounted?.container.textContent ?? "").includes("Update not installed: disk full"));
     await flush();
     expect(mounted.container.textContent).not.toContain("Restart failed");
     expect(toast).toHaveBeenCalledTimes(1);
-    expect(toast).toHaveBeenCalledWith("error", "更新未安装：disk full");
+    expect(toast).toHaveBeenCalledWith("error", "Update not installed: disk full");
     release();
   });
 
   it("offers only a relaunch once the restart installed the update but could not reopen the app", async () => {
-    mocks.restart.mockResolvedValue({ failure: "relaunch", installed: true, restarted: false, version: "0.3.0", unavailableReason: "重启失败: spawn" });
+    mocks.restart.mockResolvedValue({ failure: "relaunch", installed: true, restarted: false, version: "0.3.0", unavailableReason: "Restart failed: spawn" });
     mocks.state.mockResolvedValue({ phase: "installed", version: "0.3.0", taskId: "", transferred: 0, total: 0, error: "", readyVersion: "" });
     useUpdateStore.setState({ status: makeStatus(), readyVersion: "0.3.0" });
     mounted = mount(createElement(UpdateCard));
     clickButton(mounted.container, "Restart and install now");
-    await flushUntil(() => (mounted?.container.textContent ?? "").includes("v0.3.0 已安装，重启应用后生效"));
-    expect(mounted.container.textContent).toContain("请手动退出并重新打开应用");
-    expect(mounted.container.textContent).not.toContain("下载完成，重启时安装");
+    await flushUntil(() => (mounted?.container.textContent ?? "").includes("v0.3.0 is installed. Restart the app to apply it."));
+    expect(mounted.container.textContent).toContain("Quit and reopen the app manually");
+    expect(mounted.container.textContent).not.toContain("will be installed on restart");
     expect([...mounted.container.querySelectorAll("button")].some((b) => b.textContent?.trim() === "Restart now")).toBe(true);
   });
 
   it("toasts why a restart from the banner discarded the package, even though the offer disappears", async () => {
     const toast = vi.fn();
     useUi.setState({ pushToast: toast });
-    mocks.restart.mockResolvedValue({ failure: "apply", installed: false, restarted: false, version: "", unavailableReason: "已下载的更新包校验失败，已丢弃，请重新下载: x" });
+    mocks.restart.mockResolvedValue({ failure: "apply", installed: false, restarted: false, version: "", unavailableReason: "The downloaded update package failed verification and was discarded; download it again: x" });
     mocks.state.mockResolvedValue({ phase: "failed", version: "0.3.0", taskId: "", transferred: 0, total: 0, error: "x", readyVersion: "" });
     useUpdateStore.setState({ status: makeStatus(), readyVersion: "0.3.0" });
     mounted = mount(createElement(UpdateBanner, { onOpenSettings: vi.fn() }));
     clickButton(mounted.container, "Restart and install now");
     await flushUntil(() => useUpdateStore.getState().readyVersion === null);
     await flushUntil(() => toast.mock.calls.length === 1);
-    expect(toast).toHaveBeenCalledWith("error", "更新未安装：已下载的更新包校验失败，已丢弃，请重新下载: x");
+    expect(toast).toHaveBeenCalledWith("error", "Update not installed: The downloaded update package failed verification and was discarded; download it again: x");
     expect(mounted.container.textContent).toContain("New version available");
   });
 
@@ -617,8 +617,8 @@ describe("install only at restart", () => {
     useUpdateStore.setState({ status: makeStatus(), readyVersion: "0.3.0" });
     mounted = mount(createElement(UpdateCard));
     clickButton(mounted.container, "Restart and install now");
-    await flushUntil(() => (mounted?.container.textContent ?? "").includes("更新未安装：正在安装更新"));
-    expect(mounted.container.textContent).not.toContain("请手动退出");
+    await flushUntil(() => (mounted?.container.textContent ?? "").includes("Update not installed: An update is being installed"));
+    expect(mounted.container.textContent).not.toContain("Quit and reopen");
   });
 
   it("disables the restart while a download runs", async () => {
@@ -635,8 +635,8 @@ describe("install only at restart", () => {
   it("names an old release without this platform's package neutrally", async () => {
     useUpdateStore.setState({ status: makeStatus({ incompleteVersion: "0.4.0" }) });
     mounted = mount(createElement(UpdateCard));
-    expect(mounted.container.textContent).toContain("v0.4.0 没有此平台的安装包");
-    expect(mounted.container.textContent).not.toContain("还在上传");
+    expect(mounted.container.textContent).toContain("v0.4.0 has no installer for this platform");
+    expect(mounted.container.textContent).not.toContain("still uploading");
   });
 
   it("picks up an install it does not know about from the first progress event", async () => {
@@ -674,7 +674,7 @@ describe("install state recovery after a reload", () => {
     act(() => {
       emitProgress({ taskId: "t9", phase: "install", transferred: 0, total: 0, done: true });
     });
-    await flushUntil(() => (mounted?.container.textContent ?? "").includes("重启时安装"));
+    await flushUntil(() => (mounted?.container.textContent ?? "").includes("installs on restart"));
     expect(useUpdateStore.getState().readyVersion).toBe("0.3.0");
     expect(useUpdateStore.getState().install.active).toBe(false);
     expect(mocks.progressHandlers.length).toBe(0);
@@ -683,7 +683,7 @@ describe("install state recovery after a reload", () => {
   it("reports a recovered install that fails, but not an old failure on the next reload", async () => {
     const toast = vi.fn();
     useUi.setState({ pushToast: toast });
-    const failed = { phase: "failed", version: "0.3.0", taskId: "t9", transferred: 0, total: 0, error: "磁盘已满", readyVersion: "" };
+    const failed = { phase: "failed", version: "0.3.0", taskId: "t9", transferred: 0, total: 0, error: "disk full", readyVersion: "" };
     mocks.state.mockResolvedValueOnce(failed);
     useUpdateStore.setState({ status: makeStatus() });
     mounted = mount(createElement(UpdateBanner, { onOpenSettings: vi.fn() }));
@@ -703,6 +703,6 @@ describe("install state recovery after a reload", () => {
       emitProgress({ taskId: "t9", phase: "download", transferred: 1, total: 8, done: true, error: "disk full" });
     });
     await flushUntil(() => toast.mock.calls.length === 1);
-    expect(toast).toHaveBeenCalledWith("error", "更新安装失败：磁盘已满");
+    expect(toast).toHaveBeenCalledWith("error", "Update installation failed: disk full");
   });
 });

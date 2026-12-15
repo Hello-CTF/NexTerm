@@ -69,7 +69,7 @@ func TestAIPermissionFollowGlobalDeviceIdentityContract(t *testing.T) {
 		// The HTTP layer vouches identity-less callers only on open deployments;
 		// the vouch alone must not resolve device identity on a closed manager.
 		response := fixture.followGlobal(t, WithOpenAccess(context.Background()))
-		if response.OK || response.Error == nil || !strings.Contains(response.Error.Message, "无法确定当前主机") {
+		if response.OK || response.Error == nil || !strings.Contains(response.Error.Message, "The current host cannot be identified") {
 			t.Fatalf("identity-less followGlobal on account server = %+v", response)
 		}
 		if mode, ok := mustAgentDeviceMode(t, fixture.manager, "asset-a"); !ok || mode != guard.Silent {
@@ -118,7 +118,7 @@ func TestAIPermissionFollowGlobalDeviceIdentityContract(t *testing.T) {
 		}
 		bob := ipc.WithUserID(context.Background(), "bob")
 		response := fixture.followGlobal(t, bob)
-		if response.OK || response.Error == nil || !strings.Contains(response.Error.Message, "无法确定当前主机") {
+		if response.OK || response.Error == nil || !strings.Contains(response.Error.Message, "The current host cannot be identified") {
 			t.Fatalf("cross-account followGlobal = %+v", response)
 		}
 		if mode, ok := mustAgentDeviceMode(t, fixture.manager, "asset-a", alice); !ok || mode != guard.Silent {

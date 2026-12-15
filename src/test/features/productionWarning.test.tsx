@@ -46,13 +46,13 @@ describe("ProductionWriteRiskNotice", () => {
     const text = view.container.textContent ?? "";
     expect(text).toContain("production");
     expect(text).toContain("Broadcast");
-    expect(text).toContain("Write");
+    expect(text).toContain("writes");
     view.unmount();
   });
 
   it("states that session memory never authorizes production writes", () => {
     const view = mount(createElement(ProductionWriteRiskNotice, { environment: "production", production: true }));
-    expect(view.container.textContent).toContain("不会记住授权");
+    expect(view.container.textContent).toContain("the authorization is not remembered");
     view.unmount();
   });
 

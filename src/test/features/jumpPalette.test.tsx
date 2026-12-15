@@ -233,7 +233,7 @@ describe("jump palette sessions", () => {
     expect(onClose).toHaveBeenCalledTimes(1);
     await flushUntil(() => ownerOf("durable-1") !== undefined);
     expect(ownerOf("durable-1")?.id).toBe("ws-b");
-    expect(mocks.toast).toHaveBeenCalledWith("info", expect.stringContaining("已接管"));
+    expect(mocks.toast).toHaveBeenCalledWith("info", expect.stringContaining("Took over the terminal"));
   });
 
   it("reports a takeover whose host disconnected meanwhile", async () => {
@@ -245,7 +245,7 @@ describe("jump palette sessions", () => {
     click(options(view).find((option) => option.textContent?.includes("long job"))!);
 
     await flushUntil(() => mocks.toast.mock.calls.length > 0);
-    expect(mocks.toast).toHaveBeenCalledWith("error", expect.stringContaining("Host not connected"));
+    expect(mocks.toast).toHaveBeenCalledWith("error", expect.stringContaining("The host is not connected"));
     expect(ownerOf("durable-1")).toBeUndefined();
   });
 
@@ -274,7 +274,7 @@ describe("jump palette sessions", () => {
     useUi.setState({ sessions: [SESSION] });
     mocks.listDurable.mockRejectedValue(new Error("helper offline"));
     const view = await mountPalette();
-    await flushUntil(() => (view.container.textContent ?? "").includes("未能列出"));
+    await flushUntil(() => (view.container.textContent ?? "").includes("could not be listed"));
     expect(view.container.textContent).not.toContain("helper offline");
     expect(optionLabels(view)).toContain("deploy");
   });
@@ -355,7 +355,7 @@ describe("jump palette scopes", () => {
   it("leaves Tab to focus movement while the panel shows a retry control", async () => {
     mocks.snippetList.mockRejectedValue(new Error("offline"));
     const view = await mountPalette();
-    await flushUntil(() => (view.container.textContent ?? "").includes("片段列表加载失败"));
+    await flushUntil(() => (view.container.textContent ?? "").includes("Failed to load snippet list"));
     const event = keyDown(combobox(view), "Tab");
     expect(event.defaultPrevented).toBe(false);
     expect(combobox(view).getAttribute("aria-label")).toBe("Search sessions, hosts or commands");
@@ -377,7 +377,7 @@ describe("jump palette scopes", () => {
   it("opens in the hosts scope for quick connect and offers the scope toggle as buttons", async () => {
     const view = await mountPalette({ scope: "hosts" });
     expect(optionLabels(view)).toEqual(["web-01"]);
-    const all = [...view.container.querySelectorAll<HTMLButtonElement>('[aria-label="跳转范围"] button')].find(
+    const all = [...view.container.querySelectorAll<HTMLButtonElement>('[aria-label="Jump scope"] button')].find(
       (button) => button.textContent === "All",
     );
     click(all!);
@@ -387,7 +387,7 @@ describe("jump palette scopes", () => {
 
   it("keeps the database picker limited to database assets without a scope toggle", async () => {
     const view = await mountPalette({ scope: "database" });
-    expect(view.container.querySelector('[aria-label="跳转范围"]')).toBeNull();
+    expect(view.container.querySelector('[aria-label="Jump scope"]')).toBeNull();
     keyDown(combobox(view), "Tab");
     expect(combobox(view).getAttribute("aria-label")).toBe("Search database assets");
     expect(optionLabels(view)).toEqual([]);
@@ -463,7 +463,7 @@ describe("jump palette number keys and split", () => {
     const plain = keyDown(combobox(view), "1", { code: "Digit1" });
     expect(plain.defaultPrevented).toBe(false);
     setInputValue(combobox(view), "logs");
-    altDigit(view, 5);
+    altDigit(view, 9);
     altDigit(view, 1, { isComposing: true });
     expect(useUi.getState().activeWorkspaceId).toBe("ws-a");
     expect(onClose).not.toHaveBeenCalled();
@@ -489,7 +489,7 @@ describe("jump palette number keys and split", () => {
     setInputValue(combobox(view), "logs");
     keyDown(combobox(view), "Enter", { shiftKey: true });
 
-    expect(mocks.toast).toHaveBeenCalledWith("info", expect.stringContaining("已直接打开"));
+    expect(mocks.toast).toHaveBeenCalledWith("info", expect.stringContaining("so it was opened directly"));
     expect(useUi.getState().activeWorkspaceId).toBe("ws-b");
     expect(useUi.getState().workspaces.find((item) => item.id === "ws-b")!.panes).toHaveLength(1);
   });
@@ -541,10 +541,10 @@ describe("jump palette search extras", () => {
     const view = await mountPalette({ onClose });
 
     setInputValue(combobox(view), "logs");
-    expect(options(view).some((option) => option.textContent?.includes("问 AI"))).toBe(false);
+    expect(options(view).some((option) => option.textContent?.includes("Ask AI"))).toBe(false);
 
     setInputValue(combobox(view), "why is nginx slow");
-    const ask = options(view).find((option) => option.textContent?.includes("问 AI：why is nginx slow"));
+    const ask = options(view).find((option) => option.textContent?.includes("Ask AI: why is nginx slow"));
     expect(ask).toBeDefined();
     expect(view.container.textContent).toContain("No matching sessions, hosts or commands");
 

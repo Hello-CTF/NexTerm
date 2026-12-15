@@ -71,7 +71,7 @@ async function clickAndFlush(element: Element): Promise<void> {
 }
 
 function connectSelect(label: string): HTMLButtonElement {
-  const select = mounted?.container.querySelector<HTMLButtonElement>(`button[aria-label="${label}：自动连接"][aria-haspopup="listbox"]`);
+  const select = mounted?.container.querySelector<HTMLButtonElement>(`button[aria-label="${label}: auto-connect"][aria-haspopup="listbox"]`);
   if (!select) throw new Error(`connect choice not found: ${label}`);
   return select;
 }
@@ -263,7 +263,7 @@ describe("ProductionSettingsPanel", () => {
   it("shows the stored durable wait and saves a valid value on Enter, rejecting out-of-range input", async () => {
     mounted = mount(createElement(ProductionSettingsPanel));
     await flush();
-    const selector = 'input[aria-label="等待持久终端的最长时间（秒）"]';
+    const selector = 'input[aria-label="Maximum wait for the persistent terminal (seconds)"]';
     await flushUntil(() => mounted!.container.querySelector<HTMLInputElement>(selector)?.value === "15");
     const input = mounted.container.querySelector<HTMLInputElement>(selector)!;
 
@@ -288,19 +288,19 @@ describe("ProductionSettingsPanel", () => {
   it("saves the whole environment list on every add and remove", async () => {
     mounted = mount(createElement(ProductionSettingsPanel));
     await flush();
-    await flushUntil(() => mounted!.container.querySelector('input[aria-label="新增生产环境名"]') !== null);
+    await flushUntil(() => mounted!.container.querySelector('input[aria-label="Add production environment name"]') !== null);
 
-    const input = mounted.container.querySelector<HTMLInputElement>('input[aria-label="新增生产环境名"]');
+    const input = mounted.container.querySelector<HTMLInputElement>('input[aria-label="Add production environment name"]');
     if (!input) throw new Error("name input not found");
     setInputValue(input, "live");
-    await clickAndFlush(mounted.container.querySelector('button[aria-label="添加生产环境名"]')!);
+    await clickAndFlush(mounted.container.querySelector('button[aria-label="Add production environment name"]')!);
     expect(mocks.call).toHaveBeenCalledWith("production_settings_set", { productionEnvironments: ["live"] });
     setInputValue(input, "canary");
-    await clickAndFlush(mounted.container.querySelector('button[aria-label="添加生产环境名"]')!);
+    await clickAndFlush(mounted.container.querySelector('button[aria-label="Add production environment name"]')!);
     await flushUntil(() => mounted!.container.textContent?.includes("canary") === true);
     expect(mocks.call).toHaveBeenCalledWith("production_settings_set", { productionEnvironments: ["live", "canary"] });
 
-    await clickAndFlush(mounted.container.querySelector('button[aria-label="移除生产环境名 live"]')!);
+    await clickAndFlush(mounted.container.querySelector('button[aria-label="Remove production environment name live"]')!);
     expect(mocks.call).toHaveBeenCalledWith("production_settings_set", { productionEnvironments: ["canary"] });
   });
 
@@ -313,10 +313,10 @@ describe("ProductionSettingsPanel", () => {
     await flush();
     await flushUntil(() => probeText(mounted!) === "staging:false");
 
-    const input = mounted.container.querySelector<HTMLInputElement>('input[aria-label="新增生产环境名"]');
+    const input = mounted.container.querySelector<HTMLInputElement>('input[aria-label="Add production environment name"]');
     if (!input) throw new Error("name input not found");
     setInputValue(input, "staging");
-    await clickAndFlush(mounted.container.querySelector('button[aria-label="添加生产环境名"]')!);
+    await clickAndFlush(mounted.container.querySelector('button[aria-label="Add production environment name"]')!);
     await flushUntil(() => mocks.call.mock.calls.some(([cmd]) => cmd === "production_settings_set"));
 
     // The save invalidates and reloads the classification at the current

@@ -97,7 +97,7 @@ function textareaOf(view: MountedView): HTMLTextAreaElement {
 
 async function send(view: MountedView, text: string) {
   setInputValue(textareaOf(view), text);
-  click(view.container.querySelector('button[title="发送（Enter）"]')!);
+  click(view.container.querySelector('button[title="Send (Enter)"]')!);
   await flush();
 }
 
@@ -170,19 +170,19 @@ describe("AiSidebar mid-run steering", () => {
   it("steers the running job through the same input — no new panel, no new run", async () => {
     await send(view!, "Investigate");
     expect(mocks.chat).toHaveBeenCalledOnce();
-    expect(textareaOf(view!).placeholder).toContain("Enter 发送补充指令");
+    expect(textareaOf(view!).placeholder).toContain("press Enter to send an extra instruction");
     expect(view!.container.querySelectorAll("textarea")).toHaveLength(1);
 
     await steer(view!, "Check memory as well");
     expect(mocks.steer).toHaveBeenCalledWith("job-1", "Check memory as well");
     expect(mocks.chat).toHaveBeenCalledOnce();
     expect(textOf(view!)).toContain("Check memory as well");
-    expect(textOf(view!)).toContain("等待送达");
+    expect(textOf(view!)).toContain("Waiting to be delivered");
 
     emit({ type: "steered", text: "Check memory as well" });
     await flush();
-    expect(textOf(view!)).toContain("已送达");
-    expect(textOf(view!)).not.toContain("等待送达");
+    expect(textOf(view!)).toContain("Extra instruction · Delivered");
+    expect(textOf(view!)).not.toContain("Waiting to be delivered");
 
     emit({ type: "done", answer: "Investigation complete" });
     await flush();
@@ -201,11 +201,11 @@ describe("AiSidebar mid-run steering", () => {
     });
     emit({ type: "steered", text: "Do not touch the database" });
     await flush();
-    expect(textOf(view!)).toContain("已送达");
+    expect(textOf(view!)).toContain("Extra instruction · Delivered");
 
     rpc.resolve();
     await flush();
-    expect(textOf(view!)).toContain("已送达");
+    expect(textOf(view!)).toContain("Extra instruction · Delivered");
     emit({ type: "done", answer: "Done" });
     await flush();
   });
@@ -234,7 +234,7 @@ describe("AiSidebar mid-run steering", () => {
     await flush();
     expect(mocks.chat).toHaveBeenCalledTimes(2);
     expect(mocks.chat.mock.calls[1][0]).toMatchObject({ message: "Actually, check the logs first" });
-    expect(textOf(view!)).not.toContain("未送达");
+    expect(textOf(view!)).not.toContain("Not delivered");
   });
 
   it("sends an instruction the run ended without reading as a new turn", async () => {
@@ -257,7 +257,7 @@ describe("AiSidebar mid-run steering", () => {
     await flush();
     expect(mocks.chat).toHaveBeenCalledTimes(1);
     expect(textareaOf(view!).value).toBe("Use sudo");
-    expect(textOf(view!)).not.toContain("未送达");
+    expect(textOf(view!)).not.toContain("Not delivered");
   });
 
   it("sends a steer typed after the run ended as a new message", async () => {
@@ -273,20 +273,20 @@ describe("AiSidebar mid-run steering", () => {
     await send(view!, "Continue");
     await steer(view!, "First");
     await steer(view!, "Second");
-    expect(textOf(view!).match(/等待送达/g)?.length).toBe(2);
+    expect(textOf(view!).match(/Waiting to be delivered/g)?.length).toBe(2);
 
     emit({ type: "steerDropped", text: "First" });
     await flush();
     let texts = textOf(view!);
     expect(texts).toContain("First");
-    expect(texts.indexOf("未送达")).toBeLessThan(texts.indexOf("Second"));
-    expect(texts.match(/等待送达/g)?.length).toBe(1);
+    expect(texts.indexOf("Not delivered")).toBeLessThan(texts.indexOf("Second"));
+    expect(texts.match(/Waiting to be delivered/g)?.length).toBe(1);
 
     emit({ type: "steered", text: "Second" });
     await flush();
     texts = textOf(view!);
-    expect(texts).toContain("已送达");
-    expect(texts).not.toContain("等待送达");
+    expect(texts).toContain("Extra instruction · Delivered");
+    expect(texts).not.toContain("Waiting to be delivered");
 
     emit({ type: "steered", text: "Second" });
     await flush();
@@ -296,7 +296,7 @@ describe("AiSidebar mid-run steering", () => {
   it("starts a new run with a steer still pending when the run completes", async () => {
     await send(view!, "Check it");
     await steer(view!, "Wait, check the disk first");
-    expect(textOf(view!)).toContain("等待送达");
+    expect(textOf(view!)).toContain("Waiting to be delivered");
 
     emit({ type: "done", answer: "Done checking" });
     await flush();
@@ -304,18 +304,18 @@ describe("AiSidebar mid-run steering", () => {
     expect(mocks.chat).toHaveBeenCalledTimes(2);
     expect(mocks.chat.mock.calls[1][0]).toMatchObject({ message: "Wait, check the disk first" });
     expect(mocks.steer).toHaveBeenCalledOnce();
-    expect(textOf(view!)).not.toContain("未送达");
+    expect(textOf(view!)).not.toContain("Not delivered");
   });
 
   it("stop drops pending steers immediately", async () => {
     await send(view!, "Start it");
     await steer(view!, "Add a note");
-    expect(textOf(view!)).toContain("等待送达");
+    expect(textOf(view!)).toContain("Waiting to be delivered");
 
-    click(view!.container.querySelector('button[title^="停止当前任务"]')!);
+    click(view!.container.querySelector('button[title^="Stop the current task"]')!);
     await flush();
     expect(mocks.cancel).toHaveBeenCalledWith("job-1");
-    expect(textOf(view!)).toContain("未送达");
+    expect(textOf(view!)).toContain("Not delivered");
   });
 
   it("Enter with an empty input while busy is a no-op", async () => {

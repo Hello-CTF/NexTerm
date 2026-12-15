@@ -24,8 +24,8 @@ afterEach(() => {
 describe("terminal input failures", () => {
   it("recognizes errors that mean the link or tab is gone", () => {
     expect(isConnectionLostError({ code: "disconnected", message: "x" })).toBe(true);
-    expect(isConnectionLostError({ code: "internal", message: "终端标签页已关闭" })).toBe(true);
-    expect(isConnectionLostError({ code: "internal", message: "内部错误" })).toBe(false);
+    expect(isConnectionLostError({ code: "internal", message: "The terminal tab has been closed. Open it again." })).toBe(true);
+    expect(isConnectionLostError({ code: "internal", message: "An internal error occurred" })).toBe(false);
     expect(isConnectionLostError(new Error("boom"))).toBe(false);
     expect(isConnectionLostError(inputOverflowError())).toBe(false);
   });
@@ -36,13 +36,13 @@ describe("terminal input failures", () => {
     reportInputFailure("t", new Error("a"));
     reportInputFailure("t", new Error("b"));
     expect(handler).toHaveBeenCalledTimes(1);
-    reportInputFailure("t", { code: "disconnected", message: "Unmount" });
+    reportInputFailure("t", { code: "disconnected", message: "Disconnected" });
     expect(handler).toHaveBeenCalledTimes(2);
     expect(handler.mock.calls[1][0]).toMatchObject({ tabId: "t", connectionLost: true });
-    reportInputFailure("t", { code: "disconnected", message: "Unmount" });
+    reportInputFailure("t", { code: "disconnected", message: "Disconnected" });
     expect(handler).toHaveBeenCalledTimes(2);
     vi.setSystemTime(1_000_000 + INPUT_FAILURE_THROTTLE_MS);
-    reportInputFailure("t", { code: "disconnected", message: "Unmount" });
+    reportInputFailure("t", { code: "disconnected", message: "Disconnected" });
     expect(handler).toHaveBeenCalledTimes(3);
   });
 
@@ -72,7 +72,7 @@ describe("terminal input failures", () => {
     setInputFailureHandler(handler);
     reportInputOverflow("t");
     reportInputFailure("t", new Error("a"));
-    reportInputFailure("t", { code: "disconnected", message: "Unmount" });
+    reportInputFailure("t", { code: "disconnected", message: "Disconnected" });
     expect(handler).toHaveBeenCalledTimes(3);
   });
 
@@ -87,7 +87,7 @@ describe("terminal input failures", () => {
   });
 
   it("words the overflow without a byte count", () => {
-    expect(inputOverflowError().message).not.toMatch(/\d+\s*字节/);
+    expect(inputOverflowError().message).not.toMatch(/\d+\s*bytes/);
   });
 
   it("surfaces a failed desktop input write instead of swallowing it", async () => {

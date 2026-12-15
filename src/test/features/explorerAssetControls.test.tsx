@@ -121,12 +121,12 @@ function mountWithClient(node: ReactNode): MountedView {
 
 // Actions that moved into the header or row menus are reached by opening the owning menu first.
 const MENU_ROUTES: Record<string, { opener: "group" | "asset" | "view"; item: string }> = {
-  重命名分组: { opener: "group", item: "Rename group" },
-  删除分组: { opener: "group", item: "Delete group..." },
-  删除: { opener: "asset", item: "Delete asset..." },
-  批量维护: { opener: "view", item: "Bulk maintenance" },
-  紧凑显示资产: { opener: "view", item: "紧凑显示" },
-  显示资产主机身份: { opener: "view", item: "Show host address" },
+  "Rename group": { opener: "group", item: "Rename group" },
+  "Delete group": { opener: "group", item: "Delete group..." },
+  Delete: { opener: "asset", item: "Delete asset..." },
+  "Bulk maintenance": { opener: "view", item: "Bulk maintenance" },
+  "Compact asset rows": { opener: "view", item: "Compact view" },
+  "Show asset host identity": { opener: "view", item: "Show host address" },
 };
 
 function buttonByTitle(container: ParentNode, title: string): HTMLButtonElement {
@@ -134,10 +134,10 @@ function buttonByTitle(container: ParentNode, title: string): HTMLButtonElement 
   if (route) {
     const opener =
       route.opener === "view"
-        ? container.querySelector<HTMLButtonElement>('button[aria-label="视图"]')
+        ? container.querySelector<HTMLButtonElement>('button[aria-label="View mode"]')
         : route.opener === "group"
-          ? container.querySelector<HTMLButtonElement>('[role="treeitem"][aria-expanded] button[aria-label^="更多操作 "]')
-          : container.querySelector<HTMLButtonElement>('[role="treeitem"]:not([aria-expanded]) button[aria-label^="更多操作 "]');
+          ? container.querySelector<HTMLButtonElement>('[role="treeitem"][aria-expanded] button[aria-label^="More actions for "]')
+          : container.querySelector<HTMLButtonElement>('[role="treeitem"]:not([aria-expanded]) button[aria-label^="More actions for "]');
     if (!opener) throw new Error(`Menu opener not found for: ${title}`);
     click(opener);
     const item = [...document.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')].find((b) =>
@@ -214,14 +214,14 @@ describe("asset group controls", () => {
     await waitFor(() => expect(mounted!.container.textContent).toContain("unique-host"));
     expect(mounted!.container.textContent).toContain("root@10.0.0.8:22");
 
-    click(buttonByTitle(mounted!.container, "紧凑显示资产"));
+    click(buttonByTitle(mounted!.container, "Compact asset rows"));
     expect(mounted!.container.textContent).not.toContain("root@10.0.0.8:22");
     mounted!.unmount();
     mounted = mountWithClient(createElement(AssetTree));
     await waitFor(() => expect(mounted!.container.textContent).toContain("unique-host"));
     expect(mounted!.container.textContent).not.toContain("root@10.0.0.8:22");
 
-    click(buttonByTitle(mounted!.container, "显示资产主机身份"));
+    click(buttonByTitle(mounted!.container, "Show asset host identity"));
     expect(mounted!.container.textContent).toContain("root@10.0.0.8:22");
   });
 
@@ -247,8 +247,8 @@ describe("asset group controls", () => {
     await waitFor(() => expect(mounted!.container.querySelectorAll('[role="treeitem"][aria-expanded]').length).toBe(3));
     const rows = [...mounted.container.querySelectorAll<HTMLElement>('[role="treeitem"][aria-expanded]')];
     expect(rows.map((row) => row.getAttribute("aria-level"))).toEqual(["1", "2", "3"]);
-    expect(rows[2].querySelector("button span[title='生产 / 应用 / 生产']")).not.toBeNull();
-    expect(rows[2].querySelector("span[title='生产 / 应用']")).not.toBeNull();
+    expect(rows[2].querySelector("button span[title='Production / 应用 / Production']")).not.toBeNull();
+    expect(rows[2].querySelector("span[title='Production / 应用']")).not.toBeNull();
     click(rows[0].querySelector("button")!);
     await flush();
     expect(mounted.container.querySelectorAll('[role="treeitem"][aria-expanded]').length).toBe(1);
@@ -262,9 +262,9 @@ describe("asset group controls", () => {
     expect(childAction).toBeTruthy();
     click(childAction!);
     const modal = mounted.container.querySelector(".nx-modal")!;
-    const name = modal.querySelector<HTMLInputElement>('input[placeholder="生产环境"]')!;
+    const name = modal.querySelector<HTMLInputElement>('input[placeholder="Production environment"]')!;
     setInputValue(name, "应用");
-    expect(modal.querySelector<HTMLButtonElement>('button[aria-label="父分组"][aria-haspopup="listbox"]')?.textContent).toContain("Production");
+    expect(modal.querySelector<HTMLButtonElement>('button[aria-label="Parent group"][aria-haspopup="listbox"]')?.textContent).toContain("Production");
     clickButton(modal, "Save");
     await waitFor(() => expect(mocks.groupCreate).toHaveBeenCalledWith("应用", "g1"));
   });
@@ -279,7 +279,7 @@ describe("asset group controls", () => {
     await waitFor(() => expect(mounted!.container.querySelectorAll('[role="treeitem"][aria-expanded]').length).toBe(3));
     click(buttonByTitle(mounted.container, "Rename group"));
     const modal = mounted.container.querySelector<HTMLElement>(".nx-modal")!;
-    const parent = modal.querySelector<HTMLButtonElement>('button[aria-label="父分组"][aria-haspopup="listbox"]')!;
+    const parent = modal.querySelector<HTMLButtonElement>('button[aria-label="Parent group"][aria-haspopup="listbox"]')!;
     click(parent);
     const labels = [...modal.querySelectorAll('[role="listbox"] [role="option"]')].map((option) => option.textContent ?? "");
     click(parent);
@@ -298,8 +298,8 @@ describe("asset group controls", () => {
       { ...GROUP, id: "b", parentId: "a", name: "循环 B" },
     ]);
     mounted = mountWithClient(createElement(AssetTree));
-    await waitFor(() => expect(mounted!.container.textContent).toContain("上级分组已不存在"));
-    expect(mounted.container.textContent).toContain("上下级关系出现循环");
+    await waitFor(() => expect(mounted!.container.textContent).toContain("The parent group no longer exists"));
+    expect(mounted.container.textContent).toContain("The group hierarchy contains a cycle");
     expect(mounted.container.querySelectorAll('[role="treeitem"][aria-expanded]').length).toBe(3);
     clickButton(mounted.container, "Move to root");
     await waitFor(() => expect(mocks.groupUpdate).toHaveBeenCalledWith("orphan", undefined, null));
@@ -342,7 +342,7 @@ describe("asset group controls", () => {
     clickButton(mounted!.container, "Save");
     await waitFor(() => expect(mocks.groupUpdate).toHaveBeenCalledTimes(1));
     await flush();
-    expect(mounted!.container.textContent).toContain("应用内部出现错误，请稍后重试");
+    expect(mounted!.container.textContent).toContain("An internal app error occurred. Try again later");
     expect(mounted!.container.querySelector(".nx-modal input.nx-input")).not.toBeNull();
 
     clickButton(mounted!.container, "Save");
@@ -356,7 +356,7 @@ describe("asset group controls", () => {
     await waitFor(() => expect(mounted!.container.textContent).toContain("Production"));
 
     mocks.ask.mockResolvedValueOnce(false);
-    click(buttonByTitle(mounted!.container, "删除分组"));
+    click(buttonByTitle(mounted!.container, "Delete group"));
     await flush();
     expect(mocks.ask).toHaveBeenCalledWith(
       expect.stringContaining("Production"),
@@ -365,7 +365,7 @@ describe("asset group controls", () => {
     expect(mocks.groupDelete).not.toHaveBeenCalled();
 
     mocks.ask.mockResolvedValueOnce(true);
-    click(buttonByTitle(mounted!.container, "删除分组"));
+    click(buttonByTitle(mounted!.container, "Delete group"));
     await waitFor(() => expect(mocks.groupDelete).toHaveBeenCalledWith("g1"));
     expect(mocks.ask).toHaveBeenCalledTimes(2);
   });
@@ -377,18 +377,18 @@ describe("asset group controls", () => {
     mounted = mountWithClient(createElement(AssetTree));
     await waitFor(() => expect(mounted!.container.textContent).toContain("Production"));
 
-    click(buttonByTitle(mounted!.container, "删除分组"));
+    click(buttonByTitle(mounted!.container, "Delete group"));
     await waitFor(() => expect(mocks.groupDelete).toHaveBeenCalledTimes(1));
     await flush();
     expect(mounted!.container.textContent).toContain("Delete failed:");
-    expect(mounted!.container.textContent).toContain("应用内部出现错误，请稍后重试");
+    expect(mounted!.container.textContent).toContain("An internal app error occurred. Try again later");
     expect(mocks.ask).toHaveBeenCalledTimes(1);
 
     clickButton(mounted!.container, "Retry");
     await waitFor(() => expect(mocks.groupDelete).toHaveBeenCalledTimes(2));
     expect(mocks.ask).toHaveBeenCalledTimes(1);
     await flush();
-    expect(mounted!.container.textContent).not.toContain("应用内部出现错误，请稍后重试");
+    expect(mounted!.container.textContent).not.toContain("An internal app error occurred. Try again later");
   });
 
   it("moves an asset out of a group with a clear toast", async () => {
@@ -428,7 +428,7 @@ describe("asset group controls", () => {
       tree.dispatchEvent(drop);
     });
     await waitFor(() => expect(mocks.update).toHaveBeenCalledWith({ id: "a1", groupId: null }));
-    expect(mocks.toast).toHaveBeenCalledWith("info", "已将「web-1」移出分组");
+    expect(mocks.toast).toHaveBeenCalledWith("info", "Moved \"web-1\" out of the group");
   });
 
   const ASSET_IN_GROUP = {
@@ -455,7 +455,7 @@ describe("asset group controls", () => {
   it("shows an asset whose group is missing and lets the user restore it to the root", async () => {
     mocks.list.mockResolvedValue([{ ...ASSET_IN_GROUP, groupId: "missing" }]);
     mounted = mountWithClient(createElement(AssetTree));
-    await waitFor(() => expect(mounted!.container.textContent).toContain("所属分组已不存在"));
+    await waitFor(() => expect(mounted!.container.textContent).toContain("The group no longer exists, so the item was temporarily placed in the root"));
     expect(mounted.container.textContent).toContain("web-1");
     clickButton(mounted.container, "Move to root");
     await waitFor(() => expect(mocks.update).toHaveBeenCalledWith({ id: "a1", groupId: null }));
@@ -484,16 +484,16 @@ describe("asset group controls", () => {
     if (!tree) throw new Error("Tree not found");
     dropAsset(tree);
     await flush();
-    await waitFor(() => expect(mounted!.container.textContent).toContain("原因：应用内部出现错误，请稍后重试"));
-    expect(mounted!.container.textContent).toContain("仍在「生产」（目标：「根目录」）");
+    await waitFor(() => expect(mounted!.container.textContent).toContain("Reason: An internal app error occurred. Try again later"));
+    expect(mounted!.container.textContent).toContain("it is still in \"Production\" (target: \"Root directory\")");
     expect(mounted!.container.querySelector('[role="treeitem"][aria-expanded]')?.textContent).toContain("web-1");
-    expect(mocks.toast).not.toHaveBeenCalledWith("info", "已将「web-1」移出分组");
+    expect(mocks.toast).not.toHaveBeenCalledWith("info", "Moved \"web-1\" out of the group");
 
     clickButton(mounted!.container, "Retry move");
     await waitFor(() => expect(mocks.update).toHaveBeenCalledTimes(2));
     expect(mocks.update).toHaveBeenNthCalledWith(2, { id: "a1", groupId: null });
-    await waitFor(() => expect(mounted!.container.textContent).not.toContain("应用内部出现错误，请稍后重试"));
-    expect(mocks.toast).toHaveBeenCalledWith("info", "已将「web-1」移出分组");
+    await waitFor(() => expect(mounted!.container.textContent).not.toContain("An internal app error occurred. Try again later"));
+    expect(mocks.toast).toHaveBeenCalledWith("info", "Moved \"web-1\" out of the group");
     await waitFor(() => expect(mounted!.container.querySelector('[role="treeitem"][aria-expanded]')?.textContent).not.toContain("web-1"));
     expect(mounted!.container.textContent).toContain("web-1");
   });
@@ -508,12 +508,12 @@ describe("asset group controls", () => {
     if (!group) throw new Error("Group not found");
     dropAsset(group);
     await flush();
-    await waitFor(() => expect(mounted!.container.textContent).toContain("原因：应用内部出现错误，请稍后重试"));
-    expect(mounted!.container.textContent).toContain("仍在「根目录」（目标：「生产」）");
+    await waitFor(() => expect(mounted!.container.textContent).toContain("Reason: An internal app error occurred. Try again later"));
+    expect(mounted!.container.textContent).toContain("it is still in \"Root directory\" (target: \"Production\")");
     expect(group.textContent).not.toContain("web-1");
     clickButton(mounted!.container, "Cancel move");
     await flush();
-    expect(mounted!.container.textContent).not.toContain("应用内部出现错误，请稍后重试");
+    expect(mounted!.container.textContent).not.toContain("An internal app error occurred. Try again later");
     expect(mocks.update).toHaveBeenCalledTimes(1);
     expect(mounted!.container.textContent).toContain("web-1");
   });
@@ -530,7 +530,7 @@ describe("asset group controls", () => {
     dropAsset(tree);
     await waitFor(() => expect(mocks.update).toHaveBeenCalledTimes(1));
     await flush();
-    expect(mounted!.container.textContent).toContain("正在移动到「根目录」");
+    expect(mounted!.container.textContent).toContain("Moving to \"Root directory\"");
     click(groupToggle(mounted!.container));
     await flush();
     expect(mounted!.container.querySelector('[role="treeitem"][aria-expanded]')?.getAttribute("aria-expanded")).toBe("false");
@@ -539,8 +539,8 @@ describe("asset group controls", () => {
       pending.reject({ code: "internal", message: "network down" });
       await pending.promise.catch(() => undefined);
     });
-    await waitFor(() => expect(mounted!.container.textContent).toContain("原因：应用内部出现错误，请稍后重试"));
-    expect(mounted!.container.textContent).not.toContain("正在移动到");
+    await waitFor(() => expect(mounted!.container.textContent).toContain("Reason: An internal app error occurred. Try again later"));
+    expect(mounted!.container.textContent).not.toContain("Moving to");
     expect(mounted!.container.querySelector('[role="treeitem"][aria-expanded]')?.getAttribute("aria-expanded")).toBe("true");
   });
 
@@ -612,7 +612,7 @@ describe("asset group controls", () => {
     await flush();
     const labels = [...mounted!.container.querySelectorAll("[role='menuitem']")].map((b) => b.textContent ?? "");
     expect(labels.some((t) => t.includes("Rename group"))).toBe(true);
-    expect(labels.some((t) => t.includes("删除分组"))).toBe(true);
+    expect(labels.some((t) => t.includes("Delete group..."))).toBe(true);
   });
 });
 
@@ -687,7 +687,7 @@ describe("asset editor test connection", () => {
     clickButton(mounted!.container, "Test port");
     await waitFor(() => expect(mocks.probe).toHaveBeenCalledTimes(1));
     await flush();
-    expect(mounted!.container.textContent).toContain("端口不可达：connection refused");
+    expect(mounted!.container.textContent).toContain("Port unreachable:connection refused");
   });
 });
 
@@ -774,7 +774,7 @@ describe("snippets panel", () => {
     const pending = deferred<typeof SNIPPETS>();
     mocks.snippetList.mockReturnValue(pending.promise);
     mounted = mountWithClient(createElement(SnippetsPanel, { onClose: vi.fn() }));
-    expect(mounted.container.textContent).toContain("正在加载片段");
+    expect(mounted.container.textContent).toContain("Loading snippets…");
     pending.resolve(SNIPPETS.map((s) => ({ ...s })));
     await waitFor(() => expect(mounted!.container.textContent).toContain("Check container status"));
     expect(mounted.container.textContent).toContain("磁盘水位");
@@ -783,7 +783,7 @@ describe("snippets panel", () => {
   it("renders the empty state", async () => {
     mocks.snippetList.mockResolvedValue([]);
     mounted = mountWithClient(createElement(SnippetsPanel, { onClose: vi.fn() }));
-    await waitFor(() => expect(mounted!.container.textContent).toContain("可将常用命令保存为片段"));
+    await waitFor(() => expect(mounted!.container.textContent).toContain("Save frequently used commands as snippets"));
   });
 
   it("surfaces a list failure with a retry that refetches", async () => {
@@ -791,7 +791,7 @@ describe("snippets panel", () => {
       .mockRejectedValueOnce({ code: "internal", message: "db locked" })
       .mockResolvedValueOnce(SNIPPETS.map((s) => ({ ...s })));
     mounted = mountWithClient(createElement(SnippetsPanel, { onClose: vi.fn() }));
-    await waitFor(() => expect(mounted!.container.textContent).toContain("应用内部出现错误，请稍后重试"));
+    await waitFor(() => expect(mounted!.container.textContent).toContain("An internal app error occurred. Try again later"));
     expect(mounted!.container.textContent).toContain("Failed to load snippets");
     clickButton(mounted!.container, "Retry");
     await waitFor(() => expect(mounted!.container.textContent).toContain("Check container status"));
@@ -897,7 +897,7 @@ describe("snippets panel", () => {
     await waitFor(() => expect(mocks.write).toHaveBeenCalledTimes(1));
     expect(mocks.ask).toHaveBeenCalledTimes(1);
     expect(mocks.ask).toHaveBeenCalledWith(
-      expect.stringContaining("回车或换行"),
+      expect.stringContaining("carriage returns or line breaks"),
       expect.objectContaining({ kind: "warning" }),
     );
     const [tabId, bytes] = mocks.write.mock.calls[0] as [string, Uint8Array];
@@ -1129,11 +1129,11 @@ describe("snippets panel", () => {
     await waitFor(() => expect(mounted!.container.textContent).toContain("Check container status"));
 
     const insert = [...mounted.container.querySelectorAll("button")].find(
-      (b) => b.getAttribute("aria-label") === "插入片段「看容器状态」",
+      (b) => b.getAttribute("aria-label") === "Insert snippet \"Check container status\"",
     ) as HTMLButtonElement;
     expect(insert.disabled).toBe(true);
-    expect(insert.title).toContain("Terminal");
-    expect(mounted.container.querySelector('[role="status"]')?.textContent).toContain("才能插入或执行片段");
+    expect(insert.title).toContain("Open a terminal first");
+    expect(mounted.container.querySelector('[role="status"]')?.textContent).toContain("before you can insert or run snippets");
     click(insert);
     await flush();
     expect(mocks.write).not.toHaveBeenCalled();
@@ -1232,7 +1232,7 @@ describe("asset delete confirmation (R42 audit pin, real DialogHost)", () => {
     click(buttonByTitle(mounted!.container, "Delete"));
     const modal = await openModal();
     expect(modal.getAttribute("role")).toBe("alertdialog");
-    expect(modal.textContent).toContain("凭据库里的凭据会保留");
+    expect(modal.textContent).toContain("credentials in the credential vault are kept");
     await closeModal(modal, "Cancel");
     expect(mocks.assetDelete).not.toHaveBeenCalled();
 
@@ -1357,7 +1357,7 @@ describe("asset editor save across an account switch", () => {
     mocks.setCredential.mockResolvedValue({ id: "cred-a" });
     mocks.createAsset.mockResolvedValue({ id: "a-new" });
     await fillAndSave();
-    await waitFor(() => expect(mounted!.container.textContent).toContain("正在保存"));
+    await waitFor(() => expect(mounted!.container.textContent).toContain("Saving…"));
 
     // Account switch while the vault status fetch is still in flight.
     act(() => {
@@ -1421,15 +1421,15 @@ describe("asset bulk maintenance entry", () => {
     await waitFor(() => expect(mounted!.container.textContent).toContain("bulk-host"));
 
     click(buttonByTitle(mounted!.container, "Bulk maintenance"));
-    await waitFor(() => expect(document.body.querySelector('[role="dialog"][aria-label="批量主机维护"]')).not.toBeNull());
+    await waitFor(() => expect(document.body.querySelector('[role="dialog"][aria-label="Bulk host maintenance"]')).not.toBeNull());
     expect(document.body.textContent).toContain("Bulk edit");
     expect(document.body.textContent).toContain("Deploy public key");
     expect(document.body.textContent).toContain("Connection test");
 
-    const close = document.body.querySelector<HTMLButtonElement>('button[aria-label="关闭批量维护"]');
+    const close = document.body.querySelector<HTMLButtonElement>('button[aria-label="Close bulk maintenance"]');
     if (!close) throw new Error("bulk maintenance close button not found");
     click(close);
-    await waitFor(() => expect(document.body.querySelector('[role="dialog"][aria-label="批量主机维护"]')).toBeNull());
+    await waitFor(() => expect(document.body.querySelector('[role="dialog"][aria-label="Bulk host maintenance"]')).toBeNull());
   });
 });
 
@@ -1500,7 +1500,7 @@ describe("asset order", () => {
     mounted = mountWithClient(createElement(AssetTree));
     await waitFor(() => expect(mounted!.container.textContent).toContain("charlie"));
     const choose = (name: string, label: string) => {
-      click(rowOf(name).querySelector<HTMLButtonElement>('button[aria-label^="更多操作 "]')!);
+      click(rowOf(name).querySelector<HTMLButtonElement>('button[aria-label^="More actions for "]')!);
       const item = [...document.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')].find((button) => button.textContent?.includes(label));
       if (!item) throw new Error(`menu item not found: ${label}`);
       click(item);

@@ -85,7 +85,7 @@ function iconButton(container: ParentNode, label: string): HTMLButtonElement {
 }
 
 function memorySelect(container: ParentNode): HTMLButtonElement {
-  const select = container.querySelector<HTMLButtonElement>('button[aria-label="AI 使用记忆"][aria-haspopup="listbox"]');
+  const select = container.querySelector<HTMLButtonElement>('button[aria-label="AI uses memory"][aria-haspopup="listbox"]');
   if (!select) throw new Error("memory choice not found");
   return select;
 }
@@ -123,8 +123,8 @@ describe("MemoryCard", () => {
     expect(text).toContain("AI long-term memory");
     expect(text).toContain("operations");
     expect(text).toContain("m-1");
-    expect(text).toContain("1 条");
-    expect(text).toContain("记忆保存在本 NexTerm 实例");
+    expect(text).toContain("1 entries");
+    expect(text).toContain("Memory is stored on this NexTerm instance");
     expect(mocks.settings).toHaveBeenCalledWith();
     expect(mocks.index).toHaveBeenCalledWith();
   });
@@ -133,7 +133,7 @@ describe("MemoryCard", () => {
     mocks.index.mockResolvedValue([]);
     mounted = mount(createElement(MemoryCard));
     await flush();
-    expect(mounted.container.textContent).toContain("暂无记忆");
+    expect(mounted.container.textContent).toContain("No memories yet");
   });
 
   it("surfaces a list failure with a working retry", async () => {
@@ -200,7 +200,7 @@ describe("MemoryCard", () => {
     await flush();
     expect(mocks.toast).toHaveBeenCalledWith(
       "error",
-      expect.stringContaining("已在其他位置被修改"),
+      expect.stringContaining("Memory settings were changed elsewhere"),
     );
     expect(mocks.settings).toHaveBeenCalledTimes(2);
   });
@@ -213,7 +213,7 @@ describe("MemoryCard", () => {
     clickButton(mounted.container, "New memory");
     const topic = inputByLabel(mounted.container, "Memory topic");
     const content = mounted.container.querySelector<HTMLTextAreaElement>(
-      'textarea[aria-label="记忆内容"]',
+      'textarea[aria-label="Memory content"]',
     );
     if (!content) throw new Error("content textarea not found");
     setInputValue(topic, "operations");
@@ -222,7 +222,7 @@ describe("MemoryCard", () => {
     await flush();
 
     expect(mocks.create).toHaveBeenCalledWith("operations", "restart at 03:00", "reject");
-    expect(mocks.toast).toHaveBeenCalledWith("success", expect.stringContaining("Saved"));
+    expect(mocks.toast).toHaveBeenCalledWith("success", expect.stringContaining("Memory saved"));
     expect(mocks.index).toHaveBeenCalledTimes(2);
   });
 
@@ -237,7 +237,7 @@ describe("MemoryCard", () => {
     clickButton(mounted.container, "New memory");
     setInputValue(inputByLabel(mounted.container, "Memory topic"), "ops");
     setInputValue(
-      mounted.container.querySelector<HTMLTextAreaElement>('textarea[aria-label="记忆内容"]')!,
+      mounted.container.querySelector<HTMLTextAreaElement>('textarea[aria-label="Memory content"]')!,
       "api_key=sk-live-123",
     );
     clickButton(mounted.container, "Save");
@@ -256,13 +256,13 @@ describe("MemoryCard", () => {
     mounted = mount(createElement(MemoryCard));
     await flush();
 
-    click(iconButton(mounted.container, "编辑记忆 m-1"));
+    click(iconButton(mounted.container, "Edit memory m-1"));
     await flush();
     expect(mocks.get).toHaveBeenCalledWith("m-1");
     expect(mounted.container.textContent).toContain("Edit memory");
     expect(inputByLabel(mounted.container, "Memory topic").value).toBe("operations");
     const content = mounted.container.querySelector<HTMLTextAreaElement>(
-      'textarea[aria-label="记忆内容"]',
+      'textarea[aria-label="Memory content"]',
     )!;
     expect(content.value).toBe("restart at 02:00");
 
@@ -275,7 +275,7 @@ describe("MemoryCard", () => {
       content: "restart at 03:00",
       secrets: "reject",
     });
-    expect(mocks.toast).toHaveBeenCalledWith("success", expect.stringContaining("已更新"));
+    expect(mocks.toast).toHaveBeenCalledWith("success", expect.stringContaining("Memory updated"));
   });
 
   it("reports an edit version conflict and reloads instead of overwriting", async () => {
@@ -284,17 +284,17 @@ describe("MemoryCard", () => {
     mounted = mount(createElement(MemoryCard));
     await flush();
 
-    click(iconButton(mounted.container, "编辑记忆 m-1"));
+    click(iconButton(mounted.container, "Edit memory m-1"));
     await flush();
     setInputValue(
-      mounted.container.querySelector<HTMLTextAreaElement>('textarea[aria-label="记忆内容"]')!,
+      mounted.container.querySelector<HTMLTextAreaElement>('textarea[aria-label="Memory content"]')!,
       "stale edit",
     );
     clickButton(mounted.container, "Save");
     await flush();
 
     const text = mounted.container.textContent ?? "";
-    expect(text).toContain("已在其他位置被修改");
+    expect(text).toContain("This memory was changed elsewhere");
     expect(text).toContain("2 → 5");
     expect(mocks.index).toHaveBeenCalledTimes(2);
     expect(mocks.edit).toHaveBeenCalledTimes(1);
@@ -306,7 +306,7 @@ describe("MemoryCard", () => {
     mounted = mount(createElement(MemoryCard));
     await flush();
 
-    click(iconButton(mounted.container, "删除记忆 m-1"));
+    click(iconButton(mounted.container, "Delete memory m-1"));
     await flush();
     expect(mocks.ask).toHaveBeenCalledTimes(1);
     expect(String(mocks.ask.mock.calls[0]?.[0] ?? "")).toContain("operations");
@@ -321,12 +321,12 @@ describe("MemoryCard", () => {
     mounted = mount(createElement(MemoryCard));
     await flush();
 
-    click(iconButton(mounted.container, "删除记忆 m-1"));
+    click(iconButton(mounted.container, "Delete memory m-1"));
     await flush();
     expect(mocks.delete).toHaveBeenCalledWith("m-1", 2);
-    expect(mocks.toast).toHaveBeenCalledWith("success", expect.stringContaining("Deleted"));
+    expect(mocks.toast).toHaveBeenCalledWith("success", expect.stringContaining("Memory deleted"));
     expect(mocks.index).toHaveBeenCalledTimes(2);
-    expect(mounted.container.textContent).toContain("暂无记忆");
+    expect(mounted.container.textContent).toContain("No memories yet");
   });
 
   it("keeps the entry and reports when the delete itself fails", async () => {
@@ -335,7 +335,7 @@ describe("MemoryCard", () => {
     mounted = mount(createElement(MemoryCard));
     await flush();
 
-    click(iconButton(mounted.container, "删除记忆 m-1"));
+    click(iconButton(mounted.container, "Delete memory m-1"));
     await flush();
     expect(mocks.toast).toHaveBeenCalledWith("error", expect.stringContaining("Delete failed"));
     expect(mocks.index).toHaveBeenCalledTimes(1);
@@ -347,7 +347,7 @@ describe("MemoryCard", () => {
     mounted = mount(createElement(MemoryCard));
     await flush();
 
-    const expander = mounted.container.querySelector<HTMLButtonElement>('button[aria-expanded][title="展开正文"]');
+    const expander = mounted.container.querySelector<HTMLButtonElement>('button[aria-expanded][title="Expand body"]');
     if (!expander) throw new Error("expander not found");
     click(expander);
     await flush();
@@ -366,10 +366,10 @@ describe("MemoryCard", () => {
     mounted = mount(createElement(MemoryCard));
     await flush();
 
-    click(iconButton(mounted.container, "编辑记忆 m-1"));
+    click(iconButton(mounted.container, "Edit memory m-1"));
     await flush();
     expect(mounted.container.textContent).toContain("Reading memory body…");
-    expect(mounted.container.querySelector('textarea[aria-label="记忆内容"]')).toBeNull();
+    expect(mounted.container.querySelector('textarea[aria-label="Memory content"]')).toBeNull();
     expect(mocks.create).not.toHaveBeenCalled();
     expect(mocks.edit).not.toHaveBeenCalled();
 
@@ -390,13 +390,13 @@ describe("MemoryCard", () => {
     mounted = mount(createElement(MemoryCard));
     await flush();
 
-    click(iconButton(mounted.container, "编辑记忆 m-1"));
+    click(iconButton(mounted.container, "Edit memory m-1"));
     await flush();
     expect(mocks.toast).toHaveBeenCalledWith(
       "error",
-      expect.stringContaining("读取记忆正文失败"),
+      expect.stringContaining("Failed to read memory text"),
     );
-    expect(mounted.container.querySelector('textarea[aria-label="记忆内容"]')).toBeNull();
+    expect(mounted.container.querySelector('textarea[aria-label="Memory content"]')).toBeNull();
     expect(mounted.container.textContent).toContain("New memory");
   });
 
@@ -404,13 +404,13 @@ describe("MemoryCard", () => {
     mocks.index.mockResolvedValueOnce([]).mockRejectedValueOnce(new Error("disk failure"));
     mounted = mount(createElement(MemoryCard));
     await flush();
-    expect(mounted.container.textContent).toContain("暂无记忆");
+    expect(mounted.container.textContent).toContain("No memories yet");
 
     clickButton(mounted.container, "Refresh");
     await flush();
     const text = mounted.container.textContent ?? "";
     expect(text).toContain("disk failure");
-    expect(text).not.toContain("暂无记忆");
+    expect(text).not.toContain("No memories yet");
 
     clickButton(mounted.container, "Retry");
     await flush();
@@ -449,11 +449,11 @@ describe("MemoryCard", () => {
     mounted = mount(createElement(MemoryCard));
     await flush();
     const text = mounted.container.textContent ?? "";
-    expect(text).toContain("浏览器账号模式按账号隔离");
-    expect(text).toContain("桌面版和开放部署共用一份");
-    expect(text).not.toContain("旧全局记忆在升级时");
-    expect(text).not.toContain("其他属主无法读取或修改");
-    expect(text).not.toContain("开启了的运行");
+    expect(text).toContain("Browser account mode isolates it per account");
+    expect(text).toContain("the desktop app and open deployments share one copy");
+    expect(text).not.toContain("global memory when upgrading");
+    expect(text).not.toContain("other owners cannot read or modify");
+    expect(text).not.toContain("runs that enabled");
     expect(text).toContain("AI does not read or manage memory");
   });
 });

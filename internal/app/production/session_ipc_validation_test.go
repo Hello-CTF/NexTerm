@@ -16,7 +16,7 @@ func TestProductionBytesValidationMessage(t *testing.T) {
 	if !errors.As(err, &appErr) || appErr.Code != ipc.CodeBadParam {
 		t.Fatalf("productionBytes = %+v, want bad_param", err)
 	}
-	if appErr.Message != "参数错误: 序数 2 的终端字节超出 0..255 范围" {
+	if appErr.Message != "Argument error: The terminal byte at ordinal 2 is outside the 0..255 range" {
 		t.Fatalf("productionBytes message = %q", appErr.Message)
 	}
 	if _, err := productionBytes([]int{0, 127, 255}); err != nil {
@@ -44,7 +44,7 @@ func TestDockerImageValidationMessages(t *testing.T) {
 		if response.OK || response.Error == nil || response.Error.Code != ipc.CodeBadParam {
 			t.Fatalf("%s = %+v, want bad_param", command, response)
 		}
-		if response.Error.Message != "参数错误: 镜像引用不能为空" {
+		if response.Error.Message != "Argument error: The image reference cannot be empty" {
 			t.Fatalf("%s message = %q", command, response.Error.Message)
 		}
 	}

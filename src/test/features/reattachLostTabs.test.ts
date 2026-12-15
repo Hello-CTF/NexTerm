@@ -71,7 +71,7 @@ describe("reattachLostTabs", () => {
     await vi.advanceTimersByTimeAsync(REATTACH_RELIST_DELAY_MS);
     const outcome = await pending;
     expect(outcome.failed).toBe(1);
-    expect(outcome.error).toContain("主机暂未列出该终端");
+    expect(outcome.error).toContain("The host does not list this terminal yet");
     expect(mocks.closeTab).not.toHaveBeenCalled();
     expect(tabs()[0].durableLost).toBeUndefined();
   });

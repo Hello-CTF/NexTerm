@@ -345,7 +345,7 @@ func TestWinRMConsoleFallsBackToLineMode(t *testing.T) {
 		notice string
 	}{
 		{name: "shell quota", err: winrm.ErrShellLimit, notice: winRMShellLimitNotice},
-		{name: "other failure", err: errors.New("access denied"), notice: "已切换为行模式（每条命令在新的 shell 中运行）：access denied"},
+		{name: "other failure", err: errors.New("access denied"), notice: "switched to line mode (each command runs in a new shell): access denied"},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			fixture := newWinRMConsoleFixture(t, test.err)
@@ -370,7 +370,7 @@ func TestWinRMConsoleRestartsExitedPowerShell(t *testing.T) {
 	fixture := newWinRMConsoleFixture(t, nil)
 	fixture.waitScreen(t, `PS C:\> `)
 	fixture.typeText(t, "exit 3\r")
-	fixture.waitScreen(t, "（退出码 3）")
+	fixture.waitScreen(t, "(exit code 3)")
 	fixture.waitIdle(t)
 	transport := fixture.transport(0)
 	if transport.shellCount() != 2 || transport.shell(0).closes.Load() != 1 {
@@ -437,7 +437,7 @@ func TestWinRMConsoleOpensNewShellAfterReconnect(t *testing.T) {
 	if got := fixture.transport(1).shell(0).ran(); len(got) != 1 || got[0] != "echo after" {
 		t.Fatalf("new transport shell commands = %q", got)
 	}
-	if bytes.Contains([]byte(fixture.screen()), []byte("清空")) {
+	if bytes.Contains([]byte(fixture.screen()), []byte("were cleared")) {
 		t.Fatalf("a reconnect is not a lost session: %q", fixture.screen())
 	}
 }

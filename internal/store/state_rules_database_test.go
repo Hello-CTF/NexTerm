@@ -310,7 +310,7 @@ func TestStateRuleImportRoundTripDatabase(t *testing.T) {
 	invalid := stateRuleInput("(bad")
 	_, err = db.StateRuleImport(ctxA, []store.StateRuleInput{stateRuleInput("ok"), invalid})
 	requireStateRuleCode(t, err, ipc.CodeBadParam)
-	if !strings.Contains(err.Error(), "第 2 条") {
+	if !strings.Contains(err.Error(), "Rule #2") {
 		t.Fatalf("import error does not name the rule: %v", err)
 	}
 	// A host rule for an asset the owner does not have rejects the batch.

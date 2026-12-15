@@ -63,7 +63,7 @@ describe("PasswordChangeForm", () => {
     view = mount(createElement(PasswordChangeForm, { requireCurrent: false, submitLabel: "Set password", onSubmit: vi.fn(), onCancel: vi.fn() }));
     expect(passwordField(view.container, "Current password")).toBeNull();
     expect(passwordField(view.container, "New password")!.type).toBe("password");
-    click(view.container.querySelector<HTMLButtonElement>('button[aria-label="显示密码"]')!);
+    click(view.container.querySelector<HTMLButtonElement>('button[aria-label="Show password"]')!);
     await flush();
     expect(passwordField(view.container, "New password")!.type).toBe("text");
     expect(passwordField(view.container, "Confirm new password")!.type).toBe("text");

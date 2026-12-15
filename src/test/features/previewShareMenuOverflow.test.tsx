@@ -60,7 +60,7 @@ describe("PreviewShareMenu toolbar integration", () => {
   it("keeps the standalone button on desktop only and opens the panel as a dialog from the overflow menu", async () => {
     mocks.fetch.mockImplementation(async () => respond({ links: [] }));
     await render({ openRequest: 0 });
-    const button = container!.querySelector("button[title='创建预览链接']")!;
+    const button = container!.querySelector("button[title='Create preview link']")!;
     expect(button.className).toContain("@max-[560px]:hidden");
     expect(button.getAttribute("aria-expanded")).toBe("false");
     await render({ openRequest: 1 });
@@ -151,7 +151,7 @@ describe("PreviewShareMenu toolbar integration", () => {
       layOut({ pane: [0, 0, 1400, 860], toolbar: [0, 0, 1400, 38], trigger: [1300, 6, 80, 26] });
       vi.stubGlobal("innerWidth", 1400);
       await renderInPane({});
-      await act(async () => container!.querySelector<HTMLButtonElement>("button[title='创建预览链接']")!.click());
+      await act(async () => container!.querySelector<HTMLButtonElement>("button[title='Create preview link']")!.click());
       await flush();
       const panel = container!.querySelector<HTMLElement>('[role="dialog"]')!;
       expect(panel.style.left).toBe(`${1400 - 12 - 320}px`);

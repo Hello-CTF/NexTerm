@@ -114,7 +114,7 @@ function mountEditor(initial?: Asset) {
 }
 
 function queryViaSelect(): HTMLButtonElement | null {
-  return mounted!.container.querySelector<HTMLButtonElement>('button[aria-label="通过 SSH 资产连接"][aria-haspopup="listbox"]');
+  return mounted!.container.querySelector<HTMLButtonElement>('button[aria-label="Connect through an SSH asset"][aria-haspopup="listbox"]');
 }
 
 function viaSelect(): HTMLButtonElement {
@@ -165,7 +165,7 @@ describe("AssetEditor database SSH tunnel", () => {
     mountEditor();
     chooseKind("PostgreSQL");
     await flush();
-    expect(viaSelect().textContent).toContain("Direct");
+    expect(viaSelect().textContent).toContain("direct, not through SSH");
 
     fillRequiredFields();
     await save();
@@ -188,10 +188,10 @@ describe("AssetEditor database SSH tunnel", () => {
     expect(mocks.listAssets).toHaveBeenCalled();
     const labels = viaOptions();
     expect(labels).toHaveLength(3);
-    expect(labels[0]).toContain("Direct");
+    expect(labels[0]).toContain("direct, not through SSH");
     expect(labels[1]).toContain("gateway-a");
     expect(labels[2]).toContain("gateway-b");
-    expect(mounted!.container.textContent).toContain("不会自动连接");
+    expect(mounted!.container.textContent).toContain("no connection is started automatically");
     chooseVia("gateway-b");
     fillRequiredFields();
     await save();
@@ -225,7 +225,7 @@ describe("AssetEditor database SSH tunnel", () => {
     await flushUntil(() => viaSelect().textContent?.includes("gateway-a") === true);
     expect(viaSelect().textContent).toContain("gateway-a");
 
-    chooseVia("Direct");
+    chooseVia("direct, not through SSH");
     await save();
     expect(updatedPayload().options).toEqual({ futureOption: "keep" });
   });
@@ -235,7 +235,7 @@ describe("AssetEditor database SSH tunnel", () => {
     mountEditor(makeAsset({ options: { viaAssetId: "missing-ssh", futureOption: "keep" } }));
     await flushUntil(() => viaOptions().length === 3);
 
-    expect(viaSelect().textContent).toContain("不在可选列表");
+    expect(viaSelect().textContent).toContain("(not in the selectable list)");
     await save();
     expect(updatedPayload().options).toEqual({ viaAssetId: "missing-ssh", futureOption: "keep" });
   });

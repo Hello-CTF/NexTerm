@@ -96,8 +96,8 @@ describe("WelcomePage", () => {
   it("guides a first run when there are no assets and still offers the entries", async () => {
     mocks.list.mockResolvedValue([]);
     mountWelcome({ onQuickConnect: vi.fn() });
-    await waitForRendered(() => expect(document.querySelector('[aria-label="开始使用"]')).toBeTruthy());
-    expect(document.querySelector('[aria-label="最近连接"]')).toBeNull();
+    await waitForRendered(() => expect(document.querySelector('[aria-label="Get started"]')).toBeTruthy());
+    expect(document.querySelector('[aria-label="Recent connections"]')).toBeNull();
     expect(buttons().map((b) => b.textContent)).toEqual(expect.arrayContaining(["Quick connect", "New asset"]));
   });
 
@@ -105,7 +105,7 @@ describe("WelcomePage", () => {
     mocks.web = false;
     mocks.list.mockResolvedValue([]);
     mountWelcome();
-    await waitForRendered(() => expect(document.querySelector('[aria-label="开始使用"]')).toBeTruthy());
+    await waitForRendered(() => expect(document.querySelector('[aria-label="Get started"]')).toBeTruthy());
     const importButton = buttons().find((b) => b.textContent === "Import from SSH config");
     expect(importButton?.className).toContain("nx-btn-primary");
     click(importButton!);
@@ -117,22 +117,22 @@ describe("WelcomePage", () => {
     mocks.shell.mockReturnValue("mobile");
     mocks.list.mockResolvedValue([]);
     mountWelcome();
-    await waitForRendered(() => expect(document.querySelector('[aria-label="开始使用"]')).toBeTruthy());
+    await waitForRendered(() => expect(document.querySelector('[aria-label="Get started"]')).toBeTruthy());
     expect(buttons().some((b) => b.textContent === "Import from SSH config")).toBe(false);
     mounted?.unmount();
 
     mocks.web = true;
     mocks.shell.mockReturnValue("desktop");
     mountWelcome();
-    await waitForRendered(() => expect(document.querySelector('[aria-label="开始使用"]')).toBeTruthy());
+    await waitForRendered(() => expect(document.querySelector('[aria-label="Get started"]')).toBeTruthy());
     expect(buttons().some((b) => b.textContent === "Import from SSH config")).toBe(false);
   });
 
   it("shows an empty recent list gracefully when assets exist but nothing was connected yet", async () => {
     mocks.list.mockResolvedValue([asset("a", "web-1", "ssh")]);
     mountWelcome();
-    await waitForRendered(() => expect(document.body.textContent).toContain("还没有连接记录"));
-    expect(document.querySelector('[aria-label="开始使用"]')).toBeNull();
+    await waitForRendered(() => expect(document.body.textContent).toContain("No connection history yet"));
+    expect(document.querySelector('[aria-label="Get started"]')).toBeNull();
   });
 
   it("lists recent connections from the connect history newest first", async () => {
@@ -140,7 +140,7 @@ describe("WelcomePage", () => {
     useConnectHistory.setState({ entries: { a: { count: 3, at: Date.now() - 3_600_000 }, b: { count: 1, at: Date.now() - 60_000 } } });
     mountWelcome();
     await waitForRendered(() => expect(document.body.textContent).toContain("win-1"));
-    const names = [...document.querySelectorAll('[aria-label="最近连接"] li')].map((li) => li.textContent ?? "");
+    const names = [...document.querySelectorAll('[aria-label="Recent connections"] li')].map((li) => li.textContent ?? "");
     expect(names).toHaveLength(2);
     expect(names[0]).toContain("win-1");
     expect(names[0]).toContain("RDP");
@@ -175,7 +175,7 @@ describe("WelcomePage", () => {
     mountWelcome({ onQuickConnect: vi.fn() });
     await waitForRendered(() => expect(document.body.textContent).toContain("web-1"));
     expect(buttons().some((b) => b.textContent === "Open local terminal")).toBe(false);
-    expect(document.querySelector('[aria-label="最近连接"]')!.textContent).not.toContain("This computer");
+    expect(document.querySelector('[aria-label="Recent connections"]')!.textContent).not.toContain("This computer");
     expect(document.querySelector(".nx-kbd")).toBeNull();
     expect(buttons().some((b) => b.textContent === "New asset")).toBe(true);
   });
@@ -183,6 +183,6 @@ describe("WelcomePage", () => {
   it("says so when the asset list cannot be loaded", async () => {
     mocks.list.mockRejectedValue(new Error("boom"));
     mountWelcome();
-    await waitForRendered(() => expect(document.body.textContent).toContain("无法加载资产列表"));
+    await waitForRendered(() => expect(document.body.textContent).toContain("Cannot load the asset list"));
   });
 });

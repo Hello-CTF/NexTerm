@@ -148,7 +148,7 @@ function setRowWidths(row: HTMLElement, available: number, nameWidth: number): v
   const area = row.querySelector<HTMLElement>(".nx-row-name");
   const name = row.querySelector<HTMLElement>(".nx-asset-row-name-measure");
   const actions = row.querySelector<HTMLElement>(".nx-row-actions");
-  const more = row.querySelector<HTMLElement>('button[title="更多操作"]');
+  const more = row.querySelector<HTMLElement>('button[title="More actions"]');
   if (!area || !name || !more) throw new Error("Asset row layout nodes not found");
   const actionWidth = () => actions ? actions.children.length * 24 - 2 : 22;
   Object.defineProperty(area, "clientWidth", {
@@ -199,7 +199,7 @@ describe("asset row actions on fine pointers", () => {
     const labels = [...row.querySelectorAll<HTMLButtonElement>(".nx-row-actions button")].map(
       (b) => b.getAttribute("aria-label"),
     );
-    expect(labels).toEqual(["连接 web-1", "更多操作 web-1"]);
+    expect(labels).toEqual(["Connect web-1", "More actions for web-1"]);
     expect(row.querySelector(".nx-row-more")).toBeNull();
     expect(row.querySelector(".nx-asset-row-name")?.textContent).toBe("web-1");
     expect(row.querySelector(".nx-asset-row-identity")?.textContent).toBe("root@10.0.0.8:22");
@@ -213,7 +213,7 @@ describe("asset row actions on fine pointers", () => {
     await waitForRendered(() => expect(mounted!.container.textContent).toContain("web-1"));
 
     const more = rowByName(mounted!.container, "web-1").querySelector<HTMLButtonElement>(
-      'button[aria-label="更多操作 web-1"]',
+      'button[aria-label="More actions for web-1"]',
     );
     if (!more) throw new Error("more button not found");
     click(more);
@@ -237,7 +237,7 @@ describe("asset row actions on fine pointers", () => {
     act(() => useUi.setState({ leftWidth: 248 }));
     setRowWidths(row, 260, 75);
     expect([...row.querySelectorAll<HTMLButtonElement>(".nx-row-actions button")].map((button) => button.getAttribute("aria-label"))).toEqual([
-      "连接 web-1", "更多操作 web-1",
+      "Connect web-1", "More actions for web-1",
     ]);
   });
 });
@@ -259,7 +259,7 @@ describe("asset name priority in narrow sidebars", () => {
       .toEqual(["Connect", "More actions"]);
     expect([...grouped.querySelectorAll(".nx-row-actions button")].map((button) => button.getAttribute("title")))
       .toEqual(["Connect", "More actions"]);
-    click(root.querySelector<HTMLButtonElement>('button[title="更多操作"]')!);
+    click(root.querySelector<HTMLButtonElement>('button[title="More actions"]')!);
     await flush();
     expect(menuLabels()).toEqual(["Connect", "Host details", "Edit", "Clone", "Copy SSH command", "Copy asset link", "Hide from list", "Delete asset..."]);
   });
@@ -314,16 +314,16 @@ describe("asset name priority in narrow sidebars", () => {
     expect(row.querySelector(".nx-asset-row-identity")?.textContent).toBe("root@10.0.0.8:22");
     setRowWidths(row, 260, 36);
     expect(row.querySelector(".nx-asset-row-identity")?.textContent).toBe("root@10.0.0.8:22");
-    click(mounted!.container.querySelector<HTMLButtonElement>('button[aria-label="视图"]')!);
+    click(mounted!.container.querySelector<HTMLButtonElement>('button[aria-label="View mode"]')!);
     const compact = [...document.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')].find((b) =>
-      b.textContent?.includes("紧凑显示"),
+      b.textContent?.includes("Compact view"),
     );
     if (!compact) throw new Error("Compact display item not found");
     click(compact);
     expect(row.querySelector(".nx-asset-row-name")?.textContent).toBe("web-1");
     expect(row.querySelector(".nx-asset-row-identity")).toBeNull();
 
-    click(mounted!.container.querySelector<HTMLButtonElement>('button[aria-label="视图"]')!);
+    click(mounted!.container.querySelector<HTMLButtonElement>('button[aria-label="View mode"]')!);
     const detailed = [...document.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')].find((b) =>
       b.textContent?.includes("Show host address"),
     );
@@ -366,7 +366,7 @@ describe("asset row actions on coarse pointers", () => {
     const row = rowByName(mounted!.container, "web-1");
     expect(row.querySelector(".nx-row-actions")).toBeNull();
     const more = row.querySelector<HTMLButtonElement>(".nx-row-more");
-    expect(more?.getAttribute("aria-label")).toBe("更多操作 web-1");
+    expect(more?.getAttribute("aria-label")).toBe("More actions for web-1");
     expect(row.querySelector(".nx-asset-row-name")?.textContent).toBe("web-1");
     expect(row.querySelector(".nx-asset-row-identity")?.textContent).toBe("root@10.0.0.8:22");
     expect(row.querySelector(".nx-row-target")).toBeNull();
@@ -521,7 +521,7 @@ describe("one menu for right-click, overflow button and keyboard", () => {
     expect(viaContext.find((item) => item.label === "Hide from list")?.hint).not.toBe("");
     await closeMenu();
 
-    const more = row.querySelector<HTMLButtonElement>('button[aria-label="更多操作 web-1"]');
+    const more = row.querySelector<HTMLButtonElement>('button[aria-label="More actions for web-1"]');
     if (!more) throw new Error("more button not found");
     click(more);
     await flush();

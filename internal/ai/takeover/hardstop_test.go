@@ -16,7 +16,7 @@ func TestRepeatedUnknownToolCallsEndTakeover(t *testing.T) {
 	if done != 0 || failed != 1 {
 		t.Fatalf("events=%+v", events)
 	}
-	if last := events[len(events)-1]; !strings.Contains(last.Message, "模型反复调用失败的工具 no_such_tool") {
+	if last := events[len(events)-1]; !strings.Contains(last.Message, "The model kept calling the failing tool no_such_tool") {
 		t.Fatalf("last=%+v", last)
 	}
 }

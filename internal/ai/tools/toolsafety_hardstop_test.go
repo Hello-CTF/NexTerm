@@ -53,7 +53,7 @@ func TestToolSafetyHardStopsRepeatedUnknownToolCalls(t *testing.T) {
 	if !errors.Is(err, ErrRepeatedToolFailure) || !errors.As(err, &stop) || stop.Tool != "ghost" || stop.Count != maxHardStopSameTool {
 		t.Fatalf("err=%v", err)
 	}
-	if !strings.Contains(err.Error(), "模型反复调用失败的工具 ghost（连续 6 次），已停止本轮") {
+	if !strings.Contains(err.Error(), "The model kept calling the failing tool ghost (6 in a row), so this run was stopped") {
 		t.Fatalf("message=%q", err.Error())
 	}
 }
@@ -132,7 +132,7 @@ func TestSubagentRepeatedUnknownToolFailsSubagentOnly(t *testing.T) {
 	waitCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 	result, err := manager.Wait(waitCtx, handle) // Wait reports the failure as err too
-	if result.Status != subagent.StatusFailed || !strings.Contains(result.Error, "模型反复调用失败的工具 ghost") {
+	if result.Status != subagent.StatusFailed || !strings.Contains(result.Error, "The model kept calling the failing tool ghost") {
 		t.Fatalf("result=%+v err=%v", result, err)
 	}
 	// The failure stays with the subagent: another one still runs to completion.

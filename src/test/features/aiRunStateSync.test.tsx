@@ -201,7 +201,7 @@ describe("AiSidebar run-state sync", () => {
 
   async function send(message: string) {
     setInputValue(view!.container.querySelector("textarea")!, message);
-    click(view!.container.querySelector('button[title="发送（Enter）"]')!);
+    click(view!.container.querySelector('button[title="Send (Enter)"]')!);
     await flush();
   }
 
@@ -265,7 +265,7 @@ describe("AiSidebar run-state sync", () => {
     // Far past the deadline plus every expiry retry: the run must stay active.
     for (let i = 0; i < 12; i += 1) await advance(5000);
     expect(useUi.getState().aiBusy).toBe(true);
-    expect(view!.container.querySelector('button[aria-label="停止"]')).not.toBeNull();
+    expect(view!.container.querySelector('button[aria-label="Stop"]')).not.toBeNull();
 
     log["job-r"].push(
       { type: "toolResult", id: "call-1", ok: true, summary: "缓存已清理", seq: 3 },
@@ -314,7 +314,7 @@ describe("AiSidebar run-state sync", () => {
     emit({ type: "interactionResolved", callId: "call-1", decision: "deny", seq: 3 });
     await flush();
     expect(hasButton("Allow once")).toBe(false);
-    expect(text()).toContain("执行命令 · 已拒绝");
+    expect(text()).toContain("Run commands · Denied");
     expect(mocks.confirm).not.toHaveBeenCalled();
   });
 
@@ -325,12 +325,12 @@ describe("AiSidebar run-state sync", () => {
     emit({ type: "toolCall", id: "call-q", name: "ask_user", display: "Question", seq: 1 });
     emit({ type: "questionRequired", id: "call-q", question: { question: "继续部署吗？", options: ["Continue"] }, confirmationNonce: "nonce-q", seq: 2 });
     await flush();
-    expect(text()).toContain("等待你回答后继续");
+    expect(text()).toContain("Waiting for your answer to continue…");
 
     emit({ type: "toolResult", id: "call-q", ok: true, summary: "Continue", text: "Continue", seq: 3 });
     await flush();
-    expect(text()).not.toContain("等待你回答后继续");
-    expect(text()).toContain("提问 · 已在其他地方处理");
+    expect(text()).not.toContain("Waiting for your answer to continue…");
+    expect(text()).toContain("Question · Handled elsewhere");
   });
 
   it("closes a question answered elsewhere with a calm notice", async () => {
@@ -339,25 +339,25 @@ describe("AiSidebar run-state sync", () => {
     await send("问我");
     emit({ type: "questionRequired", id: "call-q", question: { question: "继续部署吗？", options: ["Continue"] }, confirmationNonce: "nonce-q", seq: 1 });
     await flush();
-    mocks.answer.mockRejectedValueOnce({ code: "bad_param", message: "确认已过期、重复或不属于当前工具调用: 没有待处理的确认请求匹配该调用" });
+    mocks.answer.mockRejectedValueOnce({ code: "bad_param", message: "The confirmation has expired, is a duplicate, or does not belong to the current tool call: no pending confirmation request matches this call" });
     clickButton(view!.container, "Continue");
     await flush();
 
-    expect(mocks.toast).toHaveBeenCalledWith("info", expect.stringContaining("已在别处处理"));
+    expect(mocks.toast).toHaveBeenCalledWith("info", expect.stringContaining("handled elsewhere"));
     expect(mocks.toast).not.toHaveBeenCalledWith("error", expect.anything());
-    expect(text()).not.toContain("等待你回答后继续");
-    expect(text()).toContain("提问 · 已在其他地方处理");
+    expect(text()).not.toContain("Waiting for your answer to continue…");
+    expect(text()).toContain("Question · Handled elsewhere");
   });
 
   it("shows a busy-conversation refusal and keeps the typed message", async () => {
     mountSidebar();
     await flush();
-    mocks.chat.mockRejectedValueOnce({ code: "forbidden", message: "该对话仍有任务在运行或等待确认，请在任务结束后再发送" });
+    mocks.chat.mockRejectedValueOnce({ code: "forbidden", message: "This conversation still has a task running or awaiting confirmation; stop it or wait for it to finish before sending" });
     await send("重启服务");
     await flush();
 
-    expect(mocks.toast).toHaveBeenCalledWith("error", expect.stringContaining("仍有任务在运行"));
-    expect(text()).toContain("仍有任务在运行");
+    expect(mocks.toast).toHaveBeenCalledWith("error", expect.stringContaining("still has a task running"));
+    expect(text()).toContain("still has a task running");
     expect(view!.container.querySelector("textarea")!.value).toBe("重启服务");
     expect(useUi.getState().aiBusy).toBe(false);
   });

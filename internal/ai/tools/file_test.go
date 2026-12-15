@@ -54,7 +54,7 @@ func TestReadBeforeWriteAndVersionCheck(t *testing.T) {
 	}
 	files.files["/a"] = []byte("external")
 	result := registry.Execute(context.Background(), "j", Scope{SessionID: "s"}, write, preparation)
-	if !result.OK || !strings.Contains(result.Text, "非事务覆盖") {
+	if !result.OK || !strings.Contains(result.Text, "non-transactional overwrite") {
 		t.Fatalf("result=%+v", result)
 	}
 	if string(files.files["/a"]) != "new" || string(files.files["/a.nexterm-bak"]) != "external" {
@@ -175,7 +175,7 @@ func TestOverwriteBackupIsOffByDefaultAndReportedHonestly(t *testing.T) {
 			if _, exists := files.files["/a.nexterm-bak"]; exists {
 				t.Fatal("backup written although the asset did not enable it")
 			}
-			if !strings.Contains(result.Text, "未备份原文件") || strings.Contains(result.Text, "已备份") {
+			if !strings.Contains(result.Text, "The original file was not backed up") || strings.Contains(result.Text, "was backed up") {
 				t.Fatalf("result claims a backup: %q", result.Text)
 			}
 		})
@@ -186,7 +186,7 @@ func TestOverwriteBackupFollowsCurrentSettingWithoutReconnect(t *testing.T) {
 	files := newFakeFS()
 	enabled := false
 	registry, _ := fileRegistryBackup(files, func(context.Context, Scope) bool { return enabled })
-	if result := overwriteWith(t, registry, files); !result.OK || strings.Contains(result.Text, "已备份") {
+	if result := overwriteWith(t, registry, files); !result.OK || strings.Contains(result.Text, "was backed up") {
 		t.Fatalf("first result=%+v", result)
 	}
 	if _, exists := files.files["/a.nexterm-bak"]; exists {
@@ -196,7 +196,7 @@ func TestOverwriteBackupFollowsCurrentSettingWithoutReconnect(t *testing.T) {
 	files2 := newFakeFS()
 	registry2, _ := fileRegistryBackup(files2, func(context.Context, Scope) bool { return enabled })
 	result := overwriteWith(t, registry2, files2)
-	if !result.OK || !strings.Contains(result.Text, "已备份原文件") || string(files2.files["/a.nexterm-bak"]) != "old" {
+	if !result.OK || !strings.Contains(result.Text, "The original file was backed up") || string(files2.files["/a.nexterm-bak"]) != "old" {
 		t.Fatalf("enabled result=%+v backup=%q", result, files2.files["/a.nexterm-bak"])
 	}
 }

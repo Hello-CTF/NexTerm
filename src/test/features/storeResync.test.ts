@@ -53,7 +53,7 @@ describe("resyncSessions", () => {
     const toasts = useUi.getState().toasts;
     expect(toasts).toHaveLength(1);
     expect(toasts[0].kind).toBe("error");
-    expect(toasts[0].text).toContain("刷新会话列表失败");
+    expect(toasts[0].text).toContain("Failed to refresh the session list");
     expect(toasts[0].text).toContain("down");
   });
 
@@ -80,7 +80,7 @@ describe("resyncSessions", () => {
     const toasts = useUi.getState().toasts;
     expect(toasts).toHaveLength(1);
     expect(toasts[0].id).not.toBe(firstId);
-    expect(toasts[0].text).toContain("刷新会话列表失败");
+    expect(toasts[0].text).toContain("Failed to refresh the session list");
   });
 
   it("applies only the latest of two overlapping resyncs", async () => {

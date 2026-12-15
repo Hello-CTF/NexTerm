@@ -162,8 +162,8 @@ describe("AuditView command view", () => {
     expect(body).toContain("✓ 0");
     expect(body).toContain("✗ 1");
     expect(body).toContain("—");
-    expect(body).toContain("仅记录启用 OSC 133 shell 集成的会话");
-    expect(body).toContain("共 3 条");
+    expect(body).toContain("Only sessions with OSC 133 shell integration are recorded");
+    expect(body).toContain("3 in total");
   });
 
   it("passes device/user/session filters to command_query and command_count", async () => {
@@ -178,13 +178,13 @@ describe("AuditView command view", () => {
     expect(mocks.commandQuery).toHaveBeenLastCalledWith({ assetId: "a-1", userId: undefined, sessionId: undefined, limit: 100, offset: 0 });
     expect(mocks.commandCount).toHaveBeenLastCalledWith({ assetId: "a-1", userId: undefined, sessionId: undefined });
 
-    const userInput = mounted.container.querySelector<HTMLInputElement>('input[aria-label="按用户过滤"]');
+    const userInput = mounted.container.querySelector<HTMLInputElement>('input[aria-label="Filter by user"]');
     if (!userInput) throw new Error("User filter input did not appear");
     setInputValue(userInput, "u-1");
     await flushUntil(() => mocks.commandQuery.mock.calls.length >= 3);
     expect(mocks.commandQuery).toHaveBeenLastCalledWith({ assetId: "a-1", userId: "u-1", sessionId: undefined, limit: 100, offset: 0 });
 
-    const sessionInput = mounted.container.querySelector<HTMLInputElement>('input[aria-label="按会话过滤"]');
+    const sessionInput = mounted.container.querySelector<HTMLInputElement>('input[aria-label="Filter by session"]');
     if (!sessionInput) throw new Error("Session filter input did not appear");
     setInputValue(sessionInput, "s-1");
     await flushUntil(() => mocks.commandQuery.mock.calls.length >= 4);
@@ -199,14 +199,14 @@ describe("AuditView command view", () => {
     await flushUntil(() => mocks.auditQuery.mock.calls.length > 0);
     await flush();
     clickButton(mounted.container, "Commands");
-    await flushUntil(() => text(mounted!.container).includes("暂无记录"));
-    expect(text(mounted.container)).toContain("仅记录启用了 OSC 133 集成的 shell 中执行的命令");
-    expect(text(mounted.container)).toContain("命令文本取自屏幕行");
+    await flushUntil(() => text(mounted!.container).includes("No records yet"));
+    expect(text(mounted.container)).toContain("Only commands run in shells with OSC 133 integration enabled are recorded");
+    expect(text(mounted.container)).toContain("Command text comes from the screen line");
 
-    mocks.commandQuery.mockRejectedValue(new Error("网络中断"));
+    mocks.commandQuery.mockRejectedValue(new Error("Network interrupted"));
     clickButton(mounted.container, "Refresh");
     await flushUntil(() => text(mounted!.container).includes("Failed to load command records"));
-    expect(text(mounted.container)).toContain("网络中断");
+    expect(text(mounted.container)).toContain("Network interrupted");
   });
 
   it("does not offer user filtering or include userId in queries for non-superadmin users (enforced by the server)", async () => {
@@ -217,7 +217,7 @@ describe("AuditView command view", () => {
     clickButton(mounted.container, "Commands");
     await flushUntil(() => mounted!.container.querySelectorAll("tbody tr").length === 3);
 
-    expect(mounted.container.querySelector('input[aria-label="按用户过滤"]')).toBeNull();
+    expect(mounted.container.querySelector('input[aria-label="Filter by user"]')).toBeNull();
     expect(mocks.commandQuery).toHaveBeenCalledWith({ assetId: undefined, userId: undefined, sessionId: undefined, limit: 100, offset: 0 });
     expect(mocks.commandCount).toHaveBeenCalledWith({ assetId: undefined, userId: undefined, sessionId: undefined });
   });
@@ -230,7 +230,7 @@ describe("AuditView command view", () => {
     clickButton(mounted.container, "Commands");
     await flushUntil(() => mounted!.container.querySelectorAll("tbody tr").length === 3);
 
-    expect(mounted.container.querySelector('input[aria-label="按用户过滤"]')).not.toBeNull();
+    expect(mounted.container.querySelector('input[aria-label="Filter by user"]')).not.toBeNull();
   });
 
   it("switches back from command view to audit view", async () => {
@@ -243,6 +243,6 @@ describe("AuditView command view", () => {
     clickButton(mounted.container, "Audit");
     await flushUntil(() => text(mounted!.container).includes("Audit log"));
     expect(mocks.auditQuery.mock.calls.length).toBeGreaterThan(0);
-    expect(mounted.container.querySelector('input[aria-label="按用户过滤"]')).toBeNull();
+    expect(mounted.container.querySelector('input[aria-label="Filter by user"]')).toBeNull();
   });
 });

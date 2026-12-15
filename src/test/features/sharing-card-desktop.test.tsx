@@ -158,13 +158,13 @@ describe("Share card - desktop logged in", () => {
     seedLoggedIn();
     seedSharing();
     mounted = mountWithClient(createElement(ShareCard));
-    await flushUntil(() => document.body.textContent?.includes("分享给 alice") ?? false);
+    await flushUntil(() => document.body.textContent?.includes("Share with alice") ?? false);
 
     const text = document.body.textContent ?? "";
-    expect(text).toContain("2 条主机分享");
-    expect(text).not.toContain("旧版链接");
-    expect(text).toContain("分享给 alice");
-    expect(text).toContain("来自 alice");
+    expect(text).toContain("2 host shares");
+    expect(text).not.toContain("Legacy link");
+    expect(text).toContain("Share with alice");
+    expect(text).toContain("From alice");
     expect(text).toContain("web-01");
     expect(mocks.devices).toHaveBeenCalledTimes(1);
     expect(mocks.hostShares).toHaveBeenCalledTimes(1);
@@ -178,9 +178,9 @@ describe("Share card - desktop logged in", () => {
     await flushUntil(() => document.body.textContent?.includes("web-01") ?? false);
 
     click([...document.querySelectorAll("button")].find((b) => b.textContent?.includes("New host share")) as HTMLButtonElement);
-    const deviceTrigger = document.querySelector<HTMLElement>('button[aria-label="分享主机"]') as HTMLElement;
+    const deviceTrigger = document.querySelector<HTMLElement>('button[aria-label="Share host"]') as HTMLElement;
     click(deviceTrigger);
-    expect([...document.querySelectorAll('[role="listbox"][aria-label="分享主机"] [role="option"]')].map((o) => o.textContent?.trim())).toEqual(["Choose hosts", "web-01"]);
+    expect([...document.querySelectorAll('[role="listbox"][aria-label="Share host"] [role="option"]')].map((o) => o.textContent?.trim())).toEqual(["Choose hosts", "web-01"]);
     click(deviceTrigger);
     chooseSelectOption(document, "Share host", "web-01");
     const recipient = [...document.querySelectorAll<HTMLInputElement>("input:not([type=checkbox])")].find((i) =>
@@ -206,10 +206,10 @@ describe("Share card - desktop logged in", () => {
     seedSharing();
     mocks.ask.mockResolvedValue(true);
     mounted = mountWithClient(createElement(ShareCard));
-    await flushUntil(() => document.body.textContent?.includes("分享给 alice") ?? false);
+    await flushUntil(() => document.body.textContent?.includes("Share with alice") ?? false);
 
     const card = shareCard() as HTMLElement;
-    const row = [...card.querySelectorAll("div.border-b")].find((d) => d.textContent?.includes("分享给 alice")) as HTMLElement;
+    const row = [...card.querySelectorAll("div.border-b")].find((d) => d.textContent?.includes("Share with alice")) as HTMLElement;
     click([...row.querySelectorAll("button")].find((b) => b.textContent?.trim() === "Revoke") as HTMLButtonElement);
     await flushUntil(() => mocks.revokeHostShare.mock.calls.length === 1);
 
@@ -226,11 +226,11 @@ describe("Share card - desktop logged in", () => {
     seedSharing();
     mocks.ask.mockResolvedValue(true);
     mounted = mountWithClient(createElement(ShareCard));
-    await flushUntil(() => document.body.textContent?.includes("分享给 alice") ?? false);
+    await flushUntil(() => document.body.textContent?.includes("Share with alice") ?? false);
 
     const card = shareCard() as HTMLElement;
     // hs-1 granted by me + hs-2 received by me: both can be revoked (owner_id === userId or device holder)
-    const grantedRow = [...card.querySelectorAll("div.border-b")].find((d) => d.textContent?.includes("分享给 alice")) as HTMLElement;
+    const grantedRow = [...card.querySelectorAll("div.border-b")].find((d) => d.textContent?.includes("Share with alice")) as HTMLElement;
     click([...grantedRow.querySelectorAll("button")].find((b) => b.textContent?.trim() === "Revoke") as HTMLButtonElement);
     await flushUntil(() => mocks.revokeHostShare.mock.calls.length === 1);
     expect(mocks.revokeHostShare).toHaveBeenCalledWith("hs-1");

@@ -89,7 +89,7 @@ describe("SettingsView responsive structure", () => {
   it("keeps horizontal chips on narrow screens and uses a left TOC with independently scrolling content on wide screens", async () => {
     mounted = withClient(createElement(SettingsView));
     await flush();
-    const nav = mounted.container.querySelector<HTMLElement>('nav[aria-label="设置分区"]');
+    const nav = mounted.container.querySelector<HTMLElement>('nav[aria-label="Settings sections"]');
     expect(nav).toBeTruthy();
     const chips = nav!.querySelector<HTMLElement>('[data-testid="settings-nav-chips"]');
     expect(chips?.className).toContain("md:hidden");
@@ -127,7 +127,7 @@ describe("SettingsView responsive structure", () => {
       [...container.querySelectorAll(".nx-segment")].find(
         (s) => s.getAttribute("aria-label") === label,
       );
-    expect(segmentByLabel("界面文字倍率")).toBeUndefined();
+    expect(segmentByLabel("Interface text scale")).toBeUndefined();
     const size = segmentByLabel("Interface font size");
     expect(size).toBeTruthy();
     expect(size!.className).toContain("flex-wrap");
@@ -148,20 +148,20 @@ describe("SettingsView responsive structure", () => {
       (b) => b.textContent?.trim() === "Advanced settings",
     )!;
     expect(appearanceToggle.getAttribute("aria-expanded")).toBe("false");
-    expect(appearance.querySelector('[aria-label="终端对比度"]')).toBeNull();
+    expect(appearance.querySelector('[aria-label="Terminal contrast"]')).toBeNull();
     click(appearanceToggle);
-    expect(appearance.querySelector('[aria-label="终端对比度"]')).not.toBeNull();
+    expect(appearance.querySelector('[aria-label="Terminal contrast"]')).not.toBeNull();
 
     const terminal = document.getElementById("settings-terminal")!;
     const terminalToggle = [...terminal.querySelectorAll("button")].find(
       (b) => b.textContent?.trim() === "Advanced settings",
     )!;
     expect(terminalToggle.getAttribute("aria-expanded")).toBe("false");
-    expect(terminal.querySelector('[aria-label="终端 GPU 加速"]')).toBeNull();
-    expect(terminal.querySelector('button[aria-label="滚动历史行数"]')).toBeNull();
+    expect(terminal.querySelector('[aria-label="Terminal GPU acceleration"]')).toBeNull();
+    expect(terminal.querySelector('button[aria-label="Scrollback history lines"]')).toBeNull();
     click(terminalToggle);
-    expect(terminal.querySelector('[aria-label="终端 GPU 加速"]')).not.toBeNull();
-    expect(terminal.querySelector('button[aria-label="滚动历史行数"]')).not.toBeNull();
+    expect(terminal.querySelector('[aria-label="Terminal GPU acceleration"]')).not.toBeNull();
+    expect(terminal.querySelector('button[aria-label="Scrollback history lines"]')).not.toBeNull();
 
     const aiModel = document.getElementById("settings-ai-model")!;
     const connToggle = [...aiModel.querySelectorAll("button")].find(
@@ -194,11 +194,11 @@ describe("SettingsView responsive structure", () => {
     mounted = withClient(createElement(SettingsView));
     await flush();
     const text = mounted.container.textContent ?? "";
-    expect(text).toContain("密钥加密保存在本实例");
-    expect(text).toContain("启用档案同步并解锁凭据库后");
-    expect(text).toContain("才会加密同步");
-    expect(text).not.toContain("不会上传");
-    expect(text).not.toContain("明文存在本机 sqlite");
+    expect(text).toContain("Keys are stored encrypted on this instance");
+    expect(text).toContain("only when profile sync is on and the credential vault is unlocked");
+    expect(text).toContain("synced (encrypted)");
+    expect(text).not.toContain("not uploaded");
+    expect(text).not.toContain("plain text");
   });
 
   it("uses success styling for successful connectivity and danger styling for failures", async () => {
@@ -233,7 +233,7 @@ describe("SettingsView responsive structure", () => {
     await flush();
     clickButton(mounted.container, "Add rule");
     const input = mounted.container.querySelector<HTMLInputElement>(
-      'input[placeholder*="Enter 保存"]',
+      'input[placeholder*="Enter to save"]',
     );
     expect(input).toBeTruthy();
     setInputValue(input!, "rm -rf /");
@@ -284,7 +284,7 @@ describe("SettingsView responsive structure", () => {
     mounted = withClient(createElement(SettingsView));
     await flush();
     const label = [...mounted.container.querySelectorAll("label")].find((l) =>
-      l.textContent?.includes("允许远程主机写入剪贴板"),
+      l.textContent?.includes("Allow the remote host to write to the clipboard"),
     );
     expect(label).toBeTruthy();
     const box = label!.querySelector<HTMLInputElement>('input[type="checkbox"]');
@@ -299,7 +299,7 @@ describe("SettingsView responsive structure", () => {
   });
 
   it("shows the Ctrl+V paste switch only on Windows and keeps it on this device", async () => {
-    const find = () => mounted!.container.querySelector<HTMLInputElement>('input[aria-label="Ctrl+V 粘贴"]');
+    const find = () => mounted!.container.querySelector<HTMLInputElement>('input[aria-label="Ctrl+V pastes"]');
     mounted = withClient(createElement(SettingsView));
     await flush();
     expect(find()).toBeNull();
@@ -328,8 +328,8 @@ describe("SettingsView responsive structure", () => {
     await flush();
     const terminal = document.getElementById("settings-terminal")!;
     clickButton(terminal, "Advanced settings");
-    expect(terminal.querySelector('[aria-label="终端 GPU 加速"]')).not.toBeNull();
-    expect(terminal.querySelector('[aria-label="持久终端历史上限"]')).toBeNull();
+    expect(terminal.querySelector('[aria-label="Terminal GPU acceleration"]')).not.toBeNull();
+    expect(terminal.querySelector('[aria-label="Persistent terminal history limit"]')).toBeNull();
     expect(terminal.textContent).not.toContain("Persistent terminal history limit");
   });
 
@@ -341,16 +341,16 @@ describe("SettingsView responsive structure", () => {
     expect(clipboard).toBeTruthy();
     expect(clipboard!.querySelector('[data-setting="osc52"]')).not.toBeNull();
     expect(clipboard!.querySelector('[data-setting="terminal-confirm-multiline-paste"]')).not.toBeNull();
-    expect(clipboard!.querySelector('input[aria-label="选中自动复制"]')).not.toBeNull();
+    expect(clipboard!.querySelector('input[aria-label="Copy on select"]')).not.toBeNull();
     expect(terminal.querySelector(".nx-card-title")?.parentElement?.textContent).not.toContain("OSC 52");
-    expect(document.getElementById("settings-shortcuts")!.querySelector('input[aria-label="选中自动复制"]')).toBeNull();
+    expect(document.getElementById("settings-shortcuts")!.querySelector('input[aria-label="Copy on select"]')).toBeNull();
 
-    const copy = clipboard!.querySelector<HTMLInputElement>('input[aria-label="选中自动复制"]')!;
+    const copy = clipboard!.querySelector<HTMLInputElement>('input[aria-label="Copy on select"]')!;
     expect(copy.checked).toBe(false);
     click(copy);
     expect(getInputPrefs().selectionAutoCopy).toBe(true);
     expect(JSON.parse(localStorage.getItem("nexterm.inputPrefs.v1") ?? "{}").selectionAutoCopy).toBe(true);
-    expect(clipboard!.querySelector<HTMLInputElement>('input[aria-label="选中自动复制"]')!.checked).toBe(true);
+    expect(clipboard!.querySelector<HTMLInputElement>('input[aria-label="Copy on select"]')!.checked).toBe(true);
     act(() => setSelectionAutoCopy(false));
   });
 });
@@ -377,9 +377,9 @@ describe("AuditView responsive behavior and exit-code semantics", () => {
     );
     expect(cells.length).toBe(3);
     expect(cells[0]?.textContent).toContain("✓ 0");
-    expect(cells[0]?.querySelector("[title='成功']")).toBeTruthy();
+    expect(cells[0]?.querySelector("[title='Success']")).toBeTruthy();
     expect(cells[1]?.textContent).toContain("✗ 2");
-    expect(cells[1]?.querySelector("[title='失败']")).toBeTruthy();
+    expect(cells[1]?.querySelector("[title='Failed']")).toBeTruthy();
     expect(cells[2]?.textContent).toContain("—");
   });
 });

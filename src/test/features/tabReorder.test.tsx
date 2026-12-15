@@ -116,7 +116,7 @@ function keyDown(target: EventTarget, key: string, init: KeyboardEventInit = {})
 }
 
 function tablist(container: ParentNode): HTMLElement {
-  const list = container.querySelector<HTMLElement>('[role="tablist"][aria-label="标签页"]');
+  const list = container.querySelector<HTMLElement>('[role="tablist"][aria-label="Tabs"]');
   if (!list) throw new Error("tablist not found");
   return list;
 }

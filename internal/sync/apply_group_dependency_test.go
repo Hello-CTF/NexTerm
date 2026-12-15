@@ -45,7 +45,7 @@ func TestApplyObjectsDefersChildUntilParentArrives(t *testing.T) {
 
 	first := mustApplyObjects(t, instance, child)
 	requireApplyResult(t, first.Objects[0], ApplyResultSkipped)
-	if !strings.Contains(first.Objects[0].Warning, "尚未同步") {
+	if !strings.Contains(first.Objects[0].Warning, "has not been synced yet") {
 		t.Fatalf("missing parent warning = %q", first.Objects[0].Warning)
 	}
 	if _, err := instance.db.GroupGet(ctx, childID); !isNotFound(err) {

@@ -125,9 +125,9 @@ function mountWithClient(node: ReactNode): MountedView {
 }
 
 async function typeEnvironmentNameAndConfirm() {
-  const input = document.body.querySelector<HTMLInputElement>('input[aria-label="输入环境名 production"]');
+  const input = document.body.querySelector<HTMLInputElement>('input[aria-label="Enter the environment name production"]');
   if (!input) throw new Error("environment input not found");
-  const confirm = [...document.body.querySelectorAll<HTMLButtonElement>("button")].find((button) => button.textContent?.includes("确认执行"));
+  const confirm = [...document.body.querySelectorAll<HTMLButtonElement>("button")].find((button) => button.textContent?.includes("Confirm Run"));
   if (!confirm) throw new Error("production confirm not found");
   expect(confirm.disabled).toBe(true);
   setInputValue(input, "production");
@@ -183,8 +183,8 @@ describe("Compose stack grouping and production actions", () => {
     await waitFor(() => expect(mocks.composeAction).toHaveBeenCalledTimes(1));
     await flush();
 
-    expect(document.body.querySelector('input[aria-label="输入生产环境确认文字"]')).toBeNull();
-    expect(document.body.querySelector('input[aria-label="输入环境名 production"]')).toBeNull();
+    expect(document.body.querySelector('input[aria-label^="Enter the environment name"]')).toBeNull();
+    expect(document.body.querySelector('input[aria-label="Enter the environment name production"]')).toBeNull();
     expect(mocks.composeAction).toHaveBeenCalledTimes(1);
     mounted.unmount();
   });
@@ -195,7 +195,7 @@ describe("Compose stack grouping and production actions", () => {
     clickButton(mounted.container, "down");
     await waitFor(() => expect(mocks.ask).toHaveBeenCalledTimes(1));
     await waitFor(() => expect(mocks.composeAction).toHaveBeenCalledTimes(1));
-    await waitFor(() => expect(document.body.querySelector('input[aria-label="输入环境名 production"]')).not.toBeNull());
+    await waitFor(() => expect(document.body.querySelector('input[aria-label="Enter the environment name production"]')).not.toBeNull());
     await typeEnvironmentNameAndConfirm();
     await waitFor(() => expect(mocks.composeAction).toHaveBeenCalledTimes(2));
     expect(mocks.composeAction.mock.calls[1][3]).toEqual({
@@ -227,7 +227,7 @@ describe("Compose stack actions", () => {
     expect(mocks.composeAction).toHaveBeenCalledWith("s1", "shop", "up", undefined);
     expect(mounted.container.textContent).toContain("started web");
     expect(onChanged).toHaveBeenCalledTimes(1);
-    expect(useUi.getState().pushToast).toHaveBeenCalledWith("success", "shop · up 已完成");
+    expect(useUi.getState().pushToast).toHaveBeenCalledWith("success", "shop · up completed");
     await press(mounted.container, "Close");
     expect(mounted.container.textContent).not.toContain("started web");
     mounted.unmount();
@@ -255,14 +255,14 @@ describe("Compose stack actions", () => {
 
     const loading = render({ state: "loading" });
     expect(loading.text).toContain("Loading");
-    expect(loading.text).toContain("正在读取 Compose 元数据");
+    expect(loading.text).toContain("Reading Compose metadata");
     expect(loading.text).not.toContain("Read-only");
     expect(loading.text).not.toContain("Failed");
     expect(loading.upDisabled).toBe(true);
 
     const failed = render({ state: "failed", error: "docker compose ls 超时" });
     expect(failed.text).toContain("Read-only");
-    expect(failed.text).toContain("读取 Compose 元数据失败：docker compose ls 超时");
+    expect(failed.text).toContain("Failed to read Compose metadata: docker compose ls 超时");
 
     const missing = render({ state: "ready" });
     expect(missing.text).toContain("Read-only");
@@ -274,7 +274,7 @@ describe("Compose stack actions", () => {
     const mounted = mountWithClient(
       createElement(ComposeStackHeader, { sessionId: "s1", project: "shop", stack, onChanged: vi.fn(), compact: true }),
     );
-    const more = mounted.container.querySelector<HTMLButtonElement>('button[aria-label="更多 Compose 操作"]')!;
+    const more = mounted.container.querySelector<HTMLButtonElement>('button[aria-label="More Compose actions"]')!;
     await act(async () => {
       more.dispatchEvent(new MouseEvent("click", { bubbles: true }));
       await flushMacrotask();
@@ -296,7 +296,7 @@ describe("Compose edit and redeploy", () => {
     const mounted = mountWithClient(createElement(ComposeEditor, { sessionId: "s1", stack: { ...stack, workingDir: "/opt/deploy/shop", upCommand }, onClose: vi.fn(), onChanged: vi.fn() }));
     clickButton(document.body, "trigger-save");
     await waitFor(() => expect(document.body.textContent).toContain("Save and redeploy"));
-    const dialog = document.body.querySelector('[aria-label="确认 Compose 变更"]')!;
+    const dialog = document.body.querySelector('[aria-label="Confirm Compose changes"]')!;
     expect(dialog.textContent).toContain("/opt/deploy/shop");
     expect(dialog.textContent).toContain(upCommand);
     mounted.unmount();
@@ -306,7 +306,7 @@ describe("Compose edit and redeploy", () => {
     const mounted = mountWithClient(createElement(ComposeEditor, { sessionId: "s1", stack: { ...stack, workingDir: "/opt/deploy/shop" }, onClose: vi.fn(), onChanged: vi.fn() }));
     clickButton(document.body, "trigger-save");
     await waitFor(() => expect(document.body.textContent).toContain("Save and redeploy"));
-    const dialog = document.body.querySelector('[aria-label="确认 Compose 变更"]')!;
+    const dialog = document.body.querySelector('[aria-label="Confirm Compose changes"]')!;
     expect(dialog.textContent).toContain("/opt/deploy/shop");
     expect(dialog.textContent).toContain("docker compose up -d (command preview unavailable)");
     mounted.unmount();
@@ -374,7 +374,7 @@ describe("Compose edit and redeploy", () => {
 
     clickButton(document.body, "Save and up -d");
     await waitFor(() => expect(mocks.composePrepare).toHaveBeenCalledTimes(1));
-    await waitFor(() => expect(document.body.querySelector('input[aria-label="输入环境名 production"]')).not.toBeNull());
+    await waitFor(() => expect(document.body.querySelector('input[aria-label="Enter the environment name production"]')).not.toBeNull());
     expect(mocks.fsWrite).not.toHaveBeenCalled();
     expect(mocks.composeAttach).not.toHaveBeenCalled();
     await typeEnvironmentNameAndConfirm();
@@ -416,7 +416,7 @@ describe("Compose edit and redeploy", () => {
 
     clickButton(document.body, "Save and up -d");
     await waitFor(() => expect(mocks.composePrepare).toHaveBeenCalledTimes(1));
-    await waitFor(() => expect(document.body.querySelector('input[aria-label="输入环境名 production"]')).not.toBeNull());
+    await waitFor(() => expect(document.body.querySelector('input[aria-label="Enter the environment name production"]')).not.toBeNull());
     await typeEnvironmentNameAndConfirm();
     await waitFor(() => expect(mocks.composePrepare).toHaveBeenCalledTimes(2));
     await waitFor(() => expect(mocks.composeAttach).toHaveBeenCalledTimes(1));
@@ -454,7 +454,7 @@ describe("Compose edit and redeploy", () => {
     await waitFor(() => expect(document.body.textContent).toContain("Save and redeploy"));
     clickButton(document.body, "Save and up -d");
     await waitFor(() => expect(mocks.composePrepare).toHaveBeenCalledTimes(1));
-    await waitFor(() => expect(document.body.querySelector('input[aria-label="输入环境名 production"]')).not.toBeNull());
+    await waitFor(() => expect(document.body.querySelector('input[aria-label="Enter the environment name production"]')).not.toBeNull());
 
     // 第一个挑战：输入并确认
     await typeEnvironmentNameAndConfirm();
@@ -462,11 +462,11 @@ describe("Compose edit and redeploy", () => {
 
     // 同 target/environment、不同 hash 的连续挑战必须清空并锁定：上一挑战的
     // 输入不得用于新身份。
-    await waitFor(() => expect(document.body.querySelector('input[aria-label="输入环境名 production"]')).not.toBeNull());
-    const input = document.body.querySelector<HTMLInputElement>('input[aria-label="输入环境名 production"]');
+    await waitFor(() => expect(document.body.querySelector('input[aria-label="Enter the environment name production"]')).not.toBeNull());
+    const input = document.body.querySelector<HTMLInputElement>('input[aria-label="Enter the environment name production"]');
     expect(input?.value).toBe("");
     const confirm = [...document.body.querySelectorAll<HTMLButtonElement>("button")].find(
-      (button) => button.textContent?.includes("确认执行"),
+      (button) => button.textContent?.includes("Confirm Run"),
     );
     expect(confirm?.disabled).toBe(true);
 
@@ -494,11 +494,11 @@ describe("Compose edit and redeploy", () => {
     };
     const mounted = mountWithClient(createElement(ComposeEditor, { sessionId: "s1", stack, onClose: vi.fn(), onChanged: vi.fn() }));
     clickButton(document.body, "trigger-save");
-    await waitFor(() => expect(document.body.textContent).toContain("值已脱敏"));
+    await waitFor(() => expect(document.body.textContent).toContain("(value masked)"));
     const text = document.body.textContent ?? "";
     expect(text).toContain("PASSWORD");
     expect(text).toContain("API_TOKEN");
-    expect(text).toContain("值已脱敏");
+    expect(text).toContain("(value masked)");
     expect(text).not.toContain("old-secret");
     expect(text).not.toContain("new-secret");
     expect(text).not.toContain("old-token");
@@ -540,7 +540,7 @@ describe("Docker disk prune", () => {
     await waitFor(() => expect(mounted.container.textContent).toContain("orphan"));
     clickButton(mounted.container, "Generate exact preview");
     await waitFor(() => expect(mocks.prunePreview).toHaveBeenCalledTimes(1));
-    await waitFor(() => expect(mounted.container.textContent).toContain("将删除 1 项"));
+    await waitFor(() => expect(mounted.container.textContent).toContain("1 items will be deleted"));
     expect(mounted.container.textContent).toContain("old-web");
     expect(mocks.prune).not.toHaveBeenCalled();
     await waitFor(() => {
@@ -551,12 +551,12 @@ describe("Docker disk prune", () => {
     await waitFor(() => expect(mocks.prune).toHaveBeenCalledTimes(1));
     await flush();
 
-    expect(mounted.container.textContent).toContain("prune 执行失败");
+    expect(mounted.container.textContent).toContain("prune failed");
     expect(mocks.prune).toHaveBeenCalledTimes(1);
     expect(mocks.prune).toHaveBeenCalledWith("s1", "preview-token", "c".repeat(64), undefined);
-    expect(document.body.querySelector('input[aria-label="输入生产环境确认文字"]')).toBeNull();
-    expect(document.body.querySelector('input[aria-label="输入环境名 production"]')).toBeNull();
-    expect(mounted.container.textContent).not.toContain("成功项释放");
+    expect(document.body.querySelector('input[aria-label^="Enter the environment name"]')).toBeNull();
+    expect(document.body.querySelector('input[aria-label="Enter the environment name production"]')).toBeNull();
+    expect(mounted.container.textContent).not.toContain("successful items freed");
     mounted.unmount();
   });
 
@@ -588,17 +588,17 @@ describe("Docker disk prune", () => {
     await waitFor(() => expect(mounted.container.textContent).toContain("orphan"));
     clickButton(mounted.container, "Generate exact preview");
     await waitFor(() => expect(mocks.prunePreview).toHaveBeenCalledTimes(1));
-    await waitFor(() => expect(mounted.container.textContent).toContain("将删除 1 项"));
+    await waitFor(() => expect(mounted.container.textContent).toContain("1 items will be deleted"));
     clickButton(mounted.container, "Confirm deleting previewed items");
     await waitFor(() => expect(mocks.prune).toHaveBeenCalledTimes(1));
-    await waitFor(() => expect(document.body.querySelector('input[aria-label="输入环境名 production"]')).not.toBeNull());
+    await waitFor(() => expect(document.body.querySelector('input[aria-label="Enter the environment name production"]')).not.toBeNull());
     await typeEnvironmentNameAndConfirm();
     await waitFor(() => expect(mocks.prune).toHaveBeenCalledTimes(2));
     expect(mocks.prune.mock.calls[1]).toEqual([
       "s1", "preview-token", "c".repeat(64),
       { confirmed: true, targetSetHash: "a".repeat(64), commandHash: "b".repeat(64), environmentNames: ["production"] },
     ]);
-    await waitFor(() => expect(mounted.container.textContent).toContain("成功项释放"));
+    await waitFor(() => expect(mounted.container.textContent).toContain("successful items freed"));
     mounted.unmount();
   });
 });

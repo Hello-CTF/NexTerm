@@ -52,7 +52,7 @@ function withClient(node: React.ReactElement): MountedView {
 }
 
 function nav(): HTMLElement {
-  const el = mounted?.container.querySelector<HTMLElement>('nav[aria-label="设置分区"]');
+  const el = mounted?.container.querySelector<HTMLElement>('nav[aria-label="Settings sections"]');
   if (!el) throw new Error("settings section navigator not found");
   return el;
 }
@@ -71,12 +71,14 @@ function toc(): HTMLElement {
 
 function tocButtons(): HTMLButtonElement[] {
   return [...toc().querySelectorAll<HTMLButtonElement>("button")].filter(
-    (button) => !/设置目录$|^搜索设置$/.test(button.getAttribute("aria-label") ?? ""),
+    (button) => !/^(Collapse|Expand) settings (index|contents)$|^Search settings$/.test(button.getAttribute("aria-label") ?? ""),
   );
 }
 
 function tocToggle(): HTMLButtonElement {
-  const el = toc().querySelector<HTMLButtonElement>('button[aria-label$="设置目录"]');
+  const el = [...toc().querySelectorAll<HTMLButtonElement>("button")].find((button) =>
+    /^(Collapse|Expand) settings (index|contents)$/.test(button.getAttribute("aria-label") ?? ""),
+  );
   if (!el) throw new Error("toc collapse toggle not found");
   return el;
 }
@@ -119,7 +121,7 @@ describe("Settings section navigation", () => {
     await flush();
     expect(mounted.container.querySelector(".nx-toolbar")?.textContent).toContain("Settings");
     expect(
-      mounted.container.querySelector('.nx-toolbar span[title="全局面板：内容不随工作区切换"]'),
+      mounted.container.querySelector('.nx-toolbar span[title^="Global panel"]'),
     ).toBeNull();
   });
 
@@ -293,7 +295,7 @@ describe("Settings section navigation", () => {
     // A search result in the same group takes over the highlight from an earlier TOC jump.
     click(tocButtons().find((b) => b.textContent?.trim() === "Memory")!);
     await flush();
-    setInputValue(mounted.container.querySelector<HTMLInputElement>('input[aria-label="搜索设置"]')!, "Maximum steps per answer");
+    setInputValue(mounted.container.querySelector<HTMLInputElement>('input[aria-label="Search settings"]')!, "Maximum steps per answer");
     await flush();
     click([...mounted.container.querySelectorAll<HTMLElement>('[role="option"]')].find((o) => o.textContent?.startsWith("Maximum steps per answer"))!);
     await flush();
@@ -307,11 +309,11 @@ describe("AI interception rule copy", () => {
     mounted = withClient(createElement(SettingsView));
     await flush();
     const text = document.getElementById("settings-ai-rules")?.textContent ?? "";
-    expect(text).toContain("读写、自动执行和完全放行模式要求确认");
-    expect(text).toContain("只读和无人值守模式直接拒绝");
-    expect(text).toContain("不可逆操作（格式化磁盘、清空系统目录、删除数据库）将被直接拒绝");
-    expect(text).not.toContain("规则命中 → 读写/完全静默先确认");
-    expect(text).not.toContain("命中即拦截");
+    expect(text).toContain("read-write, auto-run and full-access modes ask for confirmation");
+    expect(text).toContain("read-only and unattended modes refuse it");
+    expect(text).toContain("Irreversible operations (formatting disks, wiping system directories, dropping databases) are rejected outright");
+    expect(text).not.toContain("rule match -> read-write/fully silent confirm first");
+    expect(text).not.toContain("blocked on match");
   });
 });
 
@@ -324,13 +326,13 @@ describe("AI interception rule drafts", () => {
     expect(useUi.getState().aiRulePrefill).toBeNull();
     const section = document.getElementById("settings-ai-rules")!;
     await waitForRendered(() => expect(section.scrollIntoView).toHaveBeenCalled());
-    const draft = section.querySelector<HTMLInputElement>('input[placeholder*="Enter 保存"]')!;
+    const draft = section.querySelector<HTMLInputElement>('input[placeholder*="Enter to save"]')!;
     expect(draft.value).toBe("kubectl delete");
 
     act(() => draft.blur());
     await flush();
     expect(mocks.setPermission).not.toHaveBeenCalled();
-    expect(section.querySelector('input[placeholder*="Enter 保存"]')).not.toBeNull();
+    expect(section.querySelector('input[placeholder*="Enter to save"]')).not.toBeNull();
 
     setInputValue(draft, "kubectl delete pod");
     act(() => {
@@ -352,12 +354,12 @@ describe("Unified login entry (Web logged out)", () => {
     );
     expect(loginButtons.length).toBe(1);
     const text = mounted!.container.textContent ?? "";
-    expect(text).toContain("未登录。登录后数据自动在本机与服务端同步");
-    expect(text).not.toContain("登录以启用同步");
-    expect(text).not.toContain("去登录");
+    expect(text).toContain("Not signed in. After sign-in, data syncs automatically between this machine and the server");
+    expect(text).not.toContain("Sign in to enable sync");
+    expect(text).not.toContain("Go to sign in");
     // The share card keeps its description but has no buttons
     const share = document.getElementById("settings-share")!;
-    expect(share.textContent).toContain("登录后可将已接入的受管设备分享给其他注册用户");
+    expect(share.textContent).toContain("After signing in, you can share enrolled managed devices with other registered users");
     expect(share.querySelectorAll("button").length).toBe(0);
     // The single login button opens the account gate
     click(loginButtons[0]);

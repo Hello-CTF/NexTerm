@@ -173,14 +173,14 @@ describe("snippet target captured when the run starts", () => {
   async function startRun() {
     mounted = mountWithClient(createElement(SnippetsPanel, { onClose: vi.fn() }));
     await flushUntil(() => mounted?.container.textContent?.includes("who") ?? false);
-    click(mounted.container.querySelector<HTMLButtonElement>('button[aria-label="执行片段「who」"]')!);
-    await flushUntil(() => document.body.textContent?.includes("填写片段变量") ?? false);
+    click(mounted.container.querySelector<HTMLButtonElement>(`button[aria-label='Run snippet "who"']`)!);
+    await flushUntil(() => document.body.textContent?.includes("Fill in snippet variables") ?? false);
   }
 
   function submit() {
     const dialog = [...document.body.querySelectorAll<HTMLElement>('[role="dialog"]')].find((d) =>
-      d.textContent?.includes("填写片段变量"))!;
-    setInputValue(dialog.querySelector<HTMLInputElement>('input[aria-label="变量 x"]')!, "1");
+      d.textContent?.includes("Fill in snippet variables"))!;
+    setInputValue(dialog.querySelector<HTMLInputElement>('input[aria-label="Variable x"]')!, "1");
     clickButton(dialog, "Continue");
   }
 

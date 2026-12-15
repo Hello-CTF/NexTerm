@@ -87,7 +87,7 @@ describe("SSH import dialog on a multi-user server", () => {
     for (const label of ["PuTTY", "MobaXterm", "Xshell", "SecureCRT"]) {
       expect(button(c, label).disabled).toBe(true);
     }
-    expect(c.textContent).toContain("仅支持桌面版");
+    expect(c.textContent).toContain("desktop-only");
   });
 
   it("keeps the sources usable without an account", async () => {

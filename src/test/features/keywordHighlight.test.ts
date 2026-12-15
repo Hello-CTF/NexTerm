@@ -62,9 +62,9 @@ describe("keyword highlight matching", () => {
   });
 
   it("checks word boundaries only at word characters, so CJK keywords match inside CJK text", () => {
-    const rules = compileKeywordHighlights(settings(rule("ERROR", { wholeWord: true }), rule("Failed", { wholeWord: true })));
+    const rules = compileKeywordHighlights(settings(rule("ERROR", { wholeWord: true }), rule("失败", { wholeWord: true })));
     const text = "ERRORS ERROR: 连接失败了";
-    expect(matchKeywordHighlights(text, rules).map((m) => text.slice(m.start, m.end))).toEqual(["ERROR", "Failed"]);
+    expect(matchKeywordHighlights(text, rules).map((m) => text.slice(m.start, m.end))).toEqual(["ERROR", "失败"]);
   });
 
   it("lets an earlier rule win where matches overlap", () => {

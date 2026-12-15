@@ -371,16 +371,16 @@ function fireSyncEvent(topic: string, payload: unknown = { applied: true }): voi
 }
 
 async function openPaletteEditor(): Promise<void> {
-  const palette = document.querySelector<HTMLButtonElement>('button[aria-label^="跳转面板"]');
+  const palette = document.querySelector<HTMLButtonElement>('button[aria-label^="Jump palette"]');
   expect(palette).not.toBeNull();
   click(palette!);
-  await flushUntil(() => document.querySelector('input[aria-label="搜索会话、主机或命令"]') !== null);
-  const search = document.querySelector<HTMLInputElement>('input[aria-label="搜索会话、主机或命令"]');
+  await flushUntil(() => document.querySelector('input[aria-label="Search sessions, hosts or commands"]') !== null);
+  const search = document.querySelector<HTMLInputElement>('input[aria-label="Search sessions, hosts or commands"]');
   expect(search).not.toBeNull();
-  setInputValue(search!, "编辑资产 web-01");
+  setInputValue(search!, "Edit asset web-01");
   await flush();
   const option = [...document.querySelectorAll<HTMLElement>('[role="option"]')].find((item) =>
-    item.textContent?.includes("编辑资产 web-01"),
+    item.textContent?.includes("Edit asset web-01"),
   );
   expect(option).not.toBeUndefined();
   click(option!);
@@ -400,7 +400,7 @@ async function saveAndExpectStale(): Promise<void> {
 }
 
 async function reconnectAndExpectStaleCleared(): Promise<void> {
-  const button = document.querySelector<HTMLButtonElement>('button[title="使用新的资产配置重新连接，保留当前终端"]');
+  const button = document.querySelector<HTMLButtonElement>('button[title="Reconnect with the new asset configuration and keep the current terminal"]');
   expect(button).not.toBeNull();
   mocks.stale = false;
   // The manual reconnect must observe the session engage before the connected frame counts as fresh.
@@ -448,7 +448,7 @@ describe("persistent asset session refresh", () => {
       await flush();
       clickButton(document.body, "Preview");
       await flushUntil(() => document.body.textContent?.includes("Import selected") ?? false);
-      chooseSelectOption(document.body, "主机 web-01 的冲突处理", "Overwrite items with the same name");
+      chooseSelectOption(document.body, "Conflict handling for host web-01", "Overwrite items with the same name");
       await flush();
 
       const before = mocks.sessionList.mock.calls.length;

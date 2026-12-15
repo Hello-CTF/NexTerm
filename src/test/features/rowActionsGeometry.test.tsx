@@ -211,7 +211,7 @@ describe("persistent row action bar DOM contract", () => {
     );
     if (!row) throw new Error("row not found: notes.txt");
     expect(row.className).toContain("nx-row-reserve-actions");
-    expect(actionLabels(row)).toEqual(["下载 notes.txt", "删除 notes.txt", "更多操作 notes.txt"]);
+    expect(actionLabels(row)).toEqual(["Download notes.txt", "Delete notes.txt", "More actions for notes.txt"]);
   });
 
   it("gives asset rows nx-row-reserve-actions and keeps action buttons in the DOM", async () => {
@@ -225,8 +225,8 @@ describe("persistent row action bar DOM contract", () => {
     if (!row) throw new Error("asset row not found: web-1");
     expect(row.className).toContain("nx-row-reserve-actions");
     expect(actionLabels(row)).toEqual([
-      "连接 web-1",
-      "更多操作 web-1",
+      "Connect web-1",
+      "More actions for web-1",
     ]);
   });
 
@@ -241,8 +241,8 @@ describe("persistent row action bar DOM contract", () => {
     if (!header) throw new Error("group header row not found: production");
     expect(header.className).toContain("nx-row-reserve-actions");
     expect(actionLabels(header)).toEqual([
-      "在分组「production」内新建资产",
-      "更多操作 production",
+      "New asset in group \"production\"",
+      "More actions for production",
     ]);
   });
 
@@ -256,11 +256,11 @@ describe("persistent row action bar DOM contract", () => {
     );
     if (!row) throw new Error("snippet row not found: check container status");
     expect([...row.querySelectorAll<HTMLButtonElement>("button")].map((b) => b.getAttribute("aria-label"))).toEqual([
-      "插入片段「check container status」",
-      "执行片段「check container status」",
-      "在多台主机执行片段「check container status」",
-      "编辑片段「check container status」",
-      "删除片段「check container status」",
+      "Insert snippet \"check container status\"",
+      "Run snippet \"check container status\"",
+      "Run snippet \"check container status\" on multiple hosts",
+      "Edit snippet \"check container status\"",
+      "Delete snippet \"check container status\"",
     ]);
   });
 });

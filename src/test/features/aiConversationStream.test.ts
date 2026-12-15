@@ -609,7 +609,7 @@ describe("conversation terminal reconciliation", () => {
     expect(done.accepted).toBe(true);
     const items = s.getState().items;
     expect(items.filter((i) => i.role === "tool" && i.name === "read_screen")).toHaveLength(1);
-    expect(texts(items, "assistant")).toEqual(["Observe", "接管结束：Installation complete"]);
+    expect(texts(items, "assistant")).toEqual(["Observe", "Takeover ended: Installation complete"]);
     expect(items.at(-1)).toMatchObject({ role: "outcome", outcome: "done" });
   });
 
@@ -622,7 +622,7 @@ describe("conversation terminal reconciliation", () => {
     expect(s.pushEvent(7, end).accepted).toBe(false);
     expect(s.pushEvent(7, { ...end, seq: 3 }).accepted).toBe(false);
     const items = s.getState().items;
-    expect(texts(items, "assistant")).toEqual(["Working", "接管结束：用户收回控制权"]);
+    expect(texts(items, "assistant")).toEqual(["Working", "Takeover ended: The user took back control"]);
     expect(items.filter((i) => i.role === "outcome")).toEqual([
       expect.objectContaining({ outcome: "done", text: "Takeover ended" }),
     ]);
@@ -663,10 +663,10 @@ describe("HITL interaction lifecycle", () => {
     s.resolveInteraction(1, question!.id, "wrong", "Answered: x");
     s.resolveInteraction(2, question!.id, "nb", "Answered: x");
     expect(s.getState()).toBe(before);
-    s.resolveInteraction(1, question!.id, "nb", "已回答：Yes");
+    s.resolveInteraction(1, question!.id, "nb", "Answered: Yes");
     expect(pendingInteraction(s.getState(), 1, "question")).toBeNull();
     expect(s.getState().items.find((i) => i.id === question!.id)).toMatchObject({
-      resolution: "已回答：Yes",
+      resolution: "Answered: Yes",
     });
   });
 
@@ -677,7 +677,7 @@ describe("HITL interaction lifecycle", () => {
     s.pushEvent(1, ev);
     s.pushEvent(1, { type: "done", answer: "Good" });
     expect(pendingInteraction(s.getState(), 1, "confirm")).toBeNull();
-    expect(s.getState().items.find((i) => i.role === "confirm")?.resolution).toContain("Ended");
+    expect(s.getState().items.find((i) => i.role === "confirm")?.resolution).toContain("This answer has finished");
     expect(s.pushEvent(1, ev).accepted).toBe(false);
     expect(pendingInteraction(s.getState(), 1, "confirm")).toBeNull();
 

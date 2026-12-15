@@ -97,7 +97,7 @@ func TestRunWithExplicitProfileRequiresFactory(t *testing.T) {
 	if done, failed := terminalCounts(events); done != 0 || failed != 1 {
 		t.Fatalf("terminal counts done=%d error=%d", done, failed)
 	}
-	if !strings.Contains(events[len(events)-1].Message, "未配置") {
+	if !strings.Contains(events[len(events)-1].Message, "not configured") {
 		t.Fatalf("error event = %+v", events[len(events)-1])
 	}
 }

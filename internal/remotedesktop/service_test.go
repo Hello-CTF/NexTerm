@@ -1232,7 +1232,7 @@ func TestVNCPinnedHostRefusesPlainSecurity(t *testing.T) {
 	mu.Lock()
 	credentialsRead = false
 	mu.Unlock()
-	if reason := connect(); !strings.Contains(reason, "不再提供 TLS") {
+	if reason := connect(); !strings.Contains(reason, "no longer provides TLS") {
 		t.Fatalf("pinned host reason = %q", reason)
 	}
 	// The handler returns once the service drops the upstream connection, so
@@ -1421,7 +1421,7 @@ func TestServeRDPLegacyTLSIsOptIn(t *testing.T) {
 	if err == nil || pdu.Error == nil || !pdu.Error.HasTLS || pdu.Error.TLSAlert != tlsAlertProtocolVersion {
 		t.Fatalf("default connection to a TLS 1.0 host: pdu=%+v err=%v", pdu.Error, err)
 	}
-	if !strings.Contains(errorSummary(err), "允许旧版 TLS") {
+	if !strings.Contains(errorSummary(err), "Allow legacy TLS") {
 		t.Fatalf("refusal does not point at the option: %v", err)
 	}
 

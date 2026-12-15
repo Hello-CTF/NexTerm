@@ -243,7 +243,7 @@ func TestApplyObjectsHostStateRuleGivesUp(t *testing.T) {
 	}
 	result := mustApplyObjects(t, instance, hostRule(asset.ID))
 	requireApplyResult(t, result.Objects[0], ApplyResultSkipped)
-	if !strings.Contains(result.Objects[0].Warning, "已在本机删除") {
+	if !strings.Contains(result.Objects[0].Warning, "has been deleted locally") {
 		t.Fatalf("warning=%q, want the deleted host named as final", result.Objects[0].Warning)
 	}
 
@@ -257,7 +257,7 @@ func TestApplyObjectsHostStateRuleGivesUp(t *testing.T) {
 	}
 	report := &SyncReport{}
 	instance.service.engine.applyStateRuleObject(ctx, missing.Payload, report)
-	if report.hasUnresolvedRef(missing.ID) || len(report.Warnings) != 1 || !strings.Contains(report.Warnings[0], "已跳过") {
+	if report.hasUnresolvedRef(missing.ID) || len(report.Warnings) != 1 || !strings.Contains(report.Warnings[0], "so the rule was skipped") {
 		t.Fatalf("after %d rounds: pending=%v warnings=%v, want it recorded with a warning", maxPendingRounds, report.hasUnresolvedRef(missing.ID), report.Warnings)
 	}
 }

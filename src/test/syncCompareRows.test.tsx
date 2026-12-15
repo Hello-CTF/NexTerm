@@ -29,8 +29,8 @@ describe("compareSummary summary statistics", () => {
   it("covers loading, empty, different, and fully synchronized states", () => {
     expect(compareSummary(null)).toBe("Reading…");
     expect(compareSummary([])).toBe("Neither this device nor the server has anything to sync");
-    expect(compareSummary(ROWS)).toBe("资产 1 · 分组 1 · 凭据 1 · 无法识别的数据 1 — 差异 3 条");
-    expect(compareSummary([{ id: "x", kind: "asset", name: "a", state: "same" }])).toBe("资产 1 — 全部一致");
+    expect(compareSummary(ROWS)).toBe("Assets 1 · Group 1 · Credentials 1 · Unrecognized data 1 — 3 differences");
+    expect(compareSummary([{ id: "x", kind: "asset", name: "a", state: "same" }])).toBe("Assets 1 — All identical");
   });
 
   it("groups matching rows by category and hides internal tombstones when they match", () => {
@@ -41,13 +41,13 @@ describe("compareSummary summary statistics", () => {
       { id: "t1", kind: "tombstone", name: "01M4ZHMP33G12RV4KW43GPZZA1", state: "same" },
     ];
     const summary = compareSummary(rows);
-    expect(summary).toBe("资产 2 · 已知主机 1 — 全部一致");
+    expect(summary).toBe("Assets 2 · Known hosts 1 — All identical");
     expect(summary).not.toContain("Deletion markers");
   });
 
   it("describes a differing tombstone plainly", () => {
     const summary = compareSummary([{ id: "t1", kind: "tombstone", name: "t1", state: "remote-deleted" }]);
-    expect(summary).toBe("已删除的项目 1 — 差异 1 条");
+    expect(summary).toBe("Deleted items 1 — 1 differences");
   });
 });
 
@@ -68,7 +68,7 @@ describe("compareRowTitle", () => {
 describe("CompareDetails row rendering", () => {
   it("shows only the summary when collapsed and lists only differing rows after expanding", async () => {
     mounted = mount(createElement(CompareDetails, { rows: ROWS }));
-    expect(text()).toContain("差异 3 条");
+    expect(text()).toContain("3 differences");
     expect(text()).not.toContain("web-01");
 
     clickButton(mounted.container, "Comparison details");
@@ -92,8 +92,8 @@ describe("CompareDetails row rendering", () => {
     mounted = mount(createElement(CompareDetails, { rows }));
     clickButton(mounted.container, "Comparison details");
     await flush();
-    expect(text()).toContain("资产 1 — 全部一致");
-    expect(text()).toContain("全部一致，无需处理");
+    expect(text()).toContain("Assets 1 — All identical");
+    expect(text()).toContain("This device and the server are fully in sync. Nothing to do.");
     expect(text()).not.toContain("web-01");
     expect(text()).not.toContain("01M4ZHMP33G12RV4KW43GPZZA1");
     expect(mounted.container.querySelectorAll("div.border-b").length).toBe(0);
@@ -120,7 +120,7 @@ describe("CompareDetails row rendering", () => {
     );
     if (!undecryptable) throw new Error("undecryptable row not found");
     expect(undecryptable.textContent).not.toContain("Assets");
-    expect(undecryptable.title).toContain("密钥不匹配");
+    expect(undecryptable.title).toContain("Does not match the current data key");
   });
 
   it("shows a loading placeholder for null rows and hides it on error", async () => {

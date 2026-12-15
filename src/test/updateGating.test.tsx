@@ -69,13 +69,13 @@ describe("software updates - WEB gating", () => {
     mocks.check.mockResolvedValue(DEMO_STATUS);
     mounted = mount(createElement(UpdateCard));
     clickButton(mounted.container, "Check now");
-    await flushUntil(() => (mounted?.container.textContent ?? "").includes("发现新版本 v0.2.0-demo"));
+    await flushUntil(() => (mounted?.container.textContent ?? "").includes("New version v0.2.0-demo available"));
 
     const text = mounted.container.textContent ?? "";
-    expect(text).toContain("服务端模式不支持应用内安装");
+    expect(text).toContain("Server mode does not support in-app installation");
     expect(
       [...mounted.container.querySelectorAll("button")].some(
-        (b) => b.textContent?.trim() === "下载并安装",
+        (b) => b.textContent?.trim() === "Download update",
       ),
     ).toBe(false);
     expect(mocks.install).not.toHaveBeenCalled();
@@ -84,7 +84,7 @@ describe("software updates - WEB gating", () => {
   it("does not show the update banner on WEB", async () => {
     useUpdateStore.setState({ status: DEMO_STATUS });
     mounted = mount(createElement(UpdateBanner, { onOpenSettings: vi.fn() }));
-    expect(mounted.container.querySelector('[aria-label="软件更新"]')).toBeNull();
+    expect(mounted.container.querySelector('[aria-label="Software update"]')).toBeNull();
   });
 
   it("does not prompt for updates on WEB", async () => {

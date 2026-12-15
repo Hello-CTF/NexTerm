@@ -94,10 +94,10 @@ describe("CredentialDetail reveal countdown", () => {
     });
     await flushUntil(() => text().includes("s3cret"));
     expect(mocks.revealCredential).toHaveBeenCalledTimes(1);
-    expect(text()).toContain("15 秒后自动隐藏");
+    expect(text()).toContain("Hides automatically in 15 s");
 
     await advance(5000);
-    expect(text()).toContain("10 秒后自动隐藏");
+    expect(text()).toContain("Hides automatically in 10 s");
 
     await advance(10000);
     expect(text()).not.toContain("s3cret");
@@ -117,7 +117,7 @@ describe("CredentialDetail reveal countdown", () => {
     await flushUntil(() => text().includes("s3cret"));
     await advance(3000);
     expect(text()).toContain("s3cret");
-    expect(text()).toContain("12 秒后自动隐藏");
+    expect(text()).toContain("Hides automatically in 12 s");
   });
 
   it("unmounting clears the countdown, also when the reveal resolves afterwards", async () => {

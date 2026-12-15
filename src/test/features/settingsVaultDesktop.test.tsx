@@ -111,7 +111,7 @@ describe("Desktop credential protection disable paths", () => {
     protectionToggle()!.click();
     await flushUntil(() => mocks.initDpapi.mock.calls.length > 0);
 
-    expect(ask).toHaveBeenCalledWith(expect.stringContaining("系统级密钥保护"));
+    expect(ask).toHaveBeenCalledWith(expect.stringContaining("protected by a system-level key"));
     expect(promptText).toHaveBeenCalledWith("Enter the current protection password:", "", { secret: true });
     expect(mocks.initDpapi).toHaveBeenCalledWith("current-password");
     expect(mocks.changePassword).not.toHaveBeenCalled();
@@ -144,7 +144,7 @@ describe("Desktop credential protection disable paths", () => {
     protectionToggle()!.click();
     await flushUntil(() => mocks.changePassword.mock.calls.length > 0);
 
-    expect(ask).toHaveBeenCalledWith(expect.stringContaining("任何获得数据目录的人均可解密"));
+    expect(ask).toHaveBeenCalledWith(expect.stringContaining("anyone who obtains the data directory can decrypt them"));
     expect(mocks.changePassword).toHaveBeenCalledWith("current-password", "");
     expect(mocks.initDpapi).not.toHaveBeenCalled();
     await flushUntil(() => mocks.toast.mock.calls.length > 0);
@@ -157,7 +157,7 @@ describe("Desktop credential protection disable paths", () => {
 
     click(buttonWithText(vaultCard()!, "Change password")!);
     await flushUntil(() => passwordField(vaultCard()!, "Current password") !== null);
-    expect(vaultCard()?.textContent).toContain("将关闭密码保护");
+    expect(vaultCard()?.textContent).toContain("If both new password fields are left empty, this will");
     await submitPasswordForm(vaultCard()!, { current: "current-password" }, "Turn off password protection");
     await flushUntil(() => mocks.initDpapi.mock.calls.length > 0);
 
@@ -185,12 +185,12 @@ describe("Desktop credential protection disable paths", () => {
     mounted = withClient(createElement(SettingsView));
     await flushUntil(() =>
       (vaultCard()?.textContent ?? "").includes("On") &&
-      (mounted!.container.textContent ?? "").includes("密钥加密保存在本实例"),
+      (mounted!.container.textContent ?? "").includes("Keys are stored encrypted on this instance"),
     );
     const text = mounted.container.textContent ?? "";
-    expect(text).toContain("启用档案同步并解锁凭据库后");
-    expect(text).toContain("才会加密同步");
-    expect(text).not.toContain("不会上传");
+    expect(text).toContain("only when profile sync is on and the credential vault is unlocked");
+    expect(text).toContain("synced (encrypted)");
+    expect(text).not.toContain("not uploaded");
   });
 });
 
@@ -240,7 +240,7 @@ describe("Desktop passwordless vault", () => {
     offButton.click();
     await flushUntil(() => mocks.initDpapi.mock.calls.length > 0);
 
-    expect(ask).toHaveBeenCalledWith(expect.stringContaining("系统级密钥保护"));
+    expect(ask).toHaveBeenCalledWith(expect.stringContaining("protected by a system-level key"));
     expect(mocks.initDpapi).toHaveBeenCalledWith("");
     expect(mocks.changePassword).not.toHaveBeenCalled();
     expect(promptText).not.toHaveBeenCalled();

@@ -213,7 +213,7 @@ afterEach(() => {
 
 const SIDEBAR: KeyboardEventInit = { code: "KeyB", ctrlKey: true, shiftKey: true, altKey: true };
 const sidebar = () => mounted?.container.querySelector('[data-testid="session-sidebar"]') ?? null;
-const toggleButton = () => mounted?.container.querySelector<HTMLButtonElement>("button[aria-pressed][title*='侧栏']") ?? null;
+const toggleButton = () => mounted?.container.querySelector<HTMLButtonElement>("button[aria-pressed][title*='Session sidebar']") ?? null;
 
 describe("session sidebar in the terminal pane", () => {
   it("is closed by default", async () => {
@@ -422,7 +422,7 @@ describe("session sidebar placement", () => {
 
   it("moves the sidebar to a non-host pane from the toolbar instead of closing it", async () => {
     await mountSplit();
-    const buttons = () => Array.from(mounted!.container.querySelectorAll<HTMLButtonElement>("button[aria-pressed][title*='侧栏']"));
+    const buttons = () => Array.from(mounted!.container.querySelectorAll<HTMLButtonElement>("button[aria-pressed][title*='Session sidebar']"));
     // Like PaneGroup, activate the pane on mousedown before the click lands.
     act(() => {
       buttons()[1].dispatchEvent(new MouseEvent("mousedown", { bubbles: true }));

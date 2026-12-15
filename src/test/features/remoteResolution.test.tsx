@@ -168,7 +168,7 @@ describe("RDP resolution in the pane", () => {
     resizeOutcome = "unavailable";
     pick("1366 x 768");
     await flush();
-    expect(notice()?.textContent).toContain("不支持在线调整分辨率");
+    expect(notice()?.textContent).toContain("does not support changing the resolution live");
     // The reconnected session comes up at the requested size.
     size = { width: 1366, height: 768 };
     act(() => [...notice()!.querySelectorAll("button")].find((b) => b.textContent === "Reconnect")!.click());
@@ -218,7 +218,7 @@ describe("RDP resolution in the pane", () => {
     await flush();
     await flush();
     expect(mocks.prompt).toHaveBeenCalledTimes(2);
-    expect(String(mocks.prompt.mock.calls[1][0])).toContain("分辨率不能小于");
+    expect(String(mocks.prompt.mock.calls[1][0])).toContain("The resolution cannot be smaller than");
     expect(clients[0].resize).toHaveBeenCalledWith(1500, 800);
   });
 
@@ -241,7 +241,7 @@ describe("failure overlay", () => {
     });
     const overlay = document.querySelector<HTMLElement>("[data-testid='remote-disconnect-overlay']")!;
     expect(overlay.textContent).toContain("Sign-in denied");
-    expect(overlay.textContent).toContain("这类失败不会自动重试");
+    expect(overlay.textContent).toContain("This kind of failure is not retried automatically");
     const detail = overlay.querySelector("details")!;
     expect(detail.querySelector("summary")?.textContent).toBe("Details");
     expect(detail.querySelector("pre")?.textContent).toContain("0xc00700ea");

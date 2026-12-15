@@ -185,7 +185,7 @@ describe("SyncBundleCard encrypted import", () => {
     await mountCard();
     openImport();
     clickButton(mounted!.container, "Choose asset bundle file…");
-    await flushUntil(() => text().includes("确认导入 0 条资产"));
+    await flushUntil(() => text().includes("Confirm import of 0 assets"));
 
     expect(mocks.promptText).toHaveBeenCalledOnce();
     expect(mocks.openWailsFile).toHaveBeenCalledOnce();
@@ -203,7 +203,7 @@ describe("SyncBundleCard encrypted import", () => {
     await mountCard();
     openImport();
     clickButton(mounted!.container, "Choose asset bundle file…");
-    await flushUntil(() => text().includes("口令错误或数据已被篡改"));
+    await flushUntil(() => text().includes("the passphrase is wrong or the data has been tampered with"));
     expect(mocks.importBundle).not.toHaveBeenCalled();
   });
 
@@ -215,7 +215,7 @@ describe("SyncBundleCard encrypted import", () => {
     openImport();
     clickButton(mounted!.container, "Choose asset bundle file…");
     await flush();
-    expect(text()).not.toContain("口令错误");
+    expect(text()).not.toContain("the passphrase is wrong");
     expect(mocks.readBundleFile).toHaveBeenCalledTimes(1);
     expect(mocks.importBundle).not.toHaveBeenCalled();
   });
@@ -223,8 +223,8 @@ describe("SyncBundleCard encrypted import", () => {
   it("mentions only .nxbm in the desktop import hint", async () => {
     await mountCard();
     openImport();
-    await flushUntil(() => text().includes("选择资产包文件"));
-    expect(text()).toContain("仅支持 .nxbm 资产包");
+    await flushUntil(() => text().includes("Choose asset bundle file"));
+    expect(text()).toContain("Only .nxbm asset bundles are supported");
     expect(text()).not.toContain(".json");
   });
 });

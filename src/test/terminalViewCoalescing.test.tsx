@@ -43,7 +43,7 @@ describe("XtermView render coalescing (T-09 component portion)", () => {
     expect(ctx.commits).toBe(before);
     act(() => runFrames());
     expect(ctx.commits).toBe(before + 1);
-    expect(buttonText()).toContain("50 行");
+    expect(buttonText()).toContain("50 lines");
     // The coalesced value lands in the root view store, and the burst re-renders
     // only the badge's precise selector — never the XtermView element above it.
     expect(getTerminalLinesBelow("tab-1")).toBe(50);
@@ -173,7 +173,7 @@ describe("XtermView render coalescing (T-09 component portion)", () => {
     expect(ctx.commits).toBe(before);
     act(() => runFrames());
     expect(ctx.commits).toBe(before + 1);
-    expect(buttonText()).toContain("42 行");
+    expect(buttonText()).toContain("42 lines");
     expect(getTerminalLinesBelow("tab-1")).toBe(42);
   });
 
@@ -303,7 +303,7 @@ describe("XtermView render coalescing (T-09 component portion)", () => {
     expect(getTerminalLinesBelow("tab-b")).toBe(0);
     expect(commitsA).toBe(commitsABefore + 1);
     expect(commitsB).toBe(commitsBBefore);
-    expect(buttonOccurrences("90 行")).toBe(1);
+    expect(buttonOccurrences("90 lines")).toBe(1);
 
     // A's attach response lands and the pane switches tabId to the real kernel id:
     // the current value must carry over with no reset and no new signal.
@@ -317,7 +317,7 @@ describe("XtermView render coalescing (T-09 component portion)", () => {
       await flushMacrotask();
     });
     expect(getTerminalLinesBelow("tab-a")).toBe(90);
-    expect(buttonOccurrences("90 行")).toBe(1);
+    expect(buttonOccurrences("90 lines")).toBe(1);
 
     // B attaches afterwards and still shows nothing: A's pre-response state never
     // leaked into B's key at any point of the lifecycle.
@@ -331,7 +331,7 @@ describe("XtermView render coalescing (T-09 component portion)", () => {
     });
     expect(onAttachB).toHaveBeenCalledWith("kernel-2");
     expect(getTerminalLinesBelow("tab-b")).toBe(0);
-    expect(buttonOccurrences("90 行")).toBe(1);
+    expect(buttonOccurrences("90 lines")).toBe(1);
   });
 
   it("realistic burst: 600 scroll events, cycling OSC titles, and streaming output coalesce to one commit per frame", async () => {
@@ -363,7 +363,7 @@ describe("XtermView render coalescing (T-09 component portion)", () => {
     // Every frame carried a real value change, so each produced exactly one
     // badge commit — never one per scroll event, title, or write completion.
     expect(ctx.commits).toBe(before + 60);
-    expect(buttonText()).toContain("55909 行");
+    expect(buttonText()).toContain("55909 lines");
     expect(getTerminalLinesBelow("tab-1")).toBe(55_909);
     expect(xtermViewRenders.get("tab-1")).toBe(rendersBefore);
     // Only the 6 distinct cwd titles were delivered; the repeated ones were

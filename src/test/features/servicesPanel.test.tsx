@@ -137,8 +137,8 @@ describe("ServicesPanel", () => {
   it("loads and filters units while keeping sudo failures visible", async () => {
     await mountAndLoad();
     expect(mocks.list).toHaveBeenCalledWith(expect.objectContaining({ sessionIds: ["s1", "s2"], sudo: true }));
-    expect(panel().container.textContent).toContain("sudo 不可用或需要密码");
-    const filter = panel().container.querySelector<HTMLInputElement>('input[aria-label="过滤服务"]');
+    expect(panel().container.textContent).toContain("sudo is unavailable or requires a password");
+    const filter = panel().container.querySelector<HTMLInputElement>('input[aria-label="Filter services"]');
     if (!filter) throw new Error("service filter not found");
     setInputValue(filter, "HTTP");
     expect(panel().container.querySelector('tr[data-unit="nginx.service"]')).not.toBeNull();
@@ -215,23 +215,23 @@ describe("ServicesPanel", () => {
     click(target("s1"));
     click(target("s2"));
     clickButton(panel().container, "Apply to selected targets");
-    await flushUntil(() => document.body.querySelector('[role="dialog"][aria-label="确认生产环境执行"]') !== null);
+    await flushUntil(() => document.body.querySelector('[role="dialog"][aria-label="Confirm production environment Run"]') !== null);
     expect(mocks.action).toHaveBeenCalledTimes(1);
     expect(mocks.action.mock.calls[0][0]).toMatchObject({ batchId: "batch-1", sessionIds: ["s1", "s2"], action: "restart" });
-    const dialog = document.body.querySelector<HTMLElement>('[role="dialog"][aria-label="确认生产环境执行"]');
+    const dialog = document.body.querySelector<HTMLElement>('[role="dialog"][aria-label="Confirm production environment Run"]');
     if (!dialog) throw new Error("production dialog not found");
     expect(dialog.textContent).toContain("systemctl restart -- nginx.service");
-    const environmentInput = dialog.querySelector<HTMLInputElement>('input[aria-label="输入环境名 web-one"]');
+    const environmentInput = dialog.querySelector<HTMLInputElement>('input[aria-label="Enter the environment name web-one"]');
     if (!environmentInput) throw new Error("typed environment input not found");
     setInputValue(environmentInput, "production");
-    clickButton(dialog, "确认执行（1）");
+    clickButton(dialog, "Confirm Run (1)");
     await flushUntil(() => mocks.action.mock.calls.length === 2);
     expect(mocks.action.mock.calls[1][0]).toMatchObject({
       batchId: "batch-1", productionConfirmation: { confirmed: true, targetSetHash, commandHash, environmentNames: ["production"] },
     });
     await flushUntil(() =>
       panel().container.textContent?.includes("Per-target service action results") === true &&
-      panel().container.querySelector<HTMLInputElement>('input[aria-label="批量服务 unit"]')?.disabled === false,
+      panel().container.querySelector<HTMLInputElement>('input[aria-label="Bulk service units"]')?.disabled === false,
     );
   });
 
@@ -250,13 +250,13 @@ describe("ServicesPanel", () => {
     click(target("s1"));
     click(target("s2"));
     clickButton(panel().container, "Apply to selected targets");
-    await flushUntil(() => document.body.querySelector('[role="dialog"][aria-label="确认生产环境执行"]') !== null);
+    await flushUntil(() => document.body.querySelector('[role="dialog"][aria-label="Confirm production environment Run"]') !== null);
 
-    const dialog = document.body.querySelector<HTMLElement>('[role="dialog"][aria-label="确认生产环境执行"]')!;
-    const environmentInput = dialog.querySelector<HTMLInputElement>('input[aria-label="输入环境名 web-one"]');
+    const dialog = document.body.querySelector<HTMLElement>('[role="dialog"][aria-label="Confirm production environment Run"]')!;
+    const environmentInput = dialog.querySelector<HTMLInputElement>('input[aria-label="Enter the environment name web-one"]');
     if (!environmentInput) throw new Error("typed environment input not found");
     const confirm = [...dialog.querySelectorAll<HTMLButtonElement>("button")].find(
-      (candidate) => candidate.textContent?.trim() === "确认执行（1）",
+      (candidate) => candidate.textContent?.trim() === "Confirm Run (1)",
     );
     if (!confirm) throw new Error("confirm button not found");
     expect(confirm.disabled).toBe(true);
@@ -311,7 +311,7 @@ describe("ServicesPanel", () => {
     clickButton(panel().container, "Load services");
     await flushUntil(() => panel().container.querySelector('tr[data-unit="Spooler"]') !== null);
     const text = panel().container.textContent ?? "";
-    expect(text).toContain("1 个 Windows 服务");
+    expect(text).toContain("1 Windows services");
     expect(text).toContain("Running");
     expect(text).toContain("Automatic (delayed)");
     expect(text).not.toContain("Not supported: the host has no systemd");

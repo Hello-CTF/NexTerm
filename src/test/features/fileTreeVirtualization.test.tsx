@@ -230,7 +230,7 @@ describe("FileTree virtualization", () => {
     await waitForRendered(() => expect(items().length).toBeGreaterThan(0));
 
     expect(items().length).toBeLessThan(60);
-    expect(mounted.container.textContent).toContain("5001 项");
+    expect(mounted.container.textContent).toContain("5001 items");
     const first = itemByPath("~/sub")!;
     expect(first.getAttribute("aria-level")).toBe("1");
     expect(first.getAttribute("aria-setsize")).toBe(String(HOME.length));

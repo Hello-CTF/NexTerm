@@ -145,7 +145,7 @@ describe("Database tab closing", () => {
     await expect(useUi.getState().closeTab(tab.id)).resolves.toBe(false);
 
     expect(tabExists(tab.id)).toBe(true);
-    expect(toastText()).toContain("数据库断开失败：应用内部出现错误，请稍后重试");
+    expect(toastText()).toContain("Failed to disconnect database: An internal app error occurred. Try again later");
 
     await expect(useUi.getState().closeTab(tab.id)).resolves.toBe(true);
 
@@ -197,7 +197,7 @@ describe("Workspace closing", () => {
     await useUi.getState().closeWorkspace("ws");
 
     expect(workspaceExists("ws")).toBe(true);
-    expect(toastText()).toContain("1/2 个数据库断开失败：Connection reset");
+    expect(toastText()).toContain("1/2 databases failed to disconnect: Connection reset");
 
     await useUi.getState().closeWorkspace("ws");
 
@@ -283,7 +283,7 @@ describe("Workspace closing", () => {
 
     expect(mocks.disconnect).not.toHaveBeenCalled();
     expect(mocks.ask).toHaveBeenCalledTimes(1);
-    expect(mocks.ask.mock.calls[0][0]).toContain("SQL 草稿");
+    expect(mocks.ask.mock.calls[0][0]).toContain("unsaved SQL draft");
     expect(workspaceExists("ws")).toBe(true);
     expect(useUi.getState().getWorkspaceRuntime("ws")?.sqlDraft).toEqual(sqlDraft());
     expect(useUi.getState().aiBoards["ws"]).toBeDefined();
@@ -349,8 +349,8 @@ describe("Workspace closing", () => {
     await closing;
 
     expect(workspaceExists("ws")).toBe(true);
-    expect(toastText()).toContain("Add");
-    expect(toastText()).toContain("Unsaved");
+    expect(toastText()).toContain("were added while closing");
+    expect(toastText()).toContain("unsaved content");
   });
 
   it("keeps a SQL draft that arrives during close", async () => {
@@ -371,8 +371,8 @@ describe("Workspace closing", () => {
 
     expect(workspaceExists("ws")).toBe(true);
     expect(useUi.getState().getWorkspaceRuntime("ws")?.sqlDraft).toEqual(sqlDraft());
-    expect(toastText()).toContain("Add");
-    expect(toastText()).toContain("Unsaved");
+    expect(toastText()).toContain("were added while closing");
+    expect(toastText()).toContain("unsaved content");
   });
 
   it("removes successful DB tabs while keeping failures and runtime state", async () => {
@@ -462,7 +462,7 @@ describe("Workspace closing", () => {
     expect(tabExists(original.id)).toBe(false);
     expect(tabExists(added.id)).toBe(true);
     expect(useUi.getState().getWorkspaceRuntime("ws")?.sqlDraft).toEqual(sqlDraft());
-    expect(toastText()).toContain("Add");
+    expect(toastText()).toContain("were added while closing");
   });
 
   it("keeps a SQL draft edited again during close", async () => {
@@ -564,7 +564,7 @@ describe("Workspace AI close guards", () => {
     expect(workspaceExists("ws")).toBe(true);
     expect(useUi.getState().getWorkspaceRuntime("ws")?.sqlDraft).toEqual(sqlDraft());
     expect(useUi.getState().aiBoards["ws"]).toBeDefined();
-    expect(toastText()).toContain("未能确认是否已停止");
+    expect(toastText()).toContain("Could not confirm whether it has stopped");
   });
 
   it("keeps the workspace when cancellation is rejected", async () => {

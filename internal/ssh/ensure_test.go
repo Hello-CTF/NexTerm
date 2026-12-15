@@ -1747,8 +1747,8 @@ func TestEnsureDaemonKeepsAHelperOfALaterOrTheSameRelease(t *testing.T) {
 		running, source supervisor.RuntimeMetadata
 		reason          string
 	}{
-		{"later release", supervisor.RuntimeMetadata{Version: "v1.6.0", Commit: "c6"}, supervisor.RuntimeMetadata{Version: "1.5.0", Commit: "c5"}, "版本较新"},
-		{"same release", supervisor.RuntimeMetadata{Version: "v1.5.0", Commit: "c5"}, supervisor.RuntimeMetadata{Version: "1.5.0", Commit: "c5"}, "同为"},
+		{"later release", supervisor.RuntimeMetadata{Version: "v1.6.0", Commit: "c6"}, supervisor.RuntimeMetadata{Version: "1.5.0", Commit: "c5"}, "is newer"},
+		{"same release", supervisor.RuntimeMetadata{Version: "v1.5.0", Commit: "c5"}, supervisor.RuntimeMetadata{Version: "1.5.0", Commit: "c5"}, "is the same version"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

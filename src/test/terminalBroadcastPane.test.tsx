@@ -261,7 +261,7 @@ function broadcastChallengeError() {
 }
 
 function broadcastProductionDialog(): HTMLElement {
-  const dialog = document.body.querySelector<HTMLElement>('[role="dialog"][aria-label="确认生产环境广播"]');
+  const dialog = document.body.querySelector<HTMLElement>('[role="dialog"][aria-label="Confirm production environment Broadcast"]');
   if (!dialog) throw new Error("broadcast production dialog not found");
   return dialog;
 }
@@ -314,8 +314,8 @@ describe("terminal command broadcast", () => {
     enableBroadcast(["t1", "t4"]);
     mounted = mountPane();
     await flush();
-    expect(bodyText()).toContain("广播 2");
-    expect(bodyText()).toContain("输入将发送到 2 个目标");
+    expect(bodyText()).toContain("Broadcast 2");
+    expect(bodyText()).toContain("input from this source terminal is sent to 2 targets");
     expect(bodyText()).toContain("ws-4");
     expect(bodyText()).toContain("Waiting for input");
     sendInput("ls\n");
@@ -359,7 +359,7 @@ describe("terminal command broadcast", () => {
     useUi.getState().updateTab("t2", { dead: true });
     mounted = mountPane();
     await flush();
-    expect(bodyText()).toContain("1 个当前不可写");
+    expect(bodyText()).toContain("(1 not writable right now)");
     sendInput("ls\n");
     await flush();
     expect(writtenTabIds()).toEqual(["kernel-1"]);
@@ -372,7 +372,7 @@ describe("terminal command broadcast", () => {
     enableBroadcast(["t1", "t2"], "t2");
     mounted = mountPane("t1");
     await flush();
-    expect(bodyText()).not.toContain("输入将发送到");
+    expect(bodyText()).not.toContain("input from this source terminal is sent to");
     sendInput("ls\n");
     await flush();
     expect(writtenTabIds()).toEqual(["kernel-1"]);
@@ -392,7 +392,7 @@ describe("terminal command broadcast", () => {
     mounted = mountPane();
     await flush();
     const badge = [...document.querySelectorAll<HTMLElement>("button")].find(
-      (element) => element.textContent?.trim() === "广播 2",
+      (element) => element.textContent?.trim() === "Broadcast 2",
     );
     expect(badge).toBeDefined();
     act(() => {
@@ -400,7 +400,7 @@ describe("terminal command broadcast", () => {
     });
     await flush();
     expect(useUi.getState().broadcast).toBeNull();
-    expect(bodyText()).not.toContain("广播 2");
+    expect(bodyText()).not.toContain("Broadcast 2");
     sendInput("ls\n");
     await flush();
     expect(writtenTabIds()).toEqual(["kernel-1"]);
@@ -436,7 +436,7 @@ describe("terminal command broadcast", () => {
     mounted = mountPane();
     await flush();
     sendInput("deploy --safe\n");
-    await flushUntil(() => document.body.querySelector('[role="dialog"][aria-label="确认生产环境广播"]') !== null);
+    await flushUntil(() => document.body.querySelector('[role="dialog"][aria-label="Confirm production environment Broadcast"]') !== null);
 
     const dialog = broadcastProductionDialog();
     expect(dialog.textContent).toContain("one.production.internal");
@@ -446,10 +446,10 @@ describe("terminal command broadcast", () => {
     expect(harness.prepareBroadcast.mock.calls[0][2]).toBeUndefined();
     expect(new TextDecoder().decode(harness.prepareBroadcast.mock.calls[0][1])).toBe("deploy --safe\n");
 
-    const firstEnvironment = dialog.querySelector<HTMLInputElement>('input[aria-label="输入环境名 one.production.internal"]');
-    const secondEnvironment = dialog.querySelector<HTMLInputElement>('input[aria-label="输入环境名 two.production.internal"]');
+    const firstEnvironment = dialog.querySelector<HTMLInputElement>('input[aria-label="Enter the environment name one.production.internal"]');
+    const secondEnvironment = dialog.querySelector<HTMLInputElement>('input[aria-label="Enter the environment name two.production.internal"]');
     const confirm = [...dialog.querySelectorAll<HTMLButtonElement>("button")].find(
-      (button) => button.textContent?.trim() === "确认广播（2）",
+      (button) => button.textContent?.trim() === "Confirm Broadcast (2)",
     );
     if (!firstEnvironment || !secondEnvironment || !confirm) throw new Error("broadcast confirmation controls not found");
     expect(confirm.disabled).toBe(true);
@@ -459,7 +459,7 @@ describe("terminal command broadcast", () => {
     click(confirm);
     await flushUntil(
       () => harness.write.mock.calls.length === 2 &&
-        document.body.querySelector('[role="dialog"][aria-label="确认生产环境广播"]') === null,
+        document.body.querySelector('[role="dialog"][aria-label="Confirm production environment Broadcast"]') === null,
     );
 
     const productionConfirmation = {
@@ -481,14 +481,14 @@ describe("terminal command broadcast", () => {
     mounted = mountPane();
     await flush();
     sendInput("deploy --unsafe\n");
-    await flushUntil(() => document.body.querySelector('[role="dialog"][aria-label="确认生产环境广播"]') !== null);
+    await flushUntil(() => document.body.querySelector('[role="dialog"][aria-label="Confirm production environment Broadcast"]') !== null);
 
     const cancel = [...broadcastProductionDialog().querySelectorAll<HTMLButtonElement>("button")].find(
       (button) => button.textContent?.trim() === "Cancel",
     );
     if (!cancel) throw new Error("broadcast cancel button not found");
     click(cancel);
-    await flushUntil(() => document.body.querySelector('[role="dialog"][aria-label="确认生产环境广播"]') === null);
+    await flushUntil(() => document.body.querySelector('[role="dialog"][aria-label="Confirm production environment Broadcast"]') === null);
     expect(harness.write).not.toHaveBeenCalled();
     expect(toastTexts()).toContain("Production broadcast canceled; the pending input was not sent");
 
@@ -512,13 +512,13 @@ describe("terminal command broadcast", () => {
     mounted = mountPane();
     await flush();
     sendInput("deploy --safe\n");
-    await flushUntil(() => document.body.querySelector('[role="dialog"][aria-label="确认生产环境广播"]') !== null);
+    await flushUntil(() => document.body.querySelector('[role="dialog"][aria-label="Confirm production environment Broadcast"]') !== null);
 
     const dialog = broadcastProductionDialog();
-    const firstEnvironment = dialog.querySelector<HTMLInputElement>('input[aria-label="输入环境名 one.production.internal"]');
-    const secondEnvironment = dialog.querySelector<HTMLInputElement>('input[aria-label="输入环境名 two.production.internal"]');
+    const firstEnvironment = dialog.querySelector<HTMLInputElement>('input[aria-label="Enter the environment name one.production.internal"]');
+    const secondEnvironment = dialog.querySelector<HTMLInputElement>('input[aria-label="Enter the environment name two.production.internal"]');
     const confirm = [...dialog.querySelectorAll<HTMLButtonElement>("button")].find(
-      (button) => button.textContent?.trim() === "确认广播（2）",
+      (button) => button.textContent?.trim() === "Confirm Broadcast (2)",
     );
     if (!firstEnvironment || !secondEnvironment || !confirm) throw new Error("broadcast confirmation controls not found");
     setInputValue(firstEnvironment, "production");
@@ -534,7 +534,7 @@ describe("terminal command broadcast", () => {
     await flush();
 
     expect(harness.write).not.toHaveBeenCalled();
-    expect(document.body.querySelector('[role="dialog"][aria-label="确认生产环境广播"]')).toBeNull();
+    expect(document.body.querySelector('[role="dialog"][aria-label="Confirm production environment Broadcast"]')).toBeNull();
   });
 });
 
@@ -569,8 +569,8 @@ describe("broadcast enable flow", () => {
     clickMenuItem("Broadcast to all terminals");
     await flush();
     expect(harness.ask).toHaveBeenCalledTimes(1);
-    expect(harness.ask.mock.calls[0]?.[0]).toContain("3 个终端");
-    expect(harness.ask.mock.calls[0]?.[0]).toContain("本机终端（1 个）与远程终端（2 个）");
+    expect(harness.ask.mock.calls[0]?.[0]).toContain("to 3 terminals at once");
+    expect(harness.ask.mock.calls[0]?.[0]).toContain("both local terminals (1) and remote terminals (2)");
     expect(useUi.getState().broadcast).toBeNull();
   });
 
@@ -620,7 +620,7 @@ describe("broadcast enable flow", () => {
     await flush();
     expect(harness.ask).not.toHaveBeenCalled();
     expect(useUi.getState().broadcast).toBeNull();
-    expect(toastTexts().some((text) => text.includes("可广播终端不足 2 个"))).toBe(true);
+    expect(toastTexts().some((text) => text.includes("Fewer than 2 broadcastable terminals"))).toBe(true);
   });
 
   it("groups unselected terminals by host and workspace in the picker", async () => {
@@ -631,9 +631,9 @@ describe("broadcast enable flow", () => {
     clickMenuItem("Choose broadcast targets…");
     await flush();
     expect(bodyText()).toContain("Command broadcast targets");
-    expect(bodyText()).toContain("工作区：ws-4");
+    expect(bodyText()).toContain("Workspace: ws-4");
     expect(bodyText()).toContain("t4");
-    expect(bodyText()).toContain("已选 2 个");
+    expect(bodyText()).toContain("2 selected");
     const allButton = [...document.querySelectorAll<HTMLElement>("button")].find(
       (element) => element.textContent?.trim() === "All terminals",
     );
@@ -642,11 +642,11 @@ describe("broadcast enable flow", () => {
       allButton?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
     });
     await flush();
-    expect(bodyText()).toContain("已选 4 个");
+    expect(bodyText()).toContain("4 selected");
     const applyButton = [...document.querySelectorAll<HTMLElement>("button")].find((element) =>
-      element.textContent?.trim().startsWith("开启广播"),
+      element.textContent?.trim().startsWith("Turn on broadcast"),
     );
-    expect(applyButton?.textContent?.trim()).toBe("开启广播（4）");
+    expect(applyButton?.textContent?.trim()).toBe("Turn on broadcast (4)");
     act(() => {
       applyButton?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
     });

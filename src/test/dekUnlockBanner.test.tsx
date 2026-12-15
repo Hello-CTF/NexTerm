@@ -78,7 +78,7 @@ function mountBanner(): MountedView {
 }
 
 function banner(): HTMLElement | null {
-  return mounted?.container.querySelector<HTMLElement>("[role='region'][aria-label='数据密钥未解锁']") ?? null;
+  return mounted?.container.querySelector<HTMLElement>("[role='region'][aria-label='Data key is locked']") ?? null;
 }
 
 function passwordInput(): HTMLInputElement | null {

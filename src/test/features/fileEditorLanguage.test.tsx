@@ -73,7 +73,7 @@ function editor(): EditorView {
 }
 
 function languageSelect(): HTMLButtonElement {
-  const select = mounted?.container.querySelector<HTMLButtonElement>('button[aria-label="语法高亮"]');
+  const select = mounted?.container.querySelector<HTMLButtonElement>('button[aria-label="Syntax highlighting"]');
   if (!select) throw new Error("Language selector not found");
   return select;
 }
@@ -121,7 +121,7 @@ afterEach(() => {
 describe("FileEditor language selection and highlighting", () => {
   it("auto-detects case-insensitively and renders real CodeMirror highlighting", async () => {
     await mountEditor("/tmp/EXAMPLE.JS");
-    expect(languageSelect().textContent).toContain("自动（JavaScript）");
+    expect(languageSelect().textContent).toContain("Auto (JavaScript)");
     await expectHighlight("const");
     expect(mocks.read).toHaveBeenCalledOnce();
   });
@@ -142,8 +142,8 @@ describe("FileEditor language selection and highlighting", () => {
     const edited = view.state.doc.toString();
     const cursor = view.state.selection.main.anchor;
     view.scrollDOM.scrollTop = 20;
-    const encoding = mounted!.container.querySelector<HTMLButtonElement>('button[aria-label="解码方式"]');
-    const eol = mounted!.container.querySelector<HTMLButtonElement>('button[title^="当前换行符"]');
+    const encoding = mounted!.container.querySelector<HTMLButtonElement>('button[aria-label="Decoding"]');
+    const eol = mounted!.container.querySelector<HTMLButtonElement>('button[title^="Current line ending"]');
     if (!encoding || !eol) throw new Error("Encoding or EOL control not found");
     const encodingLabel = encoding.textContent;
     // Auto detection shows the detected encoding on the trigger.
@@ -179,7 +179,7 @@ describe("FileEditor language selection and highlighting", () => {
     expect(view.state.doc.toString()).toBe(edited);
     expect(mounted!.container.textContent).toContain("Unsaved");
 
-    const save = mounted!.container.querySelector<HTMLButtonElement>('button[title="保存"]');
+    const save = mounted!.container.querySelector<HTMLButtonElement>('button[title="Save"]');
     if (!save) throw new Error("Save button not found");
     expect(save.disabled).toBe(false);
     click(save);
@@ -200,7 +200,7 @@ describe("FileEditor language selection and highlighting", () => {
       mounted!.root.render(tree("/tmp/example.JS"));
     });
     await expectHighlight("const");
-    expect(languageSelect().textContent).toContain("自动（JavaScript）");
+    expect(languageSelect().textContent).toContain("Auto (JavaScript)");
     expect(editor()).toBe(view);
     expect(view.state.doc.toString()).toBe("const answer = 1;");
     expect(mocks.read).toHaveBeenCalledOnce();
@@ -210,7 +210,7 @@ describe("FileEditor language selection and highlighting", () => {
     mounted!.unmount();
     mounted = undefined;
     await mountEditor("/tmp/example.JS");
-    expect(languageSelect().textContent).toContain("自动（JavaScript）");
+    expect(languageSelect().textContent).toContain("Auto (JavaScript)");
     await expectHighlight("const");
   });
 });

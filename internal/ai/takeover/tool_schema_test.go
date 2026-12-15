@@ -97,7 +97,7 @@ func TestLegacyAdvertisedFieldsDriveToolsNodeBehavior(t *testing.T) {
 		stream := &agent.SliceStream{}
 		h.run(t, stream, RunArgs{})
 		result := waitEvent(t, stream, "toolResult")
-		if result.OK || !strings.Contains(result.Text, "等待超时") {
+		if result.OK || !strings.Contains(result.Text, "Wait timed out") {
 			t.Fatalf("timeout result = %+v", result)
 		}
 	})

@@ -23,7 +23,7 @@ func TestApplyObjectsSkipsRevisionsBeyondClockTolerance(t *testing.T) {
 	for _, object := range objects {
 		entry := mustApplyObjects(t, instance, object).Objects[0]
 		requireApplyResult(t, entry, ApplyResultSkipped)
-		if !strings.Contains(entry.Warning, "24 小时") || !strings.Contains(entry.Warning, "时间") {
+		if !strings.Contains(entry.Warning, "24 hours ahead") || !strings.Contains(entry.Warning, "Correct the clock") {
 			t.Fatalf("object %s warning = %q, want a clock-skew warning", object.ID, entry.Warning)
 		}
 	}

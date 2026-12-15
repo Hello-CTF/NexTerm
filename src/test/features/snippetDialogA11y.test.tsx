@@ -230,7 +230,7 @@ describe("snippets panel dialog accessibility", () => {
     keyDown(nameInput, "Escape");
     await flush();
     expect(mocks.ask).toHaveBeenCalledExactlyOnceWith(
-      expect.stringContaining("尚未保存"),
+      expect.stringContaining("are not saved"),
       expect.objectContaining({ title: "Discard unsaved changes", kind: "warning" }),
     );
     expect(mounted.container.querySelectorAll(".nx-modal")).toHaveLength(2);

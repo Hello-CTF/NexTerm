@@ -122,7 +122,7 @@ describe("MemoryCard narrow-screen layout", () => {
   it("gives the memory choice the full width on narrow screens and keeps it usable after saving", async () => {
     mocks.memorySetSettings.mockResolvedValue({ injectionEnabled: true, toolsEnabled: false, version: 4 });
     mounted = mount(createElement(MemoryCard));
-    const select = () => mounted!.container.querySelector<HTMLButtonElement>('button[aria-label="AI 使用记忆"][aria-haspopup="listbox"]');
+    const select = () => mounted!.container.querySelector<HTMLButtonElement>('button[aria-label="AI uses memory"][aria-haspopup="listbox"]');
     await flushUntil(() => !!select() && !select()!.disabled);
     expect(select()!.closest(".nx-select-root")?.className).toContain("w-full");
     chooseSelectOption(mounted.container, "AI uses memory", "Reference memory only");

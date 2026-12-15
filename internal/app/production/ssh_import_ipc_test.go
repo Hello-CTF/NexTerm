@@ -251,7 +251,7 @@ func TestSSHImportPreviewToApply(t *testing.T) {
 	}
 
 	_, staleResponse := sshImportApply(t, dispatcher, applyBody)
-	if staleResponse.OK || staleResponse.Error == nil || !strings.Contains(staleResponse.Error.Message, "重新预览") {
+	if staleResponse.OK || staleResponse.Error == nil || !strings.Contains(staleResponse.Error.Message, "preview again") {
 		t.Fatalf("stale second apply = %+v, want re-preview error", staleResponse)
 	}
 	rePreview := sshImportPreview(t, dispatcher, `{"args":{"source":"ssh-config","path":`+strconvQuote(configPath)+`}}`)
@@ -329,7 +329,7 @@ func TestSSHImportConflictsOverwriteAndMultiHop(t *testing.T) {
 	if deep.Action != "blocked-jump" {
 		t.Fatalf("deep action = %q, want blocked-jump (multi-hop)", deep.Action)
 	}
-	if len(deep.Warnings) == 0 || !strings.Contains(strings.Join(deep.Warnings, " "), "多跳") {
+	if len(deep.Warnings) == 0 || !strings.Contains(strings.Join(deep.Warnings, " "), "Multi-hop") {
 		t.Fatalf("deep warnings = %+v", deep.Warnings)
 	}
 
@@ -449,7 +449,7 @@ func TestSSHImportConflictKeySkippedUnbinds(t *testing.T) {
 	if result.AssetsCreated != 1 || result.Skipped != 1 {
 		t.Fatalf("apply result = %+v", result)
 	}
-	if len(result.Warnings) == 0 || !strings.Contains(strings.Join(result.Warnings, " "), "未入库") {
+	if len(result.Warnings) == 0 || !strings.Contains(strings.Join(result.Warnings, " "), "was not stored") {
 		t.Fatalf("apply warnings = %+v", result.Warnings)
 	}
 
@@ -719,7 +719,7 @@ func TestSSHImportTermiusConflictKeySkippedUnbinds(t *testing.T) {
 	if result.AssetsCreated != 1 || result.Skipped != 1 {
 		t.Fatalf("apply result = %+v", result)
 	}
-	if len(result.Warnings) == 0 || !strings.Contains(strings.Join(result.Warnings, " "), "未绑定凭据") {
+	if len(result.Warnings) == 0 || !strings.Contains(strings.Join(result.Warnings, " "), "no credential bound") {
 		t.Fatalf("apply warnings = %+v", result.Warnings)
 	}
 
@@ -784,7 +784,7 @@ func TestSSHImportSelectionRejectsUnknownToken(t *testing.T) {
 		`"hosts":[{"id":` + strconvQuote(bastionID) + `,"action":"import"},{"id":` + strconvQuote(webID) + `,"action":"import"},{"id":"ghost|root@ghost.example.com:22#0","action":"import"}],` +
 		`"keys":[]}}`
 	_, response := sshImportApply(t, dispatcher, body)
-	if response.OK || response.Error == nil || !strings.Contains(response.Error.Message, "重新预览") {
+	if response.OK || response.Error == nil || !strings.Contains(response.Error.Message, "preview again") {
 		t.Fatalf("stale selection response = %+v, want re-preview error", response)
 	}
 	assets, err := database.AssetList(ctx, false)
@@ -890,7 +890,7 @@ func TestSSHImportTermiusSecondSameNameKeyReferenced(t *testing.T) {
 	if result.AssetsCreated != 2 || result.CredentialsCreated != 1 {
 		t.Fatalf("apply result = %+v", result)
 	}
-	if len(result.Warnings) == 0 || !strings.Contains(strings.Join(result.Warnings, " "), "未绑定凭据") {
+	if len(result.Warnings) == 0 || !strings.Contains(strings.Join(result.Warnings, " "), "no credential bound") {
 		t.Fatalf("skipped k2 must leave host-2 unbound with warning: %+v", result.Warnings)
 	}
 
@@ -972,10 +972,10 @@ func TestSSHImportDuplicateOverwriteSameCredential(t *testing.T) {
 		t.Fatalf("apply result = %+v", result)
 	}
 	joined := strings.Join(result.Warnings, " ")
-	if !strings.Contains(joined, "已在本次导入中覆盖") {
+	if !strings.Contains(joined, "was overwritten in this import") {
 		t.Fatalf("duplicate overwrite must warn: %+v", result.Warnings)
 	}
-	if !strings.Contains(joined, "未绑定凭据") {
+	if !strings.Contains(joined, "no credential bound") {
 		t.Fatalf("host-2 must stay unbound with warning: %+v", result.Warnings)
 	}
 
@@ -1051,7 +1051,7 @@ func TestSSHImportOverwriteInvalidatesSkipDuplicate(t *testing.T) {
 	if result.CredentialsUpdated != 1 || result.AssetsCreated != 2 {
 		t.Fatalf("apply result = %+v", result)
 	}
-	if !strings.Contains(strings.Join(result.Warnings, " "), "未绑定凭据") {
+	if !strings.Contains(strings.Join(result.Warnings, " "), "no credential bound") {
 		t.Fatalf("host-2 must stay unbound after its fingerprint mapping was invalidated: %+v", result.Warnings)
 	}
 
@@ -1090,7 +1090,7 @@ func TestSSHImportTermiusRequiresConfirmation(t *testing.T) {
 	if response.OK || response.Error == nil || response.Error.Code != ipc.CodeBadParam {
 		t.Fatalf("unconfirmed termius preview = %+v, want bad_param", response)
 	}
-	if !strings.Contains(response.Error.Message, "确认") {
+	if !strings.Contains(response.Error.Message, "confirmation") {
 		t.Fatalf("termius confirmation message = %q", response.Error.Message)
 	}
 	if runtime.GOOS == "darwin" {
@@ -1234,7 +1234,7 @@ func TestSSHImportHomePreviewAndApply(t *testing.T) {
 	if encKey.Action != "add" || encKey.Fingerprint != encPair.Fingerprint {
 		t.Fatalf("encrypted key = %+v", encKey)
 	}
-	if len(encKey.Warnings) == 0 || !strings.Contains(strings.Join(encKey.Warnings, " "), "口令") {
+	if len(encKey.Warnings) == 0 || !strings.Contains(strings.Join(encKey.Warnings, " "), "passphrase") {
 		t.Fatalf("encrypted key warnings = %+v", encKey.Warnings)
 	}
 	diagCodes := map[string]bool{}
@@ -1618,7 +1618,7 @@ func TestSSHImportApplyRollsBackAllWrites(t *testing.T) {
 	if response.OK || response.Error == nil {
 		t.Fatalf("forced third-host failure returned success: %+v", response)
 	}
-	if !strings.Contains(response.Error.Message, "回滚") || !strings.Contains(response.Error.Message, "第 3 条主机") {
+	if !strings.Contains(response.Error.Message, "rolled back") || !strings.Contains(response.Error.Message, "host #3") {
 		t.Fatalf("rollback error = %+v", response.Error)
 	}
 	assets, err := database.AssetList(ctx, false)

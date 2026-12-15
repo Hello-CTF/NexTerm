@@ -42,7 +42,7 @@ async function expandSection(label: "Expand to edit" | "Expand" = "Expand to edi
   const button = [...document.querySelectorAll("button")].find(
     (b) => b.textContent?.trim() === label,
   );
-  if (!button) throw new Error(`展开按钮未找到: ${label}`);
+  if (!button) throw new Error(`Expand button not found: ${label}`);
   click(button);
   await flush();
 }
@@ -80,12 +80,12 @@ describe("validateBaseURL follows server rules", () => {
 
   it("rejects invalid schemes, userinfo, query parameters, fragments, empty values, and overlong URLs", () => {
     expect(validateBaseURL("ftp://a.example.com", false).error).toContain("http://");
-    expect(validateBaseURL("https://user:pw@a.example.com", false).error).toContain("用户信息");
-    expect(validateBaseURL("https://a.example.com?x=1", false).error).toContain("查询参数");
-    expect(validateBaseURL("https://a.example.com#frag", false).error).toContain("Snippets");
-    expect(validateBaseURL("   ", false).error).toContain("不能为空");
-    expect(validateBaseURL(`https://a.example.com/${"x".repeat(2100)}`, false).error).toContain("不能超过 2048 个字符");
-    expect(validateBaseURL("not a url", false).error).toContain("格式无效");
+    expect(validateBaseURL("https://user:pw@a.example.com", false).error).toContain("user info");
+    expect(validateBaseURL("https://a.example.com?x=1", false).error).toContain("query parameters");
+    expect(validateBaseURL("https://a.example.com#frag", false).error).toContain("a fragment");
+    expect(validateBaseURL("   ", false).error).toContain("cannot be empty");
+    expect(validateBaseURL(`https://a.example.com/${"x".repeat(2100)}`, false).error).toContain("cannot exceed 2048 characters");
+    expect(validateBaseURL("not a url", false).error).toContain("Invalid enrollment address format");
   });
 });
 
@@ -107,7 +107,7 @@ describe("BaseUrlsSection superadmin editing", () => {
     await expandSection();
     await flushUntil(() => document.body.textContent?.includes("#2") ?? false);
 
-    const downButton = document.querySelector<HTMLButtonElement>('button[aria-label="下移 https://a.example.com"]');
+    const downButton = document.querySelector<HTMLButtonElement>('button[aria-label="Move https://a.example.com down"]');
     expect(downButton).not.toBeNull();
     click(downButton as HTMLButtonElement);
     await flushUntil(() => document.body.textContent?.includes("Unsaved changes") ?? false);
@@ -129,7 +129,7 @@ describe("BaseUrlsSection superadmin editing", () => {
     await expandSection();
     await flushUntil(() => document.body.textContent?.includes("#2") ?? false);
 
-    const input = document.querySelector<HTMLInputElement>('input[aria-label="新接入地址"]');
+    const input = document.querySelector<HTMLInputElement>('input[aria-label="New enrollment address"]');
     expect(input).not.toBeNull();
 
     setInputValue(input as HTMLInputElement, "http://public.example.com");
@@ -140,7 +140,7 @@ describe("BaseUrlsSection superadmin editing", () => {
 
     setInputValue(input as HTMLInputElement, "https://a.example.com");
     click(addButton as HTMLButtonElement);
-    await flushUntil(() => document.body.textContent?.includes("已在列表中") ?? false);
+    await flushUntil(() => document.body.textContent?.includes("already in the list") ?? false);
 
     setInputValue(input as HTMLInputElement, "https://c.example.com/");
     click(addButton as HTMLButtonElement);
@@ -172,7 +172,7 @@ describe("BaseUrlsSection superadmin editing", () => {
     await expandSection();
     await flushUntil(() => document.body.textContent?.includes("#2") ?? false);
 
-    const removeButton = document.querySelector<HTMLButtonElement>('button[aria-label="删除 https://a.example.com"]');
+    const removeButton = document.querySelector<HTMLButtonElement>('button[aria-label="Delete https://a.example.com"]');
     click(removeButton as HTMLButtonElement);
     const saveButton = [...document.querySelectorAll("button")].find((b) => b.textContent?.includes("Save changes"));
     await flushUntil(() => !(saveButton as HTMLButtonElement).disabled);
@@ -188,14 +188,14 @@ describe("BaseUrlsSection read-only regular users", () => {
     mounted = mount(
       createElement(BaseUrlsSection, { entries: [{ url: "https://a.example.com" }], isAdmin: false, onSaved: () => undefined }),
     );
-    await flushUntil(() => document.body.textContent?.includes("1 个地址") ?? false);
+    await flushUntil(() => document.body.textContent?.includes("1 addresses") ?? false);
     expect(document.body.textContent).not.toContain("#1");
 
     await expandSection("Expand");
     await flushUntil(() => document.body.textContent?.includes("#1") ?? false);
-    expect(document.querySelector('input[aria-label="新接入地址"]')).toBeNull();
-    expect(document.querySelector('button[aria-label="上移 https://a.example.com"]')).toBeNull();
-    expect(document.body.textContent).toContain("仅超级管理员可修改");
+    expect(document.querySelector('input[aria-label="New enrollment address"]')).toBeNull();
+    expect(document.querySelector('button[aria-label="Move https://a.example.com up"]')).toBeNull();
+    expect(document.body.textContent).toContain("Only a super administrator can change this.");
   });
 });
 
@@ -208,10 +208,10 @@ describe("BaseUrlsSection collapsed by default", () => {
         onSaved: () => undefined,
       }),
     );
-    await flushUntil(() => document.body.textContent?.includes("2 个地址") ?? false);
+    await flushUntil(() => document.body.textContent?.includes("2 addresses") ?? false);
     expect(document.body.textContent).toContain("https://a.example.com");
     expect(document.querySelector("code")).toBeNull();
-    expect(document.querySelector('input[aria-label="新接入地址"]')).toBeNull();
+    expect(document.querySelector('input[aria-label="New enrollment address"]')).toBeNull();
     const toggle = [...document.querySelectorAll("button")].find(
       (b) => b.textContent?.trim() === "Expand to edit",
     );
@@ -219,7 +219,7 @@ describe("BaseUrlsSection collapsed by default", () => {
 
     await expandSection();
     await flushUntil(() => document.body.textContent?.includes("#2") ?? false);
-    expect(document.querySelector('input[aria-label="新接入地址"]')).not.toBeNull();
+    expect(document.querySelector('input[aria-label="New enrollment address"]')).not.toBeNull();
     const collapse = [...document.querySelectorAll("button")].find(
       (b) => b.textContent?.trim() === "Collapse",
     );
@@ -230,18 +230,18 @@ describe("BaseUrlsSection collapsed by default", () => {
 describe("BaseUrlsSection empty-list guidance", () => {
   it("shows actionable guidance to superadmins and an admin-contact hint to regular users", async () => {
     mounted = mount(createElement(BaseUrlsSection, { entries: [], isAdmin: true, onSaved: () => undefined }));
-    await flushUntil(() => document.body.textContent?.includes("未配置") ?? false);
-    expect(document.body.textContent).toContain("新设备无法接入");
+    await flushUntil(() => document.body.textContent?.includes("Not configured") ?? false);
+    expect(document.body.textContent).toContain("new devices cannot enroll");
     await expandSection();
-    await flushUntil(() => document.body.textContent?.includes("尚未配置接入地址") ?? false);
-    expect(document.body.textContent).toContain("请在下方添加设备可访问的服务端地址");
+    await flushUntil(() => document.body.textContent?.includes("No enrollment address is configured") ?? false);
+    expect(document.body.textContent).toContain("Add a server address that devices can reach below");
     mounted.unmount();
 
     mounted = mount(createElement(BaseUrlsSection, { entries: [], isAdmin: false, onSaved: () => undefined }));
-    await flushUntil(() => document.body.textContent?.includes("请联系超级管理员") ?? false);
-    expect(document.body.textContent).toContain("新设备无法接入");
+    await flushUntil(() => document.body.textContent?.includes("Contact a super administrator") ?? false);
+    expect(document.body.textContent).toContain("new devices cannot enroll");
     await expandSection("Expand");
-    await flushUntil(() => document.body.textContent?.includes("尚未配置接入地址") ?? false);
+    await flushUntil(() => document.body.textContent?.includes("No enrollment address is configured") ?? false);
   });
 });
 
@@ -264,17 +264,17 @@ describe("BaseUrlsSection save race (R1-5)", () => {
     await expandSection();
     await flushUntil(() => document.body.textContent?.includes("#2") ?? false);
 
-    const downButton = document.querySelector<HTMLButtonElement>('button[aria-label="下移 https://a.example.com"]');
+    const downButton = document.querySelector<HTMLButtonElement>('button[aria-label="Move https://a.example.com down"]');
     click(downButton as HTMLButtonElement);
     const saveButton = [...document.querySelectorAll("button")].find((b) => b.textContent?.includes("Save changes"));
     await flushUntil(() => !(saveButton as HTMLButtonElement).disabled);
     click(saveButton as HTMLButtonElement);
-    await flushUntil(() => document.body.textContent?.includes("正在保存") ?? false);
+    await flushUntil(() => document.body.textContent?.includes("Saving") ?? false);
 
-    const input = document.querySelector<HTMLInputElement>('input[aria-label="新接入地址"]');
+    const input = document.querySelector<HTMLInputElement>('input[aria-label="New enrollment address"]');
     const addButton = [...document.querySelectorAll("button")].find((b) => b.textContent?.trim() === "Add");
-    const upButton = document.querySelector<HTMLButtonElement>('button[aria-label="上移 https://b.example.com"]');
-    const removeButton = document.querySelector<HTMLButtonElement>('button[aria-label="删除 https://a.example.com"]');
+    const upButton = document.querySelector<HTMLButtonElement>('button[aria-label="Move https://b.example.com up"]');
+    const removeButton = document.querySelector<HTMLButtonElement>('button[aria-label="Delete https://a.example.com"]');
     expect(input?.disabled).toBe(true);
     expect((addButton as HTMLButtonElement).disabled).toBe(true);
     expect(upButton?.disabled).toBe(true);
@@ -286,7 +286,7 @@ describe("BaseUrlsSection save race (R1-5)", () => {
       status: 200,
       text: async () => JSON.stringify({ base_urls: [{ url: "https://b.example.com" }, { url: "https://a.example.com" }] }),
     });
-    await flushUntil(() => document.body.textContent?.includes("正在保存") === false);
+    await flushUntil(() => document.body.textContent?.includes("Saving") === false);
 
     expect(input?.disabled).toBe(false);
     const order = [...document.querySelectorAll("code")].map((c) => c.textContent);

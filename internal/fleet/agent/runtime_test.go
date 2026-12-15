@@ -1001,7 +1001,7 @@ func TestRuntimeSelfUpgradeRefusalKeepsReason(t *testing.T) {
 	if !errors.Is(err, ErrProtocolMismatch) || !errors.Is(err, errUpgradeRefused) {
 		t.Fatalf("Run = %v, want ErrProtocolMismatch carrying the refusal", err)
 	}
-	if !strings.Contains(err.Error(), "签名公钥") {
+	if !strings.Contains(err.Error(), "signing public key") {
 		t.Fatalf("Run error lost the reason: %v", err)
 	}
 	if got := release.requestCount("/"); got != 0 {

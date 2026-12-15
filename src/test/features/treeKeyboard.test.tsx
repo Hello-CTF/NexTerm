@@ -258,7 +258,7 @@ describe("AssetTree keyboard navigation", () => {
     mounted = mountWithClient(createElement(AssetTree));
     await waitFor(() => expect(mounted!.container.textContent).toContain("web-1"));
 
-    expect(mounted!.container.querySelector('[role="tree"][aria-label="资产"]')).not.toBeNull();
+    expect(mounted!.container.querySelector('[role="tree"][aria-label="Assets"]')).not.toBeNull();
     const group = itemByText(mounted!.container, "Production");
     expect(group.getAttribute("aria-expanded")).toBe("true");
     expect(group.getAttribute("aria-level")).toBe("1");
@@ -326,8 +326,8 @@ describe("AssetTree keyboard navigation", () => {
     expect(asset.className).toContain("nx-row-reserve-actions");
     const actions = [...asset.querySelectorAll<HTMLButtonElement>(".nx-row-actions button")];
     expect(actions.map((b) => b.getAttribute("aria-label"))).toEqual([
-      "连接 web-1",
-      "更多操作 web-1",
+      "Connect web-1",
+      "More actions for web-1",
     ]);
     const headerButtons = [...mounted!.container.querySelectorAll<HTMLButtonElement>(".nx-icon-btn")];
     expect(headerButtons.every((b) => b.getAttribute("aria-label"))).toBe(true);
@@ -338,7 +338,7 @@ describe("AssetTree keyboard navigation", () => {
     await waitFor(() => expect(mounted!.container.textContent).toContain("web-1"));
 
     const asset = itemByText(mounted!.container, "web-1");
-    const connect = asset.querySelector<HTMLButtonElement>('button[aria-label="连接 web-1"]');
+    const connect = asset.querySelector<HTMLButtonElement>('button[aria-label="Connect web-1"]');
     if (!connect) throw new Error("connect button not found");
     act(() => connect.focus());
 
@@ -353,7 +353,7 @@ describe("AssetTree keyboard navigation", () => {
     await waitFor(() => expect(mounted!.container.textContent).toContain("db-1"));
 
     const search = mounted!.container.querySelector<HTMLInputElement>(
-      'input[placeholder="搜索资产名称、地址或用户"]',
+      'input[placeholder="Search asset names, addresses or users"]',
     );
     if (!search) throw new Error("Search input not found");
     setInputValue(search, "db-1");
@@ -392,7 +392,7 @@ describe("AssetTree keyboard navigation", () => {
     expect(treeitems(mounted!.container).length).toBeLessThan(groups.length);
 
     const search = mounted!.container.querySelector<HTMLInputElement>(
-      'input[placeholder="搜索资产名称、地址或用户"]',
+      'input[placeholder="Search asset names, addresses or users"]',
     );
     if (!search) throw new Error("Search input not found");
     setInputValue(search, "needle-59");
@@ -409,7 +409,7 @@ describe("AssetTree keyboard navigation", () => {
       [...target.querySelectorAll<HTMLButtonElement>(".nx-row-actions button")].map((button) =>
         button.getAttribute("aria-label"),
       ),
-    ).toEqual(["连接 needle-59", "更多操作 needle-59"]);
+    ).toEqual(["Connect needle-59", "More actions for needle-59"]);
   });
 
   it("windows assets inside one large group while preserving search and hierarchy", async () => {
@@ -431,7 +431,7 @@ describe("AssetTree keyboard navigation", () => {
     expect(assetRows().length).toBeLessThan(assets.length);
 
     const search = mounted!.container.querySelector<HTMLInputElement>(
-      'input[placeholder="搜索资产名称、地址或用户"]',
+      'input[placeholder="Search asset names, addresses or users"]',
     );
     if (!search) throw new Error("Search input not found");
     setInputValue(search, "needle-99");
@@ -514,13 +514,13 @@ describe("FileTree keyboard navigation", () => {
 
   it("exposes tree roles, levels, selection and expanded state", async () => {
     await mountTree();
-    expect(mounted!.container.querySelector('[role="tree"][aria-label="文件"]')).not.toBeNull();
+    expect(mounted!.container.querySelector('[role="tree"][aria-label="Files"]')).not.toBeNull();
     const dir = itemByText(mounted!.container, "logs");
     expect(dir.getAttribute("aria-expanded")).toBe("false");
     expect(dir.getAttribute("aria-level")).toBe("1");
     expect(dir.getAttribute("aria-selected")).toBe("false");
     const caret = dir.querySelector<HTMLButtonElement>(".nx-tree-caret");
-    expect(caret?.getAttribute("aria-label")).toBe("展开 logs");
+    expect(caret?.getAttribute("aria-label")).toBe("Expand logs");
     expect(caret?.getAttribute("aria-expanded")).toBe("false");
   });
 
@@ -608,6 +608,6 @@ describe("FileTree keyboard navigation", () => {
     const labels = [...row.querySelectorAll<HTMLButtonElement>(".nx-row-actions button")].map(
       (b) => b.getAttribute("aria-label"),
     );
-    expect(labels).toEqual(["下载 notes.txt", "删除 notes.txt", "更多操作 notes.txt"]);
+    expect(labels).toEqual(["Download notes.txt", "Delete notes.txt", "More actions for notes.txt"]);
   });
 });

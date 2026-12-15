@@ -70,14 +70,14 @@ describe("FileViewer", () => {
   it("does not read a file above the preview limit", async () => {
     mocks.readRange.mockResolvedValue({ ...encoded([1]), size: 64 * 1024 * 1024 });
     mounted = view("/srv/huge.png");
-    await waitFor(() => expect(mounted!.container.textContent).toContain("超过预览上限"));
+    await waitFor(() => expect(mounted!.container.textContent).toContain("preview limit"));
     expect(mocks.read).not.toHaveBeenCalled();
   });
 
   it("keeps the shown image when a reload finds the same bytes, and replaces it when they change", async () => {
     mounted = view("/srv/logo.png");
     await waitFor(() => expect(mounted!.container.querySelector("img")).not.toBeNull());
-    const reload = mounted.container.querySelector<HTMLButtonElement>('button[aria-label="重新读取"]')!;
+    const reload = mounted.container.querySelector<HTMLButtonElement>('button[aria-label="Reload"]')!;
     act(() => reload.click());
     await waitFor(() => expect(mocks.read).toHaveBeenCalledTimes(2));
     expect(created).toHaveLength(1);
@@ -96,7 +96,7 @@ describe("FileViewer", () => {
     const token = beginFileEditorRename("s", "/srv/logo.png", "/srv/logo2.png", "file");
     expect(typeof token).toBe("number");
     try {
-      act(() => mounted!.container.querySelector<HTMLButtonElement>('button[aria-label="重新读取"]')!.click());
+      act(() => mounted!.container.querySelector<HTMLButtonElement>('button[aria-label="Reload"]')!.click());
       expect(onClose).not.toHaveBeenCalled();
       expect(mounted.container.querySelector("img")).not.toBeNull();
       expect(mocks.read).toHaveBeenCalledTimes(1);
@@ -123,7 +123,7 @@ describe("FileViewer", () => {
     act(() => {
       mounted!.container.querySelector("video")!.dispatchEvent(new Event("error"));
     });
-    expect(mounted.container.textContent).toContain("无法播放此格式");
+    expect(mounted.container.textContent).toContain("This format cannot be played here");
   });
 
   it("lists the pages of a PDF", async () => {
@@ -137,7 +137,7 @@ describe("FileViewer", () => {
       destroy,
     });
     mounted = view("/srv/doc.pdf");
-    await waitFor(() => expect(mounted!.container.querySelector('[data-testid="pdf-pages"]')?.textContent).toBe("共 2 页"));
+    await waitFor(() => expect(mounted!.container.querySelector('[data-testid="pdf-pages"]')?.textContent).toBe("2 pages"));
     expect(mounted.container.querySelectorAll('[data-testid="pdf-page"]')).toHaveLength(2);
     mounted.unmount();
     mounted = undefined;

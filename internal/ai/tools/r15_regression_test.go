@@ -85,10 +85,10 @@ func TestTerminalCreateAdjudicationRejectsChangedArguments(t *testing.T) {
 	if second.OK {
 		t.Fatalf("changed-argument retry replayed the old success: %+v", second)
 	}
-	if !strings.Contains(second.Text, "冲突") {
+	if !strings.Contains(second.Text, "conflicts with the recorded execution") {
 		t.Fatalf("changed-argument retry not surfaced as a conflict: %+v", second)
 	}
-	if strings.Contains(second.Text, "调用已执行过") {
+	if strings.Contains(second.Text, "The call has already been run") {
 		t.Fatalf("changed-argument retry replayed: %+v", second)
 	}
 	if second.OperationID == "" {
@@ -99,7 +99,7 @@ func TestTerminalCreateAdjudicationRejectsChangedArguments(t *testing.T) {
 	}
 	// The unchanged-argument retry still replays under the same contract.
 	third := registry.Execute(context.Background(), "job", scope, first, nil)
-	if !third.OK || !strings.Contains(third.Text, "调用已执行过") {
+	if !third.OK || !strings.Contains(third.Text, "The call has already been run") {
 		t.Fatalf("unchanged-argument retry did not replay: %+v", third)
 	}
 	if connector.callCount() != 1 || len(fake.created) != 1 {
@@ -132,13 +132,13 @@ func TestTerminalCreateConcurrentSameOperationConnectsOnce(t *testing.T) {
 	if duplicate.OK {
 		t.Fatalf("concurrent duplicate reported success: %+v", duplicate)
 	}
-	if !strings.Contains(duplicate.Text, "正在执行中") {
+	if !strings.Contains(duplicate.Text, "is already running") {
 		t.Fatalf("concurrent duplicate not surfaced as in-progress: %+v", duplicate)
 	}
 	if duplicate.OperationID == "" {
 		t.Fatalf("in-progress duplicate lost the operation ID: %+v", duplicate)
 	}
-	if strings.Contains(duplicate.Text, "残留") {
+	if strings.Contains(duplicate.Text, "leftover resource") {
 		t.Fatalf("duplicate that never connected names a residual: %+v", duplicate)
 	}
 	if connector.callCount() != 1 {
@@ -154,7 +154,7 @@ func TestTerminalCreateConcurrentSameOperationConnectsOnce(t *testing.T) {
 	}
 	// A later legitimate retry replays under the contract.
 	retry := registry.Execute(context.Background(), "job", scope, call, nil)
-	if !retry.OK || !strings.Contains(retry.Text, "调用已执行过") {
+	if !retry.OK || !strings.Contains(retry.Text, "The call has already been run") {
 		t.Fatalf("post-flight retry did not replay: %+v", retry)
 	}
 	if connector.callCount() != 1 || len(fake.created) != 1 {
@@ -216,13 +216,13 @@ func TestTerminalCreateRecordInProgressAfterConnectNamesResidual(t *testing.T) {
 	if second.OK {
 		t.Fatalf("in-progress retry reported success: %+v", second)
 	}
-	if !strings.Contains(second.Text, "正在执行中") {
+	if !strings.Contains(second.Text, "is already running") {
 		t.Fatalf("in-progress verdict not surfaced: %+v", second)
 	}
 	if second.OperationID == "" {
 		t.Fatalf("in-progress failure lost the operation ID: %+v", second)
 	}
-	if !strings.Contains(second.Text, "残留") || !strings.Contains(second.Text, "session_id=s10") {
+	if !strings.Contains(second.Text, "leftover resource") || !strings.Contains(second.Text, "session_id=s10") {
 		t.Fatalf("post-connect in-progress failure hides its residual: %+v", second)
 	}
 	if secondConnector.callCount() != 1 {

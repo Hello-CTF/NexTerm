@@ -153,6 +153,6 @@ describe("stealBack reports ended takeovers truthfully", () => {
     await stealBack();
     expect(useUi.getState().takeover).toEqual(current);
     expect(useUi.getState().takeover?.control).toBeUndefined();
-    expect(mocks.toast).toHaveBeenCalledWith("error", expect.stringMatching(/可能仍在操作/));
+    expect(mocks.toast).toHaveBeenCalledWith("error", expect.stringMatching(/may still be operating/));
   });
 });

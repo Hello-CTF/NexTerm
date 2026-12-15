@@ -176,7 +176,7 @@ describe("terminal shortcut conflict table", () => {
 
   it("shows the table in the shortcuts settings card", () => {
     mounted = mount(createElement(ShortcutsCard));
-    const table = mounted.container.querySelector<HTMLTableElement>('table[aria-label="与终端按键的冲突"]');
+    const table = mounted.container.querySelector<HTMLTableElement>('table[aria-label="Conflicts with terminal keys"]');
     expect(table).not.toBeNull();
     const row = table!.querySelector<HTMLTableRowElement>('tr[data-terminal-conflict="splitDown"]');
     expect([...row!.cells].map((cell) => cell.textContent)).toEqual(["Ctrl+Shift+D", "Split down", "None (the terminal sends nothing by default)"]);

@@ -100,7 +100,7 @@ func TestAgentExecutorFailsHonestlyWhenScopeQueryFails(t *testing.T) {
 		return tools.Scope{}, errors.New("conversation store offline")
 	}}
 	err := executor.Execute(context.Background(), testTrigger())
-	if err == nil || !strings.Contains(err.Error(), "无法查询会话的终端范围") {
+	if err == nil || !strings.Contains(err.Error(), "Unable to query the session's terminal scope") {
 		t.Fatalf("execute error = %v; want an honest scope-query failure", err)
 	}
 	if !strings.Contains(err.Error(), "conversation store offline") {

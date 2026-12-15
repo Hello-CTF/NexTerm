@@ -155,10 +155,10 @@ func TestTakeoverAllowPersistentFailsClosed(t *testing.T) {
 		withGrants bool
 		want       string
 	}{
-		{name: "danger", command: "sudo reboot", risk: "danger", assetID: "asset-a", withGrants: true, want: "不支持永久授权"},
-		{name: "unknowable", command: "echo $(id)", risk: "unknowable", assetID: "asset-a", withGrants: true, want: "不支持永久授权"},
-		{name: "missing asset", command: "touch /tmp/x", risk: "needs_confirm", withGrants: true, want: "不支持永久授权"},
-		{name: "missing grants", command: "touch /tmp/x", risk: "needs_confirm", assetID: "asset-a", want: "不支持永久授权"},
+		{name: "danger", command: "sudo reboot", risk: "danger", assetID: "asset-a", withGrants: true, want: "does not support permanent authorization"},
+		{name: "unknowable", command: "echo $(id)", risk: "unknowable", assetID: "asset-a", withGrants: true, want: "does not support permanent authorization"},
+		{name: "missing asset", command: "touch /tmp/x", risk: "needs_confirm", withGrants: true, want: "does not support permanent authorization"},
+		{name: "missing grants", command: "touch /tmp/x", risk: "needs_confirm", assetID: "asset-a", want: "does not support permanent authorization"},
 	}
 	for _, mode := range persistentConfirmModes {
 		for _, test := range tests {

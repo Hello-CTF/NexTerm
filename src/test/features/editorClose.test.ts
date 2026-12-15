@@ -103,11 +103,11 @@ describe("workspace close mixed summary", () => {
 
     expect(mocks.ask).toHaveBeenCalledTimes(1);
     const [message, options] = mocks.ask.mock.calls[0] as [string, { title: string }];
-    expect(message).toContain("1 个文件尚未保存");
+    expect(message).toContain("1 files are unsaved");
     expect(message).toContain("a.txt");
-    expect(message).toContain("1 个其他终端不支持转入后台");
-    expect(message).toContain("仍要继续？");
-    expect(options.title).toBe("关闭「workspace」");
+    expect(message).toContain("1 Other terminals cannot be moved to the background");
+    expect(message).toContain("Continue anyway?");
+    expect(options.title).toBe("Close \"workspace\"");
     expect(mocks.closeTab).toHaveBeenCalledTimes(1);
     expect(mocks.closeTab).toHaveBeenCalledWith("kernel", "kill");
     expect(useUi.getState().workspaces).toHaveLength(0);

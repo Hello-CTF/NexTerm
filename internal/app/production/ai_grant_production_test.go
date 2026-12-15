@@ -124,7 +124,7 @@ func TestResolveProductionExecTargetsConnectsDisconnectedAssetWithOptIn(t *testi
 
 	// Default: no opt-in keeps the original no-auto-connect error and never dials.
 	if _, err := resolveProductionExecTargets(fixture.owner, fixture.services, []string{row.ID}, nil); err == nil ||
-		!strings.Contains(err.Error(), "不会自动连接") {
+		!strings.Contains(err.Error(), "will not be connected or restored automatically") {
 		t.Fatalf("default resolve error = %v", err)
 	}
 	if fixture.connector.dials.Load() != 0 {
@@ -209,7 +209,7 @@ func TestResolveProductionExecTargetsConnectGates(t *testing.T) {
 		t.Fatal("cross-owner asset resolved for the wrong owner")
 	}
 	if _, err := resolveProductionExecTargets(fixture.other, fixture.services, []string{foreign.ID}, nil); err == nil ||
-		!strings.Contains(err.Error(), "不会自动连接") {
+		!strings.Contains(err.Error(), "will not be connected or restored automatically") {
 		t.Fatalf("cross-owner default resolve = %v", err)
 	}
 }

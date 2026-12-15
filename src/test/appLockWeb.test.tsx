@@ -86,6 +86,6 @@ describe("app lock in browser server mode", () => {
     });
     expect(result).toBe(false);
     expect(isAppLocked()).toBe(false);
-    expect(mocks.toast).toHaveBeenCalledWith("info", expect.stringContaining("Account"));
+    expect(mocks.toast).toHaveBeenCalledWith("info", expect.stringContaining("server account"));
   });
 });

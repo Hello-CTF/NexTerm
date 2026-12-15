@@ -97,9 +97,9 @@ describe("session disconnect confirmation", () => {
 
     expect(mocks.ask).toHaveBeenCalledTimes(1);
     const [message, options] = mocks.ask.mock.calls[0];
-    expect(message).toContain("2 个终端正在运行");
-    expect(message).toContain("临时终端的进程将终止且无法恢复");
-    expect(message).toContain("持久终端会保留在「后台会话」，可稍后接管");
+    expect(message).toContain("2 terminals are running");
+    expect(message).toContain("processes in temporary terminals will be terminated and cannot be recovered");
+    expect(message).toContain("Persistent terminals will stay in \"Background sessions\" and can be taken over later");
     expect(message).toContain("web-01");
     expect(options.kind).toBe("warning");
     expect(mocks.disconnect).toHaveBeenCalledWith("s1");
@@ -112,7 +112,7 @@ describe("session disconnect confirmation", () => {
     await disconnectSessionWithConfirm("s1", "web-01");
 
     const [message] = mocks.ask.mock.calls[0];
-    expect(message).toContain("2 个终端正在运行");
+    expect(message).toContain("2 terminals are running");
   });
 
   it("does not recount a local tab whose backend twin already exited", async () => {
@@ -128,7 +128,7 @@ describe("session disconnect confirmation", () => {
     await disconnectSessionWithConfirm("s1", "web-01");
 
     const [message] = mocks.ask.mock.calls[0];
-    expect(message).toContain("1 个终端正在运行");
+    expect(message).toMatch(/\b1 terminals? (is|are) running/);
   });
 
   it("cancelling the confirmation keeps the connection", async () => {
@@ -148,7 +148,7 @@ describe("session disconnect confirmation", () => {
     await disconnectSessionWithConfirm("s1", "web-01");
 
     const [message] = mocks.ask.mock.calls[0];
-    expect(message).not.toContain("正在运行的终端");
+    expect(message).not.toContain("terminals are running");
     expect(mocks.disconnect).toHaveBeenCalledWith("s1");
   });
 });

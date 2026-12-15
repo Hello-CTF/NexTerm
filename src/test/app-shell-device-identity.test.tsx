@@ -257,8 +257,8 @@ describe("AppShell auth account cleanup ordering", () => {
 		expect(useAuth.getState().error?.code).toBe("cleanup_failed");
 		expect(useAuth.getState().error?.message).toContain("t1");
 		expect(useAuth.getState().error?.message).toContain("s-dev");
-		expect(useAuth.getState().error?.message).toContain("补充清理");
-		expect(useUi.getState().toasts.some((toast) => toast.text.includes("设备连接未能全部关闭"))).toBe(true);
+		expect(useAuth.getState().error?.message).toContain("will finish cleanup for the original session");
+		expect(useUi.getState().toasts.some((toast) => toast.text.includes("Not all device connections could be closed"))).toBe(true);
 		expect(useUi.getState().workspaces).toEqual([]);
 	});
 

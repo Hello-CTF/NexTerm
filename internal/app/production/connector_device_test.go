@@ -171,7 +171,7 @@ func TestProductionDurableResolverFanOut(t *testing.T) {
 func TestConnectDeviceErrorMessageMentionsConfig(t *testing.T) {
 	connector := &productionConnector{}
 	_, err := connector.Connect(t.Context(), deviceAsset("dev-1"), 1)
-	if err == nil || !strings.Contains(err.Error(), "设备终端通道未配置") {
+	if err == nil || !strings.Contains(err.Error(), "device terminal channel is not configured") {
 		t.Fatalf("unset connector error = %v; want the configuration hint", err)
 	}
 }

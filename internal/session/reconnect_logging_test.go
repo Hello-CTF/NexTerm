@@ -70,8 +70,8 @@ func TestReconnectFailureLogsOriginalCause(t *testing.T) {
 	if !ok || failed.Status != StatusFailed {
 		t.Fatalf("last status event = %+v, want failed", failed)
 	}
-	if !strings.Contains(failed.Error, "拒绝连接") {
-		t.Fatalf("status event error = %q, want actionable Chinese message", failed.Error)
+	if !strings.Contains(failed.Error, "refused the connection") {
+		t.Fatalf("status event error = %q, want an actionable message", failed.Error)
 	}
 }
 

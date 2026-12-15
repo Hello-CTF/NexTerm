@@ -54,7 +54,7 @@ function withClient(node: React.ReactElement): MountedView {
 }
 
 function searchInput(): HTMLInputElement {
-  const el = mounted?.container.querySelector<HTMLInputElement>('input[aria-label="搜索设置"]');
+  const el = mounted?.container.querySelector<HTMLInputElement>('input[aria-label="Search settings"]');
   if (!el) throw new Error("settings search box not found");
   return el;
 }
@@ -124,7 +124,7 @@ describe("Settings search", () => {
     expect(font?.textContent).toContain("Appearance");
   });
 
-  it("matches Chinese and English synonyms", () => {
+  it("matches labels and keyword synonyms", () => {
     search("shortcut");
     expect(resultLabels()).toContain("Shortcuts");
     search("Shortcuts");
@@ -137,7 +137,7 @@ describe("Settings search", () => {
     expect(resultLabels()).toEqual(expect.arrayContaining(["Credential protection", "Protect credentials with a password"]));
     search("sync");
     expect(resultLabels()).toContain("Account and sync");
-    search("主题 theme");
+    search("dark theme");
     expect(resultLabels()).toContain("Interface theme");
   });
 
@@ -229,10 +229,10 @@ describe("Settings search", () => {
   it("announces the result count", () => {
     search("Terminal");
     const status = mounted!.container.querySelector(".nx-sr-only[role=\"status\"]");
-    expect(status?.textContent).toBe(`${resultLabels().length} 个结果`);
+    expect(status?.textContent).toBe(`${resultLabels().length} results`);
     expect(searchInput().getAttribute("aria-expanded")).toBe("true");
     search("zzzz-no-such-setting");
-    expect(status?.textContent).toBe("0 个结果");
+    expect(status?.textContent).toBe("0 results");
     expect(searchInput().getAttribute("aria-expanded")).toBe("false");
   });
 
@@ -251,7 +251,7 @@ describe("Settings search", () => {
   it("shows an empty state when nothing matches", () => {
     search("zzzz-no-such-setting");
     expect(mounted!.container.querySelector('[role="option"]')).toBeNull();
-    expect(mounted!.container.textContent).toContain("未找到与「zzzz-no-such-setting」相关的设置");
+    expect(mounted!.container.textContent).toContain("No settings found for \"zzzz-no-such-setting\"");
   });
 
   it("restores the full navigation when the query is cleared", () => {
@@ -272,7 +272,7 @@ describe("Settings search", () => {
 
   it("moves through results with the arrow keys and opens the active one with Enter", async () => {
     search("rule");
-    expect(resultLabels()).toEqual(["Status rules", "AI block rules"]);
+    expect(resultLabels()).toEqual(["Status rules", "AI block rules", "Import or export status rules", "Rule status per host"]);
     search("shortcut");
     const before = mounted!.container.querySelectorAll('[role="option"]');
     expect(before[0].getAttribute("aria-selected")).toBe("true");

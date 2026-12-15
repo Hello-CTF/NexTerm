@@ -130,7 +130,7 @@ describe("UsageRing variants", () => {
     const img = view.container.querySelector<HTMLElement>('span[role="img"]');
     expect(img).not.toBeNull();
     expect(img!.tabIndex).toBe(0);
-    expect(img!.getAttribute("aria-label")).toContain("上下文占用");
+    expect(img!.getAttribute("aria-label")).toContain("Context usage");
     expect(view.container.querySelector(".group-focus-within\\:block")).not.toBeNull();
     view.unmount();
   });
@@ -153,13 +153,13 @@ describe("UsageRing details", () => {
     await flush();
     const text = view.container.textContent ?? "";
     expect(text).toContain("Usage details");
-    expect(text).toContain("本对话 2 次回答");
-    expect(text).toContain("可重试错误 1");
-    expect(text).toContain("失败 1");
-    expect(text).toContain("对话 4 次");
-    expect(text).toContain("输入 400");
-    expect(text).toContain("标题 8 次");
-    expect(text).toContain("（单独统计）");
+    expect(text).toContain("This conversation: 2 replies");
+    expect(text).toContain("retryable errors 1");
+    expect(text).toContain("failures 1");
+    expect(text).toContain("Chat 4 runs");
+    expect(text).toContain("input 400");
+    expect(text).toContain("Titles 8 runs");
+    expect(text).toContain("(counted separately)");
     expect(loadSummary).toHaveBeenCalledTimes(1);
     // The hover tooltip is replaced by the details popover while it is open.
     expect(view.container.querySelectorAll(".w-72")).toHaveLength(1);
@@ -215,8 +215,8 @@ describe("UsageRing details", () => {
     const text = view.container.textContent ?? "";
     expect(loadSummary).toHaveBeenCalledTimes(2);
     expect(text).not.toContain("Failed to load usage summary");
-    expect(text).toContain("对话 4 次");
-    expect(text).toContain("（全部对话）");
+    expect(text).toContain("Chat 4 runs");
+    expect(text).toContain("(all conversations)");
     view.unmount();
   });
 
@@ -234,9 +234,9 @@ describe("UsageRing details", () => {
       }),
     );
     const text = view.container.textContent ?? "";
-    expect(text).toContain("对话请求 输入 120 · 输出 25 tokens");
-    expect(text).toContain("摘要：输入 120 · 输出 21 tokens");
-    expect(text).not.toContain("价格");
+    expect(text).toContain("Chat request input 120 · output 25 tokens");
+    expect(text).toContain("Context summary: input 120 · output 21 tokens");
+    expect(text).not.toMatch(/price/i);
     expect(text).not.toContain("¥");
     expect(text).not.toContain("$");
     view.unmount();

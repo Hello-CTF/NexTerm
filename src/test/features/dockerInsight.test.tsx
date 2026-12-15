@@ -148,9 +148,9 @@ function mountPanel(
 
 async function openInsight(m: MountedView, index = 0): Promise<void> {
   await waitFor(() =>
-    expect(m.container.querySelectorAll('button[title="详情 / 统计 / 文件"]').length).toBeGreaterThan(index),
+    expect(m.container.querySelectorAll('button[title="Details / Stats / Files"]').length).toBeGreaterThan(index),
   );
-  click(m.container.querySelectorAll('button[title="详情 / 统计 / 文件"]')[index]);
+  click(m.container.querySelectorAll('button[title="Details / Stats / Files"]')[index]);
   await flush();
 }
 
@@ -180,13 +180,13 @@ describe("Docker insight controls (M61)", () => {
   it("refresh interval select defaults to 30s and persists changes to localStorage", async () => {
     const m = (mounted = mountPanel());
     await waitFor(() =>
-      expect(m.container.querySelector('button[aria-label="自动刷新间隔"]')).not.toBeNull(),
+      expect(m.container.querySelector('button[aria-label="Auto refresh interval"]')).not.toBeNull(),
     );
-    const select = () => m.container.querySelector<HTMLElement>('button[aria-label="自动刷新间隔"]')!;
-    expect(select().textContent).toContain("30 秒");
+    const select = () => m.container.querySelector<HTMLElement>('button[aria-label="Auto refresh interval"]')!;
+    expect(select().textContent).toContain("30 sec");
 
-    chooseSelectOption(m.container, "Auto refresh interval", "10 秒");
-    expect(select().textContent).toContain("10 秒");
+    chooseSelectOption(m.container, "Auto refresh interval", "10 sec");
+    expect(select().textContent).toContain("10 sec");
     expect(window.localStorage.getItem("nexterm.dockerRefreshMs.v1")).toBe("10000");
 
     chooseSelectOption(m.container, "Auto refresh interval", "Close");
@@ -195,7 +195,7 @@ describe("Docker insight controls (M61)", () => {
 
     m.unmount();
     mounted = mountPanel();
-    const persisted = mounted.container.querySelector<HTMLElement>('button[aria-label="自动刷新间隔"]')!;
+    const persisted = mounted.container.querySelector<HTMLElement>('button[aria-label="Auto refresh interval"]')!;
     expect(persisted.textContent).toContain("Close");
   });
 
@@ -254,7 +254,7 @@ describe("Docker insight controls (M61)", () => {
     expect(mockedText()).toContain("shop");
     expect(mockedText()).toContain("/home/alice/app");
     expect(mockedText()).toContain("Sensitive values were masked automatically based on variable names and credentials in connection strings");
-    expect(mockedText()).not.toContain("显示敏感值");
+    expect(mockedText()).not.toContain("Show sensitive values");
 
     const rowOf = (needle: string) =>
       [...m.container.querySelectorAll("tbody tr")].find((r) => r.textContent?.includes(needle));
@@ -268,7 +268,7 @@ describe("Docker insight controls (M61)", () => {
 
     clickButton(m.container, "Refresh");
     clickButton(m.container, "Statistics");
-    await waitFor(() => expect(mockedText()).toContain("每 3 秒自动刷新"));
+    await waitFor(() => expect(mockedText()).toContain("Refreshes every 3 seconds"));
     clickButton(m.container, "Files");
     await waitFor(() => expect(mockedText()).toContain("Lists container directory contents only; does not read files"));
     clickButton(m.container, "Details");
@@ -306,7 +306,7 @@ describe("Docker insight controls (M61)", () => {
     expect(mockedText()).toContain("Reading container configuration…");
 
     clickButton(m.container, "Back");
-    await waitFor(() => expect(m.container.querySelectorAll('button[title="详情 / 统计 / 文件"]').length).toBe(2));
+    await waitFor(() => expect(m.container.querySelectorAll('button[title="Details / Stats / Files"]').length).toBe(2));
     await openInsight(m, 1);
     await waitFor(() => expect(mockedText()).toContain("redis:7"));
 
@@ -322,7 +322,7 @@ describe("Docker insight controls (M61)", () => {
     await openInsight(m, 0);
     clickButton(m.container, "Statistics");
 
-    await waitFor(() => expect(mockedText()).toContain("每 3 秒自动刷新"));
+    await waitFor(() => expect(mockedText()).toContain("Refreshes every 3 seconds"));
     expect(mockedText()).toContain("web");
     expect(mockedText()).toContain("1.50%");
     expect(mockedText()).toContain("Current");
@@ -338,19 +338,19 @@ describe("Docker insight controls (M61)", () => {
     clickButton(m.container, "Statistics");
 
     await waitFor(() => expect(mockedText()).toContain("The container is stopped"));
-    expect(mockedText()).toContain("只有运行中的容器才有统计");
+    expect(mockedText()).toContain("only running containers have statistics");
   });
 
   it("disables terminal and files for stopped containers with startup hints", async () => {
     const m = (mounted = mountPanel());
     await waitFor(() =>
-      expect(m.container.querySelector('button[title="容器已停止，启动后可进入终端"]')).not.toBeNull(),
+      expect(m.container.querySelector('button[title="The container has stopped. Start it to open a terminal"]')).not.toBeNull(),
     );
     const runningTerminal = m.container.querySelector<HTMLButtonElement>(
-      'button[title="进入容器终端"]',
+      'button[title="Open container terminal"]',
     )!;
     const stoppedTerminal = m.container.querySelector<HTMLButtonElement>(
-      'button[title="容器已停止，启动后可进入终端"]',
+      'button[title="The container has stopped. Start it to open a terminal"]',
     )!;
     expect(runningTerminal.disabled).toBe(false);
     expect(stoppedTerminal.disabled).toBe(true);
@@ -569,7 +569,7 @@ describe("Docker insight controls (M61)", () => {
     const titles = [...m.container.querySelectorAll("[title]")].map(
       (el) => el.getAttribute("title") ?? "",
     );
-    expect(titles.some((t) => t === `上级：/${REDACTED_MARK}`)).toBe(true);
+    expect(titles.some((t) => t === `Parent: /${REDACTED_MARK}`)).toBe(true);
     expect(titles.some((t) => t === `/${REDACTED_MARK}/app`)).toBe(true);
     for (const t of titles) expect(t).not.toContain("secrets");
 
@@ -579,7 +579,7 @@ describe("Docker insight controls (M61)", () => {
     if (!serverRow) throw new Error("server.js row not found");
     expect(serverRow.className).not.toContain("cursor-pointer");
     expect(serverRow.getAttribute("title")).toBe(
-      `/${REDACTED_MARK}/app/server.js（仅列出目录内容，不读取文件）`,
+      `/${REDACTED_MARK}/app/server.js (lists directory contents only, does not read files)`,
     );
     click(serverRow);
     await flush();
@@ -636,7 +636,7 @@ describe("Docker insight controls (M61)", () => {
 
     await waitFor(() => expect(mockedText()).toContain("Loading container status"));
     pending.resolve([containerA]);
-    await waitFor(() => expect(mockedText()).toContain("1 运行中 / 共 1"));
+    await waitFor(() => expect(mockedText()).toContain("1 running / 1 total"));
     expect(mockedText()).not.toContain("Loading container status");
   });
 
@@ -655,35 +655,35 @@ describe("Docker insight controls (M61)", () => {
     mocks.ps.mockRejectedValueOnce(new Error("bash: docker: command not found"));
     mounted = mountPanel();
 
-    await waitFor(() => expect(mockedText()).toContain("未能加载容器列表"));
-    expect(mockedText()).toContain("该主机没有安装 Docker");
+    await waitFor(() => expect(mockedText()).toContain("Could not load Container list"));
+    expect(mockedText()).toContain("Docker is not installed on this host");
   });
 
   it("prunes picked containers and bulk counts after the list shrinks", async () => {
     const m = (mounted = mountPanel());
     await waitFor(() =>
-      expect(m.container.querySelectorAll('input[aria-label^="选择 "]').length).toBe(2),
+      expect(m.container.querySelectorAll('input[aria-label^="Select "]:not([aria-label^="Select all"])').length).toBe(2),
     );
-    click(m.container.querySelector<HTMLInputElement>('input[aria-label="选择 web"]')!);
-    click(m.container.querySelector<HTMLInputElement>('input[aria-label="选择 worker"]')!);
-    await waitFor(() => expect(mockedText()).toContain("已选 2"));
+    click(m.container.querySelector<HTMLInputElement>('input[aria-label="Select web"]')!);
+    click(m.container.querySelector<HTMLInputElement>('input[aria-label="Select worker"]')!);
+    await waitFor(() => expect(mockedText()).toContain("2 selected"));
 
     mocks.ps.mockResolvedValue([containerA]);
     clickButton(m.container, "Refresh");
     await waitFor(() =>
-      expect(m.container.querySelectorAll('input[aria-label^="选择 "]').length).toBe(1),
+      expect(m.container.querySelectorAll('input[aria-label^="Select "]:not([aria-label^="Select all"])').length).toBe(1),
     );
-    await waitFor(() => expect(mockedText()).toContain("已选 1"));
-    expect(mockedText()).not.toContain("已选 2");
-    expect(mockedText()).toContain("删除选中（1）");
+    await waitFor(() => expect(mockedText()).toContain("1 selected"));
+    expect(mockedText()).not.toContain("2 selected");
+    expect(mockedText()).toContain("Delete selected (1)");
   });
 
   it("log follow surfaces an interrupted state with retry when re-attach fails after reconnect", async () => {
     mocks.logsAttach.mockResolvedValueOnce("tab-1").mockRejectedValueOnce(new Error("ssh: session down"));
     const m = (mounted = mountPanel());
-    await waitFor(() => expect(m.container.querySelector('button[title="查看日志"]')).not.toBeNull());
+    await waitFor(() => expect(m.container.querySelector('button[title="View logs"]')).not.toBeNull());
 
-    click(m.container.querySelector('button[title="查看日志"]')!);
+    click(m.container.querySelector('button[title="View logs"]')!);
     await flush();
     await waitFor(() => expect(mockedText()).toContain("Following · closing this tab or going back stops it"));
 
@@ -703,9 +703,9 @@ describe("Docker insight controls (M61)", () => {
   it("log follow ends instead of reporting an active follow once the container is no longer running", async () => {
     mocks.logsAttach.mockResolvedValue("tab-1");
     const m = (mounted = mountPanel());
-    await waitFor(() => expect(m.container.querySelectorAll('button[title="查看日志"]').length).toBe(2));
+    await waitFor(() => expect(m.container.querySelectorAll('button[title="View logs"]').length).toBe(2));
 
-    click(m.container.querySelectorAll('button[title="查看日志"]')[1]);
+    click(m.container.querySelectorAll('button[title="View logs"]')[1]);
     await flush();
     await waitFor(() => expect(mockedText()).toContain("Following · closing this tab or going back stops it"));
 
@@ -813,7 +813,7 @@ describe("destructive delete confirmations (R42, real DialogHost)", () => {
   }
 
   async function removeFromRowMenu(container: HTMLElement) {
-    click(container.querySelector('button[aria-label$="更多操作"]')!);
+    click(container.querySelector('button[aria-label^="More actions for"]')!);
     await waitFor(() => expect(document.body.querySelector('[role="menuitem"]')).not.toBeNull());
     const item = Array.from(document.body.querySelectorAll<HTMLElement>('[role="menuitem"]')).find(
       (el) => el.textContent?.includes("Delete container"),
@@ -824,15 +824,15 @@ describe("destructive delete confirmations (R42, real DialogHost)", () => {
 
   it("container remove renders an alertdialog, cancel aborts", async () => {
     const m = (mounted = mountPanelWithDialogHost());
-    await waitFor(() => expect(m.container.querySelector('button[aria-label$="更多操作"]')).not.toBeNull());
+    await waitFor(() => expect(m.container.querySelector('button[aria-label^="More actions for"]')).not.toBeNull());
 
     await removeFromRowMenu(m.container);
     const modal = await openModal();
     expect(modal.getAttribute("role")).toBe("alertdialog");
     // Only the stopped container (worker) offers deletion; the running one (web) must be stopped first.
-    expect(m.container.querySelectorAll('button[aria-label$="更多操作"]').length).toBe(1);
-    expect(modal.textContent).toContain("删除容器 worker（已停止，其数据卷不会删除）");
-    expect(modal.textContent).toContain("挂载卷和主机目录不会被删除");
+    expect(m.container.querySelectorAll('button[aria-label^="More actions for"]').length).toBe(1);
+    expect(modal.textContent).toContain("Delete container worker (Stopped; its data volumes are not deleted)");
+    expect(modal.textContent).toContain("mounted volumes and host directories are not deleted");
     await closeModal(modal, "Cancel");
     expect(mocks.action).not.toHaveBeenCalled();
 
@@ -845,19 +845,19 @@ describe("destructive delete confirmations (R42, real DialogHost)", () => {
 
   it("image remove renders an alertdialog, cancel aborts", async () => {
     const m = (mounted = mountPanelWithDialogHost());
-    await waitFor(() => expect(m.container.querySelector('button[aria-label$="更多操作"]')).not.toBeNull());
+    await waitFor(() => expect(m.container.querySelector('button[aria-label^="More actions for"]')).not.toBeNull());
     click(segmentItem(m.container, "Images"));
-    await waitFor(() => expect(m.container.querySelector('button[title="删除镜像"]')).not.toBeNull());
+    await waitFor(() => expect(m.container.querySelector('button[title="Delete image"]')).not.toBeNull());
 
-    click(m.container.querySelector('button[title="删除镜像"]')!);
+    click(m.container.querySelector('button[title="Delete image"]')!);
     const modal = await openModal();
     expect(modal.getAttribute("role")).toBe("alertdialog");
-    expect(modal.textContent).toContain("删除镜像 nginx:1.25");
-    expect(modal.textContent).toContain("镜像本体也会被删除");
+    expect(modal.textContent).toContain("Delete image nginx:1.25");
+    expect(modal.textContent).toContain("the image itself is deleted too");
     await closeModal(modal, "Cancel");
     expect(mocks.imageRemove).not.toHaveBeenCalled();
 
-    click(m.container.querySelector('button[title="删除镜像"]')!);
+    click(m.container.querySelector('button[title="Delete image"]')!);
     const modal2 = await openModal();
     await closeModal(modal2, "OK");
     await waitFor(() => expect(mocks.imageRemove).toHaveBeenCalledWith("s1", "nginx:1.25", false));
@@ -866,20 +866,20 @@ describe("destructive delete confirmations (R42, real DialogHost)", () => {
   it("untagged image remove explains the image itself is deleted", async () => {
     mocks.images.mockResolvedValue([imageA, imageUntagged]);
     const m = (mounted = mountPanelWithDialogHost());
-    await waitFor(() => expect(m.container.querySelector('button[aria-label$="更多操作"]')).not.toBeNull());
+    await waitFor(() => expect(m.container.querySelector('button[aria-label^="More actions for"]')).not.toBeNull());
     click(segmentItem(m.container, "Images"));
-    await waitFor(() => expect(m.container.querySelectorAll('button[title="删除镜像"]').length).toBe(2));
+    await waitFor(() => expect(m.container.querySelectorAll('button[title="Delete image"]').length).toBe(2));
 
-    click(m.container.querySelectorAll('button[title="删除镜像"]')[1]);
+    click(m.container.querySelectorAll('button[title="Delete image"]')[1]);
     const modal = await openModal();
     expect(modal.getAttribute("role")).toBe("alertdialog");
-    expect(modal.textContent).toContain("删除镜像 sha256:bbb222");
-    expect(modal.textContent).toContain("镜像本体");
-    expect(modal.textContent).toContain("之后无法再用它创建容器");
+    expect(modal.textContent).toContain("Delete image sha256:bbb222");
+    expect(modal.textContent).toContain("the image itself");
+    expect(modal.textContent).toContain("you can no longer create containers from it");
     await closeModal(modal, "Cancel");
     expect(mocks.imageRemove).not.toHaveBeenCalled();
 
-    click(m.container.querySelectorAll('button[title="删除镜像"]')[1]);
+    click(m.container.querySelectorAll('button[title="Delete image"]')[1]);
     const modal2 = await openModal();
     await closeModal(modal2, "OK");
     await waitFor(() => expect(mocks.imageRemove).toHaveBeenCalledWith("s1", "sha256:bbb222", false));
@@ -887,36 +887,36 @@ describe("destructive delete confirmations (R42, real DialogHost)", () => {
 
   it("image remove explains the last-tag deletes the image itself", async () => {
     const m = (mounted = mountPanelWithDialogHost());
-    await waitFor(() => expect(m.container.querySelector('button[aria-label$="更多操作"]')).not.toBeNull());
+    await waitFor(() => expect(m.container.querySelector('button[aria-label^="More actions for"]')).not.toBeNull());
     click(segmentItem(m.container, "Images"));
-    await waitFor(() => expect(m.container.querySelector('button[title="删除镜像"]')).not.toBeNull());
+    await waitFor(() => expect(m.container.querySelector('button[title="Delete image"]')).not.toBeNull());
 
-    click(m.container.querySelector('button[title="删除镜像"]')!);
+    click(m.container.querySelector('button[title="Delete image"]')!);
     const modal = await openModal();
-    expect(modal.textContent).toContain("删除镜像 nginx:1.25");
-    expect(modal.textContent).toContain("最后一个标签");
-    expect(modal.textContent).toContain("将删除此镜像标签");
-    expect(modal.textContent).toContain("镜像本体也会被删除");
+    expect(modal.textContent).toContain("Delete image nginx:1.25");
+    expect(modal.textContent).toContain("last tag");
+    expect(modal.textContent).toContain("This deletes the image tag");
+    expect(modal.textContent).toContain("the image itself is deleted too");
     await closeModal(modal, "Cancel");
     expect(mocks.imageRemove).not.toHaveBeenCalled();
   });
 
   it("bulk image remove for tagged-only selection explains the last-tag consequence", async () => {
     const m = (mounted = mountPanelWithDialogHost());
-    await waitFor(() => expect(m.container.querySelector('button[aria-label$="更多操作"]')).not.toBeNull());
+    await waitFor(() => expect(m.container.querySelector('button[aria-label^="More actions for"]')).not.toBeNull());
     click(segmentItem(m.container, "Images"));
-    await waitFor(() => expect(m.container.querySelector('button[title="删除镜像"]')).not.toBeNull());
+    await waitFor(() => expect(m.container.querySelector('button[title="Delete image"]')).not.toBeNull());
 
-    const pickA = m.container.querySelector<HTMLInputElement>('input[aria-label="选择 nginx:1.25"]');
+    const pickA = m.container.querySelector<HTMLInputElement>('input[aria-label="Select nginx:1.25"]');
     if (!pickA) throw new Error("pick checkbox not found");
     click(pickA);
-    await waitFor(() => expect(m.container.textContent).toContain("已选 1"));
+    await waitFor(() => expect(m.container.textContent).toContain("1 selected"));
 
-    clickButton(m.container, "删除选中（1）");
+    clickButton(m.container, "Delete selected (1)");
     const modal = await openModal();
-    expect(modal.textContent).toContain("删除选中的 1 个镜像");
-    expect(modal.textContent).toContain("最后一个标签");
-    expect(modal.textContent).toContain("镜像本体也会被删除");
+    expect(modal.textContent).toContain("Delete the 1 selected Images");
+    expect(modal.textContent).toContain("last tag");
+    expect(modal.textContent).toContain("the image itself is deleted too");
     await closeModal(modal, "Cancel");
     expect(mocks.imageRemove).not.toHaveBeenCalled();
   });
@@ -924,39 +924,39 @@ describe("destructive delete confirmations (R42, real DialogHost)", () => {
   it("prunes picked images and bulk counts after the list shrinks", async () => {
     mocks.images.mockResolvedValue([imageA, imageUntagged]);
     const m = (mounted = mountPanelWithDialogHost());
-    await waitFor(() => expect(m.container.querySelector('button[aria-label$="更多操作"]')).not.toBeNull());
+    await waitFor(() => expect(m.container.querySelector('button[aria-label^="More actions for"]')).not.toBeNull());
     click(segmentItem(m.container, "Images"));
     await waitFor(() =>
-      expect(m.container.querySelectorAll('button[title="删除镜像"]').length).toBe(2),
+      expect(m.container.querySelectorAll('button[title="Delete image"]').length).toBe(2),
     );
-    click(m.container.querySelector<HTMLInputElement>('input[aria-label="选择 nginx:1.25"]')!);
-    click(m.container.querySelector<HTMLInputElement>('input[aria-label="选择 <none>:<none>"]')!);
-    await waitFor(() => expect(m.container.textContent).toContain("已选 2"));
+    click(m.container.querySelector<HTMLInputElement>('input[aria-label="Select nginx:1.25"]')!);
+    click(m.container.querySelector<HTMLInputElement>('input[aria-label="Select <none>:<none>"]')!);
+    await waitFor(() => expect(m.container.textContent).toContain("2 selected"));
 
     mocks.images.mockResolvedValue([imageA]);
     clickButton(m.container, "Refresh");
     await waitFor(() =>
-      expect(m.container.querySelectorAll('button[title="删除镜像"]').length).toBe(1),
+      expect(m.container.querySelectorAll('button[title="Delete image"]').length).toBe(1),
     );
-    await waitFor(() => expect(m.container.textContent).toContain("已选 1"));
-    expect(m.container.textContent).not.toContain("已选 2");
-    expect(m.container.textContent).toContain("删除选中（1）");
+    await waitFor(() => expect(m.container.textContent).toContain("1 selected"));
+    expect(m.container.textContent).not.toContain("2 selected");
+    expect(m.container.textContent).toContain("Delete selected (1)");
   });
 
   it("stop asks for confirmation with consequences, cancel aborts", async () => {
     const m = (mounted = mountPanelWithDialogHost());
-    await waitFor(() => expect(m.container.querySelector('button[title="停止"]')).not.toBeNull());
+    await waitFor(() => expect(m.container.querySelector('button[title="Stop"]')).not.toBeNull());
 
-    click(m.container.querySelector('button[title="停止"]')!);
+    click(m.container.querySelector('button[title="Stop"]')!);
     const modal = await openModal();
     expect(modal.getAttribute("role")).toBe("alertdialog");
-    expect(modal.textContent).toContain("停止容器 web");
-    expect(modal.textContent).toContain("服务会中断");
-    expect(modal.textContent).toContain("可以重新启动");
+    expect(modal.textContent).toContain("Stop container web");
+    expect(modal.textContent).toContain("services it provides will be interrupted");
+    expect(modal.textContent).toContain("you can start it again later");
     await closeModal(modal, "Cancel");
     expect(mocks.action).not.toHaveBeenCalled();
 
-    click(m.container.querySelector('button[title="停止"]')!);
+    click(m.container.querySelector('button[title="Stop"]')!);
     const modal2 = await openModal();
     await closeModal(modal2, "OK");
     await waitFor(() => expect(mocks.action).toHaveBeenCalledWith("s1", containerA.id, "stop"));
@@ -964,38 +964,38 @@ describe("destructive delete confirmations (R42, real DialogHost)", () => {
 
   it("restart asks for confirmation with consequences", async () => {
     const m = (mounted = mountPanelWithDialogHost());
-    await waitFor(() => expect(m.container.querySelector('button[title="重启"]')).not.toBeNull());
+    await waitFor(() => expect(m.container.querySelector('button[title="Restart"]')).not.toBeNull());
 
-    click(m.container.querySelector('button[title="重启"]')!);
+    click(m.container.querySelector('button[title="Restart"]')!);
     const modal = await openModal();
     expect(modal.getAttribute("role")).toBe("alertdialog");
-    expect(modal.textContent).toContain("重启容器 web");
-    expect(modal.textContent).toContain("先停止再启动");
+    expect(modal.textContent).toContain("Restart container web");
+    expect(modal.textContent).toContain("stopped and then started");
     await closeModal(modal, "OK");
     await waitFor(() => expect(mocks.action).toHaveBeenCalledWith("s1", containerA.id, "restart"));
   });
 
   it("bulk remove skips running containers, says so, and only removes the stopped ones", async () => {
     const m = (mounted = mountPanelWithDialogHost());
-    await waitFor(() => expect(m.container.querySelectorAll('button[aria-label$="更多操作"]').length).toBe(1));
+    await waitFor(() => expect(m.container.querySelectorAll('button[aria-label^="More actions for"]').length).toBe(1));
 
-    const pickA = m.container.querySelector<HTMLInputElement>('input[aria-label="选择 web"]');
-    const pickB = m.container.querySelector<HTMLInputElement>('input[aria-label="选择 worker"]');
+    const pickA = m.container.querySelector<HTMLInputElement>('input[aria-label="Select web"]');
+    const pickB = m.container.querySelector<HTMLInputElement>('input[aria-label="Select worker"]');
     if (!pickA || !pickB) throw new Error("pick checkboxes not found");
     click(pickA);
     click(pickB);
-    await waitFor(() => expect(m.container.textContent).toContain("已选 2"));
+    await waitFor(() => expect(m.container.textContent).toContain("2 selected"));
 
-    clickButton(m.container, "删除选中（2）");
+    clickButton(m.container, "Delete selected (2)");
     const modal = await openModal();
     expect(modal.getAttribute("role")).toBe("alertdialog");
-    expect(modal.textContent).toContain("删除选中的 1 个容器");
-    expect(modal.textContent).toContain("另有 1 个容器尚未停止，不会被删除");
-    expect(modal.textContent).toContain("挂载卷和主机目录不会被删除");
+    expect(modal.textContent).toContain("Delete the 1 selected Containers");
+    expect(modal.textContent).toContain("1 other containers are not stopped yet and will not be deleted");
+    expect(modal.textContent).toContain("mounted volumes and host directories are not deleted");
     await closeModal(modal, "Cancel");
     expect(mocks.action).not.toHaveBeenCalled();
 
-    clickButton(m.container, "删除选中（2）");
+    clickButton(m.container, "Delete selected (2)");
     const modal2 = await openModal();
     await closeModal(modal2, "OK");
     await waitFor(() => expect(mocks.action).toHaveBeenCalledTimes(1));
@@ -1006,11 +1006,11 @@ describe("destructive delete confirmations (R42, real DialogHost)", () => {
   it("bulk remove refuses when every selected container is still running", async () => {
     mocks.ps.mockResolvedValue([containerA]);
     const m = (mounted = mountPanelWithDialogHost());
-    await waitFor(() => expect(m.container.querySelector('input[aria-label="选择 web"]')).not.toBeNull());
-    click(m.container.querySelector<HTMLInputElement>('input[aria-label="选择 web"]')!);
-    await waitFor(() => expect(m.container.textContent).toContain("已选 1"));
-    clickButton(m.container, "删除选中（1）");
-    await waitFor(() => expect(mocks.toast).toHaveBeenCalledWith("info", expect.stringContaining("先停止")));
+    await waitFor(() => expect(m.container.querySelector('input[aria-label="Select web"]')).not.toBeNull());
+    click(m.container.querySelector<HTMLInputElement>('input[aria-label="Select web"]')!);
+    await waitFor(() => expect(m.container.textContent).toContain("1 selected"));
+    clickButton(m.container, "Delete selected (1)");
+    await waitFor(() => expect(mocks.toast).toHaveBeenCalledWith("info", expect.stringContaining("Stop")));
     expect(mocks.action).not.toHaveBeenCalled();
     expect(document.body.querySelector('[role="alertdialog"]')).toBeNull();
   });
@@ -1018,26 +1018,26 @@ describe("destructive delete confirmations (R42, real DialogHost)", () => {
   it("bulk image remove with mixed tagged and untagged covers both consequences", async () => {
     mocks.images.mockResolvedValue([imageA, imageUntagged]);
     const m = (mounted = mountPanelWithDialogHost());
-    await waitFor(() => expect(m.container.querySelector('button[aria-label$="更多操作"]')).not.toBeNull());
+    await waitFor(() => expect(m.container.querySelector('button[aria-label^="More actions for"]')).not.toBeNull());
     click(segmentItem(m.container, "Images"));
-    await waitFor(() => expect(m.container.querySelectorAll('button[title="删除镜像"]').length).toBe(2));
+    await waitFor(() => expect(m.container.querySelectorAll('button[title="Delete image"]').length).toBe(2));
 
-    const pickA = m.container.querySelector<HTMLInputElement>('input[aria-label="选择 nginx:1.25"]');
-    const pickU = m.container.querySelector<HTMLInputElement>('input[aria-label="选择 <none>:<none>"]');
+    const pickA = m.container.querySelector<HTMLInputElement>('input[aria-label="Select nginx:1.25"]');
+    const pickU = m.container.querySelector<HTMLInputElement>('input[aria-label="Select <none>:<none>"]');
     if (!pickA || !pickU) throw new Error("pick checkboxes not found");
     click(pickA);
     click(pickU);
-    await waitFor(() => expect(m.container.textContent).toContain("已选 2"));
+    await waitFor(() => expect(m.container.textContent).toContain("2 selected"));
 
-    clickButton(m.container, "删除选中（2）");
+    clickButton(m.container, "Delete selected (2)");
     const modal = await openModal();
     expect(modal.getAttribute("role")).toBe("alertdialog");
-    expect(modal.textContent).toContain("删除选中的 2 个镜像");
-    expect(modal.textContent).toContain("镜像本体");
-    expect(modal.textContent).toContain("最后一个标签");
-    expect(modal.textContent).toContain("无标签镜像的本体将被删除");
-    expect(modal.textContent).toContain("其余镜像只删除对应标签");
-    expect(modal.textContent).toContain("镜像本体也会被删除");
+    expect(modal.textContent).toContain("Delete the 2 selected Images");
+    expect(modal.textContent).toContain("the image itself");
+    expect(modal.textContent).toContain("last tag");
+    expect(modal.textContent).toContain("Untagged images themselves will be deleted");
+    expect(modal.textContent).toContain("For other images only the matching tag is removed");
+    expect(modal.textContent).toContain("the image itself is deleted too");
     await closeModal(modal, "Cancel");
     expect(mocks.imageRemove).not.toHaveBeenCalled();
   });

@@ -189,14 +189,14 @@ func TestUpdateServerAssemblyDegrades(t *testing.T) {
 	response = dispatchHostKeyTest(t, production, "app_update_install", `null`)
 	var install update.Result
 	requireStoreTestResponse(t, response, &install)
-	if install.Installed || !strings.Contains(install.UnavailableReason, "服务端模式") {
+	if install.Installed || !strings.Contains(install.UnavailableReason, "Server mode") {
 		t.Fatalf("server install = %+v", install)
 	}
 
 	response = dispatchHostKeyTest(t, production, "app_restart", `null`)
 	var restart update.Result
 	requireStoreTestResponse(t, response, &restart)
-	if restart.Restarted || !strings.Contains(restart.UnavailableReason, "服务端模式") {
+	if restart.Restarted || !strings.Contains(restart.UnavailableReason, "Server mode") {
 		t.Fatalf("server restart = %+v", restart)
 	}
 }
@@ -308,25 +308,25 @@ func TestUpdateInstallIPCPreservesKnownUserErrors(t *testing.T) {
 		code    ipc.Code
 	}{
 		{name: "concurrent install", kind: update.UserErrorBadParam, message: "Installing the update. Please wait.", code: ipc.CodeBadParam},
-		{name: "version mismatch", kind: update.UserErrorBadParam, message: "待安装版本 0.2.2 与最新版本 0.3.0 不一致", code: ipc.CodeBadParam},
-		{name: "version unavailable", kind: update.UserErrorNotFound, message: "版本 0.3.0 不存在或不可用", code: ipc.CodeNotFound},
-		{name: "check failure", kind: update.UserErrorIO, message: "检查更新失败: GitHub Releases API 返回 503 Service Unavailable", code: ipc.CodeIO},
-		{name: "checksum fetch failure", kind: update.UserErrorIO, message: "获取校验和失败: 下载 SHA256SUMS 返回 503 Service Unavailable", code: ipc.CodeIO},
-		{name: "download failure", kind: update.UserErrorIO, message: "下载 NexTerm.deb 失败: connection reset", code: ipc.CodeIO},
-		{name: "download status", kind: update.UserErrorIO, message: "下载 NexTerm.deb 返回 404 Not Found", code: ipc.CodeIO},
-		{name: "download write failure", kind: update.UserErrorIO, message: "写入 NexTerm.deb 失败: disk full", code: ipc.CodeIO},
-		{name: "digest failure", kind: update.UserErrorIO, message: "计算 NexTerm.deb 摘要失败: read failed", code: ipc.CodeIO},
-		{name: "checksum missing", kind: update.UserErrorIO, message: "SHA256SUMS 缺少 NexTerm.deb 的校验和", code: ipc.CodeIO},
-		{name: "checksum mismatch", kind: update.UserErrorIO, message: "NexTerm.deb 的 SHA-256 校验失败：期望 expected，实际 actual", code: ipc.CodeIO},
-		{name: "linux read failure", kind: update.UserErrorIO, message: "读取 NexTerm.deb 失败: unexpected EOF", code: ipc.CodeIO},
-		{name: "linux replace failure", kind: update.UserErrorIO, message: "替换当前可执行文件失败: permission denied", code: ipc.CodeIO},
-		{name: "darwin attach failure", kind: update.UserErrorIO, message: "hdiutil attach 失败: exit status 1 (invalid image)", code: ipc.CodeIO},
-		{name: "darwin app missing", kind: update.UserErrorIO, message: "dmg 中没有 .app: NexTerm.dmg", code: ipc.CodeIO},
-		{name: "darwin cleanup failure", kind: update.UserErrorIO, message: "清理旧应用失败: permission denied", code: ipc.CodeIO},
-		{name: "darwin copy failure", kind: update.UserErrorIO, message: "复制 NexTerm.app 到 /Applications 失败: exit status 1 (copy failed)", code: ipc.CodeIO},
-		{name: "windows executable missing", kind: update.UserErrorIO, message: "安装完成后未找到新可执行文件 C:\\NexTerm\\nexterm.exe", code: ipc.CodeIO},
-		{name: "windows backup failure", kind: update.UserErrorIO, message: "备份当前可执行文件失败: permission denied", code: ipc.CodeIO},
-		{name: "windows installer failure", kind: update.UserErrorIO, message: "NSIS 静默安装失败: exit status 1 (installer failed)", code: ipc.CodeIO},
+		{name: "version mismatch", kind: update.UserErrorBadParam, message: "The version to install, 0.2.2, does not match the latest version 0.3.0", code: ipc.CodeBadParam},
+		{name: "version unavailable", kind: update.UserErrorNotFound, message: "Version 0.3.0 does not exist or is unavailable", code: ipc.CodeNotFound},
+		{name: "check failure", kind: update.UserErrorIO, message: "Failed to check for updates: GitHub Releases API returned 503 Service Unavailable", code: ipc.CodeIO},
+		{name: "checksum fetch failure", kind: update.UserErrorIO, message: "Failed to get the checksums: Downloading SHA256SUMS returned 503 Service Unavailable", code: ipc.CodeIO},
+		{name: "download failure", kind: update.UserErrorIO, message: "Failed to download NexTerm.deb: connection reset", code: ipc.CodeIO},
+		{name: "download status", kind: update.UserErrorIO, message: "Downloading NexTerm.deb returned 404 Not Found", code: ipc.CodeIO},
+		{name: "download write failure", kind: update.UserErrorIO, message: "Failed to write NexTerm.deb: disk full", code: ipc.CodeIO},
+		{name: "digest failure", kind: update.UserErrorIO, message: "Failed to compute the digest of NexTerm.deb: read failed", code: ipc.CodeIO},
+		{name: "checksum missing", kind: update.UserErrorIO, message: "SHA256SUMS is missing a checksum for NexTerm.deb", code: ipc.CodeIO},
+		{name: "checksum mismatch", kind: update.UserErrorIO, message: "SHA-256 verification of NexTerm.deb failed: expected expected, got actual", code: ipc.CodeIO},
+		{name: "linux read failure", kind: update.UserErrorIO, message: "Failed to read NexTerm.deb: unexpected EOF", code: ipc.CodeIO},
+		{name: "linux replace failure", kind: update.UserErrorIO, message: "Failed to replace the current executable: permission denied", code: ipc.CodeIO},
+		{name: "darwin attach failure", kind: update.UserErrorIO, message: "hdiutil attach failed: exit status 1 (invalid image)", code: ipc.CodeIO},
+		{name: "darwin app missing", kind: update.UserErrorIO, message: "No .app in the dmg: NexTerm.dmg", code: ipc.CodeIO},
+		{name: "darwin cleanup failure", kind: update.UserErrorIO, message: "Failed to clean up the old app: permission denied", code: ipc.CodeIO},
+		{name: "darwin copy failure", kind: update.UserErrorIO, message: "Failed to install NexTerm.app to /Applications: exit status 1 (copy failed)", code: ipc.CodeIO},
+		{name: "windows executable missing", kind: update.UserErrorIO, message: "The new executable was not found after installation C:\\NexTerm\\nexterm.exe", code: ipc.CodeIO},
+		{name: "windows backup failure", kind: update.UserErrorIO, message: "Failed to back up the current executable: permission denied", code: ipc.CodeIO},
+		{name: "windows installer failure", kind: update.UserErrorIO, message: "NSIS silent install failed: exit status 1 (installer failed)", code: ipc.CodeIO},
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
@@ -376,14 +376,14 @@ func TestUpdateInstallIPCPreservesLinuxDebErrors(t *testing.T) {
 				archive[index+60] = 0
 				return name, archive
 			},
-			message: func(name string) string { return "解压 " + name + " 失败: gzip: invalid header" },
+			message: func(name string) string { return "Failed to extract " + name + ": gzip: invalid header" },
 		},
 		{
 			name: "executable missing",
 			archive: func(t *testing.T) (string, []byte) {
 				return updateIPCDebArchiveWithPath(t, "0.3.0", "usr/bin/other")
 			},
-			message: func(name string) string { return name + " 中没有 nexterm-desktop" },
+			message: func(name string) string { return name + " does not contain nexterm-desktop" },
 		},
 	}
 	for _, test := range tests {
@@ -419,10 +419,10 @@ func TestUpdateRestartReportsPlatformInstallerFailure(t *testing.T) {
 	switch runtime.GOOS {
 	case "darwin":
 		archiveName = "nexterm-desktop_macos_" + runtime.GOARCH + "_0.3.0.dmg"
-		wantPrefix = "hdiutil attach 失败: "
+		wantPrefix = "hdiutil attach failed: "
 	case "windows":
 		archiveName = "nexterm-desktop_windows_" + runtime.GOARCH + "_0.3.0.exe"
-		wantPrefix = "NSIS 静默安装失败: "
+		wantPrefix = "NSIS silent install failed: "
 	default:
 		t.Skip("macOS and Windows installer errors")
 	}

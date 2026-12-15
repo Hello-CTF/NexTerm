@@ -218,7 +218,7 @@ describe("key bar modifier lock", () => {
 
 describe("key bar dialogs and the soft keyboard", () => {
   function closeDialog(label: string) {
-    click(byAria(`关闭${label}`));
+    click(byAria(`Close ${label}`));
   }
 
   it("refocuses the terminal when a dialog opened over the soft keyboard closes", async () => {

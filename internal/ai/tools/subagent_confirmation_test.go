@@ -20,7 +20,7 @@ import (
 	"github.com/cloudwego/eino/schema"
 )
 
-const subagentConfirmationMarker = "子代理内无法请求确认"
+const subagentConfirmationMarker = "but a subagent cannot ask for confirmation"
 
 type scriptedModel struct {
 	mu     sync.Mutex
@@ -179,12 +179,12 @@ func TestSubagentExecutionKeepsPermissionDecision(t *testing.T) {
 		t.Fatalf("call needing confirmation was not refused: %+v calls=%d", asked, transport.calls())
 	}
 	modelText := provider.ProjectModelOutput("exec_commands", asked.OK, asked.Text, false, false)
-	if !strings.Contains(modelText, "confirmation is not available inside a subagent") || !strings.Contains(modelText, "parent agent") {
-		t.Fatalf("model-facing text not translated: %q", modelText)
+	if !strings.Contains(modelText, subagentConfirmationMarker) || !strings.Contains(modelText, "main agent") {
+		t.Fatalf("model-facing text lost the refusal: %q", modelText)
 	}
 
 	forbidden, err := child.initial(ctx, execCall("forbidden", "rm -rf /"))
-	if err != nil || forbidden.OK || !strings.Contains(forbidden.Text, "权限策略已拒绝") || transport.calls() != 1 {
+	if err != nil || forbidden.OK || !strings.Contains(forbidden.Text, "Denied by permission policy") || transport.calls() != 1 {
 		t.Fatalf("forbidden call was not denied by policy: %+v err=%v calls=%d", forbidden, err, transport.calls())
 	}
 

@@ -165,12 +165,12 @@ describe("multi-line paste prompt", () => {
     const { result, prompted } = await paste(["l1", "l2", "l3", "l4", "l5", "l6", "l7"].join("\n"), "t1");
     expect(prompted).toBe(true);
     const text = dialog()?.textContent ?? "";
-    expect(text).toContain("即将向终端粘贴 7 行文本");
+    expect(text).toContain("You are about to paste 7 lines of text into the terminal");
     expect(text).toContain("Multiline content may contain several commands, and some programs run them line by line immediately. Check the source and content.");
-    const preview = dialog()?.querySelector('[aria-label="粘贴内容预览"]')?.textContent ?? "";
+    const preview = dialog()?.querySelector('[aria-label="Pasted content preview"]')?.textContent ?? "";
     expect(preview).toContain("l5");
     expect(preview).not.toContain("l6");
-    expect(preview).toContain("…（共 7 行）");
+    expect(preview).toContain("... (7 lines in total)");
     expect(mocks.ask).not.toHaveBeenCalled();
     click(button("Paste"));
     await expect(result).resolves.toBe(true);
@@ -422,7 +422,7 @@ describe("multi-line paste prompt", () => {
       seedTabs(["t2"]);
     });
     await expect(forT1.result).resolves.toBe(false);
-    expect(dialog()?.textContent).toContain("即将向终端粘贴 2 行文本");
+    expect(dialog()?.textContent).toContain("You are about to paste 2 lines of text into the terminal");
     keyUp(document.body, "Control");
     click(button("Paste"));
     await expect(forT2.result).resolves.toBe(true);

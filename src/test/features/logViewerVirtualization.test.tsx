@@ -234,15 +234,15 @@ describe("LogViewer viewport virtualization (real virtualizer)", () => {
     await waitForText(mounted, "line 0 ERROR boom");
 
     const search = mounted.container.querySelector<HTMLInputElement>(
-      'input[placeholder="过滤当前分块…"]',
+      'input[placeholder="Filter current chunk…"]',
     );
     if (!search) throw new Error("search input not found");
     setInputValue(search, "error boom");
-    await flushUntil(() => (mounted!.container.textContent ?? "").includes("行匹配"));
+    await flushUntil(() => (mounted!.container.textContent ?? "").includes("matching lines"));
 
     const chunkLines = FILE_TEXT.slice(0, CHUNK).split("\n");
     const expected = chunkLines.filter((l) => l.toLowerCase().includes("error boom")).length;
-    expect(mounted.container.textContent).toContain(`${expected} 行匹配`);
+    expect(mounted.container.textContent).toContain(`${expected} matching lines`);
 
     const rows = renderedRows(mounted);
     expect(rows.length).toBeGreaterThan(10);
@@ -268,7 +268,7 @@ describe("LogViewer viewport virtualization (real virtualizer)", () => {
     await waitFor(() =>
       expect(mocks.readRange).toHaveBeenLastCalledWith(SESSION, LOG_PATH, CHUNK, CHUNK),
     );
-    await flushUntil(() => (mounted!.container.textContent ?? "").includes(`分块 2 / ${PAGES}`));
+    await flushUntil(() => (mounted!.container.textContent ?? "").includes(`Chunk 2 / ${PAGES}`));
 
     const rows = renderedRows(mounted);
     expect(rows.length).toBeGreaterThan(0);

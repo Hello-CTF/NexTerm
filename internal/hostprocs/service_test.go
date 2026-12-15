@@ -114,7 +114,7 @@ func TestListPOSIXShellNeverRunsWindows(t *testing.T) {
 func TestListPOSIXNoPS(t *testing.T) {
 	r := &fakeRunner{reply: func(string) (base.ExecResult, error) { return ok(sentinelPrefix + "none\n") }}
 	_, err := newSvc(r, ShellPOSIX, nil).List(context.Background(), "s1")
-	if err == nil || !strings.Contains(err.Error(), "ps 不可用") {
+	if err == nil || !strings.Contains(err.Error(), "ps is unavailable") {
 		t.Errorf("err=%v", err)
 	}
 }
@@ -375,18 +375,18 @@ func TestKillAuditFailureIsVisible(t *testing.T) {
 		"error":   newSvc(broken, ShellPOSIX, failing),
 	} {
 		_, err := svc.Kill(context.Background(), args)
-		if err == nil || !strings.Contains(err.Error(), "审计记录写入失败：db down") {
+		if err == nil || !strings.Contains(err.Error(), "failed to write the audit record: db down") {
 			t.Errorf("%s: %v", name, err)
 		}
 	}
 	_, err = newSvc(&fakeRunner{reply: func(string) (base.ExecResult, error) { return ok("") }}, ShellPowerShell, failing).
 		Kill(context.Background(), ProcessKillArgs{SessionID: "s", PID: 4, Name: "System"})
-	if err == nil || !strings.Contains(err.Error(), "审计记录写入失败：db down") {
+	if err == nil || !strings.Contains(err.Error(), "failed to write the audit record: db down") {
 		t.Errorf("pid 4: %v", err)
 	}
 	// no failure, no note
 	_, err = newSvc(refused, ShellPOSIX, &recAuditor{}).Kill(context.Background(), args)
-	if err == nil || strings.Contains(err.Error(), "审计记录写入失败") {
+	if err == nil || strings.Contains(err.Error(), "failed to write the audit record") {
 		t.Errorf("unexpected note: %v", err)
 	}
 }

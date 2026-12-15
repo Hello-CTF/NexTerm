@@ -27,8 +27,8 @@ func TestDescribeHelperBuildReportsStaleHelperWithSessions(t *testing.T) {
 	}
 	text := strings.Join(describeHelperBuildIn(build, "Mon Oct 26 09:00:00 2026", false, true), "\n")
 	for _, want := range []string{
-		"组件进程：4242，启动于 Mon Oct 26 09:00:00 2026", "版本 1.3.0", "运行中的持久终端 3 个",
-		"主机端组件版本较旧（1.3.0，当前 1.3.2），仍有 3 个持久终端在运行；全部结束后将自动更新。",
+		"Component process: 4242, started Mon Oct 26 09:00:00 2026", "version 1.3.0", "3 persistent terminals running",
+		"Note: The host-side component is outdated (1.3.0, current 1.3.2) and 3 persistent terminals are still running; it will update automatically once they all end.",
 	} {
 		if !strings.Contains(text, want) {
 			t.Errorf("status lacks %q:\n%s", want, text)
@@ -87,7 +87,7 @@ func TestDescribeHelperBuildEnvStaleSaysNothing(t *testing.T) {
 			Activity: supervisor.ActivitySnapshot{PTY: 2}},
 		Stale: true, StaleReason: "env", StartShell: "/bin/bash", ExpectedShell: "/bin/zsh", Sessions: 2, SessionsKnown: true,
 	}
-	if text := strings.Join(describeHelperBuild(build), "\n"); strings.Contains(text, "运行环境较早") || strings.Contains(text, "bash") {
+	if text := strings.Join(describeHelperBuild(build), "\n"); strings.Contains(text, "Note:") || strings.Contains(text, "bash") {
 		t.Fatalf("an environment-stale helper is replaced silently and prints nothing about shells:\n%s", text)
 	}
 }
@@ -101,7 +101,7 @@ func TestDescribeHelperBuildEnvStaleInSharedDirTellsTheUser(t *testing.T) {
 	if text := strings.Join(describeHelperBuildIn(build, "", true, false), "\n"); !strings.Contains(text, "Note: "+notice) {
 		t.Fatalf("shared dir status lacks the notice:\n%s", text)
 	}
-	if text := strings.Join(describeHelperBuildIn(build, "", false, false), "\n"); strings.Contains(text, "提示") {
+	if text := strings.Join(describeHelperBuildIn(build, "", false, false), "\n"); strings.Contains(text, "Note:") {
 		t.Fatalf("non-shared dir status must stay silent:\n%s", text)
 	}
 }
@@ -112,7 +112,7 @@ func TestDescribeHelperBuildKeepsEnvStaleNoticeOnlyForDesktopSpawnedHelpers(t *t
 			Helper: supervisor.RunningHelper{Protocol: supervisor.ProtocolVersion, PID: 7, SpawnedBy: spawnedBy},
 			Stale:  true, StaleReason: "env",
 		}
-		if text := strings.Join(describeHelperBuildIn(build, "", true, false), "\n"); strings.Contains(text, "提示") {
+		if text := strings.Join(describeHelperBuildIn(build, "", true, false), "\n"); strings.Contains(text, "Note:") {
 			t.Fatalf("helper spawned by %q is replaced, so no keep notice is due:\n%s", spawnedBy, text)
 		}
 	}
@@ -211,10 +211,10 @@ func TestDescribeHelperBuildKeepsProcessDetailsForVerbose(t *testing.T) {
 		SessionsKnown: true,
 	}
 	plain := strings.Join(describeHelperBuild(build), "\n")
-	if plain != "持久终端组件：正常，版本 1.4.3，运行中的持久终端 0 个" {
+	if plain != "Persistent terminal component: healthy, version 1.4.3, 0 persistent terminals running" {
 		t.Fatalf("default status = %q", plain)
 	}
-	if verbose := strings.Join(describeHelperBuildIn(build, "", false, true), "\n"); !strings.Contains(verbose, "组件进程：31") {
+	if verbose := strings.Join(describeHelperBuildIn(build, "", false, true), "\n"); !strings.Contains(verbose, "Component process: 31") {
 		t.Fatalf("verbose status lacks the process line:\n%s", verbose)
 	}
 }

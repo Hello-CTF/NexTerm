@@ -92,7 +92,7 @@ func TestTOTPLoginLocksUserAcrossTicketsAndRecovers(t *testing.T) {
 	if call.status != http.StatusTooManyRequests || len(call.cookies) != 0 {
 		t.Fatalf("locked user with correct code status=%d body=%v", call.status, call.body)
 	}
-	if !strings.Contains(call.body["error"].(map[string]any)["message"].(string), "已暂时锁定") {
+	if !strings.Contains(call.body["error"].(map[string]any)["message"].(string), "temporarily locked") {
 		t.Fatalf("lock message missing: %v", call.body)
 	}
 

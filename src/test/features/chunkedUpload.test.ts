@@ -169,7 +169,7 @@ describe("uploadChunked", () => {
     await expect(uploadChunked(args(source))).rejects.toMatchObject({ code: "bad_param" });
 
     expect(mocks.abort).toHaveBeenCalledTimes(2);
-    expect(warning).toHaveBeenCalledWith(expect.stringContaining("清理失败"), expect.objectContaining({ code: "io" }));
+    expect(warning).toHaveBeenCalledWith(expect.stringContaining("could not clean up"), expect.objectContaining({ code: "io" }));
     warning.mockRestore();
   });
 
@@ -204,6 +204,6 @@ describe("localPathChunkSource", () => {
       contentBase64: btoa("ab"),
       truncated: true,
     });
-    await expect(source.read(4, 2)).rejects.toThrow("Size");
+    await expect(source.read(4, 2)).rejects.toThrow("changed while it was being read");
   });
 });

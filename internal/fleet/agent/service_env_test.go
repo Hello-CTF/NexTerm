@@ -73,7 +73,7 @@ func TestStatusReportsChosenShellAndSource(t *testing.T) {
 	var out bytes.Buffer
 	printRuntimeShell(&out, dir, envGetter(map[string]string{"SHELL": "/bin/bash", "PATH": "/usr/bin"}), 200*time.Millisecond)
 	text := out.String()
-	if !strings.Contains(text, "新终端 shell: "+zsh+" (来源: explicit)") {
+	if !strings.Contains(text, "New terminal shell: "+zsh+" (source: explicit)") {
 		t.Fatalf("status output:\n%s", text)
 	}
 }

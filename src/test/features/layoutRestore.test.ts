@@ -141,7 +141,7 @@ describe("new-device layout restore", () => {
     expect(useUi.getState().workspaces).toEqual([]);
     await layout.flushLayout();
     expect(mocks.put).not.toHaveBeenCalled();
-    expect(mocks.choice.mock.calls[0][0]).toContain("远端工作区：资产目标，连接状态需重新确认");
+    expect(mocks.choice.mock.calls[0][0]).toMatch(/远端工作区\s*[：:]\s*Asset target; connection status needs to be confirmed again/);
 
     mocks.choice.mockResolvedValue("restore");
     await layout.reviewPendingLayoutRestore();

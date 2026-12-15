@@ -67,14 +67,14 @@ describe("DiagnosticsCard", () => {
     mounted = mount(createElement(DiagnosticsCard));
     await flushUntil(() => hasButton("Turn on debug mode for the next launch") && !button("Turn on debug mode for the next launch").disabled);
     expect(mounted.container.querySelector('input[type="checkbox"]')).toBeNull();
-    expect(text()).toContain("发送前请自行检查");
+    expect(text()).toContain("Check host names, paths and similar details before sharing");
 
     await act(async () => {
       button("Turn on debug mode for the next launch").click();
     });
     await flushUntil(() => hasButton("Cancel"));
     expect(mocks.arm).toHaveBeenLastCalledWith(true);
-    expect(text()).toContain("重启应用后开始记录");
+    expect(text()).toContain("Restart the app to start recording");
     expect(hasButton("Turn on debug mode for the next launch")).toBe(false);
 
     await act(async () => {
@@ -100,15 +100,15 @@ describe("DiagnosticsCard", () => {
     mocks.remove.mockResolvedValue({ ...both, captures: [both.captures[0]] });
     mounted = mount(createElement(DiagnosticsCard));
     await flushUntil(() => text().includes("History"));
-    expect(mounted.container.querySelector('[aria-label="删除 20260102T000000Z"]')).toBeNull();
+    expect(mounted.container.querySelector('[aria-label="Delete 20260102T000000Z"]')).toBeNull();
 
     await act(async () => {
-      mounted!.container.querySelector<HTMLButtonElement>('[aria-label="删除 20260101T000000Z"]')!.click();
+      mounted!.container.querySelector<HTMLButtonElement>('[aria-label="Delete 20260101T000000Z"]')!.click();
     });
     await flushUntil(() => mocks.remove.mock.calls.length > 0);
     expect(mocks.ask).toHaveBeenCalled();
     expect(mocks.remove).toHaveBeenCalledWith(old);
-    await flushUntil(() => mounted!.container.querySelector('[aria-label="删除 20260101T000000Z"]') === null);
+    await flushUntil(() => mounted!.container.querySelector('[aria-label="Delete 20260101T000000Z"]') === null);
   });
 
   it("does not delete when the confirmation is declined, and clears everything on confirm", async () => {
@@ -165,13 +165,13 @@ describe("DiagnosticsCard", () => {
     });
     mounted = mount(createElement(DiagnosticsCard));
     await flushUntil(() => text().includes("History"));
-    expect(mounted.container.querySelector('[aria-label="打开 old"]')).toBeNull();
-    expect(mounted.container.querySelector('[aria-label="打包 old"]')).not.toBeNull();
+    expect(mounted.container.querySelector('[aria-label="Open old"]')).toBeNull();
+    expect(mounted.container.querySelector('[aria-label="Package old"]')).not.toBeNull();
   });
 
   it("shows an error when arming fails and stays unarmed", async () => {
     mocks.status.mockResolvedValue(idle);
-    mocks.arm.mockRejectedValue({ code: "io", message: "无法更新调试模式开关：disk full" });
+    mocks.arm.mockRejectedValue({ code: "io", message: "Unable to update the debug mode switch: disk full" });
     mounted = mount(createElement(DiagnosticsCard));
     await flushUntil(() => hasButton("Turn on debug mode for the next launch") && !button("Turn on debug mode for the next launch").disabled);
     await act(async () => {
@@ -185,14 +185,14 @@ describe("DiagnosticsCard", () => {
   it("explains the missing permission instead of leaving an empty section", async () => {
     mocks.status.mockRejectedValue({ code: "forbidden", message: "Only super administrators can use diagnostics" });
     mounted = mount(createElement(DiagnosticsCard));
-    await flushUntil(() => text().includes("仅超级管理员可使用调试模式"));
+    await flushUntil(() => text().includes("Only super administrators can use debug mode"));
     expect(hasButton("Turn on debug mode for the next launch")).toBe(false);
   });
 
   it("surfaces status load failures", async () => {
     mocks.status.mockRejectedValue({ code: "internal", message: "boom" });
     mounted = mount(createElement(DiagnosticsCard));
-    await flushUntil(() => text().includes("应用内部出现错误，请稍后重试"));
+    await flushUntil(() => text().includes("An internal app error occurred. Try again later"));
   });
 
   it("opens the capture root from the top-level button", async () => {
@@ -225,7 +225,7 @@ describe("DiagnosticsCard", () => {
     mocks.copyText.mockResolvedValue(undefined);
     mounted = mount(createElement(DiagnosticsCard));
     await flushUntil(() => hasButton("Show in folder"));
-    expect(mounted.container.querySelectorAll('[aria-label^="在文件夹中显示"]').length).toBe(1);
+    expect(mounted.container.querySelectorAll('[aria-label$="in folder"][aria-label^="Show "]').length).toBe(1);
 
     await act(async () => {
       button("Show in folder").click();

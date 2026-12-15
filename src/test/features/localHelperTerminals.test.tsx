@@ -99,7 +99,7 @@ describe("local terminals in the local helper", () => {
       await flush();
       await waitForRendered(() => expect(view.container.textContent).toContain("构建任务"));
       expect(mocks.listDurable).toHaveBeenCalledWith("local-1");
-      const kill = view.container.querySelector<HTMLButtonElement>('button[title="结束该终端里运行的程序，无法恢复"]');
+      const kill = view.container.querySelector<HTMLButtonElement>('button[title="End the program running in this terminal; this cannot be undone"]');
       expect(kill).not.toBeNull();
       await act(async () => kill!.click());
       await flush();
@@ -123,20 +123,20 @@ describe("local terminals in the local helper", () => {
   });
 
   it("restarts a helper of another build only after the user confirms ending its sessions", async () => {
-    setLocalHelperStatusForTest({ state: "ready", updateAvailable: true, reason: "本机持久终端组件来自其他版本", activeSessions: 2, activityKnown: true, consentToken: "3:42:2:1" });
+    setLocalHelperStatusForTest({ state: "ready", updateAvailable: true, reason: "The local persistent terminal component is from a different version", activeSessions: 2, activityKnown: true, consentToken: "3:42:2:1" });
     mocks.getMode.mockResolvedValue("durable");
     mocks.restart.mockResolvedValue({ state: "ready" });
     const view = mount(createElement(LocalHelperSettings));
     try {
       await flush();
-      expect(view.container.textContent).toContain("本机持久终端组件来自其他版本");
-      const restart = [...view.container.querySelectorAll<HTMLButtonElement>("button")].find((button) => button.textContent?.includes("结束 2 个会话"));
+      expect(view.container.textContent).toContain("The local persistent terminal component is from a different version");
+      const restart = [...view.container.querySelectorAll<HTMLButtonElement>("button")].find((button) => button.textContent?.includes("ends 2 sessions"));
       expect(restart).toBeDefined();
       mocks.ask.mockResolvedValueOnce(false);
       await act(async () => restart!.click());
       await flush();
       expect(mocks.restart).not.toHaveBeenCalled();
-      expect(String(mocks.ask.mock.calls[0][0])).toContain("2 个会话");
+      expect(String(mocks.ask.mock.calls[0][0])).toContain("2 sessions");
       mocks.ask.mockResolvedValueOnce(true);
       await act(async () => restart!.click());
       await flush();
@@ -154,7 +154,7 @@ describe("local terminals in the local helper", () => {
       await flush();
       expect(view.container.textContent).toContain("Update available");
       expect(view.container.textContent).toContain("Running");
-      expect([...view.container.querySelectorAll("button")].some((button) => button.textContent?.includes("结束 1 个会话"))).toBe(true);
+      expect([...view.container.querySelectorAll("button")].some((button) => button.textContent?.includes("ends 1 session"))).toBe(true);
     } finally {
       view.unmount();
     }
@@ -179,7 +179,7 @@ describe("local terminals in the local helper", () => {
     const view = mount(createElement(LocalHelperSettings));
     try {
       await flush();
-      await waitForRendered(() => expect(useUi.getState().toasts.map((toast) => toast.text).join("\n")).toContain("读取本机终端模式失败"));
+      await waitForRendered(() => expect(useUi.getState().toasts.map((toast) => toast.text).join("\n")).toContain("Failed to read the local terminal mode"));
     } finally {
       view.unmount();
     }

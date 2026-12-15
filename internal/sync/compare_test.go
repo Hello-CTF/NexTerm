@@ -41,7 +41,7 @@ func TestCompareNameExtraction(t *testing.T) {
 		t.Fatalf("tombstone name=%q", tombstone.name)
 	}
 	transcript := mustEntity(t, "tr1", KindTranscript, map[string]any{"id": "tr1", "assetName": "web-01", "endedAt": 3})
-	if transcript.name != "web-01 的会话记录" {
+	if transcript.name != "web-01 session recording" {
 		t.Fatalf("transcript name=%q", transcript.name)
 	}
 	permission := mustEntity(t, "global", KindAIPermission, aiPermissionObject{ID: "global", Mode: "ask", UpdatedAt: 1})

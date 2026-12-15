@@ -120,7 +120,7 @@ func TestReadScreenCursorNotIssuedOnIdentityError(t *testing.T) {
 	if regexp.MustCompile(`cursor=[A-Za-z0-9_-]+`).MatchString(result.Text) {
 		t.Fatalf("unbound cursor issued despite identity error: %q", result.Text)
 	}
-	if !strings.Contains(result.Text, "身份解析失败") {
+	if !strings.Contains(result.Text, "identity resolution failed") {
 		t.Fatalf("issuance read missing identity note: %q", result.Text)
 	}
 
@@ -129,7 +129,7 @@ func TestReadScreenCursorNotIssuedOnIdentityError(t *testing.T) {
 	fake.setFailAfter(-1, nil)
 	result = registry.Execute(context.Background(), "job", scope,
 		p1Call("r2", "read_screen", fmt.Sprintf(`{"cursor":%q}`, unbound)), nil)
-	if result.OK || !strings.Contains(result.Text, "缺少会话绑定") || !strings.Contains(result.Text, "since_seq=5") {
+	if result.OK || !strings.Contains(result.Text, "has no session binding") || !strings.Contains(result.Text, "since_seq=5") {
 		t.Fatalf("unbound cursor accepted: %+v", result)
 	}
 }
@@ -150,7 +150,7 @@ func TestReadScreenCursorIdentityErrorPropagates(t *testing.T) {
 	if result.OK || !strings.Contains(result.Text, transient.Error()) {
 		t.Fatalf("transient identity error = %+v", result)
 	}
-	if strings.Contains(result.Text, "已变化") || strings.Contains(result.Text, ErrTerminalGone.Error()) {
+	if strings.Contains(result.Text, "has changed") || strings.Contains(result.Text, ErrTerminalGone.Error()) {
 		t.Fatalf("transient identity error misclassified: %q", result.Text)
 	}
 

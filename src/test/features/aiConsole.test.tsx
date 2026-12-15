@@ -170,7 +170,7 @@ describe("AI workspace", () => {
 
   async function send(text: string) {
     setInputValue(consoleRoot().querySelector("textarea")!, text);
-    click(consoleRoot().querySelector('button[title="发送（Enter）"]')!);
+    click(consoleRoot().querySelector('button[title="Send (Enter)"]')!);
     await flush();
   }
 

@@ -162,8 +162,8 @@ describe("HelperOperationView", () => {
       expect(differs(section, "Protocol")).toBe(false);
     }
     expect(local.querySelectorAll("[data-differs]")).toHaveLength(3);
-    expect(view.container.textContent).toContain("协议兼容，可继续使用。");
-    expect(view.container.textContent).not.toContain("有可用更新");
+    expect(view.container.textContent).toContain("Protocol compatible; you can keep using it");
+    expect(view.container.textContent).not.toContain("update is available");
   });
 
   it("compares a device agent with this app's version without flagging the digest only the agent has", () => {
@@ -196,16 +196,16 @@ describe("HelperOperationView", () => {
     expect(local.querySelectorAll("button")).toHaveLength(2);
     expect(running.querySelectorAll("button")).toHaveLength(2);
 
-    click(buttonByLabel(local, "复制本机内置版本的提交"));
+    click(buttonByLabel(local, "Copy Submit of Built-in version on this computer"));
     await flush();
     expect(clipboard.copyText).toHaveBeenCalledWith("local-commit");
-    expect(liveText(local)).toContain("已复制本机内置版本的提交");
+    expect(liveText(local)).toContain("Copied Submit of Built-in version on this computer");
 
-    click(buttonByLabel(running, "复制主机上运行的版本的SHA-256"));
+    click(buttonByLabel(running, "Copy SHA-256 of Version running on the host"));
     await flush();
     expect(clipboard.copyText).toHaveBeenLastCalledWith(RUNNING_SHA);
-    expect(liveText(running)).toContain("复制主机上运行的版本的SHA-256失败");
-    expect(buttonByLabel(running, "复制主机上运行的版本的SHA-256").textContent).toBe("Copy failed");
+    expect(liveText(running)).toContain("Failed to copy SHA-256 of Version running on the host");
+    expect(buttonByLabel(running, "Copy SHA-256 of Version running on the host").textContent).toBe("Copy failed");
   });
 
   it("announces a repeated copy of the same value again and clears the announcement afterwards", async () => {
@@ -213,22 +213,22 @@ describe("HelperOperationView", () => {
     clipboard.copyText.mockReset().mockResolvedValue(undefined);
     const view = renderView({ stage: "ready", localVersion: IDENTICAL, runningVersion: IDENTICAL, compatibility: "compatible" });
     const version = sectionByLabel(view.container, "Component version");
-    const copyCommit = buttonByLabel(version, "复制提交");
+    const copyCommit = buttonByLabel(version, "Copy Submit");
 
     click(copyCommit);
     await flush();
-    expect(liveText(version)).toContain("已复制提交");
+    expect(liveText(version)).toContain("Copied Submit");
 
     click(copyCommit);
-    expect(liveText(version)).not.toContain("已复制提交");
+    expect(liveText(version)).not.toContain("Copied Submit");
     await flush();
-    expect(liveText(version)).toContain("已复制提交");
+    expect(liveText(version)).toContain("Copied Submit");
     expect(clipboard.copyText).toHaveBeenCalledTimes(2);
 
     await act(async () => {
       await vi.advanceTimersByTimeAsync(2_000);
     });
-    expect(liveText(version)).not.toContain("已复制提交");
+    expect(liveText(version)).not.toContain("Copied Submit");
     expect(copyCommit.textContent).toBe("Copy");
     vi.useRealTimers();
   });
@@ -244,15 +244,15 @@ describe("HelperOperationView", () => {
     expect(() => sectionByLabel(view.container, "Built-in version on this computer")).toThrow();
     expect(() => sectionByLabel(view.container, "Version running on the host")).toThrow();
     const version = sectionByLabel(view.container, "Component version");
-    expect(version.textContent).toContain("版本 1.2.9 · 提交 b3fe0b5 · 协议 2（本地与主机一致）");
+    expect(version.textContent).toContain("Version 1.2.9 · Commit b3fe0b5 · Protocol 2 (local matches host)");
     expect(view.container.textContent?.split("1.2.9")).toHaveLength(2);
-    expect(view.container.textContent).not.toContain("兼容性");
-    expect(view.container.textContent).not.toContain("发布版本不同");
+    expect(view.container.textContent).not.toContain("Compatibility");
+    expect(view.container.textContent).not.toContain("different release version");
     const full = version.querySelector("details");
     expect(full?.open).toBe(false);
     expect(definition(version, "Submit")).toBe(IDENTICAL.commit);
     expect(definition(version, "SHA-256")).toBe(IDENTICAL.sha256);
-    expect(buttonByText(version, "Copy").getAttribute("aria-label")).toBe("复制提交");
+    expect(buttonByText(version, "Copy").getAttribute("aria-label")).toBe("Copy Submit");
   });
 
   it("keeps a ready, up-to-date helper to one status line without unknown placeholders", () => {
@@ -271,7 +271,7 @@ describe("HelperOperationView", () => {
       update: { status: "current" },
     });
 
-    expect(statusText(view.container)).toBe("持久终端已就绪，组件已是最新版本");
+    expect(statusText(view.container)).toBe("Persistent terminal ready, component is already up to date");
     expect(view.container.textContent).not.toContain("Unknown");
     expect(terms(view.container)).not.toEqual(expect.arrayContaining(["Stage"]));
     for (const term of ["Reason", "Attempts", "Deadline", "Operation ID", "Path", "Transfers"]) {
@@ -279,7 +279,7 @@ describe("HelperOperationView", () => {
     }
     expect(view.container.querySelector("details")?.open).toBe(false);
     expect(() => sectionByLabel(view.container, "Persistent terminal component update")).toThrow();
-    expect(view.container.textContent?.split("Up to date")).toHaveLength(2);
+    expect(view.container.textContent?.split("up to date")).toHaveLength(2);
   });
 
   it("opens the diagnostics on failure and lists the reason, attempts and deadline", () => {
@@ -312,11 +312,11 @@ describe("HelperOperationView", () => {
       compatibility: "unknown",
     });
 
-    expect(view.container.textContent).toContain("本地与主机上的组件版本均无法确认");
+    expect(view.container.textContent).toContain("The component versions on this device and on the host cannot be confirmed");
     expect(view.container.textContent).not.toContain("unverified-local");
     expect(view.container.textContent).not.toContain("unverified-running");
     expect(view.container.textContent).not.toContain("Unknown");
-    expect(view.container.textContent).toContain("无法确认兼容性，不能推断可安全继续");
+    expect(view.container.textContent).toContain("Cannot confirm compatibility, so it cannot be assumed safe to continue");
   });
 
   it("shows only the known side when the running version cannot be verified", () => {
@@ -340,10 +340,10 @@ describe("HelperOperationView", () => {
       compatibility: "compatible",
       update: { status: "available" },
     });
-    expect(view.container.textContent).toContain("协议兼容，可继续使用；有可用更新。");
+    expect(view.container.textContent).toContain("Protocol compatible; you can keep using it; an update is available.");
     expect(differs(sectionByLabel(view.container, "Built-in version on this computer"), "Release version")).toBe(true);
     expect(statusText(view.container)).toBe("Persistent terminal ready");
-    expect(sectionByLabel(view.container, "Persistent terminal component update").textContent).toContain("有可用更新");
+    expect(sectionByLabel(view.container, "Persistent terminal component update").textContent).toContain("An update is available");
   });
 
   it("does not promise continuing on a compatible protocol when the operation failed", () => {
@@ -354,8 +354,8 @@ describe("HelperOperationView", () => {
       runningVersion: IDENTICAL,
       compatibility: "compatible",
     });
-    expect(view.container.textContent).toContain("兼容性：协议兼容。");
-    expect(view.container.textContent).not.toContain("可继续使用");
+    expect(view.container.textContent).toContain("Compatibility:Protocol compatible");
+    expect(view.container.textContent).not.toContain("keep using it");
   });
 
   it("explains the consequence of an incompatible protocol", () => {
@@ -368,18 +368,18 @@ describe("HelperOperationView", () => {
 
     expect(statusText(view.container)).toBe("vendor_specific_stage");
     expect(differs(sectionByLabel(view.container, "Built-in version on this computer"), "Protocol")).toBe(true);
-    expect(view.container.textContent).toContain("协议不兼容（本地 3，主机 2）");
-    expect(view.container.textContent).toContain("持久终端暂不可用");
-    expect(view.container.textContent).toContain("不会自动替换");
-    expect(view.container.textContent).toContain("在主机上手动结束旧的持久终端组件进程（其中运行的终端会话会随之结束），然后重新连接");
-    expect(view.container.textContent).not.toContain("中断其中的进程并更新");
+    expect(view.container.textContent).toContain("Protocol incompatible(local 3, host 2)");
+    expect(view.container.textContent).toContain("persistent terminals are unavailable for now");
+    expect(view.container.textContent).toContain("will not replace it automatically");
+    expect(view.container.textContent).toContain("You can manually end the old persistent terminal component process on the host (terminal sessions running in it end with it), then reconnect");
+    expect(view.container.textContent).not.toContain("Interrupt active processes and update");
   });
 
   it("tells the user to stop an incompatible helper by hand when the update state is unknown", () => {
     const view = renderView({ compatibility: "incompatible", update: { status: "unknown" } });
     const update = sectionByLabel(view.container, "Persistent terminal component update");
-    expect(update.textContent).toContain("在主机上手动结束旧的持久终端组件进程");
-    expect(update.textContent).not.toContain("可选择中断进程并更新");
+    expect(update.textContent).toContain("You can manually end the old persistent terminal component process on the host");
+    expect(update.textContent).not.toMatch(/interrupt/i);
     expect(update.querySelectorAll("button")).toHaveLength(0);
   });
 
@@ -408,8 +408,8 @@ describe("HelperOperationView", () => {
     });
     const before = view.container.textContent;
 
-    expect(view.container.textContent).toContain("无法转到后台");
-    expect(view.container.textContent).toContain("保留当前连接");
+    expect(view.container.textContent).toContain("cannot be moved to the background");
+    expect(view.container.textContent).toContain("keep the current connection");
     click(buttonByText(view.container, "Retry installing the component"));
     click(buttonByText(view.container, "Keep using the temporary terminal"));
     click(buttonByText(view.container, "Cancel background operation"));
@@ -418,8 +418,8 @@ describe("HelperOperationView", () => {
     expect(onContinueOrdinary).toHaveBeenCalledTimes(1);
     expect(onCancel).toHaveBeenCalledTimes(1);
     expect(view.container.textContent).toBe(before);
-    expect(view.container.textContent).not.toContain("远端已终止");
-    expect(view.container.textContent).not.toContain("恢复成功");
+    expect(view.container.textContent).not.toMatch(/terminated/i);
+    expect(view.container.textContent).not.toMatch(/restored successfully|restore succeeded/i);
   });
 
   it("supports focused Enter and Space activation through real keyboard events", () => {
@@ -451,13 +451,13 @@ describe("HelperOperationView", () => {
     expect(document.activeElement).toBe(cancel);
     expect(keyDown(cancel, "Enter").defaultPrevented).toBe(true);
     expect(onCancel).toHaveBeenCalledTimes(1);
-    expect(view.container.textContent).not.toContain("操作成功");
+    expect(view.container.textContent).not.toMatch(/succeeded/i);
   });
 
   it("keeps asset preferences out of the helper dialog", () => {
     const view = renderView({ stage: "failed", onContinueOrdinary: vi.fn() });
     expect(view.container.querySelector('input[type="checkbox"]')).toBeNull();
-    expect(view.container.textContent).not.toContain("记住此资产");
+    expect(view.container.textContent).not.toMatch(/remember/i);
   });
 
   it("describes restore failure as a new ordinary shell, never a restored or killed remote", () => {
@@ -470,10 +470,10 @@ describe("HelperOperationView", () => {
     const before = view.container.textContent;
 
     expect(buttonByText(view.container, "New temporary terminal")).toBeDefined();
-    expect(view.container.textContent).toContain("新的临时终端");
-    expect(view.container.textContent).toContain("原会话不会被恢复");
-    expect(view.container.textContent).not.toContain("已恢复原会话");
-    expect(view.container.textContent).not.toContain("远端已终止");
+    expect(view.container.textContent).toContain("A new temporary terminal will open");
+    expect(view.container.textContent).toContain("the original session will not be restored");
+    expect(view.container.textContent).not.toContain("original session was restored");
+    expect(view.container.textContent).not.toMatch(/terminated/i);
 
     click(buttonByText(view.container, "New temporary terminal"));
     expect(onContinueOrdinary).toHaveBeenCalledTimes(1);
@@ -495,14 +495,14 @@ describe("HelperOperationView", () => {
     const before = trust.textContent;
 
     expect(trust.textContent).toContain(OFFLINE_SHA);
-    expect(trust.textContent).toContain("核对 SHA-256 且协议兼容");
-    expect(trust.textContent).toContain("发布版本不同本身不代表不兼容");
+    expect(trust.textContent).toContain("after the SHA-256 is verified and the protocol is compatible");
+    expect(trust.textContent).toContain("a different release version does not by itself mean incompatibility");
     const confirm = buttonByText(trust, "Confirm SHA-256 and trust the offline file");
     expect(confirm.disabled).toBe(false);
     click(confirm);
     expect(onConfirmOfflineTrust).toHaveBeenCalledTimes(1);
     expect(trust.textContent).toBe(before);
-    expect(trust.textContent).not.toContain("信任成功");
+    expect(trust.textContent).not.toMatch(/trusted/i);
   });
 
   it.each([
@@ -523,8 +523,8 @@ describe("HelperOperationView", () => {
     expect(keyDown(confirm, "Enter").defaultPrevented).toBe(false);
     expect(onConfirmOfflineTrust).not.toHaveBeenCalled();
     if (!sha256) expect(definition(trust, "SHA-256")).toBe("Unknown");
-    if (compatibility === "unknown") expect(trust.textContent).toContain("兼容性未知");
-    if (compatibility === "incompatible") expect(trust.textContent).toContain("协议不兼容");
+    if (compatibility === "unknown") expect(trust.textContent).toContain("Compatibility is unknown");
+    if (compatibility === "incompatible") expect(trust.textContent).toContain("Protocol incompatible");
   });
 
   it("keeps update choices explicit and does not imply process revival", () => {
@@ -540,8 +540,8 @@ describe("HelperOperationView", () => {
     const before = view.container.textContent;
 
     expect(view.container.textContent).toContain("检测到 2 个 PTY 和 1 个 exec");
-    expect(view.container.textContent).toContain("更新会保留正在运行的终端");
-    expect(view.container.textContent).toContain("如需中断进程，会再次确认");
+    expect(view.container.textContent).toContain("Updating keeps running terminals");
+    expect(view.container.textContent).toContain("If processes must be interrupted, you will be asked to confirm again");
     click(buttonByText(view.container, "Update component"));
     click(buttonByText(view.container, "Update later"));
     click(buttonByText(view.container, "Interrupt active processes and update"));
@@ -549,20 +549,20 @@ describe("HelperOperationView", () => {
     expect(onDeferUpdate).toHaveBeenCalledTimes(1);
     expect(onInterruptAndUpdate).toHaveBeenCalledTimes(1);
     expect(view.container.textContent).toBe(before);
-    expect(view.container.textContent).not.toContain("原 shell 已恢复");
+    expect(view.container.textContent).not.toMatch(/shell (was|has been) restored/i);
   });
 
   it("distinguishes deferred and interrupted update presentations", () => {
     const deferred = renderView({
       update: { status: "deferred", detail: "仍有活动 PTY" },
     });
-    expect(deferred.container.textContent).toContain("更新已延后");
-    expect(deferred.container.textContent).toContain("如需中断进程，会再次确认");
+    expect(deferred.container.textContent).toContain("the update was postponed");
+    expect(deferred.container.textContent).toContain("If processes must be interrupted, you will be asked to confirm again");
     deferred.unmount();
     mounted = undefined;
 
     const interrupted = renderView({ update: { status: "interrupted", updated: true } });
-    expect(interrupted.container.textContent).toContain("已中断运行中的进程并完成更新");
-    expect(interrupted.container.textContent).not.toContain("进程已复活");
+    expect(interrupted.container.textContent).toContain("Interrupted the running processes and completed the update");
+    expect(interrupted.container.textContent).not.toMatch(/revived/i);
   });
 });

@@ -79,7 +79,7 @@ describe("inbox first-run guidance", () => {
 
     act(() => applyAwareness([attention("T1")]));
     expect(view.container.querySelector("[data-inbox-cue]")).not.toBeNull();
-    expect(view.container.querySelector('[role="status"]')?.textContent).toContain("需要关注");
+    expect(view.container.querySelector('[role="status"]')?.textContent).toContain("Some sessions need attention");
     expect(view.container.querySelector('[role="dialog"]')).toBeNull();
     expect(document.activeElement).toBe(input);
 

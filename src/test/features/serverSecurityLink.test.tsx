@@ -42,8 +42,8 @@ describe("desktop server security settings link", () => {
     mocks.openExternalURL.mockRejectedValue(new Error("browser unavailable"));
     mounted = mount(createElement(ServerSecurityLink));
     clickButton(mounted.container, "Open server security settings");
-    await flushUntil(() => mounted!.container.textContent?.includes("无法打开浏览器") ?? false);
-    const input = mounted.container.querySelector<HTMLInputElement>('input[aria-label="服务端安全设置地址"]');
+    await flushUntil(() => mounted!.container.textContent?.includes("Couldn't open the browser") ?? false);
+    const input = mounted.container.querySelector<HTMLInputElement>('input[aria-label="Server security settings address"]');
     expect(input?.value).toBe("https://example.invalid/nexterm#settings-account");
     clickButton(mounted.container, "Copy address");
     await flushUntil(() => mocks.copyText.mock.calls.length === 1);
@@ -54,7 +54,7 @@ describe("desktop server security settings link", () => {
     mocks.linkGet.mockResolvedValue({ url: "https://alice:secret@example.invalid", username: "alice" });
     mounted = mount(createElement(ServerSecurityLink));
     clickButton(mounted.container, "Open server security settings");
-    await flushUntil(() => mounted!.container.textContent?.includes("服务端地址无效") ?? false);
+    await flushUntil(() => mounted!.container.textContent?.includes("The server address is invalid") ?? false);
     expect(mocks.openExternalURL).not.toHaveBeenCalled();
   });
 });

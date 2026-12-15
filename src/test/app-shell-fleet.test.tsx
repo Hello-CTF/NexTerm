@@ -138,10 +138,10 @@ describe("app shell device management navigation", () => {
   it("shows the device management entry on desktop without making HTTP requests", async () => {
     vi.stubGlobal("fetch", mocks.fetch);
     mounted = mountApp();
-    await flushUntil(() => document.querySelector('button[aria-label="设置"]') !== null);
+    await flushUntil(() => document.querySelector('button[aria-label="Settings"]') !== null);
     await flush();
 
-    expect(document.querySelector('button[aria-label="设备管理"]')).not.toBeNull();
+    expect(document.querySelector('button[aria-label="Devices"]')).not.toBeNull();
     expect(mocks.fetch).not.toHaveBeenCalled();
   });
 });

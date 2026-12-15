@@ -95,8 +95,8 @@ describe("session reconnect status", () => {
       attempt: 2,
       nextRetryAt: "2026-10-19T12:00:00Z",
     });
-    expect(sessionReconnectStatusText(useUi.getState().sessions[0])).toContain("重新连接尝试 2 次");
-    expect(sessionReconnectStatusText(useUi.getState().sessions[0])).toContain("下次重新连接");
+    expect(sessionReconnectStatusText(useUi.getState().sessions[0])).toContain("2 reconnect attempts");
+    expect(sessionReconnectStatusText(useUi.getState().sessions[0])).toContain("Next reconnect");
     expect(useUi.getState().toasts).toEqual([]);
   });
 
@@ -112,7 +112,7 @@ describe("session reconnect status", () => {
     expect(useUi.getState().toasts).toHaveLength(1);
     expect(useUi.getState().toasts[0]).toMatchObject({
       kind: "success",
-      text: "会话「web-01」已重新连接",
+      text: "Session \"web-01\" reconnected",
     });
   });
 
@@ -167,7 +167,7 @@ describe("session reconnect status", () => {
 
     const toasts = useUi.getState().toasts;
     expect(toasts).toHaveLength(1);
-    expect(toasts[0].text).toContain("异常断开");
+    expect(toasts[0].text).toContain("disconnected unexpectedly");
     expect(toasts[0].action?.label).toBe("Reconnect");
 
     toasts[0].action?.onSelect();
@@ -191,7 +191,7 @@ describe("session reconnect status", () => {
       applySessionStatusEvent({ sessionId: "s1", status: "reconnecting", error: null, version: 1 });
       fail(2);
       const firstToast = useUi.getState().toasts[0];
-      expect(firstToast.text).toContain("自动重新连接失败");
+      expect(firstToast.text).toMatch(/Automatic reconnect of session ".*" failed/);
       expect(firstToast.action?.label).toBe("Reconnect");
 
       // Later retry rounds of the same outage do not repeat it.
@@ -290,7 +290,7 @@ describe("session reconnect status", () => {
 
     const toasts = useUi.getState().toasts;
     expect(toasts).toHaveLength(1);
-    expect(toasts[0].text).toBe("会话失败：permanent failure");
+    expect(toasts[0].text).toBe("Session failed: permanent failure");
     expect(toasts[0].action).toBeUndefined();
   });
 
@@ -306,7 +306,7 @@ describe("session reconnect status", () => {
       version: 1,
     });
 
-    expect(useUi.getState().toasts[0]?.text).toBe("会话失败：initial network failure");
+    expect(useUi.getState().toasts[0]?.text).toBe("Session failed: initial network failure");
     expect(useUi.getState().toasts[0]?.action).toBeUndefined();
   });
 

@@ -143,7 +143,7 @@ describe("SSH import from other clients", () => {
       path: "/home/alice/Xshell/Sessions",
       hosts: [{ id: "h0", action: "import" }],
     });
-    await waitForRendered(() => expect(mounted!.container.textContent).toContain("新建分组 2"));
+    await waitForRendered(() => expect(mounted!.container.textContent).toContain("Groups created 2"));
   });
 
   it("picks a .reg file for PuTTY and clears the path when the client changes", async () => {

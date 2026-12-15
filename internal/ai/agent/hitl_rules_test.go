@@ -175,7 +175,7 @@ func TestAllowPersistentRejectedForDanger(t *testing.T) {
 	}
 	events := waitClosed(t, stream)
 	result := toolResultOf(t, events, "keys")
-	if result.OK || !strings.Contains(result.Text, "不支持永久授权") {
+	if result.OK || !strings.Contains(result.Text, "does not support permanent authorization") {
 		t.Fatalf("result = %+v", result)
 	}
 	if rules := mustAgentRules(t, grants); len(rules) != 0 {
@@ -207,7 +207,7 @@ func TestAllowPersistentFailsClosedWithoutDeviceIdentity(t *testing.T) {
 	}
 	events := waitClosed(t, stream)
 	result := toolResultOf(t, events, "write")
-	if result.OK || !strings.Contains(result.Text, "不支持永久授权") {
+	if result.OK || !strings.Contains(result.Text, "does not support permanent authorization") {
 		t.Fatalf("result = %+v", result)
 	}
 	if rules := mustAgentRules(t, grants); len(rules) != 0 {

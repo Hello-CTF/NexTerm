@@ -329,7 +329,7 @@ describe("desktop command envelopes", () => {
     await aiApi.chat({ conversationId: "conv-1", scope: {}, message: "ls -la", channel: { toJSON: () => "ai-1" } });
     expect(JSON.parse(JSON.stringify(requestAt()))).toEqual({
       cmd: "ai_chat",
-      args: { args: { conversationId: "conv-1", scope: {}, message: "ls -la", locale: "zh-CN" } },
+      args: { args: { conversationId: "conv-1", scope: {}, message: "ls -la", locale: "en" } },
       channel: "ai-1",
     });
   });
@@ -347,7 +347,7 @@ describe("desktop command envelopes", () => {
     });
     expect(JSON.parse(JSON.stringify(requestAt()))).toEqual({
       cmd: "ai_takeover_run",
-      args: { tabId: "tab-1", token: "token-1", instruction: "Check load", allowWrite: false, locale: "zh-CN" },
+      args: { tabId: "tab-1", token: "token-1", instruction: "Check load", allowWrite: false, locale: "en" },
       channel: "ai-1",
     });
   });
@@ -373,7 +373,7 @@ describe("desktop command envelopes", () => {
     ).resolves.toEqual({ jobId: "job-1", token: "token-1" });
     expect(JSON.parse(JSON.stringify(requestAt(3)))).toEqual({
       cmd: "ai_takeover_resume",
-      args: { tabId: "tab-1", token: "token-1", jobId: "job-1", locale: "zh-CN" },
+      args: { tabId: "tab-1", token: "token-1", jobId: "job-1", locale: "en" },
       channel: "ai-resume-1",
     });
   });
@@ -1073,7 +1073,7 @@ describe("web command behavior compatibility", () => {
     const [, init] = fetchMock.mock.calls[0] as [string, { body: string }];
     expect(JSON.parse(init.body)).toEqual({
       cmd: "ai_takeover_run",
-      args: { tabId: "tab-1", token: "token-1", instruction: "Check load", allowWrite: false, locale: "zh-CN" },
+      args: { tabId: "tab-1", token: "token-1", instruction: "Check load", allowWrite: false, locale: "en" },
       channel: "ai-1",
     });
   });

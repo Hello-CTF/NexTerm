@@ -77,7 +77,7 @@ let mounted: MountedView | undefined;
 function collapseButton(): HTMLButtonElement | null {
   return (
     [...(mounted?.container.querySelectorAll("button") ?? [])].find((b) =>
-      b.getAttribute("title")?.startsWith("收起 AI 侧栏"),
+      b.getAttribute("title")?.startsWith("Collapse AI sidebar"),
     ) ?? null
   );
 }
@@ -143,25 +143,25 @@ afterEach(() => {
 describe("AiSidebar shortcut hints follow keybindings", () => {
   it("shows the default Ctrl+Alt+J hint of the web build on the collapse button", () => {
     const button = collapseButton();
-    expect(button?.getAttribute("title")).toBe("收起 AI 侧栏 (Ctrl+Alt+J)");
+    expect(button?.getAttribute("title")).toBe("Collapse AI sidebar (Ctrl+Alt+J)");
     expect(button?.getAttribute("aria-keyshortcuts")).toBe("Control+Alt+J");
   });
 
   it("reflects a rebound toggleAiSidebar immediately and after remount", async () => {
     act(() => setKeybinding("toggleAiSidebar", "Alt+Shift+j"));
-    expect(collapseButton()?.getAttribute("title")).toBe("收起 AI 侧栏 (Shift+Alt+J)");
+    expect(collapseButton()?.getAttribute("title")).toBe("Collapse AI sidebar (Shift+Alt+J)");
     expect(collapseButton()?.getAttribute("aria-keyshortcuts")).toBe("Shift+Alt+J");
 
     mounted?.unmount();
     await show();
-    expect(collapseButton()?.getAttribute("title")).toBe("收起 AI 侧栏 (Shift+Alt+J)");
+    expect(collapseButton()?.getAttribute("title")).toBe("Collapse AI sidebar (Shift+Alt+J)");
     expect(getKeybinding("toggleAiSidebar")).toBe("Shift+Alt+j");
   });
 
   it("drops the hint when the binding is cleared", () => {
     act(() => setKeybinding("toggleAiSidebar", null));
     const button = collapseButton();
-    expect(button?.getAttribute("title")).toBe("收起 AI 侧栏");
+    expect(button?.getAttribute("title")).toBe("Collapse AI sidebar");
     expect(button?.getAttribute("aria-keyshortcuts")).toBeNull();
   });
 
@@ -186,29 +186,29 @@ describe("AiSidebar shortcut hints follow keybindings", () => {
         },
       });
     });
-    expect(takeoverBadge()?.getAttribute("title")).toBe("终端接管进行中：按 Ctrl+Shift+E 收回控制权");
+    expect(takeoverBadge()?.getAttribute("title")).toBe("Terminal takeover in progress: press Ctrl+Shift+E to take back control");
 
     act(() => setKeybinding("reclaimTakeover", "Ctrl+Shift+r"));
-    expect(takeoverBadge()?.getAttribute("title")).toBe("终端接管进行中：按 Ctrl+Shift+R 收回控制权");
+    expect(takeoverBadge()?.getAttribute("title")).toBe("Terminal takeover in progress: press Ctrl+Shift+R to take back control");
 
     act(() => setKeybinding("reclaimTakeover", null));
     expect(takeoverBadge()?.getAttribute("title")).toBe("Terminal takeover in progress");
   });
 
   it("shows the reclaim hint on the takeover launch button and follows rebinds", () => {
-    click(mounted!.container.querySelector('button[aria-label="更多"]')!);
+    click(mounted!.container.querySelector('button[aria-label="More"]')!);
     const launch = [...(mounted?.container.querySelectorAll("button") ?? [])].find((b) =>
-      b.getAttribute("title")?.startsWith("终端接管（实验性）"),
+      b.getAttribute("title")?.startsWith("Terminal takeover (experimental)"),
     );
     expect(launch?.getAttribute("title")).toBe(
-      "终端接管（实验性）：AI 直接接手当前终端，按 Ctrl+Shift+E 收回控制权",
+      "Terminal takeover (experimental): the AI takes over the current terminal; press Ctrl+Shift+E to take back control",
     );
     act(() => setKeybinding("reclaimTakeover", "Ctrl+Shift+r"));
     const rebound = [...(mounted?.container.querySelectorAll("button") ?? [])].find((b) =>
-      b.getAttribute("title")?.startsWith("终端接管（实验性）"),
+      b.getAttribute("title")?.startsWith("Terminal takeover (experimental)"),
     );
     expect(rebound?.getAttribute("title")).toBe(
-      "终端接管（实验性）：AI 直接接手当前终端，按 Ctrl+Shift+R 收回控制权",
+      "Terminal takeover (experimental): the AI takes over the current terminal; press Ctrl+Shift+R to take back control",
     );
   });
 });

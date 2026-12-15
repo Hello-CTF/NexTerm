@@ -28,8 +28,8 @@ describe("PreviewGuestsBadge", () => {
       { id: "b", name: "Bob", ordinal: 2, controlling: true },
     ]);
     await flush();
-    expect(view.container.querySelector("[data-preview-guests-toggle]")?.textContent).toBe("2 位访客");
-    expect(view.container.querySelector("[data-preview-guests-controller]")?.textContent).toBe("Bob 正在控制");
+    expect(view.container.querySelector("[data-preview-guests-toggle]")?.textContent).toBe("2 guests");
+    expect(view.container.querySelector("[data-preview-guests-controller]")?.textContent).toBe("Bob is in control");
     clickButton(view.container, "Take back control");
     expect(onTakeBack).toHaveBeenCalledTimes(1);
   });
@@ -51,7 +51,7 @@ describe("PreviewGuestsBadge", () => {
     click(view.container.querySelector("[data-preview-guests-toggle]")!);
     await flush();
     const rows = [...view.container.querySelectorAll("[data-preview-guest]")].map((row) => row.textContent);
-    expect(rows).toEqual(["访客 1控制中踢出", "Bob踢出"]);
+    expect(rows).toEqual(["Guest 1In controlKick out", "BobKick out"]);
     click(view.container.querySelector('[data-preview-guest-kick="b"]')!);
     expect(onKick).toHaveBeenCalledWith("b");
   });

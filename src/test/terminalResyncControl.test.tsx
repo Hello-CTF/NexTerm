@@ -173,7 +173,7 @@ function recording(patch: Record<string, unknown> = {}): Record<string, unknown>
 
 function clickTerminalMenuItem(label: string): void {
   const overflow = mounted?.container.querySelector<HTMLButtonElement>(
-    'button[aria-label="更多终端操作"]',
+    'button[aria-label="More terminal actions"]',
   );
   if (!overflow) throw new Error("toolbar overflow button not found");
   click(overflow);
@@ -481,10 +481,10 @@ describe("terminal control resync compensation", () => {
     expect(mounted.container.textContent).toContain("/tmp/recording.log");
     expect(harness.recordStart).not.toHaveBeenCalled();
     const copyError = mounted.container.querySelector<HTMLButtonElement>(
-      'button[title="复制录制错误"]',
+      'button[title="Copy recording error"]',
     );
     const copyPath = mounted.container.querySelector<HTMLButtonElement>(
-      'button[title="复制录制路径"]',
+      'button[title="Copy recording path"]',
     );
     expect(copyError).not.toBeNull();
     expect(copyPath).not.toBeNull();
@@ -575,7 +575,7 @@ describe("terminal control resync compensation", () => {
     });
 
     expect(overlayText("The asset configuration was changed and takes effect after reconnecting")).not.toBeNull();
-    const reconnect = mounted.container.querySelector<HTMLButtonElement>('button[title="使用新的资产配置重新连接，保留当前终端"]');
+    const reconnect = mounted.container.querySelector<HTMLButtonElement>('button[title="Reconnect with the new asset configuration and keep the current terminal"]');
     expect(reconnect).not.toBeNull();
     expect(reconnect?.disabled).toBe(false);
     click(reconnect!);

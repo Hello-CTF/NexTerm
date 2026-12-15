@@ -187,7 +187,7 @@ describe("workspace switcher", () => {
     await flush();
 
     click(switcherButton());
-    const close = menuItems().find((i) => i.getAttribute("aria-label") === "关闭工作区 ws-1");
+    const close = menuItems().find((i) => i.getAttribute("aria-label") === "Close workspace ws-1");
     expect(close).toBeTruthy();
     click(close as HTMLButtonElement);
     await waitForRendered(() => expect(useUi.getState().workspaces).toHaveLength(1));
@@ -226,7 +226,7 @@ describe("pane tab strip keyboard support", () => {
     expect(useUi.getState().workspaces[0]?.panes[0]?.activeTabId).toBe("t2");
     expect(document.activeElement).toBe(tabByText(list, "Audit"));
 
-    const close = list.querySelector<HTMLButtonElement>('button[aria-label="关闭标签页 审计"]');
+    const close = list.querySelector<HTMLButtonElement>('button[aria-label="Close tab Audit"]');
     expect(close).not.toBeNull();
     click(close as HTMLButtonElement);
     await waitForRendered(() =>
@@ -259,7 +259,7 @@ describe("pane tab strip keyboard support", () => {
     await flush();
 
     const list = tablist(mounted.container, "Tabs");
-    const close = list.querySelector<HTMLButtonElement>('button[aria-label="关闭标签页 设置"]');
+    const close = list.querySelector<HTMLButtonElement>('button[aria-label="Close tab Settings"]');
     if (!close) throw new Error("close button not found");
     act(() => close.focus());
 
@@ -341,7 +341,7 @@ describe("rail and toast accessibility", () => {
     expect(assets?.getAttribute("aria-current")).toBeNull();
     const credentials = buttons.find((b) => b.getAttribute("aria-label") === "Credentials");
     expect(credentials?.getAttribute("aria-current")).toBeNull();
-    expect(buttons.find((b) => b.getAttribute("aria-label") === "文件树")).toBeUndefined();
+    expect(buttons.find((b) => b.getAttribute("aria-label") === "File tree")).toBeUndefined();
   });
 
   it("renders the success toast with semantic tokens instead of raw colors", async () => {
@@ -387,8 +387,8 @@ describe("pane tab strip persistence marks", () => {
     expect(tabByText(list, "持久的终端").querySelector('[role="img"]')).toBeNull();
     expect(tabByText(list, "持久的终端").getAttribute("title")).toContain("Persistent terminal");
     expect(tabByText(list, "未知的终端").querySelector('[role="img"]')).toBeNull();
-    expect(tabByText(list, "临时的终端").querySelector('[role="img"][aria-label^="临时终端"]')).not.toBeNull();
+    expect(tabByText(list, "临时的终端").querySelector('[role="img"][aria-label^="Temporary terminal"]')).not.toBeNull();
     expect(tabByText(list, "普通的终端").querySelector('[role="img"]')).toBeNull();
-    expect(tabByText(list, "普通的终端").getAttribute("title")).toContain("临时终端：打开时持久终端组件未就绪");
+    expect(tabByText(list, "普通的终端").getAttribute("title")).toContain("Temporary terminal: The persistent terminal component was not ready when opened");
   });
 });

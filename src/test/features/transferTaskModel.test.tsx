@@ -259,7 +259,7 @@ describe("transfer task scheduling and progress", () => {
     await waitFor(() => expect(mocks.upload).toHaveBeenCalledTimes(1));
 
     click(button(mounted!.container, "Cancel this transfer task"));
-    await waitFor(() => expect(useTransferStore.getState().tasks[0].error).toContain("Not in effect"));
+    await waitFor(() => expect(useTransferStore.getState().tasks[0].error).toContain("had no effect"));
     expect(useTransferStore.getState().tasks[0].status).toBe("running");
     expect(useTransferStore.getState().tasks[0].cancelling).toBe(false);
     pending.reject(new Error("real failure"));
@@ -286,8 +286,8 @@ describe("transfer task scheduling and progress", () => {
     });
     expect(useTransferStore.getState().tasks[0].status).toBe("running");
     expect(useTransferStore.getState().tasks[0].cancelling).toBe(false);
-    expect(useTransferStore.getState().tasks[0].error).toContain("尚未停止");
-    expect(mounted!.container.textContent).toContain("尚未停止");
+    expect(useTransferStore.getState().tasks[0].error).toContain("the transfer has not stopped");
+    expect(mounted!.container.textContent).toContain("the transfer has not stopped");
     vi.useRealTimers();
     pending.reject({ code: "cancelled", message: "The file transfer was canceled" });
     await waitFor(() => expect(useTransferStore.getState().tasks[0].status).toBe("cancelled"));
@@ -333,13 +333,13 @@ describe("transfer task scheduling and progress", () => {
     });
     vi.useRealTimers();
     await waitFor(() => expect(useTransferStore.getState().tasks[0].status).toBe("failed"));
-    expect(useTransferStore.getState().tasks[0].error).toContain("取消结果未确认");
+    expect(useTransferStore.getState().tasks[0].error).toContain("is unconfirmed");
     await waitFor(() => expect(mocks.upload).toHaveBeenCalledTimes(2));
 
     cancel.resolve(true);
     await flush();
     expect(useTransferStore.getState().tasks[0].status).toBe("failed");
-    expect(useTransferStore.getState().tasks[0].error).toContain("取消结果未确认");
+    expect(useTransferStore.getState().tasks[0].error).toContain("is unconfirmed");
     expect(useTransferStore.getState().tasks[1].status).toBe("running");
     secondTransfer.resolve(100);
     await waitFor(() => expect(useTransferStore.getState().tasks[1].status).toBe("done"));
@@ -362,7 +362,7 @@ describe("transfer task scheduling and progress", () => {
         vi.advanceTimersByTime(10_000);
       });
       const timeoutError = useTransferStore.getState().tasks[0].error;
-      expect(timeoutError).toContain("尚未得到后端确认");
+      expect(timeoutError).toContain("has not been confirmed by the backend");
       expect(useTransferStore.getState().tasks[0].status).toBe("running");
       expect(mocks.upload).toHaveBeenCalledTimes(1);
 
@@ -381,7 +381,7 @@ describe("transfer task scheduling and progress", () => {
       vi.useRealTimers();
       firstTransfer.reject({ code: "cancelled", message: "The file transfer was canceled" });
       await waitFor(() => expect(useTransferStore.getState().tasks[0].status).toBe("failed"));
-      expect(useTransferStore.getState().tasks[0].error).toContain("取消结果未确认");
+      expect(useTransferStore.getState().tasks[0].error).toContain("is unconfirmed");
       await waitFor(() => expect(mocks.upload).toHaveBeenCalledTimes(2));
       secondTransfer.resolve(100);
       await waitFor(() => expect(useTransferStore.getState().tasks[1].status).toBe("done"));
@@ -466,7 +466,7 @@ describe("transfer task scheduling and progress", () => {
     act(() => {
       vi.advanceTimersByTime(10_000);
     });
-    expect(useTransferStore.getState().tasks[0].error).toContain("尚未停止");
+    expect(useTransferStore.getState().tasks[0].error).toContain("the transfer has not stopped");
     vi.useRealTimers();
     secondTransfer.reject({ code: "cancelled", message: "The file transfer was canceled" });
     await waitFor(() => expect(useTransferStore.getState().tasks[0].status).toBe("cancelled"));

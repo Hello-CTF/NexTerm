@@ -89,7 +89,7 @@ func TestExecCommandsTimeoutKeepsOutputAndStopsRemainingCommands(t *testing.T) {
 		t.Fatalf("timed-out run must be a failed result with an unknown exit: %+v", result)
 	}
 	requireContains(t, "display text", result.Text, "$ echo one\none", "Reading package lists...", "[sudo] password for dev:",
-		"[超时（60 秒），命令可能仍在运行，退出码未知]", "$ echo three\n[未执行", "$ echo four\n[未执行", "第 2 条命令超过 60 秒超时")
+		"[timed out (60 s); the command may still be running; exit code unknown]", "$ echo three\n[not run", "$ echo four\n[not run", "[Command 2 timed out after 60 s")
 	requireContains(t, "model text", result.ModelText, "one", "Reading package lists...",
 		"[timeout after 60s; may still be running; exit code unknown]", "$ echo three\n[not run: an earlier command timed out]",
 		"command 2 hit the 60s timeout and may still be running; the 2 commands after it were not run")
@@ -110,7 +110,7 @@ func TestExecCommandsPerCommandDeadlineKeepsPartialOutput(t *testing.T) {
 	if result.OK || !result.ExitUnknown {
 		t.Fatalf("deadline result = %+v", result)
 	}
-	requireContains(t, "display text", result.Text, "line before deadline", "[超时（1 秒），命令可能仍在运行，退出码未知]")
+	requireContains(t, "display text", result.Text, "line before deadline", "[timed out (1 s); the command may still be running; exit code unknown]")
 }
 
 func TestExecCommandsReportsFirstNonZeroExitAndRecordsFailure(t *testing.T) {
@@ -127,7 +127,7 @@ func TestExecCommandsReportsFirstNonZeroExitAndRecordsFailure(t *testing.T) {
 	if !result.OK || result.ExitCode != 3 {
 		t.Fatalf("exit code = %d, want the first non-zero exit 3: %+v", result.ExitCode, result)
 	}
-	requireContains(t, "display text", result.Text, "第 2 条命令最先以非零退出码 3 结束")
+	requireContains(t, "display text", result.Text, "[Command 2 was the first to exit non-zero (3)")
 	requireContains(t, "model text", result.ModelText, "command 2 was the first to exit non-zero (exit code 3)")
 	if got := transport.executed(); len(got) != 4 {
 		t.Fatalf("a failing command stopped the later ones: %v", got)
@@ -187,7 +187,7 @@ func TestExecCommandsMultiHostTimeoutStopsRemainingCommands(t *testing.T) {
 		t.Fatalf("multi-host timeout result = %+v", result)
 	}
 	requireContains(t, "display text", result.Text, "a-ok", "Waiting for cache lock", "installed",
-		"[超时（60 秒），命令可能仍在运行，退出码未知]", "$ systemctl restart nginx\n[未执行", "第 2 条命令在 asset-a 上超过 60 秒超时")
+		"[timed out (60 s); the command may still be running; exit code unknown]", "$ systemctl restart nginx\n[not run", "[Command 2 on asset-a timed out after 60 s")
 	requireContains(t, "model text", result.ModelText, "Waiting for cache lock", "[timeout after 60s; may still be running; exit code unknown]",
 		"command 2 hit the 60s timeout on asset-a and may still be running; the 1 commands after it were not run on any host")
 	if len(calls) != 2 {
@@ -210,7 +210,7 @@ func TestExecCommandsMultiHostReportsFirstNonZeroExit(t *testing.T) {
 	if !result.OK || result.ExitCode != 2 {
 		t.Fatalf("multi-host exit code = %d, want the first non-zero exit 2: %+v", result.ExitCode, result)
 	}
-	requireContains(t, "display text", result.Text, "第 1 条命令在 asset_id=asset-b 上最先以非零退出码 2 结束")
+	requireContains(t, "display text", result.Text, "[Command 1 on asset_id=asset-b was the first to exit non-zero (2)")
 }
 
 func numberedLines(count int) string {
@@ -239,7 +239,7 @@ func TestReadFileLineRanges(t *testing.T) {
 	if !first.OK || !first.Truncated || !strings.HasPrefix(first.Text, "line 1\n") || strings.Contains(first.Text, "line 401\n") {
 		t.Fatalf("default read = %+v", first)
 	}
-	requireContains(t, "default read", first.Text, "line 400\n", "[显示第 1-400 行，共 1000 行]", "offset=401 limit=400")
+	requireContains(t, "default read", first.Text, "line 400\n", "[Showing lines 1-400 of 1000]", "offset=401 limit=400")
 	requireContains(t, "default read model text", first.ModelText, "[showing lines 1-400 of 1000]", "call read_file with offset=401 limit=400")
 
 	next := read(`{"path":"/big","offset":401,"limit":400}`)
@@ -261,8 +261,8 @@ func TestReadFileLineRanges(t *testing.T) {
 
 	if invalid := read(`{"path":"/big","limit":2001}`); invalid.OK {
 		t.Fatalf("limit over the maximum was accepted: %+v", invalid)
-	} else if projected := provider.ProjectModelOutput("read_file", false, invalid.Text, false, false); !strings.Contains(projected, "limit must be between 1 and 2000 lines") {
-		t.Fatalf("invalid range error is not translated for the model: %q", projected)
+	} else if projected := provider.ProjectModelOutput("read_file", false, invalid.Text, false, false); !strings.Contains(projected, "limit must be 1-2000 lines") {
+		t.Fatalf("invalid range error does not reach the model: %q", projected)
 	}
 
 	// The byte cap ends a range at a line boundary and names where to continue.
@@ -392,7 +392,7 @@ func TestGrepFilesWalkReportsSkippedFiles(t *testing.T) {
 		t.Fatalf("search = %+v", result)
 	}
 	requireContains(t, "display text", result.Text, "main.go:2:// TODO: wire flags",
-		"[已跳过：1 个超过 1 MiB 的文件，1 个非 UTF-8 文件，", "无法读取的文件", "1 个无法列出的目录]")
+		"[skipped: 1 files over 1 MiB, 1 non-UTF-8 files, ", "unreadable files", "1 unlistable directories]")
 	requireContains(t, "model text", result.ModelText, "main.go:2:// TODO: wire flags", "[skipped: 1 files over 1 MiB, 1 non-UTF-8 files, ",
 		"unreadable files", "1 directories that could not be listed]")
 
@@ -413,7 +413,7 @@ func TestFindFilesWalkTimeoutReturnsPartialResults(t *testing.T) {
 	if !result.OK || !result.Truncated {
 		t.Fatalf("timed-out search = %+v", result)
 	}
-	requireContains(t, "display text", result.Text, "main.go", "[搜索超时", "以上为部分结果]")
+	requireContains(t, "display text", result.Text, "main.go", "[Search timed out", "the results above are partial]")
 	requireContains(t, "model text", result.ModelText, "main.go", "search timed out")
 	if strings.Contains(result.ModelText, "context deadline exceeded") {
 		t.Fatalf("timeout surfaced as a raw error: %q", result.ModelText)
@@ -470,11 +470,11 @@ func TestFileAndDatabaseMetadataToolsTimeOut(t *testing.T) {
 		}()
 		select {
 		case result := <-done:
-			if result.OK || !strings.Contains(result.Text, test.tool+" 超时") {
+			if result.OK || !strings.Contains(result.Text, test.tool+" timed out") {
 				t.Fatalf("%s timeout result = %+v", test.tool, result)
 			}
-			if projected := provider.ProjectModelOutput(test.tool, false, result.Text, false, false); !strings.Contains(projected, test.tool+" timed out after") {
-				t.Fatalf("%s timeout is not translated for the model: %q", test.tool, projected)
+			if projected := provider.ProjectModelOutput(test.tool, false, result.Text, false, false); !strings.Contains(projected, test.tool+" timed out (0 s)") {
+				t.Fatalf("%s timeout does not reach the model: %q", test.tool, projected)
 			}
 		case <-time.After(5 * time.Second):
 			t.Fatalf("%s did not stop at its timeout", test.tool)
@@ -529,7 +529,7 @@ func TestRedisScanReportsUnfinishedCursor(t *testing.T) {
 		t.Fatalf("budgeted scan = %+v", result)
 	}
 	requireContains(t, "model text", result.ModelText, "cursor≠0: more keys may match", "call redis_scan with cursor=9")
-	requireContains(t, "display text", result.Text, "cursor≠0：可能还有更多匹配的键", "cursor=9]")
+	requireContains(t, "display text", result.Text, "cursor≠0: more keys may match", "cursor=9 to continue]")
 }
 
 func TestOperationIDsResolveThroughOperationResult(t *testing.T) {
@@ -574,7 +574,7 @@ func TestOperationIDsResolveThroughOperationResult(t *testing.T) {
 		t.Fatalf("first exec = %+v", first)
 	}
 	replayed := registry.Execute(context.Background(), "job", scope, call, nil)
-	if !strings.Contains(replayed.Text, "调用已执行过") {
+	if !strings.Contains(replayed.Text, "The call has already been run") {
 		t.Fatalf("second exec did not replay: %+v", replayed)
 	}
 	if found := lookup(replayed.OperationID); !found.OK || !strings.Contains(found.Text, "state=failed kind=exec_commands") || !strings.Contains(found.Text, `"exit_code":3`) {

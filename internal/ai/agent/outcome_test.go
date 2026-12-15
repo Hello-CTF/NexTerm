@@ -43,11 +43,11 @@ func TestMaxIterationsExhaustionEmitsNonRetryableTerminal(t *testing.T) {
 	if terminal.Type != "error" || terminal.Retryable || !terminal.MaxIterations {
 		t.Fatalf("terminal event = %+v", terminal)
 	}
-	if !strings.Contains(terminal.Message, "单轮最大步数（24）") {
+	if !strings.Contains(terminal.Message, "maximum steps per answer (24)") {
 		t.Fatalf("terminal message = %q", terminal.Message)
 	}
 	row := waitRunStatus(t, storage, response.JobID, store.RunStatusFailed)
-	if row.Turns != 24 || !strings.Contains(row.Error, "单轮最大步数") {
+	if row.Turns != 24 || !strings.Contains(row.Error, "maximum steps per answer") {
 		t.Fatalf("run row = %+v", row)
 	}
 	journal := runEventsOf(t, storage, response.JobID)
@@ -80,7 +80,7 @@ func TestMaxIterationsSmallLimitMessage(t *testing.T) {
 	startTestJob(t, runner, stream, "go")
 	events := waitClosed(t, stream)
 	terminal := events[len(events)-1]
-	if terminal.Type != "error" || terminal.Retryable || !terminal.MaxIterations || !strings.Contains(terminal.Message, "单轮最大步数（2）") {
+	if terminal.Type != "error" || terminal.Retryable || !terminal.MaxIterations || !strings.Contains(terminal.Message, "maximum steps per answer (2)") {
 		t.Fatalf("terminal event = %+v", terminal)
 	}
 }
@@ -345,7 +345,7 @@ func TestEditResendStatusUpdateFailureAborts(t *testing.T) {
 	firstResponse, secondResponse := startTwoFinishedJobs(t, runner)
 	target := userMessageIDWithJob(t, storage, firstResponse.ConversationID, secondResponse.JobID)
 	err := runner.EditResend(context.Background(), firstResponse.ConversationID, target)
-	if err == nil || !strings.Contains(err.Error(), "更新 AI 运行") {
+	if err == nil || !strings.Contains(err.Error(), "Update status of AI run") {
 		t.Fatalf("edit-resend error = %v", err)
 	}
 	rows, listErr := storage.MsgList(context.Background(), firstResponse.ConversationID)
@@ -380,7 +380,7 @@ func TestEditResendFinishUsageFailureAborts(t *testing.T) {
 	}
 	target := userMessageIDWithJob(t, storage, firstResponse.ConversationID, secondResponse.JobID)
 	editErr := runner.EditResend(context.Background(), firstResponse.ConversationID, target)
-	if editErr == nil || !strings.Contains(editErr.Error(), "标记 AI 运行") {
+	if editErr == nil || !strings.Contains(editErr.Error(), "was marked as replaced") {
 		t.Fatalf("edit-resend error = %v", editErr)
 	}
 	events := waitClosed(t, second)
@@ -404,7 +404,7 @@ func TestEditResendCleanupFailureAbortsThenRetrySucceeds(t *testing.T) {
 	firstResponse, secondResponse := startTwoFinishedJobs(t, runner)
 	target := userMessageIDWithJob(t, storage, firstResponse.ConversationID, secondResponse.JobID)
 	err := runner.EditResend(context.Background(), firstResponse.ConversationID, target)
-	if err == nil || !strings.Contains(err.Error(), "清理 AI 任务") {
+	if err == nil || !strings.Contains(err.Error(), "Clean up interaction records of AI task") {
 		t.Fatalf("edit-resend error = %v", err)
 	}
 	rows, listErr := storage.MsgList(context.Background(), firstResponse.ConversationID)

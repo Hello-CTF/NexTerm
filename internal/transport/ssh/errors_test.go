@@ -393,28 +393,28 @@ func TestConnectErrorUserMessage(t *testing.T) {
 		{
 			name:  "refused",
 			err:   &ConnectError{Kind: ErrorKindRefused, Op: "dial", Host: "203.0.113.10", Port: 2222, Err: errors.New("dial tcp: connect: connection refused")},
-			wants: []string{"203.0.113.10:2222", "拒绝连接", "请确认主机在线"},
+			wants: []string{"203.0.113.10:2222", "refused the connection", "Make sure the host is online"},
 		},
 		{
 			name:  "auth through jump names the failing hop",
 			err:   &ConnectError{Kind: ErrorKindAuth, Op: "authentication", Host: "10.0.0.8", Port: 22, Jump: "jump.example:22", Err: errors.New("unable to authenticate")},
-			wants: []string{"10.0.0.8:22", "经由跳板机 jump.example:22", "认证失败"},
+			wants: []string{"10.0.0.8:22", "(via jump host jump.example:22)", "Authentication failed"},
 		},
 		{
 			name:  "proxy",
 			err:   &ConnectError{Kind: ErrorKindProxy, Op: "proxy connect", Host: "203.0.113.10", Port: 22, Proxy: "socks5://127.0.0.1:1080", Err: errors.New("proxy down")},
-			wants: []string{"经由代理 socks5://127.0.0.1:1080", "代理连接失败"},
+			wants: []string{"(via proxy socks5://127.0.0.1:1080)", "Proxy connection failed"},
 		},
 		{
 			name:     "canceled",
 			err:      &ConnectError{Kind: ErrorKindCanceled, Op: "dial", Host: "203.0.113.10", Port: 22, Err: context.Canceled},
-			wants:    []string{"203.0.113.10:22", "Canceled"},
-			excludes: []string{"Failed"},
+			wants:    []string{"203.0.113.10:22", "canceled"},
+			excludes: []string{"failed"},
 		},
 		{
 			name:  "missing endpoint",
 			err:   &ConnectError{Kind: ErrorKindNetwork, Op: "dial", Err: errors.New("boom")},
-			wants: []string{"Target host", "网络连接失败"},
+			wants: []string{"Target host", "network connection failed"},
 		},
 	}
 	for _, test := range tests {

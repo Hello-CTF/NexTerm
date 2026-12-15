@@ -153,7 +153,7 @@ describe("FileTree row actions", () => {
     const labels = [...row.querySelectorAll<HTMLButtonElement>(".nx-row-actions button")].map(
       (b) => b.getAttribute("aria-label"),
     );
-    expect(labels).toEqual(["下载 notes.txt", "删除 notes.txt", "更多操作 notes.txt"]);
+    expect(labels).toEqual(["Download notes.txt", "Delete notes.txt", "More actions for notes.txt"]);
     expect(row.querySelector(".nx-row-more")).toBeNull();
     expect(row.querySelector(".nx-row-name")?.textContent).toBe("notes.txt");
   });
@@ -167,7 +167,7 @@ describe("FileTree row actions", () => {
     expect(row.className).toContain("nx-row-oneline");
     expect(row.querySelector(".nx-row-actions")).toBeNull();
     expect(row.querySelector(".nx-row-more")?.getAttribute("aria-label")).toBe(
-      "更多操作 notes.txt",
+      "More actions for notes.txt",
     );
     expect(row.querySelector(".nx-row-name")?.textContent).toBe("notes.txt");
   });

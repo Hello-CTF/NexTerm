@@ -26,7 +26,7 @@ func TestToolPanicIsolatedIntoFailureOutput(t *testing.T) {
 				continue
 			}
 			var output tools.Output
-			if json.Unmarshal([]byte(message.Content), &output) == nil && output.Panic && !output.OK && strings.Contains(output.Text, "崩溃") {
+			if json.Unmarshal([]byte(message.Content), &output) == nil && output.Panic && !output.OK && strings.Contains(output.Text, "crashed during execution") {
 				recovered.Store(true)
 			}
 		}
@@ -47,7 +47,7 @@ func TestToolPanicIsolatedIntoFailureOutput(t *testing.T) {
 	}
 	found := false
 	for _, event := range events {
-		if event.Type == "toolResult" && !event.OK && event.Panic && strings.Contains(event.Summary, "崩溃") {
+		if event.Type == "toolResult" && !event.OK && event.Panic && strings.Contains(event.Summary, "crashed during execution") {
 			found = true
 		}
 	}

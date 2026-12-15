@@ -58,9 +58,9 @@ describe("VaultCard on a server-managed vault", () => {
   it("hides the management controls and says the server hosts the vault", async () => {
     mocks.status.mockResolvedValue({ ...MASTER, managed: true });
     mounted = render(createElement(VaultCard));
-    await flushUntil(() => mounted!.container.textContent?.includes("服务端凭据库由服务端托管") ?? false);
+    await flushUntil(() => mounted!.container.textContent?.includes("The server credential vault is managed by the server") ?? false);
     expect(mounted.container.querySelector('input[type="checkbox"]')).toBeNull();
-    expect(mounted.container.querySelector('input[aria-label="闲置自动锁定分钟数"]')).toBeNull();
+    expect(mounted.container.querySelector('input[aria-label="Idle auto-lock minutes"]')).toBeNull();
     expect(mounted.container.textContent).not.toContain("Change password");
     expect(mounted.container.textContent).not.toContain("Turn off encryption");
   });
@@ -68,24 +68,24 @@ describe("VaultCard on a server-managed vault", () => {
   it("warns that the server vault failed to unlock instead of only showing the managed text", async () => {
     mocks.status.mockResolvedValue({ ...MASTER, unlocked: false, managed: true });
     mounted = render(createElement(VaultCard));
-    await flushUntil(() => mounted!.container.textContent?.includes("服务端凭据库未能解锁，请联系管理员") ?? false);
-    expect(mounted.container.querySelector('[role="alert"]')?.textContent).toContain("请联系管理员");
-    expect(mounted.container.textContent).toContain("服务端凭据库由服务端托管");
+    await flushUntil(() => mounted!.container.textContent?.includes("The server credential vault could not be unlocked. Contact your administrator.") ?? false);
+    expect(mounted.container.querySelector('[role="alert"]')?.textContent).toContain("Contact your administrator");
+    expect(mounted.container.textContent).toContain("The server credential vault is managed by the server");
     expect(mounted.container.querySelector('input[type="checkbox"]')).toBeNull();
   });
 
   it("shows no unlock warning when the managed vault is unlocked", async () => {
     mocks.status.mockResolvedValue({ ...MASTER, unlocked: true, managed: true });
     mounted = render(createElement(VaultCard));
-    await flushUntil(() => mounted!.container.textContent?.includes("服务端凭据库由服务端托管") ?? false);
-    expect(mounted.container.textContent).not.toContain("未能解锁");
+    await flushUntil(() => mounted!.container.textContent?.includes("The server credential vault is managed by the server") ?? false);
+    expect(mounted.container.textContent).not.toContain("could not be unlocked");
   });
 
   it.each([false, undefined])("keeps the controls when managed is %s", async (managed) => {
     mocks.status.mockResolvedValue({ ...MASTER, managed });
     mounted = render(createElement(VaultCard));
-    await flushUntil(() => !!mounted!.container.querySelector('input[aria-label="闲置自动锁定分钟数"]'));
-    expect(mounted.container.textContent).not.toContain("服务端凭据库由服务端托管");
+    await flushUntil(() => !!mounted!.container.querySelector('input[aria-label="Idle auto-lock minutes"]'));
+    expect(mounted.container.textContent).not.toContain("The server credential vault is managed by the server");
     expect(mounted.container.textContent).toContain("Change password");
   });
 });
@@ -102,7 +102,7 @@ describe("lockVault", () => {
     await ready({ ...MASTER, managed: true });
     await lockVault!();
     expect(mocks.lock).not.toHaveBeenCalled();
-    expect(mocks.toast).toHaveBeenCalledWith("info", expect.stringContaining("服务端凭据库由服务端托管"));
+    expect(mocks.toast).toHaveBeenCalledWith("info", expect.stringContaining("The server credential vault is managed by the server"));
   });
 
   it("still locks a local password vault", async () => {

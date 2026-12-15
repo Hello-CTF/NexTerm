@@ -84,7 +84,7 @@ describe("shortcut cheat sheet", () => {
     const input = dialog()!.querySelector<HTMLInputElement>('input[type="search"]')!;
     act(() => {
       const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!;
-      setter.call(input, "最大化");
+      setter.call(input, "Maximize");
       input.dispatchEvent(new Event("input", { bubbles: true }));
     });
     expect([...dialog()!.querySelectorAll("[data-shortcut]")].map((row) => row.getAttribute("data-shortcut"))).toEqual(["toggleZoomPane"]);

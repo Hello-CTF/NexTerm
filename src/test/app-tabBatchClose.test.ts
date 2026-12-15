@@ -84,7 +84,8 @@ describe("partial failures during batch close", () => {
     expect(tabById("t2")?.closeError).toBe("The connection was lost. Reconnect and try again.");
     // One error notice for the batch, carrying the reason.
     const errors = useUi.getState().toasts.filter((t) => t.kind === "error").map((t) => t.text);
-    expect(errors).toEqual(["1 个标签页未能关闭，已保留并在标签页上标出原因：连接已断开，请重新连接后再试"]);
+    expect(errors).toHaveLength(1);
+    expect(errors[0]).toMatch(/^1 tabs could not be closed; they were kept and the reason is shown on each tab\W+The connection was lost\. Reconnect and try again\.$/);
   });
 
   it("asks once for the whole batch, and Cancel closes nothing and reports no failure", async () => {
@@ -100,12 +101,10 @@ describe("partial failures during batch close", () => {
     await requestCloseTabs(["t1", "t2", "a1"]);
 
     expect(mocks.ask).toHaveBeenCalledTimes(1);
-    expect(mocks.ask.mock.calls[0][0]).toContain("2 个WinRM 非交互终端不支持转入后台，将结束进程");
+    expect(mocks.ask.mock.calls[0][0]).toContain("2 WinRM non-interactive terminals cannot be moved to the background; their processes will end");
     expect(mocks.closeTab).not.toHaveBeenCalled();
     expect(["t1", "t2", "a1"].map((id) => tabById(id)?.id)).toEqual(["t1", "t2", "a1"]);
-    expect(useUi.getState().toasts.map((t) => t.text)).not.toContain(
-      "1 个标签页未能关闭，已保留并在标签页上标出原因",
-    );
+    expect(useUi.getState().toasts.some((t) => t.text.includes("tabs could not be closed"))).toBe(false);
   });
 
   it("excludes a tab with an old failure marker when this round is canceled", async () => {
@@ -121,9 +120,7 @@ describe("partial failures during batch close", () => {
 
     expect(tabById("t1")?.id).toBe("t1");
     expect(tabById("t2")?.closeError).toBeUndefined();
-    expect(useUi.getState().toasts.map((t) => t.text)).not.toContain(
-      "1 个标签页未能关闭，已保留并在标签页上标出原因",
-    );
+    expect(useUi.getState().toasts.some((t) => t.text.includes("tabs could not be closed"))).toBe(false);
   });
 
   it("marks a single-tab close failure and removes the tab after a successful retry", async () => {
@@ -136,9 +133,7 @@ describe("partial failures during batch close", () => {
     await requestCloseTab("t1");
 
     expect(tabById("t1")?.closeError).toBe("boom");
-    expect(useUi.getState().toasts.map((t) => t.text)).not.toContain(
-      "1 个标签页未能关闭，已保留并在标签页上标出原因",
-    );
+    expect(useUi.getState().toasts.some((t) => t.text.includes("tabs could not be closed"))).toBe(false);
 
     mocks.closeTab.mockResolvedValueOnce(undefined);
     await requestCloseTab("t1");
@@ -159,7 +154,7 @@ describe("partial failures during batch close", () => {
     expect(tabById("t1")).toBeUndefined();
     expect(tabById("db1")?.closeError).toBe("Reading or writing the file failed. Check disk space and file permissions, then try again.");
     expect(useUi.getState().toasts.map((t) => t.text)).toContain(
-      "1 个标签页未能关闭，已保留并在标签页上标出原因",
+      "1 tabs could not be closed; they were kept and the reason is shown on each tab",
     );
   });
 
@@ -177,9 +172,7 @@ describe("partial failures during batch close", () => {
     expect(mocks.closeTab).toHaveBeenCalledWith("kernel-t2", "kill", "s");
     expect(tabById("t1")).toBeUndefined();
     expect(tabById("t2")).toBeUndefined();
-    expect(useUi.getState().toasts.map((t) => t.text)).not.toContain(
-      "2 个标签页未能关闭，已保留并在标签页上标出原因",
-    );
+    expect(useUi.getState().toasts.some((t) => t.text.includes("tabs could not be closed"))).toBe(false);
   });
 });
 

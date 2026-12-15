@@ -176,14 +176,14 @@ describe("CredentialsPanel states", () => {
   it("list failure shows the error with a retry, not the empty state", async () => {
     mocks.listCredentials.mockRejectedValue(new Error("vault unavailable"));
     mounted = withClient(createElement(CredentialsPanel, { credId: undefined }));
-    await flushUntil(() => text().includes("Failed to load credential list"));
+    await flushUntil(() => text().includes("Could not load the credential list"));
     expect(text()).not.toContain("No credentials yet");
   });
 
   it("retry recovers to the empty state", async () => {
     mocks.listCredentials.mockRejectedValueOnce(new Error("vault unavailable"));
     mounted = withClient(createElement(CredentialsPanel, { credId: undefined }));
-    await flushUntil(() => text().includes("Failed to load credential list"));
+    await flushUntil(() => text().includes("Could not load the credential list"));
     clickButton(mounted!.container, "Retry");
     await flushUntil(() => text().includes("No credentials yet"));
   });
@@ -192,7 +192,7 @@ describe("CredentialsPanel states", () => {
     mocks.listCredentials.mockReturnValue(new Promise(() => {}));
     mounted = withClient(createElement(CredentialsPanel, { credId: undefined }));
     await flushUntil(() => !!mounted!.container.querySelector('[role="status"]'));
-    expect(mounted!.container.querySelector('[role="status"]')?.textContent).toContain("正在加载凭据");
+    expect(mounted!.container.querySelector('[role="status"]')?.textContent).toContain("Loading credentials");
   });
 });
 
@@ -206,12 +206,12 @@ describe("CredentialsPanel password generator", () => {
     clickButton(mounted.container, "Generate random password");
     const generated = mounted.container.querySelector('[data-testid="generated-password"]')!.textContent!;
     clickButton(mounted.container, "Use this password");
-    expect(mounted.container.querySelector<HTMLInputElement>('input[aria-label="新值"]')!.value).toBe(generated);
+    expect(mounted.container.querySelector<HTMLInputElement>('input[aria-label="New value"]')!.value).toBe(generated);
 
     clickButton(mounted.container, "Save");
     await flushUntil(() => mocks.toast.mock.calls.some(([kind]) => kind === "success"));
     expect(mocks.updateCredential).toHaveBeenCalledWith("c1", { secret: generated });
-    await flushUntil(() => !mounted!.container.textContent?.includes("正在保存"));
+    await flushUntil(() => !mounted!.container.textContent?.includes("Saving"));
   });
 });
 
@@ -341,7 +341,7 @@ describe("NewCredentialModal form and keyboard", () => {
     const output = doc.querySelector('[data-testid="generated-password"]')!;
     const first = output.textContent!;
     expect(first).toHaveLength(20);
-    expect(doc.querySelector('[data-testid="password-strength"]')?.textContent).toMatch(/\d+ 位熵/);
+    expect(doc.querySelector('[data-testid="password-strength"]')?.textContent).toMatch(/\d+ bits of entropy/);
 
     const lengthInput = doc.querySelector<HTMLInputElement>('input[type="number"]')!;
     setInputValue(lengthInput, "32");
@@ -362,7 +362,7 @@ describe("NewCredentialModal form and keyboard", () => {
     const doc = mounted!.container;
     clickButton(doc, "Generate random password");
     for (const label of ["A-Z", "a-z", "0-9", "!#$%"]) clickButton(doc, label);
-    const pressed = [...doc.querySelectorAll<HTMLButtonElement>('[aria-label="字符类型"] button')].filter(
+    const pressed = [...doc.querySelectorAll<HTMLButtonElement>('[aria-label="Character types"] button')].filter(
       (b) => b.getAttribute("aria-pressed") === "true",
     );
     expect(pressed.map((b) => b.textContent)).toEqual(["!#$%"]);

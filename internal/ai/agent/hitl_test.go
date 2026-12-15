@@ -90,7 +90,7 @@ func TestEinoExistingOverwriteAfterConfirmationIsNonCAS(t *testing.T) {
 			break
 		}
 	}
-	if !result.OK || !strings.Contains(result.Text, "非事务覆盖") || !strings.Contains(result.Text, "已备份原文件") {
+	if !result.OK || !strings.Contains(result.Text, "non-transactional overwrite") || !strings.Contains(result.Text, "The original file was backed up") {
 		t.Fatalf("result=%+v", result)
 	}
 	if done, failed := terminalCounts(events); done != 1 || failed != 0 {

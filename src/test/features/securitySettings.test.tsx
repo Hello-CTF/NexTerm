@@ -278,7 +278,7 @@ describe("KnownHostsCard", () => {
     expect(text).toContain("10.0.0.8:22");
     expect(text).toContain("SHA256:aaa111");
     expect(text).toContain("db.internal:2222");
-    expect(text).toContain("2 台");
+    expect(text).toContain("2 hosts");
   });
 
   it("sync status refreshes the trusted host list", async () => {
@@ -313,7 +313,7 @@ describe("KnownHostsCard", () => {
     mocks.knownHostList.mockResolvedValue([]);
     mounted = mount(createElement(KnownHostsCard));
     await flush();
-    expect(mounted.container.textContent).toContain("尚未信任任何主机");
+    expect(mounted.container.textContent).toContain("No hosts are trusted yet.");
   });
 
   it("surfaces a list failure with a working retry", async () => {
@@ -422,7 +422,7 @@ describe("KnownHostsCard", () => {
 
     clickButton(mounted.container, "Revoke trust");
     await flush();
-    expect(mocks.toast).toHaveBeenCalledWith("error", expect.stringContaining("撤销失败"));
+    expect(mocks.toast).toHaveBeenCalledWith("error", expect.stringContaining("Revoke failed"));
     expect(mocks.knownHostList).toHaveBeenCalledTimes(1);
     expect(mounted.container.textContent).toContain("10.0.0.8:22");
   });
@@ -519,13 +519,13 @@ describe("SyncCard (web account sync)", () => {
     mounted = mountSyncCard();
     await flush();
     const text = mounted.container.textContent ?? "";
-    expect(text).toContain("未登录。");
+    expect(text).toContain("Not signed in.");
     // The whole card has only one login button (the AuthCard account card); WebSyncConsole no longer renders a second login entry
     const loginButtons = [...mounted.container.querySelectorAll("button")].filter(
       (b) => b.textContent?.trim() === "Sign in",
     );
     expect(loginButtons.length).toBe(1);
-    expect(text).not.toContain("登录以启用同步");
+    expect(text).not.toContain("Sign in to enable sync");
     expect(text).not.toContain("Unlock data key");
   });
 
@@ -536,7 +536,7 @@ describe("SyncCard (web account sync)", () => {
     expect(mounted.container.textContent).toContain("Unlock data key");
 
     setInputValue(
-      mounted.container.querySelector<HTMLInputElement>('input[placeholder="账号密码"]')!,
+      mounted.container.querySelector<HTMLInputElement>('input[placeholder="Account password"]')!,
       "correct horse battery staple",
     );
     await flush();
@@ -667,7 +667,7 @@ describe("SyncCard (web account sync)", () => {
     clickButton(mounted.container, "Comparison details");
     await flushUntil(() => mounted!.container.textContent?.includes("Server is newer"));
     // The button count is 0 (the winner set is empty), and no push should be triggered
-    expect(mounted.container.textContent).toContain("待推送 0 项");
+    expect(mounted.container.textContent).toContain(", 0 to push.");
   });
 
   it("breaks equal-revision ties by payload hash and pushes only when the local hash is larger", async () => {
@@ -696,7 +696,7 @@ describe("SyncCard (web account sync)", () => {
     clickButton(mounted.container, "Comparison details");
     await flushUntil(() => mounted!.container.textContent?.includes("aaa"));
     const expected = localHash > remoteHash ? 1 : 0;
-    expect(mounted.container.textContent).toContain(`待推送 ${expected} 项`);
+    expect(mounted.container.textContent).toContain(`, ${expected} to push.`);
   });
 
   it("recomputes comparison state and retries once with the new head after a real 409 from another device", async () => {
@@ -761,11 +761,11 @@ describe("SyncCard (web account sync)", () => {
 
     mounted = mountSyncCard();
     clickButton(mounted.container, "Comparison details");
-    await flushUntil(() => mounted!.container.textContent?.includes("服务端数据在读取期间发生变化") ?? false);
+    await flushUntil(() => mounted!.container.textContent?.includes("The server data changed while it was being read") ?? false);
     clickButton(mounted.container, "Refresh comparison");
     await flushUntil(() => mounted!.container.textContent?.includes("Server is newer"));
     // Cloud is newer, the winner set is empty, no push should happen
-    expect(mounted.container.textContent).toContain("待推送 0 项");
+    expect(mounted.container.textContent).toContain(", 0 to push.");
     expect(mocks.syncPush).not.toHaveBeenCalled();
   });
 
@@ -791,7 +791,7 @@ describe("SyncCard (web account sync)", () => {
 
     mounted = mountSyncCard();
     clickButton(mounted.container, "Comparison details");
-    await flushUntil(() => mounted!.container.textContent?.includes("web-01 的会话记录"));
+    await flushUntil(() => mounted!.container.textContent?.includes("Session records of web-01"));
     await runAutoSync();
     await flushUntil(() => mocks.syncPush.mock.calls.length > 0);
     expect(mocks.syncPush).toHaveBeenCalledWith(
@@ -833,7 +833,7 @@ describe("SyncCard (web account sync)", () => {
 
     mounted = mountSyncCard();
     clickButton(mounted.container, "Comparison details");
-    await flushUntil(() => mounted!.container.textContent?.includes("web-01 的会话记录"));
+    await flushUntil(() => mounted!.container.textContent?.includes("Session records of web-01"));
     expect(mocks.transcriptRead).toHaveBeenCalledTimes(2);
     await runAutoSync();
     await flushUntil(() => mocks.syncPush.mock.calls.length > 0);
@@ -867,10 +867,10 @@ describe("SyncCard (web account sync)", () => {
     });
 
     mounted = mountSyncCard();
-    await flushUntil(() => mounted!.container.textContent?.includes("读取未能继续"));
+    await flushUntil(() => mounted!.container.textContent?.includes("could not continue"));
     expect(mocks.syncPush).not.toHaveBeenCalled();
 
-    await expect(runAutoSync()).rejects.toThrow("读取未能继续");
+    await expect(runAutoSync()).rejects.toThrow("could not continue");
     expect(mocks.transcriptRead).toHaveBeenCalledWith("t1", 0);
     expect(mocks.syncPush).not.toHaveBeenCalled();
   });
@@ -896,10 +896,10 @@ describe("SyncCard (web account sync)", () => {
 
     mounted = mountSyncCard();
     clickButton(mounted.container, "Comparison details");
-    await flushUntil(() => mounted!.container.textContent?.includes("会话记录 1 — 全部一致"));
+    await flushUntil(() => mounted!.container.textContent?.includes("Session records 1 — All identical"));
     // Already consistent, both the winner set and applySet are empty: no push, no repeated apply
-    expect(mounted.container.textContent).toContain("待推送 0 项");
-    expect(mounted.container.textContent).toContain("待应用 0 项，");
+    expect(mounted.container.textContent).toContain(", 0 to push.");
+    expect(mounted.container.textContent).toContain("0 to apply,");
   });
 
   it("surfaces transcript read failures instead of swallowing them as an empty array", async () => {
@@ -917,7 +917,7 @@ describe("SyncCard (web account sync)", () => {
 
     mounted = mountSyncCard();
     await flushUntil(() => mounted!.container.textContent?.includes("disk unreadable"));
-    expect(mounted.container.textContent).not.toContain("web-01 的会话记录");
+    expect(mounted.container.textContent).not.toContain("Session records of web-01");
   });
 
   it("applies remote-winning objects through applyObjects during pull and recomputes the comparison", async () => {
@@ -975,7 +975,7 @@ describe("SyncCard (web account sync)", () => {
     });
 
     mounted = mountSyncCard();
-    await flushUntil(() => (mounted!.container.textContent ?? "").includes("待应用 2 项，"));
+    await flushUntil(() => (mounted!.container.textContent ?? "").includes("2 to apply,"));
     await runAutoSync();
     await flushUntil(() => mocks.applyObjects.mock.calls.length > 0);
     expect(mocks.applyObjects).toHaveBeenCalledWith(
@@ -1010,7 +1010,7 @@ describe("SyncCard (web account sync)", () => {
     clickButton(mounted.container, "Comparison details");
     // Wait for the remote objects to finish loading and the credential row to appear before the apply button becomes available
     await flushUntil(() => (mounted!.container.textContent ?? "").includes("production password"));
-    await flushUntil(() => (mounted!.container.textContent ?? "").includes("待应用 1 项，"));
+    await flushUntil(() => (mounted!.container.textContent ?? "").includes("1 to apply,"));
     await runAutoSync();
     await flushUntil(() => mounted!.container.textContent?.includes("vault is locked"));
     expect(mounted.container.textContent).toContain("c1: vault is locked; unlock it first");
@@ -1057,7 +1057,7 @@ describe("connectAsset host-key confirmation", () => {
 
     expect(mocks.ask).toHaveBeenCalledTimes(1);
     const [question, options] = mocks.ask.mock.calls[0] as [string, Record<string, unknown>];
-    expect(question).toContain("首次连接 10.0.0.8:22");
+    expect(question).toContain("First connection to 10.0.0.8:22");
     expect(question).toContain("ssh-ed25519");
     expect(question).toContain("SHA256:newfp");
     expect(options).toMatchObject({ title: "Confirm host fingerprint", kind: "warning" });
@@ -1086,7 +1086,7 @@ describe("connectAsset host-key confirmation", () => {
 
     expect(mocks.ask).toHaveBeenCalledTimes(1);
     expect(mocks.sessionConnect).toHaveBeenCalledTimes(2);
-    expect(mocks.toast).toHaveBeenCalledWith("error", expect.stringContaining("主机密钥确认后仍待验证"));
+    expect(mocks.toast).toHaveBeenCalledWith("error", expect.stringContaining("The host key is still pending verification after confirmation"));
     expect(mocks.toast).not.toHaveBeenCalledWith("info", "Connection canceled");
   });
 
@@ -1109,7 +1109,7 @@ describe("connectAsset host-key confirmation", () => {
     await connectAsset(asset);
 
     const [question, options] = mocks.ask.mock.calls[0] as [string, Record<string, unknown>];
-    expect(question).toContain("主机 10.0.0.8:22 的密钥已变更");
+    expect(question).toContain("The key of host 10.0.0.8:22 has changed");
     expect(question).toContain("SHA256:oldfp");
     expect(question).toContain("SHA256:newfp");
     expect(options).toMatchObject({ title: "Host key change warning", kind: "warning" });

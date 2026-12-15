@@ -187,7 +187,7 @@ describe("model settings respond before the backend answers", () => {
     await flush();
     expect(profileRow(view, "a").textContent).toContain("Default");
     expect(profileRow(view, "b").textContent).not.toContain("Default");
-    expect(mocks.toast).toHaveBeenCalledWith("error", "未能切换模型：offline");
+    expect(mocks.toast).toHaveBeenCalledWith("error", "Failed to switch model: offline");
   });
 
   it("drops a deleted profile from the list at once and restores it when the delete fails", async () => {
@@ -209,13 +209,13 @@ describe("model settings respond before the backend answers", () => {
     await flush();
     expect(profileRow(view, "b")).not.toBeNull();
     expect(profileRow(view, "b").className).toContain("bg-blue-500/15");
-    expect(mocks.toast).toHaveBeenCalledWith("error", "未能删除：offline");
+    expect(mocks.toast).toHaveBeenCalledWith("error", "Failed to delete: offline");
   });
 });
 
 describe("copying a model profile", () => {
   it("copies the saved profile on the backend and opens the copy", async () => {
-    mocks.duplicate.mockResolvedValue({ ...profile("c", "Work 副本") });
+    mocks.duplicate.mockResolvedValue({ ...profile("c", "Work copy") });
     const view = mount(createElement(ModelManager, {}));
     views.push(view);
     await flush();
@@ -223,8 +223,8 @@ describe("copying a model profile", () => {
     expect(copy.disabled).toBe(false);
     click(copy);
     await flush();
-    expect(mocks.duplicate).toHaveBeenCalledWith("a", "Work 副本");
-    expect(view.container.textContent).toContain("Work 副本");
-    expect(mocks.toast).toHaveBeenCalledWith("info", "已复制为「Work 副本」");
+    expect(mocks.duplicate).toHaveBeenCalledWith("a", "Work copy");
+    expect(view.container.textContent).toContain("Work copy");
+    expect(mocks.toast).toHaveBeenCalledWith("info", 'Copied as "Work copy"');
   });
 });

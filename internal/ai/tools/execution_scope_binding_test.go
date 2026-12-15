@@ -587,7 +587,7 @@ func TestTerminalCreateReplayKeepsAuthorizationBinding(t *testing.T) {
 	}
 	vacated = true
 	second := registry.Execute(context.Background(), "job", scope, call, nil)
-	if !second.OK || !strings.Contains(second.Text, "调用已执行过") {
+	if !second.OK || !strings.Contains(second.Text, "The call has already been run") {
 		t.Fatalf("same-binding terminal_create did not replay: %+v", second)
 	}
 	if connector.callCount() != 1 || len(fake.created) != 1 {

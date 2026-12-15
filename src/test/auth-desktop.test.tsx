@@ -211,10 +211,10 @@ describe("desktop account card regular user", () => {
     const buttonLabels = [...mounted!.container.querySelectorAll("button")].map((b) => b.textContent?.trim());
     expect(buttonLabels).not.toContain("Sign out");
     expect(buttonLabels).not.toContain("Sign out of all sessions");
-    expect(buttonLabels).not.toContain("添加设备");
+    expect(buttonLabels).not.toContain("Add device");
     // TOTP is managed in the server's web interface; the connection card links there, the security cards do not.
     expect(buttonLabels).not.toContain("Turn on two-factor authentication");
-    expect(text).not.toContain("两步验证的绑定、换绑与关闭暂未接入桌面端");
+    expect(text).not.toContain("Two-factor binding, rebinding and disabling are not yet available on desktop");
     // Non-super-admin: the user management card is not rendered
     expect(text).not.toContain("User management");
     expect(text).not.toContain("Open registration");
@@ -228,9 +228,9 @@ describe("desktop account card regular user", () => {
 
     clickButton(mounted!.container, "Change password");
     await flush();
-    setInputValue(mounted!.container.querySelector<HTMLInputElement>('input[aria-label="当前密码"]')!, "old-pass-123");
-    setInputValue(mounted!.container.querySelector<HTMLInputElement>('input[aria-label="新密码"]')!, "new-pass-456");
-    setInputValue(mounted!.container.querySelector<HTMLInputElement>('input[aria-label="确认新密码"]')!, "new-pass-456");
+    setInputValue(mounted!.container.querySelector<HTMLInputElement>('input[aria-label="Current password"]')!, "old-pass-123");
+    setInputValue(mounted!.container.querySelector<HTMLInputElement>('input[aria-label="New password"]')!, "new-pass-456");
+    setInputValue(mounted!.container.querySelector<HTMLInputElement>('input[aria-label="Confirm new password"]')!, "new-pass-456");
     await flush();
     clickButton(mounted!.container, "Confirm change");
 
@@ -251,9 +251,9 @@ describe("desktop account card regular user", () => {
 
     clickButton(mounted!.container, "Change password");
     await flush();
-    setInputValue(mounted!.container.querySelector<HTMLInputElement>('input[aria-label="当前密码"]')!, "old-pass-123");
-    setInputValue(mounted!.container.querySelector<HTMLInputElement>('input[aria-label="新密码"]')!, "new-pass-456");
-    setInputValue(mounted!.container.querySelector<HTMLInputElement>('input[aria-label="确认新密码"]')!, "new-pass-456");
+    setInputValue(mounted!.container.querySelector<HTMLInputElement>('input[aria-label="Current password"]')!, "old-pass-123");
+    setInputValue(mounted!.container.querySelector<HTMLInputElement>('input[aria-label="New password"]')!, "new-pass-456");
+    setInputValue(mounted!.container.querySelector<HTMLInputElement>('input[aria-label="Confirm new password"]')!, "new-pass-456");
     await flush();
     clickButton(mounted!.container, "Confirm change");
     await flushUntil(() => mocks.changePassword.mock.calls.length === 1);
@@ -278,19 +278,19 @@ describe("desktop account card regular user", () => {
 
   it("shows password-change failures as-is", async () => {
     seedUser();
-    mocks.changePassword.mockRejectedValue({ code: "invalid_credentials", message: "当前密码不正确" });
+    mocks.changePassword.mockRejectedValue({ code: "invalid_credentials", message: "The current password is incorrect" });
     mountCards("auth");
     await flushUntil(() => (mounted!.container.textContent ?? "").includes("Change password"));
 
     clickButton(mounted!.container, "Change password");
     await flush();
-    setInputValue(mounted!.container.querySelector<HTMLInputElement>('input[aria-label="当前密码"]')!, "wrong-pass-1");
-    setInputValue(mounted!.container.querySelector<HTMLInputElement>('input[aria-label="新密码"]')!, "new-pass-456");
-    setInputValue(mounted!.container.querySelector<HTMLInputElement>('input[aria-label="确认新密码"]')!, "new-pass-456");
+    setInputValue(mounted!.container.querySelector<HTMLInputElement>('input[aria-label="Current password"]')!, "wrong-pass-1");
+    setInputValue(mounted!.container.querySelector<HTMLInputElement>('input[aria-label="New password"]')!, "new-pass-456");
+    setInputValue(mounted!.container.querySelector<HTMLInputElement>('input[aria-label="Confirm new password"]')!, "new-pass-456");
     await flush();
     clickButton(mounted!.container, "Confirm change");
 
-    await flushUntil(() => (mounted!.container.textContent ?? "").includes("当前密码不正确"));
+    await flushUntil(() => (mounted!.container.textContent ?? "").includes("The current password is incorrect"));
   });
 
   it("confirms before revoking a device, then revokes through the proxy and refreshes the list", async () => {
@@ -349,8 +349,8 @@ describe("desktop account card superadmin", () => {
     const { client } = mountCards("account");
     await flushUntil(() => (mounted!.container.textContent ?? "").includes("alice"));
     clickButton(mounted!.container, "Add user");
-    setInputValue(mounted!.container.querySelector<HTMLInputElement>('input[placeholder="用户名"]')!, "draft-user");
-    setInputValue(mounted!.container.querySelector<HTMLInputElement>('input[placeholder="初始密码（至少 8 位）"]')!, "private-draft-123");
+    setInputValue(mounted!.container.querySelector<HTMLInputElement>('input[placeholder="Username"]')!, "draft-user");
+    setInputValue(mounted!.container.querySelector<HTMLInputElement>('input[placeholder="Initial password (at least 8 characters)"]')!, "private-draft-123");
 
     const oldList = deferred<{ users: (typeof ADMIN | typeof ALICE)[] }>();
     mocks.adminUsers.mockImplementationOnce(() => oldList.promise);
@@ -362,7 +362,7 @@ describe("desktop account card superadmin", () => {
     await act(async () => { await client.invalidateQueries({ queryKey: ["sync-link"] }); });
     await flushUntil(() => (mounted!.container.textContent ?? "").includes("bob"));
     expect(mounted!.container.textContent).not.toContain("alice");
-    expect(mounted!.container.querySelector('input[placeholder="初始密码（至少 8 位）"]')).toBeNull();
+    expect(mounted!.container.querySelector('input[placeholder="Initial password (at least 8 characters)"]')).toBeNull();
 
     await act(async () => { oldList.resolve({ users: [ADMIN, ALICE] }); });
     expect(mounted!.container.textContent).toContain("bob");
@@ -398,7 +398,7 @@ describe("desktop account card superadmin", () => {
 
     const text = mounted!.container.textContent ?? "";
     expect(text).toContain("Super administrator");
-    expect(text).toContain("最近登录");
+    expect(text).toContain("Last sign-in");
   });
 
   it("lists every user with a self marker and hides the registration toggle with an explanation", async () => {
@@ -409,7 +409,7 @@ describe("desktop account card superadmin", () => {
     const text = mounted!.container.textContent ?? "";
     expect(text).toContain("root");
     expect(text).toContain("(you)");
-    expect(text).toContain("开放注册与两步验证策略在服务端 Web 界面的「服务端账号」中管理");
+    expect(text).toContain('Open registration and the two-factor policy are managed in the server web UI, under "Server account"');
     expect(mounted!.container.querySelector('input[type="checkbox"]')).toBeNull();
     expect(menuLabels(mounted!.container, "alice")).toEqual(["Disable", "Reset", "Delete"]);
     expect(rowOf(mounted!.container, "root").querySelectorAll("button")).toHaveLength(0);
@@ -421,9 +421,9 @@ describe("desktop account card superadmin", () => {
     await flushUntil(() => (mounted!.container.textContent ?? "").includes("alice"));
 
     clickButton(mounted!.container, "Add user");
-    await flushUntil(() => mounted!.container.querySelector('input[placeholder="用户名"]') !== null);
-    setInputValue(mounted!.container.querySelector<HTMLInputElement>('input[placeholder="用户名"]')!, "bob");
-    setInputValue(mounted!.container.querySelector<HTMLInputElement>('input[placeholder="初始密码（至少 8 位）"]')!, "bob-pw-12345");
+    await flushUntil(() => mounted!.container.querySelector('input[placeholder="Username"]') !== null);
+    setInputValue(mounted!.container.querySelector<HTMLInputElement>('input[placeholder="Username"]')!, "bob");
+    setInputValue(mounted!.container.querySelector<HTMLInputElement>('input[placeholder="Initial password (at least 8 characters)"]')!, "bob-pw-12345");
     await flush();
     clickButton(mounted!.container, "Create");
 
@@ -451,8 +451,8 @@ describe("desktop account card superadmin", () => {
     chooseAction(mounted!.container, "alice", "Reset");
     await flushUntil(() => mocks.adminSetUserState.mock.calls.length === 1);
     const question = String(mocks.ask.mock.calls[0]?.[0]);
-    expect(question).toContain("数据密钥");
-    expect(question).toContain("两步验证绑定");
+    expect(question).toContain("data key");
+    expect(question).toContain("two-factor binding");
     expect(mocks.adminSetUserState).toHaveBeenCalledWith("u-alice", "reset_required");
   });
 
@@ -465,7 +465,7 @@ describe("desktop account card superadmin", () => {
     chooseAction(mounted!.container, "alice", "Delete");
     await flushUntil(() => mocks.adminDeleteUser.mock.calls.length === 1);
     expect(mocks.adminDeleteUser).toHaveBeenCalledWith("u-alice");
-    expect(String(mocks.ask.mock.calls[0]?.[0])).toContain("无法恢复");
+    expect(String(mocks.ask.mock.calls[0]?.[0])).toContain("cannot be recovered");
     await flushUntil(() => !(mounted!.container.textContent ?? "").includes("alice"));
   });
 });

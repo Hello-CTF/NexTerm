@@ -108,7 +108,7 @@ describe("FileEditor rendered preview", () => {
       act(() => {
         image.dispatchEvent(new Event("error"));
       });
-      expect(mounted!.container.textContent).toContain("SVG 无法渲染");
+      expect(mounted!.container.textContent).toContain("The SVG cannot be rendered");
     } finally {
       mounted?.unmount();
       mounted = undefined;

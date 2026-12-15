@@ -33,13 +33,13 @@ import { flush, mount } from "./reactTestUtils";
 import { SETTINGS_SECTIONS, searchSettings } from "../../features/settings/settingsIndex";
 
 function searchFindsExposure(): boolean {
-  return searchSettings("开放本机终端", SETTINGS_SECTIONS).some(
+  return searchSettings("Expose local terminals", SETTINGS_SECTIONS).some(
     (result) => result.kind === "item" && result.itemId === "local-helper-exposure",
   );
 }
 
 function checkbox(container: HTMLElement): HTMLInputElement | null {
-  return container.querySelector<HTMLInputElement>('input[aria-label="向服务端账号开放本机终端"]');
+  return container.querySelector<HTMLInputElement>('input[aria-label="Expose local terminals to server accounts"]');
 }
 
 beforeEach(() => {
@@ -80,7 +80,7 @@ describe("local terminal exposure setting", () => {
       await flush();
       expect(checkbox(on.container)?.checked).toBe(true);
       expect(searchFindsExposure()).toBe(true);
-      expect(on.container.textContent).toContain("未登录服务端账号");
+      expect(on.container.textContent).toContain("Not signed in to a server account");
     } finally {
       on.unmount();
     }
@@ -101,7 +101,7 @@ describe("local terminal exposure setting", () => {
       expect(mocks.setExposure).not.toHaveBeenCalled();
       // The confirmation states what is handed over and what turning it off does not undo.
       const confirmation = String(mocks.ask.mock.calls[0][0]);
-      for (const part of ["任意命令", "管理员", "AI assistant", "Batch run", "仅表示分享功能不可用", "Background sessions", "锁定凭据库不会停止开放", "上报"]) {
+      for (const part of ["arbitrary commands", "administrators", "AI assistant", "batch runs", "only means the sharing feature is unavailable", "Background Sessions", "locking the credential vault does not stop exposure", "reports"]) {
         expect(confirmation).toContain(part);
       }
 

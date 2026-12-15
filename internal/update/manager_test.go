@@ -224,7 +224,7 @@ func TestCheckDegradesToUnavailableReason(t *testing.T) {
 				fixture.status = http.StatusInternalServerError
 				return fixture
 			},
-			contains: "检查更新失败",
+			contains: "Failed to check for updates",
 		},
 		{
 			name: "missing checksum entry",
@@ -237,7 +237,7 @@ func TestCheckDegradesToUnavailableReason(t *testing.T) {
 				fixture.sign(fixtureKey, "0.3.0")
 				return fixture
 			},
-			contains: "缺少",
+			contains: "is missing a checksum",
 		},
 		{
 			name: "unsupported platform",
@@ -245,7 +245,7 @@ func TestCheckDegradesToUnavailableReason(t *testing.T) {
 				return &Manager{CurrentVersion: "0.2.2", GOOS: "plan9", GOARCH: "amd64", APIURL: server.URL + "/releases"}
 			},
 			fixture:  func(t *testing.T) *releaseFixture { return linuxFixture(t, "0.3.0", false) },
-			contains: "不支持应用内安装",
+			contains: "does not support in-app installation",
 		},
 	}
 	for _, test := range cases {
@@ -373,7 +373,7 @@ func TestInstallChecksumMismatchKeepsOldBinary(t *testing.T) {
 		ExePath: executable, APIURL: server.URL + "/releases",
 		Emit: func(_ context.Context, event Progress) { progress = append(progress, event) },
 	}
-	if _, err := manager.Install(context.Background(), ""); err == nil || !strings.Contains(err.Error(), "SHA-256 校验失败") {
+	if _, err := manager.Install(context.Background(), ""); err == nil || !strings.Contains(err.Error(), "SHA-256 verification of") {
 		t.Fatalf("install error = %v", err)
 	}
 	content, err := os.ReadFile(executable)
@@ -393,7 +393,7 @@ func TestInstallRejectsVersionMismatch(t *testing.T) {
 	fixture := linuxFixture(t, "0.3.0", false)
 	server := fixture.server(t)
 	manager := &Manager{CurrentVersion: "0.2.2", GOOS: "linux", GOARCH: "amd64", CanInstall: true, StageDir: t.TempDir(), APIURL: server.URL + "/releases"}
-	if _, err := manager.Install(context.Background(), "9.9.9"); err == nil || !strings.Contains(err.Error(), "不一致") {
+	if _, err := manager.Install(context.Background(), "9.9.9"); err == nil || !strings.Contains(err.Error(), "does not match the latest version") {
 		t.Fatalf("install error = %v", err)
 	}
 }
@@ -404,11 +404,11 @@ func TestInstallServerModeDegrades(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if result.Installed || !strings.Contains(result.UnavailableReason, "服务端模式") {
+	if result.Installed || !strings.Contains(result.UnavailableReason, "Server mode") {
 		t.Fatalf("result = %+v", result)
 	}
 	restart := manager.Restart(context.Background())
-	if restart.Restarted || !strings.Contains(restart.UnavailableReason, "服务端模式") {
+	if restart.Restarted || !strings.Contains(restart.UnavailableReason, "Server mode") {
 		t.Fatalf("restart = %+v", restart)
 	}
 }

@@ -142,9 +142,9 @@ describe("Command palette reachability and quick connect", () => {
     const view = await mountPalette({ onClose: vi.fn() });
     await waitForRendered(() => {
       const webRow = optionByText(view.container, "web-01");
-      expect(webRow.querySelector('[aria-label="可达"]')).toBeTruthy();
+      expect(webRow.querySelector('[aria-label="Reachable"]')).toBeTruthy();
       const dbRow = optionByText(view.container, "db-01");
-      expect(dbRow.querySelector('[aria-label="不可达"]')).toBeTruthy();
+      expect(dbRow.querySelector('[aria-label="Unreachable"]')).toBeTruthy();
     });
   });
 
@@ -156,7 +156,7 @@ describe("Command palette reachability and quick connect", () => {
     const matching = [...view.container.querySelectorAll('[role="option"]')].filter((option) =>
       option.textContent?.includes("probe web-01"),
     );
-    expect(matching.map((option) => option.textContent)).toEqual([expect.stringContaining("问 AI：probe web-01")]);
+    expect(matching.map((option) => option.textContent)).toEqual([expect.stringContaining("Ask AI: probe web-01")]);
   });
 
   it("switches to the hosts scope in place from the quick connect action", async () => {

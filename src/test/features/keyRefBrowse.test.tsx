@@ -77,7 +77,7 @@ function mountKeyForm(kind: FormKind, initial?: Asset): MountedView {
   if (kind === "credential") {
     clickButton(mounted.container, "Private key");
   } else {
-    const auth = mounted.container.querySelector<HTMLButtonElement>('button[aria-label="认证方式"][aria-haspopup="listbox"]');
+    const auth = mounted.container.querySelector<HTMLButtonElement>('button[aria-label="Authentication method"][aria-haspopup="listbox"]');
     if (!auth) throw new Error("Auth select not found");
     if (!auth.textContent?.includes("Private key file")) chooseSelectOption(mounted.container, "Authentication method", "Private key file");
   }
@@ -95,7 +95,7 @@ function refPathInput(container: HTMLElement, kind: FormKind): HTMLInputElement 
 }
 
 function inlineFileInput(container: HTMLElement): HTMLInputElement | null {
-  return container.querySelector<HTMLInputElement>('input[placeholder="选择私钥文件"]');
+  return container.querySelector<HTMLInputElement>('input[placeholder="Choose private key file"]');
 }
 
 const KEY_SOURCE_PLATFORMS = [
@@ -172,7 +172,7 @@ describe("AssetEditor private key source defaults", () => {
     mocks.available.mockReturnValue(available);
     mounted = mountKeyForm("asset");
     expect(inlineFileInput(mounted.container)).not.toBeNull();
-    expect(mounted.container.querySelector('input[placeholder="选择或输入私钥路径"]')).toBeNull();
+    expect(mounted.container.querySelector('input[placeholder="Choose or enter a private key path"]')).toBeNull();
   });
 
   it.each(KEY_SOURCE_PLATFORMS)("keeps an existing %s asset with a key path in reference mode", (_platform, available) => {
@@ -196,7 +196,7 @@ describe("AssetEditor private key source defaults", () => {
       await flushUntil(
         () =>
           mounted!.container.querySelector<HTMLInputElement>(
-            'input[placeholder="选择或输入私钥路径"]',
+            'input[placeholder="Choose or enter a private key path"]',
           )?.value === "/keys/id_ed25519",
       );
       expect(refPathInput(mounted.container, "asset").value).toBe("/keys/id_ed25519");
@@ -239,7 +239,7 @@ describe.each<FormKind>(["credential", "asset"])("Web private key source for %s"
     clickButton(mounted.container, kind === "asset" ? "Reference file path" : "Reference local file");
     const input = refPathInput(mounted.container, kind);
     expect(input.closest("div")?.querySelector("button")).toBeNull();
-    expect(mounted.container.textContent).toContain("服务器上的私钥路径");
+    expect(mounted.container.textContent).toContain("private key path on the server");
     expect(mocks.pickKeyFile).not.toHaveBeenCalled();
   });
 });

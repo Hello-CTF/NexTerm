@@ -145,7 +145,7 @@ func TestPartialAnswerSavedWhenCanceledDuringStreaming(t *testing.T) {
 
 func TestPartialAnswerSavedWhenShutdownStopsStreaming(t *testing.T) {
 	storage := restartStore(t)
-	runner := durableRunner(t, storage, streamThenWait("先检查", "Disk"), tools.Dependencies{}, nil)
+	runner := durableRunner(t, storage, streamThenWait("先检查", "磁盘"), tools.Dependencies{}, nil)
 	stream := &SliceStream{}
 	response := startTestJob(t, runner, stream, "go")
 	waitDeltaText(t, stream, "先检查磁盘")
@@ -321,7 +321,7 @@ func TestNoPartialAnswerWithoutStreamedText(t *testing.T) {
 }
 
 func TestSuccessfulRunSavesOnlyTheFinalAnswer(t *testing.T) {
-	chat := &fakeModel{steps: []fakeStep{{chunks: []*schema.Message{schema.AssistantMessage("Disk", nil), schema.AssistantMessage("充足", nil)}}}}
+	chat := &fakeModel{steps: []fakeStep{{chunks: []*schema.Message{schema.AssistantMessage("磁盘", nil), schema.AssistantMessage("充足", nil)}}}}
 	runner, storage := testRunner(t, chat, tools.Dependencies{}, 0)
 	stream := &SliceStream{}
 	response := startTestJob(t, runner, stream, "go")

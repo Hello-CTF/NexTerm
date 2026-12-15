@@ -158,10 +158,10 @@ async function runExecuteWithResults(results: { sessionId: string; status: strin
     results,
   });
   const view = mountPanel();
-  const commandInput = view.container.querySelector<HTMLInputElement>("input[aria-label='批量执行命令']");
+  const commandInput = view.container.querySelector<HTMLInputElement>("input[aria-label='Run batch command']");
   if (!commandInput) throw new Error("command input missing");
   setInputValue(commandInput, "uname -a");
-  const checkbox = view.container.querySelector<HTMLInputElement>("input[aria-label='选择目标 alpha']");
+  const checkbox = view.container.querySelector<HTMLInputElement>("input[aria-label='Select target alpha']");
   if (!checkbox) throw new Error("target checkbox missing");
   click(checkbox);
   clickButton(view.container, "Run");
@@ -180,22 +180,22 @@ describe("ExecBatchPanel target-set wiring", () => {
     const view = mountPanel();
     await flushUntil(() => view.container.textContent?.includes("web") ?? false);
 
-    const apply = view.container.querySelector("button[aria-label='选择目标集 web']");
+    const apply = view.container.querySelector("button[aria-label='Select target set web']");
     if (!apply) throw new Error("apply button missing");
     click(apply);
-    const checkbox = view.container.querySelector<HTMLInputElement>("input[aria-label='选择目标 alpha']");
+    const checkbox = view.container.querySelector<HTMLInputElement>("input[aria-label='Select target alpha']");
     expect(checkbox?.checked).toBe(true);
-    const other = view.container.querySelector<HTMLInputElement>("input[aria-label='选择目标 beta']");
+    const other = view.container.querySelector<HTMLInputElement>("input[aria-label='Select target beta']");
     expect(other?.checked).toBe(false);
   });
 
   it("saves the current picker selection as a new set", async () => {
     mocks.call.mockResolvedValue([]);
     const view = mountPanel();
-    const checkbox = view.container.querySelector<HTMLInputElement>("input[aria-label='选择目标 beta']");
+    const checkbox = view.container.querySelector<HTMLInputElement>("input[aria-label='Select target beta']");
     if (!checkbox) throw new Error("target checkbox missing");
     click(checkbox);
-    const nameInput = view.container.querySelector<HTMLInputElement>("input[aria-label='目标集名称']");
+    const nameInput = view.container.querySelector<HTMLInputElement>("input[aria-label='Target set name']");
     if (!nameInput) throw new Error("name input missing");
     setInputValue(nameInput, "  cache  ");
     clickButton(view.container, "Save current selection");
@@ -214,7 +214,7 @@ describe("ExecBatchPanel target-set wiring", () => {
     await flushUntil(() => view.container.textContent?.includes("web") ?? false);
 
     clickButton(view.container, "Rename");
-    const renameInput = view.container.querySelector<HTMLInputElement>("input[aria-label='重命名目标集 web']");
+    const renameInput = view.container.querySelector<HTMLInputElement>("input[aria-label='Rename target set web']");
     if (!renameInput) throw new Error("rename input missing");
     setInputValue(renameInput, "web primary");
     clickButton(view.container, "Save name");
@@ -300,11 +300,11 @@ describe("ExecBatchPanel progress and rerun wiring", () => {
     clickButton(view.container, "Rerun failed targets");
     await flushUntil(() => document.body.querySelector("[role='dialog']") !== null);
 
-    const envInput = document.body.querySelector<HTMLInputElement>("input[aria-label='输入环境名 api.production.example']");
+    const envInput = document.body.querySelector<HTMLInputElement>("input[aria-label='Enter the environment name api.production.example']");
     if (!envInput) throw new Error("environment input missing");
     setInputValue(envInput, "production");
     const confirm = [...document.body.querySelectorAll("button")].find(
-      (button) => button.textContent?.trim() === "确认执行（1）",
+      (button) => button.textContent?.trim() === "Confirm Run (1)",
     );
     if (!confirm) throw new Error("confirm button missing");
     click(confirm);
@@ -343,10 +343,10 @@ describe("ExecBatchPanel progress and rerun wiring", () => {
       return Promise.resolve(undefined);
     });
     const view = mountPanel({ progressPollIntervalMs: 5 });
-    const commandInput = view.container.querySelector<HTMLInputElement>("input[aria-label='批量执行命令']");
+    const commandInput = view.container.querySelector<HTMLInputElement>("input[aria-label='Run batch command']");
     if (!commandInput) throw new Error("command input missing");
     setInputValue(commandInput, "uname -a");
-    const checkbox = view.container.querySelector<HTMLInputElement>("input[aria-label='选择目标 alpha']");
+    const checkbox = view.container.querySelector<HTMLInputElement>("input[aria-label='Select target alpha']");
     if (!checkbox) throw new Error("target checkbox missing");
     click(checkbox);
     clickButton(view.container, "Run");
@@ -396,11 +396,11 @@ describe("ExecBatchPanel progress and rerun wiring", () => {
     clickButton(view.container, "Rerun failed targets");
     await flushUntil(() => document.body.querySelector("[role='dialog']") !== null);
 
-    const envInput = document.body.querySelector<HTMLInputElement>("input[aria-label='输入环境名 api.production.example']");
+    const envInput = document.body.querySelector<HTMLInputElement>("input[aria-label='Enter the environment name api.production.example']");
     if (!envInput) throw new Error("environment input missing");
     setInputValue(envInput, "production");
     const confirm = [...document.body.querySelectorAll("button")].find(
-      (button) => button.textContent?.trim() === "确认执行（1）",
+      (button) => button.textContent?.trim() === "Confirm Run (1)",
     );
     if (!confirm) throw new Error("confirm button missing");
     click(confirm);
@@ -418,7 +418,7 @@ describe("ExecBatchPanel progress and rerun wiring", () => {
       });
     });
     await flushUntil(() => view.container.textContent?.includes("confirmed-fixed") ?? false);
-    expect(view.container.textContent).toContain("批次 batch-2 已结束");
+    expect(view.container.textContent).toContain("Batch batch-2 finished");
   });
 
   it("drops a stale saved-set response after an account switch", async () => {

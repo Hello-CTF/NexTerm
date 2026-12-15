@@ -16,8 +16,8 @@ function entry(patch: Partial<SkillEntry>): SkillEntry {
 }
 
 describe("skillSummary", () => {
-  it("shows a Chinese summary for a built-in skill", () => {
-    expect(skillSummary(entry({}))).toMatch(/排查/);
+  it("shows the built-in summary for a built-in skill", () => {
+    expect(skillSummary(entry({}))).toMatch(/first-pass investigation/);
   });
 
   it("shows the user's own description once it is overridden", () => {

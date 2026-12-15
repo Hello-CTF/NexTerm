@@ -70,7 +70,7 @@ describe("parseRedisArgs", () => {
     ["SET k 'a \\n \"b\" \\'c\\''", ["SET", "k", "a \\n \"b\" 'c'"]],
     ['SET k ""', ["SET", "k", ""]],
     ['SET k foo"bar baz"', ["SET", "k", "foobar baz"]],
-    ["SET 键 值", ["SET", "Key", "Value"]],
+    ["SET 键 值", ["SET", "键", "值"]],
     ["", []],
   ])("splits %j like redis-cli", (line, args) => {
     expect(parseRedisArgs(line)).toEqual({ ok: true, args });

@@ -204,7 +204,7 @@ describe("FileEditor follows changes made on the host", () => {
     await act(async () => {
       click(
         mounted!.container.querySelector<HTMLButtonElement>(
-          'button[title="保存"]',
+          'button[title="Save"]',
         )!,
       );
     });

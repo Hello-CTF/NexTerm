@@ -133,25 +133,25 @@ describe("AiSidebar pending references", () => {
   it("takes a queued text reference, prefills the input, and sends it as a ref rather than message text", async () => {
     act(() => {
       useUi.getState().queueAiRef({
-        kind: "text", id: "block:1", label: "命令块 #3 · ls", detail: "web-01", refId: "block:1", text: "SECRET-OUTPUT-LINE",
+        kind: "text", id: "block:1", label: "Command block #3 · ls", detail: "web-01", refId: "block:1", text: "SECRET-OUTPUT-LINE",
       });
     });
     await flush();
     expect(useUi.getState().aiPendingRefs).toEqual([]);
     const textarea = view!.container.querySelector("textarea")!;
     expect(textarea.value).not.toBe("");
-    expect(view!.container.textContent).toContain("命令块 #3");
-    click(view!.container.querySelector('button[title="发送（Enter）"]')!);
+    expect(view!.container.textContent).toContain("Command block #3");
+    click(view!.container.querySelector('button[title="Send (Enter)"]')!);
     await flush();
     expect(mocks.chat).toHaveBeenCalledTimes(1);
     const args = mocks.chat.mock.calls[0][0];
-    expect(args.refs).toEqual([{ kind: "text", id: "block:1", label: "命令块 #3 · ls", text: "SECRET-OUTPUT-LINE" }]);
-    expect(args.message).toBe("[引用]\n- 命令块 #3 · ls（web-01）\n\n解释这段命令输出");
+    expect(args.refs).toEqual([{ kind: "text", id: "block:1", label: "Command block #3 · ls", text: "SECRET-OUTPUT-LINE" }]);
+    expect(args.message).toBe("[Reference]\n- Command block #3 · ls (web-01)\n\nExplain this command output");
   });
 
   it("does not prefill the input for a non-text reference", async () => {
     act(() => {
-      useUi.getState().queueAiRef({ kind: "tab", id: "tab:t9", label: "term", detail: "web-01 的终端", refId: "kernel-9" });
+      useUi.getState().queueAiRef({ kind: "tab", id: "tab:t9", label: "term", detail: "Terminals of web-01", refId: "kernel-9" });
     });
     await flush();
     expect(useUi.getState().aiPendingRefs).toEqual([]);
@@ -175,10 +175,10 @@ describe("AiSidebar pending references", () => {
     await flush();
     expect(useUi.getState().aiPendingRefs).toEqual([]);
     const chip = view!.container.querySelector<HTMLElement>("[data-ref-source]");
-    expect(chip?.textContent).toBe("终端选区 · Permission denied (publi…");
+    expect(chip?.textContent).toBe("Terminal selection · Permission denied (publi…");
     expect(view!.container.querySelector("textarea")!.value).toBe("");
     setInputValue(view!.container.querySelector("textarea")!, "why?");
-    click(view!.container.querySelector('button[title="发送（Enter）"]')!);
+    click(view!.container.querySelector('button[title="Send (Enter)"]')!);
     await flush();
     expect(mocks.chat).toHaveBeenCalledTimes(1);
     const args = mocks.chat.mock.calls[0][0];
@@ -186,10 +186,10 @@ describe("AiSidebar pending references", () => {
     expect(args.refs[0]).toEqual({
       kind: "text",
       id: expect.stringMatching(/^selection:/),
-      label: "终端选区 · Permission denied (publi…",
+      label: "Terminal selection · Permission denied (publi…",
       text: "Permission denied (publickey)\nsecond line",
     });
-    expect(args.message).toBe("[引用]\n- 终端选区 · Permission denied (publi…（deploy · web-01）\n\nwhy?");
+    expect(args.message).toBe("[Reference]\n- Terminal selection · Permission denied (publi… (deploy · web-01)\n\nwhy?");
   });
 
   it("removes a selection chip so it is not sent", async () => {
@@ -198,11 +198,11 @@ describe("AiSidebar pending references", () => {
     });
     await flush();
     const chip = view!.container.querySelector<HTMLElement>("[data-ref-source]")!.closest<HTMLElement>("[data-ref-id]")!;
-    click(chip.querySelector('button[title="移除引用"]')!);
+    click(chip.querySelector('button[title="Remove reference"]')!);
     await flush();
     expect(view!.container.querySelector("[data-ref-source]")).toBeNull();
     setInputValue(view!.container.querySelector("textarea")!, "hi");
-    click(view!.container.querySelector('button[title="发送（Enter）"]')!);
+    click(view!.container.querySelector('button[title="Send (Enter)"]')!);
     await flush();
     expect(mocks.chat.mock.calls[0][0].refs).toBeUndefined();
   });
@@ -245,7 +245,7 @@ describe("AiSidebar pending references", () => {
     click(view!.container.querySelector("[data-ref-source]")!);
     await flush();
     expect(useUi.getState().workspaces[0].panes[0].activeTabId).toBe("t1");
-    expect(view!.container.querySelector("[data-ref-source]")?.textContent).toBe("终端选区 · error: x");
+    expect(view!.container.querySelector("[data-ref-source]")?.textContent).toBe("Terminal selection · error: x");
   });
 
   it("refuses a queued selection beyond the reference limit visibly", async () => {
@@ -256,7 +256,7 @@ describe("AiSidebar pending references", () => {
     });
     await flush();
     expect(view!.container.querySelectorAll("[data-ref-source]")).toHaveLength(MAX_MESSAGE_REFS);
-    expect(mocks.toast).toHaveBeenCalledWith("info", `每条消息最多引用 ${MAX_MESSAGE_REFS} 项，请先移除一个引用`);
+    expect(mocks.toast).toHaveBeenCalledWith("info", `A message can reference up to ${MAX_MESSAGE_REFS} items. Remove one reference first.`);
   });
 
   it("prefills a queued prompt without sending it", async () => {
@@ -288,7 +288,7 @@ describe("AiSidebar pending references", () => {
     expect(takeFileReveal("s1", "/srv/app/main.go")).toEqual({ line: 12, endLine: 13 });
     expect(addTab).toHaveBeenCalledWith(expect.objectContaining({ kind: "files", sessionId: "s1", path: "/srv/app/main.go" }));
     setInputValue(view!.container.querySelector("textarea")!, "is this right?");
-    click(view!.container.querySelector('button[title="发送（Enter）"]')!);
+    click(view!.container.querySelector('button[title="Send (Enter)"]')!);
     await flush();
     expect(mocks.chat.mock.calls[0][0].refs).toEqual([
       {
@@ -312,7 +312,7 @@ describe("AiSidebar pending references", () => {
     expect(view!.container.querySelectorAll("[data-ref-source]")).toHaveLength(1);
     expect(view!.container.querySelector("textarea")!.value).toBe("");
     setInputValue(view!.container.querySelector("textarea")!, "review");
-    click(view!.container.querySelector('button[title="发送（Enter）"]')!);
+    click(view!.container.querySelector('button[title="Send (Enter)"]')!);
     await flush();
     expect(mocks.chat.mock.calls[0][0].refs).toEqual([
       { kind: "file", id: "path:s1:/etc/nginx/nginx.conf", label: "nginx.conf", path: "/etc/nginx/nginx.conf", sessionId: "s1" },
@@ -320,13 +320,13 @@ describe("AiSidebar pending references", () => {
   });
   it("sends a problem reference as data without prefilling the command-output prompt", async () => {
     act(() => {
-      useUi.getState().queueAiRef({ kind: "problem", id: "problem:1", label: "问题 · timeout", detail: "执行 SQL · db", refId: "problem:1", text: "摘要：timeout" });
+      useUi.getState().queueAiRef({ kind: "problem", id: "problem:1", label: "Problem · timeout", detail: "Run SQL · db", refId: "problem:1", text: "Summary: timeout" });
     });
     await flush();
     expect(view!.container.querySelector("textarea")!.value).toBe("");
     setInputValue(view!.container.querySelector("textarea")!, "why?");
-    click(view!.container.querySelector('button[title="发送（Enter）"]')!);
+    click(view!.container.querySelector('button[title="Send (Enter)"]')!);
     await flush();
-    expect(mocks.chat.mock.calls[0][0].refs).toEqual([{ kind: "problem", id: "problem:1", label: "问题 · timeout", text: "摘要：timeout" }]);
+    expect(mocks.chat.mock.calls[0][0].refs).toEqual([{ kind: "problem", id: "problem:1", label: "Problem · timeout", text: "Summary: timeout" }]);
   });
 });

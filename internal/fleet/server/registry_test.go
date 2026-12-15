@@ -311,7 +311,7 @@ func TestRequestBridgeAdvertisedPurpose(t *testing.T) {
 func TestPurposeUnsupportedMessageNamesPurposeAndUpgrade(t *testing.T) {
 	for _, purpose := range []string{"forward", ""} {
 		message := purposeUnsupportedMessage(purpose)
-		if !strings.Contains(message, "升级") {
+		if !strings.Contains(message, "upgrade the device agent") {
 			t.Fatalf("message %q for %q should tell the user to upgrade the agent", message, purpose)
 		}
 	}

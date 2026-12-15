@@ -65,7 +65,7 @@ func TestProductionPrivacyCommandsAreOwnerScopedAndDefaultOff(t *testing.T) {
 		t.Fatalf("bob inherited alice preferences: %+v", status)
 	}
 	response := dispatchWithOwner(production.Dispatcher, "alice", "ai_privacy_configure", `{"enabled":true,"precision":"fp32","revision":""}`)
-	if response.OK || response.Error == nil || response.Error.Code != ipc.CodeBadParam || !strings.Contains(response.Error.Message, "请先下载") {
+	if response.OK || response.Error == nil || response.Error.Code != ipc.CodeBadParam || !strings.Contains(response.Error.Message, "Download and select") {
 		t.Fatalf("missing-model remediation hidden: %+v", response)
 	}
 	requireStoreTestResponse(t, dispatchWithOwner(production.Dispatcher, "alice", "ai_privacy_status", "{}"), &status)
@@ -182,10 +182,10 @@ func TestPrivacyCommandErrorsExposeOnlySafeRemediation(t *testing.T) {
 		code    ipc.Code
 		message string
 	}{
-		{"configuration", &privacy.UserError{Message: "Download and select a local privacy model first"}, ipc.CodeBadParam, "请先下载"},
+		{"configuration", &privacy.UserError{Message: "Download and select a local privacy model first"}, ipc.CodeBadParam, "Download and select"},
 		{"precision", fmt.Errorf("private runtime path: %w", inference.ErrUnsupportedPrecision), ipc.CodeUnsupported, "FP32"},
-		{"filesystem", &os.PathError{Op: "open", Path: "/private/secret-location", Err: os.ErrPermission}, ipc.CodeInternal, "内部错误"},
-		{"database", errors.New("database secret-connection-string"), ipc.CodeInternal, "内部错误"},
+		{"filesystem", &os.PathError{Op: "open", Path: "/private/secret-location", Err: os.ErrPermission}, ipc.CodeInternal, "Internal error"},
+		{"database", errors.New("database secret-connection-string"), ipc.CodeInternal, "Internal error"},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			dispatcher := ipc.NewDispatcher()

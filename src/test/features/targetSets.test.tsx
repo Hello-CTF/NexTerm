@@ -83,8 +83,8 @@ describe("SavedTargetSets", () => {
     const text = mounted.container.textContent ?? "";
     expect(text).toContain("web");
     expect(text).toContain("db");
-    expect(text).toContain("在线 2/2");
-    expect(text).toContain("在线 1/2");
+    expect(text).toContain("2/2 online");
+    expect(text).toContain("1/2 online");
     expect(api.list).toHaveBeenCalledTimes(1);
   });
 
@@ -104,7 +104,7 @@ describe("SavedTargetSets", () => {
   it("saves the current selection as a new set with a trimmed name", async () => {
     const api = fakeApi();
     mounted = await mountLoaded(api, { selectedIds: ["s1", "s2"] });
-    const input = mounted.container.querySelector<HTMLInputElement>("input[aria-label='目标集名称']");
+    const input = mounted.container.querySelector<HTMLInputElement>("input[aria-label='Target set name']");
     if (!input) throw new Error("name input missing");
     setInputValue(input, "  cache  ");
     clickButton(mounted.container, "Save current selection");
@@ -121,7 +121,7 @@ describe("SavedTargetSets", () => {
       (button) => button.textContent?.trim() === "Save current selection",
     );
     expect(save?.disabled).toBe(true);
-    const input = mounted.container.querySelector<HTMLInputElement>("input[aria-label='目标集名称']");
+    const input = mounted.container.querySelector<HTMLInputElement>("input[aria-label='Target set name']");
     if (!input) throw new Error("name input missing");
     setInputValue(input, "   ");
     expect(save?.disabled).toBe(true);
@@ -131,7 +131,7 @@ describe("SavedTargetSets", () => {
     const api = fakeApi();
     mounted = await mountLoaded(api);
     clickButton(mounted.container, "Rename");
-    const renameInput = mounted.container.querySelector<HTMLInputElement>("input[aria-label='重命名目标集 web']");
+    const renameInput = mounted.container.querySelector<HTMLInputElement>("input[aria-label='Rename target set web']");
     if (!renameInput) throw new Error("rename input missing");
     expect(renameInput.value).toBe("web");
     setInputValue(renameInput, "  web primary  ");
@@ -139,7 +139,7 @@ describe("SavedTargetSets", () => {
     await flush();
     expect(api.update).toHaveBeenCalledWith("set-1", "web primary", ["s1", "s2"]);
     expect(api.list).toHaveBeenCalledTimes(2);
-    expect(mounted.container.querySelector("input[aria-label='重命名目标集 web']")).toBeNull();
+    expect(mounted.container.querySelector("input[aria-label='Rename target set web']")).toBeNull();
   });
 
   it("cancels renaming without touching the store", async () => {
@@ -176,7 +176,7 @@ describe("SavedTargetSets", () => {
     const onSelect = vi.fn();
     mounted = await mountLoaded(api, { onSelect });
     const apply = [...mounted.container.querySelectorAll("button")].find(
-      (button) => button.getAttribute("aria-label") === "选择目标集 db",
+      (button) => button.getAttribute("aria-label") === "Select target set db",
     );
     if (!apply) throw new Error("apply button missing");
     click(apply);
@@ -186,7 +186,7 @@ describe("SavedTargetSets", () => {
   it("surfaces mutation failures without reloading", async () => {
     const api = fakeApi({ create: vi.fn().mockRejectedValue(new Error("disk on fire")) });
     mounted = await mountLoaded(api);
-    const input = mounted.container.querySelector<HTMLInputElement>("input[aria-label='目标集名称']");
+    const input = mounted.container.querySelector<HTMLInputElement>("input[aria-label='Target set name']");
     if (!input) throw new Error("name input missing");
     setInputValue(input, "cache");
     clickButton(mounted.container, "Save current selection");
@@ -255,7 +255,7 @@ describe("SavedTargetSets", () => {
       create: vi.fn().mockResolvedValue(saved),
     });
     mounted = mountSets(api, { selectedIds: ["s1"] });
-    const input = mounted.container.querySelector<HTMLInputElement>("input[aria-label='目标集名称']");
+    const input = mounted.container.querySelector<HTMLInputElement>("input[aria-label='Target set name']");
     if (!input) throw new Error("name input missing");
     setInputValue(input, "cache");
     clickButton(mounted.container, "Save current selection");
@@ -280,7 +280,7 @@ describe("SavedTargetSets", () => {
     const apiB = fakeApi({ list: vi.fn(() => listB.promise) });
     mounted = await mountLoaded(apiA, { selectedIds: ["s1"] });
 
-    const input = mounted.container.querySelector<HTMLInputElement>("input[aria-label='目标集名称']");
+    const input = mounted.container.querySelector<HTMLInputElement>("input[aria-label='Target set name']");
     if (!input) throw new Error("name input missing");
     setInputValue(input, "cache");
     clickButton(mounted.container, "Save current selection");
@@ -307,7 +307,7 @@ describe("SavedTargetSets", () => {
     const apiB = fakeApi({ list: vi.fn(() => listB.promise) });
     mounted = await mountLoaded(apiA, { selectedIds: ["s1"] });
 
-    const input = mounted.container.querySelector<HTMLInputElement>("input[aria-label='目标集名称']");
+    const input = mounted.container.querySelector<HTMLInputElement>("input[aria-label='Target set name']");
     if (!input) throw new Error("name input missing");
     setInputValue(input, "cache");
     clickButton(mounted.container, "Save current selection");

@@ -144,9 +144,9 @@ afterEach(() => {
 describe("docker log stream follow", () => {
   async function openLogView(m: MountedView) {
     await waitFor(() =>
-      expect(m.container.querySelector('button[title="查看日志"]')).not.toBeNull(),
+      expect(m.container.querySelector('button[title="View logs"]')).not.toBeNull(),
     );
-    click(m.container.querySelector('button[title="查看日志"]')!);
+    click(m.container.querySelector('button[title="View logs"]')!);
     await flush();
     await waitFor(() => expect(m.container.querySelector('[role="log"]')).not.toBeNull());
     return m.container.querySelector<HTMLDivElement>('[role="log"]')!;
@@ -167,7 +167,7 @@ describe("docker log stream follow", () => {
     act(() => {
       mocks.bytesCb?.(encoded.slice(0, 2));
     });
-    expect(m.container.textContent).not.toContain("Chinese");
+    expect(m.container.textContent).not.toContain("中文");
     expect(m.container.textContent).not.toContain("�");
 
     act(() => {
@@ -176,8 +176,8 @@ describe("docker log stream follow", () => {
     await waitFor(() => expect(m.container.textContent).toContain("中文第一行"));
     expect(m.container.textContent).not.toContain("�");
 
-    emitLog("cache");
-    expect(m.container.textContent).not.toContain("cache");
+    emitLog("缓存");
+    expect(m.container.textContent).not.toContain("缓存");
     emitLog("尾行\n");
     expect(m.container.textContent).toContain("缓存尾行");
   });
@@ -253,13 +253,13 @@ describe("docker log stream follow", () => {
     act(() => {
       useUi.setState((state) => ({ sessions: state.sessions.map((session) => ({ ...session, status: "reconnecting" as const })) }));
     });
-    await waitFor(() => expect(mounted?.container.textContent).toContain("连接恢复后将重新读取最近 500 行"));
+    await waitFor(() => expect(mounted?.container.textContent).toContain("the last 500 log lines will be read again once the connection is restored"));
     expect(mounted.container.querySelector<HTMLButtonElement>("button:disabled")?.textContent).toBeTruthy();
     act(() => {
       useUi.setState((state) => ({ sessions: state.sessions.map((session) => ({ ...session, status: "connected" as const })) }));
     });
     await waitFor(() => expect(mocks.logsAttach).toHaveBeenCalledTimes(2));
-    await waitFor(() => expect(mounted?.container.textContent).toContain("断线期间超过 500 行的内容可能缺失"));
+    await waitFor(() => expect(mounted?.container.textContent).toContain("content beyond 500 lines during the disconnection may be missing"));
     expect(mocks.logsAttach.mock.calls[1]?.slice(0, 3)).toEqual(["s1", "aaaa11112222", 500]);
     expect(mounted.container.textContent).not.toContain("before reconnect");
   });
@@ -307,14 +307,14 @@ describe("docker log stream follow", () => {
       .mockResolvedValueOnce("new-tab");
     const panel = mountSwitchablePanel("s1");
     mounted = panel.view;
-    await waitFor(() => expect(mounted?.container.querySelector('button[title="查看日志"]')).not.toBeNull());
-    click(mounted.container.querySelector('button[title="查看日志"]')!);
+    await waitFor(() => expect(mounted?.container.querySelector('button[title="View logs"]')).not.toBeNull());
+    click(mounted.container.querySelector('button[title="View logs"]')!);
     await waitFor(() => expect(mocks.logsAttach).toHaveBeenCalledTimes(1));
 
     panel.switchTo("s2");
     expect(mounted.container.querySelector('[role="log"]')).toBeNull();
-    await waitFor(() => expect(mounted?.container.querySelector('button[title="查看日志"]')).not.toBeNull());
-    click(mounted.container.querySelector('button[title="查看日志"]')!);
+    await waitFor(() => expect(mounted?.container.querySelector('button[title="View logs"]')).not.toBeNull());
+    click(mounted.container.querySelector('button[title="View logs"]')!);
     await waitFor(() => expect(mocks.logsAttach).toHaveBeenCalledTimes(2));
     await waitFor(() => expect(mounted?.container.querySelector('[role="log"]')).not.toBeNull());
     expect(mocks.logsAttach.mock.calls[1]?.[0]).toBe("s2");
@@ -332,8 +332,8 @@ describe("docker log stream follow", () => {
     let completeAttach: (id: string) => void = () => {};
     mocks.logsAttach.mockImplementationOnce(() => new Promise<string>((resolve) => { completeAttach = resolve; }));
     mounted = mountPanel();
-    await waitFor(() => expect(mounted?.container.querySelector('button[title="查看日志"]')).not.toBeNull());
-    click(mounted.container.querySelector('button[title="查看日志"]')!);
+    await waitFor(() => expect(mounted?.container.querySelector('button[title="View logs"]')).not.toBeNull());
+    click(mounted.container.querySelector('button[title="View logs"]')!);
     await waitFor(() => expect(mocks.logsAttach).toHaveBeenCalledTimes(1));
     act(() => {
       useUi.setState((state) => ({ sessions: state.sessions.map((session) => ({ ...session, assetId: "host-b" })) }));
@@ -348,8 +348,8 @@ describe("docker log stream follow", () => {
     let completeAttach: (id: string) => void = () => {};
     mocks.logsAttach.mockImplementationOnce(() => new Promise<string>((resolve) => { completeAttach = resolve; }));
     mounted = mountPanel();
-    await waitFor(() => expect(mounted?.container.querySelector('button[title="查看日志"]')).not.toBeNull());
-    click(mounted.container.querySelector('button[title="查看日志"]')!);
+    await waitFor(() => expect(mounted?.container.querySelector('button[title="View logs"]')).not.toBeNull());
+    click(mounted.container.querySelector('button[title="View logs"]')!);
     await waitFor(() => expect(mocks.logsAttach).toHaveBeenCalledTimes(1));
     act(() => {
       useUi.setState((state) => ({ sessions: state.sessions.map((session) => ({ ...session, status: "reconnecting" as const })) }));

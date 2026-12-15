@@ -77,8 +77,8 @@ func TestPreviewPuTTYRegExport(t *testing.T) {
 	}
 	checkClientHosts(t, preview, []wantClientHost{
 		{alias: "Prod Web 01", hostname: "web01.example.com", port: 22, username: "deploy", warning: ".ppk"},
-		{alias: "db via proxy", hostname: "db.internal", port: 2222, username: "admin", auth: "password", warning: "SOCKS 5 代理 socks.example.com:1080"},
-		{alias: "nouser", hostname: "192.0.2.10", port: 22, auth: "password", warning: "未保存用户名"},
+		{alias: "db via proxy", hostname: "db.internal", port: 2222, username: "admin", auth: "password", warning: "SOCKS 5 proxy socks.example.com:1080"},
+		{alias: "nouser", hostname: "192.0.2.10", port: 22, auth: "password", warning: "does not store a username"},
 	})
 	for _, host := range preview.Hosts {
 		if len(host.IdentityFiles) != 0 {
@@ -134,9 +134,9 @@ func TestPreviewMobaXtermBookmarks(t *testing.T) {
 	}
 	checkClientHosts(t, preview, []wantClientHost{
 		{alias: "Jump Box", hostname: "jump.example.com", port: 22, username: "ops", auth: "password"},
-		{alias: "Production/Web/web01", hostname: "10.0.1.11", port: 2222, username: "deploy", group: "Production/Web", warning: "SSH 网关 jump.example.com"},
+		{alias: "Production/Web/web01", hostname: "10.0.1.11", port: 2222, username: "deploy", group: "Production/Web", warning: "SSH gateway jump.example.com"},
 		{alias: "web02", hostname: "10.0.1.12", port: 22, username: "deploy", group: "Production/Web", warning: ".ppk"},
-		{alias: "web03", hostname: "10.0.1.13", port: 22, username: "deploy", group: "Production/Web", warning: "路径变量"},
+		{alias: "web03", hostname: "10.0.1.13", port: 22, username: "deploy", group: "Production/Web", warning: "path variable"},
 		{alias: "Staging/Web/web01", hostname: "10.1.1.11", port: 22, username: "deploy", group: "Staging/Web", auth: "password"},
 	})
 	// web01's key resolves below the home directory and does not exist there, so it is reported and dropped.
@@ -162,7 +162,7 @@ func TestPreviewXshellSessions(t *testing.T) {
 		t.Fatal(err)
 	}
 	checkClientHosts(t, preview, []wantClientHost{
-		{alias: "Jump host", hostname: "jump.example.com", port: 22, username: "ops", auth: "password", warning: `代理 "corp-proxy"`},
+		{alias: "跳板机", hostname: "jump.example.com", port: 22, username: "ops", auth: "password", warning: `proxy "corp-proxy"`},
 		{alias: "db01", hostname: "db01.example.com", port: 2200, username: "dba", group: "生产/数据库", warning: "id_rsa_2048"},
 	})
 	requireDiagnostic(t, preview, "session-protocol-skipped", "TELNET")

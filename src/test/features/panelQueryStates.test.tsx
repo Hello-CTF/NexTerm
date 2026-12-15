@@ -91,10 +91,10 @@ describe("DockerPanel query states", () => {
   it("shows the real error with retry instead of the empty state when docker ps fails", async () => {
     mocks.dockerPs.mockRejectedValue(new Error("daemon unavailable"));
     mounted = withClient(createElement(DockerPanel, { sessionId: "s1" }));
-    await flushUntil(() => text().includes("未能加载容器列表：daemon unavailable"));
+    await flushUntil(() => text().includes("Could not load Container list: daemon unavailable"));
     expect(text()).not.toContain("No containers on this host");
     expect(text()).toContain("Failed to load container status");
-    expect(text()).not.toContain("正在加载容器状态");
+    expect(text()).not.toContain("Loading container status");
   });
 
   it("shows a neutral state instead of an error when the host has no Docker", async () => {
@@ -102,7 +102,7 @@ describe("DockerPanel query states", () => {
     mounted = withClient(createElement(DockerPanel, { sessionId: "s1" }));
     await flushUntil(() => text().includes("Docker is not installed on this host. Install it and try again."));
     expect(text()).not.toContain("Failed to load");
-    expect(text()).not.toContain("内部错误");
+    expect(text()).not.toContain("Internal error");
     expect(text()).toContain("Docker is not installed");
   });
 
@@ -117,7 +117,7 @@ describe("DockerPanel query states", () => {
   it("retry recovers into the true empty state", async () => {
     mocks.dockerPs.mockRejectedValueOnce(new Error("daemon unavailable"));
     mounted = withClient(createElement(DockerPanel, { sessionId: "s1" }));
-    await flushUntil(() => text().includes("未能加载容器列表"));
+    await flushUntil(() => text().includes("Could not load Container list"));
     clickButton(mounted!.container, "Retry");
     await flushUntil(() => text().includes("No containers on this host"));
     expect(mocks.dockerPs).toHaveBeenCalledTimes(2);
@@ -144,7 +144,7 @@ describe("DockerPanel query states", () => {
     expect(imagesTab).toBeTruthy();
     click(imagesTab!);
     await flushUntil(() => text().includes("image registry unreachable"));
-    expect(text()).not.toContain("本机没有镜像");
+    expect(text()).not.toContain("No images on this host");
   });
 });
 
@@ -152,9 +152,9 @@ describe("ForwardPanel query states", () => {
   it("shows error plus retry instead of the empty state when the list query fails", async () => {
     mocks.forwardList.mockRejectedValue(new Error("forward service offline"));
     mounted = withClient(createElement(ForwardPanel, { sessionId: "s1" }));
-    await flushUntil(() => text().includes("未能加载转发列表：forward service offline"));
+    await flushUntil(() => text().includes("Could not load the forwarding list: forward service offline"));
     expect(text()).not.toContain("No forwards yet");
-    expect(text()).not.toContain("正在加载转发列表");
+    expect(text()).not.toContain("Loading forward list…");
   });
 
   it("retry recovers into the true empty state", async () => {
@@ -212,17 +212,17 @@ describe("MountPanel query states", () => {
   it("shows error plus retry instead of the empty state when the list query fails", async () => {
     mocks.mountList.mockRejectedValue(new Error("mount service failure"));
     mounted = withClient(createElement(MountPanel, { sessionId: "s1" }));
-    await flushUntil(() => text().includes("未能加载挂载列表：mount service failure"));
-    expect(text()).not.toContain("当前会话暂无挂载点");
+    await flushUntil(() => text().includes("Could not load the mount list: mount service failure"));
+    expect(text()).not.toContain("This session has no mount points yet");
   });
 
   it("retry recovers into the true empty state", async () => {
     mocks.mountList.mockRejectedValueOnce(new Error("mount service failure"));
     mounted = withClient(createElement(MountPanel, { sessionId: "s1" }));
-    await flushUntil(() => text().includes("未能加载挂载列表"));
+    await flushUntil(() => text().includes("Could not load the mount list"));
     clickButton(mounted!.container, "Retry");
-    await flushUntil(() => text().includes("当前会话暂无挂载点"));
-    expect(text()).toContain("新建挂载");
+    await flushUntil(() => text().includes("This session has no mount points yet"));
+    expect(text()).toContain("New mount");
   });
 });
 
@@ -230,16 +230,16 @@ describe("AuditView query states", () => {
   it("surfaces the load failure with retry instead of the empty hint", async () => {
     mocks.auditQuery.mockRejectedValue(new Error("audit database unavailable"));
     mounted = withClient(createElement(AuditView));
-    await flushUntil(() => text().includes("未能加载审计记录：audit database unavailable"));
-    expect(text()).not.toContain("暂无记录");
+    await flushUntil(() => text().includes("Could not load audit records: audit database unavailable"));
+    expect(text()).not.toContain("No records yet");
   });
 
   it("retry after failure reaches the true empty state", async () => {
     mocks.auditQuery.mockRejectedValueOnce(new Error("audit database unavailable"));
     mounted = withClient(createElement(AuditView));
-    await flushUntil(() => text().includes("Failed to load audit records"));
+    await flushUntil(() => text().includes("Could not load audit records"));
     clickButton(mounted!.container, "Retry");
-    await flushUntil(() => text().includes("暂无记录"));
+    await flushUntil(() => text().includes("No records yet"));
   });
 
   it("renders rows on success", async () => {
@@ -258,6 +258,6 @@ describe("AuditView query states", () => {
     ]);
     mounted = withClient(createElement(AuditView));
     await flushUntil(() => text().includes("exec"));
-    expect(text()).toContain("共 1 条");
+    expect(text()).toContain("1 in total");
   });
 });

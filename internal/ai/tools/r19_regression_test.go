@@ -72,7 +72,7 @@ func TestTerminalCreateDurableFailedRetryExecutesFresh(t *testing.T) {
 	if !second.OK {
 		t.Fatalf("failed retry did not execute fresh: %+v", second)
 	}
-	if strings.Contains(second.Text, "调用已执行过") || strings.Contains(second.Text, "injected create failure") {
+	if strings.Contains(second.Text, "The call has already been run") || strings.Contains(second.Text, "injected create failure") {
 		t.Fatalf("failed retry replayed the old failure: %+v", second)
 	}
 	if len(fake.created) != 1 {
@@ -86,7 +86,7 @@ func TestTerminalCreateDurableFailedRetryExecutesFresh(t *testing.T) {
 	}
 	// A later retry replays the fresh success.
 	third := registry.Execute(context.Background(), "job", scope, call, nil)
-	if !third.OK || !strings.Contains(third.Text, "调用已执行过") {
+	if !third.OK || !strings.Contains(third.Text, "The call has already been run") {
 		t.Fatalf("post-success retry did not replay: %+v", third)
 	}
 	if len(fake.created) != 1 || connector.callCount() != 1 {
@@ -148,7 +148,7 @@ func TestTerminalCreateDurableClaimRacingFailedAttemptExecutesFresh(t *testing.T
 	if !second.OK {
 		t.Fatalf("racing claim did not execute fresh: %+v", second)
 	}
-	if strings.Contains(second.Text, "调用已执行过") || strings.Contains(second.Text, "injected create failure") {
+	if strings.Contains(second.Text, "The call has already been run") || strings.Contains(second.Text, "injected create failure") {
 		t.Fatalf("racing claim replayed the old failure: %+v", second)
 	}
 	if len(fake.created) != 1 {

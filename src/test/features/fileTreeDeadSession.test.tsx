@@ -111,10 +111,10 @@ const NOT_FOUND = {
 };
 const PATH_NOT_FOUND = {
   code: "not_found",
-  message: "目录不存在",
+  message: "The directory does not exist",
   detail: { resource: "path" },
 };
-const LEGACY_NOT_FOUND = { code: "not_found", message: "旧服务返回的资源不存在" };
+const LEGACY_NOT_FOUND = { code: "not_found", message: "The resource returned by the old service does not exist" };
 
 const CHANGED_HOST_KEY = {
   code: "host_key_pending",
@@ -242,7 +242,7 @@ function button(label: string): HTMLButtonElement | undefined {
 
 // barMenuItem opens the file bar's ⋯ menu and returns its item for label.
 function barMenuItem(label: string): HTMLButtonElement | undefined {
-  const more = mounted?.container.querySelector<HTMLButtonElement>('button[aria-label="更多文件操作"]');
+  const more = mounted?.container.querySelector<HTMLButtonElement>('button[aria-label="More file actions"]');
   if (!more) return undefined;
   click(more);
   return [...(mounted?.container.querySelectorAll<HTMLButtonElement>('[role="menuitem"]') ?? [])].find((item) =>
@@ -309,8 +309,8 @@ describe("FileTree deleted session", () => {
     mocks.connect.mockRejectedValue(new Error("dial tcp: connection refused"));
     mounted = mountTree();
 
-    await waitForRendered(() => expect(mounted!.container.textContent).toContain("连接已失效"));
-    expect(mounted.container.textContent).not.toContain("请刷新后重试");
+    await waitForRendered(() => expect(mounted!.container.textContent).toContain("The connection is no longer valid"));
+    expect(mounted.container.textContent).not.toContain("refresh and try again");
     expect(button("Reconnect to this host")).toBeDefined();
     expect(button("Retry")).toBeUndefined();
     for (const ariaLabel of ["Refresh file list", "Upload to current directory"]) {
@@ -347,7 +347,7 @@ describe("FileTree deleted session", () => {
     expect(st.sessions.filter((s) => s.id === "s2")).toHaveLength(1);
     expect(st.sessions.some((s) => s.id === SID)).toBe(false);
     expect(st.sessions).toHaveLength(1);
-    expect(toastTexts()).toContain("已重新连接");
+    expect(toastTexts()).toContain("Reconnected");
     expect(toolbarButton("Upload to current directory")?.disabled).toBe(false);
   });
 
@@ -397,7 +397,7 @@ describe("FileTree deleted session", () => {
     await flush();
     expect(mocks.connect).toHaveBeenCalledTimes(2);
     expect(workspaceSessionId()).toBe("s2");
-    expect(mounted!.container.textContent).toContain("连接已失效");
+    expect(mounted!.container.textContent).toContain("The connection is no longer valid");
     expect(button("Reconnect to this host")).toBeDefined();
   });
 
@@ -413,7 +413,7 @@ describe("FileTree deleted session", () => {
 
     pending.reject(new Error("dial tcp: connection refused"));
     await flushUntil(() => button("Reconnect to this host") !== undefined);
-    expect(toastTexts()).toContain("重新连接失败");
+    expect(toastTexts()).toContain("Reconnect failed");
     expect(mocks.connect).toHaveBeenCalledTimes(1);
   });
 
@@ -423,12 +423,12 @@ describe("FileTree deleted session", () => {
     mounted = mountTree();
 
     await waitForRendered(() => expect(mocks.ask).toHaveBeenCalledTimes(1));
-    expect(String(mocks.ask.mock.calls[0]?.[0])).toContain("主机 127.0.0.1:22 的密钥已变更");
+    expect(String(mocks.ask.mock.calls[0]?.[0])).toContain("The key of host 127.0.0.1:22 has changed");
     await waitForRendered(() => expect(toastTexts()).toContain("Reconnect canceled"));
     expect(mocks.knownHostAccept).not.toHaveBeenCalled();
     expect(mocks.connect).toHaveBeenCalledTimes(1);
     expect(workspaceSessionId()).toBe(SID);
-    expect(mounted.container.textContent).toContain("连接已失效");
+    expect(mounted.container.textContent).toContain("The connection is no longer valid");
 
     clickButton(mounted.container, "Reconnect to this host");
 
@@ -441,10 +441,10 @@ describe("FileTree deleted session", () => {
     mocks.connect.mockRejectedValue(new Error("dial tcp 127.0.0.1:22: connect: connection refused"));
     mounted = mountTree();
 
-    await waitForRendered(() => expect(toastTexts()).toContain("重新连接失败"));
-    expect(toastTexts()).toContain("无法连接到目标主机");
+    await waitForRendered(() => expect(toastTexts()).toContain("Reconnect failed"));
+    expect(toastTexts()).toContain("Cannot connect to the target host");
     expect(workspaceSessionId()).toBe(SID);
-    expect(mounted.container.textContent).toContain("连接已失效");
+    expect(mounted.container.textContent).toContain("The connection is no longer valid");
     expect(mocks.connect).toHaveBeenCalledTimes(1);
 
     clickButton(mounted.container, "Reconnect to this host");
@@ -492,7 +492,7 @@ describe("FileTree deleted session", () => {
     expect(mocks.ask).not.toHaveBeenCalled();
     expect(workspaceSessionId()).toBe("s-dev");
     expect(useUi.getState().sessions.filter((s) => s.id === "s-dev")).toHaveLength(1);
-    expect(toastTexts()).toContain("已重新连接");
+    expect(toastTexts()).toContain("Reconnected");
   });
 
   it("reports the real missing-asset error for an ssh asset that no longer exists instead of blindly retrying", async () => {
@@ -500,8 +500,8 @@ describe("FileTree deleted session", () => {
     mocks.connect.mockRejectedValue({ code: "not_found", message: "The asset does not exist" });
     mounted = mountTree();
 
-    await waitForRendered(() => expect(toastTexts()).toContain("重新连接失败"));
-    expect(toastTexts()).toContain("重新连接失败：资产不存在");
+    await waitForRendered(() => expect(toastTexts()).toContain("Reconnect failed"));
+    expect(toastTexts()).toContain("Reconnect failed: The asset does not exist");
     expect(mocks.connect).toHaveBeenCalledWith("asset-gone");
     await flush();
     expect(mocks.connect).toHaveBeenCalledTimes(1);
@@ -512,11 +512,11 @@ describe("FileTree deleted session", () => {
 describe("FileTree transient file errors", () => {
   it("preserves the real error and retry action, leaves the toolbar enabled, recovers after a successful retry, and does not suggest reconnecting", async () => {
     seedWorkspace({ assetId: "asset-1" });
-    mocks.list.mockRejectedValueOnce({ code: "sftp", message: "SFTP：连接被对端重置" });
+    mocks.list.mockRejectedValueOnce({ code: "sftp", message: "SFTP: Connection reset by peer" });
     mocks.list.mockResolvedValue(ENTRIES.map((e) => ({ ...e })));
     mounted = mountTree();
 
-    await waitForRendered(() => expect(mounted!.container.textContent).toContain("连接被对端重置"));
+    await waitForRendered(() => expect(mounted!.container.textContent).toContain("Connection reset by peer"));
     expect(button("Retry")).toBeDefined();
     expect(button("Reconnect to this host")).toBeUndefined();
     for (const ariaLabel of ["Refresh file list", "Upload to current directory"]) {
@@ -594,7 +594,7 @@ describe("FileTree Windows roots and navigation", () => {
     openBlankMenu();
     const labels = menuLabels();
     expect(labels.some((label) => label.includes("Refresh"))).toBe(true);
-    for (const forbidden of ["Upload", "New", "Delete", "终端打开"]) {
+    for (const forbidden of ["Upload", "New", "Delete", "Open in new terminal", "Open in the current terminal"]) {
       expect(labels.some((label) => label.includes(forbidden)), forbidden).toBe(false);
     }
     await flush();
@@ -615,7 +615,7 @@ describe("FileTree Windows roots and navigation", () => {
     click(treeItem("C:/")!);
     await waitForRendered(() => expect(treeItem("C:/Windows")).toBeDefined());
     click(treeItem("D:/")!);
-    await waitForRendered(() => expect(mounted!.container.textContent).toContain("目录不存在"));
+    await waitForRendered(() => expect(mounted!.container.textContent).toContain("The directory does not exist"));
 
     expect(treeItem("C:/Windows")).toBeDefined();
     expect(treeItem("D:/")).toBeDefined();
@@ -648,12 +648,12 @@ describe("FileTree Windows roots and navigation", () => {
     pressEnter(input!);
     await waitForRendered(() => expect(mocks.list).toHaveBeenCalledWith(SID, "D:/"));
 
-    click(toolbarButton("上级目录 此电脑")!);
+    click(toolbarButton("Parent directory This PC")!);
     click(toolbarButton("Go to path")!);
     input = mounted.container.querySelector<HTMLInputElement>(".nx-pathbar input");
     setInputValue(input!, "D:relative");
     pressEnter(input!);
-    await waitForRendered(() => expect(toastTexts()).toContain("需要绝对路径"));
+    await waitForRendered(() => expect(toastTexts()).toContain("an absolute path is required"));
     expect(mocks.list).not.toHaveBeenCalledWith(SID, "D:relative");
   });
 
@@ -662,10 +662,10 @@ describe("FileTree Windows roots and navigation", () => {
     mocks.list.mockRejectedValue(LEGACY_NOT_FOUND);
     mounted = mountTree();
 
-    await waitForRendered(() => expect(mounted!.container.textContent).toContain("旧服务返回的资源不存在"));
+    await waitForRendered(() => expect(mounted!.container.textContent).toContain("The resource returned by the old service does not exist"));
     await flush();
     expect(mocks.connect).not.toHaveBeenCalled();
-    expect(mounted.container.textContent).not.toContain("连接已失效");
+    expect(mounted.container.textContent).not.toContain("The connection is no longer valid");
     expect(button("Retry")).toBeDefined();
     expect(button("Reconnect to this host")).toBeUndefined();
     expect(toolbarButton("Refresh file list")?.disabled).toBe(false);
@@ -676,7 +676,7 @@ describe("FileTree Windows roots and navigation", () => {
     mocks.list.mockRejectedValue(PATH_NOT_FOUND);
     mounted = mountTree();
 
-    await waitForRendered(() => expect(mounted!.container.textContent).toContain("目录不存在"));
+    await waitForRendered(() => expect(mounted!.container.textContent).toContain("The directory does not exist"));
     await flush();
     expect(mocks.connect).not.toHaveBeenCalled();
     expect(button("Retry")).toBeDefined();
@@ -719,9 +719,9 @@ describe("FileTree Windows roots and navigation", () => {
     pressEnter(input!);
     await waitForRendered(() => expect(mocks.list).toHaveBeenCalledWith(SID, "//server/share/dir"));
 
-    click(toolbarButton("上级目录 //server/share")!);
+    click(toolbarButton("Parent directory //server/share")!);
     await waitForRendered(() => expect(mocks.list).toHaveBeenCalledWith(SID, "//server/share"));
-    click(toolbarButton("上级目录 此电脑")!);
+    click(toolbarButton("Parent directory This PC")!);
     await waitForRendered(() => expect(treeItem("D:/")).toBeDefined());
     expect(mocks.list).not.toHaveBeenCalledWith(SID, "//server");
   });
@@ -789,26 +789,26 @@ describe("FileTree roots errors", () => {
     mounted = mountTree();
 
     await waitForRendered(() => expect(mocks.connect).toHaveBeenCalledTimes(1));
-    await waitForRendered(() => expect(mounted!.container.textContent).toContain("连接已失效"));
+    await waitForRendered(() => expect(mounted!.container.textContent).toContain("The connection is no longer valid"));
     expect(button("Reconnect to this host")).toBeDefined();
   });
 
   it("loads Windows roots after the initial roots request fails and manual retry succeeds", async () => {
     seedWorkspace({ assetId: "asset-1" });
     mocks.roots
-      .mockRejectedValueOnce({ code: "sftp", message: "根信息暂时不可用" })
+      .mockRejectedValueOnce({ code: "sftp", message: "Root information is temporarily unavailable" })
       .mockResolvedValue(WINDOWS_ROOTS);
     mocks.list.mockResolvedValue([]);
     mounted = mountTree();
 
-    await waitForRendered(() => expect(mounted!.container.textContent).toContain("根信息暂时不可用"));
+    await waitForRendered(() => expect(mounted!.container.textContent).toContain("Root information is temporarily unavailable"));
     clickButton(mounted.container, "Retry");
 
     await waitForRendered(() => expect(treeItem("C:/")).toBeDefined());
     expect(treeItem("D:/")).toBeDefined();
     expect(mocks.roots).toHaveBeenCalledTimes(2);
     expect(mocks.connect).not.toHaveBeenCalled();
-    expect(mounted.container.textContent).not.toContain("根信息暂时不可用");
+    expect(mounted.container.textContent).not.toContain("Root information is temporarily unavailable");
   });
 });
 
@@ -895,7 +895,7 @@ describe("FileTree shell-aware terminal navigation", () => {
     await openCurrentAt(dir);
     expect(mocks.termWrite).not.toHaveBeenCalled();
     expect(mocks.copy).toHaveBeenCalledWith(dir);
-    await waitForRendered(() => expect(toastTexts()).toContain("路径已复制"));
+    await waitForRendered(() => expect(toastTexts()).toContain("the path was copied"));
   });
 
   it("asks the backend for the shell an SSH terminal learned after it opened", async () => {
@@ -925,7 +925,7 @@ describe("FileTree shell-aware terminal navigation", () => {
     expect(mocks.termWrite).not.toHaveBeenCalled();
     expect(mocks.copy).toHaveBeenCalledWith(dir);
     await waitForRendered(() => {
-      expect(toastTexts()).toContain("复制路径失败");
+      expect(toastTexts()).toContain("failed to copy the path");
       expect(toastTexts()).toContain("clipboard denied");
     });
   });
@@ -1018,7 +1018,7 @@ describe("FileTree open in the current terminal", () => {
     }
     expect(mocks.termWrite).not.toHaveBeenCalled();
     const toast = useUi.getState().toasts.at(-1);
-    expect(toast?.text).toContain("全屏程序");
+    expect(toast?.text).toContain("full-screen program");
     expect(toast?.action?.label).toBe("Open in new terminal");
   });
 
@@ -1029,7 +1029,7 @@ describe("FileTree open in the current terminal", () => {
     });
     await openCurrent();
     expect(mocks.termWrite).not.toHaveBeenCalled();
-    expect(toastTexts()).toContain("命令正在运行");
+    expect(toastTexts()).toContain("A command is running");
   });
 
   it("still writes when the terminal only reported output", async () => {

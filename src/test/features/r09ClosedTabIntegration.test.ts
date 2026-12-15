@@ -289,7 +289,7 @@ describe("restoreClosedTab applies the reviewed restore modes", () => {
     await expect(restoreClosedTab()).resolves.toBe(false);
 
     expect(stackEntries()).toHaveLength(1);
-    expect(useUi.getState().toasts.some((toast) => toast.text.includes("Not connected"))).toBe(true);
+    expect(useUi.getState().toasts.some((toast) => toast.text.includes("is not connected"))).toBe(true);
   });
 
   it("restores a killed terminal as a pending tab that never carries a live tabId", async () => {
@@ -390,7 +390,7 @@ describe("reconnectRestoredTab reconnects only on explicit request", () => {
     const outcome = await reconnectRestoredTab("t1");
 
     expect(outcome.ok).toBe(false);
-    expect(!outcome.ok && outcome.error).toContain("Deleted");
+    expect(!outcome.ok && outcome.error).toContain("was deleted");
     expect(findTab("t1")?.restorePending).toBe(true);
   });
 

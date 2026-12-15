@@ -83,8 +83,8 @@ function withClient(node: React.ReactElement): MountedView {
 async function waitForConsole(extraText?: string): Promise<void> {
   await flushUntil(() =>
     document.body.textContent?.includes("Sync now") === true &&
-    document.body.textContent?.includes("已开启 1 / 8 项") === true &&
-    document.body.textContent?.includes("服务端共 0 项数据") === true &&
+    document.body.textContent?.includes("1 / 8 on") === true &&
+    document.body.textContent?.includes("0 items on the server") === true &&
     (!extraText || document.body.textContent.includes(extraText)),
   );
 }
@@ -137,7 +137,7 @@ describe("Desktop account sync console", () => {
         remoteSeq: 7, remoteBlobHash: "blob-hash", localPayloadHash: "payload-hash" }],
     });
     mounted = withClient(createElement(SyncCard));
-    await flushUntil(() => (document.body.textContent ?? "").includes("差异 1 条"));
+    await flushUntil(() => (document.body.textContent ?? "").includes("1 differences"));
     click([...document.querySelectorAll("button")].find((button) => button.textContent?.includes("Comparison details")) as HTMLButtonElement);
     click([...document.querySelectorAll("button")].find((button) => button.textContent?.includes("Repair with this device's copy")) as HTMLButtonElement);
     await flushUntil(() => mocks.ask.mock.calls.length === 1);
@@ -159,7 +159,7 @@ describe("Desktop account sync console", () => {
         remoteSeq: 8, remoteBlobHash: "blob-hash" }],
     });
     mounted = withClient(createElement(SyncCard));
-    await flushUntil(() => (document.body.textContent ?? "").includes("差异 1 条"));
+    await flushUntil(() => (document.body.textContent ?? "").includes("1 differences"));
     click([...document.querySelectorAll("button")].find((button) => button.textContent?.includes("Comparison details")) as HTMLButtonElement);
     click([...document.querySelectorAll("button")].find((button) => button.textContent?.includes("Clear server copy")) as HTMLButtonElement);
     await flushUntil(() => mocks.ask.mock.calls.length === 1);
@@ -188,16 +188,16 @@ describe("Desktop account sync console", () => {
     const text = document.body.textContent ?? "";
     expect(text).toContain("Auto sync");
     expect(text).toContain("Every 60 seconds");
-    expect(text).toContain("已开启 1 / 8 项，未开启：AI 模型档案、AI 权限（部分）、外观快捷键、状态规则、AI 技能、AI 记忆、定时任务");
+    expect(text).toContain("1 / 8 on; not enabled: AI model profiles、AI permissions (partial)、Appearance and shortcuts、Status rules、AI skills、AI memory、Scheduled tasks");
     openOptInDialog();
 
     const consoleCard = [...document.querySelectorAll("section.nx-card")].find((c) => c.textContent?.includes("Sync now"));
     expect(consoleCard?.querySelector(".nx-card-title")?.textContent).toBe("Account sync");
     expect(consoleCard?.textContent).toContain("Data syncs automatically between this device and the server.");
-    expect(consoleCard?.textContent).toContain("服务端共 0 项数据");
+    expect(consoleCard?.textContent).toContain("0 items on the server");
 
     const knownHost = [...document.querySelectorAll<HTMLInputElement>('input[type="checkbox"]')].find(
-      (c) => c.closest("label")?.textContent?.includes("同步已知主机"),
+      (c) => c.closest("label")?.textContent?.includes("Sync known hosts"),
     );
     const aiProfile = [...document.querySelectorAll<HTMLInputElement>('input[type="checkbox"]')].find(
       (c) => c.closest("label")?.textContent?.includes("Sync AI model profiles"),
@@ -214,12 +214,12 @@ describe("Desktop account sync console", () => {
 
     openOptInDialog();
     const knownHost = [...document.querySelectorAll<HTMLInputElement>('input[type="checkbox"]')].find(
-      (c) => c.closest("label")?.textContent?.includes("同步已知主机"),
+      (c) => c.closest("label")?.textContent?.includes("Sync known hosts"),
     )!;
     click(knownHost);
     await flushUntil(() =>
       mocks.kindOptInSet.mock.calls.length === 1 &&
-      document.body.textContent?.includes("已开启 0 / 8 项") === true && !knownHost.disabled,
+      document.body.textContent?.includes("0 / 8 on") === true && !knownHost.disabled,
     );
     expect(mocks.kindOptInSet).toHaveBeenCalledWith({ knownHost: false });
   });
@@ -240,7 +240,7 @@ describe("Desktop account sync console", () => {
     fireRoundComplete();
     await flushUntil(() => !syncButton.disabled);
     expect(mocks.toast).toHaveBeenCalledWith("success", "Synced. Changes from all devices have been merged.");
-    expect(document.body.textContent).not.toContain("触发");
+    expect(document.body.textContent).not.toContain("triggered");
   });
 
   it("reports an up-to-date round and a failed round in plain words", async () => {
@@ -248,7 +248,7 @@ describe("Desktop account sync console", () => {
     mounted = withClient(createElement(SyncCard));
     await waitForConsole();
     await flushUntil(() => mocks.roundCompleteHandlers.length === 1);
-    const syncButton = () => [...document.querySelectorAll("button")].find((b) => /立即同步|正在同步/.test(b.textContent ?? "")) as HTMLButtonElement;
+    const syncButton = () => [...document.querySelectorAll("button")].find((b) => /Sync now|Syncing/.test(b.textContent ?? "")) as HTMLButtonElement;
 
     click(syncButton());
     await flushUntil(() => mocks.wake.mock.calls.length === 1);
@@ -261,20 +261,20 @@ describe("Desktop account sync console", () => {
     seedLoggedIn({ lastError: "connection refused", lastAttemptAt: new Date(Date.now() + 1000).toISOString() });
     fireRoundComplete();
     await flushUntil(() => !syncButton().disabled);
-    expect(mocks.toast).toHaveBeenCalledWith("error", "同步失败：connection refused");
+    expect(mocks.toast).toHaveBeenCalledWith("error", "Sync failed: connection refused");
   });
 
   it("surfaces the previous sync failure from status.lastError", async () => {
     seedLoggedIn({ lastError: "connection refused" });
     mounted = withClient(createElement(SyncCard));
-    await flushUntil(() => (document.body.textContent ?? "").includes("上次同步失败：connection refused"));
+    await flushUntil(() => (document.body.textContent ?? "").includes("Last sync failed: connection refused"));
   });
 
   it("refreshes the real lastSuccessAt after an automatic round completes", async () => {
     const initial = "2026-01-02T03:04:00.000Z";
     const completed = "2026-01-02T04:05:00.000Z";
-    const initialText = `上次同步：${formatTime(Date.parse(initial))}。`;
-    const completedText = `上次同步：${formatTime(Date.parse(completed))}。`;
+    const initialText = `Last sync: ${formatTime(Date.parse(initial))}.`;
+    const completedText = `Last sync: ${formatTime(Date.parse(completed))}.`;
     seedLoggedIn({ lastSuccessAt: initial });
     mounted = withClient(createElement(SyncCard));
     await waitForConsole(initialText);
@@ -293,8 +293,8 @@ describe("Desktop account sync console", () => {
     vi.useFakeTimers();
     const initial = "2026-01-02T03:04:00.000Z";
     const completed = "2026-01-02T04:05:00.000Z";
-    const initialText = `上次同步：${formatTime(Date.parse(initial))}。`;
-    const completedText = `上次同步：${formatTime(Date.parse(completed))}。`;
+    const initialText = `Last sync: ${formatTime(Date.parse(initial))}.`;
+    const completedText = `Last sync: ${formatTime(Date.parse(completed))}.`;
     seedLoggedIn({ lastSuccessAt: initial });
     mounted = withClient(createElement(SyncCard));
     await waitForConsole(initialText);
@@ -322,7 +322,7 @@ describe("Desktop account sync console", () => {
     await waitForConsole();
 
     expect(document.body.textContent).toContain(
-      "关闭内容类型开关不会删除服务端已有副本；关闭单条录像的同步会删除其服务端副本，本机记录保留。",
+      "Turning off a content type keeps existing server copies; turning off sync for a single recording deletes its server copy and keeps the local one.",
     );
   });
 });

@@ -176,11 +176,11 @@ describe("menu and command palette accessibility", () => {
     expect(input.getAttribute("aria-label")).toBe("Asset search");
     expect([...mounted.container.querySelectorAll('[aria-live="polite"]')].map((node) => node.textContent)).toContain("Hosts only");
     // With no assets the hosts scope offers first-connection actions, so Tab is left to move focus to them.
-    expect(mounted.container.querySelector('[role="group"][aria-label="连接操作"]')).not.toBeNull();
+    expect(mounted.container.querySelector('[role="group"][aria-label="Connection actions"]')).not.toBeNull();
     const toActions = keyDown(input, "Tab");
     expect(toActions.defaultPrevented).toBe(false);
     expect(input.getAttribute("aria-label")).toBe("Asset search");
-    const all = [...mounted.container.querySelectorAll<HTMLButtonElement>('[aria-label="跳转范围"] button')]
+    const all = [...mounted.container.querySelectorAll<HTMLButtonElement>('[aria-label="Jump scope"] button')]
       .find((button) => button.textContent === "All");
     click(all!);
     await flush();

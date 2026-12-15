@@ -565,7 +565,7 @@ func TestPrivacyRestoredExtraReasoning(t *testing.T) {
 
 func TestPrivacyFailureNamesTheModelOnlyForModelErrors(t *testing.T) {
 	err := privacyFailure(errors.New("vault locked"))
-	if !strings.HasPrefix(err.Error(), "AI 脱敏失败，请求未发送：") || strings.Contains(err.Error(), "模型") {
+	if !strings.HasPrefix(err.Error(), "AI data masking failed and the request was not sent: ") || strings.Contains(err.Error(), "privacy model") {
 		t.Fatalf("non-model failure = %q", err)
 	}
 }

@@ -408,17 +408,17 @@ func TestDescribeLoginFailure(t *testing.T) {
 		contains []string
 	}{
 		{"nil", nil, false, "", nil},
-		{"pending", newConnectError(ErrorKindHostKeyPending, "host key verification", "h", 22, "", pending), false, "host_key_pending", []string{"SHA256:abc", "不会自动信任"}},
-		{"changed", newConnectError(ErrorKindHostKeyChanged, "host key verification", "h", 22, "", changed), false, "host_key_changed", []string{"SHA256:new", "不一致"}},
-		{"auth", newConnectError(ErrorKindAuth, "authentication", "h", 22, "", errors.New("ssh: unable to authenticate "+secret)), false, "auth", []string{"已连通", "被拒绝"}},
-		{"key unreadable", newConnectError(ErrorKindAuth, "authentication setup", "h", 22, "", errors.New("read SSH private key: open /x/"+secret+": no such file")), false, "credential", []string{"私钥文件"}},
-		{"passphrase", newConnectError(ErrorKindAuth, "authentication setup", "h", 22, "", errors.New("parse encrypted SSH private key: x")), false, "credential", []string{"口令"}},
-		{"agent", newConnectError(ErrorKindAuth, "authentication setup", "h", 22, "", errors.New("SSH agent socket is not configured")), false, "credential", []string{"Agent"}},
-		{"refused ssh", newConnectError(ErrorKindRefused, "dial", "h", 22, "", errors.New("refused")), false, "refused", []string{"拒绝连接"}},
-		{"refused port", newConnectError(ErrorKindRefused, "dial", "h", 3306, "", errors.New("refused")), true, "refused", []string{"h:3306", "拒绝了连接"}},
-		{"timeout port", newConnectError(ErrorKindTimeout, "dial", "h", 3306, "", errors.New("t")), true, "timeout", []string{"超时"}},
+		{"pending", newConnectError(ErrorKindHostKeyPending, "host key verification", "h", 22, "", pending), false, "host_key_pending", []string{"SHA256:abc", "does not trust fingerprints automatically"}},
+		{"changed", newConnectError(ErrorKindHostKeyChanged, "host key verification", "h", 22, "", changed), false, "host_key_changed", []string{"SHA256:new", "does not match"}},
+		{"auth", newConnectError(ErrorKindAuth, "authentication", "h", 22, "", errors.New("ssh: unable to authenticate "+secret)), false, "auth", []string{"is reachable", "was rejected"}},
+		{"key unreadable", newConnectError(ErrorKindAuth, "authentication setup", "h", 22, "", errors.New("read SSH private key: open /x/"+secret+": no such file")), false, "credential", []string{"private key file"}},
+		{"passphrase", newConnectError(ErrorKindAuth, "authentication setup", "h", 22, "", errors.New("parse encrypted SSH private key: x")), false, "credential", []string{"passphrase"}},
+		{"agent", newConnectError(ErrorKindAuth, "authentication setup", "h", 22, "", errors.New("SSH agent socket is not configured")), false, "credential", []string{"SSH agent"}},
+		{"refused ssh", newConnectError(ErrorKindRefused, "dial", "h", 22, "", errors.New("refused")), false, "refused", []string{"refused the connection"}},
+		{"refused port", newConnectError(ErrorKindRefused, "dial", "h", 3306, "", errors.New("refused")), true, "refused", []string{"h:3306", "refused the connection"}},
+		{"timeout port", newConnectError(ErrorKindTimeout, "dial", "h", 3306, "", errors.New("t")), true, "timeout", []string{"timed out"}},
 		{"canceled", newConnectError(ErrorKindCanceled, "dial", "h", 22, "", context.Canceled), false, "canceled", []string{"Canceled"}},
-		{"unclassified", errors.New("boom " + secret), false, "internal", []string{"重试"}},
+		{"unclassified", errors.New("boom " + secret), false, "internal", []string{"Try again"}},
 	}
 	for _, tc := range cases {
 		kind, message := DescribeLoginFailure(tc.err, tc.portOnly)

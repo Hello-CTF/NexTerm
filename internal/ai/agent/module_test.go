@@ -124,7 +124,7 @@ func TestSteerDispatchParsesWireArgs(t *testing.T) {
 		t.Fatalf("unknown job dispatch = %+v", unknown)
 	}
 	empty := dispatcher.Dispatch(context.Background(), ipc.Request{Command: "ai_steer", Args: json.RawMessage(`{"jobId":"job-missing","message":"  "}`)}, ipc.Environment{})
-	if empty.OK || empty.Error == nil || !strings.Contains(empty.Error.Message, "补充指令不能为空") {
+	if empty.OK || empty.Error == nil || !strings.Contains(empty.Error.Message, "AI supplementary instructions cannot be empty") {
 		t.Fatalf("empty message dispatch = %+v", empty)
 	}
 }

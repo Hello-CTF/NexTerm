@@ -333,7 +333,7 @@ describe("terminal overlay accessibility", () => {
     expect(alert()).toBeNull();
     const notice = mounted.container.querySelector('[data-testid="terminal-host-wait"]');
     expect(notice?.getAttribute("role")).toBe("status");
-    expect(notice?.textContent).toContain("主机连接已断开");
+    expect(notice?.textContent).toContain("Disconnected from the host");
     expect(document.activeElement).toBe(before);
   });
 

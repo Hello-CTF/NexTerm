@@ -107,14 +107,14 @@ describe("ModelManager masked key boundary", () => {
     expect(mocks.refresh).toHaveBeenCalledOnce();
     expect(mocks.toast).toHaveBeenCalledWith(
       "error",
-      expect.stringContaining("未能获取模型列表"),
+      expect.stringContaining("Failed to get model list"),
     );
     expect(view!.container.textContent).not.toContain("deepseek-reasoner");
   });
 
   it("disables the reveal button for a saved masked key and re-enables it on a fresh key", async () => {
     const keyInput = view!.container.querySelector('input[placeholder="sk-..."]') as HTMLInputElement;
-    const eye = () => view!.container.querySelector('button[title*="密钥"]') as HTMLButtonElement;
+    const eye = () => view!.container.querySelector('button[title*="key"]') as HTMLButtonElement;
     expect(eye().disabled).toBe(true);
     expect(eye().title).toBe("A saved key cannot be viewed, only replaced");
 

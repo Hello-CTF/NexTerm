@@ -418,7 +418,7 @@ func TestDurableCompactionTruncatesToolEnvelopeAndKeepsEnglishProjection(t *test
 	}, nil, nil); err != nil {
 		t.Fatal(err)
 	}
-	largeText := "等待超时，最近输出：\n用户输出" + strings.Repeat("x", 12000)
+	largeText := "Wait timed out. Recent output:\n用户输出" + strings.Repeat("x", 12000)
 	if err := storage.MsgInsert(ctx, conversation.ID, historyTypeToolResult, map[string]any{
 		"type": historyTypeToolResult, "jobId": "job-1", "id": "call-1", "tool": "wait_for", "ok": false, "text": largeText, "exitCode": 1, "truncated": false,
 	}, nil, nil); err != nil {
@@ -448,7 +448,7 @@ func TestDurableCompactionTruncatesToolEnvelopeAndKeepsEnglishProjection(t *test
 	}
 	text, ok := truncated["text"].(string)
 	if !ok || !strings.HasPrefix(text, "Wait timed out. Recent output:\n") || !strings.Contains(text, "[History Truncated]") {
-		t.Fatalf("truncated Chinese tool text = %q", text)
+		t.Fatalf("truncated tool text = %q", text)
 	}
 	projected := provider.ProjectModelMessages(fitted)
 	var projectedTool *schema.Message
@@ -468,7 +468,7 @@ func TestDurableCompactionTruncatesToolEnvelopeAndKeepsEnglishProjection(t *test
 		t.Fatalf("modelText leaked after compaction: %+v", envelope)
 	}
 	projectedText, ok := envelope["text"].(string)
-	if !ok || !strings.HasPrefix(projectedText, "wait timed out, recent output:\n") || !strings.Contains(projectedText, "[History Truncated]") {
+	if !ok || !strings.HasPrefix(projectedText, "Wait timed out. Recent output:\n") || !strings.Contains(projectedText, "[History Truncated]") {
 		t.Fatalf("reloaded English tool projection = %q", projectedText)
 	}
 }
@@ -952,7 +952,7 @@ func TestSummarizeAllProjectsToolResultsBeforeSegmentation(t *testing.T) {
 		return schema.AssistantMessage("摘要：保留用户数据", nil), nil
 	}}
 	handler := newCompactionHandler(chat, 64, nil)
-	content := `{"ok":false,"text":"等待超时，最近输出：\n用户最近输出` + strings.Repeat("数据", 1000) + `","exitCode":1,"truncated":false}`
+	content := `{"ok":false,"text":"Wait timed out. Recent output:\n用户最近输出` + strings.Repeat("数据", 1000) + `","exitCode":1,"truncated":false}`
 	message := schema.ToolMessage(content, "orphan")
 	message.ToolName = "wait_for"
 	if _, err := handler.summarizeAll(context.Background(), []*schema.Message{message}); err != nil {
@@ -966,10 +966,7 @@ func TestSummarizeAllProjectsToolResultsBeforeSegmentation(t *testing.T) {
 	userDataSeen := false
 	for _, input := range inputs {
 		flattened := flattenMessages(input)
-		if strings.Contains(flattened, "等待超时，最近输出") {
-			t.Fatalf("Chinese machine header reached summary input: %s", flattened)
-		}
-		if strings.Contains(flattened, "wait timed out, recent output:") {
+		if strings.Contains(flattened, "Wait timed out. Recent output:") {
 			projectedSeen = true
 		}
 		if strings.Contains(flattened, "用户最近输出") {

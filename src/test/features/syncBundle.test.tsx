@@ -145,7 +145,7 @@ describe("SyncBundleCard export", () => {
     const [, savedText, password] = mocks.writeBundleFile.mock.calls[0] as [string, string, string];
     expect(savedText).not.toContain("sup3r-s3cret");
     expect(password).toBe("");
-    expect(text()).toContain("凭据 0");
+    expect(text()).toContain("credentials 0");
   });
 
   it("shows a security warning after credentials are selected and exports with withCreds=true", async () => {
@@ -160,19 +160,19 @@ describe("SyncBundleCard export", () => {
     });
     await mountCard();
     expect(text()).toContain("Export credentials (passwords, inline private keys and API keys are written into the asset bundle)");
-    expect(text()).toContain("路径引用仅保存路径，目标环境须能访问同一路径");
+    expect(text()).toContain("Path references save only the path, and the target environment must be able to access the same path");
     const credsToggle = [...mounted!.container.querySelectorAll("label")].find((l) =>
-      l.textContent?.includes("导出凭据"),
+      l.textContent?.includes("Export credentials"),
     )!;
     click(credsToggle.querySelector('input[type="checkbox"]')!);
     await flushUntil(() => text().includes("The asset bundle will contain sensitive credential information"));
-    expect(text()).toContain("任何获得该文件的人都能读取密码、内联私钥和 API Key");
-    expect(text()).not.toContain("私钥文件也会内联到资产包中");
+    expect(text()).toContain("anyone with the file can read passwords, inline private keys and API keys");
+    expect(text()).not.toContain("private key files are also inlined into the asset bundle");
     click(exportableRow("web-01").querySelector('input[type="checkbox"]')!);
     clickButton(mounted!.container, "Export asset bundle (.nxbm)");
     await flushUntil(() => text().includes("Exported"));
     expect(mocks.exportAssets).toHaveBeenCalledWith(["a1"], true);
-    expect(text()).toContain("凭据 1");
+    expect(text()).toContain("credentials 1");
     expect(text()).not.toContain("sup3r-s3cret");
   });
 
@@ -182,7 +182,7 @@ describe("SyncBundleCard export", () => {
     click(exportableRow("web-01").querySelector('input[type="checkbox"]')!);
     clickButton(mounted!.container, "Export asset bundle (.nxbm)");
     await flushUntil(() => text().includes("vault is locked"));
-    expect(text()).not.toContain("已导出（.nxbm 容器）");
+    expect(text()).not.toContain("Exported (.nxbm container)");
   });
 });
 
@@ -192,7 +192,7 @@ describe("SyncBundleCard import", () => {
     await mountCard();
     openImport();
     clickButton(mounted!.container, "Choose asset bundle file…");
-    await flushUntil(() => text().includes("不是合法的 JSON"));
+    await flushUntil(() => text().includes("Not a valid JSON"));
     expect(mocks.importBundle).not.toHaveBeenCalled();
   });
 
@@ -201,7 +201,7 @@ describe("SyncBundleCard import", () => {
     await mountCard();
     openImport();
     clickButton(mounted!.container, "Choose asset bundle file…");
-    await flushUntil(() => text().includes("不支持的资产包版本"));
+    await flushUntil(() => text().includes("Unsupported asset bundle version"));
     expect(mocks.importBundle).not.toHaveBeenCalled();
   });
 
@@ -210,7 +210,7 @@ describe("SyncBundleCard import", () => {
     await mountCard();
     openImport();
     clickButton(mounted!.container, "Choose asset bundle file…");
-    await flushUntil(() => text().includes("assets 必须是列表"));
+    await flushUntil(() => text().includes("assets in the asset bundle must be a list"));
     expect(mocks.importBundle).not.toHaveBeenCalled();
   });
 
@@ -233,19 +233,19 @@ describe("SyncBundleCard import", () => {
     await mountCard();
     openImport();
     clickButton(mounted!.container, "Choose asset bundle file…");
-    await flushUntil(() => text().includes("确认导入"));
+    await flushUntil(() => text().includes("Confirm import"));
     expect(text()).toContain("other-device");
-    expect(text()).toContain("资产 2");
-    expect(text()).toContain("凭据 1");
+    expect(text()).toContain("Assets 2");
+    expect(text()).toContain("credentials 1");
     expect(text()).toContain("production password");
-    expect(text()).toContain("1 条本机已存在");
+    expect(text()).toContain("(1 already on this machine)");
     expect(text()).not.toContain("sup3r-s3cret");
 
-    clickButton(mounted!.container, "确认导入 2 条资产");
+    clickButton(mounted!.container, "Confirm import of 2 assets");
     await flushUntil(() => text().includes("Import results"));
     expect(mocks.importBundle).toHaveBeenCalledWith(BUNDLE, false);
-    expect(text()).toContain("资产：新建 1 / 更新 1");
-    expect(text()).toContain("凭据：新建 0 / 更新 1");
+    expect(text()).toContain("Assets: 1 created / 1 updated");
+    expect(text()).toMatch(/credentials: 0 created \/ +1 updated/);
     expect(text()).toContain("reference was cleared");
   });
 
@@ -258,11 +258,11 @@ describe("SyncBundleCard import", () => {
     await mountCard();
     openImport();
     clickButton(mounted!.container, "Choose asset bundle file…");
-    await flushUntil(() => text().includes("确认导入"));
+    await flushUntil(() => text().includes("Confirm import"));
 
-    expect(text()).toContain("1 条资产引用的凭据不在包内");
-    expect(text()).toContain("本机也没有同 ID 凭据时，引用将被清除");
-    expect(text()).not.toContain("导入后这些引用会被清除");
+    expect(text()).toContain("1 assets reference credentials that are not in the bundle");
+    expect(text()).toContain("If this machine has none with the same IDs, the references are cleared");
+    expect(text()).not.toContain("these references are cleared after import");
   });
 
   it("passes force=true when newer local entries must be overwritten", async () => {
@@ -284,12 +284,12 @@ describe("SyncBundleCard import", () => {
     await mountCard();
     openImport();
     clickButton(mounted!.container, "Choose asset bundle file…");
-    await flushUntil(() => text().includes("确认导入"));
+    await flushUntil(() => text().includes("Confirm import"));
     const forceToggle = [...mounted!.container.querySelectorAll("label")].find((l) =>
       l.textContent?.includes("Overwrite newer local entries"),
     )!;
     click(forceToggle.querySelector('input[type="checkbox"]')!);
-    clickButton(mounted!.container, "确认导入 2 条资产");
+    clickButton(mounted!.container, "Confirm import of 2 assets");
     await flushUntil(() => text().includes("Import results"));
     expect(mocks.importBundle).toHaveBeenCalledWith(BUNDLE, true);
   });
@@ -323,14 +323,14 @@ describe("SyncBundleCard import", () => {
     await mountCard();
     openImport();
     clickButton(mounted!.container, "Choose asset bundle file…");
-    await flushUntil(() => text().includes("确认导入 1 条资产"));
-    clickButton(mounted!.container, "确认导入 1 条资产");
+    await flushUntil(() => text().includes("Confirm import of 1 assets"));
+    clickButton(mounted!.container, "Confirm import of 1 assets");
     await flushUntil(() => text().includes("Import results"));
     const successToast = mocks.toast.mock.calls.find(
-      (c) => c[0] === "success" && String(c[1]).includes("导入完成"),
+      (c) => c[0] === "success" && String(c[1]).includes("Import complete"),
     );
     expect(successToast).toBeTruthy();
-    expect(String(successToast?.[1])).toContain("更新 1");
+    expect(String(successToast?.[1])).toContain("1 updated");
     const reportBox = [...mounted!.container.querySelectorAll(".nx-alert")].find((el) =>
       el.textContent?.includes("Import results"),
     );
@@ -346,21 +346,21 @@ describe("SyncBundleCard import", () => {
     await mountCard();
     openImport();
     clickButton(mounted!.container, "Choose asset bundle file…");
-    await flushUntil(() => text().includes("已删除记录"));
-    expect(text()).toContain("本机对应资产将一并标记为已删除");
+    await flushUntil(() => text().includes("deleted records"));
+    expect(text()).toContain("the matching assets on this machine will be marked as deleted after import");
   });
 });
 
 describe("SyncBundleCard section references", () => {
   it("refers to the account sync section above rather than calling it asset sync", async () => {
     await mountCard();
-    expect(text()).toContain("与上方「账号与同步」互不影响");
-    expect(text()).not.toContain("「资产同步」");
+    expect(text()).toContain("Independent of \"Account and sync\" above");
+    expect(text()).not.toContain("\"Asset sync\"");
   });
 
   it("shows only the description and export/import buttons by default, expanding each area on demand", async () => {
     mounted = withClient(createElement(SyncBundleCard));
-    expect(text()).toContain("与上方「账号与同步」互不影响");
+    expect(text()).toContain("Independent of \"Account and sync\" above");
     expect(mounted!.container.querySelector("#bundle-password")).toBeNull();
     expect(
       [...mounted!.container.querySelectorAll("button")].some(

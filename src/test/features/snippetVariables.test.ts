@@ -31,15 +31,15 @@ describe("snippet variable templates", () => {
         script: "printf one\nprintf '%s' \"$HOME\"; # intentional",
       }),
     ).toBe("run nginx printf one\nprintf '%s' \"$HOME\"; # intentional");
-    expect(() => renderSnippetTemplate("echo {{value}}", { value: "two\nlines" })).toThrow(/单行变量/);
+    expect(() => renderSnippetTemplate("echo {{value}}", { value: "two\nlines" })).toThrow(/is a single-line variable/);
   });
 
   it("reports missing required values and unknown variables instead of inserting an empty string", () => {
-    expect(() => renderSnippetTemplate("echo {{missing}}", {})).toThrow(/缺少必填变量「missing」/);
-    expect(() => renderSnippetTemplate("echo {{service}}", { service: "" })).toThrow(/必填变量「service」不能为空/);
-    expect(() => renderSnippetTemplate("echo {{asset.environment}}", {}, assetA)).toThrow(/未知变量/);
-    expect(() => renderSnippetTemplate("echo {{asset.name}}")).toThrow(/缺少目标资产信息/);
-    expect(() => renderSnippetTemplate("echo {{asset.host}}", {}, { ...assetA, host: null })).toThrow(/缺少主机地址/);
+    expect(() => renderSnippetTemplate("echo {{missing}}", {})).toThrow(/Missing required variable "missing"/);
+    expect(() => renderSnippetTemplate("echo {{service}}", { service: "" })).toThrow(/The required variable "service" cannot be empty/);
+    expect(() => renderSnippetTemplate("echo {{asset.environment}}", {}, assetA)).toThrow(/Unknown variable/);
+    expect(() => renderSnippetTemplate("echo {{asset.name}}")).toThrow(/Target asset information is missing/);
+    expect(() => renderSnippetTemplate("echo {{asset.host}}", {}, { ...assetA, host: null })).toThrow(/has no host address/);
   });
 
   it("trims token whitespace and gives case-insensitive built-ins priority over custom values", () => {
@@ -81,8 +81,8 @@ describe("snippet variable templates", () => {
   });
 
   it("still rejects defaults on built-in asset variables", () => {
-    expect(() => analyzeSnippetTemplate("{{asset.name:x}}")).toThrow(/内建变量/);
-    expect(() => analyzeSnippetTemplate("{{asset.host=x}}")).toThrow(/内建变量/);
+    expect(() => analyzeSnippetTemplate("{{asset.name:x}}")).toThrow(/The built-in variable/);
+    expect(() => analyzeSnippetTemplate("{{asset.host=x}}")).toThrow(/The built-in variable/);
   });
 
   it("merges variables across steps and rejects conflicting definitions", () => {
@@ -90,8 +90,8 @@ describe("snippet variable templates", () => {
     expect(merged.variables.map((v) => v.name)).toEqual(["svc", "env"]);
     expect(merged.usesAsset).toBe(true);
     expect(merged.hasVariables).toBe(true);
-    expect(() => analyzeSnippetSteps(["a {{svc=one}}", "b {{svc=two}}"])).toThrow(/不一致/);
-    expect(() => analyzeSnippetSteps(["a {{svc}}", "b {{svc|optional}}"])).toThrow(/不一致/);
+    expect(() => analyzeSnippetSteps(["a {{svc=one}}", "b {{svc=two}}"])).toThrow(/are inconsistent/);
+    expect(() => analyzeSnippetSteps(["a {{svc}}", "b {{svc|optional}}"])).toThrow(/are inconsistent/);
     expect(analyzeSnippetSteps(["ls", "pwd"]).hasVariables).toBe(false);
   });
 });

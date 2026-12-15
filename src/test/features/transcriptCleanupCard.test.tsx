@@ -47,14 +47,14 @@ afterEach(() => {
   mounted = undefined;
 });
 
-const autoCheckbox = () => mounted!.container.querySelector<HTMLInputElement>('input[aria-label="自动清理"]')!;
+const autoCheckbox = () => mounted!.container.querySelector<HTMLInputElement>('input[aria-label="Automatic cleanup"]')!;
 
 describe("TranscriptCleanupCard", () => {
   it("shows usage and saves a changed automatic cleanup setting", async () => {
     mounted = mount(createElement(TranscriptCleanupCard));
     await flushUntil(() => mounted!.container.querySelector('[data-testid="transcript-usage"]') !== null);
-    expect(mounted.container.querySelector('[data-testid="transcript-usage"]')?.textContent).toContain("12 条");
-    expect(mounted.container.querySelector('[data-testid="transcript-usage"]')?.textContent).toContain("3 条星标");
+    expect(mounted.container.querySelector('[data-testid="transcript-usage"]')?.textContent).toContain("12 sessions");
+    expect(mounted.container.querySelector('[data-testid="transcript-usage"]')?.textContent).toContain("3 starred");
 
     chooseSelectOption(mounted.container, "Keep for", "3 months");
     await waitFor(() => expect(mocks.setRetention).toHaveBeenLastCalledWith({ enabled: true, maxAgeMs: 90 * DAY, maxCount: 2000, unlimitedCount: false }));
@@ -78,7 +78,7 @@ describe("TranscriptCleanupCard", () => {
   it("cannot change the server-wide policy on the multi-user server", async () => {
     mocks.retention.mockResolvedValue(retention({ editable: false }));
     mounted = mount(createElement(TranscriptCleanupCard));
-    await flushUntil(() => mounted!.container.textContent?.includes("由服务端统一设置") === true);
+    await flushUntil(() => mounted!.container.textContent?.includes("automatic cleanup is set server-wide") === true);
     expect(autoCheckbox().disabled).toBe(true);
   });
 
@@ -93,10 +93,10 @@ describe("TranscriptCleanupCard", () => {
     chooseSelectOption(mounted.container, "Cleanup range", "All");
     clickButton(mounted.container, "Clean up…");
 
-    await waitFor(() => expect(mocks.ask).toHaveBeenCalledWith(expect.stringContaining("将删除 5 条会话记录"), expect.anything()));
+    await waitFor(() => expect(mocks.ask).toHaveBeenCalledWith(expect.stringContaining("5 session recordings (4.0 KB) will be deleted"), expect.anything()));
     await waitFor(() => expect(mocks.purge).toHaveBeenCalledTimes(1));
     expect(mocks.purge.mock.calls[0]![0]).toBeGreaterThanOrEqual(Date.now() - 1000);
-    await waitFor(() => expect(mocks.toast).toHaveBeenCalledWith("success", "已清理 5 条会话记录"));
+    await waitFor(() => expect(mocks.toast).toHaveBeenCalledWith("success", "Cleaned up 5 session recordings"));
   });
 
   it("does not purge when nothing matches or the confirmation is declined", async () => {

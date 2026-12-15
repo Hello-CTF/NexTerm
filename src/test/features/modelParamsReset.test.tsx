@@ -126,16 +126,16 @@ describe("ModelManager reset parameters to defaults", () => {
     expect(inputFor("Temperature").value).toBe("");
     expect(inputFor("Context window").value).toBe("");
     expect(inputFor("Proxy").value).toBe("");
-    expect(inputFor("回退模型").value).toBe("");
+    expect(inputFor("Fallback model").value).toBe("");
     expect(inputFor("Reasoning effort").value).toBe("");
     expect(inputFor("Max output").value).toBe("");
-    expect(inputFor("请求超时").value).toBe("");
-    expect(inputFor("响应空闲超时").value).toBe("");
-    expect(inputFor("自动暂停阈值").value).toBe("");
-    expect(inputFor("自动暂停时长").value).toBe("");
+    expect(inputFor("Request timeout").value).toBe("");
+    expect(inputFor("Response idle timeout").value).toBe("");
+    expect(inputFor("Auto-pause threshold").value).toBe("");
+    expect(inputFor("Auto-pause duration").value).toBe("");
     expect(inputFor("Reasoning effort").placeholder).toContain("Use the provider default");
-    expect(view!.container.textContent).toContain("请求超时");
-    expect(view!.container.textContent).toContain("响应空闲超时");
+    expect(view!.container.textContent).toContain("Request timeout");
+    expect(view!.container.textContent).toContain("Response idle timeout");
     const stream = view!.container.querySelector('input[type="checkbox"]') as HTMLInputElement;
     expect(stream.checked).toBe(true);
 
@@ -147,7 +147,7 @@ describe("ModelManager reset parameters to defaults", () => {
     expect(mocks.save).not.toHaveBeenCalled();
     expect(mocks.remove).not.toHaveBeenCalled();
     expect(mocks.activate).not.toHaveBeenCalled();
-    expect(view!.container.textContent).toContain("Unsaved changes");
+    expect(view!.container.textContent).toContain("unsaved changes");
   });
 
   it("saves cleared parameters after reset and omits temperature and context window", async () => {
@@ -209,7 +209,7 @@ describe("ModelManager advanced parameters collapsed", () => {
 
     expect(inputFor("Temperature").value).toBe("0.3");
     expect(inputFor("Context window").value).toBe("262144");
-    expect(inputFor("回退模型").value).toBe("");
+    expect(inputFor("Fallback model").value).toBe("");
   });
 
   it("also collapses advanced parameters by default when any value differs from its default and reveals it after manual expansion", async () => {
@@ -225,7 +225,7 @@ describe("ModelManager advanced parameters collapsed", () => {
     await flush();
 
     expect(inputFor("Temperature").value).toBe("1.2");
-    expect(inputFor("回退模型").value).toBe("fb-1");
+    expect(inputFor("Fallback model").value).toBe("fb-1");
   });
 
   it("also collapses advanced parameters by default when max output, timeouts, or circuit breaking is set and reveals them after manual expansion", async () => {

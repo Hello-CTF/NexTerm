@@ -179,7 +179,7 @@ func TestSessionScopeNamesWhatAnApprovalCovers(t *testing.T) {
 	if got := SessionScope(ClassifyCommand(`systemctl restart nginx`, nil)); got != "Service and system settings changes" {
 		t.Fatalf("service scope = %q", got)
 	}
-	if got := SessionScope(ClassifyCommand(`terraform plan`, nil)); got != "terraform 命令" {
+	if got := SessionScope(ClassifyCommand(`terraform plan`, nil)); got != "terraform command" {
 		t.Fatalf("program scope = %q", got)
 	}
 	for _, command := range []string{`kill -9 1`, `echo $(id)`, `ls`} {

@@ -62,7 +62,7 @@ function renderPanels(permState: AiPermissionState, permScope?: Record<string, u
 }
 
 function modeButton(label: string): HTMLButtonElement {
-  const group = document.querySelector('[role="radiogroup"][aria-label="AI 权限模式"]');
+  const group = document.querySelector('[role="radiogroup"][aria-label="AI permission mode"]');
   const button = [...(group?.querySelectorAll<HTMLButtonElement>('[role="radio"]') ?? [])].find((item) => item.textContent === label);
   if (!button) throw new Error(`mode button ${label} not found`);
   return button;
@@ -86,7 +86,7 @@ describe("AI permission panel", () => {
     expect(mocks.ask).toHaveBeenCalledTimes(1);
     const [message, options] = mocks.ask.mock.calls[0] as [string, { title?: string; kind?: string }];
     expect(message).toContain("Full access");
-    expect(message).toContain("高危");
+    expect(message).toContain("high-risk");
     // Without a host override the switch applies to every host, even when the panel is opened on a terminal.
     expect(message).toContain("On every host without its own mode");
     expect(options).toMatchObject({ kind: "warning" });
@@ -105,7 +105,7 @@ describe("AI permission panel", () => {
 
   it("does not ask for the other modes", async () => {
     const { switchMode } = renderPanels(stateOf("full_access"));
-    expect(document.body.textContent).toContain("命中拦截规则、跨主机或多主机的修改仍需确认");
+    expect(document.body.textContent).toContain("block-rule hits and changes across hosts still ask");
     click(modeButton("Auto run"));
     await flushUntil(() => switchMode.mock.calls.length > 0);
     expect(mocks.ask).not.toHaveBeenCalled();
@@ -116,7 +116,7 @@ describe("AI permission panel", () => {
     const { setHostOverride, switchMode } = renderPanels(stateOf("silent"), scope);
     expect(document.body.textContent).toContain("Global mode");
     expect(document.body.textContent).toContain("All hosts");
-    expect([...document.querySelectorAll("button")].some((item) => item.textContent === "设为全局默认")).toBe(false);
+    expect([...document.querySelectorAll("button")].some((item) => item.textContent === "Set as global default")).toBe(false);
     const toggle = hostSwitch();
     expect(toggle?.getAttribute("aria-checked")).toBe("false");
     click(toggle!);
@@ -131,7 +131,7 @@ describe("AI permission panel", () => {
     expect(document.body.textContent).toContain("This host only");
     const toggle = hostSwitch();
     expect(toggle?.getAttribute("aria-checked")).toBe("true");
-    expect(toggle?.textContent).toContain("全局模式为「读写」");
+    expect(toggle?.textContent).toContain("global mode is “Read-write”");
     expect(modeButton("Read-only").getAttribute("aria-checked")).toBe("true");
     click(toggle!);
     await flushUntil(() => setHostOverride.mock.calls.length > 0);
@@ -157,8 +157,8 @@ describe("AI permission panel", () => {
     expect(hostSwitch()).toBeNull();
   });
 
-  it("explains that full access is decided as 自动执行 on a production host", () => {
+  it("explains that full access is decided as Auto run on a production host", () => {
     renderPanels(stateOf("full_access"), scope, true);
-    expect(document.body.textContent).toContain("完全放行在这里按「自动执行」处理");
+    expect(document.body.textContent).toContain("Full access is treated as Auto run here");
   });
 });

@@ -111,7 +111,7 @@ function openImport() {
 describe("SyncBundleCard browser asset bundles", () => {
   it("exports an unencrypted .nxbm container in the browser without showing passphrase inputs", async () => {
     await mountCard();
-    expect(text()).toContain("浏览器只能导出未加密的 .nxbm");
+    expect(text()).toContain("The browser can only export an unencrypted .nxbm");
     expect(mounted!.container.querySelector("#bundle-password")).toBeNull();
 
     const row = [...mounted!.container.querySelectorAll("label")].find((l) => l.textContent?.includes("web-01"))!;
@@ -132,8 +132,8 @@ describe("SyncBundleCard browser asset bundles", () => {
     await mountCard();
     openImport();
     clickButton(mounted!.container, "Choose asset bundle file…");
-    await flushUntil(() => text().includes("该资产包已加密"));
-    expect(text()).toContain("请在桌面版 NexTerm 中导入");
+    await flushUntil(() => text().includes("this asset bundle is encrypted"));
+    expect(text()).toContain("import it in NexTerm desktop");
     expect(mocks.importBundle).not.toHaveBeenCalled();
   });
 
@@ -156,7 +156,7 @@ describe("SyncBundleCard browser asset bundles", () => {
     await mountCard();
     openImport();
     clickButton(mounted!.container, "Choose asset bundle file…");
-    await flushUntil(() => text().includes("确认导入 1 条资产"));
+    await flushUntil(() => text().includes("Confirm import of 1 asset"));
     expect(text()).toContain("old-device");
   });
 

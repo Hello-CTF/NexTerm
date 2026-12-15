@@ -34,7 +34,7 @@ describe("terminal selection references", () => {
     const text = "a".repeat(10) + "b".repeat(SELECTION_REF_RUNES);
     askAiAboutSelection(text, source);
     expect(useUi.getState().aiPendingRefs[0].text).toBe("b".repeat(SELECTION_REF_RUNES));
-    expect(pushToast).toHaveBeenCalledWith("info", `选中内容较长，AI 只会看到最后 ${SELECTION_REF_RUNES} 个字符`);
+    expect(pushToast).toHaveBeenCalledWith("info", `The selection is long; the AI only sees its last ${SELECTION_REF_RUNES} characters`);
   });
 
   it("brings an open source tab to the front", () => {

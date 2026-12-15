@@ -50,7 +50,7 @@ describe("Shared SyncOptInSection toggles", () => {
     await flush();
     expect(mounted!.container.querySelectorAll('input[type="checkbox"]').length).toBe(0);
     expect(dialog()).toBeNull();
-    expect(mounted!.container.textContent).toContain("已开启 1 / 8 项，未开启：AI 模型档案、AI 权限（部分）、外观快捷键、状态规则、AI 技能、AI 记忆、定时任务");
+    expect(mounted!.container.textContent).toContain("1 / 8 on; not enabled: AI model profiles、AI permissions (partial)、Appearance and shortcuts、Status rules、AI skills、AI memory、Scheduled tasks");
   });
 
   it("renders the canonical title and description copy for every toggle, grouped, inside the dialog", async () => {
@@ -66,15 +66,15 @@ describe("Shared SyncOptInSection toggles", () => {
       expect(rendered).toContain(item.label + item.hint);
     }
     // Safety notes must survive the move into the dialog
-    expect(dialog()!.textContent).toContain("含 API 密钥的档案仅在凭据库解锁时同步");
-    expect(dialog()!.textContent).toContain("离开本机前和写入前都会再次脱敏疑似密钥");
+    expect(dialog()!.textContent).toContain("Profiles containing API keys sync only while the credential vault is unlocked");
+    expect(dialog()!.textContent).toContain("suspected keys are masked again before leaving this machine and before being written");
     expect([...dialog()!.querySelectorAll("legend")].map((l) => l.textContent)).toEqual(["Basic", "AI", "Automation"]);
   });
 
   it("builds the summary from the on/off state", () => {
-    expect(syncOptInSummary(ALL_ON)).toBe("已开启 8 / 8 项");
-    expect(syncOptInSummary(ALL_OFF)).toBe("已开启 0 / 8 项，未开启：已知主机、AI 模型档案、AI 权限、外观快捷键、状态规则、AI 技能、AI 记忆、定时任务");
-    expect(syncOptInSummary(MIXED)).toContain("已开启 1 / 8 项");
+    expect(syncOptInSummary(ALL_ON)).toBe("8 / 8 on");
+    expect(syncOptInSummary(ALL_OFF)).toBe("0 / 8 on; not enabled: Known hosts、AI model profiles、AI permissions、Appearance and shortcuts、Status rules、AI skills、AI memory、Scheduled tasks");
+    expect(syncOptInSummary(MIXED)).toContain("1 / 8 on");
   });
 
   it("derives checked state from value and reports the corresponding key patch through onChange", async () => {
@@ -106,7 +106,7 @@ describe("Shared SyncOptInSection toggles", () => {
   it("shows the merged item as partly on when the two stored keys differ, and turns both on from there", async () => {
     const onChange = mountSection({ ...ALL_OFF, aiPermission: true, aiGrant: false });
     await flush();
-    expect(mounted!.container.textContent).toContain("AI 权限（部分）");
+    expect(mounted!.container.textContent).toContain("AI permissions (partial)");
     openDialog();
     await flush();
     const box = boxFor("aiPermission");
@@ -127,7 +127,7 @@ describe("Shared SyncOptInSection toggles", () => {
     click(done);
     await flush();
     expect(dialog()).toBeNull();
-    expect(mounted!.container.textContent).toContain("已开启 2 / 8 项");
+    expect(mounted!.container.textContent).toContain("2 / 8 on");
     openDialog();
     await flush();
     act(() => {

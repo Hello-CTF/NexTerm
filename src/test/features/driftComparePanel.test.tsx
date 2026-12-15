@@ -73,7 +73,7 @@ describe("DriftComparePanel", () => {
   it("executes a read-only file command, groups output and supports a host baseline diff", async () => {
     mounted = mount(createElement(DriftComparePanel, { targets }));
     for (const checkbox of mounted.container.querySelectorAll('input[type="checkbox"]')) click(checkbox);
-    const input = mounted.container.querySelector<HTMLInputElement>('input[aria-label="漂移文件路径"]');
+    const input = mounted.container.querySelector<HTMLInputElement>('input[aria-label="Drift file path"]');
     if (!input) throw new Error("drift path input not found");
     setInputValue(input, "/etc/a file");
     clickButton(mounted.container, "Run comparison");
@@ -87,11 +87,11 @@ describe("DriftComparePanel", () => {
       maxConcurrent: 4,
     });
     expect(mounted.container.querySelectorAll("article")).toHaveLength(2);
-    const diff = () => mounted?.container.querySelector('[aria-label="组间行级差异"]')?.textContent ?? "";
+    const diff = () => mounted?.container.querySelector('[aria-label="Line-level differences between groups"]')?.textContent ?? "";
     expect(diff()).toContain("- same");
     expect(diff()).toContain("+ different");
 
-    const pin = mounted.container.querySelector<HTMLButtonElement>('button[title="将 host-c 固定为 baseline"]');
+    const pin = mounted.container.querySelector<HTMLButtonElement>('button[title="Pin host-c as baseline"]');
     if (!pin) throw new Error("baseline pin not found");
     click(pin);
     expect(mounted.container.textContent).toContain("baseline：host-c");
@@ -124,13 +124,13 @@ describe("DriftComparePanel", () => {
     mounted = mount(createElement(DriftComparePanel, { targets }));
     click(mounted.container.querySelector('input[type="checkbox"]')!);
     clickButton(mounted.container, "Run comparison");
-    await flushUntil(() => document.body.querySelector('[role="dialog"][aria-label="确认生产环境执行"]') !== null);
+    await flushUntil(() => document.body.querySelector('[role="dialog"][aria-label="Confirm production environment Run"]') !== null);
 
-    const dialog = document.body.querySelector<HTMLElement>('[role="dialog"][aria-label="确认生产环境执行"]')!;
-    const environmentInput = dialog.querySelector<HTMLInputElement>('input[aria-label="输入环境名 host-a"]');
+    const dialog = document.body.querySelector<HTMLElement>('[role="dialog"][aria-label="Confirm production environment Run"]')!;
+    const environmentInput = dialog.querySelector<HTMLInputElement>('input[aria-label="Enter the environment name host-a"]');
     if (!environmentInput) throw new Error("typed environment input not found");
     const confirm = [...dialog.querySelectorAll<HTMLButtonElement>("button")].find(
-      (candidate) => candidate.textContent?.trim() === "确认执行（1）",
+      (candidate) => candidate.textContent?.trim() === "Confirm Run (1)",
     );
     if (!confirm) throw new Error("confirm button not found");
     expect(confirm.disabled).toBe(true);

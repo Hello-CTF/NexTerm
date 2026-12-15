@@ -98,7 +98,7 @@ beforeAll(async () => {
         if (reserveQuotaFull) {
           // Mirrors http.Error: a plain-text reason followed by a newline.
           res.writeHead(507, { "content-type": "text/plain; charset=utf-8" });
-          res.end("暂存空间已达上限，请等待已有传输完成或稍后重试\n");
+          res.end("Staging space is full. Wait for current transfers to finish or try again later\n");
           return;
         }
         handled.reserve += 1;

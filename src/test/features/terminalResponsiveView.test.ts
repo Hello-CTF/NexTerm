@@ -384,7 +384,7 @@ describe("XtermView production grid lifecycle", () => {
     await show(props());
 
     expect(harness.attach).toHaveBeenCalledWith("session", 36, 20, expect.anything());
-    expect(useUi.getState().toasts.some((toast) => toast.text.includes("无法读取资产终端模式"))).toBe(true);
+    expect(useUi.getState().toasts.some((toast) => toast.text.includes("Cannot read the asset's terminal mode"))).toBe(true);
   });
 
   it("opens a regular shell when the tab requested one because the durable helper was not ready", async () => {
@@ -664,7 +664,7 @@ describe("XtermView terminal interaction", () => {
     vi.mocked(ask).mockResolvedValue(true);
     firePaste(host, "echo one\necho two");
     await flushWork();
-    expect(vi.mocked(ask).mock.calls[0]?.[0]).toContain("2 行");
+    expect(vi.mocked(ask).mock.calls[0]?.[0]).toContain("About to paste 2 lines");
     expect(writtenText()).toEqual(["echo one\necho two"]);
 
     term.modes.bracketedPasteMode = true;
@@ -698,7 +698,7 @@ describe("XtermView terminal interaction", () => {
     });
     await flushWork();
     const button = container?.querySelector("button");
-    expect(button?.textContent).toContain("回到底部");
+    expect(button?.textContent).toContain("Back to bottom");
     expect(button?.textContent).toContain("30");
 
     await act(async () => {
@@ -838,7 +838,7 @@ describe("XtermView stream anchors", () => {
     });
     expect(writes).toEqual([
       "<11 bytes>",
-      "<51 bytes>",
+      `<${new TextEncoder().encode("\u001b[33m[Output history expired; the screen was refreshed]\u001b[0m\n").length} bytes>`,
       "<1 bytes>",
     ]);
   });

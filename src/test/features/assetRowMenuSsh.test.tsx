@@ -118,7 +118,7 @@ function rowByText(container: HTMLElement, text: string): HTMLElement {
 function openRowMenu(container: HTMLElement, name: string): void {
   click(
     [...container.querySelectorAll("button")].find(
-      (b) => b.getAttribute("aria-label") === `更多操作 ${name}`,
+      (b) => b.getAttribute("aria-label") === `More actions for ${name}`,
     ) ??
       (() => {
         throw new Error(`More button not found: ${name}`);
@@ -187,7 +187,7 @@ describe("copy SSH command", () => {
     await waitFor(() =>
       expect(mocks.writeText).toHaveBeenCalledWith("ssh root@10.0.0.8"),
     );
-    expect(mocks.toast).toHaveBeenCalledWith("success", "已复制 SSH 命令：ssh root@10.0.0.8");
+    expect(mocks.toast).toHaveBeenCalledWith("success", "Copied SSH command: ssh root@10.0.0.8");
   });
 
   it("includes -p for a non-default port", async () => {
@@ -212,7 +212,7 @@ describe("copy SSH command", () => {
     openRowMenu(mounted!.container, "web-1");
     clickMenuItem(mounted!.container, "Copy SSH command");
     await waitFor(() =>
-      expect(mocks.toast).toHaveBeenCalledWith("error", expect.stringContaining("无法复制")),
+      expect(mocks.toast).toHaveBeenCalledWith("error", expect.stringContaining("Cannot copy")),
     );
   });
 });
@@ -235,7 +235,7 @@ describe("connect as another user", () => {
         authKind: "agent",
       }),
     );
-    expect(mocks.promptText).toHaveBeenNthCalledWith(1, "使用其他用户名连接「web-1」", "root");
+    expect(mocks.promptText).toHaveBeenNthCalledWith(1, 'Connect to "web-1" with a different username', "root");
   });
 
   it("uses password authentication when a password is entered", async () => {

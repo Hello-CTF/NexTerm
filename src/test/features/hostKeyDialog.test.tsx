@@ -137,7 +137,7 @@ function dialog(): HTMLElement | null {
 
 function clickWorkspaceNewTerminal(): void {
   const button = document.querySelector<HTMLButtonElement>(
-    'button[aria-label="新建终端标签页"]',
+    'button[aria-label="New terminal tab"]',
   );
   if (!button) throw new Error("Workspace new terminal button not found");
   click(button);
@@ -185,7 +185,7 @@ describe("Host key confirmation when creating a terminal (App openNewTerminal)",
     await waitFor(() => expect(dialog()).not.toBeNull());
 
     const text = dialog()?.textContent ?? "";
-    expect(text).toContain("首次连接 10.0.0.8:22");
+    expect(text).toContain("First connection to 10.0.0.8:22");
     expect(text).toContain("SHA256:newfp");
     expect(mocks.reconnect).not.toHaveBeenCalled();
 
@@ -217,7 +217,7 @@ describe("Host key confirmation when creating a terminal (App openNewTerminal)",
     await waitFor(() => expect(dialog()).not.toBeNull());
 
     const text = dialog()?.textContent ?? "";
-    expect(text).toContain("主机 10.0.0.8:22 的密钥已变更");
+    expect(text).toContain("The key of host 10.0.0.8:22 has changed");
     expect(text).toContain("SHA256:oldfp");
     expect(text).toContain("SHA256:newfp");
 
@@ -304,7 +304,7 @@ describe("Host key confirmation when creating a terminal (App openNewTerminal)",
     await waitFor(() => expect(dialog()).not.toBeNull());
 
     const text = dialog()?.textContent ?? "";
-    expect(text).toContain("首次连接 jump.example:22");
+    expect(text).toContain("First connection to jump.example:22");
     expect(text).toContain("SHA256:jumpfp");
     expect(mocks.reconnect).not.toHaveBeenCalled();
 
@@ -340,7 +340,7 @@ describe("Host key confirmation when creating a terminal (App openNewTerminal)",
     await waitFor(() => expect(dialog()).not.toBeNull());
 
     const text = dialog()?.textContent ?? "";
-    expect(text).toContain("主机 jump.example:22 的密钥已变更");
+    expect(text).toContain("The key of host jump.example:22 has changed");
     expect(text).toContain("SHA256:jumpold");
     expect(text).toContain("SHA256:jumpnew");
 
@@ -437,7 +437,7 @@ describe("Host key confirmation when creating a terminal (App openNewTerminal)",
     clickWorkspaceNewTerminal();
     await flush();
     await waitFor(() => expect(dialog()).not.toBeNull());
-    expect(dialog()?.textContent).toContain("首次连接 10.0.0.8:22");
+    expect(dialog()?.textContent).toContain("First connection to 10.0.0.8:22");
     expect(mocks.connect).toHaveBeenCalledTimes(1);
 
     clickButton(dialog() as HTMLElement, "Cancel");

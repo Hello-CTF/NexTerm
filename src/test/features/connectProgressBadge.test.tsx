@@ -157,7 +157,7 @@ describe("session://connect-progress badge", () => {
       });
     });
     const jumpBadge = badge("Reconnecting");
-    expect(jumpBadge?.textContent).toBe("重新连接中 · 跳板 1/2 · SSH 握手认证");
+    expect(jumpBadge?.textContent).toBe("Reconnecting · Jump host 1/2 · SSH handshake authentication");
     expect(jumpBadge?.title).toBe("10.0.0.8:22");
 
     act(() => {
@@ -170,7 +170,7 @@ describe("session://connect-progress badge", () => {
         port: 2222,
       });
     });
-    expect(badge("Reconnecting")?.textContent).toBe("重新连接中 · 目标主机 · 经跳板打开通道");
+    expect(badge("Reconnecting")?.textContent).toBe("Reconnecting · Target host · Open channel through jump host");
   });
 
   it("shows the target-host stage while connecting", async () => {
@@ -190,7 +190,7 @@ describe("session://connect-progress badge", () => {
         port: 22,
       });
     });
-    expect(badge("Connecting")?.textContent).toBe("连接中 · 目标主机 · TCP 拨号");
+    expect(badge("Connecting")?.textContent).toBe("Connecting · Target host · TCP dial");
   });
 
   it("returns to plain status text after cleanup and shows no leftover progress once connected", async () => {
@@ -207,7 +207,7 @@ describe("session://connect-progress badge", () => {
         port: 22,
       });
     });
-    expect(badge("Reconnecting")?.textContent).toBe("重新连接中 · 跳板 2/2 · SSH 握手认证");
+    expect(badge("Reconnecting")?.textContent).toBe("Reconnecting · Jump host 2/2 · SSH handshake authentication");
 
     act(() => {
       useUi.getState().setConnectProgress("a1", null);

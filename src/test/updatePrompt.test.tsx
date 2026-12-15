@@ -104,7 +104,7 @@ describe("update prompt dialog", () => {
     expect(options.choices[0]?.primary).toBe(true);
     expect(options.choices[0]?.hint).toContain("v0.3.0");
     expect(options.choices[1]?.label).toBe("Skip this version");
-    expect(options.choices[1]?.hint).toContain("不再提醒");
+    expect(options.choices[1]?.hint).toContain("Do not remind me");
     expect(options.choices[2]?.label).toBe("Remind me later");
   });
 
@@ -178,7 +178,7 @@ describe("update prompt dialog", () => {
   });
 
   it("leaves an update the app cannot install, or one already installing or installed, to the banner", async () => {
-    useUpdateStore.setState({ status: makeStatus({ canInstall: false, unavailableReason: "安装目录不可写" }) });
+    useUpdateStore.setState({ status: makeStatus({ canInstall: false, unavailableReason: "The install directory is not writable" }) });
     await promptUpdateIfNeeded();
     useUpdateStore.setState({ status: makeStatus(), readyVersion: "0.3.0" });
     await promptUpdateIfNeeded();

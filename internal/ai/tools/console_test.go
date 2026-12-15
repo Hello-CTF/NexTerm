@@ -407,7 +407,7 @@ func TestConsoleExplicitTargetsAlwaysAsk(t *testing.T) {
 			{"send_keys", `{"keys":"touch x","enter":true,"tab_id":"t/t1/s1"}`},
 		} {
 			output, err := h.execution.initial(context.Background(), p1Call("d", call.name, call.args))
-			if err != nil || output.OK || !strings.Contains(output.Text, "权限策略已拒绝") {
+			if err != nil || output.OK || !strings.Contains(output.Text, "Denied by permission policy") {
 				t.Errorf("%s: %s = %+v err=%v", mode, call.name, output, err)
 			}
 		}
@@ -426,7 +426,7 @@ func TestListAssetsFilters(t *testing.T) {
 		"query host": {`{"query":"10.0.0.2"}`, []string{"db-1"}, []string{"web-1"}},
 		"tags":       {`{"tags":["prod","EU"]}`, []string{"web-1"}, []string{"db-1"}},
 		"kind":       {`{"kind":"local"}`, []string{"laptop"}, []string{"web-1"}},
-		"limit":      {`{"limit":1}`, []string{"web-1", "共 3 个"}, []string{"db-1"}},
+		"limit":      {`{"limit":1}`, []string{"web-1", "3 matching assets in total"}, []string{"db-1"}},
 	}
 	for name, tc := range cases {
 		output := h.run("la", "list_assets", tc.args)
@@ -444,7 +444,7 @@ func TestListAssetsFilters(t *testing.T) {
 			}
 		}
 	}
-	if output := h.run("lb", "list_assets", `{"query":"zzz"}`); !output.OK || !strings.Contains(output.Text, "没有符合条件") {
+	if output := h.run("lb", "list_assets", `{"query":"zzz"}`); !output.OK || !strings.Contains(output.Text, "No matching assets") {
 		t.Fatalf("no match = %+v", output)
 	}
 	if output := h.run("lc", "list_assets", `{"limit":501}`); output.OK {
@@ -552,7 +552,7 @@ func TestAssetWritesAskInEveryInteractiveModeAndDenyOtherwise(t *testing.T) {
 		h := newConsoleHarness(t, mode)
 		for _, call := range calls {
 			output, err := h.execution.initial(context.Background(), p1Call("id-"+call.name, call.name, call.args))
-			if err != nil || output.OK || !strings.Contains(output.Text, "权限策略已拒绝") {
+			if err != nil || output.OK || !strings.Contains(output.Text, "Denied by permission policy") {
 				t.Errorf("%s in %s = %+v err=%v", call.name, mode, output, err)
 			}
 		}
@@ -618,13 +618,13 @@ func TestTerminalCreateDurableModes(t *testing.T) {
 		"ready require": {`{"session_id":"s1","durable":"require"}`, DurableReadiness{State: DurableStateReady}, 0,
 			expectation{ok: true, durable: true, creates: 1, timeoutMS: 15000, timeoutSet: true}},
 		"disabled prefer falls back with reason": {`{"session_id":"s1"}`, DurableReadiness{State: DurableStateDisabled}, 0,
-			expectation{ok: true, fallback: "Temporary terminal", regular: 1, timeoutMS: 15000, timeoutSet: true}},
+			expectation{ok: true, fallback: "uses a temporary terminal", regular: 1, timeoutMS: 15000, timeoutSet: true}},
 		"unavailable prefer keeps the reason": {`{"session_id":"s1"}`, DurableReadiness{State: DurableStateUnavailable, Reason: "This environment has no persistent terminal component"}, 0,
 			expectation{ok: true, fallback: "This environment has no persistent terminal component", regular: 1, timeoutMS: 15000, timeoutSet: true}},
 		"unavailable require fails": {`{"session_id":"s1","durable":"require"}`, DurableReadiness{State: DurableStateUnavailable, Reason: "The session is not connected"}, 0,
 			expectation{ok: false, timeoutMS: 15000, timeoutSet: true}},
 		"timeout prefer falls back": {`{"session_id":"s1"}`, DurableReadiness{State: DurableStatePreparing}, 15 * time.Second,
-			expectation{ok: true, fallback: "超时", regular: 1, timeoutMS: 15000, timeoutSet: true}},
+			expectation{ok: true, fallback: "Timed out", regular: 1, timeoutMS: 15000, timeoutSet: true}},
 		"timeout require fails": {`{"session_id":"s1","durable":"require"}`, DurableReadiness{State: DurableStatePreparing}, 15 * time.Second,
 			expectation{ok: false, timeoutMS: 15000, timeoutSet: true}},
 		"shorter wait honored": {`{"session_id":"s1","durable_wait_ms":5000}`, DurableReadiness{State: DurableStateReady}, 0,
@@ -632,7 +632,7 @@ func TestTerminalCreateDurableModes(t *testing.T) {
 		"wait capped by the setting": {`{"session_id":"s1","durable_wait_ms":600000}`, DurableReadiness{State: DurableStateReady}, 0,
 			expectation{ok: true, durable: true, creates: 1, timeoutMS: 15000, timeoutSet: true}},
 		"zero does not wait": {`{"session_id":"s1","durable_wait_ms":0}`, DurableReadiness{State: DurableStatePreparing}, 0,
-			expectation{ok: true, fallback: "超时", regular: 1, timeoutMS: 0, timeoutSet: true}},
+			expectation{ok: true, fallback: "Timed out", regular: 1, timeoutMS: 0, timeoutSet: true}},
 		"off skips durable": {`{"session_id":"s1","durable":"off"}`, DurableReadiness{State: DurableStateReady}, 0,
 			expectation{ok: true, regular: 1}},
 	}
@@ -663,11 +663,11 @@ func TestTerminalCreateDurableModes(t *testing.T) {
 				return
 			}
 			if tc.want.durable {
-				if !strings.Contains(output.Text, "durable=true（持久终端）") || strings.Contains(output.Text, "fallback_reason") {
+				if !strings.Contains(output.Text, "durable=true (Persistent terminal)") || strings.Contains(output.Text, "fallback_reason") {
 					t.Errorf("durable result text = %q", output.Text)
 				}
 			} else if tc.args != `{"session_id":"s1","durable":"off"}` {
-				if !strings.Contains(output.Text, "durable=false（临时终端）") || !strings.Contains(output.Text, "fallback_reason=") || !strings.Contains(output.Text, tc.want.fallback) {
+				if !strings.Contains(output.Text, "durable=false (Temporary terminal)") || !strings.Contains(output.Text, "fallback_reason=") || !strings.Contains(output.Text, tc.want.fallback) {
 					t.Errorf("fallback result text = %q", output.Text)
 				}
 			}
@@ -780,7 +780,7 @@ func TestAssetUpdateRejectsBuiltinBeforeConfirmation(t *testing.T) {
 	h := newConsoleHarness(t, guard.ReadWrite)
 	h.assets.assets["a1"].detail.Builtin = true
 	output, err := h.execution.initial(context.Background(), p1Call("b", "asset_update", `{"asset_id":"a1","expected_version":7,"name":"x"}`))
-	if err != nil || output.OK || !strings.Contains(output.Text, "内置资产") {
+	if err != nil || output.OK || !strings.Contains(output.Text, "Built-in assets") {
 		t.Fatalf("builtin update = %+v err=%v", output, err)
 	}
 }

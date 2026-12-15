@@ -216,9 +216,9 @@ async function settleAssets(): Promise<void> {
 }
 
 async function fillVariablesAndContinue(value?: string): Promise<void> {
-  await flushUntil(() => document.body.textContent?.includes("填写变量") ?? false);
+  await flushUntil(() => document.body.textContent?.includes("Fill in variables") ?? false);
   const prompt = [...document.body.querySelectorAll<HTMLElement>('[role="dialog"]')].find(
-    (dialog) => dialog.textContent?.includes("填写变量"),
+    (dialog) => dialog.textContent?.includes("Fill in variables"),
   );
   if (!prompt) throw new Error("variable prompt not found");
   if (value !== undefined) setInputValue(prompt.querySelector<HTMLInputElement>("input")!, value);
@@ -296,7 +296,7 @@ describe("MultiHostRunPanel", () => {
     ]));
     await settleAssets();
     startRun();
-    await flushUntil(() => text().includes("请确认下列命令"));
+    await flushUntil(() => text().includes("Confirm the commands below"));
     const request = mocks.start.mock.calls[0][0] as RunbookStartRequest;
     expect(request.snippetId).toBe("deploy");
     expect(request).not.toHaveProperty("steps");
@@ -328,14 +328,14 @@ describe("MultiHostRunPanel", () => {
     const waiting = snippetOf("login", "Login", [{ command: "ssh db" }, { command: "uptime" }]);
     waiting.steps = waiting.steps?.map((step, index) => (index === 1 ? { ...step, waitFor: "$ " } : step));
     openPanel(waiting);
-    expect(panel().container.querySelector('[data-testid="multi-host-wait-ignored"]')?.textContent).toContain("等待输出");
+    expect(panel().container.querySelector('[data-testid="multi-host-wait-ignored"]')?.textContent).toContain("wait for output");
   });
 
   it("treats a single-command snippet as one step", async () => {
     openPanel(trueOnce);
     await settleAssets();
     startRun();
-    await flushUntil(() => text().includes("请确认下列命令"));
+    await flushUntil(() => text().includes("Confirm the commands below"));
     const request = mocks.start.mock.calls[0][0] as RunbookStartRequest;
     expect(request.snippetId).toBe("true-once");
     expect(request).not.toHaveProperty("steps");
@@ -346,7 +346,7 @@ describe("MultiHostRunPanel", () => {
     await settleAssets();
     startRun();
     await fillVariablesAndContinue();
-    await flushUntil(() => text().includes("请确认下列命令"));
+    await flushUntil(() => text().includes("Confirm the commands below"));
     expect(mocks.start).toHaveBeenCalledTimes(1);
 
     expect(mocks.prepare).toHaveBeenCalledWith(expect.objectContaining({
@@ -361,10 +361,10 @@ describe("MultiHostRunPanel", () => {
     expect(text()).not.toContain("{{asset.name}}");
     expect(mocks.advance).not.toHaveBeenCalled();
 
-    clickButton(panel().container, "确认并执行第 1 步");
-    await flushUntil(() => text().includes("确认并执行第 2 步"));
+    clickButton(panel().container, "Confirm and run step 1");
+    await flushUntil(() => text().includes("Confirm and run step 2"));
     // The shared values were asked for once; the second step renders without another form.
-    expect(document.body.textContent).not.toContain("填写变量");
+    expect(document.body.textContent).not.toContain("Fill in variables");
     expect(mocks.advance).toHaveBeenCalledTimes(1);
     expect(panel().container.querySelector('[data-testid="runbook-step-results-1"]')?.textContent).toContain("echo api-a one");
     expect(mocks.prepare).toHaveBeenLastCalledWith(expect.objectContaining({
@@ -375,7 +375,7 @@ describe("MultiHostRunPanel", () => {
       ],
     }));
 
-    clickButton(panel().container, "确认并执行第 2 步");
+    clickButton(panel().container, "Confirm and run step 2");
     await flushUntil(() => text().includes("View history of this run"));
     expect(mocks.advance.mock.calls.map(([input]) => input.stepNumber)).toEqual([1, 2]);
     expect(mocks.start.mock.calls[0][0]).toMatchObject({ confirmationPolicy: "every_step", stopOnFailure: true });
@@ -404,16 +404,16 @@ describe("MultiHostRunPanel", () => {
     click(targetCheckbox("s1"));
     clickButton(panel().container, "Start run");
     await fillVariablesAndContinue();
-    await flushUntil(() => document.body.querySelector('[aria-label="确认生产环境执行"]') !== null);
+    await flushUntil(() => document.body.querySelector('[aria-label="Confirm production environment Run"]') !== null);
 
     expect(mocks.advance).toHaveBeenCalledWith(expect.objectContaining({ stepNumber: 1, confirmed: false }));
-    expect(text()).not.toContain("确认并执行第 1 步");
-    const dialog = document.body.querySelector<HTMLElement>('[aria-label="确认生产环境执行"]')!;
+    expect(text()).not.toContain("Confirm and run step 1");
+    const dialog = document.body.querySelector<HTMLElement>('[aria-label="Confirm production environment Run"]')!;
     expect(dialog.textContent).toContain("echo api-a one");
-    const environmentInput = dialog.querySelector<HTMLInputElement>('input[aria-label="输入环境名 ssh-s1"]');
+    const environmentInput = dialog.querySelector<HTMLInputElement>('input[aria-label="Enter the environment name ssh-s1"]');
     if (!environmentInput) throw new Error("typed environment input not found");
     setInputValue(environmentInput, "production");
-    clickButton(dialog, "确认执行（1）");
+    clickButton(dialog, "Confirm Run (1)");
     await flushUntil(() => text().includes("View history of this run"));
     expect(mocks.advance).toHaveBeenCalledTimes(2);
     expect(mocks.advance.mock.calls[1][0]).toMatchObject({
@@ -446,20 +446,20 @@ describe("MultiHostRunPanel", () => {
     click(targetCheckbox("s1"));
     clickButton(panel().container, "Start run");
     await fillVariablesAndContinue();
-    await flushUntil(() => document.body.querySelector('[aria-label="确认生产环境执行"]') !== null);
+    await flushUntil(() => document.body.querySelector('[aria-label="Confirm production environment Run"]') !== null);
 
-    const dialog = document.body.querySelector<HTMLElement>('[aria-label="确认生产环境执行"]')!;
+    const dialog = document.body.querySelector<HTMLElement>('[aria-label="Confirm production environment Run"]')!;
     expect(dialog.textContent).toContain("echo api-a one");
-    const environmentInput = dialog.querySelector<HTMLInputElement>('input[aria-label="输入环境名 ssh-s1"]');
+    const environmentInput = dialog.querySelector<HTMLInputElement>('input[aria-label="Enter the environment name ssh-s1"]');
     if (!environmentInput) throw new Error("typed environment input not found");
     const confirm = [...dialog.querySelectorAll<HTMLButtonElement>("button")].find(
-      (candidate) => candidate.textContent?.trim() === "确认执行（1）",
+      (candidate) => candidate.textContent?.trim() === "Confirm Run (1)",
     );
     if (!confirm) throw new Error("production confirm button not found");
     expect(confirm.disabled).toBe(true);
     setInputValue(environmentInput, "production");
     expect(confirm.disabled).toBe(false);
-    clickButton(dialog, "确认执行（1）");
+    clickButton(dialog, "Confirm Run (1)");
     await flushUntil(() => text().includes("View history of this run"));
     expect(mocks.advance).toHaveBeenCalledTimes(2);
     expect(mocks.advance.mock.calls[1][0]).toMatchObject({
@@ -473,8 +473,8 @@ describe("MultiHostRunPanel", () => {
     openPanel(snippetOf("fails", "Fails", [{ command: "true" }, { command: "echo second" }]));
     await settleAssets();
     startRun();
-    await flushUntil(() => text().includes("确认并执行第 1 步"));
-    clickButton(panel().container, "确认并执行第 1 步");
+    await flushUntil(() => text().includes("Confirm and run step 1"));
+    clickButton(panel().container, "Confirm and run step 1");
     await flushUntil(() => text().includes("View history of this run"));
 
     expect(mocks.prepare).toHaveBeenCalledTimes(1);
@@ -484,8 +484,8 @@ describe("MultiHostRunPanel", () => {
     clickButton(panel().container, "View history of this run");
     await flushUntil(() => panel().container.querySelector('[data-testid="runbook-history"]') !== null);
     const history = panel().container.querySelector('[data-testid="runbook-history"]')!;
-    expect(history.querySelector('[title^="片段 runbook-history"]')).not.toBeNull();
-    expect(history.textContent).toContain("到第 1 / 2 步");
+    expect(history.querySelector('[title^="Snippet runbook-history"]')).not.toBeNull();
+    expect(history.textContent).toContain("Reached step 1 / 2");
     expect(history.textContent).toContain("ssh-s1");
     expect(history.textContent).toContain("remote_exit");
     expect(mocks.historyGet).toHaveBeenCalledWith(mocks.start.mock.calls[0][0].runId);
@@ -499,8 +499,8 @@ describe("MultiHostRunPanel", () => {
     openPanel(trueOnce);
     await settleAssets();
     startRun();
-    await flushUntil(() => text().includes("确认并执行第 1 步"));
-    clickButton(panel().container, "确认并执行第 1 步");
+    await flushUntil(() => text().includes("Confirm and run step 1"));
+    clickButton(panel().container, "Confirm and run step 1");
     await flushUntil(() => mocks.advance.mock.calls.length === 1);
     clickButton(panel().container, "Cancel run");
     await flushUntil(() => mocks.cancel.mock.calls.length === 1);
@@ -523,7 +523,7 @@ describe("MultiHostRunPanel", () => {
     openPanel(trueOnce);
     await settleAssets();
     startRun();
-    await flushUntil(() => text().includes("确认并执行第 1 步"));
+    await flushUntil(() => text().includes("Confirm and run step 1"));
 
     mounted?.unmount();
     mounted = undefined;
@@ -532,8 +532,8 @@ describe("MultiHostRunPanel", () => {
 
     openPanel(trueOnce);
     expect(panel().container.querySelector('[data-testid="runbook-run-view"]')).not.toBeNull();
-    expect(text()).toContain("确认并执行第 1 步");
-    clickButton(panel().container, "确认并执行第 1 步");
+    expect(text()).toContain("Confirm and run step 1");
+    clickButton(panel().container, "Confirm and run step 1");
     await flushUntil(() => text().includes("View history of this run"));
     expect(mocks.start).toHaveBeenCalledTimes(1);
     expect(mocks.cancel).not.toHaveBeenCalled();
@@ -545,8 +545,8 @@ describe("MultiHostRunPanel", () => {
     openPanel(trueOnce);
     await settleAssets();
     startRun();
-    await flushUntil(() => text().includes("确认并执行第 1 步"));
-    clickButton(panel().container, "确认并执行第 1 步");
+    await flushUntil(() => text().includes("Confirm and run step 1"));
+    clickButton(panel().container, "Confirm and run step 1");
     await flushUntil(() => mocks.advance.mock.calls.length === 1);
 
     mounted?.unmount();
@@ -566,7 +566,7 @@ describe("MultiHostRunPanel", () => {
     openPanel(trueOnce);
     await settleAssets();
     startRun();
-    await flushUntil(() => text().includes("确认并执行第 1 步"));
+    await flushUntil(() => text().includes("Confirm and run step 1"));
     mounted?.unmount();
     mounted = undefined;
 
@@ -596,7 +596,7 @@ describe("MultiHostRunPanel", () => {
       await flushMacrotask();
     });
     expect(text()).toContain("Canceled");
-    expect(text()).not.toContain("确认并执行第 1 步");
+    expect(text()).not.toContain("Confirm and run step 1");
     expect(mocks.advance).not.toHaveBeenCalled();
   });
 
@@ -664,15 +664,15 @@ describe("MultiHostRunPanel", () => {
     openPanel(trueTwice, true);
     await settleAssets();
     startRun();
-    await flushUntil(() => text().includes("确认并执行第 1 步"));
+    await flushUntil(() => text().includes("Confirm and run step 1"));
     const firstConfirm = [...panel().container.querySelectorAll<HTMLButtonElement>("button")].find(
-      (button) => button.textContent?.trim() === "确认并执行第 1 步",
+      (button) => button.textContent?.trim() === "Confirm and run step 1",
     );
     if (!firstConfirm) throw new Error("first step confirmation not found");
     expect(firstConfirm.disabled).toBe(false);
     click(firstConfirm);
 
-    await flushUntil(() => text().includes("确认并执行第 2 步"));
+    await flushUntil(() => text().includes("Confirm and run step 2"));
     const secondConfirm = panel().container.querySelector<HTMLButtonElement>("button.nx-btn-primary");
     if (!secondConfirm) throw new Error("second step confirmation not found");
     expect(secondConfirm.disabled).toBe(false);
@@ -702,10 +702,10 @@ describe("MultiHostRunPanel", () => {
     await settleAssets();
     startRun();
     // Step 1 is not marked, so it advances unconfirmed; step 2 stops for the user.
-    await flushUntil(() => text().includes("确认并执行第 2 步"));
+    await flushUntil(() => text().includes("Confirm and run step 2"));
     expect(mocks.advance.mock.calls.map(([input]) => [input.stepNumber, input.confirmed])).toEqual([[1, false]]);
 
-    clickButton(panel().container, "确认并执行第 2 步");
+    clickButton(panel().container, "Confirm and run step 2");
     await flushUntil(() => text().includes("View history of this run"));
     expect(mocks.advance.mock.calls.map(([input]) => [input.stepNumber, input.confirmed])).toEqual([
       [1, false], [2, true], [3, false],
@@ -716,12 +716,12 @@ describe("MultiHostRunPanel", () => {
     openPanel(oneStepWithVariables);
     await settleAssets();
     startRun();
-    await flushUntil(() => document.body.textContent?.includes("填写变量") ?? false);
+    await flushUntil(() => document.body.textContent?.includes("Fill in variables") ?? false);
     const prompt = [...document.body.querySelectorAll<HTMLElement>('[role="dialog"]')].find(
-      (dialog) => dialog.textContent?.includes("填写变量"),
+      (dialog) => dialog.textContent?.includes("Fill in variables"),
     );
     clickButton(prompt!, "Cancel");
-    await flushUntil(() => text().includes("已取消填写变量"));
+    await flushUntil(() => text().includes("Variable entry canceled"));
     expect(mocks.start).not.toHaveBeenCalled();
   });
 
@@ -729,7 +729,7 @@ describe("MultiHostRunPanel", () => {
     openPanel(snippetOf("conflict", "Conflict", [{ command: "a {{svc=one}}" }, { command: "b {{svc=two}}" }]));
     await settleAssets();
     startRun();
-    await flushUntil(() => text().includes("不一致"));
+    await flushUntil(() => text().includes("are inconsistent"));
     expect(mocks.start).not.toHaveBeenCalled();
   });
 });

@@ -73,7 +73,7 @@ describe("pasteUploadFiles", () => {
     ]);
     const result = pasteUploadFiles(dt);
     expect(result.files.map((f) => f.name)).toEqual(["notes.txt"]);
-    expect(result.skipped).toEqual(["文件夹「src」"]);
+    expect(result.skipped).toEqual(["Folder \"src\""]);
   });
 
   it("prefers files over text when a non-image File is present", () => {

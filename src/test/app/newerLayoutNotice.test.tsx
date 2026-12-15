@@ -30,7 +30,7 @@ describe("newer layout notice", () => {
     view = mount(createElement(AppBanners, { ws: null, onOpenSettings: () => undefined, onPickOtherAsset: () => undefined }));
     act(() => noteNewerLayout(5));
     const alert = view.container.querySelector('[role="alert"]')!;
-    expect(alert.textContent).toContain("格式 v5");
+    expect(alert.textContent).toContain("format v5");
     expect(alert.querySelector("button")).toBeNull();
     act(() => noteNewerLayout(null));
     expect(view.container.querySelector('[role="alert"]')).toBeNull();

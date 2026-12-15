@@ -37,7 +37,7 @@ func TestUnattendedDenyCarriesHonestReason(t *testing.T) {
 	if decision.Action != ActionDeny {
 		t.Fatalf("action = %s; want deny", decision.Action)
 	}
-	if !strings.Contains(decision.Ruling.Reason, "Write or edit files") || !strings.Contains(decision.Reason, "无人值守") {
+	if !strings.Contains(decision.Ruling.Reason, "Write or edit files") || !strings.Contains(decision.Reason, "Unattended execution") {
 		t.Fatalf("deny reason hides its cause: %+v", decision)
 	}
 	forbidden := Decide(Config{Mode: Unattended}, Deny("递归删除关键路径"), nil)

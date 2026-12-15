@@ -38,14 +38,14 @@ describe("tab progress", () => {
     expect(bar()).toBeNull();
     report({ progress: { state: "normal", value: 40 } });
     expect(bar()?.getAttribute("aria-valuenow")).toBe("40");
-    expect(bar()?.getAttribute("aria-label")).toBe("进度 40%");
+    expect(bar()?.getAttribute("aria-label")).toBe("Progress 40%");
     expect(bar()?.getAttribute("data-progress")).toBe("normal");
   });
 
   it("names error and paused states and keeps their value", () => {
     report({ progress: { state: "error", value: 70 } });
     expect(bar()?.getAttribute("data-progress")).toBe("error");
-    expect(bar()?.getAttribute("aria-label")).toBe("进度出错（70%）");
+    expect(bar()?.getAttribute("aria-label")).toBe("Progress error (70%)");
     report({ progress: { state: "paused" } });
     expect(bar()?.getAttribute("aria-label")).toBe("Progress paused");
     expect(bar()?.hasAttribute("aria-valuenow")).toBe(false);

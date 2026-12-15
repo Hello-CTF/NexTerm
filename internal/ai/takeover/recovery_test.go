@@ -142,7 +142,7 @@ func TestWriteDoneSaveFailureLeavesUncertainAttempt(t *testing.T) {
 			results = append(results, event.Text)
 		}
 	}
-	if len(results) != 2 || !strings.Contains(results[0], "记录失败") || !strings.Contains(results[1], "结果未知") {
+	if len(results) != 2 || !strings.Contains(results[0], "recording the result failed") || !strings.Contains(results[1], "result is unknown") {
 		t.Fatalf("results = %q", results)
 	}
 	h.mu.Lock()
@@ -174,7 +174,7 @@ func TestWriteErrorLeavesUncertainAttempt(t *testing.T) {
 			results = append(results, event.Text)
 		}
 	}
-	if len(results) != 2 || !strings.Contains(results[0], "connection reset") || !strings.Contains(results[1], "结果未知") {
+	if len(results) != 2 || !strings.Contains(results[0], "connection reset") || !strings.Contains(results[1], "result is unknown") {
 		t.Fatalf("results = %q", results)
 	}
 	h.mu.Lock()
@@ -477,7 +477,7 @@ func TestPauseEscalationFailsClosed(t *testing.T) {
 			terminal = &events[i]
 		}
 	}
-	if terminal == nil || terminal.Type != "error" || !strings.Contains(terminal.Message, "暂停超时") {
+	if terminal == nil || terminal.Type != "error" || !strings.Contains(terminal.Message, "Pause timed out") {
 		t.Fatalf("escalation terminal = %+v", events)
 	}
 	if _, found, _ := store.Get(context.Background(), recoveryKey(response.JobID)); found {
@@ -549,7 +549,7 @@ func TestPauseWatchdogFailsClosedAndDropsLateSave(t *testing.T) {
 			terminal = &events[i]
 		}
 	}
-	if terminal == nil || terminal.Type != "error" || !strings.Contains(terminal.Message, "暂停超时") {
+	if terminal == nil || terminal.Type != "error" || !strings.Contains(terminal.Message, "Pause timed out") {
 		t.Fatalf("watchdog terminal = %+v", events)
 	}
 	if _, found, _ := store.Get(context.Background(), recoveryKey(response.JobID)); found {
@@ -611,7 +611,7 @@ func TestPauseWatchdogPreemptsLateDefer(t *testing.T) {
 			terminal = &events[i]
 		}
 	}
-	if terminal == nil || terminal.Type != "error" || !strings.Contains(terminal.Message, "暂停超时") {
+	if terminal == nil || terminal.Type != "error" || !strings.Contains(terminal.Message, "Pause timed out") {
 		t.Fatalf("preempt terminal = %+v", events)
 	}
 	if _, found, _ := store.Get(context.Background(), recoveryKey(response.JobID)); found {

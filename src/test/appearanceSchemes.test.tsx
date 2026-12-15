@@ -235,7 +235,7 @@ describe("AppearanceCard schemes and accent", () => {
     });
 
     const status = c.querySelector('[role="status"]');
-    expect(status?.textContent).toContain("已导入 1 个配色");
+    expect(status?.textContent).toContain("Color schemes imported: 1");
     expect(status?.textContent).toContain("broken.conf");
     const [imported] = getAppearancePrefs().terminalCustomSchemes;
     expect(imported).toMatchObject({ name: "Dracula", background: "#282a36" });
@@ -243,14 +243,14 @@ describe("AppearanceCard schemes and accent", () => {
     const importedSwatches = group(c, "Dark terminal scheme").querySelectorAll('button[aria-label="Dracula"]');
     expect([...importedSwatches].some((b) => b.getAttribute("aria-pressed") === "true")).toBe(true);
 
-    const name = c.querySelector('input[aria-label="配色名称"]') as HTMLInputElement;
+    const name = c.querySelector('input[aria-label="Scheme name"]') as HTMLInputElement;
     setInputValue(name, "  My Dracula ");
     act(() => {
       name.dispatchEvent(new FocusEvent("focusout", { bubbles: true }));
     });
     expect(getAppearancePrefs().terminalCustomSchemes[0].name).toBe("My Dracula");
 
-    click(c.querySelector('button[aria-label="删除配色 My Dracula"]') as HTMLButtonElement);
+    click(c.querySelector('button[aria-label="Delete scheme My Dracula"]') as HTMLButtonElement);
     expect(getAppearancePrefs().terminalCustomSchemes).toEqual([]);
     expect(getAppearancePrefs().terminalSchemeDark).toBe("nexterm-dark");
   });

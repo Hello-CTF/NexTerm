@@ -134,7 +134,7 @@ describe("split view terminal identity", () => {
     expect(view!.container.querySelector('[role="separator"]')).toBeNull();
     expect(paneNode(right).className).not.toContain("hidden");
     expect(paneNode("p1").className).toBe("hidden");
-    expect(view!.container.textContent).toContain("窗格 2/2");
+    expect(view!.container.textContent).toContain("Pane 2/2");
 
     act(() => useUi.getState().setActivePane("p1", "ws"));
     render(true);
@@ -215,11 +215,11 @@ describe("split view terminal identity", () => {
     const right = split("right", "p1", "t2");
     render(true);
     await flush();
-    const next = view!.container.querySelector<HTMLButtonElement>(`[data-pane-id="${right}"] button[aria-label="下一个窗格"]`)!;
+    const next = view!.container.querySelector<HTMLButtonElement>(`[data-pane-id="${right}"] button[aria-label="Next pane"]`)!;
     act(() => next.click());
     expect(useUi.getState().workspaces[0].activePaneId).toBe("p1");
     render(true);
-    const previous = view!.container.querySelector<HTMLButtonElement>('[data-pane-id="p1"] button[aria-label="上一个窗格"]')!;
+    const previous = view!.container.querySelector<HTMLButtonElement>('[data-pane-id="p1"] button[aria-label="Previous pane"]')!;
     act(() => previous.click());
     expect(useUi.getState().workspaces[0].activePaneId).toBe(right);
   });
@@ -227,16 +227,16 @@ describe("split view terminal identity", () => {
   it("splits and closes from the pane toolbar", async () => {
     render();
     await flush();
-    const splitRight = view!.container.querySelector<HTMLButtonElement>('[data-pane-id="p1"] button[aria-label="向右分屏"]')!;
+    const splitRight = view!.container.querySelector<HTMLButtonElement>('[data-pane-id="p1"] button[aria-label="Split right"]')!;
     act(() => splitRight.click());
     render();
     const created = useUi.getState().workspaces[0].activePaneId;
     expect(created).not.toBe("p1");
-    const splitDown = view!.container.querySelector<HTMLButtonElement>(`[data-pane-id="${created}"] button[aria-label="向下分屏"]`)!;
+    const splitDown = view!.container.querySelector<HTMLButtonElement>(`[data-pane-id="${created}"] button[aria-label="Split down"]`)!;
     act(() => splitDown.click());
     render();
     expect(useUi.getState().workspaces[0].panes).toHaveLength(3);
-    const close = view!.container.querySelector<HTMLButtonElement>(`[data-pane-id="${created}"] button[aria-label="关闭窗格（保留标签页）"]`)!;
+    const close = view!.container.querySelector<HTMLButtonElement>(`[data-pane-id="${created}"] button[aria-label="Close pane (keep tabs)"]`)!;
     act(() => close.click());
     render();
     await flush();

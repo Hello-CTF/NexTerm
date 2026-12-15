@@ -71,7 +71,7 @@ function textOf(view: MountedView): string {
 
 function stripTabs(view: MountedView): HTMLElement[] {
   return [
-    ...view.container.querySelectorAll<HTMLElement>('[aria-label="对话标签页"] [role="tab"]'),
+    ...view.container.querySelectorAll<HTMLElement>('[aria-label="Conversation tabs"] [role="tab"]'),
   ];
 }
 
@@ -95,7 +95,7 @@ async function send(view: MountedView, text: string) {
   const textarea = view.container.querySelector("textarea");
   if (!textarea) throw new Error("input textarea not found");
   setInputValue(textarea, text);
-  click(view.container.querySelector('button[title="发送（Enter）"]')!);
+  click(view.container.querySelector('button[title="Send (Enter)"]')!);
   await flush();
 }
 
@@ -177,7 +177,7 @@ describe("AiSidebar tab context menu", () => {
 
     expect(mocks.toast).toHaveBeenCalledWith(
       "error",
-      expect.stringContaining("未能重新生成标题"),
+      expect.stringContaining("Failed to regenerate title"),
     );
     expect(useUi.getState().aiBoards[GLOBAL_AI_BOARD_KEY].tabs[0].title).toBe("主机名: 旧主题");
   });
@@ -275,7 +275,7 @@ describe("AiSidebar tab context menu", () => {
     click(menuItem(view!, "Close all tabs to the left"));
     await flushUntil(() => mocks.cancel.mock.calls.length > 0);
     expect(mocks.ask).toHaveBeenCalledWith(
-      expect.stringContaining("将停止本次回答"),
+      expect.stringContaining("Closing the tab will stop this reply"),
       expect.objectContaining({ kind: "warning" }),
     );
     expect(useUi.getState().aiBoards[GLOBAL_AI_BOARD_KEY].tabs).toHaveLength(2);
@@ -326,7 +326,7 @@ describe("AiSidebar tab context menu", () => {
 
     openTabMenu(view!, 2);
     click(menuItem(view!, "Close all tabs to the left"));
-    await flushUntil(() => mocks.toast.mock.calls.some(([, text]) => String(text).includes("未能确认任务已停止")));
+    await flushUntil(() => mocks.toast.mock.calls.some(([, text]) => String(text).includes("Could not confirm that the task has stopped")));
 
     expect(useUi.getState().aiBoards[GLOBAL_AI_BOARD_KEY].tabs).toHaveLength(3);
     expect(mocks.cancel).toHaveBeenCalledTimes(1);

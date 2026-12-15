@@ -193,7 +193,7 @@ describe("downloadToFolder", () => {
     ]);
     const link = taskSummary().find((task) => task.remote === "/r/proj/link");
     expect(link?.status).toBe("skipped");
-    expect(link?.text).toContain("符号链接");
+    expect(link?.text).toContain("Symbolic links are not followed");
   });
 
   it("asks once for the whole batch and overwrites only newer or resized files", async () => {
@@ -206,7 +206,7 @@ describe("downloadToFolder", () => {
     expect(h.downloads).toEqual(["/r/proj/a.txt->/dl/proj/a.txt"]);
     const b = taskSummary().find((task) => task.remote === "/r/proj/sub/b.txt");
     expect(b?.status).toBe("skipped");
-    expect(b?.text).toContain("Up to date");
+    expect(b?.text).toContain("already up to date");
     expect(h.created[0]).toEqual(["/dl/proj/empty"]);
   });
 
@@ -246,7 +246,7 @@ describe("downloadToFolder", () => {
     await downloadToFolder({ sessionId: "s1", entries: [top] });
     await settle();
     expect(h.downloads).toEqual([]);
-    expect(taskSummary()[0].text).toContain("Not a regular file");
+    expect(taskSummary()[0].text).toContain("is not a regular file");
   });
 
   it("leaves everything untouched when the conflict question is dismissed", async () => {
@@ -285,7 +285,7 @@ describe("downloadToFolder", () => {
     expect(h.created.flat()).toEqual([]);
     const a = taskSummary().find((task) => task.remote === "/r/proj/a.txt");
     expect(a?.status).toBe("skipped");
-    expect(a?.text).toContain("不是文件夹");
+    expect(a?.text).toContain("is not a folder");
   });
 
   it("skips remote names that would leave or reshape the local folder", async () => {
@@ -304,7 +304,7 @@ describe("downloadToFolder", () => {
     expect(h.downloads).toEqual(["/r/proj/console.txt->/dl/proj/console.txt"]);
     const skipped = taskSummary().filter((task) => task.status === "skipped");
     expect(skipped).toHaveLength(3);
-    expect(skipped.every((task) => task.text?.includes("保留设备名"))).toBe(true);
+    expect(skipped.every((task) => task.text?.includes("reserved Windows device name"))).toBe(true);
   });
 
   it("keeps device names on non-Windows hosts", async () => {
@@ -329,7 +329,7 @@ describe("downloadToFolder", () => {
     expect(h.created.flat()).toEqual([]);
     const a = taskSummary().find((task) => task.remote === "/r/proj/a.txt");
     expect(a?.status).toBe("skipped");
-    expect(a?.text).toContain("符号链接");
+    expect(a?.text).toContain("is a symbolic link; nothing is written into it");
   });
 
   it("refuses a batch that, with the picked folder, exceeds the backend folder limit", async () => {

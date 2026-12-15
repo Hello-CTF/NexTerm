@@ -60,21 +60,21 @@ afterEach(() => {
 describe("DeviceAlertInbox", () => {
   it("lists unacknowledged events with the device name and keeps muted records collapsed", async () => {
     await open();
-    expect(text()).toContain("web-01 · 磁盘告警");
-    expect(text()).toContain("已离线 10 分钟");
-    expect(text()).toContain("静音期间的离线记录（1）");
-    expect(text()).not.toContain("静音期间离线 20 分钟");
-    click(button("静音期间的离线记录（1）")!);
-    expect(text()).toContain("静音期间离线 20 分钟，已恢复");
+    expect(text()).toContain("web-01 · Disk alert");
+    expect(text()).toContain("Offline for 10 minutes");
+    expect(text()).toContain("Offline records during quiet hours (1)");
+    expect(text()).not.toContain("Offline for 20 minutes during quiet hours");
+    click(button("Offline records during quiet hours (1)")!);
+    expect(text()).toContain("Offline for 20 minutes during quiet hours, recovered");
   });
 
   it("acknowledges one event", async () => {
     await open();
-    click(button("确认 web-01 · 磁盘告警")!);
+    click(button("Acknowledge web-01 · Disk alert")!);
     await flush();
     expect(mocks.ack).toHaveBeenCalledWith(["a"]);
-    expect(text()).not.toContain("web-01 · 磁盘告警");
-    expect(text()).toContain("已离线 10 分钟");
+    expect(text()).not.toContain("web-01 · Disk alert");
+    expect(text()).toContain("Offline for 10 minutes");
   });
 
   it("acknowledges all visible events at once, leaving muted records", async () => {
@@ -83,16 +83,16 @@ describe("DeviceAlertInbox", () => {
     await flush();
     expect(mocks.ack).toHaveBeenCalledWith(["a", "b"]);
     expect(text()).not.toContain("Acknowledge all");
-    expect(text()).toContain("静音期间的离线记录（1）");
+    expect(text()).toContain("Offline records during quiet hours (1)");
   });
 
   it("acknowledges a muted record once expanded", async () => {
     await open();
-    click(button("静音期间的离线记录（1）")!);
+    click(button("Offline records during quiet hours (1)")!);
     click(view!.container.querySelector<HTMLElement>('[data-testid="device-alert-muted-list"] button')!);
     await flush();
     expect(mocks.ack).toHaveBeenCalledWith(["m"]);
-    expect(text()).not.toContain("静音期间的离线记录");
+    expect(text()).not.toContain("Offline records during quiet hours");
   });
 
   it("renders nothing without events", async () => {
@@ -106,19 +106,19 @@ describe("DeviceAlertInbox", () => {
     expect(text()).toContain("You can turn off the rule in the device details, or turn off system notifications in notification settings");
     click(button("Got it")!);
     await flush();
-    expect(text()).not.toContain("可在设备详情关闭规则");
+    expect(text()).not.toContain("You can turn off the rule in the device details");
     view!.unmount();
     view = undefined;
     await open();
-    expect(text()).not.toContain("可在设备详情关闭规则");
+    expect(text()).not.toContain("You can turn off the rule in the device details");
   });
 
   it("does not show the hint again after it was displayed once and the panel closed", async () => {
     await open();
-    expect(text()).toContain("可在设备详情关闭规则");
+    expect(text()).toContain("You can turn off the rule in the device details");
     view!.unmount();
     view = undefined;
     await open();
-    expect(text()).not.toContain("可在设备详情关闭规则");
+    expect(text()).not.toContain("You can turn off the rule in the device details");
   });
 });

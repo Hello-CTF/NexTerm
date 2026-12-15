@@ -18,7 +18,7 @@ func TestUnbracketedPasteNewlineCannotSubmitWithoutEnter(t *testing.T) {
 
 	result := registry.Execute(context.Background(), "job", scope,
 		p1Call("k", "send_keys", `{"keys":"echo one\necho two","paste":true}`), nil)
-	if result.OK || !strings.Contains(result.Text, "bracketed-paste") {
+	if result.OK || !strings.Contains(result.Text, "Bracketed paste") {
 		t.Fatalf("unbracketed newline paste = %+v", result)
 	}
 	for _, write := range terminal.writes {
@@ -31,7 +31,7 @@ func TestUnbracketedPasteNewlineCannotSubmitWithoutEnter(t *testing.T) {
 	// submit before the intended final Enter.
 	result = registry.Execute(context.Background(), "job", scope,
 		p1Call("k2", "send_keys", `{"keys":"echo one\necho two","paste":true,"enter":true}`), nil)
-	if result.OK || !strings.Contains(result.Text, "bracketed-paste") {
+	if result.OK || !strings.Contains(result.Text, "Bracketed paste") {
 		t.Fatalf("unbracketed newline paste with enter = %+v", result)
 	}
 }

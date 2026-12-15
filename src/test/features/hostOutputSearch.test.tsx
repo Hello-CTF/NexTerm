@@ -1,5 +1,5 @@
 /** @vitest-environment jsdom */
-// Host detail "搜索输出" tab: searches recorded terminal output of one host and jumps into the history panel.
+// Host detail "Search output" tab: searches recorded terminal output of one host and jumps into the history panel.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, createElement } from "react";
 import {
@@ -121,7 +121,7 @@ function tab(name: string): HTMLElement {
 }
 
 function searchInput(): HTMLInputElement {
-  return view().querySelector<HTMLInputElement>('input[aria-label="搜索终端输出"]')!;
+  return view().querySelector<HTMLInputElement>('input[aria-label="Search terminal output"]')!;
 }
 
 async function openSearchTab(): Promise<void> {
@@ -207,13 +207,13 @@ describe("host output search tab", () => {
     const groups = view().querySelectorAll('[data-testid="output-search-session"]');
     expect(groups).toHaveLength(2);
     expect(groups[0].textContent).toContain("Ended");
-    expect(groups[0].textContent).toContain("2 条匹配");
-    expect(groups[0].textContent).toContain("仅显示前 50 条");
+    expect(groups[0].textContent).toContain("2 matches");
+    expect(groups[0].textContent).toContain("Showing only the first 50");
     expect(groups[0].textContent).toContain("error: disk full");
     expect(groups[0].textContent).not.toContain("\u001b");
     expect(groups[1].textContent).toContain("In progress");
-    expect(groups[1].textContent).not.toContain("仅显示前 50 条");
-    expect(view().textContent).not.toContain("结果已截断");
+    expect(groups[1].textContent).not.toContain("Showing only the first 50");
+    expect(view().textContent).not.toContain("Results were truncated");
   });
 
   it("warns prominently when the scan was truncated", async () => {
@@ -221,9 +221,9 @@ describe("host output search tab", () => {
     await openSearchTab();
     await submit("error");
     const warning = view().querySelector('[data-testid="output-search-truncated"]');
-    expect(warning?.textContent).toContain("已扫描 20 个会话");
+    expect(warning?.textContent).toContain("Scanned 20 sessions");
     expect(warning?.textContent).toContain("64");
-    expect(warning?.textContent).toContain("结果已截断，请缩小时间范围");
+    expect(warning?.textContent).toContain("Results were truncated; narrow the time range");
   });
 
   it("says how many sessions were skipped as unreadable", async () => {
@@ -231,7 +231,7 @@ describe("host output search tab", () => {
     await openSearchTab();
     await submit("error");
     const notice = view().querySelector('[data-testid="output-search-unreadable"]');
-    expect(notice?.textContent).toContain("有 2 个会话的记录无法读取");
+    expect(notice?.textContent).toContain("Skipped 2 sessions whose recordings cannot be read");
     expect(view().querySelectorAll('[data-testid="output-search-session"]').length).toBeGreaterThan(0);
   });
 
@@ -274,7 +274,7 @@ describe("host output search tab", () => {
 
   it("states that records are stored in plain text and opens the host history", async () => {
     await openSearchTab();
-    expect(view().textContent).toContain("终端记录以明文保存在数据库中");
+    expect(view().textContent).toContain("Terminal records are stored in plaintext in the database");
     const button = [...view().querySelectorAll("button")].find((item) => item.textContent === "Open terminal history")!;
     click(button);
     const tabs = useUi.getState().workspaces.flatMap((w) => w.panes.flatMap((p) => p.tabs));

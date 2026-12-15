@@ -51,7 +51,7 @@ func TestApplyAssetObjectInterleavingConflict(t *testing.T) {
 		CreatedAt: 1, UpdatedAt: stored.UpdatedAt + 1000,
 	})}
 	entry := mustApplyObjects(t, instance, object).Objects[0]
-	if entry.Result != ApplyResultSkipped || !strings.Contains(entry.Warning, "在本机已被更新") {
+	if entry.Result != ApplyResultSkipped || !strings.Contains(entry.Warning, "was updated on this device and was not overwritten") {
 		t.Fatalf("interleaved apply = %+v, want skipped with conflict warning", entry)
 	}
 	after, err := instance.db.AssetGet(ctx, assetID)
@@ -177,7 +177,7 @@ func TestImportBundleKeepsBoundCredentialAgainstTombstone(t *testing.T) {
 	}
 	warned := false
 	for _, warning := range report.Warnings {
-		if strings.Contains(warning, "仍被本次导入的资产引用") {
+		if strings.Contains(warning, "is still referenced by an asset in this import; its deletion marker was ignored") {
 			warned = true
 			break
 		}

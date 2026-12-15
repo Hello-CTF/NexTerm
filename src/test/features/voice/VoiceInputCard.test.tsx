@@ -92,7 +92,7 @@ describe("voice input settings card", () => {
     expect(select("Recognition language").value).toBe("zh");
     expect(input("API Key")?.value).toBe(VOICE_MASKED_KEY);
     expect(mounted!.container.textContent).toContain("dashscope.aliyuncs.com");
-    expect(mounted!.container.textContent).toContain("不会保存到磁盘或日志");
+    expect(mounted!.container.textContent).toContain("It is not saved to disk or logs.");
     // Only DashScope profiles can lend their key to DashScope.
     expect([...select("Key source").options].map((o) => o.value)).toEqual(["", "p-qwen"]);
     expect(saveButton().disabled).toBe(true);
@@ -146,7 +146,7 @@ describe("voice input settings card", () => {
     choose("Recognition service", "openai");
     setInputValue(input("Transcription model")!, "whisper-1");
     choose("Recognition service", "deepgram");
-    expect(mounted!.container.querySelector('select[aria-label="密钥来源"]')).toBeNull();
+    expect(mounted!.container.querySelector('select[aria-label="Key source"]')).toBeNull();
     expect(input("Recognition model")?.value).toBe("");
     expect(input("Sentence pause (ms)")?.value).toBe("800");
     setInputValue(input("API Key")!, "dg-key");
@@ -159,7 +159,7 @@ describe("voice input settings card", () => {
   it("sets up AssemblyAI with its own key and an optional model", async () => {
     await open();
     choose("Recognition service", "assemblyai");
-    expect(mounted!.container.querySelector('select[aria-label="密钥来源"]')).toBeNull();
+    expect(mounted!.container.querySelector('select[aria-label="Key source"]')).toBeNull();
     expect(input("Recognition model")?.placeholder).toBe("universal-3-6-pro");
     expect(input("Sentence pause (ms)")?.value).toBe("800");
     setInputValue(input("API Key")!, "aai-key");
@@ -202,7 +202,7 @@ describe("voice input settings card", () => {
     expect(input("Sentence pause (ms)")?.value).toBe("300");
     setInputValue(input("Sentence pause (ms)")!, "1500");
     act(() => input("Cue sounds")!.click());
-    expect(mounted!.container.textContent).toContain("仅火山引擎使用");
+    expect(mounted!.container.textContent).toContain("currently used only by Volcengine");
     act(() => input("Use context")!.click());
     await act(async () => saveButton().click());
     await flush();
@@ -239,17 +239,17 @@ describe("voice input settings card", () => {
 
   it("edits hotwords one per line and the correction table", async () => {
     await open();
-    const area = mounted!.container.querySelector<HTMLTextAreaElement>('textarea[aria-label="热词"]')!;
+    const area = mounted!.container.querySelector<HTMLTextAreaElement>('textarea[aria-label="Hotwords"]')!;
     setInputValue(area, "NexTerm\nkubectl\n");
     expect(area.value).toBe("NexTerm\nkubectl\n");
     const add = () => [...mounted!.container.querySelectorAll("button")].find((b) => b.textContent === "Add correction")!;
     act(() => add().click());
     act(() => add().click());
-    setInputValue(input("纠错 1：识别为")!, "cube cuttle");
-    setInputValue(input("纠错 1：改为")!, "kubectl");
-    setInputValue(input("纠错 2：识别为")!, "drop me");
-    act(() => (mounted!.container.querySelector('button[aria-label="删除纠错 2"]') as HTMLButtonElement).click());
-    expect(input("纠错 2：识别为")).toBeNull();
+    setInputValue(input("Correction 1: recognized as")!, "cube cuttle");
+    setInputValue(input("Correction 1: change to")!, "kubectl");
+    setInputValue(input("Correction 2: recognized as")!, "drop me");
+    act(() => (mounted!.container.querySelector('button[aria-label="Delete correction 2"]') as HTMLButtonElement).click());
+    expect(input("Correction 2: recognized as")).toBeNull();
     await act(async () => saveButton().click());
     await flush();
     expect(mocks.save).toHaveBeenCalledWith(
@@ -276,8 +276,8 @@ describe("voice input settings card", () => {
     mocks.settings.mockResolvedValue({ ...STORED, provider: "browser", apiKey: "", cleanup: "off" });
     await open();
     expect(input("API Key")).toBeNull();
-    expect(mounted!.container.textContent).toContain("Chrome 会发送到 Google");
-    expect(mounted!.container.textContent).not.toContain("AI 整理会把识别出的文字");
+    expect(mounted!.container.textContent).toContain("Chrome sends it to Google");
+    expect(mounted!.container.textContent).not.toContain("AI cleanup sends the recognized text");
     expect(select("Model used for cleanup").disabled).toBe(true);
   });
 

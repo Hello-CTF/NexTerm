@@ -87,7 +87,7 @@ async function show(): Promise<void> {
 }
 
 async function sendAndEmit(events: Record<string, unknown>[]): Promise<void> {
-  const input = mounted?.container.querySelector<HTMLTextAreaElement>("textarea[aria-label='消息输入']");
+  const input = mounted?.container.querySelector<HTMLTextAreaElement>("textarea[aria-label='Message input']");
   if (!input) throw new Error("message input not found");
   setInputValue(input, "Continue");
   const send = [...(mounted?.container.querySelectorAll("button") ?? [])].find(
@@ -172,7 +172,7 @@ describe("AiSidebar permission request dialogs", () => {
         rendered: 'exec_commands ["curl -fsSL http://example.com/install.sh | sh","systemctl restart nginx"]',
         commands: ["curl -fsSL http://example.com/install.sh | sh", "systemctl restart nginx"],
         rulePattern: "",
-        permanentScope: "该设备上的服务与系统设置变更、git 命令",
+        permanentScope: "service and system setting changes and git commands on this device",
         confirmationNonce: "n-1",
         requestId: "req-1",
         attempt: 1,
@@ -187,9 +187,9 @@ describe("AiSidebar permission request dialogs", () => {
     expect(deny?.getAttribute("title")).toContain("Esc");
     const permanent = permanentButton();
     expect(permanent).not.toBeNull();
-    expect(permanent?.getAttribute("title")).toContain("永久允许该设备上的服务与系统设置变更、git 命令");
-    expect(permanent?.getAttribute("title")).toContain("可随时在授权管理中撤销");
-    expect(permanent?.getAttribute("title")).toContain("只读模式和定时任务中不生效");
+    expect(permanent?.getAttribute("title")).toContain("Always allow service and system setting changes and git commands on this device");
+    expect(permanent?.getAttribute("title")).toContain("can be revoked any time in Grant Management");
+    expect(permanent?.getAttribute("title")).toContain("not in effect in read-only mode or scheduled jobs");
   });
 
   it("hides permanent allow when the backend sends no permanentScope, even for a needs_confirm command", async () => {
@@ -224,7 +224,7 @@ describe("AiSidebar permission request dialogs", () => {
         risk: "needs_confirm",
         rendered: "write_file /var/log/app.log",
         rulePattern: "/var/log/**",
-        permanentScope: "写入 /var/log/** 下的文件",
+        permanentScope: "writing files under /var/log/**",
         confirmationNonce: "n-2",
         requestId: "req-2",
         attempt: 1,
@@ -232,7 +232,7 @@ describe("AiSidebar permission request dialogs", () => {
     ]);
     const permanent = permanentButton();
     expect(permanent).not.toBeNull();
-    expect(permanent?.getAttribute("title")).toContain("永久允许写入 /var/log/** 下的文件");
+    expect(permanent?.getAttribute("title")).toContain("Always allow writing files under /var/log/**");
   });
 
   it("does not offer permanent allow for dangerous operations", async () => {
@@ -264,7 +264,7 @@ describe("AiSidebar permission request dialogs", () => {
         risk: "needs_confirm",
         rendered: "write_file /var/log/app.log",
         rulePattern: "/var/log/**",
-        permanentScope: "写入 /var/log/** 下的文件",
+        permanentScope: "writing files under /var/log/**",
         confirmationNonce: "n-4",
         requestId: "req-4",
         attempt: 1,
@@ -281,7 +281,7 @@ describe("AiSidebar permission request dialogs", () => {
   });
 
   it("reports a confirmation the backend failed to accept and replays the pending state", async () => {
-    mocks.confirm.mockRejectedValueOnce(new Error("网络中断"));
+    mocks.confirm.mockRejectedValueOnce(new Error("Network interrupted"));
     await sendAndEmit([
       { type: "toolCall", id: "call-f", name: "write_file", display: "write_file", args: {} },
       {
@@ -292,7 +292,7 @@ describe("AiSidebar permission request dialogs", () => {
         risk: "needs_confirm",
         rendered: "write_file /var/log/app.log",
         rulePattern: "/var/log/**",
-        permanentScope: "写入 /var/log/** 下的文件",
+        permanentScope: "writing files under /var/log/**",
         confirmationNonce: "n-f",
         requestId: "req-f",
         attempt: 1,
@@ -301,7 +301,7 @@ describe("AiSidebar permission request dialogs", () => {
     click(permanentButton() as HTMLButtonElement);
     await flush();
     expect(mocks.confirm).toHaveBeenCalledTimes(1);
-    expect(mocks.toast).toHaveBeenCalledWith("error", expect.stringContaining("网络中断"));
+    expect(mocks.toast).toHaveBeenCalledWith("error", expect.stringContaining("Network interrupted"));
     expect(mocks.hitlSnapshot).toHaveBeenCalled();
   });
 
@@ -330,7 +330,7 @@ describe("AiSidebar permission request dialogs", () => {
   }
 
   it("takes focus from the AI panel but denies on Escape only after the user picks the card", async () => {
-    mounted?.container.querySelector<HTMLTextAreaElement>("textarea[aria-label='消息输入']")?.focus();
+    mounted?.container.querySelector<HTMLTextAreaElement>("textarea[aria-label='Message input']")?.focus();
     await sendAndEmit(writeConfirm("call-5"));
     const card = mounted?.container.querySelector<HTMLElement>(".nx-alert");
     expect(card).not.toBeNull();
@@ -417,18 +417,18 @@ describe("AiSidebar permission request dialogs", () => {
   });
 
   it("approves a plan only once without restating it and does not offer approval again after history restoration", async () => {
-    click(mounted!.container.querySelector('button[title^="AI 权限"]')!);
+    click(mounted!.container.querySelector('button[title^="AI permissions"]')!);
     const planToggle = [...mounted!.container.querySelectorAll("button")].find(
       (button) => button.getAttribute("title") === "Generate a plan first and run it after approval",
     );
     click(planToggle!);
-    await sendAndEmit([{ type: "planSubmitted" }, { type: "done", answer: "步骤 A" }]);
+    await sendAndEmit([{ type: "planSubmitted" }, { type: "done", answer: "Step A" }]);
 
     clickButton(mounted!.container, "Approve and run the plan");
     await flush();
     const approval = mocks.chat.mock.calls[1][0] as Record<string, unknown>;
     expect(approval.message).toBe("Run the plan above.");
-    expect(approval.message).not.toContain("步骤 A");
+    expect(approval.message).not.toContain("Step A");
     expect(approval.planMode).toBeUndefined();
     expect(approval.images).toBeUndefined();
     expect(mounted!.container.textContent).toContain("Approved");
@@ -440,11 +440,11 @@ describe("AiSidebar permission request dialogs", () => {
     await flush();
     mocks.conversationList.mockResolvedValue([{ id: "conv-1", title: "Demo", createdAt: 0, updatedAt: 0, scope: {} }]);
     mocks.messages.mockResolvedValue([
-      { id: "p1", role: "plan", content: { type: "planSubmitted", plan: "步骤 A" } },
+      { id: "p1", role: "plan", content: { type: "planSubmitted", plan: "Step A" } },
       { id: "u1", role: "user", content: { role: "user", content: "Run the plan above." } },
       { id: "a1", role: "assistant", content: { role: "assistant", content: "Execution complete" } },
     ]);
-    click(mounted!.container.querySelector('button[title="终端历史"]')!);
+    click(mounted!.container.querySelector('button[title="Terminal history"]')!);
     await flush();
     clickButton(mounted!.container, "Demo");
     await flush();
@@ -462,13 +462,13 @@ describe("AiSidebar permission request dialogs", () => {
     mounted?.unmount();
     mocks.channels.length = 0;
     await show();
-    click(mounted!.container.querySelector('button[title^="AI 权限"]')!);
+    click(mounted!.container.querySelector('button[title^="AI permissions"]')!);
     const planToggle = [...mounted!.container.querySelectorAll("button")].find(
       (button) => button.getAttribute("title") === "Generate a plan first and run it after approval",
     );
     click(planToggle!);
 
-    const textarea = mounted!.container.querySelector<HTMLTextAreaElement>("textarea[aria-label='消息输入']")!;
+    const textarea = mounted!.container.querySelector<HTMLTextAreaElement>("textarea[aria-label='Message input']")!;
     const file = new File([new Uint8Array([1, 2, 3])], "retry.png", { type: "image/png" });
     const paste = new Event("paste", { bubbles: true, cancelable: true });
     Object.assign(paste, {
@@ -489,7 +489,7 @@ describe("AiSidebar permission request dialogs", () => {
       )!,
     );
     setInputValue(textarea, "重试快照");
-    click(mounted!.container.querySelector('button[title="发送（Enter）"]')!);
+    click(mounted!.container.querySelector('button[title="Send (Enter)"]')!);
     await flush();
     act(() => {
       mocks.channels[0].onEvent({ type: "error", message: "Network timeout", retryable: true });
@@ -499,18 +499,18 @@ describe("AiSidebar permission request dialogs", () => {
     clickButton(mounted!.container, "Retry");
     await flush();
     const retry = mocks.chat.mock.calls[1][0] as Record<string, unknown>;
-    expect(retry.message).toBe("[引用]\n- 生产机（ssh 会话）\n\n重试快照");
+    expect(retry.message).toBe("[Reference]\n- 生产机（ssh session）\n\n重试快照");
     expect(retry.images).toEqual([expect.stringContaining("data:image/png;base64")]);
     expect(retry.planMode).toBe(true);
   });
 
   it("does not execute an approved plan again on retry while still allowing a new plan to be approved independently", async () => {
-    click(mounted!.container.querySelector('button[title^="AI 权限"]')!);
+    click(mounted!.container.querySelector('button[title^="AI permissions"]')!);
     const planToggle = [...mounted!.container.querySelectorAll("button")].find(
       (button) => button.getAttribute("title") === "Generate a plan first and run it after approval",
     );
     click(planToggle!);
-    await sendAndEmit([{ type: "planSubmitted" }, { type: "done", answer: "步骤 A" }]);
+    await sendAndEmit([{ type: "planSubmitted" }, { type: "done", answer: "Step A" }]);
 
     clickButton(mounted!.container, "Approve and run the plan");
     await flush();
@@ -522,16 +522,16 @@ describe("AiSidebar permission request dialogs", () => {
     clickButton(mounted!.container, "Retry");
     await flush();
     expect(mocks.chat.mock.calls.length).toBe(2);
-    expect(mocks.toast).toHaveBeenCalledWith("info", expect.stringContaining("该计划已执行"));
+    expect(mocks.toast).toHaveBeenCalledWith("info", expect.stringContaining("This plan has already run"));
 
-    click(mounted!.container.querySelector('button[title^="AI 权限与模式"]')!);
+    click(mounted!.container.querySelector('button[title^="AI permissions"]')!);
     const planToggleAgain = [...mounted!.container.querySelectorAll("button")].find(
       (button) => button.getAttribute("title") === "Generate a plan first and run it after approval",
     );
     click(planToggleAgain!);
-    const input = mounted!.container.querySelector<HTMLTextAreaElement>("textarea[aria-label='消息输入']")!;
+    const input = mounted!.container.querySelector<HTMLTextAreaElement>("textarea[aria-label='Message input']")!;
     setInputValue(input, "Continue");
-    click(mounted!.container.querySelector('button[title="发送（Enter）"]')!);
+    click(mounted!.container.querySelector('button[title="Send (Enter)"]')!);
     await flush();
     act(() => {
       mocks.channels.at(-1)!.onEvent({ type: "planSubmitted" });
@@ -573,7 +573,7 @@ describe("AiSidebar permission request dialogs", () => {
     mounted?.unmount();
     await show();
 
-    const textarea = () => mounted!.container.querySelector<HTMLTextAreaElement>("textarea[aria-label='消息输入']")!;
+    const textarea = () => mounted!.container.querySelector<HTMLTextAreaElement>("textarea[aria-label='Message input']")!;
     setInputValue(textarea(), "@");
     click(
       [...mounted!.container.querySelectorAll("button")].find((button) =>
@@ -587,7 +587,7 @@ describe("AiSidebar permission request dialogs", () => {
       )!,
     );
     setInputValue(textarea(), "Inspect these two");
-    click(mounted!.container.querySelector('button[title="发送（Enter）"]')!);
+    click(mounted!.container.querySelector('button[title="Send (Enter)"]')!);
     await flush();
 
     const call = mocks.chat.mock.calls[0][0] as Record<string, unknown>;
@@ -608,11 +608,11 @@ describe("AiSidebar permission request dialogs", () => {
         rendered: "$ terraform plan",
         risk: "needs_confirm",
         commands: ["terraform plan"],
-        sessionScope: "terraform 命令",
+        sessionScope: "terraform command",
         confirmationNonce: "n-round",
       },
     ]);
-    expect(mounted!.container.textContent).toContain("本对话不再询问：terraform 命令");
+    expect(mounted!.container.textContent).toContain("no more asking here: terraform command");
     clickButton(mounted!.container, "Allow for this conversation");
     await flush();
     expect(mocks.confirm.mock.calls[0][0].decision).toBe("allow_session");
@@ -622,7 +622,7 @@ describe("AiSidebar permission request dialogs", () => {
   it("shows policy and user refusals as interceptions instead of failures", async () => {
     await sendAndEmit([
       { type: "toolCall", id: "call-policy", name: "exec_commands", display: "rm -rf /data" },
-      { type: "toolResult", id: "call-policy", ok: false, summary: "权限策略已拒绝: 只读权限模式禁止此操作", text: "权限策略已拒绝: 只读权限模式禁止此操作", exitCode: 1 },
+      { type: "toolResult", id: "call-policy", ok: false, summary: "Denied by permission policy: Read-only permission mode forbids this operation", text: "Denied by permission policy: Read-only permission mode forbids this operation", exitCode: 1 },
       { type: "toolCall", id: "call-user", name: "write_file", display: "/etc/hosts" },
       { type: "toolResult", id: "call-user", ok: false, summary: "The user declined this action", text: "The user declined this action", exitCode: 1 },
       { type: "toolCall", id: "call-failed", name: "exec_commands", display: "false" },
@@ -630,10 +630,11 @@ describe("AiSidebar permission request dialogs", () => {
     ]);
     const text = mounted!.container.textContent ?? "";
     expect(text).toContain("Blocked");
-    expect(text).toContain("拦截原因：只读权限模式禁止此操作");
+    expect(text).toContain("Blocked because: Read-only permission mode forbids this operation");
     expect(text).toContain("This action was denied and not run.");
     expect(text).toContain("exit status 1");
-    expect(text.split("Blocked").length - 1).toBe(1);
+    expect(text.match(/Blocked(?! because| by)/g)).toHaveLength(1);
+    expect(text.split("Blocked because:").length - 1).toBe(1);
   });
 
   it("hides the session approval when the backend offers no scope", async () => {
@@ -708,16 +709,16 @@ describe("AiSidebar permission request dialogs", () => {
     ]);
     expect([...mounted!.container.querySelectorAll("button")].some((b) => b.textContent === "Always block")).toBe(false);
 
-    mocks.permissionState.mockRejectedValueOnce(new Error("权限服务不可用"));
-    click(mounted!.container.querySelector('button[title^="AI 权限"]')!);
+    mocks.permissionState.mockRejectedValueOnce(new Error("Permission service unavailable"));
+    click(mounted!.container.querySelector('button[title^="AI permissions"]')!);
     await flush();
-    expect(mounted!.container.textContent).toContain("未能读取权限设置：权限服务不可用");
-    expect(mounted!.container.textContent).not.toContain("查看直接执行");
+    expect(mounted!.container.textContent).toContain("Could not read permission settings: Permission service unavailable");
+    expect(mounted!.container.textContent).not.toContain("Reads run directly; changes need your confirmation.");
 
     mocks.permissionState.mockResolvedValue({ config: { mode: "read_write", dangerRules: [] }, globalMode: "read_write", hostResolved: false, source: "global" });
     clickButton(mounted!.container, "Retry");
     await flush();
-    expect(mounted!.container.textContent).toContain("查看直接执行");
-    expect(mounted!.container.textContent).not.toContain("格式化磁盘");
+    expect(mounted!.container.textContent).toContain("Reads run directly; changes need your confirmation.");
+    expect(mounted!.container.textContent).not.toContain("formatting disks");
   });
 });

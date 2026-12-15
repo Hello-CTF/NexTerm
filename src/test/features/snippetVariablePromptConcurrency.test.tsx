@@ -26,7 +26,7 @@ function dialogText(): string {
 }
 
 function input(): HTMLInputElement {
-  const field = document.body.querySelector<HTMLInputElement>('input[aria-label="变量 who"]');
+  const field = document.body.querySelector<HTMLInputElement>('input[aria-label="Variable who"]');
   if (!field) throw new Error("prompt input not found");
   return field;
 }

@@ -92,7 +92,7 @@ const byLabel = (c: HTMLElement, label: string) => c.querySelector<HTMLButtonEle
 describe("SessionSidebar", () => {
   it("renders as a complementary landmark with the command blocks", () => {
     const c = mountSidebar();
-    expect(c.querySelector("[role='complementary'][aria-label='会话侧栏']")).not.toBeNull();
+    expect(c.querySelector("[role='complementary'][aria-label='Session sidebar']")).not.toBeNull();
     expect(c.querySelector("[data-testid='blocks']")).not.toBeNull();
   });
 
@@ -151,6 +151,6 @@ describe("SessionSidebar", () => {
 
   it("explains missing command record support", () => {
     const c = mountSidebar({ commandBlocks: null });
-    expect(c.textContent).toContain("不支持命令记录");
+    expect(c.textContent).toContain("does not support command records");
   });
 });

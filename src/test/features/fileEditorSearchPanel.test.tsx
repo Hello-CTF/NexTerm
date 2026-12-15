@@ -112,12 +112,12 @@ afterEach(() => {
 describe("file editor search panel", () => {
   it("opens from the toolbar with NexTerm controls, counts matches and steps through them", async () => {
     await mountEditor("/tmp/file.txt");
-    click(mounted!.container.querySelector<HTMLButtonElement>('button[aria-label="查找 / 替换"]')!);
+    click(mounted!.container.querySelector<HTMLButtonElement>('button[aria-label="Find / replace"]')!);
     await waitFor(() => expect(document.activeElement).toBe(field("search")));
     expect(mounted!.container.querySelector(".cm-search")).toBeNull();
 
     setInputValue(field("search"), "alpha");
-    await waitFor(() => expect(status()).toBe("3 个匹配"));
+    await waitFor(() => expect(status()).toBe("3 matches"));
 
     click(button("Next match"));
     await waitFor(() => expect(status()).toBe("1/3"));
@@ -134,7 +134,7 @@ describe("file editor search panel", () => {
 
   it("replaces all matches from the replace row and closes back to the editor", async () => {
     await mountEditor("/tmp/file.txt");
-    click(mounted!.container.querySelector<HTMLButtonElement>('button[aria-label="查找 / 替换"]')!);
+    click(mounted!.container.querySelector<HTMLButtonElement>('button[aria-label="Find / replace"]')!);
     await waitFor(() => expect(field("search")).toBeDefined());
     setInputValue(field("search"), "alpha");
     click(button("Toggle replace"));

@@ -136,17 +136,17 @@ func TestExecCommandsEmptyPreResolutionFailsBeforeLedger(t *testing.T) {
 	call.AuthorizationID = "guard:test"
 
 	first := registry.Execute(context.Background(), "job", scope, call, nil)
-	if first.OK || !strings.Contains(first.Text, "身份解析失败") {
+	if first.OK || !strings.Contains(first.Text, "Identity resolution failed") {
 		t.Fatalf("empty pre-resolution = %+v", first)
 	}
 	if batchCalls != 0 {
 		t.Fatalf("empty pre-resolution executed the batch: %d", batchCalls)
 	}
 	second := registry.Execute(context.Background(), "job", scope, call, nil)
-	if second.OK || !strings.Contains(second.Text, "身份解析失败") {
+	if second.OK || !strings.Contains(second.Text, "Identity resolution failed") {
 		t.Fatalf("empty pre-resolution retry = %+v", second)
 	}
-	if strings.Contains(second.Text, "调用已执行过") {
+	if strings.Contains(second.Text, "The call has already been run") {
 		t.Fatalf("identity-less record replayed across reconfiguration: %+v", second)
 	}
 	if batchCalls != 0 {
@@ -156,7 +156,7 @@ func TestExecCommandsEmptyPreResolutionFailsBeforeLedger(t *testing.T) {
 	if !third.OK {
 		t.Fatalf("recovered pre-resolution = %+v", third)
 	}
-	if strings.Contains(third.Text, "调用已执行过") {
+	if strings.Contains(third.Text, "The call has already been run") {
 		t.Fatalf("recovered retry replayed an identity-less record: %+v", third)
 	}
 	if batchCalls != 1 {
@@ -205,17 +205,17 @@ func TestExecCommandsDuplicateTargetIdentitiesFailClosed(t *testing.T) {
 		call.AuthorizationID = "guard:test"
 
 		first := registry.Execute(context.Background(), "job", scope, call, nil)
-		if first.OK || !strings.Contains(first.Text, "重复") {
+		if first.OK || !strings.Contains(first.Text, "Duplicate target asset identity") {
 			t.Fatalf("matching duplicate identities = %+v", first)
 		}
 		if batchCalls != 0 {
 			t.Fatalf("matching duplicate identities executed the batch: %d", batchCalls)
 		}
 		second := registry.Execute(context.Background(), "job", scope, call, nil)
-		if second.OK || !strings.Contains(second.Text, "重复") {
+		if second.OK || !strings.Contains(second.Text, "Duplicate target asset identity") {
 			t.Fatalf("matching duplicate identities retry = %+v", second)
 		}
-		if strings.Contains(second.Text, "调用已执行过") {
+		if strings.Contains(second.Text, "The call has already been run") {
 			t.Fatalf("duplicate-bound record replayed: %+v", second)
 		}
 		if batchCalls != 0 {
@@ -236,7 +236,7 @@ func TestExecCommandsDuplicateTargetIdentitiesFailClosed(t *testing.T) {
 		call.AuthorizationID = "guard:test"
 
 		result := registry.Execute(context.Background(), "job", scope, call, nil)
-		if result.OK || !strings.Contains(result.Text, "重复") {
+		if result.OK || !strings.Contains(result.Text, "Duplicate target asset identity") {
 			t.Fatalf("execution duplicate identities = %+v", result)
 		}
 		if batchCalls != 0 {
@@ -256,19 +256,19 @@ func TestExecCommandsBoundIdentityMismatchFailsClosed(t *testing.T) {
 			pre:       r13ExecResult{sessions: []string{"s1", "s2"}, identities: []AssetIdentity{identityA, identityB}},
 			exec:      r13ExecResult{sessions: []string{"s1", "s2"}, identities: []AssetIdentity{identityA}},
 			bySession: map[string]AssetIdentity{"s1": identityA, "s2": identityA},
-			want:      "数量不一致",
+			want:      "does not match the number of sessions",
 		},
 		"extra": {
 			pre:       r13ExecResult{sessions: []string{"s1"}, identities: []AssetIdentity{identityA}},
 			exec:      r13ExecResult{sessions: []string{"s1"}, identities: []AssetIdentity{identityA, identityB}},
 			bySession: map[string]AssetIdentity{"s1": identityA},
-			want:      "数量不一致",
+			want:      "does not match the number of sessions",
 		},
 		"order": {
 			pre:       r13ExecResult{sessions: []string{"s1", "s2"}, identities: []AssetIdentity{identityA, identityB}},
 			exec:      r13ExecResult{sessions: []string{"s1", "s2"}, identities: []AssetIdentity{identityB, identityA}},
 			bySession: map[string]AssetIdentity{"s1": identityB, "s2": identityA},
-			want:      "被替换",
+			want:      "was replaced",
 		},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -319,10 +319,10 @@ func TestTerminalCreateConnectedSessionReconfiguredFailsClosed(t *testing.T) {
 	if first.OK {
 		t.Fatalf("reconfigured connected session accepted under the old identity: %+v", first)
 	}
-	if !strings.Contains(first.Text, "session_id=s9") || !strings.Contains(first.Text, "残留") {
+	if !strings.Contains(first.Text, "session_id=s9") || !strings.Contains(first.Text, "leftover resource") {
 		t.Fatalf("residual session not visible: %+v", first)
 	}
-	if !strings.Contains(first.Text, "不一致") {
+	if !strings.Contains(first.Text, "does not match the identity bound") {
 		t.Fatalf("identity mismatch not named: %+v", first)
 	}
 	if first.OperationID == "" {
@@ -338,7 +338,7 @@ func TestTerminalCreateConnectedSessionReconfiguredFailsClosed(t *testing.T) {
 	if !second.OK {
 		t.Fatalf("follow-up create on the new configuration = %+v", second)
 	}
-	if strings.Contains(second.Text, "调用已执行过") {
+	if strings.Contains(second.Text, "The call has already been run") {
 		t.Fatalf("follow-up create replayed the old identity's record: %+v", second)
 	}
 	if len(fake.created) != 1 {
@@ -380,7 +380,7 @@ func TestTerminalCreateConnectedSessionIdentityMustBeComplete(t *testing.T) {
 			if result.OK {
 				t.Fatalf("%s: incomplete connected identity accepted: %+v", name, result)
 			}
-			if !strings.Contains(result.Text, "残留") || !strings.Contains(result.Text, "session_id=s9") {
+			if !strings.Contains(result.Text, "leftover resource") || !strings.Contains(result.Text, "session_id=s9") {
 				t.Fatalf("%s: residual session not visible: %+v", name, result)
 			}
 			if result.OperationID == "" {
@@ -420,7 +420,7 @@ func TestTerminalCreateLegacyConnectBindsIdentity(t *testing.T) {
 		t.Fatalf("legacy connected create: connector=%d created=%d", connector.callCount(), len(fake.created))
 	}
 	second := registry.Execute(context.Background(), "job", scope, call, nil)
-	if !strings.Contains(second.Text, "调用已执行过") {
+	if !strings.Contains(second.Text, "The call has already been run") {
 		t.Fatalf("legacy same-identity retry did not replay: %+v", second)
 	}
 	if connector.callCount() != 1 || len(fake.created) != 1 {
@@ -434,7 +434,7 @@ func TestTerminalCreateLegacyConnectBindsIdentity(t *testing.T) {
 	if !third.OK {
 		t.Fatalf("legacy reconfigured create = %+v", third)
 	}
-	if strings.Contains(third.Text, "调用已执行过") {
+	if strings.Contains(third.Text, "The call has already been run") {
 		t.Fatalf("legacy reconfigured create replayed the old identity: %+v", third)
 	}
 	if connector.callCount() != 2 || len(fake.created) != 2 {

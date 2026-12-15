@@ -30,7 +30,7 @@ func TestAssetReadKeyFileValidationMessages(t *testing.T) {
 	if response.OK || response.Error == nil || response.Error.Code != ipc.CodeBadParam {
 		t.Fatalf("oversized asset_read_key_file = %+v, want bad_param", response)
 	}
-	if response.Error.Message != "参数错误: 私钥内容超过 64 KiB 上限" {
+	if response.Error.Message != "Argument error: The private key content exceeds the 64 KiB limit" {
 		t.Fatalf("asset_read_key_file message = %q", response.Error.Message)
 	}
 }
@@ -75,7 +75,7 @@ func TestSnippetValidationMessages(t *testing.T) {
 	if response.OK || response.Error == nil || response.Error.Code != ipc.CodeBadParam {
 		t.Fatalf("empty snippet name = %+v, want bad_param", response)
 	}
-	if response.Error.Message != "参数错误: 片段名称不能为空" {
+	if response.Error.Message != "Argument error: The snippet name cannot be empty" {
 		t.Fatalf("snippet name message = %q", response.Error.Message)
 	}
 
@@ -83,7 +83,7 @@ func TestSnippetValidationMessages(t *testing.T) {
 	if response.OK || response.Error == nil || response.Error.Code != ipc.CodeBadParam {
 		t.Fatalf("empty snippet body = %+v, want bad_param", response)
 	}
-	if response.Error.Message != "参数错误: 片段内容不能为空" {
+	if response.Error.Message != "Argument error: The snippet content cannot be empty" {
 		t.Fatalf("snippet body message = %q", response.Error.Message)
 	}
 }

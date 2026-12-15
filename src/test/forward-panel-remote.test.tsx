@@ -92,26 +92,26 @@ describe("ForwardPanel remote forwarding (-R)", () => {
   it("renders remote listen address and target fields after switching to remote forwarding, with port 18080 by default", async () => {
     mountForward();
     await flush();
-    expect(mounted!.container.querySelector('input[aria-label="远端监听地址"]')).toBeNull();
+    expect(mounted!.container.querySelector('input[aria-label="Remote listen address"]')).toBeNull();
     switchToRemote();
-    const bindHost = inputBy('input[aria-label="远端监听地址"]');
+    const bindHost = inputBy('input[aria-label="Remote listen address"]');
     expect(bindHost.value).toBe("127.0.0.1");
     expect(inputBy('input[placeholder="18080"]')).toBeTruthy();
-    expect(inputBy('input[aria-label="目标主机"]')).toBeTruthy();
-    expect(inputBy('input[aria-label="目标端口"]')).toBeTruthy();
+    expect(inputBy('input[aria-label="Target host"]')).toBeTruthy();
+    expect(inputBy('input[aria-label="Target port"]')).toBeTruthy();
   });
 
   it("shows an inline error and focuses the listen address when it is empty on submit, without creating", async () => {
     mountForward();
     await flush();
     switchToRemote();
-    const bindHost = inputBy('input[aria-label="远端监听地址"]');
+    const bindHost = inputBy('input[aria-label="Remote listen address"]');
     setInputValue(bindHost, " ");
     clickButton(mounted!.container, "Create");
     expect(bindHost.getAttribute("aria-invalid")).toBe("true");
     const error = fieldError(bindHost);
     expect(error?.getAttribute("role")).toBe("alert");
-    expect(error?.textContent).toBe("远端监听地址不能为空");
+    expect(error?.textContent).toBe("Remote listen address cannot be empty");
     expect(document.activeElement).toBe(bindHost);
     expect(mocks.forwardCreateRemote).not.toHaveBeenCalled();
     expect(mocks.toast).not.toHaveBeenCalled();
@@ -122,12 +122,12 @@ describe("ForwardPanel remote forwarding (-R)", () => {
     await flush();
     switchToRemote();
     const bindPort = inputBy('input[placeholder="18080"]');
-    const targetPort = inputBy('input[aria-label="目标端口"]');
+    const targetPort = inputBy('input[aria-label="Target port"]');
     setInputValue(bindPort, "70000");
     setInputValue(targetPort, "0");
     clickButton(mounted!.container, "Create");
-    expect(fieldError(bindPort)?.textContent).toBe("远端端口须为 1-65535 之间的整数");
-    expect(fieldError(targetPort)?.textContent).toBe("目标端口须为 1-65535 之间的整数");
+    expect(fieldError(bindPort)?.textContent).toBe("Remote port must be an integer between 1 and 65535");
+    expect(fieldError(targetPort)?.textContent).toBe("Target port must be an integer between 1 and 65535");
     expect(mocks.forwardCreateRemote).not.toHaveBeenCalled();
   });
 
@@ -135,11 +135,11 @@ describe("ForwardPanel remote forwarding (-R)", () => {
     mountForward();
     await flush();
     switchToRemote();
-    const bindHost = inputBy('input[aria-label="远端监听地址"]');
+    const bindHost = inputBy('input[aria-label="Remote listen address"]');
     setInputValue(bindHost, "");
     blur(bindHost);
     expect(bindHost.getAttribute("aria-invalid")).toBe("true");
-    expect(fieldError(bindHost)?.textContent).toBe("远端监听地址不能为空");
+    expect(fieldError(bindHost)?.textContent).toBe("Remote listen address cannot be empty");
     setInputValue(bindHost, "0.0.0.0");
     blur(bindHost);
     expect(bindHost.getAttribute("aria-invalid")).toBeNull();
@@ -150,10 +150,10 @@ describe("ForwardPanel remote forwarding (-R)", () => {
     mountForward();
     await flush();
     switchToRemote();
-    setInputValue(inputBy('input[aria-label="远端监听地址"]'), "0.0.0.0");
+    setInputValue(inputBy('input[aria-label="Remote listen address"]'), "0.0.0.0");
     setInputValue(inputBy('input[placeholder="18080"]'), "18080");
-    setInputValue(inputBy('input[aria-label="目标主机"]'), "127.0.0.1");
-    setInputValue(inputBy('input[aria-label="目标端口"]'), "3306");
+    setInputValue(inputBy('input[aria-label="Target host"]'), "127.0.0.1");
+    setInputValue(inputBy('input[aria-label="Target port"]'), "3306");
     clickButton(mounted!.container, "Create");
     await flush();
     expect(mocks.forwardCreateRemote).toHaveBeenCalledTimes(1);
@@ -161,7 +161,7 @@ describe("ForwardPanel remote forwarding (-R)", () => {
     expect(mounted!.container.querySelector('[role="alert"]')).toBeNull();
     expect(mocks.toast).toHaveBeenCalledWith(
       "success",
-      "远程转发已就绪 → 远端 0.0.0.0:18080 → NexTerm 所在主机 127.0.0.1:3306",
+      "Remote forward ready → remote 0.0.0.0:18080 → The host running NexTerm 127.0.0.1:3306",
     );
   });
 
@@ -174,21 +174,21 @@ describe("ForwardPanel remote forwarding (-R)", () => {
     mountForward();
     await flush();
     switchToRemote();
-    setInputValue(inputBy('input[aria-label="远端监听地址"]'), "0.0.0.0");
+    setInputValue(inputBy('input[aria-label="Remote listen address"]'), "0.0.0.0");
     setInputValue(inputBy('input[placeholder="18080"]'), "18080");
-    setInputValue(inputBy('input[aria-label="目标主机"]'), "127.0.0.1");
-    setInputValue(inputBy('input[aria-label="目标端口"]'), "3306");
+    setInputValue(inputBy('input[aria-label="Target host"]'), "127.0.0.1");
+    setInputValue(inputBy('input[aria-label="Target port"]'), "3306");
     clickButton(mounted!.container, "Create");
     await flush();
     expect(mocks.ask).toHaveBeenCalledWith(
-      expect.stringContaining("远端监听 0.0.0.0:18080"),
+      expect.stringContaining("Remote listening on 0.0.0.0:18080"),
       expect.objectContaining({ title: "Confirm remote forwarding risk" }),
     );
     expect(mocks.forwardCreateRemote).toHaveBeenCalledTimes(2);
     expect(mocks.forwardCreateRemote).toHaveBeenLastCalledWith("s", "0.0.0.0", 18080, "127.0.0.1", 3306, true);
     expect(mocks.toast).toHaveBeenCalledWith(
       "success",
-      "远程转发已就绪 → 远端 0.0.0.0:18080 → NexTerm 所在主机 127.0.0.1:3306",
+      "Remote forward ready → remote 0.0.0.0:18080 → The host running NexTerm 127.0.0.1:3306",
     );
   });
 
@@ -200,14 +200,14 @@ describe("ForwardPanel remote forwarding (-R)", () => {
     mountForward();
     await flush();
     switchToRemote();
-    setInputValue(inputBy('input[aria-label="远端监听地址"]'), "0.0.0.0");
+    setInputValue(inputBy('input[aria-label="Remote listen address"]'), "0.0.0.0");
     setInputValue(inputBy('input[placeholder="18080"]'), "18080");
-    setInputValue(inputBy('input[aria-label="目标主机"]'), "127.0.0.1");
-    setInputValue(inputBy('input[aria-label="目标端口"]'), "3306");
+    setInputValue(inputBy('input[aria-label="Target host"]'), "127.0.0.1");
+    setInputValue(inputBy('input[aria-label="Target port"]'), "3306");
     clickButton(mounted!.container, "Create");
     await flush();
     expect(mocks.ask).toHaveBeenCalledWith(
-      expect.stringContaining("远端监听 0.0.0.0:18080"),
+      expect.stringContaining("Remote listening on 0.0.0.0:18080"),
       expect.objectContaining({ title: "Confirm remote forwarding risk" }),
     );
     expect(mocks.forwardCreateRemote).toHaveBeenCalledTimes(1);
@@ -236,7 +236,7 @@ describe("ForwardPanel remote forwarding (-R)", () => {
     expect(row?.textContent).toContain("Remote forwarding");
     expect(row?.textContent).toContain("127.0.0.1:18080");
     expect(row?.textContent).toContain("The host running NexTerm");
-    expect(mounted!.container.textContent).toContain("0 条本地转发 · 1 条远程转发 · 0 条 SOCKS5 代理");
+    expect(mounted!.container.textContent).toContain("0 local forwards · 1 remote forwards · 0 SOCKS5 proxies");
   });
 
   it("reports stop failures without claiming success", async () => {
@@ -262,7 +262,7 @@ describe("ForwardPanel remote forwarding (-R)", () => {
     await flush();
     expect(mocks.ask).toHaveBeenCalled();
     expect(mocks.forwardRemove).toHaveBeenCalledWith("f1");
-    expect(mocks.toast).toHaveBeenCalledWith("error", expect.stringContaining("停止失败"));
+    expect(mocks.toast).toHaveBeenCalledWith("error", expect.stringContaining("Failed to stop"));
     expect(mocks.toast).not.toHaveBeenCalledWith("success", expect.anything());
   });
 });
@@ -332,8 +332,8 @@ describe("Forward settings", () => {
     settingsMounted = mountSettings(api);
     await waitFor(() => expect(api.listRules).toHaveBeenCalledOnce());
 
-    const off = settingsSwitch(settingsMounted.container, "自动启动 database");
-    const on = settingsSwitch(settingsMounted.container, "自动启动 cache");
+    const off = settingsSwitch(settingsMounted.container, "Auto-start database");
+    const on = settingsSwitch(settingsMounted.container, "Auto-start cache");
     expect(off.getAttribute("aria-checked")).toBe("false");
     expect(on.getAttribute("aria-checked")).toBe("true");
     expect(settingsMounted.container.textContent).toContain("127.0.0.1:13306 → db.internal:5432");
@@ -341,7 +341,7 @@ describe("Forward settings", () => {
 
     clickButton(settingsMounted.container, "Off");
     await waitFor(() => expect(api.setRuleAutoStart).toHaveBeenCalledWith("rule-a", true));
-    expect(settingsSwitch(settingsMounted.container, "自动启动 database").getAttribute("aria-checked")).toBe("true");
+    expect(settingsSwitch(settingsMounted.container, "Auto-start database").getAttribute("aria-checked")).toBe("true");
   });
 
   it("presents startup recovery as default-off with the real concurrency cap and production skip", async () => {
@@ -352,10 +352,10 @@ describe("Forward settings", () => {
     const toggle = settingsSwitch(settingsMounted.container, "Restore forwarding automatically on startup");
     expect(toggle.getAttribute("aria-checked")).toBe("false");
     expect(settingsMounted.container.textContent).toContain("Off by default");
-    expect(settingsMounted.container.textContent).toContain("最多同时连接 4 台主机");
+    expect(settingsMounted.container.textContent).toContain("Connect to at most 4 hosts at a time");
     expect(settingsMounted.container.textContent).toContain("Skip production environment assets automatically");
-    expect(settingsMounted.container.textContent).toContain("仅本地固定端口转发，只监听 127.0.0.1");
-    expect(settingsMounted.container.textContent).toContain("SOCKS5、远程转发和公共监听不支持自动启动");
+    expect(settingsMounted.container.textContent).toContain("Local fixed-port forwards only; they listen on 127.0.0.1 only");
+    expect(settingsMounted.container.textContent).toContain("SOCKS5, remote forwards and public listeners do not support auto-start");
   });
 
   it("enabling startup recovery persists enabled with the real semantics through the injected API", async () => {
@@ -391,7 +391,7 @@ describe("Forward settings", () => {
       ...fakeSettingsApi(),
       recoverNow: vi.fn().mockResolvedValue([
         { assetId: "asset-1", reason: "Production assets do not take part in startup recovery" },
-        { assetId: "asset-2", reason: "未配置" },
+        { assetId: "asset-2", reason: "not configured" },
       ]),
     };
     settingsMounted = mountSettings(api);
@@ -402,9 +402,9 @@ describe("Forward settings", () => {
     await waitFor(() => expect(api.recoverNow).toHaveBeenCalledOnce());
     await waitFor(() => {
       const text = settingsMounted!.container.textContent ?? "";
-      expect(text).toContain("已跳过 2 个");
-      expect(text).toContain("database、cache (asset-1) — 生产环境资产不参与启动恢复");
-      expect(text).toContain("asset-2 — 未配置");
+      expect(text).toContain("Skipped 2");
+      expect(text).toContain("database、cache (asset-1) — Production assets do not take part in startup recovery");
+      expect(text).toContain("asset-2 — not configured");
     });
   });
 });
@@ -454,7 +454,7 @@ describe("Forward settings generations and eligibility", () => {
     const apiA = fakeSettingsApi();
     settingsMounted = mountSettings(apiA);
     await waitFor(() => expect(apiA.listRules).toHaveBeenCalledOnce());
-    expect(settingsSwitch(settingsMounted.container, "自动启动 database")).toBeDefined();
+    expect(settingsSwitch(settingsMounted.container, "Auto-start database")).toBeDefined();
 
     const apiB = fakeSettingsApi({
       listRules: vi.fn().mockReturnValue(new Promise<ForwardRuleSettings[]>(() => {})),
@@ -463,7 +463,7 @@ describe("Forward settings generations and eligibility", () => {
     rerenderSettings(settingsMounted, apiB);
     await flush();
 
-    expect(settingsMounted.container.querySelector('button[aria-label="自动启动 database"]')).toBeNull();
+    expect(settingsMounted.container.querySelector('button[aria-label="Auto-start database"]')).toBeNull();
     expect(settingsSwitch(settingsMounted.container, "Restore forwarding automatically on startup").disabled).toBe(true);
     expect(apiB.setRuleAutoStart).not.toHaveBeenCalled();
     expect(apiB.setRuleAutoStart).not.toHaveBeenCalledWith("rule-a", expect.anything());
@@ -500,7 +500,7 @@ describe("Forward settings generations and eligibility", () => {
     settingsMounted = mountSettings(api);
     await waitFor(() => expect(api.listRules).toHaveBeenCalledOnce());
 
-    click(settingsSwitch(settingsMounted.container, "自动启动 database"));
+    click(settingsSwitch(settingsMounted.container, "Auto-start database"));
     await waitFor(() => expect(api.setRuleAutoStart).toHaveBeenCalledOnce());
     settingsMounted.unmount();
     settingsMounted = undefined;
@@ -540,8 +540,8 @@ describe("Forward settings generations and eligibility", () => {
     settingsMounted = mountSettings(api);
     await waitFor(() => expect(api.listRules).toHaveBeenCalledOnce());
 
-    expect(settingsSwitch(settingsMounted.container, "自动启动 db").getAttribute("aria-checked")).toBe("false");
-    for (const label of ["自动启动 remote-db", "自动启动 proxy", "自动启动 public-db", "自动启动 named-db"]) {
+    expect(settingsSwitch(settingsMounted.container, "Auto-start db").getAttribute("aria-checked")).toBe("false");
+    for (const label of ["Auto-start remote-db", "Auto-start proxy", "Auto-start public-db", "Auto-start named-db"]) {
       expect(settingsMounted.container.querySelector(`button[aria-label="${label}"]`)).toBeNull();
     }
     expect(settingsMounted.container.textContent).toContain("0.0.0.0:18080");

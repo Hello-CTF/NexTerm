@@ -97,7 +97,7 @@ describe("split pane actions", () => {
     const before = current();
     expect(useUi.getState().splitPane("right")).toBeNull();
     expect(current()).toBe(before);
-    expect(useUi.getState().toasts.at(-1)?.text).toContain(`${SPLIT_TREE_MAX_DEPTH} 层`);
+    expect(useUi.getState().toasts.at(-1)?.text).toContain(`at most ${SPLIT_TREE_MAX_DEPTH} levels deep`);
   });
 
   it("refuses a split that would leave either half too small, measuring the pane on screen", () => {
@@ -106,7 +106,7 @@ describe("split pane actions", () => {
     expect(right).not.toBeNull();
     // Each half of the 300px-wide new pane would be narrower than 20 columns.
     expect(useUi.getState().splitPane("right", right)).toBeNull();
-    expect(useUi.getState().toasts.at(-1)?.text).toContain("窗格太小，无法向右分屏");
+    expect(useUi.getState().toasts.at(-1)?.text).toMatch(/The pane is too small to split right /i);
 
     // A laid-out pane is measured directly: 300px tall halves to less than 8 rows below a tab strip.
     const element = document.createElement("div");
@@ -114,7 +114,7 @@ describe("split pane actions", () => {
     element.getBoundingClientRect = () => ({ width: 600, height: 300 }) as DOMRect;
     document.body.append(element);
     expect(useUi.getState().splitPane("down", "p1")).toBeNull();
-    expect(useUi.getState().toasts.at(-1)?.text).toContain("窗格太小，无法向下分屏");
+    expect(useUi.getState().toasts.at(-1)?.text).toMatch(/The pane is too small to split down /i);
     element.getBoundingClientRect = () => ({ width: 600, height: 500 }) as DOMRect;
     expect(useUi.getState().splitPane("down", "p1")).not.toBeNull();
   });
@@ -310,7 +310,7 @@ describe("split a pane with a dragged tab", () => {
   it("refuses to split a pane off its only tab, a too-small pane, a short window and past the depth limit", () => {
     const before = useUi.getState().workspaces;
     expect(useUi.getState().splitPaneWithTab("p1-tab", "p1", "right")).toBeNull();
-    expect(useUi.getState().toasts.at(-1)?.text).toContain("只有一个标签页");
+    expect(useUi.getState().toasts.at(-1)?.text).toContain("The pane has only one tab");
     expect(useUi.getState().workspaces).toBe(before);
 
     useUi.setState({ workspaces: [ws([pane("p1", [file("a"), file("b")])])] });
@@ -320,15 +320,15 @@ describe("split a pane with a dragged tab", () => {
     document.body.append(element);
     const small = useUi.getState().workspaces;
     expect(useUi.getState().splitPaneWithTab("a", "p1", "left")).toBeNull();
-    expect(useUi.getState().toasts.at(-1)?.text).toContain("窗格太小，无法向左分屏");
+    expect(useUi.getState().toasts.at(-1)?.text).toMatch(/The pane is too small to split left /i);
     expect(useUi.getState().splitPaneWithTab("a", "p1", "top")).toBeNull();
-    expect(useUi.getState().toasts.at(-1)?.text).toContain("窗格太小，无法向上分屏");
+    expect(useUi.getState().toasts.at(-1)?.text).toMatch(/The pane is too small to split up /i);
     expect(useUi.getState().workspaces).toBe(small);
     element.remove();
 
     setHeight(320);
     expect(useUi.getState().splitPaneWithTab("a", "p1", "bottom")).toBeNull();
-    expect(useUi.getState().toasts.at(-1)?.text).toContain("Window height is too small to split down");
+    expect(useUi.getState().toasts.at(-1)?.text).toMatch(/Window height is too small to split down/i);
     setHeight(900);
 
     setWidth(1_000_000);
@@ -338,7 +338,7 @@ describe("split a pane with a dragged tab", () => {
     useUi.getState().addTab(file("deep-b"), target);
     const deep = useUi.getState().workspaces;
     expect(useUi.getState().splitPaneWithTab("deep-a", target, "right")).toBeNull();
-    expect(useUi.getState().toasts.at(-1)?.text).toContain(`${SPLIT_TREE_MAX_DEPTH} 层`);
+    expect(useUi.getState().toasts.at(-1)?.text).toContain(`at most ${SPLIT_TREE_MAX_DEPTH} levels deep`);
     expect(useUi.getState().workspaces).toBe(deep);
   });
 

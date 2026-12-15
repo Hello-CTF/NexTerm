@@ -355,7 +355,7 @@ describe("App workspace actions", () => {
     mounted = mountApp();
     await flush();
 
-    expect(mounted.container.querySelector('button[aria-label="文件树"]')).toBeNull();
+    expect(mounted.container.querySelector('button[aria-label="File tree"]')).toBeNull();
     expect(tree("file-tree")?.getAttribute("data-session")).toBe("s1");
     expect(tree("asset-tree")).toBeNull();
     expect(active("Assets")).toBe(false);
@@ -467,7 +467,7 @@ describe("App workspace actions", () => {
     mounted = mountApp();
     await flush();
 
-    for (const label of ["文件树", "Host details", "Containers", "Disk mount", "Port forwarding", "Logs", "Background sessions"]) {
+    for (const label of ["File tree", "Host details", "Containers", "Disk mount", "Port forwarding", "Logs", "Background sessions"]) {
       expect(mounted.container.querySelector(`button[aria-label="${label}"]`)).toBeNull();
     }
     // History needs no host, so it stays.
@@ -583,9 +583,9 @@ describe("App workspace actions", () => {
     mounted = mountApp();
     await flush();
 
-    expect(mounted.container.querySelector('button[aria-label="后台会话"]')).toBeNull();
+    expect(mounted.container.querySelector('button[aria-label="Background sessions"]')).toBeNull();
     act(() => useUi.getState().updateTab("direct", { retainable: true }));
-    expect(mounted.container.querySelector('button[aria-label="后台会话"]')).not.toBeNull();
+    expect(mounted.container.querySelector('button[aria-label="Background sessions"]')).not.toBeNull();
   });
 
   it("keeps the background entry with a count on SSH hosts that only have direct terminals", async () => {
@@ -604,7 +604,7 @@ describe("App workspace actions", () => {
     mounted = mountApp();
     await flush();
 
-    const entry = () => mounted?.container.querySelector('button[aria-label="后台会话"]');
+    const entry = () => mounted?.container.querySelector('button[aria-label="Background sessions"]');
     expect(entry()).not.toBeNull();
     await waitForRendered(() => expect(entry()?.querySelector(".nx-rail-count")?.textContent).toBe("1"));
     await clickRail("Background sessions");
@@ -618,7 +618,7 @@ describe("App workspace actions", () => {
     await flush();
     act(() => useUi.setState({ workspaces: [workspaceOf("s1", [{ ...terminal, id: "direct", tabId: "kernel-direct", retainable: false }])] }));
 
-    expect(mounted.container.querySelector('button[aria-label="后台会话"]')).not.toBeNull();
+    expect(mounted.container.querySelector('button[aria-label="Background sessions"]')).not.toBeNull();
     await clickRail("Background sessions");
     expect(allTabs().some((tab) => tab.kind === "background")).toBe(true);
   });
@@ -630,7 +630,7 @@ describe("App workspace actions", () => {
     mounted = mountApp();
     await flush();
 
-    expect(mounted.container.querySelector('button[aria-label="后台会话"]')).not.toBeNull();
+    expect(mounted.container.querySelector('button[aria-label="Background sessions"]')).not.toBeNull();
   });
 
   it("keeps an already opened background page accessible with only direct terminals", async () => {
@@ -639,7 +639,7 @@ describe("App workspace actions", () => {
     mounted = mountApp();
     await flush();
 
-    expect(mounted.container.querySelector('button[aria-label="后台会话"]')).not.toBeNull();
+    expect(mounted.container.querySelector('button[aria-label="Background sessions"]')).not.toBeNull();
     await clickRail("Background sessions");
     expect(allTabs().filter((tab) => tab.kind === "background")).toHaveLength(1);
   });
@@ -745,7 +745,7 @@ describe("App workspace actions", () => {
     await flush();
 
     const databaseButton = mounted.container.querySelector<HTMLButtonElement>(
-      'button[aria-label="数据库"]',
+      'button[aria-label="Databases"]',
     );
     expect(databaseButton?.getAttribute("data-tip")).toContain("MySQL / PostgreSQL / Redis");
     if (!databaseButton) throw new Error("Database button not found");
@@ -765,7 +765,7 @@ describe("App workspace actions", () => {
     await flush();
     await flush();
 
-    const databaseButton = mounted.container.querySelector('button[aria-label="数据库"]');
+    const databaseButton = mounted.container.querySelector('button[aria-label="Databases"]');
     if (!databaseButton) throw new Error("Database button not found");
     click(databaseButton);
     await flush();
@@ -785,21 +785,21 @@ describe("App workspace scope", () => {
     });
     mounted = mountApp();
     await flush();
-    const switcher = mounted.container.querySelector('button[aria-label^="切换工作区"]');
+    const switcher = mounted.container.querySelector('button[aria-label^="Switch workspace"]');
     if (!switcher) throw new Error("Workspace switcher not found");
     click(switcher);
     await flush();
     const text = mounted.container.textContent ?? "";
     expect(text).toContain("Close all workspaces");
     expect(text).not.toContain("End all terminal processes");
-    expect(text).not.toContain("新建工作区");
-    const rowClose = mounted.container.querySelector<HTMLButtonElement>('button[aria-label="关闭工作区 workspace"]');
+    expect(text).not.toContain("New workspace");
+    const rowClose = mounted.container.querySelector<HTMLButtonElement>('button[aria-label="Close workspace workspace"]');
     if (!rowClose) throw new Error("Workspace row close action not found");
     click(rowClose);
     await flush();
     expect(useUi.getState().workspaces.map((workspace) => workspace.id)).toEqual(["ws-2"]);
 
-    const nextSwitcher = mounted.container.querySelector('button[aria-label^="切换工作区"]');
+    const nextSwitcher = mounted.container.querySelector('button[aria-label^="Switch workspace"]');
     if (!nextSwitcher) throw new Error("Workspace switcher not found after close");
     click(nextSwitcher);
     await flush();
@@ -953,7 +953,7 @@ describe("App empty states", () => {
         (button) => button.textContent?.trim() === "Jump palette",
       ),
     ).toBe(true);
-    expect(main?.textContent).toContain("数据库和 AI，集中在一个工作台");
+    expect(main?.textContent).toContain("databases, and AI in one workbench");
   });
 
   it("hides the palette action without onPalette and uses stable keys for duplicate bindings", async () => {
@@ -979,7 +979,7 @@ describe("App empty states", () => {
           (button) => button.textContent?.trim() === "Jump palette",
         ),
       ).toBe(false);
-      expect(main?.textContent).toContain("数据库和 AI，集中在一个工作台");
+      expect(main?.textContent).toContain("databases, and AI in one workbench");
       const duplicateKeyWarnings = errorSpy.mock.calls.filter((args) =>
         args.some((arg) => String(arg).includes("same key")),
       );
@@ -1204,9 +1204,9 @@ describe("App tab markers", () => {
 
     const tabEl = mounted.container.querySelector('[data-tab-id="t1"]');
     expect(tabEl?.getAttribute("title")).toContain("New output");
-    expect(tabEl?.getAttribute("title")).toContain("上次关闭失败：资源不存在：tab not found");
-    expect(tabEl?.querySelector('[role="img"][aria-label="有新输出"]')).not.toBeNull();
-    expect(tabEl?.querySelector('[role="img"][aria-label="关闭失败：资源不存在：tab not found"]')).not.toBeNull();
+    expect(tabEl?.getAttribute("title")).toContain("Last close failed: 资源不存在：tab not found");
+    expect(tabEl?.querySelector('[role="img"][aria-label="New output"]')).not.toBeNull();
+    expect(tabEl?.querySelector('[role="img"][aria-label="Close failed: 资源不存在：tab not found"]')).not.toBeNull();
   });
 
   it("updates unread markers without rerendering terminal panes", async () => {
@@ -1229,7 +1229,7 @@ describe("App tab markers", () => {
 
     const tabEl = mounted.container.querySelector('[data-tab-id="t2"]');
     expect(tabEl?.getAttribute("title")).toContain("New output");
-    expect(tabEl?.querySelector('[aria-label="有新输出"]')).not.toBeNull();
+    expect(tabEl?.querySelector('[aria-label="New output"]')).not.toBeNull();
     expect(mocks.terminalPaneProps.length).toBe(before);
     expect(renderCount("t1")).toBeGreaterThan(0);
     expect(renderCount("t2")).toBeGreaterThan(0);
@@ -1324,7 +1324,7 @@ describe("App terminal rename", () => {
     await submitRenameDraft("draft-title");
     await flush();
     const modal = mounted?.container.querySelector(".nx-modal");
-    expect(modal?.textContent).toContain("名称已被其他操作修改");
+    expect(modal?.textContent).toContain("The name was changed by another operation");
     const input = modal?.querySelector<HTMLInputElement>("input");
     expect(input?.value).toBe("draft-title");
     const tabs = useUi.getState().workspaces[0]?.panes[0]?.tabs ?? [];

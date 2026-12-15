@@ -108,7 +108,7 @@ function target(id: string): HTMLInputElement {
 
 function source(host: string): HTMLInputElement {
   openPopover("Choose hosts and sources");
-  const input = panel().container.querySelector<HTMLInputElement>(`input[aria-label="来源 ${host}"]`);
+  const input = panel().container.querySelector<HTMLInputElement>(`input[aria-label="Source ${host}"]`);
   if (!input) throw new Error(`source ${host} not found`);
   return input;
 }
@@ -162,7 +162,7 @@ describe("MultiHostLogTail", () => {
     mounted = mountPanel();
     expect(target("s5").disabled).toBe(false);
     expect(panel().container.textContent).toContain("edge-device");
-    expect(panel().container.querySelector('[aria-label*="Windows 主机请选择 Windows 事件日志"]')).not.toBeNull();
+    expect(panel().container.querySelector('[aria-label*="Choose the Windows event log for Windows hosts."]')).not.toBeNull();
   });
 
   it("starts a Windows event log source by default for assets with a PowerShell shell", async () => {
@@ -183,7 +183,7 @@ describe("MultiHostLogTail", () => {
     expect(target("s2").checked).toBe(true);
     expect(target("s1").checked).toBe(false);
     expect(source("host-two")).toBeTruthy();
-    expect(panel().container.querySelector('input[aria-label="来源 host-one"]')).toBeNull();
+    expect(panel().container.querySelector('input[aria-label="Source host-one"]')).toBeNull();
   });
 
   it("keeps failed hosts visible while merging and prefixing healthy sources", async () => {
@@ -217,7 +217,7 @@ describe("MultiHostLogTail", () => {
     await flushUntil(() => logText().includes("before"));
     clickButton(panel().container, "Pause display");
     emit({ sequence: 2, type: "line", sourceId: "s2", text: "buffered" });
-    await flushUntil(() => panel().container.textContent?.includes("保留 2 / 5000") === true);
+    await flushUntil(() => panel().container.textContent?.includes("kept 2 / 5000") === true);
     expect(logText()).not.toContain("buffered");
 
     clickButton(panel().container, "Keep showing");
@@ -225,7 +225,7 @@ describe("MultiHostLogTail", () => {
     clickMore("Save log");
     await flush();
     await flushUntil(() => mocks.saveBlob.mock.calls.length === 1);
-    await flushUntil(() => panel().container.textContent?.includes("已保存 2 行合并日志") === true);
+    await flushUntil(() => panel().container.textContent?.includes("Saved 2 lines of merged logs") === true);
     const blob = mocks.saveBlob.mock.calls[0][1] as Blob;
     expect(await blob.text()).toBe("[host-one] before\n[host-two] buffered\n");
   });
@@ -237,11 +237,11 @@ describe("MultiHostLogTail", () => {
     await flushUntil(() => logText().includes("before"));
     vi.useFakeTimers();
     clickMore("Save log");
-    await flushUntil(() => panel().container.textContent?.includes("已保存 1 行合并日志") === true);
+    await flushUntil(() => panel().container.textContent?.includes("Saved 1 lines of merged logs") === true);
     await act(async () => {
       await vi.advanceTimersByTimeAsync(3_600);
     });
-    expect(panel().container.textContent).not.toContain("已保存 1 行合并日志");
+    expect(panel().container.textContent).not.toContain("Saved 1 lines of merged logs");
   });
 
   it("cancels all sources on unmount even while the start RPC is pending", async () => {
@@ -307,7 +307,7 @@ describe("MultiHostLogTail", () => {
     await act(async () => {
       await vi.advanceTimersByTimeAsync(1);
     });
-    await flushUntil(() => panel().container.textContent?.includes("日志流已停止，但结束状态未确认") === true);
+    await flushUntil(() => panel().container.textContent?.includes("The log stream stopped, but its end status was not confirmed") === true);
     expect(mocks.dispose).toHaveBeenCalledTimes(1);
     expect(panel().container.textContent).toContain("Start following");
 
@@ -333,7 +333,7 @@ describe("MultiHostLogTail", () => {
     await act(async () => {
       await vi.advanceTimersByTimeAsync(31_000);
     });
-    await flushUntil(() => panel().container.textContent?.includes("日志流已停止，但结束状态未确认") === true);
+    await flushUntil(() => panel().container.textContent?.includes("The log stream stopped, but its end status was not confirmed") === true);
     expect(mocks.dispose).toHaveBeenCalledTimes(1);
 
     mocks.createId.mockReturnValue("run-next");
@@ -355,7 +355,7 @@ describe("MultiHostLogTail", () => {
     await act(async () => {
       await vi.advanceTimersByTimeAsync(31_000);
     });
-    await flushUntil(() => panel().container.textContent?.includes("取消未确认，远端可能仍在运行") === true);
+    await flushUntil(() => panel().container.textContent?.includes("The cancellation is unconfirmed; the remote may still be running") === true);
     expect(mocks.dispose).not.toHaveBeenCalled();
     expect(panel().container.textContent).toContain("Stop all");
 
@@ -365,7 +365,7 @@ describe("MultiHostLogTail", () => {
     });
     await flush();
     expect(mocks.dispose).not.toHaveBeenCalled();
-    expect(panel().container.textContent).toContain("取消未确认，远端可能仍在运行");
+    expect(panel().container.textContent).toContain("The cancellation is unconfirmed; the remote may still be running");
     expect(panel().container.textContent).toContain("Stop all");
 
     mocks.cancel.mockResolvedValue({ runId: "run-test", canceled: true });
@@ -375,7 +375,7 @@ describe("MultiHostLogTail", () => {
     await act(async () => {
       await vi.advanceTimersByTimeAsync(31_000);
     });
-    await flushUntil(() => panel().container.textContent?.includes("日志流已停止，但结束状态未确认") === true);
+    await flushUntil(() => panel().container.textContent?.includes("The log stream stopped, but its end status was not confirmed") === true);
     expect(mocks.dispose).toHaveBeenCalledTimes(1);
     expect(panel().container.textContent).toContain("Start following");
   });
@@ -398,14 +398,14 @@ describe("MultiHostLogTail", () => {
     clickButton(panel().container, "Start following");
     await flushUntil(() => mocks.start.mock.calls.length === 2);
     clickButton(panel().container, "Stop all");
-    await flushUntil(() => mocks.cancel.mock.calls.length === 2 && panel().container.textContent?.includes("正在取消") === true);
+    await flushUntil(() => mocks.cancel.mock.calls.length === 2 && panel().container.textContent?.includes("Canceling…") === true);
 
     await act(async () => {
       firstCancel.reject(new Error("late failure"));
       await Promise.resolve();
     });
     await flush();
-    expect(panel().container.textContent).toContain("正在取消");
+    expect(panel().container.textContent).toContain("Canceling…");
     expect(panel().container.textContent).not.toContain("late failure");
 
     await act(async () => {

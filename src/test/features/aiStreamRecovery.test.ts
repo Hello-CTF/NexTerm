@@ -369,7 +369,7 @@ describe("AiSidebar stream recovery", () => {
     const textarea = view!.container.querySelector("textarea");
     if (!textarea) throw new Error("input textarea not found");
     setInputValue(textarea, text);
-    click(view!.container.querySelector('button[title="发送（Enter）"]')!);
+    click(view!.container.querySelector('button[title="Send (Enter)"]')!);
     await flush();
   }
 
@@ -379,12 +379,12 @@ describe("AiSidebar stream recovery", () => {
     act(runFrames);
 
     reconnect();
-    expect(textOf(view!)).toContain("正在补齐");
+    expect(textOf(view!)).toContain("Connection restored; filling in missing output…");
     await flushReplay();
 
     expect(mocks.runEvents).toHaveBeenCalledWith("job-1", 1, 200);
     expect(mocks.hitlEvents).toHaveBeenCalledWith("job-1", 0);
-    expect(textOf(view!)).toContain("输出无缺失");
+    expect(textOf(view!)).toContain("Connection restored; no output missing");
     expect(textOf(view!)).toContain("流式");
   });
 
@@ -411,7 +411,7 @@ describe("AiSidebar stream recovery", () => {
     await flush();
 
     expect(textOf(view!)).toContain("Stopped");
-    expect(textOf(view!)).not.toContain("本轮出错");
+    expect(textOf(view!)).not.toContain("This reply failed");
     expect(useUi.getState().aiBusy).toBe(false);
   });
 
@@ -433,7 +433,7 @@ describe("AiSidebar stream recovery", () => {
     emit({ type: "error", message: "模型超时", retryable: true, seq: 1 });
     await flush();
 
-    expect(textOf(view!)).toContain("本次回答失败：模型超时");
+    expect(textOf(view!)).toContain("This reply failed: 模型超时");
     clickButton(view!.container, "Retry");
     await flush();
 
@@ -445,12 +445,12 @@ describe("AiSidebar stream recovery", () => {
 
   it("shows the step limit as a pause and continues it in the same conversation", async () => {
     await send("部署服务");
-    emit({ type: "error", message: "已达到单轮最大步数（999），本轮已暂停", retryable: false, maxIterations: true, seq: 1 });
+    emit({ type: "error", message: "Reached the maximum steps per answer (999); this answer is paused", retryable: false, maxIterations: true, seq: 1 });
     await flush();
 
     const text = textOf(view!);
-    expect(text).toContain("已达到单轮最大步数（999），本轮已暂停");
-    expect(text).not.toContain("本次回答失败");
+    expect(text).toContain("Reached the maximum steps per answer (999); this answer is paused");
+    expect(text).not.toContain("This reply failed");
     expect(mocks.toast).not.toHaveBeenCalledWith("error", expect.anything());
     const buttons = [...view!.container.querySelectorAll("button")].map((button) => button.textContent?.trim());
     expect(buttons).not.toContain("Retry");
@@ -514,8 +514,8 @@ describe("AiSidebar stream recovery", () => {
 
     emit({ type: "delta", text: "三", seq: 3 });
     await flushReplay();
-    expect(textOf(view!)).toContain("正在补齐");
-    expect(textOf(view!)).not.toContain("输出无缺失");
+    expect(textOf(view!)).toContain("Connection restored; filling in missing output…");
+    expect(textOf(view!)).not.toContain("Connection restored; no output missing");
 
     for (let attempt = 1; attempt <= AI_RESYNC_MAX_ATTEMPTS; attempt += 1) {
       await act(async () => {
@@ -525,7 +525,7 @@ describe("AiSidebar stream recovery", () => {
     }
     await flushReplay();
 
-    expect(textOf(view!)).toContain("已补齐");
+    expect(textOf(view!)).toContain("Caught up on 1 output lines missed while disconnected");
     act(runFrames);
     expect(textOf(view!)).toContain("一二三");
     expect(useUi.getState().aiBusy).toBe(true);
@@ -548,14 +548,14 @@ describe("AiSidebar stream recovery", () => {
     await flushReplay();
 
     const failedText = textOf(view!);
-    expect(failedText).toContain("补齐失败");
-    expect(failedText).not.toContain("输出无缺失");
+    expect(failedText).toContain("Completion failed. The output may be incomplete.");
+    expect(failedText).not.toContain("Connection restored; no output missing");
     expect(mocks.runEvents).toHaveBeenCalledTimes(1 + AI_RESYNC_MAX_ATTEMPTS);
 
     mocks.runEvents.mockResolvedValue([{ type: "delta", text: "二", seq: 2 }]);
     clickButton(view!.container, "Fill in again");
     await flushReplay();
-    expect(textOf(view!)).toContain("已补齐");
+    expect(textOf(view!)).toContain("Caught up on 1 output lines missed while disconnected");
     act(runFrames);
     expect(textOf(view!)).toContain("一二三");
   });
@@ -568,7 +568,7 @@ describe("AiSidebar stream recovery", () => {
 
     emit({ type: "done", answer: "Answer", seq: 3 });
     await flushReplay();
-    expect(textOf(view!)).toContain("正在补齐");
+    expect(textOf(view!)).toContain("Connection restored; filling in missing output…");
 
     emit({ type: "steered", text: "More", seq: 2 });
     await flush();
@@ -576,14 +576,14 @@ describe("AiSidebar stream recovery", () => {
     expect(useUi.getState().aiBusy).toBe(false);
     const settledText = textOf(view!);
     expect(settledText).toContain("Answer complete");
-    expect(settledText).not.toContain("正在补齐");
+    expect(settledText).not.toContain("Connection restored; filling in missing output…");
 
     const callsBefore = mocks.runEvents.mock.calls.length;
     await act(async () => {
       await vi.advanceTimersByTimeAsync(AI_RESYNC_BACKOFF_MS * AI_RESYNC_MAX_ATTEMPTS);
     });
     expect(mocks.runEvents.mock.calls.length).toBe(callsBefore);
-    expect(textOf(view!)).not.toContain("正在补齐");
+    expect(textOf(view!)).not.toContain("Connection restored; filling in missing output…");
   });
 
   it("keeps a new run's pending retry when a stale run's late replay completes", async () => {
@@ -615,18 +615,18 @@ describe("AiSidebar stream recovery", () => {
     act(runFrames);
     emit({ type: "delta", text: "三", seq: 3 }, 1);
     await flushReplay();
-    expect(textOf(view!)).toContain("正在补齐");
+    expect(textOf(view!)).toContain("Connection restored; filling in missing output…");
 
     resolveRun1Replay([{ type: "done", answer: "一", seq: 3 }]);
     await flushReplay();
-    expect(textOf(view!)).toContain("正在补齐");
+    expect(textOf(view!)).toContain("Connection restored; filling in missing output…");
 
     await act(async () => {
       await vi.advanceTimersByTimeAsync(AI_RESYNC_BACKOFF_MS);
     });
     await flushReplay();
     expect(mocks.runEvents).toHaveBeenCalledTimes(3);
-    expect(textOf(view!)).toContain("已补齐");
+    expect(textOf(view!)).toContain("Caught up on 1 output lines missed while disconnected");
   });
 
   it("dismisses the new run's synced banner on schedule when a stale run's late replay succeeds", async () => {
@@ -657,7 +657,7 @@ describe("AiSidebar stream recovery", () => {
     act(runFrames);
     emit({ type: "delta", text: "三", seq: 3 }, 1);
     await flushReplay();
-    expect(textOf(view!)).toContain("已补齐断线期间的 1 条输出");
+    expect(textOf(view!)).toContain("Caught up on 1 output lines missed while disconnected");
 
     resolveRun1Replay([{ type: "done", answer: "一", seq: 3 }]);
     await flushReplay();
@@ -665,11 +665,11 @@ describe("AiSidebar stream recovery", () => {
     await act(async () => {
       await vi.advanceTimersByTimeAsync(AI_SYNC_NOTICE_DISMISS_MS - 1);
     });
-    expect(textOf(view!)).toContain("已补齐断线期间的 1 条输出");
+    expect(textOf(view!)).toContain("Caught up on 1 output lines missed while disconnected");
     await act(async () => {
       await vi.advanceTimersByTimeAsync(1);
     });
-    expect(textOf(view!)).not.toContain("已补齐");
+    expect(textOf(view!)).not.toContain("Caught up on");
   });
 
   it("replays an interrupted run's canceled terminal without error styling", async () => {
@@ -686,7 +686,7 @@ describe("AiSidebar stream recovery", () => {
       { type: "delta", text: "半截回答", seq: 1 },
       { type: "canceled", message: "Stopped", seq: 2 },
     ]);
-    click(view!.container.querySelector('button[title="终端历史"]')!);
+    click(view!.container.querySelector('button[title="Terminal history"]')!);
     await flush();
     clickButton(view!.container, "Old conversation");
     await flush();
@@ -694,7 +694,7 @@ describe("AiSidebar stream recovery", () => {
 
     expect(textOf(view!)).toContain("半截回答");
     expect(textOf(view!)).toContain("Stopped");
-    expect(textOf(view!)).not.toContain("本轮出错");
+    expect(textOf(view!)).not.toContain("This reply failed");
     expect(useUi.getState().aiBusy).toBe(false);
   });
 });

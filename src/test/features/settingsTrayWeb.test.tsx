@@ -86,7 +86,7 @@ describe("default terminal mode settings", () => {
     registerAccountPreferenceStore({ getView: async () => ({ defaults: {}, overrides: { "terminal.defaultMode": "durable" } }), putOverrides: put, deleteOverrides: async () => {} });
     mounted = mountWithClient(createElement(SettingsView));
     await flush();
-    const group = mounted.container.querySelector('[aria-label="默认终端模式"]');
+    const group = mounted.container.querySelector('[aria-label="Default terminal mode"]');
     const regular = [...(group?.querySelectorAll("button") ?? [])].find((button) => button.textContent === "Temporary terminal");
     if (!regular) throw new Error("Regular terminal option not found");
     click(regular);
@@ -99,14 +99,14 @@ describe("default terminal mode settings", () => {
   it("reports a failed save and keeps the previous mode selected", async () => {
     const toast = vi.fn();
     useUi.setState({ pushToast: toast });
-    registerAccountPreferenceStore({ getView: async () => ({ defaults: {}, overrides: { "terminal.defaultMode": "durable" } }), putOverrides: async () => { throw new Error("保存失败"); }, deleteOverrides: async () => {} });
+    registerAccountPreferenceStore({ getView: async () => ({ defaults: {}, overrides: { "terminal.defaultMode": "durable" } }), putOverrides: async () => { throw new Error("Save failed"); }, deleteOverrides: async () => {} });
     mounted = mountWithClient(createElement(SettingsView));
     await flush();
-    const group = mounted.container.querySelector('[aria-label="默认终端模式"]');
+    const group = mounted.container.querySelector('[aria-label="Default terminal mode"]');
     const regular = [...(group?.querySelectorAll("button") ?? [])].find((button) => button.textContent === "Temporary terminal");
     if (!regular) throw new Error("Regular terminal option not found");
     click(regular);
-    await waitForRendered(() => expect(toast).toHaveBeenCalledWith("error", "保存默认终端模式失败：保存失败"));
+    await waitForRendered(() => expect(toast).toHaveBeenCalledWith("error", "Failed to save the default terminal mode: Save failed"));
 
     expect(regular.getAttribute("aria-pressed")).toBe("false");
     expect(getTerminalPrefs().defaultMode).toBe("durable");
@@ -120,7 +120,7 @@ describe("terminal GPU acceleration settings", () => {
     mounted = mountWithClient(createElement(SettingsView));
     await flush();
     openTerminalAdvanced();
-    const group = mounted.container.querySelector('[aria-label="终端 GPU 加速"]');
+    const group = mounted.container.querySelector('[aria-label="Terminal GPU acceleration"]');
     const buttons = [...(group?.querySelectorAll("button") ?? [])];
     expect(buttons.find((button) => button.textContent === "Auto")?.getAttribute("aria-pressed")).toBe("true");
     const off = buttons.find((button) => button.textContent === "Close");
@@ -130,7 +130,7 @@ describe("terminal GPU acceleration settings", () => {
 
     expect(put).toHaveBeenCalledWith({ "terminal.gpuAcceleration": "off" });
     expect(getTerminalPrefs().gpuAcceleration).toBe("off");
-    expect(mounted.container.textContent).toContain("始终使用兼容渲染");
+    expect(mounted.container.textContent).toContain("Always use compatibility rendering");
   });
 });
 
@@ -140,7 +140,7 @@ describe("terminal link activation settings", () => {
     registerAccountPreferenceStore({ getView: async () => ({ defaults: {}, overrides: {} }), putOverrides: put, deleteOverrides: async () => {} });
     mounted = mountWithClient(createElement(SettingsView));
     await flush();
-    const group = mounted.container.querySelector('[aria-label="链接打开方式"]');
+    const group = mounted.container.querySelector('[aria-label="How links open"]');
     const buttons = [...(group?.querySelectorAll("button") ?? [])];
     expect(buttons.find((button) => button.textContent === "Ctrl/Cmd+click")?.getAttribute("aria-pressed")).toBe("true");
     const plain = buttons.find((button) => button.textContent === "Click");
@@ -188,7 +188,7 @@ describe("durable terminal history limit", () => {
     await flush();
     openTerminalAdvanced();
     await waitForRendered(() =>
-      expect(mounted!.container.querySelector('button[aria-label="持久终端历史上限"][aria-haspopup="listbox"]')).not.toBeNull(),
+      expect(mounted!.container.querySelector('button[aria-label="Persistent terminal history limit"][aria-haspopup="listbox"]')).not.toBeNull(),
     );
   });
 });

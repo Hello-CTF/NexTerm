@@ -56,14 +56,14 @@ const parameterizedSnippet = {
 let mounted: MountedView | undefined;
 
 function actionButton(action: "Insert" | "Run" | "Edit"): HTMLButtonElement {
-  const button = mounted?.container.querySelector<HTMLButtonElement>(`button[aria-label="${action}片段「parameterized」"]`);
+  const button = mounted?.container.querySelector<HTMLButtonElement>(`button[aria-label='${action} snippet "parameterized"']`);
   if (!button) throw new Error("snippet action button not found");
   return button;
 }
 
 function promptDialog(): HTMLElement {
   const dialog = [...document.body.querySelectorAll<HTMLElement>('[role="dialog"]')].find(
-    (candidate) => candidate.textContent?.includes("填写片段变量"),
+    (candidate) => candidate.textContent?.includes("Fill in snippet variables"),
   );
   if (!dialog) throw new Error("snippet variable prompt not found");
   return dialog;
@@ -124,11 +124,11 @@ describe("snippet variable prompt integration", () => {
     mounted = mountWithClient(createElement(SnippetsPanel, { onClose: vi.fn() }));
     await flushUntil(() => mounted?.container.textContent?.includes("parameterized") ?? false);
     click(actionButton("Run"));
-    await flushUntil(() => document.body.textContent?.includes("填写片段变量") ?? false);
+    await flushUntil(() => document.body.textContent?.includes("Fill in snippet variables") ?? false);
 
     const dialog = promptDialog();
-    const service = dialog.querySelector<HTMLInputElement>('input[aria-label="变量 service"]');
-    const script = dialog.querySelector<HTMLTextAreaElement>('textarea[aria-label="变量 script"]');
+    const service = dialog.querySelector<HTMLInputElement>('input[aria-label="Variable service"]');
+    const script = dialog.querySelector<HTMLTextAreaElement>('textarea[aria-label="Variable script"]');
     if (!service || !script) throw new Error("variable fields not found");
     expect(service.value).toBe("nginx");
     expect(dialog.querySelectorAll("input, textarea")).toHaveLength(2);
@@ -136,13 +136,13 @@ describe("snippet variable prompt integration", () => {
 
     clickButton(dialog, "Continue");
     await flush();
-    expect(dialog.textContent).toContain("必填变量「script」不能为空");
+    expect(dialog.textContent).toContain("The required variable \"script\" cannot be empty");
     expect(mocks.write).not.toHaveBeenCalled();
 
     setInputValue(script, "printf one\nprintf two");
     clickButton(dialog, "Continue");
     await flushUntil(() => mocks.write.mock.calls.length === 1);
-    expect(mocks.ask).toHaveBeenCalledWith(expect.stringContaining("包含回车或换行"), expect.anything());
+    expect(mocks.ask).toHaveBeenCalledWith(expect.stringContaining("contains carriage returns or line breaks"), expect.anything());
     expect(writtenText()).toBe("run nginx on api-a 10.0.0.1 production, web: printf one\nprintf two\r");
     expect(mocks.assetGet).toHaveBeenCalledWith("asset-1");
   });
@@ -154,8 +154,8 @@ describe("snippet variable prompt integration", () => {
     click(actionButton("Run"));
     await flushUntil(() => mocks.toast.mock.calls.length > 0);
 
-    expect(mocks.toast).toHaveBeenCalledWith("error", expect.stringContaining("未识别的变量"));
-    expect(document.body.textContent).not.toContain("填写片段变量");
+    expect(mocks.toast).toHaveBeenCalledWith("error", expect.stringContaining("unrecognized variables"));
+    expect(document.body.textContent).not.toContain("Fill in snippet variables");
     expect(mocks.write).not.toHaveBeenCalled();
   });
 
@@ -164,8 +164,8 @@ describe("snippet variable prompt integration", () => {
     mounted = mountWithClient(createElement(SnippetsPanel, { onClose: vi.fn() }));
     await flushUntil(() => mounted?.container.textContent?.includes("parameterized") ?? false);
     click(actionButton("Insert"));
-    await flushUntil(() => document.body.textContent?.includes("填写片段变量") ?? false);
-    const input = promptDialog().querySelector<HTMLInputElement>('input[aria-label="变量 service"]');
+    await flushUntil(() => document.body.textContent?.includes("Fill in snippet variables") ?? false);
+    const input = promptDialog().querySelector<HTMLInputElement>('input[aria-label="Variable service"]');
     if (!input) throw new Error("service input not found");
     setInputValue(input, "worker");
     clickButton(promptDialog(), "Continue");
@@ -188,6 +188,6 @@ describe("snippet variable prompt integration", () => {
     await flush();
 
     expect(mocks.snippetUpdate).toHaveBeenCalledWith("sn-vars", "parameterized", parameterizedSnippet.body);
-    expect(document.body.textContent).not.toContain("填写片段变量");
+    expect(document.body.textContent).not.toContain("Fill in snippet variables");
   });
 });

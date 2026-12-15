@@ -128,7 +128,7 @@ func TestSSHImportClientApplyCreatesFolderGroups(t *testing.T) {
 	if !reused {
 		t.Fatalf("Web was not created under the existing production group: %+v", groups)
 	}
-	if !strings.Contains(strings.Join(result.Warnings, "\n"), "使用密码认证") {
+	if !strings.Contains(strings.Join(result.Warnings, "\n"), "uses password authentication") {
 		t.Fatalf("warnings = %q, want the password re-entry note", result.Warnings)
 	}
 }
@@ -210,7 +210,7 @@ func TestSSHImportClientSourceErrors(t *testing.T) {
 		}
 	}
 	expect(`{"args":{"source":"xshell"}}`, ipc.CodeBadParam, "Xshell")
-	expect(`{"args":{"source":"mobaxterm","path":`+strconvQuote(filepath.Join(t.TempDir(), "missing.ini"))+`}}`, ipc.CodeBadParam, "找不到")
+	expect(`{"args":{"source":"mobaxterm","path":`+strconvQuote(filepath.Join(t.TempDir(), "missing.ini"))+`}}`, ipc.CodeBadParam, "Cannot find")
 	expect(`{"args":{"source":"securecrt","path":`+strconvQuote(sshImportClientFixture("xshell", "Sessions"))+`}}`, ipc.CodeBadParam, "SecureCRT")
 	if runtime.GOOS != "windows" {
 		expect(`{"args":{"source":"putty"}}`, ipc.CodeUnsupported, ".reg")

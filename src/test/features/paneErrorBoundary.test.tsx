@@ -135,7 +135,7 @@ describe("panel-level error boundary", () => {
     expect(alert?.textContent).toContain("A panel error occurred");
     expect(alert?.textContent).toContain("settings exploded");
 
-    const tablist = mounted.container.querySelector('[role="tablist"][aria-label="标签页"]');
+    const tablist = mounted.container.querySelector('[role="tablist"][aria-label="Tabs"]');
     expect(tablist?.textContent).toContain("Audit");
 
     const close = panel?.querySelector<HTMLButtonElement>('[role="alert"] button:last-child');

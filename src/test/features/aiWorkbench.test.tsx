@@ -1,6 +1,6 @@
 /** @vitest-environment jsdom */
 
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, createElement } from "react";
 import { chooseSelectOption, click, clickButton, flush, mount, setInputValue, waitForRendered, type MountedView } from "./reactTestUtils";
 import type { AiConversationSummaryDto } from "../../ipc/types";
@@ -46,6 +46,8 @@ vi.mock("../../features/hosts/hostLabel", () => ({
 
 import { useUi, GLOBAL_AI_BOARD_KEY, type AppTab, type Workspace } from "../../app/store";
 import { AiWorkbenchView } from "../../features/ai/workbench/AiWorkbenchView";
+import { applyLocale } from "../../i18n";
+import enUi from "../../i18n/locales/en/ui.json";
 import { HostAiHistoryPanel } from "../../features/ai/workbench/HostAiHistoryPanel";
 
 function conversation(overrides: Partial<AiConversationSummaryDto> = {}): AiConversationSummaryDto {
@@ -96,6 +98,10 @@ function workspace(id: string, kind: Workspace["kind"], tabs: AppTab[] = [], ext
   } as Workspace;
 }
 
+// English plural forms come from the en catalog, which the shared test setup does not load.
+beforeAll(() => applyLocale("en", enUi as Parameters<typeof applyLocale>[1], {}));
+afterAll(() => applyLocale("en", {}, {}));
+
 beforeEach(() => {
   vi.clearAllMocks();
   document.body.replaceChildren();
@@ -127,7 +133,7 @@ afterEach(() => {
 
 async function selectConversation(title: string) {
   await waitForRendered(() => expect(text()).toContain(title));
-  const row = [...document.querySelectorAll<HTMLButtonElement>('ul[aria-label="AI 对话列表"] button')].find((button) => button.textContent?.includes(title));
+  const row = [...document.querySelectorAll<HTMLButtonElement>('ul[aria-label="AI conversation list"] button')].find((button) => button.textContent?.includes(title));
   if (!row) throw new Error(`row not found: ${title}`);
   click(row);
   await waitForRendered(() => expect(text()).toContain("nginx is running again"));
@@ -139,8 +145,8 @@ describe("HostAiHistoryPanel", () => {
     await waitForRendered(() => expect(text()).toContain("Restart nginx"));
     expect(text()).not.toContain("Check replication");
     expect(lastOverview()).toMatchObject({ assetId: "asset-web" });
-    expect(document.querySelector('button[aria-label="按主机筛选"]')).toBeNull();
-    expect(document.querySelector('button[aria-label="按状态筛选"]')).toBeNull();
+    expect(document.querySelector('button[aria-label="Filter by host"]')).toBeNull();
+    expect(document.querySelector('button[aria-label="Filter by status"]')).toBeNull();
   });
 
   it("goes to the global workbench in the tools workspace with this host preselected", async () => {
@@ -168,7 +174,7 @@ describe("conversation list width", () => {
     mounted = mount(createElement(HostAiHistoryPanel, { visible: true, assetId: "asset-web" }));
     await waitForRendered(() => expect(text()).toContain("Restart nginx"));
     expect(listWidth()).toBe("280px");
-    const separator = document.querySelector<HTMLElement>('[role="separator"][aria-label="调整对话列表宽度"]');
+    const separator = document.querySelector<HTMLElement>('[role="separator"][aria-label="Resize conversation list"]');
     if (!separator) throw new Error("list separator not found");
     act(() => {
       separator.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowLeft", shiftKey: true, bubbles: true }));
@@ -200,7 +206,7 @@ describe("AiWorkbenchView", () => {
     await waitForRendered(() => expect(lastOverview()).toMatchObject({ status: "failed" }));
     await waitForRendered(() => expect(text()).not.toContain("Restart nginx"));
 
-    setInputValue(document.querySelector<HTMLInputElement>('input[aria-label="搜索 AI 对话"]')!, "replication");
+    setInputValue(document.querySelector<HTMLInputElement>('input[aria-label="Search AI conversations"]')!, "replication");
     // The search is debounced; its timer and the reload it starts run inside act.
     await act(async () => {
       await new Promise((resolve) => setTimeout(resolve, 350));
@@ -227,13 +233,13 @@ describe("AiWorkbenchView", () => {
     expect(mocks.messages).toHaveBeenCalledTimes(1);
     expect(text()).toContain("please restart nginx");
     expect(document.querySelector("textarea")).toBeNull();
-    expect(document.querySelector('button[aria-label="编辑并重新发送"]')).toBeNull();
+    expect(document.querySelector('button[aria-label="Edit and resend"]')).toBeNull();
     const details = document.querySelector('[data-testid="ai-workbench-details"]')!;
     await waitForRendered(() => expect(details.textContent).toContain("systemctl restart nginx"));
     expect(details.textContent).toContain("/etc/nginx/nginx.conf");
     expect(details.textContent).toContain("Allowed once");
     expect(details.textContent).toContain("Work · gpt-x");
-    expect(details.textContent).toContain("重试 1 次");
+    expect(details.textContent).toContain("1 retry");
     expect(details.textContent).toContain("web-01");
   });
 
@@ -256,7 +262,7 @@ describe("AiWorkbenchView", () => {
     mocks.overview.mockResolvedValue({ items: [{ ...WEB, status: "running" }], total: 1, hosts: [] });
     mounted = mount(createElement(AiWorkbenchView, { visible: true }));
     await selectConversation("Restart nginx");
-    expect(text()).toContain("确认和停止请在侧边栏操作");
+    expect(text()).toContain("Confirm and stop from the sidebar.");
     expect(document.querySelector("textarea")).toBeNull();
   });
 
@@ -264,15 +270,15 @@ describe("AiWorkbenchView", () => {
     mounted = mount(createElement(AiWorkbenchView, { visible: true }));
     await selectConversation("Restart nginx");
     mocks.runs.mockResolvedValueOnce([{ ...RUN, status: "running", finishedAt: undefined }]);
-    click(document.querySelector('button[aria-label="删除对话「Restart nginx」"]')!);
+    click(document.querySelector('button[aria-label=\'Delete conversation "Restart nginx"\']')!);
     await flush();
     expect(mocks.remove).not.toHaveBeenCalled();
     expect(mocks.ask).not.toHaveBeenCalled();
 
-    click(document.querySelector('button[aria-label="删除对话「Restart nginx」"]')!);
+    click(document.querySelector('button[aria-label=\'Delete conversation "Restart nginx"\']')!);
     await waitForRendered(() => expect(mocks.remove).toHaveBeenCalledWith("conv-web"));
     expect(mocks.ask).toHaveBeenCalledTimes(1);
-    await waitForRendered(() => expect(document.querySelector('ul[aria-label="AI 对话列表"]')?.textContent).not.toContain("Restart nginx"));
+    await waitForRendered(() => expect(document.querySelector('ul[aria-label="AI conversation list"]')?.textContent).not.toContain("Restart nginx"));
     expect(text()).toContain("Select a conversation on the left to view it");
   });
 
@@ -303,7 +309,7 @@ describe("AiWorkbenchView", () => {
     await waitForRendered(() => expect(mocks.exportConversations).toHaveBeenCalled());
     expect(mocks.exportConversations.mock.calls[0][0]).toMatchObject({ dryRun: true, assetId: "asset-web", status: "completed", format: "zip" });
     const dialog = document.querySelector('[data-testid="ai-archive-dialog"]')!;
-    await waitForRendered(() => expect(dialog.textContent).toContain("将导出 2 个"));
+    await waitForRendered(() => expect(dialog.textContent).toContain("2 conversations match, 2 will be exported"));
     click([...dialog.querySelectorAll("button")].find((button) => button.textContent === "Export")!);
     await flush();
     await waitForRendered(() => expect(mocks.finishSave).toHaveBeenCalled());

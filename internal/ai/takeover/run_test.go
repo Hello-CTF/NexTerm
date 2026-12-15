@@ -223,7 +223,7 @@ func TestSendKeysTabIDRejected(t *testing.T) {
 	h.run(t, stream, RunArgs{})
 	events := waitClosed(t, stream)
 	result := waitEvent(t, stream, "toolResult")
-	if result.OK || !strings.Contains(result.Text, "终端接管只支持") {
+	if result.OK || !strings.Contains(result.Text, "Terminal take-over can only") {
 		t.Fatalf("result=%+v", result)
 	}
 	h.mu.Lock()
@@ -312,7 +312,7 @@ func TestWaitForCancelAndInvalidRegex(t *testing.T) {
 		h.run(t, stream, RunArgs{})
 		events := waitClosed(t, stream)
 		result := waitEvent(t, stream, "toolResult")
-		if !strings.Contains(result.Text, "正则无效") {
+		if !strings.Contains(result.Text, "Invalid regular expression") {
 			t.Fatalf("result=%+v", result)
 		}
 		done, _ := counts(events)

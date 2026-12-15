@@ -359,7 +359,7 @@ describe("unified transfer queue panel (FileTree)", () => {
     expect(pathTitle).toContain(LOCAL_FILE);
     expect(pathTitle).toContain("~/nginx-access.log");
     expect(pathTitle.indexOf(LOCAL_FILE)).toBeLessThan(pathTitle.indexOf("~/nginx-access.log"));
-    expect(panel!.textContent).toContain("1 个进行中");
+    expect(panel!.textContent).toContain("1 in progress");
 
     resolveUpload(42_118);
     await waitFor(() => expect(panelRows(mounted!.container)[0]?.textContent).toContain("Completed"));
@@ -392,7 +392,7 @@ describe("unified transfer queue panel (FileTree)", () => {
     const row = panelRows(mounted!.container)[0];
     expect(row?.textContent).toContain("connection reset");
     const errorText = mocks.toast.mock.calls.find((c) => c[0] === "error")?.[1] ?? "";
-    expect(errorText).toContain("上传失败");
+    expect(errorText).toContain("Upload failed");
     expect(errorText).toContain("~/nginx-access.log");
     expect(errorText).toContain("connection reset");
     expect(errorText).not.toContain("srv-");
@@ -423,7 +423,7 @@ describe("unified transfer queue panel (FileTree)", () => {
     const pathTitle = panelTitles(panel!);
     expect(pathTitle).toContain(LOCAL_SAVE);
     expect(pathTitle.indexOf("~/a.txt")).toBeLessThan(pathTitle.indexOf(LOCAL_SAVE));
-    expect(panel!.textContent).toContain("1 个进行中");
+    expect(panel!.textContent).toContain("1 in progress");
 
     resolveDownload(10);
     await waitFor(() =>
@@ -745,7 +745,7 @@ describe("drag-and-drop upload (FileTree)", () => {
     dropOn(list, [new File(["x"], "d.txt")]);
 
     await waitFor(() =>
-      expect(mocks.toast).toHaveBeenCalledWith("info", expect.stringContaining("已取消上传")),
+      expect(mocks.toast).toHaveBeenCalledWith("info", expect.stringContaining("Upload canceled")),
     );
     await waitFor(() =>
       expect(mocks.dropStaged).toHaveBeenCalledWith(expect.stringContaining("d.txt")),
@@ -762,7 +762,7 @@ describe("folder upload (FileTree)", () => {
   });
 
   it("provides a folder upload entry in the file bar menu", () => {
-    click(mounted!.container.querySelector('button[aria-label="更多文件操作"]')!);
+    click(mounted!.container.querySelector('button[aria-label="More file actions"]')!);
     const item = [...mounted!.container.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')].find((b) =>
       b.textContent?.startsWith("Upload folder…"),
     );
@@ -792,10 +792,10 @@ describe("folder upload (FileTree)", () => {
     );
     expect(mocks.askChoice).toHaveBeenCalledTimes(1);
     expect(mocks.askChoice).toHaveBeenCalledWith(
-      expect.stringContaining("「pics」"),
+      expect.stringContaining("\"pics\""),
       expect.objectContaining({ title: "Upload folder" }),
     );
-    expect(mocks.askChoice.mock.calls[0]?.[0]).toContain("共 2 个文件");
+    expect(mocks.askChoice.mock.calls[0]?.[0]).toContain(": 2 files,");
     expect(modeDialogChoices()).toEqual(["perFile"]);
   });
 
@@ -816,7 +816,7 @@ describe("folder upload (FileTree)", () => {
     dropFoldersOn(list, [fakeDir("pics", [fakeFile("a\\b.jpg")])]);
 
     await waitFor(() =>
-      expect(mocks.toast).toHaveBeenCalledWith("error", expect.stringContaining("反斜杠")),
+      expect(mocks.toast).toHaveBeenCalledWith("error", expect.stringContaining("contains a backslash")),
     );
     const errorText = mocks.toast.mock.calls.find((c) => c[0] === "error")?.[1] ?? "";
     expect(errorText).toContain("a\\b.jpg");
@@ -862,7 +862,7 @@ describe("folder upload (FileTree)", () => {
     expect(mocks.dropStaged).toHaveBeenCalledWith("/staged/b.jpg");
     expect(mocks.toast).toHaveBeenCalledWith(
       "success",
-      expect.stringContaining("已上传并解包"),
+      expect.stringContaining("Uploaded and extracted"),
     );
   });
 
@@ -871,7 +871,7 @@ describe("folder upload (FileTree)", () => {
     dropFoldersOn(list, [fakeDir("pics", [fakeFile("a.jpg"), fakeDir("sub", [fakeFile("b.jpg")])])]);
 
     await waitFor(() =>
-      expect(mocks.toast).toHaveBeenCalledWith("info", expect.stringContaining("已取消上传")),
+      expect(mocks.toast).toHaveBeenCalledWith("info", expect.stringContaining("Upload canceled")),
     );
     expect(mocks.upload).not.toHaveBeenCalled();
     expect(mocks.packUpload).not.toHaveBeenCalled();
@@ -886,7 +886,7 @@ describe("folder upload (FileTree)", () => {
     await waitFor(() =>
       expect(mocks.toast).toHaveBeenCalledWith(
         "success",
-        expect.stringContaining("已创建空文件夹"),
+        expect.stringContaining("Created empty folder"),
       ),
     );
     expect(mocks.askChoice).not.toHaveBeenCalled();
@@ -915,7 +915,7 @@ describe("folder upload (FileTree)", () => {
     expect(mocks.askChoice).toHaveBeenCalledTimes(2);
     expect(mocks.askChoice).toHaveBeenNthCalledWith(
       2,
-      expect.stringContaining("同名文件"),
+      expect.stringContaining("How should files with the same name be handled?"),
       expect.objectContaining({ title: "Upload folder" }),
     );
     await waitFor(() => expect(mocks.dropStaged).toHaveBeenCalledWith("/staged/a.jpg"));

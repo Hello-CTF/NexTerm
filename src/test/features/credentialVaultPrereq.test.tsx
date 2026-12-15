@@ -187,10 +187,10 @@ afterEach(() => {
 describe("Vault-not-initialized gate (credentials entry)", () => {
   it("sidebar: New Credential with an uninitialized vault opens the init modal first, not the create form", async () => {
     mounted = withClient(createElement(CredentialsSidebar));
-    await flushUntil(() => !!mounted!.container.querySelector('button[title="新建凭据"]'));
+    await flushUntil(() => !!mounted!.container.querySelector('button[title="New credential"]'));
     expect(mounted!.container.querySelector(".nx-modal")).toBeNull();
 
-    click(mounted!.container.querySelector('button[title="新建凭据"]')!);
+    click(mounted!.container.querySelector('button[title="New credential"]')!);
     await flushUntil(() => modalHeaders().includes("Initialize credential protection"));
 
     expect(modalHeaders()).not.toContain("New credential");
@@ -199,8 +199,8 @@ describe("Vault-not-initialized gate (credentials entry)", () => {
 
   it("after init succeeds it resumes the original action: opens the new-credential form", async () => {
     mounted = withClient(createElement(CredentialsSidebar));
-    await flushUntil(() => !!mounted!.container.querySelector('button[title="新建凭据"]'));
-    click(mounted!.container.querySelector('button[title="新建凭据"]')!);
+    await flushUntil(() => !!mounted!.container.querySelector('button[title="New credential"]'));
+    click(mounted!.container.querySelector('button[title="New credential"]')!);
     await flushUntil(() => !!initModal());
 
     completeInit();
@@ -212,8 +212,8 @@ describe("Vault-not-initialized gate (credentials entry)", () => {
 
   it("init modal keeps the 8-character minimum; short passwords cannot be submitted", async () => {
     mounted = withClient(createElement(CredentialsSidebar));
-    await flushUntil(() => !!mounted!.container.querySelector('button[title="新建凭据"]'));
-    click(mounted!.container.querySelector('button[title="新建凭据"]')!);
+    await flushUntil(() => !!mounted!.container.querySelector('button[title="New credential"]'));
+    click(mounted!.container.querySelector('button[title="New credential"]')!);
     await flushUntil(() => !!initModal());
 
     const submit = [...initModal()!.querySelectorAll("button")].find(
@@ -226,8 +226,8 @@ describe("Vault-not-initialized gate (credentials entry)", () => {
 
   it("init modal completes initialization with an empty password", async () => {
     mounted = withClient(createElement(CredentialsSidebar));
-    await flushUntil(() => !!mounted!.container.querySelector('button[title="新建凭据"]'));
-    click(mounted!.container.querySelector('button[title="新建凭据"]')!);
+    await flushUntil(() => !!mounted!.container.querySelector('button[title="New credential"]'));
+    click(mounted!.container.querySelector('button[title="New credential"]')!);
     await flushUntil(() => !!initModal());
 
     const submit = [...initModal()!.querySelectorAll("button")].find(
@@ -242,8 +242,8 @@ describe("Vault-not-initialized gate (credentials entry)", () => {
 
   it("canceling init neither opens the create form nor calls initialize", async () => {
     mounted = withClient(createElement(CredentialsSidebar));
-    await flushUntil(() => !!mounted!.container.querySelector('button[title="新建凭据"]'));
-    click(mounted!.container.querySelector('button[title="新建凭据"]')!);
+    await flushUntil(() => !!mounted!.container.querySelector('button[title="New credential"]'));
+    click(mounted!.container.querySelector('button[title="New credential"]')!);
     await flushUntil(() => !!initModal());
 
     clickButton(initModal()!, "Cancel");
@@ -255,9 +255,9 @@ describe("Vault-not-initialized gate (credentials entry)", () => {
   it("initialized vault opens the new-credential form directly, with no init modal", async () => {
     mocks.vaultStatus.mockResolvedValue(DPAPI_VAULT);
     mounted = withClient(createElement(CredentialsSidebar));
-    await flushUntil(() => !!mounted!.container.querySelector('button[title="新建凭据"]'));
+    await flushUntil(() => !!mounted!.container.querySelector('button[title="New credential"]'));
 
-    click(mounted!.container.querySelector('button[title="新建凭据"]')!);
+    click(mounted!.container.querySelector('button[title="New credential"]')!);
     await flushUntil(() => modalHeaders().includes("New credential"));
     expect(initModal()).toBeNull();
     expect(mocks.initMaster).not.toHaveBeenCalled();
@@ -313,7 +313,7 @@ describe("Vault-not-initialized gate (asset flows)", () => {
     setInputValue(nameInput, "web-01");
     const hostInput = editor.querySelector<HTMLInputElement>('input[placeholder="1.2.3.4"]')!;
     setInputValue(hostInput, "10.0.0.8");
-    const passwordInput = editor.querySelector<HTMLInputElement>('input[aria-label="凭据密码"]')!;
+    const passwordInput = editor.querySelector<HTMLInputElement>('input[aria-label="Credential password"]')!;
     setInputValue(passwordInput, "s3cret");
     clickButton(editor, "Save");
 
@@ -322,7 +322,7 @@ describe("Vault-not-initialized gate (asset flows)", () => {
     await flushUntil(() => mocks.assetCreate.mock.calls.length > 0);
     await flushUntil(() => onSaved.mock.calls.length > 0 && !mounted!.container.textContent?.includes("Saving..."));
     for (const call of mocks.toast.mock.calls) {
-      expect(String(call[1])).not.toContain("尚未初始化");
+      expect(String(call[1])).not.toMatch(/not (?:been )?initialized/);
     }
   });
 
@@ -370,7 +370,7 @@ describe("Vault-not-initialized gate (asset flows)", () => {
     expect(initModal()).toBeNull();
 
     const passwordInput = assetEditorModal()!.querySelector<HTMLInputElement>(
-      'input[aria-label="凭据密码"]',
+      'input[aria-label="Credential password"]',
     );
     if (!passwordInput) throw new Error("credential password input not found");
     setInputValue(passwordInput, "s3cret");
@@ -396,7 +396,7 @@ describe("Vault-not-initialized gate (asset flows)", () => {
     await flushUntil(() => !!assetEditorModal());
 
     const passwordInput = assetEditorModal()!.querySelector<HTMLInputElement>(
-      'input[aria-label="凭据密码"]',
+      'input[aria-label="Credential password"]',
     );
     if (!passwordInput) throw new Error("credential password input not found");
     setInputValue(passwordInput, "s3cret");
@@ -412,7 +412,7 @@ describe("Vault-not-initialized gate (asset flows)", () => {
     await flushUntil(() => mocks.assetUpdate.mock.calls.length > 0);
     await flushUntil(() => onSaved.mock.calls.length > 0 && !mounted!.container.textContent?.includes("Saving..."));
     for (const call of mocks.toast.mock.calls) {
-      expect(String(call[1])).not.toContain("尚未初始化");
+      expect(String(call[1])).not.toMatch(/not (?:been )?initialized/);
     }
   });
 
@@ -455,7 +455,7 @@ describe("Locked-vault unlock gate on asset save (M205 finding 5)", () => {
 
   function passwordInput(): HTMLInputElement {
     const input = assetEditorModal()!.querySelector<HTMLInputElement>(
-      'input[aria-label="凭据密码"]',
+      'input[aria-label="Credential password"]',
     );
     if (!input) throw new Error("credential password input not found");
     return input;
@@ -487,7 +487,7 @@ describe("Locked-vault unlock gate on asset save (M205 finding 5)", () => {
     clickButton(assetEditorModal()!, "Save");
 
     await flushUntil(() => mocks.toast.mock.calls.length > 0);
-    expect(mocks.toast).toHaveBeenCalledWith("error", "解锁失败：保护密码错误");
+    expect(mocks.toast).toHaveBeenCalledWith("error", "Unlock failed: Incorrect protection password");
     expect(mocks.setCredential).not.toHaveBeenCalled();
     expect(mocks.assetUpdate).not.toHaveBeenCalled();
     await flush();
@@ -517,7 +517,7 @@ describe("Locked-vault unlock gate on new credential (M205 finding 5)", () => {
       createElement(NewCredentialModal, { onClose: () => {}, onSaved }),
     );
     const nameInput = mounted.container.querySelector<HTMLInputElement>(
-      'input[placeholder="例如：db-prod"]',
+      'input[placeholder="For example: db-prod"]',
     );
     if (!nameInput) throw new Error("name input not found");
     setInputValue(nameInput, "db-prod");
@@ -551,7 +551,7 @@ describe("Locked-vault unlock gate on new credential (M205 finding 5)", () => {
       createElement(NewCredentialModal, { onClose: () => {}, onSaved }),
     );
     const nameInput = mounted.container.querySelector<HTMLInputElement>(
-      'input[placeholder="例如：db-prod"]',
+      'input[placeholder="For example: db-prod"]',
     );
     if (!nameInput) throw new Error("name input not found");
     setInputValue(nameInput, "db-prod");
@@ -576,7 +576,7 @@ describe("Locked-vault unlock gate on new credential (M205 finding 5)", () => {
 
     clickButton(mounted!.container, "Save");
     await flushUntil(() => mocks.toast.mock.calls.length > 0);
-    expect(mocks.toast).toHaveBeenCalledWith("error", "解锁失败：保护密码错误");
+    expect(mocks.toast).toHaveBeenCalledWith("error", "Unlock failed: Incorrect protection password");
     expect(mocks.setCredential).not.toHaveBeenCalled();
     await flush();
     expect(mounted!.container.querySelector<HTMLInputElement>('input[type="password"]')?.value).toBe(

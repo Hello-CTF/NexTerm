@@ -165,7 +165,7 @@ describe("a multi-host run the backend lost", () => {
     await cancelMultiHostRun("snip");
     const snapshot = getMultiHostRun("snip");
     expect(snapshot.run?.status).toBe("running");
-    expect(snapshot.error).toContain("取消失败");
+    expect(snapshot.error).toContain("Cancel failed");
     expect(snippetRuns()).toHaveLength(1);
   });
 

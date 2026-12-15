@@ -131,7 +131,7 @@ describe("remote tab titles (OSC 0/2)", () => {
       expect(titleOf()).toBe(title);
     }
     // At the 80 code point cap a straddling cluster is dropped whole, never split.
-    const prefix = "Medium".repeat(76);
+    const prefix = "中".repeat(76);
     applyRemoteTabTitle("t1", `${prefix}${family}tail`);
     expect(titleOf()).toBe(prefix);
     applyRemoteTabTitle("t1", "🙂".repeat(100));
@@ -165,17 +165,17 @@ describe("remote tab titles (OSC 0/2)", () => {
   it("an emoji rename and an AI dock title survive a layout round trip", () => {
     const title = "🚀 部署 👨\u200d👩\u200d👧\u200d👦 ❤\ufe0f";
     seed([terminal("t1", { title, renamedByUser: true, customTitleAt: 1700000000000 })]);
-    const longAiTitle = `${"Medium".repeat(78)}🇯🇵tail`;
+    const longAiTitle = `${"中".repeat(78)}🇯🇵tail`;
     useUi.setState({
       aiBoards: { ws: { tabs: [{ id: "ai1", title: longAiTitle }], activeTabId: "ai1" } },
     } as never);
     const parsed = sanitizeLayout(JSON.parse(JSON.stringify(serializeLayout(useUi.getState()))));
     expect(parsed?.workspaces[0].panes[0].tabs[0]).toMatchObject({ title, renamedByUser: true });
-    expect(parsed?.aiBoards?.ws?.tabs[0].title).toBe(`${"Medium".repeat(78)}🇯🇵`);
-    const clipped = `${"Medium".repeat(79)}🇯🇵`;
+    expect(parsed?.aiBoards?.ws?.tabs[0].title).toBe(`${"中".repeat(78)}🇯🇵`);
+    const clipped = `${"中".repeat(79)}🇯🇵`;
     useUi.setState({ aiBoards: { ws: { tabs: [{ id: "ai1", title: clipped }], activeTabId: "ai1" } } } as never);
     const reparsed = sanitizeLayout(JSON.parse(JSON.stringify(serializeLayout(useUi.getState()))));
-    expect(reparsed?.aiBoards?.ws?.tabs[0].title).toBe("Medium".repeat(79));
+    expect(reparsed?.aiBoards?.ws?.tabs[0].title).toBe("中".repeat(79));
   });
 
   it("renamedByUser survives a layout serialize/sanitize round trip", () => {

@@ -113,7 +113,7 @@ describe("composer voice input", () => {
     mounted = mount(createElement(Harness, { initial: "" }));
     await speak("a long instruction that lost words");
     expect(textarea().value).toBe("a long instruction that lost words");
-    expect(mounted.container.textContent).toContain("丢失了较多内容");
+    expect(mounted.container.textContent).toContain("lost a lot of content");
     expect([...mounted.container.querySelectorAll("button")].some((b) => b.textContent?.trim() === "AI cleanup")).toBe(false);
   });
 });

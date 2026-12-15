@@ -177,7 +177,7 @@ describe("session list resynchronization after closeTab", () => {
     expect(mocks.closeTab).toHaveBeenCalledTimes(2);
     expect(mocks.closeTab).toHaveBeenLastCalledWith("bt1", "detach", "s1");
     expect(useUi.getState().workspaces[0]?.panes[0]?.tabs).toEqual([]);
-    expect(useUi.getState().toasts.map((toast) => toast.text).join("\n")).toContain("Background sessions");
+    expect(useUi.getState().toasts.map((toast) => toast.text).join("\n")).toContain("Background Sessions");
   });
 
   it.each(["reconnecting", "disconnected", "failed"] as const)("only detaches a persistent terminal asked to be killed while its host is %s", async (status) => {
@@ -191,7 +191,7 @@ describe("session list resynchronization after closeTab", () => {
     expect(mocks.closeTab).toHaveBeenCalledTimes(1);
     expect(mocks.closeTab).toHaveBeenCalledWith("bt1", "detach", "s1");
     expect(report.remoteKillSkipped).toBe(true);
-    expect(useUi.getState().toasts.map((toast) => toast.text).join("\n")).toContain("远端进程未能结束");
+    expect(useUi.getState().toasts.map((toast) => toast.text).join("\n")).toContain("the remote process could not be ended");
   });
 
   it("detaches a persistent terminal closed by default on a disconnected host without a skipped-kill notice", async () => {
@@ -204,7 +204,7 @@ describe("session list resynchronization after closeTab", () => {
 
     expect(mocks.closeTab).toHaveBeenCalledWith("bt1", "detach", "s1");
     expect(report.remoteKillSkipped).not.toBe(true);
-    expect(useUi.getState().toasts.map((toast) => toast.text).join("\n")).not.toContain("远端进程未能结束");
+    expect(useUi.getState().toasts.map((toast) => toast.text).join("\n")).not.toContain("the remote process could not be ended");
   });
 
   it("still kills a persistent terminal on a connected host when asked", async () => {

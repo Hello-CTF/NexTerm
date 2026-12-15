@@ -19,7 +19,7 @@ func TestRepeatedUnknownToolCallsEndRunAsFailedWithPersistedResults(t *testing.T
 		t.Fatalf("terminal events done=%d error=%d events=%+v", done, failed, events)
 	}
 	last := events[len(events)-1]
-	if last.Type != "error" || !strings.Contains(last.Message, "模型反复调用失败的工具 no_such_tool") {
+	if last.Type != "error" || !strings.Contains(last.Message, "The model kept calling the failing tool no_such_tool") {
 		t.Fatalf("last=%+v", last)
 	}
 	rows, err := storage.MsgList(context.Background(), response.ConversationID)

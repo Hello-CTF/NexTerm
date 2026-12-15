@@ -204,7 +204,7 @@ describe("AiSidebar session restore", () => {
     const textarea = view!.container.querySelector("textarea");
     if (!textarea) throw new Error("input textarea not found");
     setInputValue(textarea, text);
-    click(view!.container.querySelector('button[title="发送（Enter）"]')!);
+    click(view!.container.querySelector('button[title="Send (Enter)"]')!);
     await flush();
   }
 
@@ -219,7 +219,7 @@ describe("AiSidebar session restore", () => {
 
     expect(aiTabBusyIds.has("tab-bound")).toBe(false);
     expect(useUi.getState().aiBusy).toBe(false);
-    expect(view!.container.querySelector('[aria-label="AI 正在回答"]')).toBeNull();
+    expect(view!.container.querySelector('[aria-label="The AI is replying"]')).toBeNull();
   });
 
   it("keeps the busy entry when the run list could not be fetched", async () => {
@@ -260,7 +260,7 @@ describe("AiSidebar session restore", () => {
 
     expect(aiTabBusyIds.has("tab-bound")).toBe(true);
     expect(aiTabRunControls.get("tab-bound")).not.toBe(foreign);
-    expect(view!.container.querySelector('button[aria-label="停止"]')).not.toBeNull();
+    expect(view!.container.querySelector('button[aria-label="Stop"]')).not.toBeNull();
   });
 
   it("restores the bound conversation on mount instead of a blank session", async () => {
@@ -271,7 +271,7 @@ describe("AiSidebar session restore", () => {
     expect(mocks.messages).toHaveBeenCalledWith("conv-1");
     expect(textOf(view!)).toContain("旧问题");
     expect(textOf(view!)).toContain("旧回答");
-    expect(textOf(view!)).not.toContain("开始新的对话");
+    expect(textOf(view!)).not.toContain("Type below to start a new conversation.");
   });
 
   it("continues the restored conversation instead of creating a blank replacement", async () => {
@@ -291,7 +291,7 @@ describe("AiSidebar session restore", () => {
     mountSidebar();
     await flushReplay();
 
-    expect(textOf(view!)).toContain("开始新的对话");
+    expect(textOf(view!)).toContain("Type below to start a new conversation.");
     await send("New question");
     expect(mocks.chat).toHaveBeenCalledWith(
       expect.objectContaining({ conversationId: undefined }),
@@ -304,13 +304,13 @@ describe("AiSidebar session restore", () => {
     mountSidebar();
     await flushReplay();
 
-    expect(textOf(view!)).toContain("未能打开此对话：会话库不可用");
-    expect(textOf(view!)).not.toContain("开始新的对话");
+    expect(textOf(view!)).toContain("Could not open this conversation: 会话库不可用");
+    expect(textOf(view!)).not.toContain("Type below to start a new conversation.");
 
     clickButton(view!.container, "Retry");
     await flushReplay();
     expect(textOf(view!)).toContain("旧问题");
-    expect(textOf(view!)).not.toContain("会话加载失败");
+    expect(textOf(view!)).not.toContain("Could not open this conversation");
   });
 
   it("clears the error state after deleting the current conversation following a restore failure", async () => {
@@ -318,17 +318,17 @@ describe("AiSidebar session restore", () => {
     mocks.messages.mockRejectedValueOnce(new Error("会话库不可用"));
     mountSidebar();
     await flushReplay();
-    expect(textOf(view!)).toContain("未能打开此对话：会话库不可用");
+    expect(textOf(view!)).toContain("Could not open this conversation: 会话库不可用");
 
-    click(view!.container.querySelector('button[title="终端历史"]')!);
+    click(view!.container.querySelector('button[title="Terminal history"]')!);
     await flush();
-    click(view!.container.querySelector('button[aria-label="删除对话「Investigate 502」"]')!);
+    click(view!.container.querySelector('button[aria-label=\'Delete conversation "Investigate 502"\']')!);
     await flushUntil(() => mocks.conversationDelete.mock.calls.length > 0);
     await flush();
 
     expect(mocks.conversationDelete).toHaveBeenCalledWith("conv-1");
-    expect(textOf(view!)).not.toContain("会话加载失败");
-    expect(textOf(view!)).toContain("开始新的对话");
+    expect(textOf(view!)).not.toContain("Could not open this conversation");
+    expect(textOf(view!)).toContain("Type below to start a new conversation.");
   });
 
   it("replays an interrupted run with a pending question into the restored session", async () => {
@@ -398,21 +398,21 @@ describe("AiSidebar session restore", () => {
       items: [{ content: "Collect data", status: "in_progress" }],
     });
     await flush();
-    const ring = () => view!.container.querySelector('span[role="img"]:not([aria-label="AI 正在回答"])');
-    expect(ring()?.getAttribute("aria-label")).toContain("上下文占用");
+    const ring = () => view!.container.querySelector('span[role="img"]:not([aria-label="The AI is replying"])');
+    expect(ring()?.getAttribute("aria-label")).toContain("Context usage");
     expect(textOf(view!)).toContain("Task list");
 
-    emit({ type: "done", answer: "当前回答" });
+    emit({ type: "done", answer: "Current Answer" });
     await flush();
     mocks.conversationList.mockResolvedValue([{ id: "c-9", title: "旧会话", updatedAt: 0 }]);
     mocks.messages.mockResolvedValue([{ role: "user", content: { role: "user", content: "旧问题" } }]);
-    click(view!.container.querySelector('button[title="终端历史"]')!);
+    click(view!.container.querySelector('button[title="Terminal history"]')!);
     await flush();
     clickButton(view!.container, "旧会话");
     await flush();
 
     expect(textOf(view!)).toContain("旧问题");
-    expect(textOf(view!)).not.toContain("当前回答");
+    expect(textOf(view!)).not.toContain("Current Answer");
     expect(ring()?.getAttribute("aria-label")).toBe("No usage yet");
     expect(textOf(view!)).not.toContain("Task list");
   });
@@ -423,7 +423,7 @@ describe("AiSidebar session restore", () => {
     await send("Run a command");
     emit({ type: "status", phase: "thinking", turn: 1 });
     await flush();
-    expect(textOf(view!)).toContain("正在思考");
+    expect(textOf(view!)).toContain("Thinking…");
 
     emit({
       type: "confirmRequired",
@@ -433,12 +433,12 @@ describe("AiSidebar session restore", () => {
       confirmationNonce: "nonce-1",
     });
     await flush();
-    expect(textOf(view!)).toContain("等待你确认后继续");
-    expect(textOf(view!)).not.toContain("正在思考");
+    expect(textOf(view!)).toContain("Waiting for your confirmation to continue…");
+    expect(textOf(view!)).not.toContain("Thinking…");
 
     clickButton(view!.container, "Allow once");
     await flush();
-    expect(textOf(view!)).not.toContain("等待你确认后继续");
+    expect(textOf(view!)).not.toContain("Waiting for your confirmation to continue…");
   });
 
   it("shows a waiting phase while a question card is pending", async () => {
@@ -452,11 +452,11 @@ describe("AiSidebar session restore", () => {
       confirmationNonce: "nonce-q",
     });
     await flush();
-    expect(textOf(view!)).toContain("等待你回答后继续");
+    expect(textOf(view!)).toContain("Waiting for your answer to continue…");
 
     clickButton(view!.container, "Continue");
     await flush();
-    expect(textOf(view!)).not.toContain("等待你回答后继续");
+    expect(textOf(view!)).not.toContain("Waiting for your answer to continue…");
   });
 
   it("gives visible feedback when steering before the run has a job", async () => {
@@ -475,7 +475,7 @@ describe("AiSidebar session restore", () => {
     });
     await flush();
     expect(mocks.steer).not.toHaveBeenCalled();
-    expect(mocks.toast).toHaveBeenCalledWith("info", expect.stringContaining("Starting"));
+    expect(mocks.toast).toHaveBeenCalledWith("info", expect.stringContaining("The task is starting"));
     expect((view!.container.querySelector("textarea") as HTMLTextAreaElement).value).toBe("先补充一句");
 
     resolveChat({ jobId: "job-1", conversationId: "conv-1" });
@@ -503,11 +503,11 @@ describe("AiSidebar session restore", () => {
     );
     mountSidebar();
     await flushUntil(() => {
-      const ring = view!.container.querySelector('span[role="img"]:not([aria-label="AI 正在回答"])');
-      return ring?.getAttribute("aria-label")?.includes("上下文占用") === true;
+      const ring = view!.container.querySelector('span[role="img"]:not([aria-label="The AI is replying"])');
+      return ring?.getAttribute("aria-label")?.includes("Context usage") === true;
     });
-    expect(view!.container.querySelector('span[role="img"]:not([aria-label="AI 正在回答"])')?.getAttribute("aria-label")).toBe(
-      "上下文占用 50%（5.0k / 10.0k），缓存命中 50%",
+    expect(view!.container.querySelector('span[role="img"]:not([aria-label="The AI is replying"])')?.getAttribute("aria-label")).toBe(
+      "Context usage 50% (5.0k / 10.0k), cache hit 50%",
     );
     expect(mocks.runEvents).toHaveBeenCalledTimes(1);
     expect(mocks.runEvents).toHaveBeenCalledWith("job-needed", 0, 200);

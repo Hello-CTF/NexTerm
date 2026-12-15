@@ -188,7 +188,7 @@ describe("TerminalPane truthful command-input send feedback", () => {
     await flush();
 
     await clickMenuItem("Command input");
-    await waitForRendered(() => expect(toastTexts()).toContain("success:命令已发送"));
+    await waitForRendered(() => expect(toastTexts()).toContain("success:Command sent"));
 
     expect(mocks.write).toHaveBeenCalledTimes(1);
     const [tabId, data] = mocks.write.mock.calls[0] as [string, Uint8Array];
@@ -224,7 +224,7 @@ describe("TerminalPane truthful command-input send feedback", () => {
     await flush();
 
     await clickMenuItem("Command input");
-    await waitForRendered(() => expect(toastTexts()).toContain("success:命令已发送"));
+    await waitForRendered(() => expect(toastTexts()).toContain("success:Command sent"));
 
     expect(mocks.write).toHaveBeenCalledTimes(1);
   });
@@ -244,10 +244,10 @@ describe("TerminalPane truthful command-input send feedback", () => {
 
     await clickMenuItem("Command input");
     await waitForRendered(() =>
-      expect(toastTexts().some((t) => t.startsWith("error:写入终端失败："))).toBe(true),
+      expect(toastTexts().some((t) => t.startsWith("error:Failed to write to the terminal: "))).toBe(true),
     );
 
     expect(toastTexts().some((t) => t.includes("boom"))).toBe(true);
-    expect(toastTexts()).not.toContain("success:命令已发送");
+    expect(toastTexts()).not.toContain("success:Command sent");
   });
 });

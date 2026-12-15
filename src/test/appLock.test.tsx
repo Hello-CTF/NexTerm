@@ -184,7 +184,7 @@ describe("app lock screen", () => {
       await flushUntil(() => lockAlert().includes("Incorrect protection password"));
     };
     for (let i = 0; i < 3; i++) await attemptWrong();
-    await flushUntil(() => (lockScreen()?.textContent ?? "").includes("1 秒"));
+    await flushUntil(() => (lockScreen()?.textContent ?? "").includes("Try again in 1 s"));
     expect(mocks.vaultUnlock).toHaveBeenCalledTimes(3);
 
     setInputValue(lockPassword()!, "correct horse");
@@ -193,7 +193,7 @@ describe("app lock screen", () => {
     await act(async () => {
       await vi.advanceTimersByTimeAsync(1100);
     });
-    expect(lockScreen()!.textContent).not.toContain("秒后再试");
+    expect(lockScreen()!.textContent).not.toContain("Too many attempts");
     expect(submit.disabled).toBe(false);
     expect(mocks.vaultUnlock).toHaveBeenCalledTimes(3);
   });
@@ -202,9 +202,9 @@ describe("app lock screen", () => {
     mocks.platform.mockResolvedValue("ios");
     mountApp();
     act(() => lockApp());
-    await flushUntil(() => [...document.querySelectorAll("#nx-app-lock-root button")].some((b) => b.textContent === "用面容 ID解锁"));
+    await flushUntil(() => [...document.querySelectorAll("#nx-app-lock-root button")].some((b) => b.textContent === "Unlock with Face ID"));
 
-    clickButton(document.body, "用面容 ID解锁");
+    clickButton(document.body, "Unlock with Face ID");
     await flushUntil(() => lockScreen() === null);
 
     expect(mocks.bioUnlock).toHaveBeenCalledTimes(1);
@@ -310,7 +310,7 @@ describe("notifications while locked", () => {
     expect(shown[1].body).toContain("2");
 
     act(() => unlockApp());
-    await notifier.show({ id: "tab-1", title: "prod-db 需要处理", body: "来自 prod", tabId: "tab-1" });
-    expect(shown[2]).toEqual({ id: "tab-1", title: "prod-db 需要处理", body: "来自 prod", tabId: "tab-1" });
+    await notifier.show({ id: "tab-1", title: "prod-db 需要处理", body: "From prod", tabId: "tab-1" });
+    expect(shown[2]).toEqual({ id: "tab-1", title: "prod-db 需要处理", body: "From prod", tabId: "tab-1" });
   });
 });

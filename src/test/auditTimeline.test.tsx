@@ -137,11 +137,11 @@ describe("AuditTimelineView", () => {
     );
     await openTimeline();
     clickButton(mounted!.container, "Export CSV");
-    await flushUntil(() => mocks.saveBrowserBlob.mock.calls.length > 0 && text().includes("仅导出最新 10000 条"));
+    await flushUntil(() => mocks.saveBrowserBlob.mock.calls.length > 0 && text().includes("Only the latest 10000 are exported"));
     const [name, blob] = mocks.saveBrowserBlob.mock.calls[0] as [string, Blob];
     expect(name).toMatch(/^nexterm-audit-timeline-.+\.csv$/);
     expect(blob.size).toBeGreaterThan(0);
-    expect(text()).toContain("请缩小时间范围或筛选条件");
+    expect(text()).toContain("narrow the time range or filters");
   });
 
   it("keeps the relative time window fixed while loading more pages", async () => {
@@ -166,7 +166,7 @@ describe("AuditTimelineView", () => {
 
   it("explains that AI-initiated terminal commands show as user", async () => {
     await openTimeline();
-    expect(text()).toContain("AI 发起的终端命令因无来源标记而显示为用户");
+    expect(text()).toContain("Terminal commands started by AI show as User because the command log has no AI source mark");
   });
 
   it("warns that exports may contain sensitive command text", async () => {
@@ -177,7 +177,7 @@ describe("AuditTimelineView", () => {
   it("describes the record scope by mode and login state", async () => {
     await openTimeline();
     expect(text()).toContain("Showing all records on this server");
-    expect(text()).toContain("时间线合并审计、命令和设备上下线记录");
+    expect(text()).toContain("The timeline merges audit, command and device online/offline records");
     await act(async () => {
       useAuth.setState({ user: { id: "u1", username: "alice" } as never });
     });

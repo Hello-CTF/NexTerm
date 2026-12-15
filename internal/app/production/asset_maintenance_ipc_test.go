@@ -365,7 +365,7 @@ func TestTestLoginIPCRealHandshakeFailureClasses(t *testing.T) {
 	if result := byID[okAssetID]; !result.Reachable || result.Kind != "" {
 		t.Fatalf("real handshake test login = %+v", result)
 	}
-	if result := byID[authAssetID]; result.Reachable || result.Kind != "auth" || !strings.Contains(result.Error, "被拒绝") {
+	if result := byID[authAssetID]; result.Reachable || result.Kind != "auth" || !strings.Contains(result.Error, "was rejected") {
 		t.Fatalf("auth failure test login = %+v", result)
 	}
 	if result := byID[pendingAssetID]; result.Reachable || result.Kind != "host_key_pending" {
@@ -414,7 +414,7 @@ func TestTestLoginIPCHostKeyChanged(t *testing.T) {
 	if len(batch.Results) != 1 || batch.Results[0].Reachable || batch.Results[0].Kind != "host_key_changed" {
 		t.Fatalf("rotated key test login = %+v", batch.Results)
 	}
-	if !strings.Contains(batch.Results[0].Error, "不一致") {
+	if !strings.Contains(batch.Results[0].Error, "does not match") {
 		t.Fatalf("changed key error lacks mismatch guidance: %q", batch.Results[0].Error)
 	}
 	if listed := knownHostTestFingerprints(t, production); len(listed) != 1 || listed[0] != gossh.FingerprintSHA256(firstKey.PublicKey()) {
@@ -539,7 +539,7 @@ func TestTestLoginIPCWinRMStaysPortOnly(t *testing.T) {
 		`{"args":{"kind":"winrm","name":"login-winrm-closed","host":"127.0.0.1","port":`+itoa(closedProbePort(t))+`}}`), &closedAsset)
 
 	byID := testLoginResultsByID(t, dispatchTestLoginBatch(t, production, 2000, asset.ID, closedAsset.ID))
-	if result := byID[asset.ID]; !result.Reachable || result.Kind != loginKindPortOnly || !strings.Contains(result.Error, "没有验证账号") {
+	if result := byID[asset.ID]; !result.Reachable || result.Kind != loginKindPortOnly || !strings.Contains(result.Error, "were not verified") {
 		t.Fatalf("port-only test login = %+v", result)
 	}
 	if result := byID[closedAsset.ID]; result.Reachable || result.Kind != "refused" || strings.Contains(result.Error, "SSH") {

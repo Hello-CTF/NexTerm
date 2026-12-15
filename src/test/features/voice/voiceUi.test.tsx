@@ -177,18 +177,18 @@ describe("VoicePanel", () => {
 
   it("shows progress for each phase with finish and cancel", () => {
     const controller = fakeController();
-    expect(show(controller, state({ phase: "starting" })).textContent).toContain("正在打开麦克风");
+    expect(show(controller, state({ phase: "starting" })).textContent).toContain("Opening the microphone");
     expect(show(controller, state({ phase: "recording", engine: "remote", streaming: false })).textContent).toContain("Recording; recognizes when it ends");
-    expect(show(controller, state({ phase: "recording", engine: "remote", streaming: true })).textContent).toContain("正在聆听");
+    expect(show(controller, state({ phase: "recording", engine: "remote", streaming: true })).textContent).toContain("Listening");
     const container = show(controller, state({ phase: "recording", partial: "hello wor", limited: true }));
     expect(container.querySelector(".nx-voice-meter")).not.toBeNull();
     expect(container.textContent).toContain("hello wor");
-    expect(container.textContent).toContain("已达到单次录音时长上限");
+    expect(container.textContent).toContain("The single-recording time limit was reached");
     act(() => button("Done").click());
     act(() => button("Cancel").click());
     expect(controller.stop).toHaveBeenCalledTimes(1);
     expect(controller.cancel).toHaveBeenCalledTimes(1);
-    expect(show(controller, state({ phase: "transcribing" })).textContent).toContain("正在识别");
+    expect(show(controller, state({ phase: "transcribing" })).textContent).toContain("Recognizing");
     const cleaning = show(controller, state({ phase: "cleaning", raw: "um the raw text" }));
     expect(cleaning.textContent).toContain("um the raw text");
     expect([...cleaning.querySelectorAll("button")].map((b) => b.textContent)).toEqual(["Cancel"]);
@@ -197,10 +197,10 @@ describe("VoicePanel", () => {
   it("counts down to the length limit and says when silence ended the recording", () => {
     const controller = fakeController();
     const minute = show(controller, state({ phase: "recording", remaining: 42 }));
-    expect(minute.textContent).toContain("还剩 42 秒");
+    expect(minute.textContent).toContain("42 seconds left");
     expect(minute.querySelector(".text-amber-300")).not.toBeNull();
-    expect(show(controller, state({ phase: "recording", remaining: 8 })).querySelector(".text-red-300")?.textContent).toContain("还剩 8 秒");
-    expect(show(controller, state({ phase: "transcribing", silenceStopped: true })).textContent).toContain("长时间没有声音");
+    expect(show(controller, state({ phase: "recording", remaining: 8 })).querySelector(".text-red-300")?.textContent).toContain("8 seconds left");
+    expect(show(controller, state({ phase: "transcribing", silenceStopped: true })).textContent).toContain("No sound for a long time");
   });
 
   it("shows an error with a link to the voice settings", () => {
@@ -208,7 +208,7 @@ describe("VoicePanel", () => {
     const sections: string[] = [];
     const off = onSettingsSection((id) => sections.push(id));
     const container = show(controller, state({ phase: "error", error: { kind: "not-configured" } }));
-    expect(container.querySelector('[role="alert"]')?.textContent).toContain("尚未配置语音识别服务");
+    expect(container.querySelector('[role="alert"]')?.textContent).toContain("No speech recognition service is configured");
     act(() => button("Voice settings").click());
     off();
     expect(sections).toEqual(["settings-voice"]);
@@ -219,7 +219,7 @@ describe("VoicePanel", () => {
 
   it("offers no settings link for a refused microphone", () => {
     const container = show(fakeController(), state({ phase: "error", error: { kind: "denied" } }));
-    expect(container.textContent).toContain("麦克风权限被拒绝");
+    expect(container.textContent).toContain("Microphone permission was denied");
     expect(container.textContent).not.toContain("Voice settings");
   });
 });
@@ -231,9 +231,9 @@ describe("voice messages", () => {
       expect(voiceErrorMessage({ kind }, false)).not.toBe("");
     }
     expect(voiceErrorMessage({ kind: "insecure" }, false)).toContain("HTTPS");
-    expect(voiceErrorMessage({ kind: "unsupported" }, true)).toContain("Dictation");
-    expect(voiceErrorMessage({ kind: "unsupported" }, false)).not.toContain("Dictation");
-    expect(voiceErrorMessage({ kind: "not-configured" }, true)).toContain("Dictation");
+    expect(voiceErrorMessage({ kind: "unsupported" }, true)).toContain("dictation");
+    expect(voiceErrorMessage({ kind: "unsupported" }, false)).not.toContain("dictation");
+    expect(voiceErrorMessage({ kind: "not-configured" }, true)).toContain("dictation");
     expect(voiceErrorMessage({ kind: "not-configured", detail: "后端说明" }, true)).toBe("后端说明");
     expect(voiceErrorMessage({ kind: "provider", detail: "HTTP 401" }, false)).toContain("HTTP 401");
     expect(voiceErrorMessage({ kind: "provider" }, false)).toBe("Speech recognition failed.");
@@ -249,16 +249,16 @@ describe("voice messages", () => {
   });
 
   it("says why a transcript was not typed", () => {
-    expect(terminalBlockMessage("detached")).toContain("无法输入");
-    expect(terminalBlockMessage("takeover")).toContain("AI 正在接管");
-    expect(terminalBlockMessage("copy-mode")).toContain("复制模式");
-    expect(terminalBlockMessage("broadcast")).toContain("Broadcast");
+    expect(terminalBlockMessage("detached")).toContain("cannot take input");
+    expect(terminalBlockMessage("takeover")).toContain("AI is taking over");
+    expect(terminalBlockMessage("copy-mode")).toContain("copy mode");
+    expect(terminalBlockMessage("broadcast")).toContain("broadcast is on");
   });
 
   it("says why a tidied answer was not used", () => {
-    expect(cleanupNoteMessage("rules")).toContain("Rules");
-    expect(cleanupNoteMessage("added_content")).toContain("添加了原话没有的内容");
-    expect(cleanupNoteMessage("dropped_content")).toContain("丢失了较多内容");
+    expect(cleanupNoteMessage("rules")).toContain("rules were used");
+    expect(cleanupNoteMessage("added_content")).toContain("added content that was not in what you said");
+    expect(cleanupNoteMessage("dropped_content")).toContain("lost a lot of content");
     for (const reason of ["empty", "markup", "too_long", "not_a_command", "rejected"]) {
       expect(cleanupNoteMessage(reason)).toBe("The AI cleanup result is unusable; the original text was kept.");
     }

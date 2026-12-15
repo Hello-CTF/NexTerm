@@ -287,7 +287,7 @@ describe("jump palette command history search", () => {
 
     expect(mocks.write).not.toHaveBeenCalled();
     expect(onClose).not.toHaveBeenCalled();
-    const call = mocks.toast.mock.calls.find((args) => String(args[1]).includes("未填入终端"));
+    const call = mocks.toast.mock.calls.find((args) => String(args[1]).includes("was not inserted into the terminal"));
     expect(call).toBeDefined();
     await act(async () => {
       (call![2] as { onSelect: () => void }).onSelect();
@@ -307,7 +307,7 @@ describe("jump palette command history search", () => {
 
     expect(mocks.write).not.toHaveBeenCalled();
     expect(onClose).not.toHaveBeenCalled();
-    expect(mocks.toast).toHaveBeenCalledWith("info", expect.stringContaining("控制字符"), expect.anything());
+    expect(mocks.toast).toHaveBeenCalledWith("info", expect.stringContaining("control characters"), expect.anything());
   });
 
   it("explains why nothing was filled when there is no usable terminal", async () => {
@@ -317,7 +317,7 @@ describe("jump palette command history search", () => {
     await waitForRendered(() => expect(rowTexts(view)).toHaveLength(1));
     keyDown(combobox(view), "Enter", { shiftKey: true });
     expect(mocks.write).not.toHaveBeenCalled();
-    expect(mocks.toast).toHaveBeenCalledWith("info", expect.stringContaining("Terminal"));
+    expect(mocks.toast).toHaveBeenCalledWith("info", expect.stringContaining("Open a terminal first"));
   });
 
   it("ignores a stale response that arrives after a newer one", async () => {
@@ -366,7 +366,7 @@ describe("jump palette command history search", () => {
     const view = await mountPalette();
     await typeCommand(view, ">d");
     await waitForRendered(() => expect(rowTexts(view)).toHaveLength(1));
-    const moreButton = () => [...view.container.querySelectorAll("button")].find((b) => /加载更多|加载中/.test(b.textContent ?? ""));
+    const moreButton = () => [...view.container.querySelectorAll("button")].find((b) => /Load more|Loading/.test(b.textContent ?? ""));
     await act(async () => {
       moreButton()!.dispatchEvent(new MouseEvent("click", { bubbles: true }));
     });
@@ -402,7 +402,7 @@ describe("jump palette command history search", () => {
       expect(mocks.search).toHaveBeenLastCalledWith(expect.objectContaining({ text: "make", assetId: "a1", cwd: "/srv/app" })),
     );
     expect(toggle.getAttribute("aria-pressed")).toBe("true");
-    expect(view.container.querySelector<HTMLButtonElement>('button[aria-label="命令历史主机"]')?.disabled).toBe(true);
+    expect(view.container.querySelector<HTMLButtonElement>('button[aria-label="Command history host"]')?.disabled).toBe(true);
 
     await act(async () => {
       toggle.dispatchEvent(new MouseEvent("click", { bubbles: true }));

@@ -145,7 +145,7 @@ describe("Credential destructive confirmations (R42, real DialogHost)", () => {
     clickButton(mounted!.container, "Clear passphrase");
     const modal = await openModal();
     expect(modal.getAttribute("role")).toBe("alertdialog");
-    expect(modal.textContent).toContain("清除凭据库中保存的私钥口令");
+    expect(modal.textContent).toContain("Clear the private key passphrase saved in the credential vault");
     await closeModal(modal, "Cancel");
     expect(mocks.updateCredential).not.toHaveBeenCalled();
 
@@ -164,7 +164,7 @@ describe("Credential destructive confirmations (R42, real DialogHost)", () => {
     clickButton(mounted!.container, "Delete");
     const modal = await openModal();
     expect(modal.getAttribute("role")).toBe("alertdialog");
-    expect(modal.textContent).toContain("1 个资产正在使用");
+    expect(modal.textContent).toContain("1 assets are using it");
     await closeModal(modal, "Cancel");
     expect(mocks.deleteCredential).not.toHaveBeenCalled();
 
@@ -173,7 +173,7 @@ describe("Credential destructive confirmations (R42, real DialogHost)", () => {
     await closeModal(modal2, "OK");
     await waitFor(() => expect(mocks.deleteCredential).toHaveBeenCalledWith("c1"));
     await flush();
-    expect(mocks.toast).toHaveBeenCalledWith("success", expect.stringContaining("引用已置空"));
+    expect(mocks.toast).toHaveBeenCalledWith("success", expect.stringContaining("asset references cleared"));
   });
 });
 
@@ -197,14 +197,14 @@ describe("Unlock and empty-reference copy", () => {
 
   it("immediately reports an incorrect master password when unlocking fails", async () => {
     mocks.status.mockResolvedValue({ initialized: true, unlocked: false, mode: "master" });
-    mocks.unlock.mockRejectedValue({ code: "bad_master_password", message: "Incorrect master password" });
+    mocks.unlock.mockRejectedValue({ code: "bad_master_password", message: "Incorrect protection password" });
     mocks.promptText.mockResolvedValue("wrong");
     mounted = mountPanel();
     await waitFor(() => expect(mounted!.container.textContent).toContain("Credential vault locked"));
 
     clickButton(mounted!.container, "Unlock");
     await waitFor(() =>
-      expect(mocks.toast).toHaveBeenCalledWith("error", "解锁失败：保护密码不正确，请重新输入"),
+      expect(mocks.toast).toHaveBeenCalledWith("error", "Unlock failed: Incorrect protection password"),
     );
   });
 
@@ -222,8 +222,8 @@ describe("Unlock and empty-reference copy", () => {
     clickButton(mounted!.container, "Show");
     await waitFor(() => expect(mocks.revealCredential).toHaveBeenCalledWith("c1"));
     await flush();
-    expect(mounted!.container.textContent).toContain("15 秒后自动隐藏");
-    expect(mounted!.container.textContent).not.toContain("15s 后自动隐藏");
+    expect(mounted!.container.textContent).toContain("Hides automatically in 15 s");
+    expect(mounted!.container.textContent).not.toContain("in 15s");
   });
 
   it("states only the fact for an unreferenced credential, without redundant guidance", async () => {

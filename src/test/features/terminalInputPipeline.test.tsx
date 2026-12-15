@@ -309,10 +309,10 @@ describe("XtermView input pipeline bytes", () => {
   it("swallows the Enter WebKit delivers after compositionend, but not a later Enter", async () => {
     useUserAgent(SAFARI_UA);
     const textarea = await show();
-    commitComposition(textarea, "Chinese");
+    commitComposition(textarea, "中文");
     stroke(textarea, { key: "Enter", code: "Enter", keyCode: 13 });
     await settle();
-    expect(sent.join("")).toBe("Chinese");
+    expect(sent.join("")).toBe("中文");
     await act(async () => {
       await new Promise((resolve) => setTimeout(resolve, 80));
     });

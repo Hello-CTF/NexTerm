@@ -59,17 +59,17 @@ describe("voice settings test", () => {
     await flush();
     await act(async () => button("Done").click());
     await flush();
-    expect(mounted!.container.textContent).toContain("测试成功");
+    expect(mounted!.container.textContent).toContain("Test succeeded, recognition result:");
     expect(mounted!.container.textContent).toContain("测试一下");
     expect(onVerified).toHaveBeenCalledWith("tok-1", DRAFT);
     expect(api.cleanup).not.toHaveBeenCalled();
   });
 
   it("shows a provider error through the voice messages", async () => {
-    const { button } = harness({ start: vi.fn(async () => Promise.reject(new Error("语音识别服务拒绝了密钥（HTTP 401）"))) });
+    const { button } = harness({ start: vi.fn(async () => Promise.reject(new Error("The speech recognition service rejected the key (HTTP 401)"))) });
     await act(async () => button("Test").click());
     await flush();
-    expect(mounted!.container.querySelector('[role="alert"]')?.textContent).toContain("拒绝了密钥");
+    expect(mounted!.container.querySelector('[role="alert"]')?.textContent).toContain("Speech recognition failed: The speech recognition service rejected the key");
   });
 
   it("caps the test length and turns cleanup off", () => {

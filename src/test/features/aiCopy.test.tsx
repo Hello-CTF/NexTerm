@@ -126,14 +126,14 @@ describe("M134 AI copy", () => {
   });
 
   function composer(): HTMLTextAreaElement {
-    const textarea = view!.container.querySelector<HTMLTextAreaElement>('textarea[aria-label="消息输入"]');
+    const textarea = view!.container.querySelector<HTMLTextAreaElement>('textarea[aria-label="Message input"]');
     if (!textarea) throw new Error("composer textarea not found");
     return textarea;
   }
 
   it("names the confirm-card help icon and exposes the help as the card description", async () => {
     setInputValue(composer(), "Run a command");
-    click(view!.container.querySelector('button[title="发送（Enter）"]')!);
+    click(view!.container.querySelector('button[title="Send (Enter)"]')!);
     await flush();
     emit({
       type: "confirmRequired",
@@ -151,21 +151,21 @@ describe("M134 AI copy", () => {
     expect(alert).not.toBeNull();
     const info = alert!.querySelector('[role="img"]');
     expect(info?.getAttribute("aria-label")).toBe("Authorization notes");
-    expect(info?.getAttribute("title")).toContain("Always allow");
+    expect(info?.getAttribute("title")).toContain("Allow permanently");
     const describedBy = alert!.getAttribute("aria-describedby");
     expect(describedBy && document.getElementById(describedBy)?.textContent).toBe(info?.getAttribute("title"));
-    expect(alert!.textContent).not.toContain("自定义危险操作");
+    expect(alert!.textContent).not.toMatch(/custom dangerous/i);
   });
 
   it("states that read-only mode rejects every change", async () => {
-    click(view!.container.querySelector('button[title^="AI 权限"]')!);
+    click(view!.container.querySelector('button[title^="AI permissions"]')!);
     await flush();
     const text = view!.container.textContent ?? "";
     const readOnly = [...view!.container.querySelectorAll('[role="radio"]')].find((radio) => radio.textContent === "Read-only");
-    expect(readOnly?.getAttribute("title")).toContain("修改一律拒绝");
-    expect(readOnly?.getAttribute("title")).not.toContain("除外");
-    expect(text).toContain("禁止的操作始终拒绝，任何模式和授权都不会跳过");
-    expect(text).toContain("除「完全放行」外，高危和无法判断的操作不会自动执行");
+    expect(readOnly?.getAttribute("title")).toContain("any change is rejected");
+    expect(readOnly?.getAttribute("title")).not.toMatch(/except/i);
+    expect(text).toContain("Forbidden operations are always refused; no mode or grant skips that.");
+    expect(text).toContain("Except in Full access, high-risk and undeterminable operations never run automatically");
   });
 
   it("explains the model selector without BYOK jargon", async () => {
@@ -183,10 +183,10 @@ describe("M134 AI copy", () => {
     const label = manager.container.querySelector("[data-profile-status]");
     expect(label?.textContent).toBe("Default");
     const text = manager.container.textContent ?? "";
-    expect(text).not.toContain("当前激活");
+    expect(text).not.toMatch(/currently active/i);
     expect(text).toContain("API keys are stored encrypted on this NexTerm instance; model requests go only to the endpoint you enter.");
-    expect(text).not.toContain("明文存进本机 sqlite");
-    expect(text).not.toContain("同一约定");
+    expect(text).not.toMatch(/plaintext|sqlite/i);
+    expect(text).not.toMatch(/same convention/i);
     manager.unmount();
   });
 
@@ -207,8 +207,8 @@ describe("M134 AI copy", () => {
     click(selector.container.querySelector("button.nx-chip")!);
     await flush();
 
-    expect(selector.container.textContent).toContain("未能读取模型档案：档案服务不可用");
-    expect(selector.container.textContent).not.toContain("尚无模型档案");
+    expect(selector.container.textContent).toContain("Could not read model profiles: 档案服务不可用");
+    expect(selector.container.textContent).not.toContain("No model profiles");
 
     mocks.overview.mockResolvedValue({
       profiles: [{ id: "p1", name: "公司 DeepSeek", model: "deepseek-chat" }],
@@ -271,7 +271,7 @@ describe("M134 AI copy", () => {
     });
     await flush();
     setInputValue(composer(), "A 运行任务");
-    click(view!.container.querySelector('button[title="发送（Enter）"]')!);
+    click(view!.container.querySelector('button[title="Send (Enter)"]')!);
     await flush();
     setInputValue(composer(), "A 未发送秘密");
     await flush();

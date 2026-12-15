@@ -181,8 +181,8 @@ describe("render counts for session-bound views", () => {
 
     patchSession("s-7", { status: "disconnected" });
     expect(probe.commits()).toBe(1);
-    expect(mounted.container.textContent).toContain(`${WORKSPACES} 个会话`);
-    expect(mounted.container.textContent).toContain(`${WORKSPACES - 1} 已连接`);
+    expect(mounted.container.textContent).toContain(`${WORKSPACES} sessions`);
+    expect(mounted.container.textContent).toContain(`${WORKSPACES - 1} Connected`);
   });
 
   it("counts the sessions of the open workspaces and lists the rest apart", () => {
@@ -195,28 +195,28 @@ describe("render counts for session-bound views", () => {
     mounted = probe.view;
     const text = () => mounted!.container.textContent ?? "";
     // Sessions without a workspace but with a terminal are background connections.
-    expect(text()).toContain(`${WORKSPACES} 个会话`);
-    expect(text()).toContain(`${WORKSPACES} 已连接`);
-    expect(text()).toContain(`另有 ${SESSIONS - WORKSPACES} 个后台`);
+    expect(text()).toContain(`${WORKSPACES} sessions`);
+    expect(text()).toContain(`${WORKSPACES} Connected`);
+    expect(text()).toContain(`(${SESSIONS - WORKSPACES} in background more)`);
     expect(text()).not.toContain("Idle");
     // The tooltip names the sessions under each count so the numbers can be checked.
-    const tooltip = () => mounted!.container.querySelector("[title^='使用中']")?.getAttribute("title") ?? "";
-    expect(tooltip()).toContain("使用中：host-0、host-1");
-    expect(tooltip()).toContain(`后台：host-${WORKSPACES}`);
+    const tooltip = () => mounted!.container.querySelector("[title^='In use']")?.getAttribute("title") ?? "";
+    expect(tooltip()).toContain("In use: host-0、host-1");
+    expect(tooltip()).toContain(`Background: host-${WORKSPACES}`);
 
     // A connected session that lost its terminals and has no workspace is idle; a failed one is not listed.
     patchSession("s-30", { tabs: [] });
     patchSession("s-31", { status: "failed" });
-    expect(text()).toContain(`另有 1 个空闲、${SESSIONS - WORKSPACES - 2} 个后台`);
-    expect(tooltip()).toContain("空闲：host-30");
+    expect(text()).toContain(`(1 idle、${SESSIONS - WORKSPACES - 2} in background more)`);
+    expect(tooltip()).toContain("Idle: host-30");
     expect(tooltip()).not.toContain("host-31");
-    expect(text()).toContain(`${WORKSPACES} 个会话`);
+    expect(text()).toContain(`${WORKSPACES} sessions`);
 
     // Closing a workspace moves its session out of the total.
     act(() => useUi.setState({ workspaces: workspaces.slice(1) }));
-    expect(text()).toContain(`${WORKSPACES - 1} 个会话`);
-    expect(text()).toContain(`${WORKSPACES - 1} 已连接`);
-    expect(text()).toContain(`${SESSIONS - WORKSPACES - 1} 个后台`);
+    expect(text()).toContain(`${WORKSPACES - 1} sessions`);
+    expect(text()).toContain(`${WORKSPACES - 1} Connected`);
+    expect(text()).toContain(`${SESSIONS - WORKSPACES - 1} in background`);
   });
 
   it("the header follows only the active workspace session", () => {

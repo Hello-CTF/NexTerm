@@ -265,7 +265,7 @@ describe("host detail page for an asset", () => {
     expect(section("host-databases").parentElement).not.toBe(section("host-sessions").parentElement);
 
     // Selecting a tab in the session list switches to it in the host workspace.
-    clickButton(section("host-sessions"), "bash终端");
+    clickButton(section("host-sessions"), "bashTerminal");
     const state = useUi.getState();
     expect(state.activeWorkspaceId).toBe("ws-web");
     expect(state.workspaces.find((w) => w.id === "ws-web")?.panes[0].activeTabId).toBe("t1");
@@ -275,8 +275,8 @@ describe("host detail page for an asset", () => {
     mountView("a-web");
     await flushUntil(() => text().includes("web-01"));
 
-    expect(section("host-sessions").textContent).toContain("尚未打开该主机的工作区");
-    expect(section("host-containers").textContent).toContain("打开并连接工作区后可查看容器");
+    expect(section("host-sessions").textContent).toContain("The workspace for this host has not been opened yet.");
+    expect(section("host-containers").textContent).toContain("Open and connect the workspace to view containers.");
     expect(mocks.dockerPs).not.toHaveBeenCalled();
     expect(mocks.connectAsset).not.toHaveBeenCalled();
     expect(mocks.healthProbe).not.toHaveBeenCalled();
@@ -305,7 +305,7 @@ describe("host detail page for an asset", () => {
     });
     mountView("a-web");
     await flushUntil(() => text().includes("web-01"));
-    expect(section("host-metrics").textContent).toContain("未连接时只检查可达性；打开工作区后可读取负载、内存、磁盘和运行时长");
+    expect(section("host-metrics").textContent).toContain("While not connected, only reachability is checked. Open a workspace to read load, memory, disk and uptime.");
     clickButton(section("host-metrics"), "Check");
     await flushUntil(() => section("host-metrics").textContent!.includes("SSH is not connected; unable to collect system metrics"));
     const metrics = section("host-metrics").textContent!;
@@ -339,7 +339,7 @@ describe("host detail page for an asset", () => {
     mocks.assetList.mockResolvedValue([{ ...WEB, options: { jumpAssetId: "a-jump" } }]);
     mountView("a-web");
     await flushUntil(() => text().includes("web-01"));
-    expect(section("host-metrics").textContent).toContain("登录跳板机");
+    expect(section("host-metrics").textContent).toContain("sign in to the jump host");
   });
 
   it("labels databases by why they are listed", async () => {
@@ -365,17 +365,17 @@ describe("host detail page for an asset", () => {
       useUi.getState().workspaces.flatMap((w) => w.panes.flatMap((p) => p.tabs)).find((t) => t.kind === "host" && t.assetId === "a-web")?.title;
     expect(title()).toBe("Host details");
     mountView("a-web");
-    await flushUntil(() => title() === "主机详情 · web-01");
+    await flushUntil(() => title() === "Host details · web-01");
     // Reopening the same host keeps the resolved title.
     openHostDetail("a-web");
-    expect(title()).toBe("主机详情 · web-01");
+    expect(title()).toBe("Host details · web-01");
   });
 
   it("titles a database tab as a database detail", async () => {
     openHostDetail("db-1");
     mountView("db-1");
     await flushUntil(() =>
-      useUi.getState().workspaces.some((w) => w.panes.some((p) => p.tabs.some((t) => t.title === "数据库详情 · orders"))),
+      useUi.getState().workspaces.some((w) => w.panes.some((p) => p.tabs.some((t) => t.title === "Database details · orders"))),
     );
   });
 
@@ -395,7 +395,7 @@ describe("host detail page for an asset", () => {
   it("links a tunnelled database to its host", async () => {
     mountView("db-1");
     await flushUntil(() => text().includes("orders"));
-    expect(text()).toContain("经由");
+    expect(text()).toContain("via ");
     click([...mounted!.container.querySelectorAll("button")].find((b) => b.textContent === "web-01")!);
     const hostTab = useUi.getState().workspaces.flatMap((w) => w.panes.flatMap((p) => p.tabs)).find((t) => t.kind === "host");
     expect(hostTab?.assetId).toBe("a-web");
@@ -420,12 +420,12 @@ describe("host detail page for a device", () => {
   it("shows an offline device with its workspace action disabled", async () => {
     routeFleet([ONLINE_DEVICE, OFFLINE_DEVICE]);
     mountView("device/d-2");
-    await flushUntil(() => text().includes("设备离线，暂无近期指标"));
+    await flushUntil(() => text().includes("The device is offline and has no recent metrics."));
     expect(section("host-device-status").textContent).toBe("Offline");
     const open = [...mounted!.container.querySelectorAll("button")].find((b) => b.textContent === "Open workspace");
     expect(open?.disabled).toBe(true);
     expect(open?.title).toBe("The device is offline, so the workspace cannot be opened");
-    expect(section("host-containers").textContent).toContain("打开并连接工作区后可查看容器");
+    expect(section("host-containers").textContent).toContain("Open and connect the workspace to view containers.");
     expect(fetched).toContain("/fleet/devices/d-2/metrics");
   });
 

@@ -97,11 +97,11 @@ describe("SOCKS exposure confirmation", () => {
     await waitFor(() => expect(mocks.createSocks).toHaveBeenCalledTimes(2));
     expect(mocks.createSocks).toHaveBeenNthCalledWith(1, "s", 1080);
     expect(mocks.createSocks).toHaveBeenNthCalledWith(2, "s", 1080, true);
-    expect(mocks.ask).toHaveBeenCalledWith(expect.stringMatching(/无认证.*开放 SOCKS5 代理/), {
+    expect(mocks.ask).toHaveBeenCalledWith(expect.stringMatching(/open SOCKS5 proxy without authentication/), {
       title: "Confirm open proxy risk",
       kind: "warning",
     });
-    expect(mocks.toast).toHaveBeenCalledWith("success", expect.stringMatching(/SOCKS5 代理已就绪/));
+    expect(mocks.toast).toHaveBeenCalledWith("success", expect.stringMatching(/SOCKS5 proxy ready/));
   });
 
   it("keeps desktop loopback creation free of the additional confirmation", async () => {
@@ -234,7 +234,7 @@ describe("stop forward confirmation (R42, real DialogHost)", () => {
     clickButton(m.container, "Stop");
     const modal = await openModal();
     expect(modal.getAttribute("role")).toBe("alertdialog");
-    expect(modal.textContent).toContain("已经建立的连接会被断开");
+    expect(modal.textContent).toContain("Established connections will be disconnected");
     await closeModal(modal, "Cancel");
     expect(mocks.remove).not.toHaveBeenCalled();
 

@@ -71,7 +71,7 @@ describe("split height guard in the shared lower-pane entry", () => {
     expect(state.workspaces[0].panes).toHaveLength(1);
     expect(state.workspaces[0].panes[0].tabs.map((t) => t.id)).toEqual(["term", tab.id]);
     expect(state.workspaces[0].activePaneId).toBe("p1");
-    expect(state.toasts.some((t) => t.text.includes("已在当前栏打开"))).toBe(true);
+    expect(state.toasts.some((t) => t.text.includes("opened in the current column"))).toBe(true);
   });
 
   it("routes the public openFileTabInSplit entry through the same fallback", () => {
@@ -84,7 +84,7 @@ describe("split height guard in the shared lower-pane entry", () => {
     const state = useUi.getState();
     expect(state.workspaces[0].panes).toHaveLength(1);
     expect(state.workspaces[0].panes[0].tabs.some((t) => t.kind === "files" && t.path === "/home/deploy/.bashrc")).toBe(true);
-    expect(state.toasts.some((t) => t.text.includes("已在当前栏打开"))).toBe(true);
+    expect(state.toasts.some((t) => t.text.includes("opened in the current column"))).toBe(true);
   });
 
   it("creates the lower pane at sufficient height without a fallback toast", () => {

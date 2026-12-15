@@ -436,12 +436,12 @@ describe("target-owned connection problems", () => {
       .mockResolvedValue([{ ...existing, status: "failed" }]);
 
     await expect(reconnectWorkspaceSession(target, existing, { timeoutMs: 50, intervalMs: 1 }))
-      .rejects.toThrow("会话连接失败");
+      .rejects.toThrow("Session Connection failed");
 
     expect(useUi.getState().workspaceRuntime[a.id]?.problems ?? []).toEqual([]);
     expect(useUi.getState().workspaceRuntime[target.id]?.problems?.[0]).toMatchObject({
       connectionKey: assetConnectionProblemKey(WEB.id),
-      summary: "会话连接失败",
+      summary: "Session Connection failed",
     });
     expect(connectionProblemCount()).toBe(1);
 
@@ -491,7 +491,7 @@ describe("connection problem visibility and retry", () => {
 
     const view = mountWithClient(createElement(AssetTree));
     await waitForRendered(() => expect(view.container.textContent).toContain(WEB.name));
-    const retry = view.container.querySelector<HTMLButtonElement>(`button[aria-label="重试连接 ${WEB.name}"]`);
+    const retry = view.container.querySelector<HTMLButtonElement>(`button[aria-label="Retry connecting to ${WEB.name}"]`);
     expect(retry).not.toBeNull();
     expect(retry?.title).toContain("tree connection down");
 
@@ -505,7 +505,7 @@ describe("connection problem visibility and retry", () => {
     mocks.sessionConnect.mockRejectedValueOnce(new Error("tree connection down"));
     await connectAsset(WEB);
     const view = mountWithClient(createElement(AssetTree));
-    const selector = `button[aria-label="重试连接 ${WEB.name}"]`;
+    const selector = `button[aria-label="Retry connecting to ${WEB.name}"]`;
     await waitForRendered(() => expect(view.container.querySelector(selector)).not.toBeNull());
 
     const key = assetConnectionProblemKey(WEB.id);
@@ -529,7 +529,7 @@ describe("connection problem visibility and retry", () => {
 
     const view = mountWithClient(createElement(JumpPalette, { onClose, scope: "hosts" }));
     await waitForRendered(() => {
-      const section = view.container.querySelector('section[aria-label="本次问题"]');
+      const section = view.container.querySelector('section[aria-label="This issue"]');
       expect(section?.textContent).toContain("quick still visible");
     });
     const reconnect = [...view.container.querySelectorAll<HTMLButtonElement>("button")].find(
@@ -551,12 +551,12 @@ describe("connection problem visibility and retry", () => {
     await waitForRendered(() => expect(view.container.textContent).toContain("dismiss quick"));
 
     const dismiss = view.container.querySelector<HTMLButtonElement>(
-      `button[aria-label="关闭问题：dismiss quick"]`,
+      `button[aria-label="Close issue: dismiss quick"]`,
     );
     expect(dismiss).not.toBeNull();
     click(dismiss!);
 
     await waitForRendered(() => expect(useUi.getState().connectionProblems[key]).toBeUndefined());
-    expect(view.container.querySelector('section[aria-label="本次问题"]')).toBeNull();
+    expect(view.container.querySelector('section[aria-label="This issue"]')).toBeNull();
   });
 });

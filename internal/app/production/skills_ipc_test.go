@@ -305,7 +305,7 @@ func TestSkillsIPCProductionSurfacesShareOverridesAndDigests(t *testing.T) {
 		t.Fatalf("disable response = %+v", response)
 	}
 	output = loadSkillThroughRegistry(registry, ctxA, "ops-check")
-	if output.OK || !strings.Contains(output.Text, "禁用") {
+	if output.OK || !strings.Contains(output.Text, "disabled") {
 		t.Fatalf("disabled load_skill output = %+v", output)
 	}
 	var material skills.Dispatch

@@ -221,7 +221,7 @@ describe("terminal link menu", () => {
     act(() => onLinkMenu({ uri: "https://example.com/docs", x: 30, y: 40 }));
     const touchItems = menuItems();
     expect(touchItems).toHaveLength(2);
-    expect(touchItems[0]).toMatch(/^打开链接/);
+    expect(touchItems[0]).toMatch(/^Open link/);
     expect(touchItems[1]).toBe("Copy link");
 
     click(menuItem("Open link"));
@@ -241,7 +241,7 @@ describe("terminal link menu", () => {
       area!.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: 5, clientY: 5 }));
     });
     const items = menuItems();
-    expect(items[0]).toMatch(/^打开链接/);
+    expect(items[0]).toMatch(/^Open link/);
     expect(items[1]).toBe("Copy link");
     expect(items).toContain("Paste");
   });
@@ -276,7 +276,7 @@ describe("terminal link menu", () => {
       area!.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: 5, clientY: 5 }));
     });
     const items = menuItems();
-    expect(document.body.textContent).toContain("地址 10.0.0.5");
+    expect(document.body.textContent).toContain("Address 10.0.0.5");
     expect(items.slice(0, 3)).toEqual(["Open existing asset", "New SSH asset", "Copy address"]);
     expect(items).toContain("Paste");
     expect(items).not.toContain("Open link");

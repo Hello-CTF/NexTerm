@@ -256,7 +256,7 @@ func TestSSHImportCopyKeysIntoVault(t *testing.T) {
 			t.Errorf("%s outcome = %+v, want %s", name, outcomes[name], want)
 		}
 	}
-	if !strings.Contains(outcomes["id_wrong"].Reason, "口令不正确") || !strings.Contains(outcomes["id_missing"].Reason, "未提供口令") {
+	if !strings.Contains(outcomes["id_wrong"].Reason, "passphrase is incorrect") || !strings.Contains(outcomes["id_missing"].Reason, "none was provided") {
 		t.Errorf("reasons = %q / %q", outcomes["id_wrong"].Reason, outcomes["id_missing"].Reason)
 	}
 	if outcomes["id_plain"].Reason != "" {

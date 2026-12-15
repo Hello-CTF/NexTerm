@@ -253,7 +253,7 @@ func TestStaleHelperNoticeText(t *testing.T) {
 		Local: RuntimeMetadata{Version: "1.3.2", SHA256: strings.Repeat("a", 64)},
 		Stale: true, Sessions: 2, SessionsKnown: true,
 	}
-	want := "主机端组件版本较旧（1.3.0，当前 1.3.2），仍有 2 个持久终端在运行；全部结束后将自动更新。"
+	want := "The host-side component is outdated (1.3.0, current 1.3.2) and 2 persistent terminals are still running; it will update automatically once they all end."
 	if got := build.Notice(); got != want {
 		t.Fatalf("notice = %q, want %q", got, want)
 	}

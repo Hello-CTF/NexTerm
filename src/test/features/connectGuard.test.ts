@@ -220,7 +220,7 @@ describe("connectAsset in-flight guard", () => {
     const terminals = workspace?.panes.flatMap((pane) => pane.tabs).filter((tab) => tab.kind === "terminal") ?? [];
     expect(state.activeWorkspaceId).toBe(workspace?.id);
     expect(terminals).toHaveLength(1);
-    expect(terminals[0]).toMatchObject({ title: "终端 1", sessionId: "quick-session", regularReason: "Preparing persistent terminal component" });
+    expect(terminals[0]).toMatchObject({ title: "Terminal 1", sessionId: "quick-session", regularReason: "Preparing persistent terminal component" });
   });
 
   it("still opens a terminal right away when a quick connection is saved as an asset", async () => {
@@ -604,14 +604,14 @@ describe("connectAsset unlocks the credential vault before connecting", () => {
   it("reports an incorrect master password immediately and aborts the connection instead of continuing as if unlocked", async () => {
     mocks.vaultStatus.mockResolvedValue({ initialized: true, unlocked: false });
     mocks.promptText.mockResolvedValue("wrong-password");
-    mocks.vaultUnlock.mockRejectedValue({ code: "bad_master_password", message: "Incorrect master password" });
+    mocks.vaultUnlock.mockRejectedValue({ code: "bad_master_password", message: "Incorrect protection password" });
 
     const outcome = (await connectAsset(lockedAsset)) as ConnectOutcome;
     expect(outcome).toEqual({ ok: false, canceled: true });
     expect(mocks.vaultUnlock).toHaveBeenCalledWith("wrong-password");
     expect(mocks.sessionConnect).not.toHaveBeenCalled();
     expect(mocks.dbConnect).not.toHaveBeenCalled();
-    expect(mocks.toast).toHaveBeenCalledWith("error", "解锁失败：保护密码不正确，请重新输入");
+    expect(mocks.toast).toHaveBeenCalledWith("error", "Unlock failed: Incorrect protection password");
   });
 
   it("continues connecting after a successful unlock", async () => {
@@ -764,7 +764,7 @@ describe("closing a workspace whose host dropped", () => {
   }
   const unreachable = {
     code: "disconnected",
-    message: "持久终端组件暂时无法访问：主机连接可能已断开或不可达，或 helper 暂时不可用；请重新连接后重试",
+    message: "The persistent terminal component is temporarily unreachable: the host connection may have been lost, or the component may be unavailable. Reconnect and try again",
   };
 
   afterEach(() => setTerminalCloseAction("ask"));
@@ -782,11 +782,11 @@ describe("closing a workspace whose host dropped", () => {
     expect(mocks.closeTab).toHaveBeenCalledWith("kernel-t1", "detach", "s1");
     expect(useUi.getState().workspaces).toEqual([]);
     const toasts = mocks.toast.mock.calls.map((call) => String(call[1])).join("\n");
-    expect(toasts).toContain("已关闭「dev-m4」");
-    expect(toasts).toContain("主机已断开或无法访问");
-    expect(toasts).toContain("Background sessions");
-    expect(toasts).not.toContain("不支持");
-    expect(toasts).not.toContain("进程已结束");
+    expect(toasts).toContain("Closed \"dev-m4\"");
+    expect(toasts).toContain("disconnected or unreachable");
+    expect(toasts).toContain("Background Sessions");
+    expect(toasts).not.toMatch(/not supported|does not support|unsupported/i);
+    expect(toasts).not.toMatch(/process(?:es)? (?:has )?ended/);
 
     const outcome = (await connectAsset(SSH_ASSET)) as ConnectOutcome;
     expect(outcome).toEqual({ ok: true });
@@ -806,7 +806,7 @@ describe("closing a workspace whose host dropped", () => {
     expect(mocks.closeTab).toHaveBeenCalledTimes(1);
     expect(mocks.closeTab).toHaveBeenCalledWith("kernel-t1", "detach", "s1");
     expect(useUi.getState().workspaces).toEqual([]);
-    expect(mocks.toast.mock.calls.map((call) => String(call[1])).join("\n")).not.toContain("不支持");
+    expect(mocks.toast.mock.calls.map((call) => String(call[1])).join("\n")).not.toMatch(/not supported|does not support|unsupported/i);
 
     mocks.sessionConnect.mockRejectedValueOnce({ code: "ssh", message: "dial tcp: connection refused" });
     const outcome = (await connectAsset(SSH_ASSET)) as ConnectOutcome;

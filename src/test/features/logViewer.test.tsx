@@ -140,7 +140,7 @@ async function waitForText(view: MountedView, text: string): Promise<void> {
 }
 
 async function waitForSettled(view: MountedView, offset: number): Promise<void> {
-  const marker = `字节 ${offset.toLocaleString()}–`;
+  const marker = `Bytes ${offset.toLocaleString()}–`;
   await flushUntil(() => (view.container.textContent ?? "").includes(marker));
 }
 
@@ -197,7 +197,7 @@ describe("LogViewer", () => {
     expect(mocks.readRange).toHaveBeenCalledTimes(1);
     expect(mocks.readRange).toHaveBeenCalledWith(SESSION, LOG_PATH, 0, CHUNK);
     const text = mounted!.container.textContent ?? "";
-    expect(text).toContain(`分块 1 / ${PAGES}`);
+    expect(text).toContain(`Chunk 1 / ${PAGES}`);
     expect(text).toContain("Read-only");
     expect(text).toContain("Search filters only the chunks loaded so far");
     expect(text).not.toContain(`line ${FILE_LINES.length - 1}`);
@@ -210,13 +210,13 @@ describe("LogViewer", () => {
     click(toolbarButton(mounted!.container, "Next page"));
     await waitForSettled(mounted, CHUNK);
     expect(mocks.readRange).toHaveBeenLastCalledWith(SESSION, LOG_PATH, CHUNK, CHUNK);
-    expect(mounted!.container.textContent).toContain(`分块 2 / ${PAGES}`);
+    expect(mounted!.container.textContent).toContain(`Chunk 2 / ${PAGES}`);
 
     click(toolbarButton(mounted!.container, "Last page (end of log)"));
     const lastOffset = (PAGES - 1) * CHUNK;
     await waitForSettled(mounted, lastOffset);
     expect(mocks.readRange).toHaveBeenLastCalledWith(SESSION, LOG_PATH, lastOffset, CHUNK);
-    expect(mounted!.container.textContent).toContain(`分块 ${PAGES} / ${PAGES}`);
+    expect(mounted!.container.textContent).toContain(`Chunk ${PAGES} / ${PAGES}`);
 
     const pageInput = inputByLabel(mounted!.container, "Page number");
     setInputValue(pageInput, "1");
@@ -230,7 +230,7 @@ describe("LogViewer", () => {
     await waitForSettled(mounted, CHUNK);
     click(toolbarButton(mounted!.container, "Previous page"));
     await waitForSettled(mounted, 0);
-    expect(mounted!.container.textContent).toContain("分块 1 /");
+    expect(mounted!.container.textContent).toContain("Chunk 1 /");
   }, 15000);
 
   it("filters the loaded chunk client-side and highlights matches", async () => {
@@ -238,7 +238,7 @@ describe("LogViewer", () => {
     await waitForText(mounted, "line 0 ERROR boom");
 
     const search = mounted!.container.querySelector<HTMLInputElement>(
-      'input[placeholder="过滤当前分块…"]',
+      'input[placeholder="Filter current chunk…"]',
     );
     if (!search) throw new Error("search input not found");
     setInputValue(search, "error boom");
@@ -246,7 +246,7 @@ describe("LogViewer", () => {
 
     const chunkLines = FILE_TEXT.slice(0, CHUNK).split("\n");
     const expected = chunkLines.filter((l) => l.toLowerCase().includes("error boom")).length;
-    expect(mounted!.container.textContent).toContain(`${expected} 行匹配`);
+    expect(mounted!.container.textContent).toContain(`${expected} matching lines`);
     const rows = [...mounted!.container.querySelectorAll('[role="log"] > div > div')];
     expect(rows.length).toBe(expected);
     for (const row of rows) {
@@ -294,7 +294,7 @@ describe("LogViewer", () => {
     // holds all 20,000 lines.
     expect(mocks.readRange).toHaveBeenCalledTimes(1);
     expect(mocks.readRange).toHaveBeenCalledWith(SESSION, LOG_PATH, 0, CHUNK);
-    expect(mounted!.container.textContent).toContain("分块 1 / 1");
+    expect(mounted!.container.textContent).toContain("Chunk 1 / 1");
 
     const rowNumbers = () =>
       [...mounted!.container.querySelectorAll('[role="log"] > div > div')].map(
@@ -334,12 +334,12 @@ describe("LogViewer", () => {
     scrollTo(0);
     await flush();
     const search = mounted!.container.querySelector<HTMLInputElement>(
-      'input[placeholder="过滤当前分块…"]',
+      'input[placeholder="Filter current chunk…"]',
     );
     if (!search) throw new Error("search input not found");
     setInputValue(search, "error boom");
     await flush();
-    expect(mounted!.container.textContent).toContain("2000 行匹配");
+    expect(mounted!.container.textContent).toContain("2000 matching lines");
     const matchedRows = [...mounted!.container.querySelectorAll('[role="log"] > div > div')];
     expect(matchedRows.length).toBeGreaterThan(0);
     expect(matchedRows.length).toBeLessThan(100);
@@ -375,7 +375,7 @@ describe("LogViewer", () => {
     await flushUntil(() => mocks.readRange.mock.calls.length === 3);
     expect(mocks.readRange).toHaveBeenLastCalledWith(SESSION, LOG_PATH, CHUNK, CHUNK);
     await waitForSettled(mounted, CHUNK);
-    expect(mounted!.container.textContent).toContain(`分块 2 / ${PAGES}`);
+    expect(mounted!.container.textContent).toContain(`Chunk 2 / ${PAGES}`);
   });
 
   it("honestly reports unsupported backends", async () => {
@@ -384,8 +384,8 @@ describe("LogViewer", () => {
       message: "transport capability unsupported",
     });
     mounted = mountWithClient(createElement(LogViewer, { sessionId: SESSION, path: LOG_PATH }));
-    await waitForText(mounted, "当前连接不支持远程日志查看");
-    expect(mounted!.container.textContent).toContain("请使用内置编辑器或下载到本机查看");
+    await waitForText(mounted, "The current connection does not support remote log viewing");
+    expect(mounted!.container.textContent).toContain("Use the built-in editor or download the file to view it locally");
   });
 
   it("offers retry on ordinary failures", async () => {
@@ -403,7 +403,7 @@ describe("LogViewer", () => {
     await flushUntil(() => (mounted!.container.textContent ?? "").includes("�"));
 
     const select = mounted!.container.querySelector<HTMLButtonElement>(
-      'button[aria-label="日志编码"]',
+      'button[aria-label="Log encoding"]',
     );
     if (!select) throw new Error("encoding select not found");
     expect(select.textContent).toBe("UTF-8");
@@ -433,7 +433,7 @@ describe("LogViewer", () => {
     await waitForText(mounted, "ERROR 中文");
 
     const select = mounted!.container.querySelector<HTMLButtonElement>(
-      'button[aria-label="日志编码"]',
+      'button[aria-label="Log encoding"]',
     );
     expect(select?.textContent).toBe("GBK");
   });
@@ -463,8 +463,8 @@ describe("LogViewer", () => {
     previous.resolve(rangeResult(CHUNK, CHUNK));
     await flush();
 
-    expect(mounted.container.textContent).toContain(`字节 ${(CHUNK * 2).toLocaleString()}–`);
-    expect(mounted.container.textContent).not.toContain(`字节 ${CHUNK.toLocaleString()}–`);
+    expect(mounted.container.textContent).toContain(`Bytes ${(CHUNK * 2).toLocaleString()}–`);
+    expect(mounted.container.textContent).not.toContain(`Bytes ${CHUNK.toLocaleString()}–`);
   });
 
   it("does not let an older encoding response replace the latest response and decodes with the encoding used at request time", async () => {

@@ -42,7 +42,7 @@ describe("startUnlessFramed", () => {
     const body = document.createElement("body");
     startUnlessFramed(win, body, start, { desktop: true });
     expect(start).not.toHaveBeenCalled();
-    expect(body.textContent).toContain("NexTerm 不能在框架中打开");
+    expect(body.textContent).toContain("NexTerm cannot be opened in a frame");
   });
 
   it("starts the app at top level", () => {

@@ -183,7 +183,7 @@ describe("AssetEditor SSH startup options", () => {
     click(saveButton());
     await flush();
     expect(mocks.create).not.toHaveBeenCalled();
-    expect(mounted!.container.textContent).toContain("不是有效的 KEY=VALUE");
+    expect(mounted!.container.textContent).toContain("is not a valid KEY=VALUE");
   });
 
   it("collapses advanced options for an asset with startup settings until expanded manually", async () => {
@@ -201,7 +201,7 @@ describe("AssetEditor SSH startup options", () => {
     expandAdvanced();
     await flush();
     expect(findInput("Run automatically in this terminal after connecting").value).toBe("echo hi");
-    expect(mounted!.container.querySelector<HTMLButtonElement>('button[aria-label="终端编码"][aria-haspopup="listbox"]')?.textContent).toContain("gbk");
+    expect(mounted!.container.querySelector<HTMLButtonElement>('button[aria-label="Terminal encoding"][aria-haspopup="listbox"]')?.textContent).toContain("gbk");
     expect(envTextarea().value).toBe("A=1");
   });
 
@@ -260,7 +260,7 @@ describe("AssetEditor SSH startup options", () => {
     mountEditor();
     await flush();
     expandAdvanced();
-    const box = () => mounted!.container.querySelector<HTMLInputElement>('input[aria-label="不使用随机目录"]')!;
+    const box = () => mounted!.container.querySelector<HTMLInputElement>('input[aria-label="No random directory"]')!;
     expect(box().checked).toBe(false);
     fillName("flat-01");
     fillHost("10.0.0.9");
@@ -275,7 +275,7 @@ describe("AssetEditor SSH startup options", () => {
     mountEditor({ ...baseAsset, options: { pasteUploadDir: "/", pasteTerminalDir: "/tmp", pasteNoRandomDir: true } } as unknown as Asset);
     await flush();
     expandAdvanced();
-    const box = mounted!.container.querySelector<HTMLInputElement>('input[aria-label="不使用随机目录"]')!;
+    const box = mounted!.container.querySelector<HTMLInputElement>('input[aria-label="No random directory"]')!;
     expect(box.checked).toBe(true);
     click(box);
     click(saveButton());
@@ -287,7 +287,7 @@ describe("AssetEditor SSH startup options", () => {
     mountEditor();
     await flush();
     expandAdvanced();
-    const box = () => mounted!.container.querySelector<HTMLInputElement>('input[aria-label="覆盖文件前保留 .nexterm-bak 备份"]')!;
+    const box = () => mounted!.container.querySelector<HTMLInputElement>('input[aria-label="Keep a .nexterm-bak backup before overwriting a file"]')!;
     expect(box().checked).toBe(false);
     expect(mounted!.container.textContent).toContain("Keep a .nexterm-bak backup on the host before overwriting a file");
     fillName("bak-01");
@@ -303,7 +303,7 @@ describe("AssetEditor SSH startup options", () => {
     mountEditor({ ...baseAsset, options: { backupBeforeOverwrite: true } } as unknown as Asset);
     await flush();
     expandAdvanced();
-    const box = mounted!.container.querySelector<HTMLInputElement>('input[aria-label="覆盖文件前保留 .nexterm-bak 备份"]')!;
+    const box = mounted!.container.querySelector<HTMLInputElement>('input[aria-label="Keep a .nexterm-bak backup before overwriting a file"]')!;
     expect(box.checked).toBe(true);
     click(box);
     click(saveButton());
@@ -322,9 +322,9 @@ describe("AssetEditor SSH startup options", () => {
   });
 
   it.each([
-    ["tmp", "", "以 / 开头"],
+    ["tmp", "", "an absolute path starting with /"],
     ["/srv/../etc", "", ".."],
-    ["", "/tmp", "必须同时填写粘贴上传目录"],
+    ["", "/tmp", "you must also set the paste upload directory"],
   ])("rejects paste directories %j / %j", async (upload, terminal, message) => {
     mountEditor();
     await flush();

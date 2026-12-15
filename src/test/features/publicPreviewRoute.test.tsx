@@ -92,7 +92,7 @@ describe("appMain.tsx public preview route", () => {
     await importMainAt("/share/preview/route-token-1");
     await flushUntil(() => document.body.textContent?.includes("NexTerm preview") === true);
     expect(document.body.textContent).toContain("NexTerm preview");
-    expect(document.body.textContent).toContain("正在连接预览终端");
+    expect(document.body.textContent).toContain("Connecting to preview terminal");
     expect(FakeWebSocket.instances.length).toBeGreaterThan(0);
     for (const socket of FakeWebSocket.instances) {
       expect(socket.url).toContain("/share/preview/route-token-1");
@@ -120,7 +120,7 @@ describe("appMain.tsx public preview route", () => {
     for (const path of ["/share/public/legacy-session-token", "/share/public/device/retired-device-token"]) {
       FakeWebSocket.instances = [];
       await importMainAt(path);
-      expect(document.body.textContent).not.toContain("NexTerm 公开分享");
+      expect(document.body.textContent).not.toContain("NexTerm public share");
       expect(FakeWebSocket.instances.some((socket) => socket.url.includes("/share/public/"))).toBe(false);
     }
   }, 15000);

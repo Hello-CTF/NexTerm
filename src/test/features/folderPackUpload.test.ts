@@ -184,7 +184,7 @@ describe("buildFolderTar (ustar byte layout)", () => {
   });
 
   it("unsplittable long paths throw", async () => {
-    await expect(buildFolderTar([entry("x".repeat(120), "x")])).rejects.toThrow("路径过长");
+    await expect(buildFolderTar([entry("x".repeat(120), "x")])).rejects.toThrow("The path is too long to pack");
   });
 
   it("directory entries come from deduped path prefixes and sort before files", async () => {
@@ -411,7 +411,7 @@ describe("packUploadAndExtract (input validation)", () => {
         files: [],
         onProgress: () => {},
       }),
-    ).rejects.toThrow("No files to upload");
+    ).rejects.toThrow("has no files to upload");
     await expect(
       packUploadAndExtract({
         sessionId: "s1",
@@ -420,7 +420,7 @@ describe("packUploadAndExtract (input validation)", () => {
         files: files(),
         onProgress: () => {},
       }),
-    ).rejects.toThrow("无效");
+    ).rejects.toThrow("Invalid folder name");
     h.kind = "winrm";
     await expect(
       packUploadAndExtract({
@@ -430,7 +430,7 @@ describe("packUploadAndExtract (input validation)", () => {
         files: files(),
         onProgress: () => {},
       }),
-    ).rejects.toThrow("不支持打包上传");
+    ).rejects.toThrow("does not support packaged upload");
     expect(h.calls).toEqual([]);
   });
 
@@ -446,7 +446,7 @@ describe("packUploadAndExtract (input validation)", () => {
         files: [{ file: big, relativePath: "big.bin", localPath: "", size: big.size, mtimeMs: MTIME_MS }],
         onProgress: () => {},
       }),
-    ).rejects.toThrow("逐文件");
+    ).rejects.toThrow("transfer files one by one");
     expect(h.calls).toEqual([]);
   });
 
@@ -467,7 +467,7 @@ describe("packUploadAndExtract (input validation)", () => {
     ).rejects.toThrow("begin boom");
     expect(h.calls[0]).toMatch(/^begin:\/data\/\.nexterm-upload-[0-9a-f]{12}\.tar:/);
     expect(h.calls[0].endsWith(`:${big.size + 2048}`)).toBe(true);
-    expect(h.calls.some((call) => call.includes("单次写入上限"))).toBe(false);
+    expect(h.calls.some((call) => call.includes("write limit"))).toBe(false);
   });
 
   it("100 MB on ssh sessions remains below the pack limit and enters chunked begin", async () => {
@@ -538,7 +538,7 @@ describe("buildFolderTar (desktop native picker entries without File)", () => {
   it("errors when the read size differs from the enumerated size, producing no partial tar", async () => {
     h.localReads = { "/local/pics/a.txt": btoa("abcd") };
     await expect(buildFolderTar([nativeEntry("a.txt", "/local/pics/a.txt", 3)])).rejects.toThrow(
-      "Size",
+      "changed while it was being read",
     );
   });
 

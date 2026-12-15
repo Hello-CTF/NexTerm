@@ -21,7 +21,7 @@ import { useUi } from "../../app/store";
 let view: MountedView | null = null;
 
 function input(): HTMLInputElement {
-  const element = view!.container.querySelector<HTMLInputElement>('input[aria-label="单轮最大步数"]');
+  const element = view!.container.querySelector<HTMLInputElement>('input[aria-label="Maximum steps per answer"]');
   if (!element) throw new Error("step limit input not found");
   return element;
 }
@@ -47,7 +47,7 @@ afterEach(() => {
 });
 
 function evidenceSwitch(): HTMLInputElement {
-  const element = view!.container.querySelector<HTMLInputElement>('input[aria-label="记录运行证据"]');
+  const element = view!.container.querySelector<HTMLInputElement>('input[aria-label="Record run evidence"]');
   if (!element) throw new Error("evidence switch not found");
   return element;
 }

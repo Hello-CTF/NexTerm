@@ -169,7 +169,7 @@ describe("regular SSH terminals always say why", () => {
     await flush();
     reportAttach({ durable: false, durableRequested: true });
 
-    await waitForRendered(() => expect(storeTab()?.regularReason).toBe("持久终端组件不可用：目标主机不支持持久终端组件"));
+    await waitForRendered(() => expect(storeTab()?.regularReason).toBe("Persistent terminal component unavailable: The target host does not support the persistent terminal component"));
   });
 
   it("names a durable asset override that fell back under the regular default", async () => {
@@ -223,7 +223,7 @@ describe("regular SSH terminals always say why", () => {
     await flush();
     succeedHelper();
 
-    await waitForRendered(() => expect(hintBar()?.textContent).toContain("该主机的持久终端已就绪"));
+    await waitForRendered(() => expect(hintBar()?.textContent).toContain("The persistent terminal for this host is ready"));
     expect(storeTab()?.regularReason).toBe("Preparing persistent terminal component");
   });
 });
@@ -241,7 +241,7 @@ function hintButton(label: string, container?: ParentNode): HTMLButtonElement | 
 }
 
 function helperDialog(): Element | null {
-  return document.querySelector('[role="dialog"][aria-label="持久终端组件"]');
+  return document.querySelector('[role="dialog"][aria-label="Persistent terminal component"]');
 }
 
 function operations(...steps: Array<(state: OperationsState) => OperationsState>): void {
@@ -286,7 +286,7 @@ afterEach(() => {
 function tabMark(): HTMLButtonElement | null {
   const view = mount(createElement(TabPersistenceMark, { tab: storeTab()! }));
   marks.push(view);
-  return view.container.querySelector<HTMLButtonElement>('button[aria-label^="重新显示提示"]');
+  return view.container.querySelector<HTMLButtonElement>('button[aria-label^="Show the notice again"]');
 }
 
 describe("persistence hint bar", () => {
@@ -332,18 +332,18 @@ describe("persistence hint bar", () => {
     await flush();
 
     expect(hintBar()?.dataset.tone).toBe("neutral");
-    expect(hintBar()?.textContent).toContain("本标签页是临时终端（打开时持久终端组件未就绪），断开后进程会结束。");
+    expect(hintBar()?.textContent).toContain("This tab is a temporary terminal (The persistent terminal component was not ready when opened). Its processes end when it disconnects.");
     expect(hintButton("Persistent terminal component…")).toBeDefined();
   });
 
   it("marks a failed durable terminal in red with the full reason and opens the helper dialog", async () => {
     mocks.helperOperation.mockReturnValue(new Promise(() => {}));
-    seed({ regularReason: "持久终端组件不可用：创建持久终端失败，已改用临时终端" });
+    seed({ regularReason: "Persistent terminal component unavailable: failed to create a persistent terminal, using a temporary terminal instead" });
     mountPane();
     await flush();
 
     expect(hintBar()?.dataset.tone).toBe("danger");
-    expect(hintBar()?.textContent).toContain("创建持久终端失败，已改用临时终端");
+    expect(hintBar()?.textContent).toContain("failed to create a persistent terminal, using a temporary terminal instead");
     act(() => hintButton("Persistent terminal component…")?.click());
     expect(mocks.helperOperation).toHaveBeenCalledWith("s1", "", "status");
   });
@@ -352,10 +352,10 @@ describe("persistence hint bar", () => {
     seed({ regularReason: "Preparing persistent terminal component" });
     mountPane();
     await flush();
-    operations(startOp(), failOp("磁盘空间不足"));
+    operations(startOp(), failOp("not enough disk space"));
 
     expect(hintBar()?.dataset.tone).toBe("danger");
-    expect(hintBar()?.textContent).toContain("持久终端暂时不可用：磁盘空间不足");
+    expect(hintBar()?.textContent).toContain("Persistent terminal temporarily unavailable: not enough disk space");
     expect(useUi.getState().toasts).toHaveLength(0);
     expect(helperDialog()).toBeNull();
     act(() => hintButton("Handle")?.click());
@@ -366,7 +366,7 @@ describe("persistence hint bar", () => {
     seed({ regularReason: "Preparing persistent terminal component" });
     mounted = mount(createElement(TerminalPane, { sessionId: "s1", title: "web-01", storeTabId: "t1", visible: false }));
     await flush();
-    operations(startOp(), failOp("磁盘空间不足"));
+    operations(startOp(), failOp("not enough disk space"));
 
     expect(useUi.getState().toasts.map((toast) => toast.text)).toContain("Persistent terminals are temporarily unavailable, so this tab now uses a temporary terminal");
   });
@@ -375,11 +375,11 @@ describe("persistence hint bar", () => {
     seed({ tabId: "kernel-1", durable: true });
     mountPane();
     await flush();
-    operations(startOp("reattach"), failOp("远端进程已退出"));
+    operations(startOp("reattach"), failOp("the remote process exited"));
 
     expect(hintBar()?.dataset.tone).toBe("danger");
-    expect(hintBar()?.textContent).toContain("原持久终端恢复失败：远端进程已退出");
-    expect(hintBar()?.textContent).not.toContain("本标签页是临时终端");
+    expect(hintBar()?.textContent).toContain("Restoring the original persistent terminal failed: the remote process exited");
+    expect(hintBar()?.textContent).not.toContain("This tab is a temporary terminal");
     act(() => hintButton("Handle")?.click());
     expect(helperDialog()).not.toBeNull();
   });
@@ -466,11 +466,11 @@ describe("persistence hint bar", () => {
       }),
     );
     marks.push(tooltip);
-    expect(tooltip.container.textContent).toContain("Preparing persistent terminal component");
+    expect(tooltip.container.textContent).toContain("Temporary terminal: the persistent terminal component is being prepared");
 
     helperProgress("ready", true);
-    await waitForRendered(() => expect(tooltip.container.textContent).toContain("Persistent terminal ready"));
-    expect(tooltip.container.textContent).not.toContain("Preparing persistent terminal component");
+    await waitForRendered(() => expect(tooltip.container.textContent).toContain("Temporary terminal: the persistent terminal is ready"));
+    expect(tooltip.container.textContent).not.toContain("the persistent terminal component is being prepared");
   });
 
   it("updates the hint when a readiness query answers, without any other change", async () => {
@@ -517,7 +517,7 @@ describe("persistence hint bar", () => {
   });
 
   it("leaves a named red mark on the tab after a failure hint is dismissed", async () => {
-    seed({ regularReason: "持久终端组件不可用：创建持久终端失败，已改用临时终端" });
+    seed({ regularReason: "Persistent terminal component unavailable: failed to create a persistent terminal, using a temporary terminal instead" });
     mountPane();
     await flush();
     expect(tabMark()).toBeNull();
@@ -525,8 +525,8 @@ describe("persistence hint bar", () => {
     act(() => hintButton("Dismiss hint")?.click());
     expect(hintBar()).toBeNull();
     const mark = tabMark();
-    expect(mark?.getAttribute("aria-label")).toContain("创建持久终端失败，已改用临时终端");
-    expect(mark?.getAttribute("title")).toContain("创建持久终端失败，已改用临时终端");
+    expect(mark?.getAttribute("aria-label")).toContain("failed to create a persistent terminal, using a temporary terminal instead");
+    expect(mark?.getAttribute("title")).toContain("failed to create a persistent terminal, using a temporary terminal instead");
 
     act(() => mark?.click());
     await flush();
@@ -555,7 +555,7 @@ describe("local terminal hints", () => {
     await flush();
 
     expect(hintBar()?.dataset.tone).toBe("accent");
-    expect(hintBar()?.textContent).toContain("本机的持久终端已就绪");
+    expect(hintBar()?.textContent).toMatch(/The persistent terminal for this computer is ready/i);
     expect(hintButton("New persistent terminal")).toBeDefined();
   });
 
@@ -567,10 +567,10 @@ describe("local terminal hints", () => {
     expect(hintBar()?.dataset.tone).toBe("neutral");
     expect(hintButton("Persistent terminal component settings on this device…")).toBeUndefined();
 
-    act(() => setLocalHelperStatusForTest({ state: "failed", reason: "本机持久终端组件启动失败" }));
+    act(() => setLocalHelperStatusForTest({ state: "failed", reason: "the local persistent terminal component failed to start" }));
     await flush();
     expect(hintBar()?.dataset.tone).toBe("danger");
-    expect(hintBar()?.textContent).toContain("本机持久终端组件启动失败");
+    expect(hintBar()?.textContent).toContain("the local persistent terminal component failed to start");
     act(() => hintButton("Persistent terminal component settings on this device…")?.click());
     expect(useUi.getState().workspaces.some((ws) => ws.panes.some((pane) => pane.tabs.some((tab) => tab.kind === "settings")))).toBe(true);
   });
@@ -587,7 +587,7 @@ describe("local terminal hints", () => {
       await flush();
       expect(hintBar()?.dataset.tone).toBe("accent");
     }
-    expect(hintBar()?.textContent).toContain("该主机的持久终端已就绪");
+    expect(hintBar()?.textContent).toContain("The persistent terminal for this host is ready");
   });
 
   it("shows nothing when this device keeps local terminals regular", async () => {

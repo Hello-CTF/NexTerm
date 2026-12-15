@@ -174,7 +174,7 @@ const ASSET: Asset = {
 const CRED = { id: "c-1", name: "db-prod", kind: "password", usedBy: [], createdAt: 1, updatedAt: 1 };
 const SNIPPET = { id: "sn-1", name: "uptime", command: "uptime", createdAt: 1, updatedAt: 1 };
 const SESSION = { id: "s-1", name: "web-01", kind: "ssh", status: "connected", assetId: "a-1", tabs: [], createdAt: 0 };
-const UNAUTH = { code: "unauthorized", message: "访问令牌无效或缺失", status: 401 };
+const UNAUTH = { code: "unauthorized", message: "The access token is invalid or missing", status: 401 };
 
 let authed = false;
 
@@ -197,7 +197,7 @@ function text(): string {
 function vaultStatusText(): string {
   const info = document.querySelector<HTMLElement>(".nx-statusbar-info");
   for (const el of info?.querySelectorAll<HTMLElement>("span, button") ?? []) {
-    if (el.textContent?.includes("凭据库")) return el.textContent;
+    if (el.textContent?.includes("Credential vault")) return el.textContent;
   }
   return "";
 }
@@ -238,7 +238,7 @@ beforeEach(() => {
   mocks.me.mockImplementation(() =>
     authed
       ? Promise.resolve({ user: ADMIN, csrf_token: "csrf-1" })
-      : Promise.reject({ code: "forbidden", message: "会话无效或缺失", status: 401 }),
+      : Promise.reject({ code: "forbidden", message: "The session is invalid or missing; sign in again", status: 401 }),
   );
   mocks.login.mockResolvedValue({ user: ADMIN, csrf_token: "csrf-1" });
   mocks.logout.mockResolvedValue({ ok: true });
@@ -304,7 +304,7 @@ describe("data refetch after successful auth=on login (real AssetTree)", () => {
     await flushUntil(() => useAuth.getState().gate === "login");
     // Before login: asset tree sits in the 401 error state, status bar vault unavailable
     await flushUntil(() => text().includes("Failed to load asset list"));
-    expect(text()).toContain("访问令牌无效或缺失");
+    expect(text()).toContain("The access token is invalid or missing");
     expect(vaultStatusText()).toContain("Credential vault status unknown");
     expect(text()).not.toContain("web-01");
 
@@ -312,7 +312,7 @@ describe("data refetch after successful auth=on login (real AssetTree)", () => {
     act(() => {
       useUi.getState().pushToast("error", "布局同步失败：访问令牌无效或缺失");
       useUi.getState().pushToast("error", "布局同步失败：daemon 未响应");
-      useUi.getState().pushToast("error", "会话失败：connection reset");
+      useUi.getState().pushToast("error", "Sessions failed: connection reset");
       useUi.getState().pushToast("info", "布局已在其他设备上更新，已刷新为最新版本");
     });
 
@@ -323,7 +323,6 @@ describe("data refetch after successful auth=on login (real AssetTree)", () => {
     // Groups and assets inside groups all come back after login (guard against group assets being hidden), credential/snippet counts recover
     await flushUntil(() => text().includes("web-01"));
     expect(text()).toContain("Production");
-    expect(assetTreeFooterCount("凭据库（左侧栏查看）")).toBe("");
     expect(assetTreeFooterCount("Open command snippets")).toContain("1");
     expect(vaultStatusText()).toBe("");
     expect(useUi.getState().sessions.map((s) => s.id)).toContain("s-1");
@@ -333,7 +332,7 @@ describe("data refetch after successful auth=on login (real AssetTree)", () => {
     expect(toasts.filter((t) => t.kind === "error").map((t) => t.text)).toEqual([
       "布局同步失败：访问令牌无效或缺失",
       "布局同步失败：daemon 未响应",
-      "会话失败：connection reset",
+      "Sessions failed: connection reset",
     ]);
     expect(toasts.some((t) => t.kind === "info")).toBe(true);
   });

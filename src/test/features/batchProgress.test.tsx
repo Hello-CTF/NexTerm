@@ -184,14 +184,14 @@ describe("BatchProgressPanel", () => {
     await act(async () => {
       second.resolve(snapshot({ succeeded: 3, failed: 0, canceled: 0 }));
     });
-    expect(mounted.container.textContent).toContain("成功 3");
+    expect(mounted.container.textContent).toContain("Succeeded 3");
 
     await act(async () => {
       first.resolve(snapshot({ succeeded: 0, failed: 3, canceled: 0 }));
     });
     const text = mounted.container.textContent ?? "";
-    expect(text).toContain("成功 3");
-    expect(text).not.toContain("失败 3");
+    expect(text).toContain("Succeeded 3");
+    expect(text).not.toContain("failed 3");
   });
 
   it("cancels the running batch", async () => {
@@ -275,7 +275,7 @@ describe("BatchProgressPanel", () => {
     });
     await flushUntil(() => mounted?.container.textContent?.includes("fixed") ?? false);
     expect(mounted.container.textContent).toContain("session-bad");
-    expect(mounted.container.textContent).toContain("批次 batch-2 已结束");
+    expect(mounted.container.textContent).toContain("Batch batch-2 finished");
   });
 
   it("keeps polling through the rerun startup not_found window", async () => {
@@ -344,7 +344,7 @@ describe("BatchProgressPanel", () => {
     });
     await flush();
     const text = mounted.container.textContent ?? "";
-    expect(text).not.toContain("批次 batch-2 已结束");
+    expect(text).not.toContain("Batch batch-2 finished");
     expect(text).not.toContain("stale-rerun-output");
     expect(text).not.toContain("old-target");
     await flush();
@@ -378,7 +378,7 @@ describe("BatchProgressPanel", () => {
     });
     await flush();
     const text = mounted.container.textContent ?? "";
-    expect(text).not.toContain("批次 batch-2 已结束");
+    expect(text).not.toContain("Batch batch-2 finished");
     expect(text).not.toContain("stale-rerun-output");
     await flush();
   });
@@ -479,7 +479,7 @@ describe("BatchProgressPanel", () => {
       await flushUntil(() => mounted?.container.textContent?.includes("Cancel run") ?? false);
       expect((api.progress as ReturnType<typeof vi.fn>).mock.calls.length).toBeGreaterThan(callsBefore);
       await flushUntil(() => mounted?.container.textContent?.includes("confirmed-final") ?? false);
-      expect(mounted.container.textContent).toContain("批次 batch-2 已结束");
+      expect(mounted.container.textContent).toContain("Batch batch-2 finished");
     } finally {
       vi.useRealTimers();
     }
@@ -492,14 +492,14 @@ describe("BatchProgressPanel", () => {
     await flushUntil(() => mounted?.container.textContent?.includes("Rerun failed targets") ?? false);
     clickButton(mounted.container, "Rerun failed targets");
     await flushUntil(() => mounted?.container.textContent?.includes("fixed") ?? false);
-    expect(mounted.container.textContent).toContain("批次 batch-2 已结束");
+    expect(mounted.container.textContent).toContain("Batch batch-2 finished");
 
     await act(async () => {
       mounted!.root.render(progressElement(apiB, { batchId: "batch-2" }));
     });
     await flushUntil(() => (apiB.progress as ReturnType<typeof vi.fn>).mock.calls.length > 0);
     const text = mounted.container.textContent ?? "";
-    expect(text).not.toContain("批次 batch-2 已结束");
+    expect(text).not.toContain("Batch batch-2 finished");
     expect(text).not.toContain("fixed");
   });
 
@@ -518,7 +518,7 @@ describe("BatchProgressPanel", () => {
     await flushUntil(() => mounted?.container.textContent?.includes("Rerun failed targets") ?? false);
     clickButton(mounted.container, "Rerun failed targets");
     await flushUntil(() => mounted?.container.textContent?.includes("fixed") ?? false);
-    expect(mounted.container.textContent).toContain("批次 batch-2 已结束");
+    expect(mounted.container.textContent).toContain("Batch batch-2 finished");
 
     // An external switch to batch-3 must hide the old final synchronously:
     // the first committed frame after the prop change already excludes it,
@@ -530,13 +530,13 @@ describe("BatchProgressPanel", () => {
       );
     });
     const firstLayout = layouts[beforeSwitch] ?? "";
-    expect(firstLayout).not.toContain("批次 batch-2 已结束");
+    expect(firstLayout).not.toContain("Batch batch-2 finished");
     expect(firstLayout).not.toContain("fixed");
     await flushUntil(() =>
       (api.progress as ReturnType<typeof vi.fn>).mock.calls.some((call) => call[0] === "batch-3"),
     );
     const settled = mounted.container.textContent ?? "";
-    expect(settled).not.toContain("批次 batch-2 已结束");
+    expect(settled).not.toContain("Batch batch-2 finished");
     expect(settled).not.toContain("fixed");
   });
 
@@ -555,7 +555,7 @@ describe("BatchProgressPanel", () => {
     await flushUntil(() => mounted?.container.textContent?.includes("Rerun failed targets") ?? false);
     clickButton(mounted.container, "Rerun failed targets");
     await flushUntil(() => mounted?.container.textContent?.includes("fixed") ?? false);
-    expect(mounted.container.textContent).toContain("批次 batch-2 已结束");
+    expect(mounted.container.textContent).toContain("Batch batch-2 finished");
 
     // StrictMode double-renders the switch commit; both renders must detect
     // the external transition and hide the old final from the first frame.
@@ -566,13 +566,13 @@ describe("BatchProgressPanel", () => {
       );
     });
     const firstLayout = layouts[beforeSwitch] ?? "";
-    expect(firstLayout).not.toContain("批次 batch-2 已结束");
+    expect(firstLayout).not.toContain("Batch batch-2 finished");
     expect(firstLayout).not.toContain("fixed");
     await flushUntil(() =>
       (api.progress as ReturnType<typeof vi.fn>).mock.calls.some((call) => call[0] === "batch-3"),
     );
     const settled = mounted.container.textContent ?? "";
-    expect(settled).not.toContain("批次 batch-2 已结束");
+    expect(settled).not.toContain("Batch batch-2 finished");
     expect(settled).not.toContain("fixed");
   });
 
@@ -607,7 +607,7 @@ describe("BatchProgressPanel", () => {
   it("surfaces a production re-confirmation challenge instead of failing silently", async () => {
     const detail = { kind: "exec_batch_production_confirmation", batchId: "batch-2" };
     const api = fakeApi({
-      rerun: vi.fn().mockRejectedValue({ code: "needs_confirm", message: "需要确认", detail }),
+      rerun: vi.fn().mockRejectedValue({ code: "needs_confirm", message: "Confirmation required", detail }),
     });
     const onConfirmationRequired = vi.fn();
     mounted = mount(progressElement(api, { onConfirmationRequired }));
@@ -619,7 +619,7 @@ describe("BatchProgressPanel", () => {
     expect(onConfirmationRequired.mock.calls[0][1]).toEqual(
       expect.objectContaining({ batchId: "batch-2", command: "deploy" }),
     );
-    expect(mounted.container.querySelector("[role='alert']")?.textContent).toContain("需要确认");
+    expect(mounted.container.querySelector("[role='alert']")?.textContent).toContain("Confirmation required");
   });
 
   it("hides rerun when nothing failed and while still running", async () => {

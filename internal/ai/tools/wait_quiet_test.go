@@ -36,7 +36,7 @@ func TestWaitForTabsAnyQuietCountsOnlyFullySatisfied(t *testing.T) {
 		t.Fatalf("any+quiet wait = %+v", result)
 	}
 	// Only t2 reached pattern+quiet; t1 matched the pattern but never got quiet.
-	if !strings.Contains(result.Text, "t2") || strings.Contains(result.Text, "标签页 t1") {
+	if !strings.Contains(result.Text, "t2") || strings.Contains(result.Text, "Tab t1") {
 		t.Fatalf("headline counted a not-quiet tab as satisfied: %q", result.Text)
 	}
 	byID := map[string]bool{}

@@ -90,7 +90,7 @@ describe("SettingsView vault idle auto-lock", () => {
     await flushUntil(() => mocks.setAutoLock.mock.calls.length > 0);
     expect(mocks.setAutoLock).toHaveBeenCalledWith(5);
     await flushUntil(() => mocks.toast.mock.calls.length > 0);
-    expect(mocks.toast).toHaveBeenCalledWith("success", "闲置 5 分钟后自动锁定");
+    expect(mocks.toast).toHaveBeenCalledWith("success", "Auto-lock after 5 minutes idle");
     await flushUntil(() => mocks.vaultStatus.mock.calls.length >= 2);
   });
 
@@ -143,7 +143,7 @@ describe("SettingsView vault idle auto-lock", () => {
       clickButton(mounted!.container.querySelector("#settings-vault")!, "Save");
     });
     await flushUntil(() => mocks.toast.mock.calls.length > 0);
-    expect(mocks.toast).toHaveBeenCalledWith("error", "输入内容不正确，请检查后重试（原因：auto-lock minutes must be between 0 (disabled) and 1440）。凭据未改动。");
+    expect(mocks.toast).toHaveBeenCalledWith("error", "The input is not valid. Check it and try again. (reason: auto-lock minutes must be between 0 (disabled) and 1440). Credentials are unchanged.");
     expect(autoLockInput()!.value).toBe("1440");
   });
 

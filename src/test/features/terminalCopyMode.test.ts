@@ -156,7 +156,7 @@ describe("terminal copy mode", () => {
     expect(s.copy.state().cursor).toEqual({ x: 9, y: 0 });
     keys(s, "ve");
     keys(s, "y");
-    expect(s.copied).toEqual(["Next"]);
+    expect(s.copied).toEqual(["下一个"]);
   });
 
   it("copies character, line and block selections and exits", async () => {

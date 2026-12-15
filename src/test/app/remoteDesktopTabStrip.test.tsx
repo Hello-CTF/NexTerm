@@ -106,6 +106,6 @@ describe("remote desktop workspace chrome", () => {
     useUi.setState({ workspaces: [remoteWorkspace([desktop, notes])], activeWorkspaceId: "ws" });
     await render();
     expect(desktopLeftDock()).toBeNull();
-    expect(view!.container.querySelector('[aria-label="收起左侧栏"]')).not.toBeNull();
+    expect(view!.container.querySelector('[aria-label="Collapse left sidebar"]')).not.toBeNull();
   });
 });

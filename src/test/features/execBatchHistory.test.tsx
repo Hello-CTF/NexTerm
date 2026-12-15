@@ -93,7 +93,7 @@ afterEach(() => {
 
 async function openHistory(): Promise<void> {
   clickButton(mounted!.container, "Run history");
-  await flushUntil(() => text().includes("共 21 批"));
+  await flushUntil(() => text().includes("21 batches in total"));
 }
 
 describe("ExecBatchHistory", () => {
@@ -131,7 +131,7 @@ describe("ExecBatchHistory", () => {
       Promise.resolve(scope === "ownerless" ? detailWithTarget("ownerless-target") : detailWithTarget("self-target")),
     );
     clickButton(mounted!.container, "Run history");
-    await flushUntil(() => text().includes("共 2 批"));
+    await flushUntil(() => text().includes("2 batches in total"));
     const buttons = [...mounted!.container.querySelectorAll("button")].filter(
       (button) => button.textContent?.trim() === "View matrix",
     );
@@ -185,7 +185,7 @@ describe("ExecBatchHistory", () => {
 
     mocks.historyList.mockRejectedValue(new Error("account-b-unavailable"));
     act(() => useAuth.setState({ user: accountB }));
-    await flushUntil(() => text().includes("未能加载历史"));
+    await flushUntil(() => text().includes("Could not load history"));
     expect(text()).not.toContain("account-a-target");
     expect(text()).not.toContain("Historical results summary");
     expect(client.getQueryData(listKey)).toBeUndefined();
@@ -242,8 +242,8 @@ describe("ExecBatchHistory", () => {
     mocks.historyGet.mockRejectedValue(new Error("detail-refresh-failed"));
 
     clickButton(mounted!.container, "Refresh");
-    await flushUntil(() => text().includes("未能加载历史") && text().includes("未能加载结果汇总"));
-    expect(text()).not.toContain("共 21 批");
+    await flushUntil(() => text().includes("Could not load history") && text().includes("Could not load the result summary"));
+    expect(text()).not.toContain("21 batches in total");
     expect(text()).not.toContain("account-a-target");
     expect(text()).not.toContain("Historical results summary");
   });

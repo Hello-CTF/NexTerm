@@ -111,7 +111,7 @@ async function mountPanel(info: SessionInfo, containers: ContainerSummary[]) {
   await flushUntil(() => (mounted?.container.textContent ?? "").includes("web"));
 }
 
-const portButtons = () => mounted!.container.querySelectorAll<HTMLButtonElement>('button[aria-label^="转发并打开端口"]');
+const portButtons = () => mounted!.container.querySelectorAll<HTMLButtonElement>('button[aria-label^="Forward and open port"]');
 
 describe("container port forwarding buttons", () => {
   const clickedHost = async (ports: string) => {

@@ -24,7 +24,7 @@ func TestMultiUserConnectorNamesGroupForInheritedAuthRestriction(t *testing.T) {
 		owner := ipc.WithUserID(t.Context(), "user-a")
 		err = connectLegacy(t, &productionConnector{database: database}, owner, row, database)
 		requireUnsupported(t, err, name)
-		if !strings.Contains(err.Error(), "「prod-"+name+"」") {
+		if !strings.Contains(err.Error(), `"prod-`+name+`"`) {
 			t.Fatalf("%s: error does not name the group: %v", name, err)
 		}
 	}

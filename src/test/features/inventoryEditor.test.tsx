@@ -99,11 +99,11 @@ afterEach(() => {
 describe("managed asset editing and cloning", () => {
   it("disables source fields and saves only user-owned changes", async () => {
     mounted = mountWithClient(createElement(AssetEditor, { kind: "asset", initial: MANAGED, onClose: vi.fn(), onSaved: vi.fn() }));
-    await waitFor(() => expect(mounted!.container.textContent).toContain("由 SSH 配置文件 同步"));
+    await waitFor(() => expect(mounted!.container.textContent).toContain("Synced from SSH config file"));
     const name = mounted!.container.querySelector<HTMLInputElement>('input[placeholder="web-01"]')!;
     const host = mounted!.container.querySelector<HTMLInputElement>('input[placeholder="1.2.3.4"]')!;
-    const tags = mounted!.container.querySelector<HTMLInputElement>('input[placeholder="用逗号分隔，如 production, 欧洲"]')!;
-    const note = mounted!.container.querySelector<HTMLTextAreaElement>('textarea[placeholder="备注（可选）"]')!;
+    const tags = mounted!.container.querySelector<HTMLInputElement>('input[placeholder="Separate with commas, e.g. production, europe"]')!;
+    const note = mounted!.container.querySelector<HTMLTextAreaElement>('textarea[placeholder="Notes (optional)"]')!;
     expect(name.disabled).toBe(true);
     expect(host.matches(":disabled")).toBe(true);
     expect(tags.disabled).toBe(false);
@@ -138,7 +138,7 @@ describe("managed asset editing and cloning", () => {
     await cloneAsset(MANAGED);
     expect(mocks.create).toHaveBeenCalled();
     const input = mocks.create.mock.calls[0]![0] as Partial<Asset>;
-    expect(input.name).toBe("web-source 副本");
+    expect(input.name).toBe("web-source copy");
     expect(input.options).toBeDefined();
     expect(input.options).not.toHaveProperty("inventory");
     expect(input.options).not.toHaveProperty("inventoryTarget");

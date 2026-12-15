@@ -320,7 +320,7 @@ func TestRemoteForwardFailureRemainsVisibleWhenSSHConnectionDrops(t *testing.T) 
 	}
 	select {
 	case err := <-reported:
-		if !strings.Contains(err.Error(), "监听失败") {
+		if !strings.Contains(err.Error(), "Failed to listen for forward") {
 			t.Fatalf("reported error = %v", err)
 		}
 	case <-time.After(2 * time.Second):

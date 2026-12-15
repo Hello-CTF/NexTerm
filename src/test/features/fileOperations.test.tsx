@@ -410,7 +410,7 @@ function openRowMenu(container: HTMLElement, path: string): void {
 }
 
 function menuItem(container: ParentNode, label: string): HTMLButtonElement {
-  // The shortest item containing the label wins, so 新建文件 does not pick 新建文件夹.
+  // The shortest item containing the label wins, so New file does not pick New folder.
   const button = [...container.querySelectorAll('[role="menuitem"]')]
     .filter((b) => b.textContent?.includes(label))
     .sort((a, b) => (a.textContent?.length ?? 0) - (b.textContent?.length ?? 0))[0];
@@ -423,7 +423,7 @@ function clickMenuItem(container: ParentNode, label: string): void {
 }
 
 function clickBarAction(container: HTMLElement, label: string): void {
-  click(container.querySelector('button[aria-label="更多文件操作"]')!);
+  click(container.querySelector('button[aria-label="More file actions"]')!);
   clickMenuItem(container, label);
 }
 
@@ -466,12 +466,12 @@ afterEach(() => {
 
 describe("fileOps preflight checks (pure functions)", () => {
   it("rejects path separators and dot directory names", () => {
-    expect(validateEntryName("a/b")).toMatch(/路径分隔符/);
-    expect(validateEntryName("a\\b")).toMatch(/路径分隔符/);
+    expect(validateEntryName("a/b")).toMatch(/path separators/);
+    expect(validateEntryName("a\\b")).toMatch(/path separators/);
     expect(validateEntryName("..")).toBeTruthy();
     expect(validateEntryName(".")).toBeTruthy();
-    expect(validateEntryName("  ")).toMatch(/不能为空/);
-    expect(validateEntryName(" x ")).toMatch(/首尾/);
+    expect(validateEntryName("  ")).toMatch(/cannot be empty/);
+    expect(validateEntryName(" x ")).toMatch(/start or end with whitespace/);
     expect(validateEntryName("ok.txt")).toBeNull();
   });
 
@@ -479,18 +479,18 @@ describe("fileOps preflight checks (pure functions)", () => {
     expect(validateEntryName("a\\b", "posix")).toBeNull();
     expect(validateEntryName("a:b?.txt", "posix")).toBeNull();
     expect(validateEntryName("CON", "posix")).toBeNull();
-    expect(validateEntryName("a/b", "posix")).toMatch(/路径分隔符/);
+    expect(validateEntryName("a/b", "posix")).toMatch(/path separators/);
     expect(validateEntryName("a\0b", "posix")).toMatch(/NUL/);
 
-    expect(validateEntryName("a\\b", "windows")).toMatch(/路径分隔符/);
+    expect(validateEntryName("a\\b", "windows")).toMatch(/path separators/);
     for (const reserved of ["CON", "con.txt", "PRN", "AUX.log", "NUL", "COM1", "lpt9.tar.gz"]) {
-      expect(validateEntryName(reserved, "windows")).toMatch(/保留/);
+      expect(validateEntryName(reserved, "windows")).toMatch(/reserved Windows device name/);
     }
     expect(validateEntryName("COM0", "windows")).toBeNull();
     expect(validateEntryName("CONSOLE.txt", "windows")).toBeNull();
-    expect(validateEntryName("name.", "windows")).toMatch(/点或空格/);
+    expect(validateEntryName("name.", "windows")).toMatch(/end with a dot or space/);
     for (const bad of ["a<b", "a>b", 'a"b', "a|b", "a?b", "a*b", "a:b"]) {
-      expect(validateEntryName(bad, "windows")).toMatch(/Windows 名称不能包含/);
+      expect(validateEntryName(bad, "windows")).toMatch(/Windows names cannot contain/);
     }
     expect(validateEntryName("报告 (1).txt", "windows")).toBeNull();
   });
@@ -550,7 +550,7 @@ describe("rename (FileTree)", () => {
 
   it("rejects path-crossing input without issuing an RPC", async () => {
     await triggerRename("../evil.txt");
-    expect(mocks.toast).toHaveBeenCalledWith("error", expect.stringContaining("路径分隔符"));
+    expect(mocks.toast).toHaveBeenCalledWith("error", expect.stringContaining("path separators"));
     expect(mocks.rename).not.toHaveBeenCalled();
     await triggerRename("sub/inner.txt");
     expect(mocks.rename).not.toHaveBeenCalled();
@@ -558,9 +558,9 @@ describe("rename (FileTree)", () => {
 
   it("rejects empty names and names with leading or trailing whitespace", async () => {
     await triggerRename("   ");
-    expect(mocks.toast).toHaveBeenCalledWith("error", expect.stringContaining("不能为空"));
+    expect(mocks.toast).toHaveBeenCalledWith("error", expect.stringContaining("cannot be empty"));
     await triggerRename(" b.txt ");
-    expect(mocks.toast).toHaveBeenCalledWith("error", expect.stringContaining("首尾"));
+    expect(mocks.toast).toHaveBeenCalledWith("error", expect.stringContaining("start or end with whitespace"));
     expect(mocks.rename).not.toHaveBeenCalled();
   });
 
@@ -575,11 +575,11 @@ describe("rename (FileTree)", () => {
     mocks.ask.mockResolvedValueOnce(false);
     await triggerRename("b.txt");
     expect(mocks.ask).toHaveBeenCalledWith(
-      expect.stringContaining("已存在"),
+      expect.stringContaining("already exists"),
       expect.objectContaining({ kind: "warning" }),
     );
     expect(mocks.ask).toHaveBeenCalledWith(
-      expect.stringContaining("继续将替换原有内容，且无法恢复"),
+      expect.stringContaining("Continuing will replace the existing content and it cannot be recovered"),
       expect.anything(),
     );
     expect(mocks.rename).not.toHaveBeenCalled();
@@ -604,7 +604,7 @@ describe("rename (FileTree)", () => {
     mocks.ask.mockResolvedValueOnce(false);
     await triggerRename("B.TXT");
     expect(mocks.ask).toHaveBeenCalledWith(
-      expect.stringContaining("已存在"),
+      expect.stringContaining("already exists"),
       expect.objectContaining({ kind: "warning" }),
     );
     expect(mocks.rename).not.toHaveBeenCalled();
@@ -627,7 +627,7 @@ describe("rename (FileTree)", () => {
     clickMenuItem(mounted!.container, "Rename");
     await flush();
     expect(mocks.ask).toHaveBeenCalledWith(
-      expect.stringContaining("符号链接"),
+      expect.stringContaining("symbolic link"),
       expect.objectContaining({ kind: "warning" }),
     );
     expect(mocks.rename).toHaveBeenCalledWith(SID, "~/link", "~/link2");
@@ -687,9 +687,9 @@ describe("rename (FileTree)", () => {
   });
 
   it("presents backend rejection verbatim and allows retrying with the same input", async () => {
-    mocks.rename.mockRejectedValueOnce({ code: "internal", message: "SFTP：目标已存在" });
+    mocks.rename.mockRejectedValueOnce({ code: "internal", message: "SFTP: target already exists" });
     await triggerRename("c.txt");
-    expect(mocks.toast).toHaveBeenCalledWith("error", expect.stringContaining("SFTP：目标已存在"));
+    expect(mocks.toast).toHaveBeenCalledWith("error", expect.stringContaining("SFTP: target already exists"));
     await triggerRename("c.txt");
     expect(mocks.rename).toHaveBeenCalledTimes(2);
   });
@@ -786,7 +786,7 @@ describe("R2 rename editor locator migration", () => {
   }
 
   function saveButton(): HTMLButtonElement {
-    return mounted!.container.querySelector<HTMLButtonElement>('button[title="保存"]')!;
+    return mounted!.container.querySelector<HTMLButtonElement>('button[title="Save"]')!;
   }
 
   it("blocks saving during rename, then keeps the same document and saves only to the new locator", async () => {
@@ -867,7 +867,7 @@ describe("R2 rename editor locator migration", () => {
 
     await triggerRename("c.txt");
     expect(mocks.rename).not.toHaveBeenCalled();
-    expect(mocks.toast).toHaveBeenCalledWith("error", expect.stringContaining("正在保存"));
+    expect(mocks.toast).toHaveBeenCalledWith("error", expect.stringContaining("is saving"));
 
     pending.resolve();
     await flush();
@@ -887,7 +887,7 @@ describe("R2 rename editor locator migration", () => {
 
     await triggerRename("c.txt");
     expect(mocks.rename).not.toHaveBeenCalled();
-    expect(mocks.toast).toHaveBeenCalledWith("error", expect.stringContaining("Read"));
+    expect(mocks.toast).toHaveBeenCalledWith("error", expect.stringContaining("reading"));
 
     pending.resolve({ path: "~/a.txt", offset: 0, size: 8, contentBase64: "", truncated: false });
     await waitFor(() => expect(editors.views).toHaveLength(1));
@@ -923,7 +923,7 @@ describe("R2 rename editor locator migration", () => {
     expect(storedTab(target.id).path).toBe("~/b.txt");
     expect(useUi.getState().workspaces[0]).toMatchObject({ activePaneId: "p2" });
     expect(useUi.getState().workspaces[0]?.panes[1]?.activeTabId).toBe(target.id);
-    expect(mocks.toast).toHaveBeenCalledWith("error", expect.stringContaining("Target"));
+    expect(mocks.toast).toHaveBeenCalledWith("error", expect.stringContaining("the target"));
   });
 
   it("keeps source locators and dirty state when overwrite confirmation is canceled", async () => {
@@ -1112,9 +1112,9 @@ describe("R2 rename editor locator migration", () => {
 
     expect(mocks.write).not.toHaveBeenCalled();
     expect(mocks.rename).toHaveBeenCalledTimes(1);
-    expect(mocks.toast).toHaveBeenCalledWith("error", expect.stringContaining("Result unknown"));
+    expect(mocks.toast).toHaveBeenCalledWith("error", expect.stringContaining("result is unknown"));
     expect(mocks.askChoice).toHaveBeenCalledWith(
-      expect.stringContaining("确认旧路径和新路径"),
+      expect.stringContaining("Check the old and new paths"),
       expect.objectContaining({ title: "Confirm file location" }),
     );
     expect(mocks.askChoice.mock.calls[0]?.[1]?.choices.map((choice: { key: string }) => choice.key)).toEqual([
@@ -1157,7 +1157,7 @@ describe("R2 rename editor locator migration", () => {
       expect(storedTab(tab.id)).toMatchObject({ path: "~/a.txt" });
       expect(view.state.doc.toString()).toBe("changed");
       expect(mocks.write).not.toHaveBeenCalled();
-      expect(mocks.toast).toHaveBeenCalledWith("error", expect.stringContaining("Result unknown"));
+      expect(mocks.toast).toHaveBeenCalledWith("error", expect.stringContaining("result is unknown"));
       expect(mocks.askChoice).toHaveBeenCalled();
       acknowledgeFileEditorLocation(SID, "~/a.txt");
       setFileEditorDirty(SID, "~/a.txt", false);
@@ -1285,7 +1285,7 @@ describe("R2 rename editor locator migration", () => {
     expect(storedTab(tab.id).path).toBe("~/c.txt");
     expect(invalidate).toHaveBeenCalledWith({ queryKey: ["fs", SID] });
     // The unknown outcome is still reported to the user after the tree is gone.
-    expect(mocks.toast).toHaveBeenCalledWith("error", expect.stringContaining("重命名结果未知"));
+    expect(mocks.toast).toHaveBeenCalledWith("error", expect.stringContaining("The rename result is unknown"));
   });
 
   it("reconciles the original unknown operation from its target path for a clean editor", async () => {
@@ -1305,7 +1305,7 @@ describe("R2 rename editor locator migration", () => {
     expect(beginFileEditorSave(SID, "~/a.txt")).toBe("unknown");
 
     visible = [entry("c.txt", "file")];
-    click(mounted.container.querySelector<HTMLButtonElement>('button[title="刷新"]')!);
+    click(mounted.container.querySelector<HTMLButtonElement>('button[title="Refresh"]')!);
     await waitFor(() => expect(rowByPath(mounted!.container, "~/c.txt")).toBeTruthy());
     invalidate.mockClear();
     mocks.askChoice.mockResolvedValueOnce("renamed");
@@ -1332,7 +1332,7 @@ describe("R2 rename editor locator migration", () => {
     await triggerRename("c.txt");
 
     visible = [entry("c.txt", "file")];
-    click(mounted.container.querySelector<HTMLButtonElement>('button[title="刷新"]')!);
+    click(mounted.container.querySelector<HTMLButtonElement>('button[title="Refresh"]')!);
     await waitFor(() => expect(rowByPath(mounted!.container, "~/c.txt")).toBeTruthy());
     invalidate.mockClear();
     mocks.askChoice.mockResolvedValueOnce("not-renamed");
@@ -1361,7 +1361,7 @@ describe("R2 rename editor locator migration", () => {
     await triggerRename("A.TXT");
 
     expect(mocks.ask).toHaveBeenCalledWith(
-      expect.stringContaining("已存在"),
+      expect.stringContaining("already exists"),
       expect.objectContaining({ kind: "warning" }),
     );
     expect(mocks.rename).not.toHaveBeenCalled();
@@ -1418,7 +1418,7 @@ describe("R2 rename editor locator migration", () => {
     await triggerRename("b.txt");
     expect(mocks.rename).not.toHaveBeenCalled();
     expect(storedTab(target.id).path).toBe("~/B.TXT");
-    expect(mocks.toast).toHaveBeenCalledWith("error", expect.stringContaining("Target"));
+    expect(mocks.toast).toHaveBeenCalledWith("error", expect.stringContaining("the target"));
   });
 
   it("does not open source, target or log locators while their rename is pending", async () => {
@@ -1447,7 +1447,7 @@ describe("R2 rename editor locator migration", () => {
         openLogTab(SID, "~/c.txt");
       });
       expect(useUi.getState().workspaces[0]?.panes[0]?.tabs).toHaveLength(0);
-      expect(mocks.toast).toHaveBeenCalledWith("info", expect.stringContaining("重命名进行中"));
+      expect(mocks.toast).toHaveBeenCalledWith("info", expect.stringContaining("A rename is in progress"));
     } finally {
       pending.resolve();
       await flush();
@@ -1515,9 +1515,9 @@ describe("chmod permission changes (FileTree)", () => {
 
   it("rejects non-octal and out-of-range input before issuing an RPC", async () => {
     await triggerChmod("~/a.txt", "888");
-    expect(mocks.toast).toHaveBeenCalledWith("error", expect.stringContaining("八进制"));
+    expect(mocks.toast).toHaveBeenCalledWith("error", expect.stringContaining("octal"));
     await triggerChmod("~/a.txt", "7777");
-    expect(mocks.toast).toHaveBeenCalledWith("error", expect.stringContaining("Scope"));
+    expect(mocks.toast).toHaveBeenCalledWith("error", expect.stringContaining("out of range"));
     await triggerChmod("~/a.txt", "rwx");
     expect(mocks.chmod).not.toHaveBeenCalled();
   });
@@ -1525,14 +1525,14 @@ describe("chmod permission changes (FileTree)", () => {
   it("accepts octal input with a leading zero and sends a numeric mode", async () => {
     await triggerChmod("~/a.txt", "0755");
     expect(mocks.chmod).toHaveBeenCalledWith(SID, "~/a.txt", 0o755);
-    expect(mocks.toast).toHaveBeenCalledWith("success", expect.stringContaining("权限已更新"));
+    expect(mocks.toast).toHaveBeenCalledWith("success", expect.stringContaining("Permissions updated"));
   });
 
   it("requires danger confirmation before removing owner read or write access and aborts on cancel", async () => {
     mocks.ask.mockResolvedValueOnce(false);
     await triggerChmod("~/a.txt", "000");
     expect(mocks.ask).toHaveBeenCalledWith(
-      expect.stringContaining("所有者"),
+      expect.stringContaining("owner"),
       expect.objectContaining({ kind: "warning" }),
     );
     expect(mocks.chmod).not.toHaveBeenCalled();
@@ -1545,7 +1545,7 @@ describe("chmod permission changes (FileTree)", () => {
   it("symlinks: warns that chmod changes the target", async () => {
     await triggerChmod("~/link", "600");
     expect(mocks.ask).toHaveBeenCalledWith(
-      expect.stringContaining("符号链接"),
+      expect.stringContaining("symbolic link"),
       expect.objectContaining({ kind: "warning" }),
     );
     expect(mocks.chmod).toHaveBeenCalledWith(SID, "~/link", 0o600);
@@ -1683,7 +1683,7 @@ describe("existing names for new files and folders", () => {
       await flush();
       expect(mocks[rpc]).not.toHaveBeenCalled();
       expect(mocks.write).not.toHaveBeenCalled();
-      expect(mocks.toast).toHaveBeenCalledWith("error", expect.stringContaining("「a.txt」已存在，原有内容未被修改"));
+      expect(mocks.toast).toHaveBeenCalledWith("error", expect.stringContaining("\"a.txt\" already exists and its content was left unchanged"));
       expect(mocks.toast).not.toHaveBeenCalledWith("success", expect.anything());
     });
   }
@@ -1700,7 +1700,7 @@ describe("existing names for new files and folders", () => {
     clickBarAction(mounted.container, "New file");
     await flush();
     expect(mocks.create).not.toHaveBeenCalled();
-    expect(mocks.toast).toHaveBeenCalledWith("error", expect.stringContaining("「a.txt」已存在"));
+    expect(mocks.toast).toHaveBeenCalledWith("error", expect.stringContaining("\"a.txt\" already exists"));
   });
 
   it("reports a backend conflict for a name the listing did not show instead of claiming success", async () => {
@@ -1711,7 +1711,7 @@ describe("existing names for new files and folders", () => {
     clickBarAction(mounted.container, "New file");
     await waitFor(() => expect(mocks.create).toHaveBeenCalledWith(SID, "~/nginx.conf"));
     await waitFor(() =>
-      expect(mocks.toast).toHaveBeenCalledWith("error", expect.stringContaining("「nginx.conf」已存在，原有内容未被修改")),
+      expect(mocks.toast).toHaveBeenCalledWith("error", expect.stringContaining("\"nginx.conf\" already exists and its content was left unchanged")),
     );
     expect(mocks.write).not.toHaveBeenCalled();
     expect(mocks.toast).not.toHaveBeenCalledWith("success", expect.anything());
@@ -1758,7 +1758,7 @@ describe("selection and expansion state after FileTree navigation", () => {
     click(rowByPath(mounted.container, "~/sub"));
     await waitFor(() => expect(rowByPath(mounted!.container, "~/sub/a.txt")).toBeTruthy());
     click(rowByPath(mounted.container, "~/sub/a.txt"));
-    click(mounted.container.querySelector('button[aria-label^="上级目录"]')!);
+    click(mounted.container.querySelector('button[aria-label^="Parent directory"]')!);
     await waitFor(() => expect(rowByPath(mounted!.container, "/root.txt")).toBeTruthy());
 
     expect(mounted.container.querySelectorAll('[aria-selected="true"]')).toHaveLength(0);
@@ -1766,7 +1766,7 @@ describe("selection and expansion state after FileTree navigation", () => {
     clickBarAction(mounted.container, "New file");
     await waitFor(() => expect(mocks.create).toHaveBeenCalledWith(SID, "/fresh.txt"));
 
-    click(mounted.container.querySelector('button[aria-label="回到主目录（~）"]')!);
+    click(mounted.container.querySelector('button[aria-label="Go to home directory (~)"]')!);
     await waitFor(() => expect(rowByPath(mounted!.container, "~/sub")).toBeTruthy());
     expect(rowByPath(mounted.container, "~/sub").getAttribute("aria-expanded")).toBe("false");
   });
@@ -1776,7 +1776,7 @@ describe("selection and expansion state after FileTree navigation", () => {
     await waitFor(() => expect(rowByPath(mounted!.container, "~/sub")).toBeTruthy());
     await enterSubdirectory();
     click(rowByPath(mounted.container, "~/sub/a.txt"));
-    click(mounted.container.querySelector('button[aria-label="回到主目录（~）"]')!);
+    click(mounted.container.querySelector('button[aria-label="Go to home directory (~)"]')!);
     await waitFor(() => expect(rowByPath(mounted!.container, "~/sub")).toBeTruthy());
 
     expect(mounted.container.querySelectorAll('[aria-selected="true"]')).toHaveLength(0);
@@ -1829,7 +1829,7 @@ describe("FileTree selected-item action validation", () => {
     click(rowByPath(mounted!.container, "~/a.txt"));
     expect(rowByPath(mounted!.container, "~/a.txt").getAttribute("aria-selected")).toBe("true");
     mocks.list.mockResolvedValue([entry("sub", "dir")]);
-    click(mounted!.container.querySelector<HTMLButtonElement>('button[aria-label="刷新文件列表"]')!);
+    click(mounted!.container.querySelector<HTMLButtonElement>('button[aria-label="Refresh file list"]')!);
     await waitFor(() => expect(mounted!.container.textContent).not.toContain("a.txt"));
 
     expect(mounted!.container.querySelectorAll('[aria-selected="true"]')).toHaveLength(0);
@@ -1861,7 +1861,7 @@ describe("operations preserve existing state", () => {
     openRowMenu(mounted!.container, "~/a.txt");
     clickMenuItem(mounted!.container, "Permissions…");
     await waitFor(() =>
-      expect(mocks.toast).toHaveBeenCalledWith("success", expect.stringContaining("权限已更新")),
+      expect(mocks.toast).toHaveBeenCalledWith("success", expect.stringContaining("Permissions updated")),
     );
 
     expect(
@@ -2053,7 +2053,7 @@ describe("Windows backslash paths (review P2-2 / R2 regression)", () => {
     clickMenuItem(mounted!.container, "Rename");
     await flush();
     expect(mocks.ask).toHaveBeenCalledWith(
-      expect.stringContaining("已存在"),
+      expect.stringContaining("already exists"),
       expect.objectContaining({ kind: "warning" }),
     );
     expect(mocks.rename).toHaveBeenCalledWith(SID, "~\\sub\\a.txt", "~/sub/b.txt");
@@ -2135,7 +2135,7 @@ describe("real backend path shapes (~ list keys + absolute entry.path, R1 review
     clickMenuItem(mounted!.container, "Rename");
     await flush();
     expect(mocks.ask).toHaveBeenCalledWith(
-      expect.stringContaining("已存在"),
+      expect.stringContaining("already exists"),
       expect.objectContaining({ kind: "warning" }),
     );
     expect(mocks.rename).not.toHaveBeenCalled();
@@ -2189,7 +2189,7 @@ describe("real backend path shapes (~ list keys + absolute entry.path, R1 review
     openRowMenu(mounted!.container, `${HOME_ABS}/sub/b.txt`);
     clickMenuItem(mounted!.container, "Permissions…");
     await waitFor(() =>
-      expect(mocks.toast).toHaveBeenCalledWith("success", expect.stringContaining("权限已更新")),
+      expect(mocks.toast).toHaveBeenCalledWith("success", expect.stringContaining("Permissions updated")),
     );
     await waitFor(() => expect(listCalls(`${HOME_ABS}/sub`)).toBeGreaterThan(beforeChmod));
   });
@@ -2242,7 +2242,7 @@ describe("delete and discard confirmations (R42 destructive dialogs)", () => {
     clickMenuItem(mounted!.container, "Delete");
     const modal = await openModal();
     expect(modal.getAttribute("role")).toBe("alertdialog");
-    expect(modal.textContent).toContain("删除 ~/a.txt");
+    expect(modal.textContent).toContain("Delete ~/a.txt");
     await closeModal(modal, "Cancel");
     expect(mocks.remove).not.toHaveBeenCalled();
 
@@ -2262,7 +2262,7 @@ describe("delete and discard confirmations (R42 destructive dialogs)", () => {
     clickMenuItem(mounted!.container, "Delete");
     const modal = await openModal();
     expect(modal.getAttribute("role")).toBe("alertdialog");
-    expect(modal.textContent).toContain("递归删除，不可恢复");
+    expect(modal.textContent).toContain("deleted recursively and cannot be recovered");
     await closeModal(modal, "Cancel");
     expect(mocks.remove).not.toHaveBeenCalled();
 
@@ -2286,12 +2286,12 @@ describe("delete and discard confirmations (R42 destructive dialogs)", () => {
     chooseSelectOption(mounted.container, "Decoding", "GBK");
     const modal = await openModal();
     expect(modal.getAttribute("role")).toBe("alertdialog");
-    expect(modal.textContent).toContain("未保存的改动会丢失");
+    expect(modal.textContent).toContain("unsaved changes will be lost");
     await closeModal(modal, "Cancel");
     expect(mocks.read).toHaveBeenCalledTimes(1);
 
     // The auto entry also reads UTF-8 once detected, so pick the explicit one, which is listed after it.
-    click(mounted.container.querySelector<HTMLElement>('button[aria-label="解码方式"]')!);
+    click(mounted.container.querySelector<HTMLElement>('button[aria-label="Decoding"]')!);
     const explicit = [...mounted.container.querySelectorAll<HTMLElement>('[role="option"]')]
       .filter((o) => o.textContent?.includes("UTF-8"))
       .at(-1);
@@ -2315,7 +2315,7 @@ describe("delete and discard confirmations (R42 destructive dialogs)", () => {
 
     const modal = await openModal();
     expect(modal.getAttribute("role")).toBe("dialog");
-    expect(modal.textContent).toContain("文件超过 5MB");
+    expect(modal.textContent).toContain("The file is larger than 5 MB");
     await closeModal(modal, "Cancel");
     await waitFor(() => expect(onClose).toHaveBeenCalledOnce());
   });
@@ -2539,7 +2539,7 @@ describe("context menus: blank-area entries and wiring", () => {
     await waitFor(() =>
       expect(
         useTransferStore.getState().tasks.find((t) => t.pack && t.status === "done"),
-      ).toMatchObject({ remotePath: "~/sub", resultText: "已下载到 /local/sub.tar.gz" }),
+      ).toMatchObject({ remotePath: "~/sub", resultText: "Downloaded to /local/sub.tar.gz" }),
     );
   });
 
@@ -2591,7 +2591,7 @@ describe("context menus: blank-area entries and wiring", () => {
     clickMenuItem(mounted!.container, "New file");
     await waitFor(() => expect(mocks.create).toHaveBeenCalledWith(SID, "~/blank.txt"));
     await waitFor(() => expect(mocks.list.mock.calls.length).toBeGreaterThan(1));
-    expect(mocks.toast).toHaveBeenCalledWith("success", expect.stringContaining("已创建"));
+    expect(mocks.toast).toHaveBeenCalledWith("success", expect.stringContaining("Created"));
 
     openTreeBlankMenu();
     clickMenuItem(mounted!.container, "Upload folder to current directory");

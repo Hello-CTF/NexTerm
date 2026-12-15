@@ -338,11 +338,11 @@ describe("FileTree drop destination", () => {
 
     dispatchDragOver(rowByPath("~/sub/inner.txt"));
     expect(rowByPath("~/sub").hasAttribute("data-drop-target")).toBe(true);
-    expect(mounted.container.textContent).toContain("上传到 ~/sub");
+    expect(mounted.container.textContent).toContain("Upload to ~/sub");
 
     dispatchDrop(rowByPath("~/sub/inner.txt"), { files: [new File(["x"], "d.txt")] });
     await waitForRendered(() => uploadedTo("~/sub/d.txt"));
-    expect(toastTexts()).toContain("上传到 ~/sub");
+    expect(toastTexts()).toContain("Upload to ~/sub");
     expect(rowByPath("~/sub").hasAttribute("data-drop-target")).toBe(false);
   });
 
@@ -361,7 +361,7 @@ describe("FileTree drop destination", () => {
     expect(mounted.container.querySelector("[data-drop-target]")).toBeNull();
     dispatchDrop(tree, { files: [new File(["x"], "d.txt")] });
     await waitForRendered(() => uploadedTo("~/d.txt"));
-    expect(toastTexts()).toContain("上传到 ~");
+    expect(toastTexts()).toContain("Upload to ~");
   });
 });
 
@@ -376,7 +376,7 @@ describe("FileTree drop with unresolvable entries", () => {
     if (!tree) throw new Error("tree container not found");
     dispatchDrop(tree, { items: [{ getAsFile: () => pseudo }], files: [pseudo] });
 
-    await waitForRendered(() => expect(toastTexts()).toContain("无法识别的条目"));
+    await waitForRendered(() => expect(toastTexts()).toContain("unrecognized items"));
     expect(toastTexts()).toContain("pics");
     expect(mocks.upload).not.toHaveBeenCalled();
     expect(mocks.stageFile).not.toHaveBeenCalled();

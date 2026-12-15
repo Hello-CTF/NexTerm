@@ -185,14 +185,14 @@ describe("explicitly opening a terminal", () => {
     mocks.prepareDurable.mockResolvedValue({ state: "unavailable", reason: "The target host does not support the persistent terminal component" });
     await openTerminalTab(SSH_SESSION);
 
-    expect(terminalTabs()[0]?.regularReason).toBe("持久终端组件不可用：目标主机不支持持久终端组件");
+    expect(terminalTabs()[0]?.regularReason).toBe("Persistent terminal component unavailable: The target host does not support the persistent terminal component");
   });
 
   it("reports a failed readiness query as unavailable instead of degrading silently", async () => {
     mocks.prepareDurable.mockRejectedValue(new Error("network down"));
     await openTerminalTab(SSH_SESSION);
 
-    expect(terminalTabs()[0]?.regularReason).toMatch(/^持久终端组件不可用：.*network down/);
+    expect(terminalTabs()[0]?.regularReason).toMatch(/^Persistent terminal component unavailable: .*network down/);
   });
 
   it("opens regular terminals without asking the helper when the default mode is regular", async () => {
@@ -215,7 +215,7 @@ describe("explicitly opening a terminal", () => {
     mocks.prepareDurable.mockResolvedValue({ state: "unavailable", reason: "本机持久终端组件为旧版本（协议 v2），有 2 个会话在运行" });
     await openTerminalTab(LOCAL_SESSION);
 
-    expect(terminalTabs()[0]?.regularReason).toBe("持久终端组件不可用：本机持久终端组件为旧版本（协议 v2），有 2 个会话在运行");
+    expect(terminalTabs()[0]?.regularReason).toBe("Persistent terminal component unavailable: 本机持久终端组件为旧版本（协议 v2），有 2 个会话在运行");
   });
 
   it("opens local terminals regular without a reason when this device keeps them regular", async () => {
@@ -231,7 +231,7 @@ describe("explicitly opening a terminal", () => {
     await openTerminalTab(SSH_SESSION);
 
     const [tab] = terminalTabs();
-    expect(tab && tabTooltip(tab, false)).toBe("终端 1（临时终端：持久终端组件准备中）");
+    expect(tab && tabTooltip(tab, false)).toBe("Terminal 1 (Temporary terminal: Preparing persistent terminal component)");
   });
 
   it("does not wait longer than the readiness timeout and opens a regular terminal meanwhile", async () => {
@@ -257,7 +257,7 @@ describe("explicitly opening a terminal", () => {
     answer({ state: "ready" });
     await Promise.all([first, second]);
 
-    expect(terminalTabs().map((tab) => tab.title).sort()).toEqual(["终端 1", "终端 2"]);
+    expect(terminalTabs().map((tab) => tab.title).sort()).toEqual(["Terminal 1", "Terminal 2"]);
   });
 
   it("uses a settled answer from opening the workspace without waiting again", async () => {
@@ -268,7 +268,7 @@ describe("explicitly opening a terminal", () => {
 
     await openTerminalTab(SSH_SESSION);
 
-    expect(terminalTabs()[0]?.regularReason).toBe("持久终端组件不可用：目标主机不支持持久终端组件");
+    expect(terminalTabs()[0]?.regularReason).toBe("Persistent terminal component unavailable: The target host does not support the persistent terminal component");
   });
 
   it("opens durable terminals once a helper progress event reports the helper ready", async () => {

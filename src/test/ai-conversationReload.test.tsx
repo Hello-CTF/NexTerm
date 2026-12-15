@@ -231,7 +231,7 @@ describe("AiSidebar history reload", () => {
     expect(text()).toContain("帮我改配置");
     expect(text()).toContain("Tool succeeded");
     expect(text()).not.toContain("Full file contents");
-    for (const toggle of view!.container.querySelectorAll<HTMLButtonElement>('button[title="展开输入和输出"]')) click(toggle);
+    for (const toggle of view!.container.querySelectorAll<HTMLButtonElement>('button[title="Expand input and output"]')) click(toggle);
     await flush();
     expect(text()).toContain("Full file contents");
     expect(text()).toContain("/etc/demo.conf");
@@ -414,7 +414,7 @@ describe("AiSidebar automatic terminal_create opening", () => {
 
   const sendMessage = async () => {
     setInputValue(view!.container.querySelector("textarea")!, "Open a terminal");
-    click(view!.container.querySelector<HTMLButtonElement>('button[title="发送（Enter）"]')!);
+    click(view!.container.querySelector<HTMLButtonElement>('button[title="Send (Enter)"]')!);
     await flush();
     const channel = mocks.channels[0];
     return { onEvent: (ev: Record<string, unknown>) => act(() => channel.onEvent(ev)) };

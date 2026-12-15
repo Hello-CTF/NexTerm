@@ -40,7 +40,7 @@ func TestComposeResultReaderAppendsExitTrailer(t *testing.T) {
 			if !errors.Is(err, io.EOF) {
 				t.Fatalf("err = %v, want EOF", err)
 			}
-			if !strings.HasPrefix(got, "pulled\n") || !strings.Contains(got, "[NexTerm]") || !strings.Contains(got, "退出码 0") {
+			if !strings.HasPrefix(got, "pulled\n") || !strings.Contains(got, "[NexTerm]") || !strings.Contains(got, "exited with code 0") {
 				t.Fatalf("output = %q", got)
 			}
 			if !result.completed || result.exitCode != 0 {
@@ -55,7 +55,7 @@ func TestComposeResultReaderAppendsExitTrailer(t *testing.T) {
 			if !errors.As(err, &exit) || exit.code != 2 {
 				t.Fatalf("err = %v, want exit error 2", err)
 			}
-			if !strings.HasPrefix(got, "boom") || !strings.Contains(got, "退出码 2") {
+			if !strings.HasPrefix(got, "boom") || !strings.Contains(got, "exited with code 2") {
 				t.Fatalf("output = %q", got)
 			}
 		})
@@ -67,7 +67,7 @@ func TestComposeResultReaderAppendsExitTrailer(t *testing.T) {
 			if !errors.Is(err, waitErr) {
 				t.Fatalf("err = %v, want wait error", err)
 			}
-			if !strings.Contains(got, "结束状态未知") || !strings.Contains(got, "channel lost") {
+			if !strings.Contains(got, "exit status unknown") || !strings.Contains(got, "channel lost") {
 				t.Fatalf("output = %q", got)
 			}
 		})

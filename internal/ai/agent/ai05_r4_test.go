@@ -204,7 +204,7 @@ func TestRunnerRecoverRunsGatedInterleaves(t *testing.T) {
 			}
 			events, _ := storage.RunEventsAfter(ctx, "run-x", 0)
 			for _, event := range events {
-				if event.Type == "error" && strings.Contains(event.PayloadJSON, "重启") {
+				if event.Type == "error" && strings.Contains(event.PayloadJSON, "restart") {
 					t.Fatalf("recovery appended a terminal event on a no-op: %+v", event)
 				}
 			}

@@ -203,7 +203,7 @@ describe("BackgroundSessions host-scoped view", () => {
       expect(view.container.textContent).not.toContain("其他主机");
       expect(view.container.textContent).not.toContain("有人看着");
       expect(view.container.textContent).not.toContain("Ended");
-      expect(view.container.querySelector('select[aria-label="选择会话"]')).toBeNull();
+      expect(view.container.querySelector('select[aria-label="Choose session"]')).toBeNull();
       expect(view.container.querySelector('[data-testid="background-host"]')?.textContent).toContain("主机一");
       expect(view.container.querySelector('[data-background-view="local"]')).not.toBeNull();
     } finally {
@@ -379,7 +379,7 @@ describe("BackgroundSessions host-scoped view", () => {
         actionButton(view, "Connect and find").click();
         await flush();
       });
-      await waitForRendered(() => expect(toastText()).toContain("重新连接失败：重新连接未能启动"));
+      await waitForRendered(() => expect(toastText()).toContain("Reconnect failed: Reconnecting could not start"));
       expect(useUi.getState().workspaceRuntime["ws-host"]?.problems?.[0]).toMatchObject({
         connectionKey: assetConnectionProblemKey("asset-host-one"),
         summary: "Reconnecting could not start",
@@ -758,7 +758,7 @@ describe("BackgroundSessions host-scoped view", () => {
     try {
       await flush();
       expect(mocks.listLive).not.toHaveBeenCalled();
-      expect(view.container.textContent).toContain("无法确定要查看的主机");
+      expect(view.container.textContent).toContain("Cannot determine which host to view");
       expect(view.container.textContent).not.toContain("构建");
     } finally {
       view.unmount();
@@ -782,7 +782,7 @@ describe("BackgroundSessions host-scoped view", () => {
       });
       expect(view.container.textContent).toContain("No terminals are running in the background on this host");
       expect(view.container.querySelector('tr[aria-hidden="true"]')).toBeNull();
-      expect(view.container.textContent).not.toContain("无法读取后台会话");
+      expect(view.container.textContent).not.toContain("Unable to read background sessions");
     } finally {
       view.unmount();
     }
@@ -809,7 +809,7 @@ describe("BackgroundSessions host-scoped view", () => {
     const view = mountHost();
     try {
       await flush();
-      await waitForRendered(() => expect(view.container.textContent).toContain("无法读取后台会话"));
+      await waitForRendered(() => expect(view.container.textContent).toContain("Unable to read background sessions"));
       expect(view.container.textContent).toContain("database unavailable");
       expect(view.container.textContent).not.toContain("No terminals are running in the background on this host");
     } finally {
@@ -916,7 +916,7 @@ describe("BackgroundSessions host-scoped view", () => {
       });
       expect(mocks.resyncSessions).toHaveBeenCalledWith({ silent: true });
       expect(view.container.textContent).toContain("构建");
-      expect(toastText()).toContain("无法结束终端中的程序：boom");
+      expect(toastText()).toContain("Cannot end the program in the terminal: boom");
     } finally {
       view.unmount();
     }
@@ -991,7 +991,7 @@ describe("BackgroundSessions host-scoped view", () => {
   }
 
   function expectNoAssetSelector(view: MountedView) {
-    expect(view.container.querySelector('select[aria-label="选择会话"]')).toBeNull();
+    expect(view.container.querySelector('select[aria-label="Choose session"]')).toBeNull();
   }
 
   function seedWorkspaceScope(host: { kind: "session" | "tools"; sessionId?: string }, sessionList: SessionInfo[]) {
@@ -1359,7 +1359,7 @@ describe("BackgroundSessions host-scoped view", () => {
       });
       await waitForRendered(() => expect(mocks.closeTab).toHaveBeenCalledWith("t1", "kill", "s1"));
       expect(mocks.ask).toHaveBeenCalledWith(
-        expect.stringContaining("无法恢复"),
+        expect.stringContaining("cannot be recovered"),
         { title: "End process", kind: "warning" },
       );
       expect(mocks.resyncSessions).toHaveBeenCalledWith({ silent: true });
@@ -1382,7 +1382,7 @@ describe("BackgroundSessions host-scoped view", () => {
         actionButton(view, "End process").click();
         await flush();
       });
-      await waitForRendered(() => expect(toastText()).toContain("无法结束终端中的程序：kill failed"));
+      await waitForRendered(() => expect(toastText()).toContain("Cannot end the program in the terminal: kill failed"));
       expect(view.container.textContent).toContain("构建");
     } finally {
       view.unmount();
@@ -1434,7 +1434,7 @@ describe("closing a local terminal follows explicit capability and preference", 
     expect(mocks.closeTab).toHaveBeenCalledTimes(1);
     expect(mocks.closeTab).toHaveBeenCalledWith("kernel-terminal", "detach");
     expect(useUi.getState().workspaces[0].panes[0].tabs).toEqual([]);
-    expect(toastText()).toContain("已转入后台");
+    expect(toastText()).toContain("was moved to the background");
   });
 
   it("kills a retainable local terminal directly for the saved kill preference", async () => {
@@ -1447,7 +1447,7 @@ describe("closing a local terminal follows explicit capability and preference", 
     expect(mocks.ask).not.toHaveBeenCalled();
     expect(mocks.askChoiceRemember).not.toHaveBeenCalled();
     expect(mocks.closeTab).toHaveBeenCalledWith("kernel-terminal", "kill");
-    expect(toastText()).not.toContain("已转入后台");
+    expect(toastText()).not.toContain("was moved to the background");
   });
 
   it("offers background, kill, and cancel to a retainable local terminal for ask", async () => {
@@ -1476,7 +1476,7 @@ describe("closing a local terminal follows explicit capability and preference", 
     expect(mocks.ask).not.toHaveBeenCalled();
     expect(mocks.closeTab).toHaveBeenCalledWith("kernel-terminal", undefined);
     expect(mocks.closeTab).not.toHaveBeenCalledWith("kernel-terminal", "kill");
-    expect(toastText()).not.toContain("已转入后台");
+    expect(toastText()).not.toContain("was moved to the background");
   });
 
   it("closes a workspace with a never-attached local tab without killing it or announcing an ended process", async () => {
@@ -1488,7 +1488,7 @@ describe("closing a local terminal follows explicit capability and preference", 
     expect(mocks.ask).not.toHaveBeenCalled();
     expect(mocks.closeTab).toHaveBeenCalledWith("kernel-terminal", undefined);
     expect(mocks.closeTab).not.toHaveBeenCalledWith("kernel-terminal", "kill");
-    expect(toastText()).not.toContain("进程已结束");
+    expect(toastText()).not.toMatch(/process(es)? ended/);
   });
 
   it("still confirms the end of a local terminal that reported it cannot go to the background", async () => {
@@ -1498,7 +1498,7 @@ describe("closing a local terminal follows explicit capability and preference", 
 
     await requestCloseTab(tab.id);
 
-    expect(mocks.ask.mock.calls[0][0]).toContain("不支持转入后台");
+    expect(mocks.ask.mock.calls[0][0]).toContain("cannot be moved to the background");
     expect(mocks.closeTab).toHaveBeenCalledWith("kernel-terminal", "kill");
   });
 
@@ -1510,20 +1510,20 @@ describe("closing a local terminal follows explicit capability and preference", 
     await requestCloseTab(tab.id);
 
     expect(useUi.getState().workspaces[0].panes[0].tabs).toEqual([{ ...tab, exited: false, closeError: "boom" }]);
-    expect(toastText()).toContain("终端操作失败");
-    expect(toastText()).not.toContain("已转入后台");
+    expect(toastText()).toContain("Terminal action failed");
+    expect(toastText()).not.toContain("was moved to the background");
   });
 
   it("hints use the explicit local capability instead of only the session kind", () => {
     const tab = { ...terminal(), retainable: true };
     seed([{ id: "p", tabs: [tab], activeTabId: tab.id }], "local");
     expect(closeActionHint(tab)).toBe("Move to background");
-    expect(closeTabHint(tab)).toBe("Close tab (move to background)");
+    expect(closeTabHint(tab)).toBe("Close tab (Move to background)");
 
     const unknown = { ...terminal("unknown"), retainable: undefined };
     seed([{ id: "p", tabs: [unknown], activeTabId: unknown.id }], "local");
     expect(closeActionHint(unknown)).toBe("The terminal is not connected; only the tab will be closed");
-    expect(closeTabHint(unknown)).toBe("关闭标签页（终端未连接，仅关闭标签页）");
+    expect(closeTabHint(unknown)).toBe("Close tab (The terminal is not connected; only the tab will be closed)");
 
     const regular = { ...terminal("regular"), retainable: false };
     seed([{ id: "p", tabs: [regular], activeTabId: regular.id }], "local");

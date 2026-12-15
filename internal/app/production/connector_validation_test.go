@@ -19,7 +19,7 @@ func TestConnectWinRMValidationAndClassification(t *testing.T) {
 	if !errors.As(err, &appErr) || appErr.Code != ipc.CodeBadParam {
 		t.Fatalf("empty host = %+v, want bad_param", err)
 	}
-	if appErr.Message != "参数错误: WinRM 资产缺少主机地址" {
+	if appErr.Message != "Argument error: The WinRM asset has no host address" {
 		t.Fatalf("empty host message = %q", appErr.Message)
 	}
 
@@ -50,10 +50,10 @@ func TestConnectWinRMPassesKerberosOptions(t *testing.T) {
 		want   string
 	}{
 		// The explicit realm is consumed, so validation reaches the missing password.
-		{"realm", func(*productionAssetOptions) {}, "Kerberos 认证需要密码凭据"},
-		{"no realm", func(o *productionAssetOptions) { o.KerberosRealm = "" }, "Kerberos 需要域（realm）"},
-		{"KDC list", func(o *productionAssetOptions) { o.KerberosKDC = "dc1.corp.example.com, dc2:bad" }, `KDC 地址 "dc2:bad"`},
-		{"SPN", func(o *productionAssetOptions) { o.KerberosSPN = "HTTP" }, `Kerberos SPN "HTTP" 无效`},
+		{"realm", func(*productionAssetOptions) {}, "Kerberos authentication needs a password credential"},
+		{"no realm", func(o *productionAssetOptions) { o.KerberosRealm = "" }, "Kerberos needs a realm"},
+		{"KDC list", func(o *productionAssetOptions) { o.KerberosKDC = "dc1.corp.example.com, dc2:bad" }, `KDC address "dc2:bad"`},
+		{"SPN", func(o *productionAssetOptions) { o.KerberosSPN = "HTTP" }, `Invalid Kerberos SPN "HTTP"`},
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
@@ -78,7 +78,7 @@ func TestConnectRejectsMismatchedAssetOptions(t *testing.T) {
 	if !errors.As(err, &appErr) || appErr.Code != ipc.CodeBadParam {
 		t.Fatalf("mismatched options = %+v, want bad_param", err)
 	}
-	if !strings.HasPrefix(appErr.Message, "参数错误: 会话资产选项无效: ") {
+	if !strings.HasPrefix(appErr.Message, "Argument error: The session asset options are invalid: ") {
 		t.Fatalf("mismatched options message = %q", appErr.Message)
 	}
 }

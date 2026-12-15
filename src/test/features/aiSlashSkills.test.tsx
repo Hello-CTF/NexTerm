@@ -107,11 +107,11 @@ describe("slash command menu", () => {
   });
 
   function composer(): HTMLTextAreaElement {
-    return view!.container.querySelector<HTMLTextAreaElement>('textarea[aria-label="消息输入"]')!;
+    return view!.container.querySelector<HTMLTextAreaElement>('textarea[aria-label="Message input"]')!;
   }
 
   function labels(): string[] {
-    return [...view!.container.querySelectorAll('[aria-label="命令与技能"] [role="option"] .nx-menu-label')].map((option) => option.textContent ?? "");
+    return [...view!.container.querySelectorAll('[aria-label="Commands and skills"] [role="option"] .nx-menu-label')].map((option) => option.textContent ?? "");
   }
 
   function press(key: string): void {
@@ -134,7 +134,7 @@ describe("slash command menu", () => {
     setInputValue(composer(), "/ngi");
     await flush();
     await flush();
-    click(view!.container.querySelector('[aria-label="命令与技能"] [role="option"]')!);
+    click(view!.container.querySelector('[aria-label="Commands and skills"] [role="option"]')!);
     await flush();
     expect(composer().value).toBe("/nginx-check ");
 
@@ -165,7 +165,7 @@ describe("slash command menu", () => {
     await flush();
     // The default profile only changes in the model settings.
     expect(mocks.activate).not.toHaveBeenCalled();
-    expect(mocks.toast).toHaveBeenCalledWith("success", "本对话改用模型：Kimi");
+    expect(mocks.toast).toHaveBeenCalledWith("success", "This conversation now uses model: Kimi");
     await flush();
     expect(view!.container.querySelector("button.nx-chip[aria-haspopup=menu]")?.textContent).toContain("Kimi");
   });
@@ -182,7 +182,7 @@ describe("slash command menu", () => {
   it("does not open for a slash inside the message", async () => {
     setInputValue(composer(), "check /etc/hosts");
     await flush();
-    expect(view!.container.querySelector('[aria-label="命令与技能"]')).toBeNull();
+    expect(view!.container.querySelector('[aria-label="Commands and skills"]')).toBeNull();
     expect(mocks.skillsList).not.toHaveBeenCalled();
   });
 });

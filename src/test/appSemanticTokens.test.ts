@@ -198,12 +198,12 @@ describe("App semantic tokens", () => {
     expect(header).not.toBeNull();
     expect(header?.style.getPropertyValue("--wails-draggable")).toBe("drag");
     for (const selector of [
-      'button[aria-label^="切换工作区"]',
-      'button[aria-label="AI 助手"]',
-      'button[aria-label^="跳转面板"]',
-      'button[aria-label="最小化窗口"]',
-      'button[aria-label="最大化或还原窗口"]',
-      'button[aria-label="关闭窗口"]',
+      'button[aria-label^="Switch workspace"]',
+      'button[aria-label="AI assistant"]',
+      'button[aria-label^="Jump palette"]',
+      'button[aria-label="Minimize window"]',
+      'button[aria-label="Maximize or restore window"]',
+      'button[aria-label="Close window"]',
     ]) {
       expect(header?.querySelector(selector), selector).not.toBeNull();
     }

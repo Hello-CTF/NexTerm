@@ -315,7 +315,7 @@ describe("app shell modes", () => {
     expect(mocks.toggleMaximiseWindow).toHaveBeenCalledTimes(1);
 
     await openAssetsSidebar();
-    expect(document.querySelector('[role="navigation"][aria-label="左侧栏"]')).not.toBeNull();
+    expect(document.querySelector('[role="navigation"][aria-label="Left sidebar"]')).not.toBeNull();
     expect(button("Collapse sidebar")).toBeNull();
     expect(document.documentElement.querySelector(".nx-app.is-compact")).toBeNull();
     expect([...document.querySelectorAll("button")].some((b) => b.textContent?.includes("Open local terminal"))).toBe(true);
@@ -328,11 +328,11 @@ describe("app shell modes", () => {
 
     expect(button("Minimize window")).not.toBeNull();
     await openAssetsSidebar();
-    expect(document.querySelector('[role="navigation"][aria-label="左侧栏"]')).not.toBeNull();
+    expect(document.querySelector('[role="navigation"][aria-label="Left sidebar"]')).not.toBeNull();
     const backdrop = button("Collapse sidebar");
     expect(backdrop).not.toBeNull();
     act(() => backdrop?.click());
-    expect(document.querySelector('[role="navigation"][aria-label="左侧栏"]')).toBeNull();
+    expect(document.querySelector('[role="navigation"][aria-label="Left sidebar"]')).toBeNull();
   });
 
   it("compact: the jump palette opens the AI sidebar as the overlay drawer", async () => {
@@ -341,7 +341,7 @@ describe("app shell modes", () => {
     await flush();
     expect(button("AI assistant")?.getAttribute("aria-pressed")).toBe("false");
 
-    act(() => document.querySelector<HTMLButtonElement>('button[aria-label^="跳转面板"]')?.click());
+    act(() => document.querySelector<HTMLButtonElement>('button[aria-label^="Jump palette"]')?.click());
     await flushUntil(() => document.querySelector("[data-palette-ask-ai]") !== null);
     act(() => document.querySelector<HTMLButtonElement>("[data-palette-ask-ai]")!.click());
     await flush();
@@ -363,7 +363,7 @@ describe("app shell modes", () => {
 
     expect(document.querySelector(".nx-app.is-compact")).not.toBeNull();
     await openAssetsSidebar();
-    expect(document.querySelector('[role="navigation"][aria-label="左侧栏"]')).not.toBeNull();
+    expect(document.querySelector('[role="navigation"][aria-label="Left sidebar"]')).not.toBeNull();
     expect(button("Collapse sidebar")).not.toBeNull();
     expect([...document.querySelectorAll("button")].some((b) => b.textContent?.includes("Open local terminal"))).toBe(false);
   });
@@ -382,7 +382,7 @@ describe("app shell modes", () => {
     // The asset drawer opens over the wall without closing it.
     await openAssetsSidebar();
     expect(wall()).not.toBeNull();
-    expect(document.querySelector('[role="navigation"][aria-label="左侧栏"]')).not.toBeNull();
+    expect(document.querySelector('[role="navigation"][aria-label="Left sidebar"]')).not.toBeNull();
     act(() => home()?.click());
     expect(wall()).toBeNull();
     expect(area()?.classList.contains("hidden")).toBe(false);
@@ -486,7 +486,7 @@ describe("app shell modes", () => {
 
     expect(button("Minimize window")).toBeNull();
     await openAssetsSidebar();
-    expect(document.querySelector('[role="navigation"][aria-label="左侧栏"]')).not.toBeNull();
+    expect(document.querySelector('[role="navigation"][aria-label="Left sidebar"]')).not.toBeNull();
     expect(button("Collapse sidebar")).toBeNull();
   });
 

@@ -684,7 +684,7 @@ func TestDurableCloseUnreachableKeepsTabAndDetachStillSucceeds(t *testing.T) {
 	if !errors.Is(err, durable.ErrUnavailable) {
 		t.Fatalf("kill on an unreachable helper = %v, want durable.ErrUnavailable", err)
 	}
-	if got := IPCError(err); got.Code != ipc.CodeDisconnected || !strings.Contains(got.Message, "无法访问") {
+	if got := IPCError(err); got.Code != ipc.CodeDisconnected || !strings.Contains(got.Message, "temporarily unreachable") {
 		t.Fatalf("kill error = %s %q, want a disconnected code with the unreachable reason", got.Code, got.Message)
 	}
 	tab, err := manager.Tab(info.ID)

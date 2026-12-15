@@ -54,8 +54,8 @@ describe("restoring a remote desktop workspace", () => {
     view = mount(createElement(PaneForTab, { tab, active: true, workspaceId: "ws-1", onClose: async () => undefined }));
     await flush();
     expect(mocks.paneMounted).not.toHaveBeenCalled();
-    expect(view.container.textContent).toContain("The remote desktop is disconnected");
-    expect(view.container.textContent).toContain("不会自动连接");
+    expect(view.container.textContent).toContain("The remote desktop of \"win-01\" was disconnected");
+    expect(view.container.textContent).toContain("will not reconnect automatically");
     expect(view.container.querySelector("button")?.textContent).toBe("Connect");
   });
 

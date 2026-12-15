@@ -221,7 +221,7 @@ describe("history tab in the layout pane contract", () => {
   it("keeps an attaching SSH terminal through an earlier layout save and its readback", async () => {
     const { layout, store } = await openTab();
     const pending: AppTab = {
-      id: "connecting-terminal", kind: "terminal", title: "终端 1", sessionId: "s1", closable: true,
+      id: "connecting-terminal", kind: "terminal", title: "Terminal 1", sessionId: "s1", closable: true,
     };
     const host = hostWorkspace("host", "s1", "asset-1", [pending]);
     store.setState({ workspaces: [host], activeWorkspaceId: host.id });
@@ -456,7 +456,7 @@ describe("history tab in the layout pane contract", () => {
     const state = store.getState();
     expectLegacyLayout(state, "settings");
     expect(state.leftWidth).toBe(300);
-    expect(state.toasts.some((t) => t.text.includes("布局已在其他设备上更新"))).toBe(true);
+    expect(state.toasts.some((t) => t.text.includes("The layout was updated on another device"))).toBe(true);
   });
 
   it("keeps same-id backgrounds with distinct owners, drops ambiguous views, and is idempotent", async () => {

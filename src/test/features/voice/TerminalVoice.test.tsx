@@ -82,7 +82,7 @@ async function speak(text: string) {
     start!();
   });
   await flush();
-  const button = mounted!.container.querySelector<HTMLButtonElement>('button[aria-label="停止语音输入"]');
+  const button = mounted!.container.querySelector<HTMLButtonElement>('button[aria-label="Stop voice input"]');
   expect(button).not.toBeNull();
   // Keyboard activation toggles, like a click without a pointer.
   await act(async () => {
@@ -128,7 +128,7 @@ describe("terminal voice input", () => {
     await speak("deploy it");
     expect(handle.paste).not.toHaveBeenCalled();
     expect(mounted.container.textContent).toContain("deploy it");
-    expect(mounted.container.textContent).toContain("命令广播已开启");
+    expect(mounted.container.textContent).toContain("Command broadcast is on, and voice input is not written to several terminals at once");
   });
 
   it("does not type into a terminal that takes no input and keeps the text", async () => {
@@ -138,7 +138,7 @@ describe("terminal voice input", () => {
     await speak("still here");
     expect(handle.paste).not.toHaveBeenCalled();
     expect(mounted.container.textContent).toContain("still here");
-    expect(mounted.container.textContent).toContain("终端当前无法输入");
+    expect(mounted.container.textContent).toContain("The terminal cannot take input right now");
   });
 
   it("does not type while an AI takeover holds the terminal", async () => {
@@ -147,7 +147,7 @@ describe("terminal voice input", () => {
     mounted = mount(createElement(Harness, { handle }));
     await speak("hello");
     expect(handle.paste).not.toHaveBeenCalled();
-    expect(mounted.container.textContent).toContain("AI 正在接管该终端");
+    expect(mounted.container.textContent).toContain("AI is taking over this terminal");
   });
 
   it("holds a generated command for review instead of typing it", async () => {

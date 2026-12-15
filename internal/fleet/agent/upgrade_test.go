@@ -308,7 +308,7 @@ func TestUpgradeRefusesWithoutPublicKey(t *testing.T) {
 		MaxAttempts: 3, Backoff: time.Millisecond, sleep: instantSleep, verifyStaged: skipStagedCheck, scheduleReplace: captureReplace(&replaced),
 	}
 	err := upgrader.Upgrade(context.Background(), "1.2.3")
-	if err == nil || !errors.Is(err, errUpgradeRefused) || !strings.Contains(err.Error(), "签名公钥") {
+	if err == nil || !errors.Is(err, errUpgradeRefused) || !strings.Contains(err.Error(), "signing public key") {
 		t.Fatalf("Upgrade = %v, want a refusal that names the missing signing key", err)
 	}
 	if got := server.requestCount("/"); got != 0 {

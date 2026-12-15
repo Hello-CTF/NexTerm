@@ -41,7 +41,7 @@ describe("ForeignCronSection", () => {
     mounted = mount(createElement(ForeignCronSection));
     await flush();
     expect(mounted.container.textContent).toContain("disk report");
-    expect(mounted.container.textContent).toContain("运行于 laptop");
+    expect(mounted.container.textContent).toContain("runs on laptop");
 
     click(removeButton());
     await flush();

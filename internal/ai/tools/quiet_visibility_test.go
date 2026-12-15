@@ -93,7 +93,7 @@ func TestQuietGroupInvalidRosterVisibility(t *testing.T) {
 						t.Fatalf("%s/%s: tab %s has no visible failure note: %+v", mode, waitMode, tab.TabID, tab)
 					}
 				}
-				if !strings.Contains(result.Text, "组快照") {
+				if !strings.Contains(result.Text, "group snapshot") {
 					t.Fatalf("%s/%s: group failure not visible in timeout text: %q", mode, waitMode, result.Text)
 				}
 			})

@@ -146,7 +146,7 @@ describe("AssetTree project focus", () => {
   it("filters assets, search results, group nodes, and devices with all and ungrouped options", async () => {
     mounted = mountTree();
     await waitForRendered(() => expect(assetNames(mounted!.container)).toHaveLength(4));
-    const selector = mounted.container.querySelector<HTMLButtonElement>('button[aria-label="项目筛选"]');
+    const selector = mounted.container.querySelector<HTMLButtonElement>('button[aria-label="Project filter"]');
     if (!selector) throw new Error("Project selector not found");
     click(selector);
     expect([...mounted.container.querySelectorAll('[role="listbox"] [role="option"]')].map((option) => option.textContent)).toEqual([
@@ -165,7 +165,7 @@ describe("AssetTree project focus", () => {
     expect(mounted.container.querySelector("[role='tree']")?.textContent).not.toContain("设备区");
     expect(useUi.getState().activeProject).toBe(projectOne);
 
-    const search = mounted.container.querySelector<HTMLInputElement>('input[aria-label="搜索资产名称、地址或用户"]');
+    const search = mounted.container.querySelector<HTMLInputElement>('input[aria-label="Search asset names, addresses or users"]');
     if (!search) throw new Error("Asset search not found");
     setInputValue(search, "asset");
     await waitForRendered(() => expect(mocks.assetSearch).toHaveBeenCalledWith("asset"));

@@ -49,7 +49,7 @@ function button(label: string): HTMLButtonElement {
 }
 
 function composer(): HTMLInputElement | null {
-  return document.querySelector<HTMLInputElement>('input[aria-label="缓冲输入内容"]');
+  return document.querySelector<HTMLInputElement>('input[aria-label="Buffered input content"]');
 }
 
 function pressEnter(input: HTMLInputElement, init: KeyboardEventInit & { keyCode?: number } = {}) {
@@ -194,15 +194,15 @@ describe("quick commands in the key bar", () => {
 
   it("sends a command with and without Enter", async () => {
     await saveQuickCommands([
-      { label: "Status", text: "git status", appendEnter: true },
+      { label: "状态", text: "git status", appendEnter: true },
       { label: "前缀", text: "sudo ", appendEnter: false },
     ]);
     renderBar();
     await openQuickCommands();
-    click(button("发送快捷命令 状态"));
+    click(button("Send quick command 状态"));
     await flush();
     await openQuickCommands();
-    click(button("发送快捷命令 前缀"));
+    click(button("Send quick command 前缀"));
     await flush();
     expect(lines).toEqual([["git status", true], ["sudo ", false]]);
     expect(dialogs.ask).not.toHaveBeenCalled();
@@ -213,14 +213,14 @@ describe("quick commands in the key bar", () => {
     renderBar();
     dialogs.ask.mockResolvedValueOnce(false);
     await openQuickCommands();
-    click(button("发送快捷命令 两步"));
+    click(button("Send quick command 两步"));
     await flush();
     expect(dialogs.ask).toHaveBeenCalledTimes(1);
-    expect(String(dialogs.ask.mock.calls[0][0])).toContain("2 行");
+    expect(String(dialogs.ask.mock.calls[0][0])).toContain("contains 2 lines");
     expect(lines).toEqual([]);
 
     await openQuickCommands();
-    click(button("发送快捷命令 两步"));
+    click(button("Send quick command 两步"));
     await flush();
     expect(lines).toEqual([["cd /tmp\nls", true]]);
   });
@@ -232,12 +232,12 @@ describe("quick commands in the key bar", () => {
     click(button("Add quick command"));
     const dialog = document.querySelector('[role="dialog"]')!;
     const [label] = dialog.querySelectorAll<HTMLInputElement>("input.nx-input");
-    setInputValue(label, "Logs");
+    setInputValue(label, "日志");
     setInputValue(dialog.querySelector<HTMLTextAreaElement>("textarea")!, "tail -f app.log");
     click(button("Save"));
     await flush();
     click(button("Back to sending"));
-    click(button("发送快捷命令 日志"));
+    click(button("Send quick command 日志"));
     await flush();
     expect(lines).toEqual([["tail -f app.log", true]]);
   });
@@ -249,11 +249,11 @@ describe("quick commands in the key bar", () => {
   });
 
   it("sends plain bytes without the terminal's paste path", async () => {
-    await saveQuickCommands([{ label: "quit", text: "exit", appendEnter: true }]);
+    await saveQuickCommands([{ label: "退出", text: "exit", appendEnter: true }]);
     keys = [];
     mounted = mount(createElement(TerminalKeysBar, { onSend: (data: string) => keys.push(data), onFocus: () => {} }));
     await openQuickCommands();
-    click(button("发送快捷命令 退出"));
+    click(button("Send quick command 退出"));
     await flush();
     expect(keys).toEqual(["exit\r"]);
   });

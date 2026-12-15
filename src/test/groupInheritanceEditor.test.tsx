@@ -80,10 +80,10 @@ describe("group editor connection defaults", () => {
   it("saves username, authentication and jump host with a new group", async () => {
     mountEditor({ kind: "group" });
     await flush();
-    const name = mounted!.container.querySelector<HTMLInputElement>('input[placeholder="生产环境"]')!;
+    const name = mounted!.container.querySelector<HTMLInputElement>('input[placeholder="Production environment"]')!;
     setInputValue(name, "预发");
     clickButton(mounted!.container, "Connection defaults");
-    const username = mounted!.container.querySelector<HTMLInputElement>('input[placeholder="留空则不设置"]')!;
+    const username = mounted!.container.querySelector<HTMLInputElement>('input[placeholder="Leave empty to leave unset"]')!;
     setInputValue(username, "deploy");
     chooseSelectOption(mounted!.container, "Default authentication", "Password");
     await flush();
@@ -104,11 +104,11 @@ describe("group editor connection defaults", () => {
     mountEditor({ kind: "group", initialGroup: group });
     await flush();
     expect(mounted!.container.textContent).toContain("Edit group");
-    const username = mounted!.container.querySelector<HTMLInputElement>('input[placeholder="留空则不设置"]')!;
+    const username = mounted!.container.querySelector<HTMLInputElement>('input[placeholder="Leave empty to leave unset"]')!;
     expect(username.value).toBe("deploy");
-    expect(mounted!.container.querySelector<HTMLInputElement>('input[aria-label="默认私钥路径"]')!.value).toBe("~/.ssh/id");
+    expect(mounted!.container.querySelector<HTMLInputElement>('input[aria-label="Default private key path"]')!.value).toBe("~/.ssh/id");
     setInputValue(username, "");
-    chooseSelectOption(mounted!.container, "Default jump host", "不设置");
+    chooseSelectOption(mounted!.container, "Default jump host", "(don't set)");
     clickButton(mounted!.container, "Save");
     await flush();
     expect(mocks.groupUpdate).toHaveBeenCalledWith("g1", "Production environment", null, {
@@ -128,7 +128,7 @@ describe("asset editor inherited values", () => {
       error: "",
       fields: [
         { field: "username", applied: true, value: "deploy", groupId: "g1", groupName: "Production environment", reason: "" },
-        { field: "auth", applied: true, value: "密码 · prod-password", groupId: "g1", groupName: "Production environment", reason: "" },
+        { field: "auth", applied: true, value: "Password · prod-password", groupId: "g1", groupName: "Production environment", reason: "" },
         { field: "jump", applied: true, value: "bastion", groupId: "g1", groupName: "Production environment", reason: "" },
       ],
     });
@@ -139,24 +139,24 @@ describe("asset editor inherited values", () => {
       assetId: "a1", kind: "ssh", groupId: "g1", username: "", authKind: "", credId: "", jumpAssetId: "",
     }));
     const username = mounted!.container.querySelector<HTMLInputElement>('input[placeholder^="deploy"]');
-    expect(username?.placeholder).toBe("deploy（继承自 生产环境）");
-    expect(mounted!.container.querySelector('[data-testid="inherit-username"]')?.textContent).toContain("继承自 生产环境：deploy");
-    expect(mounted!.container.querySelector('[data-testid="inherit-auth"]')?.textContent).toContain("继承自 生产环境：密码 · prod-password");
-    expect(mounted!.container.querySelector('button[aria-label="认证方式"]')?.textContent).toContain("继承自 生产环境");
+    expect(username?.placeholder).toBe("deploy (inherited from Production environment)");
+    expect(mounted!.container.querySelector('[data-testid="inherit-username"]')?.textContent).toContain("Leave empty to inherit from Production environment: deploy");
+    expect(mounted!.container.querySelector('[data-testid="inherit-auth"]')?.textContent).toContain("Leave empty to inherit from Production environment: Password · prod-password");
+    expect(mounted!.container.querySelector('button[aria-label="Authentication method"]')?.textContent).toContain("(inherited from Production environment)");
   });
 
   it("explains a skipped default instead of showing it as inherited", async () => {
     const rdp = { ...member, kind: "rdp", port: 3389 } as Asset;
     mocks.inheritancePreview.mockResolvedValue({
       error: "",
-      fields: [{ field: "auth", applied: false, value: "", groupId: "g1", groupName: "Production environment", reason: "RDP 仅支持密码凭据，已跳过分组默认的私钥凭据" }],
+      fields: [{ field: "auth", applied: false, value: "", groupId: "g1", groupName: "Production environment", reason: "RDP supports password credentials only; the group's default private key credential was skipped" }],
     });
     mountEditor({ kind: "asset", initial: rdp });
     await flush();
     await flush();
     const skipped = mounted!.container.querySelector('[data-testid="inherit-skipped-auth"]');
-    expect(skipped?.textContent).toContain("已跳过 生产环境 的默认值");
-    expect(skipped?.textContent).toContain("私钥凭据");
+    expect(skipped?.textContent).toContain("Skipped the default from Production environment");
+    expect(skipped?.textContent).toContain("private key credential");
     expect(mounted!.container.querySelector('[data-testid="inherit-auth"]')).toBeNull();
   });
 
@@ -182,7 +182,7 @@ describe("asset editor inherited values", () => {
   });
 
   it("shows a group default that cannot be used as an error naming the group", async () => {
-    mocks.inheritancePreview.mockResolvedValue({ fields: [], error: "分组「生产环境」的默认凭据不存在，请在分组连接默认值中重新选择" });
+    mocks.inheritancePreview.mockResolvedValue({ fields: [], error: "The default credential of group \"Production environment\" does not exist. Select one again in the group connection defaults." });
     mountEditor({ kind: "asset", initial: member });
     await flush();
     await flush();
@@ -200,7 +200,7 @@ describe("asset editor never invents connection values", () => {
     mocks.inheritancePreview.mockReturnValue(new Promise(() => undefined));
     mountEditor({ kind: "asset", presetGroupId: "g1" });
     // The group list loads asynchronously; pick from it only once the preset group is shown.
-    await waitForRendered(() => expect(mounted!.container.querySelector('button[aria-label="分组"]')?.textContent).toContain("Production environment"));
+    await waitForRendered(() => expect(mounted!.container.querySelector('button[aria-label="Group"]')?.textContent).toContain("Production environment"));
     chooseSelectOption(mounted!.container, "Group", "Production environment");
     setInputValue(mounted!.container.querySelector<HTMLInputElement>('input[placeholder="web-01"]')!, "win");
     setInputValue(mounted!.container.querySelector<HTMLInputElement>('input[placeholder="1.2.3.4"]')!, "10.0.0.5");
@@ -221,7 +221,7 @@ describe("asset editor never invents connection values", () => {
     expect(mocks.create).toHaveBeenCalledWith(expect.objectContaining({ kind: "ssh", username: "" }));
   });
 
-  it("choosing 不使用密码 stores the explicit none authentication", async () => {
+  it("choosing No password stores the explicit none authentication", async () => {
     mountEditor({ kind: "asset", initial: rdp() });
     await flush();
     chooseSelectOption(mounted!.container, "Password", "No password");
@@ -230,11 +230,11 @@ describe("asset editor never invents connection values", () => {
     expect(mocks.update).toHaveBeenCalledWith(expect.objectContaining({ id: "r1", authKind: "none", credId: null }));
   });
 
-  it("an RDP asset stored as none opens with 不使用密码 selected and previews as its own authentication", async () => {
+  it("an RDP asset stored as none opens with No password selected and previews as its own authentication", async () => {
     mountEditor({ kind: "asset", initial: rdp({ authKind: "none" }) });
     await flush();
     await flush();
-    expect(mounted!.container.querySelector('button[aria-label="密码"]')?.textContent).toContain("No password");
+    expect(mounted!.container.querySelector('button[aria-label="Password"]')?.textContent).toContain("No password");
     expect(mocks.inheritancePreview).toHaveBeenCalledWith(expect.objectContaining({ kind: "rdp", authKind: "none" }));
   });
 

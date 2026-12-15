@@ -96,8 +96,8 @@ describe("Windows service model", () => {
       platform: "windows", systemd: "unknown", failureKind, units: [],
       result: { sessionId: "w", sessionName: "w", status: "exit_error", stdout: "", stderr: "raw", exitCode: 1, durationMs: 1, truncated: false },
     });
-    expect(serviceResultMessage(failed("permission"))).toContain("管理员");
-    expect(serviceResultMessage(failed("not_found"))).toContain("没有这个服务");
+    expect(serviceResultMessage(failed("permission"))).toContain("administrator");
+    expect(serviceResultMessage(failed("not_found"))).toContain("no such service");
     expect(serviceResultMessage(failed("exit"))).toBe("raw");
   });
 });

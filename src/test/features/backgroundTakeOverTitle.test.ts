@@ -64,7 +64,7 @@ describe.each(KINDS)("taking over a %s background terminal", (kind) => {
   it("keeps the background list's fallback name without a title", async () => {
     seed(kind);
     await takeOverBackgroundTab(row(kind, {}));
-    expect(terminals()[0].title).toBe("终端 abc123");
+    expect(terminals()[0].title).toBe("Terminal abc123");
   });
 
   it("locks only a custom title with its decision time", async () => {

@@ -58,7 +58,9 @@ function openConfig() {
 }
 
 function toggleCheckbox(container: ParentNode, ariaLabel: string) {
-  const box = container.querySelector<HTMLInputElement>(`input[type="checkbox"][aria-label="${ariaLabel}"]`);
+  const box = [...container.querySelectorAll<HTMLInputElement>('input[type="checkbox"]')].find(
+    (candidate) => candidate.getAttribute("aria-label") === ariaLabel,
+  );
   if (!box) throw new Error(`checkbox not found: ${ariaLabel}`);
   act(() => {
     box.click();
@@ -222,7 +224,7 @@ describe("TerminalKeysBar configuration", () => {
   it("disables a key, persists the choice, and hides it from the bar", () => {
     renderBar();
     openConfig();
-    toggleCheckbox(dialog()!, '在按键条中显示「向上翻页」');
+    toggleCheckbox(dialog()!, 'Show "Page up" in the key bar');
     expect(barLabels()).not.toContain("PgUp");
     expect(JSON.parse(localStorage.getItem(STORAGE_KEY) ?? "null")).toEqual(
       DEFAULT_TERMINAL_KEY_IDS.filter((id) => id !== "pageup"),
@@ -232,7 +234,7 @@ describe("TerminalKeysBar configuration", () => {
   it("re-enables a catalog-only key at the end of the bar", () => {
     renderBar();
     openConfig();
-    toggleCheckbox(dialog()!, '在按键条中显示「Ctrl+U（删除到行首）」');
+    toggleCheckbox(dialog()!, 'Show "Ctrl+U (delete to line start)" in the key bar');
     const labels = barLabels();
     expect(labels[labels.length - 3]).toBe("^U");
     expect(JSON.parse(localStorage.getItem(STORAGE_KEY) ?? "null")).toEqual([
@@ -244,19 +246,19 @@ describe("TerminalKeysBar configuration", () => {
   it("reorders enabled keys and persists the new order", () => {
     renderBar();
     openConfig();
-    click(buttonByAria("下移 Escape"));
+    click(buttonByAria("Move Escape down"));
     expect(barLabels().slice(2, 5)).toEqual(["Tab", "Esc", "↑"]);
     const stored = JSON.parse(localStorage.getItem(STORAGE_KEY) ?? "null") as string[];
     expect(stored.slice(0, 3)).toEqual(["tab", "escape", "up"]);
-    click(buttonByAria("上移 Escape"));
+    click(buttonByAria("Move Escape up"));
     expect(barLabels().slice(2, 5)).toEqual(["Esc", "Tab", "↑"]);
   });
 
   it("reset restores the defaults and clears the stored config", () => {
     renderBar();
     openConfig();
-    toggleCheckbox(dialog()!, '在按键条中显示「向上翻页」');
-    toggleCheckbox(dialog()!, '在按键条中显示「向下翻页」');
+    toggleCheckbox(dialog()!, 'Show "Page up" in the key bar');
+    toggleCheckbox(dialog()!, 'Show "Page down" in the key bar');
     expect(localStorage.getItem(STORAGE_KEY)).not.toBeNull();
     click([...dialog()!.querySelectorAll<HTMLButtonElement>("button")].find((b) => b.textContent?.trim() === "Restore defaults")!);
     expect(localStorage.getItem(STORAGE_KEY)).toBeNull();
@@ -284,8 +286,8 @@ describe("TerminalKeysBar configuration", () => {
   it("keeps the configured keys across remounts (per-device persistence)", () => {
     renderBar();
     openConfig();
-    toggleCheckbox(dialog()!, '在按键条中显示「向上翻页」');
-    click(buttonByAria("下移 Escape"));
+    toggleCheckbox(dialog()!, 'Show "Page up" in the key bar');
+    click(buttonByAria("Move Escape down"));
     const before = barLabels();
     mounted!.unmount();
 
@@ -309,25 +311,25 @@ describe("TerminalKeysBar configuration", () => {
   it("keeps focus on the toggled checkbox after it moves between sections", () => {
     renderBar();
     openConfig();
-    toggleCheckbox(dialog()!, '在按键条中显示「向上翻页」');
+    toggleCheckbox(dialog()!, 'Show "Page up" in the key bar');
     const active = document.activeElement;
-    expect(active?.getAttribute("aria-label")).toBe('在按键条中显示「向上翻页」');
+    expect(active?.getAttribute("aria-label")).toBe('Show "Page up" in the key bar');
     expect(dialog()!.contains(active)).toBe(true);
 
-    toggleCheckbox(dialog()!, '在按键条中显示「向上翻页」');
-    expect(document.activeElement?.getAttribute("aria-label")).toBe('在按键条中显示「向上翻页」');
+    toggleCheckbox(dialog()!, 'Show "Page up" in the key bar');
+    expect(document.activeElement?.getAttribute("aria-label")).toBe('Show "Page up" in the key bar');
     expect(dialog()!.contains(document.activeElement)).toBe(true);
   });
 
   it("keeps focus on the reorder button, falling back to the checkbox at the boundary", () => {
     renderBar();
     openConfig();
-    click(buttonByAria("下移 Escape"));
-    expect(document.activeElement?.getAttribute("aria-label")).toBe("下移 Escape");
+    click(buttonByAria("Move Escape down"));
+    expect(document.activeElement?.getAttribute("aria-label")).toBe("Move Escape down");
     expect(dialog()!.contains(document.activeElement)).toBe(true);
 
-    click(buttonByAria("下移 Ctrl+L（清屏）"));
-    expect(document.activeElement?.getAttribute("aria-label")).toBe('在按键条中显示「Ctrl+L（清屏）」');
+    click(buttonByAria("Move Ctrl+L (clear screen) down"));
+    expect(document.activeElement?.getAttribute("aria-label")).toBe('Show "Ctrl+L (clear screen)" in the key bar');
     expect(dialog()!.contains(document.activeElement)).toBe(true);
   });
 
@@ -351,7 +353,7 @@ describe("TerminalKeysBar configuration", () => {
   it("Escape still closes after a toggle moved focus across sections", async () => {
     renderBar();
     openConfig();
-    toggleCheckbox(dialog()!, '在按键条中显示「向上翻页」');
+    toggleCheckbox(dialog()!, 'Show "Page up" in the key bar');
     expect(dialog()!.contains(document.activeElement)).toBe(true);
     act(() => {
       document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));

@@ -140,7 +140,7 @@ function editDocument(text: string): void {
 async function startSave(container: HTMLElement) {
   editDocument("changed");
   await flush();
-  const save = container.querySelector<HTMLButtonElement>('button[title="保存"]');
+  const save = container.querySelector<HTMLButtonElement>('button[title="Save"]');
   if (!save) throw new Error("Save button not found");
   click(save);
   await waitForRendered(() => expect(mocks.write).toHaveBeenCalledOnce());
@@ -177,7 +177,7 @@ describe("FileEditor in-flight save safeguards", () => {
     mocks.write.mockReturnValue(write.promise);
     mounted = await mountEditor();
     await startSave(mounted.container);
-    const reload = mounted.container.querySelector<HTMLButtonElement>('button[title="重新读取（丢弃未保存改动）"]');
+    const reload = mounted.container.querySelector<HTMLButtonElement>('button[title="Reload (discard unsaved changes)"]');
     if (!reload) throw new Error("Reload button not found");
     expect(reload.disabled).toBe(true);
     reload.disabled = false;
@@ -195,7 +195,7 @@ describe("FileEditor in-flight save safeguards", () => {
     mocks.write.mockReturnValue(write.promise);
     mounted = await mountEditor();
     await startSave(mounted.container);
-    const trigger = mounted.container.querySelector<HTMLButtonElement>('button[aria-label="解码方式"]');
+    const trigger = mounted.container.querySelector<HTMLButtonElement>('button[aria-label="Decoding"]');
     if (!trigger) throw new Error("Encoding select not found");
     expect(trigger.disabled).toBe(true);
     click(trigger);
@@ -223,7 +223,7 @@ describe("FileEditor in-flight save safeguards", () => {
     await resolveInAct(confirmation, true);
     expect(mocks.read).toHaveBeenCalledOnce();
     expect(editors.views).toHaveLength(1);
-    expect(mocks.toast).toHaveBeenCalledWith("info", expect.stringMatching(/保存进行中/));
+    expect(mocks.toast).toHaveBeenCalledWith("info", expect.stringMatching(/A save is in progress/));
 
     await resolveInAct(write, undefined);
   });
@@ -249,7 +249,7 @@ describe("FileEditor read and save error messages", () => {
     const onClose = vi.fn();
     mounted = mountWithClient(createElement(FileEditor, { sessionId: "s", path: "/a.txt", onClose }));
     await waitForRendered(() =>
-      expect(mocks.toast).toHaveBeenCalledWith("error", "打开失败：permission denied"),
+      expect(mocks.toast).toHaveBeenCalledWith("error", "Failed to open: permission denied"),
     );
     expect(onClose).toHaveBeenCalledOnce();
   });
@@ -259,9 +259,9 @@ describe("FileEditor read and save error messages", () => {
     mounted = await mountEditor();
     editDocument("changed");
     await flush();
-    const save = mounted.container.querySelector<HTMLButtonElement>('button[title="保存"]');
+    const save = mounted.container.querySelector<HTMLButtonElement>('button[title="Save"]');
     if (!save) throw new Error("Save button not found");
     click(save);
-    await waitForRendered(() => expect(mocks.toast).toHaveBeenCalledWith("error", "保存失败：disk full"));
+    await waitForRendered(() => expect(mocks.toast).toHaveBeenCalledWith("error", "Save failed: disk full"));
   });
 });

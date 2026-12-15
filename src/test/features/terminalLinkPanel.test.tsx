@@ -101,7 +101,7 @@ describe("TerminalLinkPanel", () => {
     render();
     key({ key: "C" });
     await flush();
-    expect(harness.toast).toHaveBeenCalledWith("error", expect.stringContaining("复制链接失败"));
+    expect(harness.toast).toHaveBeenCalledWith("error", expect.stringContaining("Failed to copy link"));
   });
 
   it("closes on Escape", () => {
@@ -115,14 +115,14 @@ describe("TerminalLinkPanel", () => {
     key({ key: "Enter", shiftKey: true });
     expect(onOpen).not.toHaveBeenCalled();
     expect(document.body.textContent).not.toContain("Open in NexTerm");
-    expect(document.body.textContent).toContain("Enter 打开");
+    expect(document.body.textContent).toContain("Enter open");
   });
 
   it("opens in the app on Shift+Enter once an opener is registered", () => {
     const openInApp = vi.fn();
     restore = registerTerminalIntegrations({ openInApp });
     const { onOpen, onClose } = render();
-    expect(document.body.textContent).toContain("Shift+Enter 在 NexTerm 中打开");
+    expect(document.body.textContent).toContain("Shift+Enter opens in NexTerm");
     key({ key: "Enter", shiftKey: true });
     expect(openInApp).toHaveBeenCalledWith("https://new.example.com/a");
     expect(onOpen).not.toHaveBeenCalled();

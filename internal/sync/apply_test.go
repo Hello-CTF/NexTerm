@@ -167,7 +167,7 @@ func TestApplyObjectsBounds(t *testing.T) {
 	oversized := ApplyObject{ID: ids.New(), Kind: KindSnippet, Payload: json.RawMessage(`{"id":"` + ids.New() + `","body":"` + strings.Repeat("a", maxApplyObjectBytes) + `"}`)}
 	result := mustApplyObjects(t, instance, oversized)
 	requireApplyResult(t, result.Objects[0], ApplyResultSkipped)
-	if !strings.Contains(result.Objects[0].Warning, "大小上限") {
+	if !strings.Contains(result.Objects[0].Warning, "exceeds the size limit") {
 		t.Fatalf("oversized warning=%q", result.Objects[0].Warning)
 	}
 }
@@ -287,7 +287,7 @@ func TestApplyObjectsCredentialVaultLocked(t *testing.T) {
 	)
 	requireApplyResult(t, result.Objects[0], ApplyResultApplied)
 	requireApplyResult(t, result.Objects[1], ApplyResultSkipped)
-	if !strings.Contains(result.Objects[1].Warning, "凭据库") {
+	if !strings.Contains(result.Objects[1].Warning, "requires the credential vault to be unlocked") {
 		t.Fatalf("locked vault warning=%q", result.Objects[1].Warning)
 	}
 	if _, err := instance.db.CredentialGetRow(context.Background(), credentialID); !isNotFound(err) {

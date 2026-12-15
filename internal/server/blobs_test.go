@@ -196,7 +196,7 @@ func TestBlobBodyLimitRejectsOversizedUploads(t *testing.T) {
 	}
 	body, _ := io.ReadAll(response.Body)
 	response.Body.Close()
-	if response.StatusCode != http.StatusRequestEntityTooLarge || !strings.Contains(string(body), "大小限制") {
+	if response.StatusCode != http.StatusRequestEntityTooLarge || !strings.Contains(string(body), "exceeds the size limit") {
 		t.Fatalf("oversized status = %d: %s", response.StatusCode, body)
 	}
 
@@ -212,7 +212,7 @@ func TestBlobBodyLimitRejectsOversizedUploads(t *testing.T) {
 	}
 	body, _ = io.ReadAll(response.Body)
 	response.Body.Close()
-	if response.StatusCode != http.StatusRequestEntityTooLarge || !strings.Contains(string(body), "大小限制") {
+	if response.StatusCode != http.StatusRequestEntityTooLarge || !strings.Contains(string(body), "exceeds the size limit") {
 		t.Fatalf("chunked oversized status = %d: %s", response.StatusCode, body)
 	}
 
@@ -256,7 +256,7 @@ func TestBlobPersistQuotaRejectsAndSurvivesSweep(t *testing.T) {
 	response := persist("big.bin", 65)
 	body, _ := io.ReadAll(response.Body)
 	response.Body.Close()
-	if response.StatusCode != http.StatusInsufficientStorage || !strings.Contains(string(body), "配额已用尽") {
+	if response.StatusCode != http.StatusInsufficientStorage || !strings.Contains(string(body), "quota is used up") {
 		t.Fatalf("known-length quota status = %d: %s", response.StatusCode, body)
 	}
 	second := decodeStagedBlob(t, persist("b.bin", 64))
@@ -264,7 +264,7 @@ func TestBlobPersistQuotaRejectsAndSurvivesSweep(t *testing.T) {
 	response = persist("c.bin", 1)
 	body, _ = io.ReadAll(response.Body)
 	response.Body.Close()
-	if response.StatusCode != http.StatusInsufficientStorage || !strings.Contains(string(body), "配额已用尽") {
+	if response.StatusCode != http.StatusInsufficientStorage || !strings.Contains(string(body), "quota is used up") {
 		t.Fatalf("full quota status = %d: %s", response.StatusCode, body)
 	}
 
@@ -427,7 +427,7 @@ func TestBlobPersistDiskThresholdRejects(t *testing.T) {
 	}
 	body, _ := io.ReadAll(response.Body)
 	response.Body.Close()
-	if response.StatusCode != http.StatusInsufficientStorage || !strings.Contains(string(body), "磁盘使用率超过阈值") {
+	if response.StatusCode != http.StatusInsufficientStorage || !strings.Contains(string(body), "Disk usage exceeds the threshold") {
 		t.Fatalf("disk threshold status = %d: %s", response.StatusCode, body)
 	}
 
@@ -455,7 +455,7 @@ func TestBlobPersistDiskThresholdRejects(t *testing.T) {
 	}
 	body, _ = io.ReadAll(response.Body)
 	response.Body.Close()
-	if response.StatusCode != http.StatusInternalServerError || !strings.Contains(string(body), "磁盘用量获取失败") {
+	if response.StatusCode != http.StatusInternalServerError || !strings.Contains(string(body), "Failed to get disk usage") {
 		t.Fatalf("disk stat failure status = %d: %s", response.StatusCode, body)
 	}
 }

@@ -77,11 +77,11 @@ describe("AppearanceCard appearance preferences", () => {
     const c = mounted.container;
     ensureAdvancedOpen(c);
     expect(groupButton(c, "Interface font size", "13").getAttribute("aria-pressed")).toBe("true");
-    expect(c.querySelector('[aria-label="界面文字倍率"]')).toBeNull();
+    expect(c.querySelector('[aria-label="Interface text scale"]')).toBeNull();
     expect(groupButton(c, "Terminal and editor theme", "Dark").getAttribute("aria-pressed")).toBe("true");
     expect(groupButton(c, "Terminal contrast", "Standard").getAttribute("aria-pressed")).toBe("true");
     expect(groupButton(c, "Interface theme", "Dark").getAttribute("aria-pressed")).toBe("true");
-    const font = c.querySelector<HTMLButtonElement>('button[aria-label="终端字体"]')!;
+    const font = c.querySelector<HTMLButtonElement>('button[aria-label="Terminal font"]')!;
     expect(font.textContent).toContain("Cascadia (default)");
     click(font);
     expect([...c.querySelectorAll('[role="option"]')].map((option) => option.textContent)).toEqual([
@@ -93,8 +93,8 @@ describe("AppearanceCard appearance preferences", () => {
       "Menlo",
       "Consolas",
     ]);
-    expect(c.textContent).toContain("未安装时用系统等宽字体");
-    expect(c.querySelector('[aria-label="减小终端字号"]')).not.toBeNull();
+    expect(c.textContent).toContain("falls back to the system monospace font if not installed");
+    expect(c.querySelector('[aria-label="Decrease terminal font size"]')).not.toBeNull();
     expect(c.textContent).toContain("13px");
   });
 
@@ -102,7 +102,7 @@ describe("AppearanceCard appearance preferences", () => {
     mounted = mount(createElement(AppearanceCard));
     const c = mounted.container;
     ensureAdvancedOpen(c);
-    const font = c.querySelector<HTMLButtonElement>('button[aria-label="终端字体"]')!;
+    const font = c.querySelector<HTMLButtonElement>('button[aria-label="Terminal font"]')!;
     click(font);
     const jetbrains = [...c.querySelectorAll<HTMLElement>('[role="option"]')].find((option) => option.textContent === "JetBrains Mono")!;
     click(jetbrains);
@@ -134,10 +134,10 @@ describe("AppearanceCard appearance preferences", () => {
     mounted = mount(createElement(AppearanceCard));
     const c = mounted.container;
     ensureAdvancedOpen(c);
-    expect(c.querySelector('input[aria-label="自定义界面字号"]')).toBeNull();
+    expect(c.querySelector('input[aria-label="Custom interface font size"]')).toBeNull();
 
     click(groupButton(c, "Interface font size", "Custom"));
-    const input = c.querySelector<HTMLInputElement>('input[aria-label="自定义界面字号"]');
+    const input = c.querySelector<HTMLInputElement>('input[aria-label="Custom interface font size"]');
     expect(input).not.toBeNull();
     expect(input!.value).toBe("13");
 
@@ -152,7 +152,7 @@ describe("AppearanceCard appearance preferences", () => {
 
     click(groupButton(c, "Interface font size", "14.5"));
     expect(getAppearancePrefs().uiFontPreset).toBe(14.5);
-    expect(c.querySelector('input[aria-label="自定义界面字号"]')).toBeNull();
+    expect(c.querySelector('input[aria-label="Custom interface font size"]')).toBeNull();
   });
 
   it("shows a stored size that matches no preset as custom without rewriting it", async () => {
@@ -165,7 +165,7 @@ describe("AppearanceCard appearance preferences", () => {
     mounted = mount(createElement(FreshCard));
     const c = mounted.container;
     expect(groupButton(c, "Interface font size", "Custom").getAttribute("aria-pressed")).toBe("true");
-    const input = c.querySelector<HTMLInputElement>('input[aria-label="自定义界面字号"]')!;
+    const input = c.querySelector<HTMLInputElement>('input[aria-label="Custom interface font size"]')!;
     expect(input.value).toBe("21.5");
 
     act(() => input.focus());
@@ -206,8 +206,8 @@ describe("AppearanceCard appearance preferences", () => {
     mounted = mount(createElement(AppearanceCard));
     const c = mounted.container;
     ensureAdvancedOpen(c);
-    const minus = () => c.querySelector<HTMLButtonElement>('[aria-label="减小终端字号"]');
-    const plus = () => c.querySelector<HTMLButtonElement>('[aria-label="增大终端字号"]');
+    const minus = () => c.querySelector<HTMLButtonElement>('[aria-label="Decrease terminal font size"]');
+    const plus = () => c.querySelector<HTMLButtonElement>('[aria-label="Increase terminal font size"]');
     expect(minus()?.disabled).toBe(false);
     expect(plus()?.disabled).toBe(false);
 
@@ -290,11 +290,11 @@ describe("AppearanceCard appearance preferences", () => {
 
     click(groupButton(c, "Terminal and editor theme", "Follow interface"));
     expect(document.documentElement.dataset.nxTermTheme).toBe("light");
-    expect(c.textContent).toContain("当前浅色");
+    expect(c.textContent).toContain("Current Light");
 
     act(() => useUi.getState().setThemeMode("dark"));
     expect(document.documentElement.dataset.nxTermTheme).toBe("dark");
-    expect(c.textContent).toContain("当前深色");
+    expect(c.textContent).toContain("Current Dark");
   });
 
   it("clickButton helper still finds the reset control by its visible label", () => {
@@ -311,18 +311,18 @@ describe("AppearanceCard appearance preferences", () => {
     const c = mounted.container;
     const toggle = advancedToggle(c);
     expect(toggle.getAttribute("aria-expanded")).toBe("false");
-    expect(c.querySelector('[aria-label="界面字号"]')).not.toBeNull();
-    expect(c.querySelector('[aria-label="终端与编辑器主题"]')).not.toBeNull();
-    expect(c.querySelector('button[aria-label="终端字体"]')).not.toBeNull();
-    expect(c.querySelector('[aria-label="终端对比度"]')).toBeNull();
+    expect(c.querySelector('[aria-label="Interface font size"]')).not.toBeNull();
+    expect(c.querySelector('[aria-label="Terminal and editor theme"]')).not.toBeNull();
+    expect(c.querySelector('button[aria-label="Terminal font"]')).not.toBeNull();
+    expect(c.querySelector('[aria-label="Terminal contrast"]')).toBeNull();
 
     click(toggle);
     expect(toggle.getAttribute("aria-expanded")).toBe("true");
-    expect(c.querySelector('[aria-label="终端对比度"]')).not.toBeNull();
+    expect(c.querySelector('[aria-label="Terminal contrast"]')).not.toBeNull();
 
     click(toggle);
     expect(toggle.getAttribute("aria-expanded")).toBe("false");
-    expect(c.querySelector('[aria-label="终端对比度"]')).toBeNull();
+    expect(c.querySelector('[aria-label="Terminal contrast"]')).toBeNull();
 
     act(() => setTerminalContrast("high"));
     expect(toggle.getAttribute("aria-expanded")).toBe("false");

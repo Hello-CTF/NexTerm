@@ -93,7 +93,7 @@ describe("HostMonitorSection", () => {
       expect(mocks.sample).toHaveBeenCalledWith("s1");
       const text = container.textContent ?? "";
       expect(text).not.toContain("Load");
-      expect(text).toContain("交换 512 MiB / 2.0 GiB");
+      expect(text).toContain("Swap 512 MiB / 2.0 GiB");
       expect(container.querySelector("[role='meter']")?.getAttribute("aria-label")).toContain("C:");
       mounted?.unmount();
       mounted = undefined;
@@ -140,7 +140,7 @@ describe("HostMonitorSection", () => {
     setSession("device");
     mocks.metrics.mockResolvedValue({ samples: [], latest: null });
     const container = render(workspace("device/dev-1"));
-    await waitForRendered(() => expect(container.textContent).toContain("设备尚未上报指标"));
+    await waitForRendered(() => expect(container.textContent).toContain("The device has not reported metrics yet"));
     expect(mocks.metrics).toHaveBeenCalledWith("dev-1");
     expect(mocks.sample).not.toHaveBeenCalled();
   });

@@ -75,7 +75,7 @@ vi.mock("../features/settings/SettingsView", async () => {
           h(
             "span",
             { "data-testid": "settings-vault-state" },
-            status.data?.initialized ? "已初始化" : "Not initialized",
+            status.data?.initialized ? "Initialized" : "Not initialized",
           ),
         ),
       );
@@ -99,7 +99,7 @@ function vaultStatusControl(): HTMLElement | null {
   const info = document.querySelector<HTMLElement>(".nx-statusbar-info");
   if (!info) return null;
   for (const el of info.querySelectorAll<HTMLElement>("span, button")) {
-    if (el.textContent?.includes("凭据库")) return el;
+    if (el.textContent?.includes("Credential vault")) return el;
   }
   return null;
 }
@@ -207,7 +207,7 @@ describe("status bar credential vault state", () => {
     const control = vaultStatusControl();
     expect(control?.tagName).toBe("BUTTON");
     expect(control?.textContent).toContain("Credential vault not initialized");
-    expect(control?.textContent).toContain("开启保护");
+    expect(control?.textContent).toContain("Turn on protection");
     expect(control?.getAttribute("title")).toContain("Credential protection");
   });
 
@@ -344,7 +344,7 @@ describe("status bar credential vault state", () => {
     expect(control?.tagName).toBe("BUTTON");
     expect(control?.textContent).toContain("Credential vault locked");
     expect(control?.textContent).toContain("Unlock");
-    expect(control?.textContent).not.toContain("开启保护");
+    expect(control?.textContent).not.toContain("Turn on protection");
   });
 
   it("shows nothing for an unlocked vault", async () => {
@@ -386,6 +386,6 @@ describe("status bar credential vault state", () => {
     await act(() => client!.invalidateQueries({ queryKey: ["vault-status"] }));
     await flush();
 
-    expect(state()?.textContent).toBe("已初始化");
+    expect(state()?.textContent).toBe("Initialized");
   });
 });

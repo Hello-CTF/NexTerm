@@ -58,7 +58,7 @@ func TestFullAccessRunsRiskyCommandsOnOrdinaryHostWithoutAsking(t *testing.T) {
 	}
 	h := newChatGrantHarness(guard.Config{Mode: guard.FullAccess}, "asset-a", nil, &chatGrantRecorder{})
 	messages, err := h.invoke("call-1", "exec_commands", `{"commands":["rm -rf /"]}`)
-	requireChatGrantResult(t, messages, err, "权限策略已拒绝")
+	requireChatGrantResult(t, messages, err, "Denied by permission policy")
 	if h.transport.calls() != 0 {
 		t.Fatalf("forbidden command executed: %v", h.transport.execCalls)
 	}

@@ -85,7 +85,7 @@ describe("Cwd", () => {
       mounted.push(view);
       click(view.container.querySelector("button")!);
       await flushUntil(() => toast.mock.calls.length > 0);
-      expect(toast).toHaveBeenCalledWith("error", expect.stringContaining("复制工作目录失败"));
+      expect(toast).toHaveBeenCalledWith("error", expect.stringContaining("Failed to copy working directory"));
     } finally {
       act(() => useUi.setState({ pushToast: original }));
     }

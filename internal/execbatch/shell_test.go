@@ -279,7 +279,7 @@ func TestExecuteProbesSSHHostsForWindowsShells(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if batch.Results[0].Status != StatusSuccess || batch.Results[1].Status != StatusSkipped || !strings.Contains(batch.Results[1].Error, "不是 Windows") {
+	if batch.Results[0].Status != StatusSuccess || batch.Results[1].Status != StatusSkipped || !strings.Contains(batch.Results[1].Error, "is not Windows") {
 		t.Fatalf("results = %+v", batch.Results)
 	}
 	sent := windows.sent()

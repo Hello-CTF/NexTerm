@@ -131,15 +131,15 @@ func TestGrantSetValidatesKindsAndDevice(t *testing.T) {
 	dispatcher := newGrantDispatcher(t, Config{Grants: grants})
 
 	invalid := dispatchGrant(t, dispatcher, "ai_grant_set", `{"deviceId":"asset-a","kinds":["docker_admin"]}`)
-	if invalid.OK || invalid.Error == nil || !strings.Contains(invalid.Error.Message, "仅支持 terminal_write/session_exec") {
+	if invalid.OK || invalid.Error == nil || !strings.Contains(invalid.Error.Message, "must be terminal_write, session_exec, or db_query") {
 		t.Fatalf("invalid kind dispatch = %+v", invalid)
 	}
 	empty := dispatchGrant(t, dispatcher, "ai_grant_set", `{"deviceId":"asset-a","kinds":[]}`)
-	if empty.OK || empty.Error == nil || !strings.Contains(empty.Error.Message, "至少需要一个种类") {
+	if empty.OK || empty.Error == nil || !strings.Contains(empty.Error.Message, "requires at least one kind") {
 		t.Fatalf("empty kinds dispatch = %+v", empty)
 	}
 	noDevice := dispatchGrant(t, dispatcher, "ai_grant_set", `{"deviceId":"  ","kinds":["terminal_write"]}`)
-	if noDevice.OK || noDevice.Error == nil || !strings.Contains(noDevice.Error.Message, "缺少设备 ID") {
+	if noDevice.OK || noDevice.Error == nil || !strings.Contains(noDevice.Error.Message, "missing the device ID") {
 		t.Fatalf("empty device dispatch = %+v", noDevice)
 	}
 	if listed := mustAgentGrantList(t, grants); len(listed) != 0 {

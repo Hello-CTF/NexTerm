@@ -81,7 +81,7 @@ describe("session awareness store", () => {
   it("hides seen and quiet states, and never guesses an unknown state", () => {
     expect(awarenessBadge(tabFrom(event("T", 1)))).toMatchObject({ kind: "needs_me" });
     expect(awarenessBadge(tabFrom(event("T", 1, { seen: true })))).toBeNull();
-    expect(awarenessBadge(tabFrom(event("T", 1, { state: "just_finished", exitCode: 2 })))?.label).toContain("退出码 2");
+    expect(awarenessBadge(tabFrom(event("T", 1, { state: "just_finished", exitCode: 2 })))?.label).toContain("exit code 2");
     expect(awarenessBadge(tabFrom(event("T", 1, { state: "idle" })))).toBeNull();
     expect(awarenessBadge(tabFrom(event("T", 1, { state: "exited" })))).toBeNull();
     expect(awarenessBadge(tabFrom(event("T", 1, { state: "unknown", confidence: undefined })))?.kind).toBe("unknown");

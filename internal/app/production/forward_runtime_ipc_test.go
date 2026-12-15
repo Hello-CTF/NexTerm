@@ -197,7 +197,7 @@ func TestForwardRecoverNowAfterShutdownRefused(t *testing.T) {
 	}
 
 	response := recoverNow(t, dispatcher, fixture.ctx)
-	if response.OK || response.Error == nil || !strings.Contains(response.Error.Error(), "已关闭") {
+	if response.OK || response.Error == nil || !strings.Contains(response.Error.Error(), "is closed") {
 		t.Fatalf("recover_now after shutdown = %+v", response)
 	}
 }

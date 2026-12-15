@@ -122,18 +122,19 @@ describe("SettingsView first-run credential protection guidance", () => {
     await waitForVaultText("Not initialized");
 
     const text = vaultCard()?.textContent ?? "";
-    expect(text).toContain("尚未初始化：启用保护后才能保存密码或私钥");
-    expect(text).not.toContain("无需密码");
+    expect(text).toContain("Not initialized yet: you can save passwords or private keys only after enabling protection.");
+    expect(text).not.toContain("no password is needed");
+    expect(text).not.toContain("without a password");
   });
 
   it("initializes protection and refreshes state after the toggle is enabled and a password is set", async () => {
     mounted = withClient(createElement(SettingsView));
-    await waitForVaultText("尚未初始化");
+    await waitForVaultText("Not initialized");
 
     mocks.vaultStatus.mockResolvedValue(MASTER_VAULT);
     click(protectionToggle()!);
     await flushUntil(() => passwordInput() !== null);
-    expect(vaultCard()?.textContent).toContain("忘记密码后，已保存的凭据无法恢复");
+    expect(vaultCard()?.textContent).toContain("If you forget it, saved credentials cannot be recovered.");
 
     setInputValue(passwordInput()!, "first-run-password");
     const enableButton = Array.from(vaultCard()!.querySelectorAll("button")).find(
@@ -158,7 +159,7 @@ describe("SettingsView first-run credential protection guidance", () => {
     await waitForVaultText("On");
 
     const text = vaultCard()?.textContent ?? "";
-    expect(text).toContain("每次启动需输入密码后方可使用凭据");
+    expect(text).toContain("the password is required at every launch before credentials can be used");
     expect(protectionToggle()!.checked).toBe(true);
   });
 
@@ -168,18 +169,18 @@ describe("SettingsView first-run credential protection guidance", () => {
     await waitForVaultText("Not enabled");
 
     const text = vaultCard()?.textContent ?? "";
-    expect(text).toContain("凭据由系统级密钥保护，启动后直接使用");
-    expect(text).not.toContain("尚未初始化");
+    expect(text).toContain("credentials are protected by a system-level key and used directly after launch");
+    expect(text).not.toContain("Not initialized");
   });
 
   it("allows initialization with a blank password", async () => {
     mounted = withClient(createElement(SettingsView));
-    await waitForVaultText("尚未初始化");
+    await waitForVaultText("Not initialized");
 
     mocks.vaultStatus.mockResolvedValue(MASTER_VAULT);
     click(protectionToggle()!);
     await flushUntil(() => passwordInput() !== null);
-    expect(vaultCard()?.textContent).toContain("留空则不设密码");
+    expect(vaultCard()?.textContent).toContain("Leave it blank for no password");
 
     const enableButton = Array.from(vaultCard()!.querySelectorAll("button")).find(
       (b) => b.textContent === "Enable protection",
@@ -203,9 +204,9 @@ describe("SettingsView first-run credential protection guidance", () => {
     await waitForVaultText("Encryption enabled · no password set");
 
     const text = vaultCard()?.textContent ?? "";
-    expect(text).toContain("凭据加密保存，无需密码即可使用，但获得数据目录的人均可解密");
+    expect(text).toContain("credentials are stored encrypted and work without a password, but anyone with the data directory can decrypt them");
     expect(text).not.toContain("Not enabled");
-    expect(text).not.toContain("尚未初始化");
+    expect(text).not.toContain("Not initialized");
     expect(text).not.toContain("Auto-lock when idle");
     expect(text).not.toContain("Lock and unlock on the \"Credentials\" page");
     expect(protectionToggle()!.checked).toBe(false);
@@ -276,7 +277,7 @@ describe("SettingsView first-run credential protection guidance", () => {
     protectionToggle()!.click();
     await flushUntil(() => mocks.changePassword.mock.calls.length > 0);
 
-    expect(ask).toHaveBeenCalledWith(expect.stringContaining("任何获得数据目录的人均可解密"));
+    expect(ask).toHaveBeenCalledWith(expect.stringContaining("anyone who obtains the data directory can decrypt them"));
     expect(mocks.changePassword).toHaveBeenCalledWith("current-password", "");
     expect(mocks.initDpapi).not.toHaveBeenCalled();
     await flushUntil(() => mocks.toast.mock.calls.length > 0);

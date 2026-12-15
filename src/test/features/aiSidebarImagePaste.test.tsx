@@ -125,7 +125,7 @@ async function send(view: MountedView, text: string) {
   const textarea = view.container.querySelector("textarea");
   if (!textarea) throw new Error("input textarea not found");
   setInputValue(textarea, text);
-  click(view.container.querySelector('button[title="发送（Enter）"]')!);
+  click(view.container.querySelector('button[title="Send (Enter)"]')!);
   await flush();
 }
 
@@ -230,7 +230,7 @@ describe("AiSidebar image paste and attachment", () => {
 
   it("adds an image through the file picker and sends it with the message", async () => {
     await flush();
-    const button = view!.container.querySelector<HTMLButtonElement>('button[aria-label="添加图片"]');
+    const button = view!.container.querySelector<HTMLButtonElement>('button[aria-label="Add image"]');
     expect(button).not.toBeNull();
     const input = view!.container.querySelector<HTMLInputElement>('input[type="file"]')!;
     expect(input).not.toBeNull();
@@ -256,13 +256,13 @@ describe("AiSidebar image paste and attachment", () => {
     view?.unmount();
     mocks.privacyEnabled = true;
     view = mount(createElement(AiSidebar, { sessionId: "s1", tabId: "t1" }));
-    await flushUntil(() => view!.container.querySelector('[aria-label="脱敏已开启"]') !== null);
-    const button = view!.container.querySelector<HTMLButtonElement>('button[aria-label="添加图片"]')!;
+    await flushUntil(() => view!.container.querySelector('[aria-label="Masking on"]') !== null);
+    const button = view!.container.querySelector<HTMLButtonElement>('button[aria-label="Add image"]')!;
     expect(button.disabled).toBe(false);
-    expect(button.title).toContain("图片不会脱敏");
+    expect(button.title).toContain("images are not masked");
     // The guard is a lone shield beside the usage ring, in the same group as the permission button; the permission
     // button no longer borrows the shield.
-    const shield = view!.container.querySelector<HTMLElement>('[aria-label="脱敏已开启"]')!;
+    const shield = view!.container.querySelector<HTMLElement>('[aria-label="Masking on"]')!;
     const permission = view!.container.querySelector<HTMLElement>("button.nx-cbar-btn[aria-expanded]")!;
     expect(shield.parentElement).toBe(permission.parentElement);
     expect(shield.parentElement).not.toBe(button.parentElement);
@@ -285,7 +285,7 @@ describe("AiSidebar image paste and attachment", () => {
     view?.unmount();
     resetPrivacyImageNoticeForTest();
     view = mount(createElement(AiSidebar, { sessionId: "s1", tabId: "t1" }));
-    await flushUntil(() => view!.container.querySelector('[aria-label="脱敏已开启"]') !== null);
+    await flushUntil(() => view!.container.querySelector('[aria-label="Masking on"]') !== null);
     dispatchPaste(view!, pasteDataTransfer([imageItem(png("again.png"))], []));
     await flushUntil(() => view!.container.querySelectorAll(".nx-attach").length === 1);
     expect(view!.container.textContent).not.toContain(PRIVACY_IMAGE_NOTICE);
@@ -295,7 +295,7 @@ describe("AiSidebar image paste and attachment", () => {
     view?.unmount();
     mocks.privacyEnabled = true;
     view = mount(createElement(AiSidebar, { sessionId: "s1", tabId: "t1" }));
-    await flushUntil(() => view!.container.querySelector('[aria-label="脱敏已开启"]') !== null);
+    await flushUntil(() => view!.container.querySelector('[aria-label="Masking on"]') !== null);
     dispatchPaste(view!, pasteDataTransfer([imageItem(png("ack.png"))], []));
     await flushUntil(() => view!.container.textContent?.includes(PRIVACY_IMAGE_NOTICE) ?? false);
     const ack = [...view!.container.querySelectorAll("button")].find((item) => item.textContent === "OK")!;
@@ -310,13 +310,13 @@ describe("AiSidebar image paste and attachment", () => {
     await flush();
     const placeholder = () =>
       view!.container.querySelector("textarea")?.getAttribute("placeholder") ?? "";
-    expect(placeholder()).toContain("可粘贴图片");
+    expect(placeholder()).toContain("paste images");
 
     view?.unmount();
     mocks.desktop = true;
     view = mount(createElement(AiSidebar, { sessionId: "s1", tabId: "t1" }));
     await flush();
-    expect(placeholder()).not.toContain("可粘贴图片");
-    expect(placeholder()).toContain("向 NexTerm 提问");
+    expect(placeholder()).not.toContain("paste images");
+    expect(placeholder()).toContain("Ask NexTerm");
   });
 });

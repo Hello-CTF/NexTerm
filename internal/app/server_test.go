@@ -19,17 +19,17 @@ func TestWarnIfExposedAuthOffNeverClaimsAccessControl(t *testing.T) {
 	if !strings.Contains(stderr, "WARNING: NexTerm is listening on non-loopback address 0.0.0.0:8080") || !strings.Contains(stderr, "--auth=off") {
 		t.Fatalf("auth=off full warning = %q", stderr)
 	}
-	for _, lie := range []string{"已启用访问控制", "要求账号会话", "持有账号会话"} {
+	for _, lie := range []string{"access control enabled", "require an account session", "holds an account session"} {
 		if strings.Contains(stderr, lie) {
 			t.Fatalf("auth=off full warning claims access control via %q: %q", lie, stderr)
 		}
 	}
 
 	_, stderr = warnIfExposedOutput(t, "0.0.0.0:8080", true, AuthOff)
-	if !strings.Contains(stderr, "onlyServer 模式") || !strings.Contains(stderr, "--auth=off") {
+	if !strings.Contains(stderr, "onlyServer mode") || !strings.Contains(stderr, "--auth=off") {
 		t.Fatalf("auth=off sync-only warning = %q", stderr)
 	}
-	for _, lie := range []string{"持有账号会话的人可以同步", "已启用访问控制", "要求账号会话"} {
+	for _, lie := range []string{"holds an account session can sync", "access control enabled", "require an account session"} {
 		if strings.Contains(stderr, lie) {
 			t.Fatalf("auth=off sync-only warning claims session-gated sync via %q: %q", lie, stderr)
 		}
@@ -38,7 +38,7 @@ func TestWarnIfExposedAuthOffNeverClaimsAccessControl(t *testing.T) {
 
 func TestWarnIfExposedEnabledModesRetainAccurateWarnings(t *testing.T) {
 	logOutput, stderr := warnIfExposedOutput(t, "0.0.0.0:8080", false, AuthOn)
-	if !strings.Contains(stderr, "完整版已启用访问控制") || !strings.Contains(stderr, "要求账号会话") {
+	if !strings.Contains(stderr, "full edition has access control enabled") || !strings.Contains(stderr, "require an account session") {
 		t.Fatalf("auth=on full warning = %q", stderr)
 	}
 	if !strings.Contains(logOutput, "auth=on") {
@@ -46,17 +46,17 @@ func TestWarnIfExposedEnabledModesRetainAccurateWarnings(t *testing.T) {
 	}
 
 	_, stderr = warnIfExposedOutput(t, "0.0.0.0:8080", true, AuthOn)
-	if !strings.Contains(stderr, "持有账号会话的人可以同步") {
+	if !strings.Contains(stderr, "holds an account session can sync") {
 		t.Fatalf("auth=on sync-only warning = %q", stderr)
 	}
 
 	// Loopback mode listening on a non-loopback address equals on; the on wording must be kept, not falsely claimed login-free.
 	_, stderr = warnIfExposedOutput(t, "0.0.0.0:8080", false, AuthLoopback)
-	if !strings.Contains(stderr, "完整版已启用访问控制") || !strings.Contains(stderr, "要求账号会话") {
+	if !strings.Contains(stderr, "full edition has access control enabled") || !strings.Contains(stderr, "require an account session") {
 		t.Fatalf("auth=loopback exposed full warning = %q", stderr)
 	}
 	_, stderr = warnIfExposedOutput(t, "0.0.0.0:8080", true, AuthLoopback)
-	if !strings.Contains(stderr, "持有账号会话的人可以同步") {
+	if !strings.Contains(stderr, "holds an account session can sync") {
 		t.Fatalf("auth=loopback exposed sync-only warning = %q", stderr)
 	}
 }

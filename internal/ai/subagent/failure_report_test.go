@@ -70,7 +70,7 @@ func TestSpawnToolReportsIterationLimitWithPartialOutput(t *testing.T) {
 			t.Fatalf("model text missing %q:\n%s", want, output.ModelText)
 		}
 	}
-	for _, want := range []string{"步数上限（2 步）", "notes after step 2", "probe found 3 files"} {
+	for _, want := range []string{"step limit (2 steps)", "notes after step 2", "probe found 3 files"} {
 		if !strings.Contains(output.Text, want) {
 			t.Fatalf("user text missing %q:\n%s", want, output.Text)
 		}

@@ -138,7 +138,7 @@ function rowByText(container: HTMLElement, text: string): HTMLElement {
 function openRowMenu(container: HTMLElement, name: string): void {
   click(
     [...container.querySelectorAll("button")].find(
-      (b) => b.getAttribute("aria-label") === `更多操作 ${name}`,
+      (b) => b.getAttribute("aria-label") === `More actions for ${name}`,
     ) ?? (() => { throw new Error(`More button not found: ${name}`); })(),
   );
 }
@@ -151,9 +151,9 @@ function clickMenuItem(container: ParentNode, label: string): void {
   click(item);
 }
 
-// The show-hidden toggle lives in the "视图" menu; opening it returns the matching item if present.
+// The show-hidden toggle lives in the View menu; opening it returns the matching item if present.
 function viewMenuItem(container: ParentNode, label: string): HTMLButtonElement | undefined {
-  const opener = container.querySelector<HTMLButtonElement>('button[aria-label="视图"]');
+  const opener = container.querySelector<HTMLButtonElement>('button[aria-label="View mode"]');
   if (!opener) throw new Error("View menu button not found");
   click(opener);
   return [...document.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')].find((b) =>
@@ -199,13 +199,13 @@ describe("asset cloning", () => {
     await waitForRendered(() => expect(mocks.create).toHaveBeenCalled());
 
     expect(mocks.ask).toHaveBeenCalledWith(
-      expect.stringContaining("web-1 副本"),
+      expect.stringContaining("web-1 copy"),
       expect.objectContaining({ title: "Clone asset" }),
     );
     expect(mocks.create).toHaveBeenCalledWith(
       expect.objectContaining({
         kind: "ssh",
-        name: "web-1 副本",
+        name: "web-1 copy",
         groupId: "g1",
         host: "10.0.0.8",
         port: 22,
@@ -216,7 +216,7 @@ describe("asset cloning", () => {
     );
     expect(mocks.setCredential).not.toHaveBeenCalled();
     expect(mocks.revealCredential).not.toHaveBeenCalled();
-    expect(mocks.toast).toHaveBeenCalledWith("success", expect.stringContaining("web-1 副本"));
+    expect(mocks.toast).toHaveBeenCalledWith("success", expect.stringContaining("web-1 copy"));
     await waitForRendered(() => expect(mocks.list.mock.calls.length).toBeGreaterThan(1));
   });
 
@@ -225,7 +225,7 @@ describe("asset cloning", () => {
     clickMenuItem(mounted!.container, "Clone");
     await waitForRendered(() => expect(mocks.create).toHaveBeenCalled());
     expect(mocks.create).toHaveBeenCalledWith(
-      expect.objectContaining({ name: "build-1 副本", keyPath: "/keys/ci_ed25519", credId: null }),
+      expect.objectContaining({ name: "build-1 copy", keyPath: "/keys/ci_ed25519", credId: null }),
     );
   });
 
@@ -248,7 +248,7 @@ describe("asset hiding and unhiding", () => {
     openRowMenu(mounted!.container, "web-1");
     clickMenuItem(mounted!.container, "Hide from list");
     await waitForRendered(() => {
-      if (!viewMenuItem(mounted!.container, "显示已隐藏的资产")) throw new Error("Show-hidden toggle not found yet");
+      if (!viewMenuItem(mounted!.container, "Show hidden assets")) throw new Error("Show-hidden toggle not found yet");
     });
     expect(
       [...mounted!.container.querySelectorAll('[role="treeitem"]')].some((r) =>
@@ -259,7 +259,7 @@ describe("asset hiding and unhiding", () => {
     expect(mocks.update).not.toHaveBeenCalled();
     expect(JSON.parse(localStorage.getItem("nexterm.hiddenAssets.v1") ?? "[]")).toContain("a1");
 
-    click(viewMenuItem(mounted!.container, "显示已隐藏的资产")!);
+    click(viewMenuItem(mounted!.container, "Show hidden assets")!);
     let row: HTMLElement | undefined;
     await waitForRendered(() => {
       row = rowByText(mounted!.container, "web-1");
@@ -272,7 +272,7 @@ describe("asset hiding and unhiding", () => {
     await waitForRendered(() =>
       expect(rowByText(mounted!.container, "web-1").textContent).not.toContain("Hidden"),
     );
-    expect(viewMenuItem(mounted!.container, "已隐藏的资产")).toBeUndefined();
+    expect(viewMenuItem(mounted!.container, "hidden assets")).toBeUndefined();
     expect(JSON.parse(localStorage.getItem("nexterm.hiddenAssets.v1") ?? "[]")).not.toContain("a1");
   });
 
@@ -301,7 +301,7 @@ describe("asset hiding and unhiding", () => {
     mounted?.unmount();
     mounted = mountWithClient(createElement(AssetTree));
     await waitForRendered(() => expect(rowByText(mounted!.container, "web-1")).toBeTruthy());
-    expect(viewMenuItem(mounted!.container, "已隐藏的资产")).toBeTruthy();
+    expect(viewMenuItem(mounted!.container, "hidden assets")).toBeTruthy();
 
     openRowMenu(mounted!.container, "web-1");
     clickMenuItem(mounted!.container, "Delete asset...");
@@ -309,6 +309,6 @@ describe("asset hiding and unhiding", () => {
 
     expect(useAssetVisibility.getState().hiddenIds).not.toContain("a1");
     expect(JSON.parse(localStorage.getItem("nexterm.hiddenAssets.v1") ?? "[]")).not.toContain("a1");
-    expect(viewMenuItem(mounted!.container, "已隐藏的资产")).toBeUndefined();
+    expect(viewMenuItem(mounted!.container, "hidden assets")).toBeUndefined();
   });
 });

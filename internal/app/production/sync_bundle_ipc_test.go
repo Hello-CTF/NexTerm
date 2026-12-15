@@ -855,7 +855,7 @@ func TestSyncBundleGroupImportParentHandling(t *testing.T) {
 	if err != nil || row.ParentID != nil {
 		t.Fatalf("dangling parent must be cleared: %+v err=%v", row, err)
 	}
-	if !warningsContain(dangling.Warnings, "已按顶级分组导入") {
+	if !warningsContain(dangling.Warnings, "imported as a top-level group") {
 		t.Fatalf("dangling parent warning missing: %+v", dangling.Warnings)
 	}
 
@@ -886,7 +886,7 @@ func TestSyncBundleGroupImportParentHandling(t *testing.T) {
 	if (rowA.ParentID == nil) == (rowB.ParentID == nil) {
 		t.Fatalf("cycle must leave exactly one top-level member: A=%+v B=%+v", rowA, rowB)
 	}
-	if !warningsContain(cycle.Warnings, "循环") {
+	if !warningsContain(cycle.Warnings, "form a cycle") {
 		t.Fatalf("cycle warning missing: %+v", cycle.Warnings)
 	}
 }
@@ -994,7 +994,7 @@ func TestSyncBundleGroupImportDuplicateLastIndexWins(t *testing.T) {
 		if err != nil || child.ParentID != nil {
 			t.Fatalf("child must fall back to top-level: %+v err=%v", child, err)
 		}
-		if !warningsContain(report.Warnings, "已按顶级分组导入") {
+		if !warningsContain(report.Warnings, "imported as a top-level group") {
 			t.Fatalf("dangling parent warning missing: %+v", report.Warnings)
 		}
 	})

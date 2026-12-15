@@ -116,9 +116,9 @@ describe("modifier policy", () => {
     expect(shouldOpenLink({ ctrlKey: false, metaKey: true, shiftKey: true }, "modifier", true, true)).toBe(true);
     expect(shouldOpenLink({ ctrlKey: false, metaKey: false }, "click", false, true)).toBe(false);
     expect(shouldOpenLink({ ctrlKey: false, metaKey: false, shiftKey: true }, "click", false, true)).toBe(true);
-    expect(linkOpenHint("modifier", false, true)).toBe("Ctrl+Shift+单击打开");
-    expect(linkOpenHint("modifier", true, false)).toBe("⌘+单击打开");
-    expect(linkOpenHint("click", false, true)).toBe("Shift+单击打开");
+    expect(linkOpenHint("modifier", false, true)).toBe("Ctrl+Shift+click to open");
+    expect(linkOpenHint("modifier", true, false)).toBe("⌘+click to open");
+    expect(linkOpenHint("click", false, true)).toBe("Shift+click to open");
     expect(linkOpenHint("click", false, false)).toBe("Click to open");
   });
 });
@@ -367,7 +367,7 @@ describe("terminal links in a real xterm", () => {
     expect(controller.hovered()).toBe("https://example.com/real");
     const plain = host.querySelector(".nx-term-link-tip");
     expect(plain?.textContent).toContain("https://example.com/real");
-    expect(plain?.textContent).toContain("Ctrl+单击打开");
+    expect(plain?.textContent).toContain("Ctrl+click to open");
     expect(host.dataset.nxLinkArmed).toBe("false");
 
     window.dispatchEvent(new KeyboardEvent("keydown", { key: "Control", ctrlKey: true }));
@@ -392,7 +392,7 @@ describe("terminal links in a real xterm", () => {
       mac: false,
     });
     tracked.webLinkOptions.hover(mouse("mousemove"), "https://example.com/t");
-    expect(host.querySelector(".nx-term-link-tip")?.textContent).toContain("Ctrl+Shift+单击打开，或右键选择「打开链接」");
+    expect(host.querySelector(".nx-term-link-tip")?.textContent).toContain('Ctrl+Shift+click to open, or right-click and choose "Open link"');
     tracked.dispose();
   });
 
@@ -413,7 +413,7 @@ describe("terminal links in a real xterm", () => {
     c.webLinkHandler(mouse("mouseup"), "https://a.example/");
     expect(messages).toHaveLength(1);
     expect(messages[0]).toContain("Ctrl");
-    expect(messages[0]).toContain("右键");
+    expect(messages[0]).toContain("right-click");
     clock += 9000;
     c.webLinkHandler(mouse("mouseup"), "https://a.example/");
     expect(messages).toHaveLength(1);
@@ -442,7 +442,7 @@ describe("terminal links in a real xterm", () => {
       onInactiveClick: (m) => messages.push(m),
     });
     c.webLinkHandler(mouse("mouseup", { ctrlKey: true }), "https://a.example/");
-    expect(messages[0]).toContain("捕获鼠标");
+    expect(messages[0]).toContain("capturing the mouse");
     expect(messages[0]).toContain("Ctrl+Shift");
     c.dispose();
   });
@@ -493,7 +493,7 @@ describe("terminal links in a real xterm", () => {
     tracked.webLinkHandler(mouse("mouseup", { ctrlKey: true, shiftKey: true }), "https://example.com/t");
     expect(opened).toEqual(["https://example.com/t"]);
     tracked.webLinkOptions.hover(mouse("mousemove", { ctrlKey: true, shiftKey: true }), "https://example.com/t");
-    expect(host.querySelector(".nx-term-link-tip")?.textContent).toContain("Ctrl+Shift+单击打开");
+    expect(host.querySelector(".nx-term-link-tip")?.textContent).toContain("Ctrl+Shift+click to open");
     tracked.dispose();
   });
 
@@ -529,7 +529,7 @@ describe("terminal links in a real xterm", () => {
     mac.webLinkHandler(mouse("mouseup", { metaKey: true }), "https://b.example/");
     expect(opened).toEqual(["https://b.example/"]);
     mac.webLinkOptions.hover(mouse("mousemove", { metaKey: true }), "https://b.example/");
-    expect(host.querySelector(".nx-term-link-tip")?.textContent).toContain("⌘+单击打开");
+    expect(host.querySelector(".nx-term-link-tip")?.textContent).toContain("⌘+click to open");
     mac.dispose();
   });
 });

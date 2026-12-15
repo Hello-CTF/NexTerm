@@ -63,15 +63,15 @@ describe("AI privacy settings", () => {
     expect(toggle.disabled).toBe(true);
     expect(mounted.container.textContent).toContain("This NexTerm server");
     click(button("Download model"));
-    expect(document.body.textContent).toContain("下载 AstrLink Guard v0.1.3");
+    expect(document.body.textContent).toContain("Download AstrLink Guard v0.1.3");
     expect(document.body.textContent).toContain("The model is downloaded from the official source and is not shipped with the installer.");
     expect(document.body.textContent).not.toContain("Hugging Face");
     expect(document.body.textContent).toContain("Masking can miss items or raise false positives. Do not rely on it as your only protection.");
-    expect(document.body.textContent).not.toContain("每台设备需单独下载");
-    expect(document.body.querySelector('button[aria-label="下载模型精度"]')).toBeNull();
+    expect(document.body.textContent).not.toContain("must be downloaded separately on each device");
+    expect(document.body.querySelector('button[aria-label="Download model precision"]')).toBeNull();
     mocks.download.mockResolvedValue({ ...baseline(), download: { ...baseline().download, running: true, precision: "fp32" } });
-    click(button("下载（约 147 MiB）"));
-    await waitForRendered(() => expect(mounted!.container.textContent).toContain("正在下载 AstrLink Guard v0.1.3 · FP32"));
+    click(button("Download (about 147 MiB)"));
+    await waitForRendered(() => expect(mounted!.container.textContent).toContain("Downloading AstrLink Guard v0.1.3 · FP32"));
     expect(mounted.container.querySelector('[role="progressbar"]')).not.toBeNull();
     expect(mocks.download).toHaveBeenCalledWith("fp32");
     expect(mocks.configure).not.toHaveBeenCalled();
@@ -92,7 +92,7 @@ describe("AI privacy settings", () => {
     mounted = mount(createElement(PrivacyCard));
     await waitForRendered(() => expect(mounted!.container.querySelector('input[type="checkbox"]')).not.toBeNull());
     click(mounted.container.querySelector<HTMLInputElement>('input[type="checkbox"]')!);
-    await waitForRendered(() => expect(mounted!.container.querySelector('[role="alert"]')?.textContent).toContain("本地隐私引擎不兼容"));
+    await waitForRendered(() => expect(mounted!.container.querySelector('[role="alert"]')?.textContent).toContain("incompatible with the local privacy engine"));
     expect(mounted.container.querySelector<HTMLInputElement>('input[type="checkbox"]')!.checked).toBe(false);
     expect(mocks.configure).toHaveBeenCalledWith({ enabled: true, precision: state.config.precision, revision: state.config.revision });
   });
@@ -120,10 +120,10 @@ describe("AI privacy settings", () => {
     mocks.status.mockResolvedValueOnce(initial).mockResolvedValue({ ...initial, latest, latestSizes: { fp32: 200 * 1024 * 1024 } });
     mocks.checkUpdates.mockResolvedValue(latest);
     mounted = mount(createElement(PrivacyCard));
-    await waitForRendered(() => expect(mounted!.container.textContent).toContain("可更新至 v0.2.0"));
+    await waitForRendered(() => expect(mounted!.container.textContent).toContain("Can update to v0.2.0"));
     expect(mocks.checkUpdates).toHaveBeenCalledOnce();
     click(button("Manage"));
-    expect(button("下载（约 200 MiB）")).toBeTruthy();
+    expect(button("Download (about 200 MiB)")).toBeTruthy();
     expect(mocks.configure).not.toHaveBeenCalled();
     expect(mocks.download).not.toHaveBeenCalled();
   });
@@ -131,7 +131,7 @@ describe("AI privacy settings", () => {
   it("tells the user a newer incompatible release needs a NexTerm update", async () => {
     mocks.status.mockResolvedValue({ ...baseline(), newerIncompatible: { version: "v2.0.0", revision: "e".repeat(40) } });
     mounted = mount(createElement(PrivacyCard));
-    await waitForRendered(() => expect(mounted!.container.textContent).toContain("新版本 v2.0.0 需要先更新 NexTerm"));
+    await waitForRendered(() => expect(mounted!.container.textContent).toContain("The new version v2.0.0 requires updating NexTerm first."));
   });
 
   it("warns that requests are blocked when the enabled selection is missing and keeps it visible", async () => {
@@ -140,9 +140,10 @@ describe("AI privacy settings", () => {
     state.selection = { available: false, error: "The local privacy model files are missing. Download the model again." };
     mocks.status.mockResolvedValue(state);
     mounted = mount(createElement(PrivacyCard));
-    await waitForRendered(() => expect(mounted!.container.querySelector('[role="alert"]')?.textContent).toContain("已启用脱敏，但所选模型不可用：本地隐私模型文件缺失，请重新下载模型。在恢复或关闭脱敏前，所有 AI 请求都将被阻止。"));
+    await waitForRendered(() => expect(mounted!.container.querySelector('[role="alert"]')?.textContent).toContain("Masking is on, but the selected model is unavailable: The local privacy model files are missing. Download the model again."));
+    expect(mounted.container.querySelector('[role="alert"]')?.textContent).toContain("All AI requests are blocked until masking is restored or turned off.");
     click(button("Download model"));
-    await waitForRendered(() => expect(control("Local privacy model in use").textContent).toContain("（文件缺失）"));
+    await waitForRendered(() => expect(control("Local privacy model in use").textContent).toContain("(file missing)"));
     const toggle = mounted.container.querySelector<HTMLInputElement>('input[type="checkbox"]')!;
     expect(toggle.disabled).toBe(false);
     mocks.configure.mockResolvedValue({ ...state, config: { ...state.config, enabled: false } });
@@ -158,7 +159,7 @@ describe("AI privacy settings", () => {
     state.selection = { available: false, error: "The local privacy engine supports only FP32 models. Download the FP32 model and select it" };
     mocks.status.mockResolvedValue(state);
     mounted = mount(createElement(PrivacyCard));
-    await waitForRendered(() => expect(mounted!.container.querySelector('[role="alert"]')?.textContent).toContain("已启用脱敏，但所选模型不可用：本地隐私引擎只支持 FP32 模型"));
+    await waitForRendered(() => expect(mounted!.container.querySelector('[role="alert"]')?.textContent).toContain("Masking is on, but the selected model is unavailable: The local privacy engine supports only FP32 models"));
     expect(mounted.container.querySelector<HTMLInputElement>('input[type="checkbox"]')!.disabled).toBe(false);
   });
 
@@ -166,13 +167,13 @@ describe("AI privacy settings", () => {
     mocks.status.mockResolvedValue({ ...baseline(), canManage: false });
     mounted = mount(createElement(PrivacyCard));
     await waitForRendered(() => expect(mounted!.container.textContent).toContain("Ask a super administrator to download the model"));
-    expect(mounted.container.textContent).not.toContain("需先下载并选择模型");
+    expect(mounted.container.textContent).not.toContain("Download and select a model first");
   });
 
   it("shows download failures with detail and cancellation as status", async () => {
     mocks.status.mockResolvedValue({ ...baseline(), download: { ...baseline().download, error: "Not enough disk space to save the model. Free up space and try again.", detail: "write model.onnx: no space left on device" } });
     mounted = mount(createElement(PrivacyCard));
-    await waitForRendered(() => expect(mounted!.container.querySelector('[role="alert"]')?.textContent).toContain("磁盘空间不足"));
+    await waitForRendered(() => expect(mounted!.container.querySelector('[role="alert"]')?.textContent).toContain("Not enough disk space to save the model"));
     expect(mounted.container.textContent).toContain("no space left on device");
     mounted.unmount();
     mocks.status.mockResolvedValue({ ...baseline(), download: { ...baseline().download, error: "Download canceled", canceled: true } });
@@ -188,8 +189,8 @@ describe("AI privacy settings", () => {
     mounted = mount(createElement(PrivacyCard));
     await waitForRendered(() => expect(button("Manage")).toBeTruthy());
     click(button("Manage"));
-    expect(mounted.container.textContent).toContain("已下载 AstrLink Guard v0.1.3 FP32");
-    expect(document.body.textContent).toContain("共占用 2.0 MiB");
+    expect(mounted.container.textContent).toContain("Downloaded AstrLink Guard v0.1.3 FP32");
+    expect(document.body.textContent).toContain("Downloaded · 2.0 MiB in total");
     expect(document.body.textContent).toContain("AstrLink Guard · FP32 · v0.1.3 · 2.0 MiB");
     mocks.configure.mockResolvedValue({ ...state, config: { ...state.config, ...installed, enabled: false }, download: baseline().download });
     click(button("Use this model"));
@@ -197,25 +198,25 @@ describe("AI privacy settings", () => {
     await waitForRendered(() => expect(button("Delete").disabled).toBe(false));
     mocks.confirm.mockResolvedValue(false);
     click(button("Delete"));
-    await waitForRendered(() => expect(mocks.confirm).toHaveBeenCalledWith("确定要删除模型 AstrLink Guard v0.1.3 FP32（2.0 MiB）吗？"));
+    await waitForRendered(() => expect(mocks.confirm).toHaveBeenCalledWith("Delete the model AstrLink Guard v0.1.3 FP32 (2.0 MiB)?"));
     expect(mocks.remove).not.toHaveBeenCalled();
     mocks.confirm.mockResolvedValue(true);
     mocks.remove.mockResolvedValue({ ...baseline() });
     click(button("Delete"));
     await waitForRendered(() => expect(mocks.remove).toHaveBeenCalledWith({ revision: installed.revision, precision: "fp32" }));
-    await waitForRendered(() => expect(document.body.textContent).not.toContain("已下载 ·"));
+    await waitForRendered(() => expect(document.body.textContent).not.toContain("Downloaded ·"));
   });
 
   it("keeps download failures and update errors visible on the main panel without opening the manager", async () => {
     mocks.status.mockResolvedValue({
       ...baseline(),
       newerIncompatible: { version: "v2.0.0", revision: "e".repeat(40) },
-      download: { ...baseline().download, error: "下载失败：网络中断" },
+      download: { ...baseline().download, error: "Download failed: network interrupted" },
     });
     mounted = mount(createElement(PrivacyCard));
-    await waitForRendered(() => expect(mounted!.container.querySelector('[role="alert"]')?.textContent).toContain("下载失败：网络中断"));
+    await waitForRendered(() => expect(mounted!.container.querySelector('[role="alert"]')?.textContent).toContain("Download failed: network interrupted"));
     expect(document.body.querySelector('[role="dialog"]')).toBeNull();
-    expect(mounted.container.textContent).toContain("新版本 v2.0.0 需要先更新 NexTerm");
+    expect(mounted.container.textContent).toContain("The new version v2.0.0 requires updating NexTerm first.");
   });
 
   it("does not announce a download that finished before the settings page opened", async () => {
@@ -234,7 +235,7 @@ describe("AI privacy settings", () => {
     mounted = mount(createElement(PrivacyCard));
     await waitForRendered(() => expect(mounted!.container.textContent).toContain("Downloading"));
     mocks.status.mockResolvedValue({ ...baseline(), installed: [installed], download: { ...baseline().download, completed: { version: "v0.1.3", revision: installed.revision } } });
-    await waitForRendered(() => expect(useUi.getState().toasts.map((toast) => toast.text)).toEqual(["模型 AstrLink Guard v0.1.3 FP32 下载完成"]), 3000);
+    await waitForRendered(() => expect(useUi.getState().toasts.map((toast) => toast.text)).toEqual(["Model AstrLink Guard v0.1.3 FP32 download complete"]), 3000);
   });
 
 });

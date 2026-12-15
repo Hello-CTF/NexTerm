@@ -81,8 +81,8 @@ function seedForm() {
 
 function consoleReady(): boolean {
   return document.body.textContent?.includes("Sync now") === true &&
-    document.body.textContent?.includes("已开启 1 / 8 项") === true &&
-    document.body.textContent?.includes("服务端共 0 项数据") === true;
+    document.body.textContent?.includes("1 / 8 on") === true &&
+    document.body.textContent?.includes("0 items on the server") === true;
 }
 
 async function waitForConsole(): Promise<void> {
@@ -135,11 +135,11 @@ describe("Desktop login - mfa_required branch", () => {
       loggedIn = true;
       return Promise.resolve({ ...LINK, connect: "connected" });
     });
-    await mountAndLogin(() => document.body.textContent?.includes("Two-factor authentication") ?? false);
+    await mountAndLogin(() => document.body.textContent?.includes("TOTP two-factor authentication on") ?? false);
 
     // The main form is hidden, only the OTP input remains
     expect(document.querySelector("#sync-url")).toBeNull();
-    expect(document.body.textContent).toContain("Recovery codes");
+    expect(document.body.textContent).toContain("an unused recovery code");
 
     setInputValue(document.querySelector("#sync-mfa-code") as HTMLInputElement, "123456");
     click([...document.querySelectorAll("button")].find((b) => b.textContent?.includes("Verify and sign in")) as HTMLButtonElement);
@@ -156,7 +156,7 @@ describe("Desktop login - mfa_required branch", () => {
       loggedIn = true;
       return Promise.resolve({ ...LINK, connect: "connected" });
     });
-    await mountAndLogin(() => document.body.textContent?.includes("Two-factor authentication") ?? false);
+    await mountAndLogin(() => document.body.textContent?.includes("TOTP two-factor authentication on") ?? false);
 
     setInputValue(document.querySelector("#sync-mfa-code") as HTMLInputElement, "000000");
     click([...document.querySelectorAll("button")].find((b) => b.textContent?.includes("Verify and sign in")) as HTMLButtonElement);
@@ -170,7 +170,7 @@ describe("Desktop login - mfa_required branch", () => {
 
     mocks.linkSet.mockResolvedValue({ ...LINK, connect: "mfa_required", mfaTicket: "ticket-2" });
     click([...document.querySelectorAll("button")].find((b) => b.textContent?.trim() === "Sign in") as HTMLButtonElement);
-    await flushUntil(() => document.body.textContent?.includes("Two-factor authentication") ?? false);
+    await flushUntil(() => document.body.textContent?.includes("TOTP two-factor authentication on") ?? false);
     setInputValue(document.querySelector("#sync-mfa-code") as HTMLInputElement, "123456");
     click([...document.querySelectorAll("button")].find((b) => b.textContent?.includes("Verify and sign in")) as HTMLButtonElement);
     await waitForConsole();
@@ -181,7 +181,7 @@ describe("Desktop login - reset_required branch", () => {
   async function enterReset() {
     seedForm();
     mocks.linkSet.mockResolvedValue({ ...LINK, connect: "reset_required" });
-    await mountAndLogin(() => document.body.textContent?.includes("请先设置新密码") ?? false);
+    await mountAndLogin(() => document.body.textContent?.includes("set a new password first") ?? false);
   }
 
   it("requires at least eight characters and matching new passwords without making a request", async () => {
@@ -267,7 +267,7 @@ describe("Desktop login - reset_required branch", () => {
     setInputValue(document.querySelector("#sync-new-pass2") as HTMLInputElement, "new-password-1");
     click([...document.querySelectorAll("button")].find((b) => b.textContent?.includes("Set new password")) as HTMLButtonElement);
     await flushUntil(() => document.body.textContent?.includes("login session expired; reconnect") ?? false);
-    expect(document.body.textContent).toContain("请先设置新密码");
+    expect(document.body.textContent).toContain("set a new password first");
 
     click([...document.querySelectorAll("button")].find((b) => b.textContent?.includes("Set new password")) as HTMLButtonElement);
     await flushUntil(() => document.body.textContent?.includes("Recovery key (shown only once)") ?? false);

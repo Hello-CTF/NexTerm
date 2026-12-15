@@ -52,14 +52,14 @@ describe("openUrlInApp", () => {
     openUrlInApp("ftp://example.com/file");
     expect(addTab).not.toHaveBeenCalled();
     expect(env.openExternal).not.toHaveBeenCalled();
-    expect(pushToast).toHaveBeenCalledWith("error", expect.stringContaining("无法在应用内打开"));
+    expect(pushToast).toHaveBeenCalledWith("error", expect.stringContaining("Cannot open in the app"));
   });
 
   it("hands off to the system browser on mobile", () => {
     env.mobile = true;
     openUrlInApp("https://example.com/");
     expect(addTab).not.toHaveBeenCalled();
-    expect(pushToast).toHaveBeenCalledWith("info", expect.stringContaining("已改用系统浏览器"));
+    expect(pushToast).toHaveBeenCalledWith("info", expect.stringContaining("switched to the system browser"));
     expect(env.openExternal).toHaveBeenCalledWith("https://example.com/");
   });
 
@@ -67,7 +67,7 @@ describe("openUrlInApp", () => {
     env.mobile = true;
     env.openExternal.mockRejectedValue(new Error("no handler"));
     openUrlInApp("https://example.com/");
-    await vi.waitFor(() => expect(pushToast).toHaveBeenCalledWith("error", expect.stringContaining("无法打开链接")));
+    await vi.waitFor(() => expect(pushToast).toHaveBeenCalledWith("error", expect.stringContaining("Cannot open link")));
     expect(pushToast).toHaveBeenLastCalledWith("error", expect.stringContaining("no handler"));
   });
 

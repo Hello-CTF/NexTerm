@@ -111,7 +111,7 @@ function setSql(sql: string): void {
 }
 
 function cmdInput(): HTMLInputElement {
-  const input = mounted?.container.querySelector<HTMLInputElement>('input[aria-label="Redis 命令"]');
+  const input = mounted?.container.querySelector<HTMLInputElement>('input[aria-label="Redis command"]');
   if (!input) throw new Error("command input not found");
   return input;
 }
@@ -123,7 +123,7 @@ async function expandConsole(): Promise<void> {
   if (!bar) throw new Error("console collapse bar not found");
   click(bar);
   await flushUntil(
-    () => mounted?.container.querySelector('input[aria-label="Redis 命令"]') !== null,
+    () => mounted?.container.querySelector('input[aria-label="Redis command"]') !== null,
   );
 }
 
@@ -168,12 +168,12 @@ describe("DbPanel Redis console accessibility", () => {
     mountRedis();
     await expandConsole();
     const text = mounted!.container.textContent ?? "";
-    expect(text).toContain("使用 Redis 命令协议，不支持 SQL");
-    expect(text).toContain("危险命令执行前需要确认");
-    expect(text).toContain("其余命令直接执行");
-    expect(text).toContain("参数可用引号包裹");
-    expect(text).not.toContain("不支持引号");
-    expect(text).not.toContain("没有确认步骤");
+    expect(text).toContain("uses the Redis command protocol; SQL is not supported");
+    expect(text).toContain("Dangerous commands require confirmation before running");
+    expect(text).toContain("other commands run directly");
+    expect(text).toContain("Arguments can be quoted");
+    expect(text).not.toContain("quotes are not supported");
+    expect(text).not.toContain("no confirmation step");
   });
 });
 
@@ -198,7 +198,7 @@ describe("DbPanel Redis console arguments and history", () => {
     await expandConsole();
     setInputValue(cmdInput(), 'SET k "open');
     pressEnter(cmdInput());
-    await flushUntil(() => statusOut()?.textContent?.includes("引号不匹配") === true);
+    await flushUntil(() => statusOut()?.textContent?.includes("Unbalanced quotes") === true);
     expect(mocks.redisCommand).not.toHaveBeenCalled();
   });
 
@@ -228,7 +228,7 @@ describe("DbPanel Redis console collapse", () => {
   it("collapsed to a one-line bar by default; expandable, and collapsing returns to the bar keeping an output preview", async () => {
     mountRedis();
     await flushUntil(() => mounted!.container.textContent?.includes("Console") === true);
-    expect(mounted!.container.querySelector('input[aria-label="Redis 命令"]')).toBeNull();
+    expect(mounted!.container.querySelector('input[aria-label="Redis command"]')).toBeNull();
     const bar = [...mounted!.container.querySelectorAll("button")].find((b) =>
       b.textContent?.includes("Console"),
     );
@@ -241,7 +241,7 @@ describe("DbPanel Redis console collapse", () => {
 
     clickButton(mounted!.container, "Collapse");
     await flushUntil(
-      () => mounted!.container.querySelector('input[aria-label="Redis 命令"]') === null,
+      () => mounted!.container.querySelector('input[aria-label="Redis command"]') === null,
     );
     const collapsedBar = [...mounted!.container.querySelectorAll("button")].find((b) =>
       b.textContent?.includes("Console"),
@@ -338,7 +338,7 @@ describe("DbPanel Redis edit TTL", () => {
     clickButton(mounted!.container, "Change expiration");
     await flushUntil(() => mocks.toast.mock.calls.length > 0);
     expect(mocks.redisSetTtl).not.toHaveBeenCalled();
-    expect(mocks.toast).toHaveBeenCalledWith("error", expect.stringContaining("整数"));
+    expect(mocks.toast).toHaveBeenCalledWith("error", expect.stringContaining("whole number of seconds"));
   });
 
   it("decimal input is also rejected", async () => {
@@ -355,7 +355,7 @@ describe("DbPanel Redis edit TTL", () => {
     clickButton(mounted!.container, "Change expiration");
     await flushUntil(() => mocks.toast.mock.calls.length > 0);
     expect(mocks.redisSetTtl).not.toHaveBeenCalled();
-    expect(mocks.toast).toHaveBeenCalledWith("error", expect.stringContaining("整数"));
+    expect(mocks.toast).toHaveBeenCalledWith("error", expect.stringContaining("whole number of seconds"));
   });
 
   it("-1 is submitted as usual (never expire)", async () => {
@@ -374,7 +374,7 @@ describe("DbPanel Redis edit TTL", () => {
     clickButton(mounted!.container, "Change expiration");
     await flushUntil(() => mocks.redisSetTtl.mock.calls.length > 0);
     expect(mocks.promptText).toHaveBeenCalledWith(
-      expect.stringContaining("填 0 会立即删除该键"),
+      expect.stringContaining("0 deletes the key immediately"),
       expect.anything(),
     );
     expect(mocks.redisSetTtl).toHaveBeenCalledWith("c1", "k1", 0);
@@ -419,11 +419,11 @@ describe("DbPanel MySQL accessibility", () => {
     const run = [...mounted!.container.querySelectorAll("button")].find((b) =>
       b.textContent?.includes("Run"),
     );
-    expect(run?.title).toContain("运行光标所在的语句");
-    expect(run?.title).toContain("一次只执行一条语句");
+    expect(run?.title).toContain("Run the statement under the cursor");
+    expect(run?.title).toContain("one statement at a time");
     const text = mounted!.container.textContent ?? "";
-    expect(text).toContain("+Enter 运行光标所在的语句");
-    expect(text).not.toContain("运行整段");
+    expect(text).toContain("+Enter to run the statement under the cursor");
+    expect(text).not.toContain("Run all");
   });
 });
 
@@ -492,6 +492,6 @@ describe("DbPanel MySQL copy-CSV feedback", () => {
     mocks.writeText.mockRejectedValueOnce(new Error("clipboard unavailable"));
     clickButton(mounted!.container, "Copy CSV");
     await flushUntil(() => mocks.toast.mock.calls.length > 0);
-    expect(mocks.toast).toHaveBeenCalledWith("error", "复制失败：clipboard unavailable");
+    expect(mocks.toast).toHaveBeenCalledWith("error", "Copy failed: clipboard unavailable");
   });
 });

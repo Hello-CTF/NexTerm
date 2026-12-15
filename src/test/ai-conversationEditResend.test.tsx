@@ -130,7 +130,7 @@ function runRow(id: string, status: string, extra: Record<string, unknown> = {})
 function editButtonFor(view: MountedView, text: string): HTMLButtonElement {
   const wrappers = [...view.container.querySelectorAll("[data-conversation-index]")];
   const wrapper = wrappers.find((w) => w.textContent?.includes(text));
-  const button = wrapper?.querySelector('button[aria-label="编辑并重新发送"]');
+  const button = wrapper?.querySelector('button[aria-label="Edit and resend"]');
   if (!button) throw new Error(`edit button not found for: ${text}`);
   return button as HTMLButtonElement;
 }
@@ -145,7 +145,7 @@ function hasEditButton(view: MountedView, text: string): boolean {
 }
 
 function composerOf(view: MountedView): HTMLTextAreaElement {
-  const textarea = view.container.querySelector("textarea[aria-label='消息输入']");
+  const textarea = view.container.querySelector("textarea[aria-label='Message input']");
   if (!textarea) throw new Error("composer not found");
   return textarea as HTMLTextAreaElement;
 }
@@ -334,7 +334,7 @@ describe("AiSidebar edit and resend", () => {
 
     expect(mocks.toast).toHaveBeenCalledWith(
       "error",
-      expect.stringContaining("未能编辑并重新发送"),
+      expect.stringContaining("Failed to edit and resend"),
     );
     expect(mocks.chat).not.toHaveBeenCalled();
     expect(text()).toContain("第一答");
@@ -391,7 +391,7 @@ describe("AiSidebar edit and resend", () => {
     );
 
     setInputValue(composerOf(view!), "第三问");
-    click(view!.container.querySelector('button[title="发送（Enter）"]')!);
+    click(view!.container.querySelector('button[title="Send (Enter)"]')!);
     await flushUntil(() => mocks.messages.mock.calls.length >= 2);
     await flushUntil(() => hasEditButton(view!, "第三问"));
 

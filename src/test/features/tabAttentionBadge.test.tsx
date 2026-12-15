@@ -73,7 +73,7 @@ describe("tab attention badge", () => {
     expect(renderTab(terminal()).badge?.textContent).toBe("!");
     report({ state: "just_finished", exitCode: 0 });
     const finished = renderTab(terminal()).badge;
-    expect(finished?.getAttribute("aria-label")).toBe("命令刚结束，成功");
+    expect(finished?.getAttribute("aria-label")).toBe("Command just finished, succeeded");
     expect(finished?.querySelector("svg")).not.toBeNull();
     expect(finished?.textContent).toBe("");
   });
@@ -82,7 +82,7 @@ describe("tab attention badge", () => {
     report({ state: "just_finished", exitCode: 2 });
     const failed = renderTab(terminal()).badge;
     expect(failed?.getAttribute("data-outcome")).toBe("failed");
-    expect(failed?.getAttribute("aria-label")).toBe("命令刚结束，退出码 2");
+    expect(failed?.getAttribute("aria-label")).toBe("Command just finished, exit code 2");
     expect(failed?.className).not.toContain("green");
     expect(failed?.className).not.toContain("red");
     report({ state: "just_finished", exitCode: 0 });

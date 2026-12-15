@@ -33,7 +33,7 @@ func TestExecCommandsReportsSkippedWindowsTargets(t *testing.T) {
 	if windows.calls() != 0 || linux.calls() != 1 {
 		t.Fatalf("windows calls=%d linux calls=%d", windows.calls(), linux.calls())
 	}
-	if !strings.Contains(result.Text, "asset_id=asset-win session_id=session-win status=skipped") || !strings.Contains(result.Text, "已跳过，未执行") {
+	if !strings.Contains(result.Text, "asset_id=asset-win session_id=session-win status=skipped") || !strings.Contains(result.Text, "Skipped, not run") {
 		t.Fatalf("output must show the skipped target: %q", result.Text)
 	}
 	if !strings.Contains(result.ModelText, "skipped, not run") {

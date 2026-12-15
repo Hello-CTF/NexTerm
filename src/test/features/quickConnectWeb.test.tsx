@@ -121,7 +121,7 @@ describe("QuickConnect web mode (server assembly)", () => {
     await flush();
     const rows = options(view.container);
     expect(rows).toHaveLength(1);
-    expect(rows[0]?.textContent).toContain("保存为资产并连接 deploy@example.com:2222");
+    expect(rows[0]?.textContent).toContain("Save as asset and connect deploy@example.com:2222");
     expect(view.container.textContent).not.toContain("Temporary connection");
   });
 
@@ -180,7 +180,7 @@ describe("QuickConnect web mode (server assembly)", () => {
     );
     await flush();
     expect(view.container.textContent).toContain("Server SSH config file path");
-    expect(view.container.textContent).toContain("不会读取浏览器所在电脑的文件");
+    expect(view.container.textContent).toContain("Files on the computer running the browser are not read.");
     expect(view.container.textContent).not.toContain("Termius");
     click(
       [...view.container.querySelectorAll("button")].find(

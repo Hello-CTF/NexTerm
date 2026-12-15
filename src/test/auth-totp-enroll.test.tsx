@@ -10,6 +10,11 @@ async function flushUntil(predicate: () => boolean, maxTicks = 60): Promise<void
   await flush();
 }
 
+// The two-factor card shows an "On" badge once enrollment is active.
+function totpOnBadge(container: HTMLElement): boolean {
+  return [...container.querySelectorAll(".nx-badge")].some((badge) => badge.textContent?.trim() === "On");
+}
+
 const mocks = vi.hoisted(() => {
   (window as unknown as Record<string, unknown>).__NEXTERM_TRANSPORT__ = "web";
   return {
@@ -224,7 +229,7 @@ describe("mfa_required forced-enrollment gate (AuthGate form)", () => {
     mocks.me.mockResolvedValue({ user: UNBOUND_USER, csrf_token: "csrf-1", mfa_required: true });
     mocks.totpSetup.mockRejectedValueOnce({ code: "forbidden", message: "Too many attempts, please try again later" });
     mounted = mount(createElement(AuthGate));
-    await flushUntil(() => mounted!.container.textContent?.includes("尝试过于频繁"));
+    await flushUntil(() => mounted!.container.textContent?.includes("Too many attempts"));
 
     mocks.totpSetup.mockResolvedValueOnce({ secret: "SECRETSECRETSECRETSECRETSECRETSEC", otpauth_uri: "otpauth://totp/NexTerm:bob?secret=SECRET&issuer=NexTerm" });
     clickButton(mounted.container, "Retry");
@@ -279,18 +284,18 @@ describe("TotpCard re-enrollment", () => {
     });
     mocks.totpStatus.mockResolvedValue({ enabled: true, pending: false, mfa_required: false, recovery_codes_left: 8 });
     mounted = mountCard();
-    await flushUntil(() => mounted!.container.textContent?.includes("On"));
+    await flushUntil(() => totpOnBadge(mounted!.container));
     await flush();
 
     clickButton(mounted.container, "Rebind authenticator");
     await flush();
-    const input = mounted.container.querySelector<HTMLInputElement>('input[placeholder="当前动态码、恢复码或登录密码"]')!;
+    const input = mounted.container.querySelector<HTMLInputElement>('input[placeholder="Current authenticator code, recovery code or sign-in password"]')!;
     setInputValue(input, "current-password");
     clickButton(mounted.container, "Verify and rebind");
     await flushUntil(() => mocks.totpSetup.mock.calls.length > 0);
     expect(mocks.totpSetup).toHaveBeenCalledWith("current-password");
     await flushUntil(
-      () => mounted!.container.querySelector('input[placeholder="输入 6 位动态码完成绑定"]') !== null,
+      () => mounted!.container.querySelector('input[placeholder="Enter the 6-digit code to finish binding"]') !== null,
     );
   });
 
@@ -310,10 +315,10 @@ describe("TotpCard re-enrollment", () => {
     mounted = mountCard();
     await flushUntil(() => mounted!.container.textContent?.includes("Turn on two-factor authentication"));
     clickButton(mounted.container, "Turn on two-factor authentication");
-    await flushUntil(() => mounted!.container.querySelector('input[placeholder="输入 6 位动态码完成绑定"]') !== null);
-    setInputValue(mounted.container.querySelector<HTMLInputElement>('input[placeholder="输入 6 位动态码完成绑定"]')!, "123456");
+    await flushUntil(() => mounted!.container.querySelector('input[placeholder="Enter the 6-digit code to finish binding"]') !== null);
+    setInputValue(mounted.container.querySelector<HTMLInputElement>('input[placeholder="Enter the 6-digit code to finish binding"]')!, "123456");
     clickButton(mounted.container, "Confirm binding");
-    await flushUntil(() => mounted!.container.textContent?.includes("恢复码仅显示一次"));
+    await flushUntil(() => mounted!.container.textContent?.includes("Recovery codes are shown only once"));
 
     mocks.writeText.mockRejectedValue(new Error("denied"));
     clickButton(mounted.container, "Copy all");
@@ -339,9 +344,9 @@ describe("TotpCard re-enrollment", () => {
     });
     mocks.totpStatus.mockResolvedValue({ enabled: true, pending: false, mfa_required: false, recovery_codes_left: 8 });
     mounted = mountCard();
-    await flushUntil(() => mounted!.container.textContent?.includes("On"));
-    expect(mounted.container.textContent).toContain("换设备无需重新绑定");
-    expect(mounted.container.textContent).toContain("剩余恢复码 8 个。");
+    await flushUntil(() => totpOnBadge(mounted!.container));
+    expect(mounted.container.textContent).toContain("A new device uses the same authenticator, no rebinding.");
+    expect(mounted.container.textContent).toContain("Recovery codes left: 8.");
   });
 
   it("describes only enabling while two-step verification is off, and warns when few recovery codes are left", async () => {
@@ -359,15 +364,15 @@ describe("TotpCard re-enrollment", () => {
     mounted = mountCard();
     await flushUntil(() => mounted!.container.textContent?.includes("Turn on two-factor authentication"));
     const text = mounted.container.textContent ?? "";
-    expect(text).not.toContain("换设备无需重新绑定");
+    expect(text).not.toContain("A new device uses the same authenticator, no rebinding.");
     expect(text).not.toContain("Rebind authenticator");
-    expect(text).not.toContain("剩余恢复码");
+    expect(text).not.toContain("Recovery codes left");
     mounted.unmount();
 
     mocks.totpStatus.mockResolvedValue({ enabled: true, pending: false, mfa_required: false, recovery_codes_left: 1 });
     mounted = mountCard();
-    await flushUntil(() => mounted!.container.textContent?.includes("On"));
-    expect(mounted.container.textContent).toContain("剩余恢复码 1 个；用完后，没有认证器将无法登录");
+    await flushUntil(() => totpOnBadge(mounted!.container));
+    expect(mounted.container.textContent).toContain("Recovery codes left: 1. Once used up, you cannot sign in without the authenticator.");
   });
 });
 

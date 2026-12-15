@@ -130,7 +130,7 @@ function xtermTextarea(): HTMLTextAreaElement {
 }
 
 function searchInput(): HTMLInputElement | null {
-  return mounted?.container.querySelector<HTMLInputElement>('input[placeholder="搜索终端内容…"]') ?? null;
+  return mounted?.container.querySelector<HTMLInputElement>('input[placeholder="Search terminal content…"]') ?? null;
 }
 
 async function flushTimers(): Promise<void> {
@@ -225,7 +225,7 @@ describe("terminal search shortcut", () => {
     expect(input).not.toBeNull();
     expect(document.activeElement).toBe(input);
     expect(
-      mounted?.container.querySelector('button[title="搜索终端内容 (Ctrl+Shift+F)"]'),
+      mounted?.container.querySelector('button[title="Search terminal content (Ctrl+Shift+F)"]'),
     ).not.toBeNull();
   });
 
@@ -249,7 +249,7 @@ describe("terminal search shortcut", () => {
     expect(input).not.toBeNull();
     expect(document.activeElement).toBe(input);
     expect(
-      mounted?.container.querySelector('button[title="搜索终端内容 (⌘+F)"]'),
+      mounted?.container.querySelector('button[title="Search terminal content (⌘+F)"]'),
     ).not.toBeNull();
   });
 
@@ -346,7 +346,7 @@ describe("terminal search shortcut", () => {
   });
 
   it("ignores the Enter that commits an IME composition", async () => {
-    const input = await openSearchWith("Chinese");
+    const input = await openSearchWith("中文");
     keyDown(input, "Enter", { isComposing: true });
     keyDown(input, "Enter", { keyCode: 229 });
     expect(harness.findNext).not.toHaveBeenCalled();
@@ -358,7 +358,7 @@ describe("terminal search shortcut", () => {
     act(() => harness.searchResults?.({ resultIndex: 1, resultCount: 5 }));
     expect(searchStatus()).toBe("2/5");
     act(() => harness.searchResults?.({ resultIndex: -1, resultCount: 1000 }));
-    expect(searchStatus()).toBe("1000+ 个匹配");
+    expect(searchStatus()).toBe("1000+ matches");
     act(() => harness.searchResults?.({ resultIndex: -1, resultCount: 0 }));
     expect(searchStatus()).toBe("No results");
   });
@@ -416,7 +416,7 @@ describe("terminal search shortcut", () => {
     click(options);
     const popover = mounted?.container.querySelector<HTMLElement>('[data-testid="terminal-search-options"]');
     expect(options.getAttribute("aria-expanded")).toBe("true");
-    const regex = popover?.querySelector<HTMLButtonElement>('button[aria-label="正则表达式"]');
+    const regex = popover?.querySelector<HTMLButtonElement>('button[aria-label="Regular expression"]');
     expect(popover?.querySelectorAll("button[aria-pressed]")).toHaveLength(3);
     if (!regex) throw new Error("regex toggle not found in popover");
     click(regex);

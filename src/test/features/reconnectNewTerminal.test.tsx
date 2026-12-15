@@ -86,7 +86,7 @@ async function waitUntil(assertion: () => void, timeout = 5000): Promise<void> {
 }
 
 function newTerminalButton(): HTMLButtonElement {
-  const btn = document.querySelector<HTMLButtonElement>('button[aria-label="新建终端标签页"]');
+  const btn = document.querySelector<HTMLButtonElement>('button[aria-label="New terminal tab"]');
   if (!btn) throw new Error("workspace new terminal button not found");
   return btn;
 }
@@ -155,7 +155,7 @@ describe("New terminal after disconnect: one-click reconnect", () => {
     expect(mocks.sessionReconnect).toHaveBeenCalledWith("s1");
     expect(useUi.getState().sessions.find((s) => s.id === "s1")?.status).toBe("connected");
     const toasts = useUi.getState().toasts;
-    expect(toasts.some((t) => t.text.includes("正在重新连接"))).toBe(true);
+    expect(toasts.some((t) => t.text.includes("Reconnecting"))).toBe(true);
     expect(toasts.filter((t) => t.kind === "error").map((t) => t.text)).toEqual([]);
   });
 
@@ -168,7 +168,7 @@ describe("New terminal after disconnect: one-click reconnect", () => {
     await waitUntil(() =>
       expect(
         useUi.getState().toasts.some(
-          (t) => t.kind === "error" && t.text === "重新连接失败：重新连接未能启动",
+          (t) => t.kind === "error" && t.text === "Reconnect failed: Reconnecting could not start",
         ),
       ).toBe(true),
     );
@@ -272,7 +272,7 @@ describe("reconnectSessionAndWait", () => {
 
     await expect(
       reconnectSessionAndWait(session("disconnected"), { timeoutMs: 500, intervalMs: 10 }),
-    ).rejects.toThrow("会话连接失败");
+    ).rejects.toThrow("Session Connection failed");
     expect(isSessionReconnectPending("s1")).toBe(false);
   });
 
@@ -281,14 +281,14 @@ describe("reconnectSessionAndWait", () => {
 
     await expect(
       reconnectSessionAndWait(session("disconnected"), { timeoutMs: 60, intervalMs: 10 }),
-    ).rejects.toThrow("重新连接超时");
+    ).rejects.toThrow("Reconnecting timed out");
   });
 
   it("clears the inflight request after timeout so reconnect can be started again", async () => {
     mocks.sessionList.mockResolvedValue([session("reconnecting")]);
     await expect(
       reconnectSessionAndWait(session("disconnected"), { timeoutMs: 30, intervalMs: 10 }),
-    ).rejects.toThrow("重新连接超时");
+    ).rejects.toThrow("Reconnecting timed out");
     expect(isSessionReconnectPending("s1")).toBe(false);
 
     mocks.sessionList.mockResolvedValue([session("connected")]);

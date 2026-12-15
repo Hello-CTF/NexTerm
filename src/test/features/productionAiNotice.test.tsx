@@ -169,7 +169,7 @@ describe("AI scope production warning", () => {
     expect(text).toContain("Production write risk");
     expect(text).toContain("production");
     expect(text).toContain("AI");
-    expect(text).toContain("不会记住授权");
+    expect(text).toContain("the authorization is not remembered for this session");
   });
 
   it("stays silent for a non-production scope and clears on account switch", async () => {

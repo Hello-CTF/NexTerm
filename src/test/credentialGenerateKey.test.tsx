@@ -84,7 +84,7 @@ describe("Generate key pair dialog", () => {
   it("shows the fingerprint and authorized_keys public key after successful generation", async () => {
     mounted = mountModal();
     const nameInput = mounted.container.querySelector<HTMLInputElement>(
-      'input[placeholder="例如：github-deploy"]',
+      'input[placeholder="For example: github-deploy"]',
     )!;
     setInputValue(nameInput, "deploy-key");
     clickButton(mounted.container, "Generate and add to vault");
@@ -106,7 +106,7 @@ describe("Generate key pair dialog", () => {
     mounted = mountModal();
     clickButton(mounted.container, "RSA");
     setInputValue(
-      mounted.container.querySelector<HTMLInputElement>('input[placeholder="例如：github-deploy"]')!,
+      mounted.container.querySelector<HTMLInputElement>('input[placeholder="For example: github-deploy"]')!,
       "legacy-key",
     );
     setInputValue(mounted.container.querySelector<HTMLInputElement>('input[type=password]')!, "hunter2");
@@ -125,12 +125,12 @@ describe("Generate key pair dialog", () => {
         ?.getAttribute("aria-pressed");
     expect(pressed("ECDSA")).toBe("true");
     expect(pressed("P-384")).toBe("true");
-    expect(mounted.container.textContent).toContain("P-256（兼容）");
-    expect(mounted.container.textContent).not.toMatch(/推荐[^。]*Ed25519/);
+    expect(mounted.container.textContent).toContain("P-256 (compatible)");
+    expect(mounted.container.textContent).not.toMatch(/Recommended[^.]*Ed25519/);
 
     clickButton(mounted.container, "Ed25519");
     setInputValue(
-      mounted.container.querySelector<HTMLInputElement>('input[placeholder="例如：github-deploy"]')!,
+      mounted.container.querySelector<HTMLInputElement>('input[placeholder="For example: github-deploy"]')!,
       "edge-key",
     );
     clickButton(mounted.container, "Generate and add to vault");
@@ -143,13 +143,13 @@ describe("Generate key pair dialog", () => {
     mounted = mountModal();
     clickButton(mounted.container, "RSA");
     clickButton(mounted.container, "ECDSA");
-    clickButton(mounted.container, "P-256（兼容）");
+    clickButton(mounted.container, "P-256 (compatible)");
     setInputValue(
-      mounted.container.querySelector<HTMLInputElement>('input[placeholder="例如：github-deploy"]')!,
+      mounted.container.querySelector<HTMLInputElement>('input[placeholder="For example: github-deploy"]')!,
       "ops-key",
     );
     setInputValue(
-      mounted.container.querySelector<HTMLInputElement>('input[placeholder="例如：you@laptop"]')!,
+      mounted.container.querySelector<HTMLInputElement>('input[placeholder="For example: you@laptop"]')!,
       "  ops@laptop ",
     );
     clickButton(mounted.container, "Generate and add to vault");
@@ -172,7 +172,7 @@ describe("Generate key pair dialog", () => {
       ),
     );
     expect(
-      mounted.container.querySelector<HTMLInputElement>('input[placeholder="例如：github-deploy"]')!.value,
+      mounted.container.querySelector<HTMLInputElement>('input[placeholder="For example: github-deploy"]')!.value,
     ).toBe("web-key");
   });
 
@@ -186,7 +186,7 @@ describe("Generate key pair dialog", () => {
     expect(mounted.container.querySelector('[data-testid="generated-password"]')).toBeNull();
 
     setInputValue(
-      mounted.container.querySelector<HTMLInputElement>('input[placeholder="例如：github-deploy"]')!,
+      mounted.container.querySelector<HTMLInputElement>('input[placeholder="For example: github-deploy"]')!,
       "deploy-key",
     );
     clickButton(mounted.container, "Generate and add to vault");
@@ -196,16 +196,16 @@ describe("Generate key pair dialog", () => {
   });
 
   it("shows an error toast on generation failure and preserves the form", async () => {
-    mocks.generateKey.mockRejectedValue({ code: "bad_param", message: "已存在同名凭据" });
+    mocks.generateKey.mockRejectedValue({ code: "bad_param", message: 'A credential named "deploy-key" already exists' });
     mounted = mountModal();
     setInputValue(
-      mounted.container.querySelector<HTMLInputElement>('input[placeholder="例如：github-deploy"]')!,
+      mounted.container.querySelector<HTMLInputElement>('input[placeholder="For example: github-deploy"]')!,
       "deploy-key",
     );
     clickButton(mounted.container, "Generate and add to vault");
 
     await waitForRendered(() =>
-      expect(mocks.toast).toHaveBeenCalledWith("error", expect.stringContaining("已存在同名凭据")),
+      expect(mocks.toast).toHaveBeenCalledWith("error", expect.stringContaining('A credential named "deploy-key" already exists')),
     );
     expect(mounted.container.textContent).toContain("Generate and add to vault");
   });
@@ -215,7 +215,7 @@ describe("Generate key pair dialog", () => {
     mocks.promptText.mockResolvedValue("right-password");
     mounted = mountModal();
     setInputValue(
-      mounted.container.querySelector<HTMLInputElement>('input[placeholder="例如：github-deploy"]')!,
+      mounted.container.querySelector<HTMLInputElement>('input[placeholder="For example: github-deploy"]')!,
       "deploy-key",
     );
     clickButton(mounted.container, "Generate and add to vault");
@@ -234,13 +234,13 @@ describe("Generate key pair dialog", () => {
     mocks.unlock.mockRejectedValue({ code: "bad_master_password", message: "Incorrect protection password" });
     mounted = mountModal();
     const nameInput = mounted.container.querySelector<HTMLInputElement>(
-      'input[placeholder="例如：github-deploy"]',
+      'input[placeholder="For example: github-deploy"]',
     )!;
     setInputValue(nameInput, "deploy-key");
     clickButton(mounted.container, "Generate and add to vault");
 
     await waitForRendered(() =>
-      expect(mocks.toast).toHaveBeenCalledWith("error", "解锁失败：保护密码错误"),
+      expect(mocks.toast).toHaveBeenCalledWith("error", "Unlock failed: Incorrect protection password"),
     );
     expect(mocks.generateKey).not.toHaveBeenCalled();
     await flush();

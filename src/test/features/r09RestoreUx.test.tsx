@@ -281,7 +281,7 @@ function seedClosedTabStack(tab: AppTab, workspaceId: string, options?: { detach
 }
 
 async function openWorkspaceSwitcher(): Promise<void> {
-  const button = mounted?.container.querySelector<HTMLButtonElement>('button[aria-label^="切换工作区"]');
+  const button = mounted?.container.querySelector<HTMLButtonElement>('button[aria-label^="Switch workspace"]');
   if (!button) throw new Error("Workspace switcher not found");
   click(button);
   await flush();
@@ -505,7 +505,7 @@ describe("restorePending file and log tabs mount only after an explicit reconnec
     click(reconnectButton());
     await flush();
 
-    expect(useUi.getState().toasts.some((toast) => toast.text.includes("Deleted"))).toBe(true);
+    expect(useUi.getState().toasts.some((toast) => toast.text.includes("deleted"))).toBe(true);
     expect(mounted?.container.textContent).toContain("Connect and open");
     expect(findTab("f1")?.restorePending).toBe(true);
     expect(mocks.fsRead).not.toHaveBeenCalled();

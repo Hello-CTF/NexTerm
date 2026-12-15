@@ -326,7 +326,7 @@ describe("touch scrolling", () => {
       .active;
     return { baseY: buffer.baseY, viewportY: buffer.viewportY };
   };
-  const jumpButton = () => container?.querySelector<HTMLButtonElement>("button[aria-label^='回到底部']") ?? null;
+  const jumpButton = () => container?.querySelector<HTMLButtonElement>("button[aria-label^='Back to bottom']") ?? null;
 
   it("scrolls the scrollback and offers a jump back to the bottom", async () => {
     const textarea = await show();
@@ -347,7 +347,7 @@ describe("touch scrolling", () => {
     expect(viewport().viewportY).toBe(baseY - 3);
 
     flushFrames();
-    expect(jumpButton()?.getAttribute("aria-label")).toBe("回到底部，下方还有 4 行");
+    expect(jumpButton()?.getAttribute("aria-label")).toBe("Back to bottom, 4 more lines below");
     act(() => jumpButton()?.click());
     expect(viewport().viewportY).toBe(viewport().baseY);
     flushFrames();

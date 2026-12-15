@@ -75,7 +75,7 @@ func TestTerminalCreateRecordedRetryReplayDoesNotReconnect(t *testing.T) {
 	// the recorded result without establishing s10.
 	vacated = true
 	second := registry.Execute(context.Background(), "job", scope, call, nil)
-	if !second.OK || !strings.Contains(second.Text, "调用已执行过") {
+	if !second.OK || !strings.Contains(second.Text, "The call has already been run") {
 		t.Fatalf("vanished-session retry did not replay: %+v", second)
 	}
 	if !strings.Contains(second.Text, "session_id=s9") {
@@ -135,10 +135,10 @@ func TestTerminalCreateRecordedRetryNonTerminalDoesNotReconnect(t *testing.T) {
 	if second.OK {
 		t.Fatalf("running-record retry reported success: %+v", second)
 	}
-	if strings.Contains(second.Text, "调用已执行过") {
+	if strings.Contains(second.Text, "The call has already been run") {
 		t.Fatalf("running record replayed: %+v", second)
 	}
-	if !strings.Contains(second.Text, "正在执行中") {
+	if !strings.Contains(second.Text, "is already running") {
 		t.Fatalf("running record not surfaced: %+v", second)
 	}
 	if connector.callCount() != 1 {
@@ -204,7 +204,7 @@ func TestTerminalCreateExecutionReuseFailClosedWhenSessionGone(t *testing.T) {
 	if !strings.Contains(result.Text, "session gone") {
 		t.Fatalf("session loss not surfaced: %+v", result)
 	}
-	if !strings.Contains(result.Text, "残留") || !strings.Contains(result.Text, "session_id=s9") {
+	if !strings.Contains(result.Text, "leftover resource") || !strings.Contains(result.Text, "session_id=s9") {
 		t.Fatalf("residual session not visible: %+v", result)
 	}
 	if result.OperationID == "" {

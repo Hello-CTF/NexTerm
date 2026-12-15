@@ -12,7 +12,7 @@ vi.mock("../../ipc/commands", () => ({
 
 import { applySessionStatusEvent, useUi } from "../../app/store";
 
-const pendingMessage = "主机 jump.example.com:2222 还没有确认过指纹，请先在弹出的确认窗口中核对并信任该主机";
+const pendingMessage = "The fingerprint of host jump.example.com:2222 has not been confirmed; check it in the confirmation window and trust the host";
 
 beforeEach(() => {
   useUi.getState().resetSessions();
@@ -28,7 +28,7 @@ describe("host key status events", () => {
 
   it("still reports other first-connect failures", () => {
     applySessionStatusEvent({ sessionId: "s1", status: "failed", error: "Authentication failed", errorCode: "auth", version: 1 });
-    expect(useUi.getState().toasts.map((toast) => toast.text)).toEqual(["会话失败：认证失败"]);
+    expect(useUi.getState().toasts.map((toast) => toast.text)).toEqual(["Session failed: Authentication failed"]);
   });
 
   it("keeps the toast when an established session is blocked by a host key", () => {
@@ -40,6 +40,6 @@ describe("host key status events", () => {
       }],
     });
     applySessionStatusEvent({ sessionId: "s1", status: "failed", error: pendingMessage, errorCode: "host_key_pending", version: 2 });
-    expect(useUi.getState().toasts.map((toast) => toast.text)).toEqual([`会话失败：${pendingMessage}`]);
+    expect(useUi.getState().toasts.map((toast) => toast.text)).toEqual([`Session failed: ${pendingMessage}`]);
   });
 });

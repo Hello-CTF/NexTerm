@@ -178,10 +178,10 @@ describe("AccountCard superadmin user management", () => {
     mounted = mountCard();
     await flushUntil(() => mounted!.container.textContent?.includes("alice"));
     clickButton(mounted.container, "Add user");
-    await flushUntil(() => mounted!.container.querySelector('input[placeholder="用户名"]') !== null);
+    await flushUntil(() => mounted!.container.querySelector('input[placeholder="Username"]') !== null);
 
-    setInputValue(mounted.container.querySelector<HTMLInputElement>('input[placeholder="用户名"]')!, "bob");
-    setInputValue(mounted.container.querySelector<HTMLInputElement>('input[placeholder="初始密码（至少 8 位）"]')!, "bob-pw-123");
+    setInputValue(mounted.container.querySelector<HTMLInputElement>('input[placeholder="Username"]')!, "bob");
+    setInputValue(mounted.container.querySelector<HTMLInputElement>('input[placeholder="Initial password (at least 8 characters)"]')!, "bob-pw-123");
     await flush();
     clickButton(mounted.container, "Create");
     await flushUntil(() => mocks.createUser.mock.calls.length > 0);
@@ -214,10 +214,10 @@ describe("AccountCard superadmin user management", () => {
     chooseUserAction(mounted.container, "alice", "Reset");
     await flushUntil(() => mocks.ask.mock.calls.length > 0);
     const question = String(mocks.ask.mock.calls[0]?.[0]);
-    expect(question).toContain("数据密钥");
-    expect(question).toContain("All sessions");
-    expect(question).toContain("两步验证绑定");
-    expect(question).toContain("服务端密文需从仍持有数据的设备重新同步");
+    expect(question).toContain("Their data key");
+    expect(question).toContain("all sessions");
+    expect(question).toContain("two-factor binding are cleared");
+    expect(question).toContain("server ciphertext must be re-synced from a device that still holds the data");
     await flushUntil(() => mocks.resetUser.mock.calls.length > 0);
     expect(mocks.resetUser).toHaveBeenCalledWith("u-alice");
   });
@@ -229,7 +229,7 @@ describe("AccountCard user deletion", () => {
     await flushUntil(() => mounted!.container.textContent?.includes("alice"));
     expect(openUserMenu(mounted.container, "root")).toEqual([]);
     expect(openUserMenu(mounted.container, "alice")).toContain("Delete");
-    expect(mounted.container.textContent).toContain("删除永久移除该用户及其服务端全部数据");
+    expect(mounted.container.textContent).toContain("Deleting permanently removes the user and all their server data");
   });
 
   it("offers delete for a disabled user and removes its row once deleted", async () => {
@@ -272,8 +272,8 @@ describe("AccountCard user deletion", () => {
     await flushUntil(() => mocks.ask.mock.calls.length > 0);
     const [question, options] = mocks.ask.mock.calls[0] as [string, { kind?: string; confirmLabel?: string }];
     expect(question).toContain("alice");
-    expect(question).toContain("无法恢复");
-    expect(question).toContain("服务端全部数据");
+    expect(question).toContain("cannot be recovered");
+    expect(question).toContain("all its server data");
     expect(options.kind).toBe("warning");
     expect(options.confirmLabel).toBe("Delete permanently");
     await flushUntil(() => mocks.deleteUser.mock.calls.length > 0);
@@ -300,7 +300,7 @@ describe("AccountCard user deletion", () => {
     await flushUntil(() => mounted!.container.textContent?.includes("alice"));
     chooseUserAction(mounted.container, "alice", "Delete");
     await flushUntil(() => mocks.toast.mock.calls.length > 0);
-    expect(mocks.toast).toHaveBeenCalledWith("error", expect.stringContaining("部分服务端暂存或持久化文件未能删除"));
+    expect(mocks.toast).toHaveBeenCalledWith("error", expect.stringContaining("Some staged or persisted files on the server could not be deleted"));
   });
 });
 
@@ -309,7 +309,7 @@ describe("AccountCard registration toggle", () => {
     mounted = mountCard();
     await flushUntil(() => (mounted!.container.textContent ?? "").includes("alice"));
     clickButton(mounted.container, "Add user");
-    setInputValue(mounted.container.querySelector<HTMLInputElement>('input[placeholder="初始密码（至少 8 位）"]')!, "private-draft-123");
+    setInputValue(mounted.container.querySelector<HTMLInputElement>('input[placeholder="Initial password (at least 8 characters)"]')!, "private-draft-123");
     act(() => mounted!.container.querySelector<HTMLInputElement>('input[type="checkbox"]')!.click());
 
     const oldUsers = deferred<{ users: (typeof SELF | typeof ALICE)[] }>();
@@ -323,7 +323,7 @@ describe("AccountCard registration toggle", () => {
     act(() => useAuth.setState({ user: { ...SELF, id: "u-admin-b", username: "root-b" } }));
     await flushUntil(() => (mounted!.container.textContent ?? "").includes("root-b"));
     expect(mounted.container.textContent).not.toContain("alice");
-    expect(mounted.container.querySelector('input[placeholder="初始密码（至少 8 位）"]')).toBeNull();
+    expect(mounted.container.querySelector('input[placeholder="Initial password (at least 8 characters)"]')).toBeNull();
     expect(mounted.container.querySelector<HTMLInputElement>('input[type="checkbox"]')?.checked).toBe(false);
 
     await act(async () => { oldUsers.resolve({ users: [SELF, ALICE] }); });

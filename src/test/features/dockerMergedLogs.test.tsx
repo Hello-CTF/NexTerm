@@ -194,7 +194,7 @@ describe("DockerMergedLogs", () => {
     await flush();
     emit(0, T(1, "Connection refused"));
     await waitForRendered(() => expect(text()).toContain("Connection refused"));
-    const input = document.body.querySelector<HTMLInputElement>('input[aria-label="高亮关键字"]')!;
+    const input = document.body.querySelector<HTMLInputElement>('input[aria-label="Highlight keywords"]')!;
     act(() => {
       const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!;
       setter.call(input, "refused");
@@ -255,14 +255,14 @@ describe("DockerMergedLogs", () => {
     emit(1, T(1, "still-here"));
     await waitForRendered(() => expect(text()).toContain("still-here"));
     expect(text()).toContain("web");
-    expect(text()).toContain("Failed");
+    expect(text()).toContain("(failed to read logs)");
     expect(mocks.closeTab).not.toHaveBeenCalledWith("tab-c1", expect.anything(), expect.anything());
   });
 
   it("states the retained line limit", async () => {
     mountLogs();
     await flush();
-    expect(text()).toContain(`仅保留最近 ${MERGED_LOG_LINE_LIMIT} 行`);
+    expect(text()).toContain(`keeping only the latest ${MERGED_LOG_LINE_LIMIT} lines`);
   });
 
   it("keeps the stopped notice after reconnect and re-follows every container on demand", async () => {
@@ -274,7 +274,7 @@ describe("DockerMergedLogs", () => {
     await flush();
     emit(0, T(1, "old-line"));
     await waitForRendered(() => expect(text()).toContain("old-line"));
-    expect(text()).not.toContain("日志跟随已停止");
+    expect(text()).not.toContain("log following has stopped");
 
     act(() => useUi.setState({ sessions: [sessionState("connecting")] as never }));
     expect(text()).toContain("The host connection was interrupted and log following has stopped");
@@ -290,7 +290,7 @@ describe("DockerMergedLogs", () => {
     expect(mocks.disposeChannel).toHaveBeenCalledTimes(2);
     expect(mocks.logsAttach).toHaveBeenCalledTimes(4);
     await waitForRendered(() => expect(text()).not.toContain("old-line"));
-    expect(text()).not.toContain("日志跟随已停止");
+    expect(text()).not.toContain("log following has stopped");
     expect([...document.body.querySelectorAll("button")].some((b) => b.textContent?.includes("Follow again"))).toBe(false);
   });
 
@@ -314,9 +314,9 @@ describe("DockerPanel merged logs entry", () => {
     mocks.images.mockResolvedValue([]);
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     mounted = mount(createElement(QueryClientProvider, { client }, createElement(DockerPanel, { sessionId: "s1", visible: true })));
-    await waitFor(() => expect(document.body.querySelectorAll('input[aria-label^="选择 ct"]').length).toBe(count));
+    await waitFor(() => expect(document.body.querySelectorAll('input[aria-label^="Select ct"]').length).toBe(count));
     for (let i = 0; i < count; i++) {
-      click(document.body.querySelector<HTMLInputElement>(`input[aria-label="选择 ct${i}"]`)!);
+      click(document.body.querySelector<HTMLInputElement>(`input[aria-label="Select ct${i}"]`)!);
     }
   }
 
@@ -335,6 +335,6 @@ describe("DockerPanel merged logs entry", () => {
     await mountPanel(9);
     await waitFor(() => expect(mergeButton()).toBeDefined());
     expect(mergeButton()!.disabled).toBe(true);
-    expect(mergeButton()!.title).toContain("最多 8 个容器");
+    expect(mergeButton()!.title).toContain("Up to 8 containers");
   });
 });

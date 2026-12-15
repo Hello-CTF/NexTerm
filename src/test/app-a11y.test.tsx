@@ -157,8 +157,8 @@ describe("main navigation tooltips", () => {
     mounted = mountApp();
     await flush();
 
-    expect(document.querySelector('.nx-rail button[aria-label="新建终端"]')).toBeNull();
-    expect(document.querySelector('button[aria-label="新建终端标签页"]')).not.toBeNull();
+    expect(document.querySelector('.nx-rail button[aria-label="New terminal"]')).toBeNull();
+    expect(document.querySelector('button[aria-label="New terminal tab"]')).not.toBeNull();
   });
 });
 
@@ -219,12 +219,12 @@ describe("toast announcements", () => {
   });
 
   it("immediately announces error toasts through role=alert", async () => {
-    useUi.setState({ toasts: [toast(1, "error", "连接失败：超时")] });
+    useUi.setState({ toasts: [toast(1, "error", "Connect failed: Timed out")] });
     mounted = mountApp();
     await flush();
 
     const alert = announcer()?.querySelector('[role="alert"]');
-    expect(alert?.textContent).toBe("连接失败：超时");
+    expect(alert?.textContent).toBe("Connect failed: Timed out");
     expect(announcer()?.querySelector('[role="status"]')?.textContent).toBe("");
   });
 
@@ -331,7 +331,7 @@ describe("workspace reconnect status", () => {
 
     const status = document.querySelector("[data-testid='workspace-connection-bar']");
     expect(status?.getAttribute("role")).toBe("status");
-    expect(status?.textContent).toContain("正在重新连接（第 2 次");
-    expect(status?.textContent).toContain("秒后重试");
+    expect(status?.textContent).toContain("Reconnecting (attempt 2,");
+    expect(status?.textContent).toMatch(/retrying in \d+ seconds\)/);
   });
 });

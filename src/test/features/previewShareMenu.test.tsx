@@ -32,7 +32,7 @@ function queueResponses(...payloads: unknown[]): Array<Record<string, unknown>> 
 import { setCsrfToken } from "../../ipc/authApi";
 
 function urlField(view: MountedView): HTMLInputElement | null {
-  return view.container.querySelector<HTMLInputElement>('input[aria-label="预览链接"]');
+  return view.container.querySelector<HTMLInputElement>('input[aria-label="Preview link"]');
 }
 
 let mounted: MountedView | undefined;
@@ -67,7 +67,7 @@ describe("PreviewShareMenu", () => {
     );
     const view = await mountMenu();
     expect(view.container.textContent).toContain("Read-only by default");
-    expect(view.container.textContent).toContain("不能输入");
+    expect(view.container.textContent).toContain("viewers cannot type");
     clickButton(view.container, "Create link");
     await flush();
     expect(bodies[0]).toMatchObject({ session_id: TAB_ID });
@@ -102,7 +102,7 @@ describe("PreviewShareMenu", () => {
   it("closes on outside pointer down but not on inside pointer down", async () => {
     queueResponses({ links: [] });
     const view = await mountMenu();
-    const select = view.container.querySelector('button[aria-label="预览链接有效期"]');
+    const select = view.container.querySelector('button[aria-label="Preview link validity"]');
     expect(select).not.toBeNull();
     act(() => {
       select?.dispatchEvent(new MouseEvent("pointerdown", { bubbles: true }));
@@ -129,7 +129,7 @@ describe("PreviewShareMenu", () => {
   it("exposes the panel as a dialog and reflects it on the trigger", async () => {
     queueResponses({ links: [] });
     const view = await mountMenu();
-    const trigger = view.container.querySelector<HTMLButtonElement>("button[title='创建预览链接']")!;
+    const trigger = view.container.querySelector<HTMLButtonElement>("button[title='Create preview link']")!;
     expect(trigger.getAttribute("aria-haspopup")).toBe("dialog");
     expect(trigger.getAttribute("aria-expanded")).toBe("true");
     const dialog = view.container.querySelector('[role="dialog"]');
@@ -157,7 +157,7 @@ describe("PreviewShareMenu", () => {
   it("closes on Escape, but an Escape that closes the TTL list leaves the panel open", async () => {
     queueResponses({ links: [] });
     const view = await mountMenu();
-    const select = view.container.querySelector<HTMLButtonElement>('button[aria-label="预览链接有效期"]')!;
+    const select = view.container.querySelector<HTMLButtonElement>('button[aria-label="Preview link validity"]')!;
     act(() => {
       select.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true }));
     });

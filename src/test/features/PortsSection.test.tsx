@@ -49,14 +49,14 @@ afterEach(() => {
 describe("PortsSection", () => {
   it("asks to connect when there is no workspace and sends no request", () => {
     const view = mountSection(undefined);
-    expect(view.container.textContent).toContain("打开并连接工作区");
+    expect(view.container.textContent).toContain("Open and connect the workspace");
     expect(mocks.list).not.toHaveBeenCalled();
   });
 
   it("explains that a non-root user only sees its own processes", () => {
     const view = mountSection(workspace);
-    expect(view.container.textContent).toContain("非 root");
-    expect(view.container.textContent).toContain("进程列可能为空");
+    expect(view.container.textContent).toContain("non-root");
+    expect(view.container.textContent).toContain("the process column may be empty");
   });
 
   it("does not read ports until refreshed, then lists them with processes", async () => {
@@ -67,7 +67,7 @@ describe("PortsSection", () => {
     });
     const view = mountSection(workspace);
     expect(mocks.list).not.toHaveBeenCalled();
-    click(view.container.querySelector('button[aria-label="刷新端口"]')!);
+    click(view.container.querySelector('button[aria-label="Refresh ports"]')!);
     await flushUntil(() => view.container.textContent!.includes("node"));
     expect(mocks.list).toHaveBeenCalledWith({ sessionId: "s1", processes: true });
     expect(view.container.textContent).toContain("3000");
@@ -82,17 +82,17 @@ describe("PortsSection", () => {
       platform: "posix",
     });
     const view = mountSection(workspace);
-    click(view.container.querySelector('button[aria-label="刷新端口"]')!);
-    await flushUntil(() => view.container.querySelector('button[aria-label="转发并打开 3000"]') !== null);
-    click(view.container.querySelector('button[aria-label="转发并打开 3000"]')!);
+    click(view.container.querySelector('button[aria-label="Refresh ports"]')!);
+    await flushUntil(() => view.container.querySelector('button[aria-label="Forward and open 3000"]') !== null);
+    click(view.container.querySelector('button[aria-label="Forward and open 3000"]')!);
     expect(mocks.forwardAndOpen).toHaveBeenCalledWith({ sessionId: "s1", host: "127.0.0.1", port: 3000 });
   });
 
   it("shows the error text when reading fails", async () => {
     mocks.list.mockRejectedValue(new Error("没有权限"));
     const view = mountSection(workspace);
-    click(view.container.querySelector('button[aria-label="刷新端口"]')!);
-    await flushUntil(() => view.container.textContent!.includes("未能读取端口"));
+    click(view.container.querySelector('button[aria-label="Refresh ports"]')!);
+    await flushUntil(() => view.container.textContent!.includes("Could not read ports"));
     expect(view.container.textContent).toContain("没有权限");
   });
   it("searches and pages a long port list in port order", async () => {
@@ -105,31 +105,31 @@ describe("PortsSection", () => {
     }));
     mocks.list.mockResolvedValue({ listeners, format: "ss", platform: "posix" });
     const view = mountSection(workspace);
-    click(view.container.querySelector('button[aria-label="刷新端口"]')!);
-    await flushUntil(() => view.container.querySelector('input[aria-label="搜索端口"]') !== null);
+    click(view.container.querySelector('button[aria-label="Refresh ports"]')!);
+    await flushUntil(() => view.container.querySelector('input[aria-label="Search ports"]') !== null);
     const rows = () => [...view.container.querySelectorAll("tbody tr")].map((row) => row.querySelector("td")?.textContent);
 
-    expect(view.container.querySelector('[data-list-count]')?.textContent).toBe("共 120 个");
+    expect(view.container.querySelector('[data-list-count]')?.textContent).toBe("120 items in total");
     expect(rows()).toHaveLength(50);
     expect(rows()[0]).toBe("10001");
-    expect(view.container.textContent).toContain("第 1 / 3 页");
+    expect(view.container.textContent).toContain("Page 1 / 3");
     click([...view.container.querySelectorAll("button")].find((button) => button.textContent === "Next page")!);
-    await flushUntil(() => view.container.textContent!.includes("第 2 / 3 页"));
+    await flushUntil(() => view.container.textContent!.includes("Page 2 / 3"));
     expect(rows()[0]).toBe("10051");
 
-    setInputValue(view.container.querySelector<HTMLInputElement>('input[aria-label="搜索端口"]')!, "postgres");
+    setInputValue(view.container.querySelector<HTMLInputElement>('input[aria-label="Search ports"]')!, "postgres");
     await flushUntil(() => rows().length === 1);
     expect(rows()[0]).toBe("10113");
-    expect(view.container.querySelector('[data-list-count]')?.textContent).toBe("匹配 1 / 120 个");
+    expect(view.container.querySelector('[data-list-count]')?.textContent).toBe("Matched 1 / 120 items");
     expect(view.container.textContent).not.toContain("Next page");
 
-    setInputValue(view.container.querySelector<HTMLInputElement>('input[aria-label="搜索端口"]')!, "127.0.0.1 1011");
+    setInputValue(view.container.querySelector<HTMLInputElement>('input[aria-label="Search ports"]')!, "127.0.0.1 1011");
     // Every term must match some field: the PID 1011 of port 10109 counts as well as the ports 1011x.
     await flushUntil(() => rows().length === 6);
     expect(rows()).toEqual(["10109", "10111", "10113", "10115", "10117", "10119"]);
 
-    setInputValue(view.container.querySelector<HTMLInputElement>('input[aria-label="搜索端口"]')!, "no-such-port");
-    await flushUntil(() => view.container.textContent!.includes("没有匹配的端口"));
+    setInputValue(view.container.querySelector<HTMLInputElement>('input[aria-label="Search ports"]')!, "no-such-port");
+    await flushUntil(() => view.container.textContent!.includes("No matching ports"));
   });
 
   it("filters exposed and loopback-only ports and opens the listening process", async () => {
@@ -146,19 +146,19 @@ describe("PortsSection", () => {
     const onShowProcess = vi.fn();
     mounted = mountWithClient(createElement(PortsSection, { workspace, visible: true, hostName: "web-01", onShowProcess }));
     const view = mounted;
-    click(view.container.querySelector('button[aria-label="刷新端口"]')!);
-    await flushUntil(() => view.container.querySelector('[aria-label="端口范围"]') !== null);
+    click(view.container.querySelector('button[aria-label="Refresh ports"]')!);
+    await flushUntil(() => view.container.querySelector('[aria-label="Port range"]') !== null);
     const ports = () => [...view.container.querySelectorAll("tbody tr")].map((row) => row.getAttribute("data-port"));
-    const scope = (label: string) => [...view.container.querySelectorAll<HTMLButtonElement>('[aria-label="端口范围"] button')].find((b) => b.textContent!.startsWith(label))!;
+    const scope = (label: string) => [...view.container.querySelectorAll<HTMLButtonElement>('[aria-label="Port range"] button')].find((b) => b.textContent!.startsWith(label))!;
 
-    expect(scope("External").textContent).toBe("对外 2");
+    expect(scope("External").textContent).toBe("External 2");
     click(scope("External"));
     await flushUntil(() => ports().length === 2);
     expect(ports()).toEqual(["22", "80"]);
     click(scope("This machine only"));
     await flushUntil(() => ports().join() === "5432,6379");
 
-    click(view.container.querySelector('button[aria-label="查看进程 20"]')!);
+    click(view.container.querySelector('button[aria-label="View process 20"]')!);
     expect(onShowProcess).toHaveBeenCalledWith(20);
   });
 
@@ -172,9 +172,9 @@ describe("PortsSection", () => {
       createElement(QueryClientProvider, { client }, createElement(PortsSection, { workspace, visible: true, hostName: "web-01", focus: focus as never }));
     const view = mount(render(null));
     mounted = view;
-    click(view.container.querySelector('button[aria-label="刷新端口"]')!);
-    await flushUntil(() => view.container.querySelector('[aria-label="端口范围"]') !== null);
-    click([...view.container.querySelectorAll<HTMLButtonElement>('[aria-label="端口范围"] button')].find((b) => b.textContent!.startsWith("External"))!);
+    click(view.container.querySelector('button[aria-label="Refresh ports"]')!);
+    await flushUntil(() => view.container.querySelector('[aria-label="Port range"]') !== null);
+    click([...view.container.querySelectorAll<HTMLButtonElement>('[aria-label="Port range"] button')].find((b) => b.textContent!.startsWith("External"))!);
     await flushUntil(() => view.container.querySelectorAll("tbody tr").length === 1);
 
     act(() => view.root.render(render({ value: 20010, nonce: 1 })));
@@ -182,6 +182,6 @@ describe("PortsSection", () => {
     expect(view.container.querySelector('tr[data-port="20010"]')!.className).toContain("is-focused");
     act(() => view.root.render(render({ value: 20110, nonce: 2 })));
     await flushUntil(() => view.container.querySelector('tr[data-port="20110"]') !== null);
-    expect(view.container.textContent).toContain("第 3 / 3 页");
+    expect(view.container.textContent).toContain("Page 3 / 3");
   });
 });

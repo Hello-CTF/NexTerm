@@ -88,7 +88,7 @@ func TestWritePathNormalizedBeforeExecution(t *testing.T) {
 	}
 	writeArgs, _ := json.Marshal(map[string]string{"path": "/tmp/dir/../new.txt", "content": "hi"})
 	messages, err := h.invoke("call-2", "write_file", string(writeArgs))
-	requireChatGrantResult(t, messages, err, "已创建 ")
+	requireChatGrantResult(t, messages, err, "Created ")
 	h.transport.files.mu.Lock()
 	_, normalized := h.transport.files.files[target]
 	_, raw := h.transport.files.files["/tmp/dir/../new.txt"]
@@ -101,9 +101,9 @@ func TestWritePathNormalizedBeforeExecution(t *testing.T) {
 func TestWritePathRejectsParentEscape(t *testing.T) {
 	h := newChatGrantHarness(guard.Config{Mode: guard.Silent}, "asset-a", nil, &chatGrantRecorder{})
 	messages, err := h.invoke("call-1", "write_file", `{"path":"../escape.txt","content":"hi"}`)
-	requireChatGrantResult(t, messages, err, "路径越界")
+	requireChatGrantResult(t, messages, err, "Path out of bounds")
 	messages, err = h.invoke("call-2", "edit_file", `{"path":"a/../../escape.txt","old_string":"x","new_string":"y"}`)
-	requireChatGrantResult(t, messages, err, "路径越界")
+	requireChatGrantResult(t, messages, err, "Path out of bounds")
 	h.transport.files.mu.Lock()
 	writes := h.transport.files.writeCalls
 	h.transport.files.mu.Unlock()
@@ -146,7 +146,7 @@ func TestPersistentRuleCoversNormalizedInTreePath(t *testing.T) {
 	}
 	writeArgs, _ := json.Marshal(map[string]string{"path": "/var/log/../log/app.log", "content": "hi"})
 	messages, err := h.invoke("call-2", "write_file", string(writeArgs))
-	requireChatGrantResult(t, messages, err, "已创建 ")
+	requireChatGrantResult(t, messages, err, "Created ")
 	h.transport.files.mu.Lock()
 	content := string(h.transport.files.files[target])
 	h.transport.files.mu.Unlock()

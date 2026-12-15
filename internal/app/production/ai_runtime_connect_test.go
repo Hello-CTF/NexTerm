@@ -277,7 +277,7 @@ func TestProductionTerminalConnectRequiresOptIn(t *testing.T) {
 	if result.OK {
 		t.Fatalf("connect without opt-in succeeded: %+v", result)
 	}
-	if strings.Contains(result.Text, "当前环境不支持由 AI 自动连接主机") {
+	if strings.Contains(result.Text, "does not support AI connecting to hosts automatically") {
 		t.Fatalf("connect surface left as an unconfigured boundary: %+v", result)
 	}
 	if !strings.Contains(result.Text, guard.ErrConnectOptInRequired.Error()) {
@@ -365,7 +365,7 @@ func TestProductionTerminalConnectOutcomeSurvivesRestart(t *testing.T) {
 	// The retry adjudicates the finished record and replays instead of
 	// reconnecting: the fresh session manager never dials.
 	second := registry.Execute(ctx, "job", tools.Scope{}, call, nil)
-	if !second.OK || !strings.Contains(second.Text, "调用已执行过") {
+	if !second.OK || !strings.Contains(second.Text, "The call has already been run") {
 		t.Fatalf("post-restart retry did not replay: %+v", second)
 	}
 	if got := dials.count(); got != 1 {
@@ -399,7 +399,7 @@ func TestProductionTerminalConnectDeadTransportDialsThroughPublicOptIn(t *testin
 	if declined.OK {
 		t.Fatalf("connect without opt-in succeeded on a dead transport: %+v", declined)
 	}
-	if strings.Contains(declined.Text, "请手动重连") || strings.Contains(declined.Text, "请先手动连接") {
+	if strings.Contains(declined.Text, "reconnect manually") || strings.Contains(declined.Text, "Connect manually first") {
 		t.Fatalf("dead transport still told to reconnect manually: %+v", declined)
 	}
 	if !strings.Contains(declined.Text, guard.ErrConnectOptInRequired.Error()) {
@@ -517,7 +517,7 @@ func TestProductionTerminalConnectSessionDeletedInterleaveDialsHealthy(t *testin
 	if !strings.Contains(declined.Text, guard.ErrConnectOptInRequired.Error()) {
 		t.Fatalf("deleted-session connect did not reach the opt-in gate: %+v", declined)
 	}
-	if strings.Contains(declined.Text, "无效或无权") || strings.Contains(declined.Text, "请手动") {
+	if strings.Contains(declined.Text, "is invalid or you have no access") || strings.Contains(declined.Text, "manually") {
 		t.Fatalf("deleted-session verdict not mapped to the not-connected sentinel: %+v", declined)
 	}
 	if got := dials.count(); got != 1 {
@@ -615,7 +615,7 @@ func TestProductionTerminalConnectTransportInterleaveDialsHealthy(t *testing.T) 
 	if !strings.Contains(declined.Text, guard.ErrConnectOptInRequired.Error()) {
 		t.Fatalf("transport-gone connect did not reach the opt-in gate: %+v", declined)
 	}
-	if strings.Contains(declined.Text, "无效或无权") || strings.Contains(declined.Text, "请手动") {
+	if strings.Contains(declined.Text, "is invalid or you have no access") || strings.Contains(declined.Text, "manually") {
 		t.Fatalf("transport-gone verdict not mapped to the not-connected sentinel: %+v", declined)
 	}
 	if got := dials.count(); got != 1 {
@@ -724,7 +724,7 @@ func TestProductionTerminalConnectTransportDisconnectedReconnectsHealthy(t *test
 	if !strings.Contains(declined.Text, guard.ErrConnectOptInRequired.Error()) {
 		t.Fatalf("disconnected-session connect did not reach the opt-in gate: %+v", declined)
 	}
-	if strings.Contains(declined.Text, "无效或无权") || strings.Contains(declined.Text, "请手动") {
+	if strings.Contains(declined.Text, "is invalid or you have no access") || strings.Contains(declined.Text, "manually") {
 		t.Fatalf("disconnected-session verdict not mapped to the not-connected sentinel: %+v", declined)
 	}
 	if got := dials.count(); got != 1 {

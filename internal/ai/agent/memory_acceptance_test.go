@@ -73,7 +73,7 @@ func TestRealProviderMemoryAcceptance(t *testing.T) {
 		if event.Type == "done" {
 			answer.WriteString(event.Answer)
 		}
-		if event.Type == "toolResult" && event.OK && strings.Contains(event.Summary, "已保存记忆") {
+		if event.Type == "toolResult" && event.OK && strings.Contains(event.Summary, "Saved memory") {
 			saved = true
 		}
 	}

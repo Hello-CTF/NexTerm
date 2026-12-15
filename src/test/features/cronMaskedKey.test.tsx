@@ -134,12 +134,12 @@ describe("CronPanel masked key presentation", () => {
     clickButton(mounted.container, "New scheduled task");
     const labels = optionLabels(mounted.container, "Model profile");
     const maskedOption = labels.find((l) => l.includes("Masked profile · example-model"));
-    expect(maskedOption).toContain("Masked profile · example-model（密钥已保存）");
-    expect(maskedOption).not.toContain("密钥不可用");
+    expect(maskedOption).toContain("Masked profile · example-model(key saved)");
+    expect(maskedOption).not.toMatch(/key unavailable/i);
     const emptyOption = labels.find((l) => l.includes("Keyless profile · example-model"));
     expect(emptyOption).toContain("Keyless profile · example-model");
-    expect(emptyOption).not.toContain("密钥已保存");
-    expect(emptyOption).not.toContain("密钥不可用");
+    expect(emptyOption).not.toContain("(key saved)");
+    expect(emptyOption).not.toMatch(/key unavailable/i);
     expect(labels.join("\n")).not.toContain(MASKED_KEY);
     expect(labels.join("\n")).not.toContain(REAL_KEY);
   });
@@ -153,8 +153,8 @@ describe("CronPanel masked key presentation", () => {
 
     const text = mounted.container.textContent ?? "";
     expect(text).toContain("Profile key saved");
-    expect(text).toContain("档案「Masked profile」");
-    expect(text).not.toContain("档案密钥不可用");
+    expect(text).toContain("Profile \"Masked profile\"");
+    expect(text).not.toMatch(/profile key (?:is )?unavailable/i);
     expect(text).not.toContain(MASKED_KEY);
     expect(text).not.toContain(REAL_KEY);
   });
@@ -167,9 +167,9 @@ describe("CronPanel masked key presentation", () => {
     await flush();
 
     const text = mounted.container.textContent ?? "";
-    expect(text).toContain("档案「Keyless profile」");
+    expect(text).toContain("Profile \"Keyless profile\"");
     expect(text).not.toContain("Profile key saved");
-    expect(text).not.toContain("档案密钥不可用");
+    expect(text).not.toMatch(/profile key (?:is )?unavailable/i);
   });
 
   it("still marks an unknown profile as deleted and does not mark its key as saved", async () => {
@@ -181,9 +181,9 @@ describe("CronPanel masked key presentation", () => {
 
     const text = mounted.container.textContent ?? "";
     expect(text).toContain("Profile deleted");
-    expect(text).toContain("档案 p-ghost");
+    expect(text).toContain("Profile p-ghost");
     expect(text).not.toContain("Profile key saved");
-    expect(text).not.toContain("档案密钥不可用");
+    expect(text).not.toMatch(/profile key (?:is )?unavailable/i);
   });
 
   it("keeps the state unknown when loading profiles fails, without falsely reporting saved or deleted", async () => {
@@ -195,9 +195,9 @@ describe("CronPanel masked key presentation", () => {
     await flush();
 
     const text = mounted.container.textContent ?? "";
-    expect(text).toContain("档案 p-masked");
+    expect(text).toContain("Profile p-masked");
     expect(text).not.toContain("Profile deleted");
     expect(text).not.toContain("Profile key saved");
-    expect(text).not.toContain("档案密钥不可用");
+    expect(text).not.toMatch(/profile key (?:is )?unavailable/i);
   });
 });

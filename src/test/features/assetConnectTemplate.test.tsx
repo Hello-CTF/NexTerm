@@ -140,7 +140,7 @@ function portInput(): HTMLInputElement {
 }
 
 function templateSelect(): HTMLButtonElement | null {
-  return mounted!.container.querySelector<HTMLButtonElement>('button[aria-label="从模板创建"][aria-haspopup="listbox"]');
+  return mounted!.container.querySelector<HTMLButtonElement>('button[aria-label="Create from template"][aria-haspopup="listbox"]');
 }
 
 function fillHost(host: string) {
@@ -175,7 +175,7 @@ describe("AssetEditor save as template", () => {
     const persisted = JSON.parse(localStorage.getItem(KEY) ?? "[]") as Record<string, unknown>[];
     expect(persisted).toHaveLength(1);
     expect(persisted[0]).toMatchObject({ name: "production template", port: 2222, username: "deploy" });
-    expect(mocks.toast).toHaveBeenCalledWith("success", "已存为模板「production template」");
+    expect(mocks.toast).toHaveBeenCalledWith("success", 'Saved as template "production template"');
   });
 
   it("does not save when template name input is cancelled", async () => {
@@ -242,7 +242,7 @@ describe("AssetEditor creation from templates", () => {
       mounted!.container.querySelector<HTMLInputElement>('input[placeholder="1.2.3.4"]')?.value,
     ).toBe("");
     const startup = mounted!.container.querySelector<HTMLInputElement>(
-      'input[placeholder="连接成功后在该终端自动执行"]',
+      'input[placeholder="Run automatically in this terminal after connecting"]',
     );
     expect(startup?.value).toBe("htop");
   });

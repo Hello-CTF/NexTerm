@@ -82,7 +82,7 @@ async function mountInlineForm(kind: FormKind): Promise<MountedView> {
 }
 
 function inlineInput(container: HTMLElement): HTMLInputElement {
-  const input = container.querySelector<HTMLInputElement>('input[placeholder="选择私钥文件"]');
+  const input = container.querySelector<HTMLInputElement>('input[placeholder="Choose private key file"]');
   if (!input) throw new Error("Inline path input not found");
   return input;
 }
@@ -118,7 +118,7 @@ describe.each<FormKind>(["credential", "asset"])("%s inline key picker ownership
     expect(mocks.setCredential).not.toHaveBeenCalled();
     expect(mocks.create).not.toHaveBeenCalled();
     const reference = mounted.container.querySelector<HTMLInputElement>(
-      kind === "credential" ? 'input[placeholder="C:\\Users\\you\\.ssh\\id_rsa"]' : 'input[placeholder="选择或输入私钥路径"]',
+      kind === "credential" ? 'input[placeholder="C:\\Users\\you\\.ssh\\id_rsa"]' : 'input[placeholder="Choose or enter a private key path"]',
     );
     expect(reference?.value ?? "").toBe("");
   });

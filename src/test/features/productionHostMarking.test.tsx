@@ -62,9 +62,9 @@ afterEach(() => {
 describe("production host marking", () => {
   it("shows a header marker for a production terminal", () => {
     header(tab({}));
-    const marker = document.querySelector('[aria-label="生产环境：production"]');
+    const marker = document.querySelector('[aria-label="Production environment: production"]');
     expect(marker).not.toBeNull();
-    expect(marker?.getAttribute("title")).toBe("生产环境：production");
+    expect(marker?.getAttribute("title")).toBe("Production environment: production");
   });
 
   it("shows no marker for a non-production terminal", () => {
