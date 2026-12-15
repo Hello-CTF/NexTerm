@@ -190,6 +190,11 @@ var einoTools = []einoTool{
 	defineEinoTool[DBDescribeArgs]("db_describe"),
 	defineEinoTool[DBQueryArgs]("db_query"),
 	defineEinoTool[RedisScanArgs]("redis_scan"),
+	defineEinoTool[KubeListArgs]("kube_list"),
+	defineEinoTool[KubeObjectArgs]("kube_get"),
+	defineEinoTool[KubeObjectArgs]("kube_describe"),
+	defineEinoTool[KubeLogsArgs]("kube_logs"),
+	defineEinoTool[KubeEventsArgs]("kube_events"),
 	defineEinoTool[ListAssetsArgs]("list_assets"),
 	defineEinoTool[AssetGetArgs]("asset_get"),
 	defineEinoTool[AssetCreateArgs]("asset_create"),
@@ -240,6 +245,11 @@ var einoDescriptions = map[string]string{
 	"db_describe":          "Read MySQL or PostgreSQL table fields and indexes (30-second timeout).",
 	"db_query":             "Execute SQL; write operations go through the permission check and may need user confirmation depending on the permission mode.",
 	"redis_scan":           "List Redis keys matching a pattern with SCAN, repeating SCAN until the iteration completes, 300 keys are found, or about 5 seconds pass. A returned cursor other than 0 means more keys may still match, even when few or no keys were returned: pass it as cursor to continue.",
+	"kube_list":            "Read-only. List the objects of one kind in a Kubernetes cluster asset (kind k8s in list_assets) as kubectl get prints them: the server-side table columns, the namespace column when all_namespaces is set. Uses the cluster asset's own credentials, so its RBAC applies (a refusal is reported as an error). Narrow with namespace, label_selector and limit; the result says when rows were left out. Secret values are never shown.",
+	"kube_get":             "Read-only. Read one object of a Kubernetes cluster asset as YAML, without managedFields. Secret data and stringData values and the kubectl last-applied-configuration annotation are always replaced by <redacted>; never ask the user to reveal them. Output is cut at 256 KiB.",
+	"kube_describe":        "Read-only. Summarize one object of a Kubernetes cluster asset like kubectl describe: identity, labels, annotations, owners, key spec fields, containers and images, status, conditions, container states and restarts, and the 10 newest events. Secret values are never shown, only their keys. Prefer it over kube_get for troubleshooting.",
+	"kube_logs":            "Read-only. Read the most recent log lines of a pod's container in a Kubernetes cluster asset (tail_lines, default 200, at most 5000; since_seconds; previous=true for the instance that crashed before the last restart). Name the container when the pod has several. The API server stops at 256 KiB.",
+	"kube_events":          "Read-only. List Kubernetes events, newest first: of one object (kind and name) or of a namespace (all namespaces with all_namespaces). warnings_only keeps Warning events; limit is 1-200 (default 50).",
 	"list_assets":          "List available connection assets with asset_id and tags for terminal_create and exec_commands targeting. Optional query (case-insensitive substring of name, host or username), tags (all must match), kind and limit narrow the listing; the result states the total and whether it was truncated. Never includes credentials.",
 	"asset_get":            "Console only. Read one asset's configuration by asset_id: name, kind, host, port, username, tags, terminal mode, encoding, auth kind and whether a credential is set (never its value), plus the version to pass as expected_version to asset_update.",
 	"asset_create":         "Console only. Create an asset (ssh, telnet, winrm, rdp or vnc). Always needs the user's confirmation, which shows the fields to be written; the confirmation can only be given once per call and is never remembered. Secrets and passwords are never accepted: credential_ref may only name an existing vault credential id of the user. Not available in read-only or unattended modes.",
@@ -450,6 +460,8 @@ func (e *Execution) enabled(name string) bool {
 		return deps.DockerAct != nil && e.Scope.SessionID != ""
 	case "db_list_tables", "db_describe", "db_query", "redis_scan":
 		return deps.Database != nil && e.Scope.ConnID != ""
+	case "kube_list", "kube_get", "kube_describe", "kube_logs", "kube_events":
+		return deps.Kube != nil
 	case "list_assets":
 		return deps.ListAssets != nil
 	case "asset_get", "asset_create", "asset_update":
