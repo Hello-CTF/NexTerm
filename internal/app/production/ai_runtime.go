@@ -171,52 +171,58 @@ func aiRunRequestAssetResolver(services *ProductionServices) func(context.Contex
 		if err := json.Unmarshal([]byte(conversation.ScopeJSON), &envelope); err != nil {
 			return "", err
 		}
-		var target struct {
-			AssetID   string `json:"asset_id"`
-			TabID     string `json:"tab_id"`
-			SessionID string `json:"session_id"`
+		return aiRequestAsset(ctx, services, envelope.Scope, tool, parameters)
+	}
+}
+
+// aiRequestAsset resolves the real asset a confirming call acts on from the scope it runs in and the target its
+// parameters select.
+func aiRequestAsset(ctx context.Context, services *ProductionServices, scope tools.Scope, tool string, parameters json.RawMessage) (string, error) {
+	var target struct {
+		AssetID   string `json:"asset_id"`
+		TabID     string `json:"tab_id"`
+		SessionID string `json:"session_id"`
+	}
+	if len(parameters) > 0 {
+		if err := json.Unmarshal(parameters, &target); err != nil {
+			return "", err
 		}
-		if len(parameters) > 0 {
-			if err := json.Unmarshal(parameters, &target); err != nil {
-				return "", err
-			}
+	}
+	if tool == "terminal_create" && target.AssetID != "" {
+		if err := productionScopeValidator(services).validateScopeAsset(ctx, target.AssetID); err != nil {
+			return "", err
 		}
-		if tool == "terminal_create" && target.AssetID != "" {
-			if err := productionScopeValidator(services).validateScopeAsset(ctx, target.AssetID); err != nil {
-				return "", err
-			}
-			return target.AssetID, nil
-		}
-		if tool == "terminal_create" && target.SessionID != "" && envelope.Scope.Console() {
-			// A console call names its session explicitly: the confirmation evidence
-			// binds that session's real asset, resolved under the owner's access.
-			envelope.Scope.SessionID = target.SessionID
-		}
-		if tool == "send_keys" && target.TabID != "" {
-			tabID := target.TabID
-			var expectedSession string
-			if strings.HasPrefix(tabID, "t/") {
-				handle, err := tools.ParseTerminalHandle(tabID)
-				if err != nil {
-					return "", err
-				}
-				tabID, expectedSession = handle.TabID, handle.SessionID
-			}
-			tab, err := services.Sessions.TabFor(ctx, tabID)
+		return target.AssetID, nil
+	}
+	if tool == "terminal_create" && target.SessionID != "" && scope.Console() {
+		// A console call names its session explicitly: the confirmation evidence
+		// binds that session's real asset, resolved under the owner's access.
+		scope.SessionID = target.SessionID
+	}
+	if tool == "send_keys" && target.TabID != "" {
+		tabID := target.TabID
+		var expectedSession string
+		if strings.HasPrefix(tabID, "t/") {
+			handle, err := tools.ParseTerminalHandle(tabID)
 			if err != nil {
 				return "", err
 			}
-			if expectedSession != "" && tab.SessionID != expectedSession {
-				return "", tools.ErrTerminalReplaced
-			}
-			envelope.Scope.SessionID, envelope.Scope.TabID = tab.SessionID, tab.ID
+			tabID, expectedSession = handle.TabID, handle.SessionID
 		}
-		var database connAssetIdentity
-		if services.Database != nil {
-			database = services.Database
+		tab, err := services.Sessions.TabFor(ctx, tabID)
+		if err != nil {
+			return "", err
 		}
-		return resolveScopeToolAsset(ctx, database, services.Sessions, envelope.Scope, tool)
+		if expectedSession != "" && tab.SessionID != expectedSession {
+			return "", tools.ErrTerminalReplaced
+		}
+		scope.SessionID, scope.TabID = tab.SessionID, tab.ID
 	}
+	var database connAssetIdentity
+	if services.Database != nil {
+		database = services.Database
+	}
+	return resolveScopeToolAsset(ctx, database, services.Sessions, scope, tool)
 }
 
 // connAssetIdentity is the live connection identity seam behind run asset
@@ -966,6 +972,7 @@ func composeAIRuntime(ctx context.Context, services *ProductionServices) error {
 	activeTakeover.Store(takeoverManager)
 
 	services.Guard = guardManager
+	services.aiTools = registry
 	if services.Sync != nil {
 		services.Sync.SetPermissionsReload(guardManager.Reload)
 		services.Sync.SetGrantsReload(grantsManager.Reload)
@@ -1036,4 +1043,5 @@ func (s *ProductionServices) closeAIRuntime() {
 		_ = s.Agent.Close()
 		s.Agent = nil
 	}
+	s.aiTools = nil
 }

@@ -167,6 +167,10 @@
     "one": "Copied {length} character",
     "other": "Copied {length} characters"
   },
+  "Create a new secret for \"{name}\"? The current secret keeps working for {minutes} minutes so you can update the client.": {
+    "one": "Create a new secret for \"{name}\"? The current secret keeps working for {minutes} minute so you can update the client.",
+    "other": "Create a new secret for \"{name}\"? The current secret keeps working for {minutes} minutes so you can update the client."
+  },
   "Delete the {count} selected containers?\n\n{consequence}{skippedNote}": {
     "one": "Delete the {count} selected container?\n\n{consequence}{skippedNote}",
     "other": "Delete the {count} selected containers?\n\n{consequence}{skippedNote}"
@@ -714,6 +718,10 @@
   "{count} more in \"Background sessions\"": {
     "one": "{count} more in \"Background sessions\"",
     "other": "{count} more in \"Background sessions\""
+  },
+  "{count} more requests are waiting": {
+    "one": "{count} more request is waiting",
+    "other": "{count} more requests are waiting"
   },
   "{count} new notifications, unlock to view": {
     "one": "{count} new notification, unlock to view",

@@ -54,6 +54,7 @@ export const EVENTS = {
   localHelperStatus: "local://helper-status",
   syncStatus: "sync://status",
   syncRoundComplete: "sync://round-complete",
+  mcpApprovals: "mcp://approvals",
 } as const satisfies typeof ipcEventTopics;
 
 export type { SessionStatusEvent, TerminalExitEvent } from "./types";

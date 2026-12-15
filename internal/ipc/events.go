@@ -44,6 +44,8 @@ const (
 	TopicTerminalSessions Topic = "terminal://sessions"
 	// TopicDevicePath carries a device's connection path status (relay or direct and why) after each change.
 	TopicDevicePath Topic = "fleet://device-path"
+	// TopicMCPApprovals carries the MCP client calls waiting for the user's confirmation after each change.
+	TopicMCPApprovals Topic = "mcp://approvals"
 )
 
 var ErrEventsUnavailable = errors.New("event adapter is not configured")

@@ -166,6 +166,9 @@ func (e *Execution) persistPermanentGrant(ctx context.Context, state Interaction
 // asset behind the scope's connection, never the session asset.
 func (e *Execution) decide(ctx context.Context, call Call, ruling guard.Ruling, memory *guard.Memory) guard.Decision {
 	resource := resourceForCall(call)
+	if guard.AlwaysAskFrom(ctx) {
+		memory = nil
+	}
 	if e.Registry == nil || e.Registry.deps.Grants == nil {
 		return guard.DecideResource(e.Permission, ruling, memory, resource)
 	}

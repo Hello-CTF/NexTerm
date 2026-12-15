@@ -53,6 +53,7 @@ import { PrivacyCard } from "./PrivacyCard";
 import { AiRulesCard } from "./AiRulesCard";
 import { AiRunSettingsCard } from "./AiRunSettingsCard";
 import { VoiceInputCard } from "./VoiceInputCard";
+import { McpServerCard } from "./McpServerCard";
 import { VaultCard } from "./VaultCard";
 import { AppLockCard } from "./AppLockCard";
 import { AppearanceCard } from "./AppearanceCard";
@@ -1144,6 +1145,8 @@ export function SettingsView({ active = true }: { active?: boolean }) {
         <div className="nx-settings-half">
           <VoiceInputCard />
         </div>
+
+        <McpServerCard />
 
         <div id="settings-ai-skills" className="nx-settings-half scroll-mt-12">
           <SkillsCard api={productionSkillsApi} />

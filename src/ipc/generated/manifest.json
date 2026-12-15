@@ -1509,6 +1509,48 @@
       "channel": true,
       "stream": "json"
     },
+    "mcp_approval_answer": {
+      "scope": "mcp",
+      "nested": false,
+      "channel": false,
+      "stream": "none"
+    },
+    "mcp_approval_list": {
+      "scope": "mcp",
+      "nested": false,
+      "channel": false,
+      "stream": "none"
+    },
+    "mcp_server_get": {
+      "scope": "mcp",
+      "nested": false,
+      "channel": false,
+      "stream": "none"
+    },
+    "mcp_server_set": {
+      "scope": "mcp",
+      "nested": false,
+      "channel": false,
+      "stream": "none"
+    },
+    "mcp_token_create": {
+      "scope": "mcp",
+      "nested": false,
+      "channel": false,
+      "stream": "none"
+    },
+    "mcp_token_revoke": {
+      "scope": "mcp",
+      "nested": false,
+      "channel": false,
+      "stream": "none"
+    },
+    "mcp_token_rotate": {
+      "scope": "mcp",
+      "nested": false,
+      "channel": false,
+      "stream": "none"
+    },
     "memory_create": {
       "nested": false,
       "channel": false,

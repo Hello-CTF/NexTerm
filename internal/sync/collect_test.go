@@ -11,6 +11,7 @@ import (
 	"github.com/Hello-CTF/NexTerm/internal/account"
 	"github.com/Hello-CTF/NexTerm/internal/ids"
 	"github.com/Hello-CTF/NexTerm/internal/ipc"
+	"github.com/Hello-CTF/NexTerm/internal/mcpserver"
 	"github.com/Hello-CTF/NexTerm/internal/store"
 	"github.com/Hello-CTF/NexTerm/internal/update"
 )
@@ -443,6 +444,32 @@ func TestCollectCommandsOfflineAnonymous(t *testing.T) {
 	response = dispatch(CommandCollectAssets, `{"args":`)
 	if response.OK || response.Error == nil || response.Error.Code != ipc.CodeBadParam {
 		t.Fatalf("malformed envelope = %+v, want bad_param", response)
+	}
+}
+
+func TestMCPServerSettingsAreNotCollectedForSync(t *testing.T) {
+	instance := newTestInstance(t, true)
+	ctx := context.Background()
+	if _, err := mcpserver.SaveConfig(ctx, instance.db, mcpserver.ServerConfig{Enabled: true, Address: mcpserver.AddressAll, Port: 47999}); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := mcpserver.NewTokens(instance.db, nil).Create(ctx, "claude-sync-probe", mcpserver.ScopeFull); err != nil {
+		t.Fatal(err)
+	}
+	for _, key := range []string{mcpserver.ConfigSettingKey, mcpserver.TokensSettingKey} {
+		if account.PreferenceKeyDeclared(key) || strings.HasPrefix(key, account.PreferenceUserKeyPrefix("anyone")) {
+			t.Fatalf("%s must not be a synced preference key", key)
+		}
+	}
+	objects, err := instance.service.engine.collectLocalObjects(ctx, &SyncReport{}, allKindOptIn(), "user-1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for id, object := range objects {
+		text := string(object.plaintext)
+		if strings.Contains(id, "mcp.") || strings.Contains(text, "47999") || strings.Contains(text, "claude-sync-probe") {
+			t.Fatalf("MCP server settings leaked into sync object %s: %s", id, text)
+		}
 	}
 }
 

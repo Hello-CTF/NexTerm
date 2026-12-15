@@ -564,6 +564,9 @@ func (g *Grants) EvaluateResource(ctx context.Context, config Config, ruling Rul
 			resource.Production = production
 		}
 	}
+	if AlwaysAskFrom(ctx) {
+		return DecideResource(config, ruling, nil, resource)
+	}
 	if ruling.Risk != NeedsConfirm || deviceID == "" || ruling.AlwaysAsk() {
 		return DecideResource(config, ruling, memory, resource)
 	}

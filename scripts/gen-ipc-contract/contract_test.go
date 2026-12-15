@@ -115,7 +115,7 @@ func TestGeneratedContractMetadata(t *testing.T) {
 		"fsProgress": "fs://progress", "fsChanged": "fs://changed", "fsWatch": "fs://watch", "helperProgress": "session://helper-progress",
 		"layoutChanged": "layout://changed", "sessionStatus": "session://status",
 		"notificationClick": "app://notification-click", "terminalAttention": "terminal://attention",
-		"inventoryChanged": "inventory://changed", "localHelperStatus": "local://helper-status",
+		"inventoryChanged": "inventory://changed", "localHelperStatus": "local://helper-status", "mcpApprovals": "mcp://approvals",
 		"syncRoundComplete": "sync://round-complete", "syncStatus": "sync://status",
 		"terminalControl": "terminal://control", "terminalInputSource": "terminal://input-source", "terminalExit": "terminal://exit", "terminalSessions": "terminal://sessions",
 		"terminalThrottled": "terminal://throttled", "updateProgress": "update://progress",

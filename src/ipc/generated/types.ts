@@ -2400,6 +2400,89 @@ export type LogTailStartResult = {
   runId: string;
 };
 
+export type McpApproval = {
+  id: string;
+  tokenId: string;
+  tokenName: string;
+  clientName?: string;
+  tool: string;
+  risk: string;
+  rendered: string;
+  reason?: string;
+  detail?: string;
+  commands?: string[];
+  previewTitle?: string;
+  previewBefore?: string;
+  previewAfter?: string;
+  requiredEnvironmentNames?: string[];
+  createdAt: number;
+  expiresAt: number;
+};
+
+export type McpApprovalAnswerRequest = {
+  id: string;
+  allow: boolean;
+  environmentNames?: string[];
+};
+
+export type McpApprovalsDTO = {
+  pending: McpApproval[];
+};
+
+export type McpConfigRequest = {
+  enabled: boolean;
+  address: string;
+  port: number;
+};
+
+export type McpServerConfig = {
+  enabled: boolean;
+  address: string;
+  port: number;
+};
+
+export type McpServerStatus = {
+  running: boolean;
+  address?: string;
+  port?: number;
+  url?: string;
+  error?: string;
+};
+
+export type McpStateDTO = {
+  supported: boolean;
+  config: McpServerConfig;
+  status: McpServerStatus;
+  tokens: McpTokenInfo[];
+  rotationGraceSeconds: number;
+};
+
+export type McpTokenCreateRequest = {
+  name: string;
+  scope: string;
+};
+
+export type McpTokenInfo = {
+  id: string;
+  name: string;
+  scope: string;
+  createdAt: number;
+  rotatedAt?: number;
+  previousUntil?: number;
+  expiresAt?: number;
+  lastUsedAt?: number;
+};
+
+export type McpTokenRequest = {
+  id: string;
+};
+
+export type McpTokenSecretDTO = {
+  secret: string;
+  token: McpTokenInfo;
+  state: McpStateDTO;
+};
+
 export type MountCreateArgs = {
   sessionId: string;
   remotePath: string;

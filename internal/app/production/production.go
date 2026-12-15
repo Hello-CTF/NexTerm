@@ -10,6 +10,7 @@ import (
 	"github.com/Hello-CTF/NexTerm/internal/ai/profiles"
 	"github.com/Hello-CTF/NexTerm/internal/ai/skills"
 	"github.com/Hello-CTF/NexTerm/internal/ai/takeover"
+	"github.com/Hello-CTF/NexTerm/internal/ai/tools"
 	core "github.com/Hello-CTF/NexTerm/internal/app"
 	"github.com/Hello-CTF/NexTerm/internal/db"
 	"github.com/Hello-CTF/NexTerm/internal/docker"
@@ -23,6 +24,7 @@ import (
 	"github.com/Hello-CTF/NexTerm/internal/ipc"
 	"github.com/Hello-CTF/NexTerm/internal/kube"
 	"github.com/Hello-CTF/NexTerm/internal/localhelper"
+	"github.com/Hello-CTF/NexTerm/internal/mcpserver"
 	"github.com/Hello-CTF/NexTerm/internal/mount"
 	p2pclient "github.com/Hello-CTF/NexTerm/internal/p2p/client"
 	"github.com/Hello-CTF/NexTerm/internal/remotedesktop"
@@ -108,11 +110,14 @@ type ProductionServices struct {
 	stagedBlobs      StagedBlobResolver
 	dataDir          string
 	desktop          bool
+	mcpEndpoint      mcpserver.NewEndpoint
 	multiUser        bool // account-isolated server: server-path import sources and Kubernetes exec are refused
 	// updateChannels stores the per-machine release channel; set on the desktop only.
-	updateChannels   update.ChannelStore
-	hostKeysShared   bool
-	aiRelease        func()
+	updateChannels update.ChannelStore
+	hostKeysShared bool
+	aiRelease      func()
+	// aiTools is the assistant's tool registry, which the MCP server shares.
+	aiTools          *tools.Registry
 	cron             *cronRuntime
 	watches          *watchService
 	Transcripts      *transcriptWriter
@@ -581,6 +586,7 @@ func productionModules(services ProductionServices) []Module {
 	modules = append(modules, Module{Name: "system-notifications", RegisterCommands: func(dispatcher *ipc.Dispatcher) error {
 		return registerSystemNotificationCommands(dispatcher, services.SystemNotifier)
 	}})
+	modules = append(modules, mcpModule(&services))
 	if services.aiRelease != nil {
 		modules = append(modules, Module{Name: "ai-session-hooks", Component: aiHooksComponent{release: services.aiRelease}})
 	}
