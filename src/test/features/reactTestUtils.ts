@@ -83,6 +83,15 @@ export async function flushUntil(predicate: () => boolean, maxTicks = 60): Promi
   if (!predicate()) throw new Error(`flushUntil: condition not met after ${maxTicks} ticks`);
 }
 
+// waitUntil is flushUntil bounded by wall-clock time, for conditions that wait on real asynchronous work the test
+// keeps on purpose, such as WebCrypto on Node's thread pool or compression streams. The timeout stays below Vitest's
+// default test timeout so a miss reports the condition instead of a bare test timeout.
+export async function waitUntil(predicate: () => boolean, timeout = 4000): Promise<void> {
+  await waitForRendered(() => {
+    if (!predicate()) throw new Error(`waitUntil: condition not met within ${timeout}ms`);
+  }, timeout);
+}
+
 export function click(element: Element): void {
   act(() => {
     element.dispatchEvent(new MouseEvent("click", { bubbles: true }));

@@ -2,7 +2,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, createElement } from "react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { clickButton, deferred, flush, flushUntil, mount, setInputValue, type MountedView } from "./reactTestUtils";
+import { clickButton, deferred, flush, mount, setInputValue, waitUntil, type MountedView } from "./reactTestUtils";
 import type { KnownHostDto } from "../../ipc/types";
 
 const mocks = vi.hoisted(() => {
@@ -453,7 +453,7 @@ describe("SyncCard (web account sync)", () => {
       .mockReturnValueOnce(lateSessions.promise)
       .mockReturnValueOnce(nextSessions.promise);
     mounted = mountAuthCard();
-    await flushUntil(() => mounted!.container.textContent?.includes("A 的设备") ?? false);
+    await waitUntil(() => mounted!.container.textContent?.includes("A 的设备") ?? false);
     const section = (title: string) => [...mounted!.container.querySelectorAll("section")]
       .find((item) => item.textContent?.includes(title))!;
     clickButton(section("Registered devices"), "Refresh");
@@ -466,7 +466,7 @@ describe("SyncCard (web account sync)", () => {
 
     nextDevices.resolve({ devices: [newDevice] });
     nextSessions.resolve({ sessions: [newSession] });
-    await flushUntil(() => mounted!.container.textContent?.includes("B 的设备") ?? false);
+    await waitUntil(() => mounted!.container.textContent?.includes("B 的设备") ?? false);
     expect(mounted.container.textContent).toContain("B 的会话");
     lateDevices.resolve({ devices: [oldDevice] });
     lateSessions.resolve({ sessions: [oldSession] });
@@ -488,14 +488,14 @@ describe("SyncCard (web account sync)", () => {
     mocks.authDevices.mockResolvedValue({ devices: [{ id: "d-1", name: "受管主机", kind: "agent", created_at: 1, last_seen_at: 2, revoked_at: 0 }] });
     mocks.ask.mockResolvedValue(true);
     mounted = mountSyncCard();
-    await flushUntil(() => mounted!.container.textContent?.includes("Unrecognized session") ?? false);
+    await waitUntil(() => mounted!.container.textContent?.includes("Unrecognized session") ?? false);
     expect(mounted.container.textContent).toContain("Sign-in sessions");
     expect(mounted.container.textContent).toContain("Registered devices");
     const row = [...mounted.container.querySelectorAll("div")].find((element) =>
       element.textContent?.includes("Unrecognized session") && element.querySelectorAll("button").length === 1);
     expect(row).toBeTruthy();
     clickButton(row!, "Sign out of session");
-    await flushUntil(() => mocks.authSessionRevoke.mock.calls.length === 1);
+    await waitUntil(() => mocks.authSessionRevoke.mock.calls.length === 1);
     expect(mocks.authSessionRevoke).toHaveBeenCalledWith("s-other");
     expect(mounted.container.textContent).toContain("受管主机");
   });
@@ -507,9 +507,9 @@ describe("SyncCard (web account sync)", () => {
     ] });
     mocks.ask.mockResolvedValue(true);
     mounted = mountSyncCard();
-    await flushUntil(() => mounted!.container.textContent?.includes("Current session") ?? false);
+    await waitUntil(() => mounted!.container.textContent?.includes("Current session") ?? false);
     clickButton(mounted.container, "Sign out of session");
-    await flushUntil(() => useAuth.getState().user === null);
+    await waitUntil(() => useAuth.getState().user === null);
     expect(mocks.authLogout).toHaveBeenCalledTimes(1);
     expect(mocks.authSessionRevoke).not.toHaveBeenCalled();
   });
@@ -541,7 +541,7 @@ describe("SyncCard (web account sync)", () => {
     );
     await flush();
     clickButton(mounted.container, "Unlock");
-    await flushUntil(() => useAuth.getState().dek !== null);
+    await waitUntil(() => useAuth.getState().dek !== null);
     expect(mocks.authDekGet).toHaveBeenCalled();
   });
 
@@ -600,7 +600,7 @@ describe("SyncCard (web account sync)", () => {
 
     mounted = mountSyncCard();
     clickButton(mounted.container, "Comparison details");
-    await flushUntil(() => mounted!.container.textContent?.includes("web-01"));
+    await waitUntil(() => mounted!.container.textContent?.includes("web-01"));
     const text = mounted.container.textContent ?? "";
     expect(text).toContain("Server is newer"); // a1 has a newer cloud revision
     expect(text).toContain("Server only"); // a3 is cloud-only
@@ -625,10 +625,10 @@ describe("SyncCard (web account sync)", () => {
 
     mounted = mountSyncCard();
     clickButton(mounted.container, "Comparison details");
-    await flushUntil(() => mounted!.container.textContent?.includes("web-01"));
+    await waitUntil(() => mounted!.container.textContent?.includes("web-01"));
 
     await runAutoSync();
-    await flushUntil(() => mocks.syncPush.mock.calls.length > 0);
+    await waitUntil(() => mocks.syncPush.mock.calls.length > 0);
     // Fetch the server's latest head before pushing (mocked here as head-9) as known_head, instead of an empty string
     expect(mocks.syncPush).toHaveBeenCalledWith(
       "head-9",
@@ -665,7 +665,7 @@ describe("SyncCard (web account sync)", () => {
 
     mounted = mountSyncCard();
     clickButton(mounted.container, "Comparison details");
-    await flushUntil(() => mounted!.container.textContent?.includes("Server is newer"));
+    await waitUntil(() => mounted!.container.textContent?.includes("Server is newer"));
     // The button count is 0 (the winner set is empty), and no push should be triggered
     expect(mounted.container.textContent).toContain(", 0 to push.");
   });
@@ -694,7 +694,7 @@ describe("SyncCard (web account sync)", () => {
 
     mounted = mountSyncCard();
     clickButton(mounted.container, "Comparison details");
-    await flushUntil(() => mounted!.container.textContent?.includes("aaa"));
+    await waitUntil(() => mounted!.container.textContent?.includes("aaa"));
     const expected = localHash > remoteHash ? 1 : 0;
     expect(mounted.container.textContent).toContain(`, ${expected} to push.`);
   });
@@ -725,9 +725,9 @@ describe("SyncCard (web account sync)", () => {
 
     mounted = mountSyncCard();
     clickButton(mounted.container, "Comparison details");
-    await flushUntil(() => mounted!.container.textContent?.includes("web-01"));
+    await waitUntil(() => mounted!.container.textContent?.includes("web-01"));
     await runAutoSync();
-    await flushUntil(() => mocks.syncPush.mock.calls.length >= 2);
+    await waitUntil(() => mocks.syncPush.mock.calls.length >= 2);
     expect(mocks.syncPush).toHaveBeenNthCalledWith(1, "head-0", expect.any(Array));
     expect(mocks.syncPush).toHaveBeenNthCalledWith(2, "head-1", expect.any(Array));
   });
@@ -761,9 +761,9 @@ describe("SyncCard (web account sync)", () => {
 
     mounted = mountSyncCard();
     clickButton(mounted.container, "Comparison details");
-    await flushUntil(() => mounted!.container.textContent?.includes("The server data changed while it was being read") ?? false);
+    await waitUntil(() => mounted!.container.textContent?.includes("The server data changed while it was being read") ?? false);
     clickButton(mounted.container, "Refresh comparison");
-    await flushUntil(() => mounted!.container.textContent?.includes("Server is newer"));
+    await waitUntil(() => mounted!.container.textContent?.includes("Server is newer"));
     // Cloud is newer, the winner set is empty, no push should happen
     expect(mounted.container.textContent).toContain(", 0 to push.");
     expect(mocks.syncPush).not.toHaveBeenCalled();
@@ -791,9 +791,9 @@ describe("SyncCard (web account sync)", () => {
 
     mounted = mountSyncCard();
     clickButton(mounted.container, "Comparison details");
-    await flushUntil(() => mounted!.container.textContent?.includes("Session records of web-01"));
+    await waitUntil(() => mounted!.container.textContent?.includes("Session records of web-01"));
     await runAutoSync();
-    await flushUntil(() => mocks.syncPush.mock.calls.length > 0);
+    await waitUntil(() => mocks.syncPush.mock.calls.length > 0);
     expect(mocks.syncPush).toHaveBeenCalledWith(
       "head-9",
       expect.arrayContaining([
@@ -833,10 +833,10 @@ describe("SyncCard (web account sync)", () => {
 
     mounted = mountSyncCard();
     clickButton(mounted.container, "Comparison details");
-    await flushUntil(() => mounted!.container.textContent?.includes("Session records of web-01"));
+    await waitUntil(() => mounted!.container.textContent?.includes("Session records of web-01"));
     expect(mocks.transcriptRead).toHaveBeenCalledTimes(2);
     await runAutoSync();
-    await flushUntil(() => mocks.syncPush.mock.calls.length > 0);
+    await waitUntil(() => mocks.syncPush.mock.calls.length > 0);
     // The pushed blob should decode to all 3 chunks
     const pushed = mocks.syncPush.mock.calls[0]?.[1] as { id: string; blob: string }[];
     const t1 = pushed.find((o) => o.id === "t1");
@@ -867,7 +867,7 @@ describe("SyncCard (web account sync)", () => {
     });
 
     mounted = mountSyncCard();
-    await flushUntil(() => mounted!.container.textContent?.includes("could not continue"));
+    await waitUntil(() => mounted!.container.textContent?.includes("could not continue"));
     expect(mocks.syncPush).not.toHaveBeenCalled();
 
     await expect(runAutoSync()).rejects.toThrow("could not continue");
@@ -896,7 +896,7 @@ describe("SyncCard (web account sync)", () => {
 
     mounted = mountSyncCard();
     clickButton(mounted.container, "Comparison details");
-    await flushUntil(() => mounted!.container.textContent?.includes("Session records 1 — All identical"));
+    await waitUntil(() => mounted!.container.textContent?.includes("Session records 1 — All identical"));
     // Already consistent, both the winner set and applySet are empty: no push, no repeated apply
     expect(mounted.container.textContent).toContain(", 0 to push.");
     expect(mounted.container.textContent).toContain("0 to apply,");
@@ -916,7 +916,7 @@ describe("SyncCard (web account sync)", () => {
     mocks.transcriptRead.mockRejectedValue(new Error("disk unreadable"));
 
     mounted = mountSyncCard();
-    await flushUntil(() => mounted!.container.textContent?.includes("disk unreadable"));
+    await waitUntil(() => mounted!.container.textContent?.includes("disk unreadable"));
     expect(mounted.container.textContent).not.toContain("Session records of web-01");
   });
 
@@ -975,16 +975,16 @@ describe("SyncCard (web account sync)", () => {
     });
 
     mounted = mountSyncCard();
-    await flushUntil(() => (mounted!.container.textContent ?? "").includes("2 to apply,"));
+    await waitUntil(() => (mounted!.container.textContent ?? "").includes("2 to apply,"));
     await runAutoSync();
-    await flushUntil(() => mocks.applyObjects.mock.calls.length > 0);
+    await waitUntil(() => mocks.applyObjects.mock.calls.length > 0);
     expect(mocks.applyObjects).toHaveBeenCalledWith(
       expect.arrayContaining([
         expect.objectContaining({ id: "a1", kind: "asset" }),
         expect.objectContaining({ id: "a2", kind: "asset" }),
       ]),
     );
-    await flushUntil(() => mocks.applyObjects.mock.calls.length > 0);
+    await waitUntil(() => mocks.applyObjects.mock.calls.length > 0);
   });
 
   it("shows skipped and warning states instead of silent success when applying with a locked vault", async () => {
@@ -1009,10 +1009,10 @@ describe("SyncCard (web account sync)", () => {
     mounted = mountSyncCard();
     clickButton(mounted.container, "Comparison details");
     // Wait for the remote objects to finish loading and the credential row to appear before the apply button becomes available
-    await flushUntil(() => (mounted!.container.textContent ?? "").includes("production password"));
-    await flushUntil(() => (mounted!.container.textContent ?? "").includes("1 to apply,"));
+    await waitUntil(() => (mounted!.container.textContent ?? "").includes("production password"));
+    await waitUntil(() => (mounted!.container.textContent ?? "").includes("1 to apply,"));
     await runAutoSync();
-    await flushUntil(() => mounted!.container.textContent?.includes("vault is locked"));
+    await waitUntil(() => mounted!.container.textContent?.includes("vault is locked"));
     expect(mounted.container.textContent).toContain("c1: vault is locked; unlock it first");
   });
 });

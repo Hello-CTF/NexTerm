@@ -4,11 +4,13 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, createElement } from "react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { clickButton, flush, flushUntil as flushUntilBase, mount, type MountedView } from "./features/reactTestUtils";
+import { clickButton, flush, mount, waitUntil as waitUntilBase, type MountedView } from "./features/reactTestUtils";
 
-async function flushUntil(predicate: () => boolean, maxTicks = 60): Promise<void> {
+// The comparison runs real WebCrypto, whose thread-pool jobs take wall-clock time that machine load stretches past
+// any tick budget, so every wait here is bounded by time.
+async function waitUntil(predicate: () => boolean): Promise<void> {
   await flush();
-  await flushUntilBase(predicate, maxTicks);
+  await waitUntilBase(predicate);
   await flush();
 }
 
@@ -168,6 +170,10 @@ function text(): string {
   return mounted?.container.textContent ?? "";
 }
 
+function refreshButton(): HTMLButtonElement | undefined {
+  return [...(mounted?.container.querySelectorAll("button") ?? [])].find((b) => b.textContent?.trim() === "Refresh comparison");
+}
+
 function openDetails(): void {
   clickButton(mounted!.container, "Comparison details");
 }
@@ -248,9 +254,9 @@ describe("M141 collect consumption: complete local copies enter the push set (P1
 
     mounted = mountSyncCard();
     openDetails();
-    await flushUntil(() => text().includes("old-01"));
+    await waitUntil(() => text().includes("old-01"));
     await runAutoSync();
-    await flushUntil(() => mocks.syncPush.mock.calls.length > 0);
+    await waitUntil(() => mocks.syncPush.mock.calls.length > 0);
 
     const objects = mocks.syncPush.mock.calls[0]?.[1] as { id: string; blob: string }[];
     expect(objects.map((o) => o.id).sort()).toEqual(["a-del", "c-del", "c1", "g-del"]);
@@ -280,7 +286,7 @@ describe("M141 collect consumption: complete local copies enter the push set (P1
     mocks.syncPush.mockResolvedValue({ protocol: 2, head: "head-1", max_seq: 1, applied: 1, skipped: 0 });
 
     await runAutoSync();
-    await flushUntil(() => mocks.syncPush.mock.calls.length > 0);
+    await waitUntil(() => mocks.syncPush.mock.calls.length > 0);
     const objects = mocks.syncPush.mock.calls[0]?.[1] as { id: string; blob: string }[];
     expect(objects.map((o) => o.id)).toEqual(["c1"]);
     expect(await openPushed(objects[0], "credential")).toEqual({ id: "c1", name: "新凭据", kind: "password", secret: "new-secret", updatedAt: 500 });
@@ -304,12 +310,12 @@ describe("M141 collect consumption: complete local copies enter the push set (P1
 
     mounted = mountSyncCard();
     openDetails();
-    await flushUntil(() => text().includes("web-01") && text().includes("db-02"));
+    await waitUntil(() => text().includes("web-01") && text().includes("db-02"));
     expect(mocks.collectAssets).toHaveBeenCalledTimes(2);
     expect(mocks.collectAssets).toHaveBeenNthCalledWith(1, true, undefined, 512);
     expect(mocks.collectAssets).toHaveBeenNthCalledWith(2, true, "a1", 512);
     await runAutoSync();
-    await flushUntil(() => mocks.syncPush.mock.calls.length > 0);
+    await waitUntil(() => mocks.syncPush.mock.calls.length > 0);
     const objects = mocks.syncPush.mock.calls[0]?.[1] as { id: string; blob: string }[];
     expect(objects.map((o) => o.id).sort()).toEqual(["a1", "a2"]);
   });
@@ -325,7 +331,7 @@ describe("M141 collect consumption: complete local copies enter the push set (P1
     });
 
     mounted = mountSyncCard();
-    await flushUntil(() => text().includes("Credential vault not unlocked"));
+    await waitUntil(() => text().includes("Credential vault not unlocked"));
     const warningFor = (name: string) =>
       [...mounted!.container.querySelectorAll(".nx-alert .break-words")]
         .map((el) => el.textContent ?? "")
@@ -353,7 +359,7 @@ describe("M141 collect consumption: complete local copies enter the push set (P1
 
     mounted = mountSyncCard();
     openDetails();
-    await flushUntil(() => text().includes("Server data cloud-only failed to decrypt"));
+    await waitUntil(() => text().includes("Server data cloud-only failed to decrypt"));
     clickButton(mounted.container, "Manage sync items");
     await flush();
     const label = [...document.body.querySelectorAll("label")].find((l) => l.textContent?.includes("Sync appearance and shortcuts"));
@@ -366,13 +372,13 @@ describe("M141 collect consumption: complete local copies enter the push set (P1
     expect(text()).toContain("1 item on the server");
 
     await act(async () => { finishSet(changed); });
-    await flushUntil(() => !text().includes("Reading data from this device and the server"));
+    await waitUntil(() => !text().includes("Reading data from this device and the server"));
     expect(text()).toContain("Server data cloud-only failed to decrypt");
   });
 
   it("shows the shared console title, status copy and deletion caveats in the web console", async () => {
     mounted = mountSyncCard();
-    await flushUntil(() => text().includes(" on the server"));
+    await waitUntil(() => text().includes(" on the server"));
     const titles = [...mounted.container.querySelectorAll(".nx-card-title")].map((el) => el.textContent);
     expect(titles).toContain("Account sync");
     expect(text()).toContain("Auto sync");
@@ -384,7 +390,7 @@ describe("M141 collect consumption: complete local copies enter the push set (P1
 
   it("orders the account cards by dependency: account, sync, then account security", async () => {
     mounted = mountSyncCard();
-    await flushUntil(() => text().includes(" on the server"));
+    await waitUntil(() => text().includes(" on the server"));
     const titles = [...mounted.container.querySelectorAll(".nx-card-title")].map((el) => el.textContent ?? "");
     const at = (title: string) => titles.indexOf(title);
     expect(at("Account")).toBeGreaterThanOrEqual(0);
@@ -419,7 +425,7 @@ describe("M141 collect consumption: complete local copies enter the push set (P1
 
     mounted = mountSyncCard();
     openDetails();
-    await flushUntil(() => text().includes("Server data a-1 failed to decrypt"));
+    await waitUntil(() => text().includes("Server data a-1 failed to decrypt"));
     expect(text()).toContain("so automatic overwrite was skipped. In the comparison details, you can manually confirm repairing it with this device's copy that has the same ID.");
     expect(text()).toContain("Cannot decrypt");
     expect(text()).toContain("1 item on the server");
@@ -469,12 +475,12 @@ describe("M141 collect consumption: complete local copies enter the push set (P1
 
     mounted = mountSyncCard();
     openDetails();
-    await flushUntil(() => text().includes("Server data cloud-only failed to decrypt"));
+    await waitUntil(() => text().includes("Server data cloud-only failed to decrypt"));
     expect(text()).toContain("No local copy with the same ID: retry reading or clear the server copy in comparison details");
     expect(text()).toContain("Cannot decrypt");
     expect(text()).toContain("1 item on the server");
     await runAutoSync();
-    await flushUntil(() => mocks.syncIds.mock.calls.some(([head]) => head === "head-1"));
+    await waitUntil(() => mocks.syncIds.mock.calls.some(([head]) => head === "head-1"));
     expect(text()).toContain("Server data cloud-only failed to decrypt");
     expect(text()).toContain("Cannot decrypt");
     expect(mocks.syncPush).not.toHaveBeenCalled();
@@ -496,7 +502,7 @@ describe("M141 collect consumption: complete local copies enter the push set (P1
 
     mounted = mountSyncCard();
     openDetails();
-    await flushUntil(() => text().includes("Server data budget-b failed to decrypt"));
+    await waitUntil(() => text().includes("Server data budget-b failed to decrypt"));
 
     expect(text()).toContain("Server data budget-a failed to decrypt");
     expect(mocks.syncPull).toHaveBeenCalledWith(88, ["budget-a", "budget-b"]);
@@ -514,7 +520,7 @@ describe("M141 collect consumption: complete local copies enter the push set (P1
     });
 
     mounted = mountSyncCard();
-    await flushUntil(() => text().includes("The server data changed while it was being read."));
+    await waitUntil(() => text().includes("The server data changed while it was being read."));
 
     expect(mocks.syncPull).toHaveBeenCalledWith(5, ["changing"]);
     expect(text()).not.toContain("Neither this device nor the server has anything to sync");
@@ -535,7 +541,7 @@ describe("M141 collect consumption: complete local copies enter the push set (P1
 
     mounted = mountSyncCard();
     openDetails();
-    await flushUntil(() => /[Ss]ync failed: /.test(text()));
+    await waitUntil(() => /[Ss]ync failed: /.test(text()));
 
     expect(text()).not.toContain(`Server data ${id} failed to decrypt`);
     expect(text()).not.toContain("Clear server copy");
@@ -555,7 +561,7 @@ describe("M141 collect consumption: complete local copies enter the push set (P1
 
     mounted = mountSyncCard();
     openDetails();
-    await flushUntil(() => text().includes("This environment does not support Web Crypto"));
+    await waitUntil(() => text().includes("This environment does not support Web Crypto"));
 
     expect(text()).not.toContain("failed to decrypt");
     expect(text()).not.toContain("Clear server copy");
@@ -587,7 +593,7 @@ describe("M141 collect consumption: complete local copies enter the push set (P1
 
     mounted = mountSyncCard();
     openDetails();
-    await flushUntil(() => text().includes("Repair with this device's copy"));
+    await waitUntil(() => text().includes("Repair with this device's copy"));
     clickButton(mounted.container, "Repair with this device's copy");
     // Real WebCrypto settles on its own schedule; waiting on a mock inside one act scope keeps every state
     // update it triggers inside act, however long it takes under load.
@@ -595,15 +601,12 @@ describe("M141 collect consumption: complete local copies enter the push set (P1
       await vi.waitFor(() => expect(mocks.syncPush).toHaveBeenCalledTimes(1), { timeout: 10_000 });
     });
 
+    // Let the post-repair reload settle before awaiting real crypto outside act, or its updates land outside act.
+    await waitUntil(() => text().includes("All identical") && refreshButton()?.disabled === false);
+    expect(text()).not.toContain("Cannot decrypt");
     expect(mocks.ask).toHaveBeenCalledTimes(1);
     expect(mocks.syncPush.mock.calls[0][0]).toBe("head-1");
     expect(await openPushed(mocks.syncPush.mock.calls[0][1][0], "asset")).toMatchObject({ id: "a-1", name: "web-01" });
-    await flushUntil(() => text().includes("All identical"), 400);
-    expect(text()).not.toContain("Cannot decrypt");
-    // Drain the trailing round so no update lands after the test has ended.
-    await act(async () => {
-      await new Promise((resolve) => setTimeout(resolve, 100));
-    });
   });
 
   it.each(["content", "deletion", "kind"] as const)("does not repair from a local copy whose %s changed after confirmation", async (change) => {
@@ -636,9 +639,9 @@ describe("M141 collect consumption: complete local copies enter the push set (P1
 
     mounted = mountSyncCard();
     openDetails();
-    await flushUntil(() => text().includes("Repair with this device's copy"));
+    await waitUntil(() => text().includes("Repair with this device's copy"));
     clickButton(mounted.container, "Repair with this device's copy");
-    await flushUntil(() => text().includes("The local copy changed after the comparison."));
+    await waitUntil(() => text().includes("The local copy changed after the comparison."));
 
     expect(mocks.ask).toHaveBeenCalledTimes(1);
     expect(mocks.syncPush).not.toHaveBeenCalled();
@@ -664,11 +667,11 @@ describe("M141 collect consumption: complete local copies enter the push set (P1
 
     mounted = mountSyncCard();
     openDetails();
-    await flushUntil(() => text().includes("Repair with this device's copy"));
+    await waitUntil(() => text().includes("Repair with this device's copy"));
     currentBlob = readableBlob;
     currentHead = "head-2";
     clickButton(mounted.container, "Repair with this device's copy");
-    await flushUntil(() => text().includes("The server data changed after the comparison."));
+    await waitUntil(() => text().includes("The server data changed after the comparison."));
 
     expect(mocks.syncPush).not.toHaveBeenCalled();
   });
@@ -689,10 +692,10 @@ describe("M141 collect consumption: complete local copies enter the push set (P1
 
     mounted = mountSyncCard();
     openDetails();
-    await flushUntil(() => text().includes("Clear server copy"));
+    await waitUntil(() => text().includes("Clear server copy"));
     currentBlob = invalidBlob;
     clickButton(mounted.container, "Clear server copy");
-    await flushUntil(() => text().includes("Operation failed: "));
+    await waitUntil(() => text().includes("Operation failed: "));
 
     expect(mocks.ask).toHaveBeenCalledTimes(1);
     expect(mocks.syncDelete).not.toHaveBeenCalled();
@@ -724,10 +727,10 @@ describe("M141 collect consumption: complete local copies enter the push set (P1
 
     mounted = mountSyncCard();
     openDetails();
-    await flushUntil(() => text().includes(action));
+    await waitUntil(() => text().includes(action));
     replaced = true;
     clickButton(mounted.container, action);
-    await flushUntil(() => text().includes("The server data changed after the comparison."));
+    await waitUntil(() => text().includes("The server data changed after the comparison."));
 
     expect(mocks.ask).toHaveBeenCalledTimes(1);
     expect(mocks.syncPush).not.toHaveBeenCalled();
@@ -761,9 +764,9 @@ describe("M141 collect consumption: complete local copies enter the push set (P1
 
     mounted = mountSyncCard();
     openDetails();
-    await flushUntil(() => text().includes(action));
+    await waitUntil(() => text().includes(action));
     clickButton(mounted.container, action);
-    await flushUntil(() => text().includes("The content type settings have changed"));
+    await waitUntil(() => text().includes("The content type settings have changed"));
 
     expect(mocks.ask).toHaveBeenCalledTimes(1);
     expect(mocks.syncPush).not.toHaveBeenCalled();
@@ -783,12 +786,12 @@ describe("M141 collect consumption: complete local copies enter the push set (P1
     }));
     mounted = mountSyncCard();
     openDetails();
-    await flushUntil(() => text().includes("Clear server copy"));
+    await waitUntil(() => text().includes("Clear server copy"));
 
     blob = bytesToBase64(await sealSyncObject(DEK, utf8Bytes('{"id":"cloud-only","name":"recovered","updatedAt":2}'), "cloud-only", "asset"));
     head = "head-2";
     clickButton(mounted.container, "Retry reading");
-    await flushUntil(() => text().includes("recovered"));
+    await waitUntil(() => text().includes("recovered"));
 
     expect(text()).not.toContain("Cannot decrypt");
     expect(mocks.syncPush).not.toHaveBeenCalled();
@@ -817,17 +820,17 @@ describe("M141 collect consumption: complete local copies enter the push set (P1
     });
     mounted = mountSyncCard();
     openDetails();
-    await flushUntil(() => text().includes("Clear server copy"));
+    await waitUntil(() => text().includes("Clear server copy"));
 
     mocks.ask.mockResolvedValueOnce(false);
     clickButton(mounted.container, "Clear server copy");
-    await flushUntil(() => mocks.ask.mock.calls.length === 1);
+    await waitUntil(() => mocks.ask.mock.calls.length === 1);
     expect(mocks.syncDelete).not.toHaveBeenCalled();
 
     clickButton(mounted.container, "Clear server copy");
-    await flushUntil(() => mocks.syncDelete.mock.calls.length === 1);
+    await waitUntil(() => mocks.syncDelete.mock.calls.length === 1);
     expect(mocks.syncDelete).toHaveBeenCalledWith("head-1", "cloud-only", "hash-1");
-    await flushUntil(() => text().includes("Neither this device nor the server has anything to sync"));
+    await waitUntil(() => text().includes("Neither this device nor the server has anything to sync"));
   });
 
   it("refuses cloud deletion when a locked local credential makes collection incomplete", async () => {
@@ -838,9 +841,9 @@ describe("M141 collect consumption: complete local copies enter the push set (P1
     });
     mounted = mountSyncCard();
     openDetails();
-    await flushUntil(() => text().includes("Clear server copy"));
+    await waitUntil(() => text().includes("Clear server copy"));
     clickButton(mounted.container, "Clear server copy");
-    await flushUntil(() => text().includes("Local content was not read completely."));
+    await waitUntil(() => text().includes("Local content was not read completely."));
 
     expect(mocks.syncDelete).not.toHaveBeenCalled();
   });
@@ -853,9 +856,9 @@ describe("M141 collect consumption: complete local copies enter the push set (P1
     });
     mounted = mountSyncCard();
     openDetails();
-    await flushUntil(() => text().includes("Clear server copy"));
+    await waitUntil(() => text().includes("Clear server copy"));
     clickButton(mounted.container, "Clear server copy");
-    await flushUntil(() => text().includes("This device now has a copy with the same ID."));
+    await waitUntil(() => text().includes("This device now has a copy with the same ID."));
 
     expect(mocks.syncDelete).not.toHaveBeenCalled();
   });
@@ -869,9 +872,9 @@ describe("M141 collect consumption: complete local copies enter the push set (P1
     }]);
     mounted = mountSyncCard();
     openDetails();
-    await flushUntil(() => text().includes("Clear server copy"));
+    await waitUntil(() => text().includes("Clear server copy"));
     clickButton(mounted.container, "Clear server copy");
-    await flushUntil(() => text().includes("This device now has a session record with the same ID."));
+    await waitUntil(() => text().includes("This device now has a session record with the same ID."));
 
     expect(mocks.syncDelete).not.toHaveBeenCalled();
   });
@@ -886,9 +889,9 @@ describe("M141 collect consumption: complete local copies enter the push set (P1
 
     mounted = mountSyncCard();
     openDetails();
-    await flushUntil(() => text().includes("Clear server copy"));
+    await waitUntil(() => text().includes("Clear server copy"));
     clickButton(mounted.container, "Clear server copy");
-    await flushUntil(() => text().includes("The server data has changed. Read it again before trying the action."));
+    await waitUntil(() => text().includes("The server data has changed. Read it again before trying the action."));
 
     expect(text()).toContain("Cannot decrypt");
     expect(mocks.syncDelete).toHaveBeenCalledWith("head-1", "cloud-only", "hash-1");
@@ -913,7 +916,7 @@ describe("applySet deduplication and second-sync convergence (P1-2)", () => {
 
     mounted = mountSyncCard();
     openDetails();
-    await flushUntil(() => text().includes("All identical"));
+    await waitUntil(() => text().includes("All identical"));
     expect(text()).toContain("0 to apply, ");
     expect(text()).toContain(", 0 to push.");
     expect(mocks.applyObjects).not.toHaveBeenCalled();
@@ -941,15 +944,15 @@ describe("applySet deduplication and second-sync convergence (P1-2)", () => {
 
     mounted = mountSyncCard();
     openDetails();
-    await flushUntil(() => text().includes("Deleted on server"));
+    await waitUntil(() => text().includes("Deleted on server"));
     await runAutoSync();
-    await flushUntil(() => mocks.applyObjects.mock.calls.length > 0);
+    await waitUntil(() => mocks.applyObjects.mock.calls.length > 0);
     expect(mocks.applyObjects).toHaveBeenCalledWith([
       { id: "g-del", kind: "tombstone", payload: { targetKind: "group", deletedAt: 500 } },
     ]);
     // After applying, the local side keeps an identical-content tombstone, consistent with the cloud: both sets drop to zero, no more writes are fired
-    await flushUntil(() => mocks.applyObjects.mock.calls.length > 0);
-    await flushUntil(() => text().includes("0 to apply, "));
+    await waitUntil(() => mocks.applyObjects.mock.calls.length > 0);
+    await waitUntil(() => text().includes("0 to apply, "));
     expect(text()).toContain("All identical");
     expect(text()).toContain(", 0 to push.");
 
@@ -979,16 +982,16 @@ describe("applySet deduplication and second-sync convergence (P1-2)", () => {
 
     mounted = mountSyncCard();
     openDetails();
-    await flushUntil(() => text().includes("Deleted on server"));
+    await waitUntil(() => text().includes("Deleted on server"));
     await runAutoSync();
-    await flushUntil(() => mocks.applyObjects.mock.calls.length > 0);
+    await waitUntil(() => mocks.applyObjects.mock.calls.length > 0);
     const [objects] = mocks.applyObjects.mock.calls[0] as [{ id: string; kind: string; payload: Record<string, unknown> }[]];
     expect(objects[0].id).toBe("a-del");
     expect(objects[0].kind).toBe("asset");
     expect(objects[0].payload.deletedAt).toBe(150);
     // After applying, the local soft-deleted asset is byte-identical to the remote: the second apply/push round is empty
-    await flushUntil(() => mocks.applyObjects.mock.calls.length > 0);
-    await flushUntil(() => text().includes("0 to apply, "));
+    await waitUntil(() => mocks.applyObjects.mock.calls.length > 0);
+    await waitUntil(() => text().includes("0 to apply, "));
     expect(text()).toContain("All identical");
     expect(text()).toContain(", 0 to push.");
     expect(mocks.applyObjects).toHaveBeenCalledTimes(1);
@@ -1020,9 +1023,9 @@ describe("applySet deduplication and second-sync convergence (P1-2)", () => {
 
     mounted = mountSyncCard();
     openDetails();
-    await flushUntil(() => text().includes("生产 <口令> & more"));
+    await waitUntil(() => text().includes("生产 <口令> & more"));
     await runAutoSync();
-    await flushUntil(() => mocks.applyObjects.mock.calls.length > 0);
+    await waitUntil(() => mocks.applyObjects.mock.calls.length > 0);
     expect(mocks.applyObjects).toHaveBeenCalledWith([
       {
         id: "c-1",
@@ -1030,8 +1033,8 @@ describe("applySet deduplication and second-sync convergence (P1-2)", () => {
         payload: { id: "c-1", name: "生产 <口令> & more", kind: "password", secret: "p@ss<>&\u2028w0rd", updatedAt: 50 },
       },
     ]);
-    await flushUntil(() => mocks.applyObjects.mock.calls.length > 0);
-    await flushUntil(() => text().includes("0 to apply, "));
+    await waitUntil(() => mocks.applyObjects.mock.calls.length > 0);
+    await waitUntil(() => text().includes("0 to apply, "));
     expect(text()).toContain("All identical");
     expect(text()).toContain(", 0 to push.");
     expect(mocks.applyObjects).toHaveBeenCalledTimes(1);
@@ -1062,12 +1065,12 @@ describe("transcript endedAt revision and content completion (P1-3)", () => {
 
     mounted = mountSyncCard();
     openDetails();
-    await flushUntil(() => text().includes("Session records of web-01"));
+    await waitUntil(() => text().includes("Session records of web-01"));
     // The local omitted version must not overwrite the cloud full version: it does not enter the push set, it enters the apply set
     expect(text()).toContain(", 0 to push.");
     expect(text()).toContain("1 to apply, ");
     await runAutoSync();
-    await flushUntil(() => mocks.applyObjects.mock.calls.length > 0);
+    await waitUntil(() => mocks.applyObjects.mock.calls.length > 0);
     const [objects] = mocks.applyObjects.mock.calls[0] as [{ id: string; kind: string; payload: Record<string, unknown> }[]];
     expect(objects[0].id).toBe("t1");
     expect(objects[0].kind).toBe("transcript");
@@ -1092,11 +1095,11 @@ describe("transcript endedAt revision and content completion (P1-3)", () => {
 
     mounted = mountSyncCard();
     openDetails();
-    await flushUntil(() => text().includes("Session records of web-01"));
+    await waitUntil(() => text().includes("Session records of web-01"));
     expect(text()).toContain("0 to apply, ");
     expect(text()).toContain(", 1 to push.");
     await runAutoSync();
-    await flushUntil(() => mocks.syncPush.mock.calls.length > 0);
+    await waitUntil(() => mocks.syncPush.mock.calls.length > 0);
     const objects = mocks.syncPush.mock.calls[0]?.[1] as { id: string; blob: string }[];
     expect(objects.map((o) => o.id)).toEqual(["t1"]);
     // The pushed plaintext is byte-identical to the Go fixture (the local full content is the Go layout)
@@ -1122,13 +1125,13 @@ describe("transcript endedAt revision and content completion (P1-3)", () => {
 
     mounted = mountSyncCard();
     openDetails();
-    await flushUntil(() => text().includes("Session records of web-01"));
+    await waitUntil(() => text().includes("Session records of web-01"));
     // The local endedAt is larger -> local is newer, push; the remote does not enter the apply set
     expect(text()).toContain("Device is newer");
     expect(text()).toContain("0 to apply, ");
     expect(text()).toContain(", 1 to push.");
     await runAutoSync();
-    await flushUntil(() => mocks.syncPush.mock.calls.length > 0);
+    await waitUntil(() => mocks.syncPush.mock.calls.length > 0);
     expect(mocks.applyObjects).not.toHaveBeenCalled();
     // The pushed plaintext is byte-identical to the Go fixture (transcriptEnded10)
     const pushedObjects = mocks.syncPush.mock.calls[0]?.[1] as { id: string; blob: string }[];
@@ -1140,7 +1143,7 @@ describe("transcript endedAt revision and content completion (P1-3)", () => {
     mocks.syncPull.mockResolvedValue({ protocol: 2, objects: [wire2], head: "head-2", max_seq: 2, next_seq: 2, cursor_done: true });
     mocks.syncIds.mockResolvedValue({ protocol: 2, entries: [{ id: "t1", seq: 2, blob_hash: "h2" }], head: "head-2", max_seq: 2 });
     await runAutoSync();
-    await flushUntil(() => text().includes("All identical"));
+    await waitUntil(() => text().includes("All identical"));
     expect(text()).toContain(", 0 to push.");
     expect(text()).toContain("0 to apply, ");
     expect(mocks.syncPush).toHaveBeenCalledTimes(1);
