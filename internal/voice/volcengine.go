@@ -134,7 +134,8 @@ func (s *volcengineStream) handshake(ctx context.Context, options StreamOptions)
 	if language := volcengineLanguage(options.Language); language != "" {
 		audio["language"] = language
 	}
-	request := map[string]any{"model_name": "bigmodel", "enable_itn": true, "enable_punc": true, "enable_ddc": true, "show_utterances": true}
+	request := map[string]any{"model_name": "bigmodel", "enable_itn": true, "enable_punc": true, "enable_ddc": true, "show_utterances": true,
+		"end_window_size": options.endSilenceMs()}
 	if corpus := volcengineCorpus(options); corpus != "" {
 		request["corpus"] = map[string]any{"context": corpus}
 	}

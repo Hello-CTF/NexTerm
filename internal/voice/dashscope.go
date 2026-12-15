@@ -140,7 +140,7 @@ func (s *dashScopeStream) handshake(ctx context.Context, options StreamOptions) 
 	session := map[string]any{
 		"input_audio_format": "pcm",
 		"sample_rate":        SampleRate,
-		"turn_detection":     map[string]any{"type": "server_vad", "threshold": 0.0, "silence_duration_ms": 400},
+		"turn_detection":     map[string]any{"type": "server_vad", "threshold": 0.0, "silence_duration_ms": options.endSilenceMs()},
 	}
 	transcription := map[string]any{}
 	if language := normalizeLanguage(options.Language); language != "" {

@@ -9,7 +9,7 @@ import { SyncScopeBadge } from "./SyncScopeBadge";
 import { IconMic } from "../voice/voiceIcon";
 import { IconClose } from "../../ui/icons";
 import { browserSpeechAvailable } from "../voice/browserSpeech";
-import { defaultVoiceSettings, isRemoteProvider as isRemote, publishVoiceSettings, voiceApi, VOICE_MASKED_KEY, type VoiceSettings } from "../voice/voiceApi";
+import { defaultVoiceSettings, detectsPauses, isRemoteProvider as isRemote, publishVoiceSettings, voiceApi, VOICE_MASKED_KEY, type VoiceSettings } from "../voice/voiceApi";
 import { voiceShortcutLabel } from "../voice/voiceShortcut";
 import { VoiceTestControl } from "../voice/VoiceTest";
 
@@ -514,6 +514,21 @@ export function VoiceInputCard() {
                 onChange={(maxRecordingSeconds) => update({ maxRecordingSeconds })}
               />
             </Row>
+            {detectsPauses(draft.provider) && (
+              <Row
+                label={t("断句停顿（毫秒）")}
+                setting="voice-end-silence"
+                hint={t("实时识别中停顿多久算一句话结束。说话常停顿时调大，想更快出字时调小。范围 300 到 5000，默认 800。")}
+              >
+                <NumberField
+                  label={t("断句停顿（毫秒）")}
+                  value={draft.endSilenceMs}
+                  min={300}
+                  max={5000}
+                  onChange={(endSilenceMs) => update({ endSilenceMs })}
+                />
+              </Row>
+            )}
             <Row label={t("无声自动结束（秒）")} setting="voice-silence-stop" hint={t("持续这么久没有声音就自动结束录音；0 表示不自动结束。")}>
               <NumberField
                 label={t("无声自动结束（秒）")}

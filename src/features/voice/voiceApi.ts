@@ -35,6 +35,7 @@ export function defaultVoiceSettings(): VoiceSettings {
     silenceThresholdDb: -50,
     silenceAutoStopSeconds: 6,
     maxRecordingSeconds: 0,
+    endSilenceMs: 800,
     sounds: false,
     verified: false,
     hotwords: [],
@@ -71,6 +72,11 @@ export const voiceApi: VoiceApi = {
   cleanup: (text, target, style, context) =>
     call("voice_cleanup", { text, target, ...(style ? { style } : {}), ...(context ? { context } : {}) }),
 };
+
+/** Whether the provider detects the end of an utterance while streaming, so the pause setting applies to it. */
+export function detectsPauses(provider: string): boolean {
+  return provider === "dashscope" || provider === "volcengine";
+}
 
 export function isRemoteProvider(provider: string): boolean {
   return provider === "openai" || provider === "dashscope" || provider === "volcengine";

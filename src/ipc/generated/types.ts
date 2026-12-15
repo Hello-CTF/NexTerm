@@ -4051,6 +4051,7 @@ export type VoiceSettingsDTO = {
   silenceThresholdDb: number;
   silenceAutoStopSeconds: number;
   maxRecordingSeconds: number;
+  endSilenceMs: number;
   sounds: boolean;
   hotwords: string[];
   corrections: VoiceCorrectionDTO[];

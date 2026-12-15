@@ -145,6 +145,8 @@ describe("voice input settings card", () => {
     await open();
     expect(input("上传失败时的尝试次数")).toBeNull();
     choose("识别服务", "openai");
+    // An upload has no pauses to detect.
+    expect(input("断句停顿（毫秒）")).toBeNull();
     expect(input("上传失败时的尝试次数")?.value).toBe("3");
     setInputValue(input("上传失败时的尝试次数")!, "9");
     act(() => {
@@ -165,12 +167,19 @@ describe("voice input settings card", () => {
     setInputValue(input("无声自动结束（秒）")!, "0");
     expect(input("单次录音上限（秒）")?.value).toBe("0");
     setInputValue(input("单次录音上限（秒）")!, "120");
+    expect(input("断句停顿（毫秒）")?.value).toBe("800");
+    setInputValue(input("断句停顿（毫秒）")!, "100");
+    act(() => {
+      input("断句停顿（毫秒）")!.dispatchEvent(new FocusEvent("focusout", { bubbles: true }));
+    });
+    expect(input("断句停顿（毫秒）")?.value).toBe("300");
+    setInputValue(input("断句停顿（毫秒）")!, "1500");
     act(() => input("提示音")!.click());
     expect(mounted!.container.textContent).toContain("仅火山引擎使用");
     act(() => input("使用上下文")!.click());
     await act(async () => saveButton().click());
     await flush();
-    expect(mocks.save).toHaveBeenCalledWith(expect.objectContaining({ silenceThresholdDb: -35, silenceAutoStopSeconds: 0, maxRecordingSeconds: 120, sounds: true, useContext: true }));
+    expect(mocks.save).toHaveBeenCalledWith(expect.objectContaining({ silenceThresholdDb: -35, silenceAutoStopSeconds: 0, maxRecordingSeconds: 120, endSilenceMs: 1500, sounds: true, useContext: true }));
   });
 
   it("marks a tested configuration verified, saving it at once when nothing else changed", async () => {

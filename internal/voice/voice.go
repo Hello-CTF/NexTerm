@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"net/url"
 	"strings"
+	"time"
 
 	"github.com/Hello-CTF/NexTerm/internal/netproxy"
 )
@@ -91,6 +92,13 @@ type StreamOptions struct {
 	Hotwords []string
 	// Context is recent terminal output or conversation, oldest line first, for providers that take dialog context.
 	Context []string
+	// EndSilence is the pause that ends an utterance for providers that detect it; 0 uses DefaultEndSilenceMs.
+	EndSilence time.Duration
+}
+
+// endSilenceMs is the pause in milliseconds, clamped to the supported range.
+func (o StreamOptions) endSilenceMs() int {
+	return clampInt(int(o.EndSilence/time.Millisecond), DefaultEndSilenceMs, MinEndSilenceMs, MaxEndSilenceMs)
 }
 
 // Stream is one recognition session.

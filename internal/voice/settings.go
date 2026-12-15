@@ -59,6 +59,8 @@ type Settings struct {
 	SilenceAutoStopSeconds *int `json:"silenceAutoStopSeconds,omitempty"`
 	// MaxRecordingSeconds caps one recording below the provider's own limit; 0 uses the provider's limit.
 	MaxRecordingSeconds int `json:"maxRecordingSeconds,omitempty"`
+	// EndSilenceMs is how long a pause ends an utterance for streaming providers that detect it; 0 uses the default.
+	EndSilenceMs int `json:"endSilenceMs,omitempty"`
 	// Sounds plays short tones when a recording starts, stops or is cancelled.
 	Sounds bool `json:"sounds,omitempty"`
 	// Hotwords are terms the recognizer and the cleanup model should spell exactly so.
@@ -99,6 +101,9 @@ const (
 	DefaultSilenceThresholdDB     = -50
 	MinSilenceThresholdDB         = -70
 	MaxSilenceThresholdDB         = -20
+	DefaultEndSilenceMs           = 800
+	MinEndSilenceMs               = 300
+	MaxEndSilenceMs               = 5000
 	DefaultSilenceAutoStopSeconds = 6
 	MaxSilenceAutoStopSeconds     = 60
 )
@@ -165,6 +170,7 @@ func (s Settings) Normalized() Settings {
 	s.SilenceThresholdDB = clampInt(s.SilenceThresholdDB, defaults.SilenceThresholdDB, MinSilenceThresholdDB, MaxSilenceThresholdDB)
 	s.SilenceAutoStopSeconds = intPointer(s.AutoStopSeconds())
 	s.MaxRecordingSeconds = max(0, min(MaxRecordingSeconds, s.MaxRecordingSeconds))
+	s.EndSilenceMs = clampInt(s.EndSilenceMs, DefaultEndSilenceMs, MinEndSilenceMs, MaxEndSilenceMs)
 	s.Hotwords = NormalizeHotwords(s.Hotwords)
 	s.Corrections = NormalizeCorrections(s.Corrections)
 	return s

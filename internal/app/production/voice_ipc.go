@@ -47,8 +47,10 @@ type voiceSettingsDTO struct {
 	SilenceThresholdDB     int `json:"silenceThresholdDb"`
 	SilenceAutoStopSeconds int `json:"silenceAutoStopSeconds"`
 	// MaxRecordingSeconds caps a recording below the provider's limit; 0 uses the provider's limit.
-	MaxRecordingSeconds int  `json:"maxRecordingSeconds"`
-	Sounds              bool `json:"sounds"`
+	MaxRecordingSeconds int `json:"maxRecordingSeconds"`
+	// EndSilenceMs is the pause that ends an utterance for streaming providers.
+	EndSilenceMs int  `json:"endSilenceMs"`
+	Sounds       bool `json:"sounds"`
 	// Hotwords are spelled exactly so by the recognizer (where it has a field) and the cleanup model.
 	Hotwords []string `json:"hotwords"`
 	// Corrections replace recurring misrecognitions in every final transcript.
@@ -436,7 +438,8 @@ func (r *voiceRuntime) start(ctx context.Context, input voiceStartRequest) (voic
 	if err != nil {
 		return voiceStartDTO{}, err
 	}
-	options := voice.StreamOptions{Language: settings.Language, RetryAttempts: settings.RetryAttempts, Hotwords: settings.Hotwords}
+	options := voice.StreamOptions{Language: settings.Language, RetryAttempts: settings.RetryAttempts, Hotwords: settings.Hotwords,
+		EndSilence: time.Duration(settings.EndSilenceMs) * time.Millisecond}
 	if settings.UseContext && settings.Provider.TakesContext() {
 		options.Context = r.providerContext(ctx, input.Context)
 	}
@@ -644,7 +647,8 @@ func voiceSettingsToDTO(settings voice.Settings, verified bool) voiceSettingsDTO
 		TerminalStyle: string(settings.TerminalStyle), TerminalEnter: settings.TerminalEnter,
 		RetryAttempts: settings.RetryAttempts, SilenceThresholdDB: settings.SilenceThresholdDB,
 		SilenceAutoStopSeconds: settings.AutoStopSeconds(), MaxRecordingSeconds: settings.MaxRecordingSeconds,
-		Sounds: settings.Sounds, Verified: verified,
+		EndSilenceMs: settings.EndSilenceMs,
+		Sounds:       settings.Sounds, Verified: verified,
 		Hotwords: append([]string{}, settings.Hotwords...), Corrections: []voiceCorrectionDTO{},
 		UseContext: settings.UseContext,
 	}
@@ -663,7 +667,8 @@ func voiceSettingsFromDTO(input voiceSettingsDTO) voice.Settings {
 		TerminalStyle: voice.Style(input.TerminalStyle), TerminalEnter: input.TerminalEnter,
 		RetryAttempts: input.RetryAttempts, SilenceThresholdDB: input.SilenceThresholdDB,
 		SilenceAutoStopSeconds: &input.SilenceAutoStopSeconds, MaxRecordingSeconds: input.MaxRecordingSeconds,
-		Sounds: input.Sounds, Hotwords: input.Hotwords, UseContext: input.UseContext,
+		EndSilenceMs: input.EndSilenceMs,
+		Sounds:       input.Sounds, Hotwords: input.Hotwords, UseContext: input.UseContext,
 	}
 	for _, correction := range input.Corrections {
 		settings.Corrections = append(settings.Corrections, voice.Correction{From: correction.From, To: correction.To})

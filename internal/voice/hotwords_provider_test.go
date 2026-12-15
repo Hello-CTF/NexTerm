@@ -8,6 +8,7 @@ import (
 	"sync"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/coder/websocket"
 )
@@ -63,11 +64,14 @@ func TestDashScopeSendsHotwordsAndDropsAnEchoedUtterance(t *testing.T) {
 	server, fake := newDashScopeFake(t)
 	defer server.Close()
 	ctx := context.Background()
-	stream, err := Open(ctx, Credentials{Provider: ProviderDashScope, APIKey: "sk", Endpoint: wsURL(server)}, StreamOptions{Hotwords: []string{"然后", "git push"}})
+	stream, err := Open(ctx, Credentials{Provider: ProviderDashScope, APIKey: "sk", Endpoint: wsURL(server)}, StreamOptions{Hotwords: []string{"然后", "git push"}, EndSilence: 1500 * time.Millisecond})
 	if err != nil {
 		t.Fatal(err)
 	}
 	session := <-fake.session
+	if pause := session["turn_detection"].(map[string]any)["silence_duration_ms"]; pause != 1500.0 {
+		t.Fatalf("silence_duration_ms = %v", pause)
+	}
 	transcription := session["input_audio_transcription"].(map[string]any)
 	if corpus := transcription["corpus"].(map[string]any)["text"]; corpus != "然后, git push" {
 		t.Fatalf("corpus = %v", corpus)
@@ -121,6 +125,10 @@ func TestVolcengineSendsHotwordsAndDropsAnEcho(t *testing.T) {
 		t.Fatal(err)
 	}
 	payload := <-requests
+	// No pause was set: the default is sent.
+	if window := payload["request"].(map[string]any)["end_window_size"]; window != float64(DefaultEndSilenceMs) {
+		t.Fatalf("end_window_size = %v", window)
+	}
 	corpus := payload["request"].(map[string]any)["corpus"].(map[string]any)["context"].(string)
 	var context struct {
 		Hotwords []struct {
@@ -170,5 +178,13 @@ func TestVolcengineCorpusCarriesDialogContextNewestFirst(t *testing.T) {
 	}
 	if volcengineCorpus(StreamOptions{}) != "" {
 		t.Fatal("empty corpus sent")
+	}
+}
+
+func TestStreamEndSilenceIsClamped(t *testing.T) {
+	for input, want := range map[time.Duration]int{0: DefaultEndSilenceMs, 100 * time.Millisecond: MinEndSilenceMs, time.Minute: MaxEndSilenceMs, 1200 * time.Millisecond: 1200} {
+		if got := (StreamOptions{EndSilence: input}).endSilenceMs(); got != want {
+			t.Errorf("EndSilence %v sent as %d ms, want %d", input, got, want)
+		}
 	}
 }

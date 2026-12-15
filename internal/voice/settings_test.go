@@ -129,6 +129,17 @@ func TestSettingsMaxRecordingClamp(t *testing.T) {
 	}
 }
 
+func TestSettingsEndSilenceDefaultAndClamp(t *testing.T) {
+	if DefaultSettings().Normalized().EndSilenceMs != 800 {
+		t.Fatal("default pause is not 800 ms")
+	}
+	for input, want := range map[int]int{0: 800, -1: 300, 100: 300, 300: 300, 1500: 1500, 5000: 5000, 9000: 5000} {
+		if got := (Settings{EndSilenceMs: input}).Normalized().EndSilenceMs; got != want {
+			t.Errorf("pause %d normalized to %d, want %d", input, got, want)
+		}
+	}
+}
+
 func TestSettingsVerifiedMarkFollowsTheTestedConfiguration(t *testing.T) {
 	ctx := context.Background()
 	store := NewSettingsStore(&memoryKV{}, protector)
