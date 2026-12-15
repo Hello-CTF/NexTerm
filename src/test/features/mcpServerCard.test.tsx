@@ -45,10 +45,7 @@ vi.mock("../../ipc/events", async (importOriginal) => {
   };
 });
 
-import {
-  McpServerCard,
-  claudeCommand,
-} from "../../features/settings/McpServerCard";
+import { McpServerCard, claudeCommand } from "../../features/settings/McpServerCard";
 import { McpApprovalHost } from "../../features/mcp/McpApprovalHost";
 
 let mounted: MountedView | undefined;
@@ -75,31 +72,18 @@ const running: McpStateDTO = {
 const text = () => mounted?.container.textContent ?? "";
 
 function button(label: string): HTMLButtonElement {
-  const found = [...(mounted?.container.querySelectorAll("button") ?? [])].find(
-    (b) => b.textContent?.trim() === label,
-  );
+  const found = [...(mounted?.container.querySelectorAll("button") ?? [])].find((b) => b.textContent?.trim() === label);
   if (!found) throw new Error(`button missing: ${label}`);
   return found;
 }
 
 function toggle(): HTMLInputElement {
-  return mounted!.container.querySelector<HTMLInputElement>(
-    'input[aria-label="Turn on the MCP server"]',
-  )!;
+  return mounted!.container.querySelector<HTMLInputElement>('input[aria-label="Turn on the MCP server"]')!;
 }
 
-function setValue(
-  element: HTMLInputElement | HTMLSelectElement,
-  value: string,
-) {
-  const prototype =
-    element instanceof HTMLSelectElement
-      ? HTMLSelectElement.prototype
-      : HTMLInputElement.prototype;
-  Object.getOwnPropertyDescriptor(prototype, "value")!.set!.call(
-    element,
-    value,
-  );
+function setValue(element: HTMLInputElement | HTMLSelectElement, value: string) {
+  const prototype = element instanceof HTMLSelectElement ? HTMLSelectElement.prototype : HTMLInputElement.prototype;
+  Object.getOwnPropertyDescriptor(prototype, "value")!.set!.call(element, value);
   element.dispatchEvent(
     new Event(element instanceof HTMLSelectElement ? "change" : "input", {
       bubbles: true,
@@ -108,18 +92,7 @@ function setValue(
 }
 
 beforeEach(() => {
-  for (const fn of [
-    mocks.get,
-    mocks.set,
-    mocks.createToken,
-    mocks.rotateToken,
-    mocks.revokeToken,
-    mocks.approvals,
-    mocks.answer,
-    mocks.ask,
-    mocks.copy,
-  ])
-    fn.mockReset();
+  for (const fn of [mocks.get, mocks.set, mocks.createToken, mocks.rotateToken, mocks.revokeToken, mocks.approvals, mocks.answer, mocks.ask, mocks.copy]) fn.mockReset();
   mocks.listeners.clear();
   mocks.ask.mockResolvedValue(true);
   mocks.copy.mockResolvedValue(true);
@@ -135,27 +108,21 @@ describe("McpServerCard", () => {
     mocks.get.mockResolvedValue({ ...off, supported: false });
     mounted = mount(createElement(McpServerCard));
     await flush();
-    expect(
-      mounted.container.querySelector("[data-setting='mcp-server']"),
-    ).toBeNull();
+    expect(mounted.container.querySelector("[data-setting='mcp-server']")).toBeNull();
   });
 
   it("renders nothing when the command is missing", async () => {
     mocks.get.mockRejectedValue(new Error("unknown command"));
     mounted = mount(createElement(McpServerCard));
     await flush();
-    expect(
-      mounted.container.querySelector("[data-setting='mcp-server']"),
-    ).toBeNull();
+    expect(mounted.container.querySelector("[data-setting='mcp-server']")).toBeNull();
   });
 
   it("turns the server on and shows the URL and the Claude Code command", async () => {
     mocks.get.mockResolvedValue(off);
     mocks.set.mockResolvedValue(running);
     mounted = mount(createElement(McpServerCard));
-    await flushUntil(
-      () => !!mounted!.container.querySelector("[data-setting='mcp-server']"),
-    );
+    await flushUntil(() => !!mounted!.container.querySelector("[data-setting='mcp-server']"));
     expect(toggle().checked).toBe(false);
     await act(async () => {
       toggle().click();
@@ -167,9 +134,7 @@ describe("McpServerCard", () => {
       port: 47821,
     });
     await flushUntil(() => text().includes("http://127.0.0.1:47821/mcp"));
-    expect(
-      mounted.container.querySelector("[data-mcp-command]")?.textContent,
-    ).toBe(claudeCommand("http://127.0.0.1:47821/mcp", "<token>"));
+    expect(mounted.container.querySelector("[data-mcp-command]")?.textContent).toBe(claudeCommand("http://127.0.0.1:47821/mcp", "<token>"));
     // Loopback needs no warning.
     expect(mocks.ask).not.toHaveBeenCalled();
   });
@@ -177,20 +142,11 @@ describe("McpServerCard", () => {
   it("warns before listening on all interfaces and keeps the setting when declined", async () => {
     mocks.get.mockResolvedValue(off);
     mounted = mount(createElement(McpServerCard));
-    await flushUntil(
-      () => !!mounted!.container.querySelector("[data-setting='mcp-server']"),
-    );
+    await flushUntil(() => !!mounted!.container.querySelector("[data-setting='mcp-server']"));
     await act(async () => {
-      setValue(
-        mounted!.container.querySelector<HTMLSelectElement>(
-          'select[aria-label="Listen address"]',
-        )!,
-        "0.0.0.0",
-      );
+      setValue(mounted!.container.querySelector<HTMLSelectElement>('select[aria-label="Listen address"]')!, "0.0.0.0");
     });
-    expect(
-      mounted.container.querySelector("[data-mcp-all-interfaces]"),
-    ).not.toBeNull();
+    expect(mounted.container.querySelector("[data-mcp-all-interfaces]")).not.toBeNull();
     mocks.ask.mockResolvedValueOnce(false);
     await act(async () => {
       toggle().click();
@@ -242,24 +198,15 @@ describe("McpServerCard", () => {
     mounted = mount(createElement(McpServerCard));
     await flushUntil(() => text().includes("No tokens yet"));
     await act(async () => {
-      setValue(
-        mounted!.container.querySelector<HTMLInputElement>(
-          'input[aria-label="Token name"]',
-        )!,
-        "Claude Code",
-      );
+      setValue(mounted!.container.querySelector<HTMLInputElement>('input[aria-label="Token name"]')!, "Claude Code");
     });
     await act(async () => {
       button("Create token").click();
     });
     await flushUntil(() => mocks.createToken.mock.calls.length === 1);
     expect(mocks.createToken).toHaveBeenCalledWith("Claude Code", "operate");
-    await flushUntil(
-      () => !!mounted!.container.querySelector("[data-mcp-secret]"),
-    );
-    expect(
-      mounted.container.querySelector("[data-mcp-command]")?.textContent,
-    ).toBe(claudeCommand("http://127.0.0.1:47821/mcp", "nxm_secret"));
+    await flushUntil(() => !!mounted!.container.querySelector("[data-mcp-secret]"));
+    expect(mounted.container.querySelector("[data-mcp-command]")?.textContent).toBe(claudeCommand("http://127.0.0.1:47821/mcp", "nxm_secret"));
     expect(text()).toContain("Never used");
     await act(async () => {
       button("Copy token").click();
@@ -291,9 +238,7 @@ describe("McpServerCard", () => {
     });
     mocks.revokeToken.mockResolvedValue(running);
     mounted = mount(createElement(McpServerCard));
-    await flushUntil(
-      () => !!mounted!.container.querySelector("[data-mcp-token='cursor']"),
-    );
+    await flushUntil(() => !!mounted!.container.querySelector("[data-mcp-token='cursor']"));
     expect(text()).toContain("Last used");
 
     mocks.ask.mockResolvedValueOnce(false);
@@ -305,18 +250,14 @@ describe("McpServerCard", () => {
     await act(async () => {
       button("Rotate").click();
     });
-    await flushUntil(
-      () => !!mounted!.container.querySelector("[data-mcp-secret]"),
-    );
+    await flushUntil(() => !!mounted!.container.querySelector("[data-mcp-secret]"));
     expect(mocks.rotateToken).toHaveBeenCalledWith("t1");
     expect(text()).toContain("Previous secret works until");
 
     await act(async () => {
       button("Revoke").click();
     });
-    await flushUntil(
-      () => !mounted!.container.querySelector("[data-mcp-token='cursor']"),
-    );
+    await flushUntil(() => !mounted!.container.querySelector("[data-mcp-token='cursor']"));
     expect(mocks.revokeToken).toHaveBeenCalledWith("t1");
     expect(mounted.container.querySelector("[data-mcp-secret]")).toBeNull();
   });
@@ -338,18 +279,25 @@ describe("McpApprovalHost", () => {
     mocks.approvals.mockResolvedValue({ pending: [approval] });
     mocks.answer.mockResolvedValue({ pending: [] });
     mounted = mount(createElement(McpApprovalHost));
-    await flushUntil(
-      () => !!mounted!.container.querySelector("[data-mcp-approval='a1']"),
-    );
+    await flushUntil(() => !!mounted!.container.querySelector("[data-mcp-approval='a1']"));
     expect(text()).toContain("claude (claude-code)");
     expect(text()).toContain("send_keys: ls");
     await act(async () => {
       button("Deny").click();
     });
-    await flushUntil(
-      () => !mounted!.container.querySelector("[data-mcp-approval]"),
-    );
+    await flushUntil(() => !mounted!.container.querySelector("[data-mcp-approval]"));
     expect(mocks.answer).toHaveBeenCalledWith("a1", false, undefined);
+  });
+
+  it("shows what an asset update changes", async () => {
+    mocks.approvals.mockResolvedValue({
+      pending: [{ ...approval, tool: "asset_update", previewTitle: "Asset web (asset_id=a1)", previewBefore: "host: 10.0.0.9", previewAfter: "host: 10.0.0.10" }],
+    });
+    mounted = mount(createElement(McpApprovalHost));
+    await flushUntil(() => !!mounted!.container.querySelector("[data-mcp-preview]"));
+    expect(text()).toContain("Asset web (asset_id=a1)");
+    expect(mounted.container.querySelector("[data-mcp-before]")?.textContent).toBe("host: 10.0.0.9");
+    expect(mounted.container.querySelector("[data-mcp-after]")?.textContent).toBe("host: 10.0.0.10");
   });
 
   it("follows the pending list from events and needs the environment names for production", async () => {
@@ -363,17 +311,10 @@ describe("McpApprovalHost", () => {
         pending: [{ ...approval, requiredEnvironmentNames: ["production"] }],
       });
     });
-    await flushUntil(
-      () => !!mounted!.container.querySelector("[data-mcp-approval='a1']"),
-    );
+    await flushUntil(() => !!mounted!.container.querySelector("[data-mcp-approval='a1']"));
     expect(button("Allow once").disabled).toBe(true);
     await act(async () => {
-      setValue(
-        mounted!.container.querySelector<HTMLInputElement>(
-          'input[aria-label="Environment names"]',
-        )!,
-        "production",
-      );
+      setValue(mounted!.container.querySelector<HTMLInputElement>('input[aria-label="Environment names"]')!, "production");
     });
     expect(button("Allow once").disabled).toBe(false);
     await act(async () => {
