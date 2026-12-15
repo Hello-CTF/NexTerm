@@ -225,6 +225,6 @@ func localHelperIPCError(err error) error {
 	case errors.Is(err, localhelper.ErrNotSupported), errors.Is(err, localhelper.ErrServiceClosed):
 		return ipc.WrapError(ipc.CodeUnsupported, msg.T("The local persistent terminal component is unavailable"), err)
 	default:
-		return ipc.WrapError(ipc.Code("local_helper_restart_failed"), msg.T("Failed to restart the local persistent terminal component: ")+err.Error(), err)
+		return ipc.WrapError(ipc.Code("local_helper_restart_failed"), msg.Sprintf("Failed to restart the local persistent terminal component: %s", err.Error()), err)
 	}
 }

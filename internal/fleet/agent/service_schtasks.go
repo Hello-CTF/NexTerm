@@ -113,7 +113,7 @@ func (m *windowsManager) Status(ctx context.Context) ServiceState {
 		status.Enabled = true
 	case "Disabled":
 	default:
-		status.LastError = msg.T("Unrecognized scheduled task status: ") + trimmed
+		status.LastError = msg.Sprintf("Unrecognized scheduled task status: %s", trimmed)
 	}
 	return status
 }

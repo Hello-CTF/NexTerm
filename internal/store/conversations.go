@@ -13,7 +13,7 @@ import (
 func marshalJSON(value any) (string, error) {
 	encoded, err := json.Marshal(value)
 	if err != nil {
-		return "", ipc.WrapError(ipc.CodeInternal, msg.T("Data encoding failed: ")+err.Error(), err)
+		return "", ipc.WrapError(ipc.CodeInternal, msg.Sprintf("Data encoding failed: %s", err.Error()), err)
 	}
 	return string(encoded), nil
 }

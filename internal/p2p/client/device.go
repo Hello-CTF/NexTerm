@@ -951,7 +951,7 @@ func (d *device) dial(ctx context.Context, purpose string) (net.Conn, error) {
 	}
 	resumable, err := rstream.Open(ctx, conn, purpose, d.m.opts.Stream)
 	if err != nil {
-		return nil, ipc.WrapError(ipc.CodeDisconnected, msg.T("Cannot open the remote device bridge: ")+err.Error(), err)
+		return nil, ipc.WrapError(ipc.CodeDisconnected, msg.Sprintf("Cannot open the remote device bridge: %s", err.Error()), err)
 	}
 	d.post(event{kind: evStreamAdded, stream: d.track(resumable, purpose, PathRelay)})
 	return resumable, nil

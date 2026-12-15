@@ -193,7 +193,7 @@ func dbError(err error) error {
 	if errors.As(err, &appErr) {
 		return err
 	}
-	return ipc.WrapError(ipc.CodeDB, msg.T("Database error: ")+err.Error(), err)
+	return ipc.WrapError(ipc.CodeDB, msg.Sprintf("Database error: %s", err.Error()), err)
 }
 
 func hashSecret(secret string) string {
@@ -288,7 +288,7 @@ type auditPayload struct {
 func (s *Service) audit(ctx context.Context, kind string, payload auditPayload) error {
 	encoded, err := json.Marshal(payload)
 	if err != nil {
-		return ipc.WrapError(ipc.CodeInternal, msg.T("Data encoding failed: ")+err.Error(), err)
+		return ipc.WrapError(ipc.CodeInternal, msg.Sprintf("Data encoding failed: %s", err.Error()), err)
 	}
 	row := store.AuditRow{
 		TS: s.now(), Source: auditSourceFleet, Kind: kind,
@@ -551,7 +551,7 @@ func (s *Service) ConsumeEnrollCodeKind(ctx context.Context, code, name, platfor
 		}
 		payload, err := json.Marshal(auditPayload{Action: "enroll", DeviceID: deviceID, Requester: ownerID, Outcome: "allow"})
 		if err != nil {
-			return ipc.WrapError(ipc.CodeInternal, msg.T("Data encoding failed: ")+err.Error(), err)
+			return ipc.WrapError(ipc.CodeInternal, msg.Sprintf("Data encoding failed: %s", err.Error()), err)
 		}
 		auditRow := store.AuditRow{
 			TS: now, AssetID: &deviceID, Source: auditSourceFleet, Kind: auditKindDeviceEnroll,
@@ -926,7 +926,7 @@ func (s *Service) SetBaseURLs(ctx context.Context, entries []BaseURLEntry) ([]Ba
 	}
 	encoded, err := json.Marshal(normalized)
 	if err != nil {
-		return nil, ipc.WrapError(ipc.CodeInternal, msg.T("Data encoding failed: ")+err.Error(), err)
+		return nil, ipc.WrapError(ipc.CodeInternal, msg.Sprintf("Data encoding failed: %s", err.Error()), err)
 	}
 	row := store.Setting{Key: baseURLsSettingKey, Value: string(encoded), UpdatedAt: s.now()}
 	if err := s.q.Setting.WithContext(ctx).
@@ -1349,7 +1349,7 @@ GROUP BY device_id, (ts - ts % 3600000)
 func (s *Service) UpdateServiceState(ctx context.Context, deviceID string, state ServiceState) error {
 	encoded, err := json.Marshal(state)
 	if err != nil {
-		return ipc.WrapError(ipc.CodeInternal, msg.T("Data encoding failed: ")+err.Error(), err)
+		return ipc.WrapError(ipc.CodeInternal, msg.Sprintf("Data encoding failed: %s", err.Error()), err)
 	}
 	deviceAgent := s.q.DeviceAgent
 	updated, err := deviceAgent.WithContext(ctx).Where(deviceAgent.DeviceID.Eq(deviceID)).
@@ -1378,7 +1378,7 @@ func (s *Service) SetCurrentURL(ctx context.Context, deviceID, url, reason strin
 		}
 		payload, err := json.Marshal(auditPayload{Action: "failover", DeviceID: deviceID, Requester: deviceID, Outcome: "allow", Reason: reason, URL: url})
 		if err != nil {
-			return ipc.WrapError(ipc.CodeInternal, msg.T("Data encoding failed: ")+err.Error(), err)
+			return ipc.WrapError(ipc.CodeInternal, msg.Sprintf("Data encoding failed: %s", err.Error()), err)
 		}
 		auditRow := store.AuditRow{
 			TS: s.now(), AssetID: &deviceID, Source: auditSourceFleet, Kind: auditKindDeviceFailover,

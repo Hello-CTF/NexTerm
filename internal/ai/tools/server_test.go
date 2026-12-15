@@ -196,7 +196,7 @@ func TestTerminalCreateBackgroundStaysDetached(t *testing.T) {
 	if result.Terminal != nil {
 		t.Fatalf("background create must not carry a foreground payload: %+v", result.Terminal)
 	}
-	if !strings.Contains(result.Text, "detached terminal") || !strings.Contains(result.Text, `"Background Sessions"`) {
+	if !strings.Contains(result.Text, "detached terminal") || !strings.Contains(result.Text, `"Background sessions"`) {
 		t.Fatalf("text=%q", result.Text)
 	}
 	read := registry.Execute(context.Background(), "j", Scope{SessionID: "s", TabID: "t"}, Call{ID: "r", Name: "read_screen", Args: json.RawMessage(`{"tab_id":"tab-new"}`)}, nil)

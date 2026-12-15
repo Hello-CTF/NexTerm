@@ -217,7 +217,7 @@ func diagnosticsIPCError(err error) error {
 	case errors.Is(err, os.ErrNotExist):
 		return ipc.WrapError(ipc.CodeNotFound, msg.T("The diagnostics data does not exist"), err)
 	default:
-		return ipc.WrapError(ipc.CodeBadParam, msg.T("The diagnostics data path is invalid: ")+err.Error(), err)
+		return ipc.WrapError(ipc.CodeBadParam, msg.Sprintf("The diagnostics data path is invalid: %s", err.Error()), err)
 	}
 }
 
@@ -243,7 +243,7 @@ func registerDiagnosticsCommands(dispatcher *ipc.Dispatcher, s *diagnosticsServi
 					err = diagcapture.Disarm(s.paths)
 				}
 				if err != nil {
-					return diagnosticsStatusDTO{}, ipc.WrapError(ipc.CodeIO, msg.T("Unable to update the debug mode switch: ")+err.Error(), err)
+					return diagnosticsStatusDTO{}, ipc.WrapError(ipc.CodeIO, msg.Sprintf("Unable to update the debug mode switch: %s", err.Error()), err)
 				}
 				return s.status()
 			})
@@ -264,10 +264,10 @@ func registerDiagnosticsCommands(dispatcher *ipc.Dispatcher, s *diagnosticsServi
 					}
 					target = resolved
 				} else if err := os.MkdirAll(target, 0o700); err != nil {
-					return nil, ipc.WrapError(ipc.CodeIO, msg.T("Unable to create the diagnostics folder: ")+err.Error(), err)
+					return nil, ipc.WrapError(ipc.CodeIO, msg.Sprintf("Unable to create the diagnostics folder: %s", err.Error()), err)
 				}
 				if err := s.openPath(target); err != nil {
-					return nil, ipc.WrapError(ipc.CodeIO, msg.T("Unable to open the folder: ")+err.Error(), err)
+					return nil, ipc.WrapError(ipc.CodeIO, msg.Sprintf("Unable to open the folder: %s", err.Error()), err)
 				}
 				return nil, nil
 			})
@@ -285,7 +285,7 @@ func registerDiagnosticsCommands(dispatcher *ipc.Dispatcher, s *diagnosticsServi
 					return nil, diagnosticsIPCError(err)
 				}
 				if err := s.revealPath(archive); err != nil {
-					return nil, ipc.WrapError(ipc.CodeIO, msg.T("Unable to reveal the archive in the folder: ")+err.Error(), err)
+					return nil, ipc.WrapError(ipc.CodeIO, msg.Sprintf("Unable to reveal the archive in the folder: %s", err.Error()), err)
 				}
 				return nil, nil
 			})
@@ -324,7 +324,7 @@ func registerDiagnosticsCommands(dispatcher *ipc.Dispatcher, s *diagnosticsServi
 					return diagnosticsStatusDTO{}, err
 				}
 				if _, err := diagcapture.Clear(s.paths, s.activeDir()); err != nil {
-					return diagnosticsStatusDTO{}, ipc.WrapError(ipc.CodeIO, msg.T("Some debug records could not be deleted: ")+err.Error(), err)
+					return diagnosticsStatusDTO{}, ipc.WrapError(ipc.CodeIO, msg.Sprintf("Some debug records could not be deleted: %s", err.Error()), err)
 				}
 				return s.status()
 			})

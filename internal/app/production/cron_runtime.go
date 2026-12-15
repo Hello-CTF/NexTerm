@@ -534,7 +534,7 @@ func truncatedJobName(text string) string {
 }
 
 func reminderName(message string) string {
-	return msg.T("Reminder: ") + truncatedJobName(message)
+	return msg.Sprintf("Reminder: %s", truncatedJobName(message))
 }
 
 func cronModule(runtime *cronRuntime) Module {

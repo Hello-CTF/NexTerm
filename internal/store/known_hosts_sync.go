@@ -2,6 +2,7 @@ package store
 
 import (
 	"context"
+	"errors"
 
 	"github.com/Hello-CTF/NexTerm/internal/ipc"
 	"github.com/Hello-CTF/NexTerm/internal/msg"
@@ -144,36 +145,37 @@ func (s *Store) syncOptInGetOr(ctx context.Context, key string, fallback bool) (
 	return raw == "1", nil
 }
 
-func syncOptInUser(userID, what string) error {
+// syncOptInUser requires an account for a sync opt-in; signedOut is the message that names the content.
+func syncOptInUser(userID, signedOut string) error {
 	if userID == "" {
-		return badParam(msg.Errorf("You must sign in to an account before turning on %s sync", what))
+		return badParam(errors.New(signedOut))
 	}
 	return nil
 }
 
 func (s *Store) StateRuleSyncOptIn(ctx context.Context, userID string) (bool, error) {
-	if err := syncOptInUser(userID, msg.T("Status rules")); err != nil {
+	if err := syncOptInUser(userID, msg.T("You must sign in to an account before turning on status rule sync")); err != nil {
 		return false, err
 	}
 	return s.syncOptInGetOr(ctx, "sync.optin.state_rule."+userID, true)
 }
 
 func (s *Store) SetStateRuleSyncOptIn(ctx context.Context, userID string, enabled bool) error {
-	if err := syncOptInUser(userID, msg.T("Status rules")); err != nil {
+	if err := syncOptInUser(userID, msg.T("You must sign in to an account before turning on status rule sync")); err != nil {
 		return err
 	}
 	return s.SettingSet(ctx, "sync.optin.state_rule."+userID, syncOptInValue(enabled))
 }
 
 func (s *Store) SkillSyncOptIn(ctx context.Context, userID string) (bool, error) {
-	if err := syncOptInUser(userID, msg.T(" AI skills")); err != nil {
+	if err := syncOptInUser(userID, msg.T("You must sign in to an account before turning on AI skill sync")); err != nil {
 		return false, err
 	}
 	return s.syncOptInGetOr(ctx, "sync.optin.skill."+userID, true)
 }
 
 func (s *Store) SetSkillSyncOptIn(ctx context.Context, userID string, enabled bool) error {
-	if err := syncOptInUser(userID, msg.T(" AI skills")); err != nil {
+	if err := syncOptInUser(userID, msg.T("You must sign in to an account before turning on AI skill sync")); err != nil {
 		return err
 	}
 	return s.SettingSet(ctx, "sync.optin.skill."+userID, syncOptInValue(enabled))
@@ -181,14 +183,14 @@ func (s *Store) SetSkillSyncOptIn(ctx context.Context, userID string, enabled bo
 
 // MemorySyncOptIn defaults off: AI memory may hold sensitive notes, so it syncs only when the user opts in.
 func (s *Store) MemorySyncOptIn(ctx context.Context, userID string) (bool, error) {
-	if err := syncOptInUser(userID, msg.T(" AI memory")); err != nil {
+	if err := syncOptInUser(userID, msg.T("You must sign in to an account before turning on AI memory sync")); err != nil {
 		return false, err
 	}
 	return s.syncOptInGetOr(ctx, "sync.optin.memory."+userID, false)
 }
 
 func (s *Store) SetMemorySyncOptIn(ctx context.Context, userID string, enabled bool) error {
-	if err := syncOptInUser(userID, msg.T(" AI memory")); err != nil {
+	if err := syncOptInUser(userID, msg.T("You must sign in to an account before turning on AI memory sync")); err != nil {
 		return err
 	}
 	return s.SettingSet(ctx, "sync.optin.memory."+userID, syncOptInValue(enabled))
@@ -196,14 +198,14 @@ func (s *Store) SetMemorySyncOptIn(ctx context.Context, userID string, enabled b
 
 // CronSyncOptIn defaults off: synced scheduled jobs carry AI prompts and only ever run on the device they are bound to.
 func (s *Store) CronSyncOptIn(ctx context.Context, userID string) (bool, error) {
-	if err := syncOptInUser(userID, msg.T("Scheduled tasks")); err != nil {
+	if err := syncOptInUser(userID, msg.T("You must sign in to an account before turning on scheduled task sync")); err != nil {
 		return false, err
 	}
 	return s.syncOptInGetOr(ctx, "sync.optin.cron."+userID, false)
 }
 
 func (s *Store) SetCronSyncOptIn(ctx context.Context, userID string, enabled bool) error {
-	if err := syncOptInUser(userID, msg.T("Scheduled tasks")); err != nil {
+	if err := syncOptInUser(userID, msg.T("You must sign in to an account before turning on scheduled task sync")); err != nil {
 		return err
 	}
 	return s.SettingSet(ctx, "sync.optin.cron."+userID, syncOptInValue(enabled))

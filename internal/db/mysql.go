@@ -187,7 +187,7 @@ func querySQL(ctx context.Context, database *sql.DB, statement string, dialect s
 		return result, internalError(msg.T("SQL execution was canceled"), queryContext.Err())
 	}
 	if isSQLTransportError(err) {
-		return result, ipc.WrapError(ipc.CodeDisconnected, msg.Sprintf("The database connection was lost during SQL execution: %v", err), err)
+		return result, ipc.WrapError(ipc.CodeDisconnected, msg.Sprintf("Disconnected: the database connection was lost during SQL execution: %v", err), err)
 	}
 	message := err.Error()
 	result.Error = &message

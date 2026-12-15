@@ -32,7 +32,7 @@ func systemProtect(data []byte) ([]byte, error) {
 	cmd := exec.Command("/usr/bin/security", "-i")
 	cmd.Stdin = strings.NewReader(command)
 	if err := cmd.Run(); err != nil {
-		return nil, ipc.WrapError(ipc.CodeCrypto, msg.T("Encryption error: failed to write to the Keychain: ")+err.Error(), err)
+		return nil, ipc.WrapError(ipc.CodeCrypto, msg.Sprintf("Encryption error: failed to write to the Keychain: %s", err.Error()), err)
 	}
 	return envelope, nil
 }

@@ -134,7 +134,7 @@ func (s *Service) createPreviewLink(ctx context.Context, identity *account.Ident
 func (s *Service) writeAuditTx(ctx context.Context, tx *gorm.DB, kind string, payload auditPayload) error {
 	encoded, err := json.Marshal(payload)
 	if err != nil {
-		return ipc.WrapError(ipc.CodeInternal, msg.T("Data encoding failed: ")+err.Error(), err)
+		return ipc.WrapError(ipc.CodeInternal, msg.Sprintf("Data encoding failed: %s", err.Error()), err)
 	}
 	row := store.AuditRow{TS: s.now(), Source: auditSourceSharing, Kind: kind, PayloadJSON: string(encoded), OwnerID: ipc.OwnerID(ctx)}
 	if err := store.QueryOn(s.db, tx, s.q.AuditRow.WithContext(ctx)).Create(&row); err != nil {

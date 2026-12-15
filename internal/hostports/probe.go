@@ -156,9 +156,7 @@ func posixProbe(req ProbeRequest, host string) string {
 		return "curl -sS -g -o /dev/null -w '%{http_code} %{time_total}\\n' --max-time 10 --proto '=http,https' -- " + quotePOSIX(req.URL)
 	}
 	h, p := quotePOSIX(host), quotePOSIX(strconv.Itoa(int(req.Port)))
-	return "if command -v nc >/dev/null 2>&1; then nc -z -v -w 5 " + h + " " + p +
-		"; elif command -v bash >/dev/null 2>&1 && command -v timeout >/dev/null 2>&1; then timeout 5 bash -c 'exec 3<>\"/dev/tcp/$0/$1\"' " + h + " " + p +
-		msg.T("; else echo 'The host has neither nc nor bash with timeout' >&2; exit 127; fi")
+	return msg.Sprintf("if command -v nc >/dev/null 2>&1; then nc -z -v -w 5 %s %s; elif command -v bash >/dev/null 2>&1 && command -v timeout >/dev/null 2>&1; then timeout 5 bash -c 'exec 3<>\"/dev/tcp/$0/$1\"' %s %s; else echo 'The host has neither nc nor bash with timeout' >&2; exit 127; fi", h, p, h, p)
 }
 
 func powerShellProbe(req ProbeRequest, host string) string {

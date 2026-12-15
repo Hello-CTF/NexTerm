@@ -49,7 +49,7 @@ func TestDisconnectedTriggerMatchesActualToolResult(t *testing.T) {
 	if !strings.Contains(prompt, `if a result says "disconnected"`) {
 		t.Fatalf("system prompt lacks the disconnected trigger: %s", prompt)
 	}
-	const actual = "The connection was closed: the database service has shut down. Reconnect."
+	const actual = "Disconnected: the database service has shut down. Reconnect."
 	message := schema.ToolMessage(`{"ok":false,"text":"`+actual+`","exitCode":1,"truncated":false}`, "call-1")
 	message.ToolName = "db_query"
 	projected := provider.ProjectModelMessages([]*schema.Message{message})

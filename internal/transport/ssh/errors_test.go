@@ -414,7 +414,7 @@ func TestConnectErrorUserMessage(t *testing.T) {
 		{
 			name:  "missing endpoint",
 			err:   &ConnectError{Kind: ErrorKindNetwork, Op: "dial", Err: errors.New("boom")},
-			wants: []string{"Target host", "network connection failed"},
+			wants: []string{"SSH connection to the target host failed", "network connection failed"},
 		},
 	}
 	for _, test := range tests {

@@ -655,7 +655,7 @@ func (e *Engine) groupUpsertTxBound(ctx context.Context, tx *gorm.DB, payload gr
 		Where(tombstone.ID.Eq(payload.ID)).
 		Where(ownerConditions(ctx, tombstone.TableName())...).
 		Delete(); err != nil {
-		return ipc.WrapError(ipc.CodeDB, msg.T("Database error: ")+err.Error(), err)
+		return ipc.WrapError(ipc.CodeDB, msg.Sprintf("Database error: %s", err.Error()), err)
 	}
 	return nil
 }
@@ -892,7 +892,7 @@ func (e *Engine) credentialUpsertTxBound(ctx context.Context, tx *gorm.DB, paylo
 		Where(tombstone.ID.Eq(payload.ID)).
 		Where(ownerConditions(ctx, tombstone.TableName())...).
 		Delete(); err != nil {
-		return false, ipc.WrapError(ipc.CodeDB, msg.T("Database error: ")+err.Error(), err)
+		return false, ipc.WrapError(ipc.CodeDB, msg.Sprintf("Database error: %s", err.Error()), err)
 	}
 	return landed, nil
 }

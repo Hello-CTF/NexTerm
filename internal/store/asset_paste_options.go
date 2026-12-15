@@ -70,7 +70,7 @@ func validateAssetPasteOptions(raw string) error {
 		if encoded, exists := options[key]; exists && string(encoded) != "null" {
 			var flag bool
 			if err := json.Unmarshal(encoded, &flag); err != nil {
-				return badParam(errString(key + msg.T(" must be a boolean")))
+				return badParam(errString(msg.Sprintf("%s must be a boolean", key)))
 			}
 		}
 	}
@@ -82,7 +82,7 @@ func validateAssetPasteOptions(raw string) error {
 		}
 		var value string
 		if err := json.Unmarshal(encoded, &value); err != nil {
-			return badParam(errString(key + msg.T(" must be a string")))
+			return badParam(errString(msg.Sprintf("%s must be a string", key)))
 		}
 		normalized, err := normalizePasteDir(value)
 		if err != nil {

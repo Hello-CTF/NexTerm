@@ -185,7 +185,7 @@ func validateInventoryPatch(current AssetRow, patch AssetPatch) error {
 		currentValue, currentExists := currentOptions[key]
 		newValue, newExists := newOptions[key]
 		if currentExists != newExists || !reflect.DeepEqual(currentValue, newValue) {
-			return inventoryReadOnly(meta, msg.T("Source option ")+key)
+			return inventoryReadOnly(meta, msg.Sprintf("Source option %s", key))
 		}
 	}
 	return nil

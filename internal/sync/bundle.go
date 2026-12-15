@@ -926,7 +926,7 @@ func (s *Service) ImportBundle(ctx context.Context, request ImportBundleRequest)
 				Where(credential.ID.Eq(tombstone.id)).
 				Where(ownerConditions(ctx, credential.TableName())...).
 				Delete(); err != nil {
-				return ipc.WrapError(ipc.CodeDB, msg.T("Database error: ")+err.Error(), err)
+				return ipc.WrapError(ipc.CodeDB, msg.Sprintf("Database error: %s", err.Error()), err)
 			}
 			if err := tx.Clauses(clause.OnConflict{
 				Columns: []clause.Column{{Name: "owner_id"}, {Name: "id"}},
@@ -935,7 +935,7 @@ func (s *Service) ImportBundle(ctx context.Context, request ImportBundleRequest)
 				}),
 				Where: clause.Where{Exprs: []clause.Expression{clause.Eq{Column: clause.Column{Name: "owner_id"}, Value: ipc.OwnerID(ctx)}}},
 			}).Create(&store.CredentialTombstone{ID: tombstone.id, DeletedAt: tombstone.deletedAt, OwnerID: ipc.OwnerID(ctx)}).Error; err != nil {
-				return ipc.WrapError(ipc.CodeDB, msg.T("Database error: ")+err.Error(), err)
+				return ipc.WrapError(ipc.CodeDB, msg.Sprintf("Database error: %s", err.Error()), err)
 			}
 		}
 		return nil
@@ -1013,14 +1013,14 @@ func (s *Service) ImportBundle(ctx context.Context, request ImportBundleRequest)
 func (s *Service) importAssetTx(ctx context.Context, tx *gorm.DB, index int, row store.AssetRow, base *store.AssetRow) (bool, error) {
 	savepoint := fmt.Sprintf("import_asset_%d", index)
 	if err := tx.SavePoint(savepoint).Error; err != nil {
-		return false, ipc.WrapError(ipc.CodeDB, msg.T("Database error: ")+err.Error(), err)
+		return false, ipc.WrapError(ipc.CodeDB, msg.Sprintf("Database error: %s", err.Error()), err)
 	}
 	created, err := s.store.AssetUpsertGuardedTx(ctx, tx, row, base)
 	if err == nil {
 		return created, nil
 	}
 	if rollbackErr := tx.RollbackTo(savepoint).Error; rollbackErr != nil {
-		return false, ipc.WrapError(ipc.CodeDB, msg.T("Database error: ")+rollbackErr.Error(), rollbackErr)
+		return false, ipc.WrapError(ipc.CodeDB, msg.Sprintf("Database error: %s", rollbackErr.Error()), rollbackErr)
 	}
 	return false, err
 }
@@ -1035,7 +1035,7 @@ func (s *Service) importAssetTx(ctx context.Context, tx *gorm.DB, index int, row
 func (s *Service) importCredentialTx(ctx context.Context, tx *gorm.DB, cred preparedCred, snapshot *store.CredentialRow, report *ImportReport, warnf func(string, ...any)) (*store.CredentialRow, bool, error) {
 	savepoint := fmt.Sprintf("import_credential_%s", cred.id)
 	if err := tx.SavePoint(savepoint).Error; err != nil {
-		return nil, false, ipc.WrapError(ipc.CodeDB, msg.T("Database error: ")+err.Error(), err)
+		return nil, false, ipc.WrapError(ipc.CodeDB, msg.Sprintf("Database error: %s", err.Error()), err)
 	}
 	landed, err := s.engine.credentialUpsertTxBound(ctx, tx, credentialObject{
 		ID: cred.id, Name: cred.name, Kind: cred.kind, UpdatedAt: cred.updatedAt,
@@ -1055,7 +1055,7 @@ func (s *Service) importCredentialTx(ctx context.Context, tx *gorm.DB, cred prep
 		}, false, nil
 	}
 	if rollbackErr := tx.RollbackTo(savepoint).Error; rollbackErr != nil {
-		return nil, false, ipc.WrapError(ipc.CodeDB, msg.T("Database error: ")+rollbackErr.Error(), rollbackErr)
+		return nil, false, ipc.WrapError(ipc.CodeDB, msg.Sprintf("Database error: %s", rollbackErr.Error()), rollbackErr)
 	}
 	if errors.Is(err, store.ErrWriteConflict) {
 		report.Conflicts++
@@ -1090,7 +1090,7 @@ func (s *Service) compensateCredentialTx(ctx context.Context, tx *gorm.DB, credI
 			Where(writtenConds...).
 			Delete()
 		if err != nil {
-			return ipc.WrapError(ipc.CodeDB, msg.T("Database error: ")+err.Error(), err)
+			return ipc.WrapError(ipc.CodeDB, msg.Sprintf("Database error: %s", err.Error()), err)
 		}
 		compensated = info.RowsAffected == 1
 	} else {
@@ -1104,7 +1104,7 @@ func (s *Service) compensateCredentialTx(ctx context.Context, tx *gorm.DB, credI
 				"created_at": prior.CreatedAt, "updated_at": prior.UpdatedAt,
 			})
 		if err != nil {
-			return ipc.WrapError(ipc.CodeDB, msg.T("Database error: ")+err.Error(), err)
+			return ipc.WrapError(ipc.CodeDB, msg.Sprintf("Database error: %s", err.Error()), err)
 		}
 		compensated = info.RowsAffected == 1
 		if !compensated {
@@ -1126,7 +1126,7 @@ func (s *Service) compensateCredentialTx(ctx context.Context, tx *gorm.DB, credI
 			DoUpdates: clause.AssignmentColumns([]string{"deleted_at"}),
 			Where:     clause.Where{Exprs: []clause.Expression{clause.Eq{Column: clause.Column{Name: "owner_id"}, Value: ipc.OwnerID(ctx)}}},
 		}).Create(priorTombstone).Error; err != nil {
-			return ipc.WrapError(ipc.CodeDB, msg.T("Database error: ")+err.Error(), err)
+			return ipc.WrapError(ipc.CodeDB, msg.Sprintf("Database error: %s", err.Error()), err)
 		}
 	}
 	return nil
@@ -1144,7 +1144,7 @@ func (s *Service) credentialRowMatches(ctx context.Context, tx *gorm.DB, credID 
 		return false, nil
 	}
 	if err != nil {
-		return false, ipc.WrapError(ipc.CodeDB, msg.T("Database error: ")+err.Error(), err)
+		return false, ipc.WrapError(ipc.CodeDB, msg.Sprintf("Database error: %s", err.Error()), err)
 	}
 	return row.Name == target.Name && row.Kind == target.Kind && row.Cipher == target.Cipher &&
 		bytes.Equal(row.Nonce, target.Nonce) && bytes.Equal(row.Blob, target.Blob) && row.KEKHint == target.KEKHint &&
@@ -1162,7 +1162,7 @@ func (s *Service) inImportTx(ctx context.Context, apply func(*gorm.DB) error) er
 		return applyErr
 	}
 	if err != nil {
-		return ipc.WrapError(ipc.CodeDB, msg.T("Database error: ")+err.Error(), err)
+		return ipc.WrapError(ipc.CodeDB, msg.Sprintf("Database error: %s", err.Error()), err)
 	}
 	return nil
 }

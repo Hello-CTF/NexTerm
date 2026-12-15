@@ -275,7 +275,7 @@ type restoreSetupError struct {
 }
 
 func (e *restoreSetupError) Error() string {
-	return msg.T("Failed to restore the AI task: ") + e.err.Error()
+	return msg.Sprintf("Failed to restore the AI task: %s", e.err.Error())
 }
 func (e *restoreSetupError) Unwrap() error { return e.err }
 

@@ -92,7 +92,7 @@ func (o *objectStore) currentHead(ctx context.Context, userID string) (string, e
 		return genesisHead(userID), nil
 	}
 	if err != nil {
-		return "", ipc.WrapError(ipc.CodeDB, msg.T("Database error: ")+err.Error(), err)
+		return "", ipc.WrapError(ipc.CodeDB, msg.Sprintf("Database error: %s", err.Error()), err)
 	}
 	return row.HeadHash, nil
 }
@@ -105,7 +105,7 @@ func (o *objectStore) maxSeq(ctx context.Context, userID string) (int64, error) 
 		UnderlyingDB().
 		Select("COALESCE(MAX(seq), 0)").
 		Scan(&maxSeq).Error; err != nil {
-		return 0, ipc.WrapError(ipc.CodeDB, msg.T("Database error: ")+err.Error(), err)
+		return 0, ipc.WrapError(ipc.CodeDB, msg.Sprintf("Database error: %s", err.Error()), err)
 	}
 	return maxSeq, nil
 }
@@ -128,7 +128,7 @@ func (o *objectStore) push(ctx context.Context, userID, knownHead string, object
 		headModel := o.q.UserSyncHead
 		if err := tx.Clauses(clause.OnConflict{Columns: []clause.Column{{Name: "user_id"}}, DoNothing: true}).
 			Create(&store.UserSyncHead{UserID: userID, HeadHash: genesisHead(userID)}).Error; err != nil {
-			return ipc.WrapError(ipc.CodeDB, msg.T("Database error: ")+err.Error(), err)
+			return ipc.WrapError(ipc.CodeDB, msg.Sprintf("Database error: %s", err.Error()), err)
 		}
 		// Serialize sequence allocation on the per-user head row. Without a row
 		// lock, concurrent transactions can observe the same MAX(seq) and
@@ -136,7 +136,7 @@ func (o *objectStore) push(ctx context.Context, userID, knownHead string, object
 		q := store.QueryOn(o.db, tx, headModel.WithContext(ctx)).Clauses(clause.Locking{Strength: "UPDATE"}).Where(headModel.UserID.Eq(userID))
 		row, err := q.First()
 		if err != nil {
-			return ipc.WrapError(ipc.CodeDB, msg.T("Database error: ")+err.Error(), err)
+			return ipc.WrapError(ipc.CodeDB, msg.Sprintf("Database error: %s", err.Error()), err)
 		}
 		current := row.HeadHash
 		if current != knownHead {
@@ -148,7 +148,7 @@ func (o *objectStore) push(ctx context.Context, userID, knownHead string, object
 			UnderlyingDB().
 			Select("COALESCE(MAX(seq), 0)").
 			Scan(&maxSeq).Error; err != nil {
-			return ipc.WrapError(ipc.CodeDB, msg.T("Database error: ")+err.Error(), err)
+			return ipc.WrapError(ipc.CodeDB, msg.Sprintf("Database error: %s", err.Error()), err)
 		}
 		entries := make([]appliedEntry, 0, len(objects))
 		seen := make(map[string]bool, len(objects))
@@ -171,7 +171,7 @@ func (o *objectStore) push(ctx context.Context, userID, knownHead string, object
 				skipped++
 				continue
 			case err != nil && !errors.Is(err, gorm.ErrRecordNotFound):
-				return ipc.WrapError(ipc.CodeDB, msg.T("Database error: ")+err.Error(), err)
+				return ipc.WrapError(ipc.CodeDB, msg.Sprintf("Database error: %s", err.Error()), err)
 			}
 			maxSeq++
 			blobHash := hashBlob(object.Blob)
@@ -179,7 +179,7 @@ func (o *objectStore) push(ctx context.Context, userID, knownHead string, object
 				Columns:   []clause.Column{{Name: "user_id"}, {Name: "id"}},
 				DoUpdates: clause.AssignmentColumns([]string{"seq", "blob", "blob_hash"}),
 			}).Create(&store.UserSyncObject{UserID: userID, ID: object.ID, Seq: maxSeq, Blob: object.Blob, BlobHash: blobHash[:]}).Error; err != nil {
-				return ipc.WrapError(ipc.CodeDB, msg.T("Database error: ")+err.Error(), err)
+				return ipc.WrapError(ipc.CodeDB, msg.Sprintf("Database error: %s", err.Error()), err)
 			}
 			entries = append(entries, appliedEntry{seq: maxSeq, id: object.ID, blobHash: hashBlobHex(object.Blob)})
 		}
@@ -195,7 +195,7 @@ func (o *objectStore) push(ctx context.Context, userID, knownHead string, object
 				Columns:   []clause.Column{{Name: "user_id"}},
 				DoUpdates: clause.AssignmentColumns([]string{"head_hash"}),
 			}).Create(&store.UserSyncHead{UserID: userID, HeadHash: current}).Error; err != nil {
-				return ipc.WrapError(ipc.CodeDB, msg.T("Database error: ")+err.Error(), err)
+				return ipc.WrapError(ipc.CodeDB, msg.Sprintf("Database error: %s", err.Error()), err)
 			}
 		}
 		applied = len(entries)
@@ -206,7 +206,7 @@ func (o *objectStore) push(ctx context.Context, userID, knownHead string, object
 		if errors.Is(err, errHeadMismatch) {
 			return 0, 0, "", 0, errHeadMismatch
 		}
-		return 0, 0, "", 0, ipc.WrapError(ipc.CodeDB, msg.T("Database error: ")+err.Error(), err)
+		return 0, 0, "", 0, ipc.WrapError(ipc.CodeDB, msg.Sprintf("Database error: %s", err.Error()), err)
 	}
 	return applied, skipped, head, maxSeq, nil
 }
@@ -275,7 +275,7 @@ func (o *objectStore) deleteObject(ctx context.Context, userID, id, knownHead, b
 		return "", 0, errHeadMismatch
 	}
 	if err != nil {
-		return "", 0, ipc.WrapError(ipc.CodeDB, msg.T("Database error: ")+err.Error(), err)
+		return "", 0, ipc.WrapError(ipc.CodeDB, msg.Sprintf("Database error: %s", err.Error()), err)
 	}
 	return head, maxSeq, nil
 }
@@ -304,7 +304,7 @@ func (o *objectStore) pull(ctx context.Context, userID string, sinceSeq int64, i
 		Where(objectModel.UserID.Eq(userID), objectModel.Seq.Gt(sinceSeq)).
 		Order(objectModel.Seq).
 		Scan(&rows); err != nil {
-		return nil, "", 0, 0, false, ipc.WrapError(ipc.CodeDB, msg.T("Database error: ")+err.Error(), err)
+		return nil, "", 0, 0, false, ipc.WrapError(ipc.CodeDB, msg.Sprintf("Database error: %s", err.Error()), err)
 	}
 	for _, row := range rows {
 		if len(row.Blob) == 0 {
@@ -336,7 +336,7 @@ func (o *objectStore) pull(ctx context.Context, userID string, sinceSeq int64, i
 			continue
 		}
 		if err != nil {
-			return nil, "", 0, 0, false, ipc.WrapError(ipc.CodeDB, msg.T("Database error: ")+err.Error(), err)
+			return nil, "", 0, 0, false, ipc.WrapError(ipc.CodeDB, msg.Sprintf("Database error: %s", err.Error()), err)
 		}
 		if len(row.Blob) == 0 {
 			continue
@@ -368,7 +368,7 @@ func (o *objectStore) idList(ctx context.Context, userID string) (entries []IDEn
 		Order(objectModel.Seq).
 		Limit(maxIDListEntries + 1).
 		Scan(&rows); err != nil {
-		return nil, "", 0, ipc.WrapError(ipc.CodeDB, msg.T("Database error: ")+err.Error(), err)
+		return nil, "", 0, ipc.WrapError(ipc.CodeDB, msg.Sprintf("Database error: %s", err.Error()), err)
 	}
 	entries = []IDEntry{}
 	for _, row := range rows {

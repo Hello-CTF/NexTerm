@@ -96,7 +96,7 @@ func (e *Error) WithDetail(detail any) *Error {
 }
 
 func BadParam(cause error) *Error {
-	return WrapError(CodeBadParam, msg.T("Argument error: ")+cause.Error(), cause)
+	return WrapError(CodeBadParam, msg.Sprintf("Argument error: %s", cause.Error()), cause)
 }
 
 func badDecode(cause error) *Error {

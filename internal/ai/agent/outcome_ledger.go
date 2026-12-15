@@ -207,7 +207,7 @@ func marshalOutcomeResult(result any) (string, error) {
 	}
 	encoded, err := json.Marshal(result)
 	if err != nil {
-		return "", ipc.WrapError(ipc.CodeBadParam, msg.T("Failed to encode the outcome result: ")+err.Error(), err)
+		return "", ipc.WrapError(ipc.CodeBadParam, msg.Sprintf("Failed to encode the outcome result: %s", err.Error()), err)
 	}
 	return string(encoded), nil
 }

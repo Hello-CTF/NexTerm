@@ -289,7 +289,7 @@ func SessionScope(ruling Ruling) string {
 	parts := make([]string, 0, len(ruling.ApprovalKinds()))
 	for _, kind := range ruling.ApprovalKinds() {
 		if kind == KindProgram {
-			parts = append(parts, strings.Join(ruling.Programs, ", ")+msg.T(" command"))
+			parts = append(parts, msg.Sprintf("%s command", strings.Join(ruling.Programs, ", ")))
 			continue
 		}
 		label, ok := kindLabels[kind]

@@ -111,7 +111,7 @@ func ParseOptions(raw string) (Options, error) {
 		if encoded, ok := fields[key]; ok && string(encoded) != "null" {
 			var text string
 			if err := json.Unmarshal(encoded, &text); err != nil {
-				return Options{}, ipc.NewError(ipc.CodeBadParam, key+msg.T(" must be a string"))
+				return Options{}, ipc.NewError(ipc.CodeBadParam, msg.Sprintf("%s must be a string", key))
 			}
 		}
 	}

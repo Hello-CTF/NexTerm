@@ -546,7 +546,7 @@ func describeHelperBuildIn(build supervisor.HelperBuild, started string, inShare
 	}
 	switch {
 	case build.Notice() != "":
-		lines = append(lines, msg.T("Note: ")+build.Notice())
+		lines = append(lines, msg.Sprintf("Note: %s", build.Notice()))
 	case build.Stale && build.StaleReason == "env":
 		// Outside the shared directory it is replaced on the next check, so there is nothing to tell.
 	case build.Stale:

@@ -313,7 +313,7 @@ type p2pOpenAudit struct {
 func (s *Service) auditP2P(ctx context.Context, kind, deviceID string, payload any) error {
 	encoded, err := json.Marshal(payload)
 	if err != nil {
-		return ipc.WrapError(ipc.CodeInternal, msg.T("Data encoding failed: ")+err.Error(), err)
+		return ipc.WrapError(ipc.CodeInternal, msg.Sprintf("Data encoding failed: %s", err.Error()), err)
 	}
 	row := store.AuditRow{TS: s.now(), Source: auditSourceFleet, Kind: kind, PayloadJSON: string(encoded), OwnerID: ipc.OwnerID(ctx), AssetID: &deviceID}
 	if err := s.q.AuditRow.WithContext(ctx).Create(&row); err != nil {

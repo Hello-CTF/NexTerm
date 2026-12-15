@@ -74,33 +74,30 @@ func (e *ConnectError) UserMessage() string {
 	if errors.As(e, &keyErr) {
 		return keyErr.UserMessage()
 	}
-	target := msg.T("Target host")
-	if e.Host != "" {
-		target = endpointString(e.Host, e.Port)
-	}
+	target := e.target()
 	if e.Kind == ErrorKindCanceled {
-		return msg.T("SSH connection ") + target + msg.T(" canceled")
+		return msg.Sprintf("SSH connection to %s was canceled", target)
 	}
-	var message strings.Builder
-	message.WriteString(msg.T("SSH connection "))
-	message.WriteString(target)
+	route := target
 	if e.Jump != "" {
-		message.WriteString(msg.T(" (via jump host "))
-		message.WriteString(e.Jump)
-		message.WriteString(")")
+		route = msg.Sprintf("%s (via jump host %s)", route, e.Jump)
 	}
 	if e.Proxy != "" {
-		message.WriteString(msg.T(" (via proxy "))
-		message.WriteString(e.Proxy)
-		message.WriteString(")")
+		route = msg.Sprintf("%s (via proxy %s)", route, e.Proxy)
 	}
-	message.WriteString(msg.T(" failed: "))
-	message.WriteString(userGuidanceForKind(e.Kind))
 	var exitErr *proxyCommandExitError
 	if errors.As(e, &exitErr) {
-		message.WriteString(exitErr.userDetail())
+		return msg.Sprintf("SSH connection to %s failed: %s %s", route, userGuidanceForKind(e.Kind), exitErr.userDetail())
 	}
-	return message.String()
+	return msg.Sprintf("SSH connection to %s failed: %s", route, userGuidanceForKind(e.Kind))
+}
+
+// target names the host a connection error is about, or the target host in general when the error has none.
+func (e *ConnectError) target() string {
+	if e.Host == "" {
+		return msg.T("the target host")
+	}
+	return endpointString(e.Host, e.Port)
 }
 
 func userGuidanceForKind(kind ErrorKind) string {

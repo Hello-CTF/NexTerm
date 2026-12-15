@@ -123,7 +123,7 @@ func shellSupport(exec TargetExec, shell Shell) ShellSupport {
 		switch exec {
 		case ExecPOSIX:
 			support.Support = ShellUnsupported
-			support.Reason = msg.T("The target is not Windows, so it cannot run the ") + shellLabel(shell) + msg.T(" command")
+			support.Reason = shellUnsupportedReason(shell)
 		case ExecSSH:
 			support.Support = ShellDetect
 			support.Reason = msg.T("Check whether this SSH host is Windows before running")
@@ -132,14 +132,12 @@ func shellSupport(exec TargetExec, shell Shell) ShellSupport {
 	return support
 }
 
-func shellLabel(shell Shell) string {
-	switch shell {
-	case ShellPowerShell:
-		return "PowerShell"
-	case ShellCmd:
-		return "cmd"
+// shellUnsupportedReason says why a target that is not Windows cannot run a Windows shell's command.
+func shellUnsupportedReason(shell Shell) string {
+	if shell == ShellCmd {
+		return msg.T("The target is not Windows, so it cannot run cmd commands")
 	}
-	return "POSIX shell"
+	return msg.T("The target is not Windows, so it cannot run PowerShell commands")
 }
 
 // capabilityFor reports what a resolved target supports.
@@ -248,7 +246,7 @@ func probeWindows(ctx context.Context, target Target) (bool, string) {
 	}
 	if err != nil {
 		if _, remoteExit := base.ExitCode(err); !remoteExit {
-			return false, msg.T("Platform detection failed, not run: ") + err.Error()
+			return false, msg.Sprintf("Platform detection failed, not run: %s", err.Error())
 		}
 	}
 	return false, msg.T("This SSH host is not Windows (Windows PowerShell not detected); not run")

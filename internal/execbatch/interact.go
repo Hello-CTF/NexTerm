@@ -192,7 +192,7 @@ func (s *interactState) malformed(reason string) {
 	if !s.allow() {
 		return
 	}
-	s.warn(msg.T("The script printed a malformed directive, which is shown as normal output: ") + reason)
+	s.warn(msg.Sprintf("The script printed a malformed directive, which is shown as normal output: %s", reason))
 }
 
 // flushProgress delivers a PROGRESS value that the rate limit coalesced.
@@ -243,7 +243,7 @@ func (s *interactState) handle(d Directive) error {
 	}
 	s.flushProgress()
 	if s.stdin == nil {
-		s.warn(msg.T("Unable to pass interactive input to the script (") + s.stdinWhy + msg.T("), input requests were ignored and the script will read empty input"))
+		s.warn(msg.Sprintf("Unable to pass interactive input to the script (%s), input requests were ignored and the script will read empty input", s.stdinWhy))
 		return nil
 	}
 	if s.prompts >= maxPromptsPerTarget {
@@ -291,7 +291,7 @@ func (s *interactState) handle(d Directive) error {
 
 func stdinUnavailableReason(transport base.Transport) string {
 	if !execStdinSupported(transport) {
-		return msg.T("Connection type ") + transport.Kind() + msg.T(" has an execution channel without standard input; only SSH supports it")
+		return msg.Sprintf("Connection type %s has an execution channel without standard input; only SSH supports it", transport.Kind())
 	}
 	return msg.T("Standard input is unavailable")
 }

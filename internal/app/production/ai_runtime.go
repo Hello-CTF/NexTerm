@@ -99,7 +99,7 @@ func productionGrantTargetValidator(services *ProductionServices) guard.TargetVa
 			Where(userDevice.ID.Eq(strings.TrimPrefix(deviceID, "device/")), userDevice.UserID.Eq(userID), userDevice.RevokedAt.IsNull()).
 			Count()
 		if err != nil {
-			return ipc.WrapError(ipc.CodeDB, msg.T("Database error: ")+err.Error(), err)
+			return ipc.WrapError(ipc.CodeDB, msg.Sprintf("Database error: %s", err.Error()), err)
 		}
 		if count != 1 {
 			return ipc.NewError(ipc.CodeForbidden, msg.T("The authorized device does not exist or does not belong to the current user"))
@@ -352,7 +352,7 @@ func (r *productionScopeResolver) ResolveScope(ctx context.Context, conversation
 		if persistErr := r.persist(ctx, conversationID, tools.Scope{ConnID: scope.ConnID}); persistErr != nil {
 			return tools.Scope{}, persistErr
 		}
-		return tools.Scope{}, ipc.WrapError(ipc.CodeForbidden, err.Error()+msg.T("; this conversation no longer has a terminal binding to the device. Send a message to continue."), err)
+		return tools.Scope{}, ipc.WrapError(ipc.CodeForbidden, msg.Sprintf("%s; this conversation no longer has a terminal binding to the device. Send a message to continue.", err.Error()), err)
 	}
 	if err != nil || !changed || conversationID == "" {
 		return resolved, err
@@ -502,7 +502,7 @@ func (r *productionScopeResolver) validateDeviceScope(ctx context.Context, devic
 	userDevice := query.Use(r.storage.GORM()).UserDevice
 	row, err := userDevice.WithContext(ctx).Where(userDevice.ID.Eq(deviceID)).First()
 	if err != nil && !errors.Is(err, gorm.ErrRecordNotFound) {
-		return ipc.WrapError(ipc.CodeDB, msg.T("Database error: ")+err.Error(), err)
+		return ipc.WrapError(ipc.CodeDB, msg.Sprintf("Database error: %s", err.Error()), err)
 	}
 	if ownerID := ipc.OwnerID(ctx); err == nil && ownerID != "" && row.UserID != ownerID {
 		return ipc.NewError(ipc.CodeForbidden, msg.T("The device in the AI terminal scope does not belong to the current user"))
@@ -511,7 +511,7 @@ func (r *productionScopeResolver) validateDeviceScope(ctx context.Context, devic
 		return ipc.WrapError(ipc.CodeForbidden, msg.T("The device in the AI terminal scope does not exist; select the host again and retry"), errStaleDeviceScope)
 	}
 	if row.RevokedAt != nil {
-		return ipc.WrapError(ipc.CodeForbidden, msg.T("Device \"")+row.Name+msg.T("\" has been revoked and its terminals cannot be used; reconnect or choose another host"), errStaleDeviceScope)
+		return ipc.WrapError(ipc.CodeForbidden, msg.Sprintf("Device \"%s\" has been revoked and its terminals cannot be used; reconnect or choose another host", row.Name), errStaleDeviceScope)
 	}
 	return nil
 }
@@ -628,7 +628,7 @@ func resolveProductionExecTargets(ctx context.Context, services *ProductionServi
 			if strings.HasPrefix(assetID, "device/") {
 				// Devices have no tags, so they can only be named explicitly; ownership is checked before any session lookup.
 				if len(tags) > 0 {
-					return tools.ExecTargetSet{}, ipc.NewError(ipc.CodeBadParam, msg.T("Managed devices have no tags and cannot be combined with the tags filter: ")+assetID)
+					return tools.ExecTargetSet{}, ipc.NewError(ipc.CodeBadParam, msg.Sprintf("Managed devices have no tags and cannot be combined with the tags filter: %s", assetID))
 				}
 				if err := productionScopeValidator(services).validateScopeAsset(validationCtx, assetID); err != nil {
 					return tools.ExecTargetSet{}, err
@@ -641,10 +641,10 @@ func resolveProductionExecTargets(ctx context.Context, services *ProductionServi
 				return tools.ExecTargetSet{}, productionScopeError(err)
 			}
 			if asset.Kind != session.KindSSH {
-				return tools.ExecTargetSet{}, ipc.NewError(ipc.CodeUnsupported, msg.T("Multi-host exec_commands supports only SSH assets and managed devices (device/...): ")+assetID)
+				return tools.ExecTargetSet{}, ipc.NewError(ipc.CodeUnsupported, msg.Sprintf("Multi-host exec_commands supports only SSH assets and managed devices (device/...): %s", assetID))
 			}
 			if !productionAssetMatchesTags(asset, tags) {
-				return tools.ExecTargetSet{}, ipc.NewError(ipc.CodeBadParam, msg.T("Explicit asset does not match the tags filter: ")+assetID)
+				return tools.ExecTargetSet{}, ipc.NewError(ipc.CodeBadParam, msg.Sprintf("Explicit asset does not match the tags filter: %s", assetID))
 			}
 			candidates = append(candidates, asset)
 		}
@@ -669,7 +669,7 @@ func resolveProductionExecTargets(ctx context.Context, services *ProductionServi
 	for _, assetID := range deviceAssetIDs {
 		sessionID, err := resolver.liveSessionForAsset(validationCtx, assetID)
 		if err != nil {
-			return tools.ExecTargetSet{}, ipc.WrapError(ipc.CodeDisconnected, msg.T("Device ")+assetID+msg.T(" has no healthy online session; multi-host execution does not connect devices automatically, so connect it on the Devices page first"), err)
+			return tools.ExecTargetSet{}, ipc.WrapError(ipc.CodeDisconnected, msg.Sprintf("Device %s has no healthy online session; multi-host execution does not connect devices automatically, so connect it on the Devices page first", assetID), err)
 		}
 		connected, err := services.Sessions.SessionFor(validationCtx, sessionID)
 		if err != nil {

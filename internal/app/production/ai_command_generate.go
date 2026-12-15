@@ -152,14 +152,14 @@ func (r *aiCommandRuntime) generate(ctx context.Context, request aiCommandGenera
 	defer cancel()
 	chatModel, _, err := r.model(ctx)
 	if err != nil {
-		return aiCommandGenerateDTO{}, ipc.WrapError(ipc.CodeUnsupported, msg.T("AI model is unavailable: ")+err.Error(), err)
+		return aiCommandGenerateDTO{}, ipc.WrapError(ipc.CodeUnsupported, msg.Sprintf("AI model is unavailable: %s", err.Error()), err)
 	}
 	response, err := chatModel.Generate(ctx, []*schema.Message{schema.UserMessage(aiCommandPrompt(request))})
 	if err != nil {
 		if errors.Is(err, context.DeadlineExceeded) {
 			return aiCommandGenerateDTO{}, ipc.WrapError(ipc.CodeTimeout, msg.T("AI command generation timed out"), err)
 		}
-		return aiCommandGenerateDTO{}, ipc.WrapError(ipc.CodeIO, msg.T("AI command generation failed: ")+err.Error(), err)
+		return aiCommandGenerateDTO{}, ipc.WrapError(ipc.CodeIO, msg.Sprintf("AI command generation failed: %s", err.Error()), err)
 	}
 	if response == nil {
 		return aiCommandGenerateDTO{}, ipc.NewError(ipc.CodeIO, msg.T("AI returned an empty response"))

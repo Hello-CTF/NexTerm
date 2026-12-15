@@ -201,7 +201,7 @@ func listError(err error) error {
 	if errors.As(err, &ipcErr) {
 		return err
 	}
-	return ipc.WrapError(ipc.CodeIO, msg.T("Port discovery failed: ")+err.Error(), err)
+	return ipc.WrapError(ipc.CodeIO, msg.Sprintf("Port discovery failed: %s", err.Error()), err)
 }
 
 func (s *Service) listPOSIX(ctx context.Context, target Target, withProcess bool) (ListResult, error) {

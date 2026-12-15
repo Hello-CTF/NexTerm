@@ -133,7 +133,7 @@ func (r *Registry) createWithDurable(ctx context.Context, terminal CreateTermina
 	reason := ""
 	switch {
 	case err != nil:
-		reason = msg.T("Cannot confirm the persistent terminal status: ") + err.Error()
+		reason = msg.Sprintf("Cannot confirm the persistent terminal status: %s", err.Error())
 	case readiness.State == DurableStateReady:
 		created, createErr := seam.CreateDurable(ctx, sessionID, options)
 		if createErr == nil {
@@ -144,7 +144,7 @@ func (r *Registry) createWithDurable(ctx context.Context, terminal CreateTermina
 			// command, so a regular retry could run it twice: report the failure.
 			return durableCreation{}, createErr
 		}
-		reason = msg.T("Persistent terminal creation failed: ") + createErr.Error()
+		reason = msg.Sprintf("Persistent terminal creation failed: %s", createErr.Error())
 	case readiness.State == DurableStateDisabled:
 		reason = nonEmpty(readiness.Reason, msg.T("This asset or account uses a temporary terminal; persistent terminal is not enabled"))
 	case readiness.State == DurableStatePreparing:

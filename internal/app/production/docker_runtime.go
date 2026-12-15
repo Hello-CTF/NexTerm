@@ -309,11 +309,10 @@ func probeDeviceDial(ctx context.Context, transport *device.Transport, network, 
 type deviceDockerStreamsUnavailable struct{ cause error }
 
 func (e deviceDockerStreamsUnavailable) Error() string {
-	message := msg.T("Unable to connect to Docker through the device agent, so container terminals and log streams are unavailable. Make sure Docker (or Docker Desktop / Colima / OrbStack) is running on the device, the agent account can access its socket, and the device agent is upgraded to the latest version.")
 	if e.cause != nil {
-		message += msg.T(". Reason: ") + e.cause.Error()
+		return msg.Sprintf("Unable to connect to Docker through the device agent, so container terminals and log streams are unavailable. Make sure Docker (or Docker Desktop / Colima / OrbStack) is running on the device, the agent account can access its socket, and the device agent is upgraded to the latest version. Reason: %s", e.cause.Error())
 	}
-	return message
+	return msg.T("Unable to connect to Docker through the device agent, so container terminals and log streams are unavailable. Make sure Docker (or Docker Desktop / Colima / OrbStack) is running on the device, the agent account can access its socket, and the device agent is upgraded to the latest version.")
 }
 
 func (deviceDockerStreamsUnavailable) Unwrap() error { return docker.ErrUnsupported }

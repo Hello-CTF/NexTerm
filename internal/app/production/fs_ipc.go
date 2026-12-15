@@ -48,7 +48,7 @@ func resolveStagedLocalPath(ctx context.Context, staged StagedBlobResolver, path
 	if staged == nil {
 		if resolved, ok, err := platform.MobileDownloadPath(path); ok {
 			if err != nil {
-				return "", ipc.NewError(ipc.CodeInternal, msg.T("Unable to create the app download directory: ")+err.Error())
+				return "", ipc.NewError(ipc.CodeInternal, msg.Sprintf("Unable to create the app download directory: %s", err.Error()))
 			}
 			return resolved, nil
 		}
@@ -830,7 +830,7 @@ func createFile(ctx context.Context, filesystem base.FileSystem, path string) er
 
 func createFileIPCError(kind string, err error) error {
 	if errors.Is(err, fs.ErrExist) {
-		return ipc.WrapError(ipc.Code("conflict"), msg.T("A file or directory with that name already exists; nothing was created or changed: ")+err.Error(), err).WithDetail(map[string]any{
+		return ipc.WrapError(ipc.Code("conflict"), msg.Sprintf("A file or directory with that name already exists; nothing was created or changed: %s", err.Error()), err).WithDetail(map[string]any{
 			"resource": "path", "reason": "exists",
 		})
 	}

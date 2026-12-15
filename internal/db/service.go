@@ -128,7 +128,7 @@ func (s *Service) Connect(ctx context.Context, args ConnectArgs) (ConnectResult,
 	if s.closed {
 		s.mu.Unlock()
 		_ = connection.Close()
-		return ConnectResult{}, ipc.NewError(ipc.CodeDisconnected, msg.T("The connection was closed: the database service has shut down. Reconnect."))
+		return ConnectResult{}, ipc.NewError(ipc.CodeDisconnected, msg.T("Disconnected: the database service has shut down. Reconnect."))
 	}
 	s.conns[id] = connection
 	s.owners[id] = ipc.OwnerID(ctx)
@@ -631,11 +631,11 @@ func randomID() (string, error) {
 }
 
 func badParam(err error) *ipc.Error {
-	return ipc.WrapError(ipc.CodeBadParam, msg.T("Argument error: ")+err.Error(), err)
+	return ipc.WrapError(ipc.CodeBadParam, msg.Sprintf("Argument error: %s", err.Error()), err)
 }
 
 func notFound(id string) *ipc.Error {
-	return ipc.NewError(ipc.CodeNotFound, msg.T("Database connection ")+id+msg.T(" does not exist or has been closed"))
+	return ipc.NewError(ipc.CodeNotFound, msg.Sprintf("Database connection %s does not exist or has been closed", id))
 }
 
 func internalError(action string, err error) *ipc.Error {

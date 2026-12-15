@@ -553,7 +553,7 @@ func (m *Manager) Restart(ctx context.Context) Result {
 	}
 	if err := m.RestartFunc(ctx, target); err != nil {
 		result.Failure = FailureRelaunch
-		result.UnavailableReason = msg.T("Restart failed: ") + err.Error()
+		result.UnavailableReason = msg.Sprintf("Restart failed: %s", err.Error())
 		return result
 	}
 	result.Restarted = true

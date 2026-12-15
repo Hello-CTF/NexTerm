@@ -38,7 +38,7 @@ func validateAssetFileChannel(raw string) error {
 	}
 	var value string
 	if err := json.Unmarshal(encoded, &value); err != nil || (value != "" && value != FileChannelAuto && value != FileChannelSFTP) {
-		return badParam(errString(AssetOptionFileChannel + msg.T(" must be auto or sftp")))
+		return badParam(errString(msg.Sprintf("%s must be auto or sftp", AssetOptionFileChannel)))
 	}
 	return nil
 }

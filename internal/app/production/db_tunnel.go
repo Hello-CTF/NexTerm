@@ -107,22 +107,22 @@ func newSessionAssetDialer(database dbTunnelAssetStore, sessions dbTunnelSession
 					return nil, session.IPCError(err)
 				}
 				if transport.Kind() != wantKind {
-					return nil, ipc.NewError(ipc.CodeBadParam, msg.T("The current session of viaAssetId is not ")+label)
+					return nil, ipc.NewError(ipc.CodeBadParam, msg.Sprintf("The current session of viaAssetId is not %s", label))
 				}
 				if !transport.IsAlive() {
-					return nil, ipc.NewError(ipc.CodeDisconnected, label+msg.T(" jump session disconnected; reconnect"))
+					return nil, ipc.NewError(ipc.CodeDisconnected, msg.Sprintf("%s jump session disconnected; reconnect", label))
 				}
 				dialer, ok := transport.(base.Dialer)
 				if !ok {
-					return nil, ipc.NewError(ipc.CodeUnsupported, msg.T("The current ")+label+msg.T(" session does not support tunnel dialing"))
+					return nil, ipc.NewError(ipc.CodeUnsupported, msg.Sprintf("The current %s session does not support tunnel dialing", label))
 				}
 				connection, err := dialer.DialContext(requestCtx, network, address)
 				if err != nil {
-					return nil, fmt.Errorf(label+msg.T(" tunnel dial failed: %w"), err)
+					return nil, fmt.Errorf(msg.Sprintf("%s tunnel dial failed: %%w", label), err)
 				}
 				return connection, nil
 			}
-			return nil, ipc.NewError(ipc.CodeDisconnected, label+msg.T(" the jump host asset has no connected session; connect that host first"))
+			return nil, ipc.NewError(ipc.CodeDisconnected, msg.Sprintf("%s the jump host asset has no connected session; connect that host first", label))
 		}, nil
 	}
 }

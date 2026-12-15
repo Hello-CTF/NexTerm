@@ -261,7 +261,7 @@ func (r *Registry) operationResult(ctx context.Context, scope Scope, raw []byte)
 		fmt.Fprintf(&detail, msg.T(", error=%s"), record.Error)
 	}
 	if len(record.Result) > 0 && string(record.Result) != "{}" {
-		detail.WriteString(msg.T(", result=") + string(record.Result))
+		detail.WriteString(msg.Sprintf(", result=%s", string(record.Result)))
 	}
 	return OK(detail.String())
 }

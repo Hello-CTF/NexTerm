@@ -346,7 +346,7 @@ func runPOSIXSearch(ctx context.Context, transport base.Transport, host searchHo
 	// The command is built from quoted literals; the guard confirms it stays a read-only search, so no argument
 	// can turn it into anything else.
 	if ruling := guard.ClassifyCommand(command, nil); ruling.Risk != guard.Safe {
-		return searchFailure(msg.T("The generated search command did not pass the read-only check and was not run: ")+ruling.Reason, "the generated search command did not pass the read-only check and was not run: "+ruling.Reason)
+		return searchFailure(msg.Sprintf("The generated search command did not pass the read-only check and was not run: %s", ruling.Reason), "the generated search command did not pass the read-only check and was not run: "+ruling.Reason)
 	}
 	result, timedOut, err := execSearch(ctx, transport, command)
 	if err != nil {

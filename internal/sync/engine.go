@@ -863,7 +863,7 @@ func (e *Engine) syncStateMap(ctx context.Context, userID string) (map[string]sy
 	state := e.store.Query().SyncState
 	rows, err := state.WithContext(ctx).Where(state.UserID.Eq(userID)).Find()
 	if err != nil {
-		return nil, ipc.WrapError(ipc.CodeDB, msg.T("Database error: ")+err.Error(), err)
+		return nil, ipc.WrapError(ipc.CodeDB, msg.Sprintf("Database error: %s", err.Error()), err)
 	}
 	result := make(map[string]syncStateSnapshot, len(rows))
 	for _, row := range rows {
@@ -886,7 +886,7 @@ func (e *Engine) syncStateGet(ctx context.Context, userID, objectID string) (pay
 		return "", "", false, nil
 	}
 	if err != nil {
-		return "", "", false, ipc.WrapError(ipc.CodeDB, msg.T("Database error: ")+err.Error(), err)
+		return "", "", false, ipc.WrapError(ipc.CodeDB, msg.Sprintf("Database error: %s", err.Error()), err)
 	}
 	if row.PayloadHash != nil {
 		payloadHash = string(row.PayloadHash)
@@ -903,7 +903,7 @@ func (e *Engine) syncStatePut(ctx context.Context, userID, objectID string, payl
 		Columns:   []clause.Column{{Name: "user_id"}, {Name: "object_id"}},
 		DoUpdates: clause.AssignmentColumns([]string{"payload_hash", "blob_hash"}),
 	}).Create(&store.SyncState{UserID: userID, ObjectID: objectID, PayloadHash: payload, BlobHash: blobHash[:]}).Error; err != nil {
-		return ipc.WrapError(ipc.CodeDB, msg.T("Database error: ")+err.Error(), err)
+		return ipc.WrapError(ipc.CodeDB, msg.Sprintf("Database error: %s", err.Error()), err)
 	}
 	return nil
 }
@@ -927,7 +927,7 @@ func (e *Engine) syncTombstoneList(ctx context.Context, includeAI ...bool) ([]sy
 		Order(tombstone.ID).
 		Scan(&result)
 	if err != nil {
-		return nil, ipc.WrapError(ipc.CodeDB, msg.T("Database error: ")+err.Error(), err)
+		return nil, ipc.WrapError(ipc.CodeDB, msg.Sprintf("Database error: %s", err.Error()), err)
 	}
 	return result, nil
 }
@@ -942,7 +942,7 @@ func (e *Engine) syncTombstoneGet(ctx context.Context, objectID string) (syncTom
 		return syncTombstoneRow{}, false, nil
 	}
 	if err != nil {
-		return syncTombstoneRow{}, false, ipc.WrapError(ipc.CodeDB, msg.T("Database error: ")+err.Error(), err)
+		return syncTombstoneRow{}, false, ipc.WrapError(ipc.CodeDB, msg.Sprintf("Database error: %s", err.Error()), err)
 	}
 	return syncTombstoneRow{ID: row.ID, Kind: row.Kind, DeletedAt: row.DeletedAt}, true, nil
 }
@@ -955,7 +955,7 @@ func (e *Engine) syncTombstonePut(ctx context.Context, objectID, kind string, de
 		}),
 		Where: clause.Where{Exprs: []clause.Expression{clause.Eq{Column: clause.Column{Name: "owner_id"}, Value: ipc.OwnerID(ctx)}}},
 	}).Create(&store.SyncTombstone{ID: objectID, Kind: kind, DeletedAt: deletedAt, OwnerID: ipc.OwnerID(ctx)}).Error; err != nil {
-		return ipc.WrapError(ipc.CodeDB, msg.T("Database error: ")+err.Error(), err)
+		return ipc.WrapError(ipc.CodeDB, msg.Sprintf("Database error: %s", err.Error()), err)
 	}
 	return nil
 }
@@ -990,7 +990,7 @@ func (e *Engine) snippetUpsertTxBound(ctx context.Context, tx *gorm.DB, row stor
 		Where(tombstone.ID.Eq(row.ID)).
 		Where(ownerConditions(ctx, tombstone.TableName())...).
 		Delete(); err != nil {
-		return ipc.WrapError(ipc.CodeDB, msg.T("Database error: ")+err.Error(), err)
+		return ipc.WrapError(ipc.CodeDB, msg.Sprintf("Database error: %s", err.Error()), err)
 	}
 	return nil
 }

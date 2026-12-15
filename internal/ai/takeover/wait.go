@@ -49,7 +49,7 @@ func (m *Manager) waitFor(ctx context.Context, tabID, pattern string, timeoutMS 
 			if len(tail) > 10 {
 				tail = tail[len(tail)-10:]
 			}
-			return tools.Output{Text: msg.T("Wait timed out. Recent output:\n") + strings.Join(tail, "\n"), ExitCode: 1}, nil
+			return tools.Output{Text: msg.Sprintf("Wait timed out. Recent output:\n%s", strings.Join(tail, "\n")), ExitCode: 1}, nil
 		case <-ticker.C:
 		}
 	}

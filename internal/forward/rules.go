@@ -238,7 +238,7 @@ func (s *Service) StartRule(ctx context.Context, id, sessionID string) (Rule, er
 	address := net.JoinHostPort(savedListenHost, strconv.Itoa(int(listenPort)))
 	listener, err := s.listen("tcp", address)
 	if err != nil {
-		return Rule{}, ipc.WrapError(ipc.CodeIO, msg.T("Failed to listen on the forwarding rule port: ")+err.Error(), err)
+		return Rule{}, ipc.WrapError(ipc.CodeIO, msg.Sprintf("Failed to listen on the forwarding rule port: %s", err.Error()), err)
 	}
 	spec, err := s.startWithID(ctx, id, sessionID, hostID, KindLocal, listener, savedListenHost, target, &targetHost, &targetPort)
 	if err != nil {
@@ -272,7 +272,7 @@ func (s *Service) stopRuleLocked(ctx context.Context, row store.ForwardRuleRow) 
 		return ruleFromRow(row), nil
 	}
 	if err := f.stopAndWait(); err != nil {
-		return Rule{}, ipc.WrapError(ipc.CodeIO, msg.T("Failed to close the forwarding rule listener; the rule definition was kept: ")+err.Error(), err)
+		return Rule{}, ipc.WrapError(ipc.CodeIO, msg.Sprintf("Failed to close the forwarding rule listener; the rule definition was kept: %s", err.Error()), err)
 	}
 	s.mu.Lock()
 	if s.forwards[row.ID] == f {

@@ -126,7 +126,7 @@ func (q searchRequest) tool() string {
 
 // searchInvalid is an argument error, with the model wording next to the display wording.
 func searchInvalid(display, model string) Output {
-	return Output{Text: msg.T("The tool arguments are invalid: ") + display, ModelText: "invalid tool arguments: " + model, ExitCode: 1}
+	return Output{Text: msg.Sprintf("The tool arguments are invalid: %s", display), ModelText: "invalid tool arguments: " + model, ExitCode: 1}
 }
 
 func searchFailure(display, model string) Output {

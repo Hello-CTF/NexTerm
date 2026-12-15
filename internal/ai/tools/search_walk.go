@@ -241,7 +241,7 @@ func (s *fileSearch) skippedNotes() ([]string, []string) {
 	if len(skippedText) == 0 {
 		return nil, nil
 	}
-	return []string{msg.T("[skipped: ") + strings.Join(skippedText, ", ") + "]"}, []string{"[skipped: " + strings.Join(skippedModel, ", ") + "]"}
+	return []string{msg.Sprintf("[skipped: %s]", strings.Join(skippedText, ", "))}, []string{"[skipped: " + strings.Join(skippedModel, ", ") + "]"}
 }
 
 // nameGlob is one glob alternative. A pattern without "/" matches the file's base name, as path.Match does; a

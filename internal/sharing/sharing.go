@@ -166,7 +166,7 @@ func New(config Config, options ...Option) (*Service, error) {
 }
 
 func dbError(err error) error {
-	return ipc.WrapError(ipc.CodeDB, msg.T("Database error: ")+err.Error(), err)
+	return ipc.WrapError(ipc.CodeDB, msg.Sprintf("Database error: %s", err.Error()), err)
 }
 
 func hashSecret(secret string) string {
@@ -220,7 +220,7 @@ func (s *Service) audit(ctx context.Context, kind string, payload auditPayload) 
 func (s *Service) writeAudit(ctx context.Context, kind string, payload any) error {
 	encoded, err := json.Marshal(payload)
 	if err != nil {
-		return ipc.WrapError(ipc.CodeInternal, msg.T("Data encoding failed: ")+err.Error(), err)
+		return ipc.WrapError(ipc.CodeInternal, msg.Sprintf("Data encoding failed: %s", err.Error()), err)
 	}
 	row := store.AuditRow{TS: s.now(), Source: auditSourceSharing, Kind: kind, PayloadJSON: string(encoded), OwnerID: ipc.OwnerID(ctx)}
 	if err := s.q.AuditRow.WithContext(ctx).Create(&row); err != nil {

@@ -136,7 +136,7 @@ func (c *remoteClient) login(ctx context.Context, username, password string) (*l
 	}
 	response, err := c.httpClient().Do(request)
 	if err != nil {
-		return nil, ipc.WrapError(ipc.CodeDisconnected, msg.T("Unable to connect to the remote sync service: ")+err.Error(), err)
+		return nil, ipc.WrapError(ipc.CodeDisconnected, msg.Sprintf("Unable to connect to the remote sync service: %s", err.Error()), err)
 	}
 	defer response.Body.Close()
 	if response.StatusCode != http.StatusOK {
@@ -177,7 +177,7 @@ func (c *remoteClient) loginTOTP(ctx context.Context, ticket, code string) error
 	request.Header.Set("X-NexTerm-Client", "desktop")
 	response, err := c.httpClient().Do(request)
 	if err != nil {
-		return ipc.WrapError(ipc.CodeDisconnected, msg.T("Unable to connect to the remote sync service: ")+err.Error(), err)
+		return ipc.WrapError(ipc.CodeDisconnected, msg.Sprintf("Unable to connect to the remote sync service: %s", err.Error()), err)
 	}
 	defer response.Body.Close()
 	if response.StatusCode != http.StatusOK {
@@ -541,7 +541,7 @@ func (c *remoteClient) doOnce(request *http.Request, out any, csrf bool) (int, h
 	}
 	response, err := c.httpClient().Do(request)
 	if err != nil {
-		return 0, nil, nil, ipc.WrapError(ipc.CodeDisconnected, msg.T("Unable to connect to the remote sync service: ")+err.Error(), err)
+		return 0, nil, nil, ipc.WrapError(ipc.CodeDisconnected, msg.Sprintf("Unable to connect to the remote sync service: %s", err.Error()), err)
 	}
 	defer response.Body.Close()
 	raw, err := io.ReadAll(io.LimitReader(response.Body, maxPullWireBytes+(1<<20)+1))
@@ -574,7 +574,7 @@ func invalidResponseMessage(contentType string) string {
 	case mediaType == "text/html":
 		return msg.T("Invalid remote sync response: the server returned a web page instead of API data. The request may have been intercepted by a reverse proxy, or the address may be wrong.")
 	case mediaType != "" && mediaType != "application/json":
-		return msg.T("The remote sync response has an invalid data structure (Content-Type: ") + mediaType + ")"
+		return msg.Sprintf("The remote sync response has an invalid data structure (Content-Type: %s)", mediaType)
 	default:
 		return msg.T("The remote sync response has an invalid data structure")
 	}
@@ -582,7 +582,7 @@ func invalidResponseMessage(contentType string) string {
 
 func remoteStatusError(status int, rpcErr *ipc.Error) error {
 	if rpcErr != nil {
-		return ipc.NewError(rpcErr.Code, msg.T("Remote sync failed: ")+rpcErr.Message)
+		return ipc.NewError(rpcErr.Code, msg.Sprintf("Remote sync failed: %s", rpcErr.Message))
 	}
 	return ipc.NewError(ipc.CodeInternal, msg.Sprintf("The remote sync service returned HTTP %d", status))
 }
@@ -596,7 +596,7 @@ func accountRouteError(response *http.Response) error {
 		Error *ipc.Error `json:"error"`
 	}
 	if err := json.Unmarshal(raw, &failure); err == nil && failure.Error != nil {
-		return ipc.NewError(failure.Error.Code, msg.T("Remote sign-in failed: ")+failure.Error.Message)
+		return ipc.NewError(failure.Error.Code, msg.Sprintf("Remote sign-in failed: %s", failure.Error.Message))
 	}
 	return ipc.NewError(ipc.CodeForbidden, msg.T("Remote sign-in failed"))
 }

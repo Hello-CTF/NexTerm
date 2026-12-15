@@ -46,7 +46,7 @@ func validateAssetShellOptions(raw string) error {
 	}
 	var args []string
 	if err := json.Unmarshal(encoded, &args); err != nil {
-		return badParam(errString(AssetOptionShellArgs + msg.T(" must be an array of strings")))
+		return badParam(errString(msg.Sprintf("%s must be an array of strings", AssetOptionShellArgs)))
 	}
 	if err := ValidateShellArgs(args); err != nil {
 		return badParam(err)

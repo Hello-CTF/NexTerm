@@ -315,7 +315,7 @@ func (s *inventoryService) sshConfigItems(ctx context.Context, path string) ([]s
 		if os.IsNotExist(err) {
 			return []store.InventoryItem{}, []string{}, nil
 		}
-		return nil, nil, ipc.NewError(ipc.CodeBadParam, msg.T("Failed to parse the SSH config: ")+err.Error())
+		return nil, nil, ipc.NewError(ipc.CodeBadParam, msg.Sprintf("Failed to parse the SSH config: %s", err.Error()))
 	}
 	if parsed.Truncated {
 		return nil, nil, ipc.NewError(ipc.CodeBadParam, msg.T("The SSH config snapshot is incomplete (parsing limit exceeded); the last valid inventory was kept"))
@@ -606,10 +606,10 @@ func (s *inventoryService) execDockerTargetViaSession(ctx context.Context, input
 	}
 	container := strings.TrimSpace(input.Container)
 	if container == "" {
-		return inventoryTargetExecResponse{}, ipc.NewError(ipc.CodeBadParam, fleetinventory.ErrInvalidTarget.Error()+msg.T(": docker exec requires a container"))
+		return inventoryTargetExecResponse{}, ipc.NewError(ipc.CodeBadParam, msg.Sprintf("%s: docker exec requires a container", fleetinventory.ErrInvalidTarget.Error()))
 	}
 	if strings.HasPrefix(container, "-") {
-		return inventoryTargetExecResponse{}, ipc.NewError(ipc.CodeBadParam, fleetinventory.ErrInvalidTarget.Error()+msg.T(": a container name cannot start with a flag prefix"))
+		return inventoryTargetExecResponse{}, ipc.NewError(ipc.CodeBadParam, msg.Sprintf("%s: a container name cannot start with a flag prefix", fleetinventory.ErrInvalidTarget.Error()))
 	}
 	if len(input.Command) == 0 {
 		return inventoryTargetExecResponse{}, ipc.NewError(ipc.CodeBadParam, fleetinventory.ErrEmptyAction.Error())

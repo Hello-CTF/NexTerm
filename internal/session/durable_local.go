@@ -100,7 +100,7 @@ func localUnavailableReason(err error) string {
 // localFallbackNotice explains a local terminal that opened regular because
 // the helper was not ready.
 func localFallbackNotice(cause error) string {
-	return msg.T("The local persistent terminal component is unavailable (") + localUnavailableReason(cause) + msg.T("), and a temporary local terminal was opened. Closing the tab or quitting NexTerm will end it.")
+	return msg.Sprintf("The local persistent terminal component is unavailable (%s), and a temporary local terminal was opened. Closing the tab or quitting NexTerm will end it.", localUnavailableReason(cause))
 }
 
 // claimLocalFallbackNotice reports whether this reason has not been shown for

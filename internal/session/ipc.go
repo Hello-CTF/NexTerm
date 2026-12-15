@@ -69,7 +69,7 @@ func IPCError(err error) *ipc.Error {
 	case errors.Is(err, durable.ErrUnavailable):
 		return ipc.WrapError(ipc.CodeDisconnected, userMessage(err), err)
 	case errors.Is(err, ErrInvalidSize), errors.Is(err, ErrHidden), errors.Is(err, ErrInvalidOptions), errors.Is(err, ErrInvalidTitle), errors.Is(err, ErrTabExists), errors.Is(err, durable.ErrInvalidInput), errors.Is(err, durable.ErrAlreadyExists), errors.Is(err, hub.ErrInvalidChannel):
-		return ipc.WrapError(ipc.CodeBadParam, msg.T("Argument error: ")+userMessage(err), err)
+		return ipc.WrapError(ipc.CodeBadParam, msg.Sprintf("Argument error: %s", userMessage(err)), err)
 	case errors.Is(err, context.DeadlineExceeded):
 		return ipc.WrapError(ipc.CodeTimeout, userMessage(err), err)
 	case errors.Is(err, ErrAssetSessionConflict), errors.Is(err, ErrStaleGeneration):
@@ -108,7 +108,7 @@ func userMessage(err error) string {
 	case errors.Is(err, ErrDurableDisabled):
 		return msg.T("This SSH asset is set to a temporary terminal, so a persistent terminal cannot be created. Existing persistent terminals can be restored from background sessions.")
 	case errors.Is(err, durable.ErrLimit):
-		return msg.T("The persistent terminal component has reached its session count or creation rate limit and refused to create a new terminal; end unused background sessions and try again (") + err.Error() + "）"
+		return msg.Sprintf("The persistent terminal component has reached its session count or creation rate limit and refused to create a new terminal; end unused background sessions and try again (%s）", err.Error())
 	case errors.Is(err, ErrAmbiguousDurable):
 		return msg.T("Multiple connected hosts have the same persistent terminal; specify a session and try again")
 	case errors.Is(err, ErrUnsupported), errors.Is(err, base.ErrUnsupported):

@@ -136,7 +136,7 @@ func (s *terminalCommandService) registerDockerMaintenance(dispatcher *ipc.Dispa
 				if err != nil {
 					_ = stream.Close()
 					if errors.Is(err, docker.ErrComposeChanged) {
-						return "", ipc.BadParam(err)
+						return "", composeChangedError()
 					}
 					return "", terminalIPCError(err)
 				}
@@ -224,7 +224,7 @@ func (s *terminalCommandService) composeRedeployWrite(ctx context.Context, input
 		return dockerComposeRedeployPrepareResult{}, ipc.BadParam(msg.New("Unable to determine the Compose command to be run"))
 	}
 	if input.ConfirmedCommand != upCommand {
-		return dockerComposeRedeployPrepareResult{}, ipc.BadParam(docker.ErrComposeChanged)
+		return dockerComposeRedeployPrepareResult{}, composeChangedError()
 	}
 	baseContent, err := base64.StdEncoding.DecodeString(input.BaseContentBase64)
 	if err != nil {
@@ -353,4 +353,10 @@ func validDockerContentHash(value string) bool {
 	}
 	decoded, err := hex.DecodeString(value)
 	return err == nil && len(decoded) == 32
+}
+
+// composeChangedError reports that the stack no longer matches the confirmed command, under its own code so the
+// interface recognizes it without reading the message.
+func composeChangedError() error {
+	return ipc.WrapError(ipc.Code("compose_changed"), docker.ErrComposeChanged.Error(), docker.ErrComposeChanged)
 }

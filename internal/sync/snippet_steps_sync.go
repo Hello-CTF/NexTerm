@@ -149,10 +149,10 @@ func (e *Engine) validateSnippetStepsApply(ctx context.Context, canonical []byte
 	}
 	decision, _, err := e.decideSnippetSteps(ctx, payload)
 	if err != nil {
-		return msg.T("Unable to check the snippet: ") + err.Error()
+		return msg.Sprintf("Unable to check the snippet: %s", err.Error())
 	}
 	if decision == stepsRetry {
-		return msg.T("Snippet ") + payload.SnippetID + msg.T(" has not been synced yet; try again later")
+		return msg.Sprintf("Snippet %s has not been synced yet; try again later", payload.SnippetID)
 	}
 	return ""
 }

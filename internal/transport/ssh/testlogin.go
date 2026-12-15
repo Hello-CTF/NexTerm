@@ -245,33 +245,28 @@ func DescribeLoginFailure(err error, portOnly bool) (kind, message string) {
 	if !errors.As(err, &connectErr) {
 		return "internal", msg.T("The test did not finish. Try again; if the problem persists, check the application logs.")
 	}
-	target := msg.T("Target host")
-	if connectErr.Host != "" {
-		target = endpointString(connectErr.Host, connectErr.Port)
-	}
+	target := connectErr.target()
 	if connectErr.Jump != "" {
-		target += msg.T(" (via jump host ") + connectErr.Jump + ")"
+		target = msg.Sprintf("%s (via jump host %s)", target, connectErr.Jump)
 	}
 	var keyErr *HostKeyError
 	errors.As(connectErr, &keyErr)
 	switch connectErr.Kind {
 	case ErrorKindAuth:
 		if connectErr.Op == "authentication setup" {
-			return "credential", target + msg.T(" login credential is unavailable: ") + credentialProblem(connectErr.Err)
+			return "credential", msg.Sprintf("The login credential for %s is unavailable: %s", target, credentialProblem(connectErr.Err))
 		}
-		return "auth", target + msg.T(" is reachable, but the account or credential was rejected. Check that the username, password or private key is correct and that the account is allowed to log in")
+		return "auth", msg.Sprintf("Reached %s, but the account or credential was rejected. Check that the username, password or private key is correct and that the account is allowed to log in", target)
 	case ErrorKindHostKeyPending:
-		fingerprint := ""
 		if keyErr != nil {
-			fingerprint = msg.T(" (fingerprint ") + keyErr.Presented.Fingerprint + ")"
+			return string(connectErr.Kind), msg.Sprintf("The host fingerprint of %s (%s) is not trusted yet. The connection test does not trust fingerprints automatically; open this host's terminal to check and confirm it first, then test again", target, keyErr.Presented.Fingerprint)
 		}
-		return string(connectErr.Kind), target + msg.T(" has a host fingerprint that is not trusted yet") + fingerprint + msg.T(". The connection test does not trust fingerprints automatically; open this host's terminal to check and confirm it first, then test again")
+		return string(connectErr.Kind), msg.Sprintf("The host fingerprint of %s is not trusted yet. The connection test does not trust fingerprints automatically; open this host's terminal to check and confirm it first, then test again", target)
 	case ErrorKindHostKeyChanged:
-		fingerprint := ""
 		if keyErr != nil {
-			fingerprint = msg.T(" (new fingerprint ") + keyErr.Presented.Fingerprint + ")"
+			return string(connectErr.Kind), msg.Sprintf("The host fingerprint of %s (now %s) does not match the one recorded previously. The server may have been reinstalled or may be impersonated; check with the administrator first, and choose to replace it in the terminal once confirmed", target, keyErr.Presented.Fingerprint)
 		}
-		return string(connectErr.Kind), target + msg.T(" has a host fingerprint that does not match the one recorded previously") + fingerprint + msg.T(". The server may have been reinstalled or may be impersonated; check with the administrator first, and choose to replace it in the terminal once confirmed")
+		return string(connectErr.Kind), msg.Sprintf("The host fingerprint of %s does not match the one recorded previously. The server may have been reinstalled or may be impersonated; check with the administrator first, and choose to replace it in the terminal once confirmed", target)
 	case ErrorKindCanceled:
 		return string(connectErr.Kind), msg.T("Canceled")
 	}
@@ -280,15 +275,15 @@ func DescribeLoginFailure(err error, portOnly bool) (kind, message string) {
 		case ErrorKindConfig:
 			return string(connectErr.Kind), msg.T("The configuration is invalid. Check the host address and port.")
 		case ErrorKindDNS:
-			return string(connectErr.Kind), msg.T("Unable to resolve ") + target + msg.T(" host name; check that the address is spelled correctly")
+			return string(connectErr.Kind), msg.Sprintf("Unable to resolve the host name of %s; check that the address is spelled correctly", target)
 		case ErrorKindRefused:
-			return string(connectErr.Kind), target + msg.T(" refused the connection; make sure the service is running and the port is correct")
+			return string(connectErr.Kind), msg.Sprintf("The connection to %s was refused; make sure the service is running and the port is correct", target)
 		case ErrorKindTimeout:
-			return string(connectErr.Kind), msg.T("Connect ") + target + msg.T(" timed out; check the network and firewall")
+			return string(connectErr.Kind), msg.Sprintf("The connection to %s timed out; check the network and firewall", target)
 		case ErrorKindProxy:
-			return string(connectErr.Kind), msg.T("Connect through the proxy ") + target + msg.T(" failed; check the proxy settings")
+			return string(connectErr.Kind), msg.Sprintf("Connecting to %s through the proxy failed; check the proxy settings", target)
 		}
-		return string(connectErr.Kind), msg.T("Unable to connect to ") + target + msg.T(". Check the network and firewall")
+		return string(connectErr.Kind), msg.Sprintf("Unable to connect to %s. Check the network and firewall", target)
 	}
 	return string(connectErr.Kind), connectErr.UserMessage()
 }

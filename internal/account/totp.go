@@ -115,11 +115,11 @@ func (a *Accounts) sealTOTPSecret(userID string, secret []byte) ([]byte, error) 
 	}
 	block, err := aes.NewCipher(key)
 	if err != nil {
-		return nil, ipc.WrapError(ipc.CodeCrypto, msg.T("Encryption error: ")+err.Error(), err)
+		return nil, ipc.WrapError(ipc.CodeCrypto, msg.Sprintf("Encryption error: %s", err.Error()), err)
 	}
 	aead, err := cipher.NewGCM(block)
 	if err != nil {
-		return nil, ipc.WrapError(ipc.CodeCrypto, msg.T("Encryption error: ")+err.Error(), err)
+		return nil, ipc.WrapError(ipc.CodeCrypto, msg.Sprintf("Encryption error: %s", err.Error()), err)
 	}
 	nonce := make([]byte, totpNonceLength)
 	if _, err := rand.Read(nonce); err != nil {
@@ -138,11 +138,11 @@ func (a *Accounts) openTOTPSecret(userID string, envelope []byte) ([]byte, error
 	}
 	block, err := aes.NewCipher(key)
 	if err != nil {
-		return nil, ipc.WrapError(ipc.CodeCrypto, msg.T("Encryption error: ")+err.Error(), err)
+		return nil, ipc.WrapError(ipc.CodeCrypto, msg.Sprintf("Encryption error: %s", err.Error()), err)
 	}
 	aead, err := cipher.NewGCM(block)
 	if err != nil {
-		return nil, ipc.WrapError(ipc.CodeCrypto, msg.T("Encryption error: ")+err.Error(), err)
+		return nil, ipc.WrapError(ipc.CodeCrypto, msg.Sprintf("Encryption error: %s", err.Error()), err)
 	}
 	plaintext, err := aead.Open(nil, envelope[:totpNonceLength], envelope[totpNonceLength:], totpAAD(userID))
 	if err != nil {

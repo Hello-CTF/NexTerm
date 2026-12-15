@@ -259,13 +259,13 @@ func toolErrorOutput(name string, err error) Output {
 	detail := clipToolFailure(RedactText(err.Error()))
 	if strings.Contains(err.Error(), "failed to unmarshal arguments") {
 		return Output{
-			Text:      msg.T("Could not parse the tool arguments: ") + detail,
+			Text:      msg.Sprintf("Could not parse the tool arguments: %s", detail),
 			ModelText: fmt.Sprintf("The arguments for tool %s are not valid JSON for its schema (%s). The tool did not run. Fix the arguments and call it again.", name, detail),
 			ExitCode:  1,
 		}
 	}
 	return Output{
-		Text:      msg.T("Tool execution failed: ") + detail,
+		Text:      msg.Sprintf("Tool execution failed: %s", detail),
 		ModelText: fmt.Sprintf("Tool %s failed with an error (%s). Check the arguments and the current state, then retry or choose another approach.", name, detail),
 		ExitCode:  1,
 	}
@@ -275,7 +275,7 @@ func invalidArgumentsOutput(name string, lengthCutOff bool) Output {
 	text := msg.T("The tool arguments are not valid JSON and were probably truncated; retry with shorter arguments (for example, split large file content into several writes)")
 	modelText := fmt.Sprintf("The arguments for tool %s are not valid JSON, probably because they were truncated. The tool did not run. Retry with shorter arguments (for example split large file content into several smaller writes).", name)
 	if lengthCutOff {
-		text = msg.T("The model output hit its length limit and the tool arguments were truncated; ") + text
+		text = msg.Sprintf("The model output hit its length limit and the tool arguments were truncated; %s", text)
 		modelText = "The model's output hit the length limit, so the tool arguments were cut off. " + modelText
 	}
 	return Output{Text: text, ModelText: modelText, ExitCode: 1}

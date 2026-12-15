@@ -128,7 +128,7 @@ func annotateInheritedConnectError(options productionAssetOptions, err error) er
 			parts = append(parts, msg.Sprintf("%s inherited from group \"%s\"", field.label, group))
 		}
 	}
-	note := msg.T("This asset's ") + strings.Join(parts, ", ") + msg.T(". Check the connection defaults of the group")
+	note := msg.Sprintf("This asset's %s. Check the connection defaults of the group", strings.Join(parts, ", "))
 	if connectErr.Hint != "" {
 		connectErr.Hint += ". " + note
 	} else {

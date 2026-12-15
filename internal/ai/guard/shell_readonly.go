@@ -98,7 +98,7 @@ func classifyLanguagePackage(argv0, name string, args []string) Ruling {
 	case verb == "install" || verb == "i" || verb == "add" || verb == "uninstall" || verb == "remove" || verb == "rm" || verb == "update" || verb == "upgrade" || verb == "ci" || verb == "download":
 		return Confirm(KindPackage, msg.T("Package management operations"))
 	}
-	return ConfirmProgram(programKey(argv0), name+msg.T(" has no rule for this subcommand"))
+	return ConfirmProgram(programKey(argv0), msg.Sprintf("%s has no rule for this subcommand", name))
 }
 
 func classifyGoTool(argv0 string, args []string) Ruling {

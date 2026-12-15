@@ -194,7 +194,7 @@ func (s *Server) accountGuard(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", "no-store")
 		if s.accountClosed() {
-			writeAccountError(w, http.StatusForbidden, ipc.NewError(ipc.CodeForbidden, msg.T("Shared workspace mode is active (account sign-in is not enabled), so account features are unavailable")))
+			writeAccountError(w, http.StatusForbidden, ipc.NewError(ipc.Code("accounts_off"), msg.T("Shared workspace mode is active (account sign-in is not enabled), so account features are unavailable")))
 			return
 		}
 		if token, ok := sessionCookie(r); ok {

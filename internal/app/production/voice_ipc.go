@@ -567,7 +567,7 @@ func (r *voiceRuntime) cleanup(ctx context.Context, input voiceCleanupRequest) (
 		if errors.As(err, &appErr) {
 			return voiceCleanupDTO{}, appErr
 		}
-		return voiceCleanupDTO{}, ipc.WrapError(ipc.CodeIO, msg.T("AI cleanup failed: ")+err.Error(), err)
+		return voiceCleanupDTO{}, ipc.WrapError(ipc.CodeIO, msg.Sprintf("AI cleanup failed: %s", err.Error()), err)
 	}
 	return voiceCleanupDTO{Text: result.Text, Applied: result.Applied, Reason: result.Reason, Rules: result.Rules}, nil
 }
@@ -583,11 +583,11 @@ func (r *voiceRuntime) generator(ctx context.Context, profileID string) (voice.G
 	}
 	client, err := r.profiles.ClientFor(ctx, profileID)
 	if err != nil {
-		return nil, ipc.WrapError(ipc.CodeUnsupported, msg.T("The AI model is unavailable: ")+err.Error(), err)
+		return nil, ipc.WrapError(ipc.CodeUnsupported, msg.Sprintf("The AI model is unavailable: %s", err.Error()), err)
 	}
 	chatModel, _, err := client.BaseChatModel(ctx)
 	if err != nil {
-		return nil, ipc.WrapError(ipc.CodeUnsupported, msg.T("The AI model is unavailable: ")+err.Error(), err)
+		return nil, ipc.WrapError(ipc.CodeUnsupported, msg.Sprintf("The AI model is unavailable: %s", err.Error()), err)
 	}
 	return func(ctx context.Context, system, user string) (string, error) {
 		response, err := chatModel.Generate(ctx, []*schema.Message{schema.SystemMessage(system), schema.UserMessage(user)})

@@ -621,8 +621,8 @@ func TestServiceConnectionResolverAndIPCErrorProjection(t *testing.T) {
 				_, err := service.Connect(ctx, ConnectArgs{Inline: &InlineConnection{Kind: "redis", Host: "db-用户"}})
 				return err
 			},
-			source: "The connection was closed: the database service has shut down. Reconnect.",
-			want:   "The connection was closed: the database service has shut down. Reconnect.",
+			source: "Disconnected: the database service has shut down. Reconnect.",
+			want:   "Disconnected: the database service has shut down. Reconnect.",
 			code:   ipc.CodeDisconnected,
 		},
 		{

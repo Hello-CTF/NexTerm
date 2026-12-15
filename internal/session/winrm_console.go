@@ -3,7 +3,6 @@ package session
 import (
 	"context"
 	"errors"
-	"fmt"
 	"strings"
 	"sync"
 	"time"
@@ -17,16 +16,32 @@ import (
 
 var winRMBanner = []byte(msg.T("[NexTerm] WinRM PowerShell session: commands run in the same PowerShell,\r\nso variables, functions, modules, and the current directory are kept; Ctrl+C interrupts the running command.\r\n"))
 
-const (
-	winRMLineModeNotice     = "[NexTerm] WinRM line mode: each command runs in a new shell."
-	winRMFallbackNotice     = "[NexTerm] Could not start a PowerShell session; switched to line mode (each command runs in a new shell): %s"
-	winRMShellLimitNotice   = "[NexTerm] The remote host has reached its WinRM shell limit (MaxShellsPerUser); switched to line mode. Close other WinRM sessions and reconnect to restore it"
-	winRMExitedNotice       = "[NexTerm] PowerShell exited (exit code %d); a new PowerShell was started and earlier variables and functions were cleared"
-	winRMInterruptNotice    = "[NexTerm] The command did not respond to Ctrl+C; PowerShell was ended and restarted, and earlier variables and functions were cleared"
-	winRMShellLostNotice    = "[NexTerm] The PowerShell session was interrupted; a new PowerShell was started and earlier variables and functions were cleared: %s"
-	winRMCommandErrorNotice = "[NexTerm] Command did not finish: %s"
-	winRMOpenTimeout        = 2 * time.Minute
+var (
+	winRMLineModeNotice   = msg.T("[NexTerm] WinRM line mode: each command runs in a new shell.")
+	winRMShellLimitNotice = msg.T("[NexTerm] The remote host has reached its WinRM shell limit (MaxShellsPerUser); switched to line mode. Close other WinRM sessions and reconnect to restore it")
+	winRMInterruptNotice  = msg.T("[NexTerm] The command did not respond to Ctrl+C; PowerShell was ended and restarted, and earlier variables and functions were cleared")
 )
+
+const winRMOpenTimeout = 2 * time.Minute
+
+func winRMFallbackNotice(reason string) string {
+	return msg.Sprintf("[NexTerm] Could not start a PowerShell session; switched to line mode (each command runs in a new shell): %s", reason)
+}
+
+func winRMExitedNotice(code int) string {
+	return msg.Sprintf("[NexTerm] PowerShell exited (exit code %d); a new PowerShell was started and earlier variables and functions were cleared", code)
+}
+
+func winRMShellLostNotice(reason string) string {
+	if reason == "" {
+		return msg.T("[NexTerm] The PowerShell session was interrupted; a new PowerShell was started and earlier variables and functions were cleared")
+	}
+	return msg.Sprintf("[NexTerm] The PowerShell session was interrupted; a new PowerShell was started and earlier variables and functions were cleared: %s", reason)
+}
+
+func winRMCommandErrorNotice(reason string) string {
+	return msg.Sprintf("[NexTerm] Command did not finish: %s", reason)
+}
 
 // winRMShellOpener is implemented by the WinRM transport: it starts the
 // long-lived PowerShell a terminal tab sends its lines to.
@@ -228,7 +243,7 @@ func (c *winRMConsole) execute(job *winRMJob) (base.ExecResult, error) {
 	shell, transport, err := c.ensureShell()
 	if err != nil {
 		if !errors.Is(err, ErrTabClosed) {
-			c.notice("\x1b[31m", fmt.Sprintf(winRMCommandErrorNotice, err.Error()))
+			c.notice("\x1b[31m", winRMCommandErrorNotice(err.Error()))
 		}
 		return base.ExecResult{}, err
 	}
@@ -276,7 +291,7 @@ func (c *winRMConsole) execute(job *winRMJob) (base.ExecResult, error) {
 	c.mu.Unlock()
 	c.followTransportCWD(transport)
 	if execErr != nil && !interrupted && !errors.Is(execErr, ErrTabClosed) && c.ctx.Err() == nil {
-		c.notice("\x1b[31m", fmt.Sprintf(winRMCommandErrorNotice, execErr.Error()))
+		c.notice("\x1b[31m", winRMCommandErrorNotice(execErr.Error()))
 	}
 	return result, execErr
 }
@@ -362,7 +377,7 @@ func (c *winRMConsole) ensureShell() (winrm.InteractiveShell, *transportHandle, 
 		case errors.Is(err, winrm.ErrShellLimit):
 			c.notice("\x1b[33m", winRMShellLimitNotice)
 		default:
-			c.notice("\x1b[33m", fmt.Sprintf(winRMFallbackNotice, err.Error()))
+			c.notice("\x1b[33m", winRMFallbackNotice(err.Error()))
 		}
 		c.followTransportCWD(transport)
 		return nil, transport, nil
@@ -388,13 +403,13 @@ func shellEndedNotice(err error) string {
 	var exit *winrm.ShellExitError
 	switch {
 	case errors.As(err, &exit):
-		return fmt.Sprintf(winRMExitedNotice, exit.Code)
+		return winRMExitedNotice(exit.Code)
 	case errors.Is(err, winrm.ErrInterruptTimeout):
 		return winRMInterruptNotice
 	case err == nil:
-		return fmt.Sprintf(winRMShellLostNotice, "")
+		return winRMShellLostNotice("")
 	default:
-		return fmt.Sprintf(winRMShellLostNotice, err.Error())
+		return winRMShellLostNotice(err.Error())
 	}
 }
 

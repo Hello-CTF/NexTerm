@@ -291,7 +291,7 @@ func purposeUnsupportedMessage(purpose string) string {
 	if purpose == "" {
 		purpose = agent.PurposeTerminal
 	}
-	return msg.T("This device agent version is too old to support \"") + purpose + msg.T("\" channel; upgrade the device agent on the device and try again")
+	return msg.Sprintf("This device agent version is too old to support \"%s\" channel; upgrade the device agent on the device and try again", purpose)
 }
 
 // hasCapability reports whether an agent advertised capability.

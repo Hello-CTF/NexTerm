@@ -163,7 +163,7 @@ func (r *stateRulesRuntime) draft(ctx context.Context, request stateRuleDraftReq
 	defer cancel()
 	chatModel, _, err := r.draftModel(ctx)
 	if err != nil {
-		return stateRuleDraftDTO{}, ipc.WrapError(ipc.CodeUnsupported, msg.T("AI model is unavailable: ")+err.Error(), err)
+		return stateRuleDraftDTO{}, ipc.WrapError(ipc.CodeUnsupported, msg.Sprintf("AI model is unavailable: %s", err.Error()), err)
 	}
 	prompt, redacted := stateRuleDraftPrompt(request, targets)
 	response, err := chatModel.Generate(ctx, []*schema.Message{schema.UserMessage(prompt)})
@@ -171,7 +171,7 @@ func (r *stateRulesRuntime) draft(ctx context.Context, request stateRuleDraftReq
 		if errors.Is(err, context.DeadlineExceeded) {
 			return stateRuleDraftDTO{}, ipc.WrapError(ipc.CodeTimeout, msg.T("AI drafting timed out"), err)
 		}
-		return stateRuleDraftDTO{}, ipc.WrapError(ipc.CodeIO, msg.T("AI drafting failed: ")+err.Error(), err)
+		return stateRuleDraftDTO{}, ipc.WrapError(ipc.CodeIO, msg.Sprintf("AI drafting failed: %s", err.Error()), err)
 	}
 	if response == nil {
 		return stateRuleDraftDTO{}, ipc.NewError(ipc.CodeIO, msg.T("AI drafting returned an empty response"))

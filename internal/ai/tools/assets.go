@@ -121,7 +121,7 @@ func (r *Registry) assetCreate(ctx context.Context, scope Scope, raw []byte) Out
 	if err != nil {
 		return Fail(err)
 	}
-	return Output{OK: true, Text: msg.T("Asset created\n") + strings.Join(assetLines(detail), "\n")}
+	return Output{OK: true, Text: msg.Sprintf("Asset created\n%s", strings.Join(assetLines(detail), "\n"))}
 }
 
 func (r *Registry) assetUpdate(ctx context.Context, scope Scope, raw []byte) Output {
@@ -144,7 +144,7 @@ func (r *Registry) assetUpdate(ctx context.Context, scope Scope, raw []byte) Out
 	if err != nil {
 		return Fail(err)
 	}
-	return OK(msg.T("Asset updated\n") + strings.Join(assetLines(detail), "\n"))
+	return OK(msg.Sprintf("Asset updated\n%s", strings.Join(assetLines(detail), "\n")))
 }
 
 // prepareAssetWrite builds the confirmation preview of an asset write: a
@@ -167,7 +167,7 @@ func (r *Registry) prepareAssetWrite(ctx context.Context, scope Scope, call Call
 			return nil, err
 		}
 		after := applyAssetFields(AssetDetail{}, fields)
-		return &Preview{Path: msg.T("New asset ") + *fields.Name, Before: "", After: strings.Join(assetDiffLines(after, fields), "\n"), Kind: "asset"}, nil
+		return &Preview{Path: msg.Sprintf("New asset %s", *fields.Name), Before: "", After: strings.Join(assetDiffLines(after, fields), "\n"), Kind: "asset"}, nil
 	default:
 		var args AssetUpdateArgs
 		if err := decode(call.Args, &args); err != nil {
@@ -195,7 +195,7 @@ func (r *Registry) prepareAssetWrite(ctx context.Context, scope Scope, call Call
 		}
 		after := applyAssetFields(before, fields)
 		return &Preview{
-			Path:   msg.T("Asset ") + before.Name + " (asset_id=" + before.ID + ")",
+			Path:   msg.Sprintf("Asset %s (asset_id=%s)", before.Name, before.ID),
 			Before: strings.Join(assetDiffLines(before, AssetFields{}), "\n"),
 			After:  strings.Join(assetDiffLines(after, fields), "\n"),
 			Kind:   "asset",

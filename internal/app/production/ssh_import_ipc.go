@@ -318,7 +318,7 @@ func (p *sshImportPlanner) deriveText(ctx context.Context, source, path, text st
 		}
 		result, err := sshconfig.ParseText(text, sshconfig.Limits{MaxFileBytes: maxImportTextBytes, GenerateJumpHosts: true})
 		if err != nil {
-			return nil, ipc.NewError(ipc.CodeBadParam, msg.T("Failed to parse the SSH config: ")+err.Error())
+			return nil, ipc.NewError(ipc.CodeBadParam, msg.Sprintf("Failed to parse the SSH config: %s", err.Error()))
 		}
 		plan := &sshImportPlan{existing: existing, preview: sshconfig.PreviewSSHConfigText(result, existing.assets, sshconfig.Limits{})}
 		blockUnmappableJumps(plan.preview)
@@ -357,7 +357,7 @@ func (p *sshImportPlanner) deriveText(ctx context.Context, source, path, text st
 			if os.IsNotExist(err) {
 				return nil, ipc.NewError(ipc.CodeBadParam, msg.Sprintf("SSH config file %s not found", effective))
 			}
-			return nil, ipc.NewError(ipc.CodeBadParam, msg.T("Failed to parse the SSH config: ")+err.Error())
+			return nil, ipc.NewError(ipc.CodeBadParam, msg.Sprintf("Failed to parse the SSH config: %s", err.Error()))
 		}
 		plan.preview = sshconfig.PreviewSSHConfig(result, existing.assets, existing.keys, sshconfig.Limits{})
 		plan.path = effective
@@ -378,7 +378,7 @@ func (p *sshImportPlanner) deriveText(ctx context.Context, source, path, text st
 		}
 		preview, err := sshconfig.PreviewHome(dir, existing.assets, existing.keys, limits)
 		if err != nil {
-			return nil, ipc.NewError(ipc.CodeBadParam, msg.T("Failed to scan the SSH directory: ")+err.Error())
+			return nil, ipc.NewError(ipc.CodeBadParam, msg.Sprintf("Failed to scan the SSH directory: %s", err.Error()))
 		}
 		plan.preview = preview
 		plan.path = dir
@@ -393,7 +393,7 @@ func (p *sshImportPlanner) deriveText(ctx context.Context, source, path, text st
 		}
 		platformSource, err := p.termiusKeySource()
 		if err != nil {
-			return nil, ipc.NewError(ipc.CodeUnsupported, msg.T("The current platform does not support reading Termius data: ")+err.Error())
+			return nil, ipc.NewError(ipc.CodeUnsupported, msg.Sprintf("The current platform does not support reading Termius data: %s", err.Error()))
 		}
 		if err := p.guardServerImportPath(effectiveDBPath); err != nil {
 			return nil, err
@@ -412,7 +412,7 @@ func (p *sshImportPlanner) deriveText(ctx context.Context, source, path, text st
 		if withMaterial {
 			_, keyRecords, err := termiusdb.Export(dbPath, keySource)
 			if err != nil {
-				return nil, ipc.NewError(ipc.CodeBadParam, msg.T("Failed to read Termius data: ")+err.Error())
+				return nil, ipc.NewError(ipc.CodeBadParam, msg.Sprintf("Failed to read Termius data: %s", err.Error()))
 			}
 			plan.termiusKeys = map[string]string{}
 			for _, record := range keyRecords {
@@ -425,7 +425,7 @@ func (p *sshImportPlanner) deriveText(ctx context.Context, source, path, text st
 		}
 		preview, err := sshconfig.PreviewTermius(sshconfig.TermiusOptions{DBPath: dbPath, Confirmed: true, KeySource: keySource}, existing.assets, existing.keys, sshconfig.Limits{})
 		if err != nil {
-			return nil, ipc.NewError(ipc.CodeBadParam, msg.T("Failed to read Termius data: ")+err.Error())
+			return nil, ipc.NewError(ipc.CodeBadParam, msg.Sprintf("Failed to read Termius data: %s", err.Error()))
 		}
 		plan.preview = preview
 		plan.path = effectiveDBPath
@@ -796,7 +796,7 @@ func (p *sshImportPlanner) apply(ctx context.Context, input sshImportApplyReques
 		if errors.Is(err, store.ErrWriteConflict) {
 			return result, sshImportPreviewChangedError()
 		}
-		return result, ipc.WrapError(ipc.CodeInternal, msg.T("Import failed; all asset, credential and audit writes of this import were rolled back: ")+err.Error(), err)
+		return result, ipc.WrapError(ipc.CodeInternal, msg.Sprintf("Import failed; all asset, credential and audit writes of this import were rolled back: %s", err.Error()), err)
 	}
 	return result, nil
 }

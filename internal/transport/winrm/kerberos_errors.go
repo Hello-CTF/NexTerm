@@ -67,7 +67,7 @@ func (e *kerberosError) Error() string {
 	if e.cause == nil {
 		return msg.T("Kerberos authentication failed")
 	}
-	return msg.T("Kerberos authentication failed: ") + e.cause.Error()
+	return msg.Sprintf("Kerberos authentication failed: %s", e.cause.Error())
 }
 
 func (e *kerberosError) Unwrap() error {

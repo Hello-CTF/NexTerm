@@ -195,17 +195,17 @@ func (e *Engine) applyStateRuleObject(ctx context.Context, plaintext []byte, rep
 		e.pendingDone(payload.ID)
 		return true, false
 	case errors.Is(err, store.ErrStateRuleAssetDeleted):
-		report.warnf(msg.T("Host %s of status rule %s has been deleted locally, so the rule was not applied"), payload.ID, payload.AssetID)
+		report.warnf(msg.T("Status rule %s: host %s has been deleted locally, so the rule was not applied"), payload.ID, payload.AssetID)
 	case errors.Is(err, store.ErrStateRuleAssetMissing):
 		if tombstone, found, tombstoneErr := e.syncTombstoneGet(ctx, payload.AssetID); tombstoneErr == nil && found && tombstone.Kind == KindAsset {
-			report.warnf(msg.T("Host %s of status rule %s has been deleted, so the rule was not applied"), payload.ID, payload.AssetID)
+			report.warnf(msg.T("Status rule %s: host %s has been deleted, so the rule was not applied"), payload.ID, payload.AssetID)
 			return false, false
 		}
 		// The host may arrive in a later round; stay unreconciled for a bounded number of rounds.
 		if e.holdPending(report, payload.ID) {
-			report.warnf(msg.T("Host %s of status rule %s has not been synced yet. Try again later."), payload.ID, payload.AssetID)
+			report.warnf(msg.T("Status rule %s: host %s has not been synced yet. Try again later."), payload.ID, payload.AssetID)
 		} else {
-			report.warnf(msg.T("Host %s of status rule %s still has not arrived after %d sync rounds, so the rule was skipped. Save the rule again after the host syncs."), payload.ID, payload.AssetID, maxPendingRounds)
+			report.warnf(msg.T("Status rule %s: host %s still has not arrived after %d sync rounds, so the rule was skipped. Save the rule again after the host syncs."), payload.ID, payload.AssetID, maxPendingRounds)
 		}
 	case errors.Is(err, store.ErrStateRuleLimit):
 		// Removing rules may make room; keep it pending and visible for a bounded number of rounds.

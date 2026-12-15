@@ -138,7 +138,7 @@ func (r *Registry) waitForTabs(waitContext context.Context, jobID string, scope 
 					// wait deadline keeps the last observed state for the
 					// timeout output instead.
 					target.idleMS = -1
-					target.idleErr = msg.T("Quiet snapshot failed: ") + err.Error()
+					target.idleErr = msg.Sprintf("Quiet snapshot failed: %s", err.Error())
 				}
 				// A quiet-only wait is satisfied by silence itself.
 				if quietOnly {
@@ -247,7 +247,7 @@ func (r *Registry) quietGroupConsistent(waitContext context.Context, targets []*
 			return snapshotter.QuietGroupSnapshot(waitContext, tabIDs)
 		})
 		if err != nil {
-			markGroupQuietFailure(targets, msg.T("Failed to read the group snapshot: ")+err.Error())
+			markGroupQuietFailure(targets, msg.Sprintf("Failed to read the group snapshot: %s", err.Error()))
 			return nil, false, true
 		}
 		if !quietRosterExact(current, requested) {
@@ -355,7 +355,7 @@ func (r *Registry) scanWaitTarget(waitContext context.Context, target *waitTarge
 	data, start, latest, err := r.waitOutputSince(waitContext, target.tabID, target.scanPos, waitScanBytes)
 	if err != nil {
 		if waitContext.Err() == nil {
-			target.note = msg.T("Failed to read the output: ") + err.Error()
+			target.note = msg.Sprintf("Failed to read the output: %s", err.Error())
 		}
 		return
 	}

@@ -80,7 +80,7 @@ type remoteChangePasswordRequest struct {
 func registerRemoteCommands(dispatcher *ipc.Dispatcher, syncService *syncservice.Service) error {
 	remote := syncService.Remote()
 	badEmpty := func(field string) error {
-		return ipc.NewError(ipc.CodeBadParam, field+msg.T(" cannot be empty"))
+		return ipc.NewError(ipc.CodeBadParam, msg.Sprintf("%s cannot be empty", field))
 	}
 	registrations := []func() error{
 		func() error {

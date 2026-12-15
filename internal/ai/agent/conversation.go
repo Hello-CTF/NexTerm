@@ -37,10 +37,11 @@ type MessageDTO struct {
 }
 
 // stripReferencePrefix drops the "[Reference]" list the chat composer puts before
-// a message with @ references, so a title describes what the user asked.
+// a message with @ references, so a title describes what the user asked. Messages
+// stored by earlier versions start with the Chinese header "[引用]".
 func stripReferencePrefix(message string) string {
 	lines := strings.Split(message, "\n")
-	if len(lines) < 3 || lines[0] != "[Reference]" {
+	if len(lines) < 3 || (lines[0] != "[Reference]" && lines[0] != "[引用]") {
 		return message
 	}
 	index := 1

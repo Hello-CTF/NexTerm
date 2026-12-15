@@ -331,7 +331,7 @@ func PermanentScope(ruling Ruling, resource Resource) string {
 			verb = msg.T("Modify")
 		}
 		if dir, ok := strings.CutSuffix(pattern, "/**"); ok {
-			return verb + " " + dir + msg.T(" files under")
+			return msg.Sprintf("%s %s files under", verb, dir)
 		}
 		return verb + " " + pattern
 	}
@@ -339,5 +339,5 @@ func PermanentScope(ruling Ruling, resource Resource) string {
 	if scope == "" {
 		return ""
 	}
-	return msg.T("On this device: ") + scope
+	return msg.Sprintf("On this device: %s", scope)
 }

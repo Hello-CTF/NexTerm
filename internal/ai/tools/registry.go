@@ -1123,7 +1123,7 @@ func (r *Registry) executeRecorded(ctx context.Context, jobID string, scope Scop
 		if branch.ModelText == "" {
 			branch.ModelText = provider.ProjectModelOutput(call.Name, branch.OK, branch.Text, branch.Truncated, branch.Panic)
 		}
-		branch.Text += msg.T("\n[Failed to write result audit: ") + record.Audit.Error + "]"
+		branch.Text += msg.Sprintf("\n[Failed to write result audit: %s]", record.Audit.Error)
 		branch.ModelText += "\n[audit write failed: " + provider.ProjectModelErrorText(record.Audit.Error) + "]"
 		return branch
 	default:

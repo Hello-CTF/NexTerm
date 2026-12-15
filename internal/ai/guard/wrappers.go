@@ -159,7 +159,7 @@ func parseWrapper(name string, wrapper execWrapper, args []string) wrapperParse 
 				index++
 				continue
 			}
-			return wrapperParse{reason: name + msg.T(" contains unrecognized long options")}
+			return wrapperParse{reason: msg.Sprintf("%s contains unrecognized long options", name)}
 		}
 		if strings.HasPrefix(arg, "-") && arg != "-" {
 			letters := arg[1:]
@@ -185,7 +185,7 @@ func parseWrapper(name string, wrapper execWrapper, args []string) wrapperParse 
 					letters = letters[1:]
 					continue
 				}
-				return wrapperParse{reason: name + msg.T(" contains unrecognized options")}
+				return wrapperParse{reason: msg.Sprintf("%s contains unrecognized options", name)}
 			}
 			index++
 			continue
@@ -210,22 +210,22 @@ func (c *classifier) classifyWrapper(name string, wrapper execWrapper, args []st
 	if wrapper.stdinCommand {
 
 		if scan.fileInput != "" {
-			return Dangerous(name + msg.T(" runs commands from a file whose content cannot be verified"))
+			return Dangerous(msg.Sprintf("%s runs commands from a file whose content cannot be verified", name))
 		}
 		if scan.listOnly {
 			return Allow()
 		}
 		if scan.removeOnly {
-			return Confirm(KindService, name+msg.T(" deletes a scheduled task"))
+			return Confirm(KindService, msg.Sprintf("%s deletes a scheduled task", name))
 		}
 		if stdin.kind == stdinPipe || stdin.kind == stdinHeredoc {
 			if !stdin.ok {
 				return Dangerous(msg.T("The pipe hands content to an interpreter to run, and NexTerm cannot review that content"))
 			}
 
-			return Worst(Confirm(KindService, name+msg.T(" installs a scheduled task")), c.classifyText(stdin.text))
+			return Worst(Confirm(KindService, msg.Sprintf("%s installs a scheduled task", name)), c.classifyText(stdin.text))
 		}
-		return Dangerous(name + msg.T(" runs commands from standard input"))
+		return Dangerous(msg.Sprintf("%s runs commands from standard input", name))
 	}
 	if wrapper.pidOption && scan.pidMode {
 		return Confirm(KindProcess, msg.T("Process scheduling parameter changes"))
@@ -239,7 +239,7 @@ func (c *classifier) classifyWrapper(name string, wrapper execWrapper, args []st
 
 			return Allow()
 		}
-		return Indeterminate(name + msg.T(" is missing the command to run"))
+		return Indeterminate(msg.Sprintf("%s is missing the command to run", name))
 	}
 	if wrapper.stdinArgs {
 		return c.classifyXargs(parsed.nested, scan, stdin)

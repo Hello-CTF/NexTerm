@@ -166,7 +166,7 @@ func (s *Service) Wake(ctx context.Context, assetID string) (WakeAssetResult, er
 	}
 	// The intent is recorded before anything leaves the machine; without a record the packet is not sent.
 	if err := s.auditStrict(ctx, asset.ID, "intent", result, nil); err != nil {
-		return WakeAssetResult{}, ipc.NewError(ipc.CodeInternal, msg.T("Unable to write the audit record; the wake packet was not sent: ")+err.Error())
+		return WakeAssetResult{}, ipc.NewError(ipc.CodeInternal, msg.Sprintf("Unable to write the audit record; the wake packet was not sent: %s", err.Error()))
 	}
 	if err := s.send(ctx, result, destination, packet); err != nil {
 		s.audit(ctx, asset.ID, "result", result, err)
@@ -175,7 +175,7 @@ func (s *Service) Wake(ctx context.Context, assetID string) (WakeAssetResult, er
 	result.SentAtMs = s.now().UnixMilli()
 	if err := s.auditStrict(ctx, asset.ID, "result", result, nil); err != nil {
 		s.logger.Warn("wake audit failed", "error", err)
-		result.Note = strings.TrimSpace(result.Note + msg.T(" Wake packet sent, but writing the result audit record failed"))
+		result.Note = strings.TrimSpace(msg.Sprintf("%s Wake packet sent, but writing the result audit record failed", result.Note))
 	}
 	return result, nil
 }
@@ -264,7 +264,7 @@ func (b *tokenBucket) take(now time.Time) bool {
 func (s *Service) send(ctx context.Context, result WakeAssetResult, destination netip.AddrPort, packet []byte) error {
 	if result.Route == RouteLocal {
 		if err := s.local(ctx, destination.String(), packet); err != nil {
-			return ipc.NewError(ipc.CodeIO, msg.T("Failed to send the wake packet from this device: ")+err.Error())
+			return ipc.NewError(ipc.CodeIO, msg.Sprintf("Failed to send the wake packet from this device: %s", err.Error()))
 		}
 		return nil
 	}
@@ -290,13 +290,13 @@ func sendViaDevice(ctx context.Context, dial DialFunc, target string, packet []b
 			if strings.Contains(err.Error(), "unsupported dial network") {
 				return ipc.NewError(ipc.CodeUnsupported, msg.T("The Agent version on this device is too old to send wake packets. Upgrade the Agent and try again."))
 			}
-			return ipc.NewError(ipc.CodeForbidden, msg.T("The device refused to send the wake packet: ")+err.Error())
+			return ipc.NewError(ipc.CodeForbidden, msg.Sprintf("The device refused to send the wake packet: %s", err.Error()))
 		}
 		return err
 	}
 	defer func() { _ = conn.Close() }()
 	if _, err := conn.Write(packet); err != nil {
-		return ipc.NewError(ipc.CodeIO, msg.T("Failed to write the wake packet to the device: ")+err.Error())
+		return ipc.NewError(ipc.CodeIO, msg.Sprintf("Failed to write the wake packet to the device: %s", err.Error()))
 	}
 	if closer, ok := conn.(interface{ CloseWrite() error }); ok {
 		_ = closer.CloseWrite()
@@ -307,7 +307,7 @@ func sendViaDevice(ctx context.Context, dial DialFunc, target string, packet []b
 		if errors.As(err, &netErr) && netErr.Timeout() {
 			return ipc.NewError(ipc.CodeTimeout, msg.T("The device did not confirm that the wake packet was sent, so the result is unknown"))
 		}
-		return ipc.NewError(ipc.CodeIO, msg.T("The device refused or interrupted the wake packet: ")+err.Error())
+		return ipc.NewError(ipc.CodeIO, msg.Sprintf("The device refused or interrupted the wake packet: %s", err.Error()))
 	}
 	return nil
 }

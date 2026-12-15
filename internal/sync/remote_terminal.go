@@ -46,7 +46,7 @@ func (p *RemoteProxy) DialDeviceBridge(ctx context.Context, deviceID, purpose st
 	}
 	resumable, err := rstream.Open(ctx, conn, purpose, rstream.Options{})
 	if err != nil {
-		return nil, ipc.WrapError(ipc.CodeDisconnected, msg.T("Cannot open the remote device bridge: ")+err.Error(), err)
+		return nil, ipc.WrapError(ipc.CodeDisconnected, msg.Sprintf("Cannot open the remote device bridge: %s", err.Error()), err)
 	}
 	resumable.ResumeWith(func(ctx context.Context) (net.Conn, error) {
 		carrier, stream, err := p.dialDeviceBridgeCarrier(ctx, deviceID, purpose, true)
@@ -381,5 +381,5 @@ func (e *Engine) dialDevice(ctx context.Context, client *remoteClient, deviceID,
 	if errors.As(err, &ipcErr) || errors.Is(err, errSessionExpired) || ctx.Err() != nil {
 		return nil, false, err
 	}
-	return nil, false, ipc.WrapError(ipc.CodeDisconnected, msg.T("Unable to connect to the remote device bridge: ")+err.Error(), err)
+	return nil, false, ipc.WrapError(ipc.CodeDisconnected, msg.Sprintf("Unable to connect to the remote device bridge: %s", err.Error()), err)
 }

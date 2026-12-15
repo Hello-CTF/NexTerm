@@ -238,7 +238,7 @@ func (s *Service) createRemote(ctx context.Context, dialer base.Dialer, sessionI
 
 	listener, err := dialer.(RemoteListener).ListenRemote(ctx, "tcp", net.JoinHostPort(bindHost, strconv.Itoa(int(bindPort))))
 	if err != nil {
-		return Spec{}, ipc.WrapError(ipc.CodeIO, msg.T("Failed to listen on the remote port: ")+err.Error(), err)
+		return Spec{}, ipc.WrapError(ipc.CodeIO, msg.Sprintf("Failed to listen on the remote port: %s", err.Error()), err)
 	}
 	return s.start(ctx, sessionID, hostID, KindRemote, listener, bindHost, target, targetHost, targetPort)
 }
@@ -254,7 +254,7 @@ func (s *Service) create(ctx context.Context, sessionID, hostID, kind string, li
 	address := net.JoinHostPort(s.env.ListenHost, strconv.Itoa(int(listenPort)))
 	listener, err := s.listen("tcp", address)
 	if err != nil {
-		return Spec{}, ipc.WrapError(ipc.CodeIO, msg.T("Failed to listen on the forwarding port: ")+err.Error(), err)
+		return Spec{}, ipc.WrapError(ipc.CodeIO, msg.Sprintf("Failed to listen on the forwarding port: %s", err.Error()), err)
 	}
 	return s.start(ctx, sessionID, hostID, kind, listener, s.env.ListenHost, target, targetHost, targetPort)
 }
@@ -270,7 +270,7 @@ func (s *Service) createTemporary(ctx context.Context, sessionID, hostID string,
 	const host = "127.0.0.1"
 	listener, err := s.listen("tcp", net.JoinHostPort(host, strconv.Itoa(int(listenPort))))
 	if err != nil {
-		return Spec{}, ipc.WrapError(ipc.CodeIO, msg.T("Failed to listen on the forwarding port: ")+err.Error(), err)
+		return Spec{}, ipc.WrapError(ipc.CodeIO, msg.Sprintf("Failed to listen on the forwarding port: %s", err.Error()), err)
 	}
 	return s.startSpec(ctx, "", sessionID, hostID, KindLocal, listener, host, target, targetHost, targetPort, true)
 }
@@ -287,7 +287,7 @@ func (s *Service) startSpec(requestCtx context.Context, id, sessionID, hostID, k
 	_, portText, err := net.SplitHostPort(listener.Addr().String())
 	if err != nil {
 		_ = listener.Close()
-		return Spec{}, ipc.WrapError(ipc.CodeIO, msg.T("Failed to resolve the forwarding listen address: ")+err.Error(), err)
+		return Spec{}, ipc.WrapError(ipc.CodeIO, msg.Sprintf("Failed to resolve the forwarding listen address: %s", err.Error()), err)
 	}
 	port, err := strconv.ParseUint(portText, 10, 16)
 	if err != nil || port == 0 {
@@ -465,14 +465,14 @@ func (s *Service) retry(ctx context.Context, owner, id, requestedSessionID strin
 	dialer, err := s.validateSession(ctx, requestedSessionID)
 	if err != nil {
 		if oldSpec.Status != StatusActive && requestedSessionID == oldSpec.SessionID {
-			s.setFailed(previous, msg.T("Forward reconnection failed: ")+err.Error())
+			s.setFailed(previous, msg.Sprintf("Forward reconnection failed: %s", err.Error()))
 		}
 		return Spec{}, err
 	}
 	hostID, err := s.hostFor(ctx, requestedSessionID)
 	if err != nil {
 		if oldSpec.Status != StatusActive && requestedSessionID == oldSpec.SessionID {
-			s.setFailed(previous, msg.T("Forward reconnection failed: ")+err.Error())
+			s.setFailed(previous, msg.Sprintf("Forward reconnection failed: %s", err.Error()))
 		}
 		return Spec{}, err
 	}
@@ -504,8 +504,8 @@ func (s *Service) retry(ctx context.Context, owner, id, requestedSessionID strin
 		listener, err = s.listen("tcp", address)
 	}
 	if err != nil {
-		s.setFailed(previous, msg.T("Failed to re-listen on the forwarding port: ")+err.Error())
-		return Spec{}, ipc.WrapError(ipc.CodeIO, msg.T("Failed to re-listen on the forwarding port: ")+err.Error(), err)
+		s.setFailed(previous, msg.Sprintf("Failed to re-listen on the forwarding port: %s", err.Error()))
+		return Spec{}, ipc.WrapError(ipc.CodeIO, msg.Sprintf("Failed to re-listen on the forwarding port: %s", err.Error()), err)
 	}
 	spec := oldSpec
 	spec.SessionID = requestedSessionID
@@ -525,7 +525,7 @@ func (s *Service) retry(ctx context.Context, owner, id, requestedSessionID strin
 	s.mu.Unlock()
 	go replacement.acceptLoop()
 	if _, err := s.validateSession(ctx, requestedSessionID); err != nil {
-		s.setFailed(replacement, msg.T("The session is disconnected; the forward reconnect did not complete: ")+err.Error())
+		s.setFailed(replacement, msg.Sprintf("The session is disconnected; the forward reconnect did not complete: %s", err.Error()))
 		if closeErr := replacement.stopAndWait(); closeErr != nil {
 			s.report(msg.Errorf("Failed to close the listener of forward %s: %w", id, closeErr))
 		}
@@ -620,7 +620,7 @@ func (s *Service) remove(owner, id string) error {
 		return nil
 	}
 	if err := f.stopAndWait(); err != nil {
-		return ipc.WrapError(ipc.CodeIO, msg.T("Failed to close the forwarding listener (the remote port may still be listening): ")+err.Error(), err)
+		return ipc.WrapError(ipc.CodeIO, msg.Sprintf("Failed to close the forwarding listener (the remote port may still be listening): %s", err.Error()), err)
 	}
 	return nil
 }
@@ -757,7 +757,7 @@ func (f *forwarder) acceptLoop() {
 				}
 				continue
 			}
-			f.service.setFailed(f, msg.T("Failed to listen for the forward: ")+err.Error())
+			f.service.setFailed(f, msg.Sprintf("Failed to listen for the forward: %s", err.Error()))
 			f.initiateStop()
 			f.service.report(msg.Errorf("Failed to listen for forward %s: %w", f.id, err))
 			return

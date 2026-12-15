@@ -40,7 +40,7 @@ func applyShellFlag(dataDir, value string) (string, error) {
 	if err := shellenv.WriteShellFile(dataDir, value); err != nil {
 		return "", err
 	}
-	return msg.T("Explicit shell is set: ") + value, nil
+	return msg.Sprintf("Explicit shell is set: %s", value), nil
 }
 
 // printRuntimeShell reports the shell new terminals would use and the environment resolved from it, plus the

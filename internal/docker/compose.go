@@ -138,7 +138,7 @@ func (s *Service) ComposeStacks(ctx context.Context, sessionID string) (ComposeO
 		}
 		stack.EnvExists = status.EnvExists
 		if len(status.Missing) > 0 {
-			markComposeReadOnly(stack, msg.T("The Compose file or working directory does not exist: ")+strings.Join(status.Missing, ", "))
+			markComposeReadOnly(stack, msg.Sprintf("The Compose file or working directory does not exist: %s", strings.Join(status.Missing, ", ")))
 			continue
 		}
 		if liner, ok := backend.(interface {

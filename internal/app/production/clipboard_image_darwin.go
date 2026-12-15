@@ -17,16 +17,16 @@ import (
 func setClipboardPNG(ctx context.Context, data []byte) error {
 	file, err := os.CreateTemp("", "nexterm-clipboard-*.png")
 	if err != nil {
-		return ipc.WrapError(ipc.CodeIO, msg.T("Could not stage the clipboard image: ")+err.Error(), err)
+		return ipc.WrapError(ipc.CodeIO, msg.Sprintf("Could not stage the clipboard image: %s", err.Error()), err)
 	}
 	path := file.Name()
 	defer os.Remove(path)
 	if _, err := file.Write(data); err != nil {
 		file.Close()
-		return ipc.WrapError(ipc.CodeIO, msg.T("Could not stage the clipboard image: ")+err.Error(), err)
+		return ipc.WrapError(ipc.CodeIO, msg.Sprintf("Could not stage the clipboard image: %s", err.Error()), err)
 	}
 	if err := file.Close(); err != nil {
-		return ipc.WrapError(ipc.CodeIO, msg.T("Could not stage the clipboard image: ")+err.Error(), err)
+		return ipc.WrapError(ipc.CodeIO, msg.Sprintf("Could not stage the clipboard image: %s", err.Error()), err)
 	}
 	cmd := exec.CommandContext(ctx, "/usr/bin/osascript",
 		"-e", "on run argv",

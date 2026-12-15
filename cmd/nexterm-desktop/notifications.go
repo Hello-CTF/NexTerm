@@ -90,12 +90,12 @@ func (n *desktopNotifier) status(ctx context.Context, ask bool) production.Syste
 		return production.SystemNotificationStatus{Reason: n.unsupported}
 	}
 	if err := n.start(ctx); err != nil {
-		return production.SystemNotificationStatus{Reason: msg.T("The system notification service is unavailable: ") + err.Error()}
+		return production.SystemNotificationStatus{Reason: msg.Sprintf("The system notification service is unavailable: %s", err.Error())}
 	}
 	granted, err := n.backend.Authorized(ctx, ask)
 	switch {
 	case err != nil:
-		return production.SystemNotificationStatus{Reason: msg.T("Unable to read the system notification permission: ") + err.Error()}
+		return production.SystemNotificationStatus{Reason: msg.Sprintf("Unable to read the system notification permission: %s", err.Error())}
 	case granted:
 		return production.SystemNotificationStatus{Available: true, Permission: production.SystemNotificationGranted}
 	case ask:

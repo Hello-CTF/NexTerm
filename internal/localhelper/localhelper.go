@@ -563,7 +563,7 @@ func (s *Service) run() {
 			// terminals may be alive, so this is reported, never taken for
 			// "no helper", and nothing is spawned beside it.
 			s.config.Logger.Warn("local helper cannot be inspected", "error", inspectErr)
-			s.setStatus(Status{State: StateFailed, Reason: msg.T("The local persistent terminal component did not respond or could not be confirmed. Local persistent terminals cannot be listed or created for now: ") + inspectErr.Error()}, nil)
+			s.setStatus(Status{State: StateFailed, Reason: msg.Sprintf("The local persistent terminal component did not respond or could not be confirmed. Local persistent terminals cannot be listed or created for now: %s", inspectErr.Error())}, nil)
 			s.markChecked()
 			if !s.pauseFor(s.config.PollInterval) {
 				return
@@ -682,7 +682,7 @@ func (s *Service) run() {
 // returns false when the service is closed.
 func (s *Service) failUntrusted(err error) bool {
 	s.config.Logger.Warn("local helper endpoint is not trusted", "error", err)
-	s.setStatus(Status{State: StateFailed, Reason: msg.T("The local persistent terminal component is unavailable: ") + err.Error()}, nil)
+	s.setStatus(Status{State: StateFailed, Reason: msg.Sprintf("The local persistent terminal component is unavailable: %s", err.Error())}, nil)
 	s.markChecked()
 	return s.pauseFor(untrustedRecheck)
 }

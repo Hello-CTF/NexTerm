@@ -663,7 +663,7 @@ func (v *Vault) EncryptCredential(ctx context.Context, plaintext string) ([]byte
 
 func (v *Vault) DecryptCredential(ctx context.Context, row store.CredentialRow) ([]byte, error) {
 	if row.Cipher != store.CipherAES256GCM {
-		return nil, ipc.NewError(ipc.CodeUnsupported, msg.T("Unsupported operation: unknown credential encryption format ")+row.Cipher)
+		return nil, ipc.NewError(ipc.CodeUnsupported, msg.Sprintf("Unsupported operation: unknown credential encryption format %s", row.Cipher))
 	}
 	dek, err := v.currentDEK(ctx)
 	if err != nil {

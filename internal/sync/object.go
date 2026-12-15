@@ -53,11 +53,11 @@ func sealObject(dek, plaintext []byte, id, kind string) ([]byte, error) {
 	}
 	block, err := aes.NewCipher(dek)
 	if err != nil {
-		return nil, ipc.WrapError(ipc.CodeCrypto, msg.T("Encryption error: ")+err.Error(), err)
+		return nil, ipc.WrapError(ipc.CodeCrypto, msg.Sprintf("Encryption error: %s", err.Error()), err)
 	}
 	aead, err := cipher.NewGCM(block)
 	if err != nil {
-		return nil, ipc.WrapError(ipc.CodeCrypto, msg.T("Encryption error: ")+err.Error(), err)
+		return nil, ipc.WrapError(ipc.CodeCrypto, msg.Sprintf("Encryption error: %s", err.Error()), err)
 	}
 	nonce := make([]byte, objectNonceSize)
 	if _, err := io.ReadFull(rand.Reader, nonce); err != nil {
@@ -75,11 +75,11 @@ func openObject(dek, blob []byte, id, kind string) ([]byte, error) {
 	}
 	block, err := aes.NewCipher(dek)
 	if err != nil {
-		return nil, ipc.WrapError(ipc.CodeCrypto, msg.T("Encryption error: ")+err.Error(), err)
+		return nil, ipc.WrapError(ipc.CodeCrypto, msg.Sprintf("Encryption error: %s", err.Error()), err)
 	}
 	aead, err := cipher.NewGCM(block)
 	if err != nil {
-		return nil, ipc.WrapError(ipc.CodeCrypto, msg.T("Encryption error: ")+err.Error(), err)
+		return nil, ipc.WrapError(ipc.CodeCrypto, msg.Sprintf("Encryption error: %s", err.Error()), err)
 	}
 	plaintext, err := aead.Open(nil, blob[:objectNonceSize], blob[objectNonceSize:], objectAAD(id, kind))
 	if err != nil {

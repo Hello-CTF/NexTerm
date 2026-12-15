@@ -798,7 +798,7 @@ func (c *classifier) classifySudo(name string, args []string, stdin pipeInput) R
 		if strings.HasPrefix(arg, "--") {
 			option, _, attached, ok := resolveGNULongOption(arg, sudoLongOptions)
 			if !ok {
-				return Indeterminate(name + msg.T(" contains unrecognized long options"))
+				return Indeterminate(msg.Sprintf("%s contains unrecognized long options", name))
 			}
 			if option.name == "edit" {
 				edit = true
@@ -831,7 +831,7 @@ func (c *classifier) classifySudo(name string, args []string, stdin pipeInput) R
 					}
 					letters = letters[1:]
 				default:
-					return Indeterminate(name + msg.T(" contains unrecognized options"))
+					return Indeterminate(msg.Sprintf("%s contains unrecognized options", name))
 				}
 			}
 			continue
@@ -852,7 +852,7 @@ func (c *classifier) classifySudo(name string, args []string, stdin pipeInput) R
 		if nonExec {
 			return result
 		}
-		return Worst(result, Dangerous(name+msg.T(" starts a privileged session")))
+		return Worst(result, Dangerous(msg.Sprintf("%s starts a privileged session", name)))
 	}
 	return Worst(result, c.child().classifyArgv(rest, stdin))
 }
@@ -1198,7 +1198,7 @@ func (c *classifier) classifySimple(argv []string, stdin pipeInput) Ruling {
 	if versionQuery(args) && !strings.ContainsAny(argv[0], `/\`) {
 		return Allow()
 	}
-	return ConfirmProgram(programKey(argv[0]), msg.T("NexTerm has no ")+name+msg.T(" rule, so it cannot be determined whether it modifies the system"))
+	return ConfirmProgram(programKey(argv[0]), msg.Sprintf("NexTerm has no %s rule, so it cannot be determined whether it modifies the system", name))
 }
 
 var safeFirstToken = func() map[string]bool {
@@ -1268,7 +1268,7 @@ func (c *classifier) classifyInterpreter(name string, args []string, stdin pipeI
 	}
 	if stdin.kind != stdinNone {
 		if stdin.kind == stdinFile {
-			return Dangerous(name + msg.T(" runs code from a file whose content cannot be verified"))
+			return Dangerous(msg.Sprintf("%s runs code from a file whose content cannot be verified", name))
 		}
 		if !stdin.ok {
 			return Dangerous(msg.T("The pipe hands content to an interpreter to run, and NexTerm cannot review that content"))
@@ -1276,11 +1276,11 @@ func (c *classifier) classifyInterpreter(name string, args []string, stdin pipeI
 		if shell {
 			return Worst(Confirm(KindUnknown, msg.T("Runs scripts or interpreter code")), c.classifyText(stdin.text))
 		}
-		return Dangerous(name + msg.T(" runs code from standard input"))
+		return Dangerous(msg.Sprintf("%s runs code from standard input", name))
 	}
 	for _, arg := range args {
 		if arg == "-" {
-			return Dangerous(name + msg.T(" runs code from standard input"))
+			return Dangerous(msg.Sprintf("%s runs code from standard input", name))
 		}
 		if !strings.HasPrefix(arg, "-") {
 			return Confirm(KindUnknown, msg.T("Runs scripts or interpreter code"))
@@ -2715,7 +2715,7 @@ func (c *classifier) classifyTar(args []string) Ruling {
 					value = args[index+1]
 				}
 				if value == "" {
-					return Indeterminate("tar -" + string(letter) + msg.T(" requires an external program that is missing"))
+					return Indeterminate(msg.Sprintf("tar -%s requires an external program that is missing", string(letter)))
 				}
 				return Worst(Confirm(KindUnknown, msg.T("tar contains external command execution")), c.classifyTarAction(value))
 			}

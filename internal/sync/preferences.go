@@ -43,7 +43,7 @@ func (e *Engine) collectAIPermission(ctx context.Context, objects map[string]loc
 		return nil
 	}
 	if err != nil {
-		return ipc.WrapError(ipc.CodeDB, msg.T("Database error: ")+err.Error(), err)
+		return ipc.WrapError(ipc.CodeDB, msg.Sprintf("Database error: %s", err.Error()), err)
 	}
 	var config guard.Config
 	if err := json.Unmarshal([]byte(row.Value), &config); err != nil {
@@ -62,7 +62,7 @@ func (e *Engine) collectPreferences(ctx context.Context, userID string, objects 
 	prefix := account.PreferenceUserKeyPrefix(userID)
 	rows, err := e.store.SettingRowsWithPrefix(ctx, prefix)
 	if err != nil {
-		return ipc.WrapError(ipc.CodeDB, msg.T("Database error: ")+err.Error(), err)
+		return ipc.WrapError(ipc.CodeDB, msg.Sprintf("Database error: %s", err.Error()), err)
 	}
 	for _, row := range rows {
 		key := strings.TrimPrefix(row.Key, prefix)
@@ -88,7 +88,7 @@ func (e *Engine) settingRow(ctx context.Context, key string) (string, int64, boo
 		return "", 0, false, nil
 	}
 	if err != nil {
-		return "", 0, false, ipc.WrapError(ipc.CodeDB, msg.T("Database error: ")+err.Error(), err)
+		return "", 0, false, ipc.WrapError(ipc.CodeDB, msg.Sprintf("Database error: %s", err.Error()), err)
 	}
 	return row.Value, row.UpdatedAt, true, nil
 }
@@ -891,7 +891,7 @@ func (e *Engine) settingRevision(ctx context.Context, key string) (int64, bool, 
 		return 0, false, nil
 	}
 	if err != nil {
-		return 0, false, ipc.WrapError(ipc.CodeDB, msg.T("Database error: ")+err.Error(), err)
+		return 0, false, ipc.WrapError(ipc.CodeDB, msg.Sprintf("Database error: %s", err.Error()), err)
 	}
 	return row.UpdatedAt, true, nil
 }
@@ -901,7 +901,7 @@ func (e *Engine) settingPut(ctx context.Context, key, value string, updatedAt in
 		Columns:   []clause.Column{{Name: "key"}},
 		DoUpdates: clause.AssignmentColumns([]string{"value", "updated_at"}),
 	}).Create(&store.Setting{Key: key, Value: value, UpdatedAt: updatedAt}).Error; err != nil {
-		return ipc.WrapError(ipc.CodeDB, msg.T("Database error: ")+err.Error(), err)
+		return ipc.WrapError(ipc.CodeDB, msg.Sprintf("Database error: %s", err.Error()), err)
 	}
 	return nil
 }
@@ -909,7 +909,7 @@ func (e *Engine) settingPut(ctx context.Context, key, value string, updatedAt in
 func (e *Engine) settingDelete(ctx context.Context, key string) error {
 	setting := e.store.Query().Setting
 	if _, err := setting.WithContext(ctx).Where(setting.Key.Eq(key)).Delete(); err != nil {
-		return ipc.WrapError(ipc.CodeDB, msg.T("Database error: ")+err.Error(), err)
+		return ipc.WrapError(ipc.CodeDB, msg.Sprintf("Database error: %s", err.Error()), err)
 	}
 	return nil
 }
@@ -920,7 +920,7 @@ func (e *Engine) clearTombstone(ctx context.Context, id string) error {
 		Where(tombstone.ID.Eq(id)).
 		Where(ownerConditions(ctx, tombstone.TableName())...).
 		Delete(); err != nil {
-		return ipc.WrapError(ipc.CodeDB, msg.T("Database error: ")+err.Error(), err)
+		return ipc.WrapError(ipc.CodeDB, msg.Sprintf("Database error: %s", err.Error()), err)
 	}
 	return nil
 }

@@ -946,7 +946,7 @@ func (r *Registry) screenChangesSince(ctx context.Context, tabID string, since u
 	if since == screen.Seq {
 		note := msg.Sprintf("No new output since the last read (screen sequence %d); pass full=true for the whole screen", since)
 		if lines, row, ok := screenInputLines(screen); ok {
-			note += msg.T("\nCurrent line:\n") + lines[row]
+			note += msg.Sprintf("\nCurrent line:\n%s", lines[row])
 		}
 		return note, true
 	}
@@ -1067,7 +1067,7 @@ func (r *Registry) readScreenSince(ctx context.Context, tabID string, sinceSeq u
 		if hasResolver && (sessionErr != nil || sessionID == "") {
 			header += msg.T("; identity resolution failed or returned an empty identity, so no cursor is provided this time. Page with since_seq.")
 		} else if cursor := encodeScreenCursor(screenCursor{Version: 1, Kind: "raw", Seq: next, TabID: tabID, SessionID: sessionID, Cols: cols, Rows: rows}); cursor != "" {
-			header += msg.T(" or cursor=") + cursor
+			header += msg.Sprintf(" or cursor=%s", cursor)
 		}
 	}
 	text, _, truncated := capHeadTail(strings.Join(lines, "\n"))
@@ -1221,9 +1221,9 @@ func (r *Registry) sendKeys(ctx context.Context, jobID string, scope Scope, call
 	}
 	var result Output
 	if args.WaitMS == 0 {
-		result = OK(msg.T("Sent") + anchor)
+		result = OK(msg.Sprintf("Sent%s", anchor))
 	} else if _, ok := r.deps.Terminal.(CommandStateTerminal); !ok {
-		result = OK(msg.T("Sent") + anchor + msg.T("; this terminal does not support OSC 133 command tracking, so whether the command finished cannot be confirmed. Use wait_for to check for new output."))
+		result = OK(msg.Sprintf("Sent%s; this terminal does not support OSC 133 command tracking, so whether the command finished cannot be confirmed. Use wait_for to check for new output.", anchor))
 	} else {
 		result = r.waitCommandFinish(ctx, tabID, before, args.WaitMS)
 	}
@@ -1496,7 +1496,7 @@ func (r *Registry) terminalCreate(ctx context.Context, jobID string, scope Scope
 		// (the tab opens detached); CreatedTab still carries the identity
 		// for the durable outcome record so replays and result queries can
 		// restore it.
-		return Output{OK: true, Text: msg.Sprintf("Created a detached terminal in the background (%s); AI can work in it, and the user can take over in \"Background Sessions\"%s", detail, identityNote), OperationID: operation, Notes: identityNote, CreatedTab: createdTab}
+		return Output{OK: true, Text: msg.Sprintf("Created a detached terminal in the background (%s); AI can work in it, and the user can take over in \"Background sessions\"%s", detail, identityNote), OperationID: operation, Notes: identityNote, CreatedTab: createdTab}
 	}
 	return Output{OK: true, Text: msg.Sprintf("Created a terminal tab and showed it in the foreground (%s); AI is working in it, and the user can take over input at any time%s", detail, identityNote), OperationID: operation, Notes: identityNote,
 		Terminal: createdTab, CreatedTab: createdTab}
@@ -2013,7 +2013,7 @@ func legacyWaitTimeoutOutput(tabID string, tail []string, screen Screen) Output 
 	if len(tail) > 10 {
 		tail = tail[len(tail)-10:]
 	}
-	return Output{Text: msg.T("Wait timed out. Recent output:\n") + strings.Join(tail, "\n"), ExitCode: 1,
+	return Output{Text: msg.Sprintf("Wait timed out. Recent output:\n%s", strings.Join(tail, "\n")), ExitCode: 1,
 		Wait: &WaitOutcome{Mode: "single", TimedOut: true, Tabs: []WaitTabOutcome{{
 			TabID: tabID, IdleMS: screen.IdleMS, ToSeq: screen.Seq, Note: msg.T("Matched from the end of the visible screen; no output anchor"),
 		}}}}

@@ -304,7 +304,7 @@ func (s *Store) applyGroupAuth(ctx context.Context, draft InheritanceDraft, grou
 		default:
 			outcome.credID = &credID
 			item.Applied = true
-			item.Value = msg.T("Password · ") + credential.Name
+			item.Value = msg.Sprintf("Password · %s", credential.Name)
 		}
 	default:
 		switch authKind {

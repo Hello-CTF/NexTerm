@@ -84,7 +84,7 @@ func localHelperExposureBlocked(ctx context.Context, helper *localhelper.Service
 	}
 	mode, err := localTerminalMode(ctx, settings)
 	if err != nil {
-		return msg.T("Unable to read the local terminal mode: ") + err.Error()
+		return msg.Sprintf("Unable to read the local terminal mode: %s", err.Error())
 	}
 	if mode == "regular" {
 		return msg.T("The local terminal is a temporary terminal and is not exposed to the server")

@@ -240,7 +240,7 @@ func execBatchIPCError(err error) error {
 	message := err.Error()
 	var preflight *execbatch.PreflightError
 	if errors.As(err, &preflight) {
-		message = msg.T("Batch run preflight failed; no commands were run: ") + preflight.Error()
+		message = msg.Sprintf("Batch run preflight failed; no commands were run: %s", preflight.Error())
 		if len(preflight.Failures) > 0 {
 			cause = preflight.Failures[0].Err
 		}

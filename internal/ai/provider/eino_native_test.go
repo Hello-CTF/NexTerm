@@ -295,7 +295,7 @@ func TestModelProjectionPrefersModelText(t *testing.T) {
 }
 
 func TestProjectModelErrorTextKeepsTheError(t *testing.T) {
-	const text = "The connection was closed: the database service has shut down. Reconnect. 用户「数据」"
+	const text = "Disconnected: the database service has shut down. Reconnect. 用户「数据」"
 	if got := ProjectModelErrorText(text); got != text {
 		t.Fatalf("error projection = %q, want %q", got, text)
 	}

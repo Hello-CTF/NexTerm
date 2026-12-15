@@ -93,7 +93,7 @@ func transcriptDisplayName(_ string, plaintext []byte) string {
 		AssetName string `json:"assetName"`
 	}
 	if err := json.Unmarshal(plaintext, &payload); err == nil && payload.AssetName != "" {
-		return payload.AssetName + msg.T(" session recording")
+		return msg.Sprintf("%s session recording", payload.AssetName)
 	}
 	return ""
 }
@@ -103,7 +103,7 @@ func snippetStepsDisplayName(_ string, plaintext []byte) string {
 		SnippetID string `json:"snippetId"`
 	}
 	if err := json.Unmarshal(plaintext, &payload); err == nil && payload.SnippetID != "" {
-		return msg.T("Snippet step ") + payload.SnippetID
+		return msg.Sprintf("Snippet step %s", payload.SnippetID)
 	}
 	return ""
 }

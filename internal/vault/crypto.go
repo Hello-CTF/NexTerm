@@ -91,11 +91,11 @@ func newAEAD(key *secretKey) (cipher.AEAD, error) {
 	}
 	block, err := aes.NewCipher(key.bytes[:])
 	if err != nil {
-		return nil, ipc.WrapError(ipc.CodeCrypto, msg.T("Encryption error: ")+err.Error(), err)
+		return nil, ipc.WrapError(ipc.CodeCrypto, msg.Sprintf("Encryption error: %s", err.Error()), err)
 	}
 	aead, err := cipher.NewGCM(block)
 	if err != nil {
-		return nil, ipc.WrapError(ipc.CodeCrypto, msg.T("Encryption error: ")+err.Error(), err)
+		return nil, ipc.WrapError(ipc.CodeCrypto, msg.Sprintf("Encryption error: %s", err.Error()), err)
 	}
 	return aead, nil
 }

@@ -81,50 +81,50 @@ func DescribeTestFailure(err error, service, endpoint string) (kind, message str
 		case ipc.CodeBadParam:
 			return TestKindConfig, msg.T("The asset configuration is incomplete or invalid. Check the host, port, username, database name, and TLS settings.")
 		case ipc.CodeUnsupported, ipc.CodeDisconnected, ipc.CodeForbidden:
-			return TestKindTunnel, target + msg.T(" must be reached through an SSH jump host, but the jump host is unavailable. Connect the SSH asset used as the jump host first, then test again")
+			return TestKindTunnel, msg.Sprintf("%s must be reached through an SSH jump host, but the jump host is unavailable. Connect the SSH asset used as the jump host first, then test again", target)
 		}
 	}
 	if errors.Is(err, context.DeadlineExceeded) {
-		return TestKindTimeout, msg.T("Connect ") + target + msg.T(" timed out; check the network, firewall and whether the service is running")
+		return TestKindTimeout, msg.Sprintf("The connection to %s timed out; check the network, firewall and whether the service is running", target)
 	}
 	var mysqlErr *mysqlDriver.MySQLError
 	if errors.As(err, &mysqlErr) {
 		switch mysqlErr.Number {
 		case 1044, 1045, 1698, 1130:
-			return TestKindAuth, target + msg.T(" is reachable, but the account or password was rejected. Check the username and password, and whether this account is allowed to log in from this machine")
+			return TestKindAuth, msg.Sprintf("Reached %s, but the account or password was rejected. Check the username and password, and whether this account is allowed to log in from this machine", target)
 		case 1049:
-			return TestKindDatabase, target + msg.T(" is reachable, but the specified database does not exist; check the database name in the asset")
+			return TestKindDatabase, msg.Sprintf("Reached %s, but the specified database does not exist; check the database name in the asset", target)
 		}
 	}
 	var pgErr *pgconn.PgError
 	if errors.As(err, &pgErr) {
 		switch {
 		case strings.HasPrefix(pgErr.Code, "28"):
-			return TestKindAuth, target + msg.T(" is reachable, but the account or password was rejected. Check the username and password, and whether pg_hba allows this account to log in")
+			return TestKindAuth, msg.Sprintf("Reached %s, but the account or password was rejected. Check the username and password, and whether pg_hba allows this account to log in", target)
 		case pgErr.Code == "3D000":
-			return TestKindDatabase, target + msg.T(" is reachable, but the specified database does not exist; check the database name in the asset")
+			return TestKindDatabase, msg.Sprintf("Reached %s, but the specified database does not exist; check the database name in the asset", target)
 		}
 	}
 	if isTLSFailure(err) {
-		return TestKindTLS, target + msg.T(" failed the TLS check (the certificate is untrusted, the host name does not match, or the server does not support TLS). The connection test does not trust certificates automatically; provide a CA certificate in the asset's TLS settings, check the server name, or confirm that TLS is enabled on the server")
+		return TestKindTLS, msg.Sprintf("The TLS check of %s failed (the certificate is untrusted, the host name does not match, or the server does not support TLS). The connection test does not trust certificates automatically; provide a CA certificate in the asset's TLS settings, check the server name, or confirm that TLS is enabled on the server", target)
 	}
 	if service == "redis" && isRedisAuthFailure(err) {
-		return TestKindAuth, target + msg.T(" is reachable, but a password is required or the account or password was rejected. Check the credential bound to the asset and the username")
+		return TestKindAuth, msg.Sprintf("Reached %s, but a password is required or the account or password was rejected. Check the credential bound to the asset and the username", target)
 	}
 	var netErr net.Error
 	var dnsErr *net.DNSError
 	switch {
 	case errors.As(err, &dnsErr):
-		return TestKindDNS, msg.T("Unable to resolve ") + target + msg.T(" host name; check that the address is spelled correctly")
+		return TestKindDNS, msg.Sprintf("Unable to resolve the host name of %s; check that the address is spelled correctly", target)
 	case isConnRefused(err):
-		return TestKindRefused, target + msg.T(" refused the connection; make sure the service is running and the port is correct")
+		return TestKindRefused, msg.Sprintf("The connection to %s was refused; make sure the service is running and the port is correct", target)
 	case isUnreachable(err):
-		return TestKindUnreachable, msg.T("Unable to connect to ") + target + msg.T(". Check the network, VPN, and firewall")
+		return TestKindUnreachable, msg.Sprintf("Unable to connect to %s. Check the network, VPN, and firewall", target)
 	case errors.As(err, &netErr) && netErr.Timeout():
-		return TestKindTimeout, msg.T("Connect ") + target + msg.T(" timed out; check the network, firewall and whether the service is running")
+		return TestKindTimeout, msg.Sprintf("The connection to %s timed out; check the network, firewall and whether the service is running", target)
 	case errors.As(err, &netErr), errors.Is(err, io.EOF), errors.Is(err, io.ErrUnexpectedEOF), errors.Is(err, net.ErrClosed),
 		errors.Is(err, driver.ErrBadConn), errors.Is(err, mysqlDriver.ErrInvalidConn):
-		return TestKindNetwork, msg.T("Unable to connect to ") + target + msg.T(", or the connection was interrupted midway. Check the network and firewall.")
+		return TestKindNetwork, msg.Sprintf("Unable to connect to %s, or the connection was interrupted midway. Check the network and firewall.", target)
 	}
 	return TestKindInternal, msg.T("The test did not finish. Try again; if it keeps happening, check the application logs.")
 }

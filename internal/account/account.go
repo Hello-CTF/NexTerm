@@ -112,7 +112,7 @@ func dbError(err error) error {
 	if errors.As(err, &appErr) {
 		return err
 	}
-	return ipc.WrapError(ipc.CodeDB, msg.T("Database error: ")+err.Error(), err)
+	return ipc.WrapError(ipc.CodeDB, msg.Sprintf("Database error: %s", err.Error()), err)
 }
 
 func translateUserWriteError(err error) error {

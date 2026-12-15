@@ -59,7 +59,7 @@ func NewSpawnTool(manager *Manager, scope Scope, factories ...ObserverFactory) (
 				return SpawnOutput{Text: err.Error(), ExitCode: 1}, nil
 			}
 			return SpawnOutput{
-				Text:      msg.T("The subagent could not start: ") + err.Error(),
+				Text:      msg.Sprintf("The subagent could not start: %s", err.Error()),
 				ModelText: "the subagent could not be started: " + provider.ProjectModelErrorText(err.Error()),
 				ExitCode:  1,
 			}, nil
@@ -119,7 +119,7 @@ func (m *Manager) failureOutput(result Result, err error) SpawnOutput {
 	fmt.Fprintf(&zh, msg.T("The subagent did not finish (status: %s, %d steps taken).\nReason: %s."), status, result.Turns, zhReason)
 	fmt.Fprintf(&en, msg.T("The subagent did not finish (status: %s, %d steps taken).\nReason: %s."), status, result.Turns, enReason)
 	if partial != "" {
-		zh.WriteString(msg.T("\nPartial output:\n") + partial)
+		zh.WriteString(msg.Sprintf("\nPartial output:\n%s", partial))
 		en.WriteString("\nPartial output:\n" + partial)
 	}
 	if len(calls) > 0 {
@@ -153,7 +153,7 @@ func (m *Manager) failureReason(err error) (string, string) {
 		return msg.T("it was canceled"), "it was canceled"
 	default:
 		text := err.Error()
-		return msg.T("it failed: ") + text, "it failed with an error: " + provider.ProjectModelErrorText(text)
+		return msg.Sprintf("it failed: %s", text), "it failed with an error: " + provider.ProjectModelErrorText(text)
 	}
 }
 
@@ -218,9 +218,9 @@ func reportResult(name, content string) (string, string) {
 		modelText = provider.ProjectModelOutput(name, *envelope.OK, envelope.Text, envelope.Truncated, envelope.Panic)
 	}
 	if *envelope.OK {
-		return msg.T("Succeeded: ") + capLine(envelope.Text), "ok: " + capLine(modelText)
+		return msg.Sprintf("Succeeded: %s", capLine(envelope.Text)), "ok: " + capLine(modelText)
 	}
-	return msg.T("Failed: ") + capLine(envelope.Text), "failed: " + capLine(modelText)
+	return msg.Sprintf("Failed: %s", capLine(envelope.Text)), "failed: " + capLine(modelText)
 }
 
 func capLine(text string) string {

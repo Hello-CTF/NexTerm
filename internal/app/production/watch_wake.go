@@ -137,7 +137,7 @@ func (w *eventWaker) Wake(ctx context.Context, conversationID string, event watc
 				} else if err != nil {
 					w.logger.Warn("terminal event run stopped", "conversation", conversationID, "watch", event.WatchID, "error", err)
 					if w.notify != nil {
-						w.notify(runCtx, msg.T("The AI stopped while handling a terminal event: ")+err.Error())
+						w.notify(runCtx, msg.Sprintf("The AI stopped while handling a terminal event: %s", err.Error()))
 					}
 				}
 				return

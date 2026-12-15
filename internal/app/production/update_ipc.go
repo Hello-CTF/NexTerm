@@ -104,7 +104,7 @@ func registerUpdateChannelCommands(dispatcher *ipc.Dispatcher, store update.Chan
 			return updateChannelResponse{}, ipc.NewError(ipc.CodeBadParam, msg.T("The update channel must be stable or rc"))
 		}
 		if err := update.StoreChannel(ctx, store, channel); err != nil {
-			return updateChannelResponse{}, ipc.WrapError(ipc.CodeDB, msg.T("Failed to save the update channel: ")+err.Error(), err)
+			return updateChannelResponse{}, ipc.WrapError(ipc.CodeDB, msg.Sprintf("Failed to save the update channel: %s", err.Error()), err)
 		}
 		if onChange != nil {
 			onChange(ctx, channel)

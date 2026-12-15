@@ -155,12 +155,12 @@ func listedEntry(ctx context.Context, filesystem base.FileSystem, parent, name s
 // privateDirIPCError keeps an occupied or unverifiable private directory visible as its own reason.
 func privateDirIPCError(kind string, err error) error {
 	if errors.Is(err, fs.ErrExist) {
-		return ipc.WrapError(ipc.Code("conflict"), msg.T("The temporary directory already exists; reuse refused: ")+err.Error(), err).WithDetail(map[string]any{
+		return ipc.WrapError(ipc.Code("conflict"), msg.Sprintf("The temporary directory already exists; reuse refused: %s", err.Error()), err).WithDetail(map[string]any{
 			"resource": "path", "reason": "exists",
 		})
 	}
 	if errors.Is(err, base.ErrNotPrivateDir) {
-		return ipc.WrapError(ipc.Code("conflict"), msg.T("The temporary directory is not a real directory accessible only to the current user: ")+err.Error(), err).WithDetail(map[string]any{
+		return ipc.WrapError(ipc.Code("conflict"), msg.Sprintf("The temporary directory is not a real directory accessible only to the current user: %s", err.Error()), err).WithDetail(map[string]any{
 			"resource": "path", "reason": "not_private",
 		})
 	}

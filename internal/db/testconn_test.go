@@ -91,7 +91,7 @@ func TestTestAssetClosedPortIsRefusedForEveryKind(t *testing.T) {
 		t.Run(kind, func(t *testing.T) {
 			service := testconnService(testconnAsset(kind, closedTCPPort(t), ""))
 			got, message := describeAsset(t, service, kind, 2*time.Second)
-			if got != TestKindRefused || !strings.Contains(message, "refused the connection") {
+			if got != TestKindRefused || !strings.Contains(message, "was refused") {
 				t.Fatalf("kind=%q message=%q", got, message)
 			}
 		})

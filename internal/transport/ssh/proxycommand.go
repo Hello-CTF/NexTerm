@@ -138,20 +138,19 @@ func (e *proxyCommandExitError) Error() string {
 
 func (e *proxyCommandExitError) Unwrap() error { return e.err }
 
+// userDetail describes how the proxy command ended, as a sentence that follows the connection failure.
 func (e *proxyCommandExitError) userDetail() string {
-	var detail string
 	switch {
+	case e.code < 0 && e.stderr != "":
+		return msg.Sprintf("The proxy command terminated abnormally. Error output: %s", e.stderr)
 	case e.code < 0:
-		detail = msg.T(". The proxy command terminated abnormally")
+		return msg.T("The proxy command terminated abnormally.")
+	case e.code > 0 && e.stderr != "":
+		return msg.Sprintf("The proxy command exited with code %d. Error output: %s", e.code, e.stderr)
 	case e.code > 0:
-		detail = msg.Sprintf(". The proxy command exited with code %d", e.code)
-	default:
-		return msg.Sprintf(". Proxy command error output: %s", e.stderr)
+		return msg.Sprintf("The proxy command exited with code %d.", e.code)
 	}
-	if e.stderr != "" {
-		detail += msg.Sprintf(", error output: %s", e.stderr)
-	}
-	return detail
+	return msg.Sprintf("Proxy command error output: %s", e.stderr)
 }
 
 // tailBuffer keeps the last limit bytes written to it.

@@ -47,7 +47,7 @@ func RejectServerSSHFields(fields ServerSSHFields) error {
 
 // RejectServerSSHFile rejects a private-key credential that references a server file.
 func RejectServerSSHFile() error {
-	return ipc.NewError(ipc.CodeUnsupported, msg.T("The multi-user server does not support private key credentials that reference files on the server (they would read files on the server).")+serverSSHAlternatives)
+	return ipc.NewError(ipc.CodeUnsupported, msg.Sprintf("The multi-user server does not support private key credentials that reference files on the server (they would read files on the server).%s", serverSSHAlternatives))
 }
 
 // serverSSHFieldsFromJSON reads the restricted fields from stored asset options. Non-object payloads
