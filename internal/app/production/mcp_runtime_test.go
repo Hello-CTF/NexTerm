@@ -714,3 +714,59 @@ func TestMCPCallDoesNotRunWhenItsTokenWasRevokedWhileItWaited(t *testing.T) {
 		t.Fatalf("a revoked token's call ran: %+v, acts %v", result, h.dockerActs)
 	}
 }
+
+func TestMCPSessionMaskingForgetsTheOldestValuesTogether(t *testing.T) {
+	h := newMCPTestRuntime(t, guard.ReadWrite)
+	h.assets["session:s1"] = "lab-asset"
+	h.runtime.privacy = func(context.Context) (*privacy.Exchange, error) {
+		return privacy.NewScopedExchange(contextDetector{}, [32]byte{4})
+	}
+	h.runtime.masking(mcpTestCaller.SessionID).maxValues = 1
+	reader := mcpTestCaller
+	reader.Scope = mcpserver.ScopeReadOnly
+	call := func(name, args string) mcpCallResult {
+		t.Helper()
+		select {
+		case result := <-h.callAsync(reader, name, args):
+			return result
+		case pending := <-h.pending:
+			t.Fatalf("%s asked: %+v", name, pending)
+			return mcpCallResult{}
+		}
+	}
+	placeholderOf := func(text string) string {
+		t.Helper()
+		start := strings.Index(text, "<SECRET_")
+		if start < 0 {
+			t.Fatalf("no placeholder in %s", text)
+		}
+		return text[start : start+strings.Index(text[start:], ">")+1]
+	}
+	h.mu.Lock()
+	h.containers = []tools.Container{{ID: "c1", Name: "PASSWORD=firstsecret1", Image: "postgres", State: "running"}}
+	h.mu.Unlock()
+	old := placeholderOf(call("docker_ps", `{"session_id":"s1"}`).Text)
+	h.mu.Lock()
+	h.containers = []tools.Container{{ID: "c2", Name: "PASSWORD=secondsecret2", Image: "postgres", State: "running"}}
+	h.mu.Unlock()
+	held := placeholderOf(call("docker_ps", `{"session_id":"s1"}`).Text)
+	if held == old {
+		t.Fatalf("both values share %s", held)
+	}
+	// The evicted placeholder no longer restores: it stays a literal placeholder, which is no container ID.
+	evicted := call("docker_logs", `{"session_id":"s1","container_id":"`+old+`"}`)
+	if evicted.ok() || strings.Contains(evicted.Text, "firstsecret1") {
+		t.Fatalf("evicted placeholder = %+v", evicted)
+	}
+	// The held one restores and its echo is masked again.
+	echoed := call("docker_logs", `{"session_id":"s1","container_id":"`+held+`"}`)
+	h.mu.Lock()
+	logs := append([]string(nil), h.dockerLogs...)
+	h.mu.Unlock()
+	if slices.Contains(logs, "firstsecret1") || !slices.Equal(logs, []string{"secondsecret2"}) {
+		t.Fatalf("tool got %v", logs)
+	}
+	if strings.Contains(echoed.Text, "secondsecret2") || !strings.Contains(echoed.Text, held) {
+		t.Fatalf("held echo = %+v", echoed)
+	}
+}

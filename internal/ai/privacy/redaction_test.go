@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"html"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -482,5 +483,35 @@ func TestEscapedSecretsRoundTripThroughJSON(t *testing.T) {
 	echoed, err := TransformJSON(string(result), func(value string) (string, error) { return second.Protect(context.Background(), value) })
 	if err != nil || strings.Contains(echoed, "line1") || strings.Contains(echoed, `say \"hi\"`) {
 		t.Fatalf("escaped echo = %q, %v", echoed, err)
+	}
+}
+
+func TestForgottenValuesNeitherRestoreNorStayReserved(t *testing.T) {
+	exchange, err := NewScopedExchange(afterPassword, [32]byte{7})
+	if err != nil {
+		t.Fatal(err)
+	}
+	first, _ := exchange.Protect(context.Background(), "PASSWORD=oldsecret1")
+	second, _ := exchange.Protect(context.Background(), "PASSWORD=newsecret2")
+	old, held := strings.TrimPrefix(first, "PASSWORD="), strings.TrimPrefix(second, "PASSWORD=")
+	if size, ok := exchange.Held()[old]; !ok || size != len("oldsecret1") {
+		t.Fatalf("held = %v", exchange.Held())
+	}
+	exchange.Forget(old)
+	if _, ok := exchange.Held()[old]; ok {
+		t.Fatalf("still held: %v", exchange.Held())
+	}
+	restored, err := exchange.RestoreJSON(`["` + old + `","` + held + `"]`)
+	var values []string
+	if err != nil || json.Unmarshal([]byte(restored), &values) != nil || !slices.Equal(values, []string{old, "newsecret2"}) {
+		t.Fatalf("restore = %q, %v", restored, err)
+	}
+	if echoed, err := exchange.Protect(context.Background(), "newsecret2 and oldsecret1"); err != nil || echoed != held+" and oldsecret1" {
+		t.Fatalf("echo = %q, %v", echoed, err)
+	}
+	// Found again, the forgotten value gets a placeholder that restores to it, never to another value.
+	again, _ := exchange.Protect(context.Background(), "PASSWORD=oldsecret1")
+	if restored := exchange.Restore(strings.TrimPrefix(again, "PASSWORD=")); restored != "oldsecret1" {
+		t.Fatalf("again = %q restores to %q", again, restored)
 	}
 }

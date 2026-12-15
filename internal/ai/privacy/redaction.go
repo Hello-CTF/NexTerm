@@ -354,6 +354,34 @@ func (r *Restorer) Push(text string, final bool) string {
 // Inherit makes the values an earlier exchange of the same scope replaced known to this one: their placeholders
 // restore here, and literal propagation replaces them wherever they appear again, even where the detector would not
 // find them out of context. Both exchanges must use the same scope key.
+// Held lists the placeholders the exchange can restore with the size of each value in bytes.
+func (e *Exchange) Held() map[string]int {
+	held := make(map[string]int, len(e.values)+len(e.numbers))
+	for placeholder, value := range e.values {
+		held[placeholder] = len(value)
+	}
+	for placeholder, number := range e.numbers {
+		held[placeholder] = len(number)
+	}
+	return held
+}
+
+// Forget drops placeholders: they no longer restore and their values are no longer replaced where they show up
+// again, so a value is never restorable without also being masked. The placeholders stay reserved, so they never
+// come to stand for another value.
+func (e *Exchange) Forget(placeholders ...string) {
+	for _, placeholder := range placeholders {
+		if value, ok := e.values[placeholder]; ok {
+			delete(e.values, placeholder)
+			if e.markers[value] == placeholder {
+				delete(e.markers, value)
+			}
+		}
+		delete(e.numbers, placeholder)
+	}
+	e.known, e.restorer = nil, nil
+}
+
 func (e *Exchange) Inherit(from *Exchange) error {
 	if from == nil {
 		return nil

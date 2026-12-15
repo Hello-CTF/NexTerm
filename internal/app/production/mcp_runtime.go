@@ -3,6 +3,7 @@ package production
 import (
 	"context"
 	"encoding/json"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -183,7 +184,20 @@ func (r *mcpRuntime) SessionClosed(sessionID string) {
 type mcpMasking struct {
 	mu         sync.Mutex
 	dictionary *privacy.Exchange
+	// order lists the held placeholders oldest first, with bytes their values' total size.
+	order []string
+	sizes map[string]int
+	bytes int
+	// maxValues and maxBytes override the session bounds in tests.
+	maxValues, maxBytes int
 }
+
+// An MCP session keeps at most mcpMaskingMaxValues replaced values and mcpMaskingMaxBytes of them; the oldest go
+// first, and a forgotten value neither restores nor is masked again.
+const (
+	mcpMaskingMaxValues = 4096
+	mcpMaskingMaxBytes  = 4 << 20
+)
 
 // begin seeds a call's exchange with the session's replaced values.
 func (m *mcpMasking) begin(exchange *privacy.Exchange) error {
@@ -218,9 +232,48 @@ func (m *mcpMasking) keep(exchange *privacy.Exchange) error {
 	defer m.mu.Unlock()
 	if m.dictionary == nil {
 		m.dictionary = exchange
-		return nil
+	} else if err := m.dictionary.Inherit(exchange); err != nil {
+		return err
 	}
-	return m.dictionary.Inherit(exchange)
+	m.track()
+	return nil
+}
+
+// track records the placeholders a call added and forgets the oldest beyond the session's bounds.
+func (m *mcpMasking) track() {
+	if m.sizes == nil {
+		m.sizes = map[string]int{}
+	}
+	held := m.dictionary.Held()
+	added := make([]string, 0)
+	for placeholder := range held {
+		if _, known := m.sizes[placeholder]; !known {
+			added = append(added, placeholder)
+		}
+	}
+	slices.Sort(added)
+	for _, placeholder := range added {
+		m.order = append(m.order, placeholder)
+		m.sizes[placeholder] = held[placeholder]
+		m.bytes += held[placeholder]
+	}
+	maxValues, maxBytes := mcpMaskingMaxValues, mcpMaskingMaxBytes
+	if m.maxValues > 0 {
+		maxValues = m.maxValues
+	}
+	if m.maxBytes > 0 {
+		maxBytes = m.maxBytes
+	}
+	evict := 0
+	for evict < len(m.order) && (len(m.order)-evict > maxValues || m.bytes > maxBytes) {
+		m.bytes -= m.sizes[m.order[evict]]
+		delete(m.sizes, m.order[evict])
+		evict++
+	}
+	if evict > 0 {
+		m.dictionary.Forget(m.order[:evict]...)
+		m.order = slices.Delete(m.order, 0, evict)
+	}
 }
 
 func (r *mcpRuntime) masking(sessionID string) *mcpMasking {
