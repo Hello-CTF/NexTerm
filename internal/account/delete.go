@@ -250,6 +250,11 @@ func (a *Accounts) purgeUserRows(ctx context.Context, tx *gorm.DB, userID string
 			_, err := store.QueryOn(a.db, tx, q.SyncTombstone.WithContext(ctx)).Where(q.SyncTombstone.OwnerID.Eq(userID)).Delete()
 			return err
 		},
+		// MCP client tokens: deleting the account ends them, unlike signing out everywhere.
+		func() error {
+			_, err := store.QueryOn(a.db, tx, q.MCPToken.WithContext(ctx)).Where(q.MCPToken.OwnerID.Eq(userID)).Delete()
+			return err
+		},
 		// Assets and workspace data.
 		func() error {
 			_, err := store.QueryOn(a.db, tx, q.AssetRow.WithContext(ctx)).Where(q.AssetRow.OwnerID.Eq(userID)).Delete()

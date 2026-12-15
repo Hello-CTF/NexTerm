@@ -51,6 +51,7 @@ func Use(db *gorm.DB, opts ...gen.DOOption) *Query {
 		HitlRunRow:             newHitlRunRow(db, opts...),
 		HostShare:              newHostShare(db, opts...),
 		KnownHostRow:           newKnownHostRow(db, opts...),
+		MCPToken:               newMCPToken(db, opts...),
 		MemoryEntry:            newMemoryEntry(db, opts...),
 		MemorySettings:         newMemorySettings(db, opts...),
 		MessageRow:             newMessageRow(db, opts...),
@@ -119,6 +120,7 @@ type Query struct {
 	HitlRunRow             hitlRunRow
 	HostShare              hostShare
 	KnownHostRow           knownHostRow
+	MCPToken               mCPToken
 	MemoryEntry            memoryEntry
 	MemorySettings         memorySettings
 	MessageRow             messageRow
@@ -190,6 +192,7 @@ func (q *Query) clone(db *gorm.DB) *Query {
 		HitlRunRow:             q.HitlRunRow.clone(db),
 		HostShare:              q.HostShare.clone(db),
 		KnownHostRow:           q.KnownHostRow.clone(db),
+		MCPToken:               q.MCPToken.clone(db),
 		MemoryEntry:            q.MemoryEntry.clone(db),
 		MemorySettings:         q.MemorySettings.clone(db),
 		MessageRow:             q.MessageRow.clone(db),
@@ -266,6 +269,7 @@ func (q *Query) ReplaceDB(db *gorm.DB) *Query {
 		HitlRunRow:             q.HitlRunRow.replaceDB(db),
 		HostShare:              q.HostShare.replaceDB(db),
 		KnownHostRow:           q.KnownHostRow.replaceDB(db),
+		MCPToken:               q.MCPToken.replaceDB(db),
 		MemoryEntry:            q.MemoryEntry.replaceDB(db),
 		MemorySettings:         q.MemorySettings.replaceDB(db),
 		MessageRow:             q.MessageRow.replaceDB(db),
@@ -332,6 +336,7 @@ type queryCtx struct {
 	HitlRunRow             *hitlRunRowDo
 	HostShare              *hostShareDo
 	KnownHostRow           *knownHostRowDo
+	MCPToken               *mCPTokenDo
 	MemoryEntry            *memoryEntryDo
 	MemorySettings         *memorySettingsDo
 	MessageRow             *messageRowDo
@@ -398,6 +403,7 @@ func (q *Query) WithContext(ctx context.Context) *queryCtx {
 		HitlRunRow:             q.HitlRunRow.WithContext(ctx),
 		HostShare:              q.HostShare.WithContext(ctx),
 		KnownHostRow:           q.KnownHostRow.WithContext(ctx),
+		MCPToken:               q.MCPToken.WithContext(ctx),
 		MemoryEntry:            q.MemoryEntry.WithContext(ctx),
 		MemorySettings:         q.MemorySettings.WithContext(ctx),
 		MessageRow:             q.MessageRow.WithContext(ctx),

@@ -10,4 +10,5 @@ var AllModels = []any{
 	StateRuleRow{},
 	DeviceAlertSettings{}, DeviceAlertState{}, DeviceAlertEvent{}, AlertEvaluatorState{},
 	P2PSigningKey{}, DeviceP2PKey{},
+	MCPToken{},
 }

@@ -93,7 +93,7 @@ func newServerHarness(t *testing.T) *serverHarness {
 
 func (h *serverHarness) token(t *testing.T, name string) (string, mcpserver.TokenInfo) {
 	t.Helper()
-	secret, info, err := h.tokens.Create(context.Background(), name, mcpserver.ScopeOperate)
+	secret, info, err := h.tokens.Create(context.Background(), "", mcpserver.TokenSpec{Name: name, Scope: mcpserver.ScopeOperate})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -140,7 +140,7 @@ func TestServerRequiresAValidToken(t *testing.T) {
 			t.Errorf("%s token status = %d, want 401", name, status)
 		}
 	}
-	fresh, _, err := h.tokens.Rotate(context.Background(), info.ID, mcpserver.RotationGrace)
+	fresh, _, err := h.tokens.Rotate(context.Background(), "", info.ID, mcpserver.RotationGrace)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -154,7 +154,7 @@ func TestServerRequiresAValidToken(t *testing.T) {
 	if status := h.post(t, map[string]string{"Authorization": "Bearer " + fresh}); status != http.StatusOK {
 		t.Fatalf("new token status = %d", status)
 	}
-	if err := h.tokens.Revoke(context.Background(), info.ID); err != nil {
+	if err := h.tokens.Revoke(context.Background(), "", info.ID); err != nil {
 		t.Fatal(err)
 	}
 	if status := h.post(t, map[string]string{"Authorization": "Bearer " + fresh}); status != http.StatusUnauthorized {
@@ -425,7 +425,7 @@ func TestRestartAndCloseEndCallsInFlight(t *testing.T) {
 	if first == nil || second == nil {
 		t.Fatalf("calls ended without an error: %v, %v", first, second)
 	}
-	if pending := h.executor.approvals.List(); len(pending) != 0 {
+	if pending := h.executor.approvals.List(""); len(pending) != 0 {
 		t.Fatalf("approvals still waiting after restart: %+v", pending)
 	}
 	session = connect(t, h.status.URL, secret)
@@ -448,7 +448,7 @@ func TestRevokingATokenEndsItsCallsAndConfirmations(t *testing.T) {
 	startBlocked(t, h, session, "confirm")
 	startBlocked(t, h, session, "block")
 	startBlocked(t, h, other, "confirm")
-	if err := h.tokens.Revoke(context.Background(), info.ID); err != nil {
+	if err := h.tokens.Revoke(context.Background(), "", info.ID); err != nil {
 		t.Fatal(err)
 	}
 	h.server.CloseToken(info.ID)
@@ -457,7 +457,7 @@ func TestRevokingATokenEndsItsCallsAndConfirmations(t *testing.T) {
 			t.Fatal("a call of the revoked token ended without an error")
 		}
 	}
-	pending := h.executor.approvals.List()
+	pending := h.executor.approvals.List("")
 	if len(pending) != 1 || pending[0].TokenName != "other" {
 		t.Fatalf("pending after revoke = %+v", pending)
 	}

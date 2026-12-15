@@ -73,9 +73,11 @@ type ProductionConfig struct {
 	// to keep an isolated helper in the data directory's durable/supervisor.
 	SharedHelperStateDir  string
 	LocalHelperExecutable string
-	// MCPEndpoint is injected by the desktop to serve the AI tools to MCP clients; nil elsewhere, which keeps the MCP
-	// SDK out of the server and mobile binaries.
+	// MCPEndpoint is injected by the desktop to serve the AI tools to MCP clients on its own listener; MCPHandler by
+	// the browser-mode server, which mounts the handler on its mux. Both are nil on mobile, which keeps the MCP SDK
+	// out of the apps.
 	MCPEndpoint mcpserver.NewEndpoint
+	MCPHandler  mcpserver.NewHandler
 }
 
 func NewProduction(ctx context.Context, config ProductionConfig) (_ *Production, returnErr error) {
@@ -439,6 +441,7 @@ func NewProduction(ctx context.Context, config ProductionConfig) (_ *Production,
 		Docker: dockerService, Retention: retention, hostKeys: hostKeys, sshConnector: sshConnector, dataDir: config.DataDir,
 		desktop:        config.Desktop,
 		mcpEndpoint:    config.MCPEndpoint,
+		mcpHandler:     config.MCPHandler,
 		multiUser:      !shared,
 		hostKeysShared: config.Desktop || owner.OpenAccess(ctx),
 		stagedBlobs:    config.StagedBlobs,

@@ -47,9 +47,25 @@ export function clientConfig(url: string, token: string): string {
 
 type Secret = { tokenName: string; secret: string };
 
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+// EXPIRY_CHOICES are the lifetimes a server account picks for a new token; zero never expires.
+const EXPIRY_CHOICES: { days: number; label: string }[] = [
+  { days: 0, label: t("Never expires") },
+  { days: 30, label: t("Expires in 30 days") },
+  { days: 90, label: t("Expires in 90 days") },
+  { days: 365, label: t("Expires in 1 year") },
+];
+
+// serverUrl is where the browser-mode server serves MCP: its own address, behind the same TLS and reverse proxy.
+function serverUrl(): string {
+  return `${window.location.origin}/mcp`;
+}
+
 // McpServerCard turns on the MCP server that lets external clients use the assistant's tools, and manages the tokens
-// they authenticate with. The setting stays on this computer. It renders nothing where the server is not offered
-// (mobile apps and the browser version).
+// they authenticate with. On the desktop the setting stays on this computer; on the browser-mode server the tokens
+// are the signed-in account's own and the administrator turns the endpoint on. It renders nothing where MCP is not
+// offered.
 export function McpServerCard() {
   const pushToast = useUi((s) => s.pushToast);
   const [state, setState] = useState<McpStateDTO | null>(null);
@@ -59,6 +75,7 @@ export function McpServerCard() {
   const [name, setName] = useState("");
   const [scope, setScope] = useState<McpTokenScope>("operate");
   const [secret, setSecret] = useState<Secret | null>(null);
+  const [expiryDays, setExpiryDays] = useState(0);
 
   const apply = (next: McpStateDTO) => {
     setState(next);
@@ -88,7 +105,8 @@ export function McpServerCard() {
   const portValue = /^\d+$/.test(port.trim()) ? Number(port.trim()) : NaN;
   const portValid = portValue >= 1024 && portValue <= 65535;
   const dirty = address !== state.config.address || portValue !== state.config.port;
-  const url = state.status.url ?? `http://127.0.0.1:${state.config.port}/mcp`;
+  const server = !!state.server;
+  const url = server ? serverUrl() : (state.status.url ?? `http://127.0.0.1:${state.config.port}/mcp`);
   const shownToken = secret?.secret ?? TOKEN_PLACEHOLDER;
 
   const save = async (enabled: boolean) => {
@@ -130,7 +148,7 @@ export function McpServerCard() {
     if (busy || !trimmed) return;
     setBusy(true);
     try {
-      const result = await mcpApi.createToken(trimmed, scope);
+      const result = server && expiryDays > 0 ? await mcpApi.createToken(trimmed, scope, Date.now() + expiryDays * DAY_MS) : await mcpApi.createToken(trimmed, scope);
       apply(result.state);
       setSecret({ tokenName: result.token.name, secret: result.secret });
       setName("");
@@ -202,63 +220,22 @@ export function McpServerCard() {
       <div className="mb-1 flex flex-wrap items-center gap-x-2 gap-y-1.5">
         <IconPlug size={15} className="text-neutral-400" />
         <span className="nx-card-title">{t("MCP server")}</span>
-        <SyncScopeBadge scope="local" />
-        {state.config.enabled && <span className={state.status.running ? "nx-badge nx-badge-green" : "nx-badge nx-badge-amber"}>{state.status.running ? t("Running") : t("Not running")}</span>}
+        {!server && <SyncScopeBadge scope="local" />}
+        {!server && state.config.enabled && <span className={state.status.running ? "nx-badge nx-badge-green" : "nx-badge nx-badge-amber"}>{state.status.running ? t("Running") : t("Not running")}</span>}
+        {server && <span className={state.config.enabled ? "nx-badge nx-badge-green" : "nx-badge nx-badge-amber"}>{state.config.enabled ? t("Available") : t("Turned off by the administrator")}</span>}
       </div>
       <p className="nx-hint mb-3">
-        {t(
-          "Lets MCP clients such as Claude Code, Claude Desktop or Cursor use the AI assistant's tools on this computer. Calls follow the AI permission settings, operations that need confirmation wait for you in NexTerm, and every call is written to the audit log.",
-        )}
+        {server
+          ? t(
+              "Lets MCP clients such as Claude Code, Claude Desktop or Cursor use the AI assistant's tools as your account on this server. The tokens are yours alone; calls follow your AI permission settings, operations that need confirmation wait for you in an open NexTerm tab, and every call is written to the audit log. Signing out does not end a token; changing your password revokes all of them, as does an administrator disabling your account or resetting its password.",
+            )
+          : t(
+              "Lets MCP clients such as Claude Code, Claude Desktop or Cursor use the AI assistant's tools on this computer. Calls follow the AI permission settings, operations that need confirmation wait for you in NexTerm, and every call is written to the audit log.",
+            )}
       </p>
 
-      <label className="flex cursor-pointer items-center gap-3">
-        <span className="min-w-0 flex-1 text-[12.5px] text-neutral-200">{t("Turn on the MCP server")}</span>
-        <input
-          type="checkbox"
-          className="h-4 w-4 shrink-0"
-          aria-label={t("Turn on the MCP server")}
-          checked={state.config.enabled}
-          disabled={busy || !portValid}
-          onChange={() => void save(!state.config.enabled)}
-        />
-      </label>
-
-      <div className="mt-3 flex flex-wrap items-center gap-2">
-        <span className="text-[12.5px] text-neutral-200">{t("Listen on")}</span>
-        <select className="nx-input nx-input-sm" aria-label={t("Listen address")} value={address} disabled={busy} onChange={(e) => setAddress(e.target.value)}>
-          <option value="127.0.0.1">{t("127.0.0.1 (this computer only)")}</option>
-          <option value="0.0.0.0">{t("0.0.0.0 (all network interfaces)")}</option>
-        </select>
-        <span className="text-[12.5px] text-neutral-200">{t("Port")}</span>
-        <input
-          type="number"
-          className="nx-input nx-input-sm w-[96px]"
-          aria-label={t("Port")}
-          min={1024}
-          max={65535}
-          value={port}
-          disabled={busy}
-          aria-invalid={!portValid ? true : undefined}
-          onChange={(e) => setPort(e.target.value)}
-        />
-        <button type="button" className="nx-btn nx-btn-outline nx-btn-sm" disabled={busy || !dirty || !portValid} onClick={() => void save(state.config.enabled)}>
-          {t("Save")}
-        </button>
-      </div>
-      {address === "0.0.0.0" && (
-        <p role="alert" className="nx-alert mt-2" data-mcp-all-interfaces>
-          {t("Other computers on the network can reach the server. Requests still need a token, but plain HTTP is not encrypted; use this only on a trusted network.")}
-        </p>
-      )}
-      {state.config.enabled && state.status.error && (
-        <p role="alert" className="nx-alert nx-alert-danger mt-2">
-          {t("The MCP server could not start: {error}", {
-            error: state.status.error,
-          })}
-        </p>
-      )}
-      {state.status.running && (
-        <div className="mt-3 flex flex-wrap items-center gap-2">
+      {server && state.config.enabled && (
+        <div className="mb-3 flex flex-wrap items-center gap-2">
           <span className="text-[12.5px] text-neutral-200">{t("Address")}</span>
           <code className="nx-code min-w-0 break-all" data-mcp-url>
             {url}
@@ -266,11 +243,73 @@ export function McpServerCard() {
           <button type="button" className="nx-btn nx-btn-ghost nx-btn-sm" onClick={() => copy(url)}>
             {t("Copy")}
           </button>
-          {state.status.address === "0.0.0.0" && <span className="nx-hint">{t("From another computer, use this computer's network address instead of 127.0.0.1.")}</span>}
         </div>
       )}
 
-      <div className="mt-4 border-t border-neutral-800/60 pt-3">
+      {!server && (
+        <>
+          <label className="flex cursor-pointer items-center gap-3">
+            <span className="min-w-0 flex-1 text-[12.5px] text-neutral-200">{t("Turn on the MCP server")}</span>
+            <input
+              type="checkbox"
+              className="h-4 w-4 shrink-0"
+              aria-label={t("Turn on the MCP server")}
+              checked={state.config.enabled}
+              disabled={busy || !portValid}
+              onChange={() => void save(!state.config.enabled)}
+            />
+          </label>
+
+          <div className="mt-3 flex flex-wrap items-center gap-2">
+            <span className="text-[12.5px] text-neutral-200">{t("Listen on")}</span>
+            <select className="nx-input nx-input-sm" aria-label={t("Listen address")} value={address} disabled={busy} onChange={(e) => setAddress(e.target.value)}>
+              <option value="127.0.0.1">{t("127.0.0.1 (this computer only)")}</option>
+              <option value="0.0.0.0">{t("0.0.0.0 (all network interfaces)")}</option>
+            </select>
+            <span className="text-[12.5px] text-neutral-200">{t("Port")}</span>
+            <input
+              type="number"
+              className="nx-input nx-input-sm w-[96px]"
+              aria-label={t("Port")}
+              min={1024}
+              max={65535}
+              value={port}
+              disabled={busy}
+              aria-invalid={!portValid ? true : undefined}
+              onChange={(e) => setPort(e.target.value)}
+            />
+            <button type="button" className="nx-btn nx-btn-outline nx-btn-sm" disabled={busy || !dirty || !portValid} onClick={() => void save(state.config.enabled)}>
+              {t("Save")}
+            </button>
+          </div>
+          {address === "0.0.0.0" && (
+            <p role="alert" className="nx-alert mt-2" data-mcp-all-interfaces>
+              {t("Other computers on the network can reach the server. Requests still need a token, but plain HTTP is not encrypted; use this only on a trusted network.")}
+            </p>
+          )}
+          {state.config.enabled && state.status.error && (
+            <p role="alert" className="nx-alert nx-alert-danger mt-2">
+              {t("The MCP server could not start: {error}", {
+                error: state.status.error,
+              })}
+            </p>
+          )}
+          {state.status.running && (
+            <div className="mt-3 flex flex-wrap items-center gap-2">
+              <span className="text-[12.5px] text-neutral-200">{t("Address")}</span>
+              <code className="nx-code min-w-0 break-all" data-mcp-url>
+                {url}
+              </code>
+              <button type="button" className="nx-btn nx-btn-ghost nx-btn-sm" onClick={() => copy(url)}>
+                {t("Copy")}
+              </button>
+              {state.status.address === "0.0.0.0" && <span className="nx-hint">{t("From another computer, use this computer's network address instead of 127.0.0.1.")}</span>}
+            </div>
+          )}
+        </>
+      )}
+
+      <div className={server ? "border-t border-neutral-800/60 pt-3" : "mt-4 border-t border-neutral-800/60 pt-3"}>
         <div className="mb-2 text-[12.5px] text-neutral-200">{t("Tokens")}</div>
         {state.tokens.length === 0 && <p className="nx-hint mb-2">{t("No tokens yet. Clients need a token to connect.")}</p>}
         <ul className="mb-3 flex flex-col gap-2">
@@ -285,6 +324,7 @@ export function McpServerCard() {
                     })
                   : t("Never used")}
                 {token.previousUntil ? ` · ${t("Previous secret works until {time}", { time: formatDateTime(token.previousUntil) })}` : ""}
+                {token.expiresAt ? ` · ${token.expiresAt <= Date.now() ? t("Expired") : t("Expires {time}", { time: formatDateTime(token.expiresAt) })}` : ""}
               </span>
               <button type="button" className="nx-btn nx-btn-ghost nx-btn-sm" disabled={busy} onClick={() => void rotate(token)}>
                 {t("Rotate")}
@@ -318,6 +358,15 @@ export function McpServerCard() {
               </option>
             ))}
           </select>
+          {server && (
+            <select className="nx-input nx-input-sm" aria-label={t("Token expiry")} value={expiryDays} disabled={busy} onChange={(e) => setExpiryDays(Number(e.target.value))}>
+              {EXPIRY_CHOICES.map((choice) => (
+                <option key={choice.days} value={choice.days}>
+                  {choice.label}
+                </option>
+              ))}
+            </select>
+          )}
           <button type="button" className="nx-btn nx-btn-outline nx-btn-sm" disabled={busy || !name.trim()} onClick={() => void create()}>
             {t("Create token")}
           </button>

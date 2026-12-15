@@ -46,8 +46,8 @@ func ParseScope(value string) (TokenScope, bool) {
 // RotationGrace is how long a rotated token's previous secret keeps working.
 const RotationGrace = 10 * time.Minute
 
-// lastUsedWriteInterval bounds how often a token's last-used time is written back.
-const lastUsedWriteInterval = time.Minute
+// LastUsedWriteInterval bounds how often a token's last-used time is written back.
+const LastUsedWriteInterval = time.Minute
 
 const tokenPrefix = "nxm_"
 
@@ -88,6 +88,102 @@ func (t Token) Info(now time.Time) TokenInfo {
 	return info
 }
 
+// TokenStore keeps the tokens of their owners. The desktop keeps the local user's tokens in a Setting row; the
+// browser-mode server keeps every account's tokens in its database. Every method but Exists and Verify acts only on
+// the tokens of the given owner, so one account never lists, rotates or revokes another's.
+type TokenStore interface {
+	List(ctx context.Context, ownerID string) ([]TokenInfo, error)
+	// Create stores a new token and returns its secret, which is never shown again. A zero expiresAt never expires.
+	Create(ctx context.Context, ownerID string, spec TokenSpec) (string, TokenInfo, error)
+	// Rotate replaces a token's secret; the previous secret keeps working for grace.
+	Rotate(ctx context.Context, ownerID, id string, grace time.Duration) (string, TokenInfo, error)
+	// Revoke deletes a token; both its current and any previous secret stop working at once.
+	Revoke(ctx context.Context, ownerID, id string) error
+	// Exists reports whether a token is still there, so a call that waited for the user does not run after its token
+	// was revoked meanwhile.
+	Exists(ctx context.Context, id string) (bool, error)
+	// Verify finds the token a secret belongs to and records its use. The returned time is when the secret stops
+	// working: the grace deadline for a rotated secret, the expiry, or zero for a token that does not expire.
+	Verify(ctx context.Context, secret string) (Token, time.Time, error)
+}
+
+// TokenSpec is what a new token is made of. ExpiresAt is in unix milliseconds; zero never expires.
+type TokenSpec struct {
+	Name      string
+	Scope     TokenScope
+	ExpiresAt int64
+}
+
+// MaxTokenNameRunes bounds a token's name.
+const MaxTokenNameRunes = 64
+
+// Normalize checks a new token's fields at now and returns them cleaned.
+func (spec TokenSpec) Normalize(now time.Time) (TokenSpec, error) {
+	spec.Name = strings.TrimSpace(spec.Name)
+	if spec.Name == "" {
+		return TokenSpec{}, msg.New("Enter a token name")
+	}
+	if len([]rune(spec.Name)) > MaxTokenNameRunes {
+		return TokenSpec{}, msg.New("The token name is too long")
+	}
+	parsed, ok := ParseScope(string(spec.Scope))
+	if !ok {
+		return TokenSpec{}, msg.Errorf("Unknown token scope %q", string(spec.Scope))
+	}
+	spec.Scope = parsed
+	if spec.ExpiresAt < 0 || spec.ExpiresAt != 0 && spec.ExpiresAt <= now.UnixMilli() {
+		return TokenSpec{}, msg.New("The token expiry must be in the future")
+	}
+	return spec, nil
+}
+
+// NameKey is the case-insensitive key a token name is unique by within its owner.
+func NameKey(name string) string { return strings.ToLower(strings.TrimSpace(name)) }
+
+// Match reports whether the presented secret hash opens a token at now and until when: the grace deadline for a
+// rotated secret, the expiry, or zero for a token that does not expire.
+func (t Token) Match(presented string, now time.Time) (int64, bool) {
+	nowMS := now.UnixMilli()
+	var until int64
+	switch {
+	case subtle.ConstantTimeCompare([]byte(t.Hash), []byte(presented)) == 1:
+		until = t.ExpiresAt
+	case t.PreviousHash != "" && subtle.ConstantTimeCompare([]byte(t.PreviousHash), []byte(presented)) == 1:
+		if nowMS >= t.PreviousUntil {
+			return 0, false
+		}
+		until = t.PreviousUntil
+		if t.ExpiresAt != 0 && t.ExpiresAt < until {
+			until = t.ExpiresAt
+		}
+	default:
+		return 0, false
+	}
+	if t.ExpiresAt != 0 && nowMS >= t.ExpiresAt {
+		return 0, false
+	}
+	return until, true
+}
+
+// StopsAt turns a Match deadline into a time; zero stays zero.
+func StopsAt(until int64) time.Time {
+	if until == 0 {
+		return time.Time{}
+	}
+	return time.UnixMilli(until)
+}
+
+// SecretHash returns the hash a presented secret is looked up by, or false when it cannot be a token secret.
+func SecretHash(secret string) (string, bool) {
+	if !strings.HasPrefix(secret, tokenPrefix) {
+		return "", false
+	}
+	return hashSecret(secret), true
+}
+
+// NewSecret returns a new secret and its hash.
+func NewSecret() (string, string, error) { return newSecret() }
+
 // SettingStore is the slice of the local Setting table the tokens and the server configuration live in.
 type SettingStore interface {
 	SettingGet(ctx context.Context, key string) (string, bool, error)
@@ -100,7 +196,10 @@ const TokensSettingKey = "mcp.tokens"
 
 var ErrInvalidToken = errors.New("invalid token")
 
-// Tokens keeps the tokens of one owner in a Setting row.
+// ErrTokenNotFound refuses an operation on a token its owner does not have.
+var ErrTokenNotFound = msg.New("The token does not exist")
+
+// Tokens keeps the desktop's tokens in a local Setting row; the local user owns them with an empty owner ID.
 type Tokens struct {
 	settings SettingStore
 	key      string
@@ -156,7 +255,9 @@ func (s *Tokens) saveLocked(ctx context.Context, tokens []Token) error {
 	return nil
 }
 
-func (s *Tokens) List(ctx context.Context) ([]TokenInfo, error) {
+var _ TokenStore = (*Tokens)(nil)
+
+func (s *Tokens) List(ctx context.Context, ownerID string) ([]TokenInfo, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if err := s.loadLocked(ctx); err != nil {
@@ -165,23 +266,17 @@ func (s *Tokens) List(ctx context.Context) ([]TokenInfo, error) {
 	now := s.now()
 	result := make([]TokenInfo, 0, len(s.tokens))
 	for _, token := range s.tokens {
-		result = append(result, token.Info(now))
+		if token.OwnerID == ownerID {
+			result = append(result, token.Info(now))
+		}
 	}
 	return result, nil
 }
 
-// Create stores a new token and returns its secret, which is never shown again.
-func (s *Tokens) Create(ctx context.Context, name string, scope TokenScope) (string, TokenInfo, error) {
-	name = strings.TrimSpace(name)
-	if name == "" {
-		return "", TokenInfo{}, msg.New("Enter a token name")
-	}
-	if len([]rune(name)) > 64 {
-		return "", TokenInfo{}, msg.New("The token name is too long")
-	}
-	parsed, ok := ParseScope(string(scope))
-	if !ok {
-		return "", TokenInfo{}, msg.Errorf("Unknown token scope %q", string(scope))
+func (s *Tokens) Create(ctx context.Context, ownerID string, spec TokenSpec) (string, TokenInfo, error) {
+	spec, err := spec.Normalize(s.now())
+	if err != nil {
+		return "", TokenInfo{}, err
 	}
 	secret, hash, err := newSecret()
 	if err != nil {
@@ -193,20 +288,19 @@ func (s *Tokens) Create(ctx context.Context, name string, scope TokenScope) (str
 		return "", TokenInfo{}, err
 	}
 	for _, existing := range s.tokens {
-		if strings.EqualFold(existing.Name, name) {
-			return "", TokenInfo{}, msg.Errorf("A token named %s already exists", name)
+		if existing.OwnerID == ownerID && NameKey(existing.Name) == NameKey(spec.Name) {
+			return "", TokenInfo{}, msg.Errorf("A token named %s already exists", spec.Name)
 		}
 	}
 	now := s.now()
-	token := Token{ID: ids.New(), Name: name, Scope: parsed, Hash: hash, CreatedAt: now.UnixMilli()}
+	token := Token{ID: ids.New(), OwnerID: ownerID, Name: spec.Name, Scope: spec.Scope, Hash: hash, CreatedAt: now.UnixMilli(), ExpiresAt: spec.ExpiresAt}
 	if err := s.saveLocked(ctx, append(slices.Clone(s.tokens), token)); err != nil {
 		return "", TokenInfo{}, err
 	}
 	return secret, token.Info(now), nil
 }
 
-// Rotate replaces a token's secret; the previous secret keeps working for grace.
-func (s *Tokens) Rotate(ctx context.Context, id string, grace time.Duration) (string, TokenInfo, error) {
+func (s *Tokens) Rotate(ctx context.Context, ownerID, id string, grace time.Duration) (string, TokenInfo, error) {
 	secret, hash, err := newSecret()
 	if err != nil {
 		return "", TokenInfo{}, err
@@ -216,9 +310,9 @@ func (s *Tokens) Rotate(ctx context.Context, id string, grace time.Duration) (st
 	if err := s.loadLocked(ctx); err != nil {
 		return "", TokenInfo{}, err
 	}
-	index := slices.IndexFunc(s.tokens, func(token Token) bool { return token.ID == id })
+	index := slices.IndexFunc(s.tokens, func(token Token) bool { return token.ID == id && token.OwnerID == ownerID })
 	if index < 0 {
-		return "", TokenInfo{}, msg.New("The token does not exist")
+		return "", TokenInfo{}, ErrTokenNotFound
 	}
 	now := s.now()
 	tokens := slices.Clone(s.tokens)
@@ -232,23 +326,20 @@ func (s *Tokens) Rotate(ctx context.Context, id string, grace time.Duration) (st
 	return secret, token.Info(now), nil
 }
 
-// Revoke deletes a token; both its current and any previous secret stop working at once.
-func (s *Tokens) Revoke(ctx context.Context, id string) error {
+func (s *Tokens) Revoke(ctx context.Context, ownerID, id string) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if err := s.loadLocked(ctx); err != nil {
 		return err
 	}
-	tokens := slices.DeleteFunc(slices.Clone(s.tokens), func(token Token) bool { return token.ID == id })
+	tokens := slices.DeleteFunc(slices.Clone(s.tokens), func(token Token) bool { return token.ID == id && token.OwnerID == ownerID })
 	if len(tokens) == len(s.tokens) {
-		return msg.New("The token does not exist")
+		return ErrTokenNotFound
 	}
 	delete(s.written, id)
 	return s.saveLocked(ctx, tokens)
 }
 
-// Exists reports whether a token is still there, so a call that waited for the user does not run after its token was
-// revoked meanwhile.
 func (s *Tokens) Exists(ctx context.Context, id string) (bool, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -258,13 +349,11 @@ func (s *Tokens) Exists(ctx context.Context, id string) (bool, error) {
 	return slices.ContainsFunc(s.tokens, func(token Token) bool { return token.ID == id }), nil
 }
 
-// Verify finds the token a secret belongs to and records its use. The returned time is when the secret stops
-// working: the grace deadline for a rotated secret, the expiry, or zero for a token that does not expire.
 func (s *Tokens) Verify(ctx context.Context, secret string) (Token, time.Time, error) {
-	if !strings.HasPrefix(secret, tokenPrefix) {
+	presented, ok := SecretHash(secret)
+	if !ok {
 		return Token{}, time.Time{}, ErrInvalidToken
 	}
-	presented := hashSecret(secret)
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if err := s.loadLocked(ctx); err != nil {
@@ -274,34 +363,16 @@ func (s *Tokens) Verify(ctx context.Context, secret string) (Token, time.Time, e
 	nowMS := now.UnixMilli()
 	for index := range s.tokens {
 		token := &s.tokens[index]
-		var until int64
-		switch {
-		case subtle.ConstantTimeCompare([]byte(token.Hash), []byte(presented)) == 1:
-			until = token.ExpiresAt
-		case token.PreviousHash != "" && subtle.ConstantTimeCompare([]byte(token.PreviousHash), []byte(presented)) == 1:
-			if nowMS >= token.PreviousUntil {
-				return Token{}, time.Time{}, ErrInvalidToken
-			}
-			until = token.PreviousUntil
-			if token.ExpiresAt != 0 && token.ExpiresAt < until {
-				until = token.ExpiresAt
-			}
-		default:
+		until, matched := token.Match(presented, now)
+		if !matched {
 			continue
 		}
-		if token.ExpiresAt != 0 && nowMS >= token.ExpiresAt {
-			return Token{}, time.Time{}, ErrInvalidToken
-		}
 		token.LastUsedAt = nowMS
-		if nowMS-s.written[token.ID] >= lastUsedWriteInterval.Milliseconds() {
+		if nowMS-s.written[token.ID] >= LastUsedWriteInterval.Milliseconds() {
 			// A failed write only loses the last-used time; the request itself is valid.
 			_ = s.saveLocked(ctx, slices.Clone(s.tokens))
 		}
-		var stops time.Time
-		if until != 0 {
-			stops = time.UnixMilli(until)
-		}
-		return *token, stops, nil
+		return *token, StopsAt(until), nil
 	}
 	return Token{}, time.Time{}, ErrInvalidToken
 }

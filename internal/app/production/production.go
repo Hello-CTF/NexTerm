@@ -111,7 +111,10 @@ type ProductionServices struct {
 	dataDir          string
 	desktop          bool
 	mcpEndpoint      mcpserver.NewEndpoint
-	multiUser        bool // account-isolated server: server-path import sources and Kubernetes exec are refused
+	mcpHandler       mcpserver.NewHandler
+	// serverMCP is the browser-mode server's MCP endpoint; nil on the desktop and where MCP is not offered.
+	serverMCP *ServerMCP
+	multiUser bool // account-isolated server: server-path import sources and Kubernetes exec are refused
 	// updateChannels stores the per-machine release channel; set on the desktop only.
 	updateChannels update.ChannelStore
 	hostKeysShared bool

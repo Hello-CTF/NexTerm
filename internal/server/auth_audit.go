@@ -262,8 +262,21 @@ type adminAuditNoteContextKey struct{}
 // adminAuditNote lets an administrator handler name the affected user and the
 // changed fields for the record its route writes after a successful response.
 type adminAuditNote struct {
-	target string
-	fields []string
+	target  string
+	fields  []string
+	details map[string]any
+}
+
+// noteAdminAuditDetail adds a value to the record, such as the id of what the handler changed; never a secret.
+func noteAdminAuditDetail(r *http.Request, key string, value any) {
+	note, ok := r.Context().Value(adminAuditNoteContextKey{}).(*adminAuditNote)
+	if !ok {
+		return
+	}
+	if note.details == nil {
+		note.details = map[string]any{}
+	}
+	note.details[key] = value
 }
 
 func noteAdminAudit(r *http.Request, target string, fields ...string) {
@@ -321,6 +334,11 @@ func (s *Server) auditAdminRoute(name string, next http.HandlerFunc) http.Handle
 		}
 		if len(note.fields) > 0 {
 			payload["fields"] = sortedUnique(note.fields)
+		}
+		for key, value := range note.details {
+			if _, taken := payload[key]; !taken {
+				payload[key] = value
+			}
 		}
 		s.auditAuth(r, actor, "admin_"+name, payload)
 	}

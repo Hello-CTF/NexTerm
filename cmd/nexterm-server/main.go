@@ -28,6 +28,7 @@ import (
 	"github.com/Hello-CTF/NexTerm/internal/fleet/agent/purpose"
 	fleetserver "github.com/Hello-CTF/NexTerm/internal/fleet/server"
 	"github.com/Hello-CTF/NexTerm/internal/ipc"
+	"github.com/Hello-CTF/NexTerm/internal/mcpserver/mcphttp"
 	"github.com/Hello-CTF/NexTerm/internal/metrics"
 	"github.com/Hello-CTF/NexTerm/internal/msg"
 	"github.com/Hello-CTF/NexTerm/internal/p2p/agentside"
@@ -310,6 +311,8 @@ func run(args []string) int {
 		StagedBlobs: blobs,
 		// Applies only without accounts: one helper cannot be shared between accounts.
 		LocalHelper: true,
+		// Accounts' MCP clients reach the AI tools at /mcp; the administrator turns the endpoint on.
+		MCPHandler: mcphttp.NewHandler,
 	})
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "nexterm-server:", applog.RedactText(err.Error()))
@@ -431,6 +434,10 @@ func run(args []string) int {
 		fmt.Fprintln(os.Stderr, "nexterm-server:", applog.RedactText(err.Error()))
 		return 1
 	}
+	var mcpService server.MCPService
+	if serverMCP := application.Services.ServerMCP(); serverMCP != nil {
+		mcpService = serverMCP
+	}
 	transport, err := server.New(server.Config{
 		Options: server.Options{
 			Listen:            invocation.Listen,
@@ -466,6 +473,7 @@ func run(args []string) int {
 		AccountCleanup:        application.CleanupAccount,
 		AccountCleanupPrepare: application.PrepareAccountCleanup,
 		AccountPurge:          accountPurgeFor(application.Services.Sessions, accountForwardsFor(application.Services.Forward)),
+		MCP:                   mcpService,
 		Settings:              settings,
 		AuditFunc:             audit,
 		AssetOwnerFunc:        assetOwner,

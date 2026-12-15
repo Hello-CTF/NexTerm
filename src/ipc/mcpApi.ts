@@ -5,11 +5,12 @@ export type { McpApproval, McpApprovalsDTO, McpServerConfig, McpStateDTO, McpTok
 
 export type McpTokenScope = "read_only" | "operate" | "full";
 
-// The MCP server runs on the desktop only; elsewhere the state reports supported = false.
+// The desktop runs its own MCP server; the browser-mode server serves each signed-in account's tokens (state.server).
+// Elsewhere the state reports supported = false.
 export const mcpApi = {
   get: () => call("mcp_server_get", {}),
   set: (config: McpServerConfig) => call("mcp_server_set", { ...config }),
-  createToken: (name: string, scope: McpTokenScope) => call("mcp_token_create", { name, scope }),
+  createToken: (name: string, scope: McpTokenScope, expiresAt?: number) => call("mcp_token_create", expiresAt ? { name, scope, expiresAt } : { name, scope }),
   rotateToken: (id: string) => call("mcp_token_rotate", { id }),
   revokeToken: (id: string) => call("mcp_token_revoke", { id }),
   approvals: () => call("mcp_approval_list", {}),

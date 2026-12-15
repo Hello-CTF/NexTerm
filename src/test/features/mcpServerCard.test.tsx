@@ -47,6 +47,20 @@ vi.mock("../../ipc/events", async (importOriginal) => {
 
 import { McpServerCard, claudeCommand } from "../../features/settings/McpServerCard";
 import { McpApprovalHost } from "../../features/mcp/McpApprovalHost";
+import { useAuth } from "../../features/auth/store";
+
+const SIGNED_IN = {
+  id: "u-alice",
+  username: "alice",
+  display_name: "",
+  role: "user" as const,
+  state: "active" as const,
+  must_change_password: false,
+  mfa_enabled: false,
+  created_at: 1,
+  updated_at: 1,
+  last_login_at: 1,
+};
 
 let mounted: MountedView | undefined;
 
@@ -96,6 +110,8 @@ beforeEach(() => {
   mocks.listeners.clear();
   mocks.ask.mockResolvedValue(true);
   mocks.copy.mockResolvedValue(true);
+  // The tests run as the browser version, where the approvals belong to the signed-in account.
+  useAuth.setState({ user: SIGNED_IN });
 });
 
 afterEach(() => {
@@ -263,6 +279,57 @@ describe("McpServerCard", () => {
   });
 });
 
+describe("McpServerCard on the browser-mode server", () => {
+  const serverState: McpStateDTO = {
+    supported: true,
+    server: true,
+    config: { enabled: true, address: "", port: 0 },
+    status: { running: true },
+    tokens: [{ id: "t1", name: "laptop", scope: "full", createdAt: 1, expiresAt: Date.now() + 86_400_000 }],
+    rotationGraceSeconds: 600,
+  };
+
+  it("shows the account's tokens and the server's own address without listener settings", async () => {
+    mocks.get.mockResolvedValue(serverState);
+    mounted = mount(createElement(McpServerCard));
+    await flushUntil(() => !!mounted!.container.querySelector("[data-setting='mcp-server']"));
+    expect(toggle()).toBeNull();
+    expect(mounted.container.querySelector('input[aria-label="Port"]')).toBeNull();
+    const url = `${window.location.origin}/mcp`;
+    expect(mounted.container.querySelector("[data-mcp-url]")?.textContent).toBe(url);
+    expect(mounted.container.querySelector("[data-mcp-command]")?.textContent).toBe(claudeCommand(url, "<token>"));
+    expect(mounted.container.querySelector("[data-mcp-token='laptop']")?.textContent).toContain("Expires");
+  });
+
+  it("creates a token with the chosen expiry", async () => {
+    mocks.get.mockResolvedValue({ ...serverState, tokens: [] });
+    const token = { id: "t2", name: "ci", scope: "operate", createdAt: 1, expiresAt: Date.now() + 30 * 86_400_000 };
+    mocks.createToken.mockResolvedValue({ secret: "nxm_secret", token, state: { ...serverState, tokens: [token] } });
+    mounted = mount(createElement(McpServerCard));
+    await flushUntil(() => text().includes("No tokens yet"));
+    await act(async () => {
+      setValue(mounted!.container.querySelector<HTMLInputElement>('input[aria-label="Token name"]')!, "ci");
+      setValue(mounted!.container.querySelector<HTMLSelectElement>('select[aria-label="Token expiry"]')!, "30");
+    });
+    const before = Date.now();
+    await act(async () => {
+      button("Create token").click();
+    });
+    await flushUntil(() => mocks.createToken.mock.calls.length === 1);
+    const [name, scope, expiresAt] = mocks.createToken.mock.calls[0] as [string, string, number];
+    expect([name, scope]).toEqual(["ci", "operate"]);
+    expect(expiresAt).toBeGreaterThanOrEqual(before + 30 * 86_400_000);
+    expect(expiresAt).toBeLessThanOrEqual(Date.now() + 30 * 86_400_000);
+  });
+
+  it("says when the administrator turned MCP off", async () => {
+    mocks.get.mockResolvedValue({ ...serverState, config: { ...serverState.config, enabled: false }, status: { running: false } });
+    mounted = mount(createElement(McpServerCard));
+    await flushUntil(() => text().includes("Turned off by the administrator"));
+    expect(mounted.container.querySelector("[data-mcp-url]")).toBeNull();
+  });
+});
+
 describe("McpApprovalHost", () => {
   const approval = {
     id: "a1",
@@ -275,6 +342,15 @@ describe("McpApprovalHost", () => {
     createdAt: 1,
     expiresAt: 2,
   };
+
+  it("asks nothing in the browser until an account is signed in", async () => {
+    useAuth.setState({ user: null });
+    mocks.approvals.mockResolvedValue({ pending: [approval] });
+    mounted = mount(createElement(McpApprovalHost));
+    await flush();
+    expect(mocks.approvals).not.toHaveBeenCalled();
+    expect(mounted.container.querySelector("[data-mcp-approval]")).toBeNull();
+  });
 
   it("shows a pending request and answers it once", async () => {
     mocks.approvals.mockResolvedValue({ pending: [approval] });

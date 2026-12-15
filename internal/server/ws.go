@@ -208,6 +208,9 @@ func (s *Server) eventFilter(identity *account.Identity) func(ipc.Event) bool {
 		case ipc.TopicAIWatchToolData:
 			toolData, ok := event.Payload.(watches.ToolDataEvent)
 			return ok && toolData.OwnerID != "" && toolData.OwnerID == userID
+		case ipc.TopicMCPApprovals:
+			// An account's MCP clients' confirmations reach only that account, a super administrator included.
+			return event.OwnerID != "" && event.OwnerID == userID
 		case ipc.TopicLayoutChanged:
 			_, ok := event.Payload.(ipc.LayoutChangedEvent)
 			return ok && event.OwnerID != "" && event.OwnerID == userID

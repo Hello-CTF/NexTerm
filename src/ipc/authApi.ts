@@ -98,6 +98,22 @@ export interface AccountLoginSession {
 export interface AdminSettings {
   registration_open: boolean;
   mfa_required: boolean;
+  // mcp_available is false where the server offers no MCP endpoint; mcp_enabled is the administrator's switch.
+  mcp_available?: boolean;
+  mcp_enabled?: boolean;
+}
+
+// AdminMcpToken is an account's MCP token as a super administrator sees it: never its secret.
+export interface AdminMcpToken {
+  id: string;
+  ownerId: string;
+  ownerUsername: string;
+  name: string;
+  scope: string;
+  createdAt: number;
+  rotatedAt?: number;
+  expiresAt?: number;
+  lastUsedAt?: number;
 }
 
 export interface SyncIdEntry {
@@ -377,11 +393,17 @@ export const adminApi = {
 
   settingsGet: () => request<AdminSettings>("GET", "/admin/settings"),
 
-  settingsPut: (settings: { registrationOpen: boolean; mfaRequired?: boolean }) =>
+  settingsPut: (settings: { registrationOpen: boolean; mfaRequired?: boolean; mcpEnabled?: boolean }) =>
     request<AdminSettings>("PUT", "/admin/settings", {
       registration_open: settings.registrationOpen,
       ...(settings.mfaRequired === undefined ? {} : { mfa_required: settings.mfaRequired }),
+      ...(settings.mcpEnabled === undefined ? {} : { mcp_enabled: settings.mcpEnabled }),
     }, { csrf: true }),
+
+  mcpTokens: () => request<{ tokens: AdminMcpToken[] }>("GET", "/admin/mcp/tokens"),
+
+  mcpTokenRevoke: (id: string) =>
+    request<{ ok: boolean }>("DELETE", `/admin/mcp/tokens/${encodeURIComponent(id)}`, undefined, { csrf: true }),
 };
 
 export const syncV2Api = {

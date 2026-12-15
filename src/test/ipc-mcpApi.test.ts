@@ -19,6 +19,7 @@ describe("mcpApi", () => {
     await mcpApi.get();
     await mcpApi.set(config);
     await mcpApi.createToken("laptop", "operate");
+    await mcpApi.createToken("ci", "read_only", 1_900_000_000_000);
     await mcpApi.rotateToken("tok-1");
     await mcpApi.revokeToken("tok-2");
     await mcpApi.approvals();
@@ -29,6 +30,7 @@ describe("mcpApi", () => {
       ["mcp_server_get", {}],
       ["mcp_server_set", { ...config }],
       ["mcp_token_create", { name: "laptop", scope: "operate" }],
+      ["mcp_token_create", { name: "ci", scope: "read_only", expiresAt: 1_900_000_000_000 }],
       ["mcp_token_rotate", { id: "tok-1" }],
       ["mcp_token_revoke", { id: "tok-2" }],
       ["mcp_approval_list", {}],

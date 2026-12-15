@@ -3,9 +3,13 @@ package production
 import (
 	"context"
 	"encoding/json"
+	"errors"
+	"log/slog"
+	"net/http"
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/Hello-CTF/NexTerm/internal/ai/guard"
@@ -32,15 +36,25 @@ var mcpSchemaScope = tools.Scope{SessionID: "mcp-schema", TabID: "mcp-schema", C
 // need it: its conversation is bound to a connection.
 const mcpConnectionsTool = "database_connections"
 
-// mcpRuntime serves the assistant's tools to external MCP clients on the desktop. The local user owns every call.
+// mcpRuntime serves the assistant's tools to external MCP clients. On the desktop the local user owns every call and
+// the runtime runs its own listener; on the browser-mode server every token belongs to an account, every call runs as
+// that account, and the server mounts the handler on its own mux.
 type mcpRuntime struct {
 	services  *ProductionServices
 	registry  *tools.Registry
 	guard     *guard.Manager
 	settings  mcpserver.SettingStore
-	tokens    *mcpserver.Tokens
+	tokens    mcpserver.TokenStore
 	approvals *mcpserver.Approvals
-	server    mcpserver.Endpoint
+	// server is the desktop's listener; nil on the browser-mode server.
+	server mcpserver.Endpoint
+
+	// serverMode is set on the browser-mode server: dbTokens keeps the accounts' tokens, handler serves /mcp, and
+	// accounts (bound once the account service exists) checks the token's account on every request and call.
+	serverMode bool
+	dbTokens   *mcpserver.DBTokens
+	handler    mcpserver.Handler
+	accounts   atomic.Pointer[mcpserver.AccountBinding]
 
 	// validateScope authorizes the target of a host-bound call like an assistant conversation's binding.
 	validateScope func(ctx context.Context, scope tools.Scope) error
@@ -61,10 +75,13 @@ type mcpRuntime struct {
 	maskings map[string]*mcpMasking
 }
 
-// newMCPRuntime returns nil where the server is not offered: mobile builds, the browser-mode server and builds
+// newMCPRuntime returns nil where the server is not offered: mobile builds, builds that inject no endpoint and builds
 // without the AI runtime.
 func newMCPRuntime(services *ProductionServices) *mcpRuntime {
-	if !mcpserver.Supported || !services.desktop || services.mcpEndpoint == nil || services.Store == nil || services.aiTools == nil || services.Guard == nil {
+	if !mcpserver.Supported || services.Store == nil || services.aiTools == nil || services.Guard == nil {
+		return nil
+	}
+	if services.desktop && services.mcpEndpoint == nil || !services.desktop && services.mcpHandler == nil {
 		return nil
 	}
 	runtime := &mcpRuntime{services: services, registry: services.aiTools, guard: services.Guard, settings: services.Store, memories: map[string]*guard.Memory{}, maskings: map[string]*mcpMasking{}}
@@ -81,13 +98,118 @@ func newMCPRuntime(services *ProductionServices) *mcpRuntime {
 	if services.Privacy != nil {
 		runtime.privacy = services.Privacy.Exchange
 	}
-	runtime.tokens = mcpserver.NewTokens(services.Store, nil)
-	runtime.tokenExists = runtime.tokens.Exists
-	runtime.approvals = mcpserver.NewApprovals(mcpserver.ApprovalTTL, nil, func(pending []mcpserver.Approval) {
-		_ = ipc.Emit(context.Background(), services.Events, ipc.TopicMCPApprovals, newMCPApprovalsDTO(pending))
+	// Each account hears only about its own approvals; the desktop's events carry no owner.
+	runtime.approvals = mcpserver.NewApprovals(mcpserver.ApprovalTTL, nil, func(ownerID string, pending []mcpserver.Approval) {
+		ctx := context.Background()
+		if ownerID != "" {
+			ctx = ipc.WithEventOwner(ctx, ownerID)
+		}
+		_ = ipc.Emit(ctx, services.Events, ipc.TopicMCPApprovals, newMCPApprovalsDTO(pending))
 	})
-	runtime.server = services.mcpEndpoint(runtime.tokens, runtime.approvals, runtime, version.Version)
+	if services.desktop {
+		runtime.tokens = mcpserver.NewTokens(services.Store, nil)
+		runtime.tokenExists = runtime.tokens.Exists
+		runtime.server = services.mcpEndpoint(runtime.tokens, runtime.approvals, runtime, version.Version)
+		return runtime
+	}
+	runtime.serverMode = true
+	runtime.dbTokens = mcpserver.NewDBTokens(services.Store.GORM(), nil)
+	runtime.tokens = runtime.dbTokens
+	runtime.tokenExists = runtime.tokens.Exists
+	handler, err := services.mcpHandler(mcpserver.HandlerConfig{Authenticate: runtime.authenticate, Approvals: runtime.approvals, Executor: runtime, Version: version.Version})
+	if err != nil {
+		slog.Warn("MCP endpoint unavailable", "error", err)
+		return nil
+	}
+	runtime.handler = handler
 	return runtime
+}
+
+// errMCPAccountsUnbound refuses requests before the server bound its account service.
+var errMCPAccountsUnbound = mcpserver.RefuseAccount("MCP is not available on this server")
+
+// errMCPTurnedOff refuses calls once the administrator turned MCP off, also those whose request passed the switch
+// just before.
+var errMCPTurnedOff = mcpserver.RefuseAccount("MCP is turned off on this server")
+
+// checkOwner reports whether the token's account may use MCP now, and its role. The administrator's switch is read
+// again with it.
+func (r *mcpRuntime) checkOwner(ctx context.Context, ownerID string) (string, error) {
+	binding := r.accounts.Load()
+	if binding == nil || binding.Check == nil {
+		return "", errMCPAccountsUnbound
+	}
+	if ownerID == "" {
+		return "", mcpserver.ErrInvalidToken
+	}
+	if binding.Enabled != nil {
+		enabled, err := binding.Enabled(ctx)
+		if err != nil {
+			return "", err
+		}
+		if !enabled {
+			return "", errMCPTurnedOff
+		}
+	}
+	return binding.Check(ctx, ownerID)
+}
+
+// authenticate verifies a server token and its account on every request: a disabled, deleted, reset-pending or
+// two-factor-locked account's tokens stop working at once.
+func (r *mcpRuntime) authenticate(ctx context.Context, secret string) (mcpserver.Token, time.Time, error) {
+	token, stops, err := r.dbTokens.Verify(ctx, secret)
+	if err != nil {
+		return mcpserver.Token{}, time.Time{}, err
+	}
+	if _, err := r.checkOwner(ctx, token.OwnerID); err != nil {
+		return mcpserver.Token{}, time.Time{}, err
+	}
+	return token, stops, nil
+}
+
+// ownerContext runs a server call as the token's account: its assets, sessions, permissions, masking and production
+// guard. Resources a call opens check again, after connecting, that the token and the account are still usable.
+func (r *mcpRuntime) ownerContext(ctx context.Context, caller mcpserver.Caller) (context.Context, error) {
+	role, err := r.checkOwner(ctx, caller.OwnerID)
+	if err != nil {
+		return nil, err
+	}
+	ctx = ipc.WithUserID(ctx, caller.OwnerID)
+	ctx = ipc.WithRole(ctx, role)
+	ctx = ipc.WithEventOwner(ctx, caller.OwnerID)
+	return ipc.WithAccountSessionCheck(ctx, func(checkCtx context.Context) error {
+		exists, err := r.tokens.Exists(checkCtx, caller.TokenID)
+		if err != nil {
+			return err
+		}
+		if !exists {
+			return ipc.NewError(ipc.CodeForbidden, msg.T("The MCP token was revoked"))
+		}
+		if _, err := r.checkOwner(checkCtx, caller.OwnerID); err != nil {
+			return ipc.WrapError(ipc.CodeForbidden, msg.T("The MCP token's account can no longer use MCP"), err)
+		}
+		return nil
+	}), nil
+}
+
+// owner is the account an MCP command acts for: none on the desktop, the signed-in account on the server.
+func (r *mcpRuntime) owner(ctx context.Context) (string, error) {
+	if !r.serverMode {
+		return "", nil
+	}
+	if userID, ok := ipc.UserIDFromContext(ctx); ok {
+		return userID, nil
+	}
+	return "", ipc.NewError(ipc.CodeForbidden, msg.T("MCP tokens need a signed-in account"))
+}
+
+// closeToken ends what a revoked token still has open.
+func (r *mcpRuntime) closeToken(tokenID string) {
+	if r.serverMode {
+		r.handler.CloseToken(tokenID)
+		return
+	}
+	r.server.CloseToken(tokenID)
 }
 
 // mcpRequestAsset resolves the asset a confirming MCP call acts on like the assistant does for the same scope. An
@@ -317,7 +439,22 @@ func maskResult(ctx context.Context, exchange *privacy.Exchange, text string) (s
 func (r *mcpRuntime) Call(ctx context.Context, caller mcpserver.Caller, name string, args json.RawMessage) (mcpserver.CallResult, error) {
 	started := time.Now()
 	callID := "mcp-" + ids.New()
-	ctx = tools.WithNotifyOwner(ctx, "")
+	if r.serverMode {
+		owned, err := r.ownerContext(ctx, caller)
+		if err != nil {
+			refusal := msg.Errorf("The token's account cannot use MCP now, so the tool call was not run: %w", err)
+			if errors.Is(err, mcpserver.ErrAccountGone) {
+				// Nothing is written in the name of an account whose rows are being deleted.
+				slog.Info("MCP call of a deleted account refused", "user", caller.OwnerID, "token", caller.TokenID, "tool", name)
+			} else {
+				// The refused call is recorded in its account's audit log like the calls that ran.
+				r.record(ipc.WithUserID(ctx, caller.OwnerID), caller, callID, name, tools.Output{}, refusal, "", time.Since(started), nil)
+			}
+			return mcpserver.CallResult{Text: refusal.Error(), IsError: true}, nil
+		}
+		ctx = owned
+	}
+	ctx = tools.WithNotifyOwner(ctx, caller.OwnerID)
 	confirmation := ""
 	var exchange *privacy.Exchange
 	var err error
@@ -433,7 +570,7 @@ func (r *mcpRuntime) confirm(ctx context.Context, caller mcpserver.Caller, scope
 		}
 	}
 	approval := mcpserver.Approval{
-		TokenID: caller.TokenID, TokenName: caller.TokenName, ClientName: caller.ClientName, Tool: info.Tool, Risk: info.Risk, Rendered: info.Rendered,
+		OwnerID: caller.OwnerID, TokenID: caller.TokenID, TokenName: caller.TokenName, ClientName: caller.ClientName, Tool: info.Tool, Risk: info.Risk, Rendered: info.Rendered,
 		Reason: info.Reason, Detail: info.Detail, Commands: info.Commands, RequiredEnvironmentNames: required,
 	}
 	if info.Preview != nil {
@@ -449,6 +586,12 @@ func (r *mcpRuntime) confirm(ctx context.Context, caller mcpserver.Caller, scope
 	if exists, err := r.tokenExists(ctx, caller.TokenID); err != nil || !exists {
 		return hitl.ResumeValue{}, msg.New("The token was revoked before the user confirmed the operation; it was not run")
 	}
+	if r.serverMode {
+		// The account may have been blocked, or MCP turned off, while the call waited.
+		if _, err := r.checkOwner(ctx, caller.OwnerID); err != nil {
+			return hitl.ResumeValue{}, msg.Errorf("The token's account cannot use MCP now, so the tool call was not run: %w", err)
+		}
+	}
 	current, err := r.requestAsset(ctx, scope, info.Tool, args)
 	if err != nil || current != asset {
 		return hitl.ResumeValue{}, msg.New("The target of the operation changed while it waited for confirmation; it was not run")
@@ -462,6 +605,9 @@ func (r *mcpRuntime) record(ctx context.Context, caller mcpserver.Caller, callID
 	payload := map[string]any{
 		"tool": name, "callId": callID, "tokenId": caller.TokenID, "token": caller.TokenName, "client": caller.ClientName,
 		"session": caller.SessionID, "scope": string(caller.Scope), "ok": callErr == nil && output.OK,
+	}
+	if caller.OwnerID != "" {
+		payload["userId"] = caller.OwnerID
 	}
 	if confirmation != "" {
 		payload["confirmation"] = confirmation
@@ -500,20 +646,30 @@ func mcpAuditExcerpt(ctx context.Context, exchange *privacy.Exchange, text strin
 }
 
 func (r *mcpRuntime) Start(ctx context.Context) error {
+	if r.serverMode {
+		return nil
+	}
 	r.server.Apply(ctx, mcpserver.LoadConfig(ctx, r.settings))
 	return nil
 }
 
 func (r *mcpRuntime) Shutdown(context.Context) error {
+	if r.serverMode {
+		r.handler.CloseAll()
+		return nil
+	}
 	r.server.Close()
 	return nil
 }
 
 type mcpStateDTO struct {
-	Supported bool            `json:"supported"`
-	Config    mcpServerConfig `json:"config"`
-	Status    mcpServerStatus `json:"status"`
-	Tokens    []mcpTokenInfo  `json:"tokens"`
+	Supported bool `json:"supported"`
+	// Server is set on the browser-mode server: the tokens are the signed-in account's, the administrator turns the
+	// endpoint on (config.enabled) and it is served at /mcp on the server's own address.
+	Server bool            `json:"server,omitempty"`
+	Config mcpServerConfig `json:"config"`
+	Status mcpServerStatus `json:"status"`
+	Tokens []mcpTokenInfo  `json:"tokens"`
 	// RotationGraceSeconds is how long a rotated token's previous secret keeps working.
 	RotationGraceSeconds int `json:"rotationGraceSeconds"`
 }
@@ -527,6 +683,8 @@ type mcpConfigRequest struct {
 type mcpTokenCreateRequest struct {
 	Name  string `json:"name"`
 	Scope string `json:"scope"`
+	// ExpiresAt (unix milliseconds, optional) is when the token stops working; zero never expires.
+	ExpiresAt int64 `json:"expiresAt,omitempty"`
 }
 
 type mcpTokenRequest struct {
@@ -575,9 +733,25 @@ type mcpApprovalAnswerRequest struct {
 }
 
 func (r *mcpRuntime) state(ctx context.Context) (mcpStateDTO, error) {
-	tokens, err := r.tokens.List(ctx)
+	owner, err := r.owner(ctx)
+	if err != nil {
+		return mcpStateDTO{}, err
+	}
+	tokens, err := r.tokens.List(ctx, owner)
 	if err != nil {
 		return mcpStateDTO{}, ipc.WrapError(ipc.CodeDB, msg.Sprintf("Failed to read the MCP tokens: %s", err.Error()), err)
+	}
+	if r.serverMode {
+		enabled := false
+		if binding := r.accounts.Load(); binding != nil && binding.Enabled != nil {
+			if enabled, err = binding.Enabled(ctx); err != nil {
+				return mcpStateDTO{}, ipc.WrapError(ipc.CodeDB, msg.Sprintf("Failed to read the MCP tokens: %s", err.Error()), err)
+			}
+		}
+		return mcpStateDTO{
+			Supported: true, Server: true, Config: mcpServerConfig{Enabled: enabled}, Status: mcpServerStatus{Running: enabled},
+			Tokens: newMCPTokenInfos(tokens), RotationGraceSeconds: int(mcpserver.RotationGrace / time.Second),
+		}, nil
 	}
 	return mcpStateDTO{Supported: true, Config: mcpServerConfig(mcpserver.LoadConfig(ctx, r.settings)), Status: mcpServerStatus(r.server.Status()), Tokens: newMCPTokenInfos(tokens), RotationGraceSeconds: int(mcpserver.RotationGrace / time.Second)}, nil
 }
@@ -586,7 +760,7 @@ func (r *mcpRuntime) state(ctx context.Context) (mcpStateDTO, error) {
 // exists, and it reports the server as unsupported so the settings hide it.
 func registerMCPCommands(dispatcher *ipc.Dispatcher, runtime *mcpRuntime) error {
 	if err := ipc.Register(dispatcher, "mcp_server_get", func(ctx context.Context, _ *ipc.Call, _ struct{}) (mcpStateDTO, error) {
-		if runtime == nil {
+		if runtime == nil || runtime.serverMode && !runtime.accountReady(ctx) {
 			return mcpStateDTO{Config: mcpServerConfig(mcpserver.DefaultConfig()), Tokens: []mcpTokenInfo{}}, nil
 		}
 		return runtime.state(ctx)
@@ -596,6 +770,9 @@ func registerMCPCommands(dispatcher *ipc.Dispatcher, runtime *mcpRuntime) error 
 	registrations := []func() error{
 		func() error {
 			return ipc.Register(dispatcher, "mcp_server_set", func(ctx context.Context, _ *ipc.Call, input mcpConfigRequest) (mcpStateDTO, error) {
+				if runtime.serverMode {
+					return mcpStateDTO{}, ipc.NewError(ipc.CodeForbidden, msg.T("The administrator turns MCP on or off for this server"))
+				}
 				if _, err := mcpserver.ServerConfig(input).Normalize(); err != nil {
 					return mcpStateDTO{}, ipc.BadParam(err)
 				}
@@ -613,42 +790,76 @@ func registerMCPCommands(dispatcher *ipc.Dispatcher, runtime *mcpRuntime) error 
 				if !ok {
 					return mcpTokenSecretDTO{}, ipc.NewError(ipc.CodeBadParam, msg.Sprintf("Unknown token scope %q", input.Scope))
 				}
-				secret, token, err := runtime.tokens.Create(ctx, input.Name, scope)
+				owner, err := runtime.owner(ctx)
+				if err != nil {
+					return mcpTokenSecretDTO{}, err
+				}
+				secret, token, err := runtime.tokens.Create(ctx, owner, mcpserver.TokenSpec{Name: input.Name, Scope: scope, ExpiresAt: input.ExpiresAt})
 				if err != nil {
 					return mcpTokenSecretDTO{}, ipc.BadParam(err)
 				}
+				runtime.auditToken(ctx, owner, "mcp_token_create", token)
 				return runtime.secretResult(ctx, secret, token)
 			})
 		},
 		func() error {
 			return ipc.Register(dispatcher, "mcp_token_rotate", func(ctx context.Context, _ *ipc.Call, input mcpTokenRequest) (mcpTokenSecretDTO, error) {
-				secret, token, err := runtime.tokens.Rotate(ctx, input.ID, mcpserver.RotationGrace)
+				owner, err := runtime.owner(ctx)
+				if err != nil {
+					return mcpTokenSecretDTO{}, err
+				}
+				secret, token, err := runtime.tokens.Rotate(ctx, owner, input.ID, mcpserver.RotationGrace)
 				if err != nil {
 					return mcpTokenSecretDTO{}, ipc.BadParam(err)
 				}
+				runtime.auditToken(ctx, owner, "mcp_token_rotate", token)
 				return runtime.secretResult(ctx, secret, token)
 			})
 		},
 		func() error {
 			return ipc.Register(dispatcher, "mcp_token_revoke", func(ctx context.Context, _ *ipc.Call, input mcpTokenRequest) (mcpStateDTO, error) {
-				if err := runtime.tokens.Revoke(ctx, input.ID); err != nil {
+				owner, err := runtime.owner(ctx)
+				if err != nil {
+					return mcpStateDTO{}, err
+				}
+				revoked := mcpserver.TokenInfo{ID: input.ID}
+				if runtime.serverMode {
+					if listed, err := runtime.tokens.List(ctx, owner); err == nil {
+						for _, token := range listed {
+							if token.ID == input.ID {
+								revoked = token
+							}
+						}
+					}
+				}
+				if err := runtime.tokens.Revoke(ctx, owner, input.ID); err != nil {
 					return mcpStateDTO{}, ipc.BadParam(err)
 				}
-				runtime.server.CloseToken(input.ID)
+				runtime.closeToken(input.ID)
+				runtime.auditToken(ctx, owner, "mcp_token_revoke", revoked)
 				return runtime.state(ctx)
 			})
 		},
 		func() error {
-			return ipc.Register(dispatcher, "mcp_approval_list", func(context.Context, *ipc.Call, struct{}) (mcpApprovalsDTO, error) {
-				return newMCPApprovalsDTO(runtime.approvals.List()), nil
+			return ipc.Register(dispatcher, "mcp_approval_list", func(ctx context.Context, _ *ipc.Call, _ struct{}) (mcpApprovalsDTO, error) {
+				owner, err := runtime.owner(ctx)
+				if err != nil {
+					return mcpApprovalsDTO{}, err
+				}
+				return newMCPApprovalsDTO(runtime.approvals.List(owner)), nil
 			})
 		},
 		func() error {
-			return ipc.Register(dispatcher, "mcp_approval_answer", func(_ context.Context, _ *ipc.Call, input mcpApprovalAnswerRequest) (mcpApprovalsDTO, error) {
-				if err := runtime.approvals.Answer(input.ID, mcpserver.ApprovalAnswer{Allow: input.Allow, EnvironmentNames: input.EnvironmentNames}); err != nil {
+			return ipc.Register(dispatcher, "mcp_approval_answer", func(ctx context.Context, _ *ipc.Call, input mcpApprovalAnswerRequest) (mcpApprovalsDTO, error) {
+				// Only the account a call runs as answers it; anyone else, an administrator included, finds nothing.
+				owner, err := runtime.owner(ctx)
+				if err != nil {
+					return mcpApprovalsDTO{}, err
+				}
+				if err := runtime.approvals.Answer(owner, input.ID, mcpserver.ApprovalAnswer{Allow: input.Allow, EnvironmentNames: input.EnvironmentNames}); err != nil {
 					return mcpApprovalsDTO{}, ipc.BadParam(err)
 				}
-				return newMCPApprovalsDTO(runtime.approvals.List()), nil
+				return newMCPApprovalsDTO(runtime.approvals.List(owner)), nil
 			})
 		},
 	}
@@ -658,6 +869,27 @@ func registerMCPCommands(dispatcher *ipc.Dispatcher, runtime *mcpRuntime) error 
 		}
 	}
 	return nil
+}
+
+// auditToken records a change an account made to its own server token: which token, never its secret. The desktop
+// keeps its tokens local and records nothing.
+func (r *mcpRuntime) auditToken(ctx context.Context, ownerID, kind string, token mcpserver.TokenInfo) {
+	if !r.serverMode {
+		return
+	}
+	payload := map[string]any{"actor_id": ownerID, "target_user_id": ownerID, "token_id": token.ID}
+	if token.Name != "" {
+		payload["token"] = token.Name
+		payload["scope"] = string(token.Scope)
+	}
+	if token.ExpiresAt != 0 {
+		payload["expires_at"] = token.ExpiresAt
+	}
+	writeCtx, cancel := context.WithTimeout(ipc.WithUserID(context.WithoutCancel(ctx), ownerID), 5*time.Second)
+	defer cancel()
+	if err := r.audit(writeCtx, store.AuditInput{Source: "auth", Kind: kind, Payload: payload}); err != nil {
+		slog.Warn("write MCP token audit record", "kind", kind, "error", err)
+	}
 }
 
 func (r *mcpRuntime) secretResult(ctx context.Context, secret string, token mcpserver.TokenInfo) (mcpTokenSecretDTO, error) {
@@ -670,6 +902,9 @@ func (r *mcpRuntime) secretResult(ctx context.Context, secret string, token mcps
 
 func mcpModule(services *ProductionServices) Module {
 	runtime := newMCPRuntime(services)
+	if runtime != nil && runtime.serverMode {
+		services.serverMCP = &ServerMCP{runtime: runtime}
+	}
 	module := Module{Name: "mcp", RegisterCommands: func(dispatcher *ipc.Dispatcher) error {
 		return registerMCPCommands(dispatcher, runtime)
 	}}
@@ -677,4 +912,58 @@ func mcpModule(services *ProductionServices) Module {
 		module.Component = ComponentFuncs{StartFunc: runtime.Start, ShutdownFunc: runtime.Shutdown}
 	}
 	return module
+}
+
+// accountReady reports whether a server command has an account to act for and the server bound its accounts.
+func (r *mcpRuntime) accountReady(ctx context.Context) bool {
+	_, signedIn := ipc.UserIDFromContext(ctx)
+	return signedIn && r.accounts.Load() != nil
+}
+
+// ServerMCP is the browser-mode server's MCP endpoint: the server mounts it at /mcp, binds its accounts, and closes
+// an account's sessions when the account may no longer use them.
+type ServerMCP struct {
+	runtime *mcpRuntime
+}
+
+// ServerMCP returns the server's MCP endpoint; nil on the desktop and where MCP is not offered.
+func (s *ProductionServices) ServerMCP() *ServerMCP { return s.serverMCP }
+
+// Bind supplies the account checks; requests are refused until it is called.
+func (m *ServerMCP) Bind(binding mcpserver.AccountBinding) {
+	m.runtime.approvals.SetPresence(binding.Present)
+	m.runtime.accounts.Store(&binding)
+}
+
+func (m *ServerMCP) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	m.runtime.handler.ServeHTTP(w, r)
+}
+
+// CloseOwner ends what an account's tokens still have open.
+func (m *ServerMCP) CloseOwner(ownerID string) { m.runtime.handler.CloseOwner(ownerID) }
+
+// CloseAll ends every session and call, when the administrator turns MCP off.
+func (m *ServerMCP) CloseAll() { m.runtime.handler.CloseAll() }
+
+// AdminTokens lists every account's tokens without their secrets or hashes.
+func (m *ServerMCP) AdminTokens(ctx context.Context) ([]mcpserver.OwnedToken, error) {
+	return m.runtime.dbTokens.ListAll(ctx)
+}
+
+// AdminRevoke revokes any account's token, ends what it has open and returns what it was.
+func (m *ServerMCP) AdminRevoke(ctx context.Context, id string) (mcpserver.OwnedToken, error) {
+	token, err := m.runtime.dbTokens.RevokeAny(ctx, id)
+	if err != nil {
+		return mcpserver.OwnedToken{}, err
+	}
+	m.runtime.handler.CloseToken(id)
+	return token, nil
+}
+
+// RevokeOwner revokes every token of an account and ends what they have open, when its credentials change or an
+// administrator disables or resets it.
+func (m *ServerMCP) RevokeOwner(ctx context.Context, ownerID string) (int, error) {
+	revoked, err := m.runtime.dbTokens.RevokeOwner(ctx, ownerID)
+	m.runtime.handler.CloseOwner(ownerID)
+	return revoked, err
 }

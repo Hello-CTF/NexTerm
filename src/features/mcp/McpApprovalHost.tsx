@@ -2,16 +2,25 @@ import { useEffect, useId, useRef, useState } from "react";
 import { EVENTS, listenEvent } from "../../ipc/events";
 import { mcpApi, type McpApproval, type McpApprovalsDTO } from "../../ipc/mcpApi";
 import { useUi } from "../../app/store";
+import { DESKTOP } from "../../ipc/env";
+import { useAuth } from "../auth/store";
 import { useOverlayFocus } from "../../ui/DialogHost";
 import { describeError } from "../../ui/errorText";
 import { t } from "../../i18n";
 
 // McpApprovalHost shows the calls of external MCP clients that wait for the user's confirmation. The oldest waits on
-// top; it is answered once, here, and a client never answers for the user.
+// top; it is answered once, here, and a client never answers for the user. In the browser it shows the signed-in
+// account's own requests, once someone is signed in.
 export function McpApprovalHost() {
+  const userId = useAuth((s) => s.user?.id);
+  const active = DESKTOP || !!userId;
   const [pending, setPending] = useState<McpApproval[]>([]);
 
   useEffect(() => {
+    if (!active) {
+      setPending([]);
+      return;
+    }
     let cancelled = false;
     // An event carries a newer list than the initial load, which may resolve after it.
     let heard = false;
@@ -37,7 +46,7 @@ export function McpApprovalHost() {
       cancelled = true;
       unlisten?.();
     };
-  }, []);
+  }, [active, userId]);
 
   const current = pending[0];
   if (!current) return null;

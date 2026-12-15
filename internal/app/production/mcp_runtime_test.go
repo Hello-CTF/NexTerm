@@ -163,7 +163,7 @@ func newMCPTestRuntime(t *testing.T, mode guard.Mode) *mcpTestRuntime {
 		defer h.mu.Unlock()
 		return !h.revoked[id], nil
 	}
-	runtime.approvals = mcpserver.NewApprovals(time.Minute, nil, func(pending []mcpserver.Approval) {
+	runtime.approvals = mcpserver.NewApprovals(time.Minute, nil, func(_ string, pending []mcpserver.Approval) {
 		if len(pending) > 0 {
 			h.pending <- pending[len(pending)-1]
 		}
@@ -250,7 +250,7 @@ func TestMCPCallAsksInTheAppAndAudits(t *testing.T) {
 			if pending.Tool != "asset_create" || pending.TokenName != "claude" || pending.ClientName != "claude-code" || pending.Rendered == "" {
 				t.Fatalf("approval = %+v", pending)
 			}
-			if err := h.runtime.approvals.Answer(pending.ID, mcpserver.ApprovalAnswer{Allow: test.allow}); err != nil {
+			if err := h.runtime.approvals.Answer("", pending.ID, mcpserver.ApprovalAnswer{Allow: test.allow}); err != nil {
 				t.Fatal(err)
 			}
 			result := <-done
@@ -310,7 +310,7 @@ func TestMCPOperateTokenStillAsksUnderFullAccess(t *testing.T) {
 	h := newMCPTestRuntime(t, guard.FullAccess)
 	done := h.callAsync(mcpTestCaller, "asset_create", mcpAssetCreateArgs)
 	pending := <-h.pending
-	if err := h.runtime.approvals.Answer(pending.ID, mcpserver.ApprovalAnswer{Allow: false}); err != nil {
+	if err := h.runtime.approvals.Answer("", pending.ID, mcpserver.ApprovalAnswer{Allow: false}); err != nil {
 		t.Fatal(err)
 	}
 	if result := <-done; result.ok() {
@@ -328,14 +328,14 @@ func TestMCPProductionTargetNeedsEnvironmentNamesAndAStableTarget(t *testing.T) 
 	if !slices.Equal(pending.RequiredEnvironmentNames, []string{"production"}) {
 		t.Fatalf("required names = %v", pending.RequiredEnvironmentNames)
 	}
-	if err := h.runtime.approvals.Answer(pending.ID, mcpserver.ApprovalAnswer{Allow: true}); err == nil {
+	if err := h.runtime.approvals.Answer("", pending.ID, mcpserver.ApprovalAnswer{Allow: true}); err == nil {
 		t.Fatal("allowed a production target without typing its environment")
 	}
 	// The session's asset changes while the user confirms: the call must not run.
 	h.mu.Lock()
 	h.assets["session:s1"] = "other-asset"
 	h.mu.Unlock()
-	if err := h.runtime.approvals.Answer(pending.ID, mcpserver.ApprovalAnswer{Allow: true, EnvironmentNames: []string{"production"}}); err != nil {
+	if err := h.runtime.approvals.Answer("", pending.ID, mcpserver.ApprovalAnswer{Allow: true, EnvironmentNames: []string{"production"}}); err != nil {
 		t.Fatal(err)
 	}
 	if result := <-done; result.ok() || len(h.dockerActs) != 0 {
@@ -381,7 +381,7 @@ func TestMCPHostToolsRunOnTheNamedTarget(t *testing.T) {
 	if pending.Tool != "docker_control" || len(pending.RequiredEnvironmentNames) != 0 {
 		t.Fatalf("approval = %+v", pending)
 	}
-	if err := h.runtime.approvals.Answer(pending.ID, mcpserver.ApprovalAnswer{Allow: true}); err != nil {
+	if err := h.runtime.approvals.Answer("", pending.ID, mcpserver.ApprovalAnswer{Allow: true}); err != nil {
 		t.Fatal(err)
 	}
 	if result := <-done; !result.ok() || !slices.Equal(h.dockerActs, []string{"stop"}) {
@@ -399,7 +399,7 @@ func TestMCPAssetUpdateShowsTheChangeAndProductionNeedsNames(t *testing.T) {
 	if pending.PreviewTitle == "" || !strings.Contains(pending.PreviewAfter, "10.0.0.9") || pending.PreviewBefore != "" || len(pending.RequiredEnvironmentNames) != 0 {
 		t.Fatalf("create approval = %+v", pending)
 	}
-	if err := h.runtime.approvals.Answer(pending.ID, mcpserver.ApprovalAnswer{Allow: true}); err != nil {
+	if err := h.runtime.approvals.Answer("", pending.ID, mcpserver.ApprovalAnswer{Allow: true}); err != nil {
 		t.Fatal(err)
 	}
 	if result := <-done; !result.ok() {
@@ -428,7 +428,7 @@ func TestMCPAssetUpdateShowsTheChangeAndProductionNeedsNames(t *testing.T) {
 	if !strings.Contains(pending.PreviewBefore, "10.0.0.9") || !strings.Contains(pending.PreviewAfter, "10.0.0.10") || !slices.Equal(pending.RequiredEnvironmentNames, []string{"production"}) {
 		t.Fatalf("update approval = %+v (asset_get %q)", pending, created.Text)
 	}
-	if err := h.runtime.approvals.Answer(pending.ID, mcpserver.ApprovalAnswer{Allow: true, EnvironmentNames: []string{"production"}}); err != nil {
+	if err := h.runtime.approvals.Answer("", pending.ID, mcpserver.ApprovalAnswer{Allow: true, EnvironmentNames: []string{"production"}}); err != nil {
 		t.Fatal(err)
 	}
 	if result := <-done; !result.ok() {
@@ -522,7 +522,7 @@ func TestMCPMaskingFailureFailsClosed(t *testing.T) {
 
 func TestMCPToolListOverHTTPLeavesOutConversationTools(t *testing.T) {
 	h := newMCPTestRuntime(t, guard.ReadWrite)
-	secret, _, err := h.runtime.tokens.Create(context.Background(), "claude", mcpserver.ScopeOperate)
+	secret, _, err := h.runtime.tokens.Create(context.Background(), "", mcpserver.TokenSpec{Name: "claude", Scope: mcpserver.ScopeOperate})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -626,7 +626,7 @@ func TestMCPRestoredValuesAreMaskedAgainWhereverTheyEcho(t *testing.T) {
 	// A command echoing the value, confirmed in the app, is masked too.
 	done := h.callAsync(mcpTestCaller, "docker_exec", `{"session_id":"s1","container_id":"c1","cmd":"echo `+placeholder+`"}`)
 	pending := <-h.pending
-	if err := h.runtime.approvals.Answer(pending.ID, mcpserver.ApprovalAnswer{Allow: true}); err != nil {
+	if err := h.runtime.approvals.Answer("", pending.ID, mcpserver.ApprovalAnswer{Allow: true}); err != nil {
 		t.Fatal(err)
 	}
 	executed := <-done
@@ -707,7 +707,7 @@ func TestMCPCallDoesNotRunWhenItsTokenWasRevokedWhileItWaited(t *testing.T) {
 	h.mu.Lock()
 	h.revoked[mcpTestCaller.TokenID] = true
 	h.mu.Unlock()
-	if err := h.runtime.approvals.Answer(pending.ID, mcpserver.ApprovalAnswer{Allow: true}); err != nil {
+	if err := h.runtime.approvals.Answer("", pending.ID, mcpserver.ApprovalAnswer{Allow: true}); err != nil {
 		t.Fatal(err)
 	}
 	if result := <-done; result.ok() || len(h.dockerActs) != 0 {

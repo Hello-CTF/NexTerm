@@ -54,7 +54,7 @@ func TestTokensStoreOnlyHashesAndVerify(t *testing.T) {
 	settings := newMemorySettings()
 	clock := &testClock{now: time.Unix(1_700_000_000, 0)}
 	tokens := NewTokens(settings, clock.Now)
-	secret, info, err := tokens.Create(ctx, "claude", ScopeOperate)
+	secret, info, err := tokens.Create(ctx, "", TokenSpec{Name: "claude", Scope: ScopeOperate})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -64,7 +64,7 @@ func TestTokensStoreOnlyHashesAndVerify(t *testing.T) {
 	if strings.Contains(settings.values[TokensSettingKey], secret) {
 		t.Fatal("the stored tokens contain the secret")
 	}
-	if _, _, err := tokens.Create(ctx, "Claude", ScopeOperate); err == nil {
+	if _, _, err := tokens.Create(ctx, "", TokenSpec{Name: "Claude", Scope: ScopeOperate}); err == nil {
 		t.Fatal("a second token with the same name was accepted")
 	}
 	token, stops, err := tokens.Verify(ctx, secret)
@@ -86,11 +86,11 @@ func TestTokensRotateKeepsPreviousSecretForGraceOnly(t *testing.T) {
 	ctx := context.Background()
 	clock := &testClock{now: time.Unix(1_700_000_000, 0)}
 	tokens := NewTokens(newMemorySettings(), clock.Now)
-	old, info, err := tokens.Create(ctx, "cursor", ScopeReadOnly)
+	old, info, err := tokens.Create(ctx, "", TokenSpec{Name: "cursor", Scope: ScopeReadOnly})
 	if err != nil {
 		t.Fatal(err)
 	}
-	fresh, rotated, err := tokens.Rotate(ctx, info.ID, RotationGrace)
+	fresh, rotated, err := tokens.Rotate(ctx, "", info.ID, RotationGrace)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -110,7 +110,7 @@ func TestTokensRotateKeepsPreviousSecretForGraceOnly(t *testing.T) {
 	if _, _, err := tokens.Verify(ctx, fresh); err != nil {
 		t.Fatalf("new secret after grace: %v", err)
 	}
-	listed, err := tokens.List(ctx)
+	listed, err := tokens.List(ctx, "")
 	if err != nil || len(listed) != 1 || listed[0].PreviousUntil != 0 {
 		t.Fatalf("list after grace = %+v, %v", listed, err)
 	}
@@ -120,15 +120,15 @@ func TestTokensRevokeStopsBothSecrets(t *testing.T) {
 	ctx := context.Background()
 	clock := &testClock{now: time.Unix(1_700_000_000, 0)}
 	tokens := NewTokens(newMemorySettings(), clock.Now)
-	old, info, err := tokens.Create(ctx, "desktop", ScopeFull)
+	old, info, err := tokens.Create(ctx, "", TokenSpec{Name: "desktop", Scope: ScopeFull})
 	if err != nil {
 		t.Fatal(err)
 	}
-	fresh, _, err := tokens.Rotate(ctx, info.ID, RotationGrace)
+	fresh, _, err := tokens.Rotate(ctx, "", info.ID, RotationGrace)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := tokens.Revoke(ctx, info.ID); err != nil {
+	if err := tokens.Revoke(ctx, "", info.ID); err != nil {
 		t.Fatal(err)
 	}
 	for _, secret := range []string{old, fresh} {
@@ -136,7 +136,7 @@ func TestTokensRevokeStopsBothSecrets(t *testing.T) {
 			t.Fatalf("revoked secret verify = %v", err)
 		}
 	}
-	if err := tokens.Revoke(ctx, info.ID); err == nil {
+	if err := tokens.Revoke(ctx, "", info.ID); err == nil {
 		t.Fatal("revoking a missing token succeeded")
 	}
 }
@@ -146,7 +146,7 @@ func TestTokensLastUsedIsWrittenAtMostOncePerInterval(t *testing.T) {
 	settings := newMemorySettings()
 	clock := &testClock{now: time.Unix(1_700_000_000, 0)}
 	tokens := NewTokens(settings, clock.Now)
-	secret, _, err := tokens.Create(ctx, "claude", ScopeOperate)
+	secret, _, err := tokens.Create(ctx, "", TokenSpec{Name: "claude", Scope: ScopeOperate})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -159,14 +159,14 @@ func TestTokensLastUsedIsWrittenAtMostOncePerInterval(t *testing.T) {
 	if settings.writes != created+1 {
 		t.Fatalf("writes = %d, want one more than %d", settings.writes, created)
 	}
-	clock.advance(lastUsedWriteInterval)
+	clock.advance(LastUsedWriteInterval)
 	if _, _, err := tokens.Verify(ctx, secret); err != nil {
 		t.Fatal(err)
 	}
 	if settings.writes != created+2 {
 		t.Fatalf("writes after the interval = %d", settings.writes)
 	}
-	listed, err := NewTokens(settings, clock.Now).List(ctx)
+	listed, err := NewTokens(settings, clock.Now).List(ctx, "")
 	if err != nil || len(listed) != 1 || listed[0].LastUsedAt != clock.Now().UnixMilli() {
 		t.Fatalf("stored last used = %+v, %v", listed, err)
 	}

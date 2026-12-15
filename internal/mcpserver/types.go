@@ -3,7 +3,11 @@ package mcpserver
 import (
 	"context"
 	"encoding/json"
+	"errors"
+	"fmt"
+	"net/http"
 	"strings"
+	"time"
 
 	"github.com/Hello-CTF/NexTerm/internal/ai/tools"
 )
@@ -11,7 +15,9 @@ import (
 // Caller identifies who makes a tool call: the token that authenticated the request, the client's own name from
 // the MCP handshake, and the MCP session.
 type Caller struct {
-	TokenID    string
+	TokenID string
+	// OwnerID is the account the token belongs to; empty on the desktop, where the local user owns every token.
+	OwnerID    string
 	TokenName  string
 	Scope      TokenScope
 	ClientName string
@@ -73,8 +79,8 @@ func EncodeJSON(value any) (string, error) {
 	return strings.TrimSuffix(buffer.String(), "\n"), nil
 }
 
-// Endpoint is the HTTP endpoint serving MCP clients. It lives in mcphttp, which only the desktop binary links, so the
-// MCP SDK stays out of the browser-mode server and mobile builds.
+// Endpoint is the desktop's own HTTP listener serving MCP clients. It lives in mcphttp, which links the MCP SDK; the
+// desktop injects it (and the browser-mode server injects a NewHandler), so mobile builds stay without the SDK.
 type Endpoint interface {
 	// Apply stops the endpoint and starts it again when the configuration is on; calls in flight end.
 	Apply(ctx context.Context, config ServerConfig) ServerStatus
@@ -85,4 +91,78 @@ type Endpoint interface {
 }
 
 // NewEndpoint builds an endpoint; approvals (optional) are refused whenever it stops or restarts.
-type NewEndpoint func(tokens *Tokens, approvals *Approvals, executor Executor, version string) Endpoint
+type NewEndpoint func(tokens TokenStore, approvals *Approvals, executor Executor, version string) Endpoint
+
+// Authenticate verifies a bearer secret: the token it opens and when it stops working (zero when it does not).
+// A secret that opens nothing, or whose owner may not use it, is ErrInvalidToken.
+type Authenticate func(ctx context.Context, secret string) (Token, time.Time, error)
+
+// HandlerConfig configures an MCP handler mounted on an existing HTTP server.
+type HandlerConfig struct {
+	Authenticate Authenticate
+	// Approvals (optional) holds the confirmations the calls wait for.
+	Approvals *Approvals
+	Executor  Executor
+	Version   string
+	// LoopbackOrigins accepts an Origin header only from the machine itself. The browser-mode server leaves it off
+	// because its transport guard already admits only its own and the allowed origins.
+	LoopbackOrigins bool
+}
+
+// Handler serves MCP clients at Path on an HTTP server it does not own.
+type Handler interface {
+	http.Handler
+	// CloseToken ends what a revoked token still has open: its confirmations, calls and sessions.
+	CloseToken(tokenID string)
+	// CloseOwner ends what an account's tokens still have open.
+	CloseOwner(ownerID string)
+	// CloseAll ends every session and call; later requests are served again.
+	CloseAll()
+}
+
+// NewHandler builds a handler; the browser-mode server injects it.
+type NewHandler func(config HandlerConfig) (Handler, error)
+
+// AccountBinding is what the browser-mode server tells the MCP runtime about its accounts.
+type AccountBinding struct {
+	// Check reports whether an account may use its tokens now and returns its role. A refusal wraps ErrInvalidToken
+	// with the reason the client reads (see RefuseAccount).
+	Check func(ctx context.Context, ownerID string) (role string, err error)
+	// Enabled reports the administrator's switch for the server's MCP endpoint.
+	Enabled func(ctx context.Context) (bool, error)
+	// Present reports whether an account has an app session open to answer confirmations in.
+	Present func(ownerID string) bool
+}
+
+// RefuseAccount is a Check refusal: the token is valid, but its account may not use it now.
+func RefuseAccount(reason string) error { return fmt.Errorf("%w: %s", ErrInvalidToken, reason) }
+
+// ErrAccountGone marks the refusal of an account that no longer exists or is being deleted: nothing is written in
+// its name, since its rows are going away.
+var ErrAccountGone = errors.New("the account is gone")
+
+// RefuseGoneAccount is a Check refusal for an account that no longer exists or is being deleted.
+func RefuseGoneAccount(reason string) error { return goneRefusal{reason: reason} }
+
+type goneRefusal struct{ reason string }
+
+func (e goneRefusal) Error() string { return ErrInvalidToken.Error() + ": " + e.reason }
+
+func (e goneRefusal) Is(target error) bool {
+	return target == ErrInvalidToken || target == ErrAccountGone
+}
+
+type rejectedTokenKey struct{}
+
+// WithRejectedToken returns a request context whose handler calls rejected when the request's bearer secret opens no
+// token, so the server can throttle and record guessing by client address. A refused account is not a rejection.
+func WithRejectedToken(ctx context.Context, rejected func()) context.Context {
+	return context.WithValue(ctx, rejectedTokenKey{}, rejected)
+}
+
+// NoteRejectedToken reports a secret that opened no token to the hook of WithRejectedToken, if any.
+func NoteRejectedToken(ctx context.Context) {
+	if rejected, ok := ctx.Value(rejectedTokenKey{}).(func()); ok && rejected != nil {
+		rejected()
+	}
+}
