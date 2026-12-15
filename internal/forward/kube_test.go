@@ -2,6 +2,7 @@ package forward
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"io"
 	"net"
@@ -14,16 +15,29 @@ import (
 	"github.com/Hello-CTF/NexTerm/internal/ipc"
 )
 
-// fakeKube resolves every target to the next pod of pods and dials by the pod name: "echo-*" reaches the echo
-// server, "gone" fails to dial, "refused" reports a refused connection on the stream and "broken" breaks it.
+// fakeKube resolves every target to the next pod of pods (an empty name: no pod left) and dials by the pod name:
+// "echo-*" reaches the echo server, "gone" fails to dial, "refused" reports a refused connection on the stream and
+// "broken" breaks it. A production cluster asks for the confirmation "confirmed".
 type fakeKube struct {
-	echo string
+	echo       string
+	production bool
 
 	mu       sync.Mutex
 	pods     []string
 	resolved int
 	audits   []string
 	silent   []*silentConn
+	guarded  int
+}
+
+func (k *fakeKube) GuardKubeForward(_ context.Context, _ KubeTarget, confirmation json.RawMessage) error {
+	k.mu.Lock()
+	defer k.mu.Unlock()
+	k.guarded++
+	if k.production && string(confirmation) != `"confirmed"` {
+		return ipc.NewError(ipc.CodeNeedsConfirm, "type the environment name")
+	}
+	return nil
 }
 
 // silentConn is a pod side that never answers and has no half-close, like the WebSocket stream: its Read waits
@@ -46,6 +60,9 @@ func (k *fakeKube) ResolveKubeForward(_ context.Context, target KubeTarget) (Kub
 	}
 	pod := k.pods[min(k.resolved, len(k.pods)-1)]
 	k.resolved++
+	if pod == "" {
+		return KubeEndpoint{}, ipc.NewError(ipc.CodeNotFound, "The service web has no ready pod")
+	}
 	return KubeEndpoint{Pod: pod, Port: target.Port + 1}, nil
 }
 
@@ -170,8 +187,46 @@ func TestKubeForwardRelaysAndIsListedWithoutSession(t *testing.T) {
 	}
 }
 
-func TestKubeForwardStopsWhenThePodIsGoneAndRetryResolvesAgain(t *testing.T) {
+// A connection whose pod is gone moves to the pod the service resolves to now; the forward keeps listening.
+func TestKubeForwardMovesToAReadyPodWhenTheDialFails(t *testing.T) {
 	kube := &fakeKube{echo: startEchoServer(t), pods: []string{"gone", "echo-2"}}
+	service := newKubeService(t, kube)
+	spec, err := service.CreateKube(context.Background(), CreateKubeArgs{Target: webService})
+	if err != nil {
+		t.Fatal(err)
+	}
+	assertEcho(t, dialForward(t, spec), "through the next pod")
+	moved := forwardSpec(t, service, spec.ID)
+	if moved.Status != StatusActive || moved.Kube.Endpoint.Pod != "echo-2" || moved.Error != "" {
+		t.Fatalf("moved forward = %+v", moved)
+	}
+	if audits := kube.auditList(); len(audits) != 2 || !strings.Contains(audits[1], "echo-2") {
+		t.Fatalf("audits = %v", audits)
+	}
+}
+
+// A dial that fails while the target still resolves to the same pod ends only that connection.
+func TestKubeForwardKeepsListeningAfterAFailedDial(t *testing.T) {
+	kube := &fakeKube{pods: []string{"gone"}}
+	service := newKubeService(t, kube)
+	spec, err := service.CreateKube(context.Background(), CreateKubeArgs{Target: webService})
+	if err != nil {
+		t.Fatal(err)
+	}
+	conn := dialForward(t, spec)
+	_ = conn.SetReadDeadline(time.Now().Add(2 * time.Second))
+	_, _ = conn.Read(make([]byte, 1))
+	_ = conn.Close()
+	failed := waitSpec(t, service, spec.ID, func(spec Spec) bool { return spec.Error != "" })
+	if failed.Status != StatusActive || !strings.Contains(failed.Error, "A connection failed") || !strings.Contains(failed.Error, "gone") {
+		t.Fatalf("after a failed dial = %+v", failed)
+	}
+	probe := dialForward(t, spec)
+	_ = probe.Close()
+}
+
+func TestKubeForwardStopsWhenThePodIsGoneAndRetryResolvesAgain(t *testing.T) {
+	kube := &fakeKube{echo: startEchoServer(t), pods: []string{"gone", "", "echo-2"}}
 	service := newKubeService(t, kube)
 	ctx := context.Background()
 	spec, err := service.CreateKube(ctx, CreateKubeArgs{Target: webService})
@@ -184,7 +239,7 @@ func TestKubeForwardStopsWhenThePodIsGoneAndRetryResolvesAgain(t *testing.T) {
 		t.Fatalf("read from a failed forward = %v", err)
 	}
 	failed := waitSpec(t, service, spec.ID, func(spec Spec) bool { return spec.Status == StatusFailed })
-	if !strings.Contains(failed.Error, "gone") {
+	if !strings.Contains(failed.Error, "no ready pod") {
 		t.Fatalf("failed forward error = %q", failed.Error)
 	}
 	// The listener stopped with the forward; nothing retries on its own.
@@ -226,7 +281,8 @@ func TestKubeForwardStreamErrors(t *testing.T) {
 		t.Fatalf("a refused connection changed the forward: %+v", refused)
 	}
 
-	broken := &fakeKube{pods: []string{"broken"}}
+	// A broken stream ends its connection only; the next connection resolves the target again.
+	broken := &fakeKube{echo: startEchoServer(t), pods: []string{"broken", "echo-3"}}
 	service = newKubeService(t, broken)
 	spec, err = service.CreateKube(context.Background(), CreateKubeArgs{Target: webService})
 	if err != nil {
@@ -236,9 +292,40 @@ func TestKubeForwardStreamErrors(t *testing.T) {
 	_ = conn.SetReadDeadline(time.Now().Add(2 * time.Second))
 	_, _ = conn.Read(make([]byte, 1))
 	_ = conn.Close()
-	stopped := waitSpec(t, service, spec.ID, func(spec Spec) bool { return spec.Status == StatusFailed })
-	if !strings.Contains(stopped.Error, "stream reset") {
-		t.Fatalf("broken stream = %+v", stopped)
+	reported := waitSpec(t, service, spec.ID, func(spec Spec) bool { return spec.Error != "" })
+	if reported.Status != StatusActive || !strings.Contains(reported.Error, "stream reset") {
+		t.Fatalf("broken stream = %+v", reported)
+	}
+	assertEcho(t, dialForward(t, spec), "after a broken stream")
+	if moved := forwardSpec(t, service, spec.ID); moved.Kube.Endpoint.Pod != "echo-3" {
+		t.Fatalf("after a broken stream the forward reaches %+v", moved.Kube.Endpoint)
+	}
+}
+
+// A forward to a production cluster asks for the confirmation on start and on every restart; a challenge leaves
+// the forward as it was.
+func TestKubeForwardToProductionNeedsConfirmation(t *testing.T) {
+	kube := &fakeKube{echo: startEchoServer(t), pods: []string{"echo-1"}, production: true}
+	service := newKubeService(t, kube)
+	ctx := context.Background()
+	var ipcErr *ipc.Error
+	if _, err := service.CreateKube(ctx, CreateKubeArgs{Target: webService}); !errors.As(err, &ipcErr) || ipcErr.Code != ipc.CodeNeedsConfirm {
+		t.Fatalf("unconfirmed start err = %v", err)
+	}
+	if len(service.List()) != 0 || len(kube.auditList()) != 0 {
+		t.Fatal("an unconfirmed forward started")
+	}
+	spec, err := service.CreateKube(ctx, CreateKubeArgs{Target: webService, Confirmation: json.RawMessage(`"confirmed"`)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := service.RetryFor(ctx, spec.ID, ""); !errors.As(err, &ipcErr) || ipcErr.Code != ipc.CodeNeedsConfirm {
+		t.Fatalf("unconfirmed restart err = %v", err)
+	}
+	assertEcho(t, dialForward(t, forwardSpec(t, service, spec.ID)), "still running")
+	retried, err := service.RetryConfirmed(ctx, spec.ID, "", json.RawMessage(`"confirmed"`))
+	if err != nil || retried.Status != StatusActive {
+		t.Fatalf("confirmed restart = %+v, %v", retried, err)
 	}
 }
 

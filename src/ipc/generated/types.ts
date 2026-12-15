@@ -787,6 +787,7 @@ export type CreateKubeArgs = {
   listenHost?: string;
   listenPort: number;
   acknowledgeRisk?: boolean;
+  confirmation?: unknown;
 };
 
 export type CreateLocalArgs = {
@@ -2042,6 +2043,7 @@ export type KubeCreateItem = {
   name: string;
   created: boolean;
   error?: string;
+  deferred?: boolean;
 };
 
 export type KubeCreateRequest = {
@@ -3313,6 +3315,7 @@ export type RespondRequest = {
 export type RetryRequest = {
   id: string;
   sessionId?: string;
+  confirmation?: unknown;
 };
 
 export type RevealedCredentialDTO = {

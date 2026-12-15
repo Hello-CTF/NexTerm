@@ -2,6 +2,7 @@ package forward
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"net"
 	"strconv"
@@ -45,6 +46,9 @@ type KubeForward struct {
 
 // KubeForwarder resolves and dials Kubernetes port forwards for the requesting owner.
 type KubeForwarder interface {
+	// GuardKubeForward asks for the production confirmation before a forward to a production cluster starts or
+	// restarts; it returns the challenge while the confirmation does not answer it.
+	GuardKubeForward(ctx context.Context, target KubeTarget, confirmation json.RawMessage) error
 	ResolveKubeForward(context.Context, KubeTarget) (KubeEndpoint, error)
 	DialKubeForward(context.Context, KubeTarget, KubeEndpoint) (net.Conn, error)
 	AuditKubeForward(ctx context.Context, target KubeTarget, endpoint KubeEndpoint, listen string)
@@ -57,6 +61,8 @@ type CreateKubeArgs struct {
 	// ListenPort 0 lets the system choose a free port.
 	ListenPort      uint16 `json:"listenPort"`
 	AcknowledgeRisk bool   `json:"acknowledgeRisk,omitempty"`
+	// Confirmation answers the production challenge of a production cluster.
+	Confirmation json.RawMessage `json:"confirmation,omitempty"`
 }
 
 type kubeRoute struct {
@@ -113,6 +119,9 @@ func (s *Service) CreateKube(ctx context.Context, args CreateKubeArgs) (Spec, er
 			ListenHost:     host,
 			Authentication: "none",
 		})
+	}
+	if err := kube.GuardKubeForward(ctx, args.Target, args.Confirmation); err != nil {
+		return Spec{}, err
 	}
 	endpoint, err := kube.ResolveKubeForward(ctx, args.Target)
 	if err != nil {
@@ -176,16 +185,46 @@ func (s *Service) startKube(ctx context.Context, id, host string, listener net.L
 	return spec, nil
 }
 
-// handleKube relays one connection to the pod. A failed dial (the pod is gone, the cluster refuses) or a broken
-// stream stops the forward with the error, and the user restarts it, which resolves the service again; an error
-// the pod side reports for one connection, such as a refused port, is shown on the forward, which keeps listening.
+// handleKube relays one connection to the pod. Each connection stands alone: a failed dial or a broken stream ends
+// that connection, its error shows on the forward, and the listener stays up. After a break, or when the dial
+// fails, the target is resolved again, so a service moves on to a ready pod; only a target left without a pod (the
+// pod is gone or not running, the service has no ready pod) stops the forward, and the user restarts it.
 func (f *forwarder) handleKube(client net.Conn) error {
-	upstream, err := f.service.kube.DialKubeForward(f.ctx, f.kube.target, f.kube.endpoint)
+	kube := f.service.kube
+	route, stale := f.kubeState()
+	var upstream net.Conn
+	var err error
+	if !stale {
+		upstream, err = kube.DialKubeForward(f.ctx, route.target, route.endpoint)
+	}
+	if f.ctx.Err() != nil {
+		closeConn(upstream)
+		return f.ctx.Err()
+	}
+	if stale || err != nil {
+		endpoint, resolveErr := kube.ResolveKubeForward(f.ctx, route.target)
+		if f.ctx.Err() != nil {
+			return f.ctx.Err()
+		}
+		if resolveErr != nil {
+			if podGone(resolveErr) {
+				// The listener closes before the forward reads as failed, so a failed forward never accepts.
+				f.initiateStop()
+				f.service.setFailed(f, msg.Sprintf("The port forward stopped: %s", errorMessage(resolveErr)))
+			} else {
+				f.service.setError(f, msg.Sprintf("A connection failed: %s", errorMessage(resolveErr)))
+			}
+			return resolveErr
+		}
+		moved := endpoint != route.endpoint
+		route = f.setKubeEndpoint(endpoint)
+		if stale || moved {
+			upstream, err = kube.DialKubeForward(f.ctx, route.target, route.endpoint)
+		}
+	}
 	if err != nil {
 		if f.ctx.Err() == nil {
-			// The listener closes before the forward reads as failed, so a failed forward never accepts.
-			f.initiateStop()
-			f.service.setFailed(f, msg.Sprintf("The port forward stopped: %s", errorMessage(err)))
+			f.service.setError(f, msg.Sprintf("A connection failed: %s", errorMessage(err)))
 		}
 		return err
 	}
@@ -202,12 +241,54 @@ func (f *forwarder) handleKube(client net.Conn) error {
 	}
 	var reported interface{ PortForwardFailure() bool }
 	if errors.As(streamErr, &reported) && reported.PortForwardFailure() {
+		// The pod refused this connection; the pod itself is still there.
 		f.service.setError(f, streamErr.Error())
 		return nil
 	}
-	f.initiateStop()
-	f.service.setFailed(f, msg.Sprintf("The port forward stopped: %s", errorMessage(streamErr)))
-	return streamErr
+	f.service.setError(f, msg.Sprintf("A connection broke: %s", errorMessage(streamErr)))
+	f.service.mu.Lock()
+	f.kubeStale = true
+	f.service.mu.Unlock()
+	return nil
+}
+
+func closeConn(conn net.Conn) {
+	if conn != nil {
+		_ = conn.Close()
+	}
+}
+
+// podGone reports whether resolving found no pod to forward to, as opposed to failing to ask the cluster.
+func podGone(err error) bool {
+	var ipcErr *ipc.Error
+	return errors.As(err, &ipcErr) && ipcErr.Code == ipc.CodeNotFound
+}
+
+func (f *forwarder) kubeState() (kubeRoute, bool) {
+	f.service.mu.Lock()
+	defer f.service.mu.Unlock()
+	return *f.kube, f.kubeStale
+}
+
+// setKubeEndpoint records the pod the target now resolves to; a move to another pod is audited like a start.
+func (f *forwarder) setKubeEndpoint(endpoint KubeEndpoint) kubeRoute {
+	s := f.service
+	s.mu.Lock()
+	moved := f.kube.endpoint != endpoint
+	f.kube.endpoint = endpoint
+	f.kubeStale = false
+	if f.spec.Kube != nil {
+		updated := *f.spec.Kube
+		updated.Endpoint = endpoint
+		f.spec.Kube = &updated
+	}
+	route := *f.kube
+	listen := net.JoinHostPort(f.spec.ListenHost, strconv.Itoa(int(f.spec.ListenPort)))
+	s.mu.Unlock()
+	if moved {
+		s.kube.AuditKubeForward(f.ctx, route.target, endpoint, listen)
+	}
+	return route
 }
 
 func errorMessage(err error) string {
@@ -229,9 +310,16 @@ func (s *Service) setError(f *forwarder, message string) {
 
 // retryKube restarts a kube forward on its address: the target is resolved again, so a service moves to a ready
 // pod after a restart.
-func (s *Service) retryKube(ctx context.Context, previous *forwarder) (Spec, error) {
+func (s *Service) retryKube(ctx context.Context, previous *forwarder, confirmation json.RawMessage) (Spec, error) {
 	kube, err := s.kubeForwarder()
 	if err != nil {
+		return Spec{}, err
+	}
+	s.mu.Lock()
+	target := previous.kube.target
+	s.mu.Unlock()
+	// A production cluster asks again on every restart; the challenge leaves the forward as it is.
+	if err := kube.GuardKubeForward(ctx, target, confirmation); err != nil {
 		return Spec{}, err
 	}
 	s.mu.Lock()

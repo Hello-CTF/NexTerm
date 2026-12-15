@@ -140,7 +140,8 @@ func TestResolvePortForwardTargets(t *testing.T) {
 		target PortForwardTarget
 		code   ipc.Code
 	}{
-		{PortForwardTarget{Namespace: "default", Kind: ForwardPod, Name: "stopped", Port: 80}, ipc.CodeBadParam},
+		// A pod that is not running is gone for a forward, which then stops instead of dialing it again.
+		{PortForwardTarget{Namespace: "default", Kind: ForwardPod, Name: "stopped", Port: 80}, ipc.CodeNotFound},
 		{PortForwardTarget{Namespace: "default", Kind: ForwardPod, Name: "missing", Port: 80}, ipc.CodeNotFound},
 		{PortForwardTarget{Namespace: "default", Kind: ForwardService, Name: "web", Port: 1}, ipc.CodeBadParam},
 		{PortForwardTarget{Namespace: "default", Kind: ForwardService, Name: "headless", Port: 80}, ipc.CodeBadParam},

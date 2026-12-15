@@ -12,6 +12,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/Hello-CTF/NexTerm/internal/ipc"
@@ -102,6 +103,8 @@ type execSession struct {
 	conn     *websocket.Conn
 	protocol string
 	writeMu  sync.Mutex
+	pingErr  atomic.Pointer[error]
+	live     liveness
 }
 
 // execTransport is an HTTP/1.1 transport (a WebSocket upgrade cannot use HTTP/2) with the rest config's TLS,
@@ -204,9 +207,19 @@ func (s *execSession) CloseInput(ctx context.Context) error {
 // Run copies output to send until the command ends and returns its exit code, or -1 when the server closed the
 // stream without reporting one.
 func (s *execSession) Run(ctx context.Context, send func([]byte) error) (int, error) {
+	pingCtx, stopPing := context.WithCancel(ctx)
+	defer stopPing()
+	keepAlive(pingCtx, s.conn, &s.live, func(err error) {
+		wrapped := msg.Errorf("The connection to the pod stopped answering: %w", err)
+		s.pingErr.Store(&wrapped)
+		_ = s.conn.CloseNow()
+	})
 	for {
-		kind, frame, err := s.conn.Read(ctx)
+		kind, frame, err := s.live.read(ctx, s.conn)
 		if err != nil {
+			if lost := s.pingErr.Load(); lost != nil {
+				return -1, *lost
+			}
 			// A close without a status frame says nothing about how the command ended.
 			if websocket.CloseStatus(err) == websocket.StatusNormalClosure {
 				return -1, nil

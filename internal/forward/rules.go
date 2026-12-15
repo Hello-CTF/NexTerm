@@ -226,7 +226,7 @@ func (s *Service) StartRule(ctx context.Context, id, sessionID string) (Rule, er
 	}
 	s.mu.Unlock()
 	if existing != nil {
-		spec, err := s.retry(ctx, ipc.OwnerID(ctx), id, sessionID)
+		spec, err := s.retry(ctx, ipc.OwnerID(ctx), id, sessionID, nil)
 		if err != nil {
 			return Rule{}, err
 		}

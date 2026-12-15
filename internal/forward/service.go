@@ -2,6 +2,7 @@ package forward
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"io"
 	"net"
@@ -416,6 +417,11 @@ func (s *Service) RemoveFor(ctx context.Context, id string) error {
 }
 
 func (s *Service) RetryFor(ctx context.Context, id, sessionID string) (Spec, error) {
+	return s.RetryConfirmed(ctx, id, sessionID, nil)
+}
+
+// RetryConfirmed retries a forward with the production confirmation a kube forward to a production cluster needs.
+func (s *Service) RetryConfirmed(ctx context.Context, id, sessionID string, confirmation json.RawMessage) (Spec, error) {
 	if ruleID, ok := s.savedRuntime(id); ok {
 		if sessionID == "" {
 			s.mu.Lock()
@@ -433,10 +439,10 @@ func (s *Service) RetryFor(ctx context.Context, id, sessionID string) (Spec, err
 		}
 		return spec, nil
 	}
-	return s.retry(ctx, ipc.OwnerID(ctx), id, sessionID)
+	return s.retry(ctx, ipc.OwnerID(ctx), id, sessionID, confirmation)
 }
 
-func (s *Service) retry(ctx context.Context, owner, id, requestedSessionID string) (Spec, error) {
+func (s *Service) retry(ctx context.Context, owner, id, requestedSessionID string, confirmation json.RawMessage) (Spec, error) {
 	s.mu.Lock()
 	previous := s.forwards[id]
 	if previous == nil {
@@ -454,7 +460,7 @@ func (s *Service) retry(ctx context.Context, owner, id, requestedSessionID strin
 	}
 	if previous.kind == KindKube {
 		s.mu.Unlock()
-		return s.retryKube(ctx, previous)
+		return s.retryKube(ctx, previous, confirmation)
 	}
 	if requestedSessionID == "" {
 		requestedSessionID = oldSpec.SessionID
@@ -584,7 +590,7 @@ func (s *Service) RestoreRemote(ctx context.Context, sessionID string) {
 	}
 	s.mu.Unlock()
 	for _, id := range ids {
-		if _, err := s.retry(ctx, "", id, sessionID); err != nil {
+		if _, err := s.retry(ctx, "", id, sessionID, nil); err != nil {
 			s.report(msg.Errorf("Automatic reconnection of remote forward %s failed: %w", id, err))
 		}
 	}
@@ -726,7 +732,9 @@ type forwarder struct {
 	id     string
 	ruleID string
 	// kube is the route of a kube forward and loginSession the account session that started it.
-	kube         *kubeRoute
+	kube *kubeRoute
+	// kubeStale makes the next kube connection resolve the target again after one broke.
+	kubeStale    bool
 	loginSession string
 	sessionID    string
 	owner        string

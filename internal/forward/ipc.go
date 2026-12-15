@@ -2,6 +2,7 @@ package forward
 
 import (
 	"context"
+	"encoding/json"
 
 	"github.com/Hello-CTF/NexTerm/internal/ipc"
 	"github.com/Hello-CTF/NexTerm/internal/session"
@@ -43,7 +44,7 @@ func (s *Service) RegisterCommands(dispatcher *ipc.Dispatcher) error {
 		return err
 	}
 	if err := ipc.Register(dispatcher, "forward_retry", func(ctx context.Context, _ *ipc.Call, input retryRequest) (Spec, error) {
-		return s.RetryFor(forwardRequestContext(ctx), input.ID, input.SessionID)
+		return s.RetryConfirmed(forwardRequestContext(ctx), input.ID, input.SessionID, input.Confirmation)
 	}); err != nil {
 		return err
 	}
@@ -55,6 +56,8 @@ func (s *Service) RegisterCommands(dispatcher *ipc.Dispatcher) error {
 type retryRequest struct {
 	ID        string `json:"id"`
 	SessionID string `json:"sessionId,omitempty"`
+	// Confirmation answers the production challenge of a kube forward to a production cluster.
+	Confirmation json.RawMessage `json:"confirmation,omitempty"`
 }
 
 func forwardRequestContext(ctx context.Context) context.Context {

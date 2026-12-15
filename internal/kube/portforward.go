@@ -2,6 +2,7 @@ package kube
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"io"
 	"net"
@@ -11,6 +12,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/Hello-CTF/NexTerm/internal/ipc"
@@ -107,7 +109,7 @@ func (c *client) resolveForward(ctx context.Context, target PortForwardTarget) (
 			return PortForwardEndpoint{}, err
 		}
 		if pod.Status.Phase != "Running" {
-			return PortForwardEndpoint{}, ipc.NewError(ipc.CodeBadParam, msg.Sprintf("The pod %s is not running", target.Name))
+			return PortForwardEndpoint{}, ipc.NewError(ipc.CodeNotFound, msg.Sprintf("The pod %s is not running", target.Name))
 		}
 		return PortForwardEndpoint{Pod: target.Name, Port: target.Port}, nil
 	case ForwardService:
@@ -217,7 +219,9 @@ func (c *client) dialForward(ctx context.Context, namespace string, endpoint Por
 	}
 	conn.SetReadLimit(execReadLimit)
 	readCtx, cancel := context.WithCancel(context.WithoutCancel(ctx))
-	return &forwardConn{conn: conn, ctx: readCtx, cancel: cancel}, nil
+	forwarded := &forwardConn{conn: conn, ctx: readCtx, cancel: cancel}
+	keepAlive(readCtx, conn, &forwarded.live, forwarded.lost)
+	return forwarded, nil
 }
 
 // forwardConn is one forwarded TCP connection over the WebSocket port forward protocol. The protocol cannot pass a
@@ -235,6 +239,17 @@ type forwardConn struct {
 
 	writeMu   sync.Mutex
 	closeOnce sync.Once
+	// pingErr is set when the pod side stopped answering pings; it is kept apart from readMu, which a blocked Read
+	// holds.
+	pingErr atomic.Pointer[error]
+	live    liveness
+}
+
+// lost closes a connection whose keepalive ping went unanswered; StreamError then reports it.
+func (f *forwardConn) lost(err error) {
+	wrapped := msg.Errorf("The connection to the pod stopped answering: %w", err)
+	f.pingErr.Store(&wrapped)
+	_ = f.Close()
 }
 
 // Read returns the pod's bytes; the port header the server writes first on each channel is dropped. An error
@@ -246,7 +261,7 @@ func (f *forwardConn) Read(buffer []byte) (int, error) {
 		if f.readErr != nil {
 			return 0, f.readErr
 		}
-		kind, frame, err := f.conn.Read(f.ctx)
+		kind, frame, err := f.live.read(f.ctx, f.conn)
 		if err != nil {
 			status := websocket.CloseStatus(err)
 			if status == websocket.StatusNormalClosure || status == websocket.StatusGoingAway || errors.Is(err, io.EOF) || f.ctx.Err() != nil {
@@ -313,6 +328,9 @@ func (f *forwardConn) Write(data []byte) (int, error) {
 
 // StreamError is the error that ended the pod side, if it was not a normal end.
 func (f *forwardConn) StreamError() error {
+	if lost := f.pingErr.Load(); lost != nil {
+		return *lost
+	}
 	f.readMu.Lock()
 	defer f.readMu.Unlock()
 	if errors.Is(f.readErr, io.EOF) {
@@ -365,16 +383,35 @@ func (s *Service) DialPortForward(ctx context.Context, assetID, namespace string
 	return conn, nil
 }
 
+func portForwardOperation(target PortForwardTarget) Operation {
+	resource := podsRef
+	if target.Kind == ForwardService {
+		resource = servicesRef
+	}
+	return Operation{Kind: OperationPortForward, Resource: resource, Namespace: target.Namespace, Name: target.Name, Port: target.Port}
+}
+
+// GuardPortForward asks for the production confirmation before a port forward to a production cluster starts or
+// restarts, as exec does: a forward reaches into a pod as exec does.
+func (s *Service) GuardPortForward(ctx context.Context, assetID string, target PortForwardTarget, confirmation json.RawMessage) error {
+	if s.guard == nil {
+		return nil
+	}
+	asset, _, err := s.connect(ctx, assetID)
+	if err != nil {
+		return err
+	}
+	return s.guard(ctx, asset, portForwardOperation(target), confirmation)
+}
+
 // AuditPortForward records a started port forward.
 func (s *Service) AuditPortForward(ctx context.Context, assetID string, target PortForwardTarget, endpoint PortForwardEndpoint, listen string) {
 	asset, err := s.resolver.ResolveKubeAsset(ctx, assetID)
 	if err != nil {
 		return
 	}
-	resource := podsRef
-	if target.Kind == ForwardService {
-		resource = servicesRef
-	}
-	s.audit(ctx, asset, Operation{Kind: OperationPortForward, Resource: resource, Namespace: target.Namespace, Name: target.Name,
-		Port: target.Port, Pod: endpoint.Pod + ":" + strconv.Itoa(int(endpoint.Port)), Listen: listen}, nil)
+	operation := portForwardOperation(target)
+	operation.Pod = endpoint.Pod + ":" + strconv.Itoa(int(endpoint.Port))
+	operation.Listen = listen
+	s.audit(ctx, asset, operation, nil)
 }

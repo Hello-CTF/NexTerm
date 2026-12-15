@@ -164,6 +164,10 @@ func kubeTarget(target forward.KubeTarget) kube.PortForwardTarget {
 	return kube.PortForwardTarget{Namespace: target.Namespace, Kind: target.Kind, Name: target.Name, Port: target.Port}
 }
 
+func (k kubePortForwarder) GuardKubeForward(ctx context.Context, target forward.KubeTarget, confirmation json.RawMessage) error {
+	return k.service.GuardPortForward(ctx, target.AssetID, kubeTarget(target), confirmation)
+}
+
 func (k kubePortForwarder) ResolveKubeForward(ctx context.Context, target forward.KubeTarget) (forward.KubeEndpoint, error) {
 	endpoint, err := k.service.ResolvePortForward(ctx, target.AssetID, kubeTarget(target))
 	return forward.KubeEndpoint{Pod: endpoint.Pod, Port: endpoint.Port}, err
