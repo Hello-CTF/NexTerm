@@ -1572,6 +1572,7 @@
   "Terminal subscriptions are not configured": "終端訂閱未設定",
   "Terminal take-over can only send keys to the terminal currently being taken over": "終端接管只支援向目前接管的終端傳送按鍵",
   "Terminal writes are not allowed during this take-over": "本次接管禁止寫入終端",
+  "The AI assistant may not read the cluster %s. To allow it, edit the cluster asset and turn on \"Allow the AI assistant to read this cluster\".": "AI 助理不能讀取叢集 %s。如需允許，請編輯該叢集資產並開啟「允許 AI 助理讀取此叢集」。",
   "The AI confirmation request has expired; send it again": "AI 確認請求已過期，請重新傳送",
   "The AI console has no default host; specify asset_id or session_id": "AI 主控台沒有預設主機，必須指定 asset_id 或 session_id",
   "The AI console has no default terminal; specify one with tab_id (a handle returned by terminal_list or terminal_create)": "AI 主控台沒有預設終端，必須透過 tab_id 指定終端（terminal_list 或 terminal_create 回傳的控制代碼）",

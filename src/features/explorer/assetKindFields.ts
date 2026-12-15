@@ -284,7 +284,7 @@ const REMOTE_DESKTOP_OPTION_KEYS = ["domain", "width", "height", "promptPassword
 // optionsForKindChange drops the options the previous kind's form wrote when an asset changes kind, so a host switched
 // from SSH to RDP (or back) does not keep hidden settings the new form can neither show nor clear.
 // The options of a Kubernetes cluster asset (see src/features/kube/kubeAssetForm.ts).
-export const KUBE_OPTION_KEYS = ["namespace", "apiPath", "caData", "tlsServerName", "insecureSkipVerify", "context"] as const;
+export const KUBE_OPTION_KEYS = ["namespace", "apiPath", "caData", "tlsServerName", "insecureSkipVerify", "context", "aiRead"] as const;
 
 export function optionsForKindChange(from: string, to: string, options: Record<string, unknown>): Record<string, unknown> {
   if (from === to) return { ...options };

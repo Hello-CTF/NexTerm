@@ -42,7 +42,7 @@ func (f *aiCluster) service() *Service {
 	host, port, _ := net.SplitHostPort(strings.TrimPrefix(f.server.URL, "https://"))
 	number, _ := strconv.Atoi(port)
 	ca := string(pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: f.server.Certificate().Raw}))
-	resolver := &fakeAIResolver{asset: Asset{ID: "cluster-ai", Name: "ai", Kind: AssetKind, Host: host, Port: number, AuthKind: AuthToken, Secret: aiFakeToken, Options: Options{CAData: ca, Namespace: "team"}, Version: "1"}}
+	resolver := &fakeAIResolver{asset: Asset{ID: "cluster-ai", Name: "ai", Kind: AssetKind, Host: host, Port: number, AuthKind: AuthToken, Secret: aiFakeToken, Options: Options{CAData: ca, Namespace: "team", AIRead: true}, Version: "1"}}
 	return NewService(resolver)
 }
 
@@ -370,4 +370,40 @@ func aiCode(err error) ipc.Code {
 		return ipcErr.Code
 	}
 	return ""
+}
+
+// The kube_* reads need the cluster asset's permission, read from the stored asset on every call.
+func TestAIReadsNeedTheClusterPermission(t *testing.T) {
+	fake := newAICluster(t)
+	service := fake.service()
+	resolver := service.resolver.(*fakeAIResolver)
+	resolver.asset.Options.AIRead = false
+	ctx := context.Background()
+	reads := map[string]func() error{
+		"list": func() error { _, err := service.AIList(ctx, "cluster-ai", AIListQuery{Kind: "pods"}); return err },
+		"get": func() error {
+			_, err := service.AIGet(ctx, "cluster-ai", AIObjectQuery{Kind: "pods", Name: "web-0"})
+			return err
+		},
+		"describe": func() error {
+			_, err := service.AIDescribe(ctx, "cluster-ai", AIObjectQuery{Kind: "pods", Name: "web-0"})
+			return err
+		},
+		"logs":   func() error { _, err := service.AILogs(ctx, "cluster-ai", AILogQuery{Pod: "web-0"}); return err },
+		"events": func() error { _, err := service.AIEvents(ctx, "cluster-ai", AIEventsQuery{}); return err },
+		"object events": func() error {
+			_, err := service.AIEvents(ctx, "cluster-ai", AIEventsQuery{Kind: "pods", Name: "web-0"})
+			return err
+		},
+	}
+	for name, read := range reads {
+		err := read()
+		if ipcCode(err) != ipc.CodeForbidden || !strings.Contains(err.Error(), "Allow the AI assistant to read this cluster") {
+			t.Errorf("%s without permission = %v", name, err)
+		}
+	}
+	resolver.asset.Options.AIRead = true
+	if _, err := service.AIList(ctx, "cluster-ai", AIListQuery{Kind: "pods"}); err != nil {
+		t.Fatalf("list with permission = %v", err)
+	}
 }

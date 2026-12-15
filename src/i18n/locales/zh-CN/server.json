@@ -1572,6 +1572,7 @@
   "Terminal subscriptions are not configured": "终端订阅未配置",
   "Terminal take-over can only send keys to the terminal currently being taken over": "终端接管只支持向当前接管的终端发送按键",
   "Terminal writes are not allowed during this take-over": "本次接管禁止终端写入",
+  "The AI assistant may not read the cluster %s. To allow it, edit the cluster asset and turn on \"Allow the AI assistant to read this cluster\".": "AI 助手不能读取集群 %s。如需允许，请编辑该集群资产并开启“允许 AI 助手读取此集群”。",
   "The AI confirmation request has expired; send it again": "AI 确认请求已过期，请重新发送",
   "The AI console has no default host; specify asset_id or session_id": "AI 控制台没有默认主机，必须指定 asset_id 或 session_id",
   "The AI console has no default terminal; specify one with tab_id (a handle returned by terminal_list or terminal_create)": "AI 控制台没有默认终端，必须通过 tab_id 指定终端（terminal_list 或 terminal_create 返回的句柄）",

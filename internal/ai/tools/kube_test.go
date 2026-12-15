@@ -179,7 +179,7 @@ func TestKubeCallDisplayNamesTheTarget(t *testing.T) {
 
 func TestKubeToolDescriptionsSayTheyNeverReturnSecretValues(t *testing.T) {
 	for _, name := range []string{"kube_list", "kube_get", "kube_describe", "kube_logs", "kube_events"} {
-		if !strings.Contains(einoDescriptions[name], "Secret values are never returned") {
+		if !strings.Contains(einoDescriptions[name], "Secret values are never returned") || !strings.Contains(einoDescriptions[name], "Allow the AI assistant to read this cluster") {
 			t.Errorf("%s description: %s", name, einoDescriptions[name])
 		}
 	}

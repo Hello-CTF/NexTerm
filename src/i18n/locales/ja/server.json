@@ -1572,6 +1572,7 @@
   "Terminal subscriptions are not configured": "ターミナル購読が設定されていません",
   "Terminal take-over can only send keys to the terminal currently being taken over": "ターミナルの引き継ぎでは、現在引き継いでいるターミナルへのキー送信のみサポートされます",
   "Terminal writes are not allowed during this take-over": "この引き継ぎではターミナルへの書き込みが禁止されています",
+  "The AI assistant may not read the cluster %s. To allow it, edit the cluster asset and turn on \"Allow the AI assistant to read this cluster\".": "AI アシスタントはクラスター %s を読み取れません。許可するには、クラスターのアセットを編集して「AI アシスタントにこのクラスターの読み取りを許可」をオンにしてください。",
   "The AI confirmation request has expired; send it again": "AI の確認リクエストが期限切れです。もう一度送信してください",
   "The AI console has no default host; specify asset_id or session_id": "AI コンソールには既定のホストがありません。asset_id または session_id を指定してください",
   "The AI console has no default terminal; specify one with tab_id (a handle returned by terminal_list or terminal_create)": "AI コンソールには既定のターミナルがありません。tab_id でターミナルを指定してください（terminal_list または terminal_create が返すハンドル）",

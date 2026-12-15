@@ -134,8 +134,21 @@ func kindMatches(resource KubeResource, name string) bool {
 }
 
 // aiTarget connects to the cluster and resolves the kind and the effective namespace of a read.
-func (s *Service) aiTarget(ctx context.Context, assetID, kind, namespace string, all bool) (*client, KubeResource, string, error) {
+// aiConnect connects for an AI read; the cluster asset must allow it. The setting is read from the stored asset
+// on every call, so turning it off applies at once.
+func (s *Service) aiConnect(ctx context.Context, assetID string) (Asset, *client, error) {
 	asset, c, err := s.connect(ctx, assetID)
+	if err != nil {
+		return Asset{}, nil, err
+	}
+	if !asset.Options.AIRead {
+		return Asset{}, nil, ipc.NewError(ipc.CodeForbidden, msg.Sprintf("The AI assistant may not read the cluster %s. To allow it, edit the cluster asset and turn on \"Allow the AI assistant to read this cluster\".", asset.Name))
+	}
+	return asset, c, nil
+}
+
+func (s *Service) aiTarget(ctx context.Context, assetID, kind, namespace string, all bool) (*client, KubeResource, string, error) {
+	asset, c, err := s.aiConnect(ctx, assetID)
 	if err != nil {
 		return nil, KubeResource{}, "", err
 	}
@@ -310,7 +323,7 @@ func (s *Service) AILogs(ctx context.Context, assetID string, query AILogQuery) 
 	if strings.TrimSpace(query.Pod) == "" {
 		return "", ipc.NewError(ipc.CodeBadParam, msg.T("The pod name cannot be empty"))
 	}
-	asset, c, err := s.connect(ctx, assetID)
+	asset, c, err := s.aiConnect(ctx, assetID)
 	if err != nil {
 		return "", err
 	}
@@ -443,7 +456,7 @@ func (s *Service) AIEvents(ctx context.Context, assetID string, query AIEventsQu
 		scope = resource.Kind + " " + query.Name
 		empty = msg.Sprintf("No events for %s %s", resource.Kind, query.Name)
 	} else {
-		asset, c, err := s.connect(ctx, assetID)
+		asset, c, err := s.aiConnect(ctx, assetID)
 		if err != nil {
 			return "", err
 		}

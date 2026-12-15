@@ -58,7 +58,7 @@ func (f *fakeCluster) caPEM() string {
 func (f *fakeCluster) asset() Asset {
 	host, port, _ := net.SplitHostPort(strings.TrimPrefix(f.server.URL, "https://"))
 	portNumber, _ := strconv.Atoi(port)
-	return Asset{ID: "cluster-1", Name: "test", Kind: AssetKind, Host: host, Port: portNumber, AuthKind: AuthToken, Secret: fakeToken, Options: Options{CAData: f.caPEM()}, Version: "1"}
+	return Asset{ID: "cluster-1", Name: "test", Kind: AssetKind, Host: host, Port: portNumber, AuthKind: AuthToken, Secret: fakeToken, Options: Options{CAData: f.caPEM(), AIRead: true}, Version: "1"}
 }
 
 func (f *fakeCluster) record(r *http.Request, body string) {

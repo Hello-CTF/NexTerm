@@ -1572,6 +1572,7 @@
   "Terminal subscriptions are not configured": "Les abonnements au terminal ne sont pas configurés",
   "Terminal take-over can only send keys to the terminal currently being taken over": "La prise de contrôle du terminal ne permet d'envoyer des touches qu'au terminal actuellement repris",
   "Terminal writes are not allowed during this take-over": "L'écriture dans le terminal est interdite pendant cette prise de contrôle",
+  "The AI assistant may not read the cluster %s. To allow it, edit the cluster asset and turn on \"Allow the AI assistant to read this cluster\".": "L’assistant IA ne peut pas lire le cluster %s. Pour l’autoriser, modifiez la ressource du cluster et activez « Autoriser l’assistant IA à lire ce cluster ».",
   "The AI confirmation request has expired; send it again": "La demande de confirmation IA a expiré, renvoyez-la",
   "The AI console has no default host; specify asset_id or session_id": "La console IA n'a pas d'hôte par défaut ; indiquez asset_id ou session_id",
   "The AI console has no default terminal; specify one with tab_id (a handle returned by terminal_list or terminal_create)": "La console IA n'a pas de terminal par défaut ; indiquez le terminal avec tab_id (le handle renvoyé par terminal_list ou terminal_create)",

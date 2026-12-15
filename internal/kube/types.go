@@ -33,6 +33,8 @@ type Options struct {
 	TLSServerName      string `json:"tlsServerName,omitempty"`
 	InsecureSkipVerify bool   `json:"insecureSkipVerify,omitempty"`
 	Context            string `json:"context,omitempty"`
+	// AIRead lets the AI assistant (and MCP clients) read the cluster with the kube_* tools; off by default.
+	AIRead bool `json:"aiRead,omitempty"`
 }
 
 // Asset is a resolved cluster asset with its decrypted secret.

@@ -1572,6 +1572,7 @@
   "Terminal subscriptions are not configured": "터미널 구독이 구성되지 않았습니다",
   "Terminal take-over can only send keys to the terminal currently being taken over": "터미널 인계는 현재 인계 중인 터미널에만 키를 보낼 수 있습니다",
   "Terminal writes are not allowed during this take-over": "이번 인계에서는 터미널 쓰기가 금지됩니다",
+  "The AI assistant may not read the cluster %s. To allow it, edit the cluster asset and turn on \"Allow the AI assistant to read this cluster\".": "AI 어시스턴트는 클러스터 %s을(를) 읽을 수 없습니다. 허용하려면 클러스터 자산을 편집해 \"AI 어시스턴트가 이 클러스터를 읽도록 허용\"을(를) 켜세요.",
   "The AI confirmation request has expired; send it again": "AI 확인 요청이 만료되었습니다. 다시 보내세요",
   "The AI console has no default host; specify asset_id or session_id": "AI 콘솔에는 기본 호스트가 없으므로 asset_id 또는 session_id를 지정해야 합니다",
   "The AI console has no default terminal; specify one with tab_id (a handle returned by terminal_list or terminal_create)": "AI 콘솔에는 기본 터미널이 없으므로 tab_id로 터미널을 지정해야 합니다(terminal_list 또는 terminal_create가 반환한 핸들)",
