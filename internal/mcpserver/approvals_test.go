@@ -228,3 +228,39 @@ func TestApprovalsSayWhenNoSessionWasOpen(t *testing.T) {
 		}
 	}
 }
+
+func TestApprovalsBoundWhatOneAccountWaitsFor(t *testing.T) {
+	approvals := NewApprovals(time.Minute, nil, nil)
+	ended := make(chan error, MaxPendingPerOwner+1)
+	// Two tokens of one account each stay under their own limit.
+	for i := range MaxPendingPerOwner {
+		token := "a1"
+		if i%2 == 1 {
+			token = "a2"
+		}
+		go func() {
+			_, err := approvals.Ask(context.Background(), Approval{OwnerID: "alice", TokenID: token})
+			ended <- err
+		}()
+	}
+	go func() {
+		_, err := approvals.Ask(context.Background(), Approval{OwnerID: "bob", TokenID: "b1"})
+		ended <- err
+	}()
+	deadline := time.Now().Add(5 * time.Second)
+	for len(approvals.List("alice")) < MaxPendingPerOwner || len(approvals.List("bob")) < 1 {
+		if time.Now().After(deadline) {
+			t.Fatalf("pending = %d, %d", len(approvals.List("alice")), len(approvals.List("bob")))
+		}
+		time.Sleep(time.Millisecond)
+	}
+	if _, err := approvals.Ask(context.Background(), Approval{OwnerID: "alice", TokenID: "a3"}); !errors.Is(err, errApprovalTooMany) {
+		t.Fatalf("a third token over the account's limit = %v", err)
+	}
+	approvals.Stop()
+	for range MaxPendingPerOwner + 1 {
+		if err := <-ended; !errors.Is(err, errApprovalStopped) {
+			t.Fatalf("stopped = %v", err)
+		}
+	}
+}

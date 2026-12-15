@@ -15,8 +15,12 @@ import (
 // ApprovalTTL is how long a client's request waits for the user before it is refused.
 const ApprovalTTL = 5 * time.Minute
 
-// MaxPendingPerToken bounds the confirmations one token's calls may wait for at the same time.
-const MaxPendingPerToken = 4
+// MaxPendingPerToken bounds the confirmations one token's calls may wait for at the same time; MaxPendingPerOwner
+// bounds those of all of one account's tokens on the browser-mode server.
+const (
+	MaxPendingPerToken = 4
+	MaxPendingPerOwner = 8
+)
 
 // Approval is one tool call of an external client waiting for the user's confirmation in the app.
 type Approval struct {
@@ -113,13 +117,16 @@ func (a *Approvals) Ask(ctx context.Context, approval Approval) (ApprovalAnswer,
 	var stopped chan struct{}
 	full := false
 	a.change(func() []string {
-		waiting := 0
+		waiting, owned := 0, 0
 		for _, other := range a.pending {
 			if other.approval.TokenID == approval.TokenID {
 				waiting++
 			}
+			if approval.OwnerID != "" && other.approval.OwnerID == approval.OwnerID {
+				owned++
+			}
 		}
-		if waiting >= MaxPendingPerToken {
+		if waiting >= MaxPendingPerToken || owned >= MaxPendingPerOwner {
 			full = true
 			return nil
 		}

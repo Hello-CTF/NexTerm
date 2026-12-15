@@ -135,3 +135,18 @@ type AccountBinding struct {
 
 // RefuseAccount is a Check refusal: the token is valid, but its account may not use it now.
 func RefuseAccount(reason string) error { return fmt.Errorf("%w: %s", ErrInvalidToken, reason) }
+
+type rejectedTokenKey struct{}
+
+// WithRejectedToken returns a request context whose handler calls rejected when the request's bearer secret opens no
+// token, so the server can throttle and record guessing by client address. A refused account is not a rejection.
+func WithRejectedToken(ctx context.Context, rejected func()) context.Context {
+	return context.WithValue(ctx, rejectedTokenKey{}, rejected)
+}
+
+// NoteRejectedToken reports a secret that opened no token to the hook of WithRejectedToken, if any.
+func NoteRejectedToken(ctx context.Context) {
+	if rejected, ok := ctx.Value(rejectedTokenKey{}).(func()); ok && rejected != nil {
+		rejected()
+	}
+}

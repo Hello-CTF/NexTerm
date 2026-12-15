@@ -30,8 +30,10 @@ const (
 	maxRequestBytes = 4 << 20
 	// requestReadTimeout bounds reading a request, body included; the response may stream for much longer.
 	requestReadTimeout = 30 * time.Second
-	// MaxCallsPerToken bounds the tool calls of one token that run at the same time.
+	// MaxCallsPerToken bounds the tool calls of one token that run at the same time; MaxCallsPerOwner bounds those of
+	// all of one account's tokens on the browser-mode server.
 	MaxCallsPerToken = 8
+	MaxCallsPerOwner = 16
 )
 
 var errTooManyCalls = msg.New("Too many calls of this client are running; try again when one has finished")
@@ -47,6 +49,7 @@ type Handler struct {
 	// callsMu guards the running calls and the token and owner each session belongs to.
 	callsMu       sync.Mutex
 	calls         map[string]int
+	ownerCalls    map[string]int
 	running       map[*runningCall]struct{}
 	sessionTokens map[string]sessionToken
 }
@@ -78,20 +81,11 @@ func newHandler(ctx context.Context, config mcpserver.HandlerConfig) (*Handler, 
 	if config.Version == "" {
 		config.Version = "dev"
 	}
-	h := &Handler{config: config, calls: map[string]int{}, running: map[*runningCall]struct{}{}, sessionTokens: map[string]sessionToken{}}
+	h := &Handler{config: config, calls: map[string]int{}, ownerCalls: map[string]int{}, running: map[*runningCall]struct{}{}, sessionTokens: map[string]sessionToken{}}
 	server := mcp.NewServer(&mcp.Implementation{Name: "nexterm", Title: "NexTerm", Version: config.Version}, &mcp.ServerOptions{
 		Instructions: mcpserver.Instructions,
-		InitializedHandler: func(_ context.Context, request *mcp.InitializedRequest) {
-			session := request.Session
-			go func() {
-				_ = session.Wait()
-				h.callsMu.Lock()
-				delete(h.sessionTokens, session.ID())
-				h.callsMu.Unlock()
-				config.Executor.SessionClosed(session.ID())
-			}()
-		},
 	})
+	server.AddReceivingMiddleware(h.trackSession)
 	schemas, err := config.Executor.Tools(ctx)
 	if err != nil {
 		return nil, err
@@ -103,8 +97,13 @@ func newHandler(ctx context.Context, config mcpserver.HandlerConfig) (*Handler, 
 		})
 	}
 	h.mcp = server
-	h.sessions = mcp.NewStreamableHTTPHandler(func(*http.Request) *mcp.Server { return server }, &mcp.StreamableHTTPOptions{SessionTimeout: sessionIdleTimeout})
-	var handler http.Handler = readRequest(auth.RequireBearerToken(h.verify, nil)(h.sessions))
+	// The SDK refuses a non-loopback Host on a loopback connection against DNS rebinding. The desktop keeps that; the
+	// browser-mode server runs behind a reverse proxy on a loopback address and checks Host and Origin itself.
+	h.sessions = mcp.NewStreamableHTTPHandler(func(*http.Request) *mcp.Server { return server }, &mcp.StreamableHTTPOptions{
+		SessionTimeout: sessionIdleTimeout, DisableLocalhostProtection: !config.LoopbackOrigins,
+	})
+	// The bearer secret is checked before the body is read: an unauthenticated client gets nothing buffered.
+	var handler http.Handler = auth.RequireBearerToken(h.verify, nil)(readRequest(h.sessions))
 	if config.LoopbackOrigins {
 		handler = checkOrigin(handler)
 	}
@@ -113,6 +112,35 @@ func newHandler(ctx context.Context, config mcpserver.HandlerConfig) (*Handler, 
 }
 
 func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) { h.http.ServeHTTP(w, r) }
+
+// trackSession remembers which token and owner a session belongs to from its first request, initialize included, so
+// revoking the token or blocking the account closes it even before it calls a tool. It forgets the session and lets
+// the executor release what the session kept once the session ends.
+func (h *Handler) trackSession(next mcp.MethodHandler) mcp.MethodHandler {
+	return func(ctx context.Context, method string, request mcp.Request) (mcp.Result, error) {
+		session, _ := request.GetSession().(*mcp.ServerSession)
+		extra := request.GetExtra()
+		if session != nil && session.ID() != "" && extra != nil && extra.TokenInfo != nil {
+			owner, _ := extra.TokenInfo.Extra["owner"].(string)
+			h.callsMu.Lock()
+			_, known := h.sessionTokens[session.ID()]
+			if !known {
+				h.sessionTokens[session.ID()] = sessionToken{tokenID: extra.TokenInfo.UserID, ownerID: owner}
+			}
+			h.callsMu.Unlock()
+			if !known {
+				go func() {
+					_ = session.Wait()
+					h.callsMu.Lock()
+					delete(h.sessionTokens, session.ID())
+					h.callsMu.Unlock()
+					h.config.Executor.SessionClosed(session.ID())
+				}()
+			}
+		}
+		return next(ctx, method, request)
+	}
+}
 
 // CloseToken ends what a revoked token still has open: its confirmations are refused and its sessions closed, which
 // ends their calls in flight. Requests with the token fail authentication already.
@@ -193,6 +221,7 @@ func (h *Handler) verify(ctx context.Context, secret string, _ *http.Request) (*
 	if err != nil {
 		if errors.Is(err, mcpserver.ErrInvalidToken) {
 			if err == mcpserver.ErrInvalidToken {
+				mcpserver.NoteRejectedToken(ctx)
 				return nil, auth.ErrInvalidToken
 			}
 			// The secret is valid but its owner may not use it now; the client learns why.
@@ -249,18 +278,17 @@ func (h *Handler) call(ctx context.Context, request *mcp.CallToolRequest, name s
 // errVerifyFailed is all an unauthenticated caller learns about a failure to check its token.
 var errVerifyFailed = errors.New("token verification failed")
 
-// startCall counts a call against its token's limit, makes it cancellable and remembers which token and owner the
-// session belongs to.
+// startCall counts a call against its token's and its account's limits and makes it cancellable.
 func (h *Handler) startCall(ctx context.Context, caller mcpserver.Caller) (context.Context, *runningCall, bool) {
 	h.callsMu.Lock()
 	defer h.callsMu.Unlock()
-	if caller.SessionID != "" {
-		h.sessionTokens[caller.SessionID] = sessionToken{tokenID: caller.TokenID, ownerID: caller.OwnerID}
-	}
-	if h.calls[caller.TokenID] >= MaxCallsPerToken {
+	if h.calls[caller.TokenID] >= MaxCallsPerToken || caller.OwnerID != "" && h.ownerCalls[caller.OwnerID] >= MaxCallsPerOwner {
 		return ctx, nil, false
 	}
 	h.calls[caller.TokenID]++
+	if caller.OwnerID != "" {
+		h.ownerCalls[caller.OwnerID]++
+	}
 	ctx, cancel := context.WithCancel(ctx)
 	call := &runningCall{tokenID: caller.TokenID, ownerID: caller.OwnerID, cancel: cancel}
 	h.running[call] = struct{}{}
@@ -274,6 +302,11 @@ func (h *Handler) endCall(call *runningCall) {
 	delete(h.running, call)
 	if h.calls[call.tokenID]--; h.calls[call.tokenID] <= 0 {
 		delete(h.calls, call.tokenID)
+	}
+	if call.ownerID != "" {
+		if h.ownerCalls[call.ownerID]--; h.ownerCalls[call.ownerID] <= 0 {
+			delete(h.ownerCalls, call.ownerID)
+		}
 	}
 }
 
