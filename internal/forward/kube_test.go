@@ -23,7 +23,20 @@ type fakeKube struct {
 	pods     []string
 	resolved int
 	audits   []string
+	silent   []*silentConn
 }
+
+// silentConn is a pod side that never answers and has no half-close, like the WebSocket stream: its Read waits
+// until it is closed.
+type silentConn struct {
+	net.Conn
+	closed chan struct{}
+	once   sync.Once
+}
+
+func (c *silentConn) Read([]byte) (int, error)       { <-c.closed; return 0, io.EOF }
+func (c *silentConn) Write(data []byte) (int, error) { return len(data), nil }
+func (c *silentConn) Close() error                   { c.once.Do(func() { close(c.closed) }); return nil }
 
 func (k *fakeKube) ResolveKubeForward(_ context.Context, target KubeTarget) (KubeEndpoint, error) {
 	k.mu.Lock()
@@ -53,6 +66,12 @@ func (k *fakeKube) DialKubeForward(ctx context.Context, _ KubeTarget, endpoint K
 	switch {
 	case strings.HasPrefix(endpoint.Pod, "echo"):
 		return (&net.Dialer{}).DialContext(ctx, "tcp", k.echo)
+	case endpoint.Pod == "silent":
+		conn := &silentConn{closed: make(chan struct{})}
+		k.mu.Lock()
+		k.silent = append(k.silent, conn)
+		k.mu.Unlock()
+		return conn, nil
 	case endpoint.Pod == "refused", endpoint.Pod == "broken":
 		local, remote := net.Pipe()
 		_ = remote.Close()
@@ -289,5 +308,40 @@ func TestKubeForwardsEndWithTheirLoginSession(t *testing.T) {
 	}
 	if err := service.CloseAccountSession(""); err != nil {
 		t.Fatal(err)
+	}
+}
+
+func TestKubeForwardClosesThePodSideWhenTheClientLeaves(t *testing.T) {
+	kube := &fakeKube{pods: []string{"silent"}}
+	service := newKubeService(t, kube)
+	spec, err := service.CreateKube(context.Background(), CreateKubeArgs{Target: webService})
+	if err != nil {
+		t.Fatal(err)
+	}
+	conn := dialForward(t, spec)
+	if _, err := conn.Write([]byte("request")); err != nil {
+		t.Fatal(err)
+	}
+	var pod *silentConn
+	deadline := time.Now().Add(5 * time.Second)
+	for pod == nil {
+		kube.mu.Lock()
+		if len(kube.silent) > 0 {
+			pod = kube.silent[0]
+		}
+		kube.mu.Unlock()
+		if time.Now().After(deadline) {
+			t.Fatal("the forward did not dial the pod")
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+	_ = conn.Close()
+	select {
+	case <-pod.closed:
+	case <-time.After(5 * time.Second):
+		t.Fatal("the pod side stayed open after the client left")
+	}
+	if spec := forwardSpec(t, service, spec.ID); spec.Status != StatusActive || spec.Error != "" {
+		t.Fatalf("a client leaving changed the forward: %+v", spec)
 	}
 }

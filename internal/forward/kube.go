@@ -183,8 +183,9 @@ func (f *forwarder) handleKube(client net.Conn) error {
 	upstream, err := f.service.kube.DialKubeForward(f.ctx, f.kube.target, f.kube.endpoint)
 	if err != nil {
 		if f.ctx.Err() == nil {
-			f.service.setFailed(f, msg.Sprintf("The port forward stopped: %s", errorMessage(err)))
+			// The listener closes before the forward reads as failed, so a failed forward never accepts.
 			f.initiateStop()
+			f.service.setFailed(f, msg.Sprintf("The port forward stopped: %s", errorMessage(err)))
 		}
 		return err
 	}
@@ -204,8 +205,8 @@ func (f *forwarder) handleKube(client net.Conn) error {
 		f.service.setError(f, streamErr.Error())
 		return nil
 	}
-	f.service.setFailed(f, msg.Sprintf("The port forward stopped: %s", errorMessage(streamErr)))
 	f.initiateStop()
+	f.service.setFailed(f, msg.Sprintf("The port forward stopped: %s", errorMessage(streamErr)))
 	return streamErr
 }
 

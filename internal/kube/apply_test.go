@@ -44,7 +44,7 @@ func (a *applyServer) snapshot() (queries, patches, creates []string) {
 func liveDeployment() map[string]any {
 	return map[string]any{
 		"apiVersion": "apps/v1", "kind": "Deployment",
-		"metadata": map[string]any{"name": "web", "namespace": "default", "resourceVersion": "7", "uid": "dep-1", "labels": map[string]any{"app": "web", "tier": "front"},
+		"metadata": map[string]any{"name": "web", "namespace": "default", "resourceVersion": "7", "uid": "dep-1", "creationTimestamp": "2026-01-01T00:00:00Z", "labels": map[string]any{"app": "web", "tier": "front"},
 			"managedFields": []any{map[string]any{"manager": "kubectl"}}},
 		"spec":   map[string]any{"replicas": 2, "template": map[string]any{"spec": map[string]any{"containers": []any{map[string]any{"name": "app", "image": "web:1"}}}}},
 		"status": map[string]any{"readyReplicas": 2},
@@ -249,6 +249,9 @@ func TestApplyFallsBackToMergePatchWithoutServerSideApply(t *testing.T) {
 	}
 	if patch["spec"].(map[string]any)["replicas"] != float64(3) || patch["status"] != nil {
 		t.Fatalf("merge patch = %s", patches[0])
+	}
+	if _, touched := metadata["creationTimestamp"]; touched {
+		t.Fatalf("merge patch clears the creation time: %s", patches[0])
 	}
 	if _, hasStatus := patch["status"]; hasStatus {
 		t.Fatalf("merge patch touches the status: %s", patches[0])

@@ -184,8 +184,8 @@ func TestPortForwardRelaysThroughJumpDialer(t *testing.T) {
 	if string(got) != payload {
 		t.Fatal("echoed data differs")
 	}
-	if err := conn.(interface{ CloseWrite() error }).CloseWrite(); err != nil {
-		t.Fatal(err)
+	if _, ok := conn.(interface{ CloseWrite() error }); ok {
+		t.Fatal("the stream offers a half-close the protocol cannot carry")
 	}
 	if err := conn.Close(); err != nil {
 		t.Fatal(err)

@@ -225,6 +225,9 @@ func (c *client) mergePatch(ctx context.Context, path, original string, edited m
 		return nil, err
 	}
 	editable(base)
+	if metadata, ok := base["metadata"].(map[string]any); ok {
+		delete(metadata, "creationTimestamp")
+	}
 	patch := mergeDiff(base, edited)
 	if version := stringField(base, "metadata", "resourceVersion"); version != "" {
 		metadata, _ := patch["metadata"].(map[string]any)

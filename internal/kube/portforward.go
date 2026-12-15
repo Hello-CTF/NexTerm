@@ -220,7 +220,8 @@ func (c *client) dialForward(ctx context.Context, namespace string, endpoint Por
 	return &forwardConn{conn: conn, ctx: readCtx, cancel: cancel}, nil
 }
 
-// forwardConn is one forwarded TCP connection over the WebSocket port forward protocol.
+// forwardConn is one forwarded TCP connection over the WebSocket port forward protocol. The protocol cannot pass a
+// half-close on, so it has no CloseWrite: when the local side ends, the relay closes the stream.
 type forwardConn struct {
 	conn   *websocket.Conn
 	ctx    context.Context
@@ -309,10 +310,6 @@ func (f *forwardConn) Write(data []byte) (int, error) {
 	}
 	return written, nil
 }
-
-// CloseWrite keeps the connection open when the local side half-closes: the protocol cannot pass a half-close
-// on, and the pod's answer must still arrive.
-func (f *forwardConn) CloseWrite() error { return nil }
 
 // StreamError is the error that ended the pod side, if it was not a normal end.
 func (f *forwardConn) StreamError() error {
