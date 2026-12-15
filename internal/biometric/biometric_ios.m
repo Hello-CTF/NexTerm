@@ -10,17 +10,18 @@ static char *nxDup(NSString *s) {
     return s ? strdup(s.UTF8String) : NULL;
 }
 
+// Messages are stable codes; biometric_ios.go turns them into catalog text (see nativeError).
 static NSString *nxBiometricMessage(NSError *error) {
-    if (!error) return @"生物识别验证未通过";
+    if (!error) return @"failed";
     switch (error.code) {
         case LAErrorUserCancel:
         case LAErrorSystemCancel:
         case LAErrorAppCancel:
-            return @"已取消生物识别验证";
+            return @"canceled";
         case LAErrorBiometryLockout:
-            return @"生物识别验证已锁定，请使用密码解锁";
+            return @"locked";
         default:
-            return error.localizedDescription ?: @"生物识别验证未通过";
+            return error.localizedDescription ? [@"system:" stringByAppendingString:error.localizedDescription] : @"failed";
     }
 }
 
@@ -44,7 +45,7 @@ bool nx_biometric_evaluate(const char *creason, char **err_msg) {
         dispatch_semaphore_signal(sem);
     }];
     dispatch_semaphore_wait(sem, DISPATCH_TIME_FOREVER);
-    if (!ok && err_msg) *err_msg = nxDup(message ?: @"生物识别验证未通过");
+    if (!ok && err_msg) *err_msg = nxDup(message ?: @"failed");
     return ok;
 }
 
@@ -64,15 +65,15 @@ static char *nxKeychainStatusError(OSStatus status, NSString *action) {
     NSString *message;
     switch (status) {
         case errSecUserCanceled:
-            message = @"已取消生物识别验证";
+            message = @"canceled";
             break;
         case errSecInvalidOwnerEdit:
         case errSecAuthFailed:
             // Face set changes (added/removed faces) invalidate the BiometryCurrentSet constraint; treat as verification failure
-            message = @"生物识别验证未通过，请使用密码解锁";
+            message = @"auth_failed";
             break;
         default:
-            message = [NSString stringWithFormat:@"%@失败(钥匙串状态 %d)", action, (int)status];
+            message = [NSString stringWithFormat:@"status:%@:%d", action, (int)status];
             break;
     }
     return nxDup(message);
@@ -85,7 +86,7 @@ bool nx_keychain_set(const char *caccount, const char *cvalue, char **err_msg) {
     NSString *account = caccount ? [NSString stringWithUTF8String:caccount] : @"";
     NSString *value = cvalue ? [NSString stringWithUTF8String:cvalue] : @"";
     if (account.length == 0 || value.length == 0) {
-        if (err_msg) *err_msg = nxDup(@"解锁材料为空");
+        if (err_msg) *err_msg = nxDup(@"empty");
         return false;
     }
     NSData *data = [value dataUsingEncoding:NSUTF8StringEncoding];
@@ -97,7 +98,7 @@ bool nx_keychain_set(const char *caccount, const char *cvalue, char **err_msg) {
         &cfError);
     if (acl == NULL) {
         if (cfError) CFRelease(cfError);
-        if (err_msg) *err_msg = nxDup(@"创建钥匙串访问控制失败");
+        if (err_msg) *err_msg = nxDup(@"acl");
         return false;
     }
     NSMutableDictionary *query = nxKeychainQuery(account);
@@ -107,7 +108,7 @@ bool nx_keychain_set(const char *caccount, const char *cvalue, char **err_msg) {
     OSStatus status = SecItemAdd((__bridge CFDictionaryRef)query, NULL);
     CFRelease(acl);
     if (status != errSecSuccess) {
-        if (err_msg) *err_msg = nxKeychainStatusError(status, @"保存解锁材料");
+        if (err_msg) *err_msg = nxKeychainStatusError(status, @"save");
         return false;
     }
     return true;
@@ -122,7 +123,7 @@ int nx_keychain_state(const char *caccount, char **err_msg) {
     OSStatus status = SecItemCopyMatching((__bridge CFDictionaryRef)query, &result);
     if (status == errSecItemNotFound) return 0;
     if (status != errSecSuccess) {
-        if (err_msg) *err_msg = nxKeychainStatusError(status, @"检查解锁材料");
+        if (err_msg) *err_msg = nxKeychainStatusError(status, @"check");
         return 0;
     }
     NSDictionary *attrs = (__bridge_transfer NSDictionary *)result;
@@ -145,7 +146,7 @@ bool nx_keychain_get(const char *caccount, const char *cprompt, char **out_value
     OSStatus status = SecItemCopyMatching((__bridge CFDictionaryRef)query, &result);
     if (status == errSecItemNotFound) return false;
     if (status != errSecSuccess) {
-        if (err_msg) *err_msg = nxKeychainStatusError(status, @"读取解锁材料");
+        if (err_msg) *err_msg = nxKeychainStatusError(status, @"read");
         return false;
     }
     NSData *data = (__bridge_transfer NSData *)result;
@@ -158,7 +159,7 @@ bool nx_keychain_delete(const char *caccount, char **err_msg) {
     NSString *account = caccount ? [NSString stringWithUTF8String:caccount] : @"";
     OSStatus status = SecItemDelete((__bridge CFDictionaryRef)nxKeychainQuery(account));
     if (status != errSecSuccess && status != errSecItemNotFound) {
-        if (err_msg) *err_msg = nxKeychainStatusError(status, @"删除解锁材料");
+        if (err_msg) *err_msg = nxKeychainStatusError(status, @"delete");
         return false;
     }
     return true;

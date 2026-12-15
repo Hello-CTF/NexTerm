@@ -13,6 +13,8 @@ import "C"
 import (
 	"errors"
 	"github.com/Hello-CTF/NexTerm/internal/msg"
+	"strconv"
+	"strings"
 	"unsafe"
 )
 
@@ -82,7 +84,7 @@ func Enable(password string) error {
 	var errMsg *C.char
 	if !bool(C.nx_keychain_set(account, value, &errMsg)) {
 		if message := cStr(errMsg); message != "" {
-			return errors.New(message)
+			return nativeError(message)
 		}
 		return msg.New("Failed to write to the Keychain")
 	}
@@ -96,7 +98,7 @@ func Disable() error {
 	var errMsg *C.char
 	if !bool(C.nx_keychain_delete(account, &errMsg)) {
 		if message := cStr(errMsg); message != "" {
-			return errors.New(message)
+			return nativeError(message)
 		}
 		return msg.New("Failed to delete from the Keychain")
 	}
@@ -109,7 +111,7 @@ func keychainItemState() (keychainState, error) {
 	var errMsg *C.char
 	state := C.nx_keychain_state(account, &errMsg)
 	if message := cStr(errMsg); message != "" {
-		return keychainEmpty, errors.New(message)
+		return keychainEmpty, nativeError(message)
 	}
 	return keychainState(state), nil
 }
@@ -127,10 +129,47 @@ func keychainRead(prompt string) (string, bool, error) {
 	var errMsg *C.char
 	found := bool(C.nx_keychain_get(account, cPrompt, &value, &errMsg))
 	if message := cStr(errMsg); message != "" {
-		return "", false, errors.New(message)
+		return "", false, nativeError(message)
 	}
 	if !found {
 		return "", false, nil
 	}
 	return cStr(value), true, nil
+}
+
+// nativeError turns a code from biometric_ios.m into a catalog message; "system:" carries the system's own
+// localized description.
+func nativeError(code string) error {
+	switch code {
+	case "canceled":
+		return msg.New("Biometric verification canceled")
+	case "locked":
+		return msg.New("Biometric verification is locked. Unlock with your passcode.")
+	case "auth_failed":
+		return msg.New("Biometric verification failed. Unlock with your passcode.")
+	case "empty":
+		return msg.New("The unlock material is empty")
+	case "acl":
+		return msg.New("Failed to create the Keychain access control")
+	case "failed":
+		return msg.New("Biometric verification failed")
+	}
+	if text, ok := strings.CutPrefix(code, "system:"); ok {
+		return errors.New(text)
+	}
+	if rest, ok := strings.CutPrefix(code, "status:"); ok {
+		action, number, _ := strings.Cut(rest, ":")
+		status, _ := strconv.Atoi(number)
+		switch action {
+		case "save":
+			return msg.Errorf("Failed to save the unlock material (Keychain status %d)", status)
+		case "check":
+			return msg.Errorf("Failed to check the unlock material (Keychain status %d)", status)
+		case "read":
+			return msg.Errorf("Failed to read the unlock material (Keychain status %d)", status)
+		case "delete":
+			return msg.Errorf("Failed to delete the unlock material (Keychain status %d)", status)
+		}
+	}
+	return errors.New(code)
 }
