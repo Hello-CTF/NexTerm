@@ -8,6 +8,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/Hello-CTF/NexTerm/internal/ipc"
 )
@@ -22,6 +23,10 @@ type applyServer struct {
 	queries  []string
 	patches  []string
 	creates  []string
+	// team and crd record that the namespace "team" and the Widget definition were created; lookups counts the
+	// discovery of example.com/v1 after it, which the server only serves from the second lookup on.
+	team, crd bool
+	lookups   int
 }
 
 func (a *applyServer) log(kind, query, body string) {
@@ -109,7 +114,56 @@ func (a *applyServer) serve(w http.ResponseWriter, r *http.Request, body []byte)
 		}})
 	case path == "/api/v1/namespaces" && r.Method == http.MethodPost:
 		a.log("create", r.URL.RawQuery, string(body))
+		if r.URL.Query().Get("dryRun") == "" && strings.Contains(string(body), `"name":"team"`) {
+			a.mu.Lock()
+			a.team = true
+			a.mu.Unlock()
+		}
 		writeJSON(w, map[string]any{"kind": "Namespace"})
+	case path == "/api/v1/namespaces/team/configmaps" && r.Method == http.MethodPost,
+		path == "/apis/example.com/v1/namespaces/team/widgets" && r.Method == http.MethodPost:
+		a.mu.Lock()
+		team := a.team
+		a.mu.Unlock()
+		if !team {
+			status(w, http.StatusNotFound, `namespaces "team" not found`)
+			return true
+		}
+		a.log("create", r.URL.RawQuery, string(body))
+		var object map[string]any
+		_ = json.Unmarshal(body, &object)
+		if stringField(object, "metadata", "name") == "bad" {
+			status(w, http.StatusUnprocessableEntity, `ConfigMap "bad" is invalid: data: Invalid value`)
+			return true
+		}
+		writeJSON(w, object)
+	case path == "/apis/apiextensions.k8s.io/v1" && r.Method == http.MethodGet:
+		writeJSON(w, map[string]any{"kind": "APIResourceList", "groupVersion": "apiextensions.k8s.io/v1", "resources": []any{
+			map[string]any{"name": "customresourcedefinitions", "kind": "CustomResourceDefinition", "namespaced": false, "verbs": []string{"create", "get", "list"}},
+		}})
+	case path == "/apis/apiextensions.k8s.io/v1/customresourcedefinitions" && r.Method == http.MethodPost:
+		a.log("create", r.URL.RawQuery, string(body))
+		if r.URL.Query().Get("dryRun") == "" {
+			a.mu.Lock()
+			a.crd = true
+			a.mu.Unlock()
+		}
+		writeJSON(w, map[string]any{"kind": "CustomResourceDefinition"})
+	case path == "/apis/example.com/v1" && r.Method == http.MethodGet:
+		a.mu.Lock()
+		served := false
+		if a.crd {
+			a.lookups++
+			served = a.lookups > 1
+		}
+		a.mu.Unlock()
+		if !served {
+			status(w, http.StatusNotFound, "the server could not find the requested resource")
+			return true
+		}
+		writeJSON(w, map[string]any{"kind": "APIResourceList", "groupVersion": "example.com/v1", "resources": []any{
+			map[string]any{"name": "widgets", "kind": "Widget", "namespaced": true, "verbs": []string{"create", "get", "list"}},
+		}})
 	default:
 		return false
 	}
@@ -392,5 +446,100 @@ func TestMergeDiff(t *testing.T) {
 	}
 	if len(mergeDiff(from, from)) != 0 {
 		t.Fatal("an unchanged object has a patch")
+	}
+}
+
+const teamWithWidget = `apiVersion: v1
+kind: Namespace
+metadata:
+  name: team
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: settings
+  namespace: team
+---
+apiVersion: apiextensions.k8s.io/v1
+kind: CustomResourceDefinition
+metadata:
+  name: widgets.example.com
+---
+apiVersion: example.com/v1
+kind: Widget
+metadata:
+  name: first
+  namespace: team
+`
+
+// A YAML that creates a namespace and a custom resource definition validates the documents that need them when
+// it creates them, in document order.
+func TestCreateInDocumentOrderWithANamespaceAndACRD(t *testing.T) {
+	previous := crdServeTimeout
+	crdServeTimeout = time.Second
+	t.Cleanup(func() { crdServeTimeout = previous })
+	fake, server := newApplyCluster(t, true)
+	auditor := &recordingAuditor{}
+	service := NewService(newResolver(fake.asset()), WithAuditor(auditor))
+	ctx := context.Background()
+
+	dry, err := service.Create(ctx, "cluster-1", "", teamWithWidget, true, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if dry.Failed || dry.Items[0].Deferred || !dry.Items[1].Deferred || dry.Items[2].Deferred || !dry.Items[3].Deferred || dry.Items[2].Error != "" {
+		t.Fatalf("validation = %+v", dry.Items)
+	}
+	result, err := service.Create(ctx, "cluster-1", "", teamWithWidget, false, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if result.Failed || result.DryRun {
+		t.Fatalf("create = %+v", result)
+	}
+	for _, item := range result.Items {
+		if !item.Created || item.Error != "" {
+			t.Fatalf("item = %+v", item)
+		}
+	}
+	queries, _, creates := server.snapshot()
+	var order []string
+	for index, query := range queries {
+		if query == "create fieldManager=nexterm" {
+			var object map[string]any
+			_ = json.Unmarshal([]byte(creates[index]), &object)
+			order = append(order, stringField(object, "kind"))
+		}
+	}
+	if strings.Join(order, ",") != "Namespace,ConfigMap,CustomResourceDefinition,Widget" {
+		t.Fatalf("created in order %v", order)
+	}
+	if entry := auditor.entries[0]; entry.Kind != OperationCreate || *entry.ExitCode != 0 {
+		t.Fatalf("audit = %+v", entry)
+	}
+}
+
+// Creation in document order stops at the first failure and reports which documents were created.
+func TestCreateInDocumentOrderStopsAtTheFirstFailure(t *testing.T) {
+	fake, server := newApplyCluster(t, true)
+	auditor := &recordingAuditor{}
+	service := NewService(newResolver(fake.asset()), WithAuditor(auditor))
+	text := "apiVersion: v1\nkind: Namespace\nmetadata:\n  name: team\n---\napiVersion: v1\nkind: ConfigMap\nmetadata:\n  name: bad\n  namespace: team\n---\napiVersion: v1\nkind: ConfigMap\nmetadata:\n  name: after\n  namespace: team\n"
+	result, err := service.Create(context.Background(), "cluster-1", "", text, false, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	items := result.Items
+	if !result.Failed || !items[0].Created || items[1].Created || !strings.Contains(items[1].Error, "Invalid value") || items[2].Created || !strings.Contains(items[2].Error, "earlier document failed") {
+		t.Fatalf("result = %+v", result)
+	}
+	_, _, creates := server.snapshot()
+	for _, body := range creates {
+		if strings.Contains(body, `"after"`) {
+			t.Fatalf("a document after the failure reached the server: %s", body)
+		}
+	}
+	if entry := auditor.entries[0]; *entry.ExitCode != 1 {
+		t.Fatalf("audit = %+v", entry)
 	}
 }

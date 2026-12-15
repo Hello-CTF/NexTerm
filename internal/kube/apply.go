@@ -16,6 +16,7 @@ import (
 	"sort"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/Hello-CTF/NexTerm/internal/ipc"
 	"github.com/Hello-CTF/NexTerm/internal/msg"
@@ -79,6 +80,9 @@ type KubeCreateItem struct {
 	Name      string `json:"name"`
 	Created   bool   `json:"created"`
 	Error     string `json:"error,omitempty"`
+	// Deferred marks a document whose validation needs a namespace or a custom resource definition an earlier
+	// document of the same YAML creates: it is checked when it is created, after them.
+	Deferred bool `json:"deferred,omitempty"`
 }
 
 type KubeCreateResult struct {
@@ -461,31 +465,83 @@ func (c *client) resourceForKind(ctx context.Context, apiVersion, kind string) (
 func (c *client) prepareCreate(ctx context.Context, objects []map[string]any, namespace string) []manifestDocument {
 	documents := make([]manifestDocument, len(objects))
 	for index, object := range objects {
-		document := manifestDocument{object: object}
-		document.resource, document.err = c.resourceForKind(ctx, stringField(object, "apiVersion"), stringField(object, "kind"))
-		if document.err == nil && stringField(object, "metadata", "name") == "" && stringField(object, "metadata", "generateName") == "" {
-			document.err = ipc.NewError(ipc.CodeBadParam, msg.T("Every document needs metadata.name or metadata.generateName"))
-		}
-		if document.err == nil && document.resource.Namespaced {
-			own := stringField(object, "metadata", "namespace")
-			switch {
-			case own == "":
-				if namespace == "" {
-					document.err = ipc.NewError(ipc.CodeBadParam, msg.T("Choose a namespace for the namespaced objects"))
-				}
-				document.namespace = namespace
-			case namespace != "" && own != namespace:
-				document.err = ipc.NewError(ipc.CodeBadParam, msg.Sprintf("The document's namespace %s differs from the selected namespace %s", own, namespace))
-			default:
-				document.namespace = own
-			}
-			if metadata, ok := object["metadata"].(map[string]any); ok && document.err == nil {
-				metadata["namespace"] = document.namespace
-			}
-		}
-		documents[index] = document
+		documents[index] = c.prepareDocument(ctx, object, namespace)
 	}
 	return documents
+}
+
+func (c *client) prepareDocument(ctx context.Context, object map[string]any, namespace string) manifestDocument {
+	document := manifestDocument{object: object}
+	document.resource, document.err = c.resourceForKind(ctx, stringField(object, "apiVersion"), stringField(object, "kind"))
+	if document.err == nil && stringField(object, "metadata", "name") == "" && stringField(object, "metadata", "generateName") == "" {
+		document.err = ipc.NewError(ipc.CodeBadParam, msg.T("Every document needs metadata.name or metadata.generateName"))
+	}
+	if document.err == nil && document.resource.Namespaced {
+		own := stringField(object, "metadata", "namespace")
+		switch {
+		case own == "":
+			if namespace == "" {
+				document.err = ipc.NewError(ipc.CodeBadParam, msg.T("Choose a namespace for the namespaced objects"))
+			}
+			document.namespace = namespace
+		case namespace != "" && own != namespace:
+			document.err = ipc.NewError(ipc.CodeBadParam, msg.Sprintf("The document's namespace %s differs from the selected namespace %s", own, namespace))
+		default:
+			document.namespace = own
+		}
+		if metadata, ok := object["metadata"].(map[string]any); ok && document.err == nil {
+			metadata["namespace"] = document.namespace
+		}
+	}
+	return document
+}
+
+// crdServeTimeout bounds the wait for the API server to serve the kind of a custom resource definition created
+// earlier in the same YAML. Tests shorten it.
+var crdServeTimeout = 15 * time.Second
+
+// prepareServed prepares a document whose kind a custom resource definition created earlier in the same YAML may
+// define: the API server serves a new kind shortly after the definition is created, so the lookup is repeated
+// without the cached discovery until it is served or the wait ends.
+func (c *client) prepareServed(ctx context.Context, object map[string]any, namespace string, definedHere bool) manifestDocument {
+	document := c.prepareDocument(ctx, object, namespace)
+	if !definedHere {
+		return document
+	}
+	deadline := time.Now().Add(crdServeTimeout)
+	for notFound(document.err) && time.Now().Before(deadline) {
+		select {
+		case <-ctx.Done():
+			return document
+		case <-time.After(crdServeTimeout / 30):
+		}
+		c.forgetKinds(stringField(object, "apiVersion"))
+		document = c.prepareDocument(ctx, object, namespace)
+	}
+	return document
+}
+
+func (c *client) forgetKinds(apiVersion string) {
+	c.kinds.mu.Lock()
+	delete(c.kinds.cache, apiVersion)
+	c.kinds.mu.Unlock()
+}
+
+func notFound(err error) bool {
+	var ipcErr *ipc.Error
+	if errors.As(IPCError(err), &ipcErr) && ipcErr.Code == ipc.CodeNotFound {
+		return true
+	}
+	var apiErr *APIError
+	return errors.As(err, &apiErr) && apiErr.Code == http.StatusNotFound
+}
+
+// createsDependency reports whether a document creates what later documents may need before they validate: a
+// namespace or a custom resource definition.
+func createsDependency(object map[string]any) bool {
+	apiVersion, kind := stringField(object, "apiVersion"), stringField(object, "kind")
+	return (apiVersion == "v1" && kind == "Namespace") ||
+		(strings.HasPrefix(apiVersion, "apiextensions.k8s.io/") && kind == "CustomResourceDefinition")
 }
 
 func (c *client) createObject(ctx context.Context, document manifestDocument, dryRun bool) (map[string]any, error) {
@@ -503,6 +559,44 @@ func (c *client) createObject(ctx context.Context, document manifestDocument, dr
 		return nil, err
 	}
 	return created, nil
+}
+
+// createInOrder validates and creates the documents one at a time, each after the ones before it, and stops at the
+// first failure; the documents after it are not created.
+func (c *client) createInOrder(ctx context.Context, objects []map[string]any, namespace string) KubeCreateResult {
+	result := KubeCreateResult{Items: make([]KubeCreateItem, len(objects))}
+	definedHere := false
+	for index, object := range objects {
+		document := c.prepareServed(ctx, object, namespace, definedHere)
+		item := describeDocument(index, document)
+		var created map[string]any
+		if document.err == nil {
+			_, document.err = c.createObject(ctx, document, true)
+		}
+		if document.err == nil {
+			created, document.err = c.createObject(ctx, document, false)
+		}
+		if document.err != nil {
+			item.Error = itemError(document.err)
+			result.Items[index] = item
+			result.Failed = true
+			for rest := index + 1; rest < len(objects); rest++ {
+				skipped := describeDocument(rest, manifestDocument{object: objects[rest]})
+				skipped.Error = msg.T("Not created: an earlier document failed")
+				result.Items[rest] = skipped
+			}
+			return result
+		}
+		item.Created = true
+		if name := stringField(created, "metadata", "name"); name != "" {
+			item.Name = name
+		}
+		result.Items[index] = item
+		if createsDependency(object) && stringField(object, "kind") == "CustomResourceDefinition" {
+			definedHere = true
+		}
+	}
+	return result
 }
 
 // itemError is the text shown for a failed document.
@@ -595,13 +689,27 @@ func (s *Service) Create(ctx context.Context, assetID, namespace, text string, d
 		return KubeCreateResult{}, err
 	}
 	documents := c.prepareCreate(ctx, objects, namespace)
+	// A YAML that creates a namespace or a custom resource definition is created in document order: its later
+	// documents may only validate once those exist, so their missing namespace or kind does not fail the check.
+	firstDependency := -1
+	for index, object := range objects {
+		if createsDependency(object) {
+			firstDependency = index
+			break
+		}
+	}
 	result := KubeCreateResult{DryRun: true, Items: make([]KubeCreateItem, len(documents))}
 	for index, document := range documents {
 		item := describeDocument(index, document)
 		if document.err == nil {
 			_, document.err = c.createObject(ctx, document, true)
 		}
-		if document.err != nil {
+		switch {
+		case document.err == nil:
+		case firstDependency >= 0 && index > firstDependency && notFound(document.err):
+			item.Error = itemError(document.err)
+			item.Deferred = true
+		default:
 			item.Error = itemError(document.err)
 			result.Failed = true
 		}
@@ -615,6 +723,15 @@ func (s *Service) Create(ctx context.Context, assetID, namespace, text string, d
 		if err := s.guard(ctx, asset, operation, confirmation); err != nil {
 			return KubeCreateResult{}, err
 		}
+	}
+	if firstDependency >= 0 {
+		result = c.createInOrder(ctx, objects, namespace)
+		var failure error
+		if result.Failed {
+			failure = errors.New("creation stopped at a failed document")
+		}
+		s.audit(ctx, asset, operation, failure)
+		return result, nil
 	}
 	result.DryRun = false
 	var failures []string
