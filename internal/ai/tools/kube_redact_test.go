@@ -17,6 +17,8 @@ func TestKubeObjectRedaction(t *testing.T) {
 			map[string]any{"name": "AWS_SECRET_ACCESS_KEY", "value": "AKIAsecretvalue123"},
 			map[string]any{"name": "DATABASE_DSN", "value": "postgres://u:dsn-secret@db/app"},
 			map[string]any{"name": "LOG_LEVEL", "value": "debug-visible"},
+			map[string]any{"name": "DATABASE_URL", "value": "postgres://app:url-pw@db:5432/app"},
+			map[string]any{"name": "UPSTREAM_URL", "value": "https://api.example.com/v1"},
 			map[string]any{"name": "API_TOKEN", "valueFrom": map[string]any{"secretKeyRef": map[string]any{"name": "api", "key": "token"}}},
 		}}}}
 	}
@@ -28,7 +30,8 @@ func TestKubeObjectRedaction(t *testing.T) {
 		visible []string
 	}{
 		{"pod env", map[string]any{"apiVersion": "v1", "kind": "Pod", "metadata": map[string]any{"name": "p"}, "spec": container("containers")},
-			[]string{"hunter2-pod-env", "AKIAsecretvalue123", "dsn-secret"}, []string{"debug-visible", "secretKeyRef", "DB_PASSWORD"}},
+			[]string{"hunter2-pod-env", "AKIAsecretvalue123", "dsn-secret", "url-pw"},
+			[]string{"debug-visible", "secretKeyRef", "DB_PASSWORD", "postgres://app:<redacted>@db:5432/app", "https://api.example.com/v1"}},
 		{"init container env", map[string]any{"apiVersion": "v1", "kind": "Pod", "metadata": map[string]any{"name": "p"}, "spec": container("initContainers")},
 			[]string{"hunter2-pod-env", "AKIAsecretvalue123"}, []string{"debug-visible"}},
 		{"deployment template", map[string]any{"apiVersion": "apps/v1", "kind": "Deployment", "metadata": map[string]any{"name": "d"}, "spec": map[string]any{"template": podTemplate()}},
@@ -48,6 +51,9 @@ func TestKubeObjectRedaction(t *testing.T) {
 		{"custom resource", map[string]any{"apiVersion": "helm.toolkit.fluxcd.io/v2", "kind": "HelmRelease", "metadata": map[string]any{"name": "h"},
 			"spec": map[string]any{"values": map[string]any{"postgresql": map[string]any{"auth": map[string]any{"postgresPassword": "crd-inline-secret"}}}}},
 			[]string{"crd-inline-secret"}, []string{"postgresPassword"}},
+		{"urls in string fields", map[string]any{"apiVersion": "v1", "kind": "ConfigMap", "metadata": map[string]any{"name": "c"},
+			"data": map[string]any{"app.properties": "db=mysql://root:cm-url-pw@mysql/app\nplain=redis://cache:6379\n", "list": "amqp://guest:mq-pw@mq,amqp://mq2"}},
+			[]string{"cm-url-pw", "mq-pw"}, []string{"mysql://root:<redacted>@mysql/app", "redis://cache:6379", "amqp://guest:<redacted>@mq", "amqp://mq2"}},
 		{"last applied", map[string]any{"apiVersion": "v1", "kind": "Service", "metadata": map[string]any{"name": "svc", "annotations": map[string]any{
 			kube.LastAppliedAnnotation: `{"spec":{"secret":"last-applied-copy"}}`, "team": "visible-annotation"}}},
 			[]string{"last-applied-copy"}, []string{"visible-annotation"}},

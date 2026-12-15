@@ -1,10 +1,33 @@
 package kube
 
-import "strings"
+import (
+	"regexp"
+	"strings"
+)
 
 // secretEnvWords mark an environment variable whose value is a credential.
 var secretEnvWords = []string{
 	"PASSWORD", "PASSWD", "PWD", "SECRET", "TOKEN", "KEY", "CREDENTIAL", "AUTH", "PRIVATE", "DSN", "CONN", "CERT",
+}
+
+// urlPassword finds the password of a URL's userinfo, such as postgres://app:pw@db; the user and the host stay.
+var urlPassword = regexp.MustCompile(`([A-Za-z][A-Za-z0-9+.-]*://[^\s/:@]*):[^\s/@]*@`)
+
+// redactURLs replaces the userinfo password of every URL in the string fields of a value, in place.
+func redactURLs(value any) any {
+	switch typed := value.(type) {
+	case string:
+		return urlPassword.ReplaceAllString(typed, "${1}:"+redactedValue+"@")
+	case map[string]any:
+		for key, item := range typed {
+			typed[key] = redactURLs(item)
+		}
+	case []any:
+		for index, item := range typed {
+			typed[index] = redactURLs(item)
+		}
+	}
+	return value
 }
 
 // secretEnvName reports whether an environment variable name looks like it holds a credential.
@@ -21,7 +44,8 @@ func secretEnvName(name string) bool {
 // RedactObject removes what a read view must never show, on the parsed object before it is rendered: managed
 // fields, the last-applied annotation (it repeats the whole object), every value of a Secret's data and
 // stringData and all of a Secret's annotations (tools such as Helm keep the values in them), every binaryData
-// value, and the value of each container environment variable whose name looks like a credential.
+// value, the value of each container environment variable whose name looks like a credential, and the password
+// in any URL of a string field (an env value, a ConfigMap entry, a custom resource field).
 func RedactObject(ref KubeResourceRef, object map[string]any) {
 	kind, _ := object["kind"].(string)
 	secret := (ref.Group == "" && ref.Resource == "secrets") || kind == "Secret"
@@ -49,6 +73,7 @@ func RedactObject(ref KubeResourceRef, object map[string]any) {
 	for _, spec := range podSpecs(object) {
 		redactPodSpec(spec)
 	}
+	redactURLs(object)
 }
 
 // podSpecs finds the pod specs of an object: a Pod's, a PodTemplate's and a workload's template (Deployment,
