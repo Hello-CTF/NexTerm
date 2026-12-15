@@ -9,16 +9,20 @@ export type CatalogEntry = string | PluralForms;
 export type Catalog = Record<string, CatalogEntry>;
 
 type CatalogModule = { default: Catalog };
-type TranslatedLocale = Exclude<Locale, "zh-CN">;
+type TranslatedLocale = Exclude<Locale, "en">;
 
 // One file per language and kind: ui holds the frontend's text, server the backend's messages (Go format templates).
 // Each loads as its own chunk, only for the language in use.
+//
+// English is the source language, so its text needs no catalog; its one file, en/ui, gives the plural forms of
+// source keys that take a count ("{count} hosts": { one: "{count} host", other: "{count} hosts" }). The other form
+// is the key itself.
 function importCatalog(locale: TranslatedLocale, kind: "ui" | "server"): Promise<CatalogModule> {
   switch (`${locale}/${kind}`) {
+    case "zh-CN/ui": return import("./locales/zh-CN/ui.json");
+    case "zh-CN/server": return import("./locales/zh-CN/server.json");
     case "zh-TW/ui": return import("./locales/zh-TW/ui.json");
     case "zh-TW/server": return import("./locales/zh-TW/server.json");
-    case "en/ui": return import("./locales/en/ui.json");
-    case "en/server": return import("./locales/en/server.json");
     case "ja/ui": return import("./locales/ja/ui.json");
     case "ja/server": return import("./locales/ja/server.json");
     case "ko/ui": return import("./locales/ko/ui.json");
@@ -47,8 +51,11 @@ async function loadCatalog(locale: TranslatedLocale, kind: "ui" | "server"): Pro
 // loads is already translated. A catalog that fails to load leaves the interface in the source language.
 export async function initI18n(locale: Locale = resolveLocale()): Promise<void> {
   applyLocale(locale, {}, {});
-  if (locale === "zh-CN") return;
   try {
+    if (locale === "en") {
+      applyLocale(locale, (await import("./locales/en/ui.json")).default as Catalog, {});
+      return;
+    }
     const [uiCatalog, serverCatalog] = await Promise.all([loadCatalog(locale, "ui"), loadCatalog(locale, "server")]);
     applyLocale(locale, uiCatalog, serverCatalog);
   } catch (error) {
@@ -97,9 +104,9 @@ function pick(entry: CatalogEntry, params: TranslateParams | undefined): string 
   return (count === null ? undefined : entry[plurals.select(count)]) ?? entry.other;
 }
 
-// t translates interface text. The key is the Simplified Chinese text itself, with {name} placeholders filled from
-// params; a catalog entry may give plural forms, chosen by params.count or else the first numeric parameter. A key
-// missing from the catalog shows as is.
+// t translates interface text. The key is the English text itself, with {name} placeholders filled from params; a
+// catalog entry may give plural forms, chosen by params.count or else the first numeric parameter. A key missing from
+// the catalog shows as is.
 export function t(source: string, params?: TranslateParams): string {
   const entry = ui[source];
   return interpolate(entry === undefined ? source : pick(entry, params), params);

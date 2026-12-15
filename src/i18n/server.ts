@@ -1,6 +1,10 @@
-// Backend messages reach the interface already written in Chinese. The server catalog maps each Go format string to
-// its translation; a message is matched against the templates and its arguments are carried over, translated in turn
-// when they are messages themselves (a wrapped error).
+// Backend messages reach the interface already written in English, the source language. The server catalog maps each
+// Go format string to its translation; a message is matched against the templates and its arguments are carried
+// over, translated in turn when they are messages themselves (a wrapped error).
+//
+// Without a script to tell source text from other text, a template must say enough to be recognized: one whose
+// literal text has fewer than MIN_TEMPLATE_LETTERS letters ("%s: %v", "%s (%s)") would match arbitrary text, so it
+// is not used for matching.
 
 type Entry = string | { other: string };
 
@@ -8,6 +12,8 @@ interface Template {
   matcher: RegExp;
   target: string;
   verbs: string[];
+  // The longest literal part, which a message must contain for the template to be tried.
+  anchor: string;
 }
 
 export interface ServerCatalog {
@@ -16,7 +22,8 @@ export interface ServerCatalog {
 }
 
 const VERB = /%(?:\[\d+\])?[-+# 0]*\d*(?:\.\d+)?[sdvqwxXfgtT]/g;
-const CJK = /[一-鿿]/;
+const LETTER = /\p{L}/gu;
+const MIN_TEMPLATE_LETTERS = 4;
 const MAX_DEPTH = 3;
 
 function escapeRegExp(text: string): string {
@@ -44,12 +51,14 @@ export function compileServerCatalog(catalog: Record<string, Entry>): ServerCata
       exact.set(source.replaceAll("%%", "%"), target.replaceAll("%%", "%"));
       continue;
     }
-    const literals = source.split(VERB).map((part) => escapeRegExp(part.replaceAll("%%", "%")));
-    let pattern = literals[0];
+    const parts = source.split(VERB).map((part) => part.replaceAll("%%", "%"));
+    if ((parts.join("").match(LETTER) ?? []).length < MIN_TEMPLATE_LETTERS) continue;
+    let pattern = escapeRegExp(parts[0]);
     verbs.forEach((verb, index) => {
-      pattern += verbPattern(verb) + literals[index + 1];
+      pattern += verbPattern(verb) + escapeRegExp(parts[index + 1]);
     });
-    templates.push({ matcher: new RegExp(`^${pattern}$`), target, verbs });
+    const anchor = parts.reduce((longest, part) => (part.length > longest.length ? part : longest), "");
+    templates.push({ matcher: new RegExp(`^${pattern}$`), target, verbs, anchor });
   }
   // Longer literal text first, so a specific template wins over a general one.
   templates.sort((a, b) => b.matcher.source.length - a.matcher.source.length);
@@ -68,10 +77,11 @@ function fill(target: string, args: string[]): string {
 }
 
 export function translateServer(catalog: ServerCatalog, text: string, depth = 0): string {
-  if (depth > MAX_DEPTH || !CJK.test(text)) return text;
+  if (depth > MAX_DEPTH || !text) return text;
   const exact = catalog.exact.get(text);
   if (exact !== undefined) return exact;
   for (const template of catalog.templates) {
+    if (!text.includes(template.anchor)) continue;
     const match = template.matcher.exec(text);
     if (!match) continue;
     const args = match.slice(1).map((arg, index) => {
