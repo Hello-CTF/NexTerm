@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type DragEvent as ReactDragEvent, type RefObject } from "react";
+import { useCallback, useEffect, useLayoutEffect, useReducer, useRef, useState, useSyncExternalStore, type DragEvent as ReactDragEvent, type RefObject } from "react";
 import { AI_CONSOLE_BOARD_KEY, useUi, type AiDockTab } from "../../../app/store";
 import { aiApi } from "../../../ipc/commands";
 import { ContextMenu, type ContextMenuState } from "../../../ui/ContextMenu";
@@ -19,20 +19,26 @@ const MAX_TITLE = 80;
 export const CONSOLE_DRAWER_WIDTH = 720;
 
 // useConsoleNarrow measures the console itself, not the viewport, since docks and the rail take part of the window.
-// Without ResizeObserver it stays wide.
-function useConsoleNarrow<T extends HTMLElement>(): [RefObject<T | null>, boolean] {
+// The width is read in a layout effect when the console mounts or comes into view, so the first frame it paints already
+// has the right layout: a ResizeObserver delivers after that frame's layout and its update renders after the paint,
+// which showed the side list for one frame on a narrow console. The observer follows later resizes. A hidden console
+// measures 0 and keeps its last layout; without ResizeObserver only the visible-time measurement applies.
+function useConsoleNarrow<T extends HTMLElement>(visible: boolean): [RefObject<T | null>, boolean] {
   const ref = useRef<T>(null);
   const [narrow, setNarrow] = useState(false);
+  const applyWidth = useCallback((width: number) => {
+    if (width > 0) setNarrow(width < CONSOLE_DRAWER_WIDTH);
+  }, []);
+  useLayoutEffect(() => {
+    if (visible && ref.current) applyWidth(ref.current.clientWidth);
+  }, [visible, applyWidth]);
   useEffect(() => {
     const element = ref.current;
     if (!element || typeof ResizeObserver === "undefined") return;
-    const observer = new ResizeObserver((entries) => {
-      const width = entries[0]?.contentRect.width ?? element.clientWidth;
-      if (width > 0) setNarrow(width < CONSOLE_DRAWER_WIDTH);
-    });
+    const observer = new ResizeObserver((entries) => applyWidth(entries[0]?.contentRect.width ?? element.clientWidth));
     observer.observe(element);
     return () => observer.disconnect();
-  }, []);
+  }, [applyWidth]);
   return [ref, narrow];
 }
 
@@ -186,7 +192,7 @@ export function AiConsole({ visible }: { visible: boolean }) {
   const [editingId, setEditingId] = useState<string | null>(null);
   const [menu, setMenu] = useState<ContextMenuState | null>(null);
   const [dropTarget, setDropTarget] = useState<{ id: string; before: boolean } | null>(null);
-  const [rootRef, narrow] = useConsoleNarrow<HTMLDivElement>();
+  const [rootRef, narrow] = useConsoleNarrow<HTMLDivElement>(visible);
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [needingYou, setNeedingYou] = useState<ReadonlySet<string>>(() => new Set());
   const toggleRef = useRef<HTMLButtonElement>(null);
@@ -203,8 +209,14 @@ export function AiConsole({ visible }: { visible: boolean }) {
     });
   }, []);
 
-  useEffect(() => {
+  // A console without its board (after an account switch, or a restored layout that kept the workspace but not the
+  // board) creates it before the first paint; otherwise one frame shows an empty list and no chat. The store
+  // subscription only starts after that paint, so a local update re-renders with the new board first.
+  const [, rerender] = useReducer((n: number) => n + 1, 0);
+  useLayoutEffect(() => {
+    if (board) return;
     ensureAiBoard(AI_CONSOLE_BOARD_KEY);
+    rerender();
   }, [ensureAiBoard, board]);
 
   const tabs = board?.tabs ?? [];
