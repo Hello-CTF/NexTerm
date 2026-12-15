@@ -2,6 +2,8 @@ package mcpserver
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"time"
 
@@ -77,6 +79,14 @@ func (s *DBTokens) ListAll(ctx context.Context) ([]OwnedToken, error) {
 // errNoOwner refuses token operations without an account: on the server every token belongs to one.
 var errNoOwner = msg.New("MCP tokens need a signed-in account")
 
+// dbNameKey is the column a token name is unique by within its owner: the SHA-256 of its case-folded name, so the
+// uniqueness is the same on every backend whatever its collation (MySQL's default one would take "Café" and "Cafe"
+// for the same name).
+func dbNameKey(name string) string {
+	sum := sha256.Sum256([]byte(NameKey(name)))
+	return hex.EncodeToString(sum[:])
+}
+
 func errTokenNameTaken(name string) error { return msg.Errorf("A token named %s already exists", name) }
 
 func (s *DBTokens) Create(ctx context.Context, ownerID string, spec TokenSpec) (string, TokenInfo, error) {
@@ -93,7 +103,7 @@ func (s *DBTokens) Create(ctx context.Context, ownerID string, spec TokenSpec) (
 		return "", TokenInfo{}, err
 	}
 	row := &model.MCPToken{
-		ID: ids.New(), OwnerID: ownerID, Name: spec.Name, NameKey: NameKey(spec.Name), Scope: string(spec.Scope), Hash: hash,
+		ID: ids.New(), OwnerID: ownerID, Name: spec.Name, NameKey: dbNameKey(spec.Name), Scope: string(spec.Scope), Hash: hash,
 		CreatedAt: now.UnixMilli(), ExpiresAt: spec.ExpiresAt,
 	}
 	token := s.q.MCPToken

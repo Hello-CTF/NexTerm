@@ -132,3 +132,21 @@ func TestDatabaseMCPTokensRotateExpireAndRevoke(t *testing.T) {
 		t.Fatalf("exists = %v, %v", exists, err)
 	}
 }
+
+func TestDatabaseMCPTokenNamesCompareAlikeOnEveryBackend(t *testing.T) {
+	db := dbtest.NewFixture(t).OpenStore(t).GORM()
+	ctx := context.Background()
+	tokens := NewDBTokens(db, nil)
+	alice := seedMCPUser(t, db, "alice")
+
+	for _, name := range []string{"Café", "Cafe", "Laptop", "Straße", "Strasse", "trailing"} {
+		if _, _, err := tokens.Create(ctx, alice, TokenSpec{Name: name, Scope: ScopeReadOnly}); err != nil {
+			t.Fatalf("create %q: %v", name, err)
+		}
+	}
+	for _, name := range []string{"laptop", "LAPTOP", "CAFÉ", "café", "trailing "} {
+		if _, _, err := tokens.Create(ctx, alice, TokenSpec{Name: name, Scope: ScopeReadOnly}); err == nil {
+			t.Fatalf("%q was accepted next to a token with the same name in another case", name)
+		}
+	}
+}
