@@ -335,9 +335,15 @@ func expectFailure(t *testing.T, got runResult, code int, message string) {
 
 func TestDeviceHelp(t *testing.T) {
 	got := newDeviceHarness(t, deviceOptions{}).run(nil, "--help")
-	if got.code != 0 || !strings.Contains(got.stdout, "用法") {
+	if got.code != 0 || !strings.Contains(got.stdout, "Usage") {
 		t.Fatalf("%+v", got)
 	}
+}
+
+func TestDeviceChineseLocale(t *testing.T) {
+	h := newDeviceHarness(t, deviceOptions{})
+	expectFailure(t, h.run(map[string]string{"LANG": "zh_CN.UTF-8"}, append(baseArgs(deviceVersion), "--bogus")...), 2, "未知参数")
+	expectFailure(t, h.run(map[string]string{"LC_ALL": "en_US.UTF-8", "LANG": "zh_CN.UTF-8"}, append(baseArgs(deviceVersion), "--bogus")...), 2, "unknown argument")
 }
 
 func TestDeviceArgumentErrors(t *testing.T) {
@@ -349,7 +355,7 @@ func TestDeviceArgumentErrors(t *testing.T) {
 	} {
 		expectFailure(t, h.run(nil, args...), 2, flag)
 	}
-	expectFailure(t, h.run(nil, append(baseArgs(deviceVersion), "--bogus")...), 2, "未知参数")
+	expectFailure(t, h.run(nil, append(baseArgs(deviceVersion), "--bogus")...), 2, "unknown argument")
 	if urls := h.urls(); len(urls) != 0 {
 		t.Fatalf("argument errors downloaded %v", urls)
 	}
@@ -361,8 +367,8 @@ func TestDevicePlatformRefusals(t *testing.T) {
 		message string
 	}{
 		{map[string]string{"FAKE_UID": "0"}, "root"},
-		{map[string]string{"FAKE_UNAME_S": "FreeBSD"}, "仅支持 Linux/macOS"},
-		{map[string]string{"FAKE_UNAME_M": "mips64"}, "不支持的 CPU 架构"},
+		{map[string]string{"FAKE_UNAME_S": "FreeBSD"}, "only Linux/macOS"},
+		{map[string]string{"FAKE_UNAME_M": "mips64"}, "unsupported CPU architecture"},
 	} {
 		h := newDeviceHarness(t, deviceOptions{})
 		expectFailure(t, h.run(test.env, baseArgs(deviceVersion)...), 1, test.message)
@@ -370,7 +376,7 @@ func TestDevicePlatformRefusals(t *testing.T) {
 			t.Fatalf("%s downloaded %v", test.message, urls)
 		}
 	}
-	expectFailure(t, newDeviceHarness(t, deviceOptions{noCurl: true}).run(nil, baseArgs(deviceVersion)...), 1, "curl 或 wget")
+	expectFailure(t, newDeviceHarness(t, deviceOptions{noCurl: true}).run(nil, baseArgs(deviceVersion)...), 1, "curl or wget")
 }
 
 func TestDeviceWgetFallback(t *testing.T) {
@@ -395,17 +401,17 @@ func TestDeviceShasumFallback(t *testing.T) {
 
 func TestDeviceDownloadAndChecksumFailures(t *testing.T) {
 	h := newDeviceHarness(t, deviceOptions{})
-	expectFailure(t, h.run(nil, baseArgs("8.8.8-missing")...), 1, "下载失败")
+	expectFailure(t, h.run(nil, baseArgs("8.8.8-missing")...), 1, "download failed")
 	h.expectNothingInstalled()
 
 	for message, sums := range map[string]func(map[string]string) string{
-		"校验失败": func(map[string]string) string {
+		"verification failed": func(map[string]string) string {
 			return strings.Repeat("a", 64) + "  " + agentAsset("linux", "amd64") + "\n"
 		},
 		"SHA256SUMS": func(map[string]string) string {
 			return strings.Repeat("a", 64) + "  nexterm-desktop_linux_amd64_" + deviceVersion + ".deb\n"
 		},
-		"不是合法 sha256": func(map[string]string) string {
+		"not a valid sha256": func(map[string]string) string {
 			return strings.Repeat("z", 64) + "  " + agentAsset("linux", "amd64") + "\n"
 		},
 	} {
@@ -415,7 +421,7 @@ func TestDeviceDownloadAndChecksumFailures(t *testing.T) {
 	}
 
 	h = newDeviceHarness(t, deviceOptions{badLayout: true})
-	expectFailure(t, h.run(nil, baseArgs(deviceVersion)...), 1, "缺少 nexterm-agent")
+	expectFailure(t, h.run(nil, baseArgs(deviceVersion)...), 1, "no nexterm-agent")
 	h.expectNothingInstalled()
 }
 

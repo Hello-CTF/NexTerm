@@ -29,9 +29,9 @@ function previousReleaseTag(tagName) {
 }
 
 const groups = [
-  { type: "feat", title: "功能", commits: [] },
-  { type: "fix", title: "修复", commits: [] },
-  { type: "perf", title: "性能", commits: [] },
+  { type: "feat", title: "Features", commits: [] },
+  { type: "fix", title: "Fixes", commits: [] },
+  { type: "perf", title: "Performance", commits: [] },
 ];
 const excludedTypes = new Set(["docs", "refactor", "test", "ci", "build", "chore"]);
 const conventional = /^(\w+)(?:\(([^)]*)\))?(!)?: (.+)$/;
@@ -96,13 +96,13 @@ for (const message of messages) {
   else other.push(commit);
 }
 const visible = groups.filter((group) => group.commits.length > 0);
-const rendered = [...visible, { title: "其他", commits: visible.length === 0 && other.length === 0 ? excluded : other }];
+const rendered = [...visible, { title: "Other", commits: visible.length === 0 && other.length === 0 ? excluded : other }];
 for (const group of rendered) group.commits.sort(compareCommits);
 breaking.sort(compareCommits);
 
-const lines = [`### ${tag} 变化`, ""];
+const lines = [`### Changes in ${tag}`, ""];
 if (breaking.length > 0) {
-  lines.push("#### 破坏性变更", "");
+  lines.push("#### Breaking changes", "");
   for (const commit of breaking) lines.push(formatCommit(commit));
   lines.push("");
 }
