@@ -351,6 +351,7 @@
   "An SSHFS path cannot start with an option prefix": "An SSHFS path cannot start with an option prefix",
   "An access address cannot contain user info, query parameters or a fragment": "An access address cannot contain user info, query parameters or a fragment",
   "An access address must explicitly use http:// or https:// and include a host name": "An access address must explicitly use http:// or https:// and include a host name",
+  "An account can have at most %d MCP tokens; revoke one first": "An account can have at most %d MCP tokens; revoke one first",
   "An account session is required to change the sync content switch": "An account session is required to change the sync content switch",
   "An alias definition would make later commands impossible to review": "An alias definition would make later commands impossible to review",
   "An asset cannot be placed before itself": "An asset cannot be placed before itself",

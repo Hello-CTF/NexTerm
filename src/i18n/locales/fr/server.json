@@ -351,6 +351,7 @@
   "An SSHFS path cannot start with an option prefix": "Le chemin SSHFS ne peut pas commencer par un préfixe d'option",
   "An access address cannot contain user info, query parameters or a fragment": "L'adresse d'accès ne peut pas contenir d'informations utilisateur, de paramètres de requête ni de fragment",
   "An access address must explicitly use http:// or https:// and include a host name": "L'adresse d'accès doit utiliser explicitement http:// ou https:// et inclure un nom d'hôte",
+  "An account can have at most %d MCP tokens; revoke one first": "Un compte peut avoir au plus %d jetons MCP ; révoquez-en un d'abord",
   "An account session is required to change the sync content switch": "Une session de compte est requise pour modifier l'option de contenu de synchronisation",
   "An alias definition would make later commands impossible to review": "Une définition d'alias empêche d'examiner les commandes suivantes",
   "An asset cannot be placed before itself": "Un asset ne peut pas être placé avant lui-même",

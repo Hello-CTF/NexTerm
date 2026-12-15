@@ -201,6 +201,8 @@ type accountThrottles struct {
 	init      *account.LoginThrottle
 	register  *account.LoginThrottle
 	mfa       *account.LoginThrottle
+	// mcpBearer bounds MCP requests per client address whose bearer secret opens no token.
+	mcpBearer *account.LoginThrottle
 }
 
 // HealthSummary is the payload every caller may read.
@@ -336,6 +338,7 @@ func New(config Config) (*Server, error) {
 			init:      account.NewLoginThrottle(),
 			register:  account.NewLoginThrottle(),
 			mfa:       account.NewLoginThrottle(),
+			mcpBearer: account.NewLoginThrottleWithPolicy(account.LoginIPThrottlePolicy),
 		},
 		mfaTickets:        newMFATicketStore(),
 		mfaLock:           newMFALockout(),

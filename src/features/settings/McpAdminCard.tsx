@@ -129,7 +129,7 @@ export function McpAdminCard() {
       </div>
       <p className="nx-hint mb-3">
         {t(
-          "When MCP is on, each account can create its own tokens for MCP clients, which reach the AI tools at /mcp on this server as that account. Disabled, deleted and password-reset accounts' tokens stop working at once.",
+          "When MCP is on, each account can create its own tokens for MCP clients, which reach the AI tools at /mcp on this server as that account. Disabling an account, resetting its password or deleting it revokes its tokens at once, as does a password change by its owner.",
         )}
       </p>
       <label className="flex cursor-pointer items-center gap-3">

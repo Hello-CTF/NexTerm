@@ -351,6 +351,7 @@
   "An SSHFS path cannot start with an option prefix": "Путь SSHFS не может начинаться с префикса параметра",
   "An access address cannot contain user info, query parameters or a fragment": "Адрес подключения не может содержать сведения о пользователе, параметры запроса или фрагмент",
   "An access address must explicitly use http:// or https:// and include a host name": "Адрес подключения должен явно использовать http:// или https:// и содержать имя хоста",
+  "An account can have at most %d MCP tokens; revoke one first": "У учётной записи может быть не больше %d MCP-токенов; сначала отзовите один",
   "An account session is required to change the sync content switch": "Для изменения переключателя содержимого синхронизации нужен сеанс учётной записи",
   "An alias definition would make later commands impossible to review": "Определение псевдонима делает последующие команды непроверяемыми",
   "An asset cannot be placed before itself": "Ресурс нельзя поставить перед ним самим",

@@ -121,9 +121,9 @@ func TestDatabaseMCPTokensRotateExpireAndRevoke(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	owner, err := tokens.RevokeAny(ctx, other.ID)
-	if err != nil || owner != alice {
-		t.Fatalf("revoke any = %q, %v", owner, err)
+	revoked, err := tokens.RevokeAny(ctx, other.ID)
+	if err != nil || revoked.OwnerID != alice || revoked.ID != other.ID || revoked.Name != "second" {
+		t.Fatalf("revoke any = %+v, %v", revoked, err)
 	}
 	if _, _, err := tokens.Verify(ctx, second); !errors.Is(err, ErrInvalidToken) {
 		t.Fatalf("a revoked token = %v", err)
@@ -148,5 +148,52 @@ func TestDatabaseMCPTokenNamesCompareAlikeOnEveryBackend(t *testing.T) {
 		if _, _, err := tokens.Create(ctx, alice, TokenSpec{Name: name, Scope: ScopeReadOnly}); err == nil {
 			t.Fatalf("%q was accepted next to a token with the same name in another case", name)
 		}
+	}
+}
+
+func TestDatabaseMCPTokensAreCappedPerAccountAndRevokedTogether(t *testing.T) {
+	db := dbtest.NewFixture(t).OpenStore(t).GORM()
+	ctx := context.Background()
+	clock := &testClock{now: time.Unix(1_700_000_000, 0)}
+	tokens := NewDBTokens(db, clock.Now)
+	alice, bob := seedMCPUser(t, db, "alice"), seedMCPUser(t, db, "bob")
+
+	var first string
+	var firstID string
+	for i := range MaxTokensPerOwner {
+		secret, info, err := tokens.Create(ctx, alice, TokenSpec{Name: "token " + string(rune('a'+i)), Scope: ScopeReadOnly})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if i == 0 {
+			first, firstID = secret, info.ID
+		}
+	}
+	if _, _, err := tokens.Create(ctx, alice, TokenSpec{Name: "one too many", Scope: ScopeReadOnly}); err == nil || !strings.Contains(err.Error(), "at most") {
+		t.Fatalf("the token over the cap = %v", err)
+	}
+	bobSecret, _, err := tokens.Create(ctx, bob, TokenSpec{Name: "token a", Scope: ScopeReadOnly})
+	if err != nil {
+		t.Fatal(err)
+	}
+	// A rotated-out secret goes with the rest.
+	if _, _, err := tokens.Rotate(ctx, alice, firstID, RotationGrace); err != nil {
+		t.Fatal(err)
+	}
+	revoked, err := tokens.RevokeOwner(ctx, alice)
+	if err != nil || revoked != MaxTokensPerOwner {
+		t.Fatalf("revoke owner = %d, %v", revoked, err)
+	}
+	if _, _, err := tokens.Verify(ctx, first); !errors.Is(err, ErrInvalidToken) {
+		t.Fatalf("the previous secret of a revoked account = %v", err)
+	}
+	if listed, err := tokens.List(ctx, alice); err != nil || len(listed) != 0 {
+		t.Fatalf("alice keeps %+v, %v", listed, err)
+	}
+	if _, _, err := tokens.Verify(ctx, bobSecret); err != nil {
+		t.Fatalf("another account's token = %v", err)
+	}
+	if _, _, err := tokens.Create(ctx, alice, TokenSpec{Name: "again", Scope: ScopeReadOnly}); err != nil {
+		t.Fatal(err)
 	}
 }

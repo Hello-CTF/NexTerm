@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"strings"
+	"sync/atomic"
 	"time"
 
 	"github.com/Hello-CTF/NexTerm/internal/account"
@@ -23,8 +25,10 @@ type MCPService interface {
 	// CloseAll ends every session and call.
 	CloseAll()
 	AdminTokens(ctx context.Context) ([]mcpserver.OwnedToken, error)
-	// AdminRevoke revokes any account's token and returns the account it belonged to.
-	AdminRevoke(ctx context.Context, id string) (string, error)
+	// AdminRevoke revokes any account's token and returns what it was.
+	AdminRevoke(ctx context.Context, id string) (mcpserver.OwnedToken, error)
+	// RevokeOwner revokes every token of an account and ends what they have open.
+	RevokeOwner(ctx context.Context, ownerID string) (int, error)
 }
 
 // mcpEnabled reports the administrator's switch; it is read on every request, so turning it off applies at once.
@@ -54,8 +58,75 @@ func (s *Server) mountMCP(mux *http.ServeMux, service MCPService) {
 			http.Error(w, "MCP is turned off on this server", http.StatusForbidden)
 			return
 		}
+		// A client address that keeps presenting secrets that open nothing is slowed down like password guessing.
+		key := ipThrottleKey(r, "mcp-bearer")
+		if !s.accountThrottle.mcpBearer.Peek(key) {
+			http.Error(w, "too many failed token attempts; try again later", http.StatusTooManyRequests)
+			return
+		}
+		if fields := strings.Fields(r.Header.Get("Authorization")); len(fields) != 2 || !strings.EqualFold(fields[0], "bearer") {
+			s.rejectMCPBearer(r, key)
+			w.Header().Set("WWW-Authenticate", "Bearer")
+			http.Error(w, "no bearer token", http.StatusUnauthorized)
+			return
+		}
+		var rejected atomic.Bool
+		r = r.WithContext(mcpserver.WithRejectedToken(r.Context(), func() { rejected.Store(true) }))
 		service.ServeHTTP(&mcpResponseWriter{ResponseWriter: w, controller: http.NewResponseController(w)}, r)
+		if rejected.Load() {
+			s.rejectMCPBearer(r, key)
+		}
 	}))
+}
+
+// rejectMCPBearer counts a request whose bearer secret opened no token against its client address and records it,
+// a bounded number of times per address and window like failed sign-ins.
+func (s *Server) rejectMCPBearer(r *http.Request, key string) {
+	s.accountThrottle.mcpBearer.RecordFailure(key)
+	if s.audit == nil || s.loginFailureAudit == nil {
+		return
+	}
+	record, failures, suppressed := s.loginFailureAudit.admit("mcp|" + throttleAddress(r))
+	if !record {
+		return
+	}
+	payload := map[string]any{"stage": "mcp_token", "failures": failures, "reason": "invalid_token"}
+	if suppressed > 0 {
+		payload["suppressed_before"] = suppressed
+	}
+	s.auditAuth(r, "", "login_failure", payload)
+}
+
+// revokeMCPTokens revokes every MCP token of an account whose credentials changed or that an administrator disabled
+// or reset, and returns how many it revoked. A failure is logged: the account check still refuses a disabled or
+// reset account's tokens.
+func (s *Server) revokeMCPTokens(ctx context.Context, userID string) int {
+	if s.mcp == nil {
+		return 0
+	}
+	revoked, err := s.mcp.RevokeOwner(context.WithoutCancel(ctx), userID)
+	if err != nil {
+		s.logger.Warn("revoke the account's MCP tokens", "user", userID, "error", err)
+	}
+	return revoked
+}
+
+// closeMCPWithoutTOTP ends the MCP sessions of the accounts without two-factor authentication, when the administrator
+// starts requiring it; their next requests are refused by the account check.
+func (s *Server) closeMCPWithoutTOTP(ctx context.Context) {
+	if s.mcp == nil {
+		return
+	}
+	users, err := s.accounts.ListUsers(ctx)
+	if err != nil {
+		s.logger.Warn("list accounts to end their MCP sessions", "error", err)
+		return
+	}
+	for _, user := range users {
+		if enabled, err := s.accounts.TOTPEnabled(ctx, user.ID); err != nil || !enabled {
+			s.mcp.CloseOwner(user.ID)
+		}
+	}
 }
 
 // mcpResponseWriter lifts the write deadline the server's idle timeout sets after every write: a call can wait
@@ -158,7 +229,7 @@ func (s *Server) serveAdminMCPTokenRevoke(w http.ResponseWriter, r *http.Request
 		return
 	}
 	id := r.PathValue("id")
-	ownerID, err := s.mcp.AdminRevoke(r.Context(), id)
+	token, err := s.mcp.AdminRevoke(r.Context(), id)
 	if err != nil {
 		if errors.Is(err, mcpserver.ErrTokenNotFound) {
 			writeAccountError(w, http.StatusNotFound, ipc.NewError(ipc.CodeNotFound, msg.T("The token does not exist")))
@@ -167,6 +238,8 @@ func (s *Server) serveAdminMCPTokenRevoke(w http.ResponseWriter, r *http.Request
 		writeAccountFailure(w, err)
 		return
 	}
-	noteAdminAudit(r, ownerID, "mcp_token")
+	noteAdminAudit(r, token.OwnerID, "mcp_token")
+	noteAdminAuditDetail(r, "token_id", token.ID)
+	noteAdminAuditDetail(r, "token", token.Name)
 	writeAccountJSON(w, http.StatusOK, map[string]bool{"ok": true})
 }

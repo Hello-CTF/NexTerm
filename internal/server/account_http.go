@@ -578,7 +578,8 @@ func (s *Server) serveAccountRecoveryReset(w http.ResponseWriter, r *http.Reques
 	s.accountThrottle.recovery.RecordSuccess(key)
 	if user, lookupErr := s.accounts.GetUserByUsername(r.Context(), request.Username); lookupErr == nil && user != nil {
 		s.unlockMFA(r, user.ID, "recovery_reset", "")
-		audits.self(user.ID, "password_recovery_reset", nil)
+		revoked := s.revokeMCPTokens(r.Context(), user.ID)
+		audits.self(user.ID, "password_recovery_reset", map[string]any{"mcp_tokens_revoked": revoked})
 		s.closeUserConnections(user.ID, "")
 	}
 	writeAccountJSON(w, http.StatusOK, map[string]bool{"ok": true})
@@ -819,7 +820,8 @@ func (s *Server) serveAccountPasswordChange(w http.ResponseWriter, r *http.Reque
 		return
 	}
 	s.unlockMFA(r, identity.UserID, "password_change", "")
-	audits.self(identity.UserID, "password_change", map[string]any{"session_id": identity.SessionID})
+	revoked := s.revokeMCPTokens(r.Context(), identity.UserID)
+	audits.self(identity.UserID, "password_change", map[string]any{"session_id": identity.SessionID, "mcp_tokens_revoked": revoked})
 	s.closeUserConnections(identity.UserID, identity.SessionID)
 	writeAccountJSON(w, http.StatusOK, map[string]bool{"ok": true})
 }
@@ -975,6 +977,9 @@ func (s *Server) serveAdminUserDisable(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	noteAdminAudit(r, target, "state")
+	if s.revokeMCPTokens(r.Context(), target) > 0 {
+		noteAdminAudit(r, target, "mcp_tokens")
+	}
 	s.closeUserConnections(target, "")
 	writeAccountJSON(w, http.StatusOK, map[string]bool{"ok": true})
 }
@@ -994,6 +999,9 @@ func (s *Server) serveAdminUserReset(w http.ResponseWriter, r *http.Request) {
 	}
 	s.unlockMFA(r, r.PathValue("id"), "admin_reset", adminID)
 	noteAdminAudit(r, r.PathValue("id"), "state", "must_change_password", "data_key", "totp", "sessions")
+	if s.revokeMCPTokens(r.Context(), r.PathValue("id")) > 0 {
+		noteAdminAudit(r, r.PathValue("id"), "mcp_tokens")
+	}
 	s.closeUserConnections(r.PathValue("id"), "")
 	writeAccountJSON(w, http.StatusOK, map[string]bool{"ok": true})
 }
@@ -1204,6 +1212,9 @@ func (s *Server) serveAdminSettingsPut(w http.ResponseWriter, r *http.Request) {
 		if err := s.accounts.SetMFARequired(r.Context(), *request.MFARequired); err != nil {
 			writeAccountFailure(w, err)
 			return
+		}
+		if *request.MFARequired {
+			s.closeMCPWithoutTOTP(r.Context())
 		}
 	}
 	if request.MCPEnabled != nil {

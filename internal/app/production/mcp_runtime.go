@@ -127,7 +127,12 @@ func newMCPRuntime(services *ProductionServices) *mcpRuntime {
 // errMCPAccountsUnbound refuses requests before the server bound its account service.
 var errMCPAccountsUnbound = mcpserver.RefuseAccount("MCP is not available on this server")
 
-// checkOwner reports whether the token's account may use MCP now, and its role.
+// errMCPTurnedOff refuses calls once the administrator turned MCP off, also those whose request passed the switch
+// just before.
+var errMCPTurnedOff = mcpserver.RefuseAccount("MCP is turned off on this server")
+
+// checkOwner reports whether the token's account may use MCP now, and its role. The administrator's switch is read
+// again with it.
 func (r *mcpRuntime) checkOwner(ctx context.Context, ownerID string) (string, error) {
 	binding := r.accounts.Load()
 	if binding == nil || binding.Check == nil {
@@ -135,6 +140,15 @@ func (r *mcpRuntime) checkOwner(ctx context.Context, ownerID string) (string, er
 	}
 	if ownerID == "" {
 		return "", mcpserver.ErrInvalidToken
+	}
+	if binding.Enabled != nil {
+		enabled, err := binding.Enabled(ctx)
+		if err != nil {
+			return "", err
+		}
+		if !enabled {
+			return "", errMCPTurnedOff
+		}
 	}
 	return binding.Check(ctx, ownerID)
 }
@@ -427,7 +441,10 @@ func (r *mcpRuntime) Call(ctx context.Context, caller mcpserver.Caller, name str
 	if r.serverMode {
 		owned, err := r.ownerContext(ctx, caller)
 		if err != nil {
-			return mcpserver.CallResult{Text: msg.Errorf("The token's account cannot use MCP now, so the tool call was not run: %w", err).Error(), IsError: true}, nil
+			refusal := msg.Errorf("The token's account cannot use MCP now, so the tool call was not run: %w", err)
+			// The refused call is recorded in its account's audit log like the calls that ran.
+			r.record(ipc.WithUserID(ctx, caller.OwnerID), caller, callID, name, tools.Output{}, refusal, "", time.Since(started), nil)
+			return mcpserver.CallResult{Text: refusal.Error(), IsError: true}, nil
 		}
 		ctx = owned
 	}
@@ -562,6 +579,12 @@ func (r *mcpRuntime) confirm(ctx context.Context, caller mcpserver.Caller, scope
 	}
 	if exists, err := r.tokenExists(ctx, caller.TokenID); err != nil || !exists {
 		return hitl.ResumeValue{}, msg.New("The token was revoked before the user confirmed the operation; it was not run")
+	}
+	if r.serverMode {
+		// The account may have been blocked, or MCP turned off, while the call waited.
+		if _, err := r.checkOwner(ctx, caller.OwnerID); err != nil {
+			return hitl.ResumeValue{}, msg.Errorf("The token's account cannot use MCP now, so the tool call was not run: %w", err)
+		}
 	}
 	current, err := r.requestAsset(ctx, scope, info.Tool, args)
 	if err != nil || current != asset {
@@ -769,6 +792,7 @@ func registerMCPCommands(dispatcher *ipc.Dispatcher, runtime *mcpRuntime) error 
 				if err != nil {
 					return mcpTokenSecretDTO{}, ipc.BadParam(err)
 				}
+				runtime.auditToken(ctx, owner, "mcp_token_create", token)
 				return runtime.secretResult(ctx, secret, token)
 			})
 		},
@@ -782,6 +806,7 @@ func registerMCPCommands(dispatcher *ipc.Dispatcher, runtime *mcpRuntime) error 
 				if err != nil {
 					return mcpTokenSecretDTO{}, ipc.BadParam(err)
 				}
+				runtime.auditToken(ctx, owner, "mcp_token_rotate", token)
 				return runtime.secretResult(ctx, secret, token)
 			})
 		},
@@ -791,10 +816,21 @@ func registerMCPCommands(dispatcher *ipc.Dispatcher, runtime *mcpRuntime) error 
 				if err != nil {
 					return mcpStateDTO{}, err
 				}
+				revoked := mcpserver.TokenInfo{ID: input.ID}
+				if runtime.serverMode {
+					if listed, err := runtime.tokens.List(ctx, owner); err == nil {
+						for _, token := range listed {
+							if token.ID == input.ID {
+								revoked = token
+							}
+						}
+					}
+				}
 				if err := runtime.tokens.Revoke(ctx, owner, input.ID); err != nil {
 					return mcpStateDTO{}, ipc.BadParam(err)
 				}
 				runtime.closeToken(input.ID)
+				runtime.auditToken(ctx, owner, "mcp_token_revoke", revoked)
 				return runtime.state(ctx)
 			})
 		},
@@ -827,6 +863,27 @@ func registerMCPCommands(dispatcher *ipc.Dispatcher, runtime *mcpRuntime) error 
 		}
 	}
 	return nil
+}
+
+// auditToken records a change an account made to its own server token: which token, never its secret. The desktop
+// keeps its tokens local and records nothing.
+func (r *mcpRuntime) auditToken(ctx context.Context, ownerID, kind string, token mcpserver.TokenInfo) {
+	if !r.serverMode {
+		return
+	}
+	payload := map[string]any{"actor_id": ownerID, "target_user_id": ownerID, "token_id": token.ID}
+	if token.Name != "" {
+		payload["token"] = token.Name
+		payload["scope"] = string(token.Scope)
+	}
+	if token.ExpiresAt != 0 {
+		payload["expires_at"] = token.ExpiresAt
+	}
+	writeCtx, cancel := context.WithTimeout(ipc.WithUserID(context.WithoutCancel(ctx), ownerID), 5*time.Second)
+	defer cancel()
+	if err := r.audit(writeCtx, store.AuditInput{Source: "auth", Kind: kind, Payload: payload}); err != nil {
+		slog.Warn("write MCP token audit record", "kind", kind, "error", err)
+	}
 }
 
 func (r *mcpRuntime) secretResult(ctx context.Context, secret string, token mcpserver.TokenInfo) (mcpTokenSecretDTO, error) {
@@ -887,12 +944,20 @@ func (m *ServerMCP) AdminTokens(ctx context.Context) ([]mcpserver.OwnedToken, er
 	return m.runtime.dbTokens.ListAll(ctx)
 }
 
-// AdminRevoke revokes any account's token and ends what it has open.
-func (m *ServerMCP) AdminRevoke(ctx context.Context, id string) (string, error) {
-	ownerID, err := m.runtime.dbTokens.RevokeAny(ctx, id)
+// AdminRevoke revokes any account's token, ends what it has open and returns what it was.
+func (m *ServerMCP) AdminRevoke(ctx context.Context, id string) (mcpserver.OwnedToken, error) {
+	token, err := m.runtime.dbTokens.RevokeAny(ctx, id)
 	if err != nil {
-		return "", err
+		return mcpserver.OwnedToken{}, err
 	}
 	m.runtime.handler.CloseToken(id)
-	return ownerID, nil
+	return token, nil
+}
+
+// RevokeOwner revokes every token of an account and ends what they have open, when its credentials change or an
+// administrator disables or resets it.
+func (m *ServerMCP) RevokeOwner(ctx context.Context, ownerID string) (int, error) {
+	revoked, err := m.runtime.dbTokens.RevokeOwner(ctx, ownerID)
+	m.runtime.handler.CloseOwner(ownerID)
+	return revoked, err
 }

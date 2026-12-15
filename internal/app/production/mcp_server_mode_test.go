@@ -105,6 +105,9 @@ func newMCPServerHarness(t *testing.T, approvalTTL time.Duration) *mcpServerHarn
 			return nil, errors.New("no channels in this test")
 		}),
 		MCP: &ServerMCP{runtime: runtime},
+		AuditFunc: func(ctx context.Context, source, kind string, payload map[string]any) error {
+			return database.AuditInsert(ctx, store.AuditInput{Source: source, Kind: kind, Payload: payload})
+		},
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -424,9 +427,9 @@ func TestMCPServerSwitchAndAdminRevoke(t *testing.T) {
 		t.Fatal(err)
 	}
 	session = h.mustConnect(t, secret)
-	owner, err := (&ServerMCP{runtime: h.runtime}).AdminRevoke(ctx, info.ID)
-	if err != nil || owner != h.alice.ID {
-		t.Fatalf("admin revoke = %q, %v", owner, err)
+	revoked, err := (&ServerMCP{runtime: h.runtime}).AdminRevoke(ctx, info.ID)
+	if err != nil || revoked.OwnerID != h.alice.ID || revoked.ID != info.ID {
+		t.Fatalf("admin revoke = %+v, %v", revoked, err)
 	}
 	if _, _, err := callText(t, session, "list_assets", map[string]any{}); err == nil {
 		t.Fatal("a revoked token's session kept calling")

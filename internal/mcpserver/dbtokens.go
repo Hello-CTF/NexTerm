@@ -79,6 +79,13 @@ func (s *DBTokens) ListAll(ctx context.Context) ([]OwnedToken, error) {
 // errNoOwner refuses token operations without an account: on the server every token belongs to one.
 var errNoOwner = msg.New("MCP tokens need a signed-in account")
 
+// MaxTokensPerOwner bounds how many tokens one account keeps on the server.
+const MaxTokensPerOwner = 20
+
+func errTooManyTokens() error {
+	return msg.Errorf("An account can have at most %d MCP tokens; revoke one first", MaxTokensPerOwner)
+}
+
 // dbNameKey is the column a token name is unique by within its owner: the SHA-256 of its case-folded name, so the
 // uniqueness is the same on every backend whatever its collation (MySQL's default one would take "Café" and "Cafe"
 // for the same name).
@@ -115,6 +122,11 @@ func (s *DBTokens) Create(ctx context.Context, ownerID string, spec TokenSpec) (
 		return "", TokenInfo{}, err
 	} else if exists {
 		return "", TokenInfo{}, errTokenNameTaken(spec.Name)
+	}
+	if count, err := token.WithContext(ctx).Where(token.OwnerID.Eq(ownerID)).Count(); err != nil {
+		return "", TokenInfo{}, err
+	} else if count >= MaxTokensPerOwner {
+		return "", TokenInfo{}, errTooManyTokens()
 	}
 	if err := token.WithContext(ctx).Omit(token.Owner.Field()).Create(row); err != nil {
 		// Another request may have taken the name between the check and the insert; the unique index refused it.
@@ -181,24 +193,37 @@ func (s *DBTokens) Revoke(ctx context.Context, ownerID, id string) error {
 	return nil
 }
 
-// RevokeAny deletes any account's token, for an administrator, and returns the owner it belonged to.
-func (s *DBTokens) RevokeAny(ctx context.Context, id string) (string, error) {
+// RevokeAny deletes any account's token, for an administrator, and returns what it was.
+func (s *DBTokens) RevokeAny(ctx context.Context, id string) (OwnedToken, error) {
 	token := s.q.MCPToken
 	row, err := token.WithContext(ctx).Where(token.ID.Eq(id)).First()
 	if errors.Is(err, gorm.ErrRecordNotFound) {
-		return "", ErrTokenNotFound
+		return OwnedToken{}, ErrTokenNotFound
 	}
 	if err != nil {
-		return "", err
+		return OwnedToken{}, err
 	}
 	result, err := token.WithContext(ctx).Where(token.ID.Eq(id)).Delete()
 	if err != nil {
-		return "", err
+		return OwnedToken{}, err
 	}
 	if result.RowsAffected == 0 {
-		return "", ErrTokenNotFound
+		return OwnedToken{}, ErrTokenNotFound
 	}
-	return row.OwnerID, nil
+	return OwnedToken{TokenInfo: tokenFromModel(row).Info(s.now()), OwnerID: row.OwnerID}, nil
+}
+
+// RevokeOwner deletes every token of an account, current and rotated-out secrets alike, and returns how many.
+func (s *DBTokens) RevokeOwner(ctx context.Context, ownerID string) (int, error) {
+	if ownerID == "" {
+		return 0, errNoOwner
+	}
+	token := s.q.MCPToken
+	result, err := token.WithContext(ctx).Where(token.OwnerID.Eq(ownerID)).Delete()
+	if err != nil {
+		return 0, err
+	}
+	return int(result.RowsAffected), nil
 }
 
 func (s *DBTokens) Exists(ctx context.Context, id string) (bool, error) {

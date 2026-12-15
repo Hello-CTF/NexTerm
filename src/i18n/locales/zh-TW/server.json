@@ -351,6 +351,7 @@
   "An SSHFS path cannot start with an option prefix": "SSHFS 路徑不能以選項前綴開頭",
   "An access address cannot contain user info, query parameters or a fragment": "接入位址不能包含使用者資訊、查詢參數或片段",
   "An access address must explicitly use http:// or https:// and include a host name": "接入位址必須明確使用 http:// 或 https://，並包含主機名稱",
+  "An account can have at most %d MCP tokens; revoke one first": "一個帳號最多可以有 %d 個 MCP 權杖；請先撤銷一個",
   "An account session is required to change the sync content switch": "需要帳號工作階段才能修改同步內容開關",
   "An alias definition would make later commands impossible to review": "別名定義會使後續指令無法審查",
   "An asset cannot be placed before itself": "資產不能排在自己前面",

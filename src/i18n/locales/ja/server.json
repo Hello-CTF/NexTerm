@@ -351,6 +351,7 @@
   "An SSHFS path cannot start with an option prefix": "SSHFS のパスをオプションのプレフィックスで始めることはできません",
   "An access address cannot contain user info, query parameters or a fragment": "接続先アドレスにユーザー情報、クエリパラメーター、フラグメントを含めることはできません",
   "An access address must explicitly use http:// or https:// and include a host name": "接続先アドレスでは http:// または https:// を明示的に使用し、ホスト名を含める必要があります",
+  "An account can have at most %d MCP tokens; revoke one first": "1 つのアカウントが持てる MCP トークンは最大 %d 個です。先に 1 つ失効させてください",
   "An account session is required to change the sync content switch": "同期内容のスイッチを変更するにはアカウントセッションが必要です",
   "An alias definition would make later commands impossible to review": "エイリアスの定義により、以降のコマンドを審査できなくなります",
   "An asset cannot be placed before itself": "アセットを自分自身の前に置くことはできません",

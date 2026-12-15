@@ -227,7 +227,7 @@ export function McpServerCard() {
       <p className="nx-hint mb-3">
         {server
           ? t(
-              "Lets MCP clients such as Claude Code, Claude Desktop or Cursor use the AI assistant's tools as your account on this server. The tokens are yours alone; calls follow your AI permission settings, operations that need confirmation wait for you in an open NexTerm tab, and every call is written to the audit log. Signing out does not end a token; revoke it here.",
+              "Lets MCP clients such as Claude Code, Claude Desktop or Cursor use the AI assistant's tools as your account on this server. The tokens are yours alone; calls follow your AI permission settings, operations that need confirmation wait for you in an open NexTerm tab, and every call is written to the audit log. Signing out does not end a token; changing your password revokes all of them, as does an administrator disabling your account or resetting its password.",
             )
           : t(
               "Lets MCP clients such as Claude Code, Claude Desktop or Cursor use the AI assistant's tools on this computer. Calls follow the AI permission settings, operations that need confirmation wait for you in NexTerm, and every call is written to the audit log.",
