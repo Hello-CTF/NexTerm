@@ -660,19 +660,36 @@ func (s *Service) Apply(ctx context.Context, assetID string, ref KubeResourceRef
 	if err != nil {
 		return KubeApplyResult{}, err
 	}
+	// The digest binds the change to the text it was edited from, for the review, the production confirmation
+	// and the audit row.
+	digest := manifestDigest(ref.Group, ref.Version, ref.Resource, namespace, name, original, edited)
+	review := applyReview{owner: ipc.OwnerID(ctx), asset: asset.ID, digest: digest}
 	if dryRun {
 		stored, method, err := c.apply(ctx, resource, namespace, name, original, edited, true, force)
 		if err != nil {
-			return KubeApplyResult{}, applyError(err)
+			err = applyError(err)
+			if isConflict(err) {
+				s.recordReview(review, true)
+			}
+			return KubeApplyResult{}, err
 		}
 		var live map[string]any
 		if err := c.getJSON(ctx, resourcePath(resource.ref(), resource.Namespaced, namespace, name, ""), nil, &live); err != nil {
 			return KubeApplyResult{}, IPCError(err)
 		}
 		changes, truncated := changedPaths(editable(live), editable(stored))
+		s.recordReview(review, false)
 		return KubeApplyResult{DryRun: true, Method: method, Changes: changes, Truncated: truncated}, nil
 	}
-	operation := Operation{Kind: OperationApply, Resource: ref, Namespace: namespace, Name: name, Manifest: manifestDigest(edited), Force: force}
+	// A change is applied only after this client reviewed it with a dry run, and taken over by force only after
+	// the cluster reported the conflict.
+	if !s.reviewed(review, force) {
+		if force {
+			return KubeApplyResult{}, ipc.NewError(ipc.CodeBadParam, msg.T("Apply with force only after the cluster reports a conflict for this change; review it again"))
+		}
+		return KubeApplyResult{}, ipc.NewError(ipc.CodeBadParam, msg.T("Review this change with a dry run before applying it"))
+	}
+	operation := Operation{Kind: OperationApply, Resource: ref, Namespace: namespace, Name: name, Manifest: digest, Force: force}
 	if s.guard != nil {
 		if err := s.guard(ctx, asset, operation, confirmation); err != nil {
 			return KubeApplyResult{}, err
@@ -681,9 +698,51 @@ func (s *Service) Apply(ctx context.Context, assetID string, ref KubeResourceRef
 	_, method, err := c.apply(ctx, resource, namespace, name, original, edited, false, force)
 	s.audit(ctx, asset, operation, err)
 	if err != nil {
-		return KubeApplyResult{}, applyError(err)
+		err = applyError(err)
+		if isConflict(err) {
+			s.recordReview(review, true)
+		}
+		return KubeApplyResult{}, err
 	}
 	return KubeApplyResult{Method: method, Changes: []string{}}, nil
+}
+
+// reviewWindow is how long a dry run or a reported conflict lets the same change be applied.
+const reviewWindow = 10 * time.Minute
+
+// applyReview names one change of one owner on one cluster.
+type applyReview struct {
+	owner, asset, digest string
+	conflict             bool
+}
+
+func isConflict(err error) bool {
+	var ipcErr *ipc.Error
+	return errors.As(err, &ipcErr) && ipcErr.Code == ipc.Code("conflict")
+}
+
+func (s *Service) recordReview(review applyReview, conflict bool) {
+	review.conflict = conflict
+	now := s.now()
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.reviews == nil {
+		s.reviews = map[applyReview]time.Time{}
+	}
+	for key, at := range s.reviews {
+		if now.Sub(at) > reviewWindow {
+			delete(s.reviews, key)
+		}
+	}
+	s.reviews[review] = now
+}
+
+func (s *Service) reviewed(review applyReview, conflict bool) bool {
+	review.conflict = conflict
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	at, ok := s.reviews[review]
+	return ok && s.now().Sub(at) <= reviewWindow
 }
 
 // Create creates the objects of a multi-document YAML in a namespace. Every document is dry-run first; when one

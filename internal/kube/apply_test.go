@@ -245,7 +245,11 @@ func TestApplyConflictNeedsForce(t *testing.T) {
 	}
 	service := NewService(newResolver(fake.asset()), WithGuard(guard), WithAuditor(auditor))
 	ctx := context.Background()
-	_, err := service.Apply(ctx, "cluster-1", deploymentsResource, "default", "web", "", editedWeb, false, false, nil)
+	// Force before the cluster reported a conflict is refused.
+	if _, err := service.Apply(ctx, "cluster-1", deploymentsResource, "default", "web", "", editedWeb, false, true, nil); ipcCode(err) != ipc.CodeBadParam {
+		t.Fatalf("force without a conflict = %v", err)
+	}
+	_, err := service.Apply(ctx, "cluster-1", deploymentsResource, "default", "web", "", editedWeb, true, false, nil)
 	var ipcErr *ipc.Error
 	if !errors.As(err, &ipcErr) || ipcErr.Code != "conflict" {
 		t.Fatalf("conflict err = %v", err)
@@ -254,6 +258,10 @@ func TestApplyConflictNeedsForce(t *testing.T) {
 	if !ok || detail.Kind != ConflictKind || len(detail.Conflicts) != 1 || detail.Conflicts[0].Field != ".spec.replicas" {
 		t.Fatalf("conflict detail = %#v", ipcErr.Detail)
 	}
+	// A conflict is no successful review: the change is not applied without force.
+	if _, err := service.Apply(ctx, "cluster-1", deploymentsResource, "default", "web", "", editedWeb, false, false, nil); ipcCode(err) != ipc.CodeBadParam {
+		t.Fatalf("apply after a conflicting review = %v", err)
+	}
 	if _, err := service.Apply(ctx, "cluster-1", deploymentsResource, "default", "web", "", editedWeb, false, true, nil); err != nil {
 		t.Fatal(err)
 	}
@@ -261,15 +269,56 @@ func TestApplyConflictNeedsForce(t *testing.T) {
 	if last := queries[len(queries)-1]; last != applyPatch+" fieldManager=nexterm&force=true" {
 		t.Fatalf("forced apply query = %s", last)
 	}
-	if got := strings.Join(auditor.kinds(), ","); got != "kube_apply,kube_apply" {
+	if got := strings.Join(auditor.kinds(), ","); got != "kube_apply" {
 		t.Fatalf("audit = %s", got)
 	}
-	if len(operations) != 2 || operations[0].Force || !operations[1].Force || operations[0].Manifest == "" || operations[0].Manifest != manifestDigest(editedWeb) {
+	want := manifestDigest(deploymentsResource.Group, deploymentsResource.Version, deploymentsResource.Resource, "default", "web", "", editedWeb)
+	if len(operations) != 1 || !operations[0].Force || operations[0].Manifest != want {
 		t.Fatalf("guarded operations = %+v", operations)
 	}
-	payload, _ := json.Marshal(auditor.entries[1].Payload)
+	payload, _ := json.Marshal(auditor.entries[0].Payload)
 	if strings.Contains(string(payload), "web:1") {
 		t.Fatalf("the audit kept the manifest: %s", payload)
+	}
+}
+
+// A change is applied only after a dry run of the same original and edited text, within the review window.
+func TestApplyNeedsARecentReviewOfTheSameChange(t *testing.T) {
+	fake, _ := newApplyCluster(t, true)
+	service := NewService(newResolver(fake.asset()))
+	now := time.Unix(1_800_000_000, 0)
+	service.now = func() time.Time { return now }
+	ctx := context.Background()
+	original, err := service.EditYAML(ctx, "cluster-1", deploymentsResource, "default", "web")
+	if err != nil {
+		t.Fatal(err)
+	}
+	apply := func(original string) error {
+		_, err := service.Apply(ctx, "cluster-1", deploymentsResource, "default", "web", original, editedWeb, false, false, nil)
+		return err
+	}
+	if err := apply(original); ipcCode(err) != ipc.CodeBadParam {
+		t.Fatalf("apply without a review = %v", err)
+	}
+	if _, err := service.Apply(ctx, "cluster-1", deploymentsResource, "default", "web", original, editedWeb, true, false, nil); err != nil {
+		t.Fatal(err)
+	}
+	if err := apply(original + "# other base\n"); ipcCode(err) != ipc.CodeBadParam {
+		t.Fatalf("apply of a change reviewed from another original = %v", err)
+	}
+	other := ipc.WithUserID(ctx, "someone-else")
+	if _, err := service.Apply(other, "cluster-1", deploymentsResource, "default", "web", original, editedWeb, false, false, nil); ipcCode(err) != ipc.CodeBadParam {
+		t.Fatalf("another owner used the review: %v", err)
+	}
+	now = now.Add(reviewWindow + time.Second)
+	if err := apply(original); ipcCode(err) != ipc.CodeBadParam {
+		t.Fatalf("apply after the review expired = %v", err)
+	}
+	if _, err := service.Apply(ctx, "cluster-1", deploymentsResource, "default", "web", original, editedWeb, true, false, nil); err != nil {
+		t.Fatal(err)
+	}
+	if err := apply(original); err != nil {
+		t.Fatalf("apply after a fresh review = %v", err)
 	}
 }
 

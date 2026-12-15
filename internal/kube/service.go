@@ -86,6 +86,8 @@ type Service struct {
 	mu      sync.Mutex
 	clients map[string]*cachedClient
 	streams map[string]*stream
+	// reviews records the dry runs and the conflicts of apply calls, so a change is applied only after them.
+	reviews map[applyReview]time.Time
 	closed  bool
 }
 
