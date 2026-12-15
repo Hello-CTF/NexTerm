@@ -141,6 +141,21 @@ describe("voice input settings card", () => {
     expect(mounted!.container.textContent).toContain("api.openai.com");
   });
 
+  it("sets up Deepgram with its own key, a model and the pause, without the old service's model", async () => {
+    await open();
+    choose("识别服务", "openai");
+    setInputValue(input("转写模型")!, "whisper-1");
+    choose("识别服务", "deepgram");
+    expect(mounted!.container.querySelector('select[aria-label="密钥来源"]')).toBeNull();
+    expect(input("识别模型")?.value).toBe("");
+    expect(input("断句停顿（毫秒）")?.value).toBe("800");
+    setInputValue(input("API Key")!, "dg-key");
+    setInputValue(input("识别模型")!, "nova-2");
+    await act(async () => saveButton().click());
+    await flush();
+    expect(mocks.save).toHaveBeenCalledWith(expect.objectContaining({ provider: "deepgram", apiKey: "dg-key", model: "nova-2", profileId: "" }));
+  });
+
   it("edits the upload attempts of an OpenAI-compatible service within its range", async () => {
     await open();
     expect(input("上传失败时的尝试次数")).toBeNull();
@@ -286,6 +301,7 @@ describe("voiceAudioDestination", () => {
     expect(voiceAudioDestination({ ...base, provider: "openai", baseUrl: "not a url" }, [])).toBe("not a url");
     expect(voiceAudioDestination({ ...base, provider: "dashscope", region: "intl" }, [])).toBe("dashscope-intl.aliyuncs.com");
     expect(voiceAudioDestination({ ...base, provider: "dashscope", profileId: "p-qwen" }, PROFILES)).toBe("dashscope-intl.aliyuncs.com");
+    expect(voiceAudioDestination({ ...base, provider: "deepgram" }, [])).toBe("api.deepgram.com");
     expect(voiceAudioDestination({ ...base, provider: "browser" }, [])).toBe("");
   });
 });

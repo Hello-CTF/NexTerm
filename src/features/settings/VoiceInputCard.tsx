@@ -9,7 +9,7 @@ import { SyncScopeBadge } from "./SyncScopeBadge";
 import { IconMic } from "../voice/voiceIcon";
 import { IconClose } from "../../ui/icons";
 import { browserSpeechAvailable } from "../voice/browserSpeech";
-import { defaultVoiceSettings, detectsPauses, isRemoteProvider as isRemote, publishVoiceSettings, voiceApi, VOICE_MASKED_KEY, type VoiceSettings } from "../voice/voiceApi";
+import { defaultVoiceSettings, detectsPauses, isRemoteProvider as isRemote, reusesProfileKey, publishVoiceSettings, voiceApi, VOICE_MASKED_KEY, type VoiceSettings } from "../voice/voiceApi";
 import { voiceShortcutLabel } from "../voice/voiceShortcut";
 import { VoiceTestControl } from "../voice/VoiceTest";
 
@@ -70,6 +70,8 @@ export function voiceAudioDestination(settings: VoiceSettings, profiles: ModelPr
     }
     case "volcengine":
       return "openspeech.bytedance.com";
+    case "deepgram":
+      return "api.deepgram.com";
   }
   return "";
 }
@@ -269,6 +271,7 @@ export function VoiceInputCard() {
     { value: "openai", label: t("OpenAI 兼容转写接口"), description: t("OpenAI、Groq、硅基流动、智谱或本地 Whisper；说完后识别") },
     { value: "dashscope", label: t("阿里云百炼 Qwen3-ASR"), description: t("实时识别，边说边出字") },
     { value: "volcengine", label: t("火山引擎豆包语音识别"), description: t("实时识别，边说边出字") },
+    { value: "deepgram", label: "Deepgram", description: t("实时识别，边说边出字") },
   ];
   const keySourceOptions: SelectOption[] = [
     { value: "", label: t("单独填写密钥") },
@@ -329,14 +332,16 @@ export function VoiceInputCard() {
               ariaLabel={t("识别服务")}
               value={draft.provider}
               options={providerOptions}
-              // A stored key belongs to its service; switching services starts without it (the backend agrees).
-              onChange={(provider) =>
-                update({ provider, profileId: "", apiKey: saved && provider === saved.provider ? saved.apiKey : "" })
-              }
+              // A stored key and model name belong to their service; switching services starts without them (the backend
+              // agrees about the key), and switching back to the saved service restores them.
+              onChange={(provider) => {
+                const same = saved !== null && provider === saved.provider;
+                update({ provider, profileId: "", apiKey: same ? saved.apiKey : "", model: same ? saved.model : "" });
+              }}
             />
           </Row>
 
-          {(draft.provider === "openai" || draft.provider === "dashscope") && (
+          {reusesProfileKey(draft.provider) && (
             <Row
               label={t("密钥来源")}
               setting="voice-key-source"
@@ -439,7 +444,21 @@ export function VoiceInputCard() {
             </>
           )}
 
-          {draft.provider !== "browser" && !(draft.profileId && draft.provider !== "volcengine") && (
+          {draft.provider === "deepgram" && (
+            <Row label={t("识别模型")} setting="voice-deepgram-model" hint={t("留空时使用 nova-3；nova-3 支持热词提示，未选识别语言时自动识别多语种。")}>
+              <input
+                className="nx-input nx-input-sm"
+                aria-label={t("识别模型")}
+                placeholder="nova-3"
+                value={draft.model}
+                spellCheck={false}
+                autoCapitalize="none"
+                onChange={(event) => update({ model: event.target.value })}
+              />
+            </Row>
+          )}
+
+          {draft.provider !== "browser" && !(draft.profileId && reusesProfileKey(draft.provider)) && (
             <Row label={draft.provider === "volcengine" && draft.appId ? t("Access Token") : t("API Key")} setting="voice-api-key" hint={t("加密保存，只在本机或服务器上使用，不会发送到浏览器。")}>
               <input
                 className="nx-input nx-input-sm"

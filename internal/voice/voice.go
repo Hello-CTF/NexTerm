@@ -31,12 +31,14 @@ const (
 	ProviderDashScope Provider = "dashscope"
 	// ProviderVolcengine is Volcengine (Doubao) streaming ASR over WebSocket, with live partial text.
 	ProviderVolcengine Provider = "volcengine"
+	// ProviderDeepgram is Deepgram live transcription over WebSocket, with live partial text.
+	ProviderDeepgram Provider = "deepgram"
 )
 
 // Valid reports whether p is a known provider.
 func (p Provider) Valid() bool {
 	switch p {
-	case ProviderBrowser, ProviderOpenAI, ProviderDashScope, ProviderVolcengine:
+	case ProviderBrowser, ProviderOpenAI, ProviderDashScope, ProviderVolcengine, ProviderDeepgram:
 		return true
 	}
 	return false
@@ -44,7 +46,7 @@ func (p Provider) Valid() bool {
 
 // Remote reports whether the backend runs the provider.
 func (p Provider) Remote() bool {
-	return p == ProviderOpenAI || p == ProviderDashScope || p == ProviderVolcengine
+	return p == ProviderOpenAI || p.Streaming()
 }
 
 // TakesContext reports whether the provider has a field for recent dialog context.
@@ -54,7 +56,12 @@ func (p Provider) TakesContext() bool {
 
 // Streaming reports whether the provider returns text while audio is still arriving.
 func (p Provider) Streaming() bool {
-	return p == ProviderDashScope || p == ProviderVolcengine
+	return p == ProviderDashScope || p == ProviderVolcengine || p == ProviderDeepgram
+}
+
+// ReusesProfileKey reports whether the provider can borrow the key of an AI model profile.
+func (p Provider) ReusesProfileKey() bool {
+	return p == ProviderOpenAI || p == ProviderDashScope
 }
 
 var (
@@ -124,6 +131,8 @@ func Open(ctx context.Context, credentials Credentials, options StreamOptions) (
 		return openDashScope(ctx, credentials, options)
 	case ProviderVolcengine:
 		return openVolcengine(ctx, credentials, options)
+	case ProviderDeepgram:
+		return openDeepgram(ctx, credentials, options)
 	}
 	return nil, ErrNotConfigured
 }

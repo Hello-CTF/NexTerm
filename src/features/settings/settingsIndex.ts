@@ -267,7 +267,7 @@ export const SETTINGS_ITEMS: readonly SettingsItem[] = [
   { id: "quick-commands", section: "settings-quick-commands", label: t("快捷命令"), description: t("在终端按键条中发送的常用命令"), keywords: ["quick command", "snippet", "macro", t("命令"), t("常用命令"), t("片段"), t("按键条")] },
   { id: "ai-max-turns", section: "settings-ai-run", label: t("单轮最大步数"), description: t("AI 助手每轮回答最多执行的步数，1-999"), keywords: ["step", "steps", "limit", "max turns", t("步数"), t("最大步数"), t("上限")] },
   { id: "ai-record-evidence", section: "settings-ai-run", label: t("记录运行证据"), description: t("把每轮运行的工具输出和最终回答封存为证据记录"), keywords: ["evidence", "audit", "record", "capture", t("证据"), t("审计"), t("记录")] },
-  { id: "voice-provider", section: "settings-voice", label: t("识别服务"), description: t("语音识别服务：浏览器自带、OpenAI 兼容、阿里云百炼或火山引擎"), keywords: ["voice", "speech", "asr", "whisper", "dashscope", "volcengine", "groq", t("语音"), t("识别"), t("听写")] },
+  { id: "voice-provider", section: "settings-voice", label: t("识别服务"), description: t("语音识别服务：浏览器自带、OpenAI 兼容、阿里云百炼、火山引擎或 Deepgram"), keywords: ["voice", "speech", "asr", "whisper", "dashscope", "volcengine", "deepgram", "groq", t("语音"), t("识别"), t("听写")] },
   { id: "voice-language", section: "settings-voice", label: t("识别语言"), description: t("语音识别的语言"), keywords: ["voice", "language", t("语音"), t("语言")] },
   { id: "voice-cleanup", section: "settings-voice", label: t("AI 整理"), description: t("用 AI 整理识别出的文字：关闭、按需或自动"), keywords: ["voice", "cleanup", "polish", t("语音"), t("整理"), t("润色")] },
   { id: "voice-terminal-enter", section: "settings-voice", label: t("插入终端后按回车"), description: t("语音文字插入终端后立即提交（默认关闭）"), keywords: ["voice", "enter", "submit", "terminal", t("语音"), t("回车"), t("终端")] },

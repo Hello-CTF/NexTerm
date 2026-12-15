@@ -6631,7 +6631,6 @@
   "语音设置": "Configuración de voz",
   "语音识别失败。": "Ha fallado el reconocimiento de voz.",
   "语音识别失败：{detail}": "Ha fallado el reconocimiento de voz: {detail}",
-  "语音识别服务：浏览器自带、OpenAI 兼容、阿里云百炼或火山引擎": "Servicio de reconocimiento de voz: del navegador, compatible con OpenAI, Alibaba Cloud Model Studio o Volcano Engine",
   "语音识别的语言": "Idioma del reconocimiento de voz",
   "语音输入": "Entrada de voz",
   "语音输入：点按开始，再点按结束；也可以按住说话": "Entrada de voz: pulsa para empezar y vuelve a pulsar para terminar; también puedes mantener pulsado para hablar",

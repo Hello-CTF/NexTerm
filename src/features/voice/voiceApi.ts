@@ -9,7 +9,7 @@ import type {
 } from "../../ipc/generated/types";
 
 export type VoiceSettings = VoiceSettingsDTO;
-export type VoiceProvider = "browser" | "openai" | "dashscope" | "volcengine";
+export type VoiceProvider = "browser" | "openai" | "dashscope" | "volcengine" | "deepgram";
 export type VoiceCleanupMode = "off" | "auto" | "ask";
 export type VoiceStyle = "prompt" | "plain" | "command";
 export type VoiceTarget = "chat" | "terminal";
@@ -75,11 +75,16 @@ export const voiceApi: VoiceApi = {
 
 /** Whether the provider detects the end of an utterance while streaming, so the pause setting applies to it. */
 export function detectsPauses(provider: string): boolean {
-  return provider === "dashscope" || provider === "volcengine";
+  return provider === "dashscope" || provider === "volcengine" || provider === "deepgram";
+}
+
+/** Whether the provider can borrow the key of an AI model profile instead of a key of its own. */
+export function reusesProfileKey(provider: string): boolean {
+  return provider === "openai" || provider === "dashscope";
 }
 
 export function isRemoteProvider(provider: string): boolean {
-  return provider === "openai" || provider === "dashscope" || provider === "volcengine";
+  return provider === "openai" || detectsPauses(provider);
 }
 
 // Settings are read at the start of every recording, so an edit in the settings card applies to the next one. The

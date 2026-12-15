@@ -377,7 +377,7 @@ func (r *voiceRuntime) credentials(ctx context.Context, settings voice.Settings,
 	if !settings.Provider.Remote() {
 		return voice.Credentials{}, ipc.WrapError(ipc.CodeUnsupported, voice.ErrNotConfigured.Error(), voice.ErrNotConfigured)
 	}
-	if settings.ProfileID != "" && settings.Provider != voice.ProviderVolcengine {
+	if settings.ProfileID != "" && settings.Provider.ReusesProfileKey() {
 		if r.profiles == nil {
 			return voice.Credentials{}, ipc.NewError(ipc.CodeUnsupported, "AI 模型档案不可用，无法复用其密钥")
 		}

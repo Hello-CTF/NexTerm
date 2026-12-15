@@ -536,3 +536,23 @@ func TestVoiceCleanupFallsBackToRules(t *testing.T) {
 		t.Fatalf("command cleanup without a model = %v", err)
 	}
 }
+
+func TestVoiceStreamingProvidersWithoutProfileReuseUseTheirOwnKey(t *testing.T) {
+	h := newVoiceHarness(t, true, map[string]profiles.Profile{"p1": {ID: "p1", APIKey: "profile-key", Kind: provider.KindOpenAI, BaseURL: "https://api.openai.com/v1"}})
+	ctx := context.Background()
+	// A stale profile choice from another provider is ignored: Deepgram has no AI profile to borrow from.
+	if err := h.call(t, ctx, "voice_settings_set", voiceSettingsDTO{Provider: "deepgram", APIKey: "dg-key", ProfileID: "p1"}, nil); err != nil {
+		t.Fatal(err)
+	}
+	var started voiceStartDTO
+	if err := h.call(t, ctx, "voice_start", voiceStartRequest{}, &started); err != nil {
+		t.Fatal(err)
+	}
+	credentials := <-h.opened
+	if credentials.Provider != voice.ProviderDeepgram || credentials.APIKey != "dg-key" {
+		t.Fatalf("credentials = %+v", credentials)
+	}
+	if !started.Streaming || started.MaxSeconds != 3600 {
+		t.Fatalf("start = %+v", started)
+	}
+}

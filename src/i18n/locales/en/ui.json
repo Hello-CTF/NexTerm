@@ -6587,7 +6587,6 @@
   "语音设置": "Voice settings",
   "语音识别失败。": "Speech recognition failed.",
   "语音识别失败：{detail}": "Speech recognition failed: {detail}",
-  "语音识别服务：浏览器自带、OpenAI 兼容、阿里云百炼或火山引擎": "Speech recognition service: built-in browser, OpenAI-compatible, Alibaba Cloud Model Studio or Volcano Engine",
   "语音识别的语言": "Speech recognition language",
   "语音输入": "Voice input",
   "语音输入：点按开始，再点按结束；也可以按住说话": "Voice input: tap to start and tap again to stop; you can also hold to talk",
