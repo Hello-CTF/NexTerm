@@ -268,3 +268,25 @@ func TestAssetIDOfConcurrentLifecycle(t *testing.T) {
 	}
 	wg.Wait()
 }
+
+func TestConnectionsListsOnlyTheRequestersConnections(t *testing.T) {
+	service := identityTestService(t, mysqlAssetResolver("asset-1"))
+	var sequence atomic.Uint64
+	service.newID = func() (string, error) { return fmt.Sprintf("conn-%d", sequence.Add(1)), nil }
+	ownerA := ipc.WithUserID(t.Context(), "account-a")
+	ownerB := ipc.WithUserID(t.Context(), "account-b")
+	if _, err := service.Connect(ownerA, ConnectArgs{AssetID: "asset-1"}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := service.Connect(ownerB, ConnectArgs{Inline: &InlineConnection{Kind: "mysql", Host: "db.internal"}}); err != nil {
+		t.Fatal(err)
+	}
+	listed := service.Connections(ownerA)
+	if len(listed) != 1 || listed[0] != (OpenConnection{ConnID: "conn-1", AssetID: "asset-1", Kind: "mysql"}) {
+		t.Fatalf("owner A connections = %+v", listed)
+	}
+	listed = service.Connections(ownerB)
+	if len(listed) != 1 || listed[0].ConnID != "conn-2" || listed[0].AssetID != "" {
+		t.Fatalf("owner B connections = %+v", listed)
+	}
+}

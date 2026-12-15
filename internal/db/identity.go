@@ -2,6 +2,7 @@ package db
 
 import (
 	"context"
+	"sort"
 
 	"github.com/Hello-CTF/NexTerm/internal/ipc"
 )
@@ -31,4 +32,41 @@ func (s *Service) AssetIDOf(ctx context.Context, connID string) (string, bool) {
 	}
 	assetID, ok := s.assetIDs[connID]
 	return assetID, ok
+}
+
+// OpenConnection is one live database connection the requester may use.
+type OpenConnection struct {
+	ConnID string `json:"conn_id"`
+	// AssetID is empty for a connection opened from inline configuration.
+	AssetID string `json:"asset_id,omitempty"`
+	Kind    string `json:"kind"`
+}
+
+// Connections lists the live connections of the requester, ordered by id.
+func (s *Service) Connections(ctx context.Context) []OpenConnection {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	if sessionID := ipc.AccountSessionID(ctx); sessionID != "" {
+		if _, revoked := s.revokedLoginSessions[sessionID]; revoked {
+			return nil
+		}
+	}
+	result := make([]OpenConnection, 0, len(s.conns))
+	for id, connection := range s.conns {
+		if !connectionRequestAllowed(ctx, s.owners[id]) {
+			continue
+		}
+		kind := ""
+		switch connection.(type) {
+		case *mysqlConnection:
+			kind = "mysql"
+		case *postgresConnection:
+			kind = "postgres"
+		case *redisConnection:
+			kind = "redis"
+		}
+		result = append(result, OpenConnection{ConnID: id, AssetID: s.assetIDs[id], Kind: kind})
+	}
+	sort.Slice(result, func(i, j int) bool { return result[i].ConnID < result[j].ConnID })
+	return result
 }
