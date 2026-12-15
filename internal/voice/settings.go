@@ -57,6 +57,8 @@ type Settings struct {
 	SilenceAutoStopSeconds *int `json:"silenceAutoStopSeconds,omitempty"`
 	// MaxRecordingSeconds caps one recording below the provider's own limit; 0 uses the provider's limit.
 	MaxRecordingSeconds int `json:"maxRecordingSeconds,omitempty"`
+	// Sounds plays short tones when a recording starts, stops or is cancelled.
+	Sounds bool `json:"sounds,omitempty"`
 }
 
 const (

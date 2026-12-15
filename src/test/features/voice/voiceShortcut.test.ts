@@ -17,6 +17,9 @@ const controller = {
   stop: vi.fn(async () => {
     phase = "done";
   }),
+  cancel: vi.fn(() => {
+    phase = "idle";
+  }),
 };
 const primary = isMac() ? { metaKey: true } : { ctrlKey: true };
 
@@ -33,6 +36,7 @@ beforeEach(() => {
   phase = "idle";
   controller.start.mockClear();
   controller.stop.mockClear();
+  controller.cancel.mockClear();
   vi.spyOn(Date, "now").mockImplementation(() => now);
   element = document.createElement("div");
   element.append(document.createElement("textarea"));
@@ -95,5 +99,42 @@ describe("voice shortcut binding", () => {
   it("names the platform chord", () => {
     expect(voiceShortcutLabel()).toBe(isMac() ? "⌘⇧Space" : "Ctrl+Shift+Space");
     expect(isVoiceShortcut({ code: "KeyA", key: "a", ctrlKey: true, metaKey: true, shiftKey: true, altKey: false })).toBe(false);
+  });
+
+  it("cancels an active recording with Escape and keeps the key from the terminal and outer handlers", () => {
+    const outer = vi.fn();
+    document.body.addEventListener("keydown", outer);
+    phase = "transcribing";
+    const escape = key("keydown", { key: "Escape", code: "Escape", shiftKey: false, ctrlKey: false, metaKey: false }, element.querySelector("textarea")!);
+    expect(escape.defaultPrevented).toBe(true);
+    expect(controller.cancel).toHaveBeenCalledTimes(1);
+    expect(outer).not.toHaveBeenCalled();
+    // Idle: Escape belongs to the program or the page.
+    const idle = key("keydown", { key: "Escape", code: "Escape", shiftKey: false, ctrlKey: false, metaKey: false }, element.querySelector("textarea")!);
+    expect(idle.defaultPrevented).toBe(false);
+    expect(outer).toHaveBeenCalledTimes(1);
+    expect(controller.cancel).toHaveBeenCalledTimes(1);
+    document.body.removeEventListener("keydown", outer);
+  });
+
+  it("cancels when another key is pressed while the shortcut is held", () => {
+    key("keydown");
+    expect(controller.start).toHaveBeenCalledTimes(1);
+    // The shortcut's own keys and its auto-repeat do not cancel.
+    key("keydown", { key: "Shift", code: "ShiftLeft" });
+    key("keydown", { repeat: true });
+    expect(controller.cancel).not.toHaveBeenCalled();
+    const other = key("keydown", { key: "k", code: "KeyK" });
+    expect(other.defaultPrevented).toBe(true);
+    expect(controller.cancel).toHaveBeenCalledTimes(1);
+  });
+
+  it("lets other keys through once the shortcut was released", () => {
+    key("keydown");
+    now += 100;
+    key("keyup");
+    const typed = key("keydown", { key: "k", code: "KeyK", shiftKey: false, ctrlKey: false, metaKey: false });
+    expect(typed.defaultPrevented).toBe(false);
+    expect(controller.cancel).not.toHaveBeenCalled();
   });
 });

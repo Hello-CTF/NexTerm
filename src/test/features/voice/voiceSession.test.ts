@@ -515,3 +515,33 @@ describe("recording length limit", () => {
     expect(controller.state.limited).toBe(true);
   });
 });
+
+describe("chimes", () => {
+  async function run(sounds: boolean) {
+    const context = setup({ sounds });
+    const chime = vi.fn();
+    (context.controller as unknown as { deps: VoiceDeps }).deps.chime = chime;
+    void context.controller.start();
+    await settle();
+    context.capture.opened.resolve();
+    context.started.resolve({ sessionId: "s1", provider: "dashscope", streaming: true });
+    await settle();
+    context.capture.push([3000, -3000]);
+    await settle();
+    for (const append of context.appends) append.reply.resolve({ partial: "", limit: false });
+    await context.controller.stop();
+    void context.controller.start();
+    await settle();
+    context.controller.cancel();
+    return chime;
+  }
+
+  it("plays start, stop and cancel tones when sounds are on", async () => {
+    const chime = await run(true);
+    expect(chime.mock.calls.map((call) => call[0])).toEqual(["start", "stop", "start", "cancel"]);
+  });
+
+  it("stays silent when sounds are off", async () => {
+    expect(await run(false)).not.toHaveBeenCalled();
+  });
+});

@@ -41,7 +41,8 @@ type voiceSettingsDTO struct {
 	SilenceThresholdDB     int `json:"silenceThresholdDb"`
 	SilenceAutoStopSeconds int `json:"silenceAutoStopSeconds"`
 	// MaxRecordingSeconds caps a recording below the provider's limit; 0 uses the provider's limit.
-	MaxRecordingSeconds int `json:"maxRecordingSeconds"`
+	MaxRecordingSeconds int  `json:"maxRecordingSeconds"`
+	Sounds              bool `json:"sounds"`
 }
 
 type voiceStartRequest struct {
@@ -408,6 +409,7 @@ func voiceSettingsToDTO(settings voice.Settings) voiceSettingsDTO {
 		TerminalStyle: string(settings.TerminalStyle), TerminalEnter: settings.TerminalEnter,
 		RetryAttempts: settings.RetryAttempts, SilenceThresholdDB: settings.SilenceThresholdDB,
 		SilenceAutoStopSeconds: settings.AutoStopSeconds(), MaxRecordingSeconds: settings.MaxRecordingSeconds,
+		Sounds: settings.Sounds,
 	}
 }
 
@@ -420,5 +422,6 @@ func voiceSettingsFromDTO(input voiceSettingsDTO) voice.Settings {
 		TerminalStyle: voice.Style(input.TerminalStyle), TerminalEnter: input.TerminalEnter,
 		RetryAttempts: input.RetryAttempts, SilenceThresholdDB: input.SilenceThresholdDB,
 		SilenceAutoStopSeconds: &input.SilenceAutoStopSeconds, MaxRecordingSeconds: input.MaxRecordingSeconds,
+		Sounds: input.Sounds,
 	}
 }

@@ -461,6 +461,22 @@ export function VoiceInputCard() {
             />
           </label>
 
+          <label className="flex cursor-pointer items-center gap-3 border-t border-neutral-800/60 pt-3">
+            <div className="min-w-0 flex-1">
+              <div className="text-[12.5px] text-neutral-200" data-setting="voice-sounds">
+                {t("提示音")}
+              </div>
+              <p className="nx-hint mt-0.5">{t("开始、结束和取消录音时播放简短提示音。录音中按 Esc 可取消。")}</p>
+            </div>
+            <input
+              type="checkbox"
+              className="h-4 w-4 shrink-0"
+              aria-label={t("提示音")}
+              checked={draft.sounds}
+              onChange={(event) => update({ sounds: event.target.checked })}
+            />
+          </label>
+
           <div className="nx-hint flex flex-col gap-1 border-t border-neutral-800/60 pt-3" data-setting="voice-privacy">
             <span>
               {draft.provider === "browser"

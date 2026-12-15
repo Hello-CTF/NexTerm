@@ -34,6 +34,7 @@ export function defaultVoiceSettings(): VoiceSettings {
     silenceThresholdDb: -50,
     silenceAutoStopSeconds: 6,
     maxRecordingSeconds: 0,
+    sounds: false,
   };
 }
 

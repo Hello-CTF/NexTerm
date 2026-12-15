@@ -2,6 +2,7 @@ import { isMac } from "../../app/platform";
 import type { VoiceController } from "./voiceSession";
 import { voiceActive } from "./voiceSession";
 import { PUSH_TO_TALK_MS } from "./VoiceButton";
+import { cancelsHold } from "./voiceKeys";
 
 // Ctrl+Shift+Space (Cmd+Shift+Space on macOS) starts and stops voice input in the AI composer and a focused terminal.
 // No app action uses it, browsers keep no default for it, and xterm sends nothing distinct for it to a program.
@@ -19,7 +20,9 @@ export function voiceShortcutLabel(): string {
 
 /**
  * Binds the shortcut to a controller on an element. A press that starts recording and is held past the push-to-talk
- * threshold stops it on release; a quick press toggles. Returns the unbind function.
+ * threshold stops it on release; a quick press toggles. While a recording or its transcription is under way, Escape
+ * cancels it (and goes no further, so it neither reaches the terminal program nor closes a surrounding panel), and
+ * another key pressed while the shortcut is still held cancels too. Returns the unbind function.
  */
 export function bindVoiceShortcut(
   element: HTMLElement,
@@ -28,7 +31,16 @@ export function bindVoiceShortcut(
 ): () => void {
   let pressed: { at: number; started: boolean } | null = null;
   const onKeyDown = (event: KeyboardEvent) => {
-    if (event.isComposing || !isVoiceShortcut(event) || !accepts(event)) return;
+    if (event.isComposing || !accepts(event)) return;
+    if (!isVoiceShortcut(event)) {
+      const holding = pressed?.started === true;
+      if (!voiceActive(controller.state.phase) || !(event.key === "Escape" || (holding && cancelsHold(event)))) return;
+      event.preventDefault();
+      event.stopPropagation();
+      pressed = null;
+      controller.cancel();
+      return;
+    }
     event.preventDefault();
     event.stopPropagation();
     if (event.repeat) return;

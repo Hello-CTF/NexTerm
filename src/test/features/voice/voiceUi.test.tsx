@@ -84,6 +84,37 @@ describe("VoiceButton", () => {
     expect(controller.stop).toHaveBeenCalledTimes(1);
   });
 
+  it("cancels when a key is pressed while the button is held, and not after release", () => {
+    const controller = fakeController();
+    show(controller, state({}));
+    pointer(button("语音输入"), "pointerdown");
+    act(() => {
+      window.dispatchEvent(new KeyboardEvent("keydown", { key: "Shift" }));
+    });
+    expect(controller.cancel).not.toHaveBeenCalled();
+    // The cancelling key does not also reach the focused terminal.
+    const reached = vi.fn();
+    document.body.addEventListener("keydown", reached);
+    const escape = new KeyboardEvent("keydown", { key: "Escape", code: "Escape", bubbles: true, cancelable: true });
+    act(() => {
+      document.body.dispatchEvent(escape);
+    });
+    document.body.removeEventListener("keydown", reached);
+    expect(controller.cancel).toHaveBeenCalledTimes(1);
+    expect(escape.defaultPrevented).toBe(true);
+    expect(reached).not.toHaveBeenCalled();
+    pointer(button("语音输入"), "pointerup");
+    expect(controller.stop).not.toHaveBeenCalled();
+
+    pointer(button("语音输入"), "pointerdown");
+    now += 100;
+    pointer(button("语音输入"), "pointerup");
+    act(() => {
+      window.dispatchEvent(new KeyboardEvent("keydown", { key: "a", code: "KeyA" }));
+    });
+    expect(controller.cancel).toHaveBeenCalledTimes(1);
+  });
+
   it("stops on a tap while recording and shows the level", () => {
     const controller = fakeController();
     show(controller, state({ phase: "recording", level: 0.5 }));

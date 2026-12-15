@@ -159,9 +159,10 @@ describe("voice input settings card", () => {
     setInputValue(input("无声自动结束（秒）")!, "0");
     expect(input("单次录音上限（秒）")?.value).toBe("0");
     setInputValue(input("单次录音上限（秒）")!, "120");
+    act(() => input("提示音")!.click());
     await act(async () => saveButton().click());
     await flush();
-    expect(mocks.save).toHaveBeenCalledWith(expect.objectContaining({ silenceThresholdDb: -35, silenceAutoStopSeconds: 0, maxRecordingSeconds: 120 }));
+    expect(mocks.save).toHaveBeenCalledWith(expect.objectContaining({ silenceThresholdDb: -35, silenceAutoStopSeconds: 0, maxRecordingSeconds: 120, sounds: true }));
   });
 
   it("clears a stored key on request and keeps it when the field is left empty", async () => {

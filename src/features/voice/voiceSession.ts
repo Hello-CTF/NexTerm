@@ -13,6 +13,7 @@ import {
   type AudioCapture,
 } from "./audioCapture";
 import { browserSpeechAvailable, BrowserSpeechError, createBrowserRecognizer, type BrowserRecognizer } from "./browserSpeech";
+import { playVoiceChime, type VoiceChime } from "./voiceSounds";
 import { isRemoteProvider, voiceApi, type VoiceApi, type VoiceSettings, type VoiceStyle, type VoiceTarget } from "./voiceApi";
 
 export type VoicePhase = "idle" | "starting" | "recording" | "transcribing" | "cleaning" | "done" | "error";
@@ -167,6 +168,8 @@ export interface VoiceDeps {
   clearTimeout: (handle: unknown) => void;
   /** Milliseconds clock for the recording-length countdown; Date.now when absent. */
   now?: () => number;
+  /** Plays a start, stop or cancel tone when the settings turn sounds on. */
+  chime?: (kind: VoiceChime) => void;
 }
 
 export const defaultVoiceDeps: VoiceDeps = {
@@ -179,6 +182,7 @@ export const defaultVoiceDeps: VoiceDeps = {
   setTimeout: (callback, ms) => globalThis.setTimeout(callback, ms),
   clearTimeout: (handle) => globalThis.clearTimeout(handle as ReturnType<typeof globalThis.setTimeout>),
   now: () => Date.now(),
+  chime: playVoiceChime,
 };
 
 /** The longest browser-engine recording when the user set no cap. */
@@ -307,6 +311,10 @@ export class VoiceController {
     };
   }
 
+  private chime(kind: VoiceChime): void {
+    if (this.settings?.sounds) this.deps.chime?.(kind);
+  }
+
   private dispatch(action: VoiceAction): void {
     const next = voiceReducer(this.current, action);
     if (next === this.current) return;
@@ -395,6 +403,7 @@ export class VoiceController {
       return;
     }
     this.dispatch({ type: "recording", streaming: true });
+    this.chime("start");
     const cap = settings.maxRecordingSeconds ?? 0;
     this.beginLimit(generation, cap > 0 ? cap * 1000 : BROWSER_RECORDING_MS);
     this.armBrowserSilence(generation);
@@ -442,6 +451,7 @@ export class VoiceController {
     }
     if (this.current.phase === "starting") {
       this.dispatch({ type: "recording", streaming: false });
+      this.chime("start");
       const cap = this.settings?.maxRecordingSeconds ?? 0;
       this.beginLimit(generation, cap > 0 ? Math.min(cap * 1000, PROVISIONAL_REMOTE_MS) : PROVISIONAL_REMOTE_MS);
     } else {
@@ -572,6 +582,7 @@ export class VoiceController {
     if (phase !== "recording" && phase !== "starting") return;
     const generation = this.generation;
     this.clearTimers();
+    if (phase === "recording") this.chime("stop");
     this.dispatch({ type: "transcribing" });
     let raw = "";
     if (this.current.engine === "browser") {
@@ -656,6 +667,7 @@ export class VoiceController {
 
   /** Stops everything and drops the result. */
   cancel(): void {
+    if (voiceActive(this.current.phase)) this.chime("cancel");
     const id = this.sessionId;
     this.generation += 1;
     this.sessionId = null;

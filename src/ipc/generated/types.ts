@@ -4035,6 +4035,7 @@ export type VoiceSettingsDTO = {
   silenceThresholdDb: number;
   silenceAutoStopSeconds: number;
   maxRecordingSeconds: number;
+  sounds: boolean;
 };
 
 export type VoiceStartDTO = {
