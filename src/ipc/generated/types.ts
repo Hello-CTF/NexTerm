@@ -1718,6 +1718,7 @@ export type HelperOperationRequest = {
   operationId?: string;
   action: string;
   interruptActive?: boolean;
+  interruptSessions?: number | null;
 };
 
 export type HelperUpdateDTO = {
@@ -1726,6 +1727,8 @@ export type HelperUpdateDTO = {
   updated: boolean;
   interrupted: boolean;
   rolledBack: boolean;
+  activeSessions: number;
+  activityKnown: boolean;
 };
 
 export type HelperVersionDTO = {

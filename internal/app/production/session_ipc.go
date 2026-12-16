@@ -136,6 +136,9 @@ type helperOperationRequest struct {
 	OperationID     string `json:"operationId,omitempty"`
 	Action          string `json:"action"`
 	InterruptActive bool   `json:"interruptActive,omitempty"`
+	// InterruptSessions is the number of running processes the user agreed to end with InterruptActive; -1 or
+	// absent means the confirmation named an unknown number.
+	InterruptSessions *int `json:"interruptSessions,omitempty"`
 }
 
 // durableReadinessDTO reports whether a new terminal can be durable now: ready, preparing, unavailable (with a
@@ -1261,7 +1264,11 @@ func (s *terminalCommandService) registerSession(dispatcher *ipc.Dispatcher) err
 					if s.helpers == nil {
 						return helperOperationDTO{}, terminalIPCError(session.ErrUnsupported)
 					}
-					result, err := s.helpers.ensure(ctx, input.SessionID, action)
+					agreed := -1
+					if input.InterruptSessions != nil && *input.InterruptSessions >= 0 {
+						agreed = *input.InterruptSessions
+					}
+					result, err := s.helpers.ensure(ctx, input.SessionID, action, agreed)
 					if err != nil {
 						if result.Update != nil && result.Update.RolledBack {
 							return result, ipc.NormalizeError(err).WithDetail(result)

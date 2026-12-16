@@ -156,7 +156,7 @@ describe("desktop command envelopes", () => {
     const { terminalApi } = await import("../ipc/commands");
 
     await terminalApi.helperOperation("host-b", "operation-1", "cancel");
-    await terminalApi.helperUpdate("host-b", true);
+    await terminalApi.helperUpdate("host-b", true, 3);
     await terminalApi.helperOffline("host-b", "/tmp/helper", "a".repeat(64), true);
 
     expect(requestAt(0)).toEqual({
@@ -165,7 +165,7 @@ describe("desktop command envelopes", () => {
     });
     expect(requestAt(1)).toEqual({
       cmd: "terminal_helper_operation",
-      args: { sessionId: "host-b", action: "update", interruptActive: true },
+      args: { sessionId: "host-b", action: "update", interruptActive: true, interruptSessions: 3 },
     });
     expect(requestAt(2)).toEqual({
       cmd: "terminal_helper_offline",

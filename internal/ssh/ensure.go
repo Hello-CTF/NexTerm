@@ -41,7 +41,7 @@ type helperOperationKey struct{}
 type remoteDaemonClient interface {
 	List(context.Context) ([]supervisor.Info, error)
 	RuntimeMetadata(context.Context) (supervisor.RuntimeMetadata, bool, error)
-	RequireIdle(context.Context) error
+	Activity(context.Context) (supervisor.ActivitySnapshot, error)
 }
 
 type daemonConnection struct {
@@ -965,7 +965,7 @@ func (r *Resolver) updateRunningDaemon(ctx context.Context, host Host, location 
 	if err := r.recheckUpdateDaemon(ctx, current.daemon, current.metadata); err != nil {
 		return nil, err
 	}
-	idle, reason, err := r.updateIdleAllowed(ctx, current.daemon, options.InterruptActive)
+	idle, reason, err := r.updateIdleAllowed(ctx, current.daemon, options)
 	if err != nil {
 		return nil, err
 	}
@@ -987,7 +987,7 @@ func (r *Resolver) updateRunningDaemon(ctx context.Context, host Host, location 
 	if err := r.recheckUpdateDaemon(ctx, current.daemon, current.metadata); err != nil {
 		return nil, err
 	}
-	idle, reason, err = r.updateIdleAllowed(ctx, current.daemon, options.InterruptActive)
+	idle, reason, err = r.updateIdleAllowed(ctx, current.daemon, options)
 	if err != nil {
 		return nil, err
 	}
@@ -1042,18 +1042,25 @@ func (r *Resolver) recheckUpdateDaemon(ctx context.Context, daemon *Daemon, expe
 	return nil
 }
 
-func (r *Resolver) updateIdleAllowed(ctx context.Context, daemon *Daemon, interrupt bool) (bool, string, error) {
-	err := r.remoteClient(daemon).RequireIdle(ctx)
-	if err == nil {
+// updateIdleAllowed reads the helper's daemon-wide activity, records it on daemon, and says whether the switch
+// may go ahead: when nothing runs, or when the user agreed to interrupt and no more processes run than they agreed
+// to end.
+func (r *Resolver) updateIdleAllowed(ctx context.Context, daemon *Daemon, options EnsureOptions) (bool, string, error) {
+	activity, err := r.remoteClient(daemon).Activity(ctx)
+	if err != nil {
+		return false, "", helperUnavailable("check daemon-wide activity", err)
+	}
+	daemon.Activity, daemon.ActivityKnown = activity, true
+	if !activity.Active() {
 		return true, "idle", nil
 	}
-	if errors.Is(err, supervisor.ErrActiveSessions) {
-		if interrupt {
-			return true, "active processes explicitly interrupted", nil
-		}
+	if !options.InterruptActive {
 		return false, "active PTY/exec processes; update deferred until idle", nil
 	}
-	return false, "", helperUnavailable("check daemon-wide activity", err)
+	if options.AgreedActive >= 0 && activity.Total() > options.AgreedActive {
+		return false, fmt.Sprintf("%d active processes run, more than the %d agreed to end; update deferred", activity.Total(), options.AgreedActive), nil
+	}
+	return true, "active processes explicitly interrupted", nil
 }
 
 func (r *Resolver) waitDaemonStopped(ctx context.Context, daemon *Daemon) error {

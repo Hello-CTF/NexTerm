@@ -581,6 +581,10 @@ export interface HelperUpdateInfo {
   updated?: boolean;
   interrupted?: boolean;
   rolledBack?: boolean;
+  // activeSessions counts the processes the component ran when the update checked it; it means something only when
+  // activityKnown is true.
+  activeSessions?: number;
+  activityKnown?: boolean;
 }
 
 export interface HelperOfflineInfo {
@@ -725,8 +729,12 @@ export const terminalApi = {
     call<number>("terminal_export_log", { tabId, path, maxBytes }),
   helperOperation: (sessionId: string, operationId: string, action: HelperOperationAction, interruptActive = false) =>
     call("terminal_helper_operation", { sessionId, operationId, action, interruptActive }).then(normalizeHelperOperationResult),
-  helperUpdate: (sessionId: string, interruptActive = false) =>
-    call("terminal_helper_operation", { sessionId, action: "update", interruptActive }).then(normalizeHelperOperationResult),
+  // interruptSessions is the number of running sessions the user agreed to end with interruptActive, -1 when the
+  // confirmation named an unknown number; an update that finds more running is postponed.
+  helperUpdate: (sessionId: string, interruptActive = false, interruptSessions = -1) =>
+    call("terminal_helper_operation", {
+      sessionId, action: "update", interruptActive, ...(interruptActive ? { interruptSessions } : {}),
+    }).then(normalizeHelperOperationResult),
   helperOffline: (sessionId: string, path: string, sha256?: string, confirmed = false) =>
     call("terminal_helper_offline", { sessionId, path, sha256, confirmed }).then(normalizeHelperOperationResult),
   closeTab: (tabId: string, mode?: "kill" | "detach", sessionId?: string) =>

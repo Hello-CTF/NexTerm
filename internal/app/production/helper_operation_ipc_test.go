@@ -143,6 +143,18 @@ func TestHelperDTOFromDaemonReportsEvidenceAndRealUpdateOutcome(t *testing.T) {
 	if result.Update == nil || result.Update.Status != "deferred" || result.Update.Detail == "" {
 		t.Fatalf("deferred outcome = %+v", result.Update)
 	}
+	if result.Update.ActivityKnown || result.Update.ActiveSessions != 0 {
+		t.Fatalf("an activity no update read was reported as known: %+v", result.Update)
+	}
+	daemon.Activity, daemon.ActivityKnown = supervisor.ActivitySnapshot{PTY: 2, Exec: 1}, true
+	result = helperDTOFromDaemon("session-a", "update", daemon)
+	if !result.Update.ActivityKnown || result.Update.ActiveSessions != 3 {
+		t.Fatalf("deferred outcome lost the running processes: %+v", result.Update)
+	}
+	encoded, err := json.Marshal(helperUpdateDTO{})
+	if err != nil || !strings.Contains(string(encoded), `"activityKnown":false`) {
+		t.Fatalf("an unknown activity must be stated, not omitted: %s %v", encoded, err)
+	}
 
 	newer := supervisor.RuntimeMetadata{Version: "v1.5.0", Commit: "newer-commit", Protocol: protocol, SHA256: "cccc"}
 	daemon.RunningMetadata, daemon.MetadataKnown = newer, true
@@ -815,7 +827,7 @@ func TestProductionHelperRollbackReturnsStructuredResult(t *testing.T) {
 	oldPath, _ := buildHelperUpdateBinaries(t)
 	failingPath := buildFailingHelper(t)
 	service, _, sessionID := newHelperUpdateService(t, oldPath)
-	if _, err := service.ensure(t.Context(), sessionID, "update"); err != nil {
+	if _, err := service.ensure(t.Context(), sessionID, "update", -1); err != nil {
 		t.Fatal(err)
 	}
 	service.ssh.HelperExecutable = failingPath

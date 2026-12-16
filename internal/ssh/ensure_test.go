@@ -815,7 +815,7 @@ func fakeUploadSource(digest string) UploadSource {
 type fakeDaemonClient struct {
 	list     func(context.Context) ([]supervisor.Info, error)
 	metadata func(context.Context) (supervisor.RuntimeMetadata, bool, error)
-	idle     func(context.Context) error
+	activity func(context.Context) (supervisor.ActivitySnapshot, error)
 }
 
 func (c *fakeDaemonClient) List(ctx context.Context) ([]supervisor.Info, error) {
@@ -832,11 +832,17 @@ func (c *fakeDaemonClient) RuntimeMetadata(ctx context.Context) (supervisor.Runt
 	return supervisor.RuntimeMetadata{}, false, nil
 }
 
-func (c *fakeDaemonClient) RequireIdle(ctx context.Context) error {
-	if c.idle != nil {
-		return c.idle(ctx)
+func (c *fakeDaemonClient) Activity(ctx context.Context) (supervisor.ActivitySnapshot, error) {
+	if c.activity != nil {
+		return c.activity(ctx)
 	}
-	return nil
+	return supervisor.ActivitySnapshot{}, nil
+}
+
+func activeFakeDaemon(pty int) func(context.Context) (supervisor.ActivitySnapshot, error) {
+	return func(context.Context) (supervisor.ActivitySnapshot, error) {
+		return supervisor.ActivitySnapshot{PTY: pty}, nil
+	}
 }
 
 func provenFakeDaemonClient(digest string) *fakeDaemonClient {
@@ -1709,12 +1715,16 @@ func (h *helperUpdateHarness) update(ctx context.Context, interrupt bool) (*Daem
 }
 
 func (h *helperUpdateHarness) ensure(ctx context.Context, interrupt bool) (*Daemon, error) {
+	return h.ensureWith(ctx, EnsureOptions{InterruptActive: interrupt, AgreedActive: -1})
+}
+
+func (h *helperUpdateHarness) ensureWith(ctx context.Context, options EnsureOptions) (*Daemon, error) {
 	h.host.discovery = h.location.target.DataRoot + "\nLinux\namd64\n501\n"
 	h.resolver.HelperExecutable = h.source.Path
 	h.resolver.RetryBackoff = -1
 	h.resolver.hostFor = func(context.Context, *transportssh.Client) (Host, error) { return h.host, nil }
 	h.resolver.inspect = func(string) (UploadSource, error) { return *h.source, nil }
-	return h.resolver.EnsureDaemonWithOptions(ctx, nil, EnsureOptions{InterruptActive: interrupt})
+	return h.resolver.EnsureDaemonWithOptions(ctx, nil, options)
 }
 
 func TestEnsureDaemonCompatibleReleaseDifferenceContinues(t *testing.T) {
@@ -1788,7 +1798,7 @@ func TestEnsureDaemonUpdatesAHelperOfAnEarlierRelease(t *testing.T) {
 
 func TestEnsureDaemonWithOptionsDefersDiscoveredContentAddressedUpdate(t *testing.T) {
 	h := newHelperUpdateHarness(t)
-	h.oldClient.idle = func(context.Context) error { return supervisor.ErrActiveSessions }
+	h.oldClient.activity = activeFakeDaemon(2)
 	daemon, err := h.ensure(t.Context(), false)
 	if err != nil {
 		t.Fatal(err)
@@ -1812,7 +1822,7 @@ func TestEnsureDaemonWithOptionsDefersDiscoveredContentAddressedUpdate(t *testin
 
 func TestEnsureDaemonWithOptionsInterruptsDiscoveredContentAddressedUpdate(t *testing.T) {
 	h := newHelperUpdateHarness(t)
-	h.oldClient.idle = func(context.Context) error { return supervisor.ErrActiveSessions }
+	h.oldClient.activity = activeFakeDaemon(2)
 	daemon, err := h.ensure(t.Context(), true)
 	if err != nil {
 		t.Fatal(err)
@@ -1825,6 +1835,45 @@ func TestEnsureDaemonWithOptionsInterruptsDiscoveredContentAddressedUpdate(t *te
 	}
 	if digest := h.host.digests[h.oldBinary]; digest != h.oldDigest {
 		t.Fatalf("old executable was removed during switch: %q", digest)
+	}
+}
+
+func TestEnsureDaemonRecordsTheActivityAnUpdateWasDeferredFor(t *testing.T) {
+	h := newHelperUpdateHarness(t)
+	h.oldClient.activity = activeFakeDaemon(3)
+	daemon, err := h.ensure(t.Context(), false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !daemon.Update.Deferred || !daemon.ActivityKnown || daemon.Activity.Total() != 3 {
+		t.Fatalf("deferred update = %+v activity=%+v known=%v, want 3 running processes recorded", daemon.Update, daemon.Activity, daemon.ActivityKnown)
+	}
+}
+
+func TestEnsureDaemonInterruptsNoMoreProcessesThanAgreed(t *testing.T) {
+	for _, tc := range []struct {
+		name      string
+		agreed    int
+		interrupt bool
+	}{
+		{name: "more running than agreed", agreed: 1},
+		{name: "as many as agreed", agreed: 2, interrupt: true},
+		{name: "unknown number agreed", agreed: -1, interrupt: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			h := newHelperUpdateHarness(t)
+			h.oldClient.activity = activeFakeDaemon(2)
+			daemon, err := h.ensureWith(t.Context(), EnsureOptions{InterruptActive: true, AgreedActive: tc.agreed})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if killed := h.host.sawCommand("kill -TERM"); killed != tc.interrupt {
+				t.Fatalf("interrupted=%v, want %v (update %+v)", killed, tc.interrupt, daemon.Update)
+			}
+			if !tc.interrupt && (!daemon.Update.Deferred || daemon.Update.Updated) {
+				t.Fatalf("update beyond the agreed count was not deferred: %+v", daemon.Update)
+			}
+		})
 	}
 }
 

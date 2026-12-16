@@ -181,6 +181,10 @@ type helperUpdateDTO struct {
 	Updated     bool   `json:"updated"`
 	Interrupted bool   `json:"interrupted"`
 	RolledBack  bool   `json:"rolledBack"`
+	// ActiveSessions counts the processes running in the helper when the update checked it; it is meaningful only
+	// when ActivityKnown is set, so an unknown number is never shown as 0.
+	ActiveSessions int  `json:"activeSessions"`
+	ActivityKnown  bool `json:"activityKnown"`
 }
 
 type helperOfflineDTO struct {
@@ -293,6 +297,10 @@ func helperDTOFromDaemon(sessionID, action string, daemon *sshdaemon.Daemon) hel
 	update := &helperUpdateDTO{
 		Status: "unknown", Updated: daemon.Update.Updated,
 		Interrupted: daemon.Update.Interrupted, RolledBack: daemon.Update.RolledBack,
+		ActivityKnown: daemon.ActivityKnown,
+	}
+	if daemon.ActivityKnown {
+		update.ActiveSessions = daemon.Activity.Total()
 	}
 	switch {
 	case daemon.Update.RolledBack:
@@ -366,7 +374,9 @@ func appHelperVersion(release, commit string) helperVersionDTO {
 	return local
 }
 
-func (s *productionHelperService) ensure(ctx context.Context, sessionID, action string) (helperOperationDTO, error) {
+// ensure runs a helper status check or update. agreed is the number of running processes the user agreed to end
+// with update_interrupt; a negative value means an unknown number.
+func (s *productionHelperService) ensure(ctx context.Context, sessionID, action string, agreed int) (helperOperationDTO, error) {
 	connected, err := s.sessions.SessionFor(ctx, sessionID)
 	if err != nil {
 		return helperOperationDTO{}, err
@@ -393,10 +403,17 @@ func (s *productionHelperService) ensure(ctx context.Context, sessionID, action 
 	if action == "status" {
 		resolver.DisableAutoInstall = true
 	}
-	options := sshdaemon.EnsureOptions{InterruptActive: action == "update_interrupt"}
+	options := sshdaemon.EnsureOptions{InterruptActive: action == "update_interrupt", AgreedActive: agreed}
 	daemon, err := resolver.EnsureDaemonWithOptions(ctx, client, options)
 	if daemon == nil {
 		return helperOperationDTO{}, err
+	}
+	if err == nil && !daemon.ActivityKnown {
+		// A status check counts the running sessions too, so a later consent to interrupt them names the number.
+		// A failed read leaves it unknown.
+		if activity, activityErr := daemon.Client().Activity(ctx); activityErr == nil {
+			daemon.Activity, daemon.ActivityKnown = activity, true
+		}
 	}
 	return helperDTOFromDaemon(sessionID, action, daemon), err
 }

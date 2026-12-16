@@ -79,6 +79,10 @@ type Daemon struct {
 	MetadataKnown   bool
 	Temporary       bool
 	Update          HelperUpdateStatus
+	// Activity counts the processes the helper ran when an update last
+	// checked it; ActivityKnown is false when no update read it.
+	Activity      supervisor.ActivitySnapshot
+	ActivityKnown bool
 }
 
 func (d *Daemon) dial(ctx context.Context) (net.Conn, error) {
@@ -113,6 +117,10 @@ func (d *Daemon) RequireIdle(ctx context.Context) error {
 // active processes are interrupted only when InterruptActive is explicitly set.
 type EnsureOptions struct {
 	InterruptActive bool
+	// AgreedActive is how many running processes the user agreed to end
+	// with InterruptActive; a negative value means an unknown number. An
+	// update that finds more processes running is deferred.
+	AgreedActive int
 }
 
 // Resolver resolves the durable provider for an SSH session transport,
