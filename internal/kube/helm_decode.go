@@ -120,8 +120,9 @@ type helmHead struct {
 	}
 }
 
-// decodeHelmHead reads only the info and chart metadata of a release, streaming: the manifest, templates, files
-// and values are skipped without being kept, and reading stops once both are found (Helm writes them first).
+// decodeHelmHead reads only the info, the chart metadata and the user-supplied values of a release, streaming: the
+// manifest, templates, files and chart values are skipped without being kept, and reading stops at the first other
+// member after the info and the chart (Helm writes name, info, chart and config first). The values only serve to scrub the description and are dropped.
 func decodeHelmHead(text string, budget *helmBudget) (helmHead, error) {
 	stream, done, err := helmStream(text, budget)
 	if err != nil {
@@ -130,7 +131,9 @@ func decodeHelmHead(text string, budget *helmBudget) (helmHead, error) {
 	defer done()
 	scan := &jsonScan{r: bufio.NewReaderSize(stream, 32<<10)}
 	var head helmHead
-	var haveInfo, haveChart bool
+	var haveInfo, haveChart, haveConfig bool
+	var config any
+	configRead := false
 	first, err := scan.nonSpace()
 	if err != nil {
 		return helmHead{}, decodeFailure(err)
@@ -139,7 +142,7 @@ func decodeHelmHead(text string, budget *helmBudget) (helmHead, error) {
 		switch key {
 		case "info":
 			haveInfo = true
-			return haveChart, scan.object(first, func(key string, first byte) (bool, error) {
+			return haveChart && haveConfig, scan.object(first, func(key string, first byte) (bool, error) {
 				var target *string
 				switch key {
 				case "last_deployed":
@@ -155,20 +158,40 @@ func decodeHelmHead(text string, budget *helmBudget) (helmHead, error) {
 			})
 		case "chart":
 			haveChart = true
-			return haveInfo, scan.object(first, func(key string, first byte) (bool, error) {
+			return haveInfo && haveConfig, scan.object(first, func(key string, first byte) (bool, error) {
 				if key != "metadata" {
 					return false, scan.value(first, nil, 0)
 				}
-				// The rest of the chart is skipped unless the info was read already, so the walk stays in step.
-				return haveInfo, scan.capture(first, &head.Chart)
+				// The rest of the chart is skipped unless everything else was read already.
+				return haveInfo && haveConfig, scan.capture(first, &head.Chart)
 			})
+		case "config":
+			haveConfig = true
+			err := scan.capture(first, &config)
+			if errors.Is(err, errHelmField) {
+				err = nil
+			} else if err == nil {
+				configRead = true
+			}
+			return haveInfo && haveChart, err
 		default:
+			// Helm leaves config out when the user supplied no values, so once the info and the chart are read any
+			// other member, such as the manifest, ends the walk without being read.
+			if haveInfo && haveChart {
+				return true, nil
+			}
 			return false, scan.value(first, nil, 0)
 		}
 	})
 	if err != nil {
 		return helmHead{}, decodeFailure(err)
 	}
+	// Values too large to read leave only the pattern scrub for the description.
+	hidden := map[string]bool{}
+	if configRead {
+		redactValues(config, hidden)
+	}
+	head.Info.Description = newScrubber(hidden)(head.Info.Description)
 	return head, nil
 }
 
@@ -193,14 +216,22 @@ func (s *jsonScan) nonSpace() (byte, error) {
 // value reads one JSON value starting at first, copying it into out when out is set (at most limit bytes).
 func (s *jsonScan) value(first byte, out *bytes.Buffer, limit int) error {
 	depth := 0
-	inString, escaped := false, false
+	inString, escaped, over := false, false, false
+	// A value past the limit is read to its end, so the walk stays in step, and then reported.
+	finish := func() error {
+		if over {
+			return errHelmField
+		}
+		return nil
+	}
 	b := first
 	for {
 		if out != nil {
 			if out.Len() >= limit {
-				return errHelmField
+				over, out = true, nil
+			} else {
+				out.WriteByte(b)
 			}
-			out.WriteByte(b)
 		}
 		switch {
 		case inString:
@@ -212,7 +243,7 @@ func (s *jsonScan) value(first byte, out *bytes.Buffer, limit int) error {
 			case b == '"':
 				inString = false
 				if depth == 0 {
-					return nil
+					return finish()
 				}
 			}
 		case b == '"':
@@ -225,18 +256,18 @@ func (s *jsonScan) value(first byte, out *bytes.Buffer, limit int) error {
 		case b == '}' || b == ']':
 			depth--
 			if depth <= 0 {
-				return nil
+				return finish()
 			}
 		case depth == 0:
 			next, err := s.r.Peek(1)
 			if errors.Is(err, io.EOF) {
-				return nil
+				return finish()
 			}
 			if err != nil {
 				return err
 			}
 			if c := next[0]; c == ',' || c == '}' || c == ']' || c == ' ' || c == '\n' || c == '\r' || c == '\t' {
-				return nil
+				return finish()
 			}
 		}
 		var err error

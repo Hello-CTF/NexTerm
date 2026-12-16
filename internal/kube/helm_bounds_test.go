@@ -2,7 +2,9 @@ package kube
 
 import (
 	"bytes"
+	"compress/gzip"
 	"context"
+	"encoding/base64"
 	"errors"
 	"fmt"
 	"runtime"
@@ -10,20 +12,59 @@ import (
 	"testing"
 )
 
-// helmOrderedJSON writes a release with its members in the given order, the large field repeated size bytes.
+// helmHeadJSON writes the members Helm puts first; the release without user values has no config, as Helm omits it.
+func helmHeadJSON(name string, revision int) string {
+	config := `,"config":{"x":[1,2,{"y":"z"}]}`
+	if strings.HasSuffix(name, "-plain") {
+		config = ""
+	}
+	return fmt.Sprintf(`"name":%q,"namespace":"apps","version":%d,"info":{"status":"deployed","description":"Install complete","notes":"n"},"chart":{"metadata":{"name":"big","version":"1.0.0"},"templates":[{"name":"t","data":"%s"}],"values":{"a":"b"}}%s`,
+		name, revision, strings.Repeat("T", 1024), config)
+}
+
+// helmOrderedJSON writes a release in Helm's member order, or with the manifest of size bytes first.
 func helmOrderedJSON(name string, revision, size int, largeFirst bool) []byte {
-	head := fmt.Sprintf(`"name":%q,"namespace":"apps","version":%d,"info":{"status":"deployed","description":"Install complete","notes":"n"},"chart":{"metadata":{"name":"big","version":"1.0.0"},"templates":[{"name":"t","data":"%s"}],"values":{"a":"b"}}`,
-		name, revision, strings.Repeat("T", 1024))
-	large := `"manifest":"` + strings.Repeat("A", size) + `","config":{"x":[1,2,{"y":"z"}]}`
+	head := helmHeadJSON(name, revision)
+	large := `"manifest":"` + strings.Repeat("A", size) + `"`
 	if largeFirst {
 		return []byte("{" + large + "," + head + "}")
 	}
 	return []byte("{" + head + "," + large + "}")
 }
 
+// largeHelmReleases encodes releases whose manifests are size bytes each. The large part is compressed once and
+// shared: a gzip stream may hold several members, which the reader joins.
+func largeHelmReleases(t *testing.T, names []string, size int, largeFirst bool) []string {
+	t.Helper()
+	compress := func(text string) []byte {
+		var buffer bytes.Buffer
+		writer := gzip.NewWriter(&buffer)
+		_, _ = writer.Write([]byte(text))
+		if err := writer.Close(); err != nil {
+			t.Fatal(err)
+		}
+		return buffer.Bytes()
+	}
+	large := compress(`"manifest":"` + strings.Repeat("A", size) + `"`)
+	texts := make([]string, 0, len(names))
+	for _, name := range names {
+		var parts [][]byte
+		if largeFirst {
+			parts = [][]byte{compress("{"), large, compress("," + helmHeadJSON(name, 1) + "}")}
+		} else {
+			parts = [][]byte{compress("{" + helmHeadJSON(name, 1) + ","), large, compress("}")}
+		}
+		texts = append(texts, base64.StdEncoding.EncodeToString(bytes.Join(parts, nil)))
+	}
+	return texts
+}
+
 func TestHelmHeadDecodingReadsOnlyMetadata(t *testing.T) {
 	for _, largeFirst := range []bool{false, true} {
 		head, err := decodeHelmHead(helmEncodeBytes(t, helmOrderedJSON("web", 3, 1<<20, largeFirst)), nil)
+		if err == nil {
+			_, err = decodeHelmHead(helmEncodeBytes(t, helmOrderedJSON("web-plain", 3, 1<<20, largeFirst)), nil)
+		}
 		if err != nil || head.Info.Status != "deployed" || head.Info.Description != "Install complete" || head.Chart.Name != "big" || head.Chart.Version != "1.0.0" {
 			t.Fatalf("largeFirst=%v head = %+v, %v", largeFirst, head, err)
 		}
@@ -63,9 +104,15 @@ func TestHelmListingStaysWithinMemoryBudget(t *testing.T) {
 	for _, largeFirst := range []bool{false, true} {
 		fake := newFakeCluster(t)
 		store := newHelmStore()
-		for index := range releases {
-			name := fmt.Sprintf("big-%02d", index)
-			store.addSecret("apps", name, 1, "deployed", helmEncodeBytes(t, helmOrderedJSON(name, 1, size, largeFirst)))
+		names := make([]string, releases)
+		for index := range names {
+			names[index] = fmt.Sprintf("big-%02d", index)
+			if index%2 == 0 {
+				names[index] += "-plain"
+			}
+		}
+		for index, text := range largeHelmReleases(t, names, size, largeFirst) {
+			store.addSecret("apps", names[index], 1, "deployed", text)
 		}
 		fake.extra = store.serve
 		service := NewService(newResolver(fake.asset()))

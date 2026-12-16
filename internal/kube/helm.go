@@ -435,14 +435,74 @@ func (c *client) helmRevision(ctx context.Context, namespace, release string, re
 	return ref, record, nil
 }
 
+// detail redacts a revision for a read view. The values a redaction hides are also scrubbed wherever the chart
+// rendered them: in the manifest, the notes and the description, plain or base64-encoded.
 func (r helmRecord) detail(ref helmRef) HelmReleaseDetail {
+	hidden := map[string]bool{}
+	values := redactValues(cloneValue(r.Config), hidden)
+	computed := redactValues(coalesceValues(cloneValue(r.Chart.Values), cloneValue(r.Config)), hidden)
+	scrub := newScrubber(hidden)
+	release := r.summary(ref)
+	release.Description = scrub(release.Description)
 	return HelmReleaseDetail{
-		HelmRelease:    r.summary(ref),
-		Values:         valuesYAML(RedactValues(cloneValue(r.Config))),
-		ComputedValues: valuesYAML(RedactValues(coalesceValues(cloneValue(r.Chart.Values), cloneValue(r.Config)))),
-		Manifest:       RedactManifest(r.Manifest),
-		Notes:          redactURLs(r.Info.Notes).(string),
+		HelmRelease:    release,
+		Values:         valuesYAML(values),
+		ComputedValues: valuesYAML(computed),
+		Manifest:       redactManifest(r.Manifest, scrub),
+		Notes:          scrub(r.Info.Notes),
 	}
+}
+
+// secretAssignment finds a credential written as key=value or key: value inside text, such as --password=x in
+// container args, password=x in a configuration file a ConfigMap carries or "the password is x" in notes.
+var secretAssignment = regexp.MustCompile(`(?i)([a-z0-9_.-]*(?:password|passwd|passphrase|pass\b|secret|token|api[_-]?key|cookie|credential)[a-z0-9_.-]*)(["']?[ \t]*(?:[=:]|[ \t]+is[ \t])[ \t]*["']?)([^\s"',;&]+)`)
+
+// scrubText hides URL passwords and credential assignments in free text.
+func scrubText(text string) string {
+	text = redactURLs(text).(string)
+	return secretAssignment.ReplaceAllStringFunc(text, func(match string) string {
+		parts := secretAssignment.FindStringSubmatch(match)
+		if parts[3] == redactedValue {
+			return match
+		}
+		return parts[1] + parts[2] + redactedValue
+	})
+}
+
+// newScrubber returns a function that hides the given values, plain and base64-encoded, and the credentials
+// scrubText finds.
+func newScrubber(hidden map[string]bool) func(string) string {
+	var needles []string
+	for value := range hidden {
+		needles = append(needles, value, base64.StdEncoding.EncodeToString([]byte(value)), base64.RawStdEncoding.EncodeToString([]byte(value)))
+	}
+	// Longer needles first, so a value that contains another is replaced whole.
+	sort.Slice(needles, func(i, j int) bool { return len(needles[i]) > len(needles[j]) })
+	return func(text string) string {
+		for _, needle := range needles {
+			if needle != "" {
+				text = strings.ReplaceAll(text, needle, redactedValue)
+			}
+		}
+		return scrubText(text)
+	}
+}
+
+// scrubStrings applies scrub to every string of a value, in place.
+func scrubStrings(value any, scrub func(string) string) any {
+	switch typed := value.(type) {
+	case string:
+		return scrub(typed)
+	case map[string]any:
+		for key, item := range typed {
+			typed[key] = scrubStrings(item, scrub)
+		}
+	case []any:
+		for index, item := range typed {
+			typed[index] = scrubStrings(item, scrub)
+		}
+	}
+	return value
 }
 
 func valuesYAML(value any) string {
@@ -502,24 +562,27 @@ func coalesceValues(defaults, overrides any) any {
 // RedactValues hides credentials in Helm values, in place: every string and number beneath a key that looks like
 // it holds a credential (the words of secretEnvName), the value of {name, value} pairs whose name does, and the
 // password of every URL in a string.
-func RedactValues(value any) any {
+func RedactValues(value any) any { return redactValues(value, nil) }
+
+// redactValues redacts like RedactValues and records in hidden every string of at least four characters it hides.
+func redactValues(value any, hidden map[string]bool) any {
 	switch typed := value.(type) {
 	case map[string]any:
 		name, _ := typed["name"].(string)
-		if _, hasValue := typed["value"]; hasValue && name != "" && secretEnvName(name) && redactable(typed["value"]) {
-			typed["value"] = redactedValue
+		if _, hasValue := typed["value"]; hasValue && name != "" && secretEnvName(name) {
+			typed["value"] = redactLeaves(typed["value"], hidden)
 		}
 		for key, item := range typed {
 			if secretEnvName(key) {
-				typed[key] = redactLeaves(item)
+				typed[key] = redactLeaves(item, hidden)
 				continue
 			}
-			typed[key] = RedactValues(item)
+			typed[key] = redactValues(item, hidden)
 		}
 		return typed
 	case []any:
 		for index, item := range typed {
-			typed[index] = RedactValues(item)
+			typed[index] = redactValues(item, hidden)
 		}
 		return typed
 	default:
@@ -528,20 +591,23 @@ func RedactValues(value any) any {
 }
 
 // redactLeaves replaces every string and number beneath a credential-like key, keeping the structure and switches.
-func redactLeaves(value any) any {
+func redactLeaves(value any, hidden map[string]bool) any {
 	switch typed := value.(type) {
 	case map[string]any:
 		for key, item := range typed {
-			typed[key] = redactLeaves(item)
+			typed[key] = redactLeaves(item, hidden)
 		}
 		return typed
 	case []any:
 		for index, item := range typed {
-			typed[index] = redactLeaves(item)
+			typed[index] = redactLeaves(item, hidden)
 		}
 		return typed
 	default:
 		if redactable(value) {
+			if text, ok := value.(string); ok && hidden != nil && len(text) >= 4 && text != redactedValue {
+				hidden[text] = true
+			}
 			return redactedValue
 		}
 		return value
@@ -618,7 +684,10 @@ func manifestObjects(manifest string) ([]manifestObject, error) {
 // RedactManifest redacts each object of a rendered manifest like a read view (Secret values, credential-like
 // environment values, URL passwords) and keeps the "# Source:" lines. A document that is not a readable object
 // is left out, since it cannot be checked.
-func RedactManifest(manifest string) string {
+func RedactManifest(manifest string) string { return redactManifest(manifest, scrubText) }
+
+// redactManifest redacts like RedactManifest and passes every string of every object through scrub.
+func redactManifest(manifest string, scrub func(string) string) string {
 	unreadable := "# " + msg.T("(this document could not be read and is not shown)") + "\n"
 	objects, err := manifestObjects(manifest)
 	if err != nil {
@@ -635,6 +704,7 @@ func RedactManifest(manifest string) string {
 			continue
 		}
 		RedactObject(KubeResourceRef{}, item.object)
+		scrubStrings(item.object, scrub)
 		data, err := yaml.Marshal(item.object)
 		if err != nil {
 			out.WriteString(unreadable)

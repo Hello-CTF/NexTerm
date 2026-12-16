@@ -7,7 +7,7 @@ import (
 
 // secretEnvWords mark an environment variable whose value is a credential.
 var secretEnvWords = []string{
-	"PASSWORD", "PASSWD", "PWD", "SECRET", "TOKEN", "KEY", "CREDENTIAL", "AUTH", "PRIVATE", "DSN", "CONN", "CERT",
+	"PASSWORD", "PASSWD", "PASSPHRASE", "PASS", "COOKIE", "PWD", "SECRET", "TOKEN", "KEY", "CREDENTIAL", "AUTH", "PRIVATE", "DSN", "CONN", "CERT",
 }
 
 // urlPassword finds the password of a URL's userinfo, such as postgres://app:pw@db; the user and the host stay.
