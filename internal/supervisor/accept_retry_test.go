@@ -53,9 +53,9 @@ func TestAcceptLoopSurvivesTransientErrors(t *testing.T) {
 		errs:   []error{syscall.EMFILE, syscall.ECONNABORTED, syscall.EMFILE},
 		closed: make(chan struct{}),
 	}
-	server := &Server{listener: listener, conns: map[*serverConn]struct{}{}}
+	server := &Server{conns: map[*serverConn]struct{}{}}
 	server.wg.Add(1)
-	go server.acceptLoop(server.listener)
+	go server.acceptLoop(listener)
 
 	deadline := time.Now().Add(5 * time.Second)
 	for listener.callCount() < 4 {

@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"net"
+	"path/filepath"
 	"sync"
 	"time"
 
@@ -22,7 +23,11 @@ const (
 type DialFunc func(ctx context.Context) (net.Conn, error)
 
 type Client struct {
+	// socketPath is the first endpoint, named in messages; endpoints are
+	// dialled in order on every connection, so a helper found on a later
+	// one is still reached once an earlier one appears or vanishes.
 	socketPath    string
+	endpoints     []string
 	stateDir      string
 	stateDigest   string
 	dial          DialFunc
@@ -97,7 +102,27 @@ func (c *Client) pushStateRules(ctx context.Context, conn *clientConn) error {
 }
 
 func NewClient(socketPath, stateDir string) *Client {
-	return &Client{socketPath: endpointPath(socketPath), stateDir: stateDir, maxExecOutput: defaultMaxExecOutput}
+	path := endpointPath(socketPath)
+	return &Client{socketPath: path, endpoints: []string{path}, stateDir: stateDir, maxExecOutput: defaultMaxExecOutput}
+}
+
+// NewHelperClient returns a client of the helper of stateDir that dials each
+// of its endpoints in order (see helperEndpoints).
+func NewHelperClient(stateDir string) (*Client, error) {
+	absolute, err := filepath.Abs(stateDir)
+	if err != nil || stateDir == "" {
+		return nil, fmt.Errorf("%w: helper state directory is required", ErrInvalidInput)
+	}
+	endpoints, err := helperEndpoints(absolute, ProtocolVersion)
+	if err != nil {
+		return nil, err
+	}
+	client := NewClient(endpoints[0], absolute)
+	client.endpoints = client.endpoints[:0]
+	for _, endpoint := range endpoints {
+		client.endpoints = append(client.endpoints, endpointPath(endpoint))
+	}
+	return client, nil
 }
 
 // NewRemoteClient returns a Client that speaks the supervisor protocol over
@@ -606,7 +631,28 @@ func (c *Client) dialNet(ctx context.Context) (net.Conn, error) {
 	if c.dial != nil {
 		return c.dial(ctx)
 	}
-	return dialSocket(ctx, c.socketPath)
+	return dialEndpoints(ctx, c.endpoints)
+}
+
+// Endpoints lists the endpoints a local client dials, in order; empty for a
+// remote client.
+func (c *Client) Endpoints() []string {
+	return append([]string(nil), c.endpoints...)
+}
+
+// dialEndpoints connects to the first endpoint that has a listener. An
+// endpoint that answers with any other error ends the search: something
+// serves it.
+func dialEndpoints(ctx context.Context, endpoints []string) (net.Conn, error) {
+	err := fmt.Errorf("%w: no endpoint", ErrInvalidInput)
+	for _, endpoint := range endpoints {
+		var conn net.Conn
+		conn, err = dialSocket(ctx, endpoint)
+		if err == nil || !noListener(err) {
+			return conn, err
+		}
+	}
+	return nil, err
 }
 
 type clientFrame struct {

@@ -7,6 +7,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -14,16 +15,24 @@ import (
 	"github.com/Hello-CTF/NexTerm/internal/transport/base"
 )
 
-// removeEndpointDir deletes the socket directory the way an age-based temp
-// cleaner (macOS dirhelper, systemd-tmpfiles) does, while the helper runs.
-func removeEndpointDir(t *testing.T, stateDir string) {
+// removeEndpoints deletes every endpoint of the helper of stateDir while it
+// runs: the stable socket, and the temp directory the way an age-based temp
+// cleaner (macOS dirhelper, systemd-tmpfiles) does.
+func removeEndpoints(t *testing.T, stateDir string) {
 	t.Helper()
-	endpoint, err := HelperEndpoint(stateDir)
+	endpoints, err := helperEndpoints(stateDir, ProtocolVersion)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := os.RemoveAll(filepath.Dir(endpoint)); err != nil {
-		t.Fatal(err)
+	for _, endpoint := range endpoints {
+		if filepath.Dir(endpoint) == stateDir {
+			err = os.Remove(endpoint)
+		} else {
+			err = os.RemoveAll(filepath.Dir(endpoint))
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
 	}
 }
 
@@ -47,7 +56,7 @@ func TestInspectHelperDoesNotReportAHelperWithADeletedEndpointAsNotRunning(t *te
 	readUntil(t, attachment, "endpoint-gone-marker")
 	_ = attachment.Close()
 
-	removeEndpointDir(t, stateDir)
+	removeEndpoints(t, stateDir)
 	_, err = InspectHelper(ctx, stateDir)
 	if err == nil || errors.Is(err, ErrHelperNotRunning) || !errors.Is(err, ErrHelperUnreachable) {
 		t.Fatalf("inspect of a running helper without its endpoint = %v, want ErrHelperUnreachable", err)
@@ -57,6 +66,32 @@ func TestInspectHelperDoesNotReportAHelperWithADeletedEndpointAsNotRunning(t *te
 	}
 	if count := helperProcessCount(t, stateDir); count != 1 {
 		t.Fatalf("%d helper processes run, want only the original", count)
+	}
+
+	// Ending it needs consent that covers its recorded terminals.
+	var unreachable *UnreachableHelperError
+	if _, err := InspectHelper(ctx, stateDir); !errors.As(err, &unreachable) || unreachable.Sessions != 1 || unreachable.PID <= 0 {
+		t.Fatalf("unreachable helper = %+v (%v), want its pid and one recorded terminal", unreachable, err)
+	}
+	fewer := *unreachable
+	fewer.Sessions = 0
+	if err := StopUnreachableHelper(ctx, stateDir, fewer.ConsentToken()); !errors.Is(err, ErrHelperChanged) {
+		t.Fatalf("stop with consent for fewer terminals = %v, want ErrHelperChanged", err)
+	}
+	other := *unreachable
+	other.PID++
+	if err := StopUnreachableHelper(ctx, stateDir, other.ConsentToken()); !errors.Is(err, ErrHelperChanged) {
+		t.Fatalf("stop with consent for another pid = %v, want ErrHelperChanged", err)
+	}
+	if count := helperProcessCount(t, stateDir); count != 1 {
+		t.Fatal("a refused stop ended the helper")
+	}
+	if err := StopUnreachableHelper(ctx, stateDir, unreachable.ConsentToken()); err != nil {
+		t.Fatal(err)
+	}
+	waitForHelperExit(t, stateDir)
+	if _, err := InspectHelper(ctx, stateDir); !errors.Is(err, ErrHelperNotRunning) {
+		t.Fatalf("inspect after ending the unreachable helper = %v, want ErrHelperNotRunning", err)
 	}
 }
 
@@ -102,17 +137,126 @@ func TestServerRestoresADeletedEndpoint(t *testing.T) {
 		t.Fatalf("the endpoint was not kept fresh for age-based cleaners: %v %v", info, err)
 	}
 
+	listed := func(stage string) {
+		t.Helper()
+		infos, err := testClient(t, server).List(context.Background())
+		if err != nil {
+			t.Fatalf("%s: %v", stage, err)
+		}
+		if len(infos) != 1 || infos[0].ID != session.ID() || infos[0].Dead {
+			t.Fatalf("%s: sessions through the restored endpoint = %+v", stage, infos)
+		}
+	}
+	// Only the socket goes: the lock this server holds still guards the path.
+	if err := os.Remove(socketPath); err != nil {
+		t.Fatal(err)
+	}
+	if restored, err := server.maintainEndpoint(); err != nil || !restored {
+		t.Fatalf("maintain a deleted socket = %v, %v; want it restored", restored, err)
+	}
+	listed("socket deleted")
+	// The whole directory goes, lock included.
 	if err := os.RemoveAll(filepath.Dir(socketPath)); err != nil {
 		t.Fatal(err)
 	}
 	if restored, err := server.maintainEndpoint(); err != nil || !restored {
-		t.Fatalf("maintain a deleted endpoint = %v, %v; want it restored", restored, err)
+		t.Fatalf("maintain a deleted endpoint directory = %v, %v; want it restored", restored, err)
 	}
-	infos, err := testClient(t, server).List(context.Background())
+	listed("directory deleted")
+	// Only the lock goes: it is taken again, so no other server can bind.
+	if err := os.Remove(socketPath + ".lock"); err != nil {
+		t.Fatal(err)
+	}
+	if restored, err := server.maintainEndpoint(); err != nil || restored {
+		t.Fatalf("maintain a deleted lock = %v, %v; want it locked again without a new listener", restored, err)
+	}
+	if _, err := os.Stat(socketPath + ".lock"); err != nil {
+		t.Fatalf("lock after maintain: %v", err)
+	}
+	if unlock, err := lockSocket(socketPath); err == nil {
+		unlock()
+		t.Fatal("the recreated lock is not held")
+	}
+	listed("lock deleted")
+}
+
+// A current helper listens in its state directory first and in the temp
+// directory for older clients; a current client reaches a helper of either
+// kind, and keeps finding it when the stable socket appears or goes.
+func TestHelperEndpointsServeOldAndNewClients(t *testing.T) {
+	// A short state directory, so the stable socket fits whatever TMPDIR is.
+	base, err := os.MkdirTemp("", "nxep")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(infos) != 1 || infos[0].ID != session.ID() || infos[0].Dead {
-		t.Fatalf("sessions through the restored endpoint = %+v", infos)
+	t.Cleanup(func() { _ = os.RemoveAll(base) })
+	supervisor, err := New(Config{StateDir: filepath.Join(base, "state"), CommandTimeout: 5 * time.Second})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = supervisor.Close() })
+	stateDir := supervisor.StateDir()
+	endpoints, err := helperEndpoints(stateDir, ProtocolVersion)
+	if err != nil {
+		t.Fatal(err)
+	}
+	stable, ok := stableHelperEndpoint(stateDir, ProtocolVersion)
+	legacy, legacyErr := helperEndpoint(stateDir)
+	if !ok || legacyErr != nil || len(endpoints) != 2 || endpoints[0] != stable || endpoints[1] != legacy {
+		t.Fatalf("endpoints = %v, want [%s %s]", endpoints, stable, legacy)
+	}
+	if filepath.Dir(stable) != stateDir {
+		t.Fatalf("stable endpoint %s is not in the state directory", stable)
+	}
+	older, err := helperEndpoints(stateDir, ProtocolVersion-1)
+	if err != nil || len(older) != 1 {
+		t.Fatalf("an older protocol is probed at %v (%v), want its temp endpoint only", older, err)
+	}
+
+	shutdown := func(server *Server) {
+		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		defer cancel()
+		_ = server.Shutdown(ctx)
+	}
+	client, err := NewHelperClient(stateDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// An older helper listens only in the temp directory.
+	old, err := NewServer(supervisor, legacy)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := client.List(context.Background()); err != nil {
+		t.Fatalf("a current client did not reach an older helper: %v", err)
+	}
+	shutdown(old)
+
+	current, err := newServer(supervisor, endpoints, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { shutdown(current) })
+	for _, endpoint := range endpoints {
+		if _, err := NewClient(endpoint, stateDir).List(context.Background()); err != nil {
+			t.Fatalf("no answer on %s: %v", endpoint, err)
+		}
+	}
+	if err := os.Remove(stable); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := client.List(context.Background()); err != nil {
+		t.Fatalf("a current client did not fall back to the temp endpoint: %v", err)
+	}
+}
+
+func TestStableHelperEndpointFallsBackForALongStateDir(t *testing.T) {
+	long := "/" + strings.Repeat("d", stableEndpointMax)
+	if _, ok := stableHelperEndpoint(long, ProtocolVersion); ok {
+		t.Fatal("a socket path over the limit was offered")
+	}
+	endpoints, err := helperEndpoints(long, ProtocolVersion)
+	if err != nil || len(endpoints) != 1 || filepath.Dir(filepath.Dir(endpoints[0])) == long {
+		t.Fatalf("endpoints of a long state directory = %v (%v), want the temp endpoint only", endpoints, err)
 	}
 }

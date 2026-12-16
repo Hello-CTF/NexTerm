@@ -432,9 +432,9 @@ func cliStatus(args []string, getenv func(string) string, stdout, stderr io.Writ
 	if *verbose {
 		fmt.Fprintf(stdout, "Persistent terminal component directory: %s (%s)\n", stateDir, stateNote)
 	}
-	if endpoint, err := supervisor.HelperEndpoint(stateDir); err == nil {
+	if client, err := supervisor.NewHelperClient(stateDir); err == nil {
 		probeCtx, probeCancel := context.WithTimeout(ctx, 3*time.Second)
-		_, probeErr := supervisor.NewClient(endpoint, stateDir).List(probeCtx)
+		_, probeErr := client.List(probeCtx)
 		probeCancel()
 		switch {
 		case probeErr != nil && *verbose:
@@ -443,7 +443,7 @@ func cliStatus(args []string, getenv func(string) string, stdout, stderr io.Writ
 			fmt.Fprintln(stdout, "Persistent terminal component: not running")
 		default:
 			shared, ok := sharedHelperDir(dir)
-			printHelperBuild(ctx, stdout, stateDir, endpoint, ok && filepath.Clean(shared) == filepath.Clean(stateDir), *verbose)
+			printHelperBuild(ctx, stdout, stateDir, strings.Join(client.Endpoints(), ", "), ok && filepath.Clean(shared) == filepath.Clean(stateDir), *verbose)
 		}
 	}
 	collector := NewCollector(dir, time.Now)

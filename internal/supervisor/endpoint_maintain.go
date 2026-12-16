@@ -6,11 +6,19 @@ import (
 	"time"
 )
 
-// endpointBinding is one listening endpoint of a server with its lock.
+// endpointBinding is one listening endpoint of a server with its locks.
+// slot is the index of its path in Server.paths.
 type endpointBinding struct {
+	slot     int
 	listener net.Listener
 	identity endpointIdentity
-	unlock   func()
+	unlocks  []func()
+}
+
+func (b *endpointBinding) release() {
+	for _, unlock := range b.unlocks {
+		unlock()
+	}
 }
 
 // endpointMaintainInterval is how often a running helper checks its endpoint.
@@ -36,11 +44,11 @@ func (s *Server) maintainEndpointLoop(ctx context.Context, log *helperLog) {
 			// Logged once per distinct failure: the check repeats every interval.
 			if err.Error() != failed {
 				failed = err.Error()
-				log.event("endpoint_restore_failed", "endpoint", s.endpoint.Path(), "error", failed)
+				log.event("endpoint_restore_failed", "error", failed)
 			}
 		case restored:
 			failed = ""
-			log.event("endpoint_restored", "endpoint", s.endpoint.Path())
+			log.event("endpoint_restored", "endpoints", s.paths)
 		}
 	}
 }
