@@ -1,0 +1,266 @@
+package netguard
+
+import (
+	"context"
+	"errors"
+	"io"
+	"net"
+	"net/http"
+	"net/http/httptest"
+	"net/netip"
+	"net/url"
+	"strings"
+	"sync/atomic"
+	"testing"
+
+	"github.com/Hello-CTF/NexTerm/internal/ipc"
+)
+
+type egressSwitches struct {
+	serverHost         atomic.Bool
+	noPrivate          atomic.Bool
+	unresolvedViaProxy atomic.Bool
+}
+
+func newTestEgress(t *testing.T, switches *egressSwitches, resolver Resolver) (*Egress, *atomic.Int32) {
+	t.Helper()
+	var reports atomic.Int32
+	egress := NewEgress(Config{
+		Resolver:       resolver,
+		InterfaceAddrs: ownAddrs,
+		Settings: func(context.Context) (Settings, error) {
+			return Settings{
+				AllowServerHost:         switches.serverHost.Load(),
+				AllowPrivate:            !switches.noPrivate.Load(),
+				AllowUnresolvedViaProxy: switches.unresolvedViaProxy.Load(),
+			}, nil
+		},
+	}, func(error) { reports.Add(1) })
+	return egress, &reports
+}
+
+func requireForbidden(t *testing.T, err error, want string) {
+	t.Helper()
+	var ipcErr *ipc.Error
+	if !errors.As(err, &ipcErr) || ipcErr.Code != ipc.CodeForbidden || !strings.Contains(ipcErr.Message, want) {
+		t.Fatalf("error = %v, want a forbidden error mentioning %q", err, want)
+	}
+	if !Refused(err) || Refusal(err) != ipcErr {
+		t.Fatalf("the refusal of %v is not recognized", err)
+	}
+}
+
+func TestEgressNilKeepsTheCallersDialer(t *testing.T) {
+	var egress *Egress
+	if egress.Dialer(context.Background(), nil) != nil {
+		t.Fatal("a nil egress invented a dialer")
+	}
+	called := false
+	dial := egress.Dialer(context.Background(), func(context.Context, string, string) (net.Conn, error) {
+		called = true
+		return nil, io.EOF
+	})
+	if _, err := dial(context.Background(), "tcp", "127.0.0.1:1"); !errors.Is(err, io.EOF) || !called {
+		t.Fatalf("a nil egress changed the dial: %v", err)
+	}
+	if err := egress.Check(context.Background(), "127.0.0.1"); err != nil {
+		t.Fatal(err)
+	}
+	if err := egress.CheckDatagram(context.Background(), netip.MustParseAddr("169.254.169.254")); err != nil {
+		t.Fatal(err)
+	}
+	transport := &http.Transport{}
+	egress.GuardTransport(context.Background(), transport, true)
+	if transport.DialContext != nil || transport.Proxy != nil {
+		t.Fatal("a nil egress changed the transport")
+	}
+	egress.InvalidateSettings()
+}
+
+func TestEgressMessages(t *testing.T) {
+	switches := &egressSwitches{}
+	switches.noPrivate.Store(true)
+	egress, reports := newTestEgress(t, switches, &sequenceResolver{answers: map[string][]string{"internal.example": {"10.0.0.7"}}})
+	ctx := ipc.WithRole(context.Background(), "superadmin")
+	for host, want := range map[string]string{
+		"127.0.0.1":       "An administrator can allow connections to the server host",
+		"52.1.2.3":        "An administrator can allow connections to the server host",
+		"0.0.0.0":         "loopback or unspecified address",
+		"169.254.169.254": "link-local or cloud metadata address",
+		"10.0.0.1":        "private network address",
+		"192.0.2.1":       "reserved or special-purpose address",
+	} {
+		requireForbidden(t, egress.Check(ctx, host), want)
+	}
+	if reports.Load() != 0 {
+		t.Fatalf("a literal refusal was reported %d times", reports.Load())
+	}
+	// Only a super administrator learns that an address belongs to the server.
+	user := ipc.WithRole(context.Background(), "user")
+	for _, host := range []string{"127.0.0.1", "52.1.2.3"} {
+		err := egress.Check(user, host)
+		requireForbidden(t, err, "the address is not allowed on this server")
+		if strings.Contains(err.Error(), "NexTerm server") {
+			t.Fatalf("an account learned the server's address: %v", err)
+		}
+	}
+	reports.Store(0)
+	// Numeric forms some resolvers read as addresses are no names.
+	for _, host := range []string{"127.1", "0x7f000001", "2130706433", "0177.0.0.1"} {
+		requireForbidden(t, egress.Check(ctx, host), "the name did not resolve or its address is not allowed")
+	}
+	reports.Store(0)
+	// A name gets one message whatever it resolved to, or whether it resolved at all; the detail goes to the log.
+	requireForbidden(t, egress.Check(ctx, "internal.example"), "the name did not resolve or its address is not allowed")
+	requireForbidden(t, egress.Check(ctx, "missing.example"), "the name did not resolve or its address is not allowed")
+	if reports.Load() != 2 {
+		t.Fatalf("name refusals reported %d times, want 2", reports.Load())
+	}
+	// A unix socket would be a file on the server.
+	_, err := egress.Dialer(ctx, nil)(ctx, "unix", "/var/run/postgresql/.s.PGSQL.5432")
+	requireForbidden(t, err, "is not allowed on this server")
+}
+
+func listenLoopback(t *testing.T) net.Listener {
+	t.Helper()
+	listener, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = listener.Close() })
+	go func() {
+		for {
+			conn, err := listener.Accept()
+			if err != nil {
+				return
+			}
+			_ = conn.Close()
+		}
+	}()
+	return listener
+}
+
+func TestEgressDialerChecksEveryConnection(t *testing.T) {
+	switches := &egressSwitches{}
+	resolver := &sequenceResolver{answers: map[string][]string{"rebind.example": {"8.8.8.8", "127.0.0.1"}}}
+	egress, _ := newTestEgress(t, switches, resolver)
+	listener := listenLoopback(t)
+	_, port, _ := net.SplitHostPort(listener.Addr().String())
+	var dialed atomic.Value
+	dial := egress.Dialer(context.Background(), func(ctx context.Context, network, address string) (net.Conn, error) {
+		dialed.Store(address)
+		return (&net.Dialer{}).DialContext(ctx, network, listener.Addr().String())
+	})
+	ctx := context.Background()
+	_, err := dial(ctx, "tcp", listener.Addr().String())
+	requireForbidden(t, err, "is not allowed on this server")
+	switches.serverHost.Store(true)
+	egress.InvalidateSettings()
+	conn, err := dial(ctx, "tcp", listener.Addr().String())
+	if err != nil {
+		t.Fatalf("loopback with the switch on: %v", err)
+	}
+	_ = conn.Close()
+	switches.serverHost.Store(false)
+	egress.InvalidateSettings()
+	// The first answer passes and the connection goes to that address, never to the name.
+	conn, err = dial(ctx, "tcp", net.JoinHostPort("rebind.example", port))
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = conn.Close()
+	if dialed.Load() != net.JoinHostPort("8.8.8.8", port) {
+		t.Fatalf("dialed %v, want the checked address", dialed.Load())
+	}
+	// The name now resolves to loopback; the next connection is judged again once the cached answer expires.
+	egress.guard.mu.Lock()
+	delete(egress.guard.names, "rebind.example")
+	egress.guard.mu.Unlock()
+	_, err = dial(ctx, "tcp", net.JoinHostPort("rebind.example", port))
+	requireForbidden(t, err, "the name did not resolve or its address is not allowed")
+}
+
+func TestEgressTransportRefusesARedirectToARefusedTarget(t *testing.T) {
+	switches := &egressSwitches{}
+	switches.serverHost.Store(true)
+	egress, _ := newTestEgress(t, switches, nil)
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		http.Redirect(w, r, "http://169.254.169.254/latest/meta-data/", http.StatusFound)
+	}))
+	defer server.Close()
+	transport := &http.Transport{}
+	egress.GuardTransport(context.Background(), transport, false)
+	client := &http.Client{Transport: transport}
+	_, err := client.Get(server.URL)
+	requireForbidden(t, err, "link-local or cloud metadata address")
+}
+
+func TestEgressOperatorProxy(t *testing.T) {
+	switches := &egressSwitches{}
+	egress, _ := newTestEgress(t, switches, &sequenceResolver{})
+	var proxied atomic.Int32
+	// The operator's proxy listens on loopback, which accounts may not reach; it answers every request itself.
+	proxy := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		proxied.Add(1)
+		_, _ = io.WriteString(w, "ok")
+	}))
+	defer proxy.Close()
+	proxyURL, _ := url.Parse(proxy.URL)
+	// Like the environment's proxy, it is not used for loopback hosts.
+	transport := &http.Transport{Proxy: func(request *http.Request) (*url.URL, error) {
+		if addr, err := netip.ParseAddr(request.URL.Hostname()); err == nil && addr.IsLoopback() {
+			return nil, nil
+		}
+		return proxyURL, nil
+	}}
+	egress.GuardTransport(context.Background(), transport, true)
+	client := &http.Client{Transport: transport}
+	response, err := client.Get("http://8.8.8.8/v1/models")
+	if err != nil {
+		t.Fatalf("a request through the operator's proxy: %v", err)
+	}
+	_ = response.Body.Close()
+	_, err = client.Get("http://169.254.169.254/latest/meta-data/")
+	requireForbidden(t, err, "link-local or cloud metadata address")
+	// A name this server cannot resolve is refused, unless the administrator leaves such names to the proxy.
+	_, err = client.Get("http://only-the-proxy-resolves.example/v1/models")
+	requireForbidden(t, err, "the name did not resolve")
+	switches.unresolvedViaProxy.Store(true)
+	egress.InvalidateSettings()
+	response, err = client.Get("http://only-the-proxy-resolves.example/v1/models")
+	if err != nil {
+		t.Fatalf("an unresolvable name through the operator's proxy with the switch on: %v", err)
+	}
+	_ = response.Body.Close()
+	// A numeric name is never left to the proxy.
+	_, err = client.Get("http://2130706433/latest/meta-data/")
+	requireForbidden(t, err, "the name did not resolve")
+	// The proxy's own address, reached directly, is not an exemption for a request.
+	_, err = client.Get(proxy.URL + "/admin")
+	requireForbidden(t, err, "is not allowed on this server")
+	if proxied.Load() != 2 {
+		t.Fatalf("the proxy saw %d requests, want 2", proxied.Load())
+	}
+	// A proxy the account chose is a target like any other.
+	account := &http.Transport{Proxy: http.ProxyURL(proxyURL)}
+	egress.GuardTransport(context.Background(), account, false)
+	_, err = (&http.Client{Transport: account}).Get("http://8.8.8.8/v1/models")
+	requireForbidden(t, err, "is not allowed on this server")
+}
+
+func TestEgressDatagramBroadcastIsPrivate(t *testing.T) {
+	switches := &egressSwitches{}
+	egress, _ := newTestEgress(t, switches, nil)
+	ctx := context.Background()
+	for _, target := range []string{"255.255.255.255", "192.168.1.255", "10.0.0.9"} {
+		if err := egress.CheckDatagram(ctx, netip.MustParseAddr(target)); err != nil {
+			t.Fatalf("%s with private networks allowed: %v", target, err)
+		}
+	}
+	requireForbidden(t, egress.CheckDatagram(ctx, netip.MustParseAddr("169.254.1.1")), "link-local")
+	switches.noPrivate.Store(true)
+	egress.InvalidateSettings()
+	for _, target := range []string{"255.255.255.255", "192.168.1.255"} {
+		requireForbidden(t, egress.CheckDatagram(ctx, netip.MustParseAddr(target)), "private network address")
+	}
+}

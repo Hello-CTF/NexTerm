@@ -1,7 +1,9 @@
 package ssh
 
 import (
+	"context"
 	"fmt"
+	"net"
 	"strings"
 	"time"
 )
@@ -50,6 +52,10 @@ type Config struct {
 	ClientVersion     string
 	Env               map[string]string
 	Progress          func(ConnectProgress)
+	// Dial opens the TCP connection to the host, or to its HTTP or SOCKS5 proxy, when this hop is dialed from this
+	// process; the multi-user server passes its outbound connection policy here. Nil dials directly. A hop reached
+	// through a jump host is dialed by that host and does not use it.
+	Dial func(ctx context.Context, network, address string) (net.Conn, error)
 }
 
 const maxJumpDepth = 16

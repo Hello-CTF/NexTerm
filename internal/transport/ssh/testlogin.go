@@ -144,6 +144,9 @@ func testLoginHandshake(ctx context.Context, cfg Config, depth, hops int, progre
 		report(ConnectStageDial)
 		netConn, err = dialSSH(connectCtx, cfg, cfg.Host, cfg.Port)
 		if err != nil {
+			if refused := dialRefusal(err); refused != nil {
+				return nil, refused
+			}
 			return nil, classifyDialError(cfg.Host, cfg.Port, err)
 		}
 	}

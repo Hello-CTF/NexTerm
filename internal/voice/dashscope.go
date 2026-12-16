@@ -90,7 +90,7 @@ func openDashScope(ctx context.Context, credentials Credentials, options StreamO
 	if key == "" {
 		return nil, ErrNotConfigured
 	}
-	client, err := httpClient(credentials.Proxy)
+	client, err := httpClient(credentials)
 	if err != nil {
 		return nil, err
 	}

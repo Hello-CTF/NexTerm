@@ -391,7 +391,10 @@ describe("AccountCard private forward target switch", () => {
     });
     clickButton(mounted.container, "Save");
     await flushUntil(() => mocks.settingsPut.mock.calls.length > 0);
-    expect(mocks.settingsPut).toHaveBeenCalledWith({ registrationOpen: false, mfaRequired: false, forwardPrivateTargets: true, forwardDeniedTargets: [] });
+    expect(mocks.settingsPut).toHaveBeenCalledWith({
+      registrationOpen: false, mfaRequired: false, forwardPrivateTargets: true, forwardDeniedTargets: [],
+      egressServerHost: false, egressPrivateTargets: true, egressUnresolvedViaProxy: false,
+    });
     await flushUntil(() => mocks.toast.mock.calls.length > 0);
     expect(forwardCheckbox().checked).toBe(true);
   });
@@ -425,5 +428,68 @@ describe("AccountCard private forward target switch", () => {
     mocks.settingsGet.mockResolvedValue({ registration_open: false, mfa_required: false, forward_private_targets: true });
     mounted = mountCard();
     await flushUntil(() => forwardCheckbox()?.checked === true);
+  });
+});
+
+describe("AccountCard outbound connection switches", () => {
+  const checkbox = (setting: string) =>
+    mounted!.container.querySelector<HTMLInputElement>(`[data-setting="${setting}"] input[type="checkbox"]`)!;
+  const save = () =>
+    [...mounted!.container.querySelectorAll("button")].find((b) => b.textContent?.trim() === "Save") as HTMLButtonElement;
+
+  it("groups the switches under one heading with the server host off and private networks on by default", async () => {
+    mounted = mountCard();
+    await flushUntil(() => (mounted!.container.textContent ?? "").includes("alice"));
+    const group = mounted.container.querySelector('[data-setting="outbound-connections"]')!;
+    expect(group.querySelector("h3")?.textContent).toBe("Outbound connections");
+    for (const setting of ["egress-server-host", "egress-private-targets", "egress-unresolved-via-proxy", "forward-private-targets", "forward-denied-targets"]) {
+      expect(group.querySelector(`[data-setting="${setting}"]`)).not.toBeNull();
+    }
+    expect(checkbox("egress-server-host").checked).toBe(false);
+    expect(checkbox("egress-private-targets").checked).toBe(true);
+    expect(checkbox("egress-unresolved-via-proxy").checked).toBe(false);
+    expect(group.textContent).toContain("Turn this on if accounts need to SSH into the server itself.");
+    expect(group.textContent).toContain("requests to a name this server cannot resolve are refused");
+    expect(group.textContent).toContain("Accounts can connect to private addresses on the server's network");
+    expect(group.textContent).toContain("Addresses the server may never connect to");
+    expect(save().disabled).toBe(true);
+  });
+
+  it("saves changed switches and shows what they now allow", async () => {
+    mocks.settingsPut.mockResolvedValue({
+      registration_open: false, mfa_required: false, egress_server_host: true, egress_private_targets: false, egress_unresolved_via_proxy: true,
+    });
+    mounted = mountCard();
+    await flushUntil(() => (mounted!.container.textContent ?? "").includes("alice"));
+    act(() => checkbox("egress-server-host").click());
+    act(() => checkbox("egress-private-targets").click());
+    act(() => checkbox("egress-unresolved-via-proxy").click());
+    expect(mounted.container.textContent).toContain("Turn this on only when every account may use those services.");
+    expect(mounted.container.textContent).toContain("Turn this on only when that proxy enforces its own limits.");
+    expect(mounted.container.textContent).toContain("Accounts can only connect from this server to public addresses.");
+    await flushUntil(() => !save().disabled);
+    clickButton(mounted.container, "Save");
+    await flushUntil(() => mocks.settingsPut.mock.calls.length > 0);
+    expect(mocks.settingsPut).toHaveBeenCalledWith(expect.objectContaining({ egressServerHost: true, egressPrivateTargets: false, egressUnresolvedViaProxy: true }));
+    await flushUntil(() => mocks.toast.mock.calls.length > 0);
+    expect(checkbox("egress-server-host").checked).toBe(true);
+    expect(checkbox("egress-private-targets").checked).toBe(false);
+    expect(checkbox("egress-unresolved-via-proxy").checked).toBe(true);
+    expect(save().disabled).toBe(true);
+  });
+
+  it("loads stored switches and restores them when saving fails", async () => {
+    mocks.settingsGet.mockResolvedValue({ registration_open: false, mfa_required: false, egress_server_host: true, egress_private_targets: false });
+    mocks.settingsPut.mockRejectedValue(new Error("write failed"));
+    mounted = mountCard();
+    await flushUntil(() => checkbox("egress-server-host")?.checked === true);
+    expect(checkbox("egress-private-targets").checked).toBe(false);
+    act(() => checkbox("egress-server-host").click());
+    await flushUntil(() => !save().disabled);
+    clickButton(mounted.container, "Save");
+    await flushUntil(() => mocks.toast.mock.calls.length > 0);
+    expect(mocks.toast).toHaveBeenCalledWith("error", expect.stringContaining("write failed"));
+    expect(checkbox("egress-server-host").checked).toBe(true);
+    expect(checkbox("egress-private-targets").checked).toBe(false);
   });
 });

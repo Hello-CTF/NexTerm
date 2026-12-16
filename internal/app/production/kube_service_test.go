@@ -88,7 +88,7 @@ func TestKubeDeleteOnProductionClusterNeedsTypedConfirmationAndIsAudited(t *test
 	var deletes atomic.Int32
 	server := newKubeTestCluster(t, &deletes)
 	assetID := createKubeAsset(t, ctx, database, credentialVault, server, kube.AuthToken, "cluster-token", "env:production")
-	service := newProductionKubeService(database, credentialVault, nil, true)
+	service := newProductionKubeService(database, credentialVault, nil, true, nil)
 	pods := kube.KubeResourceRef{Version: "v1", Resource: "pods"}
 
 	err = service.Delete(ctx, assetID, pods, "default", "web-1", nil)
@@ -142,7 +142,7 @@ func TestKubeNonProductionClusterSkipsConfirmation(t *testing.T) {
 	var deletes atomic.Int32
 	server := newKubeTestCluster(t, &deletes)
 	assetID := createKubeAsset(t, ctx, database, credentialVault, server, kube.AuthToken, "cluster-token", "env:staging")
-	service := newProductionKubeService(database, credentialVault, nil, true)
+	service := newProductionKubeService(database, credentialVault, nil, true, nil)
 	if err := service.Delete(ctx, assetID, kube.KubeResourceRef{Version: "v1", Resource: "pods"}, "default", "web-1", nil); err != nil {
 		t.Fatal(err)
 	}
@@ -180,7 +180,7 @@ func TestKubeconfigCredentialsAreDesktopOnly(t *testing.T) {
 	kubeconfig := "apiVersion: v1\nkind: Config\nclusters: [{name: c, cluster: {server: " + server.URL + "}}]\n" +
 		"contexts: [{name: ctx, context: {cluster: c, user: u}}]\nusers: [{name: u, user: {exec: {apiVersion: client.authentication.k8s.io/v1, command: /bin/false}}}]\n"
 	assetID := createKubeAsset(t, ctx, database, credentialVault, server, kube.AuthKubeconfig, kubeconfig, "")
-	server2 := newProductionKubeService(database, credentialVault, nil, false)
+	server2 := newProductionKubeService(database, credentialVault, nil, false, nil)
 	_, err = server2.Info(ctx, assetID, false)
 	var ipcErr *ipc.Error
 	if !errors.As(err, &ipcErr) || ipcErr.Code != ipc.CodeUnsupported {

@@ -33,6 +33,8 @@ type gokrb5TicketSource struct {
 func newGokrb5TicketSource(c Config) *gokrb5TicketSource {
 	cfg := config.New()
 	cfg.LibDefaults.DefaultRealm = c.Kerberos.Realm
+	// Without listed KDCs the realm's DNS SRV records name them; the multi-user server always lists them (see the
+	// production connector), so an account's realm cannot point the KDC exchange at an address it may not reach.
 	cfg.LibDefaults.DNSLookupKDC = len(c.Kerberos.KDCs) == 0
 	cfg.LibDefaults.DNSLookupRealm = false
 	cfg.LibDefaults.DNSCanonicalizeHostname = false

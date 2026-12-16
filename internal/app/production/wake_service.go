@@ -6,16 +6,18 @@ import (
 
 	"github.com/Hello-CTF/NexTerm/internal/ipc"
 	"github.com/Hello-CTF/NexTerm/internal/msg"
+	"github.com/Hello-CTF/NexTerm/internal/netguard"
 	"github.com/Hello-CTF/NexTerm/internal/store"
 	"github.com/Hello-CTF/NexTerm/internal/wol"
 )
 
 // newProductionWakeService wires Wake-on-LAN to the stored assets, the audit log and the connected device sessions.
-func newProductionWakeService(database *store.Store, sessions dbTunnelSessionManager) *wol.Service {
+func newProductionWakeService(database *store.Store, sessions dbTunnelSessionManager, egress *netguard.Egress) *wol.Service {
 	device := newSessionAssetDialer(database, sessions, true)
 	return wol.NewService(
 		wakeStoreResolver{store: database},
 		wol.WithAuditor(wakeStoreAuditor{store: database}),
+		wol.WithEgress(egress),
 		wol.WithDeviceDialer(func(ctx context.Context, viaAssetID string) (wol.DialFunc, error) {
 			dial, err := device(ctx, viaAssetID)
 			if err != nil {

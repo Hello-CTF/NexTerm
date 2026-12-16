@@ -13,6 +13,8 @@ import (
 	"time"
 
 	"golang.org/x/net/proxy"
+
+	"github.com/Hello-CTF/NexTerm/internal/netguard"
 )
 
 const maxProxyResponseBytes = 64 << 10
@@ -27,7 +29,7 @@ func dialSSH(ctx context.Context, cfg Config, host string, port int) (net.Conn, 
 		return conn, nil
 	}
 	proxyURL := cfg.ProxyURL
-	dialer := &net.Dialer{KeepAlive: 30 * time.Second}
+	dialer := tcpDialer{base: &net.Dialer{KeepAlive: 30 * time.Second}, dial: cfg.Dial}
 	if proxyURL == "" {
 		return dialTCP(ctx, dialer, target)
 	}
@@ -70,7 +72,20 @@ func dialSSH(ctx context.Context, cfg Config, host string, port int) (net.Conn, 
 	}
 }
 
-func dialTCP(ctx context.Context, dialer *net.Dialer, target string) (net.Conn, error) {
+// tcpDialer dials through dial when it is set and with base otherwise.
+type tcpDialer struct {
+	base *net.Dialer
+	dial func(ctx context.Context, network, address string) (net.Conn, error)
+}
+
+func (d tcpDialer) DialContext(ctx context.Context, network, address string) (net.Conn, error) {
+	if d.dial != nil {
+		return d.dial(ctx, network, address)
+	}
+	return d.base.DialContext(ctx, network, address)
+}
+
+func dialTCP(ctx context.Context, dialer tcpDialer, target string) (net.Conn, error) {
 	conn, err := dialer.DialContext(ctx, "tcp", target)
 	if err != nil {
 		return nil, err
@@ -79,20 +94,19 @@ func dialTCP(ctx context.Context, dialer *net.Dialer, target string) (net.Conn, 
 	return conn, nil
 }
 
-type noDelayDialer struct{ base *net.Dialer }
+type noDelayDialer struct{ base tcpDialer }
 
 func (d noDelayDialer) Dial(network, address string) (net.Conn, error) {
-	conn, err := d.base.Dial(network, address)
-	if err != nil {
-		return nil, err
-	}
-	setNoDelay(conn)
-	return conn, nil
+	return dialTCP(context.Background(), d.base, address)
 }
 
 func (d noDelayDialer) DialContext(ctx context.Context, _, address string) (net.Conn, error) {
 	return dialTCP(ctx, d.base, address)
 }
+
+// dialRefusal returns the outbound connection policy's refusal carried by a dial error, which is returned as it is
+// rather than classified as a network failure, so the account sees why the target is not allowed.
+func dialRefusal(err error) error { return netguard.Refusal(err) }
 
 func setNoDelay(conn net.Conn) {
 	if tcp, ok := conn.(*net.TCPConn); ok {

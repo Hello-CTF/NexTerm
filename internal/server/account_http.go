@@ -1169,17 +1169,27 @@ type accountAdminSettingsView struct {
 	MCPEnabled   bool `json:"mcp_enabled"`
 	// ForwardPrivateTargets lets remote forwards reach private network addresses from the server.
 	ForwardPrivateTargets bool `json:"forward_private_targets"`
-	// ForwardDeniedTargets lists further addresses and CIDRs remote forwards may never reach from the server.
+	// ForwardDeniedTargets lists further addresses and CIDRs that no connection from the server may reach: remote
+	// forwards and the connections the server opens for accounts.
 	ForwardDeniedTargets []string `json:"forward_denied_targets"`
+	// EgressServerHost lets the connections the server opens for accounts reach loopback and the server's addresses.
+	EgressServerHost bool `json:"egress_server_host"`
+	// EgressPrivateTargets lets those connections reach private network addresses.
+	EgressPrivateTargets bool `json:"egress_private_targets"`
+	// EgressUnresolvedViaProxy lets a name the server cannot resolve go to the operator's proxy.
+	EgressUnresolvedViaProxy bool `json:"egress_unresolved_via_proxy"`
 }
 
 // accountAdminSettingsPutRequest uses pointers to distinguish "not carried" (keep unchanged) from "empty string" (clear).
 type accountAdminSettingsPutRequest struct {
-	RegistrationOpen      bool      `json:"registration_open"`
-	MFARequired           *bool     `json:"mfa_required"`
-	MCPEnabled            *bool     `json:"mcp_enabled"`
-	ForwardPrivateTargets *bool     `json:"forward_private_targets"`
-	ForwardDeniedTargets  *[]string `json:"forward_denied_targets"`
+	RegistrationOpen         bool      `json:"registration_open"`
+	MFARequired              *bool     `json:"mfa_required"`
+	MCPEnabled               *bool     `json:"mcp_enabled"`
+	ForwardPrivateTargets    *bool     `json:"forward_private_targets"`
+	ForwardDeniedTargets     *[]string `json:"forward_denied_targets"`
+	EgressServerHost         *bool     `json:"egress_server_host"`
+	EgressPrivateTargets     *bool     `json:"egress_private_targets"`
+	EgressUnresolvedViaProxy *bool     `json:"egress_unresolved_via_proxy"`
 }
 
 func (s *Server) serveAdminSettingsGet(w http.ResponseWriter, r *http.Request) {
@@ -1208,9 +1218,25 @@ func (s *Server) serveAdminSettingsGet(w http.ResponseWriter, r *http.Request) {
 		writeAccountFailure(w, err)
 		return
 	}
+	egressServerHost, err := s.accounts.EgressServerHostAllowed(r.Context())
+	if err != nil {
+		writeAccountFailure(w, err)
+		return
+	}
+	egressPrivate, err := s.accounts.EgressPrivateTargetsAllowed(r.Context())
+	if err != nil {
+		writeAccountFailure(w, err)
+		return
+	}
+	egressUnresolved, err := s.accounts.EgressUnresolvedViaProxyAllowed(r.Context())
+	if err != nil {
+		writeAccountFailure(w, err)
+		return
+	}
 	writeAccountJSON(w, http.StatusOK, accountAdminSettingsView{
 		RegistrationOpen: registration, MFARequired: mfaRequired, MCPAvailable: s.mcp != nil, MCPEnabled: mcpEnabled,
 		ForwardPrivateTargets: forwardPrivate, ForwardDeniedTargets: forwardDenied,
+		EgressServerHost: egressServerHost, EgressPrivateTargets: egressPrivate, EgressUnresolvedViaProxy: egressUnresolved,
 	})
 }
 
@@ -1263,10 +1289,14 @@ func (s *Server) serveAdminSettingsPut(w http.ResponseWriter, r *http.Request) {
 	}
 	// Once a forward target setting is written, running remote forwards are checked again even if a later write of
 	// this request fails, so a target refused now loses its open connections.
-	forwardTargetsWritten := false
+	// The connections the server opens for accounts read the new settings at once; their open connections stay.
+	forwardTargetsWritten, egressTargetsWritten := false, false
 	defer func() {
 		if forwardTargetsWritten && s.forwardTargetsChanged != nil {
 			s.forwardTargetsChanged()
+		}
+		if egressTargetsWritten && s.egressTargetsChanged != nil {
+			s.egressTargetsChanged()
 		}
 	}()
 	if request.ForwardPrivateTargets != nil {
@@ -1283,8 +1313,38 @@ func (s *Server) serveAdminSettingsPut(w http.ResponseWriter, r *http.Request) {
 		if current, err := s.accounts.ForwardDeniedTargets(r.Context()); err != nil || !slices.Equal(current, forwardDenied) {
 			noteAdminAudit(r, "", "forward_denied_targets")
 		}
-		forwardTargetsWritten = true
+		forwardTargetsWritten, egressTargetsWritten = true, true
 		if _, err := s.accounts.SetForwardDeniedTargets(r.Context(), forwardDenied); err != nil {
+			writeAccountFailure(w, err)
+			return
+		}
+	}
+	if request.EgressServerHost != nil {
+		if current, err := s.accounts.EgressServerHostAllowed(r.Context()); err != nil || current != *request.EgressServerHost {
+			noteAdminAudit(r, "", "egress_server_host")
+		}
+		egressTargetsWritten = true
+		if err := s.accounts.SetEgressServerHostAllowed(r.Context(), *request.EgressServerHost); err != nil {
+			writeAccountFailure(w, err)
+			return
+		}
+	}
+	if request.EgressPrivateTargets != nil {
+		if current, err := s.accounts.EgressPrivateTargetsAllowed(r.Context()); err != nil || current != *request.EgressPrivateTargets {
+			noteAdminAudit(r, "", "egress_private_targets")
+		}
+		egressTargetsWritten = true
+		if err := s.accounts.SetEgressPrivateTargetsAllowed(r.Context(), *request.EgressPrivateTargets); err != nil {
+			writeAccountFailure(w, err)
+			return
+		}
+	}
+	if request.EgressUnresolvedViaProxy != nil {
+		if current, err := s.accounts.EgressUnresolvedViaProxyAllowed(r.Context()); err != nil || current != *request.EgressUnresolvedViaProxy {
+			noteAdminAudit(r, "", "egress_unresolved_via_proxy")
+		}
+		egressTargetsWritten = true
+		if err := s.accounts.SetEgressUnresolvedViaProxyAllowed(r.Context(), *request.EgressUnresolvedViaProxy); err != nil {
 			writeAccountFailure(w, err)
 			return
 		}

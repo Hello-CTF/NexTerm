@@ -1,7 +1,9 @@
 package winrm
 
 import (
+	"context"
 	"fmt"
+	"net"
 	"net/http"
 	"net/url"
 	"strings"
@@ -33,6 +35,9 @@ type Config struct {
 	RequestTimeout     time.Duration
 	InitialCWD         string
 	Kerberos           KerberosConfig
+	// Dial opens the TCP connections to the host or its proxy; the multi-user server passes its outbound connection
+	// policy here. Nil dials directly. Kerberos KDC exchanges dial on their own.
+	Dial func(ctx context.Context, network, address string) (net.Conn, error)
 }
 
 func (c Config) normalized() (Config, error) {

@@ -232,6 +232,18 @@ describe("adminApi production contract", () => {
     expect(calls[1]?.body).toEqual({ registration_open: false });
     expect(calls[0]?.headers["X-NexTerm-CSRF"]).toBe("csrf-9");
   });
+
+  it("sends the outbound connection switches only when they are given", async () => {
+    const calls = capture();
+    vi.stubGlobal("fetch", mocks.fetch);
+    setCsrfToken("csrf-9", "tag-9");
+
+    await adminApi.settingsPut({ registrationOpen: false, egressServerHost: true, egressPrivateTargets: false, egressUnresolvedViaProxy: true });
+
+    expect(calls[0]?.body).toEqual({
+      registration_open: false, egress_server_host: true, egress_private_targets: false, egress_unresolved_via_proxy: true,
+    });
+  });
 });
 
 describe("syncV2Api production contract", () => {

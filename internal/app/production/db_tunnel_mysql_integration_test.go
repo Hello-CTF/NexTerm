@@ -49,7 +49,7 @@ func TestProductionMySQLOverConnectedSSHIntegration(t *testing.T) {
 	if err != nil {
 		t.Fatalf("connect SSH: %v", err)
 	}
-	service := newProductionDatabaseService(database, dbTunnelIntegrationPassword(config.Passwd), manager)
+	service := newProductionDatabaseService(database, dbTunnelIntegrationPassword(config.Passwd), manager, nil)
 	t.Cleanup(func() { _ = service.Close() })
 	target := createDBTunnelIntegrationMySQLAsset(t, database, owner, via.ID, remoteHost, config)
 

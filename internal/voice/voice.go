@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/Hello-CTF/NexTerm/internal/msg"
+	"github.com/Hello-CTF/NexTerm/internal/netguard"
 	"github.com/Hello-CTF/NexTerm/internal/netproxy"
 )
 
@@ -87,6 +88,8 @@ type Credentials struct {
 	ResourceID string
 	Proxy      *string
 	Endpoint   string
+	// Egress is the multi-user server's outbound connection policy; nil on the desktop and mobile app.
+	Egress *netguard.Egress
 }
 
 // StreamOptions are per-session choices.
@@ -142,9 +145,12 @@ func Open(ctx context.Context, credentials Credentials, options StreamOptions) (
 }
 
 // httpClient builds the client a provider uses: the system or environment proxy, or the AI profile's own proxy when
-// the credentials were borrowed from a profile.
-func httpClient(proxy *string) (*http.Client, error) {
+// the credentials were borrowed from a profile. On the multi-user server its connections follow the outbound
+// connection policy.
+func httpClient(credentials Credentials) (*http.Client, error) {
+	proxy := credentials.Proxy
 	transport := netproxy.Transport()
+	accountProxy := false
 	if proxy != nil && strings.TrimSpace(*proxy) != "" {
 		proxyURL, err := url.Parse(strings.TrimSpace(*proxy))
 		if err != nil || proxyURL.Hostname() == "" {
@@ -156,7 +162,9 @@ func httpClient(proxy *string) (*http.Client, error) {
 			return nil, msg.New("Unsupported proxy protocol")
 		}
 		transport.Proxy = http.ProxyURL(proxyURL)
+		accountProxy = true
 	}
+	credentials.Egress.GuardTransport(context.Background(), transport, !accountProxy)
 	return &http.Client{Transport: transport}, nil
 }
 

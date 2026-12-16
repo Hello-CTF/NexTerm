@@ -132,6 +132,9 @@ func dialProbeChain(ctx context.Context, cfg Config) (net.Conn, bool, error) {
 	if cfg.Jump == nil {
 		conn, err := dialSSH(ctx, cfg, cfg.Host, cfg.Port)
 		if err != nil {
+			if refused := dialRefusal(err); refused != nil {
+				return nil, false, refused
+			}
 			return nil, false, classifyDialError(cfg.Host, cfg.Port, err)
 		}
 		return conn, false, nil

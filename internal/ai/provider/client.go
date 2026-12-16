@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/Hello-CTF/NexTerm/internal/ai/privacy"
+	"github.com/Hello-CTF/NexTerm/internal/netguard"
 	"github.com/Hello-CTF/NexTerm/internal/netproxy"
 )
 
@@ -49,6 +50,16 @@ type clientOptions struct {
 	circuit         *CircuitBreaker
 	sleep           func(context.Context, time.Duration) error
 	random          func() float64
+	egress          *netguard.Egress
+}
+
+// WithEgress applies the multi-user server's outbound connection policy to the provider's base URL, its redirects and
+// a proxy the profile sets. With no profile proxy, the environment's proxy is the operator's: a request through it
+// has its host checked and the proxy dials it.
+func WithEgress(egress *netguard.Egress) Option {
+	return func(options *clientOptions) {
+		options.egress = egress
+	}
 }
 
 func WithTimeouts(timeouts Timeouts) Option {
@@ -129,6 +140,7 @@ func NewClient(config Config, options ...Option) (*Client, error) {
 		}
 		transport.Proxy = http.ProxyURL(proxyURL)
 	}
+	settings.egress.GuardTransport(context.Background(), transport, config.Proxy == nil)
 	return &Client{
 		privacy:         settings.privacy,
 		privacyOverride: settings.privacyOverride,

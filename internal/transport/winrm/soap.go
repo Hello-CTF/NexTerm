@@ -40,12 +40,16 @@ func newLibraryRunner(config Config) (*libraryRunner, error) {
 			return nil, fmt.Errorf("build WinRM client: unable to read CA certificates")
 		}
 	}
-	httpTransport := &http.Transport{
-		Proxy: proxy,
-		DialContext: (&net.Dialer{
+	dial := config.Dial
+	if dial == nil {
+		dial = (&net.Dialer{
 			Timeout:   30 * time.Second,
 			KeepAlive: 30 * time.Second,
-		}).DialContext,
+		}).DialContext
+	}
+	httpTransport := &http.Transport{
+		Proxy:       proxy,
+		DialContext: dial,
 		TLSClientConfig: &tls.Config{
 			InsecureSkipVerify: config.AcceptInvalidCerts,
 			ServerName:         config.TLSServerName,

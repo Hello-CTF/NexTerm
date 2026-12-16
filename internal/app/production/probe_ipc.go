@@ -398,6 +398,7 @@ func (s *terminalCommandService) probeSSHReachability(ctx context.Context, targe
 	return ssh.ProbeReachability(ctx, ssh.Config{
 		Host: target.options.Host, Port: port,
 		ProxyURL: target.options.Proxy, ProxyCommand: target.options.ProxyCommand,
+		Dial: s.egress.Dialer(ctx, nil),
 	}, timeout)
 }
 

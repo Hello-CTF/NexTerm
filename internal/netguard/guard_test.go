@@ -409,3 +409,120 @@ func TestGuardKeepsAFailedLookupBriefly(t *testing.T) {
 		t.Fatalf("lookups after the failure TTL = %d, want 2", got)
 	}
 }
+
+func TestGuardServerHostNeedsTheSwitch(t *testing.T) {
+	var allow atomic.Bool
+	guard := New(Config{
+		InterfaceAddrs: func() ([]net.Addr, error) {
+			return []net.Addr{
+				&net.IPNet{IP: net.ParseIP("52.1.2.3"), Mask: net.CIDRMask(24, 32)},
+				&net.IPNet{IP: net.ParseIP("10.1.0.5"), Mask: net.CIDRMask(16, 32)},
+				&net.IPNet{IP: net.ParseIP("fe80::1"), Mask: net.CIDRMask(64, 128)},
+				&net.IPNet{IP: net.ParseIP("52.9.9.9"), Mask: net.CIDRMask(32, 32)},
+			}, nil
+		},
+		Dial: noDial,
+		Settings: func(context.Context) (Settings, error) {
+			return Settings{AllowServerHost: allow.Load(), Deny: []netip.Prefix{netip.MustParsePrefix("52.9.9.9/32")}}, nil
+		},
+	})
+	ctx := context.Background()
+	refused := map[string]Reason{"127.0.0.1": ReasonLoopback, "::1": ReasonLoopback, "52.1.2.3": ReasonServer, "10.1.0.5": ReasonServer}
+	for host, reason := range refused {
+		_, err := guard.Check(ctx, host)
+		if guardErr := requireReason(t, err, reason, true); !guardErr.ServerHost() {
+			t.Fatalf("%s is not reported as the server host", host)
+		}
+	}
+	// Always refused, whatever the switch says.
+	always := map[string]Reason{
+		"0.0.0.0": ReasonLoopback, "::": ReasonLoopback, "fe80::1": ReasonLinkLocal, "52.9.9.9": ReasonDenied,
+		"169.254.169.254": ReasonLinkLocal, "2002:7f00:1::1": ReasonLoopback, "10.2.0.1": ReasonPrivate,
+	}
+	allow.Store(true)
+	guard.InvalidateSettings()
+	for host := range refused {
+		if _, err := guard.Check(ctx, host); err != nil {
+			t.Fatalf("%s with the switch on: %v", host, err)
+		}
+	}
+	for host, reason := range always {
+		_, err := guard.Check(ctx, host)
+		if guardErr := requireReason(t, err, reason, true); guardErr.ServerHost() {
+			t.Fatalf("%s is reported as the server host", host)
+		}
+	}
+}
+
+func TestGuardDialCheckedWithUsesTheCallersDialer(t *testing.T) {
+	guard := New(Config{InterfaceAddrs: ownAddrs, Dial: noDial, Resolver: &sequenceResolver{answers: map[string][]string{"db.example": {"8.8.4.4"}}}})
+	var dialed atomic.Value
+	conn, addr, err := guard.DialCheckedWith(context.Background(), func(_ context.Context, _, address string) (net.Conn, error) {
+		dialed.Store(address)
+		client, server := net.Pipe()
+		_ = server.Close()
+		return client, nil
+	}, "tcp", "db.example:5432")
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = conn.Close()
+	if dialed.Load() != "8.8.4.4:5432" || addr.String() != "8.8.4.4" {
+		t.Fatalf("dialed %v (%v), want the checked address", dialed.Load(), addr)
+	}
+}
+
+// A checked address that does not answer does not hold up the next one, as net.Dialer's fallback does not.
+func TestDialRaceTriesTheNextAddressWhenOneHangs(t *testing.T) {
+	hanging, answering := netip.MustParseAddr("192.0.2.1"), netip.MustParseAddr("192.0.2.2")
+	server, client := net.Pipe()
+	defer func() { _ = server.Close() }()
+	released := make(chan struct{})
+	dial := func(ctx context.Context, _, address string) (net.Conn, error) {
+		if address == net.JoinHostPort(hanging.String(), "80") {
+			<-ctx.Done()
+			close(released)
+			return nil, ctx.Err()
+		}
+		return client, nil
+	}
+	conn, addr, err := dialRace(context.Background(), dial, "tcp", "80", []netip.Addr{hanging, answering})
+	if err != nil || conn != client || addr != answering {
+		t.Fatalf("dialRace = %v, %v, %v", conn, addr, err)
+	}
+	select {
+	case <-released:
+	case <-time.After(5 * time.Second):
+		t.Fatal("the hanging dial was not canceled")
+	}
+}
+
+func TestDialRaceReturnsTheFirstErrorWhenAllFail(t *testing.T) {
+	first := errors.New("first")
+	var calls atomic.Int32
+	dial := func(_ context.Context, _, address string) (net.Conn, error) {
+		if calls.Add(1) == 1 {
+			return nil, first
+		}
+		return nil, errors.New("later")
+	}
+	addrs := []netip.Addr{netip.MustParseAddr("192.0.2.1"), netip.MustParseAddr("192.0.2.2"), netip.MustParseAddr("192.0.2.3")}
+	start := time.Now()
+	if _, _, err := dialRace(context.Background(), dial, "tcp", "80", addrs); !errors.Is(err, first) {
+		t.Fatalf("err = %v, want the first", err)
+	}
+	if calls.Load() != 3 || time.Since(start) > 2*time.Second {
+		t.Fatalf("a failed address did not start the next at once: %d calls", calls.Load())
+	}
+}
+
+func TestNumericHost(t *testing.T) {
+	for host, want := range map[string]bool{
+		"127.1": true, "0x7f000001": true, "2130706433": true, "0177.0.0.1": true, "1.2.3.4.": true,
+		"example.com": false, "cafe": false, "1.2.3.4.5": false, "10.0.0.web": false, "db1": false,
+	} {
+		if numericHost(host) != want {
+			t.Errorf("numericHost(%q) = %v", host, !want)
+		}
+	}
+}

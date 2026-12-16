@@ -225,7 +225,7 @@ func TestProductionDatabaseServiceSurfacesDisconnectedTunnel(t *testing.T) {
 	}
 	manager := session.NewManager(session.Config{IdleTimeout: -1})
 	t.Cleanup(func() { _ = manager.Close() })
-	service := newProductionDatabaseService(database, nil, manager)
+	service := newProductionDatabaseService(database, nil, manager, nil)
 	t.Cleanup(func() { _ = service.Close() })
 	_, err = service.Connect(owner, db.ConnectArgs{AssetID: target.ID})
 	requireDBTunnelCode(t, err, ipc.CodeDisconnected)

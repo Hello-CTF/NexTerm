@@ -21,6 +21,7 @@ import (
 	"github.com/Hello-CTF/NexTerm/internal/ipc"
 	"github.com/Hello-CTF/NexTerm/internal/localhelper"
 	"github.com/Hello-CTF/NexTerm/internal/msg"
+	"github.com/Hello-CTF/NexTerm/internal/netguard"
 	"github.com/Hello-CTF/NexTerm/internal/session"
 	"github.com/Hello-CTF/NexTerm/internal/store"
 	"github.com/Hello-CTF/NexTerm/internal/terminal"
@@ -45,6 +46,8 @@ type terminalCommandService struct {
 	localHelper *localhelper.Service
 	// previewOwners forwards take-back and kicks to the server-held tab behind a device preview link; nil without one.
 	previewOwners previewOwnerRouter
+	// egress is the multi-user server's outbound connection policy for the probes this service dials itself.
+	egress *netguard.Egress
 
 	mu         sync.Mutex
 	dockerTabs map[string]*dockerTabInfo
@@ -439,6 +442,27 @@ func newTerminalCommandService(database *store.Store, sessions *session.Manager,
 	}
 }
 
+// probeTCP reports whether a TCP port accepts a connection from this process; on the multi-user server the target
+// follows the outbound connection policy.
+func (s *terminalCommandService) probeTCP(ctx context.Context, _ *ipc.Call, input sessionProbeRequest) (sessionProbeResult, error) {
+	timeout := time.Duration(input.TimeoutMS) * time.Millisecond
+	if timeout <= 0 {
+		timeout = 3 * time.Second
+	}
+	dialCtx, cancel := context.WithTimeout(ctx, timeout)
+	defer cancel()
+	dial := s.egress.Dialer(ctx, (&net.Dialer{}).DialContext)
+	connection, err := dial(dialCtx, "tcp", net.JoinHostPort(input.Host, strconv.Itoa(input.Port)))
+	if refused := netguard.Refusal(err); refused != nil {
+		return sessionProbeResult{}, refused
+	}
+	if err != nil {
+		return sessionProbeResult{Open: false, Error: err.Error()}, nil
+	}
+	_ = connection.Close()
+	return sessionProbeResult{Open: true}, nil
+}
+
 func (s *terminalCommandService) registerSession(dispatcher *ipc.Dispatcher) error {
 	registrations := []func() error{
 		func() error {
@@ -631,20 +655,7 @@ func (s *terminalCommandService) registerSession(dispatcher *ipc.Dispatcher) err
 			})
 		},
 		func() error {
-			return ipc.RegisterNested(dispatcher, "session_probe", func(ctx context.Context, _ *ipc.Call, input sessionProbeRequest) (sessionProbeResult, error) {
-				timeout := time.Duration(input.TimeoutMS) * time.Millisecond
-				if timeout <= 0 {
-					timeout = 3 * time.Second
-				}
-				dialCtx, cancel := context.WithTimeout(ctx, timeout)
-				defer cancel()
-				connection, err := (&net.Dialer{}).DialContext(dialCtx, "tcp", net.JoinHostPort(input.Host, strconv.Itoa(input.Port)))
-				if err != nil {
-					return sessionProbeResult{Open: false, Error: err.Error()}, nil
-				}
-				_ = connection.Close()
-				return sessionProbeResult{Open: true}, nil
-			})
+			return ipc.RegisterNested(dispatcher, "session_probe", s.probeTCP)
 		},
 		func() error {
 			return ipc.Register(dispatcher, "session_open_line_tab", func(ctx context.Context, call *ipc.Call, input openTerminalRequest) (attachedTabDTO, error) {

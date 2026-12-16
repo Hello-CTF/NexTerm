@@ -5,6 +5,8 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
@@ -14,6 +16,7 @@ import (
 
 	"github.com/Hello-CTF/NexTerm/internal/ipc"
 	"github.com/Hello-CTF/NexTerm/internal/msg"
+	"github.com/Hello-CTF/NexTerm/internal/netguard"
 	"github.com/Hello-CTF/NexTerm/internal/session"
 	"github.com/Hello-CTF/NexTerm/internal/store"
 	"github.com/Hello-CTF/NexTerm/internal/terminal"
@@ -36,6 +39,9 @@ type productionConnector struct {
 	// multiUser is set for account-based servers. Background reconnects can lose the owner in ctx, so the
 	// restriction on server-side commands and files must not depend on it alone.
 	multiUser bool
+	// egress is the multi-user server's outbound connection policy for the hosts this connector dials itself; nil on
+	// the desktop, mobile and a server without accounts.
+	egress *netguard.Egress
 }
 
 // restricted reports whether SSH options that run commands or read files on this machine are refused.
@@ -208,7 +214,7 @@ func (c *productionConnector) Connect(ctx context.Context, asset session.Asset, 
 	case session.KindDevice:
 		transport, err = c.connectDevice(ctx, options, generation)
 	case session.KindTelnet:
-		transport, err = connectTelnet(ctx, options)
+		transport, err = connectTelnet(ctx, options, c.egress)
 	case session.KindRDP, session.KindVNC:
 		err = ipc.NewError(ipc.CodeUnsupported, msg.T("RDP/VNC assets do not support terminal connections; open them with remote desktop"))
 	default:
@@ -311,6 +317,8 @@ func (c *productionConnector) sshConfigHop(ctx context.Context, options producti
 		AutoAcceptUnknown: generation == 1 && options.AutoAcceptUnknownHost && !strict,
 		ConnectTimeout:    time.Duration(options.ConnectTimeout) * time.Second,
 		Env:               options.Env,
+		// Every hop gets it; only the first one in the chain is dialed from this process.
+		Dial: c.egress.Dialer(ctx, nil),
 	}
 	switch options.AuthKind {
 	case "password":
@@ -494,14 +502,19 @@ func (c *productionConnector) connectWinRM(ctx context.Context, options producti
 	if err != nil {
 		return nil, inheritedError(options, store.InheritAuth, msg.T("Authentication method"), err)
 	}
+	kdcs, err := c.checkWinRMTargets(ctx, options)
+	if err != nil {
+		return nil, err
+	}
 	transport, err := winrm.New(winrm.Config{
+		Dial: c.egress.Dialer(ctx, nil),
 		Host: options.Host, Port: options.Port, User: options.Username, Password: secret,
 		Domain: options.Domain, Auth: winrm.AuthMethod(options.Auth), UseTLS: options.TLS,
 		AcceptInvalidCerts: options.AcceptInvalidCerts, TLSServerName: options.TLSServerName,
 		CACert: []byte(options.CACert), ProxyURL: options.Proxy,
 		RequestTimeout: time.Duration(options.RequestTimeoutMS) * time.Millisecond,
 		Kerberos: winrm.KerberosConfig{
-			Realm: options.KerberosRealm, KDCs: winRMKerberosKDCs(options.KerberosKDC), SPN: options.KerberosSPN,
+			Realm: options.KerberosRealm, KDCs: kdcs, SPN: options.KerberosSPN,
 		},
 	})
 	if err != nil {
@@ -510,12 +523,53 @@ func (c *productionConnector) connectWinRM(ctx context.Context, options producti
 	return transport, nil
 }
 
+// checkWinRMTargets refuses a WinRM host, proxy or Kerberos KDC the server may not reach before anything is sent, and
+// returns the KDCs to give the Kerberos client. The host and proxy connections are checked again when they are dialed.
+// The Kerberos client dials on its own, so on a server it gets the KDCs as the IP addresses that passed, never a name
+// it would resolve again, and it may not find KDCs through the realm's DNS records, which an account controls.
+func (c *productionConnector) checkWinRMTargets(ctx context.Context, options productionAssetOptions) ([]string, error) {
+	kdcs := winRMKerberosKDCs(options.KerberosKDC)
+	if c.egress == nil {
+		return kdcs, nil
+	}
+	hosts := []string{options.Host}
+	if proxyURL, err := url.Parse(strings.TrimSpace(options.Proxy)); err == nil && proxyURL.Hostname() != "" {
+		hosts = append(hosts, proxyURL.Hostname())
+	}
+	for _, host := range hosts {
+		if err := c.egress.Check(ctx, host); err != nil {
+			return nil, err
+		}
+	}
+	if winrm.AuthMethod(options.Auth) != winrm.AuthKerberos {
+		return kdcs, nil
+	}
+	if len(kdcs) == 0 {
+		return nil, ipc.BadParam(msg.New("On this server, a WinRM asset that uses Kerberos must list its KDCs: they are not looked up in DNS"))
+	}
+	checked := make([]string, 0, len(kdcs))
+	for _, kdc := range kdcs {
+		host, port, err := net.SplitHostPort(kdc)
+		if err != nil {
+			host, port = strings.Trim(kdc, "[]"), "88"
+		}
+		addrs, err := c.egress.Resolve(ctx, host)
+		if err != nil {
+			return nil, err
+		}
+		for _, addr := range addrs {
+			checked = append(checked, net.JoinHostPort(addr.String(), port))
+		}
+	}
+	return checked, nil
+}
+
 // winRMKerberosKDCs splits the asset's KDC field, which lists addresses separated by commas or whitespace.
 func winRMKerberosKDCs(raw string) []string {
 	return strings.FieldsFunc(raw, func(r rune) bool { return r == ',' || r == ';' || unicode.IsSpace(r) })
 }
 
-func connectTelnet(ctx context.Context, options productionAssetOptions) (base.Transport, error) {
+func connectTelnet(ctx context.Context, options productionAssetOptions, egress *netguard.Egress) (base.Transport, error) {
 	if strings.TrimSpace(options.Host) == "" {
 		return nil, ipc.BadParam(msg.Errorf("The Telnet asset has no host address"))
 	}
@@ -524,6 +578,9 @@ func connectTelnet(ctx context.Context, options productionAssetOptions) (base.Tr
 		return nil, ipc.BadParam(msg.Errorf("Invalid Telnet local echo setting; use auto, on or off"))
 	}
 	config := telnet.Config{Host: options.Host, Port: options.Port, LocalEcho: echo, SendCRLF: options.SendCRLF}
+	if dial := egress.Dialer(ctx, nil); dial != nil {
+		config.Dialer = dial
+	}
 	if options.ConnectTimeout > 0 {
 		config.DialTimeout = time.Duration(options.ConnectTimeout) * time.Second
 	}
@@ -531,6 +588,9 @@ func connectTelnet(ctx context.Context, options productionAssetOptions) (base.Tr
 	if err != nil {
 		if ctx.Err() != nil {
 			return nil, ctx.Err()
+		}
+		if refused := netguard.Refusal(err); refused != nil {
+			return nil, refused
 		}
 		code := ipc.CodeInternal
 		if errors.Is(err, context.DeadlineExceeded) {

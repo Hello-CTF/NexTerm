@@ -17,6 +17,7 @@ import (
 	"github.com/Hello-CTF/NexTerm/internal/ids"
 	"github.com/Hello-CTF/NexTerm/internal/ipc"
 	"github.com/Hello-CTF/NexTerm/internal/msg"
+	"github.com/Hello-CTF/NexTerm/internal/netguard"
 )
 
 const (
@@ -43,6 +44,11 @@ type Option func(*Service)
 func WithDialerFactory(factory DialerFactory) Option {
 	return func(s *Service) { s.newDialer = factory }
 }
+
+// WithEgress applies the multi-user server's outbound connection policy to RDP/VNC hosts reached without a jump host.
+func WithEgress(egress *netguard.Egress) Option {
+	return func(s *Service) { s.egress = egress }
+}
 func WithCertificateStore(store CertificateStore) Option {
 	return func(s *Service) { s.certs = store }
 }
@@ -60,6 +66,7 @@ func WithLogger(logger *slog.Logger) Option       { return func(s *Service) { s.
 type Service struct {
 	resolver  AssetResolver
 	newDialer DialerFactory
+	egress    *netguard.Egress
 	certs     CertificateStore
 	auditor   Auditor
 	rdp       RDPEngine
@@ -462,8 +469,8 @@ func (s *Service) TrustCertificate(ctx context.Context, assetID, fingerprint str
 func (s *Service) dialFunc(ctx context.Context, asset Asset, options Options) (func(context.Context) (net.Conn, error), error) {
 	addr := joinAddr(asset.Host, asset.Port)
 	if options.ViaAssetID == "" {
-		dialer := &net.Dialer{Timeout: dialTimeout}
-		return func(ctx context.Context) (net.Conn, error) { return dialer.DialContext(ctx, "tcp", addr) }, nil
+		dial := s.egress.Dialer(ctx, (&net.Dialer{Timeout: dialTimeout}).DialContext)
+		return func(ctx context.Context) (net.Conn, error) { return dial(ctx, "tcp", addr) }, nil
 	}
 	if s.newDialer == nil {
 		return nil, ipc.NewError(ipc.CodeUnsupported, msg.T("SSH jump dialing is not configured"))

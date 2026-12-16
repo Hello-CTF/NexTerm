@@ -44,7 +44,7 @@ func TestProductionRedisOverConnectedSSHIntegration(t *testing.T) {
 	if err != nil {
 		t.Fatalf("connect SSH: %v", err)
 	}
-	service := newProductionDatabaseService(database, dbTunnelIntegrationPassword(password), manager)
+	service := newProductionDatabaseService(database, dbTunnelIntegrationPassword(password), manager, nil)
 	t.Cleanup(func() { _ = service.Close() })
 	target := createDBTunnelIntegrationRedisAsset(t, database, owner, via.ID, remoteHost, username)
 

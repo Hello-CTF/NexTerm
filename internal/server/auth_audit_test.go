@@ -559,3 +559,53 @@ func TestAdminForwardTargetsRecheckEvenWhenALaterWriteFails(t *testing.T) {
 		t.Fatalf("forward target change notifications = %d, want 1", got)
 	}
 }
+
+func TestAdminEgressSwitches(t *testing.T) {
+	fixture := newAuthAuditFixture(t)
+	admin, _ := fixture.initSuperadmin(t, "root", "password-root1")
+	adminID := admin.user["id"].(string)
+	var egressChanges, forwardChanges atomic.Int32
+	fixture.server.egressTargetsChanged = func() { egressChanges.Add(1) }
+	fixture.server.forwardTargetsChanged = func() { forwardChanges.Add(1) }
+
+	// The server host is refused and private networks are allowed until the administrator says otherwise.
+	call := fixture.call(t, http.MethodGet, "/admin/settings", nil, admin, "", nil)
+	if call.status != http.StatusOK || call.body["egress_server_host"] != false || call.body["egress_private_targets"] != true ||
+		call.body["egress_unresolved_via_proxy"] != false {
+		t.Fatalf("default settings status=%d body=%v", call.status, call.body)
+	}
+	settings, err := account.EgressTargetSettings(context.Background(), fixture.database)
+	if err != nil || settings.AllowServerHost || !settings.AllowPrivate || settings.AllowUnresolvedViaProxy || len(settings.Deny) != 0 {
+		t.Fatalf("default egress settings = %+v, %v", settings, err)
+	}
+
+	call = fixture.call(t, http.MethodPut, "/admin/settings", map[string]any{
+		"registration_open": false, "egress_server_host": true, "egress_private_targets": false, "egress_unresolved_via_proxy": true,
+	}, admin, admin.csrf, nil)
+	if call.status != http.StatusOK || call.body["egress_server_host"] != true || call.body["egress_private_targets"] != false ||
+		call.body["egress_unresolved_via_proxy"] != true {
+		t.Fatalf("put status=%d body=%v", call.status, call.body)
+	}
+	expectAudit(t, fixture.only(t, "admin_put_settings"), adminID, map[string]any{"fields": []string{"egress_private_targets", "egress_server_host", "egress_unresolved_via_proxy"}})
+	if egressChanges.Load() != 1 || forwardChanges.Load() != 0 {
+		t.Fatalf("notifications egress=%d forward=%d, want 1 and 0", egressChanges.Load(), forwardChanges.Load())
+	}
+	settings, err = account.EgressTargetSettings(context.Background(), fixture.database)
+	if err != nil || !settings.AllowServerHost || settings.AllowPrivate || !settings.AllowUnresolvedViaProxy {
+		t.Fatalf("egress settings = %+v, %v", settings, err)
+	}
+	// The remote forward switches are separate.
+	if forward, err := account.ForwardTargetSettings(context.Background(), fixture.database); err != nil || forward.AllowPrivate {
+		t.Fatalf("forward settings = %+v, %v", forward, err)
+	}
+
+	// The list of refused addresses is shared, so a change of it reaches both.
+	call = fixture.call(t, http.MethodPut, "/admin/settings", map[string]any{"registration_open": false, "forward_denied_targets": []string{"52.1.2.3"}}, admin, admin.csrf, nil)
+	if call.status != http.StatusOK || egressChanges.Load() != 2 || forwardChanges.Load() != 1 {
+		t.Fatalf("deny list put status=%d notifications egress=%d forward=%d", call.status, egressChanges.Load(), forwardChanges.Load())
+	}
+	settings, err = account.EgressTargetSettings(context.Background(), fixture.database)
+	if err != nil || len(settings.Deny) != 1 || settings.Deny[0].String() != "52.1.2.3/32" {
+		t.Fatalf("egress deny list = %+v, %v", settings, err)
+	}
+}

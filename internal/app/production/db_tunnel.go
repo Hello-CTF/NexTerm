@@ -8,6 +8,7 @@ import (
 	"github.com/Hello-CTF/NexTerm/internal/db"
 	"github.com/Hello-CTF/NexTerm/internal/ipc"
 	"github.com/Hello-CTF/NexTerm/internal/msg"
+	"github.com/Hello-CTF/NexTerm/internal/netguard"
 	"github.com/Hello-CTF/NexTerm/internal/session"
 	"github.com/Hello-CTF/NexTerm/internal/store"
 	"github.com/Hello-CTF/NexTerm/internal/transport/base"
@@ -22,10 +23,11 @@ type dbTunnelSessionManager interface {
 	TransportFor(context.Context, string) (base.Transport, error)
 }
 
-func newProductionDatabaseService(database *store.Store, decryptor db.CredentialDecryptor, sessions dbTunnelSessionManager) *db.Service {
+func newProductionDatabaseService(database *store.Store, decryptor db.CredentialDecryptor, sessions dbTunnelSessionManager, egress *netguard.Egress) *db.Service {
 	return db.NewService(
 		db.NewStoreAssetResolver(database, decryptor),
 		db.WithDialerFactory(newProductionDatabaseDialer(database, sessions)),
+		db.WithEgress(egress),
 	)
 }
 

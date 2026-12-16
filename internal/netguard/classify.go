@@ -97,9 +97,10 @@ func addrs(texts ...string) []netip.Addr {
 }
 
 var (
-	v4Loopback  = prefixes("0.0.0.0/8", "127.0.0.0/8")
-	v4LinkLocal = prefixes("169.254.0.0/16")
-	v4Private   = prefixes("10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "100.64.0.0/10")
+	limitedBroadcast = netip.AddrFrom4([4]byte{255, 255, 255, 255})
+	v4Loopback       = prefixes("0.0.0.0/8", "127.0.0.0/8")
+	v4LinkLocal      = prefixes("169.254.0.0/16")
+	v4Private        = prefixes("10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "100.64.0.0/10")
 	// IANA IPv4 special-purpose registry entries that are not private or link-local, plus multicast and class E.
 	v4Reserved = prefixes(
 		"192.0.0.0/24",    // IETF protocol assignments

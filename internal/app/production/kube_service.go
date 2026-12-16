@@ -17,6 +17,7 @@ import (
 	"github.com/Hello-CTF/NexTerm/internal/ipc"
 	"github.com/Hello-CTF/NexTerm/internal/kube"
 	"github.com/Hello-CTF/NexTerm/internal/msg"
+	"github.com/Hello-CTF/NexTerm/internal/netguard"
 	"github.com/Hello-CTF/NexTerm/internal/store"
 )
 
@@ -70,7 +71,7 @@ func (a *kubeExecApprovals) ApproveExecPlugin(ctx context.Context, hash string) 
 	return a.database.SettingSet(ctx, kubeExecApprovalsSettingKey, string(data))
 }
 
-func newProductionKubeService(database *store.Store, decryptor db.CredentialDecryptor, sessions dbTunnelSessionManager, desktop bool) *kube.Service {
+func newProductionKubeService(database *store.Store, decryptor db.CredentialDecryptor, sessions dbTunnelSessionManager, desktop bool, egress *netguard.Egress) *kube.Service {
 	jump := newSessionAssetDialer(database, sessions, false)
 	return kube.NewService(
 		kube.NewStoreResolver(database, decryptor),
@@ -86,6 +87,7 @@ func newProductionKubeService(database *store.Store, decryptor db.CredentialDecr
 		}),
 		kube.WithGuard(newKubeProductionGuard(database)),
 		kube.WithAuditor(database),
+		kube.WithEgress(egress),
 	)
 }
 
