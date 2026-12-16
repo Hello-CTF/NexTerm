@@ -81,6 +81,15 @@ type preferenceSpec struct {
 // preferenceSpecs is the whitelist of all readable/writable preference keys; DEK, password, credential, and arbitrary keys are never included.
 // Values stored under keys that are no longer declared are ignored on read and never synced.
 var preferenceSpecs = map[string]preferenceSpec{
+	// The AI step limit bounds how many model calls one answer may make; it keeps the range the run settings accept.
+	"ai.maxTurns":       {kind: preferenceKindIntRange, min: 1, max: 999},
+	"ai.recordEvidence": {kind: preferenceKindBool},
+	// Which attention states pop a system notification. Whether this device shows system notifications at all stays
+	// on the device (src/features/inbox/notificationPrefs.ts).
+	"notifications.needsMe":             {kind: preferenceKindBool},
+	"notifications.finished":            {kind: preferenceKindBool},
+	"notifications.ai":                  {kind: preferenceKindBool},
+	"notifications.deviceAlerts":        {kind: preferenceKindBool},
 	"appearance.uiFontPreset":           {kind: preferenceKindHalfRange, min: 8, max: 32},
 	"appearance.terminalFontSize":       {kind: preferenceKindIntRange, min: 8, max: 32},
 	"appearance.mobileTerminalFontSize": {kind: preferenceKindIntRange, min: 8, max: 32},
