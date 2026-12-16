@@ -16,6 +16,15 @@ function objectLabel(item: HelmPlanObject): string {
   return `${item.kind} ${item.namespace ? `${item.namespace}/` : ""}${item.name}`;
 }
 
+function planLabel(item: HelmPlanObject): string {
+  const notes = [];
+  if (item.unserved) notes.push(t("kind no longer served; skipped"));
+  else if (item.clusterScoped) notes.push(t("cluster-scoped"));
+  else if (item.outsideNamespace) notes.push(t("outside the release namespace"));
+  const label = `${item.apiVersion} ${objectLabel(item)}`;
+  return notes.length > 0 ? `${label} (${notes.join(", ")})` : label;
+}
+
 // KubeHelm lists the Helm releases of the namespace (all namespaces when it is empty) and shows the selected one.
 export function KubeHelm({ assetId, namespace, onProductionChallenge }: { assetId: string; namespace: string; onProductionChallenge: ProductionChallengeHandler }) {
   const releases = useQuery({
@@ -40,6 +49,9 @@ export function KubeHelm({ assetId, namespace, onProductionChallenge }: { assetI
         <input className="nx-input w-48" placeholder={t("Filter by name")} aria-label={t("Filter releases")} value={filter} onChange={(event) => setFilter(event.target.value)} />
         <button type="button" className="nx-btn nx-btn-outline" onClick={() => void releases.refetch()}>{t("Refresh")}</button>
         {releases.isFetching && <span className="text-xs text-neutral-500">{t("Loading…")}</span>}
+      </div>
+      <div className="text-xs text-neutral-500">
+        {t("Releases are read from Helm's storage Secrets (and ConfigMaps), which needs permission to list and get secrets in the release namespaces.")}
       </div>
       {releases.error && <div className="text-xs text-red-300">{describeError(releases.error)}</div>}
       {(releases.data?.warnings ?? []).map((warning) => (
@@ -137,16 +149,18 @@ export function HelmUninstallDialog({
   const [running, setRunning] = useState(false);
   const [error, setError] = useState("");
   const [result, setResult] = useState<HelmUninstallResult | null>(null);
+  const [wideConfirmed, setWideConfirmed] = useState(false);
   const denied = plan.data?.denied ?? [];
+  const wide = plan.data?.wide ?? false;
   const summary = `helm uninstall ${release.name} -n ${release.namespace}`;
 
   const attempt = (digest: string, confirmation?: unknown) => {
     setRunning(true);
     setError("");
     kubeApi
-      .helmUninstall(assetId, release.namespace, release.name, digest, confirmation)
+      .helmUninstall(assetId, release.namespace, release.name, digest, wide && wideConfirmed, confirmation)
       .then((outcome) => {
-        if (outcome.storageDeleted) {
+        if (outcome.storageDeleted && (outcome.notOwned ?? []).length === 0) {
           pushToast("success", t("Uninstalled {name}", { name: release.name }));
           onUninstalled();
           return;
@@ -178,11 +192,11 @@ export function HelmUninstallDialog({
       onClose={onClose}
       footer={
         <>
-          <button type="button" className="nx-btn nx-btn-ghost" onClick={onClose}>{result ? t("Close") : t("Cancel")}</button>
+          <button type="button" className="nx-btn nx-btn-ghost" onClick={result?.storageDeleted ? onUninstalled : onClose}>{result ? t("Close") : t("Cancel")}</button>
           <button
             type="button"
             className="nx-btn nx-btn-danger"
-            disabled={!plan.data || plan.isFetching || running || denied.length > 0}
+            disabled={!plan.data || plan.isFetching || running || denied.length > 0 || (wide && !wideConfirmed) || result?.storageDeleted === true}
             onClick={() => plan.data && attempt(plan.data.digest)}
           >
             {result ? t("Try again") : t("Uninstall")}
@@ -205,7 +219,7 @@ export function HelmUninstallDialog({
             )}
             <div className="font-medium">{t("Deleted, in this order (revision {revision})", { revision: plan.data.revision })}</div>
             {plan.data.delete.length > 0 ? (
-              list(plan.data.delete.map((item) => (item.unserved ? `${objectLabel(item)} (${t("kind no longer served; skipped")})` : objectLabel(item))), "kube-helm-plan-delete")
+              list(plan.data.delete.map(planLabel), "kube-helm-plan-delete")
             ) : (
               <div className="text-neutral-500">{t("No resources")}</div>
             )}
@@ -217,13 +231,31 @@ export function HelmUninstallDialog({
             )}
             <div className="font-medium">{t("Release history deleted afterwards")}</div>
             {list(plan.data.storage, "kube-helm-plan-storage")}
+            <div className="text-neutral-500">{t("An object is deleted only while its Helm annotations name this release; others are left and reported.")}</div>
+            {wide && (
+              <label className="flex items-start gap-2 text-amber-300">
+                <input type="checkbox" checked={wideConfirmed} onChange={(event) => setWideConfirmed(event.target.checked)} data-testid="kube-helm-confirm-wide" />
+                <span>{t("Also delete the cluster-scoped objects and the objects outside namespace {namespace} listed above", { namespace: release.namespace })}</span>
+              </label>
+            )}
           </>
         )}
         {error && <div className="text-red-300">{error}</div>}
         {result && (
           <div className="space-y-1" data-testid="kube-helm-result">
-            <div className="text-amber-300">{t("Some resources could not be deleted; the release history was kept so the uninstall can be run again.")}</div>
-            {list(result.failed ?? [], "kube-helm-failed")}
+            {(result.failed ?? []).length > 0 && (
+              <>
+                <div className="text-amber-300">{t("Some resources or stored revisions could not be deleted; the remaining release history was kept so the uninstall can be run again.")}</div>
+                {list(result.failed ?? [], "kube-helm-failed")}
+              </>
+            )}
+            {(result.notOwned ?? []).length > 0 && (
+              <>
+                <div className="text-amber-300">{t("Left alone because they are not owned by this release:")}</div>
+                {list(result.notOwned ?? [], "kube-helm-not-owned")}
+              </>
+            )}
+            {result.storageDeleted && <div className="text-neutral-400">{t("The release was uninstalled.")}</div>}
           </div>
         )}
       </div>

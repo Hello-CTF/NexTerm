@@ -81,7 +81,7 @@ describe("kubeApi unary wrappers", () => {
     await kubeApi.helmRelease("a1", "apps", "web");
     await kubeApi.helmRelease("a1", "apps", "web", 3);
     await kubeApi.helmUninstallPlan("a1", "apps", "web");
-    await kubeApi.helmUninstall("a1", "apps", "web", "d1", { confirmed: true });
+    await kubeApi.helmUninstall("a1", "apps", "web", "d1", true, { confirmed: true });
     expect(mocks.call.mock.calls).toEqual([
       ["kube_overview", {}],
       ["kube_overview", { assetIds: ["a1"] }],
@@ -91,7 +91,7 @@ describe("kubeApi unary wrappers", () => {
       ["kube_helm_release", { assetId: "a1", namespace: "apps", name: "web" }],
       ["kube_helm_release", { assetId: "a1", namespace: "apps", name: "web", revision: 3 }],
       ["kube_helm_uninstall_plan", { assetId: "a1", namespace: "apps", name: "web" }],
-      ["kube_helm_uninstall", { assetId: "a1", namespace: "apps", name: "web", digest: "d1", productionConfirmation: { confirmed: true } }],
+      ["kube_helm_uninstall", { assetId: "a1", namespace: "apps", name: "web", digest: "d1", confirmWide: true, productionConfirmation: { confirmed: true } }],
     ]);
   });
 

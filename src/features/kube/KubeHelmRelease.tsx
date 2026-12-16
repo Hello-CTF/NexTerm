@@ -79,6 +79,11 @@ export function KubeHelmRelease({ assetId, release, onUninstall }: { assetId: st
         <span className="text-xs text-neutral-500">{t("Rollback is not offered here; use the helm CLI, which runs the chart's hooks.")}</span>
         <button type="button" className="nx-btn nx-btn-danger" onClick={onUninstall}>{t("Uninstall")}</button>
       </div>
+      {data?.mismatch && (
+        <div className="text-xs text-amber-300" data-testid="kube-helm-mismatch">
+          {t("The stored release names another release, namespace or revision than its storage object; the storage object's are shown, and it cannot be uninstalled here.")}
+        </div>
+      )}
       <div role="tablist" className="flex gap-1">
         {tabs.map((item) => (
           <button

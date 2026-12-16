@@ -133,7 +133,9 @@ type kubeHelmUninstallRequest struct {
 	Namespace string `json:"namespace"`
 	Name      string `json:"name"`
 	// Digest is the digest of the reviewed uninstall plan.
-	Digest                 string          `json:"digest"`
+	Digest string `json:"digest"`
+	// ConfirmWide confirms deleting the cluster-scoped objects and those outside the release namespace.
+	ConfirmWide            bool            `json:"confirmWide,omitempty"`
 	ProductionConfirmation json.RawMessage `json:"productionConfirmation,omitempty"`
 }
 
@@ -241,7 +243,7 @@ func (s *Service) RegisterCommands(dispatcher *ipc.Dispatcher) error {
 		},
 		func() error {
 			return ipc.Register(dispatcher, "kube_helm_uninstall", func(ctx context.Context, _ *ipc.Call, input kubeHelmUninstallRequest) (HelmUninstallResult, error) {
-				return s.HelmUninstall(ctx, input.AssetID, input.Namespace, input.Name, input.Digest, input.ProductionConfirmation)
+				return s.HelmUninstall(ctx, input.AssetID, input.Namespace, input.Name, input.Digest, input.ConfirmWide, input.ProductionConfirmation)
 			})
 		},
 		func() error {

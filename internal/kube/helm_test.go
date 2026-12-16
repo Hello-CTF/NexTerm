@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"regexp"
 	"slices"
 	"strings"
 	"sync"
@@ -62,10 +63,16 @@ type helmStore struct {
 	configMaps map[string]map[string]any
 	failDelete map[string]bool
 	deleted    []string
+	// owners overrides the release ("name/namespace", or "" for none) an object's annotations name; every other
+	// namespaced object, and each path in clusterObjects, is owned by web in apps.
+	owners         map[string]string
+	clusterObjects map[string]bool
 }
 
+var namespacedObjectPath = regexp.MustCompile(`^/apis?/(?:[^/]+/)?v[0-9a-z]+/namespaces/[^/]+/[^/]+/[^/]+$`)
+
 func newHelmStore() *helmStore {
-	return &helmStore{secrets: map[string]map[string]any{}, configMaps: map[string]map[string]any{}, failDelete: map[string]bool{}}
+	return &helmStore{secrets: map[string]map[string]any{}, configMaps: map[string]map[string]any{}, failDelete: map[string]bool{}, owners: map[string]string{}, clusterObjects: map[string]bool{}}
 }
 
 func (h *helmStore) addSecret(namespace, name string, revision int, status, text string) {
@@ -152,11 +159,26 @@ func (h *helmStore) serve(w http.ResponseWriter, r *http.Request, _ []byte) bool
 			status(w, http.StatusNotFound, "not found")
 			return true
 		}
+		if r.Method == http.MethodDelete && h.failDelete["storage "+name] {
+			status(w, http.StatusInternalServerError, "etcd is down")
+			return true
+		}
 		if r.Method == http.MethodDelete {
 			delete(store, name)
 			h.deleted = append(h.deleted, "storage "+name)
 		}
 		writeJSON(w, object)
+		return true
+	case r.Method == http.MethodGet && (namespacedObjectPath.MatchString(path) || h.clusterObjects[path]):
+		owner, set := h.owners[path]
+		if !set {
+			owner = "web/apps"
+		}
+		metadata := map[string]any{"name": path[strings.LastIndex(path, "/")+1:], "uid": "uid-" + path}
+		if name, namespace, found := strings.Cut(owner, "/"); found {
+			metadata["annotations"] = map[string]any{HelmReleaseNameAnnotation: name, HelmReleaseNamespaceAnnotation: namespace}
+		}
+		writeJSON(w, map[string]any{"kind": "PartialObjectMetadata", "apiVersion": "meta.k8s.io/v1", "metadata": metadata})
 		return true
 	case r.Method == http.MethodDelete:
 		if h.failDelete[path] {
@@ -400,7 +422,7 @@ func TestHelmUninstallDeletesInHelmOrderAndKeepsAnnotated(t *testing.T) {
 		t.Fatal("the plan deleted or was guarded")
 	}
 
-	result, err := service.HelmUninstall(ctx, "cluster-1", "apps", "web", plan.Digest, nil)
+	result, err := service.HelmUninstall(ctx, "cluster-1", "apps", "web", plan.Digest, false, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -433,7 +455,8 @@ func TestHelmUninstallDeletesInHelmOrderAndKeepsAnnotated(t *testing.T) {
 		t.Fatalf("audit = %v", kinds)
 	}
 	payload, _ := json.Marshal(auditor.entries[0].Payload)
-	if strings.Contains(string(payload), "web-config") || !strings.Contains(string(payload), plan.Digest) {
+	if strings.Contains(string(payload), "s3cret") || strings.Contains(string(payload), "tok-123") || !strings.Contains(string(payload), plan.Digest) ||
+		!strings.Contains(string(payload), `"deleted":5`) || !strings.Contains(string(payload), "ConfigMap apps/web-config") || !strings.Contains(string(payload), "Secret apps/web-keep") {
 		t.Fatalf("audit payload = %s", payload)
 	}
 	if _, err := service.HelmReleases(ctx, "cluster-1", "apps"); err != nil {
@@ -454,7 +477,7 @@ func TestHelmUninstallRefusesDeniedStaleAndUnconfirmed(t *testing.T) {
 		if !slices.Equal(plan.Denied, []string{"Deployment apps/web"}) {
 			t.Fatalf("denied = %v", plan.Denied)
 		}
-		if _, err := service.HelmUninstall(ctx, "cluster-1", "apps", "web", plan.Digest, nil); ipcCode(err) != ipc.CodeForbidden {
+		if _, err := service.HelmUninstall(ctx, "cluster-1", "apps", "web", plan.Digest, false, nil); ipcCode(err) != ipc.CodeForbidden {
 			t.Fatalf("err = %v", err)
 		}
 		if len(store.deletions()) != 0 {
@@ -471,7 +494,7 @@ func TestHelmUninstallRefusesDeniedStaleAndUnconfirmed(t *testing.T) {
 		store.mu.Lock()
 		store.addSecret("apps", "web", 11, "deployed", helmEncode(t, helmReleaseJSON("web", "apps", 11, "deployed", "", nil)))
 		store.mu.Unlock()
-		if _, err := service.HelmUninstall(ctx, "cluster-1", "apps", "web", plan.Digest, nil); ipcCode(err) != ipc.Code("conflict") {
+		if _, err := service.HelmUninstall(ctx, "cluster-1", "apps", "web", plan.Digest, false, nil); ipcCode(err) != ipc.Code("conflict") {
 			t.Fatalf("err = %v", err)
 		}
 		if len(store.deletions()) != 0 {
@@ -488,7 +511,7 @@ func TestHelmUninstallRefusesDeniedStaleAndUnconfirmed(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if _, err := service.HelmUninstall(ctx, "cluster-1", "apps", "web", plan.Digest, nil); ipcCode(err) != ipc.CodeNeedsConfirm {
+		if _, err := service.HelmUninstall(ctx, "cluster-1", "apps", "web", plan.Digest, false, nil); ipcCode(err) != ipc.CodeNeedsConfirm {
 			t.Fatalf("err = %v", err)
 		}
 		if len(store.deletions()) != 0 {
@@ -503,7 +526,7 @@ func TestHelmUninstallRefusesDeniedStaleAndUnconfirmed(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		result, err := service.HelmUninstall(ctx, "cluster-1", "apps", "web", plan.Digest, nil)
+		result, err := service.HelmUninstall(ctx, "cluster-1", "apps", "web", plan.Digest, false, nil)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -575,7 +598,7 @@ func TestHelmManifestSplittingKeepsEveryDocument(t *testing.T) {
 	if !slices.Equal(order, []string{"ConfigMap/listed-config unserved=false", "Secret/listed unserved=false", "PodDisruptionBudget/web unserved=false"}) {
 		t.Fatalf("plan = %v", order)
 	}
-	if _, err := service.HelmUninstall(ctx, "cluster-1", "apps", "web", plan.Digest, nil); err != nil {
+	if _, err := service.HelmUninstall(ctx, "cluster-1", "apps", "web", plan.Digest, false, nil); err != nil {
 		t.Fatal(err)
 	}
 	if !slices.Contains(store.deletions(), "/apis/policy/v1/namespaces/apps/poddisruptionbudgets/web") {
@@ -594,7 +617,7 @@ func TestHelmUninstallRefusesKindsItCannotPlace(t *testing.T) {
 	if len(plan.Denied) != 1 || !strings.Contains(plan.Denied[0], "another API group") {
 		t.Fatalf("denied = %v", plan.Denied)
 	}
-	if _, err := service.HelmUninstall(ctx, "cluster-1", "apps", "web", plan.Digest, nil); ipcCode(err) != ipc.CodeForbidden {
+	if _, err := service.HelmUninstall(ctx, "cluster-1", "apps", "web", plan.Digest, false, nil); ipcCode(err) != ipc.CodeForbidden {
 		t.Fatalf("err = %v", err)
 	}
 	if len(store.deletions()) != 0 {

@@ -105,8 +105,8 @@ export const kubeApi = {
   helmRelease: (assetId: string, namespace: string, name: string, revision = 0) =>
     call("kube_helm_release", { assetId, namespace, name, ...(revision > 0 ? { revision } : {}) }),
   helmUninstallPlan: (assetId: string, namespace: string, name: string) => call("kube_helm_uninstall_plan", { assetId, namespace, name }),
-  helmUninstall: (assetId: string, namespace: string, name: string, digest: string, productionConfirmation?: unknown) =>
-    call("kube_helm_uninstall", { assetId, namespace, name, digest, productionConfirmation }),
+  helmUninstall: (assetId: string, namespace: string, name: string, digest: string, confirmWide: boolean, productionConfirmation?: unknown) =>
+    call("kube_helm_uninstall", { assetId, namespace, name, digest, confirmWide, productionConfirmation }),
   list: (assetId: string, resource: KubeResourceRef, namespace: string) => call("kube_list", { assetId, resource, namespace }),
   get: (assetId: string, resource: KubeResourceRef, namespace: string, name: string) =>
     call("kube_get", { assetId, resource, namespace, name }),

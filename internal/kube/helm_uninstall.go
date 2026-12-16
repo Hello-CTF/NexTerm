@@ -1,10 +1,13 @@
 package kube
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net/http"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -18,6 +21,12 @@ const (
 	OperationHelmUninstall = "kube_helm_uninstall"
 	// HelmResourcePolicy is the annotation whose value "keep" makes Helm leave a resource on uninstall.
 	HelmResourcePolicy = "helm.sh/resource-policy"
+	// HelmReleaseNameAnnotation and HelmReleaseNamespaceAnnotation name the release that owns an object; Helm sets
+	// them on every object it installs.
+	HelmReleaseNameAnnotation      = "meta.helm.sh/release-name"
+	HelmReleaseNamespaceAnnotation = "meta.helm.sh/release-namespace"
+	// helmAuditObjects caps each object list the uninstall audit row keeps.
+	helmAuditObjects = 50
 )
 
 // helmUninstallOrder is Helm's UninstallOrder (pkg/release/v1/util/kind_sorter.go): kinds not listed go last,
@@ -39,6 +48,10 @@ type HelmPlanObject struct {
 	Name       string `json:"name"`
 	// Unserved marks an object whose kind the cluster no longer serves; there is nothing left to delete.
 	Unserved bool `json:"unserved,omitempty"`
+	// ClusterScoped marks an object that belongs to no namespace, such as a Namespace or a CustomResourceDefinition;
+	// OutsideNamespace marks one in another namespace than the release's.
+	ClusterScoped    bool `json:"clusterScoped,omitempty"`
+	OutsideNamespace bool `json:"outsideNamespace,omitempty"`
 
 	resource KubeResource
 }
@@ -51,8 +64,10 @@ func (o HelmPlanObject) label() string {
 }
 
 // HelmUninstallPlan is what an uninstall deletes, in order: the objects of the newest revision's manifest, then the
-// storage objects of every revision. Objects annotated helm.sh/resource-policy: keep are kept. Denied lists what the
-// credentials may not delete; an uninstall with denials is refused. Digest binds the uninstall to this plan.
+// storage objects of every revision, oldest first. Objects annotated helm.sh/resource-policy: keep are kept. Denied
+// lists what the credentials may not delete; an uninstall with denials is refused. Wide is set when it deletes a
+// cluster-scoped object or one outside the release namespace, which the uninstall must confirm separately. Digest
+// binds the uninstall to this plan.
 type HelmUninstallPlan struct {
 	Release   string           `json:"release"`
 	Namespace string           `json:"namespace"`
@@ -61,15 +76,17 @@ type HelmUninstallPlan struct {
 	Keep      []HelmPlanObject `json:"keep"`
 	Storage   []string         `json:"storage"`
 	Denied    []string         `json:"denied,omitempty"`
+	Wide      bool             `json:"wide,omitempty"`
 	Digest    string           `json:"digest"`
 }
 
-// HelmUninstallResult reports an uninstall. When an object fails, the release storage is kept, so the uninstall
-// can be run again.
+// HelmUninstallResult reports an uninstall. NotOwned lists objects left alone because their Helm annotations name
+// another release. When an object fails, the release storage is kept, so the uninstall can be run again.
 type HelmUninstallResult struct {
 	Deleted        []string `json:"deleted"`
 	AlreadyGone    []string `json:"alreadyGone,omitempty"`
 	Kept           []string `json:"kept,omitempty"`
+	NotOwned       []string `json:"notOwned,omitempty"`
 	Failed         []string `json:"failed,omitempty"`
 	StorageDeleted bool     `json:"storageDeleted"`
 }
@@ -119,6 +136,9 @@ func (c *client) helmPlan(ctx context.Context, namespace, release string) (HelmU
 	if err != nil {
 		return HelmUninstallPlan{}, err
 	}
+	if record.mismatch(refs[0]) {
+		return HelmUninstallPlan{}, ipc.NewError(ipc.CodeBadParam, msg.T("The stored release names another release than its storage object; uninstall it with the helm CLI"))
+	}
 	plan := HelmUninstallPlan{Release: release, Namespace: namespace, Revision: refs[0].revision, Delete: []HelmPlanObject{}, Keep: []HelmPlanObject{}}
 	unreadable := ipc.NewError(ipc.CodeBadParam, msg.T("The release manifest cannot be read; uninstall it with the helm CLI"))
 	objects, err := manifestObjects(record.Manifest)
@@ -154,6 +174,7 @@ func (c *client) helmPlan(ctx context.Context, namespace, release string) (HelmU
 			item.resource = resource
 			if !resource.Namespaced {
 				item.Namespace = ""
+				item.ClusterScoped = true
 			} else if item.Namespace == "" {
 				item.Namespace = namespace
 			}
@@ -161,6 +182,7 @@ func (c *client) helmPlan(ctx context.Context, namespace, release string) (HelmU
 				return HelmUninstallPlan{}, err
 			}
 		}
+		item.OutsideNamespace = item.Namespace != "" && item.Namespace != namespace
 		if helmKeep(object) {
 			plan.Keep = append(plan.Keep, item)
 		} else {
@@ -168,18 +190,24 @@ func (c *client) helmPlan(ctx context.Context, namespace, release string) (HelmU
 		}
 	}
 	sortUninstall(plan.Delete)
-	for _, ref := range refs {
+	for _, item := range plan.Delete {
+		plan.Wide = plan.Wide || (!item.Unserved && (item.ClusterScoped || item.OutsideNamespace))
+	}
+	// The storage goes oldest revision first, so an interrupted uninstall leaves the newest revision readable.
+	storage := slices.Clone(refs)
+	slices.SortStableFunc(storage, func(a, b helmRef) int { return cmp.Compare(a.revision, b.revision) })
+	for _, ref := range storage {
 		plan.Storage = append(plan.Storage, ref.driver+"/"+ref.object)
 	}
-	sort.Strings(plan.Storage)
 	denied, err := c.uninstallDenied(ctx, plan, refs)
 	if err != nil {
 		return HelmUninstallPlan{}, err
 	}
 	plan.Denied = append(elsewhere, denied...)
-	parts := []string{"helm-uninstall-v1", namespace, release, strconv.Itoa(plan.Revision)}
+	parts := []string{"helm-uninstall-v2", namespace, release, strconv.Itoa(plan.Revision), strconv.FormatBool(plan.Wide)}
 	for _, item := range plan.Delete {
-		parts = append(parts, "delete", item.APIVersion, item.Kind, item.Namespace, item.Name, strconv.FormatBool(item.Unserved))
+		parts = append(parts, "delete", item.APIVersion, item.Kind, item.Namespace, item.Name, strconv.FormatBool(item.Unserved),
+			strconv.FormatBool(item.ClusterScoped), strconv.FormatBool(item.OutsideNamespace))
 	}
 	for _, item := range plan.Keep {
 		parts = append(parts, "keep", item.APIVersion, item.Kind, item.Namespace, item.Name)
@@ -222,7 +250,8 @@ func (c *client) servedElsewhere(ctx context.Context, item HelmPlanObject) (Kube
 // uninstallDenied asks the API server whether the credentials may delete every object and storage object of the
 // plan. A permission check that cannot be made refuses the uninstall, since it would stop part way otherwise.
 func (c *client) uninstallDenied(ctx context.Context, plan HelmUninstallPlan, refs []helmRef) ([]string, error) {
-	type check struct{ namespace, group, resource string }
+	// Each object is read before it is deleted, to check its owner, so it needs get as well as delete.
+	type check struct{ verb, namespace, group, resource string }
 	var checks []check
 	labels := map[check][]string{}
 	add := func(item check, label string) {
@@ -233,7 +262,8 @@ func (c *client) uninstallDenied(ctx context.Context, plan HelmUninstallPlan, re
 	}
 	for _, item := range plan.Delete {
 		if !item.Unserved {
-			add(check{item.Namespace, item.resource.Group, item.resource.Resource}, item.label())
+			add(check{"get", item.Namespace, item.resource.Group, item.resource.Resource}, item.label())
+			add(check{"delete", item.Namespace, item.resource.Group, item.resource.Resource}, item.label())
 		}
 	}
 	for _, ref := range refs {
@@ -241,16 +271,22 @@ func (c *client) uninstallDenied(ctx context.Context, plan HelmUninstallPlan, re
 		if ref.driver == HelmDriverConfigMap {
 			resource = "configmaps"
 		}
-		add(check{ref.namespace, "", resource}, msg.Sprintf("release storage %s", ref.object))
+		add(check{"delete", ref.namespace, "", resource}, msg.Sprintf("release storage %s", ref.object))
 	}
 	var denied []string
+	seen := map[string]bool{}
 	for _, item := range checks {
-		allowed, err := c.allowed(ctx, item.namespace, "delete", item.group, item.resource, "")
+		allowed, err := c.allowed(ctx, item.namespace, item.verb, item.group, item.resource, "")
 		if err != nil {
 			return nil, ipc.WrapError(ipc.CodeForbidden, msg.Sprintf("The permission to uninstall cannot be checked: %s", errorText(err)), err)
 		}
 		if !allowed {
-			denied = append(denied, labels[item]...)
+			for _, label := range labels[item] {
+				if !seen[label] {
+					seen[label] = true
+					denied = append(denied, label)
+				}
+			}
 		}
 	}
 	return denied, nil
@@ -268,10 +304,23 @@ func (s *Service) HelmUninstallPlan(ctx context.Context, assetID, namespace, rel
 	return plan, IPCError(err)
 }
 
+// wideObjects lists the plan's deletions outside the release namespace, cluster-scoped ones included.
+func (p HelmUninstallPlan) wideObjects() []string {
+	var wide []string
+	for _, item := range p.Delete {
+		if !item.Unserved && (item.ClusterScoped || item.OutsideNamespace) {
+			wide = append(wide, item.APIVersion+" "+item.label())
+		}
+	}
+	return wide
+}
+
 // HelmUninstall deletes a release as its reviewed plan says: digest must be the plan's, which is built again here so
-// a release that changed since the review is refused. It passes the production guard and the audit, which keeps
-// the plan's digest. Rollback and hooks are not supported.
-func (s *Service) HelmUninstall(ctx context.Context, assetID, namespace, release, digest string, confirmation json.RawMessage) (HelmUninstallResult, error) {
+// a release that changed since the review is refused, and a plan that reaches beyond the release namespace needs
+// confirmWide. Each object is deleted only while its Helm annotations name this release. It passes the production
+// guard, whose confirmation covers the objects beyond the namespace, and the audit, which keeps the plan's digest and
+// what was deleted, kept and left. Rollback and hooks are not supported.
+func (s *Service) HelmUninstall(ctx context.Context, assetID, namespace, release, digest string, confirmWide bool, confirmation json.RawMessage) (HelmUninstallResult, error) {
 	if err := checkHelmTarget(namespace, release); err != nil {
 		return HelmUninstallResult{}, err
 	}
@@ -289,52 +338,117 @@ func (s *Service) HelmUninstall(ctx context.Context, assetID, namespace, release
 	if len(plan.Denied) > 0 {
 		return HelmUninstallResult{}, ipc.NewError(ipc.CodeForbidden, msg.Sprintf("Your cluster permissions do not allow deleting: %s", strings.Join(plan.Denied, ", ")))
 	}
-	operation := Operation{Kind: OperationHelmUninstall, Resource: KubeResourceRef{Group: "helm.sh", Version: "v3", Resource: "releases"}, Namespace: namespace, Name: release, Manifest: plan.Digest}
-	result := HelmUninstallResult{Deleted: []string{}}
-	err = s.mutate(ctx, asset, operation, confirmation, func() error {
-		for _, item := range plan.Keep {
-			result.Kept = append(result.Kept, item.label())
-		}
-		for _, item := range plan.Delete {
-			if item.Unserved {
-				result.AlreadyGone = append(result.AlreadyGone, item.label())
-				continue
-			}
-			err := c.delete(ctx, item.resource, item.Namespace, item.Name)
-			switch {
-			case err == nil:
-				result.Deleted = append(result.Deleted, item.label())
-			case notFound(err):
-				result.AlreadyGone = append(result.AlreadyGone, item.label())
-			default:
-				result.Failed = append(result.Failed, item.label()+": "+errorText(err))
-			}
-		}
-		if len(result.Failed) > 0 {
-			return &helmUninstallFailed{count: len(result.Failed)}
-		}
-		for _, storage := range plan.Storage {
-			driver, object, _ := strings.Cut(storage, "/")
-			resource := KubeResource{Version: "v1", Resource: "secrets", Namespaced: true}
-			if driver == HelmDriverConfigMap {
-				resource.Resource = "configmaps"
-			}
-			if err := c.delete(ctx, resource, namespace, object); err != nil && !notFound(err) {
-				return fmt.Errorf("delete release storage %s: %w", object, err)
-			}
-		}
-		result.StorageDeleted = true
-		return nil
-	})
-	var failed *helmUninstallFailed
-	if errors.As(err, &failed) {
-		// The deletions that failed are in the result; the storage stays for another attempt.
-		return result, nil
+	if plan.Wide && !confirmWide {
+		return HelmUninstallResult{}, ipc.NewError(ipc.CodeBadParam, msg.T("This uninstall deletes cluster-scoped objects or objects outside the release namespace; confirm them to continue"))
 	}
-	if err != nil {
-		return HelmUninstallResult{}, err
+	operation := Operation{Kind: OperationHelmUninstall, Resource: KubeResourceRef{Group: "helm.sh", Version: "v3", Resource: "releases"}, Namespace: namespace, Name: release, Manifest: plan.Digest, Objects: plan.wideObjects()}
+	if s.guard != nil {
+		if err := s.guard(ctx, asset, operation, confirmation); err != nil {
+			return HelmUninstallResult{}, IPCError(err)
+		}
 	}
+	result := c.uninstall(ctx, plan)
+	var failure error
+	if len(result.Failed) > 0 {
+		failure = &helmUninstallFailed{count: len(result.Failed)}
+	}
+	s.auditWith(ctx, asset, operation, failure, map[string]any{"result": result.audit()})
+	// The deletions that failed are in the result; when any did, the storage stays for another attempt.
 	return result, nil
+}
+
+// uninstall deletes the plan's objects that this release still owns, then, when none failed, its storage.
+func (c *client) uninstall(ctx context.Context, plan HelmUninstallPlan) HelmUninstallResult {
+	result := HelmUninstallResult{Deleted: []string{}}
+	for _, item := range plan.Keep {
+		result.Kept = append(result.Kept, item.label())
+	}
+	for _, item := range plan.Delete {
+		if item.Unserved {
+			result.AlreadyGone = append(result.AlreadyGone, item.label())
+			continue
+		}
+		owned, err := c.deleteOwned(ctx, item, plan.Namespace, plan.Release)
+		switch {
+		case err == nil && owned:
+			result.Deleted = append(result.Deleted, item.label())
+		case err == nil:
+			result.NotOwned = append(result.NotOwned, item.label())
+		case notFound(err):
+			result.AlreadyGone = append(result.AlreadyGone, item.label())
+		default:
+			result.Failed = append(result.Failed, item.label()+": "+errorText(err))
+		}
+	}
+	if len(result.Failed) > 0 {
+		return result
+	}
+	for _, storage := range plan.Storage {
+		driver, object, _ := strings.Cut(storage, "/")
+		resource := KubeResource{Version: "v1", Resource: "secrets", Namespaced: true}
+		if driver == HelmDriverConfigMap {
+			resource.Resource = "configmaps"
+		}
+		if err := c.delete(ctx, resource, plan.Namespace, object); err != nil && !notFound(err) {
+			result.Failed = append(result.Failed, msg.Sprintf("release storage %s", object)+": "+errorText(err))
+			return result
+		}
+	}
+	result.StorageDeleted = true
+	return result
+}
+
+const acceptMetadata = "application/json;as=PartialObjectMetadata;v=v1;g=meta.k8s.io,application/json"
+
+// deleteOwned deletes an object only while its Helm annotations name the release, and only the very object it
+// checked: the deletion carries its UID as a precondition. It reports false when another release, or none, owns it.
+func (c *client) deleteOwned(ctx context.Context, item HelmPlanObject, namespace, release string) (bool, error) {
+	data, err := c.do(ctx, request{method: http.MethodGet, path: resourcePath(item.resource.ref(), item.resource.Namespaced, item.Namespace, item.Name, ""), accept: acceptMetadata})
+	if err != nil {
+		return false, err
+	}
+	var object struct {
+		Metadata struct {
+			UID         string            `json:"uid"`
+			Annotations map[string]string `json:"annotations"`
+		} `json:"metadata"`
+	}
+	if err := json.Unmarshal(data, &object); err != nil {
+		return false, err
+	}
+	annotations := object.Metadata.Annotations
+	if annotations[HelmReleaseNameAnnotation] != release || annotations[HelmReleaseNamespaceAnnotation] != namespace {
+		return false, nil
+	}
+	options := map[string]any{"kind": "DeleteOptions", "apiVersion": "v1", "propagationPolicy": "Background"}
+	if object.Metadata.UID != "" {
+		options["preconditions"] = map[string]any{"uid": object.Metadata.UID}
+	}
+	body, _ := json.Marshal(options)
+	_, err = c.do(ctx, request{method: http.MethodDelete, path: resourcePath(item.resource.ref(), item.resource.Namespaced, item.Namespace, item.Name, ""), body: body, contentType: acceptJSON})
+	return err == nil, err
+}
+
+// audit is what the audit row keeps of a result: counts and the objects, capped, without error details or values.
+func (r HelmUninstallResult) audit() map[string]any {
+	capped := func(items []string) []string {
+		if len(items) > helmAuditObjects {
+			return items[:helmAuditObjects]
+		}
+		return items
+	}
+	failed := make([]string, 0, len(r.Failed))
+	for _, item := range r.Failed {
+		label, _, _ := strings.Cut(item, ": ")
+		failed = append(failed, label)
+	}
+	return map[string]any{
+		"counts": map[string]int{
+			"deleted": len(r.Deleted), "alreadyGone": len(r.AlreadyGone), "kept": len(r.Kept), "notOwned": len(r.NotOwned), "failed": len(r.Failed),
+		},
+		"deleted": capped(r.Deleted), "alreadyGone": capped(r.AlreadyGone), "kept": capped(r.Kept), "notOwned": capped(r.NotOwned),
+		"failed": capped(failed), "storageDeleted": r.StorageDeleted,
+	}
 }
 
 type helmUninstallFailed struct{ count int }

@@ -170,14 +170,15 @@ describe("KubeHelm", () => {
     await flushUntil(() => byTestId("kube-helm-plan-delete") !== null);
     expect(mocks.helmUninstall).not.toHaveBeenCalled();
     const order = [...byTestId("kube-helm-plan-delete")!.querySelectorAll("li")].map((item) => item.textContent);
-    expect(order).toEqual(["Service apps/web", "Deployment apps/web", "Gadget g (kind no longer served; skipped)"]);
+    expect(order).toEqual(["v1 Service apps/web", "apps/v1 Deployment apps/web", "gone.io/v1 Gadget g (kind no longer served; skipped)"]);
+    expect(byTestId("kube-helm-confirm-wide")).toBeNull();
     expect(byTestId("kube-helm-plan-keep")!.textContent).toContain("Secret apps/web-keep");
     expect(byTestId("kube-helm-plan-storage")!.textContent).toContain("sh.helm.release.v1.web.v3");
     expect(text()).toContain("Hooks are not run");
     const dialog = document.body.querySelector('[role="dialog"]')!;
     clickButton(dialog, "Uninstall");
     await flushUntil(() => mocks.toast.mock.calls.length === 1);
-    expect(mocks.helmUninstall).toHaveBeenCalledWith("k-1", "apps", "web", "digest-1", undefined);
+    expect(mocks.helmUninstall).toHaveBeenCalledWith("k-1", "apps", "web", "digest-1", false, undefined);
     expect(mocks.toast).toHaveBeenCalledWith("success", "Uninstalled web");
     await flushUntil(() => document.body.querySelector('[role="dialog"]') === null);
     expect(mocks.helmReleases.mock.calls.length).toBeGreaterThanOrEqual(2);
@@ -209,6 +210,48 @@ describe("KubeHelm", () => {
     await flushUntil(() => text().includes("review it again"));
   });
 
+  it("needs a separate confirmation for objects beyond the namespace and reports objects it left", async () => {
+    mocks.helmUninstallPlan.mockResolvedValueOnce({
+      ...PLAN,
+      wide: true,
+      delete: [
+        { apiVersion: "v1", kind: "Namespace", name: "team", clusterScoped: true },
+        { apiVersion: "v1", kind: "ConfigMap", namespace: "other", name: "shared", outsideNamespace: true },
+      ],
+    });
+    mocks.helmUninstall.mockResolvedValueOnce({ deleted: ["Namespace team"], notOwned: ["ConfigMap other/shared"], storageDeleted: true });
+    mountHelm();
+    await selectWeb();
+    clickButton(mounted!.container, "Uninstall");
+    await flushUntil(() => byTestId("kube-helm-plan-delete") !== null);
+    const order = [...byTestId("kube-helm-plan-delete")!.querySelectorAll("li")].map((item) => item.textContent);
+    expect(order).toEqual(["v1 Namespace team (cluster-scoped)", "v1 ConfigMap other/shared (outside the release namespace)"]);
+    const dialog = () => document.body.querySelector('[role="dialog"]')!;
+    const confirm = () => [...dialog().querySelectorAll("button")].find((button) => button.textContent === "Uninstall")!;
+    expect(confirm().disabled).toBe(true);
+    click(byTestId("kube-helm-confirm-wide")!);
+    await flushUntil(() => !confirm().disabled);
+    clickButton(dialog(), "Uninstall");
+    await flushUntil(() => byTestId("kube-helm-not-owned") !== null);
+    expect(mocks.helmUninstall).toHaveBeenCalledWith("k-1", "apps", "web", "digest-1", true, undefined);
+    expect(byTestId("kube-helm-not-owned")!.textContent).toContain("ConfigMap other/shared");
+    expect(text()).toContain("The release was uninstalled.");
+    expect(mocks.toast).not.toHaveBeenCalled();
+    expect([...dialog().querySelectorAll("button")].find((button) => button.textContent === "Try again")!.disabled).toBe(true);
+    const listed = mocks.helmReleases.mock.calls.length;
+    clickButton(dialog(), "Close");
+    await flushUntil(() => document.body.querySelector('[role="dialog"]') === null && mocks.helmReleases.mock.calls.length > listed);
+    expect(byTestId("kube-helm-release")).toBeNull();
+  });
+
+  it("flags a release whose stored record names another release", async () => {
+    mocks.helmRelease.mockResolvedValueOnce({ ...detail(3), mismatch: true });
+    mountHelm();
+    await selectWeb();
+    expect(byTestId("kube-helm-mismatch")!.textContent).toContain("cannot be uninstalled here");
+    expect(text()).toContain("list and get secrets");
+  });
+
   it("asks for the production confirmation and retries with it", async () => {
     const challenge = {
       kind: "kube_production_confirmation",
@@ -228,7 +271,7 @@ describe("KubeHelm", () => {
     expect(summary).toBe("helm uninstall web -n apps");
     await act(async () => retry(["production"]));
     await flushUntil(() => mocks.helmUninstall.mock.calls.length === 2);
-    expect(mocks.helmUninstall.mock.calls[1]![4]).toMatchObject({ confirmed: true, targetSetHash: "a".repeat(64), commandHash: "b".repeat(64), environmentNames: ["production"] });
+    expect(mocks.helmUninstall.mock.calls[1]![5]).toMatchObject({ confirmed: true, targetSetHash: "a".repeat(64), commandHash: "b".repeat(64), environmentNames: ["production"] });
     await flushUntil(() => document.body.querySelector('[role="dialog"]') === null);
     expect(mocks.toast).toHaveBeenCalledWith("success", "Uninstalled web");
     await flushUntil(() => mocks.helmReleases.mock.calls.length >= 2);

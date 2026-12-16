@@ -99,6 +99,9 @@ func (s *Service) AIHelmRelease(ctx context.Context, assetID string, query AIHel
 	if detail.Description != "" {
 		fmt.Fprintf(&out, "Description: %s\n", detail.Description)
 	}
+	if detail.Mismatch {
+		out.WriteString("Warning: the stored release names another release, namespace or revision than its storage object; the storage object's are shown\n")
+	}
 	if history, err := c.helmHistory(ctx, namespace, query.Name); err == nil {
 		out.WriteString("History (newest first):\n")
 		writer := tabwriter.NewWriter(&out, 0, 4, 2, ' ', 0)

@@ -1631,6 +1631,8 @@ export type HelmPlanObject = {
   namespace?: string;
   name: string;
   unserved?: boolean;
+  clusterScoped?: boolean;
+  outsideNamespace?: boolean;
 };
 
 export type HelmRelease = {
@@ -1645,6 +1647,7 @@ export type HelmRelease = {
   description?: string;
   driver: string;
   error?: string;
+  mismatch?: boolean;
 };
 
 export type HelmReleaseDetail = HelmRelease & {
@@ -1668,6 +1671,7 @@ export type HelmUninstallPlan = {
   keep: HelmPlanObject[];
   storage: string[];
   denied?: string[];
+  wide?: boolean;
   digest: string;
 };
 
@@ -1675,6 +1679,7 @@ export type HelmUninstallResult = {
   deleted: string[];
   alreadyGone?: string[];
   kept?: string[];
+  notOwned?: string[];
   failed?: string[];
   storageDeleted: boolean;
 };
@@ -2205,6 +2210,7 @@ export type KubeHelmUninstallRequest = {
   namespace: string;
   name: string;
   digest: string;
+  confirmWide?: boolean;
   productionConfirmation?: unknown;
 };
 

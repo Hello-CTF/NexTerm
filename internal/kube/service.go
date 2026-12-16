@@ -390,10 +390,18 @@ func (s *Service) mutate(ctx context.Context, asset Asset, operation Operation, 
 }
 
 func (s *Service) audit(ctx context.Context, asset Asset, operation Operation, failure error) {
+	s.auditWith(ctx, asset, operation, failure, nil)
+}
+
+// auditWith records an operation with extra payload fields, which must not hold values.
+func (s *Service) auditWith(ctx context.Context, asset Asset, operation Operation, failure error, extra map[string]any) {
 	if s.auditor == nil {
 		return
 	}
 	payload := map[string]any{"operation": operation, "cluster": asset.Name}
+	for key, value := range extra {
+		payload[key] = value
+	}
 	exitCode := int32(0)
 	if failure != nil {
 		payload["error"] = auditFailure(failure)
