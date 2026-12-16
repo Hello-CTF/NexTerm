@@ -238,9 +238,11 @@ describe("adminApi production contract", () => {
     vi.stubGlobal("fetch", mocks.fetch);
     setCsrfToken("csrf-9", "tag-9");
 
-    await adminApi.settingsPut({ registrationOpen: false, egressServerHost: true, egressPrivateTargets: false });
+    await adminApi.settingsPut({ registrationOpen: false, egressServerHost: true, egressPrivateTargets: false, egressUnresolvedViaProxy: true });
 
-    expect(calls[0]?.body).toEqual({ registration_open: false, egress_server_host: true, egress_private_targets: false });
+    expect(calls[0]?.body).toEqual({
+      registration_open: false, egress_server_host: true, egress_private_targets: false, egress_unresolved_via_proxy: true,
+    });
   });
 });
 

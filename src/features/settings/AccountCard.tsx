@@ -73,6 +73,7 @@ export function AccountCard() {
   const [forwardDeniedDraft, setForwardDeniedDraft] = useState("");
   const [serverHostDraft, setServerHostDraft] = useState(false);
   const [privateDraft, setPrivateDraft] = useState(true);
+  const [unresolvedDraft, setUnresolvedDraft] = useState(false);
   const [settingsBusy, setSettingsBusy] = useState(false);
 
   const [createOpen, setCreateOpen] = useState(false);
@@ -107,6 +108,7 @@ export function AccountCard() {
         setForwardDeniedDraft(deniedText(s));
         setServerHostDraft(!!s.egress_server_host);
         setPrivateDraft(egressPrivate(s));
+        setUnresolvedDraft(!!s.egress_unresolved_via_proxy);
       }
     }).catch((e: unknown) => { if (stillCurrent()) setListError(describeError(e)); });
   }, [identity]);
@@ -281,6 +283,7 @@ export function AccountCard() {
         forwardDeniedTargets: deniedEntries(forwardDeniedDraft),
         egressServerHost: serverHostDraft,
         egressPrivateTargets: privateDraft,
+        egressUnresolvedViaProxy: unresolvedDraft,
       });
       if (!stillCurrent()) return;
       setSettings(next);
@@ -290,6 +293,7 @@ export function AccountCard() {
       setForwardDeniedDraft(deniedText(next));
       setServerHostDraft(!!next.egress_server_host);
       setPrivateDraft(egressPrivate(next));
+      setUnresolvedDraft(!!next.egress_unresolved_via_proxy);
       pushToast("success", t("Settings saved"));
       // The registration switch in /auth/status changed; refresh the gate status cache
       void authApi.status().then((s) => {
@@ -304,6 +308,7 @@ export function AccountCard() {
         setForwardDeniedDraft(deniedText(settings));
         setServerHostDraft(!!settings.egress_server_host);
         setPrivateDraft(egressPrivate(settings));
+        setUnresolvedDraft(!!settings.egress_unresolved_via_proxy);
       }
     } finally {
       if (stillCurrent()) setSettingsBusy(false);
@@ -507,6 +512,22 @@ export function AccountCard() {
               </span>
             </span>
           </label>
+          <label className="flex items-start gap-2" data-setting="egress-unresolved-via-proxy">
+            <input
+              type="checkbox"
+              className="mt-0.5 h-4 w-4 shrink-0"
+              checked={unresolvedDraft}
+              onChange={(e) => setUnresolvedDraft(e.target.checked)}
+            />
+            <span className="text-[12.5px] text-neutral-200">
+              {t("Let the server's proxy resolve names this server cannot")}
+              <span className="nx-hint block">
+                {unresolvedDraft
+                  ? t("A name this server cannot resolve goes to the HTTP proxy set in the server's environment, which resolves and connects to it without this server's checks. Turn this on only when that proxy enforces its own limits.")
+                  : t("Off by default. AI, speech and Kubernetes requests to a name this server cannot resolve are refused, even when the server's environment sets an HTTP proxy.")}
+              </span>
+            </span>
+          </label>
           <label className="flex items-start gap-2" data-setting="forward-private-targets">
             <input
               type="checkbox"
@@ -544,7 +565,7 @@ export function AccountCard() {
         <div>
           <button
             className="nx-btn nx-btn-outline nx-btn-sm"
-            disabled={settingsBusy || !settings || (registrationDraft === settings.registration_open && mfaDraft === settings.mfa_required && forwardPrivateDraft === !!settings.forward_private_targets && serverHostDraft === !!settings.egress_server_host && privateDraft === egressPrivate(settings) && deniedEntries(forwardDeniedDraft).join("\n") === deniedText(settings))}
+            disabled={settingsBusy || !settings || (registrationDraft === settings.registration_open && mfaDraft === settings.mfa_required && forwardPrivateDraft === !!settings.forward_private_targets && serverHostDraft === !!settings.egress_server_host && privateDraft === egressPrivate(settings) && unresolvedDraft === !!settings.egress_unresolved_via_proxy && deniedEntries(forwardDeniedDraft).join("\n") === deniedText(settings))}
             onClick={() => void saveSettings()}
           >
             {settingsBusy ? t("Saving…") : t("Save")}

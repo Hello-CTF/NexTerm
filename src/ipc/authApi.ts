@@ -110,6 +110,8 @@ export interface AdminSettings {
   egress_server_host?: boolean;
   // egress_private_targets lets those connections reach private network addresses; absent means allowed.
   egress_private_targets?: boolean;
+  // egress_unresolved_via_proxy lets a name the server cannot resolve go to the operator's proxy; absent means refused.
+  egress_unresolved_via_proxy?: boolean;
 }
 
 // AdminMcpToken is an account's MCP token as a super administrator sees it: never its secret.
@@ -410,6 +412,7 @@ export const adminApi = {
     forwardDeniedTargets?: string[];
     egressServerHost?: boolean;
     egressPrivateTargets?: boolean;
+    egressUnresolvedViaProxy?: boolean;
   }) =>
     request<AdminSettings>("PUT", "/admin/settings", {
       registration_open: settings.registrationOpen,
@@ -419,6 +422,7 @@ export const adminApi = {
       ...(settings.forwardDeniedTargets === undefined ? {} : { forward_denied_targets: settings.forwardDeniedTargets }),
       ...(settings.egressServerHost === undefined ? {} : { egress_server_host: settings.egressServerHost }),
       ...(settings.egressPrivateTargets === undefined ? {} : { egress_private_targets: settings.egressPrivateTargets }),
+      ...(settings.egressUnresolvedViaProxy === undefined ? {} : { egress_unresolved_via_proxy: settings.egressUnresolvedViaProxy }),
     }, { csrf: true }),
 
   mcpTokens: () => request<{ tokens: AdminMcpToken[] }>("GET", "/admin/mcp/tokens"),
