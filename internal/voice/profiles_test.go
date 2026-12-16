@@ -5,6 +5,8 @@ import (
 	"encoding/json"
 	"strings"
 	"testing"
+
+	"github.com/Hello-CTF/NexTerm/internal/ipc"
 )
 
 // recordingKV is the settings table with the optional writes the store uses: a tombstone with a row, and row times.
@@ -30,6 +32,40 @@ func (m *recordingKV) SettingSetWithTombstone(ctx context.Context, key, value, i
 func (m *recordingKV) SettingUpdatedAt(_ context.Context, key string) (int64, bool, error) {
 	value, ok := m.updatedAt[key]
 	return value, ok, nil
+}
+
+// optInKV adds the account's voice sync opt-in to recordingKV.
+type optInKV struct {
+	recordingKV
+	optIn map[string]bool
+}
+
+func (m *optInKV) VoiceSyncOptIn(_ context.Context, userID string) (bool, error) {
+	enabled, ok := m.optIn[userID]
+	return enabled || !ok, nil
+}
+
+func TestDeleteRecordsATombstoneOnlyWhileTheAccountSyncsVoice(t *testing.T) {
+	kv := &optInKV{optIn: map[string]bool{"off": false}}
+	settings := NewSettingsStore(kv, protector)
+	for _, user := range []string{"on", "off"} {
+		ctx := ipc.WithUserID(context.Background(), user)
+		_, profile, err := settings.SaveProfile(ctx, user, Profile{Name: user, Provider: ProviderDeepgram, APIKey: "dg"}, false)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := settings.DeleteProfile(ctx, user, profile.ID); err != nil {
+			t.Fatal(err)
+		}
+		_, recorded := kv.tombstones[profile.ID]
+		if recorded != (user == "on") {
+			t.Errorf("account with sync %s: tombstone recorded = %v", user, recorded)
+		}
+		config, err := settings.Load(ctx, user)
+		if err != nil || len(config.Profiles) != 0 {
+			t.Errorf("account with sync %s kept the profile: %+v, %v", user, config.Profiles, err)
+		}
+	}
 }
 
 const legacyBlob = `{"provider":"dashscope","apiKey":"enc:v1:evil-ks","language":"zh","region":"intl","cleanup":"auto",` +

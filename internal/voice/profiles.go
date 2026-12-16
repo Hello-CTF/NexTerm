@@ -388,6 +388,23 @@ type tombstoneSetter interface {
 	SettingSetWithTombstone(ctx context.Context, key, value, id, kind string, deletedAt int64) error
 }
 
+// syncOptInReader reads the account's voice input sync opt-in (default on), like the AI profile opt-in.
+type syncOptInReader interface {
+	VoiceSyncOptIn(ctx context.Context, userID string) (bool, error)
+}
+
+// recordsTombstone reports whether a delete leaves a sync tombstone. As for AI model profiles, an account that turned
+// voice input sync off deletes only locally, so its synced copy survives; without an account identity (the desktop)
+// the tombstone is kept and its upload is still gated by the opt-in.
+func (s *SettingsStore) recordsTombstone(ctx context.Context) (bool, error) {
+	userID, ok := ipc.UserIDFromContext(ctx)
+	reader, readable := s.settings.(syncOptInReader)
+	if !ok || userID == "" || !readable {
+		return true, nil
+	}
+	return reader.VoiceSyncOptIn(ctx, userID)
+}
+
 // updatedAtReader reads when a row was last written.
 type updatedAtReader interface {
 	SettingUpdatedAt(ctx context.Context, key string) (int64, bool, error)
@@ -666,7 +683,11 @@ func (s *SettingsStore) DeleteProfile(ctx context.Context, owner, id string) (Co
 	if err != nil {
 		return Config{}, err
 	}
-	if writer, ok := s.settings.(tombstoneSetter); ok {
+	record, err := s.recordsTombstone(ctx)
+	if err != nil {
+		return Config{}, err
+	}
+	if writer, ok := s.settings.(tombstoneSetter); ok && record {
 		err = writer.SettingSetWithTombstone(ctx, ProfilesKeyForUser(owner), encoded, id, SyncKindProfile, ids.NowMS())
 	} else {
 		err = s.settings.SettingSet(ctx, ProfilesKeyForUser(owner), encoded)
