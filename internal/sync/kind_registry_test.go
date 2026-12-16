@@ -81,21 +81,22 @@ func TestKindOptInDefaults(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if view.Memory || view.Cron || !view.StateRules || !view.Skills || !view.Preferences {
+	if view.Memory || view.Cron || !view.StateRules || !view.Skills || !view.Preferences || !view.Voice {
 		t.Fatalf("defaults=%+v, want memory and cron off and the others on", view)
 	}
 }
 
 // The opt-in key is stored with reconciled cursors; its encoding must not change for existing switches. (2.0.0
-// removed the runbookTemplates switch, so 1.x cursors reconcile once more.)
+// removed the runbookTemplates switch, so 1.x cursors reconcile once more; the voice switch appended a digit, which
+// reconciles existing cursors once.)
 func TestKindOptInKeyEncoding(t *testing.T) {
-	if got := (kindOptIn{}).key(); got != "optin:000000000" {
+	if got := (kindOptIn{}).key(); got != "optin:0000000000" {
 		t.Fatalf("zero key=%q", got)
 	}
-	if got := (kindOptIn{optInKnownHost: true, optInAIGrant: true}).key(); got != "optin:100100000" {
+	if got := (kindOptIn{optInKnownHost: true, optInAIGrant: true}).key(); got != "optin:1001000000" {
 		t.Fatalf("key=%q", got)
 	}
-	if got := allKindOptIn().key(); got != "optin:111111111" {
+	if got := allKindOptIn().key(); got != "optin:1111111111" {
 		t.Fatalf("all key=%q", got)
 	}
 }

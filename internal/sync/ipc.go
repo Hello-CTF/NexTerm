@@ -55,6 +55,7 @@ type KindOptIn struct {
 	Skills       bool `json:"skills"`
 	Memory       bool `json:"memory"`
 	Cron         bool `json:"cron"`
+	Voice        bool `json:"voice"`
 }
 
 type KindOptInPatch struct {
@@ -67,6 +68,7 @@ type KindOptInPatch struct {
 	Skills       *bool `json:"skills,omitempty"`
 	Memory       *bool `json:"memory,omitempty"`
 	Cron         *bool `json:"cron,omitempty"`
+	Voice        *bool `json:"voice,omitempty"`
 }
 
 // kindOptInUserID resolves the owning user of the opt-in: the /rpc session-injected identity takes precedence; desktop anonymous

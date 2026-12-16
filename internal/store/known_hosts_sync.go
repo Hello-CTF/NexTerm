@@ -211,6 +211,22 @@ func (s *Store) SetCronSyncOptIn(ctx context.Context, userID string, enabled boo
 	return s.SettingSet(ctx, "sync.optin.cron."+userID, syncOptInValue(enabled))
 }
 
+// VoiceSyncOptIn defaults on like AI model profiles: voice input profiles carry keys, which sync only while the
+// credential vault is unlocked.
+func (s *Store) VoiceSyncOptIn(ctx context.Context, userID string) (bool, error) {
+	if err := syncOptInUser(userID, msg.T("You must sign in to an account before turning on voice input sync")); err != nil {
+		return false, err
+	}
+	return s.syncOptInGetOr(ctx, "sync.optin.voice."+userID, true)
+}
+
+func (s *Store) SetVoiceSyncOptIn(ctx context.Context, userID string, enabled bool) error {
+	if err := syncOptInUser(userID, msg.T("You must sign in to an account before turning on voice input sync")); err != nil {
+		return err
+	}
+	return s.SettingSet(ctx, "sync.optin.voice."+userID, syncOptInValue(enabled))
+}
+
 // SettingSetWithTombstone writes a setting and records the deletion of the
 // caller's sync object id in one transaction, for stores that keep several
 // objects in one setting.

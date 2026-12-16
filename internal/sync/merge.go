@@ -432,15 +432,21 @@ func (e *Engine) applyRemoteObject(ctx context.Context, userID string, object Wi
 			return nil
 		}
 	}
-	// An AI profile carrying a key needs the vault just like a credential: stay unreconciled so the next round after unlock applies it.
-	if kind == KindAIProfile {
-		var profile aiProfileObject
+	// An AI or voice profile carrying a key needs the vault just like a credential: stay unreconciled so the next round after unlock applies it.
+	if kind == KindAIProfile || kind == KindVoiceProfile {
+		var profile struct {
+			APIKey string `json:"apiKey"`
+		}
 		if json.Unmarshal(plaintext, &profile) == nil && profile.APIKey != "" {
 			if err := e.requireVault(ctx); err != nil {
 				report.PullSkipped++
 				// Also keeps this round from pushing the local copy of the same profile back over the pending remote one.
 				report.markUnresolvedRef(object.ID)
-				report.warnf(msg.T("AI model profile %s deferred: the credential vault is locked; it is retried automatically in the next sync after unlocking"), object.ID)
+				if kind == KindVoiceProfile {
+					report.warnf(msg.T("Voice input profile %s deferred: the credential vault is locked; it is retried automatically in the next sync after unlocking"), object.ID)
+				} else {
+					report.warnf(msg.T("AI model profile %s deferred: the credential vault is locked; it is retried automatically in the next sync after unlocking"), object.ID)
+				}
 				return nil
 			}
 		}

@@ -24,6 +24,7 @@ const (
 	optInSkill
 	optInMemory
 	optInCron
+	optInVoice
 	optInCount
 )
 
@@ -74,6 +75,10 @@ var optInSpecs = []optInSpec{
 	{
 		id: optInCron, get: (*store.Store).CronSyncOptIn, set: (*store.Store).SetCronSyncOptIn,
 		view: func(v *KindOptIn) *bool { return &v.Cron }, patch: func(p KindOptInPatch) *bool { return p.Cron },
+	},
+	{
+		id: optInVoice, get: (*store.Store).VoiceSyncOptIn, set: (*store.Store).SetVoiceSyncOptIn,
+		view: func(v *KindOptIn) *bool { return &v.Voice }, patch: func(p KindOptInPatch) *bool { return p.Voice },
 	},
 }
 
@@ -148,7 +153,7 @@ var (
 // decryptOrder is the fixed decryption attempt order; AAD binds kind, so a wrong kind can never decrypt.
 // It must list every registered kind exactly once.
 var decryptOrder = []string{KindGroup, KindAsset, KindCredential, KindSnippet, KindSnippetSteps, KindTombstone, KindTranscript, KindKnownHost, KindAIProfile, KindAIPermission, KindAIGrant, KindPreference,
-	KindStateRule, KindSkill, KindMemory, KindCron}
+	KindStateRule, KindSkill, KindMemory, KindCron, KindVoiceProfile, KindVoicePreferences}
 
 func init() {
 	syncKinds = []kindSpec{
@@ -336,6 +341,30 @@ func init() {
 				return e.applyCronTombstone(ctx, objectID, tombstone.DeletedAt, report)
 			},
 			collect:        (*Engine).collectCronObjects,
+			browserCollect: true,
+		},
+		{
+			// Voice input profiles carry their own key, encrypted like an AI model profile's.
+			kind: KindVoiceProfile, rank: 17, optIn: optInVoice, aiOwner: true, strictID: true, idInPayload: true,
+			newPayload: newPayload[voiceProfileObject],
+			apply: func(e *Engine, ctx context.Context, _ string, plaintext []byte, report *SyncReport, _ string) (bool, bool) {
+				return e.applyVoiceProfileObject(ctx, plaintext, report)
+			},
+			applyTombstone: func(e *Engine, ctx context.Context, objectID string, tombstone tombstoneObject, report *SyncReport, _ string) (bool, bool) {
+				return e.applyVoiceProfileTombstone(ctx, objectID, tombstone.DeletedAt, report)
+			},
+			collect:        (*Engine).collectVoiceProfileObjects,
+			browserCollect: true,
+		},
+		{
+			// The account-level voice options, one object; device options never enter it.
+			kind: KindVoicePreferences, rank: 18, optIn: optInVoice, aiOwner: true, idInPayload: true,
+			newPayload:  newPayload[voicePreferencesObject],
+			displayName: func(string, []byte) string { return msg.T("Voice input preferences") },
+			apply: func(e *Engine, ctx context.Context, _ string, plaintext []byte, report *SyncReport, _ string) (bool, bool) {
+				return e.applyVoicePreferencesObject(ctx, plaintext, report)
+			},
+			collect:        (*Engine).collectVoicePreferencesObjects,
 			browserCollect: true,
 		},
 		{
