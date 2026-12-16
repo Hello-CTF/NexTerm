@@ -101,6 +101,8 @@ type request struct {
 	accept      string
 	contentType string
 	body        []byte
+	// maxBytes bounds the response body; zero is maxResponseBytes.
+	maxBytes int
 }
 
 // open sends a request and returns the response of a successful status; the caller closes its body.
@@ -172,11 +174,15 @@ func (c *client) do(ctx context.Context, r request) ([]byte, error) {
 		return nil, err
 	}
 	defer response.Body.Close()
-	data, err := io.ReadAll(io.LimitReader(response.Body, maxResponseBytes+1))
+	limit := maxResponseBytes
+	if r.maxBytes > 0 {
+		limit = r.maxBytes
+	}
+	data, err := io.ReadAll(io.LimitReader(response.Body, int64(limit)+1))
 	if err != nil {
 		return nil, err
 	}
-	if len(data) > maxResponseBytes {
+	if len(data) > limit {
 		return nil, ipc.NewError(ipc.CodeIO, msg.T("The Kubernetes API response is too large"))
 	}
 	return data, nil

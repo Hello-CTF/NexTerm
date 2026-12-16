@@ -3,7 +3,6 @@ package kube
 import (
 	"bufio"
 	"bytes"
-	"compress/gzip"
 	"context"
 	"encoding/base64"
 	"encoding/json"
@@ -62,6 +61,9 @@ type HelmRelease struct {
 	Driver       string `json:"driver"`
 	// Error is set when the revision's storage object could not be decoded.
 	Error string `json:"error,omitempty"`
+	// Mismatch is set when the release JSON names another release, namespace or revision than its storage object;
+	// the storage object's labels and namespace are shown, and such a release is not uninstalled.
+	Mismatch bool `json:"mismatch,omitempty"`
 }
 
 type HelmReleaseList struct {
@@ -114,38 +116,6 @@ type helmRef struct {
 	status    string
 }
 
-// decodeHelmRelease reads a release from the text Helm stores: base64 of the gzip-compressed JSON (or of the
-// plain JSON, which old Helm versions wrote). The decompressed size and the JSON nesting are bounded, so a
-// crafted object cannot exhaust memory.
-func decodeHelmRelease(text string) (helmRecord, error) {
-	raw, err := base64.StdEncoding.DecodeString(strings.TrimSpace(text))
-	if err != nil {
-		return helmRecord{}, helmDecodeError(err)
-	}
-	if bytes.HasPrefix(raw, gzipMagic) {
-		reader, err := gzip.NewReader(bytes.NewReader(raw))
-		if err != nil {
-			return helmRecord{}, helmDecodeError(err)
-		}
-		defer reader.Close()
-		raw, err = io.ReadAll(io.LimitReader(reader, helmMaxDecoded+1))
-		if err != nil {
-			return helmRecord{}, helmDecodeError(err)
-		}
-	}
-	if len(raw) > helmMaxDecoded {
-		return helmRecord{}, errHelmTooLarge
-	}
-	if !jsonDepthWithin(raw, helmMaxDepth) {
-		return helmRecord{}, errHelmTooDeep
-	}
-	var record helmRecord
-	if err := json.Unmarshal(raw, &record); err != nil {
-		return helmRecord{}, helmDecodeError(err)
-	}
-	return record, nil
-}
-
 var (
 	errHelmTooLarge = ipc.NewError(ipc.CodeIO, msg.T("The Helm release is larger than 32 MiB when decompressed"))
 	errHelmTooDeep  = ipc.NewError(ipc.CodeIO, msg.T("The Helm release nests too deeply"))
@@ -187,25 +157,36 @@ func jsonDepthWithin(data []byte, max int) bool {
 	return true
 }
 
+// summary is a row of a release: the storage object's labels and namespace name it, whatever the JSON says.
 func (r helmRecord) summary(ref helmRef) HelmRelease {
-	release := HelmRelease{
-		Name: r.Name, Namespace: r.Namespace, Revision: r.Version, Status: r.Info.Status,
-		Chart: r.Chart.Metadata.Name, ChartVersion: r.Chart.Metadata.Version, AppVersion: r.Chart.Metadata.AppVersion,
-		Updated: r.Info.LastDeployed, Description: r.Info.Description, Driver: ref.driver,
-	}
-	if release.Name == "" {
-		release.Name = ref.release
-	}
-	if release.Namespace == "" {
-		release.Namespace = ref.namespace
-	}
-	if release.Revision == 0 {
-		release.Revision = ref.revision
-	}
-	if release.Status == "" {
-		release.Status = ref.status
-	}
+	release := headRelease(ref, helmHead{})
+	release.Status = firstOf(r.Info.Status, ref.status)
+	release.Chart, release.ChartVersion, release.AppVersion = r.Chart.Metadata.Name, r.Chart.Metadata.Version, r.Chart.Metadata.AppVersion
+	release.Updated, release.Description = r.Info.LastDeployed, r.Info.Description
+	release.Mismatch = r.mismatch(ref)
 	return release
+}
+
+// mismatch reports whether the release JSON names another release than its storage object.
+func (r helmRecord) mismatch(ref helmRef) bool {
+	return (r.Name != "" && r.Name != ref.release) || (r.Namespace != "" && r.Namespace != ref.namespace) || (r.Version != 0 && r.Version != ref.revision)
+}
+
+func headRelease(ref helmRef, head helmHead) HelmRelease {
+	return HelmRelease{
+		Name: ref.release, Namespace: ref.namespace, Revision: ref.revision, Status: firstOf(head.Info.Status, ref.status),
+		Chart: head.Chart.Name, ChartVersion: head.Chart.Version, AppVersion: head.Chart.AppVersion,
+		Updated: head.Info.LastDeployed, Description: head.Info.Description, Driver: ref.driver,
+	}
+}
+
+func firstOf(values ...string) string {
+	for _, value := range values {
+		if value != "" {
+			return value
+		}
+	}
+	return ""
 }
 
 // helmRefs lists the storage objects of the releases of a namespace (all namespaces when empty), optionally of one
@@ -273,37 +254,52 @@ func (c *client) helmRefList(ctx context.Context, resource, namespace, selector,
 	}
 }
 
-// readHelm reads and decodes one storage object.
-func (c *client) readHelm(ctx context.Context, ref helmRef) (helmRecord, error) {
+// readHelmText reads the release text of one storage object; the response is bounded by helmMaxObjectBytes.
+func (c *client) readHelmText(ctx context.Context, ref helmRef) (string, error) {
 	path := resourcePath(KubeResourceRef{Version: "v1", Resource: "secrets"}, true, ref.namespace, ref.object, "")
 	if ref.driver == HelmDriverConfigMap {
 		path = resourcePath(KubeResourceRef{Version: "v1", Resource: "configmaps"}, true, ref.namespace, ref.object, "")
 	}
+	data, err := c.do(ctx, request{method: http.MethodGet, path: path, maxBytes: helmMaxObjectBytes})
+	if err != nil {
+		return "", err
+	}
 	var object struct {
 		Data map[string]string `json:"data"`
 	}
-	if err := c.getJSON(ctx, path, nil, &object); err != nil {
-		return helmRecord{}, err
+	if err := json.Unmarshal(data, &object); err != nil {
+		return "", helmDecodeError(err)
 	}
 	text, ok := object.Data["release"]
 	if !ok {
-		return helmRecord{}, helmDecodeError(errors.New("no release entry"))
+		return "", helmDecodeError(errors.New("no release entry"))
 	}
 	if ref.driver == HelmDriverSecret {
 		// The API returns Secret data base64-encoded; Helm's own text is inside.
 		inner, err := base64.StdEncoding.DecodeString(text)
 		if err != nil {
-			return helmRecord{}, helmDecodeError(err)
+			return "", helmDecodeError(err)
 		}
 		text = string(inner)
 	}
-	return decodeHelmRelease(text)
+	return text, nil
 }
 
-// readHelmAll reads storage objects with bounded concurrency; a failed object keeps its error.
-func (c *client) readHelmAll(ctx context.Context, refs []helmRef) ([]helmRecord, []error) {
-	records := make([]helmRecord, len(refs))
-	failures := make([]error, len(refs))
+// readHelm reads and decodes one whole revision.
+func (c *client) readHelm(ctx context.Context, ref helmRef) (helmRecord, error) {
+	text, err := c.readHelmText(ctx, ref)
+	if err != nil {
+		return helmRecord{}, err
+	}
+	return decodeHelmRelease(text, newHelmBudget())
+}
+
+// readHelmRows reads the list rows of storage objects with bounded concurrency. Each goroutine decodes only the
+// release's head and keeps the row, so memory stays bounded however large the releases are; all of them share
+// one decompression budget. A failed object becomes a row with its error.
+func (c *client) readHelmRows(ctx context.Context, refs []helmRef) []HelmRelease {
+	rows := make([]HelmRelease, len(refs))
+	budget := newHelmBudget()
 	slots := make(chan struct{}, helmReadParallelism)
 	var wait sync.WaitGroup
 	for index, ref := range refs {
@@ -312,11 +308,21 @@ func (c *client) readHelmAll(ctx context.Context, refs []helmRef) ([]helmRecord,
 		go func() {
 			defer wait.Done()
 			defer func() { <-slots }()
-			records[index], failures[index] = c.readHelm(ctx, ref)
+			text, err := c.readHelmText(ctx, ref)
+			if err != nil {
+				rows[index] = helmFailure(ref, err)
+				return
+			}
+			head, err := decodeHelmHead(text, budget)
+			if err != nil {
+				rows[index] = helmFailure(ref, err)
+				return
+			}
+			rows[index] = headRelease(ref, head)
 		}()
 	}
 	wait.Wait()
-	return records, failures
+	return rows
 }
 
 func helmKey(ref helmRef) string { return ref.namespace + "/" + ref.release }
@@ -368,15 +374,7 @@ func (c *client) helmReleases(ctx context.Context, namespace string) (HelmReleas
 	if len(latest) > helmMaxReleases {
 		latest, truncated = latest[:helmMaxReleases], true
 	}
-	records, failures := c.readHelmAll(ctx, latest)
-	list := HelmReleaseList{Releases: make([]HelmRelease, 0, len(latest)), Warnings: warnings, Truncated: truncated}
-	for index, ref := range latest {
-		if failures[index] != nil {
-			list.Releases = append(list.Releases, helmFailure(ref, failures[index]))
-			continue
-		}
-		list.Releases = append(list.Releases, records[index].summary(ref))
-	}
+	list := HelmReleaseList{Releases: c.readHelmRows(ctx, latest), Warnings: warnings, Truncated: truncated}
 	return list, nil
 }
 
@@ -407,15 +405,7 @@ func (c *client) helmHistory(ctx context.Context, namespace, release string) ([]
 	if len(refs) > helmMaxHistory {
 		refs = refs[:helmMaxHistory]
 	}
-	records, failures := c.readHelmAll(ctx, refs)
-	history := make([]HelmRelease, 0, len(refs))
-	for index, ref := range refs {
-		if failures[index] != nil {
-			history = append(history, helmFailure(ref, failures[index]))
-			continue
-		}
-		history = append(history, records[index].summary(ref))
-	}
+	history := c.readHelmRows(ctx, refs)
 	return history, nil
 }
 
