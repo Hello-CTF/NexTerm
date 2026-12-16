@@ -20,12 +20,14 @@ const (
 // newAgentLogger writes the agent's records, redacted, to stderr and to a size-bounded agent.log in the data
 // directory. Under systemd stderr is the journal already, so the file is skipped there; NEXTERM_LOG_LEVEL,
 // NEXTERM_LOG_FORMAT and NEXTERM_LOG_FILE apply as they do to the desktop and the server. When the file cannot be
-// opened the logger writes to stderr alone and the error is returned.
-func newAgentLogger(dataDir string, getenv func(string) string, stderr io.Writer) (*applog.Logger, error) {
-	options, _ := applog.ParseEnv(getenv)
+// opened the logger writes to stderr alone and fileErr says why; envErr reports an invalid NEXTERM_LOG_* value,
+// which keeps its default.
+func newAgentLogger(dataDir string, getenv func(string) string, stderr io.Writer) (logger *applog.Logger, fileErr, envErr error) {
+	options, envErr := applog.ParseEnv(getenv)
 	options.SkipFileUnderJournal = true
 	options.MaxFileBytes = agentLogMaxBytes
 	options.MaxBackups = agentLogBackups
 	logDir := filepath.Join(dataDir, "logs")
-	return applog.NewLoggerWithOptions(platform.Paths{DataDir: dataDir, LogDir: logDir, LogFile: filepath.Join(logDir, agentLogName)}, stderr, options)
+	logger, fileErr = applog.NewLoggerWithOptions(platform.Paths{DataDir: dataDir, LogDir: logDir, LogFile: filepath.Join(logDir, agentLogName)}, stderr, options)
+	return logger, fileErr, envErr
 }

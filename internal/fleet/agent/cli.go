@@ -259,7 +259,7 @@ func cliRun(args []string, getenv func(string) string, stdout, stderr io.Writer)
 		return ExitError
 	}
 	defer unlock()
-	agentLogger, logErr := newAgentLogger(dir, getenv, stderr)
+	agentLogger, logErr, envErr := newAgentLogger(dir, getenv, stderr)
 	defer func() { _ = agentLogger.Close() }()
 	logger := agentLogger.Logger
 	previousLogger := slog.Default()
@@ -267,6 +267,9 @@ func cliRun(args []string, getenv func(string) string, stdout, stderr io.Writer)
 	defer slog.SetDefault(previousLogger)
 	if logErr != nil {
 		logger.Warn("agent log file unavailable; logging to stderr only", "error", logErr)
+	}
+	if envErr != nil {
+		logger.Warn("invalid logging setting ignored", "error", envErr)
 	}
 	pprofServer, err := pprof.Start(logger, pprof.ResolveAddr(*pprofAddr, getenv))
 	if err != nil {

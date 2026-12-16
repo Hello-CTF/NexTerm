@@ -221,12 +221,16 @@ func TestCLIRunRevokedExitCode(t *testing.T) {
 	restoreFactory := cliRuntimeFactory
 	cliRuntimeFactory = func(store *Store, dataDir string, prober *Prober, manager ServiceManager) (*Runtime, error) {
 		slog.Warn("agent logger redaction", "token", "synthetic-secret")
-		return New(Options{
+		// Without its own logger the runtime logs through the agent's, as in production.
+		runtime, err := New(Options{
 			Store: store, DataDir: dataDir, Prober: prober, Manager: manager,
 			Collector:    fakeCollector{},
 			EnsureHelper: func(context.Context) error { return nil },
-			Logger:       slog.New(slog.NewTextHandler(io.Discard, nil)),
 		})
+		if err == nil {
+			runtime.logger.Info("runtime record reaches the agent log")
+		}
+		return runtime, err
 	}
 	t.Cleanup(func() { cliRuntimeFactory = restoreFactory })
 	stubCLIManager(t)
@@ -252,7 +256,8 @@ func TestCLIRunRevokedExitCode(t *testing.T) {
 	if err != nil {
 		t.Fatalf("agent log file: %v", err)
 	}
-	if !strings.Contains(string(written), "agent logger redaction") || strings.Contains(string(written), "synthetic-secret") {
+	if !strings.Contains(string(written), "agent logger redaction") || !strings.Contains(string(written), "runtime record reaches the agent log") ||
+		strings.Contains(string(written), "synthetic-secret") {
 		t.Fatalf("agent log file = %q, want the redacted record", written)
 	}
 	if info, err := os.Stat(logFile); err != nil || runtime.GOOS != "windows" && info.Mode().Perm() != 0o600 {
