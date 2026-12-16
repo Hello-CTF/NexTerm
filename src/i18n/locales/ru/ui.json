@@ -890,6 +890,7 @@
   "Change this account's password on the remote host first, then reconnect.": "Сначала смените пароль этой учётной записи на удалённом хосте, затем подключитесь снова.",
   "Change to": "Заменить на",
   "Change {value} to \"{value2}\" (from {groupName})": "{value} заменено на «{value2}» (из {groupName})",
+  "Changed settings: {count}": "Изменённые настройки: {count}",
   "Changing the encoding reloads the file and unsaved changes will be lost. Continue?": "При смене кодировки файл будет перечитан, несохранённые изменения будут потеряны. Продолжить?",
   "Character encoding": "Кодировка",
   "Character types": "Типы символов",

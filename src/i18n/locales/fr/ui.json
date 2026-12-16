@@ -879,6 +879,7 @@
   "Change this account's password on the remote host first, then reconnect.": "Modifiez d'abord le mot de passe de ce compte sur l'hôte distant, puis reconnectez-vous.",
   "Change to": "Remplacer par",
   "Change {value} to \"{value2}\" (from {groupName})": "{value} remplacé par « {value2} » (issu de {groupName})",
+  "Changed settings: {count}": "Paramètres modifiés : {count}",
   "Changing the encoding reloads the file and unsaved changes will be lost. Continue?": "Changer l'encodage relira le fichier et les modifications non enregistrées seront perdues. Continuer ?",
   "Character encoding": "Encodage des caractères",
   "Character types": "Types de caractères",

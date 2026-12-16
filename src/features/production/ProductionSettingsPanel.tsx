@@ -13,6 +13,7 @@ import { t } from "../../i18n";
 import { isImeEnter } from "../../ui/imeEnter";
 import { labeled } from "../../ui/listText";
 import { rich } from "../../ui/richText";
+import { AdvancedSettings } from "../settings/AdvancedSettings";
 
 // R-01/R-07 per-owner production safety settings: the configurable production
 // environment list and the surface connect opt-in pairs (cron, broadcast,
@@ -26,6 +27,8 @@ const MAX_ENVIRONMENT_NAMES = 32;
 const MAX_ENVIRONMENT_LENGTH = 64;
 // Mirrors aiDurableWaitMax in internal/app/production/ai_console.go.
 const MAX_DURABLE_WAIT_SECONDS = 300;
+// Mirrors aiDurableWaitDefault in internal/app/production/ai_console.go.
+const DEFAULT_DURABLE_WAIT_SECONDS = 15;
 
 type ProductionOptInKey =
   | "cronConnectOptIn"
@@ -287,35 +290,43 @@ export function ProductionSettingsPanel() {
         })}
       </div>
 
-      <div className="mb-1 mt-4 text-[12.5px] text-neutral-200">{t("AI new terminal")}</div>
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-1" data-setting="ai-durable-wait">
-        <div className="min-w-0 flex-1">
-          <span className="block text-[12.5px] text-neutral-200">{t("Maximum wait for the persistent terminal")}</span>
-          <span className="nx-hint block">{t("After the timeout, a temporary terminal is used or an error is reported, per the setting; 0 means no waiting.")}</span>
+      <AdvancedSettings
+        panel="production-advanced"
+        className="mt-4 border-t border-neutral-800/60 pt-3"
+        changed={settings ? Number(settings.aiDurableWaitSeconds !== DEFAULT_DURABLE_WAIT_SECONDS) : undefined}
+      >
+        <div>
+          <div className="mb-1 mt-3 text-[12.5px] text-neutral-200">{t("AI new terminal")}</div>
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1" data-setting="ai-durable-wait">
+            <div className="min-w-0 flex-1">
+              <span className="block text-[12.5px] text-neutral-200">{t("Maximum wait for the persistent terminal")}</span>
+              <span className="nx-hint block">{t("After the timeout, a temporary terminal is used or an error is reported, per the setting; 0 means no waiting.")}</span>
+            </div>
+            <div className="flex items-center gap-1.5">
+              <input
+                className="nx-input w-20"
+                type="number"
+                inputMode="numeric"
+                min={0}
+                max={MAX_DURABLE_WAIT_SECONDS}
+                step={1}
+                aria-label={t("Maximum wait for the persistent terminal (seconds)")}
+                value={waitDraft}
+                disabled={settings === null || pendingKey !== null}
+                onChange={(event) => setWaitInput(event.target.value)}
+                onBlur={() => void saveWait()}
+                onKeyDown={(event) => {
+                  if (event.key === "Enter" && !isImeEnter(event)) {
+                    event.preventDefault();
+                    void saveWait();
+                  }
+                }}
+              />
+              <span className="nx-hint">{t("s")}</span>
+            </div>
+          </div>
         </div>
-        <div className="flex items-center gap-1.5">
-          <input
-            className="nx-input w-20"
-            type="number"
-            inputMode="numeric"
-            min={0}
-            max={MAX_DURABLE_WAIT_SECONDS}
-            step={1}
-            aria-label={t("Maximum wait for the persistent terminal (seconds)")}
-            value={waitDraft}
-            disabled={settings === null || pendingKey !== null}
-            onChange={(event) => setWaitInput(event.target.value)}
-            onBlur={() => void saveWait()}
-            onKeyDown={(event) => {
-              if (event.key === "Enter" && !isImeEnter(event)) {
-                event.preventDefault();
-                void saveWait();
-              }
-            }}
-          />
-          <span className="nx-hint">{t("s")}</span>
-        </div>
-      </div>
+      </AdvancedSettings>
     </section>
   );
 }

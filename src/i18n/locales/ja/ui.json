@@ -840,6 +840,7 @@
   "Change this account's password on the remote host first, then reconnect.": "まずリモートホストでこのアカウントのパスワードを変更してから、再接続してください。",
   "Change to": "変更後",
   "Change {value} to \"{value2}\" (from {groupName})": "{value}を「{value2}」に変更（{groupName} から）",
+  "Changed settings: {count}": "変更された設定：{count}",
   "Changing the encoding reloads the file and unsaved changes will be lost. Continue?": "エンコードを切り替えるとファイルが再読み込みされ、未保存の変更は失われます。続行しますか？",
   "Character encoding": "文字エンコーディング",
   "Character types": "文字の種類",

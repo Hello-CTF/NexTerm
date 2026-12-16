@@ -384,7 +384,7 @@ const TERMINAL_CONFIRM_MULTILINE_PASTE_KEY = "terminal.confirmMultilinePaste";
 const TERMINAL_DURABLE_HISTORY_KEY = "terminal.durableHistoryMiB";
 // The helper's own history limit per durable terminal when the account sets none.
 export const DEFAULT_DURABLE_HISTORY_MIB = 8;
-const TERMINAL_DEFAULTS: TerminalPrefs = {
+export const TERMINAL_DEFAULTS: Readonly<TerminalPrefs> = {
   closeAction: "ask",
   defaultMode: "durable",
   gpuAcceleration: "auto",

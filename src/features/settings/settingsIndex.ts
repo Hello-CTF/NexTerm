@@ -219,7 +219,14 @@ export interface SettingsItem {
   available?: () => boolean;
 }
 
-export type SettingsPanelId = "appearance-advanced" | "terminal-advanced";
+// Every item rendered inside a collapsed "Advanced settings" panel declares that panel, so search and settings links
+// open it before highlighting the item.
+export type SettingsPanelId =
+  | "appearance-advanced"
+  | "terminal-advanced"
+  | "ai-run-advanced"
+  | "voice-advanced"
+  | "production-advanced";
 
 // Some settings render only in runtime states that are known after an async load (for example, while an account is
 // logged in). Their components report whether they render; search lists such an item only after it reported visible.
@@ -250,11 +257,11 @@ export const SETTINGS_ITEMS: readonly SettingsItem[] = [
   { id: "ctrl-v-paste", section: "settings-terminal", label: t("Ctrl+V pastes"), description: t("Windows: when off, Ctrl+V sends ^V"), keywords: ["paste", "ctrl+v", "clipboard", "vim", "^V", "quoted-insert", t("Block selection"), t("Paste"), t("Clipboard")], available: isWindows },
   { id: "terminal-confirm-multiline-paste", section: "settings-terminal", label: t("Multiline paste confirmation"), description: t("How to confirm before pasting multiple lines"), keywords: ["paste", "bracketed paste", t("Bracketed paste"), "multiline", "multi-line", "confirm", "clipboard", t("Paste"), t("Multiline"), t("Confirm"), t("Notice"), t("Clipboard")] },
   { id: "copy-on-select", section: "settings-terminal", label: t("Copy on select"), keywords: ["copy", "select", "clipboard", t("Copy"), t("Clipboard")] },
-  { id: "terminal-link-activation", section: "settings-terminal", label: t("How links open"), description: t("Ctrl/Cmd+click or click to open links in the terminal"), keywords: ["link", "url", "hyperlink", "osc8", "click", "ctrl", "cmd", t("Links"), t("Hyperlinks"), t("Click")] },
+  { id: "terminal-link-activation", section: "settings-terminal", label: t("How links open"), description: t("Ctrl/Cmd+click or click to open links in the terminal"), keywords: ["link", "url", "hyperlink", "osc8", "click", "ctrl", "cmd", t("Links"), t("Hyperlinks"), t("Click")], panel: "terminal-advanced" },
   { id: "terminal-link-open-mode", section: "settings-terminal", label: t("Where links open"), description: t("Open http/https links in the system browser, inside NexTerm, or ask each time"), keywords: ["link", "url", "browser", "preview", "iframe", "open", t("Links"), t("Browser"), t("Preview"), t("Built-in"), t("Open location")], available: () => !isMobileShell() },
   { id: "terminal-trzsz", section: "settings-terminal", label: t("trzsz file transfer"), description: t("Upload or download files in the terminal when the host runs trz / tsz"), keywords: ["trzsz", "trz", "tsz", "rz", "sz", "zmodem", "upload", "download", "transfer", t("Upload"), t("Download"), t("File transfer")] },
   { id: "terminal-option-meta", section: "settings-terminal", label: t("Use Option as Meta"), description: t("Make the Option key send an ESC prefix in the terminal on macOS"), keywords: ["option", "meta", "alt", "esc", "tmux", "emacs", t("Keyboard")], available: isMac },
-  { id: "terminal-port-discovery", section: "settings-terminal", label: t("Port discovery"), description: t("Detect newly listening ports on the remote side and offer one-click forwarding"), keywords: ["port", "discovery", "forward", "listen", "ss", "netstat", t("Ports"), t("Discover"), t("Forward"), t("Listener")] },
+  { id: "terminal-port-discovery", section: "settings-terminal", label: t("Port discovery"), description: t("Detect newly listening ports on the remote side and offer one-click forwarding"), keywords: ["port", "discovery", "forward", "listen", "ss", "netstat", t("Ports"), t("Discover"), t("Forward"), t("Listener")], panel: "terminal-advanced" },
   { id: "terminal-gpu-acceleration", section: "settings-terminal", label: t("Terminal GPU acceleration"), description: t("Auto, on, or off for WebGL rendering"), keywords: ["gpu", "webgl", "render", "renderer", "acceleration", t("Hardware acceleration"), t("Rendering")], panel: "terminal-advanced" },
   { id: "terminal-scrollback", section: "settings-terminal", label: t("Scrollback history lines"), description: t("Number of scrollback lines kept on this device for each terminal"), keywords: ["scrollback", "history", "buffer", "lines", t("Scrolling"), t("Rollback"), t("History"), t("Lines")], panel: "terminal-advanced" },
   { id: "terminal-durable-history", section: "settings-terminal", label: t("Persistent terminal history limit"), description: t("Amount of output kept on the host for each new persistent terminal"), keywords: ["history", "durable", "limit", "quota", "scrollback", t("History"), t("Persistent"), t("Limit"), t("quota")], panel: "terminal-advanced", available: terminalDefaultUsesAccount },
@@ -265,7 +272,7 @@ export const SETTINGS_ITEMS: readonly SettingsItem[] = [
   { id: "keyword-highlight-preview", section: "settings-keyword-highlight", label: t("Highlight preview"), keywords: ["preview", "sample", t("Preview"), t("sample")] },
   { id: "layout-templates", section: "settings-layout-templates", label: t("Layout templates"), description: t("Save split layouts; open hosts from a template and run startup snippets"), keywords: ["layout", "template", "arrangement", "split", t("Layout"), t("Template"), t("Split panes")] },
   { id: "quick-commands", section: "settings-quick-commands", label: t("Quick commands"), description: t("Frequently used commands sent from the terminal key bar"), keywords: ["quick command", "snippet", "macro", t("Commands"), t("Frequently used commands"), t("Snippets"), t("Key bar")] },
-  { id: "ai-max-turns", section: "settings-ai-run", label: t("Maximum steps per answer"), description: t("Most steps the AI assistant takes per answer, 1-999"), keywords: ["step", "steps", "limit", "max turns", t("steps"), t("maximum steps"), t("Limit")] },
+  { id: "ai-max-turns", section: "settings-ai-run", label: t("Maximum steps per answer"), description: t("Most steps the AI assistant takes per answer, 1-999"), keywords: ["step", "steps", "limit", "max turns", t("steps"), t("maximum steps"), t("Limit")], panel: "ai-run-advanced" },
   { id: "ai-record-evidence", section: "settings-ai-run", label: t("Record run evidence"), description: t("Seal each run's tool output and final answer into an evidence record"), keywords: ["evidence", "audit", "record", "capture", t("evidence"), t("Audit"), t("record")] },
   { id: "voice-profiles", section: "settings-voice", label: t("Recognition profiles"), description: t("Voice input profiles: add, edit, delete and choose the default; they sync with the account"), keywords: ["voice", "profile", "default", "sync", t("Voice"), t("Profile"), t("Default")] },
   { id: "voice-chat-profile", section: "settings-voice", label: t("Profile for the AI input box"), description: t("The voice input profile used in the AI input box; empty uses the default profile"), keywords: ["voice", "profile", "chat", "scene", t("Voice"), t("Profile")] },
@@ -274,10 +281,17 @@ export const SETTINGS_ITEMS: readonly SettingsItem[] = [
   { id: "voice-language", section: "settings-voice", label: t("Recognition language"), description: t("Speech recognition language"), keywords: ["voice", "language", t("Voice"), t("Language")] },
   { id: "voice-cleanup", section: "settings-voice", label: t("AI cleanup"), description: t("Use AI to clean up recognized text: off, on demand or automatic"), keywords: ["voice", "cleanup", "polish", t("Voice"), t("Clean up"), t("Polish")] },
   { id: "voice-terminal-enter", section: "settings-voice", label: t("Press Enter after inserting"), description: t("Submit voice text immediately after it is inserted into a terminal (off by default)"), keywords: ["voice", "enter", "submit", "terminal", t("Voice"), t("Enter"), t("Terminal")] },
+  { id: "voice-retry", section: "settings-voice", label: t("Attempts when an upload fails"), keywords: ["voice", "retry", "attempts", "upload", "timeout", t("Voice"), t("Retry")], panel: "voice-advanced" },
+  { id: "voice-silence-threshold", section: "settings-voice", label: t("Silence threshold (dBFS)"), keywords: ["voice", "silence", "threshold", "noise", "dbfs", "volume", t("Voice"), t("Microphone")], panel: "voice-advanced" },
+  { id: "voice-max-recording", section: "settings-voice", label: t("Maximum recording length (seconds)"), keywords: ["voice", "recording", "length", "limit", "duration", t("Voice"), t("Limit")], panel: "voice-advanced" },
+  { id: "voice-end-silence", section: "settings-voice", label: t("Sentence pause (ms)"), keywords: ["voice", "pause", "sentence", "segmentation", "silence", "endpoint", t("Voice")], panel: "voice-advanced" },
+  { id: "voice-silence-stop", section: "settings-voice", label: t("Auto-stop on silence (seconds)"), keywords: ["voice", "silence", "auto stop", "stop", "timeout", t("Voice")], panel: "voice-advanced" },
+  { id: "voice-sounds", section: "settings-voice", label: t("Cue sounds"), keywords: ["voice", "sound", "cue", "beep", "audio", t("Voice")], panel: "voice-advanced" },
   { id: "memory-mode", section: "settings-memory", label: t("AI uses memory"), description: t("Reference memory, allow memory tools, or turn off"), keywords: ["memory", "inject", "tool", t("Memory"), t("Memory tools"), t("Reference")] },
   { id: "vault-password", section: "settings-vault", label: t("Protect credentials with a password"), keywords: ["password", "credential", "vault", t("Password"), t("Credentials")] },
   { id: "vault-auto-lock", section: "settings-vault", label: t("Auto-lock when idle"), keywords: ["lock", "idle", "timeout", t("lock"), t("Credentials")] },
   { id: "app-lock-idle", section: "settings-app-lock", label: t("Idle auto-lock for NexTerm"), keywords: ["lock screen", "idle", "timeout", t("lock screen"), t("lock")] },
+  { id: "ai-durable-wait", section: "settings-production", label: t("Maximum wait for the persistent terminal"), keywords: ["ai", "wait", "timeout", "durable", "persistent", "terminal", t("Persistent"), t("Terminal")], panel: "production-advanced" },
   {
     id: "mcp-server",
     section: DESKTOP ? "settings-ai-run" : "settings-account",

@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { AI_MAX_TURNS_MAX, AI_MAX_TURNS_MIN, aiRunSettingsApi } from "../../ipc/aiRunSettingsApi";
+import { AI_MAX_TURNS_DEFAULT, AI_MAX_TURNS_MAX, AI_MAX_TURNS_MIN, aiRunSettingsApi } from "../../ipc/aiRunSettingsApi";
 import { useUi } from "../../app/store";
 import { getAccountDefaults, getAccountOverrides, subscribeAccountOverrides } from "../../app/preferences";
 import { describeError } from "../../ui/errorText";
 import { IconActivity } from "../../ui/icons";
 import { SyncScopeBadge } from "./SyncScopeBadge";
+import { AdvancedSettings } from "./AdvancedSettings";
 import { t } from "../../i18n";
 
 function parseMaxTurns(text: string): number | null {
@@ -120,9 +121,6 @@ export function AiRunSettingsCard() {
         <span className="nx-card-title">{t("AI runs")}</span>
         <SyncScopeBadge scope="sync" />
       </div>
-      <p className="nx-hint mb-3.5">
-        {t("Most steps per answer (each model call is one step). At the limit the answer pauses; click Continue to resume.")}
-      </p>
       {loadError && (
         <div role="alert" className="nx-alert nx-alert-danger mb-2 flex flex-wrap items-center gap-2">
           <span className="min-w-0 flex-1 break-words">{t("Could not load the AI run settings: {loadError}", { loadError })}</span>
@@ -131,40 +129,7 @@ export function AiRunSettingsCard() {
           </button>
         </div>
       )}
-      <div className="flex flex-wrap items-center gap-2">
-        <span className="text-[12.5px] text-neutral-200" data-setting="ai-max-turns">
-          {t("Maximum steps per answer")}
-        </span>
-        <input
-          type="number"
-          className="nx-input nx-input-sm w-[96px]"
-          aria-label={t("Maximum steps per answer")}
-          min={AI_MAX_TURNS_MIN}
-          max={AI_MAX_TURNS_MAX}
-          step={1}
-          value={draft}
-          disabled={saved === null}
-          aria-invalid={draft !== "" && value === null ? true : undefined}
-          onChange={(e) => setDraft(e.target.value)}
-          onKeyDown={(e) => {
-            if (e.key === "Enter") {
-              e.preventDefault();
-              if (!unchanged) save();
-            }
-          }}
-        />
-        <span className="nx-hint">{t("Range {min}-{max}, default {max}",{ min: AI_MAX_TURNS_MIN, max: AI_MAX_TURNS_MAX })}</span>
-        <button
-          type="button"
-          className="nx-btn nx-btn-outline nx-btn-sm"
-          disabled={unchanged || saving}
-          title={value === null ? t("Enter a whole number from {min} to {max}", { min: AI_MAX_TURNS_MIN, max: AI_MAX_TURNS_MAX }) : unchanged ? t("No changes yet") : undefined}
-          onClick={save}
-        >
-          {saving ? t("Saving…") : t("Save")}
-        </button>
-      </div>
-      <label className="mt-3.5 flex cursor-pointer items-center gap-3 border-t border-neutral-800/60 pt-3">
+      <label className="mt-3 flex cursor-pointer items-center gap-3">
         <div className="min-w-0 flex-1">
           <div className="text-[12.5px] text-neutral-200" data-setting="ai-record-evidence">
             {t("Record run evidence")}
@@ -182,6 +147,50 @@ export function AiRunSettingsCard() {
           onChange={(event) => saveRecordEvidence(event.target.checked)}
         />
       </label>
+      <AdvancedSettings
+        panel="ai-run-advanced"
+        className="mt-3.5 border-t border-neutral-800/60 pt-3"
+        changed={saved === null ? undefined : Number(saved !== AI_MAX_TURNS_DEFAULT)}
+      >
+        <div className="mt-3">
+          <p className="nx-hint mb-2">
+            {t("Most steps per answer (each model call is one step). At the limit the answer pauses; click Continue to resume.")}
+          </p>
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="text-[12.5px] text-neutral-200" data-setting="ai-max-turns">
+              {t("Maximum steps per answer")}
+            </span>
+            <input
+              type="number"
+              className="nx-input nx-input-sm w-[96px]"
+              aria-label={t("Maximum steps per answer")}
+              min={AI_MAX_TURNS_MIN}
+              max={AI_MAX_TURNS_MAX}
+              step={1}
+              value={draft}
+              disabled={saved === null}
+              aria-invalid={draft !== "" && value === null ? true : undefined}
+              onChange={(e) => setDraft(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter") {
+                  e.preventDefault();
+                  if (!unchanged) save();
+                }
+              }}
+            />
+            <span className="nx-hint">{t("Range {min}-{max}, default {max}",{ min: AI_MAX_TURNS_MIN, max: AI_MAX_TURNS_MAX })}</span>
+            <button
+              type="button"
+              className="nx-btn nx-btn-outline nx-btn-sm"
+              disabled={unchanged || saving}
+              title={value === null ? t("Enter a whole number from {min} to {max}", { min: AI_MAX_TURNS_MIN, max: AI_MAX_TURNS_MAX }) : unchanged ? t("No changes yet") : undefined}
+              onClick={save}
+            >
+              {saving ? t("Saving…") : t("Save")}
+            </button>
+          </div>
+        </div>
+      </AdvancedSettings>
     </section>
   );
 }

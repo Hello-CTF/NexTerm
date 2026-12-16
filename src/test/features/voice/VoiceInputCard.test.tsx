@@ -112,6 +112,11 @@ async function open() {
   await flush();
 }
 
+const advancedToggle = () => mounted!.container.querySelector<HTMLButtonElement>('button[data-advanced-toggle="voice-advanced"]')!;
+function openAdvanced() {
+  if (advancedToggle().getAttribute("aria-expanded") === "false") act(() => advancedToggle().click());
+}
+
 describe("voice input settings card", () => {
   it("lists the profiles and edits the default one, showing where the audio goes", async () => {
     await open();
@@ -235,6 +240,7 @@ describe("voice input settings card", () => {
 
   it("edits the upload attempts within its range as a shared option", async () => {
     await open();
+    openAdvanced();
     expect(input("Attempts when an upload fails")?.value).toBe("3");
     setInputValue(input("Attempts when an upload fails")!, "9");
     act(() => {
@@ -248,6 +254,7 @@ describe("voice input settings card", () => {
 
   it("edits the device's recording levels and keeps 0 as auto-stop off", async () => {
     await open();
+    openAdvanced();
     expect(input("Silence threshold (dBFS)")?.value).toBe("-50");
     expect(input("Auto-stop on silence (seconds)")?.value).toBe("6");
     setInputValue(input("Silence threshold (dBFS)")!, "-35");
@@ -355,19 +362,73 @@ describe("voice input settings card", () => {
     expect(saveProfileButton().disabled).toBe(false);
   });
 
-  it("keeps the search anchors of every voice setting in the card", async () => {
+  it("keeps the search anchors of every voice setting in the card, the advanced ones once the panel opens", async () => {
     await open();
-    const indexed = SETTINGS_ITEMS.filter((item) => item.section === "settings-voice").map((item) => item.id);
-    expect(indexed).toEqual(expect.arrayContaining(["voice-profiles", "voice-chat-profile", "voice-terminal-profile"]));
-    for (const anchor of indexed) {
-      expect(mounted!.container.querySelector(`[data-setting="${anchor}"]`), anchor).not.toBeNull();
+    const items = SETTINGS_ITEMS.filter((item) => item.section === "settings-voice");
+    expect(items.map((item) => item.id)).toEqual(expect.arrayContaining(["voice-profiles", "voice-chat-profile", "voice-terminal-profile"]));
+    for (const item of items) {
+      const anchor = mounted!.container.querySelector(`[data-setting="${item.id}"]`);
+      if (item.panel) expect(anchor, item.id).toBeNull();
+      else expect(anchor, item.id).not.toBeNull();
     }
+    openAdvanced();
+    const panel = mounted!.container.querySelector('[data-advanced-panel="voice-advanced"]')!;
+    for (const item of items) {
+      const anchor = mounted!.container.querySelector(`[data-setting="${item.id}"]`);
+      expect(anchor, item.id).not.toBeNull();
+      expect(panel.contains(anchor), item.id).toBe(item.panel === "voice-advanced");
+    }
+  });
+
+  it("collapses the tuning options under Advanced settings and keeps everyday options visible", async () => {
+    await open();
+    const toggle = advancedToggle();
+    expect(toggle.textContent).toBe("Advanced settings");
+    expect(toggle.getAttribute("aria-expanded")).toBe("false");
+    expect(mounted!.container.querySelector('[data-advanced-panel="voice-advanced"]')).toBeNull();
+    for (const label of ["Attempts when an upload fails", "Silence threshold (dBFS)", "Maximum recording length (seconds)", "Sentence pause (ms)", "Auto-stop on silence (seconds)", "Cue sounds"]) {
+      expect(input(label), label).toBeNull();
+    }
+    for (const label of ["Press Enter after inserting", "Use context"]) expect(input(label), label).not.toBeNull();
+    expect(select("AI cleanup")).not.toBeNull();
+    act(() => toggle.click());
+    expect(toggle.getAttribute("aria-expanded")).toBe("true");
+    const panel = document.getElementById(toggle.getAttribute("aria-controls")!);
+    expect(panel?.getAttribute("data-advanced-panel")).toBe("voice-advanced");
+    // The upload attempts follow the account; the recording levels belong to this device.
+    expect(panel!.querySelector('[data-setting="voice-retry"] [data-sync-scope="sync"]')).not.toBeNull();
+    act(() => toggle.click());
+    expect(toggle.getAttribute("aria-expanded")).toBe("false");
+    expect(input("Cue sounds")).toBeNull();
+  });
+
+  it("counts the stored advanced options that differ from their defaults on the collapsed toggle", async () => {
+    await open();
+    expect(mounted!.container.querySelector("[data-advanced-changed]")).toBeNull();
+    mounted!.unmount();
+    mocks.get.mockResolvedValue(
+      config({
+        preferences: { ...config().preferences, retryAttempts: 5 },
+        device: { ...config().device, sounds: true, endSilenceMs: 1200 },
+      }),
+    );
+    await open();
+    const indicator = mounted!.container.querySelector<HTMLElement>("[data-advanced-changed]")!;
+    expect(indicator.getAttribute("data-advanced-changed")).toBe("3");
+    expect(indicator.textContent).toContain("Changed settings: 3");
+    expect(advancedToggle().getAttribute("aria-describedby")).toBe(indicator.id);
+    // An unsaved edit back to the default is counted too, so the mark follows the form.
+    openAdvanced();
+    act(() => input("Cue sounds")!.click());
+    act(() => advancedToggle().click());
+    expect(mounted!.container.querySelector("[data-advanced-changed]")?.getAttribute("data-advanced-changed")).toBe("2");
   });
 
   it("keeps unsaved option edits when another profile becomes the default", async () => {
     mocks.get.mockResolvedValue(config({}, [STORED, SECOND]));
     mocks.saveOptions.mockImplementation(async (preferences, device) => ({ ...config({}, [STORED, SECOND]), preferences, device }));
     await open();
+    openAdvanced();
     setInputValue(input("Silence threshold (dBFS)")!, "-35");
     act(() => input("Press Enter after inserting")!.click());
     await click(rowButton("vp-2", "Set as default"));
