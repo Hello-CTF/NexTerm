@@ -131,7 +131,9 @@ func TestServerKeepsSilentConnectionWithoutKeepalivePromise(t *testing.T) {
 }
 
 func TestClientKeepsQuietStreamAndExecAlive(t *testing.T) {
-	shortKeepalive(t, 150*time.Millisecond)
+	// The quiet periods below span four timeouts, so only keepalives keep the connection; a timeout well above
+	// scheduling stalls on a loaded host keeps a healthy connection from being dropped by a paused thread.
+	shortKeepalive(t, 500*time.Millisecond)
 	supervisor := testSupervisor(t)
 	server := testServer(t, supervisor)
 	client := testClient(t, server)
@@ -145,16 +147,16 @@ func TestClientKeepsQuietStreamAndExecAlive(t *testing.T) {
 	}
 	defer func() { _ = stream.Close() }()
 	readUntil(t, stream, "ready")
-	time.Sleep(time.Second)
+	time.Sleep(2 * time.Second)
 	if got := attachedCount(session); got != 1 {
-		t.Fatalf("attachments after a quiet second = %d, want 1", got)
+		t.Fatalf("attachments after a quiet period = %d, want 1", got)
 	}
 	if _, err := stream.Write([]byte("ping\n")); err != nil {
 		t.Fatal(err)
 	}
 	readUntil(t, stream, "in:ping")
 
-	stdout, _, code, _, err := client.Exec(ctx, ExecSpec{Command: []string{"/bin/sh", "-c", "sleep 1; printf done"}})
+	stdout, _, code, _, err := client.Exec(ctx, ExecSpec{Command: []string{"/bin/sh", "-c", "sleep 2; printf done"}})
 	if err != nil || code != 0 || string(stdout) != "done" {
 		t.Fatalf("quiet exec = %q, %d, %v", stdout, code, err)
 	}

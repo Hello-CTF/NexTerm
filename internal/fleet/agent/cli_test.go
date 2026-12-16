@@ -14,7 +14,17 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/Hello-CTF/NexTerm/internal/shellenv"
 )
+
+// TestMain keeps the process-wide shell resolver from spawning login shells: a resolution that agent run starts
+// in a test finishes in the background and persists its status into whatever data directory NEXTERM_SHELL_FILE
+// names by then, which can be a temporary directory the testing package is already removing.
+func TestMain(m *testing.M) {
+	shellenv.SetDefault(shellenv.New(shellenv.Options{Disabled: true}))
+	os.Exit(m.Run())
+}
 
 func stubCLIManager(t *testing.T) {
 	t.Helper()
@@ -205,6 +215,48 @@ func TestCLIRunLockBusyExitsCleanly(t *testing.T) {
 	}
 	if !strings.Contains(stdout.String(), "Another device agent instance is already running") {
 		t.Fatalf("run output = %q", stdout.String())
+	}
+}
+
+func TestCLIRunLockBusyLeavesShellResolutionToTheRunningAgent(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("unix flock")
+	}
+	t.Setenv(shellenv.ShellFileEnv, "")
+	gate := make(chan struct{})
+	// The account lookup blocks until the test releases it, so a resolution started by RunCLI is still in
+	// flight when RunCLI returns, as a login shell would be.
+	resolver := shellenv.New(shellenv.Options{
+		GOOS:     "linux",
+		Getenv:   func(string) string { return "" },
+		Explicit: func() string { return "" },
+		Account:  func() string { <-gate; return "" },
+		OnResult: shellenv.PersistStatus,
+	})
+	previous := shellenv.Default()
+	shellenv.SetDefault(resolver)
+	t.Cleanup(func() { shellenv.SetDefault(previous) })
+	dataDir := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(dataDir, "fleet"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	unlock, err := acquireLock(filepath.Join(dataDir, "fleet", "agent.lock"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer unlock()
+	var stdout, stderr bytes.Buffer
+	if code := RunCLI([]string{"run", "--data-dir", dataDir}, func(string) string { return "" }, &stdout, &stderr); code != ExitOK {
+		t.Fatalf("run with busy lock = %d, stderr %q", code, stderr.String())
+	}
+	if got := os.Getenv(shellenv.ShellFileEnv); got != "" {
+		t.Fatalf("run with busy lock pointed %s at %q", shellenv.ShellFileEnv, got)
+	}
+	// Let any resolution finish, then look for what it persisted.
+	close(gate)
+	resolver.Env(time.Minute)
+	if _, err := os.Stat(filepath.Join(dataDir, shellenv.StatusFileName)); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("run with busy lock left a shell resolution that wrote %s into the data dir (stat error %v)", shellenv.StatusFileName, err)
 	}
 }
 
