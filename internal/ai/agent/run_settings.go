@@ -13,8 +13,9 @@ import (
 )
 
 const (
-	// MaxTurnsSettingKey stores the step limit for one assistant run where no account preferences are available,
-	// and held it on every install before the limit became an account preference.
+	// MaxTurnsSettingKey stores the step limit for one assistant run where no account preferences are available.
+	// With an account it keeps the last value the account confirmed; before the limit became an account preference
+	// it was the only copy.
 	MaxTurnsSettingKey = "ai.max_turns"
 	// DefaultMaxTurns applies when no valid limit is stored.
 	DefaultMaxTurns = 999
@@ -36,7 +37,6 @@ var ErrMaxTurnsRange = msg.New("Maximum steps per answer must be a whole number 
 type RunSettingsStore interface {
 	SettingGet(context.Context, string) (string, bool, error)
 	SettingSet(context.Context, string, string) error
-	SettingDelete(context.Context, string) error
 }
 
 // RunPreferences reads and writes the caller's account preferences: the server account of the request, or on the
@@ -114,10 +114,28 @@ func legacyPreferenceValue(preference, raw string) (json.RawMessage, bool) {
 	return nil, false
 }
 
-// accountRunPreferences returns the caller's account preference layers, moving a value the setting table still
-// holds into the account once: it is copied only while the account has no value of its own, so a value that came
-// from another device is never replaced, and the row is removed after that, so a later reset is not undone by it.
-// A row is kept when the copy fails and tried again at the next read.
+// settingRowValue turns an account preference value into the setting row form, or reports it unusable.
+func settingRowValue(preference string, raw json.RawMessage) (string, bool) {
+	switch preference {
+	case MaxTurnsPreferenceKey:
+		var value int
+		if json.Unmarshal(raw, &value) == nil && validMaxTurns(value) {
+			return strconv.Itoa(value), true
+		}
+	case RecordEvidencePreferenceKey:
+		var value bool
+		if json.Unmarshal(raw, &value) == nil {
+			return strconv.FormatBool(value), true
+		}
+	}
+	return "", false
+}
+
+// accountRunPreferences returns the caller's account preference layers. A value the setting table holds is copied
+// into the account only while the account has no value of its own, so a value that came from another device is never
+// replaced; a failed copy keeps the device value in use and is tried again at the next read. Afterwards the row
+// follows the account value, so the last value the account confirmed still applies while the account cannot be read
+// (a locked vault, a desktop whose sync link was removed).
 func (r *Runner) accountRunPreferences(ctx context.Context) (defaults, overrides map[string]json.RawMessage, ok bool) {
 	if r.config.Preferences == nil {
 		return nil, nil, false
@@ -126,14 +144,15 @@ func (r *Runner) accountRunPreferences(ctx context.Context) (defaults, overrides
 	if !ok || r.config.Settings == nil {
 		return defaults, overrides, ok
 	}
+	fields := runSettingFields(ctx)
+	rows := make(map[string]string, len(fields))
 	imported := map[string]json.RawMessage{}
-	var retire []string
-	for _, field := range runSettingFields(ctx) {
+	for _, field := range fields {
 		raw, found, err := r.config.Settings.SettingGet(ctx, field.legacy)
 		if err != nil || !found {
 			continue
 		}
-		retire = append(retire, field.legacy)
+		rows[field.legacy] = raw
 		if _, set := overrides[field.preference]; set {
 			continue
 		}
@@ -151,14 +170,20 @@ func (r *Runner) accountRunPreferences(ctx context.Context) (defaults, overrides
 		}
 		overrides = merged
 		if err := r.config.Preferences.UpdateRunPreferences(ctx, imported); err != nil {
-			// Until the copy succeeds, the device values apply as before.
 			slog.Warn("copy AI run settings to the account failed; kept on this device", "error", err)
 			return defaults, overrides, true
 		}
 	}
-	for _, key := range retire {
-		if err := r.config.Settings.SettingDelete(ctx, key); err != nil {
-			slog.Warn("remove the device copy of an AI run setting failed", "error", err)
+	for _, field := range fields {
+		value, usable := settingRowValue(field.preference, overrides[field.preference])
+		if !usable {
+			continue
+		}
+		if current, found := rows[field.legacy]; found && strings.TrimSpace(current) == value {
+			continue
+		}
+		if err := r.config.Settings.SettingSet(ctx, field.legacy, value); err != nil {
+			slog.Warn("keep the device copy of an AI run setting failed", "error", err)
 		}
 	}
 	return defaults, overrides, true

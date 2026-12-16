@@ -68,15 +68,15 @@ func preferencesRunner(t *testing.T, preferences *fakeRunPreferences, serverMode
 	return runner, storage
 }
 
-func requireSettingAbsent(t *testing.T, ctx context.Context, storage RunSettingsStore, key string) {
+func requireSetting(t *testing.T, ctx context.Context, storage RunSettingsStore, key, want string) {
 	t.Helper()
-	if value, found, err := storage.SettingGet(ctx, key); err != nil || found {
-		t.Fatalf("setting %s = %q, found=%v, err=%v; want removed", key, value, found, err)
+	if value, found, err := storage.SettingGet(ctx, key); err != nil || !found || value != want {
+		t.Fatalf("setting %s = %q, found=%v, err=%v; want %q", key, value, found, err, want)
 	}
 }
 
-// A device value saved before the settings synced is copied to an account that has none, exactly once, and the
-// device copy is retired so a later change on another device is not overwritten by it.
+// A device value saved before the settings synced is copied to an account that has none, exactly once; afterwards the
+// device copy follows the account, so a later change on another device is not overwritten by it.
 func TestRunSettingsMigrateDeviceValueOnce(t *testing.T) {
 	ctx := context.Background()
 	preferences := &fakeRunPreferences{available: true}
@@ -98,8 +98,8 @@ func TestRunSettingsMigrateDeviceValueOnce(t *testing.T) {
 	if got := preferences.override(RecordEvidencePreferenceKey); got != "false" {
 		t.Fatalf("account evidence switch = %q, want false", got)
 	}
-	requireSettingAbsent(t, ctx, storage, MaxTurnsSettingKey)
-	requireSettingAbsent(t, ctx, storage, RecordEvidenceSettingKey)
+	requireSetting(t, ctx, storage, MaxTurnsSettingKey, "12")
+	requireSetting(t, ctx, storage, RecordEvidenceSettingKey, "false")
 
 	// Another device changes the value; reading again does not copy anything back.
 	if err := preferences.UpdateRunPreferences(ctx, map[string]json.RawMessage{MaxTurnsPreferenceKey: json.RawMessage("40")}); err != nil {
@@ -112,9 +112,19 @@ func TestRunSettingsMigrateDeviceValueOnce(t *testing.T) {
 	if preferences.writeCount() != writes {
 		t.Fatal("a later read wrote to the account again")
 	}
+	requireSetting(t, ctx, storage, MaxTurnsSettingKey, "40")
+
+	// While the account cannot be read (a locked vault, a removed sync link) the last confirmed values apply,
+	// not the defaults.
+	preferences.mu.Lock()
+	preferences.available = false
+	preferences.mu.Unlock()
+	if settings := runner.resolveRunSettings(ctx); settings.MaxTurns != 40 || settings.RecordEvidence {
+		t.Fatalf("settings without a readable account = %+v, want the confirmed 40 and recording off", settings)
+	}
 }
 
-// A value that already came from sync is kept: the device value does not replace it and is retired.
+// A value that already came from sync is kept: the device value does not replace it and follows it instead.
 func TestRunSettingsMigrationKeepsSyncedValue(t *testing.T) {
 	ctx := context.Background()
 	preferences := &fakeRunPreferences{available: true, overrides: map[string]json.RawMessage{MaxTurnsPreferenceKey: json.RawMessage("30")}}
@@ -132,7 +142,7 @@ func TestRunSettingsMigrationKeepsSyncedValue(t *testing.T) {
 	if preferences.writeCount() != 0 {
 		t.Fatalf("migration wrote %d times over a synced value", preferences.writeCount())
 	}
-	requireSettingAbsent(t, ctx, storage, MaxTurnsSettingKey)
+	requireSetting(t, ctx, storage, MaxTurnsSettingKey, "30")
 }
 
 // A failed copy keeps the device value in use and in place, and the next read tries again.
@@ -155,7 +165,13 @@ func TestRunSettingsMigrationRetriesAfterFailedCopy(t *testing.T) {
 	if got := runner.maxTurns(ctx); got != 7 || preferences.override(MaxTurnsPreferenceKey) != "7" {
 		t.Fatalf("retry: limit %d, account %q", got, preferences.override(MaxTurnsPreferenceKey))
 	}
-	requireSettingAbsent(t, ctx, storage, MaxTurnsSettingKey)
+	if writes := preferences.writeCount(); writes != 1 {
+		t.Fatalf("account writes after the retry = %d, want 1", writes)
+	}
+	runner.maxTurns(ctx)
+	if writes := preferences.writeCount(); writes != 1 {
+		t.Fatalf("a read after the copy wrote to the account again (%d writes)", writes)
+	}
 }
 
 // With an account the settings are saved to it and read back from it; the range is still enforced.
@@ -172,7 +188,7 @@ func TestRunSettingsSaveToAccount(t *testing.T) {
 	if preferences.override(MaxTurnsPreferenceKey) != "9" || preferences.override(RecordEvidencePreferenceKey) != "false" {
 		t.Fatalf("account values = %q, %q", preferences.override(MaxTurnsPreferenceKey), preferences.override(RecordEvidencePreferenceKey))
 	}
-	requireSettingAbsent(t, ctx, storage, MaxTurnsSettingKeyForUser(ctx))
+	requireSetting(t, ctx, storage, MaxTurnsSettingKeyForUser(ctx), "9")
 
 	for _, value := range []int{0, 1000} {
 		if _, err := runner.SetRunSettings(ctx, RunSettingsInput{MaxTurns: value}); !errors.Is(err, ErrMaxTurnsRange) {

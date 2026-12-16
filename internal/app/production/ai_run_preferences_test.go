@@ -50,8 +50,8 @@ func TestAIRunSettingsUseAccountPreferences(t *testing.T) {
 	if string(overrides[agent.MaxTurnsPreferenceKey]) != "21" || string(overrides[agent.RecordEvidencePreferenceKey]) != "false" {
 		t.Fatalf("account preferences = %s, %s", overrides[agent.MaxTurnsPreferenceKey], overrides[agent.RecordEvidencePreferenceKey])
 	}
-	if _, found, err := database.SettingGet(ctx, agent.MaxTurnsSettingKeyForUser(alice)); err != nil || found {
-		t.Fatalf("device copy after migration: found=%v err=%v", found, err)
+	if value, _, err := database.SettingGet(ctx, agent.MaxTurnsSettingKeyForUser(alice)); err != nil || value != "21" {
+		t.Fatalf("device copy = %q, %v; want the account value 21", value, err)
 	}
 
 	// A desktop without a linked sync account keeps the settings on this installation.
