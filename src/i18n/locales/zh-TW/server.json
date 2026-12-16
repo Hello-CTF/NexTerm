@@ -1561,6 +1561,7 @@
   "Stop the runtime of this rule before editing it": "請先停止該規則的執行階段，再編輯規則",
   "Stopped this turn": "已停止本輪",
   "Streaming is temporarily unavailable": "推流暫時無法使用",
+  "Subchart values are not resolved: the release's global values are too large to pass down": "未解析子 chart 的值：release 的全域值過大，無法向下傳遞",
   "Submitted plan": "提交的方案",
   "Subscribe to terminal events; when one fires, an unattended run starts in this conversation": "訂閱終端事件，觸發後將在此對話啟動一次無人值守執行",
   "Succeeded: %s": "成功：%s",

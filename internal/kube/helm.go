@@ -77,7 +77,8 @@ type HelmReleaseList struct {
 // HelmReleaseDetail is one revision with its values, rendered manifest and notes, credentials redacted.
 type HelmReleaseDetail struct {
 	HelmRelease
-	// Values are the user-supplied values; ComputedValues merge them over the chart's defaults.
+	// Values are the user-supplied values; ComputedValues merge them over the chart's defaults and pass each subchart
+	// its section and the globals, as Helm does.
 	Values         string `json:"values"`
 	ComputedValues string `json:"computedValues"`
 	Manifest       string `json:"manifest"`
@@ -100,6 +101,11 @@ type helmRecord struct {
 			Name       string `json:"name"`
 			Version    string `json:"version"`
 			AppVersion string `json:"appVersion"`
+			// Dependencies are the enabled subcharts, as Helm leaves Chart.yaml once it has resolved them.
+			Dependencies []struct {
+				Name  string `json:"name"`
+				Alias string `json:"alias"`
+			} `json:"dependencies"`
 		} `json:"metadata"`
 		Values map[string]any `json:"values"`
 	} `json:"chart"`
@@ -442,14 +448,15 @@ func (c *client) helmRevision(ctx context.Context, namespace, release string, re
 func (r helmRecord) detail(ref helmRef) HelmReleaseDetail {
 	hidden := map[string]bool{}
 	values := redactValues(cloneValue(r.Config), hidden)
-	computed := redactValues(coalesceValues(cloneValue(r.Chart.Values), cloneValue(r.Config)), hidden)
+	merged, note := r.computedValues(helmCopyBudget)
+	computed := redactValues(merged, hidden)
 	scrub := newScrubber(hidden)
 	release := r.summary(ref)
 	release.Description = scrub(release.Description)
 	return HelmReleaseDetail{
 		HelmRelease:    release,
 		Values:         valuesYAML(values),
-		ComputedValues: valuesYAML(computed),
+		ComputedValues: note + valuesYAML(computed),
 		Manifest:       redactManifest(r.Manifest, scrub),
 		Notes:          scrub(r.Info.Notes),
 	}
@@ -610,37 +617,6 @@ func cloneValue[T any](value T) any {
 		return nil
 	}
 	return clone
-}
-
-// coalesceValues merges user values over chart defaults as Helm does for the top-level chart: maps merge key by
-// key, any other user value replaces the default, and a null user value removes the key. Subchart scoping and
-// global values are not resolved.
-func coalesceValues(defaults, overrides any) any {
-	base, baseMap := defaults.(map[string]any)
-	over, overMap := overrides.(map[string]any)
-	if !overMap {
-		if overrides == nil {
-			return defaults
-		}
-		return overrides
-	}
-	if !baseMap {
-		base = map[string]any{}
-	}
-	for key, value := range over {
-		if value == nil {
-			delete(base, key)
-			continue
-		}
-		if existing, ok := base[key]; ok {
-			if _, isMap := value.(map[string]any); isMap {
-				base[key] = coalesceValues(existing, value)
-				continue
-			}
-		}
-		base[key] = value
-	}
-	return base
 }
 
 // RedactValues hides credentials in Helm values, in place: every string and number beneath a key that names a

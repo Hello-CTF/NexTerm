@@ -1561,6 +1561,7 @@
   "Stop the runtime of this rule before editing it": "Detén primero el runtime de esta regla antes de editarla",
   "Stopped this turn": "Se detuvo esta ronda",
   "Streaming is temporarily unavailable": "El streaming no está disponible por ahora",
+  "Subchart values are not resolved: the release's global values are too large to pass down": "Los valores de los subcharts no se resuelven: los valores globales de la release son demasiado grandes para transmitirlos",
   "Submitted plan": "Plan enviado",
   "Subscribe to terminal events; when one fires, an unattended run starts in this conversation": "Suscribirse a eventos del terminal; cuando ocurre uno, se inicia una ejecución desatendida en esta conversación",
   "Succeeded: %s": "Correcto: %s",
