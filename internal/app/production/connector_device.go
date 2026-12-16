@@ -3,6 +3,7 @@ package production
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"log/slog"
 	"net"
@@ -181,6 +182,10 @@ type helperUpdateDTO struct {
 	Updated     bool   `json:"updated"`
 	Interrupted bool   `json:"interrupted"`
 	RolledBack  bool   `json:"rolledBack"`
+	// ActiveSessions counts the sessions (PTY terminals) running in the helper when it was checked; it is meaningful only
+	// when ActivityKnown is set, so an unknown number is never shown as 0.
+	ActiveSessions int  `json:"activeSessions"`
+	ActivityKnown  bool `json:"activityKnown"`
 }
 
 type helperOfflineDTO struct {
@@ -201,6 +206,20 @@ type helperOperationDTO struct {
 	Compatibility string            `json:"compatibility"`
 	Update        *helperUpdateDTO  `json:"update,omitempty"`
 	Offline       *helperOfflineDTO `json:"offline,omitempty"`
+	// Unreachable describes a component that runs on the host but answers on no endpoint.
+	Unreachable *helperUnreachableDTO `json:"unreachable,omitempty"`
+}
+
+// helperUnreachableDTO names an unreachable component and the persistent terminals it still runs. ConsentToken is
+// empty when its process evidence could not be read; it cannot be ended from the app then. Sessions means
+// something only when SessionsKnown is set.
+type helperUnreachableDTO struct {
+	PID           int    `json:"pid"`
+	StateDir      string `json:"stateDir"`
+	Sessions      int    `json:"sessions"`
+	SessionsKnown bool   `json:"sessionsKnown"`
+	ConsentToken  string `json:"consentToken,omitempty"`
+	Reason        string `json:"reason"`
 }
 
 type trustedOfflineHelper struct {
@@ -293,6 +312,10 @@ func helperDTOFromDaemon(sessionID, action string, daemon *sshdaemon.Daemon) hel
 	update := &helperUpdateDTO{
 		Status: "unknown", Updated: daemon.Update.Updated,
 		Interrupted: daemon.Update.Interrupted, RolledBack: daemon.Update.RolledBack,
+		ActivityKnown: daemon.ActivityKnown,
+	}
+	if daemon.ActivityKnown {
+		update.ActiveSessions = daemon.Activity.PTY
 	}
 	switch {
 	case daemon.Update.RolledBack:
@@ -366,7 +389,10 @@ func appHelperVersion(release, commit string) helperVersionDTO {
 	return local
 }
 
-func (s *productionHelperService) ensure(ctx context.Context, sessionID, action string) (helperOperationDTO, error) {
+// ensure runs a helper status check or update. agreed is the number of running processes the user agreed to end
+// with update_interrupt; a negative value means an unknown number.
+// end_unreachable ends the unreachable component consent names, then starts a new one.
+func (s *productionHelperService) ensure(ctx context.Context, sessionID, action string, agreed int, consent string) (helperOperationDTO, error) {
 	connected, err := s.sessions.SessionFor(ctx, sessionID)
 	if err != nil {
 		return helperOperationDTO{}, err
@@ -393,10 +419,33 @@ func (s *productionHelperService) ensure(ctx context.Context, sessionID, action 
 	if action == "status" {
 		resolver.DisableAutoInstall = true
 	}
-	options := sshdaemon.EnsureOptions{InterruptActive: action == "update_interrupt"}
+	if action == "end_unreachable" {
+		if err := resolver.EndUnreachableHelper(ctx, client, consent); err != nil {
+			return helperOperationDTO{}, err
+		}
+	}
+	options := sshdaemon.EnsureOptions{InterruptActive: action == "update_interrupt", AgreedActive: agreed}
 	daemon, err := resolver.EnsureDaemonWithOptions(ctx, client, options)
+	var unreachable *sshdaemon.UnreachableHelperError
+	if daemon == nil && errors.As(err, &unreachable) {
+		return helperOperationDTO{
+			SessionID: sessionID, Action: action,
+			Local: helperVersionDTO{Known: false}, Running: helperVersionDTO{Known: false}, Compatibility: "unknown",
+			Unreachable: &helperUnreachableDTO{
+				PID: unreachable.PID, StateDir: unreachable.StateDir, Sessions: unreachable.Sessions, SessionsKnown: unreachable.SessionsKnown,
+				ConsentToken: unreachable.ConsentToken(), Reason: unreachable.UserMessage(),
+			},
+		}, nil
+	}
 	if daemon == nil {
 		return helperOperationDTO{}, err
+	}
+	if err == nil && !daemon.ActivityKnown {
+		// A status check counts the running sessions too, so a later consent to interrupt them names the number.
+		// A failed read leaves it unknown.
+		if activity, activityErr := daemon.Client().Activity(ctx); activityErr == nil {
+			daemon.Activity, daemon.ActivityKnown = activity, true
+		}
 	}
 	return helperDTOFromDaemon(sessionID, action, daemon), err
 }

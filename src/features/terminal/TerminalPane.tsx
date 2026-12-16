@@ -143,6 +143,7 @@ import {
   IconZap,
 } from "../../ui/icons";
 import { t as tr } from "../../i18n";
+import { helperSessionCount } from "./helperSessionCount";
 import { useTerminalVoice } from "../voice/TerminalVoice";
 import { IconMic } from "../voice/voiceIcon";
 import { voiceShortcutLabel } from "../voice/voiceShortcut";
@@ -1910,13 +1911,17 @@ export function TerminalPane({
     const generation = nextHelperRequestGeneration();
     return runHelperAction(async () => {
       try {
+        // The session count comes from the last status or update that read it; without one it is unknown.
+        const checked = helperDetails?.update;
+        const agreed = checked?.activityKnown === true && typeof checked.activeSessions === "number" ? checked.activeSessions : -1;
         if (interruptActive) {
-          const confirmed = await ask(tr("Updating will end the processes running in all persistent terminals on this host, and they cannot be recovered. Interrupt them and update?"), {
+          const sessions = helperSessionCount(checked?.activeSessions, checked?.activityKnown);
+          const confirmed = await ask(tr("Updating ends the {sessions} running in persistent terminals on this host; they cannot be recovered and unsaved work is lost. Interrupt them and update?", { sessions }), {
             title: tr("Interrupt the process and update"), kind: "warning",
           });
           if (!confirmed || !helperRequestIsCurrent(generation, sessionId)) return;
         }
-        const result = await terminalApi.helperUpdate(sessionId, interruptActive);
+        const result = await terminalApi.helperUpdate(sessionId, interruptActive, agreed);
         if (!helperRequestIsCurrent(generation, sessionId)) return;
         setHelperDetails(result);
         setHelperPanelError(null);
@@ -1942,6 +1947,25 @@ export function TerminalPane({
         setHelperPanelError(describeError(error));
       }
     }, generation, tr("Updating persistent terminal component…"));
+  };
+
+  const endUnreachableHelper = () => {
+    if (helperActionBusy) return;
+    const unreachable = helperDetails?.unreachable;
+    if (!unreachable?.consentToken) return;
+    const generation = nextHelperRequestGeneration();
+    return runHelperAction(async () => {
+      const sessions = helperSessionCount(unreachable.sessions, unreachable.sessionsKnown);
+      const confirmed = await ask(tr("The persistent terminal component on this host cannot be reached. Ending it ends its running {sessions}; they cannot be recovered and unsaved work is lost.\nA new component starts afterward. End it?", { sessions }), {
+        title: tr("End unreachable persistent terminal component"), kind: "warning",
+      });
+      if (!confirmed || !helperRequestIsCurrent(generation, sessionId)) return;
+      const result = await terminalApi.helperEndUnreachable(sessionId, unreachable.consentToken!);
+      if (!helperRequestIsCurrent(generation, sessionId)) return;
+      setHelperDetails(result);
+      setHelperPanelError(null);
+      if (!result.unreachable) pushToast("info", tr("The unreachable persistent terminal component was ended"));
+    }, generation);
   };
 
   const deferHelperUpdate = () => {
@@ -3533,6 +3557,10 @@ export function TerminalPane({
             onInterruptAndUpdate={helperDetails?.update && ["available", "deferred"].includes(helperDetails.update.status)
               ? () => void updateHelper(true)
               : undefined}
+            unreachable={helperDetails?.unreachable
+              ? { reason: helperDetails.unreachable.reason, sessions: helperSessionCount(helperDetails.unreachable.sessions, helperDetails.unreachable.sessionsKnown) }
+              : null}
+            onEndUnreachable={helperDetails?.unreachable?.consentToken ? () => void endUnreachableHelper() : undefined}
           />
       )}
 

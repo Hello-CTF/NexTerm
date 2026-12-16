@@ -259,10 +259,18 @@ func cliRun(args []string, getenv func(string) string, stdout, stderr io.Writer)
 		return ExitError
 	}
 	defer unlock()
-	logger := slog.New(applog.NewRedactingHandler(slog.NewTextHandler(stderr, nil)))
+	agentLogger, logErr, envErr := newAgentLogger(dir, getenv, stderr)
+	defer func() { _ = agentLogger.Close() }()
+	logger := agentLogger.Logger
 	previousLogger := slog.Default()
 	slog.SetDefault(logger)
 	defer slog.SetDefault(previousLogger)
+	if logErr != nil {
+		logger.Warn("agent log file unavailable; logging to stderr only", "error", logErr)
+	}
+	if envErr != nil {
+		logger.Warn("invalid logging setting ignored", "error", envErr)
+	}
 	pprofServer, err := pprof.Start(logger, pprof.ResolveAddr(*pprofAddr, getenv))
 	if err != nil {
 		printCLIError(stderr, "agent run:", err)

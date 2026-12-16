@@ -184,13 +184,18 @@ describe("local terminals in the local helper", () => {
     }
   });
 
-  it("names an unknown session count instead of zero", async () => {
-    setLocalHelperStatusForTest({ state: "ready", updateAvailable: true, activityKnown: false, consentToken: "3:7:0:0" });
+  // The backend omits a false activityKnown, so a missing flag must read as unknown too.
+  it.each([
+    { name: "marked unknown", status: { activityKnown: false } },
+    { name: "without the known flag", status: {} },
+  ])("names an unknown session count instead of zero when $name", async ({ status }) => {
+    setLocalHelperStatusForTest({ state: "ready", updateAvailable: true, ...status, consentToken: "3:7:0:0" });
     mocks.getMode.mockResolvedValue("durable");
     const view = mount(createElement(LocalHelperSettings));
     try {
       await flush();
       expect(view.container.textContent).toContain("Sessions of unknown number");
+      expect(view.container.textContent).not.toContain("0 sessions");
     } finally {
       view.unmount();
     }

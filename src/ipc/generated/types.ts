@@ -1711,6 +1711,7 @@ export type HelperOperationDTO = {
   compatibility: string;
   update?: HelperUpdateDTO | null;
   offline?: HelperOfflineDTO | null;
+  unreachable?: HelperUnreachableDTO | null;
 };
 
 export type HelperOperationRequest = {
@@ -1718,6 +1719,17 @@ export type HelperOperationRequest = {
   operationId?: string;
   action: string;
   interruptActive?: boolean;
+  interruptSessions?: number | null;
+  consentToken?: string;
+};
+
+export type HelperUnreachableDTO = {
+  pid: number;
+  stateDir: string;
+  sessions: number;
+  sessionsKnown: boolean;
+  consentToken?: string;
+  reason: string;
 };
 
 export type HelperUpdateDTO = {
@@ -1726,6 +1738,8 @@ export type HelperUpdateDTO = {
   updated: boolean;
   interrupted: boolean;
   rolledBack: boolean;
+  activeSessions: number;
+  activityKnown: boolean;
 };
 
 export type HelperVersionDTO = {

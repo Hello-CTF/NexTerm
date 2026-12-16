@@ -54,6 +54,15 @@ export interface HelperOperationViewProps {
   onUpdate?: () => void;
   onDeferUpdate?: () => void;
   onInterruptAndUpdate?: () => void;
+  /** A component that runs on the host but answers on no endpoint. */
+  unreachable?: HelperUnreachablePresentation | null;
+  onEndUnreachable?: () => void;
+}
+
+export interface HelperUnreachablePresentation {
+  reason: string;
+  /** Names the sessions ending it ends, e.g. "2 sessions" or "Sessions of unknown number". */
+  sessions: string;
 }
 
 const STAGE_LABELS = new Map<string, string>([
@@ -69,7 +78,8 @@ const STAGE_LABELS = new Map<string, string>([
   ["deferred", t("Processes are running, so the update was postponed")],
   ["switch", t("Switch persistent terminal component")],
   ["updated", t("Persistent terminal component updated")],
-  ["fallback", t("Using a temporary terminal")],
+  ["fallback", t("The persistent terminal component runs from a temporary directory")],
+  ["fallback_skipped", t("Skipped an unsafe temporary directory")],
   ["failed", t("Persistent terminal component operation failed")],
   ["update", t("Update persistent terminal component")],
   ["rollback", t("Roll back persistent terminal component")],
@@ -416,6 +426,8 @@ export function HelperOperationView({
   onUpdate,
   onDeferUpdate,
   onInterruptAndUpdate,
+  unreachable,
+  onEndUnreachable,
 }: HelperOperationViewProps) {
   const id = useId();
   const titleId = `${id}-title`;
@@ -453,7 +465,7 @@ export function HelperOperationView({
     diagnostics.push({ term: t("Attempts"), value: attempts });
   }
   const deadlineText = presentText(deadline);
-  if (deadlineText && !healthy && stage !== "fallback") diagnostics.push({ term: t("Deadline"), value: deadlineText });
+  if (deadlineText && !healthy && stage !== "fallback" && stage !== "fallback_skipped") diagnostics.push({ term: t("Deadline"), value: deadlineText });
   const operationText = presentText(operationId);
   if (operationText) diagnostics.push({ term: t("Operation ID"), value: operationText });
   const pathText = presentText(path);
@@ -658,6 +670,28 @@ export function HelperOperationView({
               </button>
             )}
           </div>
+        </section>
+      )}
+      {unreachable && (
+        <section
+          aria-label={t("Unreachable persistent terminal component")}
+          className="flex flex-col gap-2 rounded border border-neutral-800/70 p-2"
+        >
+          <h3 className="font-medium text-neutral-200">{t("Unreachable persistent terminal component")}</h3>
+          <p role="status">{unreachable.reason}</p>
+          {onEndUnreachable && (
+            <div className="flex flex-wrap gap-2">
+              <button
+                type="button"
+                className="nx-btn nx-btn-ghost nx-btn-sm"
+                disabled={controlsDisabled}
+                onClick={onEndUnreachable}
+                onKeyDown={activateFromKeyboard}
+              >
+                {t("End unreachable persistent terminal component (ends {value})", { value: unreachable.sessions })}
+              </button>
+            </div>
+          )}
         </section>
       )}
     </section>

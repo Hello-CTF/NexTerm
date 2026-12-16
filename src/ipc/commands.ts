@@ -565,7 +565,7 @@ export interface BroadcastConfirmationChallenge {
 }
 
 export type HelperCompatibility = "compatible" | "incompatible" | "unknown";
-export type HelperOperationAction = "status" | "cancel" | "retry" | "update" | "update_interrupt";
+export type HelperOperationAction = "status" | "cancel" | "retry" | "update" | "update_interrupt" | "end_unreachable";
 
 export interface HelperVersionInfo {
   known: boolean;
@@ -581,6 +581,10 @@ export interface HelperUpdateInfo {
   updated?: boolean;
   interrupted?: boolean;
   rolledBack?: boolean;
+  // activeSessions counts the sessions (PTY terminals) the component ran when it was checked; it means something only when
+  // activityKnown is true.
+  activeSessions?: number;
+  activityKnown?: boolean;
 }
 
 export interface HelperOfflineInfo {
@@ -601,6 +605,18 @@ export interface HelperOperationResult {
   compatibility: HelperCompatibility;
   update?: HelperUpdateInfo | null;
   offline?: HelperOfflineInfo | null;
+  // unreachable describes a component that runs on the host but answers on no endpoint; consentToken is absent when
+  // it cannot be ended from the app, and sessions means something only when sessionsKnown is true.
+  unreachable?: HelperUnreachableInfo | null;
+}
+
+export interface HelperUnreachableInfo {
+  pid: number;
+  stateDir: string;
+  sessions: number;
+  sessionsKnown: boolean;
+  consentToken?: string;
+  reason: string;
 }
 
 function normalizeHelperCompatibility(value: string): HelperCompatibility {
@@ -725,8 +741,16 @@ export const terminalApi = {
     call<number>("terminal_export_log", { tabId, path, maxBytes }),
   helperOperation: (sessionId: string, operationId: string, action: HelperOperationAction, interruptActive = false) =>
     call("terminal_helper_operation", { sessionId, operationId, action, interruptActive }).then(normalizeHelperOperationResult),
-  helperUpdate: (sessionId: string, interruptActive = false) =>
-    call("terminal_helper_operation", { sessionId, action: "update", interruptActive }).then(normalizeHelperOperationResult),
+  // interruptSessions is the number of running sessions the user agreed to end with interruptActive, -1 when the
+  // confirmation named an unknown number; an update that finds more running is postponed.
+  helperUpdate: (sessionId: string, interruptActive = false, interruptSessions = -1) =>
+    call("terminal_helper_operation", {
+      sessionId, action: "update", interruptActive, ...(interruptActive ? { interruptSessions } : {}),
+    }).then(normalizeHelperOperationResult),
+  // helperEndUnreachable ends the unreachable component consentToken names, after the user agreed to end its
+  // sessions, and starts a new one.
+  helperEndUnreachable: (sessionId: string, consentToken: string) =>
+    call("terminal_helper_operation", { sessionId, action: "end_unreachable", consentToken }).then(normalizeHelperOperationResult),
   helperOffline: (sessionId: string, path: string, sha256?: string, confirmed = false) =>
     call("terminal_helper_offline", { sessionId, path, sha256, confirmed }).then(normalizeHelperOperationResult),
   closeTab: (tabId: string, mode?: "kill" | "detach", sessionId?: string) =>

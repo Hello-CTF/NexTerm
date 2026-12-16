@@ -17,6 +17,7 @@ const mocks = vi.hoisted(() => ({
   write: vi.fn(),
   helperOperation: vi.fn(),
   helperUpdate: vi.fn(),
+  helperEndUnreachable: vi.fn(),
   helperOffline: vi.fn(),
   promptText: vi.fn(),
   listDurable: vi.fn(),
@@ -54,6 +55,7 @@ vi.mock("../../ipc/commands", () => ({
     closeTab: mocks.closeTab,
     helperOperation: mocks.helperOperation,
     helperUpdate: mocks.helperUpdate,
+    helperEndUnreachable: mocks.helperEndUnreachable,
     helperOffline: mocks.helperOffline,
     detach: vi.fn().mockResolvedValue(undefined),
     setVisible: vi.fn().mockResolvedValue(undefined),
@@ -1010,7 +1012,7 @@ describe("terminal dead-tab overlay", () => {
     await clickMenuItem("Persistent terminal component…");
     mocks.ask.mockResolvedValueOnce(true);
     clickButton(mounted.container, "Interrupt active processes and update");
-    await waitFor(() => expect(mocks.helperUpdate).toHaveBeenCalledWith("s1", true));
+    await waitFor(() => expect(mocks.helperUpdate).toHaveBeenCalledWith("s1", true, -1));
     await waitFor(() => expect(mounted?.container.querySelector('[role="dialog"]')).toBeNull());
 
     resolveStaleStatus?.({
@@ -1091,7 +1093,7 @@ describe("terminal dead-tab overlay", () => {
     await clickMenuItem("Persistent terminal component…");
     await waitFor(() => expect(mounted?.container.textContent).toContain("An update is available for the persistent terminal component."));
     clickButton(mounted.container, "Update component");
-    await waitFor(() => expect(mocks.helperUpdate).toHaveBeenCalledWith("s1", false));
+    await waitFor(() => expect(mocks.helperUpdate).toHaveBeenCalledWith("s1", false, -1));
     await flush();
     expect(mounted.container.querySelector('[role="dialog"]')).toBeNull();
     expect(useUi.getState().toasts.some((toast) => toast.text.includes(status === "current" ? "is up to date" : "postponed"))).toBe(true);
@@ -1187,7 +1189,7 @@ describe("terminal dead-tab overlay", () => {
     expect(mocks.helperOperation).toHaveBeenCalledWith("s1", "", "status");
 
     clickButton(mounted.container, "Update component");
-    await waitFor(() => expect(mocks.helperUpdate).toHaveBeenCalledWith("s1", false));
+    await waitFor(() => expect(mocks.helperUpdate).toHaveBeenCalledWith("s1", false, -1));
     await waitFor(() => expect(mounted?.container.querySelector('[role="dialog"]')).toBeNull());
     expect(useUi.getState().toasts.some((toast) => toast.text.includes("Persistent terminal component updated"))).toBe(true);
 
@@ -1196,7 +1198,70 @@ describe("terminal dead-tab overlay", () => {
     await waitFor(() => expect(mounted?.container.textContent).toContain("An update is available for the persistent terminal component."));
     mocks.ask.mockResolvedValueOnce(true);
     clickButton(mounted.container, "Interrupt active processes and update");
-    await waitFor(() => expect(mocks.helperUpdate).toHaveBeenCalledWith("s1", true));
+    await waitFor(() => expect(mocks.helperUpdate).toHaveBeenCalledWith("s1", true, -1));
+    // A status check does not count the running sessions: the consent names an unknown number, not 0.
+    expect(String(mocks.ask.mock.calls.at(-1)?.[0])).toContain("Sessions of unknown number");
+  });
+
+  it.each([
+    { name: "a counted status", update: { activeSessions: 2, activityKnown: true }, text: "2 sessions", agreed: 2 },
+    { name: "an uncounted status", update: { activeSessions: 0, activityKnown: false }, text: "Sessions of unknown number", agreed: -1 },
+    { name: "a status without the known flag", update: { activeSessions: 0 }, text: "Sessions of unknown number", agreed: -1 },
+  ])("names the sessions an interrupting update ends after $name", async ({ update, text, agreed }) => {
+    const status = {
+      sessionId: "s1",
+      action: "status",
+      accepted: false,
+      local: { known: true, release: "v1.4.0", protocol: 2, sha256: "a".repeat(64) },
+      running: { known: true, release: "v1.3.9", protocol: 2, sha256: "b".repeat(64) },
+      compatibility: "compatible",
+      update: { status: "available", ...update },
+    };
+    mocks.helperOperation.mockResolvedValue(status);
+    mocks.helperUpdate.mockResolvedValue({ ...status, action: "update_interrupt", accepted: true, update: { status: "updated", updated: true } });
+    seedTab();
+    mounted = mountPane();
+    await flush();
+
+    await openToolbarOverflow();
+    await clickMenuItem("Persistent terminal component…");
+    await waitFor(() => expect(mounted?.container.textContent).toContain("An update is available for the persistent terminal component."));
+    mocks.ask.mockResolvedValueOnce(true);
+    clickButton(mounted.container, "Interrupt active processes and update");
+    await waitFor(() => expect(mocks.helperUpdate).toHaveBeenCalledWith("s1", true, agreed));
+    const message = String(mocks.ask.mock.calls.at(-1)?.[0]);
+    expect(message).toContain(text);
+    expect(message).not.toMatch(/\b0 sessions/);
+  });
+
+  it.each([
+    { name: "a counted component", unreachable: { sessions: 2, sessionsKnown: true }, text: "2 sessions" },
+    { name: "an uncounted component", unreachable: { sessions: 0, sessionsKnown: false }, text: "Sessions of unknown number" },
+  ])("ends $name that cannot be reached after naming its sessions", async ({ unreachable, text }) => {
+    const status = {
+      sessionId: "s1",
+      action: "status",
+      accepted: false,
+      local: { known: false },
+      running: { known: false },
+      compatibility: "unknown",
+      unreachable: { pid: 4242, stateDir: "/tmp/nexterm-501/nexterm/daemon", consentToken: "unreachable.token", reason: "pid 4242 cannot be reached", ...unreachable },
+    };
+    mocks.helperOperation.mockResolvedValue(status);
+    mocks.helperEndUnreachable.mockResolvedValue({ ...status, action: "end_unreachable", accepted: true, unreachable: null });
+    seedTab();
+    mounted = mountPane();
+    await flush();
+
+    await openToolbarOverflow();
+    await clickMenuItem("Persistent terminal component…");
+    await waitFor(() => expect(mounted?.container.textContent).toContain("pid 4242 cannot be reached"));
+    mocks.ask.mockResolvedValueOnce(true);
+    clickButton(mounted.container, `End unreachable persistent terminal component (ends ${text})`);
+    await waitFor(() => expect(mocks.helperEndUnreachable).toHaveBeenCalledWith("s1", "unreachable.token"));
+    const message = String(mocks.ask.mock.calls.at(-1)?.[0]);
+    expect(message).toContain(text);
+    expect(message).not.toMatch(/\b0 sessions/);
   });
 
   it("renders structured rollback details from update errors", async () => {
@@ -1234,7 +1299,7 @@ describe("terminal dead-tab overlay", () => {
 
     clickButton(mounted.container, "Update component");
 
-    await waitFor(() => expect(mocks.helperUpdate).toHaveBeenCalledWith("s1", false));
+    await waitFor(() => expect(mocks.helperUpdate).toHaveBeenCalledWith("s1", false, -1));
     await waitFor(() => expect(mounted?.container.textContent).toContain("Restored the pre-update version"));
     expect(mounted.container.textContent).toContain("The update failed and the original version was restored.");
     expect(mounted.container.textContent).toContain("The operation did not succeed. Try again later");

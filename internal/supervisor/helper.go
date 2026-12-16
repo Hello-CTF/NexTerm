@@ -334,9 +334,16 @@ func RunHelper(ctx context.Context, config HelperConfig) error {
 		defer close(maintained)
 		server.maintainEndpointLoop(maintainCtx, hlog)
 	}()
+	executable, _ := os.Executable()
+	kept := make(chan struct{})
+	go func() {
+		defer close(kept)
+		keepTemporaryFilesLoop(maintainCtx, newTemporaryKeepalive(stateDir, executable, temporaryBases(os.Getenv)), hlog)
+	}()
 	<-awaitHelperStop(ctx)
 	stopMaintain()
 	<-maintained
+	<-kept
 	// The pid file goes before the endpoints close, so a client never sees a
 	// stopping helper as a live one whose endpoint vanished.
 	_ = os.Remove(pidFile)

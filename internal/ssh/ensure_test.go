@@ -815,7 +815,7 @@ func fakeUploadSource(digest string) UploadSource {
 type fakeDaemonClient struct {
 	list     func(context.Context) ([]supervisor.Info, error)
 	metadata func(context.Context) (supervisor.RuntimeMetadata, bool, error)
-	idle     func(context.Context) error
+	activity func(context.Context) (supervisor.ActivitySnapshot, error)
 }
 
 func (c *fakeDaemonClient) List(ctx context.Context) ([]supervisor.Info, error) {
@@ -832,11 +832,17 @@ func (c *fakeDaemonClient) RuntimeMetadata(ctx context.Context) (supervisor.Runt
 	return supervisor.RuntimeMetadata{}, false, nil
 }
 
-func (c *fakeDaemonClient) RequireIdle(ctx context.Context) error {
-	if c.idle != nil {
-		return c.idle(ctx)
+func (c *fakeDaemonClient) Activity(ctx context.Context) (supervisor.ActivitySnapshot, error) {
+	if c.activity != nil {
+		return c.activity(ctx)
 	}
-	return nil
+	return supervisor.ActivitySnapshot{}, nil
+}
+
+func activeFakeDaemon(pty int) func(context.Context) (supervisor.ActivitySnapshot, error) {
+	return func(context.Context) (supervisor.ActivitySnapshot, error) {
+		return supervisor.ActivitySnapshot{PTY: pty}, nil
+	}
 }
 
 func provenFakeDaemonClient(digest string) *fakeDaemonClient {
@@ -1709,12 +1715,16 @@ func (h *helperUpdateHarness) update(ctx context.Context, interrupt bool) (*Daem
 }
 
 func (h *helperUpdateHarness) ensure(ctx context.Context, interrupt bool) (*Daemon, error) {
+	return h.ensureWith(ctx, EnsureOptions{InterruptActive: interrupt, AgreedActive: -1})
+}
+
+func (h *helperUpdateHarness) ensureWith(ctx context.Context, options EnsureOptions) (*Daemon, error) {
 	h.host.discovery = h.location.target.DataRoot + "\nLinux\namd64\n501\n"
 	h.resolver.HelperExecutable = h.source.Path
 	h.resolver.RetryBackoff = -1
 	h.resolver.hostFor = func(context.Context, *transportssh.Client) (Host, error) { return h.host, nil }
 	h.resolver.inspect = func(string) (UploadSource, error) { return *h.source, nil }
-	return h.resolver.EnsureDaemonWithOptions(ctx, nil, EnsureOptions{InterruptActive: interrupt})
+	return h.resolver.EnsureDaemonWithOptions(ctx, nil, options)
 }
 
 func TestEnsureDaemonCompatibleReleaseDifferenceContinues(t *testing.T) {
@@ -1788,7 +1798,7 @@ func TestEnsureDaemonUpdatesAHelperOfAnEarlierRelease(t *testing.T) {
 
 func TestEnsureDaemonWithOptionsDefersDiscoveredContentAddressedUpdate(t *testing.T) {
 	h := newHelperUpdateHarness(t)
-	h.oldClient.idle = func(context.Context) error { return supervisor.ErrActiveSessions }
+	h.oldClient.activity = activeFakeDaemon(2)
 	daemon, err := h.ensure(t.Context(), false)
 	if err != nil {
 		t.Fatal(err)
@@ -1812,7 +1822,7 @@ func TestEnsureDaemonWithOptionsDefersDiscoveredContentAddressedUpdate(t *testin
 
 func TestEnsureDaemonWithOptionsInterruptsDiscoveredContentAddressedUpdate(t *testing.T) {
 	h := newHelperUpdateHarness(t)
-	h.oldClient.idle = func(context.Context) error { return supervisor.ErrActiveSessions }
+	h.oldClient.activity = activeFakeDaemon(2)
 	daemon, err := h.ensure(t.Context(), true)
 	if err != nil {
 		t.Fatal(err)
@@ -1825,6 +1835,49 @@ func TestEnsureDaemonWithOptionsInterruptsDiscoveredContentAddressedUpdate(t *te
 	}
 	if digest := h.host.digests[h.oldBinary]; digest != h.oldDigest {
 		t.Fatalf("old executable was removed during switch: %q", digest)
+	}
+}
+
+func TestEnsureDaemonRecordsTheActivityAnUpdateWasDeferredFor(t *testing.T) {
+	h := newHelperUpdateHarness(t)
+	h.oldClient.activity = activeFakeDaemon(3)
+	daemon, err := h.ensure(t.Context(), false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !daemon.Update.Deferred || !daemon.ActivityKnown || daemon.Activity.Total() != 3 {
+		t.Fatalf("deferred update = %+v activity=%+v known=%v, want 3 running processes recorded", daemon.Update, daemon.Activity, daemon.ActivityKnown)
+	}
+}
+
+func TestEnsureDaemonInterruptsNoMoreProcessesThanAgreed(t *testing.T) {
+	for _, tc := range []struct {
+		name      string
+		agreed    int
+		interrupt bool
+		exec      int
+	}{
+		{name: "more running than agreed", agreed: 1},
+		{name: "as many as agreed", agreed: 2, interrupt: true},
+		{name: "unknown number agreed", agreed: -1, interrupt: true},
+		{name: "exec processes beside the agreed sessions", agreed: 2, interrupt: true, exec: 5},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			h := newHelperUpdateHarness(t)
+			h.oldClient.activity = func(context.Context) (supervisor.ActivitySnapshot, error) {
+				return supervisor.ActivitySnapshot{PTY: 2, Exec: tc.exec}, nil
+			}
+			daemon, err := h.ensureWith(t.Context(), EnsureOptions{InterruptActive: true, AgreedActive: tc.agreed})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if killed := h.host.sawCommand("kill -TERM"); killed != tc.interrupt {
+				t.Fatalf("interrupted=%v, want %v (update %+v)", killed, tc.interrupt, daemon.Update)
+			}
+			if !tc.interrupt && (!daemon.Update.Deferred || daemon.Update.Updated) {
+				t.Fatalf("update beyond the agreed count was not deferred: %+v", daemon.Update)
+			}
+		})
 	}
 }
 
@@ -2164,6 +2217,99 @@ func TestEnsureDaemonSkipsUnsafeXDGForPrivateTemporaryRoot(t *testing.T) {
 	}
 }
 
+// XDG_RUNTIME_DIR is removed when the user fully logs out, so a new helper goes to the temp directory first; state
+// already in the runtime directory keeps being used.
+func TestEnsureDaemonRanksTheRuntimeDirectoryLast(t *testing.T) {
+	t.Run("new deployment", func(t *testing.T) {
+		host, resolver, _, _ := temporaryFallbackHarness(t, "501")
+		host.fallbackDiscovery = "/run/user/501\n\n"
+		daemon, err := resolver.EnsureDaemon(t.Context(), nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if daemon.StateDir != "/tmp/nexterm-501/nexterm/daemon" {
+			t.Fatalf("daemon state = %q, want the temp directory ahead of XDG_RUNTIME_DIR", daemon.StateDir)
+		}
+	})
+	t.Run("existing runtime state", func(t *testing.T) {
+		host, resolver, _, _ := temporaryFallbackHarness(t, "501")
+		host.fallbackDiscovery = "/run/user/501\n\n"
+		host.directories = map[string]bool{"/run/user/501/nexterm/daemon": true}
+		daemon, err := resolver.EnsureDaemon(t.Context(), nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if daemon.StateDir != "/run/user/501/nexterm/daemon" {
+			t.Fatalf("daemon state = %q, want the existing runtime-directory state", daemon.StateDir)
+		}
+	})
+}
+
+// Another account may own /tmp/nexterm-<uid>; that must not keep a usable home from receiving the helper.
+func TestEnsureDaemonSkipsASquattedTemporaryRootWhenHomeIsUsable(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		setup func(host *fakeHost)
+	}{
+		{name: "root is a symlink", setup: func(host *fakeHost) {
+			host.directories = map[string]bool{"/tmp/nexterm-501": true}
+			host.directoryKinds = map[string]string{"/tmp/nexterm-501/nexterm": "symlink"}
+		}},
+		{name: "foreign base with state", setup: func(host *fakeHost) {
+			host.directories = map[string]bool{"/tmp/nexterm-501/nexterm/daemon": true}
+			host.invalidPrivateBases = map[string]bool{"/tmp/nexterm-501": true}
+		}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			host, resolver, _, paths := temporaryFallbackHarness(t, "501")
+			host.mkdirErrors = nil
+			tc.setup(host)
+			var events []HelperProgress
+			resolver.Progress = func(_ context.Context, event HelperProgress) { events = append(events, event) }
+			daemon, err := resolver.EnsureDaemon(t.Context(), nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if daemon.StateDir != paths.StateDir || daemon.Temporary {
+				t.Fatalf("daemon = %+v, want the home directory", daemon)
+			}
+			skipped := false
+			for _, event := range events {
+				skipped = skipped || event.Stage == "fallback_skipped" && event.Path == "/tmp/nexterm-501/nexterm"
+			}
+			if !skipped {
+				t.Fatalf("the skipped temporary root is not visible: %+v", events)
+			}
+		})
+	}
+}
+
+// Stale state in one temporary root must not hide a helper that runs in another.
+func TestEnsureDaemonFindsAHelperInAnyTemporaryRootWithState(t *testing.T) {
+	host, resolver, _, _ := temporaryFallbackHarness(t, "501")
+	host.fallbackDiscovery = "/run/user/501\n\n"
+	running := "/run/user/501/nexterm/daemon"
+	cached := "/run/user/501/nexterm/bin/nexterm-helper-" + host.uploadDigest
+	host.directories = map[string]bool{"/tmp/nexterm-501/nexterm/daemon": true, running: true}
+	host.exists = map[string]bool{cached: true}
+	host.digests = map[string]string{cached: host.uploadDigest}
+	resolver.clientFor = func(daemon *Daemon) remoteDaemonClient {
+		return &fakeDaemonClient{list: func(context.Context) ([]supervisor.Info, error) {
+			if daemon.StateDir != running {
+				return nil, errors.New("no helper here")
+			}
+			return nil, nil
+		}}
+	}
+	daemon, err := resolver.EnsureDaemon(t.Context(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if daemon.StateDir != running || len(host.uploads) != 0 || host.sawCommand("setsid") {
+		t.Fatalf("daemon=%+v uploads=%v, want the helper running in XDG_RUNTIME_DIR kept", daemon, host.uploads)
+	}
+}
+
 func TestEnsureDaemonDoesNotMoveExistingStateToFallback(t *testing.T) {
 	t.Run("primary state exists", func(t *testing.T) {
 		host, resolver, _, paths := temporaryFallbackHarness(t, "501")
@@ -2194,23 +2340,151 @@ func TestEnsureDaemonDoesNotMoveExistingStateToFallback(t *testing.T) {
 			t.Fatalf("fallback daemon silently replaced primary recovery: %+v", daemon)
 		}
 	})
-	t.Run("fallback state remains selected", func(t *testing.T) {
-		host, resolver, _, paths := temporaryFallbackHarness(t, "501")
+	t.Run("fallback state remains selected while the primary is unusable", func(t *testing.T) {
+		host, resolver, _, _ := temporaryFallbackHarness(t, "501")
 		fallbackState := "/tmp/nexterm-501/nexterm/daemon"
 		host.directories = map[string]bool{fallbackState: true}
 		daemon, err := resolver.EnsureDaemon(t.Context(), nil)
 		if err != nil {
 			t.Fatal(err)
 		}
-		if daemon.StateDir != fallbackState {
-			t.Fatalf("daemon state = %q, want previous fallback state", daemon.StateDir)
-		}
-		for _, directory := range host.mkdirs {
-			if directory == paths.Root {
-				t.Fatal("primary root was used despite existing fallback state")
-			}
+		if daemon.StateDir != fallbackState || !daemon.Temporary {
+			t.Fatalf("daemon = %+v, want previous fallback state", daemon)
 		}
 	})
+}
+
+func TestEnsureDaemonPrefersAUsablePrimaryOverIdleTemporaryState(t *testing.T) {
+	host, resolver, _, paths := temporaryFallbackHarness(t, "501")
+	host.mkdirErrors = nil
+	host.directories = map[string]bool{"/tmp/nexterm-501/nexterm/daemon": true}
+	daemon, err := resolver.EnsureDaemon(t.Context(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if daemon.StateDir != paths.StateDir || daemon.Temporary {
+		t.Fatalf("daemon = %+v, want a new helper in the stable root %s", daemon, paths.StateDir)
+	}
+	for _, uploaded := range host.uploads {
+		if strings.HasPrefix(uploaded, "/tmp/nexterm-501/") {
+			t.Fatalf("helper uploaded to the temporary root %q although the primary is usable", uploaded)
+		}
+	}
+}
+
+func TestEnsureDaemonKeepsAHelperRunningInATemporaryRoot(t *testing.T) {
+	host, resolver, _, _ := temporaryFallbackHarness(t, "501")
+	host.mkdirErrors = nil
+	fallbackState := "/tmp/nexterm-501/nexterm/daemon"
+	cached := "/tmp/nexterm-501/nexterm/bin/nexterm-helper-" + host.uploadDigest
+	host.directories = map[string]bool{fallbackState: true}
+	host.exists = map[string]bool{cached: true}
+	host.digests = map[string]string{cached: host.uploadDigest}
+	resolver.clientFor = func(daemon *Daemon) remoteDaemonClient {
+		return &fakeDaemonClient{list: func(context.Context) ([]supervisor.Info, error) {
+			if daemon.StateDir != fallbackState {
+				return nil, errors.New("no helper serves the primary root")
+			}
+			return nil, nil
+		}}
+	}
+	daemon, err := resolver.EnsureDaemon(t.Context(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if daemon.StateDir != fallbackState || len(host.uploads) != 0 || host.sawCommand("setsid") {
+		t.Fatalf("running temporary helper was left: daemon=%+v uploads=%v", daemon, host.uploads)
+	}
+}
+
+// A running helper whose executable a temp cleaner deleted cannot run a bridge. A new upload may reach it through
+// its socket again, so it is installed; a second helper is never started beside the running one.
+func TestEnsureDaemonReinstallsTheDeletedExecutableOfARunningHelper(t *testing.T) {
+	for _, tc := range []struct {
+		name      string
+		reachable bool
+	}{
+		{name: "socket kept", reachable: true},
+		{name: "socket deleted too"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			previous := remoteUnreachableWait
+			remoteUnreachableWait = 300 * time.Millisecond
+			t.Cleanup(func() { remoteUnreachableWait = previous })
+			host, resolver, _, _ := temporaryFallbackHarness(t, "501")
+			fallbackState := "/tmp/nexterm-501/nexterm/daemon"
+			deleted := "/tmp/nexterm-501/nexterm/bin/nexterm-helper-" + host.uploadDigest + " (deleted)"
+			host.directories = map[string]bool{fallbackState: true}
+			host.probeVersions = map[string]string{deleted: ""}
+			host.runHook = func(_ context.Context, command string) (string, int, error, bool) {
+				if strings.Contains(command, "helper.pid") && strings.Contains(command, quoteShell(fallbackState)) {
+					return "4242\n" + deleted + "\n", 0, nil, true
+				}
+				return "", 0, nil, false
+			}
+			resolver.clientFor = func(*Daemon) remoteDaemonClient {
+				return &fakeDaemonClient{list: func(context.Context) ([]supervisor.Info, error) {
+					host.mu.Lock()
+					uploaded := len(host.uploads) > 0
+					host.mu.Unlock()
+					if tc.reachable && uploaded {
+						return nil, nil
+					}
+					return nil, fmt.Errorf("%w: dial supervisor helper: no such file or directory", supervisor.ErrUnavailable)
+				}}
+			}
+			daemon, err := resolver.EnsureDaemon(t.Context(), nil)
+			if host.sawCommand("setsid") {
+				t.Fatalf("a second helper was started beside the running one: %v", host.commands)
+			}
+			if len(host.uploads) != 1 {
+				t.Fatalf("uploads = %v, want the deleted executable installed again", host.uploads)
+			}
+			if tc.reachable {
+				if err != nil || daemon == nil || daemon.StateDir != fallbackState {
+					t.Fatalf("daemon=%+v error=%v, want the running helper reached through the new executable", daemon, err)
+				}
+				return
+			}
+			if daemon != nil || !errors.Is(err, supervisor.ErrHelperUnreachable) {
+				t.Fatalf("daemon=%+v error=%v, want the running helper reported unreachable", daemon, err)
+			}
+		})
+	}
+}
+
+func TestEnsureDaemonReportsAnUnreachableTemporaryHelper(t *testing.T) {
+	previous := remoteUnreachableWait
+	remoteUnreachableWait = 300 * time.Millisecond
+	t.Cleanup(func() { remoteUnreachableWait = previous })
+	host, resolver, _, _ := temporaryFallbackHarness(t, "501")
+	fallbackState := "/tmp/nexterm-501/nexterm/daemon"
+	binary := "/tmp/nexterm-501/nexterm/bin/nexterm-helper-" + host.uploadDigest
+	host.directories = map[string]bool{fallbackState: true}
+	host.digests = map[string]string{binary: host.uploadDigest}
+	host.runHook = func(_ context.Context, command string) (string, int, error, bool) {
+		if strings.Contains(command, "helper.pid") && strings.Contains(command, quoteShell(fallbackState)) {
+			return "4242\n" + binary + "\n", 0, nil, true
+		}
+		return "", 0, nil, false
+	}
+	// The helper process runs, but its socket was deleted: no bridge reaches it.
+	resolver.clientFor = func(*Daemon) remoteDaemonClient {
+		return &fakeDaemonClient{list: func(context.Context) ([]supervisor.Info, error) {
+			return nil, fmt.Errorf("%w: dial supervisor helper: no such file or directory", supervisor.ErrUnavailable)
+		}}
+	}
+	daemon, err := resolver.EnsureDaemon(t.Context(), nil)
+	if daemon != nil || !errors.Is(err, supervisor.ErrHelperUnreachable) || !errors.Is(err, durable.ErrUnavailable) {
+		t.Fatalf("daemon=%+v error=%v, want the running helper reported unreachable", daemon, err)
+	}
+	var unreachable *UnreachableHelperError
+	if !errors.As(err, &unreachable) || unreachable.PID != 4242 || unreachable.StateDir != fallbackState || !unreachable.Temporary {
+		t.Fatalf("unreachable evidence = %+v", unreachable)
+	}
+	if len(host.uploads) != 0 || host.sawCommand("setsid") {
+		t.Fatalf("a second helper was deployed beside the running one: uploads=%v commands=%v", host.uploads, host.commands)
+	}
 }
 
 func TestEnsureDaemonRedeploysAfterTemporaryCleanup(t *testing.T) {

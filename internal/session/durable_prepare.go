@@ -110,7 +110,8 @@ func durableReadinessReason(err error) string {
 	case errors.Is(err, context.Canceled):
 		return msg.T("Persistent terminal component deployment was canceled")
 	// A helper that needs an upgrade is something the user can act on; the raw protocol error is not.
-	case errors.Is(err, supervisor.ErrHelperUpgradeRequired), errors.Is(err, supervisor.ErrClientUpgradeRequired):
+	case errors.Is(err, supervisor.ErrHelperUpgradeRequired), errors.Is(err, supervisor.ErrClientUpgradeRequired),
+		errors.Is(err, supervisor.ErrHelperUnreachable):
 		return userMessage(err)
 	default:
 		return err.Error()

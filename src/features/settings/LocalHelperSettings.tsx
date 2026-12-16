@@ -4,6 +4,7 @@ import { forgetLocalDurableReadiness, useUi } from "../../app/store";
 import { ask } from "../../ui/dialogs";
 import { describeError } from "../../ui/errorText";
 import { refreshLocalHelperStatus, useLocalHelperStatus } from "../terminal/localHelperStatus";
+import { helperSessionCount } from "../terminal/helperSessionCount";
 import { SyncScopeBadge } from "./SyncScopeBadge";
 import { t } from "../../i18n";
 
@@ -18,10 +19,6 @@ const STATE_TEXT: Record<string, string> = {
   ready: t("Running"),
   failed: t("Failed to start"),
 };
-
-function sessionCount(activeSessions: number | undefined, activityKnown: boolean | undefined): string {
-  return activityKnown === false ? t("Sessions of unknown number") : t("{count} sessions", { count: activeSessions ?? 0 });
-}
 
 // LocalHelperSettings shows the local helper that keeps local terminals running after the app exits, lets this
 // device keep local terminals regular, and asks for consent before a helper of another build, and every session
@@ -62,7 +59,7 @@ export function LocalHelperSettings() {
 
   const restart = async () => {
     if (busy || !status.consentToken) return;
-    const sessions = sessionCount(status.activeSessions, status.activityKnown);
+    const sessions = helperSessionCount(status.activeSessions, status.activityKnown);
     const ok = await ask(
       t("Restarting the local persistent terminal component ends its running {sessions}; unsaved work is lost.\nNew local terminals afterward use the current component version. Restart?", { sessions }),
       { title: t("Restart local persistent terminal component"), kind: "warning" },
@@ -82,7 +79,7 @@ export function LocalHelperSettings() {
 
   const endUnreachable = async () => {
     if (busy || !status.unreachableToken) return;
-    const sessions = sessionCount(status.activeSessions, status.activityKnown);
+    const sessions = helperSessionCount(status.activeSessions, status.activityKnown);
     const ok = await ask(
       t("The local persistent terminal component cannot be reached. Ending it ends its running {sessions}; they cannot be recovered and unsaved work is lost.\nA new component starts afterward. End it?", { sessions }),
       { title: t("End unreachable persistent terminal component"), kind: "warning" },
@@ -146,11 +143,11 @@ export function LocalHelperSettings() {
       {status.warning && <p className="nx-hint mt-1.5 text-amber-300">{status.warning}</p>}
       {restartable && (
         <button type="button" className="nx-btn nx-btn-danger nx-btn-sm mt-2" disabled={busy} onClick={() => void restart()}>
-          {t("Restart persistent terminal component (ends {value})", { value: sessionCount(status.activeSessions, status.activityKnown) })}</button>
+          {t("Restart persistent terminal component (ends {value})", { value: helperSessionCount(status.activeSessions, status.activityKnown) })}</button>
       )}
       {status.unreachable && status.unreachableToken && (
         <button type="button" className="nx-btn nx-btn-danger nx-btn-sm mt-2" disabled={busy} onClick={() => void endUnreachable()}>
-          {t("End unreachable persistent terminal component (ends {value})", { value: sessionCount(status.activeSessions, status.activityKnown) })}
+          {t("End unreachable persistent terminal component (ends {value})", { value: helperSessionCount(status.activeSessions, status.activityKnown) })}
         </button>
       )}
       {status.state === "failed" && (

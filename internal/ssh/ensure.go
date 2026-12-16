@@ -41,7 +41,7 @@ type helperOperationKey struct{}
 type remoteDaemonClient interface {
 	List(context.Context) ([]supervisor.Info, error)
 	RuntimeMetadata(context.Context) (supervisor.RuntimeMetadata, bool, error)
-	RequireIdle(context.Context) error
+	Activity(context.Context) (supervisor.ActivitySnapshot, error)
 }
 
 type daemonConnection struct {
@@ -179,10 +179,11 @@ func permanentHelperFailure(err error) bool {
 		errors.Is(err, base.ErrUnsupported) || errors.Is(err, ErrHelperNotFound) ||
 		errors.Is(err, ErrTrust) || errors.Is(err, ErrDigestMismatch) || errors.Is(err, ErrNoExec) ||
 		errors.Is(err, ErrProtocol) || errors.Is(err, supervisor.ErrProtocol) ||
-		errors.Is(err, supervisor.ErrStateMismatch) || errors.Is(err, fs.ErrPermission)
+		errors.Is(err, supervisor.ErrStateMismatch) || errors.Is(err, fs.ErrPermission) ||
+		errors.Is(err, supervisor.ErrHelperUnreachable)
 }
 
-func (r *Resolver) ensureCycle(ctx context.Context, host Host, client *transportssh.Client, options EnsureOptions) (*Daemon, error) {
+func (r *Resolver) ensureCycle(ctx context.Context, host Host, client *transportssh.Client, options EnsureOptions) (_ *Daemon, retErr error) {
 	ctx = withCycleCache(ctx)
 	r.reportProgress(ctx, HelperProgress{Step: 1, Stage: "discover"})
 	target, err := DiscoverTarget(ctx, host)
@@ -203,17 +204,25 @@ func (r *Resolver) ensureCycle(ctx context.Context, host Host, client *transport
 	primary := deploymentLocation{target: target, paths: primaryPaths}
 
 	source, sourceErr := r.uploadSourceForTarget(target)
-	ordered, err := orderDeploymentLocations(ctx, host, primary, func() []deploymentLocation {
+	ordered, skipped, err := r.orderDeploymentLocations(ctx, host, primary, func() []deploymentLocation {
 		return discoverFallbackLocations(ctx, host, target)
 	})
 	if err != nil {
 		return nil, err
 	}
+	if skipped != nil {
+		// A skipped temporary root only explains a failure of the rest.
+		defer func() {
+			if retErr != nil {
+				retErr = errors.Join(retErr, skipped)
+			}
+		}()
+	}
 
 	for _, location := range ordered {
 		connection, err := r.findRunningDaemon(ctx, host, location, source)
 		if err != nil {
-			if daemonRefusal(err) || errors.Is(err, errRunningProcessEvidence) {
+			if daemonRefusal(err) || errors.Is(err, errRunningProcessEvidence) || errors.Is(err, supervisor.ErrHelperUnreachable) {
 				return nil, err
 			}
 			if errors.Is(err, errUnsafeTemporaryRoot) {
@@ -461,11 +470,12 @@ func discoverFallbackLocations(ctx context.Context, host Host, target Target) []
 		add(temporary, temporary)
 		return roots
 	}
+	// The temp directory comes before XDG_RUNTIME_DIR: the XDG specification
+	// binds the runtime directory to the login and has it removed when the
+	// user fully logs out, which keeping files in use cannot prevent, while
+	// the temp directory only ages out files nobody uses. The runtime
+	// directory stays the last resort, for a temp directory that is noexec.
 	lines := strings.Split(stdout, "\n")
-	if len(lines) > 0 {
-		xdg := strings.TrimSpace(lines[0])
-		add(xdg, xdg)
-	}
 	if target.GOOS == "darwin" {
 		if len(lines) > 1 {
 			temporary := strings.TrimSpace(lines[1])
@@ -475,44 +485,70 @@ func discoverFallbackLocations(ctx context.Context, host Host, target Target) []
 		baseDir := "/tmp/nexterm-" + target.Identity
 		add(baseDir, baseDir)
 	}
+	if len(lines) > 0 {
+		xdg := strings.TrimSpace(lines[0])
+		add(xdg, xdg)
+	}
 	return roots
 }
 
-// orderDeploymentLocations picks the locations to try. A location whose daemon
-// state directory already exists wins outright, so the fallback locations are
-// only discovered (one more remote command) when the primary has no state.
-func orderDeploymentLocations(ctx context.Context, host Host, primary deploymentLocation, fallbacks func() []deploymentLocation) ([]deploymentLocation, error) {
+// orderDeploymentLocations picks the locations to try. A primary location
+// whose daemon state directory already exists wins outright, so the fallback
+// locations are only discovered (one more remote command) when the primary
+// has no state. Otherwise the primary comes first, followed by every
+// temporary location that has state, so a helper running in any of them is
+// found and kept; with none, by every usable temporary location. A new
+// helper goes to the stable primary whenever it is usable, out of reach of
+// temp cleaners. A temporary location that is unsafe or cannot be inspected
+// (another account squatting /tmp/nexterm-<uid>) is skipped with a progress
+// note and returned in skipped, so it never blocks the others.
+func (r *Resolver) orderDeploymentLocations(ctx context.Context, host Host, primary deploymentLocation, fallbacks func() []deploymentLocation) (_ []deploymentLocation, skipped error, _ error) {
 	exists, err := host.Exists(ctx, primary.paths.StateDir)
 	if err != nil {
-		return nil, helperUnavailable("inspect existing daemon state "+primary.paths.StateDir, err)
+		return nil, nil, helperUnavailable("inspect existing daemon state "+primary.paths.StateDir, err)
 	}
 	if exists {
-		return []deploymentLocation{primary}, nil
+		return []deploymentLocation{primary}, nil, nil
 	}
-	locations := []deploymentLocation{primary}
+	var candidates []deploymentLocation
 	if fallbacks != nil {
-		locations = append(locations, fallbacks()...)
+		candidates = fallbacks()
 	}
-	for _, location := range locations[1:] {
-		if location.temporary {
-			if err := validateNexTermPaths(ctx, host, location); err != nil {
-				return nil, err
-			}
+	var usable, withState []deploymentLocation
+	var skips []error
+	skip := func(location deploymentLocation, err error) {
+		err = unsafeTemporaryError(err)
+		skips = append(skips, err)
+		r.reportProgress(ctx, HelperProgress{Step: 3, Stage: "fallback_skipped", Path: location.paths.Root, Cause: err.Error()})
+	}
+	for _, location := range candidates {
+		if ctx.Err() != nil {
+			return nil, nil, context.Cause(ctx)
+		}
+		if err := validateNexTermPaths(ctx, host, location); err != nil {
+			skip(location, err)
+			continue
 		}
 		exists, err := host.Exists(ctx, location.paths.StateDir)
 		if err != nil {
-			return nil, helperUnavailable("inspect existing daemon state "+location.paths.StateDir, err)
+			skip(location, helperUnavailable("inspect existing daemon state "+location.paths.StateDir, err))
+			continue
 		}
 		if exists {
 			if location.temporary {
 				if err := validateFallbackBase(ctx, host, location); err != nil {
-					return nil, err
+					skip(location, err)
+					continue
 				}
 			}
-			return []deploymentLocation{location}, nil
+			withState = append(withState, location)
 		}
+		usable = append(usable, location)
 	}
-	return locations, nil
+	if len(withState) > 0 {
+		usable = withState
+	}
+	return append([]deploymentLocation{primary}, usable...), errors.Join(skips...), nil
 }
 
 func lookupPathBinaries(ctx context.Context, host Host, target Target) []string {
@@ -555,17 +591,83 @@ func (r *Resolver) findRunningDaemon(ctx context.Context, host Host, location de
 	}
 	binaries := make([]string, 0, 2)
 	process, err := inspectHelperProcess(ctx, host, location.target, location.paths.StateDir)
+	processRuns := err == nil
 	if err == nil {
 		binaries = append(binaries, process.binary)
 	} else if !errors.Is(err, errHelperProcessNotFound) {
 		return nil, fmt.Errorf("%w: %w", errRunningProcessEvidence, err)
 	}
+	connection, bridged, err := r.probeRunningBinaries(ctx, host, location, source, binaries)
+	if err == nil || !processRuns || !bridged || daemonRefusal(err) {
+		// No binary could even run a bridge (the executable was deleted, or
+		// speaks another protocol): installing one may reach the helper
+		// through its socket again, so the install path goes on.
+		return connection, err
+	}
+	// A helper process of this state directory runs but no bridge reached
+	// it: its socket was deleted (a temp cleaner), or it is still starting.
+	// Starting another helper beside it would report its persistent
+	// terminals as gone, so it is waited for and otherwise reported as
+	// unreachable.
+	connection, gone, err := r.awaitUnreachableDaemon(ctx, host, location, source, process, err)
+	if gone {
+		return nil, err
+	}
+	return connection, err
+}
+
+// remoteUnreachableWait is how long the client waits for a running helper
+// that answers on no endpoint (one that is still starting) before it reports
+// it unreachable.
+var remoteUnreachableWait = 5 * time.Second
+
+// awaitUnreachableDaemon waits for a live helper process that no bridge
+// reached. It returns its connection when it starts answering, gone with
+// probeErr when it exits, and otherwise an UnreachableHelperError. extra
+// names binaries to try beside the process's own, PATH and cached ones.
+func (r *Resolver) awaitUnreachableDaemon(ctx context.Context, host Host, location deploymentLocation, source *UploadSource, process helperProcess, probeErr error, extra ...string) (*daemonConnection, bool, error) {
+	deadline := time.Now().Add(remoteUnreachableWait)
+	for time.Now().Before(deadline) {
+		select {
+		case <-ctx.Done():
+			return nil, false, context.Cause(ctx)
+		case <-time.After(250 * time.Millisecond):
+		}
+		current, err := inspectHelperProcess(ctx, host, location.target, location.paths.StateDir)
+		if errors.Is(err, errHelperProcessNotFound) {
+			// It exited: nothing is stranded, a new helper may start.
+			return nil, true, probeErr
+		}
+		if err != nil {
+			return nil, false, fmt.Errorf("%w: %w", errRunningProcessEvidence, err)
+		}
+		cycleCacheFrom(ctx).forgetProbe(current.binary)
+		connection, _, err := r.probeRunningBinaries(ctx, host, location, source, append([]string{current.binary}, extra...))
+		if err == nil || daemonRefusal(err) {
+			return connection, false, err
+		}
+		probeErr, process = err, current
+	}
+	unreachable := &UnreachableHelperError{PID: process.pid, StateDir: location.paths.StateDir, Temporary: location.temporary, Cause: probeErr}
+	// The evidence for ending it is best-effort: without it the component
+	// is still reported, just not offered for ending.
+	if evidence, err := inspectUnreachableHelper(ctx, host, location.target, location.paths.StateDir); err == nil && evidence.pid == process.pid {
+		unreachable.evidence = &evidence
+		unreachable.Sessions, unreachable.SessionsKnown = evidence.sessions, evidence.sessionsKnown
+	}
+	return nil, false, unreachable
+}
+
+// probeRunningBinaries connects to the helper of location through the first
+// of binaries, PATH and the cached helper that reaches it. bridged reports
+// that some binary ran a bridge which then failed to reach a helper.
+func (r *Resolver) probeRunningBinaries(ctx context.Context, host Host, location deploymentLocation, source *UploadSource, binaries []string) (connection *daemonConnection, bridged bool, err error) {
 	binaries = append(binaries, lookupPathBinaries(ctx, host, location.target)...)
 	if source != nil && source.ValidateForTarget(location.target) == nil {
 		if cached, err := location.paths.Helper(source.Digest); err == nil {
 			exists, existsErr := host.Exists(ctx, cached)
 			if existsErr != nil {
-				return nil, helperUnavailable("inspect cached helper", existsErr)
+				return nil, false, helperUnavailable("inspect cached helper", existsErr)
 			}
 			if exists {
 				binaries = append(binaries, cached)
@@ -591,22 +693,22 @@ func (r *Resolver) findRunningDaemon(ctx context.Context, host Host, location de
 			}
 		}
 		daemon := newTargetDaemon(host, location, binary)
-		err := r.probeDaemon(ctx, daemon)
+		err = r.probeDaemon(ctx, daemon)
 		if err != nil {
 			if daemonRefusal(err) {
-				return nil, fmt.Errorf("%w: running supervisor daemon is incompatible or owns different state; refusing to replace it: %w", durable.ErrUnavailable, err)
+				return nil, true, fmt.Errorf("%w: running supervisor daemon is incompatible or owns different state; refusing to replace it: %w", durable.ErrUnavailable, err)
 			}
-			lastErr = err
+			lastErr, bridged = err, true
 			continue
 		}
 		metadata, known, err := r.remoteClient(daemon).RuntimeMetadata(ctx)
 		if err != nil {
-			return nil, helperUnavailable("read running helper metadata", err)
+			return nil, true, helperUnavailable("read running helper metadata", err)
 		}
 		daemon.RunningMetadata, daemon.MetadataKnown = metadata, known
-		return &daemonConnection{daemon: daemon, metadata: metadata, known: known, running: true}, nil
+		return &daemonConnection{daemon: daemon, metadata: metadata, known: known, running: true}, true, nil
 	}
-	return nil, lastErr
+	return nil, bridged, lastErr
 }
 
 func newTargetDaemon(host Host, location deploymentLocation, binary string) *Daemon {
@@ -649,6 +751,21 @@ func (r *Resolver) connectOrStartDaemon(ctx context.Context, host Host, location
 		return &daemonConnection{daemon: daemon, metadata: metadata, known: known, running: true}, nil
 	} else if daemonRefusal(err) {
 		return nil, fmt.Errorf("%w: running supervisor daemon is incompatible or owns different state; refusing to replace it: %w", durable.ErrUnavailable, err)
+	} else if process, inspectErr := inspectHelperProcess(ctx, host, location.target, location.paths.StateDir); inspectErr == nil {
+		// A helper of this state directory runs but did not answer: never
+		// start a second one beside it.
+		connection, gone, awaitErr := r.awaitUnreachableDaemon(ctx, host, location, nil, process, err, binary)
+		if !gone {
+			if awaitErr != nil {
+				return nil, awaitErr
+			}
+			if err := verifyExpectedMetadata(connection.metadata, connection.known, expected); err != nil {
+				return nil, err
+			}
+			return connection, nil
+		}
+	} else if !errors.Is(inspectErr, errHelperProcessNotFound) {
+		return nil, fmt.Errorf("%w: %w", errRunningProcessEvidence, inspectErr)
 	}
 	if err := ensureRemoteDirectory(ctx, host, location.target, location.paths.StateDir, true); err != nil {
 		return nil, err
@@ -896,7 +1013,7 @@ func (r *Resolver) updateRunningDaemon(ctx context.Context, host Host, location 
 	if err := r.recheckUpdateDaemon(ctx, current.daemon, current.metadata); err != nil {
 		return nil, err
 	}
-	idle, reason, err := r.updateIdleAllowed(ctx, current.daemon, options.InterruptActive)
+	idle, reason, err := r.updateIdleAllowed(ctx, current.daemon, options)
 	if err != nil {
 		return nil, err
 	}
@@ -918,7 +1035,7 @@ func (r *Resolver) updateRunningDaemon(ctx context.Context, host Host, location 
 	if err := r.recheckUpdateDaemon(ctx, current.daemon, current.metadata); err != nil {
 		return nil, err
 	}
-	idle, reason, err = r.updateIdleAllowed(ctx, current.daemon, options.InterruptActive)
+	idle, reason, err = r.updateIdleAllowed(ctx, current.daemon, options)
 	if err != nil {
 		return nil, err
 	}
@@ -973,18 +1090,26 @@ func (r *Resolver) recheckUpdateDaemon(ctx context.Context, daemon *Daemon, expe
 	return nil
 }
 
-func (r *Resolver) updateIdleAllowed(ctx context.Context, daemon *Daemon, interrupt bool) (bool, string, error) {
-	err := r.remoteClient(daemon).RequireIdle(ctx)
-	if err == nil {
+// updateIdleAllowed reads the helper's daemon-wide activity, records it on daemon, and says whether the switch
+// may go ahead: when nothing runs, or when the user agreed to interrupt and no more processes run than they agreed
+// to end.
+func (r *Resolver) updateIdleAllowed(ctx context.Context, daemon *Daemon, options EnsureOptions) (bool, string, error) {
+	activity, err := r.remoteClient(daemon).Activity(ctx)
+	if err != nil {
+		return false, "", helperUnavailable("check daemon-wide activity", err)
+	}
+	daemon.Activity, daemon.ActivityKnown = activity, true
+	if !activity.Active() {
 		return true, "idle", nil
 	}
-	if errors.Is(err, supervisor.ErrActiveSessions) {
-		if interrupt {
-			return true, "active processes explicitly interrupted", nil
-		}
+	if !options.InterruptActive {
 		return false, "active PTY/exec processes; update deferred until idle", nil
 	}
-	return false, "", helperUnavailable("check daemon-wide activity", err)
+	// The user agrees to a number of sessions (PTY terminals); exec processes are not counted.
+	if options.AgreedActive >= 0 && activity.PTY > options.AgreedActive {
+		return false, fmt.Sprintf("%d sessions run, more than the %d agreed to end; update deferred", activity.PTY, options.AgreedActive), nil
+	}
+	return true, "active processes explicitly interrupted", nil
 }
 
 func (r *Resolver) waitDaemonStopped(ctx context.Context, daemon *Daemon) error {
@@ -1071,10 +1196,11 @@ func inspectHelperProcess(ctx context.Context, host Host, target Target, stateDi
 	} else if target.GOOS == "darwin" {
 		command = "pid=$(cat " + quoteShell(pidPath) + " 2>/dev/null) || exit 73; case \"$pid\" in ''|*[!0-9]*) exit 74;; esac; " +
 			"cmdline=$(ps -p \"$pid\" -o command=) || exit 73; case \"$cmdline\" in *" + supervisor.HelperCommand + "*" + quoteShell(stateDir) + "*) ;; *) exit 74;; esac; " +
+			"[ \"$(ps -p \"$pid\" -o uid= | tr -d ' ')\" = \"$(id -u)\" ] || exit 74; " +
 			"exe=$(ps -p \"$pid\" -o comm=) || exit 74; printf '%s\\n%s\\n' \"$pid\" \"$exe\""
 	} else {
-		command = "pid=$(cat " + quoteShell(pidPath) + " 2>/dev/null) || { printf 'missing\\n'; exit 73; }; case \"$pid\" in ''|*[!0-9]*) exit 74;; esac; " +
-			"[ -d /proc/\"$pid\" ] || { printf 'missing\\n'; exit 73; }; cmdline=$(tr '\\0' ' ' < /proc/\"$pid\"/cmdline) || exit 74; case \"$cmdline\" in *" + supervisor.HelperCommand + "*" + quoteShell(stateDir) + "*) ;; *) exit 74;; esac; " +
+		command = linuxHelperPIDScript(stateDir) + "case \"$pid\" in ''|*[!0-9]*) exit 74;; esac; " +
+			"[ -d /proc/\"$pid\" ] || { printf 'missing\\n'; exit 73; }; [ \"$(stat -c %u /proc/\"$pid\")\" = \"$(id -u)\" ] || exit 74; cmdline=$(tr '\\0' ' ' < /proc/\"$pid\"/cmdline) || exit 74; case \"$cmdline\" in *" + supervisor.HelperCommand + "*" + quoteShell(stateDir) + "*) ;; *) exit 74;; esac; " +
 			"exe=$(readlink /proc/\"$pid\"/exe) || exit 74; printf '%s\\n%s\\n' \"$pid\" \"$exe\""
 	}
 	stdout, exitCode, err := host.Run(ctx, command, probeTimeout)
@@ -1297,7 +1423,7 @@ func (r *Resolver) validateDeploymentLocation(ctx context.Context, host Host, lo
 	if !location.temporary {
 		return nil
 	}
-	r.reportProgress(ctx, HelperProgress{Step: 3, Stage: "fallback", Path: location.paths.Root, Cause: "using a verified private temporary helper root; OS temporary-directory cleanup can remove it and will require redeployment"})
+	r.reportProgress(ctx, HelperProgress{Step: 3, Stage: "fallback", Path: location.paths.Root, Cause: "using a verified private temporary helper root because the home directory cannot hold an executable helper; the running helper keeps its files in use so OS temporary-directory cleanup leaves them, and a new helper goes to the home directory once it is usable"})
 	if err := validateFallbackBase(ctx, host, location); err != nil {
 		return unsafeTemporaryError(err)
 	}
@@ -1340,7 +1466,7 @@ func validateFallbackBase(ctx context.Context, host Host, location deploymentLoc
 
 func deploymentPathUnavailable(err error) bool {
 	if err == nil || errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) ||
-		errors.Is(err, ErrTrust) || errors.Is(err, ErrDigestMismatch) || errors.Is(err, ErrProtocol) || errors.Is(err, supervisor.ErrProtocol) {
+		errors.Is(err, supervisor.ErrHelperUnreachable) || errors.Is(err, ErrTrust) || errors.Is(err, ErrDigestMismatch) || errors.Is(err, ErrProtocol) || errors.Is(err, supervisor.ErrProtocol) {
 		return false
 	}
 	if errors.Is(err, fs.ErrPermission) || errors.Is(err, ErrNoExec) || errors.Is(err, errUnsafeTemporaryRoot) {
