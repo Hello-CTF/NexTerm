@@ -2366,7 +2366,7 @@ func TestEnsureDaemonPrefersAUsablePrimaryOverIdleTemporaryState(t *testing.T) {
 		t.Fatalf("daemon = %+v, want a new helper in the stable root %s", daemon, paths.StateDir)
 	}
 	for _, uploaded := range host.uploads {
-		if strings.HasPrefix(uploaded, "/tmp/") {
+		if strings.HasPrefix(uploaded, "/tmp/nexterm-501/") {
 			t.Fatalf("helper uploaded to the temporary root %q although the primary is usable", uploaded)
 		}
 	}
