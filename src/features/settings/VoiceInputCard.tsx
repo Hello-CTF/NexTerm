@@ -655,7 +655,7 @@ export function VoiceInputCard() {
               <Row
                 label={draft.provider === "volcengine" && draft.appId ? t("Access Token") : t("API Key")}
                 setting="voice-api-key"
-                hint={t("Stored encrypted and never sent to the browser. With voice input sync on, it reaches your other devices inside the account's encrypted sync data.")}
+                hint={t("Stored encrypted; recording never sends it to the browser. With voice input sync on, it is included in the account's encrypted sync data, which in browser mode the browser encrypts before uploading.")}
               >
                 <input
                   className="nx-input nx-input-sm"

@@ -5644,7 +5644,7 @@
   "Stopping takeover, waiting for the terminal to exit…": "Übernahme wird beendet, warte auf das Beenden des Terminals …",
   "Stopping, waiting for the task to end…": "Wird gestoppt, warte auf das Ende der Aufgabe …",
   "Stopping…": "Wird gestoppt …",
-  "Stored encrypted and never sent to the browser. With voice input sync on, it reaches your other devices inside the account's encrypted sync data.": "Verschlüsselt gespeichert und nie an den Browser gesendet. Bei aktiver Synchronisierung der Spracheingabe erreicht er Ihre anderen Geräte in den verschlüsselten Synchronisierungsdaten des Kontos.",
+  "Stored encrypted; recording never sends it to the browser. With voice input sync on, it is included in the account's encrypted sync data, which in browser mode the browser encrypts before uploading.": "Verschlüsselt gespeichert; die Aufnahme sendet ihn nie an den Browser. Bei aktiver Synchronisierung der Spracheingabe ist er in den verschlüsselten Synchronisierungsdaten des Kontos enthalten, die im Browsermodus der Browser vor dem Hochladen verschlüsselt.",
   "Streaming output": "Streaming-Ausgabe",
   "Strength: {label} · {bits} bits of entropy": "Stärke: {label} · {bits} Bit Entropie",
   "Strong": "Stark",

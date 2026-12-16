@@ -5568,7 +5568,7 @@
   "Stopping takeover, waiting for the terminal to exit…": "인계를 중지하는 중, 터미널이 종료되기를 기다리는 중…",
   "Stopping, waiting for the task to end…": "중지하는 중, 작업이 끝나기를 기다리는 중…",
   "Stopping…": "중지하는 중…",
-  "Stored encrypted and never sent to the browser. With voice input sync on, it reaches your other devices inside the account's encrypted sync data.": "암호화되어 저장되며 브라우저로 전송되지 않습니다. 음성 입력 동기화가 켜져 있으면 계정의 암호화된 동기화 데이터에 담겨 다른 장치로 전달됩니다.",
+  "Stored encrypted; recording never sends it to the browser. With voice input sync on, it is included in the account's encrypted sync data, which in browser mode the browser encrypts before uploading.": "암호화되어 저장되며 녹음할 때 브라우저로 전송되지 않습니다. 음성 입력 동기화가 켜져 있으면 계정의 암호화된 동기화 데이터에 포함되며, 브라우저 모드에서는 브라우저가 암호화한 뒤 업로드합니다.",
   "Streaming output": "스트리밍 출력",
   "Strength: {label} · {bits} bits of entropy": "강도: {label} · 엔트로피 {bits}비트",
   "Strong": "강함",

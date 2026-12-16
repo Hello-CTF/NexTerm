@@ -5566,7 +5566,7 @@
   "Stopping takeover, waiting for the terminal to exit…": "正在停止接管，等待終端結束…",
   "Stopping, waiting for the task to end…": "正在停止，等待任務結束…",
   "Stopping…": "正在停止…",
-  "Stored encrypted and never sent to the browser. With voice input sync on, it reaches your other devices inside the account's encrypted sync data.": "加密儲存，從不傳送到瀏覽器。開啟語音輸入同步後，會隨帳號的加密同步資料到達你的其他裝置。",
+  "Stored encrypted; recording never sends it to the browser. With voice input sync on, it is included in the account's encrypted sync data, which in browser mode the browser encrypts before uploading.": "加密儲存，錄音時不會傳送到瀏覽器。開啟語音輸入同步後，它會包含在帳號的加密同步資料中；瀏覽器模式下由瀏覽器加密後上傳。",
   "Streaming output": "串流輸出",
   "Strength: {label} · {bits} bits of entropy": "強度：{label} · {bits} 位元熵",
   "Strong": "強",

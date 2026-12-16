@@ -5706,7 +5706,7 @@
   "Stopping takeover, waiting for the terminal to exit…": "Остановка управления, ожидание завершения терминала…",
   "Stopping, waiting for the task to end…": "Остановка, ожидание завершения задачи…",
   "Stopping…": "Остановка…",
-  "Stored encrypted and never sent to the browser. With voice input sync on, it reaches your other devices inside the account's encrypted sync data.": "Хранится в зашифрованном виде и никогда не отправляется в браузер. При включённой синхронизации голосового ввода попадает на другие ваши устройства в зашифрованных данных синхронизации учётной записи.",
+  "Stored encrypted; recording never sends it to the browser. With voice input sync on, it is included in the account's encrypted sync data, which in browser mode the browser encrypts before uploading.": "Хранится в зашифрованном виде; при записи никогда не отправляется в браузер. При включённой синхронизации голосового ввода входит в зашифрованные данные синхронизации учётной записи, которые в режиме браузера шифрует браузер перед отправкой.",
   "Streaming output": "Потоковый вывод",
   "Strength: {label} · {bits} bits of entropy": "Надёжность: {label} · энтропия {bits} бит",
   "Strong": "Сильная",

@@ -5677,7 +5677,7 @@
   "Stopping takeover, waiting for the terminal to exit…": "Arrêt de la prise de contrôle, en attente de la fermeture du terminal…",
   "Stopping, waiting for the task to end…": "Arrêt en cours, en attente de la fin de la tâche…",
   "Stopping…": "Arrêt en cours…",
-  "Stored encrypted and never sent to the browser. With voice input sync on, it reaches your other devices inside the account's encrypted sync data.": "Stockée chiffrée et jamais envoyée au navigateur. Avec la synchronisation de la saisie vocale activée, elle atteint vos autres appareils dans les données de synchronisation chiffrées du compte.",
+  "Stored encrypted; recording never sends it to the browser. With voice input sync on, it is included in the account's encrypted sync data, which in browser mode the browser encrypts before uploading.": "Stockée chiffrée ; l'enregistrement ne l'envoie jamais au navigateur. Avec la synchronisation de la saisie vocale activée, elle est incluse dans les données de synchronisation chiffrées du compte, que le navigateur chiffre avant l'envoi en mode navigateur.",
   "Streaming output": "Sortie en flux continu",
   "Strength: {label} · {bits} bits of entropy": "Robustesse : {label} · {bits} bits d'entropie",
   "Strong": "Fort",
