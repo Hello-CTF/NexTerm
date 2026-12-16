@@ -840,6 +840,7 @@
   "Change this account's password on the remote host first, then reconnect.": "請先在遠端主機上修改該帳戶的密碼，再重新連線。",
   "Change to": "改為",
   "Change {value} to \"{value2}\" (from {groupName})": "{value}改為「{value2}」（來自 {groupName}）",
+  "Changed settings: {count}": "已變更的設定：{count}",
   "Changing the encoding reloads the file and unsaved changes will be lost. Continue?": "切換編碼會重新讀取檔案，未儲存的變更會遺失。繼續？",
   "Character encoding": "字元編碼",
   "Character types": "字元類型",

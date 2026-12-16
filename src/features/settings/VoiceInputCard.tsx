@@ -6,10 +6,12 @@ import { describeError } from "../../ui/errorText";
 import { Select, type SelectOption } from "../../ui/Select";
 import { t } from "../../i18n";
 import { SyncScopeBadge } from "./SyncScopeBadge";
+import { AdvancedSettings } from "./AdvancedSettings";
 import { IconMic } from "../voice/voiceIcon";
 import { IconClose } from "../../ui/icons";
 import { browserSpeechAvailable } from "../voice/browserSpeech";
 import {
+  defaultVoiceSettings,
   detectsPauses,
   emptyVoiceProfile,
   isRemoteProvider as isRemote,
@@ -114,6 +116,19 @@ function sameJSON(a: unknown, b: unknown): boolean {
   return JSON.stringify(a) === JSON.stringify(b);
 }
 
+// The options in the advanced panel that differ from their defaults.
+function voiceAdvancedChanged({ preferences, device }: VoiceOptions): number {
+  const defaults = defaultVoiceSettings();
+  return [
+    preferences.retryAttempts !== defaults.retryAttempts,
+    device.silenceThresholdDb !== defaults.silenceThresholdDb,
+    device.maxRecordingSeconds !== defaults.maxRecordingSeconds,
+    device.endSilenceMs !== defaults.endSilenceMs,
+    device.silenceAutoStopSeconds !== defaults.silenceAutoStopSeconds,
+    device.sounds !== defaults.sounds,
+  ].filter(Boolean).length;
+}
+
 function providerName(provider: string): string {
   switch (provider) {
     case "openai":
@@ -139,11 +154,24 @@ function SectionTitle({ title, scope }: { title: string; scope: "sync" | "local"
   );
 }
 
-function Row({ label, setting, hint, children }: { label: string; setting: string; hint?: ReactNode; children: ReactNode }) {
+function Row({
+  label,
+  setting,
+  hint,
+  scope,
+  children,
+}: {
+  label: string;
+  setting: string;
+  hint?: ReactNode;
+  scope?: "sync" | "local";
+  children: ReactNode;
+}) {
   return (
     <div className="flex flex-col gap-1">
-      <span className="text-[12.5px] text-neutral-200" data-setting={setting}>
+      <span className="flex flex-wrap items-center gap-2 text-[12.5px] text-neutral-200" data-setting={setting}>
         {label}
+        {scope && <SyncScopeBadge scope={scope} />}
       </span>
       {children}
       {hint && <p className="nx-hint">{hint}</p>}
@@ -785,19 +813,6 @@ export function VoiceInputCard() {
                 onChange={(terminalStyle) => updatePreferences({ terminalStyle })}
               />
             </Row>
-            <Row
-              label={t("Attempts when an upload fails")}
-              setting="voice-retry"
-              hint={t("For OpenAI-compatible transcription. Retries automatically on timeouts, connection failures, rate limiting (429) or server errors (5xx); other errors are not retried.")}
-            >
-              <NumberField
-                label={t("Attempts when an upload fails")}
-                value={options.preferences.retryAttempts}
-                min={1}
-                max={5}
-                onChange={(retryAttempts) => updatePreferences({ retryAttempts })}
-              />
-            </Row>
           </div>
 
           <label className="flex cursor-pointer items-center gap-3">
@@ -836,73 +851,93 @@ export function VoiceInputCard() {
             />
           </label>
 
-          <SectionTitle title={t("Recording on this device")} scope={DESKTOP ? "local" : null} />
-          <div className="grid gap-3 sm:grid-cols-2">
-            <Row label={t("Silence threshold (dBFS)")} setting="voice-silence-threshold" hint={t("Volume below this value counts as silence; a recording that is silent throughout is not sent for recognition. Raise it in noisy environments.")}>
-              <NumberField
-                label={t("Silence threshold (dBFS)")}
-                value={options.device.silenceThresholdDb}
-                min={-70}
-                max={-20}
-                onChange={(silenceThresholdDb) => updateDevice({ silenceThresholdDb })}
-              />
-            </Row>
-            <Row
-              label={t("Maximum recording length (seconds)")}
-              setting="voice-max-recording"
-              hint={t("0 uses the service's own limit: Zhipu GLM-ASR 30 seconds, other upload recognition 10 minutes, real-time recognition 60 minutes.")}
-            >
-              <NumberField
-                label={t("Maximum recording length (seconds)")}
-                value={options.device.maxRecordingSeconds}
-                min={0}
-                max={3600}
-                onChange={(maxRecordingSeconds) => updateDevice({ maxRecordingSeconds })}
-              />
-            </Row>
-            <Row
-              label={t("Sentence pause (ms)")}
-              setting="voice-end-silence"
-              hint={
-                detectsPauses(draft.provider)
-                  ? t("How long a pause in real-time recognition ends a sentence. Increase it if you pause often while speaking, decrease it for faster text. Range 300 to 5000, default 800.")
-                  : t("Applies to real-time recognition services only.")
-              }
-            >
-              <NumberField
-                label={t("Sentence pause (ms)")}
-                value={options.device.endSilenceMs}
-                min={300}
-                max={5000}
-                onChange={(endSilenceMs) => updateDevice({ endSilenceMs })}
-              />
-            </Row>
-            <Row label={t("Auto-stop on silence (seconds)")} setting="voice-silence-stop" hint={t("Recording ends automatically after this long without sound; 0 means never end automatically.")}>
-              <NumberField
-                label={t("Auto-stop on silence (seconds)")}
-                value={options.device.silenceAutoStopSeconds}
-                min={0}
-                max={60}
-                onChange={(silenceAutoStopSeconds) => updateDevice({ silenceAutoStopSeconds })}
-              />
-            </Row>
-          </div>
-
-          <label className="flex cursor-pointer items-center gap-3">
-            <div className="min-w-0 flex-1">
-              <div className="text-[12.5px] text-neutral-200" data-setting="voice-sounds">
-                {t("Cue sounds")}
+          <AdvancedSettings panel="voice-advanced" className="border-t border-neutral-800/60 pt-3" changed={loaded ? voiceAdvancedChanged(options) : undefined}>
+            <div className="mt-3 flex flex-col gap-3">
+              <div className="grid gap-3 sm:grid-cols-2">
+                <Row
+                  label={t("Attempts when an upload fails")}
+                  setting="voice-retry"
+                  scope="sync"
+                  hint={t("For OpenAI-compatible transcription. Retries automatically on timeouts, connection failures, rate limiting (429) or server errors (5xx); other errors are not retried.")}
+                >
+                  <NumberField
+                    label={t("Attempts when an upload fails")}
+                    value={options.preferences.retryAttempts}
+                    min={1}
+                    max={5}
+                    onChange={(retryAttempts) => updatePreferences({ retryAttempts })}
+                  />
+                </Row>
               </div>
-              <p className="nx-hint mt-0.5">{t("Plays a short sound when recording starts, ends or is canceled. Press Esc while recording to cancel.")}</p>
+              <SectionTitle title={t("Recording on this device")} scope={DESKTOP ? "local" : null} />
+              <div className="grid gap-3 sm:grid-cols-2">
+                <Row label={t("Silence threshold (dBFS)")} setting="voice-silence-threshold" hint={t("Volume below this value counts as silence; a recording that is silent throughout is not sent for recognition. Raise it in noisy environments.")}>
+                  <NumberField
+                    label={t("Silence threshold (dBFS)")}
+                    value={options.device.silenceThresholdDb}
+                    min={-70}
+                    max={-20}
+                    onChange={(silenceThresholdDb) => updateDevice({ silenceThresholdDb })}
+                  />
+                </Row>
+                <Row
+                  label={t("Maximum recording length (seconds)")}
+                  setting="voice-max-recording"
+                  hint={t("0 uses the service's own limit: Zhipu GLM-ASR 30 seconds, other upload recognition 10 minutes, real-time recognition 60 minutes.")}
+                >
+                  <NumberField
+                    label={t("Maximum recording length (seconds)")}
+                    value={options.device.maxRecordingSeconds}
+                    min={0}
+                    max={3600}
+                    onChange={(maxRecordingSeconds) => updateDevice({ maxRecordingSeconds })}
+                  />
+                </Row>
+                <Row
+                  label={t("Sentence pause (ms)")}
+                  setting="voice-end-silence"
+                  hint={
+                    detectsPauses(draft.provider)
+                      ? t("How long a pause in real-time recognition ends a sentence. Increase it if you pause often while speaking, decrease it for faster text. Range 300 to 5000, default 800.")
+                      : t("Applies to real-time recognition services only.")
+                  }
+                >
+                  <NumberField
+                    label={t("Sentence pause (ms)")}
+                    value={options.device.endSilenceMs}
+                    min={300}
+                    max={5000}
+                    onChange={(endSilenceMs) => updateDevice({ endSilenceMs })}
+                  />
+                </Row>
+                <Row label={t("Auto-stop on silence (seconds)")} setting="voice-silence-stop" hint={t("Recording ends automatically after this long without sound; 0 means never end automatically.")}>
+                  <NumberField
+                    label={t("Auto-stop on silence (seconds)")}
+                    value={options.device.silenceAutoStopSeconds}
+                    min={0}
+                    max={60}
+                    onChange={(silenceAutoStopSeconds) => updateDevice({ silenceAutoStopSeconds })}
+                  />
+                </Row>
+              </div>
+
+              <label className="flex cursor-pointer items-center gap-3">
+                <div className="min-w-0 flex-1">
+                  <div className="text-[12.5px] text-neutral-200" data-setting="voice-sounds">
+                    {t("Cue sounds")}
+                  </div>
+                  <p className="nx-hint mt-0.5">{t("Plays a short sound when recording starts, ends or is canceled. Press Esc while recording to cancel.")}</p>
+                </div>
+                <input
+                  type="checkbox"
+                  className="h-4 w-4 shrink-0"
+                  aria-label={t("Cue sounds")}
+                  checked={options.device.sounds}
+                  onChange={(event) => updateDevice({ sounds: event.target.checked })}
+                />
+              </label>
             </div>
-            <input
-              type="checkbox"
-              className="h-4 w-4 shrink-0"
-              aria-label={t("Cue sounds")}
-              checked={options.device.sounds}
-              onChange={(event) => updateDevice({ sounds: event.target.checked })}
-            />
-          </label>
+          </AdvancedSettings>
 
           <div className="flex justify-end">
             <button

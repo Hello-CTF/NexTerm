@@ -41,7 +41,9 @@ vi.mock("../../features/settings/KnownHostsCard", () => ({ KnownHostsCard: () =>
 vi.mock("../../features/ai/ModelPanel", () => ({ ModelManager: () => null }));
 
 import { setWindowsPlatform } from "../../app/platform";
-import { SECTION_SEARCH, SETTINGS_ITEMS, searchSettings } from "../../features/settings/settingsIndex";
+import { SECTION_SEARCH, SETTINGS_ITEMS, searchSettings, type SettingsPanelId } from "../../features/settings/settingsIndex";
+import { showSettingsSection } from "../../features/settings/settingsNavigation";
+import { setTerminalGpuAcceleration, setTerminalPortDiscovery } from "../../app/preferences";
 import { SettingsView } from "../../features/settings/SettingsView";
 import { useAuth } from "../../features/auth/store";
 import { useUi } from "../../app/store";
@@ -75,6 +77,21 @@ function key(k: string): void {
 
 function optionStartingWith(label: string): HTMLElement | undefined {
   return [...mounted!.container.querySelectorAll<HTMLElement>('[role="option"]')].find((o) => o.textContent?.startsWith(label));
+}
+
+const ADVANCED_PANELS: readonly SettingsPanelId[] = ["appearance-advanced", "terminal-advanced", "voice-advanced", "production-advanced"];
+
+function advancedToggle(panel: SettingsPanelId): HTMLButtonElement {
+  const toggle = mounted?.container.querySelector<HTMLButtonElement>(`button[data-advanced-toggle="${panel}"]`);
+  if (!toggle) throw new Error(`advanced settings toggle not found: ${panel}`);
+  return toggle;
+}
+
+// Opens each known advanced panel through its own toggle; other disclosures stay as they are.
+function openAdvancedPanels(): void {
+  for (const panel of ADVANCED_PANELS) {
+    if (advancedToggle(panel).getAttribute("aria-expanded") === "false") click(advancedToggle(panel));
+  }
 }
 
 function groupShown(id: string): boolean {
@@ -305,6 +322,100 @@ describe("Settings search", () => {
   });
 });
 
+describe("Advanced settings panels", () => {
+  beforeEach(async () => {
+    mounted = withClient(createElement(SettingsView));
+    await flush();
+  });
+
+  afterEach(() => {
+    act(() => {
+      setTerminalGpuAcceleration("auto");
+      setTerminalPortDiscovery("off");
+    });
+  });
+
+  it("starts every advanced panel collapsed with an accessible disclosure", () => {
+    for (const panel of ADVANCED_PANELS) {
+      const toggle = advancedToggle(panel);
+      expect(toggle.textContent, panel).toBe("Advanced settings");
+      expect(toggle.getAttribute("aria-expanded"), panel).toBe("false");
+      expect(toggle.getAttribute("aria-controls"), panel).toBeTruthy();
+      expect(mounted!.container.querySelector(`[data-advanced-panel="${panel}"]`), panel).toBeNull();
+    }
+    const toggle = advancedToggle("voice-advanced");
+    click(toggle);
+    expect(toggle.getAttribute("aria-expanded")).toBe("true");
+    expect(document.getElementById(toggle.getAttribute("aria-controls")!)?.getAttribute("data-advanced-panel")).toBe("voice-advanced");
+  });
+
+  it("declares the panel of every setting rendered inside an advanced panel", () => {
+    openAdvancedPanels();
+    for (const panel of ADVANCED_PANELS) {
+      const body = mounted!.container.querySelector(`[data-advanced-panel="${panel}"]`)!;
+      const inside = [...body.querySelectorAll("[data-setting]")].map((el) => el.getAttribute("data-setting")!);
+      expect(inside.length, panel).toBeGreaterThan(0);
+      for (const id of inside) expect(SETTINGS_ITEMS.find((item) => item.id === id)?.panel, id).toBe(panel);
+    }
+    for (const item of SETTINGS_ITEMS.filter((entry) => entry.panel && (entry.available?.() ?? true))) {
+      const anchor = mounted!.container.querySelector(`[data-setting="${item.id}"]`);
+      expect(anchor?.closest("[data-advanced-panel]")?.getAttribute("data-advanced-panel"), item.id).toBe(item.panel);
+    }
+  });
+
+  it("opens the voice advanced panel from a search result", async () => {
+    expect(mounted!.container.querySelector('[data-setting="voice-sounds"]')).toBeNull();
+    search("Cue sounds");
+    click(optionStartingWith("Cue sounds")!);
+    await flush();
+    expect(groupShown("ai")).toBe(true);
+    expect(advancedToggle("voice-advanced").getAttribute("aria-expanded")).toBe("true");
+    const target = mounted!.container.querySelector<HTMLElement>('[data-setting="voice-sounds"]');
+    expect(target?.classList.contains("nx-setting-flash")).toBe(true);
+  });
+
+  it("opens the production advanced panel from a settings link that names the setting, again after a manual collapse", async () => {
+    act(() => showSettingsSection("settings-production", "ai-durable-wait"));
+    await flush();
+    expect(groupShown("security")).toBe(true);
+    const toggle = advancedToggle("production-advanced");
+    expect(toggle.getAttribute("aria-expanded")).toBe("true");
+    const target = mounted!.container.querySelector<HTMLElement>('[data-setting="ai-durable-wait"]');
+    expect(target?.classList.contains("nx-setting-flash")).toBe(true);
+
+    click(toggle);
+    expect(mounted!.container.querySelector('[data-setting="ai-durable-wait"]')).toBeNull();
+    act(() => showSettingsSection("settings-production", "ai-durable-wait"));
+    await flush();
+    expect(toggle.getAttribute("aria-expanded")).toBe("true");
+    expect(mounted!.container.querySelector('[data-setting="ai-durable-wait"]')).not.toBeNull();
+    // A link to the section alone leaves the other panels collapsed.
+    expect(advancedToggle("voice-advanced").getAttribute("aria-expanded")).toBe("false");
+  });
+
+  it("marks the collapsed terminal panel with the number of changed options", async () => {
+    const terminal = () => advancedToggle("terminal-advanced").parentElement!;
+    expect(terminal().querySelector("[data-advanced-changed]")).toBeNull();
+    act(() => {
+      setTerminalGpuAcceleration("off");
+      setTerminalPortDiscovery("on");
+    });
+    await flush();
+    const indicator = terminal().querySelector<HTMLElement>("[data-advanced-changed]")!;
+    expect(indicator.textContent).toContain("Changed settings: 2");
+    expect(advancedToggle("terminal-advanced").getAttribute("aria-describedby")).toBe(indicator.id);
+    click(advancedToggle("terminal-advanced"));
+    expect(terminal().querySelector("[data-advanced-changed]")).toBeNull();
+    // The everyday terminal options stay outside the panel.
+    const body = mounted!.container.querySelector('[data-advanced-panel="terminal-advanced"]')!;
+    for (const id of ["default-terminal-mode", "close-action", "osc52", "terminal-confirm-multiline-paste", "copy-on-select", "terminal-trzsz"]) {
+      const anchor = mounted!.container.querySelector(`[data-setting="${id}"]`);
+      expect(anchor, id).not.toBeNull();
+      expect(body.contains(anchor), id).toBe(false);
+    }
+  });
+});
+
 describe("Settings search index", () => {
   it("covers every section and points items at known sections", () => {
     for (const [id, meta] of Object.entries(SECTION_SEARCH)) {
@@ -356,11 +467,7 @@ describe("Settings search focus and anchors", () => {
     setWindowsPlatform(true);
     mounted = withClient(createElement(SettingsView));
     await flush();
-    for (const toggle of [...mounted.container.querySelectorAll("button")].filter(
-      (b) => b.textContent?.trim() === "Advanced settings",
-    )) {
-      click(toggle);
-    }
+    openAdvancedPanels();
     await flush();
     // MemoryCard is mocked in this file, so its setting has no anchor here.
     const missing = SETTINGS_ITEMS.filter(

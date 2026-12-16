@@ -870,6 +870,7 @@
   "Change this account's password on the remote host first, then reconnect.": "Bitte zuerst das Passwort dieses Kontos auf dem Remote-Host ändern und dann neu verbinden.",
   "Change to": "Ändern in",
   "Change {value} to \"{value2}\" (from {groupName})": "{value} auf „{value2}“ ändern (aus {groupName})",
+  "Changed settings: {count}": "Geänderte Einstellungen: {count}",
   "Changing the encoding reloads the file and unsaved changes will be lost. Continue?": "Beim Wechsel der Kodierung wird die Datei neu gelesen, nicht gespeicherte Änderungen gehen verloren. Fortfahren?",
   "Character encoding": "Zeichenkodierung",
   "Character types": "Zeichenarten",

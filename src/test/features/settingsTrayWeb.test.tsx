@@ -44,9 +44,7 @@ import { useUi } from "../../app/store";
 let mounted: MountedView | undefined;
 
 function openTerminalAdvanced(): void {
-  const toggle = [...(document.getElementById("settings-terminal")?.querySelectorAll("button") ?? [])].find(
-    (button) => button.textContent?.trim() === "Advanced settings",
-  );
+  const toggle = document.querySelector<HTMLButtonElement>('button[data-advanced-toggle="terminal-advanced"]');
   if (!toggle) throw new Error("terminal advanced toggle not found");
   if (toggle.getAttribute("aria-expanded") === "false") click(toggle);
 }
@@ -140,6 +138,8 @@ describe("terminal link activation settings", () => {
     registerAccountPreferenceStore({ getView: async () => ({ defaults: {}, overrides: {} }), putOverrides: put, deleteOverrides: async () => {} });
     mounted = mountWithClient(createElement(SettingsView));
     await flush();
+    expect(mounted.container.querySelector('[aria-label="How links open"]')).toBeNull();
+    openTerminalAdvanced();
     const group = mounted.container.querySelector('[aria-label="How links open"]');
     const buttons = [...(group?.querySelectorAll("button") ?? [])];
     expect(buttons.find((button) => button.textContent === "Ctrl/Cmd+click")?.getAttribute("aria-pressed")).toBe("true");

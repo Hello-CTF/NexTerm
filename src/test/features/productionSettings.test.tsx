@@ -70,6 +70,12 @@ async function clickAndFlush(element: Element): Promise<void> {
   });
 }
 
+function advancedToggle(): HTMLButtonElement {
+  const toggle = mounted?.container.querySelector<HTMLButtonElement>('button[data-advanced-toggle="production-advanced"]');
+  if (!toggle) throw new Error("production advanced settings toggle not found");
+  return toggle;
+}
+
 function connectSelect(label: string): HTMLButtonElement {
   const select = mounted?.container.querySelector<HTMLButtonElement>(`button[aria-label="${label}: auto-connect"][aria-haspopup="listbox"]`);
   if (!select) throw new Error(`connect choice not found: ${label}`);
@@ -264,6 +270,8 @@ describe("ProductionSettingsPanel", () => {
     mounted = mount(createElement(ProductionSettingsPanel));
     await flush();
     const selector = 'input[aria-label="Maximum wait for the persistent terminal (seconds)"]';
+    expect(mounted.container.querySelector(selector)).toBeNull();
+    click(advancedToggle());
     await flushUntil(() => mounted!.container.querySelector<HTMLInputElement>(selector)?.value === "15");
     const input = mounted.container.querySelector<HTMLInputElement>(selector)!;
 
@@ -283,6 +291,35 @@ describe("ProductionSettingsPanel", () => {
     expect(mocks.call).toHaveBeenCalledWith("production_settings_set", { aiDurableWaitSeconds: 45 });
     await flushUntil(() => mounted!.container.querySelector<HTMLInputElement>(selector)?.value === "45");
     expect(mounted.container.querySelector('[role="alert"]')).toBeNull();
+  });
+
+  it("keeps the durable wait in a collapsed advanced panel that marks a non-default value", async () => {
+    settingsGet({ aiDurableWaitSeconds: 40 });
+    mounted = mount(createElement(ProductionSettingsPanel));
+    await flush();
+    const toggle = advancedToggle();
+    expect(toggle.getAttribute("aria-expanded")).toBe("false");
+    // The safety choices stay visible while the panel is collapsed.
+    expect(mounted.container.querySelector('input[aria-label="New production environment name"]')).not.toBeNull();
+    expect(connectSelect("AI opens terminals")).toBeDefined();
+    await flushUntil(() => mounted!.container.querySelector('[data-advanced-changed]') !== null);
+    const indicator = mounted.container.querySelector<HTMLElement>("[data-advanced-changed]")!;
+    expect(indicator.textContent).toContain("Changed settings: 1");
+    expect(toggle.getAttribute("aria-describedby")).toBe(indicator.id);
+
+    click(toggle);
+    await flush();
+    expect(toggle.getAttribute("aria-expanded")).toBe("true");
+    const panel = document.getElementById(toggle.getAttribute("aria-controls")!);
+    expect(panel?.querySelector('[data-setting="ai-durable-wait"]')).not.toBeNull();
+    expect(mounted.container.querySelector("[data-advanced-changed]")).toBeNull();
+  });
+
+  it("shows no changed mark while the durable wait is at its default", async () => {
+    mounted = mount(createElement(ProductionSettingsPanel));
+    await flush();
+    await flushUntil(() => mounted!.container.querySelector('input[aria-label="New production environment name"]:not(:disabled)') !== null);
+    expect(mounted.container.querySelector("[data-advanced-changed]")).toBeNull();
   });
 
   it("saves the whole environment list on every add and remove", async () => {

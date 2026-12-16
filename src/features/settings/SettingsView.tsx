@@ -19,6 +19,7 @@ import {
   DEFAULT_DURABLE_HISTORY_MIB,
   TERMINAL_SCROLLBACK_OPTIONS,
   useTerminalPrefs,
+  TERMINAL_DEFAULTS,
   useCtrlVPaste,
   setCtrlVPaste,
   setSelectionAutoCopy,
@@ -39,9 +40,10 @@ import {
   SETTINGS_SECTIONS,
   searchSettings,
   type SettingsGroupId,
-  type SettingsPanelId,
   type SettingsSearchResult,
 } from "./settingsIndex";
+import { AdvancedSettings } from "./AdvancedSettings";
+import { SettingsRevealContext, type SettingsReveal } from "./settingsReveal";
 import "./settingsLayout.css";
 import "./settingsSearch.css";
 import { isEditableTarget } from "../../ui/DialogHost";
@@ -234,8 +236,6 @@ function saveNavOpen(open: boolean): void {
 export function SettingsView({ active = true }: { active?: boolean }) {
   const inputPrefs = useInputPrefs();
   const showLinkOpenMode = !isMobileShell();
-  const terminalAdvancedId = useId();
-  const [terminalAdvancedOpen, setTerminalAdvancedOpen] = useState(false);
   const pushToast = useUi((s) => s.pushToast);
   const terminalOsc52 = useUi((s) => s.terminalOsc52);
   const ctrlVPaste = useCtrlVPaste();
@@ -258,6 +258,14 @@ export function SettingsView({ active = true }: { active?: boolean }) {
   const durableHistorySelectId = useId();
   const [durableHistorySaving, setDurableHistorySaving] = useState(false);
   const durableHistoryAccount = terminalDefaultUsesAccount();
+  // The advanced options that differ from their defaults, counting only those the panel renders.
+  const terminalAdvancedChanged = [
+    terminalPrefs.linkActivation !== TERMINAL_DEFAULTS.linkActivation,
+    terminalPrefs.portDiscovery !== TERMINAL_DEFAULTS.portDiscovery,
+    terminalPrefs.gpuAcceleration !== TERMINAL_DEFAULTS.gpuAcceleration,
+    terminalPrefs.scrollback !== TERMINAL_DEFAULTS.scrollback,
+    durableHistoryAccount && terminalPrefs.durableHistoryMiB !== TERMINAL_DEFAULTS.durableHistoryMiB,
+  ].filter(Boolean).length;
   const saveDurableHistory = async (value: number | null) => {
     if (durableHistorySaving) return;
     setDurableHistorySaving(true);
@@ -357,7 +365,7 @@ export function SettingsView({ active = true }: { active?: boolean }) {
   useEffect(() => () => window.clearTimeout(flashTimer.current), []);
   const searching = searchQuery.trim() !== "";
   const searchResults = useMemo(() => searchSettings(searchQuery, SETTINGS_SECTIONS), [searchQuery]);
-  const [reveal, setReveal] = useState<{ panel: SettingsPanelId; n: number } | null>(null);
+  const [reveal, setReveal] = useState<SettingsReveal>(null);
   const [focusRequest, setFocusRequest] = useState<{ result: SettingsSearchResult; n: number } | null>(null);
   const selectSearchResult = (result: SettingsSearchResult) => {
     setSearchQuery("");
@@ -370,7 +378,6 @@ export function SettingsView({ active = true }: { active?: boolean }) {
     setActiveSection(result.sectionId);
     const n = Date.now() + Math.random();
     if (result.kind === "item" && result.panel) setReveal({ panel: result.panel, n });
-    if (result.kind === "item" && result.panel === "terminal-advanced") setTerminalAdvancedOpen(true);
     setFocusRequest({ result, n });
   };
   // Runs after the group is shown and any collapsed panel holding the setting
@@ -648,10 +655,11 @@ export function SettingsView({ active = true }: { active?: boolean }) {
         </nav>
 
         <div className="@container/settings min-w-0 flex-1 overflow-y-auto" ref={contentRef}>
+          <SettingsRevealContext.Provider value={reveal}>
           <div className="nx-settings-column mx-auto flex w-full max-w-[720px] flex-col gap-3 p-3 sm:gap-4 sm:p-5">
         <div className="nx-settings-group flex flex-col gap-4" hidden={group !== "appearance"} data-settings-group="appearance">
         <div id="settings-appearance" className="scroll-mt-12">
-          <AppearanceCard reveal={reveal} />
+          <AppearanceCard />
         </div>
         </div>
 
@@ -826,28 +834,8 @@ export function SettingsView({ active = true }: { active?: boolean }) {
             </label>
           </Subsection>
 
-          <Subsection title={t("Links")}>
-            <div>
-              <div className="nx-setting-label mb-1.5 flex items-center gap-2" data-setting="terminal-link-activation">
-                {t("How links open")}
-                <SyncScopeBadge scope="sync" />
-              </div>
-              <div className="nx-segment" role="group" aria-label={t("How links open")}>
-                {LINK_ACTIVATION_OPTIONS.map((option) => (
-                  <button
-                    key={option.value}
-                    type="button"
-                    className={`nx-segment-item ${terminalPrefs.linkActivation === option.value ? "is-active" : ""}`}
-                    aria-pressed={terminalPrefs.linkActivation === option.value}
-                    onClick={() => setTerminalLinkActivation(option.value)}
-                  >
-                    {option.label}
-                  </button>
-                ))}
-              </div>
-              <p className="nx-hint mt-1.5">{t("When a terminal program captures the mouse, hold Shift, or right-click and choose \"Open link\".")}</p>
-            </div>
-            {showLinkOpenMode && (
+          {showLinkOpenMode && (
+            <Subsection title={t("Links")}>
               <div>
                 <div className="nx-setting-label mb-1.5 flex items-center gap-2" data-setting="terminal-link-open-mode">
                   {t("Where links open")}
@@ -868,8 +856,8 @@ export function SettingsView({ active = true }: { active?: boolean }) {
                 </div>
                 <p className="nx-hint mt-1.5">{t("Affects only http/https links; if embedding is not possible, the system browser is used instead.")}</p>
               </div>
-            )}
-          </Subsection>
+            </Subsection>
+          )}
 
           {isMac() && (
             <Subsection title={t("Keyboard")}>
@@ -919,91 +907,97 @@ export function SettingsView({ active = true }: { active?: boolean }) {
             </label>
           </Subsection>
 
-          <Subsection title={t("Port forwarding")}>
-            <PortDiscoverySetting />
-          </Subsection>
           </div>
 
-          <div className="mt-4 border-t border-neutral-800/60 pt-3.5">
-            <button
-              type="button"
-              className="flex items-center gap-1.5 text-[12px] text-neutral-400 transition-colors hover:text-neutral-100"
-              aria-expanded={terminalAdvancedOpen}
-              aria-controls={terminalAdvancedId}
-              onClick={() => setTerminalAdvancedOpen((open) => !open)}
-            >
-              {terminalAdvancedOpen ? <IconChevronDown size={12} className="shrink-0" /> : <IconChevronRight size={12} className="shrink-0" />}
-              {t("Advanced settings")}
-            </button>
-            {terminalAdvancedOpen && (
-              <div id={terminalAdvancedId} className="mt-3 flex flex-col gap-3.5">
-                <div>
-                  <div className="nx-setting-label mb-1.5 flex items-center gap-2" data-setting="terminal-gpu-acceleration">
-                    {t("Terminal GPU acceleration")}
-                    <SyncScopeBadge scope="sync" />
-                  </div>
-                  <div className="nx-segment" role="group" aria-label={t("Terminal GPU acceleration")}>
-                    {GPU_ACCELERATION_OPTIONS.map((option) => (
-                      <button
-                        key={option.value}
-                        type="button"
-                        className={`nx-segment-item ${terminalPrefs.gpuAcceleration === option.value ? "is-active" : ""}`}
-                        aria-pressed={terminalPrefs.gpuAcceleration === option.value}
-                        onClick={() => setTerminalGpuAcceleration(option.value)}
-                      >
-                        {option.label}
-                      </button>
-                    ))}
-                  </div>
-                  <p className="nx-hint mt-1.5">{GPU_ACCELERATION_HINTS[terminalPrefs.gpuAcceleration]}</p>
+          <AdvancedSettings panel="terminal-advanced" className="mt-4 border-t border-neutral-800/60 pt-3.5" changed={terminalAdvancedChanged}>
+            <div className="mt-3 flex flex-col gap-3.5">
+              <div>
+                <div className="nx-setting-label mb-1.5 flex items-center gap-2" data-setting="terminal-link-activation">
+                  {t("How links open")}
+                  <SyncScopeBadge scope="sync" />
                 </div>
-                <div>
-                  <label className="nx-setting-label mb-1.5 flex items-center gap-2" htmlFor={scrollbackSelectId} data-setting="terminal-scrollback">
-                    {t("Scrollback history lines")}
-                    <SyncScopeBadge scope="local" />
-                  </label>
-                  <Select
-                    id={scrollbackSelectId}
-                    ariaLabel={t("Scrollback history lines")}
-                    className="w-full sm:w-auto"
-                    value={terminalPrefs.scrollback.toString()}
-                    options={TERMINAL_SCROLLBACK_OPTIONS.map((lines) => ({
-                      value: lines.toString(),
-                      label: `${formatScrollbackLines(lines)}${lines === 10_000 ? t("(default)") : ""}`,
-                    }))}
-                    onChange={(value) => setTerminalScrollback(normalizeTerminalScrollback(Number(value)))}
-                  />
-                  <p className="nx-hint mt-1.5">{t("When reduced, the oldest lines are discarded.")}</p>
+                <div className="nx-segment" role="group" aria-label={t("How links open")}>
+                  {LINK_ACTIVATION_OPTIONS.map((option) => (
+                    <button
+                      key={option.value}
+                      type="button"
+                      className={`nx-segment-item ${terminalPrefs.linkActivation === option.value ? "is-active" : ""}`}
+                      aria-pressed={terminalPrefs.linkActivation === option.value}
+                      onClick={() => setTerminalLinkActivation(option.value)}
+                    >
+                      {option.label}
+                    </button>
+                  ))}
                 </div>
-                {durableHistoryAccount && (
-                  <div>
-                    <label className="nx-setting-label mb-1.5 flex items-center gap-2" htmlFor={durableHistorySelectId} data-setting="terminal-durable-history">
-                      {t("Persistent terminal history limit")}
-                      <SyncScopeBadge scope="sync" />
-                    </label>
-                    <div aria-busy={durableHistorySaving}>
-                      <Select
-                        id={durableHistorySelectId}
-                        ariaLabel={t("Persistent terminal history limit")}
-                        className="w-full sm:w-auto"
-                        value={terminalPrefs.durableHistoryMiB?.toString() ?? ""}
-                        disabled={durableHistorySaving}
-                        options={[
-                          { value: "", label: t("Default ({DEFAULT_DURABLE_HISTORY_MIB} MB)", { DEFAULT_DURABLE_HISTORY_MIB }) },
-                          ...(terminalPrefs.durableHistoryMiB !== null && !DURABLE_HISTORY_OPTIONS_MIB.includes(terminalPrefs.durableHistoryMiB)
-                            ? [{ value: terminalPrefs.durableHistoryMiB.toString(), label: `${terminalPrefs.durableHistoryMiB} MB` }]
-                            : []),
-                          ...DURABLE_HISTORY_OPTIONS_MIB.map((mib) => ({ value: mib.toString(), label: `${mib} MB` })),
-                        ]}
-                        onChange={(value) => void saveDurableHistory(value === "" ? null : Number(value))}
-                      />
-                    </div>
-                    <p className="nx-hint mt-1.5">{t("Beyond this, the oldest output is discarded. Only newly opened persistent terminals are affected.")}</p>
-                  </div>
-                )}
+                <p className="nx-hint mt-1.5">{t("When a terminal program captures the mouse, hold Shift, or right-click and choose \"Open link\".")}</p>
               </div>
-            )}
-          </div>
+              <PortDiscoverySetting />
+              <div>
+                <div className="nx-setting-label mb-1.5 flex items-center gap-2" data-setting="terminal-gpu-acceleration">
+                  {t("Terminal GPU acceleration")}
+                  <SyncScopeBadge scope="sync" />
+                </div>
+                <div className="nx-segment" role="group" aria-label={t("Terminal GPU acceleration")}>
+                  {GPU_ACCELERATION_OPTIONS.map((option) => (
+                    <button
+                      key={option.value}
+                      type="button"
+                      className={`nx-segment-item ${terminalPrefs.gpuAcceleration === option.value ? "is-active" : ""}`}
+                      aria-pressed={terminalPrefs.gpuAcceleration === option.value}
+                      onClick={() => setTerminalGpuAcceleration(option.value)}
+                    >
+                      {option.label}
+                    </button>
+                  ))}
+                </div>
+                <p className="nx-hint mt-1.5">{GPU_ACCELERATION_HINTS[terminalPrefs.gpuAcceleration]}</p>
+              </div>
+              <div>
+                <label className="nx-setting-label mb-1.5 flex items-center gap-2" htmlFor={scrollbackSelectId} data-setting="terminal-scrollback">
+                  {t("Scrollback history lines")}
+                  <SyncScopeBadge scope="local" />
+                </label>
+                <Select
+                  id={scrollbackSelectId}
+                  ariaLabel={t("Scrollback history lines")}
+                  className="w-full sm:w-auto"
+                  value={terminalPrefs.scrollback.toString()}
+                  options={TERMINAL_SCROLLBACK_OPTIONS.map((lines) => ({
+                    value: lines.toString(),
+                    label: `${formatScrollbackLines(lines)}${lines === 10_000 ? t("(default)") : ""}`,
+                  }))}
+                  onChange={(value) => setTerminalScrollback(normalizeTerminalScrollback(Number(value)))}
+                />
+                <p className="nx-hint mt-1.5">{t("When reduced, the oldest lines are discarded.")}</p>
+              </div>
+              {durableHistoryAccount && (
+                <div>
+                  <label className="nx-setting-label mb-1.5 flex items-center gap-2" htmlFor={durableHistorySelectId} data-setting="terminal-durable-history">
+                    {t("Persistent terminal history limit")}
+                    <SyncScopeBadge scope="sync" />
+                  </label>
+                  <div aria-busy={durableHistorySaving}>
+                    <Select
+                      id={durableHistorySelectId}
+                      ariaLabel={t("Persistent terminal history limit")}
+                      className="w-full sm:w-auto"
+                      value={terminalPrefs.durableHistoryMiB?.toString() ?? ""}
+                      disabled={durableHistorySaving}
+                      options={[
+                        { value: "", label: t("Default ({DEFAULT_DURABLE_HISTORY_MIB} MB)", { DEFAULT_DURABLE_HISTORY_MIB }) },
+                        ...(terminalPrefs.durableHistoryMiB !== null && !DURABLE_HISTORY_OPTIONS_MIB.includes(terminalPrefs.durableHistoryMiB)
+                          ? [{ value: terminalPrefs.durableHistoryMiB.toString(), label: `${terminalPrefs.durableHistoryMiB} MB` }]
+                          : []),
+                        ...DURABLE_HISTORY_OPTIONS_MIB.map((mib) => ({ value: mib.toString(), label: `${mib} MB` })),
+                      ]}
+                      onChange={(value) => void saveDurableHistory(value === "" ? null : Number(value))}
+                    />
+                  </div>
+                  <p className="nx-hint mt-1.5">{t("Beyond this, the oldest output is discarded. Only newly opened persistent terminals are affected.")}</p>
+                </div>
+              )}
+            </div>
+          </AdvancedSettings>
         </section>
 
         <div id="settings-state-rules" className="nx-settings-half scroll-mt-12">
@@ -1192,6 +1186,7 @@ export function SettingsView({ active = true }: { active?: boolean }) {
         </div>
         </div>
           </div>
+          </SettingsRevealContext.Provider>
         </div>
       </div>
     </div>

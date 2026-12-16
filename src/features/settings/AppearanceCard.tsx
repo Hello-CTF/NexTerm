@@ -1,5 +1,5 @@
-import { useEffect, useId, useRef, useState } from "react";
-import type { SettingsPanelId } from "./settingsIndex";
+import { useEffect, useRef, useState } from "react";
+import { AdvancedSettings } from "./AdvancedSettings";
 import { useUi } from "../../app/store";
 import type { ThemeMode } from "../../app/theme";
 import {
@@ -46,7 +46,7 @@ import {
   type CustomTerminalScheme,
   type SchemePalette,
 } from "../terminal/terminalSchemes";
-import { IconChevronDown, IconChevronRight, IconMinus, IconMonitor, IconPlus, IconRefresh, IconTrash, IconUpload } from "../../ui/icons";
+import { IconMinus, IconMonitor, IconPlus, IconRefresh, IconTrash, IconUpload } from "../../ui/icons";
 import { Select } from "../../ui/Select";
 import { SyncScopeBadge } from "./SyncScopeBadge";
 import { LOCALE_NAMES, LOCALES, setLocale, storedLocale, t, type Locale } from "../../i18n";
@@ -217,7 +217,7 @@ function formatFontSize(size: number): string {
   return String(Math.round(size * 100) / 100);
 }
 
-export function AppearanceCard({ reveal }: { reveal?: { panel: SettingsPanelId; n: number } | null }) {
+export function AppearanceCard() {
   const themeMode = useUi((s) => s.themeMode);
   const resolvedTheme = useUi((s) => s.resolvedTheme);
   const setThemeMode = useUi((s) => s.setThemeMode);
@@ -275,12 +275,6 @@ export function AppearanceCard({ reveal }: { reveal?: { panel: SettingsPanelId; 
     setImportStatus(null);
     setTerminalCustomSchemes(next);
   };
-  const advancedPanelId = useId();
-  const [advancedOpen, setAdvancedOpen] = useState(false);
-  useEffect(() => {
-    if (reveal?.panel === "appearance-advanced") setAdvancedOpen(true);
-  }, [reveal]);
-
   // A saved size that matches no preset shows as Custom with its value, and is only rewritten when the user enters a
   // different size.
   const effectiveFontSize = formatFontSize(uiFontSize(prefs));
@@ -539,58 +533,40 @@ export function AppearanceCard({ reveal }: { reveal?: { panel: SettingsPanelId; 
         <div className="nx-hint mt-1.5">{t("Uses only fonts installed on this machine; falls back to the system monospace font if not installed.")}</div>
       </div>
 
-      <div className="mt-4">
-        <button
-          type="button"
-          className="flex items-center gap-1.5 text-[12px] text-neutral-400 transition-colors hover:text-neutral-100"
-          aria-expanded={advancedOpen}
-          aria-controls={advancedPanelId}
-          onClick={() => setAdvancedOpen((v) => !v)}
-        >
-          {advancedOpen ? (
-            <IconChevronDown size={12} className="shrink-0" />
-          ) : (
-            <IconChevronRight size={12} className="shrink-0" />
-          )}
-          {t("Advanced settings")}
-        </button>
-        {advancedOpen && (
-          <div id={advancedPanelId}>
-            <div className="mt-3">
-              <div className="nx-setting-label mb-1.5" data-setting="terminal-contrast">{t("Terminal contrast")}</div>
-              <div className="nx-segment" role="group" aria-label={t("Terminal contrast")}>
-                {TERM_CONTRAST_OPTIONS.map((option) => (
-                  <button
-                    key={option.value}
-                    type="button"
-                    className={`nx-segment-item ${prefs.terminalContrast === option.value ? "is-active" : ""}`}
-                    aria-pressed={prefs.terminalContrast === option.value}
-                    onClick={() => setTerminalContrast(option.value)}
-                  >
-                    {option.label}
-                  </button>
-                ))}
-              </div>
-              <div className="nx-hint mt-1.5">{t("Contrast applies only to the NexTerm default schemes.")}</div>
-            </div>
-
-            <div className="mt-3.5 flex items-center gap-2">
+      <AdvancedSettings panel="appearance-advanced" className="mt-4" changed={prefs.terminalContrast === "standard" ? 0 : 1}>
+        <div className="mt-3">
+          <div className="nx-setting-label mb-1.5" data-setting="terminal-contrast">{t("Terminal contrast")}</div>
+          <div className="nx-segment" role="group" aria-label={t("Terminal contrast")}>
+            {TERM_CONTRAST_OPTIONS.map((option) => (
               <button
+                key={option.value}
                 type="button"
-                className="nx-btn nx-btn-ghost nx-btn-sm"
-                title={t("Restore default theme and appearance (follow system, dark terminal, default schemes and accent, standard contrast, Cascadia, 13px)")}
-                aria-label={t("Restore default theme and appearance")}
-                disabled={themeMode === "system" && appearanceIsDefault}
-                onClick={resetAll}
+                className={`nx-segment-item ${prefs.terminalContrast === option.value ? "is-active" : ""}`}
+                aria-pressed={prefs.terminalContrast === option.value}
+                onClick={() => setTerminalContrast(option.value)}
               >
-                <IconRefresh size={11} />
-                {t("Restore defaults")}
+                {option.label}
               </button>
-              <span className="nx-hint min-w-0 text-[10.5px]">{t("Resets only theme and appearance; imported schemes are kept.")}</span>
-            </div>
+            ))}
           </div>
-        )}
-      </div>
+          <div className="nx-hint mt-1.5">{t("Contrast applies only to the NexTerm default schemes.")}</div>
+        </div>
+
+        <div className="mt-3.5 flex items-center gap-2">
+          <button
+            type="button"
+            className="nx-btn nx-btn-ghost nx-btn-sm"
+            title={t("Restore default theme and appearance (follow system, dark terminal, default schemes and accent, standard contrast, Cascadia, 13px)")}
+            aria-label={t("Restore default theme and appearance")}
+            disabled={themeMode === "system" && appearanceIsDefault}
+            onClick={resetAll}
+          >
+            <IconRefresh size={11} />
+            {t("Restore defaults")}
+          </button>
+          <span className="nx-hint min-w-0 text-[10.5px]">{t("Resets only theme and appearance; imported schemes are kept.")}</span>
+        </div>
+      </AdvancedSettings>
     </section>
   );
 }

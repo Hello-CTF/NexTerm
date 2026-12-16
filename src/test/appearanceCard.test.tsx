@@ -327,4 +327,17 @@ describe("AppearanceCard appearance preferences", () => {
     act(() => setTerminalContrast("high"));
     expect(toggle.getAttribute("aria-expanded")).toBe("false");
   });
+
+  it("marks the collapsed advanced panel while the terminal contrast differs from standard", () => {
+    act(() => resetAppearancePrefs());
+    mounted = mount(createElement(AppearanceCard));
+    const c = mounted.container;
+    expect(c.querySelector("[data-advanced-changed]")).toBeNull();
+    act(() => setTerminalContrast("maximum"));
+    const indicator = c.querySelector<HTMLElement>("[data-advanced-changed]");
+    expect(indicator?.textContent).toContain("Changed settings: 1");
+    expect(advancedToggle(c).getAttribute("aria-describedby")).toBe(indicator!.id);
+    act(() => setTerminalContrast("standard"));
+    expect(c.querySelector("[data-advanced-changed]")).toBeNull();
+  });
 });
