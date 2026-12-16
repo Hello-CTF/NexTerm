@@ -95,6 +95,52 @@ func TestInspectHelperDoesNotReportAHelperWithADeletedEndpointAsNotRunning(t *te
 	}
 }
 
+// A helper serves the stable socket in its state directory, so deleting the
+// temp directory, as macOS dirhelper and systemd-tmpfiles do, loses nothing.
+func TestAHelperStaysReachableWhenTheTempDirectoryIsCleaned(t *testing.T) {
+	root, err := os.MkdirTemp("", "nx")
+	if err != nil {
+		t.Fatal(err)
+	}
+	stateDir := filepath.Join(root, "state")
+	t.Cleanup(func() {
+		killHelperProcesses(t, stateDir)
+		_ = os.RemoveAll(root)
+	})
+	ctx := context.Background()
+	helper, err := ConnectHelper(ctx, HelperConfig{StateDir: stateDir, SpawnTimeout: 30 * time.Second})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := NewRemoteProvider(helper.Client()).Create(ctx, base.DurableCreateOptions{
+		ID: ids.New(), Command: []string{"/bin/sh", "-c", "sleep 300"}, Env: []string{"TERM=xterm-256color", "LC_ALL=C"},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	stable, ok := stableHelperEndpoint(stateDir, ProtocolVersion)
+	if !ok {
+		t.Fatalf("state directory %s is too long for the stable socket", stateDir)
+	}
+	if info, err := os.Lstat(stable); err != nil || info.Mode()&os.ModeSocket == 0 {
+		t.Fatalf("stable socket %s: %v %v", stable, info, err)
+	}
+	legacy, err := HelperEndpoint(stateDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.RemoveAll(filepath.Dir(legacy)); err != nil {
+		t.Fatal(err)
+	}
+	running, err := InspectHelper(ctx, stateDir)
+	if err != nil || running.Activity.PTY != 1 {
+		t.Fatalf("inspect after the temp directory was cleaned = %+v, %v; want the helper and its terminal", running, err)
+	}
+	again, err := ConnectHelper(ctx, HelperConfig{StateDir: stateDir, NoSpawn: true})
+	if err != nil || again.Spawned() {
+		t.Fatalf("attach after the temp directory was cleaned = %v (spawned %v)", err, again != nil && again.Spawned())
+	}
+}
+
 func TestInspectHelperReportsNotRunningForALeftoverPidFile(t *testing.T) {
 	stateDir := filepath.Join(t.TempDir(), "state")
 	if err := ensurePrivateDir(stateDir); err != nil {
@@ -185,12 +231,12 @@ func TestServerRestoresADeletedEndpoint(t *testing.T) {
 // kind, and keeps finding it when the stable socket appears or goes.
 func TestHelperEndpointsServeOldAndNewClients(t *testing.T) {
 	// A short state directory, so the stable socket fits whatever TMPDIR is.
-	base, err := os.MkdirTemp("", "nxep")
+	root, err := os.MkdirTemp("", "nxep")
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { _ = os.RemoveAll(base) })
-	supervisor, err := New(Config{StateDir: filepath.Join(base, "state"), CommandTimeout: 5 * time.Second})
+	t.Cleanup(func() { _ = os.RemoveAll(root) })
+	supervisor, err := New(Config{StateDir: filepath.Join(root, "state"), CommandTimeout: 5 * time.Second})
 	if err != nil {
 		t.Fatal(err)
 	}
