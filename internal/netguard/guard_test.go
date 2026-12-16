@@ -257,3 +257,57 @@ func TestGuardSharesAndBoundsLookups(t *testing.T) {
 		t.Fatalf("concurrent lookups = %d, want at most 2", got)
 	}
 }
+
+func TestGuardCachesTheInterfaceList(t *testing.T) {
+	clock := newFakeClock()
+	var calls atomic.Int32
+	var own atomic.Value
+	own.Store("52.1.2.3")
+	guard := New(Config{Dial: noDial, Now: clock.Now, InterfaceTTL: 30 * time.Second, InterfaceAddrs: func() ([]net.Addr, error) {
+		calls.Add(1)
+		return []net.Addr{&net.IPAddr{IP: net.ParseIP(own.Load().(string))}}, nil
+	}})
+	ctx := context.Background()
+	for range 3 {
+		_, err := guard.Check(ctx, "52.1.2.3")
+		requireReason(t, err, ReasonServer, true)
+	}
+	if got := calls.Load(); got != 1 {
+		t.Fatalf("interface listings = %d, want 1", got)
+	}
+	own.Store("52.1.2.4")
+	clock.advance(31 * time.Second)
+	if _, err := guard.Check(ctx, "52.1.2.3"); err != nil {
+		t.Fatalf("a former server address after the TTL: %v", err)
+	}
+	_, err := guard.Check(ctx, "52.1.2.4")
+	requireReason(t, err, ReasonServer, true)
+}
+
+func TestGuardCheckAddrJudgesWithoutResolving(t *testing.T) {
+	guard := New(Config{InterfaceAddrs: ownAddrs, Dial: noDial, Resolver: &sequenceResolver{}})
+	if err := guard.CheckAddr(context.Background(), netip.MustParseAddr("8.8.8.8")); err != nil {
+		t.Fatal(err)
+	}
+	requireReason(t, guard.CheckAddr(context.Background(), netip.MustParseAddr("10.0.0.5")), ReasonPrivate, true)
+}
+
+func TestGuardLookupTimeoutCoversTheSlotWait(t *testing.T) {
+	resolver := &blockingResolver{release: make(chan struct{}), started: make(chan string, 4)}
+	defer close(resolver.release)
+	guard := New(Config{Resolver: resolver, InterfaceAddrs: ownAddrs, Dial: noDial, MaxLookups: 1, LookupTimeout: 50 * time.Millisecond})
+	ctx := context.Background()
+	first := make(chan error, 1)
+	go func() {
+		_, err := guard.Check(ctx, "slow.example")
+		first <- err
+	}()
+	<-resolver.started
+	// The only slot is held; a second name gives up after the lookup timeout instead of waiting for it.
+	_, err := guard.Check(ctx, "other.example")
+	requireReason(t, err, ReasonUnresolved, false)
+	if !errors.Is(err, context.DeadlineExceeded) {
+		t.Fatalf("error = %v, want the lookup timeout", err)
+	}
+	requireReason(t, <-first, ReasonUnresolved, false)
+}

@@ -6,6 +6,7 @@ import (
 	"errors"
 	"io"
 	"net"
+	"net/netip"
 	"sort"
 	"strconv"
 	"strings"
@@ -786,6 +787,8 @@ type forwarder struct {
 	stopped  bool
 	closeErr error
 	conns    map[net.Conn]struct{}
+	// targets records the checked IP address each server-side upstream of a remote forward connected to, under mu.
+	targets map[net.Conn]netip.Addr
 }
 
 func (f *forwarder) acceptLoop() {
@@ -853,6 +856,10 @@ func (f *forwarder) handle(client net.Conn) {
 	case KindKube:
 		err = f.handleKube(client)
 	case KindRemote:
+		if !f.service.desktop {
+			err = f.relayCheckedTarget(client)
+			break
+		}
 		var upstream net.Conn
 		upstream, err = f.dialLocal()
 		if err == nil {
@@ -865,9 +872,6 @@ func (f *forwarder) handle(client net.Conn) {
 }
 
 func (f *forwarder) dialLocal() (net.Conn, error) {
-	if !f.service.desktop {
-		return f.dialCheckedTarget()
-	}
 	dialer := &net.Dialer{Timeout: f.service.dialTimeout}
 	conn, err := dialer.DialContext(f.ctx, "tcp", f.target)
 	if err != nil {
@@ -902,6 +906,7 @@ func (f *forwarder) track(conn net.Conn) bool {
 func (f *forwarder) untrack(conn net.Conn) {
 	f.mu.Lock()
 	delete(f.conns, conn)
+	delete(f.targets, conn)
 	f.mu.Unlock()
 }
 

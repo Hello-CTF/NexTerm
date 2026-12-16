@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"net"
+	"net/netip"
 
 	"github.com/Hello-CTF/NexTerm/internal/ipc"
 	"github.com/Hello-CTF/NexTerm/internal/msg"
@@ -52,25 +53,41 @@ func (s *Service) targetError(err error) error {
 	return ipc.NewError(ipc.CodeForbidden, text)
 }
 
-// dialCheckedTarget dials a remote forward target on the server through the guard, which checks it again for this
-// connection and dials only the addresses that passed.
-func (f *forwarder) dialCheckedTarget() (net.Conn, error) {
-	conn, err := f.service.guard.DialContext(f.ctx, "tcp", f.target)
-	if err == nil {
-		return conn, nil
+// relayCheckedTarget dials a remote forward target on the server through the guard, which checks it again for this
+// connection and dials only an address that passed, and relays to it. The address is recorded so a change of the
+// administrator's settings judges the open connection by what it is connected to, not by what the name resolves to now.
+func (f *forwarder) relayCheckedTarget(client net.Conn) error {
+	upstream, addr, err := f.service.guard.DialChecked(f.ctx, "tcp", f.target)
+	if err != nil {
+		var guardErr *netguard.Error
+		if errors.As(err, &guardErr) {
+			userErr := f.service.targetError(err)
+			f.service.setError(f, userErr.Error())
+			return userErr
+		}
+		return msg.Errorf("Failed to connect to local target %s: %w", f.target, err)
 	}
-	var guardErr *netguard.Error
-	if errors.As(err, &guardErr) {
-		userErr := f.service.targetError(err)
-		f.service.setError(f, userErr.Error())
-		return nil, userErr
+	if !f.track(upstream) {
+		_ = upstream.Close()
+		return f.ctx.Err()
 	}
-	return nil, msg.Errorf("Failed to connect to local target %s: %w", f.target, err)
+	f.mu.Lock()
+	if f.targets == nil {
+		f.targets = make(map[net.Conn]netip.Addr)
+	}
+	f.targets[upstream] = addr
+	f.mu.Unlock()
+	defer func() {
+		f.untrack(upstream)
+		_ = upstream.Close()
+	}()
+	relay(client, upstream)
+	return nil
 }
 
-// RecheckRemoteTargets applies a change of the administrator's target settings to running remote forwards: the
-// connections of a forward whose target is now refused are closed, and the forward shows why. New connections are
-// checked anyway. A target that cannot be checked right now keeps its connections.
+// RecheckRemoteTargets applies a change of the administrator's target settings to running remote forwards: each open
+// connection is judged by the address it is connected to, and one that is now refused is closed, with the forward
+// showing why. New connections are checked anyway. A connection that cannot be judged right now stays open.
 func (s *Service) RecheckRemoteTargets(ctx context.Context) {
 	if s.desktop || s.guard == nil {
 		return
@@ -85,28 +102,30 @@ func (s *Service) RecheckRemoteTargets(ctx context.Context) {
 	}
 	s.mu.Unlock()
 	for _, f := range forwards {
-		host, _, err := net.SplitHostPort(f.target)
-		if err != nil {
-			continue
+		host, _, _ := net.SplitHostPort(f.target)
+		_, literal := netip.ParseAddr(host)
+		f.mu.Lock()
+		open := make(map[net.Conn]netip.Addr, len(f.targets))
+		for conn, addr := range f.targets {
+			open[conn] = addr
 		}
-		_, err = s.guard.Check(ctx, host)
-		var guardErr *netguard.Error
-		if !errors.As(err, &guardErr) || !guardErr.Refused() {
-			continue
+		f.mu.Unlock()
+		verdicts := map[netip.Addr]error{}
+		for conn, addr := range open {
+			err, judged := verdicts[addr]
+			if !judged {
+				err = s.guard.CheckAddr(ctx, addr)
+				verdicts[addr] = err
+			}
+			var guardErr *netguard.Error
+			if !errors.As(err, &guardErr) || !guardErr.Refused() {
+				continue
+			}
+			// A name target keeps the generic message: the account never learns what the name resolved to.
+			named := *guardErr
+			named.Host, named.Literal = host, literal == nil
+			s.setError(f, s.targetError(&named).Error())
+			_ = conn.Close()
 		}
-		s.setError(f, s.targetError(err).Error())
-		f.closeConnections()
-	}
-}
-
-func (f *forwarder) closeConnections() {
-	f.mu.Lock()
-	connections := make([]net.Conn, 0, len(f.conns))
-	for conn := range f.conns {
-		connections = append(connections, conn)
-	}
-	f.mu.Unlock()
-	for _, conn := range connections {
-		_ = conn.Close()
 	}
 }

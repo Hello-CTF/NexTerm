@@ -440,3 +440,42 @@ func TestServerSavedRuleToLoopbackStillDialsThroughSSH(t *testing.T) {
 		t.Fatalf("SSH dial addresses = %v", calls)
 	}
 }
+
+func TestServerSwitchOffJudgesOpenConnectionsByTheDialedAddress(t *testing.T) {
+	// The account's name pointed at a private address while the switch was on. When the switch goes off the name
+	// answers a public address, or nothing at all; the open relay to the private address must close anyway.
+	for name, later := range map[string][]string{"rebound to public": {"10.0.0.5", "8.8.8.8"}, "no longer resolves": {"10.0.0.5"}} {
+		t.Run(name, func(t *testing.T) {
+			fixture := newServerTargetFixture(t)
+			fixture.setAllow(true)
+			fixture.resolver.set("mine.example", later...)
+			spec, err := fixture.create("mine.example")
+			if err != nil {
+				t.Fatal(err)
+			}
+			open := dialForward(t, spec)
+			assertEcho(t, open, "private")
+			if len(later) == 1 {
+				fixture.resolver.mu.Lock()
+				delete(fixture.resolver.answers, "mine.example")
+				fixture.resolver.mu.Unlock()
+			}
+			fixture.advance(time.Minute)
+
+			fixture.setAllow(false)
+			if err := open.SetDeadline(time.Now().Add(2 * time.Second)); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := io.ReadFull(open, make([]byte, 1)); err == nil || isTimeout(err) {
+				t.Fatalf("the relay to the private address survived the switch: %v", err)
+			}
+			listed := fixture.service.List()
+			if len(listed) != 1 || listed[0].Error != genericRefusal {
+				t.Fatalf("forward after the switch = %+v", listed)
+			}
+			if dials := fixture.dials.list(); len(dials) != 1 || dials[0] != "10.0.0.5:5432" {
+				t.Fatalf("dialed addresses = %v", dials)
+			}
+		})
+	}
+}

@@ -239,15 +239,17 @@ func (g *Guard) resolve(ctx context.Context, host string) ([]netip.Addr, error) 
 	return entry.addrs, entry.err
 }
 
+// lookup runs one query in one of the shared slots; the timeout covers the wait for a slot too, so slow names of one
+// caller cannot hold the others' lookups for longer than that.
 func (g *Guard) lookup(ctx context.Context, host string) ([]netip.Addr, error) {
+	lookupCtx, cancel := context.WithTimeout(ctx, g.config.LookupTimeout)
+	defer cancel()
 	select {
 	case g.slots <- struct{}{}:
 		defer func() { <-g.slots }()
-	case <-ctx.Done():
-		return nil, ctx.Err()
+	case <-lookupCtx.Done():
+		return nil, lookupCtx.Err()
 	}
-	lookupCtx, cancel := context.WithTimeout(ctx, g.config.LookupTimeout)
-	defer cancel()
 	addrs, err := g.config.Resolver.LookupNetIP(lookupCtx, "ip", host)
 	if err == nil && len(addrs) == 0 {
 		err = errors.New("no addresses")
@@ -268,6 +270,17 @@ func (g *Guard) Check(ctx context.Context, host string) ([]netip.Addr, error) {
 			return nil, &Error{Host: host, Reason: ReasonUnresolved, Err: err}
 		}
 	}
+	return g.judgeAll(ctx, host, literal, resolved)
+}
+
+// CheckAddr judges an address already dialed, without resolving anything: a connection opened under earlier
+// settings is checked against the current ones.
+func (g *Guard) CheckAddr(ctx context.Context, addr netip.Addr) error {
+	_, err := g.judgeAll(ctx, addr.String(), true, []netip.Addr{addr})
+	return err
+}
+
+func (g *Guard) judgeAll(ctx context.Context, host string, literal bool, resolved []netip.Addr) ([]netip.Addr, error) {
 	settings, err := g.currentSettings(ctx)
 	if err != nil {
 		return nil, &Error{Host: host, Reason: ReasonCheckFailed, Literal: literal, Err: err}
@@ -305,24 +318,31 @@ func judge(addr netip.Addr, own map[netip.Addr]struct{}, settings Settings) Reas
 
 // DialContext checks the host of address and dials the checked IP addresses in turn, never the name itself.
 func (g *Guard) DialContext(ctx context.Context, network, address string) (net.Conn, error) {
+	conn, _, err := g.DialChecked(ctx, network, address)
+	return conn, err
+}
+
+// DialChecked is DialContext that also returns the IP address it connected to, so a caller can judge the open
+// connection again with CheckAddr when the settings change.
+func (g *Guard) DialChecked(ctx context.Context, network, address string) (net.Conn, netip.Addr, error) {
 	host, port, err := net.SplitHostPort(address)
 	if err != nil {
-		return nil, err
+		return nil, netip.Addr{}, err
 	}
 	checked, err := g.Check(ctx, host)
 	if err != nil {
-		return nil, err
+		return nil, netip.Addr{}, err
 	}
 	var lastErr error
 	for _, addr := range checked {
 		conn, err := g.config.Dial(ctx, network, net.JoinHostPort(addr.String(), port))
 		if err == nil {
-			return conn, nil
+			return conn, addr, nil
 		}
 		lastErr = err
 		if ctx.Err() != nil {
 			break
 		}
 	}
-	return nil, fmt.Errorf("dial %s: %w", address, lastErr)
+	return nil, netip.Addr{}, fmt.Errorf("dial %s: %w", address, lastErr)
 }
