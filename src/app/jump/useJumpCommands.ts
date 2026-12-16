@@ -13,6 +13,7 @@ import { cloneAsset } from "../../features/explorer/assetClone";
 import { useAssetVisibility } from "../../features/explorer/assetVisibility";
 import { createMultiHostLogTabId, MULTI_HOST_LOG_TAB_ID } from "../../features/logs/logTailTab";
 import { createFleetHealthTabId, FLEET_HEALTH_TAB_ID } from "../../features/fleet/fleetHealthTab";
+import { KUBE_OVERVIEW_TAB_ID, kubeOverviewTab } from "../../features/kube/kubeModel";
 import { terminalLinkCommands } from "./terminalLinkCommands";
 import { terminalLinkSource } from "../../features/terminal/terminalLinkRegistry";
 import { workspaceLayoutTree } from "../paneLayout";
@@ -309,6 +310,13 @@ export function useJumpCommands({ assets, snippets, onEditAsset, onShowHosts }: 
         hint: t("Host status of the current project · read-only · refresh manually"),
         icon: IconActivity,
         run: () => addTab({ id: createFleetHealthTabId(), kind: "log", title: t("Host overview"), closable: true }),
+      },
+      {
+        id: KUBE_OVERVIEW_TAB_ID,
+        label: t("Kubernetes overview"),
+        hint: t("Health of every Kubernetes cluster asset · search across clusters"),
+        icon: IconLayers,
+        run: () => addTab(kubeOverviewTab()),
       },
       {
         id: "settings",

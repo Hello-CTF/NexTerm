@@ -1353,6 +1353,36 @@
       "channel": false,
       "stream": "none"
     },
+    "kube_helm_history": {
+      "scope": "kube",
+      "nested": false,
+      "channel": false,
+      "stream": "none"
+    },
+    "kube_helm_release": {
+      "scope": "kube",
+      "nested": false,
+      "channel": false,
+      "stream": "none"
+    },
+    "kube_helm_releases": {
+      "scope": "kube",
+      "nested": false,
+      "channel": false,
+      "stream": "none"
+    },
+    "kube_helm_uninstall": {
+      "scope": "kube",
+      "nested": false,
+      "channel": false,
+      "stream": "none"
+    },
+    "kube_helm_uninstall_plan": {
+      "scope": "kube",
+      "nested": false,
+      "channel": false,
+      "stream": "none"
+    },
     "kube_info": {
       "scope": "kube",
       "nested": false,
@@ -1383,6 +1413,12 @@
       "channel": false,
       "stream": "none"
     },
+    "kube_overview": {
+      "scope": "kube",
+      "nested": false,
+      "channel": false,
+      "stream": "none"
+    },
     "kube_replicas": {
       "scope": "kube",
       "nested": false,
@@ -1396,6 +1432,12 @@
       "stream": "none"
     },
     "kube_scale": {
+      "scope": "kube",
+      "nested": false,
+      "channel": false,
+      "stream": "none"
+    },
+    "kube_search": {
       "scope": "kube",
       "nested": false,
       "channel": false,

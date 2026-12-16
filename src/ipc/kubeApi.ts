@@ -16,6 +16,15 @@ import { bytesToBase64 } from "../ui/base64";
 
 export type { KubeAccess, KubeClusterInfo, KubeconfigContext, KubeEvent, KubePodContainers, KubeResourceRef, KubeRow, KubeTable };
 export type {
+  HelmPlanObject,
+  HelmRelease,
+  HelmReleaseDetail,
+  HelmReleaseList,
+  HelmUninstallPlan,
+  HelmUninstallResult,
+  KubeClusterSummary,
+  KubeSearchQuery,
+  KubeSearchResult,
   KubeApplyResult,
   KubeCreateItem,
   KubeCreateResult,
@@ -88,6 +97,16 @@ export const kubeApi = {
   approveExecPlugin: (command: string, args: string[]) => call("kube_exec_plugin_approve", { command, args }),
   info: (assetId: string, refresh = false) => call("kube_info", { assetId, refresh }),
   namespaces: (assetId: string) => call("kube_namespaces", { assetId }),
+  // overview reads the health summary of the given clusters, or of every cluster asset when none are given.
+  overview: (assetIds?: string[]) => call("kube_overview", assetIds && assetIds.length > 0 ? { assetIds } : {}),
+  search: (query: { kind: string; namespace?: string; name: string; assetIds?: string[] }) => call("kube_search", query),
+  helmReleases: (assetId: string, namespace: string) => call("kube_helm_releases", { assetId, namespace }),
+  helmHistory: (assetId: string, namespace: string, name: string) => call("kube_helm_history", { assetId, namespace, name }),
+  helmRelease: (assetId: string, namespace: string, name: string, revision = 0) =>
+    call("kube_helm_release", { assetId, namespace, name, ...(revision > 0 ? { revision } : {}) }),
+  helmUninstallPlan: (assetId: string, namespace: string, name: string) => call("kube_helm_uninstall_plan", { assetId, namespace, name }),
+  helmUninstall: (assetId: string, namespace: string, name: string, digest: string, confirmWide: boolean, productionConfirmation?: unknown) =>
+    call("kube_helm_uninstall", { assetId, namespace, name, digest, confirmWide, productionConfirmation }),
   list: (assetId: string, resource: KubeResourceRef, namespace: string) => call("kube_list", { assetId, resource, namespace }),
   get: (assetId: string, resource: KubeResourceRef, namespace: string, name: string) =>
     call("kube_get", { assetId, resource, namespace, name }),

@@ -76,3 +76,19 @@ func (r *StoreResolver) ResolveKubeAsset(ctx context.Context, id string) (Asset,
 	asset.Version = strings.Join(version, "/")
 	return asset, nil
 }
+
+// ListKubeAssets lists the caller's live cluster assets.
+func (r *StoreResolver) ListKubeAssets(ctx context.Context) ([]KubeAssetSummary, error) {
+	if r == nil || r.store == nil {
+		return nil, errors.New("kubernetes asset store is not configured")
+	}
+	rows, err := r.store.AssetListKind(ctx, AssetKind)
+	if err != nil {
+		return nil, err
+	}
+	assets := make([]KubeAssetSummary, 0, len(rows))
+	for _, row := range rows {
+		assets = append(assets, KubeAssetSummary{ID: row.ID, Name: row.Name})
+	}
+	return assets, nil
+}

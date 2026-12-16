@@ -50,7 +50,7 @@ func DisplayCall(call Call) string {
 			timezone = "UTC"
 		}
 		return compactDisplay(call.Name + " " + displayValue(strings.TrimSpace(args.Schedule)) + " (" + timezone + ") " + displayValue(strings.TrimSpace(args.Prompt)))
-	case "kube_list", "kube_get", "kube_describe", "kube_logs", "kube_events":
+	case "kube_list", "kube_get", "kube_describe", "kube_logs", "kube_events", "kube_helm_releases", "kube_helm_release":
 		return displayKubeCall(call)
 	case CancelScheduledJobTool:
 		var args CancelScheduledJobArgs

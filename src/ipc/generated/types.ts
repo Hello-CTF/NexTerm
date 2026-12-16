@@ -1625,6 +1625,67 @@ export type GroupMoveRequest = {
   beforeId?: string;
 };
 
+export type HelmPlanObject = {
+  apiVersion: string;
+  kind: string;
+  namespace?: string;
+  name: string;
+  unserved?: boolean;
+  clusterScoped?: boolean;
+  outsideNamespace?: boolean;
+  ownedBy?: string;
+};
+
+export type HelmRelease = {
+  name: string;
+  namespace: string;
+  revision: number;
+  status: string;
+  chart: string;
+  chartVersion: string;
+  appVersion?: string;
+  updated?: string;
+  description?: string;
+  driver: string;
+  error?: string;
+  mismatch?: boolean;
+};
+
+export type HelmReleaseDetail = HelmRelease & {
+  values: string;
+  computedValues: string;
+  manifest: string;
+  notes?: string;
+};
+
+export type HelmReleaseList = {
+  releases: HelmRelease[];
+  warnings?: string[];
+  truncated?: boolean;
+};
+
+export type HelmUninstallPlan = {
+  release: string;
+  namespace: string;
+  revision: number;
+  delete: HelmPlanObject[];
+  keep: HelmPlanObject[];
+  foreign: HelmPlanObject[];
+  storage: string[];
+  denied?: string[];
+  wide?: boolean;
+  digest: string;
+};
+
+export type HelmUninstallResult = {
+  deleted: string[];
+  alreadyGone?: string[];
+  kept?: string[];
+  notOwned?: string[];
+  failed?: string[];
+  storageDeleted: boolean;
+};
+
 export type HelperOfflineDTO = {
   fileName: string;
   sha256: string;
@@ -2028,6 +2089,22 @@ export type KubeClusterInfo = {
   partialErrors?: string[];
 };
 
+export type KubeClusterSummary = {
+  assetId: string;
+  name: string;
+  reachable: boolean;
+  version?: string;
+  nodesReady?: number | null;
+  nodesTotal?: number | null;
+  nodesMore?: boolean;
+  podsNotRunning?: number | null;
+  podsMore?: boolean;
+  warningEvents?: number | null;
+  warningEventsMore?: boolean;
+  error?: string;
+  problems?: string[];
+};
+
 export type KubeColumn = {
   name: string;
   type: string;
@@ -2118,6 +2195,27 @@ export type KubeForward = {
   endpoint: KubeEndpoint;
 };
 
+export type KubeHelmListRequest = {
+  assetId: string;
+  namespace?: string;
+};
+
+export type KubeHelmReleaseRequest = {
+  assetId: string;
+  namespace: string;
+  name: string;
+  revision?: number;
+};
+
+export type KubeHelmUninstallRequest = {
+  assetId: string;
+  namespace: string;
+  name: string;
+  digest: string;
+  confirmWide?: boolean;
+  productionConfirmation?: unknown;
+};
+
 export type KubeKubeconfigParseRequest = {
   kubeconfig: string;
 };
@@ -2146,6 +2244,10 @@ export type KubeObjectRequest = {
   namespace?: string;
   name: string;
   productionConfirmation?: unknown;
+};
+
+export type KubeOverviewRequest = {
+  assetIds?: string[];
 };
 
 export type KubePodContainers = {
@@ -2189,6 +2291,34 @@ export type KubeScaleRequest = {
   name: string;
   replicas: number;
   productionConfirmation?: unknown;
+};
+
+export type KubeSearchCluster = {
+  assetId: string;
+  name: string;
+  matches: number;
+  truncated?: boolean;
+  error?: string;
+};
+
+export type KubeSearchMatch = {
+  assetId: string;
+  cluster: string;
+  namespace?: string;
+  name: string;
+};
+
+export type KubeSearchQuery = {
+  assetIds?: string[];
+  kind: string;
+  namespace?: string;
+  name: string;
+};
+
+export type KubeSearchResult = {
+  matches: KubeSearchMatch[];
+  clusters: KubeSearchCluster[];
+  truncated: boolean;
 };
 
 export type KubeStreamRequest = {

@@ -1,5 +1,6 @@
 import type { KubeResource, KubeResourceRef, KubeRow, KubeStreamEvent } from "../../ipc/kubeApi";
 import { getProductionChallenge, type KubeProductionChallenge } from "../production/productionChallenge";
+import { t } from "../../i18n";
 
 export const PODS: KubeResourceRef = { group: "", version: "v1", resource: "pods" };
 
@@ -88,4 +89,11 @@ export function kubeConfirmation(challenge: KubeProductionChallenge, environment
     commandHash: challenge.commandHash,
     ...(environmentNames.length > 0 ? { environmentNames } : {}),
   };
+}
+
+// The tool tab of the multi-cluster overview: a cluster tab without an asset, one per window.
+export const KUBE_OVERVIEW_TAB_ID = "kube-overview";
+
+export function kubeOverviewTab() {
+  return { id: KUBE_OVERVIEW_TAB_ID, kind: "kube" as const, title: t("Kubernetes overview"), closable: true };
 }

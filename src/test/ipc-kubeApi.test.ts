@@ -72,6 +72,29 @@ describe("kubeApi unary wrappers", () => {
     ]);
   });
 
+  it("sends the overview, search and Helm commands", async () => {
+    await kubeApi.overview();
+    await kubeApi.overview(["a1"]);
+    await kubeApi.search({ kind: "pods", name: "web" });
+    await kubeApi.helmReleases("a1", "");
+    await kubeApi.helmHistory("a1", "apps", "web");
+    await kubeApi.helmRelease("a1", "apps", "web");
+    await kubeApi.helmRelease("a1", "apps", "web", 3);
+    await kubeApi.helmUninstallPlan("a1", "apps", "web");
+    await kubeApi.helmUninstall("a1", "apps", "web", "d1", true, { confirmed: true });
+    expect(mocks.call.mock.calls).toEqual([
+      ["kube_overview", {}],
+      ["kube_overview", { assetIds: ["a1"] }],
+      ["kube_search", { kind: "pods", name: "web" }],
+      ["kube_helm_releases", { assetId: "a1", namespace: "" }],
+      ["kube_helm_history", { assetId: "a1", namespace: "apps", name: "web" }],
+      ["kube_helm_release", { assetId: "a1", namespace: "apps", name: "web" }],
+      ["kube_helm_release", { assetId: "a1", namespace: "apps", name: "web", revision: 3 }],
+      ["kube_helm_uninstall_plan", { assetId: "a1", namespace: "apps", name: "web" }],
+      ["kube_helm_uninstall", { assetId: "a1", namespace: "apps", name: "web", digest: "d1", confirmWide: true, productionConfirmation: { confirmed: true } }],
+    ]);
+  });
+
   it("sends exec input as base64 and resizes by stream id", async () => {
     await kubeApi.execInput("s-9", new TextEncoder().encode("ls\n"));
     await kubeApi.execResize("s-9", 120, 40);

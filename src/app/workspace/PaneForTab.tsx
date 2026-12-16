@@ -24,6 +24,7 @@ import {
   ForwardPanel,
   HostAiHistoryPanel,
   HostDetailView,
+  KubeOverview,
   KubePanel,
   LogViewer,
   MountPanel,
@@ -37,6 +38,7 @@ import { BrowserPane } from "../../features/browser/BrowserPane";
 import { EmptyState } from "./EmptyStates";
 import { previewKind } from "../../features/files/fileTypes";
 import { isDirtyFileEditor } from "../../features/files/editorGuards";
+import { KUBE_OVERVIEW_TAB_ID } from "../../features/kube/kubeModel";
 import { t } from "../../i18n";
 
 // LazyDevicesView loads device management lazily: it reaches env through the auth store, and lazy loading keeps it out of the desktop test module graph.
@@ -261,7 +263,8 @@ export const PaneForTab = memo(function PaneForTab({
     case "host":
       return <Lazy><HostDetailView assetId={tab.assetId} visible={active} /></Lazy>;
     case "kube":
-      return tab.assetId ? <Lazy><KubePanel assetId={tab.assetId} visible={active} /></Lazy> : <EmptyState />;
+      if (tab.assetId) return <Lazy><KubePanel assetId={tab.assetId} visible={active} /></Lazy>;
+      return tab.id === KUBE_OVERVIEW_TAB_ID ? <Lazy><KubeOverview visible={active} /></Lazy> : <EmptyState />;
     case "background":
       return (
         <Lazy>
