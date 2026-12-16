@@ -171,7 +171,7 @@ func (e *Egress) OperatorProxy(ctx context.Context, proxy ProxyFunc, dial DialFu
 		// to it, and only an address judged here is refused.
 		if _, err := e.guard.Check(ctx, request.URL.Hostname()); err != nil {
 			var guardErr *Error
-			if !errors.As(err, &guardErr) || guardErr.Refused() {
+			if !errors.As(err, &guardErr) || guardErr.Reason != ReasonUnresolved {
 				return nil, e.UserError(err)
 			}
 		}
@@ -207,6 +207,13 @@ func proxyAddress(proxyURL *url.URL) string {
 func Refused(err error) bool {
 	var guardErr *Error
 	return errors.As(err, &guardErr)
+}
+
+// PolicyRefused reports whether err carries a refusal by the policy itself, which stays until an administrator changes
+// the settings, rather than a lookup or settings failure that may pass.
+func PolicyRefused(err error) bool {
+	var guardErr *Error
+	return errors.As(err, &guardErr) && guardErr.Refused()
 }
 
 // Refusal returns the account's error a policy refusal inside err carries, or nil when err is not one, so a caller

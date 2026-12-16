@@ -21,6 +21,13 @@ func TestReconnectStopsOnAnOutboundPolicyRefusal(t *testing.T) {
 	if !isNonRetryableReconnectError(wrapped) {
 		t.Fatal("a refusal is retried")
 	}
+	if code := sessionStatusErrorCode(wrapped); code != "forbidden" {
+		t.Fatalf("status code = %q, want forbidden", code)
+	}
+	// A name that does not resolve now may resolve on the next attempt.
+	if isNonRetryableReconnectError(egress.Check(context.Background(), "unresolved.example")) {
+		t.Fatal("a lookup failure stops reconnecting")
+	}
 	if message := userMessage(refused); !strings.Contains(message, "An administrator can allow connections to the server host") {
 		t.Fatalf("status message = %q", message)
 	}

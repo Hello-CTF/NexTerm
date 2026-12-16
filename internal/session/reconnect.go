@@ -379,7 +379,7 @@ func (m *Manager) reconnectLoop(ctx context.Context, session *Session, generatio
 
 func isNonRetryableReconnectError(err error) bool {
 	// The server's outbound connection policy refuses the target until an administrator changes it.
-	if netguard.Refused(err) {
+	if netguard.PolicyRefused(err) {
 		return true
 	}
 	var appErr *ipc.Error
