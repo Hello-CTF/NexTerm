@@ -51,6 +51,7 @@ import {
   IconFolder,
   IconGlobe,
   IconLoader,
+  IconLayers,
   IconList,
   IconPlay,
   IconPlug,
@@ -68,6 +69,8 @@ import { SshImportDialog } from "./SshImportDialog";
 import { InventoryDialog } from "./InventoryDialog";
 import { DeviceTreeRow, useDeviceTree } from "../fleet/DeviceTreeSection";
 import { hostDetailLabel, openHostDetail } from "../hosts/hostDetail";
+import { kubeOverviewTab } from "../kube/kubeModel";
+import { KUBE_ASSET_KIND } from "../../ipc/kubeApi";
 import { BulkMaintenanceDialog } from "../execbatch/BulkMaintenancePanel";
 import { ProjectSelector } from "./ProjectSelector";
 import {
@@ -1062,6 +1065,9 @@ export function AssetTree() {
         : []),
       ...(detailLabel
         ? [{ kind: "item" as const, label: detailLabel, icon: <IconServer size={13} />, onSelect: () => openHostDetail(asset.id) }]
+        : []),
+      ...(asset.kind === KUBE_ASSET_KIND
+        ? [{ kind: "item" as const, label: tr("Kubernetes overview"), icon: <IconLayers size={13} />, onSelect: () => useUi.getState().addTab(kubeOverviewTab()) }]
         : []),
       ...(canWake(asset.options)
         ? [{
