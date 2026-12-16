@@ -110,10 +110,13 @@ type Config struct {
 	// ForwardTargetsChanged is called after the administrator changes the remote forward target settings; nil
 	// skips it.
 	ForwardTargetsChanged func()
-	Version               string
-	MaxRPCBytes           int64
-	Logger                *slog.Logger
-	WebSocket             WebSocketConfig
+	// EgressTargetsChanged is called after the administrator changes the outbound connection settings, the shared
+	// list of refused addresses included, so new connections read them at once; nil skips it.
+	EgressTargetsChanged func()
+	Version              string
+	MaxRPCBytes          int64
+	Logger               *slog.Logger
+	WebSocket            WebSocketConfig
 }
 
 type Server struct {
@@ -124,6 +127,7 @@ type Server struct {
 	environment           ipc.Environment
 	accounts              *account.Accounts
 	forwardTargetsChanged func()
+	egressTargetsChanged  func()
 	accountThrottle       accountThrottles
 	mfaTickets            *mfaTicketStore
 	mfaLock               *mfaLockout
@@ -335,6 +339,7 @@ func New(config Config) (*Server, error) {
 		options: config.Options, realIP: realip.NewResolver(trustedProxyCIDRs, config.Options.TrustForwardedFor), dispatcher: config.Dispatcher, peerDispatcher: config.PeerDispatcher, environment: config.Environment,
 		accounts:              config.Accounts,
 		forwardTargetsChanged: config.ForwardTargetsChanged,
+		egressTargetsChanged:  config.EgressTargetsChanged,
 		accountThrottle: accountThrottles{
 			login:     account.NewLoginThrottle(),
 			loginIP:   account.NewLoginThrottleWithPolicy(account.LoginIPThrottlePolicy),

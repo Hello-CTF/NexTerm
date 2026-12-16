@@ -1,0 +1,58 @@
+package account
+
+import (
+	"context"
+
+	"github.com/Hello-CTF/NexTerm/internal/netguard"
+)
+
+// EgressServerHostSettingKey holds the administrator's switch that lets the connections the server opens for an
+// account (SSH, Telnet, databases, remote desktops, Kubernetes, AI providers and the like) reach the server host:
+// loopback and the server's own addresses. It is off until turned on.
+const EgressServerHostSettingKey = "server.egress_server_host"
+
+// EgressPrivateTargetsSettingKey holds the administrator's switch that lets those connections reach private network
+// addresses. Unlike the remote forward switch it is on until turned off.
+const EgressPrivateTargetsSettingKey = "server.egress_private_targets"
+
+// EgressTargetSettings reads the administrator's outbound connection settings from the setting table. The list of
+// refused addresses is shared with remote forwards.
+func EgressTargetSettings(ctx context.Context, settings SettingReader) (netguard.Settings, error) {
+	serverHost, _, err := settings.SettingGet(ctx, EgressServerHostSettingKey)
+	if err != nil {
+		return netguard.Settings{}, err
+	}
+	private, found, err := settings.SettingGet(ctx, EgressPrivateTargetsSettingKey)
+	if err != nil {
+		return netguard.Settings{}, err
+	}
+	denied, _, err := settings.SettingGet(ctx, ForwardDeniedTargetsSettingKey)
+	if err != nil {
+		return netguard.Settings{}, err
+	}
+	deny, _, err := netguard.ParsePrefixList(denied)
+	if err != nil {
+		return netguard.Settings{}, err
+	}
+	return netguard.Settings{AllowServerHost: serverHost == "true", AllowPrivate: !found || private != "false", Deny: deny}, nil
+}
+
+// EgressServerHostAllowed reports whether the server's own connections for accounts may reach the server host.
+func (a *Accounts) EgressServerHostAllowed(ctx context.Context) (bool, error) {
+	return a.boolSetting(ctx, EgressServerHostSettingKey)
+}
+
+func (a *Accounts) SetEgressServerHostAllowed(ctx context.Context, allowed bool) error {
+	return a.setBoolSetting(ctx, EgressServerHostSettingKey, allowed)
+}
+
+// EgressPrivateTargetsAllowed reports whether the server's own connections for accounts may reach private networks;
+// an unset switch allows them.
+func (a *Accounts) EgressPrivateTargetsAllowed(ctx context.Context) (bool, error) {
+	value, err := a.stringSetting(ctx, EgressPrivateTargetsSettingKey)
+	return value != "false", err
+}
+
+func (a *Accounts) SetEgressPrivateTargetsAllowed(ctx context.Context, allowed bool) error {
+	return a.setBoolSetting(ctx, EgressPrivateTargetsSettingKey, allowed)
+}
