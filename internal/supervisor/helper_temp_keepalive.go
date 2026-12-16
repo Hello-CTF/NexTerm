@@ -125,7 +125,7 @@ func (k temporaryKeepalive) empty() bool {
 // is recent. Directories also get a new modification time, which nothing
 // reads. Symbolic links are never followed and errors are skipped: the
 // next round tries again.
-func (k temporaryKeepalive) freshen(now time.Time) {
+func (k temporaryKeepalive) freshen(ctx context.Context, now time.Time) {
 	touch := func(path string, dir bool) {
 		if dir {
 			_ = os.Chtimes(path, now, now)
@@ -135,6 +135,10 @@ func (k temporaryKeepalive) freshen(now time.Time) {
 	}
 	for _, tree := range k.trees {
 		_ = filepath.WalkDir(tree, func(path string, entry fs.DirEntry, err error) error {
+			if ctx.Err() != nil {
+				// A stopping helper does not wait for a large history.
+				return filepath.SkipAll
+			}
 			if err != nil {
 				if entry != nil && entry.IsDir() {
 					return fs.SkipDir
@@ -149,6 +153,9 @@ func (k temporaryKeepalive) freshen(now time.Time) {
 		})
 	}
 	for _, path := range k.paths {
+		if ctx.Err() != nil {
+			return
+		}
 		info, err := os.Lstat(path)
 		if err != nil || info.Mode()&fs.ModeSymlink != 0 {
 			continue
@@ -168,7 +175,7 @@ func keepTemporaryFilesLoop(ctx context.Context, keep temporaryKeepalive, log *h
 		return
 	}
 	log.event("temporary_root", "trees", keep.trees, "paths", keep.paths)
-	keep.freshen(time.Now())
+	keep.freshen(ctx, time.Now())
 	ticker := time.NewTicker(temporaryFreshenInterval)
 	defer ticker.Stop()
 	for {
@@ -176,7 +183,7 @@ func keepTemporaryFilesLoop(ctx context.Context, keep temporaryKeepalive, log *h
 		case <-ctx.Done():
 			return
 		case now := <-ticker.C:
-			keep.freshen(now)
+			keep.freshen(ctx, now)
 		}
 	}
 }

@@ -3,6 +3,7 @@
 package supervisor
 
 import (
+	"context"
 	"os"
 	"path/filepath"
 	"syscall"
@@ -51,7 +52,7 @@ func TestTemporaryKeepaliveFreshensHelperFilesInATempRoot(t *testing.T) {
 
 	keep := newTemporaryKeepalive(stateDir, executable, []string{base})
 	now := time.Now().Truncate(time.Second)
-	keep.freshen(now)
+	keep.freshen(t.Context(), now)
 
 	for _, path := range aged {
 		if path == outside {
@@ -86,5 +87,49 @@ func TestTemporaryKeepaliveIgnoresAStableRoot(t *testing.T) {
 	keep := newTemporaryKeepalive(filepath.Join(stable, "daemon"), filepath.Join(stable, "bin", "helper"), []string{filepath.Join(t.TempDir(), "tmp")})
 	if !keep.empty() {
 		t.Fatalf("a helper outside every temporary directory keeps %+v fresh", keep)
+	}
+}
+
+// macOS links /var to /private/var: a state directory named through the link lies in a temp directory known by
+// its resolved path, and is kept fresh there.
+func TestTemporaryKeepaliveResolvesALinkedTempDirectory(t *testing.T) {
+	resolvedTemp := filepath.Join(t.TempDir(), "private", "var", "folders", "T")
+	stateDir := filepath.Join("nexterm", "daemon")
+	if err := os.MkdirAll(filepath.Join(resolvedTemp, stateDir), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	link := filepath.Join(t.TempDir(), "var")
+	if err := os.Symlink(filepath.Dir(filepath.Dir(resolvedTemp)), link); err != nil {
+		t.Fatal(err)
+	}
+	linked := filepath.Join(link, "folders", "T", stateDir)
+	keep := newTemporaryKeepalive(linked, "", []string{resolvedTemp})
+	if len(keep.trees) != 1 || keep.trees[0] != filepath.Join(resolvedTemp, stateDir) {
+		t.Fatalf("trees = %v, want the resolved state directory under %s", keep.trees, resolvedTemp)
+	}
+	if len(keep.paths) != 1 || keep.paths[0] != filepath.Join(resolvedTemp, "nexterm") {
+		t.Fatalf("paths = %v, want the resolved parent below the temp directory", keep.paths)
+	}
+}
+
+func TestTemporaryKeepaliveStopsWithItsContext(t *testing.T) {
+	base := t.TempDir()
+	stateDir := filepath.Join(base, "nexterm", "daemon")
+	file := filepath.Join(stateDir, "helper.pid")
+	if err := os.MkdirAll(stateDir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(file, []byte("1"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	old := time.Now().Add(-30 * 24 * time.Hour).Truncate(time.Second)
+	if err := os.Chtimes(file, old, old); err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	newTemporaryKeepalive(stateDir, "", []string{base}).freshen(ctx, time.Now())
+	if got := accessTime(t, file); !got.Equal(old) {
+		t.Fatalf("a cancelled keepalive still touched %s: %v", file, got)
 	}
 }
