@@ -170,6 +170,14 @@ An upgrade (detected from an existing `/opt/nexterm/nexterm-server`,
   configuration, or skips restarting a unit that was active before the
   interruption.
 
+Upgrading a multi-user server from 1.x changes what accounts can reach: the
+server now refuses connections to its own host by default. Accounts that use
+Ollama or another AI or speech service on `localhost`, SSH into the server
+itself, or reach databases, Telnet or RDP services on it fail until a super
+administrator turns on "Allow connections to the server host" (see [Outbound
+connections](#outbound-connections)). WinRM assets that use Kerberos must
+also list their KDC addresses.
+
 Options: `--source DIR` (payload directory, default the script's own),
 `--root DIR` (staged install prefix, for testing), `--rollback`,
 `--keep-database` (with `--rollback`), `--no-enable`, `-y`/`--yes`. An interrupted first install is resumed by re-running the
@@ -427,6 +435,97 @@ on the server machine or read its files on an account's behalf:
 
 Only open access lifts these limits: `--auth off`, or `--auth loopback`
 listening on loopback when no account is signed in.
+
+## Outbound connections
+
+With accounts enabled, every connection the server opens for an account is
+checked against an administrator policy: SSH hosts and their HTTP/SOCKS5
+proxies, Telnet, WinRM, MySQL/PostgreSQL/Redis, RDP/VNC, the Kubernetes API,
+AI and speech service URLs and proxies, reachability and port probes, and
+Wake-on-LAN packets. The server resolves the name, checks every address and
+dials only an address that passed, on every connection, so reconnects,
+redirects and DNS rebinding are checked too. A hop through a jump host or
+device is dialed from there and is not checked, and neither is the host
+behind an account's own proxy (the proxy itself is). Open access (`--auth
+off`, or `--auth loopback` listening on loopback), the desktop and the
+mobile apps have no policy.
+
+A super administrator changes the settings in Settings → Account and sync →
+User management → Outbound connections. They are stored in the database, not
+in the env files; every change is audited and applies to new connections and
+reconnects. Open connections stay connected, except remote forwards, which
+are checked again.
+
+- Always refused, whatever the switches say: link-local addresses, including
+  cloud metadata and wireserver endpoints (169.254.169.254, fd00:ec2::254,
+  100.100.100.200, 168.63.129.16), unspecified addresses, IANA
+  special-purpose ranges, numeric host forms such as `127.1` or
+  `2130706433`, and the list below.
+- `server.egress_server_host`, "Allow connections to the server host",
+  default off: loopback and the server's own interface addresses are
+  refused. Link-local addresses on the server's interfaces stay refused when
+  it is on.
+- `server.egress_private_targets`, "Allow connections to private networks",
+  default on: RFC 1918, ULA and CGNAT addresses are allowed. Turn it off to
+  allow only public addresses; hosts on private networks stay reachable
+  through a jump host or device.
+- `server.forward_denied_targets`, "Addresses the server may never connect
+  to": up to 256 IP addresses or CIDRs, refused for every connection above
+  and for remote forwards. List the server's own public addresses here when
+  it sits behind 1:1 NAT.
+- `server.egress_unresolved_via_proxy`, "Let the server's proxy resolve
+  names this server cannot", default off: with an HTTP proxy in the server's
+  environment (`HTTPS_PROXY` and similar), AI, speech and Kubernetes
+  requests to a name the server cannot resolve are refused; when on, the
+  proxy resolves and connects to them unchecked.
+- `server.egress_pin_proxy_targets`, "Send HTTPS requests through the
+  server's proxy to the checked address", default off: requests through the
+  environment proxy are checked by name, then the proxy resolves the name
+  itself. When on, HTTPS through an `http://` proxy is sent as `CONNECT
+  <checked-ip>:<port>`, with TLS still verified against the host name. A
+  proxy that allows traffic by domain name refuses such requests, so turn it
+  on only when the proxy accepts IP addresses. Plain HTTP, an `https://` or
+  SOCKS5 environment proxy, and names let through by the previous setting
+  are never pinned.
+
+Remote forwards are dialed by the server for connections accepted on an SSH
+host, so they keep stricter rules on every server, open access included:
+only public addresses, unless `server.forward_private_targets` ("Allow
+remote forwards to private network targets", default off) allows private
+ones. Loopback, link-local, cloud metadata and the server's own addresses
+stay refused. Each accepted connection is checked, and a settings change
+closes open connections whose target is now refused. Local forwards, SOCKS
+and saved rules dial through the SSH session and are not restricted.
+
+On a server with accounts, a WinRM asset that uses Kerberos must list its
+KDC addresses, because realm DNS lookups are off; connecting without them
+fails with a message asking for them. Each listed KDC is resolved and
+checked again for every ticket, and only the checked IP address is dialed
+(port 88 unless the entry names another). KDC connections do not use the
+account's proxy. Cross-realm referrals are not followed.
+
+A refused name gets one generic message and the detail goes to the server
+log at warning level. Only a super administrator is told that an address
+belongs to the server and can be allowed. Name lookups are cached for 30
+seconds (failures for 5 seconds); at most 8 run at once, and at most 2 per
+account.
+
+## MCP endpoint
+
+With accounts enabled, the full server serves MCP clients at `/mcp` on its
+own address, behind the same TLS reverse proxy as the web UI. It is off
+until a super administrator turns on "Allow MCP clients on this server" in
+Settings → Account and sync; the switch is read on every request, so turning
+it off applies at once. Each account then creates its own tokens there, and
+clients send them as `Authorization: Bearer <token>`. Open access (`--auth
+off`) and the sync-only peer offer no MCP endpoint.
+
+Requests whose secret opens no token are rate limited per client address and
+recorded in the audit log as failed sign-ins; once an address keeps
+guessing, its wrong secrets are answered with 429, while a valid token from
+the same address still works. A super administrator can list and revoke
+every account's tokens; an account's tokens are revoked when its credentials
+change or an administrator disables or resets it.
 
 ## Vault requirement
 

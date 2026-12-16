@@ -27,6 +27,9 @@
 - **AI assistant**: diagnoses from terminal, files, and containers; writes wait for you
 - **Layout templates**: save a split layout, then reopen a host's terminals with it and run startup snippets
 - **Everyday ops**: remote files (text editing; previews of images, PDF, audio/video, Markdown and HTML; including trzsz in-terminal transfer), Docker, MySQL / PostgreSQL / Redis, port forwarding, live host monitoring
+- **Kubernetes**: browse and operate clusters in a k9s-style tab, check every cluster's health in one overview and search across them, view and uninstall Helm releases
+- **MCP server**: let Claude Code and other MCP clients use NexTerm's tools with scoped bearer tokens; off by default
+- **Voice input**: dictate into the AI input box or a terminal with OpenAI-compatible, Qwen3-ASR, Doubao, Deepgram or AssemblyAI recognition, with hotwords and corrections
 - **Windows ops**: WinRM terminals keep variables and the current directory in one PowerShell; manage Windows services, follow event logs, and monitor host metrics through PowerShell; batch execution runs in PowerShell or cmd
 - **Every connection**: SSH, WinRM, Telnet, local shells, managed devices, RDP / VNC
 - **Easy migration**: import hosts from OpenSSH config, Termius, PuTTY, MobaXterm, Xshell, SecureCRT

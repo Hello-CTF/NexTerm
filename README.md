@@ -27,6 +27,9 @@
 - **AI 助手**：读取终端、文件和容器排查问题，写操作经你确认
 - **布局模板**：保存分屏布局，按模板打开主机的多个终端并运行启动片段
 - **日常运维**：远程文件（编辑文本，预览图片、PDF、音视频、Markdown 和 HTML；含 trzsz 终端内传输）、Docker、MySQL / PostgreSQL / Redis、端口转发、主机实时监控
+- **Kubernetes**：在 k9s 风格的标签页中浏览和操作集群，一个总览查看所有集群的健康状况并跨集群搜索，查看和卸载 Helm release
+- **MCP 服务器**：让 Claude Code 等 MCP 客户端通过限定范围的 Bearer 令牌使用 NexTerm 的工具，默认关闭
+- **语音输入**：在 AI 输入框或终端中语音输入，支持 OpenAI 兼容接口、Qwen3-ASR、豆包、Deepgram、AssemblyAI 识别，以及热词和纠错
 - **Windows 运维**：WinRM 终端在同一个 PowerShell 中保留变量和当前目录；通过 PowerShell 管理 Windows 服务、跟随事件日志和监控主机指标；批量执行可选 PowerShell 或 cmd
 - **所有连接**：SSH、WinRM、Telnet、本机终端、受管设备、RDP / VNC
 - **迁移方便**：从 OpenSSH 配置、Termius、PuTTY、MobaXterm、Xshell、SecureCRT 导入主机
