@@ -121,7 +121,7 @@ func TestOverviewReportsEachClusterAndTimesOutSlowOnes(t *testing.T) {
 		t.Fatalf("slow row = %+v", b)
 	}
 	c := rows[2]
-	if !c.Reachable || c.NodesTotal != nil || c.PodsNotRunning == nil || len(c.Problems) != 1 || !strings.HasPrefix(c.Problems[0], "nodes: ") {
+	if !c.Reachable || c.NodesTotal != nil || c.PodsNotRunning == nil || len(c.Problems) != 1 || !strings.HasPrefix(c.Problems[0], "Nodes: ") {
 		t.Fatalf("limited row = %+v", c)
 	}
 

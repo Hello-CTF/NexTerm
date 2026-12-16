@@ -11,7 +11,6 @@ import (
 
 	"github.com/Hello-CTF/NexTerm/internal/ipc"
 	"github.com/Hello-CTF/NexTerm/internal/msg"
-	"sigs.k8s.io/yaml"
 )
 
 const (
@@ -118,22 +117,34 @@ func (c *client) helmPlan(ctx context.Context, namespace, release string) (HelmU
 	}
 	record, err := c.readHelm(ctx, refs[0])
 	if err != nil {
-		return HelmUninstallPlan{}, ipc.WrapError(ipc.CodeIO, msg.Sprintf("The Helm release cannot be read: %v", err), err)
+		return HelmUninstallPlan{}, err
 	}
 	plan := HelmUninstallPlan{Release: release, Namespace: namespace, Revision: refs[0].revision, Delete: []HelmPlanObject{}, Keep: []HelmPlanObject{}}
-	for _, document := range manifestDocuments(record.Manifest) {
-		var object map[string]any
-		if err := yaml.Unmarshal([]byte(document), &object); err != nil {
-			return HelmUninstallPlan{}, ipc.NewError(ipc.CodeBadParam, msg.T("The release manifest cannot be read; uninstall it with the helm CLI"))
+	unreadable := ipc.NewError(ipc.CodeBadParam, msg.T("The release manifest cannot be read; uninstall it with the helm CLI"))
+	objects, err := manifestObjects(record.Manifest)
+	if err != nil {
+		return HelmUninstallPlan{}, unreadable
+	}
+	// Objects whose kind the cluster serves only in another API group cannot be found reliably; they refuse the
+	// uninstall like a denied deletion.
+	var elsewhere []string
+	for _, entry := range objects {
+		if entry.err != nil {
+			return HelmUninstallPlan{}, unreadable
 		}
-		if object == nil {
-			continue
-		}
+		object := entry.object
 		item := HelmPlanObject{APIVersion: stringField(object, "apiVersion"), Kind: stringField(object, "kind"), Name: stringField(object, "metadata", "name"), Namespace: stringField(object, "metadata", "namespace")}
 		if item.Kind == "" || item.Name == "" {
-			continue
+			return HelmUninstallPlan{}, unreadable
 		}
 		resource, err := c.resourceForKind(ctx, item.APIVersion, item.Kind)
+		if err != nil && notFound(err) {
+			resource, err = c.servedElsewhere(ctx, item)
+			if errors.Is(err, errOtherGroup) {
+				elsewhere = append(elsewhere, msg.Sprintf("%s (its kind is served only by another API group; use the helm CLI)", item.label()))
+				err = nil
+			}
+		}
 		switch {
 		case err != nil && notFound(err):
 			item.Unserved = true
@@ -161,9 +172,11 @@ func (c *client) helmPlan(ctx context.Context, namespace, release string) (HelmU
 		plan.Storage = append(plan.Storage, ref.driver+"/"+ref.object)
 	}
 	sort.Strings(plan.Storage)
-	if plan.Denied, err = c.uninstallDenied(ctx, plan, refs); err != nil {
+	denied, err := c.uninstallDenied(ctx, plan, refs)
+	if err != nil {
 		return HelmUninstallPlan{}, err
 	}
+	plan.Denied = append(elsewhere, denied...)
 	parts := []string{"helm-uninstall-v1", namespace, release, strconv.Itoa(plan.Revision)}
 	for _, item := range plan.Delete {
 		parts = append(parts, "delete", item.APIVersion, item.Kind, item.Namespace, item.Name, strconv.FormatBool(item.Unserved))
@@ -174,6 +187,36 @@ func (c *client) helmPlan(ctx context.Context, namespace, release string) (HelmU
 	parts = append(parts, plan.Storage...)
 	plan.Digest = manifestDigest(parts...)
 	return plan, nil
+}
+
+var errOtherGroup = errors.New("kind served by another group")
+
+// servedElsewhere finds the kind of an object whose apiVersion the cluster no longer serves: through another version
+// of its group (a release installed with policy/v1beta1 lives on under policy/v1). A kind discovery lists only in
+// another group is errOtherGroup; a kind listed nowhere is not found, so nothing of it is left.
+func (c *client) servedElsewhere(ctx context.Context, item HelmPlanObject) (KubeResource, error) {
+	group, _, found := strings.Cut(item.APIVersion, "/")
+	if !found {
+		group = ""
+	}
+	info, err := c.discover(ctx, true)
+	if err != nil {
+		return KubeResource{}, err
+	}
+	other := false
+	for _, resource := range info.Resources {
+		if resource.Kind != item.Kind {
+			continue
+		}
+		if resource.Group == group {
+			return resource, nil
+		}
+		other = true
+	}
+	if other {
+		return KubeResource{}, errOtherGroup
+	}
+	return KubeResource{}, ipc.NewError(ipc.CodeNotFound, msg.Sprintf("The cluster does not serve the kind %s", item.Kind))
 }
 
 // uninstallDenied asks the API server whether the credentials may delete every object and storage object of the

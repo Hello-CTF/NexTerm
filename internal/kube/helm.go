@@ -1,13 +1,13 @@
 package kube
 
 import (
+	"bufio"
 	"bytes"
 	"compress/gzip"
 	"context"
 	"encoding/base64"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"io"
 	"net/http"
 	"net/url"
@@ -19,6 +19,7 @@ import (
 
 	"github.com/Hello-CTF/NexTerm/internal/ipc"
 	"github.com/Hello-CTF/NexTerm/internal/msg"
+	utilyaml "k8s.io/apimachinery/pkg/util/yaml"
 	"sigs.k8s.io/yaml"
 )
 
@@ -119,17 +120,17 @@ type helmRef struct {
 func decodeHelmRelease(text string) (helmRecord, error) {
 	raw, err := base64.StdEncoding.DecodeString(strings.TrimSpace(text))
 	if err != nil {
-		return helmRecord{}, fmt.Errorf("release is not base64: %w", err)
+		return helmRecord{}, helmDecodeError(err)
 	}
 	if bytes.HasPrefix(raw, gzipMagic) {
 		reader, err := gzip.NewReader(bytes.NewReader(raw))
 		if err != nil {
-			return helmRecord{}, fmt.Errorf("release is not gzip: %w", err)
+			return helmRecord{}, helmDecodeError(err)
 		}
 		defer reader.Close()
 		raw, err = io.ReadAll(io.LimitReader(reader, helmMaxDecoded+1))
 		if err != nil {
-			return helmRecord{}, fmt.Errorf("release cannot be decompressed: %w", err)
+			return helmRecord{}, helmDecodeError(err)
 		}
 	}
 	if len(raw) > helmMaxDecoded {
@@ -140,15 +141,20 @@ func decodeHelmRelease(text string) (helmRecord, error) {
 	}
 	var record helmRecord
 	if err := json.Unmarshal(raw, &record); err != nil {
-		return helmRecord{}, fmt.Errorf("release is not JSON: %w", err)
+		return helmRecord{}, helmDecodeError(err)
 	}
 	return record, nil
 }
 
 var (
-	errHelmTooLarge = errors.New("release is larger than 32 MiB when decompressed")
-	errHelmTooDeep  = errors.New("release nests too deeply")
+	errHelmTooLarge = ipc.NewError(ipc.CodeIO, msg.T("The Helm release is larger than 32 MiB when decompressed"))
+	errHelmTooDeep  = ipc.NewError(ipc.CodeIO, msg.T("The Helm release nests too deeply"))
 )
+
+// helmDecodeError reports a release whose storage is not Helm's encoding.
+func helmDecodeError(err error) error {
+	return ipc.WrapError(ipc.CodeIO, msg.T("The Helm release is not in Helm's storage format"), err)
+}
 
 // jsonDepthWithin reports whether the objects and arrays of a JSON text nest at most max levels deep.
 func jsonDepthWithin(data []byte, max int) bool {
@@ -281,13 +287,13 @@ func (c *client) readHelm(ctx context.Context, ref helmRef) (helmRecord, error) 
 	}
 	text, ok := object.Data["release"]
 	if !ok {
-		return helmRecord{}, errors.New("the storage object has no release entry")
+		return helmRecord{}, helmDecodeError(errors.New("no release entry"))
 	}
 	if ref.driver == HelmDriverSecret {
 		// The API returns Secret data base64-encoded; Helm's own text is inside.
 		inner, err := base64.StdEncoding.DecodeString(text)
 		if err != nil {
-			return helmRecord{}, fmt.Errorf("secret data is not base64: %w", err)
+			return helmRecord{}, helmDecodeError(err)
 		}
 		text = string(inner)
 	}
@@ -434,7 +440,7 @@ func (c *client) helmRevision(ctx context.Context, namespace, release string, re
 	}
 	record, err := c.readHelm(ctx, ref)
 	if err != nil {
-		return helmRef{}, helmRecord{}, ipc.WrapError(ipc.CodeIO, msg.Sprintf("The Helm release cannot be read: %v", err), err)
+		return helmRef{}, helmRecord{}, err
 	}
 	return ref, record, nil
 }
@@ -503,8 +509,8 @@ func coalesceValues(defaults, overrides any) any {
 	return base
 }
 
-// RedactValues hides credentials in Helm values, in place: the scalar value of every key that looks like it
-// holds a credential (the words of secretEnvName), the value of {name, value} pairs whose name does, and the
+// RedactValues hides credentials in Helm values, in place: every string and number beneath a key that looks like
+// it holds a credential (the words of secretEnvName), the value of {name, value} pairs whose name does, and the
 // password of every URL in a string.
 func RedactValues(value any) any {
 	switch typed := value.(type) {
@@ -514,8 +520,8 @@ func RedactValues(value any) any {
 			typed["value"] = redactedValue
 		}
 		for key, item := range typed {
-			if secretEnvName(key) && redactable(item) {
-				typed[key] = redactedValue
+			if secretEnvName(key) {
+				typed[key] = redactLeaves(item)
 				continue
 			}
 			typed[key] = RedactValues(item)
@@ -528,6 +534,27 @@ func RedactValues(value any) any {
 		return typed
 	default:
 		return redactURLs(value)
+	}
+}
+
+// redactLeaves replaces every string and number beneath a credential-like key, keeping the structure and switches.
+func redactLeaves(value any) any {
+	switch typed := value.(type) {
+	case map[string]any:
+		for key, item := range typed {
+			typed[key] = redactLeaves(item)
+		}
+		return typed
+	case []any:
+		for index, item := range typed {
+			typed[index] = redactLeaves(item)
+		}
+		return typed
+	default:
+		if redactable(value) {
+			return redactedValue
+		}
+		return value
 	}
 }
 
@@ -544,45 +571,83 @@ func redactable(value any) bool {
 	}
 }
 
-// manifestSeparator splits a Helm manifest into its documents.
-var manifestSeparator = regexp.MustCompile(`(?m)^---[ \t]*$`)
+// manifestObject is one object of a rendered manifest with the "# Source:" comments of its document; Err is set
+// when the document could not be read.
+type manifestObject struct {
+	sources []string
+	object  map[string]any
+	err     error
+}
 
-// manifestDocuments splits a release manifest into its non-empty documents.
-func manifestDocuments(manifest string) []string {
-	var documents []string
-	for _, part := range manifestSeparator.Split(manifest, -1) {
-		if strings.TrimSpace(part) != "" {
-			documents = append(documents, part)
+// manifestObjects reads every document of a rendered manifest, expanding Lists into their items. Unlike create
+// from YAML it has no document limit: the release already exists.
+func manifestObjects(manifest string) ([]manifestObject, error) {
+	reader := utilyaml.NewYAMLReader(bufio.NewReader(strings.NewReader(manifest)))
+	var objects []manifestObject
+	for {
+		document, err := reader.Read()
+		if errors.Is(err, io.EOF) {
+			return objects, nil
 		}
+		if err != nil {
+			return nil, err
+		}
+		if len(bytes.TrimSpace(document)) == 0 {
+			continue
+		}
+		var sources []string
+		for _, line := range strings.Split(string(document), "\n") {
+			if trimmed := strings.TrimSpace(line); strings.HasPrefix(trimmed, "# Source:") {
+				sources = append(sources, trimmed)
+			}
+		}
+		var object map[string]any
+		if err := yaml.Unmarshal(document, &object); err != nil {
+			objects = append(objects, manifestObject{sources: sources, err: err})
+			continue
+		}
+		if object == nil {
+			continue
+		}
+		if kind, _ := object["kind"].(string); strings.HasSuffix(kind, "List") && object["items"] != nil {
+			items, _ := object["items"].([]any)
+			for _, item := range items {
+				itemObject, ok := item.(map[string]any)
+				if !ok {
+					objects = append(objects, manifestObject{sources: sources, err: errors.New("a list item is not an object")})
+					continue
+				}
+				objects = append(objects, manifestObject{sources: sources, object: itemObject})
+			}
+			continue
+		}
+		objects = append(objects, manifestObject{sources: sources, object: object})
 	}
-	return documents
 }
 
 // RedactManifest redacts each object of a rendered manifest like a read view (Secret values, credential-like
 // environment values, URL passwords) and keeps the "# Source:" lines. A document that is not a readable object
 // is left out, since it cannot be checked.
 func RedactManifest(manifest string) string {
+	unreadable := "# " + msg.T("(this document could not be read and is not shown)") + "\n"
+	objects, err := manifestObjects(manifest)
+	if err != nil {
+		return unreadable
+	}
 	var out strings.Builder
-	for _, document := range manifestDocuments(manifest) {
-		var comments []string
-		for _, line := range strings.Split(document, "\n") {
-			if trimmed := strings.TrimSpace(line); strings.HasPrefix(trimmed, "# Source:") {
-				comments = append(comments, trimmed)
-			}
-		}
+	for _, item := range objects {
 		out.WriteString("---\n")
-		for _, comment := range comments {
-			out.WriteString(comment + "\n")
+		for _, source := range item.sources {
+			out.WriteString(source + "\n")
 		}
-		var object map[string]any
-		if err := yaml.Unmarshal([]byte(document), &object); err != nil || object == nil {
-			out.WriteString("# (this document could not be read and is not shown)\n")
+		if item.err != nil {
+			out.WriteString(unreadable)
 			continue
 		}
-		RedactObject(KubeResourceRef{}, object)
-		data, err := yaml.Marshal(object)
+		RedactObject(KubeResourceRef{}, item.object)
+		data, err := yaml.Marshal(item.object)
 		if err != nil {
-			out.WriteString("# (this document could not be read and is not shown)\n")
+			out.WriteString(unreadable)
 			continue
 		}
 		out.Write(data)

@@ -186,6 +186,9 @@ func TestKubeToolsAreReadOnlyAndAvailableOnlyWithAReader(t *testing.T) {
 	if got := guard.ClassifyTool("kube_get", json.RawMessage(`{"asset_id":"c1","kind":"secret","name":"x","namespace":"prod-payments"}`), danger); got.Risk != guard.Danger {
 		t.Fatalf("danger rule on a kube read: %v", got)
 	}
+	if got := guard.ClassifyTool("kube_helm_release", json.RawMessage(`{"asset_id":"c1","name":"pay","namespace":"prod-payments"}`), danger); got.Risk != guard.Danger {
+		t.Fatalf("danger rule on a helm read: %v", got)
+	}
 }
 
 func TestKubeCallDisplayNamesTheTarget(t *testing.T) {

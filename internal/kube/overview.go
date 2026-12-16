@@ -170,21 +170,18 @@ func (s *Service) summarize(ctx context.Context, target KubeAssetSummary) KubeCl
 		return row
 	}
 	row.Reachable, row.Version = true, version.GitVersion
-	problem := func(what string, err error) {
-		row.Problems = append(row.Problems, what+": "+errorText(err))
-	}
 	if ready, total, more, err := c.nodeCounts(ctx); err != nil {
-		problem("nodes", err)
+		row.Problems = append(row.Problems, msg.Sprintf("Nodes: %s", errorText(err)))
 	} else {
 		row.NodesReady, row.NodesTotal, row.NodesMore = &ready, &total, more
 	}
 	if count, more, err := c.podsNotRunning(ctx); err != nil {
-		problem("pods", err)
+		row.Problems = append(row.Problems, msg.Sprintf("Pods: %s", errorText(err)))
 	} else {
 		row.PodsNotRunning, row.PodsMore = &count, more
 	}
 	if count, more, err := c.recentWarnings(ctx, time.Now()); err != nil {
-		problem("events", err)
+		row.Problems = append(row.Problems, msg.Sprintf("Events: %s", errorText(err)))
 	} else {
 		row.WarningEvents, row.WarningEventsMore = &count, more
 	}

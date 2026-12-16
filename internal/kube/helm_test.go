@@ -101,6 +101,18 @@ func (h *helmStore) serve(w http.ResponseWriter, r *http.Request, _ []byte) bool
 	defer h.mu.Unlock()
 	path := r.URL.Path
 	switch {
+	case path == "/apis":
+		group := func(name, version string) map[string]any {
+			gv := map[string]any{"groupVersion": name + "/" + version, "version": version}
+			return map[string]any{"name": name, "versions": []any{gv}, "preferredVersion": gv}
+		}
+		writeJSON(w, map[string]any{"kind": "APIGroupList", "groups": []any{group("apps", "v1"), group("example.com", "v1"), group("policy", "v1")}})
+		return true
+	case path == "/apis/policy/v1":
+		writeJSON(w, map[string]any{"kind": "APIResourceList", "groupVersion": "policy/v1", "resources": []any{
+			map[string]any{"name": "poddisruptionbudgets", "kind": "PodDisruptionBudget", "namespaced": true, "verbs": []string{"get", "list", "delete"}},
+		}})
+		return true
 	case path == "/api/v1":
 		writeJSON(w, map[string]any{"kind": "APIResourceList", "groupVersion": "v1", "resources": []any{
 			map[string]any{"name": "pods", "kind": "Pod", "namespaced": true, "verbs": []string{"get", "list", "delete"}},
@@ -236,17 +248,23 @@ metadata:
 
 func newHelmFixture(t *testing.T) (*fakeCluster, *helmStore) {
 	t.Helper()
+	return newHelmFixtureWith(t, helmManifest)
+}
+
+func newHelmFixtureWith(t *testing.T, manifest string) (*fakeCluster, *helmStore) {
+	t.Helper()
 	fake := newFakeCluster(t)
 	store := newHelmStore()
 	config := map[string]any{"replicas": 3, "debug": nil, "db": map[string]any{"password": "pw-1", "url": "mysql://root:rootpw@db/app"},
 		"extraEnv": []any{map[string]any{"name": "SECRET_KEY", "value": "abc"}, map[string]any{"name": "LOG", "value": "info"}},
-		"auth":     map[string]any{"enabled": true}}
+		"auth":     map[string]any{"enabled": true},
+		"tokens":   []any{"tok-a", "tok-b"}, "credentials": map[string]any{"pass": "cred-1", "nested": map[string]any{"user": "u-1"}}}
 	for revision := 1; revision <= 10; revision++ {
 		status := "superseded"
 		if revision == 10 {
 			status = "deployed"
 		}
-		store.addSecret("apps", "web", revision, status, helmEncode(t, helmReleaseJSON("web", "apps", revision, status, helmManifest, config)))
+		store.addSecret("apps", "web", revision, status, helmEncode(t, helmReleaseJSON("web", "apps", revision, status, manifest, config)))
 	}
 	store.addConfigMap("tools", "cm-release", 2, "deployed", helmEncode(t, helmReleaseJSON("cm-release", "tools", 2, "deployed", "", nil)))
 	fake.extra = store.serve
@@ -291,7 +309,7 @@ func TestHelmReleaseDetailRedactsValuesManifestAndNotes(t *testing.T) {
 		t.Fatalf("detail = %+v", detail.HelmRelease)
 	}
 	everything := detail.Values + detail.ComputedValues + detail.Manifest + detail.Notes
-	for _, secret := range []string{"pw-1", "rootpw", "abc", "s3cret", "tok-123", "c2VjcmV0", "hunter2"} {
+	for _, secret := range []string{"pw-1", "rootpw", "abc", "s3cret", "tok-123", "c2VjcmV0", "hunter2", "tok-a", "tok-b", "cred-1", "u-1"} {
 		if strings.Contains(everything, secret) {
 			t.Fatalf("%q leaked:\n%s", secret, everything)
 		}
@@ -532,5 +550,59 @@ func TestHelmAIViewsAreGatedAndRedacted(t *testing.T) {
 	}
 	if _, err := service.AIHelmRelease(ctx, "cluster-1", AIHelmReleaseQuery{Namespace: "apps", Name: "web"}); ipcCode(err) != ipc.CodeForbidden {
 		t.Fatalf("gate err = %v", err)
+	}
+}
+
+func TestHelmManifestSplittingKeepsEveryDocument(t *testing.T) {
+	manifest := "---\r\n# Source: web/templates/pdb.yaml\r\napiVersion: policy/v1beta1\r\nkind: PodDisruptionBudget\r\nmetadata:\r\n  name: web\r\n" +
+		"---\r\napiVersion: v1\r\nkind: List\r\nitems:\r\n  - apiVersion: v1\r\n    kind: Secret\r\n    metadata:\r\n      name: listed\r\n    data:\r\n      token: bGlzdGVk\r\n" +
+		"  - apiVersion: v1\r\n    kind: ConfigMap\r\n    metadata:\r\n      name: listed-config\r\n"
+	redacted := RedactManifest(manifest)
+	if strings.Contains(redacted, "bGlzdGVk") || !strings.Contains(redacted, "name: listed-config") || !strings.Contains(redacted, "# Source: web/templates/pdb.yaml") {
+		t.Fatalf("redacted manifest:\n%s", redacted)
+	}
+	fake, store := newHelmFixtureWith(t, manifest)
+	service := NewService(newResolver(fake.asset()))
+	ctx := context.Background()
+	plan, err := service.HelmUninstallPlan(ctx, "cluster-1", "apps", "web")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var order []string
+	for _, item := range plan.Delete {
+		order = append(order, fmt.Sprintf("%s/%s unserved=%v", item.Kind, item.Name, item.Unserved))
+	}
+	if !slices.Equal(order, []string{"ConfigMap/listed-config unserved=false", "Secret/listed unserved=false", "PodDisruptionBudget/web unserved=false"}) {
+		t.Fatalf("plan = %v", order)
+	}
+	if _, err := service.HelmUninstall(ctx, "cluster-1", "apps", "web", plan.Digest, nil); err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Contains(store.deletions(), "/apis/policy/v1/namespaces/apps/poddisruptionbudgets/web") {
+		t.Fatalf("the PodDisruptionBudget was not deleted through policy/v1: %v", store.deletions())
+	}
+}
+
+func TestHelmUninstallRefusesKindsItCannotPlace(t *testing.T) {
+	ctx := context.Background()
+	fake, store := newHelmFixtureWith(t, "---\napiVersion: old.example.com/v1\nkind: Widget\nmetadata:\n  name: w\n")
+	service := NewService(newResolver(fake.asset()))
+	plan, err := service.HelmUninstallPlan(ctx, "cluster-1", "apps", "web")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(plan.Denied) != 1 || !strings.Contains(plan.Denied[0], "another API group") {
+		t.Fatalf("denied = %v", plan.Denied)
+	}
+	if _, err := service.HelmUninstall(ctx, "cluster-1", "apps", "web", plan.Digest, nil); ipcCode(err) != ipc.CodeForbidden {
+		t.Fatalf("err = %v", err)
+	}
+	if len(store.deletions()) != 0 {
+		t.Fatal("deleted after a refusal")
+	}
+
+	fake, _ = newHelmFixtureWith(t, "---\napiVersion: v1\nkind: ConfigMap\nmetadata:\n  generateName: x-\n")
+	if _, err := NewService(newResolver(fake.asset())).HelmUninstallPlan(ctx, "cluster-1", "apps", "web"); ipcCode(err) != ipc.CodeBadParam {
+		t.Fatalf("a nameless object err = %v", err)
 	}
 }
