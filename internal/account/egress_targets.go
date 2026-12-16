@@ -20,6 +20,11 @@ const EgressPrivateTargetsSettingKey = "server.egress_private_targets"
 // turned on.
 const EgressUnresolvedViaProxySettingKey = "server.egress_unresolved_via_proxy"
 
+// EgressPinProxyTargetsSettingKey holds the administrator's switch that sends HTTPS requests through the operator's
+// proxy as a CONNECT to the checked address instead of the name. It is off until turned on, because a proxy that
+// allows traffic by name refuses those requests.
+const EgressPinProxyTargetsSettingKey = "server.egress_pin_proxy_targets"
+
 // EgressTargetSettings reads the administrator's outbound connection settings from the setting table. The list of
 // refused addresses is shared with remote forwards.
 func EgressTargetSettings(ctx context.Context, settings SettingReader) (netguard.Settings, error) {
@@ -35,6 +40,10 @@ func EgressTargetSettings(ctx context.Context, settings SettingReader) (netguard
 	if err != nil {
 		return netguard.Settings{}, err
 	}
+	pin, _, err := settings.SettingGet(ctx, EgressPinProxyTargetsSettingKey)
+	if err != nil {
+		return netguard.Settings{}, err
+	}
 	denied, _, err := settings.SettingGet(ctx, ForwardDeniedTargetsSettingKey)
 	if err != nil {
 		return netguard.Settings{}, err
@@ -47,6 +56,7 @@ func EgressTargetSettings(ctx context.Context, settings SettingReader) (netguard
 		AllowServerHost:         serverHost == "true",
 		AllowPrivate:            !found || private != "false",
 		AllowUnresolvedViaProxy: unresolved == "true",
+		PinProxyTargets:         pin == "true",
 		Deny:                    deny,
 	}, nil
 }
@@ -78,4 +88,13 @@ func (a *Accounts) EgressUnresolvedViaProxyAllowed(ctx context.Context) (bool, e
 
 func (a *Accounts) SetEgressUnresolvedViaProxyAllowed(ctx context.Context, allowed bool) error {
 	return a.setBoolSetting(ctx, EgressUnresolvedViaProxySettingKey, allowed)
+}
+
+// EgressPinProxyTargets reports whether HTTPS requests through the operator's proxy go to the checked address.
+func (a *Accounts) EgressPinProxyTargets(ctx context.Context) (bool, error) {
+	return a.boolSetting(ctx, EgressPinProxyTargetsSettingKey)
+}
+
+func (a *Accounts) SetEgressPinProxyTargets(ctx context.Context, pin bool) error {
+	return a.setBoolSetting(ctx, EgressPinProxyTargetsSettingKey, pin)
 }

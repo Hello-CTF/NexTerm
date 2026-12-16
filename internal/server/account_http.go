@@ -1178,6 +1178,8 @@ type accountAdminSettingsView struct {
 	EgressPrivateTargets bool `json:"egress_private_targets"`
 	// EgressUnresolvedViaProxy lets a name the server cannot resolve go to the operator's proxy.
 	EgressUnresolvedViaProxy bool `json:"egress_unresolved_via_proxy"`
+	// EgressPinProxyTargets sends HTTPS requests through the operator's proxy to the checked address.
+	EgressPinProxyTargets bool `json:"egress_pin_proxy_targets"`
 }
 
 // accountAdminSettingsPutRequest uses pointers to distinguish "not carried" (keep unchanged) from "empty string" (clear).
@@ -1190,6 +1192,7 @@ type accountAdminSettingsPutRequest struct {
 	EgressServerHost         *bool     `json:"egress_server_host"`
 	EgressPrivateTargets     *bool     `json:"egress_private_targets"`
 	EgressUnresolvedViaProxy *bool     `json:"egress_unresolved_via_proxy"`
+	EgressPinProxyTargets    *bool     `json:"egress_pin_proxy_targets"`
 }
 
 func (s *Server) serveAdminSettingsGet(w http.ResponseWriter, r *http.Request) {
@@ -1233,10 +1236,16 @@ func (s *Server) serveAdminSettingsGet(w http.ResponseWriter, r *http.Request) {
 		writeAccountFailure(w, err)
 		return
 	}
+	egressPin, err := s.accounts.EgressPinProxyTargets(r.Context())
+	if err != nil {
+		writeAccountFailure(w, err)
+		return
+	}
 	writeAccountJSON(w, http.StatusOK, accountAdminSettingsView{
 		RegistrationOpen: registration, MFARequired: mfaRequired, MCPAvailable: s.mcp != nil, MCPEnabled: mcpEnabled,
 		ForwardPrivateTargets: forwardPrivate, ForwardDeniedTargets: forwardDenied,
 		EgressServerHost: egressServerHost, EgressPrivateTargets: egressPrivate, EgressUnresolvedViaProxy: egressUnresolved,
+		EgressPinProxyTargets: egressPin,
 	})
 }
 
@@ -1345,6 +1354,16 @@ func (s *Server) serveAdminSettingsPut(w http.ResponseWriter, r *http.Request) {
 		}
 		egressTargetsWritten = true
 		if err := s.accounts.SetEgressUnresolvedViaProxyAllowed(r.Context(), *request.EgressUnresolvedViaProxy); err != nil {
+			writeAccountFailure(w, err)
+			return
+		}
+	}
+	if request.EgressPinProxyTargets != nil {
+		if current, err := s.accounts.EgressPinProxyTargets(r.Context()); err != nil || current != *request.EgressPinProxyTargets {
+			noteAdminAudit(r, "", "egress_pin_proxy_targets")
+		}
+		egressTargetsWritten = true
+		if err := s.accounts.SetEgressPinProxyTargets(r.Context(), *request.EgressPinProxyTargets); err != nil {
 			writeAccountFailure(w, err)
 			return
 		}

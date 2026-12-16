@@ -21,6 +21,9 @@ type Settings struct {
 	// AllowUnresolvedViaProxy lets a name this server cannot resolve go to the operator's proxy, which resolves it
 	// itself; otherwise such a name is refused.
 	AllowUnresolvedViaProxy bool
+	// PinProxyTargets sends an HTTPS request through the operator's http:// proxy as a CONNECT to the address that
+	// passed the check, rather than to the name. A proxy that allows traffic by name then refuses it.
+	PinProxyTargets bool
 	// Deny lists further addresses that are always refused, such as the server's public address behind 1:1 NAT.
 	Deny []netip.Prefix
 }

@@ -112,6 +112,8 @@ export interface AdminSettings {
   egress_private_targets?: boolean;
   // egress_unresolved_via_proxy lets a name the server cannot resolve go to the operator's proxy; absent means refused.
   egress_unresolved_via_proxy?: boolean;
+  // egress_pin_proxy_targets sends HTTPS requests through the operator's proxy to the checked address; absent means off.
+  egress_pin_proxy_targets?: boolean;
 }
 
 // AdminMcpToken is an account's MCP token as a super administrator sees it: never its secret.
@@ -413,6 +415,7 @@ export const adminApi = {
     egressServerHost?: boolean;
     egressPrivateTargets?: boolean;
     egressUnresolvedViaProxy?: boolean;
+    egressPinProxyTargets?: boolean;
   }) =>
     request<AdminSettings>("PUT", "/admin/settings", {
       registration_open: settings.registrationOpen,
@@ -423,6 +426,7 @@ export const adminApi = {
       ...(settings.egressServerHost === undefined ? {} : { egress_server_host: settings.egressServerHost }),
       ...(settings.egressPrivateTargets === undefined ? {} : { egress_private_targets: settings.egressPrivateTargets }),
       ...(settings.egressUnresolvedViaProxy === undefined ? {} : { egress_unresolved_via_proxy: settings.egressUnresolvedViaProxy }),
+      ...(settings.egressPinProxyTargets === undefined ? {} : { egress_pin_proxy_targets: settings.egressPinProxyTargets }),
     }, { csrf: true }),
 
   mcpTokens: () => request<{ tokens: AdminMcpToken[] }>("GET", "/admin/mcp/tokens"),

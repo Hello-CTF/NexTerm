@@ -1,8 +1,11 @@
 package netguard
 
 import (
+	"bufio"
 	"context"
+	"encoding/base64"
 	"errors"
+	"fmt"
 	"net"
 	"net/http"
 	"net/netip"
@@ -199,9 +202,23 @@ type ProxyFunc func(*http.Request) (*url.URL, error)
 
 // OperatorProxy returns a proxy function and a dialer for an HTTP client whose proxy is the operator's, such as the
 // environment's proxy. A request that goes direct is dialed through the policy. A request that goes through the
-// operator's proxy has its host checked first and the connection to the proxy is not checked: the proxy resolves and
-// dials the host, so the address it reaches is not pinned. A name this server cannot resolve is refused unless the
-// administrator lets such names through to the proxy. A nil Egress returns both unchanged.
+// operator's proxy has its host checked first, and the connection to the proxy is not checked. An IP literal is
+// judged as it is, and a name by every address it resolves to on this server. A name this server cannot resolve is
+// refused unless the administrator lets such names through to the proxy.
+//
+// By default the proxy is handed the name, which it resolves itself, so the address it reaches is not pinned: a name
+// whose answer differs for the proxy, or changes between the two lookups, can reach an address this check would
+// refuse. When the administrator turns on PinProxyTargets, an HTTPS request through an http:// proxy is pinned: the
+// dialer opens the tunnel itself and asks the proxy to CONNECT to the address that passed the check when the
+// connection is made, and net/http then runs TLS over it with the request's host as the server name, so certificate
+// verification is unchanged. The proxy then sees that address instead of the name, which a proxy that allows
+// traffic by name refuses, so it is off by default.
+//
+// Even then the other requests go by name: plain HTTP, whose absolute request line net/http writes from the Host
+// header, so the proxy would get the name anyway or the target an IP as its Host; an https:// or SOCKS5 proxy; and a
+// name let through unresolved.
+//
+// A nil Egress returns both unchanged.
 func (e *Egress) OperatorProxy(ctx context.Context, proxy ProxyFunc, dial DialFunc) (ProxyFunc, DialFunc) {
 	if e == nil {
 		return proxy, dial
@@ -214,7 +231,9 @@ func (e *Egress) OperatorProxy(ctx context.Context, proxy ProxyFunc, dial DialFu
 		return nil, guarded
 	}
 	who := e.merge(callerOf(ctx))
-	var proxies sync.Map
+	// proxies holds the operator's proxy addresses, and tunnels the proxy of each HTTPS target whose tunnel the
+	// dialer opens itself.
+	var proxies, tunnels sync.Map
 	checkedProxy := func(request *http.Request) (*url.URL, error) {
 		proxyURL, err := proxy(request)
 		if err != nil {
@@ -228,6 +247,7 @@ func (e *Egress) OperatorProxy(ctx context.Context, proxy ProxyFunc, dial DialFu
 			}
 			return nil, nil
 		}
+		proxies.Store(proxyAddress(proxyURL), struct{}{})
 		if _, err := e.guard.Check(ctx, request.URL.Hostname()); err != nil {
 			// The proxy resolves the host, possibly where this server cannot, such as an internal name; the
 			// administrator decides whether a name that does not resolve here may go to it.
@@ -239,17 +259,91 @@ func (e *Egress) OperatorProxy(ctx context.Context, proxy ProxyFunc, dial DialFu
 			if settingsErr != nil || !settings.AllowUnresolvedViaProxy {
 				return nil, e.UserError(ctx, err)
 			}
+			return proxyURL, nil
 		}
-		proxies.Store(proxyAddress(proxyURL), struct{}{})
+		if settings, err := e.guard.currentSettings(ctx); err == nil && settings.PinProxyTargets &&
+			strings.EqualFold(request.URL.Scheme, "https") && strings.EqualFold(proxyURL.Scheme, "http") {
+			// net/http dials the target itself, and checkedDial reaches it through this proxy.
+			tunnels.Store(proxyAddress(request.URL), proxyURL)
+			return nil, nil
+		}
 		return proxyURL, nil
 	}
 	checkedDial := func(ctx context.Context, network, address string) (net.Conn, error) {
+		if proxyURL, tunnel := tunnels.Load(address); tunnel {
+			return e.tunnel(e.callerContext(ctx, who), dial, proxyURL.(*url.URL), address)
+		}
 		if _, operator := proxies.Load(address); operator {
 			return dial(ctx, network, address)
 		}
 		return guarded(ctx, network, address)
 	}
 	return checkedProxy, checkedDial
+}
+
+// tunnel checks the target's host now and asks the operator's proxy to CONNECT to the addresses that passed, in
+// order, returning the first tunnel the proxy opens.
+func (e *Egress) tunnel(ctx context.Context, dial DialFunc, proxyURL *url.URL, address string) (net.Conn, error) {
+	host, port, err := net.SplitHostPort(address)
+	if err != nil {
+		return nil, err
+	}
+	addrs, err := e.guard.Check(ctx, host)
+	if err != nil {
+		return nil, e.UserError(ctx, err)
+	}
+	var errs []error
+	for _, addr := range addrs {
+		conn, err := connectThrough(ctx, dial, proxyURL, net.JoinHostPort(addr.String(), port))
+		if err == nil {
+			return conn, nil
+		}
+		errs = append(errs, err)
+		if ctx.Err() != nil {
+			break
+		}
+	}
+	return nil, fmt.Errorf("proxy %s: connect to %s: %w", proxyURL.Redacted(), host, errors.Join(errs...))
+}
+
+// connectThrough opens an HTTP CONNECT tunnel to target through an http:// proxy, with the proxy URL's credentials.
+func connectThrough(ctx context.Context, dial DialFunc, proxyURL *url.URL, target string) (net.Conn, error) {
+	conn, err := dial(ctx, "tcp", proxyAddress(proxyURL))
+	if err != nil {
+		return nil, err
+	}
+	stop := context.AfterFunc(ctx, func() { _ = conn.Close() })
+	connect := &http.Request{Method: http.MethodConnect, URL: &url.URL{Opaque: target}, Host: target, Header: http.Header{}}
+	if user := proxyURL.User; user != nil {
+		password, _ := user.Password()
+		credentials := base64.StdEncoding.EncodeToString([]byte(user.Username() + ":" + password))
+		connect.Header.Set("Proxy-Authorization", "Basic "+credentials)
+	}
+	reader := bufio.NewReader(conn)
+	err = connect.Write(conn)
+	var response *http.Response
+	if err == nil {
+		response, err = http.ReadResponse(reader, connect)
+	}
+	if !stop() {
+		_ = conn.Close()
+		return nil, ctx.Err()
+	}
+	if err != nil {
+		_ = conn.Close()
+		return nil, err
+	}
+	_ = response.Body.Close()
+	if response.StatusCode != http.StatusOK {
+		_ = conn.Close()
+		return nil, errors.New(response.Status)
+	}
+	if reader.Buffered() != 0 {
+		// The target cannot speak before the client's TLS hello.
+		_ = conn.Close()
+		return nil, errors.New("unexpected data after the proxy's CONNECT response")
+	}
+	return conn, nil
 }
 
 // superadminRole is account.RoleSuperadmin, which this package cannot import.

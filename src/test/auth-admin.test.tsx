@@ -393,7 +393,7 @@ describe("AccountCard private forward target switch", () => {
     await flushUntil(() => mocks.settingsPut.mock.calls.length > 0);
     expect(mocks.settingsPut).toHaveBeenCalledWith({
       registrationOpen: false, mfaRequired: false, forwardPrivateTargets: true, forwardDeniedTargets: [],
-      egressServerHost: false, egressPrivateTargets: true, egressUnresolvedViaProxy: false,
+      egressServerHost: false, egressPrivateTargets: true, egressUnresolvedViaProxy: false, egressPinProxyTargets: false,
     });
     await flushUntil(() => mocks.toast.mock.calls.length > 0);
     expect(forwardCheckbox().checked).toBe(true);
@@ -442,14 +442,16 @@ describe("AccountCard outbound connection switches", () => {
     await flushUntil(() => (mounted!.container.textContent ?? "").includes("alice"));
     const group = mounted.container.querySelector('[data-setting="outbound-connections"]')!;
     expect(group.querySelector("h3")?.textContent).toBe("Outbound connections");
-    for (const setting of ["egress-server-host", "egress-private-targets", "egress-unresolved-via-proxy", "forward-private-targets", "forward-denied-targets"]) {
+    for (const setting of ["egress-server-host", "egress-private-targets", "egress-unresolved-via-proxy", "egress-pin-proxy-targets", "forward-private-targets", "forward-denied-targets"]) {
       expect(group.querySelector(`[data-setting="${setting}"]`)).not.toBeNull();
     }
     expect(checkbox("egress-server-host").checked).toBe(false);
     expect(checkbox("egress-private-targets").checked).toBe(true);
     expect(checkbox("egress-unresolved-via-proxy").checked).toBe(false);
+    expect(checkbox("egress-pin-proxy-targets").checked).toBe(false);
     expect(group.textContent).toContain("Turn this on if accounts need to SSH into the server itself.");
     expect(group.textContent).toContain("requests to a name this server cannot resolve are refused");
+    expect(group.querySelector('[data-setting="egress-pin-proxy-targets"]')?.textContent).toContain("Requests through the server's proxy go by name");
     expect(group.textContent).toContain("Accounts can connect to private addresses on the server's network");
     expect(group.textContent).toContain("Addresses the server may never connect to");
     expect(save().disabled).toBe(true);
@@ -457,24 +459,27 @@ describe("AccountCard outbound connection switches", () => {
 
   it("saves changed switches and shows what they now allow", async () => {
     mocks.settingsPut.mockResolvedValue({
-      registration_open: false, mfa_required: false, egress_server_host: true, egress_private_targets: false, egress_unresolved_via_proxy: true,
+      registration_open: false, mfa_required: false, egress_server_host: true, egress_private_targets: false, egress_unresolved_via_proxy: true, egress_pin_proxy_targets: true,
     });
     mounted = mountCard();
     await flushUntil(() => (mounted!.container.textContent ?? "").includes("alice"));
     act(() => checkbox("egress-server-host").click());
     act(() => checkbox("egress-private-targets").click());
     act(() => checkbox("egress-unresolved-via-proxy").click());
+    act(() => checkbox("egress-pin-proxy-targets").click());
     expect(mounted.container.textContent).toContain("Turn this on only when every account may use those services.");
     expect(mounted.container.textContent).toContain("Turn this on only when that proxy enforces its own limits.");
+    expect(checkbox("egress-pin-proxy-targets").closest("label")?.textContent).toContain("A proxy that allows traffic by domain name refuses them");
     expect(mounted.container.textContent).toContain("Accounts can only connect from this server to public addresses.");
     await flushUntil(() => !save().disabled);
     clickButton(mounted.container, "Save");
     await flushUntil(() => mocks.settingsPut.mock.calls.length > 0);
-    expect(mocks.settingsPut).toHaveBeenCalledWith(expect.objectContaining({ egressServerHost: true, egressPrivateTargets: false, egressUnresolvedViaProxy: true }));
+    expect(mocks.settingsPut).toHaveBeenCalledWith(expect.objectContaining({ egressServerHost: true, egressPrivateTargets: false, egressUnresolvedViaProxy: true, egressPinProxyTargets: true }));
     await flushUntil(() => mocks.toast.mock.calls.length > 0);
     expect(checkbox("egress-server-host").checked).toBe(true);
     expect(checkbox("egress-private-targets").checked).toBe(false);
     expect(checkbox("egress-unresolved-via-proxy").checked).toBe(true);
+    expect(checkbox("egress-pin-proxy-targets").checked).toBe(true);
     expect(save().disabled).toBe(true);
   });
 

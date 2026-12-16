@@ -74,6 +74,7 @@ export function AccountCard() {
   const [serverHostDraft, setServerHostDraft] = useState(false);
   const [privateDraft, setPrivateDraft] = useState(true);
   const [unresolvedDraft, setUnresolvedDraft] = useState(false);
+  const [pinDraft, setPinDraft] = useState(false);
   const [settingsBusy, setSettingsBusy] = useState(false);
 
   const [createOpen, setCreateOpen] = useState(false);
@@ -109,6 +110,7 @@ export function AccountCard() {
         setServerHostDraft(!!s.egress_server_host);
         setPrivateDraft(egressPrivate(s));
         setUnresolvedDraft(!!s.egress_unresolved_via_proxy);
+        setPinDraft(!!s.egress_pin_proxy_targets);
       }
     }).catch((e: unknown) => { if (stillCurrent()) setListError(describeError(e)); });
   }, [identity]);
@@ -284,6 +286,7 @@ export function AccountCard() {
         egressServerHost: serverHostDraft,
         egressPrivateTargets: privateDraft,
         egressUnresolvedViaProxy: unresolvedDraft,
+        egressPinProxyTargets: pinDraft,
       });
       if (!stillCurrent()) return;
       setSettings(next);
@@ -294,6 +297,7 @@ export function AccountCard() {
       setServerHostDraft(!!next.egress_server_host);
       setPrivateDraft(egressPrivate(next));
       setUnresolvedDraft(!!next.egress_unresolved_via_proxy);
+      setPinDraft(!!next.egress_pin_proxy_targets);
       pushToast("success", t("Settings saved"));
       // The registration switch in /auth/status changed; refresh the gate status cache
       void authApi.status().then((s) => {
@@ -309,6 +313,7 @@ export function AccountCard() {
         setServerHostDraft(!!settings.egress_server_host);
         setPrivateDraft(egressPrivate(settings));
         setUnresolvedDraft(!!settings.egress_unresolved_via_proxy);
+        setPinDraft(!!settings.egress_pin_proxy_targets);
       }
     } finally {
       if (stillCurrent()) setSettingsBusy(false);
@@ -528,6 +533,22 @@ export function AccountCard() {
               </span>
             </span>
           </label>
+          <label className="flex items-start gap-2" data-setting="egress-pin-proxy-targets">
+            <input
+              type="checkbox"
+              className="mt-0.5 h-4 w-4 shrink-0"
+              checked={pinDraft}
+              onChange={(e) => setPinDraft(e.target.checked)}
+            />
+            <span className="text-[12.5px] text-neutral-200">
+              {t("Send HTTPS requests through the server's proxy to the checked address")}
+              <span className="nx-hint block">
+                {pinDraft
+                  ? t("HTTPS requests through the HTTP proxy set in the server's environment ask it to connect to the address checked here instead of the name. A proxy that allows traffic by domain name refuses them, so turn this on only when the proxy accepts IP addresses. Plain HTTP requests still go by name.")
+                  : t("Off by default. Requests through the server's proxy go by name: the proxy looks the name up itself and may reach an address this server's checks would refuse.")}
+              </span>
+            </span>
+          </label>
           <label className="flex items-start gap-2" data-setting="forward-private-targets">
             <input
               type="checkbox"
@@ -565,7 +586,7 @@ export function AccountCard() {
         <div>
           <button
             className="nx-btn nx-btn-outline nx-btn-sm"
-            disabled={settingsBusy || !settings || (registrationDraft === settings.registration_open && mfaDraft === settings.mfa_required && forwardPrivateDraft === !!settings.forward_private_targets && serverHostDraft === !!settings.egress_server_host && privateDraft === egressPrivate(settings) && unresolvedDraft === !!settings.egress_unresolved_via_proxy && deniedEntries(forwardDeniedDraft).join("\n") === deniedText(settings))}
+            disabled={settingsBusy || !settings || (registrationDraft === settings.registration_open && mfaDraft === settings.mfa_required && forwardPrivateDraft === !!settings.forward_private_targets && serverHostDraft === !!settings.egress_server_host && privateDraft === egressPrivate(settings) && unresolvedDraft === !!settings.egress_unresolved_via_proxy && pinDraft === !!settings.egress_pin_proxy_targets && deniedEntries(forwardDeniedDraft).join("\n") === deniedText(settings))}
             onClick={() => void saveSettings()}
           >
             {settingsBusy ? t("Saving…") : t("Save")}

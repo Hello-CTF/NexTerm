@@ -1,6 +1,7 @@
 package netguard
 
 import (
+	"bufio"
 	"context"
 	"errors"
 	"io"
@@ -21,6 +22,7 @@ type egressSwitches struct {
 	serverHost         atomic.Bool
 	noPrivate          atomic.Bool
 	unresolvedViaProxy atomic.Bool
+	pinProxyTargets    atomic.Bool
 }
 
 func newTestEgress(t *testing.T, switches *egressSwitches, resolver Resolver) (*Egress, *atomic.Int32) {
@@ -34,6 +36,7 @@ func newTestEgress(t *testing.T, switches *egressSwitches, resolver Resolver) (*
 				AllowServerHost:         switches.serverHost.Load(),
 				AllowPrivate:            !switches.noPrivate.Load(),
 				AllowUnresolvedViaProxy: switches.unresolvedViaProxy.Load(),
+				PinProxyTargets:         switches.pinProxyTargets.Load(),
 			}, nil
 		},
 	}, func(error) { reports.Add(1) })
@@ -336,4 +339,194 @@ func TestEgressForKeepsTheRoleForRefusals(t *testing.T) {
 	requireForbidden(t, superadmin.CheckAddr(context.Background(), netip.MustParseAddr("127.0.0.1")), "it is an address of the NexTerm server")
 	member := egress.For(ipc.WithRole(ipc.WithUserID(context.Background(), "alice"), "member"))
 	requireForbidden(t, member.CheckAddr(context.Background(), netip.MustParseAddr("127.0.0.1")), "the address is not allowed on this server")
+}
+
+// recordingProxy is a forward proxy stub that records the request line of every request it gets and answers 502
+// without connecting anywhere.
+type recordingProxy struct {
+	net.Listener
+	lines chan string
+}
+
+func listenRecordingProxy(t *testing.T) *recordingProxy {
+	t.Helper()
+	listener, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	proxy := &recordingProxy{Listener: listener, lines: make(chan string, 16)}
+	t.Cleanup(func() { _ = listener.Close() })
+	go func() {
+		for {
+			conn, err := listener.Accept()
+			if err != nil {
+				return
+			}
+			go func() {
+				defer conn.Close()
+				line, err := bufio.NewReader(conn).ReadString('\n')
+				if err != nil {
+					return
+				}
+				proxy.lines <- strings.TrimSpace(line)
+				_, _ = io.WriteString(conn, "HTTP/1.1 502 Bad Gateway\r\nContent-Length: 0\r\nConnection: close\r\n\r\n")
+			}()
+		}
+	}()
+	return proxy
+}
+
+func (p *recordingProxy) requests() []string {
+	var lines []string
+	for {
+		select {
+		case line := <-p.lines:
+			lines = append(lines, line)
+		default:
+			return lines
+		}
+	}
+}
+
+// Behind the operator's proxy, a name this server resolves is judged by its addresses here before anything reaches
+// the proxy. A request that passes reaches the proxy by name, which it resolves again, unless the administrator pins
+// HTTPS requests to the checked address; plain HTTP goes by name either way (see OperatorProxy).
+func TestEgressOperatorProxyChecksNamesThatResolveHere(t *testing.T) {
+	resolver := &sequenceResolver{answers: map[string][]string{
+		"metadata.example": {"169.254.169.254"},
+		"internal.example": {"10.0.0.5"},
+		"public.example":   {"8.8.8.8"},
+	}}
+	switches := &egressSwitches{}
+	egress, _ := newTestEgress(t, switches, resolver)
+	proxy := listenRecordingProxy(t)
+	proxyURL := &url.URL{Scheme: "http", Host: proxy.Addr().String()}
+	transport := &http.Transport{Proxy: http.ProxyURL(proxyURL)}
+	egress.GuardTransport(context.Background(), transport, true)
+	client := &http.Client{Transport: transport}
+	get := func(target string) error {
+		response, err := client.Get(target)
+		if err == nil {
+			_ = response.Body.Close()
+		}
+		return err
+	}
+
+	for _, target := range []string{"http://metadata.example/latest/meta-data/", "https://metadata.example/"} {
+		requireForbidden(t, get(target), "the name did not resolve or its address is not allowed")
+	}
+	switches.noPrivate.Store(true)
+	egress.InvalidateSettings()
+	requireForbidden(t, get("https://internal.example/v1/models"), "the name did not resolve or its address is not allowed")
+	if lines := proxy.requests(); len(lines) != 0 {
+		t.Fatalf("refused requests reached the proxy: %q", lines)
+	}
+
+	if err := get("http://public.example/v1/models"); err != nil {
+		t.Fatalf("plain HTTP through the proxy: %v", err)
+	}
+	if err := get("https://public.example/v1/models"); err == nil || Refused(err) || !strings.Contains(err.Error(), "Bad Gateway") {
+		t.Fatalf("HTTPS through the proxy = %v, want the proxy's 502", err)
+	}
+	want := []string{"GET http://public.example/v1/models HTTP/1.1", "CONNECT public.example:443 HTTP/1.1"}
+	if lines := proxy.requests(); strings.Join(lines, "\n") != strings.Join(want, "\n") {
+		t.Fatalf("by default the proxy got %q, want %q", lines, want)
+	}
+
+	switches.pinProxyTargets.Store(true)
+	egress.InvalidateSettings()
+	transport.CloseIdleConnections()
+	if err := get("http://public.example/v1/models"); err != nil {
+		t.Fatalf("plain HTTP through the proxy: %v", err)
+	}
+	if err := get("https://public.example/v2/models"); err == nil || Refused(err) || !strings.Contains(err.Error(), "Bad Gateway") {
+		t.Fatalf("pinned HTTPS through the proxy = %v, want the proxy's 502", err)
+	}
+	want = []string{"GET http://public.example/v1/models HTTP/1.1", "CONNECT 8.8.8.8:443 HTTP/1.1"}
+	if lines := proxy.requests(); strings.Join(lines, "\n") != strings.Join(want, "\n") {
+		t.Fatalf("with pinning the proxy got %q, want %q", lines, want)
+	}
+}
+
+// connectProxy is an HTTP CONNECT proxy that records each request line and Proxy-Authorization header and relays the
+// tunnel to the address it was asked for.
+func listenConnectProxy(t *testing.T, requests chan<- [2]string) net.Listener {
+	t.Helper()
+	listener, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = listener.Close() })
+	go func() {
+		for {
+			conn, err := listener.Accept()
+			if err != nil {
+				return
+			}
+			go func() {
+				defer conn.Close()
+				reader := bufio.NewReader(conn)
+				request, err := http.ReadRequest(reader)
+				if err != nil {
+					return
+				}
+				requests <- [2]string{request.Method + " " + request.RequestURI, request.Header.Get("Proxy-Authorization")}
+				target, err := net.Dial("tcp", request.RequestURI)
+				if err != nil {
+					_, _ = io.WriteString(conn, "HTTP/1.1 502 Bad Gateway\r\n\r\n")
+					return
+				}
+				defer target.Close()
+				_, _ = io.WriteString(conn, "HTTP/1.1 200 Connection established\r\n\r\n")
+				go func() { _, _ = io.Copy(target, reader) }()
+				_, _ = io.Copy(conn, target)
+			}()
+		}
+	}()
+	return listener
+}
+
+// With pinning on, the HTTPS tunnel keeps TLS on the request's name: the certificate is verified for it, not for the address.
+func TestEgressOperatorProxyPinsHTTPSWithVerifiedTLS(t *testing.T) {
+	server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, request *http.Request) {
+		_, _ = io.WriteString(w, request.Host)
+	}))
+	defer server.Close()
+	_, port, _ := net.SplitHostPort(server.Listener.Addr().String())
+	// httptest's certificate names example.com; this server resolves it to the test server's loopback address.
+	resolver := &sequenceResolver{answers: map[string][]string{"example.com": {"127.0.0.1"}, "other.example": {"127.0.0.1"}}}
+	switches := &egressSwitches{}
+	switches.serverHost.Store(true)
+	switches.pinProxyTargets.Store(true)
+	egress, _ := newTestEgress(t, switches, resolver)
+	requests := make(chan [2]string, 4)
+	proxy := listenConnectProxy(t, requests)
+	proxyURL := &url.URL{Scheme: "http", User: url.UserPassword("operator", "secret"), Host: proxy.Addr().String()}
+	transport := &http.Transport{Proxy: http.ProxyURL(proxyURL), TLSClientConfig: server.Client().Transport.(*http.Transport).TLSClientConfig}
+	egress.GuardTransport(context.Background(), transport, true)
+	client := &http.Client{Transport: transport}
+
+	response, err := client.Get("https://example.com:" + port + "/v1/models")
+	if err != nil {
+		t.Fatal(err)
+	}
+	body, _ := io.ReadAll(response.Body)
+	_ = response.Body.Close()
+	if string(body) != "example.com:"+port {
+		t.Fatalf("the server saw Host %q", body)
+	}
+	got := <-requests
+	if got[0] != "CONNECT 127.0.0.1:"+port || got[1] != "Basic b3BlcmF0b3I6c2VjcmV0" {
+		t.Fatalf("the proxy got %q with Proxy-Authorization %q", got[0], got[1])
+	}
+	// A name the certificate does not cover still fails verification through the pinned tunnel.
+	if _, err := client.Get("https://other.example:" + port + "/"); err == nil || Refused(err) || !strings.Contains(err.Error(), "certificate") {
+		t.Fatalf("a name the certificate does not cover = %v, want a verification failure", err)
+	}
+	// The check runs again when the tunnel is opened, under the settings in force then.
+	switches.serverHost.Store(false)
+	egress.InvalidateSettings()
+	transport.CloseIdleConnections()
+	_, err = client.Get("https://example.com:" + port + "/v1/models")
+	requireForbidden(t, err, "the name did not resolve or its address is not allowed")
 }
