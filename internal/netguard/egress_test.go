@@ -10,6 +10,7 @@ import (
 	"net/netip"
 	"net/url"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
 
@@ -263,4 +264,76 @@ func TestEgressDatagramBroadcastIsPrivate(t *testing.T) {
 	for _, target := range []string{"255.255.255.255", "192.168.1.255"} {
 		requireForbidden(t, egress.CheckDatagram(ctx, netip.MustParseAddr(target)), "private network address")
 	}
+}
+
+// ownerResolver records the account each lookup counts against.
+type ownerResolver struct {
+	mu     sync.Mutex
+	owners map[string]string
+}
+
+func (r *ownerResolver) LookupNetIP(ctx context.Context, _, host string) ([]netip.Addr, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.owners == nil {
+		r.owners = map[string]string{}
+	}
+	r.owners[host] = ownerOf(ctx)
+	return []netip.Addr{netip.MustParseAddr("8.8.8.8")}, nil
+}
+
+func (r *ownerResolver) owner(host string) string {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return r.owners[host]
+}
+
+// A client built for an account and used later with a context that carries no account, as AI and speech clients
+// are, still counts its lookups against that account.
+func TestEgressForBindsTheAccountToLaterRequests(t *testing.T) {
+	resolver := &ownerResolver{}
+	egress, _ := newTestEgress(t, &egressSwitches{}, resolver)
+	bound := egress.For(ipc.WithRole(ipc.WithUserID(context.Background(), "alice"), "member"))
+	ownerless := context.Background()
+	if err := bound.Check(ownerless, "check.example"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := bound.Dialer(ownerless, noDial)(ownerless, "tcp", "dial.example:443"); err == nil || Refused(err) {
+		t.Fatalf("dial = %v, want the stub dialer's error", err)
+	}
+	proxy, _ := bound.OperatorProxy(ownerless, func(*http.Request) (*url.URL, error) {
+		return &url.URL{Scheme: "http", Host: "proxy.invalid:3128"}, nil
+	}, nil)
+	request, _ := http.NewRequestWithContext(ownerless, http.MethodGet, "https://proxied.example/v1/models", nil)
+	if _, err := proxy(request); err != nil {
+		t.Fatal(err)
+	}
+	for _, host := range []string{"check.example", "dial.example", "proxied.example"} {
+		if got := resolver.owner(host); got != "alice" {
+			t.Fatalf("the lookup of %s counted against %q, want alice", host, got)
+		}
+	}
+	// A context that carries an account takes precedence over the bound one.
+	if err := bound.Check(ipc.WithUserID(context.Background(), "bob"), "bob.example"); err != nil {
+		t.Fatal(err)
+	}
+	if got := resolver.owner("bob.example"); got != "bob" {
+		t.Fatalf("the lookup counted against %q, want bob", got)
+	}
+	if err := egress.Check(ownerless, "unbound.example"); err != nil || resolver.owner("unbound.example") != "" {
+		t.Fatalf("the unbound policy counted a lookup against %q (%v)", resolver.owner("unbound.example"), err)
+	}
+	var none *Egress
+	if none.For(context.Background()) != nil {
+		t.Fatal("a nil policy bound to an account is not nil")
+	}
+}
+
+// The bound account's role decides what a refusal says, as it does for a request that carries it.
+func TestEgressForKeepsTheRoleForRefusals(t *testing.T) {
+	egress, _ := newTestEgress(t, &egressSwitches{}, &sequenceResolver{})
+	superadmin := egress.For(ipc.WithRole(ipc.WithUserID(context.Background(), "root"), "superadmin"))
+	requireForbidden(t, superadmin.CheckAddr(context.Background(), netip.MustParseAddr("127.0.0.1")), "it is an address of the NexTerm server")
+	member := egress.For(ipc.WithRole(ipc.WithUserID(context.Background(), "alice"), "member"))
+	requireForbidden(t, member.CheckAddr(context.Background(), netip.MustParseAddr("127.0.0.1")), "the address is not allowed on this server")
 }

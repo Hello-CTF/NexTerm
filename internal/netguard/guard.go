@@ -226,6 +226,11 @@ func ownerOf(ctx context.Context) string {
 	return owner
 }
 
+// OwnerOf returns the account a lookup with ctx counts against, as a Resolver sees it; empty when none was given.
+func OwnerOf(ctx context.Context) string {
+	return ownerOf(ctx)
+}
+
 type ownerSlots struct {
 	slots chan struct{}
 	users int

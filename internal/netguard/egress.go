@@ -32,6 +32,8 @@ func (d DialFunc) DialContext(ctx context.Context, network, address string) (net
 type Egress struct {
 	guard  *Guard
 	report func(error)
+	// who is the account For bound, for a client that outlives the request it was built for.
+	who caller
 }
 
 // NewEgress returns the server's policy. report receives the detail of a refused name, which the account does not see.
@@ -44,6 +46,32 @@ func (e *Egress) InvalidateSettings() {
 	if e != nil {
 		e.guard.InvalidateSettings()
 	}
+}
+
+// For returns the policy bound to the account ctx carries, and its role, for a client built once and used by later
+// requests whose context may not carry the account, such as an AI provider or speech client. Its lookups count
+// against that account's limit; a context that carries an account still takes precedence. A nil Egress returns nil.
+func (e *Egress) For(ctx context.Context) *Egress {
+	if e == nil {
+		return nil
+	}
+	bound := *e
+	bound.who = e.merge(callerOf(ctx))
+	return &bound
+}
+
+// merge fills what c lacks from the account the policy is bound to.
+func (e *Egress) merge(c caller) caller {
+	if e == nil {
+		return c
+	}
+	if c.owner == "" {
+		c.owner = e.who.owner
+	}
+	if c.role == "" {
+		c.role = e.who.role
+	}
+	return c
 }
 
 // caller is the account a connection is opened for, kept for the connections a pool or transport opens later with a
@@ -60,6 +88,7 @@ func callerOf(ctx context.Context) caller {
 
 // callerContext gives ctx the lookup slot of the account and its role, preferring what ctx carries itself.
 func (e *Egress) callerContext(ctx context.Context, c caller) context.Context {
+	c = e.merge(c)
 	owner := c.owner
 	if current := ipc.OwnerID(ctx); current != "" {
 		owner = current
@@ -76,7 +105,8 @@ func (e *Egress) Check(ctx context.Context, host string) error {
 	if e == nil {
 		return nil
 	}
-	if _, err := e.guard.Check(e.callerContext(ctx, caller{}), host); err != nil {
+	ctx = e.callerContext(ctx, caller{})
+	if _, err := e.guard.Check(ctx, host); err != nil {
 		return e.UserError(ctx, err)
 	}
 	return nil
@@ -85,7 +115,8 @@ func (e *Egress) Check(ctx context.Context, host string) error {
 // Resolve is Check that also returns the addresses that passed, for a target the server names to a component that
 // dials on its own: handing it these IP literals keeps it from resolving the name again to something else.
 func (e *Egress) Resolve(ctx context.Context, host string) ([]netip.Addr, error) {
-	addrs, err := e.guard.Check(e.callerContext(ctx, caller{}), host)
+	ctx = e.callerContext(ctx, caller{})
+	addrs, err := e.guard.Check(ctx, host)
 	if err != nil {
 		return nil, e.UserError(ctx, err)
 	}
@@ -102,7 +133,7 @@ func (e *Egress) Dialer(ctx context.Context, dial DialFunc) DialFunc {
 	if dial == nil {
 		dial = (&net.Dialer{Timeout: 30 * time.Second, KeepAlive: 30 * time.Second}).DialContext
 	}
-	who := callerOf(ctx)
+	who := e.merge(callerOf(ctx))
 	return func(ctx context.Context, network, address string) (net.Conn, error) {
 		ctx = e.callerContext(ctx, who)
 		if !strings.HasPrefix(network, "tcp") && !strings.HasPrefix(network, "udp") {
@@ -156,7 +187,8 @@ func (e *Egress) CheckAddr(ctx context.Context, addr netip.Addr) error {
 	if e == nil {
 		return nil
 	}
-	if err := e.guard.CheckAddr(e.callerContext(ctx, caller{}), addr); err != nil {
+	ctx = e.callerContext(ctx, caller{})
+	if err := e.guard.CheckAddr(ctx, addr); err != nil {
 		return e.UserError(ctx, err)
 	}
 	return nil
@@ -181,7 +213,7 @@ func (e *Egress) OperatorProxy(ctx context.Context, proxy ProxyFunc, dial DialFu
 	if proxy == nil {
 		return nil, guarded
 	}
-	who := callerOf(ctx)
+	who := e.merge(callerOf(ctx))
 	var proxies sync.Map
 	checkedProxy := func(request *http.Request) (*url.URL, error) {
 		proxyURL, err := proxy(request)
