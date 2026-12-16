@@ -449,3 +449,38 @@ func TestAuthAuditPasswordFailureSkipsNonCredentialErrors(t *testing.T) {
 		t.Fatalf("payload must not carry the attempted name length: %v", row.payload)
 	}
 }
+
+func TestAdminForwardPrivateTargetsSwitch(t *testing.T) {
+	fixture := newAuthAuditFixture(t)
+	admin, _ := fixture.initSuperadmin(t, "root", "password-root1")
+	adminID := admin.user["id"].(string)
+
+	call := fixture.call(t, http.MethodGet, "/admin/settings", nil, admin, "", nil)
+	if call.status != http.StatusOK || call.body["forward_private_targets"] != false {
+		t.Fatalf("default settings status=%d body=%v", call.status, call.body)
+	}
+	call = fixture.call(t, http.MethodPut, "/admin/settings", map[string]any{"registration_open": false, "forward_private_targets": true}, admin, admin.csrf, nil)
+	if call.status != http.StatusOK || call.body["forward_private_targets"] != true {
+		t.Fatalf("enable status=%d body=%v", call.status, call.body)
+	}
+	expectAudit(t, fixture.only(t, "admin_put_settings"), adminID, map[string]any{"fields": []string{"forward_private_targets"}})
+	// The forward service reads the switch from the shared settings table.
+	value, found, err := fixture.database.SettingGet(context.Background(), account.ForwardPrivateTargetsSettingKey)
+	if err != nil || !found || value != "true" {
+		t.Fatalf("stored switch = %q, %v, %v", value, found, err)
+	}
+	// A request that does not carry the field keeps it.
+	call = fixture.call(t, http.MethodPut, "/admin/settings", map[string]any{"registration_open": false}, admin, admin.csrf, nil)
+	if call.status != http.StatusOK || call.body["forward_private_targets"] != true {
+		t.Fatalf("unrelated put status=%d body=%v", call.status, call.body)
+	}
+
+	fixture.createUser(t, "bob", "password-bob1")
+	bob := fixture.login(t, "bob", "password-bob1")
+	if call := fixture.call(t, http.MethodPut, "/admin/settings", map[string]any{"registration_open": false, "forward_private_targets": false}, bob, bob.csrf, nil); call.status != http.StatusForbidden {
+		t.Fatalf("non-admin put status=%d", call.status)
+	}
+	if allowed, err := fixture.accounts.ForwardPrivateTargetsAllowed(context.Background()); err != nil || !allowed {
+		t.Fatalf("switch after a non-admin put = %v, %v", allowed, err)
+	}
+}

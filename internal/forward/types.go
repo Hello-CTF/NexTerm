@@ -66,14 +66,17 @@ type Config struct {
 	// owner. Nil keeps the built-in production environment classification.
 	IsProduction func(context.Context, string) (bool, error)
 	// Kube opens Kubernetes port forwards; nil disables them.
-	Kube             KubeForwarder
-	Policy           Policy
-	Reconnect        ReconnectPolicy
-	DialTimeout      time.Duration
-	HandshakeTimeout time.Duration
-	CloseTimeout     time.Duration
-	Now              func() time.Time
-	OnError          func(error)
+	Kube   KubeForwarder
+	Policy Policy
+	// AllowPrivateTargets reports the administrator's switch that lets remote forwards on the server reach private
+	// network addresses. It is read on every check; nil keeps them refused. Desktop does not check targets.
+	AllowPrivateTargets func(context.Context) (bool, error)
+	Reconnect           ReconnectPolicy
+	DialTimeout         time.Duration
+	HandshakeTimeout    time.Duration
+	CloseTimeout        time.Duration
+	Now                 func() time.Time
+	OnError             func(error)
 }
 
 type Spec struct {

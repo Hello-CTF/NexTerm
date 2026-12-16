@@ -1166,13 +1166,16 @@ type accountAdminSettingsView struct {
 	// MCPAvailable reports whether this server can serve MCP clients at all; MCPEnabled is the administrator's switch.
 	MCPAvailable bool `json:"mcp_available"`
 	MCPEnabled   bool `json:"mcp_enabled"`
+	// ForwardPrivateTargets lets remote forwards reach private network addresses from the server.
+	ForwardPrivateTargets bool `json:"forward_private_targets"`
 }
 
 // accountAdminSettingsPutRequest uses pointers to distinguish "not carried" (keep unchanged) from "empty string" (clear).
 type accountAdminSettingsPutRequest struct {
-	RegistrationOpen bool  `json:"registration_open"`
-	MFARequired      *bool `json:"mfa_required"`
-	MCPEnabled       *bool `json:"mcp_enabled"`
+	RegistrationOpen      bool  `json:"registration_open"`
+	MFARequired           *bool `json:"mfa_required"`
+	MCPEnabled            *bool `json:"mcp_enabled"`
+	ForwardPrivateTargets *bool `json:"forward_private_targets"`
 }
 
 func (s *Server) serveAdminSettingsGet(w http.ResponseWriter, r *http.Request) {
@@ -1191,7 +1194,15 @@ func (s *Server) serveAdminSettingsGet(w http.ResponseWriter, r *http.Request) {
 		writeAccountFailure(w, err)
 		return
 	}
-	writeAccountJSON(w, http.StatusOK, accountAdminSettingsView{RegistrationOpen: registration, MFARequired: mfaRequired, MCPAvailable: s.mcp != nil, MCPEnabled: mcpEnabled})
+	forwardPrivate, err := s.accounts.ForwardPrivateTargetsAllowed(r.Context())
+	if err != nil {
+		writeAccountFailure(w, err)
+		return
+	}
+	writeAccountJSON(w, http.StatusOK, accountAdminSettingsView{
+		RegistrationOpen: registration, MFARequired: mfaRequired, MCPAvailable: s.mcp != nil, MCPEnabled: mcpEnabled,
+		ForwardPrivateTargets: forwardPrivate,
+	})
 }
 
 func (s *Server) serveAdminSettingsPut(w http.ResponseWriter, r *http.Request) {
@@ -1229,6 +1240,15 @@ func (s *Server) serveAdminSettingsPut(w http.ResponseWriter, r *http.Request) {
 		// Turning MCP off ends the sessions and calls in flight; new requests are refused by the switch.
 		if !*request.MCPEnabled && s.mcp != nil {
 			s.mcp.CloseAll()
+		}
+	}
+	if request.ForwardPrivateTargets != nil {
+		if current, err := s.accounts.ForwardPrivateTargetsAllowed(r.Context()); err != nil || current != *request.ForwardPrivateTargets {
+			noteAdminAudit(r, "", "forward_private_targets")
+		}
+		if err := s.accounts.SetForwardPrivateTargetsAllowed(r.Context(), *request.ForwardPrivateTargets); err != nil {
+			writeAccountFailure(w, err)
+			return
 		}
 	}
 	if err := s.accounts.SetRegistrationEnabled(r.Context(), request.RegistrationOpen); err != nil {

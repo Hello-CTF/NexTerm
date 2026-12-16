@@ -37,6 +37,11 @@ type Service struct {
 	now              func() time.Time
 	onError          func(error)
 	listen           func(string, string) (net.Listener, error)
+	// allowPrivateTargets, resolver, interfaceAddrs and dial check and dial remote forward targets in server mode.
+	allowPrivateTargets func(context.Context) (bool, error)
+	resolver            targetResolver
+	interfaceAddrs      func() ([]net.Addr, error)
+	dial                func(context.Context, string, string) (net.Conn, error)
 
 	ctx       context.Context
 	cancel    context.CancelFunc
@@ -71,24 +76,29 @@ func NewService(config Config) *Service {
 		config.Now = time.Now
 	}
 	ctx, cancel := context.WithCancel(context.Background())
+	dialer := &net.Dialer{Timeout: config.DialTimeout}
 	return &Service{
-		provider:         config.Provider,
-		sessionHost:      config.SessionHost,
-		rules:            config.Rules,
-		isProduction:     config.IsProduction,
-		kube:             config.Kube,
-		desktop:          config.Policy.Desktop,
-		env:              config.Policy.Environment(),
-		reconnect:        reconnect,
-		dialTimeout:      config.DialTimeout,
-		handshakeTimeout: config.HandshakeTimeout,
-		closeTimeout:     config.CloseTimeout,
-		now:              config.Now,
-		onError:          config.OnError,
-		listen:           net.Listen,
-		ctx:              ctx,
-		cancel:           cancel,
-		forwards:         make(map[string]*forwarder),
+		provider:            config.Provider,
+		sessionHost:         config.SessionHost,
+		rules:               config.Rules,
+		isProduction:        config.IsProduction,
+		kube:                config.Kube,
+		desktop:             config.Policy.Desktop,
+		env:                 config.Policy.Environment(),
+		reconnect:           reconnect,
+		dialTimeout:         config.DialTimeout,
+		handshakeTimeout:    config.HandshakeTimeout,
+		closeTimeout:        config.CloseTimeout,
+		now:                 config.Now,
+		onError:             config.OnError,
+		listen:              net.Listen,
+		allowPrivateTargets: config.AllowPrivateTargets,
+		resolver:            net.DefaultResolver,
+		interfaceAddrs:      net.InterfaceAddrs,
+		dial:                dialer.DialContext,
+		ctx:                 ctx,
+		cancel:              cancel,
+		forwards:            make(map[string]*forwarder),
 	}
 }
 
@@ -191,6 +201,11 @@ func (s *Service) CreateRemote(ctx context.Context, args CreateRemoteArgs) (Spec
 		return Spec{}, ipc.NewError(ipc.CodeUnsupported, msg.T("The current session type does not support remote listening"))
 	}
 	host = strings.TrimPrefix(strings.TrimSuffix(host, "]"), "[")
+	if !s.desktop {
+		if _, err := s.checkRemoteTarget(ctx, host); err != nil {
+			return Spec{}, err
+		}
+	}
 	target := net.JoinHostPort(host, strconv.Itoa(int(args.TargetPort)))
 	return s.createRemote(ctx, dialer, args.SessionID, hostID, bindHost, args.BindPort, target, &host, &args.TargetPort)
 }
@@ -498,6 +513,16 @@ func (s *Service) retry(ctx context.Context, owner, id, requestedSessionID strin
 	if oldSpec.Kind == KindRemote {
 		if _, ok := dialer.(RemoteListener); !ok {
 			return Spec{}, ipc.NewError(ipc.CodeUnsupported, msg.T("The current session type does not support remote listening"))
+		}
+		if !s.desktop {
+			// The administrator may have refused the target since the forward started; it stays listed, failed.
+			host, _, _ := net.SplitHostPort(previous.target)
+			if _, err := s.checkRemoteTarget(ctx, host); err != nil {
+				if oldSpec.Status != StatusActive && requestedSessionID == oldSpec.SessionID {
+					s.setFailed(previous, msg.Sprintf("Forward reconnection failed: %s", err.Error()))
+				}
+				return Spec{}, err
+			}
 		}
 	}
 	s.mu.Lock()
@@ -838,6 +863,9 @@ func (f *forwarder) handle(client net.Conn) {
 }
 
 func (f *forwarder) dialLocal() (net.Conn, error) {
+	if !f.service.desktop {
+		return f.dialCheckedTarget()
+	}
 	dialer := &net.Dialer{Timeout: f.service.dialTimeout}
 	conn, err := dialer.DialContext(f.ctx, "tcp", f.target)
 	if err != nil {

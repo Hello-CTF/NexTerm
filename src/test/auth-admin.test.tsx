@@ -369,3 +369,36 @@ describe("AccountCard registration toggle", () => {
     expect(useAuth.getState().status?.registration_open).toBe(true);
   });
 });
+
+describe("AccountCard private forward target switch", () => {
+  const forwardCheckbox = () =>
+    mounted!.container.querySelector<HTMLInputElement>('[data-setting="forward-private-targets"] input[type="checkbox"]')!;
+
+  it("shows the stored switch, off by default, and saves a change with the other settings", async () => {
+    mocks.settingsPut.mockResolvedValue({ registration_open: false, mfa_required: false, forward_private_targets: true });
+    mounted = mountCard();
+    await flushUntil(() => (mounted!.container.textContent ?? "").includes("alice"));
+    expect(forwardCheckbox().checked).toBe(false);
+    expect(mounted.container.textContent).toContain("Remote forwards can only connect from this server to public addresses.");
+
+    act(() => forwardCheckbox().click());
+    expect(mounted.container.textContent).toContain("cloud metadata and the server's own addresses stay refused");
+    await flushUntil(() => {
+      const btn = [...mounted!.container.querySelectorAll("button")].find(
+        (b) => b.textContent?.trim() === "Save",
+      ) as HTMLButtonElement | undefined;
+      return !!btn && !btn.disabled;
+    });
+    clickButton(mounted.container, "Save");
+    await flushUntil(() => mocks.settingsPut.mock.calls.length > 0);
+    expect(mocks.settingsPut).toHaveBeenCalledWith({ registrationOpen: false, mfaRequired: false, forwardPrivateTargets: true });
+    await flushUntil(() => mocks.toast.mock.calls.length > 0);
+    expect(forwardCheckbox().checked).toBe(true);
+  });
+
+  it("loads an enabled switch", async () => {
+    mocks.settingsGet.mockResolvedValue({ registration_open: false, mfa_required: false, forward_private_targets: true });
+    mounted = mountCard();
+    await flushUntil(() => forwardCheckbox()?.checked === true);
+  });
+});

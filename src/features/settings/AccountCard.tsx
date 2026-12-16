@@ -55,6 +55,7 @@ export function AccountCard() {
   const [settings, setSettings] = useState<AdminSettings | null>(null);
   const [registrationDraft, setRegistrationDraft] = useState(false);
   const [mfaDraft, setMfaDraft] = useState(false);
+  const [forwardPrivateDraft, setForwardPrivateDraft] = useState(false);
   const [settingsBusy, setSettingsBusy] = useState(false);
 
   const [createOpen, setCreateOpen] = useState(false);
@@ -85,6 +86,7 @@ export function AccountCard() {
         setSettings(s);
         setRegistrationDraft(s.registration_open);
         setMfaDraft(s.mfa_required);
+        setForwardPrivateDraft(!!s.forward_private_targets);
       }
     }).catch((e: unknown) => { if (stillCurrent()) setListError(describeError(e)); });
   }, [identity]);
@@ -99,6 +101,7 @@ export function AccountCard() {
     setSettings(null);
     setRegistrationDraft(false);
     setMfaDraft(false);
+    setForwardPrivateDraft(false);
     setSettingsBusy(false);
     setCreateOpen(false);
     setUsername("");
@@ -248,11 +251,12 @@ export function AccountCard() {
     const stillCurrent = () => currentIdentity.current === actionIdentity && identityEpoch.current === actionEpoch;
     setSettingsBusy(true);
     try {
-      const next = await adminApi.settingsPut({ registrationOpen: registrationDraft, mfaRequired: mfaDraft });
+      const next = await adminApi.settingsPut({ registrationOpen: registrationDraft, mfaRequired: mfaDraft, forwardPrivateTargets: forwardPrivateDraft });
       if (!stillCurrent()) return;
       setSettings(next);
       setRegistrationDraft(next.registration_open);
       setMfaDraft(next.mfa_required);
+      setForwardPrivateDraft(!!next.forward_private_targets);
       pushToast("success", t("Settings saved"));
       // The registration switch in /auth/status changed; refresh the gate status cache
       void authApi.status().then((s) => {
@@ -263,6 +267,7 @@ export function AccountCard() {
         pushToast("error", describeError(e));
         setRegistrationDraft(settings.registration_open);
         setMfaDraft(settings.mfa_required);
+        setForwardPrivateDraft(!!settings.forward_private_targets);
       }
     } finally {
       if (stillCurrent()) setSettingsBusy(false);
@@ -427,10 +432,26 @@ export function AccountCard() {
             </span>
           </span>
         </label>
+        <label className="flex items-start gap-2" data-setting="forward-private-targets">
+          <input
+            type="checkbox"
+            className="mt-0.5 h-4 w-4 shrink-0"
+            checked={forwardPrivateDraft}
+            onChange={(e) => setForwardPrivateDraft(e.target.checked)}
+          />
+          <span className="text-[12.5px] text-neutral-200">
+            {t("Allow remote forwards to private network targets")}
+            <span className="nx-hint block">
+              {forwardPrivateDraft
+                ? t("A remote forward connects to its target from this server, so accounts can reach private addresses on the server's network (RFC 1918, ULA, CGNAT). Loopback, link-local, cloud metadata and the server's own addresses stay refused.")
+                : t("Off by default. Remote forwards can only connect from this server to public addresses.")}
+            </span>
+          </span>
+        </label>
         <div>
           <button
             className="nx-btn nx-btn-outline nx-btn-sm"
-            disabled={settingsBusy || !settings || (registrationDraft === settings.registration_open && mfaDraft === settings.mfa_required)}
+            disabled={settingsBusy || !settings || (registrationDraft === settings.registration_open && mfaDraft === settings.mfa_required && forwardPrivateDraft === !!settings.forward_private_targets)}
             onClick={() => void saveSettings()}
           >
             {settingsBusy ? t("Saving…") : t("Save")}

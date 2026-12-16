@@ -13,6 +13,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/Hello-CTF/NexTerm/internal/account"
 	"github.com/Hello-CTF/NexTerm/internal/ai/guard"
 	"github.com/Hello-CTF/NexTerm/internal/ai/owner"
 	"github.com/Hello-CTF/NexTerm/internal/ai/privacy"
@@ -373,7 +374,12 @@ func NewProduction(ctx context.Context, config ProductionConfig) (_ *Production,
 			}
 			return connected.Asset().ID, nil
 		},
-		Policy:  forward.Policy{Desktop: config.Desktop},
+		Policy: forward.Policy{Desktop: config.Desktop},
+		// The administrator's switch is read on every check, so turning it off applies to running forwards.
+		AllowPrivateTargets: func(ctx context.Context) (bool, error) {
+			value, found, err := database.SettingGet(ctx, account.ForwardPrivateTargetsSettingKey)
+			return found && value == "true", err
+		},
 		OnError: func(err error) { config.Config.Logger.Warn("forward lifecycle error", "error", err) },
 	})
 	sessionManager.AddSessionInUseProbe(forwardService.InUse)
