@@ -563,7 +563,13 @@ func (s *Service) run() {
 			// terminals may be alive, so this is reported, never taken for
 			// "no helper", and nothing is spawned beside it.
 			s.config.Logger.Warn("local helper cannot be inspected", "error", inspectErr)
-			s.setStatus(Status{State: StateFailed, Reason: msg.Sprintf("The local persistent terminal component did not respond or could not be confirmed. Local persistent terminals cannot be listed or created for now: %s", inspectErr.Error())}, nil)
+			reason := msg.Sprintf("The local persistent terminal component did not respond or could not be confirmed. Local persistent terminals cannot be listed or created for now: %s", inspectErr.Error())
+			if errors.Is(inspectErr, supervisor.ErrHelperUnreachable) {
+				// A temp cleaner removed the socket of a helper that still runs
+				// terminals; a current helper recreates it within a minute.
+				reason = msg.T("The local persistent terminal component is still running, but its connection endpoint was removed. Its persistent terminals keep running and become reachable again once the component restores the endpoint; an older component restores it only after it restarts.")
+			}
+			s.setStatus(Status{State: StateFailed, Reason: reason}, nil)
 			s.markChecked()
 			if !s.pauseFor(s.config.PollInterval) {
 				return

@@ -26,6 +26,9 @@ type Server struct {
 	endpoint        endpointIdentity
 	listener        net.Listener
 	unlock          func()
+	// restored are endpoints recreated after the original one was deleted
+	// while the helper ran; mu guards it.
+	restored []endpointBinding
 	// keepalive is keepaliveTimeout when the server started; zero disables it.
 	keepalive time.Duration
 
@@ -73,7 +76,7 @@ func newServer(supervisor *Supervisor, socketPath, spawnedBy string) (*Server, e
 		keepalive:       keepaliveTimeout,
 	}
 	server.wg.Add(1)
-	go server.acceptLoop()
+	go server.acceptLoop(listener)
 	return server, nil
 }
 
@@ -88,9 +91,13 @@ func (s *Server) Shutdown(ctx context.Context) error {
 	s.shutdownOnce.Do(func() {
 		s.mu.Lock()
 		s.closed = true
+		restored := s.restored
 		s.mu.Unlock()
 		listenErr := s.listener.Close()
-		go s.finishShutdown(listenErr)
+		for _, binding := range restored {
+			_ = binding.listener.Close()
+		}
+		go s.finishShutdown(listenErr, restored)
 	})
 	select {
 	case <-s.shutdownDone:
@@ -100,7 +107,7 @@ func (s *Server) Shutdown(ctx context.Context) error {
 	}
 }
 
-func (s *Server) finishShutdown(listenErr error) {
+func (s *Server) finishShutdown(listenErr error, restored []endpointBinding) {
 	s.mu.Lock()
 	conns := make([]*serverConn, 0, len(s.conns))
 	for conn := range s.conns {
@@ -115,6 +122,12 @@ func (s *Server) finishShutdown(listenErr error) {
 		listenErr = errors.Join(listenErr, err)
 	}
 	s.unlock()
+	for _, binding := range restored {
+		if err := binding.identity.Cleanup(); err != nil {
+			listenErr = errors.Join(listenErr, err)
+		}
+		binding.unlock()
+	}
 	if errors.Is(listenErr, net.ErrClosed) {
 		listenErr = nil
 	}
@@ -122,11 +135,11 @@ func (s *Server) finishShutdown(listenErr error) {
 	close(s.shutdownDone)
 }
 
-func (s *Server) acceptLoop() {
+func (s *Server) acceptLoop(listener net.Listener) {
 	defer s.wg.Done()
 	delay := time.Duration(0)
 	for {
-		conn, err := s.listener.Accept()
+		conn, err := listener.Accept()
 		if err != nil {
 			// Only a closed listener or shutdown ends the loop; transient failures (EMFILE,
 			// ECONNABORTED, timeouts) must not strand the helper's sessions unattachable.

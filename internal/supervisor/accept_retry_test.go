@@ -55,7 +55,7 @@ func TestAcceptLoopSurvivesTransientErrors(t *testing.T) {
 	}
 	server := &Server{listener: listener, conns: map[*serverConn]struct{}{}}
 	server.wg.Add(1)
-	go server.acceptLoop()
+	go server.acceptLoop(server.listener)
 
 	deadline := time.Now().Add(5 * time.Second)
 	for listener.callCount() < 4 {

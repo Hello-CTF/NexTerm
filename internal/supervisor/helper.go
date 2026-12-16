@@ -164,6 +164,11 @@ func ConnectHelper(ctx context.Context, config HelperConfig) (*Helper, error) {
 	if ctx.Err() != nil {
 		return nil, context.Cause(ctx)
 	}
+	if err := awaitUnreachableHelper(ctx, client, stateDir); err != nil {
+		return nil, err
+	} else if probeHelper(ctx, client) == nil {
+		return &Helper{endpoint: endpoint, client: client}, nil
+	}
 	if config.NoSpawn {
 		return nil, fmt.Errorf("%w: %s: %v", ErrHelperNotRunning, endpoint, err)
 	}
@@ -227,6 +232,37 @@ func ConnectHelper(ctx context.Context, config HelperConfig) (*Helper, error) {
 	}
 }
 
+// helperUnreachableWait is how long ConnectHelper waits for a running helper
+// that has no endpoint yet (one that is still starting) before it reports it
+// unreachable.
+var helperUnreachableWait = 5 * time.Second
+
+// awaitUnreachableHelper returns nil when no helper process runs for stateDir
+// or the one that runs starts answering within helperUnreachableWait, and
+// ErrHelperUnreachable otherwise. A helper is never spawned beside a running
+// one: it could not take the state lock, and the running one's terminals
+// would be reported as gone.
+func awaitUnreachableHelper(ctx context.Context, client *Client, stateDir string) error {
+	deadline := time.Now().Add(helperUnreachableWait)
+	for {
+		pid, running := liveHelperPID(stateDir)
+		if !running {
+			return nil
+		}
+		if probeHelper(ctx, client) == nil {
+			return nil
+		}
+		if time.Now().After(deadline) {
+			return fmt.Errorf("%w: helper pid %d does not answer on %s", ErrHelperUnreachable, pid, client.socketPath)
+		}
+		select {
+		case <-ctx.Done():
+			return context.Cause(ctx)
+		case <-time.After(100 * time.Millisecond):
+		}
+	}
+}
+
 // helperExitGrace is how long ConnectHelper keeps probing after the helper it
 // spawned exited, for a concurrently started helper to come up.
 const helperExitGrace = 2 * time.Second
@@ -282,7 +318,15 @@ func RunHelper(ctx context.Context, config HelperConfig) error {
 		return err
 	}
 	hlog.event("ready", "endpoint", endpoint)
+	maintainCtx, stopMaintain := context.WithCancel(ctx)
+	maintained := make(chan struct{})
+	go func() {
+		defer close(maintained)
+		server.maintainEndpointLoop(maintainCtx, hlog)
+	}()
 	<-awaitHelperStop(ctx)
+	stopMaintain()
+	<-maintained
 	hlog.event("shutdown_begin")
 	shutdownCtx, cancel := context.WithTimeout(context.Background(), helperShutdownTimeout)
 	defer cancel()

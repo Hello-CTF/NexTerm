@@ -5,6 +5,7 @@ package localhelper
 import (
 	"bytes"
 	"context"
+	"errors"
 	"io"
 	"log/slog"
 	"os"
@@ -133,5 +134,59 @@ func TestACrashingHelperBinaryOpensTheBreaker(t *testing.T) {
 	}
 	if _, err := service.WaitReady(context.Background(), time.Second); err == nil {
 		t.Fatal("a failed helper reported ready")
+	}
+}
+
+// A temp cleaner may delete the helper's socket while it runs terminals. The
+// app must not take that for "no helper": that tells it no persistent terminal
+// of an earlier run is alive, and they vanish from the interface.
+func TestAHelperWhoseEndpointWasDeletedIsNotTakenForNoHelper(t *testing.T) {
+	stateDir := filepath.Join(t.TempDir(), "state")
+	t.Cleanup(func() { _ = exec.Command("pkill", "-9", "-f", supervisor.HelperCommand+" --state-dir "+stateDir).Run() })
+	ctx := context.Background()
+	helper, err := supervisor.ConnectHelper(ctx, supervisor.HelperConfig{StateDir: stateDir, Executable: os.Args[0], SpawnTimeout: 30 * time.Second})
+	if err != nil {
+		t.Fatal(err)
+	}
+	attachment, err := supervisor.NewRemoteProvider(helper.Client()).Create(ctx, base.DurableCreateOptions{
+		ID: ids.New(), Command: []string{"/bin/sh", "-c", "sleep 300"}, Env: []string{"TERM=xterm-256color", "LC_ALL=C"},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = attachment.Close()
+
+	newService := func() *Service {
+		service := New(Config{StateDir: stateDir, Executable: os.Args[0], Logger: slog.New(slog.DiscardHandler), PollInterval: 20 * time.Millisecond})
+		service.Start()
+		t.Cleanup(service.Close)
+		return service
+	}
+	running := newService()
+	if _, err := running.WaitExisting(ctx, 30*time.Second); err != nil {
+		t.Fatal(err)
+	}
+	endpoint, err := supervisor.HelperEndpoint(stateDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.RemoveAll(filepath.Dir(endpoint)); err != nil {
+		t.Fatal(err)
+	}
+	restarted := newService()
+	if _, err := restarted.WaitExisting(ctx, 10*time.Second); err == nil || errors.Is(err, ErrNotRunning) {
+		t.Fatalf("existing terminals of the restarted app = %v, want them reported unreachable, not gone", err)
+	}
+	deadline := time.Now().Add(time.Second)
+	for time.Now().Before(deadline) {
+		for name, service := range map[string]*Service{"running": running, "restarted": restarted} {
+			if state := service.Status().State; state == StateIdle {
+				t.Fatalf("the %s app reports no helper while its terminal runs", name)
+			}
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	if running, err := supervisor.InspectHelper(ctx, stateDir); err == nil || running.PID != 0 {
+		t.Fatalf("a second helper answers beside the original: %+v %v", running, err)
 	}
 }

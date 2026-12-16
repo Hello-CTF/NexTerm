@@ -2225,6 +2225,7 @@
   "The local persistent terminal component has exited and is restarting": "本机持久终端组件已退出，正在重新启动",
   "The local persistent terminal component is from a different version (%s) and can be updated. %d sessions are running in it; restarting the component will end these sessions.": "本机持久终端组件来自其他版本（%s），可更新；其中有 %d 个会话在运行，重启组件会结束这些会话",
   "The local persistent terminal component is starting": "本机持久终端组件正在启动",
+  "The local persistent terminal component is still running, but its connection endpoint was removed. Its persistent terminals keep running and become reachable again once the component restores the endpoint; an older component restores it only after it restarts.": "本机持久终端组件仍在运行，但它的连接端点已被删除。其中的持久终端仍在运行，组件恢复端点后即可再次连接；旧版本的组件要在重启后才会恢复端点。",
   "The local persistent terminal component is unavailable": "本机持久终端组件不可用",
   "The local persistent terminal component is unavailable (%s), and a temporary local terminal was opened. Closing the tab or quitting NexTerm will end it.": "本机持久终端组件不可用（%s），已打开临时本机终端；关闭标签或退出 NexTerm 会结束它",
   "The local persistent terminal component is unavailable: %s": "本机持久终端组件不可用：%s",

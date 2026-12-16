@@ -87,6 +87,9 @@ func InspectHelper(ctx context.Context, stateDir string) (RunningHelper, error) 
 		return RunningHelper{}, context.Cause(ctx)
 	}
 	if errors.Is(err, errNoListener) {
+		if pid, ok := liveHelperPID(absolute); ok {
+			return RunningHelper{}, fmt.Errorf("%w: helper pid %d serves %s: %w", ErrHelperUnreachable, pid, absolute, err)
+		}
 		return RunningHelper{}, fmt.Errorf("%w: %s: %w", ErrHelperNotRunning, absolute, err)
 	}
 	// Something answers but cannot be inspected (a hello that times out, a
@@ -98,6 +101,38 @@ func InspectHelper(ctx context.Context, stateDir string) (RunningHelper, error) 
 // ErrHelperNotRunning reports that no helper listens on any endpoint of a
 // state directory: no endpoint exists or the connection is refused.
 var ErrHelperNotRunning = fmt.Errorf("%w: no supervisor helper is running", ErrUnavailable)
+
+// ErrHelperUnreachable reports a helper process that still runs for a state
+// directory while nothing listens on its endpoint, for example because a temp
+// cleaner deleted the socket. Its terminals are alive: this is never "no
+// helper", and no second helper is started beside it.
+var ErrHelperUnreachable = fmt.Errorf("%w: the supervisor helper is running but its endpoint is missing", ErrUnavailable)
+
+// liveHelperPID reports the helper process the state directory's pid file
+// names when that process still runs the helper of stateDir. A pid file left
+// by a killed helper, or a pid reused by another program, is not one.
+func liveHelperPID(stateDir string) (int, bool) {
+	pid, err := recordedHelperPID(stateDir)
+	if err != nil {
+		return 0, false
+	}
+	args, err := helperProcessArgs(pid)
+	if err != nil {
+		return 0, false
+	}
+	var command, dir bool
+	for _, arg := range strings.Split(string(args), "\x00") {
+		switch arg {
+		case HelperCommand:
+			command = true
+		case "--bridge":
+			return 0, false
+		case stateDir, "--state-dir=" + stateDir:
+			dir = true
+		}
+	}
+	return pid, command && dir
+}
 
 // errNoListener marks a dial that found no helper listening.
 var errNoListener = errors.New("no helper listens on the endpoint")
