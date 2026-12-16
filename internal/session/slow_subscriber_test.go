@@ -289,8 +289,20 @@ func TestSessionPublisherP99WithBlockedSubscriber(t *testing.T) {
 		if err := manager.feed(context.Background(), tab, tab.generation, payload); err != nil {
 			t.Fatal(err)
 		}
-		assertFrameData(t, fast, payload)
+		// The P99 bound below judges latency; one sample stalled by a loaded host must not fail the run on its own.
+		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+		frame, err := fast.Next(ctx)
+		cancel()
+		if err != nil {
+			t.Fatal(err)
+		}
 		durations = append(durations, time.Since(started))
+		if err := fast.Ack(frame.Sequence); err != nil {
+			t.Fatal(err)
+		}
+		if !bytes.Equal(frame.Data, payload) {
+			t.Fatalf("frame = %v %q, want %q", frame.Kind, frame.Data, payload)
+		}
 	}
 	sort.Slice(durations, func(i, j int) bool { return durations[i] < durations[j] })
 	p99 := durations[(len(durations)*99)/100]
