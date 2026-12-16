@@ -1176,17 +1176,20 @@ type accountAdminSettingsView struct {
 	EgressServerHost bool `json:"egress_server_host"`
 	// EgressPrivateTargets lets those connections reach private network addresses.
 	EgressPrivateTargets bool `json:"egress_private_targets"`
+	// EgressUnresolvedViaProxy lets a name the server cannot resolve go to the operator's proxy.
+	EgressUnresolvedViaProxy bool `json:"egress_unresolved_via_proxy"`
 }
 
 // accountAdminSettingsPutRequest uses pointers to distinguish "not carried" (keep unchanged) from "empty string" (clear).
 type accountAdminSettingsPutRequest struct {
-	RegistrationOpen      bool      `json:"registration_open"`
-	MFARequired           *bool     `json:"mfa_required"`
-	MCPEnabled            *bool     `json:"mcp_enabled"`
-	ForwardPrivateTargets *bool     `json:"forward_private_targets"`
-	ForwardDeniedTargets  *[]string `json:"forward_denied_targets"`
-	EgressServerHost      *bool     `json:"egress_server_host"`
-	EgressPrivateTargets  *bool     `json:"egress_private_targets"`
+	RegistrationOpen         bool      `json:"registration_open"`
+	MFARequired              *bool     `json:"mfa_required"`
+	MCPEnabled               *bool     `json:"mcp_enabled"`
+	ForwardPrivateTargets    *bool     `json:"forward_private_targets"`
+	ForwardDeniedTargets     *[]string `json:"forward_denied_targets"`
+	EgressServerHost         *bool     `json:"egress_server_host"`
+	EgressPrivateTargets     *bool     `json:"egress_private_targets"`
+	EgressUnresolvedViaProxy *bool     `json:"egress_unresolved_via_proxy"`
 }
 
 func (s *Server) serveAdminSettingsGet(w http.ResponseWriter, r *http.Request) {
@@ -1225,10 +1228,15 @@ func (s *Server) serveAdminSettingsGet(w http.ResponseWriter, r *http.Request) {
 		writeAccountFailure(w, err)
 		return
 	}
+	egressUnresolved, err := s.accounts.EgressUnresolvedViaProxyAllowed(r.Context())
+	if err != nil {
+		writeAccountFailure(w, err)
+		return
+	}
 	writeAccountJSON(w, http.StatusOK, accountAdminSettingsView{
 		RegistrationOpen: registration, MFARequired: mfaRequired, MCPAvailable: s.mcp != nil, MCPEnabled: mcpEnabled,
 		ForwardPrivateTargets: forwardPrivate, ForwardDeniedTargets: forwardDenied,
-		EgressServerHost: egressServerHost, EgressPrivateTargets: egressPrivate,
+		EgressServerHost: egressServerHost, EgressPrivateTargets: egressPrivate, EgressUnresolvedViaProxy: egressUnresolved,
 	})
 }
 
@@ -1327,6 +1335,16 @@ func (s *Server) serveAdminSettingsPut(w http.ResponseWriter, r *http.Request) {
 		}
 		egressTargetsWritten = true
 		if err := s.accounts.SetEgressPrivateTargetsAllowed(r.Context(), *request.EgressPrivateTargets); err != nil {
+			writeAccountFailure(w, err)
+			return
+		}
+	}
+	if request.EgressUnresolvedViaProxy != nil {
+		if current, err := s.accounts.EgressUnresolvedViaProxyAllowed(r.Context()); err != nil || current != *request.EgressUnresolvedViaProxy {
+			noteAdminAudit(r, "", "egress_unresolved_via_proxy")
+		}
+		egressTargetsWritten = true
+		if err := s.accounts.SetEgressUnresolvedViaProxyAllowed(r.Context(), *request.EgressUnresolvedViaProxy); err != nil {
 			writeAccountFailure(w, err)
 			return
 		}

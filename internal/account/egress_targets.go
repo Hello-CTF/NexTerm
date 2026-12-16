@@ -15,6 +15,11 @@ const EgressServerHostSettingKey = "server.egress_server_host"
 // addresses. Unlike the remote forward switch it is on until turned off.
 const EgressPrivateTargetsSettingKey = "server.egress_private_targets"
 
+// EgressUnresolvedViaProxySettingKey holds the administrator's switch that lets a name the server cannot resolve go to
+// the operator's proxy (the environment's HTTP proxy), which resolves it itself and so is not checked. It is off until
+// turned on.
+const EgressUnresolvedViaProxySettingKey = "server.egress_unresolved_via_proxy"
+
 // EgressTargetSettings reads the administrator's outbound connection settings from the setting table. The list of
 // refused addresses is shared with remote forwards.
 func EgressTargetSettings(ctx context.Context, settings SettingReader) (netguard.Settings, error) {
@@ -26,6 +31,10 @@ func EgressTargetSettings(ctx context.Context, settings SettingReader) (netguard
 	if err != nil {
 		return netguard.Settings{}, err
 	}
+	unresolved, _, err := settings.SettingGet(ctx, EgressUnresolvedViaProxySettingKey)
+	if err != nil {
+		return netguard.Settings{}, err
+	}
 	denied, _, err := settings.SettingGet(ctx, ForwardDeniedTargetsSettingKey)
 	if err != nil {
 		return netguard.Settings{}, err
@@ -34,7 +43,12 @@ func EgressTargetSettings(ctx context.Context, settings SettingReader) (netguard
 	if err != nil {
 		return netguard.Settings{}, err
 	}
-	return netguard.Settings{AllowServerHost: serverHost == "true", AllowPrivate: !found || private != "false", Deny: deny}, nil
+	return netguard.Settings{
+		AllowServerHost:         serverHost == "true",
+		AllowPrivate:            !found || private != "false",
+		AllowUnresolvedViaProxy: unresolved == "true",
+		Deny:                    deny,
+	}, nil
 }
 
 // EgressServerHostAllowed reports whether the server's own connections for accounts may reach the server host.
@@ -55,4 +69,13 @@ func (a *Accounts) EgressPrivateTargetsAllowed(ctx context.Context) (bool, error
 
 func (a *Accounts) SetEgressPrivateTargetsAllowed(ctx context.Context, allowed bool) error {
 	return a.setBoolSetting(ctx, EgressPrivateTargetsSettingKey, allowed)
+}
+
+// EgressUnresolvedViaProxyAllowed reports whether a name the server cannot resolve may go to the operator's proxy.
+func (a *Accounts) EgressUnresolvedViaProxyAllowed(ctx context.Context) (bool, error) {
+	return a.boolSetting(ctx, EgressUnresolvedViaProxySettingKey)
+}
+
+func (a *Accounts) SetEgressUnresolvedViaProxyAllowed(ctx context.Context, allowed bool) error {
+	return a.setBoolSetting(ctx, EgressUnresolvedViaProxySettingKey, allowed)
 }

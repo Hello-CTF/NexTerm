@@ -570,26 +570,28 @@ func TestAdminEgressSwitches(t *testing.T) {
 
 	// The server host is refused and private networks are allowed until the administrator says otherwise.
 	call := fixture.call(t, http.MethodGet, "/admin/settings", nil, admin, "", nil)
-	if call.status != http.StatusOK || call.body["egress_server_host"] != false || call.body["egress_private_targets"] != true {
+	if call.status != http.StatusOK || call.body["egress_server_host"] != false || call.body["egress_private_targets"] != true ||
+		call.body["egress_unresolved_via_proxy"] != false {
 		t.Fatalf("default settings status=%d body=%v", call.status, call.body)
 	}
 	settings, err := account.EgressTargetSettings(context.Background(), fixture.database)
-	if err != nil || settings.AllowServerHost || !settings.AllowPrivate || len(settings.Deny) != 0 {
+	if err != nil || settings.AllowServerHost || !settings.AllowPrivate || settings.AllowUnresolvedViaProxy || len(settings.Deny) != 0 {
 		t.Fatalf("default egress settings = %+v, %v", settings, err)
 	}
 
 	call = fixture.call(t, http.MethodPut, "/admin/settings", map[string]any{
-		"registration_open": false, "egress_server_host": true, "egress_private_targets": false,
+		"registration_open": false, "egress_server_host": true, "egress_private_targets": false, "egress_unresolved_via_proxy": true,
 	}, admin, admin.csrf, nil)
-	if call.status != http.StatusOK || call.body["egress_server_host"] != true || call.body["egress_private_targets"] != false {
+	if call.status != http.StatusOK || call.body["egress_server_host"] != true || call.body["egress_private_targets"] != false ||
+		call.body["egress_unresolved_via_proxy"] != true {
 		t.Fatalf("put status=%d body=%v", call.status, call.body)
 	}
-	expectAudit(t, fixture.only(t, "admin_put_settings"), adminID, map[string]any{"fields": []string{"egress_private_targets", "egress_server_host"}})
+	expectAudit(t, fixture.only(t, "admin_put_settings"), adminID, map[string]any{"fields": []string{"egress_private_targets", "egress_server_host", "egress_unresolved_via_proxy"}})
 	if egressChanges.Load() != 1 || forwardChanges.Load() != 0 {
 		t.Fatalf("notifications egress=%d forward=%d, want 1 and 0", egressChanges.Load(), forwardChanges.Load())
 	}
 	settings, err = account.EgressTargetSettings(context.Background(), fixture.database)
-	if err != nil || !settings.AllowServerHost || settings.AllowPrivate {
+	if err != nil || !settings.AllowServerHost || settings.AllowPrivate || !settings.AllowUnresolvedViaProxy {
 		t.Fatalf("egress settings = %+v, %v", settings, err)
 	}
 	// The remote forward switches are separate.
