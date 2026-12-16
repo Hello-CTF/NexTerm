@@ -52,6 +52,9 @@ type HelmPlanObject struct {
 	// OutsideNamespace marks one in another namespace than the release's.
 	ClusterScoped    bool `json:"clusterScoped,omitempty"`
 	OutsideNamespace bool `json:"outsideNamespace,omitempty"`
+	// OwnedBy is the namespace/name of the other release the object's Helm annotations name; such an object is not
+	// deleted.
+	OwnedBy string `json:"ownedBy,omitempty"`
 
 	resource KubeResource
 }
@@ -74,14 +77,18 @@ type HelmUninstallPlan struct {
 	Revision  int              `json:"revision"`
 	Delete    []HelmPlanObject `json:"delete"`
 	Keep      []HelmPlanObject `json:"keep"`
-	Storage   []string         `json:"storage"`
-	Denied    []string         `json:"denied,omitempty"`
-	Wide      bool             `json:"wide,omitempty"`
-	Digest    string           `json:"digest"`
+	// Foreign lists the objects of the manifest that another release owns now; they are left, and so is the
+	// release storage, so the helm CLI can still see the release.
+	Foreign []HelmPlanObject `json:"foreign"`
+	Storage []string         `json:"storage"`
+	Denied  []string         `json:"denied,omitempty"`
+	Wide    bool             `json:"wide,omitempty"`
+	Digest  string           `json:"digest"`
 }
 
 // HelmUninstallResult reports an uninstall. NotOwned lists objects left alone because their Helm annotations name
-// another release. When an object fails, the release storage is kept, so the uninstall can be run again.
+// another release. When an object fails or is left, the release storage is kept, so the release stays visible to
+// Helm and the uninstall can be run again.
 type HelmUninstallResult struct {
 	Deleted        []string `json:"deleted"`
 	AlreadyGone    []string `json:"alreadyGone,omitempty"`
@@ -139,7 +146,7 @@ func (c *client) helmPlan(ctx context.Context, namespace, release string) (HelmU
 	if record.mismatch(refs[0]) {
 		return HelmUninstallPlan{}, ipc.NewError(ipc.CodeBadParam, msg.T("The stored release names another release than its storage object; uninstall it with the helm CLI"))
 	}
-	plan := HelmUninstallPlan{Release: release, Namespace: namespace, Revision: refs[0].revision, Delete: []HelmPlanObject{}, Keep: []HelmPlanObject{}}
+	plan := HelmUninstallPlan{Release: release, Namespace: namespace, Revision: refs[0].revision, Delete: []HelmPlanObject{}, Keep: []HelmPlanObject{}, Foreign: []HelmPlanObject{}}
 	unreadable := ipc.NewError(ipc.CodeBadParam, msg.T("The release manifest cannot be read; uninstall it with the helm CLI"))
 	objects, err := manifestObjects(record.Manifest)
 	if err != nil {
@@ -185,6 +192,22 @@ func (c *client) helmPlan(ctx context.Context, namespace, release string) (HelmU
 		item.OutsideNamespace = item.Namespace != "" && item.Namespace != namespace
 		if helmKeep(object) {
 			plan.Keep = append(plan.Keep, item)
+			continue
+		}
+		if !item.Unserved {
+			live, err := c.liveOwner(ctx, item)
+			switch {
+			case err != nil && (notFound(err) || forbidden(err)):
+				// A missing object is reported as gone when the uninstall runs; one the credentials may not read
+				// is listed as denied by the permission check below.
+			case err != nil:
+				return HelmUninstallPlan{}, err
+			default:
+				item.OwnedBy = live.otherRelease(namespace, release)
+			}
+		}
+		if item.OwnedBy != "" {
+			plan.Foreign = append(plan.Foreign, item)
 		} else {
 			plan.Delete = append(plan.Delete, item)
 		}
@@ -204,13 +227,16 @@ func (c *client) helmPlan(ctx context.Context, namespace, release string) (HelmU
 		return HelmUninstallPlan{}, err
 	}
 	plan.Denied = append(elsewhere, denied...)
-	parts := []string{"helm-uninstall-v2", namespace, release, strconv.Itoa(plan.Revision), strconv.FormatBool(plan.Wide)}
+	parts := []string{"helm-uninstall-v3", namespace, release, strconv.Itoa(plan.Revision), strconv.FormatBool(plan.Wide)}
 	for _, item := range plan.Delete {
 		parts = append(parts, "delete", item.APIVersion, item.Kind, item.Namespace, item.Name, strconv.FormatBool(item.Unserved),
 			strconv.FormatBool(item.ClusterScoped), strconv.FormatBool(item.OutsideNamespace))
 	}
 	for _, item := range plan.Keep {
 		parts = append(parts, "keep", item.APIVersion, item.Kind, item.Namespace, item.Name)
+	}
+	for _, item := range plan.Foreign {
+		parts = append(parts, "foreign", item.APIVersion, item.Kind, item.Namespace, item.Name, item.OwnedBy)
 	}
 	parts = append(parts, plan.Storage...)
 	plan.Digest = manifestDigest(parts...)
@@ -363,6 +389,9 @@ func (c *client) uninstall(ctx context.Context, plan HelmUninstallPlan) HelmUnin
 	for _, item := range plan.Keep {
 		result.Kept = append(result.Kept, item.label())
 	}
+	for _, item := range plan.Foreign {
+		result.NotOwned = append(result.NotOwned, item.label())
+	}
 	for _, item := range plan.Delete {
 		if item.Unserved {
 			result.AlreadyGone = append(result.AlreadyGone, item.label())
@@ -380,7 +409,7 @@ func (c *client) uninstall(ctx context.Context, plan HelmUninstallPlan) HelmUnin
 			result.Failed = append(result.Failed, item.label()+": "+errorText(err))
 		}
 	}
-	if len(result.Failed) > 0 {
+	if len(result.Failed) > 0 || len(result.NotOwned) > 0 {
 		return result
 	}
 	for _, storage := range plan.Storage {
@@ -400,24 +429,51 @@ func (c *client) uninstall(ctx context.Context, plan HelmUninstallPlan) HelmUnin
 
 const acceptMetadata = "application/json;as=PartialObjectMetadata;v=v1;g=meta.k8s.io,application/json"
 
-// deleteOwned deletes an object only while its Helm annotations name the release, and only the very object it
-// checked: the deletion carries its UID as a precondition. It reports false when another release, or none, owns it.
-func (c *client) deleteOwned(ctx context.Context, item HelmPlanObject, namespace, release string) (bool, error) {
+// liveObject is what an uninstall reads of an object before it deletes it.
+type liveObject struct {
+	Metadata struct {
+		UID         string            `json:"uid"`
+		Annotations map[string]string `json:"annotations"`
+	} `json:"metadata"`
+}
+
+// otherRelease names the release other than the given one that the object's Helm annotations name, or is empty.
+// An object without the annotations belongs to the release whose manifest lists it, as Helm decides: releases
+// installed before Helm 3.2 or migrated from Helm 2 carry none.
+func (o liveObject) otherRelease(namespace, release string) string {
+	name, hasName := o.Metadata.Annotations[HelmReleaseNameAnnotation]
+	owner, hasNamespace := o.Metadata.Annotations[HelmReleaseNamespaceAnnotation]
+	if (hasName && name != release) || (hasNamespace && owner != namespace) {
+		return firstOf(owner, namespace) + "/" + firstOf(name, release)
+	}
+	return ""
+}
+
+func forbidden(err error) bool {
+	var ipcErr *ipc.Error
+	return errors.As(IPCError(err), &ipcErr) && ipcErr.Code == ipc.CodeForbidden
+}
+
+func (c *client) liveOwner(ctx context.Context, item HelmPlanObject) (liveObject, error) {
+	var object liveObject
 	data, err := c.do(ctx, request{method: http.MethodGet, path: resourcePath(item.resource.ref(), item.resource.Namespaced, item.Namespace, item.Name, ""), accept: acceptMetadata})
+	if err != nil {
+		return object, err
+	}
+	if err := json.Unmarshal(data, &object); err != nil {
+		return object, err
+	}
+	return object, nil
+}
+
+// deleteOwned deletes an object unless another release owns it now, and only the very object it checked: the
+// deletion carries its UID as a precondition. It reports false when another release owns it.
+func (c *client) deleteOwned(ctx context.Context, item HelmPlanObject, namespace, release string) (bool, error) {
+	object, err := c.liveOwner(ctx, item)
 	if err != nil {
 		return false, err
 	}
-	var object struct {
-		Metadata struct {
-			UID         string            `json:"uid"`
-			Annotations map[string]string `json:"annotations"`
-		} `json:"metadata"`
-	}
-	if err := json.Unmarshal(data, &object); err != nil {
-		return false, err
-	}
-	annotations := object.Metadata.Annotations
-	if annotations[HelmReleaseNameAnnotation] != release || annotations[HelmReleaseNamespaceAnnotation] != namespace {
+	if object.otherRelease(namespace, release) != "" {
 		return false, nil
 	}
 	options := map[string]any{"kind": "DeleteOptions", "apiVersion": "v1", "propagationPolicy": "Background"}

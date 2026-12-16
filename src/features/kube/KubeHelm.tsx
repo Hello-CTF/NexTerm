@@ -229,9 +229,15 @@ export function HelmUninstallDialog({
                 {list(plan.data.keep.map(objectLabel), "kube-helm-plan-keep")}
               </>
             )}
+            {(plan.data.foreign ?? []).length > 0 && (
+              <>
+                <div className="font-medium text-amber-300">{t("Owned by another release; left, and the release history is kept")}</div>
+                {list((plan.data.foreign ?? []).map((item) => `${item.apiVersion} ${objectLabel(item)} (${item.ownedBy ?? ""})`), "kube-helm-plan-foreign")}
+              </>
+            )}
             <div className="font-medium">{t("Release history deleted afterwards")}</div>
             {list(plan.data.storage, "kube-helm-plan-storage")}
-            <div className="text-neutral-500">{t("An object is deleted only while its Helm annotations name this release; others are left and reported.")}</div>
+            <div className="text-neutral-500">{t("An object whose Helm annotations name another release is left and reported, and the release history is then kept.")}</div>
             {wide && (
               <label className="flex items-start gap-2 text-amber-300">
                 <input type="checkbox" checked={wideConfirmed} onChange={(event) => setWideConfirmed(event.target.checked)} data-testid="kube-helm-confirm-wide" />
@@ -251,7 +257,7 @@ export function HelmUninstallDialog({
             )}
             {(result.notOwned ?? []).length > 0 && (
               <>
-                <div className="text-amber-300">{t("Left alone because they are not owned by this release:")}</div>
+                <div className="text-amber-300">{t("Left because another release owns them; the release history was kept:")}</div>
                 {list(result.notOwned ?? [], "kube-helm-not-owned")}
               </>
             )}

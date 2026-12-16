@@ -66,7 +66,7 @@ func TestHelmUninstallConfirmsObjectsBeyondTheNamespace(t *testing.T) {
 	}
 }
 
-func TestHelmUninstallLeavesObjectsOfOtherReleases(t *testing.T) {
+func TestHelmUninstallLeavesObjectsOfOtherReleasesAndKeepsStorage(t *testing.T) {
 	fake, store := newHelmFixtureWith(t, helmWideManifest)
 	store.clusterObjects["/api/v1/namespaces/team"] = true
 	store.owners["/api/v1/namespaces/team"] = ""
@@ -77,17 +77,64 @@ func TestHelmUninstallLeavesObjectsOfOtherReleases(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	if len(plan.Foreign) != 1 || plan.Foreign[0].label() != "ConfigMap other/shared" || plan.Foreign[0].OwnedBy != "other/web" || len(plan.Delete) != 2 {
+		t.Fatalf("plan = %+v", plan)
+	}
 	result, err := service.HelmUninstall(ctx, "cluster-1", "apps", "web", plan.Digest, true, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !slices.Equal(result.Deleted, []string{"ConfigMap apps/local"}) || !slices.Equal(result.NotOwned, []string{"ConfigMap other/shared", "Namespace team"}) || !result.StorageDeleted {
+	if !slices.Equal(result.Deleted, []string{"ConfigMap apps/local", "Namespace team"}) || !slices.Equal(result.NotOwned, []string{"ConfigMap other/shared"}) || result.StorageDeleted {
 		t.Fatalf("result = %+v", result)
 	}
 	for _, path := range store.deletions() {
-		if strings.Contains(path, "shared") || strings.HasSuffix(path, "/namespaces/team") {
-			t.Fatalf("deleted an object another release owns: %s", path)
+		if strings.Contains(path, "shared") || strings.HasPrefix(path, "storage ") {
+			t.Fatalf("deleted %s although another release owns an object of the manifest", path)
 		}
+	}
+}
+
+func TestHelmUninstallTakesObjectsWithoutAnnotations(t *testing.T) {
+	fake, store := newHelmFixture(t)
+	store.unannotated = true
+	service := NewService(newResolver(fake.asset()))
+	ctx := context.Background()
+	plan, err := service.HelmUninstallPlan(ctx, "cluster-1", "apps", "web")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(plan.Foreign) != 0 {
+		t.Fatalf("foreign = %+v", plan.Foreign)
+	}
+	result, err := service.HelmUninstall(ctx, "cluster-1", "apps", "web", plan.Digest, false, nil)
+	if err != nil || len(result.Deleted) != 5 || len(result.NotOwned) != 0 || !result.StorageDeleted {
+		t.Fatalf("result = %+v, %v", result, err)
+	}
+}
+
+// An object another release takes over between the review and the uninstall is left, and the storage kept.
+func TestHelmUninstallRechecksOwnersBeforeDeleting(t *testing.T) {
+	fake, store := newHelmFixture(t)
+	service := NewService(newResolver(fake.asset()))
+	ctx := context.Background()
+	plan, err := service.HelmUninstallPlan(ctx, "cluster-1", "apps", "web")
+	if err != nil {
+		t.Fatal(err)
+	}
+	store.mu.Lock()
+	store.owners["/api/v1/namespaces/apps/configmaps/web-config"] = "other/apps"
+	store.mu.Unlock()
+	// The plan's digest covers the owners, so the stale review is refused.
+	if _, err := service.HelmUninstall(ctx, "cluster-1", "apps", "web", plan.Digest, false, nil); ipcCode(err) != ipc.Code("conflict") {
+		t.Fatalf("err = %v", err)
+	}
+	_, c, err := service.connect(ctx, "cluster-1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	result := c.uninstall(ctx, plan)
+	if !slices.Equal(result.NotOwned, []string{"ConfigMap apps/web-config"}) || result.StorageDeleted {
+		t.Fatalf("result = %+v", result)
 	}
 }
 

@@ -67,6 +67,8 @@ type helmStore struct {
 	// namespaced object, and each path in clusterObjects, is owned by web in apps.
 	owners         map[string]string
 	clusterObjects map[string]bool
+	// unannotated makes objects without an owner override carry no Helm annotations, as before Helm 3.2.
+	unannotated bool
 }
 
 var namespacedObjectPath = regexp.MustCompile(`^/apis?/(?:[^/]+/)?v[0-9a-z]+/namespaces/[^/]+/[^/]+/[^/]+$`)
@@ -171,7 +173,7 @@ func (h *helmStore) serve(w http.ResponseWriter, r *http.Request, _ []byte) bool
 		return true
 	case r.Method == http.MethodGet && (namespacedObjectPath.MatchString(path) || h.clusterObjects[path]):
 		owner, set := h.owners[path]
-		if !set {
+		if !set && !h.unannotated {
 			owner = "web/apps"
 		}
 		metadata := map[string]any{"name": path[strings.LastIndex(path, "/")+1:], "uid": "uid-" + path}

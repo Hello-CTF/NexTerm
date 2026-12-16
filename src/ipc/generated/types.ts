@@ -1633,6 +1633,7 @@ export type HelmPlanObject = {
   unserved?: boolean;
   clusterScoped?: boolean;
   outsideNamespace?: boolean;
+  ownedBy?: string;
 };
 
 export type HelmRelease = {
@@ -1669,6 +1670,7 @@ export type HelmUninstallPlan = {
   revision: number;
   delete: HelmPlanObject[];
   keep: HelmPlanObject[];
+  foreign: HelmPlanObject[];
   storage: string[];
   denied?: string[];
   wide?: boolean;

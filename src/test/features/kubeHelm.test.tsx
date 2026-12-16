@@ -218,6 +218,7 @@ describe("KubeHelm", () => {
         { apiVersion: "v1", kind: "Namespace", name: "team", clusterScoped: true },
         { apiVersion: "v1", kind: "ConfigMap", namespace: "other", name: "shared", outsideNamespace: true },
       ],
+      foreign: [{ apiVersion: "v1", kind: "Secret", namespace: "apps", name: "taken", ownedBy: "apps/other" }],
     });
     mocks.helmUninstall.mockResolvedValueOnce({ deleted: ["Namespace team"], notOwned: ["ConfigMap other/shared"], storageDeleted: true });
     mountHelm();
@@ -226,6 +227,7 @@ describe("KubeHelm", () => {
     await flushUntil(() => byTestId("kube-helm-plan-delete") !== null);
     const order = [...byTestId("kube-helm-plan-delete")!.querySelectorAll("li")].map((item) => item.textContent);
     expect(order).toEqual(["v1 Namespace team (cluster-scoped)", "v1 ConfigMap other/shared (outside the release namespace)"]);
+    expect(byTestId("kube-helm-plan-foreign")!.textContent).toContain("v1 Secret apps/taken (apps/other)");
     const dialog = () => document.body.querySelector('[role="dialog"]')!;
     const confirm = () => [...dialog().querySelectorAll("button")].find((button) => button.textContent === "Uninstall")!;
     expect(confirm().disabled).toBe(true);
