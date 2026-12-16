@@ -2039,6 +2039,7 @@ export type KindOptIn = {
   skills: boolean;
   memory: boolean;
   cron: boolean;
+  voice: boolean;
 };
 
 export type KindOptInPatch = {
@@ -2051,6 +2052,7 @@ export type KindOptInPatch = {
   skills?: boolean | null;
   memory?: boolean | null;
   cron?: boolean | null;
+  voice?: boolean | null;
 };
 
 export type KnownHostRequest = {
@@ -4511,9 +4513,26 @@ export type VoiceCleanupRequest = {
   context?: string;
 };
 
+export type VoiceConfigDTO = {
+  profiles: VoiceProfileDTO[];
+  preferences: VoicePreferencesDTO;
+  device: VoiceDeviceDTO;
+};
+
 export type VoiceCorrectionDTO = {
   from: string;
   to: string;
+};
+
+export type VoiceDeviceDTO = {
+  defaultProfileId: string;
+  chatProfileId: string;
+  terminalProfileId: string;
+  silenceThresholdDb: number;
+  silenceAutoStopSeconds: number;
+  maxRecordingSeconds: number;
+  endSilenceMs: number;
+  sounds: boolean;
 };
 
 export type VoiceFinalizeDTO = {
@@ -4523,6 +4542,52 @@ export type VoiceFinalizeDTO = {
 export type VoiceFinalizeRequest = {
   text: string;
   test?: VoiceSettingsDTO | null;
+};
+
+export type VoiceOptionsRequest = {
+  preferences: VoicePreferencesDTO;
+  device: VoiceDeviceDTO;
+};
+
+export type VoicePreferencesDTO = {
+  hotwords: string[];
+  corrections: VoiceCorrectionDTO[];
+  cleanup: string;
+  cleanupProfileId: string;
+  chatStyle: string;
+  terminalStyle: string;
+  terminalEnter: boolean;
+  useContext: boolean;
+  retryAttempts: number;
+};
+
+export type VoiceProfileDTO = {
+  id: string;
+  name: string;
+  provider: string;
+  profileId: string;
+  baseUrl: string;
+  apiKey: string;
+  appId: string;
+  model: string;
+  region: string;
+  resourceId: string;
+  language: string;
+  verified: boolean;
+};
+
+export type VoiceProfileDeleteRequest = {
+  id: string;
+};
+
+export type VoiceProfileSaveDTO = {
+  config: VoiceConfigDTO;
+  id: string;
+};
+
+export type VoiceProfileSaveRequest = {
+  profile: VoiceProfileDTO;
+  verifyToken?: string;
 };
 
 export type VoiceSessionRequest = {
@@ -4554,7 +4619,11 @@ export type VoiceSettingsDTO = {
   corrections: VoiceCorrectionDTO[];
   useContext: boolean;
   verified: boolean;
-  verifyToken?: string;
+  voiceProfileId?: string;
+};
+
+export type VoiceSettingsRequest = {
+  target?: string;
 };
 
 export type VoiceStartDTO = {
@@ -4565,6 +4634,7 @@ export type VoiceStartDTO = {
 };
 
 export type VoiceStartRequest = {
+  target?: string;
   language?: string;
   test?: VoiceSettingsDTO | null;
   context?: string;

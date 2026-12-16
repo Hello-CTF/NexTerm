@@ -1326,11 +1326,13 @@ const OPT_IN_BY_KIND: Partial<Record<string, keyof SyncKindOptIn>> = {
   skill: "skills",
   memory: "memory",
   cron: "cron",
+  voice_profile: "voice",
+  voice_preferences: "voice",
 };
 
 // GENERIC_COLLECT_KINDS are collected through sync_collect_kind_objects: the server returns each object's
 // canonical payload, which is sealed as is so hashes and revisions match the desktop engine.
-const GENERIC_COLLECT_KINDS: SyncObjectKind[] = ["state_rule", "skill", "memory", "cron", "snippet_steps"];
+const GENERIC_COLLECT_KINDS: SyncObjectKind[] = ["state_rule", "skill", "memory", "cron", "snippet_steps", "voice_profile", "voice_preferences"];
 
 function allKindOptIn(): SyncKindOptIn {
   const optIn = {} as SyncKindOptIn;
@@ -1617,7 +1619,9 @@ async function sealAll(dek: Uint8Array, list: LocalEntity[]): Promise<{ id: stri
       case "tombstone": return 14;
       case "transcript": return 15;
       case "snippet_steps": return 16;
-      default: return 17;
+      case "voice_profile": return 17;
+      case "voice_preferences": return 18;
+      default: return 19;
     }
   };
   const ordered = [...list].sort((a, b) => rank(a.kind) - rank(b.kind) || a.id.localeCompare(b.id));

@@ -167,7 +167,7 @@ async function runAutoSync(wrapInAct = true) {
   const { runWebSync, WEB_SYNC_RESULT_EVENT, WEB_SYNC_ERROR_EVENT } = await import("../features/settings/SyncCard");
   const execute = async () => {
     try {
-      const result = await runWebSync(DEK, { aiPermission: false, aiGrant: false, preferences: false, stateRules: false, skills: false, memory: false, cron: false, ...optInState });
+      const result = await runWebSync(DEK, { aiPermission: false, aiGrant: false, preferences: false, stateRules: false, skills: false, memory: false, cron: false, voice: false, ...optInState });
       if (result) {
         if (wrapInAct) window.dispatchEvent(new CustomEvent(WEB_SYNC_RESULT_EVENT, { detail: result }));
         else await act(() => window.dispatchEvent(new CustomEvent(WEB_SYNC_RESULT_EVENT, { detail: result })));

@@ -84,6 +84,14 @@ export const SYNC_OPT_IN_ITEMS: SyncOptInItem[] = [
     hint: t("Encrypted sync; suspected keys are masked again before leaving this machine and before being written."),
   },
   {
+    id: "voice",
+    keys: ["voice"],
+    group: "base",
+    summary: t("Voice input"),
+    label: t("Sync voice input profiles and preferences"),
+    hint: t("Profiles containing API keys sync only while the credential vault is unlocked. Recording levels, sounds and the profile chosen for each scene stay on each device."),
+  },
+  {
     id: "cron",
     keys: ["cron"],
     group: "automation",

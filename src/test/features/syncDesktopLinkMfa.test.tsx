@@ -75,13 +75,13 @@ function withClient(node: React.ReactElement): MountedView {
 function seedForm() {
   mocks.linkGet.mockResolvedValue({ ...LINK });
   mocks.status.mockImplementation(() => Promise.resolve(statusPayload()));
-  mocks.kindOptInGet.mockResolvedValue({ knownHost: true, aiProfile: false, aiPermission: false, aiGrant: false, preferences: false, stateRules: false, skills: false, memory: false, cron: false });
+  mocks.kindOptInGet.mockResolvedValue({ knownHost: true, aiProfile: false, aiPermission: false, aiGrant: false, preferences: false, stateRules: false, skills: false, memory: false, cron: false, voice: false });
   mocks.compare.mockResolvedValue({ rows: [], remote: 0, warnings: [], userId: "u-1", compareToken: "compare-1" });
 }
 
 function consoleReady(): boolean {
   return document.body.textContent?.includes("Sync now") === true &&
-    document.body.textContent?.includes("1 / 8 on") === true &&
+    document.body.textContent?.includes("1 / 9 on") === true &&
     document.body.textContent?.includes("0 items on the server") === true;
 }
 

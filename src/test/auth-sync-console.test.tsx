@@ -182,7 +182,7 @@ async function runAutoSync() {
   const { runWebSync, WEB_SYNC_RESULT_EVENT, WEB_SYNC_ERROR_EVENT } = await import("../features/settings/SyncCard");
   await act(async () => {
     try {
-      const result = await runWebSync(DEK, { knownHost: false, aiProfile: false, aiPermission: false, aiGrant: false, preferences: false, stateRules: false, skills: false, memory: false, cron: false });
+      const result = await runWebSync(DEK, { knownHost: false, aiProfile: false, aiPermission: false, aiGrant: false, preferences: false, stateRules: false, skills: false, memory: false, cron: false, voice: false });
       if (result) window.dispatchEvent(new CustomEvent(WEB_SYNC_RESULT_EVENT, { detail: result }));
     } catch (error) {
       window.dispatchEvent(new CustomEvent(WEB_SYNC_ERROR_EVENT, { detail: error }));
@@ -210,7 +210,7 @@ beforeEach(() => {
   mocks.collectAIGrants.mockResolvedValue({ grants: [], rules: [], modes: [] });
   mocks.collectPreferences.mockResolvedValue([]);
   mocks.collectKindObjects.mockResolvedValue({ objects: [], warnings: [] });
-  mocks.kindOptInGet.mockResolvedValue({ knownHost: false, aiProfile: false, aiPermission: false, aiGrant: false, preferences: false, stateRules: false, skills: false, memory: false, cron: false });
+  mocks.kindOptInGet.mockResolvedValue({ knownHost: false, aiProfile: false, aiPermission: false, aiGrant: false, preferences: false, stateRules: false, skills: false, memory: false, cron: false, voice: false });
   mocks.applyObjects.mockResolvedValue({ applied: 0, identical: 0, skipped: 0, objects: [] });
   mocks.syncIds.mockResolvedValue({ protocol: 2, entries: [], head: "head-0", max_seq: 0 });
   mocks.syncPull.mockResolvedValue({ protocol: 2, objects: [], head: "head-0", max_seq: 0, next_seq: 0, cursor_done: true });
@@ -354,7 +354,7 @@ describe("M141 collect consumption: complete local copies enter the push set (P1
   it("keeps the comparison on screen while a sync switch is saved so the page does not collapse", async () => {
     await seedUndecryptableCloudOnly("cloud-only");
     let finishSet: (view: Record<string, boolean>) => void = () => {};
-    const changed = { knownHost: false, aiProfile: false, aiPermission: false, aiGrant: false, preferences: true, stateRules: false, skills: false, memory: false, cron: false };
+    const changed = { knownHost: false, aiProfile: false, aiPermission: false, aiGrant: false, preferences: true, stateRules: false, skills: false, memory: false, cron: false, voice: false };
     mocks.kindOptInSet.mockImplementation(() => new Promise((resolve) => { finishSet = resolve as typeof finishSet; }));
 
     mounted = mountSyncCard();
@@ -455,7 +455,7 @@ describe("M141 collect consumption: complete local copies enter the push set (P1
     });
 
     const { runWebSync } = await import("../features/settings/SyncCard");
-    const result = await runWebSync(new Uint8Array(DEK), { knownHost: false, aiProfile: false, aiPermission: false, aiGrant: false, preferences: false, stateRules: false, skills: false, memory: false, cron: false });
+    const result = await runWebSync(new Uint8Array(DEK), { knownHost: false, aiProfile: false, aiPermission: false, aiGrant: false, preferences: false, stateRules: false, skills: false, memory: false, cron: false, voice: false });
 
     expect(result?.warnings).toContain("Server data a-1 failed to decrypt, so automatic overwrite was skipped. In the comparison details, you can manually confirm repairing it with this device's copy that has the same ID.");
     expect(result?.pushed).toBe(0);
@@ -747,7 +747,7 @@ describe("M141 collect consumption: complete local copies enter the push set (P1
     });
     let changed = false;
     mocks.kindOptInGet.mockImplementation(async () => ({
-      knownHost: changed, aiProfile: false, aiPermission: false, aiGrant: false, preferences: false, stateRules: false, skills: false, memory: false, cron: false,
+      knownHost: changed, aiProfile: false, aiPermission: false, aiGrant: false, preferences: false, stateRules: false, skills: false, memory: false, cron: false, voice: false,
     }));
     mocks.ask.mockImplementationOnce(async () => {
       changed = true;
@@ -1162,7 +1162,7 @@ describe("transcript endedAt revision and content completion (P1-3)", () => {
     });
     mocks.syncPush.mockResolvedValue({ protocol: 2, head: "head-1", max_seq: 1, applied: 1, skipped: 0 });
     const { runWebSync } = await import("../features/settings/SyncCard");
-    const optIn = { knownHost: false, aiProfile: false, aiPermission: false, aiGrant: false, preferences: false, stateRules: false, skills: false, memory: false, cron: false };
+    const optIn = { knownHost: false, aiProfile: false, aiPermission: false, aiGrant: false, preferences: false, stateRules: false, skills: false, memory: false, cron: false, voice: false };
 
     await runWebSync(DEK, optIn);
     expect(mocks.transcriptRead).toHaveBeenCalledTimes(1);
