@@ -288,6 +288,7 @@ func TestStreamAckObserverOwnChannelFloor(t *testing.T) {
 		}
 	}
 	const acceptedB = 16 << 20
+	waitChannelFlushed(t, tab, "b-1", acceptedB)
 	if err := manager.StreamAckFor(context.Background(), info.ID, "b-1", "client-b", attachmentIdFor(t, manager, info.ID, "b-1"), acceptedB); err != nil {
 		t.Fatalf("observer own-channel ACK = %v, want nil", err)
 	}
@@ -392,6 +393,7 @@ func TestStreamAckLateStaleACKIgnored(t *testing.T) {
 			t.Fatalf("chunk %d mismatch", i)
 		}
 	}
+	waitChannelFlushed(t, tab, "a-1", 8<<20)
 	if err := manager.StreamAckFor(context.Background(), info.ID, "a-1", "client-a", attachmentIdFor(t, manager, info.ID, "a-1"), 8<<20); err != nil {
 		t.Fatal(err)
 	}

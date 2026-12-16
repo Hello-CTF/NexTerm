@@ -41,6 +41,7 @@ func TestStreamControlOldPauseResumeRejectedBeforeNewACK(t *testing.T) {
 		}
 	}
 	oldAttachmentId := attachmentIdFor(t, manager, info.ID, "a-1")
+	waitChannelFlushed(t, tab, "a-1", 8<<20)
 	if err := manager.StreamAckFor(context.Background(), info.ID, "a-1", "client-a", oldAttachmentId, 8<<20); err != nil {
 		t.Fatal(err)
 	}
@@ -322,6 +323,10 @@ func TestStreamControlFullSequenceSurvivesLateOldControlFrames(t *testing.T) {
 	if _, err := manager.AttachTab(context.Background(), info.ID, AttachOptions{ClientID: "client-a", ChannelID: "a-1"}); err != nil {
 		t.Fatal(err)
 	}
+	tab, err := manager.Tab(info.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
 	channel := connector.transport(0).channel(0)
 	receiver := bindTestReceiver(t, manager, "a-1")
 	drainAttachHeader(t, receiver)
@@ -343,6 +348,7 @@ func TestStreamControlFullSequenceSurvivesLateOldControlFrames(t *testing.T) {
 		fedThrough = i + 1
 	}
 	oldAttachmentId := attachmentIdFor(t, manager, info.ID, "a-1")
+	waitChannelFlushed(t, tab, "a-1", int64(fedThrough*chunkSize))
 	if err := manager.StreamAckFor(context.Background(), info.ID, "a-1", "client-a", oldAttachmentId, 8<<20); err != nil {
 		t.Fatal(err)
 	}
@@ -372,10 +378,6 @@ func TestStreamControlFullSequenceSurvivesLateOldControlFrames(t *testing.T) {
 	// is the next frame the client sees; a read-timeout stall guess could
 	// instead fire while the pump is merely slow, and the late chunk would
 	// overtake the anchor.
-	tab, err := manager.Tab(info.ID)
-	if err != nil {
-		t.Fatal(err)
-	}
 	for i := fedThrough; i < 4000 && !tab.recovery.needsStall(); i++ {
 		data := chunk(i)
 		fed = append(fed, data...)
@@ -648,6 +650,7 @@ func TestStreamControlStaleResumeRejectedAfterNewPause(t *testing.T) {
 	// The new episode: the ACK opens the floor at 8 MiB (the client advanced
 	// past the prior high-water), pause joins it and returns the same
 	// generation.
+	waitChannelFlushed(t, tab, "a-1", 8<<20)
 	if err := manager.StreamAckFor(context.Background(), info.ID, "a-1", "client-a", attachmentId, 8<<20); err != nil {
 		t.Fatal(err)
 	}
@@ -731,6 +734,7 @@ func TestStreamControlStaleResumeRejectedBeforeNewPause(t *testing.T) {
 	}
 	// The new episode opens at a higher offset: the no-op resume did not
 	// pre-close it nor change the generation the client learns.
+	waitChannelFlushed(t, tab, "a-1", 8<<20)
 	if err := manager.StreamAckFor(context.Background(), info.ID, "a-1", "client-a", attachmentId, 8<<20); err != nil {
 		t.Fatal(err)
 	}
@@ -783,6 +787,10 @@ func TestStreamControlFullSequenceSurvivesStaleResume(t *testing.T) {
 	channel := connector.transport(0).channel(0)
 	receiver := bindTestReceiver(t, manager, "a-1")
 	drainAttachHeader(t, receiver)
+	tab, err := manager.Tab(info.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
 
 	const chunkSize = 64 << 10
 	chunk := func(i int) []byte { return bytes.Repeat([]byte{byte('a' + i%26)}, chunkSize) }
@@ -800,6 +808,7 @@ func TestStreamControlFullSequenceSurvivesStaleResume(t *testing.T) {
 			}
 			fedThrough = i + 1
 		}
+		waitChannelFlushed(t, tab, "a-1", int64(fedThrough*chunkSize))
 	}
 	// Phase A: the client accepts 8 MiB; a prior episode opens and closes
 	// normally.
@@ -823,10 +832,6 @@ func TestStreamControlFullSequenceSurvivesStaleResume(t *testing.T) {
 	// The prior episode's delayed resume arrives now: rejected, floor intact.
 	if err := manager.ResumeChannelFor(context.Background(), info.ID, "a-1", "client-a", attachmentId, priorGen); !errors.Is(err, ErrForbidden) {
 		t.Fatalf("stale resume = %v, want ErrForbidden", err)
-	}
-	tab, err := manager.Tab(info.ID)
-	if err != nil {
-		t.Fatal(err)
 	}
 	if got := tab.recovery.floor; got != 12<<20 {
 		t.Fatalf("floor after stale resume = %d, want 12 MiB (unchanged)", got)
@@ -1001,6 +1006,10 @@ func TestStreamControlFullSequenceTwoRecoverRounds(t *testing.T) {
 	channel := connector.transport(0).channel(0)
 	receiver := bindTestReceiver(t, manager, "a-1")
 	drainAttachHeader(t, receiver)
+	tab, err := manager.Tab(info.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
 
 	const chunkSize = 64 << 10
 	chunk := func(i int) []byte { return bytes.Repeat([]byte{byte('a' + i%26)}, chunkSize) }
@@ -1018,6 +1027,7 @@ func TestStreamControlFullSequenceTwoRecoverRounds(t *testing.T) {
 			}
 			fedThrough = i + 1
 		}
+		waitChannelFlushed(t, tab, "a-1", int64(fedThrough*chunkSize))
 	}
 	// feedStalled keeps the transport draining while the client accepts
 	// nothing more, until the ring is provably at capacity with the floor
@@ -1026,10 +1036,6 @@ func TestStreamControlFullSequenceTwoRecoverRounds(t *testing.T) {
 	// parked, so it waits in the transport pipe and arrives after the
 	// resume; a read-timeout stall guess could instead fire while the pump
 	// is merely slow, and the late chunk would overtake the anchor.
-	tab, err := manager.Tab(info.ID)
-	if err != nil {
-		t.Fatal(err)
-	}
 	feedStalled := func() (stallEmitted bool) {
 		for i := fedThrough; i < 4000 && !tab.recovery.needsStall(); i++ {
 			data := chunk(i)
