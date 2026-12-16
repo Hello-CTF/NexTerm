@@ -7452,6 +7452,7 @@
   "{name} exceeds {size}; receiving stopped": "文件 {name} 超过 {size}，已停止接收",
   "{name} is controlling the terminal; you can take over once they stop typing": "{name} 正在控制终端，对方停止输入后可接手",
   "{name} is in control": "{name} 正在控制",
+  "{name} is not in the list: it may be gone, or beyond the rows shown": "{name} 不在列表中：它可能已不存在，或超出了显示的行数",
   "{name} only": "仅 {name}",
   "{name} pull complete": "{name} 拉取完成",
   "{name} trend, latest {toFixed}%": "{name} 趋势，最新 {toFixed}%",

@@ -7887,6 +7887,7 @@
   "{name} exceeds {size}; receiving stopped": "{name} превышает {size}; приём остановлен",
   "{name} is controlling the terminal; you can take over once they stop typing": "{name} управляет терминалом; вы сможете перехватить управление, когда ввод прекратится",
   "{name} is in control": "{name} управляет терминалом",
+  "{name} is not in the list: it may be gone, or beyond the rows shown": "{name} нет в списке: возможно, его уже нет или он за пределами показанных строк",
   "{name} only": "Только {name}",
   "{name} pull complete": "Загрузка {name} завершена",
   "{name} trend, latest {toFixed}%": "Тренд «{name}», последнее значение {toFixed}%",

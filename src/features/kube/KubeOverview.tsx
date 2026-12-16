@@ -8,14 +8,18 @@ import { Select } from "../../ui/Select";
 import { t } from "../../i18n";
 import { ProductionEnvironmentBadge } from "../production/ProductionWarning";
 import { useAssetProductionClassification } from "../production/productionSettings";
+import { clearKubeFocus, requestKubeFocus, type KubeFocusTarget } from "./kubeFocus";
 
 const INTERVALS = [0, 30_000, 60_000, 300_000];
 
-// openCluster opens a cluster's tab as the asset tree does, connecting its jump host first when it has one.
-async function openCluster(assetId: string, pushToast: (kind: "error", text: string) => void) {
+// openCluster opens a cluster's tab as the asset tree does, connecting its jump host first when it has one. With a
+// target, the tab selects that object; the request is dropped when the tab cannot open.
+async function openCluster(assetId: string, pushToast: (kind: "error", text: string) => void, target?: KubeFocusTarget) {
+  const nonce = target ? requestKubeFocus(assetId, target) : null;
   try {
     await connectAsset(await assetApi.get(assetId));
   } catch (cause) {
+    if (nonce !== null) clearKubeFocus(assetId, nonce);
     pushToast("error", describeError(cause));
   }
 }
@@ -68,7 +72,7 @@ export function KubeOverview({ visible }: { visible: boolean }) {
     refetchOnWindowFocus: false,
     refetchInterval: visible && interval > 0 ? interval : false,
   });
-  const open = (assetId: string) => void openCluster(assetId, pushToast);
+  const open = (assetId: string, target?: KubeFocusTarget) => void openCluster(assetId, pushToast, target);
   const rows = overview.data ?? [];
   const intervalOptions = INTERVALS.map((value) => ({
     value: String(value),
@@ -111,7 +115,7 @@ export function KubeOverview({ visible }: { visible: boolean }) {
   );
 }
 
-function KubeSearch({ onOpen }: { onOpen: (assetId: string) => void }) {
+function KubeSearch({ onOpen }: { onOpen: (assetId: string, target?: KubeFocusTarget) => void }) {
   const [kind, setKind] = useState("pods");
   const [namespace, setNamespace] = useState("");
   const [name, setName] = useState("");
@@ -169,7 +173,13 @@ function KubeSearch({ onOpen }: { onOpen: (assetId: string) => void }) {
                 {result.matches.map((match) => (
                   <tr key={`${match.assetId}/${match.namespace ?? ""}/${match.name}`} className="border-t border-neutral-800/60">
                     <td className="px-2 py-1">
-                      <button type="button" className="text-left text-sky-300 hover:underline" onClick={() => onOpen(match.assetId)}>{match.cluster}</button>
+                      <button
+                        type="button"
+                        className="text-left text-sky-300 hover:underline"
+                        onClick={() => onOpen(match.assetId, { resource: match.resource, namespace: match.namespace ?? "", name: match.name })}
+                      >
+                        {match.cluster}
+                      </button>
                     </td>
                     <td className="px-2 py-1">{match.namespace ?? ""}</td>
                     <td className="px-2 py-1">{match.name}</td>

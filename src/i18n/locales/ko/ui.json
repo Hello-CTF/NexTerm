@@ -7454,6 +7454,7 @@
   "{name} exceeds {size}; receiving stopped": "{name}이(가) {size}를 넘어 수신을 중단했습니다",
   "{name} is controlling the terminal; you can take over once they stop typing": "{name} 님이 터미널을 제어하고 있습니다. 입력이 멈추면 넘겨받을 수 있습니다",
   "{name} is in control": "{name} 님이 제어하고 있습니다",
+  "{name} is not in the list: it may be gone, or beyond the rows shown": "{name}이(가) 목록에 없습니다: 이미 없거나 표시된 행 범위를 벗어났습니다",
   "{name} only": "{name}만",
   "{name} pull complete": "{name} 가져오기 완료",
   "{name} trend, latest {toFixed}%": "{name} 추세, 최신 {toFixed}%",

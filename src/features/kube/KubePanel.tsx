@@ -29,6 +29,7 @@ import { KubeCreateDialog, KubeEditDialog, type ProductionChallengeHandler } fro
 import { KubePortForward } from "./KubePortForward";
 import { firstPort } from "./kubeForward";
 import { KubeHelm } from "./KubeHelm";
+import { clearKubeFocus, useKubeFocus, type KubeFocusTarget } from "./kubeFocus";
 
 const SERVICES: KubeResourceRef = { group: "", version: "v1", resource: "services" };
 
@@ -72,6 +73,9 @@ export function KubePanel({ assetId, visible }: { assetId: string; visible: bool
   const [pending, setPending] = useState<PendingProduction | null>(null);
   const [yamlDialog, setYamlDialog] = useState<"edit" | "create" | "forward" | null>(null);
   const [view, setView] = useState<"resources" | "helm">("resources");
+  // An object asked for from outside the tab (a cross-cluster search hit), selected once its kind is listed.
+  const focus = useKubeFocus((state) => state.requests[assetId]);
+  const [pendingObject, setPendingObject] = useState<KubeFocusTarget | null>(null);
   const challengeYaml: ProductionChallengeHandler = (challenge, summary, retry) => setPending({ challenge, summary, retry });
 
   const currentNamespace = namespace ?? info.data?.defaultNamespace ?? "default";
@@ -96,6 +100,24 @@ export function KubePanel({ assetId, visible }: { assetId: string; visible: bool
     return table.rows.filter((row) => `${row.namespace ?? ""}/${row.name}`.toLowerCase().includes(needle));
   }, [table.rows, filter]);
   useEffect(() => setSelectedUid(null), [resource, listNamespace]);
+  useEffect(() => {
+    if (!focus) return;
+    clearKubeFocus(assetId, focus.nonce);
+    setView("resources");
+    setResource(focus.resource);
+    if (focus.namespace) setNamespace(focus.namespace);
+    setFilter("");
+    setPendingObject({ resource: focus.resource, namespace: focus.namespace, name: focus.name });
+  }, [assetId, focus]);
+  // Declared after the reset above, so a selection made in the same commit as a kind change survives it.
+  useEffect(() => {
+    if (!pendingObject || table.loading || table.listedKey !== `${resourceKey(resource)}|${listNamespace}`) return;
+    if (!sameResource(pendingObject.resource, resource)) return;
+    const row = table.rows.find((item) => item.name === pendingObject.name && (item.namespace ?? "") === pendingObject.namespace);
+    setPendingObject(null);
+    if (row) setSelectedUid(row.uid);
+    else pushToast("info", t("{name} is not in the list: it may be gone, or beyond the rows shown", { name: pendingObject.name }));
+  }, [pendingObject, table.loading, table.listedKey, table.rows, resource, listNamespace, pushToast]);
 
   if (info.isLoading) return <div className="p-4 text-sm text-neutral-400">{t("Connecting to the cluster…")}</div>;
   const plugin = execPluginOf(info.error);

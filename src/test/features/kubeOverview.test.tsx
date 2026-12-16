@@ -31,6 +31,7 @@ vi.mock("../../features/production/productionSettings", () => ({
 import { KubeOverview } from "../../features/kube/KubeOverview";
 import { KUBE_OVERVIEW_TAB_ID, kubeOverviewTab } from "../../features/kube/kubeModel";
 import { useUi } from "../../app/store";
+import { useKubeFocus } from "../../features/kube/kubeFocus";
 
 const ROWS = [
   { assetId: "prod", name: "prod-eu", reachable: true, version: "v1.31.0", nodesReady: 2, nodesTotal: 3, podsNotRunning: 4, podsMore: true, warningEvents: 0 },
@@ -48,6 +49,7 @@ beforeEach(() => {
   mocks.assetGet.mockImplementation(async (id: string) => ({ id, kind: "k8s", name: id }));
   mocks.connectAsset.mockResolvedValue({ ok: true });
   useUi.setState({ pushToast: mocks.toast });
+  useKubeFocus.setState({ requests: {} });
 });
 afterEach(() => {
   mounted?.unmount();
@@ -130,7 +132,7 @@ describe("KubeOverview", () => {
   it("searches a name across clusters and reports clusters that failed", async () => {
     mocks.overview.mockResolvedValue([]);
     mocks.search.mockResolvedValue({
-      matches: [{ assetId: "prod", cluster: "prod-eu", namespace: "shop", name: "web-1" }],
+      matches: [{ assetId: "prod", cluster: "prod-eu", namespace: "shop", name: "web-1", resource: { group: "apps", version: "v1", resource: "deployments" } }],
       clusters: [
         { assetId: "prod", name: "prod-eu", matches: 1 },
         { assetId: "lab", name: "lab", matches: 0, error: "The cluster did not answer in time" },
@@ -152,6 +154,18 @@ describe("KubeOverview", () => {
     expect(text).toContain("Only the first matches are shown");
     click(mounted!.container.querySelector('[data-testid="kube-search-results"] button')!);
     await flushUntil(() => mocks.connectAsset.mock.calls.length === 1);
+    // The cluster tab is asked to open the object the hit names.
+    expect(useKubeFocus.getState().requests.prod).toMatchObject({
+      resource: { group: "apps", version: "v1", resource: "deployments" },
+      namespace: "shop",
+      name: "web-1",
+    });
+
+    // A cluster that cannot be opened drops the request.
+    mocks.connectAsset.mockRejectedValueOnce(new Error("jump host offline"));
+    click(mounted!.container.querySelector('[data-testid="kube-search-results"] button')!);
+    await flushUntil(() => mocks.toast.mock.calls.length === 1);
+    expect(useKubeFocus.getState().requests.prod).toBeUndefined();
 
     mocks.search.mockRejectedValueOnce(new Error("Enter a part of the name to search for"));
     clickButton(mounted!.container, "Search");
