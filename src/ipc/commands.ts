@@ -1176,6 +1176,9 @@ export const localHelperApi = {
   status: () => call("local_helper_status") as Promise<LocalHelperStatus>,
   restart: (consentToken: string) => call("local_helper_restart", { consentToken }) as Promise<LocalHelperStatus>,
   retry: () => call("local_helper_retry") as Promise<LocalHelperStatus>,
+  // Ends a component that runs but cannot be reached, with every terminal in it; the token names that process and
+  // the terminals the user agreed to end.
+  endUnreachable: (consentToken: string) => call("local_helper_end_unreachable", { consentToken }) as Promise<LocalHelperStatus>,
   // The device's choice for new local terminals; the backend applies it to every local terminal it creates.
   getMode: () => call("local_helper_mode_get").then((value) => (value as { mode: LocalTerminalMode }).mode),
   setMode: (mode: LocalTerminalMode) => call("local_helper_mode_set", { mode }).then((value) => (value as { mode: LocalTerminalMode }).mode),

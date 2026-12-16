@@ -1936,6 +1936,14 @@ export const ipcContractManifest = {
       input: { go: "github.com/Hello-CTF/NexTerm/internal/app/production.localFolderListRequest", ts: "LocalFolderListRequest" },
       output: { go: "github.com/Hello-CTF/NexTerm/internal/app/production.localFolderListDTO", ts: "LocalFolderListDTO" },
     },
+    "local_helper_end_unreachable": {
+      scope: "local-helper",
+      nested: false,
+      channel: false,
+      stream: "none",
+      input: { go: "github.com/Hello-CTF/NexTerm/internal/app/production.localHelperRestartRequest", ts: "LocalHelperRestartRequest" },
+      output: { go: "github.com/Hello-CTF/NexTerm/internal/app/production.localHelperStatusDTO", ts: "LocalHelperStatusDTO" },
+    },
     "local_helper_expose_get": {
       scope: "local-helper",
       nested: false,
@@ -4804,6 +4812,10 @@ export interface IPCCommandTypeMap {
   "local_folder_list": {
     input: contractTypes.LocalFolderListRequest;
     output: contractTypes.LocalFolderListDTO;
+  };
+  "local_helper_end_unreachable": {
+    input: contractTypes.LocalHelperRestartRequest;
+    output: contractTypes.LocalHelperStatusDTO;
   };
   "local_helper_expose_get": {
     input: Record<string, never>;

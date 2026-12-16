@@ -2557,6 +2557,8 @@ export type LocalHelperStatusDTO = {
   helperVersion?: string;
   consentToken?: string;
   warning?: string;
+  unreachable?: boolean;
+  unreachableToken?: string;
 };
 
 export type LocalTerminalModeDTO = {

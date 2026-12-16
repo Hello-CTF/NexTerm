@@ -6,6 +6,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"log/slog"
 	"os"
@@ -166,11 +167,17 @@ func TestAHelperWhoseEndpointWasDeletedIsNotTakenForNoHelper(t *testing.T) {
 	if _, err := running.WaitExisting(ctx, 30*time.Second); err != nil {
 		t.Fatal(err)
 	}
+	// An older helper listens only in the temp directory; a current one also
+	// in the state directory. Both go, as a temp cleaner and a lost socket do.
 	endpoint, err := supervisor.HelperEndpoint(stateDir)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if err := os.RemoveAll(filepath.Dir(endpoint)); err != nil {
+		t.Fatal(err)
+	}
+	// A state directory with a long path has no stable socket.
+	if err := os.Remove(filepath.Join(stateDir, fmt.Sprintf("v%d.sock", supervisor.ProtocolVersion))); err != nil && !errors.Is(err, os.ErrNotExist) {
 		t.Fatal(err)
 	}
 	restarted := newService()
@@ -188,5 +195,30 @@ func TestAHelperWhoseEndpointWasDeletedIsNotTakenForNoHelper(t *testing.T) {
 	}
 	if running, err := supervisor.InspectHelper(ctx, stateDir); err == nil || running.PID != 0 {
 		t.Fatalf("a second helper answers beside the original: %+v %v", running, err)
+	}
+
+	// The user ends it, naming its one running terminal; a fresh helper starts.
+	status := restarted.Status()
+	if !status.Unreachable || status.ActiveSessions != 1 || status.UnreachableToken == "" {
+		t.Fatalf("status of an unreachable helper = %+v, want it offered for ending with one terminal", status)
+	}
+	if err := restarted.EndUnreachable(ctx, "unreachable:1:0:1"); !errors.Is(err, ErrStaleConsent) {
+		t.Fatalf("end with a token the user did not see = %v, want ErrStaleConsent", err)
+	}
+	if err := restarted.EndUnreachable(ctx, status.UnreachableToken); err != nil {
+		t.Fatal(err)
+	}
+	provider, err := restarted.WaitReady(ctx, 30*time.Second)
+	if err != nil {
+		t.Fatal(err)
+	}
+	descriptors, err := provider.ListDurableDescriptors(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, descriptor := range descriptors {
+		if !descriptor.Dead {
+			t.Fatalf("a terminal of the ended helper still runs: %+v", descriptor)
+		}
 	}
 }

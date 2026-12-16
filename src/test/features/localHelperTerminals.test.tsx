@@ -10,6 +10,7 @@ const mocks = vi.hoisted(() => ({
   closeTab: vi.fn(),
   status: vi.fn(),
   restart: vi.fn(),
+  endUnreachable: vi.fn(),
   retry: vi.fn(),
   getMode: vi.fn(),
   setMode: vi.fn(),
@@ -21,7 +22,7 @@ vi.mock("../../ipc/commands", async (importOriginal) => {
   return createCommandsMock(await importOriginal<typeof import("../../ipc/commands")>(), {
     terminalApi: { listLive: mocks.listLive, listDurable: mocks.listDurable, closeTab: mocks.closeTab },
     sessionApi: { list: mocks.listSessions },
-    localHelperApi: { status: mocks.status, restart: mocks.restart, retry: mocks.retry, getMode: mocks.getMode, setMode: mocks.setMode },
+    localHelperApi: { status: mocks.status, restart: mocks.restart, endUnreachable: mocks.endUnreachable, retry: mocks.retry, getMode: mocks.getMode, setMode: mocks.setMode },
   });
 });
 
@@ -141,6 +142,29 @@ describe("local terminals in the local helper", () => {
       await act(async () => restart!.click());
       await flush();
       expect(mocks.restart).toHaveBeenCalledWith("3:42:2:1");
+    } finally {
+      view.unmount();
+    }
+  });
+
+  it("ends an unreachable helper only after the user confirms ending its terminals", async () => {
+    setLocalHelperStatusForTest({ state: "failed", unreachable: true, reason: "connection endpoint was removed", activeSessions: 3, activityKnown: true, unreachableToken: "unreachable:42:7:3" });
+    mocks.getMode.mockResolvedValue("durable");
+    mocks.endUnreachable.mockResolvedValue({ state: "starting" });
+    const view = mount(createElement(LocalHelperSettings));
+    try {
+      await flush();
+      const end = [...view.container.querySelectorAll<HTMLButtonElement>("button")].find((button) => button.textContent?.includes("End unreachable"));
+      expect(end?.textContent).toContain("3 sessions");
+      mocks.ask.mockResolvedValueOnce(false);
+      await act(async () => end!.click());
+      await flush();
+      expect(mocks.endUnreachable).not.toHaveBeenCalled();
+      expect(String(mocks.ask.mock.calls[0][0])).toContain("3 sessions");
+      mocks.ask.mockResolvedValueOnce(true);
+      await act(async () => end!.click());
+      await flush();
+      expect(mocks.endUnreachable).toHaveBeenCalledWith("unreachable:42:7:3");
     } finally {
       view.unmount();
     }
