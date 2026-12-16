@@ -162,8 +162,8 @@ export const SECTION_SEARCH: Record<SettingsSectionId, SettingsSearchMeta> = {
     keywords: ["step", "steps", "limit", "iteration", "max turns", t("steps"), t("maximum steps"), t("iterations"), t("Limit"), t("Continue")],
   },
   "settings-voice": {
-    description: t("Voice input for the AI input box and terminals: recognition service, key, language and AI cleanup"),
-    keywords: ["voice", "speech", "dictation", "microphone", "asr", "whisper", "transcribe", t("Voice"), t("Dictation"), t("Microphone"), t("Recognition"), t("Clean up")],
+    description: t("Voice input for the AI input box and terminals: recognition profiles, key, language and AI cleanup"),
+    keywords: ["voice", "speech", "dictation", "microphone", "asr", "whisper", "transcribe", "profile", t("Voice"), t("Dictation"), t("Microphone"), t("Recognition"), t("Clean up")],
   },
   "settings-ai-skills": {
     description: t("Manage AI skills"),
@@ -267,6 +267,8 @@ export const SETTINGS_ITEMS: readonly SettingsItem[] = [
   { id: "quick-commands", section: "settings-quick-commands", label: t("Quick commands"), description: t("Frequently used commands sent from the terminal key bar"), keywords: ["quick command", "snippet", "macro", t("Commands"), t("Frequently used commands"), t("Snippets"), t("Key bar")] },
   { id: "ai-max-turns", section: "settings-ai-run", label: t("Maximum steps per answer"), description: t("Most steps the AI assistant takes per answer, 1-999"), keywords: ["step", "steps", "limit", "max turns", t("steps"), t("maximum steps"), t("Limit")] },
   { id: "ai-record-evidence", section: "settings-ai-run", label: t("Record run evidence"), description: t("Seal each run's tool output and final answer into an evidence record"), keywords: ["evidence", "audit", "record", "capture", t("evidence"), t("Audit"), t("record")] },
+  { id: "voice-profiles", section: "settings-voice", label: t("Recognition profiles"), description: t("Voice input profiles: add, edit, delete and choose the default; they sync with the account"), keywords: ["voice", "profile", "default", "sync", t("Voice"), t("Profile"), t("Default")] },
+  { id: "voice-terminal-profile", section: "settings-voice", label: t("Profile for terminals"), description: t("The voice input profile used in terminals and in the AI input box; empty uses the default profile"), keywords: ["voice", "profile", "terminal", "scene", t("Voice"), t("Profile"), t("Terminal")] },
   { id: "voice-provider", section: "settings-voice", label: t("Recognition service"), description: t("Speech recognition service: built-in browser, OpenAI-compatible, Alibaba Cloud Bailian, Volcengine, Deepgram or AssemblyAI"), keywords: ["voice", "speech", "asr", "whisper", "dashscope", "volcengine", "deepgram", "assemblyai", "groq", t("Voice"), t("Recognition"), t("Dictation")] },
   { id: "voice-language", section: "settings-voice", label: t("Recognition language"), description: t("Speech recognition language"), keywords: ["voice", "language", t("Voice"), t("Language")] },
   { id: "voice-cleanup", section: "settings-voice", label: t("AI cleanup"), description: t("Use AI to clean up recognized text: off, on demand or automatic"), keywords: ["voice", "cleanup", "polish", t("Voice"), t("Clean up"), t("Polish")] },

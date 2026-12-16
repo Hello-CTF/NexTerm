@@ -2,13 +2,26 @@ import { call } from "../../ipc/commands";
 import type {
   VoiceAppendDTO,
   VoiceCleanupDTO,
+  VoiceConfigDTO,
+  VoiceDeviceDTO,
   VoiceFinalizeDTO,
+  VoicePreferencesDTO,
+  VoiceProfileDTO,
+  VoiceProfileSaveDTO,
   VoiceSettingsDTO,
   VoiceStartDTO,
   VoiceStopDTO,
 } from "../../ipc/generated/types";
 
+/** The effective settings of one recording: a profile, the synced preferences and this device's options together. */
 export type VoiceSettings = VoiceSettingsDTO;
+/** One recognition service configuration; it syncs with the account, its key encrypted. */
+export type VoiceProfile = VoiceProfileDTO;
+/** Options shared by every profile; they sync with the account. */
+export type VoicePreferences = VoicePreferencesDTO;
+/** Options kept on this device: the profile of each scene and the recording levels. */
+export type VoiceDevice = VoiceDeviceDTO;
+export type VoiceConfig = VoiceConfigDTO;
 export type VoiceProvider = "browser" | "openai" | "dashscope" | "volcengine" | "deepgram" | "assemblyai";
 export type VoiceCleanupMode = "off" | "auto" | "ask";
 export type VoiceStyle = "prompt" | "plain" | "command";
@@ -44,14 +57,43 @@ export function defaultVoiceSettings(): VoiceSettings {
   };
 }
 
+/** A new profile before the user fills anything in. */
+export function emptyVoiceProfile(): VoiceProfile {
+  return { id: "", name: "", provider: "browser", profileId: "", baseUrl: "", apiKey: "", appId: "", model: "", region: "", resourceId: "", language: "", verified: false };
+}
+
+/** The effective settings a profile records with under the given options, as a test sends them. */
+export function voiceSettingsOf(profile: VoiceProfile, preferences: VoicePreferences, device: VoiceDevice): VoiceSettings {
+  const { id, verified } = profile;
+  return {
+    provider: profile.provider,
+    profileId: profile.profileId,
+    baseUrl: profile.baseUrl,
+    apiKey: profile.apiKey,
+    appId: profile.appId,
+    model: profile.model,
+    region: profile.region,
+    resourceId: profile.resourceId,
+    language: profile.language,
+    ...preferences,
+    silenceThresholdDb: device.silenceThresholdDb,
+    silenceAutoStopSeconds: device.silenceAutoStopSeconds,
+    maxRecordingSeconds: device.maxRecordingSeconds,
+    endSilenceMs: device.endSilenceMs,
+    sounds: device.sounds,
+    verified,
+    ...(id ? { voiceProfileId: id } : {}),
+  };
+}
+
 /** The backend shows a stored key as this mask; sending it back keeps the key. */
 export const VOICE_MASKED_KEY = "••••••••••••";
 
 export interface VoiceApi {
-  settings: () => Promise<VoiceSettings>;
-  saveSettings: (settings: VoiceSettings) => Promise<VoiceSettings>;
-  /** Starts a session; test runs it with unsaved settings from the settings card. */
-  start: (options?: { language?: string; test?: VoiceSettings; context?: string }) => Promise<VoiceStartDTO>;
+  /** The effective settings of a scene; without a target, of the default profile. */
+  settings: (target?: VoiceTarget) => Promise<VoiceSettings>;
+  /** Starts a session with the target's profile; test runs it with unsaved settings from the settings card. */
+  start: (options?: { target?: VoiceTarget; language?: string; test?: VoiceSettings; context?: string }) => Promise<VoiceStartDTO>;
   append: (sessionId: string, seq: number, audio: string) => Promise<VoiceAppendDTO>;
   stop: (sessionId: string) => Promise<VoiceStopDTO>;
   /** Applies the correction table to a transcript of the browser's own recognizer; test uses unsaved settings. */
@@ -62,8 +104,7 @@ export interface VoiceApi {
 }
 
 export const voiceApi: VoiceApi = {
-  settings: () => call("voice_settings_get", {}),
-  saveSettings: (settings) => call("voice_settings_set", { ...settings }),
+  settings: (target) => call("voice_settings_get", target ? { target } : {}),
   start: (options = {}) => call("voice_start", { ...options }),
   append: (sessionId, seq, audio) => call("voice_append", { sessionId, seq, audio }),
   stop: (sessionId) => call("voice_stop", { sessionId }),
@@ -87,18 +128,11 @@ export function isRemoteProvider(provider: string): boolean {
   return provider === "openai" || detectsPauses(provider);
 }
 
-// Settings are read at the start of every recording, so an edit in the settings card applies to the next one. The
-// card publishes its saved value here so open composers and terminals pick it up without a reload.
-type SettingsListener = (settings: VoiceSettings) => void;
-const settingsListeners = new Set<SettingsListener>();
-
-export function publishVoiceSettings(settings: VoiceSettings): void {
-  for (const listener of settingsListeners) listener(settings);
-}
-
-export function onVoiceSettings(listener: SettingsListener): () => void {
-  settingsListeners.add(listener);
-  return () => {
-    settingsListeners.delete(listener);
-  };
-}
+/** The settings card's calls: profiles, synced preferences and device options. */
+export const voiceConfigApi = {
+  get: (): Promise<VoiceConfig> => call("voice_config_get", {}),
+  saveProfile: (profile: VoiceProfile, verifyToken?: string): Promise<VoiceProfileSaveDTO> =>
+    call("voice_profile_save", verifyToken ? { profile, verifyToken } : { profile }),
+  deleteProfile: (id: string): Promise<VoiceConfig> => call("voice_profile_delete", { id }),
+  saveOptions: (preferences: VoicePreferences, device: VoiceDevice): Promise<VoiceConfig> => call("voice_options_set", { preferences, device }),
+};

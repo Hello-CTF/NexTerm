@@ -25,7 +25,6 @@ function harness(overrides: Partial<VoiceApi> = {}) {
   };
   const api: VoiceApi = {
     settings: vi.fn(async () => ({ ...defaultVoiceSettings() })),
-    saveSettings: vi.fn(),
     start: vi.fn(async () => ({ sessionId: "t1", provider: "openai", streaming: false, maxSeconds: 5 })),
     append: vi.fn(async () => ({ partial: "", limit: false })),
     stop: vi.fn(async () => ({ text: "测试一下", verifyToken: "tok-1" })),
@@ -53,7 +52,7 @@ describe("voice settings test", () => {
     const { api, onVerified, button, speak } = harness();
     await act(async () => button("Test").click());
     await flush();
-    expect(api.start).toHaveBeenCalledWith({ test: expect.objectContaining({ provider: "openai", apiKey: "gsk-typed", cleanup: "off", maxRecordingSeconds: 5 }) });
+    expect(api.start).toHaveBeenCalledWith({ target: "chat", test: expect.objectContaining({ provider: "openai", apiKey: "gsk-typed", cleanup: "off", maxRecordingSeconds: 5 }) });
     expect(mounted!.container.querySelector(".nx-voice-meter")).not.toBeNull();
     act(() => speak());
     await flush();
