@@ -153,7 +153,7 @@ func Run(t *testing.T, dial Dial) {
 		ctx, cancel := timeout()
 		defer cancel()
 		before := listener.Accepted()
-		RequireRefused(t, dial(ctx, egress, "127.0.0.1", port), "An administrator can allow connections to the server host")
+		RequireRefused(t, dial(ctx, egress, "127.0.0.1", port), "is not allowed on this server")
 		RequireRefused(t, dial(ctx, egress, "rebind.test", port), "the name did not resolve or its address is not allowed")
 		if listener.Accepted() != before {
 			t.Fatal("a refused target was dialed")

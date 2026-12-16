@@ -18,6 +18,9 @@ type Settings struct {
 	// AllowServerHost lets the server host through: loopback and the server's own interface addresses, except those
 	// that are link-local or special-purpose. Unspecified addresses stay refused.
 	AllowServerHost bool
+	// AllowUnresolvedViaProxy lets a name this server cannot resolve go to the operator's proxy, which resolves it
+	// itself; otherwise such a name is refused.
+	AllowUnresolvedViaProxy bool
 	// Deny lists further addresses that are always refused, such as the server's public address behind 1:1 NAT.
 	Deny []netip.Prefix
 }
@@ -332,6 +335,10 @@ func (g *Guard) Check(ctx context.Context, host string) ([]netip.Addr, error) {
 	literal := false
 	if addr, err := netip.ParseAddr(host); err == nil {
 		resolved, literal = []netip.Addr{addr}, true
+	} else if numericHost(host) {
+		// 127.1, 0x7f000001 or 2130706433 is no name a resolver should be asked about: some resolvers and libraries
+		// read it as an address, which this check would not have judged.
+		return nil, &Error{Host: host, Reason: ReasonReserved}
 	} else {
 		resolved, err = g.resolve(ctx, host)
 		if err != nil {
@@ -428,16 +435,103 @@ func (g *Guard) DialCheckedWith(ctx context.Context, dial func(context.Context, 
 	if err != nil {
 		return nil, netip.Addr{}, err
 	}
-	var lastErr error
-	for _, addr := range checked {
-		conn, err := dial(ctx, network, net.JoinHostPort(addr.String(), port))
-		if err == nil {
-			return conn, addr, nil
-		}
-		lastErr = err
-		if ctx.Err() != nil {
-			break
+	conn, addr, err := dialRace(ctx, dial, network, port, checked)
+	if err != nil {
+		return nil, netip.Addr{}, fmt.Errorf("dial %s: %w", address, err)
+	}
+	return conn, addr, nil
+}
+
+// fallbackDelay is how long a dial waits for an address before it also tries the next one, as net.Dialer's
+// FallbackDelay does between address families.
+const fallbackDelay = 300 * time.Millisecond
+
+// dialRace dials the addresses in order, starting the next one when the previous fails or has not answered within
+// fallbackDelay, and returns the first connection; the others are canceled or closed.
+func dialRace(ctx context.Context, dial func(context.Context, string, string) (net.Conn, error), network, port string, addrs []netip.Addr) (net.Conn, netip.Addr, error) {
+	if len(addrs) == 1 {
+		conn, err := dial(ctx, network, net.JoinHostPort(addrs[0].String(), port))
+		return conn, addrs[0], err
+	}
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	type result struct {
+		conn net.Conn
+		addr netip.Addr
+		err  error
+	}
+	results := make(chan result, len(addrs))
+	started, pending := 0, 0
+	start := func() {
+		addr := addrs[started]
+		started++
+		pending++
+		go func() {
+			conn, err := dial(ctx, network, net.JoinHostPort(addr.String(), port))
+			results <- result{conn, addr, err}
+		}()
+	}
+	timer := time.NewTimer(fallbackDelay)
+	defer timer.Stop()
+	start()
+	var firstErr error
+	for pending > 0 {
+		select {
+		case r := <-results:
+			pending--
+			if r.err == nil {
+				cancel()
+				go func(left int) {
+					for range left {
+						if late := <-results; late.conn != nil {
+							_ = late.conn.Close()
+						}
+					}
+				}(pending)
+				return r.conn, r.addr, nil
+			}
+			if firstErr == nil {
+				firstErr = r.err
+			}
+			if started < len(addrs) && ctx.Err() == nil {
+				start()
+				timer.Reset(fallbackDelay)
+			}
+		case <-timer.C:
+			if started < len(addrs) {
+				start()
+				timer.Reset(fallbackDelay)
+			}
 		}
 	}
-	return nil, netip.Addr{}, fmt.Errorf("dial %s: %w", address, lastErr)
+	return nil, netip.Addr{}, firstErr
+}
+
+// numericHost reports whether host is a number in any of the forms inet_aton accepts (one to four parts, each
+// decimal, octal with a leading 0 or hexadecimal with 0x), which is never a DNS name: a top-level label is not
+// numeric.
+func numericHost(host string) bool {
+	parts := strings.Split(strings.TrimSuffix(host, "."), ".")
+	if len(parts) == 0 || len(parts) > 4 {
+		return false
+	}
+	for _, part := range parts {
+		digits := part
+		hex := false
+		if len(part) > 1 && (strings.HasPrefix(part, "0x") || strings.HasPrefix(part, "0X")) {
+			digits, hex = part[2:], true
+		}
+		if digits == "" && !hex {
+			return false
+		}
+		for _, r := range digits {
+			switch {
+			case r >= '0' && r <= '9':
+			case hex && (r >= 'a' && r <= 'f' || r >= 'A' && r <= 'F'):
+			default:
+				return false
+			}
+		}
+	}
+	return true
 }

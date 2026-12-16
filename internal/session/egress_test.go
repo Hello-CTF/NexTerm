@@ -28,7 +28,7 @@ func TestReconnectStopsOnAnOutboundPolicyRefusal(t *testing.T) {
 	if isNonRetryableReconnectError(egress.Check(context.Background(), "unresolved.example")) {
 		t.Fatal("a lookup failure stops reconnecting")
 	}
-	if message := userMessage(refused); !strings.Contains(message, "An administrator can allow connections to the server host") {
+	if message := userMessage(refused); !strings.Contains(message, "is not allowed on this server") {
 		t.Fatalf("status message = %q", message)
 	}
 }

@@ -17,8 +17,9 @@ import (
 )
 
 type egressSwitches struct {
-	serverHost atomic.Bool
-	noPrivate  atomic.Bool
+	serverHost         atomic.Bool
+	noPrivate          atomic.Bool
+	unresolvedViaProxy atomic.Bool
 }
 
 func newTestEgress(t *testing.T, switches *egressSwitches, resolver Resolver) (*Egress, *atomic.Int32) {
@@ -28,7 +29,11 @@ func newTestEgress(t *testing.T, switches *egressSwitches, resolver Resolver) (*
 		Resolver:       resolver,
 		InterfaceAddrs: ownAddrs,
 		Settings: func(context.Context) (Settings, error) {
-			return Settings{AllowServerHost: switches.serverHost.Load(), AllowPrivate: !switches.noPrivate.Load()}, nil
+			return Settings{
+				AllowServerHost:         switches.serverHost.Load(),
+				AllowPrivate:            !switches.noPrivate.Load(),
+				AllowUnresolvedViaProxy: switches.unresolvedViaProxy.Load(),
+			}, nil
 		},
 	}, func(error) { reports.Add(1) })
 	return egress, &reports
@@ -76,7 +81,7 @@ func TestEgressMessages(t *testing.T) {
 	switches := &egressSwitches{}
 	switches.noPrivate.Store(true)
 	egress, reports := newTestEgress(t, switches, &sequenceResolver{answers: map[string][]string{"internal.example": {"10.0.0.7"}}})
-	ctx := context.Background()
+	ctx := ipc.WithRole(context.Background(), "superadmin")
 	for host, want := range map[string]string{
 		"127.0.0.1":       "An administrator can allow connections to the server host",
 		"52.1.2.3":        "An administrator can allow connections to the server host",
@@ -90,6 +95,21 @@ func TestEgressMessages(t *testing.T) {
 	if reports.Load() != 0 {
 		t.Fatalf("a literal refusal was reported %d times", reports.Load())
 	}
+	// Only a super administrator learns that an address belongs to the server.
+	user := ipc.WithRole(context.Background(), "user")
+	for _, host := range []string{"127.0.0.1", "52.1.2.3"} {
+		err := egress.Check(user, host)
+		requireForbidden(t, err, "the address is not allowed on this server")
+		if strings.Contains(err.Error(), "NexTerm server") {
+			t.Fatalf("an account learned the server's address: %v", err)
+		}
+	}
+	reports.Store(0)
+	// Numeric forms some resolvers read as addresses are no names.
+	for _, host := range []string{"127.1", "0x7f000001", "2130706433", "0177.0.0.1"} {
+		requireForbidden(t, egress.Check(ctx, host), "the name did not resolve or its address is not allowed")
+	}
+	reports.Store(0)
 	// A name gets one message whatever it resolved to, or whether it resolved at all; the detail goes to the log.
 	requireForbidden(t, egress.Check(ctx, "internal.example"), "the name did not resolve or its address is not allowed")
 	requireForbidden(t, egress.Check(ctx, "missing.example"), "the name did not resolve or its address is not allowed")
@@ -133,7 +153,7 @@ func TestEgressDialerChecksEveryConnection(t *testing.T) {
 	})
 	ctx := context.Background()
 	_, err := dial(ctx, "tcp", listener.Addr().String())
-	requireForbidden(t, err, "An administrator can allow connections to the server host")
+	requireForbidden(t, err, "is not allowed on this server")
 	switches.serverHost.Store(true)
 	egress.InvalidateSettings()
 	conn, err := dial(ctx, "tcp", listener.Addr().String())
@@ -202,15 +222,22 @@ func TestEgressOperatorProxy(t *testing.T) {
 	_ = response.Body.Close()
 	_, err = client.Get("http://169.254.169.254/latest/meta-data/")
 	requireForbidden(t, err, "link-local or cloud metadata address")
-	// A name this server cannot resolve is left to the proxy, which may resolve it.
+	// A name this server cannot resolve is refused, unless the administrator leaves such names to the proxy.
+	_, err = client.Get("http://only-the-proxy-resolves.example/v1/models")
+	requireForbidden(t, err, "the name did not resolve")
+	switches.unresolvedViaProxy.Store(true)
+	egress.InvalidateSettings()
 	response, err = client.Get("http://only-the-proxy-resolves.example/v1/models")
 	if err != nil {
-		t.Fatalf("an unresolvable name through the operator's proxy: %v", err)
+		t.Fatalf("an unresolvable name through the operator's proxy with the switch on: %v", err)
 	}
 	_ = response.Body.Close()
+	// A numeric name is never left to the proxy.
+	_, err = client.Get("http://2130706433/latest/meta-data/")
+	requireForbidden(t, err, "the name did not resolve")
 	// The proxy's own address, reached directly, is not an exemption for a request.
 	_, err = client.Get(proxy.URL + "/admin")
-	requireForbidden(t, err, "An administrator can allow connections to the server host")
+	requireForbidden(t, err, "is not allowed on this server")
 	if proxied.Load() != 2 {
 		t.Fatalf("the proxy saw %d requests, want 2", proxied.Load())
 	}
@@ -218,7 +245,7 @@ func TestEgressOperatorProxy(t *testing.T) {
 	account := &http.Transport{Proxy: http.ProxyURL(proxyURL)}
 	egress.GuardTransport(context.Background(), account, false)
 	_, err = (&http.Client{Transport: account}).Get("http://8.8.8.8/v1/models")
-	requireForbidden(t, err, "An administrator can allow connections to the server host")
+	requireForbidden(t, err, "is not allowed on this server")
 }
 
 func TestEgressDatagramBroadcastIsPrivate(t *testing.T) {

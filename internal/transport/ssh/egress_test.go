@@ -61,5 +61,5 @@ func TestEgressPolicySkipsTheHopBehindAJumpHost(t *testing.T) {
 	// The jump host itself is dialed from the server.
 	switches.ServerHost.Store(false)
 	_, err = Connect(ctx, targetCfg)
-	netguardtest.RequireRefused(t, err, "An administrator can allow connections to the server host")
+	netguardtest.RequireRefused(t, err, "is not allowed on this server")
 }

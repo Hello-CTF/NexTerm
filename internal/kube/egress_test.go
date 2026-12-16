@@ -25,7 +25,7 @@ func TestEgressPolicyOnAPIStreams(t *testing.T) {
 	service := NewService(newResolver(fake.asset()), WithEgress(netguardtest.New(switches, &netguardtest.Resolver{})))
 	ctx := context.Background()
 	_, err := service.DialPortForward(ctx, "cluster-1", "default", PortForwardEndpoint{Pod: "web-1", Port: 80})
-	netguardtest.RequireRefused(t, err, "An administrator can allow connections to the server host")
+	netguardtest.RequireRefused(t, err, "is not allowed on this server")
 	switches.ServerHost.Store(true)
 	conn, err := service.DialPortForward(ctx, "cluster-1", "default", PortForwardEndpoint{Pod: "web-1", Port: 80})
 	if err != nil {

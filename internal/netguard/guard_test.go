@@ -471,3 +471,58 @@ func TestGuardDialCheckedWithUsesTheCallersDialer(t *testing.T) {
 		t.Fatalf("dialed %v (%v), want the checked address", dialed.Load(), addr)
 	}
 }
+
+// A checked address that does not answer does not hold up the next one, as net.Dialer's fallback does not.
+func TestDialRaceTriesTheNextAddressWhenOneHangs(t *testing.T) {
+	hanging, answering := netip.MustParseAddr("192.0.2.1"), netip.MustParseAddr("192.0.2.2")
+	server, client := net.Pipe()
+	defer func() { _ = server.Close() }()
+	released := make(chan struct{})
+	dial := func(ctx context.Context, _, address string) (net.Conn, error) {
+		if address == net.JoinHostPort(hanging.String(), "80") {
+			<-ctx.Done()
+			close(released)
+			return nil, ctx.Err()
+		}
+		return client, nil
+	}
+	conn, addr, err := dialRace(context.Background(), dial, "tcp", "80", []netip.Addr{hanging, answering})
+	if err != nil || conn != client || addr != answering {
+		t.Fatalf("dialRace = %v, %v, %v", conn, addr, err)
+	}
+	select {
+	case <-released:
+	case <-time.After(5 * time.Second):
+		t.Fatal("the hanging dial was not canceled")
+	}
+}
+
+func TestDialRaceReturnsTheFirstErrorWhenAllFail(t *testing.T) {
+	first := errors.New("first")
+	var calls atomic.Int32
+	dial := func(_ context.Context, _, address string) (net.Conn, error) {
+		if calls.Add(1) == 1 {
+			return nil, first
+		}
+		return nil, errors.New("later")
+	}
+	addrs := []netip.Addr{netip.MustParseAddr("192.0.2.1"), netip.MustParseAddr("192.0.2.2"), netip.MustParseAddr("192.0.2.3")}
+	start := time.Now()
+	if _, _, err := dialRace(context.Background(), dial, "tcp", "80", addrs); !errors.Is(err, first) {
+		t.Fatalf("err = %v, want the first", err)
+	}
+	if calls.Load() != 3 || time.Since(start) > 2*time.Second {
+		t.Fatalf("a failed address did not start the next at once: %d calls", calls.Load())
+	}
+}
+
+func TestNumericHost(t *testing.T) {
+	for host, want := range map[string]bool{
+		"127.1": true, "0x7f000001": true, "2130706433": true, "0177.0.0.1": true, "1.2.3.4.": true,
+		"example.com": false, "cafe": false, "1.2.3.4.5": false, "10.0.0.web": false, "db1": false,
+	} {
+		if numericHost(host) != want {
+			t.Errorf("numericHost(%q) = %v", host, !want)
+		}
+	}
+}
