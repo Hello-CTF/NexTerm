@@ -17,7 +17,8 @@ const INTERVALS = [0, 30_000, 60_000, 300_000];
 async function openCluster(assetId: string, pushToast: (kind: "error", text: string) => void, target?: KubeFocusTarget) {
   const nonce = target ? requestKubeFocus(assetId, target) : null;
   try {
-    await connectAsset(await assetApi.get(assetId));
+    const outcome = await connectAsset(await assetApi.get(assetId));
+    if (!outcome.ok && nonce !== null) clearKubeFocus(assetId, nonce);
   } catch (cause) {
     if (nonce !== null) clearKubeFocus(assetId, nonce);
     pushToast("error", describeError(cause));

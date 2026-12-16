@@ -161,7 +161,11 @@ describe("KubeOverview", () => {
       name: "web-1",
     });
 
-    // A cluster that cannot be opened drops the request.
+    // A cluster that cannot be opened drops the request, whether the connection reports it or throws.
+    mocks.connectAsset.mockResolvedValueOnce({ ok: false, canceled: true });
+    click(mounted!.container.querySelector('[data-testid="kube-search-results"] button')!);
+    await flushUntil(() => mocks.connectAsset.mock.calls.length === 2);
+    await flushUntil(() => useKubeFocus.getState().requests.prod === undefined);
     mocks.connectAsset.mockRejectedValueOnce(new Error("jump host offline"));
     click(mounted!.container.querySelector('[data-testid="kube-search-results"] button')!);
     await flushUntil(() => mocks.toast.mock.calls.length === 1);

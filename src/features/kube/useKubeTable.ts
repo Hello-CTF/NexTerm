@@ -102,6 +102,8 @@ export function useKubeTable(assetId: string, resource: KubeResourceRef | null, 
       disposed = true;
       if (timer) clearTimeout(timer);
       stream?.close();
+      // Rows no longer followed by a watch may be stale, so they no longer count as listed.
+      setTable((current) => ({ ...current, listedKey: null }));
     };
   }, [assetId, resourceId, namespace, visible, generation]);
 
