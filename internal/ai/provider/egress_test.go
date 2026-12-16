@@ -28,7 +28,7 @@ func TestEgressPolicyOnTheProviderBaseURL(t *testing.T) {
 			return err
 		}
 		_, err = client.ListModelsDetailed(ctx)
-		if netguard.Refused(err) && ClassifyError(err) != ErrorClassUnknown {
+		if netguard.PolicyRefused(err) && ClassifyError(err) != ErrorClassUnknown {
 			t.Errorf("a refusal is classified %s, which retries or trips the circuit", ClassifyError(err))
 		}
 		return err
@@ -75,5 +75,13 @@ func TestEgressPolicyBehindTheOperatorProxy(t *testing.T) {
 	netguardtest.RequireRefused(t, err, "link-local or cloud metadata address")
 	if proxied.Load() != 1 {
 		t.Fatal("a refused request reached the proxy")
+	}
+}
+
+// A name that does not resolve is no decision of the policy: it is a transport failure, retried like any other.
+func TestEgressUnresolvedNameIsATransportFailure(t *testing.T) {
+	err := &netguard.Error{Host: "ai.example", Reason: netguard.ReasonUnresolved, Err: &net.DNSError{Err: "timeout", Name: "ai.example", IsTimeout: true}}
+	if class := ClassifyError((*netguard.Egress)(nil).UserError(context.Background(), err)); class != ErrorClassTransport {
+		t.Fatalf("an unresolved name is classified %s", class)
 	}
 }

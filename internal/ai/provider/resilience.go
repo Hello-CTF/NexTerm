@@ -37,8 +37,9 @@ func ClassifyError(err error) ErrorClass {
 	if err == nil {
 		return ""
 	}
-	// A target the server's outbound connection policy refuses is neither retried nor a failure of the service.
-	if netguard.Refused(err) {
+	// A target the server's outbound connection policy refuses is neither retried nor a failure of the service; a name
+	// that did not resolve is retried like any transport failure.
+	if netguard.PolicyRefused(err) {
 		return ErrorClassUnknown
 	}
 	if isResponseHeaderTimeout(err) {

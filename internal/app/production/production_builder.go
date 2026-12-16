@@ -163,7 +163,14 @@ func NewProduction(ctx context.Context, config ProductionConfig) (_ *Production,
 			Settings: func(ctx context.Context) (netguard.Settings, error) {
 				return account.EgressTargetSettings(ctx, database)
 			},
-		}, func(err error) { logger.Warn("outbound connection refused", "error", err) })
+		}, func(err error) {
+			// A name that does not resolve now is no decision of the policy and may resolve on the next attempt.
+			if netguard.PolicyRefused(err) {
+				logger.Warn("outbound connection refused", "error", err)
+				return
+			}
+			logger.Debug("outbound connection target not resolved or not checked", "error", err)
+		})
 	}
 	privacyManager := privacy.NewManager(database, filepath.Join(config.DataDir, "ai-privacy", "models"), config.Desktop, loadPrivacyEngine)
 	profileManager, err := profiles.NewManager(ctx, database, profiles.WithShared(config.Desktop), profiles.WithEgress(egress), profiles.WithClientOptions(provider.WithPrivacy(privacyManager.Exchange)))
