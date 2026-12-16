@@ -16,6 +16,7 @@ import (
 	"github.com/Hello-CTF/NexTerm/internal/ids"
 	"github.com/Hello-CTF/NexTerm/internal/ipc"
 	"github.com/Hello-CTF/NexTerm/internal/msg"
+	"github.com/Hello-CTF/NexTerm/internal/netguard"
 	"github.com/Hello-CTF/NexTerm/internal/store"
 )
 
@@ -48,6 +49,7 @@ type ownerState struct {
 
 type Manager struct {
 	clientOptions []provider.Option
+	egress        *netguard.Egress
 	settings      Settings
 	protector     store.SecretProtector
 	shared        bool
@@ -58,12 +60,24 @@ type Manager struct {
 type options struct {
 	shared        bool
 	clientOptions []provider.Option
+	egress        *netguard.Egress
 }
 
 type Option func(*options)
 
 func WithClientOptions(clientOptions ...provider.Option) Option {
 	return func(options *options) { options.clientOptions = append(options.clientOptions, clientOptions...) }
+}
+
+// WithEgress applies the multi-user server's outbound connection policy to every client the manager builds.
+func WithEgress(egress *netguard.Egress) Option {
+	return func(options *options) { options.egress = egress }
+}
+
+// EgressOption is the outbound connection policy for a client built outside the manager, such as a model list read
+// with a profile that is not saved yet.
+func (m *Manager) EgressOption() provider.Option {
+	return provider.WithEgress(m.egress)
 }
 
 // WithShared selects the legacy shared state for desktop and explicit open deployments.
@@ -102,7 +116,10 @@ func NewManager(ctx context.Context, settings Settings, opts ...Option) (*Manage
 	if source, ok := settings.(protectorSource); ok {
 		protector = source.SecretProtector()
 	}
-	manager := &Manager{settings: settings, protector: protector, shared: configuration.shared, states: map[string]*ownerState{}, clientOptions: configuration.clientOptions}
+	manager := &Manager{settings: settings, protector: protector, shared: configuration.shared, states: map[string]*ownerState{}, clientOptions: configuration.clientOptions, egress: configuration.egress}
+	if configuration.egress != nil {
+		manager.clientOptions = append(manager.clientOptions, provider.WithEgress(configuration.egress))
+	}
 	if _, err := owner.ID(ctx, manager.shared); err == nil {
 		if err := manager.Reload(ctx); err != nil {
 			return nil, err

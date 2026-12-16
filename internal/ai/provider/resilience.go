@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/Hello-CTF/NexTerm/internal/msg"
+	"github.com/Hello-CTF/NexTerm/internal/netguard"
 	"github.com/anthropics/anthropic-sdk-go/v2"
 	einoopenai "github.com/cloudwego/eino-ext/components/model/openai"
 	sdkopenai "github.com/meguminnnnnnnnn/go-openai"
@@ -35,6 +36,10 @@ const (
 func ClassifyError(err error) ErrorClass {
 	if err == nil {
 		return ""
+	}
+	// A target the server's outbound connection policy refuses is neither retried nor a failure of the service.
+	if netguard.Refused(err) {
+		return ErrorClassUnknown
 	}
 	if isResponseHeaderTimeout(err) {
 		return ErrorClassTransport
