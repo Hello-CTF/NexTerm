@@ -14,6 +14,7 @@ import (
 	"github.com/Hello-CTF/NexTerm/internal/deviceproto"
 	"github.com/Hello-CTF/NexTerm/internal/ipc"
 	"github.com/Hello-CTF/NexTerm/internal/msg"
+	"github.com/Hello-CTF/NexTerm/internal/netguard"
 	"github.com/Hello-CTF/NexTerm/internal/wol/netrule"
 )
 
@@ -68,11 +69,16 @@ func WithAuditor(auditor Auditor) Option      { return func(s *Service) { s.audi
 func WithLocalSender(send LocalSender) Option { return func(s *Service) { s.local = send } }
 func WithClock(now func() time.Time) Option   { return func(s *Service) { s.now = now } }
 
+// WithEgress applies the multi-user server's outbound connection policy to packets sent from the server itself; a
+// packet sent through a device is not checked.
+func WithEgress(egress *netguard.Egress) Option { return func(s *Service) { s.egress = egress } }
+
 type Service struct {
 	resolver AssetResolver
 	device   DeviceDialerFactory
 	auditor  Auditor
 	local    LocalSender
+	egress   *netguard.Egress
 	now      func() time.Time
 	logger   *slog.Logger
 
@@ -159,6 +165,12 @@ func (s *Service) Wake(ctx context.Context, assetID string) (WakeAssetResult, er
 	if err := checkRoleTarget(ctx, destination.Addr()); err != nil {
 		s.audit(ctx, asset.ID, "refused", result, err)
 		return WakeAssetResult{}, err
+	}
+	if result.Route == RouteLocal {
+		if err := s.egress.CheckDatagram(ctx, destination.Addr()); err != nil {
+			s.audit(ctx, asset.ID, "refused", result, err)
+			return WakeAssetResult{}, err
+		}
 	}
 	if err := s.allow(ctx, asset.ID); err != nil {
 		s.audit(ctx, asset.ID, "refused", result, err)
