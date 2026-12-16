@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 
 	"github.com/Hello-CTF/NexTerm/internal/account"
@@ -20,9 +21,11 @@ type fakeMCP struct {
 	mu      sync.Mutex
 	revoked []string
 	closed  []string
+	lookups atomic.Int64
 }
 
 func (f *fakeMCP) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	f.lookups.Add(1)
 	if r.Header.Get("Authorization") == "Bearer nxm_good" {
 		w.WriteHeader(http.StatusOK)
 		return
@@ -121,6 +124,34 @@ func TestMCPThrottlesWrongSecretsButNeverValidOnes(t *testing.T) {
 	}
 	if status := mcpProbe(t, fixture, "Bearer nxm_wrong"); status != http.StatusTooManyRequests {
 		t.Fatalf("a wrong secret after a valid one = %d", status)
+	}
+}
+
+func TestMCPThrottledKnownBadSecretsSkipTheLookup(t *testing.T) {
+	fixture, service := newMCPFixture(t)
+	for range 100 {
+		if mcpProbe(t, fixture, "Bearer nxm_wrong") == http.StatusTooManyRequests {
+			break
+		}
+	}
+	if status := mcpProbe(t, fixture, "Bearer nxm_wrong"); status != http.StatusTooManyRequests {
+		t.Fatalf("the address was never throttled: %d", status)
+	}
+	before := service.lookups.Load()
+	for range 20 {
+		if status := mcpProbe(t, fixture, "Bearer nxm_wrong"); status != http.StatusTooManyRequests {
+			t.Fatalf("a known wrong secret while throttled = %d", status)
+		}
+	}
+	if got := service.lookups.Load(); got != before {
+		t.Fatalf("throttled known-bad secrets caused %d lookups", got-before)
+	}
+	// A secret never seen failing is still verified, so a valid one is not held back.
+	if status := mcpProbe(t, fixture, "Bearer nxm_good"); status != http.StatusOK {
+		t.Fatalf("a valid secret from the throttled address = %d", status)
+	}
+	if service.lookups.Load() != before+1 {
+		t.Fatal("the valid secret was not verified")
 	}
 }
 

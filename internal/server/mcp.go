@@ -2,9 +2,11 @@ package server
 
 import (
 	"context"
+	"crypto/sha256"
 	"errors"
 	"net/http"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/Hello-CTF/NexTerm/internal/account"
@@ -60,15 +62,26 @@ func (s *Server) mountMCP(mux *http.ServeMux, service MCPService) {
 		// Every secret is verified; one that opens no token counts against its client address, and once the address
 		// guessed too often its wrong secrets are answered 429. A valid secret is never held back by its address, which
 		// behind a proxy or a shared NAT is also everyone else's. A request without one is no guess.
-		if fields := strings.Fields(r.Header.Get("Authorization")); len(fields) != 2 || !strings.EqualFold(fields[0], "bearer") {
+		fields := strings.Fields(r.Header.Get("Authorization"))
+		if len(fields) != 2 || !strings.EqualFold(fields[0], "bearer") {
 			w.Header().Set("WWW-Authenticate", "Bearer")
 			http.Error(w, "no bearer token", http.StatusUnauthorized)
 			return
 		}
 		key := ipThrottleKey(r, "mcp-bearer")
+		// An address already over its limit that repeats a secret known to open no token is refused without
+		// verifying it, which would cost a database lookup per guess. Any other secret is still verified, so a valid
+		// one from this address opens.
+		secret := fields[1]
+		if !s.accountThrottle.mcpBearer.PeekOwn(key) && s.accountThrottle.mcpBad.known(secret) {
+			s.rejectMCPBearer(r, key)
+			http.Error(w, strings.TrimSuffix(mcpGuessingMessage, "\n"), http.StatusTooManyRequests)
+			return
+		}
 		writer := &mcpResponseWriter{ResponseWriter: w, controller: http.NewResponseController(w)}
 		r = r.WithContext(mcpserver.WithRejectedToken(r.Context(), func() {
 			writer.throttled = !s.accountThrottle.mcpBearer.PeekOwn(key)
+			s.accountThrottle.mcpBad.remember(secret)
 			s.rejectMCPBearer(r, key)
 		}))
 		service.ServeHTTP(writer, r)
@@ -77,6 +90,51 @@ func (s *Server) mountMCP(mux *http.ServeMux, service MCPService) {
 
 // mcpGuessingMessage answers a wrong secret from an address that guessed too often.
 const mcpGuessingMessage = "too many failed token attempts; try again later\n"
+
+const (
+	mcpBadSecretTTL = 10 * time.Minute
+	mcpBadSecretMax = 4096
+)
+
+// mcpBadSecrets is a bounded, expiring set of SHA-256 digests of secrets that opened no token. The zero value is
+// ready to use.
+type mcpBadSecrets struct {
+	mu      sync.Mutex
+	entries map[[sha256.Size]byte]time.Time
+}
+
+func (b *mcpBadSecrets) known(secret string) bool {
+	digest := sha256.Sum256([]byte(secret))
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	expires, ok := b.entries[digest]
+	if ok && time.Now().After(expires) {
+		delete(b.entries, digest)
+		return false
+	}
+	return ok
+}
+
+func (b *mcpBadSecrets) remember(secret string) {
+	digest := sha256.Sum256([]byte(secret))
+	now := time.Now()
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	if b.entries == nil {
+		b.entries = make(map[[sha256.Size]byte]time.Time)
+	}
+	if len(b.entries) >= mcpBadSecretMax {
+		for key, expires := range b.entries {
+			if now.After(expires) {
+				delete(b.entries, key)
+			}
+		}
+		if len(b.entries) >= mcpBadSecretMax {
+			return
+		}
+	}
+	b.entries[digest] = now.Add(mcpBadSecretTTL)
+}
 
 // rejectMCPBearer counts a request whose bearer secret opened no token against its client address and records it,
 // a bounded number of times per address and window like failed sign-ins.
