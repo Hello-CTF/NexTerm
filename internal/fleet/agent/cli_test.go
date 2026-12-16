@@ -246,6 +246,18 @@ func TestCLIRunRevokedExitCode(t *testing.T) {
 	if strings.Contains(stderr.String(), "synthetic-secret") || !strings.Contains(stderr.String(), "token=***") {
 		t.Fatalf("agent logger did not redact structured credential: %q", stderr.String())
 	}
+	// launchd and the Windows scheduled task keep no output: the records persist in the data directory too.
+	logFile := filepath.Join(dataDir, "logs", "agent.log")
+	written, err := os.ReadFile(logFile)
+	if err != nil {
+		t.Fatalf("agent log file: %v", err)
+	}
+	if !strings.Contains(string(written), "agent logger redaction") || strings.Contains(string(written), "synthetic-secret") {
+		t.Fatalf("agent log file = %q, want the redacted record", written)
+	}
+	if info, err := os.Stat(logFile); err != nil || runtime.GOOS != "windows" && info.Mode().Perm() != 0o600 {
+		t.Fatalf("agent log file mode = %v, %v; want private", info, err)
+	}
 }
 
 func TestCLIEnrollSurfacesServerRejection(t *testing.T) {
