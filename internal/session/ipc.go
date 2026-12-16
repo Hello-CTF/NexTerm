@@ -58,6 +58,9 @@ func IPCError(err error) *ipc.Error {
 		return ipc.WrapError(ipc.Code("helper_upgrade_required"), userMessage(err), err)
 	case errors.Is(err, supervisor.ErrClientUpgradeRequired):
 		return ipc.WrapError(ipc.Code("client_upgrade_required"), userMessage(err), err)
+	case errors.Is(err, supervisor.ErrHelperUnreachable):
+		// Its persistent terminals still run: a host listing shows this, not an empty list.
+		return ipc.WrapError(ipc.Code("helper_unreachable"), userMessage(err), err)
 	case errors.Is(err, ErrAmbiguousDurable):
 		return ipc.WrapError(ipc.CodeBadParam, userMessage(err), err)
 	case errors.Is(err, ErrTabOpenElsewhere):
@@ -106,7 +109,7 @@ func userMessage(err error) string {
 	case errors.Is(err, supervisor.ErrClientUpgradeRequired):
 		return msg.T("The persistent terminal component on the host is newer than this client; upgrade the client first")
 	case errors.Is(err, supervisor.ErrHelperUnreachable):
-		return msg.T("The persistent terminal component is running but cannot be reached. Its persistent terminals keep running, so no second component was started; reconnect later, or end the component to start a new one")
+		return msg.T("The persistent terminal component is running but cannot be reached. Its persistent terminals keep running, so no second component was started; reconnect later, or end the component process on the host to start a new one")
 	case errors.Is(err, ErrDurableDisabled):
 		return msg.T("This SSH asset is set to a temporary terminal, so a persistent terminal cannot be created. Existing persistent terminals can be restored from background sessions.")
 	case errors.Is(err, durable.ErrLimit):

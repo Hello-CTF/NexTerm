@@ -2213,6 +2213,34 @@ func TestEnsureDaemonSkipsUnsafeXDGForPrivateTemporaryRoot(t *testing.T) {
 	}
 }
 
+// XDG_RUNTIME_DIR is removed when the user fully logs out, so a new helper goes to the temp directory first; state
+// already in the runtime directory keeps being used.
+func TestEnsureDaemonRanksTheRuntimeDirectoryLast(t *testing.T) {
+	t.Run("new deployment", func(t *testing.T) {
+		host, resolver, _, _ := temporaryFallbackHarness(t, "501")
+		host.fallbackDiscovery = "/run/user/501\n\n"
+		daemon, err := resolver.EnsureDaemon(t.Context(), nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if daemon.StateDir != "/tmp/nexterm-501/nexterm/daemon" {
+			t.Fatalf("daemon state = %q, want the temp directory ahead of XDG_RUNTIME_DIR", daemon.StateDir)
+		}
+	})
+	t.Run("existing runtime state", func(t *testing.T) {
+		host, resolver, _, _ := temporaryFallbackHarness(t, "501")
+		host.fallbackDiscovery = "/run/user/501\n\n"
+		host.directories = map[string]bool{"/run/user/501/nexterm/daemon": true}
+		daemon, err := resolver.EnsureDaemon(t.Context(), nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if daemon.StateDir != "/run/user/501/nexterm/daemon" {
+			t.Fatalf("daemon state = %q, want the existing runtime-directory state", daemon.StateDir)
+		}
+	})
+}
+
 func TestEnsureDaemonDoesNotMoveExistingStateToFallback(t *testing.T) {
 	t.Run("primary state exists", func(t *testing.T) {
 		host, resolver, _, paths := temporaryFallbackHarness(t, "501")
@@ -2297,6 +2325,62 @@ func TestEnsureDaemonKeepsAHelperRunningInATemporaryRoot(t *testing.T) {
 	}
 	if daemon.StateDir != fallbackState || len(host.uploads) != 0 || host.sawCommand("setsid") {
 		t.Fatalf("running temporary helper was left: daemon=%+v uploads=%v", daemon, host.uploads)
+	}
+}
+
+// A running helper whose executable a temp cleaner deleted cannot run a bridge. A new upload may reach it through
+// its socket again, so it is installed; a second helper is never started beside the running one.
+func TestEnsureDaemonReinstallsTheDeletedExecutableOfARunningHelper(t *testing.T) {
+	for _, tc := range []struct {
+		name      string
+		reachable bool
+	}{
+		{name: "socket kept", reachable: true},
+		{name: "socket deleted too"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			previous := remoteUnreachableWait
+			remoteUnreachableWait = 300 * time.Millisecond
+			t.Cleanup(func() { remoteUnreachableWait = previous })
+			host, resolver, _, _ := temporaryFallbackHarness(t, "501")
+			fallbackState := "/tmp/nexterm-501/nexterm/daemon"
+			deleted := "/tmp/nexterm-501/nexterm/bin/nexterm-helper-" + host.uploadDigest + " (deleted)"
+			host.directories = map[string]bool{fallbackState: true}
+			host.probeVersions = map[string]string{deleted: ""}
+			host.runHook = func(_ context.Context, command string) (string, int, error, bool) {
+				if strings.Contains(command, "helper.pid") && strings.Contains(command, quoteShell(fallbackState)) {
+					return "4242\n" + deleted + "\n", 0, nil, true
+				}
+				return "", 0, nil, false
+			}
+			resolver.clientFor = func(*Daemon) remoteDaemonClient {
+				return &fakeDaemonClient{list: func(context.Context) ([]supervisor.Info, error) {
+					host.mu.Lock()
+					uploaded := len(host.uploads) > 0
+					host.mu.Unlock()
+					if tc.reachable && uploaded {
+						return nil, nil
+					}
+					return nil, fmt.Errorf("%w: dial supervisor helper: no such file or directory", supervisor.ErrUnavailable)
+				}}
+			}
+			daemon, err := resolver.EnsureDaemon(t.Context(), nil)
+			if host.sawCommand("setsid") {
+				t.Fatalf("a second helper was started beside the running one: %v", host.commands)
+			}
+			if len(host.uploads) != 1 {
+				t.Fatalf("uploads = %v, want the deleted executable installed again", host.uploads)
+			}
+			if tc.reachable {
+				if err != nil || daemon == nil || daemon.StateDir != fallbackState {
+					t.Fatalf("daemon=%+v error=%v, want the running helper reached through the new executable", daemon, err)
+				}
+				return
+			}
+			if daemon != nil || !errors.Is(err, supervisor.ErrHelperUnreachable) {
+				t.Fatalf("daemon=%+v error=%v, want the running helper reported unreachable", daemon, err)
+			}
+		})
 	}
 }
 

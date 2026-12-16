@@ -462,11 +462,12 @@ func discoverFallbackLocations(ctx context.Context, host Host, target Target) []
 		add(temporary, temporary)
 		return roots
 	}
+	// The temp directory comes before XDG_RUNTIME_DIR: the XDG specification
+	// binds the runtime directory to the login and has it removed when the
+	// user fully logs out, which keeping files in use cannot prevent, while
+	// the temp directory only ages out files nobody uses. The runtime
+	// directory stays the last resort, for a temp directory that is noexec.
 	lines := strings.Split(stdout, "\n")
-	if len(lines) > 0 {
-		xdg := strings.TrimSpace(lines[0])
-		add(xdg, xdg)
-	}
 	if target.GOOS == "darwin" {
 		if len(lines) > 1 {
 			temporary := strings.TrimSpace(lines[1])
@@ -475,6 +476,10 @@ func discoverFallbackLocations(ctx context.Context, host Host, target Target) []
 	} else {
 		baseDir := "/tmp/nexterm-" + target.Identity
 		add(baseDir, baseDir)
+	}
+	if len(lines) > 0 {
+		xdg := strings.TrimSpace(lines[0])
+		add(xdg, xdg)
 	}
 	return roots
 }
@@ -566,16 +571,23 @@ func (r *Resolver) findRunningDaemon(ctx context.Context, host Host, location de
 	} else if !errors.Is(err, errHelperProcessNotFound) {
 		return nil, fmt.Errorf("%w: %w", errRunningProcessEvidence, err)
 	}
-	connection, err := r.probeRunningBinaries(ctx, host, location, source, binaries)
-	if err == nil || !processRuns || daemonRefusal(err) {
+	connection, bridged, err := r.probeRunningBinaries(ctx, host, location, source, binaries)
+	if err == nil || !processRuns || !bridged || daemonRefusal(err) {
+		// No binary could even run a bridge (the executable was deleted, or
+		// speaks another protocol): installing one may reach the helper
+		// through its socket again, so the install path goes on.
 		return connection, err
 	}
 	// A helper process of this state directory runs but no bridge reached
-	// it: its socket or its executable was deleted (a temp cleaner), or it
-	// is still starting. Starting another helper beside it would report its
-	// persistent terminals as gone, so it is waited for and otherwise
-	// reported as unreachable.
-	return r.awaitUnreachableDaemon(ctx, host, location, source, process, err)
+	// it: its socket was deleted (a temp cleaner), or it is still starting.
+	// Starting another helper beside it would report its persistent
+	// terminals as gone, so it is waited for and otherwise reported as
+	// unreachable.
+	connection, gone, err := r.awaitUnreachableDaemon(ctx, host, location, source, process, err)
+	if gone {
+		return nil, err
+	}
+	return connection, err
 }
 
 // remoteUnreachableWait is how long the client waits for a running helper
@@ -583,30 +595,34 @@ func (r *Resolver) findRunningDaemon(ctx context.Context, host Host, location de
 // it unreachable.
 var remoteUnreachableWait = 5 * time.Second
 
-func (r *Resolver) awaitUnreachableDaemon(ctx context.Context, host Host, location deploymentLocation, source *UploadSource, process helperProcess, probeErr error) (*daemonConnection, error) {
+// awaitUnreachableDaemon waits for a live helper process that no bridge
+// reached. It returns its connection when it starts answering, gone with
+// probeErr when it exits, and otherwise an UnreachableHelperError. extra
+// names binaries to try beside the process's own, PATH and cached ones.
+func (r *Resolver) awaitUnreachableDaemon(ctx context.Context, host Host, location deploymentLocation, source *UploadSource, process helperProcess, probeErr error, extra ...string) (*daemonConnection, bool, error) {
 	deadline := time.Now().Add(remoteUnreachableWait)
 	for time.Now().Before(deadline) {
 		select {
 		case <-ctx.Done():
-			return nil, context.Cause(ctx)
+			return nil, false, context.Cause(ctx)
 		case <-time.After(250 * time.Millisecond):
 		}
 		current, err := inspectHelperProcess(ctx, host, location.target, location.paths.StateDir)
 		if errors.Is(err, errHelperProcessNotFound) {
 			// It exited: nothing is stranded, a new helper may start.
-			return nil, probeErr
+			return nil, true, probeErr
 		}
 		if err != nil {
-			return nil, fmt.Errorf("%w: %w", errRunningProcessEvidence, err)
+			return nil, false, fmt.Errorf("%w: %w", errRunningProcessEvidence, err)
 		}
 		cycleCacheFrom(ctx).forgetProbe(current.binary)
-		connection, err := r.probeRunningBinaries(ctx, host, location, source, []string{current.binary})
+		connection, _, err := r.probeRunningBinaries(ctx, host, location, source, append([]string{current.binary}, extra...))
 		if err == nil || daemonRefusal(err) {
-			return connection, err
+			return connection, false, err
 		}
 		probeErr, process = err, current
 	}
-	return nil, &UnreachableHelperError{PID: process.pid, StateDir: location.paths.StateDir, Temporary: location.temporary, Cause: probeErr}
+	return nil, false, &UnreachableHelperError{PID: process.pid, StateDir: location.paths.StateDir, Temporary: location.temporary, Cause: probeErr}
 }
 
 // UnreachableHelperError reports a helper process on the target that runs
@@ -628,13 +644,16 @@ func (e *UnreachableHelperError) Unwrap() []error {
 	return []error{durable.ErrUnavailable, supervisor.ErrHelperUnreachable}
 }
 
-func (r *Resolver) probeRunningBinaries(ctx context.Context, host Host, location deploymentLocation, source *UploadSource, binaries []string) (*daemonConnection, error) {
+// probeRunningBinaries connects to the helper of location through the first
+// of binaries, PATH and the cached helper that reaches it. bridged reports
+// that some binary ran a bridge which then failed to reach a helper.
+func (r *Resolver) probeRunningBinaries(ctx context.Context, host Host, location deploymentLocation, source *UploadSource, binaries []string) (connection *daemonConnection, bridged bool, err error) {
 	binaries = append(binaries, lookupPathBinaries(ctx, host, location.target)...)
 	if source != nil && source.ValidateForTarget(location.target) == nil {
 		if cached, err := location.paths.Helper(source.Digest); err == nil {
 			exists, existsErr := host.Exists(ctx, cached)
 			if existsErr != nil {
-				return nil, helperUnavailable("inspect cached helper", existsErr)
+				return nil, false, helperUnavailable("inspect cached helper", existsErr)
 			}
 			if exists {
 				binaries = append(binaries, cached)
@@ -660,22 +679,22 @@ func (r *Resolver) probeRunningBinaries(ctx context.Context, host Host, location
 			}
 		}
 		daemon := newTargetDaemon(host, location, binary)
-		err := r.probeDaemon(ctx, daemon)
+		err = r.probeDaemon(ctx, daemon)
 		if err != nil {
 			if daemonRefusal(err) {
-				return nil, fmt.Errorf("%w: running supervisor daemon is incompatible or owns different state; refusing to replace it: %w", durable.ErrUnavailable, err)
+				return nil, true, fmt.Errorf("%w: running supervisor daemon is incompatible or owns different state; refusing to replace it: %w", durable.ErrUnavailable, err)
 			}
-			lastErr = err
+			lastErr, bridged = err, true
 			continue
 		}
 		metadata, known, err := r.remoteClient(daemon).RuntimeMetadata(ctx)
 		if err != nil {
-			return nil, helperUnavailable("read running helper metadata", err)
+			return nil, true, helperUnavailable("read running helper metadata", err)
 		}
 		daemon.RunningMetadata, daemon.MetadataKnown = metadata, known
-		return &daemonConnection{daemon: daemon, metadata: metadata, known: known, running: true}, nil
+		return &daemonConnection{daemon: daemon, metadata: metadata, known: known, running: true}, true, nil
 	}
-	return nil, lastErr
+	return nil, bridged, lastErr
 }
 
 func newTargetDaemon(host Host, location deploymentLocation, binary string) *Daemon {
@@ -718,6 +737,21 @@ func (r *Resolver) connectOrStartDaemon(ctx context.Context, host Host, location
 		return &daemonConnection{daemon: daemon, metadata: metadata, known: known, running: true}, nil
 	} else if daemonRefusal(err) {
 		return nil, fmt.Errorf("%w: running supervisor daemon is incompatible or owns different state; refusing to replace it: %w", durable.ErrUnavailable, err)
+	} else if process, inspectErr := inspectHelperProcess(ctx, host, location.target, location.paths.StateDir); inspectErr == nil {
+		// A helper of this state directory runs but did not answer: never
+		// start a second one beside it.
+		connection, gone, awaitErr := r.awaitUnreachableDaemon(ctx, host, location, nil, process, err, binary)
+		if !gone {
+			if awaitErr != nil {
+				return nil, awaitErr
+			}
+			if err := verifyExpectedMetadata(connection.metadata, connection.known, expected); err != nil {
+				return nil, err
+			}
+			return connection, nil
+		}
+	} else if !errors.Is(inspectErr, errHelperProcessNotFound) {
+		return nil, fmt.Errorf("%w: %w", errRunningProcessEvidence, inspectErr)
 	}
 	if err := ensureRemoteDirectory(ctx, host, location.target, location.paths.StateDir, true); err != nil {
 		return nil, err
@@ -1416,7 +1450,7 @@ func validateFallbackBase(ctx context.Context, host Host, location deploymentLoc
 
 func deploymentPathUnavailable(err error) bool {
 	if err == nil || errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) ||
-		errors.Is(err, ErrTrust) || errors.Is(err, ErrDigestMismatch) || errors.Is(err, ErrProtocol) || errors.Is(err, supervisor.ErrProtocol) {
+		errors.Is(err, supervisor.ErrHelperUnreachable) || errors.Is(err, ErrTrust) || errors.Is(err, ErrDigestMismatch) || errors.Is(err, ErrProtocol) || errors.Is(err, supervisor.ErrProtocol) {
 		return false
 	}
 	if errors.Is(err, fs.ErrPermission) || errors.Is(err, ErrNoExec) || errors.Is(err, errUnsafeTemporaryRoot) {

@@ -33,3 +33,11 @@ func TestDurableReadinessReasonExplainsAnUnreachableHelper(t *testing.T) {
 		t.Fatalf("reason = %q; want the running terminals named, not the dial error", reason)
 	}
 }
+
+func TestIPCErrorReportsAnUnreachableHelper(t *testing.T) {
+	err := fmt.Errorf("%w: %w: helper pid 4242", durable.ErrUnavailable, supervisor.ErrHelperUnreachable)
+	ipcErr := IPCError(err)
+	if ipcErr == nil || ipcErr.Code != "helper_unreachable" || !strings.Contains(ipcErr.Message, "keep running") {
+		t.Fatalf("IPC error = %+v; want the unreachable component named with its running terminals", ipcErr)
+	}
+}
