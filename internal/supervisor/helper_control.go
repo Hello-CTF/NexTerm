@@ -87,6 +87,9 @@ func InspectHelper(ctx context.Context, stateDir string) (RunningHelper, error) 
 		return RunningHelper{}, context.Cause(ctx)
 	}
 	if errors.Is(err, errNoListener) {
+		if unreachable, ok := unreachableHelper(absolute); ok {
+			return RunningHelper{}, unreachable
+		}
 		return RunningHelper{}, fmt.Errorf("%w: %s: %w", ErrHelperNotRunning, absolute, err)
 	}
 	// Something answers but cannot be inspected (a hello that times out, a
@@ -98,6 +101,38 @@ func InspectHelper(ctx context.Context, stateDir string) (RunningHelper, error) 
 // ErrHelperNotRunning reports that no helper listens on any endpoint of a
 // state directory: no endpoint exists or the connection is refused.
 var ErrHelperNotRunning = fmt.Errorf("%w: no supervisor helper is running", ErrUnavailable)
+
+// ErrHelperUnreachable reports a helper process that still runs for a state
+// directory while nothing listens on its endpoint, for example because a temp
+// cleaner deleted the socket. Its terminals are alive: this is never "no
+// helper", and no second helper is started beside it.
+var ErrHelperUnreachable = fmt.Errorf("%w: the supervisor helper is running but its endpoint is missing", ErrUnavailable)
+
+// liveHelperPID reports the helper process the state directory's pid file
+// names when that process still runs the helper of stateDir. A pid file left
+// by a killed helper, or a pid reused by another program, is not one.
+func liveHelperPID(stateDir string) (int, bool) {
+	pid, err := recordedHelperPID(stateDir)
+	if err != nil {
+		return 0, false
+	}
+	args, err := helperProcessArgs(pid)
+	if err != nil {
+		return 0, false
+	}
+	var command, dir bool
+	for _, arg := range strings.Split(string(args), "\x00") {
+		switch arg {
+		case HelperCommand:
+			command = true
+		case "--bridge":
+			return 0, false
+		case stateDir, "--state-dir=" + stateDir:
+			dir = true
+		}
+	}
+	return pid, command && dir
+}
 
 // errNoListener marks a dial that found no helper listening.
 var errNoListener = errors.New("no helper listens on the endpoint")
@@ -119,17 +154,18 @@ func inspectHelperVersion(ctx context.Context, stateDir string, version int) (Ru
 // returns the verified connection still open: while it is open the peer
 // process is alive, so its pid cannot name another process yet.
 func inspectHelperConn(ctx context.Context, stateDir string, version int) (_ RunningHelper, _ net.Conn, returnErr error) {
-	endpoint, err := helperEndpointVersion(stateDir, version)
+	endpoints, err := helperEndpoints(stateDir, version)
 	if err != nil {
 		return RunningHelper{}, nil, err
 	}
+	endpoint := endpoints[0]
 	digest, err := stateDigestFor(stateDir)
 	if err != nil {
 		return RunningHelper{}, nil, err
 	}
 	probeCtx, cancel := context.WithTimeout(ctx, helperInspectWait)
 	defer cancel()
-	conn, err := dialSocket(probeCtx, endpoint)
+	conn, err := dialEndpoints(probeCtx, endpoints)
 	if err != nil {
 		if noListener(err) {
 			return RunningHelper{}, nil, fmt.Errorf("%w: %v", errNoListener, err)

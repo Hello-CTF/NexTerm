@@ -57,13 +57,13 @@ func (p *helperProcess) exitErr() error {
 	return p.err
 }
 
-// serves reports whether this child is the process serving endpoint. The
+// serves reports whether this child is the process that dial reaches. The
 // serving process is read from the connection's peer; when the platform
 // cannot tell, a child that is still running is taken to be the server.
-func (p *helperProcess) serves(ctx context.Context, endpoint string) bool {
+func (p *helperProcess) serves(ctx context.Context, dial DialFunc) bool {
 	probeCtx, cancel := context.WithTimeout(ctx, helperProbeTimeout)
 	defer cancel()
-	conn, err := dialSocket(probeCtx, endpoint)
+	conn, err := dial(probeCtx)
 	if err == nil {
 		pid, peerErr := verifiedHelperPeer(conn)
 		_ = conn.Close()

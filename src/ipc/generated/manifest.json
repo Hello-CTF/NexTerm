@@ -1509,6 +1509,12 @@
       "channel": false,
       "stream": "none"
     },
+    "local_helper_end_unreachable": {
+      "scope": "local-helper",
+      "nested": false,
+      "channel": false,
+      "stream": "none"
+    },
     "local_helper_expose_get": {
       "scope": "local-helper",
       "nested": false,

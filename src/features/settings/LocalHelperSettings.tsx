@@ -80,6 +80,26 @@ export function LocalHelperSettings() {
     }
   };
 
+  const endUnreachable = async () => {
+    if (busy || !status.unreachableToken) return;
+    const sessions = sessionCount(status.activeSessions, status.activityKnown);
+    const ok = await ask(
+      t("The local persistent terminal component cannot be reached. Ending it ends its running {sessions}; they cannot be recovered and unsaved work is lost.\nA new component starts afterward. End it?", { sessions }),
+      { title: t("End unreachable persistent terminal component"), kind: "warning" },
+    );
+    if (!ok) return;
+    setBusy(true);
+    try {
+      await localHelperApi.endUnreachable(status.unreachableToken);
+      pushToast("info", t("The unreachable persistent terminal component was ended"));
+    } catch (error) {
+      pushToast("error", describeError(error));
+    } finally {
+      await refreshLocalHelperStatus();
+      setBusy(false);
+    }
+  };
+
   const retry = async () => {
     if (busy) return;
     setBusy(true);
@@ -127,6 +147,11 @@ export function LocalHelperSettings() {
       {restartable && (
         <button type="button" className="nx-btn nx-btn-danger nx-btn-sm mt-2" disabled={busy} onClick={() => void restart()}>
           {t("Restart persistent terminal component (ends {value})", { value: sessionCount(status.activeSessions, status.activityKnown) })}</button>
+      )}
+      {status.unreachable && status.unreachableToken && (
+        <button type="button" className="nx-btn nx-btn-danger nx-btn-sm mt-2" disabled={busy} onClick={() => void endUnreachable()}>
+          {t("End unreachable persistent terminal component (ends {value})", { value: sessionCount(status.activeSessions, status.activityKnown) })}
+        </button>
       )}
       {status.state === "failed" && (
         <button type="button" className="nx-btn nx-btn-outline nx-btn-sm mt-2" disabled={busy} onClick={() => void retry()}>

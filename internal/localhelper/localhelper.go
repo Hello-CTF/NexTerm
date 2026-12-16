@@ -62,6 +62,12 @@ type Status struct {
 	ConsentToken string `json:"consentToken,omitempty"`
 	// Warning is set when the helper runs but may not outlive the app.
 	Warning string `json:"warning,omitempty"`
+	// Unreachable marks a failed state where the helper still runs but
+	// answers on no endpoint. ActiveSessions then counts the terminals its
+	// registry records as running, and UnreachableToken names the process
+	// and that count for EndUnreachable.
+	Unreachable      bool   `json:"unreachable,omitempty"`
+	UnreachableToken string `json:"unreachableToken,omitempty"`
 }
 
 // Restart outcomes reported to callers of Restart.
@@ -116,10 +122,12 @@ type Config struct {
 	// of another build, is checked.
 	PollInterval time.Duration
 
-	connect    func(context.Context, supervisor.HelperConfig) (helperHandle, error)
-	inspect    func(context.Context, string) (supervisor.RunningHelper, error)
-	stop       func(context.Context, string, supervisor.RunningHelper) error
-	selfDigest func() (string, error)
+	connect func(context.Context, supervisor.HelperConfig) (helperHandle, error)
+	inspect func(context.Context, string) (supervisor.RunningHelper, error)
+	stop    func(context.Context, string, supervisor.RunningHelper) error
+	// stopUnreachable ends an unreachable helper a consent token names.
+	stopUnreachable func(context.Context, string, string) error
+	selfDigest      func() (string, error)
 	// selfVersion is this build's release; a helper of a newer release is never offered a replacement.
 	selfVersion func() string
 	selfCommit  func() string
@@ -177,6 +185,7 @@ type requestKind int
 const (
 	requestRestart requestKind = iota
 	requestRetry
+	requestEndUnreachable
 )
 
 type request struct {
@@ -211,6 +220,9 @@ func New(config Config) *Service {
 	}
 	if config.stop == nil {
 		config.stop = supervisor.StopHelper
+	}
+	if config.stopUnreachable == nil {
+		config.stopUnreachable = supervisor.StopUnreachableHelper
 	}
 	if config.selfDigest == nil {
 		config.selfDigest = selfDigest
@@ -418,6 +430,14 @@ func (s *Service) Restart(ctx context.Context, token string) error {
 	return s.send(ctx, request{kind: requestRestart, token: token})
 }
 
+// EndUnreachable ends a helper that runs but answers on no endpoint, with
+// every terminal in it, and starts a new one. token must be the
+// UnreachableToken the user saw; a helper that changed, records more running
+// terminals, or answers again is refused.
+func (s *Service) EndUnreachable(ctx context.Context, token string) error {
+	return s.send(ctx, request{kind: requestEndUnreachable, token: token})
+}
+
 // Retry clears a failure, including an open crash-loop breaker, and starts
 // the helper again.
 func (s *Service) Retry(ctx context.Context) error {
@@ -536,6 +556,8 @@ const (
 	// watchReplaced: an idle helper of an older release was stopped; the
 	// next durable terminal starts this build's helper.
 	watchReplaced
+	// watchUnreachable: the helper still runs but answers on no endpoint.
+	watchUnreachable
 )
 
 // run is the single actor that inspects, spawns, watches and replaces the
@@ -563,7 +585,19 @@ func (s *Service) run() {
 			// terminals may be alive, so this is reported, never taken for
 			// "no helper", and nothing is spawned beside it.
 			s.config.Logger.Warn("local helper cannot be inspected", "error", inspectErr)
-			s.setStatus(Status{State: StateFailed, Reason: msg.Sprintf("The local persistent terminal component did not respond or could not be confirmed. Local persistent terminals cannot be listed or created for now: %s", inspectErr.Error())}, nil)
+			status := Status{State: StateFailed, Reason: msg.Sprintf("The local persistent terminal component did not respond or could not be confirmed. Local persistent terminals cannot be listed or created for now: %s", inspectErr.Error())}
+			var unreachable *supervisor.UnreachableHelperError
+			if errors.As(inspectErr, &unreachable) {
+				// Its socket was removed while it runs terminals. A current
+				// helper recreates it within a minute; an older one never
+				// does, and only ending it (with consent) recovers.
+				status.Unreachable = true
+				status.UnreachableToken = unreachable.ConsentToken()
+				status.ActiveSessions = unreachable.Sessions
+				status.ActivityKnown = unreachable.SessionsKnown
+				status.Reason = msg.T("The local persistent terminal component is still running, but its connection endpoint was removed, so its persistent terminals cannot be reached. A current component restores the endpoint within a minute. An older component cannot: end it to use local persistent terminals again, which ends the terminals running in it.")
+			}
+			s.setStatus(status, nil)
 			s.markChecked()
 			if !s.pauseFor(s.config.PollInterval) {
 				return
@@ -641,6 +675,10 @@ func (s *Service) run() {
 		case watchReplaced:
 			// The older helper ran nothing and was stopped; this build's
 			// helper starts when a durable terminal needs it.
+			continue
+		case watchUnreachable:
+			// It still runs its terminals; inspecting it again reports why
+			// they cannot be reached.
 			continue
 		case watchRestarted:
 			// The user restarted it onto this build: start the new one now.
@@ -789,6 +827,22 @@ func (s *Service) restartWith(token string) (bool, error) {
 	return err == nil, err
 }
 
+// endUnreachable ends the unreachable helper the token names.
+func (s *Service) endUnreachable(token string) error {
+	s.mu.Lock()
+	status := s.status
+	s.mu.Unlock()
+	if !status.Unreachable || token == "" || token != status.UnreachableToken {
+		return ErrStaleConsent
+	}
+	s.config.Logger.Info("ending an unreachable local helper with consent", "consent", token)
+	err := s.config.stopUnreachable(s.ctx, s.dir(), token)
+	if errors.Is(err, supervisor.ErrHelperChanged) {
+		return fmt.Errorf("%w: %v", ErrStaleConsent, err)
+	}
+	return err
+}
+
 // awaitEnsure waits in the idle state until a durable terminal asks for a
 // helper. A retry starts one as well.
 func (s *Service) awaitEnsure() bool {
@@ -805,9 +859,17 @@ func (s *Service) awaitEnsure() bool {
 				req.reply <- nil
 				return true
 			}
-			req.reply <- ErrNotOutdated
+			req.reply <- refusal(req)
 		}
 	}
+}
+
+// refusal answers a request the current state does not take.
+func refusal(req request) error {
+	if req.kind == requestEndUnreachable {
+		return ErrStaleConsent
+	}
+	return ErrNotOutdated
 }
 
 // awaitRetry blocks a failed helper until Retry, or until ticks fires. A
@@ -830,6 +892,17 @@ func (s *Service) awaitRetry(ticks <-chan time.Time) bool {
 				s.setStatus(Status{State: StateStarting, Reason: msg.T("The local persistent terminal component is starting")}, nil)
 				req.reply <- nil
 				return true
+			}
+			if req.kind == requestEndUnreachable {
+				err := s.endUnreachable(req.token)
+				req.reply <- err
+				if err == nil {
+					// Its terminals ended with it: start a new helper now.
+					s.setWanted(true)
+					s.setStatus(Status{State: StateStarting, Reason: msg.T("The local persistent terminal component is starting")}, nil)
+					return true
+				}
+				continue
 			}
 			req.reply <- ErrNotOutdated
 		}
@@ -905,6 +978,12 @@ func (s *Service) watch(helper helperHandle) watchOutcome {
 			if s.ctx.Err() != nil {
 				return watchClosed
 			}
+			if errors.Is(err, supervisor.ErrHelperUnreachable) {
+				// Its endpoints were deleted: the run loop reports it, and
+				// offers to end it, until it restores them.
+				s.config.Logger.Warn("local helper is unreachable", "error", err)
+				return watchUnreachable
+			}
 			if err != nil && !errors.Is(err, supervisor.ErrHelperNotRunning) {
 				// A helper that does not answer one inspection is retried,
 				// not declared gone.
@@ -928,6 +1007,8 @@ func (s *Service) watch(helper helperHandle) watchOutcome {
 			switch req.kind {
 			case requestRetry:
 				req.reply <- nil
+			case requestEndUnreachable:
+				req.reply <- ErrStaleConsent
 			case requestRestart:
 				if !status.UpdateAvailable {
 					req.reply <- ErrNotOutdated

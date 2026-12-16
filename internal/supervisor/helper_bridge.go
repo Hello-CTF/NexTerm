@@ -92,11 +92,11 @@ func (r *filteredReader) Read(p []byte) (int, error) {
 // DialHelperBridge opens a byte-transparent connection to the existing helper.
 // The caller ensures helper availability before opening a bridge.
 func DialHelperBridge(ctx context.Context, stateDir string) (net.Conn, error) {
-	endpoint, err := HelperEndpoint(stateDir)
+	client, err := NewHelperClient(stateDir)
 	if err != nil {
 		return nil, fmt.Errorf("resolve supervisor helper endpoint: %w", err)
 	}
-	conn, err := dialSocket(ctx, endpoint)
+	conn, err := dialEndpoints(ctx, client.endpoints)
 	if err != nil {
 		return nil, fmt.Errorf("%w: dial supervisor helper: %v", ErrUnavailable, err)
 	}

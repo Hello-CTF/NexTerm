@@ -34,6 +34,10 @@ func TestMain(m *testing.M) {
 	// Re-executed helper processes must exit before the leak check: they run
 	// a CLI, not the test suite, so goleak must never apply to them.
 	if len(os.Args) > 1 && os.Args[1] == HelperCommand {
+		// Tests delete a helper's endpoints and must see it unreachable, not
+		// restored by its periodic check; TestServerRestoresADeletedEndpoint
+		// covers the restore.
+		endpointMaintainInterval = time.Hour
 		os.Exit(RunHelperCLI(os.Args[2:]))
 	}
 	shellenv.SetDefault(shellenv.New(shellenv.Options{Disabled: true}))

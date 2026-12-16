@@ -23,15 +23,22 @@ type Server struct {
 	runtimeMetadata *RuntimeMetadata
 	startEnv        StartEnv
 	spawnedBy       string
-	endpoint        endpointIdentity
-	listener        net.Listener
-	unlock          func()
+	// paths are the endpoints the server was asked to listen on, in order;
+	// primary is the first one it bound.
+	paths   []string
+	primary endpointIdentity
+	// skipped are endpoints that could not be bound at start; the server
+	// serves the others.
+	skipped []error
 	// keepalive is keepaliveTimeout when the server started; zero disables it.
 	keepalive time.Duration
 
-	mu     sync.Mutex
-	conns  map[*serverConn]struct{}
-	closed bool
+	mu sync.Mutex
+	// bindings are the listening endpoints, including ones recreated after
+	// their path was deleted while the helper ran.
+	bindings []*endpointBinding
+	conns    map[*serverConn]struct{}
+	closed   bool
 
 	wg sync.WaitGroup
 
@@ -41,21 +48,23 @@ type Server struct {
 }
 
 func NewServer(supervisor *Supervisor, socketPath string) (*Server, error) {
-	return newServer(supervisor, socketPath, "")
-}
-
-func newServer(supervisor *Supervisor, socketPath, spawnedBy string) (*Server, error) {
-	if supervisor == nil {
-		return nil, fmt.Errorf("%w: supervisor is required", ErrInvalidInput)
-	}
 	if socketPath == "" {
 		return nil, fmt.Errorf("%w: socket path is required", ErrInvalidInput)
 	}
-	stateDigest, err := stateDigestFor(supervisor.StateDir())
-	if err != nil {
-		return nil, err
+	return newServer(supervisor, []string{socketPath}, "")
+}
+
+// newServer listens on every path it can. A path that cannot be bound for a
+// reason other than another server holding it (a socket path on a network
+// filesystem, say) is skipped while another path is served.
+func newServer(supervisor *Supervisor, socketPaths []string, spawnedBy string) (*Server, error) {
+	if supervisor == nil {
+		return nil, fmt.Errorf("%w: supervisor is required", ErrInvalidInput)
 	}
-	listener, endpoint, unlock, err := prepareEndpoint(socketPath)
+	if len(socketPaths) == 0 {
+		return nil, fmt.Errorf("%w: socket path is required", ErrInvalidInput)
+	}
+	stateDigest, err := stateDigestFor(supervisor.StateDir())
 	if err != nil {
 		return nil, err
 	}
@@ -65,20 +74,46 @@ func newServer(supervisor *Supervisor, socketPath, spawnedBy string) (*Server, e
 		runtimeMetadata: provenRuntimeMetadata(),
 		startEnv:        CurrentStartEnv(),
 		spawnedBy:       spawnedBy,
-		endpoint:        endpoint,
-		listener:        listener,
-		unlock:          unlock,
+		paths:           socketPaths,
 		conns:           make(map[*serverConn]struct{}),
 		shutdownDone:    make(chan struct{}),
 		keepalive:       keepaliveTimeout,
 	}
-	server.wg.Add(1)
-	go server.acceptLoop()
+	release := func() {
+		for _, binding := range server.bindings {
+			_ = binding.listener.Close()
+			_ = binding.identity.Cleanup()
+			binding.release()
+		}
+	}
+	for slot, path := range socketPaths {
+		listener, identity, unlock, err := prepareEndpoint(path)
+		if err != nil {
+			var untrusted *UntrustedEndpointError
+			if errors.Is(err, ErrAlreadyExists) || errors.As(err, &untrusted) || len(socketPaths) == 1 {
+				release()
+				return nil, err
+			}
+			server.skipped = append(server.skipped, fmt.Errorf("%s: %w", path, err))
+			continue
+		}
+		if len(server.bindings) == 0 {
+			server.primary = identity
+		}
+		server.bindings = append(server.bindings, &endpointBinding{slot: slot, listener: listener, identity: identity, unlocks: []func(){unlock}})
+	}
+	if len(server.bindings) == 0 {
+		return nil, errors.Join(server.skipped...)
+	}
+	for _, binding := range server.bindings {
+		server.wg.Add(1)
+		go server.acceptLoop(binding.listener)
+	}
 	return server, nil
 }
 
 func (s *Server) SocketPath() string {
-	return s.endpoint.Path()
+	return s.primary.Path()
 }
 
 func (s *Server) Shutdown(ctx context.Context) error {
@@ -88,9 +123,15 @@ func (s *Server) Shutdown(ctx context.Context) error {
 	s.shutdownOnce.Do(func() {
 		s.mu.Lock()
 		s.closed = true
+		bindings := s.bindings
 		s.mu.Unlock()
-		listenErr := s.listener.Close()
-		go s.finishShutdown(listenErr)
+		var listenErr error
+		for _, binding := range bindings {
+			if err := binding.listener.Close(); err != nil && !errors.Is(err, net.ErrClosed) {
+				listenErr = errors.Join(listenErr, err)
+			}
+		}
+		go s.finishShutdown(listenErr, bindings)
 	})
 	select {
 	case <-s.shutdownDone:
@@ -100,7 +141,7 @@ func (s *Server) Shutdown(ctx context.Context) error {
 	}
 }
 
-func (s *Server) finishShutdown(listenErr error) {
+func (s *Server) finishShutdown(listenErr error, bindings []*endpointBinding) {
 	s.mu.Lock()
 	conns := make([]*serverConn, 0, len(s.conns))
 	for conn := range s.conns {
@@ -111,22 +152,21 @@ func (s *Server) finishShutdown(listenErr error) {
 		conn.close()
 	}
 	s.wg.Wait()
-	if err := s.endpoint.Cleanup(); err != nil {
-		listenErr = errors.Join(listenErr, err)
-	}
-	s.unlock()
-	if errors.Is(listenErr, net.ErrClosed) {
-		listenErr = nil
+	for _, binding := range bindings {
+		if err := binding.identity.Cleanup(); err != nil {
+			listenErr = errors.Join(listenErr, err)
+		}
+		binding.release()
 	}
 	s.shutdownErr = listenErr
 	close(s.shutdownDone)
 }
 
-func (s *Server) acceptLoop() {
+func (s *Server) acceptLoop(listener net.Listener) {
 	defer s.wg.Done()
 	delay := time.Duration(0)
 	for {
-		conn, err := s.listener.Accept()
+		conn, err := listener.Accept()
 		if err != nil {
 			// Only a closed listener or shutdown ends the loop; transient failures (EMFILE,
 			// ECONNABORTED, timeouts) must not strand the helper's sessions unattachable.

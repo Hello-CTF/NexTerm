@@ -13,6 +13,8 @@ import (
 type endpointIdentity struct {
 	path string
 	file os.FileInfo
+	// lock is the socket lock file the server holds; nil when unknown.
+	lock os.FileInfo
 }
 
 func prepareEndpoint(path string) (net.Listener, endpointIdentity, func(), error) {
@@ -43,7 +45,8 @@ func prepareEndpoint(path string) (net.Listener, endpointIdentity, func(), error
 		_ = os.Remove(absolute)
 		return nil, endpointIdentity{}, nil, fmt.Errorf("inspect supervisor socket: %w", err)
 	}
-	return listener, endpointIdentity{path: absolute, file: file}, unlock, nil
+	lock, _ := os.Stat(absolute + ".lock")
+	return listener, endpointIdentity{path: absolute, file: file, lock: lock}, unlock, nil
 }
 
 func (e endpointIdentity) Path() string {

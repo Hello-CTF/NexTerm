@@ -302,6 +302,13 @@ func silentHelper(t *testing.T, stateDir string) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	silentListener(t, endpoint)
+}
+
+// silentListener accepts connections on the Unix socket path and never
+// answers them.
+func silentListener(t *testing.T, endpoint string) {
+	t.Helper()
 	if err := os.MkdirAll(filepath.Dir(endpoint), 0o700); err != nil {
 		t.Fatal(err)
 	}

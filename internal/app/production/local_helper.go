@@ -27,6 +27,10 @@ type localHelperStatusDTO struct {
 	HelperVersion   string `json:"helperVersion,omitempty"`
 	ConsentToken    string `json:"consentToken,omitempty"`
 	Warning         string `json:"warning,omitempty"`
+	// Unreachable marks a component that runs but answers on no endpoint;
+	// UnreachableToken names it and its running terminals for ending it.
+	Unreachable      bool   `json:"unreachable,omitempty"`
+	UnreachableToken string `json:"unreachableToken,omitempty"`
 }
 
 type localHelperRestartRequest struct {
@@ -80,6 +84,7 @@ func localHelperStatus(status localhelper.Status) localHelperStatusDTO {
 		ActiveSessions: status.ActiveSessions, ActivityKnown: status.ActivityKnown,
 		HelperProtocol: status.HelperProtocol, HelperVersion: status.HelperVersion,
 		ConsentToken: status.ConsentToken, Warning: status.Warning,
+		Unreachable: status.Unreachable, UnreachableToken: status.UnreachableToken,
 	}
 }
 
@@ -167,6 +172,22 @@ func registerLocalHelperCommands(dispatcher *ipc.Dispatcher, service *localhelpe
 					return localHelperStatusDTO{}, ipc.BadParam(msg.New("Missing restart confirmation"))
 				}
 				if err := service.Restart(ctx, input.ConsentToken); err != nil {
+					return localHelperStatusDTO{}, localHelperIPCError(err)
+				}
+				return current(), nil
+			})
+		},
+		func() error {
+			// Ending an unreachable component ends every terminal in it; the
+			// token proves the user approved exactly that process and count.
+			return ipc.Register(dispatcher, "local_helper_end_unreachable", func(ctx context.Context, _ *ipc.Call, input localHelperRestartRequest) (localHelperStatusDTO, error) {
+				if service == nil {
+					return localHelperStatusDTO{}, ipc.NewError(ipc.CodeUnsupported, msg.T("Local terminals do not use the persistent terminal component in this environment"))
+				}
+				if input.ConsentToken == "" {
+					return localHelperStatusDTO{}, ipc.BadParam(msg.New("Missing restart confirmation"))
+				}
+				if err := service.EndUnreachable(ctx, input.ConsentToken); err != nil {
 					return localHelperStatusDTO{}, localHelperIPCError(err)
 				}
 				return current(), nil

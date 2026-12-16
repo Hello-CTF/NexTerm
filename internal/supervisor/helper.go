@@ -118,6 +118,9 @@ func (h *Helper) JobBound() bool {
 	return h.process != nil && h.process.jobBound
 }
 
+// HelperEndpoint is the temp-directory endpoint of the helper of stateDir,
+// the one every release listens on; a current helper listens first on a
+// socket inside stateDir (see NewHelperClient).
 func HelperEndpoint(stateDir string) (string, error) {
 	if stateDir == "" {
 		return "", fmt.Errorf("%w: helper state directory is required", ErrInvalidInput)
@@ -140,14 +143,16 @@ func ConnectHelper(ctx context.Context, config HelperConfig) (*Helper, error) {
 	if err := ensurePrivateDir(stateDir); err != nil {
 		return nil, fmt.Errorf("supervisor helper state directory: %w", err)
 	}
-	endpoint, err := helperEndpoint(stateDir)
+	client, err := NewHelperClient(stateDir)
 	if err != nil {
 		return nil, fmt.Errorf("resolve supervisor helper endpoint: %w", err)
 	}
-	if err := checkEndpointDirOwner(endpoint); err != nil {
-		return nil, err
+	for _, endpoint := range client.endpoints {
+		if err := checkEndpointDirOwner(endpoint); err != nil {
+			return nil, err
+		}
 	}
-	client := NewClient(endpoint, stateDir)
+	endpoint := client.socketPath
 	err = probeHelper(ctx, client)
 	if err == nil {
 		return &Helper{endpoint: endpoint, client: client}, nil
@@ -155,6 +160,7 @@ func ConnectHelper(ctx context.Context, config HelperConfig) (*Helper, error) {
 	if errors.Is(err, ErrUntrustedEndpoint) {
 		return nil, err
 	}
+	endpoint = client.reachedEndpoint()
 	if errors.Is(err, ErrProtocol) {
 		return nil, fmt.Errorf("the supervisor helper at %s speaks an incompatible protocol; refusing to replace it: %w", endpoint, err)
 	}
@@ -163,6 +169,11 @@ func ConnectHelper(ctx context.Context, config HelperConfig) (*Helper, error) {
 	}
 	if ctx.Err() != nil {
 		return nil, context.Cause(ctx)
+	}
+	if err := awaitUnreachableHelper(ctx, client, stateDir); err != nil {
+		return nil, err
+	} else if probeHelper(ctx, client) == nil {
+		return &Helper{endpoint: endpoint, client: client}, nil
 	}
 	if config.NoSpawn {
 		return nil, fmt.Errorf("%w: %s: %v", ErrHelperNotRunning, endpoint, err)
@@ -188,7 +199,7 @@ func ConnectHelper(ctx context.Context, config HelperConfig) (*Helper, error) {
 	for {
 		err = probeHelper(ctx, client)
 		if err == nil {
-			if !process.serves(ctx, endpoint) {
+			if !process.serves(ctx, client.dialNet) {
 				// Another helper won the state lock and serves the endpoint.
 				return &Helper{endpoint: endpoint, client: client}, nil
 			}
@@ -223,6 +234,37 @@ func ConnectHelper(ctx context.Context, config HelperConfig) (*Helper, error) {
 				deadline = grace
 			}
 		case <-time.After(50 * time.Millisecond):
+		}
+	}
+}
+
+// helperUnreachableWait is how long ConnectHelper waits for a running helper
+// that has no endpoint yet (one that is still starting) before it reports it
+// unreachable.
+var helperUnreachableWait = 5 * time.Second
+
+// awaitUnreachableHelper returns nil when no helper process runs for stateDir
+// or the one that runs starts answering within helperUnreachableWait, and
+// ErrHelperUnreachable otherwise. A helper is never spawned beside a running
+// one: it could not take the state lock, and the running one's terminals
+// would be reported as gone.
+func awaitUnreachableHelper(ctx context.Context, client *Client, stateDir string) error {
+	deadline := time.Now().Add(helperUnreachableWait)
+	for {
+		unreachable, running := unreachableHelper(stateDir)
+		if !running {
+			return nil
+		}
+		if probeHelper(ctx, client) == nil {
+			return nil
+		}
+		if time.Now().After(deadline) {
+			return unreachable
+		}
+		select {
+		case <-ctx.Done():
+			return context.Cause(ctx)
+		case <-time.After(100 * time.Millisecond):
 		}
 	}
 }
@@ -262,27 +304,42 @@ func RunHelper(ctx context.Context, config HelperConfig) error {
 	}
 	// Resolve the login-shell environment now so the first terminal does not wait for it.
 	shellenv.Default().Start()
-	if err := os.WriteFile(filepath.Join(stateDir, "helper.pid"), []byte(strconv.Itoa(os.Getpid())), 0o600); err != nil {
+	pidFile := filepath.Join(stateDir, "helper.pid")
+	if err := os.WriteFile(pidFile, []byte(strconv.Itoa(os.Getpid())), 0o600); err != nil {
 		return fmt.Errorf("write supervisor helper pid: %w", err)
 	}
-	defer func() { _ = os.Remove(filepath.Join(stateDir, "helper.pid")) }()
+	defer func() { _ = os.Remove(pidFile) }()
 	supervisor, err := New(Config{StateDir: stateDir, CommandTimeout: config.CommandTimeout, DisableStateDetection: config.DisableStateDetection, Limits: config.Limits})
 	if err != nil {
 		return err
 	}
 	supervisor.log = hlog
-	endpoint, err := helperEndpoint(stateDir)
+	endpoints, err := helperEndpoints(stateDir, ProtocolVersion)
 	if err != nil {
 		_ = supervisor.Close()
 		return fmt.Errorf("resolve supervisor helper endpoint: %w", err)
 	}
-	server, err := newServer(supervisor, endpoint, config.SpawnedBy)
+	server, err := newServer(supervisor, endpoints, config.SpawnedBy)
 	if err != nil {
 		_ = supervisor.Close()
 		return err
 	}
-	hlog.event("ready", "endpoint", endpoint)
+	for _, skipped := range server.skipped {
+		hlog.event("endpoint_skipped", "error", skipped.Error())
+	}
+	hlog.event("ready", "endpoint", server.SocketPath())
+	maintainCtx, stopMaintain := context.WithCancel(ctx)
+	maintained := make(chan struct{})
+	go func() {
+		defer close(maintained)
+		server.maintainEndpointLoop(maintainCtx, hlog)
+	}()
 	<-awaitHelperStop(ctx)
+	stopMaintain()
+	<-maintained
+	// The pid file goes before the endpoints close, so a client never sees a
+	// stopping helper as a live one whose endpoint vanished.
+	_ = os.Remove(pidFile)
 	hlog.event("shutdown_begin")
 	shutdownCtx, cancel := context.WithTimeout(context.Background(), helperShutdownTimeout)
 	defer cancel()
