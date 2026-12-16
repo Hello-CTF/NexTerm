@@ -9,6 +9,8 @@ import (
 	"sync/atomic"
 	"testing"
 	"time"
+
+	"github.com/Hello-CTF/NexTerm/internal/ipc"
 )
 
 // multiResolver serves several assets and lists them.
@@ -252,5 +254,49 @@ func TestSearchFindsNamesAcrossClustersWithBounds(t *testing.T) {
 	}
 	if len(result.Matches) != SearchClusterResults || !result.Truncated || !result.Clusters[0].Truncated {
 		t.Fatalf("bounded result = %d matches, truncated %v", len(result.Matches), result.Truncated)
+	}
+}
+
+func TestOverviewReadsAtMostAHundredClusters(t *testing.T) {
+	fake := newFakeCluster(t)
+	fake.extra = serveHealth(time.Now())
+	resolver := &multiResolver{}
+	for index := range OverviewMaxClusters + 2 {
+		resolver.assets = append(resolver.assets, clusterAsset(fake, fmt.Sprintf("c-%03d", index), fmt.Sprintf("cluster %d", index)))
+	}
+	service := NewService(resolver)
+	ctx := context.Background()
+	rows, err := service.Overview(ctx, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(rows) != OverviewMaxClusters+2 || !rows[OverviewMaxClusters-1].Reachable {
+		t.Fatalf("rows = %d", len(rows))
+	}
+	for _, row := range rows[OverviewMaxClusters:] {
+		if row.Reachable || !strings.Contains(row.Error, "at most 100 clusters") {
+			t.Fatalf("row past the limit = %+v", row)
+		}
+	}
+	search, err := service.Search(ctx, KubeSearchQuery{Kind: "pods", Name: "web"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if last := search.Clusters[len(search.Clusters)-1]; !strings.Contains(last.Error, "at most 100 clusters") {
+		t.Fatalf("search cluster past the limit = %+v", last)
+	}
+
+	var ids []string
+	for index := range OverviewMaxClusters {
+		ids = append(ids, fmt.Sprintf("c-%03d", index), fmt.Sprintf("c-%03d", index))
+	}
+	if rows, err := service.Overview(ctx, ids); err != nil || len(rows) != OverviewMaxClusters {
+		t.Fatalf("deduplicated ids: %d rows, %v", len(rows), err)
+	}
+	if _, err := service.Overview(ctx, append(ids, "c-100")); ipcCode(err) != ipc.CodeBadParam {
+		t.Fatalf("too many ids err = %v", err)
+	}
+	if _, err := service.Search(ctx, KubeSearchQuery{Kind: "pods", Name: "web", AssetIDs: append(ids, "c-100")}); ipcCode(err) != ipc.CodeBadParam {
+		t.Fatalf("too many search ids err = %v", err)
 	}
 }

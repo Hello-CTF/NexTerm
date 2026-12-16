@@ -89,13 +89,21 @@ type KubeSearchResult struct {
 	Truncated bool                `json:"truncated"`
 }
 
-// overviewTargets lists the clusters to read: the given ids, or every cluster asset of the caller.
+// OverviewMaxClusters bounds the clusters one overview or search reads.
+const OverviewMaxClusters = 100
+
+// overviewTargets lists the clusters to read: the given ids, at most OverviewMaxClusters once duplicates are
+// dropped, or every cluster asset of the caller. Listed clusters past the limit are returned too; the caller
+// reports them as not read.
 func (s *Service) overviewTargets(ctx context.Context, assetIDs []string) ([]KubeAssetSummary, error) {
 	if len(assetIDs) > 0 {
 		seen := map[string]bool{}
-		targets := make([]KubeAssetSummary, 0, len(assetIDs))
+		targets := make([]KubeAssetSummary, 0, min(len(assetIDs), OverviewMaxClusters))
 		for _, id := range assetIDs {
 			if id = strings.TrimSpace(id); id != "" && !seen[id] {
+				if len(targets) == OverviewMaxClusters {
+					return nil, ipc.NewError(ipc.CodeBadParam, msg.Sprintf("At most %d clusters can be read at once", OverviewMaxClusters))
+				}
 				seen[id] = true
 				targets = append(targets, KubeAssetSummary{ID: id})
 			}
@@ -107,6 +115,10 @@ func (s *Service) overviewTargets(ctx context.Context, assetIDs []string) ([]Kub
 		return nil, ipc.NewError(ipc.CodeUnsupported, msg.T("Kubernetes clusters are not available here"))
 	}
 	return lister.ListKubeAssets(ctx)
+}
+
+func notReadText() string {
+	return msg.Sprintf("Not read: at most %d clusters are read at once", OverviewMaxClusters)
 }
 
 // fanOut runs read for every target with at most overviewParallelism at once, each under its own timeout.
@@ -148,9 +160,13 @@ func (s *Service) Overview(ctx context.Context, assetIDs []string) ([]KubeCluste
 		return nil, err
 	}
 	rows := make([]KubeClusterSummary, len(targets))
-	fanOut(ctx, len(targets), func(readCtx context.Context, index int) {
+	read := min(len(targets), OverviewMaxClusters)
+	fanOut(ctx, read, func(readCtx context.Context, index int) {
 		rows[index] = s.summarize(readCtx, targets[index])
 	})
+	for index, target := range targets[read:] {
+		rows[read+index] = KubeClusterSummary{AssetID: target.ID, Name: target.Name, Error: notReadText()}
+	}
 	return rows, nil
 }
 
@@ -297,9 +313,13 @@ func (s *Service) Search(ctx context.Context, query KubeSearchQuery) (KubeSearch
 	}
 	clusters := make([]KubeSearchCluster, len(targets))
 	found := make([][]KubeSearchMatch, len(targets))
-	fanOut(ctx, len(targets), func(readCtx context.Context, index int) {
+	read := min(len(targets), OverviewMaxClusters)
+	fanOut(ctx, read, func(readCtx context.Context, index int) {
 		clusters[index], found[index] = s.searchCluster(readCtx, targets[index], query.Kind, namespace, needle)
 	})
+	for index, target := range targets[read:] {
+		clusters[read+index] = KubeSearchCluster{AssetID: target.ID, Name: target.Name, Error: notReadText()}
+	}
 	result := KubeSearchResult{Matches: []KubeSearchMatch{}, Clusters: clusters}
 	for index, matches := range found {
 		if clusters[index].Truncated {
