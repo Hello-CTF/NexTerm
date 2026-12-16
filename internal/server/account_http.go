@@ -1261,12 +1261,19 @@ func (s *Server) serveAdminSettingsPut(w http.ResponseWriter, r *http.Request) {
 			s.mcp.CloseAll()
 		}
 	}
-	forwardTargetsChanged := false
+	// Once a forward target setting is written, running remote forwards are checked again even if a later write of
+	// this request fails, so a target refused now loses its open connections.
+	forwardTargetsWritten := false
+	defer func() {
+		if forwardTargetsWritten && s.forwardTargetsChanged != nil {
+			s.forwardTargetsChanged()
+		}
+	}()
 	if request.ForwardPrivateTargets != nil {
 		if current, err := s.accounts.ForwardPrivateTargetsAllowed(r.Context()); err != nil || current != *request.ForwardPrivateTargets {
 			noteAdminAudit(r, "", "forward_private_targets")
-			forwardTargetsChanged = true
 		}
+		forwardTargetsWritten = true
 		if err := s.accounts.SetForwardPrivateTargetsAllowed(r.Context(), *request.ForwardPrivateTargets); err != nil {
 			writeAccountFailure(w, err)
 			return
@@ -1275,16 +1282,12 @@ func (s *Server) serveAdminSettingsPut(w http.ResponseWriter, r *http.Request) {
 	if request.ForwardDeniedTargets != nil {
 		if current, err := s.accounts.ForwardDeniedTargets(r.Context()); err != nil || !slices.Equal(current, forwardDenied) {
 			noteAdminAudit(r, "", "forward_denied_targets")
-			forwardTargetsChanged = true
 		}
+		forwardTargetsWritten = true
 		if _, err := s.accounts.SetForwardDeniedTargets(r.Context(), forwardDenied); err != nil {
 			writeAccountFailure(w, err)
 			return
 		}
-	}
-	// Running remote forwards are checked again, so a target refused now loses its open connections.
-	if forwardTargetsChanged && s.forwardTargetsChanged != nil {
-		s.forwardTargetsChanged()
 	}
 	if err := s.accounts.SetRegistrationEnabled(r.Context(), request.RegistrationOpen); err != nil {
 		writeAccountFailure(w, err)

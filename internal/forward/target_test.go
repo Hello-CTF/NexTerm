@@ -87,6 +87,8 @@ type serverTargetFixture struct {
 	clock    atomic.Int64
 	dials    recordedDials
 	reported chan error
+	// dialHook, when set, runs at the start of every target dial.
+	dialHook atomic.Pointer[func()]
 }
 
 // newServerTargetFixture builds a server-mode service whose name resolution, interface list, clock and target dials
@@ -122,6 +124,9 @@ func newServerTargetFixture(t *testing.T) *serverTargetFixture {
 			}, nil
 		},
 		Dial: func(ctx context.Context, network, address string) (net.Conn, error) {
+			if hook := fixture.dialHook.Load(); hook != nil {
+				(*hook)()
+			}
 			fixture.dials.add(address)
 			return (&net.Dialer{}).DialContext(ctx, network, echo)
 		},
@@ -477,5 +482,37 @@ func TestServerSwitchOffJudgesOpenConnectionsByTheDialedAddress(t *testing.T) {
 				t.Fatalf("dialed addresses = %v", dials)
 			}
 		})
+	}
+}
+
+func TestServerRecheckDuringADialClosesTheNewConnection(t *testing.T) {
+	fixture := newServerTargetFixture(t)
+	fixture.setAllow(true)
+	spec, err := fixture.create("10.0.0.5")
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Hold the next dial until a recheck under the switched-off settings has taken its snapshot.
+	entered, release := make(chan struct{}), make(chan struct{})
+	hook := func() {
+		close(entered)
+		<-release
+	}
+	fixture.dialHook.Store(&hook)
+	conn := dialForward(t, spec)
+	if err := writeAll(conn, []byte("x")); err != nil {
+		t.Fatal(err)
+	}
+	<-entered
+	fixture.setAllow(false)
+	close(release)
+	if err := conn.SetDeadline(time.Now().Add(2 * time.Second)); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := io.ReadFull(conn, make([]byte, 1)); err == nil || isTimeout(err) {
+		t.Fatalf("a connection dialed during the recheck was relayed: %v", err)
+	}
+	if listed := fixture.service.List(); len(listed) != 1 || !strings.Contains(listed[0].Error, "private network address") {
+		t.Fatalf("forward after the recheck = %+v", listed)
 	}
 }

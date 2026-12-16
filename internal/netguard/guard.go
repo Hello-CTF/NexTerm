@@ -35,8 +35,12 @@ type Config struct {
 	InterfaceTTL  time.Duration
 	SettingsTTL   time.Duration
 	LookupTimeout time.Duration
-	// MaxLookups bounds the name lookups running at once; lookups of one name share one query.
-	MaxLookups int
+	// MaxLookups bounds the name lookups running at once and MaxLookupsPerOwner those of one account (WithOwner);
+	// lookups of one name share one query.
+	MaxLookups         int
+	MaxLookupsPerOwner int
+	// FailureTTL keeps a failed lookup, so a name that never answers is not queried on every connection.
+	FailureTTL time.Duration
 	Now        func() time.Time
 }
 
@@ -81,6 +85,7 @@ type Guard struct {
 
 	mu               sync.Mutex
 	names            map[string]*lookup
+	owners           map[string]*ownerSlots
 	own              map[netip.Addr]struct{}
 	ownExpires       time.Time
 	settings         Settings
@@ -118,10 +123,19 @@ func New(config Config) *Guard {
 	if config.MaxLookups <= 0 {
 		config.MaxLookups = 8
 	}
+	if config.MaxLookupsPerOwner <= 0 {
+		config.MaxLookupsPerOwner = 2
+	}
+	if config.FailureTTL <= 0 {
+		config.FailureTTL = 5 * time.Second
+	}
 	if config.Now == nil {
 		config.Now = time.Now
 	}
-	return &Guard{config: config, slots: make(chan struct{}, config.MaxLookups), names: map[string]*lookup{}}
+	return &Guard{
+		config: config, slots: make(chan struct{}, config.MaxLookups),
+		names: map[string]*lookup{}, owners: map[string]*ownerSlots{},
+	}
 }
 
 // InvalidateSettings makes the next check read the settings again.
@@ -155,6 +169,8 @@ func (g *Guard) currentSettings(ctx context.Context) (Settings, error) {
 	return settings, nil
 }
 
+// ownAddresses lists the server's interface addresses, cached for InterfaceTTL: an address the server gains is refused
+// only once the cache expires, up to 30 s by default.
 func (g *Guard) ownAddresses() (map[netip.Addr]struct{}, error) {
 	g.mu.Lock()
 	if g.own != nil && g.config.Now().Before(g.ownExpires) {
@@ -187,6 +203,25 @@ func (g *Guard) ownAddresses() (map[netip.Addr]struct{}, error) {
 	return own, nil
 }
 
+type ownerKey struct{}
+
+// WithOwner marks the account a check runs for, so one account's lookups cannot take every lookup slot.
+func WithOwner(ctx context.Context, owner string) context.Context {
+	return context.WithValue(ctx, ownerKey{}, owner)
+}
+
+func ownerOf(ctx context.Context) string {
+	owner, _ := ctx.Value(ownerKey{}).(string)
+	return owner
+}
+
+type ownerSlots struct {
+	slots chan struct{}
+	users int
+}
+
+// resolve answers from the cache or shares one lookup per name. The lookup runs detached from the callers, bounded by
+// the lookup timeout, so a caller that gives up does not fail the others; each caller waits on its own context.
 func (g *Guard) resolve(ctx context.Context, host string) ([]netip.Addr, error) {
 	key := strings.ToLower(host)
 	g.mu.Lock()
@@ -194,56 +229,81 @@ func (g *Guard) resolve(ctx context.Context, host string) ([]netip.Addr, error) 
 	if entry != nil {
 		select {
 		case <-entry.done:
-			if entry.err == nil && g.config.Now().Before(entry.expires) {
+			if g.config.Now().Before(entry.expires) {
 				g.mu.Unlock()
-				return entry.addrs, nil
+				return entry.addrs, entry.err
 			}
 			entry = nil
 		default:
 		}
 	}
-	if entry != nil {
-		g.mu.Unlock()
-		select {
-		case <-entry.done:
-			return entry.addrs, entry.err
-		case <-ctx.Done():
-			return nil, ctx.Err()
-		}
-	}
-	entry = &lookup{done: make(chan struct{})}
-	if len(g.names) >= maxCachedNames {
-		now := g.config.Now()
-		for name, cached := range g.names {
-			select {
-			case <-cached.done:
-				if !now.Before(cached.expires) || cached.err != nil {
-					delete(g.names, name)
+	if entry == nil {
+		entry = &lookup{done: make(chan struct{})}
+		if len(g.names) >= maxCachedNames {
+			now := g.config.Now()
+			for name, cached := range g.names {
+				select {
+				case <-cached.done:
+					if !now.Before(cached.expires) {
+						delete(g.names, name)
+					}
+				default:
 				}
-			default:
 			}
 		}
+		g.names[key] = entry
+		go g.run(context.WithoutCancel(ctx), ownerOf(ctx), host, entry)
 	}
-	g.names[key] = entry
 	g.mu.Unlock()
+	select {
+	case <-entry.done:
+		return entry.addrs, entry.err
+	case <-ctx.Done():
+		return nil, ctx.Err()
+	}
+}
 
-	entry.addrs, entry.err = g.lookup(ctx, host)
+func (g *Guard) run(ctx context.Context, owner, host string, entry *lookup) {
+	addrs, err := g.lookup(ctx, owner, host)
 	g.mu.Lock()
-	if entry.err == nil {
+	entry.addrs, entry.err = addrs, err
+	// A failure is kept briefly too, so names that never answer are not queried again on every connection.
+	if err == nil {
 		entry.expires = g.config.Now().Add(g.config.ResolveTTL)
-	} else if g.names[key] == entry {
-		delete(g.names, key)
+	} else {
+		entry.expires = g.config.Now().Add(g.config.FailureTTL)
 	}
 	g.mu.Unlock()
 	close(entry.done)
-	return entry.addrs, entry.err
 }
 
-// lookup runs one query in one of the shared slots; the timeout covers the wait for a slot too, so slow names of one
-// caller cannot hold the others' lookups for longer than that.
-func (g *Guard) lookup(ctx context.Context, host string) ([]netip.Addr, error) {
+// lookup runs one query in one of the account's slots and one of the shared slots; the timeout covers the waits for
+// slots too. An account holds at most MaxLookupsPerOwner of the shared slots, so its names that never answer cannot
+// stall other accounts' lookups.
+func (g *Guard) lookup(ctx context.Context, owner, host string) ([]netip.Addr, error) {
 	lookupCtx, cancel := context.WithTimeout(ctx, g.config.LookupTimeout)
 	defer cancel()
+	g.mu.Lock()
+	mine := g.owners[owner]
+	if mine == nil {
+		mine = &ownerSlots{slots: make(chan struct{}, g.config.MaxLookupsPerOwner)}
+		g.owners[owner] = mine
+	}
+	mine.users++
+	g.mu.Unlock()
+	defer func() {
+		g.mu.Lock()
+		if mine.users--; mine.users == 0 {
+			delete(g.owners, owner)
+		}
+		g.mu.Unlock()
+	}()
+	select {
+	case mine.slots <- struct{}{}:
+		defer func() { <-mine.slots }()
+	case <-lookupCtx.Done():
+		return nil, lookupCtx.Err()
+	}
 	select {
 	case g.slots <- struct{}{}:
 		defer func() { <-g.slots }()

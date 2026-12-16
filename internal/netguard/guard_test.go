@@ -37,12 +37,16 @@ type sequenceResolver struct {
 func (r *sequenceResolver) LookupNetIP(_ context.Context, _, host string) ([]netip.Addr, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
+	if r.calls == nil {
+		r.calls = map[string]int{}
+	}
+	index := r.calls[host]
+	r.calls[host]++
 	sequence := r.answers[host]
 	if len(sequence) == 0 {
 		return nil, errors.New("no such host")
 	}
-	index := min(r.calls[host], len(sequence)-1)
-	r.calls[host]++
+	index = min(index, len(sequence)-1)
 	return []netip.Addr{netip.MustParseAddr(sequence[index])}, nil
 }
 
@@ -310,4 +314,98 @@ func TestGuardLookupTimeoutCoversTheSlotWait(t *testing.T) {
 		t.Fatalf("error = %v, want the lookup timeout", err)
 	}
 	requireReason(t, <-first, ReasonUnresolved, false)
+}
+
+// hangingResolver never answers names under hang.example and answers the others at once.
+type hangingResolver struct{ calls atomic.Int32 }
+
+func (r *hangingResolver) LookupNetIP(ctx context.Context, _, host string) ([]netip.Addr, error) {
+	r.calls.Add(1)
+	if len(host) > len("hang.example") && host[len(host)-len("hang.example"):] == "hang.example" {
+		<-ctx.Done()
+		return nil, ctx.Err()
+	}
+	return []netip.Addr{netip.MustParseAddr("8.8.8.8")}, nil
+}
+
+func TestGuardOneAccountCannotTakeEveryLookupSlot(t *testing.T) {
+	resolver := &hangingResolver{}
+	guard := New(Config{Resolver: resolver, InterfaceAddrs: ownAddrs, Dial: noDial, MaxLookups: 3, MaxLookupsPerOwner: 2, LookupTimeout: time.Minute})
+	stuck, cancel := context.WithCancel(WithOwner(context.Background(), "account-a"))
+	defer cancel()
+	var wg sync.WaitGroup
+	for n := range 10 {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			_, _ = guard.Check(stuck, fmt.Sprintf("n%d.hang.example", n))
+		}()
+	}
+	// Account A's lookups hold at most two of the three shared slots; account B still resolves at once.
+	deadline := time.Now().Add(5 * time.Second)
+	for resolver.calls.Load() < 2 && time.Now().Before(deadline) {
+		time.Sleep(time.Millisecond)
+	}
+	done := make(chan error, 1)
+	go func() {
+		_, err := guard.Check(WithOwner(context.Background(), "account-b"), "fine.example")
+		done <- err
+	}()
+	select {
+	case err := <-done:
+		if err != nil {
+			t.Fatal(err)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("account B waited behind account A's hanging lookups")
+	}
+	cancel()
+	wg.Wait()
+}
+
+func TestGuardSharedLookupSurvivesTheFirstCallerGivingUp(t *testing.T) {
+	resolver := &blockingResolver{release: make(chan struct{}), started: make(chan string, 4)}
+	guard := New(Config{Resolver: resolver, InterfaceAddrs: ownAddrs, Dial: noDial, LookupTimeout: time.Minute})
+	first, cancelFirst := context.WithCancel(context.Background())
+	firstDone := make(chan error, 1)
+	go func() {
+		_, err := guard.Check(first, "shared.example")
+		firstDone <- err
+	}()
+	<-resolver.started
+	secondDone := make(chan error, 1)
+	go func() {
+		_, err := guard.Check(context.Background(), "shared.example")
+		secondDone <- err
+	}()
+	cancelFirst()
+	if err := <-firstDone; !errors.Is(err, context.Canceled) {
+		t.Fatalf("first caller = %v, want its own cancellation", err)
+	}
+	close(resolver.release)
+	if err := <-secondDone; err != nil {
+		t.Fatalf("second caller failed with the first caller's cancellation: %v", err)
+	}
+	if got := resolver.calls.Load(); got != 1 {
+		t.Fatalf("lookups = %d, want one shared lookup", got)
+	}
+}
+
+func TestGuardKeepsAFailedLookupBriefly(t *testing.T) {
+	clock := newFakeClock()
+	resolver := &sequenceResolver{}
+	guard := New(Config{Resolver: resolver, InterfaceAddrs: ownAddrs, Dial: noDial, Now: clock.Now, FailureTTL: 5 * time.Second})
+	ctx := context.Background()
+	for range 3 {
+		_, err := guard.Check(ctx, "missing.example")
+		requireReason(t, err, ReasonUnresolved, false)
+	}
+	if got := resolver.count("missing.example"); got != 1 {
+		t.Fatalf("lookups within the failure TTL = %d, want 1", got)
+	}
+	clock.advance(6 * time.Second)
+	_, _ = guard.Check(ctx, "missing.example")
+	if got := resolver.count("missing.example"); got != 2 {
+		t.Fatalf("lookups after the failure TTL = %d, want 2", got)
+	}
 }

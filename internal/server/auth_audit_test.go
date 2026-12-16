@@ -3,6 +3,7 @@ package server
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -15,6 +16,7 @@ import (
 	"github.com/Hello-CTF/NexTerm/internal/account"
 	"github.com/Hello-CTF/NexTerm/internal/ipc"
 	"github.com/Hello-CTF/NexTerm/internal/store"
+	"gorm.io/gorm"
 )
 
 type authAuditFixture struct {
@@ -530,5 +532,30 @@ func TestAdminForwardDeniedTargets(t *testing.T) {
 	}
 	if got := changes.Load(); got != 1 {
 		t.Fatalf("an invalid put notified a change: %d", got)
+	}
+}
+
+func TestAdminForwardTargetsRecheckEvenWhenALaterWriteFails(t *testing.T) {
+	fixture := newAuthAuditFixture(t)
+	admin, _ := fixture.initSuperadmin(t, "root", "password-root1")
+	var changes atomic.Int32
+	fixture.server.forwardTargetsChanged = func() { changes.Add(1) }
+	// The registration switch is written last; make that write fail.
+	if err := fixture.database.GORM().Callback().Create().Before("gorm:create").Register("test:fail_registration", func(tx *gorm.DB) {
+		if setting, ok := tx.Statement.Dest.(*store.Setting); ok && setting.Key == "auth.registration_open" {
+			_ = tx.AddError(errors.New("injected write failure"))
+		}
+	}); err != nil {
+		t.Fatal(err)
+	}
+	call := fixture.call(t, http.MethodPut, "/admin/settings", map[string]any{"registration_open": true, "forward_private_targets": true}, admin, admin.csrf, nil)
+	if call.status == http.StatusOK {
+		t.Fatalf("put with a failing write status=%d", call.status)
+	}
+	if allowed, err := fixture.accounts.ForwardPrivateTargetsAllowed(context.Background()); err != nil || !allowed {
+		t.Fatalf("switch = %v, %v", allowed, err)
+	}
+	if got := changes.Load(); got != 1 {
+		t.Fatalf("forward target change notifications = %d, want 1", got)
 	}
 }

@@ -11,6 +11,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/Hello-CTF/NexTerm/internal/ids"
@@ -41,6 +42,8 @@ type Service struct {
 	listen           func(string, string) (net.Listener, error)
 	// guard checks and dials remote forward targets in server mode; nil on desktop.
 	guard *netguard.Guard
+	// recheckGeneration counts RecheckRemoteTargets runs; see relayCheckedTarget.
+	recheckGeneration atomic.Uint64
 
 	ctx       context.Context
 	cancel    context.CancelFunc
@@ -205,7 +208,7 @@ func (s *Service) CreateRemote(ctx context.Context, args CreateRemoteArgs) (Spec
 	}
 	host = strings.TrimPrefix(strings.TrimSuffix(host, "]"), "[")
 	if !s.desktop {
-		if err := s.checkRemoteTarget(ctx, host); err != nil {
+		if err := s.checkRemoteTarget(ctx, ipc.OwnerID(ctx), host); err != nil {
 			return Spec{}, err
 		}
 	}
@@ -520,7 +523,7 @@ func (s *Service) retry(ctx context.Context, owner, id, requestedSessionID strin
 		if !s.desktop {
 			// The administrator may have refused the target since the forward started; it stays listed, failed.
 			host, _, _ := net.SplitHostPort(previous.target)
-			if err := s.checkRemoteTarget(ctx, host); err != nil {
+			if err := s.checkRemoteTarget(ctx, previous.owner, host); err != nil {
 				if oldSpec.Status != StatusActive && requestedSessionID == oldSpec.SessionID {
 					s.setFailed(previous, msg.Sprintf("Forward reconnection failed: %s", err.Error()))
 				}
