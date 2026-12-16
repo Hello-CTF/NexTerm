@@ -439,6 +439,11 @@ func run(args []string) int {
 		mcpService = serverMCP
 	}
 	transport, err := server.New(server.Config{
+		ForwardTargetsChanged: func() {
+			if forwardService := application.Services.Forward; forwardService != nil {
+				go forwardService.RecheckRemoteTargets(context.WithoutCancel(ctx))
+			}
+		},
 		Options: server.Options{
 			Listen:            invocation.Listen,
 			DataDir:           paths.DataDir,

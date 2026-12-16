@@ -454,6 +454,8 @@ func TestAdminForwardPrivateTargetsSwitch(t *testing.T) {
 	fixture := newAuthAuditFixture(t)
 	admin, _ := fixture.initSuperadmin(t, "root", "password-root1")
 	adminID := admin.user["id"].(string)
+	var changes atomic.Int32
+	fixture.server.forwardTargetsChanged = func() { changes.Add(1) }
 
 	call := fixture.call(t, http.MethodGet, "/admin/settings", nil, admin, "", nil)
 	if call.status != http.StatusOK || call.body["forward_private_targets"] != false {
@@ -474,6 +476,9 @@ func TestAdminForwardPrivateTargetsSwitch(t *testing.T) {
 	if call.status != http.StatusOK || call.body["forward_private_targets"] != true {
 		t.Fatalf("unrelated put status=%d body=%v", call.status, call.body)
 	}
+	if got := changes.Load(); got != 1 {
+		t.Fatalf("forward target change notifications = %d, want 1", got)
+	}
 
 	fixture.createUser(t, "bob", "password-bob1")
 	bob := fixture.login(t, "bob", "password-bob1")
@@ -482,5 +487,48 @@ func TestAdminForwardPrivateTargetsSwitch(t *testing.T) {
 	}
 	if allowed, err := fixture.accounts.ForwardPrivateTargetsAllowed(context.Background()); err != nil || !allowed {
 		t.Fatalf("switch after a non-admin put = %v, %v", allowed, err)
+	}
+}
+
+func TestAdminForwardDeniedTargets(t *testing.T) {
+	fixture := newAuthAuditFixture(t)
+	admin, _ := fixture.initSuperadmin(t, "root", "password-root1")
+	adminID := admin.user["id"].(string)
+	var changes atomic.Int32
+	fixture.server.forwardTargetsChanged = func() { changes.Add(1) }
+
+	call := fixture.call(t, http.MethodGet, "/admin/settings", nil, admin, "", nil)
+	if denied, ok := call.body["forward_denied_targets"].([]any); call.status != http.StatusOK || !ok || len(denied) != 0 {
+		t.Fatalf("default settings status=%d body=%v", call.status, call.body)
+	}
+	call = fixture.call(t, http.MethodPut, "/admin/settings", map[string]any{
+		"registration_open": false, "forward_denied_targets": []string{"52.1.2.3", " 34.9.9.7/24 ", "52.1.2.3", "2600:1f18::/32"},
+	}, admin, admin.csrf, nil)
+	want := []any{"52.1.2.3/32", "34.9.9.0/24", "2600:1f18::/32"}
+	if call.status != http.StatusOK || fmt.Sprint(call.body["forward_denied_targets"]) != fmt.Sprint(want) {
+		t.Fatalf("put status=%d body=%v", call.status, call.body)
+	}
+	expectAudit(t, fixture.only(t, "admin_put_settings"), adminID, map[string]any{"fields": []string{"forward_denied_targets"}})
+	if got := changes.Load(); got != 1 {
+		t.Fatalf("forward target change notifications = %d, want 1", got)
+	}
+	settings, err := account.ForwardTargetSettings(context.Background(), fixture.database)
+	if err != nil || len(settings.Deny) != 3 || settings.Deny[1].String() != "34.9.9.0/24" || settings.AllowPrivate {
+		t.Fatalf("forward target settings = %+v, %v", settings, err)
+	}
+
+	// An invalid entry is refused and nothing is written.
+	call = fixture.call(t, http.MethodPut, "/admin/settings", map[string]any{
+		"registration_open": true, "forward_denied_targets": []string{"10.0.0.1", "internal.example"},
+	}, admin, admin.csrf, nil)
+	if call.status != http.StatusBadRequest {
+		t.Fatalf("invalid put status=%d body=%v", call.status, call.body)
+	}
+	call = fixture.call(t, http.MethodGet, "/admin/settings", nil, admin, "", nil)
+	if call.body["registration_open"] != false || fmt.Sprint(call.body["forward_denied_targets"]) != fmt.Sprint(want) {
+		t.Fatalf("settings after an invalid put = %v", call.body)
+	}
+	if got := changes.Load(); got != 1 {
+		t.Fatalf("an invalid put notified a change: %d", got)
 	}
 }

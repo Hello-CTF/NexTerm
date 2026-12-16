@@ -103,6 +103,8 @@ export interface AdminSettings {
   mcp_enabled?: boolean;
   // forward_private_targets lets remote forwards connect from the server to private network addresses.
   forward_private_targets?: boolean;
+  // forward_denied_targets lists addresses and CIDRs remote forwards may never reach, such as the server's NAT address.
+  forward_denied_targets?: string[];
 }
 
 // AdminMcpToken is an account's MCP token as a super administrator sees it: never its secret.
@@ -395,12 +397,13 @@ export const adminApi = {
 
   settingsGet: () => request<AdminSettings>("GET", "/admin/settings"),
 
-  settingsPut: (settings: { registrationOpen: boolean; mfaRequired?: boolean; mcpEnabled?: boolean; forwardPrivateTargets?: boolean }) =>
+  settingsPut: (settings: { registrationOpen: boolean; mfaRequired?: boolean; mcpEnabled?: boolean; forwardPrivateTargets?: boolean; forwardDeniedTargets?: string[] }) =>
     request<AdminSettings>("PUT", "/admin/settings", {
       registration_open: settings.registrationOpen,
       ...(settings.mfaRequired === undefined ? {} : { mfa_required: settings.mfaRequired }),
       ...(settings.mcpEnabled === undefined ? {} : { mcp_enabled: settings.mcpEnabled }),
       ...(settings.forwardPrivateTargets === undefined ? {} : { forward_private_targets: settings.forwardPrivateTargets }),
+      ...(settings.forwardDeniedTargets === undefined ? {} : { forward_denied_targets: settings.forwardDeniedTargets }),
     }, { csrf: true }),
 
   mcpTokens: () => request<{ tokens: AdminMcpToken[] }>("GET", "/admin/mcp/tokens"),

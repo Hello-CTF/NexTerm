@@ -32,6 +32,15 @@ function stateBadge(user: AccountUser, deleting: boolean): { text: string; tone:
   return { text: t("Normal"), tone: "nx-badge-green" };
 }
 
+// The refused forward targets are edited as one entry per line; the server validates and normalizes them.
+function deniedEntries(text: string): string[] {
+  return text.split(/[\s,;]+/).map((entry) => entry.trim()).filter(Boolean);
+}
+
+function deniedText(settings: AdminSettings): string {
+  return (settings.forward_denied_targets ?? []).join("\n");
+}
+
 export function AccountCard() {
   const pushToast = useUi((s) => s.pushToast);
   const sessionUser = useAuth((s) => s.user);
@@ -56,6 +65,7 @@ export function AccountCard() {
   const [registrationDraft, setRegistrationDraft] = useState(false);
   const [mfaDraft, setMfaDraft] = useState(false);
   const [forwardPrivateDraft, setForwardPrivateDraft] = useState(false);
+  const [forwardDeniedDraft, setForwardDeniedDraft] = useState("");
   const [settingsBusy, setSettingsBusy] = useState(false);
 
   const [createOpen, setCreateOpen] = useState(false);
@@ -87,6 +97,7 @@ export function AccountCard() {
         setRegistrationDraft(s.registration_open);
         setMfaDraft(s.mfa_required);
         setForwardPrivateDraft(!!s.forward_private_targets);
+        setForwardDeniedDraft(deniedText(s));
       }
     }).catch((e: unknown) => { if (stillCurrent()) setListError(describeError(e)); });
   }, [identity]);
@@ -102,6 +113,7 @@ export function AccountCard() {
     setRegistrationDraft(false);
     setMfaDraft(false);
     setForwardPrivateDraft(false);
+    setForwardDeniedDraft("");
     setSettingsBusy(false);
     setCreateOpen(false);
     setUsername("");
@@ -251,12 +263,18 @@ export function AccountCard() {
     const stillCurrent = () => currentIdentity.current === actionIdentity && identityEpoch.current === actionEpoch;
     setSettingsBusy(true);
     try {
-      const next = await adminApi.settingsPut({ registrationOpen: registrationDraft, mfaRequired: mfaDraft, forwardPrivateTargets: forwardPrivateDraft });
+      const next = await adminApi.settingsPut({
+        registrationOpen: registrationDraft,
+        mfaRequired: mfaDraft,
+        forwardPrivateTargets: forwardPrivateDraft,
+        forwardDeniedTargets: deniedEntries(forwardDeniedDraft),
+      });
       if (!stillCurrent()) return;
       setSettings(next);
       setRegistrationDraft(next.registration_open);
       setMfaDraft(next.mfa_required);
       setForwardPrivateDraft(!!next.forward_private_targets);
+      setForwardDeniedDraft(deniedText(next));
       pushToast("success", t("Settings saved"));
       // The registration switch in /auth/status changed; refresh the gate status cache
       void authApi.status().then((s) => {
@@ -268,6 +286,7 @@ export function AccountCard() {
         setRegistrationDraft(settings.registration_open);
         setMfaDraft(settings.mfa_required);
         setForwardPrivateDraft(!!settings.forward_private_targets);
+        setForwardDeniedDraft(deniedText(settings));
       }
     } finally {
       if (stillCurrent()) setSettingsBusy(false);
@@ -448,10 +467,27 @@ export function AccountCard() {
             </span>
           </span>
         </label>
+        <label className="flex flex-col gap-1" data-setting="forward-denied-targets">
+          <span className="text-[12.5px] text-neutral-200">
+            {t("Addresses remote forwards may never reach")}
+            <span className="nx-hint block">
+              {t("One IP address or CIDR per line, refused even with private network targets allowed. List the server's own public addresses here when it sits behind 1:1 NAT.")}
+            </span>
+          </span>
+          <textarea
+            className="nx-textarea font-mono text-[12px]"
+            rows={3}
+            spellCheck={false}
+            aria-label={t("Addresses remote forwards may never reach")}
+            placeholder={"203.0.113.10\n198.51.100.0/24"}
+            value={forwardDeniedDraft}
+            onChange={(e) => setForwardDeniedDraft(e.target.value)}
+          />
+        </label>
         <div>
           <button
             className="nx-btn nx-btn-outline nx-btn-sm"
-            disabled={settingsBusy || !settings || (registrationDraft === settings.registration_open && mfaDraft === settings.mfa_required && forwardPrivateDraft === !!settings.forward_private_targets)}
+            disabled={settingsBusy || !settings || (registrationDraft === settings.registration_open && mfaDraft === settings.mfa_required && forwardPrivateDraft === !!settings.forward_private_targets && deniedEntries(forwardDeniedDraft).join("\n") === deniedText(settings))}
             onClick={() => void saveSettings()}
           >
             {settingsBusy ? t("Saving…") : t("Save")}

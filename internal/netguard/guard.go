@@ -1,0 +1,328 @@
+package netguard
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"net"
+	"net/netip"
+	"strings"
+	"sync"
+	"time"
+)
+
+// Settings are the administrator's choices the check reads.
+type Settings struct {
+	// AllowPrivate lets private network addresses (RFC 1918, CGNAT, ULA) through.
+	AllowPrivate bool
+	// Deny lists further addresses that are always refused, such as the server's public address behind 1:1 NAT.
+	Deny []netip.Prefix
+}
+
+type Resolver interface {
+	LookupNetIP(ctx context.Context, network, host string) ([]netip.Addr, error)
+}
+
+type Config struct {
+	Resolver       Resolver
+	InterfaceAddrs func() ([]net.Addr, error)
+	Dial           func(ctx context.Context, network, address string) (net.Conn, error)
+	// Settings reads the administrator's settings; nil refuses private networks and denies nothing else.
+	Settings func(context.Context) (Settings, error)
+	// ResolveTTL keeps a successful name resolution, InterfaceTTL the server's address list and SettingsTTL the
+	// settings; the check itself runs on every call, so a cached address is still judged by the current settings.
+	ResolveTTL    time.Duration
+	InterfaceTTL  time.Duration
+	SettingsTTL   time.Duration
+	LookupTimeout time.Duration
+	// MaxLookups bounds the name lookups running at once; lookups of one name share one query.
+	MaxLookups int
+	Now        func() time.Time
+}
+
+// Error is a refused or uncheckable target. Its text is for logs: it may name internal addresses.
+type Error struct {
+	Host    string
+	Addr    netip.Addr
+	Reason  Reason
+	Literal bool
+	Err     error
+}
+
+func (e *Error) Error() string {
+	text := "netguard: target " + e.Host
+	if e.Addr.IsValid() && e.Addr.String() != e.Host {
+		text += " (" + e.Addr.String() + ")"
+	}
+	text += ": " + e.Reason.String()
+	if e.Err != nil {
+		text += ": " + e.Err.Error()
+	}
+	return text
+}
+
+func (e *Error) Unwrap() error { return e.Err }
+
+// Refused reports whether the target was judged and refused, as opposed to a check that could not run.
+func (e *Error) Refused() bool {
+	return e.Reason != ReasonUnresolved && e.Reason != ReasonCheckFailed
+}
+
+type lookup struct {
+	done    chan struct{}
+	addrs   []netip.Addr
+	err     error
+	expires time.Time
+}
+
+type Guard struct {
+	config Config
+	slots  chan struct{}
+
+	mu               sync.Mutex
+	names            map[string]*lookup
+	own              map[netip.Addr]struct{}
+	ownExpires       time.Time
+	settings         Settings
+	settingsExpires  time.Time
+	settingsRevision uint64
+}
+
+const maxCachedNames = 1024
+
+func New(config Config) *Guard {
+	if config.Resolver == nil {
+		config.Resolver = net.DefaultResolver
+	}
+	if config.InterfaceAddrs == nil {
+		config.InterfaceAddrs = net.InterfaceAddrs
+	}
+	if config.Dial == nil {
+		config.Dial = (&net.Dialer{Timeout: 15 * time.Second}).DialContext
+	}
+	if config.Settings == nil {
+		config.Settings = func(context.Context) (Settings, error) { return Settings{}, nil }
+	}
+	if config.ResolveTTL <= 0 {
+		config.ResolveTTL = 30 * time.Second
+	}
+	if config.InterfaceTTL <= 0 {
+		config.InterfaceTTL = 30 * time.Second
+	}
+	if config.SettingsTTL <= 0 {
+		config.SettingsTTL = 5 * time.Second
+	}
+	if config.LookupTimeout <= 0 {
+		config.LookupTimeout = 10 * time.Second
+	}
+	if config.MaxLookups <= 0 {
+		config.MaxLookups = 8
+	}
+	if config.Now == nil {
+		config.Now = time.Now
+	}
+	return &Guard{config: config, slots: make(chan struct{}, config.MaxLookups), names: map[string]*lookup{}}
+}
+
+// InvalidateSettings makes the next check read the settings again.
+func (g *Guard) InvalidateSettings() {
+	g.mu.Lock()
+	g.settingsExpires = time.Time{}
+	g.settingsRevision++
+	g.mu.Unlock()
+}
+
+func (g *Guard) currentSettings(ctx context.Context) (Settings, error) {
+	g.mu.Lock()
+	if g.config.Now().Before(g.settingsExpires) {
+		settings := g.settings
+		g.mu.Unlock()
+		return settings, nil
+	}
+	revision := g.settingsRevision
+	g.mu.Unlock()
+	settings, err := g.config.Settings(ctx)
+	if err != nil {
+		return Settings{}, err
+	}
+	g.mu.Lock()
+	// A read that started before an invalidation may hold the old value; it is used once but not kept.
+	if revision == g.settingsRevision {
+		g.settings = settings
+		g.settingsExpires = g.config.Now().Add(g.config.SettingsTTL)
+	}
+	g.mu.Unlock()
+	return settings, nil
+}
+
+func (g *Guard) ownAddresses() (map[netip.Addr]struct{}, error) {
+	g.mu.Lock()
+	if g.own != nil && g.config.Now().Before(g.ownExpires) {
+		own := g.own
+		g.mu.Unlock()
+		return own, nil
+	}
+	g.mu.Unlock()
+	list, err := g.config.InterfaceAddrs()
+	if err != nil {
+		return nil, err
+	}
+	own := make(map[netip.Addr]struct{}, len(list))
+	for _, entry := range list {
+		var ip net.IP
+		switch value := entry.(type) {
+		case *net.IPNet:
+			ip = value.IP
+		case *net.IPAddr:
+			ip = value.IP
+		}
+		if addr, ok := netip.AddrFromSlice(ip); ok {
+			own[Normalize(addr)] = struct{}{}
+		}
+	}
+	g.mu.Lock()
+	g.own = own
+	g.ownExpires = g.config.Now().Add(g.config.InterfaceTTL)
+	g.mu.Unlock()
+	return own, nil
+}
+
+func (g *Guard) resolve(ctx context.Context, host string) ([]netip.Addr, error) {
+	key := strings.ToLower(host)
+	g.mu.Lock()
+	entry := g.names[key]
+	if entry != nil {
+		select {
+		case <-entry.done:
+			if entry.err == nil && g.config.Now().Before(entry.expires) {
+				g.mu.Unlock()
+				return entry.addrs, nil
+			}
+			entry = nil
+		default:
+		}
+	}
+	if entry != nil {
+		g.mu.Unlock()
+		select {
+		case <-entry.done:
+			return entry.addrs, entry.err
+		case <-ctx.Done():
+			return nil, ctx.Err()
+		}
+	}
+	entry = &lookup{done: make(chan struct{})}
+	if len(g.names) >= maxCachedNames {
+		now := g.config.Now()
+		for name, cached := range g.names {
+			select {
+			case <-cached.done:
+				if !now.Before(cached.expires) || cached.err != nil {
+					delete(g.names, name)
+				}
+			default:
+			}
+		}
+	}
+	g.names[key] = entry
+	g.mu.Unlock()
+
+	entry.addrs, entry.err = g.lookup(ctx, host)
+	g.mu.Lock()
+	if entry.err == nil {
+		entry.expires = g.config.Now().Add(g.config.ResolveTTL)
+	} else if g.names[key] == entry {
+		delete(g.names, key)
+	}
+	g.mu.Unlock()
+	close(entry.done)
+	return entry.addrs, entry.err
+}
+
+func (g *Guard) lookup(ctx context.Context, host string) ([]netip.Addr, error) {
+	select {
+	case g.slots <- struct{}{}:
+		defer func() { <-g.slots }()
+	case <-ctx.Done():
+		return nil, ctx.Err()
+	}
+	lookupCtx, cancel := context.WithTimeout(ctx, g.config.LookupTimeout)
+	defer cancel()
+	addrs, err := g.config.Resolver.LookupNetIP(lookupCtx, "ip", host)
+	if err == nil && len(addrs) == 0 {
+		err = errors.New("no addresses")
+	}
+	return addrs, err
+}
+
+// Check resolves host and returns its addresses when every one of them may be dialed; otherwise it returns an *Error.
+func (g *Guard) Check(ctx context.Context, host string) ([]netip.Addr, error) {
+	host = strings.TrimPrefix(strings.TrimSuffix(strings.TrimSpace(host), "]"), "[")
+	var resolved []netip.Addr
+	literal := false
+	if addr, err := netip.ParseAddr(host); err == nil {
+		resolved, literal = []netip.Addr{addr}, true
+	} else {
+		resolved, err = g.resolve(ctx, host)
+		if err != nil {
+			return nil, &Error{Host: host, Reason: ReasonUnresolved, Err: err}
+		}
+	}
+	settings, err := g.currentSettings(ctx)
+	if err != nil {
+		return nil, &Error{Host: host, Reason: ReasonCheckFailed, Literal: literal, Err: err}
+	}
+	own, err := g.ownAddresses()
+	if err != nil {
+		return nil, &Error{Host: host, Reason: ReasonCheckFailed, Literal: literal, Err: err}
+	}
+	checked := make([]netip.Addr, 0, len(resolved))
+	for _, addr := range resolved {
+		addr = Normalize(addr)
+		if reason := judge(addr, own, settings); reason != ReasonNone {
+			return nil, &Error{Host: host, Addr: addr, Reason: reason, Literal: literal}
+		}
+		checked = append(checked, addr)
+	}
+	return checked, nil
+}
+
+func judge(addr netip.Addr, own map[netip.Addr]struct{}, settings Settings) Reason {
+	for _, candidate := range candidates(addr) {
+		if _, ok := own[candidate]; ok {
+			return ReasonServer
+		}
+		if inAny(candidate, settings.Deny) {
+			return ReasonDenied
+		}
+	}
+	reason := Classify(addr)
+	if reason == ReasonPrivate && settings.AllowPrivate {
+		return ReasonNone
+	}
+	return reason
+}
+
+// DialContext checks the host of address and dials the checked IP addresses in turn, never the name itself.
+func (g *Guard) DialContext(ctx context.Context, network, address string) (net.Conn, error) {
+	host, port, err := net.SplitHostPort(address)
+	if err != nil {
+		return nil, err
+	}
+	checked, err := g.Check(ctx, host)
+	if err != nil {
+		return nil, err
+	}
+	var lastErr error
+	for _, addr := range checked {
+		conn, err := g.config.Dial(ctx, network, net.JoinHostPort(addr.String(), port))
+		if err == nil {
+			return conn, nil
+		}
+		lastErr = err
+		if ctx.Err() != nil {
+			break
+		}
+	}
+	return nil, fmt.Errorf("dial %s: %w", address, lastErr)
+}

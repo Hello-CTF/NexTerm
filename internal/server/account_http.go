@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"slices"
 	"time"
 
 	"github.com/Hello-CTF/NexTerm/internal/account"
@@ -1168,14 +1169,17 @@ type accountAdminSettingsView struct {
 	MCPEnabled   bool `json:"mcp_enabled"`
 	// ForwardPrivateTargets lets remote forwards reach private network addresses from the server.
 	ForwardPrivateTargets bool `json:"forward_private_targets"`
+	// ForwardDeniedTargets lists further addresses and CIDRs remote forwards may never reach from the server.
+	ForwardDeniedTargets []string `json:"forward_denied_targets"`
 }
 
 // accountAdminSettingsPutRequest uses pointers to distinguish "not carried" (keep unchanged) from "empty string" (clear).
 type accountAdminSettingsPutRequest struct {
-	RegistrationOpen      bool  `json:"registration_open"`
-	MFARequired           *bool `json:"mfa_required"`
-	MCPEnabled            *bool `json:"mcp_enabled"`
-	ForwardPrivateTargets *bool `json:"forward_private_targets"`
+	RegistrationOpen      bool      `json:"registration_open"`
+	MFARequired           *bool     `json:"mfa_required"`
+	MCPEnabled            *bool     `json:"mcp_enabled"`
+	ForwardPrivateTargets *bool     `json:"forward_private_targets"`
+	ForwardDeniedTargets  *[]string `json:"forward_denied_targets"`
 }
 
 func (s *Server) serveAdminSettingsGet(w http.ResponseWriter, r *http.Request) {
@@ -1199,9 +1203,14 @@ func (s *Server) serveAdminSettingsGet(w http.ResponseWriter, r *http.Request) {
 		writeAccountFailure(w, err)
 		return
 	}
+	forwardDenied, err := s.accounts.ForwardDeniedTargets(r.Context())
+	if err != nil {
+		writeAccountFailure(w, err)
+		return
+	}
 	writeAccountJSON(w, http.StatusOK, accountAdminSettingsView{
 		RegistrationOpen: registration, MFARequired: mfaRequired, MCPAvailable: s.mcp != nil, MCPEnabled: mcpEnabled,
-		ForwardPrivateTargets: forwardPrivate,
+		ForwardPrivateTargets: forwardPrivate, ForwardDeniedTargets: forwardDenied,
 	})
 }
 
@@ -1210,6 +1219,16 @@ func (s *Server) serveAdminSettingsPut(w http.ResponseWriter, r *http.Request) {
 	if err := decodeAccountJSON(w, r, &request); err != nil {
 		writeAccountFailure(w, err)
 		return
+	}
+	// The refused forward targets are validated before anything is written.
+	var forwardDenied []string
+	if request.ForwardDeniedTargets != nil {
+		normalized, err := account.NormalizeForwardDeniedTargets(*request.ForwardDeniedTargets)
+		if err != nil {
+			writeAccountFailure(w, err)
+			return
+		}
+		forwardDenied = normalized
 	}
 	// Only the field names whose value changes are recorded; a failed read
 	// counts the submitted field as changed.
@@ -1242,14 +1261,30 @@ func (s *Server) serveAdminSettingsPut(w http.ResponseWriter, r *http.Request) {
 			s.mcp.CloseAll()
 		}
 	}
+	forwardTargetsChanged := false
 	if request.ForwardPrivateTargets != nil {
 		if current, err := s.accounts.ForwardPrivateTargetsAllowed(r.Context()); err != nil || current != *request.ForwardPrivateTargets {
 			noteAdminAudit(r, "", "forward_private_targets")
+			forwardTargetsChanged = true
 		}
 		if err := s.accounts.SetForwardPrivateTargetsAllowed(r.Context(), *request.ForwardPrivateTargets); err != nil {
 			writeAccountFailure(w, err)
 			return
 		}
+	}
+	if request.ForwardDeniedTargets != nil {
+		if current, err := s.accounts.ForwardDeniedTargets(r.Context()); err != nil || !slices.Equal(current, forwardDenied) {
+			noteAdminAudit(r, "", "forward_denied_targets")
+			forwardTargetsChanged = true
+		}
+		if _, err := s.accounts.SetForwardDeniedTargets(r.Context(), forwardDenied); err != nil {
+			writeAccountFailure(w, err)
+			return
+		}
+	}
+	// Running remote forwards are checked again, so a target refused now loses its open connections.
+	if forwardTargetsChanged && s.forwardTargetsChanged != nil {
+		s.forwardTargetsChanged()
 	}
 	if err := s.accounts.SetRegistrationEnabled(r.Context(), request.RegistrationOpen); err != nil {
 		writeAccountFailure(w, err)

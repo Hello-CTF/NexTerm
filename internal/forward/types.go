@@ -7,6 +7,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/Hello-CTF/NexTerm/internal/netguard"
 	"github.com/Hello-CTF/NexTerm/internal/transport/base"
 )
 
@@ -68,15 +69,16 @@ type Config struct {
 	// Kube opens Kubernetes port forwards; nil disables them.
 	Kube   KubeForwarder
 	Policy Policy
-	// AllowPrivateTargets reports the administrator's switch that lets remote forwards on the server reach private
-	// network addresses. It is read on every check; nil keeps them refused. Desktop does not check targets.
-	AllowPrivateTargets func(context.Context) (bool, error)
-	Reconnect           ReconnectPolicy
-	DialTimeout         time.Duration
-	HandshakeTimeout    time.Duration
-	CloseTimeout        time.Duration
-	Now                 func() time.Time
-	OnError             func(error)
+	// TargetSettings reads the administrator's settings for remote forward targets on the server: whether private
+	// networks are allowed and which further addresses are refused. Nil allows no private network and denies nothing
+	// further. Desktop does not check targets.
+	TargetSettings   func(context.Context) (netguard.Settings, error)
+	Reconnect        ReconnectPolicy
+	DialTimeout      time.Duration
+	HandshakeTimeout time.Duration
+	CloseTimeout     time.Duration
+	Now              func() time.Time
+	OnError          func(error)
 }
 
 type Spec struct {

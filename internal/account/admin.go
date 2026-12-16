@@ -16,10 +16,6 @@ const registrationSettingKey = "auth.registration_open"
 // mcpEnabledSettingKey holds the administrator's switch for the server's MCP endpoint; it is off until turned on.
 const mcpEnabledSettingKey = "auth.mcp_enabled"
 
-// ForwardPrivateTargetsSettingKey holds the administrator's switch that lets remote forwards on the server reach
-// private network addresses; it is off until turned on. The forward service reads it on every target check.
-const ForwardPrivateTargetsSettingKey = "server.forward_private_targets"
-
 func (a *Accounts) CountUsers(ctx context.Context) (int, error) {
 	appUser := a.q.AppUser
 	count, err := appUser.WithContext(ctx).Count()
@@ -132,25 +128,21 @@ func (a *Accounts) SetMCPEnabled(ctx context.Context, enabled bool) error {
 	return a.setBoolSetting(ctx, mcpEnabledSettingKey, enabled)
 }
 
-// ForwardPrivateTargetsAllowed reports whether the administrator lets remote forwards reach private network addresses.
-func (a *Accounts) ForwardPrivateTargetsAllowed(ctx context.Context) (bool, error) {
-	return a.boolSetting(ctx, ForwardPrivateTargetsSettingKey)
-}
-
-func (a *Accounts) SetForwardPrivateTargetsAllowed(ctx context.Context, allowed bool) error {
-	return a.setBoolSetting(ctx, ForwardPrivateTargetsSettingKey, allowed)
-}
-
 func (a *Accounts) boolSetting(ctx context.Context, key string) (bool, error) {
+	value, err := a.stringSetting(ctx, key)
+	return value == "true", err
+}
+
+func (a *Accounts) stringSetting(ctx context.Context, key string) (string, error) {
 	setting := a.q.Setting
 	row, err := setting.WithContext(ctx).Where(setting.Key.Eq(key)).First()
 	if errors.Is(err, gorm.ErrRecordNotFound) {
-		return false, nil
+		return "", nil
 	}
 	if err != nil {
-		return false, dbError(err)
+		return "", dbError(err)
 	}
-	return row.Value == "true", nil
+	return row.Value, nil
 }
 
 func (a *Accounts) setBoolSetting(ctx context.Context, key string, enabled bool) error {
@@ -158,6 +150,10 @@ func (a *Accounts) setBoolSetting(ctx context.Context, key string, enabled bool)
 	if enabled {
 		value = "true"
 	}
+	return a.setStringSetting(ctx, key, value)
+}
+
+func (a *Accounts) setStringSetting(ctx context.Context, key, value string) error {
 	if err := a.db.WithContext(ctx).Clauses(clause.OnConflict{
 		Columns:   []clause.Column{{Name: "key"}},
 		DoUpdates: clause.AssignmentColumns([]string{"value", "updated_at"}),

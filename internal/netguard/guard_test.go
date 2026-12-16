@@ -1,0 +1,259 @@
+package netguard
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"net"
+	"net/netip"
+	"sync"
+	"sync/atomic"
+	"testing"
+	"time"
+)
+
+type fakeClock struct{ now atomic.Int64 }
+
+func newFakeClock() *fakeClock {
+	clock := &fakeClock{}
+	clock.now.Store(time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC).UnixNano())
+	return clock
+}
+
+func (c *fakeClock) Now() time.Time          { return time.Unix(0, c.now.Load()) }
+func (c *fakeClock) advance(d time.Duration) { c.now.Add(int64(d)) }
+func ownAddrs() ([]net.Addr, error) {
+	return []net.Addr{&net.IPNet{IP: net.ParseIP("52.1.2.3"), Mask: net.CIDRMask(24, 32)}}, nil
+}
+func noDial(context.Context, string, string) (net.Conn, error) { return nil, errors.New("no dial") }
+
+// sequenceResolver answers each name with the next answer of its sequence; the last answer repeats.
+type sequenceResolver struct {
+	mu      sync.Mutex
+	answers map[string][]string
+	calls   map[string]int
+}
+
+func (r *sequenceResolver) LookupNetIP(_ context.Context, _, host string) ([]netip.Addr, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	sequence := r.answers[host]
+	if len(sequence) == 0 {
+		return nil, errors.New("no such host")
+	}
+	index := min(r.calls[host], len(sequence)-1)
+	r.calls[host]++
+	return []netip.Addr{netip.MustParseAddr(sequence[index])}, nil
+}
+
+func (r *sequenceResolver) count(host string) int {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return r.calls[host]
+}
+
+func requireReason(t *testing.T, err error, reason Reason, literal bool) *Error {
+	t.Helper()
+	var guardErr *Error
+	if !errors.As(err, &guardErr) || guardErr.Reason != reason || guardErr.Literal != literal {
+		t.Fatalf("error = %v, want reason %v literal %v", err, reason, literal)
+	}
+	return guardErr
+}
+
+func TestGuardRefusesServerAndDeniedAddresses(t *testing.T) {
+	guard := New(Config{
+		InterfaceAddrs: ownAddrs,
+		Dial:           noDial,
+		Settings: func(context.Context) (Settings, error) {
+			return Settings{AllowPrivate: true, Deny: []netip.Prefix{netip.MustParsePrefix("34.9.9.0/24")}}, nil
+		},
+	})
+	ctx := context.Background()
+	for host, reason := range map[string]Reason{
+		"52.1.2.3":          ReasonServer,
+		"::ffff:52.1.2.3":   ReasonServer,
+		"64:ff9b::3401:203": ReasonServer,
+		"2002:3401:203::1":  ReasonServer,
+		"34.9.9.200":        ReasonDenied,
+		"64:ff9b::2209:909": ReasonDenied,
+		"127.0.0.1":         ReasonLoopback,
+		"169.254.169.254":   ReasonLinkLocal,
+		"240.1.1.1":         ReasonReserved,
+	} {
+		_, err := guard.Check(ctx, host)
+		requireReason(t, err, reason, true)
+	}
+	if addrs, err := guard.Check(ctx, "[10.0.0.1]"); err != nil || len(addrs) != 1 || addrs[0].String() != "10.0.0.1" {
+		t.Fatalf("private with the switch on = %v, %v", addrs, err)
+	}
+}
+
+func TestGuardPrivateNeedsTheSwitch(t *testing.T) {
+	var allow atomic.Bool
+	guard := New(Config{InterfaceAddrs: ownAddrs, Dial: noDial, Settings: func(context.Context) (Settings, error) {
+		return Settings{AllowPrivate: allow.Load()}, nil
+	}})
+	_, err := guard.Check(context.Background(), "192.168.1.1")
+	requireReason(t, err, ReasonPrivate, true)
+	allow.Store(true)
+	guard.InvalidateSettings()
+	if _, err := guard.Check(context.Background(), "192.168.1.1"); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestGuardCachesSettingsUntilInvalidated(t *testing.T) {
+	clock := newFakeClock()
+	var reads atomic.Int32
+	var allow atomic.Bool
+	guard := New(Config{InterfaceAddrs: ownAddrs, Dial: noDial, Now: clock.Now, SettingsTTL: 5 * time.Second,
+		Settings: func(context.Context) (Settings, error) {
+			reads.Add(1)
+			return Settings{AllowPrivate: allow.Load()}, nil
+		}})
+	ctx := context.Background()
+	for range 3 {
+		_, _ = guard.Check(ctx, "8.8.8.8")
+	}
+	if got := reads.Load(); got != 1 {
+		t.Fatalf("settings reads = %d, want 1", got)
+	}
+	allow.Store(true)
+	if _, err := guard.Check(ctx, "10.0.0.1"); err == nil {
+		t.Fatal("the cached settings were not used")
+	}
+	clock.advance(6 * time.Second)
+	if _, err := guard.Check(ctx, "10.0.0.1"); err != nil {
+		t.Fatalf("after the settings TTL: %v", err)
+	}
+	allow.Store(false)
+	guard.InvalidateSettings()
+	if _, err := guard.Check(ctx, "10.0.0.1"); err == nil {
+		t.Fatal("an invalidated setting was still used")
+	}
+}
+
+func TestGuardFailsClosedWhenItCannotCheck(t *testing.T) {
+	ctx := context.Background()
+	settingsDown := New(Config{InterfaceAddrs: ownAddrs, Dial: noDial, Settings: func(context.Context) (Settings, error) {
+		return Settings{}, errors.New("database down")
+	}})
+	_, err := settingsDown.Check(ctx, "8.8.8.8")
+	if guardErr := requireReason(t, err, ReasonCheckFailed, true); guardErr.Refused() {
+		t.Fatal("a failed check counts as a refusal")
+	}
+	interfacesDown := New(Config{Dial: noDial, InterfaceAddrs: func() ([]net.Addr, error) { return nil, errors.New("netlink") }})
+	_, err = interfacesDown.Check(ctx, "8.8.8.8")
+	requireReason(t, err, ReasonCheckFailed, true)
+	unresolved := New(Config{InterfaceAddrs: ownAddrs, Dial: noDial, Resolver: &sequenceResolver{}})
+	_, err = unresolved.Check(ctx, "missing.example")
+	requireReason(t, err, ReasonUnresolved, false)
+}
+
+func TestGuardDialsTheCheckedAddressAndRechecksAfterTheTTL(t *testing.T) {
+	clock := newFakeClock()
+	resolver := &sequenceResolver{answers: map[string][]string{"rebind.example": {"8.8.4.4", "127.0.0.1"}}, calls: map[string]int{}}
+	var dialed []string
+	var mu sync.Mutex
+	guard := New(Config{Resolver: resolver, InterfaceAddrs: ownAddrs, Now: clock.Now, ResolveTTL: 30 * time.Second,
+		Dial: func(_ context.Context, _, address string) (net.Conn, error) {
+			mu.Lock()
+			dialed = append(dialed, address)
+			mu.Unlock()
+			client, server := net.Pipe()
+			_ = server.Close()
+			return client, nil
+		}})
+	ctx := context.Background()
+	for range 3 {
+		conn, err := guard.DialContext(ctx, "tcp", "rebind.example:443")
+		if err != nil {
+			t.Fatal(err)
+		}
+		_ = conn.Close()
+	}
+	if got := resolver.count("rebind.example"); got != 1 {
+		t.Fatalf("lookups within the TTL = %d, want 1", got)
+	}
+	clock.advance(31 * time.Second)
+	_, err := guard.DialContext(ctx, "tcp", "rebind.example:443")
+	guardErr := requireReason(t, err, ReasonLoopback, false)
+	if guardErr.Addr.String() != "127.0.0.1" {
+		t.Fatalf("refused address = %v", guardErr.Addr)
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	if len(dialed) != 3 || dialed[0] != "8.8.4.4:443" || dialed[2] != "8.8.4.4:443" {
+		t.Fatalf("dialed = %v, want only the checked IP", dialed)
+	}
+}
+
+// blockingResolver holds every lookup until released and records how many run at once.
+type blockingResolver struct {
+	release chan struct{}
+	started chan string
+	running atomic.Int32
+	peak    atomic.Int32
+	calls   atomic.Int32
+}
+
+func (r *blockingResolver) LookupNetIP(ctx context.Context, _, host string) ([]netip.Addr, error) {
+	r.calls.Add(1)
+	running := r.running.Add(1)
+	defer r.running.Add(-1)
+	for {
+		peak := r.peak.Load()
+		if running <= peak || r.peak.CompareAndSwap(peak, running) {
+			break
+		}
+	}
+	r.started <- host
+	select {
+	case <-r.release:
+	case <-ctx.Done():
+		return nil, ctx.Err()
+	}
+	return []netip.Addr{netip.MustParseAddr("8.8.8.8")}, nil
+}
+
+func TestGuardSharesAndBoundsLookups(t *testing.T) {
+	resolver := &blockingResolver{release: make(chan struct{}), started: make(chan string, 64)}
+	guard := New(Config{Resolver: resolver, InterfaceAddrs: ownAddrs, Dial: noDial, MaxLookups: 2, LookupTimeout: time.Minute})
+	ctx := context.Background()
+	const names, perName = 4, 5
+	errs := make(chan error, names*perName)
+	var wg sync.WaitGroup
+	for n := range names {
+		for range perName {
+			wg.Add(1)
+			go func() {
+				defer wg.Done()
+				_, err := guard.Check(ctx, fmt.Sprintf("host%d.example", n))
+				errs <- err
+			}()
+		}
+	}
+	// Two lookups start; the others wait for a slot or share a running lookup.
+	<-resolver.started
+	<-resolver.started
+	select {
+	case host := <-resolver.started:
+		t.Fatalf("a third lookup (%s) started while two slots were taken", host)
+	case <-time.After(50 * time.Millisecond):
+	}
+	close(resolver.release)
+	wg.Wait()
+	close(errs)
+	for err := range errs {
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	if got := resolver.calls.Load(); got != names {
+		t.Fatalf("lookups = %d, want one per name", got)
+	}
+	if got := resolver.peak.Load(); got > 2 {
+		t.Fatalf("concurrent lookups = %d, want at most 2", got)
+	}
+}
