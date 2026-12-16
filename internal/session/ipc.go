@@ -105,6 +105,8 @@ func userMessage(err error) string {
 		return msg.T("The persistent terminal component or device agent on the host is too old; upgrade it to use persistent terminals. Existing sessions will not be ended")
 	case errors.Is(err, supervisor.ErrClientUpgradeRequired):
 		return msg.T("The persistent terminal component on the host is newer than this client; upgrade the client first")
+	case errors.Is(err, supervisor.ErrHelperUnreachable):
+		return msg.T("The persistent terminal component is running but cannot be reached. Its persistent terminals keep running, so no second component was started; reconnect later, or end the component to start a new one")
 	case errors.Is(err, ErrDurableDisabled):
 		return msg.T("This SSH asset is set to a temporary terminal, so a persistent terminal cannot be created. Existing persistent terminals can be restored from background sessions.")
 	case errors.Is(err, durable.ErrLimit):

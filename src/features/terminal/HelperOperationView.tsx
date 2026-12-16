@@ -69,7 +69,7 @@ const STAGE_LABELS = new Map<string, string>([
   ["deferred", t("Processes are running, so the update was postponed")],
   ["switch", t("Switch persistent terminal component")],
   ["updated", t("Persistent terminal component updated")],
-  ["fallback", t("Using a temporary terminal")],
+  ["fallback", t("The persistent terminal component runs from a temporary directory")],
   ["failed", t("Persistent terminal component operation failed")],
   ["update", t("Update persistent terminal component")],
   ["rollback", t("Roll back persistent terminal component")],

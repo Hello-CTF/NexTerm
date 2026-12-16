@@ -2362,6 +2362,7 @@
   "The persistent terminal component endpoint directory %s is occupied by another user%s and was refused. The directory stores only connection endpoints; you can delete it and try again, for example: sudo rm -r %s": "持久終端元件端點目錄 %s 被其他使用者%s占用，已拒絕使用。該目錄只存放連線端點，可以刪除後重試，例如：sudo rm -r %s",
   "The persistent terminal component has reached its session count or creation rate limit and refused to create a new terminal; end unused background sessions and try again (%s）": "持久終端元件已達到工作階段數量或建立頻率上限，已拒絕新建終端；請結束不用的背景工作階段後重試（%s）",
   "The persistent terminal component is being prepared": "持久終端元件正在準備",
+  "The persistent terminal component is running but cannot be reached. Its persistent terminals keep running, so no second component was started; reconnect later, or end the component to start a new one": "持久終端元件正在執行，但無法連線。它的持久終端仍在執行，因此沒有另外啟動元件；請稍後重新連線，或結束該元件以啟動新元件",
   "The persistent terminal component is running with administrator privileges; start this program with the same privileges, or restart the persistent terminal component.": "持久終端元件以系統管理員權限執行，請以相同權限啟動本程式，或重新啟動持久終端元件。",
   "The persistent terminal component is temporarily unreachable: the host connection may have been lost, or the component may be unavailable. Reconnect and try again": "持久終端元件暫時無法存取：主機連線可能已中斷，或元件暫時無法使用。請重新連線後重試",
   "The persistent terminal component on the host is newer (%s, local %s); it stays in use and is not downgraded": "主機上的持久終端元件版本較新（%s，本機 %s），繼續使用，不降級",

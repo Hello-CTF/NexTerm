@@ -2194,23 +2194,95 @@ func TestEnsureDaemonDoesNotMoveExistingStateToFallback(t *testing.T) {
 			t.Fatalf("fallback daemon silently replaced primary recovery: %+v", daemon)
 		}
 	})
-	t.Run("fallback state remains selected", func(t *testing.T) {
-		host, resolver, _, paths := temporaryFallbackHarness(t, "501")
+	t.Run("fallback state remains selected while the primary is unusable", func(t *testing.T) {
+		host, resolver, _, _ := temporaryFallbackHarness(t, "501")
 		fallbackState := "/tmp/nexterm-501/nexterm/daemon"
 		host.directories = map[string]bool{fallbackState: true}
 		daemon, err := resolver.EnsureDaemon(t.Context(), nil)
 		if err != nil {
 			t.Fatal(err)
 		}
-		if daemon.StateDir != fallbackState {
-			t.Fatalf("daemon state = %q, want previous fallback state", daemon.StateDir)
-		}
-		for _, directory := range host.mkdirs {
-			if directory == paths.Root {
-				t.Fatal("primary root was used despite existing fallback state")
-			}
+		if daemon.StateDir != fallbackState || !daemon.Temporary {
+			t.Fatalf("daemon = %+v, want previous fallback state", daemon)
 		}
 	})
+}
+
+func TestEnsureDaemonPrefersAUsablePrimaryOverIdleTemporaryState(t *testing.T) {
+	host, resolver, _, paths := temporaryFallbackHarness(t, "501")
+	host.mkdirErrors = nil
+	host.directories = map[string]bool{"/tmp/nexterm-501/nexterm/daemon": true}
+	daemon, err := resolver.EnsureDaemon(t.Context(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if daemon.StateDir != paths.StateDir || daemon.Temporary {
+		t.Fatalf("daemon = %+v, want a new helper in the stable root %s", daemon, paths.StateDir)
+	}
+	for _, uploaded := range host.uploads {
+		if strings.HasPrefix(uploaded, "/tmp/") {
+			t.Fatalf("helper uploaded to the temporary root %q although the primary is usable", uploaded)
+		}
+	}
+}
+
+func TestEnsureDaemonKeepsAHelperRunningInATemporaryRoot(t *testing.T) {
+	host, resolver, _, _ := temporaryFallbackHarness(t, "501")
+	host.mkdirErrors = nil
+	fallbackState := "/tmp/nexterm-501/nexterm/daemon"
+	cached := "/tmp/nexterm-501/nexterm/bin/nexterm-helper-" + host.uploadDigest
+	host.directories = map[string]bool{fallbackState: true}
+	host.exists = map[string]bool{cached: true}
+	host.digests = map[string]string{cached: host.uploadDigest}
+	resolver.clientFor = func(daemon *Daemon) remoteDaemonClient {
+		return &fakeDaemonClient{list: func(context.Context) ([]supervisor.Info, error) {
+			if daemon.StateDir != fallbackState {
+				return nil, errors.New("no helper serves the primary root")
+			}
+			return nil, nil
+		}}
+	}
+	daemon, err := resolver.EnsureDaemon(t.Context(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if daemon.StateDir != fallbackState || len(host.uploads) != 0 || host.sawCommand("setsid") {
+		t.Fatalf("running temporary helper was left: daemon=%+v uploads=%v", daemon, host.uploads)
+	}
+}
+
+func TestEnsureDaemonReportsAnUnreachableTemporaryHelper(t *testing.T) {
+	previous := remoteUnreachableWait
+	remoteUnreachableWait = 300 * time.Millisecond
+	t.Cleanup(func() { remoteUnreachableWait = previous })
+	host, resolver, _, _ := temporaryFallbackHarness(t, "501")
+	fallbackState := "/tmp/nexterm-501/nexterm/daemon"
+	binary := "/tmp/nexterm-501/nexterm/bin/nexterm-helper-" + host.uploadDigest
+	host.directories = map[string]bool{fallbackState: true}
+	host.digests = map[string]string{binary: host.uploadDigest}
+	host.runHook = func(_ context.Context, command string) (string, int, error, bool) {
+		if strings.Contains(command, "helper.pid") && strings.Contains(command, quoteShell(fallbackState)) {
+			return "4242\n" + binary + "\n", 0, nil, true
+		}
+		return "", 0, nil, false
+	}
+	// The helper process runs, but its socket was deleted: no bridge reaches it.
+	resolver.clientFor = func(*Daemon) remoteDaemonClient {
+		return &fakeDaemonClient{list: func(context.Context) ([]supervisor.Info, error) {
+			return nil, fmt.Errorf("%w: dial supervisor helper: no such file or directory", supervisor.ErrUnavailable)
+		}}
+	}
+	daemon, err := resolver.EnsureDaemon(t.Context(), nil)
+	if daemon != nil || !errors.Is(err, supervisor.ErrHelperUnreachable) || !errors.Is(err, durable.ErrUnavailable) {
+		t.Fatalf("daemon=%+v error=%v, want the running helper reported unreachable", daemon, err)
+	}
+	var unreachable *UnreachableHelperError
+	if !errors.As(err, &unreachable) || unreachable.PID != 4242 || unreachable.StateDir != fallbackState || !unreachable.Temporary {
+		t.Fatalf("unreachable evidence = %+v", unreachable)
+	}
+	if len(host.uploads) != 0 || host.sawCommand("setsid") {
+		t.Fatalf("a second helper was deployed beside the running one: uploads=%v commands=%v", host.uploads, host.commands)
+	}
 }
 
 func TestEnsureDaemonRedeploysAfterTemporaryCleanup(t *testing.T) {

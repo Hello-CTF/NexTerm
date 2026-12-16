@@ -179,7 +179,8 @@ func permanentHelperFailure(err error) bool {
 		errors.Is(err, base.ErrUnsupported) || errors.Is(err, ErrHelperNotFound) ||
 		errors.Is(err, ErrTrust) || errors.Is(err, ErrDigestMismatch) || errors.Is(err, ErrNoExec) ||
 		errors.Is(err, ErrProtocol) || errors.Is(err, supervisor.ErrProtocol) ||
-		errors.Is(err, supervisor.ErrStateMismatch) || errors.Is(err, fs.ErrPermission)
+		errors.Is(err, supervisor.ErrStateMismatch) || errors.Is(err, fs.ErrPermission) ||
+		errors.Is(err, supervisor.ErrHelperUnreachable)
 }
 
 func (r *Resolver) ensureCycle(ctx context.Context, host Host, client *transportssh.Client, options EnsureOptions) (*Daemon, error) {
@@ -213,7 +214,7 @@ func (r *Resolver) ensureCycle(ctx context.Context, host Host, client *transport
 	for _, location := range ordered {
 		connection, err := r.findRunningDaemon(ctx, host, location, source)
 		if err != nil {
-			if daemonRefusal(err) || errors.Is(err, errRunningProcessEvidence) {
+			if daemonRefusal(err) || errors.Is(err, errRunningProcessEvidence) || errors.Is(err, supervisor.ErrHelperUnreachable) {
 				return nil, err
 			}
 			if errors.Is(err, errUnsafeTemporaryRoot) {
@@ -478,9 +479,12 @@ func discoverFallbackLocations(ctx context.Context, host Host, target Target) []
 	return roots
 }
 
-// orderDeploymentLocations picks the locations to try. A location whose daemon
-// state directory already exists wins outright, so the fallback locations are
-// only discovered (one more remote command) when the primary has no state.
+// orderDeploymentLocations picks the locations to try. A primary location
+// whose daemon state directory already exists wins outright, so the fallback
+// locations are only discovered (one more remote command) when the primary
+// has no state. A temporary location with state comes after the primary: a
+// helper running there is still found and kept, but a new helper goes to the
+// stable primary whenever it is usable, out of reach of temp cleaners.
 func orderDeploymentLocations(ctx context.Context, host Host, primary deploymentLocation, fallbacks func() []deploymentLocation) ([]deploymentLocation, error) {
 	exists, err := host.Exists(ctx, primary.paths.StateDir)
 	if err != nil {
@@ -508,6 +512,7 @@ func orderDeploymentLocations(ctx context.Context, host Host, primary deployment
 				if err := validateFallbackBase(ctx, host, location); err != nil {
 					return nil, err
 				}
+				return []deploymentLocation{primary, location}, nil
 			}
 			return []deploymentLocation{location}, nil
 		}
@@ -555,11 +560,75 @@ func (r *Resolver) findRunningDaemon(ctx context.Context, host Host, location de
 	}
 	binaries := make([]string, 0, 2)
 	process, err := inspectHelperProcess(ctx, host, location.target, location.paths.StateDir)
+	processRuns := err == nil
 	if err == nil {
 		binaries = append(binaries, process.binary)
 	} else if !errors.Is(err, errHelperProcessNotFound) {
 		return nil, fmt.Errorf("%w: %w", errRunningProcessEvidence, err)
 	}
+	connection, err := r.probeRunningBinaries(ctx, host, location, source, binaries)
+	if err == nil || !processRuns || daemonRefusal(err) {
+		return connection, err
+	}
+	// A helper process of this state directory runs but no bridge reached
+	// it: its socket or its executable was deleted (a temp cleaner), or it
+	// is still starting. Starting another helper beside it would report its
+	// persistent terminals as gone, so it is waited for and otherwise
+	// reported as unreachable.
+	return r.awaitUnreachableDaemon(ctx, host, location, source, process, err)
+}
+
+// remoteUnreachableWait is how long the client waits for a running helper
+// that answers on no endpoint (one that is still starting) before it reports
+// it unreachable.
+var remoteUnreachableWait = 5 * time.Second
+
+func (r *Resolver) awaitUnreachableDaemon(ctx context.Context, host Host, location deploymentLocation, source *UploadSource, process helperProcess, probeErr error) (*daemonConnection, error) {
+	deadline := time.Now().Add(remoteUnreachableWait)
+	for time.Now().Before(deadline) {
+		select {
+		case <-ctx.Done():
+			return nil, context.Cause(ctx)
+		case <-time.After(250 * time.Millisecond):
+		}
+		current, err := inspectHelperProcess(ctx, host, location.target, location.paths.StateDir)
+		if errors.Is(err, errHelperProcessNotFound) {
+			// It exited: nothing is stranded, a new helper may start.
+			return nil, probeErr
+		}
+		if err != nil {
+			return nil, fmt.Errorf("%w: %w", errRunningProcessEvidence, err)
+		}
+		cycleCacheFrom(ctx).forgetProbe(current.binary)
+		connection, err := r.probeRunningBinaries(ctx, host, location, source, []string{current.binary})
+		if err == nil || daemonRefusal(err) {
+			return connection, err
+		}
+		probeErr, process = err, current
+	}
+	return nil, &UnreachableHelperError{PID: process.pid, StateDir: location.paths.StateDir, Temporary: location.temporary, Cause: probeErr}
+}
+
+// UnreachableHelperError reports a helper process on the target that runs
+// for the state directory but answers on no endpoint. Its persistent
+// terminals still run, so they are not reported as gone and no second
+// helper is started beside it.
+type UnreachableHelperError struct {
+	PID       int
+	StateDir  string
+	Temporary bool
+	Cause     error
+}
+
+func (e *UnreachableHelperError) Error() string {
+	return fmt.Sprintf("%v: %v: helper pid %d for %s: %v", durable.ErrUnavailable, supervisor.ErrHelperUnreachable, e.PID, e.StateDir, e.Cause)
+}
+
+func (e *UnreachableHelperError) Unwrap() []error {
+	return []error{durable.ErrUnavailable, supervisor.ErrHelperUnreachable}
+}
+
+func (r *Resolver) probeRunningBinaries(ctx context.Context, host Host, location deploymentLocation, source *UploadSource, binaries []string) (*daemonConnection, error) {
 	binaries = append(binaries, lookupPathBinaries(ctx, host, location.target)...)
 	if source != nil && source.ValidateForTarget(location.target) == nil {
 		if cached, err := location.paths.Helper(source.Digest); err == nil {
@@ -1297,7 +1366,7 @@ func (r *Resolver) validateDeploymentLocation(ctx context.Context, host Host, lo
 	if !location.temporary {
 		return nil
 	}
-	r.reportProgress(ctx, HelperProgress{Step: 3, Stage: "fallback", Path: location.paths.Root, Cause: "using a verified private temporary helper root; OS temporary-directory cleanup can remove it and will require redeployment"})
+	r.reportProgress(ctx, HelperProgress{Step: 3, Stage: "fallback", Path: location.paths.Root, Cause: "using a verified private temporary helper root because the home directory cannot hold an executable helper; the running helper keeps its files in use so OS temporary-directory cleanup leaves them, and a new helper goes to the home directory once it is usable"})
 	if err := validateFallbackBase(ctx, host, location); err != nil {
 		return unsafeTemporaryError(err)
 	}
