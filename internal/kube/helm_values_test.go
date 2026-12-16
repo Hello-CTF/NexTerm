@@ -1,6 +1,7 @@
 package kube
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"strings"
@@ -200,4 +201,28 @@ func TestHelmComputedValuesFallBackToTheTopLevelOverTheBudget(t *testing.T) {
 		t.Fatalf("note = %q", note)
 	}
 	sameJSON(t, got, `{"global":{"big":{"a":1,"b":2}},"replicas":2}`)
+}
+
+// The subcharts are read from the stored release's chart.metadata.dependencies.
+func TestHelmReleaseComputesSubchartValuesFromStorage(t *testing.T) {
+	fake, store := newHelmFixture(t)
+	release := helmReleaseJSON("web", "apps", 11, "deployed", "", map[string]any{"global": map[string]any{"region": "eu"}})
+	chart := release["chart"].(map[string]any)
+	chart["metadata"].(map[string]any)["dependencies"] = []any{
+		map[string]any{"name": "db", "alias": "db", "version": "1.0.0", "repository": "https://charts.example", "enabled": true},
+		map[string]any{"name": "redis", "version": "2.0.0", "repository": "https://charts.example", "enabled": true},
+	}
+	store.addSecret("apps", "web", 11, "deployed", helmEncode(t, release))
+	detail, err := NewService(newResolver(fake.asset())).HelmRelease(context.Background(), "cluster-1", "apps", "web", 11)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var computed map[string]any
+	if err := yaml.Unmarshal([]byte(detail.ComputedValues), &computed); err != nil {
+		t.Fatal(err)
+	}
+	for _, subchart := range []string{"db", "redis"} {
+		section, _ := computed[subchart].(map[string]any)
+		sameJSON(t, section, `{"global":{"region":"eu"}}`)
+	}
 }
