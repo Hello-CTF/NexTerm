@@ -68,6 +68,28 @@ func TestEgressPolicyOnTheSSHConnectorHops(t *testing.T) {
 	}
 }
 
+// Every hop of a jump chain carries the policy; only the first one is dialed from this process.
+func TestEgressPolicyOnTheFirstJumpHop(t *testing.T) {
+	production := newHostKeyTestProduction(t)
+	initConnectorTestVault(t, production)
+	credID := createConnectorTestCredential(t, production, "hop-password", "secret")
+	jumpAssetID := createConnectorTestAsset(t, production, "jump", "127.0.0.1", 22, "password", credID, "")
+	// The fixture is a desktop; give its connector the policy a server with accounts assembles.
+	connector := production.Services.sshConnector
+	connector.egress = netguardtest.New(&netguardtest.Switches{}, &netguardtest.Resolver{})
+	config, err := connector.sshConfig(context.Background(), productionAssetOptions{
+		Host: "10.0.0.5", Port: 22, Username: "u", AuthKind: "password", Password: "p", JumpAssetID: jumpAssetID,
+	}, 1, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if config.Jump == nil || config.Jump.Dial == nil {
+		t.Fatalf("the jump hop has no dial hook: %+v", config.Jump)
+	}
+	_, err = config.Jump.Dial(context.Background(), "tcp", "127.0.0.1:22")
+	netguardtest.RequireRefused(t, err, "An administrator can allow connections to the server host")
+}
+
 func TestEgressPolicyOnWinRMTargets(t *testing.T) {
 	switches := &netguardtest.Switches{}
 	egress := netguardtest.New(switches, &netguardtest.Resolver{})
@@ -87,5 +109,15 @@ func TestEgressPolicyOnWinRMTargets(t *testing.T) {
 	// The desktop builds the transport without a check.
 	if _, err := (&productionConnector{}).connectWinRM(ctx, productionAssetOptions{Host: "127.0.0.1", Port: 5985}); err != nil {
 		t.Fatal(err)
+	}
+}
+
+// The sync link is the one account-chosen URL the desktop dials that the outbound policy does not cover: on a server
+// it cannot be set, so no sync client is ever built there.
+func TestEgressSyncLinkIsDesktopOnly(t *testing.T) {
+	production := newUpdateTestProduction(t, false, nil)
+	response := dispatchHostKeyTest(t, production, "sync_link_set", `{"args":{"url":"http://169.254.169.254","username":"alice","password":"alice-pw-123"}}`)
+	if response.OK || response.Error == nil || response.Error.Code != "unsupported" {
+		t.Fatalf("sync_link_set on a server = %+v, want unsupported", response.Error)
 	}
 }
