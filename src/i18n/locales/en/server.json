@@ -3155,6 +3155,7 @@
   "You must sign in to an account before turning on scheduled task sync": "You must sign in to an account before turning on scheduled task sync",
   "You must sign in to an account before turning on status rule sync": "You must sign in to an account before turning on status rule sync",
   "You were removed from the preview by the sharer": "You were removed from the preview by the sharer",
+  "Your cluster permissions are granted per object; checking them for this release needs %d reviews, more than the %d allowed, so uninstall it with the helm CLI": "Your cluster permissions are granted per object; checking them for this release needs %d reviews, more than the %d allowed, so uninstall it with the helm CLI",
   "Your cluster permissions do not allow deleting: %s": "Your cluster permissions do not allow deleting: %s",
   "Your sign-in has expired. Reconnect.": "Your sign-in has expired. Reconnect.",
   "Your sign-in has expired. Sign in again.": "Your sign-in has expired. Sign in again.",

@@ -3155,6 +3155,7 @@
   "You must sign in to an account before turning on scheduled task sync": "スケジュールタスクの同期をオンにするには、先にアカウントにサインインしてください",
   "You must sign in to an account before turning on status rule sync": "ステータスルールの同期をオンにするには、先にアカウントにサインインしてください",
   "You were removed from the preview by the sharer": "共有者によってプレビューから退出させられました",
+  "Your cluster permissions are granted per object; checking them for this release needs %d reviews, more than the %d allowed, so uninstall it with the helm CLI": "クラスターの権限はオブジェクト単位で付与されています。このリリースの確認には %d 回のレビューが必要で、上限の %d 回を超えるため、helm CLI でアンインストールしてください",
   "Your cluster permissions do not allow deleting: %s": "クラスターの権限では次を削除できません: %s",
   "Your sign-in has expired. Reconnect.": "ログイン状態の有効期限が切れました。もう一度接続してください",
   "Your sign-in has expired. Sign in again.": "ログイン状態の有効期限が切れました。もう一度ログインしてください",

@@ -11,6 +11,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"sync"
 
 	"github.com/Hello-CTF/NexTerm/internal/ipc"
 	"github.com/Hello-CTF/NexTerm/internal/msg"
@@ -27,6 +28,10 @@ const (
 	HelmReleaseNamespaceAnnotation = "meta.helm.sh/release-namespace"
 	// helmAuditObjects caps each object list the uninstall audit row keeps.
 	helmAuditObjects = 50
+	// helmNameReviews caps the per-object permission reviews one plan sends when a kind-level review denies;
+	// helmReviewParallelism bounds those running at once.
+	helmNameReviews       = 500
+	helmReviewParallelism = 8
 )
 
 // helmUninstallOrder is Helm's UninstallOrder (pkg/release/v1/util/kind_sorter.go): kinds not listed go last,
@@ -274,22 +279,25 @@ func (c *client) servedElsewhere(ctx context.Context, item HelmPlanObject) (Kube
 }
 
 // uninstallDenied asks the API server whether the credentials may delete every object and storage object of the
-// plan. A permission check that cannot be made refuses the uninstall, since it would stop part way otherwise.
+// plan. A kind the review denies is asked again object by object, since RBAC may grant a verb for named objects only;
+// those reviews are capped at helmNameReviews, beyond which the plan is refused. A permission check that cannot be
+// made refuses the uninstall, since it would stop part way otherwise.
 func (c *client) uninstallDenied(ctx context.Context, plan HelmUninstallPlan, refs []helmRef) ([]string, error) {
 	// Each object is read before it is deleted, to check its owner, so it needs get as well as delete.
 	type check struct{ verb, namespace, group, resource string }
+	type target struct{ name, label string }
 	var checks []check
-	labels := map[check][]string{}
-	add := func(item check, label string) {
-		if _, seen := labels[item]; !seen {
+	targets := map[check][]target{}
+	add := func(item check, name, label string) {
+		if _, seen := targets[item]; !seen {
 			checks = append(checks, item)
 		}
-		labels[item] = append(labels[item], label)
+		targets[item] = append(targets[item], target{name, label})
 	}
 	for _, item := range plan.Delete {
 		if !item.Unserved {
-			add(check{"get", item.Namespace, item.resource.Group, item.resource.Resource}, item.label())
-			add(check{"delete", item.Namespace, item.resource.Group, item.resource.Resource}, item.label())
+			add(check{"get", item.Namespace, item.resource.Group, item.resource.Resource}, item.Name, item.label())
+			add(check{"delete", item.Namespace, item.resource.Group, item.resource.Resource}, item.Name, item.label())
 		}
 	}
 	for _, ref := range refs {
@@ -297,25 +305,104 @@ func (c *client) uninstallDenied(ctx context.Context, plan HelmUninstallPlan, re
 		if ref.driver == HelmDriverConfigMap {
 			resource = "configmaps"
 		}
-		add(check{"delete", ref.namespace, "", resource}, msg.Sprintf("release storage %s", ref.object))
+		add(check{"delete", ref.namespace, "", resource}, ref.object, msg.Sprintf("release storage %s", ref.object))
+	}
+	checkFailed := func(err error) error {
+		return ipc.WrapError(ipc.CodeForbidden, msg.Sprintf("The permission to uninstall cannot be checked: %s", errorText(err)), err)
+	}
+	// review is one per-name review: a target of a check the kind-level review denied.
+	type review struct {
+		check
+		target
+		allowed bool
+	}
+	var reviews []review
+	for _, item := range checks {
+		allowed, err := c.allowed(ctx, item.namespace, item.verb, item.group, item.resource, "")
+		if err != nil {
+			return nil, checkFailed(err)
+		}
+		if allowed {
+			continue
+		}
+		names := map[string]bool{}
+		for _, entry := range targets[item] {
+			if !names[entry.name] {
+				names[entry.name] = true
+				reviews = append(reviews, review{check: item, target: entry})
+			}
+		}
+	}
+	if len(reviews) > helmNameReviews {
+		return nil, ipc.NewError(ipc.CodeForbidden, msg.Sprintf("Your cluster permissions are granted per object; checking them for this release needs %d reviews, more than the %d allowed, so uninstall it with the helm CLI", len(reviews), helmNameReviews))
+	}
+	if err := reviewNames(ctx, len(reviews), func(index int) error {
+		item := &reviews[index]
+		allowed, err := c.allowedName(ctx, item.namespace, item.verb, item.group, item.resource, item.name)
+		item.allowed = allowed
+		return err
+	}); err != nil {
+		return nil, checkFailed(err)
+	}
+	type named struct {
+		check
+		name string
+	}
+	refused := map[named]bool{}
+	for _, item := range reviews {
+		if !item.allowed {
+			refused[named{item.check, item.name}] = true
+		}
 	}
 	var denied []string
 	seen := map[string]bool{}
 	for _, item := range checks {
-		allowed, err := c.allowed(ctx, item.namespace, item.verb, item.group, item.resource, "")
-		if err != nil {
-			return nil, ipc.WrapError(ipc.CodeForbidden, msg.Sprintf("The permission to uninstall cannot be checked: %s", errorText(err)), err)
-		}
-		if !allowed {
-			for _, label := range labels[item] {
-				if !seen[label] {
-					seen[label] = true
-					denied = append(denied, label)
-				}
+		for _, entry := range targets[item] {
+			if refused[named{item, entry.name}] && !seen[entry.label] {
+				seen[entry.label] = true
+				denied = append(denied, entry.label)
 			}
 		}
 	}
 	return denied, nil
+}
+
+// reviewNames runs count per-name reviews, at most helmReviewParallelism at once, and returns the first error.
+func reviewNames(ctx context.Context, count int, run func(index int) error) error {
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	var (
+		wg    sync.WaitGroup
+		once  sync.Once
+		first error
+	)
+	slots := make(chan struct{}, helmReviewParallelism)
+	for index := range count {
+		select {
+		case slots <- struct{}{}:
+		case <-ctx.Done():
+		}
+		if ctx.Err() != nil {
+			break
+		}
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			defer func() { <-slots }()
+			if err := run(index); err != nil {
+				once.Do(func() {
+					first = err
+					cancel()
+				})
+			}
+		}()
+	}
+	wg.Wait()
+	if first == nil && ctx.Err() != nil {
+		// The caller's context ended before every review ran.
+		first = context.Cause(ctx)
+	}
+	return first
 }
 
 func (s *Service) HelmUninstallPlan(ctx context.Context, assetID, namespace, release string) (HelmUninstallPlan, error) {

@@ -3155,6 +3155,7 @@
   "You must sign in to an account before turning on scheduled task sync": "Чтобы включить синхронизацию запланированных задач, сначала войдите в учётную запись",
   "You must sign in to an account before turning on status rule sync": "Чтобы включить синхронизацию правил состояния, сначала войдите в учётную запись",
   "You were removed from the preview by the sharer": "Владелец удалил вас из просмотра",
+  "Your cluster permissions are granted per object; checking them for this release needs %d reviews, more than the %d allowed, so uninstall it with the helm CLI": "Права в кластере выданы по отдельным объектам; их проверка для этого релиза требует %d проверок, больше допустимых %d, поэтому удалите его с помощью helm CLI",
   "Your cluster permissions do not allow deleting: %s": "Права в кластере не позволяют удалить: %s",
   "Your sign-in has expired. Reconnect.": "Срок действия входа истёк, подключитесь заново",
   "Your sign-in has expired. Sign in again.": "Срок действия входа истёк, войдите заново",

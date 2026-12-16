@@ -3155,6 +3155,7 @@
   "You must sign in to an account before turning on scheduled task sync": "예약 작업 동기화를 켜려면 먼저 계정에 로그인해야 합니다",
   "You must sign in to an account before turning on status rule sync": "상태 규칙 동기화를 켜려면 먼저 계정에 로그인해야 합니다",
   "You were removed from the preview by the sharer": "공유자가 미리보기에서 내보냈습니다",
+  "Your cluster permissions are granted per object; checking them for this release needs %d reviews, more than the %d allowed, so uninstall it with the helm CLI": "클러스터 권한이 객체별로 부여되어 있습니다. 이 릴리스를 확인하려면 %d번의 검토가 필요하며 허용된 %d번을 초과하므로 helm CLI로 제거하세요",
   "Your cluster permissions do not allow deleting: %s": "클러스터 권한으로는 다음을 삭제할 수 없습니다: %s",
   "Your sign-in has expired. Reconnect.": "로그인 상태가 만료되었습니다. 다시 연결하세요",
   "Your sign-in has expired. Sign in again.": "로그인 상태가 만료되었습니다. 다시 로그인하세요",

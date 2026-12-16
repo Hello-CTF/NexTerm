@@ -218,3 +218,72 @@ func TestHelmUninstallNeedsGetToCheckOwners(t *testing.T) {
 		t.Fatalf("err = %v, deleted %v", err, store.deletions())
 	}
 }
+
+// RBAC that grants get and delete only on named objects refuses the kind-level review; the uninstall then reviews
+// each object by name and goes on when every one is granted.
+func TestHelmUninstallChecksNameScopedPermissions(t *testing.T) {
+	fake, store := newHelmFixture(t)
+	fake.denied["get configmaps/"] = true
+	fake.denied["delete configmaps/"] = true
+	fake.denied["delete secrets/"] = true
+	fake.allowedNames["get configmaps web-config"] = true
+	fake.allowedNames["delete configmaps web-config"] = true
+	for revision := 1; revision <= 10; revision++ {
+		fake.allowedNames[fmt.Sprintf("delete secrets sh.helm.release.v1.web.v%d", revision)] = true
+	}
+	service := NewService(newResolver(fake.asset()))
+	ctx := context.Background()
+	plan, err := service.HelmUninstallPlan(ctx, "cluster-1", "apps", "web")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(plan.Denied) != 0 {
+		t.Fatalf("denied = %v", plan.Denied)
+	}
+	fake.mu.Lock()
+	reviews := fake.nameReviews
+	delete(fake.allowedNames, "delete secrets sh.helm.release.v1.web.v3")
+	fake.mu.Unlock()
+	if reviews != 12 {
+		t.Fatalf("name reviews = %d, want 12", reviews)
+	}
+	denied, err := service.HelmUninstallPlan(ctx, "cluster-1", "apps", "web")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(denied.Denied, []string{"release storage sh.helm.release.v1.web.v3"}) {
+		t.Fatalf("denied = %v", denied.Denied)
+	}
+	fake.mu.Lock()
+	fake.allowedNames["delete secrets sh.helm.release.v1.web.v3"] = true
+	fake.mu.Unlock()
+	result, err := service.HelmUninstall(ctx, "cluster-1", "apps", "web", plan.Digest, false, nil)
+	if err != nil || !result.StorageDeleted || len(result.Failed) != 0 {
+		t.Fatalf("result = %+v, %v", result, err)
+	}
+	if !slices.Contains(store.deletions(), "storage sh.helm.release.v1.web.v10") {
+		t.Fatalf("deletions = %v", store.deletions())
+	}
+}
+
+func TestHelmUninstallRefusesBeyondTheNameReviewCap(t *testing.T) {
+	var manifest strings.Builder
+	for index := range helmNameReviews + 1 {
+		fmt.Fprintf(&manifest, "---\napiVersion: v1\nkind: ConfigMap\nmetadata:\n  name: cm-%d\n", index)
+	}
+	fake, store := newHelmFixtureWith(t, manifest.String())
+	fake.denied["get configmaps/"] = true
+	service := NewService(newResolver(fake.asset()))
+	ctx := context.Background()
+	if _, err := service.HelmUninstallPlan(ctx, "cluster-1", "apps", "web"); ipcCode(err) != ipc.CodeForbidden || !strings.Contains(err.Error(), "501 reviews") {
+		t.Fatalf("err = %v", err)
+	}
+	if _, err := service.HelmUninstall(ctx, "cluster-1", "apps", "web", "digest", false, nil); ipcCode(err) != ipc.CodeForbidden || len(store.deletions()) != 0 {
+		t.Fatalf("err = %v, deleted %v", err, store.deletions())
+	}
+	fake.mu.Lock()
+	defer fake.mu.Unlock()
+	if fake.nameReviews != 0 {
+		t.Fatalf("%d name reviews were sent beyond the cap", fake.nameReviews)
+	}
+}

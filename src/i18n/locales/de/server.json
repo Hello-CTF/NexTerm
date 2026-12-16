@@ -3155,6 +3155,7 @@
   "You must sign in to an account before turning on scheduled task sync": "Melden Sie sich zuerst bei einem Konto an, um die Synchronisierung geplanter Aufgaben einzuschalten",
   "You must sign in to an account before turning on status rule sync": "Melden Sie sich zuerst bei einem Konto an, um die Synchronisierung der Statusregeln einzuschalten",
   "You were removed from the preview by the sharer": "Du wurdest vom Teilenden aus der Vorschau entfernt",
+  "Your cluster permissions are granted per object; checking them for this release needs %d reviews, more than the %d allowed, so uninstall it with the helm CLI": "Ihre Cluster-Berechtigungen gelten pro Objekt; ihre Prüfung für dieses Release erfordert %d Überprüfungen, mehr als die erlaubten %d, deinstallieren Sie es daher mit der helm-CLI",
   "Your cluster permissions do not allow deleting: %s": "Ihre Cluster-Berechtigungen erlauben das Löschen nicht: %s",
   "Your sign-in has expired. Reconnect.": "Die Anmeldung ist abgelaufen. Bitte verbinden Sie sich erneut.",
   "Your sign-in has expired. Sign in again.": "Die Anmeldung ist abgelaufen. Bitte melden Sie sich erneut an.",
