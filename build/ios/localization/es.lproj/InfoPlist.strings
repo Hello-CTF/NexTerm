@@ -2,3 +2,4 @@
 "NSFaceIDUsageDescription" = "Usar Face ID para desbloquear rápidamente la clave de datos de NexTerm";
 "NSLocationWhenInUseUsageDescription" = "El componente web integrado puede solicitar acceso a la ubicación; NexTerm nunca obtiene su ubicación por sí mismo";
 "NSMicrophoneUsageDescription" = "NexTerm graba audio mientras usas la entrada de voz y lo envía al servicio de reconocimiento de voz que elegiste; las grabaciones nunca se guardan";
+"NSSpeechRecognitionUsageDescription" = "Si eliges el reconocimiento de voz integrado para la entrada de voz, NexTerm envía lo que dices al reconocimiento de voz de Apple; las grabaciones nunca se guardan";

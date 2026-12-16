@@ -134,7 +134,7 @@ describe("browser speech engine", () => {
     for (const code of ["not-allowed", "service-not-allowed", "audio-capture", "network", "no-speech", "aborted"]) {
       FakeRecognition.last!.onerror?.({ error: code });
     }
-    expect(errors).toEqual(["denied", "denied", "no-device", "network", "failed"]);
+    expect(errors).toEqual(["denied", "speech-service", "no-device", "network", "failed"]);
     recognizer.abort();
     expect(FakeRecognition.last!.aborted).toBe(1);
   });

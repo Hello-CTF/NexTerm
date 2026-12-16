@@ -1,6 +1,6 @@
-// The browser's own speech recognition (Web Speech API). It needs no key, but it exists only in some browsers
-// (Chrome, Edge, Safari), not in the desktop or mobile app webviews, and the browser vendor decides where the audio
-// is processed: Chrome sends it to Google.
+// The browser's own speech recognition (Web Speech API). It needs no key, but it exists only in some engines
+// (Chrome, Edge, Safari, and WebKit webviews such as the macOS app), and the browser vendor decides where the audio
+// is processed: Chrome sends it to Google, WebKit uses Apple's speech recognition.
 
 import type { VoiceCaptureErrorKind } from "./audioCapture";
 
@@ -42,7 +42,7 @@ export function browserSpeechAvailable(): boolean {
 }
 
 export class BrowserSpeechError extends Error {
-  constructor(readonly kind: VoiceCaptureErrorKind | "network" | "no-speech") {
+  constructor(readonly kind: VoiceCaptureErrorKind | "network" | "no-speech" | "speech-service") {
     super(kind);
     this.name = "BrowserSpeechError";
   }
@@ -58,8 +58,11 @@ export interface BrowserRecognizer {
 function speechErrorKind(code: string): BrowserSpeechError["kind"] {
   switch (code) {
     case "not-allowed":
-    case "service-not-allowed":
       return "denied";
+    // The engine refuses its recognition service itself: WebKit reports it when the app may not use Apple's speech
+    // recognition, Chrome when the service is disabled. Microphone settings do not fix it.
+    case "service-not-allowed":
+      return "speech-service";
     case "audio-capture":
       return "no-device";
     case "network":

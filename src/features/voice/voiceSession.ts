@@ -27,6 +27,7 @@ export type VoiceErrorKind =
   | "busy"
   | "not-configured"
   | "network"
+  | "speech-service"
   | "empty"
   | "no-speech"
   | "provider";
@@ -254,6 +255,7 @@ function captureKind(kind: string): VoiceErrorKind {
     case "no-device":
     case "busy":
     case "network":
+    case "speech-service":
       return kind;
     case "no-speech":
       return "no-speech";

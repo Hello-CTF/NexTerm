@@ -2,3 +2,4 @@
 "NSFaceIDUsageDescription" = "使用 Face ID 快速解鎖 NexTerm 資料金鑰";
 "NSLocationWhenInUseUsageDescription" = "內建網頁元件可能會要求定位權限；NexTerm 不會主動取得您的位置資訊";
 "NSMicrophoneUsageDescription" = "NexTerm 在你使用語音輸入時錄音，並傳送到你選擇的語音辨識服務；不會儲存錄音";
+"NSSpeechRecognitionUsageDescription" = "當你在語音輸入中選擇內建語音辨識時，NexTerm 會把你的語音傳送給 Apple 的語音辨識；不會儲存錄音";
