@@ -156,11 +156,24 @@ func (e *Egress) OperatorProxy(ctx context.Context, proxy ProxyFunc, dial DialFu
 	var proxies sync.Map
 	checkedProxy := func(request *http.Request) (*url.URL, error) {
 		proxyURL, err := proxy(request)
-		if err != nil || proxyURL == nil {
+		if err != nil {
 			return proxyURL, err
 		}
-		if err := e.Check(e.ownerContext(request.Context(), owner), request.URL.Hostname()); err != nil {
-			return nil, err
+		ctx := e.ownerContext(request.Context(), owner)
+		if proxyURL == nil {
+			// A direct request to the operator's proxy address would skip the check in the dialer.
+			if _, operator := proxies.Load(proxyAddress(request.URL)); operator {
+				return nil, e.Check(ctx, request.URL.Hostname())
+			}
+			return nil, nil
+		}
+		// The proxy resolves the host, possibly where this server cannot: a name that does not resolve here is left
+		// to it, and only an address judged here is refused.
+		if _, err := e.guard.Check(ctx, request.URL.Hostname()); err != nil {
+			var guardErr *Error
+			if !errors.As(err, &guardErr) || guardErr.Refused() {
+				return nil, e.UserError(err)
+			}
 		}
 		proxies.Store(proxyAddress(proxyURL), struct{}{})
 		return proxyURL, nil
@@ -174,7 +187,7 @@ func (e *Egress) OperatorProxy(ctx context.Context, proxy ProxyFunc, dial DialFu
 	return checkedProxy, checkedDial
 }
 
-// proxyAddress is the host:port net/http dials for a proxy URL.
+// proxyAddress is the host:port net/http dials for a proxy or request URL.
 func proxyAddress(proxyURL *url.URL) string {
 	port := proxyURL.Port()
 	if port == "" {

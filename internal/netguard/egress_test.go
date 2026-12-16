@@ -177,7 +177,7 @@ func TestEgressTransportRefusesARedirectToARefusedTarget(t *testing.T) {
 
 func TestEgressOperatorProxy(t *testing.T) {
 	switches := &egressSwitches{}
-	egress, _ := newTestEgress(t, switches, nil)
+	egress, _ := newTestEgress(t, switches, &sequenceResolver{})
 	var proxied atomic.Int32
 	// The operator's proxy listens on loopback, which accounts may not reach; it answers every request itself.
 	proxy := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
@@ -186,7 +186,13 @@ func TestEgressOperatorProxy(t *testing.T) {
 	}))
 	defer proxy.Close()
 	proxyURL, _ := url.Parse(proxy.URL)
-	transport := &http.Transport{Proxy: http.ProxyURL(proxyURL)}
+	// Like the environment's proxy, it is not used for loopback hosts.
+	transport := &http.Transport{Proxy: func(request *http.Request) (*url.URL, error) {
+		if addr, err := netip.ParseAddr(request.URL.Hostname()); err == nil && addr.IsLoopback() {
+			return nil, nil
+		}
+		return proxyURL, nil
+	}}
 	egress.GuardTransport(context.Background(), transport, true)
 	client := &http.Client{Transport: transport}
 	response, err := client.Get("http://8.8.8.8/v1/models")
@@ -196,8 +202,17 @@ func TestEgressOperatorProxy(t *testing.T) {
 	_ = response.Body.Close()
 	_, err = client.Get("http://169.254.169.254/latest/meta-data/")
 	requireForbidden(t, err, "link-local or cloud metadata address")
-	if proxied.Load() != 1 {
-		t.Fatalf("the proxy saw %d requests, want 1", proxied.Load())
+	// A name this server cannot resolve is left to the proxy, which may resolve it.
+	response, err = client.Get("http://only-the-proxy-resolves.example/v1/models")
+	if err != nil {
+		t.Fatalf("an unresolvable name through the operator's proxy: %v", err)
+	}
+	_ = response.Body.Close()
+	// The proxy's own address, reached directly, is not an exemption for a request.
+	_, err = client.Get(proxy.URL + "/admin")
+	requireForbidden(t, err, "An administrator can allow connections to the server host")
+	if proxied.Load() != 2 {
+		t.Fatalf("the proxy saw %d requests, want 2", proxied.Load())
 	}
 	// A proxy the account chose is a target like any other.
 	account := &http.Transport{Proxy: http.ProxyURL(proxyURL)}
