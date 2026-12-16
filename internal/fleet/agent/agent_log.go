@@ -1,6 +1,7 @@
 package agent
 
 import (
+	"errors"
 	"io"
 	"path/filepath"
 
@@ -28,6 +29,12 @@ func newAgentLogger(dataDir string, getenv func(string) string, stderr io.Writer
 	options.MaxFileBytes = agentLogMaxBytes
 	options.MaxBackups = agentLogBackups
 	logDir := filepath.Join(dataDir, "logs")
-	logger, fileErr = applog.NewLoggerWithOptions(platform.Paths{DataDir: dataDir, LogDir: logDir, LogFile: filepath.Join(logDir, agentLogName)}, stderr, options)
-	return logger, fileErr, envErr
+	if err := protectAgentLogDir(logDir); err != nil {
+		// An unprotected directory is never written to.
+		options.File = applog.FileOff
+		fileErr = err
+	}
+	var openErr error
+	logger, openErr = applog.NewLoggerWithOptions(platform.Paths{DataDir: dataDir, LogDir: logDir, LogFile: filepath.Join(logDir, agentLogName)}, stderr, options)
+	return logger, errors.Join(fileErr, openErr), envErr
 }
