@@ -23,6 +23,7 @@ const mocks = vi.hoisted(() => ({
   promptText: vi.fn(),
   toast: vi.fn(),
   closeWatch: vi.fn(),
+  helmReleases: vi.fn(),
 }));
 vi.mock("../../ipc/kubeApi", async (importOriginal) => {
   const actual = await importOriginal<typeof import("../../ipc/kubeApi")>();
@@ -41,6 +42,7 @@ vi.mock("../../ipc/kubeApi", async (importOriginal) => {
       restart: mocks.restart,
       replicas: mocks.replicas,
       approveExecPlugin: mocks.approveExecPlugin,
+      helmReleases: mocks.helmReleases,
     },
   };
 });
@@ -121,6 +123,19 @@ describe("KubePanel", () => {
     expect(tableText()).toContain("web-2");
     act(() => emit({ type: "DELETED", rows: [row("web-1", "")] }));
     expect(tableText()).not.toContain("web-1");
+  });
+
+  it("switches to the Helm releases of the namespace and stops watching the list", async () => {
+    mocks.helmReleases.mockResolvedValue({ releases: [{ name: "shop", namespace: "apps", revision: 2, status: "deployed", chart: "shop", chartVersion: "0.2.0", driver: "secret" }] });
+    mountPanel();
+    await flushUntil(() => mocks.watch.mock.calls.length === 1);
+    clickButton(mounted!.container, "Helm releases");
+    await flushUntil(() => (mounted!.container.querySelector('[data-testid="kube-helm-table"]')?.textContent ?? "").includes("0.2.0"));
+    expect(mocks.helmReleases).toHaveBeenCalledWith("k-1", "apps");
+    expect(mocks.closeWatch).toHaveBeenCalledTimes(1);
+    expect(mounted!.container.querySelector('[data-testid="kube-table"]')).toBeNull();
+    clickButton(mounted!.container, "Resources");
+    await flushUntil(() => tableText().includes("web-1"));
   });
 
   it("watches only the visible list", async () => {

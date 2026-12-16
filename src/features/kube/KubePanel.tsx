@@ -28,6 +28,7 @@ import { useKubeTable } from "./useKubeTable";
 import { KubeCreateDialog, KubeEditDialog, type ProductionChallengeHandler } from "./KubeYamlDialogs";
 import { KubePortForward } from "./KubePortForward";
 import { firstPort } from "./kubeForward";
+import { KubeHelm } from "./KubeHelm";
 
 const SERVICES: KubeResourceRef = { group: "", version: "v1", resource: "services" };
 
@@ -70,13 +71,14 @@ export function KubePanel({ assetId, visible }: { assetId: string; visible: bool
   const [selectedUid, setSelectedUid] = useState<string | null>(null);
   const [pending, setPending] = useState<PendingProduction | null>(null);
   const [yamlDialog, setYamlDialog] = useState<"edit" | "create" | "forward" | null>(null);
+  const [view, setView] = useState<"resources" | "helm">("resources");
   const challengeYaml: ProductionChallengeHandler = (challenge, summary, retry) => setPending({ challenge, summary, retry });
 
   const currentNamespace = namespace ?? info.data?.defaultNamespace ?? "default";
   const resources = useMemo(() => info.data?.resources ?? [], [info.data]);
   const current: KubeResource | undefined = resources.find((item) => sameResource(item, resource));
   const listNamespace = current && !current.namespaced ? "" : currentNamespace === ALL_NAMESPACES ? "" : currentNamespace;
-  const table = useKubeTable(assetId, info.isSuccess ? resource : null, listNamespace, visible);
+  const table = useKubeTable(assetId, info.isSuccess ? resource : null, listNamespace, visible && view === "resources");
   const selected = table.rows.find((row) => row.uid === selectedUid) ?? null;
   // Permissions are checked in the namespace of the selected object, so "All namespaces" does not ask for cluster-wide rights.
   const accessNamespace = selected?.namespace ?? listNamespace;
@@ -198,99 +200,112 @@ export function KubePanel({ assetId, visible }: { assetId: string; visible: bool
       <div className="flex flex-wrap items-center gap-2">
         {production && <ProductionEnvironmentBadge environment={production.environment} production={production.production} />}
         <span className="text-xs text-neutral-500">{info.data?.version}</span>
-        <Select
-          ariaLabel={t("Resource kind")}
-          value={resourceKey(resource)}
-          options={kindOptions}
-          onChange={(key) => {
-            const next = resources.find((item) => resourceKey(item) === key);
-            if (next) setResource({ group: next.group, version: next.version, resource: next.resource });
-          }}
-        />
-        {(!current || current.namespaced) && (
-          <Select ariaLabel={t("Namespace")} value={currentNamespace} options={namespaceOptions} onChange={setNamespace} />
-        )}
-        <input className="nx-input w-48" placeholder={t("Filter by name")} aria-label={t("Filter by name")} value={filter} onChange={(event) => setFilter(event.target.value)} />
-        <button type="button" className="nx-btn nx-btn-outline" onClick={table.reload}>{t("Refresh")}</button>
-        <button type="button" className="nx-btn nx-btn-outline" onClick={() => setYamlDialog("create")}>{t("Create from YAML")}</button>
-        {table.loading && <span className="text-xs text-neutral-500">{t("Loading…")}</span>}
-        {table.watchError && <span className="text-xs text-amber-300">{table.watchError}</span>}
-        {table.retryAt !== null && (
-          <span className="text-xs text-amber-300" data-testid="kube-retrying">
-            {t("Retrying at {time}", { time: new Date(table.retryAt).toLocaleTimeString() })}
-          </span>
-        )}
+        <button type="button" className="nx-btn nx-btn-outline" aria-pressed={view === "helm"} onClick={() => setView(view === "helm" ? "resources" : "helm")}>
+          {view === "helm" ? t("Resources") : t("Helm releases")}
+        </button>
+        {view === "helm" && <Select ariaLabel={t("Namespace")} value={currentNamespace} options={namespaceOptions} onChange={setNamespace} />}
       </div>
-      {info.data?.partialErrors && info.data.partialErrors.length > 0 && (
-        <div className="text-xs text-amber-300">{t("Some API groups could not be read: {groups}", { groups: info.data.partialErrors.join(", ") })}</div>
+      {view === "helm" && (
+        <KubeHelm assetId={assetId} namespace={currentNamespace === ALL_NAMESPACES ? "" : currentNamespace} onProductionChallenge={challengeYaml} />
       )}
-      {table.error && <div className="text-xs text-red-300">{table.error}</div>}
-      {table.truncated && <div className="text-xs text-amber-300">{t("Only the first rows are shown; narrow the namespace to see the rest")}</div>}
-      <div className="min-h-0 flex-1 overflow-auto rounded border border-neutral-800">
-        <table className="w-full text-left text-xs" data-testid="kube-table">
-          <thead className="sticky top-0 bg-neutral-900">
-            <tr>
-              {listNamespace === "" && current?.namespaced && <th className="whitespace-nowrap px-2 py-1">{t("Namespace")}</th>}
-              {table.columns.filter((column) => column.priority === 0).map((column) => (
-                <th key={column.name} className="whitespace-nowrap px-2 py-1" title={column.description}>{column.name}</th>
-              ))}
-            </tr>
-          </thead>
-          <tbody>
-            {rows.map((row) => (
-              <tr
-                key={row.uid}
-                tabIndex={0}
-                aria-selected={row.uid === selectedUid}
-                className={`cursor-pointer border-t border-neutral-800/60 ${row.uid === selectedUid ? "bg-neutral-800" : "hover:bg-neutral-900"}`}
-                onClick={() => setSelectedUid(row.uid)}
-                onKeyDown={(event) => {
-                  if (event.key === "Enter") setSelectedUid(row.uid);
-                  if (event.key === "ArrowDown") (event.currentTarget.nextElementSibling as HTMLElement | null)?.focus();
-                  if (event.key === "ArrowUp") (event.currentTarget.previousElementSibling as HTMLElement | null)?.focus();
-                }}
-              >
-                {listNamespace === "" && current?.namespaced && <td className="whitespace-nowrap px-2 py-1 text-neutral-400">{row.namespace}</td>}
-                {table.columns.map((column, index) => column.priority === 0 && (
-                  <td key={column.name} className="whitespace-nowrap px-2 py-1">{cellText(row.cells[index])}</td>
-                ))}
-              </tr>
-            ))}
-          </tbody>
-        </table>
-        {!table.loading && !table.error && rows.length === 0 && <div className="p-3 text-xs text-neutral-500">{t("No resources")}</div>}
-      </div>
-      {selected && (
-        <div className="flex h-[45%] min-h-0 flex-col gap-2 rounded border border-neutral-800 p-2">
-          <div className="flex items-center gap-2">
-            <span className="min-w-0 flex-1 truncate font-medium" title={`${selected.namespace ? `${selected.namespace}/` : ""}${selected.name}`}>
-              {selected.namespace ? `${selected.namespace}/` : ""}
-              {selected.name}
-            </span>
-            <button type="button" className="nx-btn nx-btn-outline" disabled={!can.patch} title={can.patch ? undefined : denied} onClick={() => setYamlDialog("edit")}>{t("Edit")}</button>
-            {/* Port forwarding is desktop only: in the browser its port would open on the NexTerm host. */}
-            {forwardKind && !WEB && (
-              <button type="button" className="nx-btn nx-btn-outline" disabled={!can.portForward} title={can.portForward ? undefined : denied} onClick={() => setYamlDialog("forward")}>{t("Port forward")}</button>
+      {view === "resources" && (
+        <>
+          <div className="flex flex-wrap items-center gap-2">
+            <Select
+              ariaLabel={t("Resource kind")}
+              value={resourceKey(resource)}
+              options={kindOptions}
+              onChange={(key) => {
+                const next = resources.find((item) => resourceKey(item) === key);
+                if (next) setResource({ group: next.group, version: next.version, resource: next.resource });
+              }}
+            />
+            {(!current || current.namespaced) && (
+              <Select ariaLabel={t("Namespace")} value={currentNamespace} options={namespaceOptions} onChange={setNamespace} />
             )}
-            {isScalable(resource) && (
-              <button type="button" className="nx-btn nx-btn-outline" disabled={!can.scale} title={can.scale ? undefined : denied} onClick={() => void scaleRow(selected)}>{t("Scale")}</button>
+            <input className="nx-input w-48" placeholder={t("Filter by name")} aria-label={t("Filter by name")} value={filter} onChange={(event) => setFilter(event.target.value)} />
+            <button type="button" className="nx-btn nx-btn-outline" onClick={table.reload}>{t("Refresh")}</button>
+            <button type="button" className="nx-btn nx-btn-outline" onClick={() => setYamlDialog("create")}>{t("Create from YAML")}</button>
+            {table.loading && <span className="text-xs text-neutral-500">{t("Loading…")}</span>}
+            {table.watchError && <span className="text-xs text-amber-300">{table.watchError}</span>}
+            {table.retryAt !== null && (
+              <span className="text-xs text-amber-300" data-testid="kube-retrying">
+                {t("Retrying at {time}", { time: new Date(table.retryAt).toLocaleTimeString() })}
+              </span>
             )}
-            {isRestartable(resource) && (
-              <button type="button" className="nx-btn nx-btn-outline" disabled={!can.patch} title={can.patch ? undefined : denied} onClick={() => void restartRow(selected)}>{t("Restart")}</button>
-            )}
-            <button type="button" className="nx-btn nx-btn-danger" disabled={!can.delete} title={can.delete ? undefined : denied} onClick={() => void deleteRow(selected)}>{t("Delete")}</button>
-            <button type="button" className="nx-btn nx-btn-ghost" aria-label={t("Close details")} onClick={() => setSelectedUid(null)}>×</button>
           </div>
-          <KubeDetail
-            key={selected.uid}
-            assetId={assetId}
-            resource={resource}
-            row={selected}
-            canExec={can.exec}
-            canLogs={can.logs}
-            onProductionChallenge={(challenge, retry) => setPending({ challenge, summary: `kubectl exec ${selected.name}`, retry })}
-          />
-        </div>
+          {info.data?.partialErrors && info.data.partialErrors.length > 0 && (
+            <div className="text-xs text-amber-300">{t("Some API groups could not be read: {groups}", { groups: info.data.partialErrors.join(", ") })}</div>
+          )}
+          {table.error && <div className="text-xs text-red-300">{table.error}</div>}
+          {table.truncated && <div className="text-xs text-amber-300">{t("Only the first rows are shown; narrow the namespace to see the rest")}</div>}
+          <div className="min-h-0 flex-1 overflow-auto rounded border border-neutral-800">
+            <table className="w-full text-left text-xs" data-testid="kube-table">
+              <thead className="sticky top-0 bg-neutral-900">
+                <tr>
+                  {listNamespace === "" && current?.namespaced && <th className="whitespace-nowrap px-2 py-1">{t("Namespace")}</th>}
+                  {table.columns.filter((column) => column.priority === 0).map((column) => (
+                    <th key={column.name} className="whitespace-nowrap px-2 py-1" title={column.description}>{column.name}</th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody>
+                {rows.map((row) => (
+                  <tr
+                    key={row.uid}
+                    tabIndex={0}
+                    aria-selected={row.uid === selectedUid}
+                    className={`cursor-pointer border-t border-neutral-800/60 ${row.uid === selectedUid ? "bg-neutral-800" : "hover:bg-neutral-900"}`}
+                    onClick={() => setSelectedUid(row.uid)}
+                    onKeyDown={(event) => {
+                      if (event.key === "Enter") setSelectedUid(row.uid);
+                      if (event.key === "ArrowDown") (event.currentTarget.nextElementSibling as HTMLElement | null)?.focus();
+                      if (event.key === "ArrowUp") (event.currentTarget.previousElementSibling as HTMLElement | null)?.focus();
+                    }}
+                  >
+                    {listNamespace === "" && current?.namespaced && <td className="whitespace-nowrap px-2 py-1 text-neutral-400">{row.namespace}</td>}
+                    {table.columns.map((column, index) => column.priority === 0 && (
+                      <td key={column.name} className="whitespace-nowrap px-2 py-1">{cellText(row.cells[index])}</td>
+                    ))}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+            {!table.loading && !table.error && rows.length === 0 && <div className="p-3 text-xs text-neutral-500">{t("No resources")}</div>}
+          </div>
+          {selected && (
+            <div className="flex h-[45%] min-h-0 flex-col gap-2 rounded border border-neutral-800 p-2">
+              <div className="flex items-center gap-2">
+                <span className="min-w-0 flex-1 truncate font-medium" title={`${selected.namespace ? `${selected.namespace}/` : ""}${selected.name}`}>
+                  {selected.namespace ? `${selected.namespace}/` : ""}
+                  {selected.name}
+                </span>
+                <button type="button" className="nx-btn nx-btn-outline" disabled={!can.patch} title={can.patch ? undefined : denied} onClick={() => setYamlDialog("edit")}>{t("Edit")}</button>
+                {/* Port forwarding is desktop only: in the browser its port would open on the NexTerm host. */}
+                {forwardKind && !WEB && (
+                  <button type="button" className="nx-btn nx-btn-outline" disabled={!can.portForward} title={can.portForward ? undefined : denied} onClick={() => setYamlDialog("forward")}>{t("Port forward")}</button>
+                )}
+                {isScalable(resource) && (
+                  <button type="button" className="nx-btn nx-btn-outline" disabled={!can.scale} title={can.scale ? undefined : denied} onClick={() => void scaleRow(selected)}>{t("Scale")}</button>
+                )}
+                {isRestartable(resource) && (
+                  <button type="button" className="nx-btn nx-btn-outline" disabled={!can.patch} title={can.patch ? undefined : denied} onClick={() => void restartRow(selected)}>{t("Restart")}</button>
+                )}
+                <button type="button" className="nx-btn nx-btn-danger" disabled={!can.delete} title={can.delete ? undefined : denied} onClick={() => void deleteRow(selected)}>{t("Delete")}</button>
+                <button type="button" className="nx-btn nx-btn-ghost" aria-label={t("Close details")} onClick={() => setSelectedUid(null)}>×</button>
+              </div>
+              <KubeDetail
+                key={selected.uid}
+                assetId={assetId}
+                resource={resource}
+                row={selected}
+                canExec={can.exec}
+                canLogs={can.logs}
+                onProductionChallenge={(challenge, retry) => setPending({ challenge, summary: `kubectl exec ${selected.name}`, retry })}
+              />
+            </div>
+          )}
+        </>
       )}
       {yamlDialog === "edit" && selected && (
         <KubeEditDialog

@@ -18,7 +18,7 @@ export type ProductionChallengeHandler = (
   retry: (environmentNames: string[]) => void,
 ) => void;
 
-function YamlModal({ title, onClose, children, footer }: { title: string; onClose: () => void; children: ReactNode; footer: ReactNode }) {
+export function YamlModal({ title, onClose, children, footer }: { title: string; onClose: () => void; children: ReactNode; footer: ReactNode }) {
   return createPortal(
     <div className="nx-overlay">
       <div className="nx-modal nx-modal-lg flex h-[80vh] flex-col" role="dialog" aria-modal="true" aria-label={title}>
