@@ -1456,6 +1456,7 @@
   "Could not save the layout template: {value}": "レイアウトテンプレートを保存できませんでした：{value}",
   "Could not save the maximum steps per answer: {value}": "1 回の回答の最大ステップ数を保存できませんでした：{value}",
   "Could not save the mute setting: {value}": "ミュート設定を保存できませんでした：{value}",
+  "Could not save the notification types: {value}": "通知の種類を保存できませんでした：{value}",
   "Could not save {name}: {value}": "{name} を保存できませんでした：{value}",
   "Could not set the connection method: {message}": "接続方式を設定できませんでした：{message}",
   "Could not start the chat: {value}": "チャットを開始できませんでした: {value}",

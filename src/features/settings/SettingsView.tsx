@@ -1030,7 +1030,6 @@ export function SettingsView({ active = true }: { active?: boolean }) {
           <div className="mb-3 flex flex-wrap items-center gap-x-2 gap-y-1.5">
             <IconBell size={15} className="text-neutral-400" />
             <span className="nx-card-title">{t("Notifications")}</span>
-            <SyncScopeBadge scope="local" />
           </div>
           <NotificationSettings />
         </section>

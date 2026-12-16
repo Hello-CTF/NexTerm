@@ -1495,6 +1495,7 @@
   "Could not save the layout template: {value}": "Layoutvorlage konnte nicht gespeichert werden: {value}",
   "Could not save the maximum steps per answer: {value}": "Maximale Schritte pro Antwort konnten nicht gespeichert werden: {value}",
   "Could not save the mute setting: {value}": "Die Stummschaltung konnte nicht gespeichert werden: {value}",
+  "Could not save the notification types: {value}": "Benachrichtigungskategorien konnten nicht gespeichert werden: {value}",
   "Could not save {name}: {value}": "{name} konnte nicht gespeichert werden: {value}",
   "Could not set the connection method: {message}": "Verbindungsart konnte nicht festgelegt werden: {message}",
   "Could not start the chat: {value}": "Chat konnte nicht gestartet werden: {value}",
