@@ -55,7 +55,7 @@ func TestSavedRuleLegacyRetryRechecksAssetTombstone(t *testing.T) {
 	var retryListeners atomic.Int32
 	fixture.service.listen = func(network, address string) (net.Listener, error) {
 		retryListeners.Add(1)
-		return net.Listen(network, address)
+		return savedRuleListen(network, address)
 	}
 	dispatcher := registerLegacyForwardCommands(t, fixture.service)
 	response := dispatchLegacyForward(t, dispatcher, fixture.ctx, "forward_retry", retryRequest{ID: rule.ID, SessionID: fixture.connected.ID})
@@ -94,7 +94,7 @@ func TestSavedRuleLegacyRetryRejectsChangedPersistentConfig(t *testing.T) {
 	var retryListeners atomic.Int32
 	fixture.service.listen = func(network, address string) (net.Listener, error) {
 		retryListeners.Add(1)
-		return net.Listen(network, address)
+		return savedRuleListen(network, address)
 	}
 	dispatcher := registerLegacyForwardCommands(t, fixture.service)
 	response := dispatchLegacyForward(t, dispatcher, fixture.ctx, "forward_retry", retryRequest{ID: rule.ID})
@@ -117,7 +117,7 @@ func TestSavedRuleLegacyRetryPreservesPersistentLifecycle(t *testing.T) {
 	}
 	fixture.service.FailSession(fixture.connected.ID, "session disconnected")
 	fixture.service.listen = func(network, address string) (net.Listener, error) {
-		listener, err := net.Listen(network, address)
+		listener, err := savedRuleListen(network, address)
 		if err != nil {
 			return nil, err
 		}
@@ -156,7 +156,7 @@ func TestSavedRuleLegacyRemoveFailureStillBlocksDeleteRule(t *testing.T) {
 	fixture.service.rules = observer
 	rule := fixture.saveRule(t, freeSavedRulePort(t))
 	fixture.service.listen = func(network, address string) (net.Listener, error) {
-		listener, err := net.Listen(network, address)
+		listener, err := savedRuleListen(network, address)
 		if err != nil {
 			return nil, err
 		}
@@ -203,7 +203,7 @@ func installBlockingCloseListener(t *testing.T, fixture *savedRuleFixture) (*blo
 	t.Helper()
 	listener := &blockingCloseListener{entered: make(chan struct{}), release: make(chan struct{})}
 	fixture.service.listen = func(network, address string) (net.Listener, error) {
-		inner, err := net.Listen(network, address)
+		inner, err := savedRuleListen(network, address)
 		if err != nil {
 			return nil, err
 		}

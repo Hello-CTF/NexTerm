@@ -47,6 +47,7 @@ func newSavedRuleService(t *testing.T, db *store.Store, manager *session.Manager
 		HandshakeTimeout: time.Second,
 		CloseTimeout:     time.Second,
 	})
+	service.listen = savedRuleListen
 	t.Cleanup(func() { _ = service.Close() })
 	return service
 }
@@ -88,26 +89,54 @@ func newSavedRuleFixtureAccess(t *testing.T, openAccess bool) *savedRuleFixture 
 	return &savedRuleFixture{db: db, manager: manager, service: service, ctx: ctx, asset: asset, connected: connected, transport: transport}
 }
 
-// freeSavedRulePort returns a loopback port a saved rule can listen on. Ports below the operating systems' ephemeral
-// ranges are probed, because a kernel-assigned port is also what outgoing connections of other tests take, which
-// made a port that was free at probe time occupied by the time the rule started.
+// reservedSavedRulePorts holds the listeners of ports freeSavedRulePort reserved, by address, until the service under
+// test takes them through savedRuleListen. Holding the port open from the probe to the bind leaves no window in which
+// another process can take it.
+var reservedSavedRulePorts sync.Map
+
+// freeSavedRulePort reserves a loopback port a saved rule can listen on. Saved rules listen on a fixed port, so the
+// test binds the port here and keeps it open; savedRuleListen hands that listener to the service. Ports below the
+// operating systems' ephemeral ranges are used, because a kernel-assigned port is also what outgoing connections of
+// other tests take, and a rule that is stopped and started again binds its port anew.
 func freeSavedRulePort(t *testing.T) int32 {
 	t.Helper()
 	const first, count = 20000, 10000
 	offset := rand.IntN(count)
 	for i := 0; i < count; i++ {
 		port := first + (offset+i)%count
-		listener, err := net.Listen("tcp", net.JoinHostPort("127.0.0.1", strconv.Itoa(port)))
+		address := net.JoinHostPort("127.0.0.1", strconv.Itoa(port))
+		listener, err := net.Listen("tcp", address)
 		if err != nil {
 			continue
 		}
-		if err := listener.Close(); err != nil {
-			t.Fatal(err)
-		}
+		reservedSavedRulePorts.Store(address, listener)
+		t.Cleanup(func() {
+			if unclaimed, ok := reservedSavedRulePorts.LoadAndDelete(address); ok {
+				_ = unclaimed.(net.Listener).Close()
+			}
+		})
 		return int32(port)
 	}
 	t.Fatal("no free loopback port in the test range")
 	return 0
+}
+
+// savedRuleListen hands over a reserved port's listener once and otherwise listens anew.
+func savedRuleListen(network, address string) (net.Listener, error) {
+	if reserved, ok := reservedSavedRulePorts.LoadAndDelete(address); ok {
+		return reserved.(net.Listener), nil
+	}
+	return net.Listen(network, address)
+}
+
+// occupySavedRulePort returns a listener holding the rule's port, for tests of a port that is taken.
+func occupySavedRulePort(t *testing.T, port int32) net.Listener {
+	t.Helper()
+	listener, err := savedRuleListen("tcp", net.JoinHostPort("127.0.0.1", strconv.Itoa(int(port))))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return listener
 }
 
 func requireSavedRuleCode(t *testing.T, err error, code ipc.Code) {
@@ -140,7 +169,7 @@ func TestSavedRuleConcurrentStartUsesStableIDAndOneLoopbackListener(t *testing.T
 		if address != want {
 			t.Errorf("listen address = %q, want %q", address, want)
 		}
-		return net.Listen(network, address)
+		return savedRuleListen(network, address)
 	}
 
 	const starts = 8
@@ -233,10 +262,7 @@ func TestSavedRuleRejectsWrongSessionDeletedAssetAndPortConflict(t *testing.T) {
 	_, err = fixture.service.StartRule(foreignCtx, rule.ID, foreignSession.ID)
 	requireSavedRuleCode(t, err, ipc.CodeNotFound)
 
-	occupied, err := net.Listen("tcp", net.JoinHostPort("127.0.0.1", strconv.Itoa(int(rule.ListenPort))))
-	if err != nil {
-		t.Fatal(err)
-	}
+	occupied := occupySavedRulePort(t, rule.ListenPort)
 	_, err = fixture.service.StartRule(fixture.ctx, rule.ID, fixture.connected.ID)
 	requireSavedRuleCode(t, err, ipc.CodeInternal)
 	if err := occupied.Close(); err != nil {
@@ -345,7 +371,7 @@ func TestSavedRuleDeleteStopsFirstAndStopFailureRetainsDefinition(t *testing.T) 
 		fixture.service.rules = observer
 		rule := fixture.saveRule(t, freeSavedRulePort(t))
 		fixture.service.listen = func(network, address string) (net.Listener, error) {
-			listener, err := net.Listen(network, address)
+			listener, err := savedRuleListen(network, address)
 			if err != nil {
 				return nil, err
 			}
@@ -425,10 +451,7 @@ func TestStartRuleRejectsExposedRuntimeConfusion(t *testing.T) {
 
 	// An exposed one-off listener squatting on the rule ID must not be adopted
 	// by StartRule or let the rule escape its loopback-only bind.
-	squatter, err := net.Listen("tcp", net.JoinHostPort("127.0.0.1", strconv.Itoa(int(rule.ListenPort))))
-	if err != nil {
-		t.Fatal(err)
-	}
+	squatter := occupySavedRulePort(t, rule.ListenPort)
 	targetHost := "remote-only.invalid"
 	targetPort := uint16(4567)
 	if _, err := fixture.service.startWithID(
@@ -438,7 +461,7 @@ func TestStartRuleRejectsExposedRuntimeConfusion(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	_, err = fixture.service.StartRule(fixture.ctx, rule.ID, fixture.connected.ID)
+	_, err := fixture.service.StartRule(fixture.ctx, rule.ID, fixture.connected.ID)
 	requireSavedRuleCode(t, err, ipc.CodeBadParam)
 	runtimes := fixture.service.ListFor(fixture.ctx)
 	if len(runtimes) != 1 || runtimes[0].ListenHost != "0.0.0.0" {
