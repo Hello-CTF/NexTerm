@@ -6,7 +6,10 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
+	"net/netip"
+	"strconv"
 	"sync"
 
 	"github.com/jcmturner/gokrb5/v8/client"
@@ -22,20 +25,39 @@ type kerberosTicketSource interface {
 
 // gokrb5TicketSource gets tickets from the realm's KDC with the asset's password. The krb5 configuration is built in
 // memory, so no krb5.conf, keytab or credential cache of the process is read.
+//
+// With KerberosConfig.ResolveKDCs set (the multi-user server), every ticket comes from a client built for that fetch
+// alone: it gets the KDCs ResolveKDCs returns, which must be IP literals with their ports, logs in, asks for the
+// ticket and is destroyed. gokrb5 then never resolves a KDC name, and no TGT renewal of an earlier client dials a KDC
+// later without a check.
 type gokrb5TicketSource struct {
 	mu            sync.Mutex
 	client        *client.Client
 	spn           string
 	kdcConfigured bool
 	loggedIn      bool
+
+	kerberos    KerberosConfig
+	password    string
+	resolveKDCs func(ctx context.Context) ([]string, error)
 }
 
 func newGokrb5TicketSource(c Config) *gokrb5TicketSource {
+	source := &gokrb5TicketSource{
+		spn: c.Kerberos.SPN, kdcConfigured: len(c.Kerberos.KDCs) != 0 || c.Kerberos.ResolveKDCs != nil,
+		kerberos: c.Kerberos, password: c.Password, resolveKDCs: c.Kerberos.ResolveKDCs,
+	}
+	if source.resolveKDCs == nil {
+		source.client = newGokrb5Client(c.Kerberos, c.Password, c.Kerberos.KDCs)
+	}
+	return source
+}
+
+// newGokrb5Client builds a client for the realm. Without KDCs the realm's DNS SRV records name them.
+func newGokrb5Client(k KerberosConfig, password string, kdcs []string) *client.Client {
 	cfg := config.New()
-	cfg.LibDefaults.DefaultRealm = c.Kerberos.Realm
-	// Without listed KDCs the realm's DNS SRV records name them; the multi-user server always lists them (see the
-	// production connector), so an account's realm cannot point the KDC exchange at an address it may not reach.
-	cfg.LibDefaults.DNSLookupKDC = len(c.Kerberos.KDCs) == 0
+	cfg.LibDefaults.DefaultRealm = k.Realm
+	cfg.LibDefaults.DNSLookupKDC = len(kdcs) == 0
 	cfg.LibDefaults.DNSLookupRealm = false
 	cfg.LibDefaults.DNSCanonicalizeHostname = false
 	cfg.LibDefaults.RDNS = false
@@ -46,12 +68,28 @@ func newGokrb5TicketSource(c Config) *gokrb5TicketSource {
 	cfg.LibDefaults.DefaultTktEnctypes, cfg.LibDefaults.DefaultTktEnctypeIDs = aes, aesIDs
 	cfg.LibDefaults.DefaultTGSEnctypes, cfg.LibDefaults.DefaultTGSEnctypeIDs = aes, aesIDs
 	cfg.LibDefaults.PermittedEnctypes, cfg.LibDefaults.PermittedEnctypeIDs = aes, aesIDs
-	if len(c.Kerberos.KDCs) != 0 {
-		cfg.Realms = []config.Realm{{Realm: c.Kerberos.Realm, KDC: append([]string(nil), c.Kerberos.KDCs...)}}
+	if len(kdcs) != 0 {
+		cfg.Realms = []config.Realm{{Realm: k.Realm, KDC: append([]string(nil), kdcs...)}}
 	}
 	// Active Directory does not offer FAST armoring for password logins.
-	cl := client.NewWithPassword(c.Kerberos.username, c.Kerberos.Realm, c.Password, cfg, client.DisablePAFXFAST(true))
-	return &gokrb5TicketSource{client: cl, spn: c.Kerberos.SPN, kdcConfigured: len(c.Kerberos.KDCs) != 0}
+	return client.NewWithPassword(k.username, k.Realm, password, cfg, client.DisablePAFXFAST(true))
+}
+
+// pinnedKDCs checks that every KDC is an IP literal with a port, so gokrb5 dials it without a lookup of its own.
+func pinnedKDCs(kdcs []string) ([]string, error) {
+	if len(kdcs) == 0 {
+		return nil, errors.New("kerberos: no KDC address to use")
+	}
+	for _, kdc := range kdcs {
+		host, port, err := net.SplitHostPort(kdc)
+		if number, portErr := strconv.Atoi(port); err != nil || portErr != nil || number < 1 || number > 65535 {
+			return nil, fmt.Errorf("kerberos: KDC address %q has no valid port", kdc)
+		}
+		if addr, err := netip.ParseAddr(host); err != nil || addr.Zone() != "" {
+			return nil, fmt.Errorf("kerberos: KDC address %q is not an IP address", kdc)
+		}
+	}
+	return kdcs, nil
 }
 
 func (s *gokrb5TicketSource) serviceTicket(ctx context.Context) (kerberosTicket, error) {
@@ -59,11 +97,24 @@ func (s *gokrb5TicketSource) serviceTicket(ctx context.Context) (kerberosTicket,
 		ticket kerberosTicket
 		err    error
 	}
+	fetch := s.fetch
+	if s.resolveKDCs != nil {
+		// Checked for this fetch, under the settings in force now.
+		resolved, err := s.resolveKDCs(ctx)
+		if err != nil {
+			return kerberosTicket{}, err
+		}
+		kdcs, err := pinnedKDCs(resolved)
+		if err != nil {
+			return kerberosTicket{}, err
+		}
+		fetch = func() (kerberosTicket, error) { return s.fetchPinned(kdcs) }
+	}
 	// gokrb5 has no context support; its KDC exchanges time out on their own, so a canceled connect returns
 	// without waiting for them.
 	done := make(chan result, 1)
 	go func() {
-		ticket, err := s.fetch()
+		ticket, err := fetch()
 		done <- result{ticket, err}
 	}()
 	select {
@@ -83,22 +134,39 @@ func (s *gokrb5TicketSource) fetch() (kerberosTicket, error) {
 		}
 		s.loggedIn = true
 	}
-	ticket, key, err := s.client.GetServiceTicket(s.spn)
+	return s.ticket(s.client)
+}
+
+// fetchPinned gets one ticket with a client that dials only kdcs and is destroyed afterwards, which also stops the
+// TGT renewal its login started.
+func (s *gokrb5TicketSource) fetchPinned(kdcs []string) (kerberosTicket, error) {
+	cl := newGokrb5Client(s.kerberos, s.password, kdcs)
+	defer cl.Destroy()
+	if err := cl.Login(); err != nil {
+		return kerberosTicket{}, classifyKerberosClientError(err, true)
+	}
+	return s.ticket(cl)
+}
+
+func (s *gokrb5TicketSource) ticket(cl *client.Client) (kerberosTicket, error) {
+	ticket, key, err := cl.GetServiceTicket(s.spn)
 	if err != nil {
 		return kerberosTicket{}, classifyKerberosClientError(err, s.kdcConfigured)
 	}
 	return kerberosTicket{
 		ticket:     ticket,
 		sessionKey: key,
-		realm:      s.client.Credentials.Domain(),
-		cname:      s.client.Credentials.CName(),
+		realm:      cl.Credentials.Domain(),
+		cname:      cl.Credentials.CName(),
 	}, nil
 }
 
 func (s *gokrb5TicketSource) close() {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	s.client.Destroy()
+	if s.client != nil {
+		s.client.Destroy()
+	}
 }
 
 // kerberosSealingTransport authenticates with HTTP Negotiate (SPNEGO/Kerberos) and wraps every SOAP message with

@@ -36,7 +36,7 @@ type Config struct {
 	InitialCWD         string
 	Kerberos           KerberosConfig
 	// Dial opens the TCP connections to the host or its proxy; the multi-user server passes its outbound connection
-	// policy here. Nil dials directly. Kerberos KDC exchanges dial on their own.
+	// policy here. Nil dials directly. Kerberos KDC exchanges dial on their own; see KerberosConfig.ResolveKDCs.
 	Dial func(ctx context.Context, network, address string) (net.Conn, error)
 }
 

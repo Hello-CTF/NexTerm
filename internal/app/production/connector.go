@@ -515,6 +515,7 @@ func (c *productionConnector) connectWinRM(ctx context.Context, options producti
 		RequestTimeout: time.Duration(options.RequestTimeoutMS) * time.Millisecond,
 		Kerberos: winrm.KerberosConfig{
 			Realm: options.KerberosRealm, KDCs: kdcs, SPN: options.KerberosSPN,
+			ResolveKDCs: c.winRMKDCResolver(ctx, options),
 		},
 	})
 	if err != nil {
@@ -526,7 +527,8 @@ func (c *productionConnector) connectWinRM(ctx context.Context, options producti
 // checkWinRMTargets refuses a WinRM host, proxy or Kerberos KDC the server may not reach before anything is sent, and
 // returns the KDCs to give the Kerberos client. The host and proxy connections are checked again when they are dialed.
 // The Kerberos client dials on its own, so on a server it gets the KDCs as the IP addresses that passed, never a name
-// it would resolve again, and it may not find KDCs through the realm's DNS records, which an account controls.
+// it would resolve again, and it may not find KDCs through the realm's DNS records, which an account controls. The
+// KDCs are checked again for every ticket (see winRMKDCResolver).
 func (c *productionConnector) checkWinRMTargets(ctx context.Context, options productionAssetOptions) ([]string, error) {
 	kdcs := winRMKerberosKDCs(options.KerberosKDC)
 	if c.egress == nil {
@@ -547,13 +549,36 @@ func (c *productionConnector) checkWinRMTargets(ctx context.Context, options pro
 	if len(kdcs) == 0 {
 		return nil, ipc.BadParam(msg.New("On this server, a WinRM asset that uses Kerberos must list its KDCs: they are not looked up in DNS"))
 	}
+	return resolveWinRMKDCs(ctx, c.egress, kdcs)
+}
+
+// winRMKDCResolver returns the Kerberos client's KDC source on a server: before every ticket it resolves and checks
+// the asset's KDCs again for the account that connected, under the settings in force then, and hands over only the
+// addresses that passed, with their ports. Nil on the desktop or without Kerberos.
+func (c *productionConnector) winRMKDCResolver(ctx context.Context, options productionAssetOptions) func(context.Context) ([]string, error) {
+	if c.egress == nil || winrm.AuthMethod(options.Auth) != winrm.AuthKerberos {
+		return nil
+	}
+	egress := c.egress.For(ctx)
+	kdcs := winRMKerberosKDCs(options.KerberosKDC)
+	return func(ctx context.Context) ([]string, error) {
+		return resolveWinRMKDCs(ctx, egress, kdcs)
+	}
+}
+
+// resolveWinRMKDCs checks every KDC and returns each address that passed as an IP literal with the KDC's port, 88
+// when it names none.
+func resolveWinRMKDCs(ctx context.Context, egress *netguard.Egress, kdcs []string) ([]string, error) {
 	checked := make([]string, 0, len(kdcs))
 	for _, kdc := range kdcs {
 		host, port, err := net.SplitHostPort(kdc)
 		if err != nil {
-			host, port = strings.Trim(kdc, "[]"), "88"
+			host, port = strings.Trim(kdc, "[]"), ""
 		}
-		addrs, err := c.egress.Resolve(ctx, host)
+		if port == "" {
+			port = "88"
+		}
+		addrs, err := egress.Resolve(ctx, host)
 		if err != nil {
 			return nil, err
 		}

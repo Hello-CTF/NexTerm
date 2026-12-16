@@ -126,6 +126,36 @@ func TestEgressPolicyOnWinRMTargets(t *testing.T) {
 	}
 }
 
+// The Kerberos client gets its KDCs checked again before every ticket, for the account that connected and under the
+// settings in force then, so a switch turned off since the connect applies to the next ticket.
+func TestEgressPolicyOnEveryWinRMKerberosTicket(t *testing.T) {
+	switches := &netguardtest.Switches{}
+	resolver := &netguardtest.Resolver{}
+	resolver.Set("kdc.corp.example.com", "8.8.4.4")
+	connector := &productionConnector{multiUser: true, egress: netguardtest.New(switches, resolver)}
+	options := productionAssetOptions{Host: "8.8.8.8", Auth: "kerberos", KerberosKDC: "kdc.corp.example.com, 10.0.0.5:750, [2001:4860:4860::8888]"}
+	alice := ipc.WithRole(ipc.WithUserID(context.Background(), "alice"), "member")
+	resolve := connector.winRMKDCResolver(alice, options)
+	if resolve == nil {
+		t.Fatal("a server builds no KDC resolver for Kerberos")
+	}
+	// The ticket exchange runs later, with a context that does not carry the account.
+	kdcs, err := resolve(context.Background())
+	if err != nil || strings.Join(kdcs, ",") != "8.8.4.4:88,10.0.0.5:750,[2001:4860:4860::8888]:88" {
+		t.Fatalf("KDCs = %v, %v", kdcs, err)
+	}
+	if owner, _ := resolver.Owner("kdc.corp.example.com"); owner != "alice" {
+		t.Fatalf("the KDC lookup counted against %q, want alice", owner)
+	}
+	switches.NoPrivate.Store(true)
+	_, err = resolve(context.Background())
+	netguardtest.RequireRefused(t, err, "private network")
+	// The desktop, and WinRM without Kerberos, leave the KDCs to the transport.
+	if (&productionConnector{}).winRMKDCResolver(alice, options) != nil || connector.winRMKDCResolver(alice, productionAssetOptions{Host: "8.8.8.8"}) != nil {
+		t.Fatal("a KDC resolver was built where none applies")
+	}
+}
+
 // The sync link is the one account-chosen URL the desktop dials that the outbound policy does not cover: on a server
 // it cannot be set, so no sync client is ever built there.
 func TestEgressSyncLinkIsDesktopOnly(t *testing.T) {
