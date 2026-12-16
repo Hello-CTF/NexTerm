@@ -1,4 +1,5 @@
 import {
+  accountPreferencesPulled,
   accountPreferencesReady,
   accountViewRequestSeq,
   appliedAccountViewSeq,
@@ -47,10 +48,11 @@ export interface SyncedPreference<T> {
  * A structured preference that follows the account when one is signed in and stays on the device otherwise.
  * Resolution order: account override > device value > server default > builtin fallback.
  *
- * A device value saved before the account had one is imported once: after the account preferences load and the
- * account has no value for the key, the device value is written to the account and the device copy is removed
- * only after that write succeeded. A failed import keeps the device value (still shown) and is retried on the
- * next account load.
+ * A device value saved before the account had one is imported once: after the account preferences load, include what
+ * other devices synced (a desktop has pulled once), and the account has no value for the key, the device value is
+ * written to the account and the device copy is removed only after that write succeeded. A device value equal to the
+ * builtin fallback is not imported, so an untouched device never outvotes a choice made elsewhere. A failed import
+ * keeps the device value (still shown) and is retried on the next account load.
  */
 export function createSyncedPreference<T>(options: SyncedPreferenceOptions<T>): SyncedPreference<T> {
   const { key, localKey, parse, fallback, reconcile } = options;
@@ -157,8 +159,10 @@ export function createSyncedPreference<T>(options: SyncedPreferenceOptions<T>): 
       maybeReconcile(store);
       return;
     }
+    // Before the first pull the account may lack a value another device saved; the import waits for it.
+    if (!accountPreferencesPulled()) return;
     const local = readLocal();
-    if (local === null) return;
+    if (local === null || JSON.stringify(local) === JSON.stringify(fallback())) return;
     importStore = store;
     store.putOverrides({ [key]: local }).then(
       () => {

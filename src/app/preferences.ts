@@ -24,6 +24,19 @@ export interface AccountPreferenceView {
   defaults: Record<string, unknown>;
   overrides: Record<string, unknown>;
   deviceOnly?: boolean;
+  /**
+   * False while the desktop has not pulled the account's synced state yet: its overrides may lack values other
+   * devices saved, so a device value is not imported over them then. Absent means the view is the account's own
+   * (browser mode).
+   */
+  pulled?: boolean;
+}
+
+// A desktop account has pulled once when its sync cursor moved or a round succeeded in this session.
+export function desktopAccountPulled(status: { seq?: number; head?: string; lastSuccessAt?: string }): boolean {
+  if ((status.seq ?? 0) > 0 || (status.head ?? "") !== "") return true;
+  const success = Date.parse(status.lastSuccessAt ?? "");
+  return Number.isFinite(success) && success > 0;
 }
 
 export interface AccountPreferenceStore {
@@ -39,11 +52,14 @@ export function createHttpPreferenceStore(): AccountPreferenceStore {
     async getView() {
       if (DESKTOP) {
         const status = await syncApi.status();
-        if (status.userId) return syncApi.preferencesGet();
+        if (status.userId) return { ...(await syncApi.preferencesGet()), pulled: desktopAccountPulled(status) };
         // Before the session is restored the backend still serves the linked account's preferences; without a
         // linked account (or with the vault locked) the read fails and the device copy stays in use.
         if (!status.configured) return { defaults: {}, overrides: {}, deviceOnly: true };
-        return syncApi.preferencesGet().catch(() => ({ defaults: {}, overrides: {}, deviceOnly: true }));
+        return syncApi
+          .preferencesGet()
+          .then((view) => ({ ...view, pulled: false }))
+          .catch(() => ({ defaults: {}, overrides: {}, deviceOnly: true }));
       }
       const { preferencesApi } = await import("../ipc/authApi");
       const view = await preferencesApi.get();
@@ -72,6 +88,7 @@ let accountStore: AccountPreferenceStore | null = null;
 let accountDefaults: Record<string, unknown> = {};
 let accountOverrides: Record<string, unknown> = {};
 let deviceOnlyPreferences = false;
+let accountViewPulled = false;
 let accountViewLoaded = false;
 let accountViewLoading: Promise<void> | null = null;
 let registerGeneration = 0;
@@ -96,6 +113,7 @@ export function registerAccountPreferenceStore(store: AccountPreferenceStore | n
   accountStore = store;
   if (!refresh) {
     deviceOnlyPreferences = false;
+    accountViewPulled = false;
     accountViewLoaded = false;
     accountDefaults = {};
     accountOverrides = {};
@@ -128,6 +146,7 @@ function applyAccountView(view: AccountPreferenceView, seq: number): void {
   accountDefaults = view.defaults;
   accountOverrides = view.overrides;
   deviceOnlyPreferences = view.deviceOnly === true;
+  accountViewPulled = view.pulled !== false;
   accountViewLoaded = true;
   syncThemePreferenceLayers();
   rebuildSnapshots();
@@ -181,6 +200,11 @@ export function waitAccountPreferences(timeoutMs = 3000): Promise<void> | null {
 // read and an absent key really is absent. A device-only store (desktop without a sync account) never becomes ready.
 export function accountPreferencesReady(): boolean {
   return accountStore !== null && accountViewLoaded && !deviceOnlyPreferences;
+}
+
+// accountPreferencesPulled reports whether the loaded account view includes what other devices synced.
+export function accountPreferencesPulled(): boolean {
+  return accountPreferencesReady() && accountViewPulled;
 }
 
 export function getAccountPreferenceStore(): AccountPreferenceStore | null {

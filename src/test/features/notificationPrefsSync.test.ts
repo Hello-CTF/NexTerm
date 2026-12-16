@@ -13,14 +13,14 @@ import { flushMacrotask } from "./reactTestUtils";
 
 const LEGACY = "nexterm.notifications.v1";
 
-function memoryStore(initial: Record<string, unknown> = {}, options: { failPuts?: number } = {}) {
+function memoryStore(initial: Record<string, unknown> = {}, options: { failPuts?: number; pulled?: boolean } = {}) {
   const data = { ...initial };
   let failures = options.failPuts ?? 0;
   const store = {
     data,
     puts: [] as Record<string, unknown>[],
     async getView(): Promise<AccountPreferenceView> {
-      return { defaults: {}, overrides: { ...data } };
+      return { defaults: {}, overrides: { ...data }, pulled: options.pulled };
     },
     async putOverrides(set: Record<string, unknown>) {
       store.puts.push(set);
@@ -81,6 +81,26 @@ describe("synced notification types", () => {
     resetNotificationPrefsForTest();
     await signIn(store);
     expect(store.puts).toHaveLength(puts);
+  });
+
+  it("waits for the desktop's first pull, so a category another device synced is not overwritten", async () => {
+    upgradeFrom({ needsMe: false });
+    const before = memoryStore({}, { pulled: false });
+    await signIn(before);
+    expect(before.puts).toEqual([]);
+    expect(getNotificationPrefs().needsMe).toBe(false);
+
+    const after = memoryStore({ "notifications.needsMe": true }, { pulled: true });
+    await signIn(after);
+    expect(after.puts).toEqual([]);
+    expect(getNotificationPrefs().needsMe).toBe(true);
+  });
+
+  it("does not import a category saved on the device with its default value", async () => {
+    await setNotificationPrefs({ ai: true });
+    const store = memoryStore();
+    await signIn(store);
+    expect(store.puts).toEqual([]);
   });
 
   it("does not overwrite a category that already came from sync", async () => {
