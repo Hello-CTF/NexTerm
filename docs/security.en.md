@@ -24,6 +24,26 @@ Before installing an update, the desktop app verifies the Minisign signature of 
 - A VNC connection is unencrypted when the server offers no X.509 TLS, so route it through an SSH host; RDP and VNC TLS certificates are pinned after you confirm the fingerprint once.
 - RDP accepts only TLS 1.2 and newer by default; TLS 1.0/1.1 is accepted only when the asset turns on "Allow legacy TLS (1.0/1.1)", meant for old hosts that cannot be upgraded, and such connections are marked legacyTLS in the audit log.
 
+## Server outbound connections
+
+On a server with accounts (the default; open access such as `--auth off` has no policy), the server itself connects to the hosts an account chooses: SSH hosts and their proxies, Telnet, WinRM, databases, RDP/VNC, the Kubernetes API, AI and speech services, reachability probes and Wake-on-LAN. Each of these connections resolves the name on the server, checks every address and dials only an address that passed, again on every reconnect, so DNS rebinding is caught. A host reached through a jump host or managed device is connected from there and is not checked; neither is the host behind an account's own proxy, though the proxy itself is. The desktop and mobile apps have no such policy.
+
+- **Always refused**: link-local and cloud metadata addresses (such as 169.254.169.254), unspecified and IANA special-purpose addresses, numeric host forms such as `127.1`, and "Addresses the server may never connect to" (服务器永远不能连接的地址).
+- **Server host refused by default**: loopback and the server's own addresses stay refused until a super administrator turns on "Allow connections to the server host" (允许连接服务器主机). **This breaks multi-user servers upgraded from earlier releases** that reach Ollama or another AI or speech service on `localhost`, SSH into the server itself, or use databases, Telnet or RDP services on the server.
+- **Private networks allowed by default**: RFC 1918, ULA and CGNAT addresses are reachable until "Allow connections to private networks" (允许连接私有网络) is turned off.
+- **Remote forwards** connect to their target from the server, so they have stricter rules on every server: only public addresses unless "Allow remote forwards to private network targets" (允许远程转发连接私有网络目标) is on, and the server host is always refused. They are checked on every accepted connection, and open forwards are checked again when the settings change.
+- **WinRM with Kerberos**: the asset must list its KDC addresses, because the server does not look them up in DNS; each KDC is checked again for every ticket, and KDC connections do not use the proxy, so they need direct access to the KDC port (88 unless the address names another).
+- **The server's environment proxy** (`HTTPS_PROXY` and similar) belongs to the operator. AI, speech and Kubernetes requests through it are checked by name first, but the proxy then resolves the name itself. "Send HTTPS requests through the server's proxy to the checked address" (将经由服务器代理的 HTTPS 请求发往检查过的地址, off by default) pins HTTPS through an `http://` proxy to the checked IP; a proxy that allows traffic by domain name refuses that. Names the server cannot resolve are refused unless "Let the server's proxy resolve names this server cannot" (允许服务器的代理解析本服务器无法解析的名称) is on.
+
+A refused name gets one generic message and the detail goes to the server log; only a super administrator is told that an address belongs to the server. See the [server guide](../deploy/systemd/README.md#outbound-connections) for the setting keys.
+
+## MCP server
+
+The MCP server is off by default on the desktop and on the server, and every request needs a bearer token, including requests from `127.0.0.1`. Only the SHA-256 of a token secret is stored, and the secret is shown once. A token's scope limits its client to read-only calls, or makes every operation that needs confirmation wait for you, or follows your AI permission settings; results pass through AI data masking like the assistant's.
+
+- **Desktop**: the setting and tokens stay on this computer and never sync. An `Origin` header is accepted only from the machine itself. Listening on all network interfaces uses plain HTTP, so use it only on a trusted network.
+- **Browser mode**: tokens belong to one account and are separate from login sessions, so signing out does not end them. They are revoked when the account's credentials change or an administrator disables or resets it, and refused while the account is disabled, awaiting a password reset, or without two-factor authentication when the administrator requires it. A super administrator turns the endpoint on and can revoke any token. Wrong secrets are rate limited per client address, answered with 429 once an address keeps guessing, and recorded in the audit log.
+
 ## AI privacy redaction
 
 Off by default. In Settings → AI privacy redaction (AI 信息脱敏), download the latest released `QuantumNous/astrlink-guard` model (FP32 weights, about 147 MB, downloaded from Hugging Face and not bundled), then enable it.
