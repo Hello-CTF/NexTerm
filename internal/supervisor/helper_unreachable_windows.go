@@ -4,8 +4,14 @@ package supervisor
 
 import "fmt"
 
-// signalHelperProcess is never reached on Windows: a named pipe exists while
-// its helper runs, so no helper is unreachable there.
-func signalHelperProcess(int, bool) error {
-	return fmt.Errorf("%w: ending an unreachable helper", ErrUnsupported)
+// unreachableProcess is never used on Windows: a named pipe exists while its
+// helper runs, so no helper is unreachable there.
+type unreachableProcess struct{}
+
+func openUnreachableHelper(int) (*unreachableProcess, error) {
+	return nil, fmt.Errorf("%w: ending an unreachable helper", ErrUnsupported)
 }
+
+func (*unreachableProcess) signal(bool) error { return nil }
+
+func (*unreachableProcess) close() {}

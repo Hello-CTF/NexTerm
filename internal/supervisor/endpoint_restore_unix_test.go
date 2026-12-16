@@ -306,3 +306,66 @@ func TestStableHelperEndpointFallsBackForALongStateDir(t *testing.T) {
 		t.Fatalf("endpoints of a long state directory = %v (%v), want the temp endpoint only", endpoints, err)
 	}
 }
+
+// A stable socket that accepts but never answers is a helper that hangs, not
+// a missing one: the temp socket is not dialled past it and nothing reports
+// the helper gone.
+func TestAHungStableEndpointIsNotTakenForNoHelper(t *testing.T) {
+	root, err := os.MkdirTemp("", "nxh")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.RemoveAll(root) })
+	stateDir := filepath.Join(root, "state")
+	stable, ok := stableHelperEndpoint(stateDir, ProtocolVersion)
+	if !ok {
+		t.Fatalf("state directory %s is too long for the stable socket", stateDir)
+	}
+	silentListener(t, stable)
+	ctx, cancel := context.WithTimeout(context.Background(), 500*time.Millisecond)
+	defer cancel()
+	if _, err := InspectHelper(ctx, stateDir); err == nil || errors.Is(err, ErrHelperNotRunning) {
+		t.Fatalf("inspect of a hung stable endpoint = %v, want an error other than ErrHelperNotRunning", err)
+	}
+}
+
+// The count an unreachable helper is offered for ending with is known only
+// when every registry entry was read; otherwise the user is asked to end an
+// unknown number, never "0".
+func TestUnreachableHelperCountsOnlyAWholeRegistry(t *testing.T) {
+	stateDir := t.TempDir()
+	if count, known := recordedRunningSessions(stateDir); count != 0 || !known {
+		t.Fatalf("count without a registry = %d, %v; want 0, known", count, known)
+	}
+	root := sessionsRoot(stateDir)
+	for _, entry := range []registryEntry{{ID: "running", Running: true}, {ID: "ended"}} {
+		if err := os.MkdirAll(filepath.Join(root, entry.ID), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if err := writeEntry(root, entry); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if count, known := recordedRunningSessions(stateDir); count != 1 || !known {
+		t.Fatalf("count = %d, %v; want 1, known", count, known)
+	}
+	if err := os.MkdirAll(filepath.Join(root, "torn"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(root, "torn", entryName), []byte("{"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, known := recordedRunningSessions(stateDir); known {
+		t.Fatal("a registry with an unreadable entry gave a known count")
+	}
+
+	unknown := UnreachableHelperError{PID: 42, StartTime: 7}
+	parsed, ok := parseUnreachableConsent(unknown.ConsentToken())
+	if !ok || parsed.SessionsKnown || parsed.PID != 42 || parsed.StartTime != 7 {
+		t.Fatalf("consent to an unknown count %q parsed as %+v, %v", unknown.ConsentToken(), parsed, ok)
+	}
+	known := UnreachableHelperError{PID: 42, StartTime: 7, Sessions: 0, SessionsKnown: true}
+	if known.ConsentToken() == unknown.ConsentToken() {
+		t.Fatalf("consent to no terminals and to an unknown number share the token %q", known.ConsentToken())
+	}
+}

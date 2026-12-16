@@ -20,20 +20,31 @@ type UnreachableHelperError struct {
 	// StartTime identifies the process beside its pid; zero when unknown.
 	StartTime uint64
 	// Sessions counts the persistent terminals the helper's registry records
-	// as running.
+	// as running; it is meaningful only when SessionsKnown is set.
 	Sessions int
+	// SessionsKnown is false when the registry could not be read whole, so
+	// the count may be short.
+	SessionsKnown bool
 }
 
 func (e *UnreachableHelperError) Error() string {
+	if !e.SessionsKnown {
+		return fmt.Sprintf("%v: helper pid %d, number of running persistent terminals unknown", ErrHelperUnreachable, e.PID)
+	}
 	return fmt.Sprintf("%v: helper pid %d, %d persistent terminals recorded as running", ErrHelperUnreachable, e.PID, e.Sessions)
 }
 
 func (e *UnreachableHelperError) Unwrap() error { return ErrHelperUnreachable }
 
 // ConsentToken names exactly this helper process and the number of terminals
-// the user agrees to end: "unreachable:pid:start:sessions".
+// the user agrees to end: "unreachable:pid:start:sessions", where sessions is
+// -1 when the user agreed to an unknown number.
 func (e *UnreachableHelperError) ConsentToken() string {
-	return fmt.Sprintf("unreachable:%d:%d:%d", e.PID, e.StartTime, e.Sessions)
+	sessions := e.Sessions
+	if !e.SessionsKnown {
+		sessions = -1
+	}
+	return fmt.Sprintf("unreachable:%d:%d:%d", e.PID, e.StartTime, sessions)
 }
 
 func parseUnreachableConsent(token string) (UnreachableHelperError, bool) {
@@ -44,10 +55,13 @@ func parseUnreachableConsent(token string) (UnreachableHelperError, bool) {
 	pid, pidErr := strconv.Atoi(parts[1])
 	start, startErr := strconv.ParseUint(parts[2], 10, 64)
 	sessions, sessionsErr := strconv.Atoi(parts[3])
-	if pidErr != nil || startErr != nil || sessionsErr != nil || pid <= 0 || sessions < 0 {
+	if pidErr != nil || startErr != nil || sessionsErr != nil || pid <= 0 || sessions < -1 {
 		return UnreachableHelperError{}, false
 	}
-	return UnreachableHelperError{PID: pid, StartTime: start, Sessions: sessions}, true
+	if sessions < 0 {
+		return UnreachableHelperError{PID: pid, StartTime: start}, true
+	}
+	return UnreachableHelperError{PID: pid, StartTime: start, Sessions: sessions, SessionsKnown: true}, true
 }
 
 // unreachableHelper describes the helper process the pid file of stateDir
@@ -57,7 +71,8 @@ func unreachableHelper(stateDir string) (*UnreachableHelperError, bool) {
 	if !ok {
 		return nil, false
 	}
-	helper := &UnreachableHelperError{PID: pid, Sessions: recordedRunningSessions(stateDir)}
+	sessions, known := recordedRunningSessions(stateDir)
+	helper := &UnreachableHelperError{PID: pid, Sessions: sessions, SessionsKnown: known}
 	if start, err := helperProcessStartTime(pid); err == nil {
 		helper.StartTime = start
 	}
@@ -65,23 +80,33 @@ func unreachableHelper(stateDir string) (*UnreachableHelperError, bool) {
 }
 
 // recordedRunningSessions counts the registry entries of stateDir that are
-// marked running. It only reads: a helper that runs keeps them current.
-func recordedRunningSessions(stateDir string) int {
+// marked running. It only reads: a helper that runs keeps them current. known
+// is false when the registry or any entry in it cannot be read, since the
+// count may then be short; a registry not created yet holds none.
+func recordedRunningSessions(stateDir string) (count int, known bool) {
 	root := sessionsRoot(stateDir)
 	dirents, err := os.ReadDir(root)
-	if err != nil {
-		return 0
+	if errors.Is(err, os.ErrNotExist) {
+		return 0, true
 	}
-	count := 0
+	if err != nil {
+		return 0, false
+	}
+	known = true
 	for _, dirent := range dirents {
 		if !dirent.IsDir() {
 			continue
 		}
-		if entry, err := readEntry(root, dirent.Name()); err == nil && entry.Running {
+		entry, err := readEntry(root, dirent.Name())
+		if err != nil {
+			known = false
+			continue
+		}
+		if entry.Running {
 			count++
 		}
 	}
-	return count
+	return count, known
 }
 
 // sameUnreachableHelper reports whether the helper consent names still runs
@@ -93,6 +118,11 @@ func sameUnreachableHelper(stateDir string, consent UnreachableHelperError) erro
 		return fmt.Errorf("%w: helper pid %d no longer runs for this state directory", ErrHelperChanged, consent.PID)
 	case current.PID != consent.PID || current.StartTime != consent.StartTime:
 		return fmt.Errorf("%w: pid %d now runs the helper, consent covered pid %d", ErrHelperChanged, current.PID, consent.PID)
+	case !consent.SessionsKnown:
+		// The user agreed to end an unknown number of terminals.
+		return nil
+	case !current.SessionsKnown:
+		return fmt.Errorf("%w: the number of running terminals can no longer be read, consent covered %d", ErrHelperChanged, consent.Sessions)
 	case current.Sessions > consent.Sessions:
 		return fmt.Errorf("%w: the helper now records %d running terminals, consent covered %d", ErrHelperChanged, current.Sessions, consent.Sessions)
 	}
@@ -117,12 +147,19 @@ func StopUnreachableHelper(ctx context.Context, stateDir, token string) error {
 	if _, err := inspectHelperVersion(ctx, absolute, ProtocolVersion); err == nil || !errors.Is(err, errNoListener) {
 		return fmt.Errorf("%w: the helper answers on its endpoint again", ErrHelperChanged)
 	}
-	logHelperRequest(absolute, "stop_unreachable_request", "pid", consent.PID, "sessions", consent.Sessions)
+	logHelperRequest(absolute, "stop_unreachable_request", "pid", consent.PID, "sessions", consent.Sessions, "sessions_known", consent.SessionsKnown)
 	verify := func() error { return sameUnreachableHelper(absolute, consent) }
 	if err := verify(); err != nil {
 		return err
 	}
-	if err := signalHelperProcess(consent.PID, false); err != nil {
+	// Held from just after the check, so a reused pid is never signalled
+	// where the platform can pin the process.
+	process, err := openUnreachableHelper(consent.PID)
+	if err != nil {
+		return fmt.Errorf("stop supervisor helper %d: %w", consent.PID, err)
+	}
+	defer process.close()
+	if err := process.signal(false); err != nil {
 		return fmt.Errorf("stop supervisor helper %d: %w", consent.PID, err)
 	}
 	gone := func(limit time.Duration) bool {
@@ -147,7 +184,7 @@ func StopUnreachableHelper(ctx context.Context, stateDir, token string) error {
 			}
 			return err
 		}
-		if err := signalHelperProcess(consent.PID, true); err != nil {
+		if err := process.signal(true); err != nil {
 			return fmt.Errorf("kill supervisor helper %d: %w", consent.PID, err)
 		}
 		if !gone(helperKillWait) {

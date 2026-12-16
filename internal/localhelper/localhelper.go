@@ -594,7 +594,7 @@ func (s *Service) run() {
 				status.Unreachable = true
 				status.UnreachableToken = unreachable.ConsentToken()
 				status.ActiveSessions = unreachable.Sessions
-				status.ActivityKnown = true
+				status.ActivityKnown = unreachable.SessionsKnown
 				status.Reason = msg.T("The local persistent terminal component is still running, but its connection endpoint was removed, so its persistent terminals cannot be reached. A current component restores the endpoint within a minute. An older component cannot: end it to use local persistent terminals again, which ends the terminals running in it.")
 			}
 			s.setStatus(status, nil)
