@@ -173,7 +173,7 @@ func TestExternalSchemasOfferKubeReadToolsWithAReader(t *testing.T) {
 	h := newConsoleHarness(t, guard.ReadWrite)
 	h.registry.deps.Kube = &fakeKube{}
 	names := externalNames(t, h.execution)
-	for _, want := range []string{"kube_list", "kube_get", "kube_describe", "kube_logs", "kube_events"} {
+	for _, want := range []string{"kube_list", "kube_get", "kube_describe", "kube_logs", "kube_events", "kube_helm_releases", "kube_helm_release"} {
 		if !slices.Contains(names, want) {
 			t.Errorf("external tools lack %s (have %v)", want, names)
 		}

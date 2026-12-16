@@ -16,12 +16,14 @@ type KubeReader interface {
 	AIDescribe(context.Context, string, kube.AIObjectQuery) (string, error)
 	AILogs(context.Context, string, kube.AILogQuery) (string, error)
 	AIEvents(context.Context, string, kube.AIEventsQuery) (string, error)
+	AIHelmReleases(context.Context, string, kube.AIHelmReleasesQuery) (string, error)
+	AIHelmRelease(context.Context, string, kube.AIHelmReleaseQuery) (string, error)
 }
 
 // KubeTool reports whether a tool reads a Kubernetes cluster.
 func KubeTool(name string) bool {
 	switch name {
-	case "kube_list", "kube_get", "kube_describe", "kube_logs", "kube_events":
+	case "kube_list", "kube_get", "kube_describe", "kube_logs", "kube_events", "kube_helm_releases", "kube_helm_release":
 		return true
 	default:
 		return false
@@ -62,6 +64,20 @@ type KubeEventsArgs struct {
 	AllNamespaces bool   `json:"all_namespaces,omitempty" jsonschema_description:"Without name, list the events of all namespaces"`
 	WarningsOnly  bool   `json:"warnings_only,omitempty" jsonschema_description:"Keep only Warning events"`
 	Limit         int    `json:"limit,omitempty" jsonschema_description:"Maximum events to show, newest first (1-200; default 50)"`
+}
+
+type KubeHelmReleasesArgs struct {
+	AssetID       string `json:"asset_id" jsonschema:"required" jsonschema_description:"Kubernetes cluster asset id (kind k8s) from list_assets"`
+	Namespace     string `json:"namespace,omitempty" jsonschema_description:"Namespace (default the cluster asset's default namespace)"`
+	AllNamespaces bool   `json:"all_namespaces,omitempty" jsonschema_description:"List the releases of all namespaces"`
+}
+
+type KubeHelmReleaseArgs struct {
+	AssetID         string `json:"asset_id" jsonschema:"required" jsonschema_description:"Kubernetes cluster asset id (kind k8s) from list_assets"`
+	Name            string `json:"name" jsonschema:"required" jsonschema_description:"Helm release name"`
+	Namespace       string `json:"namespace,omitempty" jsonschema_description:"Namespace of the release (default the cluster asset's default namespace)"`
+	Revision        int    `json:"revision,omitempty" jsonschema_description:"Revision to read (default the newest)"`
+	IncludeManifest bool   `json:"include_manifest,omitempty" jsonschema_description:"Also return the rendered manifest, redacted and cut at 64 KiB"`
 }
 
 func (r *Registry) kubeReader(assetID string) (KubeReader, error) {
@@ -150,6 +166,28 @@ func (r *Registry) kubeRead(ctx context.Context, name string, raw []byte) Output
 		}
 		return kubeOutput(reader.AIEvents(ctx, args.AssetID, kube.AIEventsQuery{
 			Kind: args.Kind, Name: args.Name, Namespace: args.Namespace, AllNamespaces: args.AllNamespaces, WarningsOnly: args.WarningsOnly, Limit: args.Limit,
+		}))
+	case "kube_helm_releases":
+		var args KubeHelmReleasesArgs
+		if err := decode(raw, &args); err != nil {
+			return Fail(err)
+		}
+		reader, err := r.kubeReader(args.AssetID)
+		if err != nil {
+			return Fail(err)
+		}
+		return kubeOutput(reader.AIHelmReleases(ctx, args.AssetID, kube.AIHelmReleasesQuery{Namespace: args.Namespace, AllNamespaces: args.AllNamespaces}))
+	case "kube_helm_release":
+		var args KubeHelmReleaseArgs
+		if err := decode(raw, &args); err != nil {
+			return Fail(err)
+		}
+		reader, err := r.kubeReader(args.AssetID)
+		if err != nil {
+			return Fail(err)
+		}
+		return kubeOutput(reader.AIHelmRelease(ctx, args.AssetID, kube.AIHelmReleaseQuery{
+			Namespace: args.Namespace, Name: args.Name, Revision: args.Revision, Manifest: args.IncludeManifest,
 		}))
 	default:
 		return Fail(invalid(msg.T("Unknown tool %s"), name))

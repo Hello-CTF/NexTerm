@@ -69,7 +69,7 @@ func classifyTool(name string, args json.RawMessage, config Config) Ruling {
 		fields = map[string]json.RawMessage{}
 	}
 	switch name {
-	case "read_file", "list_dir", "find_files", "grep_files", "read_screen", "wait_for", "terminal_list", "operation_result", "list_assets", "asset_get", "docker_ps", "docker_logs", "db_list_tables", "db_describe", "redis_scan", "kube_list", "kube_get", "kube_describe", "kube_logs", "kube_events", "ask_user", "todo_write", "exit_plan_mode", "notify", "load_skill", "list_scheduled_jobs":
+	case "read_file", "list_dir", "find_files", "grep_files", "read_screen", "wait_for", "terminal_list", "operation_result", "list_assets", "asset_get", "docker_ps", "docker_logs", "db_list_tables", "db_describe", "redis_scan", "kube_list", "kube_get", "kube_describe", "kube_logs", "kube_events", "kube_helm_releases", "kube_helm_release", "ask_user", "todo_write", "exit_plan_mode", "notify", "load_skill", "list_scheduled_jobs":
 		return Allow()
 	case "write_file", "edit_file":
 		if matchDangerRule(stringField(fields, "path"), config.DangerRules) {

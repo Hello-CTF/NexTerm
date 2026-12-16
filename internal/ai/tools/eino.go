@@ -195,6 +195,8 @@ var einoTools = []einoTool{
 	defineEinoTool[KubeObjectArgs]("kube_describe"),
 	defineEinoTool[KubeLogsArgs]("kube_logs"),
 	defineEinoTool[KubeEventsArgs]("kube_events"),
+	defineEinoTool[KubeHelmReleasesArgs]("kube_helm_releases"),
+	defineEinoTool[KubeHelmReleaseArgs]("kube_helm_release"),
 	defineEinoTool[ListAssetsArgs]("list_assets"),
 	defineEinoTool[AssetGetArgs]("asset_get"),
 	defineEinoTool[AssetCreateArgs]("asset_create"),
@@ -250,6 +252,8 @@ var einoDescriptions = map[string]string{
 	"kube_describe":        "Read-only. Summarize one object of a Kubernetes cluster asset like kubectl describe: identity, labels, annotations, owners, key spec fields, containers and images, status, conditions, container states and restarts, and the 10 newest events. Secret values are never returned, only their keys. Prefer it over kube_get for troubleshooting. Only clusters whose asset turns on \"Allow the AI assistant to read this cluster\" can be read; for any other cluster the tool fails, and the user must turn that on in the cluster asset's settings.",
 	"kube_logs":            "Read-only. Read the most recent log lines of a pod's container in a Kubernetes cluster asset (tail_lines, default 200, at most 5000; since_seconds; previous=true for the instance that crashed before the last restart). Name the container when the pod has several. The API server stops at 256 KiB. Secret values are never returned: credentials in the log text are redacted. Only clusters whose asset turns on \"Allow the AI assistant to read this cluster\" can be read; for any other cluster the tool fails, and the user must turn that on in the cluster asset's settings.",
 	"kube_events":          "Read-only. List Kubernetes events, newest first: of one object (kind and name) or of a namespace (all namespaces with all_namespaces). warnings_only keeps Warning events; limit is 1-200 (default 50). Secret values are never returned. Only clusters whose asset turns on \"Allow the AI assistant to read this cluster\" can be read; for any other cluster the tool fails, and the user must turn that on in the cluster asset's settings.",
+	"kube_helm_releases":   "Read-only. List the Helm v3 releases of a Kubernetes cluster asset like helm list: name, namespace, revision, updated, status, chart and app version, read from the release Secrets (and ConfigMaps, if used) with the cluster asset's own credentials, so its RBAC applies (reading releases needs permission to list and get Secrets). Use namespace or all_namespaces. Secret values are never returned. Only clusters whose asset turns on \"Allow the AI assistant to read this cluster\" can be read; for any other cluster the tool fails, and the user must turn that on in the cluster asset's settings.",
+	"kube_helm_release":    "Read-only. Read one Helm v3 release of a Kubernetes cluster asset: status, chart, app version, the revision history and the user-supplied values with credential-like keys and URL passwords replaced by <redacted>. include_manifest=true adds the rendered manifest, with Secret data and credential-like env values redacted and cut at 64 KiB; prefer kube_get for single objects. revision reads an older revision. This tool cannot install, upgrade, roll back or uninstall. Secret values are never returned; never ask the user to reveal them. Only clusters whose asset turns on \"Allow the AI assistant to read this cluster\" can be read; for any other cluster the tool fails, and the user must turn that on in the cluster asset's settings.",
 	"list_assets":          "List available connection assets with asset_id and tags for terminal_create and exec_commands targeting. Optional query (case-insensitive substring of name, host or username), tags (all must match), kind and limit narrow the listing; the result states the total and whether it was truncated. Never includes credentials.",
 	"asset_get":            "Console only. Read one asset's configuration by asset_id: name, kind, host, port, username, tags, terminal mode, encoding, auth kind and whether a credential is set (never its value), plus the version to pass as expected_version to asset_update.",
 	"asset_create":         "Console only. Create an asset (ssh, telnet, winrm, rdp or vnc). Always needs the user's confirmation, which shows the fields to be written; the confirmation can only be given once per call and is never remembered. Secrets and passwords are never accepted: credential_ref may only name an existing vault credential id of the user. Not available in read-only or unattended modes.",
@@ -460,7 +464,7 @@ func (e *Execution) enabled(name string) bool {
 		return deps.DockerAct != nil && e.Scope.SessionID != ""
 	case "db_list_tables", "db_describe", "db_query", "redis_scan":
 		return deps.Database != nil && e.Scope.ConnID != ""
-	case "kube_list", "kube_get", "kube_describe", "kube_logs", "kube_events":
+	case "kube_list", "kube_get", "kube_describe", "kube_logs", "kube_events", "kube_helm_releases", "kube_helm_release":
 		return deps.Kube != nil
 	case "list_assets":
 		return deps.ListAssets != nil

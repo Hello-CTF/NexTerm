@@ -32,7 +32,7 @@ func TestSendKeysUsesActualSubmitBehavior(t *testing.T) {
 
 func TestRegisteredToolGuardCoverage(t *testing.T) {
 	t.Parallel()
-	for _, name := range []string{"read_file", "list_dir", "find_files", "grep_files", "read_screen", "wait_for", "list_assets", "docker_ps", "docker_logs", "db_list_tables", "db_describe", "redis_scan", "kube_list", "kube_get", "kube_describe", "kube_logs", "kube_events", "ask_user", "todo_write", "exit_plan_mode", "notify", "terminal_rename"} {
+	for _, name := range []string{"read_file", "list_dir", "find_files", "grep_files", "read_screen", "wait_for", "list_assets", "docker_ps", "docker_logs", "db_list_tables", "db_describe", "redis_scan", "kube_list", "kube_get", "kube_describe", "kube_logs", "kube_events", "kube_helm_releases", "kube_helm_release", "ask_user", "todo_write", "exit_plan_mode", "notify", "terminal_rename"} {
 		if got := classifyToolForTest(name, `{}`); got.Risk != Safe {
 			t.Errorf("%s: got %v", name, got)
 		}

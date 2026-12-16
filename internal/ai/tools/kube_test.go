@@ -20,6 +20,8 @@ type fakeKube struct {
 	object  kube.AIObjectQuery
 	logs    kube.AILogQuery
 	events  kube.AIEventsQuery
+	helms   kube.AIHelmReleasesQuery
+	helm    kube.AIHelmReleaseQuery
 	text    string
 	failure error
 }
@@ -64,6 +66,20 @@ func (f *fakeKube) AIEvents(_ context.Context, assetID string, query kube.AIEven
 	return f.answer(assetID)
 }
 
+func (f *fakeKube) AIHelmReleases(_ context.Context, assetID string, query kube.AIHelmReleasesQuery) (string, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.helms = query
+	return f.answer(assetID)
+}
+
+func (f *fakeKube) AIHelmRelease(_ context.Context, assetID string, query kube.AIHelmReleaseQuery) (string, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.helm = query
+	return f.answer(assetID)
+}
+
 func runKube(registry *Registry, name, args string) Output {
 	return registry.Execute(context.Background(), "j", Scope{Kind: ScopeKindConsole}, Call{ID: "k", Name: name, Args: json.RawMessage(args)}, nil)
 }
@@ -93,14 +109,23 @@ func TestKubeToolsPassTheirArguments(t *testing.T) {
 	if fake.events != (kube.AIEventsQuery{AllNamespaces: true, WarningsOnly: true, Limit: 3}) {
 		t.Fatalf("events query: %+v", fake.events)
 	}
+	runKube(registry, "kube_helm_releases", `{"asset_id":"c1","all_namespaces":true}`)
+	if fake.helms != (kube.AIHelmReleasesQuery{AllNamespaces: true}) {
+		t.Fatalf("helm releases query: %+v", fake.helms)
+	}
+	runKube(registry, "kube_helm_release", `{"asset_id":"c1","name":"web","namespace":"apps","revision":3,"include_manifest":true}`)
+	if fake.helm != (kube.AIHelmReleaseQuery{Name: "web", Namespace: "apps", Revision: 3, Manifest: true}) {
+		t.Fatalf("helm release query: %+v", fake.helm)
+	}
 }
 
 func TestKubeToolsRejectBadArguments(t *testing.T) {
 	registry := NewRegistry(Dependencies{Kube: &fakeKube{}})
 	for name, args := range map[string]string{
-		"kube_list":   `{"kind":"pods"}`,
-		"kube_get":    `{"asset_id":"c1","kind":"pods","name":"x","verbose":true}`,
-		"kube_events": `{"asset_id":"c1","name":"web-0"}`,
+		"kube_list":         `{"kind":"pods"}`,
+		"kube_get":          `{"asset_id":"c1","kind":"pods","name":"x","verbose":true}`,
+		"kube_events":       `{"asset_id":"c1","name":"web-0"}`,
+		"kube_helm_release": `{"asset_id":"c1"}`,
 	} {
 		if output := runKube(registry, name, args); output.OK {
 			t.Errorf("%s %s accepted: %+v", name, args, output)
@@ -141,7 +166,7 @@ func TestKubeToolsReportClusterRefusals(t *testing.T) {
 }
 
 func TestKubeToolsAreReadOnlyAndAvailableOnlyWithAReader(t *testing.T) {
-	for _, name := range []string{"kube_list", "kube_get", "kube_describe", "kube_logs", "kube_events"} {
+	for _, name := range []string{"kube_list", "kube_get", "kube_describe", "kube_logs", "kube_events", "kube_helm_releases", "kube_helm_release"} {
 		if !KubeTool(name) || !PlanAllowed(name) {
 			t.Errorf("%s is not a plan-mode read tool", name)
 		}
@@ -178,7 +203,7 @@ func TestKubeCallDisplayNamesTheTarget(t *testing.T) {
 }
 
 func TestKubeToolDescriptionsSayTheyNeverReturnSecretValues(t *testing.T) {
-	for _, name := range []string{"kube_list", "kube_get", "kube_describe", "kube_logs", "kube_events"} {
+	for _, name := range []string{"kube_list", "kube_get", "kube_describe", "kube_logs", "kube_events", "kube_helm_releases", "kube_helm_release"} {
 		if !strings.Contains(einoDescriptions[name], "Secret values are never returned") || !strings.Contains(einoDescriptions[name], "Allow the AI assistant to read this cluster") {
 			t.Errorf("%s description: %s", name, einoDescriptions[name])
 		}
