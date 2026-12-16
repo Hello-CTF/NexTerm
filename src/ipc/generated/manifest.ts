@@ -1726,6 +1726,46 @@ export const ipcContractManifest = {
       input: { go: "github.com/Hello-CTF/NexTerm/internal/kube.kubeObjectRequest", ts: "KubeObjectRequest" },
       output: { go: "string", ts: "string" },
     },
+    "kube_helm_history": {
+      scope: "kube",
+      nested: false,
+      channel: false,
+      stream: "none",
+      input: { go: "github.com/Hello-CTF/NexTerm/internal/kube.kubeHelmReleaseRequest", ts: "KubeHelmReleaseRequest" },
+      output: { go: "[]github.com/Hello-CTF/NexTerm/internal/kube.HelmRelease", ts: "HelmRelease[]" },
+    },
+    "kube_helm_release": {
+      scope: "kube",
+      nested: false,
+      channel: false,
+      stream: "none",
+      input: { go: "github.com/Hello-CTF/NexTerm/internal/kube.kubeHelmReleaseRequest", ts: "KubeHelmReleaseRequest" },
+      output: { go: "github.com/Hello-CTF/NexTerm/internal/kube.HelmReleaseDetail", ts: "HelmReleaseDetail" },
+    },
+    "kube_helm_releases": {
+      scope: "kube",
+      nested: false,
+      channel: false,
+      stream: "none",
+      input: { go: "github.com/Hello-CTF/NexTerm/internal/kube.kubeHelmListRequest", ts: "KubeHelmListRequest" },
+      output: { go: "github.com/Hello-CTF/NexTerm/internal/kube.HelmReleaseList", ts: "HelmReleaseList" },
+    },
+    "kube_helm_uninstall": {
+      scope: "kube",
+      nested: false,
+      channel: false,
+      stream: "none",
+      input: { go: "github.com/Hello-CTF/NexTerm/internal/kube.kubeHelmUninstallRequest", ts: "KubeHelmUninstallRequest" },
+      output: { go: "github.com/Hello-CTF/NexTerm/internal/kube.HelmUninstallResult", ts: "HelmUninstallResult" },
+    },
+    "kube_helm_uninstall_plan": {
+      scope: "kube",
+      nested: false,
+      channel: false,
+      stream: "none",
+      input: { go: "github.com/Hello-CTF/NexTerm/internal/kube.kubeHelmReleaseRequest", ts: "KubeHelmReleaseRequest" },
+      output: { go: "github.com/Hello-CTF/NexTerm/internal/kube.HelmUninstallPlan", ts: "HelmUninstallPlan" },
+    },
     "kube_info": {
       scope: "kube",
       nested: false,
@@ -1767,6 +1807,14 @@ export const ipcContractManifest = {
       input: { go: "github.com/Hello-CTF/NexTerm/internal/kube.kubeAssetRequest", ts: "KubeAssetRequest" },
       output: { go: "[]string", ts: "string[]" },
     },
+    "kube_overview": {
+      scope: "kube",
+      nested: false,
+      channel: false,
+      stream: "none",
+      input: { go: "github.com/Hello-CTF/NexTerm/internal/kube.kubeOverviewRequest", ts: "KubeOverviewRequest" },
+      output: { go: "[]github.com/Hello-CTF/NexTerm/internal/kube.KubeClusterSummary", ts: "KubeClusterSummary[]" },
+    },
     "kube_replicas": {
       scope: "kube",
       nested: false,
@@ -1790,6 +1838,14 @@ export const ipcContractManifest = {
       stream: "none",
       input: { go: "github.com/Hello-CTF/NexTerm/internal/kube.kubeScaleRequest", ts: "KubeScaleRequest" },
       output: { go: "any", ts: "unknown" },
+    },
+    "kube_search": {
+      scope: "kube",
+      nested: false,
+      channel: false,
+      stream: "none",
+      input: { go: "github.com/Hello-CTF/NexTerm/internal/kube.KubeSearchQuery", ts: "KubeSearchQuery" },
+      output: { go: "github.com/Hello-CTF/NexTerm/internal/kube.KubeSearchResult", ts: "KubeSearchResult" },
     },
     "kube_stream_close": {
       scope: "kube",
@@ -4645,6 +4701,26 @@ export interface IPCCommandTypeMap {
     input: contractTypes.KubeObjectRequest;
     output: string;
   };
+  "kube_helm_history": {
+    input: contractTypes.KubeHelmReleaseRequest;
+    output: contractTypes.HelmRelease[];
+  };
+  "kube_helm_release": {
+    input: contractTypes.KubeHelmReleaseRequest;
+    output: contractTypes.HelmReleaseDetail;
+  };
+  "kube_helm_releases": {
+    input: contractTypes.KubeHelmListRequest;
+    output: contractTypes.HelmReleaseList;
+  };
+  "kube_helm_uninstall": {
+    input: contractTypes.KubeHelmUninstallRequest;
+    output: contractTypes.HelmUninstallResult;
+  };
+  "kube_helm_uninstall_plan": {
+    input: contractTypes.KubeHelmReleaseRequest;
+    output: contractTypes.HelmUninstallPlan;
+  };
   "kube_info": {
     input: contractTypes.KubeAssetRequest;
     output: contractTypes.KubeClusterInfo;
@@ -4665,6 +4741,10 @@ export interface IPCCommandTypeMap {
     input: contractTypes.KubeAssetRequest;
     output: string[];
   };
+  "kube_overview": {
+    input: contractTypes.KubeOverviewRequest;
+    output: contractTypes.KubeClusterSummary[];
+  };
   "kube_replicas": {
     input: contractTypes.KubeObjectRequest;
     output: number;
@@ -4676,6 +4756,10 @@ export interface IPCCommandTypeMap {
   "kube_scale": {
     input: contractTypes.KubeScaleRequest;
     output: unknown;
+  };
+  "kube_search": {
+    input: contractTypes.KubeSearchQuery;
+    output: contractTypes.KubeSearchResult;
   };
   "kube_stream_close": {
     input: contractTypes.KubeStreamRequest;

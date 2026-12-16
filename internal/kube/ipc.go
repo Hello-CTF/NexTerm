@@ -110,6 +110,33 @@ type kubeCreateRequest struct {
 	ProductionConfirmation json.RawMessage `json:"productionConfirmation,omitempty"`
 }
 
+type kubeOverviewRequest struct {
+	// AssetIDs selects clusters; empty reads every cluster asset of the caller.
+	AssetIDs []string `json:"assetIds,omitempty"`
+}
+
+type kubeHelmListRequest struct {
+	AssetID   string `json:"assetId"`
+	Namespace string `json:"namespace,omitempty"`
+}
+
+type kubeHelmReleaseRequest struct {
+	AssetID   string `json:"assetId"`
+	Namespace string `json:"namespace"`
+	Name      string `json:"name"`
+	// Revision 0 reads the newest revision.
+	Revision int `json:"revision,omitempty"`
+}
+
+type kubeHelmUninstallRequest struct {
+	AssetID   string `json:"assetId"`
+	Namespace string `json:"namespace"`
+	Name      string `json:"name"`
+	// Digest is the digest of the reviewed uninstall plan.
+	Digest                 string          `json:"digest"`
+	ProductionConfirmation json.RawMessage `json:"productionConfirmation,omitempty"`
+}
+
 type kubeStreamRequest struct {
 	StreamID string `json:"streamId"`
 }
@@ -180,6 +207,41 @@ func (s *Service) RegisterCommands(dispatcher *ipc.Dispatcher) error {
 		func() error {
 			return ipc.Register(dispatcher, "kube_info", func(ctx context.Context, _ *ipc.Call, input kubeAssetRequest) (KubeClusterInfo, error) {
 				return s.Info(ctx, input.AssetID, input.Refresh)
+			})
+		},
+		func() error {
+			return ipc.Register(dispatcher, "kube_overview", func(ctx context.Context, _ *ipc.Call, input kubeOverviewRequest) ([]KubeClusterSummary, error) {
+				return s.Overview(ctx, input.AssetIDs)
+			})
+		},
+		func() error {
+			return ipc.Register(dispatcher, "kube_search", func(ctx context.Context, _ *ipc.Call, input KubeSearchQuery) (KubeSearchResult, error) {
+				return s.Search(ctx, input)
+			})
+		},
+		func() error {
+			return ipc.Register(dispatcher, "kube_helm_releases", func(ctx context.Context, _ *ipc.Call, input kubeHelmListRequest) (HelmReleaseList, error) {
+				return s.HelmReleases(ctx, input.AssetID, input.Namespace)
+			})
+		},
+		func() error {
+			return ipc.Register(dispatcher, "kube_helm_history", func(ctx context.Context, _ *ipc.Call, input kubeHelmReleaseRequest) ([]HelmRelease, error) {
+				return s.HelmHistory(ctx, input.AssetID, input.Namespace, input.Name)
+			})
+		},
+		func() error {
+			return ipc.Register(dispatcher, "kube_helm_release", func(ctx context.Context, _ *ipc.Call, input kubeHelmReleaseRequest) (HelmReleaseDetail, error) {
+				return s.HelmRelease(ctx, input.AssetID, input.Namespace, input.Name, input.Revision)
+			})
+		},
+		func() error {
+			return ipc.Register(dispatcher, "kube_helm_uninstall_plan", func(ctx context.Context, _ *ipc.Call, input kubeHelmReleaseRequest) (HelmUninstallPlan, error) {
+				return s.HelmUninstallPlan(ctx, input.AssetID, input.Namespace, input.Name)
+			})
+		},
+		func() error {
+			return ipc.Register(dispatcher, "kube_helm_uninstall", func(ctx context.Context, _ *ipc.Call, input kubeHelmUninstallRequest) (HelmUninstallResult, error) {
+				return s.HelmUninstall(ctx, input.AssetID, input.Namespace, input.Name, input.Digest, input.ProductionConfirmation)
 			})
 		},
 		func() error {
