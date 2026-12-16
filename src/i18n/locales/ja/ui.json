@@ -5375,6 +5375,7 @@
   "Skip this version": "現在のバージョンをスキップ",
   "Skip to main content": "メインコンテンツへ移動",
   "Skipped": "スキップ済み",
+  "Skipped an unsafe temporary directory": "安全でない一時ディレクトリをスキップしました",
   "Skipped because the remote copy is newer: {count}": "スキップ（リモートの方が新しい）: {count}",
   "Skipped because this computer's copy is newer: {count}": "スキップ（このコンピューターの方が新しい）: {count}",
   "Skipped files larger than {value} MB: {join}": "{value} MB を超えるファイルをスキップしました: {join}",

@@ -5513,6 +5513,7 @@
   "Skip this version": "Пропустить эту версию",
   "Skip to main content": "Перейти к основному содержимому",
   "Skipped": "Пропущено",
+  "Skipped an unsafe temporary directory": "Пропущен небезопасный временный каталог",
   "Skipped because the remote copy is newer: {count}": "Пропущено, так как копия удалённой стороны новее: {count}",
   "Skipped because this computer's copy is newer: {count}": "Пропущено, так как копия этого компьютера новее: {count}",
   "Skipped files larger than {value} MB: {join}": "Пропущены файлы больше {value} МБ: {join}",

@@ -183,7 +183,7 @@ func permanentHelperFailure(err error) bool {
 		errors.Is(err, supervisor.ErrHelperUnreachable)
 }
 
-func (r *Resolver) ensureCycle(ctx context.Context, host Host, client *transportssh.Client, options EnsureOptions) (*Daemon, error) {
+func (r *Resolver) ensureCycle(ctx context.Context, host Host, client *transportssh.Client, options EnsureOptions) (_ *Daemon, retErr error) {
 	ctx = withCycleCache(ctx)
 	r.reportProgress(ctx, HelperProgress{Step: 1, Stage: "discover"})
 	target, err := DiscoverTarget(ctx, host)
@@ -204,11 +204,19 @@ func (r *Resolver) ensureCycle(ctx context.Context, host Host, client *transport
 	primary := deploymentLocation{target: target, paths: primaryPaths}
 
 	source, sourceErr := r.uploadSourceForTarget(target)
-	ordered, err := orderDeploymentLocations(ctx, host, primary, func() []deploymentLocation {
+	ordered, skipped, err := r.orderDeploymentLocations(ctx, host, primary, func() []deploymentLocation {
 		return discoverFallbackLocations(ctx, host, target)
 	})
 	if err != nil {
 		return nil, err
+	}
+	if skipped != nil {
+		// A skipped temporary root only explains a failure of the rest.
+		defer func() {
+			if retErr != nil {
+				retErr = errors.Join(retErr, skipped)
+			}
+		}()
 	}
 
 	for _, location := range ordered {
@@ -487,42 +495,60 @@ func discoverFallbackLocations(ctx context.Context, host Host, target Target) []
 // orderDeploymentLocations picks the locations to try. A primary location
 // whose daemon state directory already exists wins outright, so the fallback
 // locations are only discovered (one more remote command) when the primary
-// has no state. A temporary location with state comes after the primary: a
-// helper running there is still found and kept, but a new helper goes to the
-// stable primary whenever it is usable, out of reach of temp cleaners.
-func orderDeploymentLocations(ctx context.Context, host Host, primary deploymentLocation, fallbacks func() []deploymentLocation) ([]deploymentLocation, error) {
+// has no state. Otherwise the primary comes first, followed by every
+// temporary location that has state, so a helper running in any of them is
+// found and kept; with none, by every usable temporary location. A new
+// helper goes to the stable primary whenever it is usable, out of reach of
+// temp cleaners. A temporary location that is unsafe or cannot be inspected
+// (another account squatting /tmp/nexterm-<uid>) is skipped with a progress
+// note and returned in skipped, so it never blocks the others.
+func (r *Resolver) orderDeploymentLocations(ctx context.Context, host Host, primary deploymentLocation, fallbacks func() []deploymentLocation) (_ []deploymentLocation, skipped error, _ error) {
 	exists, err := host.Exists(ctx, primary.paths.StateDir)
 	if err != nil {
-		return nil, helperUnavailable("inspect existing daemon state "+primary.paths.StateDir, err)
+		return nil, nil, helperUnavailable("inspect existing daemon state "+primary.paths.StateDir, err)
 	}
 	if exists {
-		return []deploymentLocation{primary}, nil
+		return []deploymentLocation{primary}, nil, nil
 	}
-	locations := []deploymentLocation{primary}
+	var candidates []deploymentLocation
 	if fallbacks != nil {
-		locations = append(locations, fallbacks()...)
+		candidates = fallbacks()
 	}
-	for _, location := range locations[1:] {
-		if location.temporary {
-			if err := validateNexTermPaths(ctx, host, location); err != nil {
-				return nil, err
-			}
+	var usable, withState []deploymentLocation
+	var skips []error
+	skip := func(location deploymentLocation, err error) {
+		err = unsafeTemporaryError(err)
+		skips = append(skips, err)
+		r.reportProgress(ctx, HelperProgress{Step: 3, Stage: "fallback_skipped", Path: location.paths.Root, Cause: err.Error()})
+	}
+	for _, location := range candidates {
+		if ctx.Err() != nil {
+			return nil, nil, context.Cause(ctx)
+		}
+		if err := validateNexTermPaths(ctx, host, location); err != nil {
+			skip(location, err)
+			continue
 		}
 		exists, err := host.Exists(ctx, location.paths.StateDir)
 		if err != nil {
-			return nil, helperUnavailable("inspect existing daemon state "+location.paths.StateDir, err)
+			skip(location, helperUnavailable("inspect existing daemon state "+location.paths.StateDir, err))
+			continue
 		}
 		if exists {
 			if location.temporary {
 				if err := validateFallbackBase(ctx, host, location); err != nil {
-					return nil, err
+					skip(location, err)
+					continue
 				}
-				return []deploymentLocation{primary, location}, nil
 			}
-			return []deploymentLocation{location}, nil
+			withState = append(withState, location)
 		}
+		usable = append(usable, location)
 	}
-	return locations, nil
+	if len(withState) > 0 {
+		usable = withState
+	}
+	return append([]deploymentLocation{primary}, usable...), errors.Join(skips...), nil
 }
 
 func lookupPathBinaries(ctx context.Context, host Host, target Target) []string {

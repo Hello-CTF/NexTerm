@@ -70,6 +70,7 @@ const STAGE_LABELS = new Map<string, string>([
   ["switch", t("Switch persistent terminal component")],
   ["updated", t("Persistent terminal component updated")],
   ["fallback", t("The persistent terminal component runs from a temporary directory")],
+  ["fallback_skipped", t("Skipped an unsafe temporary directory")],
   ["failed", t("Persistent terminal component operation failed")],
   ["update", t("Update persistent terminal component")],
   ["rollback", t("Roll back persistent terminal component")],
@@ -453,7 +454,7 @@ export function HelperOperationView({
     diagnostics.push({ term: t("Attempts"), value: attempts });
   }
   const deadlineText = presentText(deadline);
-  if (deadlineText && !healthy && stage !== "fallback") diagnostics.push({ term: t("Deadline"), value: deadlineText });
+  if (deadlineText && !healthy && stage !== "fallback" && stage !== "fallback_skipped") diagnostics.push({ term: t("Deadline"), value: deadlineText });
   const operationText = presentText(operationId);
   if (operationText) diagnostics.push({ term: t("Operation ID"), value: operationText });
   const pathText = presentText(path);

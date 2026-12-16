@@ -5480,6 +5480,7 @@
   "Skip this version": "Omitir la versión actual",
   "Skip to main content": "Saltar al contenido principal",
   "Skipped": "Omitido",
+  "Skipped an unsafe temporary directory": "Se omitió un directorio temporal no seguro",
   "Skipped because the remote copy is newer: {count}": "Omitidos porque la copia remota es más reciente: {count}",
   "Skipped because this computer's copy is newer: {count}": "Omitidos porque la copia de este equipo es más reciente: {count}",
   "Skipped files larger than {value} MB: {join}": "Se omitieron los archivos de más de {value} MB: {join}",

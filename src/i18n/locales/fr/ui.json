@@ -5484,6 +5484,7 @@
   "Skip this version": "Ignorer la version actuelle",
   "Skip to main content": "Aller au contenu principal",
   "Skipped": "Ignoré",
+  "Skipped an unsafe temporary directory": "Répertoire temporaire non sûr ignoré",
   "Skipped because the remote copy is newer: {count}": "Ignorés car la copie de l'autre côté est plus récente : {count}",
   "Skipped because this computer's copy is newer: {count}": "Ignorés car la copie de cet ordinateur est plus récente : {count}",
   "Skipped files larger than {value} MB: {join}": "Fichiers de plus de {value} Mo ignorés : {join}",

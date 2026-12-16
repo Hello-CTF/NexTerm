@@ -2241,6 +2241,71 @@ func TestEnsureDaemonRanksTheRuntimeDirectoryLast(t *testing.T) {
 	})
 }
 
+// Another account may own /tmp/nexterm-<uid>; that must not keep a usable home from receiving the helper.
+func TestEnsureDaemonSkipsASquattedTemporaryRootWhenHomeIsUsable(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		setup func(host *fakeHost)
+	}{
+		{name: "root is a symlink", setup: func(host *fakeHost) {
+			host.directories = map[string]bool{"/tmp/nexterm-501": true}
+			host.directoryKinds = map[string]string{"/tmp/nexterm-501/nexterm": "symlink"}
+		}},
+		{name: "foreign base with state", setup: func(host *fakeHost) {
+			host.directories = map[string]bool{"/tmp/nexterm-501/nexterm/daemon": true}
+			host.invalidPrivateBases = map[string]bool{"/tmp/nexterm-501": true}
+		}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			host, resolver, _, paths := temporaryFallbackHarness(t, "501")
+			host.mkdirErrors = nil
+			tc.setup(host)
+			var events []HelperProgress
+			resolver.Progress = func(_ context.Context, event HelperProgress) { events = append(events, event) }
+			daemon, err := resolver.EnsureDaemon(t.Context(), nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if daemon.StateDir != paths.StateDir || daemon.Temporary {
+				t.Fatalf("daemon = %+v, want the home directory", daemon)
+			}
+			skipped := false
+			for _, event := range events {
+				skipped = skipped || event.Stage == "fallback_skipped" && event.Path == "/tmp/nexterm-501/nexterm"
+			}
+			if !skipped {
+				t.Fatalf("the skipped temporary root is not visible: %+v", events)
+			}
+		})
+	}
+}
+
+// Stale state in one temporary root must not hide a helper that runs in another.
+func TestEnsureDaemonFindsAHelperInAnyTemporaryRootWithState(t *testing.T) {
+	host, resolver, _, _ := temporaryFallbackHarness(t, "501")
+	host.fallbackDiscovery = "/run/user/501\n\n"
+	running := "/run/user/501/nexterm/daemon"
+	cached := "/run/user/501/nexterm/bin/nexterm-helper-" + host.uploadDigest
+	host.directories = map[string]bool{"/tmp/nexterm-501/nexterm/daemon": true, running: true}
+	host.exists = map[string]bool{cached: true}
+	host.digests = map[string]string{cached: host.uploadDigest}
+	resolver.clientFor = func(daemon *Daemon) remoteDaemonClient {
+		return &fakeDaemonClient{list: func(context.Context) ([]supervisor.Info, error) {
+			if daemon.StateDir != running {
+				return nil, errors.New("no helper here")
+			}
+			return nil, nil
+		}}
+	}
+	daemon, err := resolver.EnsureDaemon(t.Context(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if daemon.StateDir != running || len(host.uploads) != 0 || host.sawCommand("setsid") {
+		t.Fatalf("daemon=%+v uploads=%v, want the helper running in XDG_RUNTIME_DIR kept", daemon, host.uploads)
+	}
+}
+
 func TestEnsureDaemonDoesNotMoveExistingStateToFallback(t *testing.T) {
 	t.Run("primary state exists", func(t *testing.T) {
 		host, resolver, _, paths := temporaryFallbackHarness(t, "501")

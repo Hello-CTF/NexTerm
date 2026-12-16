@@ -5373,6 +5373,7 @@
   "Skip this version": "跳过当前版本",
   "Skip to main content": "跳转到主内容",
   "Skipped": "已跳过",
+  "Skipped an unsafe temporary directory": "已跳过不安全的临时目录",
   "Skipped because the remote copy is newer: {count}": "跳过（对端较新） {count}",
   "Skipped because this computer's copy is newer: {count}": "跳过（本机较新） {count}",
   "Skipped files larger than {value} MB: {join}": "已跳过超过 {value} MB 的文件：{join}",

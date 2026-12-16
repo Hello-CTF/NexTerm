@@ -5451,6 +5451,7 @@
   "Skip this version": "Aktuelle Version überspringen",
   "Skip to main content": "Zum Hauptinhalt springen",
   "Skipped": "Übersprungen",
+  "Skipped an unsafe temporary directory": "Unsicheres temporäres Verzeichnis übersprungen",
   "Skipped because the remote copy is newer: {count}": "Übersprungen, weil die Kopie der Gegenseite neuer ist: {count}",
   "Skipped because this computer's copy is newer: {count}": "Übersprungen, weil die Kopie dieses Computers neuer ist: {count}",
   "Skipped files larger than {value} MB: {join}": "Dateien über {value} MB übersprungen: {join}",

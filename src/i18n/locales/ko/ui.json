@@ -5375,6 +5375,7 @@
   "Skip this version": "현재 버전 건너뛰기",
   "Skip to main content": "주 콘텐츠로 이동",
   "Skipped": "건너뜀",
+  "Skipped an unsafe temporary directory": "안전하지 않은 임시 디렉터리를 건너뛰었습니다",
   "Skipped because the remote copy is newer: {count}": "건너뜀(원격이 더 새로움): {count}",
   "Skipped because this computer's copy is newer: {count}": "건너뜀(이 컴퓨터가 더 새로움): {count}",
   "Skipped files larger than {value} MB: {join}": "{value} MB를 초과하는 파일을 건너뛰었습니다: {join}",
