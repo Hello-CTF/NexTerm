@@ -154,8 +154,19 @@ func NewProduction(ctx context.Context, config ProductionConfig) (_ *Production,
 		}
 		config.Config.Logger.Info("credential vault was not initialized; completed passwordless initialization automatically")
 	}
+	// On a server with accounts, the connections the server opens for an account follow the administrator's outbound
+	// connection policy; the desktop, mobile and a server without accounts dial as before.
+	var egress *netguard.Egress
+	if !shared {
+		logger := config.Config.Logger
+		egress = netguard.NewEgress(netguard.Config{
+			Settings: func(ctx context.Context) (netguard.Settings, error) {
+				return account.EgressTargetSettings(ctx, database)
+			},
+		}, func(err error) { logger.Warn("outbound connection refused", "error", err) })
+	}
 	privacyManager := privacy.NewManager(database, filepath.Join(config.DataDir, "ai-privacy", "models"), config.Desktop, loadPrivacyEngine)
-	profileManager, err := profiles.NewManager(ctx, database, profiles.WithShared(config.Desktop), profiles.WithClientOptions(provider.WithPrivacy(privacyManager.Exchange)))
+	profileManager, err := profiles.NewManager(ctx, database, profiles.WithShared(config.Desktop), profiles.WithEgress(egress), profiles.WithClientOptions(provider.WithPrivacy(privacyManager.Exchange)))
 	if err != nil {
 		return nil, err
 	}
@@ -167,6 +178,7 @@ func NewProduction(ctx context.Context, config ProductionConfig) (_ *Production,
 		if err != nil {
 			return nil, err
 		}
+		defaultConnector.egress = egress
 		connector = defaultConnector
 		hostKeys = defaultConnector.hostKeys
 		sshConnector = defaultConnector
@@ -360,7 +372,7 @@ func NewProduction(ctx context.Context, config ProductionConfig) (_ *Production,
 	if err != nil {
 		return nil, err
 	}
-	kubeService := newProductionKubeService(database, credentialVault, sessionManager, config.Desktop)
+	kubeService := newProductionKubeService(database, credentialVault, sessionManager, config.Desktop, egress)
 	forwardService = forward.NewService(forward.Config{
 		Provider: forward.DialerProviderFunc(sessionManager.CurrentDialerFor),
 		Kube:     kubePortForwarder{service: kubeService},
@@ -433,10 +445,11 @@ func NewProduction(ctx context.Context, config ProductionConfig) (_ *Production,
 		stateRules:    stateRules,
 		deviceInstall: deviceInstall,
 		Store:         database, Vault: credentialVault, Sync: syncService, Profiles: profileManager, Privacy: privacyManager,
-		Database:      newProductionDatabaseService(database, credentialVault, sessionManager),
-		RemoteDesktop: newProductionRemoteDesktopService(database, credentialVault, sessionManager),
+		Database:      newProductionDatabaseService(database, credentialVault, sessionManager, egress),
+		RemoteDesktop: newProductionRemoteDesktopService(database, credentialVault, sessionManager, egress),
 		Kube:          kubeService,
-		Wake:          newProductionWakeService(database, sessionManager),
+		Wake:          newProductionWakeService(database, sessionManager, egress),
+		Egress:        egress,
 		Mount: mount.NewService(mount.Config{Auditor: database, MultiUser: !shared, SessionHost: func(ctx context.Context, sessionID string) (string, error) {
 			connected, err := sessionManager.SessionFor(productionSessionRequestContext(ctx), sessionID)
 			if err != nil {

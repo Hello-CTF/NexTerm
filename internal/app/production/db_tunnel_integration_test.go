@@ -73,7 +73,7 @@ func TestProductionPostgresOverConnectedSSHIntegration(t *testing.T) {
 		if err != nil {
 			t.Fatalf("connect SSH: %v", err)
 		}
-		service := newProductionDatabaseService(database, dbTunnelIntegrationPassword(existing.Password), manager)
+		service := newProductionDatabaseService(database, dbTunnelIntegrationPassword(existing.Password), manager, nil)
 		t.Cleanup(func() { _ = service.Close() })
 		target := createDBTunnelIntegrationAsset(t, database, owner, via.ID, existing, nil)
 
@@ -175,7 +175,7 @@ func TestProductionPostgresOverConnectedSSHIntegration(t *testing.T) {
 		if _, err := manager.Connect(owner, session.Asset{ID: via.ID, Kind: session.KindSSH}); err != nil {
 			t.Fatalf("connect SSH: %v", err)
 		}
-		service := newProductionDatabaseService(database, dbTunnelIntegrationPassword(postgres.config.Password), manager)
+		service := newProductionDatabaseService(database, dbTunnelIntegrationPassword(postgres.config.Password), manager, nil)
 		t.Cleanup(func() { _ = service.Close() })
 		target := createDBTunnelIntegrationAsset(t, database, owner, via.ID, postgres.config, &db.TLSOptions{
 			Mode: "required", CAFile: postgres.caFile,

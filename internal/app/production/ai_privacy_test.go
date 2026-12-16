@@ -108,6 +108,8 @@ func TestProductionAllProfileChatPathsFailClosedForMissingPrivacyModel(t *testin
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = production.Shutdown(context.Background()) })
+	// The fake provider listens on loopback, which accounts on the server reach only once the administrator allows it.
+	allowServerHostEgress(t, production)
 	if err := production.Services.Vault.InitMaster(t.Context(), "test-password"); err != nil {
 		t.Fatal(err)
 	}

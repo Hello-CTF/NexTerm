@@ -26,6 +26,7 @@ import (
 	"github.com/Hello-CTF/NexTerm/internal/localhelper"
 	"github.com/Hello-CTF/NexTerm/internal/mcpserver"
 	"github.com/Hello-CTF/NexTerm/internal/mount"
+	"github.com/Hello-CTF/NexTerm/internal/netguard"
 	p2pclient "github.com/Hello-CTF/NexTerm/internal/p2p/client"
 	"github.com/Hello-CTF/NexTerm/internal/remotedesktop"
 	"github.com/Hello-CTF/NexTerm/internal/session"
@@ -74,14 +75,17 @@ type ProductionServices struct {
 	ExecBatches   *execbatch.Service
 	Runbook       *runbookIPCService
 	Forward       *forward.Service
-	Docker        *docker.Service
-	hostPorts     *hostports.Service
-	hostProcs     *hostprocs.Service
-	hostMonitor   *hostmonitor.Service
-	Retention     *RetentionRunner
-	Guard         *guard.Manager
-	Agent         *agent.Runner
-	Takeover      *takeover.Manager
+	// Egress is the multi-user server's outbound connection policy for the connections the server opens for an
+	// account; nil on the desktop, mobile and a server without accounts.
+	Egress      *netguard.Egress
+	Docker      *docker.Service
+	hostPorts   *hostports.Service
+	hostProcs   *hostprocs.Service
+	hostMonitor *hostmonitor.Service
+	Retention   *RetentionRunner
+	Guard       *guard.Manager
+	Agent       *agent.Runner
+	Takeover    *takeover.Manager
 	// Skills is the single skills manager instance shared by the ai-skills
 	// IPC surface and the agent tools registry (load_skill), so per-owner
 	// caches and overrides never split across two managers.
@@ -178,6 +182,7 @@ func NewProductionWithServices(config Config, services ProductionServices) (*Pro
 		services.terminalCommands = newTerminalCommandService(services.Store, services.Sessions, services.Docker, services.channelBridge, services.hostKeys, services.sshConnector, services.Events, services.stagedBlobs, services.desktop)
 	}
 	services.terminalCommands.fsUploads = services.fsUploads
+	services.terminalCommands.egress = services.Egress
 	services.terminalCommands.localHelper = services.LocalHelper
 	if services.previewRelay != nil {
 		services.terminalCommands.previewOwners = services.previewRelay
@@ -462,6 +467,7 @@ func productionModules(services ProductionServices) []Module {
 	modules = append(modules, Module{Name: "ai-command", RegisterCommands: aiCommands.registerCommands})
 	if services.Store != nil {
 		voiceInput := newVoiceRuntime(services.Store, services.Profiles, services.Privacy, services.desktop)
+		voiceInput.egress = services.Egress
 		modules = append(modules, Module{
 			Name:             "voice",
 			RegisterCommands: voiceInput.register,

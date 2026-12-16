@@ -137,7 +137,7 @@ func TestProductionAIGrantDBIdentityIntegration(t *testing.T) {
 		}),
 	})
 	t.Cleanup(func() { _ = sessions.Close() })
-	service := newProductionDatabaseService(database, dbTunnelIntegrationPassword(existing.Password), sessions)
+	service := newProductionDatabaseService(database, dbTunnelIntegrationPassword(existing.Password), sessions, nil)
 	t.Cleanup(func() { _ = service.Close() })
 
 	credentialID, err := database.CredentialPut(adminA, store.CredentialInput{Name: "PostgreSQL", Kind: "password", Nonce: []byte{1}, Blob: []byte{2}})

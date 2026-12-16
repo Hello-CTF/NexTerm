@@ -18,6 +18,7 @@ import (
 	"github.com/Hello-CTF/NexTerm/internal/ai/tools"
 	"github.com/Hello-CTF/NexTerm/internal/ipc"
 	"github.com/Hello-CTF/NexTerm/internal/msg"
+	"github.com/Hello-CTF/NexTerm/internal/netguard"
 	"github.com/Hello-CTF/NexTerm/internal/store"
 	"github.com/Hello-CTF/NexTerm/internal/voice"
 	"github.com/cloudwego/eino/schema"
@@ -151,6 +152,8 @@ type voiceProfiles interface {
 }
 
 type voiceRuntime struct {
+	// egress is the multi-user server's outbound connection policy for the transcription services; nil elsewhere.
+	egress   *netguard.Egress
 	service  *voice.Service
 	settings *voice.SettingsStore
 	profiles voiceProfiles
@@ -372,7 +375,7 @@ func (r *voiceRuntime) Shutdown(ctx context.Context) error {
 func (r *voiceRuntime) credentials(ctx context.Context, settings voice.Settings, typedKey *string) (voice.Credentials, error) {
 	credentials := voice.Credentials{
 		Provider: settings.Provider, BaseURL: settings.BaseURL, AppID: settings.AppID, Model: settings.Model,
-		Region: settings.Region, ResourceID: settings.ResourceID,
+		Region: settings.Region, ResourceID: settings.ResourceID, Egress: r.egress,
 	}
 	if !settings.Provider.Remote() {
 		return voice.Credentials{}, ipc.WrapError(ipc.CodeUnsupported, voice.ErrNotConfigured.Error(), voice.ErrNotConfigured)

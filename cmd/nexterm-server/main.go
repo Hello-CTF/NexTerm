@@ -444,6 +444,8 @@ func run(args []string) int {
 				go forwardService.RecheckRemoteTargets(context.WithoutCancel(ctx))
 			}
 		},
+		// Open connections stay; new ones, reconnects included, read the changed settings at once.
+		EgressTargetsChanged: application.Services.Egress.InvalidateSettings,
 		Options: server.Options{
 			Listen:            invocation.Listen,
 			DataDir:           paths.DataDir,

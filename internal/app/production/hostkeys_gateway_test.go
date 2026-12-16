@@ -36,7 +36,13 @@ func TestProductionHostKeyPlatformGatewayCookieSSH(t *testing.T) {
 	var asset assetDTO
 	requireStoreTestResponse(t, response, &asset)
 	connectArgs := map[string]any{"args": map[string]any{"assetId": asset.ID}}
+	// The test SSH server listens on the server host, which accounts reach only once the administrator allows it.
 	status, response := fixture.rpc(t, "session_connect", connectArgs, true)
+	if status != http.StatusOK || response.Error == nil || response.Error.Code != ipc.CodeForbidden {
+		t.Fatalf("platform SSH to the server host by default = %d %+v, want it refused", status, response.Error)
+	}
+	allowServerHostEgress(t, fixture.application)
+	status, response = fixture.rpc(t, "session_connect", connectArgs, true)
 	if status != http.StatusOK {
 		t.Fatalf("platform session connect status = %d, response=%+v", status, response)
 	}
