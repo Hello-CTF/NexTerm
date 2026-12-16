@@ -7779,6 +7779,7 @@
   "{name} exceeds {size}; receiving stopped": "{name} supera {size}; recepción detenida",
   "{name} is controlling the terminal; you can take over once they stop typing": "{name} controla el terminal; puedes tomar el control cuando deje de escribir",
   "{name} is in control": "{name} está controlando",
+  "{name} is not in the list: it may be gone, or beyond the rows shown": "{name} no está en la lista: puede que ya no exista o que esté más allá de las filas mostradas",
   "{name} only": "Solo {name}",
   "{name} pull complete": "{name}: descarga completada",
   "{name} trend, latest {toFixed}%": "Tendencia de {name}, último valor {toFixed}%",

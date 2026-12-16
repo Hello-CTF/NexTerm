@@ -72,6 +72,8 @@ type KubeSearchMatch struct {
 	Cluster   string `json:"cluster"`
 	Namespace string `json:"namespace,omitempty"`
 	Name      string `json:"name"`
+	// Resource is the kind the search resolved in this cluster, so the cluster tab can open the object.
+	Resource KubeResourceRef `json:"resource"`
 }
 
 // KubeSearchCluster reports one searched cluster: the resolved kind, or the error that stopped it.
@@ -382,7 +384,7 @@ func (s *Service) searchCluster(ctx context.Context, target KubeAssetSummary, ki
 				report.Truncated = true
 				break
 			}
-			matches = append(matches, KubeSearchMatch{AssetID: asset.ID, Cluster: asset.Name, Namespace: item.Metadata.Namespace, Name: item.Metadata.Name})
+			matches = append(matches, KubeSearchMatch{AssetID: asset.ID, Cluster: asset.Name, Namespace: item.Metadata.Namespace, Name: item.Metadata.Name, Resource: resource.ref()})
 		}
 		if report.Truncated || page.Metadata.Continue == "" || len(page.Items) == 0 {
 			break

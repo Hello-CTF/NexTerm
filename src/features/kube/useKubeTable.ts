@@ -17,6 +17,8 @@ export interface KubeTableState {
   columns: KubeTable["columns"];
   rows: KubeRow[];
   truncated: boolean;
+  // The kind and namespace the rows were listed for, as "group/version/resource|namespace", or null before a list.
+  listedKey: string | null;
   loading: boolean;
   error: string | null;
   // The last watch failure; the table keeps its rows and lists again.
@@ -29,7 +31,12 @@ export interface KubeTableState {
 // useKubeTable lists a resource kind as a server-side table and follows it with a watch while the view is visible.
 // Only the visible list is watched: changing the kind or namespace, hiding the view or unmounting closes the watch.
 export function useKubeTable(assetId: string, resource: KubeResourceRef | null, namespace: string, visible: boolean): KubeTableState {
-  const [table, setTable] = useState<{ columns: KubeTable["columns"]; rows: KubeRow[]; truncated: boolean }>({ columns: [], rows: [], truncated: false });
+  const [table, setTable] = useState<{ columns: KubeTable["columns"]; rows: KubeRow[]; truncated: boolean; listedKey: string | null }>({
+    columns: [],
+    rows: [],
+    truncated: false,
+    listedKey: null,
+  });
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [watchError, setWatchError] = useState<string | null>(null);
@@ -61,7 +68,7 @@ export function useKubeTable(assetId: string, resource: KubeResourceRef | null, 
       try {
         const listed = await kubeApi.list(assetId, target, namespace);
         if (disposed) return;
-        setTable({ columns: listed.columns, rows: listed.rows, truncated: listed.truncated });
+        setTable({ columns: listed.columns, rows: listed.rows, truncated: listed.truncated, listedKey: `${resourceId}|${namespace}` });
         setError(null);
         setLoading(false);
         const watchStarted = Date.now();
@@ -87,7 +94,7 @@ export function useKubeTable(assetId: string, resource: KubeResourceRef | null, 
         schedule(retryDelay(failures));
       }
     };
-    setTable({ columns: [], rows: [], truncated: false });
+    setTable({ columns: [], rows: [], truncated: false, listedKey: null });
     setError(null);
     setWatchError(null);
     void start();
@@ -95,6 +102,8 @@ export function useKubeTable(assetId: string, resource: KubeResourceRef | null, 
       disposed = true;
       if (timer) clearTimeout(timer);
       stream?.close();
+      // Rows no longer followed by a watch may be stale, so they no longer count as listed.
+      setTable((current) => ({ ...current, listedKey: null }));
     };
   }, [assetId, resourceId, namespace, visible, generation]);
 

@@ -2306,6 +2306,7 @@ export type KubeSearchMatch = {
   cluster: string;
   namespace?: string;
   name: string;
+  resource: KubeResourceRef;
 };
 
 export type KubeSearchQuery = {

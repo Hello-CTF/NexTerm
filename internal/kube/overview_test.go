@@ -235,7 +235,8 @@ func TestSearchFindsNamesAcrossClustersWithBounds(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(result.Matches) != 3 || result.Matches[0].Name != "web-1-0" || result.Matches[0].Cluster != "first" || result.Truncated {
+	if len(result.Matches) != 3 || result.Matches[0].Name != "web-1-0" || result.Matches[0].Cluster != "first" || result.Truncated ||
+		result.Matches[0].Resource != (KubeResourceRef{Version: "v1", Resource: "pods"}) {
 		t.Fatalf("result = %+v", result)
 	}
 	if result.Clusters[0].Matches != 3 || result.Clusters[1].Matches != 0 || result.Clusters[1].Error != "" || result.Clusters[2].Error == "" {

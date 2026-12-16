@@ -3,7 +3,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, createElement } from "react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { chooseSelectOption, click, clickButton, flushUntil, mount, setInputValue, type MountedView } from "./reactTestUtils";
+import { chooseSelectOption, click, clickButton, deferred, flushUntil, mount, setInputValue, type MountedView } from "./reactTestUtils";
 import type { KubeStreamEvent } from "../../ipc/kubeApi";
 
 const mocks = vi.hoisted(() => ({
@@ -53,6 +53,7 @@ vi.mock("../../ui/dialogs", async (importOriginal) => {
 vi.mock("../../features/production/productionSettings", () => ({ useAssetProductionClassification: () => null }));
 
 import { KubePanel } from "../../features/kube/KubePanel";
+import { requestKubeFocus, useKubeFocus } from "../../features/kube/kubeFocus";
 import { useUi } from "../../app/store";
 
 const PODS = { group: "", version: "v1", resource: "pods", kind: "Pod", namespaced: true, verbs: ["list", "watch", "delete"], shortNames: ["po"] };
@@ -85,6 +86,7 @@ beforeEach(() => {
   mocks.events.mockResolvedValue([]);
   mocks.ask.mockResolvedValue(true);
   useUi.setState({ pushToast: mocks.toast });
+  useKubeFocus.setState({ requests: {} });
 });
 afterEach(() => {
   mounted?.unmount();
@@ -288,5 +290,103 @@ describe("KubePanel", () => {
     expect(mocks.list).not.toHaveBeenCalled();
     clickButton(mounted!.container, "Retry");
     await flushUntil(() => tableText().includes("web-1"));
+  });
+
+  it("opens an object a search asked for: its kind, namespace and details", async () => {
+    mocks.list.mockImplementation(async (_asset: string, resource: { resource: string }, namespace: string) => ({
+      columns: COLUMNS,
+      rows: resource.resource === "deployments" && namespace === "shop" ? [{ uid: "uid-api", name: "api", namespace: "shop", cells: ["api", "Ready"] }] : [row("web-1", "Running")],
+      resourceVersion: "10",
+      truncated: false,
+    }));
+    requestKubeFocus("k-1", { resource: { group: "apps", version: "v1", resource: "deployments" }, namespace: "shop", name: "api" });
+    mountPanel();
+    await flushUntil(() => mounted!.container.querySelector('[data-testid="kube-yaml"]') !== null);
+    expect(mocks.list).toHaveBeenCalledWith("k-1", { group: "apps", version: "v1", resource: "deployments" }, "shop");
+    expect(mocks.get).toHaveBeenCalledWith("k-1", { group: "apps", version: "v1", resource: "deployments" }, "shop", "api");
+    expect(mounted!.container.querySelector('tr[aria-selected="true"]')?.textContent).toContain("api");
+    expect(useKubeFocus.getState().requests).toEqual({});
+  });
+
+  it("leaves the Helm view for a search hit on an open tab and reports an object it cannot find", async () => {
+    mocks.helmReleases.mockResolvedValue({ releases: [] });
+    mountPanel();
+    await flushUntil(() => tableText().includes("web-1"));
+    clickButton(mounted!.container, "Helm releases");
+    await flushUntil(() => mocks.helmReleases.mock.calls.length === 1);
+
+    // The hit was created after the list the Helm view left behind, so only a fresh list finds it.
+    mocks.list.mockResolvedValue({ columns: COLUMNS, rows: [row("web-1", "Running"), row("web-2", "Pending")], resourceVersion: "11", truncated: false });
+    act(() => {
+      requestKubeFocus("k-1", { resource: { group: "", version: "v1", resource: "pods" }, namespace: "apps", name: "web-2" });
+    });
+    await flushUntil(() => mounted!.container.querySelector('tr[aria-selected="true"]') !== null);
+    expect(mounted!.container.querySelector('tr[aria-selected="true"]')?.textContent).toContain("web-2");
+    expect(mocks.toast.mock.calls.some(([kind]) => kind === "info")).toBe(false);
+
+    act(() => {
+      requestKubeFocus("k-1", { resource: { group: "", version: "v1", resource: "pods" }, namespace: "apps", name: "gone" });
+    });
+    await flushUntil(() => mocks.toast.mock.calls.some(([kind]) => kind === "info"));
+    expect(mocks.toast.mock.calls.find(([kind]) => kind === "info")![1]).toContain("gone");
+  });
+
+  it("waits for a hidden tab to list again before opening a search hit", async () => {
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const render = (visible: boolean) => createElement(QueryClientProvider, { client }, createElement(KubePanel, { assetId: "k-1", visible }));
+    mounted = mount(render(true));
+    await flushUntil(() => tableText().includes("web-1"));
+    act(() => mounted!.root.render(render(false)));
+    mocks.list.mockResolvedValue({ columns: COLUMNS, rows: [row("web-1", "Running"), row("web-3", "Running")], resourceVersion: "12", truncated: false });
+    act(() => {
+      requestKubeFocus("k-1", { resource: { group: "", version: "v1", resource: "pods" }, namespace: "apps", name: "web-3" });
+    });
+    await act(async () => undefined);
+    expect(mocks.toast.mock.calls.some(([kind]) => kind === "info")).toBe(false);
+    act(() => mounted!.root.render(render(true)));
+    await flushUntil(() => mounted!.container.querySelector('tr[aria-selected="true"]')?.textContent?.includes("web-3") === true);
+    expect(mocks.toast.mock.calls.some(([kind]) => kind === "info")).toBe(false);
+  });
+
+  it("drops a search hit when the user picks another kind before its list arrives", async () => {
+    const first = deferred<unknown>();
+    let deploymentLists = 0;
+    mocks.list.mockImplementation(async (_asset: string, resource: { resource: string }) => {
+      if (resource.resource !== "deployments") return { columns: COLUMNS, rows: [row("web-1", "Running")], resourceVersion: "10", truncated: false };
+      deploymentLists += 1;
+      if (deploymentLists === 1) return first.promise;
+      return { columns: COLUMNS, rows: [{ uid: "uid-api", name: "api", namespace: "apps", cells: ["api", "Ready"] }], resourceVersion: "10", truncated: false };
+    });
+    requestKubeFocus("k-1", { resource: { group: "apps", version: "v1", resource: "deployments" }, namespace: "apps", name: "api" });
+    mountPanel();
+    await flushUntil(() => deploymentLists === 1);
+    chooseSelectOption(mounted!.container, "Resource kind", "Pod");
+    await flushUntil(() => tableText().includes("web-1"));
+    chooseSelectOption(mounted!.container, "Resource kind", "Deployment");
+    await flushUntil(() => tableText().includes("api"));
+    await act(async () => undefined);
+    expect(mounted!.container.querySelector('tr[aria-selected="true"]')).toBeNull();
+    expect(mocks.toast.mock.calls.some(([kind]) => kind === "info")).toBe(false);
+    await act(async () => first.resolve({ columns: COLUMNS, rows: [], resourceVersion: "1", truncated: false }));
+  });
+
+  it("drops a search hit when the user picks another namespace before its list arrives", async () => {
+    const first = deferred<unknown>();
+    let calls = 0;
+    mocks.list.mockImplementation(async (_asset: string, _resource: unknown, namespace: string) => {
+      calls += 1;
+      if (calls === 1) return first.promise;
+      return { columns: COLUMNS, rows: [{ uid: `uid-${namespace}`, name: `web-${namespace}`, namespace, cells: [`web-${namespace}`, "Running"] }], resourceVersion: "10", truncated: false };
+    });
+    requestKubeFocus("k-1", { resource: { group: "", version: "v1", resource: "pods" }, namespace: "apps", name: "web-apps" });
+    mountPanel();
+    await flushUntil(() => calls === 1);
+    chooseSelectOption(mounted!.container, "Namespace", "kube-system");
+    await flushUntil(() => tableText().includes("web-kube-system"));
+    chooseSelectOption(mounted!.container, "Namespace", "apps");
+    await flushUntil(() => tableText().includes("web-apps"));
+    await act(async () => undefined);
+    expect(mounted!.container.querySelector('tr[aria-selected="true"]')).toBeNull();
+    await act(async () => first.resolve({ columns: COLUMNS, rows: [], resourceVersion: "1", truncated: false }));
   });
 });

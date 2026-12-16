@@ -193,11 +193,19 @@ func (c *client) restart(ctx context.Context, resource KubeResource, namespace, 
 
 // allowed asks the API server whether the credentials may perform a verb (SelfSubjectAccessReview).
 func (c *client) allowed(ctx context.Context, namespace, verb, group, resource, subresource string) (bool, error) {
+	return c.review(ctx, map[string]any{"namespace": namespace, "verb": verb, "group": group, "resource": resource, "subresource": subresource})
+}
+
+// allowedName asks whether the credentials may act on one object by name, which RBAC rules scoped to resourceNames
+// grant where a review of the whole kind is denied.
+func (c *client) allowedName(ctx context.Context, namespace, verb, group, resource, name string) (bool, error) {
+	return c.review(ctx, map[string]any{"namespace": namespace, "verb": verb, "group": group, "resource": resource, "name": name})
+}
+
+func (c *client) review(ctx context.Context, attributes map[string]any) (bool, error) {
 	body, _ := json.Marshal(map[string]any{
 		"apiVersion": "authorization.k8s.io/v1", "kind": "SelfSubjectAccessReview",
-		"spec": map[string]any{"resourceAttributes": map[string]any{
-			"namespace": namespace, "verb": verb, "group": group, "resource": resource, "subresource": subresource,
-		}},
+		"spec": map[string]any{"resourceAttributes": attributes},
 	})
 	data, err := c.do(ctx, request{method: http.MethodPost, path: "/apis/authorization.k8s.io/v1/selfsubjectaccessreviews", body: body, contentType: acceptJSON})
 	if err != nil {

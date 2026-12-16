@@ -7454,6 +7454,7 @@
   "{name} exceeds {size}; receiving stopped": "{name} が {size} を超えたため受信を停止しました",
   "{name} is controlling the terminal; you can take over once they stop typing": "{name} がターミナルを操作しています。入力が止まったら引き継げます",
   "{name} is in control": "{name} が操作しています",
+  "{name} is not in the list: it may be gone, or beyond the rows shown": "{name} は一覧にありません: 既に存在しないか、表示されている行の範囲外です",
   "{name} only": "{name} のみ",
   "{name} pull complete": "{name} のプルが完了しました",
   "{name} trend, latest {toFixed}%": "{name} の推移、最新 {toFixed}%",

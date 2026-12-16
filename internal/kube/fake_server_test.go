@@ -32,6 +32,10 @@ type fakeCluster struct {
 	bodies   map[string]string
 	resizes  []string
 	denied   map[string]bool
+	// allowedNames grants "verb resource name" to a review of that object even when denied names the kind;
+	// nameReviews counts the reviews of single objects.
+	allowedNames map[string]bool
+	nameReviews  int
 
 	// extra serves a request before the built-in routes when it returns true.
 	extra func(w http.ResponseWriter, r *http.Request, body []byte) bool
@@ -43,7 +47,7 @@ type fakeCluster struct {
 
 func newFakeCluster(t *testing.T) *fakeCluster {
 	t.Helper()
-	fake := &fakeCluster{t: t, bodies: map[string]string{}, denied: map[string]bool{}, watchClosed: make(chan struct{}, 4)}
+	fake := &fakeCluster{t: t, bodies: map[string]string{}, denied: map[string]bool{}, allowedNames: map[string]bool{}, watchClosed: make(chan struct{}, 4)}
 	fake.server = httptest.NewUnstartedServer(http.HandlerFunc(fake.serve))
 	fake.server.Config.ErrorLog = log.New(io.Discard, "", 0)
 	fake.server.StartTLS()
@@ -182,7 +186,7 @@ func (f *fakeCluster) serve(w http.ResponseWriter, r *http.Request) {
 		var review struct {
 			Spec struct {
 				ResourceAttributes struct {
-					Verb, Resource, Subresource string
+					Verb, Resource, Subresource, Name string
 				} `json:"resourceAttributes"`
 			} `json:"spec"`
 		}
@@ -190,6 +194,11 @@ func (f *fakeCluster) serve(w http.ResponseWriter, r *http.Request) {
 		attributes := review.Spec.ResourceAttributes
 		f.mu.Lock()
 		denied := f.denied[attributes.Verb+" "+attributes.Resource+"/"+attributes.Subresource]
+		if attributes.Name != "" {
+			// A review of one object: rules scoped to resource names grant what the kind-level rule denies.
+			f.nameReviews++
+			denied = denied && !f.allowedNames[attributes.Verb+" "+attributes.Resource+" "+attributes.Name]
+		}
 		f.mu.Unlock()
 		writeJSON(w, map[string]any{"status": map[string]any{"allowed": !denied}})
 	case path == "/api/v1/namespaces/default/pods/web-1/log":

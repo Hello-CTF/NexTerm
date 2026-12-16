@@ -29,6 +29,7 @@ import { KubeCreateDialog, KubeEditDialog, type ProductionChallengeHandler } fro
 import { KubePortForward } from "./KubePortForward";
 import { firstPort } from "./kubeForward";
 import { KubeHelm } from "./KubeHelm";
+import { clearKubeFocus, useKubeFocus, type KubeFocusTarget } from "./kubeFocus";
 
 const SERVICES: KubeResourceRef = { group: "", version: "v1", resource: "services" };
 
@@ -72,6 +73,9 @@ export function KubePanel({ assetId, visible }: { assetId: string; visible: bool
   const [pending, setPending] = useState<PendingProduction | null>(null);
   const [yamlDialog, setYamlDialog] = useState<"edit" | "create" | "forward" | null>(null);
   const [view, setView] = useState<"resources" | "helm">("resources");
+  // An object asked for from outside the tab (a cross-cluster search hit), selected once its kind is listed.
+  const focus = useKubeFocus((state) => state.requests[assetId]);
+  const [pendingObject, setPendingObject] = useState<KubeFocusTarget | null>(null);
   const challengeYaml: ProductionChallengeHandler = (challenge, summary, retry) => setPending({ challenge, summary, retry });
 
   const currentNamespace = namespace ?? info.data?.defaultNamespace ?? "default";
@@ -96,6 +100,24 @@ export function KubePanel({ assetId, visible }: { assetId: string; visible: bool
     return table.rows.filter((row) => `${row.namespace ?? ""}/${row.name}`.toLowerCase().includes(needle));
   }, [table.rows, filter]);
   useEffect(() => setSelectedUid(null), [resource, listNamespace]);
+  useEffect(() => {
+    if (!focus) return;
+    clearKubeFocus(assetId, focus.nonce);
+    setView("resources");
+    setResource(focus.resource);
+    if (focus.namespace) setNamespace(focus.namespace);
+    setFilter("");
+    setPendingObject({ resource: focus.resource, namespace: focus.namespace, name: focus.name });
+  }, [assetId, focus]);
+  // Declared after the reset above, so a selection made in the same commit as a kind change survives it.
+  useEffect(() => {
+    if (!pendingObject || table.loading || table.listedKey !== `${resourceKey(resource)}|${listNamespace}`) return;
+    if (!sameResource(pendingObject.resource, resource)) return;
+    const row = table.rows.find((item) => item.name === pendingObject.name && (item.namespace ?? "") === pendingObject.namespace);
+    setPendingObject(null);
+    if (row) setSelectedUid(row.uid);
+    else pushToast("info", t("{name} is not in the list: it may be gone, or beyond the rows shown", { name: pendingObject.name }));
+  }, [pendingObject, table.loading, table.listedKey, table.rows, resource, listNamespace, pushToast]);
 
   if (info.isLoading) return <div className="p-4 text-sm text-neutral-400">{t("Connecting to the cluster…")}</div>;
   const plugin = execPluginOf(info.error);
@@ -139,6 +161,10 @@ export function KubePanel({ assetId, visible }: { assetId: string; visible: bool
     ...(namespaces.data ?? (currentNamespace !== ALL_NAMESPACES ? [currentNamespace] : [])).map((name) => ({ value: name, label: name })),
   ];
   const can = access.data ?? { delete: true, patch: true, scale: true, exec: true, logs: true, portForward: true, checked: false };
+  const chooseNamespace = (value: string) => {
+    setPendingObject(null);
+    setNamespace(value);
+  };
   const forwardKind = sameResource(resource, PODS) ? "pod" : sameResource(resource, SERVICES) ? "service" : null;
 
   // guarded runs a mutating action; a production challenge opens the typed confirmation and runs it again.
@@ -203,7 +229,7 @@ export function KubePanel({ assetId, visible }: { assetId: string; visible: bool
         <button type="button" className="nx-btn nx-btn-outline" aria-pressed={view === "helm"} onClick={() => setView(view === "helm" ? "resources" : "helm")}>
           {view === "helm" ? t("Resources") : t("Helm releases")}
         </button>
-        {view === "helm" && <Select ariaLabel={t("Namespace")} value={currentNamespace} options={namespaceOptions} onChange={setNamespace} />}
+        {view === "helm" && <Select ariaLabel={t("Namespace")} value={currentNamespace} options={namespaceOptions} onChange={chooseNamespace} />}
       </div>
       {view === "helm" && (
         <KubeHelm assetId={assetId} namespace={currentNamespace === ALL_NAMESPACES ? "" : currentNamespace} onProductionChallenge={challengeYaml} />
@@ -217,11 +243,14 @@ export function KubePanel({ assetId, visible }: { assetId: string; visible: bool
               options={kindOptions}
               onChange={(key) => {
                 const next = resources.find((item) => resourceKey(item) === key);
-                if (next) setResource({ group: next.group, version: next.version, resource: next.resource });
+                if (!next) return;
+                // The user's own choice replaces an object a search asked for that is not listed yet.
+                setPendingObject(null);
+                setResource({ group: next.group, version: next.version, resource: next.resource });
               }}
             />
             {(!current || current.namespaced) && (
-              <Select ariaLabel={t("Namespace")} value={currentNamespace} options={namespaceOptions} onChange={setNamespace} />
+              <Select ariaLabel={t("Namespace")} value={currentNamespace} options={namespaceOptions} onChange={chooseNamespace} />
             )}
             <input className="nx-input w-48" placeholder={t("Filter by name")} aria-label={t("Filter by name")} value={filter} onChange={(event) => setFilter(event.target.value)} />
             <button type="button" className="nx-btn nx-btn-outline" onClick={table.reload}>{t("Refresh")}</button>

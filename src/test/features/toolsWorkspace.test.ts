@@ -23,6 +23,8 @@ import {
   type Workspace,
 } from "../../app/store";
 import { sanitizeLayout, serializeLayout } from "../../app/layout";
+import { mergeLayout, tabLogicalKey } from "../../app/layoutMerge";
+import { KUBE_OVERVIEW_TAB_ID, kubeOverviewTab } from "../../features/kube/kubeModel";
 
 function hostWorkspace(id: string, sessionId: string): Workspace {
   return {
@@ -547,6 +549,26 @@ describe("tool tab routing", () => {
       ["host", "a-1"],
       ["host", "device/d-1"],
     ]);
+  });
+
+  it("keeps the Kubernetes overview through a layout round trip and a merge, but not cluster tabs", () => {
+    useUi.setState({ workspaces: [], activeWorkspaceId: null });
+    useUi.getState().addTab(kubeOverviewTab());
+    useUi.getState().addTab({ id: "kube:k-1", kind: "kube", title: "prod", assetId: "k-1", closable: true });
+
+    const persisted = sanitizeLayout(JSON.parse(JSON.stringify(serializeLayout(useUi.getState()))));
+    const tabs = () => persisted!.workspaces.find((workspace) => workspace.kind === "tools")!.panes.flatMap((pane) => pane.tabs);
+    expect(tabs().map((tab) => [tab.id, tab.kind, tab.assetId])).toEqual([[KUBE_OVERVIEW_TAB_ID, "kube", undefined]]);
+    // A forged overview id that names a cluster is dropped too.
+    const forged = JSON.parse(JSON.stringify(serializeLayout(useUi.getState())));
+    forged.workspaces[0].panes[0].tabs = [{ id: KUBE_OVERVIEW_TAB_ID, kind: "kube", title: "x", assetId: "k-1", closable: true }];
+    expect(sanitizeLayout(forged)?.workspaces[0]?.panes[0]?.tabs ?? []).toEqual([]);
+
+    expect(tabLogicalKey(kubeOverviewTab())).toBe(`tool:kube:${KUBE_OVERVIEW_TAB_ID}`);
+    // Two devices that both opened the overview keep one tab.
+    const merged = mergeLayout(null, persisted!, JSON.parse(JSON.stringify(persisted)));
+    const overviews = merged.workspaces.flatMap((workspace) => workspace.panes.flatMap((pane) => pane.tabs)).filter((tab) => tab.kind === "kube");
+    expect(overviews).toHaveLength(1);
   });
 });
 
