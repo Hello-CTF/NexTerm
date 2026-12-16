@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { VoiceCaptureError, type AudioCapture } from "../../../features/voice/audioCapture";
-import type { BrowserRecognizer } from "../../../features/voice/browserSpeech";
+import { BrowserSpeechError, type BrowserRecognizer } from "../../../features/voice/browserSpeech";
 import { defaultVoiceSettings, type VoiceApi, type VoiceSettings } from "../../../features/voice/voiceApi";
 import {
   INITIAL_VOICE_STATE,
@@ -425,6 +425,21 @@ describe("silence gate", () => {
     await settle();
     expect(controller.state.silenceStopped).toBe(true);
     expect(controller.state.error?.kind).toBe("no-speech");
+  });
+
+  it("keeps a refused recognition service apart from a refused microphone", async () => {
+    for (const [cause, expected] of [
+      ["speech-service", "speech-service"],
+      ["denied", "denied"],
+    ] as const) {
+      const { controller, recognizer } = setup({ provider: "browser" });
+      (controller as unknown as { deps: VoiceDeps }).deps.browserSpeechAvailable = () => true;
+      await controller.start();
+      const onError = vi.mocked(recognizer.start).mock.calls[0][2];
+      onError(new BrowserSpeechError(cause));
+      await settle();
+      expect(controller.state.error?.kind).toBe(expected);
+    }
   });
 
   it("re-arms the browser silence timer on every partial and keeps an empty-but-heard result as empty", async () => {

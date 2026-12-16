@@ -6,7 +6,7 @@ import type { TerminalVoiceBlock } from "./terminalVoice";
 export function voiceErrorMessage(error: VoiceError, mobile: boolean): string {
   switch (error.kind) {
     case "denied":
-      return t("Microphone permission was denied. Allow NexTerm to use the microphone in system settings or the browser's site settings, then try again.");
+      return t("Microphone permission was denied. Allow NexTerm to use the microphone in system settings or the browser's site settings (on macOS, Microphone and Speech Recognition under System Settings > Privacy & Security), then try again.");
     case "insecure":
       return t("The browser only allows HTTPS pages to use the microphone. Access the NexTerm server over HTTPS.");
     case "unsupported":
@@ -25,6 +25,8 @@ export function voiceErrorMessage(error: VoiceError, mobile: boolean): string {
           : t("No speech recognition service is configured, and this environment has no built-in browser speech recognition. Choose a speech recognition service in Settings.");
     case "network":
       return t("The browser's built-in speech recognition is unavailable or cannot reach the network. You can switch to another speech recognition service in Settings.");
+    case "speech-service":
+      return t("The built-in speech recognition is not allowed or not available in this environment. Choose another speech recognition service in Settings.");
     case "empty":
       return t("No speech was recognized.");
     case "no-speech":
@@ -36,7 +38,7 @@ export function voiceErrorMessage(error: VoiceError, mobile: boolean): string {
 
 /** Whether an error is fixed in the voice settings, so the panel offers a link there. */
 export function voiceErrorNeedsSettings(error: VoiceError): boolean {
-  return error.kind === "not-configured" || error.kind === "provider" || error.kind === "network";
+  return error.kind === "not-configured" || error.kind === "provider" || error.kind === "network" || error.kind === "speech-service";
 }
 
 export function terminalBlockMessage(block: TerminalVoiceBlock): string {

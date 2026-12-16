@@ -226,7 +226,7 @@ describe("VoicePanel", () => {
 
 describe("voice messages", () => {
   it("explains every error kind, pointing mobile users to keyboard dictation", () => {
-    const kinds = ["denied", "insecure", "unsupported", "no-device", "busy", "not-configured", "network", "empty", "no-speech", "provider"] as const;
+    const kinds = ["denied", "insecure", "unsupported", "no-device", "busy", "not-configured", "network", "speech-service", "empty", "no-speech", "provider"] as const;
     for (const kind of kinds) {
       expect(voiceErrorMessage({ kind }, false)).not.toBe("");
     }
@@ -240,10 +240,21 @@ describe("voice messages", () => {
     expect(voiceErrorMessage({ kind: "no-speech" }, false)).not.toBe(voiceErrorMessage({ kind: "empty" }, false));
   });
 
+  it("tells a refused recognition service from a refused microphone", () => {
+    const denied = voiceErrorMessage({ kind: "denied" }, false);
+    expect(denied).toContain("Microphone and Speech Recognition");
+    expect(denied).toContain("Privacy & Security");
+    const service = voiceErrorMessage({ kind: "speech-service" }, false);
+    expect(service).not.toBe(denied);
+    expect(service).not.toContain("permission was denied");
+    expect(service).toContain("Choose another speech recognition service");
+  });
+
   it("links to settings only for errors fixed there", () => {
     expect(voiceErrorNeedsSettings({ kind: "not-configured" })).toBe(true);
     expect(voiceErrorNeedsSettings({ kind: "provider" })).toBe(true);
     expect(voiceErrorNeedsSettings({ kind: "network" })).toBe(true);
+    expect(voiceErrorNeedsSettings({ kind: "speech-service" })).toBe(true);
     expect(voiceErrorNeedsSettings({ kind: "denied" })).toBe(false);
     expect(voiceErrorNeedsSettings({ kind: "empty" })).toBe(false);
   });
