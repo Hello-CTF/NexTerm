@@ -15,6 +15,9 @@ import (
 type Settings struct {
 	// AllowPrivate lets private network addresses (RFC 1918, CGNAT, ULA) through.
 	AllowPrivate bool
+	// AllowServerHost lets the server host through: loopback and the server's own interface addresses, except those
+	// that are link-local or special-purpose. Unspecified addresses stay refused.
+	AllowServerHost bool
 	// Deny lists further addresses that are always refused, such as the server's public address behind 1:1 NAT.
 	Deny []netip.Prefix
 }
@@ -66,6 +69,11 @@ func (e *Error) Error() string {
 }
 
 func (e *Error) Unwrap() error { return e.Err }
+
+// ServerHost reports whether the target was refused as the server host, which Settings.AllowServerHost lets through.
+func (e *Error) ServerHost() bool {
+	return e.Reason == ReasonServer || e.Reason == ReasonLoopback && serverLoopback(e.Addr)
+}
 
 // Refused reports whether the target was judged and refused, as opposed to a check that could not run.
 func (e *Error) Refused() bool {
@@ -361,19 +369,40 @@ func (g *Guard) judgeAll(ctx context.Context, host string, literal bool, resolve
 }
 
 func judge(addr netip.Addr, own map[netip.Addr]struct{}, settings Settings) Reason {
+	ownAddr := false
 	for _, candidate := range candidates(addr) {
-		if _, ok := own[candidate]; ok {
-			return ReasonServer
-		}
 		if inAny(candidate, settings.Deny) {
 			return ReasonDenied
 		}
+		if _, ok := own[candidate]; ok {
+			ownAddr = true
+		}
 	}
 	reason := Classify(addr)
+	if ownAddr || serverLoopback(addr) {
+		if !settings.AllowServerHost {
+			if ownAddr {
+				return ReasonServer
+			}
+			return reason
+		}
+		// The switch lifts the server host, not the link-local or special-purpose addresses its interfaces carry.
+		switch reason {
+		case ReasonNone, ReasonPrivate, ReasonLoopback:
+			return ReasonNone
+		}
+		return reason
+	}
 	if reason == ReasonPrivate && settings.AllowPrivate {
 		return ReasonNone
 	}
 	return reason
+}
+
+// serverLoopback is a loopback address of the server itself; an IPv6 transition address embedding 127.0.0.0/8 is
+// refused as loopback but is not the server host.
+func serverLoopback(addr netip.Addr) bool {
+	return Normalize(addr).IsLoopback()
 }
 
 // DialContext checks the host of address and dials the checked IP addresses in turn, never the name itself.
@@ -385,6 +414,12 @@ func (g *Guard) DialContext(ctx context.Context, network, address string) (net.C
 // DialChecked is DialContext that also returns the IP address it connected to, so a caller can judge the open
 // connection again with CheckAddr when the settings change.
 func (g *Guard) DialChecked(ctx context.Context, network, address string) (net.Conn, netip.Addr, error) {
+	return g.DialCheckedWith(ctx, g.config.Dial, network, address)
+}
+
+// DialCheckedWith is DialChecked through the caller's dial function, which keeps its own timeouts and socket options
+// and is only ever given a checked IP address.
+func (g *Guard) DialCheckedWith(ctx context.Context, dial func(context.Context, string, string) (net.Conn, error), network, address string) (net.Conn, netip.Addr, error) {
 	host, port, err := net.SplitHostPort(address)
 	if err != nil {
 		return nil, netip.Addr{}, err
@@ -395,7 +430,7 @@ func (g *Guard) DialChecked(ctx context.Context, network, address string) (net.C
 	}
 	var lastErr error
 	for _, addr := range checked {
-		conn, err := g.config.Dial(ctx, network, net.JoinHostPort(addr.String(), port))
+		conn, err := dial(ctx, network, net.JoinHostPort(addr.String(), port))
 		if err == nil {
 			return conn, addr, nil
 		}
