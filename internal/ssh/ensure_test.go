@@ -1855,14 +1855,18 @@ func TestEnsureDaemonInterruptsNoMoreProcessesThanAgreed(t *testing.T) {
 		name      string
 		agreed    int
 		interrupt bool
+		exec      int
 	}{
 		{name: "more running than agreed", agreed: 1},
 		{name: "as many as agreed", agreed: 2, interrupt: true},
 		{name: "unknown number agreed", agreed: -1, interrupt: true},
+		{name: "exec processes beside the agreed sessions", agreed: 2, interrupt: true, exec: 5},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			h := newHelperUpdateHarness(t)
-			h.oldClient.activity = activeFakeDaemon(2)
+			h.oldClient.activity = func(context.Context) (supervisor.ActivitySnapshot, error) {
+				return supervisor.ActivitySnapshot{PTY: 2, Exec: tc.exec}, nil
+			}
 			daemon, err := h.ensureWith(t.Context(), EnsureOptions{InterruptActive: true, AgreedActive: tc.agreed})
 			if err != nil {
 				t.Fatal(err)

@@ -1105,8 +1105,9 @@ func (r *Resolver) updateIdleAllowed(ctx context.Context, daemon *Daemon, option
 	if !options.InterruptActive {
 		return false, "active PTY/exec processes; update deferred until idle", nil
 	}
-	if options.AgreedActive >= 0 && activity.Total() > options.AgreedActive {
-		return false, fmt.Sprintf("%d active processes run, more than the %d agreed to end; update deferred", activity.Total(), options.AgreedActive), nil
+	// The user agrees to a number of sessions (PTY terminals); exec processes are not counted.
+	if options.AgreedActive >= 0 && activity.PTY > options.AgreedActive {
+		return false, fmt.Sprintf("%d sessions run, more than the %d agreed to end; update deferred", activity.PTY, options.AgreedActive), nil
 	}
 	return true, "active processes explicitly interrupted", nil
 }

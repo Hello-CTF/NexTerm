@@ -581,7 +581,7 @@ export interface HelperUpdateInfo {
   updated?: boolean;
   interrupted?: boolean;
   rolledBack?: boolean;
-  // activeSessions counts the processes the component ran when the update checked it; it means something only when
+  // activeSessions counts the sessions (PTY terminals) the component ran when it was checked; it means something only when
   // activityKnown is true.
   activeSessions?: number;
   activityKnown?: boolean;

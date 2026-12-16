@@ -117,9 +117,10 @@ func (d *Daemon) RequireIdle(ctx context.Context) error {
 // active processes are interrupted only when InterruptActive is explicitly set.
 type EnsureOptions struct {
 	InterruptActive bool
-	// AgreedActive is how many running processes the user agreed to end
-	// with InterruptActive; a negative value means an unknown number. An
-	// update that finds more processes running is deferred.
+	// AgreedActive is how many running sessions (PTY terminals) the user
+	// agreed to end with InterruptActive; a negative value means an unknown
+	// number. An update that finds more sessions running is deferred; exec
+	// processes are not counted.
 	AgreedActive int
 }
 

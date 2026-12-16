@@ -1911,7 +1911,7 @@ export function TerminalPane({
     const generation = nextHelperRequestGeneration();
     return runHelperAction(async () => {
       try {
-        // The count comes from the last update that found processes running; without one it is unknown.
+        // The session count comes from the last status or update that read it; without one it is unknown.
         const checked = helperDetails?.update;
         const agreed = checked?.activityKnown === true && typeof checked.activeSessions === "number" ? checked.activeSessions : -1;
         if (interruptActive) {

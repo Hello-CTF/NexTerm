@@ -182,7 +182,7 @@ type helperUpdateDTO struct {
 	Updated     bool   `json:"updated"`
 	Interrupted bool   `json:"interrupted"`
 	RolledBack  bool   `json:"rolledBack"`
-	// ActiveSessions counts the processes running in the helper when the update checked it; it is meaningful only
+	// ActiveSessions counts the sessions (PTY terminals) running in the helper when it was checked; it is meaningful only
 	// when ActivityKnown is set, so an unknown number is never shown as 0.
 	ActiveSessions int  `json:"activeSessions"`
 	ActivityKnown  bool `json:"activityKnown"`
@@ -315,7 +315,7 @@ func helperDTOFromDaemon(sessionID, action string, daemon *sshdaemon.Daemon) hel
 		ActivityKnown: daemon.ActivityKnown,
 	}
 	if daemon.ActivityKnown {
-		update.ActiveSessions = daemon.Activity.Total()
+		update.ActiveSessions = daemon.Activity.PTY
 	}
 	switch {
 	case daemon.Update.RolledBack:

@@ -148,8 +148,8 @@ func TestHelperDTOFromDaemonReportsEvidenceAndRealUpdateOutcome(t *testing.T) {
 	}
 	daemon.Activity, daemon.ActivityKnown = supervisor.ActivitySnapshot{PTY: 2, Exec: 1}, true
 	result = helperDTOFromDaemon("session-a", "update", daemon)
-	if !result.Update.ActivityKnown || result.Update.ActiveSessions != 3 {
-		t.Fatalf("deferred outcome lost the running processes: %+v", result.Update)
+	if !result.Update.ActivityKnown || result.Update.ActiveSessions != 2 {
+		t.Fatalf("deferred outcome = %+v, want the 2 running sessions without exec processes", result.Update)
 	}
 	encoded, err := json.Marshal(helperUpdateDTO{})
 	if err != nil || !strings.Contains(string(encoded), `"activityKnown":false`) {
