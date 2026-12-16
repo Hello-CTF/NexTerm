@@ -15,6 +15,7 @@ import (
 
 	"github.com/Hello-CTF/NexTerm/internal/ipc"
 	"github.com/Hello-CTF/NexTerm/internal/msg"
+	"github.com/Hello-CTF/NexTerm/internal/netguard"
 	"github.com/Hello-CTF/NexTerm/internal/store"
 )
 
@@ -78,6 +79,7 @@ type Sink interface {
 type Service struct {
 	resolver AssetResolver
 	dialer   DialerFactory
+	egress   *netguard.Egress
 	policy   Policy
 	guard    MutationGuard
 	auditor  Auditor
@@ -108,9 +110,12 @@ type stream struct {
 type Option func(*Service)
 
 func WithDialerFactory(factory DialerFactory) Option { return func(s *Service) { s.dialer = factory } }
-func WithPolicy(policy Policy) Option                { return func(s *Service) { s.policy = policy } }
-func WithGuard(guard MutationGuard) Option           { return func(s *Service) { s.guard = guard } }
-func WithAuditor(auditor Auditor) Option             { return func(s *Service) { s.auditor = auditor } }
+
+// WithEgress applies the multi-user server's outbound connection policy to API servers reached without a jump host.
+func WithEgress(egress *netguard.Egress) Option { return func(s *Service) { s.egress = egress } }
+func WithPolicy(policy Policy) Option           { return func(s *Service) { s.policy = policy } }
+func WithGuard(guard MutationGuard) Option      { return func(s *Service) { s.guard = guard } }
+func WithAuditor(auditor Auditor) Option        { return func(s *Service) { s.auditor = auditor } }
 
 func NewService(resolver AssetResolver, options ...Option) *Service {
 	service := &Service{resolver: resolver, now: time.Now, clients: map[string]*cachedClient{}, streams: map[string]*stream{}}
@@ -207,6 +212,10 @@ func (s *Service) connect(ctx context.Context, assetID string) (Asset, *client, 
 	config, err := restConfig(ctx, asset, s.policy, dial)
 	if err != nil {
 		return Asset{}, nil, err
+	}
+	if dial == nil && s.egress != nil {
+		proxy, guarded := s.egress.OperatorProxy(ctx, config.Proxy, config.Dial)
+		config.Proxy, config.Dial = proxy, guarded
 	}
 	created, err := newClient(config)
 	if err != nil {
