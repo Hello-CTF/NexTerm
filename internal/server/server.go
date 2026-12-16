@@ -159,6 +159,9 @@ type Server struct {
 	// feeder (remote_relay.go); relays holds those shells' feeds and viewers.
 	remoteRelay RemoteRelayRegistry
 	relays      remoteRelays
+	// remoteFeedReleaseHook, nil outside tests, runs when a feed handler is about to release the shell's feed slot,
+	// after the feeder has already seen its connection close.
+	remoteFeedReleaseHook atomic.Pointer[func(tabID string)]
 	// deviceTerminals and deviceHolds serve device preview links; stopSweep ends the hold sweep.
 	deviceTerminals DeviceTerminalHolder
 	deviceHolds     deviceHolds

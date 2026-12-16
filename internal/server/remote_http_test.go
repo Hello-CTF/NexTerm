@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -51,6 +52,23 @@ func dialRemoteFeed(t *testing.T, httpURL, id string, header http.Header) (*webs
 		return nil, status
 	}
 	return conn, http.StatusSwitchingProtocols
+}
+
+// redialRemoteFeed reconnects a feed whose previous connection was just closed. The server releases the feed slot only
+// after it has answered the close, so the dial is retried while it gets 409, as the desktop feeder's redial does.
+func redialRemoteFeed(t *testing.T, httpURL, id string, header http.Header) *websocket.Conn {
+	t.Helper()
+	deadline := time.Now().Add(10 * time.Second)
+	for {
+		conn, status := dialRemoteFeed(t, httpURL, id, header)
+		if status == http.StatusSwitchingProtocols {
+			return conn
+		}
+		if status != http.StatusConflict || time.Now().After(deadline) {
+			t.Fatalf("redial feed handshake = %d", status)
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
 }
 
 // TestRemoteSessionManagementEndpoints pins the remote shell management surface's auth and ownership: not logged in
@@ -112,6 +130,20 @@ func TestRemoteSessionManagementEndpoints(t *testing.T) {
 // viewer sees snapshot + live output; after the feed disconnects the shell is kept and reconnecting can resume feeding.
 func TestRemoteFeedPreviewEndToEnd(t *testing.T) {
 	f := newPreviewFixture(t)
+	// Hold every feed handler at its slot release until gate opens, so the reconnect below always lands in the window
+	// between the server answering the close and releasing the slot.
+	gate := make(chan struct{})
+	releasing := make(chan struct{}, 1)
+	var openGate sync.Once
+	t.Cleanup(func() { openGate.Do(func() { close(gate) }) })
+	hook := func(string) {
+		select {
+		case releasing <- struct{}{}:
+		default:
+		}
+		<-gate
+	}
+	f.server.remoteFeedReleaseHook.Store(&hook)
 	f.createUser(t, "alice")
 	alice := f.login(t, "alice", "password-alice")
 	id := createRemoteViaAPI(t, f, alice, "alice-terminal")
@@ -160,12 +192,19 @@ func TestRemoteFeedPreviewEndToEnd(t *testing.T) {
 		t.Fatalf("live frame = kind %v %q", frame.kind, frame.data)
 	}
 
-	// Disconnect keeps the shell: reconnect and resume feeding, and the viewer keeps receiving.
+	// Disconnect keeps the shell: reconnect and resume feeding, and the viewer keeps receiving. Until the old handler
+	// releases the slot the reconnect is refused with 409; it succeeds once the slot is free.
 	_ = conn.Close(websocket.StatusNormalClosure, "")
-	reconnected, status := dialRemoteFeed(t, f.http.URL, id, remoteFeedHeaders(alice))
-	if status != http.StatusSwitchingProtocols {
-		t.Fatalf("reconnect feed handshake = %d", status)
+	select {
+	case <-releasing:
+	case <-time.After(10 * time.Second):
+		t.Fatal("feed handler did not reach its slot release after close")
 	}
+	if _, status := dialRemoteFeed(t, f.http.URL, id, remoteFeedHeaders(alice)); status != http.StatusConflict {
+		t.Fatalf("reconnect before release handshake = %d, want 409", status)
+	}
+	openGate.Do(func() { close(gate) })
+	reconnected := redialRemoteFeed(t, f.http.URL, id, remoteFeedHeaders(alice))
 	defer func() { _ = reconnected.Close(websocket.StatusNormalClosure, "") }()
 	if err := reconnected.Write(context.Background(), websocket.MessageBinary, []byte("after-reconnect\r\n")); err != nil {
 		t.Fatal(err)

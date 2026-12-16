@@ -131,7 +131,12 @@ func (s *Server) serveRemoteSessionFeed(w http.ResponseWriter, r *http.Request) 
 		writeAccountFailure(w, err)
 		return
 	}
+	// The slot is released only when this handler unwinds, after conn.Read has already answered the feeder's close
+	// frame, so a feeder that redials at once can still get 409 and must retry (preview_relay.go redial does).
 	defer s.remoteSessions.DetachRemoteFeed(feedSession)
+	if hook := s.remoteFeedReleaseHook.Load(); hook != nil {
+		defer (*hook)(tabID)
+	}
 	if !isPreviewWSUpgrade(r) {
 		writeAccountError(w, http.StatusBadRequest, ipc.NewError(ipc.CodeBadParam, msg.T("This endpoint requires a WebSocket upgrade")))
 		return
