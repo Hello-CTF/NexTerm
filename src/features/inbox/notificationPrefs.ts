@@ -42,6 +42,12 @@ function categoryLocalKey(category: NotificationCategory): string {
 
 const parseBoolean = (value: unknown): boolean | null => (typeof value === "boolean" ? value : null);
 
+// A choice saved while the account view was not loaded wins when it changed what the device showed; a device value
+// from before the account (no base) never replaces the account's.
+export function reconcileNotificationCategory(account: boolean, saved: boolean, base: boolean | null): boolean {
+  return base !== null && saved !== base ? saved : account;
+}
+
 function readLegacy(): Record<string, unknown> | null {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
@@ -88,6 +94,9 @@ const categoryPreferences = Object.fromEntries(
       localKey: categoryLocalKey(category),
       parse: parseBoolean,
       fallback: () => DEFAULT_NOTIFICATION_PREFS[category],
+      // The last value the account confirmed keeps applying while the account view loads (a desktop start, a locked
+      // vault), so a type turned off does not pop notifications in that window.
+      reconcile: reconcileNotificationCategory,
     }),
   ]),
 ) as Record<NotificationCategory, SyncedPreference<boolean>>;

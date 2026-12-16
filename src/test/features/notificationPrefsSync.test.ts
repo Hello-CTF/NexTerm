@@ -1,10 +1,11 @@
 /** @vitest-environment jsdom */
 
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { registerAccountPreferenceStore, type AccountPreferenceView } from "../../app/preferences";
 import {
   DEFAULT_NOTIFICATION_PREFS,
   getNotificationPrefs,
+  reconcileNotificationCategory,
   resetNotificationPrefsForTest,
   setNotificationPrefs,
 } from "../../features/inbox/notificationPrefs";
@@ -129,5 +130,30 @@ describe("synced notification types", () => {
     await signIn(store);
     await expect(setNotificationPrefs({ deviceAlerts: false })).rejects.toThrow("offline");
     expect(getNotificationPrefs().deviceAlerts).toBe(true);
+  });
+
+  it("keeps the last confirmed value while the account view loads after a restart", async () => {
+    await signIn(memoryStore({ "notifications.ai": false }));
+    expect(getNotificationPrefs().ai).toBe(false);
+
+    // A new start: the modules load again and the account view has not arrived yet.
+    vi.resetModules();
+    const preferences = await import("../../app/preferences");
+    const prefs = await import("../../features/inbox/notificationPrefs");
+    preferences.registerAccountPreferenceStore({
+      getView: () => new Promise<AccountPreferenceView>(() => undefined),
+      putOverrides: async () => undefined,
+      deleteOverrides: async () => undefined,
+    });
+    expect(prefs.getNotificationPrefs().ai).toBe(false);
+    preferences.registerAccountPreferenceStore(null);
+  });
+
+  it("lets a choice made while the account was loading win only when it changed the shown value", () => {
+    expect(reconcileNotificationCategory(true, false, true)).toBe(false);
+    expect(reconcileNotificationCategory(false, false, true)).toBe(false);
+    expect(reconcileNotificationCategory(true, true, true)).toBe(true);
+    // A device value from before the account never replaces the account's.
+    expect(reconcileNotificationCategory(true, false, null)).toBe(true);
   });
 });
