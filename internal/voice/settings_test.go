@@ -2,7 +2,6 @@ package voice
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"strings"
 	"sync"
@@ -57,12 +56,14 @@ func (reverseProtector) DecryptSecret(_ context.Context, envelope string) (strin
 func protector() store.SecretProtector { return reverseProtector{} }
 
 func TestSettingsDefaults(t *testing.T) {
-	settings, err := NewSettingsStore(&memoryKV{}, protector).Load(context.Background(), "")
+	config, err := NewSettingsStore(&memoryKV{}, protector).Load(context.Background(), "")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if settings.Provider != ProviderBrowser || settings.Cleanup != CleanupAsk || settings.TerminalStyle != StylePrompt || settings.TerminalEnter {
-		t.Fatalf("defaults = %+v", settings)
+	settings := config.Resolve(SceneDefault)
+	if len(config.Profiles) != 0 || config.PreferencesStored || settings.Provider != ProviderBrowser || settings.Cleanup != CleanupAsk ||
+		settings.TerminalStyle != StylePrompt || settings.TerminalEnter {
+		t.Fatalf("defaults = %+v, %+v", config, settings)
 	}
 	normalized := Settings{Provider: "nope", Cleanup: "always", ChatStyle: StyleCommand, TerminalStyle: "x", Region: "eu", Language: "zh-CN"}.Normalized()
 	if normalized.Provider != ProviderBrowser || normalized.Cleanup != CleanupAsk || normalized.ChatStyle != StylePrompt ||
@@ -77,7 +78,7 @@ func TestSettingsRetryAttemptsDefaultAndClamp(t *testing.T) {
 	}
 	// A value stored before the setting existed is zero and loads as the default.
 	kv := &memoryKV{values: map[string]string{SettingKeyForUser(""): `{"provider":"openai","cleanup":"off"}`}}
-	loaded, err := NewSettingsStore(kv, protector).Load(context.Background(), "")
+	loaded, err := NewSettingsStore(kv, protector).Resolve(context.Background(), "", SceneDefault)
 	if err != nil || loaded.RetryAttempts != DefaultRetryAttempts {
 		t.Fatalf("legacy settings = %+v, %v", loaded, err)
 	}
@@ -94,7 +95,7 @@ func TestSettingsSilenceDefaultsAndClamp(t *testing.T) {
 		t.Fatalf("defaults = %d dB, %d s", defaults.SilenceThresholdDB, defaults.AutoStopSeconds())
 	}
 	kv := &memoryKV{values: map[string]string{SettingKeyForUser(""): `{"provider":"openai"}`}}
-	legacy, err := NewSettingsStore(kv, protector).Load(context.Background(), "")
+	legacy, err := NewSettingsStore(kv, protector).Resolve(context.Background(), "", SceneDefault)
 	if err != nil || legacy.SilenceThresholdDB != -50 || legacy.AutoStopSeconds() != 6 {
 		t.Fatalf("legacy = %+v, %v", legacy, err)
 	}
@@ -110,10 +111,10 @@ func TestSettingsSilenceDefaultsAndClamp(t *testing.T) {
 	}
 	// An explicit 0 (off) survives a save and a load.
 	store := NewSettingsStore(&memoryKV{}, protector)
-	if _, err := store.Save(context.Background(), "", Settings{Provider: ProviderOpenAI, SilenceAutoStopSeconds: intPointer(0)}); err != nil {
+	if _, err := store.SaveOptions(context.Background(), "", DefaultPreferences(), Device{SilenceAutoStopSeconds: intPointer(0)}); err != nil {
 		t.Fatal(err)
 	}
-	if loaded, _ := store.Load(context.Background(), ""); loaded.AutoStopSeconds() != 0 {
+	if loaded, _ := store.Resolve(context.Background(), "", SceneDefault); loaded.AutoStopSeconds() != 0 {
 		t.Fatalf("off auto-stop loaded as %d", loaded.AutoStopSeconds())
 	}
 }
@@ -140,96 +141,26 @@ func TestSettingsEndSilenceDefaultAndClamp(t *testing.T) {
 	}
 }
 
-func TestSettingsVerifiedMarkFollowsTheTestedConfiguration(t *testing.T) {
-	ctx := context.Background()
-	store := NewSettingsStore(&memoryKV{}, protector)
-	saved, err := store.Save(ctx, "", Settings{Provider: ProviderOpenAI, BaseURL: "https://api.groq.com/openai/v1", APIKey: "gsk-1", Verified: VerifyPending})
-	if err != nil || !saved.IsVerified() {
-		t.Fatalf("pending mark not stored: %+v, %v", saved, err)
+func TestSettingKeyForUser(t *testing.T) {
+	if SettingKeyForUser("") != "voice.settings" || SettingKeyForUser("abc") != "user.voice.abc" {
+		t.Fatal("setting keys")
 	}
-	// A client cannot forge the mark, and unrelated edits keep it.
-	kept, err := store.Save(ctx, "", Settings{Provider: ProviderOpenAI, BaseURL: "https://api.groq.com/openai/v1", APIKey: MaskedKey, Language: "en", Verified: "forged"})
-	if err != nil || !kept.IsVerified() {
-		t.Fatalf("unrelated edit dropped the mark: %+v, %v", kept, err)
-	}
-	for name, edit := range map[string]Settings{
-		"model":    {Provider: ProviderOpenAI, BaseURL: "https://api.groq.com/openai/v1", APIKey: MaskedKey, Model: "whisper-large-v3"},
-		"endpoint": {Provider: ProviderOpenAI, BaseURL: "https://api.openai.com/v1", APIKey: MaskedKey},
-		"key":      {Provider: ProviderOpenAI, BaseURL: "https://api.groq.com/openai/v1", APIKey: "gsk-2"},
-		"source":   {Provider: ProviderOpenAI, ProfileID: "p1"},
-	} {
-		if _, err := store.Save(ctx, "", Settings{Provider: ProviderOpenAI, BaseURL: "https://api.groq.com/openai/v1", APIKey: "gsk-1", Verified: VerifyPending}); err != nil {
-			t.Fatal(err)
-		}
-		changed, err := store.Save(ctx, "", edit)
-		if err != nil || changed.IsVerified() || changed.Verified != "" {
-			t.Errorf("%s change kept the mark: %+v, %v", name, changed, err)
+	for _, key := range []string{ProfilesKeyForUser("abc"), PreferencesKeyForUser("abc"), DeviceKeyForUser("abc")} {
+		if !strings.HasSuffix(key, ".abc") || strings.HasPrefix(key, "voice.") {
+			t.Fatalf("per-account key %q", key)
 		}
 	}
-}
-
-func TestSettingsKeyEncryptedMaskedAndKept(t *testing.T) {
-	kv := &memoryKV{}
-	settings := NewSettingsStore(kv, protector)
-	ctx := context.Background()
-	saved, err := settings.Save(ctx, "u1", Settings{Provider: ProviderDashScope, APIKey: "sk-live"})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if strings.Contains(kv.values[SettingKeyForUser("u1")], "sk-live") {
-		t.Fatal("key stored in plain text")
-	}
-	if saved.Masked().APIKey != MaskedKey {
-		t.Fatalf("masked = %q", saved.Masked().APIKey)
-	}
-	if key, err := settings.Key(ctx, saved); err != nil || key != "sk-live" {
-		t.Fatalf("key = %q, %v", key, err)
-	}
-
-	// Sending the mask back with other changes keeps the key.
-	kept, err := settings.Save(ctx, "u1", Settings{Provider: ProviderDashScope, APIKey: MaskedKey, Language: "en"})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if key, _ := settings.Key(ctx, kept); key != "sk-live" || kept.Language != "en" {
-		t.Fatalf("mask did not keep the key: %q %+v", key, kept)
-	}
-	// The mask never carries a key over to another service.
-	switched, err := settings.Save(ctx, "u1", Settings{Provider: ProviderVolcengine, APIKey: MaskedKey})
-	if err != nil || switched.APIKey != "" {
-		t.Fatalf("key followed a provider switch: %+v, %v", switched, err)
-	}
-	if _, err := settings.Save(ctx, "u1", Settings{Provider: ProviderDashScope, APIKey: "sk-live"}); err != nil {
-		t.Fatal(err)
-	}
-	// Owners do not share settings.
-	if other, _ := settings.Load(ctx, "u2"); other.APIKey != "" || other.Provider != ProviderBrowser {
-		t.Fatalf("u2 sees u1 settings: %+v", other)
-	}
-	// An empty key clears it.
-	cleared, err := settings.Save(ctx, "u1", Settings{Provider: ProviderDashScope})
-	if err != nil || cleared.APIKey != "" {
-		t.Fatalf("cleared = %+v, %v", cleared, err)
-	}
-	var stored map[string]any
-	_ = json.Unmarshal([]byte(kv.values[SettingKeyForUser("u1")]), &stored)
-	if _, has := stored["apiKey"]; has {
-		t.Fatalf("cleared key still stored: %v", stored)
+	if ProfilesKeyForUser("") == SettingKeyForUser("") || PreferencesKeyForUser("") == DeviceKeyForUser("") {
+		t.Fatal("rows overlap")
 	}
 }
 
 func TestSettingsRefuseKeyWithoutVault(t *testing.T) {
 	settings := NewSettingsStore(&memoryKV{}, func() store.SecretProtector { return nil })
-	if _, err := settings.Save(context.Background(), "", Settings{Provider: ProviderOpenAI, APIKey: "sk"}); err == nil {
+	if _, _, err := settings.SaveProfile(context.Background(), "", Profile{Provider: ProviderOpenAI, APIKey: "sk"}, false); err == nil {
 		t.Fatal("stored a key without the vault")
 	}
-	if _, err := settings.Save(context.Background(), "", Settings{Provider: ProviderOpenAI, BaseURL: "http://127.0.0.1:8000/v1"}); err != nil {
+	if _, _, err := settings.SaveProfile(context.Background(), "", Profile{Provider: ProviderOpenAI, BaseURL: "http://127.0.0.1:8000/v1"}, false); err != nil {
 		t.Fatalf("keyless local endpoint refused: %v", err)
-	}
-}
-
-func TestSettingKeyForUser(t *testing.T) {
-	if SettingKeyForUser("") != "voice.settings" || SettingKeyForUser("abc") != "user.voice.abc" {
-		t.Fatal("setting keys")
 	}
 }

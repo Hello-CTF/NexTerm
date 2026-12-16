@@ -61,9 +61,87 @@ type voiceSettingsDTO struct {
 	// Verified is set when a test from the settings card succeeded with exactly this service, endpoint, model, key
 	// source and key. It is read-only.
 	Verified bool `json:"verified"`
-	// VerifyToken, sent with a save, is the token a successful test returned; it marks the saved settings verified
-	// when they are the ones tested.
+	// VoiceProfileID names the stored profile a test draft edits, so a masked key stands for that profile's key.
+	VoiceProfileID string `json:"voiceProfileId,omitempty"`
+}
+
+// voiceSettingsRequest asks for the effective settings of a scene: "chat", "terminal" or "" for the default profile.
+type voiceSettingsRequest struct {
+	Target string `json:"target,omitempty"`
+}
+
+// voiceProfileDTO is one recognition service configuration. apiKey is masked when a key is stored; sending the mask
+// back keeps it and an empty value clears it.
+type voiceProfileDTO struct {
+	ID         string `json:"id"`
+	Name       string `json:"name"`
+	Provider   string `json:"provider"`
+	ProfileID  string `json:"profileId"`
+	BaseURL    string `json:"baseUrl"`
+	APIKey     string `json:"apiKey"`
+	AppID      string `json:"appId"`
+	Model      string `json:"model"`
+	Region     string `json:"region"`
+	ResourceID string `json:"resourceId"`
+	Language   string `json:"language"`
+	// Verified is set when a test on this device succeeded with exactly this service, endpoint, model, key source and
+	// key. It is read-only.
+	Verified bool `json:"verified"`
+}
+
+// voicePreferencesDTO are the account-level options; they sync with the account.
+type voicePreferencesDTO struct {
+	Hotwords         []string             `json:"hotwords"`
+	Corrections      []voiceCorrectionDTO `json:"corrections"`
+	Cleanup          string               `json:"cleanup"`
+	CleanupProfileID string               `json:"cleanupProfileId"`
+	ChatStyle        string               `json:"chatStyle"`
+	TerminalStyle    string               `json:"terminalStyle"`
+	TerminalEnter    bool                 `json:"terminalEnter"`
+	UseContext       bool                 `json:"useContext"`
+	RetryAttempts    int                  `json:"retryAttempts"`
+}
+
+// voiceDeviceDTO are the options kept on this device: the profile choices and the recording levels. An empty scene
+// profile uses the default profile.
+type voiceDeviceDTO struct {
+	DefaultProfileID       string `json:"defaultProfileId"`
+	ChatProfileID          string `json:"chatProfileId"`
+	TerminalProfileID      string `json:"terminalProfileId"`
+	SilenceThresholdDB     int    `json:"silenceThresholdDb"`
+	SilenceAutoStopSeconds int    `json:"silenceAutoStopSeconds"`
+	MaxRecordingSeconds    int    `json:"maxRecordingSeconds"`
+	EndSilenceMs           int    `json:"endSilenceMs"`
+	Sounds                 bool   `json:"sounds"`
+}
+
+// voiceConfigDTO is the whole voice configuration as the settings card edits it.
+type voiceConfigDTO struct {
+	Profiles    []voiceProfileDTO   `json:"profiles"`
+	Preferences voicePreferencesDTO `json:"preferences"`
+	Device      voiceDeviceDTO      `json:"device"`
+}
+
+type voiceProfileSaveRequest struct {
+	Profile voiceProfileDTO `json:"profile"`
+	// VerifyToken is the token a successful test returned; it marks the saved profile verified when it is the one
+	// tested.
 	VerifyToken string `json:"verifyToken,omitempty"`
+}
+
+type voiceProfileSaveDTO struct {
+	Config voiceConfigDTO `json:"config"`
+	// ID is the saved profile's ID, new when the request had none.
+	ID string `json:"id"`
+}
+
+type voiceProfileDeleteRequest struct {
+	ID string `json:"id"`
+}
+
+type voiceOptionsRequest struct {
+	Preferences voicePreferencesDTO `json:"preferences"`
+	Device      voiceDeviceDTO      `json:"device"`
 }
 
 type voiceCorrectionDTO struct {
@@ -83,10 +161,12 @@ type voiceFinalizeDTO struct {
 }
 
 type voiceStartRequest struct {
+	// Target is "chat" or "terminal"; it picks the scene's profile.
+	Target string `json:"target,omitempty"`
 	// Language overrides the configured recognition language for this session; empty keeps it.
 	Language string `json:"language,omitempty"`
 	// Test runs this session with unsaved settings from the settings card instead of the stored ones. A masked key
-	// stands for the stored key of the same service. A successful stop returns a token for voice_settings_set.
+	// stands for the edited profile's stored key of the same service. A successful stop returns a token for voice_profile_save.
 	Test *voiceSettingsDTO `json:"test,omitempty"`
 	// Context is recent terminal output or conversation; it is used only when the settings turn context on.
 	Context string `json:"context,omitempty"`
@@ -188,7 +268,7 @@ const (
 
 func voiceTestedConfig(input voiceSettingsDTO) string {
 	sum := sha256.New()
-	for _, part := range []string{input.Provider, input.ProfileID, input.BaseURL, input.Model, input.Region, input.ResourceID, input.AppID, input.APIKey} {
+	for _, part := range []string{input.VoiceProfileID, input.Provider, input.ProfileID, input.BaseURL, input.Model, input.Region, input.ResourceID, input.AppID, input.APIKey} {
 		sum.Write([]byte(strings.TrimSpace(part)))
 		sum.Write([]byte{0})
 	}
@@ -238,17 +318,17 @@ func (r *voiceRuntime) finishTest(sessionID string, succeeded bool) string {
 }
 
 // redeemVerify reports whether token belongs to owner and to a test of exactly the configuration being saved.
-func (r *voiceRuntime) redeemVerify(owner string, input voiceSettingsDTO) bool {
-	if input.VerifyToken == "" {
+func (r *voiceRuntime) redeemVerify(owner, token string, input voiceSettingsDTO) bool {
+	if token == "" {
 		return false
 	}
 	r.verifyMu.Lock()
 	defer r.verifyMu.Unlock()
-	tested, ok := r.verified[input.VerifyToken]
+	tested, ok := r.verified[token]
 	if !ok || tested.owner != owner || time.Now().After(tested.expires) || tested.config != voiceTestedConfig(input) {
 		return false
 	}
-	delete(r.verified, input.VerifyToken)
+	delete(r.verified, token)
 	return true
 }
 
@@ -281,12 +361,12 @@ func (r *voiceRuntime) owner(ctx context.Context) (string, error) {
 func (r *voiceRuntime) register(dispatcher *ipc.Dispatcher) error {
 	registrations := []func() error{
 		func() error {
-			return ipc.Register(dispatcher, "voice_settings_get", func(ctx context.Context, _ *ipc.Call, _ struct{}) (voiceSettingsDTO, error) {
+			return ipc.Register(dispatcher, "voice_settings_get", func(ctx context.Context, _ *ipc.Call, input voiceSettingsRequest) (voiceSettingsDTO, error) {
 				ownerID, err := r.owner(ctx)
 				if err != nil {
 					return voiceSettingsDTO{}, err
 				}
-				settings, err := r.settings.Load(ctx, ownerID)
+				settings, err := r.settings.Resolve(ctx, ownerID, voiceScene(input.Target))
 				if err != nil {
 					return voiceSettingsDTO{}, err
 				}
@@ -294,20 +374,56 @@ func (r *voiceRuntime) register(dispatcher *ipc.Dispatcher) error {
 			})
 		},
 		func() error {
-			return ipc.Register(dispatcher, "voice_settings_set", func(ctx context.Context, _ *ipc.Call, input voiceSettingsDTO) (voiceSettingsDTO, error) {
+			return ipc.Register(dispatcher, "voice_config_get", func(ctx context.Context, _ *ipc.Call, _ struct{}) (voiceConfigDTO, error) {
 				ownerID, err := r.owner(ctx)
 				if err != nil {
-					return voiceSettingsDTO{}, err
+					return voiceConfigDTO{}, err
 				}
-				next := voiceSettingsFromDTO(input)
-				if r.redeemVerify(ownerID, input) {
-					next.Verified = voice.VerifyPending
-				}
-				saved, err := r.settings.Save(ctx, ownerID, next)
+				config, err := r.settings.Load(ctx, ownerID)
 				if err != nil {
-					return voiceSettingsDTO{}, err
+					return voiceConfigDTO{}, err
 				}
-				return voiceSettingsToDTO(saved.Masked(), saved.IsVerified()), nil
+				return voiceConfigToDTO(config), nil
+			})
+		},
+		func() error {
+			return ipc.Register(dispatcher, "voice_profile_save", func(ctx context.Context, _ *ipc.Call, input voiceProfileSaveRequest) (voiceProfileSaveDTO, error) {
+				ownerID, err := r.owner(ctx)
+				if err != nil {
+					return voiceProfileSaveDTO{}, err
+				}
+				verify := r.redeemVerify(ownerID, input.VerifyToken, voiceProfileTestDTO(input.Profile))
+				config, saved, err := r.settings.SaveProfile(ctx, ownerID, voiceProfileFromDTO(input.Profile), verify)
+				if err != nil {
+					return voiceProfileSaveDTO{}, err
+				}
+				return voiceProfileSaveDTO{Config: voiceConfigToDTO(config), ID: saved.ID}, nil
+			})
+		},
+		func() error {
+			return ipc.Register(dispatcher, "voice_profile_delete", func(ctx context.Context, _ *ipc.Call, input voiceProfileDeleteRequest) (voiceConfigDTO, error) {
+				ownerID, err := r.owner(ctx)
+				if err != nil {
+					return voiceConfigDTO{}, err
+				}
+				config, err := r.settings.DeleteProfile(ctx, ownerID, input.ID)
+				if err != nil {
+					return voiceConfigDTO{}, err
+				}
+				return voiceConfigToDTO(config), nil
+			})
+		},
+		func() error {
+			return ipc.Register(dispatcher, "voice_options_set", func(ctx context.Context, _ *ipc.Call, input voiceOptionsRequest) (voiceConfigDTO, error) {
+				ownerID, err := r.owner(ctx)
+				if err != nil {
+					return voiceConfigDTO{}, err
+				}
+				config, err := r.settings.SaveOptions(ctx, ownerID, voicePreferencesFromDTO(input.Preferences), voiceDeviceFromDTO(input.Device))
+				if err != nil {
+					return voiceConfigDTO{}, err
+				}
+				return voiceConfigToDTO(config), nil
 			})
 		},
 		func() error {
@@ -426,13 +542,14 @@ func (r *voiceRuntime) start(ctx context.Context, input voiceStartRequest) (voic
 	if err != nil {
 		return voiceStartDTO{}, err
 	}
-	settings, err := r.settings.Load(ctx, ownerID)
+	config, err := r.settings.Load(ctx, ownerID)
 	if err != nil {
 		return voiceStartDTO{}, err
 	}
+	settings := config.Resolve(voiceScene(input.Target))
 	var typedKey *string
 	if input.Test != nil {
-		settings, typedKey, err = testSettings(settings, *input.Test)
+		settings, typedKey, err = testSettings(config, *input.Test)
 		if err != nil {
 			return voiceStartDTO{}, err
 		}
@@ -451,11 +568,11 @@ func (r *voiceRuntime) start(ctx context.Context, input voiceStartRequest) (voic
 	}
 	limit := voice.RecordingLimit(credentials, settings.MaxRecordingSeconds)
 	corrections := settings.Corrections
-	config := voice.SessionConfig{
+	session := voice.SessionConfig{
 		Limit: limit, Upload: !settings.Provider.Streaming(),
 		Finalize: func(text string) string { return voice.ApplyCorrections(text, corrections) },
 	}
-	id, err := r.service.Start(ctx, ownerID, config, func(sessionCtx context.Context) (voice.Stream, error) {
+	id, err := r.service.Start(ctx, ownerID, session, func(sessionCtx context.Context) (voice.Stream, error) {
 		return r.open(sessionCtx, credentials, options)
 	})
 	if err != nil {
@@ -513,7 +630,7 @@ func (r *voiceRuntime) finalize(ctx context.Context, input voiceFinalizeRequest)
 	if err != nil {
 		return voiceFinalizeDTO{}, err
 	}
-	settings, err := r.settings.Load(ctx, ownerID)
+	settings, err := r.settings.Resolve(ctx, ownerID, voice.SceneDefault)
 	if err != nil {
 		return voiceFinalizeDTO{}, err
 	}
@@ -529,7 +646,7 @@ func (r *voiceRuntime) cleanup(ctx context.Context, input voiceCleanupRequest) (
 	if err != nil {
 		return voiceCleanupDTO{}, err
 	}
-	settings, err := r.settings.Load(ctx, ownerID)
+	settings, err := r.settings.Resolve(ctx, ownerID, voiceScene(input.Target))
 	if err != nil {
 		return voiceCleanupDTO{}, err
 	}
@@ -605,12 +722,18 @@ func (r *voiceRuntime) generator(ctx context.Context, profileID string) (voice.G
 }
 
 // testSettings turns the card's unsaved settings into the ones a test session runs with. A masked key stands for the
-// stored key of the same service; any other key is used as typed and never stored.
-func testSettings(stored voice.Settings, input voiceSettingsDTO) (voice.Settings, *string, error) {
+// stored key of the edited profile when the service is the same; any other key is used as typed and never stored.
+func testSettings(config voice.Config, input voiceSettingsDTO) (voice.Settings, *string, error) {
 	draft := voiceSettingsFromDTO(input).Normalized()
 	key := strings.TrimSpace(draft.APIKey)
+	var stored voice.Profile
+	for _, profile := range config.Profiles {
+		if input.VoiceProfileID != "" && profile.ID == input.VoiceProfileID {
+			stored = profile
+		}
+	}
 	switch {
-	case key == voice.MaskedKey && draft.Provider == stored.Provider:
+	case key == voice.MaskedKey && stored.ID != "" && draft.Provider == stored.Provider:
 		draft.APIKey = stored.APIKey
 		return draft, nil, nil
 	case key == voice.MaskedKey:
@@ -677,4 +800,96 @@ func voiceSettingsFromDTO(input voiceSettingsDTO) voice.Settings {
 		settings.Corrections = append(settings.Corrections, voice.Correction{From: correction.From, To: correction.To})
 	}
 	return settings
+}
+
+func voiceScene(target string) voice.Scene {
+	switch target {
+	case "chat":
+		return voice.SceneChat
+	case "terminal":
+		return voice.SceneTerminal
+	}
+	return voice.SceneDefault
+}
+
+func voiceProfileToDTO(profile voice.Profile) voiceProfileDTO {
+	masked := profile.Masked()
+	return voiceProfileDTO{
+		ID: masked.ID, Name: masked.Name, Provider: string(masked.Provider), ProfileID: masked.ProfileID, BaseURL: masked.BaseURL,
+		APIKey: masked.APIKey, AppID: masked.AppID, Model: masked.Model, Region: masked.Region, ResourceID: masked.ResourceID,
+		Language: masked.Language, Verified: profile.IsVerified(),
+	}
+}
+
+func voiceProfileFromDTO(input voiceProfileDTO) voice.Profile {
+	return voice.Profile{
+		ID: input.ID, Name: input.Name, Provider: voice.Provider(input.Provider), ProfileID: input.ProfileID, BaseURL: input.BaseURL,
+		APIKey: input.APIKey, AppID: input.AppID, Model: input.Model, Region: input.Region, ResourceID: input.ResourceID,
+		Language: input.Language,
+	}
+}
+
+// voiceProfileTestDTO is the test configuration a profile save is compared with to redeem a verify token.
+func voiceProfileTestDTO(input voiceProfileDTO) voiceSettingsDTO {
+	return voiceSettingsDTO{
+		VoiceProfileID: input.ID, Provider: input.Provider, ProfileID: input.ProfileID, BaseURL: input.BaseURL, Model: input.Model,
+		Region: input.Region, ResourceID: input.ResourceID, AppID: input.AppID, APIKey: input.APIKey,
+	}
+}
+
+func voicePreferencesFromDTO(input voicePreferencesDTO) voice.Preferences {
+	prefs := voice.Preferences{
+		Hotwords: input.Hotwords, Cleanup: voice.CleanupMode(input.Cleanup), CleanupProfileID: input.CleanupProfileID,
+		ChatStyle: voice.Style(input.ChatStyle), TerminalStyle: voice.Style(input.TerminalStyle), TerminalEnter: input.TerminalEnter,
+		UseContext: input.UseContext, RetryAttempts: input.RetryAttempts,
+	}
+	for _, correction := range input.Corrections {
+		prefs.Corrections = append(prefs.Corrections, voice.Correction{From: correction.From, To: correction.To})
+	}
+	return prefs
+}
+
+func voiceDeviceFromDTO(input voiceDeviceDTO) voice.Device {
+	autoStop := input.SilenceAutoStopSeconds
+	return voice.Device{
+		DefaultProfileID: input.DefaultProfileID, ChatProfileID: input.ChatProfileID, TerminalProfileID: input.TerminalProfileID,
+		SilenceThresholdDB: input.SilenceThresholdDB, SilenceAutoStopSeconds: &autoStop, MaxRecordingSeconds: input.MaxRecordingSeconds,
+		EndSilenceMs: input.EndSilenceMs, Sounds: input.Sounds,
+	}
+}
+
+func voiceConfigToDTO(config voice.Config) voiceConfigDTO {
+	dto := voiceConfigDTO{Profiles: make([]voiceProfileDTO, 0, len(config.Profiles))}
+	for _, profile := range config.Profiles {
+		dto.Profiles = append(dto.Profiles, voiceProfileToDTO(profile))
+	}
+	prefs := config.Preferences.Normalized()
+	dto.Preferences = voicePreferencesDTO{
+		Hotwords: append([]string{}, prefs.Hotwords...), Corrections: []voiceCorrectionDTO{}, Cleanup: string(prefs.Cleanup),
+		CleanupProfileID: prefs.CleanupProfileID, ChatStyle: string(prefs.ChatStyle), TerminalStyle: string(prefs.TerminalStyle),
+		TerminalEnter: prefs.TerminalEnter, UseContext: prefs.UseContext, RetryAttempts: prefs.RetryAttempts,
+	}
+	for _, correction := range prefs.Corrections {
+		dto.Preferences.Corrections = append(dto.Preferences.Corrections, voiceCorrectionDTO{From: correction.From, To: correction.To})
+	}
+	device := config.Device
+	defaultProfile, _ := config.DefaultProfile()
+	flat := config.Resolve(voice.SceneDefault)
+	dto.Device = voiceDeviceDTO{
+		DefaultProfileID: defaultProfile.ID, ChatProfileID: knownVoiceProfile(config, device.ChatProfileID),
+		TerminalProfileID: knownVoiceProfile(config, device.TerminalProfileID), SilenceThresholdDB: flat.SilenceThresholdDB,
+		SilenceAutoStopSeconds: flat.AutoStopSeconds(), MaxRecordingSeconds: flat.MaxRecordingSeconds, EndSilenceMs: flat.EndSilenceMs,
+		Sounds: flat.Sounds,
+	}
+	return dto
+}
+
+// knownVoiceProfile is id when it names a profile, else "" (the scene uses the default).
+func knownVoiceProfile(config voice.Config, id string) string {
+	for _, profile := range config.Profiles {
+		if profile.ID == id {
+			return id
+		}
+	}
+	return ""
 }
