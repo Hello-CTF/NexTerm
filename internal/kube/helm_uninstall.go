@@ -336,7 +336,7 @@ func (c *client) uninstallDenied(ctx context.Context, plan HelmUninstallPlan, re
 	if len(reviews) > helmNameReviews {
 		return nil, ipc.NewError(ipc.CodeForbidden, msg.Sprintf("Your cluster permissions are granted per object; checking them for this release needs %d reviews, more than the %d allowed, so uninstall it with the helm CLI", len(reviews), helmNameReviews))
 	}
-	if err := reviewNames(ctx, len(reviews), func(index int) error {
+	if err := reviewNames(ctx, len(reviews), func(ctx context.Context, index int) error {
 		item := &reviews[index]
 		allowed, err := c.allowedName(ctx, item.namespace, item.verb, item.group, item.resource, item.name)
 		item.allowed = allowed
@@ -367,8 +367,9 @@ func (c *client) uninstallDenied(ctx context.Context, plan HelmUninstallPlan, re
 	return denied, nil
 }
 
-// reviewNames runs count per-name reviews, at most helmReviewParallelism at once, and returns the first error.
-func reviewNames(ctx context.Context, count int, run func(index int) error) error {
+// reviewNames runs count per-name reviews, at most helmReviewParallelism at once, and returns the first error. The
+// first error cancels the context run gets, so the reviews in flight stop too.
+func reviewNames(ctx context.Context, count int, run func(ctx context.Context, index int) error) error {
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 	var (
@@ -389,7 +390,7 @@ func reviewNames(ctx context.Context, count int, run func(index int) error) erro
 		go func() {
 			defer wg.Done()
 			defer func() { <-slots }()
-			if err := run(index); err != nil {
+			if err := run(ctx, index); err != nil {
 				once.Do(func() {
 					first = err
 					cancel()

@@ -11,7 +11,7 @@ const helmGlobalKey = "global"
 
 // helmCopyBudget bounds the value nodes copied while globals are passed down, so a release with many subcharts and
 // large globals cannot multiply its size in memory.
-const helmCopyBudget = 1 << 20
+const helmCopyBudget = 1 << 16
 
 var errHelmValuesTooLarge = errors.New("helm values too large to resolve")
 
@@ -172,7 +172,12 @@ func (c *coalescer) globals(dest, parent map[string]any) error {
 				continue
 			}
 		}
-		destGlobals[key] = value
+		// Lists are copied too: each subchart's output holds its own copy, which the budget must count.
+		copied, err := c.copy(value)
+		if err != nil {
+			return err
+		}
+		destGlobals[key] = copied
 	}
 	dest[helmGlobalKey] = destGlobals
 	return nil

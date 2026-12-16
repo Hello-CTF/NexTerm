@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"strings"
 	"testing"
 
@@ -224,5 +225,74 @@ func TestHelmReleaseComputesSubchartValuesFromStorage(t *testing.T) {
 	for _, subchart := range []string{"db", "redis"} {
 		section, _ := computed[subchart].(map[string]any)
 		sameJSON(t, section, `{"global":{"region":"eu"}}`)
+	}
+}
+
+// A global list is copied into every subchart and charged to the budget: within it each subchart gets its own copy,
+// beyond it the release falls back to the top-level merge.
+func TestHelmGlobalListsCountAgainstTheCopyBudget(t *testing.T) {
+	entries := make([]any, 1000)
+	for index := range entries {
+		entries[index] = map[string]any{"host": fmt.Sprintf("h-%d", index)}
+	}
+	build := func(subcharts int) helmRecord {
+		var dependencies [][2]string
+		for index := range subcharts {
+			dependencies = append(dependencies, [2]string{fmt.Sprintf("sub-%d", index), ""})
+		}
+		record := helmRecordWith(t, `{}`, `{}`, dependencies...)
+		record.Chart.Values = map[string]any{"global": map[string]any{"hosts": entries}}
+		return record
+	}
+
+	within, note := build(20).computedValues(helmCopyBudget)
+	if note != "" {
+		t.Fatalf("20 subcharts with a 1000-entry global list went over the budget: %q", note)
+	}
+	first := within["sub-0"].(map[string]any)["global"].(map[string]any)["hosts"].([]any)
+	second := within["sub-1"].(map[string]any)["global"].(map[string]any)["hosts"].([]any)
+	if len(first) != 1000 || len(second) != 1000 {
+		t.Fatalf("hosts = %d, %d", len(first), len(second))
+	}
+	first[0].(map[string]any)["host"] = "changed"
+	if second[0].(map[string]any)["host"] != "h-0" {
+		t.Fatal("subcharts share one copy of a global list")
+	}
+
+	over, note := build(40).computedValues(helmCopyBudget)
+	if note == "" {
+		t.Fatal("40 copies of a 1000-entry global list stayed within the budget")
+	}
+	if _, resolved := over["sub-0"]; resolved {
+		t.Fatalf("a release over the budget still resolved its subcharts: %v", over["sub-0"])
+	}
+}
+
+// Credentials passed down as globals or set under an aliased subchart are hidden in every copy.
+func TestHelmComputedValuesRedactEverySubchartCopy(t *testing.T) {
+	record := helmRecordWith(t,
+		`{"global":{"auth":{"token":"globaltoken-12345"}}}`,
+		`{"db":{"auth":{"password":"dbpassword-678"}}}`,
+		[2]string{"postgresql", "db"}, [2]string{"redis", ""})
+	detail := record.detail(helmRef{release: "shop", namespace: "apps", revision: 1})
+	for _, secret := range []string{"globaltoken-12345", "dbpassword-678"} {
+		if strings.Contains(detail.ComputedValues, secret) || strings.Contains(detail.Values, secret) {
+			t.Fatalf("%s leaked:\n%s", secret, detail.ComputedValues)
+		}
+	}
+	var computed map[string]any
+	if err := yaml.Unmarshal([]byte(detail.ComputedValues), &computed); err != nil {
+		t.Fatal(err)
+	}
+	token := func(section map[string]any) any {
+		return section["global"].(map[string]any)["auth"].(map[string]any)["token"]
+	}
+	for _, section := range []map[string]any{computed, computed["db"].(map[string]any), computed["redis"].(map[string]any)} {
+		if token(section) != redactedValue {
+			t.Fatalf("global token not redacted in %v", section)
+		}
+	}
+	if computed["db"].(map[string]any)["auth"].(map[string]any)["password"] != redactedValue {
+		t.Fatalf("db password not redacted: %v", computed["db"])
 	}
 }
