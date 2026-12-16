@@ -28,7 +28,8 @@ describe("PreviewGuestsBadge", () => {
       { id: "b", name: "Bob", ordinal: 2, controlling: true },
     ]);
     await flush();
-    expect(view.container.querySelector("[data-preview-guests-toggle]")?.textContent).toBe("2 watching");
+    expect(view.container.querySelector("[data-preview-guests-toggle]")?.textContent).toContain("2 watching");
+    expect(view.container.querySelector("[data-preview-guests-caret]")?.textContent).toBe("\u25BE");
     expect(view.container.querySelector("[data-preview-guests-controller]")?.textContent).toBe("Bob is in control");
     clickButton(view.container, "Take back control");
     expect(onTakeBack).toHaveBeenCalledTimes(1);
@@ -50,6 +51,7 @@ describe("PreviewGuestsBadge", () => {
     expect(view.container.querySelector("[data-preview-guests-list]")).toBeNull();
     click(view.container.querySelector("[data-preview-guests-toggle]")!);
     await flush();
+    expect(view.container.querySelector("[data-preview-guests-caret]")?.textContent).toBe("\u25B4");
     const rows = [...view.container.querySelectorAll("[data-preview-guest]")].map((row) => row.textContent);
     expect(rows).toEqual(["Guest 1In controlRemove", "BobRemove"]);
     expect(view.container.querySelector("[data-preview-guests-note]")?.textContent).toContain("names are not verified");

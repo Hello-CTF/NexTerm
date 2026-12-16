@@ -431,7 +431,7 @@ export function PreviewShareMenu({ tabId, sessionName, openRequest, onActiveChan
                   {t("Copy link")}
                 </button>
               </div>
-              <p aria-live="polite" className="mt-1 min-h-4 text-xs text-neutral-400">
+              <p aria-live="polite" className="mt-1 text-xs text-neutral-400 empty:hidden">
                 {copyHint}
               </p>
             </div>

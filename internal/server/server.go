@@ -211,6 +211,8 @@ type accountThrottles struct {
 	mfa       *account.LoginThrottle
 	// mcpBearer bounds MCP requests per client address whose bearer secret opens no token.
 	mcpBearer *account.LoginThrottle
+	// mcpBad remembers secrets that opened no token, so a throttled address repeating one costs no database lookup.
+	mcpBad mcpBadSecrets
 }
 
 // HealthSummary is the payload every caller may read.

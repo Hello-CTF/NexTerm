@@ -32,7 +32,7 @@ export function PreviewGuestsBadge({ viewers, blockedUntil, onTakeBack, onKick }
       <div className="flex max-w-full flex-wrap items-center justify-end gap-1 rounded border border-neutral-700/70 bg-neutral-900/85 px-1 py-0.5 text-[11px] text-neutral-300 shadow">
         <button
           type="button"
-          className="pointer-events-auto shrink-0 rounded px-1 pointer-coarse:min-h-8"
+          className="pointer-events-auto flex shrink-0 items-center gap-1 rounded px-1 hover:bg-neutral-800 pointer-coarse:min-h-8"
           aria-expanded={expanded}
           aria-controls={`${id}-list`}
           title={t("Show preview guests")}
@@ -40,6 +40,9 @@ export function PreviewGuestsBadge({ viewers, blockedUntil, onTakeBack, onKick }
           onClick={() => setExpanded((value) => !value)}
         >
           {t("{count} watching", { count: viewers.length })}
+          <span aria-hidden="true" className="text-[9px] text-neutral-500" data-preview-guests-caret="">
+            {expanded ? "\u25B4" : "\u25BE"}
+          </span>
         </button>
         {controller && (
           <>

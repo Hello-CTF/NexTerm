@@ -76,6 +76,11 @@ describe("PreviewShareMenu WEB dispatch", () => {
     await flush();
     expect(mocks.createPreviewLink).toHaveBeenCalledWith({ sessionId: "tab-1", ttlMs: 3_600_000, write: false });
     expect(mocks.remoteCreate).not.toHaveBeenCalled();
+    // The copy hint is empty until a copy happens, and an empty hint must not leave blank space under the URL.
+    const hint = container.querySelector<HTMLElement>('input[aria-label="Preview link"]')!.closest("div.rounded-md")!.querySelector("p[aria-live]")!;
+    expect(hint.textContent).toBe("");
+    expect(hint.className).toContain("empty:hidden");
+    expect(hint.className).not.toContain("min-h-4");
   });
 
   it("sends write:true after checking allow control and resets the choice to view only after success", async () => {
