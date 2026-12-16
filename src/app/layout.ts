@@ -60,6 +60,7 @@ import { syncWorkspaceTree, workspaceLayoutTree } from "./paneLayout";
 import { decodeSplitTree, SPLIT_TREE_FORMAT_VERSION } from "./splitTreeSync";
 import { paneIdsInOrder } from "./splitTree";
 import { t as tr } from "../i18n";
+import { KUBE_OVERVIEW_TAB_ID } from "../features/kube/kubeModel";
 
 export type { PersistedLayout } from "./layoutMerge";
 
@@ -90,6 +91,7 @@ const PANE_KINDS = new Set<PaneKind>([
   "execBatch",
   "host",
   "remote",
+  "kube",
 ]);
 
 function isObj(v: unknown): v is Record<string, unknown> {
@@ -119,6 +121,8 @@ function sanitizeTab(raw: unknown): AppTab | null {
   if (kind === "terminal" && !tabId && raw.restorePending !== true) return null;
   // The file browser tab (a files tab without a path) no longer exists; only file editor tabs remain.
   if (kind === "files" && !optStr(raw.path)) return null;
+  // Of the Kubernetes tabs only the multi-cluster overview is kept: a cluster tab opens through its asset connection.
+  if (kind === "kube" && (id !== KUBE_OVERVIEW_TAB_ID || optStr(raw.assetId))) return null;
   return {
     id,
     kind: kind as PaneKind,
