@@ -243,8 +243,6 @@ func cliRun(args []string, getenv func(string) string, stdout, stderr io.Writer)
 		printCLIError(stderr, "agent run:", err)
 		return ExitUsage
 	}
-	useDataDirShell(dir)
-	shellenv.Default().Start()
 	if err := os.MkdirAll(filepath.Join(dir, "fleet"), 0o700); err != nil {
 		printCLIError(stderr, "agent run:", err)
 		return ExitError
@@ -259,6 +257,10 @@ func cliRun(args []string, getenv func(string) string, stdout, stderr io.Writer)
 		return ExitError
 	}
 	defer unlock()
+	// Only the instance holding the lock resolves the shell environment: the resolution persists its status into
+	// the data directory, which a losing instance must leave to the running agent.
+	useDataDirShell(dir)
+	shellenv.Default().Start()
 	agentLogger, logErr, envErr := newAgentLogger(dir, getenv, stderr)
 	defer func() { _ = agentLogger.Close() }()
 	logger := agentLogger.Logger
