@@ -3,6 +3,7 @@ package production
 import (
 	"context"
 	"errors"
+	"strings"
 	"testing"
 
 	"github.com/Hello-CTF/NexTerm/internal/account"
@@ -60,7 +61,7 @@ func TestEgressPolicyOnTheSSHConnectorHops(t *testing.T) {
 		t.Fatal(err)
 	}
 	_, err = config.Dial(context.Background(), "tcp", "127.0.0.1:22")
-	netguardtest.RequireRefused(t, err, "An administrator can allow connections to the server host")
+	netguardtest.RequireRefused(t, err, "is not allowed on this server")
 	desktop := &productionConnector{}
 	config, err = desktop.sshConfig(context.Background(), productionAssetOptions{Host: "127.0.0.1", Port: 22, Username: "u", AuthKind: "password", Password: "p"}, 1, nil)
 	if err != nil || config.Dial != nil {
@@ -87,7 +88,7 @@ func TestEgressPolicyOnTheFirstJumpHop(t *testing.T) {
 		t.Fatalf("the jump hop has no dial hook: %+v", config.Jump)
 	}
 	_, err = config.Jump.Dial(context.Background(), "tcp", "127.0.0.1:22")
-	netguardtest.RequireRefused(t, err, "An administrator can allow connections to the server host")
+	netguardtest.RequireRefused(t, err, "is not allowed on this server")
 }
 
 func TestEgressPolicyOnWinRMTargets(t *testing.T) {
@@ -105,6 +106,19 @@ func TestEgressPolicyOnWinRMTargets(t *testing.T) {
 		if !netguard.Refused(err) || !errors.As(err, &appErr) || appErr.Code != ipc.CodeForbidden {
 			t.Fatalf("WinRM %+v = %v, want a refusal", options, err)
 		}
+	}
+	// Kerberos KDCs are not looked up in DNS on a server, and the listed ones are handed over as checked addresses.
+	_, err := connector.connectWinRM(ctx, productionAssetOptions{Host: "8.8.8.8", Port: 5985, Auth: "kerberos", KerberosRealm: "corp.example.com"})
+	var appErr *ipc.Error
+	if !errors.As(err, &appErr) || appErr.Code != ipc.CodeBadParam || !strings.Contains(err.Error(), "must list its KDCs") {
+		t.Fatalf("Kerberos without KDCs = %v, want a parameter error", err)
+	}
+	resolver := &netguardtest.Resolver{}
+	resolver.Set("kdc.corp.example.com", "8.8.4.4")
+	named := &productionConnector{multiUser: true, egress: netguardtest.New(switches, resolver)}
+	kdcs, err := named.checkWinRMTargets(ctx, productionAssetOptions{Host: "8.8.8.8", Auth: "kerberos", KerberosKDC: "kdc.corp.example.com, 8.8.8.8:750"})
+	if err != nil || strings.Join(kdcs, ",") != "8.8.4.4:88,8.8.8.8:750" {
+		t.Fatalf("KDCs = %v, %v", kdcs, err)
 	}
 	// The desktop builds the transport without a check.
 	if _, err := (&productionConnector{}).connectWinRM(ctx, productionAssetOptions{Host: "127.0.0.1", Port: 5985}); err != nil {

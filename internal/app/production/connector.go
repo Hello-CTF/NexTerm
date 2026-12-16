@@ -502,7 +502,8 @@ func (c *productionConnector) connectWinRM(ctx context.Context, options producti
 	if err != nil {
 		return nil, inheritedError(options, store.InheritAuth, msg.T("Authentication method"), err)
 	}
-	if err := c.checkWinRMTargets(ctx, options); err != nil {
+	kdcs, err := c.checkWinRMTargets(ctx, options)
+	if err != nil {
 		return nil, err
 	}
 	transport, err := winrm.New(winrm.Config{
@@ -513,7 +514,7 @@ func (c *productionConnector) connectWinRM(ctx context.Context, options producti
 		CACert: []byte(options.CACert), ProxyURL: options.Proxy,
 		RequestTimeout: time.Duration(options.RequestTimeoutMS) * time.Millisecond,
 		Kerberos: winrm.KerberosConfig{
-			Realm: options.KerberosRealm, KDCs: winRMKerberosKDCs(options.KerberosKDC), SPN: options.KerberosSPN,
+			Realm: options.KerberosRealm, KDCs: kdcs, SPN: options.KerberosSPN,
 		},
 	})
 	if err != nil {
@@ -522,30 +523,45 @@ func (c *productionConnector) connectWinRM(ctx context.Context, options producti
 	return transport, nil
 }
 
-// checkWinRMTargets refuses a WinRM host, proxy or Kerberos KDC the server may not reach before anything is sent. The
-// host and proxy connections are checked again when they are dialed; the KDC exchanges dial on their own, so a KDC
-// name is judged by what it resolves to now and a KDC found through DNS is not checked.
-func (c *productionConnector) checkWinRMTargets(ctx context.Context, options productionAssetOptions) error {
+// checkWinRMTargets refuses a WinRM host, proxy or Kerberos KDC the server may not reach before anything is sent, and
+// returns the KDCs to give the Kerberos client. The host and proxy connections are checked again when they are dialed.
+// The Kerberos client dials on its own, so on a server it gets the KDCs as the IP addresses that passed, never a name
+// it would resolve again, and it may not find KDCs through the realm's DNS records, which an account controls.
+func (c *productionConnector) checkWinRMTargets(ctx context.Context, options productionAssetOptions) ([]string, error) {
+	kdcs := winRMKerberosKDCs(options.KerberosKDC)
 	if c.egress == nil {
-		return nil
+		return kdcs, nil
 	}
 	hosts := []string{options.Host}
 	if proxyURL, err := url.Parse(strings.TrimSpace(options.Proxy)); err == nil && proxyURL.Hostname() != "" {
 		hosts = append(hosts, proxyURL.Hostname())
 	}
-	for _, kdc := range winRMKerberosKDCs(options.KerberosKDC) {
-		host, _, err := net.SplitHostPort(kdc)
-		if err != nil {
-			host = strings.Trim(kdc, "[]")
-		}
-		hosts = append(hosts, host)
-	}
 	for _, host := range hosts {
 		if err := c.egress.Check(ctx, host); err != nil {
-			return err
+			return nil, err
 		}
 	}
-	return nil
+	if winrm.AuthMethod(options.Auth) != winrm.AuthKerberos {
+		return kdcs, nil
+	}
+	if len(kdcs) == 0 {
+		return nil, ipc.BadParam(msg.New("On this server, a WinRM asset that uses Kerberos must list its KDCs: they are not looked up in DNS"))
+	}
+	checked := make([]string, 0, len(kdcs))
+	for _, kdc := range kdcs {
+		host, port, err := net.SplitHostPort(kdc)
+		if err != nil {
+			host, port = strings.Trim(kdc, "[]"), "88"
+		}
+		addrs, err := c.egress.Resolve(ctx, host)
+		if err != nil {
+			return nil, err
+		}
+		for _, addr := range addrs {
+			checked = append(checked, net.JoinHostPort(addr.String(), port))
+		}
+	}
+	return checked, nil
 }
 
 // winRMKerberosKDCs splits the asset's KDC field, which lists addresses separated by commas or whitespace.
