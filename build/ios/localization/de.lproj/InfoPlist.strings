@@ -2,3 +2,4 @@
 "NSFaceIDUsageDescription" = "Face ID verwenden, um den NexTerm-Datenschlüssel schnell zu entsperren";
 "NSLocationWhenInUseUsageDescription" = "Die integrierte Webansicht kann den Standortzugriff anfordern; NexTerm ruft Ihren Standort nie von sich aus ab";
 "NSMicrophoneUsageDescription" = "NexTerm nimmt bei der Spracheingabe Audio auf und sendet es an den gewählten Spracherkennungsdienst; Aufnahmen werden nie gespeichert";
+"NSSpeechRecognitionUsageDescription" = "Wenn Sie für die Spracheingabe die integrierte Spracherkennung wählen, sendet NexTerm Ihre Sprache an die Spracherkennung von Apple; Aufnahmen werden nie gespeichert";

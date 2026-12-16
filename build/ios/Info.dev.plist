@@ -42,6 +42,8 @@
     <string>使用面容 ID 快速解锁 NexTerm 数据密钥</string>
     <key>NSMicrophoneUsageDescription</key>
     <string>NexTerm 在你使用语音输入时录音，并发送到你选择的语音识别服务；不会保存录音</string>
+    <key>NSSpeechRecognitionUsageDescription</key>
+    <string>当你在语音输入中选择内置语音识别时，NexTerm 会把你的语音发送给 Apple 的语音识别；不会保存录音</string>
     <key>NSLocalNetworkUsageDescription</key>
     <string>NexTerm 需要访问本地网络，以连接局域网中的 SSH、RDP、VNC 等主机</string>
     <key>UIApplicationSceneManifest</key>

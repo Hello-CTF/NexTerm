@@ -2,3 +2,4 @@
 "NSFaceIDUsageDescription" = "Use Face ID to quickly unlock the NexTerm data key";
 "NSLocationWhenInUseUsageDescription" = "The built-in web view may request location access; NexTerm never collects your location on its own";
 "NSMicrophoneUsageDescription" = "NexTerm records audio while you use voice input and sends it to the speech recognition service you chose; recordings are never saved";
+"NSSpeechRecognitionUsageDescription" = "When you choose the built-in speech recognition for voice input, NexTerm sends your speech to Apple's speech recognition; recordings are never saved";

@@ -2,3 +2,4 @@
 "NSFaceIDUsageDescription" = "Face ID を使って NexTerm のデータキーをすばやくロック解除します";
 "NSLocationWhenInUseUsageDescription" = "内蔵の Web コンポーネントが位置情報へのアクセスを要求する場合があります。NexTerm が自ら位置情報を取得することはありません";
 "NSMicrophoneUsageDescription" = "音声入力の使用中に録音し、選択した音声認識サービスに送信します。録音は保存されません";
+"NSSpeechRecognitionUsageDescription" = "音声入力で内蔵の音声認識を選択すると、話した内容を Apple の音声認識に送信します。録音は保存されません";
