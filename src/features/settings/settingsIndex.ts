@@ -221,7 +221,12 @@ export interface SettingsItem {
 
 // Every item rendered inside a collapsed "Advanced settings" panel declares that panel, so search and settings links
 // open it before highlighting the item.
-export type SettingsPanelId = "appearance-advanced" | "terminal-advanced" | "voice-advanced" | "production-advanced";
+export type SettingsPanelId =
+  | "appearance-advanced"
+  | "terminal-advanced"
+  | "ai-run-advanced"
+  | "voice-advanced"
+  | "production-advanced";
 
 // Some settings render only in runtime states that are known after an async load (for example, while an account is
 // logged in). Their components report whether they render; search lists such an item only after it reported visible.
@@ -267,7 +272,7 @@ export const SETTINGS_ITEMS: readonly SettingsItem[] = [
   { id: "keyword-highlight-preview", section: "settings-keyword-highlight", label: t("Highlight preview"), keywords: ["preview", "sample", t("Preview"), t("sample")] },
   { id: "layout-templates", section: "settings-layout-templates", label: t("Layout templates"), description: t("Save split layouts; open hosts from a template and run startup snippets"), keywords: ["layout", "template", "arrangement", "split", t("Layout"), t("Template"), t("Split panes")] },
   { id: "quick-commands", section: "settings-quick-commands", label: t("Quick commands"), description: t("Frequently used commands sent from the terminal key bar"), keywords: ["quick command", "snippet", "macro", t("Commands"), t("Frequently used commands"), t("Snippets"), t("Key bar")] },
-  { id: "ai-max-turns", section: "settings-ai-run", label: t("Maximum steps per answer"), description: t("Most steps the AI assistant takes per answer, 1-999"), keywords: ["step", "steps", "limit", "max turns", t("steps"), t("maximum steps"), t("Limit")] },
+  { id: "ai-max-turns", section: "settings-ai-run", label: t("Maximum steps per answer"), description: t("Most steps the AI assistant takes per answer, 1-999"), keywords: ["step", "steps", "limit", "max turns", t("steps"), t("maximum steps"), t("Limit")], panel: "ai-run-advanced" },
   { id: "ai-record-evidence", section: "settings-ai-run", label: t("Record run evidence"), description: t("Seal each run's tool output and final answer into an evidence record"), keywords: ["evidence", "audit", "record", "capture", t("evidence"), t("Audit"), t("record")] },
   { id: "voice-profiles", section: "settings-voice", label: t("Recognition profiles"), description: t("Voice input profiles: add, edit, delete and choose the default; they sync with the account"), keywords: ["voice", "profile", "default", "sync", t("Voice"), t("Profile"), t("Default")] },
   { id: "voice-chat-profile", section: "settings-voice", label: t("Profile for the AI input box"), description: t("The voice input profile used in the AI input box; empty uses the default profile"), keywords: ["voice", "profile", "chat", "scene", t("Voice"), t("Profile")] },

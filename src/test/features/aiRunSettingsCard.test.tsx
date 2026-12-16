@@ -22,7 +22,15 @@ import { flushMacrotask } from "./reactTestUtils";
 
 let view: MountedView | null = null;
 
+function advancedToggle(): HTMLButtonElement {
+  const toggle = view!.container.querySelector<HTMLButtonElement>('button[data-advanced-toggle="ai-run-advanced"]');
+  if (!toggle) throw new Error("AI run advanced settings toggle not found");
+  return toggle;
+}
+
+// The step limit sits in the collapsed advanced panel; open it through its own toggle.
 function input(): HTMLInputElement {
+  if (advancedToggle().getAttribute("aria-expanded") === "false") click(advancedToggle());
   const element = view!.container.querySelector<HTMLInputElement>('input[aria-label="Maximum steps per answer"]');
   if (!element) throw new Error("step limit input not found");
   return element;
@@ -101,6 +109,27 @@ describe("AI run evidence setting", () => {
 });
 
 describe("AI step limit setting", () => {
+  it("keeps the step limit in a collapsed advanced panel and the evidence switch visible", async () => {
+    view = mount(createElement(AiRunSettingsCard));
+    await flush();
+    expect(advancedToggle().getAttribute("aria-expanded")).toBe("false");
+    expect(view.container.querySelector('input[aria-label="Maximum steps per answer"]')).toBeNull();
+    expect(view.container.querySelector("[data-advanced-changed]")).toBeNull();
+    expect(evidenceSwitch()).not.toBeNull();
+    click(advancedToggle());
+    expect(advancedToggle().getAttribute("aria-expanded")).toBe("true");
+    expect(document.getElementById(advancedToggle().getAttribute("aria-controls")!)?.querySelector('[data-setting="ai-max-turns"]')).not.toBeNull();
+  });
+
+  it("marks the collapsed panel when the stored limit differs from the default", async () => {
+    mocks.get.mockResolvedValue({ maxTurns: 40, recordEvidence: true });
+    view = mount(createElement(AiRunSettingsCard));
+    await flush();
+    const indicator = view.container.querySelector<HTMLElement>("[data-advanced-changed]");
+    expect(indicator?.textContent).toContain("Changed settings: 1");
+    expect(advancedToggle().getAttribute("aria-describedby")).toBe(indicator!.id);
+  });
+
   it("loads the stored limit and saves a value in range", async () => {
     view = mount(createElement(AiRunSettingsCard));
     await flush();

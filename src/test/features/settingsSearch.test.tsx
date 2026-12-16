@@ -79,7 +79,7 @@ function optionStartingWith(label: string): HTMLElement | undefined {
   return [...mounted!.container.querySelectorAll<HTMLElement>('[role="option"]')].find((o) => o.textContent?.startsWith(label));
 }
 
-const ADVANCED_PANELS: readonly SettingsPanelId[] = ["appearance-advanced", "terminal-advanced", "voice-advanced", "production-advanced"];
+const ADVANCED_PANELS: readonly SettingsPanelId[] = ["appearance-advanced", "terminal-advanced", "ai-run-advanced", "voice-advanced", "production-advanced"];
 
 function advancedToggle(panel: SettingsPanelId): HTMLButtonElement {
   const toggle = mounted?.container.querySelector<HTMLButtonElement>(`button[data-advanced-toggle="${panel}"]`);
