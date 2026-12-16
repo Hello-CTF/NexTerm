@@ -41,3 +41,15 @@ func TestIPCErrorReportsAnUnreachableHelper(t *testing.T) {
 		t.Fatalf("IPC error = %+v; want the unreachable component named with its running terminals", ipcErr)
 	}
 }
+
+type namedUnreachableError struct{}
+
+func (namedUnreachableError) Error() string       { return "helper pid 4242 unreachable" }
+func (namedUnreachableError) Unwrap() error       { return supervisor.ErrHelperUnreachable }
+func (namedUnreachableError) UserMessage() string { return "pid 4242 in /tmp/state" }
+
+func TestDurableReadinessReasonNamesTheUnreachableProcess(t *testing.T) {
+	if reason := durableReadinessReason(fmt.Errorf("%w: %w", durable.ErrUnavailable, namedUnreachableError{})); reason != "pid 4242 in /tmp/state" {
+		t.Fatalf("reason = %q; want the process and state directory named", reason)
+	}
+}

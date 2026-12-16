@@ -54,6 +54,15 @@ export interface HelperOperationViewProps {
   onUpdate?: () => void;
   onDeferUpdate?: () => void;
   onInterruptAndUpdate?: () => void;
+  /** A component that runs on the host but answers on no endpoint. */
+  unreachable?: HelperUnreachablePresentation | null;
+  onEndUnreachable?: () => void;
+}
+
+export interface HelperUnreachablePresentation {
+  reason: string;
+  /** Names the sessions ending it ends, e.g. "2 sessions" or "Sessions of unknown number". */
+  sessions: string;
 }
 
 const STAGE_LABELS = new Map<string, string>([
@@ -417,6 +426,8 @@ export function HelperOperationView({
   onUpdate,
   onDeferUpdate,
   onInterruptAndUpdate,
+  unreachable,
+  onEndUnreachable,
 }: HelperOperationViewProps) {
   const id = useId();
   const titleId = `${id}-title`;
@@ -659,6 +670,28 @@ export function HelperOperationView({
               </button>
             )}
           </div>
+        </section>
+      )}
+      {unreachable && (
+        <section
+          aria-label={t("Unreachable persistent terminal component")}
+          className="flex flex-col gap-2 rounded border border-neutral-800/70 p-2"
+        >
+          <h3 className="font-medium text-neutral-200">{t("Unreachable persistent terminal component")}</h3>
+          <p role="status">{unreachable.reason}</p>
+          {onEndUnreachable && (
+            <div className="flex flex-wrap gap-2">
+              <button
+                type="button"
+                className="nx-btn nx-btn-ghost nx-btn-sm"
+                disabled={controlsDisabled}
+                onClick={onEndUnreachable}
+                onKeyDown={activateFromKeyboard}
+              >
+                {t("End unreachable persistent terminal component (ends {value})", { value: unreachable.sessions })}
+              </button>
+            </div>
+          )}
         </section>
       )}
     </section>

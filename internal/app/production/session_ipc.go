@@ -139,6 +139,8 @@ type helperOperationRequest struct {
 	// InterruptSessions is the number of running processes the user agreed to end with InterruptActive; -1 or
 	// absent means the confirmation named an unknown number.
 	InterruptSessions *int `json:"interruptSessions,omitempty"`
+	// ConsentToken names the unreachable component the user agreed to end with end_unreachable.
+	ConsentToken string `json:"consentToken,omitempty"`
 }
 
 // durableReadinessDTO reports whether a new terminal can be durable now: ready, preparing, unavailable (with a
@@ -1260,7 +1262,7 @@ func (s *terminalCommandService) registerSession(dispatcher *ipc.Dispatcher) err
 						SessionID: input.SessionID, OperationID: input.OperationID, Action: action, Accepted: true,
 						Local: helperVersionDTO{Known: false}, Running: helperVersionDTO{Known: false}, Compatibility: "unknown",
 					}, nil
-				case "status", "update", "update_interrupt":
+				case "status", "update", "update_interrupt", "end_unreachable":
 					if s.helpers == nil {
 						return helperOperationDTO{}, terminalIPCError(session.ErrUnsupported)
 					}
@@ -1268,7 +1270,10 @@ func (s *terminalCommandService) registerSession(dispatcher *ipc.Dispatcher) err
 					if input.InterruptSessions != nil && *input.InterruptSessions >= 0 {
 						agreed = *input.InterruptSessions
 					}
-					result, err := s.helpers.ensure(ctx, input.SessionID, action, agreed)
+					if action == "end_unreachable" && input.ConsentToken == "" {
+						return helperOperationDTO{}, ipc.BadParam(msg.New("Ending the persistent terminal component needs a confirmation"))
+					}
+					result, err := s.helpers.ensure(ctx, input.SessionID, action, agreed, input.ConsentToken)
 					if err != nil {
 						if result.Update != nil && result.Update.RolledBack {
 							return result, ipc.NormalizeError(err).WithDetail(result)

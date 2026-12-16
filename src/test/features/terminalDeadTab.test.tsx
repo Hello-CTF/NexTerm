@@ -17,6 +17,7 @@ const mocks = vi.hoisted(() => ({
   write: vi.fn(),
   helperOperation: vi.fn(),
   helperUpdate: vi.fn(),
+  helperEndUnreachable: vi.fn(),
   helperOffline: vi.fn(),
   promptText: vi.fn(),
   listDurable: vi.fn(),
@@ -54,6 +55,7 @@ vi.mock("../../ipc/commands", () => ({
     closeTab: mocks.closeTab,
     helperOperation: mocks.helperOperation,
     helperUpdate: mocks.helperUpdate,
+    helperEndUnreachable: mocks.helperEndUnreachable,
     helperOffline: mocks.helperOffline,
     detach: vi.fn().mockResolvedValue(undefined),
     setVisible: vi.fn().mockResolvedValue(undefined),
@@ -1227,6 +1229,36 @@ describe("terminal dead-tab overlay", () => {
     mocks.ask.mockResolvedValueOnce(true);
     clickButton(mounted.container, "Interrupt active processes and update");
     await waitFor(() => expect(mocks.helperUpdate).toHaveBeenCalledWith("s1", true, agreed));
+    const message = String(mocks.ask.mock.calls.at(-1)?.[0]);
+    expect(message).toContain(text);
+    expect(message).not.toMatch(/\b0 sessions/);
+  });
+
+  it.each([
+    { name: "a counted component", unreachable: { sessions: 2, sessionsKnown: true }, text: "2 sessions" },
+    { name: "an uncounted component", unreachable: { sessions: 0, sessionsKnown: false }, text: "Sessions of unknown number" },
+  ])("ends $name that cannot be reached after naming its sessions", async ({ unreachable, text }) => {
+    const status = {
+      sessionId: "s1",
+      action: "status",
+      accepted: false,
+      local: { known: false },
+      running: { known: false },
+      compatibility: "unknown",
+      unreachable: { pid: 4242, stateDir: "/tmp/nexterm-501/nexterm/daemon", consentToken: "unreachable.token", reason: "pid 4242 cannot be reached", ...unreachable },
+    };
+    mocks.helperOperation.mockResolvedValue(status);
+    mocks.helperEndUnreachable.mockResolvedValue({ ...status, action: "end_unreachable", accepted: true, unreachable: null });
+    seedTab();
+    mounted = mountPane();
+    await flush();
+
+    await openToolbarOverflow();
+    await clickMenuItem("Persistent terminal component…");
+    await waitFor(() => expect(mounted?.container.textContent).toContain("pid 4242 cannot be reached"));
+    mocks.ask.mockResolvedValueOnce(true);
+    clickButton(mounted.container, `End unreachable persistent terminal component (ends ${text})`);
+    await waitFor(() => expect(mocks.helperEndUnreachable).toHaveBeenCalledWith("s1", "unreachable.token"));
     const message = String(mocks.ask.mock.calls.at(-1)?.[0]);
     expect(message).toContain(text);
     expect(message).not.toMatch(/\b0 sessions/);

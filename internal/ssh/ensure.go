@@ -648,26 +648,14 @@ func (r *Resolver) awaitUnreachableDaemon(ctx context.Context, host Host, locati
 		}
 		probeErr, process = err, current
 	}
-	return nil, false, &UnreachableHelperError{PID: process.pid, StateDir: location.paths.StateDir, Temporary: location.temporary, Cause: probeErr}
-}
-
-// UnreachableHelperError reports a helper process on the target that runs
-// for the state directory but answers on no endpoint. Its persistent
-// terminals still run, so they are not reported as gone and no second
-// helper is started beside it.
-type UnreachableHelperError struct {
-	PID       int
-	StateDir  string
-	Temporary bool
-	Cause     error
-}
-
-func (e *UnreachableHelperError) Error() string {
-	return fmt.Sprintf("%v: %v: helper pid %d for %s: %v", durable.ErrUnavailable, supervisor.ErrHelperUnreachable, e.PID, e.StateDir, e.Cause)
-}
-
-func (e *UnreachableHelperError) Unwrap() []error {
-	return []error{durable.ErrUnavailable, supervisor.ErrHelperUnreachable}
+	unreachable := &UnreachableHelperError{PID: process.pid, StateDir: location.paths.StateDir, Temporary: location.temporary, Cause: probeErr}
+	// The evidence for ending it is best-effort: without it the component
+	// is still reported, just not offered for ending.
+	if evidence, err := inspectUnreachableHelper(ctx, host, location.target, location.paths.StateDir); err == nil && evidence.pid == process.pid {
+		unreachable.evidence = &evidence
+		unreachable.Sessions, unreachable.SessionsKnown = evidence.sessions, evidence.sessionsKnown
+	}
+	return nil, false, unreachable
 }
 
 // probeRunningBinaries connects to the helper of location through the first
@@ -1207,10 +1195,11 @@ func inspectHelperProcess(ctx context.Context, host Host, target Target, stateDi
 	} else if target.GOOS == "darwin" {
 		command = "pid=$(cat " + quoteShell(pidPath) + " 2>/dev/null) || exit 73; case \"$pid\" in ''|*[!0-9]*) exit 74;; esac; " +
 			"cmdline=$(ps -p \"$pid\" -o command=) || exit 73; case \"$cmdline\" in *" + supervisor.HelperCommand + "*" + quoteShell(stateDir) + "*) ;; *) exit 74;; esac; " +
+			"[ \"$(ps -p \"$pid\" -o uid= | tr -d ' ')\" = \"$(id -u)\" ] || exit 74; " +
 			"exe=$(ps -p \"$pid\" -o comm=) || exit 74; printf '%s\\n%s\\n' \"$pid\" \"$exe\""
 	} else {
-		command = "pid=$(cat " + quoteShell(pidPath) + " 2>/dev/null) || { printf 'missing\\n'; exit 73; }; case \"$pid\" in ''|*[!0-9]*) exit 74;; esac; " +
-			"[ -d /proc/\"$pid\" ] || { printf 'missing\\n'; exit 73; }; cmdline=$(tr '\\0' ' ' < /proc/\"$pid\"/cmdline) || exit 74; case \"$cmdline\" in *" + supervisor.HelperCommand + "*" + quoteShell(stateDir) + "*) ;; *) exit 74;; esac; " +
+		command = linuxHelperPIDScript(stateDir) + "case \"$pid\" in ''|*[!0-9]*) exit 74;; esac; " +
+			"[ -d /proc/\"$pid\" ] || { printf 'missing\\n'; exit 73; }; [ \"$(stat -c %u /proc/\"$pid\")\" = \"$(id -u)\" ] || exit 74; cmdline=$(tr '\\0' ' ' < /proc/\"$pid\"/cmdline) || exit 74; case \"$cmdline\" in *" + supervisor.HelperCommand + "*" + quoteShell(stateDir) + "*) ;; *) exit 74;; esac; " +
 			"exe=$(readlink /proc/\"$pid\"/exe) || exit 74; printf '%s\\n%s\\n' \"$pid\" \"$exe\""
 	}
 	stdout, exitCode, err := host.Run(ctx, command, probeTimeout)

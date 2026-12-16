@@ -1949,6 +1949,25 @@ export function TerminalPane({
     }, generation, tr("Updating persistent terminal component…"));
   };
 
+  const endUnreachableHelper = () => {
+    if (helperActionBusy) return;
+    const unreachable = helperDetails?.unreachable;
+    if (!unreachable?.consentToken) return;
+    const generation = nextHelperRequestGeneration();
+    return runHelperAction(async () => {
+      const sessions = helperSessionCount(unreachable.sessions, unreachable.sessionsKnown);
+      const confirmed = await ask(tr("The persistent terminal component on this host cannot be reached. Ending it ends its running {sessions}; they cannot be recovered and unsaved work is lost.\nA new component starts afterward. End it?", { sessions }), {
+        title: tr("End unreachable persistent terminal component"), kind: "warning",
+      });
+      if (!confirmed || !helperRequestIsCurrent(generation, sessionId)) return;
+      const result = await terminalApi.helperEndUnreachable(sessionId, unreachable.consentToken!);
+      if (!helperRequestIsCurrent(generation, sessionId)) return;
+      setHelperDetails(result);
+      setHelperPanelError(null);
+      if (!result.unreachable) pushToast("info", tr("The unreachable persistent terminal component was ended"));
+    }, generation);
+  };
+
   const deferHelperUpdate = () => {
     setHelperDetails((current) => current?.update ? {
       ...current,
@@ -3538,6 +3557,10 @@ export function TerminalPane({
             onInterruptAndUpdate={helperDetails?.update && ["available", "deferred"].includes(helperDetails.update.status)
               ? () => void updateHelper(true)
               : undefined}
+            unreachable={helperDetails?.unreachable
+              ? { reason: helperDetails.unreachable.reason, sessions: helperSessionCount(helperDetails.unreachable.sessions, helperDetails.unreachable.sessionsKnown) }
+              : null}
+            onEndUnreachable={helperDetails?.unreachable?.consentToken ? () => void endUnreachableHelper() : undefined}
           />
       )}
 
