@@ -45,6 +45,7 @@ vi.mock("../../../features/voice/VoiceTest", () => ({
 import { VoiceInputCard, voiceAudioDestination } from "../../../features/settings/VoiceInputCard";
 import { emptyVoiceProfile, VOICE_MASKED_KEY } from "../../../features/voice/voiceApi";
 import { useUi } from "../../../app/store";
+import { SETTINGS_ITEMS } from "../../../features/settings/settingsIndex";
 import type { ModelProfile } from "../../../ipc/commands";
 
 const STORED: VoiceProfile = {
@@ -356,9 +357,26 @@ describe("voice input settings card", () => {
 
   it("keeps the search anchors of every voice setting in the card", async () => {
     await open();
-    for (const anchor of ["voice-profiles", "voice-provider", "voice-language", "voice-cleanup", "voice-terminal-enter", "voice-chat-profile", "voice-terminal-profile"]) {
+    const indexed = SETTINGS_ITEMS.filter((item) => item.section === "settings-voice").map((item) => item.id);
+    expect(indexed).toEqual(expect.arrayContaining(["voice-profiles", "voice-chat-profile", "voice-terminal-profile"]));
+    for (const anchor of indexed) {
       expect(mounted!.container.querySelector(`[data-setting="${anchor}"]`), anchor).not.toBeNull();
     }
+  });
+
+  it("keeps unsaved option edits when another profile becomes the default", async () => {
+    mocks.get.mockResolvedValue(config({}, [STORED, SECOND]));
+    mocks.saveOptions.mockImplementation(async (preferences, device) => ({ ...config({}, [STORED, SECOND]), preferences, device }));
+    await open();
+    setInputValue(input("Silence threshold (dBFS)")!, "-35");
+    act(() => input("Press Enter after inserting")!.click());
+    await click(rowButton("vp-2", "Set as default"));
+    // Only the default was saved; the edits stay in the form, still unsaved.
+    expect(mocks.saveOptions).toHaveBeenCalledWith(expect.objectContaining({ terminalEnter: false }), expect.objectContaining({ defaultProfileId: "vp-2", silenceThresholdDb: -50 }));
+    expect(input("Silence threshold (dBFS)")!.value).toBe("-35");
+    expect(input("Press Enter after inserting")!.checked).toBe(true);
+    await click(saveOptionsButton());
+    expect(mocks.saveOptions).toHaveBeenLastCalledWith(expect.objectContaining({ terminalEnter: true }), expect.objectContaining({ defaultProfileId: "vp-2", silenceThresholdDb: -35 }));
   });
 
   it("reports a failed load and retries", async () => {

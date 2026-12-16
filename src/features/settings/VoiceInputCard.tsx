@@ -339,13 +339,16 @@ export function VoiceInputCard() {
     if (!savedProfile || testedId !== savedProfile.id || testedConfig(testedId, tested) !== testedConfig(savedProfile.id, savedProfile)) return;
     void saveProfile(savedProfile, token, true);
   };
-  const saveOptions = (next: VoiceOptions, message: string) => {
+  // saveOptions stores next; keepEdits carries unsaved option edits over, taking only the new default from the result.
+  const saveOptions = (next: VoiceOptions, message: string, keepEdits = false) => {
     setSavingOptions(true);
     voiceConfigApi
       .saveOptions(next.preferences, next.device)
       .then((result) => {
         setConfig(result);
-        setOptionsDraft(optionsOf(result));
+        setOptionsDraft((current) =>
+          keepEdits && current ? { ...current, device: { ...current.device, defaultProfileId: result.device.defaultProfileId } } : optionsOf(result),
+        );
         pushToast("success", message);
       })
       .catch((cause: unknown) => pushToast("error", t("Failed to save voice input settings: {value}", { value: describeError(cause) })))
@@ -353,7 +356,8 @@ export function VoiceInputCard() {
   };
   const makeDefault = (id: string) => {
     if (!config) return;
-    saveOptions({ preferences: config.preferences, device: { ...config.device, defaultProfileId: id } }, t("Default voice input profile changed"));
+    // Only the default changes: the stored options go with it, and unsaved edits stay in the form.
+    saveOptions({ preferences: config.preferences, device: { ...config.device, defaultProfileId: id } }, t("Default voice input profile changed"), optionsChanged);
   };
   const deleteProfile = (id: string) => {
     setConfirmDelete(null);
