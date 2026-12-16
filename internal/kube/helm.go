@@ -651,9 +651,18 @@ func manifestObjects(manifest string) ([]manifestObject, error) {
 		if len(bytes.TrimSpace(document)) == 0 {
 			continue
 		}
+		// Only the comments that open the document name its source; a "# Source:" line inside a block scalar is
+		// content.
 		var sources []string
 		for _, line := range strings.Split(string(document), "\n") {
-			if trimmed := strings.TrimSpace(line); strings.HasPrefix(trimmed, "# Source:") {
+			trimmed := strings.TrimSpace(line)
+			if trimmed == "" || trimmed == "---" {
+				continue
+			}
+			if !strings.HasPrefix(trimmed, "#") {
+				break
+			}
+			if strings.HasPrefix(trimmed, "# Source:") {
 				sources = append(sources, trimmed)
 			}
 		}

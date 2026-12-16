@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/base64"
 	"encoding/json"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -117,5 +118,17 @@ func TestHelmRowsScrubTheirDescription(t *testing.T) {
 		if row.Name == "huge" && (row.Error != "" || row.Description != "failed: password=<redacted>") {
 			t.Errorf("huge = %+v", row)
 		}
+	}
+}
+
+func TestManifestSourcesAreDocumentComments(t *testing.T) {
+	manifest := "---\n# Source: c/templates/a.yaml\n# Source: c/templates/b.yaml\napiVersion: v1\nkind: Secret\nmetadata: {name: s}\nstringData:\n  x: |\n    # Source: fake\n    value\n" +
+		"---\napiVersion: v1\nkind: ConfigMap\nmetadata: {name: c}\n# Source: trailing\n"
+	objects, err := manifestObjects(manifest)
+	if err != nil || len(objects) != 2 {
+		t.Fatalf("objects = %+v, %v", objects, err)
+	}
+	if !slices.Equal(objects[0].sources, []string{"# Source: c/templates/a.yaml", "# Source: c/templates/b.yaml"}) || len(objects[1].sources) != 0 {
+		t.Fatalf("sources = %q, %q", objects[0].sources, objects[1].sources)
 	}
 }
