@@ -2,6 +2,7 @@ package store
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"regexp"
 	"strings"
@@ -114,6 +115,7 @@ func (s *Store) assetCreate(ctx context.Context, db *gorm.DB, input AssetInput) 
 	if err := checkServerSSHAssetInput(ctx, input.Kind, &input.OptionsJSON, input.AuthKind, input.KeyPath); err != nil {
 		return AssetRow{}, err
 	}
+	input.OptionsJSON = normalizeWinRMAuthOption(input.Kind, input.OptionsJSON)
 	if err := validateAssetFileChannel(input.OptionsJSON); err != nil {
 		return AssetRow{}, err
 	}
@@ -239,6 +241,10 @@ func (s *Store) assetUpdate(ctx context.Context, db *gorm.DB, id string, patch A
 		}
 		if err := checkServerSSHAssetInput(ctx, kind, patch.OptionsJSON, patchOptionalValue(patch.AuthKind), patchOptionalValue(patch.KeyPath)); err != nil {
 			return AssetRow{}, err
+		}
+		if patch.OptionsJSON != nil {
+			normalized := normalizeWinRMAuthOption(kind, *patch.OptionsJSON)
+			patch.OptionsJSON = &normalized
 		}
 		if patch.OptionsJSON != nil {
 			if err := validateAssetFileChannel(*patch.OptionsJSON); err != nil {
@@ -991,4 +997,35 @@ func assetValuesUnchanged(current AssetRow, values map[string]any) bool {
 		}
 	}
 	return true
+}
+
+// normalizeWinRMAuthOption stores a WinRM asset's authentication method as the transport reads it ("Kerberos" and
+// " KERBEROS " are "kerberos"), so every check that compares the stored value agrees with the connection. Other
+// kinds, and options without that field, are returned unchanged.
+func normalizeWinRMAuthOption(kind, optionsJSON string) string {
+	if kind != assetKindWinRM || strings.TrimSpace(optionsJSON) == "" {
+		return optionsJSON
+	}
+	var options map[string]json.RawMessage
+	if err := json.Unmarshal([]byte(optionsJSON), &options); err != nil {
+		return optionsJSON
+	}
+	var auth string
+	if raw, ok := options["auth"]; !ok || json.Unmarshal(raw, &auth) != nil {
+		return optionsJSON
+	}
+	normalized := strings.ToLower(strings.TrimSpace(auth))
+	if normalized == auth {
+		return optionsJSON
+	}
+	encoded, err := json.Marshal(normalized)
+	if err != nil {
+		return optionsJSON
+	}
+	options["auth"] = encoded
+	out, err := json.Marshal(options)
+	if err != nil {
+		return optionsJSON
+	}
+	return string(out)
 }

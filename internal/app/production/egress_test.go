@@ -108,11 +108,20 @@ func TestEgressPolicyOnWinRMTargets(t *testing.T) {
 		}
 	}
 	// Kerberos KDCs are not looked up in DNS on a server, and the listed ones are handed over as checked addresses.
-	_, err := connector.connectWinRM(ctx, productionAssetOptions{Host: "8.8.8.8", Port: 5985, Auth: "kerberos", KerberosRealm: "corp.example.com"})
-	var appErr *ipc.Error
-	if !errors.As(err, &appErr) || appErr.Code != ipc.CodeBadParam || !strings.Contains(err.Error(), "must list its KDCs") {
-		t.Fatalf("Kerberos without KDCs = %v, want a parameter error", err)
+	// The method is read as the transport reads it, so its case and spacing do not skip the check.
+	for _, auth := range []string{"kerberos", "Kerberos", " KERBEROS "} {
+		_, err := connector.connectWinRM(ctx, productionAssetOptions{Host: "8.8.8.8", Port: 5985, Auth: auth, KerberosRealm: "corp.example.com"})
+		var appErr *ipc.Error
+		if !errors.As(err, &appErr) || appErr.Code != ipc.CodeBadParam || !strings.Contains(err.Error(), "must list its KDCs") {
+			t.Fatalf("Kerberos %q without KDCs = %v, want a parameter error", auth, err)
+		}
+		_, err = connector.connectWinRM(ctx, productionAssetOptions{Host: "8.8.8.8", Port: 5985, Auth: auth, KerberosRealm: "corp.example.com", KerberosKDC: "169.254.169.254"})
+		netguardtest.RequireRefused(t, err, "link-local or cloud metadata address")
+		if connector.winRMKDCResolver(ctx, productionAssetOptions{Auth: auth, KerberosKDC: "8.8.4.4"}) == nil {
+			t.Fatalf("Kerberos %q got no KDC resolver", auth)
+		}
 	}
+	var err error
 	resolver := &netguardtest.Resolver{}
 	resolver.Set("kdc.corp.example.com", "8.8.4.4")
 	named := &productionConnector{multiUser: true, egress: netguardtest.New(switches, resolver)}

@@ -113,3 +113,28 @@ func TestKerberosPinnedKDCsAreCheckedForEveryTicket(t *testing.T) {
 		t.Fatalf("the KDCs were checked %d times, want once per ticket (7)", calls)
 	}
 }
+
+// On the server a Kerberos transport without the KDC hook is refused, so no path builds a client that would resolve
+// KDCs, or find them through the realm's DNS records, on its own.
+func TestKerberosOnTheServerFailsClosedWithoutTheKDCHook(t *testing.T) {
+	for _, auth := range []AuthMethod{"kerberos", "Kerberos", " KERBEROS "} {
+		_, err := New(Config{Host: "win01.corp.example.com", User: "alice@corp.example.com", Password: "secret", Auth: auth, PinnedKDCs: true})
+		if err == nil {
+			t.Fatalf("Kerberos %q without the KDC hook was accepted", auth)
+		}
+		transport, err := New(Config{
+			Host: "win01.corp.example.com", User: "alice@corp.example.com", Password: "secret", Auth: auth, PinnedKDCs: true,
+			Kerberos: KerberosConfig{ResolveKDCs: func(context.Context) ([]string, error) { return []string{"10.0.0.5:88"}, nil }},
+		})
+		if err != nil {
+			t.Fatalf("Kerberos %q with the KDC hook: %v", auth, err)
+		}
+		_ = transport.Close()
+	}
+	// NTLM needs no KDC.
+	transport, err := New(Config{Host: "win01.corp.example.com", User: "alice", Password: "secret", PinnedKDCs: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = transport.Close()
+}

@@ -502,12 +502,14 @@ func (c *productionConnector) connectWinRM(ctx context.Context, options producti
 	if err != nil {
 		return nil, inheritedError(options, store.InheritAuth, msg.T("Authentication method"), err)
 	}
+	// Every check below compares the method as the transport reads it, so "Kerberos" is Kerberos too.
+	options.Auth = string(winrm.NormalizeAuth(options.Auth))
 	kdcs, err := c.checkWinRMTargets(ctx, options)
 	if err != nil {
 		return nil, err
 	}
 	transport, err := winrm.New(winrm.Config{
-		Dial: c.egress.Dialer(ctx, nil),
+		Dial: c.egress.Dialer(ctx, nil), PinnedKDCs: c.egress != nil,
 		Host: options.Host, Port: options.Port, User: options.Username, Password: secret,
 		Domain: options.Domain, Auth: winrm.AuthMethod(options.Auth), UseTLS: options.TLS,
 		AcceptInvalidCerts: options.AcceptInvalidCerts, TLSServerName: options.TLSServerName,
@@ -534,6 +536,7 @@ func (c *productionConnector) checkWinRMTargets(ctx context.Context, options pro
 	if c.egress == nil {
 		return kdcs, nil
 	}
+	options.Auth = string(winrm.NormalizeAuth(options.Auth))
 	hosts := []string{options.Host}
 	if proxyURL, err := url.Parse(strings.TrimSpace(options.Proxy)); err == nil && proxyURL.Hostname() != "" {
 		hosts = append(hosts, proxyURL.Hostname())
@@ -543,7 +546,7 @@ func (c *productionConnector) checkWinRMTargets(ctx context.Context, options pro
 			return nil, err
 		}
 	}
-	if winrm.AuthMethod(options.Auth) != winrm.AuthKerberos {
+	if winrm.NormalizeAuth(options.Auth) != winrm.AuthKerberos {
 		return kdcs, nil
 	}
 	if len(kdcs) == 0 {
@@ -556,7 +559,7 @@ func (c *productionConnector) checkWinRMTargets(ctx context.Context, options pro
 // the asset's KDCs again for the account that connected, under the settings in force then, and hands over only the
 // addresses that passed, with their ports. Nil on the desktop or without Kerberos.
 func (c *productionConnector) winRMKDCResolver(ctx context.Context, options productionAssetOptions) func(context.Context) ([]string, error) {
-	if c.egress == nil || winrm.AuthMethod(options.Auth) != winrm.AuthKerberos {
+	if c.egress == nil || winrm.NormalizeAuth(options.Auth) != winrm.AuthKerberos {
 		return nil
 	}
 	egress := c.egress.For(ctx)

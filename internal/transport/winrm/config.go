@@ -20,6 +20,16 @@ const (
 	DefaultRequestTimeout            = 60 * time.Second
 )
 
+// NormalizeAuth returns the authentication method a stored value names: case and surrounding space do not matter,
+// and an empty value is NTLM. Every check that depends on the method should compare this, as the transport does.
+func NormalizeAuth(value string) AuthMethod {
+	value = strings.ToLower(strings.TrimSpace(value))
+	if value == "" {
+		return AuthNTLM
+	}
+	return AuthMethod(value)
+}
+
 type Config struct {
 	Host               string
 	Port               int
@@ -38,6 +48,9 @@ type Config struct {
 	// Dial opens the TCP connections to the host or its proxy; the multi-user server passes its outbound connection
 	// policy here. Nil dials directly. Kerberos KDC exchanges dial on their own; see KerberosConfig.ResolveKDCs.
 	Dial func(ctx context.Context, network, address string) (net.Conn, error)
+	// PinnedKDCs is set on the multi-user server: Kerberos is then refused unless Kerberos.ResolveKDCs supplies the
+	// checked KDC addresses, so no path builds a client that resolves KDCs itself.
+	PinnedKDCs bool
 }
 
 func (c Config) normalized() (Config, error) {
@@ -70,16 +83,18 @@ func (c Config) normalized() (Config, error) {
 	if c.Domain != "" && (strings.Contains(c.User, `\`) || strings.Contains(c.User, "@")) {
 		return Config{}, fmt.Errorf("WinRM domain must be empty when the user includes a domain")
 	}
-	if c.Auth == "" {
-		c.Auth = AuthNTLM
-	}
-	c.Auth = AuthMethod(strings.ToLower(strings.TrimSpace(string(c.Auth))))
+	c.Auth = NormalizeAuth(string(c.Auth))
 	switch c.Auth {
 	case AuthNTLM, AuthBasic:
 	case AuthKerberos:
 		kerberos, err := c.normalizedKerberos()
 		if err != nil {
 			return Config{}, err
+		}
+		if c.PinnedKDCs && kerberos.ResolveKDCs == nil {
+			// Fail closed: without the hook the Kerberos client would resolve KDC names, or find them through the
+			// realm's DNS records, on its own.
+			return Config{}, fmt.Errorf("WinRM Kerberos on this server needs checked KDC addresses")
 		}
 		c.Kerberos = kerberos
 	default:
