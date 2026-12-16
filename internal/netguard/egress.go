@@ -6,6 +6,7 @@ import (
 	"encoding/base64"
 	"errors"
 	"fmt"
+	"io"
 	"net"
 	"net/http"
 	"net/netip"
@@ -13,6 +14,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"golang.org/x/net/idna"
 
 	"github.com/Hello-CTF/NexTerm/internal/ipc"
 	"github.com/Hello-CTF/NexTerm/internal/msg"
@@ -231,8 +234,8 @@ func (e *Egress) OperatorProxy(ctx context.Context, proxy ProxyFunc, dial DialFu
 		return nil, guarded
 	}
 	who := e.merge(callerOf(ctx))
-	// proxies holds the operator's proxy addresses, and tunnels the proxy of each HTTPS target whose tunnel the
-	// dialer opens itself.
+	// proxies holds the operator's proxy addresses, and tunnels the plan of each HTTPS target, by the address net/http
+	// dials for it, whose tunnel the dialer opens itself.
 	var proxies, tunnels sync.Map
 	checkedProxy := func(request *http.Request) (*url.URL, error) {
 		proxyURL, err := proxy(request)
@@ -240,15 +243,20 @@ func (e *Egress) OperatorProxy(ctx context.Context, proxy ProxyFunc, dial DialFu
 			return proxyURL, err
 		}
 		ctx := e.callerContext(request.Context(), who)
+		target := dialAddress(request.URL)
+		host, _, _ := net.SplitHostPort(target)
 		if proxyURL == nil {
+			// The request goes direct now, so an earlier tunnel plan for its address no longer applies.
+			tunnels.Delete(target)
 			// A direct request to the operator's proxy address would skip the check in the dialer.
-			if _, operator := proxies.Load(proxyAddress(request.URL)); operator {
-				return nil, e.Check(ctx, request.URL.Hostname())
+			if _, operator := proxies.Load(target); operator {
+				return nil, e.Check(ctx, host)
 			}
 			return nil, nil
 		}
 		proxies.Store(proxyAddress(proxyURL), struct{}{})
-		if _, err := e.guard.Check(ctx, request.URL.Hostname()); err != nil {
+		addrs, err := e.guard.Check(ctx, host)
+		if err != nil {
 			// The proxy resolves the host, possibly where this server cannot, such as an internal name; the
 			// administrator decides whether a name that does not resolve here may go to it.
 			var guardErr *Error
@@ -259,19 +267,21 @@ func (e *Egress) OperatorProxy(ctx context.Context, proxy ProxyFunc, dial DialFu
 			if settingsErr != nil || !settings.AllowUnresolvedViaProxy {
 				return nil, e.UserError(ctx, err)
 			}
+			tunnels.Delete(target)
 			return proxyURL, nil
 		}
 		if settings, err := e.guard.currentSettings(ctx); err == nil && settings.PinProxyTargets &&
 			strings.EqualFold(request.URL.Scheme, "https") && strings.EqualFold(proxyURL.Scheme, "http") {
-			// net/http dials the target itself, and checkedDial reaches it through this proxy.
-			tunnels.Store(proxyAddress(request.URL), proxyURL)
+			// net/http dials the target itself, and checkedDial reaches it through this proxy at these addresses.
+			tunnels.Store(target, &tunnelPlan{proxyURL: proxyURL, host: host, addrs: addrs})
 			return nil, nil
 		}
+		tunnels.Delete(target)
 		return proxyURL, nil
 	}
 	checkedDial := func(ctx context.Context, network, address string) (net.Conn, error) {
-		if proxyURL, tunnel := tunnels.Load(address); tunnel {
-			return e.tunnel(e.callerContext(ctx, who), dial, proxyURL.(*url.URL), address)
+		if plan, tunnel := tunnels.Load(address); tunnel {
+			return e.tunnel(e.callerContext(ctx, who), dial, plan.(*tunnelPlan), address)
 		}
 		if _, operator := proxies.Load(address); operator {
 			return dial(ctx, network, address)
@@ -281,20 +291,47 @@ func (e *Egress) OperatorProxy(ctx context.Context, proxy ProxyFunc, dial DialFu
 	return checkedProxy, checkedDial
 }
 
-// tunnel checks the target's host now and asks the operator's proxy to CONNECT to the addresses that passed, in
-// order, returning the first tunnel the proxy opens.
-func (e *Egress) tunnel(ctx context.Context, dial DialFunc, proxyURL *url.URL, address string) (net.Conn, error) {
-	host, port, err := net.SplitHostPort(address)
+// tunnelPlan is how an HTTPS request through the operator's proxy is reached: the proxy, and the addresses its host
+// resolved to when the request was checked.
+type tunnelPlan struct {
+	proxyURL *url.URL
+	host     string
+	addrs    []netip.Addr
+}
+
+// proxyConnectTimeout bounds a CONNECT exchange with the operator's proxy, as net/http does.
+var proxyConnectTimeout = time.Minute
+
+const (
+	// maxProxyResponseHeader bounds the proxy's CONNECT response header.
+	maxProxyResponseHeader = 1 << 20
+	// maxProxyRefusalBody bounds what is read of the body of a refused CONNECT.
+	maxProxyRefusalBody = 64 << 10
+)
+
+// tunnel opens the tunnel of a pinned HTTPS request. The addresses checked for the request are judged again under
+// the settings in force now, without a second lookup, and the proxy is asked to CONNECT to the first one it reaches.
+// When the administrator has turned pinning off since the request was checked, the proxy gets the name, as it does
+// by default.
+func (e *Egress) tunnel(ctx context.Context, dial DialFunc, plan *tunnelPlan, address string) (net.Conn, error) {
+	_, port, err := net.SplitHostPort(address)
 	if err != nil {
 		return nil, err
 	}
-	addrs, err := e.guard.Check(ctx, host)
+	settings, err := e.guard.currentSettings(ctx)
+	if err != nil {
+		return nil, e.UserError(ctx, &Error{Host: plan.host, Reason: ReasonCheckFailed, Err: err})
+	}
+	if !settings.PinProxyTargets {
+		return connectThrough(ctx, dial, plan.proxyURL, address)
+	}
+	addrs, err := e.guard.judgeAll(ctx, plan.host, false, plan.addrs)
 	if err != nil {
 		return nil, e.UserError(ctx, err)
 	}
 	var errs []error
 	for _, addr := range addrs {
-		conn, err := connectThrough(ctx, dial, proxyURL, net.JoinHostPort(addr.String(), port))
+		conn, err := connectThrough(ctx, dial, plan.proxyURL, net.JoinHostPort(addr.String(), port))
 		if err == nil {
 			return conn, nil
 		}
@@ -303,47 +340,64 @@ func (e *Egress) tunnel(ctx context.Context, dial DialFunc, proxyURL *url.URL, a
 			break
 		}
 	}
-	return nil, fmt.Errorf("proxy %s: connect to %s: %w", proxyURL.Redacted(), host, errors.Join(errs...))
+	return nil, fmt.Errorf("proxy %s: connect to %s: %w", plan.proxyURL.Redacted(), plan.host, errors.Join(errs...))
 }
 
 // connectThrough opens an HTTP CONNECT tunnel to target through an http:// proxy, with the proxy URL's credentials.
+// Like net/http, the exchange is bounded in time and the response header in size; a refusal's body is read only up
+// to a bound before the connection is closed.
 func connectThrough(ctx context.Context, dial DialFunc, proxyURL *url.URL, target string) (net.Conn, error) {
+	ctx, cancel := context.WithTimeout(ctx, proxyConnectTimeout)
+	defer cancel()
 	conn, err := dial(ctx, "tcp", proxyAddress(proxyURL))
 	if err != nil {
 		return nil, err
 	}
 	stop := context.AfterFunc(ctx, func() { _ = conn.Close() })
+	if deadline, ok := ctx.Deadline(); ok {
+		_ = conn.SetDeadline(deadline)
+	}
 	connect := &http.Request{Method: http.MethodConnect, URL: &url.URL{Opaque: target}, Host: target, Header: http.Header{}}
 	if user := proxyURL.User; user != nil {
 		password, _ := user.Password()
 		credentials := base64.StdEncoding.EncodeToString([]byte(user.Username() + ":" + password))
 		connect.Header.Set("Proxy-Authorization", "Basic "+credentials)
 	}
-	reader := bufio.NewReader(conn)
+	reader := bufio.NewReader(&io.LimitedReader{R: conn, N: maxProxyResponseHeader})
 	err = connect.Write(conn)
 	var response *http.Response
 	if err == nil {
 		response, err = http.ReadResponse(reader, connect)
 	}
+	if err == nil && response.StatusCode != http.StatusOK {
+		_, _ = io.CopyN(io.Discard, response.Body, maxProxyRefusalBody)
+		err = errors.New(response.Status)
+	}
 	if !stop() {
 		_ = conn.Close()
-		return nil, ctx.Err()
+		return nil, fmt.Errorf("proxy CONNECT: %w", context.Cause(ctx))
 	}
 	if err != nil {
 		_ = conn.Close()
 		return nil, err
-	}
-	_ = response.Body.Close()
-	if response.StatusCode != http.StatusOK {
-		_ = conn.Close()
-		return nil, errors.New(response.Status)
 	}
 	if reader.Buffered() != 0 {
 		// The target cannot speak before the client's TLS hello.
 		_ = conn.Close()
 		return nil, errors.New("unexpected data after the proxy's CONNECT response")
 	}
+	_ = conn.SetDeadline(time.Time{})
 	return conn, nil
+}
+
+// dialAddress is the host:port net/http dials for a request URL, with an internationalized host in its ASCII form.
+func dialAddress(target *url.URL) string {
+	address := proxyAddress(target)
+	host, port, _ := net.SplitHostPort(address)
+	if ascii, err := idna.Lookup.ToASCII(host); err == nil {
+		host = ascii
+	}
+	return net.JoinHostPort(host, port)
 }
 
 // superadminRole is account.RoleSuperadmin, which this package cannot import.
