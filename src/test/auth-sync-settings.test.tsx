@@ -145,7 +145,7 @@ const AI_PROFILE_DTO = {
 };
 
 let mounted: MountedView | undefined;
-let optInState: { knownHost: boolean; aiProfile: boolean; aiPermission?: boolean; aiGrant?: boolean; preferences?: boolean; stateRules?: boolean; skills?: boolean; memory?: boolean; cron?: boolean };
+let optInState: { knownHost: boolean; aiProfile: boolean; aiPermission?: boolean; aiGrant?: boolean; preferences?: boolean; stateRules?: boolean; skills?: boolean; memory?: boolean; cron?: boolean; voice?: boolean };
 
 function mountSyncCard(): MountedView {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
@@ -530,6 +530,36 @@ describe("generic kind collection", () => {
     const objects = mocks.syncPush.mock.calls[0]?.[1] as { id: string; blob: string }[];
     expect(objects.map((o) => o.id)).toEqual(["01J00000000000000000000001"]);
     expect(await openPushed(objects[0], "state_rule")).toBe(payload);
+  });
+});
+
+describe("voice input profile collection", () => {
+  it("asks for voice keys explicitly, pushes revealed profiles and leaves out those whose key stayed in the vault", async () => {
+    optInState = { knownHost: false, aiProfile: false, voice: true };
+    const payload = '{"id":"01J00000000000000000000002","name":"Cloud","provider":"deepgram","profileId":"","baseUrl":"","apiKey":"dg","appId":"","model":"","region":"","resourceId":"","language":"","updatedAt":200}';
+    mocks.collectKindObjects.mockImplementation(async (kind: string) => kind === "voice_profile"
+      ? {
+          objects: [
+            { id: "01J00000000000000000000002", kind: "voice_profile", name: "Cloud", updatedAt: 200, payload, secretSet: true, secretState: "revealed" },
+            { id: "01J00000000000000000000003", kind: "voice_profile", name: "locked-voice", updatedAt: 200, payload: "", secretSet: true, secretState: "locked" },
+          ],
+          warnings: [],
+        }
+      : { objects: [], warnings: [] });
+    mocks.syncPush.mockResolvedValue({ protocol: 2, head: "head-1", max_seq: 1, applied: 1, skipped: 0 });
+
+    mounted = mountSyncCard();
+    await flushUntilOptInRendered();
+    openDetails();
+    await flushUntil(() => text().includes('Voice input profile "locked-voice" was left out of this comparison and push: Credential vault not unlocked'));
+    expect(mocks.collectKindObjects).toHaveBeenCalledWith("voice_profile", true);
+    expect(mocks.collectKindObjects).toHaveBeenCalledWith("voice_preferences", false);
+
+    await runAutoSync();
+    await flushUntil(() => mocks.syncPush.mock.calls.length > 0);
+    const objects = mocks.syncPush.mock.calls[0]?.[1] as { id: string; blob: string }[];
+    expect(objects.map((o) => o.id)).toEqual(["01J00000000000000000000002"]);
+    expect(await openPushed(objects[0], "voice_profile")).toBe(payload);
   });
 });
 

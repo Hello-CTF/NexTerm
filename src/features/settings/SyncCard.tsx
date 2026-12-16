@@ -1332,6 +1332,8 @@ const OPT_IN_BY_KIND: Partial<Record<string, keyof SyncKindOptIn>> = {
 
 // GENERIC_COLLECT_KINDS are collected through sync_collect_kind_objects: the server returns each object's
 // canonical payload, which is sealed as is so hashes and revisions match the desktop engine.
+// SECRET_COLLECT_KINDS carry a key, which the server reveals only on request and with the vault unlocked.
+const SECRET_COLLECT_KINDS = new Set<SyncObjectKind>(["voice_profile"]);
 const GENERIC_COLLECT_KINDS: SyncObjectKind[] = ["state_rule", "skill", "memory", "cron", "snippet_steps", "voice_profile", "voice_preferences"];
 
 function allKindOptIn(): SyncKindOptIn {
@@ -1347,13 +1349,20 @@ function kindAllowed(kind: string | undefined, optIn: SyncKindOptIn): boolean {
 
 async function collectGenericEntities(optIn: SyncKindOptIn): Promise<{ entities: LocalEntity[]; warnings: string[] }> {
   const results = await Promise.all(
-    GENERIC_COLLECT_KINDS.map((kind) => (kindAllowed(kind, optIn) ? syncApi.collectKindObjects(kind) : Promise.resolve({ objects: [], warnings: [] }))),
+    GENERIC_COLLECT_KINDS.map((kind) =>
+      kindAllowed(kind, optIn) ? syncApi.collectKindObjects(kind, SECRET_COLLECT_KINDS.has(kind)) : Promise.resolve({ objects: [], warnings: [] }),
+    ),
   );
   const entities: LocalEntity[] = [];
   const warnings: string[] = [];
   for (const result of results) {
     warnings.push(...result.warnings);
     for (const o of result.objects) {
+      // Like AI model profiles, an object whose key was not revealed is left out rather than pushed without it.
+      if (o.secretSet && o.secretState !== "revealed") {
+        warnings.push(tr("Voice input profile \"{name}\" was left out of this comparison and push: {reason}", { name: o.name, reason: credentialStateLabel(o.secretState ?? "") }));
+        continue;
+      }
       entities.push({
         id: o.id,
         kind: o.kind as SyncObjectKind,

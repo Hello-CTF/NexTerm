@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/Hello-CTF/NexTerm/internal/ids"
 	"github.com/Hello-CTF/NexTerm/internal/store"
 	"github.com/Hello-CTF/NexTerm/internal/voice"
 )
@@ -15,8 +16,16 @@ import (
 const voiceTestPassword = "alice-pw-123"
 
 // voiceStore is the settings card's store on a desktop device: owner "" and the device vault.
+// Like production, a delete is recorded for the account the device engine is signed in to.
 func voiceStore(device *testDevice) *voice.SettingsStore {
-	return voice.NewSettingsStore(device.db, func() store.SecretProtector { return device.vault })
+	return voice.NewSettingsStore(device.db, func() store.SecretProtector { return device.vault }).WithSyncUser(func(context.Context) (string, bool) {
+		device.engine.sessionMu.Lock()
+		defer device.engine.sessionMu.Unlock()
+		if device.engine.session == nil || device.engine.session.userID == "" {
+			return "", false
+		}
+		return device.engine.session.userID, true
+	})
 }
 
 func voiceConfig(t *testing.T, device *testDevice) voice.Config {
@@ -319,5 +328,162 @@ func TestVoiceKindsAreIgnoredByAnOlderClient(t *testing.T) {
 	syncDevice(t, old, server, "alice", voiceTestPassword)
 	if config := voiceConfig(t, old); len(config.Profiles) != 1 || config.Profiles[0].ID != kept.ID {
 		t.Fatalf("upgraded build did not read the voice profile: %+v", config.Profiles)
+	}
+}
+
+// browserVoiceProfile saves a keyed profile for a browser-mode account on instance.
+func browserVoiceProfile(t *testing.T, instance *testInstance, ctx context.Context) voice.Profile {
+	t.Helper()
+	owner, err := instance.service.engine.aiOwnerID(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	settings := voice.NewSettingsStore(instance.db, func() store.SecretProtector { return instance.vault })
+	_, profile, err := settings.SaveProfile(ctx, owner, voice.Profile{Name: "Cloud", Provider: voice.ProviderDeepgram, APIKey: "dg-secret"}, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return profile
+}
+
+// The browser collects voice profiles like AI model profiles: the key only on request with the vault unlocked,
+// and nothing while the account's voice input sync is off.
+func TestCollectVoiceProfilesRevealsKeysLikeAIProfiles(t *testing.T) {
+	instance := newMasterTestInstance(t)
+	ctx := WithUserID(context.Background(), "voice-user")
+	profile := browserVoiceProfile(t, instance, ctx)
+	collect := func(reveal bool) CollectKindObject {
+		t.Helper()
+		result, err := instance.service.CollectKindObjects(ctx, CollectKindObjectsRequest{Kind: KindVoiceProfile, RevealSecrets: reveal})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(result.Objects) != 1 || result.Objects[0].ID != profile.ID {
+			t.Fatalf("collected %+v", result.Objects)
+		}
+		return result.Objects[0]
+	}
+	if object := collect(true); object.SecretState != CollectSecretRevealed || !object.SecretSet || !strings.Contains(object.Payload, `"apiKey":"dg-secret"`) {
+		t.Fatalf("revealed collect = %+v", object)
+	}
+	if object := collect(false); object.SecretState != CollectSecretWithheld || object.Payload != "" || strings.Contains(object.Name+object.Payload, "dg-secret") {
+		t.Fatalf("withheld collect = %+v", object)
+	}
+	instance.vault.Lock()
+	if object := collect(true); object.SecretState != CollectSecretLocked || object.Payload != "" || !object.SecretSet {
+		t.Fatalf("locked collect = %+v", object)
+	}
+	if err := instance.db.SetVoiceSyncOptIn(ctx, "voice-user", false); err != nil {
+		t.Fatal(err)
+	}
+	result, err := instance.service.CollectKindObjects(ctx, CollectKindObjectsRequest{Kind: KindVoiceProfile, RevealSecrets: true})
+	if err != nil || len(result.Objects) != 0 {
+		t.Fatalf("collected with voice sync off: %+v, %v", result.Objects, err)
+	}
+	result, err = instance.service.CollectKindObjects(context.Background(), CollectKindObjectsRequest{Kind: KindVoiceProfile, RevealSecrets: true})
+	if err != nil || len(result.Objects) != 0 {
+		t.Fatalf("collected without an account: %+v, %v", result.Objects, err)
+	}
+}
+
+// With voice input sync off, a browser cannot write voice objects for the account and a desktop does not pull them.
+func TestVoicePullIsSkippedWhileTheOptInIsOff(t *testing.T) {
+	instance := newMasterTestInstance(t)
+	ctx := WithUserID(context.Background(), "voice-user")
+	if err := instance.db.SetVoiceSyncOptIn(ctx, "voice-user", false); err != nil {
+		t.Fatal(err)
+	}
+	profileID := ids.New()
+	objects := []ApplyObject{
+		{ID: profileID, Kind: KindVoiceProfile, Payload: applyPayload(t, voiceProfileObject{ID: profileID, Name: "Cloud", Provider: string(voice.ProviderDeepgram), APIKey: "dg", UpdatedAt: 100})},
+		{ID: voicePreferencesObjectID, Kind: KindVoicePreferences, Payload: applyPayload(t, voicePreferencesPayload(voice.DefaultPreferences()))},
+	}
+	result, err := instance.service.ApplyObjects(ctx, ApplyObjectsRequest{Objects: objects})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, entry := range result.Objects {
+		requireApplyResult(t, entry, ApplyResultSkipped)
+	}
+
+	server := newTestSyncServer(t)
+	server.createUser(t, "alice", voiceTestPassword)
+	deviceA := newTestDevice(t)
+	deviceB := newTestDevice(t)
+	configureVoice(t, deviceA)
+	syncDevice(t, deviceA, server, "alice", voiceTestPassword)
+	if err := deviceB.db.SetVoiceSyncOptIn(context.Background(), serverUserID(t, server, "alice", voiceTestPassword), false); err != nil {
+		t.Fatal(err)
+	}
+	syncDevice(t, deviceB, server, "alice", voiceTestPassword)
+	if config := voiceConfig(t, deviceB); len(config.Profiles) != 0 || config.PreferencesStored {
+		t.Fatalf("device B pulled voice settings with sync off: %+v", config)
+	}
+}
+
+// Two devices that migrate the same old settings end up with one synced profile, not one each.
+func TestVoiceTwoDevicesMigratingTheSameSettingsShareOneProfile(t *testing.T) {
+	server := newTestSyncServer(t)
+	server.createUser(t, "alice", voiceTestPassword)
+	devices := []*testDevice{newTestDevice(t), newTestDevice(t)}
+	for _, device := range devices {
+		key, err := device.vault.EncryptSecret(context.Background(), "dg-shared")
+		if err != nil {
+			t.Fatal(err)
+		}
+		legacy, err := json.Marshal(voice.Settings{Provider: voice.ProviderDeepgram, APIKey: key, Language: "en", Hotwords: []string{"NexTerm"}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := device.db.SettingSet(context.Background(), voice.SettingKeyForUser(""), string(legacy)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for range 2 {
+		for _, device := range devices {
+			syncDevice(t, device, server, "alice", voiceTestPassword)
+		}
+	}
+	first, second := voiceConfig(t, devices[0]), voiceConfig(t, devices[1])
+	if len(first.Profiles) != 1 || len(second.Profiles) != 1 || first.Profiles[0].ID != second.Profiles[0].ID {
+		t.Fatalf("profiles after both migrated: %+v and %+v", first.Profiles, second.Profiles)
+	}
+	var count int
+	if err := server.db.DB().QueryRowContext(context.Background(), "SELECT COUNT(*) FROM user_sync_object WHERE id = ?", first.Profiles[0].ID).Scan(&count); err != nil || count != 1 {
+		t.Fatalf("server copies = %d, %v", count, err)
+	}
+}
+
+// A remote edit that keeps the key keeps this device's envelope and its test result when the tested fields match.
+func TestVoiceRemoteRenameKeepsTheLocalVerifiedMark(t *testing.T) {
+	server := newTestSyncServer(t)
+	server.createUser(t, "alice", voiceTestPassword)
+	deviceA := newTestDevice(t)
+	deviceB := newTestDevice(t)
+	profile := configureVoice(t, deviceA)
+	syncDevice(t, deviceA, server, "alice", voiceTestPassword)
+	syncDevice(t, deviceB, server, "alice", voiceTestPassword)
+
+	settingsB := voiceStore(deviceB)
+	received := voiceConfig(t, deviceB).Profiles[0]
+	received.APIKey = voice.MaskedKey
+	if _, _, err := settingsB.SaveProfile(context.Background(), "", received, true); err != nil {
+		t.Fatal(err)
+	}
+	before := voiceConfig(t, deviceB).Profiles[0]
+	if !before.IsVerified() {
+		t.Fatalf("device B profile not verified: %+v", before)
+	}
+
+	renamed := voiceConfig(t, deviceA).Profiles[0]
+	renamed.Name, renamed.APIKey = "Cloud renamed", voice.MaskedKey
+	if _, _, err := voiceStore(deviceA).SaveProfile(context.Background(), "", renamed, false); err != nil {
+		t.Fatal(err)
+	}
+	syncDevice(t, deviceA, server, "alice", voiceTestPassword)
+	syncDevice(t, deviceB, server, "alice", voiceTestPassword)
+	after := voiceConfig(t, deviceB).Profiles[0]
+	if after.ID != profile.ID || after.Name != "Cloud renamed" || after.APIKey != before.APIKey || !after.IsVerified() {
+		t.Fatalf("after the remote rename: %+v (before %+v)", after, before)
 	}
 }

@@ -576,10 +576,13 @@ export type CollectKindObject = {
   name: string;
   updatedAt: number;
   payload: string;
+  secretSet?: boolean;
+  secretState?: string;
 };
 
 export type CollectKindObjectsRequest = {
   kind: string;
+  revealSecrets?: boolean;
 };
 
 export type CollectKindObjectsResult = {

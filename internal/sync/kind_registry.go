@@ -98,6 +98,19 @@ type localCollection struct {
 	report  *SyncReport
 	optIn   kindOptIn
 	userID  string
+	// secretState is empty for the engine, which reads secrets itself; for a browser collect it is the reveal
+	// state, and objects whose secret is not revealed go to withheld instead of objects.
+	secretState string
+	withheld    map[string]withheldObject
+	// revealed marks the collected objects whose payload carries a revealed secret.
+	revealed map[string]bool
+}
+
+// withheldObject is an object a browser collect left out because its secret was not revealed.
+type withheldObject struct {
+	name      string
+	updatedAt int64
+	state     string
 }
 
 // kindSpec describes everything kind-specific about one sync object kind in the Go engine. Adding a kind means
@@ -131,8 +144,11 @@ type kindSpec struct {
 	// collectNeedsUser skips collection without a session user.
 	collectNeedsUser bool
 	// serverGated kinds (and tombstones targeting them) are applied for a browser only while the
-	// account's switch is on; the browser filters every optional kind itself, and these default off.
+	// account's switch is on; the browser filters every optional kind itself.
 	serverGated bool
+	// holdsSecrets kinds carry a plaintext secret in their payload: a browser collect checks the account's switch
+	// and reveals the secret only on request with the vault unlocked.
+	holdsSecrets bool
 	// browserCollect lets the browser collect the kind's payloads through CommandCollectKindObjects
 	// instead of a kind-specific collect command.
 	browserCollect bool
@@ -345,7 +361,7 @@ func init() {
 		},
 		{
 			// Voice input profiles carry their own key, encrypted like an AI model profile's.
-			kind: KindVoiceProfile, rank: 17, optIn: optInVoice, aiOwner: true, strictID: true, idInPayload: true,
+			kind: KindVoiceProfile, rank: 17, optIn: optInVoice, aiOwner: true, serverGated: true, strictID: true, idInPayload: true,
 			newPayload: newPayload[voiceProfileObject],
 			apply: func(e *Engine, ctx context.Context, _ string, plaintext []byte, report *SyncReport, _ string) (bool, bool) {
 				return e.applyVoiceProfileObject(ctx, plaintext, report)
@@ -354,11 +370,12 @@ func init() {
 				return e.applyVoiceProfileTombstone(ctx, objectID, tombstone.DeletedAt, report)
 			},
 			collect:        (*Engine).collectVoiceProfileObjects,
+			holdsSecrets:   true,
 			browserCollect: true,
 		},
 		{
 			// The account-level voice options, one object; device options never enter it.
-			kind: KindVoicePreferences, rank: 18, optIn: optInVoice, aiOwner: true, idInPayload: true,
+			kind: KindVoicePreferences, rank: 18, optIn: optInVoice, aiOwner: true, serverGated: true, idInPayload: true,
 			newPayload:  newPayload[voicePreferencesObject],
 			displayName: func(string, []byte) string { return msg.T("Voice input preferences") },
 			apply: func(e *Engine, ctx context.Context, _ string, plaintext []byte, report *SyncReport, _ string) (bool, bool) {

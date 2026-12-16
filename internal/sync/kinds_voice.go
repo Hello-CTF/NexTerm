@@ -177,8 +177,16 @@ func (e *Engine) collectVoiceProfileObjects(ctx context.Context, c *localCollect
 		return nil
 	}
 	for _, profile := range profiles {
+		if profile.APIKey != "" && c.secretState != "" && c.secretState != CollectSecretRevealed {
+			c.withheld[profile.ID] = withheldObject{name: profile.Name, updatedAt: profile.UpdatedAt, state: c.secretState}
+			continue
+		}
 		key, err := e.revealVoiceKey(ctx, profile.APIKey)
 		if err != nil {
+			if c.secretState != "" {
+				c.withheld[profile.ID] = withheldObject{name: profile.Name, updatedAt: profile.UpdatedAt, state: CollectSecretError}
+				continue
+			}
 			c.report.warnf(msg.T("Failed to decrypt voice input profile %s; not synced this time: %v"), profile.ID, err)
 			continue
 		}
@@ -187,6 +195,9 @@ func (e *Engine) collectVoiceProfileObjects(ctx context.Context, c *localCollect
 			return err
 		}
 		c.objects[profile.ID] = localObject{KindVoiceProfile, payload}
+		if c.revealed != nil && profile.APIKey != "" {
+			c.revealed[profile.ID] = true
+		}
 	}
 	return nil
 }
@@ -259,7 +270,7 @@ func (e *Engine) applyVoiceProfileObject(ctx context.Context, plaintext []byte, 
 	} else if found && tombstone.DeletedAt >= payload.UpdatedAt {
 		return false, false
 	}
-	index := -1
+	index, localKey := -1, ""
 	for i := range profiles {
 		if profiles[i].ID == payload.ID {
 			index = i
@@ -267,7 +278,7 @@ func (e *Engine) applyVoiceProfileObject(ctx context.Context, plaintext []byte, 
 	}
 	if index >= 0 {
 		local := profiles[index]
-		localKey, err := e.revealVoiceKey(ctx, local.APIKey)
+		localKey, err = e.revealVoiceKey(ctx, local.APIKey)
 		if err != nil {
 			report.warnf(msg.T("Failed to decrypt voice input profile %s locally: %v"), payload.ID, err)
 			return false, false
@@ -285,7 +296,13 @@ func (e *Engine) applyVoiceProfileObject(ctx context.Context, plaintext []byte, 
 			return false, false
 		}
 	}
-	if remote.APIKey != "" {
+	if index >= 0 && remote.APIKey != "" && remote.APIKey == localKey {
+		// The same key: keep this device's envelope, and with it the test result when the tested fields still match.
+		remote.APIKey = profiles[index].APIKey
+		if profiles[index].Verified != "" && remote.Fingerprint() == profiles[index].Verified {
+			remote.Verified = profiles[index].Verified
+		}
+	} else if remote.APIKey != "" {
 		envelope, err := e.vault.EncryptSecret(ctx, remote.APIKey)
 		if err != nil {
 			report.warnf(msg.T("Failed to re-encrypt voice input profile %s: %v"), payload.ID, err)

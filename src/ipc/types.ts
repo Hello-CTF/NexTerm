@@ -282,7 +282,7 @@ stateRules: boolean, skills: boolean, memory: boolean, cron: boolean, voice: boo
 export type SyncForeignCronJob = { id: string, name: string, prompt: string, schedule: string, timezone: string, enabled: boolean, deviceId: string, deviceName: string, };
 
 // One object collected through sync_collect_kind_objects; payload is the canonical JSON the Go engine seals.
-export type SyncCollectKindObject = { id: string, kind: string, name: string, updatedAt: number, payload: string, };
+export type SyncCollectKindObject = { id: string, kind: string, name: string, updatedAt: number, payload: string, secretSet?: boolean, secretState?: string, };
 export type SyncCollectKindObjectsResult = { objects: SyncCollectKindObject[], warnings: string[], };
 
 export type SyncCollectAIPermission = { id: string, mode: string, dangerRules: string[], updatedAt: number, found: boolean, };
