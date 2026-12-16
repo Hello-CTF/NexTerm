@@ -8,6 +8,7 @@ import (
 
 	"github.com/Hello-CTF/NexTerm/internal/durable"
 	"github.com/Hello-CTF/NexTerm/internal/ipc"
+	"github.com/Hello-CTF/NexTerm/internal/netguard"
 	"github.com/Hello-CTF/NexTerm/internal/transport/base"
 	"github.com/Hello-CTF/NexTerm/internal/transport/ssh"
 )
@@ -377,6 +378,10 @@ func (m *Manager) reconnectLoop(ctx context.Context, session *Session, generatio
 }
 
 func isNonRetryableReconnectError(err error) bool {
+	// The server's outbound connection policy refuses the target until an administrator changes it.
+	if netguard.Refused(err) {
+		return true
+	}
 	var appErr *ipc.Error
 	if errors.As(err, &appErr) {
 		switch appErr.Code {
