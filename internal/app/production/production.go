@@ -467,6 +467,9 @@ func productionModules(services ProductionServices) []Module {
 	modules = append(modules, Module{Name: "ai-command", RegisterCommands: aiCommands.registerCommands})
 	if services.Store != nil {
 		voiceInput := newVoiceRuntime(services.Store, services.Profiles, services.Privacy, services.desktop)
+		if services.Sync != nil {
+			voiceInput.settings.WithSyncUser(services.Sync.SyncUserID)
+		}
 		voiceInput.egress = services.Egress
 		modules = append(modules, Module{
 			Name:             "voice",

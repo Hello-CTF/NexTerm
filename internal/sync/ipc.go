@@ -85,6 +85,12 @@ func (s *Service) kindOptInUserID(ctx context.Context) (string, bool) {
 	return "", false
 }
 
+// SyncUserID names the account whose sync switches apply to this request: the request's identity, or else the
+// account the desktop engine is signed in to.
+func (s *Service) SyncUserID(ctx context.Context) (string, bool) {
+	return s.kindOptInUserID(ctx)
+}
+
 // KindOptInGet returns the owning user's opt-in; with no identity (anonymous and desktop engine not logged in) it returns all false (default off) without error.
 func (s *Service) KindOptInGet(ctx context.Context) (KindOptIn, error) {
 	return s.kindOptInView(ctx)

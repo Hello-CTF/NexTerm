@@ -9,16 +9,21 @@ import (
 	"github.com/Hello-CTF/NexTerm/internal/ipc"
 )
 
-// recordingKV is the settings table with the optional writes the store uses: a tombstone with a row, and row times.
+// recordingKV is the settings table with the optional writes the store uses: a delete that records a tombstone
+// while the account syncs voice input (default on), and row times.
 type recordingKV struct {
 	memoryKV
 	tombstones map[string]string
 	updatedAt  map[string]int64
+	optOut     map[string]bool
 }
 
-func (m *recordingKV) SettingSetWithTombstone(ctx context.Context, key, value, id, kind string, _ int64) error {
+func (m *recordingKV) VoiceProfilesDeleteTx(ctx context.Context, userID, key, value, id, kind string, _ int64) error {
 	if err := m.SettingSet(ctx, key, value); err != nil {
 		return err
+	}
+	if userID == "" || m.optOut[userID] {
+		return nil
 	}
 	m.mu.Lock()
 	defer m.mu.Unlock()
@@ -34,36 +39,37 @@ func (m *recordingKV) SettingUpdatedAt(_ context.Context, key string) (int64, bo
 	return value, ok, nil
 }
 
-// optInKV adds the account's voice sync opt-in to recordingKV.
-type optInKV struct {
-	recordingKV
-	optIn map[string]bool
-}
-
-func (m *optInKV) VoiceSyncOptIn(_ context.Context, userID string) (bool, error) {
-	enabled, ok := m.optIn[userID]
-	return enabled || !ok, nil
-}
-
 func TestDeleteRecordsATombstoneOnlyWhileTheAccountSyncsVoice(t *testing.T) {
-	kv := &optInKV{optIn: map[string]bool{"off": false}}
-	settings := NewSettingsStore(kv, protector)
-	for _, user := range []string{"on", "off"} {
-		ctx := ipc.WithUserID(context.Background(), user)
-		_, profile, err := settings.SaveProfile(ctx, user, Profile{Name: user, Provider: ProviderDeepgram, APIKey: "dg"}, false)
+	kv := &recordingKV{optOut: map[string]bool{"off": true}}
+	linked := ""
+	settings := NewSettingsStore(kv, protector).WithSyncUser(func(context.Context) (string, bool) { return linked, linked != "" })
+	for _, test := range []struct {
+		name, requestUser, linkedUser string
+		want                          bool
+	}{
+		{"request account syncing voice", "on", "", true},
+		{"request account with voice sync off", "off", "", false},
+		{"desktop signed in to an account syncing voice", "", "on", true},
+		{"desktop signed in with voice sync off", "", "off", false},
+		{"desktop not signed in", "", "", false},
+	} {
+		ctx := context.Background()
+		if test.requestUser != "" {
+			ctx = ipc.WithUserID(ctx, test.requestUser)
+		}
+		linked = test.linkedUser
+		_, profile, err := settings.SaveProfile(ctx, test.name, Profile{Name: test.name, Provider: ProviderDeepgram, APIKey: "dg"}, false)
 		if err != nil {
 			t.Fatal(err)
 		}
-		if _, err := settings.DeleteProfile(ctx, user, profile.ID); err != nil {
+		if _, err := settings.DeleteProfile(ctx, test.name, profile.ID); err != nil {
 			t.Fatal(err)
 		}
-		_, recorded := kv.tombstones[profile.ID]
-		if recorded != (user == "on") {
-			t.Errorf("account with sync %s: tombstone recorded = %v", user, recorded)
+		if _, recorded := kv.tombstones[profile.ID]; recorded != test.want {
+			t.Errorf("%s: tombstone recorded = %v", test.name, recorded)
 		}
-		config, err := settings.Load(ctx, user)
-		if err != nil || len(config.Profiles) != 0 {
-			t.Errorf("account with sync %s kept the profile: %+v, %v", user, config.Profiles, err)
+		if config, err := settings.Load(ctx, test.name); err != nil || len(config.Profiles) != 0 {
+			t.Errorf("%s kept the profile: %+v, %v", test.name, config.Profiles, err)
 		}
 	}
 }
@@ -226,7 +232,7 @@ func TestProfileVerifiedMarkFollowsTheTestedConfiguration(t *testing.T) {
 }
 
 func TestSceneChoiceFallsBackToTheDefault(t *testing.T) {
-	ctx := context.Background()
+	ctx := ipc.WithUserID(context.Background(), "u1")
 	kv := &recordingKV{}
 	settings := NewSettingsStore(kv, protector)
 	_, first, err := settings.SaveProfile(ctx, "", Profile{Name: "Cloud", Provider: ProviderDeepgram, APIKey: "dg"}, false)
@@ -306,5 +312,107 @@ func TestSaveOptionsMovesThePreferenceClockOnlyOnChange(t *testing.T) {
 	if raw := kv.values[PreferencesKeyForUser("")]; strings.Contains(raw, "maxRecording") || strings.Contains(raw, "sounds") || strings.Contains(raw, "silence") ||
 		strings.Contains(raw, "defaultProfileId") || strings.Contains(raw, "terminalProfileId") {
 		t.Fatalf("device option in preferences: %s", raw)
+	}
+}
+
+func TestMigrateGivesTheSameSettingsTheSameProfileOnEveryDevice(t *testing.T) {
+	ctx := context.Background()
+	migrated := func(blob string) Config {
+		kv := &recordingKV{memoryKV: memoryKV{values: map[string]string{SettingKeyForUser(""): blob}}}
+		config, err := NewSettingsStore(kv, protector).Load(ctx, "")
+		if err != nil {
+			t.Fatal(err)
+		}
+		return config
+	}
+	first, second := migrated(legacyBlob), migrated(legacyBlob)
+	if len(first.Profiles) != 1 || len(second.Profiles) != 1 || first.Profiles[0].ID != second.Profiles[0].ID {
+		t.Fatalf("two devices migrated %+v and %+v", first.Profiles, second.Profiles)
+	}
+	if !first.Profiles[0].ValidSynced() {
+		t.Fatalf("migrated profile cannot sync: %+v", first.Profiles[0])
+	}
+	// Another key in the same settings is still the same profile; another service is not.
+	otherKey := migrated(strings.Replace(legacyBlob, "enc:v1:evil-ks", "enc:v1:other", 1))
+	otherRegion := migrated(strings.Replace(legacyBlob, `"region":"intl"`, `"region":""`, 1))
+	if otherKey.Profiles[0].ID != first.Profiles[0].ID || otherRegion.Profiles[0].ID == first.Profiles[0].ID {
+		t.Fatalf("IDs: same %s, other key %s, other region %s", first.Profiles[0].ID, otherKey.Profiles[0].ID, otherRegion.Profiles[0].ID)
+	}
+}
+
+func TestMigrateKeepsAProfileThatAlreadyArrivedThroughSync(t *testing.T) {
+	ctx := context.Background()
+	kv := &recordingKV{memoryKV: memoryKV{values: map[string]string{SettingKeyForUser(""): legacyBlob}}}
+	settings := NewSettingsStore(kv, protector)
+	elsewhere := &recordingKV{memoryKV: memoryKV{values: map[string]string{SettingKeyForUser(""): legacyBlob}}}
+	arrived, err := NewSettingsStore(elsewhere, protector).Load(ctx, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	synced := arrived.Profiles[0]
+	synced.Name = "Renamed elsewhere"
+	encoded, err := EncodeProfiles([]Profile{synced})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := kv.SettingSet(ctx, ProfilesKeyForUser(""), encoded); err != nil {
+		t.Fatal(err)
+	}
+	config, err := settings.Load(ctx, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(config.Profiles) != 1 || config.Profiles[0].Name != "Renamed elsewhere" || config.Device.DefaultProfileID != synced.ID {
+		t.Fatalf("after migrating next to the synced copy: %+v, default %q", config.Profiles, config.Device.DefaultProfileID)
+	}
+}
+
+func TestMigrateAnUntouchedBrowserSettingMakesNoProfile(t *testing.T) {
+	ctx := context.Background()
+	blob := `{"provider":"browser","sounds":true,"silenceThresholdDb":-40}`
+	kv := &recordingKV{memoryKV: memoryKV{values: map[string]string{SettingKeyForUser(""): blob}}}
+	config, err := NewSettingsStore(kv, protector).Load(ctx, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(config.Profiles) != 0 || config.PreferencesStored || config.Resolve(SceneChat).Provider != ProviderBrowser {
+		t.Fatalf("untouched browser setting migrated to %+v", config)
+	}
+	// The device options it held are kept, and the migration is done.
+	if !config.Device.Sounds || config.Device.SilenceThresholdDB != -40 {
+		t.Fatalf("device options lost: %+v", config.Device)
+	}
+	if _, found, _ := kv.SettingGet(ctx, ProfilesKeyForUser("")); found {
+		t.Fatal("wrote a profile list for an untouched browser setting")
+	}
+}
+
+func TestMigrateRacingItselfMakesOneProfile(t *testing.T) {
+	ctx := context.Background()
+	kv := &recordingKV{memoryKV: memoryKV{values: map[string]string{SettingKeyForUser(""): legacyBlob}}}
+	settings := NewSettingsStore(kv, protector)
+	other := NewSettingsStore(kv, protector)
+	errs := make(chan error, 8)
+	for i := range 8 {
+		store := settings
+		if i%2 == 1 {
+			store = other
+		}
+		go func() {
+			_, err := store.Load(ctx, "")
+			errs <- err
+		}()
+	}
+	for range 8 {
+		if err := <-errs; err != nil {
+			t.Fatal(err)
+		}
+	}
+	config, err := settings.Load(ctx, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(config.Profiles) != 1 || config.Device.DefaultProfileID != config.Profiles[0].ID {
+		t.Fatalf("racing migrations left %+v, default %q", config.Profiles, config.Device.DefaultProfileID)
 	}
 }

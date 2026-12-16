@@ -2,6 +2,8 @@ package voice
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"strings"
 	"sync"
@@ -383,26 +385,24 @@ type multiSetter interface {
 	SettingSetManyDelete(ctx context.Context, values map[string]string, deleteKeys ...string) error
 }
 
-// tombstoneSetter writes a row and records a sync tombstone in one transaction.
-type tombstoneSetter interface {
-	SettingSetWithTombstone(ctx context.Context, key, value, id, kind string, deletedAt int64) error
+// profilesDeleter writes the profile list after a delete and records its tombstone only while the account's voice
+// input sync is on, reading the switch in the same transaction.
+type profilesDeleter interface {
+	VoiceProfilesDeleteTx(ctx context.Context, userID, key, value, tombstoneID, kind string, deletedAt int64) error
 }
 
-// syncOptInReader reads the account's voice input sync opt-in (default on), like the AI profile opt-in.
-type syncOptInReader interface {
-	VoiceSyncOptIn(ctx context.Context, userID string) (bool, error)
-}
-
-// recordsTombstone reports whether a delete leaves a sync tombstone. As for AI model profiles, an account that turned
-// voice input sync off deletes only locally, so its synced copy survives; without an account identity (the desktop)
-// the tombstone is kept and its upload is still gated by the opt-in.
-func (s *SettingsStore) recordsTombstone(ctx context.Context) (bool, error) {
-	userID, ok := ipc.UserIDFromContext(ctx)
-	reader, readable := s.settings.(syncOptInReader)
-	if !ok || userID == "" || !readable {
-		return true, nil
+// deleteUser is the account a delete is recorded for: the request's identity, or else the account the device syncs
+// with; "" when there is none, so the delete stays local as for AI model profiles.
+func (s *SettingsStore) deleteUser(ctx context.Context) string {
+	if userID, ok := ipc.UserIDFromContext(ctx); ok {
+		return userID
 	}
-	return reader.VoiceSyncOptIn(ctx, userID)
+	if s.syncUser != nil {
+		if userID, ok := s.syncUser(ctx); ok {
+			return userID
+		}
+	}
+	return ""
 }
 
 // updatedAtReader reads when a row was last written.
@@ -466,45 +466,77 @@ func (s *SettingsStore) Migrate(ctx context.Context, owner string) error {
 		}
 	}
 	profile := Profile{
-		ID: ids.New(), Provider: legacy.Provider, ProfileID: legacy.ProfileID, BaseURL: legacy.BaseURL, APIKey: legacy.APIKey,
+		Provider: legacy.Provider, ProfileID: legacy.ProfileID, BaseURL: legacy.BaseURL, APIKey: legacy.APIKey,
 		AppID: legacy.AppID, Model: legacy.Model, Region: legacy.Region, ResourceID: legacy.ResourceID, Language: legacy.Language,
 		UpdatedAt: stamp,
 	}.Normalized()
+	profile.ID = migratedProfileID(profile)
 	if legacy.IsVerified() && profile.Fingerprint() == legacy.Verified {
 		profile.Verified = legacy.Verified
 	}
-	profiles, err := s.loadProfiles(ctx, owner)
-	if err != nil {
-		return err
-	}
-	encodedProfiles, err := EncodeProfiles(append(profiles, profile))
-	if err != nil {
-		return err
-	}
 	device := Device{
-		DefaultProfileID: profile.ID, SilenceThresholdDB: legacy.SilenceThresholdDB, SilenceAutoStopSeconds: legacy.SilenceAutoStopSeconds,
+		SilenceThresholdDB: legacy.SilenceThresholdDB, SilenceAutoStopSeconds: legacy.SilenceAutoStopSeconds,
 		MaxRecordingSeconds: legacy.MaxRecordingSeconds, EndSilenceMs: legacy.EndSilenceMs, Sounds: legacy.Sounds,
+	}
+	values := map[string]string{}
+	// A blob that only ever used the browser engine with nothing set becomes no profile: the browser engine is
+	// already what a device without profiles uses, and every device would otherwise add the same empty profile.
+	if !profile.isBlank() {
+		profiles, err := s.loadProfiles(ctx, owner)
+		if err != nil {
+			return err
+		}
+		// The ID comes from the content, so another device migrating the same settings made the same profile;
+		// when it arrived through sync first, that copy is kept.
+		if _, exists := findProfile(profiles, profile.ID); !exists {
+			encodedProfiles, err := EncodeProfiles(append(profiles, profile))
+			if err != nil {
+				return err
+			}
+			values[ProfilesKeyForUser(owner)] = encodedProfiles
+		}
+		device.DefaultProfileID = profile.ID
 	}
 	encodedDevice, err := json.Marshal(device)
 	if err != nil {
 		return err
 	}
-	values := map[string]string{ProfilesKeyForUser(owner): encodedProfiles, DeviceKeyForUser(owner): string(encodedDevice)}
-	// Preferences that already arrived through sync are newer than anything this device kept.
+	values[DeviceKeyForUser(owner)] = string(encodedDevice)
+	// Preferences that already arrived through sync are newer than anything this device kept, and untouched
+	// defaults are not stored, so they never overwrite another device's choices.
+	prefs := Preferences{
+		Hotwords: legacy.Hotwords, Corrections: legacy.Corrections, Cleanup: legacy.Cleanup, CleanupProfileID: legacy.CleanupProfileID,
+		ChatStyle: legacy.ChatStyle, TerminalStyle: legacy.TerminalStyle, TerminalEnter: legacy.TerminalEnter,
+		UseContext: legacy.UseContext, RetryAttempts: legacy.RetryAttempts,
+	}.Normalized()
 	if _, found, err := s.settings.SettingGet(ctx, PreferencesKeyForUser(owner)); err != nil {
 		return err
-	} else if !found {
-		encodedPrefs, err := EncodePreferences(Preferences{
-			Hotwords: legacy.Hotwords, Corrections: legacy.Corrections, Cleanup: legacy.Cleanup, CleanupProfileID: legacy.CleanupProfileID,
-			ChatStyle: legacy.ChatStyle, TerminalStyle: legacy.TerminalStyle, TerminalEnter: legacy.TerminalEnter,
-			UseContext: legacy.UseContext, RetryAttempts: legacy.RetryAttempts, UpdatedAt: stamp,
-		})
+	} else if !found && !samePreferences(prefs, DefaultPreferences()) {
+		prefs.UpdatedAt = stamp
+		encodedPrefs, err := EncodePreferences(prefs)
 		if err != nil {
 			return err
 		}
 		values[PreferencesKeyForUser(owner)] = encodedPrefs
 	}
 	return s.setMany(ctx, values)
+}
+
+// migratedProfileID derives a migrated profile's ID from its non-secret settings, so devices that migrate the same
+// old settings make one synced profile rather than one each. The key is left out: it is the same secret on each
+// device but sealed in a different envelope. Profile rows and tombstones are already kept per owner.
+func migratedProfileID(profile Profile) string {
+	digest := sha256.Sum256([]byte(strings.Join([]string{
+		"voice-profile-migrated-v1", string(profile.Provider), profile.ProfileID, profile.BaseURL, profile.AppID,
+		profile.Model, profile.Region, profile.ResourceID, profile.Language,
+	}, "\x00")))
+	return hex.EncodeToString(digest[:13])
+}
+
+// isBlank reports whether the profile is the browser engine with nothing configured.
+func (p Profile) isBlank() bool {
+	return p.Provider == ProviderBrowser && p.ProfileID == "" && p.BaseURL == "" && p.APIKey == "" && p.AppID == "" &&
+		p.Model == "" && p.Region == "" && p.ResourceID == "" && p.Language == ""
 }
 
 func (s *SettingsStore) loadProfiles(ctx context.Context, owner string) ([]Profile, error) {
@@ -683,12 +715,8 @@ func (s *SettingsStore) DeleteProfile(ctx context.Context, owner, id string) (Co
 	if err != nil {
 		return Config{}, err
 	}
-	record, err := s.recordsTombstone(ctx)
-	if err != nil {
-		return Config{}, err
-	}
-	if writer, ok := s.settings.(tombstoneSetter); ok && record {
-		err = writer.SettingSetWithTombstone(ctx, ProfilesKeyForUser(owner), encoded, id, SyncKindProfile, ids.NowMS())
+	if deleter, ok := s.settings.(profilesDeleter); ok {
+		err = deleter.VoiceProfilesDeleteTx(ctx, s.deleteUser(ctx), ProfilesKeyForUser(owner), encoded, id, SyncKindProfile, ids.NowMS())
 	} else {
 		err = s.settings.SettingSet(ctx, ProfilesKeyForUser(owner), encoded)
 	}

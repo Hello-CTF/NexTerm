@@ -187,6 +187,15 @@ func SettingKeyForUser(owner string) string {
 type SettingsStore struct {
 	settings  KV
 	protector func() store.SecretProtector
+	// syncUser names the account whose voice input sync switch decides whether a delete leaves a tombstone,
+	// when the request itself carries no identity (the desktop's linked account).
+	syncUser func(context.Context) (string, bool)
+}
+
+// WithSyncUser sets how a request without an identity finds the account it syncs with.
+func (s *SettingsStore) WithSyncUser(resolve func(context.Context) (string, bool)) *SettingsStore {
+	s.syncUser = resolve
+	return s
 }
 
 // KV is the settings table.
