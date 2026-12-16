@@ -13,6 +13,7 @@ import (
 
 	"github.com/Hello-CTF/NexTerm/internal/ipc"
 	"github.com/Hello-CTF/NexTerm/internal/msg"
+	"github.com/Hello-CTF/NexTerm/internal/netguard"
 	redisDriver "github.com/redis/go-redis/v9"
 )
 
@@ -36,7 +37,9 @@ type Service struct {
 	openPostgres func(context.Context, PostgresConfig) (*postgresConnection, error)
 	openRedis    func(context.Context, RedisConfig) (*redisConnection, error)
 	newDialer    DialerFactory
-	newID        func() (string, error)
+	// egress checks the connections opened without a jump host on the multi-user server; nil elsewhere.
+	egress *netguard.Egress
+	newID  func() (string, error)
 }
 
 type ServiceOption func(*Service)
@@ -44,6 +47,14 @@ type ServiceOption func(*Service)
 func WithDialerFactory(factory DialerFactory) ServiceOption {
 	return func(service *Service) {
 		service.newDialer = factory
+	}
+}
+
+// WithEgress applies the multi-user server's outbound connection policy to the connections a database asset without a
+// jump host opens from the server, including the pool's reconnects.
+func WithEgress(egress *netguard.Egress) ServiceOption {
+	return func(service *Service) {
+		service.egress = egress
 	}
 }
 
@@ -172,6 +183,8 @@ func (s *Service) open(ctx context.Context, args ConnectArgs) (managedConnection
 		if dialContext == nil {
 			return nil, ipc.NewError(ipc.CodeUnsupported, msg.T("The database SSH tunnel dialer is not configured"))
 		}
+	} else if dial := s.egress.Dialer(ctx, nil); dial != nil {
+		dialContext = DialContextFunc(dial)
 	}
 
 	var connection managedConnection
