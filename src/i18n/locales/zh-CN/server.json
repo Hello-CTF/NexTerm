@@ -1632,7 +1632,6 @@
   "The Helm release is larger than 32 MiB when decompressed": "Helm release 解压后超过 32 MiB",
   "The Helm release is not in Helm's storage format": "Helm release 不是 Helm 的存储格式",
   "The Helm release nests too deeply": "Helm release 嵌套过深",
-  "The Helm releases are too large to read at once; choose a namespace or a single release": "Helm release 过大，无法一次读取；请选择一个命名空间或单个 release",
   "The ID format of credential %s is invalid; import refused": "凭据 %s 的 ID 格式不合法，已拒绝导入",
   "The ID format of credential deletion marker %s is invalid; import refused": "凭据删除标记 %s 的 ID 格式不合法，已拒绝导入",
   "The ID format of group %s is invalid; import refused": "分组 %s 的 ID 格式不合法，已拒绝导入",

@@ -361,20 +361,20 @@ func TestHelmDecodingRejectsBombsAndDeepNesting(t *testing.T) {
 	if len(bomb) > 1<<20 {
 		t.Fatalf("the bomb fixture is %d bytes", len(bomb))
 	}
-	if _, err := decodeHelmRelease(bomb, nil); !errors.Is(err, errHelmTooLarge) {
+	if _, err := decodeHelmRelease(bomb); !errors.Is(err, errHelmTooLarge) {
 		t.Fatalf("bomb err = %v", err)
 	}
 	deep := []byte(`{"name":"x","config":` + strings.Repeat("[", 5000) + strings.Repeat("]", 5000) + `}`)
-	if _, err := decodeHelmRelease(helmEncodeBytes(t, deep), nil); !errors.Is(err, errHelmTooDeep) {
+	if _, err := decodeHelmRelease(helmEncodeBytes(t, deep)); !errors.Is(err, errHelmTooDeep) {
 		t.Fatalf("deep err = %v", err)
 	}
 	// Brackets inside strings do not count.
 	quoted := []byte(`{"name":"x","manifest":"` + strings.Repeat(`[{\"`, 500) + `"}`)
-	if record, err := decodeHelmRelease(helmEncodeBytes(t, quoted), nil); err != nil || record.Name != "x" {
+	if record, err := decodeHelmRelease(helmEncodeBytes(t, quoted)); err != nil || record.Name != "x" {
 		t.Fatalf("quoted brackets: %+v, %v", record, err)
 	}
 	plain := base64.StdEncoding.EncodeToString([]byte(`{"name":"old","version":1}`))
-	if record, err := decodeHelmRelease(plain, nil); err != nil || record.Name != "old" {
+	if record, err := decodeHelmRelease(plain); err != nil || record.Name != "old" {
 		t.Fatalf("uncompressed release: %+v, %v", record, err)
 	}
 

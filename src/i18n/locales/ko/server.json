@@ -1632,7 +1632,6 @@
   "The Helm release is larger than 32 MiB when decompressed": "Helm 릴리스의 압축을 풀면 32MiB를 넘습니다",
   "The Helm release is not in Helm's storage format": "Helm 릴리스가 Helm 저장 형식이 아닙니다",
   "The Helm release nests too deeply": "Helm 릴리스의 중첩이 너무 깊습니다",
-  "The Helm releases are too large to read at once; choose a namespace or a single release": "Helm 릴리스가 너무 커서 한 번에 읽을 수 없습니다. 네임스페이스나 릴리스 하나를 선택하세요",
   "The ID format of credential %s is invalid; import refused": "자격 증명 %s의 ID 형식이 올바르지 않아 가져오기를 거부했습니다",
   "The ID format of credential deletion marker %s is invalid; import refused": "자격 증명 삭제 표시 %s의 ID 형식이 올바르지 않아 가져오기를 거부했습니다",
   "The ID format of group %s is invalid; import refused": "그룹 %s의 ID 형식이 올바르지 않아 가져오기를 거부했습니다",

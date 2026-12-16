@@ -1632,7 +1632,6 @@
   "The Helm release is larger than 32 MiB when decompressed": "Helm リリースは展開すると 32 MiB を超えます",
   "The Helm release is not in Helm's storage format": "Helm リリースが Helm の保存形式ではありません",
   "The Helm release nests too deeply": "Helm リリースの入れ子が深すぎます",
-  "The Helm releases are too large to read at once; choose a namespace or a single release": "Helm リリースが大きすぎて一度に読み取れません。名前空間または単一のリリースを選択してください",
   "The ID format of credential %s is invalid; import refused": "認証情報 %s の ID 形式が不正なため、インポートを拒否しました",
   "The ID format of credential deletion marker %s is invalid; import refused": "認証情報の削除マーカー %s の ID 形式が不正なため、インポートを拒否しました",
   "The ID format of group %s is invalid; import refused": "グループ %s の ID 形式が不正なため、インポートを拒否しました",

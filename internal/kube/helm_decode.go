@@ -9,15 +9,18 @@ import (
 	"errors"
 	"io"
 	"strings"
-	"sync/atomic"
 
 	"github.com/Hello-CTF/NexTerm/internal/ipc"
 	"github.com/Hello-CTF/NexTerm/internal/msg"
 )
 
 const (
-	// helmRequestBudget bounds the decompressed bytes one request reads across all of its releases.
+	// helmRequestBudget bounds the bytes one list or history request keeps from its releases' JSON: each row may
+	// capture its share, at least helmRowMin and at most helmMaxField. What a row skips is bounded by helmMaxDecoded.
 	helmRequestBudget = 64 << 20
+	helmRowMin        = 64 << 10
+	// helmHeadReserve is the part of a row's share the values may not take.
+	helmHeadReserve = 16 << 10
 	// helmMaxObjectBytes bounds the storage object response; the API server stores objects of at most about 1.5 MiB.
 	helmMaxObjectBytes = 8 << 20
 	// helmMaxField bounds a field a summary keeps, such as the chart metadata.
@@ -25,61 +28,52 @@ const (
 )
 
 var (
-	errHelmBudget  = ipc.NewError(ipc.CodeIO, msg.T("The Helm releases are too large to read at once; choose a namespace or a single release"))
 	errHelmField   = ipc.NewError(ipc.CodeIO, msg.T("A field of the Helm release is too large"))
 	errHelmNotJSON = ipc.NewError(ipc.CodeIO, msg.T("The Helm release is not in Helm's storage format"))
 )
 
-// helmBudget counts the decompressed bytes of one request.
-type helmBudget struct{ left atomic.Int64 }
-
-func newHelmBudget() *helmBudget {
-	budget := &helmBudget{}
-	budget.left.Store(helmRequestBudget)
-	return budget
+// helmRowAllowance is the share of the request budget each of rows rows may capture. It depends only on the row
+// count, so whether a row fits never depends on the order the rows are read in.
+func helmRowAllowance(rows int) int {
+	return min(max(helmRequestBudget/max(rows, 1), helmRowMin), helmMaxField)
 }
 
-// budgetReader reads a decompressed release: at most helmMaxDecoded bytes of it, and no more than the request has
-// left.
-type budgetReader struct {
+// limitReader reads at most helmMaxDecoded decompressed bytes of a release.
+type limitReader struct {
 	reader io.Reader
-	budget *helmBudget
 	read   int64
 }
 
-func (r *budgetReader) Read(p []byte) (int, error) {
+func (r *limitReader) Read(p []byte) (int, error) {
 	n, err := r.reader.Read(p)
 	r.read += int64(n)
-	// The bytes past a limit are withheld, so a reader that stops early still sees the error.
+	// The bytes past the limit are withheld, so a reader that stops early still sees the error.
 	if r.read > helmMaxDecoded {
 		return 0, errHelmTooLarge
-	}
-	if r.budget != nil && r.budget.left.Add(-int64(n)) < 0 {
-		return 0, errHelmBudget
 	}
 	return n, err
 }
 
 // helmStream opens the JSON of a stored release: base64 of the gzip-compressed JSON, or of the plain JSON that old
 // Helm versions wrote.
-func helmStream(text string, budget *helmBudget) (io.Reader, func(), error) {
+func helmStream(text string) (io.Reader, func(), error) {
 	raw, err := base64.StdEncoding.DecodeString(strings.TrimSpace(text))
 	if err != nil {
 		return nil, nil, helmDecodeError(err)
 	}
 	if !bytes.HasPrefix(raw, gzipMagic) {
-		return &budgetReader{reader: bytes.NewReader(raw), budget: budget}, func() {}, nil
+		return &limitReader{reader: bytes.NewReader(raw)}, func() {}, nil
 	}
 	reader, err := gzip.NewReader(bytes.NewReader(raw))
 	if err != nil {
 		return nil, nil, helmDecodeError(err)
 	}
-	return &budgetReader{reader: reader, budget: budget}, func() { _ = reader.Close() }, nil
+	return &limitReader{reader: reader}, func() { _ = reader.Close() }, nil
 }
 
 // decodeHelmRelease reads a whole release; the decompressed size and the JSON nesting are bounded.
-func decodeHelmRelease(text string, budget *helmBudget) (helmRecord, error) {
-	stream, done, err := helmStream(text, budget)
+func decodeHelmRelease(text string) (helmRecord, error) {
+	stream, done, err := helmStream(text)
 	if err != nil {
 		return helmRecord{}, err
 	}
@@ -122,14 +116,16 @@ type helmHead struct {
 
 // decodeHelmHead reads only the info, the chart metadata and the user-supplied values of a release, streaming: the
 // manifest, templates, files and chart values are skipped without being kept, and reading stops at the first other
-// member after the info and the chart (Helm writes name, info, chart and config first). The values only serve to scrub the description and are dropped.
-func decodeHelmHead(text string, budget *helmBudget) (helmHead, error) {
-	stream, done, err := helmStream(text, budget)
+// member after the info and the chart (Helm writes name, info, chart and config first). The values only serve to
+// scrub the description and are dropped. What the walk keeps is bounded by allowance; values past it leave only the
+// pattern scrub for the description.
+func decodeHelmHead(text string, allowance int) (helmHead, error) {
+	stream, done, err := helmStream(text)
 	if err != nil {
 		return helmHead{}, err
 	}
 	defer done()
-	scan := &jsonScan{r: bufio.NewReaderSize(stream, 32<<10)}
+	scan := &jsonScan{r: bufio.NewReaderSize(stream, 32<<10), allowance: allowance}
 	var head helmHead
 	var haveInfo, haveChart, haveConfig bool
 	var config any
@@ -167,7 +163,8 @@ func decodeHelmHead(text string, budget *helmBudget) (helmHead, error) {
 			})
 		case "config":
 			haveConfig = true
-			err := scan.capture(first, &config)
+			// The values leave room for the info and the chart metadata, which may come after them.
+			err := scan.captureWithin(first, &config, scan.allowance-helmHeadReserve)
 			if errors.Is(err, errHelmField) {
 				err = nil
 			} else if err == nil {
@@ -199,6 +196,8 @@ func decodeHelmHead(text string, budget *helmBudget) (helmHead, error) {
 type jsonScan struct {
 	r     *bufio.Reader
 	depth int
+	// allowance is what captures may still keep, in bytes.
+	allowance int
 }
 
 func (s *jsonScan) nonSpace() (byte, error) {
@@ -279,8 +278,15 @@ func (s *jsonScan) value(first byte, out *bytes.Buffer, limit int) error {
 
 // capture reads one value of at most helmMaxField bytes into target.
 func (s *jsonScan) capture(first byte, target any) error {
+	return s.captureWithin(first, target, s.allowance)
+}
+
+// captureWithin captures like capture, keeping at most limit bytes.
+func (s *jsonScan) captureWithin(first byte, target any, limit int) error {
 	var buffer bytes.Buffer
-	if err := s.value(first, &buffer, helmMaxField); err != nil {
+	err := s.value(first, &buffer, max(0, min(helmMaxField, s.allowance, limit)))
+	s.allowance -= buffer.Len()
+	if err != nil {
 		return err
 	}
 	if err := json.Unmarshal(buffer.Bytes(), target); err != nil {

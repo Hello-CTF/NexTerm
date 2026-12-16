@@ -291,15 +291,16 @@ func (c *client) readHelm(ctx context.Context, ref helmRef) (helmRecord, error) 
 	if err != nil {
 		return helmRecord{}, err
 	}
-	return decodeHelmRelease(text, newHelmBudget())
+	return decodeHelmRelease(text)
 }
 
 // readHelmRows reads the list rows of storage objects with bounded concurrency. Each goroutine decodes only the
-// release's head and keeps the row, so memory stays bounded however large the releases are; all of them share
-// one decompression budget. A failed object becomes a row with its error.
+// release's head and keeps the row, so memory stays bounded however large the releases are: each row keeps at
+// most its fixed share of the request budget and skips at most helmMaxDecoded bytes. A failed object becomes a row
+// with its error.
 func (c *client) readHelmRows(ctx context.Context, refs []helmRef) []HelmRelease {
 	rows := make([]HelmRelease, len(refs))
-	budget := newHelmBudget()
+	allowance := helmRowAllowance(len(refs))
 	slots := make(chan struct{}, helmReadParallelism)
 	var wait sync.WaitGroup
 	for index, ref := range refs {
@@ -313,7 +314,7 @@ func (c *client) readHelmRows(ctx context.Context, refs []helmRef) []HelmRelease
 				rows[index] = helmFailure(ref, err)
 				return
 			}
-			head, err := decodeHelmHead(text, budget)
+			head, err := decodeHelmHead(text, allowance)
 			if err != nil {
 				rows[index] = helmFailure(ref, err)
 				return

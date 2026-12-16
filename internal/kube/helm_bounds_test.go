@@ -61,9 +61,9 @@ func largeHelmReleases(t *testing.T, names []string, size int, largeFirst bool) 
 
 func TestHelmHeadDecodingReadsOnlyMetadata(t *testing.T) {
 	for _, largeFirst := range []bool{false, true} {
-		head, err := decodeHelmHead(helmEncodeBytes(t, helmOrderedJSON("web", 3, 1<<20, largeFirst)), nil)
+		head, err := decodeHelmHead(helmEncodeBytes(t, helmOrderedJSON("web", 3, 1<<20, largeFirst)), helmMaxField)
 		if err == nil {
-			_, err = decodeHelmHead(helmEncodeBytes(t, helmOrderedJSON("web-plain", 3, 1<<20, largeFirst)), nil)
+			_, err = decodeHelmHead(helmEncodeBytes(t, helmOrderedJSON("web-plain", 3, 1<<20, largeFirst)), helmMaxField)
 		}
 		if err != nil || head.Info.Status != "deployed" || head.Info.Description != "Install complete" || head.Chart.Name != "big" || head.Chart.Version != "1.0.0" {
 			t.Fatalf("largeFirst=%v head = %+v, %v", largeFirst, head, err)
@@ -74,31 +74,30 @@ func TestHelmHeadDecodingReadsOnlyMetadata(t *testing.T) {
 		"truncated":     `{"info":{"status":"dep`,
 		"bad key":       `{info:1}`,
 	} {
-		if _, err := decodeHelmHead(helmEncodeBytes(t, []byte(text)), nil); ipcCode(err) == "" {
+		if _, err := decodeHelmHead(helmEncodeBytes(t, []byte(text)), helmMaxField); ipcCode(err) == "" {
 			t.Fatalf("%s: err = %v", name, err)
 		}
 	}
 	deep := []byte(`{"config":` + strings.Repeat("[", 5000) + strings.Repeat("]", 5000) + `}`)
-	if _, err := decodeHelmHead(helmEncodeBytes(t, deep), nil); !errors.Is(err, errHelmTooDeep) {
+	if _, err := decodeHelmHead(helmEncodeBytes(t, deep), helmMaxField); !errors.Is(err, errHelmTooDeep) {
 		t.Fatalf("deep err = %v", err)
 	}
-	if head, err := decodeHelmHead(helmEncodeBytes(t, helmOrderedJSON("web", 1, helmMaxDecoded, true)), nil); !errors.Is(err, errHelmTooLarge) {
+	if head, err := decodeHelmHead(helmEncodeBytes(t, helmOrderedJSON("web", 1, helmMaxDecoded, true)), helmMaxField); !errors.Is(err, errHelmTooLarge) {
 		t.Fatalf("oversized err = %v %+v", err, head)
 	}
 	huge := []byte(`{"chart":{"metadata":{"name":"` + strings.Repeat("n", helmMaxField) + `"}}}`)
-	if _, err := decodeHelmHead(helmEncodeBytes(t, huge), nil); !errors.Is(err, errHelmField) {
+	if _, err := decodeHelmHead(helmEncodeBytes(t, huge), helmMaxField); !errors.Is(err, errHelmField) {
 		t.Fatalf("huge field err = %v", err)
 	}
 	// Escaped quotes and brackets inside skipped strings do not end them.
 	tricky := []byte(`{"manifest":"a\"}]{[\\","n":null,"b":true,"c":-1.5e3,"info":{"status":"failed"},"chart":null}`)
-	if head, err := decodeHelmHead(helmEncodeBytes(t, tricky), nil); err != nil || head.Info.Status != "failed" {
+	if head, err := decodeHelmHead(helmEncodeBytes(t, tricky), helmMaxField); err != nil || head.Info.Status != "failed" {
 		t.Fatalf("tricky = %+v, %v", head, err)
 	}
 }
 
-// TestHelmListingStaysWithinMemoryBudget plants many large releases. Listing reads only their heads: in Helm's
-// member order it stops before the manifest, and where the manifest comes first the shared budget fails the rows
-// past it instead of reading on.
+// TestHelmListingStaysWithinMemoryBudget plants many large releases. Listing keeps only their heads: in Helm's
+// member order it stops before the manifest, and where the manifest comes first it is skipped without being kept.
 func TestHelmListingStaysWithinMemoryBudget(t *testing.T) {
 	const releases, size = 40, 24 << 20
 	for _, largeFirst := range []bool{false, true} {
@@ -131,20 +130,64 @@ func TestHelmListingStaysWithinMemoryBudget(t *testing.T) {
 		if len(list.Releases) != releases {
 			t.Fatalf("rows = %d", len(list.Releases))
 		}
-		var failed int
 		for _, row := range list.Releases {
-			if row.Error != "" {
-				failed++
-				if !strings.Contains(row.Error, "too large to read at once") {
-					t.Fatalf("row error = %q", row.Error)
-				}
-			} else if row.Chart != "big" || row.Status != "deployed" {
-				t.Fatalf("row = %+v", row)
+			if row.Error != "" || row.Chart != "big" || row.Status != "deployed" {
+				t.Fatalf("largeFirst=%v row = %+v", largeFirst, row)
 			}
 		}
-		if largeFirst && failed == 0 || !largeFirst && failed != 0 {
-			t.Fatalf("largeFirst=%v failed rows = %d", largeFirst, failed)
+	}
+}
+
+// TestHelmListingSkipsLargeChartTemplates lists releases whose chart templates, which Helm stores between the chart
+// metadata and the values, are 10 MiB each: skipping them costs no budget, so every row lists.
+func TestHelmListingSkipsLargeChartTemplates(t *testing.T) {
+	const releases, size = 30, 10 << 20
+	compress := func(text string) []byte {
+		var buffer bytes.Buffer
+		writer := gzip.NewWriter(&buffer)
+		_, _ = writer.Write([]byte(text))
+		if err := writer.Close(); err != nil {
+			t.Fatal(err)
 		}
+		return buffer.Bytes()
+	}
+	templates := compress(strings.Repeat("A", size))
+	fake := newFakeCluster(t)
+	store := newHelmStore()
+	for index := range releases {
+		name := fmt.Sprintf("tpl-%02d", index)
+		head := fmt.Sprintf(`{"name":%q,"info":{"status":"deployed","description":"failed: TOPSECRETXY"},"chart":{"metadata":{"name":"big","version":"1.0.0"},"templates":[{"name":"t","data":"`, name)
+		tail := `"}]},"config":{"auth":{"rootPassword":"TOPSECRETXY"}},"manifest":"m"}`
+		text := base64.StdEncoding.EncodeToString(bytes.Join([][]byte{compress(head), templates, compress(tail)}, nil))
+		store.addSecret("apps", name, 1, "deployed", text)
+	}
+	fake.extra = store.serve
+	service := NewService(newResolver(fake.asset()))
+	list, err := service.HelmReleases(context.Background(), "cluster-1", "apps")
+	if err != nil || len(list.Releases) != releases {
+		t.Fatalf("list = %d rows, %v", len(list.Releases), err)
+	}
+	for _, row := range list.Releases {
+		if row.Error != "" || row.Chart != "big" || row.Description != "failed: <redacted>" {
+			t.Fatalf("row = %+v", row)
+		}
+	}
+}
+
+// Values larger than a row's share leave the row readable; the description keeps only the pattern scrub.
+func TestHelmHeadAllowanceIsPerRow(t *testing.T) {
+	if helmRowAllowance(1) != helmMaxField || helmRowAllowance(10_000) != helmRowMin || helmRowAllowance(256) != helmRequestBudget/256 {
+		t.Fatalf("allowances = %d, %d, %d", helmRowAllowance(1), helmRowAllowance(10_000), helmRowAllowance(256))
+	}
+	release := `{"info":{"status":"failed","description":"failed: password=TOPSECRETZZ and TOPSECRETYY"},"chart":{"metadata":{"name":"c"}},"config":{"blob":"` +
+		strings.Repeat("x", 2*helmRowMin) + `","token":"TOPSECRETYY"}}`
+	small, err := decodeHelmHead(helmEncodeBytes(t, []byte(release)), helmRowMin)
+	if err != nil || small.Info.Description != "failed: password=<redacted> and TOPSECRETYY" {
+		t.Fatalf("small allowance = %+v, %v", small.Info, err)
+	}
+	large, err := decodeHelmHead(helmEncodeBytes(t, []byte(release)), helmMaxField)
+	if err != nil || large.Info.Description != "failed: password=<redacted> and <redacted>" {
+		t.Fatalf("large allowance = %+v, %v", large.Info, err)
 	}
 }
 

@@ -1632,7 +1632,6 @@
   "The Helm release is larger than 32 MiB when decompressed": "La release de Helm supera 32 MiB al descomprimirse",
   "The Helm release is not in Helm's storage format": "La release de Helm no está en el formato de almacenamiento de Helm",
   "The Helm release nests too deeply": "La release de Helm tiene un anidamiento demasiado profundo",
-  "The Helm releases are too large to read at once; choose a namespace or a single release": "Las releases de Helm son demasiado grandes para leerlas de una vez; elige un espacio de nombres o una sola release",
   "The ID format of credential %s is invalid; import refused": "El formato del ID de la credencial %s no es válido; se rechazó la importación",
   "The ID format of credential deletion marker %s is invalid; import refused": "El formato del ID de la marca de eliminación de credencial %s no es válido; se rechazó la importación",
   "The ID format of group %s is invalid; import refused": "El formato del ID del grupo %s no es válido; se rechazó la importación",
