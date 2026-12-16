@@ -32,13 +32,18 @@ function stateBadge(user: AccountUser, deleting: boolean): { text: string; tone:
   return { text: t("Normal"), tone: "nx-badge-green" };
 }
 
-// The refused forward targets are edited as one entry per line; the server validates and normalizes them.
+// The refused addresses are edited as one entry per line; the server validates and normalizes them.
 function deniedEntries(text: string): string[] {
   return text.split(/[\s,;]+/).map((entry) => entry.trim()).filter(Boolean);
 }
 
 function deniedText(settings: AdminSettings): string {
   return (settings.forward_denied_targets ?? []).join("\n");
+}
+
+// Private networks are reachable unless the administrator turned them off, so an absent switch reads as on.
+function egressPrivate(settings: AdminSettings): boolean {
+  return settings.egress_private_targets !== false;
 }
 
 export function AccountCard() {
@@ -66,6 +71,8 @@ export function AccountCard() {
   const [mfaDraft, setMfaDraft] = useState(false);
   const [forwardPrivateDraft, setForwardPrivateDraft] = useState(false);
   const [forwardDeniedDraft, setForwardDeniedDraft] = useState("");
+  const [serverHostDraft, setServerHostDraft] = useState(false);
+  const [privateDraft, setPrivateDraft] = useState(true);
   const [settingsBusy, setSettingsBusy] = useState(false);
 
   const [createOpen, setCreateOpen] = useState(false);
@@ -98,6 +105,8 @@ export function AccountCard() {
         setMfaDraft(s.mfa_required);
         setForwardPrivateDraft(!!s.forward_private_targets);
         setForwardDeniedDraft(deniedText(s));
+        setServerHostDraft(!!s.egress_server_host);
+        setPrivateDraft(egressPrivate(s));
       }
     }).catch((e: unknown) => { if (stillCurrent()) setListError(describeError(e)); });
   }, [identity]);
@@ -114,6 +123,8 @@ export function AccountCard() {
     setMfaDraft(false);
     setForwardPrivateDraft(false);
     setForwardDeniedDraft("");
+    setServerHostDraft(false);
+    setPrivateDraft(true);
     setSettingsBusy(false);
     setCreateOpen(false);
     setUsername("");
@@ -268,6 +279,8 @@ export function AccountCard() {
         mfaRequired: mfaDraft,
         forwardPrivateTargets: forwardPrivateDraft,
         forwardDeniedTargets: deniedEntries(forwardDeniedDraft),
+        egressServerHost: serverHostDraft,
+        egressPrivateTargets: privateDraft,
       });
       if (!stillCurrent()) return;
       setSettings(next);
@@ -275,6 +288,8 @@ export function AccountCard() {
       setMfaDraft(next.mfa_required);
       setForwardPrivateDraft(!!next.forward_private_targets);
       setForwardDeniedDraft(deniedText(next));
+      setServerHostDraft(!!next.egress_server_host);
+      setPrivateDraft(egressPrivate(next));
       pushToast("success", t("Settings saved"));
       // The registration switch in /auth/status changed; refresh the gate status cache
       void authApi.status().then((s) => {
@@ -287,6 +302,8 @@ export function AccountCard() {
         setMfaDraft(settings.mfa_required);
         setForwardPrivateDraft(!!settings.forward_private_targets);
         setForwardDeniedDraft(deniedText(settings));
+        setServerHostDraft(!!settings.egress_server_host);
+        setPrivateDraft(egressPrivate(settings));
       }
     } finally {
       if (stillCurrent()) setSettingsBusy(false);
@@ -451,43 +468,83 @@ export function AccountCard() {
             </span>
           </span>
         </label>
-        <label className="flex items-start gap-2" data-setting="forward-private-targets">
-          <input
-            type="checkbox"
-            className="mt-0.5 h-4 w-4 shrink-0"
-            checked={forwardPrivateDraft}
-            onChange={(e) => setForwardPrivateDraft(e.target.checked)}
-          />
-          <span className="text-[12.5px] text-neutral-200">
-            {t("Allow remote forwards to private network targets")}
-            <span className="nx-hint block">
-              {forwardPrivateDraft
-                ? t("A remote forward connects to its target from this server, so accounts can reach private addresses on the server's network (RFC 1918, ULA, CGNAT). Loopback, link-local, cloud metadata and the server's own addresses stay refused.")
-                : t("Off by default. Remote forwards can only connect from this server to public addresses.")}
+        <section className="mt-1 flex flex-col gap-2.5" aria-labelledby="nx-outbound-connections" data-setting="outbound-connections">
+          <div>
+            <h3 id="nx-outbound-connections" className="text-[12.5px] font-medium text-neutral-100">{t("Outbound connections")}</h3>
+            <p className="nx-hint">
+              {t("Connections this server opens for accounts: SSH and its proxies, Telnet, WinRM, databases, remote desktops, Kubernetes, AI and speech services, reachability probes and wake packets. A host reached through a jump host or device is connected from there and is not affected. Link-local and cloud metadata addresses are always refused. A change applies to new connections and reconnects; open connections stay connected, except remote forwards, which are checked again.")}
+            </p>
+          </div>
+          <label className="flex items-start gap-2" data-setting="egress-server-host">
+            <input
+              type="checkbox"
+              className="mt-0.5 h-4 w-4 shrink-0"
+              checked={serverHostDraft}
+              onChange={(e) => setServerHostDraft(e.target.checked)}
+            />
+            <span className="text-[12.5px] text-neutral-200">
+              {t("Allow connections to the server host")}
+              <span className="nx-hint block">
+                {serverHostDraft
+                  ? t("Accounts can connect to this server's loopback and its own addresses, for example to SSH into the server itself, and so reach every service listening on it. Turn this on only when every account may use those services.")
+                  : t("Off by default. Accounts cannot connect to this server's loopback or its own addresses. Turn this on if accounts need to SSH into the server itself.")}
+              </span>
             </span>
-          </span>
-        </label>
-        <label className="flex flex-col gap-1" data-setting="forward-denied-targets">
-          <span className="text-[12.5px] text-neutral-200">
-            {t("Addresses remote forwards may never reach")}
-            <span className="nx-hint block">
-              {t("One IP address or CIDR per line, refused even with private network targets allowed. List the server's own public addresses here when it sits behind 1:1 NAT.")}
+          </label>
+          <label className="flex items-start gap-2" data-setting="egress-private-targets">
+            <input
+              type="checkbox"
+              className="mt-0.5 h-4 w-4 shrink-0"
+              checked={privateDraft}
+              onChange={(e) => setPrivateDraft(e.target.checked)}
+            />
+            <span className="text-[12.5px] text-neutral-200">
+              {t("Allow connections to private networks")}
+              <span className="nx-hint block">
+                {privateDraft
+                  ? t("On by default. Accounts can connect to private addresses on the server's network (RFC 1918, ULA, CGNAT).")
+                  : t("Accounts can only connect from this server to public addresses. Hosts on private networks stay reachable through a jump host or device.")}
+              </span>
             </span>
-          </span>
-          <textarea
-            className="nx-textarea font-mono text-[12px]"
-            rows={3}
-            spellCheck={false}
-            aria-label={t("Addresses remote forwards may never reach")}
-            placeholder={"203.0.113.10\n198.51.100.0/24"}
-            value={forwardDeniedDraft}
-            onChange={(e) => setForwardDeniedDraft(e.target.value)}
-          />
-        </label>
+          </label>
+          <label className="flex items-start gap-2" data-setting="forward-private-targets">
+            <input
+              type="checkbox"
+              className="mt-0.5 h-4 w-4 shrink-0"
+              checked={forwardPrivateDraft}
+              onChange={(e) => setForwardPrivateDraft(e.target.checked)}
+            />
+            <span className="text-[12.5px] text-neutral-200">
+              {t("Allow remote forwards to private network targets")}
+              <span className="nx-hint block">
+                {forwardPrivateDraft
+                  ? t("A remote forward connects to its target from this server, so accounts can reach private addresses on the server's network (RFC 1918, ULA, CGNAT). Loopback, link-local, cloud metadata and the server's own addresses stay refused.")
+                  : t("Off by default. Remote forwards can only connect from this server to public addresses.")}
+              </span>
+            </span>
+          </label>
+          <label className="flex flex-col gap-1" data-setting="forward-denied-targets">
+            <span className="text-[12.5px] text-neutral-200">
+              {t("Addresses the server may never connect to")}
+              <span className="nx-hint block">
+                {t("One IP address or CIDR per line, refused for every connection above and for remote forwards, whatever the switches say. List the server's own public addresses here when it sits behind 1:1 NAT.")}
+              </span>
+            </span>
+            <textarea
+              className="nx-textarea font-mono text-[12px]"
+              rows={3}
+              spellCheck={false}
+              aria-label={t("Addresses the server may never connect to")}
+              placeholder={"203.0.113.10\n198.51.100.0/24"}
+              value={forwardDeniedDraft}
+              onChange={(e) => setForwardDeniedDraft(e.target.value)}
+            />
+          </label>
+        </section>
         <div>
           <button
             className="nx-btn nx-btn-outline nx-btn-sm"
-            disabled={settingsBusy || !settings || (registrationDraft === settings.registration_open && mfaDraft === settings.mfa_required && forwardPrivateDraft === !!settings.forward_private_targets && deniedEntries(forwardDeniedDraft).join("\n") === deniedText(settings))}
+            disabled={settingsBusy || !settings || (registrationDraft === settings.registration_open && mfaDraft === settings.mfa_required && forwardPrivateDraft === !!settings.forward_private_targets && serverHostDraft === !!settings.egress_server_host && privateDraft === egressPrivate(settings) && deniedEntries(forwardDeniedDraft).join("\n") === deniedText(settings))}
             onClick={() => void saveSettings()}
           >
             {settingsBusy ? t("Saving…") : t("Save")}

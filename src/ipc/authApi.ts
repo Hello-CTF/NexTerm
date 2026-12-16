@@ -103,8 +103,13 @@ export interface AdminSettings {
   mcp_enabled?: boolean;
   // forward_private_targets lets remote forwards connect from the server to private network addresses.
   forward_private_targets?: boolean;
-  // forward_denied_targets lists addresses and CIDRs remote forwards may never reach, such as the server's NAT address.
+  // forward_denied_targets lists addresses and CIDRs no connection from the server may reach, remote forwards and the
+  // connections the server opens for accounts alike, such as the server's NAT address.
   forward_denied_targets?: string[];
+  // egress_server_host lets the connections the server opens for accounts reach its loopback and own addresses.
+  egress_server_host?: boolean;
+  // egress_private_targets lets those connections reach private network addresses; absent means allowed.
+  egress_private_targets?: boolean;
 }
 
 // AdminMcpToken is an account's MCP token as a super administrator sees it: never its secret.
@@ -397,13 +402,23 @@ export const adminApi = {
 
   settingsGet: () => request<AdminSettings>("GET", "/admin/settings"),
 
-  settingsPut: (settings: { registrationOpen: boolean; mfaRequired?: boolean; mcpEnabled?: boolean; forwardPrivateTargets?: boolean; forwardDeniedTargets?: string[] }) =>
+  settingsPut: (settings: {
+    registrationOpen: boolean;
+    mfaRequired?: boolean;
+    mcpEnabled?: boolean;
+    forwardPrivateTargets?: boolean;
+    forwardDeniedTargets?: string[];
+    egressServerHost?: boolean;
+    egressPrivateTargets?: boolean;
+  }) =>
     request<AdminSettings>("PUT", "/admin/settings", {
       registration_open: settings.registrationOpen,
       ...(settings.mfaRequired === undefined ? {} : { mfa_required: settings.mfaRequired }),
       ...(settings.mcpEnabled === undefined ? {} : { mcp_enabled: settings.mcpEnabled }),
       ...(settings.forwardPrivateTargets === undefined ? {} : { forward_private_targets: settings.forwardPrivateTargets }),
       ...(settings.forwardDeniedTargets === undefined ? {} : { forward_denied_targets: settings.forwardDeniedTargets }),
+      ...(settings.egressServerHost === undefined ? {} : { egress_server_host: settings.egressServerHost }),
+      ...(settings.egressPrivateTargets === undefined ? {} : { egress_private_targets: settings.egressPrivateTargets }),
     }, { csrf: true }),
 
   mcpTokens: () => request<{ tokens: AdminMcpToken[] }>("GET", "/admin/mcp/tokens"),
