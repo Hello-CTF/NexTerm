@@ -1,11 +1,13 @@
 package winrm
 
 import (
-	"github.com/Hello-CTF/NexTerm/internal/msg"
+	"context"
 	"net"
 	"net/netip"
 	"strconv"
 	"strings"
+
+	"github.com/Hello-CTF/NexTerm/internal/msg"
 )
 
 const defaultKDCPort = "88"
@@ -16,6 +18,10 @@ type KerberosConfig struct {
 	Realm string
 	KDCs  []string
 	SPN   string
+	// ResolveKDCs, when set, returns the KDCs to use for each ticket as IP literals with their ports, checked when it
+	// is called; KDCs is then not used. The multi-user server sets it, so the Kerberos client never resolves a name
+	// and every ticket exchange is checked against the outbound connection policy in force at that time.
+	ResolveKDCs func(ctx context.Context) ([]string, error)
 
 	// username is the client principal name without its realm, filled in by normalization.
 	username string
@@ -59,7 +65,7 @@ func (c Config) normalizedKerberos() (KerberosConfig, error) {
 	if c.Password == "" {
 		return KerberosConfig{}, msg.New("Kerberos authentication needs a password credential: select or enter a password for the asset")
 	}
-	return KerberosConfig{Realm: realm, KDCs: kdcs, SPN: spn, username: username}, nil
+	return KerberosConfig{Realm: realm, KDCs: kdcs, SPN: spn, ResolveKDCs: k.ResolveKDCs, username: username}, nil
 }
 
 // splitKerberosUser separates user@REALM and DOMAIN\user into the user name and the realm candidate.

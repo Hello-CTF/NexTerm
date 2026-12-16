@@ -75,9 +75,9 @@ func WithEgress(egress *netguard.Egress) Option {
 }
 
 // EgressOption is the outbound connection policy for a client built outside the manager, such as a model list read
-// with a profile that is not saved yet.
-func (m *Manager) EgressOption() provider.Option {
-	return provider.WithEgress(m.egress)
+// with a profile that is not saved yet. Like the manager's own clients, it is bound to the account ctx carries.
+func (m *Manager) EgressOption(ctx context.Context) provider.Option {
+	return provider.WithEgress(m.egress.For(ctx))
 }
 
 // WithShared selects the legacy shared state for desktop and explicit open deployments.
@@ -117,9 +117,6 @@ func NewManager(ctx context.Context, settings Settings, opts ...Option) (*Manage
 		protector = source.SecretProtector()
 	}
 	manager := &Manager{settings: settings, protector: protector, shared: configuration.shared, states: map[string]*ownerState{}, clientOptions: configuration.clientOptions, egress: configuration.egress}
-	if configuration.egress != nil {
-		manager.clientOptions = append(manager.clientOptions, provider.WithEgress(configuration.egress))
-	}
 	if _, err := owner.ID(ctx, manager.shared); err == nil {
 		if err := manager.Reload(ctx); err != nil {
 			return nil, err
@@ -242,6 +239,8 @@ func (m *Manager) ActiveClient(ctx context.Context, options ...provider.Option) 
 	config.APIKey = key
 	clientOptions := append(profile.ClientOptions(), m.circuitOption(ownerID, profile))
 	clientOptions = append(clientOptions, m.clientOptions...)
+	// The client's lookups count against the account even when a later request's context does not carry it.
+	clientOptions = append(clientOptions, m.EgressOption(ctx))
 	return provider.NewClient(config, append(clientOptions, options...)...)
 }
 
@@ -361,6 +360,8 @@ func (m *Manager) ClientFor(ctx context.Context, id string, options ...provider.
 	config.APIKey = key
 	clientOptions := append(profile.ClientOptions(), m.circuitOption(ownerID, profile))
 	clientOptions = append(clientOptions, m.clientOptions...)
+	// The client's lookups count against the account even when a later request's context does not carry it.
+	clientOptions = append(clientOptions, m.EgressOption(ctx))
 	return provider.NewClient(config, append(clientOptions, options...)...)
 }
 

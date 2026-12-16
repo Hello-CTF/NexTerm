@@ -27,6 +27,7 @@ type Switches struct {
 type Resolver struct {
 	mu      sync.Mutex
 	answers map[string]string
+	owners  map[string]string
 }
 
 func (r *Resolver) Set(name, addr string) {
@@ -38,14 +39,26 @@ func (r *Resolver) Set(name, addr string) {
 	r.answers[name] = addr
 }
 
-func (r *Resolver) LookupNetIP(_ context.Context, _, host string) ([]netip.Addr, error) {
+func (r *Resolver) LookupNetIP(ctx context.Context, _, host string) ([]netip.Addr, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
+	if r.owners == nil {
+		r.owners = map[string]string{}
+	}
+	r.owners[host] = netguard.OwnerOf(ctx)
 	addr, ok := r.answers[host]
 	if !ok {
 		return nil, errors.New("no such host")
 	}
 	return []netip.Addr{netip.MustParseAddr(addr)}, nil
+}
+
+// Owner returns the account the last lookup of host counted against, and whether host was looked up.
+func (r *Resolver) Owner(host string) (string, bool) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	owner, ok := r.owners[host]
+	return owner, ok
 }
 
 // New returns a policy whose settings are read from switches on every check.

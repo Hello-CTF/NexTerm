@@ -271,7 +271,7 @@ func registerAICommandsGuarded(dispatcher *ipc.Dispatcher, manager *profiles.Man
 					}
 					config.APIKey = key
 				}
-				client, err := provider.NewClient(config, append(input.Profile.ClientOptions(), manager.EgressOption())...)
+				client, err := provider.NewClient(config, append(input.Profile.ClientOptions(), manager.EgressOption(ctx))...)
 				if err != nil {
 					return provider.ModelList{}, aiIPCError(err)
 				}
