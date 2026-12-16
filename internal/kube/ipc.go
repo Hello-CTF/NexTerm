@@ -89,6 +89,27 @@ type kubeExecRequest struct {
 	ProductionConfirmation json.RawMessage `json:"productionConfirmation,omitempty"`
 }
 
+type kubeApplyRequest struct {
+	AssetID   string          `json:"assetId"`
+	Resource  KubeResourceRef `json:"resource"`
+	Namespace string          `json:"namespace,omitempty"`
+	Name      string          `json:"name"`
+	// Original is the YAML the editor opened; the merge patch fallback sends its difference to YAML.
+	Original               string          `json:"original"`
+	YAML                   string          `json:"yaml"`
+	DryRun                 bool            `json:"dryRun,omitempty"`
+	Force                  bool            `json:"force,omitempty"`
+	ProductionConfirmation json.RawMessage `json:"productionConfirmation,omitempty"`
+}
+
+type kubeCreateRequest struct {
+	AssetID                string          `json:"assetId"`
+	Namespace              string          `json:"namespace,omitempty"`
+	YAML                   string          `json:"yaml"`
+	DryRun                 bool            `json:"dryRun,omitempty"`
+	ProductionConfirmation json.RawMessage `json:"productionConfirmation,omitempty"`
+}
+
 type kubeStreamRequest struct {
 	StreamID string `json:"streamId"`
 }
@@ -181,6 +202,21 @@ func (s *Service) RegisterCommands(dispatcher *ipc.Dispatcher) error {
 		func() error {
 			return ipc.Register(dispatcher, "kube_get", func(ctx context.Context, _ *ipc.Call, input kubeObjectRequest) (string, error) {
 				return s.Get(ctx, input.AssetID, input.Resource, input.Namespace, input.Name)
+			})
+		},
+		func() error {
+			return ipc.Register(dispatcher, "kube_edit_yaml", func(ctx context.Context, _ *ipc.Call, input kubeObjectRequest) (string, error) {
+				return s.EditYAML(ctx, input.AssetID, input.Resource, input.Namespace, input.Name)
+			})
+		},
+		func() error {
+			return ipc.Register(dispatcher, "kube_apply", func(ctx context.Context, _ *ipc.Call, input kubeApplyRequest) (KubeApplyResult, error) {
+				return s.Apply(ctx, input.AssetID, input.Resource, input.Namespace, input.Name, input.Original, input.YAML, input.DryRun, input.Force, input.ProductionConfirmation)
+			})
+		},
+		func() error {
+			return ipc.Register(dispatcher, "kube_create", func(ctx context.Context, _ *ipc.Call, input kubeCreateRequest) (KubeCreateResult, error) {
+				return s.Create(ctx, input.AssetID, input.Namespace, input.YAML, input.DryRun, input.ProductionConfirmation)
 			})
 		},
 		func() error {

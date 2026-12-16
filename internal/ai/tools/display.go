@@ -50,6 +50,8 @@ func DisplayCall(call Call) string {
 			timezone = "UTC"
 		}
 		return compactDisplay(call.Name + " " + displayValue(strings.TrimSpace(args.Schedule)) + " (" + timezone + ") " + displayValue(strings.TrimSpace(args.Prompt)))
+	case "kube_list", "kube_get", "kube_describe", "kube_logs", "kube_events":
+		return displayKubeCall(call)
 	case CancelScheduledJobTool:
 		var args CancelScheduledJobArgs
 		_ = json.Unmarshal(call.Args, &args)
@@ -86,4 +88,38 @@ func compactDisplay(display string) string {
 		display = string(runes[:60]) + "…" + string(runes[len(runes)-139:])
 	}
 	return display
+}
+
+// displayKubeCall names the object a kube_* call reads: kind, namespace/name or pod, and the selector.
+func displayKubeCall(call Call) string {
+	var fields struct {
+		Kind          string `json:"kind"`
+		Name          string `json:"name"`
+		Pod           string `json:"pod"`
+		Namespace     string `json:"namespace"`
+		AllNamespaces bool   `json:"all_namespaces"`
+		LabelSelector string `json:"label_selector"`
+	}
+	_ = json.Unmarshal(call.Args, &fields)
+	parts := []string{call.Name}
+	if kind := strings.TrimSpace(fields.Kind); kind != "" {
+		parts = append(parts, kind)
+	}
+	target := strings.TrimSpace(fields.Name)
+	if target == "" {
+		target = strings.TrimSpace(fields.Pod)
+	}
+	if target != "" {
+		parts = append(parts, target)
+	}
+	switch {
+	case fields.AllNamespaces:
+		parts = append(parts, "-A")
+	case strings.TrimSpace(fields.Namespace) != "":
+		parts = append(parts, "-n", strings.TrimSpace(fields.Namespace))
+	}
+	if selector := strings.TrimSpace(fields.LabelSelector); selector != "" {
+		parts = append(parts, "-l", selector)
+	}
+	return compactDisplay(strings.Join(parts, " "))
 }

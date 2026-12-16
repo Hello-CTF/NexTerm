@@ -6,7 +6,9 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"log/slog"
+	"net/http"
 	"strings"
 	"sync"
 	"time"
@@ -25,6 +27,15 @@ type Operation struct {
 	Replicas  *int32          `json:"replicas,omitempty"`
 	Container string          `json:"container,omitempty"`
 	Command   []string        `json:"command,omitempty"`
+	// Manifest is the digest of the applied or created YAML: a confirmation answers only for that content, and
+	// neither the guard nor the audit log keeps the content, which may hold Secret data.
+	Manifest string   `json:"manifest,omitempty"`
+	Force    bool     `json:"force,omitempty"`
+	Objects  []string `json:"objects,omitempty"`
+	// Port, Pod and Listen describe a port forward: the target port, the pod port it reached and the local address.
+	Port   uint16 `json:"port,omitempty"`
+	Pod    string `json:"pod,omitempty"`
+	Listen string `json:"listen,omitempty"`
 }
 
 // Operation kinds, also the audit log kinds.
@@ -75,6 +86,8 @@ type Service struct {
 	mu      sync.Mutex
 	clients map[string]*cachedClient
 	streams map[string]*stream
+	// reviews records the dry runs and the conflicts of apply calls, so a change is applied only after them.
+	reviews map[applyReview]time.Time
 	closed  bool
 }
 
@@ -246,6 +259,9 @@ func (s *Service) Namespaces(ctx context.Context, assetID string) ([]string, err
 }
 
 func (s *Service) List(ctx context.Context, assetID string, ref KubeResourceRef, namespace, selector string) (KubeTable, error) {
+	if err := checkNamespace(namespace); err != nil {
+		return KubeTable{}, err
+	}
 	_, c, resource, err := s.resource(ctx, assetID, ref)
 	if err != nil {
 		return KubeTable{}, err
@@ -255,6 +271,9 @@ func (s *Service) List(ctx context.Context, assetID string, ref KubeResourceRef,
 }
 
 func (s *Service) Get(ctx context.Context, assetID string, ref KubeResourceRef, namespace, name string) (string, error) {
+	if err := checkObject(ref.Resource, namespace, name); err != nil {
+		return "", err
+	}
 	_, c, resource, err := s.resource(ctx, assetID, ref)
 	if err != nil {
 		return "", err
@@ -264,6 +283,9 @@ func (s *Service) Get(ctx context.Context, assetID string, ref KubeResourceRef, 
 }
 
 func (s *Service) Events(ctx context.Context, assetID, namespace, uid string) ([]KubeEvent, error) {
+	if err := checkNamespace(namespace); err != nil {
+		return nil, err
+	}
 	_, c, err := s.connect(ctx, assetID)
 	if err != nil {
 		return nil, err
@@ -273,6 +295,9 @@ func (s *Service) Events(ctx context.Context, assetID, namespace, uid string) ([
 }
 
 func (s *Service) Access(ctx context.Context, assetID string, ref KubeResourceRef, namespace string) (KubeAccess, error) {
+	if err := checkNamespace(namespace); err != nil {
+		return KubeAccess{}, err
+	}
 	_, c, resource, err := s.resource(ctx, assetID, ref)
 	if err != nil {
 		return KubeAccess{}, err
@@ -281,12 +306,75 @@ func (s *Service) Access(ctx context.Context, assetID string, ref KubeResourceRe
 }
 
 func (s *Service) Containers(ctx context.Context, assetID, namespace, pod string) (KubePodContainers, error) {
+	if err := checkObject("pods", namespace, pod); err != nil {
+		return KubePodContainers{}, err
+	}
 	_, c, err := s.connect(ctx, assetID)
 	if err != nil {
 		return KubePodContainers{}, err
 	}
 	containers, err := c.podContainers(ctx, namespace, pod)
 	return containers, IPCError(err)
+}
+
+// AuditFailure is what an audit row keeps of a failure: the HTTP code and the Status reason, never the API
+// server's message, which can echo field values; for a create, the documents that failed by kind and name.
+type AuditFailure struct {
+	Code      int                  `json:"code,omitempty"`
+	Reason    string               `json:"reason"`
+	Documents []AuditDocumentError `json:"documents,omitempty"`
+}
+
+// AuditDocumentError is one failed document of a create.
+type AuditDocumentError struct {
+	Index  int    `json:"index"`
+	Kind   string `json:"kind"`
+	Name   string `json:"name"`
+	Code   int    `json:"code,omitempty"`
+	Reason string `json:"reason"`
+}
+
+// createFailures are the failed documents of a create.
+type createFailures []AuditDocumentError
+
+func (f createFailures) Error() string { return fmt.Sprintf("%d documents failed", len(f)) }
+
+func failureReason(err error) (int, string) {
+	var apiErr *APIError
+	if errors.As(err, &apiErr) {
+		reason := apiErr.Reason
+		if reason == "" {
+			reason = http.StatusText(apiErr.Code)
+		}
+		return apiErr.Code, reason
+	}
+	var ipcErr *ipc.Error
+	if errors.As(err, &ipcErr) {
+		return 0, string(ipcErr.Code)
+	}
+	if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
+		return 0, "Timeout"
+	}
+	return 0, "RequestFailed"
+}
+
+func auditFailure(err error) AuditFailure {
+	var documents createFailures
+	if errors.As(err, &documents) {
+		return AuditFailure{Reason: "DocumentsFailed", Documents: documents}
+	}
+	code, reason := failureReason(err)
+	return AuditFailure{Code: code, Reason: reason}
+}
+
+// documentFailure names a failed document for the audit row.
+func documentFailure(index int, object map[string]any, err error) AuditDocumentError {
+	code, reason := failureReason(err)
+	name := stringField(object, "metadata", "name")
+	if name == "" {
+		name = stringField(object, "metadata", "generateName")
+	}
+	return AuditDocumentError{Index: index, Kind: stringField(object, "kind"), Name: name, Code: code, Reason: reason}
 }
 
 // mutate runs a guarded, audited action.
@@ -308,7 +396,7 @@ func (s *Service) audit(ctx context.Context, asset Asset, operation Operation, f
 	payload := map[string]any{"operation": operation, "cluster": asset.Name}
 	exitCode := int32(0)
 	if failure != nil {
-		payload["error"] = failure.Error()
+		payload["error"] = auditFailure(failure)
 		exitCode = 1
 	}
 	auditCtx, cancel := context.WithTimeout(ipc.WithUserID(context.WithoutCancel(ctx), ipc.OwnerID(ctx)), 5*time.Second)
@@ -320,6 +408,9 @@ func (s *Service) audit(ctx context.Context, asset Asset, operation Operation, f
 }
 
 func (s *Service) Delete(ctx context.Context, assetID string, ref KubeResourceRef, namespace, name string, confirmation json.RawMessage) error {
+	if err := checkObject(ref.Resource, namespace, name); err != nil {
+		return err
+	}
 	asset, c, resource, err := s.resource(ctx, assetID, ref)
 	if err != nil {
 		return err
@@ -329,6 +420,9 @@ func (s *Service) Delete(ctx context.Context, assetID string, ref KubeResourceRe
 }
 
 func (s *Service) Scale(ctx context.Context, assetID string, ref KubeResourceRef, namespace, name string, replicas int32, confirmation json.RawMessage) error {
+	if err := checkObject(ref.Resource, namespace, name); err != nil {
+		return err
+	}
 	asset, c, resource, err := s.resource(ctx, assetID, ref)
 	if err != nil {
 		return err
@@ -339,6 +433,9 @@ func (s *Service) Scale(ctx context.Context, assetID string, ref KubeResourceRef
 
 // Replicas is the desired replica count of a scalable object.
 func (s *Service) Replicas(ctx context.Context, assetID string, ref KubeResourceRef, namespace, name string) (int32, error) {
+	if err := checkObject(ref.Resource, namespace, name); err != nil {
+		return 0, err
+	}
 	_, c, resource, err := s.resource(ctx, assetID, ref)
 	if err != nil {
 		return 0, err
@@ -348,6 +445,9 @@ func (s *Service) Replicas(ctx context.Context, assetID string, ref KubeResource
 }
 
 func (s *Service) Restart(ctx context.Context, assetID string, ref KubeResourceRef, namespace, name string, confirmation json.RawMessage) error {
+	if err := checkObject(ref.Resource, namespace, name); err != nil {
+		return err
+	}
 	asset, c, resource, err := s.resource(ctx, assetID, ref)
 	if err != nil {
 		return err
@@ -405,6 +505,9 @@ func endEvent(err error, code *int) KubeStreamEvent {
 // Watch streams the changes of a listed kind from resourceVersion. The stream ends with a RESYNC event; the
 // viewer lists again and opens a new watch.
 func (s *Service) Watch(ctx context.Context, assetID string, ref KubeResourceRef, namespace, selector, resourceVersion string, sink Sink) (string, error) {
+	if err := checkNamespace(namespace); err != nil {
+		return "", err
+	}
 	_, c, resource, err := s.resource(ctx, assetID, ref)
 	if err != nil {
 		return "", err
@@ -422,6 +525,12 @@ func (s *Service) Watch(ctx context.Context, assetID string, ref KubeResourceRef
 }
 
 func (s *Service) Logs(ctx context.Context, assetID, namespace, pod string, options LogOptions, sink Sink) (string, error) {
+	if err := checkObject("pods", namespace, pod); err != nil {
+		return "", err
+	}
+	if err := checkContainer(options.Container); err != nil {
+		return "", err
+	}
 	_, c, err := s.connect(ctx, assetID)
 	if err != nil {
 		return "", err
@@ -437,6 +546,12 @@ func (s *Service) Logs(ctx context.Context, assetID, namespace, pod string, opti
 // Exec starts a command in a container after the production guard; the stream carries its output and its
 // exit code.
 func (s *Service) Exec(ctx context.Context, assetID, namespace, pod string, options ExecOptions, confirmation json.RawMessage, sink Sink) (string, error) {
+	if err := checkObject("pods", namespace, pod); err != nil {
+		return "", err
+	}
+	if err := checkContainer(options.Container); err != nil {
+		return "", err
+	}
 	asset, c, err := s.connect(ctx, assetID)
 	if err != nil {
 		return "", err

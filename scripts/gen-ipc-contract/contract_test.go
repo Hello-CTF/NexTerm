@@ -1456,6 +1456,7 @@ func TestForwardRuntimeVerticalContracts(t *testing.T) {
 		{name: "forward_create", input: "CreateLocalArgs", output: "Spec"},
 		{name: "forward_create_socks", input: "CreateSocksArgs", output: "Spec"},
 		{name: "forward_create_remote", input: "CreateRemoteArgs", output: "Spec"},
+		{name: "forward_create_kube", input: "CreateKubeArgs", output: "Spec"},
 		{name: "forward_list", input: "Record<string, never>", output: "Spec[]"},
 		{name: "forward_retry", input: "RetryRequest", output: "Spec"},
 		{name: "forward_remove", input: "RemoveRequest", output: "unknown"},
@@ -1491,8 +1492,8 @@ func TestForwardRuntimeVerticalContracts(t *testing.T) {
 			selected[test.name] = true
 		})
 	}
-	if len(selected) != 7 {
-		t.Fatalf("selected forward runtime command count = %d, want 7", len(selected))
+	if len(selected) != 8 {
+		t.Fatalf("selected forward runtime command count = %d, want 8", len(selected))
 	}
 	for name, command := range commands {
 		if strings.HasPrefix(name, "forward_") && !strings.HasPrefix(name, "forward_rule_") && !selected[name] {

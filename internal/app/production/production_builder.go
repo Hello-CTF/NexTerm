@@ -358,8 +358,10 @@ func NewProduction(ctx context.Context, config ProductionConfig) (_ *Production,
 	if err != nil {
 		return nil, err
 	}
+	kubeService := newProductionKubeService(database, credentialVault, sessionManager, config.Desktop)
 	forwardService = forward.NewService(forward.Config{
 		Provider: forward.DialerProviderFunc(sessionManager.CurrentDialerFor),
+		Kube:     kubePortForwarder{service: kubeService},
 		Rules:    database,
 		IsProduction: func(ctx context.Context, environment string) (bool, error) {
 			return guard.IsProductionEnvironment(ctx, database, environment)
@@ -426,7 +428,7 @@ func NewProduction(ctx context.Context, config ProductionConfig) (_ *Production,
 		Store:         database, Vault: credentialVault, Sync: syncService, Profiles: profileManager, Privacy: privacyManager,
 		Database:      newProductionDatabaseService(database, credentialVault, sessionManager),
 		RemoteDesktop: newProductionRemoteDesktopService(database, credentialVault, sessionManager),
-		Kube:          newProductionKubeService(database, credentialVault, sessionManager, config.Desktop),
+		Kube:          kubeService,
 		Wake:          newProductionWakeService(database, sessionManager),
 		Mount: mount.NewService(mount.Config{Auditor: database, MultiUser: !shared, SessionHost: func(ctx context.Context, sessionID string) (string, error) {
 			connected, err := sessionManager.SessionFor(productionSessionRequestContext(ctx), sessionID)

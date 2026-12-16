@@ -33,6 +33,8 @@ type Options struct {
 	TLSServerName      string `json:"tlsServerName,omitempty"`
 	InsecureSkipVerify bool   `json:"insecureSkipVerify,omitempty"`
 	Context            string `json:"context,omitempty"`
+	// AIRead lets the AI assistant (and MCP clients) read the cluster with the kube_* tools; off by default.
+	AIRead bool `json:"aiRead,omitempty"`
 }
 
 // Asset is a resolved cluster asset with its decrypted secret.
@@ -120,12 +122,14 @@ type KubeEvent struct {
 
 // Access reports what the current credentials may do with a resource kind in a namespace.
 type KubeAccess struct {
-	Delete  bool `json:"delete"`
-	Patch   bool `json:"patch"`
-	Scale   bool `json:"scale"`
-	Exec    bool `json:"exec"`
-	Logs    bool `json:"logs"`
-	Checked bool `json:"checked"`
+	Delete bool `json:"delete"`
+	Patch  bool `json:"patch"`
+	Scale  bool `json:"scale"`
+	Exec   bool `json:"exec"`
+	Logs   bool `json:"logs"`
+	// PortForward is checked for pods and services: a service forwards to one of its pods.
+	PortForward bool `json:"portForward"`
+	Checked     bool `json:"checked"`
 }
 
 // KubeClusterInfo is what the tab shows when it opens.

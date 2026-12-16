@@ -20,7 +20,10 @@ const (
 	RestartAnnotation = "kubectl.kubernetes.io/restartedAt"
 )
 
-var podsRef = KubeResourceRef{Version: "v1", Resource: "pods"}
+var (
+	podsRef     = KubeResourceRef{Version: "v1", Resource: "pods"}
+	servicesRef = KubeResourceRef{Version: "v1", Resource: "services"}
+)
 
 // getYAML reads one object as YAML without its managed fields.
 func (c *client) getYAML(ctx context.Context, resource KubeResource, namespace, name string) (string, error) {
@@ -226,6 +229,9 @@ func (c *client) access(ctx context.Context, resource KubeResource, namespace st
 	if resource.ref() == podsRef {
 		checks = append(checks, check{&result.Exec, "create", "", "pods", "exec"}, check{&result.Logs, "get", "", "pods", "log"})
 	}
+	if resource.ref() == podsRef || resource.ref() == servicesRef {
+		checks = append(checks, check{&result.PortForward, "create", "", "pods", "portforward"})
+	}
 	var (
 		wait   sync.WaitGroup
 		mu     sync.Mutex
@@ -247,7 +253,7 @@ func (c *client) access(ctx context.Context, resource KubeResource, namespace st
 	}
 	wait.Wait()
 	if failed {
-		return KubeAccess{Delete: true, Patch: true, Scale: true, Exec: true, Logs: true}
+		return KubeAccess{Delete: true, Patch: true, Scale: true, Exec: true, Logs: true, PortForward: true}
 	}
 	return result
 }

@@ -21,6 +21,10 @@ import {
 import { t as tr } from "../../i18n";
 import { rich } from "../../ui/richText";
 import { joinStats } from "../../ui/listText";
+import { isKubeForward, kubeForwardCommand, kubeForwardEndpoint, kubeForwardTarget } from "../kube/kubeForward";
+import { getKubeChallenge, kubeConfirmation } from "../kube/kubeModel";
+import type { KubeProductionChallenge } from "../production/productionChallenge";
+import { ProductionConfirmationDialog } from "../execbatch/ProductionConfirmationDialog";
 
 type Kind = "local" | "socks" | "remote";
 
@@ -75,6 +79,7 @@ function ForwardPanelInner({ sessionId }: { sessionId?: string }) {
   const pushToast = useUi((s) => s.pushToast);
   const sessions = useSessionList();
   const visible = useForwardPanelVisible(sessionId);
+  const [kubeChallenge, setKubeChallenge] = useState<{ challenge: KubeProductionChallenge; forward: ForwardSpec } | null>(null);
   const localSession = sessions.find((s) => s.id === sessionId)?.kind === "local";
   const remoteTarget = WEB ? tr("The host running NexTerm") : tr("Local");
   // The same places as they read inside a sentence.
@@ -334,7 +339,27 @@ function ForwardPanelInner({ sessionId }: { sessionId?: string }) {
     }
   };
 
-  const retry = async (forward: ForwardSpec) => {
+  const retry = async (forward: ForwardSpec, confirmation?: unknown) => {
+    // A Kubernetes forward has no session: a restart resolves its pod or service again, and a production cluster
+    // asks for the typed confirmation first.
+    if (isKubeForward(forward)) {
+      setBusyForwardId(forward.id);
+      try {
+        await forwardApi.retry(forward.id, undefined, confirmation);
+        pushToast("success", tr("Forward restored"));
+      } catch (e) {
+        const challenge = getKubeChallenge(e);
+        if (challenge && forward.kube) {
+          setKubeChallenge({ challenge, forward });
+        } else {
+          pushToast("error", tr("Retry failed: {value}", { value: describeError(e) }));
+        }
+      } finally {
+        refresh();
+        setBusyForwardId(null);
+      }
+      return;
+    }
     const exactSession = sessions.find((s) => s.id === forward.sessionId && s.status === "connected");
     const candidates = sessions.filter((s) =>
       s.status === "connected" && Boolean(forward.hostId) && s.assetId === forward.hostId,
@@ -361,13 +386,15 @@ function ForwardPanelInner({ sessionId }: { sessionId?: string }) {
   };
 
   const sessionName = (id: string) => sessions.find((s) => s.id === id)?.name ?? id.slice(0, 8);
+  // The source column names a kube forward's pod instead of a session.
+  const sourceName = (f: ForwardSpec) => (isKubeForward(f) ? kubeForwardEndpoint(f) : sessionName(f.sessionId));
   const scoped = Boolean(sessionId) && !showAll;
   const all = forwards.data ?? [];
   const currentHostId = sessions.find((s) => s.id === sessionId)?.assetId;
   const list = scoped ? all.filter((f) => f.sessionId === sessionId || Boolean(currentHostId && f.hostId === currentHostId)) : all;
   const localCount = list.filter((f) => f.kind === "local").length;
   const remoteCount = list.filter((f) => f.kind === "remote").length;
-  const socksCount = list.length - localCount - remoteCount;
+  const socksCount = list.filter((f) => f.kind === "socks").length;
   const forwardsFailed = forwards.isError && !forwards.data;
   const forwardsRefreshFailed = forwards.isError && forwards.data !== undefined;
   const envFailed = env.isError && !env.data;
@@ -382,6 +409,14 @@ function ForwardPanelInner({ sessionId }: { sessionId?: string }) {
   };
 
   const typeBadge = (f: ForwardSpec) => {
+    if (isKubeForward(f)) {
+      return (
+        <span className="nx-badge nx-badge-blue shrink-0">
+          <IconPlug size={11} />
+          {tr("Kubernetes forwarding")}
+        </span>
+      );
+    }
     const isSocks = f.kind === "socks";
     const isRemote = f.kind === "remote";
     return (
@@ -417,7 +452,7 @@ function ForwardPanelInner({ sessionId }: { sessionId?: string }) {
     const isRemote = f.kind === "remote";
     const host = f.listenHost ?? listenHost;
     const label = `${host || tr("Unknown")}:${f.listenPort}`;
-    const target = isSocks ? tr("Set by the client") : `${isRemote ? `${remoteTarget} ` : ""}${f.targetHost}:${f.targetPort}`;
+    const target = isSocks ? tr("Set by the client") : isKubeForward(f) ? kubeForwardTarget(f) : `${isRemote ? `${remoteTarget} ` : ""}${f.targetHost}:${f.targetPort}`;
     const open = expandedCards.has(f.id);
     // Truncated text has no hover title on touch screens, so tapping the info block reveals it in full.
     const clip = open ? "break-all" : "truncate";
@@ -447,7 +482,7 @@ function ForwardPanelInner({ sessionId }: { sessionId?: string }) {
             <span className="text-[11px]">{statusText(f)}</span>
           </div>
           <div className={`nx-mono mt-0.5 text-[11px] text-neutral-400 ${clip}`} title={`→ ${target}`}>→ {target}</div>
-          <div className={`text-[10.5px] text-neutral-500 ${clip}`} title={f.sessionId}>{sessionName(f.sessionId)}</div>
+          <div className={`text-[10.5px] text-neutral-500 ${clip}`} title={f.sessionId}>{sourceName(f)}</div>
           {f.error && <div className="break-words text-[11px] text-red-300" role="alert">{f.error}</div>}
         </div>
         <div className="flex shrink-0 items-center gap-1 max-[430px]:ml-auto">
@@ -579,24 +614,7 @@ function ForwardPanelInner({ sessionId }: { sessionId?: string }) {
               return (
                 <tr key={f.id}>
                   <td>
-                    <span className={`nx-badge ${isSocks ? "nx-badge-purple" : isRemote ? "nx-badge-blue" : "nx-badge-green"}`}>
-                      {isSocks ? (
-                        <>
-                          <IconGlobe size={11} />
-                          {tr("SOCKS5 proxy")}
-                        </>
-                      ) : isRemote ? (
-                        <>
-                          <IconDownload size={11} />
-                          {tr("Remote forwarding")}
-                        </>
-                      ) : (
-                        <>
-                          <IconPlug size={11} />
-                          {tr("Local forwarding")}
-                        </>
-                      )}
-                    </span>
+                    {typeBadge(f)}
                     {f.temporary && (
                       <span className="nx-badge ml-1" title={tr("Removed automatically when the session closes; listens on 127.0.0.1 only")}>{tr("Temporary")}</span>
                     )}
@@ -607,6 +625,8 @@ function ForwardPanelInner({ sessionId }: { sessionId?: string }) {
                       <span className="text-neutral-500">
                         {rich(tr("Set by the client (in the browser / curl, enter {address})"), { address: <span className="nx-code">{label}</span> })}
                       </span>
+                    ) : isKubeForward(f) ? (
+                      <span>{kubeForwardTarget(f)}</span>
                     ) : (
                       <span>
                         {isRemote && <span className="text-neutral-500">{remoteTarget} </span>}
@@ -617,7 +637,7 @@ function ForwardPanelInner({ sessionId }: { sessionId?: string }) {
                     )}
                   </td>
                   <td className="truncate text-neutral-400" title={f.sessionId}>
-                    {sessionName(f.sessionId)}
+                    {sourceName(f)}
                   </td>
                   <td>
                     <span className={f.status === "failed" ? "text-red-300" : f.status === "reconnecting" ? "text-amber-300" : "text-green-300"}>
@@ -894,6 +914,19 @@ function ForwardPanelInner({ sessionId }: { sessionId?: string }) {
         <div className="shrink-0 border-t border-neutral-800/60 bg-neutral-950/20 px-3 py-2">
           <ForwardSettingsSection />
         </div>
+      )}
+      {kubeChallenge?.forward.kube && (
+        <ProductionConfirmationDialog
+          challenge={kubeChallenge.challenge}
+          contentHash={kubeChallenge.challenge.commandHash}
+          command={kubeForwardCommand(kubeChallenge.forward.kube.target)}
+          onCancel={() => setKubeChallenge(null)}
+          onConfirm={(names) => {
+            const current = kubeChallenge;
+            setKubeChallenge(null);
+            void retry(current.forward, kubeConfirmation(current.challenge, names));
+          }}
+        />
       )}
     </div>
   );

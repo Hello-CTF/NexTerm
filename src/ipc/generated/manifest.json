@@ -915,6 +915,12 @@
       "channel": false,
       "stream": "none"
     },
+    "forward_create_kube": {
+      "scope": "forward",
+      "nested": false,
+      "channel": false,
+      "stream": "none"
+    },
     "forward_create_remote": {
       "scope": "forward",
       "nested": false,
@@ -1281,13 +1287,31 @@
       "channel": false,
       "stream": "none"
     },
+    "kube_apply": {
+      "scope": "kube",
+      "nested": false,
+      "channel": false,
+      "stream": "none"
+    },
     "kube_containers": {
       "scope": "kube",
       "nested": false,
       "channel": false,
       "stream": "none"
     },
+    "kube_create": {
+      "scope": "kube",
+      "nested": false,
+      "channel": false,
+      "stream": "none"
+    },
     "kube_delete": {
+      "scope": "kube",
+      "nested": false,
+      "channel": false,
+      "stream": "none"
+    },
+    "kube_edit_yaml": {
       "scope": "kube",
       "nested": false,
       "channel": false,

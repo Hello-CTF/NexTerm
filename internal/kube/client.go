@@ -38,6 +38,7 @@ type client struct {
 	mu          sync.Mutex
 	discovered  *KubeClusterInfo
 	discoveryAt time.Time
+	kinds       kindResources
 }
 
 func newClient(config *rest.Config) (*client, error) {
@@ -53,6 +54,8 @@ type APIError struct {
 	Code    int
 	Reason  string
 	Message string
+	// Causes are the Status details, such as the fields of a server-side apply conflict.
+	Causes []metav1.StatusCause
 }
 
 func (e *APIError) Error() string {
@@ -143,6 +146,9 @@ func responseError(code int, data []byte) *APIError {
 	var status metav1.Status
 	if json.Unmarshal(data, &status) == nil && status.Kind == "Status" {
 		apiErr.Reason, apiErr.Message = string(status.Reason), status.Message
+		if status.Details != nil {
+			apiErr.Causes = status.Details.Causes
+		}
 		return apiErr
 	}
 	text := strings.ToValidUTF8(strings.TrimSpace(string(data)), "")

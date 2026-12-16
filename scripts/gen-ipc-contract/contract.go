@@ -32,6 +32,7 @@ var contractScopes = []scopeSpec{
 	{name: "runbook", prefixes: []string{"runbook_"}},
 	{name: "forward", commands: []string{
 		"forward_create",
+		"forward_create_kube",
 		"forward_create_remote",
 		"forward_create_socks",
 		"forward_env",

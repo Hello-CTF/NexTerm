@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { kubeApi, type KubeExecPlugin, type KubeResource, type KubeResourceRef, type KubeRow } from "../../ipc/kubeApi";
+import { WEB } from "../../ipc/env";
 import { useUi } from "../../app/store";
 import { ask, promptText } from "../../ui/dialogs";
 import { describeError } from "../../ui/errorText";
@@ -24,6 +25,11 @@ import {
   sameResource,
 } from "./kubeModel";
 import { useKubeTable } from "./useKubeTable";
+import { KubeCreateDialog, KubeEditDialog, type ProductionChallengeHandler } from "./KubeYamlDialogs";
+import { KubePortForward } from "./KubePortForward";
+import { firstPort } from "./kubeForward";
+
+const SERVICES: KubeResourceRef = { group: "", version: "v1", resource: "services" };
 
 const ALL_NAMESPACES = "*";
 
@@ -63,6 +69,8 @@ export function KubePanel({ assetId, visible }: { assetId: string; visible: bool
   const [filter, setFilter] = useState("");
   const [selectedUid, setSelectedUid] = useState<string | null>(null);
   const [pending, setPending] = useState<PendingProduction | null>(null);
+  const [yamlDialog, setYamlDialog] = useState<"edit" | "create" | "forward" | null>(null);
+  const challengeYaml: ProductionChallengeHandler = (challenge, summary, retry) => setPending({ challenge, summary, retry });
 
   const currentNamespace = namespace ?? info.data?.defaultNamespace ?? "default";
   const resources = useMemo(() => info.data?.resources ?? [], [info.data]);
@@ -128,7 +136,8 @@ export function KubePanel({ assetId, visible }: { assetId: string; visible: bool
     { value: ALL_NAMESPACES, label: t("All namespaces") },
     ...(namespaces.data ?? (currentNamespace !== ALL_NAMESPACES ? [currentNamespace] : [])).map((name) => ({ value: name, label: name })),
   ];
-  const can = access.data ?? { delete: true, patch: true, scale: true, exec: true, logs: true, checked: false };
+  const can = access.data ?? { delete: true, patch: true, scale: true, exec: true, logs: true, portForward: true, checked: false };
+  const forwardKind = sameResource(resource, PODS) ? "pod" : sameResource(resource, SERVICES) ? "service" : null;
 
   // guarded runs a mutating action; a production challenge opens the typed confirmation and runs it again.
   const guarded = (summary: string, run: (confirmation?: unknown) => Promise<unknown>, done: string) => {
@@ -203,6 +212,7 @@ export function KubePanel({ assetId, visible }: { assetId: string; visible: bool
         )}
         <input className="nx-input w-48" placeholder={t("Filter by name")} aria-label={t("Filter by name")} value={filter} onChange={(event) => setFilter(event.target.value)} />
         <button type="button" className="nx-btn nx-btn-outline" onClick={table.reload}>{t("Refresh")}</button>
+        <button type="button" className="nx-btn nx-btn-outline" onClick={() => setYamlDialog("create")}>{t("Create from YAML")}</button>
         {table.loading && <span className="text-xs text-neutral-500">{t("Loading…")}</span>}
         {table.watchError && <span className="text-xs text-amber-300">{table.watchError}</span>}
         {table.retryAt !== null && (
@@ -257,6 +267,11 @@ export function KubePanel({ assetId, visible }: { assetId: string; visible: bool
               {selected.namespace ? `${selected.namespace}/` : ""}
               {selected.name}
             </span>
+            <button type="button" className="nx-btn nx-btn-outline" disabled={!can.patch} title={can.patch ? undefined : denied} onClick={() => setYamlDialog("edit")}>{t("Edit")}</button>
+            {/* Port forwarding is desktop only: in the browser its port would open on the NexTerm host. */}
+            {forwardKind && !WEB && (
+              <button type="button" className="nx-btn nx-btn-outline" disabled={!can.portForward} title={can.portForward ? undefined : denied} onClick={() => setYamlDialog("forward")}>{t("Port forward")}</button>
+            )}
             {isScalable(resource) && (
               <button type="button" className="nx-btn nx-btn-outline" disabled={!can.scale} title={can.scale ? undefined : denied} onClick={() => void scaleRow(selected)}>{t("Scale")}</button>
             )}
@@ -276,6 +291,35 @@ export function KubePanel({ assetId, visible }: { assetId: string; visible: bool
             onProductionChallenge={(challenge, retry) => setPending({ challenge, summary: `kubectl exec ${selected.name}`, retry })}
           />
         </div>
+      )}
+      {yamlDialog === "edit" && selected && (
+        <KubeEditDialog
+          assetId={assetId}
+          resource={resource}
+          namespace={selected.namespace ?? ""}
+          name={selected.name}
+          onClose={() => setYamlDialog(null)}
+          onProductionChallenge={challengeYaml}
+        />
+      )}
+      {yamlDialog === "forward" && selected && forwardKind && (
+        <KubePortForward
+          assetId={assetId}
+          namespace={selected.namespace ?? ""}
+          kind={forwardKind}
+          name={selected.name}
+          defaultPort={firstPort(table.columns, selected.cells)}
+          onClose={() => setYamlDialog(null)}
+          onProductionChallenge={challengeYaml}
+        />
+      )}
+      {yamlDialog === "create" && (
+        <KubeCreateDialog
+          assetId={assetId}
+          namespace={currentNamespace === ALL_NAMESPACES ? "" : currentNamespace}
+          onClose={() => setYamlDialog(null)}
+          onProductionChallenge={challengeYaml}
+        />
       )}
       {pending && (
         <ProductionConfirmationDialog

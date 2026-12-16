@@ -64,7 +64,9 @@ type Config struct {
 	Rules       RuleStore
 	// IsProduction classifies recovery targets for the requesting
 	// owner. Nil keeps the built-in production environment classification.
-	IsProduction     func(context.Context, string) (bool, error)
+	IsProduction func(context.Context, string) (bool, error)
+	// Kube opens Kubernetes port forwards; nil disables them.
+	Kube             KubeForwarder
 	Policy           Policy
 	Reconnect        ReconnectPolicy
 	DialTimeout      time.Duration
@@ -88,6 +90,8 @@ type Spec struct {
 	CreatedAt  int64   `json:"createdAt"`
 	// Temporary forwards are loopback-only, never persisted and removed when their session fails.
 	Temporary bool `json:"temporary,omitempty"`
+	// Kube is the target of a kube forward, which has no session.
+	Kube *KubeForward `json:"kube,omitempty"`
 }
 
 type CreateLocalArgs struct {

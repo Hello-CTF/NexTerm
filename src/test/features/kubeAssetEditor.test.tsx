@@ -3,7 +3,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createElement } from "react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { chooseSelectOption, clickButton, flush, flushUntil, mount, setInputValue, type MountedView } from "./reactTestUtils";
+import { chooseSelectOption, click, clickButton, flush, flushUntil, mount, setInputValue, type MountedView } from "./reactTestUtils";
 
 const mocks = vi.hoisted(() => {
   (window as unknown as Record<string, unknown>).__NEXTERM_TRANSPORT__ = "desktop";
@@ -104,6 +104,19 @@ describe("AssetEditor Kubernetes cluster", () => {
       credId: "cred-new",
       options: { namespace: "apps", caData: "-----BEGIN CERTIFICATE-----" },
     });
+    // AI reads stay off unless the cluster allows them.
+    expect(mocks.create.mock.calls[0]![0].options).not.toHaveProperty("aiRead");
+  });
+
+  it("stores the permission for the AI assistant to read the cluster", async () => {
+    mountEditor({ id: "k-1", kind: "k8s", name: "prod", host: "10.0.0.5", port: 6443, authKind: "token", credId: "cred-1", options: { namespace: "apps" } } as unknown as Asset);
+    await flush();
+    const allow = [...mounted!.container.querySelectorAll("label")].find((label) => label.textContent?.includes("Allow the AI assistant to read this cluster"))!.querySelector("input")!;
+    expect(allow.checked).toBe(false);
+    click(allow);
+    await save();
+    const saved = (mocks.update.mock.calls[0] ?? mocks.create.mock.calls[0])!;
+    expect(JSON.stringify(saved)).toContain('"aiRead":true');
   });
 
   it("refuses to save a new cluster without a credential", async () => {

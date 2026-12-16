@@ -62,6 +62,11 @@ func TestToolParameterEnumsAndRequired(t *testing.T) {
 		"docker_ps":       nil,
 		"terminal_create": nil,
 		"asset_get":       {"asset_id"},
+		"kube_list":       {"asset_id", "kind"},
+		"kube_get":        {"asset_id", "kind", "name"},
+		"kube_describe":   {"asset_id", "kind", "name"},
+		"kube_logs":       {"asset_id", "pod"},
+		"kube_events":     {"asset_id"},
 		"asset_create":    {"kind", "name"},
 		"asset_update":    {"asset_id", "expected_version"},
 	}

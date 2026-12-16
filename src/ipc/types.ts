@@ -80,7 +80,7 @@ listenHost: string, };
 
 export type ForwardSpecDto = { id: string, sessionId: string, hostId?: string, status: "active" | "reconnecting" | "failed", error?: string, listenPort: number,
 targetHost: string | null, targetPort: number | null, 
-kind: string, createdAt: number, };
+kind: string, createdAt: number, kube?: import("./generated/types").KubeForward, };
 
 export type ImageSummaryDto = import("./generated/types").ImageSummary;
 

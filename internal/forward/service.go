@@ -2,6 +2,7 @@ package forward
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"io"
 	"net"
@@ -20,10 +21,14 @@ import (
 )
 
 type Service struct {
-	provider         DialerProvider
-	sessionHost      func(context.Context, string) (string, error)
-	rules            RuleStore
-	isProduction     func(context.Context, string) (bool, error)
+	provider     DialerProvider
+	sessionHost  func(context.Context, string) (string, error)
+	rules        RuleStore
+	isProduction func(context.Context, string) (bool, error)
+	kube         KubeForwarder
+	// desktop is false in server mode, where a kube forward's port on the NexTerm host would be reachable by
+	// other users and processes there with the owner's cluster credentials.
+	desktop          bool
 	env              Environment
 	reconnect        ReconnectPolicy
 	dialTimeout      time.Duration
@@ -71,6 +76,8 @@ func NewService(config Config) *Service {
 		sessionHost:      config.SessionHost,
 		rules:            config.Rules,
 		isProduction:     config.IsProduction,
+		kube:             config.Kube,
+		desktop:          config.Policy.Desktop,
 		env:              config.Policy.Environment(),
 		reconnect:        reconnect,
 		dialTimeout:      config.DialTimeout,
@@ -390,7 +397,7 @@ func (s *Service) InUse(sessionID string) bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	for _, f := range s.forwards {
-		if f.sessionID == sessionID && (f.spec.Status == StatusActive || f.spec.Status == StatusReconnecting) {
+		if f.kind != KindKube && f.sessionID == sessionID && (f.spec.Status == StatusActive || f.spec.Status == StatusReconnecting) {
 			return true
 		}
 	}
@@ -414,6 +421,11 @@ func (s *Service) RemoveFor(ctx context.Context, id string) error {
 }
 
 func (s *Service) RetryFor(ctx context.Context, id, sessionID string) (Spec, error) {
+	return s.RetryConfirmed(ctx, id, sessionID, nil)
+}
+
+// RetryConfirmed retries a forward with the production confirmation a kube forward to a production cluster needs.
+func (s *Service) RetryConfirmed(ctx context.Context, id, sessionID string, confirmation json.RawMessage) (Spec, error) {
 	if ruleID, ok := s.savedRuntime(id); ok {
 		if sessionID == "" {
 			s.mu.Lock()
@@ -431,10 +443,10 @@ func (s *Service) RetryFor(ctx context.Context, id, sessionID string) (Spec, err
 		}
 		return spec, nil
 	}
-	return s.retry(ctx, ipc.OwnerID(ctx), id, sessionID)
+	return s.retry(ctx, ipc.OwnerID(ctx), id, sessionID, confirmation)
 }
 
-func (s *Service) retry(ctx context.Context, owner, id, requestedSessionID string) (Spec, error) {
+func (s *Service) retry(ctx context.Context, owner, id, requestedSessionID string, confirmation json.RawMessage) (Spec, error) {
 	s.mu.Lock()
 	previous := s.forwards[id]
 	if previous == nil {
@@ -449,6 +461,10 @@ func (s *Service) retry(ctx context.Context, owner, id, requestedSessionID strin
 	if oldSpec.Temporary {
 		s.mu.Unlock()
 		return Spec{}, ipc.NewError(ipc.CodeUnsupported, msg.T("Temporary forwards do not support retry; create it again"))
+	}
+	if previous.kind == KindKube {
+		s.mu.Unlock()
+		return s.retryKube(ctx, previous, confirmation)
 	}
 	if requestedSessionID == "" {
 		requestedSessionID = oldSpec.SessionID
@@ -578,7 +594,7 @@ func (s *Service) RestoreRemote(ctx context.Context, sessionID string) {
 	}
 	s.mu.Unlock()
 	for _, id := range ids {
-		if _, err := s.retry(ctx, "", id, sessionID); err != nil {
+		if _, err := s.retry(ctx, "", id, sessionID, nil); err != nil {
 			s.report(msg.Errorf("Automatic reconnection of remote forward %s failed: %w", id, err))
 		}
 	}
@@ -588,7 +604,7 @@ func (s *Service) FailSession(sessionID, reason string) {
 	s.mu.Lock()
 	forwards := make([]*forwarder, 0)
 	for id, f := range s.forwards {
-		if f.sessionID == sessionID {
+		if f.kind != KindKube && f.sessionID == sessionID {
 			if f.spec.Temporary {
 				delete(s.forwards, id)
 				forwards = append(forwards, f)
@@ -629,7 +645,7 @@ func (s *Service) CloseSession(sessionID string) {
 	s.mu.Lock()
 	forwards := make([]*forwarder, 0, len(s.forwards))
 	for id, f := range s.forwards {
-		if f.sessionID == sessionID {
+		if f.kind != KindKube && f.sessionID == sessionID {
 			forwards = append(forwards, f)
 			delete(s.forwards, id)
 		}
@@ -717,17 +733,24 @@ func retryableUpstreamError(err error) bool {
 }
 
 type forwarder struct {
-	id        string
-	ruleID    string
-	sessionID string
-	owner     string
-	kind      string
-	target    string
-	service   *Service
-	spec      Spec
-	listener  net.Listener
-	ctx       context.Context
-	cancel    context.CancelFunc
+	id     string
+	ruleID string
+	// kube is the route of a kube forward and loginSession the account session that started it.
+	kube *kubeRoute
+	// kubeStale makes the next kube connection resolve the target again after one broke.
+	kubeStale bool
+	// kubeActive counts the kube connections being relayed, under mu.
+	kubeActive   int
+	loginSession string
+	sessionID    string
+	owner        string
+	kind         string
+	target       string
+	service      *Service
+	spec         Spec
+	listener     net.Listener
+	ctx          context.Context
+	cancel       context.CancelFunc
 
 	stopOnce sync.Once
 	retrying bool
@@ -762,7 +785,17 @@ func (f *forwarder) acceptLoop() {
 			f.service.report(msg.Errorf("Failed to listen for forward %s: %w", f.id, err))
 			return
 		}
+		if f.kind == KindKube && !f.admitKube() {
+			// Each kube connection holds a stream through the API server (and the jump host); a client opening
+			// connections without end must not open streams without end.
+			_ = conn.Close()
+			f.service.setError(f, msg.Sprintf("A connection was refused: at most %d connections run at once", maxKubeConnections))
+			continue
+		}
 		if !f.track(conn) {
+			if f.kind == KindKube {
+				f.releaseKube()
+			}
 			_ = conn.Close()
 			continue
 		}
@@ -776,6 +809,9 @@ func (f *forwarder) handle(client net.Conn) {
 	defer func() {
 		f.untrack(client)
 		_ = client.Close()
+		if f.kind == KindKube {
+			f.releaseKube()
+		}
 	}()
 	var err error
 	switch f.kind {
@@ -787,6 +823,8 @@ func (f *forwarder) handle(client net.Conn) {
 		}
 	case KindSOCKS:
 		err = f.service.serveSOCKS(f, client)
+	case KindKube:
+		err = f.handleKube(client)
 	case KindRemote:
 		var upstream net.Conn
 		upstream, err = f.dialLocal()

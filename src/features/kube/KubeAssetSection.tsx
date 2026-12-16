@@ -20,6 +20,8 @@ export interface KubeAssetForm {
   tlsServerName: string;
   insecureSkipVerify: boolean;
   context: string;
+  // aiRead lets the AI assistant and MCP clients read the cluster; off by default.
+  aiRead: boolean;
 }
 
 // Kubeconfig credentials can run exec plugins and read local files, so only the desktop app on a computer offers them;
@@ -44,6 +46,7 @@ export function readKubeForm(initial?: Pick<Asset, "authKind" | "options"> | nul
     tlsServerName: text(initial?.options, "tlsServerName"),
     insecureSkipVerify: initial?.options?.insecureSkipVerify === true,
     context: text(initial?.options, "context"),
+    aiRead: initial?.options?.aiRead === true,
   };
 }
 
@@ -60,6 +63,8 @@ export function writeKubeOptions(options: Record<string, unknown>, form: KubeAss
   set("context", form.authKind === "kubeconfig" ? form.context : "");
   if (form.insecureSkipVerify) next.insecureSkipVerify = true;
   else delete next.insecureSkipVerify;
+  if (form.aiRead) next.aiRead = true;
+  else delete next.aiRead;
   return next;
 }
 
@@ -226,6 +231,15 @@ export function KubeAssetSection({
         <label className="nx-label">{t("Default namespace")}</label>
         <input className="nx-input" aria-label={t("Default namespace")} placeholder="default" value={value.namespace} onChange={(event) => onChange({ namespace: event.target.value })} />
       </div>
+      <label className="flex items-start gap-2 text-xs">
+        <input type="checkbox" className="mt-0.5" checked={value.aiRead} onChange={(event) => onChange({ aiRead: event.target.checked })} />
+        <span>
+          {t("Allow the AI assistant to read this cluster")}
+          <span className="block text-neutral-500">
+            {t("The assistant and MCP clients can then list objects, read their YAML, logs and events with this cluster's credentials. Secret values are never shown to them.")}
+          </span>
+        </span>
+      </label>
       {value.authKind !== "kubeconfig" && (
         <>
           <div className="nx-form-row">

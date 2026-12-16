@@ -1140,6 +1140,14 @@ export const ipcContractManifest = {
       input: { go: "github.com/Hello-CTF/NexTerm/internal/forward.CreateLocalArgs", ts: "CreateLocalArgs" },
       output: { go: "github.com/Hello-CTF/NexTerm/internal/forward.Spec", ts: "Spec" },
     },
+    "forward_create_kube": {
+      scope: "forward",
+      nested: false,
+      channel: false,
+      stream: "none",
+      input: { go: "github.com/Hello-CTF/NexTerm/internal/forward.CreateKubeArgs", ts: "CreateKubeArgs" },
+      output: { go: "github.com/Hello-CTF/NexTerm/internal/forward.Spec", ts: "Spec" },
+    },
     "forward_create_remote": {
       scope: "forward",
       nested: false,
@@ -1629,6 +1637,14 @@ export const ipcContractManifest = {
       input: { go: "github.com/Hello-CTF/NexTerm/internal/kube.kubeListRequest", ts: "KubeListRequest" },
       output: { go: "github.com/Hello-CTF/NexTerm/internal/kube.KubeAccess", ts: "KubeAccess" },
     },
+    "kube_apply": {
+      scope: "kube",
+      nested: false,
+      channel: false,
+      stream: "none",
+      input: { go: "github.com/Hello-CTF/NexTerm/internal/kube.kubeApplyRequest", ts: "KubeApplyRequest" },
+      output: { go: "github.com/Hello-CTF/NexTerm/internal/kube.KubeApplyResult", ts: "KubeApplyResult" },
+    },
     "kube_containers": {
       scope: "kube",
       nested: false,
@@ -1637,6 +1653,14 @@ export const ipcContractManifest = {
       input: { go: "github.com/Hello-CTF/NexTerm/internal/kube.kubePodRequest", ts: "KubePodRequest" },
       output: { go: "github.com/Hello-CTF/NexTerm/internal/kube.KubePodContainers", ts: "KubePodContainers" },
     },
+    "kube_create": {
+      scope: "kube",
+      nested: false,
+      channel: false,
+      stream: "none",
+      input: { go: "github.com/Hello-CTF/NexTerm/internal/kube.kubeCreateRequest", ts: "KubeCreateRequest" },
+      output: { go: "github.com/Hello-CTF/NexTerm/internal/kube.KubeCreateResult", ts: "KubeCreateResult" },
+    },
     "kube_delete": {
       scope: "kube",
       nested: false,
@@ -1644,6 +1668,14 @@ export const ipcContractManifest = {
       stream: "none",
       input: { go: "github.com/Hello-CTF/NexTerm/internal/kube.kubeObjectRequest", ts: "KubeObjectRequest" },
       output: { go: "any", ts: "unknown" },
+    },
+    "kube_edit_yaml": {
+      scope: "kube",
+      nested: false,
+      channel: false,
+      stream: "none",
+      input: { go: "github.com/Hello-CTF/NexTerm/internal/kube.kubeObjectRequest", ts: "KubeObjectRequest" },
+      output: { go: "string", ts: "string" },
     },
     "kube_events": {
       scope: "kube",
@@ -4224,6 +4256,10 @@ export interface IPCCommandTypeMap {
     input: contractTypes.CreateLocalArgs;
     output: contractTypes.Spec;
   };
+  "forward_create_kube": {
+    input: contractTypes.CreateKubeArgs;
+    output: contractTypes.Spec;
+  };
   "forward_create_remote": {
     input: contractTypes.CreateRemoteArgs;
     output: contractTypes.Spec;
@@ -4565,13 +4601,25 @@ export interface IPCCommandTypeMap {
     input: contractTypes.KubeListRequest;
     output: contractTypes.KubeAccess;
   };
+  "kube_apply": {
+    input: contractTypes.KubeApplyRequest;
+    output: contractTypes.KubeApplyResult;
+  };
   "kube_containers": {
     input: contractTypes.KubePodRequest;
     output: contractTypes.KubePodContainers;
   };
+  "kube_create": {
+    input: contractTypes.KubeCreateRequest;
+    output: contractTypes.KubeCreateResult;
+  };
   "kube_delete": {
     input: contractTypes.KubeObjectRequest;
     output: unknown;
+  };
+  "kube_edit_yaml": {
+    input: contractTypes.KubeObjectRequest;
+    output: string;
   };
   "kube_events": {
     input: contractTypes.KubeEventsRequest;

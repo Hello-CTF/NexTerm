@@ -701,6 +701,8 @@ type Dependencies struct {
 	// Assets backs asset_get, asset_create and asset_update (console scope only);
 	// nil leaves those tools unavailable.
 	Assets AssetAdmin
+	// Kube backs the read-only kube_* tools; nil leaves them unavailable.
+	Kube KubeReader
 
 	Outcome *outcome.Ledger
 	// DurableOutcomes is the optional durable, owner-scoped outcome ledger

@@ -159,7 +159,7 @@ func (r *Registry) acquireOperationFlight(key string) (release func(), acquired 
 
 func PlanAllowed(name string) bool {
 	switch name {
-	case "read_file", "list_dir", FindFilesTool, GrepFilesTool, "read_screen", "wait_for", "terminal_list", "operation_result", "list_assets", "asset_get", "docker_ps", "docker_logs", "db_list_tables", "db_describe", "redis_scan", "ask_user", "todo_write", "exit_plan_mode", "load_skill", NotifyTool:
+	case "read_file", "list_dir", FindFilesTool, GrepFilesTool, "read_screen", "wait_for", "terminal_list", "operation_result", "list_assets", "asset_get", "docker_ps", "docker_logs", "db_list_tables", "db_describe", "redis_scan", "kube_list", "kube_get", "kube_describe", "kube_logs", "kube_events", "ask_user", "todo_write", "exit_plan_mode", "load_skill", NotifyTool:
 		return true
 	default:
 		return false
@@ -1248,6 +1248,8 @@ func (r *Registry) executeTool(ctx context.Context, jobID string, scope Scope, c
 		return r.dbQuery(ctx, scope, call.Args)
 	case "redis_scan":
 		return r.redisScan(ctx, scope, call.Args)
+	case "kube_list", "kube_get", "kube_describe", "kube_logs", "kube_events":
+		return r.kubeRead(ctx, call.Name, call.Args)
 	case "list_assets":
 		return r.listAssets(ctx, call.Args)
 	case "asset_get":

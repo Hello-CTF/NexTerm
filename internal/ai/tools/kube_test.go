@@ -1,0 +1,186 @@
+package tools
+
+import (
+	"context"
+	"encoding/json"
+	"strings"
+	"sync"
+	"testing"
+
+	"github.com/Hello-CTF/NexTerm/internal/ai/guard"
+	"github.com/Hello-CTF/NexTerm/internal/ipc"
+	"github.com/Hello-CTF/NexTerm/internal/kube"
+)
+
+// fakeKube records the queries the kube_* tools send and answers with fixed text.
+type fakeKube struct {
+	mu      sync.Mutex
+	asset   string
+	list    kube.AIListQuery
+	object  kube.AIObjectQuery
+	logs    kube.AILogQuery
+	events  kube.AIEventsQuery
+	text    string
+	failure error
+}
+
+func (f *fakeKube) answer(assetID string) (string, error) {
+	f.asset = assetID
+	return f.text, f.failure
+}
+
+func (f *fakeKube) AIList(_ context.Context, assetID string, query kube.AIListQuery) (string, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.list = query
+	return f.answer(assetID)
+}
+
+func (f *fakeKube) AIGet(_ context.Context, assetID string, query kube.AIObjectQuery) (string, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.object = query
+	return f.answer(assetID)
+}
+
+func (f *fakeKube) AIDescribe(_ context.Context, assetID string, query kube.AIObjectQuery) (string, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.object = query
+	return "describe:" + query.Name, f.failure
+}
+
+func (f *fakeKube) AILogs(_ context.Context, assetID string, query kube.AILogQuery) (string, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.logs = query
+	return f.answer(assetID)
+}
+
+func (f *fakeKube) AIEvents(_ context.Context, assetID string, query kube.AIEventsQuery) (string, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.events = query
+	return f.answer(assetID)
+}
+
+func runKube(registry *Registry, name, args string) Output {
+	return registry.Execute(context.Background(), "j", Scope{Kind: ScopeKindConsole}, Call{ID: "k", Name: name, Args: json.RawMessage(args)}, nil)
+}
+
+func TestKubeToolsPassTheirArguments(t *testing.T) {
+	fake := &fakeKube{text: "NAME\nweb-0\n"}
+	registry := NewRegistry(Dependencies{Kube: fake})
+
+	output := runKube(registry, "kube_list", `{"asset_id":"c1","kind":"po","namespace":"team","label_selector":"app=web","limit":5}`)
+	if !output.OK || output.Text != "NAME\nweb-0\n" || fake.asset != "c1" {
+		t.Fatalf("list: %+v asset=%s", output, fake.asset)
+	}
+	if fake.list != (kube.AIListQuery{Kind: "po", Namespace: "team", LabelSelector: "app=web", Limit: 5}) {
+		t.Fatalf("list query: %+v", fake.list)
+	}
+	if output := runKube(registry, "kube_get", `{"asset_id":"c1","kind":"secret","name":"db"}`); !output.OK || fake.object.Name != "db" || fake.object.Kind != "secret" {
+		t.Fatalf("get: %+v %+v", output, fake.object)
+	}
+	if output := runKube(registry, "kube_describe", `{"asset_id":"c1","kind":"pod","name":"web-0","namespace":"team"}`); output.Text != "describe:web-0" || fake.object.Namespace != "team" {
+		t.Fatalf("describe: %+v %+v", output, fake.object)
+	}
+	runKube(registry, "kube_logs", `{"asset_id":"c1","pod":"web-0","container":"app","tail_lines":20,"since_seconds":60,"previous":true}`)
+	if fake.logs != (kube.AILogQuery{Pod: "web-0", Container: "app", TailLines: 20, SinceSeconds: 60, Previous: true}) {
+		t.Fatalf("logs query: %+v", fake.logs)
+	}
+	runKube(registry, "kube_events", `{"asset_id":"c1","all_namespaces":true,"warnings_only":true,"limit":3}`)
+	if fake.events != (kube.AIEventsQuery{AllNamespaces: true, WarningsOnly: true, Limit: 3}) {
+		t.Fatalf("events query: %+v", fake.events)
+	}
+}
+
+func TestKubeToolsRejectBadArguments(t *testing.T) {
+	registry := NewRegistry(Dependencies{Kube: &fakeKube{}})
+	for name, args := range map[string]string{
+		"kube_list":   `{"kind":"pods"}`,
+		"kube_get":    `{"asset_id":"c1","kind":"pods","name":"x","verbose":true}`,
+		"kube_events": `{"asset_id":"c1","name":"web-0"}`,
+	} {
+		if output := runKube(registry, name, args); output.OK {
+			t.Errorf("%s %s accepted: %+v", name, args, output)
+		}
+	}
+	if output := runKube(NewRegistry(Dependencies{}), "kube_list", `{"asset_id":"c1","kind":"pods"}`); output.OK || !strings.Contains(output.Text, "not available") {
+		t.Fatalf("without a reader: %+v", output)
+	}
+}
+
+func TestKubeToolOutputIsRedactedAndCapped(t *testing.T) {
+	fake := &fakeKube{text: "env:\n  API_TOKEN=abc123\nAuthorization: Bearer xyz.789\n"}
+	registry := NewRegistry(Dependencies{Kube: fake})
+	output := runKube(registry, "kube_get", `{"asset_id":"c1","kind":"pod","name":"web-0"}`)
+	if strings.Contains(output.Text, "abc123") || strings.Contains(output.Text, "xyz.789") {
+		t.Fatalf("credentials in free text not redacted: %q", output.Text)
+	}
+	fake.text = strings.Repeat("row\n", MaxOutputLines*2)
+	if output := runKube(registry, "kube_list", `{"asset_id":"c1","kind":"pods"}`); !output.Truncated || strings.Count(output.Text, "\n") > MaxOutputLines {
+		t.Fatalf("list not capped: truncated=%v lines=%d", output.Truncated, strings.Count(output.Text, "\n"))
+	}
+	fake.text = strings.Repeat("log line\n", MaxOutputLines*2)
+	if output := runKube(registry, "kube_logs", `{"asset_id":"c1","pod":"web-0"}`); !output.Truncated || output.ModelText == "" {
+		t.Fatalf("logs not capped: %+v", output.Truncated)
+	}
+	fake.text = ""
+	if output := runKube(registry, "kube_logs", `{"asset_id":"c1","pod":"web-0"}`); !output.OK || output.Text != "The log is empty" || output.ModelText != "no logs" {
+		t.Fatalf("empty logs: %+v", output)
+	}
+}
+
+func TestKubeToolsReportClusterRefusals(t *testing.T) {
+	fake := &fakeKube{failure: ipc.NewError(ipc.CodeForbidden, `The cluster does not allow this: pods is forbidden`)}
+	output := runKube(NewRegistry(Dependencies{Kube: fake}), "kube_list", `{"asset_id":"c1","kind":"pods"}`)
+	if output.OK || output.ExitCode == 0 || !strings.Contains(output.Text, "pods is forbidden") {
+		t.Fatalf("refusal: %+v", output)
+	}
+}
+
+func TestKubeToolsAreReadOnlyAndAvailableOnlyWithAReader(t *testing.T) {
+	for _, name := range []string{"kube_list", "kube_get", "kube_describe", "kube_logs", "kube_events"} {
+		if !KubeTool(name) || !PlanAllowed(name) {
+			t.Errorf("%s is not a plan-mode read tool", name)
+		}
+		if got := guard.ClassifyTool(name, json.RawMessage(`{"asset_id":"c1","kind":"pods"}`), guard.Config{Mode: guard.ReadWrite}); got.Risk != guard.Safe {
+			t.Errorf("%s classified %v", name, got)
+		}
+		without := &Execution{Registry: NewRegistry(Dependencies{}), Scope: Scope{Kind: ScopeKindConsole}}
+		with := &Execution{Registry: NewRegistry(Dependencies{Kube: &fakeKube{}}), Scope: Scope{SessionID: "s"}, PlanMode: true}
+		if without.enabled(name) || !with.enabled(name) {
+			t.Errorf("%s availability: without=%v with=%v", name, without.enabled(name), with.enabled(name))
+		}
+	}
+	if KubeTool("docker_logs") {
+		t.Fatal("docker_logs is not a kube tool")
+	}
+	danger := guard.Config{Mode: guard.ReadWrite, DangerRules: []string{"prod-payments"}}
+	if got := guard.ClassifyTool("kube_get", json.RawMessage(`{"asset_id":"c1","kind":"secret","name":"x","namespace":"prod-payments"}`), danger); got.Risk != guard.Danger {
+		t.Fatalf("danger rule on a kube read: %v", got)
+	}
+}
+
+func TestKubeCallDisplayNamesTheTarget(t *testing.T) {
+	for args, want := range map[string]string{
+		`{"asset_id":"c1","kind":"pods","all_namespaces":true,"label_selector":"app=web"}`: "kube_list pods -A -l app=web",
+		`{"asset_id":"c1","kind":"pods","namespace":"team"}`:                               "kube_list pods -n team",
+	} {
+		if got := DisplayCall(Call{Name: "kube_list", Args: json.RawMessage(args)}); got != want {
+			t.Errorf("%s: %q, want %q", args, got, want)
+		}
+	}
+	if got := DisplayCall(Call{Name: "kube_logs", Args: json.RawMessage(`{"asset_id":"c1","pod":"web-0"}`)}); got != "kube_logs web-0" {
+		t.Errorf("logs display %q", got)
+	}
+}
+
+func TestKubeToolDescriptionsSayTheyNeverReturnSecretValues(t *testing.T) {
+	for _, name := range []string{"kube_list", "kube_get", "kube_describe", "kube_logs", "kube_events"} {
+		if !strings.Contains(einoDescriptions[name], "Secret values are never returned") || !strings.Contains(einoDescriptions[name], "Allow the AI assistant to read this cluster") {
+			t.Errorf("%s description: %s", name, einoDescriptions[name])
+		}
+	}
+}

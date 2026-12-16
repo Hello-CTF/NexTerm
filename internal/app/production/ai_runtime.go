@@ -900,6 +900,10 @@ func composeAIRuntime(ctx context.Context, services *ProductionServices) error {
 	if services.Docker != nil {
 		toolsDeps = tools.WithDocker(toolsDeps, services.Docker, "")
 	}
+	// The kube_* tools read clusters with the asset's own credentials; a typed nil must not reach the interface.
+	if services.Kube != nil {
+		toolsDeps.Kube = services.Kube
+	}
 
 	grantsManager, err := guard.NewGrants(ctx, services.Store, func(ctx context.Context, event guard.GrantAuditEvent) error {
 		return toolsDeps.Audit(ctx, tools.AuditEntry{AssetID: event.DeviceID, Kind: "ai_grant", Payload: map[string]any{

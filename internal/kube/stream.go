@@ -12,6 +12,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/Hello-CTF/NexTerm/internal/ipc"
@@ -102,14 +103,18 @@ type execSession struct {
 	conn     *websocket.Conn
 	protocol string
 	writeMu  sync.Mutex
+	pingErr  atomic.Pointer[error]
+	live     liveness
 }
 
 // execTransport is an HTTP/1.1 transport (a WebSocket upgrade cannot use HTTP/2) with the rest config's TLS,
-// dialer, proxy and authentication.
-func execTransport(config *rest.Config) (http.RoundTripper, error) {
+// dialer, proxy and authentication, for one dial. The caller calls release once the dial is done: an upgraded
+// connection has left the transport by then, and a refused upgrade leaves an idle connection (through a jump host,
+// an SSH channel) that would otherwise stay open.
+func execTransport(config *rest.Config) (http.RoundTripper, func(), error) {
 	tlsConfig, err := rest.TLSConfigFor(config)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	if tlsConfig == nil {
 		tlsConfig = &tls.Config{MinVersion: tls.VersionTLS12}
@@ -123,19 +128,25 @@ func execTransport(config *rest.Config) (http.RoundTripper, error) {
 	}
 	base := &http.Transport{
 		Proxy: config.Proxy, DialContext: dial, TLSClientConfig: tlsConfig,
-		TLSHandshakeTimeout: 10 * time.Second, ForceAttemptHTTP2: false,
+		TLSHandshakeTimeout: 10 * time.Second, ForceAttemptHTTP2: false, IdleConnTimeout: 30 * time.Second,
 	}
-	return rest.HTTPWrappersForConfig(config, base)
+	transport, err := rest.HTTPWrappersForConfig(config, base)
+	if err != nil {
+		base.CloseIdleConnections()
+		return nil, nil, err
+	}
+	return transport, base.CloseIdleConnections, nil
 }
 
 func (c *client) exec(ctx context.Context, namespace, pod string, options ExecOptions) (*execSession, error) {
 	if len(options.Command) == 0 {
 		return nil, ipc.NewError(ipc.CodeBadParam, msg.T("The command to run is empty"))
 	}
-	transport, err := execTransport(c.config)
+	transport, release, err := execTransport(c.config)
 	if err != nil {
 		return nil, ipc.BadParam(msg.Errorf("The Kubernetes client configuration is invalid: %w", err))
 	}
+	defer release()
 	query := url.Values{"stdin": {"true"}, "stdout": {"true"}, "command": options.Command}
 	if options.Container != "" {
 		query.Set("container", options.Container)
@@ -204,9 +215,19 @@ func (s *execSession) CloseInput(ctx context.Context) error {
 // Run copies output to send until the command ends and returns its exit code, or -1 when the server closed the
 // stream without reporting one.
 func (s *execSession) Run(ctx context.Context, send func([]byte) error) (int, error) {
+	pingCtx, stopPing := context.WithCancel(ctx)
+	defer stopPing()
+	keepAlive(pingCtx, s.conn, &s.live, func(err error) {
+		wrapped := msg.Errorf("The connection to the pod stopped answering: %w", err)
+		s.pingErr.Store(&wrapped)
+		_ = s.conn.CloseNow()
+	})
 	for {
-		kind, frame, err := s.conn.Read(ctx)
+		kind, frame, err := s.live.read(ctx, s.conn)
 		if err != nil {
+			if lost := s.pingErr.Load(); lost != nil {
+				return -1, *lost
+			}
 			// A close without a status frame says nothing about how the command ended.
 			if websocket.CloseStatus(err) == websocket.StatusNormalClosure {
 				return -1, nil

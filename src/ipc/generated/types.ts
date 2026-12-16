@@ -782,6 +782,14 @@ export type ConversationRecoverySummary = {
   truncated: boolean;
 };
 
+export type CreateKubeArgs = {
+  target: KubeTarget;
+  listenHost?: string;
+  listenPort: number;
+  acknowledgeRisk?: boolean;
+  confirmation?: unknown;
+};
+
 export type CreateLocalArgs = {
   sessionId: string;
   listenPort: number;
@@ -1984,7 +1992,27 @@ export type KubeAccess = {
   scale: boolean;
   exec: boolean;
   logs: boolean;
+  portForward: boolean;
   checked: boolean;
+};
+
+export type KubeApplyRequest = {
+  assetId: string;
+  resource: KubeResourceRef;
+  namespace?: string;
+  name: string;
+  original: string;
+  yaml: string;
+  dryRun?: boolean;
+  force?: boolean;
+  productionConfirmation?: unknown;
+};
+
+export type KubeApplyResult = {
+  dryRun: boolean;
+  method: string;
+  changes: string[];
+  truncated?: boolean;
 };
 
 export type KubeAssetRequest = {
@@ -2006,6 +2034,35 @@ export type KubeColumn = {
   format?: string;
   description?: string;
   priority: number;
+};
+
+export type KubeCreateItem = {
+  index: number;
+  kind: string;
+  namespace?: string;
+  name: string;
+  created: boolean;
+  error?: string;
+  deferred?: boolean;
+};
+
+export type KubeCreateRequest = {
+  assetId: string;
+  namespace?: string;
+  yaml: string;
+  dryRun?: boolean;
+  productionConfirmation?: unknown;
+};
+
+export type KubeCreateResult = {
+  dryRun: boolean;
+  items: KubeCreateItem[];
+  failed: boolean;
+};
+
+export type KubeEndpoint = {
+  pod: string;
+  port: number;
 };
 
 export type KubeEvent = {
@@ -2054,6 +2111,11 @@ export type KubeExecResizeRequest = {
   streamId: string;
   cols: number;
   rows: number;
+};
+
+export type KubeForward = {
+  target: KubeTarget;
+  endpoint: KubeEndpoint;
 };
 
 export type KubeKubeconfigParseRequest = {
@@ -2142,6 +2204,14 @@ export type KubeTable = {
   rows: KubeRow[];
   resourceVersion: string;
   truncated: boolean;
+};
+
+export type KubeTarget = {
+  assetId: string;
+  namespace: string;
+  kind: string;
+  name: string;
+  port: number;
 };
 
 export type KubeWatchRequest = {
@@ -3245,6 +3315,7 @@ export type RespondRequest = {
 export type RetryRequest = {
   id: string;
   sessionId?: string;
+  confirmation?: unknown;
 };
 
 export type RevealedCredentialDTO = {
@@ -3479,6 +3550,7 @@ export type Spec = {
   kind: string;
   createdAt: number;
   temporary?: boolean;
+  kube?: KubeForward | null;
 };
 
 export type SshImportApplyDTO = {

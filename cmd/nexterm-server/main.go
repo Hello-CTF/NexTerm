@@ -871,6 +871,10 @@ func accountConnectionClosersFor(services production.ProductionServices, fleet *
 	if services.Kube != nil {
 		closers = append(closers, services.Kube)
 	}
+	if services.Forward != nil {
+		// Kube port forwards belong to the login session that started them.
+		closers = append(closers, services.Forward)
+	}
 	if fleet != nil {
 		closers = append(closers, fleet)
 	}
