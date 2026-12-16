@@ -722,9 +722,11 @@ func TestRunAndNotificationPreferencesValidate(t *testing.T) {
 			}
 		}
 	}
+	// The setting keys of the update channel, vault, local helper exposure and close-to-tray, and the AI rows
+	// that stay on the device.
 	for _, key := range []string{
 		"notifications.system", "ai.durableWaitSeconds", "ai.max_turns", "ai.record_evidence", "ai.durable_wait_seconds",
-		"update.channel", "app.lock", "vault.autoLock", "diagnostics.enabled", "localHelper.exposure", "desktop.closeToTray",
+		"update.releaseChannel", "vault.autolock_ms", "vault.mode", "local_helper.expose", "local_helper.terminal_mode", "desktop.close_to_tray",
 	} {
 		if PreferenceKeyDeclared(key) {
 			t.Fatalf("device-only or legacy key %q must not be a synced preference", key)

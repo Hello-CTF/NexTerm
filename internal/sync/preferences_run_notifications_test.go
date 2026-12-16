@@ -71,9 +71,9 @@ func TestEngineRunAndNotificationPreferencesConverge(t *testing.T) {
 	}
 }
 
-// Settings that stay on the device never become sync objects: the AI run settings rows that predate the account
-// preferences, the durable terminal wait and connect opt-ins of the production settings, and a device-only
-// notification switch stored under the account prefix.
+// Settings that stay on the device never become sync objects, even when stored under the account prefix: the AI run
+// settings rows, the durable terminal wait of the production settings, the device-only notification switch, the
+// update channel, close-to-tray, local helper exposure and the vault's auto-lock.
 func TestDeviceOnlySettingsStayOutOfSync(t *testing.T) {
 	device := newTestDevice(t)
 	ctx := context.Background()
@@ -87,6 +87,12 @@ func TestDeviceOnlySettingsStayOutOfSync(t *testing.T) {
 		"ai.durable_wait_seconds.user." + userID:          "30",
 		"prefs.user." + userID + ".notifications.system":  "false",
 		"prefs.user." + userID + ".ai.durableWaitSeconds": "30",
+		"update.releaseChannel":                           `"rc"`,
+		"prefs.user." + userID + ".update.releaseChannel": `"rc"`,
+		"desktop.close_to_tray":                           "true",
+		"prefs.user." + userID + ".desktop.close_to_tray": "true",
+		"local_helper.expose":                             "true",
+		"vault.autolock_ms":                               "60000",
 	}
 	for key, value := range local {
 		putPreferenceSetting(t, device, key, value, 100)
@@ -101,7 +107,7 @@ func TestDeviceOnlySettingsStayOutOfSync(t *testing.T) {
 	}
 	for id, object := range objects {
 		text := id + " " + string(object.plaintext)
-		for _, forbidden := range []string{"max_turns", "record_evidence", "durable_wait", "durableWait", "notifications.system"} {
+		for _, forbidden := range []string{"max_turns", "record_evidence", "durable_wait", "durableWait", "notifications.system", "releaseChannel", "close_to_tray", "local_helper", "autolock"} {
 			if strings.Contains(text, forbidden) {
 				t.Fatalf("device-only setting %q reached sync object %s", forbidden, id)
 			}
