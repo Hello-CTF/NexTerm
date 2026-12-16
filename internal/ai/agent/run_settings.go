@@ -60,6 +60,9 @@ const (
 type RunPreferenceView struct {
 	State     RunPreferenceState
 	AccountID string
+	// LinkTag identifies the desktop's saved sync link (empty without one, and on a server). It is readable while the
+	// vault is locked, so the values confirmed for one link are never used for another.
+	LinkTag   string
 	Defaults  map[string]json.RawMessage
 	Overrides map[string]json.RawMessage
 }
@@ -142,6 +145,7 @@ func runSettingsMigratedKey(legacy string) string {
 
 type confirmedRunSettings struct {
 	AccountID string                     `json:"accountId"`
+	LinkTag   string                     `json:"linkTag,omitempty"`
 	Values    map[string]json.RawMessage `json:"values"`
 }
 
@@ -208,7 +212,7 @@ func (r *Runner) migrateRunSettings(ctx context.Context, view *RunPreferenceView
 
 // keepConfirmed stores the account's values for use while the account cannot be read.
 func (r *Runner) keepConfirmed(ctx context.Context, view RunPreferenceView) {
-	confirmed := confirmedRunSettings{AccountID: view.AccountID, Values: map[string]json.RawMessage{}}
+	confirmed := confirmedRunSettings{AccountID: view.AccountID, LinkTag: view.LinkTag, Values: map[string]json.RawMessage{}}
 	for _, field := range runSettingFields(ctx) {
 		if value, ok := view.Overrides[field.preference]; ok {
 			confirmed.Values[field.preference] = value
@@ -283,7 +287,9 @@ func (r *Runner) legacyLayer(ctx context.Context) map[string]json.RawMessage {
 	return layer
 }
 
-func (r *Runner) confirmedLayer(ctx context.Context) map[string]json.RawMessage {
+// confirmedLayer returns the values the account last confirmed, only when they belong to the account or sync link
+// the caller has now: a desktop relinked to another account while locked does not get the old account's values.
+func (r *Runner) confirmedLayer(ctx context.Context, view RunPreferenceView) map[string]json.RawMessage {
 	if r.config.Settings == nil {
 		return nil
 	}
@@ -293,6 +299,11 @@ func (r *Runner) confirmedLayer(ctx context.Context) map[string]json.RawMessage 
 	}
 	var confirmed confirmedRunSettings
 	if json.Unmarshal([]byte(raw), &confirmed) != nil {
+		return nil
+	}
+	sameAccount := view.AccountID != "" && view.AccountID == confirmed.AccountID
+	sameLink := view.LinkTag != "" && view.LinkTag == confirmed.LinkTag
+	if !sameAccount && !sameLink {
 		return nil
 	}
 	return confirmed.Values
@@ -310,7 +321,7 @@ func (r *Runner) resolveRunSettings(ctx context.Context) RunSettings {
 	case RunPreferencesAvailable:
 		applyLayers(&settings, view.Overrides, view.Defaults)
 	case RunPreferencesUnreadable:
-		applyLayers(&settings, r.confirmedLayer(ctx), r.legacyLayer(ctx))
+		applyLayers(&settings, r.confirmedLayer(ctx, view), r.legacyLayer(ctx))
 	default:
 		applyLayers(&settings, r.legacyLayer(ctx), view.Defaults)
 	}

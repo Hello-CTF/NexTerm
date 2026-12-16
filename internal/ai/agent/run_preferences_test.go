@@ -21,6 +21,7 @@ type fakeRunPreferences struct {
 	mu        sync.Mutex
 	state     RunPreferenceState
 	accountID string
+	linkTag   string
 	failWrite bool
 	defaults  map[string]json.RawMessage
 	accounts  map[string]map[string]datedValue
@@ -40,13 +41,13 @@ func (f *fakeRunPreferences) RunPreferences(ctx context.Context) RunPreferenceVi
 		accountID = userID
 	}
 	if f.state != RunPreferencesAvailable || accountID == "" {
-		return RunPreferenceView{State: f.state, Defaults: f.defaults}
+		return RunPreferenceView{State: f.state, Defaults: f.defaults, LinkTag: f.linkTag}
 	}
 	overrides := map[string]json.RawMessage{}
 	for key, row := range f.accounts[accountID] {
 		overrides[key] = json.RawMessage(row.value)
 	}
-	return RunPreferenceView{State: RunPreferencesAvailable, AccountID: accountID, Defaults: f.defaults, Overrides: overrides}
+	return RunPreferenceView{State: RunPreferencesAvailable, AccountID: accountID, LinkTag: f.linkTag, Defaults: f.defaults, Overrides: overrides}
 }
 
 func (f *fakeRunPreferences) rows(accountID string) map[string]datedValue {
@@ -268,6 +269,7 @@ func TestRunSettingsAccountSwitch(t *testing.T) {
 func TestRunSettingsUnreadableAccountUsesConfirmed(t *testing.T) {
 	ctx := context.Background()
 	preferences := newFakeRunPreferences("acct-a")
+	preferences.linkTag = "link-a"
 	runner, storage := preferencesRunner(t, preferences, false)
 	off := false
 	if _, err := runner.SetRunSettings(ctx, RunSettingsInput{MaxTurns: 40, RecordEvidence: &off}); err != nil {
@@ -283,6 +285,12 @@ func TestRunSettingsUnreadableAccountUsesConfirmed(t *testing.T) {
 	}
 	if _, found, err := storage.SettingGet(ctx, MaxTurnsSettingKey); err != nil || found {
 		t.Fatalf("a save while unreadable wrote the device row: found=%v err=%v", found, err)
+	}
+
+	// Relinked to another account while locked: account A's values do not apply.
+	preferences.set(func(f *fakeRunPreferences) { f.linkTag = "link-b" })
+	if settings := runner.resolveRunSettings(ctx); settings.MaxTurns != DefaultMaxTurns || !settings.RecordEvidence {
+		t.Fatalf("settings for another link = %+v, want the defaults", settings)
 	}
 }
 

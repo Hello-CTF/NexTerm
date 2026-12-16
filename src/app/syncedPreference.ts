@@ -162,7 +162,14 @@ export function createSyncedPreference<T>(options: SyncedPreferenceOptions<T>): 
     // Before the first pull the account may lack a value another device saved; the import waits for it.
     if (!accountPreferencesPulled()) return;
     const local = readLocal();
-    if (local === null || JSON.stringify(local) === JSON.stringify(fallback())) return;
+    if (local === null) return;
+    // A device copy of the builtin default is not imported (it would outvote a choice made elsewhere) and is dropped,
+    // so the account's server default applies again.
+    if (JSON.stringify(local) === JSON.stringify(fallback())) {
+      removeLocal();
+      notify();
+      return;
+    }
     importStore = store;
     store.putOverrides({ [key]: local }).then(
       () => {

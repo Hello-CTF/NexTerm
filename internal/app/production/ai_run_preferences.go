@@ -2,6 +2,8 @@ package production
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 
 	"github.com/Hello-CTF/NexTerm/internal/account"
@@ -34,6 +36,9 @@ func (p aiRunPreferences) RunPreferences(ctx context.Context) agent.RunPreferenc
 		defaults = nil
 	}
 	view := agent.RunPreferenceView{State: agent.RunPreferencesNone, Defaults: defaults}
+	if p.desktop {
+		view.LinkTag = p.linkTag(ctx)
+	}
 	accountID, ok := ipc.UserIDFromContext(ctx)
 	if !ok || accountID == "" {
 		if !p.desktop {
@@ -58,6 +63,19 @@ func (p aiRunPreferences) RunPreferences(ctx context.Context) agent.RunPreferenc
 	view.AccountID = accountID
 	view.Overrides = overrides
 	return view
+}
+
+// syncLinkSettingKey is the setting the sync service keeps its (encrypted) link in.
+const syncLinkSettingKey = "sync.link"
+
+// linkTag fingerprints the stored link row, which stays readable while the vault is locked and changes on relinking.
+func (p aiRunPreferences) linkTag(ctx context.Context) string {
+	raw, found, err := p.store.SettingGet(ctx, syncLinkSettingKey)
+	if err != nil || !found || raw == "" {
+		return ""
+	}
+	sum := sha256.Sum256([]byte(raw))
+	return hex.EncodeToString(sum[:])
 }
 
 func (p aiRunPreferences) UpdateRunPreferences(ctx context.Context, accountID string, set map[string]json.RawMessage) error {
