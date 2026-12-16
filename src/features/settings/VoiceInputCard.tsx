@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { useUi } from "../../app/store";
 import { DESKTOP, WEB } from "../../ipc/env";
 import { modelApi, type ModelProfile } from "../../ipc/commands";
@@ -9,13 +9,29 @@ import { SyncScopeBadge } from "./SyncScopeBadge";
 import { IconMic } from "../voice/voiceIcon";
 import { IconClose } from "../../ui/icons";
 import { browserSpeechAvailable } from "../voice/browserSpeech";
-import { defaultVoiceSettings, detectsPauses, isRemoteProvider as isRemote, reusesProfileKey, publishVoiceSettings, voiceApi, VOICE_MASKED_KEY, type VoiceSettings } from "../voice/voiceApi";
+import {
+  detectsPauses,
+  emptyVoiceProfile,
+  isRemoteProvider as isRemote,
+  reusesProfileKey,
+  voiceConfigApi,
+  voiceSettingsOf,
+  VOICE_MASKED_KEY,
+  type VoiceConfig,
+  type VoiceDevice,
+  type VoicePreferences,
+  type VoiceProfile,
+  type VoiceSettings,
+} from "../voice/voiceApi";
 import { voiceShortcutLabel } from "../voice/voiceShortcut";
 import { VoiceTestControl } from "../voice/VoiceTest";
 
-// The fields a test exercises; changing any of them makes the configuration untested again.
-function testedConfig(settings: VoiceSettings): string {
+type ServiceFields = Pick<VoiceProfile, "provider" | "profileId" | "baseUrl" | "model" | "region" | "resourceId" | "appId" | "apiKey">;
+
+// The fields a test exercises, with the profile they belong to; changing any of them makes the profile untested again.
+function testedConfig(profileId: string, settings: ServiceFields): string {
   return JSON.stringify([
+    profileId,
     settings.provider,
     settings.profileId,
     settings.baseUrl,
@@ -53,7 +69,7 @@ function isDashScope(baseUrl: string): boolean {
 }
 
 /** Where the audio goes with these settings, for the privacy note. */
-export function voiceAudioDestination(settings: VoiceSettings, profiles: ModelProfile[]): string {
+export function voiceAudioDestination(settings: Pick<VoiceProfile, "provider" | "profileId" | "baseUrl" | "region">, profiles: ModelProfile[]): string {
   const profile = profiles.find((item) => item.id === settings.profileId);
   switch (settings.provider) {
     case "openai": {
@@ -79,7 +95,49 @@ export function voiceAudioDestination(settings: VoiceSettings, profiles: ModelPr
 }
 
 // Shown, disabled, until the stored settings load, so the card keeps its layout and search anchors.
-const LOADING_SETTINGS: VoiceSettings = defaultVoiceSettings();
+const LOADING_PROFILE: VoiceProfile = emptyVoiceProfile();
+const LOADING_OPTIONS: VoiceOptions = {
+  preferences: { hotwords: [], corrections: [], cleanup: "ask", cleanupProfileId: "", chatStyle: "prompt", terminalStyle: "prompt", terminalEnter: false, useContext: false, retryAttempts: 3 },
+  device: { defaultProfileId: "", chatProfileId: "", terminalProfileId: "", silenceThresholdDb: -50, silenceAutoStopSeconds: 6, maxRecordingSeconds: 0, endSilenceMs: 800, sounds: false },
+};
+
+interface VoiceOptions {
+  preferences: VoicePreferences;
+  device: VoiceDevice;
+}
+
+function optionsOf(config: VoiceConfig): VoiceOptions {
+  return { preferences: config.preferences, device: config.device };
+}
+
+function sameJSON(a: unknown, b: unknown): boolean {
+  return JSON.stringify(a) === JSON.stringify(b);
+}
+
+function providerName(provider: string): string {
+  switch (provider) {
+    case "openai":
+      return t("OpenAI-compatible");
+    case "dashscope":
+      return t("Alibaba Cloud Model Studio");
+    case "volcengine":
+      return t("Volcano Engine");
+    case "deepgram":
+      return "Deepgram";
+    case "assemblyai":
+      return "AssemblyAI";
+  }
+  return t("Browser recognition");
+}
+
+function SectionTitle({ title, scope }: { title: string; scope: "sync" | "local" | null }) {
+  return (
+    <div className="flex flex-wrap items-center gap-2 border-t border-neutral-800/60 pt-3">
+      <span className="text-[12.5px] font-medium text-neutral-100">{title}</span>
+      {scope && <SyncScopeBadge scope={scope} />}
+    </div>
+  );
+}
 
 function Row({ label, setting, hint, children }: { label: string; setting: string; hint?: ReactNode; children: ReactNode }) {
   return (
@@ -187,30 +245,53 @@ function CorrectionsEditor({
   );
 }
 
-// VoiceInputCard configures voice input for the AI composer and terminals: the recognition service, its key (or an AI
-// model profile whose key it reuses), the language and the AI cleanup. The desktop keeps it on this device, the
-// server per account; it does not sync, and the key is stored encrypted like AI model keys.
+// VoiceInputCard configures voice input for the AI composer and terminals, laid out like the AI model profiles:
+// recognition profiles (service, key or reused AI model profile, language), a default profile and an optional
+// profile per scene, then the options shared by every profile. Profiles and the shared options sync with the
+// account, keys encrypted like AI model keys; the profile choices and recording levels stay on this device.
 export function VoiceInputCard() {
   const pushToast = useUi((s) => s.pushToast);
   const accountEpoch = useUi((s) => s.accountEpoch);
-  const [saved, setSaved] = useState<VoiceSettings | null>(null);
-  const [loaded, setDraft] = useState<VoiceSettings | null>(null);
-  const draft = loaded ?? LOADING_SETTINGS;
-  const [profiles, setProfiles] = useState<ModelProfile[]>([]);
+  const [config, setConfig] = useState<VoiceConfig | null>(null);
+  const [selectedId, setSelectedId] = useState("");
+  const [loadedProfile, setProfileDraft] = useState<VoiceProfile | null>(null);
+  const [loadedOptions, setOptionsDraft] = useState<VoiceOptions | null>(null);
+  const [aiProfiles, setAiProfiles] = useState<ModelProfile[]>([]);
   const [loadError, setLoadError] = useState<string | null>(null);
-  const [saving, setSaving] = useState(false);
+  const [savingProfile, setSavingProfile] = useState(false);
+  const [savingOptions, setSavingOptions] = useState(false);
+  const [confirmDelete, setConfirmDelete] = useState<string | null>(null);
   // The token of the last successful test and the configuration it tested.
   const [verification, setVerification] = useState<{ token: string; config: string } | null>(null);
+  const draft = loadedProfile ?? LOADING_PROFILE;
+  const options = loadedOptions ?? LOADING_OPTIONS;
+  const loaded = !!config && !!loadedProfile && !!loadedOptions;
+  const savedProfile = config?.profiles.find((profile) => profile.id === selectedId) ?? null;
+
+  // The latest values, for apply: it runs from promise callbacks after other edits.
+  const latest = useRef({ config, options: loadedOptions, selectedId });
+  latest.current = { config, options: loadedOptions, selectedId };
+  // apply shows a configuration returned by the backend. Unsaved option edits survive a profile save; select picks the
+  // profile to edit ("" for a new one), defaulting to the current choice while it still exists.
+  const apply = useCallback((next: VoiceConfig, select?: string) => {
+    const { config: previous, options: current, selectedId: currentId } = latest.current;
+    if (!current || !previous || sameJSON(current, optionsOf(previous))) setOptionsDraft(optionsOf(next));
+    const wanted = select ?? currentId;
+    const id = next.profiles.some((profile) => profile.id === wanted) ? wanted : select === "" ? "" : next.device.defaultProfileId;
+    setConfig(next);
+    setSelectedId(id);
+    setProfileDraft(next.profiles.find((profile) => profile.id === id) ?? emptyVoiceProfile());
+  }, []);
 
   const load = useCallback(() => {
     let cancelled = false;
     setLoadError(null);
-    Promise.all([voiceApi.settings(), modelApi.overview().catch(() => ({ profiles: [], activeId: null }))])
-      .then(([settings, overview]) => {
+    Promise.all([voiceConfigApi.get(), modelApi.overview().catch(() => ({ profiles: [], activeId: null }))])
+      .then(([next, overview]) => {
         if (cancelled) return;
-        setSaved(settings);
-        setDraft(settings);
-        setProfiles(overview.profiles);
+        setAiProfiles(overview.profiles);
+        latest.current = { config: null, options: null, selectedId: "" };
+        apply(next, next.device.defaultProfileId);
       })
       .catch((cause: unknown) => {
         if (!cancelled) setLoadError(describeError(cause));
@@ -218,51 +299,85 @@ export function VoiceInputCard() {
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [apply]);
   useEffect(() => {
-    setSaved(null);
-    setDraft(null);
+    setConfig(null);
+    setProfileDraft(null);
+    setOptionsDraft(null);
     return load();
   }, [accountEpoch, load]);
 
-  const update = (patch: Partial<VoiceSettings>) => setDraft((current) => (current ? { ...current, ...patch } : current));
-  // A test of the saved settings marks them verified at once; a test of unsaved ones waits for Save.
-  const onVerified = (token: string, tested: VoiceSettings) => {
-    setVerification({ token, config: testedConfig(tested) });
-    if (!saved || JSON.stringify(tested) !== JSON.stringify(saved)) return;
-    voiceApi
-      .saveSettings({ ...saved, verifyToken: token })
-      .then((next) => {
-        setSaved(next);
-        setDraft((current) => (current && JSON.stringify(current) === JSON.stringify(saved) ? next : current));
+  const update = (patch: Partial<VoiceProfile>) => setProfileDraft((current) => (current ? { ...current, ...patch } : current));
+  const updatePreferences = (patch: Partial<VoicePreferences>) =>
+    setOptionsDraft((current) => (current ? { ...current, preferences: { ...current.preferences, ...patch } } : current));
+  const updateDevice = (patch: Partial<VoiceDevice>) =>
+    setOptionsDraft((current) => (current ? { ...current, device: { ...current.device, ...patch } } : current));
+
+  const profileChanged = loaded && !sameJSON(draft, savedProfile ?? emptyVoiceProfile());
+  const optionsChanged = loaded && !!config && !sameJSON(options, optionsOf(config));
+  const verifyToken = loaded && verification?.config === testedConfig(selectedId, draft) ? verification.token : undefined;
+  const verified = loaded && (!!verifyToken || (!!savedProfile?.verified && testedConfig(selectedId, savedProfile) === testedConfig(selectedId, draft)));
+
+  const saveProfile = (profile: VoiceProfile, token?: string, quiet = false) => {
+    setSavingProfile(true);
+    return voiceConfigApi
+      .saveProfile(profile, token)
+      .then((result) => {
+        apply(result.config, result.id);
         setVerification(null);
+        if (!quiet) pushToast("success", t("Voice input profile saved"));
       })
-      .catch(() => undefined);
+      .catch((cause: unknown) => {
+        if (!quiet) pushToast("error", t("Failed to save the voice input profile: {value}", { value: describeError(cause) }));
+      })
+      .finally(() => setSavingProfile(false));
   };
-  const changed = useMemo(() => !!loaded && !!saved && JSON.stringify(loaded) !== JSON.stringify(saved), [loaded, saved]);
-
-  const verifyToken = loaded && verification?.config === testedConfig(loaded) ? verification.token : undefined;
-  const verified = !!loaded && (!!verifyToken || (!!saved?.verified && testedConfig(saved) === testedConfig(loaded)));
-
-  const save = () => {
-    if (!loaded || saving) return;
-    setSaving(true);
-    voiceApi
-      .saveSettings(verifyToken ? { ...loaded, verifyToken } : loaded)
-      .then((next) => {
-        setSaved(next);
-        setDraft(next);
-        setVerification(null);
-        publishVoiceSettings(next);
-        pushToast("success", t("Voice input settings saved"));
+  // A test of the saved profile marks it verified at once; a test of unsaved values waits for Save.
+  const onVerified = (token: string, tested: VoiceSettings) => {
+    const testedId = tested.voiceProfileId ?? "";
+    setVerification({ token, config: testedConfig(testedId, tested) });
+    if (!savedProfile || testedId !== savedProfile.id || testedConfig(testedId, tested) !== testedConfig(savedProfile.id, savedProfile)) return;
+    void saveProfile(savedProfile, token, true);
+  };
+  // saveOptions stores next; keepEdits carries unsaved option edits over, taking only the new default from the result.
+  const saveOptions = (next: VoiceOptions, message: string, keepEdits = false) => {
+    setSavingOptions(true);
+    voiceConfigApi
+      .saveOptions(next.preferences, next.device)
+      .then((result) => {
+        setConfig(result);
+        setOptionsDraft((current) =>
+          keepEdits && current ? { ...current, device: { ...current.device, defaultProfileId: result.device.defaultProfileId } } : optionsOf(result),
+        );
+        pushToast("success", message);
       })
       .catch((cause: unknown) => pushToast("error", t("Failed to save voice input settings: {value}", { value: describeError(cause) })))
-      .finally(() => setSaving(false));
+      .finally(() => setSavingOptions(false));
+  };
+  const makeDefault = (id: string) => {
+    if (!config) return;
+    // Only the default changes: the stored options go with it, and unsaved edits stay in the form.
+    saveOptions({ preferences: config.preferences, device: { ...config.device, defaultProfileId: id } }, t("Default voice input profile changed"), optionsChanged);
+  };
+  const deleteProfile = (id: string) => {
+    setConfirmDelete(null);
+    voiceConfigApi
+      .deleteProfile(id)
+      .then((next) => {
+        apply(next, id === selectedId ? next.device.defaultProfileId : undefined);
+        pushToast("success", t("Voice input profile deleted"));
+      })
+      .catch((cause: unknown) => pushToast("error", t("Failed to delete the voice input profile: {value}", { value: describeError(cause) })));
+  };
+  const select = (id: string) => {
+    setSelectedId(id);
+    setProfileDraft(config?.profiles.find((profile) => profile.id === id) ?? emptyVoiceProfile());
+    setVerification(null);
   };
 
   // DashScope's OpenAI-compatible mode has no /audio/transcriptions; its profiles are offered under DashScope instead.
-  const openaiProfiles = profiles.filter((profile) => !profile.provider && !isDashScope(profile.baseUrl));
-  const dashscopeProfiles = profiles.filter((profile) => isDashScope(profile.baseUrl));
+  const openaiProfiles = aiProfiles.filter((profile) => !profile.provider && !isDashScope(profile.baseUrl));
+  const dashscopeProfiles = aiProfiles.filter((profile) => isDashScope(profile.baseUrl));
   const reusable = draft.provider === "openai" ? openaiProfiles : draft.provider === "dashscope" ? dashscopeProfiles : [];
   const providerOptions: SelectOption[] = [
     {
@@ -295,7 +410,7 @@ export function VoiceInputCard() {
   ];
   const cleanupProfileOptions: SelectOption[] = [
     { value: "", label: t("Currently enabled model") },
-    ...profiles.map((profile) => ({ value: profile.id, label: profile.name })),
+    ...aiProfiles.map((profile) => ({ value: profile.id, label: profile.name })),
   ];
   const chatStyleOptions: SelectOption[] = [
     { value: "prompt", label: t("Prompt"), description: t("Good for asking AI questions; keeps paths, commands and code as they are") },
@@ -306,14 +421,19 @@ export function VoiceInputCard() {
     { value: "plain", label: t("Plain dictation"), description: t("Only removes filler words and adds punctuation") },
     { value: "command", label: t("Generate command"), description: t("Turn what you say into a command; it is not run automatically after insertion") },
   ];
+  const sceneOptions: SelectOption[] = [
+    { value: "", label: t("Use the default profile") },
+    ...(config?.profiles ?? []).map((profile) => ({ value: profile.id, label: profile.name })),
+  ];
+  const profiles = config?.profiles ?? [];
+  const defaultId = config?.device.defaultProfileId ?? "";
 
-  const destination = voiceAudioDestination(draft, profiles);
+  const destination = voiceAudioDestination(draft, aiProfiles);
   return (
     <section id="settings-voice" className="nx-card scroll-mt-12">
       <div className="mb-1 flex flex-wrap items-center gap-x-2 gap-y-1.5">
         <IconMic size={15} className="text-neutral-400" />
         <span className="nx-card-title">{t("Voice input")}</span>
-        {DESKTOP && <SyncScopeBadge scope="local" />}
       </div>
       <p className="nx-hint mb-3.5">
         {t("Tap the microphone in the AI input box or a terminal to speak, or hold it to talk while held; desktop shortcut {shortcut}. In a terminal the recognized text is only inserted, never run automatically.", {
@@ -330,187 +450,300 @@ export function VoiceInputCard() {
       )}
       <fieldset className="m-0 min-w-0 border-0 p-0" disabled={!loaded}>
         <div className="flex flex-col gap-3">
-          <Row label={t("Recognition service")} setting="voice-provider">
-            <Select
-              ariaLabel={t("Recognition service")}
-              value={draft.provider}
-              options={providerOptions}
-              // A stored key and model name belong to their service; switching services starts without them (the backend
-              // agrees about the key), and switching back to the saved service restores them.
-              onChange={(provider) => {
-                const same = saved !== null && provider === saved.provider;
-                update({ provider, profileId: "", apiKey: same ? saved.apiKey : "", model: same ? saved.model : "" });
-              }}
-            />
-          </Row>
-
-          {reusesProfileKey(draft.provider) && (
-            <Row
-              label={t("Key source")}
-              setting="voice-key-source"
-              hint={
-                reusable.length === 0
-                  ? draft.provider === "openai"
-                    ? t("There is no OpenAI-compatible model profile to reuse; just enter the details separately.")
-                    : t("There is no model profile whose endpoint is Alibaba Cloud Model Studio (DashScope); just enter the details separately.")
-                  : t("Reusing a profile uses its endpoint URL, API Key and proxy, so you do not need to enter them again.")
-              }
-            >
-              <Select ariaLabel={t("Key source")} value={draft.profileId} options={keySourceOptions} onChange={(profileId) => update({ profileId })} />
-            </Row>
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="text-[12.5px] font-medium text-neutral-100" data-setting="voice-profiles">
+              {t("Recognition profiles")}
+            </span>
+            <SyncScopeBadge scope="sync" />
+            <button type="button" className="nx-btn nx-btn-ghost nx-btn-xs ml-auto" onClick={() => select("")}>
+              {t("Add profile")}
+            </button>
+          </div>
+          {profiles.length === 0 ? (
+            <p className="nx-hint">{t("No profile yet: voice input uses the browser's built-in recognition until you save one.")}</p>
+          ) : (
+            <ul className="m-0 flex list-none flex-col gap-1 p-0" aria-label={t("Recognition profiles")}>
+              {profiles.map((profile) => (
+                <li
+                  key={profile.id}
+                  data-voice-profile={profile.id}
+                  className={`flex flex-wrap items-center gap-2 rounded px-2 py-1.5 ${profile.id === selectedId ? "bg-neutral-800/60" : ""}`}
+                >
+                  <button type="button" className="min-w-0 flex-1 truncate text-left text-[12.5px] text-neutral-200" onClick={() => select(profile.id)}>
+                    {profile.name}
+                    <span className="nx-hint ml-2">{providerName(profile.provider)}</span>
+                  </button>
+                  {profile.id === defaultId && <span className="nx-badge">{t("Default")}</span>}
+                  {profile.id === config?.device.chatProfileId && <span className="nx-badge">{t("AI input box")}</span>}
+                  {profile.id === config?.device.terminalProfileId && <span className="nx-badge">{t("Terminal")}</span>}
+                  {isRemote(profile.provider) && profile.verified && <span className="text-[11.5px] text-green-300">{t("Verified")}</span>}
+                  {profile.id !== defaultId && (
+                    <button type="button" className="nx-btn nx-btn-ghost nx-btn-xs" disabled={savingOptions} onClick={() => makeDefault(profile.id)}>
+                      {t("Set as default")}
+                    </button>
+                  )}
+                  {confirmDelete === profile.id ? (
+                    <button type="button" className="nx-btn nx-btn-danger nx-btn-xs" onClick={() => deleteProfile(profile.id)}>
+                      {t("Confirm delete")}
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      className="nx-btn nx-btn-ghost nx-btn-xs"
+                      aria-label={t("Delete profile {name}", { name: profile.name })}
+                      onClick={() => setConfirmDelete(profile.id)}
+                    >
+                      {t("Delete")}
+                    </button>
+                  )}
+                </li>
+              ))}
+            </ul>
           )}
 
-          {draft.provider === "openai" && (
-            <>
-              {!draft.profileId && (
-                <Row label={t("Endpoint URL")} setting="voice-base-url" hint={t("Must support /audio/transcriptions. A local Whisper service does not need a key.")}>
+          <div className="flex flex-col gap-3 rounded border border-neutral-800/60 p-3" data-voice-editor={selectedId || "new"}>
+            <span className="text-[12.5px] text-neutral-300">
+              {selectedId ? t("Edit profile \"{name}\"", { name: savedProfile?.name ?? "" }) : t("New profile")}
+            </span>
+            <Row label={t("Profile name")} setting="voice-profile-name">
+              <input
+                className="nx-input nx-input-sm"
+                aria-label={t("Profile name")}
+                placeholder={providerName(draft.provider)}
+                value={draft.name}
+                maxLength={80}
+                onChange={(event) => update({ name: event.target.value })}
+              />
+            </Row>
+            <Row label={t("Recognition service")} setting="voice-provider">
+              <Select
+                ariaLabel={t("Recognition service")}
+                value={draft.provider}
+                options={providerOptions}
+                // A stored key and model name belong to their service; switching services starts without them (the backend
+                // agrees about the key), and switching back to the saved service restores them.
+                onChange={(provider) => {
+                  const same = savedProfile !== null && provider === savedProfile.provider;
+                  update({ provider, profileId: "", apiKey: same ? savedProfile.apiKey : "", model: same ? savedProfile.model : "" });
+                }}
+              />
+            </Row>
+
+            {reusesProfileKey(draft.provider) && (
+              <Row
+                label={t("Key source")}
+                setting="voice-key-source"
+                hint={
+                  reusable.length === 0
+                    ? draft.provider === "openai"
+                      ? t("There is no OpenAI-compatible model profile to reuse; just enter the details separately.")
+                      : t("There is no model profile whose endpoint is Alibaba Cloud Model Studio (DashScope); just enter the details separately.")
+                    : t("Reusing a profile uses its endpoint URL, API Key and proxy, so you do not need to enter them again.")
+                }
+              >
+                <Select ariaLabel={t("Key source")} value={draft.profileId} options={keySourceOptions} onChange={(profileId) => update({ profileId })} />
+              </Row>
+            )}
+
+            {draft.provider === "openai" && (
+              <>
+                {!draft.profileId && (
+                  <Row label={t("Endpoint URL")} setting="voice-base-url" hint={t("Must support /audio/transcriptions. A local Whisper service does not need a key.")}>
+                    <input
+                      className="nx-input nx-input-sm"
+                      aria-label={t("Endpoint URL")}
+                      placeholder="https://api.openai.com/v1"
+                      value={draft.baseUrl}
+                      spellCheck={false}
+                      autoCapitalize="none"
+                      onChange={(event) => update({ baseUrl: event.target.value })}
+                    />
+                    <span className="flex flex-wrap gap-1">
+                      {OPENAI_PRESETS.map((preset) => (
+                        <button
+                          key={preset.id}
+                          type="button"
+                          className="nx-btn nx-btn-ghost nx-btn-xs"
+                          onClick={() => update({ baseUrl: preset.baseUrl, model: preset.model })}
+                        >
+                          {preset.label}
+                        </button>
+                      ))}
+                    </span>
+                  </Row>
+                )}
+                <Row label={t("Transcription model")} setting="voice-model" hint={t("Leave empty to use whisper-1.")}>
                   <input
                     className="nx-input nx-input-sm"
-                    aria-label={t("Endpoint URL")}
-                    placeholder="https://api.openai.com/v1"
-                    value={draft.baseUrl}
+                    aria-label={t("Transcription model")}
+                    placeholder="whisper-1"
+                    value={draft.model}
                     spellCheck={false}
                     autoCapitalize="none"
-                    onChange={(event) => update({ baseUrl: event.target.value })}
+                    onChange={(event) => update({ model: event.target.value })}
                   />
-                  <span className="flex flex-wrap gap-1">
-                    {OPENAI_PRESETS.map((preset) => (
-                      <button
-                        key={preset.id}
-                        type="button"
-                        className="nx-btn nx-btn-ghost nx-btn-xs"
-                        onClick={() => update({ baseUrl: preset.baseUrl, model: preset.model })}
-                      >
-                        {preset.label}
-                      </button>
-                    ))}
-                  </span>
                 </Row>
-              )}
-              <Row label={t("Transcription model")} setting="voice-model" hint={t("Leave empty to use whisper-1.")}>
+              </>
+            )}
+
+            {draft.provider === "dashscope" && !draft.profileId && (
+              <Row label={t("Region")} setting="voice-region" hint={t("The key must match the region.")}>
+                <Select
+                  ariaLabel={t("Region")}
+                  value={draft.region}
+                  options={[
+                    { value: "", label: t("North China 2 (Beijing)") },
+                    { value: "intl", label: t("Singapore (international)") },
+                  ]}
+                  onChange={(region) => update({ region })}
+                />
+              </Row>
+            )}
+
+            {draft.provider === "volcengine" && (
+              <>
+                <Row label={t("Resource")} setting="voice-resource" hint={t("Must match the streaming speech recognition resource enabled in the console.")}>
+                  <Select
+                    ariaLabel={t("Resource")}
+                    value={draft.resourceId || VOLCENGINE_RESOURCES[0]}
+                    options={VOLCENGINE_RESOURCES.map((value) => ({ value, label: value }))}
+                    onChange={(resourceId) => update({ resourceId })}
+                  />
+                </Row>
+                <Row label={t("App ID (legacy console)")} setting="voice-app-id" hint={t("An API Key from the new console does not need an App ID. For the legacy console, enter the App ID and the Access Token below.")}>
+                  <input
+                    className="nx-input nx-input-sm"
+                    aria-label={t("App ID")}
+                    value={draft.appId}
+                    spellCheck={false}
+                    autoCapitalize="none"
+                    onChange={(event) => update({ appId: event.target.value })}
+                  />
+                </Row>
+              </>
+            )}
+
+            {draft.provider === "deepgram" && (
+              <Row label={t("Recognition model")} setting="voice-deepgram-model" hint={t("When empty, nova-3 is used; nova-3 supports hotword hints, and detects multiple languages automatically when no recognition language is selected.")}>
                 <input
                   className="nx-input nx-input-sm"
-                  aria-label={t("Transcription model")}
-                  placeholder="whisper-1"
+                  aria-label={t("Recognition model")}
+                  placeholder="nova-3"
                   value={draft.model}
                   spellCheck={false}
                   autoCapitalize="none"
                   onChange={(event) => update({ model: event.target.value })}
                 />
               </Row>
-              <Row label={t("Attempts when an upload fails")} setting="voice-retry" hint={t("Retries automatically on timeouts, connection failures, rate limiting (429) or server errors (5xx); other errors are not retried.")}>
-                <NumberField
-                  label={t("Attempts when an upload fails")}
-                  value={draft.retryAttempts}
-                  min={1}
-                  max={5}
-                  onChange={(retryAttempts) => update({ retryAttempts })}
-                />
-              </Row>
-            </>
-          )}
+            )}
 
-          {draft.provider === "dashscope" && !draft.profileId && (
-            <Row label={t("Region")} setting="voice-region" hint={t("The key must match the region.")}>
-              <Select
-                ariaLabel={t("Region")}
-                value={draft.region}
-                options={[
-                  { value: "", label: t("North China 2 (Beijing)") },
-                  { value: "intl", label: t("Singapore (international)") },
-                ]}
-                onChange={(region) => update({ region })}
-              />
-            </Row>
-          )}
-
-          {draft.provider === "volcengine" && (
-            <>
-              <Row label={t("Resource")} setting="voice-resource" hint={t("Must match the streaming speech recognition resource enabled in the console.")}>
-                <Select
-                  ariaLabel={t("Resource")}
-                  value={draft.resourceId || VOLCENGINE_RESOURCES[0]}
-                  options={VOLCENGINE_RESOURCES.map((value) => ({ value, label: value }))}
-                  onChange={(resourceId) => update({ resourceId })}
-                />
-              </Row>
-              <Row label={t("App ID (legacy console)")} setting="voice-app-id" hint={t("An API Key from the new console does not need an App ID. For the legacy console, enter the App ID and the Access Token below.")}>
+            {draft.provider === "assemblyai" && (
+              <Row
+                label={t("Recognition model")}
+                setting="voice-assemblyai-model"
+                hint={t("When empty, AssemblyAI's default real-time model is used. The recognition language set above is not sent to AssemblyAI.")}
+              >
                 <input
                   className="nx-input nx-input-sm"
-                  aria-label={t("App ID")}
-                  value={draft.appId}
+                  aria-label={t("Recognition model")}
+                  placeholder="universal-3-6-pro"
+                  value={draft.model}
                   spellCheck={false}
                   autoCapitalize="none"
-                  onChange={(event) => update({ appId: event.target.value })}
+                  onChange={(event) => update({ model: event.target.value })}
                 />
               </Row>
-            </>
-          )}
+            )}
 
-          {draft.provider === "deepgram" && (
-            <Row label={t("Recognition model")} setting="voice-deepgram-model" hint={t("When empty, nova-3 is used; nova-3 supports hotword hints, and detects multiple languages automatically when no recognition language is selected.")}>
-              <input
-                className="nx-input nx-input-sm"
-                aria-label={t("Recognition model")}
-                placeholder="nova-3"
-                value={draft.model}
-                spellCheck={false}
-                autoCapitalize="none"
-                onChange={(event) => update({ model: event.target.value })}
-              />
+            {draft.provider !== "browser" && !(draft.profileId && reusesProfileKey(draft.provider)) && (
+              <Row
+                label={draft.provider === "volcengine" && draft.appId ? t("Access Token") : t("API Key")}
+                setting="voice-api-key"
+                hint={t("Stored encrypted; recording never sends it to the browser. With voice input sync on, it is included in the account's encrypted sync data, which in browser mode the browser encrypts before uploading.")}
+              >
+                <input
+                  className="nx-input nx-input-sm"
+                  type="password"
+                  autoComplete="off"
+                  aria-label={t("API Key")}
+                  value={draft.apiKey}
+                  placeholder={draft.provider === "openai" ? t("Can be left empty for a local service") : ""}
+                  onFocus={() => {
+                    if (draft.apiKey === VOICE_MASKED_KEY) update({ apiKey: "" });
+                  }}
+                  onBlur={() => {
+                    if (draft.apiKey === "" && savedProfile?.apiKey === VOICE_MASKED_KEY && savedProfile.provider === draft.provider) {
+                      update({ apiKey: VOICE_MASKED_KEY });
+                    }
+                  }}
+                  onChange={(event) => update({ apiKey: event.target.value })}
+                />
+                {savedProfile?.apiKey === VOICE_MASKED_KEY && savedProfile.provider === draft.provider && (
+                  <button type="button" className="nx-btn nx-btn-ghost nx-btn-xs self-start" onClick={() => update({ apiKey: "" })}>
+                    {t("Clear the saved key")}
+                  </button>
+                )}
+              </Row>
+            )}
+
+            <Row label={t("Recognition language")} setting="voice-language">
+              <Select ariaLabel={t("Recognition language")} value={draft.language} options={languageOptions} onChange={(language) => update({ language })} />
             </Row>
-          )}
 
-          {draft.provider === "assemblyai" && (
-            <Row
-              label={t("Recognition model")}
-              setting="voice-assemblyai-model"
-              hint={t("When empty, AssemblyAI's default real-time model is used. The recognition language set above is not sent to AssemblyAI.")}
-            >
-              <input
-                className="nx-input nx-input-sm"
-                aria-label={t("Recognition model")}
-                placeholder="universal-3-6-pro"
-                value={draft.model}
-                spellCheck={false}
-                autoCapitalize="none"
-                onChange={(event) => update({ model: event.target.value })}
-              />
-            </Row>
-          )}
+            <div className="nx-hint flex flex-col gap-1" data-setting="voice-privacy">
+              <span>
+                {draft.provider === "browser"
+                  ? t("Built-in browser recognition processes audio on the browser vendor's side (for example, Chrome sends it to Google). The embedded web views of the desktop and mobile apps usually do not provide it.")
+                  : WEB
+                    ? t("While recording, the audio is relayed in real time through your NexTerm server to {destination}. It is not saved to disk or logs.", { destination })
+                    : t("While recording, NexTerm sends the audio to {destination} in real time. It is not saved to disk or logs.", { destination })}
+              </span>
+              {options.preferences.cleanup !== "off" && <span>{t("AI cleanup sends the recognized text (not the audio) to the selected AI model and applies your AI data masking settings.")}</span>}
+              <span>{t("On phones and tablets, the dictation key of the system keyboard also works directly in the input box.")}</span>
+            </div>
 
-          {draft.provider !== "browser" && !(draft.profileId && reusesProfileKey(draft.provider)) && (
-            <Row label={draft.provider === "volcengine" && draft.appId ? t("Access Token") : t("API Key")} setting="voice-api-key" hint={t("Stored encrypted and used only on this machine or the server; never sent to the browser.")}>
-              <input
-                className="nx-input nx-input-sm"
-                type="password"
-                autoComplete="off"
-                aria-label={t("API Key")}
-                value={draft.apiKey}
-                placeholder={draft.provider === "openai" ? t("Can be left empty for a local service") : ""}
-                onFocus={() => {
-                  if (draft.apiKey === VOICE_MASKED_KEY) update({ apiKey: "" });
-                }}
-                onBlur={() => {
-                  if (draft.apiKey === "" && saved?.apiKey === VOICE_MASKED_KEY && saved.provider === draft.provider) {
-                    update({ apiKey: VOICE_MASKED_KEY });
-                  }
-                }}
-                onChange={(event) => update({ apiKey: event.target.value })}
-              />
-              {saved?.apiKey === VOICE_MASKED_KEY && saved.provider === draft.provider && (
-                <button type="button" className="nx-btn nx-btn-ghost nx-btn-xs self-start" onClick={() => update({ apiKey: "" })}>
-                  {t("Clear the saved key")}
+            <div className="flex flex-col gap-1.5">
+              <span className="flex items-center gap-2 text-[12.5px] text-neutral-200">
+                {t("Test microphone and recognition service")}
+                {isRemote(draft.provider) && (
+                  <span className={verified ? "text-green-300" : "text-[var(--nx-fg-tertiary)]"} data-testid="voice-verified">
+                    {verified ? t("Verified") : t("Not verified")}
+                  </span>
+                )}
+              </span>
+              <VoiceTestControl draft={voiceSettingsOf({ ...draft, id: selectedId }, options.preferences, options.device)} disabled={!loaded} onVerified={onVerified} />
+            </div>
+
+            <div className="flex justify-end gap-2">
+              {selectedId === "" && profiles.length > 0 && (
+                <button type="button" className="nx-btn nx-btn-ghost nx-btn-sm" onClick={() => select(defaultId)}>
+                  {t("Cancel")}
                 </button>
               )}
+              <button
+                type="button"
+                className="nx-btn nx-btn-outline nx-btn-sm"
+                data-action="save-voice-profile"
+                disabled={(!profileChanged && selectedId !== "") || savingProfile}
+                onClick={() => void saveProfile({ ...draft, id: selectedId }, verifyToken)}
+              >
+                {savingProfile ? t("Saving…") : selectedId ? t("Save profile") : t("Add profile")}
+              </button>
+            </div>
+          </div>
+
+          <SectionTitle title={t("Profile for each scene")} scope={DESKTOP ? "local" : null} />
+          <div className="grid gap-3 sm:grid-cols-2">
+            <Row label={t("Profile for the AI input box")} setting="voice-chat-profile">
+              <Select ariaLabel={t("Profile for the AI input box")} value={options.device.chatProfileId} options={sceneOptions} onChange={(chatProfileId) => updateDevice({ chatProfileId })} />
             </Row>
-          )}
+            <Row label={t("Profile for terminals")} setting="voice-terminal-profile">
+              <Select ariaLabel={t("Profile for terminals")} value={options.device.terminalProfileId} options={sceneOptions} onChange={(terminalProfileId) => updateDevice({ terminalProfileId })} />
+            </Row>
+          </div>
 
-          <Row label={t("Recognition language")} setting="voice-language">
-            <Select ariaLabel={t("Recognition language")} value={draft.language} options={languageOptions} onChange={(language) => update({ language })} />
-          </Row>
-
-          <div className="grid gap-3 border-t border-neutral-800/60 pt-3 sm:grid-cols-2">
+          <SectionTitle title={t("Shared options")} scope="sync" />
+          <div className="grid gap-3 sm:grid-cols-2">
             <Row
               label={t("Hotwords")}
               setting="voice-hotwords"
@@ -522,91 +755,52 @@ export function VoiceInputCard() {
                 spellCheck={false}
                 autoCapitalize="none"
                 placeholder={"NexTerm\nkubectl\nClaude Code"}
-                value={draft.hotwords.join("\n")}
-                onChange={(event) => update({ hotwords: event.target.value.split("\n") })}
+                value={options.preferences.hotwords.join("\n")}
+                onChange={(event) => updatePreferences({ hotwords: event.target.value.split("\n") })}
               />
             </Row>
             <Row label={t("Corrections")} setting="voice-corrections" hint={t("When the text on the left appears in the recognition result, it is replaced with the text on the right (English matches whole words, case-insensitive).")}>
-              <CorrectionsEditor corrections={draft.corrections} onChange={(corrections) => update({ corrections })} />
+              <CorrectionsEditor corrections={options.preferences.corrections} onChange={(corrections) => updatePreferences({ corrections })} />
             </Row>
-          </div>
-
-          <div className="grid gap-3 border-t border-neutral-800/60 pt-3 sm:grid-cols-2">
-            <Row label={t("Silence threshold (dBFS)")} setting="voice-silence-threshold" hint={t("Volume below this value counts as silence; a recording that is silent throughout is not sent for recognition. Raise it in noisy environments.")}>
-              <NumberField
-                label={t("Silence threshold (dBFS)")}
-                value={draft.silenceThresholdDb}
-                min={-70}
-                max={-20}
-                onChange={(silenceThresholdDb) => update({ silenceThresholdDb })}
-              />
-            </Row>
-            <Row
-              label={t("Maximum recording length (seconds)")}
-              setting="voice-max-recording"
-              hint={t("0 uses the service's own limit: Zhipu GLM-ASR 30 seconds, other upload recognition 10 minutes, real-time recognition 60 minutes.")}
-            >
-              <NumberField
-                label={t("Maximum recording length (seconds)")}
-                value={draft.maxRecordingSeconds}
-                min={0}
-                max={3600}
-                onChange={(maxRecordingSeconds) => update({ maxRecordingSeconds })}
-              />
-            </Row>
-            {detectsPauses(draft.provider) && (
-              <Row
-                label={t("Sentence pause (ms)")}
-                setting="voice-end-silence"
-                hint={t("How long a pause in real-time recognition ends a sentence. Increase it if you pause often while speaking, decrease it for faster text. Range 300 to 5000, default 800.")}
-              >
-                <NumberField
-                  label={t("Sentence pause (ms)")}
-                  value={draft.endSilenceMs}
-                  min={300}
-                  max={5000}
-                  onChange={(endSilenceMs) => update({ endSilenceMs })}
-                />
-              </Row>
-            )}
-            <Row label={t("Auto-stop on silence (seconds)")} setting="voice-silence-stop" hint={t("Recording ends automatically after this long without sound; 0 means never end automatically.")}>
-              <NumberField
-                label={t("Auto-stop on silence (seconds)")}
-                value={draft.silenceAutoStopSeconds}
-                min={0}
-                max={60}
-                onChange={(silenceAutoStopSeconds) => update({ silenceAutoStopSeconds })}
-              />
-            </Row>
-          </div>
-
-          <div className="grid gap-3 border-t border-neutral-800/60 pt-3 sm:grid-cols-2">
             <Row label={t("AI cleanup")} setting="voice-cleanup" hint={t("Removes filler words, repetitions and slips, adds punctuation, and keeps the meaning and language.")}>
-              <Select ariaLabel={t("AI cleanup")} value={draft.cleanup} options={cleanupOptions} onChange={(cleanup) => update({ cleanup })} />
+              <Select ariaLabel={t("AI cleanup")} value={options.preferences.cleanup} options={cleanupOptions} onChange={(cleanup) => updatePreferences({ cleanup })} />
             </Row>
             <Row label={t("Model used for cleanup")} setting="voice-cleanup-model">
               <Select
                 ariaLabel={t("Model used for cleanup")}
-                value={draft.cleanupProfileId}
+                value={options.preferences.cleanupProfileId}
                 options={cleanupProfileOptions}
-                disabled={draft.cleanup === "off"}
-                onChange={(cleanupProfileId) => update({ cleanupProfileId })}
+                disabled={options.preferences.cleanup === "off"}
+                onChange={(cleanupProfileId) => updatePreferences({ cleanupProfileId })}
               />
             </Row>
             <Row label={t("Cleanup mode for the AI input box")} setting="voice-chat-style">
-              <Select ariaLabel={t("Cleanup mode for the AI input box")} value={draft.chatStyle} options={chatStyleOptions} onChange={(chatStyle) => update({ chatStyle })} />
+              <Select ariaLabel={t("Cleanup mode for the AI input box")} value={options.preferences.chatStyle} options={chatStyleOptions} onChange={(chatStyle) => updatePreferences({ chatStyle })} />
             </Row>
             <Row label={t("Cleanup mode in terminals")} setting="voice-terminal-style">
               <Select
                 ariaLabel={t("Cleanup mode in terminals")}
-                value={draft.terminalStyle}
+                value={options.preferences.terminalStyle}
                 options={terminalStyleOptions}
-                onChange={(terminalStyle) => update({ terminalStyle })}
+                onChange={(terminalStyle) => updatePreferences({ terminalStyle })}
+              />
+            </Row>
+            <Row
+              label={t("Attempts when an upload fails")}
+              setting="voice-retry"
+              hint={t("For OpenAI-compatible transcription. Retries automatically on timeouts, connection failures, rate limiting (429) or server errors (5xx); other errors are not retried.")}
+            >
+              <NumberField
+                label={t("Attempts when an upload fails")}
+                value={options.preferences.retryAttempts}
+                min={1}
+                max={5}
+                onChange={(retryAttempts) => updatePreferences({ retryAttempts })}
               />
             </Row>
           </div>
 
-          <label className="flex cursor-pointer items-center gap-3 border-t border-neutral-800/60 pt-3">
+          <label className="flex cursor-pointer items-center gap-3">
             <div className="min-w-0 flex-1">
               <div className="text-[12.5px] text-neutral-200" data-setting="voice-terminal-enter">
                 {t("Press Enter after inserting")}
@@ -619,12 +813,12 @@ export function VoiceInputCard() {
               type="checkbox"
               className="h-4 w-4 shrink-0"
               aria-label={t("Press Enter after inserting")}
-              checked={draft.terminalEnter}
-              onChange={(event) => update({ terminalEnter: event.target.checked })}
+              checked={options.preferences.terminalEnter}
+              onChange={(event) => updatePreferences({ terminalEnter: event.target.checked })}
             />
           </label>
 
-          <label className="flex cursor-pointer items-center gap-3 border-t border-neutral-800/60 pt-3">
+          <label className="flex cursor-pointer items-center gap-3">
             <div className="min-w-0 flex-1">
               <div className="text-[12.5px] text-neutral-200" data-setting="voice-context">
                 {t("Use context")}
@@ -637,12 +831,64 @@ export function VoiceInputCard() {
               type="checkbox"
               className="h-4 w-4 shrink-0"
               aria-label={t("Use context")}
-              checked={draft.useContext}
-              onChange={(event) => update({ useContext: event.target.checked })}
+              checked={options.preferences.useContext}
+              onChange={(event) => updatePreferences({ useContext: event.target.checked })}
             />
           </label>
 
-          <label className="flex cursor-pointer items-center gap-3 border-t border-neutral-800/60 pt-3">
+          <SectionTitle title={t("Recording on this device")} scope={DESKTOP ? "local" : null} />
+          <div className="grid gap-3 sm:grid-cols-2">
+            <Row label={t("Silence threshold (dBFS)")} setting="voice-silence-threshold" hint={t("Volume below this value counts as silence; a recording that is silent throughout is not sent for recognition. Raise it in noisy environments.")}>
+              <NumberField
+                label={t("Silence threshold (dBFS)")}
+                value={options.device.silenceThresholdDb}
+                min={-70}
+                max={-20}
+                onChange={(silenceThresholdDb) => updateDevice({ silenceThresholdDb })}
+              />
+            </Row>
+            <Row
+              label={t("Maximum recording length (seconds)")}
+              setting="voice-max-recording"
+              hint={t("0 uses the service's own limit: Zhipu GLM-ASR 30 seconds, other upload recognition 10 minutes, real-time recognition 60 minutes.")}
+            >
+              <NumberField
+                label={t("Maximum recording length (seconds)")}
+                value={options.device.maxRecordingSeconds}
+                min={0}
+                max={3600}
+                onChange={(maxRecordingSeconds) => updateDevice({ maxRecordingSeconds })}
+              />
+            </Row>
+            <Row
+              label={t("Sentence pause (ms)")}
+              setting="voice-end-silence"
+              hint={
+                detectsPauses(draft.provider)
+                  ? t("How long a pause in real-time recognition ends a sentence. Increase it if you pause often while speaking, decrease it for faster text. Range 300 to 5000, default 800.")
+                  : t("Applies to real-time recognition services only.")
+              }
+            >
+              <NumberField
+                label={t("Sentence pause (ms)")}
+                value={options.device.endSilenceMs}
+                min={300}
+                max={5000}
+                onChange={(endSilenceMs) => updateDevice({ endSilenceMs })}
+              />
+            </Row>
+            <Row label={t("Auto-stop on silence (seconds)")} setting="voice-silence-stop" hint={t("Recording ends automatically after this long without sound; 0 means never end automatically.")}>
+              <NumberField
+                label={t("Auto-stop on silence (seconds)")}
+                value={options.device.silenceAutoStopSeconds}
+                min={0}
+                max={60}
+                onChange={(silenceAutoStopSeconds) => updateDevice({ silenceAutoStopSeconds })}
+              />
+            </Row>
+          </div>
+
+          <label className="flex cursor-pointer items-center gap-3">
             <div className="min-w-0 flex-1">
               <div className="text-[12.5px] text-neutral-200" data-setting="voice-sounds">
                 {t("Cue sounds")}
@@ -653,38 +899,20 @@ export function VoiceInputCard() {
               type="checkbox"
               className="h-4 w-4 shrink-0"
               aria-label={t("Cue sounds")}
-              checked={draft.sounds}
-              onChange={(event) => update({ sounds: event.target.checked })}
+              checked={options.device.sounds}
+              onChange={(event) => updateDevice({ sounds: event.target.checked })}
             />
           </label>
 
-          <div className="nx-hint flex flex-col gap-1 border-t border-neutral-800/60 pt-3" data-setting="voice-privacy">
-            <span>
-              {draft.provider === "browser"
-                ? t("Built-in browser recognition processes audio on the browser vendor's side (for example, Chrome sends it to Google). The embedded web views of the desktop and mobile apps usually do not provide it.")
-                : WEB
-                  ? t("While recording, the audio is relayed in real time through your NexTerm server to {destination}. It is not saved to disk or logs.", { destination })
-                  : t("While recording, NexTerm sends the audio to {destination} in real time. It is not saved to disk or logs.", { destination })}
-            </span>
-            {draft.cleanup !== "off" && <span>{t("AI cleanup sends the recognized text (not the audio) to the selected AI model and applies your AI data masking settings.")}</span>}
-            <span>{t("On phones and tablets, the dictation key of the system keyboard also works directly in the input box.")}</span>
-          </div>
-
-          <div className="flex flex-col gap-1.5 border-t border-neutral-800/60 pt-3">
-            <span className="flex items-center gap-2 text-[12.5px] text-neutral-200">
-              {t("Test microphone and recognition service")}
-              {isRemote(draft.provider) && (
-                <span className={verified ? "text-green-300" : "text-[var(--nx-fg-tertiary)]"} data-testid="voice-verified">
-                  {verified ? t("Verified") : t("Not verified")}
-                </span>
-              )}
-            </span>
-            <VoiceTestControl draft={draft} disabled={!loaded} onVerified={onVerified} />
-          </div>
-
           <div className="flex justify-end">
-            <button type="button" className="nx-btn nx-btn-outline nx-btn-sm" disabled={!changed || saving} onClick={save}>
-              {saving ? t("Saving…") : t("Save")}
+            <button
+              type="button"
+              className="nx-btn nx-btn-outline nx-btn-sm"
+              data-action="save-voice-options"
+              disabled={!optionsChanged || savingOptions}
+              onClick={() => saveOptions(options, t("Voice input settings saved"))}
+            >
+              {savingOptions ? t("Saving…") : t("Save")}
             </button>
           </div>
         </div>

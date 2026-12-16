@@ -16,9 +16,9 @@ import {
   syncOptInSummary,
 } from "../../features/settings/syncOptIns";
 
-const ALL_ON = { knownHost: true, aiProfile: true, aiPermission: true, aiGrant: true, preferences: true, stateRules: true, skills: true, memory: true, cron: true };
-const MIXED = { knownHost: true, aiProfile: false, aiPermission: true, aiGrant: false, preferences: false, stateRules: false, skills: false, memory: false, cron: false };
-const ALL_OFF = { knownHost: false, aiProfile: false, aiPermission: false, aiGrant: false, preferences: false, stateRules: false, skills: false, memory: false, cron: false };
+const ALL_ON = { knownHost: true, aiProfile: true, aiPermission: true, aiGrant: true, preferences: true, stateRules: true, skills: true, memory: true, cron: true, voice: true };
+const MIXED = { knownHost: true, aiProfile: false, aiPermission: true, aiGrant: false, preferences: false, stateRules: false, skills: false, memory: false, cron: false, voice: false };
+const ALL_OFF = { knownHost: false, aiProfile: false, aiPermission: false, aiGrant: false, preferences: false, stateRules: false, skills: false, memory: false, cron: false, voice: false };
 
 let mounted: MountedView | undefined;
 
@@ -50,7 +50,7 @@ describe("Shared SyncOptInSection toggles", () => {
     await flush();
     expect(mounted!.container.querySelectorAll('input[type="checkbox"]').length).toBe(0);
     expect(dialog()).toBeNull();
-    expect(mounted!.container.textContent).toContain("1 / 8 on; not enabled: AI model profiles, AI permissions (partial), Appearance and shortcuts, Status rules, AI skills, AI memory, Scheduled tasks");
+    expect(mounted!.container.textContent).toContain("1 / 9 on; not enabled: AI model profiles, AI permissions (partial), Appearance and shortcuts, Status rules, AI skills, AI memory, Voice input, Scheduled tasks");
   });
 
   it("renders the canonical title and description copy for every toggle, grouped, inside the dialog", async () => {
@@ -72,9 +72,9 @@ describe("Shared SyncOptInSection toggles", () => {
   });
 
   it("builds the summary from the on/off state", () => {
-    expect(syncOptInSummary(ALL_ON)).toBe("8 / 8 on");
-    expect(syncOptInSummary(ALL_OFF)).toBe("0 / 8 on; not enabled: Known hosts, AI model profiles, AI permissions, Appearance and shortcuts, Status rules, AI skills, AI memory, Scheduled tasks");
-    expect(syncOptInSummary(MIXED)).toContain("1 / 8 on");
+    expect(syncOptInSummary(ALL_ON)).toBe("9 / 9 on");
+    expect(syncOptInSummary(ALL_OFF)).toBe("0 / 9 on; not enabled: Known hosts, AI model profiles, AI permissions, Appearance and shortcuts, Status rules, AI skills, AI memory, Voice input, Scheduled tasks");
+    expect(syncOptInSummary(MIXED)).toContain("1 / 9 on");
   });
 
   it("derives checked state from value and reports the corresponding key patch through onChange", async () => {
@@ -127,7 +127,7 @@ describe("Shared SyncOptInSection toggles", () => {
     click(done);
     await flush();
     expect(dialog()).toBeNull();
-    expect(mounted!.container.textContent).toContain("2 / 8 on");
+    expect(mounted!.container.textContent).toContain("2 / 9 on");
     openDialog();
     await flush();
     act(() => {

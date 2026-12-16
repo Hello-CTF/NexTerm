@@ -33,6 +33,9 @@ const (
 	KindSkill     = "skill"
 	KindMemory    = "memory"
 	KindCron      = "cron"
+
+	KindVoiceProfile     = "voice_profile"
+	KindVoicePreferences = "voice_preferences"
 )
 
 const (

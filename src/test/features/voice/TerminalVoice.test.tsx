@@ -30,7 +30,6 @@ vi.mock("../../../features/voice/voiceApi", async (importOriginal) => {
     ...actual,
     voiceApi: {
       settings: vi.fn(async () => ({ ...mocks.settings })),
-      saveSettings: vi.fn(),
       start: vi.fn(),
       append: vi.fn(),
       stop: vi.fn(),

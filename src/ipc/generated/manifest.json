@@ -2836,19 +2836,37 @@
       "channel": false,
       "stream": "none"
     },
+    "voice_config_get": {
+      "scope": "voice",
+      "nested": false,
+      "channel": false,
+      "stream": "none"
+    },
     "voice_finalize": {
       "scope": "voice",
       "nested": false,
       "channel": false,
       "stream": "none"
     },
-    "voice_settings_get": {
+    "voice_options_set": {
       "scope": "voice",
       "nested": false,
       "channel": false,
       "stream": "none"
     },
-    "voice_settings_set": {
+    "voice_profile_delete": {
+      "scope": "voice",
+      "nested": false,
+      "channel": false,
+      "stream": "none"
+    },
+    "voice_profile_save": {
+      "scope": "voice",
+      "nested": false,
+      "channel": false,
+      "stream": "none"
+    },
+    "voice_settings_get": {
       "scope": "voice",
       "nested": false,
       "channel": false,

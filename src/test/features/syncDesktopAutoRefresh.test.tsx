@@ -93,7 +93,7 @@ beforeEach(() => {
   mocks.linkGet.mockResolvedValue({ ...LINK });
   mocks.ask.mockResolvedValue(true);
   mocks.status.mockImplementation(() => Promise.resolve(statusPayload()));
-  mocks.kindOptInGet.mockResolvedValue({ knownHost: false, aiProfile: false, aiPermission: false, aiGrant: false, preferences: false, stateRules: false, skills: false, memory: false, cron: false });
+  mocks.kindOptInGet.mockResolvedValue({ knownHost: false, aiProfile: false, aiPermission: false, aiGrant: false, preferences: false, stateRules: false, skills: false, memory: false, cron: false, voice: false });
   mocks.compare.mockResolvedValue({ rows: [], remote: 0, warnings: [], userId: "u-1", compareToken: "compare-1" });
 });
 
@@ -113,7 +113,7 @@ describe("Desktop account sync card - automatic status refresh", () => {
     fireSyncStatus();
     await flushUntil(() =>
       document.body.textContent?.includes("Signed in alice") === true &&
-      document.body.textContent?.includes("0 / 8 on") === true &&
+      document.body.textContent?.includes("0 / 9 on") === true &&
       document.body.textContent?.includes("0 items on the server") === true,
     );
     expect(mocks.status.mock.calls.length).toBeGreaterThan(statusCalls);

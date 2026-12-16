@@ -260,3 +260,33 @@ func TestAIGrantSyncOptInDefaultsOn(t *testing.T) {
 		t.Fatal("空 userID 必须拒绝写入")
 	}
 }
+
+func TestVoiceProfilesDeleteTxRecordsTheTombstoneByTheOptIn(t *testing.T) {
+	db := testStore(t)
+	ctx := context.Background()
+	state := `{"version":1,"profiles":[]}`
+	write := func(userID, id string, deletedAt int64) bool {
+		t.Helper()
+		if err := db.VoiceProfilesDeleteTx(ctx, userID, "voice.profiles", state, id, "voice_profile", deletedAt); err != nil {
+			t.Fatal(err)
+		}
+		if raw, found, err := db.SettingGet(ctx, "voice.profiles"); err != nil || !found || raw != state {
+			t.Fatalf("profiles row = %q %v %v", raw, found, err)
+		}
+		kind, _, found := knownHostTombstone(t, db, id)
+		return found && kind == "voice_profile"
+	}
+	// The switch defaults on.
+	if !write("u-a", "v-1", 100) {
+		t.Fatal("no tombstone with voice sync on by default")
+	}
+	if err := db.SetVoiceSyncOptIn(ctx, "u-a", false); err != nil {
+		t.Fatal(err)
+	}
+	if write("u-a", "v-2", 200) {
+		t.Fatal("tombstone recorded with voice sync off")
+	}
+	if write("", "v-3", 300) {
+		t.Fatal("tombstone recorded without an account")
+	}
+}

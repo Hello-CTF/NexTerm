@@ -3660,6 +3660,14 @@ export const ipcContractManifest = {
       input: { go: "github.com/Hello-CTF/NexTerm/internal/app/production.voiceCleanupRequest", ts: "VoiceCleanupRequest" },
       output: { go: "github.com/Hello-CTF/NexTerm/internal/app/production.voiceCleanupDTO", ts: "VoiceCleanupDTO" },
     },
+    "voice_config_get": {
+      scope: "voice",
+      nested: false,
+      channel: false,
+      stream: "none",
+      input: { go: "struct{}", ts: "Record<string, never>" },
+      output: { go: "github.com/Hello-CTF/NexTerm/internal/app/production.voiceConfigDTO", ts: "VoiceConfigDTO" },
+    },
     "voice_finalize": {
       scope: "voice",
       nested: false,
@@ -3668,20 +3676,36 @@ export const ipcContractManifest = {
       input: { go: "github.com/Hello-CTF/NexTerm/internal/app/production.voiceFinalizeRequest", ts: "VoiceFinalizeRequest" },
       output: { go: "github.com/Hello-CTF/NexTerm/internal/app/production.voiceFinalizeDTO", ts: "VoiceFinalizeDTO" },
     },
+    "voice_options_set": {
+      scope: "voice",
+      nested: false,
+      channel: false,
+      stream: "none",
+      input: { go: "github.com/Hello-CTF/NexTerm/internal/app/production.voiceOptionsRequest", ts: "VoiceOptionsRequest" },
+      output: { go: "github.com/Hello-CTF/NexTerm/internal/app/production.voiceConfigDTO", ts: "VoiceConfigDTO" },
+    },
+    "voice_profile_delete": {
+      scope: "voice",
+      nested: false,
+      channel: false,
+      stream: "none",
+      input: { go: "github.com/Hello-CTF/NexTerm/internal/app/production.voiceProfileDeleteRequest", ts: "VoiceProfileDeleteRequest" },
+      output: { go: "github.com/Hello-CTF/NexTerm/internal/app/production.voiceConfigDTO", ts: "VoiceConfigDTO" },
+    },
+    "voice_profile_save": {
+      scope: "voice",
+      nested: false,
+      channel: false,
+      stream: "none",
+      input: { go: "github.com/Hello-CTF/NexTerm/internal/app/production.voiceProfileSaveRequest", ts: "VoiceProfileSaveRequest" },
+      output: { go: "github.com/Hello-CTF/NexTerm/internal/app/production.voiceProfileSaveDTO", ts: "VoiceProfileSaveDTO" },
+    },
     "voice_settings_get": {
       scope: "voice",
       nested: false,
       channel: false,
       stream: "none",
-      input: { go: "struct{}", ts: "Record<string, never>" },
-      output: { go: "github.com/Hello-CTF/NexTerm/internal/app/production.voiceSettingsDTO", ts: "VoiceSettingsDTO" },
-    },
-    "voice_settings_set": {
-      scope: "voice",
-      nested: false,
-      channel: false,
-      stream: "none",
-      input: { go: "github.com/Hello-CTF/NexTerm/internal/app/production.voiceSettingsDTO", ts: "VoiceSettingsDTO" },
+      input: { go: "github.com/Hello-CTF/NexTerm/internal/app/production.voiceSettingsRequest", ts: "VoiceSettingsRequest" },
       output: { go: "github.com/Hello-CTF/NexTerm/internal/app/production.voiceSettingsDTO", ts: "VoiceSettingsDTO" },
     },
     "voice_start": {
@@ -5603,16 +5627,28 @@ export interface IPCCommandTypeMap {
     input: contractTypes.VoiceCleanupRequest;
     output: contractTypes.VoiceCleanupDTO;
   };
+  "voice_config_get": {
+    input: Record<string, never>;
+    output: contractTypes.VoiceConfigDTO;
+  };
   "voice_finalize": {
     input: contractTypes.VoiceFinalizeRequest;
     output: contractTypes.VoiceFinalizeDTO;
   };
-  "voice_settings_get": {
-    input: Record<string, never>;
-    output: contractTypes.VoiceSettingsDTO;
+  "voice_options_set": {
+    input: contractTypes.VoiceOptionsRequest;
+    output: contractTypes.VoiceConfigDTO;
   };
-  "voice_settings_set": {
-    input: contractTypes.VoiceSettingsDTO;
+  "voice_profile_delete": {
+    input: contractTypes.VoiceProfileDeleteRequest;
+    output: contractTypes.VoiceConfigDTO;
+  };
+  "voice_profile_save": {
+    input: contractTypes.VoiceProfileSaveRequest;
+    output: contractTypes.VoiceProfileSaveDTO;
+  };
+  "voice_settings_get": {
+    input: contractTypes.VoiceSettingsRequest;
     output: contractTypes.VoiceSettingsDTO;
   };
   "voice_start": {

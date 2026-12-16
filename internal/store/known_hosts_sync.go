@@ -211,6 +211,52 @@ func (s *Store) SetCronSyncOptIn(ctx context.Context, userID string, enabled boo
 	return s.SettingSet(ctx, "sync.optin.cron."+userID, syncOptInValue(enabled))
 }
 
+// VoiceSyncOptIn defaults on like AI model profiles: voice input profiles carry keys, which sync only while the
+// credential vault is unlocked.
+func (s *Store) VoiceSyncOptIn(ctx context.Context, userID string) (bool, error) {
+	if err := syncOptInUser(userID, msg.T("You must sign in to an account before turning on voice input sync")); err != nil {
+		return false, err
+	}
+	return s.syncOptInGetOr(ctx, "sync.optin.voice."+userID, true)
+}
+
+func (s *Store) SetVoiceSyncOptIn(ctx context.Context, userID string, enabled bool) error {
+	if err := syncOptInUser(userID, msg.T("You must sign in to an account before turning on voice input sync")); err != nil {
+		return err
+	}
+	return s.SettingSet(ctx, "sync.optin.voice."+userID, syncOptInValue(enabled))
+}
+
+// VoiceProfilesDeleteTx writes the voice profile list after a delete and, in the same transaction, records the
+// tombstone only when userID's voice input sync is on (default on), as AIProfilesDeleteTx does for AI model
+// profiles: without an account identity, or with sync off, the delete stays local and the synced copy survives.
+func (s *Store) VoiceProfilesDeleteTx(ctx context.Context, userID, key, value, tombstoneID, kind string, deletedAt int64) error {
+	err := s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		optIn := userID != ""
+		if optIn {
+			setting := s.q.Setting
+			row, err := s.queryOn(tx, setting.WithContext(ctx)).Where(setting.Key.Eq("sync.optin.voice." + userID)).First()
+			if err != nil && !isNoRows(err) {
+				return err
+			}
+			if err == nil {
+				optIn = row.Value == "1"
+			}
+		}
+		if err := settingUpsert(ctx, tx, key, value, deletedAt); err != nil {
+			return err
+		}
+		if !optIn {
+			return nil
+		}
+		return s.syncTombstonePut(ctx, tx, tombstoneID, kind, deletedAt)
+	})
+	if err != nil {
+		return dbError(err)
+	}
+	return nil
+}
+
 // SettingSetWithTombstone writes a setting and records the deletion of the
 // caller's sync object id in one transaction, for stores that keep several
 // objects in one setting.

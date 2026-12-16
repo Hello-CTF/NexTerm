@@ -64,7 +64,7 @@ import { SyncCard } from "../../features/settings/SyncCard";
 import { useUi } from "../../app/store";
 
 const LINK = { url: "https://nexterm.example.com", username: "alice", insecure: false, hasPassword: true, verifiedAt: 1700000000000, lastError: "" };
-const OPT_IN = { knownHost: true, aiProfile: false, aiPermission: true, aiGrant: false, preferences: false, stateRules: false, skills: false, memory: false, cron: false };
+const OPT_IN = { knownHost: true, aiProfile: false, aiPermission: true, aiGrant: false, preferences: false, stateRules: false, skills: false, memory: false, cron: false, voice: false };
 
 // The sync toggles live in a secondary dialog; open it from the summary row.
 function openOptInDialog(): void {
@@ -83,7 +83,7 @@ function withClient(node: React.ReactElement): MountedView {
 async function waitForConsole(extraText?: string): Promise<void> {
   await flushUntil(() =>
     document.body.textContent?.includes("Sync now") === true &&
-    document.body.textContent?.includes("1 / 8 on") === true &&
+    document.body.textContent?.includes("1 / 9 on") === true &&
     document.body.textContent?.includes("0 items on the server") === true &&
     (!extraText || document.body.textContent.includes(extraText)),
   );
@@ -188,7 +188,7 @@ describe("Desktop account sync console", () => {
     const text = document.body.textContent ?? "";
     expect(text).toContain("Auto sync");
     expect(text).toContain("Every 60 seconds");
-    expect(text).toContain("1 / 8 on; not enabled: AI model profiles, AI permissions (partial), Appearance and shortcuts, Status rules, AI skills, AI memory, Scheduled tasks");
+    expect(text).toContain("1 / 9 on; not enabled: AI model profiles, AI permissions (partial), Appearance and shortcuts, Status rules, AI skills, AI memory, Voice input, Scheduled tasks");
     openOptInDialog();
 
     const consoleCard = [...document.querySelectorAll("section.nx-card")].find((c) => c.textContent?.includes("Sync now"));
@@ -219,7 +219,7 @@ describe("Desktop account sync console", () => {
     click(knownHost);
     await flushUntil(() =>
       mocks.kindOptInSet.mock.calls.length === 1 &&
-      document.body.textContent?.includes("0 / 8 on") === true && !knownHost.disabled,
+      document.body.textContent?.includes("0 / 9 on") === true && !knownHost.disabled,
     );
     expect(mocks.kindOptInSet).toHaveBeenCalledWith({ knownHost: false });
   });

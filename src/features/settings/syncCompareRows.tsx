@@ -44,6 +44,8 @@ export const COMPARE_KIND_LABELS: Record<string, string> = {
   memory: t("AI memory"),
   cron: t("Scheduled tasks"),
   snippet_steps: t("Snippet steps"),
+  voice_profile: t("Voice input profiles"),
+  voice_preferences: t("Voice input preferences"),
 };
 
 export function compareRowLabel(state: CompareRowState): { text: string; tone: string; hint: string } {
@@ -69,7 +71,7 @@ export function compareRowLabel(state: CompareRowState): { text: string; tone: s
 
 const SUMMARY_KIND_ORDER = [
   "asset", "group", "snippet", "snippet_steps", "credential", "known_host", "ai_profile", "ai_permission",
-  "ai_grant", "preference", "state_rule", "skill", "memory", "cron", "transcript", "tombstone",
+  "ai_grant", "preference", "state_rule", "skill", "memory", "cron", "voice_profile", "voice_preferences", "transcript", "tombstone",
 ];
 
 // Internal bookkeeping objects are not worth a count when they match; a differing one is described plainly.

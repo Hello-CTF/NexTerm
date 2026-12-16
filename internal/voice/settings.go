@@ -4,7 +4,6 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
-	"encoding/json"
 	"strings"
 
 	"github.com/Hello-CTF/NexTerm/internal/ipc"
@@ -24,8 +23,9 @@ const (
 // MaskedKey stands in for a stored key in what the frontend reads; sending it back keeps the key.
 const MaskedKey = "••••••••••••"
 
-// Settings is the voice input configuration of one owner. It is kept in the settings table, per account in browser
-// mode, and does not sync. APIKey holds a vault envelope at rest.
+// Settings is the effective voice input configuration of one recording: a profile's service fields, the synced
+// preferences and the device options flattened together (Config.Resolve). It is also the shape of the single
+// settings blob earlier versions stored, which Migrate reads once. APIKey holds a vault envelope.
 type Settings struct {
 	Provider Provider `json:"provider"`
 	// ProfileID reuses an AI model profile's endpoint, key and proxy instead of a key of its own.
@@ -175,7 +175,7 @@ func (s Settings) Normalized() Settings {
 	return s
 }
 
-// SettingKeyForUser is the settings row of an owner; the shared desktop owner is "".
+// SettingKeyForUser is the settings row of the single blob earlier versions stored; the shared desktop owner is "".
 func SettingKeyForUser(owner string) string {
 	if owner == "" {
 		return "voice.settings"
@@ -183,10 +183,19 @@ func SettingKeyForUser(owner string) string {
 	return "user.voice." + owner
 }
 
-// SettingsStore reads and writes Settings.
+// SettingsStore reads and writes the voice configuration (profiles.go).
 type SettingsStore struct {
 	settings  KV
 	protector func() store.SecretProtector
+	// syncUser names the account whose voice input sync switch decides whether a delete leaves a tombstone,
+	// when the request itself carries no identity (the desktop's linked account).
+	syncUser func(context.Context) (string, bool)
+}
+
+// WithSyncUser sets how a request without an identity finds the account it syncs with.
+func (s *SettingsStore) WithSyncUser(resolve func(context.Context) (string, bool)) *SettingsStore {
+	s.syncUser = resolve
+	return s
 }
 
 // KV is the settings table.
@@ -199,68 +208,6 @@ type KV interface {
 // after start. Without a protector no key is stored.
 func NewSettingsStore(settings KV, protector func() store.SecretProtector) *SettingsStore {
 	return &SettingsStore{settings: settings, protector: protector}
-}
-
-// Load returns the owner's settings with the key still encrypted.
-func (s *SettingsStore) Load(ctx context.Context, owner string) (Settings, error) {
-	raw, found, err := s.settings.SettingGet(ctx, SettingKeyForUser(owner))
-	if err != nil {
-		return Settings{}, err
-	}
-	if !found || strings.TrimSpace(raw) == "" {
-		return DefaultSettings(), nil
-	}
-	var value Settings
-	if err := json.Unmarshal([]byte(raw), &value); err != nil {
-		return Settings{}, msg.Errorf("The voice input settings are corrupted: %w", err)
-	}
-	return value.Normalized(), nil
-}
-
-// Save stores next. A masked key keeps the stored one, an empty key clears it, anything else is encrypted.
-func (s *SettingsStore) Save(ctx context.Context, owner string, next Settings) (Settings, error) {
-	current, err := s.Load(ctx, owner)
-	if err != nil {
-		return Settings{}, err
-	}
-	next = next.Normalized()
-	switch key := strings.TrimSpace(next.APIKey); {
-	case key == MaskedKey && next.Provider == current.Provider:
-		next.APIKey = current.APIKey
-	case key == MaskedKey:
-		// A key belongs to the service it was entered for; another service must not receive it.
-		next.APIKey = ""
-	case key == "":
-		next.APIKey = ""
-	case strings.ContainsAny(key, "\r\n"):
-		return Settings{}, ipc.BadParam(msg.New("The API Key cannot contain line breaks"))
-	default:
-		protector := s.currentProtector()
-		if protector == nil {
-			return Settings{}, ipc.NewError(ipc.CodeVaultLocked, msg.T("The credential vault is unavailable, so the speech recognition key cannot be saved"))
-		}
-		envelope, err := protector.EncryptSecret(ctx, key)
-		if err != nil {
-			return Settings{}, err
-		}
-		next.APIKey = envelope
-	}
-	switch {
-	case next.Verified == VerifyPending:
-		next.Verified = next.Fingerprint()
-	case current.IsVerified() && next.Fingerprint() == current.Verified:
-		next.Verified = current.Verified
-	default:
-		next.Verified = ""
-	}
-	encoded, err := json.Marshal(next)
-	if err != nil {
-		return Settings{}, err
-	}
-	if err := s.settings.SettingSet(ctx, SettingKeyForUser(owner), string(encoded)); err != nil {
-		return Settings{}, err
-	}
-	return next, nil
 }
 
 // Key decrypts the stored key.

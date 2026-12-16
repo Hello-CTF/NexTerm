@@ -368,7 +368,7 @@ export class VoiceController {
     this.silentSamples = 0;
     let settings: VoiceSettings;
     try {
-      settings = await this.deps.api.settings();
+      settings = await this.deps.api.settings(this.target);
     } catch (cause) {
       this.dispatch({ type: "start", engine: "remote", style: "prompt" });
       this.fail(generation, voiceRemoteError(cause));
@@ -444,7 +444,7 @@ export class VoiceController {
   private async startRemote(generation: number): Promise<void> {
     const capture = this.deps.capture();
     this.capture = capture;
-    const session = (this.context ? this.deps.api.start({ context: this.context }) : this.deps.api.start()).then(
+    const session = this.deps.api.start(this.context ? { target: this.target, context: this.context } : { target: this.target }).then(
       (started) => ({ ok: true as const, started }),
       (cause: unknown) => ({ ok: false as const, cause }),
     );

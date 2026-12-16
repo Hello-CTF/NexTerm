@@ -64,7 +64,6 @@ function setup(settings: Partial<VoiceSettings> = {}, target: "chat" | "terminal
   const appends: { seq: number; samples: number[]; reply: ReturnType<typeof deferred<{ partial: string; limit: boolean }>> }[] = [];
   const api = {
     settings: vi.fn(async () => ({ ...SETTINGS, ...settings })),
-    saveSettings: vi.fn(),
     start: vi.fn(() => started.promise.then((value) => ({ maxSeconds: 0, ...value }))),
     append: vi.fn((_id: string, seq: number, audio: string) => {
       const reply = deferred<{ partial: string; limit: boolean }>();
@@ -588,6 +587,16 @@ describe("browser engine corrections", () => {
   });
 });
 
+describe("scene", () => {
+  it("reads the settings and starts the session with the controller's scene, so each scene uses its own profile", async () => {
+    const terminal = setup({}, "terminal");
+    void terminal.controller.start();
+    await settle();
+    expect(terminal.api.settings).toHaveBeenCalledWith("terminal");
+    expect(terminal.api.start).toHaveBeenCalledWith({ target: "terminal" });
+  });
+});
+
 describe("context", () => {
   async function record(settings: Partial<VoiceSettings>) {
     const context = setup({ cleanup: "auto", ...settings });
@@ -606,11 +615,12 @@ describe("context", () => {
 
   it("sends recent output with the recording and the cleanup only when the settings allow it", async () => {
     const on = await record({ useContext: true });
-    expect(on.api.start).toHaveBeenCalledWith({ context: "$ git status\nOn branch main" });
+    expect(on.api.settings).toHaveBeenCalledWith("chat");
+    expect(on.api.start).toHaveBeenCalledWith({ target: "chat", context: "$ git status\nOn branch main" });
     expect(on.api.cleanup).toHaveBeenCalledWith("hello world", "chat", "prompt", "$ git status\nOn branch main");
     const off = await record({ useContext: false });
     expect(off.controller.contextSource).not.toHaveBeenCalled();
-    expect(off.api.start).toHaveBeenCalledWith();
+    expect(off.api.start).toHaveBeenCalledWith({ target: "chat" });
     expect(off.api.cleanup).toHaveBeenCalledWith("hello world", "chat", "prompt");
   });
 
@@ -621,7 +631,7 @@ describe("context", () => {
     };
     void context.controller.start();
     await settle();
-    expect(context.api.start).toHaveBeenCalledWith();
+    expect(context.api.start).toHaveBeenCalledWith({ target: "chat" });
   });
 });
 

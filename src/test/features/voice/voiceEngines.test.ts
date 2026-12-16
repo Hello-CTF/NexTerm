@@ -13,7 +13,7 @@ import {
   VoiceCaptureError,
 } from "../../../features/voice/audioCapture";
 import { browserSpeechAvailable, BrowserSpeechError, createBrowserRecognizer } from "../../../features/voice/browserSpeech";
-import { isRemoteProvider, onVoiceSettings, publishVoiceSettings, voiceApi, type VoiceSettings } from "../../../features/voice/voiceApi";
+import { emptyVoiceProfile, isRemoteProvider, voiceApi, voiceConfigApi, type VoiceSettings } from "../../../features/voice/voiceApi";
 
 const scope = globalThis as Record<string, unknown>;
 
@@ -22,9 +22,9 @@ describe("voiceApi", () => {
 
   it("maps each method to its IPC command and arguments", async () => {
     await voiceApi.settings();
-    await voiceApi.saveSettings({ provider: "openai" } as VoiceSettings);
+    await voiceApi.settings("terminal");
     await voiceApi.start();
-    await voiceApi.start({ language: "zh" });
+    await voiceApi.start({ target: "chat", language: "zh" });
     await voiceApi.append("s1", 3, "AAA=");
     await voiceApi.stop("s1");
     await voiceApi.finalize("t");
@@ -34,9 +34,9 @@ describe("voiceApi", () => {
     await voiceApi.cleanup("ls", "terminal", "command");
     expect(call.mock.calls).toEqual([
       ["voice_settings_get", {}],
-      ["voice_settings_set", { provider: "openai" }],
+      ["voice_settings_get", { target: "terminal" }],
       ["voice_start", {}],
-      ["voice_start", { language: "zh" }],
+      ["voice_start", { target: "chat", language: "zh" }],
       ["voice_append", { sessionId: "s1", seq: 3, audio: "AAA=" }],
       ["voice_stop", { sessionId: "s1" }],
       ["voice_finalize", { text: "t" }],
@@ -53,14 +53,22 @@ describe("voiceApi", () => {
     expect(isRemoteProvider("")).toBe(false);
   });
 
-  it("delivers published settings until the listener unsubscribes", () => {
-    const listener = vi.fn();
-    const off = onVoiceSettings(listener);
-    publishVoiceSettings({ provider: "dashscope" } as VoiceSettings);
-    off();
-    publishVoiceSettings({ provider: "openai" } as VoiceSettings);
-    expect(listener).toHaveBeenCalledTimes(1);
-    expect(listener).toHaveBeenCalledWith({ provider: "dashscope" });
+  it("maps the settings card calls to their IPC commands", async () => {
+    const profile = { ...emptyVoiceProfile(), id: "p1", provider: "deepgram" };
+    const preferences = { hotwords: [], corrections: [], cleanup: "ask", cleanupProfileId: "", chatStyle: "prompt", terminalStyle: "prompt", terminalEnter: false, useContext: false, retryAttempts: 3 };
+    const device = { defaultProfileId: "p1", chatProfileId: "", terminalProfileId: "", silenceThresholdDb: -50, silenceAutoStopSeconds: 6, maxRecordingSeconds: 0, endSilenceMs: 800, sounds: false };
+    await voiceConfigApi.get();
+    await voiceConfigApi.saveProfile(profile);
+    await voiceConfigApi.saveProfile(profile, "tok");
+    await voiceConfigApi.deleteProfile("p1");
+    await voiceConfigApi.saveOptions(preferences, device);
+    expect(call.mock.calls).toEqual([
+      ["voice_config_get", {}],
+      ["voice_profile_save", { profile }],
+      ["voice_profile_save", { profile, verifyToken: "tok" }],
+      ["voice_profile_delete", { id: "p1" }],
+      ["voice_options_set", { preferences, device }],
+    ]);
   });
 });
 

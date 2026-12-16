@@ -13,7 +13,6 @@ vi.mock("../../../features/voice/voiceApi", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../../../features/voice/voiceApi")>()),
   voiceApi: {
     settings: vi.fn(async () => ({ ...mocks.settings })),
-    saveSettings: vi.fn(),
     start: vi.fn(),
     append: vi.fn(),
     stop: vi.fn(),

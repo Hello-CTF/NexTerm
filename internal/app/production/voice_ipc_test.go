@@ -136,25 +136,67 @@ func (h *voiceHarness) call(t *testing.T, ctx context.Context, command string, a
 	return nil
 }
 
+// saveFlat stores flat settings the way the card does: the service fields into the default profile (created when
+// there is none), the rest as options. out receives the effective default settings.
+func (h *voiceHarness) saveFlat(t *testing.T, ctx context.Context, input voiceSettingsDTO, out *voiceSettingsDTO) *ipc.Error {
+	t.Helper()
+	return h.saveFlatVerified(t, ctx, input, "", out)
+}
+
+func (h *voiceHarness) saveFlatVerified(t *testing.T, ctx context.Context, input voiceSettingsDTO, token string, out *voiceSettingsDTO) *ipc.Error {
+	t.Helper()
+	var config voiceConfigDTO
+	if err := h.call(t, ctx, "voice_config_get", struct{}{}, &config); err != nil {
+		return err
+	}
+	profile := voiceProfileDTO{
+		ID: config.Device.DefaultProfileID, Provider: input.Provider, ProfileID: input.ProfileID, BaseURL: input.BaseURL,
+		APIKey: input.APIKey, AppID: input.AppID, Model: input.Model, Region: input.Region, ResourceID: input.ResourceID, Language: input.Language,
+	}
+	var saved voiceProfileSaveDTO
+	if err := h.call(t, ctx, "voice_profile_save", voiceProfileSaveRequest{Profile: profile, VerifyToken: token}, &saved); err != nil {
+		return err
+	}
+	options := voiceOptionsRequest{
+		Preferences: voicePreferencesDTO{
+			Hotwords: input.Hotwords, Corrections: input.Corrections, Cleanup: input.Cleanup, CleanupProfileID: input.CleanupProfileID,
+			ChatStyle: input.ChatStyle, TerminalStyle: input.TerminalStyle, TerminalEnter: input.TerminalEnter, UseContext: input.UseContext,
+			RetryAttempts: input.RetryAttempts,
+		},
+		Device: voiceDeviceDTO{
+			DefaultProfileID: saved.ID, ChatProfileID: config.Device.ChatProfileID, TerminalProfileID: config.Device.TerminalProfileID,
+			SilenceThresholdDB: input.SilenceThresholdDB, SilenceAutoStopSeconds: input.SilenceAutoStopSeconds,
+			MaxRecordingSeconds: input.MaxRecordingSeconds, EndSilenceMs: input.EndSilenceMs, Sounds: input.Sounds,
+		},
+	}
+	if err := h.call(t, ctx, "voice_options_set", options, nil); err != nil {
+		return err
+	}
+	if out == nil {
+		return nil
+	}
+	return h.call(t, ctx, "voice_settings_get", voiceSettingsRequest{}, out)
+}
+
 func TestVoiceSettingsMaskKey(t *testing.T) {
 	h := newVoiceHarness(t, true, nil)
 	ctx := context.Background()
 	var saved voiceSettingsDTO
-	if err := h.call(t, ctx, "voice_settings_set", voiceSettingsDTO{Provider: "volcengine", APIKey: "vk-secret", TerminalEnter: true}, &saved); err != nil {
+	if err := h.saveFlat(t, ctx, voiceSettingsDTO{Provider: "volcengine", APIKey: "vk-secret", TerminalEnter: true}, &saved); err != nil {
 		t.Fatal(err)
 	}
 	if saved.APIKey != voice.MaskedKey || saved.Provider != "volcengine" || !saved.TerminalEnter || saved.Cleanup != "ask" || saved.TerminalStyle != "prompt" {
 		t.Fatalf("saved = %+v", saved)
 	}
 	var loaded voiceSettingsDTO
-	if err := h.call(t, ctx, "voice_settings_get", struct{}{}, &loaded); err != nil {
+	if err := h.call(t, ctx, "voice_settings_get", voiceSettingsRequest{}, &loaded); err != nil {
 		t.Fatal(err)
 	}
 	if loaded.APIKey != voice.MaskedKey {
 		t.Fatalf("loaded key = %q", loaded.APIKey)
 	}
 	loaded.Language = "zh"
-	if err := h.call(t, ctx, "voice_settings_set", loaded, &saved); err != nil {
+	if err := h.saveFlat(t, ctx, loaded, &saved); err != nil {
 		t.Fatal(err)
 	}
 	var started voiceStartDTO
@@ -169,7 +211,7 @@ func TestVoiceSettingsMaskKey(t *testing.T) {
 	}
 	// The user's cap shortens the provider's limit.
 	loaded.MaxRecordingSeconds = 45
-	if err := h.call(t, ctx, "voice_settings_set", loaded, &saved); err != nil {
+	if err := h.saveFlat(t, ctx, loaded, &saved); err != nil {
 		t.Fatal(err)
 	}
 	if err := h.call(t, ctx, "voice_start", voiceStartRequest{}, &started); err != nil {
@@ -185,7 +227,7 @@ func TestVoiceSessionFlowIsPerAccount(t *testing.T) {
 	h := newVoiceHarness(t, false, nil)
 	alice := ipc.WithUserID(context.Background(), "alice")
 	bob := ipc.WithUserID(context.Background(), "bob")
-	if err := h.call(t, alice, "voice_settings_set", voiceSettingsDTO{Provider: "openai", BaseURL: "http://127.0.0.1:9/v1"}, nil); err != nil {
+	if err := h.saveFlat(t, alice, voiceSettingsDTO{Provider: "openai", BaseURL: "http://127.0.0.1:9/v1"}, nil); err != nil {
 		t.Fatal(err)
 	}
 	// Bob has not configured a remote provider.
@@ -238,7 +280,7 @@ func TestVoiceReusesAIProfileCredentials(t *testing.T) {
 	})
 	ctx := context.Background()
 	start := func(settings voiceSettingsDTO) (*ipc.Error, voice.Credentials) {
-		if err := h.call(t, ctx, "voice_settings_set", settings, nil); err != nil {
+		if err := h.saveFlat(t, ctx, settings, nil); err != nil {
 			t.Fatal(err)
 		}
 		var started voiceStartDTO
@@ -277,7 +319,7 @@ func TestVoiceReusesAIProfileCredentials(t *testing.T) {
 func TestVoiceCleanupStyles(t *testing.T) {
 	h := newVoiceHarness(t, true, nil)
 	ctx := context.Background()
-	if err := h.call(t, ctx, "voice_settings_set", voiceSettingsDTO{Provider: "browser", ChatStyle: "plain", TerminalStyle: "prompt"}, nil); err != nil {
+	if err := h.saveFlat(t, ctx, voiceSettingsDTO{Provider: "browser", ChatStyle: "plain", TerminalStyle: "prompt"}, nil); err != nil {
 		t.Fatal(err)
 	}
 	var result voiceCleanupDTO
@@ -333,8 +375,8 @@ func TestVoiceSettingsDTORoundTrip(t *testing.T) {
 			t.Fatalf("unhandled field kind %s", field.Kind())
 		}
 	}
-	// The token is input only and the verified flag output only.
-	dto.VerifyToken = ""
+	// The profile ID only tells a test which stored key a mask stands for, and the verified flag is output only.
+	dto.VoiceProfileID = ""
 	if got := voiceSettingsToDTO(voiceSettingsFromDTO(dto), dto.Verified); !reflect.DeepEqual(got, dto) {
 		t.Fatalf("round trip lost data:\n got %+v\nwant %+v", got, dto)
 	}
@@ -344,10 +386,15 @@ func TestVoiceTestRunsUnsavedSettingsAndMarksThemVerified(t *testing.T) {
 	h := newVoiceHarness(t, false, nil)
 	alice := ipc.WithUserID(context.Background(), "alice")
 	bob := ipc.WithUserID(context.Background(), "bob")
-	if err := h.call(t, alice, "voice_settings_set", voiceSettingsDTO{Provider: "dashscope", APIKey: "sk-stored"}, nil); err != nil {
+	if err := h.saveFlat(t, alice, voiceSettingsDTO{Provider: "dashscope", APIKey: "sk-stored"}, nil); err != nil {
 		t.Fatal(err)
 	}
-	draft := voiceSettingsDTO{Provider: "openai", BaseURL: "https://api.groq.com/openai/v1", APIKey: "gsk-typed", Model: "whisper-large-v3-turbo"}
+	var config voiceConfigDTO
+	if err := h.call(t, alice, "voice_config_get", struct{}{}, &config); err != nil || len(config.Profiles) != 1 {
+		t.Fatalf("config = %+v, %v", config, err)
+	}
+	profileID := config.Profiles[0].ID
+	draft := voiceSettingsDTO{VoiceProfileID: profileID, Provider: "openai", BaseURL: "https://api.groq.com/openai/v1", APIKey: "gsk-typed", Model: "whisper-large-v3-turbo"}
 	runTest := func(ctx context.Context, input voiceSettingsDTO) voiceStopDTO {
 		t.Helper()
 		var started voiceStartDTO
@@ -360,6 +407,11 @@ func TestVoiceTestRunsUnsavedSettingsAndMarksThemVerified(t *testing.T) {
 		}
 		return stopped
 	}
+	// A masked key in a test stands for the edited profile's stored key while the service stays the same.
+	runTest(alice, voiceSettingsDTO{VoiceProfileID: profileID, Provider: "dashscope", APIKey: voice.MaskedKey})
+	if got := <-h.opened; got.APIKey != "sk-stored" {
+		t.Fatalf("masked key resolved to %q", got.APIKey)
+	}
 	stopped := runTest(alice, draft)
 	if got := <-h.opened; got.Provider != voice.ProviderOpenAI || got.APIKey != "gsk-typed" || got.BaseURL != draft.BaseURL {
 		t.Fatalf("test credentials = %+v", got)
@@ -369,43 +421,87 @@ func TestVoiceTestRunsUnsavedSettingsAndMarksThemVerified(t *testing.T) {
 	}
 	// Testing saved nothing.
 	var loaded voiceSettingsDTO
-	if err := h.call(t, alice, "voice_settings_get", struct{}{}, &loaded); err != nil || loaded.Provider != "dashscope" || loaded.Verified {
+	if err := h.call(t, alice, "voice_settings_get", voiceSettingsRequest{}, &loaded); err != nil || loaded.Provider != "dashscope" || loaded.Verified {
 		t.Fatalf("settings after test = %+v, %v", loaded, err)
 	}
 	// Another account cannot use the token, and a changed model does not match it.
-	other := draft
-	other.VerifyToken = stopped.VerifyToken
 	var saved voiceSettingsDTO
-	if err := h.call(t, bob, "voice_settings_set", other, &saved); err != nil || saved.Verified {
+	if err := h.saveFlatVerified(t, bob, draft, stopped.VerifyToken, &saved); err != nil || saved.Verified {
 		t.Fatalf("bob redeemed alice's token: %+v, %v", saved, err)
 	}
-	changed := other
+	changed := draft
 	changed.Model = "whisper-1"
-	if err := h.call(t, alice, "voice_settings_set", changed, &saved); err != nil || saved.Verified {
+	if err := h.saveFlatVerified(t, alice, changed, stopped.VerifyToken, &saved); err != nil || saved.Verified {
 		t.Fatalf("changed model verified: %+v, %v", saved, err)
 	}
 	// The tested settings, saved with the token, are verified; the mark survives a reload and an unrelated edit.
-	if err := h.call(t, alice, "voice_settings_set", other, &saved); err != nil || !saved.Verified {
+	if err := h.saveFlatVerified(t, alice, draft, stopped.VerifyToken, &saved); err != nil || !saved.Verified {
 		t.Fatalf("tested settings not verified: %+v, %v", saved, err)
 	}
 	saved.Language = "en"
-	if err := h.call(t, alice, "voice_settings_set", saved, &saved); err != nil || !saved.Verified {
+	saved.APIKey = voice.MaskedKey
+	if err := h.saveFlat(t, alice, saved, &saved); err != nil || !saved.Verified {
 		t.Fatalf("unrelated edit dropped the mark: %+v, %v", saved, err)
 	}
 	// A token works once.
-	if err := h.call(t, alice, "voice_settings_set", changed, &saved); err != nil || saved.Verified {
+	if err := h.saveFlatVerified(t, alice, changed, stopped.VerifyToken, &saved); err != nil || saved.Verified {
 		t.Fatalf("reused token: %+v, %v", saved, err)
 	}
-
-	// A masked key in the test stands for the stored key of the same service.
-	stored := voiceSettingsDTO{Provider: "openai", BaseURL: "https://api.groq.com/openai/v1", APIKey: voice.MaskedKey}
-	runTest(alice, stored)
-	if got := <-h.opened; got.APIKey != "gsk-typed" {
-		t.Fatalf("masked key resolved to %q", got.APIKey)
-	}
-	switched := voiceSettingsDTO{Provider: "dashscope", APIKey: voice.MaskedKey}
+	// The masked key never crosses services.
+	switched := voiceSettingsDTO{VoiceProfileID: profileID, Provider: "dashscope", APIKey: voice.MaskedKey}
 	if err := h.call(t, alice, "voice_start", voiceStartRequest{Test: &switched}, nil); err == nil || err.Code != ipc.CodeUnsupported {
 		t.Fatalf("masked key crossed services: %v", err)
+	}
+}
+
+// Each scene records with its own profile when one is chosen and with the default otherwise; deleting the chosen
+// profile falls back to the default.
+func TestVoiceSceneProfiles(t *testing.T) {
+	h := newVoiceHarness(t, true, nil)
+	ctx := context.Background()
+	var first, second voiceProfileSaveDTO
+	if err := h.call(t, ctx, "voice_profile_save", voiceProfileSaveRequest{Profile: voiceProfileDTO{Name: "Cloud", Provider: "deepgram", APIKey: "dg"}}, &first); err != nil {
+		t.Fatal(err)
+	}
+	if err := h.call(t, ctx, "voice_profile_save", voiceProfileSaveRequest{Profile: voiceProfileDTO{Name: "Local", Provider: "openai", BaseURL: "http://127.0.0.1:9/v1", Language: "en"}}, &second); err != nil {
+		t.Fatal(err)
+	}
+	config := second.Config
+	if len(config.Profiles) != 2 || config.Device.DefaultProfileID != first.ID || config.Profiles[0].APIKey != voice.MaskedKey {
+		t.Fatalf("config = %+v", config)
+	}
+	config.Device.TerminalProfileID = second.ID
+	if err := h.call(t, ctx, "voice_options_set", voiceOptionsRequest{Preferences: config.Preferences, Device: config.Device}, &config); err != nil {
+		t.Fatal(err)
+	}
+	start := func(target string) voice.Credentials {
+		t.Helper()
+		var started voiceStartDTO
+		if err := h.call(t, ctx, "voice_start", voiceStartRequest{Target: target}, &started); err != nil {
+			t.Fatal(err)
+		}
+		_ = h.call(t, ctx, "voice_cancel", voiceSessionRequest{SessionID: started.SessionID}, nil)
+		<-h.options
+		return <-h.opened
+	}
+	if got := start("terminal"); got.Provider != voice.ProviderOpenAI || got.BaseURL != "http://127.0.0.1:9/v1" {
+		t.Fatalf("terminal = %+v", got)
+	}
+	if got := start("chat"); got.Provider != voice.ProviderDeepgram || got.APIKey != "dg" {
+		t.Fatalf("chat = %+v", got)
+	}
+	var effective voiceSettingsDTO
+	if err := h.call(t, ctx, "voice_settings_get", voiceSettingsRequest{Target: "terminal"}, &effective); err != nil || effective.Provider != "openai" || effective.Language != "en" {
+		t.Fatalf("terminal settings = %+v, %v", effective, err)
+	}
+	if err := h.call(t, ctx, "voice_profile_delete", voiceProfileDeleteRequest{ID: second.ID}, &config); err != nil {
+		t.Fatal(err)
+	}
+	if config.Device.TerminalProfileID != "" || len(config.Profiles) != 1 {
+		t.Fatalf("after delete = %+v", config)
+	}
+	if got := start("terminal"); got.Provider != voice.ProviderDeepgram {
+		t.Fatalf("terminal after delete = %+v", got)
 	}
 }
 
@@ -413,7 +509,7 @@ func TestVoiceHotwordsAndCorrections(t *testing.T) {
 	h := newVoiceHarness(t, true, nil)
 	ctx := context.Background()
 	var loaded voiceSettingsDTO
-	if err := h.call(t, ctx, "voice_settings_get", struct{}{}, &loaded); err != nil {
+	if err := h.call(t, ctx, "voice_settings_get", voiceSettingsRequest{}, &loaded); err != nil {
 		t.Fatal(err)
 	}
 	if loaded.Hotwords == nil || loaded.Corrections == nil {
@@ -425,7 +521,7 @@ func TestVoiceHotwordsAndCorrections(t *testing.T) {
 		Corrections: []voiceCorrectionDTO{{From: "最终", To: "final "}, {From: "", To: "x"}},
 	}
 	var saved voiceSettingsDTO
-	if err := h.call(t, ctx, "voice_settings_set", input, &saved); err != nil {
+	if err := h.saveFlat(t, ctx, input, &saved); err != nil {
 		t.Fatal(err)
 	}
 	if strings.Join(saved.Hotwords, "|") != "NexTerm|kubectl" || len(saved.Corrections) != 1 {
@@ -479,7 +575,7 @@ func TestVoiceContextOnlyWhenTurnedOn(t *testing.T) {
 		return options
 	}
 	settings := voiceSettingsDTO{Provider: "volcengine", APIKey: "vk", Cleanup: "auto"}
-	if err := h.call(t, ctx, "voice_settings_set", settings, nil); err != nil {
+	if err := h.saveFlat(t, ctx, settings, nil); err != nil {
 		t.Fatal(err)
 	}
 	if options := start(); len(options.Context) != 0 {
@@ -494,7 +590,7 @@ func TestVoiceContextOnlyWhenTurnedOn(t *testing.T) {
 
 	settings.APIKey = voice.MaskedKey
 	settings.UseContext = true
-	if err := h.call(t, ctx, "voice_settings_set", settings, nil); err != nil {
+	if err := h.saveFlat(t, ctx, settings, nil); err != nil {
 		t.Fatal(err)
 	}
 	options := start()
@@ -542,7 +638,7 @@ func TestVoiceStreamingProvidersWithoutProfileReuseUseTheirOwnKey(t *testing.T) 
 	h := newVoiceHarness(t, true, map[string]profiles.Profile{"p1": {ID: "p1", APIKey: "profile-key", Kind: provider.KindOpenAI, BaseURL: "https://api.openai.com/v1"}})
 	ctx := context.Background()
 	// A stale profile choice from another provider is ignored: Deepgram has no AI profile to borrow from.
-	if err := h.call(t, ctx, "voice_settings_set", voiceSettingsDTO{Provider: "deepgram", APIKey: "dg-key", ProfileID: "p1"}, nil); err != nil {
+	if err := h.saveFlat(t, ctx, voiceSettingsDTO{Provider: "deepgram", APIKey: "dg-key", ProfileID: "p1"}, nil); err != nil {
 		t.Fatal(err)
 	}
 	var started voiceStartDTO
@@ -561,7 +657,7 @@ func TestVoiceStreamingProvidersWithoutProfileReuseUseTheirOwnKey(t *testing.T) 
 func TestVoiceAssemblyAIIsAStreamingProvider(t *testing.T) {
 	h := newVoiceHarness(t, true, nil)
 	ctx := context.Background()
-	if err := h.call(t, ctx, "voice_settings_set", voiceSettingsDTO{Provider: "assemblyai", APIKey: "aai-key", EndSilenceMs: 1500}, nil); err != nil {
+	if err := h.saveFlat(t, ctx, voiceSettingsDTO{Provider: "assemblyai", APIKey: "aai-key", EndSilenceMs: 1500}, nil); err != nil {
 		t.Fatal(err)
 	}
 	var started voiceStartDTO
