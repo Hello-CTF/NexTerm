@@ -3,7 +3,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, createElement } from "react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { chooseSelectOption, click, clickButton, flushUntil, mount, setInputValue, type MountedView } from "./reactTestUtils";
+import { chooseSelectOption, click, clickButton, deferred, flushUntil, mount, setInputValue, type MountedView } from "./reactTestUtils";
 import type { KubeStreamEvent } from "../../ipc/kubeApi";
 
 const mocks = vi.hoisted(() => ({
@@ -346,5 +346,47 @@ describe("KubePanel", () => {
     act(() => mounted!.root.render(render(true)));
     await flushUntil(() => mounted!.container.querySelector('tr[aria-selected="true"]')?.textContent?.includes("web-3") === true);
     expect(mocks.toast.mock.calls.some(([kind]) => kind === "info")).toBe(false);
+  });
+
+  it("drops a search hit when the user picks another kind before its list arrives", async () => {
+    const first = deferred<unknown>();
+    let deploymentLists = 0;
+    mocks.list.mockImplementation(async (_asset: string, resource: { resource: string }) => {
+      if (resource.resource !== "deployments") return { columns: COLUMNS, rows: [row("web-1", "Running")], resourceVersion: "10", truncated: false };
+      deploymentLists += 1;
+      if (deploymentLists === 1) return first.promise;
+      return { columns: COLUMNS, rows: [{ uid: "uid-api", name: "api", namespace: "apps", cells: ["api", "Ready"] }], resourceVersion: "10", truncated: false };
+    });
+    requestKubeFocus("k-1", { resource: { group: "apps", version: "v1", resource: "deployments" }, namespace: "apps", name: "api" });
+    mountPanel();
+    await flushUntil(() => deploymentLists === 1);
+    chooseSelectOption(mounted!.container, "Resource kind", "Pod");
+    await flushUntil(() => tableText().includes("web-1"));
+    chooseSelectOption(mounted!.container, "Resource kind", "Deployment");
+    await flushUntil(() => tableText().includes("api"));
+    await act(async () => undefined);
+    expect(mounted!.container.querySelector('tr[aria-selected="true"]')).toBeNull();
+    expect(mocks.toast.mock.calls.some(([kind]) => kind === "info")).toBe(false);
+    await act(async () => first.resolve({ columns: COLUMNS, rows: [], resourceVersion: "1", truncated: false }));
+  });
+
+  it("drops a search hit when the user picks another namespace before its list arrives", async () => {
+    const first = deferred<unknown>();
+    let calls = 0;
+    mocks.list.mockImplementation(async (_asset: string, _resource: unknown, namespace: string) => {
+      calls += 1;
+      if (calls === 1) return first.promise;
+      return { columns: COLUMNS, rows: [{ uid: `uid-${namespace}`, name: `web-${namespace}`, namespace, cells: [`web-${namespace}`, "Running"] }], resourceVersion: "10", truncated: false };
+    });
+    requestKubeFocus("k-1", { resource: { group: "", version: "v1", resource: "pods" }, namespace: "apps", name: "web-apps" });
+    mountPanel();
+    await flushUntil(() => calls === 1);
+    chooseSelectOption(mounted!.container, "Namespace", "kube-system");
+    await flushUntil(() => tableText().includes("web-kube-system"));
+    chooseSelectOption(mounted!.container, "Namespace", "apps");
+    await flushUntil(() => tableText().includes("web-apps"));
+    await act(async () => undefined);
+    expect(mounted!.container.querySelector('tr[aria-selected="true"]')).toBeNull();
+    await act(async () => first.resolve({ columns: COLUMNS, rows: [], resourceVersion: "1", truncated: false }));
   });
 });

@@ -161,6 +161,10 @@ export function KubePanel({ assetId, visible }: { assetId: string; visible: bool
     ...(namespaces.data ?? (currentNamespace !== ALL_NAMESPACES ? [currentNamespace] : [])).map((name) => ({ value: name, label: name })),
   ];
   const can = access.data ?? { delete: true, patch: true, scale: true, exec: true, logs: true, portForward: true, checked: false };
+  const chooseNamespace = (value: string) => {
+    setPendingObject(null);
+    setNamespace(value);
+  };
   const forwardKind = sameResource(resource, PODS) ? "pod" : sameResource(resource, SERVICES) ? "service" : null;
 
   // guarded runs a mutating action; a production challenge opens the typed confirmation and runs it again.
@@ -225,7 +229,7 @@ export function KubePanel({ assetId, visible }: { assetId: string; visible: bool
         <button type="button" className="nx-btn nx-btn-outline" aria-pressed={view === "helm"} onClick={() => setView(view === "helm" ? "resources" : "helm")}>
           {view === "helm" ? t("Resources") : t("Helm releases")}
         </button>
-        {view === "helm" && <Select ariaLabel={t("Namespace")} value={currentNamespace} options={namespaceOptions} onChange={setNamespace} />}
+        {view === "helm" && <Select ariaLabel={t("Namespace")} value={currentNamespace} options={namespaceOptions} onChange={chooseNamespace} />}
       </div>
       {view === "helm" && (
         <KubeHelm assetId={assetId} namespace={currentNamespace === ALL_NAMESPACES ? "" : currentNamespace} onProductionChallenge={challengeYaml} />
@@ -239,11 +243,14 @@ export function KubePanel({ assetId, visible }: { assetId: string; visible: bool
               options={kindOptions}
               onChange={(key) => {
                 const next = resources.find((item) => resourceKey(item) === key);
-                if (next) setResource({ group: next.group, version: next.version, resource: next.resource });
+                if (!next) return;
+                // The user's own choice replaces an object a search asked for that is not listed yet.
+                setPendingObject(null);
+                setResource({ group: next.group, version: next.version, resource: next.resource });
               }}
             />
             {(!current || current.namespaced) && (
-              <Select ariaLabel={t("Namespace")} value={currentNamespace} options={namespaceOptions} onChange={setNamespace} />
+              <Select ariaLabel={t("Namespace")} value={currentNamespace} options={namespaceOptions} onChange={chooseNamespace} />
             )}
             <input className="nx-input w-48" placeholder={t("Filter by name")} aria-label={t("Filter by name")} value={filter} onChange={(event) => setFilter(event.target.value)} />
             <button type="button" className="nx-btn nx-btn-outline" onClick={table.reload}>{t("Refresh")}</button>

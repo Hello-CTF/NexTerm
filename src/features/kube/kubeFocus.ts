@@ -42,3 +42,11 @@ export function requestKubeFocus(assetId: string, target: KubeFocusTarget): numb
 export function clearKubeFocus(assetId: string, nonce: number): void {
   useKubeFocus.getState().clear(assetId, nonce);
 }
+
+// A request no cluster tab has taken this long after the tab was opened is dropped, so a later manual open of that
+// cluster does not jump to an old hit.
+export const KUBE_FOCUS_EXPIRY_MS = 10_000;
+
+export function expireKubeFocus(assetId: string, nonce: number, delay = KUBE_FOCUS_EXPIRY_MS): void {
+  setTimeout(() => clearKubeFocus(assetId, nonce), delay);
+}

@@ -8,7 +8,7 @@ import { Select } from "../../ui/Select";
 import { t } from "../../i18n";
 import { ProductionEnvironmentBadge } from "../production/ProductionWarning";
 import { useAssetProductionClassification } from "../production/productionSettings";
-import { clearKubeFocus, requestKubeFocus, type KubeFocusTarget } from "./kubeFocus";
+import { clearKubeFocus, expireKubeFocus, requestKubeFocus, type KubeFocusTarget } from "./kubeFocus";
 
 const INTERVALS = [0, 30_000, 60_000, 300_000];
 
@@ -18,7 +18,10 @@ async function openCluster(assetId: string, pushToast: (kind: "error", text: str
   const nonce = target ? requestKubeFocus(assetId, target) : null;
   try {
     const outcome = await connectAsset(await assetApi.get(assetId));
-    if (!outcome.ok && nonce !== null) clearKubeFocus(assetId, nonce);
+    if (nonce !== null) {
+      if (outcome.ok) expireKubeFocus(assetId, nonce);
+      else clearKubeFocus(assetId, nonce);
+    }
   } catch (cause) {
     if (nonce !== null) clearKubeFocus(assetId, nonce);
     pushToast("error", describeError(cause));
