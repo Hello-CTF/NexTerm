@@ -114,3 +114,49 @@ func TestDeviceOnlySettingsStayOutOfSync(t *testing.T) {
 		}
 	}
 }
+
+// A value carried over from before the settings synced is dated when the device saved it, so a choice made later on
+// another device wins in both orders: pushed before the carried-over value, or pulled after it.
+func TestCarriedOverPreferenceLosesToLaterChoice(t *testing.T) {
+	server := newTestSyncServer(t)
+	server.createUser(t, "alice", "alice-pw-123")
+	deviceA := newTestDevice(t)
+	deviceB := newTestDevice(t)
+	userID := serverUserID(t, server, "alice", "alice-pw-123")
+	for _, device := range []*testDevice{deviceA, deviceB} {
+		enableDeviceKindOptIn(t, device, userID)
+	}
+	ctx := context.Background()
+	const key = "ai.maxTurns"
+	value := func(device *testDevice) string {
+		t.Helper()
+		values, err := account.NewPreferences(device.db).UserOverrides(ctx, userID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return string(values[key])
+	}
+	carriedAt := ids.NowMS() - 60_000
+
+	// B chose 40 and pushed it; A then carries over its older device value before its first pull.
+	if _, err := account.NewPreferences(deviceB.db).UpdateUserOverrides(ctx, userID, map[string]json.RawMessage{key: json.RawMessage("40")}, nil); err != nil {
+		t.Fatal(err)
+	}
+	syncDevice(t, deviceB, server, "alice", "alice-pw-123")
+	if stored, err := account.NewPreferences(deviceA.db).ImportUserOverride(ctx, userID, key, json.RawMessage("12"), carriedAt); err != nil || !stored {
+		t.Fatalf("carry over = %v, %v", stored, err)
+	}
+	syncDevice(t, deviceA, server, "alice", "alice-pw-123")
+	syncDevice(t, deviceB, server, "alice", "alice-pw-123")
+	if value(deviceA) != "40" || value(deviceB) != "40" {
+		t.Fatalf("after the pull A=%s B=%s, want the later choice 40 on both", value(deviceA), value(deviceB))
+	}
+
+	// A carried-over value never replaces one the account already has.
+	if stored, err := account.NewPreferences(deviceA.db).ImportUserOverride(ctx, userID, key, json.RawMessage("7"), carriedAt); err != nil || stored {
+		t.Fatalf("carry over onto an existing value = %v, %v", stored, err)
+	}
+	if value(deviceA) != "40" {
+		t.Fatalf("existing value replaced with %s", value(deviceA))
+	}
+}

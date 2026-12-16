@@ -617,6 +617,25 @@ func (p *Preferences) UpdateUserOverrides(ctx context.Context, userID string, se
 	return updated, nil
 }
 
+type preferenceDatedInserter interface {
+	SettingInsertAt(ctx context.Context, key, value string, updatedAt int64) (bool, error)
+}
+
+// ImportUserOverride stores a value carried over from before the preference synced, dated updatedAt (when the
+// device value was last saved) so any choice made later on any device wins over it in sync. It stores nothing
+// when the account already has a value for the key, and reports whether it stored the value.
+func (p *Preferences) ImportUserOverride(ctx context.Context, userID, key string, raw json.RawMessage, updatedAt int64) (bool, error) {
+	canonical, err := validatePreferenceValue(key, raw)
+	if err != nil {
+		return false, err
+	}
+	inserter, ok := p.store.(preferenceDatedInserter)
+	if !ok {
+		return false, ipc.NewError(ipc.CodeUnsupported, msg.T("Settings storage is not configured"))
+	}
+	return inserter.SettingInsertAt(ctx, preferenceUserKeyPrefix(userID)+key, canonical, updatedAt)
+}
+
 // MergePreferences merges effective values with "override wins over default"; an explicit null (unbind) is also a valid override.
 func MergePreferences(defaults, overrides map[string]json.RawMessage) map[string]json.RawMessage {
 	merged := make(map[string]json.RawMessage, len(defaults)+len(overrides))

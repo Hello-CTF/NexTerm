@@ -733,3 +733,31 @@ func TestRunAndNotificationPreferencesValidate(t *testing.T) {
 		}
 	}
 }
+
+// A carried-over value is stored dated as given only where the account has none, and is validated like any other.
+func TestImportUserOverrideIsDatedAndNeverReplaces(t *testing.T) {
+	ctx := context.Background()
+	preferences := testPreferences(t)
+	userID := ids.New()
+	stored, err := preferences.ImportUserOverride(ctx, userID, "ai.maxTurns", json.RawMessage("12"), 1234)
+	if err != nil || !stored {
+		t.Fatalf("import = %v, %v", stored, err)
+	}
+	dater := preferences.store.(interface {
+		SettingUpdatedAt(context.Context, string) (int64, bool, error)
+	})
+	if updatedAt, found, err := dater.SettingUpdatedAt(ctx, preferenceUserKeyPrefix(userID)+"ai.maxTurns"); err != nil || !found || updatedAt != 1234 {
+		t.Fatalf("imported row dated %d (found=%v, err=%v), want 1234", updatedAt, found, err)
+	}
+	stored, err = preferences.ImportUserOverride(ctx, userID, "ai.maxTurns", json.RawMessage("30"), 9999)
+	if err != nil || stored {
+		t.Fatalf("import over a value = %v, %v", stored, err)
+	}
+	overrides, err := preferences.UserOverrides(ctx, userID)
+	if err != nil || string(overrides["ai.maxTurns"]) != "12" {
+		t.Fatalf("overrides = %v, %v", overrides, err)
+	}
+	if _, err := preferences.ImportUserOverride(ctx, userID, "ai.recordEvidence", json.RawMessage(`"no"`), 1); err == nil {
+		t.Fatal("an invalid value was imported")
+	}
+}

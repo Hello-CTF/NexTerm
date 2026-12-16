@@ -1616,6 +1616,7 @@
   "The AI reply contains no rule": "AI 的回覆中沒有規則",
   "The AI reply is not a valid rule: %w": "AI 的回覆不是有效的規則：%w",
   "The AI request has no account identity": "AI 請求缺少帳號身分",
+  "The AI run settings cannot be saved while the sync account is locked": "同步帳號處於鎖定狀態時無法儲存 AI 執行設定",
   "The AI run store does not support pagination": "AI 執行儲存不支援分頁",
   "The AI run store lacks conditional completion support": "AI 執行儲存缺少條件完成能力",
   "The AI service failed repeatedly and requests are paused; try again later": "AI 服務連續失敗，已暫停請求，請稍後重試",

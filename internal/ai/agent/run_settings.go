@@ -39,13 +39,42 @@ type RunSettingsStore interface {
 	SettingSet(context.Context, string, string) error
 }
 
-// RunPreferences reads and writes the caller's account preferences: the server account of the request, or on the
-// desktop the linked sync account. ok is false when the caller has no account preferences (a desktop without a sync
-// account, open access); the run settings then stay in the setting table.
-type RunPreferences interface {
-	RunPreferences(ctx context.Context) (defaults, overrides map[string]json.RawMessage, ok bool)
-	UpdateRunPreferences(ctx context.Context, set map[string]json.RawMessage) error
+// runSettingsDater reads when a setting row was last saved; the copy into the account carries that time.
+type runSettingsDater interface {
+	SettingUpdatedAt(context.Context, string) (int64, bool, error)
 }
+
+// RunPreferenceState tells whether the caller's account preferences can be used.
+type RunPreferenceState int
+
+const (
+	// RunPreferencesNone: the caller has no account (a desktop without a sync link, an ownerless server run).
+	RunPreferencesNone RunPreferenceState = iota
+	// RunPreferencesAvailable: AccountID names the account and its layers are loaded.
+	RunPreferencesAvailable
+	// RunPreferencesUnreadable: an account is linked but cannot be read now (a locked vault).
+	RunPreferencesUnreadable
+)
+
+// RunPreferenceView is the caller's account preference layers; Defaults (the server default) is also set without an account.
+type RunPreferenceView struct {
+	State     RunPreferenceState
+	AccountID string
+	Defaults  map[string]json.RawMessage
+	Overrides map[string]json.RawMessage
+}
+
+// RunPreferences reaches the caller's account preferences: the server account of the request, or on the desktop the
+// linked sync account.
+type RunPreferences interface {
+	RunPreferences(ctx context.Context) RunPreferenceView
+	UpdateRunPreferences(ctx context.Context, accountID string, set map[string]json.RawMessage) error
+	// ImportRunPreference stores a value carried over from before the settings synced, dated updatedAt, unless the
+	// account already has one; it reports whether it stored the value.
+	ImportRunPreference(ctx context.Context, accountID, key string, value json.RawMessage, updatedAt int64) (bool, error)
+}
+
+var errRunPreferencesUnreadable = msg.New("The AI run settings cannot be saved while the sync account is locked")
 
 // RunSettings are the user's assistant run options.
 type RunSettings struct {
@@ -84,17 +113,36 @@ func parseMaxTurns(raw string) (int, bool) {
 	return value, true
 }
 
-// runSetting pairs an account preference with the setting row that held it before.
+// runSetting pairs an account preference with the setting row that held it before it synced (and still holds it
+// without an account) and the builtin default a carried-over value must differ from.
 type runSetting struct {
 	preference string
 	legacy     string
+	fallback   string
 }
 
 func runSettingFields(ctx context.Context) []runSetting {
 	return []runSetting{
-		{preference: MaxTurnsPreferenceKey, legacy: MaxTurnsSettingKeyForUser(ctx)},
-		{preference: RecordEvidencePreferenceKey, legacy: settingKeyForUser(ctx, RecordEvidenceSettingKey)},
+		{preference: MaxTurnsPreferenceKey, legacy: MaxTurnsSettingKeyForUser(ctx), fallback: strconv.Itoa(DefaultMaxTurns)},
+		{preference: RecordEvidencePreferenceKey, legacy: settingKeyForUser(ctx, RecordEvidenceSettingKey), fallback: "true"},
 	}
+}
+
+// runSettingsConfirmedKey keeps the last values the account confirmed, used while the account cannot be read.
+// It is separate from the rows of before the settings synced, which are never filled from an account.
+func runSettingsConfirmedKey(ctx context.Context) string {
+	return settingKeyForUser(ctx, "ai.run_settings.confirmed")
+}
+
+// runSettingsMigratedKey records that a row of before the settings synced was carried over (or found unneeded) for
+// the first account seen, so it is never copied again: not after the account's value is cleared, not into another account.
+func runSettingsMigratedKey(legacy string) string {
+	return legacy + ".migrated"
+}
+
+type confirmedRunSettings struct {
+	AccountID string                     `json:"accountId"`
+	Values    map[string]json.RawMessage `json:"values"`
 }
 
 // legacyPreferenceValue turns a setting row into the account preference value, or reports it unusable.
@@ -114,124 +162,157 @@ func legacyPreferenceValue(preference, raw string) (json.RawMessage, bool) {
 	return nil, false
 }
 
-// settingRowValue turns an account preference value into the setting row form, or reports it unusable.
-func settingRowValue(preference string, raw json.RawMessage) (string, bool) {
-	switch preference {
-	case MaxTurnsPreferenceKey:
-		var value int
-		if json.Unmarshal(raw, &value) == nil && validMaxTurns(value) {
-			return strconv.Itoa(value), true
+// migrateRunSettings carries the rows of before the settings synced into the first account seen, once per row. A row
+// equal to the builtin default or unusable is not carried over, and neither is one whose account already has a value.
+// The copy is dated when the row was last saved and never replaces a value, so a choice made later on any device,
+// including one that arrives with the next pull, wins. A failed copy is tried again at the next read.
+func (r *Runner) migrateRunSettings(ctx context.Context, view *RunPreferenceView) {
+	for _, field := range runSettingFields(ctx) {
+		marker := runSettingsMigratedKey(field.legacy)
+		if _, done, err := r.config.Settings.SettingGet(ctx, marker); err != nil || done {
+			continue
 		}
-	case RecordEvidencePreferenceKey:
-		var value bool
-		if json.Unmarshal(raw, &value) == nil {
-			return strconv.FormatBool(value), true
+		raw, found, err := r.config.Settings.SettingGet(ctx, field.legacy)
+		if err != nil {
+			continue
+		}
+		value, usable := legacyPreferenceValue(field.preference, raw)
+		_, set := view.Overrides[field.preference]
+		if found && usable && !set && string(value) != field.fallback {
+			var updatedAt int64
+			if dater, ok := r.config.Settings.(runSettingsDater); ok {
+				updatedAt, _, _ = dater.SettingUpdatedAt(ctx, field.legacy)
+			}
+			if updatedAt <= 0 {
+				updatedAt = 1
+			}
+			stored, err := r.config.Preferences.ImportRunPreference(ctx, view.AccountID, field.preference, value, updatedAt)
+			if err != nil {
+				slog.Warn("copy an AI run setting to the account failed; tried again later", "error", err)
+				continue
+			}
+			if stored {
+				overrides := make(map[string]json.RawMessage, len(view.Overrides)+1)
+				for key, current := range view.Overrides {
+					overrides[key] = current
+				}
+				overrides[field.preference] = value
+				view.Overrides = overrides
+			}
+		}
+		if err := r.config.Settings.SettingSet(ctx, marker, view.AccountID); err != nil {
+			slog.Warn("record the AI run setting copy failed", "error", err)
 		}
 	}
-	return "", false
 }
 
-// accountRunPreferences returns the caller's account preference layers. A value the setting table holds is copied
-// into the account only while the account has no value of its own, so a value that came from another device is never
-// replaced; a failed copy keeps the device value in use and is tried again at the next read. Afterwards the row
-// follows the account value, so the last value the account confirmed still applies while the account cannot be read
-// (a locked vault, a desktop whose sync link was removed).
-func (r *Runner) accountRunPreferences(ctx context.Context) (defaults, overrides map[string]json.RawMessage, ok bool) {
+// keepConfirmed stores the account's values for use while the account cannot be read.
+func (r *Runner) keepConfirmed(ctx context.Context, view RunPreferenceView) {
+	confirmed := confirmedRunSettings{AccountID: view.AccountID, Values: map[string]json.RawMessage{}}
+	for _, field := range runSettingFields(ctx) {
+		if value, ok := view.Overrides[field.preference]; ok {
+			confirmed.Values[field.preference] = value
+		}
+	}
+	encoded, err := json.Marshal(confirmed)
+	if err != nil {
+		return
+	}
+	key := runSettingsConfirmedKey(ctx)
+	if current, found, err := r.config.Settings.SettingGet(ctx, key); err == nil && found && current == string(encoded) {
+		return
+	}
+	if err := r.config.Settings.SettingSet(ctx, key, string(encoded)); err != nil {
+		slog.Warn("keep the confirmed AI run settings failed", "error", err)
+	}
+}
+
+func (r *Runner) runPreferenceView(ctx context.Context) RunPreferenceView {
 	if r.config.Preferences == nil {
-		return nil, nil, false
+		return RunPreferenceView{State: RunPreferencesNone}
 	}
-	defaults, overrides, ok = r.config.Preferences.RunPreferences(ctx)
-	if !ok || r.config.Settings == nil {
-		return defaults, overrides, ok
+	view := r.config.Preferences.RunPreferences(ctx)
+	if view.State == RunPreferencesAvailable && r.config.Settings != nil {
+		r.migrateRunSettings(ctx, &view)
+		r.keepConfirmed(ctx, view)
 	}
-	fields := runSettingFields(ctx)
-	rows := make(map[string]string, len(fields))
-	imported := map[string]json.RawMessage{}
-	for _, field := range fields {
+	return view
+}
+
+// applyLayers resolves the settings from preference layers, the first usable value winning.
+func applyLayers(settings *RunSettings, layers ...map[string]json.RawMessage) {
+	for _, layer := range layers {
+		if raw, found := layer[MaxTurnsPreferenceKey]; found {
+			var value int
+			if json.Unmarshal(raw, &value) == nil && validMaxTurns(value) {
+				settings.MaxTurns = value
+				break
+			}
+		}
+	}
+	for _, layer := range layers {
+		if raw, found := layer[RecordEvidencePreferenceKey]; found {
+			var value bool
+			if json.Unmarshal(raw, &value) == nil {
+				settings.RecordEvidence = value
+				break
+			}
+		}
+	}
+}
+
+// legacyLayer reads the rows the settings are kept in without an account as a preference layer.
+func (r *Runner) legacyLayer(ctx context.Context) map[string]json.RawMessage {
+	layer := map[string]json.RawMessage{}
+	if r.config.Settings == nil {
+		return layer
+	}
+	for _, field := range runSettingFields(ctx) {
 		raw, found, err := r.config.Settings.SettingGet(ctx, field.legacy)
-		if err != nil || !found {
+		if err != nil {
+			slog.Warn("read an AI run setting failed; using default", "error", err)
 			continue
 		}
-		rows[field.legacy] = raw
-		if _, set := overrides[field.preference]; set {
+		if !found {
 			continue
 		}
-		if value, usable := legacyPreferenceValue(field.preference, raw); usable {
-			imported[field.preference] = value
+		if value, ok := legacyPreferenceValue(field.preference, raw); ok {
+			layer[field.preference] = value
 		}
 	}
-	if len(imported) > 0 {
-		merged := make(map[string]json.RawMessage, len(overrides)+len(imported))
-		for key, value := range overrides {
-			merged[key] = value
-		}
-		for key, value := range imported {
-			merged[key] = value
-		}
-		overrides = merged
-		if err := r.config.Preferences.UpdateRunPreferences(ctx, imported); err != nil {
-			slog.Warn("copy AI run settings to the account failed; kept on this device", "error", err)
-			return defaults, overrides, true
-		}
+	return layer
+}
+
+func (r *Runner) confirmedLayer(ctx context.Context) map[string]json.RawMessage {
+	if r.config.Settings == nil {
+		return nil
 	}
-	for _, field := range fields {
-		value, usable := settingRowValue(field.preference, overrides[field.preference])
-		if !usable {
-			continue
-		}
-		if current, found := rows[field.legacy]; found && strings.TrimSpace(current) == value {
-			continue
-		}
-		if err := r.config.Settings.SettingSet(ctx, field.legacy, value); err != nil {
-			slog.Warn("keep the device copy of an AI run setting failed", "error", err)
-		}
+	raw, found, err := r.config.Settings.SettingGet(ctx, runSettingsConfirmedKey(ctx))
+	if err != nil || !found {
+		return nil
 	}
-	return defaults, overrides, true
+	var confirmed confirmedRunSettings
+	if json.Unmarshal([]byte(raw), &confirmed) != nil {
+		return nil
+	}
+	return confirmed.Values
 }
 
 // resolveRunSettings reads the run settings when a run starts or the settings are shown, so a change saved on any
-// device applies to the next run without a restart. With an account the order is the account value, the server
-// default, then the configured default; without one the setting table, then the configured default. A missing,
-// unreadable or out-of-range value falls back; recording evidence stays on unless it is explicitly off.
+// device applies to the next run without a restart. With an account: its value, the server default, the configured
+// default. While the linked account cannot be read: the values it last confirmed, the device rows, the configured
+// default. Without an account: the device rows, the server default, the configured default. A missing, unreadable or
+// out-of-range value falls back; recording evidence stays on unless it is explicitly off.
 func (r *Runner) resolveRunSettings(ctx context.Context) RunSettings {
 	settings := RunSettings{MaxTurns: r.config.MaxTurns, RecordEvidence: true}
-	if defaults, overrides, ok := r.accountRunPreferences(ctx); ok {
-		for _, layer := range []map[string]json.RawMessage{overrides, defaults} {
-			if raw, found := layer[MaxTurnsPreferenceKey]; found {
-				var value int
-				if json.Unmarshal(raw, &value) == nil && validMaxTurns(value) {
-					settings.MaxTurns = value
-					break
-				}
-			}
-		}
-		for _, layer := range []map[string]json.RawMessage{overrides, defaults} {
-			if raw, found := layer[RecordEvidencePreferenceKey]; found {
-				var value bool
-				if json.Unmarshal(raw, &value) == nil {
-					settings.RecordEvidence = value
-					break
-				}
-			}
-		}
-		return settings
-	}
-	if r.config.Settings == nil {
-		return settings
-	}
-	raw, found, err := r.config.Settings.SettingGet(ctx, MaxTurnsSettingKeyForUser(ctx))
-	if err != nil {
-		slog.Warn("read AI step limit failed; using default", "error", err)
-	} else if found {
-		if value, ok := parseMaxTurns(raw); ok {
-			settings.MaxTurns = value
-		}
-	}
-	raw, found, err = r.config.Settings.SettingGet(ctx, settingKeyForUser(ctx, RecordEvidenceSettingKey))
-	if err != nil {
-		slog.Warn("read AI evidence setting failed; recording stays on", "error", err)
-	} else if found && strings.TrimSpace(raw) == "false" {
-		settings.RecordEvidence = false
+	view := r.runPreferenceView(ctx)
+	switch view.State {
+	case RunPreferencesAvailable:
+		applyLayers(&settings, view.Overrides, view.Defaults)
+	case RunPreferencesUnreadable:
+		applyLayers(&settings, r.confirmedLayer(ctx), r.legacyLayer(ctx))
+	default:
+		applyLayers(&settings, r.legacyLayer(ctx), view.Defaults)
 	}
 	return settings
 }
@@ -276,15 +357,19 @@ func (r *Runner) SetRunSettings(ctx context.Context, input RunSettingsInput) (Ru
 	if !validMaxTurns(input.MaxTurns) {
 		return RunSettings{}, ipc.WrapError(ipc.CodeBadParam, ErrMaxTurnsRange.Error(), ErrMaxTurnsRange)
 	}
-	if _, _, ok := r.accountRunPreferences(ctx); ok {
+	switch view := r.runPreferenceView(ctx); view.State {
+	case RunPreferencesAvailable:
 		set := map[string]json.RawMessage{MaxTurnsPreferenceKey: json.RawMessage(strconv.Itoa(input.MaxTurns))}
 		if input.RecordEvidence != nil {
 			set[RecordEvidencePreferenceKey] = json.RawMessage(strconv.FormatBool(*input.RecordEvidence))
 		}
-		if err := r.config.Preferences.UpdateRunPreferences(ctx, set); err != nil {
+		if err := r.config.Preferences.UpdateRunPreferences(ctx, view.AccountID, set); err != nil {
 			return RunSettings{}, err
 		}
 		return r.resolveRunSettings(ctx), nil
+	case RunPreferencesUnreadable:
+		// A device copy would be replaced by the account value once the account is readable again.
+		return RunSettings{}, ipc.WrapError(ipc.CodeVaultLocked, errRunPreferencesUnreadable.Error(), errRunPreferencesUnreadable)
 	}
 	if r.config.Settings == nil {
 		return RunSettings{}, ipc.NewError(ipc.CodeUnsupported, msg.T("AI run settings are not configured"))

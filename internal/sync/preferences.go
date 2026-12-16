@@ -957,6 +957,12 @@ func (s *Service) preferenceUserID(ctx context.Context) (string, error) {
 	return userID, nil
 }
 
+// PreferenceAccount returns the account whose preferences PreferenceView serves for ctx: the request's account, or
+// the linked sync account (also before its session is restored).
+func (s *Service) PreferenceAccount(ctx context.Context) (string, error) {
+	return s.preferenceUserID(ctx)
+}
+
 func (s *Service) preferenceView(ctx context.Context) (PreferenceScopeView, error) {
 	userID, err := s.preferenceUserID(ctx)
 	if err != nil {

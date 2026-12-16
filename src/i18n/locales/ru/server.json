@@ -1616,6 +1616,7 @@
   "The AI reply contains no rule": "В ответе ИИ нет правила",
   "The AI reply is not a valid rule: %w": "Ответ ИИ не является допустимым правилом: %w",
   "The AI request has no account identity": "В запросе ИИ отсутствует удостоверение учётной записи",
+  "The AI run settings cannot be saved while the sync account is locked": "Настройки запусков ИИ нельзя сохранить, пока учетная запись синхронизации заблокирована",
   "The AI run store does not support pagination": "Хранилище запусков ИИ не поддерживает постраничный просмотр",
   "The AI run store lacks conditional completion support": "Хранилище запусков ИИ не поддерживает условное завершение",
   "The AI service failed repeatedly and requests are paused; try again later": "Служба ИИ неоднократно завершалась ошибкой, запросы приостановлены, повторите позже",
