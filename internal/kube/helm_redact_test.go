@@ -132,3 +132,63 @@ func TestManifestSourcesAreDocumentComments(t *testing.T) {
 		t.Fatalf("sources = %q, %q", objects[0].sources, objects[1].sources)
 	}
 }
+
+func TestHelmScrubKeepsOrdinaryValues(t *testing.T) {
+	manifest := `apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: web
+  annotations: {nginx.ingress.kubernetes.io/ssl-redirect: "true"}
+spec:
+  template:
+    spec:
+      tolerations: [{key: dedicated, value: gpu}]
+      containers:
+      - name: app
+        image: docker.io/bitnami/postgresql:16
+        args: ["--user=admin", "--conn=xTOPSECRET01x", "TOPSECRET01"]
+        env:
+        - {name: POSTGRES_USER, value: admin}
+        - {name: MODE, value: enabled}
+        - {name: MODE_DEDICATED, value: dedicated-gpu}
+        volumeMounts: [{name: data, mountPath: /bitnami/postgresql}]
+`
+	record := helmRecord{Manifest: manifest}
+	record.Chart.Values = map[string]any{
+		"auth":        map[string]any{"username": "admin", "enabled": "enabled", "rootPassword": "TOPSECRET01"},
+		"tolerations": []any{map[string]any{"key": "dedicated", "value": "gpu"}},
+		"key":         "dedicated", "passthrough": "true", "tokenPath": "data", "user": "postgresql",
+	}
+	detail := record.detail(helmRef{})
+	for _, kept := range []string{`ssl-redirect: "true"`, "value: admin", "value: enabled", "name: data", "value: dedicated", "key: dedicated",
+		"value: dedicated-gpu", "--user=admin", "--conn=xTOPSECRET01x", "image: docker.io/bitnami/postgresql:16"} {
+		if !strings.Contains(detail.Manifest, kept) {
+			t.Errorf("%q was scrubbed:\n%s", kept, detail.Manifest)
+		}
+	}
+	if strings.Contains(strings.ReplaceAll(detail.Manifest, "xTOPSECRET01x", ""), "TOPSECRET01") {
+		t.Errorf("a standalone hidden value stayed:\n%s", detail.Manifest)
+	}
+	for _, kept := range []string{"username: admin", "key: dedicated", "passthrough: \"true\"", "user: postgresql", "enabled: enabled"} {
+		if !strings.Contains(detail.ComputedValues, kept) {
+			t.Errorf("%q was redacted from the values:\n%s", kept, detail.ComputedValues)
+		}
+	}
+	if strings.Contains(detail.ComputedValues, "TOPSECRET01") || !strings.Contains(detail.ComputedValues, "tokenPath: <redacted>") {
+		t.Errorf("values:\n%s", detail.ComputedValues)
+	}
+}
+
+func TestCredentialKeys(t *testing.T) {
+	for key, want := range map[string]bool{
+		"password": true, "rootPassword": true, "DB_PASS": true, "dbPass": true, "db-passwd": true, "existingSecret": true, "apiKey": true,
+		"API_KEY": true, "accessKey": true, "secretKey": true, "privateKey": true, "authToken": true, "erlangCookie": true, "passphrase": true,
+		"dsn": true, "connectionString": true, "tokens": true, "credentials": true, "SECRET_KEY": true,
+		"key": false, "auth": false, "user": false, "username": false, "passthrough": false, "ssl-redirect": false, "POSTGRES_USER": false,
+		"MODE": false, "keyName": false, "authEnabled": false, "bypass": false, "compass": false,
+	} {
+		if credentialKey(key) != want {
+			t.Errorf("credentialKey(%q) = %v", key, !want)
+		}
+	}
+}

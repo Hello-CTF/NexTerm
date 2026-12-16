@@ -15,6 +15,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"unicode"
 
 	"github.com/Hello-CTF/NexTerm/internal/ipc"
 	"github.com/Hello-CTF/NexTerm/internal/msg"
@@ -470,8 +471,11 @@ func scrubText(text string) string {
 	})
 }
 
-// newScrubber returns a function that hides the given values, plain and base64-encoded, and the credentials
-// scrubText finds.
+// helmScrubMin is the shortest hidden value scrubbed from rendered text; shorter ones match ordinary words.
+const helmScrubMin = 8
+
+// newScrubber returns a function that hides the given values, plain and base64-encoded, where they stand as a whole
+// token, and the credentials scrubText finds.
 func newScrubber(hidden map[string]bool) func(string) string {
 	var needles []string
 	for value := range hidden {
@@ -481,12 +485,91 @@ func newScrubber(hidden map[string]bool) func(string) string {
 	sort.Slice(needles, func(i, j int) bool { return len(needles[i]) > len(needles[j]) })
 	return func(text string) string {
 		for _, needle := range needles {
-			if needle != "" {
-				text = strings.ReplaceAll(text, needle, redactedValue)
-			}
+			text = replaceToken(text, needle)
 		}
 		return scrubText(text)
 	}
+}
+
+func tokenByte(b byte) bool {
+	return b >= 'a' && b <= 'z' || b >= 'A' && b <= 'Z' || b >= '0' && b <= '9' || b == '_' || b == '-'
+}
+
+// replaceToken replaces needle in text where it is not part of a longer word: the bytes around it are not
+// letters, digits, underscores or hyphens.
+func replaceToken(text, needle string) string {
+	if needle == "" || !strings.Contains(text, needle) {
+		return text
+	}
+	var out strings.Builder
+	for {
+		index := strings.Index(text, needle)
+		if index < 0 {
+			out.WriteString(text)
+			return out.String()
+		}
+		end := index + len(needle)
+		if (index > 0 && tokenByte(text[index-1])) || (end < len(text) && tokenByte(text[end])) {
+			out.WriteString(text[:index+1])
+			text = text[index+1:]
+			continue
+		}
+		out.WriteString(text[:index] + redactedValue)
+		text = text[end:]
+	}
+}
+
+// credentialWords are the key segments that name a credential; credentialPairs are two segments that do together.
+var (
+	credentialWords = map[string]bool{
+		"password": true, "passwords": true, "passwd": true, "pass": true, "secret": true, "secrets": true, "token": true, "tokens": true,
+		"apikey": true, "apikeys": true, "accesskey": true, "secretkey": true, "privatekey": true, "credential": true, "credentials": true,
+		"authtoken": true, "cookie": true, "cookies": true, "passphrase": true, "dsn": true, "connectionstring": true,
+	}
+	credentialPairs = map[string]bool{
+		"apikey": true, "apikeys": true, "accesskey": true, "secretkey": true, "privatekey": true, "authtoken": true, "connectionstring": true,
+	}
+)
+
+// keySegments splits a key at separators and camelCase boundaries, lowercased: dbPass gives db and pass,
+// API_KEY gives api and key.
+func keySegments(key string) []string {
+	var segments []string
+	var current []rune
+	runes := []rune(key)
+	flush := func() {
+		if len(current) > 0 {
+			segments = append(segments, strings.ToLower(string(current)))
+			current = current[:0]
+		}
+	}
+	for index, r := range runes {
+		switch {
+		case r == '_' || r == '-' || r == '.' || r == ' ':
+			flush()
+			continue
+		case unicode.IsUpper(r) && index > 0 && (unicode.IsLower(runes[index-1]) || (index+1 < len(runes) && unicode.IsLower(runes[index+1]) && unicode.IsUpper(runes[index-1]))):
+			flush()
+		}
+		current = append(current, r)
+	}
+	flush()
+	return segments
+}
+
+// credentialKey reports whether a values key names a credential: the whole key, one of its segments or two adjacent
+// segments is a credential word. key, auth or user alone do not.
+func credentialKey(key string) bool {
+	segments := keySegments(key)
+	if credentialWords[strings.Join(segments, "")] {
+		return true
+	}
+	for index, segment := range segments {
+		if credentialWords[segment] || (index > 0 && credentialPairs[segments[index-1]+segment]) {
+			return true
+		}
+	}
+	return false
 }
 
 // scrubStrings applies scrub to every string of a value, in place.
@@ -560,21 +643,22 @@ func coalesceValues(defaults, overrides any) any {
 	return base
 }
 
-// RedactValues hides credentials in Helm values, in place: every string and number beneath a key that looks like
-// it holds a credential (the words of secretEnvName), the value of {name, value} pairs whose name does, and the
-// password of every URL in a string.
+// RedactValues hides credentials in Helm values, in place: every string and number beneath a key that names a
+// credential (credentialKey), the value of {name, value} pairs whose name does, and the password of every URL in a
+// string.
 func RedactValues(value any) any { return redactValues(value, nil) }
 
-// redactValues redacts like RedactValues and records in hidden every string of at least four characters it hides.
+// redactValues redacts like RedactValues and records in hidden every string of at least helmScrubMin characters it
+// hides.
 func redactValues(value any, hidden map[string]bool) any {
 	switch typed := value.(type) {
 	case map[string]any:
 		name, _ := typed["name"].(string)
-		if _, hasValue := typed["value"]; hasValue && name != "" && secretEnvName(name) {
+		if _, hasValue := typed["value"]; hasValue && name != "" && credentialKey(name) {
 			typed["value"] = redactLeaves(typed["value"], hidden)
 		}
 		for key, item := range typed {
-			if secretEnvName(key) {
+			if credentialKey(key) {
 				typed[key] = redactLeaves(item, hidden)
 				continue
 			}
@@ -606,7 +690,7 @@ func redactLeaves(value any, hidden map[string]bool) any {
 		return typed
 	default:
 		if redactable(value) {
-			if text, ok := value.(string); ok && hidden != nil && len(text) >= 4 && text != redactedValue {
+			if text, ok := value.(string); ok && hidden != nil && len(text) >= helmScrubMin && text != redactedValue {
 				hidden[text] = true
 			}
 			return redactedValue
