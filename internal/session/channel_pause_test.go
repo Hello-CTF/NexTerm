@@ -877,6 +877,11 @@ func TestRecoverChannelForFloorStallsBeforeDelayedRPC(t *testing.T) {
 	}
 	const acceptedB = 16 << 20
 	attachmentIDB := attachmentIdFor(t, manager, info.ID, "b-1")
+	tab, err := manager.Tab(info.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	waitChannelFlushed(t, tab, "b-1", acceptedB)
 	// B reports its accepted offset through the typed control path: the floor
 	// opens at 16 MiB without waiting for the pause/recover RPCs.
 	if err := manager.StreamAckFor(context.Background(), info.ID, "b-1", "client-b", attachmentIDB, acceptedB); err != nil {
@@ -890,10 +895,6 @@ func TestRecoverChannelForFloorStallsBeforeDelayedRPC(t *testing.T) {
 	// the recovery's anchor is the next frame each client sees; a
 	// read-timeout stall guess could instead fire while the pump is merely
 	// slow, and late data frames would overtake the anchor.
-	tab, err := manager.Tab(info.ID)
-	if err != nil {
-		t.Fatal(err)
-	}
 	for i := 256; i < 4000 && !tab.recovery.needsStall(); i++ {
 		chunk := bytes.Repeat([]byte{byte('a' + i%26)}, chunkSize)
 		fed = append(fed, chunk...)
