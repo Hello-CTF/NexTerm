@@ -394,10 +394,23 @@ func connectThrough(ctx context.Context, dial DialFunc, proxyURL *url.URL, targe
 func dialAddress(target *url.URL) string {
 	address := proxyAddress(target)
 	host, port, _ := net.SplitHostPort(address)
-	if ascii, err := idna.Lookup.ToASCII(host); err == nil {
-		host = ascii
+	// Like net/http's idnaASCII: an ASCII host is dialed as written, case included; only a non-ASCII one becomes
+	// punycode.
+	if !isASCII(host) {
+		if ascii, err := idna.Lookup.ToASCII(host); err == nil {
+			host = ascii
+		}
 	}
 	return net.JoinHostPort(host, port)
+}
+
+func isASCII(s string) bool {
+	for i := 0; i < len(s); i++ {
+		if s[i] >= 0x80 {
+			return false
+		}
+	}
+	return true
 }
 
 // superadminRole is account.RoleSuperadmin, which this package cannot import.

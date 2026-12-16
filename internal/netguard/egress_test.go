@@ -650,7 +650,7 @@ func TestEgressOperatorProxyConnectIsBounded(t *testing.T) {
 }
 
 // A request that goes direct after an earlier pinned one, as NO_PROXY can decide, does not reuse the old tunnel; an
-// internationalized host is pinned under the address net/http dials; and a pinned request looks its name up once.
+// internationalized or mixed-case host is pinned under the address net/http dials; and a pinned request looks its name up once.
 func TestEgressOperatorProxyTunnelPlans(t *testing.T) {
 	refusing, lines := listenScriptedProxy(t, func(conn net.Conn) {
 		_, _ = io.WriteString(conn, "HTTP/1.1 502 Bad Gateway\r\nContent-Length: 0\r\n\r\n")
@@ -660,6 +660,8 @@ func TestEgressOperatorProxyTunnelPlans(t *testing.T) {
 	resolver := &sequenceResolver{answers: map[string][]string{
 		"public.example":        {"8.8.8.8"},
 		"xn--bcher-kva.example": {"8.8.4.4"},
+		"Upper.Example":         {"9.9.9.9"},
+		"upper.example":         {"9.9.9.9"},
 		// A second lookup of this name would answer cloud metadata.
 		"once.example": {"1.1.1.1", "169.254.169.254"},
 	}}
@@ -702,6 +704,13 @@ func TestEgressOperatorProxyTunnelPlans(t *testing.T) {
 	}
 	if line := <-lines; line != "CONNECT 8.8.4.4:443" {
 		t.Fatalf("the proxy got %q for the internationalized host", line)
+	}
+	// An ASCII host keeps its case, as net/http dials it, so it still finds its tunnel.
+	if err := get("https://Upper.Example/"); err == nil || !strings.Contains(err.Error(), "Bad Gateway") {
+		t.Fatalf("pinned mixed-case request = %v", err)
+	}
+	if line := <-lines; line != "CONNECT 9.9.9.9:443" {
+		t.Fatalf("the proxy got %q for the mixed-case host", line)
 	}
 
 	// The guard's cache is cleared so a second lookup would really happen.
