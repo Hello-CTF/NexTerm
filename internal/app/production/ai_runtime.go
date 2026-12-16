@@ -945,6 +945,7 @@ func composeAIRuntime(ctx context.Context, services *ProductionServices) error {
 		Runs:            services.Store,
 		Checkpoints:     agent.NewStoreCheckpoints(services.Store),
 		Settings:        services.Store,
+		Preferences:     newAIRunPreferences(services),
 		Subagents: &tools.SubagentConfig{
 			Model:           subagent.NewProfileModelFactory(services.Profiles),
 			ModelForProfile: subagent.NewProfileModelFactoryByID(services.Profiles),
