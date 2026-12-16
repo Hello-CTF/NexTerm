@@ -197,6 +197,13 @@ func TestAHelperWhoseEndpointWasDeletedIsNotTakenForNoHelper(t *testing.T) {
 		t.Fatalf("a second helper answers beside the original: %+v %v", running, err)
 	}
 
+	// The app that stayed open offers the same way out.
+	for deadline := time.Now().Add(10 * time.Second); !running.Status().Unreachable; time.Sleep(20 * time.Millisecond) {
+		if time.Now().After(deadline) {
+			t.Fatalf("the running app's status = %+v, want the helper reported unreachable", running.Status())
+		}
+	}
+
 	// The user ends it, naming its one running terminal; a fresh helper starts.
 	status := restarted.Status()
 	if !status.Unreachable || status.ActiveSessions != 1 || status.UnreachableToken == "" {

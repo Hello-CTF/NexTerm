@@ -556,6 +556,8 @@ const (
 	// watchReplaced: an idle helper of an older release was stopped; the
 	// next durable terminal starts this build's helper.
 	watchReplaced
+	// watchUnreachable: the helper still runs but answers on no endpoint.
+	watchUnreachable
 )
 
 // run is the single actor that inspects, spawns, watches and replaces the
@@ -673,6 +675,10 @@ func (s *Service) run() {
 		case watchReplaced:
 			// The older helper ran nothing and was stopped; this build's
 			// helper starts when a durable terminal needs it.
+			continue
+		case watchUnreachable:
+			// It still runs its terminals; inspecting it again reports why
+			// they cannot be reached.
 			continue
 		case watchRestarted:
 			// The user restarted it onto this build: start the new one now.
@@ -971,6 +977,12 @@ func (s *Service) watch(helper helperHandle) watchOutcome {
 			current, err := s.config.inspect(s.ctx, s.dir())
 			if s.ctx.Err() != nil {
 				return watchClosed
+			}
+			if errors.Is(err, supervisor.ErrHelperUnreachable) {
+				// Its endpoints were deleted: the run loop reports it, and
+				// offers to end it, until it restores them.
+				s.config.Logger.Warn("local helper is unreachable", "error", err)
+				return watchUnreachable
 			}
 			if err != nil && !errors.Is(err, supervisor.ErrHelperNotRunning) {
 				// A helper that does not answer one inspection is retried,
