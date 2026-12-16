@@ -9,6 +9,7 @@ import (
 	"net"
 	"path/filepath"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/Hello-CTF/NexTerm/internal/ids"
@@ -26,8 +27,12 @@ type Client struct {
 	// socketPath is the first endpoint, named in messages; endpoints are
 	// dialled in order on every connection, so a helper found on a later
 	// one is still reached once an earlier one appears or vanishes.
-	socketPath    string
-	endpoints     []string
+	socketPath string
+	endpoints  []string
+	// reached is the endpoint the last local dial connected to or was
+	// refused by, named in messages about the helper that answered there.
+	// Copies made by WithStateRules share it.
+	reached       *atomic.Pointer[string]
 	stateDir      string
 	stateDigest   string
 	dial          DialFunc
@@ -103,7 +108,7 @@ func (c *Client) pushStateRules(ctx context.Context, conn *clientConn) error {
 
 func NewClient(socketPath, stateDir string) *Client {
 	path := endpointPath(socketPath)
-	return &Client{socketPath: path, endpoints: []string{path}, stateDir: stateDir, maxExecOutput: defaultMaxExecOutput}
+	return &Client{socketPath: path, endpoints: []string{path}, stateDir: stateDir, maxExecOutput: defaultMaxExecOutput, reached: new(atomic.Pointer[string])}
 }
 
 // NewHelperClient returns a client of the helper of stateDir that dials each
@@ -631,7 +636,22 @@ func (c *Client) dialNet(ctx context.Context) (net.Conn, error) {
 	if c.dial != nil {
 		return c.dial(ctx)
 	}
-	return dialEndpoints(ctx, c.endpoints)
+	conn, endpoint, err := dialEndpointsAt(ctx, c.endpoints)
+	if endpoint != "" && c.reached != nil {
+		c.reached.Store(&endpoint)
+	}
+	return conn, err
+}
+
+// reachedEndpoint names the endpoint the last dial reached, or the first
+// endpoint before any dial reached one.
+func (c *Client) reachedEndpoint() string {
+	if c.reached != nil {
+		if endpoint := c.reached.Load(); endpoint != nil {
+			return *endpoint
+		}
+	}
+	return c.socketPath
 }
 
 // Endpoints lists the endpoints a local client dials, in order; empty for a
@@ -644,15 +664,22 @@ func (c *Client) Endpoints() []string {
 // endpoint that answers with any other error ends the search: something
 // serves it.
 func dialEndpoints(ctx context.Context, endpoints []string) (net.Conn, error) {
+	conn, _, err := dialEndpointsAt(ctx, endpoints)
+	return conn, err
+}
+
+// dialEndpointsAt is dialEndpoints that also names the endpoint something
+// answered on; it is empty when no endpoint had a listener.
+func dialEndpointsAt(ctx context.Context, endpoints []string) (net.Conn, string, error) {
 	err := fmt.Errorf("%w: no endpoint", ErrInvalidInput)
 	for _, endpoint := range endpoints {
 		var conn net.Conn
 		conn, err = dialSocket(ctx, endpoint)
 		if err == nil || !noListener(err) {
-			return conn, err
+			return conn, endpoint, err
 		}
 	}
-	return nil, err
+	return nil, "", err
 }
 
 type clientFrame struct {

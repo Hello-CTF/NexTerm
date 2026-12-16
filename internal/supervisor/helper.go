@@ -160,6 +160,7 @@ func ConnectHelper(ctx context.Context, config HelperConfig) (*Helper, error) {
 	if errors.Is(err, ErrUntrustedEndpoint) {
 		return nil, err
 	}
+	endpoint = client.reachedEndpoint()
 	if errors.Is(err, ErrProtocol) {
 		return nil, fmt.Errorf("the supervisor helper at %s speaks an incompatible protocol; refusing to replace it: %w", endpoint, err)
 	}
