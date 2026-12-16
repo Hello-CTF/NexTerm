@@ -61,7 +61,7 @@ func openOpenAI(credentials Credentials, options StreamOptions) (*openAIStream, 
 	if _, err := transcriptionURL(credentials.BaseURL); err != nil {
 		return nil, err
 	}
-	client, err := httpClient(credentials.Proxy)
+	client, err := httpClient(credentials)
 	if err != nil {
 		return nil, err
 	}

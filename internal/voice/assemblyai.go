@@ -81,7 +81,7 @@ func openAssemblyAI(ctx context.Context, credentials Credentials, options Stream
 	if key == "" {
 		return nil, ErrNotConfigured
 	}
-	client, err := httpClient(credentials.Proxy)
+	client, err := httpClient(credentials)
 	if err != nil {
 		return nil, err
 	}
