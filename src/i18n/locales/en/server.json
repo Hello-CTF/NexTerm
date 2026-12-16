@@ -1616,6 +1616,7 @@
   "The AI reply contains no rule": "The AI reply contains no rule",
   "The AI reply is not a valid rule: %w": "The AI reply is not a valid rule: %w",
   "The AI request has no account identity": "The AI request has no account identity",
+  "The AI run settings cannot be saved while the sync account is locked": "The AI run settings cannot be saved while the sync account is locked",
   "The AI run store does not support pagination": "The AI run store does not support pagination",
   "The AI run store lacks conditional completion support": "The AI run store lacks conditional completion support",
   "The AI service failed repeatedly and requests are paused; try again later": "The AI service failed repeatedly and requests are paused; try again later",

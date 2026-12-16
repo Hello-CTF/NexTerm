@@ -1526,6 +1526,7 @@
   "Could not save the layout template: {value}": "Не удалось сохранить шаблон раскладки: {value}",
   "Could not save the maximum steps per answer: {value}": "Не удалось сохранить максимум шагов на ответ: {value}",
   "Could not save the mute setting: {value}": "Не удалось сохранить настройку отключения уведомлений: {value}",
+  "Could not save the notification types: {value}": "Не удалось сохранить категории уведомлений: {value}",
   "Could not save {name}: {value}": "Не удалось сохранить {name}: {value}",
   "Could not set the connection method: {message}": "Не удалось задать способ подключения: {message}",
   "Could not start the chat: {value}": "Не удалось начать диалог: {value}",

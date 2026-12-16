@@ -1,7 +1,7 @@
 /** @vitest-environment jsdom */
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { createElement } from "react";
+import { act, createElement } from "react";
 import { click, deferred, flush, mount, setInputValue, type MountedView } from "./reactTestUtils";
 
 const mocks = vi.hoisted(() => ({
@@ -17,6 +17,8 @@ vi.mock("../../ipc/aiRunSettingsApi", async (importOriginal) => ({
 
 import { AiRunSettingsCard } from "../../features/settings/AiRunSettingsCard";
 import { useUi } from "../../app/store";
+import { registerAccountPreferenceStore, type AccountPreferenceView } from "../../app/preferences";
+import { flushMacrotask } from "./reactTestUtils";
 
 let view: MountedView | null = null;
 
@@ -44,6 +46,7 @@ beforeEach(() => {
 afterEach(() => {
   view?.unmount();
   view = null;
+  registerAccountPreferenceStore(null);
 });
 
 function evidenceSwitch(): HTMLInputElement {
@@ -130,5 +133,61 @@ describe("AI step limit setting", () => {
     await flush();
     expect(view.container.querySelector('[role="alert"]')?.textContent).toContain("offline");
     expect(input().disabled).toBe(true);
+  });
+});
+
+describe("AI run settings sync", () => {
+  function accountStore(overrides: Record<string, unknown>) {
+    return {
+      async getView(): Promise<AccountPreferenceView> {
+        return { defaults: {}, overrides: { ...overrides } };
+      },
+      async putOverrides() {},
+      async deleteOverrides() {},
+    };
+  }
+
+  it("marks the card as synced with the account", async () => {
+    view = mount(createElement(AiRunSettingsCard));
+    await flush();
+    const badge = view.container.querySelector("#settings-ai-run .nx-card-title")?.parentElement?.querySelector("[data-sync-scope]");
+    expect(badge?.getAttribute("data-sync-scope")).toBe("sync");
+  });
+
+  it("loads the settings again when a synced change arrives, keeping an unsaved edit", async () => {
+    registerAccountPreferenceStore(accountStore({ "ai.maxTurns": 999 }));
+    await flushMacrotask();
+    view = mount(createElement(AiRunSettingsCard));
+    await flush();
+    expect(mocks.get).toHaveBeenCalledTimes(1);
+
+    // Another device saved new values; the account view brings them.
+    mocks.get.mockResolvedValue({ maxTurns: 40, recordEvidence: false });
+    await act(async () => {
+      registerAccountPreferenceStore(accountStore({ "ai.maxTurns": 40, "ai.recordEvidence": false }));
+      await flushMacrotask();
+    });
+    await flush();
+    expect(input().value).toBe("40");
+    expect(evidenceSwitch().checked).toBe(false);
+
+    // An unrelated preference change does not reload.
+    const loads = mocks.get.mock.calls.length;
+    await act(async () => {
+      registerAccountPreferenceStore(accountStore({ "ai.maxTurns": 40, "ai.recordEvidence": false, "terminal.closeAction": "kill" }));
+      await flushMacrotask();
+    });
+    await flush();
+    expect(mocks.get).toHaveBeenCalledTimes(loads);
+
+    setInputValue(input(), "77");
+    mocks.get.mockResolvedValue({ maxTurns: 41, recordEvidence: false });
+    await act(async () => {
+      registerAccountPreferenceStore(accountStore({ "ai.maxTurns": 41, "ai.recordEvidence": false }));
+      await flushMacrotask();
+    });
+    await flush();
+    expect(input().value).toBe("77");
+    expect(saveButton().disabled).toBe(false);
   });
 });

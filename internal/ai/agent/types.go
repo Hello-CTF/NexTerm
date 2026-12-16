@@ -126,6 +126,9 @@ type Config struct {
 	// Settings holds the user's step limit, read when each run starts; MaxTurns
 	// applies when it holds no valid value.
 	Settings RunSettingsStore
+	// Preferences reaches the caller's account preferences, where the run settings sync between the account's
+	// devices. Without it, or without an account, the settings stay in Settings.
+	Preferences RunPreferences
 
 	Memory         *memory.Store
 	MemoryScope    memory.Scope

@@ -1,7 +1,7 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { AI_MAX_TURNS_MAX, AI_MAX_TURNS_MIN, aiRunSettingsApi } from "../../ipc/aiRunSettingsApi";
 import { useUi } from "../../app/store";
-import { DESKTOP } from "../../ipc/env";
+import { getAccountDefaults, getAccountOverrides, subscribeAccountOverrides } from "../../app/preferences";
 import { describeError } from "../../ui/errorText";
 import { IconActivity } from "../../ui/icons";
 import { SyncScopeBadge } from "./SyncScopeBadge";
@@ -13,8 +13,18 @@ function parseMaxTurns(text: string): number | null {
   return value >= AI_MAX_TURNS_MIN && value <= AI_MAX_TURNS_MAX ? value : null;
 }
 
-// AiRunSettingsCard edits the step limit of one AI assistant run. The backend reads it when each run starts, so a saved
-// value applies to the next run. The desktop keeps it on this device; the server keeps it per account. It does not sync.
+// The account preferences the backend keeps the run settings in (internal/ai/agent/run_settings.go).
+const RUN_PREFERENCE_KEYS = ["ai.maxTurns", "ai.recordEvidence"] as const;
+
+function runPreferenceSignature(): string {
+  const overrides = getAccountOverrides();
+  const defaults = getAccountDefaults();
+  return JSON.stringify(RUN_PREFERENCE_KEYS.map((key) => [overrides[key], defaults[key]]));
+}
+
+// AiRunSettingsCard edits the step limit of one AI assistant run and whether runs record evidence. The backend reads
+// them when each run starts, so a saved value applies to the next run. They are account preferences that sync to the
+// account's other devices; a desktop without a sync account keeps them on this computer until it signs in.
 export function AiRunSettingsCard() {
   const pushToast = useUi((s) => s.pushToast);
   const accountEpoch = useUi((s) => s.accountEpoch);
@@ -23,6 +33,9 @@ export function AiRunSettingsCard() {
   const [loadError, setLoadError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [recordEvidence, setRecordEvidence] = useState<boolean | null>(null);
+  // A value loaded again (after a sync) replaces the field only while it holds no unsaved edit.
+  const editing = useRef({ saved, draft });
+  editing.current = { saved, draft };
 
   const load = useCallback(() => {
     let cancelled = false;
@@ -31,8 +44,9 @@ export function AiRunSettingsCard() {
       .then(() => aiRunSettingsApi.get())
       .then((settings) => {
         if (cancelled) return;
+        const current = editing.current;
+        if (current.saved === null || current.draft === String(current.saved)) setDraft(String(settings.maxTurns));
         setSaved(settings.maxTurns);
-        setDraft(String(settings.maxTurns));
         setRecordEvidence(settings.recordEvidence);
       })
       .catch((e: unknown) => {
@@ -47,6 +61,22 @@ export function AiRunSettingsCard() {
     setRecordEvidence(null);
     return load();
   }, [accountEpoch, load]);
+  // A change from another device arrives with the account preferences; the card shows it without reopening.
+  useEffect(() => {
+    let signature = runPreferenceSignature();
+    let cancel: (() => void) | null = null;
+    const stop = subscribeAccountOverrides(() => {
+      const next = runPreferenceSignature();
+      if (next === signature) return;
+      signature = next;
+      cancel?.();
+      cancel = load();
+    });
+    return () => {
+      stop();
+      cancel?.();
+    };
+  }, [load]);
 
   const value = parseMaxTurns(draft);
   const unchanged = value === null || value === saved;
@@ -88,8 +118,7 @@ export function AiRunSettingsCard() {
       <div className="mb-1 flex flex-wrap items-center gap-x-2 gap-y-1.5">
         <IconActivity size={15} className="text-neutral-400" />
         <span className="nx-card-title">{t("AI runs")}</span>
-        {/* On the server the limit belongs to the account, so it is not a device setting there. */}
-        {DESKTOP && <SyncScopeBadge scope="local" />}
+        <SyncScopeBadge scope="sync" />
       </div>
       <p className="nx-hint mb-3.5">
         {t("Most steps per answer (each model call is one step). At the limit the answer pauses; click Continue to resume.")}

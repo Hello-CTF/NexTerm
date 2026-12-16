@@ -112,6 +112,19 @@ func (s *Store) SettingSetManyDelete(ctx context.Context, values map[string]stri
 	return nil
 }
 
+// SettingInsertAt stores the value dated updatedAt only where the key has no row yet; an existing row is left as it is.
+// It reports whether the row was inserted.
+func (s *Store) SettingInsertAt(ctx context.Context, key, value string, updatedAt int64) (bool, error) {
+	result := s.db.WithContext(ctx).Clauses(clause.OnConflict{
+		Columns:   []clause.Column{{Name: "key"}},
+		DoNothing: true,
+	}).Create(&Setting{Key: key, Value: value, UpdatedAt: updatedAt})
+	if result.Error != nil {
+		return false, dbError(result.Error)
+	}
+	return result.RowsAffected > 0, nil
+}
+
 func (s *Store) SettingDelete(ctx context.Context, key string) error {
 	setting := s.q.Setting
 	_, err := setting.WithContext(ctx).Where(setting.Key.Eq(key)).Delete()

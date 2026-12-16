@@ -216,7 +216,7 @@ describe("system notifications", () => {
     await grace();
     expect(notifier.shown.map((n) => n.title)).toEqual(["db-01 · Command finished"]);
 
-    setNotificationPrefs({ needsMe: false });
+    void setNotificationPrefs({ needsMe: false });
     live(attention({ tabId: "T2", since: "2026-10-27T12:00:00Z" }));
     await grace();
     expect(notifier.shown).toHaveLength(1);
@@ -224,7 +224,7 @@ describe("system notifications", () => {
   });
 
   it("falls back to an in-app toast while system notifications are off or unavailable", async () => {
-    setNotificationPrefs({ system: false });
+    void setNotificationPrefs({ system: false });
     live(attention({ tabId: "T2", reason: "notify", body: "migration waits" }));
     await grace();
     expect(notifier.shown).toEqual([]);
@@ -232,7 +232,7 @@ describe("system notifications", () => {
     toastActions[0]();
     expect(useUi.getState().activeWorkspaceId).toBe("ws2");
 
-    setNotificationPrefs({ system: true });
+    void setNotificationPrefs({ system: true });
     useUi.setState({ activeWorkspaceId: "ws1" });
     refreshNotificationStatus();
     notifier.status = () => Promise.resolve({ available: false, reason: "unsupported" });

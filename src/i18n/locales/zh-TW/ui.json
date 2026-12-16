@@ -1456,6 +1456,7 @@
   "Could not save the layout template: {value}": "儲存版面範本失敗：{value}",
   "Could not save the maximum steps per answer: {value}": "儲存單輪最大步數失敗：{value}",
   "Could not save the mute setting: {value}": "無法儲存靜音設定：{value}",
+  "Could not save the notification types: {value}": "儲存通知類別失敗：{value}",
   "Could not save {name}: {value}": "儲存 {name} 失敗：{value}",
   "Could not set the connection method: {message}": "設定連線方式失敗：{message}",
   "Could not start the chat: {value}": "未能發起對話：{value}",

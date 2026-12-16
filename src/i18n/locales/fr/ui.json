@@ -1507,6 +1507,7 @@
   "Could not save the layout template: {value}": "Impossible d'enregistrer le modèle de disposition : {value}",
   "Could not save the maximum steps per answer: {value}": "Impossible d'enregistrer le nombre maximal d'étapes par réponse : {value}",
   "Could not save the mute setting: {value}": "Impossible d'enregistrer le réglage de sourdine : {value}",
+  "Could not save the notification types: {value}": "Impossible d'enregistrer les catégories de notifications : {value}",
   "Could not save {name}: {value}": "Impossible d'enregistrer {name} : {value}",
   "Could not set the connection method: {message}": "Impossible de définir le mode de connexion : {message}",
   "Could not start the chat: {value}": "Impossible de lancer la conversation : {value}",

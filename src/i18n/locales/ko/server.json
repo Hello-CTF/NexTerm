@@ -1616,6 +1616,7 @@
   "The AI reply contains no rule": "AI의 응답에 규칙이 없습니다",
   "The AI reply is not a valid rule: %w": "AI의 응답이 올바른 규칙이 아닙니다: %w",
   "The AI request has no account identity": "AI 요청에 계정 ID가 없습니다",
+  "The AI run settings cannot be saved while the sync account is locked": "동기화 계정이 잠겨 있는 동안에는 AI 실행 설정을 저장할 수 없습니다",
   "The AI run store does not support pagination": "AI 실행 저장소가 페이지 나누기를 지원하지 않습니다",
   "The AI run store lacks conditional completion support": "AI 실행 저장소에 조건부 완료 기능이 없습니다",
   "The AI service failed repeatedly and requests are paused; try again later": "AI 서비스가 연속으로 실패하여 요청을 일시 중지했습니다. 잠시 후 다시 시도하세요",

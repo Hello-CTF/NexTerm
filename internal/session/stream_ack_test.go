@@ -23,6 +23,17 @@ func attachmentIdFor(t *testing.T, manager *Manager, tabID, channelID string) ui
 	return subscriber.attachmentId
 }
 
+// waitChannelFlushed waits until the channel's flushes are counted up to offset. A receiver can hold the last chunk
+// before the flush that carried it is counted, and an ACK is capped at the counted offset.
+func waitChannelFlushed(t *testing.T, tab *Tab, channelID string, offset int64) {
+	t.Helper()
+	waitFor(t, func() bool {
+		tab.mu.Lock()
+		defer tab.mu.Unlock()
+		return tab.subscribers[channelID].flushedOffset >= offset
+	})
+}
+
 // An out-of-order ACK must never regress the retention floor: the floor is
 // monotonic per channel, so a stale report is ignored.
 func TestStreamAckFloorIsMonotonic(t *testing.T) {
@@ -51,6 +62,7 @@ func TestStreamAckFloorIsMonotonic(t *testing.T) {
 		}
 	}
 
+	waitChannelFlushed(t, tab, "a-1", 8<<20)
 	if err := manager.StreamAckFor(context.Background(), info.ID, "a-1", "client-a", attachmentIdFor(t, manager, info.ID, "a-1"), 8<<20); err != nil {
 		t.Fatal(err)
 	}
@@ -100,6 +112,8 @@ func TestStreamAckDualChannelIndependentOffsets(t *testing.T) {
 		}
 	}
 
+	waitChannelFlushed(t, tab, "a-1", 8<<20)
+	waitChannelFlushed(t, tab, "b-1", 8<<20)
 	if err := manager.StreamAckFor(context.Background(), info.ID, "a-1", "client-a", attachmentIdFor(t, manager, info.ID, "a-1"), 8<<20); err != nil {
 		t.Fatal(err)
 	}

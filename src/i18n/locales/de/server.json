@@ -1616,6 +1616,7 @@
   "The AI reply contains no rule": "Die Antwort der KI enthält keine Regel",
   "The AI reply is not a valid rule: %w": "Die Antwort der KI ist keine gültige Regel: %w",
   "The AI request has no account identity": "Der KI-Anfrage fehlt die Kontoidentität",
+  "The AI run settings cannot be saved while the sync account is locked": "Die KI-Ausführungseinstellungen können nicht gespeichert werden, solange das Sync-Konto gesperrt ist",
   "The AI run store does not support pagination": "Der KI-Laufspeicher unterstützt keine Seitenweise-Abfrage",
   "The AI run store lacks conditional completion support": "Dem KI-Laufspeicher fehlt die Unterstützung für bedingten Abschluss",
   "The AI service failed repeatedly and requests are paused; try again later": "Der KI-Dienst ist mehrfach hintereinander fehlgeschlagen, Anfragen wurden pausiert, bitte später erneut versuchen",

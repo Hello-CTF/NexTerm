@@ -29,7 +29,7 @@ func TestPreferenceKeysWhitelist(t *testing.T) {
 			t.Fatalf("duplicate preference key %q", key)
 		}
 		declared[key] = true
-		if !strings.HasPrefix(key, "appearance.") && !strings.HasPrefix(key, "input.") && !strings.HasPrefix(key, "keybinding.") && !strings.HasPrefix(key, "terminal.") && !strings.HasPrefix(key, "project.") && !strings.HasPrefix(key, "workspace.") {
+		if !strings.HasPrefix(key, "appearance.") && !strings.HasPrefix(key, "input.") && !strings.HasPrefix(key, "keybinding.") && !strings.HasPrefix(key, "terminal.") && !strings.HasPrefix(key, "project.") && !strings.HasPrefix(key, "workspace.") && !strings.HasPrefix(key, "ai.") && !strings.HasPrefix(key, "notifications.") {
 			t.Fatalf("unexpected preference key %q", key)
 		}
 	}
@@ -85,6 +85,12 @@ func TestPreferenceKeysWhitelist(t *testing.T) {
 		"keybinding.toggleZoomPane",
 		"keybinding.equalizeSplits",
 		"keybinding.showShortcuts",
+		"ai.maxTurns",
+		"ai.recordEvidence",
+		"notifications.needsMe",
+		"notifications.finished",
+		"notifications.ai",
+		"notifications.deviceAlerts",
 	} {
 		if !declared[key] {
 			t.Errorf("required preference key %q is not declared", key)
@@ -679,5 +685,79 @@ func TestUndeclaredStoredPreferencesAreIgnored(t *testing.T) {
 	// Writing a declared key next to the ignored rows still succeeds.
 	if _, err := preferences.UpdateUserOverrides(ctx, "user-1", map[string]json.RawMessage{"keybinding.nextTab": json.RawMessage(`"Mod+]"`)}, nil); err != nil {
 		t.Fatal(err)
+	}
+}
+
+// The AI run settings and notification categories sync as account preferences; the step limit keeps the range the
+// run settings accept, and the device-only notification switch and AI settings that stay on the device are not declared.
+func TestRunAndNotificationPreferencesValidate(t *testing.T) {
+	valid := map[string]map[string]string{
+		"ai.maxTurns":                {"1": "1", "999": "999", "42": "42"},
+		"ai.recordEvidence":          {"true": "true", "false": "false"},
+		"notifications.needsMe":      {"true": "true", "false": "false"},
+		"notifications.finished":     {"true": "true", "false": "false"},
+		"notifications.ai":           {"true": "true", "false": "false"},
+		"notifications.deviceAlerts": {"true": "true", "false": "false"},
+	}
+	for key, cases := range valid {
+		for raw, want := range cases {
+			got, err := NormalizePreferenceValue(key, json.RawMessage(raw))
+			if err != nil || got != want {
+				t.Fatalf("%s=%s normalized to %q, %v; want %q", key, raw, got, err, want)
+			}
+		}
+	}
+	invalid := map[string][]string{
+		"ai.maxTurns":                {"0", "1000", "-1", "2.5", `"5"`, "true", "null", "{}"},
+		"ai.recordEvidence":          {`"false"`, "0", "null", "[]"},
+		"notifications.needsMe":      {`"true"`, "1", "null"},
+		"notifications.finished":     {`"false"`, "0", "null"},
+		"notifications.ai":           {"{}", "null"},
+		"notifications.deviceAlerts": {"[]", "null"},
+	}
+	for key, values := range invalid {
+		for _, raw := range values {
+			if got, err := NormalizePreferenceValue(key, json.RawMessage(raw)); err == nil {
+				t.Fatalf("%s=%s accepted as %q", key, raw, got)
+			}
+		}
+	}
+	// The setting keys of the update channel, vault, local helper exposure and close-to-tray, and the AI rows
+	// that stay on the device.
+	for _, key := range []string{
+		"notifications.system", "ai.durableWaitSeconds", "ai.max_turns", "ai.record_evidence", "ai.durable_wait_seconds",
+		"update.releaseChannel", "vault.autolock_ms", "vault.mode", "local_helper.expose", "local_helper.terminal_mode", "desktop.close_to_tray",
+	} {
+		if PreferenceKeyDeclared(key) {
+			t.Fatalf("device-only or legacy key %q must not be a synced preference", key)
+		}
+	}
+}
+
+// A carried-over value is stored dated as given only where the account has none, and is validated like any other.
+func TestImportUserOverrideIsDatedAndNeverReplaces(t *testing.T) {
+	ctx := context.Background()
+	preferences := testPreferences(t)
+	userID := ids.New()
+	stored, err := preferences.ImportUserOverride(ctx, userID, "ai.maxTurns", json.RawMessage("12"), 1234)
+	if err != nil || !stored {
+		t.Fatalf("import = %v, %v", stored, err)
+	}
+	dater := preferences.store.(interface {
+		SettingUpdatedAt(context.Context, string) (int64, bool, error)
+	})
+	if updatedAt, found, err := dater.SettingUpdatedAt(ctx, preferenceUserKeyPrefix(userID)+"ai.maxTurns"); err != nil || !found || updatedAt != 1234 {
+		t.Fatalf("imported row dated %d (found=%v, err=%v), want 1234", updatedAt, found, err)
+	}
+	stored, err = preferences.ImportUserOverride(ctx, userID, "ai.maxTurns", json.RawMessage("30"), 9999)
+	if err != nil || stored {
+		t.Fatalf("import over a value = %v, %v", stored, err)
+	}
+	overrides, err := preferences.UserOverrides(ctx, userID)
+	if err != nil || string(overrides["ai.maxTurns"]) != "12" {
+		t.Fatalf("overrides = %v, %v", overrides, err)
+	}
+	if _, err := preferences.ImportUserOverride(ctx, userID, "ai.recordEvidence", json.RawMessage(`"no"`), 1); err == nil {
+		t.Fatal("an invalid value was imported")
 	}
 }

@@ -42,16 +42,19 @@ describe("device notification preferences", () => {
     const changed = vi.fn();
     const stop = subscribeNotificationPrefs(changed);
     try {
-      setNotificationPrefs({ system: false, ai: false });
-      expect(changed).toHaveBeenCalledOnce();
-      expect(JSON.parse(localStorage.getItem(key)!)).toEqual({ ...DEFAULT_NOTIFICATION_PREFS, system: false, ai: false });
+      void setNotificationPrefs({ system: false, ai: false });
+      expect(changed).toHaveBeenCalled();
+      // The device switch stays in the device storage; a category waits on the device for an account to import it.
+      expect(JSON.parse(localStorage.getItem(key)!)).toEqual({ system: false });
+      expect(JSON.parse(localStorage.getItem("nexterm.notifications.ai.v1")!)).toBe(false);
       resetNotificationPrefsForTest();
       expect(getNotificationPrefs().system).toBe(false);
     } finally {
       stop();
     }
-    setNotificationPrefs({ finished: false });
-    expect(changed).toHaveBeenCalledOnce();
+    const calls = changed.mock.calls.length;
+    void setNotificationPrefs({ finished: false });
+    expect(changed).toHaveBeenCalledTimes(calls);
     expect(getNotificationPrefs()).toMatchObject({ system: false, ai: false, finished: false });
   });
 
@@ -60,8 +63,8 @@ describe("device notification preferences", () => {
     const changed = vi.fn();
     const stop = subscribeNotificationPrefs(changed);
     try {
-      expect(() => setNotificationPrefs({ finished: false })).not.toThrow();
-      expect(getNotificationPrefs().finished).toBe(false);
+      expect(() => setNotificationPrefs({ system: false })).not.toThrow();
+      expect(getNotificationPrefs().system).toBe(false);
       expect(changed).toHaveBeenCalledOnce();
     } finally {
       stop();

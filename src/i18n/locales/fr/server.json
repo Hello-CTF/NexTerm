@@ -1616,6 +1616,7 @@
   "The AI reply contains no rule": "La réponse de l'IA ne contient aucune règle",
   "The AI reply is not a valid rule: %w": "La réponse de l'IA n'est pas une règle valide : %w",
   "The AI request has no account identity": "La requête IA n'a pas d'identité de compte",
+  "The AI run settings cannot be saved while the sync account is locked": "Les réglages d'exécution de l'IA ne peuvent pas être enregistrés tant que le compte de synchronisation est verrouillé",
   "The AI run store does not support pagination": "Le stockage des exécutions IA ne prend pas en charge la pagination",
   "The AI run store lacks conditional completion support": "Le stockage des exécutions IA ne prend pas en charge la complétion conditionnelle",
   "The AI service failed repeatedly and requests are paused; try again later": "Le service IA a échoué plusieurs fois de suite, les requêtes sont suspendues, réessayez plus tard",

@@ -81,6 +81,15 @@ type preferenceSpec struct {
 // preferenceSpecs is the whitelist of all readable/writable preference keys; DEK, password, credential, and arbitrary keys are never included.
 // Values stored under keys that are no longer declared are ignored on read and never synced.
 var preferenceSpecs = map[string]preferenceSpec{
+	// The AI step limit bounds how many model calls one answer may make; it keeps the range the run settings accept.
+	"ai.maxTurns":       {kind: preferenceKindIntRange, min: 1, max: 999},
+	"ai.recordEvidence": {kind: preferenceKindBool},
+	// Which attention states pop a system notification. Whether this device shows system notifications at all stays
+	// on the device (src/features/inbox/notificationPrefs.ts).
+	"notifications.needsMe":             {kind: preferenceKindBool},
+	"notifications.finished":            {kind: preferenceKindBool},
+	"notifications.ai":                  {kind: preferenceKindBool},
+	"notifications.deviceAlerts":        {kind: preferenceKindBool},
 	"appearance.uiFontPreset":           {kind: preferenceKindHalfRange, min: 8, max: 32},
 	"appearance.terminalFontSize":       {kind: preferenceKindIntRange, min: 8, max: 32},
 	"appearance.mobileTerminalFontSize": {kind: preferenceKindIntRange, min: 8, max: 32},
@@ -606,6 +615,25 @@ func (p *Preferences) UpdateUserOverrides(ctx context.Context, userID string, se
 		}
 	}
 	return updated, nil
+}
+
+type preferenceDatedInserter interface {
+	SettingInsertAt(ctx context.Context, key, value string, updatedAt int64) (bool, error)
+}
+
+// ImportUserOverride stores a value carried over from before the preference synced, dated updatedAt (when the
+// device value was last saved) so any choice made later on any device wins over it in sync. It stores nothing
+// when the account already has a value for the key, and reports whether it stored the value.
+func (p *Preferences) ImportUserOverride(ctx context.Context, userID, key string, raw json.RawMessage, updatedAt int64) (bool, error) {
+	canonical, err := validatePreferenceValue(key, raw)
+	if err != nil {
+		return false, err
+	}
+	inserter, ok := p.store.(preferenceDatedInserter)
+	if !ok {
+		return false, ipc.NewError(ipc.CodeUnsupported, msg.T("Settings storage is not configured"))
+	}
+	return inserter.SettingInsertAt(ctx, preferenceUserKeyPrefix(userID)+key, canonical, updatedAt)
 }
 
 // MergePreferences merges effective values with "override wins over default"; an explicit null (unbind) is also a valid override.

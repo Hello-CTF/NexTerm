@@ -1504,6 +1504,7 @@
   "Could not save the layout template: {value}": "No se pudo guardar la plantilla de diseño: {value}",
   "Could not save the maximum steps per answer: {value}": "No se pudo guardar el número máximo de pasos por respuesta: {value}",
   "Could not save the mute setting: {value}": "No se pudo guardar el ajuste de silencio: {value}",
+  "Could not save the notification types: {value}": "No se pudieron guardar las categorías de notificaciones: {value}",
   "Could not save {name}: {value}": "No se pudo guardar {name}: {value}",
   "Could not set the connection method: {message}": "No se pudo establecer el modo de conexión: {message}",
   "Could not start the chat: {value}": "No se pudo iniciar la conversación: {value}",

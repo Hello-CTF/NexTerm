@@ -171,8 +171,11 @@ func (s *Service) Close() {
 	s.audit.stop()
 }
 
-// Wait blocks until every goroutine the service started returned (tests).
+// Wait closes the service, then blocks until every goroutine it started returned (tests). Closing first stops the
+// audit timer: Close also runs from a context.AfterFunc goroutine, and an audit flush that started after Wait began
+// would race the WaitGroup.
 func (s *Service) Wait() {
+	s.Close()
 	s.wg.Wait()
 	s.audit.wait()
 }

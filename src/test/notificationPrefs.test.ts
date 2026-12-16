@@ -40,7 +40,7 @@ describe("notification prefs", () => {
 
   it.each(["system", "needsMe", "finished", "ai"] as const)("toggles %s alone and persists it", (key) => {
     const next = !DEFAULT_NOTIFICATION_PREFS[key];
-    setNotificationPrefs({ [key]: next });
+    void setNotificationPrefs({ [key]: next });
     expect(getNotificationPrefs()).toEqual({ ...DEFAULT_NOTIFICATION_PREFS, [key]: next });
     resetNotificationPrefsForTest();
     expect(getNotificationPrefs()[key]).toBe(next);
@@ -49,10 +49,10 @@ describe("notification prefs", () => {
   it("notifies subscribers until they unsubscribe", () => {
     const listener = vi.fn();
     const unsubscribe = subscribeNotificationPrefs(listener);
-    setNotificationPrefs({ system: false });
+    void setNotificationPrefs({ system: false });
     expect(listener).toHaveBeenCalledTimes(1);
     unsubscribe();
-    setNotificationPrefs({ system: true });
+    void setNotificationPrefs({ system: true });
     expect(listener).toHaveBeenCalledTimes(1);
   });
 
@@ -60,7 +60,7 @@ describe("notification prefs", () => {
     vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
       throw new Error("quota");
     });
-    expect(() => setNotificationPrefs({ ai: false })).not.toThrow();
-    expect(getNotificationPrefs().ai).toBe(false);
+    expect(() => setNotificationPrefs({ system: false })).not.toThrow();
+    expect(getNotificationPrefs().system).toBe(false);
   });
 });

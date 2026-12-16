@@ -33,6 +33,9 @@ function fleetHealthAccountId(): string {
 
 // The opt-in is scoped to one account and project. An absent key always means the
 // manual default; less-scoped legacy keys are never read as authorization.
+// It does not sync with the account: automatic checking makes this client run health
+// probes on the project's hosts on a timer, so it authorizes this device only, and a
+// synced opt-in would start the same probes from every signed-in device.
 export function fleetHealthSettingsKey(project: ProjectFocus, accountID: string = fleetHealthAccountId()): string {
   return `${STORAGE_PREFIX}${encodeURIComponent(accountID)}:${encodeURIComponent(project)}`;
 }
