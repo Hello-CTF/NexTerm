@@ -113,9 +113,10 @@ func RequireRefused(t *testing.T, err error, want string) {
 // refused with every switch on; a private address is let through by default and refused when that switch is off.
 func Run(t *testing.T, dial Dial) {
 	t.Helper()
-	listener := Listen(t)
-	port := listener.Port()
-	reached := func(t *testing.T, name string, before int32) {
+	// Each subtest gets its own listener: a driver may still be dialing in the background (a pool filling its idle
+	// connections, a retry) after the previous subtest returned, and that late connection must not count as the next
+	// subtest's.
+	reached := func(t *testing.T, listener *Listener, name string, before int32) {
 		t.Helper()
 		deadline := time.Now().Add(5 * time.Second)
 		for listener.Accepted() == before {
@@ -130,13 +131,15 @@ func Run(t *testing.T, dial Dial) {
 	}
 
 	t.Run("desktop", func(t *testing.T) {
+		listener := Listen(t)
+		port := listener.Port()
 		ctx, cancel := timeout()
 		defer cancel()
 		before := listener.Accepted()
 		if err := dial(ctx, nil, "127.0.0.1", port); netguard.Refused(err) {
 			t.Fatal(err)
 		}
-		reached(t, "desktop", before)
+		reached(t, listener, "desktop", before)
 	})
 
 	switches := &Switches{}
@@ -145,6 +148,8 @@ func Run(t *testing.T, dial Dial) {
 	egress := New(switches, resolver)
 
 	t.Run("server host refused by default", func(t *testing.T) {
+		listener := Listen(t)
+		port := listener.Port()
 		ctx, cancel := timeout()
 		defer cancel()
 		before := listener.Accepted()
@@ -156,6 +161,8 @@ func Run(t *testing.T, dial Dial) {
 	})
 
 	t.Run("server host switch", func(t *testing.T) {
+		listener := Listen(t)
+		port := listener.Port()
 		switches.ServerHost.Store(true)
 		defer switches.ServerHost.Store(false)
 		for _, host := range []string{"127.0.0.1", "rebind.test"} {
@@ -166,7 +173,7 @@ func Run(t *testing.T, dial Dial) {
 				t.Fatalf("%s with the switch on: %v", host, err)
 			}
 			cancel()
-			reached(t, host, before)
+			reached(t, listener, host, before)
 		}
 	})
 
@@ -180,6 +187,7 @@ func Run(t *testing.T, dial Dial) {
 
 	t.Run("private networks", func(t *testing.T) {
 		// Nothing listens there: the dial may fail or time out, but the policy lets it through.
+		const port = 9
 		ctx, cancel := context.WithTimeout(context.Background(), 300*time.Millisecond)
 		err := dial(ctx, egress, "10.255.255.1", port)
 		cancel()
