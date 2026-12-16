@@ -369,3 +369,61 @@ describe("AccountCard registration toggle", () => {
     expect(useAuth.getState().status?.registration_open).toBe(true);
   });
 });
+
+describe("AccountCard private forward target switch", () => {
+  const forwardCheckbox = () =>
+    mounted!.container.querySelector<HTMLInputElement>('[data-setting="forward-private-targets"] input[type="checkbox"]')!;
+
+  it("shows the stored switch, off by default, and saves a change with the other settings", async () => {
+    mocks.settingsPut.mockResolvedValue({ registration_open: false, mfa_required: false, forward_private_targets: true });
+    mounted = mountCard();
+    await flushUntil(() => (mounted!.container.textContent ?? "").includes("alice"));
+    expect(forwardCheckbox().checked).toBe(false);
+    expect(mounted.container.textContent).toContain("Remote forwards can only connect from this server to public addresses.");
+
+    act(() => forwardCheckbox().click());
+    expect(mounted.container.textContent).toContain("cloud metadata and the server's own addresses stay refused");
+    await flushUntil(() => {
+      const btn = [...mounted!.container.querySelectorAll("button")].find(
+        (b) => b.textContent?.trim() === "Save",
+      ) as HTMLButtonElement | undefined;
+      return !!btn && !btn.disabled;
+    });
+    clickButton(mounted.container, "Save");
+    await flushUntil(() => mocks.settingsPut.mock.calls.length > 0);
+    expect(mocks.settingsPut).toHaveBeenCalledWith({ registrationOpen: false, mfaRequired: false, forwardPrivateTargets: true, forwardDeniedTargets: [] });
+    await flushUntil(() => mocks.toast.mock.calls.length > 0);
+    expect(forwardCheckbox().checked).toBe(true);
+  });
+
+  it("loads the refused addresses and saves an edited list", async () => {
+    mocks.settingsGet.mockResolvedValue({ registration_open: false, mfa_required: false, forward_denied_targets: ["52.1.2.3/32"] });
+    mocks.settingsPut.mockResolvedValue({ registration_open: false, mfa_required: false, forward_denied_targets: ["52.1.2.3/32", "34.9.9.0/24"] });
+    mounted = mountCard();
+    const denied = () =>
+      mounted!.container.querySelector<HTMLTextAreaElement>('[data-setting="forward-denied-targets"] textarea')!;
+    await flushUntil(() => denied()?.value === "52.1.2.3/32");
+    const save = () =>
+      [...mounted!.container.querySelectorAll("button")].find((b) => b.textContent?.trim() === "Save") as HTMLButtonElement;
+    expect(save().disabled).toBe(true);
+
+    act(() => {
+      const setter = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!.set!;
+      setter.call(denied(), "52.1.2.3/32\n 34.9.9.0/24 \n");
+      denied().dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    await flushUntil(() => !save().disabled);
+    clickButton(mounted.container, "Save");
+    await flushUntil(() => mocks.settingsPut.mock.calls.length > 0);
+    expect(mocks.settingsPut).toHaveBeenCalledWith(
+      expect.objectContaining({ forwardDeniedTargets: ["52.1.2.3/32", "34.9.9.0/24"] }),
+    );
+    await flushUntil(() => denied().value === "52.1.2.3/32\n34.9.9.0/24");
+  });
+
+  it("loads an enabled switch", async () => {
+    mocks.settingsGet.mockResolvedValue({ registration_open: false, mfa_required: false, forward_private_targets: true });
+    mounted = mountCard();
+    await flushUntil(() => forwardCheckbox()?.checked === true);
+  });
+});

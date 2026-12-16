@@ -219,6 +219,19 @@ describe("adminApi production contract", () => {
     expect(calls[1]?.headers["X-NexTerm-CSRF"]).toBeUndefined();
     expect(calls[2]?.headers["X-NexTerm-CSRF"]).toBe("csrf-9");
   });
+
+  it("sends the private forward target switch only when it is given", async () => {
+    const calls = capture();
+    vi.stubGlobal("fetch", mocks.fetch);
+    setCsrfToken("csrf-9", "tag-9");
+
+    await adminApi.settingsPut({ registrationOpen: false, forwardPrivateTargets: true, forwardDeniedTargets: ["52.1.2.3/32"] });
+    await adminApi.settingsPut({ registrationOpen: false });
+
+    expect(calls[0]?.body).toEqual({ registration_open: false, forward_private_targets: true, forward_denied_targets: ["52.1.2.3/32"] });
+    expect(calls[1]?.body).toEqual({ registration_open: false });
+    expect(calls[0]?.headers["X-NexTerm-CSRF"]).toBe("csrf-9");
+  });
 });
 
 describe("syncV2Api production contract", () => {

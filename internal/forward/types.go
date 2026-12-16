@@ -7,6 +7,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/Hello-CTF/NexTerm/internal/netguard"
 	"github.com/Hello-CTF/NexTerm/internal/transport/base"
 )
 
@@ -66,8 +67,12 @@ type Config struct {
 	// owner. Nil keeps the built-in production environment classification.
 	IsProduction func(context.Context, string) (bool, error)
 	// Kube opens Kubernetes port forwards; nil disables them.
-	Kube             KubeForwarder
-	Policy           Policy
+	Kube   KubeForwarder
+	Policy Policy
+	// TargetSettings reads the administrator's settings for remote forward targets on the server: whether private
+	// networks are allowed and which further addresses are refused. Nil allows no private network and denies nothing
+	// further. Desktop does not check targets.
+	TargetSettings   func(context.Context) (netguard.Settings, error)
 	Reconnect        ReconnectPolicy
 	DialTimeout      time.Duration
 	HandshakeTimeout time.Duration

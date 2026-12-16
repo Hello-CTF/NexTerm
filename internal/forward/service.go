@@ -6,15 +6,18 @@ import (
 	"errors"
 	"io"
 	"net"
+	"net/netip"
 	"sort"
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/Hello-CTF/NexTerm/internal/ids"
 	"github.com/Hello-CTF/NexTerm/internal/ipc"
 	"github.com/Hello-CTF/NexTerm/internal/msg"
+	"github.com/Hello-CTF/NexTerm/internal/netguard"
 	"github.com/Hello-CTF/NexTerm/internal/session"
 	"github.com/Hello-CTF/NexTerm/internal/transport/base"
 	gossh "golang.org/x/crypto/ssh"
@@ -37,6 +40,10 @@ type Service struct {
 	now              func() time.Time
 	onError          func(error)
 	listen           func(string, string) (net.Listener, error)
+	// guard checks and dials remote forward targets in server mode; nil on desktop.
+	guard *netguard.Guard
+	// recheckGeneration counts RecheckRemoteTargets runs; see relayCheckedTarget.
+	recheckGeneration atomic.Uint64
 
 	ctx       context.Context
 	cancel    context.CancelFunc
@@ -71,6 +78,14 @@ func NewService(config Config) *Service {
 		config.Now = time.Now
 	}
 	ctx, cancel := context.WithCancel(context.Background())
+	var guard *netguard.Guard
+	if !config.Policy.Desktop {
+		guard = netguard.New(netguard.Config{
+			Settings:      config.TargetSettings,
+			Dial:          (&net.Dialer{Timeout: config.DialTimeout}).DialContext,
+			LookupTimeout: config.DialTimeout,
+		})
+	}
 	return &Service{
 		provider:         config.Provider,
 		sessionHost:      config.SessionHost,
@@ -86,6 +101,7 @@ func NewService(config Config) *Service {
 		now:              config.Now,
 		onError:          config.OnError,
 		listen:           net.Listen,
+		guard:            guard,
 		ctx:              ctx,
 		cancel:           cancel,
 		forwards:         make(map[string]*forwarder),
@@ -191,6 +207,11 @@ func (s *Service) CreateRemote(ctx context.Context, args CreateRemoteArgs) (Spec
 		return Spec{}, ipc.NewError(ipc.CodeUnsupported, msg.T("The current session type does not support remote listening"))
 	}
 	host = strings.TrimPrefix(strings.TrimSuffix(host, "]"), "[")
+	if !s.desktop {
+		if err := s.checkRemoteTarget(ctx, ipc.OwnerID(ctx), host); err != nil {
+			return Spec{}, err
+		}
+	}
 	target := net.JoinHostPort(host, strconv.Itoa(int(args.TargetPort)))
 	return s.createRemote(ctx, dialer, args.SessionID, hostID, bindHost, args.BindPort, target, &host, &args.TargetPort)
 }
@@ -499,6 +520,16 @@ func (s *Service) retry(ctx context.Context, owner, id, requestedSessionID strin
 		if _, ok := dialer.(RemoteListener); !ok {
 			return Spec{}, ipc.NewError(ipc.CodeUnsupported, msg.T("The current session type does not support remote listening"))
 		}
+		if !s.desktop {
+			// The administrator may have refused the target since the forward started; it stays listed, failed.
+			host, _, _ := net.SplitHostPort(previous.target)
+			if err := s.checkRemoteTarget(ctx, previous.owner, host); err != nil {
+				if oldSpec.Status != StatusActive && requestedSessionID == oldSpec.SessionID {
+					s.setFailed(previous, msg.Sprintf("Forward reconnection failed: %s", err.Error()))
+				}
+				return Spec{}, err
+			}
+		}
 	}
 	s.mu.Lock()
 	if s.closed || s.forwards[id] != previous || previous.retrying {
@@ -759,6 +790,8 @@ type forwarder struct {
 	stopped  bool
 	closeErr error
 	conns    map[net.Conn]struct{}
+	// targets records the checked IP address each server-side upstream of a remote forward connected to, under mu.
+	targets map[net.Conn]netip.Addr
 }
 
 func (f *forwarder) acceptLoop() {
@@ -826,6 +859,10 @@ func (f *forwarder) handle(client net.Conn) {
 	case KindKube:
 		err = f.handleKube(client)
 	case KindRemote:
+		if !f.service.desktop {
+			err = f.relayCheckedTarget(client)
+			break
+		}
 		var upstream net.Conn
 		upstream, err = f.dialLocal()
 		if err == nil {
@@ -872,6 +909,7 @@ func (f *forwarder) track(conn net.Conn) bool {
 func (f *forwarder) untrack(conn net.Conn) {
 	f.mu.Lock()
 	delete(f.conns, conn)
+	delete(f.targets, conn)
 	f.mu.Unlock()
 }
 

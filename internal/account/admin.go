@@ -129,15 +129,20 @@ func (a *Accounts) SetMCPEnabled(ctx context.Context, enabled bool) error {
 }
 
 func (a *Accounts) boolSetting(ctx context.Context, key string) (bool, error) {
+	value, err := a.stringSetting(ctx, key)
+	return value == "true", err
+}
+
+func (a *Accounts) stringSetting(ctx context.Context, key string) (string, error) {
 	setting := a.q.Setting
 	row, err := setting.WithContext(ctx).Where(setting.Key.Eq(key)).First()
 	if errors.Is(err, gorm.ErrRecordNotFound) {
-		return false, nil
+		return "", nil
 	}
 	if err != nil {
-		return false, dbError(err)
+		return "", dbError(err)
 	}
-	return row.Value == "true", nil
+	return row.Value, nil
 }
 
 func (a *Accounts) setBoolSetting(ctx context.Context, key string, enabled bool) error {
@@ -145,6 +150,10 @@ func (a *Accounts) setBoolSetting(ctx context.Context, key string, enabled bool)
 	if enabled {
 		value = "true"
 	}
+	return a.setStringSetting(ctx, key, value)
+}
+
+func (a *Accounts) setStringSetting(ctx context.Context, key, value string) error {
 	if err := a.db.WithContext(ctx).Clauses(clause.OnConflict{
 		Columns:   []clause.Column{{Name: "key"}},
 		DoUpdates: clause.AssignmentColumns([]string{"value", "updated_at"}),

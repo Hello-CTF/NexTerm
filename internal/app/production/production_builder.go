@@ -13,6 +13,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/Hello-CTF/NexTerm/internal/account"
 	"github.com/Hello-CTF/NexTerm/internal/ai/guard"
 	"github.com/Hello-CTF/NexTerm/internal/ai/owner"
 	"github.com/Hello-CTF/NexTerm/internal/ai/privacy"
@@ -30,6 +31,7 @@ import (
 	"github.com/Hello-CTF/NexTerm/internal/mcpserver"
 	"github.com/Hello-CTF/NexTerm/internal/mount"
 	"github.com/Hello-CTF/NexTerm/internal/msg"
+	"github.com/Hello-CTF/NexTerm/internal/netguard"
 	p2pclient "github.com/Hello-CTF/NexTerm/internal/p2p/client"
 	"github.com/Hello-CTF/NexTerm/internal/session"
 	sshdaemon "github.com/Hello-CTF/NexTerm/internal/ssh"
@@ -373,7 +375,12 @@ func NewProduction(ctx context.Context, config ProductionConfig) (_ *Production,
 			}
 			return connected.Asset().ID, nil
 		},
-		Policy:  forward.Policy{Desktop: config.Desktop},
+		Policy: forward.Policy{Desktop: config.Desktop},
+		// Read through a short cache on each target check; the server also calls RecheckRemoteTargets after the
+		// administrator changes them, which closes the open connections of forwards whose target is now refused.
+		TargetSettings: func(ctx context.Context) (netguard.Settings, error) {
+			return account.ForwardTargetSettings(ctx, database)
+		},
 		OnError: func(err error) { config.Config.Logger.Warn("forward lifecycle error", "error", err) },
 	})
 	sessionManager.AddSessionInUseProbe(forwardService.InUse)

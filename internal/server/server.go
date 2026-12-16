@@ -106,39 +106,43 @@ type Config struct {
 	// AccountPurge stops an account's live server-side state when an administrator deletes it; nil skips it.
 	AccountPurge AccountPurgeFunc
 	// MCP is served at /mcp when the server has accounts and is not sync-only; nil serves no MCP endpoint.
-	MCP         MCPService
-	Version     string
-	MaxRPCBytes int64
-	Logger      *slog.Logger
-	WebSocket   WebSocketConfig
+	MCP MCPService
+	// ForwardTargetsChanged is called after the administrator changes the remote forward target settings; nil
+	// skips it.
+	ForwardTargetsChanged func()
+	Version               string
+	MaxRPCBytes           int64
+	Logger                *slog.Logger
+	WebSocket             WebSocketConfig
 }
 
 type Server struct {
-	options         Options
-	realIP          realip.Resolver
-	dispatcher      *ipc.Dispatcher
-	peerDispatcher  *ipc.Dispatcher
-	environment     ipc.Environment
-	accounts        *account.Accounts
-	accountThrottle accountThrottles
-	mfaTickets      *mfaTicketStore
-	mfaLock         *mfaLockout
-	gatewayAuthKey  string
-	authRequired    bool
-	events          *EventBroker
-	channels        ChannelBinder
-	channelStats    ChannelStatsFunc
-	version         string
-	vaultStatus     func(context.Context) (any, error)
-	retention       *RetentionConfig
-	handler         http.Handler
-	logger          *slog.Logger
-	sockets         socketTracker
-	closeOnce       sync.Once
-	closeErr        error
-	webSocket       WebSocketConfig
-	preferences     *account.Preferences
-	audit           AuditFunc
+	options               Options
+	realIP                realip.Resolver
+	dispatcher            *ipc.Dispatcher
+	peerDispatcher        *ipc.Dispatcher
+	environment           ipc.Environment
+	accounts              *account.Accounts
+	forwardTargetsChanged func()
+	accountThrottle       accountThrottles
+	mfaTickets            *mfaTicketStore
+	mfaLock               *mfaLockout
+	gatewayAuthKey        string
+	authRequired          bool
+	events                *EventBroker
+	channels              ChannelBinder
+	channelStats          ChannelStatsFunc
+	version               string
+	vaultStatus           func(context.Context) (any, error)
+	retention             *RetentionConfig
+	handler               http.Handler
+	logger                *slog.Logger
+	sockets               socketTracker
+	closeOnce             sync.Once
+	closeErr              error
+	webSocket             WebSocketConfig
+	preferences           *account.Preferences
+	audit                 AuditFunc
 	// loginFailureAudit bounds the login failure records written to audit.
 	loginFailureAudit *loginFailureAuditor
 	assetOwner        AssetOwnerFunc
@@ -329,7 +333,8 @@ func New(config Config) (*Server, error) {
 
 	s := &Server{
 		options: config.Options, realIP: realip.NewResolver(trustedProxyCIDRs, config.Options.TrustForwardedFor), dispatcher: config.Dispatcher, peerDispatcher: config.PeerDispatcher, environment: config.Environment,
-		accounts: config.Accounts,
+		accounts:              config.Accounts,
+		forwardTargetsChanged: config.ForwardTargetsChanged,
 		accountThrottle: accountThrottles{
 			login:     account.NewLoginThrottle(),
 			loginIP:   account.NewLoginThrottleWithPolicy(account.LoginIPThrottlePolicy),
