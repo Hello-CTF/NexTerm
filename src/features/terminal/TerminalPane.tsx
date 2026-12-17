@@ -1824,8 +1824,10 @@ export function TerminalPane({
     closeSharedHelperPanel();
     setHelperPanelOpen(true);
   };
+  // Only an operation that still runs or awaits a choice opens its own window; a finished one (a failed deployment
+  // the user moved past with a temporary terminal) leaves the status window, where the component can be updated.
   const openHelper = () => {
-    if (helperOperation) openHelperOperation();
+    if (helperOperation?.status === "running" || helperOperation?.status === "awaiting_choice") openHelperOperation();
     else openHelperStatus();
   };
   // Only sessions served by a durable helper can reopen as durable or manage the helper.

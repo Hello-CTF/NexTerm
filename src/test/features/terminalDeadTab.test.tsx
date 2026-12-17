@@ -984,6 +984,46 @@ describe("terminal dead-tab overlay", () => {
     expect(mounted.container.textContent).not.toContain("Persistent terminal component");
   });
 
+  it("opens the component status from the menu after a failed deployment moved on to a temporary terminal", async () => {
+    mocks.helperOperation.mockResolvedValue({
+      sessionId: "s1",
+      action: "status",
+      accepted: false,
+      local: { known: true, release: "v2.0.0", protocol: 3, sha256: "a".repeat(64) },
+      running: { known: true, release: "v1.4.3-rc.1", protocol: 3, sha256: "b".repeat(64) },
+      compatibility: "compatible",
+      update: { status: "available" },
+    });
+    seedTab();
+    act(() => {
+      useUi.setState((state) => ({
+        helperOperations: {
+          ...state.helperOperations,
+          operations: {
+            ...state.helperOperations.operations,
+            t1: {
+              operationId: "failed-deploy", tabId: "t1", kind: "deploy", status: "failed", stage: "failed",
+              reason: { kind: "permanent", code: "deploy_failed" }, attempt: 3, maxAttempts: 3, budgetMs: 600_000,
+              deadline: Date.now() + 60_000, retryAt: null, quickConnect: false, assetId: "asset-1",
+              runningVersion: { known: false }, activity: { known: false }, ssh: "preserved", existingDurable: "preserved",
+              remoteProcess: "unknown", originalSession: "not_applicable", choice: "ordinary", ordinary: "existing",
+              cleanupFailure: null, path: null, transport: null,
+            },
+          },
+        },
+      }));
+    });
+    mounted = mountPane();
+    await flush();
+
+    await openToolbarOverflow();
+    await clickMenuItem("Persistent terminal component…");
+
+    await waitFor(() => expect(mocks.helperOperation).toHaveBeenCalledWith("s1", "", "status"));
+    await waitFor(() => expect(document.body.textContent).toContain("v1.4.3-rc.1"));
+    expect(document.body.textContent).toContain("Update component");
+  });
+
   it("keeps only the newest same-session status result when update finishes first", async () => {
     let resolveStaleStatus: ((value: unknown) => void) | undefined;
     const currentSHA = "e".repeat(64);
