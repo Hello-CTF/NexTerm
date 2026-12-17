@@ -1,10 +1,11 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState, type KeyboardEvent } from "react";
 import { Apple, Check, Copy, Download, ExternalLink, Laptop, Monitor, Server, Smartphone, type LucideIcon } from "lucide-react";
 
 const repository = "https://github.com/Hello-CTF/NexTerm";
 const latestRelease = `${repository}/releases/latest`;
 const releasesPage = `${repository}/releases`;
 const installCommand = "curl -fsSL https://nexterm.work/install.sh | sudo bash";
+const appStoreLink = "https://apps.apple.com/app/id6824263774";
 const testFlightLink = "https://testflight.apple.com/join/ds62pzPz";
 const quarantineCommand = "xattr -dr com.apple.quarantine /Applications/NexTerm.app";
 const serverGuide = { zh: `${repository}#部署服务端`, en: `${repository}/blob/master/README_EN.md#deploy-the-server` };
@@ -34,31 +35,33 @@ const text = {
   zh: {
     names: { windows: "Windows", macos: "macOS", linux: "Linux 桌面", server: "Linux 服务端", android: "Android", ios: "iOS / iPadOS" },
     archNames: { amd64: "x64", arm64: "ARM64" }, macArchNames: { amd64: "Intel", arm64: "Apple Silicon" },
-    detected: "已识别当前设备", choose: "选择其他系统",
-    download: "下载", testflight: "加入 TestFlight 测试", version: "最新版本", loading: "正在读取最新版本…", unavailable: "无法读取最新版本，请前往 Releases 下载。",
+    detected: "当前设备", choose: "选择系统",
+    download: "下载", appStore: "在 App Store 下载", testflight: "加入 TestFlight 抢先体验", version: "最新版本", loading: "正在获取最新版本…",
+    releases: "全部版本与更新记录", unavailable: "无法获取最新版本，请前往 Releases 下载。",
     copy: "复制", copied: "已复制", serverGuide: "访问、升级与配置说明",
     notes: {
       windows: "运行安装器即可。安装包没有代码签名，提示未知发布者时选择「更多信息 → 仍要运行」。",
       macos: "打开后拖入「应用程序」。浏览器无法识别 Mac 芯片，Intel 机型请选择上方的「Intel」。提示无法验证开发者时，在「系统设置 → 隐私与安全性」选择「仍要打开」；提示已损坏时执行：",
       linux: "需要 GTK 4.14+ 与 WebKitGTK 6.0。下载后执行：",
       server: "在带 systemd 的 Linux 服务器（amd64 / arm64，不支持 Alpine 等 musl 发行版）上以 root 权限执行。服务默认只监听 127.0.0.1:8080。",
-      android: "预览版，适用于 arm64 设备，尚未作为正式支持平台。",
-      ios: "预览版，尚未作为正式支持平台。在 iPhone 或 iPad 上打开下面的链接，按提示安装 TestFlight 后加入测试。",
+      android: "预览版，仅 arm64。功能还在补齐，可能遇到问题。",
+      ios: "已上架 App Store。想提前用上新版本，可以加入 TestFlight。移动端没有本机终端和 MCP 服务器。",
     },
   },
   en: {
     names: { windows: "Windows", macos: "macOS", linux: "Linux desktop", server: "Linux server", android: "Android", ios: "iOS / iPadOS" },
     archNames: { amd64: "x64", arm64: "ARM64" }, macArchNames: { amd64: "Intel", arm64: "Apple Silicon" },
-    detected: "Detected your device", choose: "Choose another system",
-    download: "Download", testflight: "Join the TestFlight beta", version: "Latest version", loading: "Loading the latest version…", unavailable: "The latest version could not be loaded; download it from Releases.",
+    detected: "This device", choose: "Choose a system",
+    download: "Download", appStore: "Download on the App Store", testflight: "Join TestFlight for early builds", version: "Latest version", loading: "Fetching the latest version…",
+    releases: "All releases and changelogs", unavailable: "The latest version could not be loaded; download it from Releases.",
     copy: "Copy", copied: "Copied", serverGuide: "Access, upgrade, and configuration guide",
     notes: {
       windows: "Run the installer. It is not code-signed; if Windows reports an unknown publisher, choose More info → Run anyway.",
       macos: "Open it and drag NexTerm into Applications. Browsers cannot tell Mac chips apart, so on an Intel Mac pick Intel above. If macOS cannot verify the developer, choose Open Anyway in System Settings → Privacy & Security; if it reports the app is damaged, run:",
       linux: "Needs GTK 4.14+ and WebKitGTK 6.0. After downloading, run:",
       server: "On a Linux server with systemd (amd64 / arm64; musl distributions such as Alpine are not supported), run as root. The service listens on 127.0.0.1:8080 by default.",
-      android: "Preview build for arm64 devices, not yet officially supported.",
-      ios: "Preview, not yet officially supported. Open the link below on your iPhone or iPad and follow the prompts to join through TestFlight.",
+      android: "Preview, arm64 only. Still catching up on features, and you may hit rough edges.",
+      ios: "Available on the App Store. To get new versions early, join TestFlight. The mobile apps have no local terminals and no MCP server.",
     },
   },
 };
@@ -88,7 +91,7 @@ async function fetchLatestRelease(): Promise<Release> {
   return { version: body.tag_name.replace(/^v/, ""), assets: new Map(body.assets.map((asset) => [asset.name, asset.browser_download_url])) };
 }
 
-function CopyCommand({ command, language }: { command: string; language: Language }) {
+export function CopyCommand({ command, language }: { command: string; language: Language }) {
   const [copied, setCopied] = useState(false);
   const copy = async () => {
     try {
@@ -130,6 +133,7 @@ export function DownloadPicker({ language }: { language: Language }) {
     return () => { active = false; };
   }, []);
 
+  const tabRefs = useRef<Partial<Record<PlatformId, HTMLButtonElement | null>>>({});
   const platform = platforms.find((item) => item.id === selected) ?? platforms[0];
   const effectiveArch = platform.archs.includes(arch) ? arch : platform.archs[0];
   const assetName = platform.asset && effectiveArch && release ? platform.asset(effectiveArch, release.version) : null;
@@ -137,34 +141,48 @@ export function DownloadPicker({ language }: { language: Language }) {
   const PlatformIcon = platform.icon;
   const archNames = platform.id === "macos" ? t.macArchNames : t.archNames;
 
+  // onTabKeyDown moves between platforms with the arrow, Home and End keys, as in the demo tabs.
+  const onTabKeyDown = (event: KeyboardEvent<HTMLButtonElement>) => {
+    const ids = platforms.map((item) => item.id);
+    const index = ids.indexOf(selected);
+    const next =
+      event.key === "ArrowRight" ? ids[(index + 1) % ids.length]
+      : event.key === "ArrowLeft" ? ids[(index - 1 + ids.length) % ids.length]
+      : event.key === "Home" ? ids[0]
+      : event.key === "End" ? ids[ids.length - 1]
+      : null;
+    if (!next) return;
+    event.preventDefault();
+    setSelected(next);
+    tabRefs.current[next]?.focus();
+  };
+
   return (
     <div className="download-picker">
       <div className="download-tabs" role="tablist" aria-label={t.choose}>
         {platforms.map((item) => {
           const Icon = item.icon;
+          const active = item.id === selected;
           return (
-            <button key={item.id} type="button" role="tab" aria-selected={item.id === selected}
-              className={`download-tab ${item.id === selected ? "is-active" : ""}`} onClick={() => setSelected(item.id)}>
+            <button key={item.id} type="button" role="tab" id={`download-tab-${item.id}`} aria-controls="download-panel"
+              aria-selected={active} tabIndex={active ? 0 : -1} ref={(element) => { tabRefs.current[item.id] = element; }}
+              className={`download-tab ${active ? "is-active" : ""}`} onClick={() => setSelected(item.id)} onKeyDown={onTabKeyDown}>
               <Icon size={16} />
               <span>{t.names[item.id]}</span>
-              {detected?.platform === item.id && <span className="download-detected" title={t.detected} />}
+              {detected?.platform === item.id && <span className="download-detected" role="img" aria-label={t.detected} title={t.detected} />}
             </button>
           );
         })}
-        <a className="download-tab" href={releasesPage} target="_blank" rel="noreferrer">
-          <ExternalLink size={16} />
-          <span>Releases</span>
-        </a>
       </div>
 
-      <div className="download-panel" role="tabpanel">
+      <div className="download-panel" id="download-panel" role="tabpanel" aria-labelledby={`download-tab-${platform.id}`}>
         <div className="download-head">
           <PlatformIcon size={22} />
           <div>
             <strong>{t.names[platform.id]}</strong>
-            <span>
+            {platform.asset && <span>
               {release ? `${t.version} v${release.version}` : releaseError ? t.unavailable : t.loading}
-            </span>
+            </span>}
           </div>
         </div>
 
@@ -194,13 +212,17 @@ export function DownloadPicker({ language }: { language: Language }) {
         )}
         {platform.id === "ios" && (
           <div className="download-actions">
-            <a className="button button-primary" href={testFlightLink} target="_blank" rel="noreferrer">
-              <Download size={17} />{t.testflight}
+            <a className="button button-primary" href={appStoreLink} target="_blank" rel="noreferrer">
+              <Apple size={17} />{t.appStore}
+            </a>
+            <a className="button button-secondary" href={testFlightLink} target="_blank" rel="noreferrer">
+              {t.testflight}
             </a>
           </div>
         )}
         {assetName && <p className="download-file">{assetName}</p>}
       </div>
+      <a className="download-releases" href={releasesPage} target="_blank" rel="noreferrer"><ExternalLink size={15} />{t.releases}</a>
     </div>
   );
 }

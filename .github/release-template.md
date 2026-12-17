@@ -20,7 +20,7 @@ The Windows installers are not Authenticode-signed, so the first run may show an
 | Platform | How to get it |
 |---|---|
 | Android | `nexterm-desktop_android_arm64_*.apk` (install directly on arm64 devices) |
-| iOS / iPadOS | Install through the NexTerm TestFlight invitation; this release ships no IPA asset. |
+| iOS / iPadOS | Install from the [App Store](https://apps.apple.com/app/id6824263774), or join [TestFlight](https://testflight.apple.com/join/ds62pzPz) to get new versions early; this release ships no IPA asset. |
 
 **Server (browser access)**
 

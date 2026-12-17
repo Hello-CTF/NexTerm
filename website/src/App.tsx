@@ -1,98 +1,228 @@
-import { useState } from "react";
-import { Bot, CalendarClock, Container, Download, History, ListChecks, Moon, Network, Play, Search, Server, Share2, SquareTerminal, Sun } from "lucide-react";
+import { useEffect, useState, type ReactNode } from "react";
+import {
+  Bot, Boxes, CalendarClock, Container, Download, EyeOff, KeyRound, ListChecks, Mic, Moon, Network, Play, Plug, RefreshCw,
+  Server, ShieldCheck, Share2, SquareTerminal, Sun, Waypoints, type LucideIcon,
+} from "lucide-react";
 import { FeatureDemos, type DemoMode } from "./Demos";
-import { DownloadPicker } from "./Download";
+import { CopyCommand, DownloadPicker } from "./Download";
 
 const repository = "https://github.com/Hello-CTF/NexTerm";
-const releases = `${repository}/releases/latest`;
-const readme = { zh: `${repository}#readme`, en: `${repository}/blob/master/README_EN.md` };
+const blob = `${repository}/blob/master`;
+const mcpCommand = 'claude mcp add --transport http nexterm http://127.0.0.1:47821/mcp --header "Authorization: Bearer <token>"';
 type Language = "zh" | "en";
 type Theme = "dark" | "light";
 type Item = [title: string, text: string];
 
-const featureIcons = [SquareTerminal, Bot, Container, Network, Share2, Server];
+type FeatureId = "persistent" | "ai" | "tools" | "ops" | "kube" | "devices" | "selfhost";
+const features: { id: FeatureId; icon: LucideIcon; demo?: DemoMode; size: "large" | "small" | "wide" }[] = [
+  { id: "persistent", icon: SquareTerminal, demo: "background", size: "large" },
+  { id: "ai", icon: Bot, demo: "ai", size: "large" },
+  { id: "tools", icon: ListChecks, demo: "history", size: "small" },
+  { id: "ops", icon: Container, demo: "files", size: "small" },
+  { id: "kube", icon: Boxes, demo: "kube", size: "small" },
+  { id: "devices", icon: Share2, demo: "diagnostics", size: "wide" },
+  { id: "selfhost", icon: Server, size: "wide" },
+];
+const aiIcons: LucideIcon[] = [ListChecks, CalendarClock, Bot, Plug, Mic, EyeOff];
+const kubeIcons: LucideIcon[] = [Waypoints, ShieldCheck, Boxes];
+const securityIcons: LucideIcon[] = [KeyRound, RefreshCw, ShieldCheck, Network];
 
 const copy = {
   zh: {
-    nav: ["功能", "下载", "FAQ"], home: "NexTerm 首页", themeDark: "切换到浅色主题", themeLight: "切换到深色主题", language: "EN",
-    eyebrow: "开源 · 可自托管",
-    heroLead: "一个工作台", heroAccent: "管好每一台服务器",
-    intro: "断线不丢的持久终端，能动手排查的 AI 助手，文件、容器和数据库都在同一个窗口里。",
-    download: "下载 NexTerm", source: "GitHub 源码",
-    featuresKicker: "功能", featuresTitle: "日常运维需要的，都在一个窗口里",
-    features: [
-      ["持久终端", "关闭窗口或网络中断后，持久终端在后台继续运行，回来就能接管并补回错过的输出。持久终端组件不可用时，新标签会标明是临时终端。"],
-      ["AI 助手", "读取终端、文件和容器上下文，直接排查和修复问题。写操作默认先展示命令或 diff，你确认后才执行。支持任意 OpenAI 兼容模型和 Anthropic Claude 模型。"],
-      ["日常运维", "远程文件编辑与预览（图片、PDF、Markdown、HTML）、Docker 容器与日志、Kubernetes 集群与 Helm release、MySQL / PostgreSQL / Redis、端口转发，不用在多个工具之间来回切换。"],
-      ["所有连接", "SSH、WinRM、Telnet、本机终端、Docker 容器、受管设备，以及 RDP / VNC 远程桌面。"],
-      ["设备与协作", "一行命令接入设备，查看指标并接收告警。同一终端可多端同时查看，也可分享为限时链接，默认只读。"],
-      ["自托管", "支持多用户、双因素认证和审计日志，凭据加密保存。数据库可选 SQLite、PostgreSQL、MySQL 或 MariaDB。"],
+    meta: {
+      title: "NexTerm - 开源、可自托管的终端与运维工作台",
+      description: "NexTerm 是开源、可自托管的终端与运维工作台：断网不丢的持久终端，动手前先确认的 AI 助手，文件、Docker、数据库和 Kubernetes 都在一个窗口里。支持 Windows、macOS、Linux 和 iOS。",
+    },
+    nav: { features: "功能", ai: "AI", security: "安全", download: "下载", faq: "FAQ" }, navLabel: "页面导航",
+    home: "NexTerm 首页", themeDark: "切换到浅色主题", themeLight: "切换到深色主题", language: "EN", languageLabel: "Switch to English",
+    eyebrow: "开源 · MIT · 可自托管",
+    heroLead: "断线不丢的终端，", heroAccent: "不用切窗口的运维",
+    intro: "NexTerm 是开源、可自托管的终端与运维工作台。持久终端断网后照常运行，AI 助手动手之前先问你，文件、容器、数据库和 Kubernetes 都在手边。",
+    download: "下载 NexTerm", source: "在 GitHub 查看",
+    platforms: "Windows · macOS · Linux · iOS / iPadOS · Android（预览版） · 自托管服务端",
+    connectionsLabel: "支持的连接",
+    connections: ["SSH", "WinRM", "Telnet", "本机终端", "Docker", "Kubernetes", "受管设备", "RDP", "VNC"],
+    featuresKicker: "功能", featuresTitle: "常用的运维工具，都在这里",
+    features: {
+      persistent: ["持久终端", "关掉标签、退出 App、断网，终端都照常运行。回来在「后台会话」接管，离开期间的输出一行不少；换一台已登录的设备也能接着用。"],
+      ai: ["AI 助手", "读终端、文件、容器和集群的上下文来排查问题。要执行命令或改文件时，先把命令或 diff 给你看，你点头才动手。"],
+      tools: ["终端工具与回放", "命令块、历史搜索、时间轴回放、命令广播、分屏与布局模板。已同步的历史可以生成限时回放链接，对方不用登录（需要自托管服务端和 HTTPS）。"],
+      ops: ["文件、容器与数据库", "远程文件直接编辑，图片、PDF、音视频、Markdown 就地预览。Docker 与 Compose、MySQL / PostgreSQL / Redis、端口转发和主机诊断都不用另开工具。"],
+      kube: ["Kubernetes", "k9s 风格的集群标签页：看 YAML、事件和 Pod 日志，进 exec Shell，扩缩容、滚动重启。一个总览看全所有集群，Helm release 可查看和卸载。"],
+      devices: ["设备与分享", "一行命令接入设备，CPU、内存、磁盘超阈值或离线时提醒你。终端可以多端同时操作，也可以分享成限时链接，默认只读，随时吊销。"],
+      selfhost: ["自托管", "一条命令部署到自己的服务器：多用户、TOTP 双因素认证、审计日志、加密同步。数据库用 SQLite、PostgreSQL、MySQL 或 MariaDB。"],
+    } as Record<FeatureId, Item>,
+    seeDemo: "看演示",
+    aiKicker: "AI 助手", aiTitle: "先问你，再动手", aiText: "AI 助手在当前主机上实际排查，而不是只贴一段建议。每一步执行了什么，都看得到。",
+    aiPoints: [
+      ["确认与授权", "写操作先展示命令或 diff。信得过的主机和路径可以限时授权，免去逐条确认。"],
+      ["计划、定时、记忆", "计划模式先出方案再执行；定时任务按计划巡检；长期记忆记住你的环境约定。"],
+      ["模型自选", "任意 OpenAI 兼容接口，或通过 Anthropic Messages API 接入 Claude。内置 DeepSeek、Kimi、GLM、Ollama 预设。"],
+      ["MCP 服务器", "让 Claude Code 等 MCP 客户端调用 NexTerm 的工具。默认关闭，每个令牌限定范围，需要确认的操作仍在 NexTerm 里等你点头。"],
+      ["语音输入", "在 AI 输入框或终端里直接说。支持 OpenAI 兼容转写接口、Qwen3-ASR、豆包、Deepgram、AssemblyAI；在终端里只插入文字，默认不执行。"],
+      ["信息脱敏", "可选的本地模型在内容发给 AI 服务前替换敏感信息。默认关闭，需先下载模型（约 147 MB）；图片不脱敏。"],
     ] as Item[],
-    seeDemo: "在演示中查看",
-    aiKicker: "AI 助手", aiTitle: "不止给出建议，还能动手排查", aiText: "AI 读取当前主机的上下文，执行排查与修复，每一步都可查看。",
-    aiPoints: [["先确认，再执行", "命令和文件改动先给你看；也可按主机和路径限时授权。"], ["计划、定时与记忆", "计划模式先出方案，可按 cron 定时巡检，长期记忆保存环境约定。"], ["任意模型", "OpenAI 兼容接口或 Anthropic Messages API，内置 DeepSeek、Kimi、GLM、Ollama、Anthropic 预设。"]] as Item[],
-    replayKicker: "命令块与回放", replayTitle: "回看任意时刻的终端输出", replayText: "每条命令和输出折叠成块，完整录制可以搜索并按时间轴回放。",
-    replayPoints: [["命令块", "按命令查看输出，快速定位哪一步出了问题。"], ["时间轴回放", "拖动时间轴，回到任意时刻的终端画面。"], ["历史搜索", "跨会话搜索命令历史和主机上已录制的输出。"], ["限时回放链接", "为已同步的记录生成限时链接，对方无需登录即可在浏览器观看回放；回放在本机加密，密钥只在链接里，不含键盘输入。"]] as Item[],
-    platformKicker: "下载", platformTitle: "桌面安装、服务器部署，也可在手机上预览",
+    mcpCaption: "在「设置 → MCP 服务器」创建令牌后，Claude Code 一条命令即可接入：",
+    kubeKicker: "Kubernetes", kubeTitle: "集群不用再开一个终端",
+    kubeText: "集群和主机放在同一个工作区里，常用操作不必切回 kubectl。",
+    kubePoints: [
+      ["三种连接方式", "直连、经代理或经 SSH 跳板机连接集群；总览一行一个集群，可达性、就绪节点、未运行的 Pod 和告警一目了然。"],
+      ["权限与确认", "RBAC 不允许的操作直接置灰；生产集群上的修改、exec 和端口转发要输入确认，并写入审计日志。"],
+      ["Helm release", "查看传入值、清单和版本差异，按计划卸载。不运行 hook，也不回滚。"],
+    ] as Item[],
+    kubeNote: "导入 kubeconfig 和到 Pod / Service 的端口转发仅限桌面 App。",
+    securityKicker: "安全", securityTitle: "做了什么，没做什么，都写清楚",
+    security: [
+      ["凭据", "桌面和移动端用保护密码或系统级保护（DPAPI / Keychain）加密保存，移动端支持生物识别。保护密码忘了，已保存的凭据无法恢复。"],
+      ["同步", "数据在客户端加密，服务端只存密文。但这不是端到端加密：登录时密码会发给服务端，请只登录你信任的服务端，并使用 HTTPS。"],
+      ["更新", "桌面版安装更新前验证 Minisign 签名。Windows 安装包没有 Authenticode 代码签名，首次运行会提示未知发布者。"],
+      ["服务端出站", "多用户服务端替账号发起的连接会逐个检查地址：云元数据地址始终拒绝，服务器本机默认拒绝，由管理员放行。"],
+    ] as Item[],
+    securityMore: "完整的安全说明",
+    platformKicker: "下载", platformTitle: "装在电脑上，带在手机里，或部署到自己的服务器",
     faqKicker: "FAQ", faqTitle: "常见问题",
     faq: [
-      ["关闭 App 后终端还在吗？", "持久终端还在：桌面本机终端，以及已启用持久终端的 SSH 主机和受管设备，会在后台继续运行，重新打开后可在「后台会话」接管并补回输出。持久终端组件不可用时新建的是临时终端，标签会标明，断开即结束；Telnet 终端也是临时终端；WinRM 终端随关闭结束。"],
-      ["AI 会擅自改动服务器吗？", "不会。执行命令、写文件等操作默认先展示命令或 diff，由你允许或拒绝；只有你按主机和路径授予的权限，在有效期内才免于逐次确认。"],
-      ["同步是端到端加密吗？", "不是。同步数据在客户端加密后上传，服务端只保存密文；但登录时密码会发送给服务端，服务端运营者可以据此解开同步数据。请只登录你信任的服务端，并使用 HTTPS。"],
-      ["支持手机吗？", "Android（arm64）和 iOS / iPadOS（TestFlight）目前是预览版，完成真机签名验收前不作为正式支持平台。手机上没有本机终端，可以连接 SSH 主机和受管设备。"],
+      ["关掉 App，终端还在吗？", "持久终端还在。桌面的本机终端，以及开启了持久终端的 SSH 主机和受管设备，都会在后台继续运行，回来在「后台会话」接管即可。\n临时终端断开就结束：Telnet 始终是临时终端；持久终端组件没就绪时新开的也是，标签上会注明。WinRM 终端随关闭结束。"],
+      ["AI 会自己改我的服务器吗？", "默认不会。执行命令、写文件之前会先展示命令或 diff，等你允许。只有你按主机和路径授予的权限，或你自己调高的权限模式，才会跳过确认。"],
+      ["发给模型的内容能脱敏吗？", "能，但需要自己开启：在「设置 → AI 信息脱敏」下载本地模型（约 147 MB）后启用。识别可能有遗漏，图片不会脱敏。"],
+      ["同步是端到端加密吗？", "不是。数据在客户端加密，服务端只存密文；但登录时密码会发给服务端，运营者可以据此解密。请只登录你信任的服务端，并使用 HTTPS。"],
+      ["一定要部署服务端吗？", "不用，桌面 App 单独就能用。多设备同步、受管设备、分享和回放链接、浏览器访问，才需要自托管服务端。"],
+      ["手机和平板上能用吗？", "iOS / iPadOS 版已上架 App Store；Android 版（arm64）还是预览版。移动端没有本机终端，可以连接 SSH 主机和受管设备。"],
+      ["App Store 版和 TestFlight 版装哪个？", "日常使用装 App Store 版。想提前用上新功能、愿意反馈问题，再加入 TestFlight。"],
+      ["怎么让 Claude Code 用上 NexTerm？", "在「设置 → MCP 服务器」开启并创建令牌，把卡片里的命令或配置复制到客户端。令牌范围可选「只读」「操作（始终确认）」或「完整（遵循 AI 权限）」。"],
+      ["升级 2.0 后，服务端连不上 localhost 的 Ollama 了？", "多用户服务端现在默认拒绝连接服务器本机。请超级管理员开启「允许连接服务器主机」。桌面和移动 App 不受影响。"],
     ] as Item[],
-    footerDocs: "完整功能说明", footerIssue: "问题反馈", privacy: "隐私政策", license: "MIT License",
+    footer: {
+      product: "产品", docs: "文档", project: "项目",
+      download: "下载", releases: "版本发布", issues: "问题反馈",
+      featuresDoc: "功能说明", securityDoc: "安全说明", agentDoc: "设备接入", serverDoc: "服务端部署",
+      privacy: "隐私政策", license: "MIT License",
+      languages: "界面语言：简体中文、繁體中文、English、日本語、한국어、Deutsch、Français、Español、Русский",
+    },
   },
   en: {
-    nav: ["Features", "Download", "FAQ"], home: "NexTerm home", themeDark: "Switch to light theme", themeLight: "Switch to dark theme", language: "中",
-    eyebrow: "Open source · Self-hostable",
-    heroLead: "One workbench for", heroAccent: "every server you run",
-    intro: "Persistent terminals that survive disconnects, an AI assistant that investigates and fixes, and files, containers, and databases in one window.",
+    meta: {
+      title: "NexTerm - Open source, self-hostable terminal and ops workbench",
+      description: "NexTerm is an open source, self-hostable terminal and ops workbench: persistent terminals that survive disconnects, an AI assistant that asks before it acts, and files, Docker, databases, and Kubernetes in one window. For Windows, macOS, Linux, and iOS.",
+    },
+    nav: { features: "Features", ai: "AI", security: "Security", download: "Download", faq: "FAQ" }, navLabel: "Page navigation",
+    home: "NexTerm home", themeDark: "Switch to light theme", themeLight: "Switch to dark theme", language: "中", languageLabel: "切换到中文",
+    eyebrow: "Open source · MIT · Self-hostable",
+    heroLead: "Terminals that survive disconnects.", heroAccent: "Ops that stay in one window.",
+    intro: "NexTerm is an open source, self-hostable terminal and ops workbench. Persistent terminals keep running when the network drops, the AI assistant asks before it changes anything, and files, containers, databases, and Kubernetes are a tab away.",
     download: "Download NexTerm", source: "View on GitHub",
-    featuresKicker: "Features", featuresTitle: "Everything day-to-day ops needs, in one window",
-    features: [
-      ["Persistent terminals", "When the window closes or the network drops, persistent terminals keep running in the background; come back, take over, and catch up on missed output. When the persistent terminal helper is unavailable, new tabs are marked as temporary terminals."],
-      ["AI assistant", "Reads terminal, file, and container context to investigate and fix problems. Writes show the command or diff first and run only after you approve by default. Works with any OpenAI-compatible model and with Anthropic Claude models."],
-      ["Everyday ops", "Remote file editing and previews (images, PDF, Markdown, HTML), Docker containers and logs, Kubernetes clusters and Helm releases, MySQL / PostgreSQL / Redis, and port forwarding, without switching between tools."],
-      ["Every connection", "SSH, WinRM, Telnet, local shells, Docker containers, managed devices, and RDP / VNC remote desktops."],
-      ["Devices and collaboration", "Enroll a device with one command, watch its metrics, and get alerts. Several devices can view one terminal at once, or share it as a time-limited link, read-only by default."],
-      ["Self-hosted", "Multi-user accounts, two-factor authentication, and audit logs, with credentials stored encrypted. Choose SQLite, PostgreSQL, MySQL, or MariaDB."],
+    platforms: "Windows · macOS · Linux · iOS / iPadOS · Android (preview) · self-hosted server",
+    connectionsLabel: "Supported connections",
+    connections: ["SSH", "WinRM", "Telnet", "Local shell", "Docker", "Kubernetes", "Managed devices", "RDP", "VNC"],
+    featuresKicker: "Features", featuresTitle: "The tools you reach for, in one place",
+    features: {
+      persistent: ["Persistent terminals", "Close the tab, quit the app, or lose the network, and the terminal keeps running. Take it over from Background sessions with the output you missed, or pick it up on another signed-in device."],
+      ai: ["AI assistant", "Reads terminal, file, container, and cluster context to track a problem down. Before it runs a command or edits a file, it shows you the command or diff and waits for your approval."],
+      tools: ["Terminal tools and replay", "Command blocks, history search, timeline replay, broadcast, splits, and layout templates. Synced history can become an expiring replay link that needs no sign-in (requires a self-hosted server over HTTPS)."],
+      ops: ["Files, containers, databases", "Edit remote files in place and preview images, PDF, audio/video, and Markdown. Docker and Compose, MySQL / PostgreSQL / Redis, port forwarding, and host diagnostics need no extra tool."],
+      kube: ["Kubernetes", "A k9s-style cluster tab: YAML, events, Pod logs, exec shells, scaling, and rolling restarts. One overview covers every cluster, and Helm releases can be inspected and uninstalled."],
+      devices: ["Devices and sharing", "Enroll a device with one command and get alerted on CPU, memory, disk, or downtime. Several devices can work in one terminal, or share it as an expiring link that is read-only by default and revocable."],
+      selfhost: ["Self-hosted", "One command puts it on your own server: multi-user accounts, TOTP, audit logs, and encrypted sync, on SQLite, PostgreSQL, MySQL, or MariaDB."],
+    } as Record<FeatureId, Item>,
+    seeDemo: "See the demo",
+    aiKicker: "AI assistant", aiTitle: "It asks first, then acts", aiText: "The assistant investigates on the host itself instead of pasting advice, and every step it takes is visible.",
+    aiPoints: [
+      ["Approvals and grants", "Writes show the command or diff first. Hosts and paths you trust can be granted for a set time to skip the prompt."],
+      ["Plans, schedules, memory", "Plan mode proposes before it acts, scheduled tasks run routine checks, and long-term memory keeps your conventions."],
+      ["Bring your own model", "Any OpenAI-compatible endpoint, or Claude through the Anthropic Messages API, with DeepSeek, Kimi, GLM, and Ollama presets."],
+      ["MCP server", "Let MCP clients such as Claude Code call NexTerm's tools. Off by default, each token is scoped, and actions that need approval still wait for you in NexTerm."],
+      ["Voice input", "Speak into the AI input box or a terminal. Works with OpenAI-compatible transcription, Qwen3-ASR, Doubao, Deepgram, and AssemblyAI; in a terminal the text is inserted, not run, by default."],
+      ["Data masking", "An optional local model replaces sensitive text before it reaches the AI service. Off by default, needs a model download (about 147 MB), and images are not masked."],
     ] as Item[],
-    seeDemo: "See it in the demo",
-    aiKicker: "AI assistant", aiTitle: "Not just advice. It investigates.", aiText: "The assistant reads the current host's context, then investigates and fixes, with every step visible.",
-    aiPoints: [["Approve, then run", "Commands and file changes are shown to you first, or granted per host and path for a set time."], ["Plans, schedules, memory", "Plan mode proposes first, cron jobs run checks, and long-term memory keeps your conventions."], ["Bring any model", "Any OpenAI-compatible endpoint or the Anthropic Messages API, with DeepSeek, Kimi, GLM, Ollama, and Anthropic presets."]] as Item[],
-    replayKicker: "Command blocks and replay", replayTitle: "See the terminal at any moment", replayText: "Each command and its output fold into a block, and full recordings can be searched and replayed on a timeline.",
-    replayPoints: [["Command blocks", "Read output command by command to find the step that failed."], ["Timeline replay", "Drag the timeline back to any moment of the session."], ["History search", "Search command history and a host's recorded output across sessions."], ["Time-limited replay links", "Turn a synced recording into an expiring link anyone can replay in a browser without signing in; the replay is encrypted on your device, the key lives only in the link, and keyboard input is left out."]] as Item[],
-    platformKicker: "Download", platformTitle: "On your desktop, on your server, and in preview on your phone",
+    mcpCaption: "Create a token in Settings → MCP server, then add NexTerm to Claude Code with one command:",
+    kubeKicker: "Kubernetes", kubeTitle: "Clusters without another terminal",
+    kubeText: "Clusters sit in the same workspace as your hosts, so everyday operations don't send you back to kubectl.",
+    kubePoints: [
+      ["Three ways to connect", "Connect directly, through a proxy, or through an SSH jump host. The overview gives each cluster one row: reachability, ready nodes, Pods not running, and warnings."],
+      ["Permissions and confirmation", "Actions RBAC forbids are disabled; on production clusters, changes, exec, and port forwards need a typed confirmation and are audited."],
+      ["Helm releases", "Inspect values, manifests, and revision diffs, and uninstall from a reviewed plan. No hooks are run and no rollbacks are offered."],
+    ] as Item[],
+    kubeNote: "kubeconfig import and Pod / Service port forwards are desktop-only.",
+    securityKicker: "Security", securityTitle: "What it does, and what it doesn't",
+    security: [
+      ["Credentials", "Desktop and mobile store credentials under a protection password or OS protection (DPAPI / Keychain), with biometrics on mobile. A forgotten protection password cannot be recovered."],
+      ["Sync", "Data is encrypted on the client and the server stores only ciphertext. It is not end-to-end encrypted: your password reaches the server at sign-in, so use only a server you trust, over HTTPS."],
+      ["Updates", "Desktop updates are verified against a Minisign signature before install. The Windows installer has no Authenticode signature, so the first run shows an unknown-publisher prompt."],
+      ["Server egress", "A multi-user server checks every address it connects to for an account: cloud metadata addresses are always refused, and the server host itself is refused until an administrator allows it."],
+    ] as Item[],
+    securityMore: "Full security notes",
+    platformKicker: "Download", platformTitle: "On your desktop, on your phone, or on your own server",
     faqKicker: "FAQ", faqTitle: "Frequently asked questions",
     faq: [
-      ["Do terminals survive closing the app?", "Persistent terminals do: desktop local terminals, and SSH hosts and managed devices with persistent terminals enabled, keep running in the background, and you take them over from Background sessions with missed output replayed. When the persistent terminal helper is unavailable, new tabs are temporary terminals, marked as such, that end on disconnect; Telnet terminals are always temporary; WinRM terminals end when closed."],
-      ["Will the AI change my servers on its own?", "No. Running commands, writing files, and similar actions show the command or diff first and wait for you to allow or deny them; only permissions you grant per host and path skip that prompt, and only until they expire."],
-      ["Is sync end-to-end encrypted?", "No. Synced data is encrypted on the client and the server stores only ciphertext, but the password reaches the server at sign-in, so the server operator can use it to decrypt synced data. Sign in only to servers you trust, over HTTPS."],
-      ["Does it run on phones?", "Android (arm64) and iOS / iPadOS (TestFlight) are previews and are not officially supported until real-device signing is verified. Phones have no local terminals; they connect to SSH hosts and managed devices."],
+      ["Do terminals survive closing the app?", "Persistent terminals do. Desktop local terminals, plus SSH hosts and managed devices with persistent terminals enabled, keep running in the background; take them over from Background sessions.\nTemporary terminals end on disconnect: Telnet is always temporary, and so is a tab opened while the persistent terminal component is not ready (the tab says so). WinRM terminals end when closed."],
+      ["Will the AI change my servers on its own?", "Not by default. Before running a command or writing a file it shows the command or diff and waits. Only grants you give per host and path, or a higher permission mode you choose, skip that prompt."],
+      ["Can content be masked before it reaches the model?", "Yes, once you turn it on: download the local model in Settings → AI data masking (about 147 MB) and enable it. Detection can miss things, and images are not masked."],
+      ["Is sync end-to-end encrypted?", "No. Data is encrypted on the client and the server stores only ciphertext, but your password reaches the server at sign-in, so its operator could decrypt. Use only a server you trust, over HTTPS."],
+      ["Do I have to run a server?", "No. The desktop app works on its own. You need the self-hosted server for sync across devices, managed devices, share and replay links, and browser access."],
+      ["Does it run on phones and tablets?", "The iOS / iPadOS app is on the App Store; Android (arm64) is still a preview. The mobile apps have no local terminals; they connect to SSH hosts and managed devices."],
+      ["App Store or TestFlight?", "Use the App Store version day to day. Join TestFlight if you want new features early and are willing to report problems."],
+      ["How do I use NexTerm from Claude Code?", "Turn on Settings → MCP server, create a token, and copy the command or configuration from the card into your client. A token's scope is Read-only, Operate (always ask), or Full (follow AI permissions)."],
+      ["After upgrading to 2.0, the server can't reach Ollama on localhost?", "Multi-user servers now refuse connections to the server host by default. Have a super administrator turn on \"Allow connections to the server host\". Desktop and mobile apps are unaffected."],
     ] as Item[],
-    footerDocs: "Full feature details", footerIssue: "Issues", privacy: "Privacy Policy", license: "MIT License",
+    footer: {
+      product: "Product", docs: "Docs", project: "Project",
+      download: "Download", releases: "Releases", issues: "Issues",
+      featuresDoc: "Features", securityDoc: "Security", agentDoc: "Device agent", serverDoc: "Server deployment",
+      privacy: "Privacy Policy", license: "MIT License",
+      languages: "Interface languages: English, 简体中文, 繁體中文, 日本語, 한국어, Deutsch, Français, Español, Русский",
+    },
   },
+};
+
+// docs links the Chinese page to the Chinese documents and the English page to their English versions where they exist.
+const docs = {
+  zh: { features: `${blob}/docs/features.md`, security: `${blob}/docs/security.md`, agent: `${blob}/docs/device-agent.md`, server: `${blob}/deploy/systemd/README.md` },
+  en: { features: `${blob}/docs/features.en.md`, security: `${blob}/docs/security.en.md`, agent: `${blob}/docs/device-agent.en.md`, server: `${blob}/deploy/systemd/README.md` },
 };
 
 function GithubIcon({ size = 19 }: { size?: number }) {
   return <svg width={size} height={size} viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 .5C5.65.5.5 5.65.5 12c0 5.08 3.29 9.39 7.86 10.91.58.11.79-.25.79-.55 0-.27-.01-1.17-.02-2.12-3.2.7-3.88-1.36-3.88-1.36-.52-1.33-1.28-1.68-1.28-1.68-1.04-.71.08-.7.08-.7 1.15.08 1.76 1.18 1.76 1.18 1.03 1.76 2.7 1.25 3.35.96.1-.75.4-1.25.72-1.54-2.55-.29-5.24-1.28-5.24-5.69 0-1.26.45-2.28 1.19-3.09-.12-.29-.52-1.46.11-3.05 0 0 .97-.31 3.17 1.18a11 11 0 0 1 5.77 0c2.2-1.49 3.17-1.18 3.17-1.18.63 1.59.23 2.76.11 3.05.74.81 1.19 1.83 1.19 3.09 0 4.42-2.7 5.4-5.27 5.68.41.36.78 1.06.78 2.14 0 1.55-.01 2.79-.01 3.17 0 .31.21.67.8.55A11.51 11.51 0 0 0 23.5 12C23.5 5.65 18.35.5 12 .5Z" /></svg>;
 }
 
-function SectionHeading({ kicker, title, text }: { kicker: string; title: string; text?: string }) {
-  return <div className="section-heading">
+function SectionHeading({ kicker, title, text, centered = false }: { kicker: string; title: string; text?: string; centered?: boolean }) {
+  return <div className={`section-heading${centered ? " is-centered" : ""}`}>
     <span className="kicker">{kicker}</span>
     <h2>{title}</h2>
     {text && <p>{text}</p>}
   </div>;
 }
 
+function Points({ items, icons, children }: { items: Item[]; icons: LucideIcon[]; children?: (index: number) => ReactNode }) {
+  return <div className="point-grid">
+    {items.map(([title, text], index) => {
+      const Icon = icons[index];
+      return <article className="point" key={title}>{Icon && <Icon size={18} aria-hidden="true" />}<div><h3>{title}</h3><p>{text}</p>{children?.(index)}</div></article>;
+    })}
+  </div>;
+}
+
+function initialLanguage(): Language {
+  return document.documentElement.lang === "en" ? "en" : "zh";
+}
+
 function App() {
-  const browserLanguage = typeof navigator !== "undefined" && navigator.language.toLowerCase().startsWith("en") ? "en" : "zh";
-  const [language, setLanguage] = useState<Language>(() => (localStorage.getItem("nexterm.site.language") as Language) || browserLanguage);
+  const [language, setLanguage] = useState<Language>(initialLanguage);
   const [theme, setTheme] = useState<Theme>(document.documentElement.dataset.theme === "light" ? "light" : "dark");
   const [view, setView] = useState<DemoMode>("terminal");
   const t = copy[language];
+  const links = docs[language];
+
+  // The English page lives at /en/ so crawlers and link previews get English metadata; keep the address and the
+  // document metadata in step with the language shown.
+  useEffect(() => {
+    document.documentElement.lang = language === "zh" ? "zh-CN" : "en";
+    document.title = t.meta.title;
+    document.querySelector('meta[name="description"]')?.setAttribute("content", t.meta.description);
+    const path = language === "en" ? "/en/" : "/";
+    if (window.location.pathname !== path && (window.location.pathname === "/" || window.location.pathname.startsWith("/en"))) {
+      window.history.replaceState(null, "", `${path}${window.location.search}${window.location.hash}`);
+    }
+  }, [language, t]);
 
   // showDemo switches the hero demo and brings it into view, with the selected tab focused.
   const showDemo = (mode: DemoMode) => {
@@ -111,20 +241,23 @@ function App() {
   const toggleLanguage = () => {
     const next = language === "zh" ? "en" : "zh";
     localStorage.setItem("nexterm.site.language", next);
-    document.documentElement.lang = next === "zh" ? "zh-CN" : "en";
     setLanguage(next);
   };
+
+  const demoButton = (mode: DemoMode, className = "button button-secondary") =>
+    <button type="button" className={className} onClick={() => showDemo(mode)}><Play size={15} aria-hidden="true" />{t.seeDemo}</button>;
 
   return <>
     <header className="site-header">
       <div className="container header-inner">
         <a className="brand" href="#top" aria-label={t.home}><img src="/brand/nexterm-mark-128.png" alt="" /><span>NexTerm</span></a>
-        <nav className="nav-links" aria-label="Site navigation">
-          {["features", "download", "faq"].map((id, index) => <a key={id} href={`#${id}`}>{t.nav[index]}</a>)}
+        <nav className="nav-links" aria-label={t.navLabel}>
+          {(Object.keys(t.nav) as (keyof typeof t.nav)[]).map((id) => <a key={id} href={`#${id}`}>{t.nav[id]}</a>)}
         </nav>
         <div className="header-actions">
+          <a className="button button-primary header-download" href="#download"><Download size={15} aria-hidden="true" />{t.nav.download}</a>
           <a className="icon-link" href={repository} target="_blank" rel="noreferrer" aria-label="GitHub"><GithubIcon size={19} /></a>
-          <button className="icon-link language-button" type="button" onClick={toggleLanguage} aria-label={t.language}>{t.language}</button>
+          <button className="icon-link language-button" type="button" onClick={toggleLanguage} aria-label={t.languageLabel} lang={language === "zh" ? "en" : "zh-CN"}>{t.language}</button>
           <button className="icon-link" type="button" onClick={toggleTheme} aria-label={theme === "dark" ? t.themeDark : t.themeLight}>{theme === "dark" ? <Sun size={18} /> : <Moon size={18} />}</button>
         </div>
       </div>
@@ -138,20 +271,32 @@ function App() {
           <h1>{t.heroLead}<br /><span className="accent-text">{t.heroAccent}</span></h1>
           <p className="hero-copy">{t.intro}</p>
           <div className="hero-actions">
-            <a className="button button-primary" href="#download"><Download size={17} />{t.download}</a>
+            <a className="button button-primary" href="#download"><Download size={17} aria-hidden="true" />{t.download}</a>
             <a className="button button-secondary" href={repository} target="_blank" rel="noreferrer"><GithubIcon size={17} />{t.source}</a>
           </div>
+          <p className="hero-platforms">{t.platforms}</p>
           <FeatureDemos language={language} mode={view} onChange={setView} />
         </div>
       </section>
+
+      <div className="connection-strip">
+        <ul className="container" aria-label={t.connectionsLabel}>
+          {t.connections.map((name) => <li key={name}>{name}</li>)}
+        </ul>
+      </div>
 
       <section className="section" id="features">
         <div className="container">
           <SectionHeading kicker={t.featuresKicker} title={t.featuresTitle} />
           <div className="tool-grid">
-            {t.features.map(([title, text], index) => {
-              const Icon = featureIcons[index];
-              return <article className="tool-card" key={title}><span className="tool-icon">{Icon && <Icon size={18} />}</span><h3>{title}</h3><p>{text}</p></article>;
+            {features.map(({ id, icon: Icon, demo, size }) => {
+              const [title, text] = t.features[id];
+              return <article className={`tool-card is-${size}`} key={id}>
+                <span className="tool-icon"><Icon size={18} aria-hidden="true" /></span>
+                <h3>{title}</h3>
+                <p>{text}</p>
+                {demo && demoButton(demo, "tool-demo")}
+              </article>;
             })}
           </div>
         </div>
@@ -161,44 +306,55 @@ function App() {
         <div className="container split">
           <div>
             <SectionHeading kicker={t.aiKicker} title={t.aiTitle} text={t.aiText} />
-            <button type="button" className="button button-secondary" onClick={() => showDemo("ai")}><Play size={16} />{t.seeDemo}</button>
+            {demoButton("ai")}
           </div>
-          <div className="point-grid point-grid-single">
-            {t.aiPoints.map(([title, text], index) => {
-              const Icon = [ListChecks, CalendarClock, Bot][index];
-              return <article className="point" key={title}>{Icon && <Icon size={18} />}<div><h3>{title}</h3><p>{text}</p></div></article>;
-            })}
-          </div>
+          <Points items={t.aiPoints} icons={aiIcons}>
+            {(index) => index === 3 && <div className="point-command"><p>{t.mcpCaption}</p><CopyCommand command={mcpCommand} language={language} /></div>}
+          </Points>
         </div>
       </section>
 
-      <section className="section" id="replay">
+      <section className="section" id="kubernetes">
         <div className="container split">
           <div>
-            <SectionHeading kicker={t.replayKicker} title={t.replayTitle} text={t.replayText} />
-            <button type="button" className="button button-secondary" onClick={() => showDemo("history")}><Play size={16} />{t.seeDemo}</button>
+            <SectionHeading kicker={t.kubeKicker} title={t.kubeTitle} text={t.kubeText} />
+            {demoButton("kube")}
           </div>
-          <div className="point-grid point-grid-single">
-            {t.replayPoints.map(([title, text], index) => {
-              const Icon = [SquareTerminal, History, Search, Share2][index];
-              return <article className="point" key={title}>{Icon && <Icon size={18} />}<div><h3>{title}</h3><p>{text}</p></div></article>;
-            })}
+          <div>
+            <Points items={t.kubePoints} icons={kubeIcons} />
+            <p className="fine-print">{t.kubeNote}</p>
           </div>
         </div>
       </section>
 
-      <section className="section section-muted" id="download">
+      <section className="section section-muted" id="security">
         <div className="container">
-          <SectionHeading kicker={t.platformKicker} title={t.platformTitle} />
+          <SectionHeading kicker={t.securityKicker} title={t.securityTitle} centered />
+          <div className="security-grid">
+            {t.security.map(([title, text], index) => {
+              const Icon = securityIcons[index];
+              return <article className="security-card" key={title}>{Icon && <Icon size={18} aria-hidden="true" />}<h3>{title}</h3><p>{text}</p></article>;
+            })}
+          </div>
+          <p className="section-more"><a href={links.security} target="_blank" rel="noreferrer">{t.securityMore} →</a></p>
+        </div>
+      </section>
+
+      <section className="section" id="download">
+        <div className="container">
+          <SectionHeading kicker={t.platformKicker} title={t.platformTitle} centered />
           <DownloadPicker language={language} />
         </div>
       </section>
 
-      <section className="section" id="faq">
+      <section className="section section-muted" id="faq">
         <div className="container">
           <SectionHeading kicker={t.faqKicker} title={t.faqTitle} />
           <div className="faq-list">
-            {t.faq.map(([question, answer]) => <details className="faq-item" key={question}><summary>{question}</summary><p>{answer}</p></details>)}
+            {t.faq.map(([question, answer]) => <details className="faq-item" key={question}>
+              <summary>{question}</summary>
+              {answer.split("\n").map((paragraph) => <p key={paragraph}>{paragraph}</p>)}
+            </details>)}
           </div>
         </div>
       </section>
@@ -206,16 +362,32 @@ function App() {
 
     <footer className="site-footer">
       <div className="container footer-inner">
-        <a className="brand" href="#top"><img src="/brand/nexterm-mark-128.png" alt="" /><span>NexTerm</span></a>
-        <div className="footer-links">
-          <a href={readme[language]} target="_blank" rel="noreferrer">{t.footerDocs}</a>
-          <a href={repository} target="_blank" rel="noreferrer">GitHub</a>
-          <a href={releases} target="_blank" rel="noreferrer">Releases</a>
-          <a href={`${repository}/issues`} target="_blank" rel="noreferrer">{t.footerIssue}</a>
-          <a href={language === "en" ? "/privacy.html#en" : "/privacy.html#zh"}>{t.privacy}</a>
-          <a href={`${repository}/blob/master/LICENSE`} target="_blank" rel="noreferrer">{t.license}</a>
+        <div className="footer-brand">
+          <a className="brand" href="#top"><img src="/brand/nexterm-mark-128.png" alt="" /><span>NexTerm</span></a>
+          <p>{t.footer.languages}</p>
+          <span className="copyright">© 2026 Hello-CTF</span>
         </div>
-        <span className="copyright">© 2026 Hello-CTF</span>
+        <nav className="footer-columns" aria-label={t.footer.docs}>
+          <div>
+            <h2>{t.footer.product}</h2>
+            <a href="#download">{t.footer.download}</a>
+            <a href={`${repository}/releases`} target="_blank" rel="noreferrer">{t.footer.releases}</a>
+            <a href={`${repository}/issues`} target="_blank" rel="noreferrer">{t.footer.issues}</a>
+          </div>
+          <div>
+            <h2>{t.footer.docs}</h2>
+            <a href={links.features} target="_blank" rel="noreferrer">{t.footer.featuresDoc}</a>
+            <a href={links.security} target="_blank" rel="noreferrer">{t.footer.securityDoc}</a>
+            <a href={links.agent} target="_blank" rel="noreferrer">{t.footer.agentDoc}</a>
+            <a href={links.server} target="_blank" rel="noreferrer">{t.footer.serverDoc}</a>
+          </div>
+          <div>
+            <h2>{t.footer.project}</h2>
+            <a href={repository} target="_blank" rel="noreferrer">GitHub</a>
+            <a href={language === "en" ? "/privacy.html#en" : "/privacy.html#zh"}>{t.footer.privacy}</a>
+            <a href={`${blob}/LICENSE`} target="_blank" rel="noreferrer">{t.footer.license}</a>
+          </div>
+        </nav>
       </div>
     </footer>
   </>;

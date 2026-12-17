@@ -330,6 +330,17 @@
 .demo-db-browse { display: flex; flex: none; align-items: center; gap: 8px; padding: 6px 10px; border-top: 1px solid color-mix(in srgb, var(--color-neutral-800) 60%, transparent); background: color-mix(in srgb, var(--color-neutral-950) 40%, transparent); }
 .demo-chips { display: flex; min-width: 0; flex: 1; gap: 4px; overflow-x: auto; }
 
+/* Kubernetes */
+.demo-kube-overview { flex: none; border-bottom: 1px solid var(--nx-border); }
+.demo-kube-overview .nx-table td { padding-block: 5px; }
+.demo-kube-overview svg { vertical-align: -2px; }
+.demo-kube-filter { width: 11rem; height: 26px; font-size: 12px; }
+.demo-kube-body { display: grid; min-height: 0; flex: 1; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+.demo-kube-body > .demo-scroll { overflow-x: auto; }
+.demo-kube-body .nx-table { min-width: 420px; }
+.demo-kube-detail { display: flex; min-height: 0; flex-direction: column; border-left: 1px solid var(--nx-border); }
+.demo-kube-detail .demo-mini-tabs button { display: inline-flex; align-items: center; gap: 3px; }
+
 @container feature-demo (max-width: 760px) {
   .demo-files-tree { width: 190px; }
   .demo-history-list { width: 220px; }
@@ -364,6 +375,10 @@
   .demo-cell-name .nx-badge { display: none; }
   .demo-docker-table tbody td, .demo-docker-table thead th { padding-inline: 6px; }
   .demo-confirm-actions .nx-spacer { display: none; }
+  .demo-kube-body { grid-template-columns: 1fr; grid-template-rows: minmax(0, 1fr) minmax(0, 1.1fr); }
+  .demo-kube-detail { border-top: 1px solid var(--nx-border); border-left: 0; }
+  .demo-kube-filter { width: 8rem; }
+  .demo-kube-overview { display: none; }
 }
 @media (pointer: coarse) {
   .nx-btn-xs, .nx-btn-sm { min-height: 32px; }
