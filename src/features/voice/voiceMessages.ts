@@ -1,4 +1,4 @@
-import { t } from "../../i18n";
+import { t, translateMessage } from "../../i18n";
 import type { VoiceError } from "./voiceSession";
 import type { TerminalVoiceBlock } from "./terminalVoice";
 
@@ -69,5 +69,5 @@ export function cleanupNoteMessage(note: string): string {
     case "rejected":
       return t("The AI cleanup result is unusable; the original text was kept.");
   }
-  return t("AI cleanup failed; the original text was kept: {note}", { note });
+  return t("AI cleanup failed; the original text was kept: {note}", { note: translateMessage(note) });
 }

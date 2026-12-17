@@ -4,7 +4,7 @@ import type { AiRunDto } from "../../../ipc/types";
 import { useUi, aiSidebarBoardKey, AI_CONSOLE_BOARD_KEY } from "../../../app/store";
 import { formatBytes } from "../../../ui/format";
 import { errorSearchText, ownError, ownText } from "../../../ui/errorText";
-import { t } from "../../../i18n";
+import { t, translateMessage } from "../../../i18n";
 
 export { CONFIRM_HELP, CONFIRM_RESOLUTION, confirmTitle, toolLabel } from "./aiConfirmLabels";
 
@@ -130,7 +130,7 @@ export function aiCreatedTerminalOf(ev: Record<string, unknown>): AiCreatedTermi
 export type SlashItem = { key: string; label: string; hint: string; run: () => void };
 
 export function permanentScopeText(card: ConfirmItem): string {
-  return t("Always allow {value}", { value: card.permanentScope ?? "" });
+  return t("Always allow {value}", { value: translateMessage(card.permanentScope ?? "") });
 }
 
 export function extractUrls(text: string): string[] {
@@ -254,8 +254,8 @@ export function readAsDataUrl(file: File): Promise<string> {
 }
 
 export function statusText(s: StatusLine): string {
-  if (s.phase === "paused") return t("Takeover paused: {value}", { value: s.detail ?? t("Paused by user") });
-  if (s.phase === "compacting") return s.detail ?? t("Context is near the limit; compressing earlier command output...");
+  if (s.phase === "paused") return t("Takeover paused: {value}", { value: s.detail ? translateMessage(s.detail) : t("Paused by user") });
+  if (s.phase === "compacting") return (s.detail ? translateMessage(s.detail) : undefined) ?? t("Context is near the limit; compressing earlier command output...");
   if (s.phase === "thinking") return s.turn ? t("Step {turn} · Thinking…", { turn: s.turn }) : t("Thinking…");
   if (s.phase === "tool_args") {
     return t("{value} · generated arguments {value2}", { value: preparingLabel(s.tool), value2: formatBytes(s.chars ?? 0) });

@@ -366,6 +366,20 @@ describe("McpApprovalHost", () => {
     expect(mocks.answer).toHaveBeenCalledWith("a1", false, undefined);
   });
 
+  it("shows the reason in the interface language", async () => {
+    const i18n = await import("../../i18n");
+    const zhServer = (await import("../../i18n/locales/zh-CN/server.json")).default as Record<string, string>;
+    i18n.applyLocale("zh-CN", i18n.ENGLISH_UI, zhServer);
+    try {
+      mocks.approvals.mockResolvedValue({ pending: [{ ...approval, reason: "Matches a custom dangerous rule" }] });
+      mounted = mount(createElement(McpApprovalHost));
+      await flushUntil(() => !!mounted!.container.querySelector("[data-mcp-approval='a1']"));
+      expect(text()).toContain(zhServer["Matches a custom dangerous rule"]);
+    } finally {
+      i18n.applyLocale("en", i18n.ENGLISH_UI, {});
+    }
+  });
+
   it("shows what an asset update changes", async () => {
     mocks.approvals.mockResolvedValue({
       pending: [{ ...approval, tool: "asset_update", previewTitle: "Asset web (asset_id=a1)", previewBefore: "host: 10.0.0.9", previewAfter: "host: 10.0.0.10" }],

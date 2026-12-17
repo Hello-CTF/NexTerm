@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { WatchApi, WatchStatus, WatchSummary, WatchTargetSummary } from "./watchTypes";
 import { IconLoader, IconRefresh } from "../../ui/icons";
-import { t as tr } from "../../i18n";
+import { t as tr, translateMessage } from "../../i18n";
 
 const statusLabels: Record<WatchStatus, string> = {
   armed: tr("Waiting"),
@@ -26,7 +26,7 @@ const lastErrorLabels: Record<string, string> = {
 };
 
 function lastErrorText(lastError: string): string {
-  return lastErrorLabels[lastError] ?? lastError;
+  return lastErrorLabels[lastError] ?? translateMessage(lastError);
 }
 
 function conditionText(type: string, pattern: string, target: string): string {

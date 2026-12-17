@@ -57,7 +57,7 @@ export const ChatBubble = memo(function ChatBubble({
     return (
       <div role="status" className="flex items-center gap-1.5 text-[11px] text-[var(--nx-fg-warning)]" data-testid="ai-notice">
         <span className="h-px flex-1 bg-neutral-800" />
-        <span>{item.text}</span>
+        <span>{translateMessage(item.text)}</span>
         <span className="h-px flex-1 bg-neutral-800" />
       </div>
     );
@@ -146,7 +146,7 @@ export const ChatBubble = memo(function ChatBubble({
           className="flex items-start gap-1.5 rounded-lg border border-amber-500/30 bg-amber-500/[0.08] px-2.5 py-2 text-[11.5px] leading-relaxed text-[var(--nx-fg-warning)]"
         >
           <IconAlert size={12} className="mt-0.5 shrink-0" />
-          <span className="whitespace-pre-wrap">{item.text}</span>
+          <span className="whitespace-pre-wrap">{translateMessage(item.text)}</span>
           {onContinue ? (
             <button
               type="button"
@@ -168,7 +168,7 @@ export const ChatBubble = memo(function ChatBubble({
           className="flex items-start gap-1.5 rounded-lg border border-red-500/30 bg-red-500/[0.08] px-2.5 py-2 text-[11.5px] leading-relaxed text-red-200"
         >
           <IconAlert size={12} className="mt-0.5 shrink-0 text-red-300" />
-          <span className="whitespace-pre-wrap">{t("This reply failed: {text}", { text: item.text })}</span>
+          <span className="whitespace-pre-wrap">{t("This reply failed: {text}", { text: translateMessage(item.text) })}</span>
           {item.retryable && !readOnly ? (
             <button
               className="nx-btn nx-btn-outline nx-btn-xs ml-auto shrink-0"
@@ -189,7 +189,7 @@ export const ChatBubble = memo(function ChatBubble({
           item.outcome === "canceled" ? "text-[var(--nx-fg-warning)]" : "text-[var(--nx-fg-tertiary)]"
         }`}
       >
-        {item.text}
+        {translateMessage(item.text)}
       </div>
     );
   }
@@ -293,7 +293,7 @@ function ToolBubble({ item }: { item: Extract<ChatItem, { role: "tool" }> }) {
   const preview = item.summary ?? "";
   const output = full || preview;
   const blocked = !running && !item.ok && !item.panic ? blockedOutcome(output) : null;
-  const body = blocked ? (blocked.by === "policy" ? t("Blocked because: {reason}", { reason: blocked.reason }) : TOOL_USER_DENIED.body) : output;
+  const body = blocked ? (blocked.by === "policy" ? t("Blocked because: {reason}", { reason: blocked.reason }) : TOOL_USER_DENIED.body) : item.ok ? output : translateMessage(output);
   const headline = !running && !item.ok ? firstLine(body) : "";
   return (
     <div
@@ -421,8 +421,8 @@ function SubagentTimelineView({ timeline }: { timeline: SubagentTimeline }) {
           {!running ? (
             <div className="text-[10.5px] text-neutral-500">
               {timeline.status === "completed"
-                ? (timeline.summary ?? t("Completed"))
-                : (timeline.error ?? timeline.summary ?? t("Ended"))}
+                ? (timeline.summary ? translateMessage(timeline.summary) : t("Completed"))
+                : (translateMessage(timeline.error ?? timeline.summary ?? "") || t("Ended"))}
             </div>
           ) : null}
         </div>

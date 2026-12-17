@@ -9,7 +9,7 @@ import { type ToolGroup, groupToolRuns, pendingConfirmCallIds, toolNeedsAttentio
 import type { AiChatCtx } from "./aiChatCtx";
 import type { ChatItem, ConfirmItem } from "../conversation";
 import { continuableOutcomeId, useContinueRun } from "./continueRun";
-import { t as tr } from "../../../i18n";
+import { t as tr, translateMessage } from "../../../i18n";
 import { labeled } from "../../../ui/listText";
 
 // Onboarding: with no model profile the composer cannot work, so the empty
@@ -243,7 +243,7 @@ export function AiChatMessageStream({ ctx }: { ctx: AiChatCtx }) {
                 {confirmCard.sessionScope && (
                   <button
                     className="nx-btn nx-btn-outline nx-btn-xs"
-                    title={tr("Do not ask again in this chat: {sessionScope}", { sessionScope: confirmCard.sessionScope })}
+                    title={tr("Do not ask again in this chat: {sessionScope}", { sessionScope: translateMessage(confirmCard.sessionScope) })}
                     disabled={submittingCardId === confirmCard.id || productionBlocked}
                     onClick={() => void confirm("allow_session")}
                   >
@@ -287,7 +287,7 @@ export function AiChatMessageStream({ ctx }: { ctx: AiChatCtx }) {
               </div>
               {confirmCard.sessionScope && (
                 <div className="mt-1.5 text-[10.5px] leading-relaxed text-neutral-500">
-                  {tr("After \"Allow for this conversation\", no more asking here: {sessionScope}", { sessionScope: confirmCard.sessionScope })}
+                  {tr("After \"Allow for this conversation\", no more asking here: {sessionScope}", { sessionScope: translateMessage(confirmCard.sessionScope) })}
                 </div>
               )}
             </div>

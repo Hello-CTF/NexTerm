@@ -18,7 +18,7 @@ import {
   IconTrash,
   IconXCircle,
 } from "../../ui/icons";
-import { t } from "../../i18n";
+import { t, translateMessage } from "../../i18n";
 import { withNote } from "../../ui/listText";
 
 type RegisterDraft = {
@@ -719,7 +719,7 @@ export function CronPanel({
                         className="mt-0.5 break-words font-mono text-[11px] text-red-300"
                         title={job.lastError}
                       >
-                        {t("Last error: {lastError}", { lastError: job.lastError })}
+                        {t("Last error: {lastError}", { lastError: translateMessage(job.lastError) })}
                       </div>
                     )}
                   </div>

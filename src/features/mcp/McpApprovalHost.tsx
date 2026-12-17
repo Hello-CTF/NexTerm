@@ -6,7 +6,7 @@ import { DESKTOP } from "../../ipc/env";
 import { useAuth } from "../auth/store";
 import { useOverlayFocus } from "../../ui/DialogHost";
 import { describeError } from "../../ui/errorText";
-import { t } from "../../i18n";
+import { t, translateMessage } from "../../i18n";
 
 // McpApprovalHost shows the calls of external MCP clients that wait for the user's confirmation. The oldest waits on
 // top; it is answered once, here, and a client never answers for the user. In the browser it shows the signed-in
@@ -102,7 +102,7 @@ function McpApprovalDialog({ approval, waiting, onAnswered }: { approval: McpApp
           <span>{t("Tool: {tool}", { tool: approval.tool })}</span>
           {approval.risk && <span className="nx-badge nx-badge-amber">{approval.risk}</span>}
         </div>
-        {approval.reason && <p className="nx-alert mb-2">{approval.reason}</p>}
+        {approval.reason && <p className="nx-alert mb-2">{translateMessage(approval.reason)}</p>}
         {approval.detail && <p className="nx-hint mb-2 break-words">{approval.detail}</p>}
         <pre className="nx-code mb-2 max-h-[240px] overflow-auto whitespace-pre-wrap break-all">{approval.rendered}</pre>
         {(approval.previewBefore || approval.previewAfter) && (
