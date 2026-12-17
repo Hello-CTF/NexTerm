@@ -3,7 +3,7 @@ import { act, createElement } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { applyLocale } from "../../i18n";
-import { persistenceHintMessage } from "../../features/terminal/persistenceHint";
+import { persistenceHint, persistenceHintMessage } from "../../features/terminal/persistenceHint";
 import { HelperOperationView } from "../../features/terminal/HelperOperationView";
 import { applyEnglish } from "../english";
 
@@ -20,6 +20,15 @@ describe("backend text outside errors is translated at its display site", () => 
     const text = persistenceHintMessage({ kind: "attention", message: "Component is starting." }, true);
     expect(text).toContain("组件正在启动");
     expect(text).not.toContain("Component is starting");
+  });
+
+  it("translates the live unavailable reason inside a temporary terminal's hint", () => {
+    applyLocale("zh-CN", {}, { "Cannot deploy the component to this host.": "无法在此主机上部署组件。" });
+    const hint = persistenceHint({
+      eligible: true, durable: false, local: false, regularReason: "not ready",
+      readiness: { state: "unavailable", reason: "Cannot deploy the component to this host." },
+    } as never);
+    expect(hint && "reason" in hint ? hint.reason : "").toContain("无法在此主机上部署组件");
   });
 
   it("translates the unreachable component reason", () => {

@@ -421,8 +421,8 @@ function SubagentTimelineView({ timeline }: { timeline: SubagentTimeline }) {
           {!running ? (
             <div className="text-[10.5px] text-neutral-500">
               {timeline.status === "completed"
-                ? (timeline.summary ? translateMessage(timeline.summary) : t("Completed"))
-                : (translateMessage(timeline.error ?? timeline.summary ?? "") || t("Ended"))}
+                ? (timeline.summary || t("Completed"))
+                : ((timeline.error ? translateMessage(timeline.error) : timeline.summary) || t("Ended"))}
             </div>
           ) : null}
         </div>

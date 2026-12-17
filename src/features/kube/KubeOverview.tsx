@@ -160,7 +160,7 @@ function KubeSearch({ onOpen }: { onOpen: (assetId: string, target?: KubeFocusTa
         <>
           {result.truncated && <div className="text-xs text-amber-300">{t("Only the first matches are shown; narrow the name or the namespace")}</div>}
           {failed.map((cluster) => (
-            <div key={cluster.assetId} className="text-xs text-red-300">{`${cluster.name || cluster.assetId}: ${translateMessage(cluster.error)}`}</div>
+            <div key={cluster.assetId} className="text-xs text-red-300">{`${cluster.name || cluster.assetId}: ${translateMessage(cluster.error ?? "")}`}</div>
           ))}
           {result.matches.length === 0 ? (
             <div className="text-xs text-neutral-500">{t("No matches")}</div>

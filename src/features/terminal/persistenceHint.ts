@@ -72,7 +72,7 @@ export function persistenceHint(input: PersistenceHintInput): PersistenceHint | 
     case "preparing":
       return { kind: "preparing" };
     case "unavailable":
-      return { kind: "regular", reason: labeled(DURABLE_UNAVAILABLE_PREFIX, live.reason || t("Reason unknown")), failure: true };
+      return { kind: "regular", reason: labeled(DURABLE_UNAVAILABLE_PREFIX, live.reason ? translateMessage(live.reason) : t("Reason unknown")), failure: true };
   }
   if (reason === DURABLE_PREPARING_REASON) return { kind: "preparing" };
   return { kind: "regular", reason, failure: reason !== DURABLE_NOT_READY_AT_OPEN_REASON };

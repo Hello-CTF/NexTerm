@@ -138,9 +138,9 @@ export function ComposeStackHeader({
         <span className="nx-badge nx-badge-purple max-w-[60%] truncate" title={project}>{project}</span>
         <span className="text-[11px] text-neutral-500">{compact ? `${effective.services.length} services` : `Compose stack · ${effective.services.length} services`}</span>
         {loading ? (
-          <span className="nx-badge" title={translateMessage(effective.reason)} role="status">{t("Loading")}</span>
+          <span className="nx-badge" title={effective.reason ? translateMessage(effective.reason) : undefined} role="status">{t("Loading")}</span>
         ) : (
-          effective.readOnly && <span className="nx-badge nx-badge-amber" title={translateMessage(effective.reason)}>{t("Read-only")}</span>
+          effective.readOnly && <span className="nx-badge nx-badge-amber" title={effective.reason ? translateMessage(effective.reason) : undefined}>{t("Read-only")}</span>
         )}
         {effective.reason && (
           <span

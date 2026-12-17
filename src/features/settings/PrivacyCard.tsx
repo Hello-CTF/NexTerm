@@ -233,7 +233,7 @@ function PrivacyCardBody() {
             </div>
           )}
           {!status.download.running && status.download.canceled && (
-            <p role="status" className="nx-hint text-[11.5px]">{translateMessage(status.download.error)}</p>
+            <p role="status" className="nx-hint text-[11.5px]">{translateMessage(status.download.error ?? "")}</p>
           )}
           {!status.download.running && status.download.error && !status.download.canceled && (
             <div role="alert" className="nx-alert nx-alert-danger text-[12px]">
