@@ -5158,6 +5158,7 @@
   "Saving...": "Сохранение…",
   "Saving…": "Сохранение…",
   "Scale": "Масштаб",
+  "Scale replicas": "Изменить число реплик",
   "Scale {name} down from {current} to {replicas}? The extra pods will be stopped.": "Уменьшить {name} с {current} до {replicas}? Лишние поды будут остановлены.",
   "Scale {name} to 0? All of its pods will be stopped.": "Масштабировать {name} до 0? Все его поды будут остановлены.",
   "Scaled {name} to {replicas}": "{name} масштабирован до {replicas}",

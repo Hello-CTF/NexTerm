@@ -211,7 +211,7 @@ export function KubePanel({ assetId, visible }: { assetId: string; visible: bool
         replicas === 0
           ? t("Scale {name} to 0? All of its pods will be stopped.", { name: row.name })
           : t("Scale {name} down from {current} to {replicas}? The extra pods will be stopped.", { name: row.name, current, replicas });
-      if (!(await ask(question, { kind: "warning", confirmLabel: t("Scale") }))) return;
+      if (!(await ask(question, { kind: "warning", confirmLabel: t("Scale replicas") }))) return;
     }
     guarded(`kubectl scale ${resource.resource} ${row.name} --replicas=${replicas}`, (confirmation) => kubeApi.scale(assetId, resource, row.namespace ?? "", row.name, replicas, confirmation), t("Scaled {name} to {replicas}", { name: row.name, replicas }));
   };
@@ -315,7 +315,7 @@ export function KubePanel({ assetId, visible }: { assetId: string; visible: bool
                   <button type="button" className="nx-btn nx-btn-outline" disabled={!can.portForward} title={can.portForward ? undefined : denied} onClick={() => setYamlDialog("forward")}>{t("Port forward")}</button>
                 )}
                 {isScalable(resource) && (
-                  <button type="button" className="nx-btn nx-btn-outline" disabled={!can.scale} title={can.scale ? undefined : denied} onClick={() => void scaleRow(selected)}>{t("Scale")}</button>
+                  <button type="button" className="nx-btn nx-btn-outline" disabled={!can.scale} title={can.scale ? undefined : denied} onClick={() => void scaleRow(selected)}>{t("Scale replicas")}</button>
                 )}
                 {isRestartable(resource) && (
                   <button type="button" className="nx-btn nx-btn-outline" disabled={!can.patch} title={can.patch ? undefined : denied} onClick={() => void restartRow(selected)}>{t("Restart")}</button>

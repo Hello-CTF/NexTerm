@@ -5028,6 +5028,7 @@
   "Saving...": "儲存中…",
   "Saving…": "正在儲存…",
   "Scale": "倍率",
+  "Scale replicas": "擴縮容",
   "Scale {name} down from {current} to {replicas}? The extra pods will be stopped.": "將 {name} 從 {current} 縮減到 {replicas}？多出的 Pod 將被停止。",
   "Scale {name} to 0? All of its pods will be stopped.": "將 {name} 縮減到 0？其全部 Pod 都將被停止。",
   "Scaled {name} to {replicas}": "已將 {name} 調整為 {replicas} 個副本",

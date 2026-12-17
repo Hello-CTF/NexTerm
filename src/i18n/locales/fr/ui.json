@@ -5139,6 +5139,7 @@
   "Saving...": "Enregistrement…",
   "Saving…": "Enregistrement…",
   "Scale": "Facteur",
+  "Scale replicas": "Ajuster les réplicas",
   "Scale {name} down from {current} to {replicas}? The extra pods will be stopped.": "Réduire {name} de {current} à {replicas} ? Les pods en trop seront arrêtés.",
   "Scale {name} to 0? All of its pods will be stopped.": "Mettre {name} à 0 ? Tous ses pods seront arrêtés.",
   "Scaled {name} to {replicas}": "{name} mis à l'échelle à {replicas}",
