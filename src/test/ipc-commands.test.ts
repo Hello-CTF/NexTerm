@@ -182,6 +182,19 @@ describe("desktop command envelopes", () => {
     expect((await terminalApi.helperOperation("host-a", "", "status")).update?.status).toBe("current");
   });
 
+  it.each([
+    ["locked", "locked"],
+    ["unverifiable", "unverifiable"],
+    ["something-new", undefined],
+  ])("keeps only a known deferral cause (%s)", async (wire, expected) => {
+    runtime.Call.ByName.mockResolvedValueOnce({ ok: true, data: {
+      sessionId: "host-a", action: "update", accepted: true,
+      local: { known: true }, running: { known: true }, compatibility: "compatible", update: { status: "deferred", deferReason: wire },
+    } });
+    const { terminalApi } = await import("../ipc/commands");
+    expect((await terminalApi.helperUpdate("host-a")).update?.deferReason).toBe(expected);
+  });
+
   it("uses the same stable client identity when opening and executing a line tab", async () => {
     runtime.Call.ByName.mockResolvedValueOnce({ ok: true, data: "tab-1" });
     runtime.Call.ByName.mockResolvedValueOnce({ ok: true, data: null });

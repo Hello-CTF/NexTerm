@@ -38,7 +38,6 @@ import {
   usePersistenceDismissals,
 } from "./persistenceHintStore";
 import { localDurableEnabled, useLocalHelperStatus } from "./localHelperStatus";
-import { showSettingsSection } from "../settings/settingsNavigation";
 import { HelperOperationDialog } from "./HelperOperationDialog";
 import { resolveWinrmMode } from "./terminalPolicy";
 import { splitAllowedForHeight } from "./workspaceLayout";
@@ -69,7 +68,6 @@ import {
   terminalApi,
   fsApi,
   assetApi,
-  type HelperOperationResult,
 } from "../../ipc/commands";
 import { useDesktopSyncLoggedIn } from "../auth/syncStatusAccess";
 import type { BroadcastEnvironmentConfirmation, BroadcastProductionChallenge } from "../production/productionChallenge";
@@ -143,7 +141,8 @@ import {
   IconZap,
 } from "../../ui/icons";
 import { t as tr } from "../../i18n";
-import { helperSessionCount } from "./helperSessionCount";
+import { closeHelperPanel as closeSharedHelperPanel, forgetHelperPanel, importOfflineHelper, openHelperPanel } from "./helperPanel";
+import { openLocalHelperSettings } from "./helperMenu";
 import { useTerminalVoice } from "../voice/TerminalVoice";
 import { IconMic } from "../voice/voiceIcon";
 import { voiceShortcutLabel } from "../voice/voiceShortcut";
@@ -256,15 +255,6 @@ function canPlaceOverlayFocus(pane: HTMLElement | null): boolean {
   return true;
 }
 
-function rollbackResultFromError(error: unknown): HelperOperationResult | null {
-  if (!error || typeof error !== "object") return null;
-  const detail = (error as { detail?: unknown }).detail;
-  if (!detail || typeof detail !== "object") return null;
-  const candidate = detail as Partial<HelperOperationResult>;
-  if (typeof candidate.sessionId !== "string" || candidate.update?.rolledBack !== true) return null;
-  return candidate as HelperOperationResult;
-}
-
 // Desktop read-only preview depends on a logged-in server account ("account sync" link), read through the shared
 // desktop sync status subscription (TerminalPane's mount environment does not guarantee a react-query Provider).
 // A logged-out desktop returns false and TerminalPane does not render the preview menu entry, i.e. the gating formula
@@ -369,12 +359,11 @@ export function TerminalPane({
   const [ordinaryStarting, setOrdinaryStarting] = useState(false);
   const [helperActionBusy, setHelperActionBusy] = useState(false);
   const [helperActionLabel, setHelperActionLabel] = useState(tr("Working…"));
+  // The pane's own window shows only the deployment or restore operation of this tab; the component's status and
+  // update live in the shared window of helperPanel.
   const [helperPanelOpen, setHelperPanelOpen] = useState(false);
-  const [helperStatusLoading, setHelperStatusLoading] = useState(false);
   const [helperReady, setHelperReady] = useState(false);
-  const [helperDetails, setHelperDetails] = useState<HelperOperationResult | null>(null);
   const [helperPanelError, setHelperPanelError] = useState<string | null>(null);
-  const [offlinePath, setOfflinePath] = useState<string | null>(null);
   const [imagePaste, setImagePaste] = useState<{
     phase: "uploading" | "success" | "error";
     message: string;
@@ -491,13 +480,6 @@ export function TerminalPane({
   const helperDetailsSessionRef = useRef(sessionId);
   helperDetailsSessionRef.current = sessionId;
   const previousHelperSessionRef = useRef(sessionId);
-  const helperRequestGenerationRef = useRef(0);
-  const nextHelperRequestGeneration = () => {
-    helperRequestGenerationRef.current += 1;
-    return helperRequestGenerationRef.current;
-  };
-  const helperRequestIsCurrent = (generation: number, requestSessionId: string) =>
-    helperRequestGenerationRef.current === generation && helperDetailsSessionRef.current === requestSessionId;
   const execTargetAssetRef = useRef(execTabAssetId ?? sessionAssetId);
   if (execTargetAssetRef.current === undefined && sessionAssetId !== undefined) {
     execTargetAssetRef.current = sessionAssetId;
@@ -1706,22 +1688,19 @@ export function TerminalPane({
     }
   };
 
-  const runHelperAction = async (action: () => Promise<void>, generation?: number, label = tr("Working…")) => {
+  const runHelperAction = async (action: () => Promise<void>, label = tr("Working…")) => {
     if (helperActionBusy) return;
     setHelperActionBusy(true);
-    setHelperStatusLoading(false);
     setHelperActionLabel(label);
     try {
       await action();
     } catch (error) {
-      if (helperDetailsSessionRef.current === sessionId && (generation === undefined || helperRequestIsCurrent(generation, sessionId))) {
+      if (helperDetailsSessionRef.current === sessionId) {
         setHelperPanelError(describeError(error));
         pushToast("error", tr("Persistent terminal component operation failed: {value}", { value: describeError(error) }));
       }
     } finally {
-      if (helperDetailsSessionRef.current === sessionId && (generation === undefined || helperRequestIsCurrent(generation, sessionId))) {
-        setHelperActionBusy(false);
-      }
+      if (helperDetailsSessionRef.current === sessionId) setHelperActionBusy(false);
     }
   };
 
@@ -1765,39 +1744,16 @@ export function TerminalPane({
     closeHelperPanel();
   });
 
-  const refreshHelperDetails = useCallback(async () => {
-    setHelperPanelOpen(true);
-    if (helperActionBusy) return;
-    const generation = nextHelperRequestGeneration();
-    setHelperPanelError(null);
-    setHelperStatusLoading(true);
-    try {
-      const result = await terminalApi.helperOperation(sessionId, "", "status");
-      if (!helperRequestIsCurrent(generation, sessionId)) return;
-      setHelperDetails(result);
-      setOfflinePath(null);
-    } catch (error) {
-      if (!helperRequestIsCurrent(generation, sessionId)) return;
-      const message = describeError(error);
-      setHelperPanelError(message);
-      pushToast("error", tr("Failed to read the persistent terminal component status: {message}", { message }));
-    } finally {
-      if (helperRequestIsCurrent(generation, sessionId)) setHelperStatusLoading(false);
-    }
-  }, [sessionId, pushToast, helperActionBusy]);
-
   useEffect(() => {
     if (previousHelperSessionRef.current === sessionId) return;
+    // What the old session's component reported, or still reports, no longer applies to this pane.
+    forgetHelperPanel(previousHelperSessionRef.current);
     previousHelperSessionRef.current = sessionId;
-    helperRequestGenerationRef.current += 1;
     useUi.getState().dismissHelperOperation(storeTabId);
     setHelperPanelOpen(false);
     setHelperActionBusy(false);
-    setHelperStatusLoading(false);
     setHelperReady(false);
-    setHelperDetails(null);
     setHelperPanelError(null);
-    setOfflinePath(null);
   }, [sessionId, storeTabId]);
 
   useEffect(() => {
@@ -1849,7 +1805,7 @@ export function TerminalPane({
     pushToast(
       helperOperation.kind === "reattach" ? "error" : "info",
       helperOperation.kind === "reattach" ? tr("Failed to restore the original persistent terminal. Choose retry or create a temporary terminal.") : tr("Persistent terminals are temporarily unavailable, so this tab now uses a temporary terminal"),
-      { label: tr("View options"), onSelect: () => setHelperPanelOpen(true) },
+      { label: tr("View options"), onSelect: openHelperOperation },
     );
   }, [helperOperation?.operationId, helperOperation?.status, helperOperation?.kind, pushToast]);
 
@@ -1858,13 +1814,21 @@ export function TerminalPane({
     const session = useUi.getState().sessions.find((item) => item.id === sessionId);
     if (session) void openTerminalTab(session, undefined, myPaneId ?? undefined, cwd ? { directory: cwd } : undefined);
   };
-  const openHelper = () => {
-    if (helperOperation) setHelperPanelOpen(true);
-    else void refreshHelperDetails();
+  // The status window of this session's component, shared with the workspace tab; the pane's own window shows
+  // only this tab's deployment or restore operation, and never both at once.
+  const openHelperStatus = () => {
+    setHelperPanelOpen(false);
+    void openHelperPanel(sessionId, { deviceAgent: sessionKind === "device" });
   };
-  const openLocalHelperSettings = () => {
-    useUi.getState().addTab({ id: "settings", kind: "settings", title: tr("Settings"), closable: true });
-    showSettingsSection("settings-terminal");
+  const openHelperOperation = () => {
+    closeSharedHelperPanel();
+    setHelperPanelOpen(true);
+  };
+  // Only an operation that still runs or awaits a choice opens its own window; a finished one (a failed deployment
+  // the user moved past with a temporary terminal) leaves the status window, where the component can be updated.
+  const openHelper = () => {
+    if (helperOperation?.status === "running" || helperOperation?.status === "awaiting_choice") openHelperOperation();
+    else openHelperStatus();
   };
   // Only sessions served by a durable helper can reopen as durable or manage the helper.
   const durableHelper = sessionKind === "ssh" || (sessionKind === "local" && localDurableEnabled(localHelper));
@@ -1872,110 +1836,6 @@ export function TerminalPane({
   const manageHelper = sessionKind === "device" ? openHelper : !durableHelper ? undefined : sessionKind === "local" ? openLocalHelperSettings : openHelper;
 
   const closeHelperPanel = () => setHelperPanelOpen(false);
-
-  const importOfflineHelper = async () => {
-    if (helperActionBusy) return;
-    const requestSessionId = sessionId;
-    const selected = await promptText(tr("Local path of the offline component file (verify the SHA-256 and protocol first; it will not be used for deployment until confirmed)"), "");
-    if (!selected?.trim() || helperDetailsSessionRef.current !== requestSessionId) return;
-    const path = selected.trim();
-    setHelperPanelOpen(true);
-    const generation = nextHelperRequestGeneration();
-    await runHelperAction(async () => {
-      const result = await terminalApi.helperOffline(sessionId, path);
-      if (!helperRequestIsCurrent(generation, sessionId)) return;
-      setHelperDetails(result);
-      setOfflinePath(path);
-      setHelperPanelError(null);
-    }, generation);
-  };
-
-  const confirmOfflineHelper = () => {
-    if (helperActionBusy) return;
-    const generation = nextHelperRequestGeneration();
-    return runHelperAction(async () => {
-      const offline = helperDetails?.offline;
-      if (!offlinePath || !offline) return;
-      const result = await terminalApi.helperOffline(sessionId, offlinePath, offline.sha256, true);
-      if (!helperRequestIsCurrent(generation, sessionId)) return;
-      setHelperDetails((current) => current ? { ...current, offline: result.offline } : result);
-      if (result.offline?.trusted) {
-        closeHelperPanel();
-        pushToast("success", tr("Trusted the selected offline component file; later connections will use it"));
-      }
-    }, generation);
-  };
-
-  const updateHelper = (interruptActive: boolean) => {
-    if (helperActionBusy) return;
-    const generation = nextHelperRequestGeneration();
-    return runHelperAction(async () => {
-      try {
-        // The session count comes from the last status or update that read it; without one it is unknown.
-        const checked = helperDetails?.update;
-        const agreed = checked?.activityKnown === true && typeof checked.activeSessions === "number" ? checked.activeSessions : -1;
-        if (interruptActive) {
-          const sessions = helperSessionCount(checked?.activeSessions, checked?.activityKnown);
-          const confirmed = await ask(tr("Updating ends the {sessions} running in persistent terminals on this host; they cannot be recovered and unsaved work is lost. Interrupt them and update?", { sessions }), {
-            title: tr("Interrupt the process and update"), kind: "warning",
-          });
-          if (!confirmed || !helperRequestIsCurrent(generation, sessionId)) return;
-        }
-        const result = await terminalApi.helperUpdate(sessionId, interruptActive, agreed);
-        if (!helperRequestIsCurrent(generation, sessionId)) return;
-        setHelperDetails(result);
-        setHelperPanelError(null);
-        const status = result.update?.status;
-        if (status === "current" || status === "updated" || (status === "interrupted" && result.update?.updated)) {
-          setHelperPanelOpen(false);
-          pushToast("success", status === "current" ? tr("The persistent terminal component is up to date") : tr("Persistent terminal component updated"));
-        } else if (status === "deferred") {
-          setHelperPanelOpen(false);
-          pushToast("info", tr("Processes are running, so the component update was postponed"), {
-            label: tr("View"), onSelect: () => {
-              if (helperRequestIsCurrent(generation, sessionId)) setHelperPanelOpen(true);
-            },
-          });
-        } else {
-          setHelperPanelError(result.update?.detail || tr("Cannot confirm the update result right now. Check the component status again."));
-        }
-      } catch (error) {
-        if (!helperRequestIsCurrent(generation, sessionId)) return;
-        const rollback = rollbackResultFromError(error);
-        if (!rollback) throw error;
-        setHelperDetails(rollback);
-        setHelperPanelError(describeError(error));
-      }
-    }, generation, tr("Updating persistent terminal component…"));
-  };
-
-  const endUnreachableHelper = () => {
-    if (helperActionBusy) return;
-    const unreachable = helperDetails?.unreachable;
-    if (!unreachable?.consentToken) return;
-    const generation = nextHelperRequestGeneration();
-    return runHelperAction(async () => {
-      const sessions = helperSessionCount(unreachable.sessions, unreachable.sessionsKnown);
-      const confirmed = await ask(tr("The persistent terminal component on this host cannot be reached. Ending it ends its running {sessions}; they cannot be recovered and unsaved work is lost.\nA new component starts afterward. End it?", { sessions }), {
-        title: tr("End unreachable persistent terminal component"), kind: "warning",
-      });
-      if (!confirmed || !helperRequestIsCurrent(generation, sessionId)) return;
-      const result = await terminalApi.helperEndUnreachable(sessionId, unreachable.consentToken!);
-      if (!helperRequestIsCurrent(generation, sessionId)) return;
-      setHelperDetails(result);
-      setHelperPanelError(null);
-      if (!result.unreachable) pushToast("info", tr("The unreachable persistent terminal component was ended"));
-    }, generation);
-  };
-
-  const deferHelperUpdate = () => {
-    setHelperDetails((current) => current?.update ? {
-      ...current,
-      update: { status: "deferred", detail: tr("Update postponed") },
-    } : current);
-    closeHelperPanel();
-    pushToast("info", tr("Do not update now. You will be prompted again the next time you check the persistent terminal status."));
-  };
 
   const startRecording = async () => {
     if (!kernelTabId) return;
@@ -2467,10 +2327,11 @@ export function TerminalPane({
           {
             kind: "item",
             label: tr("Persistent terminal component…"),
-            onSelect: () => void refreshHelperDetails(),
+            // A pending deployment or restore of this tab keeps its own choices first; otherwise the status window.
+            onSelect: openHelper,
           },
           ...(!WEB
-            ? ([{ kind: "item", label: tr("Import offline component file…"), onSelect: () => void importOfflineHelper() }] satisfies MenuItem[])
+            ? ([{ kind: "item", label: tr("Import offline component file…"), onSelect: () => void importOfflineHelper(sessionId) }] satisfies MenuItem[])
             : []),
         ] satisfies MenuItem[])
       : []),
@@ -3523,44 +3384,27 @@ export function TerminalPane({
         )}
       </div>
 
-      {helperPanelOpen && visible !== false && (
+      {helperPanelOpen && helperOperation && visible !== false && (
           <HelperOperationDialog
             onClose={closeHelperPanel}
-            stage={helperOperation?.stage ?? (helperPanelError ? "failed" : "ready")}
-            reason={joinClauses([helperOperation?.reason?.message, helperOperation?.cleanupFailure?.message, helperPanelError]
+            stage={helperOperation.stage ?? (helperPanelError ? "failed" : "ready")}
+            reason={joinClauses([helperOperation.reason?.message, helperOperation.cleanupFailure?.message, helperPanelError]
               .filter((value): value is string => Boolean(value))) || null}
-            operationId={helperOperation?.operationId}
-            attempt={helperOperation?.attempt ?? null}
-            maxAttempts={helperOperation?.maxAttempts ?? null}
-            deadline={helperOperation ? new Date(helperOperation.deadline).toISOString() : null}
-            path={helperOperation?.path}
-            transport={helperOperation?.transport}
+            operationId={helperOperation.operationId}
+            attempt={helperOperation.attempt ?? null}
+            maxAttempts={helperOperation.maxAttempts ?? null}
+            deadline={new Date(helperOperation.deadline).toISOString()}
+            path={helperOperation.path}
+            transport={helperOperation.transport}
             deviceAgent={sessionKind === "device"}
-            localVersion={helperDetails?.local}
-            runningVersion={helperDetails?.running}
-            compatibility={helperDetails?.compatibility}
-            offlineTrust={helperDetails?.offline ?? null}
-            update={helperDetails?.update ?? null}
-            restoreFailure={helperOperation?.kind === "reattach" && helperOperation.originalSession === "not_restored"}
-            busyLabel={helperActionBusy ? helperActionLabel : helperStatusLoading ? tr("Checking persistent terminal component…") : helperRetryPending ? tr("Retrying…") : ordinaryStarting ? tr("Opening temporary terminal…") : undefined}
+            restoreFailure={helperOperation.kind === "reattach" && helperOperation.originalSession === "not_restored"}
+            busyLabel={helperActionBusy ? helperActionLabel : helperRetryPending ? tr("Retrying…") : ordinaryStarting ? tr("Opening temporary terminal…") : undefined}
             controlsDisabled={helperActionBusy || helperRetryPending || ordinaryStarting}
-            onRetryPersistent={helperOperation?.status === "awaiting_choice" ? () => void retryPersistent() : undefined}
-            onContinueOrdinary={helperOperation?.status === "awaiting_choice" ? () => void continueOrdinary() : undefined}
-            onCancel={helperOperation?.status === "running" || helperOperation?.status === "awaiting_choice"
+            onRetryPersistent={helperOperation.status === "awaiting_choice" ? () => void retryPersistent() : undefined}
+            onContinueOrdinary={helperOperation.status === "awaiting_choice" ? () => void continueOrdinary() : undefined}
+            onCancel={helperOperation.status === "running" || helperOperation.status === "awaiting_choice"
               ? () => void cancelHelper()
               : undefined}
-            onConfirmOfflineTrust={offlinePath && helperDetails?.offline && !helperDetails.offline.trusted
-              ? () => void confirmOfflineHelper()
-              : undefined}
-            onUpdate={helperDetails?.update?.status === "available" ? () => void updateHelper(false) : undefined}
-            onDeferUpdate={helperDetails?.update && ["available", "deferred"].includes(helperDetails.update.status) ? deferHelperUpdate : undefined}
-            onInterruptAndUpdate={helperDetails?.update && ["available", "deferred"].includes(helperDetails.update.status)
-              ? () => void updateHelper(true)
-              : undefined}
-            unreachable={helperDetails?.unreachable
-              ? { reason: helperDetails.unreachable.reason, sessions: helperSessionCount(helperDetails.unreachable.sessions, helperDetails.unreachable.sessionsKnown) }
-              : null}
-            onEndUnreachable={helperDetails?.unreachable?.consentToken ? () => void endUnreachableHelper() : undefined}
           />
       )}
 

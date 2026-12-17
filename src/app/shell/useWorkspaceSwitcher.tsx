@@ -13,6 +13,7 @@ import { type ContextMenuState, type MenuItem } from "../../ui/ContextMenu";
 import { IconClose, IconHistory } from "../../ui/icons";
 import { workspaceIcon } from "./AppHeader";
 import { hideMobileHome } from "./mobileHome";
+import { helperComponentMenuItem } from "../../features/terminal/helperMenu";
 import { t } from "../../i18n";
 
 // useWorkspaceSwitcher builds the header's workspace switcher menu.
@@ -59,6 +60,11 @@ export function useWorkspaceSwitcher(visibleWorkspaces: Workspace[], closeAllWor
         };
       });
       if (workspaces.length > 0) items.push({ kind: "separator" });
+      // The active workspace's host component, reachable without a terminal open; the project strip's tab menu offers
+      // the same entry for each workspace.
+      const active = visibleWorkspaces.find((w) => w.id === useUi.getState().activeWorkspaceId);
+      const helperItem = active ? helperComponentMenuItem(active, sessions) : null;
+      if (helperItem) items.push({ ...helperItem, hint: active?.title }, { kind: "separator" });
       if (workspaces.length > 0) {
         items.push({
           kind: "item",

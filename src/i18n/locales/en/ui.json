@@ -639,6 +639,10 @@
     "one": "{count} SSH target will be checked for Windows before running and skipped if it is not",
     "other": "{count} SSH targets will be checked for Windows before running and skipped if they are not"
   },
+  "{count} background commands": {
+    "one": "{count} background command",
+    "other": "{count} background commands"
+  },
   "{count} characters": {
     "one": "{count} character",
     "other": "{count} characters"

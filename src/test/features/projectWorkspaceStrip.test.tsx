@@ -1,7 +1,7 @@
 /** @vitest-environment jsdom */
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { act, createElement } from "react";
+import { Fragment, act, createElement } from "react";
 import { click, flush, flushUntil, mount, type MountedView } from "./reactTestUtils";
 import { ProjectWorkspaceStrip } from "../../app/ProjectWorkspaceStrip";
 import {
@@ -13,7 +13,9 @@ import {
 } from "../../app/projectFocus";
 import { useUi, type SessionRuntimeInfo, type Workspace } from "../../app/store";
 import { resetRemoteStatusForTest, setRemoteStatus } from "../../features/remote/remoteStatus";
-import type { Asset, AssetGroup } from "../../ipc/commands";
+import { terminalApi, type Asset, type AssetGroup, type HelperOperationResult } from "../../ipc/commands";
+import { HelperPanelHost } from "../../features/terminal/HelperPanelHost";
+import { useHelperPanel } from "../../features/terminal/helperPanel";
 
 const dialogMocks = vi.hoisted(() => ({ ask: vi.fn() }));
 vi.mock("../../ui/dialogs", async (importOriginal) => ({ ...(await importOriginal<typeof import("../../ui/dialogs")>()), ask: dialogMocks.ask }));
@@ -504,5 +506,75 @@ describe("ProjectWorkspaceStrip reorder", () => {
       root.dispatchEvent(event);
     });
     expect(event.defaultPrevented).toBe(false);
+  });
+});
+
+describe("ProjectWorkspaceStrip persistent terminal component entry", () => {
+  const status: HelperOperationResult = {
+    sessionId: "session-ws-child",
+    action: "status",
+    accepted: false,
+    local: { known: true, release: "2.0.0-rc.2", commit: "c20", protocol: 3, sha256: "a".repeat(64) },
+    running: { known: true, release: "1.4.3-rc.1", commit: "c143", protocol: 3, sha256: "b".repeat(64) },
+    compatibility: "compatible",
+    update: { status: "available", activityKnown: true, activeSessions: 0, activeExec: 0 },
+  };
+
+  function renderWithHost(list: Workspace[] = workspaces): void {
+    useUi.setState({ workspaces: list });
+    mounted = mount(createElement(Fragment, null,
+      createElement(ProjectWorkspaceStrip, {
+        workspaces: list,
+        activeWorkspaceId: "ws-root",
+        activeProject: projectFocusForGroup("p1"),
+        projectInventory: inventory,
+        groups: inventory.groups,
+        onSelect: vi.fn(),
+      }),
+      createElement(HelperPanelHost)));
+  }
+
+  function openMenu(workspaceId: string): void {
+    const tab = mounted?.container.querySelector(`[data-project-workspace-id="${workspaceId}"]`);
+    if (!tab) throw new Error(`Workspace tab not found: ${workspaceId}`);
+    act(() => {
+      tab.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: 8, clientY: 8 }));
+    });
+  }
+
+  function componentItem(): HTMLButtonElement | undefined {
+    return [...document.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')]
+      .find((candidate) => candidate.textContent?.trim() === "Persistent terminal component…");
+  }
+
+  beforeEach(() => {
+    useHelperPanel.setState({ openSessionId: null, entries: {} });
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it("opens the host component status of a connected SSH workspace without a terminal open", async () => {
+    const helperOperation = vi.spyOn(terminalApi, "helperOperation").mockResolvedValue(status);
+    const empty = { ...workspace("ws-child", "child-asset"), panes: [{ id: "ws-child-pane", tabs: [], activeTabId: null }] };
+    renderWithHost([workspaces[0], empty]);
+    openMenu("ws-child");
+    const item = componentItem();
+    if (!item) throw new Error("Persistent terminal component entry not found");
+    click(item);
+    await flushUntil(() => document.querySelector('[role="dialog"]')?.textContent?.includes("1.4.3-rc.1") === true);
+
+    expect(helperOperation).toHaveBeenCalledWith("session-ws-child", "", "status");
+    const dialog = document.querySelector('[role="dialog"]');
+    expect(dialog?.textContent).toContain("2.0.0-rc.2");
+    expect(dialog?.textContent).toContain("An update is available for the persistent terminal component.");
+  });
+
+  it("offers no entry while the workspace is disconnected", () => {
+    useUi.setState({ sessions: sessions.map((item) => (item.id === "session-ws-child" ? { ...item, status: "disconnected" as const } : item)) });
+    renderWithHost();
+    openMenu("ws-child");
+    expect(componentItem()).toBeUndefined();
   });
 });

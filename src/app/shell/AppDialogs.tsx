@@ -12,6 +12,7 @@ import { AssetEditor, JumpPalette } from "../lazyPanels";
 import type { JumpScope } from "../JumpPalette";
 import { jumpAttentionOf } from "../jump/jumpAttention";
 import { ShortcutsOverlayHost } from "./ShortcutsOverlay";
+import { HelperPanelHost } from "../../features/terminal/HelperPanelHost";
 
 // LazyAuthGate loads the account gate only under WEB, so the desktop does not pull the auth store into env mocks of terminal tests.
 function LazyAuthGate() {
@@ -90,6 +91,7 @@ export function AppDialogs({
       <DialogHost />
       <MultilinePasteDialogHost />
       <StateMarkDialogHost />
+      <HelperPanelHost />
     </>
   );
 }

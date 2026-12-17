@@ -184,8 +184,14 @@ type helperUpdateDTO struct {
 	RolledBack  bool   `json:"rolledBack"`
 	// ActiveSessions counts the sessions (PTY terminals) running in the helper when it was checked; it is meaningful only
 	// when ActivityKnown is set, so an unknown number is never shown as 0.
-	ActiveSessions int  `json:"activeSessions"`
-	ActivityKnown  bool `json:"activityKnown"`
+	ActiveSessions int `json:"activeSessions"`
+	// ActiveExec counts the background commands (exec processes) running in the helper; like ActiveSessions it is
+	// meaningful only when ActivityKnown is set. They keep an update waiting as much as sessions do.
+	ActiveExec    int  `json:"activeExec"`
+	ActivityKnown bool `json:"activityKnown"`
+	// DeferReason says why a deferred update did not go ahead: busy, busy_over_agreed, locked or unverifiable.
+	// Empty unless Status is deferred.
+	DeferReason string `json:"deferReason,omitempty"`
 }
 
 type helperOfflineDTO struct {
@@ -316,6 +322,7 @@ func helperDTOFromDaemon(sessionID, action string, daemon *sshdaemon.Daemon) hel
 	}
 	if daemon.ActivityKnown {
 		update.ActiveSessions = daemon.Activity.PTY
+		update.ActiveExec = daemon.Activity.Exec
 	}
 	switch {
 	case daemon.Update.RolledBack:
@@ -328,6 +335,7 @@ func helperDTOFromDaemon(sessionID, action string, daemon *sshdaemon.Daemon) hel
 		update.Status = "interrupted"
 	case daemon.Update.Deferred:
 		update.Status = "deferred"
+		update.DeferReason = string(daemon.Update.DeferReason)
 	case matchingContent, daemon.Update.Retained:
 		// A retained helper is a later release or the same release: there is nothing to update to.
 		update.Status = "current"

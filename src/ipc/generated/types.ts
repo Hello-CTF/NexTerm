@@ -1742,7 +1742,9 @@ export type HelperUpdateDTO = {
   interrupted: boolean;
   rolledBack: boolean;
   activeSessions: number;
+  activeExec: number;
   activityKnown: boolean;
+  deferReason?: string;
 };
 
 export type HelperVersionDTO = {

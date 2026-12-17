@@ -584,8 +584,15 @@ export interface HelperUpdateInfo {
   // activeSessions counts the sessions (PTY terminals) the component ran when it was checked; it means something only when
   // activityKnown is true.
   activeSessions?: number;
+  // activeExec counts the background commands (exec processes) it ran; like activeSessions it means something only
+  // when activityKnown is true.
+  activeExec?: number;
   activityKnown?: boolean;
+  // deferReason says why a deferred update did not go ahead; absent when the cause is not classified.
+  deferReason?: HelperDeferReason;
 }
+
+export type HelperDeferReason = "busy" | "busy_over_agreed" | "locked" | "unverifiable";
 
 export interface HelperOfflineInfo {
   fileName: string;
@@ -629,7 +636,11 @@ function normalizeHelperUpdateStatus(value: string): HelperUpdateInfo["status"] 
     : "unknown";
 }
 
-type HelperUpdateInfoWire = Omit<HelperUpdateInfo, "status"> & { status: string };
+function normalizeHelperDeferReason(value: string | undefined): HelperDeferReason | undefined {
+  return value === "busy" || value === "busy_over_agreed" || value === "locked" || value === "unverifiable" ? value : undefined;
+}
+
+type HelperUpdateInfoWire = Omit<HelperUpdateInfo, "status" | "deferReason"> & { status: string; deferReason?: string };
 type HelperOfflineInfoWire = Omit<HelperOfflineInfo, "compatibility"> & { compatibility: string };
 type HelperOperationResultWire = Omit<HelperOperationResult, "compatibility" | "update" | "offline"> & {
   compatibility: string;
@@ -642,7 +653,7 @@ function normalizeHelperOperationResult(result: HelperOperationResultWire): Help
     ...result,
     compatibility: normalizeHelperCompatibility(result.compatibility),
     update: result.update
-      ? { ...result.update, status: normalizeHelperUpdateStatus(result.update.status) }
+      ? { ...result.update, status: normalizeHelperUpdateStatus(result.update.status), deferReason: normalizeHelperDeferReason(result.update.deferReason) }
       : result.update,
     offline: result.offline
       ? { ...result.offline, compatibility: normalizeHelperCompatibility(result.offline.compatibility) }
