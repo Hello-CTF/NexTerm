@@ -4,7 +4,7 @@ import { assetApi, vaultApi, type Asset, type AssetGroup, type AssetInheritance,
 import { Select } from "../../ui/Select";
 import { useServerAccountRestrictions } from "../auth/useServerAccountRestrictions";
 import { ServerRestrictionNote } from "../auth/ServerRestrictionNote";
-import { t } from "../../i18n";
+import { t, translateMessage } from "../../i18n";
 import { joinClauses, withNote } from "../../ui/listText";
 
 // Kinds that read group connection defaults. The backend decides what each kind really inherits; this only
@@ -91,11 +91,11 @@ export function InheritanceHint({ view, field, empty }: { view: InheritanceView;
       )}
       {!applied && skipped && (
         <div className="nx-hint mt-1.5 text-amber-300" data-testid={`inherit-skipped-${field}`}>
-          {t("↳ Skipped the default from {groupName}: {reason}", { groupName: skipped.groupName, reason: skipped.reason })}
+          {t("↳ Skipped the default from {groupName}: {reason}", { groupName: skipped.groupName, reason: translateMessage(skipped.reason) })}
         </div>
       )}
       {!applied && !skipped && view.error && (
-        <div className="mt-1.5 text-[11px] text-red-400" role="alert">↳ {view.error}</div>
+        <div className="mt-1.5 text-[11px] text-red-400" role="alert">↳ {translateMessage(view.error)}</div>
       )}
     </>
   );

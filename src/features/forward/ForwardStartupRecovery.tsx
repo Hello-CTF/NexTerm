@@ -5,7 +5,7 @@ import { WEB } from "../../ipc/env";
 import { describeError } from "../../ui/errorText";
 import type { ForwardRecoverySettings, ForwardRecoverySkip, ForwardSettingsApi } from "./forwardSettingsApi";
 import { createForwardSettingsIpcApi } from "./forwardSettingsIpc";
-import { t } from "../../i18n";
+import { t, translateMessage } from "../../i18n";
 import { joinClauses } from "../../ui/listText";
 
 export type ForwardStartupRecoveryApi = Pick<ForwardSettingsApi, "getRecoverySettings" | "recoverNow">;
@@ -67,7 +67,7 @@ export function ForwardStartupRecovery({ api = defaultApi }: { api?: ForwardStar
         "info",
         t("Skipped {count}: {items}", {
           count: skips.length,
-          items: joinClauses(skips.map((skip) => `${skip.assetId} — ${skip.reason}`)),
+          items: joinClauses(skips.map((skip) => `${skip.assetId} — ${translateMessage(skip.reason)}`)),
         }),
       );
     });

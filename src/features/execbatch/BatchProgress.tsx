@@ -2,7 +2,7 @@ import { forwardRef, useEffect, useImperativeHandle, useLayoutEffect, useRef, us
 import { call, toAppError } from "../../ipc/commands";
 import type { ProductionConfirmation } from "../../ipc/generated/types";
 import { describeError } from "../../ui/errorText";
-import { t } from "../../i18n";
+import { t, translateMessage } from "../../i18n";
 
 // Feature-local contracts for the batch progress view. The live API maps
 // them onto the typed exec_batch_progress / exec_batch_cancel /
@@ -385,7 +385,7 @@ export const BatchProgressPanel = forwardRef<BatchProgressHandle, {
                   {target.durationMs !== undefined && <span className="text-neutral-500">{target.durationMs}ms</span>}
                 </div>
                 {target.error !== undefined && target.error !== "" && (
-                  <div className="text-amber-300">{target.error}</div>
+                  <div className="text-amber-300">{translateMessage(target.error)}</div>
                 )}
                 <OutputLine label="stdout" output={target.output.stdout} />
                 <OutputLine label="stderr" output={target.output.stderr} />
@@ -409,7 +409,7 @@ export const BatchProgressPanel = forwardRef<BatchProgressHandle, {
                   {result.durationMs !== undefined && <span className="text-neutral-500">{result.durationMs}ms</span>}
                 </div>
                 {result.error !== undefined && result.error !== "" && (
-                  <div className="text-amber-300">{result.error}</div>
+                  <div className="text-amber-300">{translateMessage(result.error)}</div>
                 )}
                 {result.stdout !== undefined && result.stdout !== "" && (
                   <div className="min-w-0 font-mono text-[10px] text-neutral-400">

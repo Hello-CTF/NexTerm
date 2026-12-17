@@ -5,7 +5,7 @@ import { kubeApi, type KubeconfigContext } from "../../ipc/kubeApi";
 import { isNativeMobileShell } from "../../ui/dialogs";
 import { describeError } from "../../ui/errorText";
 import { Select } from "../../ui/Select";
-import { t } from "../../i18n";
+import { t, translateMessage } from "../../i18n";
 
 export type KubeAuthKind = "token" | "cert" | "kubeconfig";
 
@@ -182,7 +182,7 @@ export function KubeAssetSection({
                 onChange={setChoice}
                 options={contexts.map((item) => ({ value: item.name, label: item.error ? `${item.name} · ${t("cannot be imported")}` : item.name }))}
               />
-              {chosen?.error && <div className="text-xs text-amber-300">{chosen.error}</div>}
+              {chosen?.error && <div className="text-xs text-amber-300">{translateMessage(chosen.error)}</div>}
               {chosen?.execPlugin && (
                 <div className="text-xs text-amber-300" data-testid="kube-exec-plugin-command">
                   {t("This context signs in by running a program on this computer; each computer asks once before running it:")}

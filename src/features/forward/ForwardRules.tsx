@@ -17,7 +17,7 @@ import {
   IconStop,
   IconTrash,
 } from "../../ui/icons";
-import { t } from "../../i18n";
+import { t, translateMessage } from "../../i18n";
 
 interface ForwardRuleDraft {
   listenPort: string;
@@ -283,7 +283,7 @@ export function ForwardRules({
                       </div>
                       <div className={rule.status === "failed" ? "text-red-300" : rule.status === "active" ? "text-green-300" : "text-neutral-500"}>
                         {rule.status === "active" ? t("Running") : rule.status === "failed" ? t("Failed") : rule.status === "reconnecting" ? t("Starting") : t("Not running")}
-                        {rule.error && <span className="ml-1 break-words text-red-300">{rule.error}</span>}
+                        {rule.error && <span className="ml-1 break-words text-red-300">{translateMessage(rule.error)}</span>}
                       </div>
                     </div>
                     {compact ? (

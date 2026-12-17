@@ -7,7 +7,7 @@ import {
 } from "../../ipc/hostShareApi";
 import { describeError } from "../../ui/errorText";
 import { PublicShareTerminal, type PublicShareTerminalHandle } from "./PublicShareTerminal";
-import { t } from "../../i18n";
+import { t, translateMessage } from "../../i18n";
 
 type HostSharePhase =
   | { kind: "connecting" }
@@ -34,13 +34,13 @@ function errorCopy(failure: HostShareFailure): ErrorCopy {
       return { title: t("Host sharing has expired"), detail: t("Ask the sharer to start sharing again."), retryable: false };
     case "forbidden":
     case "not_found":
-      return { title: t("Host sharing is unavailable"), detail: failure.message || t("The share was revoked, or the current account has no access."), retryable: false };
+      return { title: t("Host sharing is unavailable"), detail: (failure.message ? translateMessage(failure.message) : "") || t("The share was revoked, or the current account has no access."), retryable: false };
     case "disconnected":
-      return { title: t("The shared terminal connection was lost"), detail: failure.message || t("The device may be offline. Restore the connection and try again."), retryable: true };
+      return { title: t("The shared terminal connection was lost"), detail: (failure.message ? translateMessage(failure.message) : "") || t("The device may be offline. Restore the connection and try again."), retryable: true };
     case "read_only":
-      return { title: t("This share is read-only"), detail: failure.message || t("Input is disabled. You can only view the output."), retryable: false };
+      return { title: t("This share is read-only"), detail: (failure.message ? translateMessage(failure.message) : "") || t("Input is disabled. You can only view the output."), retryable: false };
     default:
-      return { title: t("The shared terminal is temporarily unavailable"), detail: failure.message || t("Try again later."), retryable: false };
+      return { title: t("The shared terminal is temporarily unavailable"), detail: (failure.message ? translateMessage(failure.message) : "") || t("Try again later."), retryable: false };
   }
 }
 

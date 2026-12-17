@@ -11,7 +11,7 @@ import { ProductionConfirmationDialog } from "../execbatch/ProductionConfirmatio
 import { dockerConfirmation, getDockerConfirmationChallenge, type DockerConfirmationChallenge } from "./productionGuard";
 import { DockerStreamView, type DockerOutputStream } from "./DockerStreamView";
 import { ComposeEditor } from "./ComposeEditor";
-import { t } from "../../i18n";
+import { t, translateMessage } from "../../i18n";
 
 type ComposeAction = "up" | "down" | "restart" | "pull";
 
@@ -138,16 +138,16 @@ export function ComposeStackHeader({
         <span className="nx-badge nx-badge-purple max-w-[60%] truncate" title={project}>{project}</span>
         <span className="text-[11px] text-neutral-500">{compact ? `${effective.services.length} services` : `Compose stack · ${effective.services.length} services`}</span>
         {loading ? (
-          <span className="nx-badge" title={effective.reason} role="status">{t("Loading")}</span>
+          <span className="nx-badge" title={translateMessage(effective.reason)} role="status">{t("Loading")}</span>
         ) : (
-          effective.readOnly && <span className="nx-badge nx-badge-amber" title={effective.reason}>{t("Read-only")}</span>
+          effective.readOnly && <span className="nx-badge nx-badge-amber" title={translateMessage(effective.reason)}>{t("Read-only")}</span>
         )}
         {effective.reason && (
           <span
             className={`${compact ? "max-w-full" : "max-w-[460px]"} truncate text-[11px] ${loading ? "text-neutral-400" : "text-amber-300"}`}
-            title={effective.reason}
+            title={translateMessage(effective.reason)}
           >
-            {effective.reason}
+            {translateMessage(effective.reason)}
           </span>
         )}
         {compact ? (

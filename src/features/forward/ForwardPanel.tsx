@@ -18,7 +18,7 @@ import {
   IconRefresh,
   IconTrash,
 } from "../../ui/icons";
-import { t as tr } from "../../i18n";
+import { t as tr, translateMessage } from "../../i18n";
 import { rich } from "../../ui/richText";
 import { joinStats } from "../../ui/listText";
 import { isKubeForward, kubeForwardCommand, kubeForwardEndpoint, kubeForwardTarget } from "../kube/kubeForward";
@@ -483,7 +483,7 @@ function ForwardPanelInner({ sessionId }: { sessionId?: string }) {
           </div>
           <div className={`nx-mono mt-0.5 text-[11px] text-neutral-400 ${clip}`} title={`→ ${target}`}>→ {target}</div>
           <div className={`text-[10.5px] text-neutral-500 ${clip}`} title={f.sessionId}>{sourceName(f)}</div>
-          {f.error && <div className="break-words text-[11px] text-red-300" role="alert">{f.error}</div>}
+          {f.error && <div className="break-words text-[11px] text-red-300" role="alert">{translateMessage(f.error)}</div>}
         </div>
         <div className="flex shrink-0 items-center gap-1 max-[430px]:ml-auto">
           {f.status && f.status !== "active" && (
@@ -643,7 +643,7 @@ function ForwardPanelInner({ sessionId }: { sessionId?: string }) {
                     <span className={f.status === "failed" ? "text-red-300" : f.status === "reconnecting" ? "text-amber-300" : "text-green-300"}>
                       {f.status === "failed" ? tr("Failed") : f.status === "reconnecting" ? tr("Reconnecting") : tr("Running")}
                     </span>
-                    {f.error && <div className="max-w-56 break-words text-[11px] text-red-300" role="alert">{f.error}</div>}
+                    {f.error && <div className="max-w-56 break-words text-[11px] text-red-300" role="alert">{translateMessage(f.error)}</div>}
                   </td>
                   <td className="nx-right sticky right-0 bg-[var(--nx-bg-pane)] shadow-[inset_1px_0_0_var(--nx-border)]">
                     <div className="flex justify-end gap-1">

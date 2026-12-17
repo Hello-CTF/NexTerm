@@ -1,4 +1,4 @@
-import { t } from "../../i18n";
+import { t, translateMessage } from "../../i18n";
 import { call } from "../../ipc/commands";
 import type { ForwardRecoverySettings, ForwardRecoverySkip,ForwardRuleSettings, ForwardSettingsApi } from "./forwardSettingsApi";
 import { joinClauses } from "../../ui/listText";
@@ -48,12 +48,12 @@ export function createForwardSettingsIpcApi(): ForwardSettingsApi {
         .filter((outcome) => typeof outcome.skipped === "string" && outcome.skipped !== "")
         .map((outcome) => ({ assetId: outcome.assetId, reason: outcome.skipped as string }));
       if (failures.length > 0) {
-        const lines = failures.map((outcome) => `${outcome.assetId}: ${outcome.error}`);
+        const lines = failures.map((outcome) => `${outcome.assetId}: ${translateMessage(outcome.error as string)}`);
         if (skips.length > 0) {
           lines.push(
             t("Skipped {count}: {items}", {
               count: skips.length,
-              items: joinClauses(skips.map((skip) => `${skip.assetId} — ${skip.reason}`)),
+              items: joinClauses(skips.map((skip) => `${skip.assetId} — ${translateMessage(skip.reason)}`)),
             }),
           );
         }

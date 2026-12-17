@@ -94,7 +94,7 @@ import {
   IconUpload,
   IconXCircle,
 } from "../../ui/icons";
-import { t } from "../../i18n";
+import { t, translateMessage } from "../../i18n";
 import { subscribeFsChanged, useFsWatch, type FsWatchStatus } from "./fsWatch";
 import { joinClauses, withNote } from "../../ui/listText";
 
@@ -502,7 +502,7 @@ function FsWatchBadge({ status }: { status: FsWatchStatus }) {
   const channel = fileChannelLabel(status.channel);
   const mode = live ? t("Syncs file changes in real time") : t("Checks for file changes periodically");
   const summary = [channel, mode].filter(Boolean).join(" · ");
-  const title = summary + (status.reason ? `\n${status.reason}` : "");
+  const title = summary + (status.reason ? `\n${translateMessage(status.reason)}` : "");
   return (
     <span
       className="flex shrink-0 items-center px-1.5 py-1"

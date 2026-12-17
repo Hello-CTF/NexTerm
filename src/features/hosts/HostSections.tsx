@@ -20,7 +20,7 @@ import { IconActivity, IconBox, IconDatabase, IconPlay, IconRefresh, IconTermina
 import { useBackgroundSessionsAccess } from "../terminal/backgroundSessionsAccess";
 import { formatUptime } from "../fleet/format";
 import { databaseWorkspaceOf, hostAddress } from "./hostDetail";
-import { t } from "../../i18n";
+import { t, translateMessage } from "../../i18n";
 import { labeled } from "../../ui/listText";
 
 const MAX_CONTAINERS = 12;
@@ -391,11 +391,11 @@ export function SshHealthSection({
           {viaJump && !sessionId && <SectionHint>{t("This host connects through a jump host, so checking will sign in to the jump host.")}</SectionHint>}
         </>
       ) : !result.reachable ? (
-        <p className="m-0 text-[12px] text-red-300">{result.error ? t("Host unreachable: {error}", { error: result.error }) : t("Host unreachable")}</p>
+        <p className="m-0 text-[12px] text-red-300">{result.error ? t("Host unreachable: {error}", { error: translateMessage(result.error) }) : t("Host unreachable")}</p>
       ) : result.error ? (
         <div className="flex flex-col gap-1 text-[12px]">
           <span className="text-green-300">{t("Reachable")}</span>
-          <span className="nx-hint">{result.error}</span>
+          <span className="nx-hint">{translateMessage(result.error)}</span>
         </div>
       ) : (
         <>

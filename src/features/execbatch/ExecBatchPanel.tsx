@@ -29,7 +29,7 @@ import { ExecBatchHistory } from "./ExecBatchHistory";
 import { TargetSetPicker, type TargetSetPickerTarget } from "./TargetSetPicker";
 import { SavedTargetSets } from "./SavedTargetSets";
 import { BatchProgressPanel, liveBatchProgressApi, type BatchProgressHandle, type BatchRerunRequest } from "./BatchProgress";
-import { t } from "../../i18n";
+import { t, translateMessage } from "../../i18n";
 import { joinNames, quoted } from "../../ui/listText";
 
 const MAX_TARGETS = 64;
@@ -142,8 +142,8 @@ function shellBadge(capability: TargetCapability | undefined, shell: ExecBatchSh
   if (capability.error) return { label: t("Unavailable"), tone: "skip", title: capability.error };
   const support = shellSupportFor(capability, shell);
   const platform = PLATFORM_LABELS[capability.platform] ?? capability.platform;
-  if (support?.support === "unsupported") return { label: t("{platform} · will be skipped", { platform }), tone: "skip", title: support.reason };
-  if (support?.support === "detect") return { label: t("{platform} · checked before running", { platform }), tone: "warn", title: support.reason };
+  if (support?.support === "unsupported") return { label: t("{platform} · will be skipped", { platform }), tone: "skip", title: support.reason ? translateMessage(support.reason) : support.reason };
+  if (support?.support === "detect") return { label: t("{platform} · checked before running", { platform }), tone: "warn", title: support.reason ? translateMessage(support.reason) : support.reason };
   return { label: platform, tone: "ok" };
 }
 
@@ -616,8 +616,8 @@ export function ExecBatchPanel({ sessions, progressPollIntervalMs }: { sessions:
               <span>{t("{count} targets will be skipped and not run:", { count: skippedTargets.length })}</span>
             )}
             {skippedTargets.map((target) => (
-              <span key={target.id} className="truncate pl-2" title={target.reason}>
-                {t("{label}: {reason}", { label: targetLabels.get(target.id) ?? target.id, reason: target.reason })}
+              <span key={target.id} className="truncate pl-2" title={translateMessage(target.reason)}>
+                {t("{label}: {reason}", { label: targetLabels.get(target.id) ?? target.id, reason: translateMessage(target.reason) })}
               </span>
             ))}
             {detectCount > 0 && (
@@ -789,7 +789,7 @@ export function ExecBatchPanel({ sessions, progressPollIntervalMs }: { sessions:
                     <td>
                       {result.error && (
                         <div className={`mb-1 whitespace-pre-wrap break-all ${result.status === "skipped" ? "text-amber-300" : "text-red-300"}`}>
-                          {result.error}
+                          {translateMessage(result.error)}
                         </div>
                       )}
                       <ResultOutput result={result} />

@@ -12,7 +12,7 @@ import { PublicShareTerminal, type PublicShareTerminalHandle } from "./PublicSha
 import { previewViewerName } from "./previewViewerName";
 import { PreviewViewersPanel } from "./PreviewViewersPanel";
 import { previewExpiry, useNow } from "./previewTime";
-import { t } from "../../i18n";
+import { t, translateMessage } from "../../i18n";
 
 // The display name a viewer chose, kept per browser so it is sent again on the next visit.
 const VIEWER_NAME_KEY = "nexterm.preview.viewerName";
@@ -73,7 +73,7 @@ function errorCopy(failure: PreviewFailure): ErrorCopy {
       return { title: t("Device temporarily unreachable"), detail: t("The device hosting this terminal can’t be reached right now. Please try again later."), retryable: true };
     default:
       return {
-        title: failure.message || t("The preview is temporarily unavailable"),
+        title: (failure.message ? translateMessage(failure.message) : "") || t("The preview is temporarily unavailable"),
         detail: t("Refresh the page and try again later."),
         retryable: false,
       };
@@ -155,7 +155,7 @@ export function PublicPreviewApp({ token }: { token: string }) {
   const showReadOnlyHint = useCallback((message: string) => {
     if (readOnlyHintedRef.current) return;
     readOnlyHintedRef.current = true;
-    setReadOnlyHint(message || t("Input not accepted: you do not have control right now"));
+    setReadOnlyHint((message ? translateMessage(message) : "") || t("Input not accepted: you do not have control right now"));
     readOnlyHintTimerRef.current = window.setTimeout(() => {
       readOnlyHintTimerRef.current = null;
       setReadOnlyHint(null);

@@ -115,7 +115,7 @@ import {
   filterAssetsForProject,
   filterGroupsForProject,
 } from "../../app/projectFocus";
-import { t as tr } from "../../i18n";
+import { t as tr, translateMessage } from "../../i18n";
 import { KubeAssetSection, keepsKubeCredential, kubeCredentialKind, readKubeForm, writeKubeOptions, type KubeAssetForm } from "../kube/KubeAssetSection";
 import { joinNames, joinSentences, labeled, quoted, withNote } from "../../ui/listText";
 
@@ -3398,8 +3398,8 @@ export function AssetEditor({
                   <span className="text-[11.5px] text-green-300">{tr("Port reachable")}</span>
                 )}
                 {probe.status === "fail" && (
-                  <span className="min-w-0 truncate text-[11.5px] text-red-400" title={probe.error}>
-                    {labeled(tr("Port unreachable"), probe.error)}
+                  <span className="min-w-0 truncate text-[11.5px] text-red-400" title={probe.error ? translateMessage(probe.error) : probe.error}>
+                    {labeled(tr("Port unreachable"), probe.error ? translateMessage(probe.error) : probe.error)}
                   </span>
                 )}
                 <span className="nx-hint ml-auto">{tr("Probes the port only, without credentials")}</span>

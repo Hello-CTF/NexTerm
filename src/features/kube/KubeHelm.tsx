@@ -3,7 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 import { kubeApi, type HelmPlanObject, type HelmRelease, type HelmUninstallResult } from "../../ipc/kubeApi";
 import { useUi } from "../../app/store";
 import { describeError } from "../../ui/errorText";
-import { t } from "../../i18n";
+import { t, translateMessage } from "../../i18n";
 import { getKubeChallenge, kubeConfirmation } from "./kubeModel";
 import { KubeHelmRelease } from "./KubeHelmRelease";
 import { YamlModal, type ProductionChallengeHandler } from "./KubeYamlDialogs";
@@ -88,7 +88,7 @@ export function KubeHelm({ assetId, namespace, onProductionChallenge }: { assetI
                 >
                   <td className="whitespace-nowrap px-2 py-1">{release.name}</td>
                   <td className="whitespace-nowrap px-2 py-1 text-neutral-400">{release.namespace}</td>
-                  <td className="whitespace-nowrap px-2 py-1">{release.error ? <span className="text-red-300">{release.error}</span> : release.chart}</td>
+                  <td className="whitespace-nowrap px-2 py-1">{release.error ? <span className="text-red-300">{translateMessage(release.error)}</span> : release.chart}</td>
                   <td className="whitespace-nowrap px-2 py-1">{release.chartVersion}</td>
                   <td className="whitespace-nowrap px-2 py-1">{release.appVersion ?? ""}</td>
                   <td className="px-2 py-1">{release.revision}</td>

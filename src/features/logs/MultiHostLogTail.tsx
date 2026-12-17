@@ -40,7 +40,7 @@ import {
   MergedLogBuffer,
   regexErrorNotice,
 } from "./mergedLog";
-import { t } from "../../i18n";
+import { t, translateMessage } from "../../i18n";
 
 const MAX_TARGETS = 64;
 const MAX_CONCURRENT = 32;
@@ -749,7 +749,7 @@ export function MultiHostLogTail({
                   <span className={`shrink-0 font-mono ${hostColor(source.sessionId)}`}>[{source.host}]</span>
                   <span className="shrink-0 text-neutral-500">{SOURCE_KIND_LABELS[source.kind]}</span>
                   <span className={`shrink-0 ${statusTone(state.status)}`}>{STATUS_LABELS[state.status]}</span>
-                  {state.error && <span className="min-w-0 break-all text-red-300">{state.error}</span>}
+                  {state.error && <span className="min-w-0 break-all text-red-300">{translateMessage(state.error)}</span>}
                 </div>
               );
             })}

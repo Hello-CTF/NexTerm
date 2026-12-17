@@ -5,7 +5,7 @@ import { forwardApi, type ForwardSpec } from "../../ipc/commands";
 import { useUi } from "../../app/store";
 import { ask } from "../../ui/dialogs";
 import { describeError } from "../../ui/errorText";
-import { t } from "../../i18n";
+import { t, translateMessage } from "../../i18n";
 import { LOOPBACK, isExposureRisk, isKubeForward, kubeForwardCommand, kubeForwardEndpoint, kubeForwardTarget } from "./kubeForward";
 import { getKubeChallenge, kubeConfirmation } from "./kubeModel";
 import type { ProductionChallengeHandler } from "./KubeYamlDialogs";
@@ -57,7 +57,7 @@ function ForwardRow({ forward, onChanged, onProductionChallenge }: { forward: Fo
       <span className={forward.status === "failed" ? "text-red-300" : forward.status === "reconnecting" ? "text-amber-300" : "text-green-300"}>
         {forward.status === "failed" ? t("Failed") : forward.status === "reconnecting" ? t("Reconnecting") : t("Running")}
       </span>
-      {forward.error && <span role="alert" className="w-full break-words text-red-300">{forward.error}</span>}
+      {forward.error && <span role="alert" className="w-full break-words text-red-300">{translateMessage(forward.error)}</span>}
       <span className="flex-1" />
       <button type="button" className="nx-btn nx-btn-ghost nx-btn-xs" disabled={busy} onClick={() => restart()}>
         {t("Restart")}

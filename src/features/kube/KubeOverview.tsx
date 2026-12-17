@@ -5,7 +5,7 @@ import { assetApi } from "../../ipc/commands";
 import { connectAsset, useUi } from "../../app/store";
 import { describeError } from "../../ui/errorText";
 import { Select } from "../../ui/Select";
-import { t } from "../../i18n";
+import { t, translateMessage } from "../../i18n";
 import { ProductionEnvironmentBadge } from "../production/ProductionWarning";
 import { useAssetProductionClassification } from "../production/productionSettings";
 import { clearKubeFocus, expireKubeFocus, requestKubeFocus, type KubeFocusTarget } from "./kubeFocus";
@@ -54,7 +54,7 @@ function ClusterRow({ row, onOpen }: { row: KubeClusterSummary; onOpen: () => vo
       <td className={`whitespace-nowrap px-2 py-1 ${row.podsNotRunning ? "text-amber-300" : ""}`}>{count(row.podsNotRunning, row.podsMore)}</td>
       <td className={`whitespace-nowrap px-2 py-1 ${row.warningEvents ? "text-amber-300" : ""}`}>{count(row.warningEvents, row.warningEventsMore)}</td>
       <td className="px-2 py-1 text-xs">
-        {row.error && <div className="text-red-300">{row.error}</div>}
+        {row.error && <div className="text-red-300">{translateMessage(row.error)}</div>}
         {(row.problems ?? []).map((problem) => (
           <div key={problem} className="text-amber-300">{problem}</div>
         ))}
@@ -160,7 +160,7 @@ function KubeSearch({ onOpen }: { onOpen: (assetId: string, target?: KubeFocusTa
         <>
           {result.truncated && <div className="text-xs text-amber-300">{t("Only the first matches are shown; narrow the name or the namespace")}</div>}
           {failed.map((cluster) => (
-            <div key={cluster.assetId} className="text-xs text-red-300">{`${cluster.name || cluster.assetId}: ${cluster.error}`}</div>
+            <div key={cluster.assetId} className="text-xs text-red-300">{`${cluster.name || cluster.assetId}: ${translateMessage(cluster.error)}`}</div>
           ))}
           {result.matches.length === 0 ? (
             <div className="text-xs text-neutral-500">{t("No matches")}</div>

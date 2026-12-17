@@ -7,7 +7,7 @@ import { openExternalURL } from "../../ipc/wails";
 import { copyText } from "../../ui/clipboard";
 import { describeError } from "../../ui/errorText";
 import { currentEmbedEnv, planEmbed, sandboxFor } from "./embedPolicy";
-import { t } from "../../i18n";
+import { t, translateMessage } from "../../i18n";
 
 const LOAD_TIMEOUT_MS = 10_000;
 const BLOCKED_TOAST = t("This website does not allow embedding, so it was opened in the system browser");
@@ -145,7 +145,7 @@ export function BrowserPane({ url }: { url: string }) {
       )}
       {notice?.kind === "unreachable" && (
         <div className="px-3 py-3 text-sm text-neutral-400" role="status">
-          {notice.reason ? t("Unable to connect to this address: {reason}", { reason: notice.reason }) : t("Unable to connect to this address")}
+          {notice.reason ? t("Unable to connect to this address: {reason}", { reason: translateMessage(notice.reason) }) : t("Unable to connect to this address")}
         </div>
       )}
       {notice?.kind === "timeout" && (

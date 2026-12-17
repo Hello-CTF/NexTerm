@@ -24,7 +24,7 @@ import {
   writeFleetHealthSettings,
   type FleetHealthProjectSettings,
 } from "./healthSettings";
-import { t } from "../../i18n";
+import { t, translateMessage } from "../../i18n";
 
 const EMPTY_GROUPS: never[] = [];
 const MAX_TARGETS = 64;
@@ -86,7 +86,7 @@ function MetricError({ result, metric }: { result: ExecBatchHealthResult | undef
   if (!error) return null;
   return (
     <div className="mt-1 max-w-48 whitespace-normal break-words text-[10px] text-red-300" data-testid={`${metric}-error`}>
-      {METRIC_LABELS[metric] ?? metric}: {error.error}
+      {METRIC_LABELS[metric] ?? metric}: {translateMessage(error.error)}
     </div>
   );
 }
@@ -308,7 +308,7 @@ export function FleetHealthPanel({ sessions, visible }: { sessions: SessionInfo[
                         {skipped ? t("Not probed") : running && !result ? t("Probing…") : !result ? t("Not probed") : result.reachable ? t("Reachable") : t("Unreachable / failed")}
                       </span>
                       {skipped && <div className="mt-1 text-[10px] text-amber-300">{t("Exceeds the per-batch limit")}</div>}
-                      {result?.error && <div className="mt-1 max-w-52 whitespace-normal break-words text-[10px] text-red-300">{result.error}</div>}
+                      {result?.error && <div className="mt-1 max-w-52 whitespace-normal break-words text-[10px] text-red-300">{translateMessage(result.error)}</div>}
                     </td>
                     <td data-label="Latency" className="nx-mono">{result ? `${result.latencyMs} ms` : "—"}</td>
                     <td data-label="Uptime">

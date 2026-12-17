@@ -22,7 +22,7 @@ import { useSnippetVariablePrompt } from "./SnippetVariablePrompt";
 import { analyzeSnippetSteps } from "./snippetVariables";
 import { isMultiStep, type Snippet } from "./snippetInsert";
 import { Select } from "../../ui/Select";
-import { t } from "../../i18n";
+import { t, translateMessage } from "../../i18n";
 
 import {
   abortMultiHostPrompt,
@@ -112,7 +112,7 @@ function LiveResultMatrix({ step }: { step: RunbookStepState }) {
   if (step.results.length === 0 && !step.error) return null;
   return (
     <div className="mt-2 overflow-x-auto" data-testid={`runbook-step-results-${step.number}`}>
-      {step.error && <div className="mb-2 whitespace-pre-wrap break-all text-[11px] text-red-300">{step.error}</div>}
+      {step.error && <div className="mb-2 whitespace-pre-wrap break-all text-[11px] text-red-300">{translateMessage(step.error)}</div>}
       {step.results.length > 0 && (
         <table className="nx-table min-w-[560px]">
           <thead><tr><th>{t("Target")}</th><th>{t("Status")}</th><th>{t("Exit code")}</th><th>{t("Output / Error")}</th></tr></thead>
@@ -136,7 +136,7 @@ function LiveResultRow({ result }: { result: ExecBatchResult }) {
       <td className={statusClass(result.status)}>{TARGET_STATUS_LABELS[result.status as ExecBatchStatus] ?? result.status}</td>
       <td className="nx-mono">{result.exitCode ?? "—"}{result.signal ? ` (${result.signal})` : ""}</td>
       <td className="max-w-80">
-        {result.error && <div className="whitespace-pre-wrap break-all text-red-300">{result.error}</div>}
+        {result.error && <div className="whitespace-pre-wrap break-all text-red-300">{translateMessage(result.error)}</div>}
         {(result.stdout || result.stderr) && (
           <details>
             <summary className="cursor-pointer text-neutral-400">{t("View output")}</summary>

@@ -11,7 +11,7 @@ import {
   type ForwardRuleSettings,
   type ForwardSettingsApi,
 } from "./forwardSettingsApi";
-import { t } from "../../i18n";
+import { t, translateMessage } from "../../i18n";
 import { joinClauses, joinNames } from "../../ui/listText";
 
 const PORT_DISCOVERY_OPTIONS: { value: TerminalPortDiscovery; label: string }[] = [
@@ -267,7 +267,7 @@ export function ForwardSettingsPanel() {
         <div role="status" className="text-[11px] text-amber-300">
           {t("Skipped {count}: {items}", {
             count: skipped.length,
-            items: joinClauses(skipped.map((skip) => `${skippedLabel(skip.assetId)} — ${skip.reason}`)),
+            items: joinClauses(skipped.map((skip) => `${skippedLabel(skip.assetId)} — ${translateMessage(skip.reason)}`)),
           })}
         </div>
       )}

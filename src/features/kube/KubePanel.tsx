@@ -6,7 +6,7 @@ import { useUi } from "../../app/store";
 import { ask, promptText } from "../../ui/dialogs";
 import { describeError } from "../../ui/errorText";
 import { Select } from "../../ui/Select";
-import { t } from "../../i18n";
+import { t, translateMessage } from "../../i18n";
 import { ProductionConfirmationDialog } from "../execbatch/ProductionConfirmationDialog";
 import { ProductionEnvironmentBadge } from "../production/ProductionWarning";
 import { useAssetProductionClassification } from "../production/productionSettings";
@@ -266,7 +266,7 @@ export function KubePanel({ assetId, visible }: { assetId: string; visible: bool
           {info.data?.partialErrors && info.data.partialErrors.length > 0 && (
             <div className="text-xs text-amber-300">{t("Some API groups could not be read: {groups}", { groups: info.data.partialErrors.join(", ") })}</div>
           )}
-          {table.error && <div className="text-xs text-red-300">{table.error}</div>}
+          {table.error && <div className="text-xs text-red-300">{translateMessage(table.error)}</div>}
           {table.truncated && <div className="text-xs text-amber-300">{t("Only the first rows are shown; narrow the namespace to see the rest")}</div>}
           <div className="min-h-0 flex-1 overflow-auto rounded border border-neutral-800">
             <table className="w-full text-left text-xs" data-testid="kube-table">
