@@ -5107,6 +5107,7 @@
   "Saving...": "Wird gespeichert…",
   "Saving…": "Wird gespeichert …",
   "Scale": "Faktor",
+  "Scale replicas": "Replikas skalieren",
   "Scale {name} down from {current} to {replicas}? The extra pods will be stopped.": "{name} von {current} auf {replicas} herunterskalieren? Die überzähligen Pods werden gestoppt.",
   "Scale {name} to 0? All of its pods will be stopped.": "{name} auf 0 skalieren? Alle Pods werden gestoppt.",
   "Scaled {name} to {replicas}": "{name} auf {replicas} skaliert",

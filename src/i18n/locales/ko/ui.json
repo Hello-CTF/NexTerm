@@ -5031,6 +5031,7 @@
   "Saving...": "저장 중…",
   "Saving…": "저장 중…",
   "Scale": "배율",
+  "Scale replicas": "복제본 수 조정",
   "Scale {name} down from {current} to {replicas}? The extra pods will be stopped.": "{name}을(를) {current}에서 {replicas}(으)로 축소할까요? 초과 Pod는 중지됩니다.",
   "Scale {name} to 0? All of its pods will be stopped.": "{name}을(를) 0으로 조정할까요? 모든 Pod가 중지됩니다.",
   "Scaled {name} to {replicas}": "{name}을(를) {replicas}(으)로 스케일했습니다",

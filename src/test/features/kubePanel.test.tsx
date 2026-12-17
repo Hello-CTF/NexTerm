@@ -218,7 +218,7 @@ describe("KubePanel", () => {
     expect(mocks.list).toHaveBeenLastCalledWith("k-1", { group: "apps", version: "v1", resource: "deployments" }, "apps");
     selectRow("web-1");
     await flushUntil(() => mounted!.container.textContent?.includes("kind: Pod") === true);
-    clickButton(mounted!.container, "Scale");
+    clickButton(mounted!.container, "Scale replicas");
     await flushUntil(() => mocks.scale.mock.calls.length === 1);
     expect(mocks.scale.mock.calls[0]).toEqual(["k-1", { group: "apps", version: "v1", resource: "deployments" }, "apps", "web-1", 3, undefined]);
     // The prompt starts from the current replica count, and scaling up needs no extra confirmation.
@@ -237,7 +237,7 @@ describe("KubePanel", () => {
     await flushUntil(() => mocks.watch.mock.calls.length === 2 && tableText().includes("web-1"));
     selectRow("web-1");
     await flushUntil(() => mounted!.container.textContent?.includes("kind: Pod") === true);
-    clickButton(mounted!.container, "Scale");
+    clickButton(mounted!.container, "Scale replicas");
     await flushUntil(() => mocks.ask.mock.calls.length === 1);
     expect(String(mocks.ask.mock.calls[0]![0])).toContain("All of its pods will be stopped");
     await flushUntil(() => true);

@@ -5031,6 +5031,7 @@
   "Saving...": "保存中…",
   "Saving…": "保存中…",
   "Scale": "倍率",
+  "Scale replicas": "レプリカ数を変更",
   "Scale {name} down from {current} to {replicas}? The extra pods will be stopped.": "{name} を {current} から {replicas} にスケールダウンしますか？余分な Pod は停止されます。",
   "Scale {name} to 0? All of its pods will be stopped.": "{name} を 0 にスケールしますか？すべての Pod が停止されます。",
   "Scaled {name} to {replicas}": "{name} を {replicas} にスケールしました",
