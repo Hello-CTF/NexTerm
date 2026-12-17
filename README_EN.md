@@ -8,9 +8,10 @@
 
 [![Website](https://img.shields.io/badge/website-nexterm.work-516cd6)](https://nexterm.work/)
 [![Release](https://img.shields.io/github/v/release/Hello-CTF/NexTerm?color=516cd6)](https://github.com/Hello-CTF/NexTerm/releases/latest)
+[![App Store](https://img.shields.io/badge/App%20Store-iOS%20%2F%20iPadOS-516cd6)](https://apps.apple.com/app/id6824263774)
 ![License](https://img.shields.io/badge/license-MIT-green)
 
-**English** | [中文](README.md) · [Website and live demos](https://nexterm.work/) · [Download](https://github.com/Hello-CTF/NexTerm/releases/latest) · [Deploy the server](#deploy-the-server)
+**English** | [中文](README.md) · [Website and live demos](https://nexterm.work/) · [Download](#install) · [Deploy the server](#deploy-the-server)
 
 </div>
 
@@ -19,38 +20,35 @@
   <img src="website/public/images/shell-dark.jpg" alt="NexTerm terminal with command blocks (sample data)" />
 </picture>
 
+NexTerm brings SSH, remote desktops, files, containers, databases, Kubernetes and an AI assistant into one workbench. Use it on its own, or self-host the server to sync between desktop, phone and browser.
+
 ## Features
 
-- **Persistent terminals**: keep running when the app closes or the network drops
-- **Terminal tools**: command blocks, history replay, broadcast, splits, keyword highlighting
-- **Replay links**: share a synced terminal history as an expiring link anyone can watch in a browser without signing in; the replay is encrypted on your device, the key stays in the link's `#` fragment, the server stores the shared copy only as ciphertext, and keyboard input is left out (requires the self-hosted server; open the link over HTTPS)
-- **AI assistant**: diagnoses from terminal, files, and containers; writes wait for you
-- **Layout templates**: save a split layout, then reopen a host's terminals with it and run startup snippets
-- **Everyday ops**: remote files (text editing; previews of images, PDF, audio/video, Markdown and HTML; including trzsz in-terminal transfer), Docker, MySQL / PostgreSQL / Redis, port forwarding, live host monitoring
-- **Kubernetes**: browse and operate clusters in a k9s-style tab, check every cluster's health in one overview and search across them, view and uninstall Helm releases
-- **MCP server**: let Claude Code and other MCP clients use NexTerm's tools with scoped bearer tokens; off by default
-- **Voice input**: dictate into the AI input box or a terminal with OpenAI-compatible, Qwen3-ASR, Doubao, Deepgram or AssemblyAI recognition, with hotwords and corrections
-- **Windows ops**: WinRM terminals keep variables and the current directory in one PowerShell; manage Windows services, follow event logs, and monitor host metrics through PowerShell; batch execution runs in PowerShell or cmd
-- **Every connection**: SSH, WinRM, Telnet, local shells, managed devices, RDP / VNC
-- **Easy migration**: import hosts from OpenSSH config, Termius, PuTTY, MobaXterm, Xshell, SecureCRT
-- **Self-hosted**: multi-user, two-factor auth, audit logs, encrypted sync
-- **Lock screen**: lock NexTerm while away; terminals keep running and notifications show no content
+- **Persistent terminals**: keep running when the app closes or the network drops; take them over later, from this or another device, with the missed output
+- **Terminal tools**: command blocks, history search and replay, broadcast, splits and layout templates, keyword highlighting, trzsz file transfer
+- **Sharing and replay**: give a terminal an expiring preview link, read-only by default, with optional control; share a synced terminal history as an encrypted replay link anyone can watch in a browser without signing in
+- **AI assistant**: diagnoses from terminals, files, containers and clusters, and writes wait for you; the MCP server offers the same tools to Claude Code and other clients
+- **Voice input**: dictate into the AI input box or a terminal, with several recognition services, hotwords and corrections
+- **Everyday ops**: remote file editing and previews, Docker, MySQL / PostgreSQL / Redis, port forwarding, host monitoring, services and logs
+- **Kubernetes**: k9s-style cluster tabs, a multi-cluster overview and cross-cluster search, Helm release views and uninstall
+- **Every connection**: SSH, WinRM (PowerShell), Telnet, local shells, managed devices, RDP / VNC; import hosts from OpenSSH config, Termius, PuTTY, MobaXterm, Xshell, SecureCRT
+- **Self-hosted**: multi-user, two-factor authentication, audit logs, encrypted sync, on SQLite, PostgreSQL, MySQL or MariaDB
 - **Nine interface languages**: Simplified and Traditional Chinese, English, Japanese, Korean, German, French, Spanish, Russian
 
-Sync is not end-to-end encrypted: the password reaches the server at sign-in, so sign in only to servers you trust, over HTTPS (see [Security](docs/security.en.md)). See [Features](docs/features.en.md) for the full list.
+See [Features](docs/features.en.md) for details. Sync is not end-to-end encrypted: sign in only to servers you trust, over HTTPS (see [Security](docs/security.en.md)).
 
 ## Install
 
-| Platform | Package ([Releases](https://github.com/Hello-CTF/NexTerm/releases/latest)) |
+| Platform | Get it (desktop and Android packages from [Releases](https://github.com/Hello-CTF/NexTerm/releases/latest)) |
 | --- | --- |
+| iPhone / iPad | [App Store](https://apps.apple.com/app/id6824263774); join [TestFlight](https://testflight.apple.com/join/ds62pzPz) for early builds |
 | Windows (amd64 / arm64) | `nexterm-desktop_windows_<arch>_x.y.z.exe` |
 | macOS (Apple Silicon / Intel) | `nexterm-desktop_macos_<arch>_x.y.z.dmg` |
 | Linux desktop (amd64 / arm64) | `nexterm-desktop_linux_<arch>_x.y.z.deb` |
 | Android (arm64, preview) | `nexterm-desktop_android_arm64_x.y.z.apk` |
-| iOS / iPadOS (preview) | [TestFlight](https://testflight.apple.com/join/ds62pzPz) |
 | Linux server | See [Deploy the server](#deploy-the-server) |
 
-Mobile builds are previews and are not officially supported until real-device signing is verified. The desktop app checks for updates and verifies their Minisign signature before installing; an update takes effect when the app restarts. A Linux install from the .deb package is pointed to the new package instead of replacing system files in place.
+The desktop app checks for updates and verifies their Minisign signature before installing; an update takes effect when the app restarts. A Linux install from the `.deb` package is pointed to the new package instead of replacing system files in place.
 
 <details>
 <summary>Install tips</summary>
@@ -63,12 +61,10 @@ Mobile builds are previews and are not officially supported until real-device si
 
 ## Quick start
 
-The app UI is in Chinese; Chinese labels are shown in parentheses.
-
-1. Add an SSH or WinRM asset, or use the built-in "This device" (当前设备).
-2. Initialize the vault in Settings → Credential protection (凭据保护), then save passwords or keys. The protection password only unlocks this device; if you forget it, saved credentials cannot be recovered.
-3. Optionally add any OpenAI-compatible model, or a Claude model through the Anthropic Messages API, in Settings → Models (模型).
-4. Optionally sign in to a server in Settings → Account and sync (账号与同步) to sync across devices.
+1. Add an SSH or WinRM asset, or use the built-in "This device" (phones have no local terminal).
+2. Initialize the vault in Settings → Credential protection, then save passwords or keys. The protection password only unlocks this device; if you forget it, saved credentials cannot be recovered.
+3. Optionally add any OpenAI-compatible model, or a Claude model through the Anthropic Messages API, in Settings → Model.
+4. Optionally sign in to a server in Settings → Account and sync to sync across devices.
 
 ## Deploy the server
 
@@ -78,11 +74,19 @@ On a glibc-based Linux with systemd (amd64 / arm64), run:
 curl -fsSL https://nexterm.work/install.sh | sudo bash
 ```
 
-The installer prints the initial password of the `admin` super-admin once. The service listens on `127.0.0.1:8080` by default: run `ssh -L 8080:127.0.0.1:8080 user@server` and open `http://localhost:8080`. See the [server guide](deploy/systemd/README.md) for upgrades, backup, reverse proxies, external databases, health checks, and logging.
+The installer prints the initial password of the `admin` super administrator once. The service listens on `127.0.0.1:8080`: run `ssh -L 8080:127.0.0.1:8080 user@server` and open `http://localhost:8080`, or put an HTTPS reverse proxy in front. Run the same command again to upgrade.
 
-## More documentation
+See the [server guide](deploy/systemd/README.md) for upgrades, backup, reverse proxies, external databases, health checks and logging.
 
-[Features](docs/features.en.md) · [Security](docs/security.en.md) · [Device enrollment](docs/device-agent.en.md) · [Server guide](deploy/systemd/README.md) · [Local database environment](deploy/dev/README.md)
+## Documentation
+
+| Document | Covers |
+| --- | --- |
+| [Features](docs/features.en.md) | What each feature does, its scope and limits |
+| [Security](docs/security.en.md) | Sync encryption, stored credentials, the server outbound policy, MCP tokens, AI data masking |
+| [Device enrollment](docs/device-agent.en.md) | Installing the device agent, its shell environment and self-upgrade |
+| [Server guide](deploy/systemd/README.md) | Install, upgrade, configuration, reverse proxy, backup and troubleshooting |
+| [Development environment](deploy/dev/README.md) | Toolchain, a local server and the test databases |
 
 ## Development
 
