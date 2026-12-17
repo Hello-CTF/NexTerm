@@ -18,6 +18,7 @@ import (
 	"github.com/Hello-CTF/NexTerm/internal/supervisor"
 	"github.com/Hello-CTF/NexTerm/internal/transport/base"
 	transportssh "github.com/Hello-CTF/NexTerm/internal/transport/ssh"
+	"github.com/Hello-CTF/NexTerm/internal/version"
 )
 
 const helperProgressSteps = 6
@@ -405,7 +406,27 @@ func (r *Resolver) uploadSourceForTarget(target Target) (*UploadSource, error) {
 	if filepath.Clean(source.Path) != filepath.Clean(candidate) {
 		return nil, fmt.Errorf("%w: inspected helper path %s does not match %s", ErrTrust, source.Path, candidate)
 	}
+	r.fillBundledRelease(&source)
 	return &source, nil
+}
+
+// fillBundledRelease gives the helper shipped beside a release build of this app the app's release and commit when
+// the helper carries none: release builds are trimmed of VCS data and stamp the version only through the linker,
+// with the same values for the app and its helpers, so the helper reports them once it runs. Without them the
+// local side could not be ordered against the host's helper, and an older app would replace a newer helper.
+// Offline imports and dev builds keep what the file itself proves.
+func (r *Resolver) fillBundledRelease(source *UploadSource) {
+	if source.Version != "" || source.Commit != "" {
+		return
+	}
+	release, commit := version.Version, version.Commit
+	if r.appRelease != nil {
+		release, commit = r.appRelease()
+	}
+	if !supervisor.IsReleaseBuild(supervisor.RuntimeMetadata{Version: release, Commit: commit}) {
+		return
+	}
+	source.Version, source.Commit, source.appRelease = release, commit, true
 }
 
 func (r *Resolver) uploadSource(info targetInfo) (*UploadSource, bool, error) {
@@ -975,10 +996,17 @@ func (r *Resolver) uploadTimeout() time.Duration {
 
 func (r *Resolver) updateRunningDaemon(ctx context.Context, host Host, location deploymentLocation, source *UploadSource, current daemonConnection, options EnsureOptions) (result *Daemon, retErr error) {
 	local := localHelperMetadata(*source)
+	// The started helper must prove the staged content; a release the bundled helper only inherited from the app
+	// is not required of it, so a differently stamped helper cannot fail the switch after the old one stopped.
+	expected := local
+	if source.appRelease {
+		expected.Version, expected.Commit = "", ""
+	}
 	current.daemon.Update.Local = local
 	current.daemon.Update.Running = current.metadata
 	if !current.known {
 		current.daemon.Update.Deferred = true
+		current.daemon.Update.DeferReason = DeferUnverifiable
 		current.daemon.Update.Reason = "running helper version is not provable; compatible daemon retained"
 		return current.daemon, nil
 	}
@@ -988,13 +1016,15 @@ func (r *Resolver) updateRunningDaemon(ctx context.Context, host Host, location 
 		return nil, err
 	}
 	lock := remoteTargetJoin(location.target, location.paths.Root, ".helper-update")
-	if err := host.Mkdir(ctx, lock); err != nil {
-		if errors.Is(err, fs.ErrExist) {
-			current.daemon.Update.Deferred = true
-			current.daemon.Update.Reason = "another helper update is in progress"
-			return current.daemon, nil
-		}
-		return nil, helperUnavailable("lock helper update", err)
+	locked, err := acquireUpdateLock(ctx, host, location.target, lock)
+	if err != nil {
+		return nil, err
+	}
+	if !locked {
+		current.daemon.Update.Deferred = true
+		current.daemon.Update.DeferReason = DeferLocked
+		current.daemon.Update.Reason = "another helper update is in progress"
+		return current.daemon, nil
 	}
 	defer func() {
 		cleanupCtx, cancel := context.WithTimeout(context.Background(), probeTimeout)
@@ -1004,8 +1034,9 @@ func (r *Resolver) updateRunningDaemon(ctx context.Context, host Host, location 
 		}
 	}()
 
-	deferUpdate := func(reason string) (*Daemon, error) {
+	deferUpdate := func(kind HelperDeferReason, reason string) (*Daemon, error) {
 		current.daemon.Update.Deferred = true
+		current.daemon.Update.DeferReason = kind
 		current.daemon.Update.Reason = reason
 		r.reportProgress(ctx, HelperProgress{Step: 5, Stage: "deferred", Cause: reason, Path: current.daemon.StateDir})
 		return current.daemon, nil
@@ -1013,37 +1044,37 @@ func (r *Resolver) updateRunningDaemon(ctx context.Context, host Host, location 
 	if err := r.recheckUpdateDaemon(ctx, current.daemon, current.metadata); err != nil {
 		return nil, err
 	}
-	idle, reason, err := r.updateIdleAllowed(ctx, current.daemon, options)
+	check, err := r.updateIdleAllowed(ctx, current.daemon, options)
 	if err != nil {
 		return nil, err
 	}
-	if !idle {
+	if !check.allowed {
 		current.daemon.Update.WaitingForIdle = true
-		return deferUpdate(reason)
+		return deferUpdate(check.deferReason, check.reason)
 	}
 	process, err := inspectHelperProcess(ctx, host, location.target, location.paths.StateDir)
 	if err != nil {
-		return deferUpdate("actual running helper process and rollback path are not provable: " + err.Error())
+		return deferUpdate(DeferUnverifiable, "actual running helper process and rollback path are not provable: "+err.Error())
 	}
 	oldDigest, err := host.ChecksumSHA256(ctx, process.binary)
 	if err != nil || !strings.EqualFold(oldDigest, current.metadata.SHA256) {
 		if err == nil {
 			err = fmt.Errorf("actual executable digest %s does not match running metadata %s", oldDigest, current.metadata.SHA256)
 		}
-		return deferUpdate("actual running executable is not preserved and verifiable: " + err.Error())
+		return deferUpdate(DeferUnverifiable, "actual running executable is not preserved and verifiable: "+err.Error())
 	}
 	if err := r.recheckUpdateDaemon(ctx, current.daemon, current.metadata); err != nil {
 		return nil, err
 	}
-	idle, reason, err = r.updateIdleAllowed(ctx, current.daemon, options)
+	check, err = r.updateIdleAllowed(ctx, current.daemon, options)
 	if err != nil {
 		return nil, err
 	}
-	if !idle {
+	if !check.allowed {
 		current.daemon.Update.WaitingForIdle = true
-		return deferUpdate(reason)
+		return deferUpdate(check.deferReason, check.reason)
 	}
-	current.daemon.Update.Interrupted = options.InterruptActive && strings.Contains(reason, "active")
+	current.daemon.Update.Interrupted = check.interrupting
 	r.reportProgress(ctx, HelperProgress{Step: 5, Stage: "switch", Path: candidate})
 	if err := stopHelperProcess(ctx, host, location.target, process); err != nil {
 		return nil, err
@@ -1051,7 +1082,7 @@ func (r *Resolver) updateRunningDaemon(ctx context.Context, host Host, location 
 	if err := r.waitDaemonStopped(ctx, current.daemon); err != nil {
 		return nil, err
 	}
-	updated, updateErr := r.connectOrStartDaemon(ctx, host, location, candidate, &local)
+	updated, updateErr := r.connectOrStartDaemon(ctx, host, location, candidate, &expected)
 	if updateErr == nil {
 		updated.daemon.Update = current.daemon.Update
 		updated.daemon.Update.Updated = true
@@ -1090,26 +1121,81 @@ func (r *Resolver) recheckUpdateDaemon(ctx context.Context, daemon *Daemon, expe
 	return nil
 }
 
+// idleCheck is the outcome of updateIdleAllowed. interrupting is set when the switch goes ahead over running
+// processes the user agreed to end; deferReason and reason say why it may not go ahead.
+type idleCheck struct {
+	allowed      bool
+	interrupting bool
+	deferReason  HelperDeferReason
+	reason       string
+}
+
 // updateIdleAllowed reads the helper's daemon-wide activity, records it on daemon, and says whether the switch
 // may go ahead: when nothing runs, or when the user agreed to interrupt and no more processes run than they agreed
 // to end.
-func (r *Resolver) updateIdleAllowed(ctx context.Context, daemon *Daemon, options EnsureOptions) (bool, string, error) {
+func (r *Resolver) updateIdleAllowed(ctx context.Context, daemon *Daemon, options EnsureOptions) (idleCheck, error) {
 	activity, err := r.remoteClient(daemon).Activity(ctx)
 	if err != nil {
-		return false, "", helperUnavailable("check daemon-wide activity", err)
+		return idleCheck{}, helperUnavailable("check daemon-wide activity", err)
 	}
 	daemon.Activity, daemon.ActivityKnown = activity, true
 	if !activity.Active() {
-		return true, "idle", nil
+		return idleCheck{allowed: true}, nil
 	}
 	if !options.InterruptActive {
-		return false, "active PTY/exec processes; update deferred until idle", nil
+		return idleCheck{deferReason: DeferBusy, reason: "active PTY/exec processes; update deferred until idle"}, nil
 	}
 	// The user agrees to a number of sessions (PTY terminals); exec processes are not counted.
 	if options.AgreedActive >= 0 && activity.PTY > options.AgreedActive {
-		return false, fmt.Sprintf("%d sessions run, more than the %d agreed to end; update deferred", activity.PTY, options.AgreedActive), nil
+		return idleCheck{
+			deferReason: DeferBusyOverAgreed,
+			reason:      fmt.Sprintf("%d sessions run, more than the %d agreed to end; update deferred", activity.PTY, options.AgreedActive),
+		}, nil
 	}
-	return true, "active processes explicitly interrupted", nil
+	return idleCheck{allowed: true, interrupting: true}, nil
+}
+
+// updateLockMaxAge bounds how long an update may hold the host's update lock. An update finishes well within one
+// ensure budget; a lock older than this was left by an update whose connection or app went away, and is taken over.
+const updateLockMaxAge = 2 * defaultEnsureTimeout
+
+// acquireUpdateLock takes the host's helper update lock directory. It reports false while another update holds a
+// lock younger than updateLockMaxAge. An older lock is abandoned: it is removed, judged by the host's own clock, and
+// taken once more. A failed age check leaves the lock in place as if it were fresh.
+func acquireUpdateLock(ctx context.Context, host Host, target Target, lock string) (bool, error) {
+	err := host.Mkdir(ctx, lock)
+	if err == nil {
+		return true, nil
+	}
+	if !errors.Is(err, fs.ErrExist) {
+		return false, helperUnavailable("lock helper update", err)
+	}
+	if !removeAbandonedUpdateLock(ctx, host, target, lock) {
+		return false, nil
+	}
+	err = host.Mkdir(ctx, lock)
+	if err == nil {
+		return true, nil
+	}
+	if errors.Is(err, fs.ErrExist) {
+		return false, nil
+	}
+	return false, helperUnavailable("lock helper update", err)
+}
+
+// removeAbandonedUpdateLock removes lock when it is an empty directory older than updateLockMaxAge and reports
+// whether it did.
+func removeAbandonedUpdateLock(ctx context.Context, host Host, target Target, lock string) bool {
+	minutes := int(updateLockMaxAge / time.Minute)
+	command := "find " + quoteShell(lock) + " -maxdepth 0 -type d -mmin +" + strconv.Itoa(minutes) +
+		" -exec rmdir {} \\; -exec echo removed \\;"
+	if target.GOOS == "windows" {
+		command = powerShellCommand("powershell.exe", "$p = "+quotePowerShell(lock)+"; $i = Get-Item -LiteralPath $p -Force -ErrorAction Stop; "+
+			"if ($i.PSIsContainer -and $i.LastWriteTimeUtc -lt [DateTime]::UtcNow.AddMinutes(-"+strconv.Itoa(minutes)+")) "+
+			"{ Remove-Item -LiteralPath $p -ErrorAction Stop; 'removed' }")
+	}
+	output, code, err := host.Run(ctx, command, probeTimeout)
+	return err == nil && code == 0 && strings.TrimSpace(output) == "removed"
 }
 
 func (r *Resolver) waitDaemonStopped(ctx context.Context, daemon *Daemon) error {

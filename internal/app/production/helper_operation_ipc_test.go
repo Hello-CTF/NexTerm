@@ -148,8 +148,16 @@ func TestHelperDTOFromDaemonReportsEvidenceAndRealUpdateOutcome(t *testing.T) {
 	}
 	daemon.Activity, daemon.ActivityKnown = supervisor.ActivitySnapshot{PTY: 2, Exec: 1}, true
 	result = helperDTOFromDaemon("session-a", "update", daemon)
-	if !result.Update.ActivityKnown || result.Update.ActiveSessions != 2 {
-		t.Fatalf("deferred outcome = %+v, want the 2 running sessions without exec processes", result.Update)
+	if !result.Update.ActivityKnown || result.Update.ActiveSessions != 2 || result.Update.ActiveExec != 1 {
+		t.Fatalf("deferred outcome = %+v, want the 2 running sessions and the 1 background command apart", result.Update)
+	}
+	if result.Update.DeferReason != "" {
+		t.Fatalf("a deferral without a classified cause reported one: %+v", result.Update)
+	}
+	daemon.Update.DeferReason = sshdaemon.DeferLocked
+	result = helperDTOFromDaemon("session-a", "update", daemon)
+	if result.Update.Status != "deferred" || result.Update.DeferReason != "locked" {
+		t.Fatalf("deferred outcome = %+v, want the locked cause", result.Update)
 	}
 	encoded, err := json.Marshal(helperUpdateDTO{})
 	if err != nil || !strings.Contains(string(encoded), `"activityKnown":false`) {

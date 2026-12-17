@@ -62,10 +62,27 @@ type HelperUpdateStatus struct {
 	Retained    bool
 	Interrupted bool
 	RolledBack  bool
+	// DeferReason says why a deferred update did not go ahead; empty unless Deferred.
+	DeferReason HelperDeferReason
 	Reason      string
 	Local       supervisor.RuntimeMetadata
 	Running     supervisor.RuntimeMetadata
 }
+
+// HelperDeferReason classifies a deferred helper update, so the interface can name the cause and offer only the
+// remedies that apply to it.
+type HelperDeferReason string
+
+const (
+	// DeferBusy: the helper still runs terminals or background commands and the user did not agree to end them.
+	DeferBusy HelperDeferReason = "busy"
+	// DeferBusyOverAgreed: the user agreed to end processes, but more sessions run than they agreed to.
+	DeferBusyOverAgreed HelperDeferReason = "busy_over_agreed"
+	// DeferLocked: another update of the host's helper holds the update lock.
+	DeferLocked HelperDeferReason = "locked"
+	// DeferUnverifiable: the running helper, its process or its executable cannot be verified, so it is not replaced.
+	DeferUnverifiable HelperDeferReason = "unverifiable"
+)
 
 // Daemon is a connected handle to a supervisor daemon on an SSH target.
 type Daemon struct {
@@ -161,9 +178,11 @@ type Resolver struct {
 	// hostIdentity overrides how a client is keyed in deployments (tests).
 	hostIdentity func(host Host, client *transportssh.Client) string
 
-	hostFor   func(ctx context.Context, client *transportssh.Client) (Host, error)
-	inspect   func(path string) (UploadSource, error)
-	clientFor func(daemon *Daemon) remoteDaemonClient
+	hostFor func(ctx context.Context, client *transportssh.Client) (Host, error)
+	inspect func(path string) (UploadSource, error)
+	// appRelease overrides this app's release version and commit (tests); nil reads internal/version.
+	appRelease func() (version, commit string)
+	clientFor  func(daemon *Daemon) remoteDaemonClient
 }
 
 func (r *Resolver) gzipCacheDir() string {

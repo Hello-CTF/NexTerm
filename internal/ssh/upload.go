@@ -34,6 +34,9 @@ type UploadSource struct {
 	Commit       string
 	Dirty        bool
 	ManifestPath string
+	// appRelease marks Version and Commit as this app's own, given to a bundled helper that carries none; the
+	// helper is not proven to report them, so they order releases but are not required of the started helper.
+	appRelease bool
 }
 
 func (s UploadSource) ValidateForTarget(target Target) error {

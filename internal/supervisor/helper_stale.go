@@ -28,6 +28,11 @@ func sameRelease(a, b RuntimeMetadata) bool {
 		strings.TrimPrefix(a.Version, "v") == strings.TrimPrefix(b.Version, "v") && a.Commit == b.Commit
 }
 
+// IsReleaseBuild reports a release build: a valid release version other than 0.0.0 and a clean commit.
+func IsReleaseBuild(m RuntimeMetadata) bool {
+	return isReleaseBuild(m)
+}
+
 func isReleaseBuild(m RuntimeMetadata) bool {
 	version := strings.TrimPrefix(m.Version, "v")
 	return semver.IsValid("v"+version) && version != "0.0.0" && m.Commit != "" && m.Commit != "unknown" && !strings.Contains(m.Commit, "dirty")
