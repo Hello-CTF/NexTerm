@@ -11,7 +11,7 @@ import { IconRefresh, IconShield } from "../../ui/icons";
 import { useAuth } from "../auth/store";
 import { SummaryDialog } from "./SummaryDialog";
 import { modelDisplayName } from "./privacyModel";
-import { t } from "../../i18n";
+import { t, translateMessage } from "../../i18n";
 import { joinSentences } from "../../ui/listText";
 
 const installationSize = (item: PrivacyInstallation) => Object.values(item.files).reduce((sum, file) => sum + file.size, 0);
@@ -233,11 +233,11 @@ function PrivacyCardBody() {
             </div>
           )}
           {!status.download.running && status.download.canceled && (
-            <p role="status" className="nx-hint text-[11.5px]">{status.download.error}</p>
+            <p role="status" className="nx-hint text-[11.5px]">{translateMessage(status.download.error)}</p>
           )}
           {!status.download.running && status.download.error && !status.download.canceled && (
             <div role="alert" className="nx-alert nx-alert-danger text-[12px]">
-              <div>{status.download.error}</div>
+              <div>{translateMessage(status.download.error)}</div>
               {status.download.detail && <div className="mt-0.5 break-words font-mono text-[11px] opacity-70">{status.download.detail}</div>}
             </div>
           )}

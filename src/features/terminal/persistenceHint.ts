@@ -5,7 +5,7 @@ import {
   DURABLE_UNAVAILABLE_PREFIX,
 } from "../../app/store";
 import type { DurableReadiness, LocalHelperStatus } from "../../ipc/commands";
-import { t } from "../../i18n";
+import { t, translateMessage } from "../../i18n";
 import { labeled } from "../../ui/listText";
 
 export type PersistenceHint =
@@ -97,7 +97,7 @@ export function persistenceHintKey(hint: PersistenceHint): string {
 }
 
 function clause(text: string): string {
-  return text.replace(/[。.]+$/, "");
+  return translateMessage(text).replace(/[。.]+$/, "");
 }
 
 const REGULAR_TAIL = t("This tab is a temporary terminal. Its processes end when it disconnects.");

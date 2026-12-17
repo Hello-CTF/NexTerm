@@ -4,7 +4,7 @@ import { useDesktopSyncLoggedIn } from "../auth/syncStatusAccess";
 import { useUi } from "../../app/store";
 import { ask } from "../../ui/dialogs";
 import { describeError } from "../../ui/errorText";
-import { t } from "../../i18n";
+import { t, translateMessage } from "../../i18n";
 import { reportSettingVisible } from "./settingsIndex";
 
 const STATE_TEXT: Record<string, string> = {
@@ -103,7 +103,7 @@ export function LocalHelperExposureSettings() {
             <span className={badge}>{STATE_TEXT[status.state] ?? status.state}</span>
           </div>
           <p className="nx-hint mt-1">{EXPOSE_HINT}</p>
-          {status.reason && <p className="nx-hint mt-1 text-amber-300">{status.reason}</p>}
+          {status.reason && <p className="nx-hint mt-1 text-amber-300">{translateMessage(status.reason)}</p>}
         </div>
         <input
           type="checkbox"

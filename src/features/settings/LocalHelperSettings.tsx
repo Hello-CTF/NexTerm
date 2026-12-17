@@ -6,7 +6,7 @@ import { describeError } from "../../ui/errorText";
 import { refreshLocalHelperStatus, useLocalHelperStatus } from "../terminal/localHelperStatus";
 import { helperSessionCount } from "../terminal/helperSessionCount";
 import { SyncScopeBadge } from "./SyncScopeBadge";
-import { t } from "../../i18n";
+import { t, translateMessage } from "../../i18n";
 
 const LOCAL_MODE_OPTIONS: { value: LocalTerminalMode; label: string }[] = [
   { value: "durable", label: t("Persistent terminal") },
@@ -139,8 +139,8 @@ export function LocalHelperSettings() {
           ? t("Terminals created on this device end when you quit NexTerm, including those opened by the AI and scheduled tasks.")
           : t("Terminals created on this device keep running after you quit NexTerm, including those opened by the AI and scheduled tasks.")}
       </p>
-      {status.reason && status.state !== "idle" && <p className="nx-hint mt-1.5 text-amber-300">{status.reason}</p>}
-      {status.warning && <p className="nx-hint mt-1.5 text-amber-300">{status.warning}</p>}
+      {status.reason && status.state !== "idle" && <p className="nx-hint mt-1.5 text-amber-300">{translateMessage(status.reason)}</p>}
+      {status.warning && <p className="nx-hint mt-1.5 text-amber-300">{translateMessage(status.warning)}</p>}
       {restartable && (
         <button type="button" className="nx-btn nx-btn-danger nx-btn-sm mt-2" disabled={busy} onClick={() => void restart()}>
           {t("Restart persistent terminal component (ends {value})", { value: helperSessionCount(status.activeSessions, status.activityKnown) })}</button>

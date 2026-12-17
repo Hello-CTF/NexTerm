@@ -13,7 +13,7 @@ import {
   reconnectRestoredWorkspaces,
   type WorkspaceRestoreCandidate,
 } from "./workspaceRestore";
-import { t } from "../../i18n";
+import { t, translateMessage } from "../../i18n";
 
 interface RestoreItem extends WorkspaceRestoreCandidate {
   status: WorkspaceRestoreStatus;
@@ -265,7 +265,7 @@ export function WorkspaceRestoreBanner() {
                   <span className={item.status === "failed" ? "text-red-300" : "text-neutral-400"}>
                     {statusText(item)}
                   </span>
-                  {item.detail && <span className="text-neutral-500">{item.detail}</span>}
+                  {item.detail && <span className="text-neutral-500">{translateMessage(item.detail)}</span>}
                 </li>
               );
             })}

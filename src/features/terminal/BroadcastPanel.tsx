@@ -1,7 +1,7 @@
 import { useUi, type BroadcastTargetStatus, useSessionList, useWorkspaceList } from "../../app/store";
 import { IconClose, IconZap } from "../../ui/icons";
 import { collectBroadcastCandidates } from "./broadcast";
-import { t } from "../../i18n";
+import { t, translateMessage } from "../../i18n";
 
 const STATUS_LABEL: Record<BroadcastTargetStatus, string> = {
   pending: t("Sending"),
@@ -70,7 +70,7 @@ export function BroadcastStrip(props: {
               key={targetId}
               className="inline-flex max-w-full items-center gap-1 rounded border border-red-500/20 bg-neutral-950/25 px-1.5 py-0.5 text-[11px]"
               data-status={report?.status ?? "idle"}
-              title={report?.reason ?? candidate?.ineligibleReason ?? label}
+              title={report?.reason ? translateMessage(report.reason) : (candidate?.ineligibleReason ?? label)}
             >
               <span className="min-w-0 truncate">{label}</span>
               <span className="shrink-0 font-medium">

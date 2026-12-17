@@ -61,7 +61,7 @@ import {
 } from "../../ui/icons";
 import { copyText } from "../../ui/clipboard";
 import { ask } from "../../ui/dialogs";
-import { t as tr } from "../../i18n";
+import { t as tr, translateMessage } from "../../i18n";
 
 // Account cards in dependency order: the account (login), then sync, then account security, then administration.
 // On desktop the connection card is the account; AuthCard then adds only the security cards.
@@ -1052,7 +1052,7 @@ function DesktopSyncConsole() {
           <div className="min-w-0 flex-1 text-amber-300">
             {compareWarnings.map((warning, index) => (
               <div key={index} className="break-words">
-                {warning}
+                {translateMessage(warning)}
               </div>
             ))}
           </div>
@@ -1831,7 +1831,7 @@ export async function runWebSync(
     );
     applied += result.applied;
     for (const object of result.objects) {
-      if (object.warning) operationWarnings.push(`${object.id}: ${object.warning}`);
+      if (object.warning) operationWarnings.push(`${object.id}: ${translateMessage(object.warning)}`);
     }
   }
   // Applying changes only the local replica; the cloud head and objects are unchanged.
@@ -2203,7 +2203,7 @@ function CompareConsole() {
           <div className="min-w-0 flex-1 text-amber-300">
             {collectWarnings.map((warning, index) => (
               <div key={index} className="break-words">
-                {warning}
+                {translateMessage(warning)}
               </div>
             ))}
           </div>

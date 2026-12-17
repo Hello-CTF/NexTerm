@@ -1,7 +1,7 @@
 import { useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
 import { copyText } from "../../ui/clipboard";
 import { IconLoader } from "../../ui/icons";
-import { t } from "../../i18n";
+import { t, translateMessage } from "../../i18n";
 
 export type HelperCompatibility = "compatible" | "incompatible" | "unknown";
 
@@ -663,7 +663,7 @@ export function HelperOperationView({
             {update.interrupted && update.status !== "interrupted" && <p>{t("The running process was interrupted.")}</p>}
             {update.updated && update.status !== "interrupted" && <p>{t("The persistent terminal component was updated.")}</p>}
             {update.rolledBack && <p>{t("Restored the pre-update version; processes that ended during the update are not restored.")}</p>}
-            {update.detail && <details className="mt-1 text-neutral-400"><summary tabIndex={0} className="cursor-pointer">{t("Update details")}</summary><p>{update.detail}</p></details>}
+            {update.detail && <details className="mt-1 text-neutral-400"><summary tabIndex={0} className="cursor-pointer">{t("Update details")}</summary><p>{translateMessage(update.detail)}</p></details>}
             {helperUpdateInterruptible(update) && <p id={updateNoteId} className="mt-1 text-[var(--nx-fg-warning)]">
               {t("Updating keeps running terminals. If processes must be interrupted, you will be asked to confirm again.")}
             </p>}
@@ -712,7 +712,7 @@ export function HelperOperationView({
           className="flex flex-col gap-2 rounded border border-neutral-800/70 p-2"
         >
           <h3 className="font-medium text-neutral-200">{t("Unreachable persistent terminal component")}</h3>
-          <p role="status">{unreachable.reason}</p>
+          <p role="status">{translateMessage(unreachable.reason)}</p>
           {onEndUnreachable && (
             <div className="flex flex-wrap gap-2">
               <button
