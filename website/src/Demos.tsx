@@ -1,7 +1,7 @@
 import { lazy, Suspense, useEffect, useRef, type ComponentType, type KeyboardEvent } from "react";
 
 export type Language = "zh" | "en";
-export const DEMO_MODES = ["terminal", "ai", "background", "history", "files", "docker", "diagnostics", "database"] as const;
+export const DEMO_MODES = ["terminal", "background", "ai", "kube", "files", "docker", "history", "database", "diagnostics"] as const;
 export type DemoMode = (typeof DEMO_MODES)[number];
 
 type DemoComponent = ComponentType<{ language: Language }>;
@@ -11,6 +11,7 @@ const loaders: Record<DemoMode, () => Promise<{ default: DemoComponent }>> = {
   terminal: () => import("./demos/TerminalDemo"),
   ai: () => import("./demos/AiDemo"),
   background: () => import("./demos/BackgroundDemo"),
+  kube: () => import("./demos/KubeDemo"),
   history: () => import("./demos/HistoryDemo"),
   files: () => import("./demos/FilesDemo"),
   docker: () => import("./demos/DockerDemo"),
@@ -22,6 +23,7 @@ const demos: Record<DemoMode, DemoComponent> = {
   terminal: lazy(loaders.terminal),
   ai: lazy(loaders.ai),
   background: lazy(loaders.background),
+  kube: lazy(loaders.kube),
   history: lazy(loaders.history),
   files: lazy(loaders.files),
   docker: lazy(loaders.docker),
@@ -56,6 +58,7 @@ const copy: Record<Language, { tabs: string; sample: string; loading: string; de
       terminal: ["终端", "deploy@web-01 — 终端", "命令列表记录每条命令的时间、耗时和退出码；断线后自动重连，也可以立即重试。"],
       ai: ["AI 助手", "AI 助手 — web-01", "AI 执行修改前默认先给你看命令，由你允许或拒绝。"],
       background: ["后台会话", "web-01 — 后台会话", "持久终端在后台继续运行，接管时补上离开期间的输出。"],
+      kube: ["Kubernetes", "staging — Kubernetes", "按命名空间列出资源，查看 YAML、事件和日志；RBAC 不允许的操作直接置灰。"],
       history: ["终端历史", "web-01 — 终端历史", "终端输出按记录保存，可以搜索文本或按时间轴回放。"],
       files: ["文件", "web-01 — 文件", "直接编辑远程文件，未保存的修改会标出；文件树可以跟随终端目录。"],
       docker: ["Docker", "web-01 — Docker", "按 Compose 项目分组查看容器，跟随日志，或合并查看多个容器的日志。"],
@@ -69,6 +72,7 @@ const copy: Record<Language, { tabs: string; sample: string; loading: string; de
       terminal: ["Terminal", "deploy@web-01 — terminal", "The command list records each command's time, duration and exit code; a dropped connection reconnects on its own, or retry right away."],
       ai: ["AI assistant", "AI assistant — web-01", "By default, before the AI changes anything it shows you the command, and you allow or deny it."],
       background: ["Background sessions", "web-01 — background sessions", "Persistent terminals keep running in the background; taking one over catches up on the output you missed."],
+      kube: ["Kubernetes", "staging — Kubernetes", "Resources listed by namespace, with YAML, events, and logs; actions RBAC forbids are disabled."],
       history: ["Terminal history", "web-01 — terminal history", "Terminal output is kept as recordings you can search as text or replay on a timeline."],
       files: ["Files", "web-01 — files", "Edit remote files in place with unsaved changes marked; the file tree can follow the terminal's directory."],
       docker: ["Docker", "web-01 — Docker", "Containers grouped by Compose project, with followed logs or several containers' logs merged."],

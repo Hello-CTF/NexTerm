@@ -3,29 +3,22 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-    <title>NexTerm - 一个工作台，管好每一台服务器</title>
-    <meta name="description" content="NexTerm 是开源、可自托管的运维工作台：断线不丢的持久终端，能动手排查的 AI 助手，文件、容器和数据库都在同一个窗口里。" />
-    <meta property="og:title" content="NexTerm - 一个工作台，管好每一台服务器" />
-    <meta property="og:description" content="NexTerm 是开源、可自托管的运维工作台：断线不丢的持久终端，能动手排查的 AI 助手，文件、容器和数据库都在同一个窗口里。" />
+    <title>NexTerm - 开源、可自托管的终端与运维工作台</title>
+    <meta name="description" content="NexTerm 是开源、可自托管的终端与运维工作台：断网不丢的持久终端，动手前先确认的 AI 助手，文件、Docker、数据库和 Kubernetes 都在一个窗口里。支持 Windows、macOS、Linux 和 iOS。" />
+    <link rel="canonical" href="https://nexterm.work/" />
+    <link rel="alternate" hreflang="zh-CN" href="https://nexterm.work/" />
+    <link rel="alternate" hreflang="en" href="https://nexterm.work/en/" />
+    <link rel="alternate" hreflang="x-default" href="https://nexterm.work/" />
+    <meta property="og:title" content="NexTerm - 开源、可自托管的终端与运维工作台" />
+    <meta property="og:description" content="NexTerm 是开源、可自托管的终端与运维工作台：断网不丢的持久终端，动手前先确认的 AI 助手，文件、Docker、数据库和 Kubernetes 都在一个窗口里。" />
     <meta property="og:type" content="website" />
+    <meta property="og:locale" content="zh_CN" />
+    <meta property="og:locale:alternate" content="en_US" />
     <meta property="og:url" content="https://nexterm.work/" />
     <meta property="og:image" content="https://nexterm.work/images/shell-dark.jpg" />
     <meta name="twitter:card" content="summary_large_image" />
     <link rel="icon" type="image/png" href="/brand/nexterm-mark-128.png" />
-    <script>
-      (function () {
-        var language = localStorage.getItem("nexterm.site.language");
-        if (!language) language = navigator.language && navigator.language.toLowerCase().startsWith("en") ? "en" : "zh";
-        document.documentElement.lang = language === "en" ? "en" : "zh-CN";
-        if (language === "en") {
-          document.title = "NexTerm - One workbench for every server you run";
-          document.querySelector('meta[name="description"]')?.setAttribute("content", "NexTerm is an open source, self-hostable ops workbench: persistent terminals that survive disconnects, an AI assistant that investigates and fixes, and files, containers, and databases in one window.");
-        }
-        var saved = localStorage.getItem("nexterm.site.theme");
-        var system = window.matchMedia("(prefers-color-scheme: light)").matches ? "light" : "dark";
-        document.documentElement.dataset.theme = saved === "light" || saved === "dark" ? saved : system;
-      })();
-    </script>
+    <script src="/boot.js"></script>
   </head>
   <body>
     <div id="root"></div>
