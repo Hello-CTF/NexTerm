@@ -6,7 +6,7 @@ import { useUi } from "./store";
 import { describeError } from "../ui/errorText";
 import { IconLock, IconXCircle } from "../ui/icons";
 import { biometricApi, systemApi, vaultApi } from "../ipc/commands";
-import { t } from "../i18n";
+import { t, translateMessage } from "../i18n";
 
 export function DekUnlockBanner() {
   if (WEB) return <WebDekUnlockBanner />;
@@ -174,7 +174,7 @@ function NativeVaultUnlockBanner() {
     try {
       const r = await biometricApi.unlock();
       if (!r.ok || !r.password) {
-        setNotice(r.message ?? t("Verification failed. Unlock with your password."));
+        setNotice(r.message ? translateMessage(r.message) : t("Verification failed. Unlock with your password."));
         return;
       }
       await vaultApi.unlock(r.password);

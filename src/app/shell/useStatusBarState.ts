@@ -7,7 +7,7 @@ import { WEB } from "../../ipc/env";
 import { describeError, errorSearchText } from "../../ui/errorText";
 import { formatTime } from "../../ui/format";
 import { trackWebSyncRequests, WEB_SYNC_ERROR_EVENT, WEB_SYNC_RESULT_EVENT } from "../syncEvents";
-import { t } from "../../i18n";
+import { t, translateMessage } from "../../i18n";
 
 export interface VaultStatusSummary {
   // attention is the only reason the status bar shows the vault: nothing is rendered for a healthy or loading vault.
@@ -212,12 +212,12 @@ export function useSyncStatusSummary(vaultLocked: boolean): SyncStatusSummary {
               ? t("Sync: configured")
               : t("Sync: local mode");
   const title = syncFailed
-    ? `${lastError}${lastAttemptAt ? t(" · Last attempt: {value}", { value: formatTime(lastAttemptAt) }) : ""}`
+    ? `${translateMessage(lastError)}${lastAttemptAt ? t(" · Last attempt: {value}", { value: formatTime(lastAttemptAt) }) : ""}`
     : [
         lastSuccessAt ? t("Last success: {value}", { value: formatTime(lastSuccessAt) }) : null,
         lastAttemptAt ? t("Last attempt: {value}", { value: formatTime(lastAttemptAt) }) : null,
       ].filter(Boolean).join(" · ") || undefined;
-  const warnings = WEB ? webSyncHealth.warnings : syncStatus.data?.warnings ?? [];
+  const warnings = (WEB ? webSyncHealth.warnings : syncStatus.data?.warnings ?? []).map(translateMessage);
   const showWarnings = warnings.length > 0 && !pauseReason;
   const className = syncFailed ? "text-red-300" : pauseReason && (WEB || syncConfigured) ? "text-amber-300" : "";
   return { text, title, className, warnings, showWarnings, failed: syncFailed };

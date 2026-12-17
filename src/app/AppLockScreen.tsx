@@ -17,7 +17,7 @@ import {
   useAppLocked,
   type AppLockMethod,
 } from "./appLock";
-import { t } from "../i18n";
+import { t, translateMessage } from "../i18n";
 
 const HIDDEN_MARK = "data-nx-app-locked";
 
@@ -213,7 +213,7 @@ function AppLockScreen() {
     try {
       const result = await biometricApi.unlock();
       if (!result.ok || !result.password) {
-        setError(result.message || t("Verification failed. Unlock with your password."));
+        setError(result.message ? translateMessage(result.message) : t("Verification failed. Unlock with your password."));
         return;
       }
       await unlockAppWithPassword("vault", result.password);

@@ -4,7 +4,7 @@ import type { HelperProgressEvent } from "../../ipc/events";
 import { WEB } from "../../ipc/env";
 import { describeError } from "../../ui/errorText";
 import { getTerminalPrefs, waitAccountPreferences } from "../preferences";
-import { t } from "../../i18n";
+import { t, translateMessage } from "../../i18n";
 import { labeled } from "../../ui/listText";
 
 // Reasons shown on a terminal tab that opened as a regular terminal although durable terminals are preferred.
@@ -133,7 +133,7 @@ function reasonFor(readiness: DurableReadiness): string | undefined {
     case "preparing":
       return DURABLE_PREPARING_REASON;
     default:
-      return labeled(DURABLE_UNAVAILABLE_PREFIX, readiness.reason || t("Reason unknown"));
+      return labeled(DURABLE_UNAVAILABLE_PREFIX, (readiness.reason ? translateMessage(readiness.reason) : t("Reason unknown")));
   }
 }
 
