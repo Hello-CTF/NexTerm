@@ -556,7 +556,7 @@ describe("HelperOperationView", () => {
     const deferred = renderView({
       update: { status: "deferred", detail: "仍有活动 PTY" },
     });
-    expect(deferred.container.textContent).toContain("the update was postponed");
+    expect(deferred.container.textContent).toContain("The update was postponed");
     expect(deferred.container.textContent).toContain("If processes must be interrupted, you will be asked to confirm again");
     deferred.unmount();
     mounted = undefined;
@@ -564,5 +564,32 @@ describe("HelperOperationView", () => {
     const interrupted = renderView({ update: { status: "interrupted", updated: true } });
     expect(interrupted.container.textContent).toContain("Interrupted the running processes and completed the update");
     expect(interrupted.container.textContent).not.toMatch(/revived/i);
+  });
+
+  it.each([
+    {
+      name: "counted busy",
+      update: { deferReason: "busy" as const, activityKnown: true, activeSessions: 0, activeExec: 2 },
+      text: "0 sessions and 2 background commands still run",
+      interruptible: true,
+    },
+    { name: "uncounted busy", update: { deferReason: "busy" as const, activeSessions: 0, activeExec: 0 }, text: "Sessions or background commands still run", interruptible: true },
+    { name: "more than agreed", update: { deferReason: "busy_over_agreed" as const }, text: "More sessions run on this host than you agreed to end", interruptible: true },
+    { name: "locked", update: { deferReason: "locked" as const }, text: "Another update of this host's persistent terminal component is in progress", interruptible: false },
+    { name: "unverifiable", update: { deferReason: "unverifiable" as const }, text: "cannot be verified, so it is not replaced automatically", interruptible: false },
+  ])("names the $name cause of a deferred update and offers interrupting only where it helps", ({ update, text, interruptible }) => {
+    const onInterruptAndUpdate = vi.fn();
+    const view = renderView({
+      update: { status: "deferred", detail: "actual running executable is not preserved and verifiable", ...update },
+      onDeferUpdate: vi.fn(),
+      onInterruptAndUpdate,
+    });
+    const section = view.container.querySelector('[aria-label="Persistent terminal component update"]');
+    expect(section?.textContent).toContain(text);
+    expect(section?.textContent).not.toContain("Processes are still running");
+    expect(section?.querySelector("details")?.textContent).toContain("actual running executable is not preserved and verifiable");
+    const interrupt = [...(section?.querySelectorAll("button") ?? [])].find((button) => button.textContent === "Interrupt active processes and update");
+    expect(Boolean(interrupt)).toBe(interruptible);
+    expect([...(section?.querySelectorAll("button") ?? [])].some((button) => button.textContent === "Update later")).toBe(true);
   });
 });

@@ -23,6 +23,7 @@ import { IconClose, IconDatabase, IconLayers, IconRefresh, IconSettings, IconSpa
 import { canSaveLayoutTemplate } from "./layoutTemplates";
 import { saveWorkspaceAsLayoutTemplate } from "./layoutTemplateOpen";
 import { connectionModeMenu, deviceIdOfWorkspace, useDevicePathNote } from "../features/fleet/devicePath";
+import { helperComponentMenuItem } from "../features/terminal/helperMenu";
 import { t } from "../i18n";
 
 const WORKSPACE_DRAG_MIME = "application/x-nexterm-workspace";
@@ -103,6 +104,8 @@ function WorkspaceStripTab({
     }
     const pathItems = pathDeviceId ? connectionModeMenu(pathDeviceId, 13) : [];
     if (pathItems.length > 0) items.push(...pathItems, { kind: "separator" });
+    const helperItem = helperComponentMenuItem(workspace, useUi.getState().sessions);
+    if (helperItem) items.push(helperItem, { kind: "separator" });
     items.push(
       {
         kind: "item",

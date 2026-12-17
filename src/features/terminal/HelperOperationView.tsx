@@ -26,6 +26,40 @@ export interface HelperUpdatePresentation {
   updated?: boolean;
   interrupted?: boolean;
   rolledBack?: boolean;
+  /** Why a deferred update did not go ahead; absent when the cause is not classified. */
+  deferReason?: "busy" | "busy_over_agreed" | "locked" | "unverifiable" | null;
+  /** Sessions and background commands the component ran; numbers only when activityKnown is true. */
+  activeSessions?: number | null;
+  activeExec?: number | null;
+  activityKnown?: boolean | null;
+}
+
+// helperDeferText says why an update was postponed, for the dialog and for the toast that reports it.
+export function helperDeferText(update: HelperUpdatePresentation): string {
+  switch (update.deferReason) {
+    case "busy": {
+      if (update.activityKnown === true && typeof update.activeSessions === "number" && typeof update.activeExec === "number") {
+        return t("{sessions} and {commands} still run in the component on this host, so the update was postponed until they end.", {
+          sessions: t("{count} sessions", { count: update.activeSessions }),
+          commands: t("{count} background commands", { count: update.activeExec }),
+        });
+      }
+      return t("Sessions or background commands still run in the component on this host, so the update was postponed until they end.");
+    }
+    case "busy_over_agreed":
+      return t("More sessions run on this host than you agreed to end, so the update was postponed. Check the new count before interrupting them.");
+    case "locked":
+      return t("Another update of this host's persistent terminal component is in progress, or an earlier one did not finish, so the update was postponed. An unfinished update stops blocking after 20 minutes.");
+    case "unverifiable":
+      return t("The persistent terminal component running on this host cannot be verified, so it is not replaced automatically. See the update details.");
+    default:
+      return t("The update was postponed");
+  }
+}
+
+// Interrupting running processes helps only when they are what holds the update back.
+export function helperUpdateInterruptible(update: HelperUpdatePresentation): boolean {
+  return update.status === "available" || (update.status === "deferred" && update.deferReason !== "locked" && update.deferReason !== "unverifiable");
 }
 
 export interface HelperOperationViewProps {
@@ -75,7 +109,7 @@ const STAGE_LABELS = new Map<string, string>([
   ["ready", t("Persistent terminal ready")],
   ["backoff", t("The connection failed for now; retrying")],
   ["install_update", t("Preparing the persistent terminal component update")],
-  ["deferred", t("Processes are running, so the update was postponed")],
+  ["deferred", t("The update was postponed")],
   ["switch", t("Switch persistent terminal component")],
   ["updated", t("Persistent terminal component updated")],
   ["fallback", t("The persistent terminal component runs from a temporary directory")],
@@ -615,7 +649,7 @@ export function HelperOperationView({
           <div role="status" aria-live="polite" aria-atomic="true">
             {update.status === "current" && <p>{t("The persistent terminal component is up to date.")}</p>}
             {update.status === "available" && <p>{t("An update is available for the persistent terminal component.")}</p>}
-            {update.status === "deferred" && <p>{t("Processes are still running, so the update was postponed.")}</p>}
+            {update.status === "deferred" && <p>{helperDeferText(update)}</p>}
             {update.status === "interrupted" && <p>{update.updated ? t("Interrupted the running processes and completed the update.") : t("Active processes were interrupted, and the update has not been confirmed as complete.")}</p>}
             {update.status === "updated" && !update.updated && <p>{t("The persistent terminal component was updated.")}</p>}
             {update.status === "rolled_back" && <p>{t("The update failed and the original version was restored.")}</p>}
@@ -630,7 +664,7 @@ export function HelperOperationView({
             {update.updated && update.status !== "interrupted" && <p>{t("The persistent terminal component was updated.")}</p>}
             {update.rolledBack && <p>{t("Restored the pre-update version; processes that ended during the update are not restored.")}</p>}
             {update.detail && <details className="mt-1 text-neutral-400"><summary tabIndex={0} className="cursor-pointer">{t("Update details")}</summary><p>{update.detail}</p></details>}
-            {(update.status === "available" || update.status === "deferred") && <p id={updateNoteId} className="mt-1 text-[var(--nx-fg-warning)]">
+            {helperUpdateInterruptible(update) && <p id={updateNoteId} className="mt-1 text-[var(--nx-fg-warning)]">
               {t("Updating keeps running terminals. If processes must be interrupted, you will be asked to confirm again.")}
             </p>}
           </div>
@@ -657,7 +691,7 @@ export function HelperOperationView({
                 {t("Update later")}
               </button>
             )}
-            {(update.status === "available" || update.status === "deferred") && onInterruptAndUpdate && (
+            {helperUpdateInterruptible(update) && onInterruptAndUpdate && (
               <button
                 type="button"
                 className="nx-btn nx-btn-ghost nx-btn-sm"

@@ -1,7 +1,7 @@
 /** @vitest-environment jsdom */
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { act, createElement } from "react";
+import { Fragment, act, createElement, type ComponentProps } from "react";
 import { clickButton, flush, mount, waitFor, type MountedView } from "./reactTestUtils";
 
 const mocks = vi.hoisted(() => ({
@@ -115,6 +115,8 @@ vi.mock("../../features/terminal/XtermView", async () => {
 });
 
 import { TerminalPane } from "../../features/terminal/TerminalPane";
+import { HelperPanelHost } from "../../features/terminal/HelperPanelHost";
+import { useHelperPanel } from "../../features/terminal/helperPanel";
 import { ATTACH_CONFIRM_DELAY_MS, ATTACH_RETRY_DELAYS_MS } from "../../features/terminal/attachRecovery";
 import { createHelperOperationState } from "../../features/terminal/helperOperationState";
 import { assetConnectionProblemKey, useUi, type AppTab } from "../../app/store";
@@ -176,9 +178,14 @@ function storeTab(): AppTab | undefined {
     .workspaces[0]?.panes[0]?.tabs.find((candidate) => candidate.id === "t1");
 }
 
+// The component status window is the app's shared one, rendered beside the pane as the app shell does.
+function paneTree(props: ComponentProps<typeof TerminalPane>) {
+  return createElement(Fragment, null, createElement(TerminalPane, props), createElement(HelperPanelHost));
+}
+
 function mountPane(containerId?: string): MountedView {
   return mount(
-    createElement(TerminalPane, {
+    paneTree({
       sessionId: "s1",
       title: "web-01",
       storeTabId: "t1",
@@ -292,6 +299,7 @@ describe("terminal dead-tab overlay", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     document.body.replaceChildren();
+    useHelperPanel.setState({ openSessionId: null, entries: {} });
     harness.props = null;
     mocks.listLive.mockResolvedValue([]);
     mocks.listSessions.mockImplementation(async () => useUi.getState().sessions);
@@ -954,7 +962,7 @@ describe("terminal dead-tab overlay", () => {
     expect(useUi.getState().helperOperations.operations.t1?.operationId).toBe("stale-operation");
 
     act(() => {
-      mounted!.root.render(createElement(TerminalPane, {
+      mounted!.root.render(paneTree({
         sessionId: "s2",
         title: "web-01",
         storeTabId: "t1",
@@ -1097,6 +1105,35 @@ describe("terminal dead-tab overlay", () => {
     await flush();
     expect(mounted.container.querySelector('[role="dialog"]')).toBeNull();
     expect(useUi.getState().toasts.some((toast) => toast.text.includes(status === "current" ? "is up to date" : "postponed"))).toBe(true);
+  });
+
+  it("reports a locked update by its cause and does not offer interrupting for it", async () => {
+    const metadata = { known: true, protocol: 2, sha256: "a".repeat(64) };
+    mocks.helperOperation.mockResolvedValue({
+      sessionId: "s1", action: "status", accepted: false, local: metadata, running: { ...metadata, sha256: "b".repeat(64) },
+      compatibility: "compatible", update: { status: "available", activityKnown: true, activeSessions: 0, activeExec: 0 },
+    });
+    mocks.helperUpdate.mockResolvedValue({
+      sessionId: "s1", action: "update", accepted: true, local: metadata, running: { ...metadata, sha256: "b".repeat(64) },
+      compatibility: "compatible", update: { status: "deferred", deferReason: "locked", detail: "another helper update is in progress" },
+    });
+    seedTab();
+    mounted = mountPane();
+    await flush();
+    await openToolbarOverflow();
+    await clickMenuItem("Persistent terminal component…");
+    await waitFor(() => expect(mounted?.container.textContent).toContain("An update is available for the persistent terminal component."));
+    clickButton(mounted.container, "Update component");
+    await waitFor(() => expect(mocks.helperUpdate).toHaveBeenCalledWith("s1", false, 0));
+    await flush();
+    const toast = useUi.getState().toasts.find((item) => item.text.includes("Another update of this host's persistent terminal component is in progress"));
+    expect(toast).toBeDefined();
+    expect(useUi.getState().toasts.some((item) => item.text.includes("Processes are"))).toBe(false);
+    act(() => toast?.action?.onSelect());
+    await flush();
+    const dialog = mounted.container.querySelector('[role="dialog"]');
+    expect(dialog?.textContent).toContain("or an earlier one did not finish");
+    expect([...(dialog?.querySelectorAll("button") ?? [])].some((button) => button.textContent === "Interrupt active processes and update")).toBe(false);
   });
 
   it("stays quiet while the helper deploys and offers a durable tab when ready", async () => {
@@ -1344,6 +1381,7 @@ describe("terminal dead-tab context menu reconnect", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     document.body.replaceChildren();
+    useHelperPanel.setState({ openSessionId: null, entries: {} });
     harness.props = null;
     mocks.listLive.mockResolvedValue([]);
     mocks.connect.mockResolvedValue({
