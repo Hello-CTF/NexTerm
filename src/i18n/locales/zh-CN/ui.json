@@ -2898,6 +2898,7 @@
   "Inventory record only · cannot open a terminal yet": "仅作清单记录 · 暂不能打开终端",
   "Inventory source": "清单来源",
   "Irreversible operations (formatting disks, wiping system directories, dropping databases) are rejected outright.": "不可逆操作（格式化磁盘、清空系统目录、删除数据库）将被直接拒绝。",
+  "It runs with these environment variables from the kubeconfig:": "它会使用 kubeconfig 中的以下环境变量运行：",
   "It will not run after it is typed; check it, then press Enter.": "填入后不会自动执行，请检查后再按回车。",
   "Items that cannot be read": "无法读取的项目",
   "Job content (prompt)": "任务内容（提示词）",

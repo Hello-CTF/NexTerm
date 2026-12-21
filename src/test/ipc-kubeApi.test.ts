@@ -36,6 +36,7 @@ describe("kubeApi unary wrappers", () => {
   it("sends each request as its typed kube command", async () => {
     await kubeApi.parseKubeconfig("cfg");
     await kubeApi.approveExecPlugin("aws", ["eks", "get-token"]);
+    await kubeApi.approveExecPlugin("aws", ["eks"], ["AWS_PROFILE=prod"]);
     await kubeApi.info("a1");
     await kubeApi.info("a1", true);
     await kubeApi.namespaces("a1");
@@ -47,7 +48,8 @@ describe("kubeApi unary wrappers", () => {
     await kubeApi.replicas("a1", pods, "apps", "web");
     expect(mocks.call.mock.calls).toEqual([
       ["kube_kubeconfig_parse", { kubeconfig: "cfg" }],
-      ["kube_exec_plugin_approve", { command: "aws", args: ["eks", "get-token"] }],
+      ["kube_exec_plugin_approve", { command: "aws", args: ["eks", "get-token"], env: [] }],
+      ["kube_exec_plugin_approve", { command: "aws", args: ["eks"], env: ["AWS_PROFILE=prod"] }],
       ["kube_info", { assetId: "a1", refresh: false }],
       ["kube_info", { assetId: "a1", refresh: true }],
       ["kube_namespaces", { assetId: "a1" }],

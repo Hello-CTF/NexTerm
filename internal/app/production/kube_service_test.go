@@ -253,7 +253,7 @@ func TestKubeExecApprovalsStayOnThisMachine(t *testing.T) {
 	}
 	t.Cleanup(func() { _ = database.Close() })
 	approvals := &kubeExecApprovals{database: database}
-	plugin := kube.NewExecPlugin("aws", []string{"eks", "get-token"})
+	plugin := kube.NewExecPlugin("aws", []string{"eks", "get-token"}, nil)
 	if ok, err := approvals.ExecPluginApproved(ctx, plugin.Hash); err != nil || ok {
 		t.Fatalf("approved before approval: %t %v", ok, err)
 	}

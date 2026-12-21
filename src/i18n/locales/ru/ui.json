@@ -3008,6 +3008,7 @@
   "Inventory record only · cannot open a terminal yet": "Только запись в списке · терминал пока открыть нельзя",
   "Inventory source": "Источник списка",
   "Irreversible operations (formatting disks, wiping system directories, dropping databases) are rejected outright.": "Необратимые операции (форматирование диска, очистка системных каталогов, удаление базы данных) будут отклонены сразу.",
+  "It runs with these environment variables from the kubeconfig:": "Он запускается со следующими переменными окружения из kubeconfig:",
   "It will not run after it is typed; check it, then press Enter.": "После ввода команда не выполняется; проверьте её и нажмите Enter.",
   "Items that cannot be read": "Элементы, которые не удалось прочитать",
   "Job content (prompt)": "Содержимое задания (промпт)",

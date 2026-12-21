@@ -2186,12 +2186,14 @@ export type KubeExecInputRequest = {
 export type KubeExecPlugin = {
   command: string;
   args: string[];
+  env: string[];
   hash: string;
 };
 
 export type KubeExecPluginApproveRequest = {
   command: string;
   args: string[];
+  env?: string[];
 };
 
 export type KubeExecRequest = {

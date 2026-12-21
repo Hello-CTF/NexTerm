@@ -188,6 +188,7 @@ export function KubeAssetSection({
                   {t("This context signs in by running a program on this computer; each computer asks once before running it:")}
                   <pre className="mt-1 whitespace-pre-wrap break-all rounded bg-neutral-950 p-1.5 font-mono text-[11px] text-neutral-200">
                     {[chosen.execPlugin.command, ...chosen.execPlugin.args].join(" ")}
+                    {(chosen.execPlugin.env ?? []).map((line) => `\n${line}`).join("")}
                   </pre>
                 </div>
               )}

@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"log/slog"
 	"os"
+	"runtime"
 	"strings"
 	"time"
 
@@ -16,6 +17,7 @@ import (
 	"github.com/Hello-CTF/NexTerm/internal/ipc"
 	"github.com/Hello-CTF/NexTerm/internal/platform"
 	"github.com/Hello-CTF/NexTerm/internal/pprof"
+	"github.com/Hello-CTF/NexTerm/internal/shellenv"
 	"github.com/Hello-CTF/NexTerm/internal/supervisor"
 	"github.com/Hello-CTF/NexTerm/internal/update"
 	"github.com/Hello-CTF/NexTerm/internal/version"
@@ -133,6 +135,11 @@ func run(args []string) int {
 			wailsApp.Event.Emit(notificationClickEvent, click)
 		}
 	})
+	// Kubeconfig exec plugins and local terminals use the login-shell environment; resolve it while the app starts
+	// so the first connection does not wait for a slow shell profile.
+	if runtime.GOOS != "android" && runtime.GOOS != "ios" {
+		shellenv.Default().Start()
+	}
 	production, err := production.NewProduction(context.Background(), production.ProductionConfig{
 		Config: core.Config{
 			Logger:  logger.Logger,

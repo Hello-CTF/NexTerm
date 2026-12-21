@@ -2898,6 +2898,7 @@
   "Inventory record only · cannot open a terminal yet": "목록으로만 기록됨 · 아직 터미널을 열 수 없습니다",
   "Inventory source": "인벤토리 출처",
   "Irreversible operations (formatting disks, wiping system directories, dropping databases) are rejected outright.": "되돌릴 수 없는 작업(디스크 포맷, 시스템 디렉터리 비우기, 데이터베이스 삭제)은 즉시 거부됩니다.",
+  "It runs with these environment variables from the kubeconfig:": "kubeconfig의 다음 환경 변수로 실행됩니다:",
   "It will not run after it is typed; check it, then press Enter.": "입력 후 자동으로 실행되지 않습니다. 확인한 다음 Enter를 누르세요.",
   "Items that cannot be read": "읽을 수 없는 항목",
   "Job content (prompt)": "작업 내용(프롬프트)",

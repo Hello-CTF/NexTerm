@@ -42,7 +42,8 @@ function execPluginOf(cause: unknown): KubeExecPlugin | null {
   if (code !== "needs_confirm" || !detail || typeof detail !== "object") return null;
   const { kind, plugin } = detail as { kind?: unknown; plugin?: KubeExecPlugin };
   if (kind !== "kube_exec_plugin_approval" || !plugin || typeof plugin.command !== "string") return null;
-  return { command: plugin.command, args: Array.isArray(plugin.args) ? plugin.args.map(String) : [], hash: String(plugin.hash ?? "") };
+  const list = (value: unknown) => (Array.isArray(value) ? value.map(String) : []);
+  return { command: plugin.command, args: list(plugin.args), env: list(plugin.env), hash: String(plugin.hash ?? "") };
 }
 
 type DetailTab = "yaml" | "events" | "logs" | "shell";
@@ -128,13 +129,24 @@ export function KubePanel({ assetId, visible }: { assetId: string; visible: bool
         <pre className="w-full whitespace-pre-wrap break-all rounded bg-neutral-950 p-2 font-mono text-[11px] text-neutral-200">
           {[plugin.command, ...plugin.args].join(" ")}
         </pre>
+        {plugin.env.length > 0 && (
+          <>
+            <div>{t("It runs with these environment variables from the kubeconfig:")}</div>
+            <pre
+              className="w-full whitespace-pre-wrap break-all rounded bg-neutral-950 p-2 font-mono text-[11px] text-neutral-200"
+              data-testid="kube-exec-plugin-env"
+            >
+              {plugin.env.join("\n")}
+            </pre>
+          </>
+        )}
         <div className="flex gap-2">
           <button
             type="button"
             className="nx-btn nx-btn-primary"
             onClick={() =>
               void kubeApi
-                .approveExecPlugin(plugin.command, plugin.args)
+                .approveExecPlugin(plugin.command, plugin.args, plugin.env)
                 .then(() => info.refetch())
                 .catch((cause) => pushToast("error", describeError(cause)))
             }

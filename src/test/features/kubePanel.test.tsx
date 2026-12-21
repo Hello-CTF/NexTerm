@@ -254,10 +254,28 @@ describe("KubePanel", () => {
     mountPanel();
     await flushUntil(() => mounted!.container.querySelector('[data-testid="kube-exec-plugin"]') !== null);
     expect(mounted!.container.querySelector('[data-testid="kube-exec-plugin"] pre')?.textContent).toBe("aws eks get-token");
+    // A plugin without kubeconfig environment shows no environment block.
+    expect(mounted!.container.querySelector('[data-testid="kube-exec-plugin-env"]')).toBeNull();
     expect(mocks.list).not.toHaveBeenCalled();
     clickButton(mounted!.container, "Allow on this computer");
     await flushUntil(() => tableText().includes("web-1"));
-    expect(mocks.approveExecPlugin).toHaveBeenCalledWith("aws", ["eks", "get-token"]);
+    expect(mocks.approveExecPlugin).toHaveBeenCalledWith("aws", ["eks", "get-token"], []);
+  });
+
+  it("shows and approves the environment a kubeconfig exec plugin runs with", async () => {
+    const env = ["AWS_PROFILE=prod", "PATH=/opt/aws/bin"];
+    mocks.info.mockRejectedValueOnce({
+      code: "needs_confirm",
+      message: "allow",
+      detail: { kind: "kube_exec_plugin_approval", plugin: { command: "aws", args: ["eks", "get-token"], env, hash: "h" } },
+    });
+    mocks.approveExecPlugin.mockResolvedValue({ command: "aws", args: ["eks", "get-token"], env, hash: "h" });
+    mountPanel();
+    await flushUntil(() => mounted!.container.querySelector('[data-testid="kube-exec-plugin-env"]') !== null);
+    expect(mounted!.container.querySelector('[data-testid="kube-exec-plugin-env"]')?.textContent).toBe("AWS_PROFILE=prod\nPATH=/opt/aws/bin");
+    clickButton(mounted!.container, "Allow on this computer");
+    await flushUntil(() => tableText().includes("web-1"));
+    expect(mocks.approveExecPlugin).toHaveBeenCalledWith("aws", ["eks", "get-token"], env);
   });
 
   it("retries a failed list with growing delays and shows it is retrying", async () => {

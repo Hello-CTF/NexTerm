@@ -188,7 +188,7 @@ describe("AssetEditor Kubernetes cluster", () => {
 
   it("shows the program an exec plugin context runs before importing it", async () => {
     mocks.parseKubeconfig.mockResolvedValue([
-      { name: "eks", current: true, cluster: "c", user: "u", host: "api.example", port: 443, authKind: "kubeconfig", secret: "doc", execPlugin: { command: "aws", args: ["eks", "get-token"], hash: "h" } },
+      { name: "eks", current: true, cluster: "c", user: "u", host: "api.example", port: 443, authKind: "kubeconfig", secret: "doc", execPlugin: { command: "aws", args: ["eks", "get-token"], env: ["AWS_PROFILE=prod"], hash: "h" } },
     ]);
     mountEditor();
     chooseSelectOption(mounted!.container, "Type", "Kubernetes cluster");
@@ -198,7 +198,7 @@ describe("AssetEditor Kubernetes cluster", () => {
     setInputValue(field("Kubeconfig"), "apiVersion: v1");
     clickButton(mounted!.container, "Read contexts");
     await flushUntil(() => mounted!.container.querySelector('[data-testid="kube-exec-plugin-command"]') !== null);
-    expect(mounted!.container.querySelector('[data-testid="kube-exec-plugin-command"] pre')?.textContent).toBe("aws eks get-token");
+    expect(mounted!.container.querySelector('[data-testid="kube-exec-plugin-command"] pre')?.textContent).toBe("aws eks get-token\nAWS_PROFILE=prod");
   });
 
   it("imports a kubeconfig context into the form", async () => {

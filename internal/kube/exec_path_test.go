@@ -4,9 +4,11 @@ package kube
 
 import (
 	"context"
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 
 	"github.com/Hello-CTF/NexTerm/internal/ipc"
@@ -32,19 +34,6 @@ func execEnv(exec *clientcmdapi.ExecConfig, name string) []string {
 	return values
 }
 
-func execKubeconfig(command, env string) string {
-	exec := "{apiVersion: client.authentication.k8s.io/v1, command: " + command + ", args: [eks, get-token]" + env + "}"
-	return strings.Replace(sampleKubeconfig, "{apiVersion: client.authentication.k8s.io/v1, command: aws, args: [eks, get-token]}", exec, 1)
-}
-
-func approvedPolicy(command string, shellPath string) Policy {
-	return Policy{
-		LocalKubeconfig: true,
-		Approvals:       &memoryApprovals{hashes: []string{NewExecPlugin(command, []string{"eks", "get-token"}).Hash}},
-		ExecPath:        func() string { return shellPath },
-	}
-}
-
 func TestExecPluginResolvesInTheLoginShellPath(t *testing.T) {
 	empty, bin := t.TempDir(), t.TempDir()
 	plugin := writePlugin(t, bin, "aws", 0o755)
@@ -54,11 +43,11 @@ func TestExecPluginResolvesInTheLoginShellPath(t *testing.T) {
 
 	// The approval is keyed on the command as written, so an approval of the resolved path does not count.
 	resolvedOnly := approvedPolicy(plugin, shellPath)
-	if _, err := restConfig(context.Background(), asset, resolvedOnly, nil); ipcCode(err) != ipc.CodeNeedsConfirm {
+	if _, _, err := restConfig(context.Background(), asset, resolvedOnly, nil); ipcCode(err) != ipc.CodeNeedsConfirm {
 		t.Fatalf("approval of the resolved path accepted: %v", err)
 	}
 
-	config, err := restConfig(context.Background(), asset, approvedPolicy("aws", shellPath), nil)
+	config, _, err := restConfig(context.Background(), asset, approvedPolicy("aws", shellPath), nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -79,7 +68,11 @@ func TestExecPluginKeepsKubeconfigPath(t *testing.T) {
 	writePlugin(t, ownBin, "aws", 0o755)
 	env := ", env: [{name: AWS_PROFILE, value: prod}, {name: PATH, value: " + ownBin + "}]"
 	asset := Asset{Kind: AssetKind, AuthKind: AuthKubeconfig, Secret: execKubeconfig("aws", env), Options: Options{Context: "exec-ctx"}}
-	config, err := restConfig(context.Background(), asset, approvedPolicy("aws", shellBin), nil)
+	// The kubeconfig's environment, its PATH included, is part of what the user approves.
+	if _, _, err := restConfig(context.Background(), asset, approvedPolicy("aws", shellBin), nil); ipcCode(err) != ipc.CodeNeedsConfirm {
+		t.Fatalf("approval without the environment accepted: %v", err)
+	}
+	config, _, err := restConfig(context.Background(), asset, approvedPolicy("aws", shellBin, "PATH="+ownBin, "AWS_PROFILE=prod"), nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -101,9 +94,13 @@ func TestExecPluginLeavesPathCommandsAndMissingCommands(t *testing.T) {
 	absolute := filepath.Join(t.TempDir(), "aws")
 	for name, command := range map[string]string{"absolute": absolute, "relative": "./bin/aws", "missing": "kubelogin"} {
 		asset := Asset{Kind: AssetKind, AuthKind: AuthKubeconfig, Secret: execKubeconfig(command, ""), Options: Options{Context: "exec-ctx"}}
-		config, err := restConfig(context.Background(), asset, approvedPolicy(command, bin), nil)
+		config, unresolved, err := restConfig(context.Background(), asset, approvedPolicy(command, bin), nil)
 		if err != nil {
 			t.Fatalf("%s: %v", name, err)
+		}
+		// Only a bare command that was not found is looked up again later; a path is used as written.
+		if unresolved != (name == "missing") {
+			t.Fatalf("%s: unresolved = %t", name, unresolved)
 		}
 		if config.ExecProvider.Command != command {
 			t.Fatalf("%s: command = %q", name, config.ExecProvider.Command)
@@ -118,7 +115,7 @@ func TestExecPluginWithoutPathSourceIsUnchanged(t *testing.T) {
 	asset := Asset{Kind: AssetKind, AuthKind: AuthKubeconfig, Secret: sampleKubeconfig, Options: Options{Context: "exec-ctx"}}
 	policy := approvedPolicy("aws", "")
 	policy.ExecPath = nil
-	config, err := restConfig(context.Background(), asset, policy, nil)
+	config, _, err := restConfig(context.Background(), asset, policy, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -132,11 +129,97 @@ func TestExecPluginFallsBackToProcessPath(t *testing.T) {
 	plugin := writePlugin(t, bin, "aws", 0o755)
 	t.Setenv("PATH", bin)
 	asset := Asset{Kind: AssetKind, AuthKind: AuthKubeconfig, Secret: sampleKubeconfig, Options: Options{Context: "exec-ctx"}}
-	config, err := restConfig(context.Background(), asset, approvedPolicy("aws", ""), nil)
+	config, _, err := restConfig(context.Background(), asset, approvedPolicy("aws", ""), nil)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if config.ExecProvider.Command != plugin {
 		t.Fatalf("command = %q", config.ExecProvider.Command)
+	}
+}
+
+// clientKubeconfig is the sample exec kubeconfig without its placeholder CA, so a client can be built from it.
+func clientKubeconfig(command string) string {
+	return strings.Replace(execKubeconfig(command, ""), "certificate-authority-data: Q0EtUEVN", "insecure-skip-tls-verify: true", 1)
+}
+
+// sequencePath serves one PATH per call and repeats the last one.
+type sequencePath struct {
+	mu    sync.Mutex
+	paths []string
+}
+
+func (s *sequencePath) next() string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	path := s.paths[0]
+	if len(s.paths) > 1 {
+		s.paths = s.paths[1:]
+	}
+	return path
+}
+
+func TestUnresolvedExecPluginClientIsRebuiltOnTheNextConnection(t *testing.T) {
+	empty, bin := t.TempDir(), t.TempDir()
+	plugin := writePlugin(t, bin, "aws", 0o755)
+	// The first lookup sees a PATH without the plugin, as when the login shell has not answered yet.
+	paths := &sequencePath{paths: []string{empty, bin}}
+	policy := approvedPolicy("aws", "")
+	policy.ExecPath = paths.next
+	asset := Asset{ID: "c1", Version: "v1", Kind: AssetKind, AuthKind: AuthKubeconfig, Secret: clientKubeconfig("aws"), Options: Options{Context: "exec-ctx"}}
+	service := NewService(newResolver(asset), WithPolicy(policy))
+	ctx := context.Background()
+
+	_, first, err := service.connect(ctx, "c1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if first.config.ExecProvider.Command != "aws" {
+		t.Fatalf("first command = %q", first.config.ExecProvider.Command)
+	}
+	_, second, err := service.connect(ctx, "c1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if second == first {
+		t.Fatal("a client whose plugin was not found was reused")
+	}
+	if second.config.ExecProvider.Command != plugin {
+		t.Fatalf("second command = %q, want %q", second.config.ExecProvider.Command, plugin)
+	}
+	_, third, err := service.connect(ctx, "c1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if third != second {
+		t.Fatal("a client whose plugin was found was not reused")
+	}
+}
+
+func TestCredentialPluginFailuresAreExplained(t *testing.T) {
+	bin := t.TempDir()
+	failing := filepath.Join(bin, "aws")
+	if err := os.WriteFile(failing, []byte("#!/bin/sh\nexit 1\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	for name, testCase := range map[string]struct {
+		command string
+		want    []string
+	}{
+		"failed":  {"aws", []string{"credential plugin " + failing + " failed", "exit code 1"}},
+		"missing": {"nexterm-missing-credential-plugin", []string{"credential plugin nexterm-missing-credential-plugin was not found in your PATH"}},
+	} {
+		asset := Asset{ID: "c1", Version: "v1", Kind: AssetKind, AuthKind: AuthKubeconfig, Secret: clientKubeconfig(testCase.command), Options: Options{Context: "exec-ctx"}}
+		service := NewService(newResolver(asset), WithPolicy(approvedPolicy(testCase.command, bin)))
+		_, err := service.Info(context.Background(), "c1", false)
+		var ipcErr *ipc.Error
+		if !errors.As(err, &ipcErr) || ipcErr.Code != ipc.CodeIO {
+			t.Fatalf("%s: err = %v", name, err)
+		}
+		for _, want := range testCase.want {
+			if !strings.Contains(ipcErr.Message, want) {
+				t.Fatalf("%s: message %q lacks %q", name, ipcErr.Message, want)
+			}
+		}
 	}
 }
