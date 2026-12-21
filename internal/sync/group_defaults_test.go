@@ -37,15 +37,27 @@ func TestEngineSyncsGroupConnectionDefaults(t *testing.T) {
 	setDeviceGroupDefaults(t, deviceA, groupID, store.GroupDefaults{Username: "deploy", AuthKind: "password", CredID: credID, JumpAssetID: jumpID})
 
 	syncDevice(t, deviceA, server, "alice", "alice-pw-123")
-	syncDevice(t, deviceB, server, "alice", "alice-pw-123")
-	// The credential travels in the same round as the group, so the reference may need a second round to settle.
-	syncDevice(t, deviceB, server, "alice", "alice-pw-123")
+	// Groups are pushed before credentials, so the group arrives first; the reference still settles in this one round.
+	first := syncDevice(t, deviceB, server, "alice", "alice-pw-123")
 	got, err := deviceB.db.GroupGet(ctx, groupID)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if deref(got.DefaultUsername) != "deploy" || deref(got.DefaultAuthKind) != "password" || deref(got.DefaultCredID) != credID || deref(got.DefaultJumpAssetID) != jumpID {
-		t.Fatalf("group defaults on the second device = %+v", got)
+		t.Fatalf("group defaults on the second device after its first sync = %+v (warnings=%v)", got, first.Warnings)
+	}
+	if first.Pushed != 0 {
+		t.Fatalf("the second device pushed back what it had just pulled: %+v", first)
+	}
+	if warningsContain(first.Warnings, credID) {
+		t.Fatalf("a reference restored in the same round is still reported as cleared: %v", first.Warnings)
+	}
+	user, err := server.accounts.GetUserByUsername(ctx, "alice")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, _, found, err := deviceB.engine.syncStateGet(ctx, user.ID, groupID); err != nil || !found {
+		t.Fatalf("restored group was not reconciled in the same round: found=%v err=%v", found, err)
 	}
 	// Both sides converge: nothing is left to push.
 	if report := syncDevice(t, deviceB, server, "alice", "alice-pw-123"); report.Pushed != 0 {
@@ -91,11 +103,91 @@ func TestEngineRestoresGroupDefaultCredentialArrivingLater(t *testing.T) {
 	}
 	putDeviceCredential(t, device, credID, "arrived", "s3cret", 50)
 	syncDevice(t, device, server, "alice", "alice-pw-123")
-	syncDevice(t, device, server, "alice", "alice-pw-123")
 	got, err = device.db.GroupGet(context.Background(), groupID)
 	if err != nil || deref(got.DefaultCredID) != credID {
 		t.Fatalf("group default credential was not restored: %+v, %v", got, err)
 	}
+}
+
+// pushCredentialObject publishes a credential straight to the server, after whatever was pushed before it.
+func pushCredentialObject(t *testing.T, server *testSyncServer, userID string, dek []byte, id, secret string) {
+	t.Helper()
+	pushGroupDependencyObject(t, server, userID, dek, id, KindCredential, credentialObject{
+		ID: id, Name: "late " + id[:4], Kind: "password", Secret: secret, UpdatedAt: 100,
+	})
+}
+
+// A fresh device pulls in server order. An asset whose credential was published after it (the credential was edited later)
+// arrives first; the reference must still be in place when the round ends, so a connection right after the first sync
+// finds its key.
+func TestEngineRestoresAssetCredentialArrivingLaterInSameRound(t *testing.T) {
+	server := newTestSyncServer(t)
+	dek := server.createUser(t, "alice", "alice-pw-123")
+	ctx := context.Background()
+	user, err := server.accounts.GetUserByUsername(ctx, "alice")
+	if err != nil {
+		t.Fatal(err)
+	}
+	device := newMasterTestDevice(t)
+	assetID, credID := strings.Repeat("A", 26), strings.Repeat("C", 26)
+	host, authKind := "db.example", "key"
+	pushGroupDependencyObject(t, server, user.ID, dek, assetID, KindAsset, assetObject{
+		ID: assetID, Kind: "ssh", Name: "db", Host: &host, AuthKind: &authKind, CredID: &credID,
+		OptionsJSON: "{}", CreatedAt: 1, UpdatedAt: 100,
+	})
+	pushCredentialObject(t, server, user.ID, dek, credID, "s3cret")
+
+	report := syncDevice(t, device, server, "alice", "alice-pw-123")
+	got, err := device.db.AssetGet(ctx, assetID)
+	if err != nil || deref(got.CredID) != credID {
+		t.Fatalf("asset credential after the first sync = %v, %v (warnings=%v)", got.CredID, err, report.Warnings)
+	}
+	resolved, err := device.db.ResolveAsset(ctx, got)
+	if err != nil || deref(resolved.AuthKind) != "key" || deref(resolved.CredID) != credID {
+		t.Fatalf("resolved asset auth = %v/%v, %v", resolved.AuthKind, resolved.CredID, err)
+	}
+	if warningsContain(report.Warnings, credID) {
+		t.Fatalf("a reference restored in the same round is still reported as cleared: %v", report.Warnings)
+	}
+	if _, _, found, err := device.engine.syncStateGet(ctx, user.ID, assetID); err != nil || !found {
+		t.Fatalf("restored asset was not reconciled in the same round: found=%v err=%v", found, err)
+	}
+	if report.Pushed != 0 {
+		t.Fatalf("the restored asset was pushed back: %+v", report)
+	}
+	if report.Pulled != 2 || report.Applied != 2 {
+		t.Fatalf("restoring must not count the asset twice: %+v", report)
+	}
+	requireDeviceQuiescent(t, device, server, "alice", "alice-pw-123")
+}
+
+// The dependency may arrive on a later pull page of the same round.
+func TestEngineRestoresGroupDefaultCredentialAcrossPullPages(t *testing.T) {
+	server := newTestSyncServer(t)
+	dek := server.createUser(t, "alice", "alice-pw-123")
+	ctx := context.Background()
+	user, err := server.accounts.GetUserByUsername(ctx, "alice")
+	if err != nil {
+		t.Fatal(err)
+	}
+	device := newMasterTestDevice(t)
+	groupID, credID := strings.Repeat("G", 26), strings.Repeat("C", 26)
+	pushGroupDependencyObject(t, server, user.ID, dek, groupID, KindGroup, groupObject{
+		ID: groupID, Name: "paged", CreatedAt: 1, UpdatedAt: 100,
+		DefaultUsername: strPtr("deploy"), DefaultAuthKind: strPtr("key"), DefaultCredID: strPtr(credID),
+	})
+	pushCredentialObject(t, server, user.ID, dek, credID, "s3cret")
+
+	// The first object of a page is always returned, so a one-byte budget yields one object per page.
+	previousPullBytes := maxPullBytes
+	maxPullBytes = 1
+	defer func() { maxPullBytes = previousPullBytes }()
+	report := syncDevice(t, device, server, "alice", "alice-pw-123")
+	got, err := device.db.GroupGet(ctx, groupID)
+	if err != nil || deref(got.DefaultCredID) != credID {
+		t.Fatalf("group default credential after a paged first sync = %+v, %v (warnings=%v)", got, err, report.Warnings)
+	}
+	requireDeviceQuiescent(t, device, server, "alice", "alice-pw-123")
 }
 
 // A peer that predates group defaults drops the fields. Its echo at the same revision must not erase them;

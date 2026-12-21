@@ -504,6 +504,29 @@ describe("cross-pane strip drops", () => {
     expect(paneTabIds(1)).toEqual(["t3"]);
     expect(activeTabId()).toBe("t1");
   });
+
+  it("focuses an inactive split pane reordered by drag so its tabs are not left dimmed", async () => {
+    useSplitPanes();
+    useUi.setState((st) => ({ workspaces: st.workspaces.map((w) => ({ ...w, activePaneId: "p2" })) }));
+    mounted = mountApp();
+    await flush();
+
+    const settings = tabByTextIn(mounted.container, "Settings");
+    const audit = tabByTextIn(mounted.container, "Audit");
+    expect(settings.closest(".nx-tabstrip")?.classList.contains("is-active-pane")).toBe(false);
+    stubRect(audit, 0, 80);
+    const dt = makeDataTransfer();
+    act(() => {
+      settings.dispatchEvent(dragEvent("dragstart", dt));
+    });
+    act(() => {
+      audit.dispatchEvent(dragEvent("drop", dt, { clientX: 70 }));
+    });
+    expect(paneTabIds(0)).toEqual(["t2", "t1"]);
+    expect(useUi.getState().workspaces[0]?.activePaneId).toBe("p1");
+    expect(activeTabId()).toBe("t1");
+    expect(tabByTextIn(mounted.container, "Settings").closest(".nx-tabstrip")?.classList.contains("is-active-pane")).toBe(true);
+  });
 });
 
 describe("tab context menu move", () => {

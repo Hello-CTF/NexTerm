@@ -33,3 +33,17 @@ test("silent installs (in-app updates) never recreate the desktop shortcut", () 
     );
   }
 });
+
+test("the uninstaller deletes user data only on an explicit, non-silent choice", () => {
+  const deletions = enclosingConditions(/^RMDir\s+\/r\s+"\$(PROFILE|LOCALAPPDATA|APPDATA)\\/i);
+  assert.ok(deletions.length > 0, "uninstaller no longer offers to delete user data");
+  for (const conditions of deletions) {
+    assert.deepEqual(conditions, ['${If} $DeleteUserData == "1"'], `user data is deleted outside the opt-in: ${JSON.stringify(conditions)}`);
+  }
+  // %LOCALAPPDATA%\NexTerm is also the device agent's data directory.
+  assert.doesNotMatch(script, /RMDir\s+\/r\s+"\$LOCALAPPDATA\\NexTerm"/i);
+  const choices = enclosingConditions(/^StrCpy\s+\$DeleteUserData\s+"1"$/);
+  assert.equal(choices.length, 1);
+  assert.deepEqual(choices[0], ["${IfNot} ${Silent}"]);
+  assert.match(script, /MessageBox MB_YESNO\|MB_ICONQUESTION\|MB_DEFBUTTON2 .* \/SD IDNO IDNO keep_user_data/);
+});

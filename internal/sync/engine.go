@@ -62,9 +62,13 @@ type SyncReport struct {
 	Warnings      []string `json:"warnings,omitempty"`
 
 	unresolvedRefs map[string]bool
+	// degraded holds the pulled groups and assets applied with a reference cleared because its target had not
+	// arrived yet; settleDegradedRefs re-applies them once a later object of the same round supplies it.
+	degraded map[string]degradedObject
 	// leftPending marks an object this round deliberately left unreconciled
-	// (a credential while the vault is locked, or a missing dependency), so the
-	// next round must list every server ID again instead of trusting the head.
+	// (a credential while the vault is locked, or a page limit), so the next
+	// round must list every server ID again instead of trusting the head.
+	// Objects still in unresolvedRefs at the end of the round count as well; see pending.
 	leftPending bool
 	// futureSkipped counts remote objects skipped for a revision beyond remoteClockTolerance this round.
 	futureSkipped int
@@ -83,7 +87,6 @@ func (report *SyncReport) markChanged(kind string) {
 // markUnresolvedRef marks an object applied in reference-degraded form (a dependency has not arrived): the engine must not record reconciliation,
 // staying unreconciled so the next round re-pulls it and recovery happens automatically once the dependency arrives.
 func (report *SyncReport) markUnresolvedRef(id string) {
-	report.leftPending = true
 	if report.unresolvedRefs == nil {
 		report.unresolvedRefs = map[string]bool{}
 	}
@@ -94,6 +97,21 @@ func (report *SyncReport) markUnresolvedRef(id string) {
 // letting the push side suppress pushing degraded versions back; it is cleared and recomputed at the start of each sync round.
 func (report *SyncReport) hasUnresolvedRef(id string) bool {
 	return report.unresolvedRefs[id]
+}
+
+// pending reports whether the round leaves anything unreconciled, so the next round must list every server ID again.
+func (report *SyncReport) pending() bool {
+	return report.leftPending || len(report.unresolvedRefs) > 0
+}
+
+type degradedObject struct {
+	object    WireObjectSeq
+	kind      string
+	plaintext []byte
+	// applied records whether the degraded apply was counted in Applied.
+	applied bool
+	// warnings are the warnings the degraded apply added; they no longer hold once the reference is restored.
+	warnings []string
 }
 
 type remoteSession struct {
@@ -571,6 +589,7 @@ func (e *Engine) syncOnce(ctx context.Context, session *remoteSession, report *S
 	userID := session.userID
 	// Unresolved-ref marks are valid for this round only: objects applied degraded during the pull phase are neither reconciled nor re-pushed; conflict retries clear and recompute them.
 	report.unresolvedRefs = nil
+	report.degraded = nil
 	optIn, err := e.loadKindOptIn(ctx, userID)
 	if err != nil {
 		return false, err
@@ -696,7 +715,7 @@ func (e *Engine) syncOnce(ctx context.Context, session *remoteSession, report *S
 		report.warnf("%s", msg.T("The final pull exceeded the page limit; the remaining entries will be handled in the next sync"))
 		report.leftPending = true
 	}
-	if !report.leftPending {
+	if !report.pending() {
 		cursor.ReconciledFor = optIn.key()
 	}
 	if err := e.saveCursor(ctx, userID, cursor); err != nil {
@@ -713,6 +732,16 @@ func (e *Engine) syncOnce(ctx context.Context, session *remoteSession, report *S
 // Returning completed=false means stall (reconciliation incomplete); the caller must not collect/push this round.
 func (e *Engine) pullAllAndApply(ctx context.Context, session *remoteSession, cursor *syncCursor, unreconciled []string, report *SyncReport, optIn kindOptIn) (bool, error) {
 	defer report.flushClockSkewWarning()
+	completed, err := e.pullPages(ctx, session, cursor, unreconciled, report, optIn)
+	if err != nil {
+		return false, err
+	}
+	// Objects arrive in server order, which need not put a credential before the group or asset referring to it.
+	e.settleDegradedRefs(ctx, session.userID, report)
+	return completed, nil
+}
+
+func (e *Engine) pullPages(ctx context.Context, session *remoteSession, cursor *syncCursor, unreconciled []string, report *SyncReport, optIn kindOptIn) (bool, error) {
 	remaining := make(map[string]bool, len(unreconciled))
 	for _, id := range unreconciled {
 		remaining[id] = true

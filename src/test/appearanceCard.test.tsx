@@ -14,6 +14,8 @@ import { AppearanceCard } from "../features/settings/AppearanceCard";
 import { useUi } from "../app/store";
 import {
   getAppearancePrefs,
+  getShowWorkspaceTabBar,
+  reloadWorkspaceTabBarForTest,
   resetAppearancePrefs,
   setTerminalContrast,
   setTerminalFontFamily,
@@ -116,6 +118,23 @@ describe("AppearanceCard appearance preferences", () => {
     });
     expect(font.textContent).toContain("JetBrains Mono");
     expect(groupButton(c, "Terminal contrast", "Very high").getAttribute("aria-pressed")).toBe("true");
+  });
+
+  it("turns the workspace tab bar off on this device only", () => {
+    reloadWorkspaceTabBarForTest();
+    mounted = mount(createElement(AppearanceCard));
+    const toggle = mounted.container.querySelector<HTMLInputElement>('input[aria-label="Show workspace tab bar"]')!;
+    expect(toggle.checked).toBe(true);
+    expect(mounted.container.querySelector('[data-setting="workspace-tab-bar"] [data-sync-scope="local"]')).not.toBeNull();
+
+    click(toggle);
+    expect(toggle.checked).toBe(false);
+    expect(getShowWorkspaceTabBar()).toBe(false);
+    expect(JSON.parse(localStorage.getItem("nexterm.workspaceTabBar.v1") ?? "{}")).toEqual({ show: false });
+    expect(localStorage.getItem(KEY)).toBeNull();
+
+    click(toggle);
+    expect(getShowWorkspaceTabBar()).toBe(true);
   });
 
   it("applies the interface font size preset and persists it", () => {

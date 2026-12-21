@@ -2340,8 +2340,9 @@ export function AssetEditor({
 }: {
   kind: "asset" | "group";
   initial?: Asset;
-  // Initial values for a new asset; ignored when editing an existing one.
-  draft?: Partial<Pick<Asset, "kind" | "name" | "host" | "port" | "username">>;
+  // Initial values for a new asset; ignored when editing an existing one. A key path starts the key as a file
+  // reference, and options seed the jump host, proxy command and agent settings.
+  draft?: Partial<Pick<Asset, "kind" | "name" | "host" | "port" | "username" | "authKind" | "keyPath" | "options">>;
   // Editing an existing group: name, parent and connection defaults.
   initialGroup?: AssetGroup;
   presetGroupId?: string | null;
@@ -2349,6 +2350,7 @@ export function AssetEditor({
   onSaved: (asset?: Asset) => void;
 }) {
   const managed = assetInventoryMetadata(initial);
+  const seedOptions = initial ? initial.options : draft?.options;
   const [name, setName] = useState(initial?.name ?? initialGroup?.name ?? draft?.name ?? "");
   const [groupDefaults, setGroupDefaults] = useState(() => groupDefaultsFrom(initialGroup));
   const [groupKind, setGroupKind] = useState<AssetFormKind>(((initial?.kind ?? draft?.kind) as AssetFormKind) ?? "ssh");
@@ -2363,8 +2365,8 @@ export function AssetEditor({
   // value is stored only when the user types one (or nothing is inherited, see save).
   const [username, setUsername] = useState(initial?.username ?? draft?.username ?? "");
   // An empty authentication method means "inherit the group's"; a new asset starts with its own password choice.
-  const [authKind, setAuthKind] = useState(initial ? (initial.authKind === "none" ? "password" : initial.authKind ?? "") : "password");
-  const [keyPath, setKeyPath] = useState(initial?.keyPath ?? "");
+  const [authKind, setAuthKind] = useState(initial ? (initial.authKind === "none" ? "password" : initial.authKind ?? "") : draft?.authKind ?? "password");
+  const [keyPath, setKeyPath] = useState(initial?.keyPath ?? (initial ? "" : draft?.keyPath) ?? "");
   const [password, setPassword] = useState("");
   const [shell, setShell] = useState(
     typeof initial?.options?.shell === "string" ? (initial.options.shell as string) : "",
@@ -2375,7 +2377,7 @@ export function AssetEditor({
     typeof initial?.options?.cwd === "string" ? (initial.options.cwd as string) : "",
   );
   const [jumpAssetId, setJumpAssetId] = useState(
-    typeof initial?.options?.jumpAssetId === "string" ? (initial.options.jumpAssetId as string) : "",
+    typeof seedOptions?.jumpAssetId === "string" ? seedOptions.jumpAssetId : "",
   );
   const [viaAssetId, setViaAssetId] = useState(
     assetKindFields(initial?.kind ?? "").via !== null && typeof initial?.options?.viaAssetId === "string"
@@ -2404,14 +2406,14 @@ export function AssetEditor({
   const wakeErrors = validateWakeOptions(wakeOptions);
   const patchWake = (patch: Partial<WakeOptions>) => setWakeOptions((current) => ({ ...current, ...patch }));
   const [proxyCommand, setProxyCommand] = useState(
-    typeof initial?.options?.proxyCommand === "string" ? (initial.options.proxyCommand as string) : "",
+    typeof seedOptions?.proxyCommand === "string" ? seedOptions.proxyCommand : "",
   );
-  const [forwardAgent, setForwardAgent] = useState(initial?.options?.forwardAgent === true);
+  const [forwardAgent, setForwardAgent] = useState(seedOptions?.forwardAgent === true);
   const [agentSocket, setAgentSocket] = useState(
-    typeof initial?.options?.agentSocket === "string" ? (initial.options.agentSocket as string) : "",
+    typeof seedOptions?.agentSocket === "string" ? seedOptions.agentSocket : "",
   );
   const [certPath, setCertPath] = useState(
-    typeof initial?.options?.certPath === "string" ? (initial.options.certPath as string) : "",
+    typeof seedOptions?.certPath === "string" ? seedOptions.certPath : "",
   );
   const [startupCommand, setStartupCommand] = useState(
     typeof initial?.options?.startupCommand === "string" ? (initial.options.startupCommand as string) : "",
@@ -2449,7 +2451,9 @@ export function AssetEditor({
   const { restricted: serverLimited, text: serverText } = useServerAccountRestrictions();
   const [advancedOpen, setAdvancedOpen] = useState(
     terminalMode !== "auto" ||
-      (serverLimited && (!!proxyCommand || forwardAgent || !!agentSocket || !!certPath)),
+      (serverLimited && (!!proxyCommand || forwardAgent || !!agentSocket || !!certPath)) ||
+      // A drafted connection (a pasted ssh command) shows the advanced settings it filled in for review.
+      (!initial && (!!jumpAssetId || !!proxyCommand || forwardAgent || !!agentSocket || !!certPath)),
   );
   const pushToast = useUi((s) => s.pushToast);
   const [saving, setSaving] = useState(false);
@@ -2632,7 +2636,7 @@ export function AssetEditor({
 
   const webFiles = browserFilesAvailable();
   const [keyOrigin, setKeyOrigin] = useState<"ref" | "vault">(
-    boundIsRefKey || initial?.keyPath ? "ref" : "vault",
+    boundIsRefKey || initial?.keyPath || (!initial && draft?.keyPath) ? "ref" : "vault",
   );
   const keyOriginTouchedRef = useRef(false);
   const [vaultMode, setVaultMode] = useState<"new" | "existing">(

@@ -6,6 +6,8 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -452,6 +454,7 @@ func (e *Engine) applyRemoteObject(ctx context.Context, userID string, object Wi
 		}
 	}
 	payloadHash := objectPayloadHash(plaintext)
+	warningsBefore := len(report.Warnings)
 	applied, identical := e.applyDecryptedObject(ctx, object.ID, kind, plaintext, report, userID)
 	report.PullSkipped++
 	if applied {
@@ -460,13 +463,64 @@ func (e *Engine) applyRemoteObject(ctx context.Context, userID string, object Wi
 	}
 	switch {
 	case report.hasUnresolvedRef(object.ID):
-		// Reference-degraded apply: not reconciled; the next round re-pulls and recovers once the dependency arrives.
+		// Reference-degraded apply: not reconciled. A group or asset is retried at the end of this pull in case a
+		// later object supplies the reference; otherwise the next round re-pulls and recovers once the dependency arrives.
+		if kind == KindGroup || kind == KindAsset {
+			if report.degraded == nil {
+				report.degraded = map[string]degradedObject{}
+			}
+			// One pull can return an object twice (by ID, then again from the cursor); keep every warning it added.
+			previous := report.degraded[object.ID]
+			report.degraded[object.ID] = degradedObject{
+				object: object, kind: kind, plaintext: plaintext, applied: applied || previous.applied,
+				warnings: append(previous.warnings, report.Warnings[warningsBefore:]...),
+			}
+		}
 	case applied || identical:
 		e.syncStatePut(ctx, userID, object.ID, &payloadHash, hashBlob(object.Blob))
 	default:
 		e.syncStatePut(ctx, userID, object.ID, nil, hashBlob(object.Blob))
 	}
 	return nil
+}
+
+// settleDegradedRefs re-applies the groups and assets this round applied with a cleared reference once the
+// referenced object has arrived later in the same round, through the same degraded-form restore the next round
+// would use. A restored object is reconciled, and the warning that called its reference cleared is withdrawn.
+// It repeats while it makes progress, so a chain of such references settles in one round.
+func (e *Engine) settleDegradedRefs(ctx context.Context, userID string, report *SyncReport) {
+	for progress := true; progress && len(report.degraded) > 0; {
+		progress = false
+		for _, id := range slices.Sorted(maps.Keys(report.degraded)) {
+			pending := report.degraded[id]
+			// A scratch report: an object whose reference is still missing must not warn or count again.
+			retry := &SyncReport{}
+			applied, identical := e.applyDecryptedObject(ctx, id, pending.kind, pending.plaintext, retry, userID)
+			if retry.hasUnresolvedRef(id) || (!applied && !identical) {
+				continue
+			}
+			progress = true
+			delete(report.degraded, id)
+			delete(report.unresolvedRefs, id)
+			for kind := range retry.changedKinds {
+				report.markChanged(kind)
+			}
+			if applied && !pending.applied {
+				report.Applied++
+				report.PullSkipped--
+			}
+			for _, warning := range pending.warnings {
+				if index := slices.Index(report.Warnings, warning); index >= 0 {
+					report.Warnings = slices.Delete(report.Warnings, index, index+1)
+				}
+			}
+			for _, warning := range retry.Warnings {
+				report.warnf("%s", warning)
+			}
+			payloadHash := objectPayloadHash(pending.plaintext)
+			e.syncStatePut(ctx, userID, id, &payloadHash, hashBlob(pending.object.Blob))
+		}
+	}
 }
 
 // quarantineObject records the blob hash of an undecryptable object to avoid re-pulling it every round and prevent an automatic local push from overwriting it.
@@ -512,9 +566,9 @@ func (e *Engine) applyGroupObject(ctx context.Context, plaintext []byte, report 
 			}
 			unresolvedParent = !found || deleted.Kind != KindGroup || deleted.DeletedAt < payload.UpdatedAt
 			if unresolvedParent {
-				report.warnf(msg.T("The parent %s of group %s has not been synced yet; imported as a top-level group for now and restored automatically once the parent arrives"), payload.ID, *payload.ParentID)
+				report.warnf(msg.T("The parent %s of group %s has not been synced yet; imported as a top-level group for now and restored automatically once the parent arrives"), *payload.ParentID, payload.ID)
 			} else {
-				report.warnf(msg.T("The parent %s of group %s has been deleted; imported as a top-level group"), payload.ID, *payload.ParentID)
+				report.warnf(msg.T("The parent %s of group %s has been deleted; imported as a top-level group"), *payload.ParentID, payload.ID)
 			}
 		} else if err != nil {
 			report.warnf(msg.T("Unable to check the parent of group %s: %v"), payload.ID, err)
@@ -526,7 +580,7 @@ func (e *Engine) applyGroupObject(ctx context.Context, plaintext []byte, report 
 	if payload.DefaultCredID != nil {
 		if _, err := e.store.CredentialGetRow(ctx, *payload.DefaultCredID); isNotFound(err) {
 			unresolvedCred = true
-			report.warnf(msg.T("The default credential %s of group %s has not been synced to this machine yet; the reference was cleared temporarily and will be restored automatically after the credential syncs"), payload.ID, *payload.DefaultCredID)
+			report.warnf(msg.T("The default credential %s of group %s has not been synced to this machine yet; the reference was cleared temporarily and will be restored automatically after the credential syncs"), *payload.DefaultCredID, payload.ID)
 		} else if err != nil {
 			report.warnf(msg.T("Unable to check the default credential of group %s: %v"), payload.ID, err)
 			return false, false

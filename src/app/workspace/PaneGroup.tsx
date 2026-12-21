@@ -200,6 +200,7 @@ export function PaneGroup({
   const setActiveTab = useUi((s) => s.setActiveTab);
   const moveTabToPane = useUi((s) => s.moveTabToPane);
   const moveTabInPane = useUi((s) => s.moveTabInPane);
+  const setActivePane = useUi((s) => s.setActivePane);
   const splitPaneWithTab = useUi((s) => s.splitPaneWithTab);
   const toggleZoomPane = useUi((s) => s.toggleZoomPane);
   // The single-pane view already shows one pane full size, so a zoom has no effect there.
@@ -484,6 +485,9 @@ export function PaneGroup({
                     const from = pane.tabs.findIndex((x) => x.id === source.tabId);
                     if (from < 0 || over < 0) return;
                     moveTab(from, before ? (from < over ? over - 1 : over) : from < over ? over : over + 1);
+                    // A drop is a pointer interaction with this pane: focus it so an inactive split pane does not keep
+                    // its dimmed tabs after the reorder. The active tab stays as it was.
+                    setActivePane(pane.id, workspaceId);
                   }}
                   onKeyDown={(e) => {
                     if ((e.key === "F10" && e.shiftKey) || e.key === "ContextMenu") {

@@ -166,8 +166,20 @@ function sanitizeQuickTarget(raw: unknown): QuickWorkspaceTarget | undefined {
   const authKind = raw.authKind;
   if (!id || !host || typeof port !== "number" || !Number.isInteger(port) || port < 1 || port > 65535) return undefined;
   if (username !== null && typeof username !== "string") return undefined;
-  if (authKind !== "agent" && authKind !== "password") return undefined;
-  return { id, host, port, username, authKind };
+  if (authKind !== "agent" && authKind !== "password" && authKind !== "key") return undefined;
+  const keyPath = optStr(raw.keyPath)?.trim();
+  if (authKind === "key" && !keyPath) return undefined;
+  const text = (value: unknown) => optStr(value)?.trim() || undefined;
+  const options = {
+    keyPath: authKind === "key" ? keyPath : undefined,
+    certPath: text(raw.certPath),
+    agentSocket: text(raw.agentSocket),
+    forwardAgent: raw.forwardAgent === true ? true : undefined,
+    proxyCommand: text(raw.proxyCommand),
+    jumpAssetId: text(raw.jumpAssetId),
+  };
+  const present = Object.fromEntries(Object.entries(options).filter(([, value]) => value !== undefined));
+  return { id, host, port, username, authKind, ...present };
 }
 
 function uniquePanes(panes: Pane[]): Pane[] {

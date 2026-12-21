@@ -53,17 +53,22 @@ async function runQuickConnectTarget(
   if (!currentConnectionEpoch(epoch)) return { ok: false, canceled: true };
   const { pushToast } = useUi.getState();
   const display = formatQuickConnectTarget(target);
-  const password = await promptQuickConnectPassword(display);
+  // A key from a pasted ssh -i signs in on its own, so no password is asked for.
+  const keyPath = target.keyPath?.trim() || null;
+  const password = keyPath ? "" : await promptQuickConnectPassword(display);
   if (!currentConnectionEpoch(epoch)) return { ok: false, canceled: true };
   if (password === null) return { ok: false, canceled: true };
+  const authKind = keyPath ? "key" : password ? "password" : "agent";
   try {
     const info = await connectWithHostKeyConfirm(() =>
       sessionApi.connectQuick({
         host: target.host,
         port: target.port,
         ...(target.username ? { username: target.username } : {}),
-        authKind: password ? "password" : "agent",
+        authKind,
         ...(password ? { password } : {}),
+        ...(keyPath ? { keyPath } : {}),
+        ...sshCommandOptions(target),
       }),
       () => currentConnectionEpoch(epoch),
     );
@@ -72,12 +77,15 @@ async function runQuickConnectTarget(
       pushToast("info", t("Connection canceled"));
       return { ok: false, canceled: true };
     }
+    // The workspace keeps the key file and ssh command options so a reconnect signs in the same way.
     await openConnectedAssetSession(info, { id: "", name: info.name, kind: "ssh" }, options, {
       id: nextTabId("quick-target"),
       host: target.host,
       port: target.port,
       username: target.username,
-      authKind: password ? "password" : "agent",
+      authKind,
+      ...(keyPath ? { keyPath } : {}),
+      ...sshCommandOptions(target),
     });
     return { ok: true };
   } catch (e) {
@@ -87,6 +95,17 @@ async function runQuickConnectTarget(
     if (!options?.silent) pushToast("error", message);
     return { ok: false, error: message };
   }
+}
+
+// sshCommandOptions are the options of a pasted ssh command that a temporary connection passes on.
+function sshCommandOptions(target: QuickConnectTarget) {
+  return {
+    ...(target.certPath ? { certPath: target.certPath } : {}),
+    ...(target.agentSocket ? { agentSocket: target.agentSocket } : {}),
+    ...(target.forwardAgent ? { forwardAgent: true } : {}),
+    ...(target.proxyCommand ? { proxyCommand: target.proxyCommand } : {}),
+    ...(target.jumpAssetId ? { jumpAssetId: target.jumpAssetId } : {}),
+  };
 }
 
 interface SaveQuickConnectAttempt {

@@ -371,7 +371,13 @@ describe("command palette workspace actions", () => {
     const alpha = [...mounted!.container.querySelectorAll('[role="option"]')].find((o) => o.textContent?.startsWith("alpha-workspace"));
     expect(alpha?.textContent).toContain("Current");
     setInputValue(searchInput(mounted!.container), "Open workspaces");
-    expect(mounted!.container.querySelectorAll('[role="option"]')).toHaveLength(2);
+    // The section lists both open workspaces; other kinds of results (a matching setting) may follow it.
+    const workspaceOptions = [...mounted!.container.querySelectorAll('[role="option"]')]
+      .map((o) => o.textContent ?? "")
+      .filter((text) => text.includes("-workspace"));
+    expect(workspaceOptions).toHaveLength(2);
+    expect(workspaceOptions[0]).toMatch(/^alpha-workspace/);
+    expect(workspaceOptions[1]).toMatch(/^beta-workspace/);
 
     click(optionByText(mounted!.container, "beta-workspace"));
 

@@ -137,6 +137,20 @@ Section "NexTerm" SEC01
   !insertmacro NEXTERM_SWEEP_UPDATE_BACKUPS
 SectionEnd
 
+;; Set by un.onInit when the user asks the uninstaller to delete their NexTerm data. It stays 0 in silent
+;; mode (/S): the in-app updater runs only the installer silently, never the uninstaller, and an unattended
+;; uninstall must not delete data nobody confirmed.
+Var DeleteUserData
+
+Function un.onInit
+  StrCpy $DeleteUserData "0"
+  ${IfNot} ${Silent}
+    MessageBox MB_YESNO|MB_ICONQUESTION|MB_DEFBUTTON2 "Also delete your NexTerm data on this computer?$\r$\n$\r$\nThis removes hosts, credentials and keys, snippets, AI conversations and memory, settings, logs and caches. Data on a sync server is kept.$\r$\n$\r$\nChoose No to keep the data for a later reinstall." /SD IDNO IDNO keep_user_data
+    StrCpy $DeleteUserData "1"
+    keep_user_data:
+  ${EndIf}
+FunctionEnd
+
 Section "Uninstall"
   SetShellVarContext current
   Delete "$DESKTOP\NexTerm.lnk"
@@ -166,4 +180,15 @@ Section "Uninstall"
     DeleteRegKey HKCU "Software\Classes\CLSID\$0"
   ${EndIf}
   DeleteRegKey HKCU "Software\Classes\AppUserModelId\NexTerm"
+  ${If} $DeleteUserData == "1"
+    ; The desktop data directory (platform.DesktopPaths: %USERPROFILE%\.config\nexterm), the persistent
+    ; terminal component state shared with the device agent (platform.SharedHelperStateDir) and the WebView2
+    ; profile Wails keeps in %APPDATA%\<executable name>. %LOCALAPPDATA%\NexTerm is also the device agent's data
+    ; directory, so only the shared entry is removed there.
+    RMDir /r "$PROFILE\.config\nexterm"
+    RMDir "$PROFILE\.config"
+    RMDir /r "$LOCALAPPDATA\NexTerm\shared"
+    RMDir "$LOCALAPPDATA\NexTerm"
+    RMDir /r "$APPDATA\${NEXTERM_EXE_NAME}"
+  ${EndIf}
 SectionEnd

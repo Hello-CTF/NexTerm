@@ -69,6 +69,14 @@ func run(args []string) int {
 		fmt.Fprintln(os.Stderr, "nexterm-desktop:", applog.RedactText(err.Error()))
 		return 1
 	}
+	// A pending erase waits for the relaunch of the instance that asked for it.
+	requesterExited := func(pid int) bool { return waitForProcessExit(pid, 0) }
+	if !localEraseRequesterRunning(paths.DataDir, restartWaitPID, requesterExited) {
+		if err := applyPendingLocalErase(paths.DataDir, eraseSharedHelperDir(invocation.DataDir), previousExited, stopHelperForErase); err != nil {
+			fmt.Fprintln(os.Stderr, "nexterm-desktop:", applog.RedactText(err.Error()))
+			return showStartupError(paths, "", err, slog.New(slog.NewTextHandler(os.Stderr, nil)), desktopBrandIcon(invocation.WebRoot))
+		}
+	}
 	if err := paths.Prepare(); err != nil {
 		fmt.Fprintln(os.Stderr, "nexterm-desktop:", applog.RedactText(err.Error()))
 		return 1

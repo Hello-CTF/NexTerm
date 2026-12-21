@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io/fs"
 	"net"
 	"net/url"
 	"os"
@@ -307,6 +308,11 @@ func (c *productionConnector) sshConfigHop(ctx context.Context, options producti
 	if options.Username == "" {
 		options.Username = "root"
 	}
+	// Paths are read on this machine: a leading "~" (typed in the editor or pasted from an ssh command) is this
+	// user's home, which also keeps a synced asset's key path usable on each of the user's machines.
+	options.KeyPath = expandHomePath(options.KeyPath)
+	options.CertPath = expandHomePath(options.CertPath)
+	options.AgentSocket = expandHomePath(options.AgentSocket)
 	if (options.ForwardAgent || options.AuthKind == "agent") && options.AgentSocket == "" && os.Getenv("SSH_AUTH_SOCK") == "" {
 		return ssh.Config{}, ipc.NewError(ipc.CodeBadParam, msg.T("The SSH agent is enabled but its socket is not configured, and the SSH_AUTH_SOCK environment variable is empty"))
 	}
@@ -453,6 +459,12 @@ func productionAssetOptionsFromRow(row store.ResolvedAsset) (productionAssetOpti
 
 func (c *productionConnector) keyAuth(ctx context.Context, options productionAssetOptions) (ssh.AuthConfig, error) {
 	auth := ssh.AuthConfig{Method: ssh.AuthKey, KeyPath: options.KeyPath, CertPath: options.CertPath}
+	// A key path names a file on the machine that saved it; after a sync it may not exist here.
+	if auth.KeyPath != "" {
+		if _, err := os.Stat(auth.KeyPath); errors.Is(err, fs.ErrNotExist) {
+			return auth, ipc.BadParam(msg.Errorf("The private key file %s does not exist on this machine. Choose a key file on this machine, or keep the key in the credential vault so it syncs", auth.KeyPath))
+		}
+	}
 	if options.CredID == "" {
 		if auth.KeyPath == "" {
 			return auth, ipc.BadParam(msg.New("SSH key authentication needs a private key path or a private-key credential"))

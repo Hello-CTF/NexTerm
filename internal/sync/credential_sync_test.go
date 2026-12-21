@@ -186,8 +186,7 @@ func TestEngineCredentialPullDeferredWhileVaultLocked(t *testing.T) {
 	if err != nil || secret != "s3cret-拉取" {
 		t.Fatalf("deviceB secret=%q err=%v", secret, err)
 	}
-	// Catch-up order is unspecified (credential and asset catch up in the same batch): one more sync round must restore the asset reference.
-	syncDevice(t, deviceB, server, "alice", "alice-pw-123")
+	// Catch-up order is unspecified (credential and asset catch up in the same batch); the first round after unlock restores the asset reference.
 	asset, err = deviceB.db.AssetGet(ctx, assetID)
 	if err != nil {
 		t.Fatal(err)

@@ -707,6 +707,53 @@ export function useTerminalPrefs(): TerminalPrefs {
   return useSyncExternalStore(subscribeTerminalPrefs, getTerminalPrefs);
 }
 
+// The workspace tab bar is a per-device layout choice (a small window may want the room), so it is kept in this
+// browser's storage only and never written to the account.
+export const WORKSPACE_TAB_BAR_STORAGE_KEY = "nexterm.workspaceTabBar.v1";
+
+function loadWorkspaceTabBar(): boolean {
+  try {
+    const raw = localStorage.getItem(WORKSPACE_TAB_BAR_STORAGE_KEY);
+    const stored = raw ? (JSON.parse(raw) as { show?: unknown }) : {};
+    return stored.show !== false;
+  } catch {
+    return true;
+  }
+}
+
+let workspaceTabBar = loadWorkspaceTabBar();
+const workspaceTabBarListeners = new Set<() => void>();
+
+export function getShowWorkspaceTabBar(): boolean {
+  return workspaceTabBar;
+}
+
+export function setShowWorkspaceTabBar(value: boolean): void {
+  if (workspaceTabBar === value) return;
+  workspaceTabBar = value;
+  try {
+    localStorage.setItem(WORKSPACE_TAB_BAR_STORAGE_KEY, JSON.stringify({ show: value }));
+  } catch {
+  }
+  for (const listener of workspaceTabBarListeners) listener();
+}
+
+function subscribeWorkspaceTabBar(listener: () => void): () => void {
+  workspaceTabBarListeners.add(listener);
+  return () => {
+    workspaceTabBarListeners.delete(listener);
+  };
+}
+
+export function useShowWorkspaceTabBar(): boolean {
+  return useSyncExternalStore(subscribeWorkspaceTabBar, getShowWorkspaceTabBar);
+}
+
+export function reloadWorkspaceTabBarForTest(): void {
+  workspaceTabBar = loadWorkspaceTabBar();
+  for (const listener of workspaceTabBarListeners) listener();
+}
+
 export type UiFontPreset = number;
 export type TerminalFontFamily = "cascadia" | "system" | "jetbrains-mono" | "fira-code" | "source-code-pro" | "menlo" | "consolas";
 export type TerminalThemePref = "dark" | "light" | "interface";

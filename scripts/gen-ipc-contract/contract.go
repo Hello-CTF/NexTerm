@@ -43,6 +43,7 @@ var contractScopes = []scopeSpec{
 	{name: "forward-rule", prefixes: []string{"forward_rule_"}},
 	{name: "state-rule", prefixes: []string{"state_rule_"}},
 	{name: "diagnostics", prefixes: []string{"diagnostics_"}},
+	{name: "local-erase", prefixes: []string{"local_data_erase_"}},
 	{name: "services", prefixes: []string{"services_"}},
 	{name: "inventory", prefixes: []string{"inventory_"}},
 	{name: "production", prefixes: []string{"production_"}},

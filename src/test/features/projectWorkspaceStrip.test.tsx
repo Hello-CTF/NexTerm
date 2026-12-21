@@ -16,6 +16,13 @@ import { resetRemoteStatusForTest, setRemoteStatus } from "../../features/remote
 import { terminalApi, type Asset, type AssetGroup, type HelperOperationResult } from "../../ipc/commands";
 import { HelperPanelHost } from "../../features/terminal/HelperPanelHost";
 import { useHelperPanel } from "../../features/terminal/helperPanel";
+import {
+  WORKSPACE_TAB_BAR_STORAGE_KEY,
+  getShowWorkspaceTabBar,
+  registerAccountPreferenceStore,
+  reloadWorkspaceTabBarForTest,
+  setShowWorkspaceTabBar,
+} from "../../app/preferences";
 
 const dialogMocks = vi.hoisted(() => ({ ask: vi.fn() }));
 vi.mock("../../ui/dialogs", async (importOriginal) => ({ ...(await importOriginal<typeof import("../../ui/dialogs")>()), ask: dialogMocks.ask }));
@@ -100,6 +107,12 @@ function renderStrip(activeProject: ProjectFocus, onSelect = vi.fn(), onReorder?
   return onSelect;
 }
 
+function workspaceTab(id: string): HTMLButtonElement {
+  const tab = mounted?.container.querySelector<HTMLButtonElement>(`[data-project-workspace-id="${id}"]`);
+  if (!tab) throw new Error(`Workspace tab not found: ${id}`);
+  return tab;
+}
+
 function stripWorkspaceIds(): string[] {
   return [...(mounted?.container.querySelectorAll("[data-project-workspace-id]") ?? [])]
     .map((node) => node.getAttribute("data-project-workspace-id") as string);
@@ -111,6 +124,8 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  localStorage.removeItem(WORKSPACE_TAB_BAR_STORAGE_KEY);
+  reloadWorkspaceTabBarForTest();
   resetRemoteStatusForTest();
   dialogMocks.ask.mockReset();
   mounted?.unmount();
@@ -118,9 +133,55 @@ afterEach(() => {
 });
 
 describe("ProjectWorkspaceStrip", () => {
-  it("keeps the existing all view by rendering nothing", () => {
-    renderStrip(ALL_PROJECTS);
-    expect(mounted?.container.childElementCount).toBe(0);
+  it("shows every open workspace under All", () => {
+    const onSelect = renderStrip(ALL_PROJECTS);
+    expect(stripWorkspaceIds()).toEqual(["ws-root", "ws-child", "ws-other", "ws-free", "ws-quick"]);
+    expect(mounted?.container.querySelector('[role="tablist"]')?.getAttribute("aria-label")).toBe("All workspace");
+
+    click(workspaceTab("ws-other"));
+    expect(onSelect).toHaveBeenCalledWith("ws-other");
+  });
+
+  it("reorders across projects under All by workspace id", () => {
+    const onReorder = vi.fn();
+    renderStrip(ALL_PROJECTS, vi.fn(), onReorder);
+    const other = workspaceTab("ws-other");
+    act(() => other.focus());
+    act(() => {
+      other.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight", ctrlKey: true, shiftKey: true, bubbles: true, cancelable: true }));
+    });
+    expect(onReorder).toHaveBeenCalledWith("ws-other", "ws-free", false);
+  });
+
+  it("hides under every focus while the device-local tab bar setting is off, without writing to the account", async () => {
+    const account = { getView: vi.fn().mockResolvedValue({ defaults: {}, overrides: {} }), putOverrides: vi.fn(), deleteOverrides: vi.fn() };
+    registerAccountPreferenceStore(account);
+    await flush();
+    try {
+      act(() => setShowWorkspaceTabBar(false));
+      renderStrip(ALL_PROJECTS);
+      expect(mounted?.container.childElementCount).toBe(0);
+      mounted?.unmount();
+      renderStrip(projectFocusForGroup("p1"));
+      expect(mounted?.container.childElementCount).toBe(0);
+      expect(JSON.parse(localStorage.getItem(WORKSPACE_TAB_BAR_STORAGE_KEY) ?? "{}")).toEqual({ show: false });
+
+      act(() => setShowWorkspaceTabBar(true));
+      expect(stripWorkspaceIds()).toEqual(["ws-root", "ws-child"]);
+      expect(account.putOverrides).not.toHaveBeenCalled();
+      expect(account.deleteOverrides).not.toHaveBeenCalled();
+    } finally {
+      registerAccountPreferenceStore(null);
+    }
+  });
+
+  it("reads the tab bar setting from this device's storage", () => {
+    localStorage.setItem(WORKSPACE_TAB_BAR_STORAGE_KEY, JSON.stringify({ show: false }));
+    reloadWorkspaceTabBarForTest();
+    expect(getShowWorkspaceTabBar()).toBe(false);
+    localStorage.removeItem(WORKSPACE_TAB_BAR_STORAGE_KEY);
+    reloadWorkspaceTabBarForTest();
+    expect(getShowWorkspaceTabBar()).toBe(true);
   });
 
   it("shows only the selected top-level project, including nested groups", () => {
@@ -456,6 +517,76 @@ describe("ProjectWorkspaceStrip reorder", () => {
       root.dispatchEvent(dragEvent("drop", dt, { clientX: 10 }));
     });
     expect(onReorder).not.toHaveBeenCalled();
+  });
+
+  // A drop that reorders moves the source tab in the DOM, and the webview may then never deliver its dragend.
+  it("clears the dragged look on drop even when the source never receives dragend", () => {
+    const onReorder = renderReorderStrip();
+    const root = workspaceButton("ws-root");
+    const child = workspaceButton("ws-child");
+    stubRect(child, 100, 80);
+    const dt = makeDataTransfer();
+
+    act(() => {
+      root.dispatchEvent(dragEvent("dragstart", dt));
+    });
+    act(() => {
+      child.dispatchEvent(dragEvent("dragover", dt, { clientX: 110 }));
+    });
+    act(() => {
+      child.dispatchEvent(dragEvent("drop", dt, { clientX: 110 }));
+    });
+
+    expect(onReorder).toHaveBeenCalledWith("ws-root", "ws-child", true);
+    expect(workspaceButton("ws-root").className).not.toContain("nx-drag-source");
+    expect(workspaceButton("ws-child").className).not.toContain("nx-drop-before");
+  });
+
+  it("clears the dragged look when the drag ends elsewhere without a dragend on the source", async () => {
+    renderReorderStrip();
+    const root = workspaceButton("ws-root");
+    const dt = makeDataTransfer();
+
+    act(() => {
+      root.dispatchEvent(dragEvent("dragstart", dt));
+    });
+    // Pointer events of the gesture that started the drag do not end it.
+    act(() => {
+      window.dispatchEvent(new MouseEvent("mousemove"));
+    });
+    expect(root.className).toContain("nx-drag-source");
+
+    // The first mouse event after the drag means it is over, wherever it was dropped.
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+    act(() => {
+      window.dispatchEvent(new MouseEvent("mousemove"));
+    });
+    expect(root.className).not.toContain("nx-drag-source");
+  });
+
+  it("clears the dragged look on Escape and on a drop outside the strip", () => {
+    renderReorderStrip();
+    const root = workspaceButton("ws-root");
+    const dt = makeDataTransfer();
+
+    act(() => {
+      root.dispatchEvent(dragEvent("dragstart", dt));
+    });
+    act(() => {
+      window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
+    });
+    expect(root.className).not.toContain("nx-drag-source");
+
+    act(() => {
+      root.dispatchEvent(dragEvent("dragstart", dt));
+    });
+    expect(root.className).toContain("nx-drag-source");
+    act(() => {
+      document.body.dispatchEvent(dragEvent("drop", dt));
+    });
+    expect(root.className).not.toContain("nx-drag-source");
   });
 
   it("moves a workspace with Ctrl+Shift+ArrowRight and keeps focus on it", () => {

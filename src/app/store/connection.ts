@@ -839,6 +839,12 @@ export async function reconnectDeadHost(
       ...(target.username ? { username: target.username } : {}),
       authKind: target.authKind,
       ...(password ? { password } : {}),
+      ...(target.authKind === "key" && target.keyPath ? { keyPath: target.keyPath } : {}),
+      ...(target.certPath ? { certPath: target.certPath } : {}),
+      ...(target.agentSocket ? { agentSocket: target.agentSocket } : {}),
+      ...(target.forwardAgent ? { forwardAgent: true } : {}),
+      ...(target.proxyCommand ? { proxyCommand: target.proxyCommand } : {}),
+      ...(target.jumpAssetId ? { jumpAssetId: target.jumpAssetId } : {}),
     }), isCurrent));
   }
   if (ws.assetKind === "local") return finish(sessionApi.connectLocal());

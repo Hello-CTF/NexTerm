@@ -1467,6 +1467,18 @@
       "channel": false,
       "stream": "none"
     },
+    "local_data_erase_prepare": {
+      "scope": "local-erase",
+      "nested": false,
+      "channel": false,
+      "stream": "none"
+    },
+    "local_data_erase_restart": {
+      "scope": "local-erase",
+      "nested": false,
+      "channel": false,
+      "stream": "none"
+    },
     "local_file_read": {
       "scope": "local-file",
       "nested": false,
