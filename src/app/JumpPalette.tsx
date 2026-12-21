@@ -1,4 +1,4 @@
-import { Fragment, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from "react";
+import { Fragment, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ComponentProps, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { defaultRangeExtractor, useVirtualizer, type Range } from "@tanstack/react-virtual";
 import {
@@ -39,8 +39,11 @@ import { isMac } from "./platform";
 import { IconDownload, IconLoader, IconPlus, IconSave, IconSearch, IconSettings, IconSparkles, IconTerminal, assetIcon } from "../ui/icons";
 import {
   formatQuickConnectTarget,
+  isSshCommandQuery,
   parseQuickConnectTarget,
+  parseSshCommand,
   type QuickConnectTarget,
+  type SshCommandJump,
 } from "./quickConnectTarget";
 import {
   freezeOrder,
@@ -80,7 +83,8 @@ const STRONG_MATCH_TIER = 2;
 // JumpScope picks what the palette lists: everything, hosts only (quick connect) or database assets only.
 export type JumpScope = "all" | "hosts" | "database";
 
-type QuickRow = { kind: "quick"; mode: "temporary" | "save"; target: QuickConnectTarget; label: string };
+// review: the target came from a pasted ssh command, so saving opens the asset editor filled in from it.
+type QuickRow = { kind: "quick"; mode: "temporary" | "save"; target: QuickConnectTarget; label: string; review?: boolean };
 type SettingRow = { kind: "setting"; result: SettingsSearchResult };
 type AskAiRow = { kind: "ai"; text: string };
 type JumpRow =
@@ -120,6 +124,43 @@ function MatchText({ text, query, keywords }: { text: string; query: string; key
 // The Alt+N row shortcut as the platform writes it: the Option glyph on macOS, "Alt+" elsewhere.
 function altDigitHint(digit: number): string {
   return isMac() ? `⌥${digit}` : `Alt+${digit}`;
+}
+
+// findJumpAsset picks the saved SSH asset that stands for an ssh -J hop: one at the hop's host and port, or one whose
+// name is the hop's alias, with the hop's user if it names one.
+export function findJumpAsset(assets: readonly Asset[], jump: SshCommandJump): Asset | null {
+  const host = jump.host.toLowerCase();
+  return (
+    assets.find((asset) => {
+      if (asset.kind !== "ssh" || asset.deletedAt) return false;
+      if (jump.username && (asset.username ?? "").trim() !== jump.username) return false;
+      const assetPort = asset.port ?? 22;
+      if ((asset.host ?? "").trim().toLowerCase() === host) return assetPort === jump.port;
+      return asset.name.trim().toLowerCase() === host && (!jump.explicitPort || assetPort === jump.port);
+    }) ?? null
+  );
+}
+
+// sshCommandDraft fills the asset editor from a pasted ssh command.
+type AssetDraft = NonNullable<ComponentProps<typeof AssetEditor>["draft"]>;
+
+function sshCommandDraft(target: QuickConnectTarget): AssetDraft {
+  const options: Record<string, unknown> = {};
+  if (target.jumpAssetId) options.jumpAssetId = target.jumpAssetId;
+  if (target.proxyCommand) options.proxyCommand = target.proxyCommand;
+  if (target.forwardAgent) options.forwardAgent = true;
+  if (target.agentSocket) options.agentSocket = target.agentSocket;
+  if (target.certPath) options.certPath = target.certPath;
+  return {
+    kind: "ssh",
+    name: formatQuickConnectTarget(target),
+    host: target.host,
+    port: target.port,
+    username: target.username ?? "",
+    authKind: target.keyPath ? "key" : "password",
+    ...(target.keyPath ? { keyPath: target.keyPath } : {}),
+    options,
+  };
 }
 
 function rowKey(row: JumpRow): string {
@@ -237,6 +278,7 @@ export function JumpPalette({
   const [pendingQuick, setPendingQuick] = useState<"temporary" | "save" | null>(null);
   const [problemKey, setProblemKey] = useState<string | null>(null);
   const [creating, setCreating] = useState(false);
+  const [creatingDraft, setCreatingDraft] = useState<AssetDraft | undefined>(undefined);
   const [importing, setImporting] = useState(false);
   const quickPendingRef = useRef(false);
   const inputRef = useRef<HTMLInputElement>(null);
@@ -383,10 +425,20 @@ export function JumpPalette({
     return () => window.clearTimeout(timer);
   }, [probeKey]);
 
-  const quickTarget = useMemo(
-    () => (databaseOnly ? null : parseQuickConnectTarget(query)),
+  const sshCommand = useMemo(
+    () => (databaseOnly || !isSshCommandQuery(query) ? null : parseSshCommand(query)),
     [query, databaseOnly],
   );
+  const sshJumpAsset = useMemo(
+    () => (sshCommand?.jump ? findJumpAsset(assets, sshCommand.jump) : null),
+    [sshCommand, assets],
+  );
+  const sshJumpMissing = Boolean(sshCommand?.jump && !sshJumpAsset);
+  const quickTarget = useMemo<QuickConnectTarget | null>(() => {
+    if (databaseOnly) return null;
+    if (sshCommand) return sshJumpAsset ? { ...sshCommand.target, jumpAssetId: sshJumpAsset.id } : sshCommand.target;
+    return parseQuickConnectTarget(query);
+  }, [query, databaseOnly, sshCommand, sshJumpAsset]);
   useEffect(() => {
     setCursor(0);
   }, [quickTarget, scope]);
@@ -416,13 +468,14 @@ export function JumpPalette({
       const label = formatQuickConnectTarget(quickTarget);
       // The server assembly disabled session_connect_quick (prevent pivoting through the server); web mode only offers "save as asset".
       // A remote desktop has no temporary form: its ticket belongs to a saved asset.
-      if (!WEB && !quickTarget.protocol) list.push({ kind: "quick", mode: "temporary", target: quickTarget, label });
-      list.push({ kind: "quick", mode: "save", target: quickTarget, label });
+      // A jump host that is not a saved asset cannot be dialed through, so a temporary connection is not offered.
+      if (!WEB && !quickTarget.protocol && !sshJumpMissing) list.push({ kind: "quick", mode: "temporary", target: quickTarget, label });
+      list.push({ kind: "quick", mode: "save", target: quickTarget, label, ...(sshCommand ? { review: true } : {}) });
     }
     list.push(...ranked, ...settingRows);
     if (askAiText) list.push({ kind: "ai", text: askAiText });
     return list;
-  }, [quickTarget, ranked, settingRows, askAiText, firstConnect]);
+  }, [quickTarget, ranked, settingRows, askAiText, firstConnect, sshJumpMissing, sshCommand]);
   const localAsset =
     assets.find(
       (asset) =>
@@ -542,6 +595,7 @@ export function JumpPalette({
 
   const onAssetSaved = (asset?: Asset) => {
     setCreating(false);
+    setCreatingDraft(undefined);
     void queryClient.invalidateQueries({ queryKey: ["assets"] });
     void queryClient.invalidateQueries({ queryKey: ["asset-search"] });
     void queryClient.invalidateQueries({ queryKey: ["groups"] });
@@ -553,6 +607,13 @@ export function JumpPalette({
 
   const runQuick = async (row: QuickRow) => {
     if (databaseOnly) return;
+    if (row.mode === "save" && row.review) {
+      // A pasted ssh command carries more than a user@host target, so its asset is reviewed in the editor before
+      // it is saved; saving there connects, as the other save rows do.
+      setCreatingDraft(sshCommandDraft(row.target));
+      setCreating(true);
+      return;
+    }
     if (quickPendingRef.current) return;
     quickPendingRef.current = true;
     setProblemKey(quickConnectionProblemKey(row.target));
@@ -828,7 +889,7 @@ export function JumpPalette({
             </span>
           ) : (
             <span className="nx-command-hint shrink-0 text-[11px]">
-              {row.mode === "temporary" ? t("Do not save asset") : t("Save to asset tree")}
+              {row.mode === "temporary" ? t("Do not save asset") : row.review ? t("Review in the asset editor") : t("Save to asset tree")}
             </span>
           )}
           {numberHint}
@@ -1096,6 +1157,35 @@ export function JumpPalette({
           errorBanner(t("Failed to load the asset list: {value}", { value: describeError(assetsQuery.error) }), () => void assetsQuery.refetch())}
         {showAll && snippetsQuery.isError &&
           errorBanner(t("Failed to load snippet list: {value}", { value: describeError(snippetsQuery.error) }), () => void snippetsQuery.refetch())}
+        {sshCommand && sshCommand.ignored.length > 0 && (
+          <div className="nx-command-error" role="status">
+            <span className="min-w-0 flex-1 break-all">
+              {t("Not used from the ssh command: {options}", { options: sshCommand.ignored.join("  ") })}
+            </span>
+          </div>
+        )}
+        {sshCommand?.target.proxyCommand && (
+          // A proxy command runs on this computer when the connection starts, so it is shown before Enter.
+          <div className="nx-command-error" role="status">
+            <span className="min-w-0 flex-1 break-all">
+              {t("Runs this proxy command on this computer to connect: {command}", { command: sshCommand.target.proxyCommand })}
+            </span>
+          </div>
+        )}
+        {sshCommand?.jump && sshJumpAsset && (
+          <div className="nx-command-error" role="status">
+            <span className="min-w-0 flex-1 truncate">
+              {t("Jump host: the saved asset \"{name}\"", { name: sshJumpAsset.name })}
+            </span>
+          </div>
+        )}
+        {sshCommand?.jump && sshJumpMissing && (
+          <div className="nx-command-error" role="status">
+            <span className="min-w-0 flex-1 break-all">
+              {t("Jump host {host} is not a saved SSH asset. Add it to the asset tree first, then choose it as the jump host when saving; a temporary connection is not offered.", { host: sshCommand.jump.raw })}
+            </span>
+          </div>
+        )}
         {showAll && background.unlisted > 0 && (
           <div className="nx-command-error" role="status">
             <span className="min-w-0 flex-1 truncate">
@@ -1141,7 +1231,11 @@ export function JumpPalette({
     {creating && (
       <AssetEditor
         kind="asset"
-        onClose={() => setCreating(false)}
+        draft={creatingDraft}
+        onClose={() => {
+          setCreating(false);
+          setCreatingDraft(undefined);
+        }}
         onSaved={onAssetSaved}
       />
     )}

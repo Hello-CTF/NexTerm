@@ -3,7 +3,9 @@ package production
 import (
 	"context"
 	"fmt"
+	"os"
 	"os/user"
+	"path/filepath"
 	"strings"
 
 	"github.com/Hello-CTF/NexTerm/internal/ids"
@@ -19,6 +21,14 @@ type sessionQuickConnectRequest struct {
 	AuthKind      string `json:"authKind"`
 	Password      string `json:"password"`
 	AcceptHostKey bool   `json:"acceptHostKey"`
+	// KeyPath is the private key file of authKind "key", as a pasted ssh -i names it; "~" is the user's home.
+	KeyPath string `json:"keyPath"`
+	// The options below come from a pasted ssh command. JumpAssetID names a saved SSH asset to dial through.
+	CertPath     string `json:"certPath"`
+	AgentSocket  string `json:"agentSocket"`
+	ForwardAgent bool   `json:"forwardAgent"`
+	ProxyCommand string `json:"proxyCommand"`
+	JumpAssetID  string `json:"jumpAssetId"`
 }
 
 func (s *terminalCommandService) connectQuick(ctx context.Context, input sessionQuickConnectRequest) (sessionInfoDTO, error) {
@@ -63,8 +73,30 @@ func quickConnectSessionAsset(input sessionQuickConnectRequest) (session.Asset, 
 		}
 		options["authKind"] = "password"
 		options["password"] = input.Password
+	case "key":
+		keyPath := strings.TrimSpace(input.KeyPath)
+		if keyPath == "" {
+			return session.Asset{}, ipc.BadParam(msg.Errorf("Private key authentication requires a private key path"))
+		}
+		options["authKind"] = "key"
+		options["keyPath"] = expandHomePath(keyPath)
 	default:
-		return session.Asset{}, ipc.BadParam(msg.Errorf("Quick connect supports only password or SSH agent authentication"))
+		return session.Asset{}, ipc.BadParam(msg.Errorf("Quick connect supports only password, private key or SSH agent authentication"))
+	}
+	if certPath := strings.TrimSpace(input.CertPath); certPath != "" {
+		options["certPath"] = expandHomePath(certPath)
+	}
+	if agentSocket := strings.TrimSpace(input.AgentSocket); agentSocket != "" {
+		options["agentSocket"] = expandHomePath(agentSocket)
+	}
+	if input.ForwardAgent {
+		options["forwardAgent"] = true
+	}
+	if proxyCommand := strings.TrimSpace(input.ProxyCommand); proxyCommand != "" {
+		options["proxyCommand"] = proxyCommand
+	}
+	if jumpAssetID := strings.TrimSpace(input.JumpAssetID); jumpAssetID != "" {
+		options["jumpAssetId"] = jumpAssetID
 	}
 	if input.AcceptHostKey {
 		options["autoAcceptUnknownHost"] = true
@@ -90,4 +122,20 @@ func quickConnectDefaultUsername() string {
 		return current.Username[index+1:]
 	}
 	return current.Username
+}
+
+// expandHomePath resolves a leading "~" to this user's home the way a shell would have, since the
+// SSH transport opens key, certificate and agent paths as given.
+func expandHomePath(path string) string {
+	if path != "~" && !strings.HasPrefix(path, "~/") && (filepath.Separator != '\\' || !strings.HasPrefix(path, `~\`)) {
+		return path
+	}
+	home, err := os.UserHomeDir()
+	if err != nil || home == "" {
+		return path
+	}
+	if path == "~" {
+		return home
+	}
+	return filepath.Join(home, path[2:])
 }

@@ -12,6 +12,7 @@ import {
   setTerminalFontFamily,
   setTerminalFontSize,
   setTerminalTheme,
+  setShowWorkspaceTabBar,
   setUiFontSize,
   TERMINAL_FONT_FAMILIES,
   TERMINAL_FONT_SIZE_MAX,
@@ -22,6 +23,7 @@ import {
   uiFontSize,
   useAppearancePrefs,
   useResolvedTerminalTheme,
+  useShowWorkspaceTabBar,
   type TerminalContrast,
   type TerminalFontFamily,
   type ResolvedTerminalTheme,
@@ -222,6 +224,7 @@ export function AppearanceCard() {
   const resolvedTheme = useUi((s) => s.resolvedTheme);
   const setThemeMode = useUi((s) => s.setThemeMode);
   const prefs = useAppearancePrefs();
+  const showWorkspaceTabBar = useShowWorkspaceTabBar();
 
   const current =
     themeMode === "system"
@@ -407,6 +410,23 @@ export function AppearanceCard() {
           />
         )}
       </div>
+
+      <label className="mt-3.5 flex cursor-pointer items-start gap-3">
+        <div className="min-w-0 flex-1">
+          <div className="flex items-center gap-2 text-[12.5px] text-neutral-200" data-setting="workspace-tab-bar">
+            {t("Show workspace tab bar")}
+            <SyncScopeBadge scope="local" />
+          </div>
+          <p className="nx-hint mt-0.5">{t("Lists the open workspaces of the selected project above the workspace area, or every open workspace under All.")}</p>
+        </div>
+        <input
+          type="checkbox"
+          className="mt-0.5 h-4 w-4 shrink-0"
+          aria-label={t("Show workspace tab bar")}
+          checked={showWorkspaceTabBar}
+          onChange={(e) => setShowWorkspaceTabBar(e.target.checked)}
+        />
+      </label>
 
       <div className="mt-3.5">
         <div className="mb-1.5 flex items-center gap-2">

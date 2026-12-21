@@ -578,6 +578,7 @@ func productionModules(services ProductionServices) []Module {
 			return nil
 		}})
 	}
+	modules = append(modules, localEraseModule(services))
 	modules = append(modules, Module{Name: "biometric", RegisterCommands: func(dispatcher *ipc.Dispatcher) error {
 		return registerBiometricCommands(dispatcher, platformBiometric{}, biometricVaultState(services))
 	}})

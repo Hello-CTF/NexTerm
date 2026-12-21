@@ -72,8 +72,9 @@ function mountApp(): MountedView {
   return mount(createElement(QueryClientProvider, { client }, createElement(App)));
 }
 
+// The header's glyph; the workspace tab bar carries its own status dot for each workspace.
 function statusImg(): HTMLElement | null {
-  return document.querySelector<HTMLElement>('.nx-ws-status[role="img"]');
+  return document.querySelector<HTMLElement>('header .nx-ws-status[role="img"]');
 }
 
 beforeEach(() => {

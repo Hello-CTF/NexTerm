@@ -18,6 +18,7 @@ import (
 	"github.com/Hello-CTF/NexTerm/internal/kube"
 	"github.com/Hello-CTF/NexTerm/internal/msg"
 	"github.com/Hello-CTF/NexTerm/internal/netguard"
+	"github.com/Hello-CTF/NexTerm/internal/shellenv"
 	"github.com/Hello-CTF/NexTerm/internal/store"
 )
 
@@ -71,11 +72,26 @@ func (a *kubeExecApprovals) ApproveExecPlugin(ctx context.Context, hash string) 
 	return a.database.SettingSet(ctx, kubeExecApprovalsSettingKey, string(data))
 }
 
+// kubeExecPathWait bounds how long the first exec plugin waits for the login-shell environment.
+const kubeExecPathWait = 3 * time.Second
+
+func kubePolicy(database *store.Store, desktop bool) kube.Policy {
+	policy := kube.Policy{LocalKubeconfig: kubeLocalKubeconfig(desktop, runtime.GOOS), Approvals: &kubeExecApprovals{database: database}}
+	if policy.LocalKubeconfig {
+		// A desktop app opened from Finder or the Dock has launchd's minimal PATH; exec plugins live in the
+		// user's shell PATH (Homebrew, the gcloud SDK, krew), like local terminals.
+		policy.ExecPath = func() string {
+			return shellenv.EnvValue(shellenv.Default().Env(kubeExecPathWait), "PATH")
+		}
+	}
+	return policy
+}
+
 func newProductionKubeService(database *store.Store, decryptor db.CredentialDecryptor, sessions dbTunnelSessionManager, desktop bool, egress *netguard.Egress) *kube.Service {
 	jump := newSessionAssetDialer(database, sessions, false)
 	return kube.NewService(
 		kube.NewStoreResolver(database, decryptor),
-		kube.WithPolicy(kube.Policy{LocalKubeconfig: kubeLocalKubeconfig(desktop, runtime.GOOS), Approvals: &kubeExecApprovals{database: database}}),
+		kube.WithPolicy(kubePolicy(database, desktop)),
 		kube.WithDialerFactory(func(ctx context.Context, viaAssetID string) (kube.DialContextFunc, error) {
 			dial, err := jump(ctx, viaAssetID)
 			if err != nil {

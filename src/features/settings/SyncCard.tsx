@@ -42,6 +42,7 @@ import { formatTime } from "../../ui/format";
 import { AuthCard } from "./AuthCard";
 import { DesktopAccountSummary } from "./DesktopAccountSummary";
 import { AccountCard } from "./AccountCard";
+import { EraseLocalDataCard } from "./EraseLocalDataCard";
 import { ServerSecurityLink } from "./ServerSecurityLink";
 import { showSettingsSection } from "./settingsNavigation";
 import { isImeKeyEvent } from "../../ui/imeKeyEvent";
@@ -79,6 +80,7 @@ export function SyncCard() {
       <DesktopLinkCard />
       <AuthCard />
       <AccountCard />
+      <EraseLocalDataCard />
     </>
   );
 }
@@ -1779,12 +1781,22 @@ async function loadSnapshot(dek: Uint8Array, optIn: SyncKindOptIn, idsOverride?:
 }
 
 function computeApplySet(local: LocalEntity[], remote: RemoteObject[]): RemoteObject[] {
-  return remote.filter((r) => {
+  return orderApplySet(remote.filter((r) => {
     const l = local.find((entity) => entity.id === r.id);
     if (!l) return true;
     if (l.payloadHash === r.payloadHash) return false;
     return !localWins(l, r);
-  });
+  }));
+}
+
+// orderApplySet puts the objects others reference ahead of them: the set is applied in batches, and a group or
+// asset applied before its credential has the reference cleared, which a later push would send back to the cloud.
+export function orderApplySet<T extends { kind: string }>(objects: T[]): T[] {
+  const rank = (kind: string) => (kind === "credential" ? 0 : kind === "group" ? 1 : kind === "asset" ? 2 : 3);
+  return objects
+    .map((object, index) => ({ object, index }))
+    .sort((a, b) => rank(a.object.kind) - rank(b.object.kind) || a.index - b.index)
+    .map(({ object }) => object);
 }
 
 async function optInMatches(optIn: SyncKindOptIn, shouldContinue: () => boolean): Promise<boolean> {

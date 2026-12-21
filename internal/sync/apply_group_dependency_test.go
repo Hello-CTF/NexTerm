@@ -37,6 +37,33 @@ func TestApplyObjectsOrdersParentBeforeChildWithinBatch(t *testing.T) {
 	}
 }
 
+func TestApplyObjectsAppliesDefaultCredentialBeforeGroupWithinBatch(t *testing.T) {
+	instance := newTestInstance(t, true)
+	groupID, credID := ids.New(), ids.New()
+	group := ApplyObject{ID: groupID, Kind: KindGroup, Payload: applyPayload(t, groupObject{
+		ID: groupID, Name: "defaults", CreatedAt: 1, UpdatedAt: 100,
+		DefaultAuthKind: strPtr("password"), DefaultCredID: &credID,
+	})}
+	credential := ApplyObject{ID: credID, Kind: KindCredential, Payload: applyPayload(t, credentialObject{
+		ID: credID, Name: "shared", Kind: "password", Secret: "s3cret", UpdatedAt: 100,
+	})}
+
+	result := mustApplyObjects(t, instance, group, credential)
+	if result.Applied != 2 || result.Skipped != 0 {
+		t.Fatalf("apply result = %+v", result)
+	}
+	for _, entry := range result.Objects {
+		requireApplyResult(t, entry, ApplyResultApplied)
+		if entry.Warning != "" {
+			t.Fatalf("%s warned: %q", entry.ID, entry.Warning)
+		}
+	}
+	stored, err := instance.db.GroupGet(context.Background(), groupID)
+	if err != nil || deref(stored.DefaultCredID) != credID {
+		t.Fatalf("group default credential = %v, %v", stored.DefaultCredID, err)
+	}
+}
+
 func TestApplyObjectsDefersChildUntilParentArrives(t *testing.T) {
 	instance := newTestInstance(t, false)
 	ctx := context.Background()

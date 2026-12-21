@@ -2505,6 +2505,13 @@ export type LocalDirsRequest = {
   paths: string[];
 };
 
+export type LocalErasePrepareResult = {
+  remoteSignOut: string;
+  remoteError?: string;
+  skipped?: string[];
+  canRestart: boolean;
+};
+
 export type LocalFileReadRangeRequest = {
   path: string;
   offset: number;

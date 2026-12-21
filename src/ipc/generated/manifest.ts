@@ -1880,6 +1880,22 @@ export const ipcContractManifest = {
       input: { go: "github.com/Hello-CTF/NexTerm/internal/app/production.layoutPutRequest", ts: "LayoutPutRequest" },
       output: { go: "github.com/Hello-CTF/NexTerm/internal/app/production.layoutSaveDTO", ts: "LayoutSaveDTO" },
     },
+    "local_data_erase_prepare": {
+      scope: "local-erase",
+      nested: false,
+      channel: false,
+      stream: "none",
+      input: { go: "struct{}", ts: "Record<string, never>" },
+      output: { go: "github.com/Hello-CTF/NexTerm/internal/app/production.localErasePrepareResult", ts: "LocalErasePrepareResult" },
+    },
+    "local_data_erase_restart": {
+      scope: "local-erase",
+      nested: false,
+      channel: false,
+      stream: "none",
+      input: { go: "struct{}", ts: "Record<string, never>" },
+      output: { go: "struct{}", ts: "Record<string, never>" },
+    },
     "local_file_read": {
       scope: "local-file",
       nested: false,
@@ -4808,6 +4824,14 @@ export interface IPCCommandTypeMap {
   "layout_put": {
     input: contractTypes.LayoutPutRequest;
     output: contractTypes.LayoutSaveDTO;
+  };
+  "local_data_erase_prepare": {
+    input: Record<string, never>;
+    output: contractTypes.LocalErasePrepareResult;
+  };
+  "local_data_erase_restart": {
+    input: Record<string, never>;
+    output: Record<string, never>;
   };
   "local_file_read": {
     input: contractTypes.LocalFileReadRequest;

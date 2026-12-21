@@ -59,6 +59,8 @@ The desktop app checks for updates and verifies their Minisign signature before 
 
 </details>
 
+**Uninstalling and erasing data**: uninstalling keeps this device's data by default, so a reinstall picks it up again. To erase it, open Settings → Account and sync → Erase this device in the desktop app and choose "Sign out and erase local data": the app signs out and tries to end the server session, deletes the hosts, credentials and keys, snippets, AI conversations and memory, settings, logs and caches stored on this device, ends the local persistent terminals and restarts; data on the server is kept. The Windows uninstaller asks whether to delete this data as well (it does not by default, and a silent uninstall never does). Removing the `.deb` package or the macOS app does not clean up your home directory: the data is in `~/.config/nexterm`, and the persistent terminal component keeps its state in `~/.local/state/nexterm` (`~/Library/Application Support/NexTerm/shared` on macOS). The Android app is excluded from system backup and device-to-device transfer, so uninstalling it deletes its data.
+
 ## Quick start
 
 1. Add an SSH or WinRM asset, or use the built-in "This device" (phones have no local terminal).

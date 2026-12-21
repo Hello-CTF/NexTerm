@@ -690,6 +690,44 @@ describe("QuickConnect ad-hoc connections", () => {
     await expect(reconnectDeadHost({ title: "legacy remote", assetKind: "ssh" })).rejects.toThrow("\"legacy remote\" has no recoverable host target");
   });
 
+  it("keeps the key file and ssh command options of a pasted ssh command for dead-session recovery", async () => {
+    const view = await mountSettled({ onClose: vi.fn() });
+    const input = searchInput(view.container);
+    setInputValue(input, "ssh -p 2222 -i ~/.ssh/id_ed25519 -A deploy@example.com");
+    await flush();
+    pressKey(input, "Enter");
+    await waitFor(() => expect(useUi.getState().workspaces.length).toBe(1));
+    const workspace = useUi.getState().workspaces[0];
+    expect(workspace.quickTarget).toMatchObject({
+      host: "example.com", port: 2222, username: "deploy", authKind: "key", keyPath: "~/.ssh/id_ed25519", forwardAgent: true,
+    });
+
+    const persisted = sanitizeLayout({
+      v: 4, leftOpen: true, leftMode: "assets", rightOpen: false,
+      leftWidth: 300, rightWidth: 400, workspaces: [workspace],
+      activeWorkspaceId: workspace.id, aiBoards: {},
+    });
+    expect(persisted?.workspaces[0].quickTarget).toEqual(workspace.quickTarget);
+    mocks.sessionConnectQuick.mockClear();
+    await reconnectDeadHost(persisted!.workspaces[0]);
+    expect(mocks.sessionConnectQuick).toHaveBeenCalledWith({
+      host: "example.com", port: 2222, username: "deploy", authKind: "key", keyPath: "~/.ssh/id_ed25519", forwardAgent: true,
+    });
+  });
+
+  it("drops a persisted key target without a key file", () => {
+    const persisted = sanitizeLayout({
+      v: 4, leftOpen: true, leftMode: "assets", rightOpen: false, leftWidth: 300, rightWidth: 400,
+      workspaces: [{
+        id: "w1", kind: "session", title: "deploy@example.com", sessionId: "s1",
+        quickTarget: { id: "q1", host: "example.com", port: 22, username: "deploy", authKind: "key" },
+        panes: [{ id: "p1", tabs: [], activeTabId: null }], activePaneId: "p1", closable: true,
+      }],
+      activeWorkspaceId: "w1", aiBoards: {},
+    });
+    expect(persisted?.workspaces[0]?.quickTarget).toBeUndefined();
+  });
+
   it("shows ad-hoc and save-as-asset rows for user@host:port, defaulting Enter to the ad-hoc connection", async () => {
     const onClose = vi.fn();
     const view = await mountSettled({ onClose });

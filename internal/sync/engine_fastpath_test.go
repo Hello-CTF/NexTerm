@@ -94,7 +94,7 @@ func TestChangedOptInsInvalidateTheReconciledCursor(t *testing.T) {
 func TestPendingObjectsKeepTheNextRoundOnTheFullPath(t *testing.T) {
 	report := SyncReport{}
 	report.markUnresolvedRef("asset-1")
-	if !report.leftPending {
+	if !report.pending() {
 		t.Fatal("an object applied without its dependency must leave the round pending")
 	}
 }

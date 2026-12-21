@@ -438,6 +438,19 @@ func TestProductionSSHAssetWithoutCredentialConnects(t *testing.T) {
 }
 
 func TestProductionSSHCertificateAsset(t *testing.T) {
+	testProductionSSHCertificateAsset(t, false)
+}
+
+// A key and certificate path written with "~" (typed in the editor, pasted from an ssh command or synced from
+// another machine) resolves against this user's home when the session connects.
+func TestProductionSSHCertificateAssetHomeRelativePaths(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("os.UserHomeDir reads USERPROFILE on Windows; the HOME override covers Unix")
+	}
+	testProductionSSHCertificateAsset(t, true)
+}
+
+func testProductionSSHCertificateAsset(t *testing.T, homeRelative bool) {
 	_, caPrivate, err := ed25519.GenerateKey(rand.Reader)
 	if err != nil {
 		t.Fatal(err)
@@ -489,6 +502,10 @@ func TestProductionSSHCertificateAsset(t *testing.T) {
 	}
 
 	production := newHostKeyTestProduction(t)
+	if homeRelative {
+		t.Setenv("HOME", directory)
+		keyPath, certPath = "~/id_ed25519", "~/id_ed25519-cert.pub"
+	}
 	assetID := createConnectorTestAsset(t, production, "cert", "127.0.0.1", server.port(), "key", "",
 		`{"certPath":`+strconv.Quote(certPath)+`,"autoAcceptUnknownHost":true}`)
 	setConnectorTestAssetKeyPath(t, production, assetID, keyPath)
@@ -687,5 +704,23 @@ func requireConnectorConnectError(t *testing.T, production *Production, assetID,
 	}
 	if !strings.Contains(response.Error.Message, contains) {
 		t.Fatalf("connect error = %+v, want it to contain %q", response.Error, contains)
+	}
+}
+
+// A key path synced from another machine names a file that may not exist here: the connect reports that plainly
+// instead of the transport's raw read error.
+func TestProductionSSHMissingKeyFileReportsPath(t *testing.T) {
+	server := newSSHConnectorServer(t, nil)
+	production := newHostKeyTestProduction(t)
+	keyPath := filepath.Join(t.TempDir(), "missing_ed25519")
+	assetID := createConnectorTestAsset(t, production, "missing-key", "127.0.0.1", server.port(), "key", "",
+		`{"autoAcceptUnknownHost":true}`)
+	setConnectorTestAssetKeyPath(t, production, assetID, keyPath)
+	response := dispatchHostKeyTest(t, production, "session_connect", `{"args":{"assetId":"`+assetID+`"}}`)
+	if response.OK || response.Error == nil || response.Error.Code != ipc.CodeBadParam {
+		t.Fatalf("response = %+v, want bad_param", response)
+	}
+	if !strings.Contains(response.Error.Message, keyPath) || !strings.Contains(response.Error.Message, "does not exist on this machine") {
+		t.Fatalf("message = %q, want the missing key path named", response.Error.Message)
 	}
 }

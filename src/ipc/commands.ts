@@ -375,8 +375,15 @@ export const sessionApi = {
     host: string;
     port: number;
     username?: string;
-    authKind: "password" | "agent";
+    authKind: "password" | "agent" | "key";
     password?: string;
+    // Desktop only: the private key file of authKind "key", and options read from a pasted ssh command.
+    keyPath?: string;
+    certPath?: string;
+    agentSocket?: string;
+    forwardAgent?: boolean;
+    proxyCommand?: string;
+    jumpAssetId?: string;
     acceptHostKey?: boolean;
   }) => call<SessionInfo>("session_connect_quick", { args }),
   quickConnectDefaultUser: () => call("session_quick_connect_user"),

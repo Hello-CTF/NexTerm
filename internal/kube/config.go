@@ -27,6 +27,9 @@ type Policy struct {
 	LocalKubeconfig bool
 	// Approvals holds the exec plugins the user allowed on this machine; without it every plugin is refused.
 	Approvals ExecApprovals
+	// ExecPath returns the user's login-shell PATH that approved exec plugins are looked up in and run with; an
+	// empty result falls back to the process PATH. Nil leaves plugins to client-go's process PATH lookup.
+	ExecPath func() string
 }
 
 func (p Policy) allowsKubeconfig(ctx context.Context) bool {
@@ -108,8 +111,12 @@ func restConfig(ctx context.Context, asset Asset, policy Policy, dial DialContex
 			return nil, ipc.BadParam(msg.Errorf("The kubeconfig context cannot be used: %w", err))
 		}
 		if config.ExecProvider != nil {
+			// The approval covers the command as the kubeconfig writes it, so resolving it afterwards keeps the hash.
 			if err := policy.checkExecPlugin(ctx, NewExecPlugin(config.ExecProvider.Command, config.ExecProvider.Args)); err != nil {
 				return nil, err
+			}
+			if policy.ExecPath != nil {
+				resolveExecProvider(config.ExecProvider, policy.execPath())
 			}
 		}
 	default:

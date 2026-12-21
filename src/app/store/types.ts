@@ -132,9 +132,11 @@ export interface WorkspaceSpec {
   quickTarget?: QuickWorkspaceTarget;
 }
 
+// The target a temporary workspace reconnects with. It is kept in this device's layout only; a key target names
+// the key file of the pasted ssh command, never key material.
 export interface QuickWorkspaceTarget extends QuickConnectTarget {
   id: string;
-  authKind: "agent" | "password";
+  authKind: "agent" | "password" | "key";
 }
 
 export interface SqlDraft {

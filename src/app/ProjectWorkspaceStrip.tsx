@@ -1,6 +1,5 @@
-import { useState, type DragEvent, type KeyboardEvent, type MouseEvent } from "react";
+import { useEffect, useState, type DragEvent, type KeyboardEvent, type MouseEvent } from "react";
 import {
-  ALL_PROJECTS,
   focusedWorkspaces,
   projectFocusLabel,
   type ProjectFocus,
@@ -17,6 +16,8 @@ import {
 } from "./store";
 import { useWorkspaceAttention } from "./sessionAwarenessStore";
 import { TabAttentionBadge } from "./workspace/tabStrip";
+import { createDragSession, useDragSession } from "./workspace/tabDrag";
+import { useShowWorkspaceTabBar } from "./preferences";
 import { ContextMenu, type ContextMenuState, type MenuItem } from "../ui/ContextMenu";
 import type { AssetGroup } from "../ipc/commands";
 import { IconClose, IconDatabase, IconLayers, IconRefresh, IconSettings, IconSparkles, assetIcon } from "../ui/icons";
@@ -182,9 +183,17 @@ export function ProjectWorkspaceStrip({
   onSelect: (workspaceId: string) => void;
   onReorder?: (dragId: string, overId: string, before: boolean) => void;
 }) {
-  const [draggingId, setDraggingId] = useState<string | null>(null);
+  const show = useShowWorkspaceTabBar();
+  // The dragged workspace lives in a drag session, so its greyed look ends with the gesture even when the webview
+  // drops the source's dragend (a reorder moves the source in the DOM mid-drag).
+  const [drag] = useState(() => createDragSession<string>());
+  const draggingId = useDragSession(drag);
   const [dropHint, setDropHint] = useState<{ id: string; edge: "before" | "after" } | null>(null);
-  if (activeProject === ALL_PROJECTS) return null;
+  useEffect(() => {
+    if (draggingId === null) setDropHint(null);
+  }, [draggingId]);
+  useEffect(() => () => drag.end(), [drag]);
+  if (!show) return null;
   const visible = focusedWorkspaces({ workspaces, activeWorkspaceId, activeProject, projectInventory });
   const ids = visible.map((workspace) => workspace.id);
   const label = projectFocusLabel(activeProject, groups);
@@ -226,7 +235,7 @@ export function ProjectWorkspaceStrip({
 
   const onDragStart = (event: DragEvent<HTMLButtonElement>, workspaceId: string) => {
     if (!onReorder) return;
-    setDraggingId(workspaceId);
+    drag.begin(workspaceId);
     event.dataTransfer.setData(WORKSPACE_DRAG_MIME, workspaceId);
     event.dataTransfer.effectAllowed = "move";
   };
@@ -244,6 +253,7 @@ export function ProjectWorkspaceStrip({
   const onDrop = (event: DragEvent<HTMLButtonElement>, workspace: Workspace) => {
     if (!onReorder || !event.dataTransfer.types.includes(WORKSPACE_DRAG_MIME)) return;
     event.preventDefault();
+    drag.end();
     setDropHint(null);
     const dragId = event.dataTransfer.getData(WORKSPACE_DRAG_MIME);
     if (!dragId || dragId === workspace.id) return;
@@ -270,7 +280,7 @@ export function ProjectWorkspaceStrip({
                 onKeyDown={(event) => onKeyDown(event, workspace.id)}
                 onDragStart={(event) => onDragStart(event, workspace.id)}
                 onDragEnd={() => {
-                  setDraggingId(null);
+                  drag.end();
                   setDropHint(null);
                 }}
                 onDragOver={(event) => onDragOver(event, workspace)}

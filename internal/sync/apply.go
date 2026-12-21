@@ -159,12 +159,18 @@ func (e *Engine) applyPlainObjects(ctx context.Context, request ApplyObjectsRequ
 func applyObjectOrder(objects []ApplyObject) []int {
 	indices := make([]int, len(objects))
 	groups := make(map[string]int)
+	credentials := make(map[string]int)
 	for index, object := range objects {
 		indices[index] = index
-		if object.Kind == KindGroup {
-			if _, exists := groups[object.ID]; !exists {
-				groups[object.ID] = index
-			}
+		var byID map[string]int
+		switch object.Kind {
+		case KindGroup:
+			byID = groups
+		case KindCredential:
+			byID = credentials
+		}
+		if _, exists := byID[object.ID]; byID != nil && !exists {
+			byID[object.ID] = index
 		}
 	}
 	sort.SliceStable(indices, func(left, right int) bool {
@@ -180,9 +186,17 @@ func applyObjectOrder(objects []ApplyObject) []int {
 		visited[index] = true
 		if objects[index].Kind == KindGroup {
 			var group groupObject
-			if json.Unmarshal(objects[index].Payload, &group) == nil && group.ParentID != nil {
-				if parent, found := groups[*group.ParentID]; found {
-					visit(parent)
+			if json.Unmarshal(objects[index].Payload, &group) == nil {
+				if group.ParentID != nil {
+					if parent, found := groups[*group.ParentID]; found {
+						visit(parent)
+					}
+				}
+				// Groups rank before credentials; a default credential in the same batch goes first so it is not cleared.
+				if group.DefaultCredID != nil {
+					if credential, found := credentials[*group.DefaultCredID]; found {
+						visit(credential)
+					}
 				}
 			}
 		}
