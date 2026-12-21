@@ -79,10 +79,10 @@ func kubePolicy(database *store.Store, desktop bool) kube.Policy {
 	policy := kube.Policy{LocalKubeconfig: kubeLocalKubeconfig(desktop, runtime.GOOS), Approvals: &kubeExecApprovals{database: database}}
 	if policy.LocalKubeconfig {
 		// A desktop app opened from Finder or the Dock has launchd's minimal PATH; exec plugins live in the
-		// user's shell PATH (Homebrew, the gcloud SDK, krew), like local terminals.
-		policy.ExecPath = func() string {
-			return shellenv.EnvValue(shellenv.Default().Env(kubeExecPathWait), "PATH")
-		}
+		// user's shell PATH (Homebrew, the gcloud SDK, krew), like local terminals. On Windows the PATH is the
+		// current system and user PATH from the registry. The desktop app starts resolving at launch, so the first
+		// connection rarely waits for the login shell.
+		policy.ExecPath = func() string { return shellenv.Default().PATH(kubeExecPathWait) }
 	}
 	return policy
 }

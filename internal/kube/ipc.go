@@ -11,6 +11,8 @@ import (
 type kubeExecPluginApproveRequest struct {
 	Command string   `json:"command"`
 	Args    []string `json:"args"`
+	// Env is the plugin's NAME=value environment as the approval dialog showed it.
+	Env []string `json:"env,omitempty"`
 }
 
 type kubeKubeconfigParseRequest struct {
@@ -203,7 +205,7 @@ func (s *Service) RegisterCommands(dispatcher *ipc.Dispatcher) error {
 		},
 		func() error {
 			return ipc.Register(dispatcher, "kube_exec_plugin_approve", func(ctx context.Context, _ *ipc.Call, input kubeExecPluginApproveRequest) (KubeExecPlugin, error) {
-				return s.ApproveExecPlugin(ctx, input.Command, input.Args)
+				return s.ApproveExecPlugin(ctx, input.Command, input.Args, input.Env)
 			})
 		},
 		func() error {

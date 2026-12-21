@@ -2985,6 +2985,7 @@
   "Inventory record only · cannot open a terminal yet": "Inventaire seulement · impossible d'ouvrir un terminal pour l'instant",
   "Inventory source": "Source d'inventaire",
   "Irreversible operations (formatting disks, wiping system directories, dropping databases) are rejected outright.": "Les opérations irréversibles (formatage de disque, vidage de répertoires système, suppression de base de données) sont refusées directement.",
+  "It runs with these environment variables from the kubeconfig:": "Il s'exécute avec ces variables d'environnement issues du kubeconfig :",
   "It will not run after it is typed; check it, then press Enter.": "Elle ne s'exécute pas une fois saisie ; vérifiez-la puis appuyez sur Entrée.",
   "Items that cannot be read": "Élément illisible",
   "Job content (prompt)": "Contenu de la tâche (prompt)",

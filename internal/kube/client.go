@@ -9,6 +9,7 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"regexp"
 	"strings"
 	"sync"
 	"time"
@@ -88,10 +89,45 @@ func IPCError(err error) error {
 		}
 		return ipc.WrapError(ipc.CodeIO, msg.Sprintf("The Kubernetes API failed: %s", apiErr.Error()), err)
 	}
+	if pluginErr := credentialPluginError(err); pluginErr != nil {
+		return pluginErr
+	}
 	if errors.Is(err, context.DeadlineExceeded) {
 		return ipc.WrapError(ipc.CodeTimeout, msg.T("The Kubernetes API did not answer in time"), err)
 	}
 	return ipc.WrapError(ipc.CodeIO, msg.Sprintf("Cannot reach the Kubernetes API: %v", err), err)
+}
+
+// client-go formats exec credential plugin failures with %v (plugin/pkg/client/auth/exec), so the *exec.Error of a
+// missing program and the *exec.ExitError of a failed one do not survive; their messages are matched instead.
+const credentialFailurePrefix = "getting credentials: "
+
+var (
+	credentialPluginNotFound = regexp.MustCompile(`^exec: executable (.+?) not found`)
+	credentialPluginExit     = regexp.MustCompile(`^exec: executable (.+?) failed with (exit code -?\d+)`)
+)
+
+// credentialPluginError explains a failed kubeconfig exec credential plugin, or returns nil for other errors.
+func credentialPluginError(err error) error {
+	text := err.Error()
+	index := strings.Index(text, credentialFailurePrefix)
+	if index < 0 {
+		return nil
+	}
+	detail := strings.TrimSpace(text[index+len(credentialFailurePrefix):])
+	if match := credentialPluginNotFound.FindStringSubmatch(detail); match != nil {
+		if hasPathSeparator(match[1]) {
+			return ipc.WrapError(ipc.CodeIO, msg.Sprintf("The Kubernetes credential plugin %s does not exist; install it or correct its path in the kubeconfig, then reconnect", match[1]), err)
+		}
+		return ipc.WrapError(ipc.CodeIO, msg.Sprintf("The Kubernetes credential plugin %s was not found in your PATH; install it, or write its absolute path in the kubeconfig, then reconnect", match[1]), err)
+	}
+	if match := credentialPluginExit.FindStringSubmatch(detail); match != nil {
+		return ipc.WrapError(ipc.CodeIO, msg.Sprintf("The Kubernetes credential plugin %s failed: %v", match[1], match[2]), err)
+	}
+	if line, _, _ := strings.Cut(detail, "\n"); line != "" {
+		detail = line
+	}
+	return ipc.WrapError(ipc.CodeIO, msg.Sprintf("The Kubernetes credential plugin failed: %v", detail), err)
 }
 
 type request struct {

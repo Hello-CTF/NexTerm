@@ -104,7 +104,11 @@ func parseContext(document *clientcmdapi.Config, name string, local bool) Kubeco
 		item.Error = msg.T("This context uses an exec plugin, an auth provider or local files, which only the desktop app on a computer can use")
 	case user.Exec != nil || user.AuthProvider != nil:
 		if user.Exec != nil {
-			plugin := NewExecPlugin(user.Exec.Command, user.Exec.Args)
+			if relativeCommandPath(user.Exec.Command) {
+				item.Error = msg.Sprintf("The exec plugin command %q is a relative path, which cannot be found after import; use an absolute path or a command name on your PATH", user.Exec.Command)
+				return item
+			}
+			plugin := NewExecPlugin(user.Exec.Command, user.Exec.Args, execEnvPairs(user.Exec.Env))
 			item.ExecPlugin = &plugin
 		}
 		item.AuthKind = AuthKubeconfig

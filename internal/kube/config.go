@@ -27,8 +27,9 @@ type Policy struct {
 	LocalKubeconfig bool
 	// Approvals holds the exec plugins the user allowed on this machine; without it every plugin is refused.
 	Approvals ExecApprovals
-	// ExecPath returns the user's login-shell PATH that approved exec plugins are looked up in and run with; an
-	// empty result falls back to the process PATH. Nil leaves plugins to client-go's process PATH lookup.
+	// ExecPath returns the user's PATH that approved exec plugins are looked up in and run with: the login-shell
+	// PATH on macOS and Linux, the current system and user PATH on Windows. An empty result falls back to the
+	// process PATH. Nil leaves plugins to client-go's process PATH lookup.
 	ExecPath func() string
 }
 
@@ -64,20 +65,21 @@ func ServerURL(asset Asset) (string, error) {
 	return (&url.URL{Scheme: "https", Host: net.JoinHostPort(host, strconv.Itoa(port)), Path: path}).String(), nil
 }
 
-// restConfig builds the client configuration of an asset. dial is nil for a direct connection.
-func restConfig(ctx context.Context, asset Asset, policy Policy, dial DialContextFunc) (*rest.Config, error) {
+// restConfig builds the client configuration of an asset. dial is nil for a direct connection. execUnresolved
+// reports an exec plugin named by a bare command that was not found in the user's PATH, so the client is built
+// again on the next connection instead of being kept with a command that cannot start.
+func restConfig(ctx context.Context, asset Asset, policy Policy, dial DialContextFunc) (config *rest.Config, execUnresolved bool, err error) {
 	if asset.Kind != AssetKind {
-		return nil, ipc.NewError(ipc.CodeBadParam, msg.T("The asset is not a Kubernetes cluster"))
+		return nil, false, ipc.NewError(ipc.CodeBadParam, msg.T("The asset is not a Kubernetes cluster"))
 	}
 	if strings.TrimSpace(asset.Secret) == "" {
-		return nil, ipc.NewError(ipc.CodeBadParam, msg.T("The Kubernetes cluster has no credential; edit the asset and add a token, client certificate or kubeconfig"))
+		return nil, false, ipc.NewError(ipc.CodeBadParam, msg.T("The Kubernetes cluster has no credential; edit the asset and add a token, client certificate or kubeconfig"))
 	}
-	var config *rest.Config
 	switch asset.AuthKind {
 	case AuthToken, AuthCert:
 		server, err := ServerURL(asset)
 		if err != nil {
-			return nil, err
+			return nil, false, err
 		}
 		config = &rest.Config{Host: server}
 		config.TLSClientConfig = rest.TLSClientConfig{
@@ -93,34 +95,37 @@ func restConfig(ctx context.Context, asset Asset, policy Policy, dial DialContex
 		} else {
 			certPEM, keyPEM, err := SplitCertificateBundle(asset.Secret)
 			if err != nil {
-				return nil, err
+				return nil, false, err
 			}
 			config.CertData, config.KeyData = certPEM, keyPEM
 		}
 	case AuthKubeconfig:
 		if !policy.allowsKubeconfig(ctx) {
-			return nil, errKubeconfigNotAllowed()
+			return nil, false, errKubeconfigNotAllowed()
 		}
-		document, err := clientcmd.Load([]byte(asset.Secret))
+		var document *clientcmdapi.Config
+		document, err = clientcmd.Load([]byte(asset.Secret))
 		if err != nil {
-			return nil, ipc.BadParam(msg.Errorf("The stored kubeconfig cannot be read: %w", err))
+			return nil, false, ipc.BadParam(msg.Errorf("The stored kubeconfig cannot be read: %w", err))
 		}
 		nonInteractive(document)
 		config, err = clientcmd.NewNonInteractiveClientConfig(*document, asset.Options.Context, &clientcmd.ConfigOverrides{}, nil).ClientConfig()
 		if err != nil {
-			return nil, ipc.BadParam(msg.Errorf("The kubeconfig context cannot be used: %w", err))
+			return nil, false, ipc.BadParam(msg.Errorf("The kubeconfig context cannot be used: %w", err))
 		}
 		if config.ExecProvider != nil {
-			// The approval covers the command as the kubeconfig writes it, so resolving it afterwards keeps the hash.
-			if err := policy.checkExecPlugin(ctx, NewExecPlugin(config.ExecProvider.Command, config.ExecProvider.Args)); err != nil {
-				return nil, err
+			// The approval covers the command, arguments and environment as the kubeconfig writes them, so resolving
+			// the command and adding the user's PATH afterwards keeps the hash.
+			plugin := NewExecPlugin(config.ExecProvider.Command, config.ExecProvider.Args, execEnvPairs(config.ExecProvider.Env))
+			if err := policy.checkExecPlugin(ctx, plugin); err != nil {
+				return nil, false, err
 			}
 			if policy.ExecPath != nil {
-				resolveExecProvider(config.ExecProvider, policy.execPath())
+				execUnresolved = resolveExecProvider(config.ExecProvider, policy.execPath())
 			}
 		}
 	default:
-		return nil, ipc.NewError(ipc.CodeBadParam, msg.T("Choose how the Kubernetes cluster authenticates: token, client certificate or kubeconfig"))
+		return nil, false, ipc.NewError(ipc.CodeBadParam, msg.T("Choose how the Kubernetes cluster authenticates: token, client certificate or kubeconfig"))
 	}
 	config.UserAgent = "NexTerm"
 	config.QPS, config.Burst = 50, 100
@@ -131,7 +136,7 @@ func restConfig(ctx context.Context, asset Asset, policy Policy, dial DialContex
 	} else {
 		config.Proxy = netproxy.Proxy
 	}
-	return config, nil
+	return config, execUnresolved, nil
 }
 
 // SplitCertificateBundle separates the certificate blocks and the private key of a client certificate bundle.

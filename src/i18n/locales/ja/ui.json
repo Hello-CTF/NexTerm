@@ -2898,6 +2898,7 @@
   "Inventory record only · cannot open a terminal yet": "一覧への記録のみ · ターミナルは開けません",
   "Inventory source": "インベントリのソース",
   "Irreversible operations (formatting disks, wiping system directories, dropping databases) are rejected outright.": "元に戻せない操作（ディスクのフォーマット、システムディレクトリの消去、データベースの削除）は直ちに拒否されます。",
+  "It runs with these environment variables from the kubeconfig:": "kubeconfig の次の環境変数で実行されます：",
   "It will not run after it is typed; check it, then press Enter.": "入力後に自動実行はされません。確認してから Enter を押してください。",
   "Items that cannot be read": "読み取れない項目",
   "Job content (prompt)": "タスクの内容（プロンプト）",

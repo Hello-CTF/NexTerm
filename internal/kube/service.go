@@ -96,6 +96,9 @@ type Service struct {
 type cachedClient struct {
 	version string
 	client  *client
+	// execUnresolved marks a client whose exec plugin command was not found in the user's PATH; it is rebuilt on
+	// the next connection, once the PATH may have been resolved or the plugin installed.
+	execUnresolved bool
 }
 
 type stream struct {
@@ -196,7 +199,7 @@ func (s *Service) connect(ctx context.Context, assetID string) (Asset, *client, 
 	s.mu.Lock()
 	cached := s.clients[key]
 	s.mu.Unlock()
-	if cached != nil && cached.version == asset.Version {
+	if cached != nil && cached.version == asset.Version && !cached.execUnresolved {
 		return asset, cached.client, nil
 	}
 	var dial DialContextFunc
@@ -209,7 +212,7 @@ func (s *Service) connect(ctx context.Context, assetID string) (Asset, *client, 
 			return Asset{}, nil, err
 		}
 	}
-	config, err := restConfig(ctx, asset, s.policy, dial)
+	config, execUnresolved, err := restConfig(ctx, asset, s.policy, dial)
 	if err != nil {
 		return Asset{}, nil, err
 	}
@@ -225,7 +228,7 @@ func (s *Service) connect(ctx context.Context, assetID string) (Asset, *client, 
 	if previous := s.clients[key]; previous != nil {
 		previous.client.http.CloseIdleConnections()
 	}
-	s.clients[key] = &cachedClient{version: asset.Version, client: created}
+	s.clients[key] = &cachedClient{version: asset.Version, client: created, execUnresolved: execUnresolved}
 	s.mu.Unlock()
 	return asset, created, nil
 }
