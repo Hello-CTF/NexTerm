@@ -55,7 +55,7 @@ async function main() {
   const index = buildReleaseIndex(await response.json());
   fs.mkdirSync(path.dirname(path.resolve(output)), { recursive: true });
   fs.writeFileSync(output, `${JSON.stringify(index)}\n`);
-  console.log(`pages-releases: wrote ${index.length} releases to ${output}, newest ${index[0].tag_name}`);
+  process.stdout.write(`pages-releases: wrote ${index.length} releases to ${output}, newest ${index[0].tag_name}\n`);
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
