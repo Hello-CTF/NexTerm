@@ -192,6 +192,11 @@ function rawMessage(e: unknown): string {
   return "";
 }
 
+function quotesPluginOutput(e: object): boolean {
+  const detail = (e as { detail?: unknown }).detail;
+  return typeof detail === "object" && detail !== null && (detail as { kind?: unknown }).kind === "kube_exec_plugin_failure";
+}
+
 function describeErrorText(e: unknown): string {
   if (e == null) return t("Unknown error");
   if (typeof e === "string") return e;
@@ -209,6 +214,8 @@ function describeErrorText(e: unknown): string {
     const o = e as { code?: unknown; message?: unknown };
     const code = typeof o.code === "string" ? o.code : "";
     const message = typeof o.message === "string" ? o.message : "";
+    // A credential plugin's message quotes what the program printed, which may read like a raw HTTP failure.
+    if (quotesPluginOutput(e) && knownMessage(message)) return message;
     if (code || message) return plain(code, message);
     return GENERIC_FAILURE;
   }

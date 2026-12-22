@@ -99,7 +99,7 @@ func (a *kubeExecApprovals) ApproveExecPlugin(ctx context.Context, hash string) 
 // kubeExecPathWait bounds how long the first exec plugin waits for the login-shell environment.
 const kubeExecPathWait = 3 * time.Second
 
-func kubePolicy(database *store.Store, desktop bool) kube.Policy {
+func kubePolicy(database *store.Store, desktop bool, events ipc.Emitter) kube.Policy {
 	policy := kube.Policy{LocalKubeconfig: kubeLocalKubeconfig(desktop, runtime.GOOS), Approvals: &kubeExecApprovals{database: database}}
 	if policy.LocalKubeconfig {
 		// A desktop app opened from Finder or the Dock has launchd's minimal PATH; exec plugins live in the
@@ -107,15 +107,21 @@ func kubePolicy(database *store.Store, desktop bool) kube.Policy {
 		// current system and user PATH from the registry. The desktop app starts resolving at launch, so the first
 		// connection rarely waits for the login shell.
 		policy.ExecPath = func() string { return shellenv.Default().PATH(kubeExecPathWait) }
+		// The rest of the login-shell environment selects profiles, proxies and certificates (AWS_PROFILE,
+		// HTTPS_PROXY, SSL_CERT_FILE). On Windows it is the process environment.
+		policy.ExecEnv = func() []string { return shellenv.Default().Env(kubeExecPathWait) }
+		policy.SignIn = func(event ipc.KubeSignInEvent) {
+			_ = ipc.Emit(context.Background(), events, ipc.TopicKubeSignIn, event)
+		}
 	}
 	return kubePolicyForGOOS(policy, desktop, runtime.GOOS)
 }
 
-func newProductionKubeService(database *store.Store, decryptor db.CredentialDecryptor, sessions dbTunnelSessionManager, desktop bool, egress *netguard.Egress) *kube.Service {
+func newProductionKubeService(database *store.Store, decryptor db.CredentialDecryptor, sessions dbTunnelSessionManager, desktop bool, egress *netguard.Egress, events ipc.Emitter) *kube.Service {
 	jump := newSessionAssetDialer(database, sessions, false)
 	return kube.NewService(
 		kube.NewStoreResolver(database, decryptor),
-		kube.WithPolicy(kubePolicy(database, desktop)),
+		kube.WithPolicy(kubePolicy(database, desktop, events)),
 		kube.WithDialerFactory(func(ctx context.Context, viaAssetID string) (kube.DialContextFunc, error) {
 			dial, err := jump(ctx, viaAssetID)
 			if err != nil {

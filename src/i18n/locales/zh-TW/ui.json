@@ -7409,6 +7409,7 @@
   "{bits} bits": "{bits} 位元",
   "{blocked}; stopped \"{name}\" after {done} steps": "{blocked}，已停止「{name}」：已執行到第 {done} 步",
   "{broadcastCount} selected": "已選 {broadcastCount} 個",
+  "{command} is still running and may be waiting for you to sign in. It printed:": "{command} 仍在執行，可能正在等待你登入。它的輸出：",
   "{compareRemote} items on the server": "伺服器共有 {compareRemote} 項資料",
   "{conflicts} items already exist in the local folder (for example \"{sample}\"). How should this download handle them?": "本機目標資料夾中已有 {conflicts} 個同名項目（如「{sample}」）。對本次下載統一如何處理？",
   "{connected} connected": "{connected} 已連線",

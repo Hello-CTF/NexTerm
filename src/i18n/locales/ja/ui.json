@@ -7411,6 +7411,7 @@
   "{bits} bits": "{bits} ビット",
   "{blocked}; stopped \"{name}\" after {done} steps": "「{name}」を停止しました（{blocked}）：{done} ステップまで実行済み",
   "{broadcastCount} selected": "{broadcastCount} 個を選択済み",
+  "{command} is still running and may be waiting for you to sign in. It printed:": "{command} はまだ実行中で、サインインを待っている可能性があります。出力:",
   "{compareRemote} items on the server": "サーバー側のデータは計 {compareRemote} 項目",
   "{conflicts} items already exist in the local folder (for example \"{sample}\"). How should this download handle them?": "このマシンのフォルダーに同名の項目が {conflicts} 件あります（例：「{sample}」）。今回のダウンロードでまとめてどう処理しますか？",
   "{connected} connected": "{connected} 接続済み",

@@ -142,6 +142,9 @@ func fanOut(ctx context.Context, count int, read func(context.Context, int)) {
 }
 
 func errorText(err error) string {
+	if failure, ok := pluginFailure(err); ok {
+		return failure.Message
+	}
 	if errors.Is(err, context.DeadlineExceeded) {
 		return msg.T("The cluster did not answer in time")
 	}

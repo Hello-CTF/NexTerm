@@ -9,7 +9,6 @@ import (
 	"io"
 	"net/http"
 	"net/url"
-	"regexp"
 	"strings"
 	"sync"
 	"time"
@@ -19,6 +18,7 @@ import (
 	"github.com/Hello-CTF/NexTerm/internal/msg"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/client-go/rest"
+	"k8s.io/client-go/transport"
 )
 
 const (
@@ -34,7 +34,9 @@ const (
 type client struct {
 	base   string
 	config *rest.Config
-	http   *http.Client
+	// auth signs in with the config's exec plugin; nil when it has none.
+	auth *execAuth
+	http *http.Client
 
 	mu          sync.Mutex
 	discovered  *KubeClusterInfo
@@ -42,12 +44,54 @@ type client struct {
 	kinds       kindResources
 }
 
-func newClient(config *rest.Config) (*client, error) {
-	httpClient, err := rest.HTTPClientFor(config)
+func newClient(config *rest.Config, auth *execAuth) (*client, error) {
+	c := &client{base: strings.TrimRight(config.Host, "/"), config: config}
+	settings, err := c.transportConfig()
 	if err != nil {
 		return nil, ipc.BadParam(msg.Errorf("The Kubernetes client configuration is invalid: %w", err))
 	}
-	return &client{base: strings.TrimRight(config.Host, "/"), config: config, http: httpClient}, nil
+	// As in client-go, a credential written in the kubeconfig wins and its plugin does not run.
+	if auth != nil && !settings.HasTokenAuth() && !settings.HasBasicAuth() && !settings.HasCertAuth() {
+		c.auth = auth
+		auth.configure(settings)
+	}
+	roundTripper, err := transport.New(settings)
+	if err != nil {
+		return nil, ipc.BadParam(msg.Errorf("The Kubernetes client configuration is invalid: %w", err))
+	}
+	c.http = &http.Client{Transport: roundTripper}
+	return c, nil
+}
+
+// transportConfig is what every connection to the cluster is built from: the rest config, with NexTerm's own exec
+// plugin sign-in in place of client-go's.
+func (c *client) transportConfig() (*transport.Config, error) {
+	config := *c.config
+	config.ExecProvider = nil
+	settings, err := config.TransportConfig()
+	if err == nil && c.auth != nil {
+		c.auth.configure(settings)
+	}
+	return settings, err
+}
+
+// requestContext bounds a request by requestTimeout. An exec plugin runs before that time starts, since signing in
+// can take the user longer than a request may.
+func (c *client) requestContext(ctx context.Context) (context.Context, context.CancelFunc, error) {
+	if err := c.signIn(ctx); err != nil {
+		return nil, nil, err
+	}
+	bounded, cancel := context.WithTimeout(ctx, requestTimeout)
+	return bounded, cancel, nil
+}
+
+// signIn waits for the credential of an exec plugin, if the cluster uses one.
+func (c *client) signIn(ctx context.Context) error {
+	if c.auth == nil {
+		return nil
+	}
+	_, err := c.auth.credentials(ctx)
+	return err
 }
 
 // APIError is a failed API response with the server's Status message.
@@ -89,45 +133,10 @@ func IPCError(err error) error {
 		}
 		return ipc.WrapError(ipc.CodeIO, msg.Sprintf("The Kubernetes API failed: %s", apiErr.Error()), err)
 	}
-	if pluginErr := credentialPluginError(err); pluginErr != nil {
-		return pluginErr
-	}
 	if errors.Is(err, context.DeadlineExceeded) {
 		return ipc.WrapError(ipc.CodeTimeout, msg.T("The Kubernetes API did not answer in time"), err)
 	}
 	return ipc.WrapError(ipc.CodeIO, msg.Sprintf("Cannot reach the Kubernetes API: %v", err), err)
-}
-
-// client-go formats exec credential plugin failures with %v (plugin/pkg/client/auth/exec), so the *exec.Error of a
-// missing program and the *exec.ExitError of a failed one do not survive; their messages are matched instead.
-const credentialFailurePrefix = "getting credentials: "
-
-var (
-	credentialPluginNotFound = regexp.MustCompile(`^exec: executable (.+?) not found`)
-	credentialPluginExit     = regexp.MustCompile(`^exec: executable (.+?) failed with (exit code -?\d+)`)
-)
-
-// credentialPluginError explains a failed kubeconfig exec credential plugin, or returns nil for other errors.
-func credentialPluginError(err error) error {
-	text := err.Error()
-	index := strings.Index(text, credentialFailurePrefix)
-	if index < 0 {
-		return nil
-	}
-	detail := strings.TrimSpace(text[index+len(credentialFailurePrefix):])
-	if match := credentialPluginNotFound.FindStringSubmatch(detail); match != nil {
-		if hasPathSeparator(match[1]) {
-			return ipc.WrapError(ipc.CodeIO, msg.Sprintf("The Kubernetes credential plugin %s does not exist; install it or correct its path in the kubeconfig, then reconnect", match[1]), err)
-		}
-		return ipc.WrapError(ipc.CodeIO, msg.Sprintf("The Kubernetes credential plugin %s was not found in your PATH; install it, or write its absolute path in the kubeconfig, then reconnect", match[1]), err)
-	}
-	if match := credentialPluginExit.FindStringSubmatch(detail); match != nil {
-		return ipc.WrapError(ipc.CodeIO, msg.Sprintf("The Kubernetes credential plugin %s failed: %v", match[1], match[2]), err)
-	}
-	if line, _, _ := strings.Cut(detail, "\n"); line != "" {
-		detail = line
-	}
-	return ipc.WrapError(ipc.CodeIO, msg.Sprintf("The Kubernetes credential plugin failed: %v", detail), err)
 }
 
 type request struct {
@@ -203,7 +212,10 @@ func responseError(code int, data []byte) *APIError {
 
 // do sends a request and reads its body.
 func (c *client) do(ctx context.Context, r request) ([]byte, error) {
-	ctx, cancel := context.WithTimeout(ctx, requestTimeout)
+	ctx, cancel, err := c.requestContext(ctx)
+	if err != nil {
+		return nil, err
+	}
 	defer cancel()
 	response, err := c.open(ctx, r)
 	if err != nil {

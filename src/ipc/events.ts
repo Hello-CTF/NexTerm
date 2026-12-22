@@ -55,6 +55,7 @@ export const EVENTS = {
   syncStatus: "sync://status",
   syncRoundComplete: "sync://round-complete",
   mcpApprovals: "mcp://approvals",
+  kubeSignIn: "kube://sign-in",
 } as const satisfies typeof ipcEventTopics;
 
 export type { SessionStatusEvent, TerminalExitEvent } from "./types";
@@ -63,6 +64,14 @@ export type { AttentionEvent as TerminalAttentionEvent } from "./generated/types
 export interface TerminalSessionsEvent {
   host: AggregateHostStatus;
   sessions: AggregateSession[];
+}
+
+// What a cluster's credential plugin prints while it waits for the user to sign in; done reports that it ended.
+export interface KubeSignInEvent {
+  assetIds: string[];
+  command: string;
+  output?: string;
+  done?: boolean;
 }
 
 // Entries changed inside a directory the file manager watches; no names means the whole directory.

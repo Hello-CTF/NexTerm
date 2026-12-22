@@ -29,8 +29,13 @@ type Policy struct {
 	Approvals ExecApprovals
 	// ExecPath returns the user's PATH that approved exec plugins are looked up in and run with: the login-shell
 	// PATH on macOS and Linux, the current system and user PATH on Windows. An empty result falls back to the
-	// process PATH. Nil leaves plugins to client-go's process PATH lookup.
+	// process PATH. Nil leaves plugins to a lookup in the process PATH when they run.
 	ExecPath func() string
+	// ExecEnv returns the environment exec plugins start from, the login shell's on macOS and Linux; the
+	// kubeconfig's variables and ExecPath win over it. Nil is the process environment.
+	ExecEnv func() []string
+	// SignIn receives what a plugin that is still running prints, such as a device code. Nil drops it.
+	SignIn func(ipc.KubeSignInEvent)
 }
 
 func (p Policy) allowsKubeconfig(ctx context.Context) bool {
@@ -120,8 +125,13 @@ func restConfig(ctx context.Context, asset Asset, policy Policy, dial DialContex
 			if err := policy.checkExecPlugin(ctx, plugin); err != nil {
 				return nil, false, err
 			}
+			own := config.ExecProvider.Env
 			if policy.ExecPath != nil {
 				execUnresolved = resolveExecProvider(config.ExecProvider, policy.execPath())
+			}
+			// The PATH added above is the user's own; only what the kubeconfig sets is checked.
+			if err := checkBatchPlugin(config.ExecProvider.Command, config.ExecProvider.Args, own); err != nil {
+				return nil, false, err
 			}
 		}
 	default:

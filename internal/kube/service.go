@@ -17,6 +17,7 @@ import (
 	"github.com/Hello-CTF/NexTerm/internal/msg"
 	"github.com/Hello-CTF/NexTerm/internal/netguard"
 	"github.com/Hello-CTF/NexTerm/internal/store"
+	"k8s.io/client-go/rest"
 )
 
 // Operation describes a mutating action for the production guard and the audit log.
@@ -87,6 +88,10 @@ type Service struct {
 
 	mu      sync.Mutex
 	clients map[string]*cachedClient
+	// auths holds the exec plugin sign-ins by plugin; life ends their runs when the service closes.
+	auths   map[string]*execAuth
+	life    context.Context
+	endLife context.CancelFunc
 	streams map[string]*stream
 	// reviews records the dry runs and the conflicts of apply calls, so a change is applied only after them.
 	reviews map[applyReview]time.Time
@@ -121,7 +126,8 @@ func WithGuard(guard MutationGuard) Option      { return func(s *Service) { s.gu
 func WithAuditor(auditor Auditor) Option        { return func(s *Service) { s.auditor = auditor } }
 
 func NewService(resolver AssetResolver, options ...Option) *Service {
-	service := &Service{resolver: resolver, now: time.Now, clients: map[string]*cachedClient{}, streams: map[string]*stream{}}
+	service := &Service{resolver: resolver, now: time.Now, clients: map[string]*cachedClient{}, auths: map[string]*execAuth{}, streams: map[string]*stream{}}
+	service.life, service.endLife = context.WithCancel(context.Background())
 	for _, option := range options {
 		option(service)
 	}
@@ -132,8 +138,9 @@ func (s *Service) Start(context.Context) error { return nil }
 
 func (s *Service) Shutdown(context.Context) error { return s.Close() }
 
-// Close ends every stream.
+// Close ends every stream and running exec plugin.
 func (s *Service) Close() error {
+	s.endLife()
 	s.mu.Lock()
 	s.closed = true
 	streams := make([]*stream, 0, len(s.streams))
@@ -220,7 +227,13 @@ func (s *Service) connect(ctx context.Context, assetID string) (Asset, *client, 
 		proxy, guarded := s.egress.OperatorProxy(ctx, config.Proxy, config.Dial)
 		config.Proxy, config.Dial = proxy, guarded
 	}
-	created, err := newClient(config)
+	var auth *execAuth
+	if config.ExecProvider != nil {
+		if auth, err = s.execAuth(config, asset.ID); err != nil {
+			return Asset{}, nil, err
+		}
+	}
+	created, err := newClient(config, auth)
 	if err != nil {
 		return Asset{}, nil, err
 	}
@@ -231,6 +244,24 @@ func (s *Service) connect(ctx context.Context, assetID string) (Asset, *client, 
 	s.clients[key] = &cachedClient{version: asset.Version, client: created, execUnresolved: execUnresolved}
 	s.mu.Unlock()
 	return asset, created, nil
+}
+
+// execAuth returns the sign-in of an exec plugin. Clusters whose kubeconfigs run the same plugin the same way share
+// one, so a login page opens once for all of them, and a rebuilt client keeps the credential.
+func (s *Service) execAuth(config *rest.Config, assetID string) (*execAuth, error) {
+	auth, key, err := newExecAuth(s.life, config, s.policy)
+	if err != nil {
+		return nil, err
+	}
+	s.mu.Lock()
+	if existing := s.auths[key]; existing != nil {
+		auth = existing
+	} else {
+		s.auths[key] = auth
+	}
+	s.mu.Unlock()
+	auth.use(assetID)
+	return auth, nil
 }
 
 func (s *Service) resource(ctx context.Context, assetID string, ref KubeResourceRef) (Asset, *client, KubeResource, error) {
@@ -583,9 +614,12 @@ func (s *Service) Exec(ctx context.Context, assetID, namespace, pod string, opti
 		}
 	}
 	// The stream outlives the call that opens it; only the handshake is bounded.
-	dialCtx, cancelDial := context.WithTimeout(context.WithoutCancel(ctx), requestTimeout)
-	session, err := c.exec(dialCtx, namespace, pod, options)
-	cancelDial()
+	var session *execSession
+	if err = c.signIn(ctx); err == nil {
+		dialCtx, cancelDial := context.WithTimeout(context.WithoutCancel(ctx), requestTimeout)
+		session, err = c.exec(dialCtx, namespace, pod, options)
+		cancelDial()
+	}
 	if err != nil {
 		// A refused or failed exec is audited too, so the record shows the attempt.
 		s.audit(ctx, asset, operation, err)

@@ -17,6 +17,7 @@ export const ipcEventTopics = {
   "fsWatch": "fs://watch",
   "helperProgress": "session://helper-progress",
   "inventoryChanged": "inventory://changed",
+  "kubeSignIn": "kube://sign-in",
   "layoutChanged": "layout://changed",
   "localHelperStatus": "local://helper-status",
   "mcpApprovals": "mcp://approvals",

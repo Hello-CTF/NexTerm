@@ -383,7 +383,7 @@ func NewProduction(ctx context.Context, config ProductionConfig) (_ *Production,
 	if err != nil {
 		return nil, err
 	}
-	kubeService := newProductionKubeService(database, credentialVault, sessionManager, config.Desktop, egress)
+	kubeService := newProductionKubeService(database, credentialVault, sessionManager, config.Desktop, egress, config.Config.Events)
 	forwardService = forward.NewService(forward.Config{
 		Provider: forward.DialerProviderFunc(sessionManager.CurrentDialerFor),
 		Kube:     kubePortForwarder{service: kubeService},

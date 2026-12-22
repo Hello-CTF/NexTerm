@@ -7594,6 +7594,7 @@
   "{bits} bits": "{bits} бит",
   "{blocked}; stopped \"{name}\" after {done} steps": "{blocked}, «{name}» остановлено: выполнено шагов — {done}",
   "{broadcastCount} selected": "Выбрано: {broadcastCount}",
+  "{command} is still running and may be waiting for you to sign in. It printed:": "{command} всё ещё выполняется и, возможно, ожидает вашего входа. Вывод:",
   "{compareRemote} items on the server": "Всего элементов данных на сервере: {compareRemote}",
   "{conflicts} items already exist in the local folder (for example \"{sample}\"). How should this download handle them?": "В локальной папке уже есть элементов с такими же именами: {conflicts} (например, «{sample}»). Как обработать их в этой загрузке?",
   "{connected} connected": "{connected} подключено",

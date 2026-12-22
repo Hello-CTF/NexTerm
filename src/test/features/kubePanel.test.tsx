@@ -5,6 +5,7 @@ import { act, createElement } from "react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { chooseSelectOption, click, clickButton, deferred, flushUntil, mount, setInputValue, type MountedView } from "./reactTestUtils";
 import type { KubeStreamEvent } from "../../ipc/kubeApi";
+import type { KubeSignInEvent } from "../../ipc/events";
 
 const mocks = vi.hoisted(() => ({
   info: vi.fn(),
@@ -24,7 +25,18 @@ const mocks = vi.hoisted(() => ({
   toast: vi.fn(),
   closeWatch: vi.fn(),
   helmReleases: vi.fn(),
+  signIn: { handler: null as ((event: KubeSignInEvent) => void) | null },
 }));
+vi.mock("../../ipc/events", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("../../ipc/events")>();
+  return {
+    ...actual,
+    listenEvent: async (topic: string, handler: (event: KubeSignInEvent) => void) => {
+      if (topic === actual.EVENTS.kubeSignIn) mocks.signIn.handler = handler;
+      return () => undefined;
+    },
+  };
+});
 vi.mock("../../ipc/kubeApi", async (importOriginal) => {
   const actual = await importOriginal<typeof import("../../ipc/kubeApi")>();
   return {
@@ -319,6 +331,45 @@ describe("KubePanel", () => {
     await flushUntil(() => tableText().includes("web-1"));
     expect(mocks.list).toHaveBeenCalledTimes(3);
     expect(mounted!.container.querySelector('[data-testid="kube-retrying"]')).toBeNull();
+  });
+
+  it("shows what a credential plugin prints while it waits for a sign-in", async () => {
+    const info = deferred<unknown>();
+    mocks.info.mockReturnValueOnce(info.promise);
+    mountPanel();
+    const prompt = () => mounted!.container.querySelector('[data-testid="kube-sign-in"]');
+    const output = "Open https://login.example/device and enter ABCD-1234 <b>now</b>";
+    act(() => mocks.signIn.handler!({ assetIds: ["other"], command: "aws", output }));
+    expect(prompt()).toBeNull();
+    act(() => mocks.signIn.handler!({ assetIds: ["other", "k-1"], command: "aws", output }));
+    expect(prompt()?.querySelector("pre")?.textContent).toBe(output);
+    expect(prompt()?.querySelector("a")).toBeNull();
+    act(() => mocks.signIn.handler!({ assetIds: ["k-1"], command: "aws", done: true }));
+    expect(prompt()).toBeNull();
+    info.reject({
+      code: "io",
+      message: "The Kubernetes credential plugin aws failed with exit code 255. Error output: SSO session expired (HTTP 401)\nRun aws sso login",
+      detail: { kind: "kube_exec_plugin_failure" },
+    });
+    await flushUntil(() => mounted!.container.textContent?.includes("Run aws sso login") === true);
+    expect(mounted!.container.textContent).toContain("SSO session expired (HTTP 401)");
+  });
+
+  it("does not start a sign-in again by itself after it timed out", async () => {
+    vi.useFakeTimers();
+    mocks.list.mockRejectedValueOnce({
+      code: "timeout",
+      message: "The Kubernetes credential plugin aws did not finish in time and was stopped; reconnect to sign in again",
+      detail: { kind: "kube_exec_plugin_failure" },
+    });
+    mountPanel();
+    await flushUntil(() => mounted!.container.textContent?.includes("did not finish in time") === true);
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(120_000);
+    });
+    expect(mocks.list).toHaveBeenCalledTimes(1);
+    clickButton(mounted!.container, "Refresh");
+    await flushUntil(() => tableText().includes("web-1"));
   });
 
   it("shows the connection error with a retry", async () => {
