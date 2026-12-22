@@ -576,6 +576,10 @@ jobs:
         run: |
           wails3 task ios:common:build:frontend
           wails3 task ios:generate:ios:overlay
+      # The Go build leaves out the Objective-C host that the package task compiles.
+      - name: Compile the iOS host
+        if: matrix.platform == 'ios'
+        run: xcrun -sdk iphonesimulator clang -target arm64-apple-ios15.0-simulator -c build/ios/main.m -o "$RUNNER_TEMP/main.o"
       - name: Build and vet iOS production packages
         if: matrix.platform == 'ios'
         env:

@@ -11,14 +11,16 @@
 
 // The iPhone Duo's fold. Its division region is active only while the device is partly folded; the page aligns split
 // panes to it, as it does for the hinge of an Android foldable (src/app/foldPosture.ts). The API is new in the
-// iOS 27.1 SDK; an older SDK builds an app that runs scaled on the Duo and never sees a fold.
+// iOS 27.1 SDK; an older SDK builds an app that runs scaled on the Duo and never sees a fold. This file is compiled
+// without ARC.
 #if __has_include(<UIKit/UIViewReservedRegion.h>)
 extern void iosEmitNativeEvent(const char* name, const char* json);
 
 API_AVAILABLE(ios(27.1))
 @interface NexTermFoldReporter : NSObject
-@property (nonatomic, weak) UIView *view;
-@property (nonatomic, strong) WKWebView *webView;
+// Not retained: the view owns the reporter.
+@property (nonatomic, assign) UIView *view;
+@property (nonatomic, retain) WKWebView *webView;
 @property (nonatomic, copy) NSString *last;
 @end
 
@@ -27,12 +29,13 @@ API_AVAILABLE(ios(27.1))
 - (instancetype)initWithView:(UIView *)view webView:(WKWebView *)webView {
     if ((self = [super init])) {
         _view = view;
-        _webView = webView;
+        _webView = [webView retain];
         // The hinge moving does not always lay the view out again, so ask for it.
-        __weak UIView *weakView = view;
-        [view addInteraction:[[UIHingeInteraction alloc] initWithUpdateHandler:^(UIHingeInteraction *interaction, UIHingeInteractionUpdate *update) {
-            [weakView setNeedsLayout];
-        }]];
+        // __block keeps the block from retaining the view, which owns the interaction.
+        __block UIView *layoutView = view;
+        [view addInteraction:[[[UIHingeInteraction alloc] initWithUpdateHandler:^(UIHingeInteraction *interaction, UIHingeInteractionUpdate *update) {
+            [layoutView setNeedsLayout];
+        }] autorelease]];
         [webView addObserver:self forKeyPath:@"loading" options:0 context:NULL];
     }
     return self;
@@ -40,6 +43,9 @@ API_AVAILABLE(ios(27.1))
 
 - (void)dealloc {
     [_webView removeObserver:self forKeyPath:@"loading"];
+    [_webView release];
+    [_last release];
+    [super dealloc];
 }
 
 - (void)observeValueForKeyPath:(NSString *)keyPath ofObject:(id)object change:(NSDictionary *)change context:(void *)context {
@@ -82,7 +88,7 @@ static void nxReportFold(UIViewController *vc, UIView *webView) {
         NexTermFoldReporter *reporter = objc_getAssociatedObject(vc.view, &key);
         if (!reporter || reporter.webView != webView) {
             if (![webView isKindOfClass:[WKWebView class]]) return;
-            reporter = [[NexTermFoldReporter alloc] initWithView:vc.view webView:(WKWebView *)webView];
+            reporter = [[[NexTermFoldReporter alloc] initWithView:vc.view webView:(WKWebView *)webView] autorelease];
             objc_setAssociatedObject(vc.view, &key, reporter, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
         }
         [reporter reportAgain:NO];
