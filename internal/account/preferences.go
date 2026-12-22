@@ -151,6 +151,12 @@ var preferenceSpecs = map[string]preferenceSpec{
 	"keybinding.toggleZoomPane":         {kind: preferenceKindBinding},
 	"keybinding.equalizeSplits":         {kind: preferenceKindBinding},
 	"keybinding.showShortcuts":          {kind: preferenceKindBinding},
+	"keybinding.terminalCopyMode":       {kind: preferenceKindBinding},
+	"keybinding.previousPrompt":         {kind: preferenceKindBinding},
+	"keybinding.nextPrompt":             {kind: preferenceKindBinding},
+	"keybinding.copyLastOutput":         {kind: preferenceKindBinding},
+	"keybinding.generateCommand":        {kind: preferenceKindBinding},
+	"keybinding.askAiSelection":         {kind: preferenceKindBinding},
 }
 
 // PreferenceKeys returns a copy of the whitelist keys, for the HTTP layer and tests to enumerate declared preferences.
