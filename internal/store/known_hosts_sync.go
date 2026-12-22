@@ -314,3 +314,13 @@ func (s *Store) AIProfilesDeleteTx(ctx context.Context, stateJSON string, tombst
 	}
 	return nil
 }
+
+// SyncStateKnown reports whether this device has seen the object in the user's account.
+func (s *Store) SyncStateKnown(ctx context.Context, userID, objectID string) (bool, error) {
+	state := s.q.SyncState
+	count, err := state.WithContext(ctx).Where(state.UserID.Eq(userID), state.ObjectID.Eq(objectID)).Count()
+	if err != nil {
+		return false, dbError(err)
+	}
+	return count > 0, nil
+}

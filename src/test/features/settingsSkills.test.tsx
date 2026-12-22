@@ -1,7 +1,6 @@
 /** @vitest-environment jsdom */
 import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from "vitest";
-import { createElement } from "react";
-import { act } from "react";
+import { act, createElement } from "react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import {
   click,
@@ -35,6 +34,7 @@ vi.mock("../../features/production/ProductionSettingsPanel", () => ({ Production
 vi.mock("../../features/ai/ModelPanel", () => ({ ModelManager: () => null }));
 
 import { SkillsCard } from "../../features/settings/SkillsCard";
+import { notifySyncedDataChanged } from "../../app/syncedRefresh";
 import { SettingsView } from "../../features/settings/SettingsView";
 import {
   isSkillError,
@@ -426,6 +426,21 @@ describe("SkillsCard", () => {
     clickButton(mounted!.container, "Save");
     expect(api.saveOverride).toHaveBeenLastCalledWith({ name: "alpha-skill", description: "Alpha updated", body: "alpha body\n", disabled: false });
     await expectText(mounted!.container, "Alpha updated");
+  });
+
+  it("keeps unsaved text when a sync round reloads the list or the reload fails", async () => {
+    const api = await renderOwner();
+    click(await waitForButton(mounted!.container, "Edit skill alpha-skill"));
+    await waitForTextarea(mounted!.container, "Skill content");
+    setInputValue(textareaByLabel(mounted!.container, "Skill content"), "my draft");
+    for (const next of [() => Promise.resolve([]), () => Promise.reject(new Error("offline"))]) {
+      api.list.mockImplementationOnce(next);
+      const calls = api.list.mock.calls.length;
+      act(() => notifySyncedDataChanged());
+      await flush();
+      expect(api.list).toHaveBeenCalledTimes(calls + 1);
+      expect(textareaByLabel(mounted!.container, "Skill content").value).toBe("my draft");
+    }
   });
 
   it("reports a failed settings read and closes the editor", async () => {

@@ -70,17 +70,15 @@ func laterConfigRevision(previous, now time.Time) time.Time {
 	return now
 }
 
-// nextRun is the job's next occurrence after now, for the device it is bound to.
-func nextRun(job SyncedJob, now time.Time) (time.Time, error) {
-	schedule, err := loadSchedule(job.Schedule, job.Timezone)
+// nextRun is the next occurrence of the schedule after now; ok is false when it has none, like a one-time task whose
+// time has passed.
+func nextRun(expression, timezone string, now time.Time) (next time.Time, ok bool, err error) {
+	schedule, err := loadSchedule(expression, timezone)
 	if err != nil {
-		return time.Time{}, err
+		return time.Time{}, false, err
 	}
-	next, ok := schedule.Next(now)
-	if !ok {
-		return time.Time{}, fmt.Errorf("%w: no occurrence within ten years", ErrInvalidSchedule)
-	}
-	return next, nil
+	next, ok = schedule.Next(now)
+	return next, ok, nil
 }
 
 // PutSynced writes a job received through sync when the caller's job still
@@ -92,6 +90,8 @@ func nextRun(job SyncedJob, now time.Time) (time.Time, error) {
 // content another device changed, is stored disabled until the local user
 // enables it, and held reports that. The revision then moves past the received
 // one so the disabled state syncs back instead of flapping against the peer.
+// That also covers a job without a later occurrence, which is stored without
+// a next run.
 func (s *SQLStore) PutSynced(ctx context.Context, job SyncedJob, expected *Job, now time.Time) (held bool, err error) {
 	if err := s.validateAccess(ctx); err != nil {
 		return false, err
@@ -99,7 +99,7 @@ func (s *SQLStore) PutSynced(ctx context.Context, job SyncedJob, expected *Job, 
 	if err := validateSyncedJob(job); err != nil {
 		return false, err
 	}
-	next, err := nextRun(job, now)
+	next, _, err := nextRun(job.Schedule, job.Timezone, now)
 	if err != nil {
 		return false, err
 	}
@@ -153,6 +153,9 @@ func (s *SQLStore) PutSynced(ctx context.Context, job SyncedJob, expected *Job, 
 			"updated_at": max(current.UpdatedAt, timeMS(job.ConfigUpdatedAt)), "revision": current.Revision + 1,
 			"device_id": job.DeviceID, "device_name": job.DeviceName, "config_updated_at": timeMS(job.ConfigUpdatedAt),
 		}
+		if current.LastError == ErrAdoptionDropped.Error() {
+			assignments["last_error"] = ""
+		}
 		if current.Schedule != job.Schedule || current.Timezone != job.Timezone || current.Enabled != job.Enabled {
 			assignments["next_run_at"] = timeMS(next)
 			assignments["retry_at"] = nil
@@ -196,9 +199,12 @@ func (s *SQLStore) Adopt(ctx context.Context, id, scope string, now time.Time) (
 		if err != nil {
 			return err
 		}
-		next, err := nextRun(SyncedJob{Schedule: current.Schedule, Timezone: current.Timezone}, now)
+		next, ok, err := nextRun(current.Schedule, current.Timezone, now)
 		if err != nil {
 			return err
+		}
+		if !ok {
+			return fmt.Errorf("%w: no occurrence within ten years", ErrInvalidSchedule)
 		}
 		sessionID, err := localConversation(ctx, tx, current, scope, now)
 		if err != nil {
@@ -234,21 +240,46 @@ func (s *SQLStore) StartAdopted(ctx context.Context, id string, now time.Time) e
 		if err != nil {
 			return err
 		}
-		assignments := map[string]any{"revision": current.Revision + 1}
-		next, err := nextRun(SyncedJob{Schedule: current.Schedule, Timezone: current.Timezone}, now)
+		next, ok, err := nextRun(current.Schedule, current.Timezone, now)
 		switch {
-		case err == nil:
-			assignments["next_run_at"] = timeMS(next)
-		case !errors.Is(err, ErrInvalidSchedule):
+		case err != nil:
 			return err
+		case ok:
+			return s.updateIdleJob(store.Bookkeeping(ctx), tx, current, map[string]any{"revision": current.Revision + 1, "next_run_at": timeMS(next)})
 		case current.Enabled:
-			stamp := max(timeMS(now), current.ConfigUpdatedAt+1, current.UpdatedAt+1)
-			assignments["enabled"], assignments["config_updated_at"], assignments["updated_at"] = false, stamp, stamp
-		default:
+			return s.updateIdleJob(ctx, tx, current, disabledAt(current, now))
+		}
+		return nil
+	})
+}
+
+// StopAdopted disables a job whose adoption no account will confirm any more and records why (ErrAdoptionDropped). The
+// disabled copy counts as the oldest one: when this device syncs with the account again, the copy of the device that
+// still runs the job replaces it. Turning the job on by hand makes it the newest again.
+func (s *SQLStore) StopAdopted(ctx context.Context, id string, now time.Time) error {
+	if err := s.validateAccess(ctx); err != nil {
+		return err
+	}
+	return s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		current, err := s.idleJob(ctx, tx, id)
+		if err != nil {
+			return err
+		}
+		if !current.Enabled || current.DeviceID != s.device.ID {
 			return nil
 		}
+		assignments := disabledAt(current, now)
+		assignments["config_updated_at"] = droppedAdoptionRevision
+		assignments["last_error"] = ErrAdoptionDropped.Error()
 		return s.updateIdleJob(ctx, tx, current, assignments)
 	})
+}
+
+const droppedAdoptionRevision = 1
+
+func disabledAt(current *store.CronJob, now time.Time) map[string]any {
+	stamp := max(timeMS(now), current.ConfigUpdatedAt+1, current.UpdatedAt+1)
+	return map[string]any{"revision": current.Revision + 1, "enabled": false, "config_updated_at": stamp, "updated_at": stamp}
 }
 
 func (s *SQLStore) idleJob(ctx context.Context, tx *gorm.DB, id string) (*store.CronJob, error) {

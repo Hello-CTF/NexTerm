@@ -26,6 +26,8 @@ const mocks = vi.hoisted(() => {
     collectKindObjects: vi.fn(),
     kindOptInGet: vi.fn(),
     kindOptInSet: vi.fn(),
+    cronBoundJobs: vi.fn(),
+    ask: vi.fn(),
     applyObjects: vi.fn(),
     syncIds: vi.fn(),
     syncPull: vi.fn(),
@@ -54,13 +56,14 @@ vi.mock("../ipc/commands", () => ({
     collectKindObjects: mocks.collectKindObjects,
     kindOptInGet: mocks.kindOptInGet,
     kindOptInSet: mocks.kindOptInSet,
+    cronBoundJobs: mocks.cronBoundJobs,
   },
   dbApi: {},
   sessionApi: {},
   terminalApi: {},
   vaultApi: {},
 }));
-vi.mock("../ui/dialogs", () => ({ ask: vi.fn() }));
+vi.mock("../ui/dialogs", () => ({ ask: mocks.ask }));
 
 vi.mock("../ipc/authApi", async (importOriginal) => {
   const original = await importOriginal<typeof import("../ipc/authApi")>();
@@ -205,7 +208,7 @@ function button(label: string): HTMLButtonElement | undefined {
 }
 
 // Toggle checkboxes live in the "manage sync items" dialog (portaled to body): index 0 is known_host, 1 is the AI profile
-const OPT_IN_LABELS = ["Sync known hosts", "Sync AI model profiles"];
+const OPT_IN_LABELS = ["Sync known hosts", "Sync AI model profiles", "Sync AI scheduled jobs"];
 // The sync summary reads "{apply} to apply, {push} to push."; the lookbehind keeps "1" from matching "11".
 const toApply = (n: number) => new RegExp(`(?<!\\d)${n} to apply,`);
 const toPush = (n: number) => new RegExp(`, ${n} to push\\.`);
@@ -560,6 +563,38 @@ describe("voice input profile collection", () => {
     const objects = mocks.syncPush.mock.calls[0]?.[1] as { id: string; blob: string }[];
     expect(objects.map((o) => o.id)).toEqual(["01J00000000000000000000002"]);
     expect(await openPushed(objects[0], "voice_profile")).toBe(payload);
+  });
+});
+
+describe("turning off sync of scheduled jobs", () => {
+  it("changes nothing until the warning about jobs running on two devices is confirmed", async () => {
+    optInState = { knownHost: false, aiProfile: false, cron: true };
+    mocks.cronBoundJobs.mockResolvedValue({ count: 1 });
+    mocks.ask.mockResolvedValueOnce(false).mockResolvedValueOnce(true);
+    mounted = mountSyncCard();
+    await flushUntilOptInRendered();
+    const cron = 2;
+    clickOptIn(cron);
+    await flushUntil(() => mocks.ask.mock.calls.length === 1);
+    expect(mocks.ask.mock.calls[0][0]).toContain("can still take them over");
+    await flushUntil(() => !optInCheckbox(cron).disabled);
+    expect(mocks.kindOptInSet).not.toHaveBeenCalled();
+    clickOptIn(cron);
+    await flushUntil(() => mocks.kindOptInSet.mock.calls.length > 0);
+    expect(mocks.kindOptInSet).toHaveBeenCalledWith({ cron: false });
+  });
+});
+
+describe("preferences left out of the collection", () => {
+  it("shows the reason and compares the rest", async () => {
+    optInState = { knownHost: false, aiProfile: false, preferences: true };
+    mocks.collectPreferences.mockResolvedValue([
+      { id: "", key: "", value: null, updatedAt: 0, warning: "explorer.hiddenAssets is damaged on this device and was not sent." },
+      { id: "preference:appearance.themeMode", key: "appearance.themeMode", value: "dark", updatedAt: 9 },
+    ]);
+    mounted = mountSyncCard();
+    await flushUntil(() => toPush(1).test(text()));
+    expect(text()).toContain("explorer.hiddenAssets is damaged on this device");
   });
 });
 

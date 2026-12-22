@@ -1,6 +1,6 @@
 /** @vitest-environment jsdom */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { createElement } from "react";
+import { act, createElement } from "react";
 import {
   chooseSelectOption,
   click,
@@ -51,6 +51,7 @@ vi.mock("../../ipc/commands", () => ({
 vi.mock("../../ui/dialogs", () => ({ ask: mocks.ask }));
 
 import { MemoryCard } from "../../features/settings/MemoryCard";
+import { notifySyncedDataChanged } from "../../app/syncedRefresh";
 import { useUi } from "../../app/store";
 import type { MemoryTopicIndex } from "../../ipc/memory";
 
@@ -443,6 +444,23 @@ describe("MemoryCard", () => {
     stale.resolve([]);
     await flush();
     expect(mounted.container.textContent).toContain("m-1");
+  });
+
+  it("keeps unsaved text when a sync round reloads the list or the reload fails", async () => {
+    mounted = mount(createElement(MemoryCard));
+    await flush();
+    mocks.get.mockResolvedValue(ENTRY_FULL);
+    click(iconButton(mounted.container, "Edit memory m-1"));
+    await flush();
+    setInputValue(inputByLabel(mounted.container, "Memory topic"), "my draft");
+    for (const next of [() => Promise.resolve([]), () => Promise.reject(new Error("offline"))]) {
+      mocks.index.mockImplementationOnce(next);
+      const calls = mocks.index.mock.calls.length;
+      act(() => notifySyncedDataChanged());
+      await flush();
+      expect(mocks.index).toHaveBeenCalledTimes(calls + 1);
+      expect(inputByLabel(mounted.container, "Memory topic").value).toBe("my draft");
+    }
   });
 
   it("describes account isolation and shared desktop/Open storage without overclaiming", async () => {

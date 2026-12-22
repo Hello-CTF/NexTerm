@@ -281,6 +281,9 @@ export type SyncKindOptIn = { knownHost: boolean, aiProfile: boolean, aiPermissi
 stateRules: boolean, skills: boolean, memory: boolean, cron: boolean, voice: boolean, };
 
 // A synced scheduled job bound to another device: shown here, run only there.
+/** The enabled synced jobs that run on this device, or on the server for a browser. */
+export type SyncCronBoundJobs = { count: number, };
+
 export type SyncForeignCronJob = { id: string, name: string, prompt: string, schedule: string, timezone: string, enabled: boolean, deviceId: string, deviceName: string, needsTarget?: boolean, };
 
 // One object collected through sync_collect_kind_objects; payload is the canonical JSON the Go engine seals.
@@ -292,7 +295,11 @@ export type SyncCollectAIGrantDevice = { id: string, deviceId: string, kinds: st
 export type SyncCollectAIGrantRule = { id: string, deviceId: string, action: string, path?: string, kinds?: string[], programs?: string[], unattended?: boolean, expiresAt?: number, createdAt: number, updatedAt: number, };
 export type SyncCollectAIGrantMode = { id: string, deviceId: string, mode: string, updatedAt: number, };
 export type SyncCollectAIGrants = { grants: SyncCollectAIGrantDevice[], rules: SyncCollectAIGrantRule[], modes: SyncCollectAIGrantMode[], };
-export type SyncCollectPreference = { id: string, key: string, value: unknown, updatedAt: number, };
+export type SyncCollectPreference = { id: string, key: string, value: unknown, updatedAt: number,
+/**
+ * Why content is missing from the result; such an entry carries nothing else.
+ */
+warning?: string, };
 export type PreferenceScopeView = { defaults: Record<string, unknown>, overrides: Record<string, unknown>, effective: Record<string, unknown>, };
 
 export type AuditCountDto = { total: number, };

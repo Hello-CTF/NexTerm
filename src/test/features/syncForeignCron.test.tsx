@@ -5,6 +5,7 @@ import { createElement } from "react";
 import { click, flush, mount, type MountedView } from "./reactTestUtils";
 
 const mocks = vi.hoisted(() => ({
+  cronBoundJobs: vi.fn(),
   cronForeignList: vi.fn(),
   cronForeignRemove: vi.fn(),
   cronForeignAdopt: vi.fn(),
@@ -14,11 +15,11 @@ const mocks = vi.hoisted(() => ({
 
 vi.mock("../../ipc/commands", () => ({
   assetApi: { list: mocks.assetList },
-  syncApi: { cronForeignList: mocks.cronForeignList, cronForeignRemove: mocks.cronForeignRemove, cronForeignAdopt: mocks.cronForeignAdopt },
+  syncApi: { cronBoundJobs: mocks.cronBoundJobs, cronForeignList: mocks.cronForeignList, cronForeignRemove: mocks.cronForeignRemove, cronForeignAdopt: mocks.cronForeignAdopt },
 }));
 vi.mock("../../ui/dialogs", () => ({ ask: mocks.ask }));
 
-import { ForeignCronSection } from "../../features/settings/syncForeignCron";
+import { ForeignCronSection, confirmCronSyncOff } from "../../features/settings/syncForeignCron";
 
 let mounted: MountedView | undefined;
 
@@ -61,6 +62,7 @@ describe("ForeignCronSection", () => {
     click(button("Run on this device instead"));
     await flush();
     await flush();
+    expect(mocks.ask).toHaveBeenCalledWith(expect.stringContaining("only while scheduled jobs still sync there; otherwise both devices run it"), expect.anything());
     expect(mocks.cronForeignAdopt).toHaveBeenCalledWith("job-1");
     expect(mocks.cronForeignRemove).not.toHaveBeenCalled();
     expect(mounted.container.textContent).not.toContain("disk report");
@@ -104,5 +106,26 @@ describe("ForeignCronSection", () => {
     mounted = mount(createElement(ForeignCronSection));
     await flush();
     expect(mounted.container.textContent).toBe("");
+  });
+});
+
+describe("confirmCronSyncOff", () => {
+  const warned = () => mocks.ask.mock.calls.map(([text]) => text as string);
+
+  it("warns that other devices can still take over the jobs that run here", async () => {
+    mocks.cronBoundJobs.mockResolvedValue({ count: 1 });
+    mocks.ask.mockResolvedValue(false);
+    expect(await confirmCronSyncOff()).toBe(false);
+    expect(warned()).toEqual([expect.stringContaining("can still take them over and would then run them as well")]);
+  });
+
+  it("asks nothing without such jobs and warns when they cannot be counted", async () => {
+    mocks.cronBoundJobs.mockResolvedValue({ count: 0 });
+    expect(await confirmCronSyncOff()).toBe(true);
+    expect(warned()).toEqual([]);
+    mocks.cronBoundJobs.mockRejectedValue(new Error("offline"));
+    mocks.ask.mockResolvedValue(true);
+    expect(await confirmCronSyncOff()).toBe(true);
+    expect(warned()).toHaveLength(1);
   });
 });

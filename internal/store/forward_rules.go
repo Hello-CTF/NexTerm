@@ -261,7 +261,7 @@ func (s *Store) ForwardRuleSetAutoStart(ctx context.Context, id string, autoStar
 }
 
 // ForwardRulePutSynced stores a rule that another device of the account saved. A new rule does not start by itself
-// here; an existing one keeps this device's choice. It fails while the asset is not on this device.
+// here; an existing one keeps this device's choice while it leads to the same target. It fails while the asset is not on this device.
 func (s *Store) ForwardRulePutSynced(ctx context.Context, row ForwardRuleRow) error {
 	normalized, err := normalizeForwardRuleInput(ForwardRuleInput{
 		ID: row.ID, AssetID: row.AssetID, Name: row.Name, ListenPort: row.ListenPort, TargetHost: row.TargetHost, TargetPort: row.TargetPort,
@@ -292,10 +292,14 @@ func (s *Store) ForwardRulePutSynced(ctx context.Context, row ForwardRuleRow) er
 		if existing.OwnerID != owner {
 			return notFound(msg.T("Forwarding rule"))
 		}
-		_, err = s.queryOn(tx, rule.WithContext(ctx)).Where(rule.ID.Eq(normalized.ID)).UpdateColumns(map[string]any{
+		values := map[string]any{
 			"asset_id": normalized.AssetID, "name": normalized.Name, "listen_port": normalized.ListenPort,
 			"target_host": normalized.TargetHost, "target_port": normalized.TargetPort, "updated_at": row.UpdatedAt,
-		})
+		}
+		if existing.AssetID != normalized.AssetID || existing.TargetHost != normalized.TargetHost || existing.TargetPort != normalized.TargetPort {
+			values["auto_start"] = false
+		}
+		_, err = s.queryOn(tx, rule.WithContext(ctx)).Where(rule.ID.Eq(normalized.ID)).UpdateColumns(values)
 		return err
 	})
 	if err != nil {

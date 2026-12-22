@@ -324,7 +324,7 @@ func init() {
 				return e.applyPreferenceTombstone(ctx, objectID, tombstone.DeletedAt, report, userID)
 			},
 			collect: func(e *Engine, ctx context.Context, c *localCollection) error {
-				return e.collectPreferences(ctx, c.userID, c.objects)
+				return e.collectPreferences(ctx, c.userID, c.objects, c.report)
 			},
 			collectNeedsUser: true,
 		},

@@ -3038,6 +3038,14 @@ export const ipcContractManifest = {
       input: { go: "struct{}", ts: "Record<string, never>" },
       output: { go: "github.com/Hello-CTF/NexTerm/internal/sync.CompareResult", ts: "CompareResult" },
     },
+    "sync_cron_bound_jobs": {
+      scope: "sync",
+      nested: false,
+      channel: false,
+      stream: "none",
+      input: { go: "struct{}", ts: "Record<string, never>" },
+      output: { go: "github.com/Hello-CTF/NexTerm/internal/sync.CronBoundJobs", ts: "CronBoundJobs" },
+    },
     "sync_cron_foreign_adopt": {
       scope: "sync",
       nested: true,
@@ -5438,6 +5446,10 @@ export interface IPCCommandTypeMap {
   "sync_compare": {
     input: Record<string, never>;
     output: contractTypes.CompareResult;
+  };
+  "sync_cron_bound_jobs": {
+    input: Record<string, never>;
+    output: contractTypes.CronBoundJobs;
   };
   "sync_cron_foreign_adopt": {
     input: contractTypes.ForeignCronAdoptRequest;

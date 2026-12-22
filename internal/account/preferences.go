@@ -86,6 +86,8 @@ type preferenceSpec struct {
 	deviceOnly bool
 	// item checks one entry of a merged list.
 	item func(id string, value json.RawMessage) (json.RawMessage, bool)
+	// maxBytes raises the size limit of a merged list; zero is mergeset.MaxBytes.
+	maxBytes int
 	// elsewhere marks a merged list kept outside the setting rows; only sync reads and writes it under this key.
 	elsewhere bool
 }
@@ -129,7 +131,7 @@ var preferenceSpecs = map[string]preferenceSpec{
 	"terminal.keywordHighlights":      {kind: preferenceKindKeywordHighlights},
 	"terminal.mutedSessions":          {kind: preferenceKindSessionIDs},
 	ProductionEnvironmentsKey:         {kind: preferenceKindMerged, item: guard.NormalizeProductionItem, elsewhere: true},
-	ForwardRulesKey:                   {kind: preferenceKindMerged, item: normalizeForwardRuleItem, elsewhere: true},
+	ForwardRulesKey:                   {kind: preferenceKindMerged, item: normalizeForwardRuleItem, maxBytes: ForwardRulesMaxBytes, elsewhere: true},
 	"explorer.connectTemplates":       {kind: preferenceKindMerged, item: normalizeConnectTemplateItem},
 	"explorer.hiddenAssets":           {kind: preferenceKindMerged, item: normalizeHiddenAssetItem},
 	"workspace.layoutTemplates":       {kind: preferenceKindLayoutTemplates},
@@ -350,7 +352,7 @@ func validatePreferenceValue(key string, raw json.RawMessage) (string, error) {
 			return canonical, nil
 		}
 	case preferenceKindMerged:
-		if set, ok := mergeset.Parse(raw, spec.item); ok && set.Fits() {
+		if set, ok := mergeset.Parse(raw, spec.maxBytes, spec.item); ok && set.Fits() {
 			return set.JSON(), nil
 		}
 	case preferenceKindSessionIDs:

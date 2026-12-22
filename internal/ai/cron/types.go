@@ -20,7 +20,9 @@ var (
 	ErrInvalidOwner     = msg.New("The scheduled task owner information is invalid")
 	ErrForeignScope     = msg.New("The scheduled task session does not belong to the task owner")
 	ErrNoConversation   = msg.New("The conversation of this scheduled task is not on this device. Choose the host it works on")
-	ErrForeignDevice    = msg.New("This scheduled task is bound to another device and can be changed only on that device; you can delete it in sync settings")
+	// ErrAdoptionDropped is recorded on a job that StopAdopted disabled.
+	ErrAdoptionDropped = msg.New("This task was turned off: sync stopped before the account confirmed that the task moved to this device, so the other device may still run it. Turn the task on to run it here.")
+	ErrForeignDevice   = msg.New("This scheduled task is bound to another device and can be changed only on that device; you can delete it in sync settings")
 	// ErrRunSkipped marks a run that did not start because its conversation
 	// still had a task running or waiting for confirmation. It is recorded
 	// and reported but does not count as a failure.

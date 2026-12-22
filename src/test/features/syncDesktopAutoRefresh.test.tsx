@@ -17,6 +17,7 @@ const mocks = vi.hoisted(() => {
     linkSet: vi.fn(),
     ask: vi.fn(),
     getExposure: vi.fn(),
+    cronBoundJobs: vi.fn(),
     syncStatusHandlers: [] as Array<(payload: unknown) => void>,
   };
 });
@@ -31,6 +32,7 @@ vi.mock("../../ipc/commands", async (importOriginal) => {
       linkGet: mocks.linkGet,
       status: mocks.status,
       kindOptInGet: mocks.kindOptInGet,
+      cronBoundJobs: mocks.cronBoundJobs,
     },
   };
 });
@@ -93,6 +95,7 @@ beforeEach(() => {
   mocks.linkGet.mockResolvedValue({ ...LINK });
   mocks.ask.mockResolvedValue(true);
   mocks.status.mockImplementation(() => Promise.resolve(statusPayload()));
+  mocks.cronBoundJobs.mockResolvedValue({ count: 0 });
   mocks.kindOptInGet.mockResolvedValue({ knownHost: false, aiProfile: false, aiPermission: false, aiGrant: false, preferences: false, stateRules: false, skills: false, memory: false, cron: false, voice: false });
   mocks.compare.mockResolvedValue({ rows: [], remote: 0, warnings: [], userId: "u-1", compareToken: "compare-1" });
 });
@@ -163,6 +166,7 @@ describe("Desktop login controls", () => {
     await flushUntil(() => mocks.ask.mock.calls.length > 0);
     expect(mocks.ask).toHaveBeenCalledWith(expect.stringContaining("Data on this device and on the server is kept"), expect.objectContaining({ kind: "warning" }));
     expect(mocks.ask.mock.calls[0][0]).not.toContain("Exposing this machine's terminals stops");
+    expect(mocks.ask.mock.calls[0][0]).not.toContain("Scheduled tasks");
     expect(mocks.linkSet).not.toHaveBeenCalled();
     expect(mounted.container.textContent).toContain("Signed in alice");
   });
@@ -176,6 +180,17 @@ describe("Desktop login controls", () => {
     clickButton(mounted.container, "Sign out");
     await flushUntil(() => mocks.ask.mock.calls.length > 0);
     expect(mocks.ask.mock.calls[0][0]).toContain("Exposing this machine's terminals stops");
+  });
+
+  it("warns on logout that other devices can still take over the scheduled tasks that run here", async () => {
+    loggedIn = true;
+    mocks.ask.mockResolvedValue(false);
+    mocks.cronBoundJobs.mockResolvedValue({ count: 2 });
+    mounted = mountCard();
+    await flushUntil(() => mounted!.container.textContent?.includes("Signed in alice") === true);
+    clickButton(mounted.container, "Sign out");
+    await flushUntil(() => mocks.ask.mock.calls.length > 0);
+    expect(mocks.ask.mock.calls[0][0]).toContain("can still take them over and would then run them as well");
   });
 
   it("clears saved credentials only after confirmation and restores the signed-out login form", async () => {

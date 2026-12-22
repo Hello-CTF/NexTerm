@@ -123,9 +123,11 @@ type Service struct {
 	// hooksMu serializes the reload hooks run after a sync round.
 	hooksMu stdsync.Mutex
 
-	roundMu        stdsync.RWMutex
-	roundStatus    syncRoundStatus
-	cronConfirmed  cronConfirmation
+	roundMu       stdsync.RWMutex
+	roundStatus   syncRoundStatus
+	cronConfirmed cronConfirmation
+	// cronAdoptMu makes recording, confirming and ending adoptions one step each. It is taken after engine.opMu.
+	cronAdoptMu    stdsync.Mutex
 	blockedNoticed bool
 }
 
@@ -607,6 +609,9 @@ func (s *Service) LinkSet(ctx context.Context, patch LinkPatch) (LinkResult, err
 		if secret.URL != previous.URL || secret.Username != previous.Username {
 			s.engine.clearDevice(ctx)
 		}
+		if secret.URL != previous.URL || secret.Username != previous.Username || secret.Password == "" {
+			s.dropCronAdoptions(ctx)
+		}
 	}
 	notifyStatus = true
 	s.wake()
@@ -940,27 +945,29 @@ func (s *Service) Sync(ctx context.Context) (report SyncReport, returnErr error)
 	if syncErr == nil {
 		s.settleCronAdoptions(ctx, started, report)
 	}
-	// The hooks only reload local state, so they run after engine.opMu is released.
+	// The hooks only reload local state, so they run after engine.opMu is released. What the round stored is there even
+	// when the round itself was cancelled or replaced, so the reload must not be cut short.
+	reload := context.WithoutCancel(ctx)
 	s.hooksMu.Lock()
 	defer s.hooksMu.Unlock()
-	s.afterKindsChanged(ctx, report.changedKinds)
+	s.afterKindsChanged(reload, report.changedKinds)
 	if syncReportChanged(report) {
 		if s.profilesReload != nil {
-			if err := s.profilesReload(ctx); err != nil {
+			if err := s.profilesReload(reload); err != nil {
 				s.engine.logger.Warn("reload synced AI profiles failed", "error", err)
 			}
 		}
 		if s.permissionsReload != nil {
-			if err := s.permissionsReload(ctx); err != nil {
+			if err := s.permissionsReload(reload); err != nil {
 				s.engine.logger.Warn("reload synced AI permission failed", "error", err)
 			}
 		}
 		if s.grantsReload != nil {
-			if err := s.grantsReload(ctx); err != nil {
+			if err := s.grantsReload(reload); err != nil {
 				s.engine.logger.Warn("reload synced AI grants failed", "error", err)
 			}
 		}
-		_ = ipc.Emit(ctx, s.events, ipc.TopicSyncStatus, ipc.SyncStatusEvent{OwnerID: ipc.OwnerID(ctx), Applied: true})
+		_ = ipc.Emit(reload, s.events, ipc.TopicSyncStatus, ipc.SyncStatusEvent{OwnerID: ipc.OwnerID(reload), Applied: true})
 	}
 	return report, syncErr
 }

@@ -20,6 +20,10 @@ const (
 	ForwardRulesKey           = "forward.rules"
 )
 
+// ForwardRulesMaxBytes holds mergeset.MaxItems rules with long names. The list never passes through a request of the
+// account API, so only the sync object limit applies to it.
+const ForwardRulesMaxBytes = 1 << 20
+
 // PreferenceKeyMerged reports whether the values of the key merge entry by entry.
 func PreferenceKeyMerged(key string) bool { return preferenceSpecs[key].kind == preferenceKindMerged }
 
@@ -29,12 +33,17 @@ func ParseMergedPreference(key string, raw json.RawMessage) (mergeset.Set, bool)
 	if !ok || spec.kind != preferenceKindMerged {
 		return mergeset.Set{}, false
 	}
-	set, ok := mergeset.Parse(raw, spec.item)
+	set, ok := mergeset.Parse(raw, spec.maxBytes, spec.item)
 	return set, ok && set.Fits()
 }
 
 type settingUpdater interface {
 	SettingUpdate(ctx context.Context, key string, change func(value string, updatedAt int64, found bool) (string, int64, bool, error)) error
+}
+
+// syncStateReader tells whether the account is known to hold an object.
+type syncStateReader interface {
+	SyncStateKnown(ctx context.Context, userID, objectID string) (bool, error)
 }
 
 func listFullError() error {
@@ -52,8 +61,19 @@ func (p *Preferences) mergeOwnEdit(ctx context.Context, userID, key string, raw 
 	if !ok {
 		return ipc.NewError(ipc.CodeUnsupported, msg.T("Settings storage is not configured"))
 	}
+	synced := false
+	if states, ok := p.store.(syncStateReader); ok {
+		var err error
+		if synced, err = states.SyncStateKnown(ctx, userID, PreferenceObjectID(key)); err != nil {
+			return err
+		}
+	}
 	return updater.SettingUpdate(ctx, preferenceUserKeyPrefix(userID)+key, func(value string, updatedAt int64, found bool) (string, int64, bool, error) {
-		stored, _ := ParseMergedPreference(key, json.RawMessage(value))
+		stored, readable := ParseMergedPreference(key, json.RawMessage(value))
+		if found && !readable && synced {
+			// Starting a new list here would send it over the complete one of the account.
+			return "", 0, false, ipc.BadParam(msg.New("This list is damaged on this device. The next sync restores it from your account; try again then."))
+		}
 		merged := mergeset.Merge(stored, edit)
 		if !merged.Fits() {
 			return "", 0, false, listFullError()

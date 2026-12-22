@@ -615,6 +615,7 @@ export type CollectPreference = {
   key: string;
   value: unknown;
   updatedAt: number;
+  warning?: string;
 };
 
 export type CollectTombstone = {
@@ -843,6 +844,10 @@ export type CredentialUpdateRequest = {
   secret?: string | null;
   source?: string | null;
   passphrase?: string | null;
+};
+
+export type CronBoundJobs = {
+  count: number;
 };
 
 export type CronJob = {

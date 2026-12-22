@@ -1945,6 +1945,7 @@ export const syncApi = {
   collectPreferences: () => call("sync_collect_preferences") as Promise<import("./types").SyncCollectPreference[]>,
   collectKindObjects: (kind: string, revealSecrets = false) =>
     call("sync_collect_kind_objects", { args: revealSecrets ? { kind, revealSecrets } : { kind } }) as Promise<import("./types").SyncCollectKindObjectsResult>,
+  cronBoundJobs: () => call("sync_cron_bound_jobs") as Promise<import("./types").SyncCronBoundJobs>,
   cronForeignList: () => call("sync_cron_foreign_list") as Promise<import("./types").SyncForeignCronJob[]>,
   cronForeignRemove: (id: string) => call("sync_cron_foreign_remove", { args: { id } }),
   cronForeignAdopt: (id: string, target: { assetId?: string; console?: boolean } = {}) => call("sync_cron_foreign_adopt", { args: { id, ...target } }),

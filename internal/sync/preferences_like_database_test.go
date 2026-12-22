@@ -52,7 +52,7 @@ func assertCollectPreferencesLiteralMatch(t *testing.T, db *store.Store) {
 				t.Fatal(err)
 			}
 			objects := map[string]localObject{}
-			if err := engine.collectPreferences(ctx, test.userID, objects); err != nil {
+			if err := engine.collectPreferences(ctx, test.userID, objects, &SyncReport{}); err != nil {
 				t.Fatal(err)
 			}
 			if len(objects) != 1 {
