@@ -118,6 +118,15 @@ describe("fold posture sources", () => {
     expect(root.dataset.nxFoldSide).toBe("start");
   });
 
+  it("picks up the report the iOS app left before the page listened", async () => {
+    vi.stubGlobal("__nextermFold", { separating: true, orientation: "vertical", occluding: false, start: 455.5, end: 495.5 });
+    const stop = installFoldPosture();
+    await flush();
+    expect(foldPosture()).toEqual({ orientation: "vertical", occluding: false, start: 455.5, end: 495.5 });
+    stop();
+    vi.unstubAllGlobals();
+  });
+
   it("uses viewport segments only until the native host reports", async () => {
     (window as { viewport?: unknown }).viewport = {
       segments: [{ left: 0, top: 0, right: 420, bottom: 720 }, { left: 420, top: 0, right: 840, bottom: 720 }],

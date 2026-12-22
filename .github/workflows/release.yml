@@ -538,7 +538,7 @@ jobs:
     name: Upload the signed iOS build to TestFlight
     needs: publish
     if: ${{ !failure() && !cancelled() && vars.NEXTERM_IOS_SIGNING == 'true' && vars.NEXTERM_IOS_TESTFLIGHT_UPLOAD == 'true' }}
-    runs-on: macos-26
+    runs-on: xcode-27
     timeout-minutes: 30
     env:
       NEXTERM_IOS_SIGNING: ${{ vars.NEXTERM_IOS_SIGNING }}

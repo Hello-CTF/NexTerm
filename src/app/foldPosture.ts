@@ -13,8 +13,7 @@ export interface FoldPosture {
   end: number;
 }
 
-// The native host sends {separating, orientation, occluding, start, end}, or {separating: false}, as this event. The
-// Android app does; any other host can send the same shape.
+// The native host (the Android app, and the iOS app on an iPhone Duo) sends {separating, orientation, occluding, start, end}, or {separating: false}, as this event.
 export const NATIVE_FOLD_EVENT = "common:fold";
 
 let current: FoldPosture | null = null;
@@ -135,9 +134,11 @@ export function useFoldPosture(): FoldPosture | null {
 
 async function listenNative(): Promise<() => void> {
   const stop = await listenWailsEvent<unknown>(NATIVE_FOLD_EVENT, applyNativeFold);
-  // The host may have reported before this page listened; the Android bridge keeps its last report.
-  const bridge = (window as { wails?: { foldPosture?: () => string } }).wails;
-  if (typeof bridge?.foldPosture === "function") applyNativeFold(bridge.foldPosture());
+  // The host may have reported before this page listened: the Android bridge keeps its last report, the iOS app
+  // (build/ios/main.m) leaves it in a variable.
+  const page = window as { wails?: { foldPosture?: () => string }; __nextermFold?: unknown };
+  if (typeof page.wails?.foldPosture === "function") applyNativeFold(page.wails.foldPosture());
+  else applyNativeFold(page.__nextermFold);
   return stop;
 }
 

@@ -623,7 +623,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include: ${{ fromJSON(vars.NEXTERM_IOS_SIGNING == 'true' && '[{"platform":"android","runner":"ubuntu-latest"}]' || '[{"platform":"android","runner":"ubuntu-latest"},{"platform":"ios","runner":"macos-26"}]') }}
+        include: ${{ fromJSON(vars.NEXTERM_IOS_SIGNING == 'true' && '[{"platform":"android","runner":"ubuntu-latest"}]' || '[{"platform":"android","runner":"ubuntu-latest"},{"platform":"ios","runner":"xcode-27"}]') }}
     runs-on: ${{ matrix.runner }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -733,7 +733,7 @@ jobs:
     name: iOS App Store signed IPA
     needs: [frontend, version]
     if: vars.NEXTERM_IOS_SIGNING == 'true' && inputs.release_version != ''
-    runs-on: macos-26
+    runs-on: xcode-27
     timeout-minutes: 60
     env:
       NEXTERM_RELEASE_VERSION: ${{ needs.version.outputs.version }}
