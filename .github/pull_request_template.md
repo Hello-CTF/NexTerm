@@ -1,5 +1,16 @@
 ## Problem and resulting behavior
 
+## Platforms
+
+<!-- "works", "works differently: ..." or "cannot: <OS rule>". Write "no platform-visible change" instead of the table when nothing a user sees changes. -->
+
+| macOS | Windows | Linux | Android phone | Android tablet/foldable | iPhone | iPad | Browser mode |
+|---|---|---|---|---|---|---|---|
+|  |  |  |  |  |  |  |  |
+
+- Touch path for every new action:
+- Synced through the account, or local because:
+
 ## Verification
 
 <!-- Commands run, and checks that could not run. -->
