@@ -212,7 +212,7 @@ jobs:
           - platform: android
             runner: ubuntu-latest
           - platform: ios
-            runner: macos-26
+            runner: xcode-27
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 45
     steps:

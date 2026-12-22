@@ -71,6 +71,9 @@ export function useAiToastInset(active: boolean): void {
 // in CSS px whenever they change (rotation, a foldable folding, the navigation mode switching). The system_insets
 // command returns the same shape on demand.
 export const NATIVE_INSETS_EVENT = "common:insets";
+// The iOS host reports safe-area changes as "common:safeArea" {top, bottom, left, right}. They can follow the resize of
+// a fold or rotation, when an insets request sent on resize still answered the old values.
+export const NATIVE_SAFE_AREA_EVENT = "common:safeArea";
 // The bridge reports a hardware keyboard attaching or detaching as "common:hardwareKeyboard" {connected}.
 export const NATIVE_HARDWARE_KEYBOARD_EVENT = "common:hardwareKeyboard";
 

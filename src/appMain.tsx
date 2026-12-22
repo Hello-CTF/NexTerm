@@ -21,7 +21,7 @@ import { isMobileShell } from "./app/shell";
 import { installFoldPosture } from "./app/foldPosture";
 import { installLongPressContextMenu } from "./app/longPress";
 import { installAndroidBack, isAndroidUserAgent } from "./app/androidBack";
-import { applyHardwareKeyboard, applySystemInsets, NATIVE_HARDWARE_KEYBOARD_EVENT, NATIVE_INSETS_EVENT } from "./app/shell/chromeInsets";
+import { applyHardwareKeyboard, applySystemInsets, NATIVE_HARDWARE_KEYBOARD_EVENT, NATIVE_INSETS_EVENT, NATIVE_SAFE_AREA_EVENT } from "./app/shell/chromeInsets";
 import { installInputCapitalization } from "./app/inputCapitalization";
 import { setMountUnavailableReason } from "./app/capabilities";
 import { forceResolvedTheme } from "./app/theme";
@@ -183,6 +183,8 @@ async function wireMobileInsets(): Promise<void> {
     installAndroidBack(navigator.userAgent);
     void listenWailsEvent<unknown>(NATIVE_INSETS_EVENT, (payload) => void applySystemInsets(payload)).catch(() => {});
     void listenWailsEvent<unknown>(NATIVE_HARDWARE_KEYBOARD_EVENT, applyHardwareKeyboard).catch(() => {});
+  } else if (DESKTOP) {
+    void listenWailsEvent<unknown>(NATIVE_SAFE_AREA_EVENT, (payload) => void applySystemInsets(payload)).catch(() => {});
   }
   await apply();
   window.addEventListener("resize", () => void apply());

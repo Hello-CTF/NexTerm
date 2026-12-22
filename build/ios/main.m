@@ -9,6 +9,87 @@
 #include <stdio.h>
 #include <stdbool.h>
 
+// The iPhone Duo's fold. Its division region is active only while the device is partly folded; the page aligns split
+// panes to it, as it does for the hinge of an Android foldable (src/app/foldPosture.ts). The API is new in the
+// iOS 27.1 SDK; an older SDK builds an app that runs scaled on the Duo and never sees a fold.
+#if __has_include(<UIKit/UIViewReservedRegion.h>)
+extern void iosEmitNativeEvent(const char* name, const char* json);
+
+API_AVAILABLE(ios(27.1))
+@interface NexTermFoldReporter : NSObject
+@property (nonatomic, weak) UIView *view;
+@property (nonatomic, strong) WKWebView *webView;
+@property (nonatomic, copy) NSString *last;
+@end
+
+@implementation NexTermFoldReporter
+
+- (instancetype)initWithView:(UIView *)view webView:(WKWebView *)webView {
+    if ((self = [super init])) {
+        _view = view;
+        _webView = webView;
+        // The hinge moving does not always lay the view out again, so ask for it.
+        __weak UIView *weakView = view;
+        [view addInteraction:[[UIHingeInteraction alloc] initWithUpdateHandler:^(UIHingeInteraction *interaction, UIHingeInteractionUpdate *update) {
+            [weakView setNeedsLayout];
+        }]];
+        [webView addObserver:self forKeyPath:@"loading" options:0 context:NULL];
+    }
+    return self;
+}
+
+- (void)dealloc {
+    [_webView removeObserver:self forKeyPath:@"loading"];
+}
+
+- (void)observeValueForKeyPath:(NSString *)keyPath ofObject:(id)object change:(NSDictionary *)change context:(void *)context {
+    // A new page has lost the last report.
+    if (!self.webView.loading) [self reportAgain:YES];
+}
+
+- (NSString *)payload {
+    for (UIViewReservedRegion *region in [self.view reservedRegionsOfKind:[UIViewReservedRegionKind divisionRegionKind]]) {
+        if (!region.active) continue;
+        CGRect frame = region.frame;
+        CGSize size = self.view.bounds.size;
+        BOOL vertical = frame.size.height > frame.size.width;
+        double start = vertical ? CGRectGetMinX(frame) : CGRectGetMinY(frame);
+        double end = vertical ? CGRectGetMaxX(frame) : CGRectGetMaxY(frame);
+        if (end <= 0 || start >= (vertical ? size.width : size.height)) continue;
+        // The WebView fills the view, so the view's points are the page's CSS pixels. The fold stays visible.
+        return [NSString stringWithFormat:@"{\"separating\":true,\"orientation\":\"%@\",\"occluding\":false,\"start\":%.2f,\"end\":%.2f}",
+                vertical ? @"vertical" : @"horizontal", start, end];
+    }
+    return @"{\"separating\":false}";
+}
+
+- (void)reportAgain:(BOOL)again {
+    NSString *payload = [self payload];
+    if (!again && [payload isEqualToString:self.last]) return;
+    self.last = payload;
+    // The page reads the variable when it starts listening after the event was sent.
+    [self.webView evaluateJavaScript:[NSString stringWithFormat:@"window.__nextermFold = %@; undefined", payload] completionHandler:nil];
+    iosEmitNativeEvent("common:fold", payload.UTF8String);
+}
+
+@end
+#endif
+
+static void nxReportFold(UIViewController *vc, UIView *webView) {
+#if __has_include(<UIKit/UIViewReservedRegion.h>)
+    if (@available(iOS 27.1, *)) {
+        static char key;
+        NexTermFoldReporter *reporter = objc_getAssociatedObject(vc.view, &key);
+        if (!reporter || reporter.webView != webView) {
+            if (![webView isKindOfClass:[WKWebView class]]) return;
+            reporter = [[NexTermFoldReporter alloc] initWithView:vc.view webView:(WKWebView *)webView];
+            objc_setAssociatedObject(vc.view, &key, reporter, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+        }
+        [reporter reportAgain:NO];
+    }
+#endif
+}
+
 // WailsViewController insets the WebView to the safe area, so the home-indicator
 // zone shows the raw window background. Wrap its layout to re-pin the WebView to
 // the full window; notch/gesture-bar avoidance is handled by CSS safe-area rules.
@@ -27,6 +108,7 @@ static void nxSwizzleFullScreenWebViewLayout(void) {
             if (tabBar && !tabBar.hidden) bottom = tabBar.bounds.size.height;
             UIView *webView = [vc valueForKey:@"webView"];
             if (webView) webView.frame = UIEdgeInsetsInsetRect(vc.view.bounds, UIEdgeInsetsMake(0, 0, bottom, 0));
+            nxReportFold(vc, webView);
         });
         method_setImplementation(method, replacement);
     });

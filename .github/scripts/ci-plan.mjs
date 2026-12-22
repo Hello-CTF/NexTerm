@@ -89,7 +89,7 @@ export function planCI({ isPR, files = [], labels = [] }) {
   const shardCount = scope.race ? RACE_UNIT_SHARDS : PLAIN_UNIT_SHARDS;
   // number is the 1-based shard shown in the job name: workflow expressions cannot do arithmetic.
   const unitMatrix = { include: Array.from({ length: shardCount }, (_, shard) => ({ shard, number: shard + 1, count: shardCount })) };
-  const mobileMatrix = { include: [{ platform: "android", runner: "ubuntu-latest" }, ...(ios ? [{ platform: "ios", runner: "macos-26" }] : [])] };
+  const mobileMatrix = { include: [{ platform: "android", runner: "ubuntu-latest" }, ...(ios ? [{ platform: "ios", runner: "xcode-27" }] : [])] };
   return { scope, matrix: { include: [...groups.values()] }, unitMatrix, mobileMatrix };
 }
 
