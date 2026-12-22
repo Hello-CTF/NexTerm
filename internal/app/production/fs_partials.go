@@ -2,7 +2,6 @@ package production
 
 import (
 	"context"
-	"os"
 	"sync"
 	"time"
 
@@ -42,7 +41,9 @@ type fsPartialRegistry struct {
 	entries map[fsPartialKey]fsPartialEntry
 	// filesystem reaches the host that holds the partial file of an upload.
 	filesystem fsFilesystemResolver
-	closed     bool
+	// staging records the partial files of downloads for the next start; nil records nothing.
+	staging *downloadStagingRecord
+	closed  bool
 }
 
 func newFSPartialRegistry(filesystem fsFilesystemResolver) *fsPartialRegistry {
@@ -154,9 +155,8 @@ func (r *fsPartialRegistry) removeAll(stale []fsStalePartial) {
 func (r *fsPartialRegistry) remove(owner string, entry fsPartialEntry) {
 	path := entry.partial.Path()
 	if !entry.spec.upload {
-		if !entry.partial.InPlace {
-			_ = os.Remove(path)
-		}
+		entry.partial.DiscardDownload()
+		r.staging.forgetDeleted(path)
 		return
 	}
 	// The host may be slow or gone; nobody waits for this, and the reaper is the fallback.

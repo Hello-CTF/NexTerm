@@ -415,6 +415,9 @@ func NewProduction(ctx context.Context, config ProductionConfig) (_ *Production,
 	// known staging directories; upload begin resumes crashed staging through
 	// the runtime so resume and reaping share one lifecycle.
 	fsUploads.targetsPath = filepath.Join(config.DataDir, "chunked-staging-targets.json")
+	if config.Desktop {
+		fsUploads.downloadStaging = newDownloadStagingRecord(filepath.Join(config.DataDir, downloadStagingEntry))
+	}
 	fsUploads.sessionAsset = func(ctx context.Context, sessionID string) (string, error) {
 		connected, err := sessionManager.SessionFor(productionSessionRequestContext(ctx), sessionID)
 		if err != nil {

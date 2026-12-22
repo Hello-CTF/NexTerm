@@ -2,7 +2,11 @@
 
 package local
 
-import "golang.org/x/sys/windows"
+import (
+	"os"
+
+	"golang.org/x/sys/windows"
+)
 
 func replaceFile(from, to string) error {
 	source, err := windows.UTF16PtrFromString(from)
@@ -14,4 +18,11 @@ func replaceFile(from, to string) error {
 		return err
 	}
 	return windows.MoveFileEx(source, target, windows.MOVEFILE_REPLACE_EXISTING|windows.MOVEFILE_WRITE_THROUGH)
+}
+
+// canReplace reports whether a new file can stand in for file: a rename would part it from its other names.
+func canReplace(file *os.File) bool {
+	var info windows.ByHandleFileInformation
+	err := windows.GetFileInformationByHandle(windows.Handle(file.Fd()), &info)
+	return err != nil || info.NumberOfLinks <= 1
 }

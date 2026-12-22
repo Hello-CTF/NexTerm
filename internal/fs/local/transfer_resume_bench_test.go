@@ -69,7 +69,7 @@ func partialOf(b *testing.B, source, path string, content []byte) *Partial {
 			b.Fatal(err)
 		}
 	}
-	return &Partial{path: path, arrived: int64(len(content)), source: sourceIdentity{size: info.Size(), modTime: modTime}}
+	return &Partial{localStaging: localStaging{path: path}, arrived: int64(len(content)), source: sourceIdentity{size: info.Size(), modTime: modTime}}
 }
 
 // newLatencySFTPWithShell is newLatencySFTP on a host that also runs commands, one round trip each.

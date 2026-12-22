@@ -1035,6 +1035,7 @@ func TestFSLocalMountVerticalContracts(t *testing.T) {
 		{name: "fs_read_range", scope: "fs", input: structType("sessionId: string;", "path: string;", "offset: number;", "maxBytes?: number;"), output: "FSRangeReadDTO"},
 		{name: "fs_rename", scope: "fs", input: structType("sessionId: string;", "from: string;", "to: string;"), output: "unknown"},
 		{name: "fs_roots", scope: "fs", input: structType("sessionId: string;"), output: "FSRootsDTO"},
+		{name: "fs_transfer_discard", scope: "fs", input: "FsTransferDiscardRequest", output: "unknown"},
 		{name: "fs_upload", scope: "fs", input: structType("sessionId: string;", "localPath: string;", "remotePath: string;", "resume?: boolean;", "taskId?: string;", "attemptId?: string;"), output: "number"},
 		{name: "fs_upload_abort", scope: "fs", input: structType("sessionId: string;", "uploadId: string;", "taskId: string;", "attemptId: string;"), output: "unknown"},
 		{name: "fs_upload_begin", scope: "fs", input: structType("sessionId: string;", "remotePath: string;", "totalSize: number;", "chunkSize?: number;", "taskId: string;", "attemptId: string;"), output: "FSChunkUploadBeginDTO"},
@@ -1096,8 +1097,8 @@ func TestFSLocalMountVerticalContracts(t *testing.T) {
 			selected[test.name] = true
 		})
 	}
-	if len(selected) != 41 {
-		t.Fatalf("selected fs/local-file/local-shell/mount command count = %d, want 41", len(selected))
+	if len(selected) != 42 {
+		t.Fatalf("selected fs/local-file/local-shell/mount command count = %d, want 42", len(selected))
 	}
 	for name, command := range commands {
 		inventory := strings.HasPrefix(name, "fs_") || strings.HasPrefix(name, "local_file_") || strings.HasPrefix(name, "local_folder_") || strings.HasPrefix(name, "local_shell_") || strings.HasPrefix(name, "mount_")

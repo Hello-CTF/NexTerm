@@ -102,12 +102,6 @@ func reserveStagedWrite(ctx context.Context, staged StagedBlobResolver, resolved
 	return limit, release, nil
 }
 
-// downloadsInPlace reports whether nobody looks at path before a download into it ends: a staged file of browser mode,
-// or a file of the Android app folder, whose ledger has to find it under its own name.
-func downloadsInPlace(staged StagedBlobResolver, path string) bool {
-	return staged != nil || mobileSaves().Tracks(path)
-}
-
 type fsTransferAttemptState uint8
 
 const (
@@ -554,6 +548,7 @@ func registerFSCommandsWithAssets(dispatcher *ipc.Dispatcher, sessions *session.
 	if len(uploadRegistries) > 0 && uploadRegistries[0] != nil {
 		uploads = uploadRegistries[0]
 	}
+	partials.staging = uploads.downloadStaging
 	registrations := []func() error{
 		func() error {
 			return ipc.Register(dispatcher, "fs_roots", func(ctx context.Context, _ *ipc.Call, input fsRequest) (fsRootsDTO, error) {
@@ -818,10 +813,18 @@ func registerFSCommandsWithAssets(dispatcher *ipc.Dispatcher, sessions *session.
 				}
 				owner := ipc.OwnerID(ctx)
 				spec := fsPartialSpec{sessionID: input.SessionID, localPath: localPath, remotePath: input.RemotePath}
-				options.Partial = partials.take(owner, taskID, spec, downloadsInPlace(staged, localPath))
-				ended := beginMobileSave(staged, localPath)
+				tracked, ended := beginMobileSave(staged, localPath)
+				// Nobody looks at a staged file of browser mode before the download ends, and the ledger has to find
+				// a tracked one under its own name.
+				options.Partial = partials.take(owner, taskID, spec, staged != nil || tracked)
+				stagingFiles := []string{options.Partial.Path()}
+				options.Staging = func(path string) {
+					stagingFiles = append(stagingFiles, path)
+					partials.staging.add(path)
+				}
 				value, err := fslocal.Download(transferCtx, filesystem, input.RemotePath, localPath, options)
 				partials.keep(owner, taskID, spec, options.Partial)
+				partials.staging.forgetDeleted(stagingFiles...)
 				ended(err == nil)
 				return value, fsIPCError(kind, err)
 			})
@@ -847,7 +850,7 @@ func registerFSCommandsWithAssets(dispatcher *ipc.Dispatcher, sessions *session.
 					return 0, terminalIPCError(base.ErrUnsupported)
 				}
 				var last sshfs.Progress
-				ended := beginMobileSave(staged, localPath)
+				tracked, ended := beginMobileSave(staged, localPath)
 				var value int64
 				pack := func(path string) (err error) {
 					value, err = provider.PackDownload(transferCtx, input.RemotePath, path, sshfs.TransferOptions{MaxBytes: maxBytes, Progress: func(progress sshfs.Progress) {
@@ -856,10 +859,15 @@ func registerFSCommandsWithAssets(dispatcher *ipc.Dispatcher, sessions *session.
 					}})
 					return err
 				}
-				if downloadsInPlace(staged, localPath) {
+				if staged != nil || tracked {
 					err = pack(localPath)
 				} else {
-					err = fslocal.ReplaceFile(localPath, pack)
+					var stagingFile string
+					err = fslocal.ReplaceFile(localPath, func(path string) {
+						stagingFile = path
+						partials.staging.add(path)
+					}, pack)
+					partials.staging.forgetDeleted(stagingFile)
 				}
 				ended(err == nil)
 				if err != nil && transferCtx.Err() == nil {

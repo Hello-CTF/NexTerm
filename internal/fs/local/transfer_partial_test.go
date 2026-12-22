@@ -399,14 +399,14 @@ func TestReplaceFileKeepsTheTargetUntilWriteSucceeds(t *testing.T) {
 	dir := t.TempDir()
 	target := filepath.Join(dir, "archive.tar.gz")
 	writeTestFile(t, target, []byte("old"))
-	if err := ReplaceFile(target, func(path string) error {
+	if err := ReplaceFile(target, nil, func(path string) error {
 		writeTestFile(t, path, []byte("half"))
 		return errLinkLost
 	}); !errors.Is(err, errLinkLost) {
 		t.Fatalf("ReplaceFile = %v", err)
 	}
 	assertBytes(t, target, []byte("old"))
-	if err := ReplaceFile(target, func(path string) error { return os.WriteFile(path, []byte("new"), 0o600) }); err != nil {
+	if err := ReplaceFile(target, nil, func(path string) error { return os.WriteFile(path, []byte("new"), 0o600) }); err != nil {
 		t.Fatal(err)
 	}
 	assertBytes(t, target, []byte("new"))
@@ -427,7 +427,7 @@ func TestUploadOverSFTPResumesBeforeTheHolesOfABrokenLink(t *testing.T) {
 	}
 	staged := bytes.Clone(payload[:10<<20])
 	clear(staged[9<<20 : 9<<20+64<<10])
-	partial := &Partial{path: filepath.Join(root, ".big.nexterm-staged.commit"), arrived: int64(len(staged))}
+	partial := &Partial{localStaging: localStaging{path: filepath.Join(root, ".big.nexterm-staged.commit")}, arrived: int64(len(staged))}
 	partial.source = sourceIdentity{size: info.Size(), modTime: info.ModTime()}
 	writeTestFile(t, partial.path, staged)
 	log := &progressLog{}
@@ -442,4 +442,188 @@ func TestUploadOverSFTPResumesBeforeTheHolesOfABrokenLink(t *testing.T) {
 	if left := stagedFiles(t, root); len(left) != 0 {
 		t.Fatalf("staged files = %v", left)
 	}
+}
+
+func interruptedDownload(t *testing.T, source *lossyFS, remote, local string, partial *Partial) {
+	t.Helper()
+	source.breakAfter = 2 << 20
+	if _, err := Download(context.Background(), source, remote, local, TransferOptions{Partial: partial}); !errors.Is(err, errLinkLost) {
+		t.Fatalf("interrupted download = %v", err)
+	}
+	source.breakAfter = 0
+}
+
+func TestInterruptedDownloadInPlaceNeverTouchesTheTargetLater(t *testing.T) {
+	if runtime.GOOS == "windows" || os.Geteuid() == 0 {
+		t.Skip("needs Unix links and folder permissions that apply")
+	}
+	data := randomPayload(3<<20, 31)
+	remote := filepath.Join(t.TempDir(), "remote")
+	writeTestFile(t, remote, data)
+	for _, test := range []struct {
+		name string
+		// prepare returns the target of the download and the file it writes to.
+		prepare func(dir string) (target, written string)
+	}{
+		{"dangling link", func(dir string) (string, string) {
+			link, real := filepath.Join(dir, "link"), filepath.Join(dir, "real")
+			if err := os.Symlink(real, link); err != nil {
+				t.Fatal(err)
+			}
+			return link, real
+		}},
+		{"folder that takes no new file", func(dir string) (string, string) {
+			target := filepath.Join(dir, "file")
+			writeTestFile(t, target, []byte("old"))
+			if err := os.Chmod(dir, 0o500); err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(func() { _ = os.Chmod(dir, 0o700) })
+			return target, target
+		}},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			target, written := test.prepare(t.TempDir())
+			before, err := os.Lstat(target)
+			if err != nil {
+				t.Fatal(err)
+			}
+			source, partial := &lossyFS{FileSystem: New(), checksums: true}, &Partial{}
+			interruptedDownload(t, source, remote, target, partial)
+			if partial.Path() != "" {
+				t.Fatalf("the target itself was kept as the partial file %q", partial.Path())
+			}
+			partial.DiscardDownload()
+			if _, err := os.Lstat(target); err != nil {
+				t.Fatalf("discarding deleted the target: %v", err)
+			}
+			if err := os.Chmod(filepath.Dir(target), 0o700); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := Download(context.Background(), source, remote, target, TransferOptions{Resume: true, Partial: partial}); err != nil {
+				t.Fatal(err)
+			}
+			assertBytes(t, written, data)
+			if after, err := os.Lstat(target); err != nil || after.Mode().Type() != before.Mode().Type() {
+				t.Fatalf("the target became %v, %v", after, err)
+			}
+		})
+	}
+}
+
+func TestDownloadWhoseFinalRenameFailedOnlyRepeatsTheRename(t *testing.T) {
+	data := randomPayload(3<<20, 32)
+	remote, local := filepath.Join(t.TempDir(), "remote"), filepath.Join(t.TempDir(), "local")
+	writeTestFile(t, remote, data)
+	blocked := filepath.Join(local, "in the way")
+	source := &lossyFS{FileSystem: New(), checksums: true}
+	announced := ""
+	options := TransferOptions{Partial: &Partial{}, Staging: func(path string) {
+		announced = path
+		if _, err := os.Lstat(path); err == nil {
+			t.Error("the staging file was there before it was announced")
+		}
+		if err := os.MkdirAll(blocked, 0o700); err != nil {
+			t.Error(err)
+		}
+	}}
+	if transferred, err := Download(context.Background(), source, remote, local, options); err == nil || transferred != int64(len(data)) {
+		t.Fatalf("download over a folder = %d, %v", transferred, err)
+	}
+	if announced == "" || options.Partial.Path() != announced {
+		t.Fatalf("announced %q, kept %q", announced, options.Partial.Path())
+	}
+	if err := os.RemoveAll(local); err != nil {
+		t.Fatal(err)
+	}
+	source.read, options.Resume = 0, true
+	if _, err := Download(context.Background(), source, remote, local, options); err != nil {
+		t.Fatal(err)
+	}
+	assertBytes(t, local, data)
+	if source.read != 0 {
+		t.Fatalf("the resume read %d bytes again", source.read)
+	}
+}
+
+func TestDownloadKeepsOtherNamesOfTheTarget(t *testing.T) {
+	remote, dir := filepath.Join(t.TempDir(), "remote"), t.TempDir()
+	local, other := filepath.Join(dir, "local"), filepath.Join(dir, "other")
+	writeTestFile(t, remote, []byte("new"))
+	writeTestFile(t, local, []byte("old"))
+	if err := os.Link(local, other); err != nil {
+		t.Skip("no hard links here:", err)
+	}
+	if _, err := Download(context.Background(), New(), remote, local, TransferOptions{Partial: &Partial{}}); err != nil {
+		t.Fatal(err)
+	}
+	assertBytes(t, other, []byte("new"))
+}
+
+func TestDownloadRefusesAReadOnlyTargetFirst(t *testing.T) {
+	if os.Geteuid() == 0 {
+		t.Skip("permissions do not apply to root")
+	}
+	remote, dir := filepath.Join(t.TempDir(), "remote"), t.TempDir()
+	local := filepath.Join(dir, "local")
+	writeTestFile(t, remote, []byte("new"))
+	writeTestFile(t, local, []byte("old"))
+	if err := os.Chmod(local, 0o400); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chmod(local, 0o600) })
+	source := &lossyFS{FileSystem: New()}
+	if _, err := Download(context.Background(), source, remote, local, TransferOptions{Partial: &Partial{}}); !errors.Is(err, os.ErrPermission) {
+		t.Fatalf("download over a read-only file = %v", err)
+	}
+	if err := ReplaceFile(local, nil, func(string) error { t.Error("the archive was fetched"); return nil }); !errors.Is(err, os.ErrPermission) {
+		t.Fatalf("ReplaceFile = %v", err)
+	}
+	assertBytes(t, local, []byte("old"))
+	if staged := stagedFiles(t, dir); len(staged) != 0 || source.read != 0 {
+		t.Fatalf("staged files = %v, read %d", staged, source.read)
+	}
+}
+
+func TestDownloadSurvivesARefusedMode(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("Unix modes")
+	}
+	refused := 0
+	chmodFile = func(string, os.FileMode) error { refused++; return os.ErrPermission }
+	t.Cleanup(func() { chmodFile = os.Chmod })
+	remote, local := filepath.Join(t.TempDir(), "remote"), filepath.Join(t.TempDir(), "local")
+	writeTestFile(t, remote, []byte("new"))
+	for mode, want := range map[os.FileMode]int{0o600: 0, 0o640: 1} {
+		refused = 0
+		_ = os.Remove(local)
+		writeTestFile(t, local, []byte("old"))
+		if err := os.Chmod(local, mode); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := Download(context.Background(), New(), remote, local, TransferOptions{Partial: &Partial{}}); err != nil {
+			t.Fatalf("%o: %v", mode, err)
+		}
+		assertBytes(t, local, []byte("new"))
+		if refused != want {
+			t.Fatalf("%o: the mode was set %d times, want %d", mode, refused, want)
+		}
+	}
+}
+
+func TestReplaceFileInAFolderThatTakesNoNewFile(t *testing.T) {
+	if runtime.GOOS == "windows" || os.Geteuid() == 0 {
+		t.Skip("needs folder permissions that apply")
+	}
+	dir := t.TempDir()
+	target := filepath.Join(dir, "archive.tar.gz")
+	writeTestFile(t, target, []byte("old"))
+	if err := os.Chmod(dir, 0o500); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chmod(dir, 0o700) })
+	if err := ReplaceFile(target, nil, func(path string) error { return os.WriteFile(path, []byte("new"), 0o600) }); err != nil {
+		t.Fatal(err)
+	}
+	assertBytes(t, target, []byte("new"))
 }

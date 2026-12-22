@@ -87,9 +87,24 @@ func (m *MobileSaves) contains(path string) bool {
 	return err == nil && filepath.IsAbs(path) && rel != "." && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator))
 }
 
-// Tracks reports whether path belongs to the ledger.
+// Tracks reports whether the ledger follows a download into path: only one in the folder of its own that a file to be
+// published gets, and not over a file the ledger does not know, which this app did not make for that download.
+// Everything else in the app download directory is downloaded like any other file and stays there.
 func (m *MobileSaves) Tracks(path string) bool {
-	return m != nil && m.contains(path)
+	if m == nil || !m.contains(path) {
+		return false
+	}
+	rel, err := filepath.Rel(m.root, filepath.Clean(path))
+	if err != nil || !mobileSaveTarget.MatchString(filepath.ToSlash(rel)) {
+		return false
+	}
+	_, err = os.Lstat(path)
+	return errors.Is(err, fs.ErrNotExist) || m.recorded(path)
+}
+
+func (m *MobileSaves) recorded(path string) bool {
+	_, err := os.Lstat(m.entryPath(path))
+	return err == nil
 }
 
 func (m *MobileSaves) entryPath(path string) string {
@@ -250,7 +265,7 @@ func (m *MobileSaves) Pending() ([]MobileSave, error) {
 }
 
 // Settle forgets path: it was published, or it stays where it is. remove also deletes the file and the folders that
-// leaves empty.
+// leaves empty, unless the ledger does not know the file: then it is not one of its downloads.
 func (m *MobileSaves) Settle(path string, remove bool) error {
 	if m == nil {
 		return nil
@@ -261,7 +276,7 @@ func (m *MobileSaves) Settle(path string, remove bool) error {
 	path = filepath.Clean(path)
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	if remove && !m.active[path] {
+	if remove && !m.active[path] && m.recorded(path) {
 		if err := os.Remove(path); err != nil && !errors.Is(err, fs.ErrNotExist) {
 			return err
 		}

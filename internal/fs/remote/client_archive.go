@@ -3,10 +3,8 @@ package remote
 import (
 	"context"
 	"errors"
-	"fmt"
 	"io"
 	"os"
-	"path/filepath"
 
 	"github.com/Hello-CTF/NexTerm/internal/deviceproto"
 	"github.com/Hello-CTF/NexTerm/internal/fs/transfer"
@@ -52,22 +50,15 @@ func (f *FileSystem) PackDownload(ctx context.Context, remotePath, localPath str
 	return writeDownload(localPath, stream, options)
 }
 
-// writeDownload writes a stream of unknown size to localPath through a
-// temporary file, reporting progress and keeping to options.MaxBytes.
+// writeDownload writes a stream of unknown size to localPath, reporting
+// progress and keeping to options.MaxBytes. The caller passes a staging file
+// when an existing target must survive a failure.
 func writeDownload(localPath string, source io.Reader, options transfer.Options) (int64, error) {
-	dir := filepath.Dir(localPath)
-	file, err := os.CreateTemp(dir, "."+filepath.Base(localPath)+".part-*")
+	file, err := os.OpenFile(localPath, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, 0o600)
 	if err != nil {
 		return 0, err
 	}
-	temporary := file.Name()
-	committed := false
-	defer func() {
-		_ = file.Close()
-		if !committed {
-			_ = os.Remove(temporary)
-		}
-	}()
+	defer file.Close()
 	buffer := make([]byte, 256<<10)
 	var written int64
 	for {
@@ -94,10 +85,6 @@ func writeDownload(localPath string, source io.Reader, options transfer.Options)
 	if err := file.Close(); err != nil {
 		return written, err
 	}
-	if err := os.Rename(temporary, localPath); err != nil {
-		return written, fmt.Errorf("finish download: %w", err)
-	}
-	committed = true
 	if options.Progress != nil {
 		options.Progress(transfer.Progress{Transferred: written, Total: written, Done: true})
 	}
