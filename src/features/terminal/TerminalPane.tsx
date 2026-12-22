@@ -145,7 +145,6 @@ import { closeHelperPanel as closeSharedHelperPanel, forgetHelperPanel, importOf
 import { openLocalHelperSettings } from "./helperMenu";
 import { useTerminalVoice } from "../voice/TerminalVoice";
 import { IconMic } from "../voice/voiceIcon";
-import { voiceShortcutLabel } from "../voice/voiceShortcut";
 import { joinClauses, joinNames } from "../../ui/listText";
 
 export interface TerminalPaneProps {
@@ -733,6 +732,7 @@ export function TerminalPane({
     kernelTabId: kernelTabId ?? "",
     storeTabId,
     broadcastActive: () => broadcastContext() !== null,
+    visible: () => visible !== false,
     // The same conditions under which sendData drops input, plus a terminal whose program has ended.
     inputClosed: () =>
       attachDead ||
@@ -2200,7 +2200,7 @@ export function TerminalPane({
       kind: "item",
       label: tr("Voice input"),
       icon: <IconMic size={13} />,
-      accel: voiceShortcutLabel(),
+      accel: formatBinding(bindings.voiceInput),
       disabled: !kernelTabId,
       // After the menu closes, so the recording overlay appears over a focused terminal.
       onSelect: () => window.setTimeout(() => terminalVoice.start(), 0),

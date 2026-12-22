@@ -6,20 +6,10 @@ import { VoicePanel } from "./VoicePanel";
 import { useVoiceInput, useVoiceResult } from "./useVoiceInput";
 import { voiceText, type VoiceState } from "./voiceSession";
 import { cleanupNoteMessage } from "./voiceMessages";
-import { bindVoiceShortcut, voiceShortcutLabel } from "./voiceShortcut";
-
-const CLOSE_JOIN = /[　-〿぀-ヿ㐀-鿿가-힯＀-￯]/;
-
-/** Inserts text at the caret of value, with a space between two Latin words. Returns the new value and caret. */
-export function insertAtCaret(value: string, caret: number, text: string): { value: string; caret: number } {
-  const at = Math.max(0, Math.min(caret, value.length));
-  const before = value.slice(0, at);
-  const after = value.slice(at);
-  const last = before.slice(-1);
-  const needsSpace = before !== "" && !/\s/.test(last) && !CLOSE_JOIN.test(last) && !CLOSE_JOIN.test(text.charAt(0));
-  const insert = `${needsSpace ? " " : ""}${text}`;
-  return { value: `${before}${insert}${after}`, caret: at + insert.length };
-}
+import { mayTakeFocus } from "./voiceField";
+import { useVoiceShortcutLabel } from "./voiceShortcut";
+import { registerVoiceTarget } from "./voiceTargets";
+import { insertAtCaret, replaceInserted } from "./voiceText";
 
 /** The last few turns of a conversation as context: who spoke and what, newest last, each turn shortened. */
 export function conversationVoiceContext(items: readonly { role: string; text?: string }[], turns = 6, perTurn = 600): string {
@@ -32,13 +22,6 @@ export function conversationVoiceContext(items: readonly { role: string; text?: 
     picked.push(clipped.split("\n").map((line) => `${item.role === "user" ? "User" : "Assistant"}: ${line}`).join("\n"));
   }
   return picked.reverse().join("\n");
-}
-
-/** Replaces the last occurrence of previous with next; null when the user already edited it away. */
-export function replaceInserted(value: string, previous: string, next: string): string | null {
-  const index = value.lastIndexOf(previous);
-  if (index < 0) return null;
-  return `${value.slice(0, index)}${next}${value.slice(index + previous.length)}`;
 }
 
 /**
@@ -59,7 +42,8 @@ export function useComposerVoice({
   /** Recent conversation, read only when the settings turn context on. */
   context?: () => string;
 }): { button: ReactNode; panel: ReactNode } {
-  const { controller, state } = useVoiceInput("chat");
+  const { controller, state, handOff } = useVoiceInput("chat", { outlivesOwner: true });
+  const shortcut = useVoiceShortcutLabel();
   const contextRef = useRef(context);
   contextRef.current = context;
   controller.contextSource = () => contextRef.current?.() ?? "";
@@ -68,9 +52,7 @@ export function useComposerVoice({
   const replaceNext = useRef(false);
 
   useEffect(() => {
-    const element = inputRef.current;
-    if (!element) return;
-    return bindVoiceShortcut(element, controller);
+    return registerVoiceTarget({ controller, owns: (element) => element === inputRef.current });
   }, [controller, inputRef]);
 
   useEffect(() => {
@@ -94,7 +76,7 @@ export function useComposerVoice({
       caret = result.caret;
       return result.value;
     });
-    if (element && !touch) {
+    if (element && !touch && mayTakeFocus(element)) {
       // Keep typing where the transcript ends; a touch screen keeps the soft keyboard closed.
       requestAnimationFrame(() => {
         element.focus();
@@ -104,6 +86,7 @@ export function useComposerVoice({
   };
 
   useVoiceResult(state, (finished: VoiceState) => {
+    if (!inputRef.current?.isConnected && handOff()) return;
     if (!replaceNext.current) inserted.current = null;
     replaceNext.current = false;
     put(voiceText(finished));
@@ -156,7 +139,7 @@ export function useComposerVoice({
   );
 
   return {
-    button: <VoiceButton controller={controller} state={state} shortcut={touch ? undefined : voiceShortcutLabel()} />,
+    button: <VoiceButton controller={controller} state={state} shortcut={touch ? undefined : shortcut} />,
     panel: <VoicePanel controller={controller} state={state} mobile={mobile} done={done} className="mb-1.5" />,
   };
 }

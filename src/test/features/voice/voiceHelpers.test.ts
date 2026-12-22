@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { downsampleToPcm16, levelOf, pcmToBase64 } from "../../../features/voice/audioCapture";
-import { insertAtCaret, replaceInserted } from "../../../features/voice/ComposerVoice";
-import { isVoiceShortcut } from "../../../features/voice/voiceShortcut";
+import { insertAtCaret, replaceInserted } from "../../../features/voice/voiceText";
+import { matchKeybinding } from "../../../app/keybindings";
 
 describe("audio conversion", () => {
   it("downsamples 48 kHz to 16 kHz by averaging and clamps to 16-bit", () => {
@@ -38,12 +38,13 @@ describe("composer insertion", () => {
 });
 
 describe("voice shortcut", () => {
+  const voiceChord = (event: Parameters<typeof matchKeybinding>[0]) => matchKeybinding(event, "voiceInput");
   const base = { code: "Space", key: " ", ctrlKey: false, metaKey: false, shiftKey: true, altKey: false };
   it("needs the primary modifier and Shift, and nothing else", () => {
-    const primary = isVoiceShortcut({ ...base, ctrlKey: true }) || isVoiceShortcut({ ...base, metaKey: true });
+    const primary = voiceChord({ ...base, ctrlKey: true }) || voiceChord({ ...base, metaKey: true });
     expect(primary).toBe(true);
-    expect(isVoiceShortcut({ ...base, ctrlKey: true, metaKey: true })).toBe(false);
-    expect(isVoiceShortcut({ ...base, ctrlKey: true, altKey: true })).toBe(false);
-    expect(isVoiceShortcut({ ...base, ctrlKey: true, shiftKey: false })).toBe(false);
+    expect(voiceChord({ ...base, ctrlKey: true, metaKey: true })).toBe(false);
+    expect(voiceChord({ ...base, ctrlKey: true, altKey: true })).toBe(false);
+    expect(voiceChord({ ...base, ctrlKey: true, shiftKey: false })).toBe(false);
   });
 });

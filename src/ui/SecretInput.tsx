@@ -43,6 +43,7 @@ export function SecretInput({ value, onChange, icon, kind = "key", className, di
       {lead !== null && <span className="nx-field-icon">{lead}</span>}
       <input
         {...rest}
+        data-no-dictation=""
         className={`nx-input pr-8 font-mono ${lead === null ? "pl-[9px]" : ""} ${className ?? ""}`.replace(/\s+/g, " ").trim()}
         type={shown ? "text" : "password"}
         value={value}

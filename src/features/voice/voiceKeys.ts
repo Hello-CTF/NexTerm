@@ -1,7 +1,10 @@
 const MODIFIER_KEYS = new Set(["Shift", "Control", "Meta", "Alt", "AltGraph", "CapsLock", "Fn", "OS"]);
 
-/** Whether a key press, other than the shortcut's own keys, should cancel a push-to-talk hold. */
-export function cancelsHold(event: Pick<KeyboardEvent, "key" | "code" | "repeat">): boolean {
-  if (event.repeat || MODIFIER_KEYS.has(event.key)) return false;
-  return event.code !== "Space" && event.key !== " ";
+export function isModifierKey(key: string): boolean {
+  return MODIFIER_KEYS.has(key);
+}
+
+/** Whether a key press, other than the held key itself (its code) and modifiers, should cancel a push-to-talk hold. */
+export function cancelsHold(event: Pick<KeyboardEvent, "key" | "code" | "repeat">, heldCode = "Space"): boolean {
+  return !event.repeat && !isModifierKey(event.key) && event.code !== heldCode;
 }

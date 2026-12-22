@@ -79,6 +79,7 @@ func TestPreferenceKeysWhitelist(t *testing.T) {
 		"keybinding.lockApp",
 		"keybinding.openSettings",
 		"keybinding.focusAiInput",
+		"keybinding.voiceInput",
 		"keybinding.terminalFontIncrease",
 		"keybinding.terminalFontDecrease",
 		"keybinding.terminalFontReset",
@@ -253,6 +254,7 @@ func TestNavigationKeybindingPreferences(t *testing.T) {
 		{key: "keybinding.nextTab", input: `"Shift+Mod+]"`, want: `"Mod+Shift+]"`},
 		{key: "keybinding.previousTab", input: `"Shift+Mod+["`, want: `"Mod+Shift+["`},
 		{key: "keybinding.lockApp", input: `"Shift+Mod+L"`, want: `"Mod+Shift+l"`},
+		{key: "keybinding.voiceInput", input: `"Shift+Primary+Space"`, want: `"Primary+Shift+Space"`},
 	}
 	for _, test := range tests {
 		t.Run("validate "+test.key, func(t *testing.T) {

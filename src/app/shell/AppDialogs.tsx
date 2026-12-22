@@ -12,6 +12,7 @@ import { AssetEditor, JumpPalette } from "../lazyPanels";
 import type { JumpScope } from "../JumpPalette";
 import { jumpAttentionOf } from "../jump/jumpAttention";
 import { ShortcutsOverlayHost } from "./ShortcutsOverlay";
+import { VoiceHost } from "../../features/voice/VoiceHost";
 import { HelperPanelHost } from "../../features/terminal/HelperPanelHost";
 
 // LazyAuthGate loads the account gate only under WEB, so the desktop does not pull the auth store into env mocks of terminal tests.
@@ -44,7 +45,8 @@ export interface AppDialogsProps {
 }
 
 // AppDialogs hosts the app-level overlays: the jump palette, the palette's asset editor,
-// the workspace switcher menu, the shortcut cheat sheet, the account gate and the prompt/dialog hosts.
+// the workspace switcher menu, the shortcut cheat sheet, the account gate, the prompt/dialog hosts
+// and the voice input shortcut with its floating panel.
 export function AppDialogs({
   jumpScope,
   setJumpScope,
@@ -92,6 +94,7 @@ export function AppDialogs({
       <MultilinePasteDialogHost />
       <StateMarkDialogHost />
       <HelperPanelHost />
+      <VoiceHost onOpenAi={onOpenAi} />
     </>
   );
 }

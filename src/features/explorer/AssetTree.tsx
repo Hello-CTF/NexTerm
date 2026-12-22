@@ -3681,6 +3681,7 @@ export function AssetEditor({
                             <textarea
                               className="nx-textarea font-mono text-[11.5px]"
                               rows={4}
+                              data-no-dictation=""
                               value={pastedKey}
                               onChange={(e) => setPastedKey(e.target.value)}
                               placeholder={

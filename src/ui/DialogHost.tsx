@@ -130,7 +130,8 @@ function syncOverlays(): void {
     const parent = current.parentElement;
     for (const sibling of parent.children) {
       if (!(sibling instanceof HTMLElement) || sibling === current) continue;
-      if (sibling.hasAttribute("data-a11y-announcer")) continue;
+      // The announcer, and the voice panel, which reports on a field inside the dialog, stay usable.
+      if (sibling.hasAttribute("data-a11y-announcer") || sibling.hasAttribute("data-overlay-exempt")) continue;
       if (upperLayers.some((layer) => sibling === layer || sibling.contains(layer))) continue;
       if (!inertRecords.has(sibling)) {
         inertRecords.set(sibling, {

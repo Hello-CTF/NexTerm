@@ -26,7 +26,7 @@ import {
   type VoiceProfile,
   type VoiceSettings,
 } from "../voice/voiceApi";
-import { voiceShortcutLabel } from "../voice/voiceShortcut";
+import { formatBinding, useKeybindings } from "../../app/keybindings";
 import { VoiceTestControl } from "../voice/VoiceTest";
 
 type ServiceFields = Pick<VoiceProfile, "provider" | "profileId" | "baseUrl" | "model" | "region" | "resourceId" | "appId" | "apiKey">;
@@ -279,6 +279,7 @@ function CorrectionsEditor({
 // profile per scene, then the options shared by every profile. Profiles and the shared options sync with the
 // account, keys encrypted like AI model keys; the profile choices and recording levels stay on this device.
 export function VoiceInputCard() {
+  const shortcut = useKeybindings().voiceInput;
   const pushToast = useUi((s) => s.pushToast);
   const accountEpoch = useUi((s) => s.accountEpoch);
   const [config, setConfig] = useState<VoiceConfig | null>(null);
@@ -465,8 +466,8 @@ export function VoiceInputCard() {
         <span className="nx-card-title">{t("Voice input")}</span>
       </div>
       <p className="nx-hint mb-3.5">
-        {t("Tap the microphone in the AI input box or a terminal to speak, or hold it to talk while held; desktop shortcut {shortcut}. In a terminal the recognized text is only inserted, never run automatically.", {
-          shortcut: voiceShortcutLabel(),
+        {t("Tap the microphone in the AI input box or a terminal to speak, or hold it to talk while held. The shortcut ({shortcut}, changed under Shortcuts) works anywhere in the window: the text goes into the focused terminal, AI input box or text field, and to the clipboard when none is focused. In a terminal the recognized text is only inserted, never run automatically.", {
+          shortcut: formatBinding(shortcut),
         })}
       </p>
       {loadError && (
