@@ -396,6 +396,14 @@ var inventoryKubernetesMultiUserExecMessage = msg.T("The multi-user server does 
 
 var inventoryKubeconfigMultiUserImportMessage = msg.T("The multi-user server does not support importing from a kubeconfig: it would read the kubeconfig on the server, which is a credential shared across accounts")
 
+// localToolsError refuses the sources that run docker or kubectl where neither can be installed.
+func (s *inventoryService) localToolsError() error {
+	if !mobileGOOS(s.goos) {
+		return nil
+	}
+	return ipc.NewError(ipc.CodeUnsupported, msg.T("Docker contexts and kubectl need the docker and kubectl programs, which phones and tablets cannot run. Use the desktop app for this source"))
+}
+
 func (s *inventoryService) discover(ctx context.Context, source, path string) ([]store.InventoryItem, []string, error) {
 	if s.multiUser || ipc.OwnerID(ctx) != "" {
 		switch source {
@@ -405,6 +413,11 @@ func (s *inventoryService) discover(ctx context.Context, source, path string) ([
 			return nil, nil, ipc.NewError(ipc.CodeUnsupported, msg.T("The multi-user server does not support importing from a server path: it would read the Docker contexts on the server"))
 		case store.InventorySourceKubernetes:
 			return nil, nil, ipc.NewError(ipc.CodeUnsupported, inventoryKubeconfigMultiUserImportMessage)
+		}
+	}
+	if source != store.InventorySourceSSHConfig {
+		if err := s.localToolsError(); err != nil {
+			return nil, nil, err
 		}
 	}
 	switch source {
@@ -552,6 +565,9 @@ func (s *inventoryService) execTarget(ctx context.Context, input inventoryTarget
 	}
 	if !s.desktop && target.Docker != nil {
 		return s.execDockerTargetViaSession(ctx, input, target)
+	}
+	if err := s.localToolsError(); err != nil {
+		return inventoryTargetExecResponse{}, err
 	}
 	execCtx, cancel := context.WithTimeout(ctx, inventoryTargetExecTimeout)
 	defer cancel()

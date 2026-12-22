@@ -1,4 +1,4 @@
-import { useId, useMemo, useRef, useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   assetApi,
@@ -20,6 +20,8 @@ import { WEB } from "../../ipc/env";
 import { isMac, isWindows } from "../../app/platform";
 import { openWailsFile, openWailsFolder } from "../../ipc/wails";
 import { useShell } from "../../app/shell";
+import { discardStaged, isNativeMobileShell } from "../../ui/dialogs";
+import { isAndroidShell } from "../../ui/mobileDownload";
 import { useUi } from "../../app/store";
 import { isImeKeyEvent, trapOverlayTab, useOverlayFocus } from "../../ui/DialogHost";
 import { IconAlert, IconKey, IconSearch, IconServer, IconXCircle } from "../../ui/icons";
@@ -230,10 +232,17 @@ export function SshImportDialog({ onClose }: { onClose: () => void }) {
   const configMode = chosenConfigMode ?? (WEB || mobile ? "text" : "path");
   const textMode = source === "ssh-config" && (configMode === "text" || serverLimited);
   const configTextTooLarge = new Blob([configText]).size > MAX_CONFIG_TEXT_BYTES;
-  const termiusSupported = !WEB && !mobile && isMac();
-  const termiusUnsupported = !WEB && !mobile && !isMac();
-  // Other clients' session files live on the user's computer, which only the desktop app can read.
-  const clientSupported = !WEB && !mobile;
+  // The mobile layout also appears in a narrow desktop window; what can be read depends on the app, not on its size.
+  const phoneApp = isNativeMobileShell();
+  const termiusSupported = !WEB && !phoneApp && isMac();
+  const termiusUnsupported = !WEB && !phoneApp && !isMac();
+  // The browser reads no session files. The Android picker hands over single files, not the folder of Xshell or SecureCRT.
+  const clientAvailable = (id: SshImportClientSource) => !WEB && !(isAndroidShell() && CLIENT_SOURCES[id].pick === "folder");
+  const clientReason = WEB
+    ? t("Importing from PuTTY, MobaXterm, Xshell and SecureCRT needs the NexTerm app: the browser cannot read their session files.")
+    : isAndroidShell()
+      ? t("Xshell and SecureCRT keep their sessions in a folder, which cannot be chosen on Android. PuTTY and MobaXterm files work.")
+      : null;
   const client = isClientSource(source) ? CLIENT_SOURCES[source] : null;
   // PuTTY without a file reads the Windows registry.
   const puttyRegistry = source === "putty" && isWindows();
@@ -246,13 +255,34 @@ export function SshImportDialog({ onClose }: { onClose: () => void }) {
         : path.trim() || undefined;
   // Without a path the backend looks in the client's default session location, where this platform has one.
   const clientDefaultLocation =
-    client !== null && source !== "putty" && (source === "securecrt" || isWindows());
+    client !== null && source !== "putty" && !phoneApp && (source === "securecrt" || isWindows());
   const clientPathMissing =
     client !== null && !effectivePath && !puttyRegistry && !clientDefaultLocation;
-  const canPickConfig = !WEB && !mobile;
+  const canPickConfig = !WEB;
+  // The phone pickers hand over a copy of the chosen file. The preview and the import both read it, so it is deleted
+  // when another file replaces it or the dialog closes.
+  const pickedCopies = useRef(new Set<string>());
+  const discardPicked = (path?: string) => {
+    for (const copy of path === undefined ? [...pickedCopies.current] : [path]) {
+      if (pickedCopies.current.delete(copy)) void discardStaged(copy).catch(() => undefined);
+    }
+  };
+  const discardPickedRef = useRef(discardPicked);
+  useEffect(() => {
+    const discard = discardPickedRef.current;
+    return () => discard();
+  }, []);
+  const choosePicked = (next: string, previous: string, set: (path: string) => void) => {
+    if (previous !== next) discardPicked(previous);
+    if (phoneApp) pickedCopies.current.add(next);
+    set(next);
+  };
 
   const chooseSource = (next: SshImportSource) => {
-    if (isClientSource(next) && next !== source) setClientPath("");
+    if (isClientSource(next) && next !== source) {
+      discardPicked(clientPath);
+      setClientPath("");
+    }
     setSource(next);
   };
 
@@ -262,8 +292,9 @@ export function SshImportDialog({ onClose }: { onClose: () => void }) {
       const picked =
         client.pick === "folder"
           ? await openWailsFolder()
-          : await openWailsFile([{ name: client.pathLabel, extensions: client.extensions ?? ["*"] }]);
-      if (picked) setClientPath(picked);
+          : await openWailsFile(phoneApp ? undefined : [{ name: client.pathLabel, extensions: client.extensions ?? ["*"] }]);
+      if (picked && client.pick === "file") choosePicked(picked, clientPath, setClientPath);
+      else if (picked) setClientPath(picked);
     } catch (e) {
       setError(describeError(e));
     }
@@ -272,7 +303,7 @@ export function SshImportDialog({ onClose }: { onClose: () => void }) {
   const pickConfigPath = async () => {
     try {
       const picked = await openWailsFile();
-      if (picked) setPath(picked);
+      if (picked) choosePicked(picked, path, setPath);
     } catch (e) {
       setError(describeError(e));
     }
@@ -300,7 +331,7 @@ export function SshImportDialog({ onClose }: { onClose: () => void }) {
     ...(termius ? { confirmed } : {}),
   };
   const previewBlocked = client
-    ? !clientSupported || clientPathMissing
+    ? !clientAvailable(source as SshImportClientSource) || clientPathMissing
     : textMode
       ? configText.trim() === "" || configTextTooLarge
       : serverLimited || (termius && !confirmed);
@@ -478,7 +509,7 @@ export function SshImportDialog({ onClose }: { onClose: () => void }) {
                     >
                       {t("~/.ssh directory")}
                     </button>
-                    {!WEB && !mobile && (
+                    {!WEB && !phoneApp && (
                       <button
                         type="button"
                         className={`nx-segment-item ${source === "termius" ? "is-active" : ""}`}
@@ -511,19 +542,15 @@ export function SshImportDialog({ onClose }: { onClose: () => void }) {
                         key={id}
                         type="button"
                         className={`nx-segment-item ${source === id ? "is-active" : ""}`}
-                        disabled={!clientSupported}
-                        title={clientSupported ? t("Import from {client}", { client: CLIENT_SOURCES[id].label }) : t("Importing from other clients is desktop-only")}
+                        disabled={!clientAvailable(id)}
+                        title={clientAvailable(id) ? t("Import from {client}", { client: CLIENT_SOURCES[id].label }) : clientReason ?? undefined}
                         onClick={() => chooseSource(id)}
                       >
                         {CLIENT_SOURCES[id].label}
                       </button>
                     ))}
                   </div>
-                  {!clientSupported && (
-                    <div className="nx-hint mt-1.5">
-                      {t("Importing from PuTTY, MobaXterm, Xshell and SecureCRT is desktop-only: it reads session files on this computer, which the browser and mobile app cannot read.")}
-                    </div>
-                  )}
+                  {clientReason && <div className="nx-hint mt-1.5">{clientReason}</div>}
                 </div>
 
                 <div className="nx-form-row">

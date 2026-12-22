@@ -113,7 +113,7 @@ vi.mock("../../ipc/commands", () => ({
   },
 }));
 
-import { downloadToFolder, FOLDER_DOWNLOAD_MAX_ENTRIES, startFolderDownload } from "../../features/files/folderDownload";
+import { downloadToFolder, FOLDER_DOWNLOAD_MAX_ENTRIES, folderDownloadAvailable, startFolderDownload } from "../../features/files/folderDownload";
 import { formatEta } from "../../features/files/fileProgress";
 import { resetTransferQueue, transferEta, useTransferStore } from "../../features/files/transferStore";
 
@@ -391,5 +391,20 @@ describe("transfer rate", () => {
     expect(transferEta(running)).toBe(4);
     expect(formatEta(4)).toBe("0:04");
     expect(formatEta(3725)).toBe("1:02:05");
+  });
+});
+
+describe("folder download availability", () => {
+  it.each([
+    ["Mozilla/5.0 (iPhone; CPU iPhone OS 26_0 like Mac OS X)", true],
+    ["Mozilla/5.0 (Linux; Android 15; Pixel 9)", false],
+    ["Mozilla/5.0 (X11; Linux x86_64)", true],
+  ])("%s: %s", (userAgent, available) => {
+    const spy = vi.spyOn(navigator, "userAgent", "get").mockReturnValue(userAgent);
+    try {
+      expect(folderDownloadAvailable()).toBe(available);
+    } finally {
+      spy.mockRestore();
+    }
   });
 });

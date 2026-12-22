@@ -1111,6 +1111,7 @@ describe("QuickConnect first connection and returning paths", () => {
 
   it("does not offer local terminal or desktop-only Termius import on mobile", async () => {
     mocks.mobile = true;
+    const userAgent = vi.spyOn(navigator, "userAgent", "get").mockReturnValue("Mozilla/5.0 (iPhone; CPU iPhone OS 26_0 like Mac OS X)");
     mocks.list.mockResolvedValue([{ ...LOCAL }]);
     const view = mountOverlay({ onClose: vi.fn() });
     await waitFor(() => expect(actionButton(view.container, "New connection")).toBeTruthy());
@@ -1120,6 +1121,7 @@ describe("QuickConnect first connection and returning paths", () => {
     click(actionButton(view.container, "Import SSH config"));
     await waitFor(() => expect(view.container.textContent).toContain("OpenSSH config"));
     expect(view.container.textContent).not.toContain("Termius");
+    userAgent.mockRestore();
   });
 
   it("hides the local type when creating an asset on mobile", async () => {

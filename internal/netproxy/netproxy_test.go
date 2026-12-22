@@ -117,3 +117,13 @@ func TestSystemProxyAppliesWithoutEnvironmentAndIsCached(t *testing.T) {
 		t.Fatalf("system read %d times after the cache period, want 2", systemCalls)
 	}
 }
+
+func TestManualSystemConfigServesBothSchemes(t *testing.T) {
+	config := manualSystemConfig("10.0.0.2", 8080)
+	if config.HTTPProxy != "http://10.0.0.2:8080" || config.HTTPSProxy != config.HTTPProxy {
+		t.Fatalf("config = %+v", config)
+	}
+	if config := manualSystemConfig("10.0.0.2", 0); config.HTTPProxy != "" || config.HTTPSProxy != "" {
+		t.Fatalf("disabled proxy = %+v", config)
+	}
+}

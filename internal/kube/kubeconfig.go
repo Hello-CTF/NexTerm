@@ -38,6 +38,18 @@ type KubeconfigContext struct {
 	Error      string          `json:"error,omitempty"`
 }
 
+// execUnavailable is implemented by approvals of a platform that cannot start programs; it returns the reason to show.
+type execUnavailable interface {
+	ExecPluginsUnavailable() string
+}
+
+func (p Policy) execUnavailableReason() string {
+	if approvals, ok := p.Approvals.(execUnavailable); ok {
+		return approvals.ExecPluginsUnavailable()
+	}
+	return ""
+}
+
 // ParseKubeconfig lists the contexts of a kubeconfig document. Token and client-certificate users become
 // token or cert credentials, which every platform can use. Exec plugins, auth providers and file references
 // need the local machine: on the desktop app the context is kept as a minimal kubeconfig with files inlined,
@@ -61,12 +73,12 @@ func ParseKubeconfig(ctx context.Context, text string, policy Policy) ([]Kubecon
 	sort.Strings(names)
 	result := make([]KubeconfigContext, 0, len(names))
 	for _, name := range names {
-		result = append(result, parseContext(document, name, local))
+		result = append(result, parseContext(document, name, local, policy.execUnavailableReason()))
 	}
 	return result, nil
 }
 
-func parseContext(document *clientcmdapi.Config, name string, local bool) KubeconfigContext {
+func parseContext(document *clientcmdapi.Config, name string, local bool, execUnavailable string) KubeconfigContext {
 	context := document.Contexts[name]
 	item := KubeconfigContext{Name: name, Current: name == document.CurrentContext, Cluster: context.Cluster, User: context.AuthInfo, Namespace: context.Namespace}
 	cluster := document.Clusters[context.Cluster]
@@ -104,6 +116,10 @@ func parseContext(document *clientcmdapi.Config, name string, local bool) Kubeco
 		item.Error = msg.T("This context uses an exec plugin, an auth provider or local files, which only the desktop app on a computer can use")
 	case user.Exec != nil || user.AuthProvider != nil:
 		if user.Exec != nil {
+			if execUnavailable != "" {
+				item.Error = execUnavailable
+				return item
+			}
 			if relativeCommandPath(user.Exec.Command) {
 				item.Error = msg.Sprintf("The exec plugin command %q is a relative path, which cannot be found after import; use an absolute path or a command name on your PATH", user.Exec.Command)
 				return item

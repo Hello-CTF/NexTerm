@@ -104,6 +104,7 @@ type ProductionServices struct {
 	Update           *update.Manager
 	ScreenInsets     func(context.Context) (ScreenInsets, error)
 	SystemNotifier   SystemNotifier
+	OpenExternalURL  func(string)
 	channelBridge    *terminalBridge
 	previewRelay     *previewRelayManager
 	terminalCommands *terminalCommandService
@@ -598,6 +599,9 @@ func productionModules(services ProductionServices) []Module {
 	}})
 	modules = append(modules, Module{Name: "system-notifications", RegisterCommands: func(dispatcher *ipc.Dispatcher) error {
 		return registerSystemNotificationCommands(dispatcher, services.SystemNotifier)
+	}})
+	modules = append(modules, Module{Name: "external-url", RegisterCommands: func(dispatcher *ipc.Dispatcher) error {
+		return registerExternalURLCommand(dispatcher, services.OpenExternalURL)
 	}})
 	modules = append(modules, mcpModule(&services))
 	if services.aiRelease != nil {

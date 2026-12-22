@@ -65,6 +65,7 @@ import {
 } from "../../ui/icons";
 import { copyText } from "../../ui/clipboard";
 import { ask } from "../../ui/dialogs";
+import { isPhoneApp } from "../../app/phoneApp";
 import { t as tr, translateMessage } from "../../i18n";
 
 // Account cards in dependency order: the account (login), then sync, then account security, then administration.
@@ -523,7 +524,9 @@ function DesktopLinkCard() {
                     />
                   </div>
                   {!draft.proxyType && (
-                    <p className="nx-hint sm:pl-[84px]">{tr("When none is set, the system proxy environment variables such as HTTPS_PROXY apply.")}</p>
+                    <p className="nx-hint sm:pl-[84px]">{isPhoneApp()
+                      ? tr("The proxy in the phone's network settings is not used for this connection. Enter it here if your network needs one.")
+                      : tr("When none is set, the system proxy environment variables such as HTTPS_PROXY apply.")}</p>
                   )}
                   {draft.proxyType && (
                     <>

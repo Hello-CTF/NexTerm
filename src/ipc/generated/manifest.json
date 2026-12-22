@@ -1730,6 +1730,12 @@
       "channel": false,
       "stream": "none"
     },
+    "open_external_url": {
+      "scope": "platform",
+      "nested": false,
+      "channel": false,
+      "stream": "none"
+    },
     "preview_embed_check": {
       "scope": "preview",
       "nested": false,

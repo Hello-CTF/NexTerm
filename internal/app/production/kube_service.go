@@ -24,10 +24,34 @@ import (
 
 const kubeProductionConfirmationKind = "kube_production_confirmation"
 
-// kubeLocalKubeconfig reports whether this process may use kubeconfig credentials: only the desktop app on a
-// computer, where exec plugins and local files belong to the signed-in user.
+// kubeLocalKubeconfig reports whether this process may run the programs a kubeconfig names: only the desktop app on a
+// computer, where they belong to the signed-in user. A phone uses the other kubeconfigs, see kubeMobileApprovals.
 func kubeLocalKubeconfig(desktop bool, goos string) bool {
-	return desktop && goos != "android" && goos != "ios"
+	return desktop && !mobileGOOS(goos)
+}
+
+// kubeMobileApprovals refuses every exec plugin with the reason, so a phone never offers to allow a program it cannot
+// start. It keeps the approvals of other machines out of the question: none are stored here.
+type kubeMobileApprovals struct{}
+
+func (kubeMobileApprovals) ExecPluginsUnavailable() string {
+	return msg.T("This kubeconfig signs in by running a program, which phones and tablets cannot do. Use a kubeconfig with a token or a client certificate, or connect from a computer")
+}
+
+func (a kubeMobileApprovals) ExecPluginApproved(context.Context, string) (bool, error) {
+	return false, ipc.NewError(ipc.CodeUnsupported, a.ExecPluginsUnavailable())
+}
+
+func (a kubeMobileApprovals) ApproveExecPlugin(context.Context, string) error {
+	return ipc.NewError(ipc.CodeUnsupported, a.ExecPluginsUnavailable())
+}
+
+func kubePolicyForGOOS(policy kube.Policy, desktop bool, goos string) kube.Policy {
+	if desktop && mobileGOOS(goos) {
+		policy.LocalKubeconfig = true
+		policy.Approvals = kubeMobileApprovals{}
+	}
+	return policy
 }
 
 // kubeExecApprovalsSettingKey holds the hashes of the kubeconfig exec plugins allowed on this machine. It lives in
@@ -84,7 +108,7 @@ func kubePolicy(database *store.Store, desktop bool) kube.Policy {
 		// connection rarely waits for the login shell.
 		policy.ExecPath = func() string { return shellenv.Default().PATH(kubeExecPathWait) }
 	}
-	return policy
+	return kubePolicyForGOOS(policy, desktop, runtime.GOOS)
 }
 
 func newProductionKubeService(database *store.Store, decryptor db.CredentialDecryptor, sessions dbTunnelSessionManager, desktop bool, egress *netguard.Egress) *kube.Service {

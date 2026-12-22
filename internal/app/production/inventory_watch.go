@@ -4,6 +4,7 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"sync"
 	"time"
@@ -78,6 +79,7 @@ type inventoryService struct {
 	kubeconfigGate fleetinventory.KubeconfigAuthorizer
 	sessions       inventorySessionResolver
 	docker         inventoryDockerExecutor
+	goos           string
 
 	configureMu   sync.Mutex
 	mu            sync.Mutex
@@ -111,7 +113,7 @@ type inventoryExecHandle struct {
 
 func newInventoryService(database *store.Store, events ipc.Emitter, desktop bool, dataDir string, options ...inventoryServiceOption) *inventoryService {
 	service := &inventoryService{
-		database: database, runner: fleetinventory.ExecRunner{}, desktop: desktop, events: events,
+		database: database, runner: fleetinventory.ExecRunner{}, desktop: desktop, events: events, goos: runtime.GOOS,
 		watchInterval:  defaultInventoryWatchInterval,
 		kubeconfigGate: inventoryKubeconfigGate(desktop),
 		watchResults:   map[string]inventorySyncDTO{},

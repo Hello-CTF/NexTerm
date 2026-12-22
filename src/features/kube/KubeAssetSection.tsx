@@ -24,10 +24,10 @@ export interface KubeAssetForm {
   aiRead: boolean;
 }
 
-// Kubeconfig credentials can run exec plugins and read local files, so only the desktop app on a computer offers them;
-// the backend refuses them everywhere else too.
+// Kubeconfig credentials can read local files and run exec plugins, so the browser never offers them. The phone apps
+// offer the ones without a plugin. The backend enforces both.
 export function kubeconfigAllowed(): boolean {
-  return DESKTOP && !isNativeMobileShell();
+  return DESKTOP;
 }
 
 function text(options: Record<string, unknown> | undefined, key: string): string {
@@ -130,7 +130,7 @@ export function KubeAssetSection({
   const authOptions = [
     { value: "token", label: t("Bearer token") },
     { value: "cert", label: t("Client certificate") },
-    ...(allowKubeconfig || value.authKind === "kubeconfig" ? [{ value: "kubeconfig", label: t("Kubeconfig (exec plugin)") }] : []),
+    ...(allowKubeconfig || value.authKind === "kubeconfig" ? [{ value: "kubeconfig", label: isNativeMobileShell() ? t("Kubeconfig") : t("Kubeconfig (exec plugin)") }] : []),
   ];
   const secretPlaceholder =
     value.authKind === "token"
@@ -204,7 +204,10 @@ export function KubeAssetSection({
         <label className="nx-label">{t("Authentication")}</label>
         <Select ariaLabel={t("Authentication")} value={value.authKind} options={authOptions} onChange={(next) => onChange({ authKind: next as KubeAuthKind })} />
         {value.authKind === "kubeconfig" && !allowKubeconfig && (
-          <div className="nx-hint mt-1 text-amber-300">{t("Kubeconfig credentials only work in the desktop app on a computer")}</div>
+          <div className="nx-hint mt-1 text-amber-300">{t("Kubeconfig credentials only work in the NexTerm apps, not in the browser")}</div>
+        )}
+        {value.authKind === "kubeconfig" && allowKubeconfig && isNativeMobileShell() && (
+          <div className="nx-hint mt-1 text-amber-300">{t("Phones and tablets cannot run exec plugins. A kubeconfig with a token or a client certificate works.")}</div>
         )}
       </div>
       <div className="nx-form-row">

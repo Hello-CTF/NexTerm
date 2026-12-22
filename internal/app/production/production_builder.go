@@ -66,6 +66,8 @@ type ProductionConfig struct {
 	// SystemNotifier is injected by the desktop; nil on the server, whose
 	// browser clients show their own notifications.
 	SystemNotifier SystemNotifier
+	// OpenExternalURL is injected on iOS, where the browser call of Wails starts a program. It gets checked addresses.
+	OpenExternalURL func(string)
 	// LocalHelper runs local terminals through a detached helper process so
 	// they survive the app; it applies to the desktop and to a single-account
 	// server. LocalHelperExecutable overrides the binary started as the helper.
@@ -486,6 +488,7 @@ func NewProduction(ctx context.Context, config ProductionConfig) (_ *Production,
 	services.retryDeferredUpgrade = dataUpgrade.retry
 	services.ScreenInsets = config.ScreenInsets
 	services.SystemNotifier = config.SystemNotifier
+	services.OpenExternalURL = config.OpenExternalURL
 	if executableErr == nil {
 		services.Update = &update.Manager{
 			CurrentVersion: config.Config.Version,

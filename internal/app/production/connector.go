@@ -43,6 +43,8 @@ type productionConnector struct {
 	// egress is the multi-user server's outbound connection policy for the hosts this connector dials itself; nil on
 	// the desktop, mobile and a server without accounts.
 	egress *netguard.Egress
+	// goos is the platform the app runs on; empty means this build's. Tests set it.
+	goos string
 }
 
 // restricted reports whether SSH options that run commands or read files on this machine are refused.
@@ -200,6 +202,9 @@ func (c *productionConnector) Connect(ctx context.Context, asset session.Asset, 
 	}
 	switch asset.Kind {
 	case session.KindLocal:
+		if !localTerminalSupported(c.hostGOOS()) {
+			return nil, ipc.NewError(ipc.CodeUnsupported, msg.T("Phones and tablets cannot open local terminals. Connect to a remote host instead"))
+		}
 		if c.restricted(ctx) {
 			return nil, ipc.NewError(ipc.CodeUnsupported, msg.T("The multi-user server does not support local terminal assets (they would start a shell on the server); use an SSH asset or a device instead"))
 		}
@@ -298,6 +303,9 @@ func (c *productionConnector) sshConfigHop(ctx context.Context, options producti
 		if err := rejectServerSSHOptions(options); err != nil {
 			return ssh.Config{}, err
 		}
+	}
+	if err := applyMobileSSHLimits(&options, c.hostGOOS()); err != nil {
+		return ssh.Config{}, err
 	}
 	if options.Host == "" {
 		return ssh.Config{}, ipc.BadParam(msg.New("The SSH asset has no host address"))

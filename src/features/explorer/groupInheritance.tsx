@@ -3,6 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 import { assetApi, vaultApi, type Asset, type AssetGroup, type AssetInheritance, type AssetInheritanceRequest, type GroupDefaults } from "../../ipc/commands";
 import { Select } from "../../ui/Select";
 import { useServerAccountRestrictions } from "../auth/useServerAccountRestrictions";
+import { HOST_APP_LIMIT_TEXT, hostAppLimits } from "./hostAppLimits";
 import { ServerRestrictionNote } from "../auth/ServerRestrictionNote";
 import { t, translateMessage } from "../../i18n";
 import { joinClauses, withNote } from "../../ui/listText";
@@ -147,6 +148,7 @@ export function GroupDefaultsFields({
 }) {
   const ids = useId();
   const { restricted: serverLimited, text: serverText } = useServerAccountRestrictions();
+  const agentUnavailable = hostAppLimits().agent;
   const credentials = useQuery({ queryKey: ["credentials"], queryFn: () => vaultApi.listCredentials(), refetchOnWindowFocus: false });
   const assets = useQuery({ queryKey: ["assets"], queryFn: () => assetApi.list(), refetchOnWindowFocus: false });
   const patch = (partial: Partial<GroupDefaultsState>) => onChange({ ...value, ...partial });
@@ -201,7 +203,7 @@ export function GroupDefaultsFields({
                 { value: "password", label: t("Password") },
                 { value: "keyboard-interactive", label: t("Keyboard-interactive (password)") },
                 { value: "key", label: t("Private key") },
-                { value: "agent", label: serverLimited ? t("SSH Agent (not available on a multi-user server)") : "SSH Agent", disabled: serverLimited },
+                { value: "agent", label: serverLimited ? t("SSH Agent (not available on a multi-user server)") : agentUnavailable ? HOST_APP_LIMIT_TEXT.agentOption : "SSH Agent", disabled: serverLimited || agentUnavailable },
               ]}
             />
             {value.authKind === "key" && (
@@ -215,6 +217,7 @@ export function GroupDefaultsFields({
               />
             )}
             {serverLimited && value.authKind === "agent" && <ServerRestrictionNote text={serverText.agentAuth} />}
+            {agentUnavailable && value.authKind === "agent" && <ServerRestrictionNote text={HOST_APP_LIMIT_TEXT.agentAuth} />}
             {serverLimited && value.authKind === "key" && (
               <ServerRestrictionNote
                 text={serverText.keyPath}
