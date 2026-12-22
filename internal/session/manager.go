@@ -1106,7 +1106,9 @@ func (m *Manager) SweepIdle(ctx context.Context) error {
 			session.mu.Unlock()
 			continue
 		}
-		if session.status == StatusConnected && len(session.tabs) == 0 && !session.idleSince.IsZero() && now.Sub(session.idleSince) >= m.idleTimeout {
+		// A local session holds no network connection to give up, and it is not reconnectable: sweeping it would
+		// remove it and show an open "This device" workspace as disconnected.
+		if session.asset.Kind != KindLocal && session.status == StatusConnected && len(session.tabs) == 0 && !session.idleSince.IsZero() && now.Sub(session.idleSince) >= m.idleTimeout {
 			candidates = append(candidates, candidate{id: session.ID, idle: session.idleSince, session: session})
 		}
 		session.mu.Unlock()
