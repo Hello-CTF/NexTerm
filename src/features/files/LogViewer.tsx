@@ -343,7 +343,7 @@ export function LogViewer({ sessionId, path, onClose }: LogViewerProps) {
         data-testid="log-subbar"
       >
         <Select
-          className="shrink-0"
+          className="w-auto shrink-0"
           triggerClassName="nx-btn nx-btn-ghost nx-btn-sm font-mono"
           ariaLabel={t("Log encoding")}
           title={t("Log encoding: {value} (follows the asset's terminal encoding by default)", { value: LOG_ENCODING_LABEL[enc] })}

@@ -62,7 +62,7 @@ describe("trzsz pickers", () => {
     const writer = await (await root.getFileHandle("a.txt", { create: true })).createWritable();
     await writer.write(new TextEncoder().encode("hi"));
     await writer.close();
-    expect(d.writeFile).toHaveBeenCalledWith("/ext/Download/trzsz-1/a.txt", btoa("hi"));
+    expect(d.writeFile).toHaveBeenCalledWith("/ext/Download/trzsz-1/a.txt", Uint8Array.from([104, 105]));
 
     await expect(win.showDirectoryPicker!({ id: "trzsz_upload" })).rejects.toMatchObject({ name: "AbortError" });
     expect(d.notify).toHaveBeenCalledWith("error", expect.stringContaining("trz without -d"));
@@ -90,7 +90,7 @@ describe("trzsz pickers", () => {
     await writer.close();
     // The content is sent once, under the first free name.
     expect(d.writeFile).toHaveBeenCalledTimes(1);
-    expect(vi.mocked(d.writeFile).mock.calls[0]).toEqual(["/home/me/Downloads/a.txt.0", btoa("hi")]);
+    expect(vi.mocked(d.writeFile).mock.calls[0]).toEqual(["/home/me/Downloads/a.txt.0", Uint8Array.from([104, 105])]);
     expect(d.notify).toHaveBeenCalledWith("info", expect.stringContaining("a.txt.0"));
   });
 

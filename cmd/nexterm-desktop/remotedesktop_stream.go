@@ -34,8 +34,9 @@ type remoteDesktopServer interface {
 // remoteDesktopStreamHandler serves one remotedesktop stream connection. The desktop and mobile shells run a single
 // local user, so the identity is empty and the ticket arrives in the first frame (TicketPreamble+ticket, or the
 // RDCleanPath request whose proxy_auth carries it).
-func remoteDesktopStreamHandler(service remoteDesktopServer) application.StreamHandler {
+func remoteDesktopStreamHandler(service remoteDesktopServer, work *backgroundWork) application.StreamHandler {
 	return func(conn *application.StreamConn) {
+		defer work.stream()()
 		serveRemoteDesktopStream(service, conn)
 	}
 }
@@ -45,9 +46,9 @@ func serveRemoteDesktopStream(service remoteDesktopServer, conn wailsStreamConn)
 	_ = service.Serve(conn.Context(), streamFrameConn{conn: conn}, remotedesktop.Identity{}, "")
 }
 
-func registerRemoteDesktopStream(app *application.App, service remoteDesktopServer) {
+func registerRemoteDesktopStream(app *application.App, service remoteDesktopServer, work *backgroundWork) {
 	if app == nil || service == nil {
 		return
 	}
-	app.HandleStream(remotedesktop.StreamName, remoteDesktopStreamHandler(service))
+	app.HandleStream(remotedesktop.StreamName, remoteDesktopStreamHandler(service, work))
 }

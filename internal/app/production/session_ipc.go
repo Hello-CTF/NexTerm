@@ -1121,6 +1121,9 @@ func (s *terminalCommandService) registerSession(dispatcher *ipc.Dispatcher) err
 					release()
 					return nil, terminalIPCError(err)
 				}
+				if s.desktop {
+					mobileSaves().Recording(path, input.TabID)
+				}
 				return nil, nil
 			})
 		},
@@ -1339,6 +1342,10 @@ func (s *terminalCommandService) registerSession(dispatcher *ipc.Dispatcher) err
 	}
 	if !s.desktop {
 		return nil
+	}
+	if saves, picked := mobileSaves(), pickedFiles(); saves != nil || picked != nil {
+		// File times come from a coarser clock: the margin keeps a file made right after this moment.
+		go sweepMobileLeftovers(context.Background(), saves, picked, s.database, time.Now().Add(-time.Second))
 	}
 	return registerLocalFolderCommands(dispatcher)
 }

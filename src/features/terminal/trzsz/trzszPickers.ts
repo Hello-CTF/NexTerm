@@ -1,7 +1,8 @@
 import { DESKTOP } from "../../../ipc/env";
 import { localFileApi } from "../../../ipc/commands";
 import { openWailsFiles, openWailsFolder } from "../../../ipc/wails";
-import { saveBrowserBlob } from "../../../ipc/webFiles";
+import { writeLocalBytes } from "../../../ipc/localFileWrite";
+import { dropStaged, saveBrowserBlob } from "../../../ipc/webFiles";
 import { ask } from "../../../ui/dialogs";
 import { ANDROID_PUBLIC_FOLDER, isAndroidShell, mobileDownloadDir, publishAndroidFile } from "../../../ui/mobileDownload";
 import { t } from "../../../i18n";
@@ -48,8 +49,8 @@ function androidSaving(): Pick<TrzszFileDeps, "fixedFolder" | "writeFile"> {
     reported.add(root + kind);
     useUi.getState().pushToast(kind, message);
   };
-  const save = async (path: string, content: string) => {
-    const result = await localFileApi.write(path, content);
+  const save = async (path: string, content: Uint8Array) => {
+    const result = await writeLocalBytes(path, content);
     if (result.exists) return result;
     const base = `${await mobileDownloadDir()}/`;
     const [folder, ...segments] = path.slice(base.length).split("/");
@@ -85,7 +86,7 @@ export function installDefaultTrzszPickers(): void {
     openFolder: openWailsFolder,
     listFolder: (path) => localFileApi.listFolder(path),
     readRange: (path, offset, maxBytes) => localFileApi.readRange(path, offset, maxBytes),
-    writeFile: (path, content) => localFileApi.write(path, content),
+    writeFile: writeLocalBytes,
     pathExists: async (path) => {
       try {
         await localFileApi.readRange(path, 0, 1);
@@ -95,6 +96,9 @@ export function installDefaultTrzszPickers(): void {
       }
     },
     declined: reportTrzszDeclined,
+    releaseFiles: (paths) => {
+      for (const path of paths) void dropStaged(path).catch(() => undefined);
+    },
     pickBrowserFiles: pickInputFiles,
     saveBlob: saveBrowserBlob,
     ...(isAndroidShell() ? androidSaving() : {}),

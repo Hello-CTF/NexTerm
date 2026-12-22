@@ -12,31 +12,48 @@ type recordedBackground struct{ states []bool }
 
 func (r *recordedBackground) SetBackground(background bool) { r.states = append(r.states, background) }
 
-// Fake lifecycle events reach the path manager as background and foreground transitions.
+type fakeLifecycleEvents struct {
+	system map[wailsevents.ApplicationEventType]func(*application.ApplicationEvent)
+	custom map[string]func(*application.CustomEvent)
+}
+
+func (f *fakeLifecycleEvents) OnApplicationEvent(event wailsevents.ApplicationEventType, handler func(*application.ApplicationEvent)) func() {
+	f.system[event] = handler
+	return func() {}
+}
+
+func (f *fakeLifecycleEvents) On(name string, handler func(*application.CustomEvent)) func() {
+	f.custom[name] = handler
+	return func() {}
+}
+
 func TestMobileLifecycleForwardsBackground(t *testing.T) {
-	handlers := map[wailsevents.ApplicationEventType]func(*application.ApplicationEvent){}
-	on := func(event wailsevents.ApplicationEventType, handler func(*application.ApplicationEvent)) func() {
-		handlers[event] = handler
-		return func() {}
+	events := &fakeLifecycleEvents{
+		system: map[wailsevents.ApplicationEventType]func(*application.ApplicationEvent){},
+		custom: map[string]func(*application.CustomEvent){},
 	}
 	target := &recordedBackground{}
-	registerMobileLifecycle(on, target)
-	for _, event := range []wailsevents.ApplicationEventType{
-		wailsevents.IOS.ApplicationDidEnterBackground, wailsevents.IOS.ApplicationWillEnterForeground,
-		wailsevents.Android.ActivityStopped, wailsevents.Android.ActivityStarted, wailsevents.Android.ActivityResumed,
-	} {
-		handler := handlers[event]
-		if handler == nil {
-			t.Fatalf("event %d is not subscribed", event)
-		}
-		handler(nil)
+	registerMobileLifecycle(events, target)
+	events.system[wailsevents.IOS.ApplicationDidEnterBackground](nil)
+	events.system[wailsevents.IOS.ApplicationWillEnterForeground](nil)
+	if want := []bool{true, false}; !slices.Equal(target.states, want) {
+		t.Fatalf("iOS background states = %v, want %v", target.states, want)
 	}
-	if want := []bool{true, false, true, false, false}; !slices.Equal(target.states, want) {
-		t.Fatalf("background states = %v, want %v", target.states, want)
+
+	target.states = nil
+	android := func(data any) { events.custom[androidBackgroundEvent](&application.CustomEvent{Data: data}) }
+	state := func(sequence float64, background bool) map[string]any {
+		return map[string]any{"sequence": sequence, "background": background}
 	}
-	// A paused activity is still visible (a picker, a prompt or split screen): it is not the background.
-	if handlers[wailsevents.Android.ActivityPaused] != nil {
-		t.Fatal("a paused activity must not count as the background")
+	android(state(1, false))
+	// The return to the foreground (3) overtakes the move to the background (2).
+	android(state(3, false))
+	android(state(2, true))
+	android(state(4, true))
+	android(nil)
+	android(map[string]any{"sequence": 5.0})
+	if want := []bool{false, false, true}; !slices.Equal(target.states, want) {
+		t.Fatalf("Android background states = %v, want %v", target.states, want)
 	}
-	registerMobileLifecycle(on, nil)
+	registerMobileLifecycle(events, nil)
 }

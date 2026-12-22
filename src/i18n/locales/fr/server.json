@@ -2364,6 +2364,8 @@
   "The parent %s of group %s has not been synced yet; imported as a top-level group for now and restored automatically once the parent arrives": "Le parent %s du groupe %s n'est pas encore synchronisé, importé temporairement comme groupe de premier niveau, il sera rétabli automatiquement à l'arrivée du parent",
   "The parent groups of group \"%s\" form a cycle; the inherited connection defaults cannot be resolved": "Les groupes parents du groupe « %s » forment une boucle, impossible de résoudre les valeurs de connexion par défaut héritées",
   "The parent of group %s would form a cycle after merging; imported as a top-level group": "Le parent du groupe %s formerait une boucle après la fusion, importé comme groupe de premier niveau",
+  "The part of the file is not valid": "Le fragment du fichier n'est pas valide",
+  "The part starts at byte %d, but %d bytes were received": "Le fragment commence à l'octet %d, mais %d octets ont été reçus",
   "The passphrase has leading or trailing spaces that the credential vault cannot store as is; imported by file reference": "La phrase secrète commence ou finit par des espaces et ne peut pas être enregistrée telle quelle dans le coffre d'identifiants, importé par référence de fichier",
   "The passphrase is incorrect; imported by file reference": "Phrase secrète incorrecte, importé par référence de fichier",
   "The password cannot be empty and cannot exceed 1024 characters": "Le mot de passe ne peut pas être vide ni dépasser 1024 caractères",

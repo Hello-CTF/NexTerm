@@ -112,7 +112,7 @@ function ComboPopover({ onPick, onClose }: { onPick: (combo: KeyCombo) => void; 
       ref={rootRef}
       role="dialog"
       aria-label={t("Send key combination")}
-      className="nx-popover absolute top-full left-1/2 z-30 mt-1 w-[min(18rem,calc(100vw-1.5rem))] -translate-x-1/2 rounded-md border border-[var(--nx-border-strong)] bg-[var(--nx-bg-raised)] p-2 shadow-lg"
+      className="nx-popover pointer-events-auto absolute top-full left-1/2 z-30 mt-1 w-[min(18rem,calc(100vw-1.5rem))] -translate-x-1/2 rounded-md border border-[var(--nx-border-strong)] bg-[var(--nx-bg-raised)] p-2 shadow-lg"
       onKeyDown={(event) => {
         if (event.key === "Escape") {
           event.stopPropagation();
@@ -139,7 +139,7 @@ function ComboPopover({ onPick, onClose }: { onPick: (combo: KeyCombo) => void; 
                 <button
                   key={combo.id}
                   type="button"
-                  className="flex w-full items-baseline justify-between gap-3 rounded px-2 py-1.5 text-left text-[12.5px] hover:bg-neutral-800"
+                  className="flex w-full items-baseline justify-between gap-3 rounded px-2 py-1.5 text-left text-[12.5px] hover:bg-neutral-800 pointer-coarse:min-h-10 pointer-coarse:items-center"
                   onClick={() => {
                     onPick(combo);
                     onClose();
@@ -241,13 +241,13 @@ export function RemoteToolbar(props: RemoteToolbarProps) {
   return (
     <>
       <div
-        className={`absolute top-1.5 left-1/2 z-20 -translate-x-1/2 transition-opacity duration-150 ${props.visible || pinned ? "opacity-100" : "pointer-events-none opacity-0"}`}
+        className={`pointer-events-none absolute inset-x-2 top-1.5 z-20 flex justify-center transition-opacity duration-150 ${props.visible || pinned ? "opacity-100" : "opacity-0"}`}
         role="toolbar"
         aria-label={t("Remote desktop toolbar")}
         data-testid="remote-toolbar"
         data-visible={props.visible || pinned ? "true" : "false"}
       >
-        <div className="relative flex max-w-[calc(100vw-1rem)] items-center gap-0.5 overflow-x-auto rounded-full border border-[var(--nx-border-strong)] bg-[color-mix(in_srgb,var(--nx-bg-raised)_92%,transparent)] px-1.5 py-1 shadow-lg backdrop-blur">
+        <div className={`relative flex max-w-full items-center gap-0.5 overflow-x-auto rounded-full border border-[var(--nx-border-strong)] bg-[color-mix(in_srgb,var(--nx-bg-raised)_92%,transparent)] px-1.5 py-1 shadow-lg backdrop-blur ${props.visible || pinned ? "pointer-events-auto" : ""}`}>
           {props.leftDock && (
             <ToolButton
               onClick={props.leftDock.toggle}
@@ -293,8 +293,9 @@ export function RemoteToolbar(props: RemoteToolbarProps) {
           <ToolButton onClick={props.onDisconnect} title={t("The session ends after disconnecting")} label={t("Disconnect")} danger>
             <IconClose size={13} />
           </ToolButton>
-          {comboOpen && <ComboPopover onPick={props.onCombo} onClose={() => setComboOpen(false)} />}
         </div>
+        {/* Outside the scrolling row, which would clip it. */}
+        {comboOpen && <ComboPopover onPick={props.onCombo} onClose={() => setComboOpen(false)} />}
         <div className="sr-only" aria-live="polite">
           {props.viewOnly ? t("Read-only mode") : ""}
           {protocol === "rdp" ? t("Resolution {value}", { value: resolutionLabel(props.resolution) }) : ""}

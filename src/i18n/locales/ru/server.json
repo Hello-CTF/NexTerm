@@ -2364,6 +2364,8 @@
   "The parent %s of group %s has not been synced yet; imported as a top-level group for now and restored automatically once the parent arrives": "Родитель %[2]s группы %[1]s ещё не синхронизирован, группа временно импортирована как группа верхнего уровня, а после его появления будет восстановлена автоматически",
   "The parent groups of group \"%s\" form a cycle; the inherited connection defaults cannot be resolved": "Родительские группы группы «%s» образуют цикл, унаследованные параметры подключения по умолчанию определить невозможно",
   "The parent of group %s would form a cycle after merging; imported as a top-level group": "Родитель группы %s после слияния образует цикл, группа импортирована как группа верхнего уровня",
+  "The part of the file is not valid": "Недопустимая часть файла",
+  "The part starts at byte %d, but %d bytes were received": "Часть начинается с байта %d, но получено байт: %d",
   "The passphrase has leading or trailing spaces that the credential vault cannot store as is; imported by file reference": "Парольная фраза начинается или заканчивается пробелом, хранилище учётных данных не может сохранить её как есть, импорт выполнен по ссылке на файл",
   "The passphrase is incorrect; imported by file reference": "Парольная фраза неверна, импорт выполнен по ссылке на файл",
   "The password cannot be empty and cannot exceed 1024 characters": "Пароль не может быть пустым и длиннее 1024 символов",

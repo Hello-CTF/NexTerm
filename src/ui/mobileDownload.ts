@@ -16,13 +16,14 @@ export const ANDROID_PUBLIC_FOLDER = "Downloads/NexTerm";
 // Ends every publish request the bridge accepted: {requestId, uri}, uri "" when the copy failed.
 export const DOWNLOAD_PUBLISHED_EVENT = "common:downloadPublished";
 
+// Requests to the native side (build/android res/raw/wails_bridge.js); each answers with a promise.
 interface AndroidFileBridge {
   // Starts copying the file into Downloads/NexTerm in the background; false when the request is refused.
-  publishDownload?: (requestId: string, path: string, name: string, mime: string) => boolean;
+  publishDownload?: (requestId: string, path: string, name: string, mime: string) => Promise<boolean>;
   // Deletes a file of the app download directory and the folders that leaves empty.
-  deleteDownload?: (path: string) => boolean;
+  deleteDownload?: (path: string) => Promise<boolean>;
   // Opens the system share sheet; false when nothing could be opened.
-  shareFile?: (pathOrUri: string, mime: string) => boolean;
+  shareFile?: (pathOrUri: string, mime: string) => Promise<boolean>;
 }
 
 export interface DownloadShare {
@@ -81,6 +82,17 @@ export function mobileDownloadDir(): Promise<string> {
   return downloadDir;
 }
 
+// newMobileSaveTarget marks a new save. Its id keeps it apart from other saves of the same name: on Android it is a
+// folder of the app download directory, on iOS the backend picks a free name for it.
+export function newMobileSaveTarget(name: string): string {
+  const id = Date.now().toString(36) + Array.from(crypto.getRandomValues(new Uint8Array(6)), (byte) => byte.toString(16).padStart(2, "0")).join("");
+  return `${MOBILE_DOWNLOAD_PREFIX}dl-${id}/${name}`;
+}
+
+async function localFiles(): Promise<typeof import("../ipc/commands")["localFileApi"]> {
+  return (await import("../ipc/commands")).localFileApi;
+}
+
 // The file name the backend gives a marked target (internal/platform/mobile_download.go).
 function targetFileName(target: string): string {
   const name = target.slice(MOBILE_DOWNLOAD_PREFIX.length).split(/[\\/]/).filter(Boolean).pop() ?? "";
@@ -101,10 +113,11 @@ function publishedEvent(payload: unknown): { requestId?: unknown; uri?: unknown 
 
 let requestSequence = 0;
 
-// requestPublish resolves with the content URI, or "" when publishing failed. There is no timeout: a large file may
+// requestPublish resolves with the content URI, "" when publishing failed, or null when this device cannot publish
+// (Android 8 and 9). There is no timeout: a large file may
 // copy for minutes, and the bridge answers every request it accepted. Leaving the page settles it as well.
-async function requestPublish(path: string, name: string, mime: string): Promise<string> {
-  if (typeof androidBridge()?.publishDownload !== "function") return "";
+async function requestPublish(path: string, name: string, mime: string): Promise<string | null> {
+  if (typeof androidBridge()?.publishDownload !== "function") return null;
   requestSequence += 1;
   const requestId = `${Date.now().toString(36)}-${requestSequence}`;
   let settle!: (uri: string) => void;
@@ -118,8 +131,7 @@ async function requestPublish(path: string, name: string, mime: string): Promise
   });
   window.addEventListener("pagehide", onLeave);
   try {
-    // The bridge methods need their receiver, so they are never detached from the object.
-    if (androidBridge()?.publishDownload?.(requestId, path, name, mime) !== true) return "";
+    if ((await androidBridge()?.publishDownload?.(requestId, path, name, mime)) !== true) return null;
     return await result;
   } finally {
     window.removeEventListener("pagehide", onLeave);
@@ -130,8 +142,20 @@ async function requestPublish(path: string, name: string, mime: string): Promise
 // publishAndroidFile puts a file of the app download directory into Downloads/NexTerm; name may carry subfolders.
 // The published copy then replaces the private one, unless keepPrivate says that path is still shown or used.
 export async function publishAndroidFile(path: string, name: string, options: { keepPrivate?: boolean } = {}): Promise<DownloadShare> {
+  try {
+    await (await localFiles()).saveReady(path, name);
+  } catch (error) {
+    console.warn("[NexTerm] Failed to record a download", error);
+  }
+  return publishRecordedFile(path, name, options);
+}
+
+// publishRecordedFile is publishAndroidFile for a file the backend already lists as ready. The entry goes once the
+// outcome is final; a copy that failed or was cut off keeps it, and the next start of the app tries again. Asking
+// twice makes no second copy: the native side remembers what it published.
+export async function publishRecordedFile(path: string, name: string, options: { keepPrivate?: boolean } = {}): Promise<DownloadShare> {
   const mime = downloadMime(name);
-  let uri = "";
+  let uri: string | null = "";
   try {
     uri = await requestPublish(path, name, mime);
   } catch (error) {
@@ -139,12 +163,26 @@ export async function publishAndroidFile(path: string, name: string, options: { 
   }
   if (uri && !options.keepPrivate) {
     try {
-      androidBridge()?.deleteDownload?.(path);
+      await androidBridge()?.deleteDownload?.(path);
     } catch (error) {
       console.warn("[NexTerm] Failed to delete a published download", error);
     }
   }
-  return { source: uri || path, mime, published: uri !== "" };
+  if (uri === null && !options.keepPrivate) {
+    try {
+      const released = await (await localFiles()).releaseSave(path);
+      return { source: released.path, mime, published: false };
+    } catch (error) {
+      console.warn("[NexTerm] Failed to release a download", error);
+    }
+  } else if (uri !== "") {
+    try {
+      await (await localFiles()).settleSave(path, Boolean(uri) && !options.keepPrivate);
+    } catch (error) {
+      console.warn("[NexTerm] Failed to settle a download", error);
+    }
+  }
+  return { source: uri || path, mime, published: Boolean(uri) };
 }
 
 const shares = new Map<string, DownloadShare>();
@@ -158,17 +196,21 @@ export function takeDownloadShare(target: string): DownloadShare | undefined {
 
 // finishMobileDownload completes a written mobile target and returns where the user finds the file.
 export async function finishMobileDownload(target: string, name: string, options: { keepPrivate?: boolean } = {}): Promise<string> {
-  if (isAndroidShell()) {
-    try {
-      const fileName = targetFileName(target);
-      const share = await publishAndroidFile(`${await mobileDownloadDir()}/${fileName}`, fileName, options);
-      shares.set(target, share);
-      if (share.published) return ANDROID_PUBLIC_FOLDER;
-    } catch (error) {
-      console.warn("[NexTerm] Failed to locate a finished download", error);
-    }
+  const fileName = targetFileName(target);
+  let path: string;
+  try {
+    ({ path } = await (await localFiles()).saveReady(target, fileName));
+  } catch (error) {
+    console.warn("[NexTerm] Failed to locate a finished download", error);
+    return t("App downloads folder/{name}", { name });
   }
-  return t("App downloads folder/{name}", { name });
+  // The Files app of iOS shows the file, under a free name when the wanted one was taken.
+  if (!isAndroidShell()) return t("App downloads folder/{name}", { name: path.split("/").pop() || name });
+  const share = await publishRecordedFile(path, fileName, options);
+  shares.set(target, share);
+  if (share.published) return ANDROID_PUBLIC_FOLDER;
+  const shown = share.source === path ? target.slice(MOBILE_DOWNLOAD_PREFIX.length) : share.source.split("/").pop();
+  return t("App downloads folder/{name}", { name: shown || name });
 }
 
 export function canShareDownload(share: DownloadShare | undefined): share is DownloadShare {
@@ -180,14 +222,19 @@ async function pushToast(...args: Parameters<ReturnType<typeof import("../app/st
   useUi.getState().pushToast(...args);
 }
 
-export function shareDownload(share: DownloadShare): void {
-  let opened = false;
+async function openShareSheet(share: DownloadShare): Promise<boolean> {
   try {
-    opened = androidBridge()?.shareFile?.(share.source, share.mime) === true;
+    return (await androidBridge()?.shareFile?.(share.source, share.mime)) === true;
   } catch (error) {
     console.warn("[NexTerm] Failed to share a download", error);
+    return false;
   }
-  if (!opened) void pushToast("error", t("Cannot share this file: no app could open it"));
+}
+
+export function shareDownload(share: DownloadShare): void {
+  void openShareSheet(share).then((opened) => {
+    if (!opened) void pushToast("error", t("Cannot share this file: no app could open it"));
+  });
 }
 
 // The toast action of a finished download; undefined where the file cannot be shared.

@@ -2514,6 +2514,10 @@ export type LocalErasePrepareResult = {
   canRestart: boolean;
 };
 
+export type LocalFileDiscardPickedRequest = {
+  path: string;
+};
+
 export type LocalFileReadRangeRequest = {
   path: string;
   offset: number;
@@ -2525,10 +2529,41 @@ export type LocalFileReadRequest = {
   maxBytes?: number;
 };
 
+export type LocalFileSavePendingDTO = {
+  saves: MobileSave[];
+};
+
+export type LocalFileSaveReadyDTO = {
+  path: string;
+};
+
+export type LocalFileSaveReadyRequest = {
+  path: string;
+  name: string;
+};
+
+export type LocalFileSaveReleaseRequest = {
+  path: string;
+};
+
+export type LocalFileSaveSettleRequest = {
+  path: string;
+  remove: boolean;
+};
+
 export type LocalFileWriteDTO = {
   path: string;
   bytes: number;
   exists: boolean;
+};
+
+export type LocalFileWritePartRequest = {
+  path: string;
+  part: string;
+  offset: number;
+  contentBase64: string;
+  last: boolean;
+  abort?: boolean;
 };
 
 export type LocalFileWriteRequest = {
@@ -2716,6 +2751,14 @@ export type McpTokenSecretDTO = {
   secret: string;
   token: McpTokenInfo;
   state: McpStateDTO;
+};
+
+export type MobileSave = {
+  path: string;
+  name: string;
+  state: string;
+  tabId?: string;
+  run: string;
 };
 
 export type MountCreateArgs = {

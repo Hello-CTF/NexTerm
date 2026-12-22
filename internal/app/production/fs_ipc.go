@@ -757,7 +757,9 @@ func registerFSCommandsWithAssets(dispatcher *ipc.Dispatcher, sessions *session.
 					transfers.touch(transferCtx, taskID, transferAttemptID(taskID, input.AttemptID))
 				})
 				options.MaxBytes = maxBytes
+				ended := beginMobileSave(staged, localPath)
 				value, err := fslocal.Download(transferCtx, filesystem, input.RemotePath, localPath, options)
+				ended(err == nil)
 				return value, fsIPCError(kind, err)
 			})
 		},
@@ -782,10 +784,12 @@ func registerFSCommandsWithAssets(dispatcher *ipc.Dispatcher, sessions *session.
 					return 0, terminalIPCError(base.ErrUnsupported)
 				}
 				var last sshfs.Progress
+				ended := beginMobileSave(staged, localPath)
 				value, err := provider.PackDownload(transferCtx, input.RemotePath, localPath, sshfs.TransferOptions{MaxBytes: maxBytes, Progress: func(progress sshfs.Progress) {
 					last = progress
 					_ = ipc.Emit(transferCtx, call.Events, ipc.TopicFSProgress, fslocal.Progress{TaskID: taskID, Transferred: progress.Transferred, Total: progress.Total, Done: progress.Done})
 				}})
+				ended(err == nil)
 				if err != nil && transferCtx.Err() == nil {
 					_ = ipc.Emit(transferCtx, call.Events, ipc.TopicFSProgress, fslocal.Progress{TaskID: taskID, Transferred: last.Transferred, Total: last.Total, Done: true, Error: err.Error()})
 				}

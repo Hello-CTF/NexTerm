@@ -1479,6 +1479,12 @@
       "channel": false,
       "stream": "none"
     },
+    "local_file_discard_picked": {
+      "scope": "local-file",
+      "nested": false,
+      "channel": false,
+      "stream": "none"
+    },
     "local_file_read": {
       "scope": "local-file",
       "nested": false,
@@ -1491,7 +1497,37 @@
       "channel": false,
       "stream": "none"
     },
+    "local_file_save_pending": {
+      "scope": "local-file",
+      "nested": false,
+      "channel": false,
+      "stream": "none"
+    },
+    "local_file_save_ready": {
+      "scope": "local-file",
+      "nested": false,
+      "channel": false,
+      "stream": "none"
+    },
+    "local_file_save_release": {
+      "scope": "local-file",
+      "nested": false,
+      "channel": false,
+      "stream": "none"
+    },
+    "local_file_save_settle": {
+      "scope": "local-file",
+      "nested": false,
+      "channel": false,
+      "stream": "none"
+    },
     "local_file_write": {
+      "scope": "local-file",
+      "nested": false,
+      "channel": false,
+      "stream": "none"
+    },
+    "local_file_write_part": {
       "scope": "local-file",
       "nested": false,
       "channel": false,

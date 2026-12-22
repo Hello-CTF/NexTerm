@@ -2364,6 +2364,8 @@
   "The parent %s of group %s has not been synced yet; imported as a top-level group for now and restored automatically once the parent arrives": "グループ %s の親 %s がまだ同期されていないため、一時的に最上位グループとしてインポートしました。親が到着すると自動的に復元されます",
   "The parent groups of group \"%s\" form a cycle; the inherited connection defaults cannot be resolved": "グループ「%s」の親グループが循環しているため、継承される接続の既定値を解決できません",
   "The parent of group %s would form a cycle after merging; imported as a top-level group": "グループ %s の親がマージ後に循環するため、最上位グループとしてインポートしました",
+  "The part of the file is not valid": "ファイルの分割データが無効です",
+  "The part starts at byte %d, but %d bytes were received": "分割データは %d バイト目から始まっていますが、受信済みは %d バイトです",
   "The passphrase has leading or trailing spaces that the credential vault cannot store as is; imported by file reference": "パスフレーズの前後に空白があり、認証情報ボールトにそのまま保存できないため、ファイル参照としてインポートしました",
   "The passphrase is incorrect; imported by file reference": "パスフレーズが正しくないため、ファイル参照としてインポートしました",
   "The password cannot be empty and cannot exceed 1024 characters": "パスワードは空にできず、長さは 1024 以下にする必要があります",

@@ -1045,7 +1045,7 @@ describe("RdpClient clipboard", () => {
       const userAgent = vi.spyOn(navigator, "userAgent", "get").mockReturnValue("Mozilla/5.0 (Linux; Android 15; Pixel 9)");
       const publishDownload = vi.fn((requestId: string) => {
         setTimeout(() => mocks.published?.({ requestId, uri: "content://media/external/downloads/7" }), 0);
-        return true;
+        return Promise.resolve(true);
       });
       const native = window as unknown as { wails?: unknown };
       native.wails = { publishDownload };

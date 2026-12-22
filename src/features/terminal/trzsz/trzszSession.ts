@@ -1,6 +1,6 @@
 import type { TrzszFilter, TrzszOptions } from "trzsz";
 import { nextTrzszTail, trzszRequestIn } from "./trzszDetect";
-import { markTrzszTransferAborted, type TrzszRequestContext } from "./trzszFiles";
+import { markTrzszTransferAborted, releaseTrzszPicks, type TrzszRequestContext } from "./trzszFiles";
 import type { StreamMode } from "../streamClasses";
 import { t } from "../../../i18n";
 
@@ -130,6 +130,7 @@ export function createTrzszSession(options: TrzszSessionOptions): TrzszSession {
   const setActive = (next: boolean) => {
     if (activeState === next) return;
     activeState = next;
+    if (!next && ![...sessions].some((session) => session.transferring())) releaseTrzszPicks();
     options.onActiveChange?.(next);
   };
 

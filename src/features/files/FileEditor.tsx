@@ -1149,7 +1149,7 @@ export function FileEditor({ sessionId, path, onClose, saveFile }: FileEditorPro
           {eol}
         </button>
         <Select
-          className="shrink-0"
+          className="w-auto shrink-0"
           triggerClassName="nx-btn nx-btn-ghost nx-btn-xs font-mono"
           ariaLabel={t("Decoding")}
           title={meta && enc === "auto"

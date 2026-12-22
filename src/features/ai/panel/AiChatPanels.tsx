@@ -27,7 +27,7 @@ export function AiChatPanels({ ctx }: { ctx: AiChatCtx }) {
   return (
     <>
       {permOpen && (
-        <div className="max-h-[70%] min-w-0 shrink-0 overflow-x-hidden overflow-y-auto border-b border-neutral-800/60 bg-neutral-900/60 p-2.5">
+        <div className="nx-ai-perm-panel max-h-[70%] min-w-0 shrink-0 overflow-x-hidden overflow-y-auto border-b border-neutral-800/60 bg-neutral-900/60 p-2.5">
           <div className="mb-1.5 flex items-center gap-1.5 text-[11.5px] font-medium text-neutral-200">
             <IconShield size={12} />
             {t("AI permissions")}

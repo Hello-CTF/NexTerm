@@ -6,4 +6,10 @@
     <string name="webview_outdated_message">NexTerm 需要 Android System WebView %1$d 或更高版本，此设备为 %2$s。在 Google Play 更新之前，部分界面可能无法正常使用。</string>
     <string name="webview_outdated_update">更新</string>
     <string name="webview_outdated_continue">继续</string>
+    <string name="webview_unsupported_message">NexTerm 无法在 Android System WebView %1$s 上运行。请在 Google Play 更新后重新打开 NexTerm。</string>
+    <string name="webview_unsupported_close">关闭</string>
+    <string name="background_channel">后台会话</string>
+    <string name="background_title">NexTerm 正在后台运行</string>
+    <string name="background_text">你的会话和传输仍处于打开状态。</string>
+    <string name="startup_slow">NexTerm 仍在启动…</string>
 </resources>

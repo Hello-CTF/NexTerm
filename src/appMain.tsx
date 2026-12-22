@@ -21,6 +21,7 @@ import { isMobileShell } from "./app/shell";
 import { installFoldPosture } from "./app/foldPosture";
 import { installLongPressContextMenu } from "./app/longPress";
 import { installAndroidBack, isAndroidUserAgent } from "./app/androidBack";
+import { installMobileFiles } from "./features/files/mobileRecovery";
 import { applyHardwareKeyboard, applySystemInsets, NATIVE_HARDWARE_KEYBOARD_EVENT, NATIVE_INSETS_EVENT, NATIVE_SAFE_AREA_EVENT } from "./app/shell/chromeInsets";
 import { installInputCapitalization } from "./app/inputCapitalization";
 import { setMountUnavailableReason } from "./app/capabilities";
@@ -181,6 +182,7 @@ async function wireMobileInsets(): Promise<void> {
   // elsewhere, where the events never arrive.
   if (DESKTOP && isAndroidUserAgent(navigator.userAgent)) {
     installAndroidBack(navigator.userAgent);
+    installMobileFiles();
     void listenWailsEvent<unknown>(NATIVE_INSETS_EVENT, (payload) => void applySystemInsets(payload)).catch(() => {});
     void listenWailsEvent<unknown>(NATIVE_HARDWARE_KEYBOARD_EVENT, applyHardwareKeyboard).catch(() => {});
   } else if (DESKTOP) {

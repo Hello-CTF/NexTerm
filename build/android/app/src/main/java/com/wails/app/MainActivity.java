@@ -14,12 +14,15 @@ import android.net.Uri;
 import android.os.BatteryManager;
 import android.os.Build;
 import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
 import android.os.PowerManager;
 import android.content.pm.PackageManager;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
 import android.provider.MediaStore;
 import android.provider.OpenableColumns;
+import android.text.TextUtils;
 import android.util.Base64;
 import android.util.Log;
 import android.content.pm.PackageInfo;
@@ -46,16 +49,24 @@ import androidx.core.content.FileProvider;
 import androidx.core.view.WindowCompat;
 import androidx.webkit.WebViewAssetLoader;
 import androidx.webkit.WebViewCompat;
+import androidx.webkit.WebViewFeature;
 
+import org.json.JSONArray;
+import org.json.JSONException;
 import org.json.JSONObject;
 
 import java.io.File;
 import java.io.FileOutputStream;
+import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
+import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
+import java.util.Set;
 
 /**
  * MainActivity hosts the WebView and manages the Wails application lifecycle.
@@ -69,9 +80,11 @@ public class MainActivity extends AppCompatActivity {
     private static final String WAILS_HOST = "wails.localhost";
     private static final int FILE_PICKER_REQUEST = 7001;
 
+    // View.post on a view that is never attached, such as the sink of a new window, never runs.
+    private final Handler mainHandler = new Handler(Looper.getMainLooper());
     private WebView webView;
     private WailsBridge bridge;
-    private WailsJSBridge jsBridge;
+    private boolean bridgeInstalled = false;
     private WailsFoldTracker foldTracker;
     // The page's <input type="file"> waiting for the document picker.
     private ValueCallback<Uri[]> pendingFileChooser;
@@ -133,8 +146,8 @@ public class MainActivity extends AppCompatActivity {
         // as "common:insets") to the page instead.
         bridge.setKeyboardWatch(1);
 
-        // Back first asks the page to close its topmost layer; only an unhandled back leaves the app, and it
-        // moves the task to the background so the sessions keep running.
+        // Back first asks the page to close its topmost layer; only an unhandled back leaves the app. It moves the
+        // task to the background instead of finishing the Activity; WailsForegroundService keeps live sessions.
         getOnBackPressedDispatcher().addCallback(this, new OnBackPressedCallback(true) {
             @Override
             public void handleOnBackPressed() {
@@ -143,12 +156,11 @@ public class MainActivity extends AppCompatActivity {
         });
 
         // Load the application
-        loadApplication();
-        checkWebViewVersion();
+        if (loadApplication()) checkWebViewVersion();
     }
 
     private void handleBack() {
-        if (webView == null) {
+        if (webView == null || !isAppUrl(webView.getUrl())) {
             moveTaskToBack(true);
             return;
         }
@@ -275,8 +287,13 @@ public class MainActivity extends AppCompatActivity {
                 // Handle wails.localhost requests
                 if (request.getUrl().getHost() != null &&
                         request.getUrl().getHost().equals(WAILS_HOST)) {
+                    if (!mayServe(request)) {
+                        Log.w(TAG, "Refused a request for an app address");
+                        return new WebResourceResponse("text/plain", "UTF-8", 403, "Forbidden",
+                                WailsPathHandler.responseHeaders(), new java.io.ByteArrayInputStream(new byte[0]));
+                    }
 
-                    // For wails API calls (runtime, capabilities, etc.) pass the
+                    // For wails API calls (event payloads etc.) pass the
                     // full URL including the query string, because
                     // WebViewAssetLoader.PathHandler strips query params
                     String path = request.getUrl().getPath();
@@ -291,9 +308,7 @@ public class MainActivity extends AppCompatActivity {
                         byte[] data = bridge.serveAsset(fullPath, request.getMethod(), "{}");
                         if (data != null && data.length > 0) {
                             java.io.InputStream inputStream = new java.io.ByteArrayInputStream(data);
-                            java.util.Map<String, String> headers = new java.util.HashMap<>();
-                            headers.put("Access-Control-Allow-Origin", "*");
-                            headers.put("Cache-Control", "no-cache");
+                            java.util.Map<String, String> headers = WailsPathHandler.responseHeaders();
                             headers.put("Content-Type", "application/json");
 
                             return new WebResourceResponse(
@@ -323,7 +338,10 @@ public class MainActivity extends AppCompatActivity {
                     }
 
                     // For regular assets, use the asset loader
-                    return assetLoader.shouldInterceptRequest(request.getUrl());
+                    WebResourceResponse asset = assetLoader.shouldInterceptRequest(request.getUrl());
+                    // The Go side answers after at most ten seconds; a longer start gets a page that asks again.
+                    return asset == null && request.isForMainFrame() && "/".equals(request.getUrl().getPath())
+                            ? startingPage() : asset;
                 }
 
                 return super.shouldInterceptRequest(view, request);
@@ -336,18 +354,6 @@ public class MainActivity extends AppCompatActivity {
                 if (isAppUrl(request.getUrl().toString())) return false;
                 openExternal(request.getUrl());
                 return true;
-            }
-
-            @Override
-            public void onPageStarted(WebView view, String url, Bitmap favicon) {
-                super.onPageStarted(view, url, favicon);
-                if (view == webView && jsBridge != null) jsBridge.onMainFrameUrl(url);
-            }
-
-            @Override
-            public void doUpdateVisitedHistory(WebView view, String url, boolean isReload) {
-                super.doUpdateVisitedHistory(view, url, isReload);
-                if (view == webView && jsBridge != null) jsBridge.onMainFrameUrl(url);
             }
 
             @Override
@@ -410,7 +416,7 @@ public class MainActivity extends AppCompatActivity {
                         if (handled) return;
                         handled = true;
                         openExternal(uri);
-                        v.post(v::destroy);
+                        mainHandler.post(v::destroy);
                     }
 
                     @Override
@@ -434,9 +440,62 @@ public class MainActivity extends AppCompatActivity {
             }
         });
 
-        // Add JavaScript interface for Go communication (window.wails)
-        jsBridge = new WailsJSBridge(bridge, webView);
-        webView.addJavascriptInterface(jsBridge, "wails");
+        installBridge(webView);
+    }
+
+    /**
+     * Give the app page its window.wails object. Without both WebView features there is no way to tell the app page
+     * from a page embedded in it, so bridgeInstalled stays false and loadApplication refuses to start.
+     */
+    private void installBridge(WebView view) {
+        bridgeInstalled = false;
+        if (!WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)
+                || !WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) {
+            Log.e(TAG, "This WebView cannot restrict the bridge to the app page");
+            return;
+        }
+        try {
+            Set<String> appOnly = Collections.singleton(WAILS_SCHEME + "://" + WAILS_HOST);
+            WebViewCompat.addWebMessageListener(view, "nextermNative", appOnly, new WailsJSBridge(bridge));
+            WebViewCompat.addDocumentStartJavaScript(view, readBridgeScript(), appOnly);
+            bridgeInstalled = true;
+        } catch (Exception e) {
+            Log.e(TAG, "Failed to install the page bridge", e);
+        }
+    }
+
+    private WebResourceResponse startingPage() {
+        String html = "<!doctype html><meta charset=utf-8><meta http-equiv=refresh content=1>"
+                + "<meta name=viewport content='width=device-width'><meta name=color-scheme content='light dark'>"
+                + "<body style='font-family:sans-serif;display:grid;place-items:center;height:90vh;margin:0'><p>"
+                + TextUtils.htmlEncode(getString(R.string.startup_slow)) + "</p>";
+        return new WebResourceResponse("text/html", "UTF-8", 200, "OK", WailsPathHandler.responseHeaders(),
+                new ByteArrayInputStream(html.getBytes(StandardCharsets.UTF_8)));
+    }
+
+    private String readBridgeScript() throws IOException {
+        try (InputStream in = getResources().openRawResource(R.raw.wails_bridge)) {
+            ByteArrayOutputStream out = new ByteArrayOutputStream();
+            byte[] buf = new byte[8 * 1024];
+            int n;
+            while ((n = in.read(buf)) > 0) out.write(buf, 0, n);
+            return out.toString("UTF-8");
+        }
+    }
+
+    /**
+     * Whether a request for the app host gets an answer. Refused are: another scheme or port of the host; an app
+     * document in a child frame, where an embedded page could show or script the app; and the runtime and stream
+     * endpoints, which take calls from any frame and which the Android page does not use (window.wails carries its
+     * calls, and shouldInterceptRequest cannot forward the headers and bodies those endpoints need).
+     */
+    private boolean mayServe(WebResourceRequest request) {
+        Uri url = request.getUrl();
+        if (!isAppUrl(url.toString())) return false;
+        String path = url.getPath() == null || url.getPath().isEmpty() ? "/" : url.getPath();
+        if (path.equals("/wails/runtime") || path.startsWith("/wails/stream/")) return false;
+        return request.isForMainFrame()
+                || !(path.endsWith("/") || "text/html".equals(bridge.getAssetMimeType(path)));
     }
 
     /** Replace a WebView whose renderer is gone with a fresh one and load the app again. */
@@ -561,12 +620,32 @@ public class MainActivity extends AppCompatActivity {
         requestPermissions(new String[]{"android.permission.RECORD_AUDIO"}, AUDIO_PERMISSION_REQUEST);
     }
 
-    private void loadApplication() {
+    /** Load the app page; false, with a message to the user, when the page bridge could not be installed safely. */
+    private boolean loadApplication() {
+        if (!bridgeInstalled) {
+            showWebViewUnsupported();
+            return false;
+        }
         String url = WAILS_SCHEME + "://" + WAILS_HOST + "/";
-        // Before the first JavaScript runs: WebViewClient callbacks arrive on the UI thread after the page starts.
-        jsBridge.onMainFrameUrl(url);
         if (DEBUG) Log.d(TAG, "Loading URL: " + url);
         webView.loadUrl(url);
+        return true;
+    }
+
+    private void showWebViewUnsupported() {
+        PackageInfo info = WebViewCompat.getCurrentWebViewPackage(this);
+        final String pkg = info != null ? info.packageName : "com.google.android.webview";
+        String version = info != null && info.versionName != null ? info.versionName : "?";
+        new AlertDialog.Builder(this)
+                .setTitle(R.string.webview_outdated_title)
+                .setMessage(getString(R.string.webview_unsupported_message, version))
+                .setPositiveButton(R.string.webview_outdated_update, (d, w) -> {
+                    openStore(pkg);
+                    finish();
+                })
+                .setNegativeButton(R.string.webview_unsupported_close, (d, w) -> finish())
+                .setCancelable(false)
+                .show();
     }
 
     /**
@@ -853,38 +932,73 @@ public class MainActivity extends AppCompatActivity {
 
         // Copy the documents off the main thread, then notify Go
         new Thread(() -> {
+            JSONArray failed = new JSONArray();
             for (Uri uri : uris) {
                 String path = copyUriToCache(uri);
                 if (path != null) {
                     bridge.filePickerResult(callbackID, path);
+                } else {
+                    failed.put(describeDocument(uri).name);
                 }
             }
+            // Go only hears of the files that were copied; the page tells the user about the others.
+            if (failed.length() > 0) emitPickEvent("common:pickFailed", "names", failed, -1);
             bridge.filePickerDone(callbackID);
         }).start();
     }
 
-    /**
-     * Copy a content URI into the app cache and return its filesystem path.
-     */
-    @Nullable
-    private String copyUriToCache(Uri uri) {
+    /** Copying a document at least this large takes long enough to tell the user about it. */
+    private static final long LARGE_DOCUMENT_BYTES = 32L * 1024 * 1024;
+
+    private static final class DocumentInfo {
         String name = "document";
+        long size = -1;
+    }
+
+    /** The display name of a document, without any folder, and its size (-1 when the provider does not tell). */
+    private DocumentInfo describeDocument(Uri uri) {
+        DocumentInfo info = new DocumentInfo();
         try (Cursor cursor = getContentResolver().query(uri, null, null, null, null)) {
             if (cursor != null && cursor.moveToFirst()) {
-                int idx = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME);
-                if (idx >= 0 && cursor.getString(idx) != null) {
-                    name = new File(cursor.getString(idx)).getName();
+                int name = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME);
+                if (name >= 0 && cursor.getString(name) != null) {
+                    String base = new File(cursor.getString(name)).getName();
+                    if (!base.isEmpty() && !base.equals(".") && !base.equals("..")) info.name = base;
                 }
+                int size = cursor.getColumnIndex(OpenableColumns.SIZE);
+                if (size >= 0 && !cursor.isNull(size)) info.size = cursor.getLong(size);
             }
         } catch (Exception ignored) {
         }
+        return info;
+    }
 
+    private void emitPickEvent(String event, String key, Object value, long size) {
         try {
-            File dir = new File(getCacheDir(), "wails-picker/" + System.nanoTime());
-            if (!dir.mkdirs()) {
-                return null;
-            }
-            File out = new File(dir, name);
+            JSONObject payload = new JSONObject().put(key, value);
+            if (size >= 0) payload.put("size", size);
+            bridge.emitEvent(event, payload.toString());
+        } catch (JSONException e) {
+            Log.e(TAG, event + " failed", e);
+        }
+    }
+
+    /**
+     * Copy a content URI into the app cache and return its filesystem path, or null when it could not be copied
+     * completely; nothing is left behind then. The Go side deletes the copy after use, and at the next start of the
+     * process whatever is left (internal/platform/picked_files.go, which knows the folder names used here).
+     */
+    @Nullable
+    private String copyUriToCache(Uri uri) {
+        DocumentInfo info = describeDocument(uri);
+        if (info.size >= LARGE_DOCUMENT_BYTES) emitPickEvent("common:pickPreparing", "name", info.name, info.size);
+        File dir = new File(getCacheDir(), "wails-picker/p" + System.nanoTime());
+        if (!dir.mkdirs()) {
+            return null;
+        }
+        File out = new File(dir, info.name);
+        boolean complete = false;
+        try {
             try (InputStream in = getContentResolver().openInputStream(uri);
                  OutputStream os = new FileOutputStream(out)) {
                 if (in == null) {
@@ -896,22 +1010,17 @@ public class MainActivity extends AppCompatActivity {
                     os.write(buf, 0, n);
                 }
             }
+            complete = true;
             return out.getAbsolutePath();
         } catch (Exception e) {
             Log.e(TAG, "Failed to copy picked document", e);
             return null;
-        }
-    }
-
-    /**
-     * Execute JavaScript in the WebView from the Go side
-     */
-    public void executeJavaScript(final String js) {
-        runOnUiThread(() -> {
-            if (webView != null) {
-                webView.evaluateJavascript(js, null);
+        } finally {
+            if (!complete) {
+                out.delete();
+                dir.delete();
             }
-        });
+        }
     }
 
     // ---- System events ---------------------------------------------------
@@ -1206,6 +1315,11 @@ public class MainActivity extends AppCompatActivity {
         if (pendingFileChooser != null) {
             pendingFileChooser.onReceiveValue(null);
             pendingFileChooser = null;
+        }
+        // The picker's result would reach the next Activity, which does not know the request: Go stops waiting now.
+        if (pendingFilePickerCallbackID != -1 && bridge != null) {
+            bridge.filePickerDone(pendingFilePickerCallbackID);
+            pendingFilePickerCallbackID = -1;
         }
         // The Go application is process-wide and keeps running: a recreated Activity re-attaches to it, and the
         // process ends with the app. nativeShutdown is not called here: Wails' Android Quit does not stop the Go

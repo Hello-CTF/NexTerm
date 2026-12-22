@@ -195,6 +195,16 @@
   }
 }
 
+/* On a cover screen an empty state is taller than its pane; it scrolls, so the buttons under its text stay reachable. */
+@media (pointer: coarse) and (max-height: 480px) {
+  .nx-empty {
+    min-height: 0;
+    justify-content: safe center;
+    overflow-y: auto;
+    padding-block: 12px;
+  }
+}
+
 @media (pointer: coarse) {
   :root {
     --nx-keys-h: 53px;
@@ -221,7 +231,9 @@
     display: none;
   }
 
-  /* 44px touch targets that give up height (down to 32px) on short screens, so the whole rail fits a phone. */
+  /* 44px touch targets that give up height, down to 40px, on short screens. A rail that is still too short drops the logo
+     and the gaps, then moves its least important entries into a "More" menu (app/shell/railFit.ts, which knows the
+     heights below). It only scrolls while the soft keyboard is open. */
   .nx-rail-btn {
     width: 44px;
     height: 44px;
@@ -229,19 +241,27 @@
 
   .nx-rail > .nx-rail-btn {
     flex-shrink: 1;
-    min-height: 32px;
+    min-height: 40px;
   }
 
-  /* On a short window the logo and the gaps give their place to the buttons, so the last one (Settings) fits without
-     scrolling. */
-  @media (max-height: 720px) {
-    .nx-rail {
-      gap: 0;
-    }
+  .nx-rail-sep {
+    margin-block: 6px;
+  }
 
-    .nx-rail > .nx-rail-btn:first-child {
-      display: none;
-    }
+  .nx-rail[data-density] {
+    gap: 0;
+  }
+
+  .nx-rail[data-density] > .nx-rail-btn:first-child {
+    display: none;
+  }
+
+  .nx-rail[data-density="compact"] > .nx-rail-sep {
+    margin-block: 3px;
+  }
+
+  .nx-rail[data-density="overflow"] > .nx-rail-sep {
+    margin-block: 0;
   }
 
   .nx-rail-btn.is-active::before {
@@ -342,6 +362,7 @@
   }
 
   .nx-btn {
+    min-width: 40px;
     min-height: 44px;
   }
 
@@ -354,7 +375,22 @@
   }
 
   .nx-segment-item {
+    min-width: 40px;
     min-height: 44px;
+  }
+
+  /* Dense lists show a 24px checkbox (pointer-coarse:size-6); its hit area fills the row beside it. */
+  .nx-check {
+    position: relative;
+  }
+
+  .nx-check::after {
+    content: "";
+    position: absolute;
+    inset: 50% auto auto 50%;
+    width: max(100%, 40px);
+    height: max(100%, 40px);
+    transform: translate(-50%, -50%);
   }
 
   .nx-send-btn {

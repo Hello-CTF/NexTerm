@@ -2364,6 +2364,8 @@
   "The parent %s of group %s has not been synced yet; imported as a top-level group for now and restored automatically once the parent arrives": "The parent %s of group %s has not been synced yet; imported as a top-level group for now and restored automatically once the parent arrives",
   "The parent groups of group \"%s\" form a cycle; the inherited connection defaults cannot be resolved": "The parent groups of group \"%s\" form a cycle; the inherited connection defaults cannot be resolved",
   "The parent of group %s would form a cycle after merging; imported as a top-level group": "The parent of group %s would form a cycle after merging; imported as a top-level group",
+  "The part of the file is not valid": "The part of the file is not valid",
+  "The part starts at byte %d, but %d bytes were received": "The part starts at byte %d, but %d bytes were received",
   "The passphrase has leading or trailing spaces that the credential vault cannot store as is; imported by file reference": "The passphrase has leading or trailing spaces that the credential vault cannot store as is; imported by file reference",
   "The passphrase is incorrect; imported by file reference": "The passphrase is incorrect; imported by file reference",
   "The password cannot be empty and cannot exceed 1024 characters": "The password cannot be empty and cannot exceed 1024 characters",

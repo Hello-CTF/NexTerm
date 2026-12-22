@@ -6,4 +6,10 @@
     <string name="webview_outdated_message">NexTerm には Android System WebView %1$d 以降が必要ですが、このデバイスは %2$s です。Google Play で更新するまで、一部の画面が正しく動作しない場合があります。</string>
     <string name="webview_outdated_update">更新</string>
     <string name="webview_outdated_continue">続行</string>
+    <string name="webview_unsupported_message">NexTerm は Android System WebView %1$s では動作しません。Google Play で更新してから、NexTerm を開き直してください。</string>
+    <string name="webview_unsupported_close">閉じる</string>
+    <string name="background_channel">バックグラウンドのセッション</string>
+    <string name="background_title">NexTerm はバックグラウンドで実行中です</string>
+    <string name="background_text">セッションと転送は開いたままです。</string>
+    <string name="startup_slow">NexTerm を起動しています…</string>
 </resources>

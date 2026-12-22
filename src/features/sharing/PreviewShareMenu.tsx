@@ -348,7 +348,7 @@ export function PreviewShareMenu({ tabId, sessionName, openRequest, onActiveChan
         aria-haspopup="dialog"
         aria-expanded={open}
         aria-controls={open ? panelId : undefined}
-        className="flex items-center gap-1 whitespace-nowrap rounded-md px-2 py-1 text-xs max-sm:min-h-10 text-neutral-400 hover:bg-neutral-800 hover:text-neutral-200 nx-term-collapsible @max-[560px]:hidden"
+        className="flex items-center gap-1 whitespace-nowrap rounded-md px-2 py-1 text-xs max-sm:min-h-10 pointer-coarse:min-h-10 pointer-coarse:min-w-10 pointer-coarse:justify-center text-neutral-400 hover:bg-neutral-800 hover:text-neutral-200 nx-term-collapsible @max-[560px]:hidden"
         onClick={toggle}
       >
         <IconGlobe className="h-3.5 w-3.5" />

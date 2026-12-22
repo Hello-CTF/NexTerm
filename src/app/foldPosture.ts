@@ -133,13 +133,27 @@ export function useFoldPosture(): FoldPosture | null {
 }
 
 async function listenNative(): Promise<() => void> {
-  const stop = await listenWailsEvent<unknown>(NATIVE_FOLD_EVENT, applyNativeFold);
+  let settled = false;
+  const stop = await listenWailsEvent<unknown>(NATIVE_FOLD_EVENT, (payload) => {
+    settled = true;
+    applyNativeFold(payload);
+  });
   // The host may have reported before this page listened: the Android bridge keeps its last report, the iOS app
   // (build/ios/main.m) leaves it in a variable.
-  const page = window as { wails?: { foldPosture?: () => string }; __nextermFold?: unknown };
-  if (typeof page.wails?.foldPosture === "function") applyNativeFold(page.wails.foldPosture());
-  else applyNativeFold(page.__nextermFold);
-  return stop;
+  const page = window as { wails?: { foldPosture?: () => Promise<string> }; __nextermFold?: unknown };
+  const bridge = page.wails;
+  if (typeof bridge?.foldPosture === "function") {
+    // The answer is older than any event that arrived meanwhile, and useless once stopped.
+    void bridge.foldPosture().then((payload) => {
+      if (!settled) applyNativeFold(payload);
+    }, () => undefined);
+  } else if (!settled) {
+    applyNativeFold(page.__nextermFold);
+  }
+  return () => {
+    settled = true;
+    stop();
+  };
 }
 
 // installFoldPosture follows the hinge on phones and tablets; the returned function stops it and forgets the posture.

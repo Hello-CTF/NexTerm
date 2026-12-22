@@ -1,10 +1,9 @@
 // Saving files a remote desktop copied. The desktop app writes them into a folder the user picks, keeping the copied
 // folder structure; the browser offers each file as a download.
 
-import { localFileApi } from "../../ipc/commands";
+import { writeLocalBytes } from "../../ipc/localFileWrite";
 import { saveBrowserBlob } from "../../ipc/webFiles";
 import { WEB } from "../../ipc/env";
-import { bytesToBase64 } from "../../ui/base64";
 import { pickLocalFolder } from "../../ui/dialogs";
 import { describeError } from "../../ui/errorText";
 import { ANDROID_PUBLIC_FOLDER, isAndroidShell, mobileDownloadDir, publishAndroidFile } from "../../ui/mobileDownload";
@@ -66,7 +65,7 @@ export async function saveRemoteFiles(entries: RemoteFileEntry[], download: (ind
         continue;
       }
       const target = joinLocal(dir, segments);
-      const result = await localFileApi.write(target, bytesToBase64(new Uint8Array(await blob.arrayBuffer())));
+      const result = await writeLocalBytes(target, new Uint8Array(await blob.arrayBuffer()));
       if (result.exists) skipped.push(t("\"{name}\" (a file with that name already exists)", { name: label }));
       else {
         saved += 1;

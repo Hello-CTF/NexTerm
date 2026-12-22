@@ -1,0 +1,286 @@
+package platform
+
+import (
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"io"
+	"io/fs"
+	"os"
+	"path/filepath"
+	"runtime"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/Hello-CTF/NexTerm/internal/atomicfile"
+	"github.com/Hello-CTF/NexTerm/internal/ids"
+)
+
+// MobilePartSuffix ends the name of a file the page is still sending in parts.
+const MobilePartSuffix = ".nxpart"
+
+// States of a MobileSave as Pending reports them.
+const (
+	// MobileSaveReady is a complete file that is not yet known to be in the shared Downloads folder.
+	MobileSaveReady = "ready"
+	// MobileSaveActive is a file this process is writing.
+	MobileSaveActive = "active"
+	// MobileSaveRecording is a recording of a terminal of this process; the terminal knows whether it still runs.
+	MobileSaveRecording = "recording"
+	// MobileSaveInterrupted is an incomplete file whose process ended while writing it.
+	MobileSaveInterrupted = "interrupted"
+	// MobileSaveFailed is an incomplete file whose download failed or was cancelled, which the user was told.
+	MobileSaveFailed = "failed"
+)
+
+// ErrOutsideMobileDownloads refuses a path that is not a file below the app download directory.
+var ErrOutsideMobileDownloads = errors.New("the path is not inside the app download directory")
+
+// MobileSave is a file of the app download directory that still has to be published.
+type MobileSave struct {
+	Path string `json:"path"`
+	// Name is the name to publish the file under; it may carry subfolders.
+	Name  string `json:"name"`
+	State string `json:"state"`
+	// TabID is the terminal a recording belongs to.
+	TabID string `json:"tabId,omitempty"`
+	// Run is the process that wrote the entry.
+	Run string `json:"run"`
+}
+
+// MobileSaves records, on disk, which files of the Android app download directory still have to be copied to the
+// shared Downloads folder. The page does the copying and can disappear at any moment; the next one continues from
+// here. A nil *MobileSaves, as on every other platform, records nothing.
+type MobileSaves struct {
+	mu     sync.Mutex
+	root   string
+	ledger string
+	run    string
+	active map[string]bool
+}
+
+// NewMobileSaves records saves below root in the ledger directory.
+func NewMobileSaves(root, ledger string) *MobileSaves {
+	return &MobileSaves{root: filepath.Clean(root), ledger: ledger, run: ids.New(), active: map[string]bool{}}
+}
+
+// AndroidSaves is the ledger of this process; nil outside Android.
+var AndroidSaves = sync.OnceValue(func() *MobileSaves {
+	if runtime.GOOS != "android" {
+		return nil
+	}
+	filesDir, ok := androidFilesDir()
+	if !ok {
+		return nil
+	}
+	root, err := prepareMobileDownloadDir(runtime.GOOS, androidFilesDir, os.UserHomeDir)
+	if err != nil {
+		return nil
+	}
+	return NewMobileSaves(root, filepath.Join(filesDir, "pending-saves"))
+})
+
+func (m *MobileSaves) contains(path string) bool {
+	rel, err := filepath.Rel(m.root, filepath.Clean(path))
+	return err == nil && filepath.IsAbs(path) && rel != "." && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator))
+}
+
+func (m *MobileSaves) entryPath(path string) string {
+	sum := sha256.Sum256([]byte(filepath.Clean(path)))
+	return filepath.Join(m.ledger, hex.EncodeToString(sum[:16])+".json")
+}
+
+func (m *MobileSaves) put(save MobileSave) error {
+	if err := os.MkdirAll(m.ledger, 0o700); err != nil {
+		return err
+	}
+	save.Path, save.Run = filepath.Clean(save.Path), m.run
+	data, err := json.Marshal(save)
+	if err != nil {
+		return err
+	}
+	return atomicfile.Write(m.entryPath(save.Path), 0o600, func(writer io.Writer) error {
+		_, err := writer.Write(data)
+		return err
+	})
+}
+
+// Begin records that this process starts writing path. The returned function must be called when it stops, saying
+// whether the file is complete; a file that is not stays for a resume.
+func (m *MobileSaves) Begin(path string) (end func(complete bool)) {
+	if m == nil || !m.contains(path) {
+		return func(bool) {}
+	}
+	path = filepath.Clean(path)
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.active[path] = true
+	// Without the entry the save itself still works; only its recovery is lost.
+	_ = m.put(MobileSave{Path: path, Name: filepath.Base(path), State: MobileSaveActive})
+	return func(complete bool) {
+		m.mu.Lock()
+		defer m.mu.Unlock()
+		delete(m.active, path)
+		if complete {
+			_ = m.put(MobileSave{Path: path, Name: filepath.Base(path), State: MobileSaveReady})
+			return
+		}
+		if _, err := os.Lstat(path); errors.Is(err, fs.ErrNotExist) {
+			_ = os.Remove(m.entryPath(path))
+			m.removeEmptyParents(path)
+			return
+		}
+		_ = m.put(MobileSave{Path: path, Name: filepath.Base(path), State: MobileSaveFailed})
+	}
+}
+
+// Recording records that the terminal tabID records into path.
+func (m *MobileSaves) Recording(path, tabID string) {
+	if m == nil || !m.contains(path) {
+		return
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	_ = m.put(MobileSave{Path: path, Name: filepath.Base(path), State: MobileSaveRecording, TabID: tabID})
+}
+
+// Ready records that path is complete and is to be published as name.
+func (m *MobileSaves) Ready(path, name string) error {
+	if m == nil {
+		return nil
+	}
+	if !m.contains(path) {
+		return ErrOutsideMobileDownloads
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return m.put(MobileSave{Path: path, Name: name, State: MobileSaveReady})
+}
+
+// Pending lists the recorded files. Entries whose file is gone were dealt with and are dropped.
+func (m *MobileSaves) Pending() ([]MobileSave, error) {
+	saves := []MobileSave{}
+	if m == nil {
+		return saves, nil
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	entries, err := os.ReadDir(m.ledger)
+	if errors.Is(err, fs.ErrNotExist) {
+		return saves, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	for _, entry := range entries {
+		if filepath.Ext(entry.Name()) != ".json" {
+			continue
+		}
+		file := filepath.Join(m.ledger, entry.Name())
+		data, err := os.ReadFile(file)
+		if err != nil {
+			return nil, err
+		}
+		var save MobileSave
+		if json.Unmarshal(data, &save) != nil || !m.contains(save.Path) {
+			_ = os.Remove(file)
+			continue
+		}
+		if m.active[save.Path] {
+			saves = append(saves, save)
+			continue
+		}
+		if info, err := os.Lstat(save.Path); err != nil || !info.Mode().IsRegular() {
+			_ = os.Remove(file)
+			continue
+		}
+		switch {
+		case save.State == MobileSaveActive:
+			save.State = MobileSaveInterrupted
+		case save.State == MobileSaveRecording && save.Run != m.run:
+			// The process that recorded is gone, so the recording ended with it.
+			save.State = MobileSaveReady
+		}
+		saves = append(saves, save)
+	}
+	return saves, nil
+}
+
+// Settle forgets path: it was published, or it stays where it is. remove also deletes the file and the folders that
+// leaves empty.
+func (m *MobileSaves) Settle(path string, remove bool) error {
+	if m == nil {
+		return nil
+	}
+	if !m.contains(path) {
+		return ErrOutsideMobileDownloads
+	}
+	path = filepath.Clean(path)
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if remove && !m.active[path] {
+		if err := os.Remove(path); err != nil && !errors.Is(err, fs.ErrNotExist) {
+			return err
+		}
+		m.removeEmptyParents(path)
+	}
+	if err := os.Remove(m.entryPath(path)); err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return err
+	}
+	return nil
+}
+
+// Release settles a download this device cannot publish: it leaves the folder of its own for a free name in the app
+// download directory, where a file manager shows it. It returns where the file is now.
+func (m *MobileSaves) Release(path string) (string, error) {
+	if m == nil {
+		return path, nil
+	}
+	if !m.contains(path) {
+		return "", ErrOutsideMobileDownloads
+	}
+	path = filepath.Clean(path)
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	target := path
+	if dir := filepath.Dir(path); filepath.Dir(dir) == m.root && strings.HasPrefix(filepath.Base(dir), "dl-") {
+		free, err := (&savedNames{paths: map[string]string{}}).resolve("", m.root, filepath.Base(path))
+		if err != nil {
+			return "", err
+		}
+		if err := os.Rename(path, free); err != nil {
+			return "", err
+		}
+		target = free
+		m.removeEmptyParents(path)
+	}
+	if err := os.Remove(m.entryPath(path)); err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return "", err
+	}
+	return target, nil
+}
+
+func (m *MobileSaves) removeEmptyParents(path string) {
+	// Remove refuses a folder that still holds something.
+	for dir := filepath.Dir(path); m.contains(dir) && os.Remove(dir) == nil; {
+		dir = filepath.Dir(dir)
+	}
+}
+
+// SweepParts deletes the parts an earlier process left behind, which nothing can complete any more.
+func (m *MobileSaves) SweepParts(before time.Time) {
+	if m == nil {
+		return
+	}
+	_ = filepath.WalkDir(m.root, func(path string, entry fs.DirEntry, err error) error {
+		if err != nil || entry.IsDir() || !strings.HasSuffix(entry.Name(), MobilePartSuffix) {
+			return nil
+		}
+		if info, err := entry.Info(); err == nil && info.ModTime().Before(before) && os.Remove(path) == nil {
+			m.removeEmptyParents(path)
+		}
+		return nil
+	})
+}

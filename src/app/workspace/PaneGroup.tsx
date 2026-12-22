@@ -385,7 +385,31 @@ export function PaneGroup({
     const target = tabScrollRef.current?.querySelector<HTMLElement>(
       `[data-tab-id="${CSS.escape(activeTabId)}"]`,
     );
-    target?.scrollIntoView?.({ block: "nearest", inline: "nearest" });
+    const strip = tabScrollRef.current;
+    if (!strip || !target) return;
+    target.scrollIntoView?.({ block: "nearest", inline: "nearest" });
+    if (typeof ResizeObserver === "undefined") return;
+    // A tab grows after it opened (its title or the "Temporary" badge arrives), which would push its close button out
+    // of the strip. Follow it, unless the user has scrolled it away.
+    const inView = () => {
+      const box = strip.getBoundingClientRect();
+      const tab = target.getBoundingClientRect();
+      return tab.left >= box.left - 1 && tab.right <= box.right + 1;
+    };
+    let follow = true;
+    const onScroll = () => {
+      follow = inView();
+    };
+    const observer = new ResizeObserver(() => {
+      if (follow && !inView()) target.scrollIntoView?.({ block: "nearest", inline: "nearest" });
+    });
+    observer.observe(target);
+    observer.observe(strip);
+    strip.addEventListener("scroll", onScroll, { passive: true });
+    return () => {
+      observer.disconnect();
+      strip.removeEventListener("scroll", onScroll);
+    };
   }, [activeTabId, pane.tabs.length]);
 
   return (

@@ -1896,6 +1896,14 @@ export const ipcContractManifest = {
       input: { go: "struct{}", ts: "Record<string, never>" },
       output: { go: "struct{}", ts: "Record<string, never>" },
     },
+    "local_file_discard_picked": {
+      scope: "local-file",
+      nested: false,
+      channel: false,
+      stream: "none",
+      input: { go: "github.com/Hello-CTF/NexTerm/internal/app/production.localFileDiscardPickedRequest", ts: "LocalFileDiscardPickedRequest" },
+      output: { go: "any", ts: "unknown" },
+    },
     "local_file_read": {
       scope: "local-file",
       nested: false,
@@ -1912,12 +1920,52 @@ export const ipcContractManifest = {
       input: { go: "github.com/Hello-CTF/NexTerm/internal/app/production.localFileReadRangeRequest", ts: "LocalFileReadRangeRequest" },
       output: { go: "github.com/Hello-CTF/NexTerm/internal/app/production.fsRangeReadDTO", ts: "FSRangeReadDTO" },
     },
+    "local_file_save_pending": {
+      scope: "local-file",
+      nested: false,
+      channel: false,
+      stream: "none",
+      input: { go: "struct{}", ts: "Record<string, never>" },
+      output: { go: "github.com/Hello-CTF/NexTerm/internal/app/production.localFileSavePendingDTO", ts: "LocalFileSavePendingDTO" },
+    },
+    "local_file_save_ready": {
+      scope: "local-file",
+      nested: false,
+      channel: false,
+      stream: "none",
+      input: { go: "github.com/Hello-CTF/NexTerm/internal/app/production.localFileSaveReadyRequest", ts: "LocalFileSaveReadyRequest" },
+      output: { go: "github.com/Hello-CTF/NexTerm/internal/app/production.localFileSaveReadyDTO", ts: "LocalFileSaveReadyDTO" },
+    },
+    "local_file_save_release": {
+      scope: "local-file",
+      nested: false,
+      channel: false,
+      stream: "none",
+      input: { go: "github.com/Hello-CTF/NexTerm/internal/app/production.localFileSaveReleaseRequest", ts: "LocalFileSaveReleaseRequest" },
+      output: { go: "github.com/Hello-CTF/NexTerm/internal/app/production.localFileSaveReadyDTO", ts: "LocalFileSaveReadyDTO" },
+    },
+    "local_file_save_settle": {
+      scope: "local-file",
+      nested: false,
+      channel: false,
+      stream: "none",
+      input: { go: "github.com/Hello-CTF/NexTerm/internal/app/production.localFileSaveSettleRequest", ts: "LocalFileSaveSettleRequest" },
+      output: { go: "any", ts: "unknown" },
+    },
     "local_file_write": {
       scope: "local-file",
       nested: false,
       channel: false,
       stream: "none",
       input: { go: "github.com/Hello-CTF/NexTerm/internal/app/production.localFileWriteRequest", ts: "LocalFileWriteRequest" },
+      output: { go: "github.com/Hello-CTF/NexTerm/internal/app/production.localFileWriteDTO", ts: "LocalFileWriteDTO" },
+    },
+    "local_file_write_part": {
+      scope: "local-file",
+      nested: false,
+      channel: false,
+      stream: "none",
+      input: { go: "github.com/Hello-CTF/NexTerm/internal/app/production.localFileWritePartRequest", ts: "LocalFileWritePartRequest" },
       output: { go: "github.com/Hello-CTF/NexTerm/internal/app/production.localFileWriteDTO", ts: "LocalFileWriteDTO" },
     },
     "local_folder_authorize": {
@@ -4833,6 +4881,10 @@ export interface IPCCommandTypeMap {
     input: Record<string, never>;
     output: Record<string, never>;
   };
+  "local_file_discard_picked": {
+    input: contractTypes.LocalFileDiscardPickedRequest;
+    output: unknown;
+  };
   "local_file_read": {
     input: contractTypes.LocalFileReadRequest;
     output: contractTypes.FSReadDTO;
@@ -4841,8 +4893,28 @@ export interface IPCCommandTypeMap {
     input: contractTypes.LocalFileReadRangeRequest;
     output: contractTypes.FSRangeReadDTO;
   };
+  "local_file_save_pending": {
+    input: Record<string, never>;
+    output: contractTypes.LocalFileSavePendingDTO;
+  };
+  "local_file_save_ready": {
+    input: contractTypes.LocalFileSaveReadyRequest;
+    output: contractTypes.LocalFileSaveReadyDTO;
+  };
+  "local_file_save_release": {
+    input: contractTypes.LocalFileSaveReleaseRequest;
+    output: contractTypes.LocalFileSaveReadyDTO;
+  };
+  "local_file_save_settle": {
+    input: contractTypes.LocalFileSaveSettleRequest;
+    output: unknown;
+  };
   "local_file_write": {
     input: contractTypes.LocalFileWriteRequest;
+    output: contractTypes.LocalFileWriteDTO;
+  };
+  "local_file_write_part": {
+    input: contractTypes.LocalFileWritePartRequest;
     output: contractTypes.LocalFileWriteDTO;
   };
   "local_folder_authorize": {

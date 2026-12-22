@@ -2364,6 +2364,8 @@
   "The parent %s of group %s has not been synced yet; imported as a top-level group for now and restored automatically once the parent arrives": "群組 %s 的父層 %s 尚未同步，暫時作為頂層群組匯入，父層到達後會自動還原",
   "The parent groups of group \"%s\" form a cycle; the inherited connection defaults cannot be resolved": "群組「%s」的上層群組形成了循環，無法解析繼承的連線預設值",
   "The parent of group %s would form a cycle after merging; imported as a top-level group": "群組 %s 的父層在合併後會形成循環，已作為頂層群組匯入",
+  "The part of the file is not valid": "檔案分段無效",
+  "The part starts at byte %d, but %d bytes were received": "分段從第 %d 位元組開始，但已收到 %d 位元組",
   "The passphrase has leading or trailing spaces that the credential vault cannot store as is; imported by file reference": "密碼短語頭尾帶有空格，憑證庫無法原樣儲存，已依檔案參照匯入",
   "The passphrase is incorrect; imported by file reference": "密碼短語不正確，已依檔案參照匯入",
   "The password cannot be empty and cannot exceed 1024 characters": "密碼不能為空且長度不能超過 1024",

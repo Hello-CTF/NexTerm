@@ -22,6 +22,7 @@ import {
   useUpdate,
   type UpdateVerdict,
 } from "../../app/useUpdate";
+import { ThirdPartyNotices } from "./ThirdPartyNotices";
 import { t, translateMessage } from "../../i18n";
 
 const CHANNEL_OPTIONS: ReadonlyArray<{ value: UpdateReleaseChannel; label: string }> = [
@@ -109,7 +110,7 @@ export function UpdateCard() {
           ? t("Current version {version} · Already up to date", { version: status?.currentVersion ? `v${status.currentVersion}` : "…" })
           : t("Current version {version}", { version: status?.currentVersion ? `v${status.currentVersion}` : "…" })}
         {" · "}
-        <a href="/THIRD_PARTY_NOTICES.txt" target="_blank" rel="noreferrer" className="underline">{t("Third-party licenses")}</a>
+        <ThirdPartyNotices />
       </p>
 
       {showChannel && (

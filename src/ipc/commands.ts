@@ -1255,6 +1255,19 @@ export const localFileApi = {
     call("local_file_read_range", { path, offset, maxBytes }),
   // Saves bytes under a picked local path; an existing entry is reported (exists) and left alone.
   write: (path: string, contentBase64: string) => call("local_file_write", { path, contentBase64 }),
+  // Sends one part of a file; the last part makes it appear. Use writeLocalBytes (localFileWrite.ts).
+  writePart: (args: { path: string; part: string; offset: number; contentBase64: string; last: boolean; abort?: boolean }) =>
+    call("local_file_write_part", args),
+  // Records a complete mobile save, so that it is published even if this page goes away, and returns its path.
+  saveReady: (path: string, name: string) => call("local_file_save_ready", { path, name }),
+  // Lists the Android saves that still have to be published.
+  pendingSaves: () => call("local_file_save_pending"),
+  // Forgets an Android save; remove also deletes the file.
+  settleSave: (path: string, remove: boolean) => call("local_file_save_settle", { path, remove }),
+  // Forgets an Android download this device cannot publish and returns the free name it got in the app folder.
+  releaseSave: (path: string) => call("local_file_save_release", { path }),
+  // Deletes the copy the Android document picker made of a chosen file; any other path is left alone.
+  discardPicked: (path: string) => call("local_file_discard_picked", { path }),
   // Puts a PNG on the system clipboard (macOS and Linux desktop), where the webview cannot write images itself.
   writeClipboardImage: (pngBase64: string) => call("clipboard_write_image", { pngBase64 }),
 };

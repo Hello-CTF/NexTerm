@@ -212,6 +212,54 @@ describe("workspace switcher", () => {
   });
 });
 
+describe("a tab that grows after it opened", () => {
+  it("is scrolled back into the strip, unless the user scrolled it away", async () => {
+    const observers: { callback: ResizeObserverCallback; targets: Set<Element> }[] = [];
+    vi.stubGlobal("ResizeObserver", class {
+      private readonly entry: (typeof observers)[number];
+      constructor(callback: ResizeObserverCallback) {
+        this.entry = { callback, targets: new Set() };
+        observers.push(this.entry);
+      }
+      observe(target: Element) { this.entry.targets.add(target); }
+      unobserve(target: Element) { this.entry.targets.delete(target); }
+      disconnect() { this.entry.targets.clear(); }
+    });
+    const scrollIntoView = vi.fn();
+    const original = Element.prototype.scrollIntoView;
+    Element.prototype.scrollIntoView = scrollIntoView;
+    try {
+      mounted = mountApp();
+      await flush();
+      const tab = tabByText(tablist(mounted.container, "Tabs"), "Settings");
+      const strip = tab.closest<HTMLElement>(".nx-tabstrip-scroll")!;
+      const place = (element: Element, left: number, right: number) => {
+        element.getBoundingClientRect = () => ({ left, right, top: 0, bottom: 44, width: right - left, height: 44, x: left, y: 0, toJSON: () => ({}) });
+      };
+      const resized = () => act(() => {
+        for (const observer of observers) if (observer.targets.has(tab)) observer.callback([], {} as ResizeObserver);
+      });
+      place(strip, 0, 200);
+      place(tab, 40, 180);
+      scrollIntoView.mockClear();
+      resized();
+      expect(scrollIntoView).not.toHaveBeenCalled();
+      place(tab, 40, 230);
+      resized();
+      expect(scrollIntoView.mock.contexts).toEqual([tab]);
+
+      // Scrolled away by hand: a title that changes later must not pull the strip back.
+      place(tab, -150, 40);
+      act(() => void strip.dispatchEvent(new Event("scroll")));
+      scrollIntoView.mockClear();
+      resized();
+      expect(scrollIntoView).not.toHaveBeenCalled();
+    } finally {
+      Element.prototype.scrollIntoView = original;
+    }
+  });
+});
+
 describe("pane tab strip keyboard support", () => {
   it("switches tabs with arrows and closes with a real, labeled button", async () => {
     mounted = mountApp();

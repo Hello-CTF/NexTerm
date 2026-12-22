@@ -513,11 +513,11 @@ export function ModelManager({
           </div>
           <div className="mt-2">
             <div className="mb-1 text-[10.5px] text-neutral-500">{t("Quick fill (presets)")}</div>
-            <div className="flex flex-wrap gap-1">
+            <div className="flex flex-wrap gap-1 pointer-coarse:gap-2">
               {MODEL_PRESETS.map((p) => (
                 <button
                   key={p.id}
-                  className="nx-chip pointer-coarse:min-h-6"
+                  className="nx-chip pointer-coarse:min-h-10 pointer-coarse:px-3"
                   title={t("Fill in the default address and model of {id}", { id: p.id })}
                   onClick={() => void applyPreset(p.id)}
                 >

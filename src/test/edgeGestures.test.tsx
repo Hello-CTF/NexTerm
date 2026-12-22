@@ -4,7 +4,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest
 import { createElement } from "react";
 import { mount, type MountedView } from "./features/reactTestUtils";
 import { useEdgeGestures } from "../app/edgeGestures";
-import { applySystemInsets, resetSystemInsetsForTest } from "../app/shell/chromeInsets";
+import { applySystemInsets, resetSystemInsetsForTest, systemInsets } from "../app/shell/chromeInsets";
 import { handleAndroidBack } from "../app/androidBack";
 
 const realMatchMedia = window.matchMedia;
@@ -135,6 +135,14 @@ describe("edge swipe gestures", () => {
   });
 
   describe("with system insets", () => {
+    it("keeps the gesture insets when a payload does not carry them", () => {
+      applySystemInsets({ top: 24, right: 0, bottom: 16, left: 0, gestureLeft: 30, gestureRight: 20 });
+      applySystemInsets({ top: 10, right: 0, bottom: 0, left: 0 });
+      expect(systemInsets()).toEqual({ top: 10, right: 0, bottom: 0, left: 0, gestureLeft: 30, gestureRight: 20 });
+      applySystemInsets({ top: 10, gestureLeft: 0, gestureRight: 0 });
+      expect(systemInsets()).toMatchObject({ gestureLeft: 0, gestureRight: 0 });
+    });
+
     afterEach(() => resetSystemInsetsForTest());
 
     it("widens the edge zone past the system back-gesture strip", () => {

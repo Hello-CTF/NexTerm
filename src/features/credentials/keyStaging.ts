@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { pickKeyFile } from "../../ui/dialogs";
+import { discardStaged, pickKeyFile } from "../../ui/dialogs";
 import { browserFilesAvailable, pickBrowserFile } from "../../ipc/webFiles";
 import { t } from "../../i18n";
 import { ownError } from "../../ui/errorText";
@@ -22,11 +22,15 @@ export async function pickInlineKeyFile(): Promise<InlineKeySelection | null> {
 
 export function useInlineKeyPicker() {
   const generationRef = useRef(0);
+  const pickedRef = useRef<string[]>([]);
   const [pending, setPending] = useState(false);
 
   useEffect(() => {
+    const picks = pickedRef.current;
     return () => {
       generationRef.current += 1;
+      // The dialog is done: its key went into the vault, was saved by path (the backend moved it), or was dropped.
+      for (const path of picks.splice(0)) void discardStaged(path).catch(() => undefined);
     };
   }, []);
 
@@ -40,6 +44,7 @@ export function useInlineKeyPicker() {
     setPending(true);
     try {
       const selection = await pickInlineKeyFile();
+      if (selection && selection.content === null) pickedRef.current.push(selection.path);
       return generation === generationRef.current ? selection : null;
     } catch (error) {
       if (generation !== generationRef.current) return null;

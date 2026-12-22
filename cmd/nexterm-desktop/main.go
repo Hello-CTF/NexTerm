@@ -8,6 +8,7 @@ import (
 	"os"
 	"runtime"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	core "github.com/Hello-CTF/NexTerm/internal/app"
@@ -32,6 +33,15 @@ const desktopAppID = "com.nexterm.desktop"
 
 func main() {
 	os.Exit(run(os.Args[1:]))
+}
+
+// failBeforeWindow ends a start that failed before the app window could exist. A desktop launch reports it on stderr;
+// Android has already put a WebView on screen, which would stay blank without a page.
+func failBeforeWindow(paths platform.Paths, err error) int {
+	if runtime.GOOS == "android" {
+		return showStartupError(paths, "", err, slog.New(slog.NewTextHandler(os.Stderr, nil)), nil)
+	}
+	return 1
 }
 
 func run(args []string) int {
@@ -69,7 +79,7 @@ func run(args []string) int {
 	paths, err := platform.DesktopPaths(invocation.DataDir)
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "nexterm-desktop:", applog.RedactText(err.Error()))
-		return 1
+		return failBeforeWindow(paths, err)
 	}
 	// A pending erase waits for the relaunch of the instance that asked for it.
 	requesterExited := func(pid int) bool { return waitForProcessExit(pid, 0) }
@@ -81,7 +91,7 @@ func run(args []string) int {
 	}
 	if err := paths.Prepare(); err != nil {
 		fmt.Fprintln(os.Stderr, "nexterm-desktop:", applog.RedactText(err.Error()))
-		return 1
+		return failBeforeWindow(paths, err)
 	}
 	// A GUI launch has no place to show a startup error, so invalid values fall back to defaults with a warning.
 	logOptions, logEnvErr := applog.ParseEnv(os.Getenv)
@@ -109,12 +119,13 @@ func run(args []string) int {
 	assets, err := newDesktopAssets(invocation.WebRoot)
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "nexterm-desktop:", applog.RedactText(err.Error()))
-		return 1
+		return failBeforeWindow(paths, err)
 	}
 	brandIcon := desktopBrandIcon(invocation.WebRoot)
 	streams := newDesktopStreamFactory()
 	var window *application.WebviewWindow
 	var wailsApp *application.App
+	var liveWork atomic.Pointer[backgroundWork]
 	events := ipc.EmitterFunc(func(ctx context.Context, event ipc.Event) error {
 		if err := ctx.Err(); err != nil {
 			return err
@@ -123,6 +134,9 @@ func run(args []string) int {
 			return ipc.ErrEventsUnavailable
 		}
 		wailsApp.Event.Emit(string(event.Event), event.Payload)
+		if work := liveWork.Load(); work != nil && event.Event == ipc.TopicSessionStatus {
+			go work.update()
+		}
 		diagcapture.RecordEvent(string(event.Event), diagcapture.PayloadSize(event.Payload))
 		return nil
 	})
@@ -181,7 +195,7 @@ func run(args []string) int {
 		Services: []application.Service{
 			application.NewService(service),
 		},
-		Assets: application.AssetOptions{Handler: assets, Middleware: runtimeRequestGuard},
+		Assets: application.AssetOptions{Handler: assets, Middleware: service.tunnel.middleware(runtimeRequestGuard)},
 		Mac: application.MacOptions{
 			ApplicationShouldTerminateAfterLastWindowClosed: true,
 		},
@@ -200,11 +214,12 @@ func run(args []string) int {
 	}
 	applyAppIcon(&appOptions, brandIcon)
 	wailsApp = application.New(appOptions)
+	liveWork.Store(newBackgroundWork(production.Services.Sessions))
 	if production.Services.RemoteDesktop != nil {
-		registerRemoteDesktopStream(wailsApp, production.Services.RemoteDesktop)
+		registerRemoteDesktopStream(wailsApp, production.Services.RemoteDesktop, liveWork.Load())
 	}
 	if production.Services.DevicePaths != nil {
-		registerMobileLifecycle(wailsApp.Event.OnApplicationEvent, production.Services.DevicePaths)
+		registerMobileLifecycle(wailsApp.Event, production.Services.DevicePaths)
 	}
 	pprofServer, err := pprof.Start(logger.Logger, invocation.PprofAddr)
 	if err != nil {

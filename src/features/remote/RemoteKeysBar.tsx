@@ -74,17 +74,20 @@ export function RemoteKeysBar({
             {code}
           </button>
         ))}
-      <button
-        type="button"
-        className={`nx-terminal-key nx-terminal-keyboard ${keyboardActive ? "is-active" : ""}`}
-        aria-label={t("Keyboard")}
-        title={keyboardActive ? t("Hide the system keyboard") : t("Open system keyboard")}
-        aria-pressed={keyboardActive}
-        onMouseDown={keepFocus}
-        onClick={onKeyboard}
-      >
-        {t("Keyboard")}
-      </button>
+      {/* Pinned like the terminal's: on a phone the keys before it fill several screens. */}
+      <div className="nx-terminal-keys-pin">
+        <button
+          type="button"
+          className={`nx-terminal-key nx-terminal-keyboard ${keyboardActive ? "is-active" : ""}`}
+          aria-label={t("Keyboard")}
+          title={keyboardActive ? t("Hide the system keyboard") : t("Open system keyboard")}
+          aria-pressed={keyboardActive}
+          onMouseDown={keepFocus}
+          onClick={onKeyboard}
+        >
+          {t("Keyboard")}
+        </button>
+      </div>
     </div>
   );
 }

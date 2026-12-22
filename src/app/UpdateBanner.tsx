@@ -11,6 +11,14 @@ import { showSettingsSection } from "../features/settings/settingsNavigation";
 const BANNER_CLASS =
   "nx-banner flex min-h-[30px] shrink-0 items-center gap-2 border-b border-neutral-800/60 bg-neutral-900 px-3 text-xs text-neutral-300";
 
+// updateCardInView: the settings card shows the same failure in place, and on a phone a toast would lie on top of it.
+function updateCardInView(): boolean {
+  const card = document.getElementById("settings-update");
+  if (!card || card.checkVisibility?.({ visibilityProperty: true }) === false) return false;
+  const box = card.getBoundingClientRect();
+  return box.width > 0 && box.height > 0 && box.bottom > 0 && box.top < window.innerHeight;
+}
+
 export function UpdateBanner({ onOpenSettings }: { onOpenSettings: () => void }) {
   const {
     status, readyVersion, skippedVersion, dismissedVersion, restartDeferred, install,
@@ -18,11 +26,11 @@ export function UpdateBanner({ onOpenSettings }: { onOpenSettings: () => void })
   } = useUpdate();
   const installError = install.error;
   useEffect(() => {
-    if (installError) useUi.getState().pushToast("error", t("Update installation failed: {installError}", { installError }));
+    if (installError && !updateCardInView()) useUi.getState().pushToast("error", t("Update installation failed: {installError}", { installError }));
   }, [installError]);
   // A restart that discards the package also drops the restart offer, so the reason would otherwise vanish with it.
   useEffect(() => {
-    if (restartError) useUi.getState().pushToast("error", restartErrorText(restartFailure, restartError));
+    if (restartError && !updateCardInView()) useUi.getState().pushToast("error", restartErrorText(restartFailure, restartError));
   }, [restartError, restartFailure]);
   if (!DESKTOP) return null;
   if (install.active) {

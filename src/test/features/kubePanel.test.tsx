@@ -149,6 +149,26 @@ describe("KubePanel", () => {
     expect(mocks.list).toHaveBeenLastCalledWith("k-1", { group: "", version: "v1", resource: "pods" }, "kube-system");
   });
 
+  it("brings the details of a chosen row into view, once per row", async () => {
+    const scrolled = vi.fn();
+    const original = Element.prototype.scrollIntoView;
+    Element.prototype.scrollIntoView = scrolled;
+    try {
+      mountPanel();
+      await flushUntil(() => tableText().includes("web-1") && mocks.watch.mock.calls.length === 1);
+      expect(scrolled).not.toHaveBeenCalled();
+      selectRow("web-1");
+      expect(scrolled).toHaveBeenCalledTimes(1);
+      expect((scrolled.mock.contexts[0] as HTMLElement).querySelector('[aria-label="Close details"]')).not.toBeNull();
+      // A watch update of the open row must not move the page under the reader.
+      act(() => emit({ type: "MODIFIED", rows: [row("web-1", "Pending")] }));
+      expect(tableText()).toContain("Pending");
+      expect(scrolled).toHaveBeenCalledTimes(1);
+    } finally {
+      Element.prototype.scrollIntoView = original;
+    }
+  });
+
   it("filters rows by name", async () => {
     mocks.list.mockResolvedValue({ columns: COLUMNS, rows: [row("web-1", "Running"), row("db-1", "Running")], resourceVersion: "1", truncated: false });
     mountPanel();

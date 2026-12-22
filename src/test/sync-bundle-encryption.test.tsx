@@ -47,6 +47,7 @@ vi.mock("../ui/dialogs", () => ({
   promptText: mocks.promptText,
   pickSavePath: mocks.pickSavePath,
   announceMobileSave: mocks.announceMobileSave,
+  discardStaged: async () => undefined,
 }));
 
 import { SyncBundleCard } from "../features/settings/SyncBundleCard";

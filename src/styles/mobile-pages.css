@@ -88,11 +88,34 @@
   }
 }
 
+/* The query toolbar of a narrow database pane: the engine name and the schema picker give up width, so History and Run stay
+   on screen. */
+@media (max-width: 560px) {
+  .nx-toolbar.nx-db-toolbar > .nx-toolbar-title {
+    display: none;
+  }
+
+  .nx-toolbar.nx-db-toolbar > .nx-select-root,
+  .nx-toolbar.nx-db-toolbar > .nx-select {
+    width: auto;
+    min-width: 0;
+    flex: 1 1 0;
+  }
+}
+
 @media (pointer: coarse) {
   .nx-settings-view [data-testid="settings-nav-chips"] .nx-chip {
+    position: relative;
     height: 34px;
     padding: 0 12px;
     font-size: 13px;
+  }
+
+  /* 42px of the chip row's own padding, so the row does not get taller. */
+  .nx-settings-view [data-testid="settings-nav-chips"] .nx-chip::after {
+    content: "";
+    position: absolute;
+    inset: -4px -3px;
   }
 }
 /* end mobile: pages */

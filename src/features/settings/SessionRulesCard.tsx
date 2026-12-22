@@ -12,7 +12,7 @@ import {
 } from "../../ipc/stateRuleApi";
 import { useUi, useWorkspaceList } from "../../app/store";
 import { getTerminalTabTitle } from "../../app/terminalViewStore";
-import { ask, finishSave, pickLocalFile, pickSavePath } from "../../ui/dialogs";
+import { ask, discardStaged, finishSave, pickLocalFile, pickSavePath } from "../../ui/dialogs";
 import { describeError } from "../../ui/errorText";
 import { Select } from "../../ui/Select";
 import {
@@ -287,7 +287,11 @@ export function SessionRulesCard() {
         text = file ? await file.text() : null;
       } else {
         const path = await pickLocalFile();
-        text = path ? decodeBase64Text((await localFileApi.read(path, IMPORT_MAX_BYTES)).contentBase64) : null;
+        try {
+          text = path ? decodeBase64Text((await localFileApi.read(path, IMPORT_MAX_BYTES)).contentBase64) : null;
+        } finally {
+          if (path) await discardStaged(path).catch(() => undefined);
+        }
       }
     } catch (cause) {
       setError(t("Import failed: {value}", { value: describeError(cause) }));
