@@ -13,6 +13,7 @@ import (
 )
 
 type Service struct {
+	erase   *mobileErase
 	app     *core.Application
 	streams *desktopStreamFactory
 	links   deepLinkRelay
@@ -43,6 +44,9 @@ func (s *Service) ServiceShutdown() error {
 }
 
 func (s *Service) Call(ctx context.Context, request ipc.Request) ipc.Response {
+	if s.erase.finished() {
+		return ipc.Response{Error: erasedError()}
+	}
 	clientID := request.ClientID
 	if clientID == "" {
 		clientID = "desktop"
@@ -55,6 +59,9 @@ func (s *Service) Call(ctx context.Context, request ipc.Request) ipc.Response {
 func (s *Service) StreamRequest(ctx context.Context, request StreamRequest) StreamResponse {
 	if runtime.GOOS != "android" {
 		return StreamResponse{Status: http.StatusNotFound}
+	}
+	if s.erase.finished() {
+		return StreamResponse{Status: http.StatusGone}
 	}
 	return s.tunnel.serve(ctx, request)
 }

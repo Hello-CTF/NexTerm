@@ -20,6 +20,13 @@ describe("localEraseApi", () => {
   it("restarts through the restart command", async () => {
     mocks.call.mockResolvedValue(null);
     await localEraseApi.restart();
-    expect(mocks.call).toHaveBeenCalledWith("local_data_erase_restart");
+    expect(mocks.call).toHaveBeenCalledWith("local_data_erase_restart", {});
+  });
+
+  it("passes the screen a mobile app shows after the erase", async () => {
+    mocks.call.mockResolvedValue({});
+    const screen = { lang: "ja", title: "a", body: "b", incomplete: "c" };
+    await localEraseApi.restart(screen);
+    expect(mocks.call).toHaveBeenCalledWith("local_data_erase_restart", screen);
   });
 });

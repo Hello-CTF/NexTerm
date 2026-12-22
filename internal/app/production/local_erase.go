@@ -3,9 +3,9 @@ package production
 import (
 	"context"
 	"errors"
-	"runtime"
 	"sync"
 
+	"github.com/Hello-CTF/NexTerm/internal/biometric"
 	"github.com/Hello-CTF/NexTerm/internal/ipc"
 	"github.com/Hello-CTF/NexTerm/internal/localhelper"
 	"github.com/Hello-CTF/NexTerm/internal/msg"
@@ -14,8 +14,15 @@ import (
 	syncservice "github.com/Hello-CTF/NexTerm/internal/sync"
 )
 
-// localEraseSupported is false on mobile, where the app cannot relaunch itself to finish the erase.
-var localEraseSupported = runtime.GOOS != "android" && runtime.GOOS != "ios"
+// LocalEraseScreen is the text of the page a mobile app shows after the erase, in the language of the interface that is
+// about to go away. A desktop app restarts instead and ignores it.
+type LocalEraseScreen struct {
+	Lang  string `json:"lang,omitempty"`
+	Title string `json:"title,omitempty"`
+	Body  string `json:"body,omitempty"`
+	// Incomplete is added when some files could not be removed before the next start.
+	Incomplete string `json:"incomplete,omitempty"`
+}
 
 // localErasePrepareResult tells the interface what the erase did before the restart, so a failed server
 // sign-out or a step that could not run stays visible.
@@ -25,7 +32,8 @@ type localErasePrepareResult struct {
 	RemoteError   string `json:"remoteError,omitempty"`
 	// Skipped lists the steps that did not complete; the erase on the next launch still runs.
 	Skipped []string `json:"skipped,omitempty"`
-	// CanRestart is false when this build cannot relaunch itself; the user restarts the app by hand.
+	// CanRestart tells that local_data_erase_restart finishes the erase: a desktop app relaunches, a mobile app
+	// erases in place and then only asks to be reopened. When false the user restarts the app by hand.
 	CanRestart bool `json:"canRestart"`
 }
 
@@ -37,14 +45,16 @@ type localEraseService struct {
 	signOut      func(context.Context) (syncservice.EraseSignOut, error)
 	stopHelper   func(context.Context) error
 	discardVault func(context.Context) error
-	restart      func(context.Context) error
+	// eraseSecureItems deletes what a mobile app keeps in the Keychain or behind the Android Keystore.
+	eraseSecureItems func() error
+	restart          func(context.Context, LocalEraseScreen) error
 
 	mu       sync.Mutex
 	prepared bool
 }
 
 func newLocalEraseService(services ProductionServices) *localEraseService {
-	service := &localEraseService{desktop: services.desktop && localEraseSupported, multiUser: services.multiUser, dataDir: services.dataDir}
+	service := &localEraseService{desktop: services.desktop, multiUser: services.multiUser, dataDir: services.dataDir}
 	if services.Sync != nil {
 		service.signOut = services.Sync.SignOutForErase
 	}
@@ -54,9 +64,12 @@ func newLocalEraseService(services ProductionServices) *localEraseService {
 	if services.Vault != nil {
 		service.discardVault = services.Vault.DiscardSystemProtection
 	}
-	if manager := services.Update; manager != nil && manager.RestartFunc != nil && manager.ExePath != "" {
+	if services.finishLocalErase != nil {
+		service.eraseSecureItems = biometric.EraseSecureItems
+		service.restart = services.finishLocalErase
+	} else if manager := services.Update; manager != nil && manager.RestartFunc != nil && manager.ExePath != "" {
 		restart, executable := manager.RestartFunc, manager.ExePath
-		service.restart = func(ctx context.Context) error { return restart(ctx, executable) }
+		service.restart = func(ctx context.Context, _ LocalEraseScreen) error { return restart(ctx, executable) }
 	}
 	return service
 }
@@ -81,7 +94,7 @@ func stopLocalHelperForErase(ctx context.Context, helper *localhelper.Service) e
 
 func (s *localEraseService) allowed(ctx context.Context) error {
 	if !s.desktop || s.dataDir == "" {
-		return ipc.NewError(ipc.CodeUnsupported, msg.T("Erasing local data is only available in the desktop app"))
+		return ipc.NewError(ipc.CodeUnsupported, msg.T("Erasing local data is only available in the NexTerm app"))
 	}
 	if s.multiUser || ipc.OwnerID(ctx) != "" {
 		return ipc.NewError(ipc.CodeForbidden, msg.T("Erasing local data is only available to the person using this device"))
@@ -125,10 +138,15 @@ func (s *localEraseService) prepare(ctx context.Context) (localErasePrepareResul
 			result.Skipped = append(result.Skipped, msg.Sprintf("The data key in the system keychain could not be deleted: %s", err.Error()))
 		}
 	}
+	if s.eraseSecureItems != nil {
+		if err := s.eraseSecureItems(); err != nil {
+			result.Skipped = append(result.Skipped, msg.Sprintf("The keys in the secure storage of this device could not be deleted: %s", err.Error()))
+		}
+	}
 	return result, nil
 }
 
-func (s *localEraseService) restartApp(ctx context.Context) error {
+func (s *localEraseService) restartApp(ctx context.Context, screen LocalEraseScreen) error {
 	if err := s.allowed(ctx); err != nil {
 		return err
 	}
@@ -141,7 +159,7 @@ func (s *localEraseService) restartApp(ctx context.Context) error {
 	if s.restart == nil {
 		return ipc.NewError(ipc.CodeUnsupported, msg.T("Restart NexTerm to finish erasing this device's data"))
 	}
-	if err := s.restart(ctx); err != nil {
+	if err := s.restart(ctx, screen); err != nil {
 		return ipc.WrapError(ipc.CodeInternal, msg.Sprintf("Restart failed: %s", err.Error()), err)
 	}
 	return nil
@@ -153,8 +171,8 @@ func (s *localEraseService) registerCommands(dispatcher *ipc.Dispatcher) error {
 	}); err != nil {
 		return err
 	}
-	return ipc.Register(dispatcher, "local_data_erase_restart", func(ctx context.Context, _ *ipc.Call, _ struct{}) (struct{}, error) {
-		return struct{}{}, s.restartApp(ctx)
+	return ipc.Register(dispatcher, "local_data_erase_restart", func(ctx context.Context, _ *ipc.Call, screen LocalEraseScreen) (struct{}, error) {
+		return struct{}{}, s.restartApp(ctx, screen)
 	})
 }
 

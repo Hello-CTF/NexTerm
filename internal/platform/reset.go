@@ -27,6 +27,7 @@ var LocalDataEntries = []string{
 	"helper-cache",
 	"update",
 	"durable",
+	"pending-saves",
 	"chunked-staging-targets.json",
 	"forward-recovery.json",
 	"known_hosts.json",
@@ -103,6 +104,33 @@ func ApplyLocalReset(dataDir string, extraDirs ...string) (applied bool, err err
 	if !LocalResetPending(dataDir) {
 		return false, nil
 	}
+	if err := removeLocalData(dataDir); err != nil {
+		return true, fmt.Errorf("erase local data in %s (delete %s to cancel the erase): %w", dataDir,
+			filepath.Join(dataDir, LocalResetMarkerName), err)
+	}
+	// The extra directories live outside the data directory and may be held by another program (the device
+	// agent's helper): failing to remove them must not keep the app from starting, so they are reported only.
+	leftovers := removeExtraPaths(extraDirs)
+	if err := os.Remove(filepath.Join(dataDir, LocalResetMarkerName)); err != nil && !errors.Is(err, os.ErrNotExist) {
+		return true, fmt.Errorf("erase local data: %w", err)
+	}
+	if leftovers != nil {
+		return true, &LocalResetLeftoverError{Err: leftovers}
+	}
+	return true, nil
+}
+
+// EraseLocalDataNow erases what ApplyLocalReset erases but keeps the marker. A mobile app calls it in the running
+// process, once everything that uses the data is closed: the next start then removes what was written meanwhile or
+// could not be removed.
+func EraseLocalDataNow(dataDir string, extraPaths ...string) error {
+	if !LocalResetPending(dataDir) {
+		return errors.New("no erase of local data was requested")
+	}
+	return errors.Join(removeLocalData(dataDir), removeExtraPaths(extraPaths))
+}
+
+func removeLocalData(dataDir string) error {
 	var failures []error
 	remove := func(path string) {
 		if err := os.RemoveAll(path); err != nil {
@@ -121,28 +149,20 @@ func ApplyLocalReset(dataDir string, extraDirs ...string) (applied bool, err err
 			}
 		}
 	}
-	if len(failures) > 0 {
-		return true, fmt.Errorf("erase local data in %s (delete %s to cancel the erase): %w", dataDir,
-			filepath.Join(dataDir, LocalResetMarkerName), errors.Join(failures...))
-	}
-	// The extra directories live outside the data directory and may be held by another program (the device
-	// agent's helper): failing to remove them must not keep the app from starting, so they are reported only.
-	var leftovers []error
-	for _, dir := range extraDirs {
-		if dir == "" || !filepath.IsAbs(dir) {
+	return errors.Join(failures...)
+}
+
+func removeExtraPaths(paths []string) error {
+	var failures []error
+	for _, path := range paths {
+		if path == "" || !filepath.IsAbs(path) {
 			continue
 		}
-		if err := os.RemoveAll(dir); err != nil {
-			leftovers = append(leftovers, err)
+		if err := os.RemoveAll(path); err != nil {
+			failures = append(failures, err)
 		}
 	}
-	if err := os.Remove(filepath.Join(dataDir, LocalResetMarkerName)); err != nil && !errors.Is(err, os.ErrNotExist) {
-		return true, fmt.Errorf("erase local data: %w", err)
-	}
-	if len(leftovers) > 0 {
-		return true, &LocalResetLeftoverError{Err: errors.Join(leftovers...)}
-	}
-	return true, nil
+	return errors.Join(failures...)
 }
 
 // LocalResetLeftoverError reports directories outside the data directory that an otherwise finished erase could

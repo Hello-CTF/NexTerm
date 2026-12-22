@@ -6,8 +6,10 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"runtime"
 	"time"
 
+	"github.com/Hello-CTF/NexTerm/internal/biometric"
 	"github.com/Hello-CTF/NexTerm/internal/platform"
 	"github.com/Hello-CTF/NexTerm/internal/supervisor"
 )
@@ -26,6 +28,19 @@ func localEraseHelperDirs(dataDir, sharedHelperDir string) []string {
 		dirs = append(dirs, sharedHelperDir)
 	}
 	return dirs
+}
+
+// finishPendingErase finishes an erase that a previous run left behind, before anything in the data directory is opened.
+func finishPendingErase(dataDir, dataDirOverride string, restartWaitPID int, previousExited bool) error {
+	if platform.IsMobile() {
+		return applyPendingMobileErase(dataDir, platform.MobileErasePaths(true), runtime.GOOS == "ios", biometric.EraseSecureItems)
+	}
+	// A pending erase waits for the relaunch of the instance that asked for it.
+	requesterExited := func(pid int) bool { return waitForProcessExit(pid, 0) }
+	if localEraseRequesterRunning(dataDir, restartWaitPID, requesterExited) {
+		return nil
+	}
+	return applyPendingLocalErase(dataDir, eraseSharedHelperDir(dataDirOverride), previousExited, stopHelperForErase)
 }
 
 // applyPendingLocalErase finishes an erase of local data that the previous run scheduled. It runs before the

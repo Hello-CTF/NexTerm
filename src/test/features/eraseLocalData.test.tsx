@@ -1,6 +1,7 @@
 /** @vitest-environment jsdom */
-// Desktop "sign out and erase local data": a two-step confirmation, then the backend schedules the erase, the
-// webview storage is cleared and the app restarts; a failed server sign-out and skipped steps are shown.
+// "Sign out and erase local data": a two-step confirmation, then the backend schedules the erase, the webview storage
+// is cleared and a desktop app restarts, while a mobile app erases in place and loads the page that asks to reopen it;
+// a failed server sign-out and skipped steps are shown.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createElement } from "react";
 import { click, flush, mount, type MountedView } from "./reactTestUtils";
@@ -10,6 +11,7 @@ const mocks = vi.hoisted(() => {
   return {
     prepare: vi.fn(),
     restart: vi.fn(),
+    reload: vi.fn(),
     ask: vi.fn(),
     promptText: vi.fn(),
     messageBox: vi.fn(),
@@ -17,7 +19,7 @@ const mocks = vi.hoisted(() => {
   };
 });
 
-vi.mock("../../ipc/localEraseApi", () => ({ localEraseApi: { prepare: mocks.prepare, restart: mocks.restart } }));
+vi.mock("../../ipc/localEraseApi", () => ({ localEraseApi: { prepare: mocks.prepare, restart: mocks.restart, reload: mocks.reload } }));
 vi.mock("../../ui/dialogs", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../../ui/dialogs")>()),
   ask: mocks.ask,
@@ -138,10 +140,63 @@ describe("EraseLocalDataCard", () => {
     expect(mocks.restart).not.toHaveBeenCalled();
   });
 
-  it("is not offered on mobile", () => {
-    mocks.mobile.mockReturnValue(true);
-    mounted = mount(createElement(EraseLocalDataCard));
-    expect(document.querySelector('[data-testid="erase-local-data"]')).toBeNull();
+  describe.each([
+    ["Android", "Mozilla/5.0 (Linux; Android 16; Pixel 9) AppleWebKit/537.36 Chrome/140.0 Mobile", "public Downloads folder are kept", "NexTerm then closes"],
+    ["iPhone", "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15", "Files app are kept", "close NexTerm and open it again"],
+    ["iPad", "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15", "Files app are kept", "close NexTerm and open it again"],
+  ])("on %s", (_name, userAgent, kept, ending) => {
+    beforeEach(() => {
+      mocks.mobile.mockReturnValue(true);
+      vi.spyOn(navigator, "userAgent", "get").mockReturnValue(userAgent);
+      mocks.ask.mockResolvedValue(true);
+      mocks.promptText.mockResolvedValue("ERASE");
+      seedStorage();
+    });
+    afterEach(() => vi.restoreAllMocks());
+
+    it("erases in place and then loads the page that asks to reopen the app", async () => {
+      mocks.prepare.mockResolvedValue({ remoteSignOut: "failed", remoteError: "server unreachable", canRestart: true });
+      mocks.messageBox.mockResolvedValue(undefined);
+      mocks.restart.mockResolvedValue({});
+      mounted = mount(createElement(EraseLocalDataCard));
+      click(eraseButton());
+      await flush();
+      await flush();
+      const warning = String(mocks.ask.mock.calls[0]?.[0]);
+      expect(warning).toContain(kept);
+      expect(warning).toContain(ending);
+      expect(warning).not.toContain("restarts");
+      expect(String(mocks.messageBox.mock.calls[0]?.[0])).toContain("server unreachable");
+      expect(localStorage.length).toBe(0);
+      expect(mocks.restart).toHaveBeenCalledExactlyOnceWith({
+        lang: "en",
+        title: "This device's data was erased",
+        body: expect.stringContaining("open it again"),
+        incomplete: expect.stringContaining("could not be deleted yet"),
+      });
+      expect(mocks.reload).toHaveBeenCalledTimes(1);
+      expect(mocks.restart.mock.invocationCallOrder[0]).toBeLessThan(mocks.reload.mock.invocationCallOrder[0]);
+    });
+
+    it("says how to finish when the erase did not complete", async () => {
+      mocks.prepare.mockResolvedValue({ remoteSignOut: "none", canRestart: true });
+      mocks.restart.mockRejectedValue({ code: "internal", message: "bridge lost" });
+      mounted = mount(createElement(EraseLocalDataCard));
+      click(eraseButton());
+      await flush();
+      await flush();
+      expect(document.querySelector('[role="alert"]')?.textContent).toContain("Close and reopen NexTerm");
+      expect(mocks.reload).not.toHaveBeenCalled();
+    });
+
+    it("changes nothing when the word does not match", async () => {
+      mocks.promptText.mockResolvedValue("no");
+      mounted = mount(createElement(EraseLocalDataCard));
+      click(eraseButton());
+      await flush();
+      expect(mocks.prepare).not.toHaveBeenCalled();
+      expect(localStorage.length).toBe(3);
+    });
   });
 });
 
