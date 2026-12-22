@@ -210,7 +210,6 @@
   "A save is in progress; reload the file after it finishes": "Enregistrement en cours, relisez le fichier une fois terminé",
   "A save is in progress; switch the encoding after it finishes": "Enregistrement en cours, changez l'encodage une fois terminé",
   "A saved key cannot be viewed, only replaced": "Une clé enregistrée ne peut pas être affichée, seulement remplacée",
-  "A saved password cannot be viewed, only replaced": "Un mot de passe enregistré ne peut pas être affiché, seulement remplacé",
   "A sign-in is extended automatically when there is activity within 12 hours, for up to 7 days. After the password is changed or reset by a super administrator, all sign-ins become invalid immediately.": "Après la connexion, toute activité dans les 12 heures prolonge automatiquement la session, jusqu'à 7 jours au maximum ; après un changement de mot de passe ou une réinitialisation par un super-administrateur, toutes les connexions sont invalidées immédiatement.",
   "A single batch probes at most {MAX_TARGETS} hosts; the other {size} stay in the grid and are marked as not probed.": "Une sonde porte sur {MAX_TARGETS} hôtes au maximum ; les {size} hôtes en excédent restent dans la grille, marqués comme non sondés.",
   "A single key needs at least one modifier (Ctrl / Shift / Alt)": "Une touche seule nécessite au moins un modificateur (Ctrl / Shift / Alt)",

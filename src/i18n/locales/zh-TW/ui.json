@@ -192,7 +192,6 @@
   "A save is in progress; reload the file after it finishes": "儲存進行中，完成後才能重新讀取檔案",
   "A save is in progress; switch the encoding after it finishes": "儲存進行中，完成後才能切換編碼",
   "A saved key cannot be viewed, only replaced": "已儲存的金鑰無法檢視，只能取代",
-  "A saved password cannot be viewed, only replaced": "已儲存的密碼無法檢視，只能取代",
   "A sign-in is extended automatically when there is activity within 12 hours, for up to 7 days. After the password is changed or reset by a super administrator, all sign-ins become invalid immediately.": "登入後 12 小時內有操作會自動延長，最長 7 天；修改密碼或被超級管理員重設密碼後，所有登入立即失效。",
   "A single batch probes at most {MAX_TARGETS} hosts; the other {size} stay in the grid and are marked as not probed.": "單批最多探測 {MAX_TARGETS} 台；超出的 {size} 台會保留在格狀檢視中並標記為未探測。",
   "A single key needs at least one modifier (Ctrl / Shift / Alt)": "單個按鍵需要至少一個修飾鍵（Ctrl / Shift / Alt）",

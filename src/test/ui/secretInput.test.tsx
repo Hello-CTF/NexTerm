@@ -6,6 +6,7 @@ import { SecretInput, isMaskedSecret, replaceMaskedSecret } from "../../ui/Secre
 import { dictationField } from "../../features/voice/voiceField";
 import { click, mount, setInputValue, type MountedView } from "../features/reactTestUtils";
 
+const MASK = "••••••••••••";
 let mounted: MountedView | undefined;
 
 afterEach(() => {
@@ -57,9 +58,18 @@ describe("SecretInput", () => {
     expect(parts(mounted.container).toggle.disabled).toBe(false);
   });
 
+  it.each(["*abc", "...*x", "•a"])("stores %s exactly as typed, one key at a time", (secret) => {
+    const onValue = vi.fn();
+    mounted = mount(createElement(Controlled, { initial: "", onValue }));
+    for (let end = 1; end <= secret.length; end++) setInputValue(parts(mounted.container).input, secret.slice(0, end));
+    expect(onValue).toHaveBeenLastCalledWith(secret);
+  });
+
   it("recognizes backend masks only", () => {
-    expect(isMaskedSecret("••••")).toBe(true);
-    expect(isMaskedSecret(" **** ")).toBe(true);
+    expect(isMaskedSecret(MASK)).toBe(true);
+    expect(isMaskedSecret("****")).toBe(false);
+    expect(isMaskedSecret("*")).toBe(false);
+    expect(isMaskedSecret("••••")).toBe(false);
     expect(isMaskedSecret("")).toBe(false);
     expect(isMaskedSecret("sk-•••")).toBe(false);
   });
@@ -67,9 +77,10 @@ describe("SecretInput", () => {
 
 describe("replaceMaskedSecret", () => {
   it("drops the mask characters from an edit of a stored mask", () => {
-    expect(replaceMaskedSecret("••••", "••••sk-new")).toBe("sk-new");
-    expect(replaceMaskedSecret("••••", "•••")).toBe("");
-    expect(replaceMaskedSecret("••••", "••••")).toBe("••••");
+    expect(replaceMaskedSecret(MASK, `${MASK}sk-new`)).toBe("sk-new");
+    expect(replaceMaskedSecret(MASK, MASK.slice(1))).toBe("");
+    expect(replaceMaskedSecret(MASK, MASK)).toBe(MASK);
+    expect(replaceMaskedSecret(MASK, "ab*cd")).toBe("ab*cd");
     expect(replaceMaskedSecret("sk-old", "sk-old•")).toBe("sk-old•");
   });
 

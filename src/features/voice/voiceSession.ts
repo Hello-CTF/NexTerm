@@ -391,6 +391,8 @@ export class VoiceController {
     try {
       settings = await this.deps.api.settings(this.target);
     } catch (cause) {
+      // Cancelled meanwhile: starting now would leave a recording nobody ends.
+      if (generation !== this.generation) return;
       this.dispatch({ type: "start", engine: "remote", style: "prompt" });
       this.fail(generation, voiceRemoteError(cause));
       return;
