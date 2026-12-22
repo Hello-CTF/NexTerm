@@ -84,11 +84,33 @@ async function detectDevice(): Promise<Detection> {
 
 interface Release { version: string; assets: Map<string, string> }
 
+interface ReleaseEntry {
+  tag_name: string;
+  draft?: boolean;
+  prerelease?: boolean;
+  assets: { name: string; browser_download_url: string }[];
+}
+
+function toRelease(entry: ReleaseEntry): Release {
+  return { version: entry.tag_name.replace(/^v/, ""), assets: new Map(entry.assets.map((asset) => [asset.name, asset.browser_download_url])) };
+}
+
+// fetchLatestRelease reads the release index the Pages workflow publishes next to the site, newest first, and
+// falls back to the GitHub API, whose anonymous rate limit visitors share per address.
 async function fetchLatestRelease(): Promise<Release> {
-  const response = await fetch("https://api.github.com/repos/Hello-CTF/NexTerm/releases/latest", { headers: { Accept: "application/vnd.github+json" } });
-  if (!response.ok) throw new Error(`GitHub API ${response.status}`);
-  const body = await response.json() as { tag_name: string; assets: { name: string; browser_download_url: string }[] };
-  return { version: body.tag_name.replace(/^v/, ""), assets: new Map(body.assets.map((asset) => [asset.name, asset.browser_download_url])) };
+  try {
+    const response = await fetch("/releases.json", { cache: "no-cache" });
+    if (!response.ok) throw new Error(`release index ${response.status}`);
+    const entries = await response.json() as unknown;
+    if (!Array.isArray(entries)) throw new Error("release index is not a list");
+    const stable = (entries as ReleaseEntry[]).find((entry) => !entry.draft && !entry.prerelease && typeof entry.tag_name === "string" && Array.isArray(entry.assets));
+    if (!stable) throw new Error("release index has no stable release");
+    return toRelease(stable);
+  } catch {
+    const response = await fetch("https://api.github.com/repos/Hello-CTF/NexTerm/releases/latest", { headers: { Accept: "application/vnd.github+json" } });
+    if (!response.ok) throw new Error(`GitHub API ${response.status}`);
+    return toRelease(await response.json() as ReleaseEntry);
+  }
 }
 
 export function CopyCommand({ command, language }: { command: string; language: Language }) {

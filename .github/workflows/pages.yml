@@ -1,3 +1,8 @@
+# Builds the website and the release index at /releases.json, which the desktop updater and the download page read
+# when the anonymous GitHub API is rate limited. Deploys run on master only, as the github-pages environment allows:
+# a release event (a maintainer publishing, editing or deleting a release) runs on its tag, so it only dispatches a
+# master run; Retention deletes releases with GITHUB_TOKEN, which fires no release event, so its completion
+# redeploys; the schedule catches anything else that changed the release list.
 name: Deploy Pages
 
 on:
@@ -11,6 +16,7 @@ on:
       - "pnpm-lock.yaml"
       - "Taskfile.yml"
       - ".github/workflows/pages.yml"
+      - ".github/scripts/pages-releases.mjs"
   pull_request:
     paths:
       - "website/**"
@@ -20,6 +26,14 @@ on:
       - "pnpm-lock.yaml"
       - "Taskfile.yml"
       - ".github/workflows/pages.yml"
+      - ".github/scripts/pages-releases.mjs"
+  release:
+    types: [published, unpublished, edited, deleted, prereleased, released]
+  workflow_run:
+    workflows: [Retention]
+    types: [completed]
+  schedule:
+    - cron: "17 */6 * * *"
   workflow_dispatch:
 
 permissions:
@@ -30,7 +44,22 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
+  dispatch:
+    if: github.event_name == 'release'
+    permissions:
+      actions: write
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Redeploy from master with the changed release list
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+        run: gh workflow run pages.yml --ref "$DEFAULT_BRANCH"
+
   build:
+    if: github.event_name != 'release'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -45,14 +74,20 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - name: Build site
         run: pnpm exec tsc -p website/tsconfig.json --noEmit && pnpm exec vite build --config website/vite.config.mjs
-      - if: github.event_name == 'push'
+      # Vite empties _site, so the index is written after the build. A failed API request fails the job instead of
+      # publishing an empty index.
+      - name: Write the release index
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: node .github/scripts/pages-releases.mjs _site/releases.json
+      - if: github.event_name != 'pull_request' && github.ref == 'refs/heads/master'
         uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
         with:
           path: _site
 
   deploy:
     needs: build
-    if: github.event_name == 'push'
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/master'
     permissions:
       pages: write
       id-token: write

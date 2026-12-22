@@ -7,8 +7,10 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"path"
 	"sort"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/Hello-CTF/NexTerm/internal/msg"
@@ -17,7 +19,22 @@ import (
 
 const DefaultReleasesAPI = "https://api.github.com/repos/Hello-CTF/NexTerm/releases"
 
+// DefaultReleasesMirror is the release index the Pages workflow publishes from the API, in the same format.
+const DefaultReleasesMirror = "https://nexterm.work/releases.json"
+
+// DefaultAssetURLPrefix is where every asset of an official release is downloaded from.
+const DefaultAssetURLPrefix = "https://github.com/Hello-CTF/NexTerm/releases/download/"
+
+// defaultReleasePagePrefix is where the release page of an official release lives.
+const defaultReleasePagePrefix = "https://github.com/Hello-CTF/NexTerm/releases/"
+
 const releasesPageSize = 100
+
+// maxReleaseListSize bounds a release list; a full page of 100 releases with notes and assets is far smaller.
+const maxReleaseListSize = 8 << 20
+
+// releaseSourceTimeout bounds the API request so a hanging API leaves time for the release index.
+const releaseSourceTimeout = apiTimeout / 2
 
 const (
 	checksumsAssetName         = "SHA256SUMS"
@@ -55,7 +72,28 @@ func trimTagPrefix(tag string) string {
 	return tag
 }
 
+// fetchReleases lists the releases from the GitHub API and, when that fails (rate limiting answers anonymous clients
+// with 403), from the release index the Pages workflow publishes. Both sources go through the same decoding and asset
+// address check, and every release still has to pass the signed checksum verification before it is installed.
 func (m *Manager) fetchReleases(ctx context.Context) ([]Release, error) {
+	apiCtx, cancel := context.WithTimeout(ctx, releaseSourceTimeout)
+	releases, apiErr := m.fetchReleasesAPI(apiCtx)
+	cancel()
+	if apiErr == nil {
+		return releases, nil
+	}
+	mirror := m.releasesMirror()
+	if mirror == "" || ctx.Err() != nil {
+		return nil, apiErr
+	}
+	releases, mirrorErr := m.fetchReleaseIndex(ctx, mirror)
+	if mirrorErr != nil {
+		return nil, msg.Errorf("The releases could not be loaded from the GitHub API: %w; nor from the release index: %w", apiErr, mirrorErr)
+	}
+	return releases, nil
+}
+
+func (m *Manager) fetchReleasesAPI(ctx context.Context) ([]Release, error) {
 	endpoint, err := url.Parse(m.releasesAPI())
 	if err != nil {
 		return nil, err
@@ -79,11 +117,67 @@ func (m *Manager) fetchReleases(ctx context.Context) ([]Release, error) {
 	if response.StatusCode != http.StatusOK {
 		return nil, msg.Errorf("GitHub Releases API returned %s", response.Status)
 	}
-	var releases []Release
-	if err := json.NewDecoder(response.Body).Decode(&releases); err != nil {
+	return m.decodeReleases(response.Body)
+}
+
+func (m *Manager) fetchReleaseIndex(ctx context.Context, endpoint string) ([]Release, error) {
+	request, err := http.NewRequestWithContext(ctx, http.MethodGet, endpoint, nil)
+	if err != nil {
+		return nil, err
+	}
+	request.Header.Set("Accept", "application/json")
+	request.Header.Set("User-Agent", "NexTerm-updater")
+	response, err := m.httpClient().Do(request)
+	if err != nil {
+		return nil, err
+	}
+	defer response.Body.Close()
+	if response.StatusCode != http.StatusOK {
+		return nil, msg.Errorf("The release index returned %s", response.Status)
+	}
+	return m.decodeReleases(response.Body)
+}
+
+func (m *Manager) decodeReleases(body io.Reader) ([]Release, error) {
+	contents, err := io.ReadAll(io.LimitReader(body, maxReleaseListSize+1))
+	if err != nil {
 		return nil, msg.Errorf("Failed to parse the releases response: %w", err)
 	}
+	if len(contents) > maxReleaseListSize {
+		return nil, msg.Errorf("The releases response exceeds the size limit of %d bytes", maxReleaseListSize)
+	}
+	var releases []Release
+	if err := json.Unmarshal(contents, &releases); err != nil {
+		return nil, msg.Errorf("Failed to parse the releases response: %w", err)
+	}
+	if prefix := m.assetURLPrefix(); prefix != "" {
+		for _, release := range releases {
+			// The release page is offered as a link; an official listing may only point at the repository.
+			if prefix == DefaultAssetURLPrefix && release.HTMLURL != "" && !trustedURL(release.HTMLURL, defaultReleasePagePrefix) {
+				return nil, msg.Errorf("Release %s links to an untrusted page: %s", release.TagName, release.HTMLURL)
+			}
+			for _, asset := range release.Assets {
+				if !trustedURL(asset.BrowserDownloadURL, prefix) {
+					return nil, msg.Errorf("Release %s lists %s at an untrusted address: %s", release.TagName, asset.Name, asset.BrowserDownloadURL)
+				}
+			}
+		}
+	}
 	return releases, nil
+}
+
+// trustedURL reports whether raw has the prefix's scheme and host and a cleaned path under the prefix's path,
+// so neither another host nor a dot segment can lead out of the repository's releases.
+func trustedURL(raw, prefix string) bool {
+	want, err := url.Parse(prefix)
+	if err != nil {
+		return false
+	}
+	got, err := url.Parse(raw)
+	if err != nil || got.Scheme != want.Scheme || got.Host != want.Host || got.User != nil || got.RawPath != "" {
+		return false
+	}
+	return got.Path == path.Clean(got.Path) && strings.HasPrefix(got.Path, want.Path)
 }
 
 // checksums is a release's SHA256SUMS as fetched: the exact manifest and signature bytes are kept so a staged
