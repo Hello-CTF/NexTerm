@@ -37,6 +37,11 @@ func TestSyncStatusRPCOwnerLiveAndReplay(t *testing.T) {
 	}
 	waitFor(t, func() bool { return fixture.server.Events().SubscriberCount() == 2 })
 
+	noticed, status := dialAccountWebSocket(t, eventsURL, aliceSession)
+	if status != http.StatusSwitchingProtocols {
+		t.Fatalf("A second events handshake = %d, want 101", status)
+	}
+
 	call := fixture.call(t, http.MethodPost, "/rpc", map[string]any{
 		"cmd": syncservice.CommandPreferencesSet,
 		"args": map[string]any{"args": map[string]any{
@@ -61,6 +66,11 @@ func TestSyncStatusRPCOwnerLiveAndReplay(t *testing.T) {
 		t.Fatal("A preference mutation changed B's account data")
 	}
 
+	// The write is announced after a short delay that gathers the writes following it.
+	if frames, found := readWebSocketUntil(noticed, string(ipc.TopicSyncStatus), 15*time.Second); !found {
+		t.Fatalf("A was not told of the preference change; frames = %q", frames)
+	}
+	_ = noticed.Close(websocket.StatusNormalClosure, "")
 	if err := fixture.server.Events().Emit(context.Background(), ipc.Event{
 		Event: ipc.TopicSyncStatus, Payload: ipc.SyncStatusEvent{},
 	}); err != nil {

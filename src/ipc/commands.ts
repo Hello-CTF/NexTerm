@@ -69,33 +69,6 @@ export function call<T>(cmd: IPCCommandName, args?: Record<string, unknown>): Pr
   return invoke<T>(cmd, args);
 }
 
-// SYNCED_WRITES change data the account sync carries. After one succeeds the
-// desktop wakes a sync round, so the edit reaches other devices in moments
-// instead of on the next periodic round.
-const SYNCED_WRITES = new Set([
-  "asset_create", "asset_update", "asset_delete", "asset_move",
-  "group_create", "group_update", "group_delete", "group_move",
-  "snippet_create", "snippet_update", "snippet_delete",
-  "credential_update", "vault_set_credential", "vault_delete_credential",
-  "known_host_accept", "known_host_remove",
-  "ai_set_permission", "ai_model_save", "ai_model_delete", "ai_model_activate",
-  "ai_grant_set", "ai_grant_revoke", "ai_grant_rule_set", "ai_grant_rule_revoke",
-  "sync_preferences_set", "inventory_sync", "transcript_sync_opt_in", "transcript_delete",
-  "transcript_purge", "fleet_device_connection_mode_set",
-]);
-export const SYNC_WAKE_DELAY_MS = 2000;
-let syncWakeTimer: ReturnType<typeof setTimeout> | null = null;
-
-// scheduleSyncWake debounces bursts such as an import into one sync round.
-function scheduleSyncWake(cmd: string): void {
-  if (!SYNCED_WRITES.has(cmd)) return;
-  if (syncWakeTimer !== null) clearTimeout(syncWakeTimer);
-  syncWakeTimer = setTimeout(() => {
-    syncWakeTimer = null;
-    void callDesktop("sync_wake").catch(() => undefined);
-  }, SYNC_WAKE_DELAY_MS);
-}
-
 // Pure reads whose answer depends only on cmd + args (no per-call identity, no side effects). While one is in flight,
 // an identical call joins it instead of sending another /rpc.
 const SHAREABLE_READS = new Set([
@@ -160,9 +133,7 @@ async function invoke<T>(cmd: string, args?: Record<string, unknown>): Promise<T
     if (WEB) {
       return await callShared<T>(cmd, args, () => callWeb<T>(cmd, args));
     }
-    const result = await callShared<T>(cmd, args, () => callDesktop<T>(cmd, args));
-    scheduleSyncWake(cmd);
-    return result;
+    return await callShared<T>(cmd, args, () => callDesktop<T>(cmd, args));
   } catch (e) {
     throw toAppError(e);
   }
@@ -1976,7 +1947,7 @@ export const syncApi = {
     call("sync_collect_kind_objects", { args: revealSecrets ? { kind, revealSecrets } : { kind } }) as Promise<import("./types").SyncCollectKindObjectsResult>,
   cronForeignList: () => call("sync_cron_foreign_list") as Promise<import("./types").SyncForeignCronJob[]>,
   cronForeignRemove: (id: string) => call("sync_cron_foreign_remove", { args: { id } }),
-  cronForeignAdopt: (id: string) => call("sync_cron_foreign_adopt", { args: { id } }),
+  cronForeignAdopt: (id: string, target: { assetId?: string; console?: boolean } = {}) => call("sync_cron_foreign_adopt", { args: { id, ...target } }),
 
   preferencesGet: () => call("sync_preferences_get") as Promise<import("./types").PreferenceScopeView>,
 

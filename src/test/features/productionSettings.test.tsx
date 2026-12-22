@@ -399,3 +399,29 @@ describe("ProductionSettingsPanel", () => {
     expect(mounted.container.textContent).not.toContain("owner-a");
   });
 });
+
+describe("production names shared between devices", () => {
+  it("keeps a name that arrived from another device after the panel was opened", async () => {
+    settingsGet({ productionEnvironments: ["live"] });
+    mounted = mount(createElement(ProductionSettingsPanel));
+    const remove = () => mounted!.container.querySelector('button[aria-label="Remove production environment name live"]');
+    await flushUntil(() => remove() !== null);
+    settingsGet({ productionEnvironments: ["live", "elsewhere"] });
+    await clickAndFlush(remove()!);
+    const saved = mocks.call.mock.calls.filter(([cmd]) => cmd === "production_settings_set").at(-1);
+    expect(saved?.[1]).toEqual({ productionEnvironments: ["elsewhere"] });
+  });
+
+  it("shows names brought by a sync round", async () => {
+    settingsGet({ productionEnvironments: [] });
+    mounted = mount(createElement(ProductionSettingsPanel));
+    await flushUntil(() => mounted!.container.textContent!.includes("No custom names."));
+    settingsGet({ productionEnvironments: ["elsewhere"] });
+    const { notifySyncedDataChanged } = await import("../../app/syncedRefresh");
+    await act(async () => {
+      notifySyncedDataChanged();
+      await flushMacrotask();
+    });
+    expect(mounted.container.textContent).toContain("elsewhere");
+  });
+});

@@ -115,12 +115,17 @@ func (e *Engine) applyCronObject(ctx context.Context, plaintext []byte, report *
 		report.warnf(msg.T("Scheduled task data is corrupted: %v"), err)
 		return false, false
 	}
+	// Every failure marks the job, so this round does not confirm that it still belongs to this device.
 	jobs, list, err := e.syncableCronJobs(ctx)
 	if err != nil {
+		report.markUnresolvedRef(payload.ID)
 		report.warnf(msg.T("Scheduled task %s cannot be applied: %v"), payload.ID, err)
 		return false, false
 	}
 	if deleted, ok := e.tombstoneWins(ctx, payload.ID, payload.UpdatedAt, report, msg.T("Scheduled tasks")); !ok || deleted {
+		if !ok {
+			report.markUnresolvedRef(payload.ID)
+		}
 		return false, false
 	}
 	device := jobs.Device()
@@ -132,6 +137,7 @@ func (e *Engine) applyCronObject(ctx context.Context, plaintext []byte, report *
 		local := list[index]
 		localPayload, err := marshalObject(cronPayload(local, device.ID, device.Name))
 		if err != nil {
+			report.markUnresolvedRef(payload.ID)
 			report.warnf(msg.T("Failed to encode local data for scheduled task %s: %v"), payload.ID, err)
 			return false, false
 		}
@@ -165,6 +171,7 @@ func (e *Engine) applyCronObject(ctx context.Context, plaintext []byte, report *
 	case errors.Is(err, cron.ErrSyncConflict):
 		report.markUnresolvedRef(payload.ID)
 	default:
+		report.markUnresolvedRef(payload.ID)
 		report.warnf(msg.T("Failed to apply scheduled task %s: %v"), payload.ID, err)
 	}
 	return false, false
@@ -173,6 +180,7 @@ func (e *Engine) applyCronObject(ctx context.Context, plaintext []byte, report *
 func (e *Engine) applyCronTombstone(ctx context.Context, objectID string, deletedAt int64, report *SyncReport) (bool, bool) {
 	jobs, err := e.cronJobs(ctx)
 	if err != nil {
+		report.markUnresolvedRef(objectID)
 		report.warnf(msg.T("Failed to apply the deletion marker for scheduled task %s: %v"), objectID, err)
 		return false, false
 	}
@@ -182,6 +190,7 @@ func (e *Engine) applyCronTombstone(ctx context.Context, objectID string, delete
 		report.markUnresolvedRef(objectID)
 		return false, false
 	case err != nil:
+		report.markUnresolvedRef(objectID)
 		report.warnf(msg.T("Failed to apply the deletion marker for scheduled task %s: %v"), objectID, err)
 		return false, false
 	case !removed:
@@ -204,6 +213,8 @@ type ForeignCronJob struct {
 	Enabled    bool   `json:"enabled"`
 	DeviceID   string `json:"deviceId"`
 	DeviceName string `json:"deviceName"`
+	// NeedsTarget is set when the job's conversation is not here: adopting the job then takes a target.
+	NeedsTarget bool `json:"needsTarget"`
 }
 
 type ForeignCronRemoveRequest struct {
@@ -212,11 +223,15 @@ type ForeignCronRemoveRequest struct {
 
 type ForeignCronAdoptRequest struct {
 	ID string `json:"id"`
+	// AssetID is the host the job works on here, or empty with Console set for a job that is bound to no host. Both
+	// count only when the job's conversation is not on this device.
+	AssetID string `json:"assetId,omitempty"`
+	Console bool   `json:"console,omitempty"`
 }
 
 // ForeignCronJobs lists the caller's jobs that run on other devices.
 func (s *Service) ForeignCronJobs(ctx context.Context) ([]ForeignCronJob, error) {
-	_, list, err := s.engine.syncableCronJobs(ctx)
+	jobs, list, err := s.engine.syncableCronJobs(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -225,9 +240,13 @@ func (s *Service) ForeignCronJobs(ctx context.Context) ([]ForeignCronJob, error)
 		if !job.ForeignDevice {
 			continue
 		}
+		here, err := jobs.HasConversation(ctx, job)
+		if err != nil {
+			return nil, err
+		}
 		result = append(result, ForeignCronJob{
 			ID: job.ID, Name: job.Name, Prompt: job.Prompt, Schedule: job.Schedule, Timezone: job.Timezone,
-			Enabled: job.Enabled, DeviceID: job.DeviceID, DeviceName: job.DeviceName,
+			Enabled: job.Enabled, DeviceID: job.DeviceID, DeviceName: job.DeviceName, NeedsTarget: !here,
 		})
 	}
 	return result, nil
@@ -261,8 +280,16 @@ func (s *Service) ForeignCronRemove(ctx context.Context, request ForeignCronRemo
 
 // ForeignCronAdopt binds a job of another device to this device, for example
 // when this installation replaces that device or runs a copied database. The
-// change syncs, so the job then runs here only.
+// change syncs, so the job then runs here only (cron_handover.go).
 func (s *Service) ForeignCronAdopt(ctx context.Context, request ForeignCronAdoptRequest) error {
+	if err := lockContext(ctx, &s.engine.opMu); err != nil {
+		return err
+	}
+	defer s.engine.opMu.Unlock()
+	scope, err := s.adoptionScope(ctx, request)
+	if err != nil {
+		return err
+	}
 	jobs, list, err := s.engine.syncableCronJobs(ctx)
 	if err != nil {
 		return err
@@ -274,10 +301,12 @@ func (s *Service) ForeignCronAdopt(ctx context.Context, request ForeignCronAdopt
 		if !job.ForeignDevice {
 			return ipc.NewError(ipc.CodeBadParam, msg.T("This scheduled task is already running on this device"))
 		}
-		if _, err := jobs.Adopt(ctx, job.ID, time.Now()); err != nil {
+		if err := s.adoptCronJob(ctx, jobs, job.ID, scope); err != nil {
 			switch {
 			case errors.Is(err, cron.ErrJobRunning):
 				return ipc.WrapError(ipc.CodeBadParam, cron.ErrJobRunning.Error(), err)
+			case errors.Is(err, cron.ErrNoConversation):
+				return ipc.WrapError(ipc.CodeBadParam, cron.ErrNoConversation.Error(), err)
 			case errors.Is(err, cron.ErrConflict), errors.Is(err, cron.ErrNotFound):
 				return ipc.WrapError(ipc.CodeBadParam, cron.ErrConflict.Error(), err)
 			}

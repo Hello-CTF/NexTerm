@@ -257,7 +257,7 @@ describe("asset hiding and unhiding", () => {
     ).toBe(false);
     expect(mocks.assetDelete).not.toHaveBeenCalled();
     expect(mocks.update).not.toHaveBeenCalled();
-    expect(JSON.parse(localStorage.getItem("nexterm.hiddenAssets.v1") ?? "[]")).toContain("a1");
+    expect(useAssetVisibility.getState().hiddenIds).toContain("a1");
 
     click(viewMenuItem(mounted!.container, "Show hidden assets")!);
     let row: HTMLElement | undefined;
@@ -273,7 +273,7 @@ describe("asset hiding and unhiding", () => {
       expect(rowByText(mounted!.container, "web-1").textContent).not.toContain("Hidden"),
     );
     expect(viewMenuItem(mounted!.container, "hidden assets")).toBeUndefined();
-    expect(JSON.parse(localStorage.getItem("nexterm.hiddenAssets.v1") ?? "[]")).not.toContain("a1");
+    expect(useAssetVisibility.getState().hiddenIds).not.toContain("a1");
   });
 
   it("search also filters hidden assets and reveals them when hidden assets are shown", async () => {
@@ -308,7 +308,7 @@ describe("asset hiding and unhiding", () => {
     await waitForRendered(() => expect(mocks.assetDelete).toHaveBeenCalledWith("a1"));
 
     expect(useAssetVisibility.getState().hiddenIds).not.toContain("a1");
-    expect(JSON.parse(localStorage.getItem("nexterm.hiddenAssets.v1") ?? "[]")).not.toContain("a1");
+    expect(useAssetVisibility.getState().hiddenIds).not.toContain("a1");
     expect(viewMenuItem(mounted!.container, "hidden assets")).toBeUndefined();
   });
 });

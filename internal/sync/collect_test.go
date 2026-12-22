@@ -457,7 +457,7 @@ func TestMCPServerSettingsAreNotCollectedForSync(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, key := range []string{mcpserver.ConfigSettingKey, mcpserver.TokensSettingKey} {
-		if account.PreferenceKeyDeclared(key) || strings.HasPrefix(key, account.PreferenceUserKeyPrefix("anyone")) {
+		if account.PreferenceKeySynced(key) || strings.HasPrefix(key, account.PreferenceUserKeyPrefix("anyone")) {
 			t.Fatalf("%s must not be a synced preference key", key)
 		}
 	}
@@ -479,7 +479,7 @@ func TestReleaseChannelSettingIsNotCollectedForSync(t *testing.T) {
 	if err := instance.db.SettingSet(ctx, update.ReleaseChannelSettingKey, "rc"); err != nil {
 		t.Fatal(err)
 	}
-	if account.PreferenceKeyDeclared(update.ReleaseChannelSettingKey) {
+	if account.PreferenceKeySynced(update.ReleaseChannelSettingKey) {
 		t.Fatal("the release channel must not be a synced preference key")
 	}
 	if strings.HasPrefix(update.ReleaseChannelSettingKey, account.PreferenceUserKeyPrefix("anyone")) {

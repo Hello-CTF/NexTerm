@@ -7,8 +7,8 @@ export function SyncScopeBadge({ scope }: { scope: "sync" | "local" }) {
       {t("Sync")}
     </span>
   ) : (
-    <span className="nx-badge" title={t("Saved on this machine only; not synced with the account")} data-sync-scope="local">
-      {t("This computer")}
+    <span className="nx-badge" title={t("Kept on this device only; not synced with the account")} data-sync-scope="local">
+      {t("This device")}
     </span>
   );
 }

@@ -99,6 +99,14 @@ func (s *Service) savedRuntime(id string) (string, bool) {
 	return "", false
 }
 
+// RuleRunning reports whether the saved rule has a listener now.
+func (s *Service) RuleRunning(id string) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	f := s.forwards[id]
+	return f != nil && f.ruleID == id
+}
+
 func (s *Service) RuleList(ctx context.Context) ([]Rule, error) {
 	rules, err := s.ruleStore()
 	if err != nil {

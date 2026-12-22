@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type RefObject } from "react";
 import { useUi } from "../../../app/store";
 import type { AiConversationFilter, AiConversationStatus, AiConversationSummaryDto } from "../../../ipc/types";
+import { WEB } from "../../../ipc/env";
 import { Select } from "../../../ui/Select";
 import { IconDownload, IconRefresh, IconSearch } from "../../../ui/icons";
 import { ResizeHandle } from "../../../ui/ResizeHandle";
@@ -170,6 +171,7 @@ export function AiWorkbenchView({ visible, assetId }: { visible: boolean; assetI
           </div>
         ) : null}
         {!bounds.valid ? <div className="text-[11.5px] text-red-300" role="alert">{t("The end date cannot be earlier than the start date")}</div> : null}
+        {!WEB && <p className="nx-hint">{t("AI conversations stay on this device; they do not sync.")}</p>}
         <div className="flex items-center gap-1">
           <span className="nx-hint min-w-0 flex-1 truncate" aria-live="polite">{t("{count} conversations", { count: pages.total })}</span>
           <button type="button" className="nx-icon-btn nx-icon-btn-sm" title={t("Refresh")} aria-label={t("Refresh conversation list")} onClick={pages.reload}>

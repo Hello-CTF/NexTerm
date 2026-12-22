@@ -2,6 +2,7 @@ import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { aiApi, modelApi, type ModelProfilesView } from "../../ipc/commands";
 import { cronApi, cronTimeoutMs, type CronJob } from "../../ipc/cron";
 import { useUi } from "../../app/store";
+import { useSyncedRefresh } from "../../app/syncedRefresh";
 import { ask } from "../../ui/dialogs";
 import { describeError } from "../../ui/errorText";
 import { Select } from "../../ui/Select";
@@ -41,6 +42,7 @@ type ReplaceConflict = {
 function jobStatus(job: CronJob): { label: string; cls: string } {
   if (!job.enabled) return { label: t("Disabled"), cls: "" };
   if (job.run.id) return { label: t("Running"), cls: "nx-badge-blue" };
+  if (job.waitingForSync) return { label: t("Waiting for sync"), cls: "nx-badge-amber" };
   if (job.circuitOpenUntil && Date.parse(job.circuitOpenUntil) > Date.now()) {
     return { label: t("Paused"), cls: "nx-badge-amber" };
   }
@@ -171,6 +173,7 @@ export function CronPanel({
   useEffect(() => {
     void reload();
   }, [reload]);
+  useSyncedRefresh(() => void reload());
 
   useEffect(() => {
     if (!replaceConflict || !jobs) return;
@@ -714,6 +717,9 @@ export function CronPanel({
                       {nextRun ? t("Next run {nextRun}", { nextRun }) : t("No upcoming run time")}
                       {lastRun ? t(" · Last run {lastRun}", { lastRun }) : ""}
                     </div>
+                    {job.waitingForSync && (
+                      <div className="nx-hint text-[11px]">{t("This task runs once sync has confirmed that it still belongs to this device. Check your connection and sync sign-in.")}</div>
+                    )}
                     {job.lastError && (
                       <div
                         className="mt-0.5 break-words font-mono text-[11px] text-red-300"

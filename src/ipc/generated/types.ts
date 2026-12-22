@@ -873,6 +873,7 @@ export type CronJob = {
   deviceId?: string;
   deviceName?: string;
   foreignDevice?: boolean;
+  waitingForSync?: boolean;
   configUpdatedAt?: string;
 };
 
@@ -1485,6 +1486,8 @@ export type FinderQuery = {
 
 export type ForeignCronAdoptRequest = {
   id: string;
+  assetId?: string;
+  console?: boolean;
 };
 
 export type ForeignCronJob = {
@@ -1496,6 +1499,7 @@ export type ForeignCronJob = {
   enabled: boolean;
   deviceId: string;
   deviceName: string;
+  needsTarget: boolean;
 };
 
 export type ForeignCronRemoveRequest = {
@@ -3992,6 +3996,7 @@ export type Status = {
   warnings?: string[];
   paused: boolean;
   vaultLocked: boolean;
+  ignored?: Record<string, number>;
 };
 
 export type Step = {

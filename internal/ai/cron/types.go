@@ -19,6 +19,7 @@ var (
 	ErrLeaseLost        = msg.New("The scheduled task lease was lost; this run was interrupted")
 	ErrInvalidOwner     = msg.New("The scheduled task owner information is invalid")
 	ErrForeignScope     = msg.New("The scheduled task session does not belong to the task owner")
+	ErrNoConversation   = msg.New("The conversation of this scheduled task is not on this device. Choose the host it works on")
 	ErrForeignDevice    = msg.New("This scheduled task is bound to another device and can be changed only on that device; you can delete it in sync settings")
 	// ErrRunSkipped marks a run that did not start because its conversation
 	// still had a task running or waiting for confirmation. It is recorded
@@ -59,7 +60,7 @@ type Store interface {
 	// ListDueIdle returns at most limit enabled, non-running jobs whose next
 	// occurrence is due at now, ordered by (next_run_at, id) so batches are
 	// stable. A limit <= 0 yields no rows.
-	ListDueIdle(ctx context.Context, now time.Time, limit int) ([]Job, error)
+	ListDueIdle(ctx context.Context, now time.Time, limit int, excludedIDs ...string) ([]Job, error)
 	// ListRecoveryCandidates returns at most limit running jobs whose lease and
 	// run deadline have both expired at now, ordered by (run_deadline, id) so
 	// batches are stable. Excluded IDs let scans pass locally active cleanups.
@@ -125,6 +126,8 @@ type Job struct {
 	DeviceName string `json:"deviceName,omitempty"`
 	// ForeignDevice marks a job synced from another device: it is shown here but runs only on its device.
 	ForeignDevice bool `json:"foreignDevice,omitempty"`
+	// WaitingForSync marks a job that does not run until the account has confirmed that it still belongs to this device.
+	WaitingForSync bool `json:"waitingForSync,omitempty"`
 	// ConfigUpdatedAt moves when the configuration changes; run bookkeeping leaves it alone.
 	ConfigUpdatedAt time.Time `json:"configUpdatedAt,omitzero"`
 }
@@ -180,4 +183,7 @@ type Options struct {
 	OwnerID                 string
 	Now                     func() time.Time
 	OnError                 func(error)
+	// MayRun reports whether this device may run the job's occurrence due at dueAt; nil allows every job. A refused
+	// job stays due and is asked about again at the next poll. It must return at once.
+	MayRun func(ctx context.Context, job Job, dueAt time.Time) bool
 }

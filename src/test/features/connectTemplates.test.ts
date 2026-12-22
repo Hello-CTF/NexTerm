@@ -38,13 +38,12 @@ beforeEach(() => {
 describe("connectTemplates", () => {
   it("add appends and persists, remove deletes and persists", async () => {
     const store = await loadStore();
-    const created = store.getState().add(validInput());
+    const created = store.getState().add(validInput())!;
     expect(created.id).toBeTruthy();
     expect(store.getState().templates.map((t) => t.name)).toEqual(["Production template"]);
-    const persisted = JSON.parse(localStorage.getItem(KEY) ?? "[]") as Record<string, unknown>[];
-    expect(persisted).toHaveLength(1);
-    expect(persisted[0]).toMatchObject({
-      id: created.id,
+    const persisted = JSON.parse(localStorage.getItem(KEY) ?? "null") as { items: { id: string; value: unknown }[] };
+    expect(persisted.items.map((item) => item.id)).toEqual([created.id]);
+    expect(persisted.items[0]!.value).toMatchObject({
       name: "Production template",
       kind: "ssh",
       port: 2222,
@@ -56,16 +55,17 @@ describe("connectTemplates", () => {
       encoding: "gbk",
       envText: "LANG=C",
     });
-    expect(persisted[0]).not.toHaveProperty("host");
+    expect(persisted.items[0]!.value).not.toHaveProperty("host");
 
     store.getState().remove(created.id);
     expect(store.getState().templates).toEqual([]);
-    expect(JSON.parse(localStorage.getItem(KEY) ?? "[]")).toEqual([]);
+    vi.resetModules();
+    expect((await loadStore()).getState().templates).toEqual([]);
   });
 
   it("remove with a missing id leaves storage unchanged", async () => {
     const store = await loadStore();
-    const created = store.getState().add(validInput());
+    const created = store.getState().add(validInput())!;
     const before = localStorage.getItem(KEY);
     store.getState().remove("tpl-missing");
     expect(store.getState().templates.map((t) => t.id)).toEqual([created.id]);
@@ -106,5 +106,15 @@ describe("connectTemplates", () => {
     localStorage.setItem(KEY, "{not json");
     const store = await loadStore();
     expect(store.getState().templates).toEqual([]);
+  });
+
+  it("does not keep the path of a file picked on Android", async () => {
+    const store = await loadStore();
+    const picked = "/data/user/0/app/cache/wails-picker/p12/id_ed25519";
+    const created = store.getState().add({ ...validInput(), keyPath: picked, certPath: picked })!;
+    expect(created).toMatchObject({ keyPath: "", certPath: "" });
+    vi.resetModules();
+    localStorage.setItem(KEY, JSON.stringify([{ id: "t1", name: "Old", kind: "ssh", keyPath: picked }]));
+    expect((await loadStore()).getState().templates[0]).toMatchObject({ name: "Old", keyPath: "" });
   });
 });

@@ -703,3 +703,47 @@ describe("CompareConsole automatic sync", () => {
     expect(mocks.applyObjects).toHaveBeenCalled();
   });
 });
+
+describe("lists that merge across devices", () => {
+  it("sends the account's list to the server even when this side changed later", async () => {
+    const id = "preference:explorer.hiddenAssets";
+    const cloud = { id, key: "explorer.hiddenAssets", value: { items: [{ id: "there", at: 5 }] }, updatedAt: 5 };
+    const { marshalSyncPayload } = await import("../features/auth/syncPayload");
+    const { sealSyncObject, bytesToBase64, utf8Bytes } = await import("../features/auth/crypto");
+    const blob = bytesToBase64(await sealSyncObject(DEK, utf8Bytes(marshalSyncPayload(cloud)), id, "preference"));
+    mocks.syncIds.mockResolvedValue({ entries: [{ id, seq: 1, blob_hash: "h1" }], head: "head-1", max_seq: 1, unchanged: false });
+    mocks.syncPull.mockResolvedValue({ objects: [{ id, seq: 1, blob }], head: "head-1", next_seq: 1, cursor_done: true });
+    mocks.syncPush.mockResolvedValue({ applied: 1, skipped: 0, head: "head-2" });
+    const own = { id, key: "explorer.hiddenAssets", value: { items: [{ id: "here", at: 9 }] }, updatedAt: 9 };
+    const merged = { ...own, value: { items: [{ id: "here", at: 9 }, { id: "there", at: 5 }] }, updatedAt: 10 };
+    mocks.collectPreferences.mockResolvedValueOnce([own]).mockResolvedValue([merged]);
+    mocks.applyObjects.mockResolvedValue({ applied: 1, objects: [] });
+
+    optInState = { knownHost: false, aiProfile: false, preferences: true };
+    await runAutoSync(false);
+
+    expect(mocks.applyObjects).toHaveBeenCalledWith([{ id, kind: "preference", payload: cloud }]);
+    const pushed = (mocks.syncPush.mock.calls[0] as [string, { id: string; blob: string }[]])[1];
+    expect(JSON.parse(await openPushed(pushed.find((object) => object.id === id)!, "preference"))).toEqual(merged);
+  });
+
+  it("does not push over a list this version cannot read", async () => {
+    const id = "preference:explorer.hiddenAssets";
+    const cloud = { id, key: "explorer.hiddenAssets", value: { items: [{ id: "there", at: 5, pinned: true }] }, updatedAt: 5 };
+    const { marshalSyncPayload } = await import("../features/auth/syncPayload");
+    const { sealSyncObject, bytesToBase64, utf8Bytes } = await import("../features/auth/crypto");
+    const blob = bytesToBase64(await sealSyncObject(DEK, utf8Bytes(marshalSyncPayload(cloud)), id, "preference"));
+    mocks.syncIds.mockResolvedValue({ entries: [{ id, seq: 1, blob_hash: "h1" }], head: "head-1", max_seq: 1, unchanged: false });
+    mocks.syncPull.mockResolvedValue({ objects: [{ id, seq: 1, blob }], head: "head-1", next_seq: 1, cursor_done: true });
+    mocks.syncPush.mockResolvedValue({ applied: 1, skipped: 0, head: "head-2" });
+    mocks.collectPreferences.mockResolvedValue([{ id, key: "explorer.hiddenAssets", value: { items: [{ id: "here", at: 9 }] }, updatedAt: 9 }]);
+    mocks.applyObjects.mockResolvedValue({ applied: 0, identical: 0, skipped: 1, objects: [{ id, kind: "preference", result: "skipped", warning: "changed by a newer version" }] });
+
+    optInState = { knownHost: false, aiProfile: false, preferences: true };
+    await runAutoSync(false);
+
+    expect(mocks.applyObjects).toHaveBeenCalled();
+    const pushed = mocks.syncPush.mock.calls.flatMap((call) => (call as [string, { id: string }[]])[1]);
+    expect(pushed.map((object) => object.id)).not.toContain(id);
+  });
+});

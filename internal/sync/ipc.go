@@ -170,7 +170,7 @@ func (s *Service) RegisterCommands(dispatcher *ipc.Dispatcher) error {
 		},
 		func() error {
 			return ipc.Register(dispatcher, CommandWake, func(_ context.Context, _ *ipc.Call, _ struct{}) (struct{}, error) {
-				s.wake()
+				s.resume(true)
 				return struct{}{}, nil
 			})
 		},

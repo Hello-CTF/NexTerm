@@ -17,6 +17,7 @@ export interface CronJob {
   retryAt?: string;
   circuitOpenUntil?: string;
   consecutiveFailures?: number;
+  waitingForSync?: boolean;
   lastRunAt?: string;
   lastScheduledFor?: string;
   lastCoalesced?: boolean;

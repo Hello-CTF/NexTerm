@@ -342,6 +342,7 @@ func (s *Scheduler) recoverAbandonedRuns(ctx context.Context, now time.Time) err
 // row. Claimed and disabled rows leave the due set, which bounds the loop.
 func (s *Scheduler) startDueJobs(ctx context.Context, now time.Time) (int, error) {
 	started := 0
+	var refused []string
 	for {
 		free := cap(s.executionSlots) - len(s.executionSlots)
 		if free == 0 {
@@ -350,7 +351,7 @@ func (s *Scheduler) startDueJobs(ctx context.Context, now time.Time) (int, error
 		if free > s.options.DueScanBatchSize {
 			free = s.options.DueScanBatchSize
 		}
-		jobs, err := s.store.ListDueIdle(ctx, now, free)
+		jobs, err := s.store.ListDueIdle(ctx, now, free, refused...)
 		if err != nil {
 			return started, storageError("list due", "", err)
 		}
@@ -366,6 +367,11 @@ func (s *Scheduler) startDueJobs(ctx context.Context, now time.Time) (int, error
 				if err := s.disableUnexecutable(ctx, job, now, err); err != nil {
 					return started, err
 				}
+				progressed = true
+				continue
+			}
+			if s.options.MayRun != nil && !s.options.MayRun(ctx, job, DueAt(job)) {
+				refused = append(refused, job.ID)
 				progressed = true
 				continue
 			}
@@ -386,18 +392,18 @@ func (s *Scheduler) startDueJobs(ctx context.Context, now time.Time) (int, error
 	}
 }
 
-func due(job Job, now time.Time) bool {
+func due(job Job, now time.Time) bool { return !now.Before(DueAt(job)) }
+
+// DueAt is when the job runs next; zero is at once.
+func DueAt(job Job) time.Time {
 	dueAt := job.NextRunAt
-	if dueAt.IsZero() {
-		dueAt = now
-	}
 	if job.RetryAt.After(dueAt) {
 		dueAt = job.RetryAt
 	}
 	if job.CircuitOpenUntil.After(dueAt) {
 		dueAt = job.CircuitOpenUntil
 	}
-	return !now.Before(dueAt)
+	return dueAt
 }
 
 func (s *Scheduler) disableUnexecutable(ctx context.Context, job Job, now time.Time, cause error) error {

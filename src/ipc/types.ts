@@ -216,6 +216,8 @@ export type SyncStatus = {
   lastError: string,
   lastAttemptAt?: string,
   lastSuccessAt?: string,
+  // Objects of the account this device skips because their sync switch is off, by switch.
+  ignored?: Partial<Record<keyof SyncKindOptIn, number>>,
 };
 
 export type SyncReport = {
@@ -279,7 +281,7 @@ export type SyncKindOptIn = { knownHost: boolean, aiProfile: boolean, aiPermissi
 stateRules: boolean, skills: boolean, memory: boolean, cron: boolean, voice: boolean, };
 
 // A synced scheduled job bound to another device: shown here, run only there.
-export type SyncForeignCronJob = { id: string, name: string, prompt: string, schedule: string, timezone: string, enabled: boolean, deviceId: string, deviceName: string, };
+export type SyncForeignCronJob = { id: string, name: string, prompt: string, schedule: string, timezone: string, enabled: boolean, deviceId: string, deviceName: string, needsTarget?: boolean, };
 
 // One object collected through sync_collect_kind_objects; payload is the canonical JSON the Go engine seals.
 export type SyncCollectKindObject = { id: string, kind: string, name: string, updatedAt: number, payload: string, secretSet?: boolean, secretState?: string, };

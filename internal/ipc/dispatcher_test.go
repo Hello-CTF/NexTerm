@@ -166,17 +166,17 @@ func TestNormalizeErrorLogsPlainErrorAndHidesDetails(t *testing.T) {
 	}
 }
 
-func TestDispatcherEmitsSyncStatusOnlyForRelevantSuccessfulWrites(t *testing.T) {
+func TestDispatcherEmitsSyncStatusOnlyForSuccessfulStatusCommands(t *testing.T) {
 	dispatcher := NewDispatcher()
 	var events []Event
 	emitter := EmitterFunc(func(_ context.Context, event Event) error {
 		events = append(events, event)
 		return nil
 	})
-	for _, command := range []string{"asset_create", "asset_update", "asset_delete", "ai_set_permission", "sync_apply_objects"} {
+	for _, command := range []string{"sync_link_set", "sync_import", "sync_kind_opt_in_set", "sync_repair_undecryptable", "sync_apply_objects"} {
 		command := command
 		if err := Register(dispatcher, command, func(_ context.Context, _ *Call, _ struct{}) (any, error) {
-			if command == "asset_update" {
+			if command == "sync_import" {
 				return nil, errors.New("stop")
 			}
 			return struct{}{}, nil
@@ -185,7 +185,7 @@ func TestDispatcherEmitsSyncStatusOnlyForRelevantSuccessfulWrites(t *testing.T) 
 		}
 	}
 	ctx := WithUserID(context.Background(), "account-a")
-	for _, command := range []string{"asset_create", "asset_update", "asset_delete", "ai_set_permission", "sync_apply_objects"} {
+	for _, command := range []string{"sync_link_set", "sync_import", "sync_kind_opt_in_set", "sync_repair_undecryptable", "sync_apply_objects"} {
 		_ = dispatcher.Dispatch(ctx, Request{Command: command}, Environment{Events: emitter})
 	}
 	if len(events) != 3 || events[0].Event != TopicSyncStatus || events[1].Event != TopicSyncStatus || events[2].Event != TopicSyncStatus {
@@ -199,7 +199,7 @@ func TestDispatcherEmitsSyncStatusOnlyForRelevantSuccessfulWrites(t *testing.T) 
 	}
 
 	events = nil
-	_ = dispatcher.Dispatch(context.Background(), Request{Command: "asset_create"}, Environment{Events: emitter})
+	_ = dispatcher.Dispatch(context.Background(), Request{Command: "sync_link_set"}, Environment{Events: emitter})
 	if len(events) != 1 {
 		t.Fatalf("desktop events = %+v, want one local sync status", events)
 	}

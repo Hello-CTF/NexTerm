@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useUi } from "../../app/store";
+import { useSyncedRefresh } from "../../app/syncedRefresh";
 import { ask } from "../../ui/dialogs";
 import { describeError } from "../../ui/errorText";
 import {
@@ -113,6 +114,7 @@ export function SkillsCard({ api }: { api: SkillsApi }) {
   useEffect(() => {
     void reload();
   }, [reload]);
+  useSyncedRefresh(() => void reload());
 
   const closeDraft = () => {
     editGenRef.current++;

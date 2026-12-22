@@ -9,9 +9,11 @@ const mocks = vi.hoisted(() => ({
   cronForeignRemove: vi.fn(),
   cronForeignAdopt: vi.fn(),
   ask: vi.fn(),
+  assetList: vi.fn(),
 }));
 
 vi.mock("../../ipc/commands", () => ({
+  assetApi: { list: mocks.assetList },
   syncApi: { cronForeignList: mocks.cronForeignList, cronForeignRemove: mocks.cronForeignRemove, cronForeignAdopt: mocks.cronForeignAdopt },
 }));
 vi.mock("../../ui/dialogs", () => ({ ask: mocks.ask }));
@@ -62,6 +64,30 @@ describe("ForeignCronSection", () => {
     expect(mocks.cronForeignAdopt).toHaveBeenCalledWith("job-1");
     expect(mocks.cronForeignRemove).not.toHaveBeenCalled();
     expect(mounted.container.textContent).not.toContain("disk report");
+  });
+
+  it("asks for a target when the job's conversation is not here", async () => {
+    mocks.cronForeignList.mockResolvedValueOnce([{ ...JOB, needsTarget: true }]).mockResolvedValueOnce([]);
+    mocks.cronForeignAdopt.mockResolvedValue({});
+    mocks.assetList.mockResolvedValue([{ id: "web", name: "web server", kind: "ssh" }, { id: "db", name: "orders", kind: "mysql" }]);
+    mocks.ask.mockResolvedValue(true);
+    mounted = mount(createElement(ForeignCronSection));
+    await flush();
+    click(button("Run on this device instead"));
+    await flush();
+    await flush();
+    expect(mocks.cronForeignAdopt).not.toHaveBeenCalled();
+    expect(button("Run here").disabled).toBe(true);
+    click(mounted.container.querySelector<HTMLElement>('[aria-label="Host for this task"]')!);
+    await flush();
+    const options = [...document.querySelectorAll<HTMLElement>('[role="option"]')];
+    expect(options.map((option) => option.textContent)).toEqual(["No fixed host", "web server"]);
+    click(options[1]);
+    await flush();
+    click(button("Run here"));
+    await flush();
+    await flush();
+    expect(mocks.cronForeignAdopt).toHaveBeenCalledWith("job-1", { assetId: "web" });
   });
 
   it("keeps the job when removal is not confirmed and renders nothing without foreign jobs", async () => {

@@ -9,16 +9,10 @@ import (
 	"sync"
 )
 
-var syncObjectWriteCommands = map[string]bool{
-	"asset_create": true, "asset_update": true, "asset_delete": true, "asset_move": true,
-	"group_create": true, "group_update": true, "group_delete": true, "group_move": true,
-	"snippet_create": true, "snippet_update": true, "snippet_delete": true,
-	"vault_set_credential": true, "credential_update": true, "vault_delete_credential": true,
-	"known_host_accept": true, "known_host_remove": true,
-	"ai_model_save": true, "ai_model_delete": true, "ai_set_permission": true, "sync_preferences_set": true,
-	"terminal_record_stop": true, "transcript_delete": true, "transcript_purge": true, "transcript_sync_opt_in": true,
-	"sync_link_set": true, "sync_kind_opt_in_set": true, "sync_import": true, "ssh_import_apply": true,
-	"sync_repair_undecryptable": true, "fleet_device_connection_mode_set": true,
+// syncStatusCommands change the sync status itself. Writes to synced data are noticed where they reach the database
+// (internal/sync/local_changes.go), whichever command or background task makes them.
+var syncStatusCommands = map[string]bool{
+	"sync_link_set": true, "sync_kind_opt_in_set": true, "sync_import": true, "sync_repair_undecryptable": true,
 }
 
 type Environment struct {
@@ -119,7 +113,7 @@ func (d *Dispatcher) Dispatch(ctx context.Context, request Request, environment 
 	if err != nil {
 		return Failure(NormalizeError(err))
 	}
-	if syncObjectWriteCommands[request.Command] {
+	if syncStatusCommands[request.Command] {
 		_ = Emit(ctx, call.Events, TopicSyncStatus, SyncStatusEvent{OwnerID: OwnerID(ctx)})
 	}
 	data, err := json.Marshal(result)

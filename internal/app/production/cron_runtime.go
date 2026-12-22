@@ -307,6 +307,8 @@ func dialAssetStrict(ctx context.Context, services *ProductionServices, ownerID,
 }
 
 type cronRuntime struct {
+	// waiting reports whether sync holds a job back; nil when it never does.
+	waiting        func(context.Context, cron.Job) bool
 	scheduler      *cron.Scheduler
 	conversations  conversationLookup
 	profiles       profileLookup
@@ -680,6 +682,9 @@ func (c *cronRuntime) registerCommands(dispatcher *ipc.Dispatcher) error {
 					return nil, ipc.BadParam(msg.New("A scheduled task must be linked to a session"))
 				}
 				jobs, err := c.scheduler.List(ctx, input.SessionID)
+				for index := range jobs {
+					jobs[index].WaitingForSync = c.waiting != nil && c.waiting(ctx, jobs[index])
+				}
 				return jobs, cronIPCError(err)
 			})
 		},

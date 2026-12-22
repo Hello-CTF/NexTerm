@@ -420,8 +420,15 @@ func (e *Engine) applyRemoteObject(ctx context.Context, userID string, object Wi
 		report.warnf(msg.T("Failed to decrypt object %s (key mismatch or corrupted data); quarantined"), object.ID)
 		return e.quarantineObject(ctx, userID, object.ID, hashBlob(object.Blob))
 	}
+	delete(report.ignored, object.ID)
 	if !optIn.allowsRemote(kind, plaintext) {
 		report.PullSkipped++
+		if spec, ok := lookupKind(kind); ok && kind != KindTombstone {
+			if report.ignored == nil {
+				report.ignored = map[string]optInID{}
+			}
+			report.ignored[object.ID] = spec.optIn
+		}
 		return nil
 	}
 	// Applying credentials requires an unlocked vault: while locked, neither apply nor reconcile (same semantics as opt-in hard-off),

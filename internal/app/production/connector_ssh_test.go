@@ -18,6 +18,7 @@ import (
 	"time"
 
 	"github.com/Hello-CTF/NexTerm/internal/ipc"
+	"github.com/Hello-CTF/NexTerm/internal/vault"
 	gossh "golang.org/x/crypto/ssh"
 	"golang.org/x/crypto/ssh/agent"
 )
@@ -723,4 +724,29 @@ func TestProductionSSHMissingKeyFileReportsPath(t *testing.T) {
 	if !strings.Contains(response.Error.Message, keyPath) || !strings.Contains(response.Error.Message, "does not exist on this machine") {
 		t.Fatalf("message = %q, want the missing key path named", response.Error.Message)
 	}
+}
+
+// A vault credential that references a key file, and a certificate path, are checked like the host's own key path.
+func TestProductionSSHMissingReferencedFilesReportPath(t *testing.T) {
+	server := newSSHConnectorServer(t, nil)
+	production := newHostKeyTestProduction(t)
+	initConnectorTestVault(t, production)
+	keyPath := filepath.Join(t.TempDir(), "missing_reference")
+	response := dispatchHostKeyTest(t, production, "vault_set_credential",
+		`{"args":{"name":"reference","kind":"`+vault.KindPrivateKey+`","secret":`+strconv.Quote(keyPath)+`,"source":"file"}}`)
+	var saved map[string]string
+	requireStoreTestResponse(t, response, &saved)
+	assetID := createConnectorTestAsset(t, production, "missing-reference", "127.0.0.1", server.port(), "key", saved["id"],
+		`{"autoAcceptUnknownHost":true}`)
+	requireConnectorConnectError(t, production, assetID, "The private key file "+keyPath+" does not exist on this machine")
+
+	existing := filepath.Join(t.TempDir(), "id")
+	if err := os.WriteFile(existing, []byte("key"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	certPath := filepath.Join(t.TempDir(), "missing-cert.pub")
+	certified := createConnectorTestAsset(t, production, "missing-cert", "127.0.0.1", server.port(), "key", "",
+		`{"autoAcceptUnknownHost":true,"certPath":`+strconv.Quote(certPath)+`}`)
+	setConnectorTestAssetKeyPath(t, production, certified, existing)
+	requireConnectorConnectError(t, production, certified, "The certificate file "+certPath+" does not exist on this machine")
 }

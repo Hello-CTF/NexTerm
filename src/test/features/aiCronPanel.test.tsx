@@ -72,6 +72,7 @@ type TestJob = {
   circuitOpenUntil?: string;
   consecutiveFailures?: number;
   lastError?: string;
+  waitingForSync?: boolean;
   lease: { owner?: string };
   run: { id: string; scheduledFor: string; startedAt: string; deadline: string };
 };
@@ -175,6 +176,15 @@ describe("CronPanel", () => {
     expect([...mounted.container.querySelectorAll(".nx-badge")].map((badge) => badge.textContent)).toContain("1 item");
     expect(mocks.list).toHaveBeenCalledTimes(1);
     expect(mocks.list).toHaveBeenCalledWith(CONV_ID);
+  });
+
+  it("says that a job waits for sync and what to check", async () => {
+    mocks.list.mockResolvedValue([{ ...JOB_A, waitingForSync: true }]);
+    mounted = mountPanel();
+    await flush();
+    const badges = [...mounted.container.querySelectorAll(".nx-badge")].map((badge) => badge.textContent);
+    expect(badges).toContain("Waiting for sync");
+    expect(mounted.container.textContent).toContain("Check your connection and sync sign-in.");
   });
 
   it("shows the bound host name and unattended command guidance", async () => {

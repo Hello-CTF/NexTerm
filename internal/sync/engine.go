@@ -75,6 +75,8 @@ type SyncReport struct {
 	// changedKinds names the kinds whose local copy this round changed,
 	// including the target kinds of applied tombstones.
 	changedKinds map[string]bool
+	// ignored maps the pulled objects whose sync switch is off here to that switch.
+	ignored map[string]optInID
 }
 
 func (report *SyncReport) markChanged(kind string) {
@@ -248,6 +250,11 @@ type Engine struct {
 	// deviceInstall is the installation fingerprint the cron device ID is checked against.
 	deviceInstall string
 
+	// forwardRulesMu makes a comparison of the shared rules with the table one step; forwardRuleBusy is set once at
+	// startup.
+	forwardRulesMu  sync.Mutex
+	forwardRuleBusy func(id string) bool
+
 	// pendingRounds counts the rounds an object has waited for a dependency.
 	pendingMu     sync.Mutex
 	pendingRounds map[string]int
@@ -359,6 +366,9 @@ func (e *Engine) logSyncRound(userID string, report SyncReport, syncErr error) {
 		"user", userID, "pulled", report.Pulled, "applied", report.Applied, "skipped", report.PullSkipped,
 		"decrypt_failed", report.DecryptFailed, "pushed", report.Pushed, "conflicts", report.Conflicts,
 		"warnings", len(report.Warnings),
+	}
+	if syncErr != nil && errors.Is(syncErr, context.Canceled) {
+		return
 	}
 	if syncErr != nil {
 		e.logger.Warn("sync round failed", append(attrs, "error", syncErr)...)
@@ -590,6 +600,7 @@ func (e *Engine) syncOnce(ctx context.Context, session *remoteSession, report *S
 	// Unresolved-ref marks are valid for this round only: objects applied degraded during the pull phase are neither reconciled nor re-pushed; conflict retries clear and recompute them.
 	report.unresolvedRefs = nil
 	report.degraded = nil
+	report.ignored = nil
 	optIn, err := e.loadKindOptIn(ctx, userID)
 	if err != nil {
 		return false, err
@@ -601,7 +612,7 @@ func (e *Engine) syncOnce(ctx context.Context, session *remoteSession, report *S
 	// A cursor saved by a fully reconciled round under the same opt-ins lets the
 	// server answer "unchanged" instead of listing every object ID again.
 	var knownHead []string
-	if cursor.Head != "" && cursor.ReconciledFor == optIn.key() {
+	if cursor.Head != "" && cursor.ReconciledFor == optIn.key() && cursor.Ignored != nil {
 		knownHead = append(knownHead, cursor.Head)
 	}
 	cursor.ReconciledFor = ""
@@ -715,7 +726,13 @@ func (e *Engine) syncOnce(ctx context.Context, session *remoteSession, report *S
 		report.warnf("%s", msg.T("The final pull exceeded the page limit; the remaining entries will be handled in the next sync"))
 		report.leftPending = true
 	}
-	if !report.pending() {
+	// Skipped objects are pulled again in every full listing, so that listing counts them all. One that arrived after
+	// an "unchanged" answer is counted by the listing it causes next round.
+	listed := !idsResponse.Unchanged || len(knownHead) == 0
+	if listed {
+		cursor.Ignored = countIgnored(report.ignored)
+	}
+	if !report.pending() && (listed || len(report.ignored) == 0) {
 		cursor.ReconciledFor = optIn.key()
 	}
 	if err := e.saveCursor(ctx, userID, cursor); err != nil {
@@ -836,6 +853,9 @@ type syncCursor struct {
 	// with every server object reconciled; empty means the next round must list
 	// all server IDs.
 	ReconciledFor string `json:"reconciledFor,omitempty"`
+	// Ignored counts the objects skipped for a switch that is off, by switch, as of the last full listing; nil
+	// in a cursor saved before they were counted, which asks for one.
+	Ignored map[string]int `json:"ignored"`
 }
 
 func cursorSettingKey(userID string) string {

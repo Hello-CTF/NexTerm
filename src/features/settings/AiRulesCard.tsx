@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { aiApi, type AiPermissionConfig } from "../../ipc/commands";
 import { useUi } from "../../app/store";
+import { useSyncedRefresh } from "../../app/syncedRefresh";
 import { ask } from "../../ui/dialogs";
 import { isImeKeyEvent } from "../../ui/DialogHost";
 import { describeError } from "../../ui/errorText";
@@ -38,6 +39,9 @@ export function AiRulesCard() {
     setAiPerm(null);
     load();
   }, [accountEpoch]);
+  useSyncedRefresh(() => {
+    if (pending.current === 0) load();
+  });
 
   useEffect(() => {
     if (rulePrefill === null) return;

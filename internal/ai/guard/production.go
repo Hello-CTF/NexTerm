@@ -2,7 +2,6 @@ package guard
 
 import (
 	"context"
-	"encoding/json"
 	"sort"
 	"strings"
 
@@ -65,29 +64,21 @@ func ConfiguredProductionEnvironments(ctx context.Context, settings Settings) ([
 	if settings == nil {
 		return nil, nil
 	}
-	raw, found, err := settings.SettingGet(ctx, ProductionEnvironmentsSettingKeyForUser(ctx))
+	names, err := listProductionEnvironments(ctx, settings)
 	if err != nil {
 		return nil, err
 	}
-	if !found || raw == "" {
-		return nil, nil
-	}
-	var values []string
-	if err := json.Unmarshal([]byte(raw), &values); err != nil {
+	shared, _, err := loadSharedProduction(ctx, settings)
+	if err != nil {
 		return nil, err
 	}
-	return NormalizeProductionEnvironments(values), nil
+	return appendLiveNames(names, shared.set()), nil
 }
 
 // SetProductionEnvironments persists the owner's additional production
-// environment names, replacing any previous configuration.
+// environment names, replacing any previous configuration on every device that shares them.
 func SetProductionEnvironments(ctx context.Context, settings Settings, values []string) error {
-	normalized := NormalizeProductionEnvironments(values)
-	encoded, err := json.Marshal(normalized)
-	if err != nil {
-		return err
-	}
-	return settings.SettingSet(ctx, ProductionEnvironmentsSettingKeyForUser(ctx), string(encoded))
+	return setProductionEnvironments(ctx, settings, NormalizeProductionEnvironments(values))
 }
 
 // IsProductionEnvironment reports whether the environment counts as production

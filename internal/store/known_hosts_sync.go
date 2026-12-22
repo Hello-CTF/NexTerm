@@ -211,6 +211,20 @@ func (s *Store) SetCronSyncOptIn(ctx context.Context, userID string, enabled boo
 	return s.SettingSet(ctx, "sync.optin.cron."+userID, syncOptInValue(enabled))
 }
 
+// AnyCronSyncOptIn reports whether scheduled jobs sync for any account used on this device.
+func (s *Store) AnyCronSyncOptIn(ctx context.Context) (bool, error) {
+	values, err := s.SettingListPrefix(ctx, "sync.optin.cron.")
+	if err != nil {
+		return false, err
+	}
+	for _, value := range values {
+		if value == syncOptInValue(true) {
+			return true, nil
+		}
+	}
+	return false, nil
+}
+
 // VoiceSyncOptIn defaults on like AI model profiles: voice input profiles carry keys, which sync only while the
 // credential vault is unlocked.
 func (s *Store) VoiceSyncOptIn(ctx context.Context, userID string) (bool, error) {

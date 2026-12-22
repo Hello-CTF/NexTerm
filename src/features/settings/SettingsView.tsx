@@ -898,7 +898,7 @@ export function SettingsView({ active = true }: { active?: boolean }) {
               <div>
                 <div className="nx-setting-label mb-1.5 flex items-center gap-2" data-setting="terminal-gpu-acceleration">
                   {t("Terminal GPU acceleration")}
-                  <SyncScopeBadge scope="sync" />
+                  <SyncScopeBadge scope="local" />
                 </div>
                 <div className="nx-segment" role="group" aria-label={t("Terminal GPU acceleration")}>
                   {GPU_ACCELERATION_OPTIONS.map((option) => (

@@ -467,11 +467,8 @@ func productionAssetOptionsFromRow(row store.ResolvedAsset) (productionAssetOpti
 
 func (c *productionConnector) keyAuth(ctx context.Context, options productionAssetOptions) (ssh.AuthConfig, error) {
 	auth := ssh.AuthConfig{Method: ssh.AuthKey, KeyPath: options.KeyPath, CertPath: options.CertPath}
-	// A key path names a file on the machine that saved it; after a sync it may not exist here.
-	if auth.KeyPath != "" {
-		if _, err := os.Stat(auth.KeyPath); errors.Is(err, fs.ErrNotExist) {
-			return auth, ipc.BadParam(msg.Errorf("The private key file %s does not exist on this machine. Choose a key file on this machine, or keep the key in the credential vault so it syncs", auth.KeyPath))
-		}
+	if err := requireLocalKeyFiles(auth); err != nil {
+		return auth, err
 	}
 	if options.CredID == "" {
 		if auth.KeyPath == "" {
@@ -498,14 +495,33 @@ func (c *productionConnector) keyAuth(ctx context.Context, options productionAss
 		if c.restricted(ctx) {
 			return auth, store.RejectServerSSHFile()
 		}
-		auth.KeyPath = *payload.File
-		return auth, nil
+		auth.KeyPath = expandHomePath(strings.TrimSpace(*payload.File))
+		return auth, requireLocalKeyFiles(auth)
 	}
 	if payload.Key == nil || strings.TrimSpace(*payload.Key) == "" {
 		return auth, ipc.BadParam(msg.Errorf("Private-key credential \"%s\" has no key content or path", row.Name))
 	}
 	auth.KeyPEM = []byte(*payload.Key)
 	return auth, nil
+}
+
+// requireLocalKeyFiles names a key or certificate file that is missing here: a path belongs to the machine that saved
+// it, so after a sync it may not exist on this one.
+func requireLocalKeyFiles(auth ssh.AuthConfig) error {
+	missing := func(path string) bool {
+		if path == "" {
+			return false
+		}
+		_, err := os.Stat(path)
+		return errors.Is(err, fs.ErrNotExist)
+	}
+	if missing(auth.KeyPath) {
+		return ipc.BadParam(msg.Errorf("The private key file %s does not exist on this machine. Choose a key file on this machine, or keep the key in the credential vault so it syncs", auth.KeyPath))
+	}
+	if missing(auth.CertPath) {
+		return ipc.BadParam(msg.Errorf("The certificate file %s does not exist on this machine. Copy it here, or change the certificate path of this host", auth.CertPath))
+	}
+	return nil
 }
 
 func (c *productionConnector) connectWinRM(ctx context.Context, options productionAssetOptions) (base.Transport, error) {

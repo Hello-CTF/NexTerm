@@ -111,11 +111,21 @@ type Service struct {
 	wakeCh      chan struct{}
 	stopping    bool
 
+	// changes, stopWatching and background follow local writes and the app's lifecycle; round and remoteWait are
+	// the requests a resume can end (resume.go).
+	changes      localChanges
+	stopWatching func()
+	background   backgroundState
+	round        interruptible
+	remoteWait   interruptible
+	resumeGrace  time.Duration
+
 	// hooksMu serializes the reload hooks run after a sync round.
 	hooksMu stdsync.Mutex
 
 	roundMu        stdsync.RWMutex
 	roundStatus    syncRoundStatus
+	cronConfirmed  cronConfirmation
 	blockedNoticed bool
 }
 
@@ -178,6 +188,10 @@ func New(db *store.Store, credentialVault *vault.Vault, options ...Option) *Serv
 	s.engine = NewEngine(db, credentialVault, s.logger)
 	s.engine.aiShared = s.desktop
 	s.engine.deviceInstall = s.deviceInstall
+	s.changes.delay, s.resumeGrace = localChangeDelay, defaultResumeGrace
+	if db != nil {
+		s.watchLocalChanges()
+	}
 	if credentialVault != nil {
 		// Wake a background sync round immediately after the vault unlocks: a vault locked at startup no longer waits for the next period.
 		credentialVault.AddUnlockListener(s.wake)
@@ -241,25 +255,27 @@ func (s *Service) watchRemote(ctx context.Context) {
 	handled, seenCursor := "", ""
 	backoff := time.Second
 	for ctx.Err() == nil {
-		client, cursorHead, ok, err := s.engine.remoteWaitTarget(ctx)
+		waitCtx, done := s.remoteWait.begin(ctx)
+		client, cursorHead, ok, err := s.engine.remoteWaitTarget(waitCtx)
 		if err != nil || !ok {
-			if sleepContext(ctx, remoteWaitIdleRetry) != nil {
-				return
-			}
+			_ = sleepContext(waitCtx, remoteWaitIdleRetry)
+			done()
 			continue
 		}
 		if cursorHead != seenCursor {
 			seenCursor, handled = cursorHead, cursorHead
 		}
-		response, err := client.wait(ctx, handled)
-		switch {
-		case ctx.Err() != nil:
-			return
-		case err != nil:
-			if sleepContext(ctx, backoff) != nil {
-				return
-			}
+		response, err := client.wait(waitCtx, handled)
+		if err != nil && !interrupted(waitCtx) {
+			_ = sleepContext(waitCtx, backoff)
 			backoff = min(backoff*2, remoteWaitMaxBackoff)
+		}
+		resumed := interrupted(waitCtx)
+		done()
+		if resumed {
+			backoff = time.Second
+		}
+		if err != nil {
 			continue
 		}
 		backoff = time.Second
@@ -296,7 +312,13 @@ func (s *Service) syncBackground(ctx context.Context) {
 		return
 	}
 	wasLoggedIn := s.engine.hasSession()
-	_, syncErr := s.Sync(ctx)
+	roundCtx, done := s.round.begin(ctx)
+	_, syncErr := s.Sync(roundCtx)
+	resumed := interrupted(roundCtx)
+	done()
+	if syncErr != nil && resumed {
+		return
+	}
 	if syncErr != nil && ctx.Err() == nil {
 		if paused, _ := vaultPauseState(syncErr); !paused {
 			s.engine.logger.Warn("background sync failed", "error", syncErr)
@@ -430,6 +452,7 @@ func (s *Service) probePersistedSession(ctx context.Context, secret linkSecret) 
 }
 
 func (s *Service) Shutdown(ctx context.Context) error {
+	s.stopLocalChanges()
 	s.lifecycleMu.Lock()
 	s.stopping = true
 	cancel := s.cancel
@@ -888,8 +911,9 @@ func syncReportChanged(report SyncReport) bool {
 
 // Sync runs one full sync round (reconcile -> pull and merge -> push) with the saved link.
 func (s *Service) Sync(ctx context.Context) (report SyncReport, returnErr error) {
+	started := time.Now()
 	s.roundMu.Lock()
-	s.roundStatus.LastAttemptAt = time.Now()
+	s.roundStatus.LastAttemptAt = started
 	s.roundStatus.Warnings = nil
 	s.roundStatus.Paused = false
 	s.roundStatus.VaultLocked = false
@@ -897,6 +921,9 @@ func (s *Service) Sync(ctx context.Context) (report SyncReport, returnErr error)
 	defer func() {
 		s.roundMu.Lock()
 		defer s.roundMu.Unlock()
+		if returnErr != nil && interrupted(ctx) {
+			return
+		}
 		s.roundStatus.Warnings = append([]string(nil), report.Warnings...)
 		if returnErr != nil {
 			s.roundStatus.LastError = returnErr.Error()
@@ -910,6 +937,9 @@ func (s *Service) Sync(ctx context.Context) (report SyncReport, returnErr error)
 		s.blockedNoticed = false
 	}()
 	report, syncErr := s.syncRound(ctx)
+	if syncErr == nil {
+		s.settleCronAdoptions(ctx, started, report)
+	}
 	// The hooks only reload local state, so they run after engine.opMu is released.
 	s.hooksMu.Lock()
 	defer s.hooksMu.Unlock()
@@ -947,8 +977,10 @@ func (s *Service) syncRound(ctx context.Context) (SyncReport, error) {
 	if secret.URL == "" || secret.Username == "" || secret.Password == "" {
 		return SyncReport{}, ipc.NewError(ipc.CodeBadParam, msg.T("A sync link requires the URL, username and passphrase to be configured together"))
 	}
-	report, syncErr := s.engine.syncLocked(ctx, remoteConfigFromSecret(secret))
-	s.recordProbe(ctx, secret, syncErr)
+	report, syncErr := s.engine.syncLocked(applyingRemote(ctx), remoteConfigFromSecret(secret))
+	if syncErr == nil || !interrupted(ctx) {
+		s.recordProbe(ctx, secret, syncErr)
+	}
 	return report, syncErr
 }
 
@@ -986,6 +1018,8 @@ type Status struct {
 	Warnings      []string  `json:"warnings,omitempty"`
 	Paused        bool      `json:"paused"`
 	VaultLocked   bool      `json:"vaultLocked"`
+	// Ignored counts the account's objects this device skips because their sync switch is off here, by switch.
+	Ignored map[string]int `json:"ignored,omitempty"`
 }
 
 func (s *Service) Status(ctx context.Context) (Status, error) {
@@ -1034,6 +1068,7 @@ func (s *Service) Status(ctx context.Context) (Status, error) {
 		if err == nil {
 			status.Head = cursor.Head
 			status.Seq = cursor.Seq
+			status.Ignored = cursor.Ignored
 		}
 	}
 	return status, nil

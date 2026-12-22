@@ -20,7 +20,8 @@ import (
 
 func newAIOwnerRPCFixture(t *testing.T) (*accountFixture, *store.Store, *syncservice.Service) {
 	t.Helper()
-	database, _, syncService := newRealSyncService(t)
+	broker := NewEventBroker()
+	database, _, syncService := newRealSyncService(t, syncservice.WithEvents(broker))
 	dispatcher := ipc.NewDispatcher()
 	if err := syncService.RegisterCommands(dispatcher); err != nil {
 		t.Fatal(err)
@@ -34,6 +35,7 @@ func newAIOwnerRPCFixture(t *testing.T) (*accountFixture, *store.Store, *syncser
 	config.Options.Auth = AuthOn
 	config.Accounts = account.New(database.GORM())
 	config.Dispatcher = dispatcher
+	config.Events = broker
 	config.GatewayAuthKey = "gateway-secret"
 	server, httpServer := newTestHTTP(t, config)
 	return &accountFixture{
