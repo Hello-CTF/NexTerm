@@ -30,7 +30,7 @@ type Partial struct {
 	// Otherwise it collects in a hidden file beside the target, which it replaces once complete.
 	InPlace bool
 
-	path    string
+	localStaging
 	source  sourceIdentity
 	arrived int64
 }
@@ -38,11 +38,13 @@ type Partial struct {
 // Path is the file an interrupted transfer left behind, on the side it was writing to; empty when there is none.
 func (p *Partial) Path() string { return p.path }
 
-func (p *Partial) discardLocal() {
-	if !p.InPlace {
+// DiscardDownload deletes the hidden file of an interrupted download. What was written straight to a target stays:
+// it is not ours to delete.
+func (p *Partial) DiscardDownload() {
+	if p.target != "" {
 		_ = os.Remove(p.path)
 	}
-	p.path = ""
+	p.localStaging = localStaging{}
 }
 
 // sourceIdentity tells whether a source is still the one an earlier attempt read.
@@ -245,64 +247,88 @@ func samePrefix(ctx context.Context, left, right io.Reader, size int64) (bool, e
 	return true, ctx.Err()
 }
 
-// localStaging is where a download collects before it replaces target; target is empty when it writes in place.
+// localStaging is where a transfer collects. A download keeps the target it replaces once complete with it, and the
+// mode that file had; target is empty when it writes in place.
 type localStaging struct {
 	path   string
 	target string
 	mode   os.FileMode
 }
 
-// stageDownload plans a hidden file beside the target. Links are followed as a plain write would follow them, and a
-// target that is no regular file (a device, a folder, a dangling link) is written, or refused, in place.
-func stageDownload(target string) localStaging {
+// stageDownload creates a hidden file beside the target; announce hears of it first. Links are followed as a plain
+// write would follow them. Written, or refused, in place are a target that is no regular file (a device, a folder, a
+// dangling link), one that a new file could not stand in for (it has other names or another owner), and one in a
+// folder that takes no new file. A target that cannot be written is refused here, before anything is transferred.
+func stageDownload(target string, announce func(path string)) (localStaging, error) {
 	inPlace := localStaging{path: target}
 	info, err := os.Lstat(target)
 	if err == nil && info.Mode()&os.ModeSymlink != 0 {
 		resolved, err := filepath.EvalSymlinks(target)
 		if err != nil {
-			return inPlace
+			return inPlace, nil
 		}
 		target = resolved
 		info, err = os.Lstat(target)
 		if err != nil {
-			return inPlace
+			return inPlace, nil
 		}
 	}
 	staging := localStaging{path: chunked.StagingPath(target, ids.New(), "commit"), target: target}
 	if err == nil {
 		if !info.Mode().IsRegular() {
-			return inPlace
+			return inPlace, nil
+		}
+		existing, err := os.OpenFile(target, os.O_WRONLY, 0)
+		if err != nil {
+			return localStaging{}, err
+		}
+		replaceable := canReplace(existing)
+		_ = existing.Close()
+		if !replaceable {
+			return inPlace, nil
 		}
 		staging.mode = info.Mode().Perm()
 	}
-	return staging
+	if announce != nil {
+		announce(staging.path)
+	}
+	file, err := os.OpenFile(staging.path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
+	if errors.Is(err, os.ErrPermission) {
+		return inPlace, nil
+	}
+	if err != nil {
+		return localStaging{}, err
+	}
+	return staging, file.Close()
 }
+
+// chmodFile lets a test stand in for a file system that refuses modes.
+var chmodFile = os.Chmod
 
 func (s localStaging) commit() error {
 	if s.target == "" {
 		return nil
 	}
-	if s.mode != 0 {
-		if err := os.Chmod(s.path, s.mode); err != nil {
-			return err
-		}
+	if info, err := os.Stat(s.path); err == nil && s.mode != 0 && info.Mode().Perm() != s.mode {
+		// Some file systems refuse modes. The complete content matters more than the mode.
+		_ = chmodFile(s.path, s.mode)
 	}
 	return replaceFile(s.path, s.target)
 }
 
-// ReplaceFile runs write on a hidden file beside target and puts it in the place of target once write succeeded; what
-// target held stays untouched until then.
-func ReplaceFile(target string, write func(path string) error) error {
-	staging := stageDownload(target)
-	if err := write(staging.path); err != nil {
-		if staging.target != "" {
-			_ = os.Remove(staging.path)
-		}
+// ReplaceFile runs write on a hidden file beside target, which announce hears of first, and puts it in the place of
+// target once write succeeded; what target held stays untouched until then. Where stageDownload has to write in place,
+// so does write.
+func ReplaceFile(target string, announce func(path string), write func(path string) error) error {
+	staging, err := stageDownload(target, announce)
+	if err != nil {
 		return err
 	}
-	if err := staging.commit(); err != nil {
+	if err = write(staging.path); err == nil {
+		err = staging.commit()
+	}
+	if err != nil && staging.target != "" {
 		_ = os.Remove(staging.path)
-		return err
 	}
-	return nil
+	return err
 }

@@ -12,7 +12,6 @@ import {
   pickDownloadTarget,
   promptText,
 } from "../../ui/dialogs";
-import { isAndroidShell } from "../../ui/mobileDownload";
 import { pickMultiFileUpload } from "./transferActions";
 import { ContextMenu, type ContextMenuState, type MenuItem } from "../../ui/ContextMenu";
 import { isImeKeyEvent } from "../../ui/DialogHost";

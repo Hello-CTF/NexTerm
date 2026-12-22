@@ -36,6 +36,8 @@ type TransferOptions struct {
 	// Partial connects the attempts of one transfer. Without it an interrupted upload leaves nothing behind and a
 	// download writes straight to its target.
 	Partial *Partial
+	// Staging hears of the hidden file a download is about to create, so that it can be found after a crash.
+	Staging func(path string)
 }
 
 type localPathMapper interface {
@@ -308,7 +310,7 @@ func Download(ctx context.Context, source base.FileSystem, remotePath, localPath
 			}
 		}
 		if offset == 0 {
-			partial.discardLocal()
+			partial.DiscardDownload()
 			// The comparison may have read from the source.
 			_ = remote.Close()
 			if remote, err = source.OpenRead(ctx, remotePath); err != nil {
@@ -319,34 +321,29 @@ func Download(ctx context.Context, source base.FileSystem, remotePath, localPath
 			}
 		}
 	}
-	staging := localStaging{path: targetPath}
-	if !partial.InPlace {
-		staging = stageDownload(targetPath)
-	}
-	if partial.path != "" {
-		staging.path = partial.path
-	}
-	writePath := staging.path
-	finished := false
-	defer func() {
-		switch {
-		case finished:
-			partial.path = ""
-		case options.Partial != nil && transferred >= resumableBytes && !identity.modTime.IsZero():
-			partial.path, partial.source, partial.arrived = writePath, identity, transferred
-		default:
-			partial.path = ""
-			if writePath != targetPath {
-				_ = os.Remove(writePath)
+	staging := partial.localStaging
+	if staging.path == "" {
+		staging.path = targetPath
+		if !partial.InPlace {
+			if staging, err = stageDownload(targetPath, options.Staging); err != nil {
+				return 0, err
 			}
 		}
-	}()
-	local, err := destination.OpenWrite(ctx, writePath, offset > 0)
-	if err != nil && staging.target != "" && offset == 0 && errors.Is(err, os.ErrPermission) {
-		// A folder that takes no new file may still hold a file that can be written.
-		staging, writePath = localStaging{path: targetPath}, targetPath
-		local, err = destination.OpenWrite(ctx, writePath, false)
 	}
+	finished := false
+	defer func() {
+		partial.localStaging = staging
+		switch {
+		case finished:
+			partial.localStaging = localStaging{}
+		case options.Partial != nil && (partial.InPlace || staging.target != "") && transferred >= resumableBytes && !identity.modTime.IsZero():
+			partial.source, partial.arrived = identity, transferred
+		default:
+			// This also covers a file of the user written in place: nothing may continue in it, or delete it, later.
+			partial.DiscardDownload()
+		}
+	}()
+	local, err := destination.OpenWrite(ctx, staging.path, offset > 0)
 	if err != nil {
 		return offset, err
 	}

@@ -129,12 +129,12 @@ func registerMobileSaveCommands(dispatcher *ipc.Dispatcher) error {
 }
 
 // beginMobileSave tracks a download into the app download directory, so that it is published even when the page that
-// asked for it is gone by the time it completes.
-func beginMobileSave(staged StagedBlobResolver, path string) (ended func(complete bool)) {
-	if staged != nil {
-		return func(bool) {}
+// asked for it is gone by the time it completes. tracked is false for every other target.
+func beginMobileSave(staged StagedBlobResolver, path string) (tracked bool, ended func(complete bool)) {
+	if staged != nil || !mobileSaves().Tracks(path) {
+		return false, func(bool) {}
 	}
-	return mobileSaves().Begin(path)
+	return true, mobileSaves().Begin(path)
 }
 
 func mobileSaveError(err error) error {

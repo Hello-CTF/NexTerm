@@ -140,7 +140,7 @@ vi.mock("../../ipc/commands", () => ({
 
 import { downloadToFolder, FOLDER_DOWNLOAD_MAX_ENTRIES, folderDownloadAvailable, startFolderDownload } from "../../features/files/folderDownload";
 import { formatEta } from "../../features/files/fileProgress";
-import { clearFinishedTransfers, resetTransferQueue, transferEta, useTransferStore } from "../../features/files/transferStore";
+import { cancelTransferTask, clearFinishedTransfers, resetTransferQueue, transferEta, useTransferStore } from "../../features/files/transferStore";
 
 function file(path: string, size: number, mtime: number): Entry {
   return { name: path.slice(path.lastIndexOf("/") + 1), path, kind: "file", size, mtime, ...META };
@@ -388,6 +388,24 @@ describe("downloadToFolder", () => {
     expect(b?.text).toContain("permission denied");
   });
 
+  it("asks about files another download is still going to write and never writes one twice at a time", async () => {
+    h.windows = true;
+    h.holdDownloads = true;
+    h.choice = "overwrite";
+    h.local["/dl"] = { kind: "dir", entries: [] };
+    await downloadToFolder({ sessionId: "s1", entries: [top] });
+    await downloadToFolder({ sessionId: "s1", entries: [file("/other/TOP.txt", 7, 1000)] });
+    expect(h.choices).toHaveLength(1);
+    expect(h.choices[0]).toContain("TOP.txt");
+    await vi.waitFor(() => expect(h.held).toHaveLength(1));
+    expect(useTransferStore.getState().tasks.map((task) => task.status)).toEqual(["running", "queued"]);
+    h.held.splice(0)[0]();
+    await vi.waitFor(() => expect(h.downloads).toEqual(["/r/top.txt->/dl/top.txt", "/other/TOP.txt->/dl/top.txt"]));
+    h.choice = "rename";
+    await downloadToFolder({ sessionId: "s1", entries: [top] });
+    expect(useTransferStore.getState().tasks[2].localPath).toBe("/dl/top (1).txt");
+  });
+
   it("lets queued folder downloads be cancelled", async () => {
     h.holdDownloads = true;
     const many = Array.from({ length: 6 }, (_, i) => file(`/r/f${i}`, 1, 1));
@@ -456,10 +474,21 @@ describe("on Android", () => {
       "/r/proj/sub/b.txt->/app/Download/proj/sub/b.txt",
     ]);
     expect(h.created).toHaveLength(1);
-    expect([...h.saves].sort()).toEqual([
-      "settle /app/Download/proj/a.txt false",
-      "settle /app/Download/proj/sub/b.txt false",
-    ]);
+    expect(h.saves).toEqual([]);
+  });
+
+  it("leaves the file in the app folder alone when a waiting overwrite is cancelled and cleared", async () => {
+    states.set("*", "unsupported");
+    h.holdDownloads = true;
+    h.choice = "overwrite";
+    h.local["/app/Download"] = { kind: "dir", entries: [{ name: "top.txt", kind: "file", size: 1, mtimeMs: 1 }] };
+    await downloadToFolder({ sessionId: "s1", entries: [top] });
+    await downloadToFolder({ sessionId: "s1", entries: [top] });
+    expect(useTransferStore.getState().tasks.map((task) => task.status)).toEqual(["running", "queued"]);
+    cancelTransferTask(useTransferStore.getState().tasks[1].id);
+    clearFinishedTransfers("global");
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(h.saves).toEqual([]);
   });
 
   it("deletes what a failed file left once it is cleared", async () => {
@@ -502,7 +531,7 @@ describe("transfer rate", () => {
 describe("folder download availability", () => {
   it.each([
     ["Mozilla/5.0 (iPhone; CPU iPhone OS 26_0 like Mac OS X)", true],
-    ["Mozilla/5.0 (Linux; Android 15; Pixel 9)", false],
+    ["Mozilla/5.0 (Linux; Android 15; Pixel 9)", true],
     ["Mozilla/5.0 (X11; Linux x86_64)", true],
   ])("%s: %s", (userAgent, available) => {
     const spy = vi.spyOn(navigator, "userAgent", "get").mockReturnValue(userAgent);

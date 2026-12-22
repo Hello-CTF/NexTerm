@@ -224,8 +224,39 @@ func TestMobileSavesKeepTheFoldersOfAFolderDownload(t *testing.T) {
 	if err != nil || len(list) != 1 || list[0].Name != "proj/a.txt" || list[0].State != MobileSaveReady {
 		t.Fatalf("pending = %+v, %v; want the finished file under its place in the folder", list, err)
 	}
-	if saves.Tracks(filepath.Join(filepath.Dir(root), "x")) || !saves.Tracks(first) {
-		t.Fatal("Tracks must cover the download folder only")
+}
+
+func TestMobileSavesLeaveFilesTheyDidNotMake(t *testing.T) {
+	root := t.TempDir()
+	saves := NewMobileSaves(root, filepath.Join(t.TempDir(), "ledger"))
+	kept, foreign := filepath.Join(root, "proj", "a.txt"), filepath.Join(root, "dl-aaaaaaaa", "a.txt")
+	for _, path := range []string{kept, foreign} {
+		writeSaved(t, path)
+		if saves.Tracks(path) {
+			t.Fatalf("%s was there before and is no download of the ledger", path)
+		}
+		if err := saves.Settle(path, true); err != nil || !fileExists(path) {
+			t.Fatalf("discarding a download that never ran deleted %s (%v)", path, err)
+		}
+	}
+	for path, want := range map[string]bool{
+		filepath.Join(filepath.Dir(root), "x"):           false,
+		filepath.Join(root, "proj", "new.txt"):           false,
+		filepath.Join(root, "dl-aaaaaaaa", "sub", "new"): true,
+	} {
+		if got := saves.Tracks(path); got != want {
+			t.Fatalf("Tracks(%s) = %v", path, got)
+		}
+	}
+	own := filepath.Join(root, "dl-bbbbbbbb", "a.txt")
+	end := saves.Begin(own)
+	writeSaved(t, own)
+	end(false)
+	if !saves.Tracks(own) {
+		t.Fatal("a second attempt must continue in the file of the first")
+	}
+	if err := saves.Settle(own, true); err != nil || fileExists(own) {
+		t.Fatalf("the unfinished file stayed (%v)", err)
 	}
 }
 

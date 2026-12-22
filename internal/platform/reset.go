@@ -27,7 +27,7 @@ var LocalDataEntries = []string{
 	"helper-cache",
 	"update",
 	"durable",
-	"pending-saves",
+	"download-staging",
 	"chunked-staging-targets.json",
 	"forward-recovery.json",
 	"known_hosts.json",

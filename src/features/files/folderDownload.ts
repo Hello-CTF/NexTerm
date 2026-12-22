@@ -2,7 +2,7 @@
 // app folder and moves each finished file to Downloads/NexTerm. The browser has no writable folder target (WebKitGTK
 // lacks the File System Access API), so it keeps per-file downloads and the tar.gz folder download.
 
-import { isMac, isWindows } from "../../app/platform";
+import { isWindows } from "../../app/platform";
 import { useUi } from "../../app/store";
 import { fsApi, localFileApi } from "../../ipc/commands";
 import { WEB } from "../../ipc/env";
@@ -16,7 +16,7 @@ import { joinNames } from "../../ui/listText";
 import { mapLimit } from "./mapLimit";
 import { LIST_PARALLEL } from "./transferActions";
 import { takenNames, uniqueRemoteName, type TakenNames } from "./transferQueue";
-import { enqueueDownloadBatch, type DownloadItem, type SkippedItem } from "./transferStore";
+import { enqueueDownloadBatch, localCaseInsensitive, unfinishedDownloadPaths, type DownloadItem, type SkippedItem } from "./transferStore";
 
 export type DownloadConflictPolicy = "skip" | "overwrite" | "newer" | "rename";
 
@@ -47,10 +47,6 @@ export type FolderDownloadOutcome =
 export function folderDownloadAvailable(): boolean {
   // iOS keeps the access to a picked folder for as long as the app runs, which the queue does not outlive either.
   return !WEB;
-}
-
-function localCaseInsensitive(): boolean {
-  return isWindows() || isMac() || isAndroidShell();
 }
 
 // A remote name that is not a single plain local path segment would escape or reshape the target folder.
@@ -195,6 +191,19 @@ function findLocal(entries: LocalEntry[] | undefined, name: string, caseInsensit
   return entries.find((entry) => (caseInsensitive ? entry.name.toLowerCase() : entry.name) === folded);
 }
 
+// addUnfinishedDownloads lists the files that queued and running downloads are still going to write, so that another
+// download into the same folder asks about them too.
+function addUnfinishedDownloads(local: Map<string, LocalDir>, ci: boolean): void {
+  const fold = (path: string) => (ci ? path.toLowerCase() : path);
+  const dirs = new Map([...local].map(([path, dir]) => [fold(path), dir]));
+  for (const path of unfinishedDownloadPaths()) {
+    const name = path.slice(Math.max(path.lastIndexOf("/"), path.lastIndexOf("\\")) + 1);
+    const dir = dirs.get(fold(parentLocal(path)));
+    // Its size and time are unknown until it is done, so that it never counts as up to date.
+    if (dir && !findLocal(dir.entries, name, ci)) dir.entries.push({ name, kind: "file", size: -1, mtimeMs: 0 });
+  }
+}
+
 // planFolderDownload maps the remote tree onto the picked local folder, settling every conflict with one answer.
 async function planFolderDownload(root: string, token: string, tree: RemoteTree): Promise<{ ready: DownloadItem[]; skipped: SkippedItem[]; dirs: string[] } | null> {
   const ci = localCaseInsensitive();
@@ -209,6 +218,7 @@ async function planFolderDownload(root: string, token: string, tree: RemoteTree)
     }
   }
   const local = await inspectLocalDirs(token, [...neededDirs.keys()]);
+  addUnfinishedDownloads(local, ci);
   // A folder the download needs is occupied by a file (or link) in the local tree: nothing below it can be written.
   const blocked = new Map<string, string>();
   for (const [path] of neededDirs) {

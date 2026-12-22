@@ -92,9 +92,11 @@ type fsChunkUploadRegistry struct {
 	reapFilesystem func(context.Context, string, string) (base.FileSystem, error)
 	// targetsPath persists seen staging targets so crash leftovers stay
 	// discoverable after a restart; empty disables persistence.
-	targetsPath   string
-	targets       []fsStagingTargetRecord
-	targetsLoaded bool
+	targetsPath string
+	// downloadStaging is set on a desktop or mobile app.
+	downloadStaging *downloadStagingRecord
+	targets         []fsStagingTargetRecord
+	targetsLoaded   bool
 }
 
 // fsStagingTargetRecord is one persisted staging directory: which owner
@@ -520,7 +522,14 @@ func (r *fsChunkUploadRegistry) Close(context.Context) error {
 	return err
 }
 
-func (r *fsChunkUploadRegistry) Start(context.Context) error { return nil }
+// Start deletes what the downloads of an earlier process left. It runs after the check for another running instance,
+// whose files must stay.
+func (r *fsChunkUploadRegistry) Start(context.Context) error {
+	leftovers := r.downloadStaging.recorded()
+	// A file on a slow or missing drive must not hold up the start.
+	go r.downloadStaging.remove(leftovers)
+	return nil
+}
 
 func (r *fsChunkUploadRegistry) Shutdown(ctx context.Context) error { return r.Close(ctx) }
 

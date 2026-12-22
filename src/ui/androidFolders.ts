@@ -126,18 +126,14 @@ export async function createPublicFolder(path: string): Promise<boolean> {
 
 // finishFolderFile completes one file of a folder download. An empty publishName keeps it in the app folder.
 export async function finishFolderFile(path: string, publishName: string): Promise<{ where: string; share?: DownloadShare }> {
-  if (publishName === "") {
-    const { localFileApi } = await import("../ipc/commands");
-    await localFileApi.settleSave(path, false);
-    return { where: path };
-  }
+  if (publishName === "") return { where: path };
   const share = await publishAndroidFile(path, publishName);
   if (!share.published) return { where: share.source, share };
   const folder = publishName.includes("/") ? `/${publishName.slice(0, publishName.lastIndexOf("/"))}` : "";
   return { where: `${ANDROID_PUBLIC_FOLDER}${folder}`, share };
 }
 
-// discardFolderFile deletes what an unfinished file of a folder download left.
+// discardFolderFile deletes what an unfinished file left that was to be published.
 export async function discardFolderFile(path: string): Promise<void> {
   const { localFileApi } = await import("../ipc/commands");
   await localFileApi.settleSave(path, true);

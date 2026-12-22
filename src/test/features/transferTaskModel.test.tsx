@@ -62,6 +62,9 @@ import {
   clearFinishedTransfers as clearFinishedTransfersAction,
   enqueueDownload as enqueueDownloadAction,
   enqueueUploads as enqueueUploadsAction,
+  cancelTransferTask,
+  cancelTransfers,
+  restartTransferTask,
   resetTransferQueue as resetTransferQueueAction,
   useTransferStore,
 } from "../../features/files/transferStore";
@@ -544,6 +547,76 @@ describe("transfer task scheduling and progress", () => {
     await waitFor(() => expect(mocks.discardStaged).toHaveBeenCalledWith("/staged/old"));
     expect(mocks.finishSave).not.toHaveBeenCalled();
   });
+
+  it("reset has the backend forget what an active transfer kept once it settles", async () => {
+    const active = deferred<number>();
+    mocks.download.mockReturnValueOnce(active.promise);
+    enqueueDownload("s1", { remotePath: "/remote/a", localPath: "/staged/a" });
+    await waitFor(() => expect(mocks.download).toHaveBeenCalledTimes(1));
+    const { id } = useTransferStore.getState().tasks[0];
+    resetTransferQueue();
+    expect(mocks.discardTransfer).not.toHaveBeenCalled();
+    active.reject(new Error("lost"));
+    await waitFor(() => expect(mocks.discardTransfer).toHaveBeenCalledWith(id));
+  });
+
+  it("never runs two downloads into one local file at a time", async () => {
+    const first = deferred<number>();
+    mocks.download.mockReturnValueOnce(first.promise).mockResolvedValueOnce(1);
+    enqueueDownload("s1", { remotePath: "/remote/a", localPath: "/staged/same" });
+    enqueueDownload("s2", { remotePath: "/remote/b", localPath: "/staged/same" });
+    await waitFor(() => expect(mocks.download).toHaveBeenCalledTimes(1));
+    expect(useTransferStore.getState().tasks[1].status).toBe("queued");
+    first.resolve(1);
+    await waitFor(() => expect(useTransferStore.getState().tasks.map((task) => task.status)).toEqual(["done", "done"]));
+  });
+
+  it.each(["staging_quota", "too_large"])("waits for space on the server while other transfers hold it, and fails without them (%s)", async (reason) => {
+    const quota = { code: "internal", message: "full", detail: { resource: "local_staging", reason } };
+    const other = deferred<number>();
+    mocks.download.mockReturnValueOnce(other.promise).mockRejectedValueOnce(quota).mockRejectedValueOnce(quota);
+    enqueueDownload("s1", { remotePath: "/remote/big", localPath: "/staged/big" });
+    enqueueDownload("s1", { remotePath: "/remote/next", localPath: "/staged/next" });
+    await waitFor(() => expect(mocks.download).toHaveBeenCalledTimes(2));
+    await act(flush);
+    expect(useTransferStore.getState().tasks.map((task) => task.status)).toEqual(["running", "queued"]);
+    expect(mocks.download).toHaveBeenCalledTimes(2);
+    expect(mocks.discardStaged).not.toHaveBeenCalled();
+    other.resolve(1);
+    await waitFor(() => expect(useTransferStore.getState().tasks.map((task) => task.status)).toEqual(["done", "failed"]));
+    expect(mocks.download).toHaveBeenCalledTimes(3);
+  });
+
+  it("does not leave downloads waiting for each other when the server refuses all of them at once", async () => {
+    const quota = { code: "internal", message: "full", detail: { resource: "local_staging", reason: "staging_quota" } };
+    mocks.download.mockRejectedValue(quota);
+    enqueueDownload("s1", { remotePath: "/remote/a", localPath: "/staged/a" });
+    enqueueDownload("s1", { remotePath: "/remote/b", localPath: "/staged/b" });
+    await waitFor(() => expect(useTransferStore.getState().tasks.map((task) => task.status)).toEqual(["failed", "failed"]));
+    expect(mocks.download.mock.calls.length).toBeLessThanOrEqual(5);
+  });
+
+  it("restarts a waiting browser upload cancelled by either button from its file", async () => {
+    const cancels: [string, (id: string) => void][] = [["one", cancelTransferTask], ["all", () => cancelTransfers("global")]];
+    for (const [name, cancel] of cancels) {
+      const blocker = deferred<number>();
+      mocks.upload.mockReturnValueOnce(blocker.promise);
+      enqueueUploads("s1", [
+        { localPath: "/staged/blocker", remotePath: `/remote/${name}` },
+        { localPath: `/staged/${name}`, remotePath: `/remote/${name}`, file: new File(["x"], "x") },
+      ]);
+      const { id } = useTransferStore.getState().tasks.at(-1)!;
+      act(() => cancel(id));
+      expect(mocks.discardStaged).toHaveBeenCalledWith(`/staged/${name}`);
+      blocker.resolve(1);
+      await act(flush);
+      mocks.stageFile.mockResolvedValueOnce({ id: name, path: `/staged/again-${name}` });
+      mocks.upload.mockResolvedValueOnce(1);
+      await act(() => restartTransferTask(id));
+      await waitFor(() => expect(useTransferStore.getState().tasks.at(-1)!.status).toBe("done"));
+      expect(mocks.upload.mock.calls.at(-1)![1]).toBe(`/staged/again-${name}`);
+    }
+  });
 });
 
 describe("transfer resume eligibility", () => {
@@ -639,6 +712,23 @@ describe("transfer resume eligibility", () => {
       expect(mocks.upload).toHaveBeenNthCalledWith(2, "s1", "/staged/empty", "/remote/empty", false, task.id, expect.any(String)),
     );
     await waitFor(() => expect(useTransferStore.getState().tasks[0].status).toBe("done"));
+  });
+
+  it("repeats only the last step of a download that arrived whole, and discards it when cleared", async () => {
+    const first = deferred<number>();
+    mocks.download.mockReturnValueOnce(first.promise).mockRejectedValueOnce(new Error("rename failed"));
+    mountPanel();
+    enqueueDownload("s1", { remotePath: "/remote/open", localPath: "/staged/open" });
+    await waitFor(() => expect(mocks.download).toHaveBeenCalledTimes(1));
+    const { id } = useTransferStore.getState().tasks[0];
+    emitProgress(id, 100, 100);
+    first.reject(new Error("rename failed"));
+    await waitFor(() => expect(useTransferStore.getState().tasks[0].status).toBe("failed"));
+    clickResume();
+    await waitFor(() => expect(mocks.download).toHaveBeenNthCalledWith(2, "s1", "/remote/open", "/staged/open", true, id, expect.any(String)));
+    await waitFor(() => expect(useTransferStore.getState().tasks[0].status).toBe("failed"));
+    clearFinishedTransfers("global");
+    expect(mocks.discardTransfer).toHaveBeenCalledWith(id);
   });
 
   it("offers a full restart after cancellation at 100 percent", async () => {
