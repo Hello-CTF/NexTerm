@@ -58,8 +58,9 @@ export function mobileLdflags({ platform, production, version, commit }) {
   // with its linkname check off, as anet documents.
   const linkname = platform === "android" ? "-checklinkname=0 " : "";
   const stamp = `${linkname}-X ${VERSION_PACKAGE}.Version=${version} -X ${VERSION_PACKAGE}.Commit=${commit}`;
-  if (production) return `-tags production,${platform} -trimpath -buildvcs=false -ldflags="-s -w ${stamp}"`;
-  return `-tags ${platform},debug -buildvcs=false -gcflags=all="-l" -ldflags="${stamp}"`;
+  // helperbundle embeds the staged SSH helpers (scripts/lib/mobile-helpers.mjs).
+  if (production) return `-tags production,helperbundle,${platform} -trimpath -buildvcs=false -ldflags="-s -w ${stamp}"`;
+  return `-tags ${platform},helperbundle,debug -buildvcs=false -gcflags=all="-l" -ldflags="${stamp}"`;
 }
 
 export function renderStampedMobileConfig(text, version) {

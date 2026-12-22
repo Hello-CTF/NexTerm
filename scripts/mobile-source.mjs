@@ -4,6 +4,7 @@
 //   node scripts/mobile-source.mjs commit
 //   node scripts/mobile-source.mjs ldflags --platform=android|ios [--production=true|false]
 //   node scripts/mobile-source.mjs stamp [--config=build/config.yml] [--out=build/config.stamp.yml]
+//   node scripts/mobile-source.mjs helpers [--helpers-dir=target/go-build]
 //   node scripts/mobile-source.mjs config [--config=build/config.yml] [--out=build/config.stamp.yml]
 //
 // `stamp` writes the release version into an ignored generated config
@@ -11,7 +12,8 @@
 // stamped release tree stays clean and the commit embedded by `ldflags`
 // matches the frontend dist manifest exactly. `config` prints the config the
 // wails generators should consume: the stamp when present, the tracked config
-// otherwise.
+// otherwise. `helpers` stages the SSH helpers that the apps embed; a release
+// build (NEXTERM_RELEASE_VERSION set) fails without them.
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -25,11 +27,13 @@ import {
   sourceState,
   stampMobileConfig,
 } from "./lib/mobile.mjs";
+import { MOBILE_HELPER_BUNDLE_PATH, stageMobileHelpers } from "./lib/mobile-helpers.mjs";
 
 const HELP = `usage:
   node scripts/mobile-source.mjs commit
   node scripts/mobile-source.mjs ldflags --platform=android|ios [--production=true|false]
   node scripts/mobile-source.mjs stamp [--config=${MOBILE_CONFIG_PATH}] [--out=${MOBILE_STAMP_CONFIG_PATH}]
+  node scripts/mobile-source.mjs helpers [--helpers-dir=target/go-build]
   node scripts/mobile-source.mjs config [--config=${MOBILE_CONFIG_PATH}] [--out=${MOBILE_STAMP_CONFIG_PATH}]`;
 
 function main() {
@@ -72,6 +76,18 @@ function main() {
         version,
       });
       process.stdout.write(`${stampPath}: stamped ${count} version field${count === 1 ? "" : "s"} with ${version}; tracked ${configPath} is untouched\n`);
+      break;
+    }
+    case "helpers": {
+      const release = process.env.NEXTERM_RELEASE_VERSION || "";
+      const size = stageMobileHelpers({
+        root,
+        helpersDir: path.resolve(root, options["helpers-dir"] || "target/go-build"),
+        version: release || JSON.parse(fs.readFileSync(path.join(root, "wails.json"), "utf8")).info.version,
+        commit: commitLabel(sourceState({ cwd: root })),
+        required: release !== "",
+      });
+      if (size > 0) process.stdout.write(`${MOBILE_HELPER_BUNDLE_PATH}: ${size} bytes\n`);
       break;
     }
     case "config":

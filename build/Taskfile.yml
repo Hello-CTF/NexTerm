@@ -16,6 +16,12 @@ tasks:
     cmds:
       - node scripts/mobile-source.mjs stamp
 
+  stage:mobile:helpers:
+    summary: Stage the nine SSH helpers from target/go-build that the mobile apps embed
+    # A release build fails without them; a local build warns and includes no persistent terminal component.
+    cmds:
+      - node scripts/mobile-source.mjs helpers
+
   build:frontend:
     summary: Build or consume the manifest-verified frontend project
     run: once

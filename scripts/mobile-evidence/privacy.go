@@ -30,8 +30,7 @@ func (c *checker) checkPrivacyEngine() {
 	}
 	var checked []string
 	for name, entry := range c.manifest.entries {
-		parts := strings.Split(name, "/")
-		if len(parts) != 3 || parts[0] != "lib" || parts[2] != "libwails.so" {
+		if !androidLibrary(name) {
 			continue
 		}
 		data, err := readEntry(c.handle, entry, maxExecutableBytes)

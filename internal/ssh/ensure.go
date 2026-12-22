@@ -388,14 +388,21 @@ func (r *Resolver) uploadSourceForTarget(target Target) (*UploadSource, error) {
 		}
 		return &source, nil
 	}
-	if r.Executable == "" || !strings.HasPrefix(strings.ToLower(filepath.Base(r.Executable)), "nexterm") {
-		return nil, fmt.Errorf("%w: %w for %s; configure a standalone offline helper", durable.ErrUnavailable, ErrHelperNotFound, target.ID())
-	}
 	name := "nexterm-helper-" + target.ID()
 	if target.GOOS == "windows" {
 		name += ".exe"
 	}
-	candidate := filepath.Join(filepath.Dir(r.Executable), name)
+	if r.Bundled != nil {
+		return r.bundledSource(name, inspect)
+	}
+	if r.Executable == "" || !strings.HasPrefix(strings.ToLower(filepath.Base(r.Executable)), "nexterm") {
+		return nil, fmt.Errorf("%w: %w for %s; configure a standalone offline helper", durable.ErrUnavailable, ErrHelperNotFound, target.ID())
+	}
+	return r.packagedSource(filepath.Join(filepath.Dir(r.Executable), name), inspect)
+}
+
+// packagedSource inspects a helper that belongs to this app's package.
+func (r *Resolver) packagedSource(candidate string, inspect func(string) (UploadSource, error)) (*UploadSource, error) {
 	source, err := inspect(candidate)
 	if err != nil {
 		if errors.Is(err, fs.ErrNotExist) {

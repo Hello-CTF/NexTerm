@@ -4,7 +4,8 @@
 //	go run ./scripts/mobile-evidence <package> <mobile-android|mobile-ios>
 //
 // The report is written to <package>.artifact.json. The ZIP central directory
-// is validated before any entry content is read; iOS packages are then checked
+// is validated before any entry content is read. The app binary must embed the
+// nine SSH helpers of this version and commit; iOS packages are then checked
 // for the release version, device-only Mach-O slices, an App Store provisioning
 // profile (via openssl cms) and an executable bundle binary; Android packages
 // are checked with apksigner and aapt2 when the SDK tools are available.
@@ -288,6 +289,7 @@ func (c *checker) run() error {
 	}
 	c.manifest = manifest
 	c.checkPrivacyEngine()
+	c.checkHelperBundle()
 	c.add("zip-structure", "passed", fmt.Sprintf("central directory contains %d unique safe entries totaling %d uncompressed bytes", manifest.entryCount, manifest.totalUncompressedBytes))
 	if c.id == "mobile-ios" {
 		c.checkIOS()

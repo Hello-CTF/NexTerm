@@ -207,9 +207,11 @@ func NewProduction(ctx context.Context, config ProductionConfig) (_ *Production,
 	var durableResolver session.DurableResolver
 	var sshResolver *sshdaemon.Resolver
 	executablePath, executableErr := os.Executable()
-	if executableErr == nil {
+	bundledHelpers := newBundledHelpers(runtime.GOOS, config.DataDir)
+	if executableErr == nil || bundledHelpers != nil {
 		sshResolver = &sshdaemon.Resolver{
 			Executable:           executablePath,
+			Bundled:              bundledHelpers,
 			UploadBytesPerSecond: helperUploadLimitFromEnv(config.Config.Logger),
 			CacheDir:             filepath.Join(config.DataDir, "helper-cache"),
 		}
