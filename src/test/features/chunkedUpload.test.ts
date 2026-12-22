@@ -88,6 +88,15 @@ describe("uploadChunked", () => {
     ]);
   });
 
+  it("sends a large file in large chunks", async () => {
+    const size = 16 * 1024 * 1024 + 5;
+    let received = 0;
+    mocks.begin.mockImplementationOnce(async ({ chunkSize }: { chunkSize: number }) => ({ uploadId: "upload-1", chunkSize }));
+    mocks.chunk.mockImplementation(async (input: { size: number }) => ({ received: (received += input.size), total: size }));
+    await uploadChunked(args({ size, read: async (_offset, length) => new Uint8Array(length) }));
+    expect(mocks.chunk.mock.calls.map(([input]) => input.size)).toEqual([4194304, 4194304, 4194304, 4194304, 5]);
+  });
+
   it("does not read the next chunk while the current send is unacknowledged", async () => {
     const pending = deferred<{ received: number; total: number }>();
     mocks.chunk.mockReturnValueOnce(pending.promise);

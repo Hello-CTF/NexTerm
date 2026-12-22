@@ -489,11 +489,12 @@ func (b *BlobStore) ResolveStagedPath(rel, userID string) (string, error) {
 }
 
 // ReserveStagedWrite grants the byte budget for a write the server makes into the staged file at path (as returned
-// by ResolveStagedPath) on behalf of userID: the per-file cap, reduced to what is left of the owner's staging quota.
+// by ResolveStagedPath) on behalf of userID: the per-file cap, reduced to what is left of the owner's staging quota
+// and, when size is positive, to that many bytes.
 // The budget is held against the quota, in place of the file's own size, until release is called; release is
 // idempotent, and afterwards the file counts with the size it actually reached. It fails with a user-facing error
 // when the quota is used up or the disk is past its threshold.
-func (b *BlobStore) ReserveStagedWrite(path, userID string) (int64, func(), error) {
+func (b *BlobStore) ReserveStagedWrite(path, userID string, size int64) (int64, func(), error) {
 	b.stageMu.Lock()
 	defer b.stageMu.Unlock()
 	if err := b.checkDiskThreshold(); err != nil {
@@ -508,6 +509,9 @@ func (b *BlobStore) ReserveStagedWrite(path, userID string) (int64, func(), erro
 		return 0, nil, errBlobStageQuota
 	}
 	budget := min(remaining, b.downloadMaxBytes())
+	if size > 0 {
+		budget = min(budget, size)
+	}
 	return budget, b.reserveLocked(userID, path, budget), nil
 }
 

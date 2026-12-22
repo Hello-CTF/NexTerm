@@ -918,6 +918,10 @@ public class MainActivity extends AppCompatActivity {
             handleFileChooserResult(resultCode, data);
             return;
         }
+        if (requestCode == DocumentFolders.REQUEST) {
+            DocumentFolders.onActivityResult(this, resultCode, data);
+            return;
+        }
         if (requestCode != FILE_PICKER_REQUEST) {
             return;
         }
@@ -1324,6 +1328,7 @@ public class MainActivity extends AppCompatActivity {
             pendingFileChooser.onReceiveValue(null);
             pendingFileChooser = null;
         }
+        DocumentFolders.onDestroy();
         // The picker's result would reach the next Activity, which does not know the request: Go stops waiting now.
         if (pendingFilePickerCallbackID != -1 && bridge != null) {
             bridge.filePickerDone(pendingFilePickerCallbackID);

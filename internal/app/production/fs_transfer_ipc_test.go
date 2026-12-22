@@ -1,11 +1,17 @@
 package production
 
 import (
+	"bytes"
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"io"
 	"os"
 	"path/filepath"
+	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -210,61 +216,274 @@ func TestFSTransferIPCStagedAndRemoteNotFoundDetailsAreDistinct(t *testing.T) {
 	}
 }
 
-func TestFSTransferIPCDownloadResumeValidatesPartialAndUsesTaskID(t *testing.T) {
+// breakingLinkFS ends every transfer after breakAfter bytes of a file, until it is set to 0, and counts the bytes read.
+type breakingLinkFS struct {
+	base.FileSystem
+	breakAfter int64
+	read       int64
+}
+
+var errLinkBroken = errors.New("link broken")
+
+func (f *breakingLinkFS) OpenRead(ctx context.Context, path string) (base.RemoteReader, error) {
+	reader, err := f.FileSystem.OpenRead(ctx, path)
+	if err != nil {
+		return nil, err
+	}
+	return &breakingLinkReader{RemoteReader: reader, fs: f, left: f.breakAfter}, nil
+}
+
+func (f *breakingLinkFS) OpenWrite(ctx context.Context, path string, appendMode bool) (base.RemoteWriter, error) {
+	writer, err := f.FileSystem.OpenWrite(ctx, path, appendMode)
+	if err != nil {
+		return nil, err
+	}
+	return &breakingLinkWriter{RemoteWriter: writer, breaks: f.breakAfter > 0, left: f.breakAfter}, nil
+}
+
+type breakingLinkReader struct {
+	base.RemoteReader
+	fs   *breakingLinkFS
+	left int64
+}
+
+func (r *breakingLinkReader) ModTime() time.Time {
+	return r.RemoteReader.(interface{ ModTime() time.Time }).ModTime()
+}
+
+func (r *breakingLinkReader) Seek(offset int64, whence int) (int64, error) {
+	return r.RemoteReader.(io.Seeker).Seek(offset, whence)
+}
+
+func (r *breakingLinkReader) Read(p []byte) (int, error) {
+	if r.fs.breakAfter > 0 {
+		if r.left <= 0 {
+			return 0, errLinkBroken
+		}
+		p = p[:min(int64(len(p)), r.left)]
+	}
+	n, err := r.RemoteReader.Read(p)
+	r.left -= int64(n)
+	r.fs.read += int64(n)
+	return n, err
+}
+
+type breakingLinkWriter struct {
+	base.RemoteWriter
+	breaks bool
+	left   int64
+}
+
+func (w *breakingLinkWriter) Write(p []byte) (int, error) {
+	if w.breaks && w.left < int64(len(p)) {
+		n, _ := w.RemoteWriter.Write(p[:w.left])
+		w.left -= int64(n)
+		return n, errLinkBroken
+	}
+	n, err := w.RemoteWriter.Write(p)
+	w.left -= int64(n)
+	return n, err
+}
+
+// PrefixChecksum stands for the shell of the host, which reads nothing over the link.
+func (f *breakingLinkFS) PrefixChecksum(_ context.Context, path string, length int64) (string, error) {
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return "", err
+	}
+	sum := sha256.Sum256(data[:length])
+	return hex.EncodeToString(sum[:]), nil
+}
+
+func filesIn(t *testing.T, dir string) []string {
+	t.Helper()
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var names []string
+	for _, entry := range entries {
+		names = append(names, entry.Name())
+	}
+	return names
+}
+
+func TestFSTransferIPCResumesTheTaskOfItsOwner(t *testing.T) {
+	const size, broken = 6 << 20, 4 << 20
+	payload := bytes.Repeat([]byte("0123456789abcdef"), size/16)
+	link := &breakingLinkFS{FileSystem: fslocal.New(), breakAfter: broken}
 	events := &fsEventRecorder{}
-	dispatcher, manager := newFSTransferTestDispatcher(t, fslocal.New(), events)
+	dispatcher, manager := newFSTransferTestDispatcher(t, link, events)
 	ctx := ipc.WithUserID(t.Context(), "owner-a")
 	connected, err := manager.ConnectFor(ctx, session.Asset{ID: "asset-transfer-resume", Kind: session.KindSSH})
 	if err != nil {
 		t.Fatal(err)
 	}
-	root := t.TempDir()
-	remote := filepath.Join(root, "remote.bin")
-	local := filepath.Join(root, "download.bin")
-	if err := os.WriteFile(remote, []byte("abcdef"), 0o600); err != nil {
+	remoteDir, localDir := t.TempDir(), t.TempDir()
+	remote, local := filepath.Join(remoteDir, "file.bin"), filepath.Join(localDir, "file.bin")
+	if err := os.WriteFile(remote, payload, 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(local, []byte("XXX"), 0o600); err != nil {
+	if err := os.WriteFile(local, []byte("previous"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	request := fsRequest{
-		SessionID: connected.ID, RemotePath: remote, LocalPath: local, TaskID: "download-resume", AttemptID: "attempt-mismatch", Resume: true,
+	request := fsRequest{SessionID: connected.ID, RemotePath: remote, LocalPath: local, TaskID: "task", AttemptID: "1"}
+	if response := dispatchFSTransferTest(dispatcher, ctx, "fs_download", request, events); response.OK {
+		t.Fatal("the download over a broken link succeeded")
 	}
-	mismatch := dispatchFSTransferTest(dispatcher, ctx, "fs_download", request, events)
-	if mismatch.OK || mismatch.Error == nil {
-		t.Fatalf("mismatched resume partial = %+v, want rejection", mismatch)
+	if data, err := os.ReadFile(local); err != nil || string(data) != "previous" {
+		t.Fatalf("a failed download changed its target: %d bytes, %v", len(data), err)
 	}
-	detail, ok := mismatch.Error.Detail.(map[string]any)
-	if !ok || detail["resource"] != "partial" || detail["reason"] != "resume_mismatch" {
-		t.Fatalf("mismatch detail = %#v, want machine-readable resume_mismatch", mismatch.Error.Detail)
+	if names := filesIn(t, localDir); len(names) != 2 {
+		t.Fatalf("local files = %v, want the target and the partial file", names)
 	}
-	if data, err := os.ReadFile(local); err != nil || string(data) != "XXX" {
-		t.Fatalf("rejected partial was modified: %q, %v", data, err)
+	discard := func(owner string) {
+		t.Helper()
+		if response := dispatchFSTransferTest(dispatcher, ipc.WithUserID(t.Context(), owner), "fs_transfer_discard", fsTransferDiscardRequest{TaskID: "task"}, events); !response.OK {
+			t.Fatalf("discard: %+v", response)
+		}
+	}
+	discard("owner-b")
+	if names := filesIn(t, localDir); len(names) != 2 {
+		t.Fatalf("another owner discarded the partial file: %v", names)
 	}
 
-	if err := os.WriteFile(local, []byte("abc"), 0o600); err != nil {
-		t.Fatal(err)
+	link.breakAfter, link.read = 0, 0
+	request.AttemptID, request.Resume = "2", true
+	if got := decodeFSTransferTest[int64](t, dispatchFSTransferTest(dispatcher, ctx, "fs_download", request, events)); got != size {
+		t.Fatalf("resumed download = %d bytes, want %d", got, size)
 	}
-	request.AttemptID = "attempt-resume-success"
-	response := dispatchFSTransferTest(dispatcher, ctx, "fs_download", request, events)
-	if got := decodeFSTransferTest[int64](t, response); got != 6 {
-		t.Fatalf("resumed download size = %d, want 6", got)
+	if data, err := os.ReadFile(local); err != nil || !bytes.Equal(data, payload) {
+		t.Fatalf("resumed download differs from its source: %d bytes, %v", len(data), err)
 	}
-	if data, err := os.ReadFile(local); err != nil || string(data) != "abcdef" {
-		t.Fatalf("resumed download content = %q, %v", data, err)
+	if link.read > size-broken {
+		t.Fatalf("the resume read %d bytes again, want at most the missing %d", link.read, size-broken)
+	}
+	if names := filesIn(t, localDir); len(names) != 1 {
+		t.Fatalf("local files after the resume = %v", names)
 	}
 	events.mu.Lock()
-	defer events.mu.Unlock()
-	if len(events.events) == 0 {
-		t.Fatal("download emitted no progress")
-	}
 	for _, event := range events.events {
-		if event.Event != ipc.TopicFSProgress {
-			continue
+		if progress, ok := event.Payload.(fslocal.Progress); event.Event == ipc.TopicFSProgress && (!ok || progress.TaskID != "task") {
+			t.Fatalf("progress = %#v, want the task's", event.Payload)
 		}
-		progress, ok := event.Payload.(fslocal.Progress)
-		if !ok || progress.TaskID != request.TaskID {
-			t.Fatalf("progress task identity = %#v, want %q", event.Payload, request.TaskID)
+	}
+	events.mu.Unlock()
+
+	// A partial upload is on the host, and goes when the task is cleared.
+	link.breakAfter = broken
+	request = fsRequest{SessionID: connected.ID, RemotePath: filepath.Join(remoteDir, "up.bin"), LocalPath: local, TaskID: "task", AttemptID: "3"}
+	if response := dispatchFSTransferTest(dispatcher, ctx, "fs_upload", request, events); response.OK {
+		t.Fatal("the upload over a broken link succeeded")
+	}
+	if names := filesIn(t, remoteDir); len(names) != 2 {
+		t.Fatalf("remote files = %v, want the source and the partial file", names)
+	}
+	discard("owner-a")
+	deadline := time.Now().Add(5 * time.Second)
+	for len(filesIn(t, remoteDir)) != 1 {
+		if time.Now().After(deadline) {
+			t.Fatalf("the partial upload stayed on the host: %v", filesIn(t, remoteDir))
 		}
+		time.Sleep(5 * time.Millisecond)
+	}
+}
+
+// growingFS appends to a file between asking for its size and opening it, like a log that is being written.
+type growingFS struct {
+	base.FileSystem
+}
+
+func (f growingFS) OpenRead(ctx context.Context, path string) (base.RemoteReader, error) {
+	file, err := os.OpenFile(path, os.O_APPEND|os.O_WRONLY, 0)
+	if err != nil {
+		return nil, err
+	}
+	_, err = file.WriteString("more")
+	if err := errors.Join(err, file.Close()); err != nil {
+		return nil, err
+	}
+	return f.FileSystem.OpenRead(ctx, path)
+}
+
+func TestFSDownloadReservesTheSizeOfTheFile(t *testing.T) {
+	staged := &fakeStagedBlobResolver{dir: t.TempDir(), grantSize: true}
+	manager := session.NewManager(session.Config{Connector: session.ConnectorFunc(func(context.Context, session.Asset, uint64) (base.Transport, error) {
+		return fakeProviderTransport{kind: "ssh", fs: growingFS{FileSystem: fslocal.New()}}, nil
+	})})
+	t.Cleanup(func() { _ = manager.Close() })
+	dispatcher := ipc.NewDispatcher()
+	if err := registerFSCommands(dispatcher, manager, staged); err != nil {
+		t.Fatal(err)
+	}
+	ctx := ipc.WithUserID(t.Context(), "owner-a")
+	connected, err := manager.ConnectFor(ctx, session.Asset{ID: "asset", Kind: session.KindSSH})
+	if err != nil {
+		t.Fatal(err)
+	}
+	remote := filepath.Join(t.TempDir(), "log")
+	for index, content := range []string{"", "some lines"} {
+		if err := os.WriteFile(remote, []byte(content), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		request := fsRequest{SessionID: connected.ID, RemotePath: remote, LocalPath: "staged-id/log", TaskID: "t" + content}
+		got := decodeFSTransferTest[int64](t, dispatchFSTransferTest(dispatcher, ctx, "fs_download", request, &fsEventRecorder{}))
+		if got != int64(len(content)+len("more")) {
+			t.Fatalf("download %d = %d bytes", index, got)
+		}
+		if size := staged.sizes[index]; size <= 0 || size > 2<<20 {
+			t.Fatalf("reserved %d bytes for a file of %d", size, len(content))
+		}
+	}
+	if staged.reserved.Load() != 0 {
+		t.Fatal("a finished download still holds its reservation")
+	}
+}
+
+func TestFSPartialRegistryHandsAPartialFileToOneAttempt(t *testing.T) {
+	dir := t.TempDir()
+	registry := newFSPartialRegistry(nil)
+	source := filepath.Join(dir, "source")
+	if err := os.WriteFile(source, make([]byte, 3<<20), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	spec := fsPartialSpec{sessionID: "s", localPath: filepath.Join(dir, "target"), remotePath: source}
+	fail := func(taskID string) *fslocal.Partial {
+		t.Helper()
+		partial := registry.take("o", taskID, spec, false)
+		link := &breakingLinkFS{FileSystem: fslocal.New(), breakAfter: 2 << 20}
+		if _, err := fslocal.Download(t.Context(), link, source, spec.localPath, fslocal.TransferOptions{Partial: partial}); !errors.Is(err, errLinkBroken) {
+			t.Fatal(err)
+		}
+		registry.keep("o", taskID, spec, partial)
+		return partial
+	}
+	kept := fail("a")
+	var wait sync.WaitGroup
+	var handed atomic.Int32
+	for range 8 {
+		wait.Go(func() {
+			if registry.take("o", "a", spec, false) == kept {
+				handed.Add(1)
+			}
+		})
+	}
+	wait.Wait()
+	if handed.Load() != 1 {
+		t.Fatalf("the partial file went to %d attempts, want 1", handed.Load())
+	}
+	registry.keep("o", "a", spec, kept)
+	other := spec
+	other.localPath += "2"
+	if registry.take("o", "a", other, false).Path() != "" {
+		t.Fatal("a task with another target got the old partial file")
+	}
+	if _, err := os.Stat(kept.Path()); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("the partial file of the old target stayed: %v", err)
+	}
+	last := fail("b")
+	registry.close()
+	if _, err := os.Stat(last.Path()); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("closing kept the partial file: %v", err)
 	}
 }

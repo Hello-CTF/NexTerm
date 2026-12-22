@@ -2682,6 +2682,7 @@
   "The snippet data is corrupted: %v": "Los datos del fragmento están dañados: %v",
   "The snippet name cannot be empty": "El nombre del fragmento no puede estar vacío",
   "The snippet step data is corrupted: %v": "Los datos de los pasos del fragmento están dañados: %v",
+  "The source file changed during the transfer; start it again": "El archivo de origen cambió durante la transferencia; iníciela de nuevo",
   "The speech recognition endpoint URL cannot contain a user name or password": "La dirección de la interfaz de reconocimiento de voz no puede contener nombre de usuario ni contraseña",
   "The speech recognition endpoint URL must start with http:// or https://": "La dirección de la interfaz de reconocimiento de voz debe empezar por http:// o https://",
   "The speech recognition service is rate limited or out of quota (HTTP 429): %s": "El servicio de reconocimiento de voz limitó las solicitudes o la cuota es insuficiente (HTTP 429): %s",

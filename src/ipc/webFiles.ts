@@ -118,13 +118,14 @@ async function readStagedRef(res: Response, what: string): Promise<StagedRef> {
 
 export async function stageFile(
   file: File,
-  opts: { persist?: boolean } = {},
+  opts: { persist?: boolean; signal?: AbortSignal } = {},
 ): Promise<StagedRef> {
   const q = new URLSearchParams({ name: file.name || "upload.bin" });
   if (opts.persist) q.set("persist", "1");
   const res = await csrfFetch(httpUrl(`/files/blob?${q.toString()}`), {
     method: "POST",
     body: file,
+    ...(opts.signal ? { signal: opts.signal } : {}),
   });
   const ref = await readStagedRef(res, t("Staging"));
   if (!opts.persist) stagedIds.set(ref.path, ref.id);
@@ -196,6 +197,12 @@ export async function deliverStaged(
   try {
     const res = await authedFetch(httpUrl(`/files/blob?id=${encodeURIComponent(id)}`));
     if (!res.ok) throw ownError(t("Failed to read back the staged content (HTTP {status})", { status: res.status }));
+    if (handle && res.body && typeof res.body.pipeTo === "function") {
+      // The file goes to disk as it arrives; a large one would not fit in memory.
+      await res.body.pipeTo((await handle.createWritable()) as unknown as WritableStream<Uint8Array>);
+      cleanup = true;
+      return "delivered";
+    }
     const blob = await res.blob();
     if (handle) {
       const writable = await handle.createWritable();

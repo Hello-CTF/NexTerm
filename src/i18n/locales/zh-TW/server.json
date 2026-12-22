@@ -2682,6 +2682,7 @@
   "The snippet data is corrupted: %v": "片段資料已損毀：%v",
   "The snippet name cannot be empty": "片段名稱不能為空",
   "The snippet step data is corrupted: %v": "片段步驟資料已損毀：%v",
+  "The source file changed during the transfer; start it again": "來源檔案在傳輸過程中發生了變化，請重新開始傳輸",
   "The speech recognition endpoint URL cannot contain a user name or password": "語音辨識介面位址不能包含使用者名稱或密碼",
   "The speech recognition endpoint URL must start with http:// or https://": "語音辨識介面位址必須以 http:// 或 https:// 開頭",
   "The speech recognition service is rate limited or out of quota (HTTP 429): %s": "語音辨識服務限流或額度不足（HTTP 429）：%s",

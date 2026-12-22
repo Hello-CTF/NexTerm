@@ -2582,14 +2582,14 @@ describe("context menus: blank-area entries and wiring", () => {
     expect(menuLabels().some((t) => t.includes("packed downloads"))).toBe(false);
   });
 
-  it("FileTree on Android uploads several files and offers no folder upload", async () => {
+  it("FileTree on Android uploads several files and offers a folder upload", async () => {
     mocks.androidShell.mockReturnValue(true);
     mocks.mobileShell.mockReturnValue(true);
     try {
       mounted = mountTree();
       await waitFor(() => expect(rowByPath(mounted!.container, "~/a.txt")).toBeTruthy());
       openTreeBlankMenu();
-      expect(menuLabels().some((t) => t.includes("Upload folder"))).toBe(false);
+      expect(menuLabels().some((t) => t.includes("Upload folder"))).toBe(true);
       mocks.pickLocalFiles.mockResolvedValue(["/cache/1/new-1.txt", "/cache/2/new-2.txt"]);
       clickMenuItem(mounted!.container, "Upload to current directory");
       await waitFor(() => expect(mocks.upload).toHaveBeenCalledTimes(2));

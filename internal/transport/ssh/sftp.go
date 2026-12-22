@@ -650,6 +650,18 @@ func (f *sftpFileSystem) OpenWrite(ctx context.Context, remotePath string, appen
 	return writer, normalizeSFTPError(err)
 }
 
+func (f *sftpFileSystem) OpenWriteAt(ctx context.Context, remotePath string, offset int64) (base.RemoteWriter, error) {
+	writer, err := f.FS.OpenWriteAt(ctx, f.sftpPath(remotePath), offset)
+	return writer, normalizeSFTPError(err)
+}
+
+func (f *sftpFileSystem) PrefixChecksum(ctx context.Context, remotePath string, length int64) (string, error) {
+	if environment := f.currentEnvironment(); environment != nil && environment.pathStyle == base.PathStyleWindows {
+		return "", fmt.Errorf("%w: checksums on Windows targets", base.ErrUnsupported)
+	}
+	return f.FS.PrefixChecksum(ctx, remotePath, length)
+}
+
 func (f *sftpFileSystem) Upload(ctx context.Context, localPath, remotePath string, options sshfs.TransferOptions) (int64, error) {
 	return f.FS.Upload(ctx, localPath, f.sftpPath(remotePath), options)
 }

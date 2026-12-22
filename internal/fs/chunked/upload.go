@@ -12,6 +12,7 @@ import (
 	"strings"
 	"sync"
 	"time"
+	"unicode/utf8"
 
 	"github.com/Hello-CTF/NexTerm/internal/ids"
 	"github.com/Hello-CTF/NexTerm/internal/transport/base"
@@ -470,7 +471,25 @@ func (u *Upload) cleanupParamsAfterFailedFirstChunk(destination base.FileSystem)
 
 func StagingPath(remotePath, uploadID, kind string) string {
 	index := strings.LastIndexAny(remotePath, base.PathSeparators(remotePath))
-	return remotePath[:index+1] + "." + remotePath[index+1:] + ".nexterm-" + uploadID + "." + kind
+	return remotePath[:index+1] + stagingPrefix(remotePath[index+1:]) + uploadID + "." + kind
+}
+
+// maxStagedName keeps a staging name within the 255 bytes file systems allow: the rest is ".", ".nexterm-", a 26 byte
+// ID, "." and at most "part-000000000000".
+const maxStagedName = 200
+
+// stagingPrefix starts the names of the staging files of a target. A name too long to extend is cut at a character and
+// told apart from others with the same beginning by a checksum.
+func stagingPrefix(name string) string {
+	if len(name) > maxStagedName {
+		sum := sha256.Sum256([]byte(name))
+		cut := maxStagedName - 17
+		for cut > 0 && !utf8.RuneStart(name[cut]) {
+			cut--
+		}
+		name = name[:cut] + "~" + hex.EncodeToString(sum[:8])
+	}
+	return "." + name + stagingMarker
 }
 
 func (u *Upload) partPath(index int64) string {

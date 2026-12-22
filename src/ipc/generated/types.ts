@@ -1579,6 +1579,10 @@ export type ForwardRuleStartRequest = {
   sessionId: string;
 };
 
+export type FsTransferDiscardRequest = {
+  taskId: string;
+};
+
 export type FsUnwatchRequest = {
   sessionId: string;
   watcherId: string;

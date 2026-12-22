@@ -8,6 +8,8 @@ const mocks = vi.hoisted(() => ({
   download: vi.fn(),
   write: vi.fn(),
   cancel: vi.fn(),
+  discardTransfer: vi.fn(),
+  stageFile: vi.fn(),
   finishSave: vi.fn(),
   discardStaged: vi.fn(),
   pickLocalFile: vi.fn(),
@@ -25,6 +27,7 @@ vi.mock("../../ipc/commands", async () => {
       download: mocks.download,
       write: mocks.write,
       cancel: mocks.cancel,
+      discardTransfer: mocks.discardTransfer,
     },
   });
 });
@@ -49,6 +52,7 @@ vi.mock("../../ui/dialogs", () => ({
 
 vi.mock("../../ipc/webFiles", () => ({
   isStagedPath: mocks.isStagedPath,
+  stageFile: mocks.stageFile,
 }));
 
 import { useUi } from "../../app/store";
@@ -101,20 +105,21 @@ function session(index: number): SessionInfo {
   };
 }
 
+// Transfers that end only with the test: a slot stays taken until its transfer settles.
+const held: (() => void)[] = [];
+function heldTransfer(): Promise<number> {
+  const pending = deferred<number>();
+  held.push(() => pending.resolve(1));
+  return pending.promise;
+}
+
 function emitProgress(taskId: string, transferred: number, total: number, done = false): void {
   act(() => {
     progressHandler?.({ taskId, transferred, total, done, ...(done ? { error: "stopped" } : {}) });
   });
 }
 
-function clickResume(taskId: string): void {
-  act(() => {
-    useTransferStore.setState((state) => ({
-      tasks: state.tasks.map((task) =>
-        task.id === taskId && task.direction === "upload" ? { ...task, resume: true } : task,
-      ),
-    }));
-  });
+function clickResume(): void {
   click(button(mounted!.container, "Resume this transfer"));
 }
 
@@ -143,6 +148,7 @@ beforeEach(() => {
   mocks.isStagedPath.mockReturnValue(true);
   mocks.write.mockResolvedValue(undefined);
   mocks.cancel.mockResolvedValue(true);
+  mocks.discardTransfer.mockResolvedValue(null);
   mocks.listenEvent.mockImplementation(
     async (_topic: string, handler: (event: { taskId: string; transferred: number; total: number; done: boolean }) => void) => {
       progressHandler = handler;
@@ -161,43 +167,96 @@ afterEach(async () => {
   mounted?.unmount();
   mounted = undefined;
   vi.useRealTimers();
-  await flush();
   resetTransferQueue();
+  for (const release of held.splice(0)) release();
+  await flush();
 });
 
 describe("transfer task scheduling and progress", () => {
-  it("runs two hosts concurrently, keeps their progress separate, and serializes the same host", async () => {
-    const first = deferred<number>();
-    const second = deferred<number>();
-    const third = deferred<number>();
-    mocks.upload
-      .mockReturnValueOnce(first.promise)
-      .mockReturnValueOnce(second.promise)
-      .mockReturnValueOnce(third.promise);
-
-    enqueueUploads("s1", [{ localPath: "/local/a1", remotePath: "/remote/a1" }]);
-    enqueueUploads("s1", [{ localPath: "/local/a2", remotePath: "/remote/a2" }]);
-    enqueueUploads("s2", [{ localPath: "/local/b1", remotePath: "/remote/b1" }]);
-    await waitFor(() => expect(mocks.upload).toHaveBeenCalledTimes(2));
+  it("runs several transfers of one host and leaves room for another host", async () => {
+    const pending = Array.from({ length: 6 }, () => deferred<number>());
+    for (const item of pending) mocks.upload.mockReturnValueOnce(item.promise);
+    const items = Array.from({ length: 5 }, (_, index) => ({ localPath: `/local/a${index}`, remotePath: `/remote/a${index}` }));
+    enqueueUploads("s1", items);
+    enqueueUploads("s2", [{ localPath: "/local/b", remotePath: "/remote/b" }]);
+    await waitFor(() => expect(mocks.upload).toHaveBeenCalledTimes(4));
+    const statuses = () => useTransferStore.getState().tasks.map((task) => task.status);
+    expect(statuses()).toEqual(["running", "running", "running", "queued", "queued", "running"]);
 
     const tasks = useTransferStore.getState().tasks;
-    expect(tasks.map((task) => task.status)).toEqual(["running", "queued", "running"]);
     emitProgress(tasks[0].id, 25, 100);
-    emitProgress(tasks[2].id, 60, 200);
-    expect(useTransferStore.getState().tasks.map((task) => [task.transferred, task.total])).toEqual([
-      [25, 100],
-      [0, 0],
-      [60, 200],
-    ]);
+    emitProgress(tasks[5].id, 60, 200);
+    expect(useTransferStore.getState().tasks.map((task) => task.transferred)).toEqual([25, 0, 0, 0, 0, 60]);
 
-    first.resolve(100);
+    pending[0].resolve(100);
+    await waitFor(() => expect(statuses()[3]).toBe("running"));
+    for (const item of pending) item.resolve(100);
+    await waitFor(() => expect(statuses().every((status) => status === "done")).toBe(true));
+  });
+
+  it("never runs two transfers of one remote file at a time", async () => {
+    const first = deferred<number>();
+    mocks.upload.mockReturnValueOnce(first.promise).mockResolvedValueOnce(1);
+    enqueueUploads("s1", [{ localPath: "/local/old", remotePath: "/remote/same" }]);
+    enqueueUploads("s1", [{ localPath: "/local/new", remotePath: "/remote/same" }]);
+    await waitFor(() => expect(mocks.upload).toHaveBeenCalledTimes(1));
+    expect(useTransferStore.getState().tasks[1].status).toBe("queued");
+    first.resolve(1);
+    await waitFor(() => expect(mocks.upload).toHaveBeenCalledTimes(2));
+  });
+
+  it("shows the total of a batch with its speed and the time left", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    mocks.upload.mockImplementation(heldTransfer);
+    mountPanel();
+    enqueueUploads("s1", [
+      { localPath: "/local/a", remotePath: "/remote/a", size: 4096 },
+      { localPath: "/local/b", remotePath: "/remote/b", size: 4096 },
+    ]);
+    const [task] = useTransferStore.getState().tasks;
+    emitProgress(task.id, 0, 4096);
+    vi.setSystemTime(Date.now() + 1000);
+    emitProgress(task.id, 1024, 4096);
+    const totals = mounted!.container.querySelector('[data-testid="transfer-totals"]')?.textContent;
+    expect(totals).toContain("0 of 2 files");
+    expect(totals).toContain("1.0 KB of 8.0 KB");
+    expect(totals).toContain("0:07 left");
+  });
+
+  it("retries every failed transfer of the host at once and leaves the others alone", async () => {
+    mocks.upload.mockRejectedValueOnce(new Error("lost")).mockRejectedValueOnce(new Error("lost")).mockResolvedValue(1);
+    mocks.download.mockRejectedValueOnce(new Error("lost"));
+    mountPanel();
+    enqueueUploads("s1", [{ localPath: "/local/a", remotePath: "/remote/a" }, { localPath: "/local/b", remotePath: "/remote/b" }]);
+    enqueueDownload("s2", { remotePath: "/remote/c", localPath: "/staged/c" });
+    await waitFor(() => expect(useTransferStore.getState().tasks.map((task) => task.status)).toEqual(["failed", "failed", "failed"]));
+    const retry = [...mounted!.container.querySelectorAll("button")].find((item) => item.textContent === "Retry failed");
+    click(retry!);
+    await waitFor(() => expect(useTransferStore.getState().tasks.map((task) => task.status)).toEqual(["done", "done", "failed"]));
+  });
+
+  it("cancels everything that waits or runs with one button", async () => {
+    mocks.upload.mockImplementation(heldTransfer);
+    mountPanel();
+    enqueueUploads("s1", Array.from({ length: 6 }, (_, index) => ({ localPath: `/local/${index}`, remotePath: `/remote/${index}` })));
     await waitFor(() => expect(mocks.upload).toHaveBeenCalledTimes(3));
-    expect(useTransferStore.getState().tasks[1].status).toBe("running");
-    second.resolve(200);
-    third.resolve(100);
-    await waitFor(() =>
-      expect(useTransferStore.getState().tasks.every((task) => task.status === "done")).toBe(true),
-    );
+    click([...mounted!.container.querySelectorAll("button")].find((item) => item.textContent === "Cancel all")!);
+    const tasks = useTransferStore.getState().tasks;
+    expect(tasks.filter((task) => task.status === "cancelled")).toHaveLength(3);
+    expect(mocks.cancel).toHaveBeenCalledTimes(3);
+    await flush();
+    expect(mocks.upload).toHaveBeenCalledTimes(3);
+  });
+
+  it("shows running and failed transfers first when a queue is too long to list", () => {
+    mocks.upload.mockImplementation(heldTransfer);
+    mountPanel();
+    enqueueUploads("s1", Array.from({ length: 500 }, (_, index) => ({ localPath: `/local/${index}`, remotePath: `/remote/${index}` })));
+    const last = useTransferStore.getState().tasks[499].id;
+    act(() => useTransferStore.setState((state) => ({ tasks: state.tasks.map((task) => (task.id === last ? { ...task, status: "failed" as const } : task)) })));
+    expect(mounted!.container.querySelectorAll("[data-task-key]")).toHaveLength(200);
+    expect(mounted!.container.querySelector(`[data-task-key="${last}"]`)).not.toBeNull();
+    expect(mounted!.container.textContent).toContain("300 more are not shown");
   });
 
   it("caps global running transfers at four and admits queued work as slots settle", async () => {
@@ -229,25 +288,24 @@ describe("transfer task scheduling and progress", () => {
   });
 
   it("cancels a running task by id without releasing its host slot before the IPC settles", async () => {
-    const first = deferred<number>();
-    const second = deferred<number>();
-    mocks.upload.mockReturnValueOnce(first.promise).mockReturnValueOnce(second.promise);
+    const running = [deferred<number>(), deferred<number>(), deferred<number>()];
+    for (const item of running) mocks.upload.mockReturnValueOnce(item.promise);
+    mocks.upload.mockResolvedValue(100);
     mountPanel();
-    enqueueUploads("s1", [{ localPath: "/local/a1", remotePath: "/remote/a1" }]);
-    enqueueUploads("s1", [{ localPath: "/local/a2", remotePath: "/remote/a2" }]);
-    await waitFor(() => expect(mocks.upload).toHaveBeenCalledTimes(1));
+    enqueueUploads("s1", Array.from({ length: 4 }, (_, index) => ({ localPath: `/local/a${index}`, remotePath: `/remote/a${index}` })));
+    await waitFor(() => expect(mocks.upload).toHaveBeenCalledTimes(3));
     const task = useTransferStore.getState().tasks[0];
 
     click(button(mounted!.container, "Cancel this transfer task"));
     await waitFor(() => expect(mocks.cancel).toHaveBeenCalledWith(task.id, task.attemptId));
     expect(useTransferStore.getState().tasks[0].cancelling).toBe(true);
-    expect(mocks.upload).toHaveBeenCalledTimes(1);
+    expect(mocks.upload).toHaveBeenCalledTimes(3);
 
-    first.reject({ code: "cancelled", message: "The file transfer was canceled" });
+    running[0].reject({ code: "cancelled", message: "The file transfer was canceled" });
     await waitFor(() => expect(useTransferStore.getState().tasks[0].status).toBe("cancelled"));
-    await waitFor(() => expect(mocks.upload).toHaveBeenCalledTimes(2));
-    second.resolve(100);
-    await waitFor(() => expect(useTransferStore.getState().tasks[1].status).toBe("done"));
+    await waitFor(() => expect(useTransferStore.getState().tasks[3].status).toBe("done"));
+    for (const item of running) item.resolve(100);
+    await waitFor(() => expect(useTransferStore.getState().tasks.some((item) => item.status === "running")).toBe(false));
   });
 
   it("does not accept a false cancel result or disguise a later real failure", async () => {
@@ -318,7 +376,7 @@ describe("transfer task scheduling and progress", () => {
     mocks.cancel.mockReturnValueOnce(cancel.promise);
     mountPanel();
     enqueueUploads("s1", [{ localPath: "/local/hung-cancel", remotePath: "/remote/hung-cancel" }]);
-    enqueueUploads("s1", [{ localPath: "/local/next", remotePath: "/remote/next" }]);
+    enqueueUploads("s1", [{ localPath: "/local/next", remotePath: "/remote/hung-cancel" }]);
     await waitFor(() => expect(mocks.upload).toHaveBeenCalledTimes(1));
     vi.useFakeTimers();
     click(button(mounted!.container, "Cancel this transfer task"));
@@ -354,7 +412,7 @@ describe("transfer task scheduling and progress", () => {
       mocks.cancel.mockReturnValueOnce(cancel.promise);
       mountPanel();
       enqueueUploads("s1", [{ localPath: "/local/timeout-first", remotePath: "/remote/timeout-first" }]);
-      enqueueUploads("s1", [{ localPath: "/local/after-timeout", remotePath: "/remote/after-timeout" }]);
+      enqueueUploads("s1", [{ localPath: "/local/after-timeout", remotePath: "/remote/timeout-first" }]);
       await waitFor(() => expect(mocks.upload).toHaveBeenCalledTimes(1));
       vi.useFakeTimers();
       click(button(mounted!.container, "Cancel this transfer task"));
@@ -449,7 +507,7 @@ describe("transfer task scheduling and progress", () => {
     firstTransfer.reject(new Error("first failure"));
     await waitFor(() => expect(useTransferStore.getState().tasks[0].status).toBe("failed"));
 
-    clickResume(task.id);
+    clickResume();
     await waitFor(() => expect(mocks.upload).toHaveBeenCalledTimes(2));
     vi.useFakeTimers();
     click(button(mounted!.container, "Cancel this transfer task"));
@@ -472,11 +530,11 @@ describe("transfer task scheduling and progress", () => {
     await waitFor(() => expect(useTransferStore.getState().tasks[0].status).toBe("cancelled"));
   });
 
-  it("reset discards queued paths immediately but an active download only after it settles", async () => {
+  it("reset discards queued paths immediately but an active transfer only after it settles", async () => {
     const active = deferred<number>();
     mocks.download.mockReturnValueOnce(active.promise);
-    enqueueDownload("s1", { remotePath: "/remote/old", localPath: "/staged/old" });
-    enqueueUploads("s1", [{ localPath: "/staged/queued", remotePath: "/remote/queued" }]);
+    enqueueDownload("s1", { remotePath: "/remote/same", localPath: "/staged/old" });
+    enqueueUploads("s1", [{ localPath: "/staged/queued", remotePath: "/remote/same" }]);
     await waitFor(() => expect(mocks.download).toHaveBeenCalledTimes(1));
 
     resetTransferQueue();
@@ -502,7 +560,7 @@ describe("transfer resume eligibility", () => {
     await waitFor(() => expect(button(mounted!.container, "Resume this transfer")).toBeTruthy());
     expect(mocks.discardStaged).not.toHaveBeenCalledWith("/staged/file");
 
-    clickResume(task.id);
+    clickResume();
     await waitFor(() =>
       expect(mocks.download).toHaveBeenNthCalledWith(2, "s1", "/remote/file", "/staged/file", true, task.id, expect.any(String)),
     );
@@ -511,25 +569,57 @@ describe("transfer resume eligibility", () => {
     expect(mocks.finishSave).toHaveBeenCalledWith("/staged/file", "file");
   });
 
-  it("offers a full restart instead of resume after an atomic upload failure", async () => {
+  it("continues a failed upload and starts a cancelled one over", async () => {
     const first = deferred<number>();
-    mocks.upload.mockReturnValueOnce(first.promise).mockResolvedValueOnce(100);
+    const second = deferred<number>();
+    mocks.upload.mockReturnValueOnce(first.promise).mockReturnValueOnce(second.promise).mockResolvedValue(100);
     mountPanel();
-    enqueueUploads("s1", [{ localPath: "/staged/atomic", remotePath: "/remote/atomic" }]);
+    enqueueUploads("s1", [{ localPath: "/staged/big", remotePath: "/remote/big" }]);
     await waitFor(() => expect(mocks.upload).toHaveBeenCalledTimes(1));
     const task = useTransferStore.getState().tasks[0];
     emitProgress(task.id, 30, 100, true);
     first.reject(new Error("connection reset"));
     await waitFor(() => expect(useTransferStore.getState().tasks[0].status).toBe("failed"));
-    expect(hasButton(mounted!.container, "Resume this transfer")).toBe(false);
-    expect(hasButton(mounted!.container, "Retransfer this transfer task from the start")).toBe(true);
-    expect(mocks.discardStaged).not.toHaveBeenCalledWith("/staged/atomic");
+    expect(hasButton(mounted!.container, "Retransfer this transfer task from the start")).toBe(false);
+    expect(mocks.discardStaged).not.toHaveBeenCalledWith("/staged/big");
 
+    clickResume();
+    await waitFor(() =>
+      expect(mocks.upload).toHaveBeenNthCalledWith(2, "s1", "/staged/big", "/remote/big", true, task.id, expect.any(String)),
+    );
+    click(button(mounted!.container, "Cancel this transfer task"));
+    second.reject({ code: "cancelled", message: "cancelled" });
+    await waitFor(() => expect(useTransferStore.getState().tasks[0].status).toBe("cancelled"));
+    expect(hasButton(mounted!.container, "Resume this transfer")).toBe(false);
     click(button(mounted!.container, "Retransfer this transfer task from the start"));
     await waitFor(() =>
-      expect(mocks.upload).toHaveBeenNthCalledWith(2, "s1", "/staged/atomic", "/remote/atomic", false, task.id, expect.any(String)),
+      expect(mocks.upload).toHaveBeenNthCalledWith(3, "s1", "/staged/big", "/remote/big", false, task.id, expect.any(String)),
     );
     await waitFor(() => expect(useTransferStore.getState().tasks[0].status).toBe("done"));
+  });
+
+  it("starts a download over that failed before its first byte", async () => {
+    mocks.download.mockRejectedValueOnce(new Error("lost")).mockResolvedValueOnce(1);
+    mountPanel();
+    enqueueDownload("s1", { remotePath: "/remote/file", localPath: "/staged/file" });
+    await waitFor(() => expect(useTransferStore.getState().tasks[0].status).toBe("failed"));
+    expect(mocks.discardStaged).not.toHaveBeenCalled();
+    click(button(mounted!.container, "Retransfer this transfer task from the start"));
+    await waitFor(() => expect(useTransferStore.getState().tasks[0].status).toBe("done"));
+    expect(mocks.download).toHaveBeenLastCalledWith("s1", "/remote/file", "/staged/file", false, expect.any(String), expect.any(String));
+  });
+
+  it("stages a browser file when its turn comes and again for a retry from the start", async () => {
+    mocks.stageFile.mockResolvedValueOnce({ id: "1", path: "/staged/one" }).mockResolvedValueOnce({ id: "2", path: "/staged/two" });
+    mocks.upload.mockRejectedValueOnce(new Error("lost")).mockResolvedValueOnce(1);
+    mountPanel();
+    enqueueUploads("s1", [{ localPath: "", remotePath: "/remote/x", file: new File(["x"], "x") }]);
+    await waitFor(() => expect(useTransferStore.getState().tasks[0].status).toBe("failed"));
+    expect(mocks.discardStaged).toHaveBeenCalledWith("/staged/one");
+    click(button(mounted!.container, "Retransfer this transfer task from the start"));
+    await waitFor(() => expect(useTransferStore.getState().tasks[0].status).toBe("done"));
+    expect(mocks.upload.mock.calls.map((call) => call[1])).toEqual(["/staged/one", "/staged/two"]);
+    expect(mocks.discardStaged).toHaveBeenCalledWith("/staged/two");
   });
 
   it("offers a full restart after an empty file commit failure", async () => {
@@ -547,26 +637,6 @@ describe("transfer resume eligibility", () => {
     click(button(mounted!.container, "Retransfer this transfer task from the start"));
     await waitFor(() =>
       expect(mocks.upload).toHaveBeenNthCalledWith(2, "s1", "/staged/empty", "/remote/empty", false, task.id, expect.any(String)),
-    );
-    await waitFor(() => expect(useTransferStore.getState().tasks[0].status).toBe("done"));
-  });
-
-  it("offers a full restart after a rename failure at 100 percent", async () => {
-    const first = deferred<number>();
-    mocks.upload.mockReturnValueOnce(first.promise).mockResolvedValueOnce(100);
-    mountPanel();
-    enqueueUploads("s1", [{ localPath: "/staged/complete", remotePath: "/remote/complete" }]);
-    await waitFor(() => expect(mocks.upload).toHaveBeenCalledTimes(1));
-    const task = useTransferStore.getState().tasks[0];
-    emitProgress(task.id, 100, 100, true);
-    first.reject(new Error("rename failed"));
-    await waitFor(() => expect(useTransferStore.getState().tasks[0].status).toBe("failed"));
-    expect(hasButton(mounted!.container, "Retransfer this transfer task from the start")).toBe(true);
-    expect(mocks.discardStaged).not.toHaveBeenCalledWith("/staged/complete");
-
-    click(button(mounted!.container, "Retransfer this transfer task from the start"));
-    await waitFor(() =>
-      expect(mocks.upload).toHaveBeenNthCalledWith(2, "s1", "/staged/complete", "/remote/complete", false, task.id, expect.any(String)),
     );
     await waitFor(() => expect(useTransferStore.getState().tasks[0].status).toBe("done"));
   });
@@ -602,7 +672,7 @@ describe("transfer resume eligibility", () => {
     emitProgress(task.id, 30, 100, true);
     first.reject(new Error("connection reset"));
     await waitFor(() => expect(useTransferStore.getState().tasks[0].status).toBe("failed"));
-    clickResume(task.id);
+    clickResume();
     await waitFor(() =>
       expect(mocks.upload).toHaveBeenNthCalledWith(2, "s1", "/staged/source", "/remote/file", true, task.id, expect.any(String)),
     );
@@ -622,47 +692,6 @@ describe("transfer resume eligibility", () => {
     expect(mocks.discardStaged).toHaveBeenCalledWith("/staged/released");
   });
 
-  it("turns an oversized resume target into a full restart with a new attempt", async () => {
-    const first = deferred<number>();
-    const second = deferred<number>();
-    mocks.upload.mockReturnValueOnce(first.promise).mockReturnValueOnce(second.promise).mockResolvedValue(100);
-    mountPanel();
-    enqueueUploads("s1", [{ localPath: "/staged/mismatch", remotePath: "/remote/mismatch" }]);
-    await waitFor(() => expect(mocks.upload).toHaveBeenCalledTimes(1));
-    const task = useTransferStore.getState().tasks[0];
-    emitProgress(task.id, 25, 100, true);
-    first.reject(new Error("connection reset"));
-    await waitFor(() => expect(useTransferStore.getState().tasks[0].status).toBe("failed"));
-
-    clickResume(task.id);
-    await waitFor(() => expect(mocks.upload).toHaveBeenCalledTimes(2));
-    const resumeAttempt = useTransferStore.getState().tasks[0].attemptId;
-    second.reject({
-      code: "conflict",
-      message: "remote resume target is larger than source (14 > 3)",
-      detail: { resource: "partial", reason: "resume_mismatch" },
-    });
-    await waitFor(() => expect(useTransferStore.getState().tasks[0].resumeIssue).toBe("partial_mismatch"));
-    expect(hasButton(mounted!.container, "Resume this transfer")).toBe(false);
-    expect(hasButton(mounted!.container, "Retransfer this transfer task from the start")).toBe(true);
-    expect(mocks.discardStaged).not.toHaveBeenCalledWith("/staged/mismatch");
-
-    click(button(mounted!.container, "Retransfer this transfer task from the start"));
-    await waitFor(() =>
-      expect(mocks.upload).toHaveBeenNthCalledWith(
-        3,
-        "s1",
-        "/staged/mismatch",
-        "/remote/mismatch",
-        false,
-        task.id,
-        expect.any(String),
-      ),
-    );
-    expect(mocks.upload.mock.calls[2][5]).not.toBe(resumeAttempt);
-    await waitFor(() => expect(useTransferStore.getState().tasks[0].status).toBe("done"));
-  });
-
   it("cleans an expired upload source and requires a new source for full restart", async () => {
     const first = deferred<number>();
     const second = deferred<number>();
@@ -675,7 +704,7 @@ describe("transfer resume eligibility", () => {
     first.reject(new Error("connection reset"));
     await waitFor(() => expect(useTransferStore.getState().tasks[0].status).toBe("failed"));
 
-    clickResume(task.id);
+    clickResume();
     await waitFor(() => expect(mocks.upload).toHaveBeenCalledTimes(2));
     const resumeAttempt = useTransferStore.getState().tasks[0].attemptId;
     second.reject({
@@ -718,7 +747,7 @@ describe("transfer resume eligibility", () => {
       first.reject(new Error("connection reset"));
       await waitFor(() => expect(useTransferStore.getState().tasks[0].status).toBe("failed"));
 
-      clickResume(task.id);
+      clickResume();
       await waitFor(() => expect(mocks.download).toHaveBeenCalledTimes(2));
       if (eventOrder === "before") emitProgress(task.id, 0, 0, true);
       second.reject({ code: "not_found", message: "remote missing", detail: { resource: "path" } });
@@ -729,7 +758,7 @@ describe("transfer resume eligibility", () => {
       expect(mocks.discardStaged).not.toHaveBeenCalledWith(localPath);
       expect(hasButton(mounted!.container, "Resume this transfer")).toBe(true);
 
-      clickResume(task.id);
+      clickResume();
       await waitFor(() => expect(mocks.download).toHaveBeenCalledTimes(3));
       await waitFor(() => expect(useTransferStore.getState().tasks[0].status).toBe("done"));
     });
@@ -747,7 +776,7 @@ describe("transfer resume eligibility", () => {
     first.reject(new Error("connection reset"));
     await waitFor(() => expect(useTransferStore.getState().tasks[0].status).toBe("failed"));
 
-    clickResume(task.id);
+    clickResume();
     await waitFor(() => expect(mocks.upload).toHaveBeenCalledTimes(2));
     second.reject({ code: "not_found", message: "remote missing", detail: { resource: "path" } });
     await waitFor(() => expect(useTransferStore.getState().tasks[0].error).toContain("The content was not found. It may have been deleted."));
@@ -756,7 +785,7 @@ describe("transfer resume eligibility", () => {
     expect(hasButton(mounted!.container, "Resume this transfer")).toBe(true);
     expect(hasButton(mounted!.container, "Retransfer this transfer task from the start")).toBe(false);
 
-    clickResume(task.id);
+    clickResume();
     await waitFor(() => expect(mocks.upload).toHaveBeenCalledTimes(3));
     await waitFor(() => expect(useTransferStore.getState().tasks[0].status).toBe("done"));
   });
@@ -773,7 +802,7 @@ describe("transfer resume eligibility", () => {
     first.reject(new Error("connection reset"));
     await waitFor(() => expect(useTransferStore.getState().tasks[0].status).toBe("failed"));
 
-    clickResume(task.id);
+    clickResume();
     await waitFor(() => expect(mocks.download).toHaveBeenCalledTimes(2));
     const resumeAttempt = useTransferStore.getState().tasks[0].attemptId;
     second.reject({
@@ -817,21 +846,6 @@ describe("transfer resume eligibility", () => {
     clearFinishedTransfers("global");
     expect(useTransferStore.getState().tasks).toEqual([]);
     expect(mocks.discardStaged).toHaveBeenCalledWith("/staged/cleared");
-  });
-
-  it("does not offer resume for File content uploads even when a progress-looking event exists", async () => {
-    mocks.write.mockRejectedValueOnce(new Error("write failed"));
-    mountPanel();
-    enqueueUploads("s1", [
-      { localPath: "", remotePath: "/remote/content", file: new File(["content"], "content.txt") },
-    ]);
-    await waitFor(() => expect(mocks.write).toHaveBeenCalledTimes(1));
-    const task = useTransferStore.getState().tasks[0];
-    expect(mocks.write.mock.calls[0][0].taskId).toBe(task.id);
-    expect(mocks.write.mock.calls[0][0].attemptId).toBe(task.attemptId);
-    emitProgress(task.id, 3, 7, true);
-    await waitFor(() => expect(useTransferStore.getState().tasks[0].status).toBe("failed"));
-    expect(mounted!.container.querySelector('[data-testid="transfer-panel"]')?.textContent).not.toContain("Resume");
-    expect(mocks.upload).not.toHaveBeenCalled();
+    expect(mocks.discardTransfer).toHaveBeenCalledWith(taskId);
   });
 });

@@ -2682,6 +2682,7 @@
   "The snippet data is corrupted: %v": "The snippet data is corrupted: %v",
   "The snippet name cannot be empty": "The snippet name cannot be empty",
   "The snippet step data is corrupted: %v": "The snippet step data is corrupted: %v",
+  "The source file changed during the transfer; start it again": "The source file changed during the transfer; start it again",
   "The speech recognition endpoint URL cannot contain a user name or password": "The speech recognition endpoint URL cannot contain a user name or password",
   "The speech recognition endpoint URL must start with http:// or https://": "The speech recognition endpoint URL must start with http:// or https://",
   "The speech recognition service is rate limited or out of quota (HTTP 429): %s": "The speech recognition service is rate limited or out of quota (HTTP 429): %s",

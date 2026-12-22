@@ -1,16 +1,20 @@
-// Downloading remote files and folders into one picked local folder, keeping their structure. Not on Android,
-// whose picker returns no folder path, and not in the browser, which has no writable folder target (WebKitGTK lacks the
-// File System Access API): both keep per-file downloads and the tar.gz folder download.
+// Downloading remote files and folders into one picked local folder, keeping their structure. Android downloads into the
+// app folder and moves each finished file to Downloads/NexTerm. The browser has no writable folder target (WebKitGTK
+// lacks the File System Access API), so it keeps per-file downloads and the tar.gz folder download.
 
 import { isMac, isWindows } from "../../app/platform";
 import { useUi } from "../../app/store";
 import { fsApi, localFileApi } from "../../ipc/commands";
 import { WEB } from "../../ipc/env";
 import type { FileEntryDto } from "../../ipc/types";
+import { createPublicFolder, planPublicFolder } from "../../ui/androidFolders";
 import { askChoice, pickLocalFolder } from "../../ui/dialogs";
 import { describeError } from "../../ui/errorText";
-import { isAndroidShell } from "../../ui/mobileDownload";
+import { ANDROID_PUBLIC_FOLDER, isAndroidShell, MOBILE_DOWNLOAD_PREFIX, newMobileSaveTarget } from "../../ui/mobileDownload";
 import { t } from "../../i18n";
+import { joinNames } from "../../ui/listText";
+import { mapLimit } from "./mapLimit";
+import { LIST_PARALLEL } from "./transferActions";
 import { takenNames, uniqueRemoteName, type TakenNames } from "./transferQueue";
 import { enqueueDownloadBatch, type DownloadItem, type SkippedItem } from "./transferStore";
 
@@ -41,12 +45,12 @@ export type FolderDownloadOutcome =
   | { status: "queued"; queued: number; skipped: number; batchId: string | null };
 
 export function folderDownloadAvailable(): boolean {
-  // iOS picks a folder too and keeps its access for as long as the app runs, which the queue does not outlive either.
-  return !WEB && !isAndroidShell();
+  // iOS keeps the access to a picked folder for as long as the app runs, which the queue does not outlive either.
+  return !WEB;
 }
 
 function localCaseInsensitive(): boolean {
-  return isWindows() || isMac();
+  return isWindows() || isMac() || isAndroidShell();
 }
 
 // A remote name that is not a single plain local path segment would escape or reshape the target folder.
@@ -85,12 +89,41 @@ class FolderDownloadAborted extends Error {}
 
 class FolderDownloadTooLarge extends Error {}
 
+type Listing = { children: FileEntryDto[] } | { error: unknown };
+
+// listRemoteFolders lists every folder below entries, a level at a time and several folders at once.
+async function listRemoteFolders(sessionId: string, entries: FileEntryDto[], signal?: AbortSignal): Promise<Map<string, Listing>> {
+  const listings = new Map<string, Listing>();
+  const usable = (entry: FileEntryDto) => !unusableLocalName(entry.name) && (entry.kind === "file" || entry.kind === "dir");
+  let level = entries.filter(usable);
+  let count = 0;
+  while (level.length > 0) {
+    count += level.length;
+    if (count > FOLDER_DOWNLOAD_MAX_ENTRIES) throw new FolderDownloadTooLarge();
+    const next: FileEntryDto[] = [];
+    const dirs = level.filter((entry) => entry.kind === "dir" && !listings.has(entry.path));
+    await mapLimit(dirs, LIST_PARALLEL, async (dir) => {
+      if (aborted(signal)) throw new FolderDownloadAborted();
+      if (count + next.length > FOLDER_DOWNLOAD_MAX_ENTRIES) throw new FolderDownloadTooLarge();
+      try {
+        const children = await fsApi.list(sessionId, dir.path);
+        listings.set(dir.path, { children });
+        for (const child of children) if (usable(child)) next.push(child);
+      } catch (error) {
+        listings.set(dir.path, { error });
+      }
+    });
+    level = next;
+  }
+  if (aborted(signal)) throw new FolderDownloadAborted();
+  return listings;
+}
+
 async function collectRemoteTree(sessionId: string, entries: FileEntryDto[], signal?: AbortSignal): Promise<RemoteTree> {
+  const listings = await listRemoteFolders(sessionId, entries, signal);
   const tree: RemoteTree = { files: [], dirs: [], skipped: [] };
   const skip = (remotePath: string, reason: string) => tree.skipped.push({ remotePath, localPath: "", reason });
-  const visit = async (entry: FileEntryDto, prefix: string[]): Promise<void> => {
-    if (aborted(signal)) throw new FolderDownloadAborted();
-    if (tree.files.length + tree.dirs.length >= FOLDER_DOWNLOAD_MAX_ENTRIES) throw new FolderDownloadTooLarge();
+  const visit = (entry: FileEntryDto, prefix: string[]): void => {
     if (unusableLocalName(entry.name)) {
       skip(entry.path, unusableNameReason(entry.name));
       return;
@@ -108,17 +141,15 @@ async function collectRemoteTree(sessionId: string, entries: FileEntryDto[], sig
       skip(entry.path, t("Not a regular file"));
       return;
     }
-    let children: FileEntryDto[];
-    try {
-      children = await fsApi.list(sessionId, entry.path);
-    } catch (error) {
-      skip(entry.path, t("Cannot list folder: {value}", { value: describeError(error) }));
+    const listing = listings.get(entry.path);
+    if (!listing || "error" in listing) {
+      skip(entry.path, t("Cannot list folder: {value}", { value: describeError(listing?.error) }));
       return;
     }
     tree.dirs.push(segments);
-    for (const child of children) await visit(child, segments);
+    for (const child of listing.children) visit(child, segments);
   };
-  for (const entry of entries) await visit(entry, []);
+  for (const entry of entries) visit(entry, []);
   return tree;
 }
 
@@ -243,7 +274,7 @@ async function planFolderDownload(root: string, token: string, tree: RemoteTree)
     }
     if (claimedIn(dir).has(name)) {
       // Two remote names that fold to one local name (case-insensitive disk): keep both without asking.
-      ready.push({ remotePath: file.remotePath, localPath: renameInto(dir, name) });
+      ready.push({ remotePath: file.remotePath, localPath: renameInto(dir, name), size: file.size });
       continue;
     }
     const existing = findLocal(local.get(dir)?.entries, name, ci);
@@ -253,7 +284,7 @@ async function planFolderDownload(root: string, token: string, tree: RemoteTree)
       continue;
     }
     claim(dir, name);
-    ready.push({ remotePath: file.remotePath, localPath: joinLocal(dir, [name]) });
+    ready.push({ remotePath: file.remotePath, localPath: joinLocal(dir, [name]), size: file.size });
   }
   if (conflicts.length > 0) {
     const policy = await askDownloadConflictPolicy(conflicts.length, conflicts[0].file.segments.join("/"));
@@ -262,7 +293,7 @@ async function planFolderDownload(root: string, token: string, tree: RemoteTree)
       const name = file.segments[file.segments.length - 1];
       const target = joinLocal(dir, [name]);
       if (policy === "rename") {
-        ready.push({ remotePath: file.remotePath, localPath: renameInto(dir, name) });
+        ready.push({ remotePath: file.remotePath, localPath: renameInto(dir, name), size: file.size });
         continue;
       }
       if (policy === "skip") {
@@ -277,7 +308,7 @@ async function planFolderDownload(root: string, token: string, tree: RemoteTree)
         skipped.push({ remotePath: file.remotePath, localPath: target, reason: t("Local file is already up to date") });
         continue;
       }
-      ready.push({ remotePath: file.remotePath, localPath: joinLocal(dir, [existing.name]) });
+      ready.push({ remotePath: file.remotePath, localPath: joinLocal(dir, [existing.name]), size: file.size });
     }
   }
   const dirs = [...neededDirs.entries()]
@@ -289,6 +320,38 @@ async function planFolderDownload(root: string, token: string, tree: RemoteTree)
 function parentLocal(path: string): string {
   const index = Math.max(path.lastIndexOf("/"), path.lastIndexOf("\\"));
   return index > 0 ? path.slice(0, index) : path;
+}
+
+// planPublish renames the selected folders to names that are free in Downloads/NexTerm. false keeps the download in the
+// app folder, on devices that cannot publish.
+async function planPublish(tree: RemoteTree): Promise<boolean> {
+  const names = new Map<string, string>();
+  for (const top of new Set(tree.dirs.map((segments) => segments[0]))) {
+    const free = await planPublicFolder(top);
+    if (free === null) return false;
+    names.set(top, free);
+  }
+  const rename = (segments: string[]) => [names.get(segments[0]) ?? segments[0], ...segments.slice(1)];
+  tree.dirs = tree.dirs.map(rename);
+  // A selected file next to a selected folder keeps its name.
+  for (const file of tree.files) if (file.segments.length > 1) file.segments = rename(file.segments);
+  // A selection of files alone asks nothing above.
+  return names.size > 0 || (await planPublicFolder(`.${crypto.randomUUID()}`)) !== null;
+}
+
+// createEmptyPublicFolders creates the folders no published file brings with it.
+async function createEmptyPublicFolders(tree: RemoteTree): Promise<void> {
+  const filled = new Set<string>();
+  for (const { segments } of tree.files) {
+    for (let depth = 1; depth < segments.length; depth += 1) filled.add(segments.slice(0, depth).join("/"));
+  }
+  const failed: string[] = [];
+  for (const dir of tree.dirs.map((segments) => segments.join("/"))) {
+    if (!filled.has(dir) && !(await createPublicFolder(dir))) failed.push(dir);
+  }
+  if (failed.length > 0) {
+    useUi.getState().pushToast("error", t("Folders without files were not created: {value}", { value: joinNames(failed.slice(0, 3)) }));
+  }
 }
 
 // downloadToFolder asks for one local folder and queues every selected file, and every file below the selected
@@ -303,7 +366,7 @@ export async function downloadToFolder(args: {
   const pushToast = useUi.getState().pushToast;
   let root: string | null;
   try {
-    root = await pickLocalFolder();
+    root = isAndroidShell() ? MOBILE_DOWNLOAD_PREFIX : await pickLocalFolder();
   } catch (error) {
     const message = t("Cannot choose a local folder: {value}", { value: describeError(error) });
     pushToast("error", message);
@@ -339,6 +402,13 @@ export async function downloadToFolder(args: {
     pushToast("info", t("Download cancelled; local files are unchanged"));
     return { status: "cancelled" };
   }
+  let publish = false;
+  if (isAndroidShell()) {
+    publish = await planPublish(tree);
+    // The files wait in a folder of their own until they are published.
+    if (publish) root = `${root}/${newMobileSaveTarget("").slice(MOBILE_DOWNLOAD_PREFIX.length, -1)}`;
+  }
+  const shownRoot = publish ? ANDROID_PUBLIC_FOLDER : root;
   let plan: Awaited<ReturnType<typeof planFolderDownload>>;
   try {
     plan = await planFolderDownload(root, token, tree);
@@ -353,7 +423,15 @@ export async function downloadToFolder(args: {
   }
   let { ready } = plan;
   const skipped = plan.skipped;
-  if (plan.dirs.length > 0) {
+  if (publish) {
+    const base = root.length + 1;
+    ready = ready.map((item) => ({ ...item, publishName: item.localPath.slice(base) }));
+    await createEmptyPublicFolders(tree);
+  } else if (isAndroidShell()) {
+    ready = ready.map((item) => ({ ...item, publishName: "" }));
+  }
+  // Each published file brings its folders, which the backend creates when its download starts.
+  if (plan.dirs.length > 0 && !publish) {
     let failed: { path: string; error: string }[];
     try {
       failed = (await localFileApi.createDirs(token, plan.dirs)).failed;
@@ -374,7 +452,7 @@ export async function downloadToFolder(args: {
     }
   }
   if (ready.length === 0 && skipped.length === 0) {
-    pushToast("info", t("The selection has no files to download; matching folders were created in {root}", { root }));
+    pushToast("info", t("The selection has no files to download; matching folders were created in {root}", { root: shownRoot }));
     return { status: "queued", queued: 0, skipped: 0, batchId: null };
   }
   const batchId = enqueueDownloadBatch(args.sessionId, ready, skipped);
@@ -382,8 +460,8 @@ export async function downloadToFolder(args: {
     pushToast(
       "success",
       skipped.length > 0
-        ? t("Added {queued} downloads to {root}; {skipped}", { queued: ready.length, root, skipped: t("{count} items skipped", { count: skipped.length }) })
-        : t("Added {queued} downloads to {root}", { queued: ready.length, root }),
+        ? t("Added {queued} downloads to {root}; {skipped}", { queued: ready.length, root: shownRoot, skipped: t("{count} items skipped", { count: skipped.length }) })
+        : t("Added {queued} downloads to {root}", { queued: ready.length, root: shownRoot }),
     );
   }
   return { status: "queued", queued: ready.length, skipped: skipped.length, batchId };

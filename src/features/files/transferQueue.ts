@@ -1,5 +1,6 @@
 import { localSessionIsMac, localSessionIsWindows } from "../../app/platform";
 import type { FileEntryDto } from "../../ipc/types";
+import type { AndroidDocument } from "../../ui/androidFolders";
 import { t } from "../../i18n";
 
 export type TransferDirection = "upload" | "download";
@@ -15,9 +16,13 @@ export interface TransferTask {
   direction: TransferDirection;
   remotePath: string;
   localPath: string;
-  // file carries the upload content when no OS path is available (desktop drops); the task
-  // streams bounded chunks instead of using a path-based fs_upload.
+  // file carries the upload content when no OS path is available (desktop drops, files of a browser). The desktop
+  // streams bounded chunks instead of using a path-based fs_upload; the browser stages it when its turn comes.
   file?: File;
+  // document is a file of a folder picked on Android; it is copied into the app cache when its turn comes.
+  document?: AndroidDocument;
+  // publishName marks a file of an Android folder download: its place in Downloads/NexTerm, "" to stay in the app folder.
+  publishName?: string;
   // pack marks a directory downloaded as a remote-built tar.gz; it cannot resume.
   pack?: boolean;
   status: TransferStatus;
@@ -27,7 +32,7 @@ export interface TransferTask {
   attemptId?: string;
   cancelling?: boolean;
   cancelAccepted?: boolean;
-  resumeIssue?: "partial_mismatch" | "local_staging_missing";
+  resumeIssue?: "local_staging_missing";
   restartPreparing?: boolean;
   error?: string;
   resultText?: string;

@@ -1659,17 +1659,14 @@ function FileTreeInner({ sessionId, follow: followControl, embedded = false }: F
         disabled: gone.disabled,
         onSelect: () => void uploadTo(root),
       },
-      // The Android picker returns no folder path; "Upload to current directory" picks several files there instead.
-      ...(isAndroidShell()
-        ? []
-        : [{
-            kind: "item" as const,
-            label: t("Upload folder to current directory"),
-            icon: <IconFolderPlus size={13} />,
-            hint: gone.hint,
-            disabled: gone.disabled,
-            onSelect: () => void uploadFolderTo(root),
-          }]),
+      {
+        kind: "item",
+        label: t("Upload folder to current directory"),
+        icon: <IconFolderPlus size={13} />,
+        hint: gone.hint,
+        disabled: gone.disabled,
+        onSelect: () => void uploadFolderTo(root),
+      },
       {
         kind: "item",
         label: t("New folder"),
@@ -1925,9 +1922,7 @@ function FileTreeInner({ sessionId, follow: followControl, embedded = false }: F
       { kind: "item", label: t("New folder"), icon: <IconFolderPlus size={13} />, hint: needsDir, disabled: sessionGone || computer, onSelect: () => void newDirIn(targetDir()) },
       { kind: "separator" },
       { kind: "item", label: t("Upload files…"), icon: <IconUpload size={13} />, hint: needsDir, disabled: sessionGone || computer, onSelect: () => void uploadTo(targetDir()) },
-      ...(isAndroidShell()
-        ? []
-        : [{ kind: "item" as const, label: t("Upload folder…"), icon: <IconUpload size={13} />, hint: needsDir, disabled: sessionGone || computer, onSelect: () => void uploadFolderTo(targetDir()) }]),
+      { kind: "item", label: t("Upload folder…"), icon: <IconUpload size={13} />, hint: needsDir, disabled: sessionGone || computer, onSelect: () => void uploadFolderTo(targetDir()) },
       { kind: "separator" },
       {
         kind: "item",

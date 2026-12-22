@@ -105,6 +105,7 @@ public class WailsJSBridge implements WebViewCompat.WebMessageListener {
                 });
                 break;
             default:
+                if (DocumentFolders.call(bridge.getActivity(), method, payload, value -> answer(replyProxy, id, value))) break;
                 ordered.execute(() -> {
                     Object value = null;
                     try {
@@ -112,11 +113,15 @@ public class WailsJSBridge implements WebViewCompat.WebMessageListener {
                     } catch (Exception e) {
                         Log.e(TAG, method + " failed", e);
                     }
-                    // Every request is answered: the page awaits it. JSONArray encodes the bare value.
-                    String json = new JSONArray().put(value == null ? JSONObject.NULL : value).toString();
-                    reply(replyProxy, "value", id, json.substring(1, json.length() - 1));
+                    answer(replyProxy, id, value);
                 });
         }
+    }
+
+    /** Every request is answered: the page awaits it. JSONArray encodes the bare value. */
+    private static void answer(JavaScriptReplyProxy proxy, String id, Object value) {
+        String json = new JSONArray().put(value == null ? JSONObject.NULL : value).toString();
+        reply(proxy, "value", id, json.substring(1, json.length() - 1));
     }
 
     /** Run an app method of window.wails; null for an unknown one. */
@@ -150,6 +155,10 @@ public class WailsJSBridge implements WebViewCompat.WebMessageListener {
                 return deleteDownload(args.getString(0));
             case "shareFile":
                 return shareFile(args.getString(0), args.getString(1));
+            case "downloadFolderState":
+                return bridge.getActivity() == null ? null : DownloadFolders.state(bridge.getActivity(), args.getString(0));
+            case "createDownloadFolder":
+                return DownloadFolders.create(args.getString(0));
             default:
                 Log.w(TAG, "Unknown method " + method);
                 return null;

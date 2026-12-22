@@ -1,13 +1,9 @@
 package local
 
 import (
-	"bytes"
 	"context"
-	"crypto/sha256"
-	"encoding/hex"
 	"errors"
 	"fmt"
-	"hash"
 	"io"
 	"os"
 	"strings"
@@ -20,8 +16,6 @@ import (
 
 const transferChunkSize = 256 * 1024
 
-var ErrResumeMismatch = errors.New("resume target content does not match source; restart without resume")
-
 type Progress struct {
 	TaskID      string `json:"taskId"`
 	Transferred int64  `json:"transferred"`
@@ -31,6 +25,7 @@ type Progress struct {
 }
 
 type TransferOptions struct {
+	// Resume continues what an earlier attempt left in Partial; without that the transfer starts from the beginning.
 	Resume           bool
 	TaskID           string
 	ProgressInterval time.Duration
@@ -38,6 +33,9 @@ type TransferOptions struct {
 	// MaxBytes caps the size of a downloaded file; zero means unlimited. Download writes at most the size the
 	// source reports, so a source larger than the cap is refused before anything is written.
 	MaxBytes int64
+	// Partial connects the attempts of one transfer. Without it an interrupted upload leaves nothing behind and a
+	// download writes straight to its target.
+	Partial *Partial
 }
 
 type localPathMapper interface {
@@ -73,127 +71,113 @@ func Upload(ctx context.Context, localPath string, destination base.FileSystem, 
 		return 0, fmt.Errorf("upload source %s is not a regular file", localPath)
 	}
 	total = info.Size()
+	identity := sourceIdentity{size: total, modTime: info.ModTime()}
+	partial := options.Partial
+	if partial == nil {
+		partial = &Partial{}
+	}
 	var offset int64
-	targetExists := false
-	if options.Resume {
-		size, err := destination.Size(ctx, remotePath)
-		switch {
-		case err == nil:
-			if size < 0 {
-				return 0, fmt.Errorf("remote resume target has a negative size")
-			}
-			if size > total {
-				return 0, fmt.Errorf("%w: remote resume target is larger than source (%d > %d)", ErrResumeMismatch, size, total)
-			}
-			offset = size
-			targetExists = true
-		case errors.Is(err, os.ErrNotExist):
-		default:
-			return 0, err
-		}
-	}
-	var digest hash.Hash
-	if options.Resume {
-		digest = sha256.New()
-		if targetExists && offset > 0 {
-			existing, err := destination.OpenRead(ctx, remotePath)
+	if partial.path != "" {
+		if options.Resume && partial.source.same(identity) {
+			offset, err = resumableUploadBytes(ctx, source, destination, partial.path, total)
 			if err != nil {
-				return offset, err
-			}
-			verifyErr := verifyResumePrefix(ctx, source, existing, offset, digest)
-			closeErr := existing.Close()
-			if verifyErr != nil {
-				return offset, verifyErr
-			}
-			if closeErr != nil {
-				return offset, closeErr
+				return partial.arrived, err
 			}
 		}
-		if err := ctx.Err(); err != nil {
-			return offset, err
+		if offset == 0 {
+			removeStagedUpload(ctx, destination, partial.path)
+			partial.path = ""
 		}
 	}
-	if err := ensureRemoteParent(ctx, destination, remotePath); err != nil {
+	if _, err := source.Seek(offset, io.SeekStart); err != nil {
 		return offset, err
 	}
-	writePath := remotePath
-	committed := false
-	if !options.Resume {
+	writePath := partial.path
+	if writePath == "" {
 		writePath = chunked.StagingPath(remotePath, ids.New(), "commit")
-		defer func() {
-			if committed {
-				return
-			}
-			cleanupCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
-			defer cancel()
-			_ = destination.Delete(cleanupCtx, writePath, false)
-		}()
 	}
-	target, err := destination.OpenWrite(ctx, writePath, offset > 0)
+	finished := false
+	defer func() {
+		switch {
+		case finished:
+			partial.path = ""
+		case options.Partial != nil && ctx.Err() == nil && transferred >= resumableBytes:
+			partial.path, partial.source, partial.arrived = writePath, identity, transferred
+		default:
+			partial.path = ""
+			removeStagedUpload(ctx, destination, writePath)
+		}
+	}()
+	target, err := openStagedUpload(ctx, destination, remotePath, writePath, offset)
 	if err != nil {
 		return offset, err
 	}
-	if options.Resume {
-		if err := verifyResumeOffset(target, offset); err != nil {
-			_ = target.Close()
-			return offset, err
-		}
-	}
-	var reader io.Reader = source
-	if digest != nil {
-		reader = rewindableHashingReader(source, digest, offset)
-	}
-	transferred, err = finishTransfer(ctx, reader, target, offset, total, options)
+	transferred, err = finishTransfer(ctx, source, target, offset, total, options)
 	if err != nil {
 		return transferred, err
-	}
-	if !options.Resume {
-		if err := ctx.Err(); err != nil {
-			return transferred, err
-		}
-		mode, err := chunked.TargetMode(ctx, destination, remotePath)
-		if err != nil {
-			return transferred, err
-		}
-		if err := destination.Chmod(ctx, writePath, mode); err != nil {
-			return transferred, err
-		}
-		if err := chunked.AtomicRename(ctx, destination, writePath, remotePath); err != nil {
-			return transferred, err
-		}
-		committed = true
-		reportTransferProgress(options, transferred, total, true)
-		return transferred, nil
-	}
-	current, err := source.Stat()
-	if err != nil {
-		return transferred, err
-	}
-	if !current.Mode().IsRegular() || current.Size() != total || !current.ModTime().Equal(info.ModTime()) {
-		return transferred, errors.New("upload source changed during transfer")
-	}
-	size, err := destination.Size(ctx, remotePath)
-	if err != nil {
-		return transferred, err
-	}
-	if size != total {
-		return transferred, fmt.Errorf("uploaded file size changed during transfer: got %d, want %d", size, total)
-	}
-	if options.Resume {
-		if err := verifyFileChecksum(ctx, destination, remotePath, hex.EncodeToString(digest.Sum(nil))); err != nil {
-			return transferred, err
-		}
 	}
 	if err := ctx.Err(); err != nil {
 		return transferred, err
 	}
+	if offset > 0 {
+		current, err := source.Stat()
+		if err != nil {
+			return transferred, err
+		}
+		if !identity.same(sourceIdentity{size: current.Size(), modTime: current.ModTime()}) {
+			return transferred, errSourceChanged
+		}
+	}
+	mode, err := chunked.TargetMode(ctx, destination, remotePath)
+	if err != nil {
+		return transferred, err
+	}
+	// The staged file was created with the default mode, so only a different one costs a request.
+	if mode != chunked.DefaultUploadMode {
+		if err := destination.Chmod(ctx, writePath, mode); err != nil && !errors.Is(err, base.ErrUnsupported) {
+			return transferred, err
+		}
+	}
+	if err := chunked.AtomicRename(ctx, destination, writePath, remotePath); err != nil {
+		return transferred, err
+	}
+	finished = true
 	reportTransferProgress(options, transferred, total, true)
 	return transferred, nil
 }
 
-func ensureRemoteParent(ctx context.Context, destination base.FileSystem, remotePath string) error {
-	_, err := ensureRemoteDirs(ctx, destination, parentDir(remotePath))
-	return err
+// openStagedUpload opens the staging file of an upload. The parent folder exists nearly always, so it is looked for
+// and created only after the first attempt failed.
+func openStagedUpload(ctx context.Context, destination base.FileSystem, remotePath, writePath string, offset int64) (base.RemoteWriter, error) {
+	if offset > 0 {
+		if opener, ok := destination.(offsetWriter); ok {
+			return opener.OpenWriteAt(ctx, writePath, offset)
+		}
+		target, err := destination.OpenWrite(ctx, writePath, true)
+		if err != nil {
+			return nil, err
+		}
+		if err := verifyResumeOffset(target, offset); err != nil {
+			_ = target.Close()
+			return nil, err
+		}
+		return target, nil
+	}
+	target, err := destination.OpenWrite(ctx, writePath, false)
+	if err == nil || ctx.Err() != nil {
+		return target, err
+	}
+	if _, err := ensureRemoteDirs(ctx, destination, parentDir(remotePath)); err != nil {
+		return nil, err
+	}
+	// Also when the folder exists by now: an upload next to this one may have created it in between.
+	return destination.OpenWrite(ctx, writePath, false)
+}
+
+func removeStagedUpload(ctx context.Context, destination base.FileSystem, path string) {
+	cleanupCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
+	defer cancel()
+	_ = destination.Delete(cleanupCtx, path, false)
 }
 
 // EnsureRemoteDir creates the full chain for a remote directory path with
@@ -293,127 +277,100 @@ func Download(ctx context.Context, source base.FileSystem, remotePath, localPath
 			return 0, err
 		}
 	}
+	partial := options.Partial
+	if partial == nil {
+		partial = &Partial{InPlace: true}
+	}
 	remote, err := source.OpenRead(ctx, remotePath)
 	if err != nil {
-		return 0, err
+		return partial.arrived, err
 	}
-	defer remote.Close()
-	size := remote.Size()
-	if size < 0 {
+	defer func() { _ = remote.Close() }()
+	total = remote.Size()
+	if total < 0 {
 		return 0, fmt.Errorf("download source %s has a negative size", remotePath)
 	}
-	total = size
-	if options.MaxBytes > 0 && size > options.MaxBytes {
+	if options.MaxBytes > 0 && total > options.MaxBytes {
 		return 0, base.ErrTransferTooLarge
 	}
+	var identity sourceIdentity
+	if options.Partial != nil {
+		if identity, err = identifySource(ctx, source, remotePath, remote); err != nil {
+			return partial.arrived, err
+		}
+	}
 	var offset int64
-	targetExists := false
-	var initialSource base.FileEntry
-	sourceVersioned := false
-	if options.Resume {
-		initialSource, sourceVersioned, err = remoteFileMetadata(ctx, source, remotePath, true)
-		if err != nil {
-			return 0, err
-		}
-		if sourceVersioned && initialSource.Size != total {
-			return 0, errors.New("download source changed during transfer")
-		}
-		info, err := os.Stat(targetPath)
-		switch {
-		case err == nil:
-			if !info.Mode().IsRegular() {
-				return 0, fmt.Errorf("download resume target is not a regular file")
-			}
-			if info.Size() > total {
-				return 0, fmt.Errorf("local resume target is larger than remote file (%d > %d)", info.Size(), total)
-			}
-			offset = info.Size()
-			targetExists = true
-		case errors.Is(err, os.ErrNotExist):
-		default:
-			return 0, err
-		}
-	}
-	var digest hash.Hash
-	if options.Resume {
-		digest = sha256.New()
-		if targetExists && offset > 0 {
-			existing, err := os.Open(targetPath)
+	if partial.path != "" {
+		if options.Resume && partial.source.same(identity) {
+			offset, err = resumableDownloadBytes(ctx, source, remotePath, remote, partial.path, total)
 			if err != nil {
-				return offset, err
-			}
-			verifyErr := verifyResumePrefix(ctx, remote, existing, offset, digest)
-			closeErr := existing.Close()
-			if verifyErr != nil {
-				return offset, verifyErr
-			}
-			if closeErr != nil {
-				return offset, closeErr
+				return partial.arrived, err
 			}
 		}
-		if err := ctx.Err(); err != nil {
-			return offset, err
+		if offset == 0 {
+			partial.discardLocal()
+			// The comparison may have read from the source.
+			_ = remote.Close()
+			if remote, err = source.OpenRead(ctx, remotePath); err != nil {
+				return 0, err
+			}
+			if remote.Size() != total {
+				return 0, errSourceChanged
+			}
 		}
 	}
-	local, err := destination.OpenWrite(ctx, localPath, offset > 0)
+	staging := localStaging{path: targetPath}
+	if !partial.InPlace {
+		staging = stageDownload(targetPath)
+	}
+	if partial.path != "" {
+		staging.path = partial.path
+	}
+	writePath := staging.path
+	finished := false
+	defer func() {
+		switch {
+		case finished:
+			partial.path = ""
+		case options.Partial != nil && transferred >= resumableBytes && !identity.modTime.IsZero():
+			partial.path, partial.source, partial.arrived = writePath, identity, transferred
+		default:
+			partial.path = ""
+			if writePath != targetPath {
+				_ = os.Remove(writePath)
+			}
+		}
+	}()
+	local, err := destination.OpenWrite(ctx, writePath, offset > 0)
+	if err != nil && staging.target != "" && offset == 0 && errors.Is(err, os.ErrPermission) {
+		// A folder that takes no new file may still hold a file that can be written.
+		staging, writePath = localStaging{path: targetPath}, targetPath
+		local, err = destination.OpenWrite(ctx, writePath, false)
+	}
 	if err != nil {
 		return offset, err
 	}
-	if options.Resume {
-		if err := verifyResumeOffset(local, offset); err != nil {
-			_ = local.Close()
-			return offset, err
-		}
+	if err := verifyResumeOffset(local, offset); err != nil {
+		_ = local.Close()
+		return offset, err
 	}
-	var reader io.Reader = remote
-	if digest != nil {
-		reader = hashingSource(remote, digest)
-	}
-	transferred, err = finishTransfer(ctx, reader, local, offset, total, options)
+	transferred, err = finishTransfer(ctx, remote, local, offset, total, options)
 	if err != nil {
 		return transferred, err
 	}
-	if !options.Resume {
-		reportTransferProgress(options, transferred, total, true)
-		return transferred, nil
-	}
-	currentSize, err := source.Size(ctx, remotePath)
-	if err != nil {
-		return transferred, err
-	}
-	if currentSize != total {
-		return transferred, errors.New("download source changed during transfer")
-	}
-	if sourceVersioned {
-		current, available, err := remoteFileMetadata(ctx, source, remotePath, false)
+	if offset > 0 {
+		current, err := currentSource(ctx, source, remotePath)
 		if err != nil {
 			return transferred, err
 		}
-		if !available {
-			return transferred, errors.New("download source metadata became unavailable during transfer")
-		}
-		if current.Size != total || !current.ModTime.Equal(initialSource.ModTime) {
-			return transferred, errors.New("download source changed during transfer")
+		if !identity.same(current) {
+			return transferred, errSourceChanged
 		}
 	}
-	info, err := os.Stat(targetPath)
-	if err != nil {
+	if err := staging.commit(); err != nil {
 		return transferred, err
 	}
-	if !info.Mode().IsRegular() {
-		return transferred, errors.New("downloaded file is not a regular file")
-	}
-	if info.Size() != total {
-		return transferred, fmt.Errorf("downloaded file size changed during transfer: got %d, want %d", info.Size(), total)
-	}
-	if options.Resume {
-		if err := verifyFileChecksum(ctx, destination, targetPath, hex.EncodeToString(digest.Sum(nil))); err != nil {
-			return transferred, err
-		}
-	}
-	if err := ctx.Err(); err != nil {
-		return transferred, err
-	}
+	finished = true
 	reportTransferProgress(options, transferred, total, true)
 	return transferred, nil
 }
@@ -431,126 +388,6 @@ func verifyResumeOffset(target base.RemoteWriter, offset int64) error {
 		return fmt.Errorf("resume offset changed: got %d bytes, expected %d", size, offset)
 	}
 	return nil
-}
-
-func remoteFileMetadata(ctx context.Context, filesystem base.FileSystem, remotePath string, allowUnavailable bool) (base.FileEntry, bool, error) {
-	parent := parentDir(remotePath)
-	if parent == "" {
-		parent = "."
-	}
-	entries, err := filesystem.List(ctx, parent)
-	if err != nil {
-		if allowUnavailable {
-			return base.FileEntry{}, false, nil
-		}
-		return base.FileEntry{}, false, err
-	}
-	name := remotePath[strings.LastIndexAny(remotePath, base.PathSeparators(remotePath))+1:]
-	for _, entry := range entries {
-		if entry.Name != name {
-			continue
-		}
-		if entry.Kind == base.FileSymlink {
-			return entry, false, nil
-		}
-		if entry.Kind != base.FileFile {
-			return base.FileEntry{}, false, fmt.Errorf("download source %s is not a regular file", remotePath)
-		}
-		return entry, true, nil
-	}
-	if allowUnavailable {
-		return base.FileEntry{}, false, nil
-	}
-	return base.FileEntry{}, false, fmt.Errorf("download source %s is missing from its parent directory", remotePath)
-}
-
-func verifyResumePrefix(ctx context.Context, source, target io.Reader, offset int64, digest hash.Hash) error {
-	sourceBuffer := make([]byte, transferChunkSize)
-	targetBuffer := make([]byte, transferChunkSize)
-	remaining := offset
-	for remaining > 0 {
-		if err := ctx.Err(); err != nil {
-			return err
-		}
-		chunkSize := int64(len(sourceBuffer))
-		if chunkSize > remaining {
-			chunkSize = remaining
-		}
-		sourceChunk := sourceBuffer[:chunkSize]
-		targetChunk := targetBuffer[:chunkSize]
-		if _, err := io.ReadFull(source, sourceChunk); err != nil {
-			if errors.Is(err, io.EOF) {
-				return io.ErrUnexpectedEOF
-			}
-			return err
-		}
-		if _, err := io.ReadFull(target, targetChunk); err != nil {
-			if errors.Is(err, io.EOF) {
-				return io.ErrUnexpectedEOF
-			}
-			return err
-		}
-		if !bytes.Equal(sourceChunk, targetChunk) {
-			return ErrResumeMismatch
-		}
-		_, _ = digest.Write(sourceChunk)
-		remaining -= chunkSize
-	}
-	return ctx.Err()
-}
-
-func verifyFileChecksum(ctx context.Context, filesystem base.FileSystem, path, expected string) error {
-	actual, err := filesystem.Checksum(ctx, path, "sha256")
-	if errors.Is(err, base.ErrUnsupported) {
-		actual, err = sequentialFileChecksum(ctx, filesystem, path)
-	}
-	if err != nil {
-		return err
-	}
-	if !strings.EqualFold(actual, expected) {
-		return fmt.Errorf("final checksum mismatch: got %s, want %s", actual, expected)
-	}
-	return nil
-}
-
-func sequentialFileChecksum(ctx context.Context, filesystem base.FileSystem, path string) (sum string, err error) {
-	reader, err := filesystem.OpenRead(ctx, path)
-	if err != nil {
-		return "", err
-	}
-	defer func() {
-		if closeErr := reader.Close(); err == nil && closeErr != nil {
-			sum = ""
-			err = closeErr
-		}
-	}()
-	digest := sha256.New()
-	buffer := make([]byte, transferChunkSize)
-	for {
-		if err := ctx.Err(); err != nil {
-			return "", err
-		}
-		n, readErr := reader.Read(buffer)
-		if n < 0 || n > len(buffer) {
-			return "", fmt.Errorf("invalid read count %d", n)
-		}
-		if n > 0 {
-			_, _ = digest.Write(buffer[:n])
-		}
-		if errors.Is(readErr, io.EOF) {
-			break
-		}
-		if readErr != nil {
-			return "", readErr
-		}
-		if n == 0 {
-			time.Sleep(time.Millisecond)
-		}
-	}
-	if err := ctx.Err(); err != nil {
-		return "", err
-	}
-	return hex.EncodeToString(digest.Sum(nil)), nil
 }
 
 func finishTransfer(ctx context.Context, source io.Reader, target base.RemoteWriter, offset, total int64, options TransferOptions) (transferred int64, err error) {

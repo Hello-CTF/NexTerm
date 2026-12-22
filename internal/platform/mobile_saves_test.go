@@ -205,6 +205,30 @@ func TestMobileSavesForgetADownloadThatWroteNothing(t *testing.T) {
 	}
 }
 
+func TestMobileSavesKeepTheFoldersOfAFolderDownload(t *testing.T) {
+	root := t.TempDir()
+	saves := NewMobileSaves(root, filepath.Join(t.TempDir(), "ledger"))
+	first := filepath.Join(root, "dl-aaaaaaaa", "proj", "a.txt")
+	second := filepath.Join(root, "dl-aaaaaaaa", "proj", "sub", "b.txt")
+	endFirst, endSecond := saves.Begin(first), saves.Begin(second)
+	if !fileExists(first) || !fileExists(second) {
+		t.Fatal("a started download has no file")
+	}
+	writeSaved(t, first)
+	endFirst(true)
+	endSecond(false)
+	if fileExists(filepath.Dir(second)) || !fileExists(first) {
+		t.Fatal("the unfinished empty file must go without its neighbour")
+	}
+	list, err := saves.Pending()
+	if err != nil || len(list) != 1 || list[0].Name != "proj/a.txt" || list[0].State != MobileSaveReady {
+		t.Fatalf("pending = %+v, %v; want the finished file under its place in the folder", list, err)
+	}
+	if saves.Tracks(filepath.Join(filepath.Dir(root), "x")) || !saves.Tracks(first) {
+		t.Fatal("Tracks must cover the download folder only")
+	}
+}
+
 func TestMobileSavesSweepOnlyOldParts(t *testing.T) {
 	root := t.TempDir()
 	saves := NewMobileSaves(root, filepath.Join(t.TempDir(), "ledger"))

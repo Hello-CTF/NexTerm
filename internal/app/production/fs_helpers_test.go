@@ -43,15 +43,23 @@ type fakeStagedBlobResolver struct {
 	writeLimit int64
 	writeErr   error
 	reserved   atomic.Int32
+	// sizes are the sizes the writes asked for. grantSize grants just that much, as a store with a quota does.
+	sizes     []int64
+	grantSize bool
 }
 
-func (f *fakeStagedBlobResolver) ReserveStagedWrite(string, string) (int64, func(), error) {
+func (f *fakeStagedBlobResolver) ReserveStagedWrite(_, _ string, size int64) (int64, func(), error) {
 	if f.writeErr != nil {
 		return 0, nil, f.writeErr
 	}
+	f.sizes = append(f.sizes, size)
+	limit := f.writeLimit
+	if f.grantSize {
+		limit = size
+	}
 	f.reserved.Add(1)
 	var once sync.Once
-	return f.writeLimit, func() { once.Do(func() { f.reserved.Add(-1) }) }, nil
+	return limit, func() { once.Do(func() { f.reserved.Add(-1) }) }, nil
 }
 
 func (f *fakeStagedBlobResolver) ResolveStagedPath(rel, userID string) (string, error) {

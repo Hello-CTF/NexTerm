@@ -370,11 +370,10 @@ describe("webFiles blob transfer session/CSRF contract", () => {
 
     const writes: string[] = [];
     const handle = {
-      createWritable: async () => ({
-        write: async (data: Blob) => {
-          writes.push(await data.text());
+      createWritable: async () => new WritableStream<Uint8Array>({
+        write: (chunk) => {
+          writes.push(new TextDecoder().decode(chunk));
         },
-        close: async () => undefined,
       }),
     };
     const win = window as unknown as Record<string, unknown>;
@@ -390,7 +389,7 @@ describe("webFiles blob transfer session/CSRF contract", () => {
       record.body = "downloaded-bytes";
 
       await expect(deliverStaged(target ?? "")).resolves.toBe("delivered");
-      expect(writes).toEqual(["downloaded-bytes"]);
+      expect(writes.join("")).toBe("downloaded-bytes");
       expect(stagedBlobs.has("blob-1")).toBe(false);
       const deletions = blobCalls().filter((entry) => entry.method === "DELETE");
       expect(deletions).toHaveLength(1);

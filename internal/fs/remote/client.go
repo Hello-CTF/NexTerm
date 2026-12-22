@@ -185,6 +185,19 @@ func (f *FileSystem) Checksum(ctx context.Context, path, algorithm string) (stri
 	return client.Checksum(ctx, path, algorithm)
 }
 
+// PrefixChecksum computes the SHA-256 of a file on the host when length covers all of it; the protocol has no request
+// for a part of a file.
+func (f *FileSystem) PrefixChecksum(ctx context.Context, path string, length int64) (string, error) {
+	size, err := f.Size(ctx, path)
+	if err != nil {
+		return "", err
+	}
+	if size != length {
+		return "", base.ErrUnsupported
+	}
+	return f.Checksum(ctx, path, "sha256")
+}
+
 func (f *FileSystem) Exists(ctx context.Context, path string) (bool, error) {
 	client, done, err := f.client(ctx)
 	if err != nil {

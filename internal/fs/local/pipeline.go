@@ -2,10 +2,8 @@ package local
 
 import (
 	"context"
-	"encoding"
 	"errors"
 	"fmt"
-	"hash"
 	"io"
 
 	"github.com/Hello-CTF/NexTerm/internal/transport/base"
@@ -24,6 +22,9 @@ type pipelinedSource interface {
 type pipelinedTarget interface {
 	PipelinedReadFrom(io.Reader) (int64, error)
 }
+
+// smallTransferBytes is what one SFTP read request carries.
+const smallTransferBytes = 32 << 10
 
 var errTransferBoundReached = errors.New("transfer reached the reported size")
 
@@ -49,7 +50,8 @@ func pipelinedCopy(ctx context.Context, source io.Reader, target base.RemoteWrit
 		// takes the offset from the remote size, never from this value.
 		return true, reader.position, err
 	}
-	if pipelined, ok := source.(pipelinedSource); ok {
+	// A pipelined source asks for the size and the end of the file as well; a remainder this small is one plain read.
+	if pipelined, ok := source.(pipelinedSource); ok && total-offset > smallTransferBytes {
 		writer := &boundedWriter{ctx: ctx, writer: target, position: offset, limit: total, advance: advance}
 		_, err := pipelined.PipelinedWriteTo(writer)
 		if errors.Is(err, errTransferBoundReached) {
@@ -155,90 +157,4 @@ func (w *boundedWriter) Write(p []byte) (int, error) {
 		return int(written), errTransferBoundReached
 	}
 	return int(written), nil
-}
-
-// hashingSource tees source into digest. When source can stream, the returned
-// reader can too, hashing exactly the bytes its destination accepted.
-func hashingSource(source io.Reader, digest hash.Hash) io.Reader {
-	tee := io.TeeReader(source, digest)
-	if pipelined, ok := source.(pipelinedSource); ok {
-		return &hashedPipelinedSource{Reader: tee, source: pipelined, digest: digest}
-	}
-	return tee
-}
-
-type hashedPipelinedSource struct {
-	io.Reader
-	source pipelinedSource
-	digest hash.Hash
-}
-
-func (h *hashedPipelinedSource) PipelinedWriteTo(w io.Writer) (int64, error) {
-	return h.source.PipelinedWriteTo(&hashAfterWrite{writer: w, digest: h.digest})
-}
-
-type hashAfterWrite struct {
-	writer io.Writer
-	digest hash.Hash
-}
-
-func (h *hashAfterWrite) Write(p []byte) (int, error) {
-	n, err := h.writer.Write(p)
-	if n > 0 {
-		_, _ = h.digest.Write(p[:n])
-	}
-	return n, err
-}
-
-// rewindableHashingReader tees source into digest like io.TeeReader, but stays seekable: seeking back
-// to the position it was created at restores the digest to its state then. A target that gets its
-// pipelined writes rejected can then rewind the source and rewrite the range sequentially without
-// hashing the bytes of the failed attempt twice. It degrades to a plain tee when the digest cannot
-// snapshot its state.
-func rewindableHashingReader(source io.ReadSeeker, digest hash.Hash, position int64) io.Reader {
-	marshaler, ok := digest.(encoding.BinaryMarshaler)
-	unmarshaler, ok2 := digest.(encoding.BinaryUnmarshaler)
-	if !ok || !ok2 {
-		return io.TeeReader(source, digest)
-	}
-	state, err := marshaler.MarshalBinary()
-	if err != nil {
-		return io.TeeReader(source, digest)
-	}
-	return &rewindableHasher{source: source, digest: digest, restore: unmarshaler, state: state, start: position, position: position}
-}
-
-type rewindableHasher struct {
-	source   io.ReadSeeker
-	digest   hash.Hash
-	restore  encoding.BinaryUnmarshaler
-	state    []byte
-	start    int64
-	position int64
-}
-
-func (h *rewindableHasher) Read(p []byte) (int, error) {
-	n, err := h.source.Read(p)
-	if n > 0 {
-		_, _ = h.digest.Write(p[:n])
-		h.position += int64(n)
-	}
-	return n, err
-}
-
-func (h *rewindableHasher) Seek(offset int64, whence int) (int64, error) {
-	if whence == io.SeekCurrent && offset == 0 {
-		return h.position, nil
-	}
-	if whence != io.SeekStart || offset != h.start {
-		return 0, fmt.Errorf("unsupported hashed source seek %d/%d", offset, whence)
-	}
-	if _, err := h.source.Seek(offset, io.SeekStart); err != nil {
-		return 0, err
-	}
-	if err := h.restore.UnmarshalBinary(h.state); err != nil {
-		return 0, err
-	}
-	h.position = h.start
-	return h.position, nil
 }

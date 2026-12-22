@@ -10,6 +10,7 @@ import (
 	"net"
 	"os"
 	"path/filepath"
+	"runtime"
 	"sync"
 	"testing"
 	"time"
@@ -231,25 +232,6 @@ func TestUploadOverSFTPKeepsManyWritesInFlight(t *testing.T) {
 	assertFinalProgress(t, log, int64(len(payload)))
 }
 
-func TestResumedDownloadOverSFTPVerifiesTheWholeFile(t *testing.T) {
-	filesystem, _, root := newLatencySFTP(t, time.Millisecond)
-	payload := randomPayload(3<<20+123, 3)
-	if err := os.WriteFile(filepath.Join(root, "big.bin"), payload, 0o600); err != nil {
-		t.Fatal(err)
-	}
-	target := filepath.Join(t.TempDir(), "big.bin")
-	if err := os.WriteFile(target, payload[:1<<20+7], 0o600); err != nil {
-		t.Fatal(err)
-	}
-	transferred, err := Download(context.Background(), filesystem, filepath.Join(root, "big.bin"), target, TransferOptions{Resume: true})
-	if err != nil || transferred != int64(len(payload)) {
-		t.Fatalf("resumed Download = %d, %v", transferred, err)
-	}
-	if got, _ := os.ReadFile(target); !bytes.Equal(got, payload) {
-		t.Fatal("resumed download content differs")
-	}
-}
-
 func TestDownloadOverSFTPStopsWhenCancelled(t *testing.T) {
 	filesystem, _, root := newLatencySFTP(t, sftpTestLatency)
 	payload := randomPayload(8<<20, 4)
@@ -304,21 +286,21 @@ func (w *bufferWriter) Close() error { w.closed = true; return nil }
 var _ base.RemoteWriter = (*bufferWriter)(nil)
 
 func TestPipelinedSourceStopsAtTheReportedSize(t *testing.T) {
-	data := randomPayload(10_500, 5)
+	data := randomPayload(105_000, 5)
 	target := &bufferWriter{}
-	transferred, err := finishTransfer(context.Background(), &streamingSource{data: data}, target, 0, 4321, TransferOptions{})
-	if err != nil || transferred != 4321 {
+	transferred, err := finishTransfer(context.Background(), &streamingSource{data: data}, target, 0, 43_210, TransferOptions{})
+	if err != nil || transferred != 43_210 {
 		t.Fatalf("finishTransfer = %d, %v", transferred, err)
 	}
-	if !bytes.Equal(target.Bytes(), data[:4321]) || !target.closed {
+	if !bytes.Equal(target.Bytes(), data[:43_210]) || !target.closed {
 		t.Fatalf("target holds %d bytes (closed=%v), want exactly the reported size", target.Len(), target.closed)
 	}
 }
 
 func TestPipelinedSourceShorterThanReportedFails(t *testing.T) {
 	target := &bufferWriter{}
-	transferred, err := finishTransfer(context.Background(), &streamingSource{data: make([]byte, 2000)}, target, 0, 5000, TransferOptions{})
-	if !errors.Is(err, io.ErrUnexpectedEOF) || transferred != 2000 {
+	transferred, err := finishTransfer(context.Background(), &streamingSource{data: make([]byte, 40_000)}, target, 0, 50_000, TransferOptions{})
+	if !errors.Is(err, io.ErrUnexpectedEOF) || transferred != 40_000 {
 		t.Fatalf("short source = %d, %v", transferred, err)
 	}
 }
@@ -354,6 +336,36 @@ func BenchmarkSFTPTransferWithLatency(b *testing.B) {
 	for range b.N {
 		if _, err := Download(context.Background(), filesystem, remote, target, TransferOptions{}); err != nil {
 			b.Fatal(err)
+		}
+	}
+}
+
+func TestUploadOverSFTPKeepsTheModeOfTheTarget(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("POSIX permission bits are not portable to Windows")
+	}
+	filesystem, _, root := newLatencySFTP(t, 0)
+	source := filepath.Join(t.TempDir(), "source")
+	if err := os.WriteFile(source, []byte("new"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	for name, mode := range map[string]os.FileMode{"new": 0, "secret": 0o600, "shared": 0o644, "script": 0o755} {
+		remote, want := filepath.Join(root, name), mode
+		if mode == 0 {
+			want = 0o600
+		} else {
+			if err := os.WriteFile(remote, []byte("old"), mode); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.Chmod(remote, mode); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if _, err := Upload(t.Context(), source, filesystem, remote, TransferOptions{}); err != nil {
+			t.Fatal(err)
+		}
+		if info, err := os.Stat(remote); err != nil || info.Mode().Perm() != want {
+			t.Fatalf("%s has mode %v, %v; want %v", name, info.Mode(), err, want)
 		}
 	}
 }

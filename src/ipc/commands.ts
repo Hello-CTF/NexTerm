@@ -1205,6 +1205,8 @@ export const fsApi = {
   packDownload: (sessionId: string, remotePath: string, localPath: string, taskId?: string, attemptId?: string) =>
     call("fs_pack_download", { sessionId, remotePath, localPath, taskId, attemptId }),
   cancel: (taskId: string, attemptId?: string) => call("fs_cancel", { taskId, attemptId }),
+  // Deletes what a failed or cancelled transfer left for a resume.
+  discardTransfer: (taskId: string) => call("fs_transfer_discard", { taskId }),
   extract: (sessionId: string, path: string) =>
     call("fs_extract", { sessionId, path }),
 };

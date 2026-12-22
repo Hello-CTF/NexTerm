@@ -1396,6 +1396,14 @@ export const ipcContractManifest = {
       input: { go: "struct{SessionID string \"json:\\\"sessionId\\\"\"}", ts: "{\n  sessionId: string;\n}" },
       output: { go: "github.com/Hello-CTF/NexTerm/internal/app/production.fsRootsDTO", ts: "FSRootsDTO" },
     },
+    "fs_transfer_discard": {
+      scope: "fs",
+      nested: false,
+      channel: false,
+      stream: "none",
+      input: { go: "github.com/Hello-CTF/NexTerm/internal/app/production.fsTransferDiscardRequest", ts: "FsTransferDiscardRequest" },
+      output: { go: "any", ts: "unknown" },
+    },
     "fs_unwatch": {
       scope: "fs",
       nested: false,
@@ -4598,6 +4606,10 @@ export interface IPCCommandTypeMap {
   sessionId: string;
 };
     output: contractTypes.FSRootsDTO;
+  };
+  "fs_transfer_discard": {
+    input: contractTypes.FsTransferDiscardRequest;
+    output: unknown;
   };
   "fs_unwatch": {
     input: contractTypes.FsUnwatchRequest;

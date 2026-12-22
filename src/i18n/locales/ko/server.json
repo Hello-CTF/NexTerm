@@ -2682,6 +2682,7 @@
   "The snippet data is corrupted: %v": "스니펫 데이터가 손상되었습니다: %v",
   "The snippet name cannot be empty": "스니펫 이름은 비워 둘 수 없습니다",
   "The snippet step data is corrupted: %v": "스니펫 단계 데이터가 손상되었습니다: %v",
+  "The source file changed during the transfer; start it again": "전송 중에 원본 파일이 변경되었습니다. 다시 시작하세요",
   "The speech recognition endpoint URL cannot contain a user name or password": "음성 인식 엔드포인트 주소에는 사용자 이름이나 비밀번호를 포함할 수 없습니다",
   "The speech recognition endpoint URL must start with http:// or https://": "음성 인식 엔드포인트 주소는 http:// 또는 https://로 시작해야 합니다",
   "The speech recognition service is rate limited or out of quota (HTTP 429): %s": "음성 인식 서비스의 요청 제한 또는 할당량 부족입니다(HTTP 429): %s",

@@ -37,8 +37,8 @@ type StagedBlobResolver interface {
 	ResolveStagedPath(rel, userID string) (string, error)
 	// ReserveStagedWrite grants and holds the byte budget for a server-side write into a resolved staged path until
 	// release is called, or returns a user-facing error when the owner's staging quota or the disk threshold leaves
-	// no room.
-	ReserveStagedWrite(path, userID string) (budget int64, release func(), err error)
+	// no room. A positive size is all the write needs; without one it may grow to whatever is left.
+	ReserveStagedWrite(path, userID string, size int64) (budget int64, release func(), err error)
 }
 
 // resolveStagedLocalPath resolves localPath as a staged reference to a server staged file in the server-side assembly.
@@ -73,20 +73,39 @@ func resolveStagedLocalPath(ctx context.Context, staged StagedBlobResolver, path
 // user's own choice.
 func resolveStagedWriteTarget(ctx context.Context, staged StagedBlobResolver, path string) (string, int64, func(), error) {
 	resolved, err := resolveStagedLocalPath(ctx, staged, path)
-	if err != nil || staged == nil {
+	if err != nil {
 		return resolved, 0, func() {}, err
 	}
-	userID, _ := ipc.UserIDFromContext(ctx)
-	limit, release, err := staged.ReserveStagedWrite(resolved, userID)
+	limit, release, err := reserveStagedWrite(ctx, staged, resolved, 0)
 	if err != nil {
-		return "", 0, func() {}, ipc.WrapError(ipc.CodeIO, err.Error(), err).WithDetail(map[string]any{
+		return "", 0, release, err
+	}
+	return resolved, limit, release, nil
+}
+
+// reserveStagedWrite is the second half of resolveStagedWriteTarget, for a write whose size is known only after its
+// target is resolved.
+func reserveStagedWrite(ctx context.Context, staged StagedBlobResolver, resolved string, size int64) (int64, func(), error) {
+	if staged == nil {
+		return 0, func() {}, nil
+	}
+	userID, _ := ipc.UserIDFromContext(ctx)
+	limit, release, err := staged.ReserveStagedWrite(resolved, userID, size)
+	if err != nil {
+		return 0, func() {}, ipc.WrapError(ipc.CodeIO, err.Error(), err).WithDetail(map[string]any{
 			"resource": "local_staging", "reason": "staging_quota",
 		})
 	}
 	if release == nil {
 		release = func() {}
 	}
-	return resolved, limit, release, nil
+	return limit, release, nil
+}
+
+// downloadsInPlace reports whether nobody looks at path before a download into it ends: a staged file of browser mode,
+// or a file of the Android app folder, whose ledger has to find it under its own name.
+func downloadsInPlace(staged StagedBlobResolver, path string) bool {
+	return staged != nil || mobileSaves().Tracks(path)
 }
 
 type fsTransferAttemptState uint8
@@ -117,6 +136,7 @@ type fsTransferCancellation struct {
 type fsTransferRegistry struct {
 	mu       sync.Mutex
 	attempts map[fsTransferAttemptKey]*fsTransferCancellation
+	partials *fsPartialRegistry
 }
 
 func newFSTransferRegistry() *fsTransferRegistry {
@@ -241,6 +261,9 @@ func (r *fsTransferRegistry) close() {
 		}
 	}
 	r.mu.Unlock()
+	if r.partials != nil {
+		r.partials.close()
+	}
 }
 
 func (r *fsTransferRegistry) begin(ctx context.Context, taskID, attemptID string) (context.Context, string, func(), error) {
@@ -398,6 +421,10 @@ type fsCancelRequest struct {
 	AttemptID string `json:"attemptId,omitempty"`
 }
 
+type fsTransferDiscardRequest struct {
+	TaskID string `json:"taskId"`
+}
+
 type fsEntryDTO struct {
 	Name          string  `json:"name"`
 	Path          string  `json:"path"`
@@ -521,8 +548,10 @@ func registerFSCommandsWithAssets(dispatcher *ipc.Dispatcher, sessions *session.
 		return remote, transport.Kind(), nil
 	}
 	transfers := newFSTransferRegistry()
-	var uploads *fsChunkUploadRegistry
-	if len(uploadRegistries) > 0 {
+	partials := newFSPartialRegistry(filesystem)
+	transfers.partials = partials
+	uploads := newFSChunkUploadRegistry()
+	if len(uploadRegistries) > 0 && uploadRegistries[0] != nil {
 		uploads = uploadRegistries[0]
 	}
 	registrations := []func() error{
@@ -717,6 +746,16 @@ func registerFSCommandsWithAssets(dispatcher *ipc.Dispatcher, sessions *session.
 			})
 		},
 		func() error {
+			// The user cleared a failed or cancelled transfer: what it left for a resume goes.
+			return ipc.Register(dispatcher, "fs_transfer_discard", func(ctx context.Context, _ *ipc.Call, input fsTransferDiscardRequest) (any, error) {
+				if input.TaskID == "" {
+					return nil, ipc.BadParam(msg.New("taskId cannot be empty"))
+				}
+				partials.discard(ipc.OwnerID(ctx), input.TaskID)
+				return nil, nil
+			})
+		},
+		func() error {
 			return ipc.Register(dispatcher, "fs_upload", func(ctx context.Context, call *ipc.Call, input fsRequest) (int64, error) {
 				transferCtx, taskID, finish, err := transfers.begin(ctx, input.TaskID, input.AttemptID)
 				if err != nil {
@@ -731,9 +770,17 @@ func registerFSCommandsWithAssets(dispatcher *ipc.Dispatcher, sessions *session.
 				if err != nil {
 					return 0, fsIPCError(kind, err)
 				}
-				value, err := fslocal.Upload(transferCtx, localPath, filesystem, input.RemotePath, productionTransferOptions(transferCtx, call, taskID, input.Resume, func() {
+				options := productionTransferOptions(transferCtx, call, taskID, input.Resume, func() {
 					transfers.touch(transferCtx, taskID, transferAttemptID(taskID, input.AttemptID))
-				}))
+				})
+				owner := ipc.OwnerID(ctx)
+				spec := fsPartialSpec{upload: true, sessionID: input.SessionID, localPath: localPath, remotePath: input.RemotePath}
+				options.Partial = partials.take(owner, taskID, spec, false)
+				value, err := fslocal.Upload(transferCtx, localPath, filesystem, input.RemotePath, options)
+				if options.Partial.Path() != "" {
+					uploads.recordStagingTarget(context.WithoutCancel(ctx), fsChunkUploadKey{owner: owner, sessionID: input.SessionID}, &fsChunkUploadEntry{remotePath: input.RemotePath})
+					partials.keep(owner, taskID, spec, options.Partial)
+				}
 				return value, fsIPCError(kind, err)
 			})
 		},
@@ -744,11 +791,10 @@ func registerFSCommandsWithAssets(dispatcher *ipc.Dispatcher, sessions *session.
 					return 0, fsIPCError("", err)
 				}
 				defer finish()
-				localPath, maxBytes, release, err := resolveStagedWriteTarget(transferCtx, staged, input.LocalPath)
+				localPath, err := resolveStagedLocalPath(transferCtx, staged, input.LocalPath)
 				if err != nil {
 					return 0, err
 				}
-				defer release()
 				filesystem, kind, err := filesystem(transferCtx, input.SessionID)
 				if err != nil {
 					return 0, fsIPCError(kind, err)
@@ -756,9 +802,26 @@ func registerFSCommandsWithAssets(dispatcher *ipc.Dispatcher, sessions *session.
 				options := productionTransferOptions(transferCtx, call, taskID, input.Resume, func() {
 					transfers.touch(transferCtx, taskID, transferAttemptID(taskID, input.AttemptID))
 				})
-				options.MaxBytes = maxBytes
+				if staged != nil {
+					// Without its size every download would hold the whole quota, and only one could run.
+					size, err := filesystem.Size(transferCtx, input.RemotePath)
+					if err != nil {
+						return 0, fsIPCError(kind, err)
+					}
+					// A file such as a log may grow until it is opened, and an empty one still names a size.
+					maxBytes, release, err := reserveStagedWrite(transferCtx, staged, localPath, size+max(size/8, 1<<20))
+					if err != nil {
+						return 0, err
+					}
+					defer release()
+					options.MaxBytes = maxBytes
+				}
+				owner := ipc.OwnerID(ctx)
+				spec := fsPartialSpec{sessionID: input.SessionID, localPath: localPath, remotePath: input.RemotePath}
+				options.Partial = partials.take(owner, taskID, spec, downloadsInPlace(staged, localPath))
 				ended := beginMobileSave(staged, localPath)
 				value, err := fslocal.Download(transferCtx, filesystem, input.RemotePath, localPath, options)
+				partials.keep(owner, taskID, spec, options.Partial)
 				ended(err == nil)
 				return value, fsIPCError(kind, err)
 			})
@@ -785,10 +848,19 @@ func registerFSCommandsWithAssets(dispatcher *ipc.Dispatcher, sessions *session.
 				}
 				var last sshfs.Progress
 				ended := beginMobileSave(staged, localPath)
-				value, err := provider.PackDownload(transferCtx, input.RemotePath, localPath, sshfs.TransferOptions{MaxBytes: maxBytes, Progress: func(progress sshfs.Progress) {
-					last = progress
-					_ = ipc.Emit(transferCtx, call.Events, ipc.TopicFSProgress, fslocal.Progress{TaskID: taskID, Transferred: progress.Transferred, Total: progress.Total, Done: progress.Done})
-				}})
+				var value int64
+				pack := func(path string) (err error) {
+					value, err = provider.PackDownload(transferCtx, input.RemotePath, path, sshfs.TransferOptions{MaxBytes: maxBytes, Progress: func(progress sshfs.Progress) {
+						last = progress
+						_ = ipc.Emit(transferCtx, call.Events, ipc.TopicFSProgress, fslocal.Progress{TaskID: taskID, Transferred: progress.Transferred, Total: progress.Total, Done: progress.Done})
+					}})
+					return err
+				}
+				if downloadsInPlace(staged, localPath) {
+					err = pack(localPath)
+				} else {
+					err = fslocal.ReplaceFile(localPath, pack)
+				}
 				ended(err == nil)
 				if err != nil && transferCtx.Err() == nil {
 					_ = ipc.Emit(transferCtx, call.Events, ipc.TopicFSProgress, fslocal.Progress{TaskID: taskID, Transferred: last.Transferred, Total: last.Total, Done: true, Error: err.Error()})
@@ -847,11 +919,6 @@ func fsIPCError(transportKind string, err error) error {
 	}
 	if errors.Is(err, context.Canceled) {
 		return ipc.WrapError(ipc.Code("cancelled"), msg.T("The file transfer was canceled"), err)
-	}
-	if errors.Is(err, fslocal.ErrResumeMismatch) {
-		return ipc.WrapError(ipc.Code("conflict"), err.Error(), err).WithDetail(map[string]any{
-			"resource": "partial", "reason": "resume_mismatch",
-		})
 	}
 	if errors.Is(err, base.ErrTransferTooLarge) {
 		return ipc.WrapError(ipc.CodeIO, base.ErrTransferTooLarge.Error(), err).WithDetail(map[string]any{

@@ -1,14 +1,15 @@
 import { askChoice, pickLocalFolder } from "../../ui/dialogs";
 import { WEB } from "../../ipc/env";
 import { localFileApi, type LocalFolderListDto } from "../../ipc/commands";
-import { dropStaged, stageFile } from "../../ipc/webFiles";
 import { useUi } from "../../app/store";
+import { listAndroidFolder, pickAndroidFolder, releaseAndroidFolder, type AndroidDocument, type AndroidFolder } from "../../ui/androidFolders";
 import { isAndroidShell } from "../../ui/mobileDownload";
 import { describeError } from "../../ui/errorText";
 import type { FileEntryDto } from "../../ipc/types";
 import { formatSize } from "./fileTypes";
 import { packExtractSupported, packUploadAndExtract } from "./folderPackUpload";
-import { dropLocalFiles, dropUploadFiles, enqueueFolderUpload, pickMultiFileUpload } from "./transferActions";
+import { dropLocalFiles, dropUploadFiles, enqueueFolderUpload, sessionConflictCaseInsensitive } from "./transferActions";
+import { takenNames, uniqueRemoteName, type TakenNames } from "./transferQueue";
 import { t } from "../../i18n";
 import { joinNames } from "../../ui/listText";
 
@@ -16,6 +17,8 @@ export interface FolderFileEntry {
   // file is present when the entry came from browser File APIs (drop / webkitdirectory picker);
   // native-picker entries carry only localPath and read their bytes through localFileApi.
   file?: File;
+  // document is a file of a folder picked on Android, which has no path until its upload starts.
+  document?: AndroidDocument;
   // relativePath is below the folder root (e.g. "sub/a.txt"); the upload target is
   // joinPath(dir, folderName) + relativePath, and folderPackUpload tar entries use it as-is.
   relativePath: string;
@@ -29,7 +32,12 @@ export interface FolderSelection {
   files: FolderFileEntry[];
   // relative to the folder root, same convention as FolderFileEntry.relativePath
   emptyDirs: string[];
+  // Entries that cannot be uploaded, with the reason.
+  skipped?: { path: string; reason: string }[];
 }
+
+// The limit of DocumentFolders.java, the same as for a folder download.
+const FOLDER_UPLOAD_MAX_ENTRIES = 19999;
 
 interface PendingFolderFile {
   file: File;
@@ -175,32 +183,11 @@ function pickFolderInput(): Promise<File[] | null> {
   });
 }
 
-async function materializeFolder(pending: PendingFolder): Promise<FolderSelection | null> {
-  const pushToast = useUi.getState().pushToast;
+// Neither the browser nor a desktop webview exposes paths of picked or dropped files; entries keep their File, whose
+// content each upload sends (or stages, in the browser) when its turn comes, and pack mode reads bytes from it.
+function materializeFolder(pending: PendingFolder): FolderSelection {
   const stripRoot = (rel: string) => rel.slice(pending.folderName.length + 1);
   const emptyDirs = pending.emptyDirs.map(stripRoot).filter((rel) => rel.length > 0);
-  if (WEB) {
-    const staged: FolderFileEntry[] = [];
-    try {
-      for (const { file, relativePath } of pending.files) {
-        const ref = await stageFile(file);
-        staged.push({
-          file,
-          relativePath: stripRoot(relativePath),
-          localPath: ref.path,
-          size: file.size,
-          mtimeMs: file.lastModified,
-        });
-      }
-    } catch (e) {
-      for (const s of staged) await dropStaged(s.localPath).catch(() => undefined);
-      pushToast("error", t("Failed to read folder contents: {value}", { value: describeError(e) }));
-      return null;
-    }
-    return { folderName: pending.folderName, files: staged, emptyDirs };
-  }
-  // Desktop webviews expose no OS paths for picked/dropped files; entries keep their File so
-  // per-file mode uploads content and pack mode reads bytes from it.
   const files: FolderFileEntry[] = pending.files.map(({ file, relativePath }) => ({
     file,
     relativePath: stripRoot(relativePath),
@@ -243,7 +230,7 @@ async function chooseUploadMode(
           hint: t("Default method; failed tasks can be retried individually"),
           primary: true,
         },
-        ...(packExtractSupported(kind)
+        ...(packExtractSupported(kind) && !selection.files.some((f) => f.document)
           ? [
               {
                 key: "pack",
@@ -258,14 +245,12 @@ async function chooseUploadMode(
   return key === "perFile" || key === "pack" ? key : null;
 }
 
+// uploadFolderSelection reports whether the queue took the files over.
 async function uploadFolderSelection(
   args: FolderFlowArgs & { selection: FolderSelection },
-): Promise<void> {
+): Promise<boolean> {
   const { selection } = args;
   const pushToast = useUi.getState().pushToast;
-  const releaseStaged = () =>
-    Promise.all(selection.files.map((f) => dropStaged(f.localPath).catch(() => undefined)));
-
   const kind = useUi.getState().sessions.find((s) => s.id === args.sessionId)?.kind ?? "";
   if (kind === "winrm") {
     const bad = [
@@ -274,21 +259,19 @@ async function uploadFolderSelection(
       ...selection.emptyDirs,
     ].find((n) => n.includes("\\"));
     if (bad) {
-      await releaseStaged();
       pushToast(
         "error",
         t("Cannot upload to a Windows session: the name \"{bad}\" contains a backslash, which the remote side treats as a path separator. Rename it and upload again.", { bad }),
       );
-      return;
+      return false;
     }
   }
 
   if (selection.files.length > 0) {
     const mode = await chooseUploadMode(args.sessionId, selection);
     if (!mode) {
-      await releaseStaged();
       pushToast("info", t("Upload canceled; all files left unchanged"));
-      return;
+      return false;
     }
     if (mode === "pack") {
       try {
@@ -308,29 +291,28 @@ async function uploadFolderSelection(
       } catch (e) {
         pushToast("error", t("Packaged upload failed: {value}", { value: describeError(e) }));
       } finally {
-        await releaseStaged();
         args.onSettled?.();
       }
-      return;
+      return false;
     }
   }
 
-  let handed = false;
   try {
-    handed = await enqueueFolderUpload({
+    return await enqueueFolderUpload({
       sessionId: args.sessionId,
       dir: args.dir,
       folderName: selection.folderName,
       files: selection.files,
       emptyDirs: selection.emptyDirs,
+      skipped: selection.skipped,
       knownSiblings: args.knownSiblings,
     });
   } catch (e) {
     pushToast("error", t("Upload failed: {value}", { value: describeError(e) }));
   } finally {
-    if (!handed) await releaseStaged();
     args.onSettled?.();
   }
+  return false;
 }
 
 // Desktop folder upload from a known local path, shared by the native folder picker and the
@@ -376,9 +358,59 @@ async function pickNativeFolderUpload(args: FolderFlowArgs): Promise<boolean> {
   return true;
 }
 
+// Two entries of one folder may have the same name in a document provider, or on a host that ignores case; the later
+// one would replace the earlier.
+function separateNames(files: FolderFileEntry[], caseInsensitive: boolean): FolderFileEntry[] {
+  const taken = new Map<string, TakenNames>();
+  return files.map((file) => {
+    const slash = file.relativePath.lastIndexOf("/") + 1;
+    const dir = file.relativePath.slice(0, slash);
+    const name = file.relativePath.slice(slash);
+    const folded = caseInsensitive ? dir.toLowerCase() : dir;
+    let names = taken.get(folded);
+    if (!names) taken.set(folded, (names = takenNames([], caseInsensitive)));
+    const free = names.has(name) ? uniqueRemoteName(name, names) : name;
+    names.add(free);
+    return free === name ? file : { ...file, relativePath: dir + free };
+  });
+}
+
+async function pickAndroidFolderUpload(args: FolderFlowArgs): Promise<void> {
+  const pushToast = useUi.getState().pushToast;
+  let folder: AndroidFolder | null = null;
+  let queued = false;
+  try {
+    folder = await pickAndroidFolder();
+    if (!folder) return;
+    const { token } = folder;
+    pushToast("info", t("Reading \"{folderName}\"…", { folderName: folder.name }), {
+      label: t("Cancel"),
+      onSelect: () => void releaseAndroidFolder(token),
+    });
+    const listing = await listAndroidFolder(token, FOLDER_UPLOAD_MAX_ENTRIES);
+    const files = listing.files.map(({ document, relativePath, size, mtimeMs }) => ({ document, relativePath, size, mtimeMs, localPath: "" }));
+    queued = await uploadFolderSelection({
+      ...args,
+      selection: {
+        folderName: folder.name,
+        files: separateNames(files, sessionConflictCaseInsensitive(args.sessionId)),
+        emptyDirs: listing.emptyDirs,
+        skipped: listing.skipped,
+      },
+    });
+    if (listing.skipped.length > 0 && queued) {
+      pushToast("error", t("{count} items of the folder cannot be uploaded; the transfer list shows why", { count: listing.skipped.length }));
+    }
+  } catch (e) {
+    pushToast("error", t("Failed to read local folder: {value}", { value: describeError(e) }));
+  } finally {
+    if (folder && !queued) await releaseAndroidFolder(folder.token);
+  }
+}
+
 export async function pickFolderUpload(args: FolderFlowArgs): Promise<void> {
   if (isAndroidShell()) {
-    await pickMultiFileUpload(args);
+    await pickAndroidFolderUpload(args);
     return;
   }
   if (!WEB && (await pickNativeFolderUpload(args))) return;
@@ -389,8 +421,7 @@ export async function pickFolderUpload(args: FolderFlowArgs): Promise<void> {
     useUi.getState().pushToast("info", t("Selecting a folder is not supported on this platform. Drag a folder to upload it instead"));
     return;
   }
-  const selection = await materializeFolder(pending);
-  if (!selection) return;
+  const selection = materializeFolder(pending);
   if (selection.files.length === 0) {
     useUi.getState().pushToast("info", t("The selected folder has no files to upload"));
     return;
@@ -407,9 +438,7 @@ export async function dropFolderUpload(
     return;
   }
   for (const pending of extracted.folders) {
-    const selection = await materializeFolder(pending);
-    if (!selection) continue;
-    await uploadFolderSelection({ ...args, selection });
+    await uploadFolderSelection({ ...args, selection: materializeFolder(pending) });
   }
   if (extracted.looseFiles.length > 0) {
     await dropLocalFiles({ ...args, files: extracted.looseFiles });
