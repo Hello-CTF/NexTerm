@@ -29,6 +29,9 @@ function isSessionAlive(status: string): boolean {
   return status === "connected" || status === "connecting" || status === "reconnecting";
 }
 
+// Workspaces whose New terminal request waits for their host session to be replaced.
+const reconnectingForTerminal = new Set<string>();
+
 export interface WorkspaceActionsInput {
   ws: Workspace | null | undefined;
   backgroundAvailable: boolean;
@@ -228,7 +231,9 @@ export function useWorkspaceActions({ ws, backgroundAvailable, openDatabasePicke
       }
       pushToast("info", t("Reconnecting. A terminal will be created automatically once connected."));
       try {
-        const fresh = await reconnectWorkspaceSession(ws, s, { isCurrent });
+        reconnectingForTerminal.add(ws.id);
+        const fresh = await reconnectWorkspaceSession(ws, s, { isCurrent })
+          .finally(() => reconnectingForTerminal.delete(ws.id));
         if (!isCurrent()) return;
         if (!fresh) {
           pushToast("info", t("Reconnect canceled"));
@@ -245,7 +250,12 @@ export function useWorkspaceActions({ ws, backgroundAvailable, openDatabasePicke
     // The host session is gone or not restored yet: the workspace itself reconnects and moves to the new session. A
     // host workspace never falls back to a local terminal.
     if (ws?.kind === "session" && (ws.sessionId || ws.restorePending)) {
-      const outcome = await reconnectRestoredWorkspace(ws.id, { preserveUserFocus: true });
+      pushToast("info", t("Reconnecting. A terminal will be created automatically once connected."));
+      // Further clicks would join the same attempt and each open a terminal of its own.
+      if (reconnectingForTerminal.has(ws.id)) return;
+      reconnectingForTerminal.add(ws.id);
+      const outcome = await reconnectRestoredWorkspace(ws.id, { preserveUserFocus: true })
+        .finally(() => reconnectingForTerminal.delete(ws.id));
       if (!isCurrent()) return;
       if (!outcome.ok) {
         if (outcome.canceled) pushToast("info", t("Reconnect canceled"));
