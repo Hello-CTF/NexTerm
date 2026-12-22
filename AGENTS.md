@@ -19,6 +19,21 @@ Reply in the user's language. Keep this file limited to rules that prevent regre
 
 Toolchain: Go 1.27, Node 24+, pnpm; the Linux server is a `CGO_ENABLED=0` binary (static, or glibc-portable if dynamic; agent and helpers stay fully static). The AI privacy engine is pure Go (onnx-gomlx on gomlx's Go backend) built into the desktop, server and mobile binaries with no native runtime, and every Go build and test uses `GOEXPERIMENT=simd` for its vector kernels (Taskfile, CI workflows, `scripts/build.mjs` and the mobile Go builds set it). Linux CI and release jobs run on hosted Ubuntu runners (GTK/WebKitGTK packages in `.github/actions/linux-gui-deps`); the Linux desktop needs GTK >= 4.14 to compile and run. Exact versions and commands live in `go.mod`, `package.json`, and the workflows.
 
+## Platform Parity
+
+NexTerm is one product on macOS, Windows, Linux, Android, iOS, iPadOS and in the browser. A feature or fix is done when every platform has it, not when the desktop has it.
+
+- Before writing code, decide for each target: macOS, Windows, Linux, Android phone, Android tablet or foldable, iPhone, iPad, browser mode. The outcome is "works", "works differently" (say how) or "cannot" (name the OS rule). "Desktop first, mobile later" is not an outcome; if the user agrees to defer a platform, list it in the PR as open work.
+- Fixing a bug on one platform includes checking whether the others have the same defect: Android and iOS often share it through a different code path.
+- Every action has a visible touch path: a button, a menu item or a long press. Right-click, hover, drag and drop, double-click, middle-click, modifier keys and shortcuts are only additions. Check a phone in portrait and landscape, a narrow window, and the light theme. A disabled control tells touch users why; `title` alone does not.
+- A platform gate states its reason in the code, covers only the platforms the reason applies to, and shows the user the reason. Do not copy an Android limit to iOS or the reverse. Before adding or keeping a gate, check the pinned Wails version and the native bridge; an old "not supported" comment is not evidence.
+- `//go:build darwin` and `_darwin.go` also match iOS. Mobile apps cannot start other programs (`open`, `security`, `scutil`, a shell), and iOS suspends the app in the background: such code needs `darwin && !ios` and an iOS implementation.
+- Everything a desktop package ships next to the executable (helpers, models, notices) must also reach the APK and the IPA, or the feature that needs it is missing there.
+- New user data or a new setting syncs through the account by default. Keep it local only for security, privacy or hardware reasons, label it "this device" in the UI, and declare synced keys on the backend as well. A write to a synced kind wakes a sync round. A safety setting must not be weaker on another device without telling the user.
+- A synced value that one platform cannot use (a key file path, an exec plugin, a local terminal) is kept on edit there and gives a clear message on use.
+- New storage, key material and temporary files belong to "Erase local data" on every platform.
+- Platform code that cannot run here still needs its logic in untagged, tested files, and a compile on its target in CI. State in the PR what only a device can confirm.
+
 ## Working Rules
 
 - Read relevant code before editing. Keep changes focused and prefer the smallest implementation that satisfies the current requirement.
@@ -69,6 +84,7 @@ Toolchain: Go 1.27, Node 24+, pnpm; the Linux server is a `CGO_ENABLED=0` binary
 ## Review and Collaboration
 
 - Preserve supported inputs, defaults, fallbacks, and existing data behavior unless the PR explicitly changes them. Identify consumers and replacement behavior when removing a path or changing a contract, including AI prompts and tool descriptions.
+- Reviewers check the platform table of the PR against the code, and treat a missing platform, touch path or sync decision as a finding of at least medium severity.
 - Report findings with evidence, location, impact, and a concrete fix. If the cause is unknown, say "cause not identified". Skipped operations and ignored inputs must remain visible to users.
 - When the environment blocks an action (opening a PR, pushing a tag, deleting a remote branch), give the user the exact command to run with `!` and the prepared body file; do not retry or work around it.
 - Use Conventional Commits for commits and PR titles. PR descriptions explain the problem, resulting behavior, and verification, including intentional compatibility changes and checks that could not run.
