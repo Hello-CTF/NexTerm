@@ -38,6 +38,7 @@ var LocalDataEntries = []string{
 	"shellenv-status.json",
 	"debug-capture-next",
 	pickedKeysEntry,
+	pendingSavesEntry,
 }
 
 // RequestLocalReset writes the marker that makes the next launch erase this device's local data.

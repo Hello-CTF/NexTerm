@@ -322,3 +322,20 @@ func TestErasingLocalDataDeletesKeptPickedKeys(t *testing.T) {
 		t.Fatalf("the kept key survived the erase: %v", err)
 	}
 }
+
+func TestKeepingAnOldPickedKeyLeavesItForOtherHosts(t *testing.T) {
+	data := t.TempDir()
+	picked := NewPickedFiles(filepath.Join(data, "cache"), filepath.Join(data, "keys"))
+	key := filepath.Join(picked.cache, "1700000000", "id_rsa")
+	writeSaved(t, key)
+	first, err := picked.Keep(key)
+	if err != nil || first == key || !fileExists(first) {
+		t.Fatalf("kept %q: %v", first, err)
+	}
+	if !fileExists(key) {
+		t.Fatal("another host that refers to the old path lost its key")
+	}
+	if second, err := picked.Keep(key); err != nil || second != first || !fileExists(second) {
+		t.Fatalf("a second host got %q, %v", second, err)
+	}
+}

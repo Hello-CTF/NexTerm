@@ -79,7 +79,7 @@ var AndroidSaves = sync.OnceValue(func() *MobileSaves {
 	if err != nil {
 		return nil
 	}
-	return NewMobileSaves(root, filepath.Join(filesDir, "pending-saves"))
+	return NewMobileSaves(root, filepath.Join(filesDir, "nexterm", pendingSavesEntry))
 })
 
 func (m *MobileSaves) contains(path string) bool {

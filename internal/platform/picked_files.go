@@ -2,12 +2,15 @@ package platform
 
 import (
 	"errors"
+	"io"
 	"io/fs"
 	"os"
 	"path/filepath"
 	"runtime"
 	"strings"
 	"time"
+
+	"github.com/Hello-CTF/NexTerm/internal/atomicfile"
 )
 
 // The Android document picker returns no path, so MainActivity.copyUriToCache copies each picked document to
@@ -16,6 +19,9 @@ import (
 
 // pickedKeysEntry is the data directory entry that holds the kept copies.
 const pickedKeysEntry = "picked-keys"
+
+// pendingSavesEntry is the data directory entry of the ledger of AndroidSaves.
+const pendingSavesEntry = "pending-saves"
 
 // PickedFiles manages the picked copies below cache; kept copies move to keep.
 type PickedFiles struct {
@@ -72,7 +78,8 @@ func (p *PickedFiles) Discard(path string) error {
 }
 
 // Keep moves a picked copy that is saved by reference, such as the key file of a host, out of the cache and returns
-// its new path. Every other path is returned unchanged.
+// its new path. Every other path is returned unchanged. Old versions saved the path in the cache itself, so several
+// hosts may refer to one of their copies: such a copy stays, and Sweep deletes it once nothing refers to it.
 func (p *PickedFiles) Keep(path string) (string, error) {
 	folder, ok := p.folder(path)
 	if !ok {
@@ -83,6 +90,9 @@ func (p *PickedFiles) Keep(path string) (string, error) {
 	}
 	target := filepath.Join(p.keep, filepath.Base(folder))
 	kept := filepath.Join(target, filepath.Base(path))
+	if !strings.HasPrefix(filepath.Base(folder), "p") {
+		return kept, copyPickedFile(path, kept)
+	}
 	if err := os.Rename(folder, target); err != nil {
 		// A save that failed after the move is tried again with the old path.
 		if _, statErr := os.Stat(kept); statErr != nil {
@@ -90,6 +100,21 @@ func (p *PickedFiles) Keep(path string) (string, error) {
 		}
 	}
 	return kept, nil
+}
+
+func copyPickedFile(from, to string) error {
+	if err := os.MkdirAll(filepath.Dir(to), 0o700); err != nil {
+		return err
+	}
+	source, err := os.Open(from)
+	if err != nil {
+		return err
+	}
+	defer source.Close()
+	return atomicfile.Write(to, 0o600, func(writer io.Writer) error {
+		_, err := io.Copy(writer, source)
+		return err
+	})
 }
 
 // Sweep deletes the copies made before the given time, that is by an earlier process. keepOld says whether a copy
