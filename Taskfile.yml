@@ -1,7 +1,7 @@
 version: '3'
 
 env:
-  GOTOOLCHAIN: go1.27.4
+  GOTOOLCHAIN: go1.27.5
   # The pure-Go privacy engine needs gomlx's SIMD kernels. A GOEXPERIMENT already
   # set in the environment wins here; scripts/build.mjs always appends simd.
   GOEXPERIMENT: simd
