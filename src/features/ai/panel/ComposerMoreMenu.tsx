@@ -88,7 +88,7 @@ export function ComposerMoreMenu({ items }: { items: ComposerMoreItem[] }) {
           role="menu"
           aria-label={t("More actions")}
           tabIndex={-1}
-          className="absolute bottom-full right-0 z-[80] mb-1 w-60 max-w-[calc(100vw-1.5rem)] rounded-md border border-neutral-700 bg-neutral-900 p-1 shadow-lg outline-none"
+          className="nx-composer-popover absolute bottom-full right-0 z-[80] mb-1 w-60 max-w-[calc(100vw-1.5rem)] rounded-md border border-neutral-700 bg-neutral-900 p-1 shadow-lg outline-none"
           onKeyDown={onMenuKeyDown}
         >
           {items.map((item) => (

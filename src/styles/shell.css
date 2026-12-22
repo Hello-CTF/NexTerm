@@ -302,13 +302,46 @@
   box-shadow: inset 0 -3px 0 rgb(255 255 255 / 0.7);
 }
 
-.nx-terminal-keyboard {
+/* The keyboard controls stay at the bar's right end while the keys scroll under them. The group covers the bar's end
+   padding too, or the keys show again in that strip. */
+.nx-terminal-keys-pin {
   position: sticky;
-  right: 0;
+  right: -6px;
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 4px;
+  margin-right: -6px;
   margin-left: auto;
+  padding: 0 6px 0 4px;
   background: var(--nx-bg-canvas);
-  box-shadow: -12px 0 12px var(--nx-bg-canvas);
+  box-shadow: -8px 0 8px var(--nx-bg-canvas);
+}
+
+.nx-terminal-keyboard {
+  background: var(--nx-bg-canvas);
   font-family: var(--font-sans);
+}
+
+.nx-terminal-keyboard-icon {
+  display: none;
+}
+
+/* In a narrow pane the labelled controls would cover most of the keys (all but Ctrl at 360px), so they become icons and
+   only the one that applies shows: open the soft keyboard while it is closed, hide it while it is open. */
+@container term (max-width: 560px) {
+  .nx-terminal-keyboard-label {
+    display: none;
+  }
+
+  .nx-terminal-keyboard-icon {
+    display: block;
+  }
+
+  html[data-nx-keyboard="open"] .nx-terminal-key-ime-show,
+  html:not([data-nx-keyboard="open"]) .nx-terminal-key-ime-hide {
+    display: none;
+  }
 }
 
 /* macOS traffic-light window controls, placed inline in the header to the left of the NexTerm title. */

@@ -49,3 +49,38 @@ html[data-nx-keyboard="open"] {
 .nx-app[data-nx-landscape-full="true"] .nx-statusbar {
   padding-left: calc(12px + var(--nx-safe-left));
 }
+
+/* Side insets: a display cutout, or the navigation bar a landscape phone, large phone or foldable puts on its side.
+   The rail reserves the left one and the header and status bar the right one; the workspace body keeps the panes
+   and the docked right sidebar clear of the right one in every layout, and of both while landscape fullscreen hides
+   the rail. Overlay docks are positioned in the body's padding box, so they take the same offsets themselves. */
+.nx-workspace-body {
+  padding-right: var(--nx-safe-right);
+}
+
+/* The workspace tab strip under the header ends at the same inset as the header above it. */
+.nx-app-header ~ .nx-tabstrip {
+  margin-right: var(--nx-safe-right);
+}
+
+.nx-app[data-nx-landscape-full="true"] .nx-workspace-body {
+  padding-left: var(--nx-safe-left);
+}
+
+.nx-app[data-nx-landscape-full="true"] .nx-app-header ~ .nx-tabstrip {
+  margin-left: var(--nx-safe-left);
+}
+
+@media (max-width: 820px) {
+  .nx-right-dock {
+    right: var(--nx-safe-right);
+  }
+}
+
+.nx-app[data-nx-landscape-full="true"] .nx-right-dock {
+  right: var(--nx-safe-right);
+}
+
+.nx-app[data-nx-landscape-full="true"] .nx-left-dock {
+  left: var(--nx-safe-left);
+}

@@ -15,7 +15,8 @@ const mocks = vi.hoisted(() => {
     pickBundleBuffer: vi.fn(),
     saveBundleBytes: vi.fn(),
     openWailsFile: vi.fn(),
-    saveWailsFile: vi.fn(),
+    pickSavePath: vi.fn(),
+    announceMobileSave: vi.fn(),
     promptText: vi.fn(),
     toast: vi.fn(),
   };
@@ -41,9 +42,12 @@ vi.mock("../ipc/bundleFiles", () => ({
 }));
 vi.mock("../ipc/wails", () => ({
   openWailsFile: mocks.openWailsFile,
-  saveWailsFile: mocks.saveWailsFile,
 }));
-vi.mock("../ui/dialogs", () => ({ promptText: mocks.promptText }));
+vi.mock("../ui/dialogs", () => ({
+  promptText: mocks.promptText,
+  pickSavePath: mocks.pickSavePath,
+  announceMobileSave: mocks.announceMobileSave,
+}));
 
 import { SyncBundleCard } from "../features/settings/SyncBundleCard";
 import { useUi } from "../app/store";
@@ -76,7 +80,7 @@ beforeEach(() => {
   useUi.setState({ pushToast: mocks.toast });
   mocks.digest.mockResolvedValue(DIGEST);
   mocks.exportAssets.mockResolvedValue(EXPORTED_BUNDLE);
-  mocks.saveWailsFile.mockResolvedValue("/home/user/nexterm-assets.nxbm");
+  mocks.pickSavePath.mockResolvedValue("/home/user/nexterm-assets.nxbm");
   mocks.writeBundleFile.mockResolvedValue({ encrypted: true });
 });
 
@@ -148,13 +152,14 @@ describe("SyncBundleCard single .nxbm export format", () => {
     click(exportButton());
     await flushUntil(() => text().includes("Exported with encryption"));
 
-    expect(mocks.saveWailsFile).toHaveBeenCalledOnce();
-    expect(String(mocks.saveWailsFile.mock.calls[0]?.[0])).toContain(".nxbm");
+    expect(mocks.pickSavePath).toHaveBeenCalledOnce();
+    expect(String(mocks.pickSavePath.mock.calls[0]?.[0])).toContain(".nxbm");
     expect(mocks.writeBundleFile).toHaveBeenCalledOnce();
     const [path, content, password] = mocks.writeBundleFile.mock.calls[0] as [string, string, string];
     expect(path).toBe("/home/user/nexterm-assets.nxbm");
     expect(JSON.parse(content).protocol).toBe(1);
     expect(password).toBe("correct-horse");
+    expect(mocks.announceMobileSave).toHaveBeenCalledWith(path, mocks.pickSavePath.mock.calls[0]?.[0]);
     expect(mocks.saveBundleBytes).not.toHaveBeenCalled();
     expect(mounted!.container.querySelector<HTMLInputElement>("#bundle-password")!.value).toBe("");
   });

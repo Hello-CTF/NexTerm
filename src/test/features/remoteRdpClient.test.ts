@@ -11,6 +11,8 @@ const mocks = vi.hoisted(() => ({
   nativeWebKit: false,
   web: true,
   pickLocalFolder: vi.fn(async (): Promise<string | null> => null),
+  authorizeFolder: vi.fn(),
+  published: null as ((payload: unknown) => void) | null,
   writeFile: vi.fn(async (path: string, _contentBase64: string) => ({ path, bytes: 0, exists: false })),
   writeClipboardImage: vi.fn(async (_pngBase64: string) => ({ bytes: 0 })),
 }));
@@ -107,6 +109,13 @@ vi.mock("../../features/remote/remoteSocket", () => ({
 }));
 vi.mock("@devolutions/iron-remote-desktop", () => ({}));
 vi.mock("../../ui/clipboard", () => ({ copyText: mocks.copyText, readText: mocks.readText, isNativeWebKit: () => mocks.nativeWebKit }));
+vi.mock("../../ipc/wails", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../../ipc/wails")>()),
+  listenWailsEvent: async (_event: string, handler: (payload: unknown) => void) => {
+    mocks.published = handler;
+    return () => { mocks.published = null; };
+  },
+}));
 vi.mock("../../ipc/env", async (importOriginal) => {
   const actual = await importOriginal<typeof import("../../ipc/env")>();
   return {
@@ -119,7 +128,7 @@ vi.mock("../../ipc/env", async (importOriginal) => {
 vi.mock("../../ui/dialogs", async (importOriginal) => ({ ...(await importOriginal<object>()), pickLocalFolder: mocks.pickLocalFolder }));
 vi.mock("../../ipc/commands", async (importOriginal) => {
   const actual = await importOriginal<typeof import("../../ipc/commands")>();
-  return { ...actual, localFileApi: { ...actual.localFileApi, write: mocks.writeFile, writeClipboardImage: mocks.writeClipboardImage } };
+  return { ...actual, localFileApi: { ...actual.localFileApi, authorizeFolder: mocks.authorizeFolder, write: mocks.writeFile, writeClipboardImage: mocks.writeClipboardImage } };
 });
 vi.mock("@devolutions/iron-remote-desktop-rdp", () => ({
   init: mocks.init,
@@ -1030,6 +1039,33 @@ describe("RdpClient clipboard", () => {
         ["/home/me/Downloads/taken.txt", "f"],
       ]);
       expect(mocks.copyText).not.toHaveBeenCalled();
+    });
+
+    it("saves into the app download directory and publishes each file on Android, which has no folder picker", async () => {
+      const userAgent = vi.spyOn(navigator, "userAgent", "get").mockReturnValue("Mozilla/5.0 (Linux; Android 15; Pixel 9)");
+      const publishDownload = vi.fn((requestId: string) => {
+        setTimeout(() => mocks.published?.({ requestId, uri: "content://media/external/downloads/7" }), 0);
+        return true;
+      });
+      const native = window as unknown as { wails?: unknown };
+      native.wails = { publishDownload };
+      mocks.authorizeFolder.mockResolvedValue({ token: "t", root: "/ext/Download" });
+      try {
+        wasm.state.fileChannel = true;
+        const { client } = await connected(options());
+        wasm.FileTransfer.last!.downloads.set(0, new Blob(["abc"]));
+        filesCopied([{ name: "a.txt", path: "docs", size: 3, lastModified: 0 }]);
+        const outcome = await client.fetchClipboard();
+        expect(outcome.status).toBe("done");
+        expect(outcome.note).toContain("Downloads/NexTerm");
+        const path = mocks.writeFile.mock.calls[0][0];
+        expect(path).toMatch(/^\/ext\/Download\/remote-\d+\/docs\/a\.txt$/);
+        expect(publishDownload).toHaveBeenCalledWith(expect.any(String), path, "docs/a.txt", "text/plain");
+        expect(mocks.pickLocalFolder).not.toHaveBeenCalled();
+      } finally {
+        delete native.wails;
+        userAgent.mockRestore();
+      }
     });
 
     it("saves nothing when the folder pick is cancelled, and a later text copy replaces the file copy", async () => {

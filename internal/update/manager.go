@@ -281,7 +281,9 @@ func (m *Manager) check(ctx context.Context, channel ReleaseChannel) (Status, *r
 		status.UnavailableReason = reason
 		return status, nil
 	}
-	if err := platformSupported(m.GOOS, m.GOARCH); err != nil {
+	if manualInstallOnly(m.GOOS, m.GOARCH) {
+		status.CanInstall = false
+	} else if err := platformSupported(m.GOOS, m.GOARCH); err != nil {
 		// Platforms that update through a store or a manual download are not a failed check, and there is
 		// nothing to ask the release API about.
 		if channel := externalChannel(m.GOOS); channel != "" {
@@ -325,6 +327,9 @@ func (m *Manager) check(ctx context.Context, channel ReleaseChannel) (Status, *r
 		status.AssetSize = asset.Size
 		status.ReleaseURL = release.HTMLURL
 		status.DownloadURL = asset.BrowserDownloadURL
+		if manualInstallOnly(m.GOOS, m.GOARCH) {
+			status.UnavailableReason = msg.T("Android does not install updates inside the app. Download the APK and open it to update.")
+		}
 		if status.CanInstall {
 			if reason := m.unsignedInstallBlocker(); reason != "" {
 				status.CanInstall = false

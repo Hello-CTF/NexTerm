@@ -7,6 +7,7 @@ import { WEB } from "../../ipc/env";
 import { bytesToBase64 } from "../../ui/base64";
 import { pickLocalFolder } from "../../ui/dialogs";
 import { describeError } from "../../ui/errorText";
+import { ANDROID_PUBLIC_FOLDER, isAndroidShell, mobileDownloadDir, publishAndroidFile } from "../../ui/mobileDownload";
 import { displayFileName } from "../terminal/imagePaste";
 import { NATIVE_DROP_MAX_BYTES } from "./nativeRemoteDrop";
 import type { ClipboardOutcome } from "./remoteTypes";
@@ -38,10 +39,14 @@ function joinLocal(dir: string, segments: string[]): string {
 export async function saveRemoteFiles(entries: RemoteFileEntry[], download: (index: number) => Promise<Blob>): Promise<ClipboardOutcome> {
   const files = entries.map((entry, index) => ({ entry, index })).filter(({ entry }) => !entry.isDirectory);
   if (files.length === 0) return { status: "empty" };
-  const dir = WEB ? "" : await pickLocalFolder();
+  // Android has no folder picker: each save gets its own folder in the app download directory, and its files are
+  // then published to the shared Downloads collection.
+  const android = isAndroidShell();
+  const dir = WEB ? "" : android ? `${await mobileDownloadDir()}/remote-${Date.now()}` : await pickLocalFolder();
   if (dir === null) return { status: "refused", note: t("Saving remote files cancelled") };
   const skipped: string[] = [];
   let saved = 0;
+  let published = 0;
   for (const { entry, index } of files) {
     const label = displayFileName(entry.name);
     const segments = relativeSegments(entry);
@@ -60,15 +65,19 @@ export async function saveRemoteFiles(entries: RemoteFileEntry[], download: (ind
         else skipped.push(t("\"{name}\" (cancelled)", { name: label }));
         continue;
       }
-      const result = await localFileApi.write(joinLocal(dir, segments), bytesToBase64(new Uint8Array(await blob.arrayBuffer())));
+      const target = joinLocal(dir, segments);
+      const result = await localFileApi.write(target, bytesToBase64(new Uint8Array(await blob.arrayBuffer())));
       if (result.exists) skipped.push(t("\"{name}\" (a file with that name already exists)", { name: label }));
-      else saved += 1;
+      else {
+        saved += 1;
+        if (android && (await publishAndroidFile(target, segments.join("/"))).published) published += 1;
+      }
     } catch (error) {
       skipped.push(t("\"{name}\" ({reason})", { name: label, reason: describeError(error) }));
     }
   }
   const skippedNote = skipped.length > 0 ? t("Not saved: {value}", { value: skipped.join(t(", ")) }) : "";
   if (saved === 0) return { status: "refused", note: skippedNote || t("The remote files could not be saved") };
-  const savedNote = WEB ? t("Saved {count} remote files", { count: saved }) : t("Saved {count} remote files to {dir}", { count: saved, dir });
+  const savedNote = WEB ? t("Saved {count} remote files", { count: saved }) : t("Saved {count} remote files to {dir}", { count: saved, dir: published === saved ? ANDROID_PUBLIC_FOLDER : dir });
   return { status: "done", note: [savedNote, skippedNote].filter(Boolean).join(t("; ")) };
 }

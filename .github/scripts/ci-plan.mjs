@@ -26,6 +26,8 @@ const FALLBACK_OS_FILE = /_(other|unsupported|default|stub)(_test)?\.go$/;
 const SCRIPT_FILE = /^(scripts|\.github\/scripts)\/.*\.(mjs|sh)$/;
 const FRONTEND_SCRIPT = /^scripts\/(i18n\.mjs|lib\/(vite-watch-ignores|vite-pdfjs-assets|store-subscription-rule)\.mjs)$/;
 const MOBILE_SCRIPT = /^scripts\/(mobile-source\.mjs|lib\/(mobile|semver)\.mjs)$/;
+// The Android shell (Java, manifest, resources) is not Go, so changes to it assemble the debug app on PRs.
+const ANDROID_APP_FILES = /^build\/android\/|^\.github\/workflows\/ci\.yml$/;
 // The iOS compile runs on a macOS runner, so PRs run it only for changes that can break iOS specifically.
 const IOS_FILES = /_(ios|darwin|apple)(_test)?\.go$|^build\/ios\/|(^|\/)(go\.mod|go\.sum)$/;
 
@@ -36,6 +38,7 @@ export function planCI({ isPR, files = [], labels = [] }) {
   let tooling = full;
   let mobile = full;
   let ios = full;
+  let androidApp = full;
   let fullNative = full;
   const nativeOS = new Set();
   for (const file of files) {
@@ -55,6 +58,7 @@ export function planCI({ isPR, files = [], labels = [] }) {
       go = frontend = tooling = mobile = ios = true;
     }
     if (IOS_FILES.test(file)) ios = true;
+    if (ANDROID_APP_FILES.test(file)) androidApp = true;
     if (FULL_NATIVE_FILES.test(file) || FALLBACK_OS_FILE.test(file)) fullNative = true;
     for (const [pattern, systems] of OS_FILES) if (pattern.test(file)) for (const os of systems) nativeOS.add(os);
   }
@@ -69,6 +73,7 @@ export function planCI({ isPR, files = [], labels = [] }) {
     frontendTests: isPR && frontend,
     native,
     mobile: isPR && mobile,
+    androidApp: isPR && androidApp,
     repro: !isPR || full,
   };
   const targets = native ? selectNativeMatrix({ isPR, fullPR: fullNative, systems: nativeOS })

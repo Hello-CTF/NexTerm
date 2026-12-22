@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"strconv"
 	"strings"
 )
 
@@ -61,7 +62,29 @@ func androidFilesDir() (string, bool) {
 	if name == "" || strings.Contains(name, "/") {
 		return "", false
 	}
-	return "/data/data/" + name + "/files", true
+	return androidPrivateFilesDir(os.Getuid(), name), true
+}
+
+// androidUIDsPerUser is AID_USER_OFFSET: the uid range Android gives each user. A work profile, Secure Folder or
+// secondary user has a non-zero user id and its own data and shared storage directories.
+const androidUIDsPerUser = 100000
+
+func androidPrivateFilesDir(uid int, packageName string) string {
+	// /data/data is /data/user/0; user 0 keeps the path existing installs resolved to.
+	if user := uid / androidUIDsPerUser; user > 0 {
+		return "/data/user/" + strconv.Itoa(user) + "/" + packageName + "/files"
+	}
+	return "/data/data/" + packageName + "/files"
+}
+
+// androidUserAndPackage reads back the user id and package name androidPrivateFilesDir put into filesDir.
+func androidUserAndPackage(filesDir string) (user, packageName string) {
+	packageDir := filepath.Dir(filesDir)
+	user = "0"
+	if parent := filepath.Dir(packageDir); filepath.Base(filepath.Dir(parent)) == "user" {
+		user = filepath.Base(parent)
+	}
+	return user, filepath.Base(packageDir)
 }
 
 func ServerPaths(override string) (Paths, error) {

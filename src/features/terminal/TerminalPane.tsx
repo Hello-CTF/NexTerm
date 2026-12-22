@@ -143,6 +143,7 @@ import {
 import { t as tr } from "../../i18n";
 import { closeHelperPanel as closeSharedHelperPanel, forgetHelperPanel, importOfflineHelper, openHelperPanel } from "./helperPanel";
 import { openLocalHelperSettings } from "./helperMenu";
+import { startRecordingTo } from "./recordingPublish";
 import { useTerminalVoice } from "../voice/TerminalVoice";
 import { IconMic } from "../voice/voiceIcon";
 import { joinClauses, joinNames } from "../../ui/listText";
@@ -1843,7 +1844,7 @@ export function TerminalPane({
     const path = await pickSavePath(name);
     if (!path) return;
     try {
-      await terminalApi.recordStart(kernelTabId, path);
+      await startRecordingTo(kernelTabId, path, name);
     } catch (e) {
       pushToast("error", tr("Cannot start recording: {value}", { value: describeError(e) }));
     } finally {

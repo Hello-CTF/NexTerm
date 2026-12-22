@@ -18,14 +18,21 @@
     width: 40px;
   }
 
+  /* Asset names wrap in the narrow drawer: between words or at hyphens first, inside a word only when it has to. */
+  .nx-asset-row-name {
+    word-break: normal;
+    overflow-wrap: anywhere;
+  }
+
   .nx-app-header {
     min-height: 44px;
     align-items: center;
   }
 
+  /* 40px keeps the switcher a full touch target inside the 44px header. */
   .nx-app-header .nx-ws-switch {
-    height: 36px;
-    min-height: 36px;
+    height: 40px;
+    min-height: 40px;
   }
 }
 
@@ -136,6 +143,27 @@
   }
 }
 
+/* The strip of a split pane on a tablet or unfolded phone: with touch-size buttons the split, maximize and merge actions
+   left the tabs no width and ran off the screen. A narrow pane drops the two split buttons (the palette and the
+   terminal menu still split) and slims the rest, so its tabs stay reachable. */
+@media (pointer: coarse) {
+  .nx-tabstrip.is-split {
+    container: nx-split-strip / inline-size;
+  }
+}
+
+@container nx-split-strip (max-width: 440px) {
+  .nx-spacer + .nx-icon-btn-sm,
+  .nx-spacer + .nx-icon-btn-sm + .nx-icon-btn-sm {
+    display: none;
+  }
+
+  .nx-icon-btn-sm,
+  .nx-tab-new {
+    width: 36px;
+  }
+}
+
 /* On a phone the message shares its row only with the close button, and the actions take the row below. */
 @media (max-width: 480px) {
   .nx-restore-banner > section > div:first-child > span {
@@ -190,6 +218,23 @@ html[data-nx-keyboard="open"] .nx-xterm-host > .xterm {
 /* The key bar is one horizontally scrollable line; with the keyboard open the keys get slightly shorter. */
 html[data-nx-keyboard="open"] .nx-app .nx-terminal-keys .nx-terminal-key {
   height: 36px;
+}
+
+/* With a hardware keyboard attached (html[data-nx-hw-keyboard], set from the native bridge) the physical keys cover
+   most of the key bar, so it shrinks to one slim row and keeps its keys for the occasional tap; there is no system
+   keyboard to hide. The chrome measures the bar (--nx-keys-h), so overlays follow the new height. */
+html[data-nx-hw-keyboard="1"] .nx-app .nx-terminal-keys {
+  min-height: 36px;
+  padding-block: 2px;
+}
+
+html[data-nx-hw-keyboard="1"] .nx-app .nx-terminal-keys .nx-terminal-key {
+  min-width: 36px;
+  height: 30px;
+}
+
+html[data-nx-hw-keyboard="1"] .nx-app .nx-terminal-keys .nx-terminal-key-ime-hide {
+  display: none;
 }
 
 /* While typing on a touch screen the status bar gives its row to the terminal; it returns when the keyboard closes. */

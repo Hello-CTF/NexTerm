@@ -20,7 +20,7 @@
 
   .nx-left-dock > :first-child,
   .nx-right-dock > :last-child {
-    max-width: calc(100vw - 92px);
+    max-width: calc(100vw - 92px - var(--nx-safe-left) - var(--nx-safe-right));
   }
 
   .nx-dock-backdrop {
@@ -230,6 +230,18 @@
   .nx-rail > .nx-rail-btn {
     flex-shrink: 1;
     min-height: 32px;
+  }
+
+  /* On a short window the logo and the gaps give their place to the buttons, so the last one (Settings) fits without
+     scrolling. */
+  @media (max-height: 720px) {
+    .nx-rail {
+      gap: 0;
+    }
+
+    .nx-rail > .nx-rail-btn:first-child {
+      display: none;
+    }
   }
 
   .nx-rail-btn.is-active::before {
@@ -508,35 +520,56 @@
 }
 
 /* Rail tooltips need a hovering pointer: a tap leaves :hover stuck on touch screens, and the tooltip would widen the
-   scrollable rail. */
-@media (hover: hover) {
-  .nx-rail-btn[data-tip]:hover::after,
-  .nx-rail-btn[data-tip]:focus-visible::after {
+   scrollable rail. The box is styled here and only drawn once a rule below gives it content: on a screen with any
+   hovering pointer unless the last press was a touch, and wherever a mouse or trackpad was last used
+   (html[data-nx-pointer], app/pointerKind.ts), which covers a mouse on an Android tablet, foldable or Chromebook. */
+.nx-rail-btn[data-tip]::after {
+  position: absolute;
+  left: calc(100% + 9px);
+  top: 50%;
+  transform: translateY(-50%);
+  z-index: 90;
+  width: max-content;
+  max-width: 260px;
+  padding: 4px 8px;
+  border: 1px solid var(--nx-border-strong);
+  border-radius: var(--radius-md);
+  background: var(--nx-bg-pane);
+  box-shadow: var(--shadow-pop);
+  color: var(--nx-fg-emphasis);
+  font-size: 11px;
+  font-weight: 400;
+  line-height: 1.4;
+  white-space: normal;
+  text-align: left;
+  pointer-events: none;
+}
+
+@media (any-hover: hover) {
+  html:not([data-nx-pointer="touch"]) .nx-rail-btn[data-tip]:hover::after,
+  html:not([data-nx-pointer="touch"]) .nx-rail-btn[data-tip]:focus-visible::after {
     content: attr(data-tip);
-    position: absolute;
-    left: calc(100% + 9px);
-    top: 50%;
-    transform: translateY(-50%);
-    z-index: 90;
-    width: max-content;
-    max-width: 260px;
-    padding: 4px 8px;
-    border: 1px solid var(--nx-border-strong);
-    border-radius: var(--radius-md);
-    background: var(--nx-bg-pane);
-    box-shadow: var(--shadow-pop);
-    color: var(--nx-fg-emphasis);
-    font-size: 11px;
-    font-weight: 400;
-    line-height: 1.4;
-    white-space: normal;
-    text-align: left;
-    pointer-events: none;
     animation: nx-rail-tip-in 0.12s ease-out 0.18s both;
   }
-  @keyframes nx-rail-tip-in {
-    from { opacity: 0; }
-    to { opacity: 1; }
+}
+
+html[data-nx-pointer="mouse"] .nx-rail-btn[data-tip]:hover::after,
+html[data-nx-pointer="mouse"] .nx-rail-btn[data-tip]:focus-visible::after {
+  content: attr(data-tip);
+  animation: nx-rail-tip-in 0.12s ease-out 0.18s both;
+}
+
+@keyframes nx-rail-tip-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+/* The touch rail scrolls, which would clip the tooltips beside it; with a mouse on a screen tall enough for the
+   shrinking buttons it clips vertically instead, as on the desktop. */
+@media (pointer: coarse) and (min-height: 521px) {
+  html[data-nx-pointer="mouse"] .nx-rail {
+    overflow-x: visible;
+    overflow-y: clip;
   }
 }
 
@@ -545,9 +578,43 @@
   display: none;
 }
 
-.nx-app[data-nx-landscape-full="true"] .nx-workspace-body {
-  padding-left: var(--nx-safe-left);
-  padding-right: var(--nx-safe-right);
+/* Landscape fullscreen puts the sidebars into overlays at any width (a 915x412 phone or a 882x344 foldable cover
+   screen is wider than 820px), so the docks float over the terminal there as they do below 820px instead of
+   squeezing it. The side insets are applied in mobile-safe-area.css. */
+.nx-app[data-nx-landscape-full="true"] .nx-left-dock,
+.nx-app[data-nx-landscape-full="true"] .nx-right-dock {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  z-index: 45;
+  max-width: calc(100% - 24px);
+}
+
+.nx-app[data-nx-landscape-full="true"] .nx-left-dock {
+  left: 0;
+  box-shadow: var(--nx-dock-shadow-left);
+}
+
+.nx-app[data-nx-landscape-full="true"] .nx-right-dock {
+  right: 0;
+  box-shadow: var(--nx-dock-shadow-right);
+}
+
+.nx-app[data-nx-landscape-full="true"] .nx-left-dock > :first-child,
+.nx-app[data-nx-landscape-full="true"] .nx-right-dock > :last-child {
+  max-width: calc(100vw - 92px - var(--nx-safe-left) - var(--nx-safe-right));
+}
+
+.nx-app[data-nx-landscape-full="true"] .nx-dock-backdrop {
+  position: absolute;
+  inset: 0;
+  z-index: 40;
+  display: block;
+  padding: 0;
+  border: 0;
+  background: var(--nx-scrim);
+  cursor: default;
+  backdrop-filter: blur(1px);
 }
 
 /* The header search pill gives way to the workspace switcher and breadcrumb on narrow windows. */

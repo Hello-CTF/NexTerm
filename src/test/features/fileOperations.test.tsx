@@ -21,6 +21,8 @@ const mocks = vi.hoisted(() => ({
   promptText: vi.fn(),
   pickLocalFile: vi.fn(),
   pickSavePath: vi.fn(),
+  pickLocalFiles: vi.fn(),
+  androidShell: vi.fn(() => false),
   finishSave: vi.fn(),
   discardStaged: vi.fn(),
   list: vi.fn(),
@@ -48,6 +50,10 @@ function writeTargets(): unknown[][] {
   return mocks.write.mock.calls.map((call) => [call[0], call[1]]);
 }
 
+vi.mock("../../ui/mobileDownload", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../../ui/mobileDownload")>()),
+  isAndroidShell: mocks.androidShell,
+}));
 vi.mock("../../ui/dialogs", async (importOriginal) => {
   const actual = await importOriginal<typeof import("../../ui/dialogs")>();
   mocks.realAsk = actual.ask;
@@ -58,6 +64,7 @@ vi.mock("../../ui/dialogs", async (importOriginal) => {
     promptText: mocks.promptText,
     pickLocalFile: mocks.pickLocalFile,
     pickSavePath: mocks.pickSavePath,
+    pickLocalFiles: mocks.pickLocalFiles,
     pickDownloadTarget: mocks.pickSavePath,
     finishSave: mocks.finishSave,
     discardStaged: mocks.discardStaged,
@@ -2571,6 +2578,26 @@ describe("context menus: blank-area entries and wiring", () => {
     await waitFor(() => expect(rowByPath(mounted!.container, "/sub")).toBeTruthy());
     openRowMenu(mounted!.container, "/sub");
     expect(menuLabels().some((t) => t.includes("packed downloads"))).toBe(false);
+  });
+
+  it("FileTree on Android uploads several files and offers no folder upload", async () => {
+    mocks.androidShell.mockReturnValue(true);
+    try {
+      mounted = mountTree();
+      await waitFor(() => expect(rowByPath(mounted!.container, "~/a.txt")).toBeTruthy());
+      openTreeBlankMenu();
+      expect(menuLabels().some((t) => t.includes("Upload folder"))).toBe(false);
+      mocks.pickLocalFiles.mockResolvedValue(["/cache/1/new-1.txt", "/cache/2/new-2.txt"]);
+      clickMenuItem(mounted!.container, "Upload to current directory");
+      await waitFor(() => expect(mocks.upload).toHaveBeenCalledTimes(2));
+      expect(mocks.upload.mock.calls.map((call) => call.slice(0, 3))).toEqual([
+        [SID, "/cache/1/new-1.txt", "~/new-1.txt"],
+        [SID, "/cache/2/new-2.txt", "~/new-2.txt"],
+      ]);
+      expect(mocks.pickLocalFile).not.toHaveBeenCalled();
+    } finally {
+      mocks.androidShell.mockReturnValue(false);
+    }
   });
 
   it("FileTree blank-area menu has all entries; new blank file writes to the tree root", async () => {

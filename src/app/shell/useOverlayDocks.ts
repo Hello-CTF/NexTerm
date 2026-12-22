@@ -1,6 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useUi } from "../store";
 import { useEdgeGestures } from "../edgeGestures";
+import { isMobileShell } from "./shellMode";
+
+// Beside both docked sidebars a phone or tablet keeps at least this much width for the workspace (about 45 terminal
+// columns); below it only one sidebar is docked at a time.
+const DOCKED_WORKSPACE_MIN_PX = 360;
+const RAIL_WIDTH_PX = 48;
 
 export type OverlayDock = "left" | "right" | null;
 
@@ -22,11 +28,34 @@ export function useOverlayDocks(overlaySidebars: boolean): OverlayDocks {
   const setRightOpenStore = useUi((s) => s.setRightOpen);
   const connectFocusRevision = useUi((s) => s.connectFocusRevision);
   const [overlayDock, setOverlayDock] = useState<OverlayDock>(null);
-  const leftDockOpen = overlaySidebars ? overlayDock === "left" && leftOpen : leftOpen;
   // The AI workspace is the assistants' own page: the sidebar is not shown there (its chats would be a second view of
   // the same assistants' kind of content), whatever the stored rightOpen says.
   const aiWorkspaceActive = useUi((s) => s.workspaces.find((item) => item.id === s.activeWorkspaceId)?.kind === "ai");
-  const rightDockOpen = aiWorkspaceActive ? false : overlaySidebars ? overlayDock === "right" && rightOpen : rightOpen;
+  // An unfolded phone or small tablet is wide enough to dock one sidebar, but two leave the terminal a sliver. Only the
+  // one opened last shows then; the stored leftOpen/rightOpen are kept, so the other returns when it closes. The app
+  // re-renders on every viewport change, so the width is read here.
+  const lastDocked = useUi((s) => s.lastDocked);
+  // Asking for assets or credentials outside the shell (the credentials page's button) only writes the store. The first
+  // run only sees the stored state, which is no request.
+  const leftMode = useUi((s) => s.leftMode);
+  const leftOverride = useUi((s) => s.leftOverride);
+  const shownPanel = useRef({ leftMode, leftOverride });
+  useEffect(() => {
+    const previous = shownPanel.current;
+    shownPanel.current = { leftMode, leftOverride };
+    if (previous.leftMode !== leftMode || (leftOverride && previous.leftOverride !== leftOverride)) useUi.setState({ lastDocked: "left" });
+  }, [leftMode, leftOverride]);
+  const leftWidth = useUi((s) => s.leftWidth);
+  const rightWidth = useUi((s) => s.rightWidth);
+  const oneDockOnly =
+    !overlaySidebars && isMobileShell() &&
+    window.innerWidth - RAIL_WIDTH_PX - leftWidth - rightWidth < DOCKED_WORKSPACE_MIN_PX;
+  const bothOpen = leftOpen && rightOpen && !aiWorkspaceActive;
+  const hiddenDock = oneDockOnly && bothOpen ? (lastDocked === "left" ? "right" : "left") : null;
+  const leftDockOpen = overlaySidebars ? overlayDock === "left" && leftOpen : leftOpen && hiddenDock !== "left";
+  const rightDockOpen = aiWorkspaceActive
+    ? false
+    : overlaySidebars ? overlayDock === "right" && rightOpen : rightOpen && hiddenDock !== "right";
 
   const setLeftOpen = useCallback(
     (open: boolean) => {

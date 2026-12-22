@@ -260,12 +260,12 @@ func TestCheckDegradesToUnavailableReason(t *testing.T) {
 }
 
 func TestCheckReportsAnExternalChannelInsteadOfAFailureOnMobile(t *testing.T) {
-	for goos, channel := range map[string]string{"ios": "app-store", "android": "release"} {
+	for _, target := range []struct{ goos, goarch, channel string }{{"ios", "arm64", "app-store"}, {"android", "amd64", "release"}} {
 		// The API address is unreachable on purpose: these platforms must not be checked over the network.
-		manager := &Manager{CurrentVersion: "1.2.4", GOOS: goos, GOARCH: "arm64", APIURL: "http://127.0.0.1:1/releases"}
+		manager := &Manager{CurrentVersion: "1.2.4", GOOS: target.goos, GOARCH: target.goarch, CanInstall: true, APIURL: "http://127.0.0.1:1/releases"}
 		status := manager.Check(context.Background())
-		if status.Channel != channel || status.UnavailableReason != "" || status.Available {
-			t.Fatalf("%s status = %+v, want channel %q with no failure", goos, status, channel)
+		if status.Channel != target.channel || status.UnavailableReason != "" || status.Available {
+			t.Fatalf("%s status = %+v, want channel %q with no failure", target.goos, status, target.channel)
 		}
 	}
 	other := (&Manager{CurrentVersion: "1.2.4", GOOS: "plan9", GOARCH: "amd64", APIURL: "http://127.0.0.1:1/releases"}).Check(context.Background())
@@ -542,5 +542,53 @@ func TestFetchReleasesRequestsLargePage(t *testing.T) {
 	}
 	if !strings.Contains(query, "per_page=100") || !strings.Contains(query, "x=1") {
 		t.Fatalf("query = %q", query)
+	}
+}
+
+func androidFixture(t *testing.T, version string) *releaseFixture {
+	t.Helper()
+	fixture := linuxFixture(t, version, false)
+	apk := "nexterm-desktop_android_arm64_" + version + ".apk"
+	fixture.releases[0].Assets = append(fixture.releases[0].Assets, Asset{Name: apk, Size: 42})
+	fixture.checksums += strings.Repeat("a", 64) + "  " + apk + "\n"
+	fixture.sign(fixtureKey, version)
+	return fixture
+}
+
+func androidManager(server *httptest.Server) *Manager {
+	return &Manager{CurrentVersion: "2.0.0", GOOS: "android", GOARCH: "arm64", CanInstall: true, APIURL: server.URL + "/releases"}
+}
+
+func TestCheckOffersTheAPKOnAndroidWithoutInAppInstall(t *testing.T) {
+	server := androidFixture(t, "2.0.1").server(t)
+	manager := androidManager(server)
+	manager.StageDir = t.TempDir()
+	status := manager.Check(context.Background())
+	if !status.Available || status.Version != "2.0.1" || status.CanInstall || status.Channel != "" || status.UnavailableReason == "" {
+		t.Fatalf("status = %+v", status)
+	}
+	if want := server.URL + "/assets/nexterm-desktop_android_arm64_2.0.1.apk"; status.DownloadURL != want || status.AssetSize != 42 {
+		t.Fatalf("download = %q (%d bytes), want %q", status.DownloadURL, status.AssetSize, want)
+	}
+	if result, err := manager.Install(context.Background(), "2.0.1"); err != nil || result.Ready || result.UnavailableReason == "" {
+		t.Fatalf("install = %+v, %v; want a refusal with a reason", result, err)
+	}
+}
+
+func TestCheckOnAndroidSkipsAReleaseWithoutAnAPK(t *testing.T) {
+	status := androidManager(linuxFixture(t, "2.0.1", false).server(t)).Check(context.Background())
+	if status.Available || status.IncompleteVersion != "2.0.1" || status.UnavailableReason != "" {
+		t.Fatalf("status = %+v", status)
+	}
+}
+
+func TestCheckOnAndroidIsUpToDateAndReportsFailures(t *testing.T) {
+	server := androidFixture(t, "2.0.0").server(t)
+	if status := androidManager(server).Check(context.Background()); status.Available || status.UnavailableReason != "" || status.Channel != "" {
+		t.Fatalf("status = %+v, want up to date", status)
+	}
+	server.Close()
+	if status := androidManager(server).Check(context.Background()); status.UnavailableReason == "" {
+		t.Fatalf("status = %+v, want a failed check", status)
 	}
 }

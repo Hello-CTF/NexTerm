@@ -59,9 +59,9 @@ func TestMobileDownloadPathSanitizesName(t *testing.T) {
 func TestMobileDownloadPathAndroidExternal(t *testing.T) {
 	externalRoot := t.TempDir()
 	filesDir := filepath.Join(t.TempDir(), "data", "data", "com.example.nexterm", "files")
-	orig := androidExternalDataRoot
-	androidExternalDataRoot = externalRoot
-	t.Cleanup(func() { androidExternalDataRoot = orig })
+	orig := androidSharedStorageRoot
+	androidSharedStorageRoot = externalRoot
+	t.Cleanup(func() { androidSharedStorageRoot = orig })
 
 	got, ok, err := mobileDownloadPath(MobileDownloadPrefix+"a.txt", "android",
 		func() (string, bool) { return filesDir, true },
@@ -69,7 +69,7 @@ func TestMobileDownloadPathAndroidExternal(t *testing.T) {
 	if err != nil || !ok {
 		t.Fatalf("ok=%v err=%v", ok, err)
 	}
-	want := filepath.Join(externalRoot, "com.example.nexterm", "files", "Download", "a.txt")
+	want := filepath.Join(externalRoot, "0", "Android", "data", "com.example.nexterm", "files", "Download", "a.txt")
 	if got != want {
 		t.Fatalf("got %q, want %q", got, want)
 	}
@@ -85,9 +85,9 @@ func TestMobileDownloadPathAndroidFallsBackToPrivateDir(t *testing.T) {
 		t.Fatal(err)
 	}
 	filesDir := filepath.Join(t.TempDir(), "data", "data", "com.example.nexterm", "files")
-	orig := androidExternalDataRoot
-	androidExternalDataRoot = externalRoot
-	t.Cleanup(func() { androidExternalDataRoot = orig })
+	orig := androidSharedStorageRoot
+	androidSharedStorageRoot = externalRoot
+	t.Cleanup(func() { androidSharedStorageRoot = orig })
 
 	got, ok, err := mobileDownloadPath(MobileDownloadPrefix+"a.txt", "android",
 		func() (string, bool) { return filesDir, true },
@@ -108,5 +108,50 @@ func TestMobileDownloadPathPropagatesHomeError(t *testing.T) {
 		func() (string, error) { return "", homeErr })
 	if !ok || !errors.Is(err, homeErr) {
 		t.Fatalf("ok=%v err=%v", ok, err)
+	}
+}
+
+func TestMobileDownloadPathAndroidUsesTheUsersOwnStorage(t *testing.T) {
+	externalRoot := t.TempDir()
+	orig := androidSharedStorageRoot
+	androidSharedStorageRoot = externalRoot
+	t.Cleanup(func() { androidSharedStorageRoot = orig })
+
+	for uid, user := range map[int]string{10234: "0", 1010234: "10", 15010234: "150"} {
+		got, ok, err := mobileDownloadPath(MobileDownloadPrefix+"a.txt", "android",
+			func() (string, bool) { return androidPrivateFilesDir(uid, "com.example.nexterm"), true },
+			func() (string, error) { return "", errors.New("unused") })
+		if err != nil || !ok {
+			t.Fatalf("uid %d: ok=%v err=%v", uid, ok, err)
+		}
+		if want := filepath.Join(externalRoot, user, "Android", "data", "com.example.nexterm", "files", "Download", "a.txt"); got != want {
+			t.Fatalf("uid %d: got %q, want %q", uid, got, want)
+		}
+	}
+}
+
+func TestMobileDownloadDirResolvesOnlyTheBarePrefix(t *testing.T) {
+	home := t.TempDir()
+	resolve := func(path, goos string) (string, bool, error) {
+		return bareMobileDownloadDir(path, goos,
+			func() (string, bool) { return "", false },
+			func() (string, error) { return home, nil })
+	}
+	got, ok, err := resolve(MobileDownloadPrefix, "ios")
+	if err != nil || !ok || got != filepath.Join(home, "Documents") {
+		t.Fatalf("bare prefix: got %q ok=%v err=%v", got, ok, err)
+	}
+	if info, err := os.Stat(got); err != nil || !info.IsDir() {
+		t.Fatalf("download dir not created: %v", err)
+	}
+	for _, path := range []string{MobileDownloadPrefix + "a.txt", MobileDownloadPrefix + "..", MobileDownloadPrefix + "/", " " + MobileDownloadPrefix, home, ""} {
+		if got, ok, err := resolve(path, "ios"); ok || err != nil {
+			t.Fatalf("%q: got %q ok=%v err=%v", path, got, ok, err)
+		}
+	}
+	for _, goos := range []string{"linux", "darwin", "windows"} {
+		if got, ok, err := resolve(MobileDownloadPrefix, goos); ok || err != nil {
+			t.Fatalf("%s: got %q ok=%v err=%v", goos, got, ok, err)
+		}
 	}
 }

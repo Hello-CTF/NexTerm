@@ -5,10 +5,10 @@ import type { ImportReport, SyncBundle, SyncDigest } from "../../ipc/types";
 import { pickBundleBuffer, saveBundleBytes } from "../../ipc/bundleFiles";
 import { buildPlaintextNxbm, parseNxbmContainer } from "../../ipc/nxbm";
 import { baseName } from "../../ipc/webFiles";
-import { openWailsFile, saveWailsFile } from "../../ipc/wails";
+import { openWailsFile } from "../../ipc/wails";
 import { useUi } from "../../app/store";
 import { WEB } from "../../ipc/env";
-import { promptText } from "../../ui/dialogs";
+import { announceMobileSave, pickSavePath, promptText } from "../../ui/dialogs";
 import { describeError } from "../../ui/errorText";
 import { SecretInput } from "../../ui/SecretInput";
 import { ImportReportView } from "./SyncCardReport";
@@ -184,9 +184,11 @@ export function SyncBundleCard() {
       const stamp = new Date().toISOString().slice(0, 10);
       const encrypted = canEncryptBundle && password !== "";
       if (canEncryptBundle) {
-        const path = await saveWailsFile(`nexterm-assets-${stamp}.nxbm`);
+        const name = `nexterm-assets-${stamp}.nxbm`;
+        const path = await pickSavePath(name);
         if (!path) return;
         await syncApi.writeBundleFile(path, text, password);
+        await announceMobileSave(path, name);
         setPassword("");
         setPassword2("");
       } else {

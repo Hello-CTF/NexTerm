@@ -64,7 +64,6 @@ export function UpdateCard() {
   const { status, checking, checkError, install, readyVersion, restarting, restartError, restartFailure, readyApplied } =
     update;
   const verdict = updateVerdict(update);
-  const badge = verdictBadge(verdict);
 
   const envReason = WEB
     ? t("Server mode does not support in-app installation. Download manually from the Releases page.")
@@ -78,13 +77,16 @@ export function UpdateCard() {
     verdict === "available" && installAllowed && !install.active && !readyVersion;
   const failReason = checkError || (status?.unavailableReason ? translateMessage(status.unavailableReason) : "") || t("Reason unknown");
   const releasePage = releasePageURL(status);
+  // Android is told about a release like a desktop, but the user downloads and opens the APK outside the app.
+  const apkURL = verdict === "unavailable" && status?.assetName.endsWith(".apk") ? status.downloadUrl : undefined;
   const hasUpdate = (verdict === "available" || verdict === "unavailable") && Boolean(status?.version);
+  const badge = verdictBadge(apkURL ? "available" : verdict);
   const skipped = hasUpdate && status?.version === update.skippedVersion;
   const notes = hasUpdate ? status?.notes?.trim() ?? "" : "";
   const pendingVersion = verdict !== "external" ? status?.pendingVersion : undefined;
   const incompleteVersion = verdict !== "external" ? status?.incompleteVersion : undefined;
   const channel = effectiveReleaseChannel(update);
-  // The channel only applies where the app installs updates itself: not in server mode, not on iOS or Android.
+  // The channel only applies where the app itself checks for releases: not in server mode, not on iOS.
   const showChannel = DESKTOP && verdict !== "external";
   const runningRC = status?.runningPrerelease === true;
 
@@ -145,7 +147,7 @@ export function UpdateCard() {
         </div>
       )}
 
-      {verdict === "available" && status && (
+      {(verdict === "available" || apkURL) && status && (
         <p className="mb-2 text-[12.5px] text-neutral-200">
           {t("New version v{version} available", { version: status.version })}
           {status.assetSize > 0 && <> · {t("Installer {size}", { size: formatBytes(status.assetSize) })}</>}
@@ -186,9 +188,9 @@ export function UpdateCard() {
         </p>
       )}
       {blockReason && (
-        <p className="mb-2 text-[12px] text-amber-300">
+        <p className={`mb-2 text-[12px] ${apkURL ? "text-neutral-300" : "text-amber-300"}`}>
           {blockReason}
-          {(status?.downloadUrl || WEB) && (
+          {!apkURL && (status?.downloadUrl || WEB) && (
             <>
               {" "}
               {/* In a browser the server's own package is not the user's: link the release page instead. */}
@@ -223,6 +225,12 @@ export function UpdateCard() {
             )}
             {checking ? t("Checking…") : t("Check now")}
           </button>
+        )}
+        {apkURL && (
+          <UpdateLink href={apkURL} className="nx-btn nx-btn-success nx-btn-sm">
+            <IconDownload size={12} />
+            {t("Download APK")}
+          </UpdateLink>
         )}
         {showInstall && (
           <button

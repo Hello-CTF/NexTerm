@@ -122,4 +122,37 @@ describe("long press to context menu", () => {
     vi.advanceTimersByTime(1000);
     expect(menus).toHaveLength(0);
   });
+
+  it("a native long-press contextmenu during the hold replaces the synthetic one", () => {
+    const { el, menus } = mount();
+    touch("touchstart", 100, 200, el);
+    vi.advanceTimersByTime(400);
+    el.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true }));
+    vi.advanceTimersByTime(200);
+    expect(menus).toHaveLength(1);
+    touch("touchend", 100, 200, el);
+    expect(dispatchClick(el).defaultPrevented).toBe(true);
+  });
+
+  it("a native contextmenu after the synthetic one in the same press is swallowed", () => {
+    const { el, menus } = mount();
+    touch("touchstart", 100, 200, el);
+    vi.advanceTimersByTime(500);
+    expect(menus).toHaveLength(1);
+    const native = new MouseEvent("contextmenu", { bubbles: true, cancelable: true });
+    el.dispatchEvent(native);
+    expect(menus).toHaveLength(1);
+    expect(native.defaultPrevented).toBe(true);
+    touch("touchend", 100, 200, el);
+  });
+
+  it("a contextmenu outside a press passes through", () => {
+    const { el, menus } = mount();
+    touch("touchstart", 100, 200, el);
+    vi.advanceTimersByTime(500);
+    touch("touchend", 100, 200, el);
+    dispatchClick(el);
+    el.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true }));
+    expect(menus).toHaveLength(2);
+  });
 });

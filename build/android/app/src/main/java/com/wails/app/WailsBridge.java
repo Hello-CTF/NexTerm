@@ -52,7 +52,10 @@ import androidx.biometric.BiometricManager;
 import androidx.biometric.BiometricPrompt;
 import androidx.core.app.NotificationCompat;
 import androidx.core.content.ContextCompat;
+import androidx.core.view.ViewCompat;
+import androidx.core.view.WindowCompat;
 import androidx.core.view.WindowInsetsCompat;
+import androidx.core.view.WindowInsetsControllerCompat;
 import androidx.fragment.app.FragmentActivity;
 import androidx.security.crypto.EncryptedSharedPreferences;
 import androidx.security.crypto.MasterKey;
@@ -82,9 +85,14 @@ public class WailsBridge {
         System.loadLibrary("wails");
     }
 
-    private final Activity activity;
+    // The bridge is process-wide: Go keeps a global reference to the first instance it was initialised with and runs
+    // main() once, so a recreated Activity re-attaches here instead of starting a second application.
+    private static WailsBridge instance;
+    private static boolean nativeStarted = false;
+
+    private volatile Activity activity;
     private final Handler mainHandler = new Handler(Looper.getMainLooper());
-    private WebView webView;
+    private volatile WebView webView;
     private volatile boolean initialized = false;
     private SharedPreferences cachedSecurePrefs;
     private boolean securePrefsResolved = false;
@@ -95,7 +103,12 @@ public class WailsBridge {
     private SensorEventListener proximityListener;
     private long lastMotionEmit = 0;
     private TextToSpeech tts;
-    private View.OnApplyWindowInsetsListener keyboardListener;
+    private View.OnApplyWindowInsetsListener insetsListener;
+    private View insetsListenerView;
+    private boolean keyboardWatch = false;
+    private String lastInsetsJson;
+    // Last "common:fold" payload; also read by the page from the JavaBridge thread. Empty until the first report.
+    private volatile String foldJson = "";
     // Battery: remember the user's intent so sensors paused while the app is
     // backgrounded can be restored on foreground; the torch is switched off.
     private boolean motionWanted = false;
@@ -123,8 +136,51 @@ public class WailsBridge {
     private static native void nativeEmitSystemEvent(String name, String json);
     private static native void nativeEmitEvent(String name, String json);
 
-    public WailsBridge(Activity activity) {
+    private WailsBridge(Activity activity) {
         this.activity = activity;
+    }
+
+    /**
+     * The process-wide bridge, attached to the given Activity. Main thread only.
+     */
+    public static synchronized WailsBridge obtain(Activity activity) {
+        if (instance == null) {
+            instance = new WailsBridge(activity);
+        } else {
+            instance.attachActivity(activity);
+        }
+        return instance;
+    }
+
+    private void attachActivity(Activity next) {
+        Activity previous = activity;
+        activity = next;
+        if (previous != next) {
+            // The previous decor view is gone with its Activity; the listener is installed again on the new one.
+            if (insetsListenerView != null) insetsListenerView.setOnApplyWindowInsetsListener(null);
+            insetsListener = null;
+            insetsListenerView = null;
+            lastInsetsJson = null;
+            foldJson = "";
+        }
+    }
+
+    /**
+     * Forget the WebView of an Activity that is being destroyed, so Go-initiated JavaScript is not sent to a
+     * destroyed view. The Go application keeps running and the next Activity re-attaches.
+     */
+    public void detach(Activity owner, WebView view) {
+        if (webView == view) webView = null;
+        if (activity == owner && insetsListenerView != null) {
+            insetsListenerView.setOnApplyWindowInsetsListener(null);
+            insetsListener = null;
+            insetsListenerView = null;
+        }
+    }
+
+    /** The Activity the bridge currently serves (package-private, for WailsJSBridge). */
+    Activity getActivity() {
+        return activity;
     }
 
     /**
@@ -134,8 +190,14 @@ public class WailsBridge {
         if (initialized) {
             return;
         }
+        if (nativeStarted) {
+            // nativeInit starts main() in a goroutine; calling it again would run a second application.
+            initialized = true;
+            return;
+        }
         try {
             nativeInit(this);
+            nativeStarted = true;
             initialized = true;
             Log.i(TAG, "Wails bridge initialized");
         } catch (Exception e) {
@@ -300,29 +362,30 @@ public class WailsBridge {
         try {
             JSONObject result = new JSONObject();
 
-            int insetTop = 0, insetBottom = 0, insetLeft = 0, insetRight = 0;
             int widthPx, heightPx;
-            float density;
+            float density = activity.getResources().getDisplayMetrics().density;
 
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-                android.view.WindowMetrics wm = activity.getWindowManager().getCurrentWindowMetrics();
-                Rect bounds = wm.getBounds();
+                // The window, not the display: split screen, freeform and foldable halves report their own size.
+                Rect bounds = activity.getWindowManager().getCurrentWindowMetrics().getBounds();
                 widthPx = bounds.width();
                 heightPx = bounds.height();
-                density = activity.getResources().getDisplayMetrics().density;
-                android.graphics.Insets insets = wm.getWindowInsets()
-                        .getInsetsIgnoringVisibility(WindowInsets.Type.systemBars());
-                insetTop = insets.top;
-                insetBottom = insets.bottom;
-                insetLeft = insets.left;
-                insetRight = insets.right;
             } else {
-                DisplayMetrics metrics = new DisplayMetrics();
-                activity.getWindowManager().getDefaultDisplay().getRealMetrics(metrics);
-                widthPx = metrics.widthPixels;
-                heightPx = metrics.heightPixels;
-                density = metrics.density;
+                View decor = activity.getWindow().getDecorView();
+                widthPx = decor.getWidth();
+                heightPx = decor.getHeight();
+                if (widthPx <= 0 || heightPx <= 0) {
+                    DisplayMetrics metrics = new DisplayMetrics();
+                    activity.getWindowManager().getDefaultDisplay().getRealMetrics(metrics);
+                    widthPx = metrics.widthPixels;
+                    heightPx = metrics.heightPixels;
+                }
             }
+            androidx.core.graphics.Insets insets = safeAreaPx();
+            int insetTop = insets.top, insetBottom = insets.bottom, insetLeft = insets.left, insetRight = insets.right;
+            Configuration config = activity.getResources().getConfiguration();
+            result.put("fontScale", (double) config.fontScale);
+            result.put("hardwareKeyboard", hasHardwareKeyboard(config));
 
             result.put("widthPx", widthPx);
             result.put("heightPx", heightPx);
@@ -515,20 +578,16 @@ public class WailsBridge {
     // MARK: - Mobile features (Phase B)
 
     /**
-     * System-bar insets as JSON {"top","bottom","left","right"} in px.
+     * Safe-area insets (system bars and display cutout) as JSON {"top","bottom","left","right"} in dp,
+     * matching the points iOS reports.
      */
     public String getSafeAreaJson() {
         try {
-            int top = 0, bottom = 0, left = 0, right = 0;
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-                android.graphics.Insets insets = activity.getWindowManager()
-                        .getCurrentWindowMetrics().getWindowInsets()
-                        .getInsetsIgnoringVisibility(WindowInsets.Type.systemBars());
-                top = insets.top; bottom = insets.bottom; left = insets.left; right = insets.right;
-            }
+            androidx.core.graphics.Insets insets = safeAreaPx();
+            float density = activity.getResources().getDisplayMetrics().density;
             return new JSONObject()
-                    .put("top", top).put("bottom", bottom)
-                    .put("left", left).put("right", right).toString();
+                    .put("top", toDp(insets.top, density)).put("bottom", toDp(insets.bottom, density))
+                    .put("left", toDp(insets.left, density)).put("right", toDp(insets.right, density)).toString();
         } catch (Exception e) {
             return "{\"top\":0,\"bottom\":0,\"left\":0,\"right\":0}";
         }
@@ -693,8 +752,9 @@ public class WailsBridge {
                             // onAuthenticationFailed = a single non-match; prompt stays up, no terminal event.
                         });
                 BiometricPrompt.PromptInfo info = new BiometricPrompt.PromptInfo.Builder()
-                        .setTitle("Authenticate")
-                        .setSubtitle(reason != null && !reason.isEmpty() ? reason : "Confirm it's you")
+                        .setTitle(activity.getString(R.string.biometric_title))
+                        .setSubtitle(reason != null && !reason.isEmpty() ? reason
+                                : activity.getString(R.string.biometric_subtitle))
                         .setAllowedAuthenticators(allowed)
                         .build();
                 prompt.authenticate(info);
@@ -1162,28 +1222,152 @@ public class WailsBridge {
      */
     public void setKeyboardWatch(final int enabled) {
         mainHandler.post(() -> {
-            final View content = activity.getWindow().getDecorView();
-            if (enabled != 0) {
-                if (keyboardListener != null) return;
-                keyboardListener = (v, insets) -> {
-                    // WindowInsetsCompat reports the IME alone below API 30 too, where the
-                    // system window inset also holds the navigation bar under edge to edge.
-                    WindowInsetsCompat compat = WindowInsetsCompat.toWindowInsetsCompat(insets, v);
-                    final int imeBottom = compat.getInsets(WindowInsetsCompat.Type.ime()).bottom;
-                    final boolean visible = compat.isVisible(WindowInsetsCompat.Type.ime()) || imeBottom > 0;
-                    // Measured after the layout pass these insets start, so a WebView that
-                    // still resizes for the keyboard reports no overlap.
-                    v.post(() -> {
-                        int height = visible ? keyboardOverlapDp(v, imeBottom) : 0;
-                        emitKeyboard(height > 0, height);
-                    });
-                    return v.onApplyWindowInsets(insets);
-                };
-                content.setOnApplyWindowInsetsListener(keyboardListener);
-                content.requestApplyInsets();
-            } else if (keyboardListener != null) {
-                content.setOnApplyWindowInsetsListener(null);
-                keyboardListener = null;
+            keyboardWatch = enabled != 0;
+            installInsetsListener();
+            if (!keyboardWatch) emitKeyboard(false, 0);
+        });
+    }
+
+    /**
+     * Listen to the window insets on the decor view: the keyboard (when watched) and the safe area are reported to
+     * the page as they change. Main thread only.
+     */
+    public void installInsetsListener() {
+        final Activity current = activity;
+        if (current == null) return;
+        final View content = current.getWindow().getDecorView();
+        if (insetsListener != null && insetsListenerView == content) {
+            content.requestApplyInsets();
+            return;
+        }
+        insetsListener = (v, insets) -> {
+            WindowInsetsCompat compat = WindowInsetsCompat.toWindowInsetsCompat(insets, v);
+            emitInsets(compat, v, false);
+            if (keyboardWatch) {
+                // WindowInsetsCompat reports the IME alone below API 30 too, where the
+                // system window inset also holds the navigation bar under edge to edge.
+                final int imeBottom = compat.getInsets(WindowInsetsCompat.Type.ime()).bottom;
+                final boolean visible = compat.isVisible(WindowInsetsCompat.Type.ime()) || imeBottom > 0;
+                // Measured after the layout pass these insets start, so a WebView that
+                // still resizes for the keyboard reports no overlap.
+                v.post(() -> {
+                    int height = visible ? keyboardOverlapDp(v, imeBottom) : 0;
+                    emitKeyboard(height > 0, height);
+                });
+            }
+            return v.onApplyWindowInsets(insets);
+        };
+        insetsListenerView = content;
+        content.setOnApplyWindowInsetsListener(insetsListener);
+        content.requestApplyInsets();
+    }
+
+    /**
+     * Report the current safe area as "common:insets", even when it did not change (after a page load). Main thread.
+     */
+    public void emitCurrentInsets() {
+        final Activity current = activity;
+        if (current == null) return;
+        View decor = current.getWindow().getDecorView();
+        WindowInsetsCompat compat = ViewCompat.getRootWindowInsets(decor);
+        if (compat != null) emitInsets(compat, decor, true);
+    }
+
+    /**
+     * Send the hinge as "common:fold" when it changed, or again after a page load (force). A report from an Activity
+     * the bridge no longer serves is dropped. Main thread.
+     */
+    void reportFold(Activity owner, String json, boolean force) {
+        if (owner != activity) return;
+        if (!force && json.equals(foldJson)) return;
+        foldJson = json;
+        emitEvent("common:fold", json);
+    }
+
+    /** The last "common:fold" payload, or "" before the first one. Any thread. */
+    String foldPosture() {
+        return foldJson;
+    }
+
+    /**
+     * "common:insets" {top,right,bottom,left,gestureLeft,gestureRight} in dp (CSS px): system bars and the display
+     * cutout, plus the system back-gesture zones at the left and right edges.
+     */
+    private void emitInsets(WindowInsetsCompat compat, View view, boolean force) {
+        try {
+            androidx.core.graphics.Insets safe = compat.getInsets(
+                    WindowInsetsCompat.Type.systemBars() | WindowInsetsCompat.Type.displayCutout());
+            androidx.core.graphics.Insets gestures = compat.getInsets(WindowInsetsCompat.Type.systemGestures());
+            float density = view.getResources().getDisplayMetrics().density;
+            String json = new JSONObject()
+                    .put("top", toDp(safe.top, density))
+                    .put("right", toDp(safe.right, density))
+                    .put("bottom", toDp(safe.bottom, density))
+                    .put("left", toDp(safe.left, density))
+                    .put("gestureLeft", toDp(gestures.left, density))
+                    .put("gestureRight", toDp(gestures.right, density))
+                    .toString();
+            if (!force && json.equals(lastInsetsJson)) return;
+            lastInsetsJson = json;
+            emitEvent("common:insets", json);
+        } catch (Exception e) {
+            Log.e(TAG, "emitInsets failed", e);
+        }
+    }
+
+    private static int toDp(int px, float density) {
+        return density > 0 ? Math.round(px / density) : px;
+    }
+
+    /** The safe-area insets (system bars and display cutout) in device px, for any API level. */
+    private androidx.core.graphics.Insets safeAreaPx() {
+        Activity current = activity;
+        if (current != null) {
+            WindowInsetsCompat compat = ViewCompat.getRootWindowInsets(current.getWindow().getDecorView());
+            if (compat != null) {
+                return compat.getInsetsIgnoringVisibility(
+                        WindowInsetsCompat.Type.systemBars() | WindowInsetsCompat.Type.displayCutout());
+            }
+        }
+        return androidx.core.graphics.Insets.NONE;
+    }
+
+    /** "common:hardwareKeyboard" {connected}: a physical keyboard is attached and not hidden. */
+    public void emitHardwareKeyboard(Configuration config) {
+        try {
+            emitEvent("common:hardwareKeyboard",
+                    new JSONObject().put("connected", hasHardwareKeyboard(config)).toString());
+        } catch (Exception ignored) {
+        }
+    }
+
+    static boolean hasHardwareKeyboard(Configuration config) {
+        return config.keyboard == Configuration.KEYBOARD_QWERTY
+                && config.hardKeyboardHidden == Configuration.HARDKEYBOARDHIDDEN_NO;
+    }
+
+    /** "common:fontScale" {fontScale}: the system font size multiplier (1 = default). */
+    public void emitFontScale(Configuration config) {
+        try {
+            emitEvent("common:fontScale", new JSONObject().put("fontScale", (double) config.fontScale).toString());
+        } catch (Exception ignored) {
+        }
+    }
+
+    /**
+     * Dark (light = true) or light system bar icons, for the page's light or dark theme. Any thread.
+     */
+    public void setSystemBarsLight(final boolean light) {
+        mainHandler.post(() -> {
+            Activity current = activity;
+            if (current == null) return;
+            try {
+                WindowInsetsControllerCompat controller =
+                        WindowCompat.getInsetsController(current.getWindow(), current.getWindow().getDecorView());
+                controller.setAppearanceLightStatusBars(light);
+                controller.setAppearanceLightNavigationBars(light);
+            } catch (Exception e) {
+                Log.e(TAG, "setSystemBarsLight failed", e);
             }
         });
     }
@@ -1365,10 +1549,10 @@ public class WailsBridge {
                     }
 
                     final int positiveIdx = positive, negativeIdx = negative, neutralIdx = neutral;
-                    builder.setPositiveButton(buttons.getJSONObject(positive).optString("label", "OK"),
+                    builder.setPositiveButton(buttons.getJSONObject(positive).optString("label", activity.getString(android.R.string.ok)),
                             (d, w) -> dialogCallback(callbackID, positiveIdx));
                     if (negative != -1) {
-                        builder.setNegativeButton(buttons.getJSONObject(negative).optString("label", "Cancel"),
+                        builder.setNegativeButton(buttons.getJSONObject(negative).optString("label", activity.getString(android.R.string.cancel)),
                                 (d, w) -> dialogCallback(callbackID, negativeIdx));
                     }
                     if (neutral != -1) {

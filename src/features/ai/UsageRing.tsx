@@ -327,7 +327,7 @@ function UsageDetails({
   const hasMainTokens = prompt > 0 || completion > 0;
   const hasSummary = summaryPrompt > 0 || summaryCompletion > 0;
   return (
-    <span className="absolute bottom-full right-0 z-20 mb-1.5 block w-72 max-w-[calc(100vw-1.5rem)] max-h-[min(320px,60dvh)] overflow-y-auto rounded-lg border border-neutral-700 bg-neutral-900 px-2.5 py-2 text-left text-[11px] leading-relaxed shadow-xl">
+    <span className="nx-composer-popover absolute bottom-full right-0 z-20 mb-1.5 block w-72 max-w-[calc(100vw-1.5rem)] max-h-[min(320px,60dvh)] overflow-y-auto rounded-lg border border-neutral-700 bg-neutral-900 px-2.5 py-2 text-left text-[11px] leading-relaxed shadow-xl">
       <span className="mb-0.5 block font-medium text-neutral-100">{t("Usage details")}</span>
       {hasMainTokens ? (
         <span className="block text-neutral-300">

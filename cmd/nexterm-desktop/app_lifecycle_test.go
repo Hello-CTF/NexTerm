@@ -23,7 +23,7 @@ func TestMobileLifecycleForwardsBackground(t *testing.T) {
 	registerMobileLifecycle(on, target)
 	for _, event := range []wailsevents.ApplicationEventType{
 		wailsevents.IOS.ApplicationDidEnterBackground, wailsevents.IOS.ApplicationWillEnterForeground,
-		wailsevents.Android.ActivityPaused, wailsevents.Android.ActivityResumed, wailsevents.Android.ActivityStopped,
+		wailsevents.Android.ActivityStopped, wailsevents.Android.ActivityStarted, wailsevents.Android.ActivityResumed,
 	} {
 		handler := handlers[event]
 		if handler == nil {
@@ -31,8 +31,12 @@ func TestMobileLifecycleForwardsBackground(t *testing.T) {
 		}
 		handler(nil)
 	}
-	if want := []bool{true, false, true, false, true}; !slices.Equal(target.states, want) {
+	if want := []bool{true, false, true, false, false}; !slices.Equal(target.states, want) {
 		t.Fatalf("background states = %v, want %v", target.states, want)
+	}
+	// A paused activity is still visible (a picker, a prompt or split screen): it is not the background.
+	if handlers[wailsevents.Android.ActivityPaused] != nil {
+		t.Fatal("a paused activity must not count as the background")
 	}
 	registerMobileLifecycle(on, nil)
 }

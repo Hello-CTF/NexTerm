@@ -101,11 +101,12 @@ export function createUiSlice(set: UiSet, get: UiGet) {
       set({ appChoice: null });
     },
 
-    setLeftOpen: (v) => set({ leftOpen: v }),
+    lastDocked: "right",
+    setLeftOpen: (v) => set(v ? { leftOpen: true, lastDocked: "left" } : { leftOpen: false }),
     setLeftMode: (m) => set({ leftMode: m }),
     leftOverride: null,
     setLeftOverride: (m) => set({ leftOverride: m }),
-    setRightOpen: (v) => set({ rightOpen: v }),
+    setRightOpen: (v) => set(v ? { rightOpen: true, lastDocked: "right" } : { rightOpen: false }),
     setLeftWidth: (w) => {
       const next = clampWidth(w, LEFT_MIN, LEFT_MAX);
       set({ leftWidth: next });

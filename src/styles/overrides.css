@@ -1,4 +1,12 @@
 
+/* xterm draws a full-height foreground line at the left edge of its overview ruler; on a phone it reads as a stray bar
+   beside the text. Clip only that line, the ruler's marks stay. */
+@media (pointer: coarse) {
+  .xterm .xterm-decoration-overview-ruler {
+    clip-path: inset(0 0 0 1px);
+  }
+}
+
 .xterm .xterm-viewport {
   background-color: transparent !important;
 }

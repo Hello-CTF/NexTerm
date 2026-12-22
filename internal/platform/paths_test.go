@@ -100,3 +100,16 @@ func TestServerDataDirPrecedence(t *testing.T) {
 		}
 	}
 }
+
+func TestAndroidPrivateFilesDirFollowsTheAndroidUser(t *testing.T) {
+	for uid, want := range map[int]string{
+		10234:    "/data/data/com.example.nexterm/files",
+		99999:    "/data/data/com.example.nexterm/files",
+		1010234:  "/data/user/10/com.example.nexterm/files",
+		15010234: "/data/user/150/com.example.nexterm/files",
+	} {
+		if got := androidPrivateFilesDir(uid, "com.example.nexterm"); got != want {
+			t.Fatalf("uid %d = %q, want %q", uid, got, want)
+		}
+	}
+}

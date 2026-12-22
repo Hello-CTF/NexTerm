@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/Hello-CTF/NexTerm/internal/ipc"
+	"github.com/Hello-CTF/NexTerm/internal/platform"
 )
 
 func dispatchJSON(t *testing.T, dispatcher *ipc.Dispatcher, command string, args string) ipc.Response {
@@ -107,5 +108,22 @@ func TestBundleFileCommandsValidateInputAndRequireDesktop(t *testing.T) {
 	}
 	if _, err := os.Stat(path); !os.IsNotExist(err) {
 		t.Fatalf("oversize write created a file: %v", err)
+	}
+}
+
+func TestBundleWriteResolvesTheMobileDownloadTarget(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "assets.nxbm")
+	original := mobileDownloadPath
+	mobileDownloadPath = func(target string) (string, bool, error) {
+		return path, target == platform.MobileDownloadPrefix+"assets.nxbm", nil
+	}
+	t.Cleanup(func() { mobileDownloadPath = original })
+	service := newTestInstance(t, true).service
+	content := `{"protocol":2,"objects":[]}`
+	if _, err := service.WriteBundleFileWithOptions(t.Context(), platform.MobileDownloadPrefix+"assets.nxbm", content, BundleWriteOptions{}); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := service.ReadBundleFileWithOptions(t.Context(), path, BundleReadOptions{}); err != nil || got != content {
+		t.Fatalf("read %q, %v; want %q", got, err, content)
 	}
 }

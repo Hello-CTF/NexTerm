@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="biometric_title">Authentifizieren</string>
+    <string name="biometric_subtitle">Bestätige deine Identität</string>
+    <string name="webview_outdated_title">Android System WebView aktualisieren</string>
+    <string name="webview_outdated_message">NexTerm benötigt Android System WebView %1$d oder neuer, auf diesem Gerät ist %2$s installiert. Bis zur Aktualisierung über Google Play funktionieren einige Ansichten möglicherweise nicht.</string>
+    <string name="webview_outdated_update">Aktualisieren</string>
+    <string name="webview_outdated_continue">Fortfahren</string>
+</resources>

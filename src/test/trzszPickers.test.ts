@@ -14,6 +14,8 @@ const mocks = vi.hoisted(() => ({
   openFiles: vi.fn(),
   openFolder: vi.fn(),
   saveBlob: vi.fn(),
+  android: vi.fn(() => false),
+  publish: vi.fn(),
 }));
 
 vi.mock("../features/terminal/trzsz/trzszFiles", () => ({ installTrzszPickers: mocks.install }));
@@ -29,6 +31,12 @@ vi.mock("../ipc/commands", () => ({
 vi.mock("../ipc/wails", () => ({ openWailsFiles: mocks.openFiles, openWailsFolder: mocks.openFolder }));
 vi.mock("../ipc/webFiles", () => ({ saveBrowserBlob: mocks.saveBlob }));
 vi.mock("../ui/dialogs", () => ({ ask: mocks.ask }));
+vi.mock("../ui/mobileDownload", () => ({
+  ANDROID_PUBLIC_FOLDER: "Downloads/NexTerm",
+  isAndroidShell: mocks.android,
+  mobileDownloadDir: async () => "/ext/Download",
+  publishAndroidFile: mocks.publish,
+}));
 vi.mock("../app/store", () => ({ useUi: { getState: () => ({ pushToast: mocks.pushToast }) } }));
 
 import { installDefaultTrzszPickers } from "../features/terminal/trzsz/trzszPickers";
@@ -86,6 +94,43 @@ describe("installDefaultTrzszPickers", () => {
     expect(mocks.readRange).toHaveBeenCalledWith("/there", 0, 1);
     mocks.readRange.mockRejectedValueOnce(new Error("missing"));
     await expect(deps.pathExists("/gone")).resolves.toBe(false);
+  });
+
+  it("has no fixed folder outside Android", () => {
+    expect(installed().fixedFolder).toBeUndefined();
+  });
+
+  it("saves into the app download directory on Android and publishes one file at a time", async () => {
+    mocks.android.mockReturnValueOnce(true);
+    const deps = installed();
+    expect(deps.fixedFolder?.label).toBe("Downloads/NexTerm");
+    const root = await deps.fixedFolder!.open();
+    expect(root).toMatch(/^\/ext\/Download\/trzsz-\d+$/);
+    expect(mocks.openFolder).not.toHaveBeenCalled();
+
+    mocks.write.mockResolvedValue({ exists: false });
+    let publishing = 0;
+    mocks.publish.mockImplementation(async () => {
+      publishing += 1;
+      expect(publishing).toBe(1);
+      await Promise.resolve();
+      publishing -= 1;
+      return { source: "content://1", mime: "", published: true };
+    });
+    await Promise.all([deps.writeFile(`${root}/a.txt`, "YQ=="), deps.writeFile(`${root}/docs/b.txt`, "Yg==")]);
+    expect(mocks.publish.mock.calls).toEqual([[`${root}/a.txt`, "a.txt"], [`${root}/docs/b.txt`, "docs/b.txt"]]);
+    expect(mocks.pushToast.mock.calls).toEqual([["info", "Saved to Downloads/NexTerm"]]);
+
+    mocks.publish.mockResolvedValue({ source: "x", mime: "", published: false });
+    await deps.writeFile(`${root}/c.txt`, "Yw==");
+    expect(mocks.pushToast).toHaveBeenLastCalledWith("error", expect.stringContaining(root));
+
+    mocks.publish.mockClear();
+    mocks.write.mockRejectedValueOnce(new Error("disk full"));
+    await expect(deps.writeFile(`${root}/d.txt`, "")).rejects.toThrow("disk full");
+    mocks.write.mockResolvedValue({ exists: true });
+    await expect(deps.writeFile(`${root}/e.txt`, "")).resolves.toEqual({ exists: true });
+    expect(mocks.publish).not.toHaveBeenCalled();
   });
 
   describe("pickBrowserFiles", () => {

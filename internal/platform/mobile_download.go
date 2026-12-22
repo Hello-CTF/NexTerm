@@ -25,26 +25,46 @@ func mobileDownloadPath(path, goos string, androidFiles func() (string, bool), u
 	if name == "" || name == "." || name == ".." || name == string(filepath.Separator) {
 		name = "download"
 	}
-	dir, err := mobileDownloadDir(goos, androidFiles, userHome)
+	dir, err := prepareMobileDownloadDir(goos, androidFiles, userHome)
 	if err != nil {
-		return "", true, err
-	}
-	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return "", true, err
 	}
 	return filepath.Join(dir, name), true, nil
 }
 
-// androidExternalDataRoot is a variable so tests can redirect the app-specific external directory.
-var androidExternalDataRoot = "/storage/emulated/0/Android/data"
+// MobileDownloadDir resolves the bare MobileDownloadPrefix (no file name) to the app download directory. ok is false
+// for every other value, a prefix followed by a name included, and when the host is not a mobile shell.
+func MobileDownloadDir(path string) (string, bool, error) {
+	return bareMobileDownloadDir(path, runtime.GOOS, androidFilesDir, os.UserHomeDir)
+}
+
+func bareMobileDownloadDir(path, goos string, androidFiles func() (string, bool), userHome func() (string, error)) (string, bool, error) {
+	if path != MobileDownloadPrefix || (goos != "android" && goos != "ios") {
+		return "", false, nil
+	}
+	dir, err := prepareMobileDownloadDir(goos, androidFiles, userHome)
+	return dir, true, err
+}
+
+func prepareMobileDownloadDir(goos string, androidFiles func() (string, bool), userHome func() (string, error)) (string, error) {
+	dir, err := mobileDownloadDir(goos, androidFiles, userHome)
+	if err != nil {
+		return "", err
+	}
+	return dir, os.MkdirAll(dir, 0o755)
+}
+
+// androidSharedStorageRoot holds one shared storage volume per Android user id; it is a variable so tests can
+// redirect it.
+var androidSharedStorageRoot = "/storage/emulated"
 
 // iOS keeps Documents visible in the Files app (UIFileSharingEnabled); Android uses the app-specific external
 // directory, which needs no storage permission, and falls back to the private files directory.
 func mobileDownloadDir(goos string, androidFiles func() (string, bool), userHome func() (string, error)) (string, error) {
 	if goos == "android" {
 		if filesDir, ok := androidFiles(); ok {
-			pkg := filepath.Base(filepath.Dir(filesDir))
-			external := filepath.Join(androidExternalDataRoot, pkg, "files", "Download")
+			user, pkg := androidUserAndPackage(filesDir)
+			external := filepath.Join(androidSharedStorageRoot, user, "Android", "data", pkg, "files", "Download")
 			if err := os.MkdirAll(external, 0o755); err == nil {
 				return external, nil
 			}

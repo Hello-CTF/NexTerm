@@ -45,7 +45,7 @@ NexTerm 把 SSH、远程桌面、文件、容器、数据库、Kubernetes 和 AI
 | Windows (amd64 / arm64) | `nexterm-desktop_windows_<架构>_x.y.z.exe` |
 | macOS (Apple Silicon / Intel) | `nexterm-desktop_macos_<架构>_x.y.z.dmg` |
 | Linux 桌面 (amd64 / arm64) | `nexterm-desktop_linux_<架构>_x.y.z.deb` |
-| Android (arm64，预览版) | `nexterm-desktop_android_arm64_x.y.z.apk` |
+| Android 8.0+ (arm64) | `nexterm-desktop_android_arm64_x.y.z.apk` |
 | Linux 服务端 | 见[部署服务端](#部署服务端) |
 
 桌面版自动检查更新，安装前验证 Minisign 签名，更新在重启应用时生效；通过 `.deb` 安装的 Linux 版本会提示下载新的软件包，不在应用内替换系统文件。

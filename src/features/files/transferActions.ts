@@ -1,4 +1,4 @@
-import { askChoice } from "../../ui/dialogs";
+import { askChoice, pickLocalFiles } from "../../ui/dialogs";
 import { fsApi } from "../../ipc/commands";
 import { cachedFsRoots } from "../../ipc/fsRootsCache";
 import { WEB } from "../../ipc/env";
@@ -206,6 +206,23 @@ export async function dropLocalFiles(args: {
     if (!enqueued) {
       for (const p of localPaths) await dropStaged(p).catch(() => undefined);
     }
+  }
+}
+
+// pickMultiFileUpload lets the user pick several local files and uploads them into dir. It stands in for the folder
+// upload on Android, whose system picker returns no folder path.
+export async function pickMultiFileUpload(args: { sessionId: string; dir: string; knownSiblings?: FileEntryDto[] }): Promise<void> {
+  const pushToast = useUi.getState().pushToast;
+  try {
+    const paths = await pickLocalFiles();
+    if (paths.length === 0) return;
+    await enqueueUploadWithConflicts({
+      ...args,
+      items: paths.map((localPath) => ({ name: baseName(localPath), localPath })),
+      refreshDir: args.dir,
+    });
+  } catch (e) {
+    pushToast("error", t("Upload failed: {value}", { value: describeError(e) }));
   }
 }
 

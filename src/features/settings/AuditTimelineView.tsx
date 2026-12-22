@@ -12,7 +12,7 @@ import { logTailApi } from "../../ipc/logTailApi";
 import { WEB } from "../../ipc/env";
 import { saveBrowserBlob } from "../../ipc/webFiles";
 import { useUi } from "../../app/store";
-import { pickSavePath } from "../../ui/dialogs";
+import { announceMobileSave, pickSavePath } from "../../ui/dialogs";
 import { describeError } from "../../ui/errorText";
 import { Select } from "../../ui/Select";
 import { IconDownload, IconHistory, IconRefresh } from "../../ui/icons";
@@ -236,7 +236,10 @@ export function AuditTimelineView({ onShowAudit, onShowCommand }: { onShowAudit:
       } else {
         const path = await pickSavePath(name);
         if (!path) saved = false;
-        else await logTailApi.save(path, text);
+        else {
+          await logTailApi.save(path, text);
+          await announceMobileSave(path, name);
+        }
       }
       if (!saved) return;
       if (truncated) {

@@ -39,11 +39,26 @@ function resolve(m: ThemeMode): ResolvedTheme {
   return m === "system" ? systemTheme() : m;
 }
 
+type SystemBarsBridge = { setSystemBarsLight?: (light: boolean) => void };
+
+// The Android app draws under the status and navigation bars; it gives them dark icons on a light page and light
+// icons on a dark one. Other platforms have no such bridge.
+function syncSystemBars(resolved: ResolvedTheme): void {
+  if (typeof window === "undefined") return;
+  const bridge = (window as unknown as { wails?: SystemBarsBridge }).wails;
+  if (typeof bridge?.setSystemBarsLight !== "function") return;
+  try {
+    bridge.setSystemBarsLight(resolved === "light");
+  } catch {
+  }
+}
+
 function apply(): ResolvedTheme {
   const resolved = forcedResolved ?? resolve(currentMode());
   if (typeof document !== "undefined") {
     document.documentElement.dataset.nxTheme = resolved;
   }
+  syncSystemBars(resolved);
   return resolved;
 }
 
