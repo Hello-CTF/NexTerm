@@ -174,6 +174,7 @@ describe("desktop default keymap", () => {
       reclaimTakeover: "Mod+Shift+e",
       openSettings: "Mod+,",
       focusAiInput: "Mod+Shift+a",
+      voiceInput: "Primary+Shift+Space",
       lockVault: "Mod+Shift+l",
       lockApp: null,
       terminalFontIncrease: "Mod+=",

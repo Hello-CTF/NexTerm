@@ -272,6 +272,20 @@ export function voiceRemoteError(cause: unknown): VoiceError {
   return { kind: "provider", detail };
 }
 
+// The controller that holds the microphone, from its start() until its recording ends. There is one at a time in the
+// whole app: a microphone button, the terminal menu, the shortcut and the settings test all go through start().
+let recorder: VoiceController | null = null;
+
+/** The controller that is recording or about to, if any. */
+export function recordingVoice(): VoiceController | null {
+  return recorder;
+}
+
+function holdRecorder(controller: VoiceController): void {
+  if (recorder && recorder !== controller) void recorder.stop();
+  recorder = controller;
+}
+
 export class VoiceController {
   private current: VoiceState = INITIAL_VOICE_STATE;
   private readonly listeners = new Set<(state: VoiceState) => void>();
@@ -299,6 +313,10 @@ export class VoiceController {
   private context = "";
   /** Supplies recent terminal output or conversation; read only when the settings turn context on. */
   contextSource: (() => string) | null = null;
+  /** Cleanup style used in place of the target's setting. */
+  styleOverride: VoiceStyle | null = null;
+  /** Tidies at once when the setting is to ask first, for a result that is not put anywhere the user edits it. */
+  cleanupWithoutAsking = false;
 
   constructor(
     readonly target: VoiceTarget,
@@ -329,6 +347,8 @@ export class VoiceController {
     const next = voiceReducer(this.current, action);
     if (next === this.current) return;
     this.current = next;
+    if (next.phase === "starting" || next.phase === "recording") holdRecorder(this);
+    else if (recorder === this) recorder = null;
     for (const listener of this.listeners) listener(next);
   }
 
@@ -354,9 +374,10 @@ export class VoiceController {
     this.recognizer = null;
   }
 
-  /** Starts a recording. Does nothing while one is active. */
+  /** Starts a recording. Does nothing while this controller is active; ends the recording of another one. */
   async start(): Promise<void> {
     if (voiceActive(this.current.phase)) return;
+    holdRecorder(this);
     const generation = ++this.generation;
     this.sessionId = null;
     this.seq = 0;
@@ -384,7 +405,7 @@ export class VoiceController {
         this.context = "";
       }
     }
-    const style = styleFor(this.target, settings);
+    const style = this.styleOverride ?? styleFor(this.target, settings);
     if (!isRemoteProvider(settings.provider)) {
       this.dispatch({ type: "start", engine: "browser", style });
       if (!this.deps.browserSpeechAvailable()) {
@@ -597,7 +618,11 @@ export class VoiceController {
   /** Ends the recording and produces the transcript, tidied when the settings say so. */
   async stop(): Promise<void> {
     const phase = this.current.phase;
-    if (phase !== "recording" && phase !== "starting") return;
+    if (phase !== "recording" && phase !== "starting") {
+      // Still reading the settings: nothing was recorded, so there is nothing to recognize.
+      if (recorder === this) this.cancel();
+      return;
+    }
     const generation = this.generation;
     this.clearTimers();
     if (phase === "recording") this.chime("stop");
@@ -648,7 +673,7 @@ export class VoiceController {
       this.fail(generation, { kind: this.current.engine === "browser" && !this.heard ? "no-speech" : "empty" });
       return;
     }
-    if (this.settings?.cleanup === "auto") {
+    if (this.settings?.cleanup === "auto" || (this.cleanupWithoutAsking && this.settings?.cleanup === "ask")) {
       await this.runCleanup(generation, raw);
       return;
     }

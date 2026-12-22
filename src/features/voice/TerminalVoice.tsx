@@ -12,7 +12,10 @@ import { useVoiceInput, useVoiceResult } from "./useVoiceInput";
 import { voiceText, type VoiceState } from "./voiceSession";
 import { cleanupNoteMessage, terminalBlockMessage } from "./voiceMessages";
 import { planTerminalInsert, terminalVoiceBlock, type TerminalVoiceBlock } from "./terminalVoice";
-import { bindVoiceShortcut, voiceShortcutLabel } from "./voiceShortcut";
+import type { VoiceStyle } from "./voiceApi";
+import { mayTakeFocus } from "./voiceField";
+import { useVoiceShortcutLabel } from "./voiceShortcut";
+import { registerVoiceTarget } from "./voiceTargets";
 
 function coarsePointer(): boolean {
   return typeof window !== "undefined" && typeof window.matchMedia === "function" && window.matchMedia("(pointer: coarse)").matches;
@@ -33,7 +36,14 @@ export interface TerminalVoiceOptions {
   broadcastActive: () => boolean;
   /** Whether the terminal takes no input now (ended, detached, its session disconnected). */
   inputClosed?: () => boolean;
+  /** Whether the pane is on screen; shown when absent. */
+  visible?: () => boolean;
 }
+
+type TypeOutcome =
+  | { kind: "typed" | "empty" | "declined" }
+  | { kind: "blocked"; block: TerminalVoiceBlock }
+  | { kind: "failed"; error: string };
 
 /**
  * Voice input for a terminal, for talking to coding agents (Claude Code, Codex, Gemini CLI, aider) or the shell. The
@@ -46,7 +56,8 @@ export function useTerminalVoice(options: TerminalVoiceOptions): {
   overlay: ReactNode;
   start: () => void;
 } {
-  const { controller, state } = useVoiceInput("terminal");
+  const { controller, state, handOff } = useVoiceInput("terminal", { outlivesOwner: true });
+  const shortcut = useVoiceShortcutLabel();
   // A touch screen: the soft keyboard stays closed after inserting, and errors point to keyboard dictation. Read
   // directly rather than through app/platform so the pane does not depend on more of the platform module.
   const [touch] = useState(coarsePointer);
@@ -61,52 +72,70 @@ export function useTerminalVoice(options: TerminalVoiceOptions): {
   reviewOpen.current = review !== null;
 
   useEffect(() => {
-    const pane = options.paneRef.current;
-    if (!pane) return;
-    return bindVoiceShortcut(pane, controller, (event) => event.target instanceof Element && event.target.closest(".xterm") !== null);
-  }, [controller, options.paneRef]);
-
-  useEffect(() => {
     // Cleaning on request keeps the review open for its result.
     if (state.phase !== "done" && state.phase !== "cleaning") setReview(null);
   }, [state.phase]);
 
-  const insert = async (finished: VoiceState): Promise<void> => {
+  // The one way text reaches this terminal, whoever asks: every check runs right before typing.
+  const typeText = async (transcript: string, style: VoiceStyle, enterAfter: boolean): Promise<TypeOutcome> => {
     const current = optionsRef.current;
     const handle = current.handleRef.current;
     const takeover = useUi.getState().takeover;
-    const blocked = terminalVoiceBlock({
+    const block = terminalVoiceBlock({
       attached: !!handle && current.kernelTabId !== "" && !(current.inputClosed?.() ?? false),
       copyMode: handle?.copyModeActive?.() ?? false,
       broadcast: current.broadcastActive(),
       takeover: !!takeover && takeover.tabId === current.kernelTabId && !takeover.paused,
     });
-    if (blocked || !handle) {
-      setReview({ blocked: blocked ?? "detached", error: null });
-      return;
-    }
+    if (block || !handle) return { kind: "blocked", block: block ?? "detached" };
     const bracketedPaste = handle.bracketedPasteMode();
-    const plan = planTerminalInsert(voiceText(finished), {
-      bracketedPaste,
-      enterAfter: controller.lastSettings?.terminalEnter === true,
-      style: finished.style,
-    });
-    if (!plan) {
-      controller.reset();
-      return;
-    }
-    if (!(await confirmMultilinePaste(plan.text, current.storeTabId, bracketedPaste))) {
-      setReview({ blocked: null, error: null });
-      return;
-    }
+    const plan = planTerminalInsert(transcript, { bracketedPaste, enterAfter, style });
+    if (!plan) return { kind: "empty" };
+    if (!(await confirmMultilinePaste(plan.text, current.storeTabId, bracketedPaste))) return { kind: "declined" };
     try {
       handle.paste(plan.text, plan.submit);
     } catch (cause) {
-      setReview({ blocked: null, error: describeError(cause) });
+      return { kind: "failed", error: describeError(cause) };
+    }
+    return { kind: "typed" };
+  };
+  const typeTextRef = useRef(typeText);
+  typeTextRef.current = typeText;
+
+  useEffect(() => {
+    return registerVoiceTarget({
+      controller,
+      owns: (element) => element.closest(".xterm") !== null && (optionsRef.current.paneRef.current?.contains(element) ?? false),
+      terminal: {
+        tabId: () => optionsRef.current.storeTabId,
+        type: async (text, style) => {
+          const outcome = await typeTextRef.current(text, style, false);
+          if (outcome.kind === "blocked") return { ok: false, message: terminalBlockMessage(outcome.block) };
+          if (outcome.kind === "failed") return { ok: false, message: t("Failed to insert into terminal: {value}", { value: outcome.error }) };
+          if (outcome.kind === "declined") return { ok: false, message: null };
+          optionsRef.current.handleRef.current?.focus();
+          return { ok: true };
+        },
+      },
+    });
+  }, [controller]);
+
+  const insert = async (finished: VoiceState, requested: boolean): Promise<void> => {
+    const outcome = await typeText(voiceText(finished), finished.style, controller.lastSettings?.terminalEnter === true);
+    if (outcome.kind === "blocked") {
+      // A terminal that is closed or off screen cannot show the text: the floating panel does.
+      const unseen = outcome.block === "detached" || !(optionsRef.current.visible?.() ?? true);
+      if (!requested && unseen && handOff()) return;
+      setReview({ blocked: outcome.block, error: null });
+      return;
+    }
+    if (outcome.kind === "declined" || outcome.kind === "failed") {
+      setReview({ blocked: null, error: outcome.kind === "failed" ? outcome.error : null });
       return;
     }
     controller.reset();
-    if (!touch) handle.focus();
+    const current = optionsRef.current;
+    if (outcome.kind === "typed" && !touch && (requested || mayTakeFocus(current.paneRef.current))) current.handleRef.current?.focus();
   };
 
   useVoiceResult(state, (finished) => {
@@ -121,7 +150,7 @@ export function useTerminalVoice(options: TerminalVoiceOptions): {
       setReview({ blocked: null, error: null });
       return;
     }
-    void insert(finished);
+    void insert(finished, false);
   });
 
   const text = voiceText(state);
@@ -154,7 +183,7 @@ export function useTerminalVoice(options: TerminalVoiceOptions): {
           type="button"
           className="nx-btn nx-btn-primary nx-btn-xs"
           onPointerDown={(event) => event.preventDefault()}
-          onClick={() => void insert(state)}
+          onClick={() => void insert(state, true)}
         >
           {review.blocked ? t("Retry insert") : t("Insert into terminal")}
         </button>
@@ -204,7 +233,7 @@ export function useTerminalVoice(options: TerminalVoiceOptions): {
         controller={controller}
         state={state}
         className="nx-terminal-key nx-terminal-keyboard"
-        shortcut={touch ? undefined : voiceShortcutLabel()}
+        shortcut={touch ? undefined : shortcut}
         size={15}
       />
     ),

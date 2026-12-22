@@ -151,6 +151,7 @@ export function KubeAssetSection({
           <textarea
             className="nx-input h-28 font-mono text-[11px]"
             aria-label={t("Kubeconfig")}
+            data-no-dictation=""
             placeholder={t("Paste a kubeconfig or choose a file")}
             value={kubeconfig}
             onChange={(event) => setKubeconfig(event.target.value)}
@@ -211,6 +212,7 @@ export function KubeAssetSection({
         <textarea
           className="nx-input h-20 font-mono text-[11px]"
           aria-label={t("Kubernetes credential")}
+          data-no-dictation=""
           autoComplete="off"
           placeholder={secretPlaceholder}
           value={value.secret}

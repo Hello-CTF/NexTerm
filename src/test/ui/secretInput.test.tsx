@@ -3,6 +3,7 @@
 import { createElement, useState } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { SecretInput, isMaskedSecret, replaceMaskedSecret } from "../../ui/SecretInput";
+import { dictationField } from "../../features/voice/voiceField";
 import { click, mount, setInputValue, type MountedView } from "../features/reactTestUtils";
 
 let mounted: MountedView | undefined;
@@ -70,5 +71,14 @@ describe("replaceMaskedSecret", () => {
     expect(replaceMaskedSecret("••••", "•••")).toBe("");
     expect(replaceMaskedSecret("••••", "••••")).toBe("••••");
     expect(replaceMaskedSecret("sk-old", "sk-old•")).toBe("sk-old•");
+  });
+
+  it("is never a voice input target, hidden or revealed", () => {
+    mounted = mount(createElement(Controlled, { initial: "s3cret" }));
+    const input = mounted.container.querySelector("input")!;
+    expect(dictationField(input)).toBeNull();
+    click(mounted.container.querySelector("button")!);
+    expect(input.type).toBe("text");
+    expect(dictationField(input)).toBeNull();
   });
 });

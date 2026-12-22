@@ -144,6 +144,7 @@ var preferenceSpecs = map[string]preferenceSpec{
 	"keybinding.lockApp":                {kind: preferenceKindBinding},
 	"keybinding.openSettings":           {kind: preferenceKindBinding},
 	"keybinding.focusAiInput":           {kind: preferenceKindBinding},
+	"keybinding.voiceInput":             {kind: preferenceKindBinding},
 	"keybinding.terminalFontIncrease":   {kind: preferenceKindBinding},
 	"keybinding.terminalFontDecrease":   {kind: preferenceKindBinding},
 	"keybinding.terminalFontReset":      {kind: preferenceKindBinding},

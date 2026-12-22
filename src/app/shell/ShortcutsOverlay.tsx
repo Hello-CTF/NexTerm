@@ -57,6 +57,7 @@ const ACTION_AREAS: Record<KeybindingActionId, ShortcutArea> = {
   toggleAiSidebar: "sidebars",
   sessionSidebar: "sidebars",
   focusAiInput: "sidebars",
+  voiceInput: "sidebars",
   lockVault: "security",
   lockApp: "security",
 };

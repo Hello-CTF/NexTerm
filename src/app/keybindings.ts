@@ -37,6 +37,7 @@ export type KeybindingActionId =
   | "reclaimTakeover"
   | "openSettings"
   | "focusAiInput"
+  | "voiceInput"
   | "lockVault"
   | "lockApp"
   | "terminalFontIncrease"
@@ -109,6 +110,9 @@ export const KEYBINDING_ACTIONS: KeybindingAction[] = [
   { id: "reclaimTakeover", label: t("Take back control during AI take-over"), defaultBinding: "Mod+Shift+e" },
   { id: "openSettings", label: t("Open Settings"), defaultBinding: "Mod+," },
   { id: "focusAiInput", label: t("Focus AI input"), defaultBinding: "Mod+Shift+a" },
+  // Primary, not Mod: only the platform's own modifier. xterm sends nothing distinct for the chord and browsers keep no
+  // default for it. features/voice/voiceRouter handles the press, its release and Escape.
+  { id: "voiceInput", label: t("Voice input (hold to talk, or press to start and stop)"), defaultBinding: "Primary+Shift+Space" },
   { id: "lockVault", label: t("Lock credential vault"), defaultBinding: "Mod+Shift+l" },
   // Mod+Shift+L already locks the vault, so locking the whole app has no default chord.
   { id: "lockApp", label: t("Lock NexTerm"), defaultBinding: null },
@@ -152,6 +156,7 @@ const APP_ACTION_ORDER: KeybindingActionId[] = [
   "restoreClosedTab",
   "openSettings",
   "focusAiInput",
+  "voiceInput",
   "lockVault",
   "lockApp",
   "terminalFontIncrease",
@@ -265,7 +270,8 @@ function logicalEventKey(event: KeyEventLike): string | null {
   // The keypad plus types "+", which cannot be bound; it stands for "=", the unshifted plus key (Mod+= zooms in).
   if (code === "NumpadAdd") return "=";
   if (/^F([1-9]|1[0-9]|2[0-4])$/.test(code)) return code;
-  if (event.key === " ") return "Space";
+  // An input method can report another key name for the space bar.
+  if (event.key === " " || code === "Space") return "Space";
   if (NAMED_KEYS.has(event.key)) return event.key;
   if (/^F([1-9]|1[0-9]|2[0-4])$/.test(event.key)) return event.key;
   if (isSingleBindableChar(event.key)) return event.key.toLowerCase();

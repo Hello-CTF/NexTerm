@@ -57,7 +57,7 @@ export function VoiceTestControl({
       },
     }),
   );
-  const { controller, state } = useVoiceInput("chat", testDeps);
+  const { controller, state } = useVoiceInput("chat", { deps: testDeps });
   const active = voiceActive(state.phase);
 
   return (

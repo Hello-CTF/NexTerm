@@ -103,6 +103,8 @@ function Field(props: {
   placeholder?: string;
   autoComplete?: string;
   mono?: boolean;
+  /** A code or key shown as text: voice input never targets it. */
+  secret?: boolean;
 }) {
   return (
     <label className="mt-3 block">
@@ -113,6 +115,7 @@ function Field(props: {
         value={props.value}
         placeholder={props.placeholder}
         autoComplete={props.autoComplete}
+        data-no-dictation={props.secret ? "" : undefined}
         onChange={(e) => props.onChange(e.target.value)}
       />
     </label>
@@ -160,7 +163,7 @@ function SetupForm() {
         <span className="nx-card-title">{t("Initialize NexTerm")}</span>
       </div>
       <p className="nx-hint">{t("Enter the one-time setup code printed in the server console to create the super administrator.")}</p>
-      <Field label={t("Initialization code")} value={code} onChange={setCode} mono placeholder={t("Initialization code printed in the console")} autoComplete="off" />
+      <Field label={t("Initialization code")} value={code} onChange={setCode} mono secret placeholder={t("Initialization code printed in the console")} autoComplete="off" />
       <Field label={t("Username")} value={username} onChange={setUsername} placeholder={t("Super administrator username")} autoComplete="username" />
       <Field label={t("Password")} value={password} onChange={setPassword} type="password" placeholder={t("At least 8 characters")} autoComplete="new-password" />
       <Field label={t("Confirm password")} value={confirm} onChange={setConfirm} type="password" placeholder={t("Enter again")} autoComplete="new-password" />
@@ -608,7 +611,7 @@ function RecoveryForm({ onBack }: { onBack: () => void }) {
         {t("After the reset, the old password, data key, all sessions, and the two-factor authentication binding become invalid. Resync the server ciphertext from a device that still holds the data.")}
       </p>
       <Field label={t("Username")} value={username} onChange={setUsername} autoComplete="username" />
-      <Field label={t("Recovery key")} value={recoveryKey} onChange={setRecoveryKey} mono placeholder="XXXX-XXXX-XXXX-XXXX-XXXX-XXXX-XXXX-XXXX" autoComplete="off" />
+      <Field label={t("Recovery key")} value={recoveryKey} onChange={setRecoveryKey} mono secret placeholder="XXXX-XXXX-XXXX-XXXX-XXXX-XXXX-XXXX-XXXX" autoComplete="off" />
       <Field label={t("New password")} value={newPassword} onChange={setNewPassword} type="password" placeholder={t("At least 8 characters")} autoComplete="new-password" />
       <Field label={t("Confirm new password")} value={confirm} onChange={setConfirm} type="password" placeholder={t("Enter again")} autoComplete="new-password" />
       {formError && <GateError error={appError("bad_param", formError)} />}

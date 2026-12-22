@@ -810,6 +810,7 @@ export function RemoteDesktopPane({ tabId, assetId, visible }: { tabId: string; 
         <input
           ref={keyboardInputRef}
           aria-label={t("Remote keyboard input")}
+          data-no-dictation=""
           className="pointer-events-none fixed bottom-0 left-0 h-px w-px opacity-0"
           autoCapitalize="off"
           autoComplete="off"

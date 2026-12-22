@@ -94,6 +94,7 @@ export function ShortcutsCard() {
           <input
             autoFocus
             readOnly
+            data-shortcut-capture=""
             className="nx-input nx-input-sm min-w-0 flex-1 font-mono"
             placeholder={t("Press the new shortcut (currently {value})", { value: formatBinding(bindings[action.id]) })}
             aria-label={t("Capture shortcut: {label}", { label: action.label })}
