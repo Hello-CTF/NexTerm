@@ -11,7 +11,7 @@ import { VoicePanel } from "./VoicePanel";
 import { useVoiceInput, useVoiceResult } from "./useVoiceInput";
 import { voiceText, type VoiceState } from "./voiceSession";
 import { cleanupNoteMessage, terminalBlockMessage } from "./voiceMessages";
-import { planTerminalInsert, terminalVoiceBlock, type TerminalVoiceBlock } from "./terminalVoice";
+import { planTerminalInsert, terminalVoiceBlock, type TerminalVoiceBlock } from "./terminalInsert";
 import type { VoiceStyle } from "./voiceApi";
 import { mayTakeFocus } from "./voiceField";
 import { useVoiceShortcutLabel } from "./voiceShortcut";

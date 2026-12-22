@@ -17,7 +17,7 @@ import {
   type CharClass,
   type PasswordOptions,
   type PasswordStrength,
-} from "./passwordGenerator";
+} from "./passwordRules";
 
 const CLASS_LABELS: Record<CharClass, string> = {
   upper: "A-Z",
