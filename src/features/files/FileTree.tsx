@@ -7,6 +7,7 @@ import {
   ask,
   askChoice,
   discardStaged,
+  isNativeMobileShell,
   pickLocalFile,
   pickDownloadTarget,
   promptText,
@@ -996,7 +997,7 @@ function FileTreeInner({ sessionId, follow: followControl, embedded = false }: F
   };
 
   const uploadTo = async (dir: string) => {
-    if (isAndroidShell()) {
+    if (isNativeMobileShell()) {
       await pickMultiFileUpload({ sessionId, dir, knownSiblings: dirMap.get(dir) });
       return;
     }

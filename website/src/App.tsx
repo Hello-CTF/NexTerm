@@ -70,7 +70,7 @@ const copy = {
       ["权限与确认", "RBAC 不允许的操作直接置灰；生产集群上的修改、exec 和端口转发要输入确认，并写入审计日志。"],
       ["Helm release", "查看传入值、清单和版本差异，按计划卸载。不运行 hook，也不回滚。"],
     ] as Item[],
-    kubeNote: "导入 kubeconfig 和到 Pod / Service 的端口转发仅限桌面 App。",
+    kubeNote: "kubeconfig 的 exec 插件和到 Pod / Service 的端口转发仅限桌面 App。",
     securityKicker: "安全", securityTitle: "做了什么，没做什么，都写清楚",
     security: [
       ["凭据", "桌面和移动端用保护密码或系统级保护（DPAPI / Keychain）加密保存，移动端支持生物识别。保护密码忘了，已保存的凭据无法恢复。"],
@@ -142,7 +142,7 @@ const copy = {
       ["Permissions and confirmation", "Actions RBAC forbids are disabled; on production clusters, changes, exec, and port forwards need a typed confirmation and are audited."],
       ["Helm releases", "Inspect values, manifests, and revision diffs, and uninstall from a reviewed plan. No hooks are run and no rollbacks are offered."],
     ] as Item[],
-    kubeNote: "kubeconfig import and Pod / Service port forwards are desktop-only.",
+    kubeNote: "kubeconfig exec plugins and Pod / Service port forwards are desktop-only.",
     securityKicker: "Security", securityTitle: "What it does, and what it doesn't",
     security: [
       ["Credentials", "Desktop and mobile store credentials under a protection password or OS protection (DPAPI / Keychain), with biometrics on mobile. A forgotten protection password cannot be recovered."],

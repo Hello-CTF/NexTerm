@@ -14,6 +14,7 @@ const mocks = vi.hoisted(() => {
     groupList: vi.fn(),
     openFile: vi.fn(),
     openFolder: vi.fn(),
+    discard: vi.fn(async () => undefined),
     toast: vi.fn(),
   };
 });
@@ -26,6 +27,10 @@ vi.mock("../ipc/wails", async (importOriginal) => {
   const actual = await importOriginal<typeof import("../ipc/wails")>();
   return { ...actual, openWailsFile: mocks.openFile, openWailsFolder: mocks.openFolder };
 });
+vi.mock("../ui/dialogs", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../ui/dialogs")>()),
+  discardStaged: mocks.discard,
+}));
 vi.mock("../ipc/commands", async (importOriginal) => {
   const actual = await importOriginal<typeof import("../ipc/commands")>();
   return {
@@ -213,5 +218,52 @@ describe("SSH import from other clients", () => {
     await waitFor(() => expect(mocks.preview).toHaveBeenCalledTimes(1));
     expect(mocks.preview).toHaveBeenCalledWith({ source: "securecrt", path: "/srv/crt/Sessions" });
     await waitForRendered(() => expect(mounted!.container.textContent).toContain("db01.example.com"));
+  });
+});
+
+describe("SSH import in the phone apps", () => {
+  const IPHONE = "Mozilla/5.0 (iPhone; CPU iPhone OS 26_0 like Mac OS X)";
+  const ANDROID = "Mozilla/5.0 (Linux; Android 15; Pixel 9)";
+  afterEach(() => vi.restoreAllMocks());
+  const openOn = async (userAgent: string) => {
+    vi.spyOn(navigator, "userAgent", "get").mockReturnValue(userAgent);
+    platformMocks.mobile = true;
+    mounted = mountDialog();
+    await flush();
+    return mounted.container;
+  };
+
+  it("offers the clients whose sessions the platform can hand over", async () => {
+    let container = await openOn(ANDROID);
+    expect(["PuTTY", "MobaXterm", "Xshell", "SecureCRT"].map((label) => button(container, label).disabled)).toEqual([false, false, true, true]);
+    expect(container.textContent).toContain("cannot be chosen on Android");
+    mounted!.unmount();
+    container = await openOn(IPHONE);
+    expect(["PuTTY", "MobaXterm", "Xshell", "SecureCRT"].map((label) => button(container, label).disabled)).toEqual([false, false, false, false]);
+    expect(container.textContent).not.toContain("Termius");
+  });
+
+  it("deletes the picked copy when it is replaced and when the dialog closes, not before the preview", async () => {
+    mocks.openFile.mockResolvedValueOnce("/cache/wails-picker/1/a.reg").mockResolvedValueOnce("/cache/wails-picker/2/b.reg");
+    const container = await openOn(ANDROID);
+    clickButton(container, "PuTTY");
+    clickButton(container, "Choose file…");
+    await waitForRendered(() => expect(button(container, "Preview").disabled).toBe(false));
+    clickButton(container, "Choose file…");
+    await waitFor(() => expect(mocks.discard.mock.calls).toEqual([["/cache/wails-picker/1/a.reg"]]));
+    clickButton(container, "Preview");
+    await waitFor(() => expect(mocks.preview).toHaveBeenCalledWith(expect.objectContaining({ source: "putty", path: "/cache/wails-picker/2/b.reg" })));
+    expect(mocks.discard).toHaveBeenCalledTimes(1);
+    mounted!.unmount();
+    mounted = undefined;
+    expect(mocks.discard).toHaveBeenLastCalledWith("/cache/wails-picker/2/b.reg");
+  });
+
+  it("chooses an ssh config file with the picker", async () => {
+    mocks.openFile.mockResolvedValue("/cache/wails-picker/3/config");
+    const container = await openOn(IPHONE);
+    clickButton(container, "File path");
+    clickButton(container, "Choose file…");
+    await waitForRendered(() => expect(container.querySelector<HTMLInputElement>('input[placeholder="~/.ssh/config"]')?.value).toBe("/cache/wails-picker/3/config"));
   });
 });

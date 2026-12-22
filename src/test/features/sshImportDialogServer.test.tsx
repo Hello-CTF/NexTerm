@@ -80,14 +80,14 @@ describe("SSH import dialog on a multi-user server", () => {
     });
   });
 
-  it("keeps the other-client sources desktop-only in the browser", async () => {
+  it("keeps the other-client sources to the apps in the browser", async () => {
     mounted = open();
     await flush();
     const c = mounted.container;
     for (const label of ["PuTTY", "MobaXterm", "Xshell", "SecureCRT"]) {
       expect(button(c, label).disabled).toBe(true);
     }
-    expect(c.textContent).toContain("desktop-only");
+    expect(c.textContent).toContain("needs the NexTerm app");
   });
 
   it("keeps the sources usable without an account", async () => {

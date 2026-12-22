@@ -2220,6 +2220,14 @@ export const ipcContractManifest = {
       input: { go: "github.com/Hello-CTF/NexTerm/internal/mount.RemoveArgs", ts: "MountRemoveArgs" },
       output: { go: "any", ts: "unknown" },
     },
+    "open_external_url": {
+      scope: "platform",
+      nested: false,
+      channel: false,
+      stream: "none",
+      input: { go: "github.com/Hello-CTF/NexTerm/internal/app/production.externalURLRequest", ts: "ExternalURLRequest" },
+      output: { go: "any", ts: "unknown" },
+    },
     "preview_embed_check": {
       scope: "preview",
       nested: false,
@@ -5023,6 +5031,10 @@ export interface IPCCommandTypeMap {
   };
   "mount_remove": {
     input: contractTypes.MountRemoveArgs;
+    output: unknown;
+  };
+  "open_external_url": {
+    input: contractTypes.ExternalURLRequest;
     output: unknown;
   };
   "preview_embed_check": {

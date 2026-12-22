@@ -3,6 +3,8 @@ import { modelApi, type AiUsageSummaryRow, type ModelProfile, type ModelProfiles
 import type { AiCircuitStatusDto, ModelPrivacyOverride, ModelProviderKind, ModelThinkingMode } from "../../ipc/types";
 import { useUi } from "../../app/store";
 import { ask } from "../../ui/dialogs";
+import { isPhoneApp } from "../../app/phoneApp";
+import { isAndroidShell } from "../../ui/mobileDownload";
 import { Combobox } from "../../ui/Combobox";
 import { Select } from "../../ui/Select";
 import { SecretInput } from "../../ui/SecretInput";
@@ -874,7 +876,11 @@ export function ModelManager({
                         value={draft.proxy ?? ""}
                         onChange={(e) => patch({ proxy: e.target.value || null })}
                       />
-                      <div className="nx-hint mt-1 text-[10.5px]">{t("Leave empty to use HTTPS_PROXY, HTTP_PROXY or ALL_PROXY; on macOS the system proxy is used if none is set.")}</div>
+                      <div className="nx-hint mt-1 text-[10.5px]">{!isPhoneApp()
+                        ? t("Leave empty to use HTTPS_PROXY, HTTP_PROXY or ALL_PROXY; on macOS the system proxy is used if none is set.")
+                        : isAndroidShell()
+                          ? t("The Android system proxy is not detected. Enter it here if your network needs one.")
+                          : t("Leave empty to use the manual HTTP proxy of the current Wi-Fi network. Automatic proxy configuration is not supported.")}</div>
                     </Field>
 
                     <label className="flex cursor-pointer items-center gap-2 text-[12px] text-neutral-300">

@@ -1379,6 +1379,10 @@ export type ExportBundleRequest = {
   withCreds: boolean;
 };
 
+export type ExternalURLRequest = {
+  url: string;
+};
+
 export type FSCancelRequest = {
   taskId: string;
   attemptId?: string;

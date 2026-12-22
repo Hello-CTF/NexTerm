@@ -18,6 +18,7 @@ import { inventoryExecTarget, inventorySourceLabel, inventoryTargetText } from "
 import { InventoryTargetActions, targetExecutable, type InventoryTargetSession } from "./InventoryTargetActions";
 import { Select } from "../../ui/Select";
 import { useServerAccountRestrictions } from "../auth/useServerAccountRestrictions";
+import { HOST_APP_LIMIT_TEXT, hostAppLimits } from "./hostAppLimits";
 import { ServerRestrictionNote } from "../auth/ServerRestrictionNote";
 import { t } from "../../i18n";
 
@@ -50,6 +51,7 @@ export function InventoryDialog({ onClose }: { onClose: () => void }) {
     "docker-context": serverText.importDockerContext,
     kubernetes: serverText.importKubeconfig,
   };
+  const localToolsUnavailable = hostAppLimits().localTools;
   const [source, setSource] = useState<InventorySource>("ssh-config");
   const [path, setPath] = useState("");
   const [groupId, setGroupId] = useState("");
@@ -223,8 +225,8 @@ export function InventoryDialog({ onClose }: { onClose: () => void }) {
                 key={item}
                 type="button"
                 className={`nx-segment-item ${source === item ? "is-active" : ""}`}
-                disabled={busy !== null || serverLimited}
-                title={serverLimited ? sourceRestriction[item] : undefined}
+                disabled={busy !== null || serverLimited || (localToolsUnavailable && item !== "ssh-config")}
+                title={serverLimited ? sourceRestriction[item] : localToolsUnavailable && item !== "ssh-config" ? HOST_APP_LIMIT_TEXT.localTools : undefined}
                 onClick={() => {
                   setSource(item);
                   setDiscovery(null);
@@ -239,6 +241,7 @@ export function InventoryDialog({ onClose }: { onClose: () => void }) {
             ))}
           </div>
           {serverLimited && SOURCE_ORDER.map((item) => <ServerRestrictionNote key={item} text={sourceRestriction[item]} />)}
+          {localToolsUnavailable && <ServerRestrictionNote text={HOST_APP_LIMIT_TEXT.localTools} />}
 
           <div className="nx-form-row">
             <label className="nx-label" htmlFor="inventory-group">{t("Sync to group")}</label>

@@ -4,9 +4,14 @@ import { act, createElement } from "react";
 import { click, flush, mountWithClient, type MountedView } from "./reactTestUtils";
 
 const mocks = vi.hoisted(() => ({
+  android: false,
   attentionSeen: vi.fn(),
 }));
 
+vi.mock("../../ui/mobileDownload", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../../ui/mobileDownload")>()),
+  isAndroidShell: () => mocks.android,
+}));
 vi.mock("../../ipc/commands", async (importOriginal) => {
   const actual = await importOriginal<typeof import("../../ipc/commands")>();
   return { ...actual, terminalApi: { ...actual.terminalApi, attentionSeen: mocks.attentionSeen } };
@@ -240,6 +245,23 @@ describe("system notifications", () => {
     await grace();
     expect(notifier.shown).toEqual([]);
     expect(toasts).toHaveLength(2);
+  });
+
+  it("keeps the message in the app while it is on screen on Android, which cannot report a refusal", async () => {
+    mocks.android = true;
+    try {
+      live(attention({ tabId: "T2", reason: "notify", body: "migration waits" }));
+      await grace();
+      expect(notifier.shown).toEqual([]);
+      expect(toasts).toHaveLength(1);
+      focused = false;
+      live(attention({ tabId: "T2", since: "2026-10-27T11:00:00Z" }));
+      await grace();
+      expect(notifier.shown).toHaveLength(1);
+      expect(toasts).toHaveLength(1);
+    } finally {
+      mocks.android = false;
+    }
   });
 
   it("falls back to a toast when showing fails, and reads the status again for the next state", async () => {

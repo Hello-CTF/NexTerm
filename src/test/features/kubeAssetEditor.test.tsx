@@ -226,3 +226,23 @@ describe("AssetEditor Kubernetes cluster", () => {
     });
   });
 });
+
+describe("kubeconfig in the phone apps", () => {
+  const stored = {
+    id: "k1", groupId: null, kind: "k8s", name: "cluster", host: "10.0.0.1", port: 6443, username: null, authKind: "kubeconfig", keyPath: null,
+    credId: "cred", options: { context: "ctx" }, tags: "", note: "", sort: 0, createdAt: 1, updatedAt: 1, deletedAt: null, builtin: false,
+  } as unknown as Asset;
+
+  it("offers a kubeconfig and says that programs cannot run", async () => {
+    const userAgent = vi.spyOn(navigator, "userAgent", "get").mockReturnValue("Mozilla/5.0 (iPhone; CPU iPhone OS 26_0 like Mac OS X)");
+    try {
+      mountEditor(stored);
+      await flush();
+      expect(mounted!.container.textContent).toContain("Phones and tablets cannot run exec plugins");
+      expect(mounted!.container.textContent).not.toContain("not in the browser");
+      expect(field("Context").value).toBe("ctx");
+    } finally {
+      userAgent.mockRestore();
+    }
+  });
+});

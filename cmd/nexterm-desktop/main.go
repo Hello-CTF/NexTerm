@@ -175,7 +175,8 @@ func run(args []string) int {
 		ScreenInsets: func(context.Context) (production.ScreenInsets, error) {
 			return screenInsets(currentScreen(window)), nil
 		},
-		SystemNotifier: notifier,
+		SystemNotifier:  notifier,
+		OpenExternalURL: nativeURLOpener(runtime.GOOS),
 	})
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "nexterm-desktop:", applog.RedactText(err.Error()))
@@ -234,6 +235,10 @@ func run(args []string) int {
 	service.links.onEmit(func(url string) {
 		wailsApp.Event.Emit(deepLinkEvent, url)
 	})
+	graceBegin, graceEnd := platformGrace()
+	backgroundGrace{begin: graceBegin, end: graceEnd, active: func() bool {
+		return production.Services.Sessions != nil && hasLiveSession(production.Services.Sessions.ListSessions())
+	}}.register(wailsApp.Event.OnApplicationEvent)
 	wailsApp.Event.OnApplicationEvent(wailsevents.Common.ApplicationLaunchedWithUrl, func(event *application.ApplicationEvent) {
 		url := event.Context().URL()
 		if !strings.HasPrefix(url, deepLinkScheme) {

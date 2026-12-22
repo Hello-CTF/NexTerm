@@ -165,6 +165,25 @@ func TestKubeconfigCredentialsAreDesktopOnly(t *testing.T) {
 		}
 	}
 	ctx := context.Background()
+	for _, goos := range []string{"android", "ios"} {
+		policy := kubePolicyForGOOS(kube.Policy{Approvals: &kubeExecApprovals{}}, true, goos)
+		document := func(user string) string {
+			return "apiVersion: v1\nkind: Config\nclusters: [{name: c, cluster: {server: 'https://10.0.0.1:6443'}}]\n" +
+				"contexts: [{name: ctx, context: {cluster: c, user: u}}]\nusers: [{name: u, user: " + user + "}]\n"
+		}
+		items, err := kube.ParseKubeconfig(ctx, document("{token: abc}"), policy)
+		if err != nil || len(items) != 1 || items[0].Error != "" {
+			t.Fatalf("%s token context = %+v, %v", goos, items, err)
+		}
+		items, err = kube.ParseKubeconfig(ctx, document("{exec: {apiVersion: client.authentication.k8s.io/v1, command: aws}}"), policy)
+		if err != nil || len(items) != 1 || items[0].Error == "" || items[0].ExecPlugin != nil {
+			t.Fatalf("%s exec context = %+v, %v", goos, items, err)
+		}
+		// A synced asset with a plugin is refused with the reason, not with a question to allow it.
+		_, err = policy.Approvals.ExecPluginApproved(ctx, "hash")
+		requireUnsupported(t, err, goos+" stored exec plugin")
+		requireUnsupported(t, policy.Approvals.ApproveExecPlugin(ctx, "hash"), goos+" approval")
+	}
 	database, err := store.OpenInMemory(ctx)
 	if err != nil {
 		t.Fatal(err)
@@ -270,4 +289,34 @@ func TestKubeExecApprovalsStayOnThisMachine(t *testing.T) {
 	if raw != `["`+plugin.Hash+`"]` {
 		t.Fatalf("stored = %s", raw)
 	}
+}
+
+func TestPhoneConnectsWithAStoredKubeconfigUnlessItRunsAProgram(t *testing.T) {
+	ctx := context.Background()
+	database, err := store.OpenInMemory(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = database.Close() })
+	initTestVault(t, ctx, database)
+	credentialVault := vault.Load(ctx, database)
+	if err := credentialVault.UnlockMaster(ctx, "test-password"); err != nil {
+		t.Fatal(err)
+	}
+	var deletes atomic.Int32
+	server := newKubeTestCluster(t, &deletes)
+	kubeconfig := func(user string) string {
+		return "apiVersion: v1\nkind: Config\nclusters: [{name: c, cluster: {insecure-skip-tls-verify: true, server: " + server.URL + "}}]\n" +
+			"contexts: [{name: ctx, context: {cluster: c, user: u}}]\nusers: [{name: u, user: " + user + "}]\n"
+	}
+	service := kube.NewService(kube.NewStoreResolver(database, credentialVault),
+		kube.WithPolicy(kubePolicyForGOOS(kube.Policy{Approvals: &kubeExecApprovals{database: database}}, true, "ios")))
+	withToken := createKubeAsset(t, ctx, database, credentialVault, server, kube.AuthKubeconfig, kubeconfig("{token: cluster-token}"), "")
+	if _, err := service.Info(ctx, withToken, false); err != nil {
+		t.Fatalf("token kubeconfig on a phone: %v", err)
+	}
+	withProgram := createKubeAsset(t, ctx, database, credentialVault, server, kube.AuthKubeconfig,
+		kubeconfig("{exec: {apiVersion: client.authentication.k8s.io/v1, command: /bin/false}}"), "")
+	_, err = service.Info(ctx, withProgram, false)
+	requireUnsupported(t, err, "exec kubeconfig on a phone")
 }

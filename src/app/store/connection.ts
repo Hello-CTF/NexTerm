@@ -2,6 +2,7 @@ import { assetApi, dbApi, sessionApi, vaultApi, type Asset, type SessionInfo, ty
 import { describeError, ownError } from "../../ui/errorText";
 import { useConnectHistory } from "../../features/explorer/connectHistory";
 import { connectWithHostKeyConfirm } from "../hostKeys";
+import { isPhoneApp } from "../phoneApp";
 import { formatQuickConnectTarget, type QuickConnectTarget } from "../quickConnectTarget";
 import { DB_KIND_LABEL, dbKindOf, makePane, nextTabId, rebindWorkspaceSession } from "./model";
 import {
@@ -600,6 +601,7 @@ async function runConnectAsset(
     }
     await openConnectedAssetSession(info, asset, options);
     useConnectHistory.getState().record(asset.id);
+    if (!options?.silent) void noteMissingAgentForwarding(asset);
     return { ok: true };
   } catch (e) {
     if (!currentConnectionEpoch(epoch)) return { ok: false, canceled: true };
@@ -608,6 +610,14 @@ async function runConnectAsset(
     if (!options?.silent) pushToast("error", message);
     return { ok: false, error: message };
   }
+}
+
+// The backend leaves agent forwarding out on a phone, where there is no SSH agent; the user has to know that.
+async function noteMissingAgentForwarding(asset: ConnectAssetInput): Promise<void> {
+  if (asset.kind !== "ssh" || !isPhoneApp()) return;
+  const stored = await assetApi.get(asset.id).catch(() => null);
+  if (stored?.options?.forwardAgent !== true) return;
+  useUi.getState().pushToast("info", t("{name} is connected without agent forwarding: phones and tablets have no SSH agent", { name: asset.name }));
 }
 
 // openKubeCluster opens the cluster tab of a Kubernetes asset. The cluster is reached through its SSH jump host's

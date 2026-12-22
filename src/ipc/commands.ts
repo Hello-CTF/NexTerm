@@ -278,7 +278,7 @@ export const systemApi = {
   platform: () => call("app_platform"),
   windowsBuild: () => call("app_windows_build"),
   insets: () => call("system_insets"),
-  // Operating system notifications through the desktop bridge; the server and mobile builds report them unsupported.
+  // Operating system notifications through the desktop or phone bridge; the server reports them unsupported.
   notificationStatus: () => call("system_notification_status"),
   requestNotifications: () => call("system_notification_request"),
   notify: (notification: { id: string; title: string; body?: string; tabId?: string }) =>

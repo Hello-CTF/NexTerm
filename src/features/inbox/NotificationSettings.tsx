@@ -18,8 +18,8 @@ function statusText(status: SystemNotificationStatus | null): string {
   if (!status) return t("Checking system notifications…");
   if (!status.available) return status.reason ?? t("This client does not support system notifications");
   if (status.permission === "denied") return status.reason ?? t("The system does not allow NexTerm to send notifications");
-  if (status.permission === "prompt") return t("System notifications are not allowed yet");
-  return t("System notifications available");
+  if (status.permission === "prompt") return status.reason ?? t("System notifications are not allowed yet");
+  return status.reason ?? t("System notifications available");
 }
 
 // NotificationSettings decides which attention states pop an operating system notification. The switch for this
@@ -66,7 +66,7 @@ export function NotificationSettings() {
       <label className="flex cursor-pointer items-start gap-3">
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-2 text-[12.5px] text-neutral-200">
-            {t("Show system notifications on this computer")}
+            {t("Show system notifications on this device")}
             <SyncScopeBadge scope="local" />
           </div>
           <p className="nx-hint mt-0.5">{t("Show a system notification when other sessions need attention; click to jump to it.")}</p>

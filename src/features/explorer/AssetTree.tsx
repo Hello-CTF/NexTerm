@@ -21,6 +21,7 @@ import { isMobileShell, useCoarsePointer } from "../../app/shell";
 import { isImeKeyEvent, trapOverlayTab, useOverlayFocus } from "../../ui/DialogHost";
 import { ContextMenu, type MenuItem } from "../../ui/ContextMenu";
 import { useServerAccountRestrictions } from "../auth/useServerAccountRestrictions";
+import { HOST_APP_LIMIT_TEXT, hostAppLimits } from "./hostAppLimits";
 import { ServerRestrictionNote } from "../auth/ServerRestrictionNote";
 import { Select } from "../../ui/Select";
 import { copyText } from "../../ui/clipboard";
@@ -2449,9 +2450,11 @@ export function AssetEditor({
   // A saved terminal mode override lives in the advanced section, so open it to keep the override visible.
   // A multi-user server rejects some SSH settings; they stay visible (disabled) so old values can be seen and cleared.
   const { restricted: serverLimited, text: serverText } = useServerAccountRestrictions();
+  const appLimits = hostAppLimits();
   const [advancedOpen, setAdvancedOpen] = useState(
     terminalMode !== "auto" ||
       (serverLimited && (!!proxyCommand || forwardAgent || !!agentSocket || !!certPath)) ||
+      (appLimits.proxyCommand && !!proxyCommand) || (appLimits.agent && forwardAgent) ||
       // A drafted connection (a pasted ssh command) shows the advanced settings it filled in for review.
       (!initial && (!!jumpAssetId || !!proxyCommand || forwardAgent || !!agentSocket || !!certPath)),
   );
@@ -3492,10 +3495,11 @@ export function AssetEditor({
                       { value: "password", label: tr("Password") },
                       { value: "keyboard-interactive", label: tr("Keyboard-interactive (password)") },
                       { value: "key", label: tr("Private key file") },
-                      { value: "agent", label: serverLimited ? tr("SSH Agent (not available on a multi-user server)") : "SSH Agent", disabled: serverLimited },
+                      { value: "agent", label: serverLimited ? tr("SSH Agent (not available on a multi-user server)") : appLimits.agent ? HOST_APP_LIMIT_TEXT.agentOption : "SSH Agent", disabled: serverLimited || appLimits.agent },
                     ]}
                   />
                   {serverLimited && authKind === "agent" && <ServerRestrictionNote text={serverText.agentAuth} />}
+                  {appLimits.agent && authKind === "agent" && <ServerRestrictionNote text={HOST_APP_LIMIT_TEXT.agentAuth} />}
                   {(groupKind === "ssh" || groupKind === "docker") && (
                     <InheritanceHint view={inheritance} field="auth" empty={authKind === ""} />
                   )}
@@ -3886,7 +3890,7 @@ export function AssetEditor({
                           className="nx-input font-mono text-[12px]"
                           value={proxyCommand}
                           aria-label="ProxyCommand"
-                          disabled={serverLimited}
+                          disabled={serverLimited || appLimits.proxyCommand}
                           onChange={(e) => setProxyCommand(e.target.value)}
                           placeholder="nc %h %p"
                         />
@@ -3896,6 +3900,7 @@ export function AssetEditor({
                             onClear={proxyCommand ? () => { setProxyCommand(""); setDirty(true); } : undefined}
                           />
                         )}
+                        {appLimits.proxyCommand && <ServerRestrictionNote text={HOST_APP_LIMIT_TEXT.proxyCommand} />}
                         <div className="nx-hint mt-1.5">{tr("↳ Optional. %h is the host, %p is the port, %% is a percent sign.")}</div>
                       </div>
 
@@ -3912,17 +3917,18 @@ export function AssetEditor({
                             className="mt-0.5 h-4 w-4 shrink-0"
                             aria-label={tr("ssh-agent forwarding")}
                             checked={forwardAgent}
-                            disabled={serverLimited && !forwardAgent}
+                            disabled={(serverLimited && !forwardAgent) || appLimits.agent}
                             onChange={(e) => setForwardAgent(e.target.checked)}
                           />
                         </label>
                         {serverLimited && <ServerRestrictionNote text={serverText.forwardAgent} />}
+                        {appLimits.agent && <ServerRestrictionNote text={HOST_APP_LIMIT_TEXT.forwardAgent} />}
                         {forwardAgent && (
                           <input
                             className="nx-input font-mono text-[12px] mt-1.5"
                             value={agentSocket}
                             aria-label="Agent socket"
-                            disabled={serverLimited}
+                            disabled={serverLimited || appLimits.agent}
                             onChange={(e) => setAgentSocket(e.target.value)}
                             placeholder={tr("Leave empty to use $SSH_AUTH_SOCK")}
                           />

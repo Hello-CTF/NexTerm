@@ -3,14 +3,25 @@
 package main
 
 import (
-	"github.com/Hello-CTF/NexTerm/internal/msg"
 	"time"
+
+	"github.com/wailsapp/wails/v3/pkg/application"
 )
 
-const notificationMinInterval time.Duration = 0
+// The bridges cannot take a notification back, so repeats about one tab are limited instead.
+const notificationMinInterval = 30 * time.Second
 
-// Mobile builds have no system notification bridge yet: the Wails service
-// only stubs iOS and has no Android implementation.
 func newNotificationBackend() (notificationBackend, string) {
-	return nil, msg.T("System notifications are not supported on mobile yet")
+	return &bridgeNotifications{
+		post:           postMobileNotification,
+		reportsRefusal: mobileNotificationReportsRefusal,
+		timeout:        notificationBridgeTimeout,
+		subscribe: func(received func(map[string]any)) func() {
+			return application.Get().Event.On(notificationBridgeEvent, func(event *application.CustomEvent) {
+				if data, ok := event.Data.(map[string]any); ok {
+					received(data)
+				}
+			})
+		},
+	}, ""
 }

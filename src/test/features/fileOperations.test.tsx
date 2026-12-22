@@ -23,6 +23,7 @@ const mocks = vi.hoisted(() => ({
   pickSavePath: vi.fn(),
   pickLocalFiles: vi.fn(),
   androidShell: vi.fn(() => false),
+  mobileShell: vi.fn(() => false),
   finishSave: vi.fn(),
   discardStaged: vi.fn(),
   list: vi.fn(),
@@ -59,6 +60,7 @@ vi.mock("../../ui/dialogs", async (importOriginal) => {
   mocks.realAsk = actual.ask;
   return {
     ...actual,
+    isNativeMobileShell: mocks.mobileShell,
     ask: mocks.ask,
     askChoice: mocks.askChoice,
     promptText: mocks.promptText,
@@ -2582,6 +2584,7 @@ describe("context menus: blank-area entries and wiring", () => {
 
   it("FileTree on Android uploads several files and offers no folder upload", async () => {
     mocks.androidShell.mockReturnValue(true);
+    mocks.mobileShell.mockReturnValue(true);
     try {
       mounted = mountTree();
       await waitFor(() => expect(rowByPath(mounted!.container, "~/a.txt")).toBeTruthy());
@@ -2597,6 +2600,23 @@ describe("context menus: blank-area entries and wiring", () => {
       expect(mocks.pickLocalFile).not.toHaveBeenCalled();
     } finally {
       mocks.androidShell.mockReturnValue(false);
+      mocks.mobileShell.mockReturnValue(false);
+    }
+  });
+
+  it("FileTree on iOS uploads several files and keeps the folder upload", async () => {
+    mocks.mobileShell.mockReturnValue(true);
+    try {
+      mounted = mountTree();
+      await waitFor(() => expect(rowByPath(mounted!.container, "~/a.txt")).toBeTruthy());
+      openTreeBlankMenu();
+      expect(menuLabels().some((t) => t.includes("Upload folder to current directory"))).toBe(true);
+      mocks.pickLocalFiles.mockResolvedValue(["/tmp/1/new-1.txt", "/tmp/2/new-2.txt"]);
+      clickMenuItem(mounted!.container, "Upload to current directory");
+      await waitFor(() => expect(mocks.upload).toHaveBeenCalledTimes(2));
+      expect(mocks.pickLocalFile).not.toHaveBeenCalled();
+    } finally {
+      mocks.mobileShell.mockReturnValue(false);
     }
   });
 

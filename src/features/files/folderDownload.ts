@@ -1,14 +1,15 @@
-// Downloading remote files and folders into one picked local folder, keeping their structure. Desktop only: the
-// browser has no writable folder target (WebKitGTK lacks the File System Access API), so the browser keeps per-file
-// downloads and the tar.gz folder download.
+// Downloading remote files and folders into one picked local folder, keeping their structure. Not on Android,
+// whose picker returns no folder path, and not in the browser, which has no writable folder target (WebKitGTK lacks the
+// File System Access API): both keep per-file downloads and the tar.gz folder download.
 
 import { isMac, isWindows } from "../../app/platform";
 import { useUi } from "../../app/store";
 import { fsApi, localFileApi } from "../../ipc/commands";
 import { WEB } from "../../ipc/env";
 import type { FileEntryDto } from "../../ipc/types";
-import { askChoice, isNativeMobileShell, pickLocalFolder } from "../../ui/dialogs";
+import { askChoice, pickLocalFolder } from "../../ui/dialogs";
 import { describeError } from "../../ui/errorText";
+import { isAndroidShell } from "../../ui/mobileDownload";
 import { t } from "../../i18n";
 import { takenNames, uniqueRemoteName, type TakenNames } from "./transferQueue";
 import { enqueueDownloadBatch, type DownloadItem, type SkippedItem } from "./transferStore";
@@ -40,7 +41,8 @@ export type FolderDownloadOutcome =
   | { status: "queued"; queued: number; skipped: number; batchId: string | null };
 
 export function folderDownloadAvailable(): boolean {
-  return !WEB && !isNativeMobileShell();
+  // iOS picks a folder too and keeps its access for as long as the app runs, which the queue does not outlive either.
+  return !WEB && !isAndroidShell();
 }
 
 function localCaseInsensitive(): boolean {

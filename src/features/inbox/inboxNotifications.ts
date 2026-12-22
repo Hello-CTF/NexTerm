@@ -15,6 +15,7 @@ import {
 } from "./systemNotifications";
 import { t as tr } from "../../i18n";
 import { labeled } from "../../ui/listText";
+import { isAndroidShell } from "../../ui/mobileDownload";
 
 // A state is notified only after it held this long. Every device receives the same state; a device whose user is
 // at the session marks it seen within this window, and the others then drop it instead of popping a notification
@@ -156,7 +157,8 @@ function deliver(tabId: string, waited = false): void {
     const usable = prefs.system && (await systemUsable(active.notifier));
     // The state may have been seen or replaced while the status was read.
     if (deps !== active || notified.get(tabId) !== key) return;
-    if (!usable) {
+    // Android cannot report that notifications are refused, so while the app is on screen the message stays inside it.
+    if (!usable || (isAndroidShell() && active.appFocused())) {
       fallbackToast();
       return;
     }

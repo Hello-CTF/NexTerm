@@ -2,6 +2,7 @@ import { systemApi } from "../../ipc/commands";
 import { WEB } from "../../ipc/env";
 import { EVENTS, listenEvent, type NotificationClickEvent } from "../../ipc/events";
 import { describeError } from "../../ui/errorText";
+import { isPhoneApp } from "../../app/phoneApp";
 import { redactLockedNotification } from "../../app/appLockState";
 import { t } from "../../i18n";
 
@@ -62,7 +63,8 @@ export function createDesktopNotifier(): SystemNotifier {
     },
     show: async (notification) => {
       listen();
-      if (!asked) {
+      // A phone asks together with its first notification; asking here would post a second, test one.
+      if (!asked && !isPhoneApp()) {
         const status = desktopStatus(await systemApi.notificationStatus());
         if (status.permission === "prompt") {
           asked = true;

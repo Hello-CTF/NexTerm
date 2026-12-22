@@ -3,6 +3,7 @@ package netproxy
 import (
 	"bufio"
 	"net"
+	"strconv"
 	"strings"
 
 	"golang.org/x/net/http/httpproxy"
@@ -63,4 +64,13 @@ func parseScutil(output string) httpproxy.Config {
 		}
 	}
 	return config
+}
+
+// manualSystemConfig is the configuration of one HTTP proxy that serves both schemes; port 0 means none.
+func manualSystemConfig(host string, port int) httpproxy.Config {
+	if host == "" || port <= 0 {
+		return httpproxy.Config{}
+	}
+	proxy := proxyURL("http", net.JoinHostPort(host, strconv.Itoa(port)))
+	return httpproxy.Config{HTTPProxy: proxy, HTTPSProxy: proxy}
 }

@@ -12,6 +12,7 @@ const mocks = vi.hoisted(() => ({
   setWatch: vi.fn(),
   groupList: vi.fn(),
   ask: vi.fn(),
+  mobileShell: vi.fn(() => false),
   call: vi.fn(),
 }));
 
@@ -35,6 +36,7 @@ vi.mock("../../ui/dialogs", async (importOriginal) => {
   const actual = await importOriginal<typeof import("../../ui/dialogs")>();
   return { ...actual, ask: mocks.ask };
 });
+vi.mock("../../app/phoneApp", () => ({ isPhoneApp: mocks.mobileShell }));
 
 import { InventoryDialog } from "../../features/explorer/InventoryDialog";
 import { ResetLiveOperationRegistry } from "../../features/explorer/InventoryTargetActions";
@@ -392,5 +394,20 @@ describe("dynamic inventory dialog", () => {
     await act(async () => { resolveExec({ output: "A-SECRET\n", exitCode: 0 }); });
     await flush();
     expect(mounted!.container.textContent).not.toContain("A-SECRET");
+  });
+});
+
+describe("inventory sources in the phone apps", () => {
+  it("keeps the SSH config and explains why docker and kubectl sources are off", async () => {
+    mocks.mobileShell.mockReturnValue(true);
+    try {
+      mounted = mountWithClient(createElement(InventoryDialog, { onClose: () => undefined }));
+      await flush();
+      const disabled = (label: string) => [...mounted!.container.querySelectorAll<HTMLButtonElement>("button")].find((button) => button.textContent?.trim() === label)?.disabled;
+      expect([disabled("SSH config file"), disabled("Docker contexts"), disabled("Kubernetes")]).toEqual([false, true, true]);
+      expect(mounted.container.querySelector('[role="note"]')?.textContent).toContain("docker and kubectl");
+    } finally {
+      mocks.mobileShell.mockReturnValue(false);
+    }
   });
 });

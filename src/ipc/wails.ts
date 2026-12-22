@@ -1,5 +1,6 @@
+import { currentDeviceSignals, isAndroidDevice, isMobileDevice } from "../app/device";
 import { installAndroidStreams } from "./androidStreams";
-import { clientId } from "./env";
+import { clientId, DESKTOP } from "./env";
 import { t } from "../i18n";
 import { decodeBase64 } from "../ui/base64";
 import { appError } from "../ui/errorText";
@@ -85,11 +86,22 @@ function androidHost(): Required<AndroidHost> | null {
   return typeof host?.openExternal === "function" ? (host as Required<AndroidHost>) : null;
 }
 
+// The iPhone and iPad app; its WebView may report a Mac.
+function iosHost(): boolean {
+  const signals = currentDeviceSignals();
+  return isMobileDevice(signals) && !isAndroidDevice(signals) && DESKTOP;
+}
+
 export async function openExternalURL(url: string): Promise<void> {
   const android = androidHost();
   if (android) {
     // The Wails browser call starts xdg-open there, which does not exist.
     if (!(await android.openExternal(url))) throw appError("internal", t("No app on this device can open this link"));
+    return;
+  }
+  if (iosHost()) {
+    // The Wails browser call starts a program there, which iOS does not allow.
+    await callDesktop("open_external_url", { url });
     return;
   }
   const { Browser } = await runtime();
