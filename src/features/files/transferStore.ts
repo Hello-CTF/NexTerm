@@ -514,7 +514,9 @@ export function cancelTransferTask(id: string): void {
         : item,
     ),
   }));
-  if (task.localPath) void discardStaged(task.localPath).catch(() => undefined);
+  // Browser mode can ask for the file again. An app cannot, so its picked copy stays for a restart until the task is
+  // cleared, as after a running transfer.
+  if (WEB && task.localPath) void discardStaged(task.localPath).catch(() => undefined);
   batchSettleCheck(task.batchId);
 }
 

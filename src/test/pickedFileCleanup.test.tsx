@@ -27,15 +27,15 @@ import { registerDialogHandlers } from "../ui/dialogs";
 import { useUi } from "../app/store";
 import { useInlineKeyPicker } from "../features/credentials/keyStaging";
 import { pickMultiFileUpload } from "../features/files/transferActions";
-import { clearFinishedTransfers, resetTransferQueue, useTransferStore } from "../features/files/transferStore";
+import { cancelTransferTask, canRestartTransfer, clearFinishedTransfers, resetTransferQueue, useTransferStore } from "../features/files/transferStore";
 import { installTrzszPickers, releaseTrzszPicks, uninstallTrzszPickers, type TrzszFileDeps } from "../features/terminal/trzsz/trzszFiles";
 
 const COPIES = ["/data/user/0/app/cache/wails-picker/p1/a.txt", "/data/user/0/app/cache/wails-picker/p2/b.txt"];
 const discarded = () => [...new Set((h.discard.mock.calls as unknown as string[][]).map(([path]) => path))].sort();
 
 beforeEach(() => {
-  vi.clearAllMocks();
   resetTransferQueue();
+  vi.clearAllMocks();
   h.files.mockResolvedValue(COPIES);
   useUi.setState({ pushToast: vi.fn() });
 });
@@ -49,6 +49,29 @@ describe("copies of picked files", () => {
     expect(discarded()).toEqual([COPIES[0]]);
     clearFinishedTransfers("global");
     await vi.waitFor(() => expect(discarded()).toEqual(COPIES));
+  });
+
+  it("stay for a restart when a waiting upload is cancelled", async () => {
+    const many = Array.from({ length: 12 }, (_, i) => `/data/user/0/app/cache/wails-picker/p${i + 10}/f${i}.txt`);
+    h.files.mockResolvedValue(many);
+    let finish = () => {};
+    const uploading = new Promise<number>((resolve) => { finish = () => resolve(1); });
+    h.upload.mockReturnValue(uploading);
+    await pickMultiFileUpload({ sessionId: "s1", dir: "/srv", knownSiblings: [] });
+    const waiting = useTransferStore.getState().tasks.find((task) => task.status === "queued")!;
+    cancelTransferTask(waiting.id);
+    const cancelled = () => useTransferStore.getState().tasks.find((task) => task.id === waiting.id);
+    expect(cancelled()!.status).toBe("cancelled");
+    expect(canRestartTransfer(cancelled()!)).toBe(true);
+    expect(discarded()).toEqual([]);
+    clearFinishedTransfers("global");
+    await vi.waitFor(() => expect(discarded()).toEqual([waiting.localPath]));
+    finish();
+    await vi.waitFor(() => expect(useTransferStore.getState().tasks.every((task) => task.status === "done")).toBe(true));
+    // The copies are deleted a moment after the call, which must not reach into the next test.
+    h.discard.mockClear();
+    clearFinishedTransfers("global");
+    await vi.waitFor(() => expect(discarded()).toHaveLength(many.length - 1));
   });
 
   it("are deleted when the user cancels at a name conflict", async () => {
