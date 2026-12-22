@@ -440,6 +440,35 @@ func (f *FS) Checksum(ctx context.Context, remotePath, algorithm string) (string
 	return hex.EncodeToString(digest.Sum(nil)), nil
 }
 
+// PrefixChecksum computes the SHA-256 of the first length bytes of a file with the shell of the host, so that checking
+// an interrupted transfer does not move its bytes again. A host without a shell or the tools for it gets an error.
+func (f *FS) PrefixChecksum(ctx context.Context, remotePath string, length int64) (string, error) {
+	if f.executor == nil || length < 0 || strings.ContainsRune(remotePath, 0) {
+		return "", base.ErrUnsupported
+	}
+	resolved, err := f.real(ctx, remotePath)
+	if err != nil {
+		return "", err
+	}
+	file := ShellQuote(shellOperand(resolved))
+	command := fmt.Sprintf("[ -r %[1]s ] && if command -v sha256sum >/dev/null 2>&1; then head -c %[2]d %[1]s | sha256sum; else head -c %[2]d %[1]s | shasum -a 256; fi", file, length)
+	result, err := f.executor.Exec(ctx, command, base.ExecOptions{Timeout: archiveExecTimeout})
+	if err != nil {
+		return "", fmt.Errorf("checksum %s on the host: %w", remotePath, err)
+	}
+	if err := commandResult(result); err != nil {
+		return "", fmt.Errorf("checksum %s on the host: %w", remotePath, err)
+	}
+	fields := strings.Fields(result.Stdout)
+	if len(fields) == 0 || len(fields[0]) != sha256.Size*2 {
+		return "", fmt.Errorf("%w: the host returned no checksum", base.ErrUnsupported)
+	}
+	if _, err := hex.DecodeString(fields[0]); err != nil {
+		return "", fmt.Errorf("%w: the host returned no checksum", base.ErrUnsupported)
+	}
+	return fields[0], nil
+}
+
 func (f *FS) Exists(ctx context.Context, remotePath string) (bool, error) {
 	_, err := f.Size(ctx, remotePath)
 	if err == nil {
@@ -502,7 +531,7 @@ func (f *FS) OpenRead(ctx context.Context, remotePath string) (base.RemoteReader
 		go file.Close()
 		return nil, fmt.Errorf("SFTP stat open file %s: %w", remotePath, err)
 	}
-	reader := &remoteReader{ctx: ctx, file: file, size: info.Size()}
+	reader := &remoteReader{ctx: ctx, file: file, size: info.Size(), modTime: info.ModTime()}
 	reader.stop = context.AfterFunc(ctx, func() { file.Close() })
 	return reader, nil
 }
@@ -541,6 +570,19 @@ func (f *FS) OpenWrite(ctx context.Context, remotePath string, append bool) (bas
 	// would corrupt the file; appenders always write one request at a time.
 	writer := &remoteWriter{ctx: ctx, file: file, sequential: append}
 	writer.stop = context.AfterFunc(ctx, func() { file.Close() })
+	return writer, nil
+}
+
+// OpenWriteAt continues an existing file at offset, dropping what follows, with concurrent writes.
+func (f *FS) OpenWriteAt(ctx context.Context, remotePath string, offset int64) (base.RemoteWriter, error) {
+	remotePath, err := f.real(ctx, remotePath)
+	if err != nil {
+		return nil, err
+	}
+	writer, err := f.openWriteAt(ctx, remotePath, offset)
+	if err != nil {
+		return nil, err
+	}
 	return writer, nil
 }
 
@@ -671,6 +713,7 @@ type remoteReader struct {
 	ctx       context.Context
 	file      *sftp.File
 	size      int64
+	modTime   time.Time
 	stop      func() bool
 	closeOnce sync.Once
 	closeErr  error
@@ -685,6 +728,11 @@ func (r *remoteReader) Read(p []byte) (int, error) {
 
 func (r *remoteReader) Size() int64 {
 	return r.size
+}
+
+// ModTime is when the file was last changed as of opening it, on the server's clock.
+func (r *remoteReader) ModTime() time.Time {
+	return r.modTime
 }
 
 func (r *remoteReader) Seek(offset int64, whence int) (int64, error) {

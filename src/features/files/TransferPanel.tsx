@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { memo, useMemo, useState } from "react";
 import { useUi } from "../../app/store";
 import { describeTarget } from "../../ui/dialogs";
 import { IconClose, IconDownload, IconUpload } from "../../ui/icons";
@@ -8,12 +8,16 @@ import { formatSize } from "./fileTypes";
 import { baseName } from "./pathUtils";
 import { TRANSFER_STATUS_LABEL } from "./transferQueue";
 import {
+  canRetryFailed,
+  cancelTransfers,
   cancelTransferTask,
   canRestartTransfer,
   canResumeTransfer,
   clearFinishedTransfers,
   restartTransferTask,
   resumeTransferTask,
+  retryFailedTransfers,
+  summarizeTransfers,
   transferEta,
   transferMatchesScope,
   useTransferStore,
@@ -21,9 +25,27 @@ import {
 } from "./transferStore";
 import { t as tr } from "../../i18n";
 
-function TransferRow({ task, showTarget }: { task: ScopedTransferTask; showTarget: boolean }) {
+// A folder can queue thousands of files. Beyond this many rows the panel shows those that run or failed first.
+const MAX_ROWS = 200;
+
+function visibleRows(tasks: ScopedTransferTask[]): ScopedTransferTask[] {
+  if (tasks.length <= MAX_ROWS) return tasks;
+  const matters = (task: ScopedTransferTask) => task.status === "running" || task.status === "failed";
+  const shown = new Set(tasks.filter(matters).slice(0, MAX_ROWS));
+  for (const task of tasks) {
+    if (shown.size >= MAX_ROWS) break;
+    if (task.status === "queued") shown.add(task);
+  }
+  for (const task of tasks) {
+    if (shown.size >= MAX_ROWS) break;
+    shown.add(task);
+  }
+  return tasks.filter((task) => shown.has(task));
+}
+
+const TransferRow = memo(function TransferRow({ task, showTarget }: { task: ScopedTransferTask; showTarget: boolean }) {
   const name = baseName(task.remotePath);
-  const localPath = task.file ? task.file.name : describeTarget(task.localPath, name);
+  const localPath = task.file?.name ?? task.document?.name ?? describeTarget(task.localPath, name);
   const pathText =
     task.direction === "upload"
       ? `${localPath} -> ${task.remotePath}`
@@ -73,6 +95,8 @@ function TransferRow({ task, showTarget }: { task: ScopedTransferTask; showTarge
           {task.status === "running"
             ? task.cancelling
               ? tr("Cancelling")
+              : task.preparing
+                ? tr("Preparing")
               : task.saving
                 ? tr("Saving…")
                 : `${percent}%`
@@ -145,6 +169,30 @@ function TransferRow({ task, showTarget }: { task: ScopedTransferTask; showTarge
       )}
     </div>
   );
+});
+
+function TransferTotals({ tasks }: { tasks: ScopedTransferTask[] }) {
+  const summary = useMemo(() => summarizeTransfers(tasks), [tasks]);
+  if (!summary) return null;
+  const parts = [
+    tr("{finished} of {count} files", { finished: summary.finished, count: summary.count }),
+    summary.total === null
+      ? formatSize(summary.transferred)
+      : tr("{transferred} of {total}", { transferred: formatSize(summary.transferred), total: formatSize(summary.total) }),
+  ];
+  if (summary.rateBps > 0) {
+    const rate = formatSize(Math.round(summary.rateBps));
+    parts.push(
+      summary.etaSeconds === null
+        ? tr("{rate}/s", { rate })
+        : tr("{rate}/s · {eta} left", { rate, eta: formatEta(summary.etaSeconds) }),
+    );
+  }
+  return (
+    <div className="px-3 pt-0.5 text-[11px] text-neutral-500" data-testid="transfer-totals">
+      {parts.join(" · ")}
+    </div>
+  );
 }
 
 export function TransferPanel({ sessionId }: { sessionId: string }) {
@@ -161,12 +209,14 @@ export function TransferPanel({ sessionId }: { sessionId: string }) {
     ? allTasks
     : allTasks.filter((task) => transferMatchesScope(task, sessionId, hostId));
   const active = tasks.filter((t) => t.status === "queued" || t.status === "running").length;
+  const scope = showAll ? ("global" as const) : { sessionId, hostId };
+  const rows = visibleRows(tasks);
   return (
     <div
       className="nx-xfer-panel shrink-0 border-t border-neutral-800/60 bg-neutral-950/60"
       data-testid="transfer-panel"
     >
-      <div className="flex items-center gap-2 px-3 pt-1.5 text-[11px] text-neutral-500">
+      <div className="flex flex-wrap items-center gap-x-2 px-3 pt-1.5 text-[11px] text-neutral-500">
         <span className="shrink-0 font-semibold text-neutral-300">{tr("Transfers")}</span>
         <span className="min-w-0 truncate">
           {tasks.length === 0 ? tr("No tasks") : active > 0 ? tr("{active} in progress", { active }) : tr("Ended")}
@@ -181,22 +231,38 @@ export function TransferPanel({ sessionId }: { sessionId: string }) {
         >
           {showAll ? tr("All") : tr("This computer")}
         </button>
+        {tasks.some(canRetryFailed) && (
+          <button type="button" className="nx-link shrink-0" onClick={() => retryFailedTransfers(scope)}>
+            {tr("Retry failed")}
+          </button>
+        )}
+        {active > 1 && (
+          <button type="button" className="nx-link shrink-0" onClick={() => cancelTransfers(scope)}>
+            {tr("Cancel all")}
+          </button>
+        )}
         {active < tasks.length && (
           <button
             type="button"
             className="nx-link shrink-0"
             title={tr("Clear finished")}
-            onClick={() => clearFinishedTransfers(showAll ? "global" : { sessionId, hostId })}
+            onClick={() => clearFinishedTransfers(scope)}
           >
             {tr("Clear")}
           </button>
         )}
       </div>
+      <TransferTotals tasks={tasks} />
       <div className="max-h-36 overflow-y-auto pb-1.5">
         {tasks.length === 0 ? (
           <div className="px-3 py-2 text-[11px] text-neutral-500">{tr("No transfer tasks")}</div>
         ) : (
-          tasks.map((t) => <TransferRow key={t.id} task={t} showTarget={showAll} />)
+          rows.map((t) => <TransferRow key={t.id} task={t} showTarget={showAll} />)
+        )}
+        {rows.length < tasks.length && (
+          <div className="px-3 py-1 text-[11px] text-neutral-500">
+            {tr("{count} more are not shown", { count: tasks.length - rows.length })}
+          </div>
         )}
       </div>
     </div>

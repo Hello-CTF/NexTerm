@@ -96,7 +96,8 @@ func TestLocalFileWritePartBuildsTheFileOnce(t *testing.T) {
 func TestFSDownloadRecordsWhatMustBePublished(t *testing.T) {
 	_, root := useMobileSaves(t)
 	ctx := ipc.WithUserID(t.Context(), "owner-a")
-	dispatcher, manager := newFSTransferTestDispatcher(t, fslocal.New(), nil)
+	link := &breakingLinkFS{FileSystem: fslocal.New(), breakAfter: 3}
+	dispatcher, manager := newFSTransferTestDispatcher(t, link, nil)
 	if err := registerLocalFolderCommands(dispatcher); err != nil {
 		t.Fatal(err)
 	}
@@ -106,16 +107,18 @@ func TestFSDownloadRecordsWhatMustBePublished(t *testing.T) {
 	}
 	remote := filepath.Join(t.TempDir(), "a.txt")
 	writeLocalFile(t, remote, "abcdef")
-	target := filepath.Join(root, "dl-1", "a.txt")
-	writeLocalFile(t, target, "XX")
-	request := fsRequest{SessionID: connected.ID, RemotePath: remote, LocalPath: target, TaskID: "t", AttemptID: "1", Resume: true}
+	target := filepath.Join(root, "dl-aaaaaaaa", "a.txt")
+	request := fsRequest{SessionID: connected.ID, RemotePath: remote, LocalPath: target, TaskID: "t", AttemptID: "1"}
 	if response := dispatchFSTransferTest(dispatcher, ctx, "fs_download", request, nil); response.OK {
-		t.Fatal("a foreign partial was resumed")
+		t.Fatal("the download over a broken link succeeded")
 	}
 	if saves := pendingSaves(t, dispatcher); len(saves) != 1 || saves[0].State != platform.MobileSaveFailed {
 		t.Fatalf("after a failure: %+v", saves)
 	}
-	request.AttemptID, request.Resume = "2", false
+	// What another process left under that name is no part of this file.
+	writeLocalFile(t, target, "XX")
+	link.breakAfter = 0
+	request.AttemptID, request.Resume = "2", true
 	decodeFSTransferTest[int64](t, dispatchFSTransferTest(dispatcher, ctx, "fs_download", request, nil))
 	if saves := pendingSaves(t, dispatcher); len(saves) != 1 || saves[0].State != platform.MobileSaveReady || saves[0].Path != target || saves[0].Name != "a.txt" {
 		t.Fatalf("after the download: %+v", saves)

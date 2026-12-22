@@ -126,7 +126,7 @@ func TestBlobReserveStagedWrite(t *testing.T) {
 		return path
 	}
 	first := reserve()
-	limit, release, err := store.ReserveStagedWrite(first, owner.UserID)
+	limit, release, err := store.ReserveStagedWrite(first, owner.UserID, 0)
 	if err != nil || limit != 60 {
 		t.Fatalf("budget with an empty quota = %d, %v; want the per-file cap 60", limit, err)
 	}
@@ -134,13 +134,13 @@ func TestBlobReserveStagedWrite(t *testing.T) {
 		t.Fatal(err)
 	}
 	second := reserve()
-	if limit, _, err := store.ReserveStagedWrite(second, owner.UserID); err != nil || limit != 40 {
+	if limit, _, err := store.ReserveStagedWrite(second, owner.UserID, 0); err != nil || limit != 40 {
 		t.Fatalf("budget next to a live 60-byte reservation = %d, %v; want 40, the reservation counting instead of the file", limit, err)
 	}
-	if _, _, err := store.ReserveStagedWrite(second, owner.UserID); !errors.Is(err, errBlobStageQuota) {
+	if _, _, err := store.ReserveStagedWrite(second, owner.UserID, 0); !errors.Is(err, errBlobStageQuota) {
 		t.Fatalf("budget with the quota fully reserved = %v, want errBlobStageQuota", err)
 	}
-	if limit, release, err := store.ReserveStagedWrite(second, "user-other"); err != nil || limit != 60 {
+	if limit, release, err := store.ReserveStagedWrite(second, "user-other", 0); err != nil || limit != 60 {
 		t.Fatalf("another owner's budget = %d, %v; want an untouched quota", limit, err)
 	} else {
 		release()
@@ -156,8 +156,32 @@ func TestBlobReserveStagedWrite(t *testing.T) {
 		t.Fatalf("charged usage after releasing the first write = %d, %v; want its 70 bytes on disk plus the second budget", usage, err)
 	}
 	store.diskUsage = func(string) (float64, error) { return 0.99, nil }
-	if _, _, err := store.ReserveStagedWrite(first, "user-third"); !errors.Is(err, errBlobStageDisk) {
+	if _, _, err := store.ReserveStagedWrite(first, "user-third", 0); !errors.Is(err, errBlobStageDisk) {
 		t.Fatalf("budget past the disk threshold = %v, want errBlobStageDisk", err)
+	}
+}
+
+func TestBlobReserveStagedWriteHoldsOnlyTheKnownSize(t *testing.T) {
+	store := newQuotaTestBlobStore(t)
+	store.stageQuota = 100
+	store.downloadMax = 60
+	owner := &account.Identity{UserID: "user-owner", Role: account.RoleUser, State: account.StateActive}
+	var paths []string
+	for range 3 {
+		recorder := httptest.NewRecorder()
+		store.Reserve(recorder, blobRequest(http.MethodPost, "/files/blob/reserve?name=r.bin", nil, owner))
+		path, err := store.ResolveStagedPath(decodeStagedBlob(t, recorder.Result()).Path, owner.UserID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		paths = append(paths, path)
+	}
+	for index, want := range []int64{30, 60, 10} {
+		size := []int64{30, 500, 20}[index]
+		limit, _, err := store.ReserveStagedWrite(paths[index], owner.UserID, size)
+		if err != nil || limit != want {
+			t.Fatalf("budget %d for %d bytes = %d, %v; want %d", index, size, limit, err, want)
+		}
 	}
 }
 
@@ -177,7 +201,7 @@ func TestBlobReserveStagedWriteConcurrentBudgetsStayWithinQuota(t *testing.T) {
 			defer done.Done()
 			ready.Done()
 			<-start
-			limit, _, err := store.ReserveStagedWrite(path, "user-owner")
+			limit, _, err := store.ReserveStagedWrite(path, "user-owner", 0)
 			if err != nil {
 				granted <- 0
 				return
@@ -260,7 +284,7 @@ func TestBlobSweepKeepsEntriesWithRecentWritesOrLiveReservations(t *testing.T) {
 		t.Fatal(err)
 	}
 	reserved := entry("reserved.bin")
-	_, release, err := store.ReserveStagedWrite(reserved, "")
+	_, release, err := store.ReserveStagedWrite(reserved, "", 0)
 	if err != nil {
 		t.Fatal(err)
 	}

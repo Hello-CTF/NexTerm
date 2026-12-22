@@ -6,6 +6,11 @@ import { ownError } from "../../ui/errorText";
 export const UPLOAD_CHUNK_SIZE = 1024 * 1024;
 const MAX_UPLOAD_CHUNK_SIZE = 4 * 1024 * 1024;
 
+// Every chunk costs the host several round trips, so large files go in large chunks; a small file keeps finer progress.
+export function uploadChunkSize(totalSize: number): number {
+  return totalSize >= 4 * MAX_UPLOAD_CHUNK_SIZE ? MAX_UPLOAD_CHUNK_SIZE : UPLOAD_CHUNK_SIZE;
+}
+
 export interface ChunkReadSource {
   readonly size: number;
   read(offset: number, length: number): Promise<Uint8Array<ArrayBuffer>>;
@@ -81,7 +86,7 @@ export async function uploadChunked(args: {
       sessionId,
       remotePath,
       totalSize: source.size,
-      chunkSize: UPLOAD_CHUNK_SIZE,
+      chunkSize: uploadChunkSize(source.size),
       taskId,
       attemptId,
     });

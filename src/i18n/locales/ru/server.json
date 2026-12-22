@@ -2682,6 +2682,7 @@
   "The snippet data is corrupted: %v": "Данные сниппета повреждены: %v",
   "The snippet name cannot be empty": "Имя сниппета не может быть пустым",
   "The snippet step data is corrupted: %v": "Данные шага сниппета повреждены: %v",
+  "The source file changed during the transfer; start it again": "Исходный файл изменился во время передачи; начните её заново",
   "The speech recognition endpoint URL cannot contain a user name or password": "Адрес интерфейса распознавания речи не может содержать имя пользователя или пароль",
   "The speech recognition endpoint URL must start with http:// or https://": "Адрес интерфейса распознавания речи должен начинаться с http:// или https://",
   "The speech recognition service is rate limited or out of quota (HTTP 429): %s": "Служба распознавания речи ограничила запросы или квота исчерпана (HTTP 429): %s",

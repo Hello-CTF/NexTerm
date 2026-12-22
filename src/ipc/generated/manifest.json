@@ -1107,6 +1107,12 @@
       "channel": false,
       "stream": "none"
     },
+    "fs_transfer_discard": {
+      "scope": "fs",
+      "nested": false,
+      "channel": false,
+      "stream": "none"
+    },
     "fs_unwatch": {
       "scope": "fs",
       "nested": false,

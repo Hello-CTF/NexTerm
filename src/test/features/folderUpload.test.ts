@@ -1,12 +1,12 @@
 /** @vitest-environment jsdom */
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const h = vi.hoisted(() => ({
   web: false,
   kind: "ssh",
   pickedFolder: "/local/pics" as string | null,
   pickThrows: false,
-  pickedFiles: [] as string[],
+  discarded: [] as string[],
   virtualUpload: false,
   listing: { name: "pics", files: [], emptyDirs: [] } as {
     name: string;
@@ -28,7 +28,9 @@ vi.mock("../../ui/dialogs", async (importOriginal) => {
   return {
     ...actual,
     askChoice: async () => h.choice,
-    pickLocalFiles: async () => h.pickedFiles,
+    discardStaged: async (path: string) => {
+      h.discarded.push(path);
+    },
     pickLocalFolder: async () => {
       if (h.pickThrows) throw new Error("dialogs unavailable");
       return h.pickedFolder;
@@ -65,6 +67,8 @@ vi.mock("../../ipc/commands", () => ({
       h.calls.push(`extract:${path}`);
       return path.replace(/\.tar$/, "");
     },
+    cancel: async () => true,
+    discardTransfer: async () => null,
     delete: async (_sid: string, path: string, isDir: boolean) => {
       h.calls.push(`delete:${path}:${isDir}`);
     },
@@ -140,7 +144,7 @@ vi.mock("../../ipc/events", () => ({
 }));
 
 import { dropFolderUpload, pickFolderUpload } from "../../features/files/folderUpload";
-import { useTransferStore } from "../../features/files/transferStore";
+import { cancelTransferTask, restartTransferTask, useTransferStore } from "../../features/files/transferStore";
 import type { FileEntryDto } from "../../ipc/types";
 
 const MTIME_MS = 1_700_000_000_000;
@@ -215,6 +219,7 @@ beforeEach(() => {
   h.siblings = [];
   h.localReads = {};
   h.calls = [];
+  h.discarded = [];
   h.toasts = [];
   useTransferStore.setState({ tasks: [] });
 });
@@ -346,24 +351,84 @@ describe("desktop native folder picker", () => {
 });
 
 describe("Android", () => {
-  it("uploads several picked files instead of opening the unsupported folder picker", async () => {
-    const userAgent = vi.spyOn(navigator, "userAgent", "get").mockReturnValue("Mozilla/5.0 (Linux; Android 15; Pixel 9)");
-    try {
-      h.pickThrows = true;
-      h.pickedFiles = ["/cache/wails-picker/1/a.txt", "/cache/wails-picker/2/b.txt"];
-      await pickFolderUpload({ sessionId: "s1", dir: "/data", knownSiblings: [] });
-      await waitForSettled();
-      expect(h.calls.filter((c) => c.startsWith("upload:"))).toEqual([
-        "upload:/cache/wails-picker/1/a.txt->/data/a.txt",
-        "upload:/cache/wails-picker/2/b.txt->/data/b.txt",
-      ]);
-      h.calls = [];
-      h.pickedFiles = [];
-      await pickFolderUpload({ sessionId: "s1", dir: "/data", knownSiblings: [] });
-      expect(h.calls).toEqual([]);
-    } finally {
-      userAgent.mockRestore();
-    }
+  const wails = {
+    pickFolder: vi.fn(),
+    listFolder: vi.fn(),
+    copyDocument: vi.fn(async (_token: string, index: number) => ({ path: `/cache/wails-picker/p${index}/f` })),
+    cancelDocument: vi.fn(async () => true),
+    releaseFolder: vi.fn(async () => true),
+  };
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    vi.spyOn(navigator, "userAgent", "get").mockReturnValue("Mozilla/5.0 (Linux; Android 15; Pixel 9)");
+    (window as unknown as { wails?: unknown }).wails = wails;
+    wails.pickFolder.mockResolvedValue({ token: "t1", name: "pics" });
+  });
+  afterEach(() => {
+    vi.restoreAllMocks();
+    delete (window as unknown as { wails?: unknown }).wails;
+  });
+
+  it("copies each document when its upload starts and deletes the copy afterwards", async () => {
+    wails.listFolder.mockResolvedValue({
+      files: [["a.txt", 3, 1], ["sub/b.txt", 4, 1], ["sub/b.txt", 5, 1], ["../evil", 1, 1]],
+      emptyDirs: ["none", "../up"],
+      skipped: [{ path: "doc.gdoc", reason: "virtual" }],
+      tooMany: false,
+    });
+    await pickFolderUpload({ sessionId: "s1", dir: "/data", knownSiblings: [] });
+    await waitForSettled();
+    expect(h.calls.filter((c) => c.startsWith("upload:")).sort()).toEqual([
+      "upload:/cache/wails-picker/p0/f->/data/pics/a.txt",
+      "upload:/cache/wails-picker/p1/f->/data/pics/sub/b.txt",
+      "upload:/cache/wails-picker/p2/f->/data/pics/sub/b (1).txt",
+    ]);
+    expect(h.calls.filter((c) => c.startsWith("mkdir:"))).toEqual(["mkdir:/data/pics/none"]);
+    const { tasks } = useTransferStore.getState();
+    expect(tasks.filter((task) => task.status === "skipped").map((task) => task.resultText)).toEqual([
+      "Skipped: /data/pics/doc.gdoc (The cloud document has no file to upload)",
+      expect.stringContaining("The name cannot be used"),
+    ]);
+    await vi.waitFor(() => expect(h.discarded).toHaveLength(3));
+    await vi.waitFor(() => expect(wails.releaseFolder).toHaveBeenCalledWith("t1"));
+  });
+
+  it("reports a document that cannot be copied and copies it again for a retry", async () => {
+    wails.listFolder.mockResolvedValue({ files: [["a.txt", 3, 1]], emptyDirs: [], skipped: [], tooMany: false });
+    wails.copyDocument.mockResolvedValueOnce({ error: "space" } as never);
+    await pickFolderUpload({ sessionId: "s1", dir: "/data", knownSiblings: [] });
+    await waitForSettled();
+    const [task] = useTransferStore.getState().tasks;
+    expect(task.status).toBe("failed");
+    expect(task.error).toContain("Not enough free space");
+    expect(wails.releaseFolder).not.toHaveBeenCalled();
+    await restartTransferTask(task.id);
+    await vi.waitFor(() => expect(useTransferStore.getState().tasks[0].status).toBe("done"));
+  });
+
+  it("stops copying a document when its task is cancelled", async () => {
+    wails.listFolder.mockResolvedValue({ files: [["a.txt", 3, 1]], emptyDirs: [], skipped: [], tooMany: false });
+    let finish: (value: { error: string }) => void = () => undefined;
+    wails.copyDocument.mockReturnValueOnce(new Promise((resolve) => { finish = resolve; }) as never);
+    wails.cancelDocument.mockImplementationOnce(async () => { finish({ error: "cancelled" }); return true; });
+    await pickFolderUpload({ sessionId: "s1", dir: "/data", knownSiblings: [] });
+    await vi.waitFor(() => expect(wails.copyDocument).toHaveBeenCalled());
+    cancelTransferTask(useTransferStore.getState().tasks[0].id);
+    await vi.waitFor(() => expect(useTransferStore.getState().tasks[0].status).toBe("cancelled"));
+    expect(wails.cancelDocument).toHaveBeenCalledWith("t1", 0);
+    expect(h.calls.some((c) => c.startsWith("upload:"))).toBe(false);
+  });
+
+  it("uploads nothing when no folder is picked, and lets go of a folder that is too large", async () => {
+    wails.pickFolder.mockResolvedValueOnce(null);
+    await pickFolderUpload({ sessionId: "s1", dir: "/data", knownSiblings: [] });
+    expect(wails.listFolder).not.toHaveBeenCalled();
+    wails.listFolder.mockResolvedValue({ tooMany: true });
+    await pickFolderUpload({ sessionId: "s1", dir: "/data", knownSiblings: [] });
+    expect(wails.releaseFolder).toHaveBeenCalledWith("t1");
+    expect(h.toasts.at(-1)?.text).toContain("more than");
+    expect(useTransferStore.getState().tasks).toEqual([]);
   });
 });
 

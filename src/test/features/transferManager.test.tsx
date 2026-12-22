@@ -442,7 +442,8 @@ describe("unified transfer queue panel (FileTree)", () => {
     click(buttonByTitle(mounted!.container, "Upload to current directory"));
     await waitFor(() => expect(mocks.upload).toHaveBeenCalledTimes(1));
 
-    mocks.pickLocalFile.mockResolvedValueOnce("/local/second.txt");
+    // The same remote file, which has to wait for the first upload.
+    mocks.pickLocalFile.mockResolvedValueOnce("/other/nginx-access.log");
     click(buttonByTitle(mounted!.container, "Upload to current directory"));
     await waitFor(() => expect(panelRows(mounted!.container).length).toBe(2));
     expect(panelRows(mounted!.container)[1]?.textContent).toContain("Queued");
@@ -470,7 +471,7 @@ describe("unified transfer queue panel (FileTree)", () => {
     click(buttonByTitle(mounted!.container, "Upload to current directory"));
     await waitFor(() => expect(mocks.upload).toHaveBeenCalledTimes(1));
 
-    mocks.pickLocalFile.mockResolvedValueOnce("/local/staged-second.txt");
+    mocks.pickLocalFile.mockResolvedValueOnce("/other/nginx-access.log");
     click(buttonByTitle(mounted!.container, "Upload to current directory"));
     await waitFor(() => expect(panelRows(mounted!.container).length).toBe(2));
 
@@ -481,7 +482,7 @@ describe("unified transfer queue panel (FileTree)", () => {
     click(cancelButton!);
     await waitFor(() => expect(panelRows(mounted!.container)[1]?.textContent).toContain("Canceled"));
     await waitFor(() =>
-      expect(mocks.discardStaged).toHaveBeenCalledWith("/local/staged-second.txt"),
+      expect(mocks.discardStaged).toHaveBeenCalledWith("/other/nginx-access.log"),
     );
     expect(mocks.discardStaged).not.toHaveBeenCalledWith(LOCAL_FILE);
     expect(mocks.upload).toHaveBeenCalledTimes(1);
@@ -582,14 +583,14 @@ describe("unified transfer queue panel (FileTree)", () => {
     click(buttonByTitle(mounted!.container, "Upload to current directory"));
     await waitFor(() => expect(mocks.upload).toHaveBeenCalledTimes(1));
 
-    mocks.pickLocalFile.mockResolvedValueOnce("/local/queued.txt");
+    mocks.pickLocalFile.mockResolvedValueOnce("/other/nginx-access.log");
     click(buttonByTitle(mounted!.container, "Upload to current directory"));
     await waitFor(() => expect(panelRows(mounted!.container)).toHaveLength(2));
 
     act(() => resetTransferQueue());
     expect(useTransferStore.getState().tasks).toEqual([]);
     expect(mounted!.container.querySelector('[data-testid="transfer-panel"]')).toBeNull();
-    await waitFor(() => expect(mocks.discardStaged).toHaveBeenCalledWith("/local/queued.txt"));
+    await waitFor(() => expect(mocks.discardStaged).toHaveBeenCalledWith("/other/nginx-access.log"));
 
     resolveUpload(100);
     await flush();
@@ -810,7 +811,7 @@ describe("folder upload (FileTree)", () => {
     expect(mocks.packUpload).not.toHaveBeenCalled();
   });
 
-  it("rejects entries with backslashes for winrm: reports an error, cleans staging, and skips upload", async () => {
+  it("rejects entries with backslashes for winrm: reports an error and stages and uploads nothing", async () => {
     act(() => useUi.setState({ sessions: [sessionOfKind("winrm")] }));
     const list = mounted!.container.querySelector("[role='tree']")!;
     dropFoldersOn(list, [fakeDir("pics", [fakeFile("a\\b.jpg")])]);
@@ -823,10 +824,10 @@ describe("folder upload (FileTree)", () => {
     expect(mocks.askChoice).not.toHaveBeenCalled();
     expect(mocks.upload).not.toHaveBeenCalled();
     expect(mocks.mkdir).not.toHaveBeenCalled();
-    expect(mocks.dropStaged).toHaveBeenCalledWith("/staged/a\\b.jpg");
+    expect(mocks.stageFile).not.toHaveBeenCalled();
   });
 
-  it("allows packed upload for ssh: calls packUploadAndExtract and cleans staging", async () => {
+  it("allows packed upload for ssh: calls packUploadAndExtract with the browser files, without staging them", async () => {
     act(() => useUi.setState({ sessions: [sessionOfKind("ssh")] }));
     mocks.askChoice.mockResolvedValueOnce("pack");
     const list = mounted!.container.querySelector("[role='tree']")!;
@@ -844,29 +845,28 @@ describe("folder upload (FileTree)", () => {
       sessionId: string;
       dir: string;
       folderName: string;
-      files: { relativePath: string; localPath: string; size: number }[];
+      files: { relativePath: string; localPath: string; size: number; file?: File }[];
       emptyDirs?: string[];
       onProgress?: unknown;
     };
     expect(arg.sessionId).toBe(SID);
     expect(arg.dir).toBe("~");
     expect(arg.folderName).toBe("pics");
-    expect(arg.files.map((f) => [f.relativePath, f.localPath])).toEqual([
-      ["a.jpg", "/staged/a.jpg"],
-      ["sub/b.jpg", "/staged/b.jpg"],
+    expect(arg.files.map((f) => [f.relativePath, f.file?.name])).toEqual([
+      ["a.jpg", "a.jpg"],
+      ["sub/b.jpg", "b.jpg"],
     ]);
     expect(arg.emptyDirs).toEqual(["empty"]);
     expect(typeof arg.onProgress).toBe("function");
     expect(mocks.upload).not.toHaveBeenCalled();
-    await waitFor(() => expect(mocks.dropStaged).toHaveBeenCalledWith("/staged/a.jpg"));
-    expect(mocks.dropStaged).toHaveBeenCalledWith("/staged/b.jpg");
-    expect(mocks.toast).toHaveBeenCalledWith(
+    expect(mocks.stageFile).not.toHaveBeenCalled();
+    await waitFor(() => expect(mocks.toast).toHaveBeenCalledWith(
       "success",
       expect.stringContaining("Uploaded and extracted"),
-    );
+    ));
   });
 
-  it("cancels the mode dialog without uploading the batch and cleans staging", async () => {
+  it("cancels the mode dialog without staging or uploading the batch", async () => {
     const list = mounted!.container.querySelector("[role='tree']")!;
     dropFoldersOn(list, [fakeDir("pics", [fakeFile("a.jpg"), fakeDir("sub", [fakeFile("b.jpg")])])]);
 
@@ -875,8 +875,7 @@ describe("folder upload (FileTree)", () => {
     );
     expect(mocks.upload).not.toHaveBeenCalled();
     expect(mocks.packUpload).not.toHaveBeenCalled();
-    expect(mocks.dropStaged).toHaveBeenCalledWith("/staged/a.jpg");
-    expect(mocks.dropStaged).toHaveBeenCalledWith("/staged/b.jpg");
+    expect(mocks.stageFile).not.toHaveBeenCalled();
   });
 
   it("creates remote directories for an empty folder without showing the mode dialog", async () => {
@@ -918,7 +917,7 @@ describe("folder upload (FileTree)", () => {
       expect.stringContaining("How should files with the same name be handled?"),
       expect.objectContaining({ title: "Upload folder" }),
     );
-    await waitFor(() => expect(mocks.dropStaged).toHaveBeenCalledWith("/staged/a.jpg"));
+    expect(mocks.stageFile).toHaveBeenCalledTimes(1);
     await waitFor(() =>
       expect(panelRows(mounted!.container).some((r) => r.textContent?.includes("Skipped"))).toBe(
         true,

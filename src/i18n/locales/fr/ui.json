@@ -754,6 +754,7 @@
   "Can take back control.": "Contrôle récupérable.",
   "Can update to {version}": "Mise à jour vers {version} disponible",
   "Cancel": "Annuler",
+  "Cancel all": "Tout annuler",
   "Cancel background operation": "Annuler l'opération en arrière-plan",
   "Cancel comparison": "Annuler la comparaison",
   "Cancel editing (Esc)": "Annuler la modification (Esc)",
@@ -1456,6 +1457,7 @@
   "Correction {n}: change to": "Correction {n} : remplacer par",
   "Correction {n}: recognized as": "Correction {n} : reconnu comme",
   "Corrections": "Table de corrections",
+  "Could not be read": "Lecture impossible",
   "Could not build the shared content": "Impossible de créer le contenu partagé",
   "Could not cancel the export: {value}": "Impossible d’annuler l’export : {value}",
   "Could not check for updates: {failReason}. Check your network, then choose \"Check now\".": "Impossible de rechercher les mises à jour : {failReason}. Vérifiez le réseau, puis choisissez « Vérifier maintenant ».",
@@ -2457,7 +2459,6 @@
   "Failed to read credential vault status; select to retry": "Impossible de lire l'état du coffre d'identifiants ; sélectionnez pour réessayer",
   "Failed to read dropped file: {value}": "Impossible de lire le fichier déposé : {value}",
   "Failed to read enrollment address": "Impossible de lire l'adresse d'enrôlement",
-  "Failed to read folder contents: {value}": "Impossible de lire le contenu du dossier : {value}",
   "Failed to read for comparison: {compareError}": "Échec de la lecture de comparaison : {compareError}",
   "Failed to read history: {value}": "Impossible de lire l'historique : {value}",
   "Failed to read local folder: {value}": "Impossible de lire le dossier local : {value}",
@@ -2630,6 +2631,7 @@
   "Folder upload skipped; the remote side is left unchanged": "Envoi du dossier ignoré ; la destination reste inchangée",
   "Folders cannot be uploaded from this device: its file picker only returns files. Use trz without -d and select several files, or pack the folder first.": "Impossible d'envoyer un dossier depuis cet appareil : son sélecteur ne renvoie que des fichiers. Utilisez trz sans -d et sélectionnez plusieurs fichiers, ou compressez d'abord le dossier.",
   "Folders nested deeper than {count} levels; receiving stopped": "Dossiers imbriqués sur plus de {count} niveaux ; réception arrêtée",
+  "Folders without files were not created: {value}": "Les dossiers sans fichier n'ont pas été créés : {value}",
   "Follow": "Suivi",
   "Follow again": "Reprendre le suivi",
   "Follow conversation": "Suivre la conversation",
@@ -3906,6 +3908,7 @@
   "Not created": "Non créé",
   "Not enabled": "Désactivé",
   "Not enforced by default. Users can turn on TOTP two-factor authentication in account settings.": "Non imposée par défaut. Les utilisateurs peuvent activer l'authentification à deux facteurs TOTP dans les paramètres de leur compte.",
+  "Not enough free space on this device to prepare the file": "Espace libre insuffisant sur cet appareil pour préparer le fichier",
   "Not exposed": "Non exposé",
   "Not initialized": "Non initialisé",
   "Not initialized yet: you can save passwords or private keys only after enabling protection.": "Non initialisé : activez la protection pour pouvoir enregistrer des mots de passe ou des clés privées.",
@@ -4602,6 +4605,7 @@
   "Read-only; the remote file is not modified": "Lecture seule, les fichiers distants ne sont pas modifiés",
   "Read-only; {name} is in control": "Lecture seule ; {name} contrôle le terminal",
   "Read-write": "Lecture/écriture",
+  "Reading \"{folderName}\"…": "Lecture de « {folderName} »…",
   "Reading Compose metadata…": "Lecture des métadonnées Compose…",
   "Reading Docker disk usage…": "Lecture de l'utilisation disque de Docker…",
   "Reading account status…": "Lecture de l'état du compte…",
@@ -4986,6 +4990,7 @@
   "Retry": "Réessayer",
   "Retry cancel": "Réessayer l'annulation",
   "Retry connecting to {name}": "Réessayer la connexion à {name}",
+  "Retry failed": "Réessayer les échecs",
   "Retry failed items ({retryable})": "Réessayer les éléments en échec ({retryable})",
   "Retry failed: {value}": "Échec de la nouvelle tentative : {value}",
   "Retry insert": "Réessayer l'insertion",
@@ -6176,6 +6181,7 @@
   "The chart has no notes": "Le chart n'a pas de notes",
   "The client and host were out of sync during connection setup; the cause could not be determined. Reconnect once; if it keeps happening, copy the details and report it.": "Le client et l'hôte ne sont pas dans le même état à l'initialisation de la connexion ; cause non identifiée. Reconnectez-vous une fois ; si le problème persiste, copiez les détails et signalez-le.",
   "The clipboard is turned off for this asset": "Le presse-papiers est désactivé pour cette ressource",
+  "The cloud document has no file to upload": "Le document cloud n'a pas de fichier à envoyer",
   "The command contains carriage returns or line breaks and will be submitted line by line when rerun:\n{command}\n\nRerun anyway?": "La commande contient des retours chariot ou des sauts de ligne ; une nouvelle exécution la soumettra ligne par ligne :\n{command}\n\nRelancer quand même ?",
   "The command contains control characters; the recognized text may be inaccurate": "La commande contient des caractères de contrôle ; le texte reconnu peut être inexact",
   "The command contains line breaks or control characters and was not inserted into the terminal": "La commande contient des sauts de ligne ou des caractères de contrôle ; elle n'a pas été saisie dans le terminal",
@@ -6299,6 +6305,7 @@
   "The file contains binary content. As text it shows garbled characters, and saving it would corrupt the file.": "Le fichier contient des données binaires. En texte, il s’affiche illisible, et l’enregistrer le corromprait.",
   "The file contains invalid {toUpperCase} data. Opening was stopped to avoid corrupting the content when saving.": "Le fichier contient des données {toUpperCase} non valides. Son ouverture a été interrompue pour éviter d'en corrompre le contenu à l'enregistrement.",
   "The file content has not changed; continuing will still run up -d.": "Le contenu du fichier n'a pas changé ; continuer exécutera quand même up -d.",
+  "The file could not be read; it may have been moved or deleted": "Impossible de lire le fichier ; il a peut-être été déplacé ou supprimé",
   "The file exceeds the 1 MB limit. Import it in batches.": "Le fichier dépasse la limite de 1 Mo, importez-le en plusieurs fois.",
   "The file is larger than 5 MB, so editing the whole file may be slow. Choose how to open it.": "Le fichier dépasse 5 Mo ; modifier le fichier entier peut être lent. Choisissez comment l'ouvrir.",
   "The file is larger than 5 MB. Edit it anyway?": "Le fichier dépasse 5 Mo. Voulez-vous vraiment le modifier ?",
@@ -6313,6 +6320,10 @@
   "The files could not be sent": "Les fichiers n'ont pas pu être envoyés",
   "The first connection installs the persistent terminal component automatically and uses a temporary terminal in the meantime. Only newly opened terminals are affected.": "La première connexion installe automatiquement le composant de terminal persistant et utilise un terminal temporaire pendant ce temps ; cela n'affecte que les nouveaux terminaux.",
   "The first connection may take a few seconds": "La première connexion peut prendre quelques secondes",
+  "The folder has more than {limit} items; upload it in smaller parts": {
+    "one": "Le dossier contient plus de {limit} élément ; envoyez-le en plusieurs parties",
+    "other": "Le dossier contient plus de {limit} éléments ; envoyez-le en plusieurs parties"
+  },
   "The following content comes from a script running on host \"{hostName}\" and is not a NexTerm system prompt": "Le contenu suivant provient d'un script exécuté sur l'hôte « {hostName} » et n'est pas une invite système de NexTerm",
   "The following content comes from a script running on host \"{hostName}\" and is not a NexTerm system prompt · Secret input: not saved or recorded": "Le contenu suivant provient d'un script exécuté sur l'hôte « {hostName} » et n'est pas une invite système de NexTerm · Saisie confidentielle : non enregistrée ni consignée",
   "The following targets are production environments. Enter each environment name to confirm; if you cancel, no commands are run.": "Les cibles suivantes sont des environnements de production ; saisissez le nom de l'environnement pour chacune afin de confirmer. Si vous annulez, aucune commande n'est exécutée.",
@@ -6411,6 +6422,7 @@
   "The multi-user server does not support the SSH option \"Forward agent forwardAgent\": it would use the SSH agent on the server. {ALTERNATIVES}": "Le serveur multi-utilisateur ne prend pas en charge l'option SSH « Transfert d'agent forwardAgent » : elle utiliserait l'agent SSH du serveur. {ALTERNATIVES}",
   "The multi-user server does not support the SSH option \"Private key path keyPath\": it would read files on the server. {ALTERNATIVES}": "Le serveur multi-utilisateur ne prend pas en charge l'option SSH « Chemin de la clé privée keyPath » : elle lirait un fichier sur le serveur. {ALTERNATIVES}",
   "The multi-user server does not support the SSH option \"Proxy command proxyCommand\": it would run commands on the server. {ALTERNATIVES}": "Le serveur multi-utilisateur ne prend pas en charge l'option SSH « Commande proxy proxyCommand » : elle exécuterait une commande sur le serveur. {ALTERNATIVES}",
+  "The name cannot be used": "Le nom ne peut pas être utilisé",
   "The name is a reserved Windows device name": "Ce nom est un nom de périphérique réservé de Windows",
   "The name tells credentials apart and is shown when you choose a credential later.": "Le nom permet de distinguer les identifiants ; il s'affiche lors de leur sélection.",
   "The name was changed by another operation. Refresh and try again": "Le nom a été modifié par une autre opération. Actualisez puis réessayez.",
@@ -6783,6 +6795,7 @@
   "This device has a copy with the same ID. Retry reading first and choose to repair from this device.": "Une copie locale de même ID existe. Relancez d'abord la lecture et choisissez la réparation locale.",
   "This device has no assets to export.": "Aucune ressource exportable sur cet ordinateur pour le moment.",
   "This device has no speech recognition service. Install or enable one, for example Speech Services by Google, or choose another recognition service in Settings.": "Cet appareil n'a pas de service de reconnaissance vocale. Installez-en ou activez-en un, par exemple Speech Services by Google, ou choisissez un autre service de reconnaissance dans les paramètres.",
+  "This device has no folder picker": "Cet appareil n'a pas de sélecteur de dossier",
   "This device no longer has a copy with the same ID. Try reading again.": "Il n'y a plus de copie locale de même ID. Relancez la lecture.",
   "This device now has a copy with the same ID. Retry reading and choose to repair from this device.": "Une copie locale de même ID existe maintenant. Relancez la lecture et choisissez la réparation locale.",
   "This device now has a session record with the same ID. Check that record's sync settings first.": "Un enregistrement de session de même ID existe maintenant en local. Vérifiez d'abord ses réglages de synchronisation.",
@@ -7638,6 +7651,10 @@
   "{count} image(s) in the original message could not be restored; add them again": "{count} image(s) du message d'origine n'ont pas pu être restaurées ; ajoutez-les à nouveau",
   "{count} items": "{count} éléments",
   "{count} items not imported": "{count} non importés",
+  "{count} items of the folder cannot be uploaded; the transfer list shows why": {
+    "one": "{count} élément du dossier ne peut pas être envoyé ; la liste des transferts indique pourquoi",
+    "other": "{count} éléments du dossier ne peuvent pas être envoyés ; la liste des transferts indique pourquoi"
+  },
   "{count} items on the server": "{count} éléments de données au total sur le serveur",
   "{count} items skipped": {
     "one": "{count} élément ignoré",
@@ -7660,6 +7677,7 @@
     "other": "{count} redirections locales"
   },
   "{count} matches": "{count} résultats",
+  "{count} more are not shown": "{count} autres non affichés",
   "{count} more in \"Background sessions\"": {
     "one": "{count} autre, visible dans « Sessions en arrière-plan »",
     "other": "{count} autres, visibles dans « Sessions en arrière-plan »"
@@ -7764,6 +7782,10 @@
   "{failed} tabs could not be closed; they were kept and the reason is shown on each tab": "{failed} onglets n'ont pas pu être fermés ; ils sont conservés et la raison est indiquée sur l'onglet",
   "{failed} terminals could not be taken over again: {value}": "{failed} terminaux n'ont pas pu être repris : {value}",
   "{failed}/{length} terminals failed to end": "{failed}/{length} terminaux n'ont pas pu être arrêtés",
+  "{finished} of {count} files": {
+    "one": "{finished} sur {count} fichier",
+    "other": "{finished} sur {count} fichiers"
+  },
   "{first} {second}": "{first} {second}",
   "{first} · {second}": "{first} · {second}",
   "{first}, {second}": "{first}, {second}",
@@ -8016,6 +8038,7 @@
   "{total} matches found, showing only the first {returned}. Enter a more specific keyword.": "{total} correspondances trouvées, seuls les {returned} premiers sont affichés. Saisissez un mot-clé plus précis",
   "{total} sessions · {size} · {starred} starred": "{total} sessions · {size} · {starred} favorites",
   "{total} {unit} in total": "{total} {unit} au total",
+  "{transferred} of {total}": "{transferred} sur {total}",
   "{unlisted} background session locations could not be listed; see the \"Background sessions\" page for the reason": "{unlisted} emplacements de sessions en arrière-plan n'ont pas pu être listés ; voir la page « Sessions en arrière-plan » pour la cause",
   "{unused} not used by any asset": {
     "one": "{unused} non utilisé par les ressources",

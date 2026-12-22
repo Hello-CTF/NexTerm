@@ -62,6 +62,34 @@ func TestResumeContinuesInterruptedUploadAcrossSessions(t *testing.T) {
 	assertNoUploadArtifacts(t, remote)
 }
 
+func TestStagingNamesFitTheFileSystem(t *testing.T) {
+	name := strings.Repeat("\u6587", 82) + ".tar"
+	remote := filepath.Join(t.TempDir(), name)
+	destination := fslocal.New()
+	first := mustNewUpload(t, testUploadID, remote, 8, 4)
+	writeChunk(t, first, destination, 0, "abcd")
+	second := mustNewUpload(t, testUploadID, remote, 8, 4)
+	if status, err := second.Resume(context.Background(), destination); err != nil || status.Received != 4 {
+		t.Fatalf("resume of a long name = %+v, %v", status, err)
+	}
+	groups, err := chunked.ScanStaging(context.Background(), destination, remote)
+	if err != nil || len(groups) != 1 {
+		t.Fatalf("staged uploads of a long name = %+v, %v", groups, err)
+	}
+	other := filepath.Join(filepath.Dir(remote), strings.Repeat("\u6587", 82)+".zip")
+	if groups, err := chunked.ScanStaging(context.Background(), destination, other); err != nil || len(groups) != 0 {
+		t.Fatalf("another long name sees the upload: %+v, %v", groups, err)
+	}
+	writeChunk(t, second, destination, 0, "abcd")
+	writeChunk(t, second, destination, 1, "efgh")
+	if _, err := second.Commit(context.Background(), destination); err != nil {
+		t.Fatal(err)
+	}
+	if data, err := os.ReadFile(remote); err != nil || string(data) != "abcdefgh" {
+		t.Fatalf("committed target = %q, %v", data, err)
+	}
+}
+
 func TestResumeDropsCorruptStagedPart(t *testing.T) {
 	remote := filepath.Join(t.TempDir(), "remote.bin")
 	destination := fslocal.New()
@@ -288,6 +316,32 @@ func TestReapStaleStagingRemovesCrashedGroupsAndKeepsFresh(t *testing.T) {
 	}
 	if _, err := os.Stat(unrelated); err != nil {
 		t.Fatalf("unrelated file touched: %v", err)
+	}
+}
+
+func TestInterruptedPlainUploadIsReapedAndNeverAdopted(t *testing.T) {
+	dir := t.TempDir()
+	remote := filepath.Join(dir, "remote.bin")
+	destination := fslocal.New()
+	staged := chunked.StagingPath(remote, testUploadID, "commit")
+	if err := os.WriteFile(staged, []byte("abcd"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, found, err := chunked.FindStaged(context.Background(), destination, remote, 8, 4, ""); err != nil || found {
+		t.Fatalf("FindStaged = %v, %v", found, err)
+	}
+	for _, test := range []struct {
+		age     time.Duration
+		removed int
+	}{{0, 0}, {2 * time.Hour, 1}} {
+		then := time.Now().Add(-test.age)
+		if err := os.Chtimes(staged, then, then); err != nil {
+			t.Fatal(err)
+		}
+		report, err := chunked.ReapStaleStaging(context.Background(), destination, dir, time.Hour)
+		if err != nil || len(report.Removed) != test.removed {
+			t.Fatalf("reaping after %v = %+v, %v", test.age, report, err)
+		}
 	}
 }
 

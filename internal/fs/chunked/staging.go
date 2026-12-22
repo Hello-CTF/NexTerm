@@ -63,7 +63,7 @@ func StagingDir(remotePath string) string {
 // still sees its files.
 func ScanStaging(ctx context.Context, destination base.FileSystem, remotePath string) ([]StagedUpload, error) {
 	baseName := remotePath[strings.LastIndexAny(remotePath, base.PathSeparators(remotePath))+1:]
-	prefix := "." + baseName + stagingMarker
+	prefix := stagingPrefix(baseName)
 	entries, err := destination.List(ctx, StagingDir(remotePath))
 	if errors.Is(err, fs.ErrNotExist) {
 		return nil, nil

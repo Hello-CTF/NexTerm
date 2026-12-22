@@ -70,6 +70,7 @@
 ## 日常运维
 
 - **文件**：SFTP、WinRM 和受管设备的文件浏览与在线编辑；可预览图片、PDF、音视频、Markdown 和 HTML。
+- **文件传输**：每台主机同时传输多个文件，显示总进度、速度和剩余时间，失败项可一起重试。目标文件在全部内容到达后才会被替换；在 App 中，中断的传输可从断点继续，直到 App 关闭。浏览器以压缩包形式下载文件夹。Android 可上传整个文件夹，下载的文件夹保持原有结构存入 Downloads/NexTerm，Android 8 和 9 则保留在应用目录中。
 - **容器与数据库**：Docker 容器、日志、镜像与 Compose（重新部署前展示命令）；MySQL/MariaDB、PostgreSQL 与 Redis。
 - **端口转发**：本地转发与 SOCKS5。
 - **主机导入**：从 `~/.ssh/config`、Termius（仅 macOS）导入；App 还可导入 PuTTY、MobaXterm、Xshell 和 SecureCRT 的 SSH 会话（Android 仅支持 PuTTY 和 MobaXterm 的文件）。导入前预览冲突，不导入密码和 `.ppk` 私钥。

@@ -3,7 +3,8 @@ import { create } from "zustand";
 import { fsApi } from "../../ipc/commands";
 import { WEB } from "../../ipc/env";
 import { EVENTS, listenEvent, type FsProgressEvent } from "../../ipc/events";
-import { isStagedPath } from "../../ipc/webFiles";
+import { isStagedPath, stageFile } from "../../ipc/webFiles";
+import { copyAndroidDocument, discardFolderFile, finishFolderFile, releaseAndroidFolder, type AndroidDocument } from "../../ui/androidFolders";
 import { discardStaged, finishSave, pickLocalFile, pickSavePath } from "../../ui/dialogs";
 import { describeError } from "../../ui/errorText";
 import { ANDROID_PUBLIC_FOLDER, isAndroidShell, shareAction, takeDownloadShare, type DownloadShare } from "../../ui/mobileDownload";
@@ -25,6 +26,10 @@ export interface ScopedTransferTask extends TransferTask {
   rateSample?: { at: number; transferred: number };
   // share is set for a finished Android download that can be handed to another app.
   share?: DownloadShare;
+  // size is the size the listing told, before the transfer reports one.
+  size?: number;
+  // preparing: the content is on its way to where the backend reads it (browser staging, Android copy).
+  preparing?: boolean;
   // saving: the bytes arrived and Android copies the file into the shared Downloads folder.
   saving?: boolean;
 }
@@ -40,6 +45,9 @@ export interface UploadItem {
   // file uploads content instead of a local path (desktop drops, where the webview exposes no
   // OS path); localPath stays empty in that case.
   file?: File;
+  document?: AndroidDocument;
+  // The size in bytes, when it is known, for the total before the transfer starts.
+  size?: number;
 }
 
 export interface DownloadItem {
@@ -47,6 +55,8 @@ export interface DownloadItem {
   localPath: string;
   // pack downloads the directory at remotePath as a remote-built tar.gz.
   pack?: boolean;
+  publishName?: string;
+  size?: number;
 }
 
 // SkippedItem is a batch entry shown as skipped; reason says why when it is not a plain conflict skip.
@@ -74,11 +84,17 @@ interface CancellationTimeout {
   timeout: ReturnType<typeof setTimeout>;
 }
 
-const MAX_RUNNING_TRANSFERS = 4;
+// A small file spends most of its time waiting for the link, so several of one host run side by side; the rest of the
+// places stay free for other hosts. A browser has six connections to the server and needs some for everything else.
+const MAX_RUNNING_TRANSFERS = WEB ? 4 : 8;
+const MAX_RUNNING_PER_HOST = WEB ? 3 : 4;
+const LISTING_REFRESH_MS = 2_000;
 const CANCEL_SETTLE_TIMEOUT_MS = 10_000;
 const running = new Map<string, string>();
 const cancellationRequests = new Map<string, CancellationRequest>();
 const cancellationTimeouts = new Map<string, CancellationTimeout>();
+// What copies the content of a task before its upload; aborted when the task is cancelled.
+const preparations = new Map<string, AbortController>();
 let batchSeq = 0;
 let pumping = false;
 let progressSubscribed = false;
@@ -99,11 +115,31 @@ export function subscribeTransferSettled(fn: SettleHandler): () => void {
 // listings no tree observes are dropped after an upload (it changes the remote directory) and load again on the next
 // mount; the ones on screen refetch for any transfer.
 export function bindTransferQueryClient(qc: QueryClient): () => void {
-  return subscribeTransferSettled((task) => {
-    const filters = { queryKey: ["fs", task.sessionId] };
-    if (task.direction === "upload") qc.removeQueries({ ...filters, type: "inactive" });
+  // A folder settles many files a second: the first refreshes at once, the others together.
+  const pending = new Map<string, boolean>();
+  const timers = new Map<string, ReturnType<typeof setTimeout>>();
+  const refresh = (sessionId: string, uploaded: boolean) => {
+    const filters = { queryKey: ["fs", sessionId] };
+    if (uploaded) qc.removeQueries({ ...filters, type: "inactive" });
     void qc.invalidateQueries(filters);
+    timers.set(sessionId, setTimeout(() => {
+      timers.delete(sessionId);
+      const waiting = pending.get(sessionId);
+      if (waiting === undefined) return;
+      pending.delete(sessionId);
+      refresh(sessionId, waiting);
+    }, LISTING_REFRESH_MS));
+  };
+  const unsubscribe = subscribeTransferSettled((task) => {
+    const uploaded = task.direction === "upload";
+    if (timers.has(task.sessionId)) pending.set(task.sessionId, uploaded || pending.get(task.sessionId) === true);
+    else refresh(task.sessionId, uploaded);
   });
+  return () => {
+    unsubscribe();
+    for (const timer of timers.values()) clearTimeout(timer);
+    timers.clear();
+  };
 }
 
 function applyTransferProgress(task: ScopedTransferTask, event: FsProgressEvent): ScopedTransferTask {
@@ -171,10 +207,13 @@ function newTask(
     remotePath: item.remotePath,
     localPath: item.localPath,
     file: "file" in item ? item.file : undefined,
+    document: "document" in item ? item.document : undefined,
     pack: "pack" in item ? item.pack : undefined,
+    publishName: "publishName" in item ? item.publishName : undefined,
     status,
     transferred: 0,
-    total: 0,
+    total: item.size ?? 0,
+    size: item.size,
     refreshDir,
   };
 }
@@ -230,7 +269,7 @@ export function enqueueUploads(sessionId: string, items: UploadItem[], refreshDi
 export function enqueueUploadBatch(
   sessionId: string,
   uploads: UploadItem[],
-  skipped: UploadItem[],
+  skipped: SkippedItem[],
   refreshDir?: string,
 ): string {
   return enqueueBatch(sessionId, "upload", uploads, skipped, refreshDir);
@@ -276,7 +315,6 @@ function transferErrorInfo(error: unknown): { code?: string; resource?: string; 
 
 function resumeIssueFromError(error: unknown): TransferTask["resumeIssue"] {
   const detail = transferErrorInfo(error);
-  if (detail.resource === "partial" && detail.reason === "resume_mismatch") return "partial_mismatch";
   if (detail.resource === "local_staging" && detail.reason === "staged_not_found") {
     return "local_staging_missing";
   }
@@ -351,17 +389,21 @@ function armCancellationTimeout(id: string, attemptId: string | undefined, reque
   cancellationTimeouts.set(id, { request, timeout });
 }
 
+function hasSource(task: ScopedTransferTask): boolean {
+  return hasValidLocalPath(task) || (task.direction === "upload" && (task.file !== undefined || task.document !== undefined));
+}
+
+// A resumed transfer continues from the bytes the backend can prove are there, and otherwise starts over by itself. A
+// cancelled upload leaves nothing on the host.
 export function canResumeTransfer(task: ScopedTransferTask): boolean {
   return (
-    (task.status === "failed" || task.status === "cancelled") &&
+    (task.status === "failed" || (task.status === "cancelled" && task.direction === "download")) &&
     !task.cancelling &&
     !task.restartPreparing &&
     !task.resumeIssue &&
-    (task.direction === "download" || task.resume === true) &&
     !task.pack &&
     hasPartial(task) &&
-    hasValidLocalPath(task) &&
-    !(task.direction === "upload" && task.file)
+    hasValidLocalPath(task)
   );
 }
 
@@ -369,10 +411,23 @@ export function canRestartTransfer(task: ScopedTransferTask): boolean {
   return (
     (task.status === "failed" || task.status === "cancelled") &&
     !task.restartPreparing &&
-    (task.resumeIssue !== undefined || (task.direction === "upload" && task.resume !== true)) &&
-    (task.resumeIssue === "local_staging_missing" || hasValidLocalPath(task)) &&
-    !(task.direction === "upload" && task.file)
+    (task.resumeIssue === "local_staging_missing" || (hasSource(task) && !canResumeTransfer(task)))
   );
+}
+
+function requeued(task: ScopedTransferTask, resume: boolean): ScopedTransferTask {
+  return {
+    ...task,
+    status: "queued",
+    resume,
+    transferred: resume ? task.transferred : 0,
+    cancelling: false,
+    cancelAccepted: false,
+    resumeIssue: undefined,
+    restartPreparing: false,
+    error: undefined,
+    resultText: undefined,
+  };
 }
 
 export function resumeTransferTask(id: string): void {
@@ -380,21 +435,23 @@ export function resumeTransferTask(id: string): void {
   if (!task || !canResumeTransfer(task)) return;
   clearCancellationRequest(id);
   useTransferStore.setState((state) => ({
-    tasks: state.tasks.map((item) =>
-      item.id === id
-        ? {
-            ...item,
-            status: "queued" as const,
-            resume: true,
-            cancelling: false,
-            cancelAccepted: false,
-            resumeIssue: undefined,
-            restartPreparing: false,
-            error: undefined,
-            resultText: undefined,
-          }
-        : item,
-    ),
+    tasks: state.tasks.map((item) => (item.id === id ? requeued(item, true) : item)),
+  }));
+  pump();
+}
+
+// canRetryFailed says whether a failed task can run again without asking the user for a file.
+export function canRetryFailed(task: ScopedTransferTask): boolean {
+  return task.status === "failed" && !task.resumeIssue && (canResumeTransfer(task) || canRestartTransfer(task));
+}
+
+// retryFailedTransfers queues every failed transfer of a scope again.
+export function retryFailedTransfers(scope: TransferScope): void {
+  const retried = new Set(useTransferStore.getState().tasks.filter((task) => inScope(task, scope) && canRetryFailed(task)).map((task) => task.id));
+  if (retried.size === 0) return;
+  for (const id of retried) clearCancellationRequest(id);
+  useTransferStore.setState((state) => ({
+    tasks: state.tasks.map((item) => (retried.has(item.id) ? requeued(item, canResumeTransfer(item)) : item)),
   }));
   pump();
 }
@@ -429,20 +486,7 @@ export async function restartTransferTask(id: string): Promise<void> {
     useTransferStore.setState((state) => ({
       tasks: state.tasks.map((item) =>
         item.id === id
-          ? {
-              ...item,
-              localPath,
-              status: "queued" as const,
-              resume: false,
-              transferred: 0,
-              total: 0,
-              cancelling: false,
-              cancelAccepted: false,
-              resumeIssue: undefined,
-              restartPreparing: false,
-              error: undefined,
-              resultText: undefined,
-            }
+          ? { ...requeued(item, false), localPath, total: 0, size: undefined }
           : item,
       ),
     }));
@@ -458,6 +502,10 @@ export async function restartTransferTask(id: string): Promise<void> {
   }
 }
 
+function cancelledWaiting(task: ScopedTransferTask): ScopedTransferTask {
+  return { ...task, status: "cancelled", resultText: tr("Canceled: {remotePath}", { remotePath: task.remotePath }) };
+}
+
 export function cancelTransferTask(id: string): void {
   const task = useTransferStore.getState().tasks.find((item) => item.id === id);
   // A download being saved is already complete: the backend has nothing left to cancel.
@@ -470,6 +518,7 @@ export function cancelTransferTask(id: string): void {
         item.id === id ? { ...item, cancelling: true, cancelAccepted: false, error: undefined } : item,
       ),
     }));
+    preparations.get(id)?.abort();
     const request = createCancellationRequest(attemptId);
     cancellationRequests.set(id, request);
     armCancellationTimeout(id, attemptId, request);
@@ -509,9 +558,7 @@ export function cancelTransferTask(id: string): void {
   if (task.status !== "queued") return;
   useTransferStore.setState((state) => ({
     tasks: state.tasks.map((item) =>
-      item.id === id
-        ? { ...item, status: "cancelled" as const, resultText: tr("Canceled: {remotePath}", { remotePath: item.remotePath }) }
-        : item,
+      item.id === id ? cancelledWaiting(item) : item,
     ),
   }));
   // Browser mode can ask for the file again. An app cannot, so its picked copy stays for a restart until the task is
@@ -520,19 +567,107 @@ export function cancelTransferTask(id: string): void {
   batchSettleCheck(task.batchId);
 }
 
-export function clearFinishedTransfers(scope: { sessionId: string; hostId: string | null } | "global"): void {
+// cancelTransfers cancels everything of a scope that has not finished.
+export function cancelTransfers(scope: TransferScope): void {
+  const tasks = useTransferStore.getState().tasks.filter((task) => inScope(task, scope));
+  const waiting = new Set(tasks.filter((task) => task.status === "queued").map((task) => task.id));
+  useTransferStore.setState((state) => ({
+    tasks: state.tasks.map((item) => (waiting.has(item.id) ? cancelledWaiting(item) : item)),
+  }));
+  for (const task of tasks) if (task.status === "running") cancelTransferTask(task.id);
+  const batches = new Set<string>();
+  for (const task of tasks) {
+    if (!waiting.has(task.id)) continue;
+    if (task.localPath) void discardStaged(task.localPath).catch(() => undefined);
+    batches.add(task.batchId);
+  }
+  for (const batchId of batches) batchSettleCheck(batchId);
+}
+
+export interface TransferSummary {
+  // Files of the batches that still run, and how many of them are finished in any way.
+  count: number;
+  finished: number;
+  transferred: number;
+  // null while the size of a file is unknown.
+  total: number | null;
+  rateBps: number;
+  etaSeconds: number | null;
+}
+
+// summarizeTransfers adds up the batches that still run; null when that is no more than one file.
+export function summarizeTransfers(tasks: ScopedTransferTask[]): TransferSummary | null {
+  const active = new Set(tasks.filter((task) => task.status === "queued" || task.status === "running").map((task) => task.batchId));
+  const summary = { count: 0, finished: 0, transferred: 0, rateBps: 0 };
+  let total: number | null = 0;
+  let left = 0;
+  for (const task of tasks) {
+    if (!active.has(task.batchId) || task.status === "skipped") continue;
+    summary.count += 1;
+    if (task.status !== "queued" && task.status !== "running") {
+      summary.finished += 1;
+      // What a failed or cancelled file did not move is not coming any more.
+      const moved = task.status === "done" ? Math.max(task.total, task.transferred) : task.transferred;
+      summary.transferred += moved;
+      if (total !== null) total += moved;
+      continue;
+    }
+    summary.transferred += task.transferred;
+    if (task.status === "running") summary.rateBps += task.rateBps ?? 0;
+    if (task.total <= 0 && task.size === undefined) total = null;
+    else if (total !== null) total += task.total;
+    left += Math.max(0, task.total - task.transferred);
+  }
+  if (summary.count < 2) return null;
+  return { ...summary, total, etaSeconds: total !== null && summary.rateBps > 0 ? Math.ceil(left / summary.rateBps) : null };
+}
+
+export type TransferScope = { sessionId: string; hostId: string | null } | "global";
+
+function inScope(task: ScopedTransferTask, scope: TransferScope): boolean {
+  return scope === "global" || transferMatchesScope(task, scope.sessionId, scope.hostId);
+}
+
+// discardLocal deletes the copy or the unfinished file behind a task.
+async function discardLocal(task: ScopedTransferTask, localPath: string): Promise<void> {
+  if (localPath === "") return;
+  if (task.publishName !== undefined) {
+    if (task.status !== "done") await discardFolderFile(localPath).catch(() => undefined);
+    return;
+  }
+  await discardStaged(localPath).catch(() => undefined);
+}
+
+// forgetTask removes everything a task leaves outside the list.
+function forgetTask(task: ScopedTransferTask): void {
+  clearCancellationRequest(task.id);
+  void discardLocal(task, task.localPath);
+  if (hasPartial(task) && !task.pack && task.status !== "done") {
+    void fsApi.discardTransfer(task.id).catch(() => undefined);
+  }
+}
+
+// releaseUnusedFolders lets go of the picked Android folders no task needs any more.
+function releaseUnusedFolders(gone: ScopedTransferTask[]): void {
+  const folders = new Set(gone.flatMap((task) => (task.document ? [task.document.folder] : [])));
+  if (folders.size === 0) return;
+  for (const task of useTransferStore.getState().tasks) {
+    if (task.document && task.status !== "done" && task.status !== "skipped") folders.delete(task.document.folder);
+  }
+  for (const folder of folders) void releaseAndroidFolder(folder);
+}
+
+export function clearFinishedTransfers(scope: TransferScope): void {
   const removed = useTransferStore.getState().tasks.filter(
     (task) =>
-      (scope === "global" || transferMatchesScope(task, scope.sessionId, scope.hostId)) &&
+      inScope(task, scope) &&
       task.status !== "queued" &&
       task.status !== "running",
   );
   const ids = new Set(removed.map((task) => task.id));
   useTransferStore.setState((state) => ({ tasks: state.tasks.filter((task) => !ids.has(task.id)) }));
-  for (const task of removed) {
-    clearCancellationRequest(task.id);
-    if (task.localPath) void discardStaged(task.localPath).catch(() => undefined);
-  }
+  for (const task of removed) forgetTask(task);
+  releaseUnusedFolders(removed);
 }
 
 export function resetTransferQueue(): void {
@@ -540,25 +675,49 @@ export function resetTransferQueue(): void {
   const { tasks } = useTransferStore.getState();
   useTransferStore.setState({ tasks: [] });
   for (const task of tasks) {
-    clearCancellationRequest(task.id);
-    if (task.localPath && !running.has(task.id)) {
-      void discardStaged(task.localPath).catch(() => undefined);
+    if (running.has(task.id)) {
+      clearCancellationRequest(task.id);
+      preparations.get(task.id)?.abort();
+    } else {
+      forgetTask(task);
     }
   }
+  releaseUnusedFolders(tasks);
+}
+
+// nextTask is the first waiting task of the host with the fewest running ones, so that a long queue for one host does
+// not hold up another.
+function nextTask(): ScopedTransferTask | undefined {
+  const load = new Map<string, number>();
+  for (const host of running.values()) load.set(host, (load.get(host) ?? 0) + 1);
+  // Two transfers of one remote file at a time would leave the result to chance.
+  const { tasks } = useTransferStore.getState();
+  const busy = new Set(tasks.filter((task) => running.has(task.id)).map(remoteFileKey));
+  let best: ScopedTransferTask | undefined;
+  let bestLoad = MAX_RUNNING_PER_HOST;
+  for (const task of tasks) {
+    if (task.status !== "queued" || running.has(task.id)) continue;
+    const hostLoad = load.get(transferHostKey(task)) ?? 0;
+    if (hostLoad >= bestLoad || busy.has(remoteFileKey(task))) continue;
+    best = task;
+    bestLoad = hostLoad;
+    if (hostLoad === 0) break;
+  }
+  return best;
+}
+
+function remoteFileKey(task: ScopedTransferTask): string {
+  return `${transferHostKey(task)} ${task.remotePath}`;
 }
 
 function pump(): void {
   if (pumping) return;
   pumping = true;
   try {
-    const busyHosts = new Set(running.values());
-    for (const task of useTransferStore.getState().tasks) {
-      if (running.size >= MAX_RUNNING_TRANSFERS) break;
-      if (task.status !== "queued" || running.has(task.id)) continue;
-      const hostKey = transferHostKey(task);
-      if (busyHosts.has(hostKey)) continue;
-      running.set(task.id, hostKey);
-      busyHosts.add(hostKey);
+    while (running.size < MAX_RUNNING_TRANSFERS) {
+      const task = nextTask();
+      if (!task) break;
+      running.set(task.id, transferHostKey(task));
       useTransferStore.setState((state) => ({
         tasks: state.tasks.map((item) =>
           item.id === task.id && item.status === "queued"
@@ -574,6 +733,29 @@ function pump(): void {
     }
   } finally {
     pumping = false;
+  }
+}
+
+// prepareUpload brings the content of a browser file or an Android document to where the backend can read it.
+async function prepareUpload(task: ScopedTransferTask): Promise<string> {
+  const controller = new AbortController();
+  preparations.set(task.id, controller);
+  const patch = (changes: Partial<ScopedTransferTask>) =>
+    useTransferStore.setState((state) => ({
+      tasks: state.tasks.map((item) => (item.id === task.id ? { ...item, ...changes } : item)),
+    }));
+  patch({ preparing: true });
+  let localPath = "";
+  try {
+    if (task.document) localPath = await copyAndroidDocument(task.document, controller.signal);
+    else if (task.file) localPath = (await stageFile(task.file, { signal: controller.signal })).path;
+    return localPath;
+  } catch (error) {
+    if (controller.signal.aborted) throw Object.assign(new Error("cancelled"), { code: "cancelled" });
+    throw error;
+  } finally {
+    preparations.delete(task.id);
+    patch({ preparing: false, localPath });
   }
 }
 
@@ -596,9 +778,16 @@ async function execute(id: string, epoch: number): Promise<void> {
   let resumeIssue: TransferTask["resumeIssue"];
   let share: DownloadShare | undefined;
   let cancellationRequest: CancellationRequest | undefined;
+  let localPath = task.localPath;
+  let resume = task.resume === true;
   try {
     if (task.direction === "upload") {
-      if (task.file) {
+      if (localPath === "" && (task.document || (WEB && task.file))) {
+        localPath = await prepareUpload(task);
+        resume = false;
+        if (!active()) return;
+      }
+      if (localPath === "" && task.file) {
         await uploadChunked({
           sessionId: task.sessionId,
           remotePath: task.remotePath,
@@ -607,21 +796,26 @@ async function execute(id: string, epoch: number): Promise<void> {
           attemptId,
         });
       } else {
-        await fsApi.upload(task.sessionId, task.localPath, task.remotePath, task.resume === true, id, attemptId);
+        await fsApi.upload(task.sessionId, localPath, task.remotePath, resume, id, attemptId);
       }
       resultText = tr("Uploaded to {remotePath}", { remotePath: task.remotePath });
     } else {
       if (task.pack) {
         await fsApi.packDownload(task.sessionId, task.remotePath, task.localPath, id, attemptId);
       } else {
-        await fsApi.download(task.sessionId, task.remotePath, task.localPath, task.resume === true, id, attemptId);
+        await fsApi.download(task.sessionId, task.remotePath, task.localPath, resume, id, attemptId);
       }
       if (!active()) return;
       if (isAndroidShell()) {
         useTransferStore.setState((s) => ({ tasks: s.tasks.map((t) => (t.id === id ? { ...t, saving: true } : t)) }));
       }
-      const where = await finishSave(task.localPath, task.pack ? `${baseName(task.remotePath)}.tar.gz` : baseName(task.remotePath));
-      share = takeDownloadShare(task.localPath);
+      let where: string | null;
+      if (task.publishName !== undefined) {
+        ({ where, share } = await finishFolderFile(task.localPath, task.publishName));
+      } else {
+        where = await finishSave(task.localPath, task.pack ? `${baseName(task.remotePath)}.tar.gz` : baseName(task.remotePath));
+        share = takeDownloadShare(task.localPath);
+      }
       if (where) {
         resultText = tr("Downloaded to {where}", { where });
       } else {
@@ -655,24 +849,16 @@ async function execute(id: string, epoch: number): Promise<void> {
       clearCancellationTimeout(id);
     }
     const latest = current();
-    const keepPartial =
-      active() &&
-      latest !== undefined &&
-      (status === "failed" || status === "cancelled") &&
-      resumeIssue === undefined &&
-      (latest.direction === "download" || latest.resume === true) &&
-      hasPartial(latest) &&
-      hasValidLocalPath(latest) &&
-      !(latest.direction === "upload" && latest.file);
-    const keepForRestart =
-      active() &&
-      latest !== undefined &&
-      (status === "failed" || status === "cancelled") &&
-      (resumeIssue === "partial_mismatch" || (latest.direction === "upload" && latest.resume !== true)) &&
-      hasValidLocalPath(latest) &&
-      !(latest.direction === "upload" && latest.file);
-    if (task.localPath && !keepPartial && !keepForRestart) {
-      await discardStaged(task.localPath).catch(() => undefined);
+    // A file is kept for a retry until the user clears the task. A copy that can be made again is kept only when the
+    // upload continues from it.
+    const failed = status === "failed" || status === "cancelled";
+    const copied = task.direction === "upload" && (task.document !== undefined || task.file !== undefined);
+    const keep =
+      active() && latest !== undefined && failed && resumeIssue === undefined &&
+      (copied ? canResumeTransfer({ ...latest, status, localPath, cancelling: false }) : hasValidLocalPath(latest));
+    if (!keep) {
+      await discardLocal({ ...task, status }, localPath);
+      if (copied) localPath = "";
     }
   }
   if (!active()) return;
@@ -680,7 +866,9 @@ async function execute(id: string, epoch: number): Promise<void> {
   if (!latest) return;
   const settled: ScopedTransferTask = {
     ...latest,
+    localPath,
     status,
+    preparing: false,
     cancelling: false,
     cancelAccepted: false,
     resumeIssue,
@@ -692,6 +880,7 @@ async function execute(id: string, epoch: number): Promise<void> {
   };
   useTransferStore.setState((s) => ({ tasks: s.tasks.map((t) => (t.id === id ? settled : t)) }));
   for (const fn of settleHandlers) fn(settled);
+  if (settled.status === "done") releaseUnusedFolders([settled]);
   batchSettleCheck(latest.batchId);
 }
 

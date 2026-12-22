@@ -37,6 +37,9 @@ const h = vi.hoisted(() => ({
   authorized: [] as { path: string; token: string }[],
   tokens: [] as string[],
   cancel: null as (() => void) | null,
+  saves: [] as string[],
+  published: null as ((payload: unknown) => void) | null,
+  failDownload: "" as string,
   held: [] as (() => void)[],
 }));
 
@@ -82,6 +85,18 @@ vi.mock("../../ipc/events", () => ({
   },
 }));
 
+vi.mock("../../ipc/wails", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../../ipc/wails")>()),
+  listenWailsEvent: async (_name: string, handler: (payload: unknown) => void) => {
+    const previous = h.published;
+    h.published = (payload) => {
+      previous?.(payload);
+      handler(payload);
+    };
+    return () => undefined;
+  },
+}));
+
 vi.mock("../../ipc/commands", () => ({
   fsApi: {
     list: async (_sid: string, path: string) => {
@@ -92,19 +107,29 @@ vi.mock("../../ipc/commands", () => ({
     },
     download: async (_sid: string, remotePath: string, localPath: string) => {
       h.downloads.push(`${remotePath}->${localPath}`);
+      if (h.failDownload && remotePath === h.failDownload) throw new Error("lost");
       if (h.holdDownloads) await new Promise<void>((resolve) => h.held.push(resolve));
       return 1;
     },
     cancel: async () => true,
+    discardTransfer: async () => null,
   },
   localFileApi: {
     authorizeFolder: async (path: string) => {
       h.authorized.push({ path, token: "tok" });
-      return { token: "tok", root: path };
+      return { token: "tok", root: path === "nexterm-mobile-download:" ? "/app/Download" : path };
     },
     listDirs: async (_token: string, paths: string[]) => ({
       dirs: paths.map((path) => ({ path, kind: h.local[path]?.kind ?? "missing", entries: h.local[path]?.entries ?? [] })),
     }),
+    saveReady: async (path: string, name: string) => {
+      h.saves.push(`ready ${path} as ${name}`);
+      return { path };
+    },
+    settleSave: async (path: string, remove: boolean) => {
+      h.saves.push(`settle ${path} ${remove}`);
+      return null;
+    },
     createDirs: async (token: string, paths: string[]) => {
       h.tokens.push(token);
       h.created.push(paths);
@@ -115,7 +140,7 @@ vi.mock("../../ipc/commands", () => ({
 
 import { downloadToFolder, FOLDER_DOWNLOAD_MAX_ENTRIES, folderDownloadAvailable, startFolderDownload } from "../../features/files/folderDownload";
 import { formatEta } from "../../features/files/fileProgress";
-import { resetTransferQueue, transferEta, useTransferStore } from "../../features/files/transferStore";
+import { clearFinishedTransfers, resetTransferQueue, transferEta, useTransferStore } from "../../features/files/transferStore";
 
 function file(path: string, size: number, mtime: number): Entry {
   return { name: path.slice(path.lastIndexOf("/") + 1), path, kind: "file", size, mtime, ...META };
@@ -157,6 +182,8 @@ beforeEach(() => {
   h.windows = false;
   h.authorized = [];
   h.tokens = [];
+  h.saves = [];
+  h.failDownload = "";
   h.cancel = null;
   h.remote = {
     "/r/proj": [
@@ -363,14 +390,92 @@ describe("downloadToFolder", () => {
 
   it("lets queued folder downloads be cancelled", async () => {
     h.holdDownloads = true;
-    await downloadToFolder({ sessionId: "s1", entries: [proj, top] });
+    const many = Array.from({ length: 6 }, (_, i) => file(`/r/f${i}`, 1, 1));
+    await downloadToFolder({ sessionId: "s1", entries: many });
     await Promise.resolve();
     const { cancelTransferTask } = await import("../../features/files/transferStore");
     const queued = useTransferStore.getState().tasks.filter((task) => task.status === "queued");
     expect(queued.length).toBeGreaterThan(0);
     for (const task of queued) cancelTransferTask(task.id);
     expect(useTransferStore.getState().tasks.filter((task) => task.status === "queued")).toEqual([]);
-    expect(h.downloads).toHaveLength(1);
+    expect(h.downloads).toHaveLength(4);
+  });
+});
+
+describe("on Android", () => {
+  const published: string[] = [];
+  const states = new Map<string, string>();
+  const wails = {
+    downloadFolderState: vi.fn(async (name: string) => states.get(name) ?? states.get("*") ?? "free"),
+    createDownloadFolder: vi.fn(async () => true),
+    publishDownload: async (requestId: string, path: string, name: string) => {
+      published.push(`${path.replace(/dl-[0-9a-z]+/, "dl")} -> ${name}`);
+      setTimeout(() => h.published?.({ requestId, uri: `content://${name}` }), 0);
+      return true;
+    },
+    deleteDownload: async () => true,
+  };
+  beforeEach(() => {
+    published.length = 0;
+    states.clear();
+    wails.createDownloadFolder.mockClear();
+    vi.spyOn(navigator, "userAgent", "get").mockReturnValue("Mozilla/5.0 (Linux; Android 15; Pixel 9)");
+    (window as unknown as { wails?: unknown }).wails = wails;
+    h.picked = null;
+  });
+  afterEach(() => {
+    vi.restoreAllMocks();
+    delete (window as unknown as { wails?: unknown }).wails;
+  });
+
+  it("publishes the files with their folders under a free name", async () => {
+    states.set("proj", "taken");
+    const outcome = await downloadToFolder({ sessionId: "s1", entries: [proj, top] });
+    expect(outcome).toMatchObject({ status: "queued", queued: 3 });
+    await vi.waitFor(() => expect(published).toHaveLength(3));
+    await settle();
+    const root = "/app/Download/dl";
+    expect([...published].sort()).toEqual([
+      `${root}/proj (1)/a.txt -> proj (1)/a.txt`,
+      `${root}/proj (1)/sub/b.txt -> proj (1)/sub/b.txt`,
+      `${root}/top.txt -> top.txt`,
+    ]);
+    // Published files bring their folders; only the empty one needs help, and nothing is created in the app folder.
+    expect(wails.createDownloadFolder.mock.calls).toEqual([["proj (1)/empty"]]);
+    expect(h.created).toEqual([]);
+    expect(taskSummary().find((task) => task.remote === "/r/proj/sub/b.txt")?.text).toContain("Downloads/NexTerm/proj (1)/sub");
+  });
+
+  it("keeps the folder in the app folder where nothing can be published", async () => {
+    states.set("*", "unsupported");
+    await downloadToFolder({ sessionId: "s1", entries: [proj] });
+    await settle();
+    expect(published).toEqual([]);
+    expect([...h.downloads].sort()).toEqual([
+      "/r/proj/a.txt->/app/Download/proj/a.txt",
+      "/r/proj/sub/b.txt->/app/Download/proj/sub/b.txt",
+    ]);
+    expect(h.created).toHaveLength(1);
+    expect([...h.saves].sort()).toEqual([
+      "settle /app/Download/proj/a.txt false",
+      "settle /app/Download/proj/sub/b.txt false",
+    ]);
+  });
+
+  it("deletes what a failed file left once it is cleared", async () => {
+    h.failDownload = "/r/top.txt";
+    await downloadToFolder({ sessionId: "s1", entries: [top] });
+    await settle();
+    expect(useTransferStore.getState().tasks[0].status).toBe("failed");
+    expect(h.saves).toEqual([]);
+    clearFinishedTransfers("global");
+    await vi.waitFor(() => expect(h.saves).toEqual([expect.stringMatching(/^settle .*\/top\.txt true$/)]));
+  });
+
+  it("keeps two names apart that differ only in case", async () => {
+    await downloadToFolder({ sessionId: "s1", entries: [file("/r/A.txt", 1, 1), file("/r/a.txt", 1, 1)] });
+    await vi.waitFor(() => expect(published).toHaveLength(2));
+    expect(published.map((entry) => entry.split(" -> ")[1]).sort()).toEqual(["A.txt", "a (1).txt"]);
   });
 });
 

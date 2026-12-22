@@ -7,6 +7,7 @@ import { useUi } from "../../app/store";
 import { describeError } from "../../ui/errorText";
 import type { FileEntryDto } from "../../ipc/types";
 import { formatSize } from "./fileTypes";
+import { mapLimit } from "./mapLimit";
 import { baseName, joinPath, parentOf } from "./pathUtils";
 import {
   conflictCaseInsensitive,
@@ -16,7 +17,7 @@ import {
   type ConflictPolicy,
   type TakenNames,
 } from "./transferQueue";
-import { enqueueUploadBatch, type UploadItem } from "./transferStore";
+import { enqueueUploadBatch, type SkippedItem, type UploadItem } from "./transferStore";
 import type { FolderFileEntry } from "./folderUpload";
 import { t } from "../../i18n";
 
@@ -137,7 +138,7 @@ export async function enqueueUploadWithConflicts(args: {
     taken.add(finalName);
     uploads.push({ localPath: item.localPath, remotePath: joinPath(args.dir, finalName), file: item.file });
   }
-  for (const s of skipped) await dropStaged(s.localPath).catch(() => undefined);
+  for (const s of skipped) if (s.localPath) await dropStaged(s.localPath).catch(() => undefined);
   enqueueUploadBatch(args.sessionId, uploads, skipped, args.refreshDir ?? args.dir);
   return true;
 }
@@ -209,8 +210,7 @@ export async function dropLocalFiles(args: {
   }
 }
 
-// pickMultiFileUpload lets the user pick several local files and uploads them into dir. It stands in for the folder
-// upload on Android, whose system picker returns no folder path.
+// pickMultiFileUpload lets the user pick several local files and uploads them into dir.
 export async function pickMultiFileUpload(args: { sessionId: string; dir: string; knownSiblings?: FileEntryDto[] }): Promise<void> {
   const pushToast = useUi.getState().pushToast;
   let paths: string[] = [];
@@ -262,6 +262,9 @@ async function askFolderMergePolicy(folderName: string): Promise<ConflictPolicy 
   return key === "skip" || key === "overwrite" || key === "keepBoth" ? key : null;
 }
 
+// Folders listed at a time before a transfer; each listing is a few round trips.
+export const LIST_PARALLEL = 6;
+
 async function listRemoteSubdirs(
   sessionId: string,
   uploads: UploadItem[],
@@ -272,23 +275,16 @@ async function listRemoteSubdirs(
       uploads.map((u) => parentOf(u.remotePath)).filter((d): d is string => d !== null),
     ),
   ];
-  const taken = new Map<string, TakenNames>();
-  for (const dir of dirs) {
+  const listed = await mapLimit(dirs, LIST_PARALLEL, async (dir): Promise<[string, TakenNames] | null> => {
     try {
       const list = await fsApi.list(sessionId, dir);
-      taken.set(
-        dir,
-        takenNames(
-          list.map((e) => e.name),
-          caseInsensitive,
-        ),
-      );
+      return [dir, takenNames(list.map((e) => e.name), caseInsensitive)];
     } catch (e) {
-      if ((e as { code?: string } | null)?.code === "not_found") continue;
+      if ((e as { code?: string } | null)?.code === "not_found") return null;
       throw e;
     }
-  }
-  return taken;
+  });
+  return new Map(listed.filter((entry) => entry !== null));
 }
 
 export async function enqueueFolderUpload(args: {
@@ -297,6 +293,8 @@ export async function enqueueFolderUpload(args: {
   folderName: string;
   files: FolderFileEntry[];
   emptyDirs: string[];
+  // Entries that cannot be uploaded; they show as skipped with the reason.
+  skipped?: { path: string; reason: string }[];
   knownSiblings?: FileEntryDto[];
 }): Promise<boolean> {
   const siblings = args.knownSiblings ?? (await fsApi.list(args.sessionId, args.dir));
@@ -340,10 +338,12 @@ export async function enqueueFolderUpload(args: {
   let uploads: UploadItem[] = args.files.map((f) => ({
     localPath: f.localPath,
     remotePath: joinPath(prefix, f.relativePath),
-    // Entries without a local path (desktop drops) upload their File content instead.
+    size: f.size,
+    // Entries without a local path upload their File content, or the document Android copies for them.
     ...(f.localPath === "" && f.file ? { file: f.file } : {}),
+    ...(f.document ? { document: f.document } : {}),
   }));
-  const skipped: UploadItem[] = [];
+  const skipped: SkippedItem[] = (args.skipped ?? []).map((item) => ({ localPath: "", remotePath: joinPath(prefix, item.path), reason: item.reason }));
   if (top && top.kind === "dir" && uploads.length > 0) {
     const policy = await askFolderMergePolicy(folderName);
     if (!policy) {
@@ -368,7 +368,7 @@ export async function enqueueFolderUpload(args: {
       });
     }
   }
-  for (const s of skipped) await dropStaged(s.localPath).catch(() => undefined);
+  for (const s of skipped) if (s.localPath) await dropStaged(s.localPath).catch(() => undefined);
   if (uploads.length > 0 || skipped.length > 0) {
     enqueueUploadBatch(args.sessionId, uploads, skipped, args.dir);
   }

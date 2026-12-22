@@ -150,43 +150,6 @@ func TestEnsureRemoteDir(t *testing.T) {
 	}
 }
 
-func TestUploadResumeAndRestart(t *testing.T) {
-	ctx := context.Background()
-	filesystem := New()
-	dir := t.TempDir()
-	data := transferData(600_000)
-	source := filepath.Join(dir, "source.bin")
-	remote := filepath.Join(dir, "remote.bin")
-	if err := os.WriteFile(source, data, 0o600); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(remote, data[:123_456], 0o600); err != nil {
-		t.Fatal(err)
-	}
-	var progress []Progress
-	transferred, err := Upload(ctx, source, filesystem, remote, TransferOptions{
-		Resume: true,
-		TaskID: "upload",
-		Progress: func(p Progress) {
-			progress = append(progress, p)
-		},
-	})
-	if err != nil || transferred != int64(len(data)) {
-		t.Fatalf("Upload = %d, %v", transferred, err)
-	}
-	assertBytes(t, remote, data)
-	if len(progress) == 0 || !progress[len(progress)-1].Done || progress[len(progress)-1].Transferred != int64(len(data)) {
-		t.Fatalf("final progress = %#v", progress)
-	}
-	if err := os.WriteFile(remote, bytes.Repeat([]byte("bad"), len(data)+10), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := Upload(ctx, source, filesystem, remote, TransferOptions{}); err != nil {
-		t.Fatal(err)
-	}
-	assertBytes(t, remote, data)
-}
-
 func TestUploadPreservesRemoteMode(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("Unix permission bits are not available on Windows")
@@ -215,33 +178,6 @@ func TestUploadPreservesRemoteMode(t *testing.T) {
 			assertBytes(t, remote, []byte("new"))
 		})
 	}
-}
-
-func TestDownloadResumeAndRestart(t *testing.T) {
-	ctx := context.Background()
-	filesystem := New()
-	dir := t.TempDir()
-	data := transferData(400_001)
-	remote := filepath.Join(dir, "remote.bin")
-	local := filepath.Join(dir, "local.bin")
-	if err := os.WriteFile(remote, data, 0o600); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(local, data[:200_000], 0o600); err != nil {
-		t.Fatal(err)
-	}
-	transferred, err := Download(ctx, filesystem, remote, local, TransferOptions{Resume: true})
-	if err != nil || transferred != int64(len(data)) {
-		t.Fatalf("Download = %d, %v", transferred, err)
-	}
-	assertBytes(t, local, data)
-	if err := os.WriteFile(local, bytes.Repeat([]byte("x"), len(data)+1), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := Download(ctx, filesystem, remote, local, TransferOptions{}); err != nil {
-		t.Fatal(err)
-	}
-	assertBytes(t, local, data)
 }
 
 func TestTransferChunkBoundaries(t *testing.T) {
@@ -303,24 +239,6 @@ func TestTransferRejectsSameFileAndCancellation(t *testing.T) {
 	}
 }
 
-func TestUploadResumeDoesNotOverwriteAfterSizeError(t *testing.T) {
-	dir := t.TempDir()
-	source := filepath.Join(dir, "source")
-	remote := filepath.Join(dir, "remote")
-	if err := os.WriteFile(source, []byte("new contents"), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(remote, []byte("keep"), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	sizeErr := errors.New("size unavailable")
-	destination := &failingSizeFS{FileSystem: New(), err: sizeErr}
-	if _, err := Upload(context.Background(), source, destination, remote, TransferOptions{Resume: true}); !errors.Is(err, sizeErr) {
-		t.Fatalf("Upload error = %v", err)
-	}
-	assertBytes(t, remote, []byte("keep"))
-}
-
 func TestFinishTransferCountsPartialWriteBeforeError(t *testing.T) {
 	writeErr := errors.New("write failed")
 	target := &errorAfterWrite{err: writeErr}
@@ -363,15 +281,6 @@ func (w *errorAfterWrite) Sync() error {
 
 func (w *errorAfterWrite) Close() error {
 	return nil
-}
-
-type failingSizeFS struct {
-	*FileSystem
-	err error
-}
-
-func (f *failingSizeFS) Size(context.Context, string) (int64, error) {
-	return 0, f.err
 }
 
 func transferData(size int) []byte {

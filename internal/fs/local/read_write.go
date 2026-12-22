@@ -6,6 +6,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"time"
 
 	"github.com/Hello-CTF/NexTerm/internal/transport/base"
 )
@@ -120,12 +121,17 @@ func (f *FileSystem) OpenRead(ctx context.Context, path string) (base.RemoteRead
 		_ = file.Close()
 		return nil, err
 	}
-	return &reader{file: file, size: info.Size()}, nil
+	return &reader{file: file, size: info.Size(), modTime: info.ModTime()}, nil
 }
 
 type reader struct {
-	file *os.File
-	size int64
+	file    *os.File
+	size    int64
+	modTime time.Time
+}
+
+func (r *reader) ModTime() time.Time {
+	return r.modTime
 }
 
 func (r *reader) Read(p []byte) (int, error) {

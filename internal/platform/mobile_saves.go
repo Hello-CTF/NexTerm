@@ -87,6 +87,11 @@ func (m *MobileSaves) contains(path string) bool {
 	return err == nil && filepath.IsAbs(path) && rel != "." && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator))
 }
 
+// Tracks reports whether path belongs to the ledger.
+func (m *MobileSaves) Tracks(path string) bool {
+	return m != nil && m.contains(path)
+}
+
 func (m *MobileSaves) entryPath(path string) string {
 	sum := sha256.Sum256([]byte(filepath.Clean(path)))
 	return filepath.Join(m.ledger, hex.EncodeToString(sum[:16])+".json")
@@ -107,8 +112,23 @@ func (m *MobileSaves) put(save MobileSave) error {
 	})
 }
 
+// publicName is the name to publish path under: its place below the root, without the folder of its own that a save
+// gets. A folder download keeps its structure that way.
+func (m *MobileSaves) publicName(path string) string {
+	rel, err := filepath.Rel(m.root, path)
+	if err != nil {
+		return filepath.Base(path)
+	}
+	name := filepath.ToSlash(rel)
+	if match := mobileSaveTarget.FindStringSubmatch(name); match != nil {
+		return match[2]
+	}
+	return name
+}
+
 // Begin records that this process starts writing path. The returned function must be called when it stops, saying
-// whether the file is complete; a file that is not stays for a resume.
+// whether the file is complete; a file that is not stays for a resume. The file exists from here on, with its folder:
+// publishing another file of a folder download removes the folders that leaves empty.
 func (m *MobileSaves) Begin(path string) (end func(complete bool)) {
 	if m == nil || !m.contains(path) {
 		return func(bool) {}
@@ -117,22 +137,43 @@ func (m *MobileSaves) Begin(path string) (end func(complete bool)) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	m.active[path] = true
+	createWithParents(path)
+	name := m.publicName(path)
 	// Without the entry the save itself still works; only its recovery is lost.
-	_ = m.put(MobileSave{Path: path, Name: filepath.Base(path), State: MobileSaveActive})
+	_ = m.put(MobileSave{Path: path, Name: name, State: MobileSaveActive})
 	return func(complete bool) {
 		m.mu.Lock()
 		defer m.mu.Unlock()
 		delete(m.active, path)
 		if complete {
-			_ = m.put(MobileSave{Path: path, Name: filepath.Base(path), State: MobileSaveReady})
+			_ = m.put(MobileSave{Path: path, Name: name, State: MobileSaveReady})
 			return
 		}
-		if _, err := os.Lstat(path); errors.Is(err, fs.ErrNotExist) {
+		if info, err := os.Lstat(path); errors.Is(err, fs.ErrNotExist) || (err == nil && info.Mode().IsRegular() && info.Size() == 0) {
+			_ = os.Remove(path)
 			_ = os.Remove(m.entryPath(path))
 			m.removeEmptyParents(path)
 			return
 		}
-		_ = m.put(MobileSave{Path: path, Name: filepath.Base(path), State: MobileSaveFailed})
+		_ = m.put(MobileSave{Path: path, Name: name, State: MobileSaveFailed})
+	}
+}
+
+// createWithParents leaves an existing file as it is. The page may delete the folder between its creation and that of
+// the file. A lasting error shows up when the download opens the file.
+func createWithParents(path string) {
+	for range 5 {
+		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+			return
+		}
+		file, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE, 0o600)
+		if err == nil {
+			_ = file.Close()
+			return
+		}
+		if !errors.Is(err, fs.ErrNotExist) {
+			return
+		}
 	}
 }
 

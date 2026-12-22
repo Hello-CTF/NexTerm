@@ -57,6 +57,14 @@
     publishDownload: (requestId, path, name, mime) => request("publishDownload", [requestId, path, name, mime]),
     deleteDownload: (path) => request("deleteDownload", [path]),
     shareFile: (pathOrUri, mime) => request("shareFile", [pathOrUri, mime]),
+    downloadFolderState: (name) => request("downloadFolderState", [name]),
+    createDownloadFolder: (path) => request("createDownloadFolder", [path]),
+    // Uploads of whole folders (DocumentFolders.java).
+    pickFolder: () => request("pickFolder", []),
+    listFolder: (token) => request("listFolder", [token]),
+    copyDocument: (token, index) => request("copyDocument", [token, index]),
+    cancelDocument: (token, index) => request("cancelDocument", [token, index]),
+    releaseFolder: (token) => request("releaseFolder", [token]),
     setSystemBarsLight: (light) => request("setSystemBarsLight", [light]),
   };
 })();

@@ -471,6 +471,10 @@
     "one": "The account has {length} workspace. Check its targets before restoring:\n\n{join}\n\nRestoring keeps the workspace and its tabs but does not start old connections. Confirm the targets in each workspace, then reconnect manually.",
     "other": "The account has {length} workspaces. Check their targets before restoring:\n\n{join}\n\nRestoring keeps the workspaces and their tabs but does not start old connections. Confirm the targets in each workspace, then reconnect manually."
   },
+  "The folder has more than {limit} items; upload it in smaller parts": {
+    "one": "The folder has more than {limit} item; upload it in smaller parts",
+    "other": "The folder has more than {limit} items; upload it in smaller parts"
+  },
   "The match cannot exceed {bytes} bytes": {
     "one": "The match cannot exceed {bytes} byte",
     "other": "The match cannot exceed {bytes} bytes"
@@ -691,6 +695,10 @@
     "one": "{count} item not imported",
     "other": "{count} items not imported"
   },
+  "{count} items of the folder cannot be uploaded; the transfer list shows why": {
+    "one": "{count} item of the folder cannot be uploaded; the transfer list shows why",
+    "other": "{count} items of the folder cannot be uploaded; the transfer list shows why"
+  },
   "{count} items on the server": {
     "one": "{count} item on the server",
     "other": "{count} items on the server"
@@ -830,6 +838,10 @@
   "{failed}/{length} terminals failed to end": {
     "one": "{failed}/{length} terminal failed to end",
     "other": "{failed}/{length} terminals failed to end"
+  },
+  "{finished} of {count} files": {
+    "one": "{finished} of {count} file",
+    "other": "{finished} of {count} files"
   },
   "{floor} days": {
     "one": "{floor} day",
