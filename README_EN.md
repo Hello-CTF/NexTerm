@@ -68,6 +68,8 @@ The desktop app checks for updates and verifies their Minisign signature before 
 3. Optionally add any OpenAI-compatible model, or a Claude model through the Anthropic Messages API, in Settings → Model.
 4. Optionally sign in to a server in Settings → Account and sync to sync across devices.
 
+On phones and tablets, long-press in a terminal to select text, drag the handles at both ends to adjust it, then copy, paste or ask AI. Paste, uploading files or photos, multi-line commands and exporting output are in the ⋯ menu of the terminal toolbar. On a phone in landscape, the arrow at the end of the tab strip opens the sidebar together with the navigation bar.
+
 ## Deploy the server
 
 On a glibc-based Linux with systemd (amd64 / arm64), run:

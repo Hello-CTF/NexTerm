@@ -1,5 +1,6 @@
 /** @vitest-environment jsdom */
 
+import { stubCoarsePointer } from "../lib/coarsePointer";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, createElement } from "react";
 import { EditorView } from "@codemirror/view";
@@ -221,6 +222,26 @@ describe("DbPanel Redis console arguments and history", () => {
     expect(cmdInput().value).toBe("GET b");
     pressKey(cmdInput(), "ArrowDown");
     expect(cmdInput().value).toBe("GET dr");
+  });
+
+  it("recalls earlier commands with a button on touch, where the keyboard has no arrows", async () => {
+    stubCoarsePointer();
+    try {
+      mountRedis();
+      await expandConsole();
+      for (const command of ["GET a", "GET b"]) {
+        setInputValue(cmdInput(), command);
+        pressEnter(cmdInput());
+        await flushUntil(() => mocks.redisCommand.mock.calls.at(-1)?.[1]?.join(" ") === command);
+      }
+      const previous = mounted!.container.querySelector<HTMLButtonElement>('button[aria-label="Previous command"]')!;
+      click(previous);
+      expect(cmdInput().value).toBe("GET b");
+      click(previous);
+      expect(cmdInput().value).toBe("GET a");
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 });
 
@@ -462,6 +483,21 @@ describe("DbPanel SQL statement under the cursor", () => {
 });
 
 describe("DbPanel MySQL copy-CSV feedback", () => {
+  it("opens a shortened cell in place when it is tapped, on touch only", async () => {
+    stubCoarsePointer();
+    try {
+      await runQuery();
+      const cell = () => mounted!.container.querySelector<HTMLElement>("td[title='42']")!;
+      expect(cell().classList.contains("truncate")).toBe(true);
+      click(cell());
+      expect(cell().classList.contains("truncate")).toBe(false);
+      click(cell());
+      expect(cell().classList.contains("truncate")).toBe(true);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   async function runQuery(): Promise<void> {
     mountMysql();
     await flushUntil(() => mounted!.container.querySelector(".cm-content") !== null);

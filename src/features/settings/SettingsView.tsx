@@ -892,7 +892,7 @@ export function SettingsView({ active = true }: { active?: boolean }) {
                     </button>
                   ))}
                 </div>
-                <p className="nx-hint mt-1.5">{t("When a terminal program captures the mouse, hold Shift, or right-click and choose \"Open link\".")}</p>
+                <p className="nx-hint mt-1.5">{isTouchShell() ? t("Long-press a link in the terminal to open or copy it.") : t("When a terminal program captures the mouse, hold Shift, or right-click and choose \"Open link\".")}</p>
               </div>
               <PortDiscoverySetting />
               <div>

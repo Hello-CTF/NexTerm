@@ -12,6 +12,7 @@ import { StatusBar, type StatusBarProps } from "./StatusBar";
 import { ToastStack } from "./ToastStack";
 import { type ShellLayout } from "./useShell";
 import { WorkspaceBody, type WorkspaceBodyProps } from "./WorkspaceBody";
+import "./landscapeRail.css";
 import { t } from "../../i18n";
 
 // ShellParts is everything the app controller hands to a shell; each shell decides the chrome around it.
@@ -55,6 +56,7 @@ export function ShellFrame({
       data-nx-keys={terminalKeysVisible ? "true" : undefined}
       data-nx-ai={aiToast ?? undefined}
       data-nx-landscape-full={layout.landscapeFull ? "true" : undefined}
+      data-nx-rail-drawer={layout.landscapeFull && rail.leftDockOpen ? "true" : undefined}
       style={{ "--nx-right-w": `${rightWidth}px` } as CSSProperties}
       onDoubleClick={onDoubleClick}
     >
@@ -72,7 +74,7 @@ export function ShellFrame({
         <AutoSync />
       </Lazy>
 
-      <div className="flex min-h-0 flex-1">
+      <div className="nx-shell-row flex min-h-0 flex-1">
         <AppRail {...rail} />
 
         <div className="flex min-w-0 flex-1 flex-col">

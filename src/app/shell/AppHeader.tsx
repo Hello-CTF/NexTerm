@@ -11,6 +11,7 @@ import {
 import { type SessionInfo } from "../../ipc/commands";
 import { wailsDragRegionStyle, wailsNoDragRegionStyle } from "../platform";
 import { formatBinding, useKeybindings } from "../keybindings";
+import { isTouchShell } from "./shellMode";
 import { useShell } from "./useShell";
 import { useAssetProductionClassification } from "../../features/production/productionSettings";
 import { InboxButton } from "../../features/inbox/InboxButton";
@@ -162,7 +163,9 @@ export function AppHeader({
           className="nx-header-hint text-xs text-neutral-500"
           data-wails-drag-region style={wailsDragRegionStyle}
         >
-          {t("No workspaces yet. Double-click an asset on the left to connect to a host.")}
+          {isTouchShell()
+            ? t("No workspaces yet. Open the asset list and double-tap an asset to connect to a host.")
+            : t("No workspaces yet. Double-click an asset on the left to connect to a host.")}
         </span>
       )}
       <div className="nx-spacer" data-wails-drag-region style={wailsDragRegionStyle} />

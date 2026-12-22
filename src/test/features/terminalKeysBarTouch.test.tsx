@@ -255,3 +255,21 @@ describe("key bar dialogs and the soft keyboard", () => {
     expect(document.activeElement).toBe(commands);
   });
 });
+
+describe("TerminalKeysBar Paste key", () => {
+  it("pastes without taking focus and releases a pressed modifier", () => {
+    const onPaste = vi.fn();
+    mounted = mount(createElement(TerminalKeysBar, { onSend: () => {}, onFocus: () => {}, onPaste }));
+    click(keyByLabel("Ctrl"));
+    expect(getStickyModifiers().ctrl).toBe(true);
+    expect(pointer(byAria("Paste"), "pointerdown").defaultPrevented).toBe(true);
+    click(byAria("Paste"));
+    expect(onPaste).toHaveBeenCalledTimes(1);
+    expect(getStickyModifiers().ctrl).toBe(false);
+  });
+
+  it("is absent where nothing can be pasted", () => {
+    renderBar();
+    expect(document.querySelector('button[aria-label="Paste"]')).toBeNull();
+  });
+});

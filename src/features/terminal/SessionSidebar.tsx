@@ -17,6 +17,8 @@ export interface SessionSidebarProps {
   visible: boolean;
   // Already wired command block panel, or null when this terminal records no command blocks.
   commandBlocks: ReactNode | null;
+  // Shown in a dialog instead of beside the terminal, which brings its own title, close button and width.
+  sheet?: boolean;
   onClose: () => void;
 }
 
@@ -63,7 +65,7 @@ function FileRow({ path, onClick }: { path: string; onClick: () => void }) {
   );
 }
 
-export function SessionSidebar({ workspaceId, storeTabId, kernelTabId, title, visible, commandBlocks, onClose }: SessionSidebarProps) {
+export function SessionSidebar({ workspaceId, storeTabId, kernelTabId, title, visible, commandBlocks, sheet = false, onClose }: SessionSidebarProps) {
   const workspace = useUi((s) => (workspaceId ? s.workspaces.find((w) => w.id === workspaceId) : undefined));
   const [portsOpen, setPortsOpen] = useState(true);
   const entries = useClosedTabs((s) => s.stack.entries);
@@ -93,7 +95,12 @@ export function SessionSidebar({ workspaceId, storeTabId, kernelTabId, title, vi
   const hostWorkspace = isHostWorkspace(workspace);
   // A terminal-only host (Telnet) has no command channel for the port list and no files.
   const hostTools = hostToolsSupported(workspace?.assetKind);
+  // What opens elsewhere would stay hidden behind the dialog.
+  const leave = () => {
+    if (sheet) onClose();
+  };
   const openExplorer = () => {
+    leave();
     const ui = useUi.getState();
     ui.setLeftOverride(null);
     ui.setLeftOpen(true);
@@ -101,6 +108,7 @@ export function SessionSidebar({ workspaceId, storeTabId, kernelTabId, title, vi
 
   const referenceTerminal = () => {
     if (!kernelTabId) return;
+    leave();
     const ui = useUi.getState();
     ui.queueAiRef({ id: `tab:${storeTabId}`, kind: "tab", label: title, detail: t("Terminals of {hostName}", { hostName }), refId: kernelTabId });
     ui.setRightOpen(true);
@@ -110,8 +118,13 @@ export function SessionSidebar({ workspaceId, storeTabId, kernelTabId, title, vi
     <aside
       role="complementary"
       aria-label={t("Session sidebar")}
-      className="flex h-full w-[280px] min-w-0 shrink-0 flex-col overflow-x-hidden border-l border-neutral-800/60 bg-neutral-950 @max-[560px]:hidden"
+      className={
+        sheet
+          ? "flex min-w-0 flex-col overflow-x-hidden pointer-coarse:[&_button]:min-h-11"
+          : "flex h-full w-[280px] min-w-0 shrink-0 flex-col overflow-x-hidden border-l border-neutral-800/60 bg-neutral-950 @max-[560px]:hidden"
+      }
     >
+      {!sheet && (
       <div className="nx-panel-head flex h-[31px] shrink-0 items-center gap-1.5 border-b border-neutral-800/60 px-2.5">
         <span className="min-w-0 truncate text-[11.5px] font-semibold text-neutral-200" title={hostName}>
           {t("Session sidebar")}
@@ -121,9 +134,10 @@ export function SessionSidebar({ workspaceId, storeTabId, kernelTabId, title, vi
           <IconClose size={12} />
         </button>
       </div>
+      )}
 
       {hostTools && (
-      <div className="shrink-0 overflow-y-auto border-b border-neutral-800/60 max-h-[45%]">
+      <div className={`shrink-0 border-b border-neutral-800/60 ${sheet ? "" : "max-h-[45%] overflow-y-auto"}`}>
         {portsOpen ? (
           <div className="p-2">
             <PortsSection workspace={workspace} visible={visible} hostName={hostName} />
@@ -153,7 +167,7 @@ export function SessionSidebar({ workspaceId, storeTabId, kernelTabId, title, vi
               <div>
                 <div className="text-[10.5px] text-neutral-500">{t("Opened")}</div>
                 {openFiles.map((f) => (
-                  <FileRow key={f.tabId} path={f.path} onClick={() => useUi.getState().setActiveTab(f.tabId)} />
+                  <FileRow key={f.tabId} path={f.path} onClick={() => { leave(); useUi.getState().setActiveTab(f.tabId); }} />
                 ))}
               </div>
             )}
@@ -161,7 +175,7 @@ export function SessionSidebar({ workspaceId, storeTabId, kernelTabId, title, vi
               <div>
                 <div className="text-[10.5px] text-neutral-500">{t("Recently closed")}</div>
                 {closedFiles.map((e) => (
-                  <FileRow key={e.key} path={e.path ?? ""} onClick={() => void restoreClosedTab(e.key)} />
+                  <FileRow key={e.key} path={e.path ?? ""} onClick={() => { leave(); void restoreClosedTab(e.key); }} />
                 ))}
               </div>
             )}

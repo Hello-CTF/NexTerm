@@ -27,6 +27,7 @@ import { statementAtCursor } from "./sqlStatements";
 import { parseRedisArgs } from "./redisArgs";
 import { CommandHistory } from "./commandHistory";
 import { modHint } from "../../app/platform";
+import { useCoarsePointer } from "../../app/shell";
 import {
   IconChevronUp,
   IconDatabase,
@@ -953,6 +954,9 @@ function ResultTable({
   onShowProblems: () => void;
 }) {
   const pushToast = useUi((s) => s.pushToast);
+  // A cell shows its beginning and the rest on hover; a finger opens it in place instead.
+  const coarse = useCoarsePointer();
+  const [openCell, setOpenCell] = useState<{ result: QueryResult; key: string } | null>(null);
   if (result.error) {
     return (
       <SqlErrorView
@@ -998,11 +1002,20 @@ function ResultTable({
         <tbody>
           {result.rows.map((row, i) => (
             <tr key={i}>
-              {row.map((cell, j) => (
-                <td key={j} className="nx-mono max-w-64 truncate" title={String(cell ?? "NULL")}>
-                  {cell === null ? <span className="text-neutral-500">NULL</span> : String(cell)}
-                </td>
-              ))}
+              {row.map((cell, j) => {
+                const key = `${i}:${j}`;
+                const open = coarse && openCell?.result === result && openCell.key === key;
+                return (
+                  <td
+                    key={j}
+                    className={`nx-mono max-w-64 ${open ? "whitespace-pre-wrap break-all" : "truncate"}`}
+                    title={String(cell ?? "NULL")}
+                    onClick={coarse ? () => setOpenCell(open ? null : { result, key }) : undefined}
+                  >
+                    {cell === null ? <span className="text-neutral-500">NULL</span> : String(cell)}
+                  </td>
+                );
+              })}
             </tr>
           ))}
         </tbody>
@@ -1060,6 +1073,7 @@ function RedisView({ connId }: { connId: string }) {
   const [cmdOut, setCmdOut] = useState("");
   const [consoleOpen, setConsoleOpen] = useState(false);
   const historyRef = useRef(new CommandHistory());
+  const coarse = useCoarsePointer();
   const consoleScrollRef = useRef<HTMLDivElement>(null);
   const consolePanelId = useId();
   const scanRequestRef = useRef(0);
@@ -1344,6 +1358,21 @@ function RedisView({ connId }: { connId: string }) {
                 }}
                 aria-label={tr("Redis command")}
               />
+              {/* The arrow keys recall earlier commands; a soft keyboard has none. */}
+              {coarse && (
+                <button
+                  type="button"
+                  className="nx-icon-btn min-h-11 min-w-11 shrink-0"
+                  aria-label={tr("Previous command")}
+                  onPointerDown={(event) => event.preventDefault()}
+                  onClick={() => {
+                    const entry = historyRef.current.older(cmdText);
+                    if (entry !== null) setCmdText(entry);
+                  }}
+                >
+                  <IconChevronUp size={13} />
+                </button>
+              )}
               <button className="nx-btn nx-btn-sm" onClick={() => void runCmd()}>
                 {tr("Run")}
               </button>

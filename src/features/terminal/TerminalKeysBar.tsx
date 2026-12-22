@@ -1,14 +1,11 @@
 import {
   useEffect,
-  useLayoutEffect,
   useRef,
   useState,
-  type KeyboardEvent as ReactKeyboardEvent,
   type MutableRefObject,
   type ReactNode,
-  type RefObject,
 } from "react";
-import { createPortal, flushSync } from "react-dom";
+import { flushSync } from "react-dom";
 import {
   TERMINAL_KEY_CATALOG,
   formatKeySequence,
@@ -19,8 +16,8 @@ import {
   useTerminalKeyConfig,
   type TerminalKeySpec,
 } from "./terminalKeys";
-import { IconArrowDown, IconArrowUp, IconClose, IconEdit, IconKeyboard, IconKeyboardHide, IconSettings } from "../../ui/icons";
-import { isImeKeyEvent, trapOverlayTab, useOverlayFocus } from "../../ui/DialogHost";
+import { IconArrowDown, IconArrowUp, IconEdit, IconInsert, IconKeyboard, IconKeyboardHide, IconSettings } from "../../ui/icons";
+import { BarDialog } from "./BarDialog";
 import { isImeEnter } from "../../ui/imeEnter";
 import { dismissSoftKeyboard, isSoftKeyboardOpen } from "../../ui/softKeyboard";
 import { describeError } from "../../ui/errorText";
@@ -48,6 +45,8 @@ export interface TerminalKeysBarProps {
    * sends it as a paste (bracketed when enabled); without this prop the text and Enter are sent as plain bytes.
    */
   onSendText?: (text: string, submit: boolean) => void;
+  /** Pastes the clipboard into the terminal; the bar shows a Paste key for it. */
+  onPaste?: () => void;
   /** Receives the buffered input field so a tap on the terminal can focus it. */
   composerRef?: MutableRefObject<HTMLInputElement | null>;
   broadcastCount?: number;
@@ -66,80 +65,7 @@ const COMPOSITION_COMMIT_FALLBACK_MS = 300;
 // Keys that a held press repeats, like a hardware keyboard: cursor movement and paging.
 const REPEATABLE_KEY_IDS = new Set(["up", "down", "left", "right", "pageup", "pagedown"]);
 
-function BarDialog({
-  label,
-  onClose,
-  skipReturnFocus = false,
-  initialFocus,
-  footer,
-  children,
-}: {
-  label: string;
-  onClose: () => void;
-  /** Set when the caller moves focus itself on close, so the dialog does not return it to the bar button. */
-  skipReturnFocus?: boolean;
-  initialFocus?: RefObject<HTMLElement | null>;
-  footer?: ReactNode;
-  children: ReactNode;
-}) {
-  const modalRef = useRef<HTMLDivElement>(null);
-  const layer = useOverlayFocus(true, modalRef, {
-    initialFocus: initialFocus ? () => initialFocus.current : undefined,
-  });
-
-  useLayoutEffect(() => {
-    if (skipReturnFocus) layer.setReturnFocus(null);
-  }, [layer, skipReturnFocus]);
-
-  useEffect(() => {
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key !== "Escape" || event.repeat || isImeKeyEvent(event) || !layer.isTopmost()) return;
-      event.preventDefault();
-      event.stopImmediatePropagation();
-      onClose();
-    };
-    window.addEventListener("keydown", onKey, true);
-    return () => window.removeEventListener("keydown", onKey, true);
-  }, [layer, onClose]);
-
-  const onModalKeyDown = (event: ReactKeyboardEvent<HTMLDivElement>) => {
-    event.stopPropagation();
-    if (event.key === "Escape" && !event.repeat && !isImeKeyEvent(event)) {
-      event.preventDefault();
-      onClose();
-      return;
-    }
-    if (layer.isTopmost()) trapOverlayTab(event, modalRef.current);
-  };
-
-  return createPortal(
-    <div className="nx-overlay" onClick={onClose}>
-      <div
-        ref={modalRef}
-        className="nx-modal nx-modal-sm"
-        role="dialog"
-        aria-modal="true"
-        aria-label={label}
-        tabIndex={-1}
-        onClick={(event) => event.stopPropagation()}
-        onKeyDown={onModalKeyDown}
-      >
-        <div className="nx-modal-header">
-          <span className="truncate">{label}</span>
-          <div className="nx-spacer" />
-          <button type="button" className="nx-icon-btn nx-icon-btn-sm" aria-label={t("Close {label}", { label })} onClick={onClose}>
-            <IconClose size={12} />
-          </button>
-        </div>
-        <div className="nx-modal-body">{children}</div>
-        {footer && <div className="nx-modal-footer">{footer}</div>}
-      </div>
-    </div>,
-    document.body,
-  );
-}
-
-export function TerminalKeysBar({ onSend, onFocus, onSendText, composerRef, broadcastCount, voiceButton }: TerminalKeysBarProps) {
+export function TerminalKeysBar({ onSend, onFocus, onSendText, onPaste, composerRef, broadcastCount, voiceButton }: TerminalKeysBarProps) {
   // Ctrl/Alt latch for the next key: a key on this bar or a character typed on the system keyboard.
   const { ctrl: ctrlActive, alt: altActive } = useStickyModifiers();
   const { ctrl: ctrlLocked, alt: altLocked } = useLockedStickyModifiers();
@@ -543,6 +469,21 @@ export function TerminalKeysBar({ onSend, onFocus, onSendText, composerRef, broa
         >
           Alt
         </button>
+        {onPaste && (
+          <button
+            type="button"
+            className="nx-terminal-key"
+            title={t("Paste the clipboard")}
+            aria-label={t("Paste")}
+            onPointerDown={keepFocus}
+            onClick={() => {
+              clearModifiers();
+              onPaste();
+            }}
+          >
+            <IconInsert size={15} />
+          </button>
+        )}
         {keys.map((key) => {
           const repeat = REPEATABLE_KEY_IDS.has(key.id) ? autoRepeat.bind(repeatKey(key)) : null;
           return (

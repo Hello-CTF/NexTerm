@@ -13,7 +13,7 @@ const OVERFLOW_SEPARATOR_PX = 1;
 
 // Entries keep their place in this order when the rail is too short for all of them; unknown keys come last.
 const PRIORITY = [
-  "settings", "assets", "home", "credentials", "ai-console",
+  "settings", "assets", "palette", "workspaces", "home", "credentials", "assistant", "ai-console",
   "background", "docker", "host-detail", "forward", "logs", "mount",
   "history", "ai-workbench", "db", "devices", "audit",
 ];

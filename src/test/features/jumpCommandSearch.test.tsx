@@ -1,5 +1,6 @@
 /** @vitest-environment jsdom */
 
+import { stubCoarsePointer } from "../lib/coarsePointer";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, createElement } from "react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
@@ -276,6 +277,27 @@ describe("jump palette command history search", () => {
     expect(text).toBe("docker ps 1");
     expect(text).not.toMatch(/[\r\n]/);
     expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it("offers an insert button per row on touch, which no mouse user sees", async () => {
+    const insertButton = (view: MountedView) => view.container.querySelector<HTMLButtonElement>('button[aria-label="Insert into terminal: docker ps 1"]');
+    const plain = await mountPalette();
+    await typeCommand(plain, ">docker");
+    await waitForRendered(() => expect(rowTexts(plain)).toHaveLength(1));
+    expect(insertButton(plain)).toBeNull();
+    plain.unmount();
+
+    stubCoarsePointer();
+    try {
+      const view = await mountPalette();
+      await typeCommand(view, ">docker");
+      await waitForRendered(() => expect(insertButton(view)).not.toBeNull());
+      act(() => insertButton(view)!.click());
+      await waitForRendered(() => expect(mocks.write).toHaveBeenCalledTimes(1));
+      expect(new TextDecoder().decode((mocks.write.mock.calls[0] as [string, Uint8Array])[1])).toBe("docker ps 1");
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 
   it("refuses to fill a multi-line command and offers to copy it", async () => {

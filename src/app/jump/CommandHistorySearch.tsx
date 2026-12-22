@@ -8,9 +8,10 @@ import { formatTranscriptTime } from "../../features/terminal/transcriptText";
 import { isEditableTarget } from "../../ui/DialogHost";
 import { copyText } from "../../ui/clipboard";
 import { describeError } from "../../ui/errorText";
-import { IconLoader } from "../../ui/icons";
+import { IconInsert, IconLoader } from "../../ui/icons";
 import { Select } from "../../ui/Select";
 import { useTerminalCwd } from "../../features/files/cwdFollow";
+import { useCoarsePointer } from "../shell";
 import { useUi } from "../store";
 import {
   activeTerminal,
@@ -179,6 +180,8 @@ export function CommandHistorySearch({
     onClose();
   };
 
+  // Shift+Enter and Shift+click insert a command; a finger has neither.
+  const touch = useCoarsePointer();
   const activeIndex = items.length === 0 ? -1 : Math.min(cursor, items.length - 1);
   const optionId = (index: number) => `${listId}-option-${index}`;
 
@@ -248,45 +251,57 @@ export function CommandHistorySearch({
       </div>
       <div ref={listRef} id={listId} className="max-h-[340px] overflow-y-auto p-1.5" role="listbox" aria-label={t("Command history results")} tabIndex={-1}>
         {items.map((entry, index) => (
-          <button
-            key={entry.id}
-            id={optionId(index)}
-            type="button"
-            role="option"
-            aria-selected={index === activeIndex}
-            tabIndex={-1}
-            data-testid="command-history-row"
-            data-row-index={index}
-            className={`nx-command-item ${index === activeIndex ? "is-active" : ""}`}
-            onMouseEnter={() => setCursor(index)}
-            onMouseDown={(event) => event.preventDefault()}
-            onClick={(event) => (event.shiftKey ? fillTerminal(entry) : openReplay(entry))}
-          >
-            <span className="flex min-w-0 flex-1 flex-col">
-              <span className="truncate font-mono text-[12px]" title={entry.command}>
-                {entry.command}
+          <div key={entry.id} role="presentation" className={touch ? "flex items-center gap-1" : "contents"}>
+            <button
+              id={optionId(index)}
+              type="button"
+              role="option"
+              aria-selected={index === activeIndex}
+              tabIndex={-1}
+              data-testid="command-history-row"
+              data-row-index={index}
+              className={`nx-command-item ${touch ? "min-w-0 flex-1" : ""} ${index === activeIndex ? "is-active" : ""}`}
+              onMouseEnter={() => setCursor(index)}
+              onMouseDown={(event) => event.preventDefault()}
+              onClick={(event) => (event.shiftKey ? fillTerminal(entry) : openReplay(entry))}
+            >
+              <span className="flex min-w-0 flex-1 flex-col">
+                <span className="truncate font-mono text-[12px]" title={entry.command}>
+                  {entry.command}
+                </span>
+                {entry.cwd && (
+                  <span className="nx-command-hint truncate font-mono text-[10.5px]" title={entry.cwd} data-testid="command-history-cwd">
+                    {entry.cwd}
+                  </span>
+                )}
               </span>
-              {entry.cwd && (
-                <span className="nx-command-hint truncate font-mono text-[10.5px]" title={entry.cwd} data-testid="command-history-cwd">
-                  {entry.cwd}
+              <span className="nx-command-hint max-w-[120px] shrink-0 truncate text-[11px]">
+                {hostLabelFor(entry.assetId, assets)}
+              </span>
+              <span className="nx-command-hint shrink-0 text-[11px]">{formatTranscriptTime(entry.startedAt)}</span>
+              {entry.exitCode === null ? (
+                <span className="nx-command-hint w-6 shrink-0 text-center text-[11px]" title={t("No exit code recorded")}>—</span>
+              ) : (
+                <span
+                  className={`shrink-0 text-center text-[11px] ${entry.exitCode === 0 ? "nx-command-hint w-6" : "nx-badge nx-badge-red"}`}
+                  title={t("Exit code {exitCode}", { exitCode: entry.exitCode })}
+                >
+                  {entry.exitCode}
                 </span>
               )}
-            </span>
-            <span className="nx-command-hint max-w-[120px] shrink-0 truncate text-[11px]">
-              {hostLabelFor(entry.assetId, assets)}
-            </span>
-            <span className="nx-command-hint shrink-0 text-[11px]">{formatTranscriptTime(entry.startedAt)}</span>
-            {entry.exitCode === null ? (
-              <span className="nx-command-hint w-6 shrink-0 text-center text-[11px]" title={t("No exit code recorded")}>—</span>
-            ) : (
-              <span
-                className={`shrink-0 text-center text-[11px] ${entry.exitCode === 0 ? "nx-command-hint w-6" : "nx-badge nx-badge-red"}`}
-                title={t("Exit code {exitCode}", { exitCode: entry.exitCode })}
+            </button>
+            {touch && (
+              <button
+                type="button"
+                className="nx-icon-btn min-h-11 min-w-11 shrink-0"
+                aria-label={t("Insert into terminal: {command}", { command: entry.command })}
+                onMouseDown={(event) => event.preventDefault()}
+                onClick={() => fillTerminal(entry)}
               >
-                {entry.exitCode}
-              </span>
+                <IconInsert size={15} />
+              </button>
             )}
-          </button>
+          </div>
         ))}
         {loading && (
           <div role="status" className="nx-command-empty flex items-center justify-center gap-2 px-4 py-6 text-xs">
@@ -312,7 +327,7 @@ export function CommandHistorySearch({
           </div>
         )}
       </div>
-      <div id={helpId} className="nx-command-help flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-neutral-800/70 bg-neutral-950/40 px-4 py-2 text-[10.5px]">
+      <div id={helpId} className="nx-command-help pointer-coarse:hidden flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-neutral-800/70 bg-neutral-950/40 px-4 py-2 text-[10.5px]">
         <span className="flex items-center gap-1.5">
           <span className="nx-kbd">↑</span>
           <span className="nx-kbd">↓</span> {t("Select")}

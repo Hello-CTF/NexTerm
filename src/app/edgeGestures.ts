@@ -5,6 +5,8 @@ import { registerDockBackHandler } from "./androidBack";
 
 const EDGE_PX = 20;
 const SWIPE_MIN_PX = 32;
+// A finger that rested this long before moving is a long press, which selects text in a terminal.
+const SWIPE_START_MS = 450;
 
 // edgeZoneLimits is how far from each screen edge a touch still starts a drawer swipe: EDGE_PX past the display
 // cutout (landscape safe area) or the system back-gesture strip, whichever reaches further in, so the zone stays
@@ -34,6 +36,8 @@ export function useEdgeGestures(handlers: EdgeGestureHandlers): void {
     if (!isTouchShell()) return;
     let startX = 0;
     let startY = 0;
+    let startedAt = 0;
+    let swiping = false;
     let edge: "left" | "right" | null = null;
     let startTarget: EventTarget | null = null;
 
@@ -47,9 +51,11 @@ export function useEdgeGestures(handlers: EdgeGestureHandlers): void {
       startX = t.clientX;
       startY = t.clientY;
       startTarget = e.target;
+      startedAt = performance.now();
+      swiping = false;
       const zone = edgeZoneLimits(window.innerWidth);
       edge =
-        ref.current.openDisabled
+        ref.current.openDisabled || (e.target instanceof Element && e.target.closest(".nx-touch-handle"))
           ? null
           : startX <= zone.left ? "left" : startX >= zone.right ? "right" : null;
     };
@@ -59,6 +65,13 @@ export function useEdgeGestures(handlers: EdgeGestureHandlers): void {
       if (!t) return;
       const dx = t.clientX - startX;
       const dy = t.clientY - startY;
+      if (!swiping && Math.hypot(dx, dy) > 8) {
+        swiping = true;
+        if (performance.now() - startedAt >= SWIPE_START_MS) {
+          edge = null;
+          return;
+        }
+      }
       // Intercept once the edge horizontal swipe is established, so xterm does not also treat it as text selection
       if (Math.abs(dx) > 8 && Math.abs(dx) > Math.abs(dy)) e.preventDefault();
     };
@@ -81,10 +94,11 @@ export function useEdgeGestures(handlers: EdgeGestureHandlers): void {
       else if (from === "left" && dx > 0) openLeft();
       else if (from === "right" && dx < 0) openRight();
     };
-    window.addEventListener("touchstart", onTouchStart, { passive: true });
-    window.addEventListener("touchmove", onTouchMove, { passive: false });
-    window.addEventListener("touchend", onTouchEnd, { passive: true });
-    window.addEventListener("touchcancel", reset, { passive: true });
+    // Capture phase: xterm stops the touches on its screen, and in landscape the terminal reaches the screen edge.
+    window.addEventListener("touchstart", onTouchStart, { capture: true, passive: true });
+    window.addEventListener("touchmove", onTouchMove, { capture: true, passive: false });
+    window.addEventListener("touchend", onTouchEnd, { capture: true, passive: true });
+    window.addEventListener("touchcancel", reset, { capture: true, passive: true });
     const offBack = registerDockBackHandler(() => {
       if (!ref.current.overlayDock) return false;
       ref.current.closeOverlay();
@@ -92,10 +106,10 @@ export function useEdgeGestures(handlers: EdgeGestureHandlers): void {
     });
     return () => {
       offBack();
-      window.removeEventListener("touchcancel", reset);
-      window.removeEventListener("touchstart", onTouchStart);
-      window.removeEventListener("touchmove", onTouchMove);
-      window.removeEventListener("touchend", onTouchEnd);
+      window.removeEventListener("touchcancel", reset, true);
+      window.removeEventListener("touchstart", onTouchStart, true);
+      window.removeEventListener("touchmove", onTouchMove, true);
+      window.removeEventListener("touchend", onTouchEnd, true);
     };
   }, []);
 }

@@ -56,6 +56,8 @@ vi.mock("../../ipc/events", () => ({
 }));
 vi.mock("../../ipc/env", () => ({ clientId: () => "me", WEB: false }));
 
+import { applyHardwareKeyboard, resetSystemInsetsForTest } from "../../app/shell/chromeInsets";
+import { stubCoarsePointer } from "../lib/coarsePointer";
 import { XtermView, type TerminalHandle } from "../../features/terminal/XtermView";
 import { clearStickyModifiers, toggleStickyModifier } from "../../features/terminal/terminalInput/stickyModifiers";
 
@@ -64,7 +66,7 @@ let container: HTMLDivElement | null = null;
 let sent: string[] = [];
 let handle: TerminalHandle | null = null;
 
-async function show(onTouchTap?: () => boolean): Promise<HTMLTextAreaElement> {
+async function show(onTouchTap?: () => boolean, onLinkMenu?: (request: { uri: string }) => void): Promise<HTMLTextAreaElement> {
   container = document.createElement("div");
   document.body.append(container);
   root = createRoot(container);
@@ -78,6 +80,7 @@ async function show(onTouchTap?: () => boolean): Promise<HTMLTextAreaElement> {
           handle = h;
         },
         onTouchTap,
+        onLinkMenu,
       }),
     );
   });
@@ -237,6 +240,29 @@ describe("direct input on a touch screen", () => {
   });
 });
 
+describe("keyboard copy mode on a touch screen", () => {
+  const press = (textarea: HTMLTextAreaElement) =>
+    act(() => {
+      textarea.dispatchEvent(new KeyboardEvent("keydown", { key: "X", code: "KeyX", ctrlKey: true, shiftKey: true, bubbles: true, cancelable: true }));
+    });
+  const copyMode = () => container!.querySelector('[data-testid="copy-mode"]');
+
+  afterEach(() => resetSystemInsetsForTest());
+
+  it("opens with an attached keyboard, also where nothing reports one", async () => {
+    stubCoarsePointer();
+    press(await show());
+    expect(copyMode()).not.toBeNull();
+  });
+
+  it("stays off while the platform reports that no keyboard is attached", async () => {
+    stubCoarsePointer();
+    applyHardwareKeyboard({ connected: false });
+    press(await show());
+    expect(copyMode()).toBeNull();
+  });
+});
+
 describe("terminal handle paste", () => {
   it("sends plain text and Enter when bracketed paste is off", async () => {
     await show();
@@ -327,6 +353,25 @@ describe("touch scrolling", () => {
     return { baseY: buffer.baseY, viewportY: buffer.viewportY };
   };
   const jumpButton = () => container?.querySelector<HTMLButtonElement>("button[aria-label^='Back to bottom']") ?? null;
+
+  it.each([["a touch shell", true], ["a desktop with a touch screen", false]])("offers the link under a long press on %s, every time", async (_, coarse) => {
+    if (coarse) stubCoarsePointer();
+    const onLinkMenu = vi.fn();
+    await show(undefined, onLinkMenu);
+    measureCells();
+    vi.spyOn(screen(), "getBoundingClientRect").mockReturnValue(new DOMRect(0, 0, 360, 480));
+    await write("http://example.com/abc");
+    for (const presses of [1, 2]) {
+      touch("touchstart", screen(), { x: 45, y: 10 });
+      await act(async () => {
+        await new Promise((resolve) => setTimeout(resolve, 560));
+      });
+      touch("touchend", screen(), { x: 45, y: 10 });
+      expect(onLinkMenu).toHaveBeenCalledTimes(presses);
+      expect(onLinkMenu.mock.lastCall![0].uri).toContain("http://example.com/abc");
+    }
+    expect((harness.terminals[0] as unknown as { hasSelection: () => boolean }).hasSelection()).toBe(false);
+  });
 
   it("scrolls the scrollback and offers a jump back to the bottom", async () => {
     const textarea = await show();

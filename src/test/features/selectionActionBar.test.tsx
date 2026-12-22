@@ -1,6 +1,6 @@
 /** @vitest-environment jsdom */
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { createElement } from "react";
+import { act, createElement } from "react";
 
 import {
   SelectionActionBar,
@@ -45,6 +45,22 @@ describe("SelectionActionBar", () => {
     expect(left).toBeLessThanOrEqual(window.innerWidth - 100);
     expect(bar.style.transform).toBe("translateX(-50%)");
     expect(Number.parseFloat(bar.style.top)).toBeGreaterThan(20);
+  });
+
+  it("shows only the actions it is given, and opens More below its own button", () => {
+    const onMore = vi.fn();
+    mounted = mount(createElement(SelectionActionBar, { x: 200, y: 300, onPaste: noop, onMore }));
+    const labels = [...mounted.container.querySelectorAll("button")].map((button) => button.getAttribute("aria-label") ?? button.textContent);
+    expect(labels).toEqual(["Paste", "More"]);
+    act(() => mounted!.container.querySelector<HTMLButtonElement>('button[aria-label="More"]')!.click());
+    expect(onMore).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps the focus where it is when pressed", () => {
+    mounted = mount(createElement(SelectionActionBar, { x: 200, y: 300, onPaste: noop }));
+    const press = new MouseEvent("mousedown", { bubbles: true, cancelable: true });
+    act(() => void mounted!.container.querySelector("button")!.dispatchEvent(press));
+    expect(press.defaultPrevented).toBe(true);
   });
 
   it("disables the gate with the default non-coarse matchMedia stub", () => {

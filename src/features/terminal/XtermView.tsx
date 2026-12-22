@@ -57,6 +57,7 @@ import { createUserInputGate } from "./userInputGate";
 import { pruneSpans, splitByClass, type StreamClassSpan, type StreamMode, type StreamRun } from "./streamClasses";
 import {
   attachLinkLongPress,
+  hoverTerminalLink,
   createTerminalLinkController,
   openTerminalLink,
   probeTerminalLink,
@@ -75,6 +76,7 @@ import { SelectionActionBar, isCoarsePointerDevice } from "./SelectionActionBar"
 import { copyText } from "../../ui/clipboard";
 import { pasteUploadFiles } from "./imagePaste";
 import { attachTouchScroll } from "./touchScroll";
+import { attachTouchSelection, type TouchSelectionAnchor, type TouchSelectionHandle } from "./touchSelection";
 import { attachFollowerGestures } from "./followerGestures";
 import { applyFollowerFont, type FollowerView } from "./followerFont";
 import { FOLLOWER_SETTLE_MS, type FollowerScale, type FollowerZoomChoice } from "./followerScale";
@@ -82,6 +84,7 @@ import { t as tr } from "../../i18n";
 import { copyModePassesInput, createCopyMode, type CopyModeController } from "./copyMode";
 import { CopyModeOverlay } from "./CopyModeOverlay";
 import { isTouchShell } from "../../app/shell";
+import { hardwareKeyboardAttached } from "../../app/shell/chromeInsets";
 import { createTrzszSession } from "./trzsz/trzszSession";
 import { setTrzszTransferActive } from "./trzsz/trzszActivity";
 import { keyboardViewShift } from "./keyboardViewShift";
@@ -228,7 +231,19 @@ export interface XtermViewProps {
    */
   onTouchTap?: () => boolean;
   onLinkMenu?: (request: TerminalLinkMenuRequest) => void;
+  /** The "More" of the touch selection bar: opens the terminal menu for the selection or the pressed address. */
+  onTouchMenu?: (request: TerminalTouchMenuRequest) => void;
+  onAskAi?: (text: string) => void;
 }
+
+/** Where the terminal menu opens for a touch, and the IP or host:port that was pressed, if any. */
+export interface TerminalTouchMenuRequest {
+  x: number;
+  y: number;
+  target: DetectedTarget | null;
+}
+
+type SelectionBarState = { x: number; y: number; bottom?: number; touch?: TouchSelectionAnchor["kind"] };
 
 // A local terminal of a Windows backend runs in ConPTY; xterm.js adapts reflow and wrapped-line detection to its build.
 function localWindowsPty(sessionId: string, containerId: string | undefined): IWindowsPty | undefined {
@@ -295,7 +310,9 @@ export function XtermView(props: XtermViewProps) {
   const viewKey = props.viewTabId ?? props.tabId;
   const viewKeyRef = useRef(viewKey);
   viewKeyRef.current = viewKey;
-  const [selectionBar, setSelectionBar] = useState<{ x: number; y: number } | null>(null);
+  const [selectionBar, setSelectionBar] = useState<SelectionBarState | null>(null);
+  const touchSelectionRef = useRef<TouchSelectionHandle | null>(null);
+  const pressedTargetRef = useRef<DetectedTarget | null>(null);
   const [copyMode, setCopyMode] = useState<{ controller: CopyModeController; term: Terminal } | null>(null);
   const [trzszActive, setTrzszActive] = useState(false);
   const cancelTrzszRef = useRef<(() => void) | null>(null);
@@ -471,6 +488,28 @@ export function XtermView(props: XtermViewProps) {
       panY: () => followerRef.current.scale?.panY === true,
       onPinch: (direction) => onFollowerPinchRef.current?.(direction),
     });
+    // A desktop with a touch screen keeps the menu its system opens for a long press.
+    const touchSelects = () => isTouchShell() && !copyMode.isActive();
+    // A long press selects. Attached before the touch scrolling, so the rest of that press does not scroll.
+    const touchSelection = attachTouchSelection(term, hostRef.current, {
+      container: hostRef.current.parentElement ?? hostRef.current,
+      enabled: touchSelects,
+      onPress: (x, y) => {
+        const screen = term.element?.querySelector(".xterm-screen");
+        if (screen) hoverTerminalLink(screen, x, y);
+        pressedTargetRef.current = links.hoveredTarget();
+        const uri = links.hovered();
+        links.clear();
+        if (uri === null) return false;
+        onLinkMenuRef.current?.({ uri, x, y });
+        return true;
+      },
+      onAnchor: (anchor) => {
+        setSelectionBar(anchor && { x: anchor.x, y: anchor.top, bottom: anchor.bottom, touch: anchor.kind });
+      },
+      onSettled: () => autoCopy.notifySelectionChanged(),
+    });
+    touchSelectionRef.current = touchSelection;
     // One-finger vertical swipes scroll like the wheel; a touch that stops a fling is not a tap.
     const touchScroll = attachTouchScroll(term, hostRef.current);
     // Created before the keyboard input below: its capture listeners on the host must run first to withhold keys.
@@ -480,7 +519,9 @@ export function XtermView(props: XtermViewProps) {
           () => onSelectionCopyRef.current?.(text, null),
           (error: unknown) => onSelectionCopyRef.current?.("", error),
         ),
-      available: () => !isTouchShell(),
+      // On touch the chord can only come from an attached keyboard. Android reports one; elsewhere the chord itself is
+      // the evidence, as no soft keyboard types it.
+      available: () => !isTouchShell() || hardwareKeyboardAttached() !== false,
       focus: () => term.focus(),
     });
     setCopyMode({ controller: copyMode, term });
@@ -1645,7 +1686,7 @@ export function XtermView(props: XtermViewProps) {
     });
     const autoCopy = createSelectionAutoCopy({
       // Copy mode selects as the cursor moves; it copies on y only.
-      isEnabled: () => getInputPrefs().selectionAutoCopy && !copyMode.isActive(),
+      isEnabled: () => getInputPrefs().selectionAutoCopy && !copyMode.isActive() && !touchSelection.dragging(),
       getSelection: () => term.getSelection(),
       onCopied: (text) => onSelectionCopyRef.current?.(text, null),
       onError: (error) => onSelectionCopyRef.current?.("", error),
@@ -1686,7 +1727,7 @@ export function XtermView(props: XtermViewProps) {
       tap = null;
       if (!started?.valid || event.touches.length > 0 || touchScroll.stoppedFling()) return;
       if (performance.now() - started.at > TAP_MAX_MS || tapMoved(started, event.changedTouches[0])) return;
-      if (term.getSelection()) return;
+      if (touchSelection.handleTap() || term.getSelection()) return;
       if (onTouchTapRef.current?.()) return;
       term.focus();
     };
@@ -1701,10 +1742,18 @@ export function XtermView(props: XtermViewProps) {
     // terminal menu instead. xterm's link detection runs on mouse movement, so
     // a mousemove at the touch point asks it for the link under the finger.
     const detachLinkLongPress = attachLinkLongPress(pasteHost, {
-      probe: (x, y) => probeTerminalLink(term.element?.querySelector(".xterm-screen"), links, x, y),
+      // xterm looks for a link once per cell, so a press has one probe: the touch selection's where that is on.
+      probe: (x, y) => touchSelects() ? null : probeTerminalLink(term.element?.querySelector(".xterm-screen"), links, x, y),
       onLinkMenu: (request) => onLinkMenuRef.current?.(request),
     });
     const updateSelectionBar = () => {
+      // A touch selection places the bar itself, and copy mode copies with its own keys.
+      if (touchSelection.active()) return;
+      pressedTargetRef.current = null;
+      if (copyMode.isActive()) {
+        setSelectionBar(null);
+        return;
+      }
       if (!isCoarsePointerDevice() || !term.getSelection()) {
         touchSeen = false;
         setSelectionBar(null);
@@ -1846,6 +1895,8 @@ export function XtermView(props: XtermViewProps) {
       pasteHost.removeEventListener("touchend", onTapEnd, true);
       pasteHost.removeEventListener("touchcancel", onTapCancel, true);
       detachLinkLongPress();
+      touchSelection.dispose();
+      touchSelectionRef.current = null;
       copyMode.dispose();
       setCopyMode(null);
       touchScroll.dispose();
@@ -1976,11 +2027,28 @@ export function XtermView(props: XtermViewProps) {
     );
   };
 
+  // The bar's buttons leave the focus where it was, so pasting does not open a closed soft keyboard.
   const pasteViaBar = () => {
     onRequestPasteRef.current?.();
-    const term = termRef.current;
-    term?.clearSelection();
-    term?.focus();
+    termRef.current?.clearSelection();
+    touchSelectionRef.current?.dismiss();
+  };
+
+  const selectAllViaBar = () => {
+    termRef.current?.selectAll();
+    pressedTargetRef.current = null;
+    touchSelectionRef.current?.adopt();
+  };
+
+  const askAiViaBar = () => {
+    const text = (termRef.current?.getSelection() ?? "").trim();
+    if (text) props.onAskAi?.(text);
+  };
+
+  const moreViaBar = (x: number, y: number) => {
+    props.onTouchMenu?.({ x, y, target: pressedTargetRef.current });
+    // The menu keeps the selection it acts on; the actions for empty space have done their part.
+    if (!termRef.current?.hasSelection()) touchSelectionRef.current?.dismiss();
   };
 
   const scrollToBottom = () => termRef.current?.scrollToBottom();
@@ -1994,9 +2062,13 @@ export function XtermView(props: XtermViewProps) {
         <SelectionActionBar
           x={selectionBar.x}
           y={selectionBar.y}
-          onCopy={copySelectionViaBar}
+          bottom={selectionBar.bottom}
+          handles={selectionBar.touch === "selection"}
+          onCopy={selectionBar.touch === "empty" ? undefined : copySelectionViaBar}
           onPaste={pasteViaBar}
-          onSelectAll={() => termRef.current?.selectAll()}
+          onSelectAll={selectionBar.touch === "selection" ? undefined : selectAllViaBar}
+          onAskAi={selectionBar.touch === "empty" || !props.onAskAi ? undefined : askAiViaBar}
+          onMore={props.onTouchMenu ? moreViaBar : undefined}
         />
       )}
       <LinesBelowBadge tabId={viewKey} onJump={scrollToBottom} />

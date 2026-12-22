@@ -1,0 +1,41 @@
+/* Landscape fullscreen hides the rail and the header to give their space to the terminal. The rail comes back beside
+   the left sidebar while that drawer is open, floating like the drawer, so no terminal row or column is spent. */
+.nx-app[data-nx-landscape-full="true"] > .nx-shell-row {
+  position: relative;
+}
+
+.nx-app[data-nx-landscape-full="true"][data-nx-rail-drawer="true"] .nx-rail {
+  position: absolute;
+  inset: 0 auto 0 0;
+  z-index: 46;
+  display: flex;
+}
+
+.nx-app[data-nx-landscape-full="true"][data-nx-rail-drawer="true"] .nx-left-dock {
+  left: calc(48px + var(--nx-safe-left));
+}
+
+.nx-app[data-nx-landscape-full="true"][data-nx-rail-drawer="true"] .nx-left-dock > :first-child {
+  max-width: calc(100vw - 140px - var(--nx-safe-left) - var(--nx-safe-right));
+}
+
+/* Pages without a tab strip have no button for the drawer; they get this row above their content. */
+.nx-landscape-menu {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  border-bottom: 1px solid var(--nx-border);
+  background: var(--nx-bg-canvas);
+}
+
+.nx-landscape-menu > button {
+  display: inline-flex;
+  min-height: 44px;
+  align-items: center;
+  gap: 8px;
+  padding: 0 14px;
+  border: 0;
+  background: transparent;
+  color: var(--nx-fg);
+  font-size: 13px;
+}

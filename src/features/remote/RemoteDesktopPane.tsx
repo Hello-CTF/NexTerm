@@ -15,6 +15,7 @@ import { RemoteTouchLayer } from "./RemoteTouchLayer";
 import { useRemoteSession } from "./useRemoteSession";
 import { RemoteKeyboard, type PasteSource } from "./remoteKeyboard";
 import { filesTransfer, readNativeDrop } from "./nativeRemoteDrop";
+import { pickInputFiles } from "../terminal/trzsz/trzszPickers";
 import { asNativeDropEvent, html5DropIsRecent, noteHtml5Drop } from "../files/nativeDrop";
 import { EVENTS, listenEvent } from "../../ipc/events";
 import { DESKTOP } from "../../ipc/env";
@@ -409,6 +410,17 @@ export function RemoteDesktopPane({ tabId, assetId, visible }: { tabId: string; 
     };
   }, [effectiveViewOnly, connected, options.clipboard, clientRef, keyboard, protocol]);
 
+  // Files chosen on a touch screen take the way of a drop. With automatic sync off they are only put on the remote
+  // clipboard, since choosing them is itself the request to send them.
+  const sendFiles = async () => {
+    const files = await pickInputFiles(false);
+    if (!files) return;
+    if (keyboard.handlePaste(filesTransfer(files), "drop")) return;
+    const outcome = (await clientRef.current?.sendClipboard(filesTransfer(files)).catch(() => null)) ?? { status: "refused" as const };
+    if (outcome.status === "done") showNotice(outcome.note ?? t("The files are on the remote clipboard; paste them on the remote desktop"));
+    else showNotice(outcome.note ?? t("The files could not be sent"));
+  };
+
   useEffect(() => {
     const onBlur = () => releaseHeld();
     window.addEventListener("blur", onBlur);
@@ -738,6 +750,7 @@ export function RemoteDesktopPane({ tabId, assetId, visible }: { tabId: string; 
           clipboardEnabled={options.clipboard}
           onSendClipboard={() => void clientRef.current?.sendClipboard().then((outcome) => showNotice(sendNotice(outcome)))}
           onFetchClipboard={() => void clientRef.current?.fetchClipboard().then((outcome) => showNotice(fetchNotice(outcome)))}
+          onSendFiles={touch ? () => void sendFiles() : undefined}
           resolution={effectiveResolution}
           onResolution={chooseResolution}
           onCustomResolution={() => void chooseCustomResolution()}

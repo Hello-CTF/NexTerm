@@ -18,11 +18,13 @@ import {
   IconDrive,
   IconInfo,
   IconKey,
+  IconLayers,
   IconList,
   IconMonitor,
   IconMore,
   IconNetwork,
   IconServer,
+  IconSearch,
   IconSettings,
   IconSparkles,
   IconShieldCheck,
@@ -45,6 +47,12 @@ export interface AppRailProps {
   workspace: Workspace | null | undefined;
   hasDbAssets: boolean;
   actions: WorkspaceActions;
+  // What the header offers, set while landscape fullscreen hides it: the rail then carries these entries as well.
+  headerActions?: {
+    onOpenPalette: () => void;
+    onOpenWorkspaceSwitcher: (anchor: HTMLElement) => void;
+    onOpenAi: () => void;
+  };
 }
 
 export function AppRail({
@@ -56,6 +64,7 @@ export function AppRail({
   workspace,
   hasDbAssets,
   actions,
+  headerActions,
 }: AppRailProps) {
   const backgroundCount = useBackgroundSessionCount(workspace, backgroundAvailable);
   const homeOpen = useMobileHome((s) => s.open);
@@ -66,6 +75,7 @@ export function AppRail({
     for (const awareness of s.byTabId.values()) if (awareness.state === "needs_me" && !awareness.muted) count += 1;
     return count;
   });
+  const navRef = useRef<HTMLElement>(null);
   const leftMode = useUi((s) => s.leftMode);
   const leftOverride = useUi((s) => s.leftOverride);
   // Host tools act on the active workspace's session; without one they cannot run, so they are not offered.
@@ -236,7 +246,42 @@ export function AppRail({
     { key: "settings", label: t("Settings"), hint: t("Appearance, shortcuts, AI, vault, sync"), icon: IconSettings, onClick: actions.openSettings },
   ];
 
+  const headerItems: RailItem[] = headerActions
+    ? [
+        {
+          key: "palette",
+          label: t("Jump palette"),
+          hint: t("Search sessions, hosts or commands"),
+          icon: IconSearch,
+          onClick: headerActions.onOpenPalette,
+        },
+        {
+          key: "workspaces",
+          label: t("Switch workspace"),
+          hint: workspace?.title ?? t("Workspace"),
+          icon: IconLayers,
+          onClick: () => {
+            if (navRef.current) headerActions.onOpenWorkspaceSwitcher(navRef.current);
+          },
+        },
+        ...(workspace?.kind === "ai"
+          ? []
+          : [{
+              key: "assistant",
+              label: t("AI assistant"),
+              hint: aiWaiting > 0
+                ? t("AI assistant: {count} items awaiting your confirmation or reply", { count: aiWaiting })
+                : t("AI assistant"),
+              icon: IconSparkles,
+              badge: aiWaiting,
+              attention: true,
+              onClick: headerActions.onOpenAi,
+            }]),
+      ]
+    : [];
+
   const mainItems: RailItem[] = [
+    ...headerItems,
     ...railPanels.map((panel) => ({
       ...panel,
       active: railActive === panel.key,
@@ -275,7 +320,6 @@ export function AppRail({
   ];
 
   const allItems = [...mainItems, ...globalItems, ...hostItems, ...railBottom];
-  const navRef = useRef<HTMLElement>(null);
   const [menu, setMenu] = useState<ContextMenuState | null>(null);
   const fit = useRailFit(navRef, allItems.map((it) => it.key), hostItems.length > 0 ? 3 : 2);
   const hidden = allItems.filter((it) => fit.overflow.has(it.key));

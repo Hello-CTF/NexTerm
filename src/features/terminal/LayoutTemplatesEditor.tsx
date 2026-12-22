@@ -20,6 +20,7 @@ import {
 import { openLayoutTemplate } from "../../app/layoutTemplateOpen";
 import { paneRects } from "../../app/splitTree";
 import { t } from "../../i18n";
+import { isTouchShell } from "../../app/shell";
 
 // A short choice of asset icons for templates; any asset icon name stays valid when stored by another client.
 const TEMPLATE_ICONS = ["Terminal", "Server", "Database", "Code", "Activity", "Bug", "GitBranch", "Cloud", "Monitor", "Shield"] as const;
@@ -107,7 +108,7 @@ export function LayoutTemplatesEditor() {
   return (
     <div className="flex flex-col gap-2" aria-busy={saving}>
       {templates.length === 0 && (
-        <p className="nx-hint">{t("No layout templates yet. Right-click a host workspace tab, or choose \"Save current layout as template\" in the jump palette.")}</p>
+        <p className="nx-hint">{isTouchShell() ? t("No layout templates yet. Long-press a host workspace tab, or choose \"Save current layout as template\" in the jump palette.") : t("No layout templates yet. Right-click a host workspace tab, or choose \"Save current layout as template\" in the jump palette.")}</p>
       )}
       {templates.length > 0 && (
         <ul className="flex flex-col gap-1" aria-label={t("Layout template list")}>

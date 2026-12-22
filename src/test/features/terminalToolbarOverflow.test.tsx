@@ -1,5 +1,6 @@
 /** @vitest-environment jsdom */
 
+import { stubCoarsePointer } from "../lib/coarsePointer";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, createElement } from "react";
 import { declared, installCompiledCSS, styleRules } from "../lib/cssom";
@@ -435,5 +436,38 @@ describe("terminal toolbar overflow", () => {
     click(overflowButton());
     await flush();
     expect(menuLabels()).not.toContain("Preview link");
+  });
+
+  // The guard against a new pointer-only action: whatever the context menu can do must be offered on touch without it.
+  it("offers every context menu action on touch without the context menu", async () => {
+    const contextMenuOnly = [
+      // Offered by the selection bar and the terminal's own link and address menus, which need a target under the finger.
+      "Copy", "Paste selected text", "Ask AI about selection", "Search for the first line of the selection",
+      // Offered by the pane's tab strip.
+      "Split right", "Split down", "Close pane (keep tabs)",
+    ];
+    stubCoarsePointer();
+    try {
+      mounted?.unmount();
+      mounted = mount(createElement(TerminalPane, { sessionId: "s1", title: "term", storeTabId: "t1" }));
+      await flush();
+      const terminal = mounted.container.querySelector(".nx-pane .relative.min-h-0.min-w-0.flex-1") ?? mounted.container.querySelector(".h-full.w-full.min-h-0")!;
+      act(() => void terminal.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true })));
+      await flush();
+      const context = menuLabels();
+      expect(context).toContain("Paste");
+      keyDown(document.querySelector('[role="menu"]')!, "Escape");
+      await flush();
+      click(overflowButton());
+      await flush();
+      const overflow = menuLabels();
+      const strip = (label: string) => label.replace(/…$/, "");
+      const missing = context.map(strip).filter((label) => !overflow.map(strip).includes(label) && !contextMenuOnly.includes(label));
+      expect(missing).toEqual([]);
+      expect(overflow).toContain("Upload files or photos…");
+      expect(overflow).toContain("Disconnect");
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 });

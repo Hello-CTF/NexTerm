@@ -10,6 +10,7 @@ import {
 } from "../store";
 import { ResizeHandle } from "../../ui/ResizeHandle";
 import { Lazy } from "../../ui/LazyBoundary";
+import { IconList } from "../../ui/icons";
 import { PanelFallback } from "../../ui/PanelFallback";
 import { AiConsole, AiSidebar, AssetTree, CredentialsSidebar, FileTree } from "../lazyPanels";
 import { PaneGroup, PaneTabPanel, type PaneMoveTarget } from "../workspace/PaneGroup";
@@ -32,6 +33,8 @@ export interface WorkspaceBodyProps {
   splitAllowed: boolean;
   // Show only the active pane of a split workspace (mobile shell and compact widths).
   singlePane: boolean;
+  // The rail and header are hidden (landscape phone): pages without a tab strip offer the drawer button themselves.
+  landscapeFull?: boolean;
   docks: OverlayDocks;
   onNewTerminal: () => void;
   onLocalTerminal: () => void;
@@ -53,6 +56,7 @@ export function WorkspaceBody({
   overlaySidebars,
   splitAllowed,
   singlePane,
+  landscapeFull = false,
   docks,
   onNewTerminal,
   onLocalTerminal,
@@ -120,7 +124,15 @@ export function WorkspaceBody({
         </div>
       )}
 
-      <main id="nx-main" tabIndex={-1} className={`nx-workspace-main min-w-0 flex-1${workspaces.length > 0 || covered ? " flex flex-col" : ""}`}>
+      <main id="nx-main" tabIndex={-1} className={`nx-workspace-main min-w-0 flex-1${workspaces.length > 0 || covered || landscapeFull ? " flex flex-col" : ""}`}>
+        {landscapeFull && (covered || workspaces.length === 0 || visibleWorkspaces.length === 0 || ws?.kind === "ai") && (
+          <div className="nx-landscape-menu">
+            <button type="button" aria-expanded={leftDockOpen} onClick={() => setLeftOpen(true)}>
+              <IconList size={16} />
+              {tr("Menu")}
+            </button>
+          </div>
+        )}
         {home}
         <LeftDockToggleContext.Provider value={leftDockToggle}>
         <WorkspaceArea wrapped={home !== undefined} covered={covered}>

@@ -1,0 +1,46 @@
+/* The box is the 44px touch target; the knob and its stem are drawn at the selection's edge inside it. */
+.nx-touch-handle {
+  position: absolute;
+  z-index: 15;
+  width: 44px;
+  height: 44px;
+  touch-action: none;
+  user-select: none;
+}
+
+.nx-touch-handle[hidden] {
+  display: none;
+}
+
+.nx-touch-handle::before,
+.nx-touch-handle::after {
+  content: "";
+  position: absolute;
+  left: var(--nx-handle-x, 22px);
+  transform: translateX(-50%);
+  background: var(--color-accent);
+}
+
+.nx-touch-handle::before {
+  top: 0;
+  width: 2px;
+  height: 8px;
+}
+
+.nx-touch-handle::after {
+  top: 6px;
+  width: 16px;
+  height: 16px;
+  border: 2px solid var(--nx-bg-pane);
+  border-radius: 9999px;
+}
+
+.nx-touch-handle[data-up="true"]::before {
+  top: auto;
+  bottom: 0;
+}
+
+.nx-touch-handle[data-up="true"]::after {
+  top: auto;
+  bottom: 6px;
+}

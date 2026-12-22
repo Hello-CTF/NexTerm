@@ -17,7 +17,7 @@ import {
   useUi,
 } from "../../app/store";
 import { copyAssetDeepLink } from "../../app/deepLink";
-import { isMobileShell, useCoarsePointer } from "../../app/shell";
+import { isMobileShell, isTouchShell, useCoarsePointer } from "../../app/shell";
 import { isImeKeyEvent, trapOverlayTab, useOverlayFocus } from "../../ui/DialogHost";
 import { ContextMenu, type MenuItem } from "../../ui/ContextMenu";
 import { useServerAccountRestrictions } from "../auth/useServerAccountRestrictions";
@@ -420,14 +420,16 @@ export function AssetTree() {
   });
   // The menu builder runs while the device tree renders, before the group map below exists, so it reads the latest through a ref.
   const deviceGroupIdsRef = useRef(new Map<string, string>());
-  const deviceTree = useDeviceTree((device) =>
-    deviceGroupIdsRef.current.has(device.id) ? [{
-      kind: "item",
+  const groupPathsRef = useRef<ReadonlyMap<string, string>>(new Map());
+  const deviceTree = useDeviceTree((device) => [
+    ...groupMoveItems(deviceAssetId(device.id), deviceGroupIdsRef.current.get(device.id) ?? null),
+    ...(deviceGroupIdsRef.current.has(device.id) ? [{
+      kind: "item" as const,
       label: tr("Remove from group"),
       icon: <IconFolder size={13} />,
       onSelect: () => void moveAsset(deviceAssetId(device.id), null),
-    }] : [],
-  );
+    }] : []),
+  ]);
   const groups = useQuery({
     queryKey: ["groups"],
     queryFn: () => assetApi.groupList(),
@@ -576,6 +578,7 @@ export function AssetTree() {
     groupRoots.forEach(visit);
     return paths;
   }, [groupRoots]);
+  groupPathsRef.current = groupPaths;
 
   // The device section is anchored after "current device/local terminal" (the builtin local asset) and before other assets/groups;
   // devices are excluded from asset search, so the section is not rendered while searching. Falls back to rendering first when the builtin asset is missing.
@@ -904,6 +907,32 @@ export function AssetTree() {
     );
   };
 
+  // Dragging a header needs a pointer and hides the target under a finger; the menu moves the group one place.
+  const groupOrderItems = (group: AssetGroup): MenuItem[] => {
+    if (query.trim()) return [];
+    const siblings = (groups.data ?? []).filter((g) => (g.parentId ?? null) === (group.parentId ?? null));
+    const index = siblings.findIndex((g) => g.id === group.id);
+    if (index < 0) return [];
+    const previous = siblings[index - 1];
+    const next = siblings[index + 1];
+    return [
+      ...(previous ? [{ kind: "item" as const, label: tr("Move up"), icon: <IconArrowUp size={13} />, onSelect: () => reorderGroup(group.id, previous, "before") }] : []),
+      ...(next ? [{ kind: "item" as const, label: tr("Move down"), icon: <IconArrowDown size={13} />, onSelect: () => reorderGroup(group.id, next, "after") }] : []),
+    ];
+  };
+
+  // Moving a row into a group is a drag; touch gets the groups as a submenu.
+  function groupMoveItems(assetId: string, current: string | null): MenuItem[] {
+    const targets = [...groupPathsRef.current].filter(([id]) => id !== current);
+    if (!isTouchShell() || targets.length === 0) return [];
+    return [{
+      kind: "item",
+      label: tr("Move to group"),
+      icon: <IconFolder size={13} />,
+      submenu: targets.map(([id, path]) => ({ kind: "item", label: path, onSelect: () => void moveAsset(assetId, id) })),
+    }];
+  }
+
   const orderMenuItems = (asset: Asset): MenuItem[] => {
     if (!canReorder(asset)) return [];
     const siblings = orderedSiblings(asset.groupId);
@@ -1136,7 +1165,14 @@ export function AssetTree() {
             onSelect: () => void onDelete(asset),
           }]),
     ];
-    const order = orderMenuItems(asset);
+    const movable = canReorder(asset) && assetInventoryMetadata(asset) === null;
+    const order = [
+      ...(movable ? groupMoveItems(asset.id, asset.groupId) : []),
+      ...(isTouchShell() && movable && asset.groupId !== null
+        ? [{ kind: "item" as const, label: tr("Remove from group"), icon: <IconFolder size={13} />, onSelect: () => void moveAsset(asset.id, null) }]
+        : []),
+      ...orderMenuItems(asset),
+    ];
     return [...main, ...(order.length > 0 ? [{ kind: "separator" as const }, ...order] : []), { kind: "separator" }, ...share, { kind: "separator" }, ...careful];
   };
 
@@ -1219,6 +1255,7 @@ export function AssetTree() {
         renderDeviceRow={renderDeviceRow}
         onMoveAsset={(assetId, groupId) => void moveAsset(assetId, groupId)}
         onReorderAsset={query.trim() ? undefined : reorderAsset}
+        orderItems={() => (node.issue ? [] : groupOrderItems(group))}
         onReorderGroup={query.trim() || node.issue ? undefined : reorderGroup}
         onCreateIn={() => {
           setPresetGroup(group.id);
@@ -1601,7 +1638,7 @@ function AssetRow({
     asset.builtin ? tr("Local asset · cannot be deleted") : "",
     hidden ? tr("Hidden") : "",
     connectionProblem ? tr("Connection failed: {summary}", { summary: connectionProblem.summary }) : "",
-    inventoryOnly ? tr("Inventory record only · cannot open a terminal yet") : tr("Double-click to connect · drag to reorder or into a group"),
+    inventoryOnly ? tr("Inventory record only · cannot open a terminal yet") : isTouchShell() ? tr("Double-tap to connect") : tr("Double-click to connect · drag to reorder or into a group"),
   ]
     .filter(Boolean)
     .join(" · ");
@@ -1813,6 +1850,7 @@ function GroupNode({
   onMore,
   onMoveAsset,
   onReorderAsset,
+  orderItems,
   onReorderGroup,
   onCreateIn,
   onCreateChild,
@@ -1856,6 +1894,8 @@ function GroupNode({
   onMore: (a: Asset, x: number, y: number) => void;
   onMoveAsset: (assetId: string, groupId: string | null) => void;
   onReorderAsset?: (draggedId: string, target: Asset, position: "before" | "after") => void;
+  // Menu entries that move the group among its siblings.
+  orderItems: () => MenuItem[];
   onReorderGroup?: (draggedId: string, target: AssetGroup, position: "before" | "after") => void;
   onCreateIn: () => void;
   onCreateChild: () => void;
@@ -2130,7 +2170,7 @@ function GroupNode({
         <div>
           {assets.map(renderGroupAsset)}
           {assets.length === 0 && children.length === 0 && (
-            <div className="px-2 py-1.5 text-[11px] text-neutral-500">{tr("This group is empty. Drag assets into it, or choose \"New asset\".")}</div>
+            <div className="px-2 py-1.5 text-[11px] text-neutral-500">{isTouchShell() ? tr("This group is empty. Choose \"New asset\", or move an asset here from its menu.") : tr("This group is empty. Drag assets into it, or choose \"New asset\".")}</div>
           )}
         </div>
       )}{children.map(renderChildGroup)}</div>}
@@ -2171,6 +2211,7 @@ function GroupNode({
                     disabled: busy,
                     onSelect: onEditDefaults,
                   },
+                  ...orderItems(),
                   {
                     kind: "item",
                     label: tr("Delete group..."),
@@ -3340,7 +3381,7 @@ export function AssetEditor({
                 />
               </div>
               <div className="nx-hint mb-3">
-                {tr("↳ Applies only to newly opened terminals; open tabs are unchanged. Local assets connect on double-click and need no credentials.")}
+                {tr("↳ Applies only to newly opened terminals; open tabs are unchanged. Local assets connect directly and need no credentials.")}
               </div>
             </>
           )}

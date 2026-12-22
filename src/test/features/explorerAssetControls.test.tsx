@@ -1,5 +1,6 @@
 /** @vitest-environment jsdom */
 
+import { stubCoarsePointer } from "../lib/coarsePointer";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, createElement, type ReactNode } from "react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
@@ -1512,6 +1513,53 @@ describe("asset order", () => {
     await waitFor(() => expect(mocks.move).toHaveBeenLastCalledWith("c", null, "a"));
     choose("alpha", "Move down");
     await waitFor(() => expect(mocks.move).toHaveBeenLastCalledWith("a", null, "c"));
+  });
+
+  it("moves an asset into a group from its menu on touch, where it cannot be dragged", async () => {
+    stubCoarsePointer();
+    try {
+      mocks.list.mockResolvedValue([rootAsset("a", "alpha")]);
+      mocks.groupList.mockResolvedValue([{ ...GROUP, id: "g1", name: "Production" }]);
+      mocks.update.mockResolvedValue(undefined);
+      mounted = mountWithClient(createElement(AssetTree));
+      await waitFor(() => expect(mounted!.container.textContent).toContain("alpha"));
+      click(rowOf("alpha").querySelector<HTMLButtonElement>('button[aria-label^="More actions for "]')!);
+      const item = (label: string) => [...document.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')].find((button) => button.textContent?.includes(label));
+      click(item("Move to group")!);
+      await waitFor(() => expect(item("Production")).toBeDefined());
+      click(item("Production")!);
+      await waitFor(() => expect(mocks.update).toHaveBeenCalledWith({ id: "a", groupId: "g1" }));
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("moves a group among its siblings from its menu", async () => {
+    mocks.groupList.mockResolvedValue([
+      { ...GROUP, id: "g1", name: "Production" },
+      { ...GROUP, id: "g2", name: "Staging" },
+      { ...GROUP, id: "g3", name: "Testing" },
+    ]);
+    mocks.groupMove.mockResolvedValue(undefined);
+    mounted = mountWithClient(createElement(AssetTree));
+    await waitFor(() => expect(mounted!.container.textContent).toContain("Testing"));
+    const labelsOf = (name: string) => {
+      const row = [...mounted!.container.querySelectorAll<HTMLElement>('[role="treeitem"][aria-expanded] > .nx-row')].find((item) => item.textContent?.includes(name))!;
+      act(() => void row.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true })));
+      return [...document.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')];
+    };
+    const choose = (name: string, label: string) => {
+      const item = labelsOf(name).find((button) => button.textContent?.includes(label));
+      if (!item) throw new Error(`menu item not found: ${label}`);
+      click(item);
+    };
+    choose("Testing", "Move up");
+    await waitFor(() => expect(mocks.groupMove).toHaveBeenLastCalledWith("g3", "g2"));
+    choose("Production", "Move down");
+    await waitFor(() => expect(mocks.groupMove).toHaveBeenLastCalledWith("g1", "g3"));
+    choose("Staging", "Move down");
+    await waitFor(() => expect(mocks.groupMove).toHaveBeenLastCalledWith("g2", undefined));
+    expect(labelsOf("Production").some((item) => item.textContent?.includes("Move up"))).toBe(false);
   });
 
   it("reorders groups only among groups with the same parent", async () => {

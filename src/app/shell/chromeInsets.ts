@@ -144,12 +144,21 @@ export function systemInsets(): SystemInsets {
 
 export function resetSystemInsetsForTest(): void {
   currentInsets = ZERO_INSETS;
+  hardwareKeyboard = null;
+}
+
+let hardwareKeyboard: boolean | null = null;
+
+// hardwareKeyboardAttached is what the bridge last reported; null where nothing reports it (iOS, a browser).
+export function hardwareKeyboardAttached(): boolean | null {
+  return hardwareKeyboard;
 }
 
 // applyHardwareKeyboard marks the root while a hardware keyboard is attached, so the chrome can drop touch-only aids.
 export function applyHardwareKeyboard(payload: unknown): void {
   const value = payloadObject(payload);
   if (!value || typeof value.connected !== "boolean") return;
+  hardwareKeyboard = value.connected;
   const root = document.documentElement;
   if (value.connected) root.dataset.nxHwKeyboard = "1";
   else delete root.dataset.nxHwKeyboard;
