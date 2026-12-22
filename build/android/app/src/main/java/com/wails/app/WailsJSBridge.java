@@ -63,9 +63,11 @@ public class WailsJSBridge implements WebViewCompat.WebMessageListener {
     private static final Handler mainHandler = new Handler(Looper.getMainLooper());
 
     private final WailsBridge bridge;
+    private final WailsSpeech speech;
 
     public WailsJSBridge(WailsBridge bridge) {
         this.bridge = bridge;
+        this.speech = WailsSpeech.of(bridge);
     }
 
     /** One message, "method\nid\npayload"; wails_bridge.js documents the format and the replies. */
@@ -124,6 +126,18 @@ public class WailsJSBridge implements WebViewCompat.WebMessageListener {
                 // The last "common:fold" payload, or "" before the first report: a page that starts listening after
                 // the event was sent reads it here.
                 return bridge.foldPosture();
+            case "speechStatus":
+                return speech.status();
+            case "requestSpeechPermission":
+                return speech.requestPermission(args.getString(0));
+            case "startSpeech":
+                return speech.start(args.getString(0), args.getString(1), args.getBoolean(2));
+            case "stopSpeech":
+                return speech.stop(args.getString(0));
+            case "cancelSpeech":
+                return speech.cancel();
+            case "takeDeepLinks":
+                return WailsDeepLinks.take();
             case "setSystemBarsLight":
                 // Dark system bar icons for a light page theme (true), light icons for a dark one.
                 bridge.setSystemBarsLight(args.getBoolean(0));

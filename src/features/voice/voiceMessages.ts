@@ -24,8 +24,10 @@ export function voiceErrorMessage(error: VoiceError, mobile: boolean): string {
           ? t("No speech recognition service is configured, and this environment has no built-in browser speech recognition. Choose a service in Settings, or use the dictation key on the system keyboard.")
           : t("No speech recognition service is configured, and this environment has no built-in browser speech recognition. Choose a speech recognition service in Settings.");
     case "network":
+      if (error.detail) return error.detail;
       return t("The browser's built-in speech recognition is unavailable or cannot reach the network. You can switch to another speech recognition service in Settings.");
     case "speech-service":
+      if (error.detail) return error.detail;
       return t("The built-in speech recognition is not allowed or not available in this environment. Choose another speech recognition service in Settings.");
     case "empty":
       return t("No speech was recognized.");

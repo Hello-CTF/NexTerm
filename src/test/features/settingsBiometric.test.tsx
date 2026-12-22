@@ -115,4 +115,14 @@ describe("mobile biometric material after password changes", () => {
     expect(mocks.changePassword).toHaveBeenCalledWith("old-master-password", "new-master-password");
     expect(mocks.bioEnable).not.toHaveBeenCalled();
   });
+
+  it("says that quick unlock is off when the new password was not stored", async () => {
+    mocks.bioEnable.mockRejectedValue({ code: "internal", message: "canceled" });
+    mounted = mountWithClient(createElement(SettingsView));
+    await flushUntil(() => (vaultCard()?.textContent ?? "").includes("On"));
+
+    await changePassword();
+    await flushUntil(() => mocks.toast.mock.calls.some(([kind, text]) => kind === "info" && text.startsWith("Biometric quick unlock was turned off")));
+    await flushUntil(() => mocks.toast.mock.calls.some(([kind]) => kind === "success"));
+  });
 });

@@ -75,6 +75,9 @@ export function VoicePanel({
       )}
       <span className="min-w-0 flex-1">
         {text ? <span className="nx-voice-partial">{text}</span> : <span className="text-[var(--nx-fg-tertiary)]">{status}</span>}
+        {recording && state.destination !== null && (
+          <span className="block text-[var(--nx-fg-tertiary)]">{t("Audio goes to {service}.", { service: state.destination })}</span>
+        )}
         {state.limited && <span className="block text-amber-300">{t("The single-recording time limit was reached and recording ended automatically.")}</span>}
         {recording && state.remaining !== null && (
           <span className={`block ${state.remaining <= 10 ? "text-red-300" : "text-amber-300"}`}>

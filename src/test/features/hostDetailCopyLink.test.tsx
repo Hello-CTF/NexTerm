@@ -1,5 +1,5 @@
 /** @vitest-environment jsdom */
-// The host detail page offers "复制链接" only where the nexterm:// scheme is registered: desktop, not mobile.
+// The host detail page offers "Copy link" in every app, because all of them open nexterm:// links.
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createElement } from "react";
 import { flushUntil, mountWithClient, type MountedView } from "./reactTestUtils";
@@ -63,7 +63,7 @@ describe("host detail copy-link action", () => {
     expect(await copyLinkShown(false)).toBe(true);
   });
 
-  it("is hidden on mobile", async () => {
-    expect(await copyLinkShown(true)).toBe(false);
+  it("is shown on mobile", async () => {
+    expect(await copyLinkShown(true)).toBe(true);
   });
 });

@@ -310,7 +310,7 @@ export interface BiometricUnlockResult {
 }
 
 // Biometric quick unlock (iOS/Android): the unlock material is the credential vault master password; iOS stores it in the Keychain
-// (access control bound to the current Face ID set), Android in Keystore-encrypted EncryptedSharedPreferences;
+// (access control bound to the current Face ID set), Android encrypts it with a Keystore key that only a successful prompt releases;
 // verification happens in the system biometric prompt; on other platforms status.available is always false.
 export const biometricApi = {
   status: (): Promise<BiometricStatus> => call("biometric_status"),

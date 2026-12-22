@@ -12,6 +12,7 @@ interface Native {
 interface Bridge {
   invokeAsync: (id: string, payload: string) => void;
   foldPosture: () => Promise<string>;
+  takeDeepLinks: () => Promise<string[]>;
   shareFile: (path: string, mime: string) => Promise<boolean>;
 }
 
@@ -59,6 +60,15 @@ describe("window.wails on Android", () => {
     native.onmessage!({ data: `value\n${sent(native, 0).id}\n${JSON.stringify('{"a":\n1}')}` });
     await expect(share).resolves.toBe(true);
     await expect(fold).resolves.toBe('{"a":\n1}');
+  });
+
+  it("takes the waiting links", async () => {
+    const app = page(native);
+    run(app);
+    const links = app.wails!.takeDeepLinks();
+    expect(sent(native, 0)).toMatchObject({ method: "takeDeepLinks", payload: "[]" });
+    native.onmessage!({ data: `value\n${sent(native, 0).id}\n["nexterm://connect/a-1"]` });
+    await expect(links).resolves.toEqual(["nexterm://connect/a-1"]);
   });
 
   it("hands runtime answers to the runtime callback with line breaks intact", () => {

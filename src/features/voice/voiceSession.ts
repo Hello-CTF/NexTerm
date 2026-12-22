@@ -47,6 +47,8 @@ export interface VoiceState {
   streaming: boolean;
   /** Engine of the current or last recording. */
   engine: "browser" | "remote" | null;
+  /** The system service that receives the audio of the built-in engine, when it is not recognized on the device. */
+  destination: string | null;
   raw: string;
   cleaned: string | null;
   /** Which version is shown and used. */
@@ -71,6 +73,7 @@ export const INITIAL_VOICE_STATE: VoiceState = {
   level: 0,
   streaming: false,
   engine: null,
+  destination: null,
   raw: "",
   cleaned: null,
   showing: "raw",
@@ -89,6 +92,7 @@ export type VoiceAction =
   | { type: "streaming"; streaming: boolean }
   | { type: "level"; level: number }
   | { type: "partial"; text: string }
+  | { type: "destination"; service: string | null }
   | { type: "limit" }
   | { type: "silence" }
   | { type: "countdown"; remaining: number }
@@ -120,6 +124,8 @@ export function voiceReducer(state: VoiceState, action: VoiceAction): VoiceState
       return state.phase === "recording" || state.phase === "starting" || state.phase === "transcribing"
         ? { ...state, partial: action.text }
         : state;
+    case "destination":
+      return state.destination === action.service ? state : { ...state, destination: action.service };
     case "limit":
       return { ...state, limited: true };
     case "silence":
@@ -256,6 +262,7 @@ function captureKind(kind: string): VoiceErrorKind {
     case "busy":
     case "network":
     case "speech-service":
+    case "not-configured":
       return kind;
     case "no-speech":
       return "no-speech";
@@ -414,7 +421,7 @@ export class VoiceController {
         this.fail(generation, { kind: "not-configured" });
         return;
       }
-      this.startBrowser(generation, settings);
+      await this.startBrowser(generation, settings);
       return;
     }
     this.dispatch({ type: "start", engine: "remote", style });
@@ -425,10 +432,15 @@ export class VoiceController {
     await this.startRemote(generation);
   }
 
-  private startBrowser(generation: number, settings: VoiceSettings): void {
+  private async startBrowser(generation: number, settings: VoiceSettings): Promise<void> {
     const recognizer = this.deps.browser();
     this.recognizer = recognizer;
     try {
+      if (recognizer.prepare) {
+        await recognizer.prepare();
+        // Canceled or finished while the permission prompt was open.
+        if (generation !== this.generation || this.current.phase !== "starting") return;
+      }
       recognizer.start(
         settings.language || this.deps.defaultLanguage(),
         (text) => {
@@ -437,10 +449,18 @@ export class VoiceController {
           this.dispatch({ type: "partial", text });
           this.armBrowserSilence(generation);
         },
-        (error) => this.fail(generation, { kind: captureKind(error.kind) }),
+        (error) => this.fail(generation, { kind: captureKind(error.kind), detail: error.detail }),
+        {
+          onEnd: () => {
+            if (generation === this.generation && this.current.phase === "recording") void this.stop();
+          },
+          onDestination: (service) => {
+            if (generation === this.generation) this.dispatch({ type: "destination", service });
+          },
+        },
       );
     } catch (cause) {
-      this.fail(generation, { kind: cause instanceof BrowserSpeechError ? captureKind(cause.kind) : "provider" });
+      this.fail(generation, cause instanceof BrowserSpeechError ? { kind: captureKind(cause.kind), detail: cause.detail } : { kind: "provider" });
       return;
     }
     this.dispatch({ type: "recording", streaming: true });

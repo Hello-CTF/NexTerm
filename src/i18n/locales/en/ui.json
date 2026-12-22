@@ -379,6 +379,10 @@
     "one": "Records up to {seconds} second with the current (unsaved) settings in the form and recognizes it; the result is not inserted anywhere.",
     "other": "Records up to {seconds} seconds with the current (unsaved) settings in the form and recognizes it; the result is not inserted anywhere."
   },
+  "Records up to {seconds} seconds with the system's speech recognition; the result is not inserted anywhere.": {
+    "one": "Records up to {seconds} second with the system's speech recognition; the result is not inserted anywhere.",
+    "other": "Records up to {seconds} seconds with the system's speech recognition; the result is not inserted anywhere."
+  },
   "Recovered after {minutes} minutes offline": {
     "one": "Recovered after {minutes} minute offline",
     "other": "Recovered after {minutes} minutes offline"

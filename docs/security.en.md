@@ -18,6 +18,7 @@ This is not end-to-end encryption: the password is sent to the server at sign-in
 ## Stored credentials
 
 - **Desktop and mobile**: a protection password or OS-level protection (DPAPI / Keychain), with biometric unlock on mobile and idle auto-lock.
+- **Biometric unlock**: the protection password is stored so that only a successful system prompt releases it: in the iOS Keychain, or encrypted with an Android Keystore key (in StrongBox where the device has it). Changing the enrolled faces or fingerprints invalidates it, and you unlock with the password. On an Android 11 or later device without a strong fingerprint or face sensor, the screen lock releases the key instead. An Android enrollment from an earlier version is converted at the next unlock; a device that cannot create such a key keeps the earlier protection.
 - **Browser mode**: credentials are encrypted by the server-side vault protected by its master key, and the server can decrypt them to connect.
 
 ## Update signatures

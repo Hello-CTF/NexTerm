@@ -11,8 +11,8 @@ import { mountApi, systemApi } from "./ipc/commands";
 import { DESKTOP, WEB } from "./ipc/env";
 import { setInputFailureHandler } from "./ipc/inputFailure";
 import { describeError } from "./ui/errorText";
-import { consumeDeepLinks, listenWailsEvent } from "./ipc/wails";
-import { openDeepLink } from "./app/deepLink";
+import { listenWailsEvent } from "./ipc/wails";
+import { installDeepLinks } from "./app/deepLinkInbox";
 import { applySessionStatusEvent, noteHelperProgress, probeForegroundSessions, useUi } from "./app/store";
 import { installForegroundResume } from "./app/foregroundResume";
 import { onRemoteChange } from "./app/layout";
@@ -109,12 +109,7 @@ function wireDesktopShell(): void {
     notifyAi(p.text);
   });
 
-  if (!WEB) {
-    void listenEvent<string>(EVENTS.deepLink, (url) => void openDeepLink(url));
-    void consumeDeepLinks().then((urls) => {
-      for (const url of urls) void openDeepLink(url);
-    });
-  }
+  if (!WEB) installDeepLinks();
 
   // Returning to the foreground (tab shown, app resumed, machine woke, network back) checks the visible
   // sessions at once instead of waiting for the next heartbeat or reconnect backoff.

@@ -46,6 +46,19 @@
     <string>当你在语音输入中选择内置语音识别时，NexTerm 会把你的语音发送给 Apple 的语音识别；不会保存录音</string>
     <key>NSLocalNetworkUsageDescription</key>
     <string>NexTerm 需要访问本地网络，以连接局域网中的 SSH、RDP、VNC 等主机</string>
+    <key>CFBundleURLTypes</key>
+    <array>
+        <dict>
+            <key>CFBundleURLName</key>
+            <string>work.nexterm.app.dev</string>
+            <key>CFBundleTypeRole</key>
+            <string>Viewer</string>
+            <key>CFBundleURLSchemes</key>
+            <array>
+                <string>nexterm</string>
+            </array>
+        </dict>
+    </array>
     <key>UIApplicationSceneManifest</key>
     <dict>
         <key>UIApplicationSupportsMultipleScenes</key>

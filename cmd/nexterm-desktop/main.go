@@ -235,6 +235,7 @@ func run(args []string) int {
 	service.links.onEmit(func(url string) {
 		wailsApp.Event.Emit(deepLinkEvent, url)
 	})
+	nativeLinks.forwardTo(&service.links)
 	graceBegin, graceEnd := platformGrace()
 	backgroundGrace{begin: graceBegin, end: graceEnd, active: func() bool {
 		return production.Services.Sessions != nil && hasLiveSession(production.Services.Sessions.ListSessions())

@@ -10,7 +10,7 @@ import { SyncScopeBadge } from "./SyncScopeBadge";
 import { AdvancedSettings } from "./AdvancedSettings";
 import { IconMic } from "../voice/voiceIcon";
 import { IconClose } from "../../ui/icons";
-import { browserSpeechAvailable } from "../voice/browserSpeech";
+import { useBuiltinSpeech } from "../voice/builtinSpeech";
 import {
   defaultVoiceSettings,
   detectsPauses,
@@ -409,11 +409,12 @@ export function VoiceInputCard() {
   const openaiProfiles = aiProfiles.filter((profile) => !profile.provider && !isDashScope(profile.baseUrl));
   const dashscopeProfiles = aiProfiles.filter((profile) => isDashScope(profile.baseUrl));
   const reusable = draft.provider === "openai" ? openaiProfiles : draft.provider === "dashscope" ? dashscopeProfiles : [];
+  const builtin = useBuiltinSpeech();
   const providerOptions: SelectOption[] = [
     {
       value: "browser",
-      label: t("Built-in browser recognition (no key needed)"),
-      description: browserSpeechAvailable() ? t("Processed by the browser vendor") : t("Unavailable in this environment"),
+      label: builtin.label,
+      description: builtin.description,
     },
     { value: "openai", label: t("OpenAI-compatible transcription API"), description: t("OpenAI, Groq, SiliconFlow, Zhipu or local Whisper; recognizes after you finish speaking") },
     { value: "dashscope", label: t("Alibaba Cloud Model Studio Qwen3-ASR"), description: t("Real-time recognition; text appears as you speak") },
@@ -713,7 +714,7 @@ export function VoiceInputCard() {
             <div className="nx-hint flex flex-col gap-1" data-setting="voice-privacy">
               <span>
                 {draft.provider === "browser"
-                  ? t("Built-in browser recognition processes audio on the browser vendor's side (for example, Chrome sends it to Google). The embedded web views of the desktop and mobile apps usually do not provide it.")
+                  ? builtin.privacy
                   : WEB
                     ? t("While recording, the audio is relayed in real time through your NexTerm server to {destination}. It is not saved to disk or logs.", { destination })
                     : t("While recording, NexTerm sends the audio to {destination} in real time. It is not saved to disk or logs.", { destination })}

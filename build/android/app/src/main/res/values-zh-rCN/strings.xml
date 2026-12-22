@@ -2,6 +2,7 @@
 <resources>
     <string name="biometric_title">身份验证</string>
     <string name="biometric_subtitle">确认是你本人</string>
+    <string name="biometric_use_password">使用密码</string>
     <string name="webview_outdated_title">请更新 Android System WebView</string>
     <string name="webview_outdated_message">NexTerm 需要 Android System WebView %1$d 或更高版本，此设备为 %2$s。在 Google Play 更新之前，部分界面可能无法正常使用。</string>
     <string name="webview_outdated_update">更新</string>

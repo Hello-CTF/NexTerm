@@ -7,7 +7,6 @@ import { useQuery } from "@tanstack/react-query";
 import { connectAsset, connectDevice, DB_KIND_LABEL, dbKindOf, useUi } from "../../app/store";
 import { copyHostDeepLink } from "../../app/deepLink";
 import { assetApi, type Asset } from "../../ipc/commands";
-import { isMobileShell } from "../../app/shell";
 import { WEB } from "../../ipc/env";
 import type { FleetDevice } from "../../ipc/fleetApi";
 import { describeError } from "../../ui/errorText";
@@ -138,8 +137,8 @@ function Header({
 }
 
 function CopyLinkButton({ assetId }: { assetId: string }) {
-  // nexterm:// links open the desktop app; the browser has no handler for them and mobile registers no URL scheme.
-  if (WEB || isMobileShell()) return null;
+  // nexterm:// links open the desktop and mobile apps; a page in the browser cannot be opened by one.
+  if (WEB) return null;
   return (
     <button type="button" className="nx-btn nx-btn-ghost nx-btn-sm" onClick={() => copyHostDeepLink(assetId)}>
       <IconGlobe size={11} />

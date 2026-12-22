@@ -47,6 +47,12 @@
     invokeAsync: (id, payload) => send("invokeAsync", id, payload),
     // Methods of this app; each returns a promise.
     openExternal: (url) => request("openExternal", [url]),
+    speechStatus: () => request("speechStatus", []),
+    requestSpeechPermission: (session) => request("requestSpeechPermission", [session]),
+    startSpeech: (session, language, onDevice) => request("startSpeech", [session, language, onDevice]),
+    stopSpeech: (session) => request("stopSpeech", [session]),
+    cancelSpeech: () => request("cancelSpeech", []),
+    takeDeepLinks: () => request("takeDeepLinks", []),
     foldPosture: () => request("foldPosture", []),
     publishDownload: (requestId, path, name, mime) => request("publishDownload", [requestId, path, name, mime]),
     deleteDownload: (path) => request("deleteDownload", [path]),

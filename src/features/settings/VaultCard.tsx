@@ -80,13 +80,14 @@ export function VaultCard() {
       pushToast("success", t("Password protection turned off · credentials are now protected by a system-level key"));
     } else {
       await vaultApi.changePassword(old, next);
-      // On iOS/Android with biometric material enrolled, silently re-store it with the new password after a change; otherwise biometric unlock would consistently fail
+      // On iOS/Android the enrolled biometric material is the old password and is replaced here; Android asks for the
+      // fingerprint or face to encrypt it. The backend removes the old material first, so a failure turns it off.
       if (next !== "" && isMobileShell()) {
+        const enrolled = await biometricApi.status().then((bio) => bio.canEvaluate && bio.hasMaterial, () => false);
         try {
-          const bio = await biometricApi.status();
-          if (bio.canEvaluate && bio.hasMaterial) await biometricApi.enable(next);
+          if (enrolled) await biometricApi.enable(next);
         } catch {
-          // A failed re-store only means the password unlock is needed again next time
+          pushToast("info", t("Biometric quick unlock was turned off, because the new password was not saved for it. You can turn it on again the next time you unlock."));
         }
       }
       pushToast(
