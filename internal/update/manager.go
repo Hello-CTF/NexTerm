@@ -119,6 +119,12 @@ type Manager struct {
 	CanInstall     bool
 	ExePath        string
 	APIURL         string
+	// MirrorURL is the release index used when the API fails. Empty means DefaultReleasesMirror, unless APIURL
+	// is overridden: a custom API then has no fallback.
+	MirrorURL string
+	// AssetURLPrefix restricts every listed asset address. Empty means DefaultAssetURLPrefix, unless APIURL is
+	// overridden without a MirrorURL.
+	AssetURLPrefix string
 	HTTPClient     *http.Client
 	// MinisignPublicKey overrides the build-time trust root; configuring a key makes signed checksums mandatory.
 	MinisignPublicKey string
@@ -152,6 +158,26 @@ func (m *Manager) releasesAPI() string {
 		return m.APIURL
 	}
 	return DefaultReleasesAPI
+}
+
+func (m *Manager) releasesMirror() string {
+	if m.MirrorURL != "" {
+		return m.MirrorURL
+	}
+	if m.APIURL != "" {
+		return ""
+	}
+	return DefaultReleasesMirror
+}
+
+func (m *Manager) assetURLPrefix() string {
+	if m.AssetURLPrefix != "" {
+		return m.AssetURLPrefix
+	}
+	if m.APIURL != "" && m.MirrorURL == "" {
+		return ""
+	}
+	return DefaultAssetURLPrefix
 }
 
 // defaultClient checks and downloads updates through the environment's
