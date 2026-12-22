@@ -41,6 +41,7 @@ tasks:
       - task: common:go:mod:tidy
       - task: generate:android:overlay
       - task: common:build:frontend
+      - task: common:stage:mobile:helpers
     cmds:
       - echo "Building Android app {{.APP_NAME}}..."
       - task: compile:go:shared

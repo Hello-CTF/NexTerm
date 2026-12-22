@@ -5,7 +5,8 @@ import os from "node:os";
 import path from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
-import { MOBILE_CONFIG_PATH, MOBILE_STAMP_CONFIG_PATH, sourceState, stampMobileConfig } from "./mobile.mjs";
+import { MOBILE_HELPER_BUNDLE_PATH } from "./mobile-helpers.mjs";
+import { MOBILE_CONFIG_PATH, MOBILE_STAMP_CONFIG_PATH, mobileLdflags, sourceState, stampMobileConfig } from "./mobile.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
 
@@ -13,10 +14,12 @@ function ignored(relativePath) {
   return spawnSync("git", ["check-ignore", "-q", relativePath], { cwd: ROOT }).status === 0;
 }
 
-test("the mobile stamp and its temporary file never dirty the source tree", () => {
+test("the mobile stamp, the helper bundle and their temporary files never dirty the source tree", () => {
   assert.equal(ignored(MOBILE_STAMP_CONFIG_PATH), true);
   assert.equal(ignored(`${MOBILE_STAMP_CONFIG_PATH}.tmp-${process.pid}`), true);
   assert.equal(ignored(MOBILE_CONFIG_PATH), false);
+  assert.equal(ignored(MOBILE_HELPER_BUNDLE_PATH), true);
+  assert.equal(ignored(MOBILE_HELPER_BUNDLE_PATH.replace("helpers.bundle", ".helpers.bundle-1")), true);
 });
 
 test("stamping a release in a clean repository keeps it clean", () => {
@@ -41,8 +44,15 @@ test("stamping a release in a clean repository keeps it clean", () => {
   }
 });
 
-test("android links with the linkname check off for anet; ios keeps it", async () => {
-  const { mobileLdflags } = await import("./mobile.mjs");
+test("every mobile build embeds the staged helpers", () => {
+  for (const platform of ["android", "ios"]) {
+    for (const production of [true, false]) {
+      assert.match(mobileLdflags({ platform, production, version: "1.0.0", commit: "abc" }), /^-tags \S*\bhelperbundle\b/);
+    }
+  }
+});
+
+test("android links with the linkname check off for anet; ios keeps it", () => {
   for (const production of [true, false]) {
     assert.match(mobileLdflags({ platform: "android", production, version: "1.0.0", commit: "abc" }), /-ldflags="[^"]*-checklinkname=0/);
     assert.doesNotMatch(mobileLdflags({ platform: "ios", production, version: "1.0.0", commit: "abc" }), /checklinkname/);

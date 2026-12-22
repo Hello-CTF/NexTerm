@@ -41,3 +41,7 @@ build/android/build/
 /nexterm-desktop
 /.claude/worktrees/
 .vitest/
+
+# Staged by `node scripts/mobile-source.mjs helpers` for the mobile builds; an unignored copy would label them "+dirty".
+/internal/helperbundle/helpers.bundle
+/internal/helperbundle/.helpers.bundle-*

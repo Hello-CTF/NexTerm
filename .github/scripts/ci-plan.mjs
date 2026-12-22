@@ -25,7 +25,7 @@ const FALLBACK_OS_FILE = /_(other|unsupported|default|stub)(_test)?\.go$/;
 // changes skip the Go, database and frontend test suites. Scripts that feed other suites say so here.
 const SCRIPT_FILE = /^(scripts|\.github\/scripts)\/.*\.(mjs|sh)$/;
 const FRONTEND_SCRIPT = /^scripts\/(i18n\.mjs|lib\/(vite-watch-ignores|vite-pdfjs-assets|store-subscription-rule)\.mjs)$/;
-const MOBILE_SCRIPT = /^scripts\/(mobile-source\.mjs|lib\/(mobile|semver)\.mjs)$/;
+const MOBILE_SCRIPT = /^scripts\/(mobile-source\.mjs|lib\/(mobile|mobile-helpers|semver)\.mjs)$/;
 // The Android shell (Java, manifest, resources) is not Go, so changes to it assemble the debug app on PRs.
 const ANDROID_APP_FILES = /^build\/android\/|^\.github\/workflows\/ci\.yml$/;
 // The iOS compile runs on a macOS runner, so PRs run it only for changes that can break iOS specifically.

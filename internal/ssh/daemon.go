@@ -13,6 +13,7 @@ import (
 	"net"
 	"time"
 
+	"github.com/Hello-CTF/NexTerm/internal/helperbundle"
 	"github.com/Hello-CTF/NexTerm/internal/supervisor"
 	"github.com/Hello-CTF/NexTerm/internal/transport/base"
 	transportssh "github.com/Hello-CTF/NexTerm/internal/transport/ssh"
@@ -146,6 +147,9 @@ type EnsureOptions struct {
 type Resolver struct {
 	// Executable locates the required standalone target helper beside the app.
 	Executable string
+	// Bundled, when set, replaces Executable as the source of the target helpers: the mobile apps carry them inside
+	// the app instead of beside it. It is a pointer because resolvers are copied per session.
+	Bundled *helperbundle.Store
 	// HelperExecutable explicitly selects an offline standalone helper import.
 	HelperExecutable string
 	// HelperSHA256 optionally requires HelperExecutable to retain this confirmed content digest.

@@ -617,7 +617,7 @@ jobs:
 
   mobile:
     name: ${{ matrix.platform }} mobile
-    needs: [frontend, version]
+    needs: [frontend, version, native]
     if: github.event_name != 'pull_request'
     timeout-minutes: 60
     env:
@@ -652,6 +652,12 @@ jobs:
         with:
           name: frontend-dist
           path: target/ci-work/verified-dist
+      - name: Download nine helper binaries and metadata records to target/go-build
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: native-*-helper
+          merge-multiple: true
+          path: target
       - name: Resolve the Android SDK root
         if: matrix.platform == 'android'
         id: android-sdk-root
@@ -735,7 +741,7 @@ jobs:
 
   ios-dist:
     name: iOS App Store signed IPA
-    needs: [frontend, version]
+    needs: [frontend, version, native]
     if: vars.NEXTERM_IOS_SIGNING == 'true' && inputs.release_version != ''
     runs-on: xcode-27
     timeout-minutes: 60
@@ -757,6 +763,12 @@ jobs:
         with:
           name: frontend-dist
           path: target/ci-work/verified-dist
+      - name: Download nine helper binaries and metadata records to target/go-build
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: native-*-helper
+          merge-multiple: true
+          path: target
       - name: Verify the iOS toolchain
         run: xcodebuild -version
       - uses: ./.github/actions/wails-cli
@@ -815,6 +827,8 @@ jobs:
           ENTITLEMENTS_FILE: ${{ runner.temp }}/nexterm-distribution-entitlements.plist
         run: wails3 task ios:package:ipa IOS_PLATFORM=device
       - name: Verify the signed iOS distribution IPA
+        env:
+          IOS_BUILD_NUMBER: ${{ github.run_number }}.${{ github.run_attempt }}
         run: |
           set -euo pipefail
           APP=bin/nexterm.app
@@ -827,6 +841,7 @@ jobs:
           codesign -d --entitlements :- "$APP" > "$RUNNER_TEMP/nexterm-signed-entitlements.plist" 2>/dev/null
           test "$(/usr/libexec/PlistBuddy -c 'Print :get-task-allow' "$RUNNER_TEMP/nexterm-signed-entitlements.plist")" = "false"
           unzip -Z1 "$IPA" | grep -Fx "Payload/nexterm.app/embedded.mobileprovision"
+          go run ./scripts/mobile-evidence "$IPA" mobile-ios
       - name: Upload the iOS distribution IPA
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:

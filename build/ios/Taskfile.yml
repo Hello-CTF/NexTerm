@@ -47,6 +47,7 @@ tasks:
       - task: generate:ios:xcode
       - task: common:go:mod:tidy
       - task: common:build:frontend
+      - task: common:stage:mobile:helpers
     cmds:
       - echo "Building iOS app {{.APP_NAME}} ({{.IOS_PLATFORM}})..."
       - |
