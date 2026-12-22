@@ -70,6 +70,11 @@ export function hasActiveOverlay(): boolean {
   return overlays.length > 0;
 }
 
+// topOverlayElement is the root of the topmost overlay (dialog, menu, sheet), the one Escape and Android back close.
+export function topOverlayElement(): HTMLElement | null {
+  return overlays.at(-1)?.element() ?? null;
+}
+
 function focusableElements(root: HTMLElement): HTMLElement[] {
   return [...root.querySelectorAll<HTMLElement>(FOCUSABLE)].filter(
     (element) =>

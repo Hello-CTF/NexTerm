@@ -3,9 +3,11 @@ import { localFileApi } from "../../../ipc/commands";
 import { openWailsFiles, openWailsFolder } from "../../../ipc/wails";
 import { saveBrowserBlob } from "../../../ipc/webFiles";
 import { ask } from "../../../ui/dialogs";
+import { ANDROID_PUBLIC_FOLDER, isAndroidShell, mobileDownloadDir, publishAndroidFile } from "../../../ui/mobileDownload";
+import { t } from "../../../i18n";
 import { useUi } from "../../../app/store";
 import { isWindows } from "../../../app/platform";
-import { installTrzszPickers } from "./trzszFiles";
+import { installTrzszPickers, type TrzszFileDeps } from "./trzszFiles";
 import { currentTrzszRequestContext, reportTrzszDeclined } from "./trzszSession";
 
 function pickInputFiles(directory: boolean): Promise<File[] | null> {
@@ -37,6 +39,41 @@ function pickInputFiles(directory: boolean): Promise<File[] | null> {
   });
 }
 
+// androidSaving receives files in a folder of their own below the app download directory and publishes each one,
+// with its subfolders, to the shared Downloads folder. The outcome is reported once per transfer, not per file.
+function androidSaving(): Pick<TrzszFileDeps, "fixedFolder" | "writeFile"> {
+  const reported = new Set<string>();
+  const report = (root: string, kind: "info" | "error", message: string) => {
+    if (reported.has(root + kind)) return;
+    reported.add(root + kind);
+    useUi.getState().pushToast(kind, message);
+  };
+  const save = async (path: string, content: string) => {
+    const result = await localFileApi.write(path, content);
+    if (result.exists) return result;
+    const base = `${await mobileDownloadDir()}/`;
+    const [folder, ...segments] = path.slice(base.length).split("/");
+    const share = await publishAndroidFile(path, segments.join("/"));
+    if (share.published) report(folder, "info", t("Saved to {path}", { path: ANDROID_PUBLIC_FOLDER }));
+    else report(folder, "error", t("Received files could not be copied to {folder}; they stay in the app folder {path}", { folder: ANDROID_PUBLIC_FOLDER, path: base + folder }));
+    return result;
+  };
+  let last: Promise<unknown> = Promise.resolve();
+  return {
+    fixedFolder: {
+      label: ANDROID_PUBLIC_FOLDER,
+      open: async () => `${await mobileDownloadDir()}/trzsz-${Date.now()}`,
+    },
+    // One file at a time: trzsz.js starts the next file before the last one is saved, and publishing removes the
+    // folder it leaves empty.
+    writeFile: (path, content) => {
+      const next = last.then(() => save(path, content));
+      last = next.catch(() => undefined);
+      return next;
+    },
+  };
+}
+
 export function installDefaultTrzszPickers(): void {
   installTrzszPickers(window as never, {
     desktop: DESKTOP,
@@ -60,5 +97,6 @@ export function installDefaultTrzszPickers(): void {
     declined: reportTrzszDeclined,
     pickBrowserFiles: pickInputFiles,
     saveBlob: saveBrowserBlob,
+    ...(isAndroidShell() ? androidSaving() : {}),
   });
 }

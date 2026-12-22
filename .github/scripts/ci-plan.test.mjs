@@ -84,6 +84,9 @@ test("scripts that feed other suites keep those suites", () => {
   assert.equal(pr("scripts/lib/vite-pdfjs-assets.mjs").frontendTests, true);
   assert.deepEqual(mobilePlatforms("scripts/mobile-source.mjs"), ["android", "ios"]);
   assert.equal(pr("scripts/lib/mobile.mjs").mobile, true);
+  assert.equal(pr("build/android/app/src/main/java/com/wails/app/MainActivity.java").androidApp, true);
+  assert.equal(pr("internal/server/x.go").androidApp, false);
+  assert.equal(planCI({ isPR: false }).scope.androidApp, false);
   // Go code under scripts/ still runs the Go suites.
   assert.equal(pr("scripts/test-database/main.go").unit, true);
 });

@@ -22,7 +22,15 @@ import android.provider.MediaStore;
 import android.provider.OpenableColumns;
 import android.util.Base64;
 import android.util.Log;
+import android.content.pm.PackageInfo;
+import android.graphics.Rect;
+import android.view.View;
+import android.view.ViewGroup;
+import android.view.WindowManager;
+import android.webkit.MimeTypeMap;
 import android.webkit.PermissionRequest;
+import android.webkit.RenderProcessGoneDetail;
+import android.webkit.ValueCallback;
 import android.webkit.WebChromeClient;
 import android.webkit.WebResourceRequest;
 import android.webkit.WebResourceResponse;
@@ -30,11 +38,14 @@ import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
 
+import androidx.activity.OnBackPressedCallback;
 import androidx.annotation.Nullable;
+import androidx.appcompat.app.AlertDialog;
 import androidx.appcompat.app.AppCompatActivity;
 import androidx.core.content.FileProvider;
 import androidx.core.view.WindowCompat;
 import androidx.webkit.WebViewAssetLoader;
+import androidx.webkit.WebViewCompat;
 
 import org.json.JSONObject;
 
@@ -60,6 +71,15 @@ public class MainActivity extends AppCompatActivity {
 
     private WebView webView;
     private WailsBridge bridge;
+    private WailsJSBridge jsBridge;
+    private WailsFoldTracker foldTracker;
+    // The page's <input type="file"> waiting for the document picker.
+    private ValueCallback<Uri[]> pendingFileChooser;
+    private static final int FILE_CHOOSER_REQUEST = 7004;
+    // Android System WebView major version the frontend build targets (vite build target chrome105).
+    private static final int MIN_WEBVIEW_MAJOR = 105;
+    private static final int GESTURE_EXCLUSION_WIDTH_DP = 24;
+    private static final int GESTURE_EXCLUSION_HEIGHT_DP = 200;
     // Battery: system-event receivers are registered only while the activity is
     // in the foreground (onStart) and torn down in onStop, so background battery/
     // network/screen broadcasts don't wake the app.
@@ -90,26 +110,137 @@ public class MainActivity extends AppCompatActivity {
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         WindowCompat.setDecorFitsSystemWindows(getWindow(), false);
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            // Draw under a camera cutout on any edge in both orientations; the page pads by "common:insets".
+            WindowManager.LayoutParams attrs = getWindow().getAttributes();
+            attrs.layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES;
+            getWindow().setAttributes(attrs);
+        }
         setContentView(R.layout.activity_main);
 
-        // Initialize the native Go library
-        bridge = new WailsBridge(this);
+        // The bridge and the Go application are process-wide: an Activity recreated while the process lives
+        // (a configuration change not listed in the manifest, or the system reclaiming a background Activity)
+        // re-attaches to them instead of starting main() again.
+        bridge = WailsBridge.obtain(this);
         bridge.initialize();
 
-        // Set up WebView
-        setupWebView();
+        foldTracker = new WailsFoldTracker(this, bridge);
 
-        // Edge to edge, adjustResize no longer shrinks the WebView: report the keyboard to the page instead.
+        // Set up WebView
+        setupWebView(findViewById(R.id.webview));
+
+        // Edge to edge, adjustResize no longer shrinks the WebView: report the keyboard (and the safe area,
+        // as "common:insets") to the page instead.
         bridge.setKeyboardWatch(1);
+
+        // Back first asks the page to close its topmost layer; only an unhandled back leaves the app, and it
+        // moves the task to the background so the sessions keep running.
+        getOnBackPressedDispatcher().addCallback(this, new OnBackPressedCallback(true) {
+            @Override
+            public void handleOnBackPressed() {
+                handleBack();
+            }
+        });
 
         // Load the application
         loadApplication();
+        checkWebViewVersion();
+    }
+
+    private void handleBack() {
+        if (webView == null) {
+            moveTaskToBack(true);
+            return;
+        }
+        webView.evaluateJavascript("(function(){try{return window.__nexterm?.back?.() === true;}catch(e){return false;}})()",
+                result -> {
+                    if (!"true".equals(result)) moveTaskToBack(true);
+                });
+    }
+
+    /** True for a URL of the app origin (https://wails.localhost). */
+    static boolean isAppUrl(@Nullable String url) {
+        if (url == null) return false;
+        Uri uri = Uri.parse(url);
+        return WAILS_SCHEME.equals(uri.getScheme()) && WAILS_HOST.equals(uri.getHost()) && uri.getPort() == -1;
+    }
+
+    /** Open an http(s) URL in the user's browser; other schemes are refused. */
+    private void openExternal(@Nullable Uri uri) {
+        if (uri == null) return;
+        String scheme = uri.getScheme() != null ? uri.getScheme().toLowerCase(java.util.Locale.ROOT) : "";
+        if (!"http".equals(scheme) && !"https".equals(scheme)) {
+            Log.w(TAG, "Refused to open a " + scheme + " link");
+            return;
+        }
+        if (isAppUrl(uri.toString())) return;
+        try {
+            Intent intent = new Intent(Intent.ACTION_VIEW, uri);
+            intent.addCategory(Intent.CATEGORY_BROWSABLE);
+            startActivity(intent);
+        } catch (Exception e) {
+            Log.w(TAG, "No app can open the link", e);
+        }
+    }
+
+    /**
+     * Keep the left and right edge strips for the page's own swipe gestures (sidebar) instead of system back.
+     * The system honours at most 200dp per edge.
+     */
+    private void updateGestureExclusion(View view) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return;
+        int w = view.getWidth(), h = view.getHeight();
+        if (w <= 0 || h <= 0) return;
+        float density = getResources().getDisplayMetrics().density;
+        int stripW = Math.min(w / 2, Math.round(GESTURE_EXCLUSION_WIDTH_DP * density));
+        int stripH = Math.min(h, Math.round(GESTURE_EXCLUSION_HEIGHT_DP * density));
+        int top = (h - stripH) / 2;
+        List<Rect> rects = new ArrayList<>(2);
+        rects.add(new Rect(0, top, stripW, top + stripH));
+        rects.add(new Rect(w - stripW, top, w, top + stripH));
+        view.setSystemGestureExclusionRects(rects);
+    }
+
+    /**
+     * Warn once per launch when Android System WebView is older than the frontend needs: the page would fail to
+     * run on it, and the fix (updating WebView) happens outside the app.
+     */
+    private void checkWebViewVersion() {
+        try {
+            PackageInfo info = WebViewCompat.getCurrentWebViewPackage(this);
+            if (info == null || info.versionName == null) return;
+            String version = info.versionName;
+            int dot = version.indexOf('.');
+            int major = Integer.parseInt(dot > 0 ? version.substring(0, dot) : version);
+            if (major >= MIN_WEBVIEW_MAJOR) return;
+            final String pkg = info.packageName;
+            new AlertDialog.Builder(this)
+                    .setTitle(R.string.webview_outdated_title)
+                    .setMessage(getString(R.string.webview_outdated_message, MIN_WEBVIEW_MAJOR, version))
+                    .setPositiveButton(R.string.webview_outdated_update, (d, w) -> openStore(pkg))
+                    .setNegativeButton(R.string.webview_outdated_continue, null)
+                    .show();
+        } catch (Exception e) {
+            Log.w(TAG, "WebView version check failed", e);
+        }
+    }
+
+    private void openStore(String pkg) {
+        try {
+            startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse("market://details?id=" + pkg)));
+        } catch (Exception e) {
+            openExternal(Uri.parse("https://play.google.com/store/apps/details?id=" + pkg));
+        }
     }
 
     @SuppressLint("SetJavaScriptEnabled")
-    private void setupWebView() {
-        webView = findViewById(R.id.webview);
+    private void setupWebView(WebView view) {
+        webView = view;
         bridge.setWebView(webView);
+        foldTracker.setWebView(webView);
+        webView.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob) -> {
+            if (r - l != or - ol || b - t != ob - ot) updateGestureExclusion(v);
+        });
 
         // Configure WebView settings
         WebSettings settings = webView.getSettings();
@@ -120,6 +251,10 @@ public class MainActivity extends AppCompatActivity {
         settings.setAllowContentAccess(false);
         settings.setMediaPlaybackRequiresUserGesture(false);
         settings.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
+        // The page scales its own text; matches WKWebView, which ignores the system text size.
+        settings.setTextZoom(100);
+        // target=_blank and window.open reach onCreateWindow, which opens them outside the app.
+        settings.setSupportMultipleWindows(true);
 
         // Enable debugging in debug builds
         if (DEBUG) {
@@ -195,6 +330,37 @@ public class MainActivity extends AppCompatActivity {
             }
 
             @Override
+            public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
+                // Child frames (the in-app browser pane) navigate freely; the main frame stays on the app.
+                if (!request.isForMainFrame()) return false;
+                if (isAppUrl(request.getUrl().toString())) return false;
+                openExternal(request.getUrl());
+                return true;
+            }
+
+            @Override
+            public void onPageStarted(WebView view, String url, Bitmap favicon) {
+                super.onPageStarted(view, url, favicon);
+                if (view == webView && jsBridge != null) jsBridge.onMainFrameUrl(url);
+            }
+
+            @Override
+            public void doUpdateVisitedHistory(WebView view, String url, boolean isReload) {
+                super.doUpdateVisitedHistory(view, url, isReload);
+                if (view == webView && jsBridge != null) jsBridge.onMainFrameUrl(url);
+            }
+
+            @Override
+            public boolean onRenderProcessGone(WebView view, RenderProcessGoneDetail detail) {
+                // The renderer crashed or was killed for memory: replace the WebView and reload the app instead
+                // of letting the process crash. The Go side and its sessions are unaffected.
+                Log.e(TAG, "WebView renderer gone (crashed=" + detail.didCrash() + "); reloading");
+                if (view == webView) recreateWebView();
+                else view.destroy();
+                return true;
+            }
+
+            @Override
             public void onPageFinished(WebView view, String url) {
                 super.onPageFinished(view, url);
                 if (DEBUG) Log.d(TAG, "Page loaded: " + url);
@@ -202,6 +368,12 @@ public class MainActivity extends AppCompatActivity {
                 // Now that JS listeners are mounted, push a snapshot of the
                 // current battery / network / theme so the UI starts populated.
                 emitSystemSnapshot();
+                Configuration config = getResources().getConfiguration();
+                bridge.emitCurrentInsets();
+                foldTracker.report(true);
+                bridge.emitHardwareKeyboard(config);
+                bridge.emitFontScale(config);
+                updateGestureExclusion(view);
             }
         });
 
@@ -217,10 +389,151 @@ public class MainActivity extends AppCompatActivity {
             public void onPermissionRequestCanceled(PermissionRequest request) {
                 if (pendingAudioRequest == request) pendingAudioRequest = null;
             }
+
+            @Override
+            public boolean onShowFileChooser(WebView view, ValueCallback<Uri[]> callback,
+                                             FileChooserParams params) {
+                return showFileChooser(callback, params);
+            }
+
+            @Override
+            public boolean onCreateWindow(WebView view, boolean isDialog, boolean isUserGesture,
+                                          android.os.Message resultMsg) {
+                // Never open a second in-app window: hand a throwaway WebView (no JavaScript, no bridge) to the
+                // new window, catch its first navigation and open that URL in the browser.
+                if (!isUserGesture) return false;
+                final WebView sink = new WebView(MainActivity.this);
+                sink.setWebViewClient(new WebViewClient() {
+                    private boolean handled = false;
+
+                    private void take(WebView v, Uri uri) {
+                        if (handled) return;
+                        handled = true;
+                        openExternal(uri);
+                        v.post(v::destroy);
+                    }
+
+                    @Override
+                    public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest request) {
+                        take(v, request.getUrl());
+                        return true;
+                    }
+
+                    @Override
+                    public void onPageStarted(WebView v, String url, Bitmap favicon) {
+                        // window.open() may start on a blank page before its real address arrives.
+                        if (url == null || url.startsWith("about:")) return;
+                        v.stopLoading();
+                        take(v, Uri.parse(url));
+                    }
+                });
+                WebView.WebViewTransport transport = (WebView.WebViewTransport) resultMsg.obj;
+                transport.setWebView(sink);
+                resultMsg.sendToTarget();
+                return true;
+            }
         });
 
-        // Add JavaScript interface for Go communication
-        webView.addJavascriptInterface(new WailsJSBridge(bridge, webView), "wails");
+        // Add JavaScript interface for Go communication (window.wails)
+        jsBridge = new WailsJSBridge(bridge, webView);
+        webView.addJavascriptInterface(jsBridge, "wails");
+    }
+
+    /** Replace a WebView whose renderer is gone with a fresh one and load the app again. */
+    private void recreateWebView() {
+        WebView old = webView;
+        ViewGroup parent = old != null ? (ViewGroup) old.getParent() : null;
+        if (parent == null) {
+            finish();
+            return;
+        }
+        int index = parent.indexOfChild(old);
+        ViewGroup.LayoutParams params = old.getLayoutParams();
+        parent.removeView(old);
+        old.destroy();
+        if (pendingFileChooser != null) {
+            pendingFileChooser.onReceiveValue(null);
+            pendingFileChooser = null;
+        }
+        WebView fresh = new WebView(this);
+        fresh.setId(R.id.webview);
+        parent.addView(fresh, index, params);
+        setupWebView(fresh);
+        loadApplication();
+    }
+
+    /** Show the document picker for an <input type="file">, honouring its accept list and multiple. */
+    private boolean showFileChooser(ValueCallback<Uri[]> callback, WebChromeClient.FileChooserParams params) {
+        if (pendingFileChooser != null) {
+            pendingFileChooser.onReceiveValue(null);
+        }
+        pendingFileChooser = callback;
+        Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+        intent.addCategory(Intent.CATEGORY_OPENABLE);
+        String[] mimeTypes = acceptedMimeTypes(params != null ? params.getAcceptTypes() : null);
+        if (mimeTypes.length == 1) {
+            intent.setType(mimeTypes[0]);
+        } else {
+            intent.setType("*/*");
+            intent.putExtra(Intent.EXTRA_MIME_TYPES, mimeTypes);
+        }
+        if (params != null && params.getMode() == WebChromeClient.FileChooserParams.MODE_OPEN_MULTIPLE) {
+            intent.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true);
+        }
+        try {
+            startActivityForResult(intent, FILE_CHOOSER_REQUEST);
+            return true;
+        } catch (Exception e) {
+            Log.e(TAG, "Failed to launch the file chooser", e);
+            pendingFileChooser = null;
+            callback.onReceiveValue(null);
+            return true;
+        }
+    }
+
+    /**
+     * MIME types for an accept list (".pem", "image/*", "text/plain"). Any entry without a known type, such as a
+     * kubeconfig or ssh_config extension, widens the picker to every file so the user can still choose it.
+     */
+    static String[] acceptedMimeTypes(@Nullable String[] accept) {
+        java.util.LinkedHashSet<String> types = new java.util.LinkedHashSet<>();
+        if (accept != null) {
+            for (String raw : accept) {
+                if (raw == null) continue;
+                for (String part : raw.split(",")) {
+                    String entry = part.trim().toLowerCase(java.util.Locale.ROOT);
+                    if (entry.isEmpty()) continue;
+                    String type = null;
+                    if (entry.contains("/")) {
+                        type = entry;
+                    } else if (entry.startsWith(".") && entry.length() > 1) {
+                        type = MimeTypeMap.getSingleton().getMimeTypeFromExtension(entry.substring(1));
+                    }
+                    if (type == null || type.equals("*/*")) return new String[]{"*/*"};
+                    types.add(type);
+                }
+            }
+        }
+        if (types.isEmpty()) return new String[]{"*/*"};
+        return types.toArray(new String[0]);
+    }
+
+    private void handleFileChooserResult(int resultCode, @Nullable Intent data) {
+        ValueCallback<Uri[]> callback = pendingFileChooser;
+        pendingFileChooser = null;
+        if (callback == null) return;
+        List<Uri> uris = new ArrayList<>();
+        if (resultCode == RESULT_OK && data != null) {
+            if (data.getClipData() != null) {
+                for (int i = 0; i < data.getClipData().getItemCount(); i++) {
+                    Uri uri = data.getClipData().getItemAt(i).getUri();
+                    if (uri != null) uris.add(uri);
+                }
+            } else if (data.getData() != null) {
+                uris.add(data.getData());
+            }
+        }
+        callback.onReceiveValue(uris.isEmpty() ? null : uris.toArray(new Uri[0]));
     }
 
     private void handleWebPermissionRequest(PermissionRequest request) {
@@ -250,6 +563,8 @@ public class MainActivity extends AppCompatActivity {
 
     private void loadApplication() {
         String url = WAILS_SCHEME + "://" + WAILS_HOST + "/";
+        // Before the first JavaScript runs: WebViewClient callbacks arrive on the UI thread after the page starts.
+        jsBridge.onMainFrameUrl(url);
         if (DEBUG) Log.d(TAG, "Loading URL: " + url);
         webView.loadUrl(url);
     }
@@ -510,6 +825,10 @@ public class MainActivity extends AppCompatActivity {
         super.onActivityResult(requestCode, resultCode, data);
         if (requestCode == PHOTO_CAPTURE_REQUEST || requestCode == VIDEO_CAPTURE_REQUEST) {
             handleCaptureResult(resultCode, data);
+            return;
+        }
+        if (requestCode == FILE_CHOOSER_REQUEST) {
+            handleFileChooserResult(resultCode, data);
             return;
         }
         if (requestCode != FILE_PICKER_REQUEST) {
@@ -805,9 +1124,24 @@ public class MainActivity extends AppCompatActivity {
     @Override
     public void onConfigurationChanged(Configuration newConfig) {
         super.onConfigurationChanged(newConfig);
-        // Fires for light/dark switches because the manifest lists uiMode in
-        // android:configChanges (otherwise the activity would be recreated).
+        // Fires for theme, size (rotation, split screen, freeform, fold/unfold), density, font scale, keyboard
+        // and locale changes because the manifest lists them in android:configChanges, so the Activity, the
+        // WebView and its page survive them.
         emitTheme();
+        if (bridge != null) {
+            bridge.emitHardwareKeyboard(newConfig);
+            bridge.emitFontScale(newConfig);
+        }
+        View decor = getWindow().getDecorView();
+        decor.requestApplyInsets();
+        if (webView != null) {
+            webView.requestApplyInsets();
+            webView.post(() -> {
+                if (bridge != null) bridge.emitCurrentInsets();
+                foldTracker.report(false);
+                if (webView != null) updateGestureExclusion(webView);
+            });
+        }
     }
 
     @Override
@@ -818,6 +1152,7 @@ public class MainActivity extends AppCompatActivity {
             registerSystemEventReceivers();
             systemReceiversRegistered = true;
         }
+        foldTracker.start();
         if (bridge != null) {
             bridge.onStart();
         }
@@ -846,6 +1181,7 @@ public class MainActivity extends AppCompatActivity {
             unregisterSystemEventReceivers();
             systemReceiversRegistered = false;
         }
+        foldTracker.stop();
         if (bridge != null) {
             bridge.onStop();
         }
@@ -862,21 +1198,23 @@ public class MainActivity extends AppCompatActivity {
     @Override
     protected void onDestroy() {
         super.onDestroy();
-        unregisterSystemEventReceivers();
+        if (systemReceiversRegistered) {
+            unregisterSystemEventReceivers();
+            systemReceiversRegistered = false;
+        }
+        foldTracker.stop();
+        if (pendingFileChooser != null) {
+            pendingFileChooser.onReceiveValue(null);
+            pendingFileChooser = null;
+        }
+        // The Go application is process-wide and keeps running: a recreated Activity re-attaches to it, and the
+        // process ends with the app. nativeShutdown is not called here: Wails' Android Quit does not stop the Go
+        // side, and marking the bridge uninitialised would make the next Activity unable to reach it.
         if (bridge != null) {
-            bridge.shutdown();
+            bridge.detach(this, webView);
         }
         if (webView != null) {
             webView.destroy();
-        }
-    }
-
-    @Override
-    public void onBackPressed() {
-        if (webView != null && webView.canGoBack()) {
-            webView.goBack();
-        } else {
-            super.onBackPressed();
         }
     }
 }

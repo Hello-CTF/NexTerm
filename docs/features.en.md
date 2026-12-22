@@ -4,7 +4,7 @@
 
 What NexTerm does, where to set it up and what the limits are, by area. The images use sample data; try the live demos on the [website](https://nexterm.work/).
 
-**Platform differences**: phones and tablets (Android, iOS, iPadOS) have no local terminals and do not serve MCP; the Android app is still a preview. Browser mode means using NexTerm in a browser through the self-hosted server.
+**Platform differences**: phones and tablets (Android, iOS, iPadOS) have no local terminals and do not serve MCP. Browser mode means using NexTerm in a browser through the self-hosted server.
 
 ## Terminals
 

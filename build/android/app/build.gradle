@@ -59,7 +59,7 @@ android {
 
     defaultConfig {
         applicationId "work.nexterm.app"
-        minSdk 21
+        minSdk 26
         targetSdk 35
         versionCode androidVersionCode.intValue()
         versionName androidVersionName
@@ -124,4 +124,7 @@ dependencies {
     implementation 'com.google.android.material:material:1.11.0'
     implementation 'androidx.biometric:biometric:1.1.0'
     implementation 'androidx.security:security-crypto:1.1.0-alpha06'
+    // Hinge and posture of foldables. 1.5.1 needs compileSdk 34 and AGP 8.1.1.
+    implementation 'androidx.window:window:1.5.1'
+    implementation 'androidx.window:window-java:1.5.1'
 }

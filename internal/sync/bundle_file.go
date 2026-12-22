@@ -7,9 +7,13 @@ import (
 
 	"github.com/Hello-CTF/NexTerm/internal/ipc"
 	"github.com/Hello-CTF/NexTerm/internal/msg"
+	"github.com/Hello-CTF/NexTerm/internal/platform"
 )
 
 const maxBundleFileBytes = 8 << 20
+
+// mobileDownloadPath is a variable so tests can stand in for a mobile host.
+var mobileDownloadPath = platform.MobileDownloadPath
 
 type BundleFileRequest struct {
 	Path     string `json:"path"`
@@ -68,6 +72,11 @@ func (s *Service) WriteBundleFileWithOptions(_ context.Context, path string, con
 	data, err := encodeBundleContainer([]byte(content), opts.Password)
 	if err != nil {
 		return nil, err
+	}
+	if resolved, ok, err := mobileDownloadPath(trimmed); err != nil {
+		return nil, ipc.NewError(ipc.CodeBadParam, msg.Sprintf("Unable to write the asset bundle file: %v", err))
+	} else if ok {
+		trimmed = resolved
 	}
 	if err := os.WriteFile(trimmed, data, 0o600); err != nil {
 		return nil, ipc.NewError(ipc.CodeBadParam, msg.Sprintf("Unable to write the asset bundle file: %v", err))

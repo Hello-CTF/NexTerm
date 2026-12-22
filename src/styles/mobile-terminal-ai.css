@@ -205,6 +205,45 @@
   }
 }
 @media (pointer: coarse) {
+  /* On a flip phone's cover screen or above the keyboard the panel is shorter than its content and scrolls; the
+     composer stays at its bottom edge so Send is never cut off. */
+  .nx-right-dock :has(> .nx-ai-composer-actions) {
+    position: sticky;
+    bottom: 0;
+    z-index: 1;
+    background: var(--nx-bg-canvas);
+  }
+
+  /* The usage details and the More menu are wider than the space left of their buttons in a narrow panel, which clips
+     them; they align with the whole action row instead. */
+  .nx-ai-composer-actions {
+    position: relative;
+  }
+
+  .nx-ai-composer-actions :has(> .nx-composer-popover) {
+    position: static;
+  }
+
+  .nx-ai-composer-actions .nx-composer-popover {
+    max-width: 100%;
+  }
+
+  /* The AI panel's row of text buttons (background tasks, history) wraps when a narrow phone or a long translation
+     leaves no room, instead of cutting the last button off at the screen edge. */
+  .nx-right-dock .nx-panel-head:has(> .nx-spacer:first-child) {
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    column-gap: 2px;
+  }
+
+  .nx-right-dock .nx-panel-head > .nx-spacer:first-child {
+    display: none;
+  }
+
+  .nx-right-dock .nx-panel-head > .nx-spacer:first-child ~ .nx-btn-xs {
+    padding-inline: 3px;
+  }
+
   /* The remove buttons of reference chips and pasted images are icon-sized; the pseudo-element widens the hit area
      (the image tile clips it to its own 46px box). */
   .nx-chip-x {

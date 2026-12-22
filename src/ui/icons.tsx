@@ -602,6 +602,13 @@ export const IconCommand = (p: IconProps) => (
   </Svg>
 );
 
+export const IconKeyboard = (p: IconProps) => (
+  <Svg {...p}>
+    <rect x="3" y="5.5" width="18" height="13" rx="2" />
+    <path d="M7 9.5h.01M10.3 9.5h.01M13.7 9.5h.01M17 9.5h.01M7 12.5h.01M10.3 12.5h.01M13.7 12.5h.01M17 12.5h.01M8 15.5h8" />
+  </Svg>
+);
+
 export const IconKeyboardHide = (p: IconProps) => (
   <Svg {...p}>
     <rect x="3" y="3.5" width="18" height="11" rx="2" />

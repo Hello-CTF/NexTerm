@@ -6,6 +6,7 @@ const h = vi.hoisted(() => ({
   kind: "ssh",
   pickedFolder: "/local/pics" as string | null,
   pickThrows: false,
+  pickedFiles: [] as string[],
   virtualUpload: false,
   listing: { name: "pics", files: [], emptyDirs: [] } as {
     name: string;
@@ -27,6 +28,7 @@ vi.mock("../../ui/dialogs", async (importOriginal) => {
   return {
     ...actual,
     askChoice: async () => h.choice,
+    pickLocalFiles: async () => h.pickedFiles,
     pickLocalFolder: async () => {
       if (h.pickThrows) throw new Error("dialogs unavailable");
       return h.pickedFolder;
@@ -339,6 +341,28 @@ describe("desktop native folder picker", () => {
       expect(h.calls.some((c) => c.startsWith("upload:"))).toBe(false);
     } finally {
       spy.mockRestore();
+    }
+  });
+});
+
+describe("Android", () => {
+  it("uploads several picked files instead of opening the unsupported folder picker", async () => {
+    const userAgent = vi.spyOn(navigator, "userAgent", "get").mockReturnValue("Mozilla/5.0 (Linux; Android 15; Pixel 9)");
+    try {
+      h.pickThrows = true;
+      h.pickedFiles = ["/cache/wails-picker/1/a.txt", "/cache/wails-picker/2/b.txt"];
+      await pickFolderUpload({ sessionId: "s1", dir: "/data", knownSiblings: [] });
+      await waitForSettled();
+      expect(h.calls.filter((c) => c.startsWith("upload:"))).toEqual([
+        "upload:/cache/wails-picker/1/a.txt->/data/a.txt",
+        "upload:/cache/wails-picker/2/b.txt->/data/b.txt",
+      ]);
+      h.calls = [];
+      h.pickedFiles = [];
+      await pickFolderUpload({ sessionId: "s1", dir: "/data", knownSiblings: [] });
+      expect(h.calls).toEqual([]);
+    } finally {
+      userAgent.mockRestore();
     }
   });
 });

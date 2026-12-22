@@ -53,6 +53,23 @@ describe("trzsz pickers", () => {
     expect(d.openFolder).not.toHaveBeenCalled();
   });
 
+  it("uses the fixed folder instead of the folder picker where there is none", async () => {
+    const d = deps({ fixedFolder: { label: "Downloads/NexTerm", open: async () => "/ext/Download/trzsz-1" }, declined: vi.fn() });
+    const win: Win = {};
+    installTrzszPickers(win, d);
+    const root = await saveRoot(win);
+    expect(vi.mocked(d.ask).mock.calls[0][0]).toContain("Save them to Downloads/NexTerm?");
+    const writer = await (await root.getFileHandle("a.txt", { create: true })).createWritable();
+    await writer.write(new TextEncoder().encode("hi"));
+    await writer.close();
+    expect(d.writeFile).toHaveBeenCalledWith("/ext/Download/trzsz-1/a.txt", btoa("hi"));
+
+    await expect(win.showDirectoryPicker!({ id: "trzsz_upload" })).rejects.toMatchObject({ name: "AbortError" });
+    expect(d.notify).toHaveBeenCalledWith("error", expect.stringContaining("trz without -d"));
+    expect(d.declined).toHaveBeenCalledTimes(1);
+    expect(d.openFolder).not.toHaveBeenCalled();
+  });
+
   it("leaves other callers with the browser's own picker", async () => {
     const native = vi.fn(async () => "native");
     const win: Win = { showDirectoryPicker: native };

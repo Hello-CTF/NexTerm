@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/Hello-CTF/NexTerm/internal/ipc"
+	"github.com/Hello-CTF/NexTerm/internal/platform"
 )
 
 func authorizeLocalDir(t *testing.T, dispatcher *ipc.Dispatcher, root string) localFolderAuthorizeDTO {
@@ -226,4 +227,65 @@ func TestLocalDirsCreateMakesParentsAndReportsFailures(t *testing.T) {
 	if _, ipcErr := dispatchLocalDirsToken[localDirsCreateDTO](t, dispatcher, "local_folder_create", authorizeLocalDir(t, dispatcher, root).Token, []string{""}); ipcErr == nil || ipcErr.Code != ipc.CodeBadParam {
 		t.Fatalf("empty path = %+v", ipcErr)
 	}
+}
+
+func TestLocalFolderAuthorizeResolvesTheMobileDownloadDir(t *testing.T) {
+	parent, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	download := filepath.Join(parent, "Download")
+	if err := os.Mkdir(download, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	original := mobileDownloadDir
+	mobileDownloadDir = func(path string) (string, bool, error) {
+		if path != platform.MobileDownloadPrefix {
+			return "", false, nil
+		}
+		return download, true, nil
+	}
+	t.Cleanup(func() { mobileDownloadDir = original })
+	dispatcher := ipc.NewDispatcher()
+	if err := registerLocalFolderCommands(dispatcher); err != nil {
+		t.Fatal(err)
+	}
+
+	grant := authorizeLocalDir(t, dispatcher, platform.MobileDownloadPrefix)
+	if grant.Root != download {
+		t.Fatalf("root = %q, want %q", grant.Root, download)
+	}
+	if _, ipcErr := dispatchLocalDirsToken[localDirsListDTO](t, dispatcher, "local_folder_entries", grant.Token, []string{download}); ipcErr != nil {
+		t.Fatalf("list the download dir: %+v", ipcErr)
+	}
+	for _, path := range []string{parent, filepath.Join(parent, "other"), download + "-other"} {
+		if _, ipcErr := dispatchLocalDirsToken[localDirsListDTO](t, dispatcher, "local_folder_entries", grant.Token, []string{path}); ipcErr == nil {
+			t.Fatalf("the grant covers %q outside the download dir", path)
+		}
+	}
+	if other := authorizeLocalDir(t, dispatcher, parent); other.Root != parent {
+		t.Fatalf("plain path root = %q, want %q", other.Root, parent)
+	}
+	for _, path := range []string{platform.MobileDownloadPrefix + "a.txt", platform.MobileDownloadPrefix + "..", platform.MobileDownloadPrefix + "/"} {
+		if ipcErr := authorizeLocalDirError(dispatcher, path); ipcErr == nil || ipcErr.Code != ipc.CodeBadParam {
+			t.Fatalf("authorize %q = %+v, want bad param", path, ipcErr)
+		}
+	}
+}
+
+func TestLocalFolderAuthorizeRefusesTheMobileMarkerOnDesktop(t *testing.T) {
+	dispatcher := ipc.NewDispatcher()
+	if err := registerLocalFolderCommands(dispatcher); err != nil {
+		t.Fatal(err)
+	}
+	if ipcErr := authorizeLocalDirError(dispatcher, platform.MobileDownloadPrefix); ipcErr == nil || ipcErr.Code != ipc.CodeBadParam {
+		t.Fatalf("authorize = %+v, want bad param", ipcErr)
+	}
+}
+
+func authorizeLocalDirError(dispatcher *ipc.Dispatcher, path string) *ipc.Error {
+	return dispatcher.Dispatch(context.Background(), ipc.Request{
+		Command: "local_folder_authorize",
+		Args:    json.RawMessage(`{"path":` + localPathJSON(path) + `}`),
+	}, ipc.Environment{}).Error
 }

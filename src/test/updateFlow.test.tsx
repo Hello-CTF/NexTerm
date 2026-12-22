@@ -189,6 +189,24 @@ describe("UpdateCard check flow", () => {
     ).toBe(false);
   });
 
+  it("offers the APK on Android as an available update without an install button", () => {
+    const downloadUrl = "https://github.com/Hello-CTF/NexTerm/releases/download/v2.0.1/nexterm-desktop_android_arm64_2.0.1.apk";
+    useUpdateStore.setState({
+      status: makeStatus({
+        version: "2.0.1", canInstall: false, assetName: "nexterm-desktop_android_arm64_2.0.1.apk", downloadUrl,
+        unavailableReason: "Android does not install updates inside the app. Download the APK and open it to update.",
+      }),
+    });
+    mounted = mount(createElement(UpdateCard));
+    const text = mounted.container.textContent ?? "";
+    expect(text).toContain("New version v2.0.1 available");
+    expect(text).toContain("Download the APK and open it to update.");
+    expect(text).not.toContain("cannot be installed");
+    const links = [...mounted.container.querySelectorAll<HTMLAnchorElement>(`a[href="${downloadUrl}"]`)];
+    expect(links.map((link) => link.textContent?.trim())).toEqual(["Download APK"]);
+    expect([...mounted.container.querySelectorAll("button")].map((b) => b.textContent?.trim())).not.toContain("Download update");
+  });
+
   it("shows check failure reasons and succeeds when immediate check is retried", async () => {
     mocks.check.mockRejectedValueOnce(new Error("network unreachable"));
     mounted = mount(createElement(UpdateCard));

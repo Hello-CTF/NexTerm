@@ -42,14 +42,16 @@ const SPLIT_CELL_HEIGHT_PX = 17;
 const SPLIT_CELL_WIDTH_PX = 8;
 const SPLIT_TAB_STRIP_PX = 35;
 const SPLIT_DIVIDER_PX = 6;
+/** The smallest usable pane in pixels, its tab strip included. */
+export const SPLIT_MIN_COLS_PX = SPLIT_MIN_COLS * SPLIT_CELL_WIDTH_PX;
+export const SPLIT_MIN_ROWS_PX = SPLIT_MIN_ROWS * SPLIT_CELL_HEIGHT_PX + SPLIT_TAB_STRIP_PX;
 
 /** Whether a pane of `size` pixels can be split in `direction` and keep both halves usable. */
 export function splitFitsPane(direction: "right" | "down", size: { width: number; height: number }): boolean {
   if (direction === "down") {
-    const half = (size.height - SPLIT_DIVIDER_PX) / 2 - SPLIT_TAB_STRIP_PX;
-    return half >= SPLIT_MIN_ROWS * SPLIT_CELL_HEIGHT_PX;
+    return (size.height - SPLIT_DIVIDER_PX) / 2 >= SPLIT_MIN_ROWS_PX;
   }
-  return (size.width - SPLIT_DIVIDER_PX) / 2 >= SPLIT_MIN_COLS * SPLIT_CELL_WIDTH_PX;
+  return (size.width - SPLIT_DIVIDER_PX) / 2 >= SPLIT_MIN_COLS_PX;
 }
 
 export const SPLIT_RATIO_RANGE = { min: 0.15, max: 0.85, default: 0.5 } as const;

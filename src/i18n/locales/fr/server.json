@@ -374,6 +374,7 @@
   "An ssh option runs local or remote commands": "Une option ssh exécute une commande locale ou distante",
   "An unmount path cannot start with an option prefix": "Le chemin de démontage ne peut pas commencer par un préfixe d'option",
   "An update is being installed; wait for it to finish before restarting": "Installation de la mise à jour en cours ; attendez la fin de l'installation avant de redémarrer",
+  "Android does not install updates inside the app. Download the APK and open it to update.": "Android n'installe pas les mises à jour dans l'application. Téléchargez l'APK et ouvrez-le pour effectuer la mise à jour.",
   "Answered": "Répondu",
   "Apple ARD encryption failed": "Échec du chiffrement Apple ARD",
   "Apply with force only after the cluster reports a conflict for this change; review it again": "Appliquez de force seulement après que le cluster a signalé un conflit pour cette modification ; vérifiez-la de nouveau",

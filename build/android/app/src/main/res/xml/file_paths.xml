@@ -3,4 +3,9 @@
     <!-- Camera captures are written here and shared with the camera app via the
          FileProvider. -->
     <cache-path name="captures" path="captures/" />
+    <!-- App downloads (internal/platform mobile download directory), shared through
+         WailsJSBridge.shareFile. files/Download is the fallback when external storage
+         is unavailable. -->
+    <external-files-path name="downloads" path="Download/" />
+    <files-path name="downloads_internal" path="Download/" />
 </paths>

@@ -19,7 +19,7 @@ import {
   useTerminalKeyConfig,
   type TerminalKeySpec,
 } from "./terminalKeys";
-import { IconArrowDown, IconArrowUp, IconClose, IconKeyboardHide, IconSettings } from "../../ui/icons";
+import { IconArrowDown, IconArrowUp, IconClose, IconEdit, IconKeyboard, IconKeyboardHide, IconSettings } from "../../ui/icons";
 import { isImeKeyEvent, trapOverlayTab, useOverlayFocus } from "../../ui/DialogHost";
 import { isImeEnter } from "../../ui/imeEnter";
 import { dismissSoftKeyboard, isSoftKeyboardOpen } from "../../ui/softKeyboard";
@@ -600,7 +600,7 @@ export function TerminalKeysBar({ onSend, onFocus, onSendText, composerRef, broa
         >
           <IconSettings size={13} />
         </button>
-        <div className="sticky right-0 ml-auto flex shrink-0 items-center gap-1 bg-[var(--nx-bg-canvas)] pl-1">
+        <div className="nx-terminal-keys-pin">
           {voiceButton}
           <button
             type="button"
@@ -611,11 +611,12 @@ export function TerminalKeysBar({ onSend, onFocus, onSendText, composerRef, broa
             onPointerDown={keepFocus}
             onClick={toggleInputMode}
           >
-            {t("Entire line")}
+            <span className="nx-terminal-keyboard-label">{t("Entire line")}</span>
+            <IconEdit size={15} className="nx-terminal-keyboard-icon" />
           </button>
           <button
             type="button"
-            className="nx-terminal-key nx-terminal-keyboard"
+            className="nx-terminal-key nx-terminal-keyboard nx-terminal-key-ime-show"
             title={buffered ? t("Focus the input and open the system keyboard") : t("Focus the terminal and open the system keyboard")}
             aria-label={t("Focus the terminal and open the system keyboard")}
             onPointerDown={keepFocus}
@@ -625,11 +626,12 @@ export function TerminalKeysBar({ onSend, onFocus, onSendText, composerRef, broa
               else onFocus();
             }}
           >
-            {t("Keyboard")}
+            <span className="nx-terminal-keyboard-label">{t("Keyboard")}</span>
+            <IconKeyboard size={15} className="nx-terminal-keyboard-icon" />
           </button>
           <button
             type="button"
-            className="nx-terminal-key nx-terminal-keyboard"
+            className="nx-terminal-key nx-terminal-keyboard nx-terminal-key-ime-hide"
             title={t("Hide the system keyboard")}
             aria-label={t("Hide the system keyboard")}
             onPointerDown={keepFocus}

@@ -8,7 +8,6 @@ import { useBackgroundSessionsAccess } from "../features/terminal/backgroundSess
 import { ErrorBoundary } from "../ui/ErrorBoundary";
 import { useShellLayout } from "./shell";
 import { singlePaneFor } from "./shell/shellMode";
-import { isPhoneScreen } from "./device";
 import { useAppBootEffects, useAppDialogHandlers, useWebAuthRefresh } from "./shell/AppBootEffects";
 import type { JumpScope } from "./JumpPalette";
 import { useTabRecencyTracker } from "./jump/tabRecency";
@@ -204,7 +203,7 @@ function AppShell() {
       activeSessionId,
       overlaySidebars,
       splitAllowed: viewport.splitAllowed,
-      singlePane: singlePaneFor(layout.mode, viewport.compact, isPhoneScreen(window.screen.width, window.screen.height)),
+      singlePane: singlePaneFor(layout.mode, viewport.compact, layout.phoneScreen),
       docks,
       onNewTerminal: () => void openNewTerminal(),
       onLocalTerminal: () => void openLocalTerminal(),

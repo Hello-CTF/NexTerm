@@ -19,6 +19,7 @@ import (
 	"github.com/Hello-CTF/NexTerm/internal/atomicfile"
 	"github.com/Hello-CTF/NexTerm/internal/ipc"
 	"github.com/Hello-CTF/NexTerm/internal/msg"
+	"github.com/Hello-CTF/NexTerm/internal/platform"
 )
 
 const localFileReadDefaultMaxBytes = 256 << 20
@@ -124,7 +125,11 @@ func registerLocalFolderCommands(dispatcher *ipc.Dispatcher) error {
 	registrations := []func() error{
 		func() error {
 			return ipc.Register(dispatcher, "local_folder_authorize", func(_ context.Context, _ *ipc.Call, input localFolderAuthorizeRequest) (localFolderAuthorizeDTO, error) {
-				return grants.authorize(input.Path)
+				path, err := localFolderGrantPath(input.Path)
+				if err != nil {
+					return localFolderAuthorizeDTO{}, err
+				}
+				return grants.authorize(path)
 			})
 		},
 		func() error {
@@ -354,6 +359,22 @@ type localFolderGrants struct {
 
 func newLocalFolderGrants(now func() time.Time) *localFolderGrants {
 	return &localFolderGrants{now: now, grants: map[string]localFolderGrant{}}
+}
+
+// mobileDownloadDir is a variable so tests can stand in for a mobile host.
+var mobileDownloadDir = platform.MobileDownloadDir
+
+// localFolderGrantPath maps the bare mobile download marker to the app download directory, the only folder the
+// mobile shells can use without a folder picker. Any other marker stays a relative path, which authorize refuses.
+func localFolderGrantPath(path string) (string, error) {
+	dir, ok, err := mobileDownloadDir(path)
+	if err != nil {
+		return "", ipc.NewError(ipc.CodeInternal, msg.Sprintf("Unable to create the app download directory: %s", err.Error()))
+	}
+	if ok {
+		return dir, nil
+	}
+	return path, nil
 }
 
 func (g *localFolderGrants) authorize(path string) (localFolderAuthorizeDTO, error) {

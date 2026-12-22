@@ -118,8 +118,17 @@
   font-size: calc(13.5px * var(--nx-ui-text-factor));
 }
 
+/* Labels wrap in the sheet, and a hint keeps a readable column: beside a long label it shrank to nothing and broke
+   into one character per line past the sheet's edge. */
+.nx-menu-sheet .nx-menu-label {
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+
 .nx-menu-sheet .nx-menu-hint-fit {
   flex: 0 100000 auto;
+  min-width: 38%;
+  overflow-wrap: anywhere;
   overflow: visible;
   text-align: right;
   white-space: normal;

@@ -64,6 +64,9 @@ export interface TrzszFileDeps {
   writeFile: (path: string, contentBase64: string) => Promise<{ exists?: boolean }>;
   // Desktop: whether a local path is already taken, checked before content is sent.
   pathExists: (path: string) => Promise<boolean>;
+  // Where there is no folder picker (Android): received files go to this folder, named label, and a folder to upload
+  // cannot be chosen.
+  fixedFolder?: { label: string; open: () => Promise<string> };
   // Called when the user declines a request (the terminal is inferred from the running transfer).
   declined?: () => void;
   limits?: Partial<TrzszTransferLimits>;
@@ -268,6 +271,12 @@ async function chooseUploadFiles(deps: TrzszFileDeps, native: Picker | undefined
 }
 
 async function chooseUploadFolder(deps: TrzszFileDeps, native: Picker | undefined, options: PickerOptions): Promise<unknown> {
+  if (deps.fixedFolder) {
+    deps.notify("error", t("Folders cannot be uploaded from this device: its file picker only returns files. Use trz without -d and select several files, or pack the folder first."));
+    // Counts like a declined request, so a host cannot repeat the message without end.
+    deps.declined?.();
+    abort();
+  }
   await confirmRequest(
     deps,
     t("{host} wants to upload a folder (trz -d). Choose a local folder to send to this host?", { host: hostOf(deps) }),
@@ -482,9 +491,15 @@ async function chooseSaveFolder(deps: TrzszFileDeps, native: Picker | undefined,
   const limit = buffered ? t("Each file can be up to {size}.", { size: formatBytes(TRZSZ_BUFFERED_SAVE_MAX_BYTES) }) : "";
   await confirmRequest(
     deps,
-    t("{host} wants to send files to this device (tsz). Choose where to save them? {limit}", { host: hostOf(deps), limit }),
+    deps.fixedFolder
+      ? t("{host} wants to send files to this device (tsz). Save them to {folder}? {limit}", { host: hostOf(deps), folder: deps.fixedFolder.label, limit })
+      : t("{host} wants to send files to this device (tsz). Choose where to save them? {limit}", { host: hostOf(deps), limit }),
     t("trzsz download"),
   );
+  if (deps.fixedFolder) {
+    const { label, open } = deps.fixedFolder;
+    return saveDirectory(deps, desktopSink(deps, await open()), [label], newBudget(deps));
+  }
   if (deps.desktop) {
     const root = await deps.openFolder();
     if (!root) abort();

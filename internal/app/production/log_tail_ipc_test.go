@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/Hello-CTF/NexTerm/internal/ipc"
+	"github.com/Hello-CTF/NexTerm/internal/platform"
 	"github.com/Hello-CTF/NexTerm/internal/session"
 	"github.com/Hello-CTF/NexTerm/internal/transport/base"
 )
@@ -77,5 +78,29 @@ func TestLogTailResolverEnforcesOwnerSSHAndConnectedState(t *testing.T) {
 	}
 	if _, err := resolver.Resolve(ownerA, sshSession.ID); !errors.Is(err, session.ErrDisconnected) {
 		t.Fatalf("disconnected resolve = %v, want disconnected", err)
+	}
+}
+
+func TestLogTailSaveResolvesTheMobileDownloadTarget(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "merged.log")
+	original := mobileDownloadPath
+	mobileDownloadPath = func(target string) (string, bool, error) {
+		return path, target == platform.MobileDownloadPrefix+"merged.log", nil
+	}
+	t.Cleanup(func() { mobileDownloadPath = original })
+	dispatcher := ipc.NewDispatcher()
+	if err := newLogTailIPCService(nil, true).register(dispatcher); err != nil {
+		t.Fatal(err)
+	}
+	for _, content := range []string{"first", "second"} {
+		result := decodeExecBatchTest[logTailSaveResult](t, dispatchExecBatchTest(dispatcher, t.Context(), "log_tail_save", logTailSaveRequest{
+			Path: platform.MobileDownloadPrefix + "merged.log", ContentBase64: base64.StdEncoding.EncodeToString([]byte(content)),
+		}))
+		if result.Path != path {
+			t.Fatalf("path = %q, want %q", result.Path, path)
+		}
+		if data, err := os.ReadFile(path); err != nil || string(data) != content {
+			t.Fatalf("saved %q, %v; want %q", data, err, content)
+		}
 	}
 }

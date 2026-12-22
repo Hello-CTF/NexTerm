@@ -7,6 +7,8 @@ export function installLongPressContextMenu(): void {
   let startY = 0;
   let target: EventTarget | null = null;
   let fired = false;
+  let pressing = false;
+  let synthetic: Event | null = null;
 
   const cancel = () => {
     window.clearTimeout(timer);
@@ -18,6 +20,7 @@ export function installLongPressContextMenu(): void {
     "touchstart",
     (event) => {
       fired = false;
+      pressing = true;
       if (event.touches.length !== 1) {
         cancel();
         return;
@@ -34,16 +37,19 @@ export function installLongPressContextMenu(): void {
         timer = 0;
         if (!(target instanceof Element) || !target.isConnected) return;
         fired = true;
-        target.dispatchEvent(
-          new MouseEvent("contextmenu", {
-            bubbles: true,
-            cancelable: true,
-            clientX: startX,
-            clientY: startY,
-            button: 2,
-            buttons: 2,
-          }),
-        );
+        synthetic = new MouseEvent("contextmenu", {
+          bubbles: true,
+          cancelable: true,
+          clientX: startX,
+          clientY: startY,
+          button: 2,
+          buttons: 2,
+        });
+        try {
+          target.dispatchEvent(synthetic);
+        } finally {
+          synthetic = null;
+        }
       }, LONG_PRESS_MS);
     },
     { passive: true },
@@ -63,8 +69,32 @@ export function installLongPressContextMenu(): void {
     },
     { passive: true },
   );
-  window.addEventListener("touchend", cancel, { passive: true });
-  window.addEventListener("touchcancel", cancel, { passive: true });
+  const release = () => {
+    pressing = false;
+    cancel();
+  };
+  window.addEventListener("touchend", release, { passive: true });
+  window.addEventListener("touchcancel", release, { passive: true });
+
+  // Android WebView fires its own contextmenu for a long press. One that arrives while the timer runs takes the
+  // timer's place; one that arrives after the synthetic menu opened in the same press is swallowed, so a single
+  // press never opens two menus.
+  window.addEventListener(
+    "contextmenu",
+    (event) => {
+      if (event === synthetic || !pressing) return;
+      if (timer) {
+        cancel();
+        fired = true;
+        return;
+      }
+      if (fired) {
+        event.preventDefault();
+        event.stopImmediatePropagation();
+      }
+    },
+    true,
+  );
 
   // Swallow the click right after lifting the finger when the menu is already open, to avoid accidental select/activate
   window.addEventListener(

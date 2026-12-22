@@ -374,6 +374,7 @@
   "An ssh option runs local or remote commands": "An ssh option runs local or remote commands",
   "An unmount path cannot start with an option prefix": "An unmount path cannot start with an option prefix",
   "An update is being installed; wait for it to finish before restarting": "An update is being installed; wait for it to finish before restarting",
+  "Android does not install updates inside the app. Download the APK and open it to update.": "Android does not install updates inside the app. Download the APK and open it to update.",
   "Answered": "Answered",
   "Apple ARD encryption failed": "Apple ARD encryption failed",
   "Apply with force only after the cluster reports a conflict for this change; review it again": "Apply with force only after the cluster reports a conflict for this change; review it again",

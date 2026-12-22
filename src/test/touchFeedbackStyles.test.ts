@@ -39,10 +39,16 @@ describe("coarse pointer hit areas", () => {
     expect(coarse(".nx-rail > .nx-rail-btn", "flex-shrink")).toBe("1");
     expect(coarse(".nx-rail > .nx-rail-btn", "min-height")).toBe("32px");
     expect(coarse(".nx-rail", "overflow-x")).toBe("hidden");
-    // A tap leaves :hover stuck, so the rail tooltips exist only for hovering pointers.
+    // A tap leaves :hover stuck, so a tooltip gets content only for a hovering pointer whose last press was no touch,
+    // or once a mouse was used.
     for (const selector of [".nx-rail-btn[data-tip]:hover::after", ".nx-rail-btn[data-tip]:focus-visible::after"]) {
       expect(rulesFor(rules, selector, null), selector).toEqual([]);
-      expect(rulesFor(rules, selector, "(hover: hover)").length, selector).toBeGreaterThan(0);
+      expect(rulesFor(rules, `html:not([data-nx-pointer="touch"]) ${selector}`, null), selector).toEqual([]);
+      expect(
+        rulesFor(rules, `html:not([data-nx-pointer="touch"]) ${selector}`, "(any-hover: hover)").length,
+        selector,
+      ).toBeGreaterThan(0);
+      expect(rulesFor(rules, `html[data-nx-pointer="mouse"] ${selector}`, null).length, selector).toBeGreaterThan(0);
     }
   });
 

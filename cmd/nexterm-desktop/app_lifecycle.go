@@ -12,13 +12,15 @@ type backgroundTarget interface {
 }
 
 // mobileLifecycleEvents maps the iOS and Android lifecycle events to "in the background". Desktop platforms
-// never emit them.
+// never emit them. On Android only a stopped activity is in the background: a paused one is still visible behind a
+// file or photo picker, the biometric prompt, a permission dialog or another window in split screen, where closing
+// the direct legs would only cost a reconnect.
 func mobileLifecycleEvents() map[wailsevents.ApplicationEventType]bool {
 	return map[wailsevents.ApplicationEventType]bool{
 		wailsevents.IOS.ApplicationDidEnterBackground:  true,
 		wailsevents.IOS.ApplicationWillEnterForeground: false,
-		wailsevents.Android.ActivityPaused:             true,
 		wailsevents.Android.ActivityStopped:            true,
+		wailsevents.Android.ActivityStarted:            false,
 		wailsevents.Android.ActivityResumed:            false,
 	}
 }

@@ -45,7 +45,7 @@ See [Features](docs/features.en.md) for details. Sync is not end-to-end encrypte
 | Windows (amd64 / arm64) | `nexterm-desktop_windows_<arch>_x.y.z.exe` |
 | macOS (Apple Silicon / Intel) | `nexterm-desktop_macos_<arch>_x.y.z.dmg` |
 | Linux desktop (amd64 / arm64) | `nexterm-desktop_linux_<arch>_x.y.z.deb` |
-| Android (arm64, preview) | `nexterm-desktop_android_arm64_x.y.z.apk` |
+| Android 8.0+ (arm64) | `nexterm-desktop_android_arm64_x.y.z.apk` |
 | Linux server | See [Deploy the server](#deploy-the-server) |
 
 The desktop app checks for updates and verifies their Minisign signature before installing; an update takes effect when the app restarts. A Linux install from the `.deb` package is pointed to the new package instead of replacing system files in place.

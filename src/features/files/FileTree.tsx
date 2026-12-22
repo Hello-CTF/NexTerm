@@ -11,6 +11,8 @@ import {
   pickDownloadTarget,
   promptText,
 } from "../../ui/dialogs";
+import { isAndroidShell } from "../../ui/mobileDownload";
+import { pickMultiFileUpload } from "./transferActions";
 import { ContextMenu, type ContextMenuState, type MenuItem } from "../../ui/ContextMenu";
 import { isImeKeyEvent } from "../../ui/DialogHost";
 import { describeError } from "../../ui/errorText";
@@ -994,6 +996,10 @@ function FileTreeInner({ sessionId, follow: followControl, embedded = false }: F
   };
 
   const uploadTo = async (dir: string) => {
+    if (isAndroidShell()) {
+      await pickMultiFileUpload({ sessionId, dir, knownSiblings: dirMap.get(dir) });
+      return;
+    }
     const file = await pickLocalFile();
     if (!file) return;
     const remote = joinPath(dir, baseName(file));
@@ -1652,14 +1658,17 @@ function FileTreeInner({ sessionId, follow: followControl, embedded = false }: F
         disabled: gone.disabled,
         onSelect: () => void uploadTo(root),
       },
-      {
-        kind: "item",
-        label: t("Upload folder to current directory"),
-        icon: <IconFolderPlus size={13} />,
-        hint: gone.hint,
-        disabled: gone.disabled,
-        onSelect: () => void uploadFolderTo(root),
-      },
+      // The Android picker returns no folder path; "Upload to current directory" picks several files there instead.
+      ...(isAndroidShell()
+        ? []
+        : [{
+            kind: "item" as const,
+            label: t("Upload folder to current directory"),
+            icon: <IconFolderPlus size={13} />,
+            hint: gone.hint,
+            disabled: gone.disabled,
+            onSelect: () => void uploadFolderTo(root),
+          }]),
       {
         kind: "item",
         label: t("New folder"),
@@ -1915,7 +1924,9 @@ function FileTreeInner({ sessionId, follow: followControl, embedded = false }: F
       { kind: "item", label: t("New folder"), icon: <IconFolderPlus size={13} />, hint: needsDir, disabled: sessionGone || computer, onSelect: () => void newDirIn(targetDir()) },
       { kind: "separator" },
       { kind: "item", label: t("Upload files…"), icon: <IconUpload size={13} />, hint: needsDir, disabled: sessionGone || computer, onSelect: () => void uploadTo(targetDir()) },
-      { kind: "item", label: t("Upload folder…"), icon: <IconUpload size={13} />, hint: needsDir, disabled: sessionGone || computer, onSelect: () => void uploadFolderTo(targetDir()) },
+      ...(isAndroidShell()
+        ? []
+        : [{ kind: "item" as const, label: t("Upload folder…"), icon: <IconUpload size={13} />, hint: needsDir, disabled: sessionGone || computer, onSelect: () => void uploadFolderTo(targetDir()) }]),
       { kind: "separator" },
       {
         kind: "item",

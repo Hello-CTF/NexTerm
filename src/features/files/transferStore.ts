@@ -6,6 +6,7 @@ import { EVENTS, listenEvent, type FsProgressEvent } from "../../ipc/events";
 import { isStagedPath } from "../../ipc/webFiles";
 import { discardStaged, finishSave, pickLocalFile, pickSavePath } from "../../ui/dialogs";
 import { describeError } from "../../ui/errorText";
+import { ANDROID_PUBLIC_FOLDER, isAndroidShell, MOBILE_DOWNLOAD_PREFIX, shareAction, takeDownloadShare, type DownloadShare } from "../../ui/mobileDownload";
 import { useUi } from "../../app/store";
 import { fileChunkSource, uploadChunked } from "./chunkedUpload";
 import { baseName } from "./pathUtils";
@@ -22,6 +23,10 @@ export interface ScopedTransferTask extends TransferTask {
   // rateBps is a smoothed transfer rate in bytes per second while the task runs.
   rateBps?: number;
   rateSample?: { at: number; transferred: number };
+  // share is set for a finished Android download that can be handed to another app.
+  share?: DownloadShare;
+  // saving: the bytes arrived and Android copies the file into the shared Downloads folder.
+  saving?: boolean;
 }
 
 interface TransferTarget {
@@ -455,7 +460,8 @@ export async function restartTransferTask(id: string): Promise<void> {
 
 export function cancelTransferTask(id: string): void {
   const task = useTransferStore.getState().tasks.find((item) => item.id === id);
-  if (!task || task.cancelling) return;
+  // A download being saved is already complete: the backend has nothing left to cancel.
+  if (!task || task.cancelling || task.saving) return;
   if (task.status === "running") {
     const attemptId = task.attemptId;
     clearCancellationRequest(id);
@@ -539,6 +545,10 @@ export function resetTransferQueue(): void {
   }
 }
 
+function mobileTargetRunning(task: ScopedTransferTask): boolean {
+  return useTransferStore.getState().tasks.some((other) => other.id !== task.id && running.has(other.id) && other.localPath === task.localPath);
+}
+
 function pump(): void {
   if (pumping) return;
   pumping = true;
@@ -549,6 +559,8 @@ function pump(): void {
       if (task.status !== "queued" || running.has(task.id)) continue;
       const hostKey = transferHostKey(task);
       if (busyHosts.has(hostKey)) continue;
+      // Mobile targets are only file names in one folder: two hosts must not write and publish the same one at once.
+      if (task.localPath.startsWith(MOBILE_DOWNLOAD_PREFIX) && mobileTargetRunning(task)) continue;
       running.set(task.id, hostKey);
       busyHosts.add(hostKey);
       useTransferStore.setState((state) => ({
@@ -586,6 +598,7 @@ async function execute(id: string, epoch: number): Promise<void> {
   let error: string | undefined;
   let resultText: string;
   let resumeIssue: TransferTask["resumeIssue"];
+  let share: DownloadShare | undefined;
   let cancellationRequest: CancellationRequest | undefined;
   try {
     if (task.direction === "upload") {
@@ -608,7 +621,11 @@ async function execute(id: string, epoch: number): Promise<void> {
         await fsApi.download(task.sessionId, task.remotePath, task.localPath, task.resume === true, id, attemptId);
       }
       if (!active()) return;
+      if (isAndroidShell()) {
+        useTransferStore.setState((s) => ({ tasks: s.tasks.map((t) => (t.id === id ? { ...t, saving: true } : t)) }));
+      }
       const where = await finishSave(task.localPath, task.pack ? `${baseName(task.remotePath)}.tar.gz` : baseName(task.remotePath));
+      share = takeDownloadShare(task.localPath);
       if (where) {
         resultText = tr("Downloaded to {where}", { where });
       } else {
@@ -674,6 +691,8 @@ async function execute(id: string, epoch: number): Promise<void> {
     restartPreparing: false,
     error,
     resultText,
+    share,
+    saving: false,
   };
   useTransferStore.setState((s) => ({ tasks: s.tasks.map((t) => (t.id === id ? settled : t)) }));
   for (const fn of settleHandlers) fn(settled);
@@ -688,7 +707,12 @@ function batchSettleCheck(batchId: string): void {
   const pushToast = useUi.getState().pushToast;
   if (batch.length === 1) {
     const only = batch[0];
-    if (only.status === "done") pushToast("success", only.resultText ?? tr("Transfer complete"));
+    if (only.status === "done") {
+      const text = only.resultText ?? tr("Transfer complete");
+      const action = shareAction(only.share);
+      if (action) pushToast("success", text, action);
+      else pushToast("success", text);
+    }
     else if (only.status === "failed") pushToast("error", only.resultText ?? tr("Transfer failed"));
     else pushToast("info", only.resultText ?? only.remotePath);
     return;
@@ -698,6 +722,9 @@ function batchSettleCheck(batchId: string): void {
   const skipped = batch.filter((t) => t.status === "skipped" || t.status === "cancelled").length;
   const head = batch[0].direction === "upload" ? tr("Upload") : tr("Download");
   const parts = [tr("Completed {done}", { done })];
+  if (done > 0 && batch.every((t) => t.status !== "done" || t.share?.published)) {
+    parts.push(tr("Saved to {path}", { path: ANDROID_PUBLIC_FOLDER }));
+  }
   if (skipped > 0) parts.push(tr("Skipped/canceled {skipped}", { skipped }));
   if (failed.length > 0) parts.push(tr("Failed {length}", { length: failed.length }));
   if (failed.length > 0) {

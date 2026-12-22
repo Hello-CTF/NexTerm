@@ -374,6 +374,7 @@
   "An ssh option runs local or remote commands": "ssh 옵션이 로컬 또는 원격 명령을 실행합니다",
   "An unmount path cannot start with an option prefix": "마운트 해제 경로는 옵션 접두사로 시작할 수 없습니다",
   "An update is being installed; wait for it to finish before restarting": "업데이트를 설치하는 중입니다. 설치가 끝난 뒤 다시 시작하세요",
+  "Android does not install updates inside the app. Download the APK and open it to update.": "Android에서는 앱 안에서 업데이트를 설치할 수 없습니다. APK를 다운로드한 후 열어서 업데이트하세요.",
   "Answered": "답변함",
   "Apple ARD encryption failed": "Apple ARD 암호화에 실패했습니다",
   "Apply with force only after the cluster reports a conflict for this change; review it again": "클러스터가 이 변경의 충돌을 보고한 뒤에만 강제로 적용할 수 있습니다. 다시 검토하세요",

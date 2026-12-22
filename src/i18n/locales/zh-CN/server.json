@@ -374,6 +374,7 @@
   "An ssh option runs local or remote commands": "ssh 选项执行本地或远端命令",
   "An unmount path cannot start with an option prefix": "卸载路径不能以选项前缀开头",
   "An update is being installed; wait for it to finish before restarting": "正在安装更新，请等待安装完成后再重启",
+  "Android does not install updates inside the app. Download the APK and open it to update.": "Android 不支持在应用内安装更新。请下载 APK 并打开它来完成更新。",
   "Answered": "已回答",
   "Apple ARD encryption failed": "Apple ARD 加密失败",
   "Apply with force only after the cluster reports a conflict for this change; review it again": "只有在集群报告此更改存在冲突后才能强制应用；请重新检查",

@@ -12,7 +12,7 @@ import {
 } from "../../ipc/stateRuleApi";
 import { useUi, useWorkspaceList } from "../../app/store";
 import { getTerminalTabTitle } from "../../app/terminalViewStore";
-import { ask, pickLocalFile, pickSavePath } from "../../ui/dialogs";
+import { ask, finishSave, pickLocalFile, pickSavePath } from "../../ui/dialogs";
 import { describeError } from "../../ui/errorText";
 import { Select } from "../../ui/Select";
 import {
@@ -272,7 +272,7 @@ export function SessionRulesCard() {
         const path = await pickSavePath("nexterm-state-rules.json");
         if (!path) return;
         const saved = await logTailApi.save(path, text);
-        pushToast("success", t("Exported {length} status rules to {path}", { length: file.rules.length, path: saved.path }));
+        pushToast("success", t("Exported {length} status rules to {path}", { length: file.rules.length, path: (await finishSave(path, "nexterm-state-rules.json")) ?? saved.path }));
       }
     } catch (cause) {
       setError(t("Export failed: {value}", { value: describeError(cause) }));

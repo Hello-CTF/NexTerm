@@ -1,8 +1,20 @@
 import { useEffect, useRef } from "react";
 import { isTouchShell } from "./shell/shellMode";
+import { systemInsets } from "./shell/chromeInsets";
+import { registerDockBackHandler } from "./androidBack";
 
 const EDGE_PX = 20;
 const SWIPE_MIN_PX = 32;
+
+// edgeZoneLimits is how far from each screen edge a touch still starts a drawer swipe: EDGE_PX past the display
+// cutout (landscape safe area) or the system back-gesture strip, whichever reaches further in, so the zone stays
+// reachable where the system claims the outermost strip; both are 0 where the platform reports none.
+export function edgeZoneLimits(width: number): { left: number; right: number } {
+  const insets = systemInsets();
+  const left = Math.max(insets.left, insets.gestureLeft) + EDGE_PX;
+  const right = width - Math.max(insets.right, insets.gestureRight) - EDGE_PX;
+  return { left, right };
+}
 
 interface EdgeGestureHandlers {
   overlayDock: "left" | "right" | null;
@@ -25,16 +37,21 @@ export function useEdgeGestures(handlers: EdgeGestureHandlers): void {
     let edge: "left" | "right" | null = null;
     let startTarget: EventTarget | null = null;
 
+    const reset = () => {
+      edge = null;
+      startTarget = null;
+    };
     const onTouchStart = (e: TouchEvent) => {
       const t = e.touches[0];
       if (!t) return;
       startX = t.clientX;
       startY = t.clientY;
       startTarget = e.target;
+      const zone = edgeZoneLimits(window.innerWidth);
       edge =
         ref.current.openDisabled
           ? null
-          : startX <= EDGE_PX ? "left" : startX >= window.innerWidth - EDGE_PX ? "right" : null;
+          : startX <= zone.left ? "left" : startX >= zone.right ? "right" : null;
     };
     const onTouchMove = (e: TouchEvent) => {
       if (!edge) return;
@@ -67,7 +84,15 @@ export function useEdgeGestures(handlers: EdgeGestureHandlers): void {
     window.addEventListener("touchstart", onTouchStart, { passive: true });
     window.addEventListener("touchmove", onTouchMove, { passive: false });
     window.addEventListener("touchend", onTouchEnd, { passive: true });
+    window.addEventListener("touchcancel", reset, { passive: true });
+    const offBack = registerDockBackHandler(() => {
+      if (!ref.current.overlayDock) return false;
+      ref.current.closeOverlay();
+      return true;
+    });
     return () => {
+      offBack();
+      window.removeEventListener("touchcancel", reset);
       window.removeEventListener("touchstart", onTouchStart);
       window.removeEventListener("touchmove", onTouchMove);
       window.removeEventListener("touchend", onTouchEnd);

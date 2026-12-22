@@ -3,6 +3,7 @@
 import { act, createElement } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { flush, mount, type MountedView } from "./features/reactTestUtils";
+import { applyHardwareKeyboard, applySystemInsets, resetSystemInsetsForTest, systemInsets } from "../app/shell/chromeInsets";
 
 const native = vi.hoisted(() => ({
   handlers: new Map<string, (payload: unknown) => void>(),
@@ -136,5 +137,40 @@ describe("useKeyboardInset with the Android bridge", () => {
     // Where the browser sees the keyboard itself, its reading stays in use.
     expect(root.style.getPropertyValue("--nx-kb-inset")).toBe("300px");
     expect(root.dataset.nxKeyboard).toBe("open");
+  });
+});
+
+describe("Android system insets and hardware keyboard", () => {
+  afterEach(() => {
+    resetSystemInsetsForTest();
+    document.documentElement.removeAttribute("style");
+    delete document.documentElement.dataset.nxHwKeyboard;
+  });
+
+  it("applies pushed insets to the chrome variables and keeps the gesture insets", () => {
+    expect(applySystemInsets(JSON.stringify({ top: 24, right: 0, bottom: 48, left: 12, gestureLeft: 30, gestureRight: 28 }))).toBe(true);
+    const style = document.documentElement.style;
+    expect(style.getPropertyValue("--nx-inset-top")).toBe("24px");
+    expect(style.getPropertyValue("--nx-inset-bottom")).toBe("48px");
+    expect(style.getPropertyValue("--nx-inset-left")).toBe("12px");
+    expect(style.getPropertyValue("--nx-gesture-left")).toBe("30px");
+    expect(systemInsets()).toMatchObject({ gestureLeft: 30, gestureRight: 28 });
+  });
+
+  it("keeps the previous insets for a payload it cannot read", () => {
+    applySystemInsets({ top: 24, right: 0, bottom: 0, left: 0 });
+    expect(applySystemInsets("not json")).toBe(false);
+    expect(applySystemInsets({ visible: true })).toBe(false);
+    expect(document.documentElement.style.getPropertyValue("--nx-inset-top")).toBe("24px");
+    expect(systemInsets().gestureLeft).toBe(0);
+  });
+
+  it("marks the root while a hardware keyboard is connected", () => {
+    applyHardwareKeyboard({ connected: true });
+    expect(document.documentElement.dataset.nxHwKeyboard).toBe("1");
+    applyHardwareKeyboard("{\"connected\":false}");
+    expect(document.documentElement.dataset.nxHwKeyboard).toBeUndefined();
+    applyHardwareKeyboard(null);
+    expect(document.documentElement.dataset.nxHwKeyboard).toBeUndefined();
   });
 });

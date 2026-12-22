@@ -13,7 +13,9 @@ import { createFrameCoalescer, RESIZE_END_EVENT, type FrameCoalescer } from "../
 import { useUi, zoomedPaneOf, type AppTab, type Pane, type Workspace } from "../store";
 import { isTouchShell } from "../shell/shellMode";
 import { workspaceLayoutTree } from "../paneLayout";
-import { paneIdsInOrder, paneRects, resolveActivePane, type Rect, type SplitDir, type SplitNode } from "../splitTree";
+import { paneIdsInOrder, resolveActivePane, type Rect, type SplitNode } from "../splitTree";
+import { areaBesideHinge, layoutSplitTree, UNIT_RECT, type HingeGutter, type SplitHandleLayout } from "./foldLayout";
+import { useHingeBand } from "./useHingeBand";
 import type { DropRegion } from "../tabDropZone";
 import { TabDropLayer } from "./TabDropLayer";
 import { paneShowsTabStrip } from "./paneChrome";
@@ -24,32 +26,9 @@ export const SPLIT_HANDLE_SIZE = 6;
 const HALF = SPLIT_HANDLE_SIZE / 2;
 const EDGE = 1e-9;
 
-export interface SplitHandleLayout {
-  id: string;
-  dir: SplitDir;
-  ratio: number;
-  /** The split node's own area, in fractions of the workspace. */
-  rect: Rect;
-}
-
 /** Every split node of the tree with the area it divides, outermost first. */
 export function splitHandles(tree: SplitNode): SplitHandleLayout[] {
-  const out: SplitHandleLayout[] = [];
-  const walk = (node: SplitNode, rect: Rect) => {
-    if (node.type === "leaf") return;
-    out.push({ id: node.id, dir: node.dir, ratio: node.ratio, rect });
-    if (node.dir === "row") {
-      const width = rect.width * node.ratio;
-      walk(node.a, { ...rect, width });
-      walk(node.b, { ...rect, x: rect.x + width, width: rect.width - width });
-    } else {
-      const height = rect.height * node.ratio;
-      walk(node.a, { ...rect, height });
-      walk(node.b, { ...rect, y: rect.y + height, height: rect.height - height });
-    }
-  };
-  walk(tree, { x: 0, y: 0, width: 1, height: 1 });
-  return out;
+  return layoutSplitTree(tree, null).handles;
 }
 
 function percent(value: number): string {
@@ -69,6 +48,24 @@ export function paneStyle(rect: Rect): CSSProperties {
     top: `calc(${percent(rect.y)} + ${y.before}px)`,
     width: `calc(${percent(rect.width)} - ${x.before + x.after}px)`,
     height: `calc(${percent(rect.height)} - ${y.before + y.after}px)`,
+  };
+}
+
+/** The gap over the hinge: as wide as the hinge covers, and never narrower than a divider. */
+function gutterStyle({ dir, rect }: HingeGutter): CSSProperties {
+  if (dir === "row") {
+    return {
+      left: `calc(${percent(rect.x)} - ${HALF}px)`,
+      top: percent(rect.y),
+      width: `calc(${percent(rect.width)} + ${SPLIT_HANDLE_SIZE}px)`,
+      height: percent(rect.height),
+    };
+  }
+  return {
+    left: percent(rect.x),
+    top: `calc(${percent(rect.y)} - ${HALF}px)`,
+    width: percent(rect.width),
+    height: `calc(${percent(rect.height)} + ${SPLIT_HANDLE_SIZE}px)`,
   };
 }
 
@@ -149,7 +146,10 @@ export function tabContentStyle(rect: Rect | null, stripHeight: number): CSSProp
 export function SplitView({ workspace, singlePane, renderPane, renderTab, onActivatePane, onRatio, onTabDrop }: SplitViewProps) {
   const boxRef = useRef<HTMLDivElement>(null);
   const tree = workspaceLayoutTree(workspace);
-  const rects = new Map((tree ? paneRects(tree) : []).map((entry) => [entry.paneId, entry.rect]));
+  const hinge = useHingeBand(boxRef);
+  const layout = tree ? layoutSplitTree(tree, hinge) : null;
+  // A pane shown alone keeps the full area unless the hinge hides part of it.
+  const soloRect = areaBesideHinge(UNIT_RECT, hinge);
   const activePaneId = tree ? resolveActivePane(tree, workspace.activePaneId) : workspace.activePaneId;
   // A zoomed pane fills the workspace like the single-pane view; the other panes stay mounted but hidden.
   const zoomedPaneId = useUi((state) => (singlePane ? null : zoomedPaneOf(workspace, state.zoomedPanes)));
@@ -161,7 +161,8 @@ export function SplitView({ workspace, singlePane, renderPane, renderTab, onActi
   useEffect(() => {
     if (singlePane && zoomRecorded) clearZoomPane(workspace.id);
   }, [singlePane, zoomRecorded, clearZoomPane, workspace.id]);
-  const handles = tree && !solo ? splitHandles(tree) : [];
+  const handles = layout && !solo ? layout.handles : [];
+  const gutters = layout && !solo ? layout.gutters : [];
   const [strips, setStrips] = useState<Record<string, number>>({});
   const stripRefs = useRef(new Map<string, (element: HTMLElement | null) => void>());
   const stripElements = useRef(new Map<string, HTMLElement>());
@@ -224,9 +225,9 @@ export function SplitView({ workspace, singlePane, renderPane, renderTab, onActi
   }, [activePaneId, solo]);
 
   const placement = workspace.panes.map((pane) => {
-    const rect = rects.get(pane.id) ?? null;
+    const rect = layout?.rects.get(pane.id) ?? null;
     const shown = solo ? pane.id === activePaneId : rect !== null;
-    return { pane, rect: solo ? null : rect, shown, focused: pane.id === activePaneId };
+    return { pane, rect: solo ? (soloRect === UNIT_RECT ? null : soloRect) : rect, shown, focused: pane.id === activePaneId };
   });
   // Tab content in a stable order: moving a tab between panes changes only its placement.
   const tabs = placement
@@ -302,6 +303,16 @@ export function SplitView({ workspace, singlePane, renderPane, renderTab, onActi
       })}
       {handles.map((handle) => (
         <SplitHandle key={handle.id} handle={handle} boxRef={boxRef} onRatio={onRatio} />
+      ))}
+      {gutters.map((gutter) => (
+        // Not a control: controls stay clear of a hinge, and moving this divider would change the saved ratio.
+        <div
+          key={gutter.id}
+          aria-hidden="true"
+          data-hinge-split={gutter.id}
+          className={`nx-hinge-gutter ${gutter.dir === "row" ? "is-row" : "is-col"}`}
+          style={{ position: "absolute", ...gutterStyle(gutter) }}
+        />
       ))}
       {onTabDrop && (
         <TabDropLayer

@@ -2,7 +2,8 @@ import { useEffect, useState, useSyncExternalStore } from "react";
 import { coarsePointerMedia, isCoarsePointer, isMobile, useLandscapeFullScreen } from "../platform";
 import { workspaceViewport, type WorkspaceViewport } from "../../features/terminal/workspaceLayout";
 import { createFrameCoalescer } from "../../ui/ResizeHandle";
-import { overlaySidebarsFor, readShellMode, shellModeFor, type ShellMode } from "./shellMode";
+import { installPointerKind } from "../pointerKind";
+import { overlaySidebarsFor, phoneScreenAt, readShellMode, shellModeFor, type ShellMode } from "./shellMode";
 
 function subscribeShell(callback: () => void): () => void {
   const coarse = coarsePointerMedia();
@@ -28,6 +29,8 @@ export interface ShellLayout {
   viewport: WorkspaceViewport;
   landscapeFull: boolean;
   overlaySidebars: boolean;
+  // A phone-sized window shows one pane at a time (shellMode.ts phoneScreenAt); it follows folds and window resizes.
+  phoneScreen: boolean;
 }
 
 function readWorkspaceViewport(): WorkspaceViewport {
@@ -68,5 +71,12 @@ export function useShellLayout(): ShellLayout {
   const viewport = useWorkspaceViewport();
   const landscapeFull = useLandscapeFullScreen();
   const overlaySidebars = overlaySidebarsFor(viewport.overlaySidebars, landscapeFull);
-  return { mode: shellModeFor(isMobile(), overlaySidebars), viewport, landscapeFull, overlaySidebars };
+  useEffect(() => installPointerKind(), []);
+  return {
+    mode: shellModeFor(isMobile(), overlaySidebars),
+    viewport,
+    landscapeFull,
+    overlaySidebars,
+    phoneScreen: phoneScreenAt(viewport.width, viewport.height),
+  };
 }

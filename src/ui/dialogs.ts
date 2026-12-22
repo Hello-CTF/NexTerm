@@ -1,4 +1,4 @@
-import { askWails, messageWails, openWailsFile, openWailsFolder, saveWailsFile } from "../ipc/wails";
+import { askWails, messageWails, openWailsFile, openWailsFiles, openWailsFolder, saveWailsFile } from "../ipc/wails";
 import { TRANSPORT, WEB } from "../ipc/env";
 import {
   deliverStaged,
@@ -9,8 +9,10 @@ import {
   stageFile,
 } from "../ipc/webFiles";
 import { t } from "../i18n";
+import { finishMobileDownload, MOBILE_DOWNLOAD_PREFIX } from "./mobileDownload";
 
 export { dropStaged as discardStaged };
+export { announceMobileSave } from "./mobileDownload";
 
 type AskOptions = {
   title?: string;
@@ -172,6 +174,11 @@ export async function pickLocalFile(): Promise<string | null> {
   return openWailsFile();
 }
 
+// pickLocalFiles picks several files at once; the native shells only, the browser stages one file at a time.
+export async function pickLocalFiles(): Promise<string[]> {
+  return openWailsFiles();
+}
+
 export async function pickLocalFolder(): Promise<string | null> {
   return openWailsFolder();
 }
@@ -190,11 +197,10 @@ export async function pickSavePath(defaultName: string): Promise<string | null> 
   if (TRANSPORT === "web") {
     return requestSaveTarget(defaultName);
   }
+  // The Wails mobile shells have no save dialog; the backend maps this marker to the app download directory.
+  if (isNativeMobileShell()) return `${MOBILE_DOWNLOAD_PREFIX}${defaultName}`;
   return saveWailsFile(defaultName);
 }
-
-// The Wails mobile shells have no save dialog; the backend maps this marker to the app download directory.
-const MOBILE_DOWNLOAD_PREFIX = "nexterm-mobile-download:";
 
 export function isNativeMobileShell(): boolean {
   if (TRANSPORT === "web" || typeof navigator === "undefined") return false;
@@ -204,12 +210,11 @@ export function isNativeMobileShell(): boolean {
 
 // pickDownloadTarget is pickSavePath for remote file downloads, whose local path the backend resolves itself.
 export async function pickDownloadTarget(defaultName: string): Promise<string | null> {
-  if (isNativeMobileShell()) return `${MOBILE_DOWNLOAD_PREFIX}${defaultName}`;
   return pickSavePath(defaultName);
 }
 
 export async function finishSave(target: string, name: string): Promise<string | null> {
-  if (target.startsWith(MOBILE_DOWNLOAD_PREFIX)) return t("App downloads folder/{name}", { name });
+  if (target.startsWith(MOBILE_DOWNLOAD_PREFIX)) return finishMobileDownload(target, name);
   if (TRANSPORT !== "web") return target;
   const outcome = await deliverStaged(target, name);
   if (outcome === "cancelled") return null;

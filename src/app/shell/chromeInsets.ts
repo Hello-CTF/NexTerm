@@ -66,3 +66,87 @@ export function useAiToastInset(active: boolean): void {
     };
   }, [active]);
 }
+
+// The Android bridge pushes the window insets as "common:insets" {top, right, bottom, left, gestureLeft, gestureRight}
+// in CSS px whenever they change (rotation, a foldable folding, the navigation mode switching). The system_insets
+// command returns the same shape on demand.
+export const NATIVE_INSETS_EVENT = "common:insets";
+// The bridge reports a hardware keyboard attaching or detaching as "common:hardwareKeyboard" {connected}.
+export const NATIVE_HARDWARE_KEYBOARD_EVENT = "common:hardwareKeyboard";
+
+export interface SystemInsets {
+  top: number;
+  right: number;
+  bottom: number;
+  left: number;
+  gestureLeft: number;
+  gestureRight: number;
+}
+
+const ZERO_INSETS: SystemInsets = { top: 0, right: 0, bottom: 0, left: 0, gestureLeft: 0, gestureRight: 0 };
+let currentInsets: SystemInsets = ZERO_INSETS;
+
+function payloadObject(payload: unknown): Record<string, unknown> | null {
+  let value = payload;
+  if (typeof value === "string") {
+    try {
+      value = JSON.parse(value) as unknown;
+    } catch {
+      return null;
+    }
+  }
+  return value && typeof value === "object" ? (value as Record<string, unknown>) : null;
+}
+
+function insetValue(value: unknown): number {
+  return typeof value === "number" && Number.isFinite(value) && value > 0 ? value : 0;
+}
+
+// parseSystemInsets reads an insets payload (an object or its JSON text); null when it carries no usable inset.
+export function parseSystemInsets(payload: unknown): SystemInsets | null {
+  const value = payloadObject(payload);
+  if (!value) return null;
+  const keys = ["top", "right", "bottom", "left"] as const;
+  if (!keys.some((key) => typeof value[key] === "number")) return null;
+  return {
+    top: insetValue(value.top),
+    right: insetValue(value.right),
+    bottom: insetValue(value.bottom),
+    left: insetValue(value.left),
+    gestureLeft: insetValue(value.gestureLeft),
+    gestureRight: insetValue(value.gestureRight),
+  };
+}
+
+// applySystemInsets writes the safe-area insets to the chrome's CSS variables and keeps the gesture insets for the
+// edge swipes. A payload it cannot read leaves the previous values (or the env()/0 fallbacks) in place.
+export function applySystemInsets(payload: unknown): boolean {
+  const insets = parseSystemInsets(payload);
+  if (!insets) return false;
+  currentInsets = insets;
+  const style = document.documentElement.style;
+  style.setProperty("--nx-inset-top", `${insets.top}px`);
+  style.setProperty("--nx-inset-right", `${insets.right}px`);
+  style.setProperty("--nx-inset-bottom", `${insets.bottom}px`);
+  style.setProperty("--nx-inset-left", `${insets.left}px`);
+  style.setProperty("--nx-gesture-left", `${insets.gestureLeft}px`);
+  style.setProperty("--nx-gesture-right", `${insets.gestureRight}px`);
+  return true;
+}
+
+export function systemInsets(): SystemInsets {
+  return currentInsets;
+}
+
+export function resetSystemInsetsForTest(): void {
+  currentInsets = ZERO_INSETS;
+}
+
+// applyHardwareKeyboard marks the root while a hardware keyboard is attached, so the chrome can drop touch-only aids.
+export function applyHardwareKeyboard(payload: unknown): void {
+  const value = payloadObject(payload);
+  if (!value || typeof value.connected !== "boolean") return;
+  const root = document.documentElement;
+  if (value.connected) root.dataset.nxHwKeyboard = "1";
+  else delete root.dataset.nxHwKeyboard;
+}

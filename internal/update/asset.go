@@ -21,6 +21,8 @@ func matchAsset(release Release, goos, goarch string) (Asset, bool) {
 		platform, suffix = "macos", ".dmg"
 	case "linux":
 		platform, suffix = "linux", ".deb"
+	case "android":
+		platform, suffix = "android", ".apk"
 	default:
 		return Asset{}, false
 	}

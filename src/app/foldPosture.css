@@ -1,0 +1,43 @@
+/* A hinge that separates the screen (foldPosture.ts). Dialogs open in the larger area beside it instead of centred on
+   it: --nx-fold-pad is everything from the page's edge up to and including the hinge on the other side. */
+html[data-nx-fold="vertical"][data-nx-fold-side="start"] .nx-overlay {
+  padding-right: calc(var(--nx-fold-pad) + var(--nx-overlay-gap));
+}
+
+html[data-nx-fold="vertical"][data-nx-fold-side="end"] .nx-overlay {
+  padding-left: calc(var(--nx-fold-pad) + var(--nx-overlay-gap));
+}
+
+/* The soft keyboard usually covers the lower area already, so the larger of the two insets counts. */
+html[data-nx-fold="horizontal"][data-nx-fold-side="start"] .nx-overlay:not(.nx-menu-sheet-overlay) {
+  padding-bottom: calc(
+    var(--nx-overlay-gap) + max(var(--nx-fold-pad), calc(var(--nx-kb-inset, 0px) + var(--nx-safe-bottom)))
+  );
+}
+
+/* With the keyboard over the lower area, a dialog there keeps 320px and may reach over the hinge. */
+html[data-nx-fold="horizontal"][data-nx-fold-side="end"] .nx-overlay:not(.nx-menu-sheet-overlay) {
+  padding-top: max(
+    calc(var(--nx-overlay-gap) + var(--nx-safe-top)),
+    min(calc(var(--nx-fold-pad) + var(--nx-overlay-gap)), calc(100dvh - var(--nx-kb-inset, 0px) - 320px))
+  );
+}
+
+html[data-nx-fold="horizontal"] .nx-overlay > .nx-modal {
+  max-height: 100%;
+}
+
+/* A bottom sheet stays below the hinge while the lower area is tall enough for it. */
+html[data-nx-fold="horizontal"] .nx-menu-sheet {
+  max-height: min(
+    60dvh,
+    520px,
+    calc(100% - 20px - var(--nx-safe-bottom)),
+    max(240px, calc(var(--nx-fold-after) - 20px - var(--nx-safe-bottom)))
+  );
+}
+
+/* The gap between two panes that lie on either side of the hinge. */
+.nx-hinge-gutter {
+  background: var(--nx-bg-canvas);
+}

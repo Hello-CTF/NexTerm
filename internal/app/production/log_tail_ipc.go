@@ -12,11 +12,15 @@ import (
 	"github.com/Hello-CTF/NexTerm/internal/ipc"
 	"github.com/Hello-CTF/NexTerm/internal/logtail"
 	"github.com/Hello-CTF/NexTerm/internal/msg"
+	"github.com/Hello-CTF/NexTerm/internal/platform"
 	"github.com/Hello-CTF/NexTerm/internal/session"
 	"github.com/Hello-CTF/NexTerm/internal/transport/device"
 )
 
 const logTailSaveMaxBytes = 64 << 20
+
+// mobileDownloadPath is a variable so tests can stand in for a mobile host.
+var mobileDownloadPath = platform.MobileDownloadPath
 
 type logTailIPCService struct {
 	tails   *logtail.Service
@@ -84,13 +88,19 @@ func (s *logTailIPCService) register(dispatcher *ipc.Dispatcher) error {
 		if len(data) > logTailSaveMaxBytes {
 			return logTailSaveResult{}, ipc.BadParam(msg.Errorf("The log export exceeds the %d-byte limit", logTailSaveMaxBytes))
 		}
-		if err := atomicfile.Write(input.Path, 0o600, func(writer io.Writer) error {
+		path := input.Path
+		if resolved, ok, err := mobileDownloadPath(path); err != nil {
+			return logTailSaveResult{}, localFolderError(err)
+		} else if ok {
+			path = resolved
+		}
+		if err := atomicfile.Write(path, 0o600, func(writer io.Writer) error {
 			_, err := writer.Write(data)
 			return err
 		}); err != nil {
 			return logTailSaveResult{}, localFolderError(err)
 		}
-		return logTailSaveResult{Path: input.Path, Bytes: len(data)}, nil
+		return logTailSaveResult{Path: path, Bytes: len(data)}, nil
 	})
 }
 

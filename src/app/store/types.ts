@@ -468,6 +468,8 @@ export interface UiState {
   closeAppChoice: (v: string | null) => void;
   cancelAccountDialogs: () => void;
 
+  // The sidebar opened last, for this run only: a small tablet docks just that one when both are open (useOverlayDocks).
+  lastDocked: "left" | "right";
   setLeftOpen: (v: boolean) => void;
   setLeftMode: (m: LeftMode) => void;
   setRightOpen: (v: boolean) => void;

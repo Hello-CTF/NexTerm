@@ -67,8 +67,24 @@
   .nx-settings-view .nx-card {
     padding: 12px;
   }
+  /* An alert's button moves below its text when both do not fit: a long translation at a large text size would
+     otherwise be squeezed into a column one word wide. */
+  .nx-settings-view .nx-alert.flex:has(> .flex-1):has(> .nx-btn) {
+    flex-wrap: wrap;
+  }
+
+  .nx-settings-view .nx-alert.flex:has(> .nx-btn) > .flex-1 {
+    flex-basis: min(12em, calc(100% - 24px));
+  }
+
+  .nx-settings-view .nx-alert.flex > .flex-1 ~ .nx-btn {
+    margin-left: auto;
+  }
+
   .nx-settings-view .nx-card-title {
-    white-space: nowrap;
+    /* Wraps as a whole first; a translation wider than the card breaks inside it instead of running out of it. */
+    max-width: 100%;
+    overflow-wrap: break-word;
   }
 }
 

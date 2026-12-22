@@ -4,7 +4,7 @@
 
 按模块说明 NexTerm 能做什么、在哪里设置、有哪些限制。图片使用示例数据，可在[官网](https://nexterm.work/)体验在线演示。
 
-**平台差异**：手机和平板（Android、iOS、iPadOS）没有本机终端，也不提供 MCP 服务；Android 版仍是预览版。浏览器模式指通过自托管服务端在浏览器中使用 NexTerm。
+**平台差异**：手机和平板（Android、iOS、iPadOS）没有本机终端，也不提供 MCP 服务。浏览器模式指通过自托管服务端在浏览器中使用 NexTerm。
 
 ## 终端
 

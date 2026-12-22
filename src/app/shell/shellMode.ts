@@ -1,5 +1,5 @@
 import { isCoarsePointer, isLandscapeFullScreen, isMobile } from "../platform";
-import { isPhoneScreen } from "../device";
+import { currentDeviceSignals, isAndroidDevice, isIPhone, phoneScreenFor } from "../device";
 import { workspaceViewport } from "../../features/terminal/workspaceLayout";
 
 // ShellMode is the single answer to "which app shell is this":
@@ -54,6 +54,25 @@ export function isSinglePaneViewport(): boolean {
   return singlePaneFor(
     readShellMode(),
     workspaceViewport(window.innerWidth, false).compact,
-    isPhoneScreen(window.screen.width, window.screen.height),
+    readPhoneScreen(),
   );
+}
+
+// phoneScreenAt says whether a window of this size on this device is a phone (one pane at a time) or a tablet.
+// Android and iPhone follow the window live, so folding to the cover screen gives one pane and unfolding gives the
+// split panes back; iPadOS follows the screen (device.ts phoneScreenFor).
+export function phoneScreenAt(windowWidth: number, windowHeight: number): boolean {
+  const signals = currentDeviceSignals();
+  return phoneScreenFor({
+    android: isAndroidDevice(signals),
+    iphone: isIPhone(signals),
+    windowWidth,
+    windowHeight,
+    screenWidth: window.screen?.width ?? 0,
+    screenHeight: window.screen?.height ?? 0,
+  });
+}
+
+export function readPhoneScreen(): boolean {
+  return phoneScreenAt(window.innerWidth, window.innerHeight);
 }

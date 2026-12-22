@@ -4,6 +4,8 @@ import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest
 import { createElement } from "react";
 import { mount, type MountedView } from "./features/reactTestUtils";
 import { useEdgeGestures } from "../app/edgeGestures";
+import { applySystemInsets, resetSystemInsetsForTest } from "../app/shell/chromeInsets";
+import { handleAndroidBack } from "../app/androidBack";
 
 const realMatchMedia = window.matchMedia;
 
@@ -20,7 +22,7 @@ afterAll(() => {
   window.matchMedia = realMatchMedia;
 });
 
-function fireTouch(type: "touchstart" | "touchend", x: number, y: number, target?: Element): void {
+function fireTouch(type: "touchstart" | "touchmove" | "touchend" | "touchcancel", x: number, y: number, target?: Element): void {
   const event = new Event(type, { bubbles: true });
   const point = { clientX: x, clientY: y };
   Object.assign(event, { touches: [point], changedTouches: [point] });
@@ -130,5 +132,50 @@ describe("edge swipe gestures", () => {
     swipe(5, 200, 120, 200);
     expect(handlers.closeOverlay).not.toHaveBeenCalled();
     expect(handlers.openLeft).toHaveBeenCalledTimes(1);
+  });
+
+  describe("with system insets", () => {
+    afterEach(() => resetSystemInsetsForTest());
+
+    it("widens the edge zone past the system back-gesture strip", () => {
+      applySystemInsets({ top: 24, right: 0, bottom: 16, left: 0, gestureLeft: 30, gestureRight: 30 });
+      const { handlers, view } = harness(null);
+      current = view;
+      swipe(45, 200, 130, 205);
+      expect(handlers.openLeft).toHaveBeenCalledTimes(1);
+      swipe(window.innerWidth - 45, 200, window.innerWidth - 130, 205);
+      expect(handlers.openRight).toHaveBeenCalledTimes(1);
+      swipe(60, 200, 150, 205);
+      expect(handlers.openLeft).toHaveBeenCalledTimes(1);
+    });
+
+    it("measures the edge zone from the landscape safe area", () => {
+      applySystemInsets({ top: 0, right: 0, bottom: 0, left: 48, gestureLeft: 0, gestureRight: 0 });
+      const { handlers, view } = harness(null);
+      current = view;
+      swipe(60, 200, 150, 205);
+      expect(handlers.openLeft).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  it("a cancelled edge touch does not open a drawer on the next touch end", () => {
+    const { handlers, view } = harness(null);
+    current = view;
+    fireTouch("touchstart", 10, 200);
+    fireTouch("touchcancel", 10, 200);
+    fireTouch("touchend", 120, 205);
+    expect(handlers.openLeft).not.toHaveBeenCalled();
+  });
+
+  it("Android back closes the open overlay drawer and declines when none is open", () => {
+    const open = harness("left");
+    current = open.view;
+    expect(handleAndroidBack()).toBe(true);
+    expect(open.handlers.closeOverlay).toHaveBeenCalledTimes(1);
+    open.view.unmount();
+    const closed = harness(null);
+    current = closed.view;
+    expect(handleAndroidBack()).toBe(false);
+    expect(closed.handlers.closeOverlay).not.toHaveBeenCalled();
   });
 });

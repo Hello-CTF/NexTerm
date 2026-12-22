@@ -45,3 +45,37 @@ export function isPhoneScreen(screenWidth: number, screenHeight: number): boolea
   if (!Number.isFinite(shortSide) || shortSide <= 0) return true;
   return shortSide < TABLET_MIN_SHORT_SIDE_PX;
 }
+
+// An Android phone, tablet, foldable or Chromebook running the Android app. Galaxy Tab and other tablets drop the
+// "Mobile" token, so only "Android" is matched.
+export function isAndroidDevice(signals: DeviceSignals): boolean {
+  return /Android/i.test(signals.userAgent);
+}
+
+// An iPhone by its user agent, including iPhone Duo, whose inner display is as large as a small tablet's.
+export function isIPhone(signals: DeviceSignals): boolean {
+  return /iPhone|iPod/.test(signals.userAgent);
+}
+
+export interface PhoneScreenInput {
+  android: boolean;
+  iphone: boolean;
+  windowWidth: number;
+  windowHeight: number;
+  screenWidth: number;
+  screenHeight: number;
+}
+
+// Android sizes layouts by the app's window (its smallest width follows split-screen, freeform windows on tablets,
+// DeX and Chromebooks, and every fold posture), and iPhone Duo resizes one app between its outer display (466x678pt)
+// and its inner one (669x951pt), so the window decides on both; a window size it cannot read falls back to the
+// screen. iPadOS keeps the screen, so an iPad's narrow split view stays a tablet, unless the window alone proves a
+// tablet: window.screen can lag behind a change of display.
+export function phoneScreenFor(input: PhoneScreenInput): boolean {
+  const windowShort = Math.min(input.windowWidth, input.windowHeight);
+  if (Number.isFinite(windowShort) && windowShort > 0) {
+    if (input.android || input.iphone) return isPhoneScreen(input.windowWidth, input.windowHeight);
+    if (windowShort >= TABLET_MIN_SHORT_SIDE_PX) return false;
+  }
+  return isPhoneScreen(input.screenWidth, input.screenHeight);
+}

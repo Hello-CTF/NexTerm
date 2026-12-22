@@ -3,11 +3,12 @@ import { WEB } from "../../ipc/env";
 import { localFileApi, type LocalFolderListDto } from "../../ipc/commands";
 import { dropStaged, stageFile } from "../../ipc/webFiles";
 import { useUi } from "../../app/store";
+import { isAndroidShell } from "../../ui/mobileDownload";
 import { describeError } from "../../ui/errorText";
 import type { FileEntryDto } from "../../ipc/types";
 import { formatSize } from "./fileTypes";
 import { packExtractSupported, packUploadAndExtract } from "./folderPackUpload";
-import { dropLocalFiles, dropUploadFiles, enqueueFolderUpload } from "./transferActions";
+import { dropLocalFiles, dropUploadFiles, enqueueFolderUpload, pickMultiFileUpload } from "./transferActions";
 import { t } from "../../i18n";
 import { joinNames } from "../../ui/listText";
 
@@ -376,6 +377,10 @@ async function pickNativeFolderUpload(args: FolderFlowArgs): Promise<boolean> {
 }
 
 export async function pickFolderUpload(args: FolderFlowArgs): Promise<void> {
+  if (isAndroidShell()) {
+    await pickMultiFileUpload(args);
+    return;
+  }
   if (!WEB && (await pickNativeFolderUpload(args))) return;
   const picked = await pickFolderInput();
   if (!picked) return;

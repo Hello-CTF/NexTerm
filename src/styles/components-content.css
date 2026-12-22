@@ -191,6 +191,30 @@
     }
   }
 
+  /* Touch-size controls do not all fit beside the model chip in a phone-width panel: it shrank to its padding under the
+     image button. The two groups take a row each there. */
+  @media (pointer: coarse) {
+    .nx-ai-composer-actions {
+      flex-wrap: wrap;
+    }
+    @container (max-width: 400px) {
+      .nx-ai-composer-actions > :first-child {
+        /* Beats the group's min-w-0 utility, which would let the chip shrink instead of wrapping. */
+        min-width: 180px !important;
+      }
+      .nx-ai-composer-actions > :last-child {
+        min-width: 0;
+        flex-shrink: 1 !important;
+        margin-left: auto;
+      }
+      /* On the narrowest phones the permission label ends in an ellipsis instead of pushing Send off the screen. */
+      .nx-ai-composer-actions .nx-cbar-btn {
+        min-width: var(--nx-cbar-h);
+        flex-shrink: 1;
+      }
+    }
+  }
+
   .nx-cbar-icon,
   .nx-cbar-btn,
   .nx-ai-composer-actions .nx-chip {

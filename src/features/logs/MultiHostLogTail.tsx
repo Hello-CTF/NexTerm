@@ -16,7 +16,7 @@ import { saveBrowserBlob } from "../../ipc/webFiles";
 import { copyText } from "../../ui/clipboard";
 import { describeError } from "../../ui/errorText";
 import { Select } from "../../ui/Select";
-import { pickSavePath } from "../../ui/dialogs";
+import { finishSave, pickSavePath } from "../../ui/dialogs";
 import { IconChevronDown, IconCopy, IconDownload, IconInfo, IconPlay, IconServer, IconSettings, IconStop, IconTrash } from "../../ui/icons";
 import { LogPopover } from "./LogPopover";
 import {
@@ -415,7 +415,7 @@ export function MultiHostLogTail({
         const path = await pickSavePath(name);
         if (!path) return;
         const result = await logTailApi.save(path, content);
-        setSaveMessage(t("Saved to {path}", { path: result.path }));
+        setSaveMessage(t("Saved to {path}", { path: (await finishSave(path, name)) ?? result.path }));
       }
     } catch (cause) {
       setRunError(t("Save failed: {value}", { value: describeError(cause) }));

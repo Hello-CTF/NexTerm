@@ -2,6 +2,7 @@ import { useState } from "react";
 import { useUi } from "../../app/store";
 import { describeTarget } from "../../ui/dialogs";
 import { IconClose, IconDownload, IconUpload } from "../../ui/icons";
+import { canShareDownload, shareDownload } from "../../ui/mobileDownload";
 import { formatEta, progressPercent } from "./fileProgress";
 import { formatSize } from "./fileTypes";
 import { baseName } from "./pathUtils";
@@ -65,14 +66,16 @@ function TransferRow({ task, showTarget }: { task: ScopedTransferTask; showTarge
           </span>
         )}
         <span
-          className={`w-12 shrink-0 text-right text-[11px] ${
+          className={`min-w-12 shrink-0 text-right text-[11px] ${
             task.status === "failed" ? "text-red-300" : "text-neutral-500"
           }`}
         >
           {task.status === "running"
             ? task.cancelling
               ? tr("Cancelling")
-              : `${percent}%`
+              : task.saving
+                ? tr("Saving…")
+                : `${percent}%`
             : TRANSFER_STATUS_LABEL[task.status]}
         </span>
         {(canRestartTransfer(task) || task.restartPreparing) && (
@@ -98,7 +101,17 @@ function TransferRow({ task, showTarget }: { task: ScopedTransferTask; showTarge
             {tr("Resume")}
           </button>
         )}
-        {(task.status === "queued" || task.status === "running") && (
+        {canShareDownload(task.share) && (
+          <button
+            type="button"
+            className="nx-link shrink-0"
+            aria-label={tr("Share {name}", { name })}
+            onClick={() => task.share && shareDownload(task.share)}
+          >
+            {tr("Share")}
+          </button>
+        )}
+        {(task.status === "queued" || task.status === "running") && !task.saving && (
           <button
             type="button"
             className="nx-icon-btn nx-icon-btn-sm"

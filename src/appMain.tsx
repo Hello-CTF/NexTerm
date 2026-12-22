@@ -11,14 +11,17 @@ import { mountApi, systemApi } from "./ipc/commands";
 import { DESKTOP, WEB } from "./ipc/env";
 import { setInputFailureHandler } from "./ipc/inputFailure";
 import { describeError } from "./ui/errorText";
-import { consumeDeepLinks } from "./ipc/wails";
+import { consumeDeepLinks, listenWailsEvent } from "./ipc/wails";
 import { openDeepLink } from "./app/deepLink";
 import { applySessionStatusEvent, noteHelperProgress, probeForegroundSessions, useUi } from "./app/store";
 import { installForegroundResume } from "./app/foregroundResume";
 import { onRemoteChange } from "./app/layout";
 import { applyBackendPlatform, setLocalWindowsBuild } from "./app/platform";
 import { isMobileShell } from "./app/shell";
+import { installFoldPosture } from "./app/foldPosture";
 import { installLongPressContextMenu } from "./app/longPress";
+import { installAndroidBack, isAndroidUserAgent } from "./app/androidBack";
+import { applyHardwareKeyboard, applySystemInsets, NATIVE_HARDWARE_KEYBOARD_EVENT, NATIVE_INSETS_EVENT } from "./app/shell/chromeInsets";
 import { installInputCapitalization } from "./app/inputCapitalization";
 import { setMountUnavailableReason } from "./app/capabilities";
 import { forceResolvedTheme } from "./app/theme";
@@ -166,18 +169,21 @@ async function bootstrapApp(): Promise<void> {
 
 async function wireMobileInsets(): Promise<void> {
   if (!isMobileShell()) return;
+  installFoldPosture();
   const apply = async () => {
     try {
-      const insets = await systemApi.insets();
-      const style = document.documentElement.style;
-      style.setProperty("--nx-inset-top", `${insets.top}px`);
-      style.setProperty("--nx-inset-right", `${insets.right}px`);
-      style.setProperty("--nx-inset-bottom", `${insets.bottom}px`);
-      style.setProperty("--nx-inset-left", `${insets.left}px`);
+      applySystemInsets(await systemApi.insets());
     } catch {
       // Keep the env()/0 values when system_insets is unavailable (server/web)
     }
   };
+  // The Android app also pushes the insets and hardware keyboard changes as they happen; the listeners are absent
+  // elsewhere, where the events never arrive.
+  if (DESKTOP && isAndroidUserAgent(navigator.userAgent)) {
+    installAndroidBack(navigator.userAgent);
+    void listenWailsEvent<unknown>(NATIVE_INSETS_EVENT, (payload) => void applySystemInsets(payload)).catch(() => {});
+    void listenWailsEvent<unknown>(NATIVE_HARDWARE_KEYBOARD_EVENT, applyHardwareKeyboard).catch(() => {});
+  }
   await apply();
   window.addEventListener("resize", () => void apply());
   window.addEventListener("orientationchange", () => void apply());

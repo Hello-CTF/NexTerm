@@ -1,6 +1,6 @@
 /** @vitest-environment jsdom */
 import { act } from "react";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { installMatchMediaStub } from "./setup";
 import { flush } from "./features/reactTestUtils";
 
@@ -215,4 +215,36 @@ describe("public entries", () => {
       expect(document.body.textContent).toContain(heading);
     }, 15000);
   }
+});
+
+describe("Android system bars", () => {
+  afterEach(() => {
+    delete (window as unknown as { wails?: unknown }).wails;
+  });
+
+  it("tells the bridge whether the resolved theme is light", async () => {
+    const setSystemBarsLight = vi.fn();
+    (window as unknown as { wails?: unknown }).wails = { setSystemBarsLight };
+    const theme = await loadTheme();
+    theme.initTheme();
+    expect(setSystemBarsLight).toHaveBeenLastCalledWith(false);
+    theme.setThemeMode("light");
+    expect(setSystemBarsLight).toHaveBeenLastCalledWith(true);
+    theme.setThemeMode("dark");
+    expect(setSystemBarsLight).toHaveBeenLastCalledWith(false);
+  });
+
+  it("applies the theme without a bridge or with a failing one", async () => {
+    let theme = await loadTheme();
+    theme.setThemeMode("light");
+    expect(document.documentElement.dataset.nxTheme).toBe("light");
+    (window as unknown as { wails?: unknown }).wails = {
+      setSystemBarsLight: () => {
+        throw new Error("gone");
+      },
+    };
+    theme = await loadTheme();
+    theme.setThemeMode("dark");
+    expect(document.documentElement.dataset.nxTheme).toBe("dark");
+  });
 });

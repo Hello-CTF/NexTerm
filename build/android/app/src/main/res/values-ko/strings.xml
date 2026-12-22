@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="biometric_title">인증</string>
+    <string name="biometric_subtitle">본인 확인</string>
+    <string name="webview_outdated_title">Android System WebView를 업데이트하세요</string>
+    <string name="webview_outdated_message">NexTerm에는 Android System WebView %1$d 이상이 필요하지만 이 기기는 %2$s입니다. Google Play에서 업데이트하기 전까지 일부 화면이 작동하지 않을 수 있습니다.</string>
+    <string name="webview_outdated_update">업데이트</string>
+    <string name="webview_outdated_continue">계속</string>
+</resources>

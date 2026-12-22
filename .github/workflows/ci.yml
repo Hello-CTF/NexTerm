@@ -589,6 +589,28 @@ jobs:
           go build -overlay build/ios/xcode/overlay.json -tags ios,production ./cmd/... ./internal/...
           go vet -tags ios,production ./cmd/... ./internal/...
 
+  # mobile-compile covers only Go. This assembles the Android shell (Java, manifest, resources) without the Go library,
+  # so a PR that breaks it fails here instead of in the release build.
+  android-app:
+    name: Android app shell
+    needs: version
+    if: fromJSON(needs.version.outputs.scope).androidApp
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install Java 21
+        uses: actions/setup-java@b843ebf9b913146b38da2eaa7aeddf76074ae1ad # v6.1.0
+        with:
+          distribution: temurin
+          java-version: 21
+          cache: gradle
+      - name: Assemble the debug app
+        working-directory: build/android
+        run: ./gradlew --no-daemon assembleDebug
+
   mobile:
     name: ${{ matrix.platform }} mobile
     needs: [frontend, version]
@@ -829,6 +851,7 @@ jobs:
       - database
       - native
       - mobile-compile
+      - android-app
       - mobile
       - ios-dist
     runs-on: ubuntu-latest
@@ -858,6 +881,7 @@ jobs:
               "frontend-coverage": !scope.frontendTests,
               native: !scope.native,
               "mobile-compile": !scope.mobile,
+              "android-app": !scope.androidApp,
               mobile: event === "pull_request",
               "ios-dist": !(iosSigning && release),
             };
