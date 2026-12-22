@@ -7547,6 +7547,7 @@
   "{bits} bits": "{bits} bits",
   "{blocked}; stopped \"{name}\" after {done} steps": "{blocked}, « {name} » arrêté : exécuté jusqu'à l'étape {done}",
   "{broadcastCount} selected": "{broadcastCount} sélectionnés",
+  "{command} is still running and may be waiting for you to sign in. It printed:": "{command} est toujours en cours d'exécution et attend peut-être que vous vous connectiez. Sortie :",
   "{compareRemote} items on the server": "{compareRemote} éléments de données au total sur le serveur",
   "{conflicts} items already exist in the local folder (for example \"{sample}\"). How should this download handle them?": "{conflicts} éléments du même nom existent déjà dans le dossier local (par exemple « {sample} »). Comment ce téléchargement doit-il les traiter ?",
   "{connected} connected": "{connected} connectées",

@@ -27,6 +27,8 @@ var allowed = map[string]string{
 	"internal/fleet/agent/upgrade_apply_unix.go":        "the device agent part of the package never runs in the app, which only uses its protocol types and client",
 	"internal/fleet/agent/upgrade_replace.go":           "the device agent part of the package never runs in the app, which only uses its protocol types and client",
 	"internal/fleet/inventory/discovery.go":             "inventoryService.localToolsError refuses docker and kubectl on a phone",
+	"internal/kube/exec_run.go":                         "kubeMobileApprovals refuses exec plugins before a client is built",
+	"internal/kube/exec_run_unix.go":                    "kubeMobileApprovals refuses exec plugins before a client is built",
 	"internal/mount/exec.go":                            "mounts are refused on every GOOS but windows and linux",
 	"internal/mount/exec_unix.go":                       "mounts are refused on every GOOS but windows and linux",
 	"internal/mount/service.go":                         "mounts are refused on every GOOS but windows and linux",

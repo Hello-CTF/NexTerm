@@ -46,6 +46,8 @@ const (
 	TopicDevicePath Topic = "fleet://device-path"
 	// TopicMCPApprovals carries the MCP client calls waiting for the user's confirmation after each change.
 	TopicMCPApprovals Topic = "mcp://approvals"
+	// TopicKubeSignIn carries what a cluster's credential plugin prints while it waits for the user to sign in.
+	TopicKubeSignIn Topic = "kube://sign-in"
 )
 
 var ErrEventsUnavailable = errors.New("event adapter is not configured")
@@ -118,6 +120,16 @@ type HelperProgressEvent struct {
 	Percent     int    `json:"percent"`
 	Done        bool   `json:"done"`
 	Error       string `json:"error,omitempty"`
+}
+
+// KubeSignInEvent is the error output of a kubeconfig exec plugin that is still running, such as a device code, for
+// the clusters it signs in to. Done reports that it ended. Only the desktop app runs plugins; the server does not
+// deliver this event.
+type KubeSignInEvent struct {
+	AssetIDs []string `json:"assetIds"`
+	Command  string   `json:"command"`
+	Output   string   `json:"output,omitempty"`
+	Done     bool     `json:"done,omitempty"`
 }
 
 // DeviceStatusEvent is the device control channel's online/offline notification; it carries only the device ID and online state,

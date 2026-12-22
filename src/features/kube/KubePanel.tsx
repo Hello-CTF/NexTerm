@@ -29,6 +29,7 @@ import { KubeCreateDialog, KubeEditDialog, type ProductionChallengeHandler } fro
 import { KubePortForward } from "./KubePortForward";
 import { firstPort } from "./kubeForward";
 import { KubeHelm } from "./KubeHelm";
+import { KubeSignIn } from "./KubeSignIn";
 import { clearKubeFocus, useKubeFocus, type KubeFocusTarget } from "./kubeFocus";
 
 const SERVICES: KubeResourceRef = { group: "", version: "v1", resource: "services" };
@@ -126,7 +127,15 @@ export function KubePanel({ assetId, visible }: { assetId: string; visible: bool
     else pushToast("info", t("{name} is not in the list: it may be gone, or beyond the rows shown", { name: pendingObject.name }));
   }, [pendingObject, table.loading, table.listedKey, table.rows, resource, listNamespace, pushToast]);
 
-  if (info.isLoading) return <div className="p-4 text-sm text-neutral-400">{t("Connecting to the cluster…")}</div>;
+  // A retry after an error is a new connection, during which the plugin may ask for a sign-in too.
+  if (info.isLoading || (info.error && info.isFetching)) {
+    return (
+      <div className="flex flex-col gap-2 p-4 text-sm text-neutral-400">
+        <div>{t("Connecting to the cluster…")}</div>
+        <KubeSignIn assetId={assetId} />
+      </div>
+    );
+  }
   const plugin = execPluginOf(info.error);
   if (plugin) {
     return (
@@ -166,7 +175,7 @@ export function KubePanel({ assetId, visible }: { assetId: string; visible: bool
   if (info.error) {
     return (
       <div className="flex flex-col items-start gap-2 p-4 text-sm">
-        <div className="text-red-300">{describeError(info.error)}</div>
+        <div className="select-text whitespace-pre-wrap break-words text-red-300">{describeError(info.error)}</div>
         <button type="button" className="nx-btn nx-btn-outline" onClick={() => void info.refetch()}>{t("Retry")}</button>
       </div>
     );
@@ -241,6 +250,7 @@ export function KubePanel({ assetId, visible }: { assetId: string; visible: bool
   const denied = t("Your cluster permissions do not allow this");
   return (
     <div className="flex h-full min-h-0 flex-col gap-2 p-3 text-sm pointer-coarse:overflow-y-auto" data-testid="kube-panel">
+      <KubeSignIn assetId={assetId} />
       <div className="flex flex-wrap items-center gap-2">
         {production && <ProductionEnvironmentBadge environment={production.environment} production={production.production} />}
         <span className="text-xs text-neutral-500">{info.data?.version}</span>
@@ -284,7 +294,7 @@ export function KubePanel({ assetId, visible }: { assetId: string; visible: bool
           {info.data?.partialErrors && info.data.partialErrors.length > 0 && (
             <div className="text-xs text-amber-300">{t("Some API groups could not be read: {groups}", { groups: info.data.partialErrors.join(", ") })}</div>
           )}
-          {table.error && <div className="text-xs text-red-300">{translateMessage(table.error)}</div>}
+          {table.error && <div className="whitespace-pre-wrap break-words text-xs text-red-300">{translateMessage(table.error)}</div>}
           {table.truncated && <div className="text-xs text-amber-300">{t("Only the first rows are shown; narrow the namespace to see the rest")}</div>}
           <div className="min-h-0 flex-1 overflow-auto rounded border border-neutral-800 pointer-coarse:min-h-44">
             <table className="w-full text-left text-xs pointer-coarse:[&_td]:h-10" data-testid="kube-table">

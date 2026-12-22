@@ -344,7 +344,10 @@ func (s *Service) AILogs(ctx context.Context, assetID string, query AILogQuery) 
 	if query.Previous {
 		values.Set("previous", "true")
 	}
-	readCtx, cancel := context.WithTimeout(ctx, requestTimeout)
+	readCtx, cancel, err := c.requestContext(ctx)
+	if err != nil {
+		return "", IPCError(err)
+	}
 	defer cancel()
 	response, err := c.open(readCtx, request{method: http.MethodGet, path: resourcePath(podsRef, true, namespace, query.Pod, "log"), query: values, accept: "*/*"})
 	if err != nil {

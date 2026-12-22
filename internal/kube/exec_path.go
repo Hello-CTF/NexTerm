@@ -17,8 +17,8 @@ const pathEnvName = "PATH"
 // gke-gcloud-auth-plugin would not be found, and the programs the plugin starts would miss it too. A PATH set in
 // the kubeconfig stays in the plugin's environment, where the approval covers it, and the plugin's own children
 // use it; the top-level command is still looked up in the user's PATH, as kubectl started from the user's shell
-// would. When the lookup fails the command stays as written so client-go reports the missing program itself, and
-// unresolved reports that, so the caller can look again once the PATH may have changed.
+// would. When the lookup fails the command stays as written, so running it reports the missing program, and
+// unresolved tells the caller to look again once the PATH may have changed.
 func resolveExecProvider(exec *clientcmdapi.ExecConfig, searchPath string) (unresolved bool) {
 	if exec == nil {
 		return false

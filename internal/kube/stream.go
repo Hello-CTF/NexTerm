@@ -19,7 +19,7 @@ import (
 	"github.com/Hello-CTF/NexTerm/internal/msg"
 	"github.com/coder/websocket"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
-	"k8s.io/client-go/rest"
+	"k8s.io/client-go/transport"
 )
 
 // LogOptions select the log lines of one container.
@@ -111,8 +111,12 @@ type execSession struct {
 // dialer, proxy and authentication, for one dial. The caller calls release once the dial is done: an upgraded
 // connection has left the transport by then, and a refused upgrade leaves an idle connection (through a jump host,
 // an SSH channel) that would otherwise stay open.
-func execTransport(config *rest.Config) (http.RoundTripper, func(), error) {
-	tlsConfig, err := rest.TLSConfigFor(config)
+func (c *client) execTransport() (http.RoundTripper, func(), error) {
+	settings, err := c.transportConfig()
+	if err != nil {
+		return nil, nil, err
+	}
+	tlsConfig, err := transport.TLSConfigFor(settings)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -122,27 +126,27 @@ func execTransport(config *rest.Config) (http.RoundTripper, func(), error) {
 		tlsConfig = tlsConfig.Clone()
 	}
 	tlsConfig.NextProtos = []string{"http/1.1"}
-	dial := config.Dial
+	dial := c.config.Dial
 	if dial == nil {
 		dial = (&net.Dialer{Timeout: 30 * time.Second, KeepAlive: 30 * time.Second}).DialContext
 	}
 	base := &http.Transport{
-		Proxy: config.Proxy, DialContext: dial, TLSClientConfig: tlsConfig,
+		Proxy: c.config.Proxy, DialContext: dial, TLSClientConfig: tlsConfig,
 		TLSHandshakeTimeout: 10 * time.Second, ForceAttemptHTTP2: false, IdleConnTimeout: 30 * time.Second,
 	}
-	transport, err := rest.HTTPWrappersForConfig(config, base)
+	wrapped, err := transport.HTTPWrappersForConfig(settings, base)
 	if err != nil {
 		base.CloseIdleConnections()
 		return nil, nil, err
 	}
-	return transport, base.CloseIdleConnections, nil
+	return wrapped, base.CloseIdleConnections, nil
 }
 
 func (c *client) exec(ctx context.Context, namespace, pod string, options ExecOptions) (*execSession, error) {
 	if len(options.Command) == 0 {
 		return nil, ipc.NewError(ipc.CodeBadParam, msg.T("The command to run is empty"))
 	}
-	transport, release, err := execTransport(c.config)
+	roundTripper, release, err := c.execTransport()
 	if err != nil {
 		return nil, ipc.BadParam(msg.Errorf("The Kubernetes client configuration is invalid: %w", err))
 	}
@@ -158,7 +162,7 @@ func (c *client) exec(ctx context.Context, namespace, pod string, options ExecOp
 	}
 	target := c.base + resourcePath(podsRef, true, namespace, pod, "exec") + "?" + query.Encode()
 	conn, response, err := websocket.Dial(ctx, target, &websocket.DialOptions{
-		HTTPClient:   &http.Client{Transport: transport},
+		HTTPClient:   &http.Client{Transport: roundTripper},
 		Subprotocols: []string{protocolV5, protocolV4},
 	})
 	if err != nil {

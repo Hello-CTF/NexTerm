@@ -33,6 +33,8 @@ func (c *client) discover(ctx context.Context, refresh bool) (KubeClusterInfo, e
 	}
 	if err := c.getJSON(ctx, "/version", nil, &version); err == nil {
 		info.Version = version.GitVersion
+	} else if _, ok := pluginFailure(err); ok {
+		return KubeClusterInfo{}, err // the next request would only run the plugin again
 	}
 	var groups metav1.APIGroupList
 	if err := c.getJSON(ctx, "/apis", nil, &groups); err != nil {

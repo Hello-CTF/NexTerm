@@ -94,7 +94,7 @@ func (r *Registry) kubeReader(assetID string) (KubeReader, error) {
 // removed structurally by the reader.
 func kubeOutput(text string, err error) Output {
 	if err != nil {
-		return Fail(err)
+		return Fail(kube.WithoutPluginOutput(err))
 	}
 	text, truncated := capText(RedactText(text))
 	return Output{OK: true, Text: text, Truncated: truncated}

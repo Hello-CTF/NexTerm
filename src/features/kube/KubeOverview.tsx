@@ -54,7 +54,7 @@ function ClusterRow({ row, onOpen }: { row: KubeClusterSummary; onOpen: () => vo
       <td className={`whitespace-nowrap px-2 py-1 ${row.podsNotRunning ? "text-amber-300" : ""}`}>{count(row.podsNotRunning, row.podsMore)}</td>
       <td className={`whitespace-nowrap px-2 py-1 ${row.warningEvents ? "text-amber-300" : ""}`}>{count(row.warningEvents, row.warningEventsMore)}</td>
       <td className="px-2 py-1 text-xs">
-        {row.error && <div className="text-red-300">{translateMessage(row.error)}</div>}
+        {row.error && <div className="whitespace-pre-wrap break-words text-red-300">{translateMessage(row.error)}</div>}
         {(row.problems ?? []).map((problem) => (
           <div key={problem} className="text-amber-300">{problem}</div>
         ))}

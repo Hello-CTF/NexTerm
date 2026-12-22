@@ -97,3 +97,9 @@ export const KUBE_OVERVIEW_TAB_ID = "kube-overview";
 export function kubeOverviewTab() {
   return { id: KUBE_OVERVIEW_TAB_ID, kind: "kube" as const, title: t("Kubernetes overview"), closable: true };
 }
+
+// isPluginTimeout reports that a credential plugin was stopped because its sign-in was not finished.
+export function isPluginTimeout(cause: unknown): boolean {
+  const error = cause as { code?: unknown; detail?: { kind?: unknown } } | null;
+  return error?.code === "timeout" && error.detail?.kind === "kube_exec_plugin_failure";
+}

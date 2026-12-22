@@ -7411,6 +7411,7 @@
   "{bits} bits": "{bits}비트",
   "{blocked}; stopped \"{name}\" after {done} steps": "{blocked}. 「{name}」을(를) 중지했습니다: {done}단계까지 실행됨",
   "{broadcastCount} selected": "{broadcastCount}개 선택됨",
+  "{command} is still running and may be waiting for you to sign in. It printed:": "{command}이(가) 아직 실행 중이며 로그인을 기다리고 있을 수 있습니다. 출력:",
   "{compareRemote} items on the server": "서버에 데이터 총 {compareRemote}개",
   "{conflicts} items already exist in the local folder (for example \"{sample}\"). How should this download handle them?": "이 컴퓨터의 폴더에 같은 이름의 항목이 {conflicts}개 있습니다(예: \"{sample}\"). 이번 다운로드에서 일괄적으로 어떻게 처리할까요?",
   "{connected} connected": "{connected} 연결됨",

@@ -7552,6 +7552,7 @@
   "{bits} bits": "{bits} bits",
   "{blocked}; stopped \"{name}\" after {done} steps": "{blocked}; se detuvo «{name}»: se ejecutó hasta el paso {done}",
   "{broadcastCount} selected": "{broadcastCount} seleccionados",
+  "{command} is still running and may be waiting for you to sign in. It printed:": "{command} sigue en ejecución y puede estar esperando a que inicies sesión. Su salida:",
   "{compareRemote} items on the server": {
     "one": "El servidor tiene {compareRemote} elemento de datos en total",
     "other": "El servidor tiene {compareRemote} elementos de datos en total"
