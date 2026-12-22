@@ -1,6 +1,6 @@
 import { t, translateMessage } from "../../i18n";
 import type { VoiceError } from "./voiceSession";
-import type { TerminalVoiceBlock } from "./terminalVoice";
+import type { TerminalVoiceBlock } from "./terminalInsert";
 
 /** User-facing text for a voice error. */
 export function voiceErrorMessage(error: VoiceError, mobile: boolean): string {

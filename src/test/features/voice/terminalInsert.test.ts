@@ -4,7 +4,7 @@ import {
   sanitizeTerminalText,
   terminalInsertBytes,
   terminalVoiceBlock,
-} from "../../../features/voice/terminalVoice";
+} from "../../../features/voice/terminalInsert";
 
 const START = "\x1b[200~";
 const END = "\x1b[201~";

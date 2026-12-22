@@ -13,7 +13,7 @@ import {
   rejectionLimit,
   uniformInt,
   type RandomUint32,
-} from "../../features/credentials/passwordGenerator";
+} from "../../features/credentials/passwordRules";
 
 /** Replays the given values, then a deterministic xorshift stream. */
 function scriptedRandom(values: number[] = [], seed = 0x9e3779b9): RandomUint32 & { calls: () => number } {
