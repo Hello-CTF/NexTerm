@@ -8,6 +8,7 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -162,6 +163,41 @@ func TestServerRequiresAValidToken(t *testing.T) {
 	}
 }
 
+// Revoking a token, the call limits and the masking all hang on the MCP session, so the protocol revision without
+// sessions must stay refused; clients then negotiate down to a revision that has them.
+func TestServerRefusesSessionlessCalls(t *testing.T) {
+	h := newServerHarness(t)
+	secret, _ := h.token(t, "claude")
+	body := `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"list_assets","arguments":{},"_meta":{"io.modelcontextprotocol/protocolVersion":"2026-07-28","io.modelcontextprotocol/clientInfo":{"name":"probe","version":"1"},"io.modelcontextprotocol/clientCapabilities":{}}}}`
+	request, err := http.NewRequest(http.MethodPost, h.status.URL, strings.NewReader(body))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for key, value := range map[string]string{
+		"Content-Type": "application/json", "Accept": "application/json, text/event-stream", "Authorization": "Bearer " + secret,
+		"Mcp-Protocol-Version": "2026-07-28", "Mcp-Method": "tools/call", "Mcp-Name": "list_assets",
+	} {
+		request.Header.Set(key, value)
+	}
+	response, err := http.DefaultClient.Do(request)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer response.Body.Close()
+	answer, err := io.ReadAll(response.Body)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if response.StatusCode != http.StatusBadRequest || !strings.Contains(string(answer), "-32022") {
+		t.Fatalf("sessionless call = %d %s", response.StatusCode, answer)
+	}
+	h.executor.mu.Lock()
+	defer h.executor.mu.Unlock()
+	if len(h.executor.calls) != 0 {
+		t.Fatalf("sessionless call ran: %+v", h.executor.calls)
+	}
+}
+
 func TestServerRejectsBrowserOrigins(t *testing.T) {
 	h := newServerHarness(t)
 	secret, _ := h.token(t, "claude")
@@ -308,7 +344,8 @@ func TestServerListsAndCallsToolsWithTheCaller(t *testing.T) {
 		h.executor.mu.Lock()
 		closed := append([]string(nil), h.executor.closed...)
 		h.executor.mu.Unlock()
-		if len(closed) == 1 && closed[0] == sessionID {
+		// The client's server/discover probe has a short session of its own, which closes too.
+		if slices.Contains(closed, sessionID) {
 			break
 		}
 		if time.Now().After(deadline) {

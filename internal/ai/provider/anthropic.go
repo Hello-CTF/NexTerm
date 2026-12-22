@@ -57,6 +57,9 @@ func (c *Client) anthropicSDK() anthropic.Client {
 		// The client's own retry policy, circuit breaker and fallback model
 		// already wrap every attempt.
 		option.WithMaxRetries(0),
+		// The transport applies the profile's idle timeout, which may be off
+		// or longer than the SDK's five minutes.
+		option.WithStreamIdleTimeout(0),
 	}
 	if c.config.APIKey != "" {
 		options = append(options, option.WithAPIKey(c.config.APIKey))

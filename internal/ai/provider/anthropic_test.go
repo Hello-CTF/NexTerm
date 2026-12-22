@@ -11,6 +11,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/cloudwego/eino/components/model"
@@ -681,6 +682,36 @@ func TestAnthropicStreamCancellationStopsTheRequest(t *testing.T) {
 	case <-time.After(5 * time.Second):
 		t.Fatal("the upstream request was not cancelled")
 	}
+}
+
+// A profile may turn the idle timeout off or set up to an hour, so no limit of the SDK may cut a quiet stream.
+func TestAnthropicQuietStreamFollowsTheProfileIdleTimeout(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		client, err := NewClient(Config{Kind: KindAnthropic, BaseURL: "http://anthropic.test", APIKey: "sk-test", Model: "claude-opus-5-5", ContextWindow: 200_000, Stream: true}, WithTimeouts(Timeouts{Stream: time.Hour}), WithIdleTimeout(0))
+		if err != nil {
+			t.Fatal(err)
+		}
+		wire := client.http.Transport.(*wireTransport)
+		wire.base = roundTripFunc(func(request *http.Request) (*http.Response, error) {
+			reader, writer := io.Pipe()
+			context.AfterFunc(request.Context(), func() { reader.CloseWithError(request.Context().Err()) })
+			go func() {
+				fmt.Fprintf(writer, "event: message_start\ndata: %s\n\n", messageStart("claude-opus-5-5", 1, 0, 0))
+				time.Sleep(20 * time.Minute)
+				fmt.Fprintf(writer, "event: content_block_start\ndata: %s\n\n", blockStart(0, `{"type":"text","text":""}`))
+				fmt.Fprintf(writer, "event: content_block_delta\ndata: %s\n\n", blockDelta(0, `{"type":"text_delta","text":"late"}`))
+				fmt.Fprintf(writer, "event: content_block_stop\ndata: %s\n\n", blockStop(0))
+				fmt.Fprintf(writer, "event: message_delta\ndata: %s\n\n", messageDelta("end_turn", 1))
+				fmt.Fprintf(writer, "event: message_stop\ndata: %s\n\n", messageStop)
+				writer.Close()
+			}()
+			return &http.Response{StatusCode: http.StatusOK, Header: http.Header{"Content-Type": {"text/event-stream"}}, Body: reader, Request: request}, nil
+		})
+		message, _, err := streamConcat(t, boundModel(t, client), firstTurnInput())
+		if err != nil || message.Content != "late" {
+			t.Fatalf("message = %+v, %v", message, err)
+		}
+	})
 }
 
 func TestAnthropicListModelsAndProviderTest(t *testing.T) {
