@@ -59,6 +59,30 @@ func TestInjectedClockControlsSessionIdleSweep(t *testing.T) {
 	}
 }
 
+// TestIdleSweepKeepsLocalSession pins that "This device" never expires: it holds no network connection to give up, and
+// a local session is not reconnectable, so sweeping it would remove it from under an open workspace.
+func TestIdleSweepKeepsLocalSession(t *testing.T) {
+	clock := newSessionTestClock()
+	manager := NewManager(Config{
+		Connector: newFakeConnector(), Terminals: newFakeTerminalFactory(), Now: clock.Now, IdleTimeout: time.Minute, OpenAccess: true,
+	})
+	t.Cleanup(func() { _ = manager.Close() })
+	connected, err := manager.Connect(context.Background(), Asset{ID: "clock-local", Kind: KindLocal})
+	if err != nil {
+		t.Fatal(err)
+	}
+	clock.Advance(time.Hour)
+	if err := manager.SweepIdle(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := manager.SessionFor(context.Background(), connected.ID); err != nil {
+		t.Fatalf("idle local session after the sweep: %v", err)
+	}
+	if got := connected.Info().Status; got != StatusConnected {
+		t.Fatalf("idle local session status = %s, want connected", got)
+	}
+}
+
 func TestInjectedClockControlsRemoteActivity(t *testing.T) {
 	clock := newSessionTestClock()
 	manager := newRemoteManager(t, func(config *Config) {

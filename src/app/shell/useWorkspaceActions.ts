@@ -11,6 +11,7 @@ import {
   dbKindOf,
   isSessionReconnectPending,
   reconnectDeadHost,
+  reconnectRestoredWorkspace,
   reconnectWorkspaceSession,
   type Workspace,
 } from "../store";
@@ -239,6 +240,22 @@ export function useWorkspaceActions({ ws, backgroundAvailable, openDatabasePicke
       } catch (e) {
         if (isCurrent()) pushToast("error", t("Reconnect failed: {value}", { value: describeError(e) }));
       }
+      return;
+    }
+    // The host session is gone or not restored yet: the workspace itself reconnects and moves to the new session. A
+    // host workspace never falls back to a local terminal.
+    if (ws?.kind === "session" && (ws.sessionId || ws.restorePending)) {
+      const outcome = await reconnectRestoredWorkspace(ws.id, { preserveUserFocus: true });
+      if (!isCurrent()) return;
+      if (!outcome.ok) {
+        if (outcome.canceled) pushToast("info", t("Reconnect canceled"));
+        else pushToast("error", t("Reconnect failed: {value}", { value: outcome.error ?? t("Unknown error") }));
+        return;
+      }
+      const state = useUi.getState();
+      const sessionId = state.workspaces.find((item) => item.id === ws.id)?.sessionId;
+      const fresh = state.sessions.find((item) => item.id === sessionId);
+      if (fresh) await openTerminalTab(fresh);
       return;
     }
     if (ws?.assetId && ws.kind !== "db" && ws.kind !== "remote") {

@@ -1,13 +1,14 @@
-import { assetApi, dbApi, sessionApi } from "../../ipc/commands";
+import { assetApi, dbApi } from "../../ipc/commands";
 import { describeError } from "../../ui/errorText";
 import {
   captureConnectionAttempt,
   currentConnectionEpoch,
+  discardStaleSession,
   ensureVaultReadyFor,
   reconnectDeadHost,
   settleWorkspaceConnectionOutcome,
 } from "./connection";
-import { reconnectSessionAndWait } from "./reconnect";
+import { dropGoneSession, reconnectSessionAndWait } from "./reconnect";
 import { prepareDurableInBackground } from "./durableReadiness";
 import type { ConnectOutcome, RestoreWorkspaceOptions, SessionRuntimeInfo, Workspace } from "./types";
 import { useUi } from "./useUi";
@@ -39,6 +40,25 @@ export function recordWorkspaceRestoreFailure(workspaceId: string, error: unknow
   );
 }
 
+// continuesAttempt reports whether a workspace is still the one a reconnect started for. A restore preview is compared
+// by identity: withdrawn and applied again, it connects anew. An open workspace object changes with every tab switch or
+// title update, so there the target is compared.
+function continuesAttempt(item: Workspace, started: Workspace): boolean {
+  if (item === started) return true;
+  return !item.restorePending && !started.restorePending && item.id === started.id && item.sessionId === started.sessionId &&
+    item.assetId === started.assetId && item.quickTarget?.id === started.quickTarget?.id && item.deletedTarget === started.deletedTarget;
+}
+
+// supersededOutcome ends an attempt whose workspace changed while it dialed: it succeeded when another attempt has
+// already moved the workspace to a live session.
+function supersededOutcome(started: Workspace, epoch: number): ConnectOutcome {
+  const state = useUi.getState();
+  const item = state.workspaces.find((workspace) => workspace.id === started.id);
+  const moved = state.workspaceRuntimeEpoch === epoch && item !== undefined && item.sessionId !== started.sessionId &&
+    item.assetId === started.assetId && item.quickTarget?.id === started.quickTarget?.id && !workspaceSessionIsDead(item, state.sessions);
+  return moved ? { ok: true } : { ok: false, canceled: true };
+}
+
 export function reconnectRestoredWorkspace(
   workspaceId: string,
   options?: RestoreWorkspaceOptions,
@@ -47,7 +67,7 @@ export function reconnectRestoredWorkspace(
   const epoch = state.workspaceRuntimeEpoch;
   const workspace = state.workspaces.find((item) => item.id === workspaceId);
   const inflight = inflightRestoreConnects.get(workspaceId);
-  if (inflight && workspace === inflight.workspace && epoch === inflight.epoch) return inflight.promise;
+  if (inflight && workspace && continuesAttempt(workspace, inflight.workspace) && epoch === inflight.epoch) return inflight.promise;
   const context = captureConnectionAttempt();
   const attempt = connectRestoredWorkspace(workspaceId, options);
   const tracked = attempt.then((outcome) => {
@@ -138,10 +158,7 @@ async function connectRestoredWorkspace(
     if (!stillPending()) return { ok: false, canceled: true };
     const session = await reconnectDeadHost(workspace, { isCurrent: stillPending });
     if (!session) return { ok: false, canceled: true };
-    if (!stillPending()) {
-      await sessionApi.disconnect(session.id).catch(() => undefined);
-      return { ok: false, canceled: true };
-    }
+    if (!stillPending()) return discardStaleSession(session);
     useUi.setState((current) => ({
       ...(options?.preserveUserFocus ? {} : { activeWorkspaceId: workspaceId }),
       sessions: [...current.sessions.filter((item) => item.id !== session.id), session],
@@ -180,10 +197,7 @@ async function reconnectDeadRestoredWorkspace(
   const existing = state.sessions.find((item) => item.id === workspace.sessionId);
   const stillCurrent = () => {
     const current = useUi.getState();
-    return current.workspaceRuntimeEpoch === epoch && current.workspaces.some(
-      (item) => item === workspace && !item.restorePending && item.sessionId === workspace.sessionId &&
-        item.assetId === workspace.assetId && item.quickTarget?.id === workspace.quickTarget?.id,
-    );
+    return current.workspaceRuntimeEpoch === epoch && current.workspaces.some((item) => continuesAttempt(item, workspace));
   };
   try {
     if (workspace.assetId && !workspace.assetId.startsWith("device/")) {
@@ -193,21 +207,28 @@ async function reconnectDeadRestoredWorkspace(
     }
     if (!stillCurrent()) return { ok: false, canceled: true };
     if (existing) {
-      const fresh = await reconnectSessionAndWait(existing, { isCurrent: stillCurrent });
-      if (!fresh || !stillCurrent()) return { ok: false, canceled: true };
-      useUi.setState((current) => ({
-        ...(options?.preserveUserFocus ? {} : { activeWorkspaceId: workspace.id }),
-        sessions: [...current.sessions.filter((item) => item.id !== fresh.id), fresh],
-      }));
-      prepareDurableInBackground(fresh);
-      return { ok: true };
+      let gone = false;
+      const fresh = await reconnectSessionAndWait(existing, { isCurrent: stillCurrent }).catch(async (error: unknown) => {
+        gone = await dropGoneSession(existing.id, error, stillCurrent);
+        if (!gone) throw error;
+        return null;
+      });
+      if (!stillCurrent() || (!fresh && !gone)) return { ok: false, canceled: true };
+      if (fresh) {
+        useUi.setState((current) => ({
+          ...(options?.preserveUserFocus ? {} : { activeWorkspaceId: workspace.id }),
+          sessions: [...current.sessions.filter((item) => item.id !== fresh.id), fresh],
+        }));
+        prepareDurableInBackground(fresh);
+        return { ok: true };
+      }
     }
 
     const session = await reconnectDeadHost(workspace, { isCurrent: stillCurrent });
-    if (!session) return { ok: false, canceled: true };
+    if (!session) return supersededOutcome(workspace, epoch);
     if (!stillCurrent()) {
-      await sessionApi.disconnect(session.id).catch(() => undefined);
-      return { ok: false, canceled: true };
+      await discardStaleSession(session);
+      return supersededOutcome(workspace, epoch);
     }
     useUi.setState((current) => ({
       ...(options?.preserveUserFocus ? {} : { activeWorkspaceId: workspace.id }),

@@ -3,7 +3,7 @@ import type { ConnectProgressEvent } from "../../ipc/events";
 import { describeError } from "../../ui/errorText";
 import { formatTime } from "../../ui/format";
 import { reconnectWorkspaceConnection, workspaceConnectionState } from "./workspaceReconnect";
-import { isSessionReconnectPending, reconnectSessionAndWait, reconnectWorkspaceSession } from "./reconnect";
+import { dropGoneSession, isSessionReconnectPending, reconnectSessionAndWait, reconnectWorkspaceSession } from "./reconnect";
 import type { SessionRuntimeInfo, SessionStatusEvent, SessionStatusEvidence, UiState } from "./types";
 import { useUi } from "./useUi";
 import { t } from "../../i18n";
@@ -140,7 +140,10 @@ async function reconnectSessionAfterDisconnect(sessionId: string): Promise<void>
   try {
     const fresh = workspace
       ? await reconnectWorkspaceSession(workspace, session)
-      : await reconnectSessionAndWait(session);
+      : await reconnectSessionAndWait(session).catch(async (error: unknown) => {
+          await dropGoneSession(session.id, error, () => true);
+          throw error;
+        });
     if (!fresh) return;
     const latest = useUi.getState();
     latest.setSessions([...latest.sessions.filter((item) => item.id !== fresh.id), fresh]);

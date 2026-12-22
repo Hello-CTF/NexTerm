@@ -5,6 +5,7 @@ import { captureConnectionAttempt, currentConnectionEpoch, settleWorkspaceConnec
 import { sessionStatusEvidence, sessionStatusText } from "./sessionStatus";
 import type { SessionReconnectError, SessionRuntimeInfo, Workspace } from "./types";
 import { useUi } from "./useUi";
+import { reconnectRestoredWorkspace } from "./workspaceRestore";
 import { t } from "../../i18n";
 
 const inflightReconnects = new Map<string, Promise<SessionInfo | null>>();
@@ -18,6 +19,31 @@ export function isSessionReconnectPending(sessionId: string): boolean {
   return inflightReconnects.has(JSON.stringify([useUi.getState().workspaceRuntimeEpoch, sessionId]));
 }
 
+// dropGoneSession handles a reconnect the backend refused with not_found. When its session list confirms the session is
+// gone, the stale record leaves the store and the caller connects anew; a record kept here would send every later
+// reconnect to the same missing session. The list decides, because a deleted asset is also reported as not_found.
+export async function dropGoneSession(sessionId: string, error: unknown, isCurrent: () => boolean): Promise<boolean> {
+  if ((error as { code?: string } | null)?.code !== "not_found") return false;
+  let list: SessionInfo[];
+  try {
+    list = await sessionApi.list();
+  } catch {
+    return false;
+  }
+  if (!isCurrent() || list.some((item) => item.id === sessionId)) return false;
+  const state = useUi.getState();
+  state.setSessions(state.sessions.filter((item) => item.id !== sessionId));
+  return true;
+}
+
+function workspaceSession(workspaceId: string): SessionRuntimeInfo | undefined {
+  const state = useUi.getState();
+  const sessionId = state.workspaces.find((item) => item.id === workspaceId)?.sessionId;
+  return state.sessions.find((item) => item.id === sessionId);
+}
+
+// reconnectWorkspaceSession reconnects the host session of a workspace. A session the backend no longer has is replaced
+// by a new one, and an open workspace (one with an id) moves to it with its tabs.
 export async function reconnectWorkspaceSession(
   workspace: Pick<Workspace, "assetId" | "assetKind" | "title" | "quickTarget"> & { id?: string },
   session: SessionInfo,
@@ -32,6 +58,17 @@ export async function reconnectWorkspaceSession(
     if (fresh) settleWorkspaceConnectionOutcome(context, workspace, { ok: true }, workspace.id);
     return fresh;
   } catch (error) {
+    if (!isCurrent()) return null;
+    const gone = await dropGoneSession(session.id, error, isCurrent);
+    if (gone && workspace.id) {
+      const replaced = workspaceSession(workspace.id);
+      if (replaced?.status === "connected") return replaced;
+      const outcome = await reconnectRestoredWorkspace(workspace.id, { preserveUserFocus: true });
+      if (!isCurrent()) return null;
+      if (!outcome.ok && outcome.canceled) return null;
+      if (!outcome.ok) throw ownError(outcome.error ?? t("Unknown error"));
+      return workspaceSession(workspace.id) ?? null;
+    }
     if (!isCurrent()) return null;
     settleWorkspaceConnectionOutcome(context, workspace, { ok: false, error: describeError(error) }, workspace.id);
     throw error;

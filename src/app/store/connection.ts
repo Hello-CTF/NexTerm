@@ -13,7 +13,7 @@ import {
   selectConnectionProblem,
 } from "./problems";
 import { promptQuickConnectPassword } from "./quickConnect";
-import { reconnectSessionAndWait } from "./reconnect";
+import { dropGoneSession, reconnectSessionAndWait } from "./reconnect";
 import { prepareDurableInBackground } from "./durableReadiness";
 import { openTerminalTab } from "./tabActions";
 import type {
@@ -187,7 +187,10 @@ export function currentConnectionEpoch(epoch: number): boolean {
   return useUi.getState().workspaceRuntimeEpoch === epoch;
 }
 
+// discardStaleSession disconnects a session whose attempt was superseded. The backend keeps one session per host, so
+// an open workspace may already use this very session; it is then left connected.
 export async function discardStaleSession(session: SessionInfo): Promise<ConnectOutcome> {
+  if (useUi.getState().workspaces.some((item) => item.sessionId === session.id)) return { ok: false, canceled: true };
   await sessionApi.disconnect(session.id).catch(() => undefined);
   return { ok: false, canceled: true };
 }
@@ -529,6 +532,8 @@ async function runConnectAsset(
           pushToast("error", t("Connection failed: {message}", { message }));
           return { ok: false, error: message };
         }
+        await dropGoneSession(session.id, error, () => currentConnectionEpoch(epoch));
+        if (!currentConnectionEpoch(epoch)) return { ok: false, canceled: true };
       }
     }
     // A dead host workspace stays open and the new session is bound into it below; only a workspace of another kind
@@ -784,6 +789,8 @@ async function runConnectDevice(
           pushToast("error", t("Connection failed: {message}", { message }));
           return { ok: false, error: message };
         }
+        await dropGoneSession(session.id, error, () => currentConnectionEpoch(epoch));
+        if (!currentConnectionEpoch(epoch)) return { ok: false, canceled: true };
       }
     }
   }

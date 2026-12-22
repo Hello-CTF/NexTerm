@@ -166,6 +166,8 @@ export function WorkspaceConnectionBar({
     setRetryKey(statusKey);
     void sessionApi.reconnectNow(ws.sessionId).catch((err: unknown) => {
       setRetryKey(null);
+      // The session may be gone from the backend; the fresh list then turns this into an ordinary reconnect.
+      void useUi.getState().resyncSessions({ silent: true });
       useUi.getState().pushToast("error", t("Retry failed: {value}", { value: describeError(err) }));
     });
   };
