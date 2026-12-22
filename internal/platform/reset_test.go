@@ -154,3 +154,35 @@ func TestApplyLocalResetReportsUnremovableExtraDirWithoutKeepingMarker(t *testin
 		t.Fatal("marker kept although only an outside directory was left")
 	}
 }
+
+func TestEraseLocalDataNowKeepsTheMarkerForTheNextStart(t *testing.T) {
+	dataDir, outside := t.TempDir(), filepath.Join(t.TempDir(), "tmp")
+	writeTestFile(t, filepath.Join(dataDir, "data.db"))
+	writeTestFile(t, filepath.Join(outside, "upload"))
+	if err := EraseLocalDataNow(dataDir, outside); err == nil {
+		t.Fatal("erased without a request")
+	}
+	if _, err := os.Stat(filepath.Join(dataDir, "data.db")); err != nil {
+		t.Fatal(err)
+	}
+	if err := RequestLocalReset(dataDir); err != nil {
+		t.Fatal(err)
+	}
+	if err := EraseLocalDataNow(dataDir, outside); err != nil {
+		t.Fatal(err)
+	}
+	if got := dirNames(t, dataDir); !slices.Equal(got, []string{LocalResetMarkerName}) {
+		t.Fatalf("data directory after the erase = %v, want only the marker", got)
+	}
+	if _, err := os.Stat(outside); !os.IsNotExist(err) {
+		t.Fatalf("path outside the data directory survived: %v", err)
+	}
+	// A log line written while the process winds down is removed by the next start.
+	writeTestFile(t, filepath.Join(dataDir, "logs", "nexterm.log"))
+	if applied, err := ApplyLocalReset(dataDir); !applied || err != nil {
+		t.Fatalf("applied=%v err=%v", applied, err)
+	}
+	if got := dirNames(t, dataDir); len(got) != 0 {
+		t.Fatalf("data directory after the next start = %v", got)
+	}
+}

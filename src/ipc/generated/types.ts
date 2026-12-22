@@ -2518,6 +2518,13 @@ export type LocalErasePrepareResult = {
   canRestart: boolean;
 };
 
+export type LocalEraseScreen = {
+  lang?: string;
+  title?: string;
+  body?: string;
+  incomplete?: string;
+};
+
 export type LocalFileDiscardPickedRequest = {
   path: string;
 };

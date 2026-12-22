@@ -61,6 +61,9 @@ type ProductionConfig struct {
 	// RestartFunc is injected by the desktop: start a new process and exit the current wails app; when server is nil,
 	// app_restart degrades to an unavailability reason.
 	RestartFunc func(context.Context, string) error
+	// FinishLocalErase is injected by the mobile app, which cannot relaunch itself: it closes the application, erases
+	// the local data in the running process and leaves only the given screen. Nil elsewhere.
+	FinishLocalErase func(context.Context, LocalEraseScreen) error
 	// ScreenInsets is injected by the desktop via the wails Screen API; nil on the server.
 	ScreenInsets func(context.Context) (ScreenInsets, error)
 	// SystemNotifier is injected by the desktop; nil on the server, whose
@@ -491,6 +494,7 @@ func NewProduction(ctx context.Context, config ProductionConfig) (_ *Production,
 	services.ScreenInsets = config.ScreenInsets
 	services.SystemNotifier = config.SystemNotifier
 	services.OpenExternalURL = config.OpenExternalURL
+	services.finishLocalErase = config.FinishLocalErase
 	if executableErr == nil {
 		services.Update = &update.Manager{
 			CurrentVersion: config.Config.Version,

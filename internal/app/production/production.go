@@ -105,6 +105,7 @@ type ProductionServices struct {
 	ScreenInsets     func(context.Context) (ScreenInsets, error)
 	SystemNotifier   SystemNotifier
 	OpenExternalURL  func(string)
+	finishLocalErase func(context.Context, LocalEraseScreen) error
 	channelBridge    *terminalBridge
 	previewRelay     *previewRelayManager
 	terminalCommands *terminalCommandService

@@ -86,7 +86,7 @@ func TestLocalErasePrepareReportsRemoteFailureAndSchedulesTheErase(t *testing.T)
 			steps = append(steps, "vault")
 			return nil
 		},
-		restart: func(context.Context) error {
+		restart: func(context.Context, LocalEraseScreen) error {
 			restarted = true
 			return nil
 		},

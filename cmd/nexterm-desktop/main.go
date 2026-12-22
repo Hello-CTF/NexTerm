@@ -81,13 +81,9 @@ func run(args []string) int {
 		fmt.Fprintln(os.Stderr, "nexterm-desktop:", applog.RedactText(err.Error()))
 		return failBeforeWindow(paths, err)
 	}
-	// A pending erase waits for the relaunch of the instance that asked for it.
-	requesterExited := func(pid int) bool { return waitForProcessExit(pid, 0) }
-	if !localEraseRequesterRunning(paths.DataDir, restartWaitPID, requesterExited) {
-		if err := applyPendingLocalErase(paths.DataDir, eraseSharedHelperDir(invocation.DataDir), previousExited, stopHelperForErase); err != nil {
-			fmt.Fprintln(os.Stderr, "nexterm-desktop:", applog.RedactText(err.Error()))
-			return showStartupError(paths, "", err, slog.New(slog.NewTextHandler(os.Stderr, nil)), desktopBrandIcon(invocation.WebRoot))
-		}
+	if err := finishPendingErase(paths.DataDir, invocation.DataDir, restartWaitPID, previousExited); err != nil {
+		fmt.Fprintln(os.Stderr, "nexterm-desktop:", applog.RedactText(err.Error()))
+		return showStartupError(paths, "", err, slog.New(slog.NewTextHandler(os.Stderr, nil)), desktopBrandIcon(invocation.WebRoot))
 	}
 	if err := paths.Prepare(); err != nil {
 		fmt.Fprintln(os.Stderr, "nexterm-desktop:", applog.RedactText(err.Error()))
@@ -154,6 +150,7 @@ func run(args []string) int {
 	if runtime.GOOS != "android" && runtime.GOOS != "ios" {
 		shellenv.Default().Start()
 	}
+	erase := newMobileErase(paths.DataDir, logger.Close)
 	production, err := production.NewProduction(context.Background(), production.ProductionConfig{
 		Config: core.Config{
 			Logger:  logger.Logger,
@@ -175,14 +172,16 @@ func run(args []string) int {
 		ScreenInsets: func(context.Context) (production.ScreenInsets, error) {
 			return screenInsets(currentScreen(window)), nil
 		},
-		SystemNotifier:  notifier,
-		OpenExternalURL: nativeURLOpener(runtime.GOOS),
+		SystemNotifier:   notifier,
+		OpenExternalURL:  nativeURLOpener(runtime.GOOS),
+		FinishLocalErase: erase.finisher(),
 	})
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "nexterm-desktop:", applog.RedactText(err.Error()))
 		return showStartupError(paths, logger.FilePath(), err, logger.Logger, brandIcon)
 	}
-	service := &Service{app: production.Application, streams: streams}
+	service := &Service{app: production.Application, streams: streams, erase: erase}
+	assets = erase.guard(assets, service.ServiceShutdown)
 	appOptions := application.Options{
 		Name:        "NexTerm",
 		Description: "NexTerm desktop client",

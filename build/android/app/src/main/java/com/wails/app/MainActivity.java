@@ -122,6 +122,8 @@ public class MainActivity extends AppCompatActivity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        // Before anything opens the data that an unfinished erase left behind.
+        WailsErase.finishPending(this, true);
         WindowCompat.setDecorFitsSystemWindows(getWindow(), false);
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
             // Draw under a camera cutout on any edge in both orientations; the page pads by "common:insets".
@@ -373,6 +375,8 @@ public class MainActivity extends AppCompatActivity {
             @Override
             public void onPageFinished(WebView view, String url) {
                 super.onPageFinished(view, url);
+                // An erase of the local data reloads the page once the Go side is done with it.
+                WailsErase.finishPending(MainActivity.this, false);
                 if (DEBUG) Log.d(TAG, "Page loaded: " + url);
                 bridge.onPageFinished(url);
                 // Now that JS listeners are mounted, push a snapshot of the

@@ -1893,7 +1893,7 @@ export const ipcContractManifest = {
       nested: false,
       channel: false,
       stream: "none",
-      input: { go: "struct{}", ts: "Record<string, never>" },
+      input: { go: "github.com/Hello-CTF/NexTerm/internal/app/production.LocalEraseScreen", ts: "LocalEraseScreen" },
       output: { go: "struct{}", ts: "Record<string, never>" },
     },
     "local_file_discard_picked": {
@@ -4886,7 +4886,7 @@ export interface IPCCommandTypeMap {
     output: contractTypes.LocalErasePrepareResult;
   };
   "local_data_erase_restart": {
-    input: Record<string, never>;
+    input: contractTypes.LocalEraseScreen;
     output: Record<string, never>;
   };
   "local_file_discard_picked": {

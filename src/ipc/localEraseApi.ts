@@ -1,7 +1,8 @@
-// Desktop "sign out and erase local data": prepare signs this device out (ending the server session when it
-// can), schedules the erase that the next launch performs and removes the key kept in the system keychain;
-// restart relaunches the app, which erases the data directory before opening it. Registered in
-// internal/app/production/local_erase.go.
+// "Sign out and erase local data" of the desktop and mobile apps: prepare signs this device out (ending the server
+// session when it can), schedules the erase that the next launch performs and removes the keys kept in the system
+// keychain. restart then relaunches a desktop app, which erases the data directory before opening it. A mobile app
+// cannot relaunch itself: there it closes everything, erases the data at once and replaces the app with a page that
+// shows the given screen. Registered in internal/app/production/local_erase.go.
 
 import { call } from "./commands";
 
@@ -11,11 +12,25 @@ export interface LocalErasePrepareResult {
   remoteError?: string;
   // Steps that did not complete; the erase on the next launch still runs.
   skipped?: string[];
-  // false when this build cannot relaunch itself; the user restarts the app by hand.
+  // false when this build cannot finish the erase itself; the user restarts the app by hand.
   canRestart: boolean;
+}
+
+export interface LocalEraseScreen {
+  lang: string;
+  title: string;
+  body: string;
+  // Added when some files could not be deleted before the next start.
+  incomplete: string;
 }
 
 export const localEraseApi = {
   prepare: () => call("local_data_erase_prepare") as Promise<LocalErasePrepareResult>,
-  restart: () => call("local_data_erase_restart") as Promise<unknown>,
+  restart: (screen?: LocalEraseScreen) => call("local_data_erase_restart", { ...screen }) as Promise<unknown>,
+  // Loads the page the backend serves after a mobile erase; nothing of the interface stays in memory. An editor with
+  // unsaved changes must not hold it up: capture listeners run before the editor's own.
+  reload: () => {
+    window.addEventListener("beforeunload", (event) => event.stopImmediatePropagation(), { capture: true });
+    window.location.reload();
+  },
 };
