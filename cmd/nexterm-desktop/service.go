@@ -3,6 +3,8 @@ package main
 import (
 	"context"
 	"errors"
+	"net/http"
+	"runtime"
 	"time"
 
 	core "github.com/Hello-CTF/NexTerm/internal/app"
@@ -14,6 +16,7 @@ type Service struct {
 	app     *core.Application
 	streams *desktopStreamFactory
 	links   deepLinkRelay
+	tunnel  streamTunnel
 }
 
 func (s *Service) ServiceName() string {
@@ -45,6 +48,15 @@ func (s *Service) Call(ctx context.Context, request ipc.Request) ipc.Response {
 		clientID = "desktop"
 	}
 	return s.app.Dispatcher.Dispatch(ctx, request, s.app.Environment(clientID))
+}
+
+// StreamRequest serves one request of the Wails stream transport for a page whose own requests cannot carry it, which is
+// the case on Android only.
+func (s *Service) StreamRequest(ctx context.Context, request StreamRequest) StreamResponse {
+	if runtime.GOOS != "android" {
+		return StreamResponse{Status: http.StatusNotFound}
+	}
+	return s.tunnel.serve(ctx, request)
 }
 
 func (s *Service) ConsumeDeepLinks() []string {

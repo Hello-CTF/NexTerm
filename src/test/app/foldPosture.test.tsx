@@ -111,7 +111,7 @@ describe("fold posture sources", () => {
   });
 
   it("picks up a report sent before the page listened", async () => {
-    (window as { wails?: unknown }).wails = { foldPosture: () => JSON.stringify(wire(tabletop(360))) };
+    (window as { wails?: unknown }).wails = { foldPosture: () => Promise.resolve(JSON.stringify(wire(tabletop(360)))) };
     uninstall = installFoldPosture();
     await flush();
     expect(foldPosture()).toEqual(tabletop(360));
@@ -125,6 +125,26 @@ describe("fold posture sources", () => {
     expect(foldPosture()).toEqual({ orientation: "vertical", occluding: false, start: 455.5, end: 495.5 });
     stop();
     vi.unstubAllGlobals();
+  });
+
+  it("keeps a newer event over a late answer, and drops an answer after it was stopped", async () => {
+    let answer!: (json: string) => void;
+    (window as { wails?: unknown }).wails = { foldPosture: () => new Promise<string>((resolve) => { answer = resolve; }) };
+    uninstall = installFoldPosture();
+    await flush();
+    native.handlers.get(NATIVE_FOLD_EVENT)?.(wire(book(400, 420)));
+    answer(JSON.stringify(wire(tabletop(360))));
+    await flush();
+    expect(foldPosture()).toEqual(book(400, 420));
+
+    uninstall();
+    uninstall = installFoldPosture();
+    await flush();
+    uninstall();
+    await flush();
+    answer(JSON.stringify(wire(tabletop(360))));
+    await flush();
+    expect(foldPosture()).toBeNull();
   });
 
   it("uses viewport segments only until the native host reports", async () => {

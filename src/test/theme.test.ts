@@ -223,7 +223,7 @@ describe("Android system bars", () => {
   });
 
   it("tells the bridge whether the resolved theme is light", async () => {
-    const setSystemBarsLight = vi.fn();
+    const setSystemBarsLight = vi.fn(() => Promise.resolve(true));
     (window as unknown as { wails?: unknown }).wails = { setSystemBarsLight };
     const theme = await loadTheme();
     theme.initTheme();

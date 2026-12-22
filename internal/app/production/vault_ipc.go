@@ -130,6 +130,9 @@ func registerVaultCommands(dispatcher *ipc.Dispatcher, credentialVault *vault.Va
 						if ipc.OwnerID(ctx) != "" {
 							return nil, store.RejectServerSSHFile()
 						}
+						if err := keepPickedKey(&input.Secret); err != nil {
+							return nil, err
+						}
 						plaintext = vault.ReferencedPrivateKey(input.Secret, input.Passphrase).Encode()
 					case "inline":
 						plaintext = vault.InlinePrivateKey(input.Secret, input.Passphrase).Encode()
@@ -233,6 +236,9 @@ func registerVaultCommands(dispatcher *ipc.Dispatcher, credentialVault *vault.Va
 						case "file":
 							if ipc.OwnerID(ctx) != "" {
 								return nil, store.RejectServerSSHFile()
+							}
+							if err := keepPickedKey(input.Secret); err != nil {
+								return nil, err
 							}
 							payload = vault.ReferencedPrivateKey(*input.Secret, payload.Passphrase)
 						case "inline":

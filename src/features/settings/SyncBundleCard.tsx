@@ -8,7 +8,7 @@ import { baseName } from "../../ipc/webFiles";
 import { openWailsFile } from "../../ipc/wails";
 import { useUi } from "../../app/store";
 import { WEB } from "../../ipc/env";
-import { announceMobileSave, pickSavePath, promptText } from "../../ui/dialogs";
+import { announceMobileSave, discardStaged, pickSavePath, promptText } from "../../ui/dialogs";
 import { describeError } from "../../ui/errorText";
 import { SecretInput } from "../../ui/SecretInput";
 import { ImportReportView } from "./SyncCardReport";
@@ -233,6 +233,8 @@ export function SyncBundleCard() {
           const decrypted = await pickEncryptedBundlePayload(path);
           if (!decrypted) return;
           payload = decrypted;
+        } finally {
+          await discardStaged(path).catch(() => undefined);
         }
       } else {
         const picked = await pickBundleBuffer();

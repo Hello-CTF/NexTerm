@@ -527,7 +527,7 @@ export function ExecBatchPanel({ sessions, progressPollIntervalMs }: { sessions:
   };
 
   return (
-    <section className="nx-pane" aria-label={t("Batch run")} data-testid="exec-batch-panel">
+    <section className="nx-pane overflow-y-auto" aria-label={t("Batch run")} data-testid="exec-batch-panel">
       <div className="nx-toolbar nx-wrap-toolbar flex-wrap">
         <IconServer size={14} className="text-neutral-500" />
         <h2 className="nx-toolbar-title">{t("Multi-host tools")}</h2>

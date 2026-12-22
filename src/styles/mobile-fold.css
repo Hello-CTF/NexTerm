@@ -1,0 +1,19 @@
+/* mobile: fold */
+/* A hinge that separates the screen (app/foldPosture.ts). Split panes and the key bars inside them already lie beside it
+   (app/workspace/foldLayout.ts), dialogs and menu sheets in app/foldPosture.css; here the right drawer and the toasts
+   keep to one side of a vertical hinge. */
+@media (max-width: 820px) {
+  html[data-nx-fold="vertical"] .nx-right-dock > :last-child {
+    max-width: max(280px, calc(var(--nx-fold-after) - var(--nx-safe-right)));
+  }
+}
+
+/* Toasts sit in the area right of a vertical hinge, unless it is too narrow to read them. */
+@media (pointer: coarse) {
+  html[data-nx-fold="vertical"] .nx-app:not([data-nx-ai="dock"]):not([data-nx-ai="left"]) .nx-toasts {
+    left: auto;
+    right: calc(8px + var(--nx-safe-right));
+    width: min(420px, max(240px, calc(var(--nx-fold-after) - 16px - var(--nx-safe-right))));
+  }
+}
+/* end mobile: fold */

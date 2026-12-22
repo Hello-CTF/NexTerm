@@ -721,7 +721,7 @@ export function RemoteDesktopPane({ tabId, assetId, visible }: { tabId: string; 
         )}
         <button
           type="button"
-          className="absolute top-0 left-1/2 z-20 h-3 w-16 -translate-x-1/2 rounded-b-md bg-neutral-700/70 hover:bg-neutral-600"
+          className="absolute top-0 left-1/2 z-20 h-3 w-16 -translate-x-1/2 rounded-b-md bg-neutral-700/70 hover:bg-neutral-600 pointer-coarse:h-4 pointer-coarse:after:absolute pointer-coarse:after:inset-x-0 pointer-coarse:after:top-0 pointer-coarse:after:h-7 pointer-coarse:after:content-['']"
           aria-label={t("Show toolbar")}
           title={t("Show toolbar")}
           onClick={reveal}

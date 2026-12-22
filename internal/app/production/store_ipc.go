@@ -443,6 +443,9 @@ func registerStoreCommandsWithHostKeyMode(dispatcher *ipc.Dispatcher, database *
 					}
 					sort = top
 				}
+				if err := keepPickedKey(input.KeyPath); err != nil {
+					return assetDTO{}, err
+				}
 				row, err := database.AssetCreate(ctx, store.AssetInput{
 					GroupID: input.GroupID, Kind: input.Kind, Name: input.Name, Host: input.Host, Port: input.Port,
 					Username: input.Username, AuthKind: input.AuthKind, KeyPath: input.KeyPath, CredID: input.CredID,
@@ -453,6 +456,9 @@ func registerStoreCommandsWithHostKeyMode(dispatcher *ipc.Dispatcher, database *
 		},
 		func() error {
 			return ipc.RegisterNested(dispatcher, "asset_update", func(ctx context.Context, _ *ipc.Call, input assetPatchRequest) (assetDTO, error) {
+				if err := keepPickedKey(input.KeyPath.Value); err != nil {
+					return assetDTO{}, err
+				}
 				patch := store.AssetPatch{
 					Kind: input.Kind, GroupID: input.GroupID.storeValue(), Name: input.Name, Host: input.Host.storeValue(), Port: input.Port.storeValue(),
 					Username: input.Username.storeValue(), AuthKind: input.AuthKind.storeValue(), KeyPath: input.KeyPath.storeValue(), CredID: input.CredID.storeValue(),

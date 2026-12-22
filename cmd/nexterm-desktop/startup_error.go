@@ -3,8 +3,11 @@ package main
 import (
 	"fmt"
 	"html"
+	"io"
 	"log/slog"
+	"net/http"
 	"os"
+	"runtime"
 	"strings"
 
 	"github.com/Hello-CTF/NexTerm/internal/platform"
@@ -62,6 +65,13 @@ li { margin: 4px 0; }
 	return b.String()
 }
 
+func startupErrorHandler(page string) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "text/html; charset=utf-8")
+		_, _ = io.WriteString(w, page)
+	})
+}
+
 func showStartupError(paths platform.Paths, logFile string, startupErr error, logger *slog.Logger, brandIcon []byte) int {
 	logger.Error("startup failed", "error", startupErr)
 	options := application.Options{
@@ -74,11 +84,16 @@ func showStartupError(paths platform.Paths, logFile string, startupErr error, lo
 		Linux: application.LinuxOptions{ApplicationID: desktopAppID},
 	}
 	applyAppIcon(&options, brandIcon)
-	app := application.New(options)
 	text := systemNativeText()
+	page := startupErrorHTML(paths, logFile, startupErr, text)
+	if runtime.GOOS == "android" {
+		// The Android WebView loads the app address itself and ignores window HTML.
+		options.Assets.Handler = startupErrorHandler(page)
+	}
+	app := application.New(options)
 	window := app.Window.NewWithOptions(application.WebviewWindowOptions{
 		Title:  text.StartupTitle,
-		HTML:   startupErrorHTML(paths, logFile, startupErr, text),
+		HTML:   page,
 		Width:  720,
 		Height: 560,
 	})

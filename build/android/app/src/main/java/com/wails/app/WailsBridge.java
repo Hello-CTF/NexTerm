@@ -107,7 +107,7 @@ public class WailsBridge {
     private View insetsListenerView;
     private boolean keyboardWatch = false;
     private String lastInsetsJson;
-    // Last "common:fold" payload; also read by the page from the JavaBridge thread. Empty until the first report.
+    // Last "common:fold" payload; also read by WailsJSBridge on its own thread. Empty until the first report.
     private volatile String foldJson = "";
     // Battery: remember the user's intent so sensors paused while the app is
     // backgrounded can be restored on foreground; the torch is switched off.
@@ -115,6 +115,14 @@ public class WailsBridge {
     private boolean proximityWanted = false;
     private boolean torchOn = false;
     private boolean pendingLocationRequest = false;
+    // Activity state and live work of the Go side, for the foreground service. Main thread.
+    private boolean visible = false;
+    private boolean resumed = false;
+    private boolean liveWork = false;
+    private int lifecycleSequence = 0;
+    // The biometric prompt Go waits for, and the Activity that shows it. Main thread.
+    private Object biometricPrompt;
+    private Activity biometricOwner;
 
     // Native methods - implemented in Go
     private static native void nativeInit(WailsBridge bridge);
@@ -170,6 +178,8 @@ public class WailsBridge {
      * destroyed view. The Go application keeps running and the next Activity re-attaches.
      */
     public void detach(Activity owner, WebView view) {
+        // The prompt goes with its Activity and would never answer Go.
+        if (biometricOwner == owner) finishBiometric(biometricPrompt, false, null);
         if (webView == view) webView = null;
         if (activity == owner && insetsListenerView != null) {
             insetsListenerView.setOnApplyWindowInsetsListener(null);
@@ -231,20 +241,37 @@ public class WailsBridge {
     // Lifecycle forwarding
 
     public void onStart() {
+        visible = true;
         if (initialized) nativeOnStart();
+        emitLifecycle(false);
         resumeFeaturesForForeground();
     }
 
     public void onResume() {
+        resumed = true;
+        WailsForegroundService.stop();
         if (initialized) nativeOnResume();
     }
 
+    /**
+     * "common:background" {sequence, background}: Wails delivers the lifecycle events concurrently, so the Go side
+     * needs the sequence to end in the latest state.
+     */
+    private void emitLifecycle(boolean background) {
+        emitEvent("common:background", "{\"sequence\":" + ++lifecycleSequence + ",\"background\":" + background + "}");
+    }
+
     public void onPause() {
+        resumed = false;
+        // Still visible here, which is the last moment the system accepts the start.
+        if (liveWork) WailsForegroundService.start(activity.getApplicationContext());
         if (initialized) nativeOnPause();
     }
 
     public void onStop() {
+        visible = false;
         if (initialized) nativeOnStop();
+        emitLifecycle(true);
         pauseFeaturesForBackground();
     }
 
@@ -350,7 +377,10 @@ public class WailsBridge {
             Log.w(TAG, "executeJavaScript: no WebView attached");
             return;
         }
-        mainHandler.post(() -> view.evaluateJavascript(js, null));
+        mainHandler.post(() -> {
+            // Events may carry private data: only the app page receives them.
+            if (webView == view && MainActivity.isAppUrl(view.getUrl())) view.evaluateJavascript(js, null);
+        });
     }
 
     // Facilities called from Go via JNI
@@ -724,18 +754,29 @@ public class WailsBridge {
         }
     }
 
+    /** Answer the prompt token stands for, once; a late answer of an abandoned prompt is dropped. */
+    private void finishBiometric(Object token, boolean ok, String error) {
+        if (token == null || token != biometricPrompt) return;
+        biometricPrompt = null;
+        biometricOwner = null;
+        emitBiometric(ok, error);
+    }
+
     /**
      * Show the BiometricPrompt (biometric or device credential). The outcome is
      * emitted as "common:biometric" {ok, error}.
      */
     public void authenticate(final String reason) {
         mainHandler.post(() -> {
+            final Object token = new Object();
+            biometricPrompt = token;
+            biometricOwner = activity;
             try {
                 int allowed = BiometricManager.Authenticators.BIOMETRIC_WEAK
                         | BiometricManager.Authenticators.DEVICE_CREDENTIAL;
                 BiometricManager bm = BiometricManager.from(activity);
                 if (bm.canAuthenticate(allowed) != BiometricManager.BIOMETRIC_SUCCESS) {
-                    emitBiometric(false, "no biometrics or device credential enrolled");
+                    finishBiometric(token, false, "no biometrics or device credential enrolled");
                     return;
                 }
                 Executor exec = ContextCompat.getMainExecutor(activity);
@@ -743,11 +784,11 @@ public class WailsBridge {
                         new BiometricPrompt.AuthenticationCallback() {
                             @Override
                             public void onAuthenticationSucceeded(BiometricPrompt.AuthenticationResult result) {
-                                emitBiometric(true, null);
+                                finishBiometric(token, true, null);
                             }
                             @Override
                             public void onAuthenticationError(int code, CharSequence err) {
-                                emitBiometric(false, err != null ? err.toString() : "error " + code);
+                                finishBiometric(token, false, err != null ? err.toString() : "error " + code);
                             }
                             // onAuthenticationFailed = a single non-match; prompt stays up, no terminal event.
                         });
@@ -760,7 +801,7 @@ public class WailsBridge {
                 prompt.authenticate(info);
             } catch (Exception e) {
                 Log.e(TAG, "authenticate failed", e);
-                emitBiometric(false, "exception");
+                finishBiometric(token, false, "exception");
             }
         });
     }
@@ -1255,7 +1296,13 @@ public class WailsBridge {
                     emitKeyboard(height > 0, height);
                 });
             }
-            return v.onApplyWindowInsets(insets);
+            // From version 139 a WebView shrinks its visual viewport for the keyboard insets it receives, which
+            // would count the keyboard twice: the page already gets it as "common:keyboard".
+            WindowInsets rest = new WindowInsetsCompat.Builder(compat)
+                    .setInsets(WindowInsetsCompat.Type.ime(), androidx.core.graphics.Insets.NONE)
+                    .setVisible(WindowInsetsCompat.Type.ime(), false)
+                    .build().toWindowInsets();
+            return v.onApplyWindowInsets(rest != null ? rest : insets);
         };
         insetsListenerView = content;
         content.setOnApplyWindowInsetsListener(insetsListener);
@@ -1439,46 +1486,37 @@ public class WailsBridge {
     }
 
     /**
-     * Start a foreground service that keeps the process alive for long-running
-     * background work (with an ongoing notification). json: {"title","text"}.
+     * The Go side has live sessions (cmd/nexterm-desktop/background_work.go): while the app is in the background, a
+     * foreground service keeps them running. Called through JNI; the payload is unused.
      */
     public void startForegroundService(final String json) {
         mainHandler.post(() -> {
-            try {
-                String title = "Wails", text = "Running in the background";
-                try {
-                    JSONObject o = new JSONObject(json);
-                    title = o.optString("title", title);
-                    text = o.optString("text", text);
-                } catch (Exception ignored) {
-                }
-                if (Build.VERSION.SDK_INT >= 33 && activity.checkSelfPermission(
-                        "android.permission.POST_NOTIFICATIONS") != PackageManager.PERMISSION_GRANTED) {
-                    activity.requestPermissions(new String[]{"android.permission.POST_NOTIFICATIONS"}, 1003);
-                }
-                Intent i = new Intent(activity, WailsForegroundService.class);
-                i.setAction(WailsForegroundService.ACTION_START);
-                i.putExtra("title", title);
-                i.putExtra("text", text);
-                ContextCompat.startForegroundService(activity, i);
-                emitEvent("android:foregroundService", "{\"running\":true}");
-            } catch (Exception e) {
-                Log.e(TAG, "startForegroundService failed", e);
-                emitEvent("android:foregroundService", "{\"running\":false,\"error\":\"failed to start\"}");
-            }
+            liveWork = true;
+            if (resumed) askForNotifications();
+            else if (visible) WailsForegroundService.start(activity.getApplicationContext());
+            // Work that begins in the background gets no service: the system refuses the start.
         });
     }
 
-    /** Stop the foreground service. */
+    /** The last live session of the Go side ended. */
     public void stopForegroundService() {
         mainHandler.post(() -> {
-            try {
-                activity.stopService(new Intent(activity, WailsForegroundService.class));
-                emitEvent("android:foregroundService", "{\"running\":false}");
-            } catch (Exception e) {
-                Log.e(TAG, "stopForegroundService failed", e);
-            }
+            liveWork = false;
+            WailsForegroundService.stop();
         });
+    }
+
+    /**
+     * Android 13+: ask once for the permission that makes the service notification visible. The service runs without
+     * it as well.
+     */
+    private void askForNotifications() {
+        if (Build.VERSION.SDK_INT < 33 || activity.checkSelfPermission("android.permission.POST_NOTIFICATIONS")
+                == PackageManager.PERMISSION_GRANTED) return;
+        SharedPreferences prefs = activity.getSharedPreferences("nexterm_shell", Context.MODE_PRIVATE);
+        if (prefs.getBoolean("asked_notifications", false)) return;
+        prefs.edit().putBoolean("asked_notifications", true).apply();
+        activity.requestPermissions(new String[]{"android.permission.POST_NOTIFICATIONS"}, 1003);
     }
 
     /**

@@ -4,28 +4,37 @@
     height: auto;
     min-height: 34px;
     flex-wrap: wrap;
+    gap: 0;
     overflow: visible;
     padding-block: 2px;
   }
   .nx-files-pane .nx-icon-btn-sm,
   .nx-files-pane .nx-tree-caret {
-    width: 36px;
-    height: 36px;
+    width: 40px;
+    height: 40px;
   }
   .nx-files-pane .nx-pathbar {
     min-height: 40px;
   }
   .nx-files-pane .nx-path-crumb {
-    min-height: 36px;
+    min-width: 40px;
+    min-height: 40px;
+    justify-content: center;
   }
   .nx-files-pane .nx-ftree-row {
-    height: 38px;
+    height: 40px;
     padding-block: 0;
     flex-wrap: nowrap;
   }
+  /* The caret stays narrow to leave the name its room; its hit area reaches over the space beside it. */
   .nx-files-pane .nx-ftree-row .nx-tree-caret {
+    position: relative;
     width: 28px;
-    height: 36px;
+  }
+  .nx-files-pane .nx-ftree-row .nx-tree-caret::after {
+    content: "";
+    position: absolute;
+    inset: 0 -6px;
   }
   .nx-files-pane .nx-ftree-row .nx-row-more {
     width: 40px;
@@ -53,14 +62,29 @@
   }
 }
 @media (pointer: coarse) {
+  /* With touch-size controls the bar is wider than a tablet pane; it takes a second row instead of losing Save and Close. */
+  .nx-toolbar.nx-files-editor-bar {
+    height: auto;
+    flex-wrap: wrap;
+    overflow: visible;
+    padding-block: 2px;
+    row-gap: 2px;
+  }
+
   .nx-files-editor-bar .nx-icon-btn-sm,
   .nx-files-editor-bar .nx-icon-btn {
-    width: 36px;
-    height: 36px;
+    width: 40px;
+    height: 40px;
   }
-  /* The text buttons (language, encoding) in the same bar follow the 36px icons instead of the generic 44px rule. */
+  /* The text buttons (language, encoding) in the same bar follow the 40px icons instead of the generic 44px rule. */
   .nx-files-editor-bar .nx-btn-xs {
-    min-height: 36px;
+    min-height: 40px;
+  }
+}
+@media (pointer: coarse) and (min-width: 641px) {
+  .nx-toolbar.nx-files-editor-bar > .nx-toolbar-title {
+    min-width: 0;
+    flex: 1 1 160px;
   }
 }
 /* end mobile: files */

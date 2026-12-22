@@ -911,7 +911,7 @@ export function DockerPanel({ sessionId, visible = true }: { sessionId: string; 
   );
 
   return (
-    <div ref={paneRef} className="nx-pane">
+    <div ref={paneRef} className="nx-pane pointer-coarse:overflow-y-auto">
       <ContextMenu state={menu} onClose={() => setMenu(null)} />
       {mergedLogs && <DockerMergedLogs sessionId={sessionId} containers={mergedLogs} onClose={() => setMergedLogs(null)} />}
       <div className="nx-toolbar nx-docker-toolbar flex-wrap py-1">
@@ -1004,7 +1004,7 @@ export function DockerPanel({ sessionId, visible = true }: { sessionId: string; 
         )}
       </div>
 
-      <div className="min-h-0 flex-1 overflow-auto">
+      <div className="min-h-0 flex-1 overflow-auto pointer-coarse:min-h-44">
         {tab === "disk" ? (
           <DockerDiskPanel sessionId={sessionId} visible={visible} />
         ) : tab === "containers" && compact ? (

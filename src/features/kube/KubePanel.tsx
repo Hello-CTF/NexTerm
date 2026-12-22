@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { kubeApi, type KubeExecPlugin, type KubeResource, type KubeResourceRef, type KubeRow } from "../../ipc/kubeApi";
 import { WEB } from "../../ipc/env";
@@ -100,6 +100,12 @@ export function KubePanel({ assetId, visible }: { assetId: string; visible: bool
     if (!needle) return table.rows;
     return table.rows.filter((row) => `${row.namespace ?? ""}/${row.name}`.toLowerCase().includes(needle));
   }, [table.rows, filter]);
+  // On a short touch pane the panel scrolls; the details of the row just chosen come into view.
+  const detailRef = useRef<HTMLDivElement>(null);
+  const detailUid = selected?.uid;
+  useEffect(() => {
+    if (detailUid) detailRef.current?.scrollIntoView?.({ block: "nearest" });
+  }, [detailUid]);
   useEffect(() => setSelectedUid(null), [resource, listNamespace]);
   useEffect(() => {
     if (!focus) return;
@@ -234,7 +240,7 @@ export function KubePanel({ assetId, visible }: { assetId: string; visible: bool
 
   const denied = t("Your cluster permissions do not allow this");
   return (
-    <div className="flex h-full min-h-0 flex-col gap-2 p-3 text-sm" data-testid="kube-panel">
+    <div className="flex h-full min-h-0 flex-col gap-2 p-3 text-sm pointer-coarse:overflow-y-auto" data-testid="kube-panel">
       <div className="flex flex-wrap items-center gap-2">
         {production && <ProductionEnvironmentBadge environment={production.environment} production={production.production} />}
         <span className="text-xs text-neutral-500">{info.data?.version}</span>
@@ -280,8 +286,8 @@ export function KubePanel({ assetId, visible }: { assetId: string; visible: bool
           )}
           {table.error && <div className="text-xs text-red-300">{translateMessage(table.error)}</div>}
           {table.truncated && <div className="text-xs text-amber-300">{t("Only the first rows are shown; narrow the namespace to see the rest")}</div>}
-          <div className="min-h-0 flex-1 overflow-auto rounded border border-neutral-800">
-            <table className="w-full text-left text-xs" data-testid="kube-table">
+          <div className="min-h-0 flex-1 overflow-auto rounded border border-neutral-800 pointer-coarse:min-h-44">
+            <table className="w-full text-left text-xs pointer-coarse:[&_td]:h-10" data-testid="kube-table">
               <thead className="sticky top-0 bg-neutral-900">
                 <tr>
                   {listNamespace === "" && current?.namespaced && <th className="whitespace-nowrap px-2 py-1">{t("Namespace")}</th>}
@@ -315,9 +321,9 @@ export function KubePanel({ assetId, visible }: { assetId: string; visible: bool
             {!table.loading && !table.error && rows.length === 0 && <div className="p-3 text-xs text-neutral-500">{t("No resources")}</div>}
           </div>
           {selected && (
-            <div className="flex h-[45%] min-h-0 flex-col gap-2 rounded border border-neutral-800 p-2">
-              <div className="flex items-center gap-2">
-                <span className="min-w-0 flex-1 truncate font-medium" title={`${selected.namespace ? `${selected.namespace}/` : ""}${selected.name}`}>
+            <div ref={detailRef} className="flex h-[45%] min-h-0 flex-col gap-2 rounded border border-neutral-800 p-2 pointer-coarse:min-h-72 pointer-coarse:shrink-0">
+              <div className="flex items-center gap-2 pointer-coarse:flex-wrap">
+                <span className="min-w-0 flex-1 truncate font-medium pointer-coarse:min-w-40" title={`${selected.namespace ? `${selected.namespace}/` : ""}${selected.name}`}>
                   {selected.namespace ? `${selected.namespace}/` : ""}
                   {selected.name}
                 </span>

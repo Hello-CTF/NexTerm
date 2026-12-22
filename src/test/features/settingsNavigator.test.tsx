@@ -124,6 +124,20 @@ describe("Settings section navigation", () => {
     ).toBeNull();
   });
 
+  it("keeps the chosen group's chip in view, whether a chip or a link chose it", async () => {
+    localStorage.setItem("nexterm.settingsGroup.v1", "app");
+    const scrolled = vi.mocked(Element.prototype.scrollIntoView);
+    const lastChip = () => scrolled.mock.contexts.filter((el): el is HTMLElement => el instanceof HTMLElement && el.closest('[data-testid="settings-nav-chips"]') !== null).at(-1)?.textContent;
+    mounted = withClient(createElement(SettingsView));
+    await flush();
+    expect(lastChip()).toBe("About");
+    act(() => showSettingsSection("settings-ai-model"));
+    await flush();
+    expect(lastChip()).toBe("AI");
+    click(chips()[0]!);
+    expect(lastChip()).toBe("Appearance");
+  });
+
   it("groups the sections and shows one group at a time", async () => {
     mounted = withClient(createElement(SettingsView));
     await flush();

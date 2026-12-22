@@ -28,6 +28,18 @@ public class WailsPathHandler implements WebViewAssetLoader.PathHandler {
         this.bridge = bridge;
     }
 
+    /**
+     * Headers of every app response. No other page may read one (no Access-Control-Allow-Origin) or put one in a
+     * frame. The Go side sets the framing headers too, but only the body of its response reaches Java.
+     */
+    static Map<String, String> responseHeaders() {
+        Map<String, String> headers = new HashMap<>();
+        headers.put("Cache-Control", "no-cache");
+        headers.put("X-Frame-Options", "DENY");
+        headers.put("Content-Security-Policy", "frame-ancestors 'none'");
+        return headers;
+    }
+
     @Nullable
     @Override
     public WebResourceResponse handle(@NonNull String path) {
@@ -52,9 +64,7 @@ public class WailsPathHandler implements WebViewAssetLoader.PathHandler {
 
         // Create response
         InputStream inputStream = new ByteArrayInputStream(data);
-        Map<String, String> headers = new HashMap<>();
-        headers.put("Access-Control-Allow-Origin", "*");
-        headers.put("Cache-Control", "no-cache");
+        Map<String, String> headers = responseHeaders();
 
         return new WebResourceResponse(
                 mimeType,

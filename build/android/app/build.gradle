@@ -51,7 +51,10 @@ gradle.taskGraph.whenReady { graph ->
 
 android {
     namespace 'com.wails.app'
-    compileSdk 35
+    // androidx.biometric 1.4.0 needs 36.1.
+    compileSdk {
+        version = release(36) { minorApiLevel = 1 }
+    }
 
     buildFeatures {
         buildConfig = true
@@ -108,23 +111,22 @@ android {
     }
 
     // Packaging options
-    packagingOptions {
+    packaging {
         jniLibs {
             useLegacyPackaging = true
+            // Don't strip Go symbols in debug builds
+            keepDebugSymbols += ['*/arm64-v8a/libwails.so', '*/x86_64/libwails.so']
         }
-        // Don't strip Go symbols in debug builds
-        doNotStrip '*/arm64-v8a/libwails.so'
-        doNotStrip '*/x86_64/libwails.so'
     }
 }
 
 dependencies {
-    implementation 'androidx.appcompat:appcompat:1.6.1'
-    implementation 'androidx.webkit:webkit:1.9.0'
-    implementation 'com.google.android.material:material:1.11.0'
-    implementation 'androidx.biometric:biometric:1.1.0'
-    implementation 'androidx.security:security-crypto:1.1.0-alpha06'
-    // Hinge and posture of foldables. 1.5.1 needs compileSdk 34 and AGP 8.1.1.
+    implementation 'androidx.appcompat:appcompat:1.8.0'
+    implementation 'androidx.webkit:webkit:1.18.0'
+    implementation 'com.google.android.material:material:1.14.0'
+    implementation 'androidx.biometric:biometric:1.4.0'
+    implementation 'androidx.security:security-crypto:1.1.0'
+    // Hinge and posture of foldables.
     implementation 'androidx.window:window:1.5.1'
     implementation 'androidx.window:window-java:1.5.1'
 }

@@ -556,8 +556,8 @@ function SqlView({
   const showingProblems = problemsOpen && (workspaceProblems?.length ?? 0) > 0;
 
   return (
-    <div className="nx-pane">
-      <div className="nx-toolbar">
+    <div className="nx-pane pointer-coarse:overflow-y-auto">
+      <div className="nx-toolbar nx-db-toolbar">
         <IconDatabase size={14} className="text-neutral-500" />
         <span className="nx-toolbar-title">{dialect === "postgres" ? "PostgreSQL" : "MySQL / MariaDB"}</span>
         <Select
@@ -609,13 +609,13 @@ function SqlView({
         >
           {running ? <IconRefresh size={13} className="animate-spin" /> : <IconPlay size={12} />}
           {running ? tr("Running…") : tr("Run")}
-          <span className="nx-kbd border-white/30 text-white/75">{modHint()} ↵</span>
+          <span className="nx-kbd border-white/30 text-white/75 pointer-coarse:hidden">{modHint()} ↵</span>
         </button>
       </div>
 
       <div
         ref={hostRef}
-        className="h-[188px] max-h-[45%] shrink overflow-auto border-b border-neutral-800/60 bg-term"
+        className="h-[188px] max-h-[45%] pointer-coarse:min-h-24 shrink overflow-auto border-b border-neutral-800/60 bg-term"
         onKeyDown={(e) => {
           if (isImeKeyEvent(e)) return;
           if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) {
@@ -670,7 +670,7 @@ function SqlView({
         )}
       </div>
 
-      <div className="flex shrink-0 items-center gap-2 border-t border-neutral-800/60 bg-neutral-950/40 px-2.5 py-1.5">
+      <div className="flex shrink-0 items-center gap-2 border-t border-neutral-800/60 bg-neutral-950/40 px-2.5 py-1.5 max-[560px]:flex-wrap">
         <div className="nx-segment">
           <button
             className={`nx-segment-item ${browse === "tables" ? "is-active" : ""}`}
@@ -690,7 +690,7 @@ function SqlView({
           </button>
         </div>
         <input
-          className="nx-input nx-input-sm w-[120px] shrink-0"
+          className="nx-input nx-input-sm w-[120px] shrink-0 max-[560px]:min-w-0 max-[560px]:flex-1"
           value={tableFilter}
           onChange={(e) => setTableFilter(e.target.value)}
           placeholder={tr("Search all tables")}
@@ -706,7 +706,7 @@ function SqlView({
           {tr("Refresh")}
         </button>
         <div
-          className={`flex min-w-0 flex-1 items-center gap-1 ${
+          className={`flex min-w-0 flex-1 items-center gap-1 max-[560px]:basis-full ${
             tablesExpanded || normalizedFilter
               ? "max-h-48 flex-wrap overflow-y-auto"
               : "overflow-x-auto"
@@ -747,7 +747,7 @@ function SqlView({
               {visibleTables.map((t) => (
                 <button
                   key={t}
-                  className={`nx-chip shrink-0 font-mono ${
+                  className={`nx-chip shrink-0 font-mono pointer-coarse:min-h-10 pointer-coarse:px-3 ${
                     activeTable === t && browse === "columns" ? "nx-chip-accent" : ""
                   }`}
                   onClick={() => (browse === "tables" ? void fillQuery(t) : void showColumns(t))}
@@ -1360,7 +1360,7 @@ function RedisView({ connId }: { connId: string }) {
         ) : (
           <button
             type="button"
-            className="flex shrink-0 items-center gap-2 border-t border-neutral-800/60 bg-neutral-950/40 px-2.5 py-1.5 text-left"
+            className="flex shrink-0 items-center gap-2 border-t border-neutral-800/60 bg-neutral-950/40 px-2.5 py-1.5 text-left pointer-coarse:min-h-10"
             aria-expanded={consoleOpen}
             aria-controls={consolePanelId}
             onClick={() => setConsoleOpen(true)}

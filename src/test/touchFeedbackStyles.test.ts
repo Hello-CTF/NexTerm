@@ -35,9 +35,9 @@ describe("coarse pointer hit areas", () => {
   });
 
   it("the touch rail fits short screens without sideways scrolling or tooltips", () => {
-    // Buttons give up height down to 32px before the rail has to scroll, and it never scrolls sideways.
+    // Buttons give up height down to 40px, then entries move into a menu (railFit.ts); it never scrolls sideways.
     expect(coarse(".nx-rail > .nx-rail-btn", "flex-shrink")).toBe("1");
-    expect(coarse(".nx-rail > .nx-rail-btn", "min-height")).toBe("32px");
+    expect(coarse(".nx-rail > .nx-rail-btn", "min-height")).toBe("40px");
     expect(coarse(".nx-rail", "overflow-x")).toBe("hidden");
     // A tap leaves :hover stuck, so a tooltip gets content only for a hovering pointer whose last press was no touch,
     // or once a mouse was used.
@@ -127,10 +127,10 @@ describe("coarse pointer hit areas", () => {
     expect(base(".nx-chip-x::after", "content")).toBeUndefined();
   });
 
-  it("transfer errors wrap on touch and the file editor bar text buttons match its 36px icons", () => {
+  it("transfer errors wrap on touch and the file editor bar text buttons match its 40px icons", () => {
     expect(coarse(".nx-xfer-panel .nx-xfer-error", "white-space")).toBe("normal");
-    expect(coarse(".nx-files-editor-bar .nx-btn-xs", "min-height")).toBe("36px");
-    expect(coarse(".nx-files-editor-bar .nx-icon-btn-sm", "height")).toBe("36px");
+    expect(coarse(".nx-files-editor-bar .nx-btn-xs", "min-height")).toBe("40px");
+    expect(coarse(".nx-files-editor-bar .nx-icon-btn-sm", "height")).toBe("40px");
   });
 
   it("desktop keeps the compact 34px rail", () => {

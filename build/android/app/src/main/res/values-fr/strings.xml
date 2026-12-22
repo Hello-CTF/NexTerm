@@ -6,4 +6,10 @@
     <string name="webview_outdated_message">NexTerm nécessite Android System WebView %1$d ou une version ultérieure ; cet appareil dispose de la version %2$s. Certains écrans peuvent ne pas fonctionner tant qu\'elle n\'est pas mise à jour depuis Google Play.</string>
     <string name="webview_outdated_update">Mettre à jour</string>
     <string name="webview_outdated_continue">Continuer</string>
+    <string name="webview_unsupported_message">NexTerm ne peut pas fonctionner avec Android System WebView %1$s. Mettez-le à jour depuis Google Play, puis rouvrez NexTerm.</string>
+    <string name="webview_unsupported_close">Fermer</string>
+    <string name="background_channel">Sessions en arrière-plan</string>
+    <string name="background_title">NexTerm s\'exécute en arrière-plan</string>
+    <string name="background_text">Vos sessions et transferts sont toujours ouverts.</string>
+    <string name="startup_slow">NexTerm est encore en cours de démarrage…</string>
 </resources>

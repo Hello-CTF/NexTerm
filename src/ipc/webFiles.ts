@@ -166,7 +166,16 @@ export async function requestSaveTarget(name: string): Promise<string | null> {
   return reserved.path;
 }
 
+// The Android document picker hands out a copy of the chosen file (internal/platform/picked_files.go).
+const ANDROID_PICKED = /\/cache\/wails-picker\/p?\d+\/[^/]+$/;
+
+// dropStaged deletes the copy behind a chosen file once it is no longer needed; a path of the user is left alone.
 export async function dropStaged(path: string): Promise<void> {
+  if (!WEB && ANDROID_PICKED.test(path)) {
+    const { localFileApi } = await import("./commands");
+    await localFileApi.discardPicked(path);
+    return;
+  }
   const id = stagedIds.get(path);
   if (!id) return;
   stagedIds.delete(path);

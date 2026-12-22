@@ -6,7 +6,7 @@ import { EVENTS, listenEvent, type FsProgressEvent } from "../../ipc/events";
 import { isStagedPath } from "../../ipc/webFiles";
 import { discardStaged, finishSave, pickLocalFile, pickSavePath } from "../../ui/dialogs";
 import { describeError } from "../../ui/errorText";
-import { ANDROID_PUBLIC_FOLDER, isAndroidShell, MOBILE_DOWNLOAD_PREFIX, shareAction, takeDownloadShare, type DownloadShare } from "../../ui/mobileDownload";
+import { ANDROID_PUBLIC_FOLDER, isAndroidShell, shareAction, takeDownloadShare, type DownloadShare } from "../../ui/mobileDownload";
 import { useUi } from "../../app/store";
 import { fileChunkSource, uploadChunked } from "./chunkedUpload";
 import { baseName } from "./pathUtils";
@@ -545,10 +545,6 @@ export function resetTransferQueue(): void {
   }
 }
 
-function mobileTargetRunning(task: ScopedTransferTask): boolean {
-  return useTransferStore.getState().tasks.some((other) => other.id !== task.id && running.has(other.id) && other.localPath === task.localPath);
-}
-
 function pump(): void {
   if (pumping) return;
   pumping = true;
@@ -559,8 +555,6 @@ function pump(): void {
       if (task.status !== "queued" || running.has(task.id)) continue;
       const hostKey = transferHostKey(task);
       if (busyHosts.has(hostKey)) continue;
-      // Mobile targets are only file names in one folder: two hosts must not write and publish the same one at once.
-      if (task.localPath.startsWith(MOBILE_DOWNLOAD_PREFIX) && mobileTargetRunning(task)) continue;
       running.set(task.id, hostKey);
       busyHosts.add(hostKey);
       useTransferStore.setState((state) => ({

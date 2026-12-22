@@ -1,4 +1,5 @@
 import { DESKTOP, wsUrl } from "../../ipc/env";
+import { openWailsStreams } from "../../ipc/wails";
 import { t } from "../../i18n";
 import { ownText } from "../../ui/errorText";
 
@@ -23,8 +24,8 @@ export interface SocketLike {
 }
 
 async function openStream(): Promise<SocketLike> {
-  const runtime = await import("@wailsio/runtime");
-  return runtime.Stream(REMOTE_DESKTOP_STREAM) as unknown as SocketLike;
+  const open = await openWailsStreams();
+  return open(REMOTE_DESKTOP_STREAM) as unknown as SocketLike;
 }
 
 export function remoteProxyAddress(): string {
@@ -210,8 +211,8 @@ function lazyStream(): object {
 
 export async function prepareRdpTransport(): Promise<void> {
   if (!DESKTOP) return;
-  const runtime = await import("@wailsio/runtime");
-  setStreamFactory((name) => runtime.Stream(name));
+  const open = await openWailsStreams();
+  setStreamFactory((name) => open(name));
   installRdpSocketShim();
 }
 

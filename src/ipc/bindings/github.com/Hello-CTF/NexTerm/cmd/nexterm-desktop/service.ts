@@ -9,10 +9,22 @@ import { Call as $Call, CancellablePromise as $CancellablePromise } from "@wails
 // @ts-ignore: Unused imports
 import * as ipc$0 from "../../internal/ipc/models.js";
 
+// eslint-disable-next-line @typescript-eslint/ban-ts-comment
+// @ts-ignore: Unused imports
+import * as $models from "./models.js";
+
 export function Call(request: ipc$0.Request): $CancellablePromise<ipc$0.Response> {
     return $Call.ByID(2349242617, request);
 }
 
 export function ConsumeDeepLinks(): $CancellablePromise<string[] | null> {
     return $Call.ByID(3490772380);
+}
+
+/**
+ * StreamRequest serves one request of the Wails stream transport for a page whose own requests cannot carry it, which is
+ * the case on Android only.
+ */
+export function StreamRequest(request: $models.StreamRequest): $CancellablePromise<$models.StreamResponse> {
+    return $Call.ByID(397884578, request);
 }

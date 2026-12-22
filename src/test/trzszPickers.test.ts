@@ -7,6 +7,7 @@ const mocks = vi.hoisted(() => ({
   listFolder: vi.fn(),
   readRange: vi.fn(),
   write: vi.fn(),
+  drop: vi.fn(async () => undefined),
   ask: vi.fn(),
   pushToast: vi.fn(),
   declined: vi.fn(),
@@ -26,10 +27,11 @@ vi.mock("../features/terminal/trzsz/trzszSession", () => ({
 vi.mock("../ipc/env", () => ({ DESKTOP: true }));
 vi.mock("../app/platform", () => ({ isWindows: () => true }));
 vi.mock("../ipc/commands", () => ({
-  localFileApi: { listFolder: mocks.listFolder, readRange: mocks.readRange, write: mocks.write },
+  localFileApi: { listFolder: mocks.listFolder, readRange: mocks.readRange },
 }));
 vi.mock("../ipc/wails", () => ({ openWailsFiles: mocks.openFiles, openWailsFolder: mocks.openFolder }));
-vi.mock("../ipc/webFiles", () => ({ saveBrowserBlob: mocks.saveBlob }));
+vi.mock("../ipc/localFileWrite", () => ({ writeLocalBytes: mocks.write }));
+vi.mock("../ipc/webFiles", () => ({ dropStaged: mocks.drop, saveBrowserBlob: mocks.saveBlob }));
 vi.mock("../ui/dialogs", () => ({ ask: mocks.ask }));
 vi.mock("../ui/mobileDownload", () => ({
   ANDROID_PUBLIC_FOLDER: "Downloads/NexTerm",
@@ -55,6 +57,8 @@ afterEach(() => {
   document.body.innerHTML = "";
 });
 
+const bytes = new Uint8Array([97]);
+
 describe("installDefaultTrzszPickers", () => {
   it("passes the platform flags and forwards the dialog, toast and folder calls", async () => {
     const deps = installed();
@@ -65,6 +69,8 @@ describe("installDefaultTrzszPickers", () => {
     expect(deps.openFiles).toBe(mocks.openFiles);
     expect(deps.openFolder).toBe(mocks.openFolder);
     expect(deps.saveBlob).toBe(mocks.saveBlob);
+    deps.releaseFiles?.(["/a", "/b"]);
+    expect(mocks.drop.mock.calls).toEqual([["/a"], ["/b"]]);
 
     mocks.ask.mockResolvedValue(true);
     await expect(deps.ask("go?", { title: "t", kind: "warning" })).resolves.toBe(true);
@@ -83,8 +89,8 @@ describe("installDefaultTrzszPickers", () => {
     expect(mocks.readRange).toHaveBeenCalledWith("/f", 1, 2);
 
     mocks.write.mockResolvedValue({ exists: true });
-    await expect(deps.writeFile("/f", "YQ==")).resolves.toEqual({ exists: true });
-    expect(mocks.write).toHaveBeenCalledWith("/f", "YQ==");
+    await expect(deps.writeFile("/f", bytes)).resolves.toEqual({ exists: true });
+    expect(mocks.write).toHaveBeenCalledWith("/f", bytes);
   });
 
   it("reports pathExists from whether a one-byte read succeeds", async () => {
@@ -117,19 +123,19 @@ describe("installDefaultTrzszPickers", () => {
       publishing -= 1;
       return { source: "content://1", mime: "", published: true };
     });
-    await Promise.all([deps.writeFile(`${root}/a.txt`, "YQ=="), deps.writeFile(`${root}/docs/b.txt`, "Yg==")]);
+    await Promise.all([deps.writeFile(`${root}/a.txt`, bytes), deps.writeFile(`${root}/docs/b.txt`, bytes)]);
     expect(mocks.publish.mock.calls).toEqual([[`${root}/a.txt`, "a.txt"], [`${root}/docs/b.txt`, "docs/b.txt"]]);
     expect(mocks.pushToast.mock.calls).toEqual([["info", "Saved to Downloads/NexTerm"]]);
 
     mocks.publish.mockResolvedValue({ source: "x", mime: "", published: false });
-    await deps.writeFile(`${root}/c.txt`, "Yw==");
+    await deps.writeFile(`${root}/c.txt`, bytes);
     expect(mocks.pushToast).toHaveBeenLastCalledWith("error", expect.stringContaining(root));
 
     mocks.publish.mockClear();
     mocks.write.mockRejectedValueOnce(new Error("disk full"));
-    await expect(deps.writeFile(`${root}/d.txt`, "")).rejects.toThrow("disk full");
+    await expect(deps.writeFile(`${root}/d.txt`, bytes)).rejects.toThrow("disk full");
     mocks.write.mockResolvedValue({ exists: true });
-    await expect(deps.writeFile(`${root}/e.txt`, "")).resolves.toEqual({ exists: true });
+    await expect(deps.writeFile(`${root}/e.txt`, bytes)).resolves.toEqual({ exists: true });
     expect(mocks.publish).not.toHaveBeenCalled();
   });
 

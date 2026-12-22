@@ -205,6 +205,33 @@
   }
 }
 @media (pointer: coarse) {
+  .nx-term-toolbar > .nx-term-more {
+    min-height: 40px;
+  }
+
+  /* A switch of the permissions panel names itself in full; its state takes a second line when both do not fit. */
+  .nx-ai-perm-panel .nx-menu-item {
+    height: auto;
+    flex-wrap: wrap;
+  }
+
+  .nx-ai-perm-panel .nx-menu-item > .nx-menu-label {
+    max-width: 100%;
+    flex: 1 0 auto;
+  }
+
+  /* The directory badge keeps its size; its hit area takes the height of the toolbar. */
+  .nx-term-toolbar > .nx-toolbar-extra > .nx-cwd {
+    position: relative;
+    overflow: visible;
+  }
+
+  .nx-term-toolbar > .nx-toolbar-extra > .nx-cwd::after {
+    content: "";
+    position: absolute;
+    inset: -11px 0;
+  }
+
   /* On a flip phone's cover screen or above the keyboard the panel is shorter than its content and scrolls; the
      composer stays at its bottom edge so Send is never cut off. */
   .nx-right-dock :has(> .nx-ai-composer-actions) {
@@ -262,6 +289,34 @@
     content: "";
     position: absolute;
     inset: -6px;
+  }
+}
+
+/* A short panel has no room left for the permissions between the tabs and the composer, so they cover it as a page of
+   their own with their own scrolling and close button. */
+@media (pointer: coarse) and (max-height: 720px) {
+  /* No specificity: an overlay dock keeps its own absolute position. */
+  :where(.nx-right-dock) {
+    position: relative;
+  }
+
+  .nx-right-dock .nx-ai-perm-panel {
+    position: absolute;
+    inset: 0;
+    z-index: 2;
+    max-height: none;
+    border-bottom: 0;
+    background: var(--nx-bg-pane);
+    overscroll-behavior: contain;
+  }
+
+  .nx-right-dock .nx-ai-perm-panel > :first-child {
+    position: sticky;
+    top: -10px;
+    z-index: 1;
+    margin: -10px -10px 6px;
+    padding: 4px 10px;
+    background: var(--nx-bg-pane);
   }
 }
 

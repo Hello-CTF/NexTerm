@@ -385,6 +385,12 @@ export function SettingsView({ active = true }: { active?: boolean }) {
     });
     return () => cancelAnimationFrame(frame);
   }, [focusRequest]);
+  // The chip row of narrow windows scrolls sideways; the chosen group's chip stays visible however it was chosen.
+  const chipsRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!active || searching) return;
+    chipsRef.current?.querySelector(".is-active")?.scrollIntoView?.({ block: "nearest", inline: "center" });
+  }, [group, active, searching]);
   const focusSearch = () => {
     // Expand without persisting: focusing search should not change the saved nav preference.
     setNavOpenState(true);
@@ -519,6 +525,7 @@ export function SettingsView({ active = true }: { active?: boolean }) {
             />
           </div>
           <div
+            ref={chipsRef}
             hidden={searching}
             className="flex gap-1.5 overflow-x-auto px-3 py-2 sm:px-5 md:hidden"
             data-testid="settings-nav-chips"
@@ -554,7 +561,7 @@ export function SettingsView({ active = true }: { active?: boolean }) {
                   <div key={g.id} className="flex flex-col">
                     <button
                       type="button"
-                      className={`flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-[13px] font-medium whitespace-nowrap transition-colors ${
+                      className={`flex w-full items-center gap-2 rounded-md px-2 py-1.5 pointer-coarse:min-h-10 text-left text-[13px] font-medium whitespace-nowrap transition-colors ${
                         g.id === group ? "text-neutral-100" : "text-neutral-400 hover:bg-neutral-800/45 hover:text-neutral-200"
                       }`}
                       aria-expanded={g.id === group}
@@ -569,7 +576,7 @@ export function SettingsView({ active = true }: { active?: boolean }) {
                         <button
                           key={section.id}
                           type="button"
-                          className={`w-full rounded-md py-1 pl-7 pr-2 text-left text-[12.5px] whitespace-nowrap transition-colors ${
+                          className={`w-full rounded-md py-1 pointer-coarse:min-h-10 pl-7 pr-2 text-left text-[12.5px] whitespace-nowrap transition-colors ${
                             section.id === activeSection
                               ? "bg-neutral-800/70 text-neutral-100"
                               : "text-neutral-400 hover:bg-neutral-800/45 hover:text-neutral-200"

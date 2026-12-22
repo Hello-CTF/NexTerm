@@ -2364,6 +2364,8 @@
   "The parent %s of group %s has not been synced yet; imported as a top-level group for now and restored automatically once the parent arrives": "그룹 %s의 상위 그룹 %s이(가) 아직 동기화되지 않아 일단 최상위 그룹으로 가져왔으며, 상위 그룹이 도착하면 자동으로 복원됩니다",
   "The parent groups of group \"%s\" form a cycle; the inherited connection defaults cannot be resolved": "그룹 \"%s\"의 상위 그룹이 순환을 이루므로 상속된 연결 기본값을 확인할 수 없습니다",
   "The parent of group %s would form a cycle after merging; imported as a top-level group": "그룹 %s의 상위 그룹이 병합 후 순환을 이루므로 최상위 그룹으로 가져왔습니다",
+  "The part of the file is not valid": "파일 조각이 올바르지 않습니다",
+  "The part starts at byte %d, but %d bytes were received": "조각은 %d바이트에서 시작하지만 %d바이트를 받았습니다",
   "The passphrase has leading or trailing spaces that the credential vault cannot store as is; imported by file reference": "암호 문구의 앞뒤에 공백이 있어 자격 증명 보관함에 그대로 저장할 수 없으므로 파일 참조로 가져왔습니다",
   "The passphrase is incorrect; imported by file reference": "암호 문구가 올바르지 않아 파일 참조로 가져왔습니다",
   "The password cannot be empty and cannot exceed 1024 characters": "암호는 비워 둘 수 없으며 길이가 1024를 초과할 수 없습니다",

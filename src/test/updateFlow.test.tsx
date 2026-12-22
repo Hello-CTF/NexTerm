@@ -307,6 +307,22 @@ describe("UpdateCard installation flow", () => {
     expect(mocks.install).toHaveBeenCalledTimes(2);
   });
 
+  it("does not repeat a failure in a toast while the update card shows it", async () => {
+    const toast = vi.fn();
+    useUi.setState({ pushToast: toast });
+    const fail = (error: string) => act(() => useUpdateStore.setState((state) => ({ install: { ...state.install, error } })));
+    mounted = mount(createElement("div", null, createElement("div", { id: "settings-update" }, createElement(UpdateCard)), createElement(UpdateBanner, { onOpenSettings: vi.fn() })));
+    const card = document.getElementById("settings-update")!;
+    card.getBoundingClientRect = () => ({ left: 0, right: 300, top: 100, bottom: 500, width: 300, height: 400, x: 0, y: 100, toJSON: () => ({}) });
+    fail("no space left on device");
+    expect(card.textContent).toContain("no space left on device");
+    expect(toast).not.toHaveBeenCalled();
+    // Out of sight (another settings group, or scrolled away), the toast reports it.
+    card.getBoundingClientRect = () => ({ left: 0, right: 0, top: 0, bottom: 0, width: 0, height: 0, x: 0, y: 0, toJSON: () => ({}) });
+    fail("network unreachable");
+    expect(toast).toHaveBeenCalledTimes(1);
+  });
+
   it("reports a failed install once, from the install result rather than the progress event", async () => {
     const toast = vi.fn();
     useUi.setState({ pushToast: toast });

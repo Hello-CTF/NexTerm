@@ -9,7 +9,7 @@ import {
   stageFile,
 } from "../ipc/webFiles";
 import { t } from "../i18n";
-import { finishMobileDownload, MOBILE_DOWNLOAD_PREFIX } from "./mobileDownload";
+import { finishMobileDownload, MOBILE_DOWNLOAD_PREFIX, newMobileSaveTarget } from "./mobileDownload";
 
 export { dropStaged as discardStaged };
 export { announceMobileSave } from "./mobileDownload";
@@ -198,7 +198,7 @@ export async function pickSavePath(defaultName: string): Promise<string | null> 
     return requestSaveTarget(defaultName);
   }
   // The Wails mobile shells have no save dialog; the backend maps this marker to the app download directory.
-  if (isNativeMobileShell()) return `${MOBILE_DOWNLOAD_PREFIX}${defaultName}`;
+  if (isNativeMobileShell()) return newMobileSaveTarget(defaultName);
   return saveWailsFile(defaultName);
 }
 

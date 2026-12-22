@@ -69,7 +69,7 @@ export function useAiToastInset(active: boolean): void {
 
 // The Android bridge pushes the window insets as "common:insets" {top, right, bottom, left, gestureLeft, gestureRight}
 // in CSS px whenever they change (rotation, a foldable folding, the navigation mode switching). The system_insets
-// command returns the same shape on demand.
+// command returns the first four on demand.
 export const NATIVE_INSETS_EVENT = "common:insets";
 // The iOS host reports safe-area changes as "common:safeArea" {top, bottom, left, right}. They can follow the resize of
 // a fold or rotation, when an insets request sent on resize still answered the old values.
@@ -106,7 +106,8 @@ function insetValue(value: unknown): number {
 }
 
 // parseSystemInsets reads an insets payload (an object or its JSON text); null when it carries no usable inset.
-export function parseSystemInsets(payload: unknown): SystemInsets | null {
+// system_insets does not know the gesture insets, so a payload without them keeps the previous ones.
+export function parseSystemInsets(payload: unknown, previous: SystemInsets = ZERO_INSETS): SystemInsets | null {
   const value = payloadObject(payload);
   if (!value) return null;
   const keys = ["top", "right", "bottom", "left"] as const;
@@ -116,15 +117,15 @@ export function parseSystemInsets(payload: unknown): SystemInsets | null {
     right: insetValue(value.right),
     bottom: insetValue(value.bottom),
     left: insetValue(value.left),
-    gestureLeft: insetValue(value.gestureLeft),
-    gestureRight: insetValue(value.gestureRight),
+    gestureLeft: "gestureLeft" in value ? insetValue(value.gestureLeft) : previous.gestureLeft,
+    gestureRight: "gestureRight" in value ? insetValue(value.gestureRight) : previous.gestureRight,
   };
 }
 
 // applySystemInsets writes the safe-area insets to the chrome's CSS variables and keeps the gesture insets for the
 // edge swipes. A payload it cannot read leaves the previous values (or the env()/0 fallbacks) in place.
 export function applySystemInsets(payload: unknown): boolean {
-  const insets = parseSystemInsets(payload);
+  const insets = parseSystemInsets(payload, currentInsets);
   if (!insets) return false;
   currentInsets = insets;
   const style = document.documentElement.style;

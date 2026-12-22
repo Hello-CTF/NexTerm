@@ -1044,6 +1044,12 @@ func TestFSLocalMountVerticalContracts(t *testing.T) {
 		{name: "fs_write", scope: "fs", nested: true, input: structType("sessionId: string;", "path: string;", "contentBase64: string;", "backup: boolean;", "taskId?: string;", "attemptId?: string;", "expectedSize?: number | null;", "expectedSha256?: string;"), output: "unknown"},
 		{name: "local_file_read", scope: "local-file", input: "LocalFileReadRequest", output: "FSReadDTO"},
 		{name: "local_file_read_range", scope: "local-file", input: "LocalFileReadRangeRequest", output: "FSRangeReadDTO"},
+		{name: "local_file_discard_picked", scope: "local-file", input: "LocalFileDiscardPickedRequest", output: "unknown"},
+		{name: "local_file_save_pending", scope: "local-file", input: "Record<string, never>", output: "LocalFileSavePendingDTO"},
+		{name: "local_file_save_ready", scope: "local-file", input: "LocalFileSaveReadyRequest", output: "LocalFileSaveReadyDTO"},
+		{name: "local_file_save_release", scope: "local-file", input: "LocalFileSaveReleaseRequest", output: "LocalFileSaveReadyDTO"},
+		{name: "local_file_save_settle", scope: "local-file", input: "LocalFileSaveSettleRequest", output: "unknown"},
+		{name: "local_file_write_part", scope: "local-file", input: "LocalFileWritePartRequest", output: "LocalFileWriteDTO"},
 		{name: "local_file_write", scope: "local-file", input: "LocalFileWriteRequest", output: "LocalFileWriteDTO"},
 		{name: "local_folder_authorize", scope: "local-file", input: "LocalFolderAuthorizeRequest", output: "LocalFolderAuthorizeDTO"},
 		{name: "local_folder_create", scope: "local-file", input: "LocalDirsRequest", output: "LocalDirsCreateDTO"},
@@ -1089,8 +1095,8 @@ func TestFSLocalMountVerticalContracts(t *testing.T) {
 			selected[test.name] = true
 		})
 	}
-	if len(selected) != 35 {
-		t.Fatalf("selected fs/local-file/local-shell/mount command count = %d, want 35", len(selected))
+	if len(selected) != 41 {
+		t.Fatalf("selected fs/local-file/local-shell/mount command count = %d, want 41", len(selected))
 	}
 	for name, command := range commands {
 		inventory := strings.HasPrefix(name, "fs_") || strings.HasPrefix(name, "local_file_") || strings.HasPrefix(name, "local_folder_") || strings.HasPrefix(name, "local_shell_") || strings.HasPrefix(name, "mount_")

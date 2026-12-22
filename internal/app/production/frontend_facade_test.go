@@ -38,7 +38,7 @@ func readGeneratedIPCManifest(t *testing.T) generatedIPCManifest {
 	return manifest
 }
 
-var desktopOnlyProductionCommands = []string{"mcp_server_set", "mcp_token_create", "mcp_token_rotate", "mcp_token_revoke", "mcp_approval_list", "mcp_approval_answer", "local_file_read", "local_file_read_range", "local_file_write", "clipboard_write_image", "local_folder_list", "local_folder_authorize", "local_folder_entries", "local_folder_create", "log_tail_save", "app_update_channel_get", "app_update_channel_set",
+var desktopOnlyProductionCommands = []string{"mcp_server_set", "mcp_token_create", "mcp_token_rotate", "mcp_token_revoke", "mcp_approval_list", "mcp_approval_answer", "local_file_read", "local_file_read_range", "local_file_write", "local_file_write_part", "local_file_save_ready", "local_file_save_pending", "local_file_save_settle", "local_file_save_release", "local_file_discard_picked", "clipboard_write_image", "local_folder_list", "local_folder_authorize", "local_folder_entries", "local_folder_create", "log_tail_save", "app_update_channel_get", "app_update_channel_set",
 	"vault_init_master", "vault_init_dpapi", "vault_unlock", "vault_lock", "vault_set_autolock", "vault_change_password", "preview_embed_check"}
 
 func commandSet(commands []string) map[string]bool {

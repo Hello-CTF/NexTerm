@@ -4,19 +4,28 @@ import android.app.Activity;
 import android.content.ClipData;
 import android.content.ContentResolver;
 import android.content.ContentValues;
+import android.content.Context;
 import android.content.Intent;
+import android.content.SharedPreferences;
+import android.database.Cursor;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Environment;
+import android.os.Handler;
+import android.os.Looper;
 import android.provider.MediaStore;
 import android.util.Log;
-import android.webkit.JavascriptInterface;
 import android.webkit.MimeTypeMap;
 import android.webkit.WebView;
 
+import androidx.annotation.NonNull;
 import androidx.annotation.RequiresApi;
 import androidx.core.content.FileProvider;
+import androidx.webkit.JavaScriptReplyProxy;
+import androidx.webkit.WebMessageCompat;
+import androidx.webkit.WebViewCompat;
 
+import org.json.JSONArray;
 import org.json.JSONException;
 import org.json.JSONObject;
 
@@ -25,153 +34,146 @@ import java.io.FileInputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
+import java.text.SimpleDateFormat;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.Date;
+import java.util.HashMap;
+import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
 /**
- * WailsJSBridge provides the JavaScript interface that allows the web frontend
- * to communicate with the Go backend. This is exposed to JavaScript as the
- * `window.wails` object.
+ * Receives the messages of the page's window.wails object (res/raw/wails_bridge.js) and answers them.
  *
- * Similar to iOS's WKScriptMessageHandler but using Android's addJavascriptInterface.
+ * It is registered with WebViewCompat.addWebMessageListener, not addJavascriptInterface: the latter hands its object
+ * to every frame of every page without telling the callee who called, so any embedded page could drive the Go
+ * backend. Here the browser process names the sender of each message, and only the main frame of the app origin is
+ * served.
  */
-public class WailsJSBridge {
+public class WailsJSBridge implements WebViewCompat.WebMessageListener {
     private static final String TAG = "WailsJSBridge";
     private static final boolean DEBUG = BuildConfig.DEBUG;
     // Pooled threads avoid unbounded thread creation under high call volume.
     private static final ExecutorService executor = Executors.newCachedThreadPool();
+    // Messages whose order matters, and work too slow for the UI thread that delivers messages.
+    private static final ExecutorService ordered = Executors.newSingleThreadExecutor();
+    private static final Handler mainHandler = new Handler(Looper.getMainLooper());
 
     private final WailsBridge bridge;
-    private final WebView webView;
-    // Whether the main frame shows the app origin. Updated on the UI thread from WebViewClient callbacks, read on
-    // the JavaBridge thread that runs @JavascriptInterface methods (WebView.getUrl() is UI-thread only).
-    private volatile boolean appOrigin = false;
 
-    public WailsJSBridge(WailsBridge bridge, WebView webView) {
+    public WailsJSBridge(WailsBridge bridge) {
         this.bridge = bridge;
-        this.webView = webView;
     }
 
-    /**
-     * Send a message to Go and return the response synchronously.
-     * Called from JavaScript: wails.invoke(message)
-     *
-     * @param message The message to send (JSON string)
-     * @return The response from Go (JSON string)
-     */
-    @JavascriptInterface
-    public String invoke(String message) {
-        if (!appOrigin) return "{\"error\":\"Not allowed\"}";
-        if (DEBUG) Log.d(TAG, "Invoke called: " + message);
-        return bridge.handleMessage(message);
-    }
-
-    /**
-     * Send a message to Go asynchronously.
-     * The response will be sent back via a callback.
-     * Called from JavaScript: wails.invokeAsync(callbackId, message)
-     *
-     * @param callbackId The callback ID to use for the response
-     * @param message The message to send (JSON string)
-     */
-    @JavascriptInterface
-    public void invokeAsync(final String callbackId, final String payload) {
-        if (!appOrigin) {
-            Log.w(TAG, "invokeAsync refused: the page is not the app origin");
-            sendCallback(callbackId, null, "Not allowed");
+    /** One message, "method\nid\npayload"; wails_bridge.js documents the format and the replies. */
+    @Override
+    public void onPostMessage(@NonNull WebView view, @NonNull WebMessageCompat message, @NonNull Uri sourceOrigin,
+                              boolean isMainFrame, @NonNull JavaScriptReplyProxy replyProxy) {
+        if (!isMainFrame || !MainActivity.isAppUrl(sourceOrigin.toString())) {
+            Log.w(TAG, "Refused a message that is not from the app page");
             return;
         }
-        if (DEBUG) Log.d(TAG, "InvokeAsync called: " + payload);
-
-        // Handle off the JS thread so we don't block the WebView.
-        executor.execute(() -> {
-            try {
-                String response = bridge.handleRuntimeCall(payload);
-                sendCallback(callbackId, response, null);
-            } catch (Exception e) {
-                Log.e(TAG, "Error in async invoke", e);
-                sendCallback(callbackId, null, e.getMessage());
-            }
-        });
-    }
-
-    /**
-     * Log a message from JavaScript to Android's logcat
-     * Called from JavaScript: wails.log(level, message)
-     *
-     * @param level The log level (debug, info, warn, error)
-     * @param message The message to log
-     */
-    @JavascriptInterface
-    public void log(String level, String message) {
-        switch (level.toLowerCase()) {
-            case "debug":
-                Log.d(TAG + "/JS", message);
+        final String data = message.getType() == WebMessageCompat.TYPE_STRING ? message.getData() : null;
+        final int first = data == null ? -1 : data.indexOf('\n');
+        final int second = first < 0 ? -1 : data.indexOf('\n', first + 1);
+        if (second < 0) {
+            Log.w(TAG, "Refused a malformed message");
+            return;
+        }
+        final String method = data.substring(0, first);
+        final String id = data.substring(first + 1, second);
+        final String payload = data.substring(second + 1);
+        switch (method) {
+            case "invoke":
+                // Window messages of the Wails runtime; it reads no result.
+                ordered.execute(() -> bridge.handleMessage(payload));
                 break;
-            case "info":
-                Log.i(TAG + "/JS", message);
-                break;
-            case "warn":
-                Log.w(TAG + "/JS", message);
-                break;
-            case "error":
-                Log.e(TAG + "/JS", message);
+            case "invokeAsync":
+                if (DEBUG) Log.d(TAG, "invokeAsync: " + payload);
+                executor.execute(() -> {
+                    try {
+                        reply(replyProxy, "result", id, bridge.handleRuntimeCall(payload));
+                    } catch (Exception e) {
+                        Log.e(TAG, "Error in async invoke", e);
+                        reply(replyProxy, "error", id, String.valueOf(e.getMessage()));
+                    }
+                });
                 break;
             default:
-                Log.v(TAG + "/JS", message);
-                break;
+                ordered.execute(() -> {
+                    Object value = null;
+                    try {
+                        value = call(method, new JSONArray(payload));
+                    } catch (Exception e) {
+                        Log.e(TAG, method + " failed", e);
+                    }
+                    // Every request is answered: the page awaits it. JSONArray encodes the bare value.
+                    String json = new JSONArray().put(value == null ? JSONObject.NULL : value).toString();
+                    reply(replyProxy, "value", id, json.substring(1, json.length() - 1));
+                });
         }
     }
 
-    /**
-     * Get the platform name
-     * Called from JavaScript: wails.platform()
-     *
-     * @return "android"
-     */
-    @JavascriptInterface
-    public String platform() {
-        return "android";
+    /** Run an app method of window.wails; null for an unknown one. */
+    private Object call(String method, JSONArray args) throws JSONException {
+        switch (method) {
+            case "foldPosture":
+                // The last "common:fold" payload, or "" before the first report: a page that starts listening after
+                // the event was sent reads it here.
+                return bridge.foldPosture();
+            case "setSystemBarsLight":
+                // Dark system bar icons for a light page theme (true), light icons for a dark one.
+                bridge.setSystemBarsLight(args.getBoolean(0));
+                return true;
+            case "openExternal":
+                return openExternal(args.getString(0));
+            case "publishDownload":
+                return publishDownload(args.getString(0), args.getString(1), args.getString(2), args.getString(3));
+            case "deleteDownload":
+                return deleteDownload(args.getString(0));
+            case "shareFile":
+                return shareFile(args.getString(0), args.getString(1));
+            default:
+                Log.w(TAG, "Unknown method " + method);
+                return null;
+        }
     }
 
-    /**
-     * Check if we're running in debug mode
-     * Called from JavaScript: wails.isDebug()
-     *
-     * @return true if debug build, false otherwise
-     */
-    @JavascriptInterface
-    public boolean isDebug() {
-        return BuildConfig.DEBUG;
+    /** Open a web or mail address in the app the user chose for it; false when it is refused or no app takes it. */
+    private boolean openExternal(String address) {
+        Activity activity = bridge.getActivity();
+        Uri uri = Uri.parse(address).normalizeScheme();
+        String scheme = uri.getScheme();
+        if (activity == null || MainActivity.isAppUrl(uri.toString())) return false;
+        Intent intent;
+        if ("http".equals(scheme) || "https".equals(scheme)) {
+            intent = new Intent(Intent.ACTION_VIEW, uri).addCategory(Intent.CATEGORY_BROWSABLE);
+        } else if ("mailto".equals(scheme)) {
+            intent = new Intent(Intent.ACTION_SENDTO, uri);
+        } else {
+            return false;
+        }
+        try {
+            activity.startActivity(intent);
+            return true;
+        } catch (RuntimeException e) {
+            Log.w(TAG, "No app can open the address", e);
+            return false;
+        }
     }
 
-    /**
-     * The last "common:fold" payload as JSON, or "" when none was reported: a page that starts listening after the
-     * event was sent reads it here.
-     */
-    @JavascriptInterface
-    public String foldPosture() {
-        return appOrigin ? bridge.foldPosture() : "";
-    }
-
-    /**
-     * Record the main-frame URL the WebView now shows (UI thread): set before the app page loads, then from
-     * WebViewClient callbacks. Child frames are not tracked: addJavascriptInterface exposes this object to every
-     * frame of a page, so an iframe of the app page passes this check.
-     */
-    void onMainFrameUrl(String url) {
-        appOrigin = MainActivity.isAppUrl(url);
-    }
-
-    /**
-     * Dark system bar icons for a light page theme (light = true), light icons for a dark one.
-     * Called from JavaScript: wails.setSystemBarsLight(light)
-     */
-    @JavascriptInterface
-    public void setSystemBarsLight(boolean light) {
-        if (!appOrigin) return;
-        bridge.setSystemBarsLight(light);
+    /** Answer the document that sent the message; the reply is dropped when that document is gone. */
+    private static void reply(JavaScriptReplyProxy proxy, String kind, String id, String payload) {
+        mainHandler.post(() -> {
+            try {
+                proxy.postMessage(kind + "\n" + id + "\n" + (payload != null ? payload : ""));
+            } catch (RuntimeException e) {
+                Log.w(TAG, "Reply not delivered", e);
+            }
+        });
     }
 
     /**
@@ -180,34 +182,102 @@ public class WailsJSBridge {
      * accepted; it is refused when the file is not an app download, and before Android 10, where the collection
      * would need the storage permission. An accepted request copies in the background and always ends with one
      * "common:downloadPublished" event {requestId, uri}, uri being "" when the copy failed.
+     * mime is not used: only the type MediaStore derives from the name keeps that name.
      * Called from JavaScript: wails.publishDownload(requestId, path, name, mime)
      */
-    @JavascriptInterface
-    public boolean publishDownload(String requestId, String path, String name, String mime) {
-        if (!appOrigin || Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return false;
+    private boolean publishDownload(String requestId, String path, String name, String mime) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return false;
         if (requestId == null || requestId.isEmpty()) return false;
         final Activity activity = bridge.getActivity();
         final File file = appDownloadFile(activity, path);
         if (file == null) return false;
         final String[] target = publicName(name, file.getName());
         if (target == null) return false;
-        final String type = mimeFor(target[1], mime);
-        final ContentResolver resolver = activity.getApplicationContext().getContentResolver();
+        final Context context = activity.getApplicationContext();
+        final String key = file.getPath();
+        synchronized (publishing) {
+            // A page that was reloaded asks again for a file whose copy still runs: both get its result.
+            List<String> waiting = publishing.get(key);
+            if (waiting != null) {
+                waiting.add(requestId);
+                return true;
+            }
+            publishing.put(key, new ArrayList<>(Collections.singletonList(requestId)));
+        }
         try {
             executor.execute(() -> {
                 String uri = "";
                 try {
-                    uri = copyToDownloads(resolver, file, target[0], target[1], type);
+                    uri = publishOnce(context, file, target[0], target[1]);
                 } catch (Throwable e) {
                     Log.e(TAG, "publishDownload failed", e);
                 } finally {
-                    emitPublished(requestId, uri);
+                    List<String> requests;
+                    synchronized (publishing) {
+                        requests = publishing.remove(key);
+                    }
+                    if (requests != null) for (String request : requests) emitPublished(request, uri);
                 }
             });
             return true;
         } catch (RuntimeException e) {
             Log.e(TAG, "publishDownload could not start", e);
+            synchronized (publishing) {
+                publishing.remove(key);
+            }
             return false;
+        }
+    }
+
+    // Private path -> the requests waiting for its copy.
+    private static final Map<String, List<String>> publishing = new HashMap<>();
+
+    /** Private path -> "size\nmtime\npublished URI", so that a file is never published twice (see publishOnce). */
+    private static SharedPreferences publishedFiles(Context context) {
+        return context.getSharedPreferences("nexterm-published", Context.MODE_PRIVATE);
+    }
+
+    /**
+     * Publish file unless an earlier attempt already did. The app can die between the moment the public copy is
+     * complete and the moment the page deletes the private one, and then asks again: the URI is therefore stored
+     * before the copy starts, and MediaStore tells whether that copy was completed.
+     */
+    @RequiresApi(Build.VERSION_CODES.Q)
+    private static String publishOnce(Context context, File file, String folder, String name) throws IOException {
+        ContentResolver resolver = context.getContentResolver();
+        SharedPreferences published = publishedFiles(context);
+        SharedPreferences.Editor cleanup = published.edit();
+        for (String path : published.getAll().keySet()) if (!new File(path).exists()) cleanup.remove(path);
+        cleanup.apply();
+
+        String key = file.getPath();
+        String identity = file.length() + "\n" + file.lastModified() + "\n";
+        String known = published.getString(key, "");
+        if (known.startsWith(identity)) {
+            Uri uri = Uri.parse(known.substring(identity.length()));
+            Boolean pending = isPending(resolver, uri);
+            if (Boolean.FALSE.equals(pending)) return uri.toString();
+            if (pending != null) deleteQuietly(resolver, uri);
+        }
+        return copyToDownloads(resolver, file, folder, name,
+                uri -> published.edit().putString(key, identity + uri).commit());
+    }
+
+    /** Whether a MediaStore entry is still incomplete; null when it does not exist. */
+    @RequiresApi(Build.VERSION_CODES.Q)
+    @SuppressWarnings("deprecation")
+    private static Boolean isPending(ContentResolver resolver, Uri uri) {
+        // Without setIncludePending an incomplete entry looks like a missing one.
+        try (Cursor cursor = resolver.query(MediaStore.setIncludePending(uri),
+                new String[]{MediaStore.MediaColumns.IS_PENDING}, null, null, null)) {
+            return cursor != null && cursor.moveToFirst() ? cursor.getInt(0) != 0 : null;
+        }
+    }
+
+    private static void deleteQuietly(ContentResolver resolver, Uri uri) {
+        try {
+            resolver.delete(uri, null, null);
+        } catch (Exception ignored) {
         }
     }
 
@@ -233,19 +303,66 @@ public class WailsJSBridge {
         return new String[]{folder.toString(), segments[segments.length - 1]};
     }
 
-    /** Copy file into Download/NexTerm and return its content URI; an incomplete copy is removed. */
+    /** The name with the current time in it: "a.tar.gz" becomes "a-20260102-030405-678.tar.gz". */
+    static String timestampedName(String name) {
+        int dot = name.lastIndexOf('.');
+        if (dot > 4 && name.substring(0, dot).toLowerCase(Locale.ROOT).endsWith(".tar")) dot -= 4;
+        if (dot <= 0) dot = name.length();
+        String now = new SimpleDateFormat("yyyyMMdd-HHmmss-SSS", Locale.ROOT).format(new Date());
+        return name.substring(0, dot) + "-" + now + name.substring(dot);
+    }
+
+    /**
+     * The type MediaStore itself derives from the name. It appends an extension to a name that does not match its
+     * type ("a.tgz" as application/gzip became "a.tgz.gz"), so no other type is safe here.
+     */
+    private static String mediaStoreType(String name) {
+        String type = MimeTypeMap.getSingleton()
+                .getMimeTypeFromExtension(name.substring(name.lastIndexOf('.') + 1).toLowerCase(Locale.ROOT));
+        return name.indexOf('.') >= 0 && type != null ? type : "application/octet-stream";
+    }
+
+    private interface UriRecorder {
+        boolean record(Uri uri);
+    }
+
     @RequiresApi(Build.VERSION_CODES.Q)
-    private static String copyToDownloads(ContentResolver resolver, File file, String folder, String name, String type)
-            throws IOException {
+    private static Uri insertPending(ContentResolver resolver, String folder, String name) throws IOException {
         ContentValues values = new ContentValues();
         values.put(MediaStore.MediaColumns.DISPLAY_NAME, name);
-        values.put(MediaStore.MediaColumns.MIME_TYPE, type);
+        values.put(MediaStore.MediaColumns.MIME_TYPE, mediaStoreType(name));
         values.put(MediaStore.MediaColumns.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS + "/NexTerm" + folder);
         values.put(MediaStore.MediaColumns.IS_PENDING, 1);
         Uri uri = resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values);
         if (uri == null) throw new IOException("the Downloads collection refused the file");
+        return uri;
+    }
+
+    @RequiresApi(Build.VERSION_CODES.Q)
+    private static void makeVisible(ContentResolver resolver, Uri uri, String newName) throws IOException {
+        ContentValues done = new ContentValues();
+        if (newName != null) done.put(MediaStore.MediaColumns.DISPLAY_NAME, newName);
+        done.put(MediaStore.MediaColumns.IS_PENDING, 0);
+        if (resolver.update(uri, done, null, null) < 1) throw new IOException("the file could not be made visible");
+    }
+
+    /**
+     * Copy file into Download/NexTerm and return its content URI; an incomplete copy is removed. MediaStore numbers
+     * files of the same name but gives up after 32, at either step; a name with the time in it is free then.
+     */
+    @RequiresApi(Build.VERSION_CODES.Q)
+    private static String copyToDownloads(ContentResolver resolver, File file, String folder, String name,
+                                          UriRecorder recorder) throws IOException {
+        Uri uri;
+        try {
+            uri = insertPending(resolver, folder, name);
+        } catch (IOException | RuntimeException e) {
+            Log.w(TAG, "No free name in Downloads, adding the time", e);
+            uri = insertPending(resolver, folder, timestampedName(name));
+        }
         boolean complete = false;
         try {
+            if (!recorder.record(uri)) throw new IOException("the copy could not be recorded");
             long expected = file.length();
             long copied = 0;
             try (InputStream in = new FileInputStream(file); OutputStream out = resolver.openOutputStream(uri)) {
@@ -259,18 +376,16 @@ public class WailsJSBridge {
             }
             // The page deletes the private copy after a success, so a short copy must never count as one.
             if (copied != expected || file.length() != expected) throw new IOException("the file changed while it was copied");
-            ContentValues done = new ContentValues();
-            done.put(MediaStore.MediaColumns.IS_PENDING, 0);
-            if (resolver.update(uri, done, null, null) < 1) throw new IOException("the file could not be made visible");
+            try {
+                makeVisible(resolver, uri, null);
+            } catch (IOException | RuntimeException e) {
+                Log.w(TAG, "No free name in Downloads, adding the time", e);
+                makeVisible(resolver, uri, timestampedName(name));
+            }
             complete = true;
             return uri.toString();
         } finally {
-            if (!complete) {
-                try {
-                    resolver.delete(uri, null, null);
-                } catch (Exception ignored) {
-                }
-            }
+            if (!complete) deleteQuietly(resolver, uri);
         }
     }
 
@@ -279,12 +394,11 @@ public class WailsJSBridge {
      * this leaves empty. Returns whether the file is gone.
      * Called from JavaScript: wails.deleteDownload(path)
      */
-    @JavascriptInterface
-    public boolean deleteDownload(String path) {
-        if (!appOrigin) return false;
+    private boolean deleteDownload(String path) {
         Activity activity = bridge.getActivity();
         File file = appDownloadFile(activity, path);
         if (file == null || !file.delete()) return false;
+        publishedFiles(activity).edit().remove(file.getPath()).apply();
         // delete() refuses a folder that still holds files; a download root is never a candidate.
         File parent = file.getParentFile();
         while (parent != null && insideDownloadRoot(activity, parent) && parent.delete()) {
@@ -298,9 +412,8 @@ public class WailsJSBridge {
      * publishDownload returned. Returns false when the target is refused.
      * Called from JavaScript: wails.shareFile(pathOrUri, mime)
      */
-    @JavascriptInterface
-    public boolean shareFile(String pathOrUri, String mime) {
-        if (!appOrigin || pathOrUri == null || pathOrUri.isEmpty()) return false;
+    private boolean shareFile(String pathOrUri, String mime) {
+        if (pathOrUri == null || pathOrUri.isEmpty()) return false;
         final Activity activity = bridge.getActivity();
         if (activity == null) return false;
         final Uri uri;
@@ -388,39 +501,5 @@ public class WailsJSBridge {
             if (guessed != null) return guessed;
         }
         return "application/octet-stream";
-    }
-
-    /**
-     * Send a callback response to JavaScript
-     */
-    private void sendCallback(String callbackId, String result, String error) {
-        final String js;
-        if (error != null) {
-            js = String.format(
-                    "window._wailsAndroidCallback && window._wailsAndroidCallback('%s', null, '%s');",
-                    escapeJsString(callbackId),
-                    escapeJsString(error)
-            );
-        } else {
-            js = String.format(
-                    "window._wailsAndroidCallback && window._wailsAndroidCallback('%s', '%s', null);",
-                    escapeJsString(callbackId),
-                    escapeJsString(result != null ? result : "")
-            );
-        }
-
-        webView.post(() -> webView.evaluateJavascript(js, null));
-    }
-
-    private String escapeJsString(String str) {
-        if (str == null) return "";
-        return str.replace("\\", "\\\\")
-                .replace("'", "\\'")
-                .replace("\n", "\\n")
-                .replace("\r", "\\r")
-                // JS line terminators (U+2028/U+2029) must be escaped too; built via
-                // (char) casts so the Java lexer does not reinterpret them as newlines.
-                .replace(String.valueOf((char) 0x2028), "\\u2028")
-                .replace(String.valueOf((char) 0x2029), "\\u2029");
     }
 }

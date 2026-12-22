@@ -1,3 +1,4 @@
+import { useRef, useState, type MouseEvent as ReactMouseEvent } from "react";
 import { useUi, isHostWorkspace, openAiWorkspace, showLeftPanel, type Workspace } from "../store";
 import { useAiNeedsInputCount } from "../../features/ai/aiNeedsInput";
 import { resolveLeftView } from "./leftView";
@@ -19,6 +20,7 @@ import {
   IconKey,
   IconList,
   IconMonitor,
+  IconMore,
   IconNetwork,
   IconServer,
   IconSettings,
@@ -26,6 +28,8 @@ import {
   IconShieldCheck,
   Logo,
 } from "../../ui/icons";
+import { ContextMenu, type ContextMenuState } from "../../ui/ContextMenu";
+import { useRailFit } from "./railFit";
 import { type OverlayDock } from "./useOverlayDocks";
 import { type WorkspaceActions } from "./useWorkspaceActions";
 import { t } from "../../i18n";
@@ -124,6 +128,12 @@ export function AppRail({
     icon: typeof IconServer;
     onClick: () => void;
     badge?: number;
+    // attention marks a badge that counts things waiting for the user.
+    attention?: boolean;
+    active?: boolean;
+    aria?: { "aria-current"?: "true"; "aria-pressed"?: boolean };
+    // keepsDrawer leaves the overlay drawer alone: the item opens a drawer itself, or only closes the overview.
+    keepsDrawer?: boolean;
   };
 
   // Always offered; history and the AI workbench default to the current host's records inside a host workspace.
@@ -220,106 +230,119 @@ export function AppRail({
 
   const aiConsoleActive = workspace?.kind === "ai" && !homeOpen;
 
-  const renderItem = (it: RailItem) => (
-    <button
-      key={it.key}
-      className="nx-rail-btn"
-      data-tip={tip(it.label, it.hint)}
-      aria-label={it.label}
-      onClick={() => {
-        // Overlay drawers would otherwise stay on top of the page the rail item opens.
-        if (overlaySidebars) setOverlayDock(null);
-        it.onClick();
-      }}
-    >
-      <it.icon size={17} />
-      {it.badge ? <span className="nx-rail-count" aria-hidden>{it.badge > 99 ? "99+" : it.badge}</span> : null}
-    </button>
-  );
-
-  const railBottom = [
+  const railBottom: RailItem[] = [
     { key: "devices", label: t("Devices"), hint: t("Enrolled devices and remote terminals"), icon: IconMonitor, onClick: actions.openDevices },
     { key: "audit", label: t("Audit log"), hint: t("Records of user and AI actions"), icon: IconShieldCheck, onClick: actions.openAudit },
     { key: "settings", label: t("Settings"), hint: t("Appearance, shortcuts, AI, vault, sync"), icon: IconSettings, onClick: actions.openSettings },
   ];
 
+  const mainItems: RailItem[] = [
+    ...railPanels.map((panel) => ({
+      ...panel,
+      active: railActive === panel.key,
+      aria: { "aria-current": railActive === panel.key ? ("true" as const) : undefined },
+      keepsDrawer: true,
+      onClick: () => openPanel(panel.key),
+    })),
+    {
+      key: "home",
+      label: t("Terminal overview"),
+      hint: needsMe > 0 ? t("All terminals at a glance ({needsMe} need attention)", { needsMe }) : t("All terminals at a glance"),
+      icon: IconDashboard,
+      active: homeOpen,
+      aria: { "aria-pressed": homeOpen },
+      keepsDrawer: homeOpen,
+      badge: needsMe,
+      attention: true,
+      onClick: () => (homeOpen ? hideMobileHome() : showMobileHome()),
+    },
+    {
+      key: "ai-console",
+      label: t("AI assistant workspace"),
+      hint: aiWaiting > 0
+        ? t("Run several AI assistants across hosts; {aiWaiting} waiting for you", { aiWaiting })
+        : t("Run several AI assistants across hosts"),
+      icon: IconSparkles,
+      active: aiConsoleActive,
+      aria: { "aria-current": aiConsoleActive ? "true" : undefined },
+      badge: aiWaiting,
+      attention: true,
+      onClick: () => {
+        hideMobileHome();
+        openAiWorkspace();
+      },
+    },
+  ];
+
+  const allItems = [...mainItems, ...globalItems, ...hostItems, ...railBottom];
+  const navRef = useRef<HTMLElement>(null);
+  const [menu, setMenu] = useState<ContextMenuState | null>(null);
+  const fit = useRailFit(navRef, allItems.map((it) => it.key), hostItems.length > 0 ? 3 : 2);
+  const hidden = allItems.filter((it) => fit.overflow.has(it.key));
+
+  const activate = (it: RailItem) => {
+    // Overlay drawers would otherwise stay on top of the page the rail item opens.
+    if (overlaySidebars && !it.keepsDrawer) setOverlayDock(null);
+    it.onClick();
+  };
+
+  const renderItem = (it: RailItem) => fit.overflow.has(it.key) ? null : (
+    <button
+      key={it.key}
+      className={`nx-rail-btn ${it.active ? "is-active" : ""}`}
+      data-tip={tip(it.label, it.hint)}
+      aria-label={it.label}
+      {...it.aria}
+      onClick={() => activate(it)}
+    >
+      <it.icon size={17} />
+      {it.badge ? <span className={`nx-rail-count ${it.attention ? "is-attention" : ""}`} aria-hidden>{it.badge > 99 ? "99+" : it.badge}</span> : null}
+    </button>
+  );
+
+  const openMore = (event: ReactMouseEvent<HTMLElement>) => {
+    const rect = event.currentTarget.getBoundingClientRect();
+    setMenu({
+      x: rect.right,
+      y: rect.top,
+      title: t("More"),
+      items: hidden.map((it) => ({
+        kind: "item",
+        label: it.label,
+        icon: <it.icon size={15} />,
+        accel: it.badge ? String(it.badge) : undefined,
+        onSelect: () => activate(it),
+      })),
+    });
+  };
+
   return (
-    <nav className="nx-rail" aria-label={t("Main navigation")}>
+    <nav ref={navRef} className="nx-rail" data-density={fit.density} aria-label={t("Main navigation")}>
       <div className="mb-2 flex items-center justify-center nx-rail-btn" data-tip="NexTerm">
         <Logo size={26} />
       </div>
-      {railPanels.map((it) => (
-        <button
-          key={it.key}
-          className={`nx-rail-btn ${railActive === it.key ? "is-active" : ""}`}
-          data-tip={tip(it.label, it.hint)}
-          aria-label={it.label}
-          aria-current={railActive === it.key ? "true" : undefined}
-          onClick={() => openPanel(it.key)}
-        >
-          <it.icon size={17} />
-        </button>
-      ))}
-      <button
-        className={`nx-rail-btn ${homeOpen ? "is-active" : ""}`}
-        data-tip={tip(
-          t("Terminal overview"),
-          needsMe > 0 ? t("All terminals at a glance ({needsMe} need attention)", { needsMe }) : t("All terminals at a glance"),
-        )}
-        aria-label={t("Terminal overview")}
-        aria-pressed={homeOpen}
-        onClick={() => {
-          if (homeOpen) {
-            hideMobileHome();
-            return;
-          }
-          // An overlay drawer would otherwise stay on top of the wall it was asked to show.
-          if (overlaySidebars) setOverlayDock(null);
-          showMobileHome();
-        }}
-      >
-        <IconDashboard size={17} />
-        {needsMe > 0 ? <span className="nx-rail-count is-attention" aria-hidden>{needsMe > 99 ? "99+" : needsMe}</span> : null}
-      </button>
-      <button
-        className={`nx-rail-btn ${aiConsoleActive ? "is-active" : ""}`}
-        data-tip={tip(
-          t("AI assistant workspace"),
-          aiWaiting > 0
-            ? t("Run several AI assistants across hosts; {aiWaiting} waiting for you", { aiWaiting })
-            : t("Run several AI assistants across hosts"),
-        )}
-        aria-label={t("AI assistant workspace")}
-        aria-current={aiConsoleActive ? "true" : undefined}
-        onClick={() => {
-          if (overlaySidebars) setOverlayDock(null);
-          hideMobileHome();
-          openAiWorkspace();
-        }}
-      >
-        <IconSparkles size={17} />
-        {aiWaiting > 0 ? <span className="nx-rail-count is-attention" aria-hidden>{aiWaiting > 99 ? "99+" : aiWaiting}</span> : null}
-      </button>
+      {mainItems.map(renderItem)}
       <div className="nx-rail-sep" />
       {globalItems.map(renderItem)}
       {hostItems.length > 0 && <div className="nx-rail-sep" role="separator" aria-label={t("Current host")} />}
       {hostItems.map(renderItem)}
       <div className="nx-spacer" />
       <div className="nx-rail-sep" />
-      {railBottom.map((it) => (
+      {railBottom.slice(0, -1).map(renderItem)}
+      {hidden.length > 0 && (
         <button
-          key={it.key}
-          className={`nx-rail-btn ${railActive === it.key ? "is-active" : ""}`}
-          data-tip={tip(it.label, it.hint)}
-          aria-label={it.label}
-          onClick={() => {
-            if (overlaySidebars) setOverlayDock(null);
-            it.onClick();
-          }}
+          type="button"
+          className="nx-rail-btn"
+          data-tip={t("More")}
+          aria-label={t("More")}
+          aria-haspopup="menu"
+          onClick={openMore}
         >
-          <it.icon size={17} />
+          <IconMore size={17} />
         </button>
-      ))}
+      )}
+      {railBottom.slice(-1).map(renderItem)}
+      <ContextMenu state={menu} onClose={() => setMenu(null)} />
     </nav>
   );
 }

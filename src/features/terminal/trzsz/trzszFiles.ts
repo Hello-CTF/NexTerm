@@ -1,6 +1,5 @@
 import { t } from "../../../i18n";
 import { formatBytes } from "../../../ui/format";
-import { bytesToBase64 } from "../../../ui/base64";
 import { ownError } from "../../../ui/errorText";
 
 // trzsz.js running in a webview picks and saves files only through the File
@@ -41,6 +40,12 @@ export function markTrzszTransferAborted(): void {
   abortEpoch += 1;
 }
 
+// The files chosen for uploads. trzsz.js reads them until its transfer ends and does not report that end itself.
+const picked: { paths: string[]; release: (paths: string[]) => void }[] = [];
+export function releaseTrzszPicks(): void {
+  for (const { paths, release } of picked.splice(0)) release(paths);
+}
+
 export interface TrzszRequestContext {
   // The host the request came from, when it can be told apart from other terminals.
   host: string | null;
@@ -61,7 +66,9 @@ export interface TrzszFileDeps {
     emptyDirs: string[];
   }>;
   readRange: (path: string, offset: number, maxBytes: number) => Promise<{ size: number; contentBase64: string }>;
-  writeFile: (path: string, contentBase64: string) => Promise<{ exists?: boolean }>;
+  writeFile: (path: string, content: Uint8Array) => Promise<{ exists?: boolean }>;
+  // Called with the files openFiles returned once no transfer needs them any more.
+  releaseFiles?: (paths: string[]) => void;
   // Desktop: whether a local path is already taken, checked before content is sent.
   pathExists: (path: string) => Promise<boolean>;
   // Where there is no folder picker (Android): received files go to this folder, named label, and a folder to upload
@@ -255,6 +262,7 @@ async function chooseUploadFiles(deps: TrzszFileDeps, native: Picker | undefined
   if (deps.desktop) {
     const paths = await deps.openFiles();
     if (paths.length === 0) abort();
+    if (deps.releaseFiles) picked.push({ paths, release: deps.releaseFiles });
     const handles = [];
     for (const path of paths) {
       // A one-byte read reports the file size.
@@ -456,7 +464,6 @@ function desktopSink(deps: TrzszFileDeps, root: string): SaveSink {
     allowDirectories: true,
     save: async (segments, data) => {
       const bytes = data instanceof Uint8Array ? data : new Uint8Array(await data.arrayBuffer());
-      const content = bytesToBase64(bytes);
       const parent = segments.slice(1, -1);
       const wanted = segments[segments.length - 1];
       // Never replace an existing file: take the first free name.0, name.1, ...
@@ -466,7 +473,7 @@ function desktopSink(deps: TrzszFileDeps, root: string): SaveSink {
         const name = attempt < 0 ? wanted : `${wanted}.${attempt}`;
         const path = [base, ...parent, name].join(separator);
         if (await deps.pathExists(path)) continue;
-        const result = await deps.writeFile(path, content);
+        const result = await deps.writeFile(path, bytes);
         if (!result.exists) return name;
       }
       throw ownError(t("No free file name"));

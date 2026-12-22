@@ -1,24 +1,11 @@
+import { installAndroidStreams } from "./androidStreams";
 import { clientId } from "./env";
 import { t } from "../i18n";
+import { decodeBase64 } from "../ui/base64";
 import { appError } from "../ui/errorText";
 
 const CHANNEL_TOPIC_PREFIX = "channel://";
 const DESKTOP_BINARY_TYPE = "nexterm.desktop-binary";
-
-// Uint8Array.fromBase64 (TC39) is not in every lib.dom yet; feature-detect it at call time so tests can toggle it.
-type Base64Decoder = { fromBase64?: (text: string) => Uint8Array };
-
-function decodeBase64(text: string): Uint8Array {
-  const native = (Uint8Array as unknown as Base64Decoder).fromBase64;
-  if (typeof native === "function") return native.call(Uint8Array, text);
-  // Fallback measured fastest in V8 (about 1 ms/MB warm); Uint8Array.from(atob(...), map) is ~40x slower.
-  const decoded = atob(text);
-  const bytes = new Uint8Array(decoded.length);
-  for (let index = 0; index < decoded.length; index += 1) {
-    bytes[index] = decoded.charCodeAt(index);
-  }
-  return bytes;
-}
 
 function decodeChannelData(raw: unknown): unknown {
   if (typeof raw !== "object" || raw === null) return raw;
@@ -88,9 +75,35 @@ export async function consumeDeepLinks(): Promise<string[]> {
   return links ?? [];
 }
 
+interface AndroidHost {
+  openExternal?: (url: string) => Promise<boolean>;
+}
+
+// The methods the Android shell adds to window.wails (build/android res/raw/wails_bridge.js).
+function androidHost(): Required<AndroidHost> | null {
+  const host = (window as unknown as { wails?: AndroidHost }).wails;
+  return typeof host?.openExternal === "function" ? (host as Required<AndroidHost>) : null;
+}
+
 export async function openExternalURL(url: string): Promise<void> {
+  const android = androidHost();
+  if (android) {
+    // The Wails browser call starts xdg-open there, which does not exist.
+    if (!(await android.openExternal(url))) throw appError("internal", t("No app on this device can open this link"));
+    return;
+  }
   const { Browser } = await runtime();
   await Browser.OpenURL(url);
+}
+
+// openWailsStreams returns the constructor of Wails streams, with a transport that works on this platform.
+export async function openWailsStreams(): Promise<WailsRuntime["Stream"]> {
+  const { Stream } = await runtime();
+  if (androidHost()) {
+    const { StreamRequest } = await bindings();
+    installAndroidStreams(StreamRequest);
+  }
+  return Stream;
 }
 
 export class WailsChannel {

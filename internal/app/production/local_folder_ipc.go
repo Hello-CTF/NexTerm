@@ -181,7 +181,7 @@ func registerLocalFolderCommands(dispatcher *ipc.Dispatcher) error {
 			return err
 		}
 	}
-	return nil
+	return registerMobileSaveCommands(dispatcher)
 }
 
 // listLocalFolder walks a user-picked folder for upload: RelativePath always uses forward slashes

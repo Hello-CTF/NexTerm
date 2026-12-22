@@ -213,16 +213,22 @@ export async function dropLocalFiles(args: {
 // upload on Android, whose system picker returns no folder path.
 export async function pickMultiFileUpload(args: { sessionId: string; dir: string; knownSiblings?: FileEntryDto[] }): Promise<void> {
   const pushToast = useUi.getState().pushToast;
+  let paths: string[] = [];
+  let enqueued = false;
   try {
-    const paths = await pickLocalFiles();
+    paths = await pickLocalFiles();
     if (paths.length === 0) return;
-    await enqueueUploadWithConflicts({
+    enqueued = await enqueueUploadWithConflicts({
       ...args,
       items: paths.map((localPath) => ({ name: baseName(localPath), localPath })),
       refreshDir: args.dir,
     });
   } catch (e) {
     pushToast("error", t("Upload failed: {value}", { value: describeError(e) }));
+  } finally {
+    if (!enqueued) {
+      for (const path of paths) await dropStaged(path).catch(() => undefined);
+    }
   }
 }
 

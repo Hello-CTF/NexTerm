@@ -672,7 +672,7 @@ jobs:
             SDKMANAGER="$(command -v sdkmanager)"
           fi
           "$SDKMANAGER" --version
-          "$SDKMANAGER" "platform-tools" "platforms;android-35" "build-tools;35.0.0"
+          "$SDKMANAGER" "platform-tools" "platforms;android-36.1" "build-tools;36.0.0"
           if [ "${{ steps.android-sdk-cache.outputs.cache-hit }}" != "true" ]; then
             "$SDKMANAGER" "ndk;26.3.11579264"
           fi

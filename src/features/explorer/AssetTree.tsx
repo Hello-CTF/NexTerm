@@ -1388,7 +1388,7 @@ export function AssetTree() {
       </div>
 
       <button
-        className="mx-1.5 mb-1 mt-auto flex h-[32px] shrink-0 items-center gap-2 rounded-md border border-transparent px-2.5 text-[12.5px] text-neutral-400 transition-colors hover:bg-neutral-800/70 hover:text-neutral-100"
+        className="mx-1.5 mb-1 mt-auto flex h-[32px] pointer-coarse:h-10 shrink-0 items-center gap-2 rounded-md border border-transparent px-2.5 text-[12.5px] text-neutral-400 transition-colors hover:bg-neutral-800/70 hover:text-neutral-100"
         title={tr("Open command snippets")}
         onClick={() => setSnippetsOpen(true)}
       >
@@ -2028,7 +2028,7 @@ function GroupNode({
         } : undefined}
       >
         <button
-          className="flex min-w-0 flex-auto items-center gap-1 text-left"
+          className="flex min-w-0 flex-auto items-center gap-1 text-left pointer-coarse:-my-px pointer-coarse:self-stretch"
           onClick={() => toggleCollapsed(group.id)}
         >
           {open ? (

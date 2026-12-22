@@ -4,7 +4,8 @@
 import { useUi } from "../../app/store";
 import { terminalApi } from "../../ipc/commands";
 import { announceMobileSave } from "../../ui/dialogs";
-import { isAndroidShell } from "../../ui/mobileDownload";
+import { ANDROID_PUBLIC_FOLDER, isAndroidShell, publishRecordedFile, shareAction } from "../../ui/mobileDownload";
+import { t } from "../../i18n";
 
 type UiState = ReturnType<typeof useUi.getState>;
 
@@ -26,18 +27,30 @@ export async function startRecordingTo(tabId: string, path: string, name: string
   } catch {
     // The tab may have closed meanwhile; the checks below find that out.
   }
-  publishWhenEnded(tabId, path, name, first);
+  // The terminal keeps showing the path of a failed recording, so that file stays where it was written.
+  publishWhenEnded(tabId, first, (failed) => void announceMobileSave(path, name, { keepPrivate: failed })).start();
 }
 
-function publishWhenEnded(tabId: string, path: string, name: string, first: number): void {
+// resumeRecordingPublish publishes a recording an earlier page started, once it has ended. The backend knows whether
+// it still runs; this page has not heard of it yet.
+export function resumeRecordingPublish(tabId: string, path: string, name: string): void {
+  publishWhenEnded(tabId, 1, () => {
+    void publishRecordedFile(path, name).then((share) => {
+      const { pushToast } = useUi.getState();
+      if (share.published) pushToast("success", t("Saved to {path}", { path: ANDROID_PUBLIC_FOLDER }), shareAction(share));
+      else pushToast("error", t("Not copied to {folder}; still in the app folder: {names}", { names: name, folder: ANDROID_PUBLIC_FOLDER }), shareAction(share));
+    });
+  }).ask();
+}
+
+function publishWhenEnded(tabId: string, first: number, publish: (failed: boolean) => void): { start: () => void; ask: () => void } {
   let done = false;
   let checking = false;
   const finish = (failed: boolean) => {
     if (done) return;
     done = true;
     unsubscribe();
-    // The terminal keeps showing the path of a failed recording, so that file stays where it was written.
-    void announceMobileSave(path, name, { keepPrivate: failed });
+    publish(failed);
   };
   // The view of the terminal is gone. The backend forgets a closed tab after it closed the recording file; a tab it
   // still knows (detached, or another view has it) keeps recording and is asked again.
@@ -67,5 +80,5 @@ function publishWhenEnded(tabId: string, path: string, name: string, first: numb
     else if (!tabOpen(state, tabId)) void checkClosed();
   };
   const unsubscribe = useUi.subscribe(check);
-  check(useUi.getState());
+  return { start: () => check(useUi.getState()), ask: () => void checkClosed() };
 }
