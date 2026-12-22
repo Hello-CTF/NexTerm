@@ -100,6 +100,8 @@ async function speak(target: HTMLElement, text: string, during?: () => void) {
 }
 
 beforeEach(() => {
+  // jsdom has no text layout, which CodeMirror measures from a later animation frame.
+  Object.defineProperty(Range.prototype, "getClientRects", { configurable: true, value: () => [] });
   mocks.settings.cleanup = "off";
   mocks.settings.terminalEnter = true;
   mocks.cleanup.mockReset().mockResolvedValue({ text: "Tidy text.", applied: true });
