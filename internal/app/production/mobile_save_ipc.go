@@ -17,6 +17,7 @@ import (
 	"github.com/Hello-CTF/NexTerm/internal/platform"
 	"github.com/Hello-CTF/NexTerm/internal/store"
 	"github.com/Hello-CTF/NexTerm/internal/store/query"
+	"github.com/Hello-CTF/NexTerm/internal/vault"
 )
 
 // Variables so tests can stand in for an Android host; both return nil everywhere else.
@@ -274,7 +275,7 @@ func pickedKeyReferenced(ctx context.Context, database *store.Store, folder stri
 	}
 	q := query.Use(database.GORM())
 	pattern := "%/wails-picker/" + strings.NewReplacer("%", "", "_", "").Replace(filepath.Base(folder)) + "/%"
-	assets, err := q.AssetRow.WithContext(ctx).Where(q.AssetRow.KeyPath.Like(pattern)).Count()
+	assets, err := q.AssetRow.WithContext(ctx).Where(q.AssetRow.KeyPath.Like(pattern), q.AssetRow.DeletedAt.IsNull()).Count()
 	if err != nil || assets > 0 {
 		return true
 	}
@@ -284,4 +285,67 @@ func pickedKeyReferenced(ctx context.Context, database *store.Store, folder stri
 	}
 	keys, err := q.CredentialRow.WithContext(ctx).Where(q.CredentialRow.Kind.Eq("private_key")).Count()
 	return err != nil || keys > 0
+}
+
+// sweepKeptKeysOnUnlock deletes the kept key copies of deleted hosts and credentials. A credential hides its path, so
+// this waits until the vault is open.
+func sweepKeptKeysOnUnlock(credentialVault *vault.Vault, database *store.Store) {
+	picked := pickedFiles()
+	if picked == nil {
+		return
+	}
+	started := time.Now().Add(-time.Second)
+	sweep := func() { sweepKeptKeys(context.Background(), picked, credentialVault, database, started) }
+	credentialVault.AddUnlockListener(func() { go sweep() })
+	if credentialVault.Status().Unlocked {
+		go sweep()
+	}
+}
+
+func sweepKeptKeys(ctx context.Context, picked *platform.PickedFiles, credentialVault *vault.Vault, database *store.Store, started time.Time) {
+	paths, err := savedKeyPaths(ctx, credentialVault, database)
+	if err == nil {
+		err = picked.SweepKept(started, paths)
+	}
+	if err != nil {
+		slog.Warn("unused key copies were not deleted", "error", err)
+	}
+}
+
+// savedKeyPaths returns every saved text that can hold the path of a key file. It fails when one cannot be read, so
+// that a key still in use is never taken for an unused one.
+func savedKeyPaths(ctx context.Context, credentialVault *vault.Vault, database *store.Store) ([]string, error) {
+	q := query.Use(database.GORM())
+	var paths []string
+	assets, err := q.AssetRow.WithContext(ctx).Where(q.AssetRow.DeletedAt.IsNull()).Find()
+	if err != nil {
+		return nil, err
+	}
+	for _, row := range assets {
+		paths = append(paths, row.OptionsJSON)
+		if row.KeyPath != nil {
+			paths = append(paths, *row.KeyPath)
+		}
+	}
+	groups, err := q.AssetGroupRow.WithContext(ctx).Where(q.AssetGroupRow.DefaultKeyPath.IsNotNull()).Find()
+	if err != nil {
+		return nil, err
+	}
+	for _, row := range groups {
+		paths = append(paths, *row.DefaultKeyPath)
+	}
+	credentials, err := q.CredentialRow.WithContext(ctx).Where(q.CredentialRow.Kind.Eq(vault.KindPrivateKey)).Find()
+	if err != nil {
+		return nil, err
+	}
+	for _, row := range credentials {
+		plaintext, err := credentialVault.DecryptCredentialString(ctx, *row)
+		if err != nil {
+			return nil, err
+		}
+		if payload := vault.ParsePrivateKeyPayload(plaintext); payload.File != nil {
+			paths = append(paths, *payload.File)
+		}
+	}
+	return paths, nil
 }

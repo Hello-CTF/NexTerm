@@ -67,6 +67,9 @@ type revealedCredentialDTO struct {
 }
 
 func registerVaultCommands(dispatcher *ipc.Dispatcher, credentialVault *vault.Vault, database *store.Store, events ipc.Emitter, desktop bool) error {
+	if desktop {
+		sweepKeptKeysOnUnlock(credentialVault, database)
+	}
 	// The server vault is held open by its master key file, so locking or re-keying it from an account would
 	// desynchronize the shared vault from that file; only the desktop owns these commands.
 	desktopOnly := func(register func() error) func() error {

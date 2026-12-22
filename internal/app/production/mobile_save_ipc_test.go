@@ -13,6 +13,7 @@ import (
 	"github.com/Hello-CTF/NexTerm/internal/platform"
 	"github.com/Hello-CTF/NexTerm/internal/session"
 	"github.com/Hello-CTF/NexTerm/internal/store"
+	"github.com/Hello-CTF/NexTerm/internal/vault"
 )
 
 func useMobileSaves(t *testing.T) (*platform.MobileSaves, string) {
@@ -166,4 +167,64 @@ func TestPickedKeySavedByPathLeavesThePickerCache(t *testing.T) {
 	if err != nil || len(entries) != 1 || entries[0].Name() != "11" {
 		t.Fatalf("left in the cache: %v, %v", entries, err)
 	}
+}
+
+func TestKeptKeysAreDeletedOnceNothingRefersToThem(t *testing.T) {
+	picked, cache := usePickedFiles(t)
+	database, err := store.OpenInMemory(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = database.Close() })
+	credentialVault := vault.Load(t.Context(), database)
+	if err := credentialVault.InitMaster(t.Context(), "test password"); err != nil {
+		t.Fatal(err)
+	}
+	keep := func(name string) string {
+		key := filepath.Join(cache, name, "id_rsa")
+		writeLocalFile(t, key, "key")
+		kept, err := picked.Keep(key)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return kept
+	}
+	byHost, byCredential, byOptions, unused := keep("p1"), keep("p2"), keep("p3"), keep("p10")
+	host, auth := "h", "key"
+	options, _ := json.Marshal(map[string]string{"certPath": byOptions})
+	asset, err := database.AssetCreate(t.Context(), store.AssetInput{Kind: "ssh", Name: "a", Host: &host, AuthKind: &auth, KeyPath: &byHost, OptionsJSON: string(options)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := putProductionCredential(t.Context(), credentialVault, database, "", "k", vault.KindPrivateKey, vault.ReferencedPrivateKey(byCredential, nil).Encode()); err != nil {
+		t.Fatal(err)
+	}
+	later := time.Now().Add(time.Hour)
+	expect := func(step string, want map[string]bool) {
+		t.Helper()
+		for path, exists := range want {
+			if _, err := os.Stat(path); (err == nil) != exists {
+				t.Fatalf("%s: %s exists = %v, want %v", step, path, err == nil, exists)
+			}
+		}
+	}
+
+	sweepKeptKeys(t.Context(), picked, credentialVault, database, time.Now().Add(-time.Hour))
+	expect("copies of this run", map[string]bool{byHost: true, byCredential: true, byOptions: true, unused: true})
+
+	credentialVault.Lock()
+	sweepKeptKeys(t.Context(), picked, credentialVault, database, later)
+	expect("locked vault", map[string]bool{byHost: true, byCredential: true, byOptions: true, unused: true})
+
+	if err := credentialVault.UnlockMaster(t.Context(), "test password"); err != nil {
+		t.Fatal(err)
+	}
+	sweepKeptKeys(t.Context(), picked, credentialVault, database, later)
+	expect("open vault", map[string]bool{byHost: true, byCredential: true, byOptions: true, unused: false})
+
+	if err := database.AssetDelete(t.Context(), asset.ID); err != nil {
+		t.Fatal(err)
+	}
+	sweepKeptKeys(t.Context(), picked, credentialVault, database, later)
+	expect("deleted host", map[string]bool{byHost: false, byCredential: true, byOptions: false})
 }

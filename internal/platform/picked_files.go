@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 	"time"
 
@@ -141,6 +142,34 @@ func (p *PickedFiles) Sweep(before time.Time, keepOld func(path string) bool) er
 			continue
 		}
 		failed = errors.Join(failed, os.RemoveAll(path))
+	}
+	return failed
+}
+
+// SweepKept deletes the kept copies made before the given time that no saved path refers to anymore. A path refers to
+// a copy by the name of its folder, because Java and this process name the app data directory differently.
+func (p *PickedFiles) SweepKept(before time.Time, referenced []string) error {
+	if p == nil {
+		return nil
+	}
+	folders, err := os.ReadDir(p.keep)
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	var failed error
+	for _, folder := range folders {
+		info, err := folder.Info()
+		if err != nil || !info.ModTime().Before(before) {
+			continue
+		}
+		part := "/" + filepath.Base(p.keep) + "/" + folder.Name() + "/"
+		if slices.ContainsFunc(referenced, func(text string) bool { return strings.Contains(text, part) }) {
+			continue
+		}
+		failed = errors.Join(failed, os.RemoveAll(filepath.Join(p.keep, folder.Name())))
 	}
 	return failed
 }
