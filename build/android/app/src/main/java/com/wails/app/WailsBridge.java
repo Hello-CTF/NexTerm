@@ -123,6 +123,7 @@ public class WailsBridge {
     // The biometric prompt Go waits for, and the Activity that shows it. Main thread.
     private Object biometricPrompt;
     private Activity biometricOwner;
+    private final BiometricVault biometricVault = new BiometricVault(this);
 
     // Native methods - implemented in Go
     private static native void nativeInit(WailsBridge bridge);
@@ -180,6 +181,7 @@ public class WailsBridge {
     public void detach(Activity owner, WebView view) {
         // The prompt goes with its Activity and would never answer Go.
         if (biometricOwner == owner) finishBiometric(biometricPrompt, false, null);
+        biometricVault.detach(owner);
         if (webView == view) webView = null;
         if (activity == owner && insetsListenerView != null) {
             insetsListenerView.setOnApplyWindowInsetsListener(null);
@@ -850,7 +852,7 @@ public class WailsBridge {
      * cannot be initialized — callers MUST check for null and report the error.
      * The result is cached after the first call.
      */
-    private SharedPreferences securePrefs() {
+    synchronized SharedPreferences securePrefs() {
         if (securePrefsResolved) {
             return cachedSecurePrefs;
         }
@@ -908,6 +910,10 @@ public class WailsBridge {
     /** Read a value from secure storage. Returns JSON envelope with found/value. */
     public String secureGet(final String key) {
         try {
+            if (key != null && key.startsWith(BiometricVault.REQUEST_PREFIX)) {
+                String reply = biometricVault.handle(key.substring(BiometricVault.REQUEST_PREFIX.length()));
+                return new JSONObject().put("ok", true).put("found", true).put("value", reply).toString();
+            }
             SharedPreferences prefs = securePrefs();
             if (prefs == null) {
                 return "{\"ok\":false,\"error\":\"secure storage unavailable\"}";

@@ -214,6 +214,9 @@ function AppLockScreen() {
       const result = await biometricApi.unlock();
       if (!result.ok || !result.password) {
         setError(result.message ? translateMessage(result.message) : t("Verification failed. Unlock with your password."));
+        // A changed fingerprint or face set turns quick unlock off.
+        const status = await biometricApi.status().catch(() => null);
+        if (status && !status.hasMaterial) setBiometric(null);
         return;
       }
       await unlockAppWithPassword("vault", result.password);

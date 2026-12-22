@@ -127,6 +127,15 @@ static void nxSwizzleFullScreenWebViewLayout(void) {
 
 extern bool hasListeners(unsigned int);
 extern void processApplicationEvent(unsigned int, void* data);
+extern void nextermOpenURL(const char* url);
+
+// Go bounds and checks the links (cmd/nexterm-desktop/deep_link.go).
+static void nxOpenURLs(NSSet<UIOpenURLContext *> *contexts) {
+    for (UIOpenURLContext *context in contexts) {
+        const char *url = context.URL.absoluteString.UTF8String;
+        if (url) nextermOpenURL(url);
+    }
+}
 
 @interface WailsSceneDelegate : UIResponder <UIWindowSceneDelegate>
 @property (strong, nonatomic) UIWindow *window;
@@ -159,6 +168,12 @@ extern void processApplicationEvent(unsigned int, void* data);
         [appDelegate setValue:sceneWindow forKey:@"window"];
     }
     self.window = sceneWindow;
+    // The links that started the app; later ones arrive in openURLContexts.
+    nxOpenURLs(connectionOptions.URLContexts);
+}
+
+- (void)scene:(UIScene *)scene openURLContexts:(NSSet<UIOpenURLContext *> *)URLContexts {
+    nxOpenURLs(URLContexts);
 }
 
 - (void)sceneDidBecomeActive:(UIScene *)scene {

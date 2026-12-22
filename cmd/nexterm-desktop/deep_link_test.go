@@ -2,6 +2,7 @@ package main
 
 import (
 	"reflect"
+	"strings"
 	"testing"
 )
 
@@ -81,5 +82,37 @@ func TestDeepLinkRelayBuffersUntilConsumed(t *testing.T) {
 	relay.deliver("nexterm://connect/a-3")
 	if emitted != 1 {
 		t.Fatalf("emitted %d after ready", emitted)
+	}
+}
+
+func TestDeepLinkRelayBoundsUntrustedLinks(t *testing.T) {
+	var relay deepLinkRelay
+	longest := deepLinkScheme + strings.Repeat("a", maxDeepLinkLength-len(deepLinkScheme))
+	relay.deliver(longest)
+	relay.deliver(longest + "a")
+	for range 2 * maxPendingDeepLinks {
+		relay.deliver("nexterm://connect/a-1")
+	}
+	got := relay.consume()
+	if len(got) != maxPendingDeepLinks || got[0] != longest || got[1] != deepLinkScheme {
+		t.Fatalf("consume returned %d links starting with lengths %d and %d", len(got), len(got[0]), len(got[1]))
+	}
+
+	var emitted []string
+	relay.onEmit(func(url string) { emitted = append(emitted, url) })
+	relay.deliver(longest + "a")
+	if !reflect.DeepEqual(emitted, []string{deepLinkScheme}) {
+		t.Fatalf("emitted a link of %d bytes", len(emitted[0]))
+	}
+}
+
+func TestDeepLinkRelayForwardsEarlyAndLaterLinks(t *testing.T) {
+	var native, service deepLinkRelay
+	native.deliver("nexterm://connect/early")
+	native.forwardTo(&service)
+	native.deliver("nexterm://connect/later")
+	want := []string{"nexterm://connect/early", "nexterm://connect/later"}
+	if got := service.consume(); !reflect.DeepEqual(got, want) {
+		t.Fatalf("links = %v, want %v", got, want)
 	}
 }

@@ -2,6 +2,7 @@
 <resources>
     <string name="biometric_title">認証</string>
     <string name="biometric_subtitle">本人確認</string>
+    <string name="biometric_use_password">パスワードを使用</string>
     <string name="webview_outdated_title">Android System WebView を更新してください</string>
     <string name="webview_outdated_message">NexTerm には Android System WebView %1$d 以降が必要ですが、このデバイスは %2$s です。Google Play で更新するまで、一部の画面が正しく動作しない場合があります。</string>
     <string name="webview_outdated_update">更新</string>

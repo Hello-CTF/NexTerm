@@ -3,6 +3,7 @@
     <string name="app_name" translatable="false">NexTerm</string>
     <string name="biometric_title">Authenticate</string>
     <string name="biometric_subtitle">Confirm it\'s you</string>
+    <string name="biometric_use_password">Use password</string>
     <string name="webview_outdated_title">Update Android System WebView</string>
     <string name="webview_outdated_message">NexTerm needs Android System WebView %1$d or later, and this device has %2$s. Some screens may not work until you update it from Google Play.</string>
     <string name="webview_outdated_update">Update</string>

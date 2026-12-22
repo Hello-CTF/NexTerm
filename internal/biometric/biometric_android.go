@@ -3,100 +3,173 @@
 package biometric
 
 import (
-	"errors"
+	"encoding/base64"
+	"encoding/json"
 	"strings"
-	"sync"
+	"sync/atomic"
 	"time"
 
-	"github.com/Hello-CTF/NexTerm/internal/msg"
 	"github.com/wailsapp/wails/v3/pkg/application"
 )
 
-// The Android implementation reuses the wails mobile bridge: the unlock material (credential vault master password) is stored
-// in EncryptedSharedPreferences (encrypted with the Android Keystore master key), verification goes through
-// BiometricPrompt (biometrics or lock screen credential), and results flow back via the "common:biometric" event.
+// Wails offers no call for app methods of the Android host, so BiometricVault.java answers the requests that carry
+// this prefix through the secure storage call. The page has no access to it.
+const boundRequestPrefix = "nexterm-biometric:"
 
-const biometricEvent = "common:biometric"
+// boundEvent is {id, code, message}, sent when the prompt with that id ended; code is "" after a success. Events also
+// reach the page, so it never carries the material.
+const boundEvent = "common:biometricVault"
+
+// legacyEvent is the result of the Wails prompt, which is not bound to a key.
+const legacyEvent = "common:biometric"
 
 const authenticateTimeout = 2 * time.Minute
 
-var authenticateMu sync.Mutex
+var store = &boundStore{host: &androidHost{}}
 
-func Current() (Status, error) {
-	_, found, err := application.Android.SecureGet(materialAccount)
-	if err != nil {
-		// Keystore/encrypted storage init failure counts as capability unavailable; the password unlock path is not blocked
-		return Status{Available: false}, nil
-	}
-	return Status{Available: true, CanEvaluate: true, HasMaterial: found}, nil
+func Current() (Status, error) { return store.current() }
+
+func Unlock() (string, error) { return store.unlock() }
+
+func Enable(password string) error { return store.enable(password) }
+
+func Disable() error { return store.disable() }
+
+type androidHost struct {
+	sequence atomic.Int64
 }
 
-func Unlock() (string, error) {
-	value, found, err := application.Android.SecureGet(materialAccount)
+type boundRequest struct {
+	Op      string       `json:"op"`
+	ID      int64        `json:"id,omitempty"`
+	Purpose boundPurpose `json:"purpose,omitempty"`
+	Mode    boundMode    `json:"mode,omitempty"`
+	Target  boundTarget  `json:"target,omitempty"`
+	// Value is base64: JNI strings cannot carry every UTF-8 text unchanged.
+	Value string `json:"value,omitempty"`
+}
+
+type boundReply struct {
+	boundStatus
+	Code    string `json:"code"`
+	Message string `json:"message"`
+	Value   string `json:"value"`
+}
+
+func (h *androidHost) call(request boundRequest) (boundReply, error) {
+	payload, err := json.Marshal(request)
+	if err != nil {
+		return boundReply{}, err
+	}
+	raw, _, err := application.Android.SecureGet(boundRequestPrefix + string(payload))
+	if err != nil {
+		return boundReply{}, err
+	}
+	var reply boundReply
+	if err := json.Unmarshal([]byte(raw), &reply); err != nil {
+		return boundReply{}, err
+	}
+	if reply.Code != "" {
+		return boundReply{}, &hostError{Code: reply.Code, Message: reply.Message}
+	}
+	return reply, nil
+}
+
+func (h *androidHost) Status() (boundStatus, error) {
+	reply, err := h.call(boundRequest{Op: "status"})
+	return reply.boundStatus, err
+}
+
+func (h *androidHost) Prompt(purpose boundPurpose, mode boundMode) (int64, error) {
+	id := h.sequence.Add(1)
+	err := waitForEvent(boundEvent, func(data map[string]any) (bool, error) {
+		// JSON numbers arrive as float64.
+		if number, _ := data["id"].(float64); int64(number) != id {
+			return false, nil
+		}
+		code, _ := data["code"].(string)
+		if code == "" {
+			return true, nil
+		}
+		message, _ := data["message"].(string)
+		return true, &hostError{Code: code, Message: message}
+	}, func() error {
+		_, err := h.call(boundRequest{Op: "prompt", ID: id, Purpose: purpose, Mode: mode})
+		return err
+	})
+	if hostCode(err) == hostTimeout {
+		_, _ = h.call(boundRequest{Op: "cancel", ID: id})
+	}
+	return id, err
+}
+
+func (h *androidHost) Seal(prompt int64, value string) error {
+	_, err := h.call(boundRequest{Op: "finish", ID: prompt, Value: base64.StdEncoding.EncodeToString([]byte(value))})
+	return err
+}
+
+func (h *androidHost) Open(prompt int64) (string, error) {
+	reply, err := h.call(boundRequest{Op: "finish", ID: prompt})
 	if err != nil {
 		return "", err
 	}
-	if !found {
-		return "", ErrNoMaterial
-	}
-	if err := authenticate(evaluateReason); err != nil {
-		return "", err
-	}
-	return value, nil
+	value, err := base64.StdEncoding.DecodeString(reply.Value)
+	return string(value), err
 }
 
-func Enable(password string) error {
-	if password == "" {
-		return msg.New("The unlock material is empty")
-	}
-	return application.Android.SecureSet(materialAccount, password)
+func (h *androidHost) Remove(target boundTarget) error {
+	_, err := h.call(boundRequest{Op: "remove", Target: target})
+	return err
 }
 
-func Disable() error {
-	return application.Android.SecureDelete(materialAccount)
+func (h *androidHost) ReadLegacy() (string, bool, error) {
+	return application.Android.SecureGet(materialAccount)
 }
 
-// authenticate shows the system BiometricPrompt and waits synchronously for the result: the bridge is an async event,
-// so a one-shot listener is registered here and the result is collected via a channel; the mutex guarantees only one prompt is in flight.
-func authenticate(reason string) error {
-	authenticateMu.Lock()
-	defer authenticateMu.Unlock()
+func (h *androidHost) PromptLegacy() error {
+	return waitForEvent(legacyEvent, func(data map[string]any) (bool, error) {
+		if ok, _ := data["ok"].(bool); ok {
+			return true, nil
+		}
+		message, _ := data["error"].(string)
+		if strings.Contains(message, "no biometrics or device credential") {
+			return true, &hostError{Code: hostNotEnrolled}
+		}
+		return true, &hostError{Code: "system", Message: message}
+	}, func() error {
+		application.Android.BiometricAuthenticate(evaluateReason)
+		return nil
+	})
+}
+
+// waitForEvent listens for the outcome of start, which accept recognizes and reads. boundStore runs one at a time.
+func waitForEvent(name string, accept func(map[string]any) (bool, error), start func() error) error {
 	app := application.Get()
 	if app == nil {
 		return ErrUnavailable
 	}
 	result := make(chan error, 1)
-	cancel := app.Event.On(biometricEvent, func(event *application.CustomEvent) {
+	stop := app.Event.On(name, func(event *application.CustomEvent) {
 		data, _ := event.Data.(map[string]any)
-		if ok, _ := data["ok"].(bool); ok {
-			select {
-			case result <- nil:
-			default:
-			}
+		accepted, err := accept(data)
+		if !accepted {
 			return
 		}
-		message, _ := data["error"].(string)
 		select {
-		case result <- errors.New(authenticateErrorMessage(message)):
+		case result <- err:
 		default:
 		}
 	})
-	defer cancel()
-	application.Android.BiometricAuthenticate(reason)
+	defer stop()
+	if err := start(); err != nil {
+		return err
+	}
+	timer := time.NewTimer(authenticateTimeout)
+	defer timer.Stop()
 	select {
 	case err := <-result:
 		return err
-	case <-time.After(authenticateTimeout):
-		return msg.New("Biometric verification timed out. Try again.")
+	case <-timer.C:
+		return &hostError{Code: hostTimeout}
 	}
-}
-
-func authenticateErrorMessage(raw string) string {
-	if raw == "" {
-		return msg.T("Biometric verification failed")
-	}
-	if strings.Contains(raw, "no biometrics or device credential") {
-		return msg.T("The device has no biometrics or screen lock password enrolled. Unlock with a password.")
-	}
-	return raw
 }

@@ -2,6 +2,7 @@
 <resources>
     <string name="biometric_title">Аутентификация</string>
     <string name="biometric_subtitle">Подтвердите, что это вы</string>
+    <string name="biometric_use_password">Ввести пароль</string>
     <string name="webview_outdated_title">Обновите Android System WebView</string>
     <string name="webview_outdated_message">NexTerm требуется Android System WebView %1$d или новее, а на этом устройстве установлена версия %2$s. Пока вы не обновите его в Google Play, некоторые экраны могут не работать.</string>
     <string name="webview_outdated_update">Обновить</string>

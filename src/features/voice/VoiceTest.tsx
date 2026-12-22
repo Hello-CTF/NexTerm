@@ -1,6 +1,7 @@
 import { useRef } from "react";
 import { IconMic } from "./voiceIcon";
 import { t } from "../../i18n";
+import { useBuiltinSpeech } from "./builtinSpeech";
 import { VoicePanel } from "./VoicePanel";
 import { useVoiceInput } from "./useVoiceInput";
 import { defaultVoiceDeps, voiceActive, type VoiceDeps } from "./voiceSession";
@@ -59,6 +60,7 @@ export function VoiceTestControl({
   );
   const { controller, state } = useVoiceInput("chat", { deps: testDeps });
   const active = voiceActive(state.phase);
+  const builtin = useBuiltinSpeech();
 
   return (
     <div className="flex flex-col gap-1.5" data-setting="voice-test">
@@ -75,7 +77,7 @@ export function VoiceTestControl({
         <span className="nx-hint">
           {isRemoteProvider(draft.provider)
             ? t("Records up to {seconds} seconds with the current (unsaved) settings in the form and recognizes it; the result is not inserted anywhere.", { seconds: VOICE_TEST_SECONDS })
-            : t("Records up to {seconds} seconds with the browser's built-in recognition; the result is not inserted anywhere.", { seconds: VOICE_TEST_SECONDS })}
+            : builtin.test(VOICE_TEST_SECONDS)}
         </span>
       </span>
       <VoicePanel

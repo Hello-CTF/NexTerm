@@ -139,6 +139,10 @@ public class MainActivity extends AppCompatActivity {
 
         foldTracker = new WailsFoldTracker(this, bridge);
 
+        // A recreated Activity gets the intent of its first start again, whose link was already taken.
+        if (savedInstanceState == null) WailsDeepLinks.offer(getIntent(), null);
+        addOnNewIntentListener(intent -> WailsDeepLinks.offer(intent, bridge));
+
         // Set up WebView
         setupWebView(findViewById(R.id.webview));
 

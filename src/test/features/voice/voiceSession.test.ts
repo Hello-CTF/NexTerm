@@ -321,7 +321,7 @@ describe("voice state machine", () => {
     const { controller, recognizer } = setup({ provider: "browser" });
     (controller as unknown as { deps: VoiceDeps }).deps.browserSpeechAvailable = () => true;
     await controller.start();
-    expect(recognizer.start).toHaveBeenCalledWith("zh", expect.any(Function), expect.any(Function));
+    expect(recognizer.start).toHaveBeenCalledWith("zh", expect.any(Function), expect.any(Function), expect.any(Object));
     expect(controller.state.phase).toBe("recording");
     await controller.stop();
     expect(controller.state.raw).toBe("browser text");

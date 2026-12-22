@@ -97,7 +97,7 @@ function WebDekUnlockBanner() {
 // Native (desktop and mobile) vault-locked banner: the vault master password protects sync link secrets and credentials; locked means sync stalls;
 // after a successful unlock, the existing fireUnlocked → wake chain resumes sync automatically.
 // Biometric quick unlock is iOS/Android only: the unlock material is that master password (iOS stores it in the Keychain bound to the current Face ID set,
-// Android in Keystore-encrypted EncryptedSharedPreferences), verification goes through the system biometric prompt,
+// Android encrypts it with a Keystore key that only a successful prompt releases), verification goes through the system biometric prompt,
 // and success still takes the existing vault_unlock path; cancel/failure keeps the password input. Desktop has only the password unlock branch.
 const DONT_ASK_KEY = "nexterm.biometricUnlock.dontAsk";
 
@@ -175,6 +175,8 @@ function NativeVaultUnlockBanner() {
       const r = await biometricApi.unlock();
       if (!r.ok || !r.password) {
         setNotice(r.message ? translateMessage(r.message) : t("Verification failed. Unlock with your password."));
+        // A changed fingerprint or face set turns quick unlock off.
+        void qc.invalidateQueries({ queryKey: ["biometric-status"] });
         return;
       }
       await vaultApi.unlock(r.password);

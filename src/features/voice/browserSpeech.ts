@@ -2,7 +2,10 @@
 // (Chrome, Edge, Safari, and WebKit webviews such as the macOS app), and the browser vendor decides where the audio
 // is processed: Chrome sends it to Google, WebKit uses Apple's speech recognition.
 
-import type { VoiceCaptureErrorKind } from "./audioCapture";
+import { androidSpeechHost, createAndroidRecognizer } from "./androidSpeech";
+import { BrowserSpeechError, type BrowserRecognizer } from "./speechEngine";
+
+export { BrowserSpeechError, type BrowserRecognizer };
 
 interface SpeechAlternative {
   transcript: string;
@@ -38,21 +41,8 @@ function recognitionConstructor(): SpeechRecognitionConstructor | null {
 }
 
 export function browserSpeechAvailable(): boolean {
-  return recognitionConstructor() !== null;
-}
-
-export class BrowserSpeechError extends Error {
-  constructor(readonly kind: VoiceCaptureErrorKind | "network" | "no-speech" | "speech-service") {
-    super(kind);
-    this.name = "BrowserSpeechError";
-  }
-}
-
-export interface BrowserRecognizer {
-  start(language: string, onPartial: (text: string) => void, onError: (error: BrowserSpeechError) => void): void;
-  /** Stops listening and resolves with the transcript. */
-  stop(): Promise<string>;
-  abort(): void;
+  // Whether an Android device has a recognition service is only known after asking it; prepare() reports a missing one.
+  return androidSpeechHost() !== null || recognitionConstructor() !== null;
 }
 
 function speechErrorKind(code: string): BrowserSpeechError["kind"] {
@@ -74,6 +64,8 @@ function speechErrorKind(code: string): BrowserSpeechError["kind"] {
 }
 
 export function createBrowserRecognizer(): BrowserRecognizer {
+  const android = androidSpeechHost();
+  if (android) return createAndroidRecognizer(android);
   const Constructor = recognitionConstructor();
   let recognition: SpeechRecognitionLike | null = null;
   let finals: string[] = [];
