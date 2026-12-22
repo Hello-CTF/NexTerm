@@ -10,10 +10,11 @@ import {
   subscribeAccountOverrides,
   type AccountPreferenceStore,
 } from "./preferences";
+import type { SyncedPreferenceKey } from "./syncedPreferenceKeys";
 
 export interface SyncedPreferenceOptions<T> {
   /** The account preference key, declared in internal/account/preferences.go. */
-  key: string;
+  key: SyncedPreferenceKey;
   /** The device-local storage key used without a signed-in account. */
   localKey: string;
   /** Returns the value, or null when the stored value is not usable. */

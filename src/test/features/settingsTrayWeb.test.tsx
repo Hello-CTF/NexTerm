@@ -112,7 +112,7 @@ describe("default terminal mode settings", () => {
 });
 
 describe("terminal GPU acceleration settings", () => {
-  it("saves the selected mode to the account and updates the hint", async () => {
+  it("saves the selected mode on this device and updates the hint", async () => {
     const put = vi.fn().mockResolvedValue(undefined);
     registerAccountPreferenceStore({ getView: async () => ({ defaults: {}, overrides: {} }), putOverrides: put, deleteOverrides: async () => {} });
     mounted = mountWithClient(createElement(SettingsView));
@@ -126,7 +126,7 @@ describe("terminal GPU acceleration settings", () => {
     click(off);
     await waitForRendered(() => expect(off.getAttribute("aria-pressed")).toBe("true"));
 
-    expect(put).toHaveBeenCalledWith({ "terminal.gpuAcceleration": "off" });
+    expect(put).not.toHaveBeenCalled();
     expect(getTerminalPrefs().gpuAcceleration).toBe("off");
     expect(mounted.container.textContent).toContain("Always use compatibility rendering");
   });

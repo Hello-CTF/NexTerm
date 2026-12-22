@@ -137,4 +137,17 @@ describe("useWebAutoSync", () => {
     await flush();
     expect(mocks.runWebSync).toHaveBeenCalledTimes(2);
   });
+
+  it("sends edits made just before the page is hidden", async () => {
+    mocks.runWebSync.mockResolvedValue(result(0, 0));
+    view = mount(createElement(QueryClientProvider, { client: new QueryClient() }, createElement(Probe)));
+    await flush();
+    const before = mocks.runWebSync.mock.calls.length;
+    const state = vi.spyOn(document, "visibilityState", "get").mockReturnValue("hidden");
+    setHidden(true);
+    document.dispatchEvent(new Event("visibilitychange"));
+    await flush();
+    state.mockRestore();
+    expect(mocks.runWebSync.mock.calls.length).toBe(before + 1);
+  });
 });

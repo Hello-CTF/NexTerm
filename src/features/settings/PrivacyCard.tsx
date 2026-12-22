@@ -10,6 +10,7 @@ import { formatBytes } from "../../ui/format";
 import { IconRefresh, IconShield } from "../../ui/icons";
 import { useAuth } from "../auth/store";
 import { SummaryDialog } from "./SummaryDialog";
+import { SyncScopeBadge } from "./SyncScopeBadge";
 import { modelDisplayName } from "./privacyModel";
 import { t, translateMessage } from "../../i18n";
 import { joinSentences } from "../../ui/listText";
@@ -109,13 +110,16 @@ function PrivacyCardBody() {
         <IconShield size={15} className="text-neutral-400" />
         <span className="nx-card-title">{t("AI data masking")}</span>
         <span className="nx-badge">{t("Local processing")}</span>
+        {!WEB && <SyncScopeBadge scope="local" />}
       </div>
       <p className="nx-hint mb-1">
         {WEB
           ? t("Before sending to the AI, sensitive text is replaced with placeholders on this NexTerm server.")
           : t("Before sending to the AI, sensitive text is replaced with placeholders on this computer.")}
       </p>
-      <p className="nx-hint mb-3">{t("Only text is processed; images are not masked and are sent as they are.")}</p>
+      <p className="nx-hint mb-3">{t("Only text is processed; images are not masked and are sent as they are.")}
+        {!WEB && ` ${t("Masking does not sync: turn it on separately on each device, even when AI models arrive by sync.")}`}
+      </p>
       {error && <div role="alert" className="nx-alert nx-alert-danger mb-3 text-[12px]">{error}</div>}
       {!status || !config ? (
         <button type="button" className="nx-btn nx-btn-outline" onClick={() => void refresh()}>{t("Load privacy settings")}</button>

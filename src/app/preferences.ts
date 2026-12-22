@@ -14,6 +14,7 @@ import {
   isDefaultScheme,
 } from "../features/terminal/xtermTheme";
 import { ownError } from "../ui/errorText";
+import type { SyncedPreferenceKey, SyncedPreferenceValues } from "./syncedPreferenceKeys";
 
 const THEME_MODE_PREFERENCE_KEY = "appearance.themeMode";
 
@@ -41,8 +42,8 @@ export function desktopAccountPulled(status: { seq?: number; head?: string; last
 
 export interface AccountPreferenceStore {
   getView(): Promise<AccountPreferenceView>;
-  putOverrides(set: Record<string, unknown>): Promise<void>;
-  deleteOverrides(keys: string[]): Promise<void>;
+  putOverrides(set: SyncedPreferenceValues): Promise<void>;
+  deleteOverrides(keys: SyncedPreferenceKey[]): Promise<void>;
 }
 
 // createHttpPreferenceStore is the production account preference store; Web dynamically imports authApi,
@@ -148,6 +149,7 @@ function applyAccountView(view: AccountPreferenceView, seq: number): void {
   deviceOnlyPreferences = view.deviceOnly === true;
   accountViewPulled = view.pulled !== false;
   accountViewLoaded = true;
+  if (!deviceOnlyPreferences) adoptGpuAcceleration();
   syncThemePreferenceLayers();
   rebuildSnapshots();
   mirrorAppearanceOverrides();
@@ -417,11 +419,27 @@ export function normalizeMultilinePasteConfirm(value: unknown): TerminalMultilin
   return TERMINAL_DEFAULTS.confirmMultilinePaste;
 }
 
+// gpuAccelerationOwn is set once this device holds its own GPU choice: earlier versions synced it.
+type StoredTerminalPrefs = Partial<TerminalPrefs> & { gpuAccelerationOwn?: boolean };
+
+// Takes over the GPU choice the account last held for this device, once.
+function adoptGpuAcceleration(): void {
+  try {
+    const stored = localStorage.getItem(TERMINAL_CLOSE_STORAGE_KEY);
+    const local = stored ? JSON.parse(stored) as StoredTerminalPrefs : {};
+    if (local.gpuAccelerationOwn) return;
+    const held = accountOverrides[TERMINAL_GPU_ACCELERATION_KEY];
+    if (held !== undefined) local.gpuAcceleration = held as TerminalGpuAcceleration;
+    localStorage.setItem(TERMINAL_CLOSE_STORAGE_KEY, JSON.stringify({ ...local, gpuAccelerationOwn: true }));
+  } catch {
+  }
+}
+
 function loadTerminal(): TerminalPrefs {
-  let local: Partial<TerminalPrefs> = {};
+  let local: StoredTerminalPrefs = {};
   try {
     const raw = localStorage.getItem(TERMINAL_CLOSE_STORAGE_KEY);
-    local = raw ? (JSON.parse(raw) as Partial<TerminalPrefs>) : {};
+    local = raw ? (JSON.parse(raw) as StoredTerminalPrefs) : {};
   } catch {
     local = {};
   }
@@ -431,7 +449,9 @@ function loadTerminal(): TerminalPrefs {
   const defaultMode = terminalDefaultUsesAccount()
     ? accountOverrides[TERMINAL_DEFAULT_MODE_KEY] ?? accountDefaults[TERMINAL_DEFAULT_MODE_KEY]
     : local.defaultMode;
-  const gpu = preferenceValue<unknown>(TERMINAL_GPU_ACCELERATION_KEY, local.gpuAcceleration, TERMINAL_DEFAULTS.gpuAcceleration);
+  const gpu = local.gpuAccelerationOwn
+    ? local.gpuAcceleration ?? accountDefaults[TERMINAL_GPU_ACCELERATION_KEY]
+    : preferenceValue<unknown>(TERMINAL_GPU_ACCELERATION_KEY, local.gpuAcceleration, TERMINAL_DEFAULTS.gpuAcceleration);
   const links = preferenceValue<unknown>(TERMINAL_LINK_ACTIVATION_KEY, local.linkActivation, TERMINAL_DEFAULTS.linkActivation);
   const openMode = preferenceValue<unknown>(TERMINAL_LINK_OPEN_MODE_KEY, local.linkOpenMode, TERMINAL_DEFAULTS.linkOpenMode);
   const portDiscovery = preferenceValue<unknown>(TERMINAL_PORT_DISCOVERY_KEY, local.portDiscovery, TERMINAL_DEFAULTS.portDiscovery);
@@ -520,12 +540,8 @@ export function setTerminalGpuAcceleration(value: TerminalGpuAcceleration): void
   try {
     const stored = localStorage.getItem(TERMINAL_CLOSE_STORAGE_KEY);
     const local = stored ? JSON.parse(stored) as Partial<TerminalPrefs> : {};
-    localStorage.setItem(TERMINAL_CLOSE_STORAGE_KEY, JSON.stringify({ ...local, gpuAcceleration: value }));
+    localStorage.setItem(TERMINAL_CLOSE_STORAGE_KEY, JSON.stringify({ ...local, gpuAcceleration: value, gpuAccelerationOwn: true }));
   } catch {
-  }
-  if (accountStore) {
-    void accountStore.putOverrides({ [TERMINAL_GPU_ACCELERATION_KEY]: value }).catch(() => undefined);
-    patchAccountOverrideCache({ [TERMINAL_GPU_ACCELERATION_KEY]: value }, []);
   }
   for (const listener of terminalListeners) listener();
 }
@@ -812,7 +828,7 @@ function builtinAppearance(field: keyof AppearancePrefs): unknown {
   return DEFAULT_APPEARANCE[field];
 }
 
-const APPEARANCE_PREF_KEYS: Record<keyof AppearancePrefs, string> = {
+const APPEARANCE_PREF_KEYS: Record<keyof AppearancePrefs, SyncedPreferenceKey> = {
   uiFontPreset: "appearance.uiFontPreset",
   terminalFontSize: "appearance.terminalFontSize",
   terminalFontFamily: "appearance.terminalFontFamily",
@@ -830,7 +846,7 @@ const APPEARANCE_RESET_FIELDS = (Object.keys(APPEARANCE_PREF_KEYS) as (keyof App
 );
 
 // Phones and tablets sync their terminal font size under a separate key, so tuning it for a small screen never changes the desktop value and vice versa.
-function appearanceKey(field: keyof AppearancePrefs): string {
+function appearanceKey(field: keyof AppearancePrefs): SyncedPreferenceKey {
   return field === "terminalFontSize" && isMobileDevice()
     ? "appearance.mobileTerminalFontSize"
     : APPEARANCE_PREF_KEYS[field];
@@ -1010,7 +1026,7 @@ function commitAppearance(next: AppearancePrefs, options: { deferAccountWrite?: 
   }
   // Account-level override: after registration, written to the user_setting backend (M140) for cross-device sync
   if (accountStore && changedFields.length > 0) {
-    const set: Record<string, unknown> = {};
+    const set: SyncedPreferenceValues = {};
     for (const field of changedFields) set[appearanceKey(field)] = next[field];
     if (!options.deferAccountWrite) void accountStore.putOverrides(set).catch(() => undefined);
     patchAccountOverrideCache(set, []);
@@ -1136,7 +1152,7 @@ export function resetAppearancePrefs(): void {
     else localStorage.removeItem(APPEARANCE_KEY);
   } catch {
   }
-  const keys = [...APPEARANCE_RESET_FIELDS.map(appearanceKey), THEME_MODE_PREFERENCE_KEY];
+  const keys: SyncedPreferenceKey[] = [...APPEARANCE_RESET_FIELDS.map(appearanceKey), THEME_MODE_PREFERENCE_KEY];
   if (accountStore) {
     void accountStore.deleteOverrides(keys).catch(() => undefined);
   }

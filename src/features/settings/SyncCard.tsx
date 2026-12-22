@@ -33,6 +33,7 @@ import {
   transcriptPayload,
 } from "../auth/syncPayload";
 import { useUi } from "../../app/store";
+import { MERGED_PREFERENCE_KEYS } from "../../app/syncedPreferenceKeys";
 import { WEB_SYNC_ERROR_EVENT, WEB_SYNC_REQUEST_EVENT, WEB_SYNC_RESULT_EVENT } from "../../app/syncEvents";
 import { WEB } from "../../ipc/env";
 import { listenEvent } from "../../ipc/events";
@@ -47,7 +48,7 @@ import { EraseLocalDataCard } from "./EraseLocalDataCard";
 import { ServerSecurityLink } from "./ServerSecurityLink";
 import { showSettingsSection } from "./settingsNavigation";
 import { isImeKeyEvent } from "../../ui/imeKeyEvent";
-import { SYNC_AUTO_BADGE, SYNC_CONSOLE_TITLE, SYNC_INTERVAL_LABEL, SYNC_MERGE_GUIDE, SyncOptInSection } from "./syncOptIns";
+import { SYNC_AUTO_BADGE, SYNC_CONSOLE_TITLE, SYNC_INTERVAL_LABEL, SYNC_MERGE_GUIDE, SyncIgnoredNotice, SyncOptInSection, type SyncIgnoredCounts } from "./syncOptIns";
 import { ForeignCronSection } from "./syncForeignCron";
 import { COMPARE_KIND_LABELS, CompareDetails, type UndecryptableAction } from "./syncCompareRows";
 import {
@@ -1031,6 +1032,7 @@ function DesktopSyncConsole() {
       </p>
 
       {kindOptIn && <SyncOptInSection value={kindOptIn} busy={optInBusy} onChange={(patch) => void updateKindOptIn(patch)} />}
+      {kindOptIn && <SyncIgnoredNotice ignored={status?.ignored} value={kindOptIn} busy={optInBusy} onChange={(patch) => void updateKindOptIn(patch)} />}
       {kindOptIn?.cron && <ForeignCronSection />}
 
       {status?.lastError && !status.paused && !status.vaultLocked && (
@@ -1121,6 +1123,7 @@ interface RemoteState {
   objects: RemoteObject[];
   undecryptableIds: string[];
   undecryptableEntries: UndecryptableEntry[];
+  ignored: SyncIgnoredCounts;
   head: string;
   maxSeq: number;
 }
@@ -1543,6 +1546,15 @@ async function decodeRemoteObject(entry: { id: string; seq: number; blob_hash: s
   return { ...base, name: p.name ?? entry.id, updatedAt: p.updatedAt ?? 0, deletedAt: p.deletedAt ?? null };
 }
 
+function ignoredCounts(objects: Iterable<RemoteObject>, optIn: SyncKindOptIn): SyncIgnoredCounts {
+  const counts: SyncIgnoredCounts = {};
+  for (const { kind } of objects) {
+    const key = OPT_IN_BY_KIND[kind];
+    if (key && !optIn[key]) counts[key] = (counts[key] ?? 0) + 1;
+  }
+  return counts;
+}
+
 type SyncIds = Awaited<ReturnType<typeof syncV2Api.ids>>;
 
 async function loadRemoteObjects(dek: Uint8Array, optIn: SyncKindOptIn, idsOverride?: SyncIds): Promise<RemoteState> {
@@ -1553,7 +1565,7 @@ async function loadRemoteObjects(dek: Uint8Array, optIn: SyncKindOptIn, idsOverr
   if (ids.unchanged && cache?.undecryptableIds.length) ids = await syncV2Api.ids();
   if (ids.unchanged && cache) {
     const objects = [...cache.objects.values()].filter((object) => remoteKindVisible(object.kind, object.plaintext, optIn));
-    return { objects, undecryptableIds: cache.undecryptableIds, undecryptableEntries: cache.undecryptableEntries, head: ids.head, maxSeq: ids.max_seq };
+    return { objects, undecryptableIds: cache.undecryptableIds, undecryptableEntries: cache.undecryptableEntries, ignored: ignoredCounts(cache.objects.values(), optIn), head: ids.head, maxSeq: ids.max_seq };
   }
 
   const next = new Map<string, RemoteObject>();
@@ -1598,7 +1610,7 @@ async function loadRemoteObjects(dek: Uint8Array, optIn: SyncKindOptIn, idsOverr
   }
   remoteCaches.set(dek, { head: ids.head, objects: next, undecryptableIds, undecryptableEntries });
   const objects = [...next.values()].filter((object) => remoteKindVisible(object.kind, object.plaintext, optIn));
-  return { objects, undecryptableIds, undecryptableEntries, head: ids.head, maxSeq: ids.max_seq };
+  return { objects, undecryptableIds, undecryptableEntries, ignored: ignoredCounts(next.values(), optIn), head: ids.head, maxSeq: ids.max_seq };
 }
 
 type RowState = "local-only" | "remote-only" | "same" | "local-newer" | "remote-newer" | "local-deleted" | "remote-deleted" | "remote-undecryptable";
@@ -1734,6 +1746,7 @@ interface Snapshot {
   undecryptableIds: string[];
   undecryptableEntries: UndecryptableEntry[];
   warnings: string[];
+  ignored: SyncIgnoredCounts;
   head: string;
   maxSeq: number;
 }
@@ -1777,6 +1790,7 @@ function snapshotFromParts(local: LocalCollection, remote: RemoteState): Snapsho
       local.entities.some((entity) => entity.id === id)
         ? tr("Server data {id} failed to decrypt, so automatic overwrite was skipped. In the comparison details, you can manually confirm repairing it with this device's copy that has the same ID.", { id })
         : tr("Server data {id} failed to decrypt and was skipped. No local copy with the same ID: retry reading or clear the server copy in comparison details, or re-sync from a device that holds the right data key", { id }))],
+    ignored: remote.ignored,
     head: remote.head,
     maxSeq: remote.maxSeq,
   };
@@ -1787,6 +1801,7 @@ function remoteStateFromSnapshot(snapshot: Snapshot): RemoteState {
     objects: snapshot.remote,
     undecryptableIds: snapshot.undecryptableIds,
     undecryptableEntries: snapshot.undecryptableEntries,
+    ignored: snapshot.ignored,
     head: snapshot.head,
     maxSeq: snapshot.maxSeq,
   };
@@ -1797,12 +1812,17 @@ async function loadSnapshot(dek: Uint8Array, optIn: SyncKindOptIn, idsOverride?:
   return snapshotFromParts(local, remote);
 }
 
+// The server merges these lists on apply and raises the revision when the result is worth sending back.
+function isMergedPreference(r: { kind: string; id: string }): boolean {
+  return r.kind === "preference" && MERGED_PREFERENCE_KEYS.some((key) => r.id === `preference:${key}`);
+}
+
 function computeApplySet(local: LocalEntity[], remote: RemoteObject[]): RemoteObject[] {
   return orderApplySet(remote.filter((r) => {
     const l = local.find((entity) => entity.id === r.id);
     if (!l) return true;
     if (l.payloadHash === r.payloadHash) return false;
-    return !localWins(l, r);
+    return isMergedPreference(r) || !localWins(l, r);
   }));
 }
 
@@ -1849,6 +1869,9 @@ export async function runWebSync(
 
   const applySet = computeApplySet(snapshot.local, snapshot.remote);
   let applied = 0;
+  // Lists of a newer version that could not be merged: pushing the local list would drop what they hold.
+  const unread = new Set<string>();
+  const winnersNow = () => computeWinners(snapshot.local, snapshot.remote, snapshot.undecryptableIds).filter((object) => !unread.has(object.id));
   for (let i = 0; i < applySet.length; i += 256) {
     if (!(await optInMatches(optIn, shouldContinue))) return null;
     const result = await syncApi.applyObjects(
@@ -1861,20 +1884,21 @@ export async function runWebSync(
     applied += result.applied;
     for (const object of result.objects) {
       if (object.warning) operationWarnings.push(`${object.id}: ${translateMessage(object.warning)}`);
+      if (object.result === "skipped" && object.warning && isMergedPreference(object)) unread.add(object.id);
     }
   }
   // Applying changes only the local replica; the cloud head and objects are unchanged.
   if (applySet.length > 0) await reloadLocal();
   if (!(await optInMatches(optIn, shouldContinue))) return null;
 
-  let winners = computeWinners(snapshot.local, snapshot.remote, snapshot.undecryptableIds);
+  let winners = winnersNow();
   let pushed = 0;
   if (winners.length > 0) {
     const fresh = await syncV2Api.ids();
     if (!(await optInMatches(optIn, shouldContinue))) return null;
     if (fresh.head !== snapshot.head) {
       await reloadRemote(fresh);
-      winners = computeWinners(snapshot.local, snapshot.remote, snapshot.undecryptableIds);
+      winners = winnersNow();
     }
     if (winners.length > 0) {
       let response: Awaited<ReturnType<typeof syncV2Api.push>>;
@@ -1885,7 +1909,7 @@ export async function runWebSync(
         if (!(e instanceof AuthApiError && e.status === 409)) throw e;
         const latest = await syncV2Api.ids();
         await reloadRemote(latest);
-        winners = computeWinners(snapshot.local, snapshot.remote, snapshot.undecryptableIds);
+        winners = winnersNow();
         if (winners.length === 0) return { ...snapshot, applied, pushed: 0, lastSuccessAt: Date.now() };
         if (!(await optInMatches(optIn, shouldContinue))) return null;
         response = await syncV2Api.push(snapshot.head, await sealAll(dek, winners));
@@ -1894,7 +1918,7 @@ export async function runWebSync(
         const latest = await syncV2Api.ids();
         await reloadRemote(latest);
         remoteRefreshed = true;
-        winners = computeWinners(snapshot.local, snapshot.remote, snapshot.undecryptableIds);
+        winners = winnersNow();
         if (winners.length > 0) {
           if (!(await optInMatches(optIn, shouldContinue))) return null;
           response = await syncV2Api.push(snapshot.head, await sealAll(dek, winners));
@@ -1990,6 +2014,7 @@ function CompareConsole() {
   const [undecryptableIds, setUndecryptableIds] = useState<string[]>([]);
   const [undecryptableEntries, setUndecryptableEntries] = useState<UndecryptableEntry[]>([]);
   const [collectWarnings, setCollectWarnings] = useState<string[]>([]);
+  const [ignored, setIgnored] = useState<SyncIgnoredCounts>({});
   const [refreshBusy, setRefreshBusy] = useState(false);
   const [repairBusyId, setRepairBusyId] = useState<string | null>(null);
   const [optInBusy, setOptInBusy] = useState(false);
@@ -2014,6 +2039,7 @@ function CompareConsole() {
         setUndecryptableIds(snapshot.undecryptableIds);
         setUndecryptableEntries(snapshot.undecryptableEntries);
         setCollectWarnings(snapshot.warnings);
+        setIgnored(snapshot.ignored);
       })
       .catch((e: unknown) => {
         if (seq === loadSeqRef.current && epoch === optInEpochRef.current) setError(describeError(e));
@@ -2046,6 +2072,7 @@ function CompareConsole() {
       setUndecryptableIds(result.undecryptableIds);
       setUndecryptableEntries(result.undecryptableEntries);
       setCollectWarnings(result.warnings);
+      setIgnored(result.ignored);
       setLastSuccessAt(result.lastSuccessAt);
       setError(null);
       setRepairError(null);
@@ -2211,6 +2238,7 @@ function CompareConsole() {
       </p>
 
       {kindOptIn && <SyncOptInSection value={kindOptIn} busy={optInBusy} onChange={(patch) => void updateKindOptIn(patch)} />}
+      {kindOptIn && <SyncIgnoredNotice ignored={ignored} value={kindOptIn} busy={optInBusy} onChange={(patch) => void updateKindOptIn(patch)} />}
       {kindOptIn?.cron && <ForeignCronSection />}
 
       {error && (

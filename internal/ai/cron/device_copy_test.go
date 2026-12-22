@@ -82,7 +82,10 @@ func TestCopiedDatabaseGetsANewDeviceID(t *testing.T) {
 	if err != nil || len(due) != 0 {
 		t.Fatalf("copied database would run %d jobs (err=%v)", len(due), err)
 	}
-	adopted, err := jobs.Adopt(ctx, "job-1", now)
+	if err := db.GORM().Create(&store.ConversationRow{ID: "s", ScopeJSON: "{}"}).Error; err != nil {
+		t.Fatal(err)
+	}
+	adopted, err := jobs.Adopt(ctx, "job-1", "", now)
 	if err != nil {
 		t.Fatal(err)
 	}

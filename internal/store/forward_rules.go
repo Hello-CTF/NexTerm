@@ -260,6 +260,50 @@ func (s *Store) ForwardRuleSetAutoStart(ctx context.Context, id string, autoStar
 	return row, nil
 }
 
+// ForwardRulePutSynced stores a rule that another device of the account saved. A new rule does not start by itself
+// here; an existing one keeps this device's choice. It fails while the asset is not on this device.
+func (s *Store) ForwardRulePutSynced(ctx context.Context, row ForwardRuleRow) error {
+	normalized, err := normalizeForwardRuleInput(ForwardRuleInput{
+		ID: row.ID, AssetID: row.AssetID, Name: row.Name, ListenPort: row.ListenPort, TargetHost: row.TargetHost, TargetPort: row.TargetPort,
+	})
+	if err != nil {
+		return err
+	}
+	if err := EnsureID(normalized.ID); err != nil {
+		return err
+	}
+	owner := ipc.OwnerID(ctx)
+	err = s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		if err := s.forwardRuleAssetAvailable(ctx, tx, normalized.AssetID); err != nil {
+			return err
+		}
+		rule := s.q.ForwardRuleRow
+		existing, err := s.queryOn(tx, rule.WithContext(ctx)).Where(rule.ID.Eq(normalized.ID)).First()
+		if isNoRows(err) {
+			return s.queryOn(tx, rule.WithContext(ctx)).Create(&ForwardRuleRow{
+				ID: normalized.ID, OwnerID: owner, AssetID: normalized.AssetID, Name: normalized.Name,
+				ListenPort: normalized.ListenPort, TargetHost: normalized.TargetHost, TargetPort: normalized.TargetPort,
+				CreatedAt: row.CreatedAt, UpdatedAt: row.UpdatedAt,
+			})
+		}
+		if err != nil {
+			return err
+		}
+		if existing.OwnerID != owner {
+			return notFound(msg.T("Forwarding rule"))
+		}
+		_, err = s.queryOn(tx, rule.WithContext(ctx)).Where(rule.ID.Eq(normalized.ID)).UpdateColumns(map[string]any{
+			"asset_id": normalized.AssetID, "name": normalized.Name, "listen_port": normalized.ListenPort,
+			"target_host": normalized.TargetHost, "target_port": normalized.TargetPort, "updated_at": row.UpdatedAt,
+		})
+		return err
+	})
+	if err != nil {
+		return dbError(err)
+	}
+	return nil
+}
+
 func (s *Store) ForwardRuleDelete(ctx context.Context, id string) error {
 	rule := s.q.ForwardRuleRow
 	info, err := rule.WithContext(ctx).

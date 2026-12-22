@@ -3108,7 +3108,7 @@ export function AssetEditor({
   const saveAsTemplate = async () => {
     const templateName = (await promptText(tr("Template name"), name.trim()))?.trim();
     if (!templateName) return;
-    useConnectTemplates.getState().add({
+    const saved = useConnectTemplates.getState().add({
       name: templateName,
       kind: groupKind,
       port: validateAssetPort(port) === null ? port : 22,
@@ -3126,6 +3126,13 @@ export function AssetEditor({
       encoding,
       envText,
     });
+    if (!saved) {
+      pushToast("error", tr("This host type cannot be saved as a template"));
+      return;
+    }
+    if ((keyPath && !saved.keyPath) || (certPath && !saved.certPath)) {
+      pushToast("info", tr("The picked file is only a temporary copy, so the template does not keep its path. Store the key in the vault to reuse it."));
+    }
     pushToast("success", tr("Saved as template \"{templateName}\"", { templateName }));
   };
 

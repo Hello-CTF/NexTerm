@@ -7,6 +7,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/Hello-CTF/NexTerm/internal/ids"
 	"github.com/Hello-CTF/NexTerm/internal/msg"
 	"github.com/Hello-CTF/NexTerm/internal/store"
 	"github.com/Hello-CTF/NexTerm/internal/store/query"
@@ -181,44 +182,37 @@ func syncedContentChanged(current store.CronJob, job SyncedJob) bool {
 // Adopt binds a job of another device to this device, for example after
 // moving to a new installation; the job then runs here and, once synced,
 // nowhere else. It is rescheduled from now.
-func (s *SQLStore) Adopt(ctx context.Context, id string, now time.Time) (Job, error) {
+//
+// Conversations do not sync, and a conversation keeps the target it was created
+// with. A job whose conversation is not here gets a new one with scope, the
+// target the user chose; without one the job is refused (ErrNoConversation).
+func (s *SQLStore) Adopt(ctx context.Context, id, scope string, now time.Time) (Job, error) {
 	if err := s.validateAccess(ctx); err != nil {
 		return Job{}, err
 	}
 	var adopted Job
 	err := s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		cronJob := query.Use(tx).CronJob
-		current, err := cronJob.WithContext(ctx).
-			Where(cronJob.ID.Eq(id)).
-			Where(s.ownerConditions(ctx, cronJob.TableName())...).
-			First()
-		if errors.Is(err, gorm.ErrRecordNotFound) {
-			return ErrNotFound
-		}
+		current, err := s.idleJob(ctx, tx, id)
 		if err != nil {
 			return err
-		}
-		if current.RunID != "" {
-			return ErrJobRunning
 		}
 		next, err := nextRun(SyncedJob{Schedule: current.Schedule, Timezone: current.Timezone}, now)
 		if err != nil {
 			return err
 		}
-		stamp := max(timeMS(now), current.ConfigUpdatedAt+1, current.UpdatedAt+1)
-		info, err := cronJob.WithContext(ctx).
-			Where(cronJob.ID.Eq(id), cronJob.Revision.Eq(current.Revision), cronJob.RunID.Eq("")).
-			Where(s.ownerConditions(ctx, cronJob.TableName())...).
-			UpdateColumns(map[string]any{
-				"device_id": s.device.ID, "device_name": s.device.Name, "config_updated_at": stamp, "updated_at": stamp,
-				"revision": current.Revision + 1, "next_run_at": timeMS(next), "retry_at": nil, "circuit_open_until": nil,
-			})
+		sessionID, err := localConversation(ctx, tx, current, scope, now)
 		if err != nil {
 			return err
 		}
-		if info.RowsAffected != 1 {
-			return ErrConflict
+		stamp := max(timeMS(now), current.ConfigUpdatedAt+1, current.UpdatedAt+1)
+		if err := s.updateIdleJob(ctx, tx, current, map[string]any{
+			"session_id": sessionID,
+			"device_id":  s.device.ID, "device_name": s.device.Name, "config_updated_at": stamp, "updated_at": stamp,
+			"revision": current.Revision + 1, "next_run_at": timeMS(next), "retry_at": nil, "circuit_open_until": nil,
+		}); err != nil {
+			return err
 		}
+		current.SessionID = sessionID
 		current.DeviceID, current.DeviceName, current.ConfigUpdatedAt, current.UpdatedAt = s.device.ID, s.device.Name, stamp, stamp
 		current.Revision++
 		current.NextRunAt = timeMS(next)
@@ -227,6 +221,102 @@ func (s *SQLStore) Adopt(ctx context.Context, id string, now time.Time) (Job, er
 		return nil
 	})
 	return adopted, err
+}
+
+// StartAdopted schedules an adopted job from now, once the account has confirmed the adoption: an occurrence that was
+// due before belongs to the previous device. A job without a later occurrence is disabled.
+func (s *SQLStore) StartAdopted(ctx context.Context, id string, now time.Time) error {
+	if err := s.validateAccess(ctx); err != nil {
+		return err
+	}
+	return s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		current, err := s.idleJob(ctx, tx, id)
+		if err != nil {
+			return err
+		}
+		assignments := map[string]any{"revision": current.Revision + 1}
+		next, err := nextRun(SyncedJob{Schedule: current.Schedule, Timezone: current.Timezone}, now)
+		switch {
+		case err == nil:
+			assignments["next_run_at"] = timeMS(next)
+		case !errors.Is(err, ErrInvalidSchedule):
+			return err
+		case current.Enabled:
+			stamp := max(timeMS(now), current.ConfigUpdatedAt+1, current.UpdatedAt+1)
+			assignments["enabled"], assignments["config_updated_at"], assignments["updated_at"] = false, stamp, stamp
+		default:
+			return nil
+		}
+		return s.updateIdleJob(ctx, tx, current, assignments)
+	})
+}
+
+func (s *SQLStore) idleJob(ctx context.Context, tx *gorm.DB, id string) (*store.CronJob, error) {
+	cronJob := query.Use(tx).CronJob
+	current, err := cronJob.WithContext(ctx).
+		Where(cronJob.ID.Eq(id)).
+		Where(s.ownerConditions(ctx, cronJob.TableName())...).
+		First()
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return nil, ErrNotFound
+	}
+	if err != nil {
+		return nil, err
+	}
+	if current.RunID != "" {
+		return nil, ErrJobRunning
+	}
+	return current, nil
+}
+
+func (s *SQLStore) updateIdleJob(ctx context.Context, tx *gorm.DB, current *store.CronJob, assignments map[string]any) error {
+	cronJob := query.Use(tx).CronJob
+	info, err := cronJob.WithContext(ctx).
+		Where(cronJob.ID.Eq(current.ID), cronJob.Revision.Eq(current.Revision), cronJob.RunID.Eq("")).
+		Where(s.ownerConditions(ctx, cronJob.TableName())...).
+		UpdateColumns(assignments)
+	if err != nil {
+		return err
+	}
+	if info.RowsAffected != 1 {
+		return ErrConflict
+	}
+	return nil
+}
+
+func conversationHere(ctx context.Context, tx *gorm.DB, job *store.CronJob) (ownerID string, found bool, err error) {
+	if OwnerKind(job.OwnerKind) == OwnerKindAccount {
+		ownerID = job.OwnerID
+	}
+	conversation := query.Use(tx).ConversationRow
+	count, err := conversation.WithContext(ctx).Where(conversation.ID.Eq(job.SessionID), conversation.OwnerID.Eq(ownerID)).Count()
+	return ownerID, count > 0, err
+}
+
+// HasConversation reports whether the job's conversation is on this device.
+func (s *SQLStore) HasConversation(ctx context.Context, job Job) (bool, error) {
+	_, found, err := conversationHere(ctx, s.db, &store.CronJob{SessionID: job.SessionID, OwnerID: job.OwnerID, OwnerKind: string(job.OwnerKind)})
+	return found, err
+}
+
+// localConversation returns the job's conversation if its owner has it here, or creates one named after the job.
+func localConversation(ctx context.Context, tx *gorm.DB, job *store.CronJob, scope string, now time.Time) (string, error) {
+	ownerID, found, err := conversationHere(ctx, tx, job)
+	if err != nil || found {
+		return job.SessionID, err
+	}
+	if scope == "" {
+		return "", ErrNoConversation
+	}
+	title := []rune(strings.TrimSpace(job.Name))
+	if len(title) == 0 {
+		title = []rune(strings.Join(strings.Fields(job.Prompt), " "))
+	}
+	if len(title) > 60 {
+		title = title[:60]
+	}
+	row := store.ConversationRow{ID: ids.New(), Title: string(title), ScopeJSON: scope, CreatedAt: timeMS(now), UpdatedAt: timeMS(now), OwnerID: ownerID}
+	return row.ID, query.Use(tx).ConversationRow.WithContext(ctx).Create(&row)
 }
 
 // DeleteSynced applies a synced deletion: the caller's job is removed unless

@@ -11,6 +11,7 @@ import {
   type StateRuleScreenDTO,
 } from "../../ipc/stateRuleApi";
 import { useUi, useWorkspaceList } from "../../app/store";
+import { useSyncedRefresh } from "../../app/syncedRefresh";
 import { getTerminalTabTitle } from "../../app/terminalViewStore";
 import { ask, discardStaged, finishSave, pickLocalFile, pickSavePath } from "../../ui/dialogs";
 import { describeError } from "../../ui/errorText";
@@ -228,6 +229,7 @@ export function SessionRulesCard() {
   useEffect(() => {
     void reload();
   }, [reload]);
+  useSyncedRefresh(() => void reload());
 
   // run performs one change and reloads, so the list and the push status always show the stored result.
   const run = async (action: () => Promise<unknown>, failure: string) => {

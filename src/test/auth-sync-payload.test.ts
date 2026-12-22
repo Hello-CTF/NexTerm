@@ -259,3 +259,8 @@ describe("ai_grant payloads match Go byte for byte", () => {
     expect(marshalSyncPayload(aiGrantModePayload(m))).toBe(fixtureText("aiGrantMode"));
   });
 });
+
+it("re-encodes a merged preference list exactly like Go", () => {
+  const text = readFileSync("internal/sync/testdata/merged_preference_payload.json", "utf8").trim();
+  expect(marshalSyncPayload(JSON.parse(text))).toBe(text);
+});

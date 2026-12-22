@@ -9,9 +9,13 @@ import { startPolling } from "../../app/usePolling";
 import { createHttpPreferenceStore, registerAccountPreferenceStore } from "../../app/preferences";
 import { runWebSync } from "./SyncCard";
 import { onDesktopSyncIdentityChange, refreshDesktopSyncAccess } from "../auth/syncStatusAccess";
+import { notifySyncedDataChanged } from "../../app/syncedRefresh";
+import { refreshProductionClassification } from "../production/productionSettings";
 import { WEB_SYNC_ERROR_EVENT, WEB_SYNC_REQUEST_EVENT, WEB_SYNC_RESULT_EVENT } from "../../app/syncEvents";
 
 const SYNC_PERIOD_MS = 60_000;
+// Coming back to the page starts a round unless one just ran.
+const SYNC_RETURN_GAP_MS = 5_000;
 // How long after a round that pushed a plain sync://status counts as that push's own echo.
 const STATUS_ECHO_GRACE_MS = 3_000;
 
@@ -23,9 +27,11 @@ export interface SyncStatusPayload {
 // After any sync round lands remote changes locally, refresh every synced view; without this the asset tree,
 // credentials and snippets keep showing pre-sync data until remount (the queries have no poll of their own).
 function invalidateSyncedViews(qc: QueryClient): void {
-  for (const key of ["assets", "asset-search", "groups", "snippets", "credentials", "vault-status"] as const) {
+  for (const key of ["assets", "asset-search", "groups", "snippets", "credentials", "vault-status", "forwardRules"] as const) {
     void qc.invalidateQueries({ queryKey: [key] });
   }
+  refreshProductionClassification();
+  notifySyncedDataChanged();
 }
 
 export function useWebAutoSync() {
@@ -95,9 +101,14 @@ export function useWebAutoSync() {
     };
     const stopPolling = startPolling(run, {
       intervalMs: SYNC_PERIOD_MS,
-      focusMinGapMs: SYNC_PERIOD_MS,
-      resumeMinGapMs: SYNC_PERIOD_MS,
+      focusMinGapMs: SYNC_RETURN_GAP_MS,
+      resumeMinGapMs: SYNC_RETURN_GAP_MS,
     });
+    // A phone may suspend the page once it is hidden, so edits made just before leave now.
+    const onHide = () => {
+      if (document.visibilityState === "hidden") request();
+    };
+    document.addEventListener("visibilitychange", onHide);
     window.addEventListener(WEB_SYNC_REQUEST_EVENT, request);
     void listenEvent<SyncStatusPayload | undefined>("sync://status", onStatus).then((off) => {
       if (cancelled) off();
@@ -106,6 +117,7 @@ export function useWebAutoSync() {
     return () => {
       cancelled = true;
       stopPolling();
+      document.removeEventListener("visibilitychange", onHide);
       window.removeEventListener(WEB_SYNC_REQUEST_EVENT, request);
       unlisten?.();
     };
@@ -127,8 +139,8 @@ export function useDesktopAutoSync() {
     unlisten.push(onDesktopSyncIdentityChange(refreshAccount));
     // The status bar's health display reads the shared sync store, which AppShell's sync://status listener already
     // refreshes. Only a round that applied remote changes (flagged on the status event) re-registers the preference
-    // store and refreshes data views. The backend wakes itself after login/link paths and the IPC layer schedules a
-    // wake after synced writes, so no wake is issued here.
+    // store and refreshes data views. The backend wakes itself after login/link paths and after writes to synced
+    // data, so no wake is issued here.
     const onStatus = (payload?: SyncStatusPayload) => {
       if (disposed || payload?.applied !== true) return;
       refreshAccount();

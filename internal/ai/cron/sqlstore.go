@@ -118,7 +118,7 @@ const (
 	cronRecoveryOrder = `run_deadline ASC, id ASC`
 )
 
-func (s *SQLStore) ListDueIdle(ctx context.Context, now time.Time, limit int) ([]Job, error) {
+func (s *SQLStore) ListDueIdle(ctx context.Context, now time.Time, limit int, excludedIDs ...string) ([]Job, error) {
 	if err := s.validateAccess(ctx); err != nil {
 		return nil, err
 	}
@@ -133,6 +133,9 @@ func (s *SQLStore) ListDueIdle(ctx context.Context, now time.Time, limit int) ([
 		// attributes them to an account (it may be waiting for the first
 		// superadmin); running them now would fail without an identity.
 		statement = statement.Where("owner_kind <> ?", string(OwnerKindOpen))
+	}
+	if len(excludedIDs) > 0 {
+		statement = statement.Where("id NOT IN ?", excludedIDs)
 	}
 	err := statement.Order(cronDueIdleOrder).Limit(limit).Find(&rows).Error
 	if err != nil {

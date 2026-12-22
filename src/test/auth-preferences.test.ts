@@ -376,33 +376,43 @@ describe("default terminal mode preferences", () => {
 describe("terminal GPU acceleration preference", () => {
   afterEach(() => registerAccountPreferenceStore(null));
 
-  it("defaults to auto and round-trips through the account store", async () => {
+  it("stays on the device and is never written to the account", async () => {
     registerAccountPreferenceStore(null);
-    expect(getTerminalPrefs().gpuAcceleration).toBe("auto");
+    window.localStorage.clear();
     const store = memoryStore({});
     registerAccountPreferenceStore(store);
     await flushMacrotask();
+    expect(getTerminalPrefs().gpuAcceleration).toBe("auto");
     const changed = vi.fn();
     const unsubscribe = subscribeTerminalPrefs(changed);
     setTerminalGpuAcceleration("off");
     setTerminalGpuAcceleration("off");
     unsubscribe();
     expect(changed).toHaveBeenCalledTimes(1);
-    expect(store.puts).toEqual([{ "terminal.gpuAcceleration": "off" }]);
-
-    // Another device reads the saved override.
-    registerAccountPreferenceStore(null);
-    window.localStorage.clear();
-    registerAccountPreferenceStore(memoryStore({ ...store.data }));
+    expect(store.puts).toEqual([]);
+    // A value an earlier version left in the account no longer changes this device.
+    registerAccountPreferenceStore(memoryStore({ "terminal.gpuAcceleration": "on" }));
     await flushMacrotask();
     expect(getTerminalPrefs().gpuAcceleration).toBe("off");
   });
 
-  it("keeps a device value without an account and ignores unknown stored values", async () => {
+  it("keeps the value that applied before it stopped syncing", async () => {
     registerAccountPreferenceStore(null);
-    setTerminalGpuAcceleration("on");
+    // The account value used to win over the device value.
+    window.localStorage.setItem("nexterm.terminalClose.v1", JSON.stringify({ gpuAcceleration: "on" }));
+    registerAccountPreferenceStore(memoryStore({ "terminal.gpuAcceleration": "off" }));
+    await flushMacrotask();
+    expect(getTerminalPrefs().gpuAcceleration).toBe("off");
     registerAccountPreferenceStore(null);
-    expect(getTerminalPrefs().gpuAcceleration).toBe("on");
+    expect(getTerminalPrefs().gpuAcceleration).toBe("off");
+    registerAccountPreferenceStore(memoryStore({ "terminal.gpuAcceleration": "on" }));
+    await flushMacrotask();
+    expect(getTerminalPrefs().gpuAcceleration).toBe("off");
+  });
+
+  it("ignores unknown stored values", async () => {
+    registerAccountPreferenceStore(null);
+    window.localStorage.clear();
 
     registerAccountPreferenceStore(memoryStore({ "terminal.gpuAcceleration": "webgl" }));
     await flushMacrotask();

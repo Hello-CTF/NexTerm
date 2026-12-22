@@ -1,3 +1,4 @@
+import type { SyncedPreferenceKey } from "../../app/syncedPreferenceKeys";
 import { useSyncExternalStore } from "react";
 import { createSyncedPreference, type SyncedPreference } from "../../app/syncedPreference";
 
@@ -26,7 +27,7 @@ export const DEFAULT_NOTIFICATION_PREFS: NotificationPrefs = { system: true, nee
 export const NOTIFICATION_CATEGORIES: readonly NotificationCategory[] = ["needsMe", "finished", "ai", "deviceAlerts"];
 
 // The account preference key of each category, declared in internal/account/preferences.go.
-export const NOTIFICATION_PREFERENCE_KEYS: Record<NotificationCategory, string> = {
+export const NOTIFICATION_PREFERENCE_KEYS: Record<NotificationCategory, SyncedPreferenceKey> = {
   needsMe: "notifications.needsMe",
   finished: "notifications.finished",
   ai: "notifications.ai",

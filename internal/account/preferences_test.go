@@ -29,7 +29,7 @@ func TestPreferenceKeysWhitelist(t *testing.T) {
 			t.Fatalf("duplicate preference key %q", key)
 		}
 		declared[key] = true
-		if !strings.HasPrefix(key, "appearance.") && !strings.HasPrefix(key, "input.") && !strings.HasPrefix(key, "keybinding.") && !strings.HasPrefix(key, "terminal.") && !strings.HasPrefix(key, "project.") && !strings.HasPrefix(key, "workspace.") && !strings.HasPrefix(key, "ai.") && !strings.HasPrefix(key, "notifications.") {
+		if !strings.HasPrefix(key, "appearance.") && !strings.HasPrefix(key, "input.") && !strings.HasPrefix(key, "keybinding.") && !strings.HasPrefix(key, "terminal.") && !strings.HasPrefix(key, "project.") && !strings.HasPrefix(key, "workspace.") && !strings.HasPrefix(key, "ai.") && !strings.HasPrefix(key, "notifications.") && !strings.HasPrefix(key, "explorer.") && !strings.HasPrefix(key, "forward.") {
 			t.Fatalf("unexpected preference key %q", key)
 		}
 	}
@@ -736,7 +736,7 @@ func TestRunAndNotificationPreferencesValidate(t *testing.T) {
 		"notifications.system", "ai.durableWaitSeconds", "ai.max_turns", "ai.record_evidence", "ai.durable_wait_seconds",
 		"update.releaseChannel", "vault.autolock_ms", "vault.mode", "local_helper.expose", "local_helper.terminal_mode", "desktop.close_to_tray",
 	} {
-		if PreferenceKeyDeclared(key) {
+		if PreferenceKeySynced(key) {
 			t.Fatalf("device-only or legacy key %q must not be a synced preference", key)
 		}
 	}

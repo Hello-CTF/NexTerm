@@ -9,10 +9,12 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/Hello-CTF/NexTerm/internal/ai/agent"
 	"github.com/Hello-CTF/NexTerm/internal/ai/cron"
 	"github.com/Hello-CTF/NexTerm/internal/ai/guard"
+	"github.com/Hello-CTF/NexTerm/internal/ai/tools"
 	"github.com/Hello-CTF/NexTerm/internal/ipc"
 	"github.com/Hello-CTF/NexTerm/internal/session"
 	"github.com/Hello-CTF/NexTerm/internal/store"
@@ -514,5 +516,58 @@ func TestCronConnectDialRejectsUnknownJumpHop(t *testing.T) {
 	}
 	if sessions, err := production.Services.Sessions.ListSessionsFor(ctx); err != nil || len(sessions) != 0 {
 		t.Fatalf("rejected jump connect created %d sessions: %v", len(sessions), err)
+	}
+}
+
+// A job adopted from another device runs in the conversation created for it, on the host the user chose or on none.
+func TestAdoptedCronJobExecutes(t *testing.T) {
+	for _, target := range []string{"host", "console"} {
+		t.Run(target, func(t *testing.T) {
+			fixture := newCronConnectFixture(t)
+			scope := tools.Scope{Kind: tools.ScopeKindConsole}
+			if target == "host" {
+				asset := fixture.createSSHAsset(t, "adopted", "adopted.example", "")
+				fixture.approveHostKey(t, "adopted.example", 22)
+				fixture.setConnectOptIn(t, fixture.owner, cron.ConnectOptInSettingKeyForUser(fixture.owner), true)
+				scope = tools.Scope{AssetID: asset.ID}
+			}
+			encoded, err := json.Marshal(map[string]any{"scope": scope})
+			if err != nil {
+				t.Fatal(err)
+			}
+			jobs, err := cron.NewSQLStore(fixture.owner, fixture.database.GORM(), cron.WithShared(true))
+			if err != nil {
+				t.Fatal(err)
+			}
+			now := time.Now()
+			if _, err := jobs.PutSynced(fixture.owner, cron.SyncedJob{
+				ID: "adopted", SessionID: "elsewhere", Name: "disk report", Prompt: "report disk usage", Schedule: "* * * * *", Timezone: "UTC",
+				Enabled: true, Timeout: time.Minute, DeviceID: "other", DeviceName: "other", CreatedAt: now, ConfigUpdatedAt: now,
+			}, nil, now); err != nil {
+				t.Fatal(err)
+			}
+			job, err := jobs.Adopt(fixture.owner, "adopted", string(encoded), now)
+			if err != nil {
+				t.Fatal(err)
+			}
+			trigger := fixture.trigger
+			trigger.JobID, trigger.SessionID, trigger.Prompt = job.ID, job.SessionID, job.Prompt
+			runner := &cronFakeRunner{emit: func(stream agent.Stream) {
+				_ = stream.Send(context.Background(), agent.Event{Type: "done"})
+			}}
+			executor := &cron.AgentExecutor{
+				Runner:   runner,
+				ScopeFor: scopeForConversation(fixture.database, productionScopeValidator(fixture.services)),
+				Connect:  newCronConnector(fixture.services),
+			}
+			if err := executor.Execute(fixture.owner, trigger); err != nil {
+				t.Fatal(err)
+			}
+			runner.mu.Lock()
+			defer runner.mu.Unlock()
+			if len(runner.args) != 1 || runner.args[0].ConversationID != job.SessionID || runner.args[0].Scope.Kind != scope.Kind || runner.args[0].Scope.AssetID != scope.AssetID {
+				t.Fatalf("started runs = %+v", runner.args)
+			}
+		})
 	}
 }

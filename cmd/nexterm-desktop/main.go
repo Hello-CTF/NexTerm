@@ -218,9 +218,7 @@ func run(args []string) int {
 	if production.Services.RemoteDesktop != nil {
 		registerRemoteDesktopStream(wailsApp, production.Services.RemoteDesktop, liveWork.Load())
 	}
-	if production.Services.DevicePaths != nil {
-		registerMobileLifecycle(wailsApp.Event, production.Services.DevicePaths)
-	}
+	registerMobileLifecycle(wailsApp.Event, mobileLifecycleTargets(production.Services))
 	pprofServer, err := pprof.Start(logger.Logger, invocation.PprofAddr)
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "nexterm-desktop:", applog.RedactText(err.Error()))

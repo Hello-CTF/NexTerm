@@ -5,13 +5,16 @@ import (
 	"context"
 	"encoding/json"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"unicode"
 	"unicode/utf8"
 
+	"github.com/Hello-CTF/NexTerm/internal/ai/guard"
 	"github.com/Hello-CTF/NexTerm/internal/ids"
 	"github.com/Hello-CTF/NexTerm/internal/ipc"
+	"github.com/Hello-CTF/NexTerm/internal/mergeset"
 	"github.com/Hello-CTF/NexTerm/internal/msg"
 	"github.com/Hello-CTF/NexTerm/internal/terminal/highlight"
 )
@@ -49,9 +52,10 @@ func NormalizePreferenceValue(key string, raw json.RawMessage) (string, error) {
 	return validatePreferenceValue(key, raw)
 }
 
-func PreferenceKeyDeclared(key string) bool {
-	_, ok := preferenceSpecs[key]
-	return ok
+// PreferenceKeySynced reports whether a value of the key travels between the devices of its account.
+func PreferenceKeySynced(key string) bool {
+	spec, ok := preferenceSpecs[key]
+	return ok && !spec.deviceOnly
 }
 
 type preferenceKind int
@@ -69,6 +73,8 @@ const (
 	preferenceKindCustomSchemes
 	preferenceKindLayoutTemplates
 	preferenceKindSessionIDs
+	// preferenceKindMerged is a list that devices merge entry by entry (internal/mergeset) instead of replacing it.
+	preferenceKindMerged
 )
 
 type preferenceSpec struct {
@@ -76,6 +82,12 @@ type preferenceSpec struct {
 	min     int64
 	max     int64
 	strings []string
+	// deviceOnly keeps a key that once synced readable, so each device can take over its last value, and out of sync.
+	deviceOnly bool
+	// item checks one entry of a merged list.
+	item func(id string, value json.RawMessage) (json.RawMessage, bool)
+	// elsewhere marks a merged list kept outside the setting rows; only sync reads and writes it under this key.
+	elsewhere bool
 }
 
 // preferenceSpecs is the whitelist of all readable/writable preference keys; DEK, password, credential, and arbitrary keys are never included.
@@ -104,59 +116,64 @@ var preferenceSpecs = map[string]preferenceSpec{
 	"input.selectionAutoCopy":           {kind: preferenceKindBool},
 	"terminal.closeAction":              {kind: preferenceKindEnumString, strings: []string{"ask", "kill", "detach", "detach-disconnect"}},
 	"terminal.defaultMode":              {kind: preferenceKindEnumString, strings: []string{"durable", "regular"}},
-	"terminal.gpuAcceleration":          {kind: preferenceKindEnumString, strings: []string{"auto", "on", "off"}},
-	"terminal.linkActivation":           {kind: preferenceKindEnumString, strings: []string{"modifier", "click"}},
-	"terminal.linkOpenMode":             {kind: preferenceKindEnumString, strings: []string{"system", "app", "ask"}},
-	"terminal.portDiscovery":            {kind: preferenceKindEnumString, strings: []string{"off", "on"}},
-	"terminal.hostMonitor":              {kind: preferenceKindEnumString, strings: []string{"off", "on"}},
-	"terminal.confirmMultilinePaste":    {kind: preferenceKindEnumString, strings: []string{"unbracketed", "always", "never"}},
-	"terminal.durableHistoryMiB":        {kind: preferenceKindIntRange, min: 1, max: 1024},
-	"terminal.keyBar":                   {kind: preferenceKindKeyBar},
-	"terminal.quickCommands":            {kind: preferenceKindQuickCommands},
-	"terminal.keywordHighlights":        {kind: preferenceKindKeywordHighlights},
-	"terminal.mutedSessions":            {kind: preferenceKindSessionIDs},
-	"workspace.layoutTemplates":         {kind: preferenceKindLayoutTemplates},
-	"keybinding.commandPalette":         {kind: preferenceKindBinding},
-	"keybinding.quickConnect":           {kind: preferenceKindBinding},
-	"keybinding.newTerminal":            {kind: preferenceKindBinding},
-	"keybinding.nextWorkspace":          {kind: preferenceKindBinding},
-	"keybinding.previousWorkspace":      {kind: preferenceKindBinding},
-	"keybinding.nextTab":                {kind: preferenceKindBinding},
-	"keybinding.previousTab":            {kind: preferenceKindBinding},
-	"keybinding.focusPaneLeft":          {kind: preferenceKindBinding},
-	"keybinding.focusPaneRight":         {kind: preferenceKindBinding},
-	"keybinding.focusPaneUp":            {kind: preferenceKindBinding},
-	"keybinding.focusPaneDown":          {kind: preferenceKindBinding},
-	"keybinding.toggleSidebar":          {kind: preferenceKindBinding},
-	"keybinding.toggleAiSidebar":        {kind: preferenceKindBinding},
-	"keybinding.closeTab":               {kind: preferenceKindBinding},
-	"keybinding.splitRight":             {kind: preferenceKindBinding},
-	"keybinding.splitDown":              {kind: preferenceKindBinding},
-	"keybinding.closePane":              {kind: preferenceKindBinding},
-	"keybinding.switchTab":              {kind: preferenceKindBinding},
-	"keybinding.restoreClosedTab":       {kind: preferenceKindBinding},
-	"keybinding.terminalSearch":         {kind: preferenceKindBinding},
-	"keybinding.terminalQuickSelect":    {kind: preferenceKindBinding},
-	"keybinding.terminalLinks":          {kind: preferenceKindBinding},
-	"keybinding.sessionSidebar":         {kind: preferenceKindBinding},
-	"keybinding.reclaimTakeover":        {kind: preferenceKindBinding},
-	"keybinding.lockVault":              {kind: preferenceKindBinding},
-	"keybinding.lockApp":                {kind: preferenceKindBinding},
-	"keybinding.openSettings":           {kind: preferenceKindBinding},
-	"keybinding.focusAiInput":           {kind: preferenceKindBinding},
-	"keybinding.voiceInput":             {kind: preferenceKindBinding},
-	"keybinding.terminalFontIncrease":   {kind: preferenceKindBinding},
-	"keybinding.terminalFontDecrease":   {kind: preferenceKindBinding},
-	"keybinding.terminalFontReset":      {kind: preferenceKindBinding},
-	"keybinding.toggleZoomPane":         {kind: preferenceKindBinding},
-	"keybinding.equalizeSplits":         {kind: preferenceKindBinding},
-	"keybinding.showShortcuts":          {kind: preferenceKindBinding},
-	"keybinding.terminalCopyMode":       {kind: preferenceKindBinding},
-	"keybinding.previousPrompt":         {kind: preferenceKindBinding},
-	"keybinding.nextPrompt":             {kind: preferenceKindBinding},
-	"keybinding.copyLastOutput":         {kind: preferenceKindBinding},
-	"keybinding.generateCommand":        {kind: preferenceKindBinding},
-	"keybinding.askAiSelection":         {kind: preferenceKindBinding},
+	// GPU acceleration depends on the hardware, so each device keeps its own choice.
+	"terminal.gpuAcceleration":        {kind: preferenceKindEnumString, strings: []string{"auto", "on", "off"}, deviceOnly: true},
+	"terminal.linkActivation":         {kind: preferenceKindEnumString, strings: []string{"modifier", "click"}},
+	"terminal.linkOpenMode":           {kind: preferenceKindEnumString, strings: []string{"system", "app", "ask"}},
+	"terminal.portDiscovery":          {kind: preferenceKindEnumString, strings: []string{"off", "on"}},
+	"terminal.hostMonitor":            {kind: preferenceKindEnumString, strings: []string{"off", "on"}},
+	"terminal.confirmMultilinePaste":  {kind: preferenceKindEnumString, strings: []string{"unbracketed", "always", "never"}},
+	"terminal.durableHistoryMiB":      {kind: preferenceKindIntRange, min: 1, max: 1024},
+	"terminal.keyBar":                 {kind: preferenceKindKeyBar},
+	"terminal.quickCommands":          {kind: preferenceKindQuickCommands},
+	"terminal.keywordHighlights":      {kind: preferenceKindKeywordHighlights},
+	"terminal.mutedSessions":          {kind: preferenceKindSessionIDs},
+	ProductionEnvironmentsKey:         {kind: preferenceKindMerged, item: guard.NormalizeProductionItem, elsewhere: true},
+	ForwardRulesKey:                   {kind: preferenceKindMerged, item: normalizeForwardRuleItem, elsewhere: true},
+	"explorer.connectTemplates":       {kind: preferenceKindMerged, item: normalizeConnectTemplateItem},
+	"explorer.hiddenAssets":           {kind: preferenceKindMerged, item: normalizeHiddenAssetItem},
+	"workspace.layoutTemplates":       {kind: preferenceKindLayoutTemplates},
+	"keybinding.commandPalette":       {kind: preferenceKindBinding},
+	"keybinding.quickConnect":         {kind: preferenceKindBinding},
+	"keybinding.newTerminal":          {kind: preferenceKindBinding},
+	"keybinding.nextWorkspace":        {kind: preferenceKindBinding},
+	"keybinding.previousWorkspace":    {kind: preferenceKindBinding},
+	"keybinding.nextTab":              {kind: preferenceKindBinding},
+	"keybinding.previousTab":          {kind: preferenceKindBinding},
+	"keybinding.focusPaneLeft":        {kind: preferenceKindBinding},
+	"keybinding.focusPaneRight":       {kind: preferenceKindBinding},
+	"keybinding.focusPaneUp":          {kind: preferenceKindBinding},
+	"keybinding.focusPaneDown":        {kind: preferenceKindBinding},
+	"keybinding.toggleSidebar":        {kind: preferenceKindBinding},
+	"keybinding.toggleAiSidebar":      {kind: preferenceKindBinding},
+	"keybinding.closeTab":             {kind: preferenceKindBinding},
+	"keybinding.splitRight":           {kind: preferenceKindBinding},
+	"keybinding.splitDown":            {kind: preferenceKindBinding},
+	"keybinding.closePane":            {kind: preferenceKindBinding},
+	"keybinding.switchTab":            {kind: preferenceKindBinding},
+	"keybinding.restoreClosedTab":     {kind: preferenceKindBinding},
+	"keybinding.terminalSearch":       {kind: preferenceKindBinding},
+	"keybinding.terminalQuickSelect":  {kind: preferenceKindBinding},
+	"keybinding.terminalLinks":        {kind: preferenceKindBinding},
+	"keybinding.sessionSidebar":       {kind: preferenceKindBinding},
+	"keybinding.reclaimTakeover":      {kind: preferenceKindBinding},
+	"keybinding.lockVault":            {kind: preferenceKindBinding},
+	"keybinding.lockApp":              {kind: preferenceKindBinding},
+	"keybinding.openSettings":         {kind: preferenceKindBinding},
+	"keybinding.focusAiInput":         {kind: preferenceKindBinding},
+	"keybinding.voiceInput":           {kind: preferenceKindBinding},
+	"keybinding.terminalFontIncrease": {kind: preferenceKindBinding},
+	"keybinding.terminalFontDecrease": {kind: preferenceKindBinding},
+	"keybinding.terminalFontReset":    {kind: preferenceKindBinding},
+	"keybinding.toggleZoomPane":       {kind: preferenceKindBinding},
+	"keybinding.equalizeSplits":       {kind: preferenceKindBinding},
+	"keybinding.showShortcuts":        {kind: preferenceKindBinding},
+	"keybinding.terminalCopyMode":     {kind: preferenceKindBinding},
+	"keybinding.previousPrompt":       {kind: preferenceKindBinding},
+	"keybinding.nextPrompt":           {kind: preferenceKindBinding},
+	"keybinding.copyLastOutput":       {kind: preferenceKindBinding},
+	"keybinding.generateCommand":      {kind: preferenceKindBinding},
+	"keybinding.askAiSelection":       {kind: preferenceKindBinding},
 }
 
 // PreferenceKeys returns a copy of the whitelist keys, for the HTTP layer and tests to enumerate declared preferences.
@@ -165,6 +182,20 @@ func PreferenceKeys() []string {
 	for key := range preferenceSpecs {
 		keys = append(keys, key)
 	}
+	return keys
+}
+
+// MergedPreferenceKeys returns the sorted keys whose values merge entry by entry.
+func MergedPreferenceKeys() []string {
+	keys := slices.DeleteFunc(PreferenceKeys(), func(key string) bool { return !PreferenceKeyMerged(key) })
+	slices.Sort(keys)
+	return keys
+}
+
+// SyncedPreferenceKeys returns the sorted keys that travel between the devices of an account.
+func SyncedPreferenceKeys() []string {
+	keys := slices.DeleteFunc(PreferenceKeys(), func(key string) bool { return !PreferenceKeySynced(key) })
+	slices.Sort(keys)
 	return keys
 }
 
@@ -317,6 +348,10 @@ func validatePreferenceValue(key string, raw json.RawMessage) (string, error) {
 	case preferenceKindLayoutTemplates:
 		if canonical, ok := normalizeLayoutTemplates(raw); ok {
 			return canonical, nil
+		}
+	case preferenceKindMerged:
+		if set, ok := mergeset.Parse(raw, spec.item); ok && set.Fits() {
+			return set.JSON(), nil
 		}
 	case preferenceKindSessionIDs:
 		if canonical, ok := normalizeSessionIDs(raw); ok {
@@ -539,11 +574,14 @@ func preferenceUpdate(prefix string, set map[string]json.RawMessage, clear []str
 		if err != nil {
 			return nil, nil, err
 		}
+		if preferenceSpecs[key].elsewhere {
+			return nil, nil, ipc.BadParam(msg.Errorf("Undeclared preference key %q", key))
+		}
 		values[prefix+key] = canonical
 	}
 	deleteKeys := make([]string, 0, len(clear))
 	for _, key := range clear {
-		if _, ok := preferenceSpecs[key]; !ok {
+		if spec, ok := preferenceSpecs[key]; !ok || spec.kind == preferenceKindMerged {
 			return nil, nil, ipc.BadParam(msg.Errorf("Undeclared preference key %q", key))
 		}
 		deleteKeys = append(deleteKeys, prefix+key)
@@ -569,7 +607,7 @@ func (p *Preferences) preferenceList(ctx context.Context, prefix string) (map[st
 	values := make(map[string]json.RawMessage, len(stored))
 	for key, value := range stored {
 		key = strings.TrimPrefix(key, prefix)
-		if _, declared := preferenceSpecs[key]; !declared {
+		if spec, declared := preferenceSpecs[key]; !declared || spec.elsewhere {
 			continue
 		}
 		values[key] = json.RawMessage(value)
@@ -601,7 +639,17 @@ func (p *Preferences) UserOverrides(ctx context.Context, userID string) (map[str
 }
 
 func (p *Preferences) UpdateUserOverrides(ctx context.Context, userID string, set map[string]json.RawMessage, clear []string) (map[string]json.RawMessage, error) {
-	updated, err := p.preferenceUpdate(ctx, preferenceUserKeyPrefix(userID), set, clear)
+	replaced := make(map[string]json.RawMessage, len(set))
+	for key, raw := range set {
+		if !PreferenceKeyMerged(key) || preferenceSpecs[key].elsewhere {
+			replaced[key] = raw
+			continue
+		}
+		if err := p.mergeOwnEdit(ctx, userID, key, raw); err != nil {
+			return nil, err
+		}
+	}
+	updated, err := p.preferenceUpdate(ctx, preferenceUserKeyPrefix(userID), replaced, clear)
 	if err != nil {
 		return nil, err
 	}
@@ -617,6 +665,9 @@ func (p *Preferences) UpdateUserOverrides(ctx context.Context, userID string, se
 		return updated, nil
 	}
 	for _, key := range clear {
+		if !PreferenceKeySynced(key) {
+			continue
+		}
 		if err := recorder.SyncTombstoneRecord(ctx, PreferenceObjectID(key), "preference", ids.NowMS()); err != nil {
 			return nil, err
 		}

@@ -172,9 +172,9 @@ describe("AssetEditor save as template", () => {
       authKind: "password",
     });
     expect(saved).not.toHaveProperty("host");
-    const persisted = JSON.parse(localStorage.getItem(KEY) ?? "[]") as Record<string, unknown>[];
-    expect(persisted).toHaveLength(1);
-    expect(persisted[0]).toMatchObject({ name: "production template", port: 2222, username: "deploy" });
+    const persisted = JSON.parse(localStorage.getItem(KEY) ?? "null") as { items: { value: unknown }[] };
+    expect(persisted.items).toHaveLength(1);
+    expect(persisted.items[0]!.value).toMatchObject({ name: "production template", port: 2222, username: "deploy" });
     expect(mocks.toast).toHaveBeenCalledWith("success", 'Saved as template "production template"');
   });
 
@@ -283,7 +283,9 @@ describe("AssetEditor creation from templates", () => {
 
     clickButton(mounted!.container, "Delete template");
     await flushUntil(() => useConnectTemplates.getState().templates.length === 0);
-    expect(JSON.parse(localStorage.getItem(KEY) ?? "[]")).toEqual([]);
+    // The removal is remembered, so another device cannot bring the template back.
+    const stored = JSON.parse(localStorage.getItem(KEY)!) as { items: { id: string; removed?: boolean }[] };
+    expect(stored.items.map(({ id, removed }) => ({ id, removed }))).toEqual([{ id: TEMPLATE.id, removed: true }]);
     expect(templateSelect()).toBeNull();
     expect(mocks.toast).toHaveBeenCalledWith("info", "Template deleted");
   });

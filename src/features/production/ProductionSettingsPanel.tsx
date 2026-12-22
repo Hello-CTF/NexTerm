@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { useUi } from "../../app/store";
+import { useSyncedRefresh } from "../../app/syncedRefresh";
 import { describeError } from "../../ui/errorText";
 import { IconPlus, IconShield, IconXCircle } from "../../ui/icons";
 import { Select } from "../../ui/Select";
@@ -13,7 +14,9 @@ import { t } from "../../i18n";
 import { isImeEnter } from "../../ui/imeEnter";
 import { labeled } from "../../ui/listText";
 import { rich } from "../../ui/richText";
+import { WEB } from "../../ipc/env";
 import { AdvancedSettings } from "../settings/AdvancedSettings";
+import { SyncScopeBadge } from "../settings/SyncScopeBadge";
 
 // R-01/R-07 per-owner production safety settings: the configurable production
 // environment list and the surface connect opt-in pairs (cron, broadcast,
@@ -111,6 +114,13 @@ export function ProductionSettingsPanel() {
       });
   }, [accountEpoch]);
 
+  useSyncedRefresh(() => {
+    const gen = loadGenRef.current;
+    productionSettingsApi.get().then((dto) => {
+      if (aliveRef.current && gen === loadGenRef.current && useUi.getState().accountEpoch === accountEpoch) setSettings(dto);
+    }).catch(() => undefined);
+  });
+
   const save = async (patch: ProductionSettingsUpdateRequest, successMessage: string) => {
     const gen = loadGenRef.current;
     try {
@@ -130,9 +140,21 @@ export function ProductionSettingsPanel() {
 
   const names = settings?.productionEnvironments ?? [];
 
-  const saveNames = async (next: string[], successMessage: string) => {
+  // A name may have arrived from another device since the list was read, and saving a list without it would remove it
+  // everywhere: the change is applied to the current list.
+  const saveNames = async (change: (current: string[]) => string[], successMessage: string) => {
     setPendingKey("productionEnvironments");
-    const saved = await save({ productionEnvironments: next }, successMessage);
+    let current: string[];
+    try {
+      current = (await productionSettingsApi.get()).productionEnvironments;
+    } catch (cause) {
+      if (aliveRef.current) {
+        pushToast("error", t("Save failed: {value}", { value: describeError(cause) }));
+        setPendingKey(null);
+      }
+      return false;
+    }
+    const saved = await save({ productionEnvironments: change(current) }, successMessage);
     setPendingKey(null);
     // The list feeds the workspace/terminal/AI warnings: reload the
     // classification so mounted consumers pick it up without an account switch.
@@ -156,11 +178,11 @@ export function ProductionSettingsPanel() {
       setNameInput("");
       return;
     }
-    if (await saveNames([...names, name], t("Marked {name} as a production environment", { name }))) setNameInput("");
+    if (await saveNames((current) => (current.some((existing) => existing.toLowerCase() === name.toLowerCase()) ? current : [...current, name]), t("Marked {name} as a production environment", { name }))) setNameInput("");
   };
 
   const removeName = (name: string) =>
-    void saveNames(names.filter((existing) => existing !== name), t("Removed production environment name {name}", { name }));
+    void saveNames((current) => current.filter((existing) => existing !== name), t("Removed production environment name {name}", { name }));
 
   const chooseConnect = async (row: ConnectRow, choice: ConnectChoice) => {
     if (!settings || connectChoice(settings[row.connect], settings[row.production]) === choice) return;
@@ -196,7 +218,6 @@ export function ProductionSettingsPanel() {
       <div className="mb-1 flex flex-wrap items-center gap-x-2 gap-y-1.5">
         <IconShield size={15} className="text-neutral-400" />
         <span className="nx-card-title">{t("Production safety")}</span>
-        <span className="nx-badge" title={t("These settings apply only to the account currently signed in and do not affect other accounts")}>{t("Applies to the current account only")}</span>
       </div>
       <p className="nx-hint mb-3">
         {rich(t("Before running an action that changes a production host, you must type the environment name manually to confirm; hosts with the {production} or {prod} tag or an environment name listed below are treated as production."), {
@@ -211,9 +232,13 @@ export function ProductionSettingsPanel() {
         </div>
       )}
 
-      <div className="mb-1 text-[12.5px] text-neutral-200">{t("Custom production environment names")}</div>
+      <div className="mb-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-[12.5px] text-neutral-200">
+        {t("Custom production environment names")}
+        <SyncScopeBadge scope="sync" />
+      </div>
       <p className="nx-hint mb-2">
-        {rich(t("For the host label {label}, add {name}; names are case-insensitive."), { label: <code>env:live</code>, name: <code>live</code> })}
+        {rich(t("For the host label {label}, add {name}; names are case-insensitive."), { label: <code>env:live</code>, name: <code>live</code> })}{" "}
+        {t("Names from all your devices add up; removing one here removes it on all of them.")}
       </p>
       {settings === null && error === null ? (
         <div className="nx-hint mb-2" role="status">{t("Loading…")}</div>
@@ -266,7 +291,10 @@ export function ProductionSettingsPanel() {
         </>
       )}
 
-      <div className="mb-1 mt-4 text-[12.5px] text-neutral-200">{t("Connect unconnected hosts automatically")}</div>
+      <div className="mb-1 mt-4 flex flex-wrap items-center gap-x-2 gap-y-1 text-[12.5px] text-neutral-200">
+        {t("Connect unconnected hosts automatically")}
+        {!WEB && <SyncScopeBadge scope="local" />}
+      </div>
       <p className="nx-hint mb-2">{t("Connects only to hosts whose host keys are confirmed, and the credential vault must be unlocked first.")}</p>
       <div className="flex flex-col gap-2">
         {CONNECT_ROWS.map((row) => {

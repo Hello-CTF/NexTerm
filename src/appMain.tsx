@@ -7,7 +7,7 @@ import { registerPreviewIntegrations } from "./features/browser/registerPreviewI
 import "./styles.css";
 import { listenEvent, EVENTS, EventVersionGate, type AINotificationEvent, type AppErrorEvent, type ConnectProgressEvent, type HelperProgressEvent, type SessionStatusEvent, type TerminalExitEvent } from "./ipc/events";
 import { onEventsResync } from "./ipc/webTransport";
-import { mountApi, systemApi } from "./ipc/commands";
+import { mountApi, syncApi, systemApi } from "./ipc/commands";
 import { DESKTOP, WEB } from "./ipc/env";
 import { setInputFailureHandler } from "./ipc/inputFailure";
 import { describeError } from "./ui/errorText";
@@ -114,7 +114,11 @@ function wireDesktopShell(): void {
 
   // Returning to the foreground (tab shown, app resumed, machine woke, network back) checks the visible
   // sessions at once instead of waiting for the next heartbeat or reconnect backoff.
-  installForegroundResume(() => void probeForegroundSessions());
+  // The desktop and mobile apps also start a sync round, since the last one may wait on a connection that died.
+  installForegroundResume(() => {
+    void probeForegroundSessions();
+    if (!WEB) void syncApi.wake().catch(() => undefined);
+  });
 
   // A failed keystroke is never silent. A link or tab that is gone also triggers a reconnect probe right away,
   // so the user is not left typing into a dead terminal until the next foreground event.

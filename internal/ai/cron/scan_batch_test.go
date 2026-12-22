@@ -51,8 +51,8 @@ type recordingStore struct {
 	recorder *scanRecorder
 }
 
-func (s *recordingStore) ListDueIdle(ctx context.Context, now time.Time, limit int) ([]Job, error) {
-	jobs, err := s.Store.ListDueIdle(ctx, now, limit)
+func (s *recordingStore) ListDueIdle(ctx context.Context, now time.Time, limit int, excludedIDs ...string) ([]Job, error) {
+	jobs, err := s.Store.ListDueIdle(ctx, now, limit, excludedIDs...)
 	s.recorder.recordIdle(limit, len(jobs))
 	return jobs, err
 }

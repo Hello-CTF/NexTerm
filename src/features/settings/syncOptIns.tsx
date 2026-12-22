@@ -1,7 +1,8 @@
 import type { SyncKindOptIn } from "../../ipc/types";
 import { SummaryDialog } from "./SummaryDialog";
+import { WEB } from "../../ipc/env";
 import { t } from "../../i18n";
-import { joinNames } from "../../ui/listText";
+import { joinNames, labeled } from "../../ui/listText";
 
 export const SYNC_CONSOLE_TITLE = t("Account sync");
 export const SYNC_AUTO_BADGE = t("Auto sync");
@@ -57,7 +58,7 @@ export const SYNC_OPT_IN_ITEMS: SyncOptInItem[] = [
     group: "base",
     summary: t("Appearance and shortcuts"),
     label: t("Sync appearance and shortcuts"),
-    hint: t("Interface appearance, terminal preferences and shortcut overrides."),
+    hint: t("Interface appearance, terminal preferences, shortcuts, connection templates, hidden hosts, port forwarding rules and custom production environment names."),
   },
   {
     id: "stateRules",
@@ -101,6 +102,56 @@ export const SYNC_OPT_IN_ITEMS: SyncOptInItem[] = [
   },
 ];
 
+// The switches are stored where the data is: on each device, or on the server for the browser.
+const SYNC_OPT_IN_SCOPE = WEB
+  ? t("These switches apply to your account in the browser; each app has its own.")
+  : t("These switches apply to this device only.");
+
+export type SyncIgnoredCounts = Partial<Record<keyof SyncKindOptIn, number>>;
+
+// SyncIgnoredNotice names the content the account holds that is skipped here because its switch is off.
+export function SyncIgnoredNotice({
+  ignored,
+  value,
+  busy,
+  onChange,
+}: {
+  ignored: SyncIgnoredCounts | undefined;
+  value: SyncKindOptIn;
+  busy: boolean;
+  onChange: (patch: Partial<SyncKindOptIn>) => void;
+}) {
+  const items = SYNC_OPT_IN_ITEMS.flatMap((item) => {
+    const keys = item.keys.filter((key) => !value[key]);
+    const count = keys.reduce((sum, key) => sum + (ignored?.[key] ?? 0), 0);
+    return count > 0 ? [{ item, keys, count }] : [];
+  });
+  if (items.length === 0) return null;
+  return (
+    <div className="mb-3" role="status">
+      <div className="text-[12px] text-neutral-400">
+        {WEB ? t("Your account holds content that is not synced here") : t("Your account holds content that this device does not sync")}
+      </div>
+      <ul className="mt-1 flex flex-col gap-1">
+        {items.map(({ item, keys, count }) => (
+          <li key={item.id} className="flex items-center gap-2 text-[12px] text-neutral-300">
+            <span className="min-w-0 flex-1">{labeled(item.summary, String(count))}</span>
+            <button
+              type="button"
+              className="nx-btn nx-btn-outline nx-btn-sm"
+              aria-label={t("Turn on sync: {summary}", { summary: item.summary })}
+              disabled={busy}
+              onClick={() => onChange(Object.fromEntries(keys.map((key) => [key, true])) as Partial<SyncKindOptIn>)}
+            >
+              {t("Turn on")}
+            </button>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
 type SyncOptInState = "on" | "off" | "partial";
 
 export function syncOptInState(item: SyncOptInItem, optIn: SyncKindOptIn): SyncOptInState {
@@ -133,7 +184,7 @@ export function SyncOptInSection({
         summary={<>{t("Synced content: {value}", { value: syncOptInSummary(value) })}</>}
         buttonLabel={t("Manage sync items")}
         title={t("Manage sync items")}
-        description={t("Choose what takes part in account sync. Turning an item off does not delete copies already on the server.")}
+        description={`${t("Choose what takes part in account sync. Turning an item off does not delete copies already on the server.")} ${SYNC_OPT_IN_SCOPE}`}
       >
         {SYNC_OPT_IN_GROUPS.map((group) => (
           <fieldset key={group.id} className="m-0 flex min-w-0 flex-col gap-2 border-0 p-0">

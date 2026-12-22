@@ -125,6 +125,34 @@ func (s *Store) SettingInsertAt(ctx context.Context, key, value string, updatedA
 	return result.RowsAffected > 0, nil
 }
 
+// SettingUpdate changes one row in one step: change gets the stored value and its time and returns the new ones, or
+// write=false to leave the row as it is. Updates of the same store run one after another.
+func (s *Store) SettingUpdate(ctx context.Context, key string, change func(value string, updatedAt int64, found bool) (next string, nextUpdatedAt int64, write bool, err error)) error {
+	s.settingUpdateMu.Lock()
+	defer s.settingUpdateMu.Unlock()
+	return s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		setting := s.q.Setting
+		row, err := s.queryOn(tx, setting.WithContext(ctx)).Where(setting.Key.Eq(key)).First()
+		found := !isNoRows(err)
+		if err != nil && found {
+			return dbError(err)
+		}
+		var value string
+		var updatedAt int64
+		if found {
+			value, updatedAt = row.Value, row.UpdatedAt
+		}
+		next, nextUpdatedAt, write, err := change(value, updatedAt, found)
+		if err != nil || !write {
+			return err
+		}
+		if err := settingUpsert(ctx, tx, key, next, nextUpdatedAt); err != nil {
+			return dbError(err)
+		}
+		return nil
+	})
+}
+
 func (s *Store) SettingDelete(ctx context.Context, key string) error {
 	setting := s.q.Setting
 	_, err := setting.WithContext(ctx).Where(setting.Key.Eq(key)).Delete()

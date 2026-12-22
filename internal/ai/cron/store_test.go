@@ -2,6 +2,7 @@ package cron
 
 import (
 	"context"
+	"slices"
 	"sort"
 	"sync"
 	"testing"
@@ -38,7 +39,7 @@ func (s *memoryStore) List(ctx context.Context) ([]Job, error) {
 	return jobs, nil
 }
 
-func (s *memoryStore) ListDueIdle(ctx context.Context, now time.Time, limit int) ([]Job, error) {
+func (s *memoryStore) ListDueIdle(ctx context.Context, now time.Time, limit int, excludedIDs ...string) ([]Job, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
@@ -52,7 +53,7 @@ func (s *memoryStore) ListDueIdle(ctx context.Context, now time.Time, limit int)
 	}
 	jobs := make([]Job, 0, len(s.jobs))
 	for _, job := range s.jobs {
-		if memoryOwnerMatches(ctx, job) && job.Enabled && !job.Running() && due(job, now) {
+		if memoryOwnerMatches(ctx, job) && job.Enabled && !job.Running() && due(job, now) && !slices.Contains(excludedIDs, job.ID) {
 			jobs = append(jobs, job)
 		}
 	}

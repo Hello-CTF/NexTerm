@@ -5,9 +5,12 @@ import (
 	"encoding/json"
 	"strings"
 
+	"github.com/Hello-CTF/NexTerm/internal/ai/guard"
+	"github.com/Hello-CTF/NexTerm/internal/ai/skills"
 	"github.com/Hello-CTF/NexTerm/internal/ipc"
 	"github.com/Hello-CTF/NexTerm/internal/msg"
 	"github.com/Hello-CTF/NexTerm/internal/store"
+	"github.com/Hello-CTF/NexTerm/internal/voice"
 )
 
 // optInID names one per-user sync opt-in switch. optInNone marks kinds that always sync.
@@ -30,7 +33,9 @@ const (
 
 // optInSpec binds an opt-in switch to its per-user storage and its fields in the IPC view.
 type optInSpec struct {
-	id    optInID
+	id optInID
+	// name is the switch's field in the IPC view.
+	name  string
 	get   func(*store.Store, context.Context, string) (bool, error)
 	set   func(*store.Store, context.Context, string, bool) error
 	view  func(*KindOptIn) *bool
@@ -41,43 +46,43 @@ type optInSpec struct {
 // so new switches must be appended.
 var optInSpecs = []optInSpec{
 	{
-		id: optInKnownHost, get: (*store.Store).KnownHostSyncOptIn, set: (*store.Store).SetKnownHostSyncOptIn,
+		id: optInKnownHost, name: "knownHost", get: (*store.Store).KnownHostSyncOptIn, set: (*store.Store).SetKnownHostSyncOptIn,
 		view: func(v *KindOptIn) *bool { return &v.KnownHost }, patch: func(p KindOptInPatch) *bool { return p.KnownHost },
 	},
 	{
-		id: optInAIProfile, get: (*store.Store).AIProfileSyncOptIn, set: (*store.Store).SetAIProfileSyncOptIn,
+		id: optInAIProfile, name: "aiProfile", get: (*store.Store).AIProfileSyncOptIn, set: (*store.Store).SetAIProfileSyncOptIn,
 		view: func(v *KindOptIn) *bool { return &v.AIProfile }, patch: func(p KindOptInPatch) *bool { return p.AIProfile },
 	},
 	{
-		id: optInAIPermission, get: (*store.Store).AIPermissionSyncOptIn, set: (*store.Store).SetAIPermissionSyncOptIn,
+		id: optInAIPermission, name: "aiPermission", get: (*store.Store).AIPermissionSyncOptIn, set: (*store.Store).SetAIPermissionSyncOptIn,
 		view: func(v *KindOptIn) *bool { return &v.AIPermission }, patch: func(p KindOptInPatch) *bool { return p.AIPermission },
 	},
 	{
-		id: optInAIGrant, get: (*store.Store).AIGrantSyncOptIn, set: (*store.Store).SetAIGrantSyncOptIn,
+		id: optInAIGrant, name: "aiGrant", get: (*store.Store).AIGrantSyncOptIn, set: (*store.Store).SetAIGrantSyncOptIn,
 		view: func(v *KindOptIn) *bool { return &v.AIGrant }, patch: func(p KindOptInPatch) *bool { return p.AIGrant },
 	},
 	{
-		id: optInPreferences, get: (*store.Store).PreferencesSyncOptIn, set: (*store.Store).SetPreferencesSyncOptIn,
+		id: optInPreferences, name: "preferences", get: (*store.Store).PreferencesSyncOptIn, set: (*store.Store).SetPreferencesSyncOptIn,
 		view: func(v *KindOptIn) *bool { return &v.Preferences }, patch: func(p KindOptInPatch) *bool { return p.Preferences },
 	},
 	{
-		id: optInStateRule, get: (*store.Store).StateRuleSyncOptIn, set: (*store.Store).SetStateRuleSyncOptIn,
+		id: optInStateRule, name: "stateRules", get: (*store.Store).StateRuleSyncOptIn, set: (*store.Store).SetStateRuleSyncOptIn,
 		view: func(v *KindOptIn) *bool { return &v.StateRules }, patch: func(p KindOptInPatch) *bool { return p.StateRules },
 	},
 	{
-		id: optInSkill, get: (*store.Store).SkillSyncOptIn, set: (*store.Store).SetSkillSyncOptIn,
+		id: optInSkill, name: "skills", get: (*store.Store).SkillSyncOptIn, set: (*store.Store).SetSkillSyncOptIn,
 		view: func(v *KindOptIn) *bool { return &v.Skills }, patch: func(p KindOptInPatch) *bool { return p.Skills },
 	},
 	{
-		id: optInMemory, get: (*store.Store).MemorySyncOptIn, set: (*store.Store).SetMemorySyncOptIn,
+		id: optInMemory, name: "memory", get: (*store.Store).MemorySyncOptIn, set: (*store.Store).SetMemorySyncOptIn,
 		view: func(v *KindOptIn) *bool { return &v.Memory }, patch: func(p KindOptInPatch) *bool { return p.Memory },
 	},
 	{
-		id: optInCron, get: (*store.Store).CronSyncOptIn, set: (*store.Store).SetCronSyncOptIn,
+		id: optInCron, name: "cron", get: (*store.Store).CronSyncOptIn, set: (*store.Store).SetCronSyncOptIn,
 		view: func(v *KindOptIn) *bool { return &v.Cron }, patch: func(p KindOptInPatch) *bool { return p.Cron },
 	},
 	{
-		id: optInVoice, get: (*store.Store).VoiceSyncOptIn, set: (*store.Store).SetVoiceSyncOptIn,
+		id: optInVoice, name: "voice", get: (*store.Store).VoiceSyncOptIn, set: (*store.Store).SetVoiceSyncOptIn,
 		view: func(v *KindOptIn) *bool { return &v.Voice }, patch: func(p KindOptInPatch) *bool { return p.Voice },
 	},
 }
@@ -149,6 +154,8 @@ type kindSpec struct {
 	// holdsSecrets kinds carry a plaintext secret in their payload: a browser collect checks the account's switch
 	// and reveals the secret only on request with the vault unlocked.
 	holdsSecrets bool
+	// sources names what holds the kind's local copy; a write to one of them wakes a sync round (local_changes.go).
+	sources []changeSource
 	// browserCollect lets the browser collect the kind's payloads through CommandCollectKindObjects
 	// instead of a kind-specific collect command.
 	browserCollect bool
@@ -175,6 +182,7 @@ func init() {
 	syncKinds = []kindSpec{
 		{
 			kind: KindGroup, rank: 0, strictID: true, idInPayload: true,
+			sources:       []changeSource{{table: "asset_group"}},
 			newPayload:    newPayload[groupObject],
 			validateApply: (*Engine).validateGroupApply,
 			apply: func(e *Engine, ctx context.Context, _ string, plaintext []byte, report *SyncReport, _ string) (bool, bool) {
@@ -187,6 +195,7 @@ func init() {
 		},
 		{
 			kind: KindCredential, rank: 1, strictID: true, idInPayload: true,
+			sources:    []changeSource{{table: "credential"}, {table: "credential_tombstone"}},
 			newPayload: newPayload[credentialObject],
 			apply: func(e *Engine, ctx context.Context, _ string, plaintext []byte, report *SyncReport, _ string) (bool, bool) {
 				return e.applyCredentialObject(ctx, plaintext, report)
@@ -198,6 +207,7 @@ func init() {
 		},
 		{
 			kind: KindSnippet, rank: 2, strictID: true, idInPayload: true,
+			sources:    []changeSource{{table: "snippet"}},
 			newPayload: newPayload[snippetObject],
 			apply: func(e *Engine, ctx context.Context, _ string, plaintext []byte, report *SyncReport, _ string) (bool, bool) {
 				return e.applySnippetObject(ctx, plaintext, report)
@@ -210,6 +220,7 @@ func init() {
 		{
 			// Steps of a multi-step snippet. It has no opt-in of its own: it syncs wherever snippets do.
 			kind: KindSnippetSteps, rank: 16, strictID: true, idInPayload: true,
+			sources:       []changeSource{{table: "snippet"}},
 			newPayload:    newPayload[snippetStepsObject],
 			displayName:   snippetStepsDisplayName,
 			validateApply: (*Engine).validateSnippetStepsApply,
@@ -224,6 +235,7 @@ func init() {
 		},
 		{
 			kind: KindAsset, rank: 3, strictID: true, idInPayload: true,
+			sources:    []changeSource{{table: "asset"}},
 			newPayload: newPayload[assetObject],
 			apply: func(e *Engine, ctx context.Context, _ string, plaintext []byte, report *SyncReport, _ string) (bool, bool) {
 				return e.applyAssetObject(ctx, plaintext, report)
@@ -232,6 +244,7 @@ func init() {
 		},
 		{
 			kind: KindTranscript, rank: 15, strictID: true, idInPayload: true, revision: revisionEnded,
+			sources:     []changeSource{{table: "transcript", columns: []string{"sync_opt_in", "ended_at"}}},
 			newPayload:  newPayload[transcriptObject],
 			displayName: transcriptDisplayName,
 			apply: func(e *Engine, ctx context.Context, _ string, plaintext []byte, report *SyncReport, _ string) (bool, bool) {
@@ -244,6 +257,7 @@ func init() {
 		},
 		{
 			kind: KindKnownHost, rank: 4, optIn: optInKnownHost, strictID: true, idInPayload: true, revision: revisionAdded,
+			sources:     []changeSource{{table: "known_host"}},
 			newPayload:  newPayload[knownHostObject],
 			displayName: knownHostDisplayName,
 			apply: func(e *Engine, ctx context.Context, _ string, plaintext []byte, report *SyncReport, _ string) (bool, bool) {
@@ -256,6 +270,7 @@ func init() {
 		},
 		{
 			kind: KindAIProfile, rank: 5, optIn: optInAIProfile, aiOwner: true, strictID: true, idInPayload: true,
+			sources:    []changeSource{{setting: store.AIProfilesSettingKey}},
 			newPayload: newPayload[aiProfileObject],
 			apply: func(e *Engine, ctx context.Context, _ string, plaintext []byte, report *SyncReport, _ string) (bool, bool) {
 				return e.applyAIProfileObject(ctx, plaintext, report)
@@ -267,6 +282,7 @@ func init() {
 		},
 		{
 			kind: KindAIPermission, rank: 6, optIn: optInAIPermission, aiOwner: true, idInPayload: true,
+			sources:     []changeSource{{setting: guard.PermissionSettingKey}},
 			newPayload:  newPayload[aiPermissionObject],
 			displayName: func(string, []byte) string { return msg.T("Global AI permissions") },
 			apply: func(e *Engine, ctx context.Context, _ string, plaintext []byte, report *SyncReport, _ string) (bool, bool) {
@@ -282,6 +298,7 @@ func init() {
 		},
 		{
 			kind: KindAIGrant, rank: 7, optIn: optInAIGrant, aiOwner: true, idInPayload: true,
+			sources:     []changeSource{{setting: guard.DeviceGrantsSettingKey}, {setting: guard.GrantRulesSettingKey}, {setting: guard.DevicePermissionSettingKey}},
 			newPayload:  newAIGrantPayload,
 			displayName: aiGrantDisplayName,
 			apply: func(e *Engine, ctx context.Context, objectID string, plaintext []byte, report *SyncReport, _ string) (bool, bool) {
@@ -297,6 +314,7 @@ func init() {
 		},
 		{
 			kind: KindPreference, rank: 8, optIn: optInPreferences, idInPayload: true,
+			sources:     []changeSource{{setting: "prefs.user."}, {setting: guard.ProductionEnvironmentsSettingKey}, {table: "forward_rule"}},
 			newPayload:  newPayload[preferenceObject],
 			displayName: preferenceDisplayName,
 			apply: func(e *Engine, ctx context.Context, _ string, plaintext []byte, report *SyncReport, userID string) (bool, bool) {
@@ -312,6 +330,7 @@ func init() {
 		},
 		{
 			kind: KindStateRule, rank: 9, optIn: optInStateRule, strictID: true, idInPayload: true,
+			sources:    []changeSource{{table: "state_rule"}},
 			newPayload: newPayload[stateRuleObject],
 			apply: func(e *Engine, ctx context.Context, _ string, plaintext []byte, report *SyncReport, _ string) (bool, bool) {
 				return e.applyStateRuleObject(ctx, plaintext, report)
@@ -324,6 +343,7 @@ func init() {
 		},
 		{
 			kind: KindSkill, rank: 11, optIn: optInSkill, aiOwner: true, idInPayload: true,
+			sources:    []changeSource{{setting: skills.SettingKey}},
 			newPayload: newPayload[skillObject],
 			apply: func(e *Engine, ctx context.Context, objectID string, plaintext []byte, report *SyncReport, _ string) (bool, bool) {
 				return e.applySkillObject(ctx, objectID, plaintext, report)
@@ -336,6 +356,7 @@ func init() {
 		},
 		{
 			kind: KindMemory, rank: 12, optIn: optInMemory, aiOwner: true, idInPayload: true, serverGated: true,
+			sources:     []changeSource{{table: "memory_entry"}},
 			newPayload:  newPayload[memoryObject],
 			displayName: memoryDisplayName,
 			apply: func(e *Engine, ctx context.Context, _ string, plaintext []byte, report *SyncReport, _ string) (bool, bool) {
@@ -349,6 +370,7 @@ func init() {
 		},
 		{
 			kind: KindCron, rank: 13, optIn: optInCron, aiOwner: true, idInPayload: true, serverGated: true,
+			sources:    []changeSource{{table: "cron_job"}},
 			newPayload: newPayload[cronObject],
 			apply: func(e *Engine, ctx context.Context, _ string, plaintext []byte, report *SyncReport, _ string) (bool, bool) {
 				return e.applyCronObject(ctx, plaintext, report)
@@ -362,6 +384,7 @@ func init() {
 		{
 			// Voice input profiles carry their own key, encrypted like an AI model profile's.
 			kind: KindVoiceProfile, rank: 17, optIn: optInVoice, aiOwner: true, serverGated: true, strictID: true, idInPayload: true,
+			sources:    []changeSource{{setting: voice.ProfilesKeyForUser("")}, {setting: "user.voice_profiles."}},
 			newPayload: newPayload[voiceProfileObject],
 			apply: func(e *Engine, ctx context.Context, _ string, plaintext []byte, report *SyncReport, _ string) (bool, bool) {
 				return e.applyVoiceProfileObject(ctx, plaintext, report)
@@ -376,6 +399,7 @@ func init() {
 		{
 			// The account-level voice options, one object; device options never enter it.
 			kind: KindVoicePreferences, rank: 18, optIn: optInVoice, aiOwner: true, serverGated: true, idInPayload: true,
+			sources:     []changeSource{{setting: voice.PreferencesKeyForUser("")}, {setting: "user.voice_prefs."}},
 			newPayload:  newPayload[voicePreferencesObject],
 			displayName: func(string, []byte) string { return msg.T("Voice input preferences") },
 			apply: func(e *Engine, ctx context.Context, _ string, plaintext []byte, report *SyncReport, _ string) (bool, bool) {
@@ -386,6 +410,7 @@ func init() {
 		},
 		{
 			kind: KindTombstone, rank: 14, revision: revisionDeleted,
+			sources:     []changeSource{{table: "sync_tombstone"}},
 			newPayload:  newPayload[tombstoneObject],
 			displayName: func(objectID string, _ []byte) string { return objectID },
 			apply: func(e *Engine, ctx context.Context, objectID string, plaintext []byte, report *SyncReport, userID string) (bool, bool) {
@@ -418,6 +443,9 @@ func validateKindRegistry() {
 		}
 		if spec.newPayload == nil || spec.apply == nil {
 			panic("incomplete sync kind " + spec.kind)
+		}
+		if len(spec.sources) == 0 {
+			panic("sync kind " + spec.kind + " names no local source, so a change would wait for the next period")
 		}
 		if (spec.kind == KindTombstone) != (spec.collect == nil) {
 			panic("sync kind " + spec.kind + ": only tombstones are collected outside the registry loop")
@@ -522,6 +550,18 @@ func (o kindOptIn) view() KindOptIn {
 		*spec.view(&view) = o[spec.id]
 	}
 	return view
+}
+
+func countIgnored(ignored map[string]optInID) map[string]int {
+	counts := map[string]int{}
+	for _, id := range ignored {
+		for _, spec := range optInSpecs {
+			if spec.id == id {
+				counts[spec.name]++
+			}
+		}
+	}
+	return counts
 }
 
 // loadKindOptIn reads the sync object opt-in for userID in optInSpecs order.

@@ -12,6 +12,7 @@ import {
   SYNC_INTERVAL_LABEL,
   SYNC_MERGE_GUIDE,
   SYNC_OPT_IN_ITEMS,
+  SyncIgnoredNotice,
   SyncOptInSection,
   syncOptInSummary,
 } from "../../features/settings/syncOptIns";
@@ -149,5 +150,26 @@ describe("Both consoles share unified copy constants", () => {
     expect(SYNC_AUTO_BADGE).toBe("Auto sync");
     expect(SYNC_INTERVAL_LABEL).toBe("Every 60 seconds");
     expect(SYNC_MERGE_GUIDE).toBe("Data syncs automatically between this device and the server.");
+  });
+});
+
+describe("Content the account holds and this device skips", () => {
+  it("names each skipped item and turns it on with one tap", async () => {
+    const onChange = vi.fn();
+    const value = { ...ALL_ON, memory: false, aiGrant: false };
+    mounted = mount(createElement(SyncIgnoredNotice, { ignored: { memory: 12, aiGrant: 3, voice: 4 }, value, busy: false, onChange }));
+    await flush();
+    const rows = [...mounted.container.querySelectorAll("li")].map((row) => row.textContent);
+    expect(rows).toHaveLength(2);
+    expect(rows.find((row) => row?.includes("AI memory"))).toContain("12");
+    expect(rows.find((row) => row?.includes("AI permissions"))).toContain("3");
+    click(mounted.container.querySelector('button[aria-label="Turn on sync: AI memory"]')!);
+    expect(onChange).toHaveBeenCalledWith({ memory: true });
+  });
+
+  it("shows nothing when nothing is skipped", async () => {
+    mounted = mount(createElement(SyncIgnoredNotice, { ignored: { memory: 12 }, value: ALL_ON, busy: false, onChange: vi.fn() }));
+    await flush();
+    expect(mounted.container.textContent).toBe("");
   });
 });

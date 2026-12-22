@@ -9,6 +9,7 @@ import {
 } from "../../ipc/memory";
 import { toAppError } from "../../ipc/commands";
 import { useUi } from "../../app/store";
+import { useSyncedRefresh } from "../../app/syncedRefresh";
 import { ask } from "../../ui/dialogs";
 import { describeError } from "../../ui/errorText";
 import { Select } from "../../ui/Select";
@@ -116,6 +117,7 @@ export function MemoryCard() {
   useEffect(() => {
     void reload();
   }, [reload]);
+  useSyncedRefresh(() => void reload());
 
   const chooseMode = async (mode: MemoryMode) => {
     if (!settings || settingsBusy) return;

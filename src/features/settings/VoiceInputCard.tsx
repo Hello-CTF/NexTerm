@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { useUi } from "../../app/store";
+import { useSyncedRefresh } from "../../app/syncedRefresh";
 import { DESKTOP, WEB } from "../../ipc/env";
 import { modelApi, type ModelProfile } from "../../ipc/commands";
 import { describeError } from "../../ui/errorText";
@@ -299,8 +300,9 @@ export function VoiceInputCard() {
   const savedProfile = config?.profiles.find((profile) => profile.id === selectedId) ?? null;
 
   // The latest values, for apply: it runs from promise callbacks after other edits.
-  const latest = useRef({ config, options: loadedOptions, selectedId });
-  latest.current = { config, options: loadedOptions, selectedId };
+  const editing = !!config && !!loadedProfile && !sameJSON(loadedProfile, savedProfile ?? emptyVoiceProfile());
+  const latest = useRef({ config, options: loadedOptions, selectedId, profileChanged: editing });
+  latest.current = { config, options: loadedOptions, selectedId, profileChanged: editing };
   // apply shows a configuration returned by the backend. Unsaved option edits survive a profile save; select picks the
   // profile to edit ("" for a new one), defaulting to the current choice while it still exists.
   const apply = useCallback((next: VoiceConfig, select?: string) => {
@@ -320,7 +322,7 @@ export function VoiceInputCard() {
       .then(([next, overview]) => {
         if (cancelled) return;
         setAiProfiles(overview.profiles);
-        latest.current = { config: null, options: null, selectedId: "" };
+        latest.current = { config: null, options: null, selectedId: "", profileChanged: false };
         apply(next, next.device.defaultProfileId);
       })
       .catch((cause: unknown) => {
@@ -343,8 +345,22 @@ export function VoiceInputCard() {
   const updateDevice = (patch: Partial<VoiceDevice>) =>
     setOptionsDraft((current) => (current ? { ...current, device: { ...current.device, ...patch } } : current));
 
-  const profileChanged = loaded && !sameJSON(draft, savedProfile ?? emptyVoiceProfile());
+  const profileChanged = loaded && editing;
   const optionsChanged = loaded && !!config && !sameJSON(options, optionsOf(config));
+  // A profile being edited stays in the form when a sync round brings other changes.
+  useSyncedRefresh(() => {
+    voiceConfigApi
+      .get()
+      .then((next) => {
+        if (!latest.current.config) return;
+        if (!latest.current.profileChanged) apply(next);
+        else {
+          if (sameJSON(latest.current.options, optionsOf(latest.current.config))) setOptionsDraft(optionsOf(next));
+          setConfig(next);
+        }
+      })
+      .catch(() => undefined);
+  });
   const verifyToken = loaded && verification?.config === testedConfig(selectedId, draft) ? verification.token : undefined;
   const verified = loaded && (!!verifyToken || (!!savedProfile?.verified && testedConfig(selectedId, savedProfile) === testedConfig(selectedId, draft)));
 

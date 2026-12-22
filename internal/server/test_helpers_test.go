@@ -86,7 +86,7 @@ func newTestAccounts(t *testing.T) *account.Accounts {
 }
 
 // newRealSyncService assembles a real v2 sync service (in-memory store + unlocked vault) for integration tests needing the sync module.
-func newRealSyncService(t *testing.T) (*store.Store, *vault.Vault, *syncservice.Service) {
+func newRealSyncService(t *testing.T, options ...syncservice.Option) (*store.Store, *vault.Vault, *syncservice.Service) {
 	t.Helper()
 	ctx := context.Background()
 	db, err := store.OpenInMemory(ctx)
@@ -99,7 +99,7 @@ func newRealSyncService(t *testing.T) (*store.Store, *vault.Vault, *syncservice.
 		t.Fatal(err)
 	}
 	t.Cleanup(credentialVault.Lock)
-	service := syncservice.New(db, credentialVault, syncservice.WithMetadata("server-test", false), syncservice.WithGatewayAuthKey("gateway-secret"))
+	service := syncservice.New(db, credentialVault, append([]syncservice.Option{syncservice.WithMetadata("server-test", false), syncservice.WithGatewayAuthKey("gateway-secret")}, options...)...)
 	if err := service.Start(ctx); err != nil {
 		t.Fatal(err)
 	}

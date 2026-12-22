@@ -40,6 +40,8 @@ type Store struct {
 	logger          *slog.Logger
 	retention       retentionState
 	aiHistoryShared atomic.Bool
+	writes          writeWatchers
+	settingUpdateMu sync.Mutex
 
 	protectorMu sync.RWMutex
 	protector   SecretProtector

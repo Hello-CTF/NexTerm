@@ -15,6 +15,7 @@ import (
 	"net/url"
 	"strings"
 	stdsync "sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/Hello-CTF/NexTerm/internal/ipc"
@@ -485,6 +486,11 @@ func (c *remoteClient) postWithHeader(ctx context.Context, path string, payload,
 	if err != nil {
 		return 0, nil, nil, ipc.WrapError(ipc.CodeBadParam, msg.T("The sync link is invalid"), err)
 	}
+	// Uploaded parts count as progress too: a slow upload is not a stuck round.
+	request.GetBody = func() (io.ReadCloser, error) {
+		return io.NopCloser(progressReader{bytes.NewReader(wireBody), ctx}), nil
+	}
+	request.Body, _ = request.GetBody()
 	if contentEncoding != "" {
 		request.Header.Set("Content-Encoding", contentEncoding)
 	}
@@ -544,7 +550,7 @@ func (c *remoteClient) doOnce(request *http.Request, out any, csrf bool) (int, h
 		return 0, nil, nil, ipc.WrapError(ipc.CodeDisconnected, msg.Sprintf("Unable to connect to the remote sync service: %s", err.Error()), err)
 	}
 	defer response.Body.Close()
-	raw, err := io.ReadAll(io.LimitReader(response.Body, maxPullWireBytes+(1<<20)+1))
+	raw, err := io.ReadAll(io.LimitReader(progressReader{response.Body, request.Context()}, maxPullWireBytes+(1<<20)+1))
 	if err != nil {
 		return 0, nil, nil, ipc.WrapError(ipc.CodeDisconnected, msg.T("Failed to read the remote sync response"), err)
 	}
@@ -637,16 +643,45 @@ func isLocalOrPrivate(hostname string) bool {
 }
 
 // Sync HTTP clients are cached and reused by insecure: the Transport holds a connection pool; creating one per request would exhaust ports and lose keep-alive.
-var (
-	secureSyncHTTPClient   = mustSyncHTTPClient(false)
-	insecureSyncHTTPClient = mustSyncHTTPClient(true)
-)
+var secureSyncHTTPClient, insecureSyncHTTPClient atomic.Pointer[http.Client]
+
+func init() {
+	secureSyncHTTPClient.Store(mustSyncHTTPClient(false))
+	insecureSyncHTTPClient.Store(mustSyncHTTPClient(true))
+}
 
 func syncHTTPClient(insecure bool) *http.Client {
 	if insecure {
-		return insecureSyncHTTPClient
+		return insecureSyncHTTPClient.Load()
 	}
-	return secureSyncHTTPClient
+	return secureSyncHTTPClient.Load()
+}
+
+// renewSyncHTTPClients makes later requests open new connections: a shared HTTP/2 connection that died while the
+// device slept would otherwise take the retry too. Requests in flight keep theirs.
+func renewSyncHTTPClients() {
+	secureSyncHTTPClient.Swap(mustSyncHTTPClient(false)).CloseIdleConnections()
+	insecureSyncHTTPClient.Swap(mustSyncHTTPClient(true)).CloseIdleConnections()
+	proxiedSyncHTTPClients.Lock()
+	defer proxiedSyncHTTPClients.Unlock()
+	for key, client := range proxiedSyncHTTPClients.clients {
+		client.CloseIdleConnections()
+		delete(proxiedSyncHTTPClients.clients, key)
+	}
+}
+
+// progressReader counts the reads that returned data.
+type progressReader struct {
+	io.Reader
+	ctx context.Context
+}
+
+func (r progressReader) Read(buffer []byte) (int, error) {
+	n, err := r.Reader.Read(buffer)
+	if n > 0 {
+		noteProgress(r.ctx)
+	}
+	return n, err
 }
 
 type proxiedClientKey struct {

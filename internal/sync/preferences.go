@@ -64,20 +64,29 @@ func (e *Engine) collectPreferences(ctx context.Context, userID string, objects 
 	if err != nil {
 		return ipc.WrapError(ipc.CodeDB, msg.Sprintf("Database error: %s", err.Error()), err)
 	}
-	for _, row := range rows {
-		key := strings.TrimPrefix(row.Key, prefix)
-		normalized, err := account.NormalizePreferenceValue(key, json.RawMessage(row.Value))
-		if err != nil {
-			continue
-		}
+	put := func(key, value string, updatedAt int64) error {
 		id := preferenceObjectPrefix + key
-		payload, err := marshalObject(preferenceObject{ID: id, Key: key, Value: json.RawMessage(normalized), UpdatedAt: row.UpdatedAt})
+		payload, err := marshalObject(preferenceObject{ID: id, Key: key, Value: json.RawMessage(value), UpdatedAt: updatedAt})
 		if err != nil {
 			return err
 		}
 		objects[id] = localObject{KindPreference, payload}
+		return nil
 	}
-	return nil
+	for _, row := range rows {
+		key := strings.TrimPrefix(row.Key, prefix)
+		if !account.PreferenceKeySynced(key) {
+			continue
+		}
+		normalized, err := account.NormalizePreferenceValue(key, json.RawMessage(row.Value))
+		if err != nil {
+			continue
+		}
+		if err := put(key, normalized, row.UpdatedAt); err != nil {
+			return err
+		}
+	}
+	return e.collectElsewherePreferences(applyingRemote(ctx), userID, put)
 }
 
 // settingRow reads one settings row with its revision (updated_at); found=false means the row does not exist.
@@ -764,9 +773,12 @@ func (e *Engine) applyPreferenceObject(ctx context.Context, plaintext []byte, re
 		report.warnf(msg.T("The preference object ID does not match the key: %s"), payload.ID)
 		return false, false
 	}
-	if !account.PreferenceKeyDeclared(payload.Key) {
-		// A key that releases before 2.0.0 synced and this build no longer declares is ignored, like its stored rows.
+	if !account.PreferenceKeySynced(payload.Key) {
+		// A key that releases before 2.0.0 synced and this build no longer syncs is ignored.
 		return false, false
+	}
+	if account.PreferenceKeyMerged(payload.Key) {
+		return e.applyMergedPreference(ctx, payload, userID, report)
 	}
 	normalized, err := account.NormalizePreferenceValue(payload.Key, payload.Value)
 	if err != nil {
@@ -858,8 +870,8 @@ func (e *Engine) applyPreferenceTombstone(ctx context.Context, objectID string, 
 		report.warnf(msg.T("The ID of preference deletion marker %s is not supported"), objectID)
 		return false, false
 	}
-	if !account.PreferenceKeyDeclared(preferenceKey) {
-		// Deleting a key this build no longer declares has nothing to delete.
+	if !account.PreferenceKeySynced(preferenceKey) || account.PreferenceKeyMerged(preferenceKey) {
+		// Deleting a key this build no longer syncs has nothing to delete.
 		return false, false
 	}
 	key := account.PreferenceUserKeyPrefix(userID) + preferenceKey

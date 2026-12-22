@@ -3,6 +3,7 @@ import { isMac, modHint } from "./platform";
 import { WEB } from "../ipc/env";
 import { getAccountDefaults, getAccountOverrides, getAccountPreferenceStore, patchAccountOverrideCache, subscribeAccountOverrides } from "./preferences";
 import { t } from "../i18n";
+import type { SyncedPreferenceKey } from "./syncedPreferenceKeys";
 
 export type KeybindingActionId =
   | "commandPalette"
@@ -449,7 +450,7 @@ function builtinDefault(id: KeybindingActionId): string | null | undefined {
 }
 
 // keybindingPrefKey is the wire flat key for account-level keybinding overrides (whitelist in internal/account/preferences.go).
-function keybindingPrefKey(id: string): string {
+function keybindingPrefKey(id: KeybindingActionId): SyncedPreferenceKey {
   return `keybinding.${id}`;
 }
 

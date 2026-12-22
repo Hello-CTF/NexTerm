@@ -848,7 +848,11 @@ func composeAIRuntime(ctx context.Context, services *ProductionServices) error {
 		return err
 	}
 
-	cronScheduler, cronExecutor, err := composeCronScheduler(ctx, services, cron.Options{})
+	cronOptions := cron.Options{}
+	if services.Sync != nil {
+		cronOptions.MayRun = services.Sync.MayRunCronJob
+	}
+	cronScheduler, cronExecutor, err := composeCronScheduler(ctx, services, cronOptions)
 	if err != nil {
 		return err
 	}
@@ -987,6 +991,9 @@ func composeAIRuntime(ctx context.Context, services *ProductionServices) error {
 
 	cronExecutor.Runner = cronAgentRunner{Runner: services.Agent, open: services.desktop || owner.OpenAccess(ctx)}
 	services.cron = &cronRuntime{scheduler: cronScheduler, conversations: services.Store, profiles: services.Profiles, scopeValidator: productionScopeValidator(services)}
+	if services.Sync != nil {
+		services.cron.waiting = services.Sync.CronJobWaiting
+	}
 
 	services.aiRelease = takeover.InstallSessionHooks(services.Sessions, takeoverManager)
 

@@ -21,7 +21,7 @@ import (
 // guard/settings keys — this file adds no second persistence source.
 const (
 	maxProductionEnvironmentNames  = 32
-	maxProductionEnvironmentLength = 64
+	maxProductionEnvironmentLength = guard.ProductionEnvironmentMaxLength
 )
 
 type productionSettingsDTO struct {
@@ -121,7 +121,11 @@ func applyProductionSettingsUpdate(ctx context.Context, database productionSetti
 		return ipc.NewError(ipc.CodeUnsupported, msg.T("Settings storage is not configured"))
 	}
 	if input.ProductionEnvironments != nil {
-		names, err := validateProductionEnvironmentNames(*input.ProductionEnvironments)
+		current, err := guard.ConfiguredProductionEnvironments(ctx, database)
+		if err != nil {
+			return err
+		}
+		names, err := validateProductionEnvironmentNames(*input.ProductionEnvironments, len(current))
 		if err != nil {
 			return err
 		}
@@ -164,9 +168,10 @@ func applyProductionSettingsUpdate(ctx context.Context, database productionSetti
 
 // validateProductionEnvironmentNames rejects entries that are empty after
 // trimming, exceed the length cap, or exceed the count cap: invalid input
-// fails closed instead of being silently normalized away.
-func validateProductionEnvironmentNames(values []string) ([]string, error) {
-	if len(values) > maxProductionEnvironmentNames {
+// fails closed instead of being silently normalized away. Names merged from several
+// devices can exceed the count cap; the list may then stay as long as it is.
+func validateProductionEnvironmentNames(values []string, current int) ([]string, error) {
+	if len(values) > max(maxProductionEnvironmentNames, current) {
 		return nil, ipc.BadParam(msg.Errorf("At most %d production environment names are allowed", maxProductionEnvironmentNames))
 	}
 	for _, value := range values {

@@ -61,7 +61,7 @@ type ApplyObjectsResult struct {
 
 func (s *Service) ApplyObjects(ctx context.Context, request ApplyObjectsRequest) (ApplyObjectsResult, error) {
 	userID, _ := UserIDFromContext(ctx)
-	result, err := s.engine.applyPlainObjects(ctx, request, userID)
+	result, err := s.engine.applyPlainObjects(applyingRemote(ctx), request, userID)
 	if err != nil {
 		s.engine.logger.Warn("sync apply failed", "user", userID, "received", len(request.Objects), "error", err)
 		return result, err
