@@ -171,6 +171,29 @@ describe("after the replacement did not connect", () => {
     expect(workspaces[0].panes[0].tabs.filter((tab) => tab.kind === "terminal")).toHaveLength(1);
   });
 
+  it.each([true, false])("opens one terminal however often New terminal is pressed while the host connects (stale record: %s)", async (stale) => {
+    const dial = deferred<SessionRuntimeInfo>();
+    mocks.connect.mockReturnValue(dial.promise);
+    start("ssh");
+    if (!stale) useUi.setState({ sessions: [] });
+    let run!: () => Promise<void>;
+    function Harness() {
+      const ws = useUi((state) => state.workspaces[0]);
+      run = useWorkspaceActions({ ws, backgroundAvailable: false, openDatabasePicker: () => undefined }).openNewTerminal;
+      return null;
+    }
+    view = mount(createElement(Harness));
+    await act(async () => {
+      const clicks = [run(), run()];
+      await vi.waitFor(() => expect(mocks.connect).toHaveBeenCalledTimes(1));
+      clicks.push(run(), run());
+      dial.resolve(session("new", "ssh", "connected"));
+      await Promise.all(clicks);
+    });
+    expect(useUi.getState().workspaces[0].panes[0].tabs.filter((tab) => tab.kind === "terminal")).toHaveLength(1);
+    expect(useUi.getState().toasts.some((toast) => toast.text.startsWith("Reconnecting."))).toBe(true);
+  });
+
   it("New terminal in a quick connection never opens a shell on this computer", async () => {
     mocks.connectQuick.mockRejectedValueOnce({ code: "ssh", message: "dial refused" });
     start("ssh");
