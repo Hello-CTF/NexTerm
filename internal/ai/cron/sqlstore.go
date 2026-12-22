@@ -252,7 +252,12 @@ func (s *SQLStore) CompareAndSwap(ctx context.Context, job Job, expectedRevision
 		job.OwnerID, job.OwnerKind = ownerFromModel(current)
 		job.Revision = current.Revision + 1
 		row := jobToModel(job)
-		info, err := cronJob.WithContext(ctx).
+		// Claiming, renewing and finishing a run leave the synced configuration as it is.
+		writeContext := ctx
+		if job.ConfigUpdatedAt.UnixMilli() == configUpdatedAt(current).UnixMilli() {
+			writeContext = store.Bookkeeping(ctx)
+		}
+		info, err := cronJob.WithContext(writeContext).
 			Where(cronJob.ID.Eq(job.ID), cronJob.Revision.Eq(expectedRevision), cronJob.SessionID.Eq(job.SessionID)).
 			Where(s.ownerConditions(ctx, cronJob.TableName())...).
 			UpdateColumns(jobAssignments(row))

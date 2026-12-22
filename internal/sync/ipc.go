@@ -110,6 +110,14 @@ func (s *Service) kindOptInView(ctx context.Context) (KindOptIn, error) {
 
 // KindOptInSet only writes the owning user's own opt-in; with no identity (anonymous and desktop engine not logged in) it is always forbidden, and client-reported userIDs are not accepted (cross-user writes cannot happen).
 func (s *Service) KindOptInSet(ctx context.Context, patch KindOptInPatch) (KindOptIn, error) {
+	if patch.Cron != nil && !*patch.Cron {
+		// Runs after settingsMu is released.
+		defer func() {
+			if follows, err := s.cronFollowsAccount(ctx); err == nil && !follows {
+				s.dropCronAdoptions(ctx)
+			}
+		}()
+	}
 	s.settingsMu.Lock()
 	defer s.settingsMu.Unlock()
 	userID, ok := s.kindOptInUserID(ctx)
@@ -259,6 +267,11 @@ func (s *Service) RegisterCommands(dispatcher *ipc.Dispatcher) error {
 		func() error {
 			return ipc.RegisterNested(dispatcher, CommandCronForeignAdopt, func(ctx context.Context, _ *ipc.Call, input ForeignCronAdoptRequest) (struct{}, error) {
 				return struct{}{}, s.ForeignCronAdopt(ctx, input)
+			})
+		},
+		func() error {
+			return ipc.Register(dispatcher, CommandCronBoundJobs, func(ctx context.Context, _ *ipc.Call, _ struct{}) (CronBoundJobs, error) {
+				return s.CronBoundJobs(ctx)
 			})
 		},
 		// Sync opt-in read/write: the user identity is injected by the /rpc session (UserIDFromContext); desktop anonymous direct connections

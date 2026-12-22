@@ -4,6 +4,8 @@ import (
 	"cmp"
 	"context"
 	"encoding/json"
+	"errors"
+	"fmt"
 	"slices"
 	"time"
 
@@ -25,6 +27,21 @@ type sharedForwardRules struct {
 	// Pending names the rules whose table row does not match yet: their host is not on this device or they are
 	// running. They are tried again every round.
 	Pending []string `json:"pending,omitempty"`
+	// Stored names the pending rules that do have a table row, holding an older definition. When such a row is gone it
+	// was deleted here; a pending rule outside this list has no row yet.
+	Stored []string `json:"stored,omitempty"`
+
+	present map[string]bool
+}
+
+func (s sharedForwardRules) set() mergeset.Set {
+	return mergeset.NewWithin(account.ForwardRulesMaxBytes, s.Items)
+}
+
+// setPending records the rules that wait, given the table rows the comparison read.
+func (s *sharedForwardRules) setPending(names []string) {
+	s.Pending = names
+	s.Stored = slices.DeleteFunc(slices.Clone(names), func(id string) bool { return !s.present[id] })
 }
 
 func forwardRulesSharedKey(ctx context.Context) string {
@@ -41,7 +58,7 @@ func (e *Engine) loadSharedForwardRules(ctx context.Context) (sharedForwardRules
 	}
 	var shared sharedForwardRules
 	if err := json.Unmarshal([]byte(raw), &shared); err != nil {
-		return sharedForwardRules{}, false, err
+		return sharedForwardRules{}, false, fmt.Errorf("%w: %w", errSharedListDamaged, err)
 	}
 	return shared, true, nil
 }
@@ -75,10 +92,14 @@ func (e *Engine) forwardRulesLocked(ctx context.Context, userID string) (sharedF
 	if err != nil {
 		return sharedForwardRules{}, false, err
 	}
-	set := mergeset.New(shared.Items)
+	set := shared.set()
 	pending := map[string]bool{}
 	for _, id := range shared.Pending {
 		pending[id] = true
+	}
+	stored := map[string]bool{}
+	for _, id := range shared.Stored {
+		stored[id] = true
 	}
 	present := map[string]bool{}
 	var items []mergeset.Item
@@ -103,12 +124,14 @@ func (e *Engine) forwardRulesLocked(ctx context.Context, userID string) (sharedF
 		if present[held.ID] {
 			continue
 		}
-		if !held.Removed && !pending[held.ID] {
+		if !held.Removed && (!pending[held.ID] || stored[held.ID]) {
+			delete(pending, held.ID)
 			held.Removed, held.Value, held.At = true, nil, max(now, held.At+1)
 		}
 		items = append(items, held)
 	}
-	next := mergeset.New(items)
+	next := mergeset.NewWithin(account.ForwardRulesMaxBytes, items)
+	shared.present = present
 	if !found && len(next.Items) == 0 {
 		return shared, false, nil
 	}
@@ -123,7 +146,8 @@ func (e *Engine) forwardRulesLocked(ctx context.Context, userID string) (sharedF
 	if !found || !next.Equal(set) {
 		shared.Revision = max(now, shared.Revision+1)
 	}
-	shared.Items, shared.Pending = next.Items, left
+	shared.Items = next.Items
+	shared.setPending(left)
 	return shared, true, e.saveSharedForwardRules(ctx, shared)
 }
 
@@ -135,25 +159,31 @@ func (e *Engine) sharedForwardRules(ctx context.Context, userID string) (mergese
 		return mergeset.Set{}, 0, false, err
 	}
 	if len(shared.Pending) > 0 {
-		left := e.putForwardRules(ctx, mergeset.New(shared.Items), shared.Pending, nil)
+		left := e.putForwardRules(ctx, shared.set(), shared.Pending, nil)
 		if !slices.Equal(left, shared.Pending) {
-			shared.Pending = left
+			shared.setPending(left)
 			if err := e.saveSharedForwardRules(ctx, shared); err != nil {
 				return mergeset.Set{}, 0, false, err
 			}
 		}
 	}
-	return mergeset.New(shared.Items), shared.Revision, true, nil
+	return shared.set(), shared.Revision, true, nil
 }
 
 func (e *Engine) applySharedForwardRules(ctx context.Context, userID string, remote mergeset.Set, revision int64, report *SyncReport) (mergeset.Outcome, error) {
 	e.forwardRulesMu.Lock()
 	defer e.forwardRulesMu.Unlock()
 	shared, _, err := e.forwardRulesLocked(ctx, userID)
+	if errors.Is(err, errSharedListDamaged) {
+		// The account's copy is at hand, so the damaged one can start over from the table without dropping anything.
+		if err = e.saveSharedForwardRules(ctx, sharedForwardRules{}); err == nil {
+			shared, _, err = e.forwardRulesLocked(ctx, userID)
+		}
+	}
 	if err != nil {
 		return mergeset.Outcome{}, err
 	}
-	local := mergeset.New(shared.Items)
+	local := shared.set()
 	outcome := mergeset.Reconcile(local, shared.Revision, remote, revision)
 	if !outcome.Set.Fits() {
 		return mergeset.Outcome{}, msg.New("Too many saved forwarding rules to sync; nothing was changed")
@@ -171,8 +201,9 @@ func (e *Engine) applySharedForwardRules(ctx context.Context, userID string, rem
 			todo = append(todo, item.ID)
 		}
 	}
-	left := e.putForwardRules(ctx, outcome.Set, todo, report)
-	return outcome, e.saveSharedForwardRules(ctx, sharedForwardRules{Account: userID, Revision: outcome.Revision, Items: outcome.Set.Items, Pending: left})
+	shared.Revision, shared.Items = outcome.Revision, outcome.Set.Items
+	shared.setPending(e.putForwardRules(ctx, outcome.Set, todo, report))
+	return outcome, e.saveSharedForwardRules(ctx, shared)
 }
 
 // putForwardRules writes the named rules to the table and returns those that have to wait.

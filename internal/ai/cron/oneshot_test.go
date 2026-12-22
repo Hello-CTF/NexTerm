@@ -72,6 +72,9 @@ func TestOneShotJobDisablesAfterDelivery(t *testing.T) {
 	if !delivered.NextRunAt.IsZero() {
 		t.Fatalf("delivered one-shot kept a next run: %+v", delivered)
 	}
+	if !delivered.ConfigUpdatedAt.After(job.ConfigUpdatedAt) {
+		t.Fatal("other devices would not learn that the one-shot is done")
+	}
 
 	started, err = scheduler.runOnce(ctx, now.Add(time.Hour))
 	if err != nil || started != 0 {

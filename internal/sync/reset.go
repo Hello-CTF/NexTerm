@@ -71,6 +71,7 @@ func (s *Service) SignOutForErase(ctx context.Context) (EraseSignOut, error) {
 	s.settingsMu.Lock()
 	err := s.store.SettingDelete(ctx, settingLink)
 	s.settingsMu.Unlock()
+	s.dropCronAdoptions(ctx)
 	return result, err
 }
 

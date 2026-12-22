@@ -58,7 +58,7 @@ func (e *Engine) collectAIPermission(ctx context.Context, objects map[string]loc
 	return nil
 }
 
-func (e *Engine) collectPreferences(ctx context.Context, userID string, objects map[string]localObject) error {
+func (e *Engine) collectPreferences(ctx context.Context, userID string, objects map[string]localObject, report *SyncReport) error {
 	prefix := account.PreferenceUserKeyPrefix(userID)
 	rows, err := e.store.SettingRowsWithPrefix(ctx, prefix)
 	if err != nil {
@@ -80,13 +80,18 @@ func (e *Engine) collectPreferences(ctx context.Context, userID string, objects 
 		}
 		normalized, err := account.NormalizePreferenceValue(key, json.RawMessage(row.Value))
 		if err != nil {
+			if account.PreferenceKeyMerged(key) {
+				if err := e.skipDamagedList(ctx, userID, key, report); err != nil {
+					return err
+				}
+			}
 			continue
 		}
 		if err := put(key, normalized, row.UpdatedAt); err != nil {
 			return err
 		}
 	}
-	return e.collectElsewherePreferences(applyingRemote(ctx), userID, put)
+	return e.collectElsewherePreferences(applyingRemote(ctx), userID, report, put)
 }
 
 // settingRow reads one settings row with its revision (updated_at); found=false means the row does not exist.
@@ -1054,6 +1059,8 @@ type CollectPreference struct {
 	Key       string          `json:"key"`
 	Value     json.RawMessage `json:"value"`
 	UpdatedAt int64           `json:"updatedAt"`
+	// Warning says why content is missing from the result; such an entry carries nothing else.
+	Warning string `json:"warning,omitempty"`
 }
 
 func (s *Service) CollectAIPermission(ctx context.Context) (CollectAIPermission, error) {
@@ -1117,16 +1124,20 @@ func (s *Service) CollectPreferences(ctx context.Context) ([]CollectPreference, 
 		return nil, err
 	}
 	objects := map[string]localObject{}
-	if err := s.engine.collectPreferences(ctx, userID, objects); err != nil {
+	report := SyncReport{}
+	if err := s.engine.collectPreferences(ctx, userID, objects, &report); err != nil {
 		return nil, err
 	}
-	out := make([]CollectPreference, 0, len(objects))
+	out := make([]CollectPreference, 0, len(objects)+len(report.Warnings))
 	for _, object := range objects {
 		var payload preferenceObject
 		if err := json.Unmarshal(object.plaintext, &payload); err != nil {
 			return nil, err
 		}
 		out = append(out, CollectPreference{ID: payload.ID, Key: payload.Key, Value: payload.Value, UpdatedAt: payload.UpdatedAt})
+	}
+	for _, warning := range report.Warnings {
+		out = append(out, CollectPreference{Value: json.RawMessage("null"), Warning: warning})
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].ID < out[j].ID })
 	return out, nil

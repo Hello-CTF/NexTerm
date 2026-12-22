@@ -48,6 +48,7 @@ vi.mock("../../ipc/commands", () => ({
 vi.mock("../../ui/dialogs", () => ({ ask: mocks.ask }));
 
 import { CronPanel } from "../../features/ai/CronPanel";
+import { notifySyncedDataChanged } from "../../app/syncedRefresh";
 import { useUi } from "../../app/store";
 
 // English plural forms come from the en catalog, which the shared test setup does not load.
@@ -184,7 +185,7 @@ describe("CronPanel", () => {
     await flush();
     const badges = [...mounted.container.querySelectorAll(".nx-badge")].map((badge) => badge.textContent);
     expect(badges).toContain("Waiting for sync");
-    expect(mounted.container.textContent).toContain("Check your connection and sync sign-in.");
+    expect(mounted.container.textContent).toContain("unlock the credential vault if it is locked");
   });
 
   it("shows the bound host name and unattended command guidance", async () => {
@@ -348,6 +349,23 @@ describe("CronPanel", () => {
     await flush();
     expect(mocks.toast).toHaveBeenCalledWith("error", expect.stringContaining("Failed to delete task: "));
     expect(mounted.container.textContent).toContain("磁盘巡检");
+  });
+
+  it("keeps unsaved text when a sync round reloads the list or the reload fails", async () => {
+    mounted = mountPanel();
+    await flush();
+    clickRowButton(mounted.container, "磁盘巡检", "Edit");
+    await flush();
+    const prompt = () => mounted!.container.querySelector<HTMLTextAreaElement>('textarea[aria-label="Job prompt"]')!;
+    setInputValue(prompt(), "my draft");
+    for (const next of [() => Promise.resolve([]), () => Promise.reject(new Error("offline"))]) {
+      mocks.list.mockImplementationOnce(next);
+      const calls = mocks.list.mock.calls.length;
+      act(() => notifySyncedDataChanged());
+      await flush();
+      expect(mocks.list).toHaveBeenCalledTimes(calls + 1);
+      expect(prompt().value).toBe("my draft");
+    }
   });
 
   it("omits the conversation selector from the create form and uses the current conversation automatically", async () => {

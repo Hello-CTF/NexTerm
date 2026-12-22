@@ -49,6 +49,7 @@ vi.mock("../../ui/dialogs", async (importOriginal) => {
 });
 
 import { SessionRulesCard } from "../../features/settings/SessionRulesCard";
+import { notifySyncedDataChanged } from "../../app/syncedRefresh";
 import { RULE_VALIDATE_DELAY_MS } from "../../features/session/StateRuleForm";
 import { useUi } from "../../app/store";
 
@@ -220,5 +221,38 @@ describe("state rules settings card", () => {
     await flush();
     expect(mocks.validate).toHaveBeenLastCalledWith(expect.objectContaining({ id: "R1", pattern: "review" }), expect.objectContaining({ cursorRow: 1 }));
     expect(editor.querySelector("[data-rule-test]")?.getAttribute("data-rule-test")).toBe("match");
+  });
+
+  it("keeps an unsaved edit when a sync round changes or deletes the rule and saves a deleted one as new", async () => {
+    vi.useFakeTimers();
+    await render();
+    click(button("Edit review"));
+    await flush();
+    const editor = mounted!.container.querySelector("[data-rule-editor]")!;
+    const name = () => editor.querySelector<HTMLInputElement>('input[type="text"], input:not([type])')!;
+    setInputValue(name(), "my draft");
+    const [first, second] = rules;
+    for (const next of [[{ ...first, name: "renamed", updatedAt: 9 }, second], [second], []]) {
+      rules = next;
+      act(() => notifySyncedDataChanged());
+      await flush();
+      expect(mounted!.container.querySelector("[data-rule-editor]")).toBe(editor);
+      expect(name().value).toBe("my draft");
+    }
+    mocks.list.mockRejectedValueOnce(new Error("offline"));
+    act(() => notifySyncedDataChanged());
+    await flush();
+    expect(mounted!.container.querySelector("[data-rule-editor]")).toBe(editor);
+    expect(mounted!.container.textContent).toContain('The rule "review" was deleted elsewhere.');
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(RULE_VALIDATE_DELAY_MS);
+    });
+    await flush();
+    clickButton(editor, "Save");
+    await flush();
+    expect(mocks.save).toHaveBeenCalledWith(expect.objectContaining({ name: "my draft" }));
+    expect(mocks.save.mock.calls[0][0]).not.toHaveProperty("id");
+    expect(mounted!.container.querySelector("[data-rule-editor]")).toBeNull();
   });
 });

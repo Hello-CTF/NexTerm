@@ -211,3 +211,72 @@ func TestLocalChangeStartsADesktopRound(t *testing.T) {
 	}
 	waitForCondition(t, "the new group reached the server", func() bool { return serverObjectIDs(t, server)[group.ID] })
 }
+
+// Running a scheduled job claims, renews and finishes it, which is this device's own record; its configuration is not.
+func TestRunningACronJobIsNoLocalChange(t *testing.T) {
+	ctx := context.Background()
+	instance := newTestInstance(t, true)
+	defer func() { _ = instance.service.Shutdown(ctx) }()
+	createCronJob(t, instance, "job")
+	jobs, list := instanceCron(t, instance)
+	job := list["job"]
+	pending := func() bool {
+		instance.service.changes.mu.Lock()
+		defer instance.service.changes.mu.Unlock()
+		return len(instance.service.changes.pending) > 0
+	}
+	instance.service.flushLocalChanges()
+	for _, step := range []func(){
+		func() { job.Run.ID, job.Lease = "run", cron.Lease{Owner: "me", ExpiresAt: time.Now().Add(time.Minute)} },
+		func() { job.Lease.ExpiresAt = time.Now().Add(2 * time.Minute) },
+		func() { job.Run, job.Lease, job.LastRunAt = cron.RunState{}, cron.Lease{}, time.Now() },
+	} {
+		step()
+		stored, err := jobs.CompareAndSwap(ctx, job, job.Revision)
+		if err != nil {
+			t.Fatal(err)
+		}
+		job = stored
+	}
+	if err := jobs.StartAdopted(ctx, "job", time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	if pending() {
+		t.Fatal("running a job counted as a change of its configuration")
+	}
+	scheduler, err := cron.NewScheduler(jobs, idleExecutor{}, cron.Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := scheduler.SetEnabled(ctx, job.SessionID, "job", false); err != nil {
+		t.Fatal(err)
+	}
+	if !pending() {
+		t.Fatal("disabling a job went unnoticed")
+	}
+}
+
+// What a cancelled round stored is reloaded all the same.
+func TestReloadHooksOutliveTheRound(t *testing.T) {
+	server := newTestSyncServer(t)
+	server.createUser(t, "alice", "alice-pw-123")
+	source, target := cronDevice(t, server, server.URL), cronDevice(t, server, server.URL)
+	if _, err := source.db.GroupCreate(context.Background(), store.GroupInput{Name: "Office"}); err != nil {
+		t.Fatal(err)
+	}
+	cronRound(t, source)
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	reloaded := false
+	target.service.profilesReload = func(ctx context.Context) error {
+		cancel()
+		reloaded = ctx.Err() == nil
+		return ctx.Err()
+	}
+	if _, err := target.service.Sync(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if !reloaded {
+		t.Fatal("the reload ran with the cancelled context of the round")
+	}
+}

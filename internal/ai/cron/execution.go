@@ -146,6 +146,8 @@ func (s *Scheduler) finish(ctx context.Context, job Job, executionErr error, now
 		if OneShot(job.Schedule) {
 			job.Enabled = false
 			job.NextRunAt = time.Time{}
+			// Being done is a configuration change: without a newer revision another device's copy could enable it again.
+			job.ConfigUpdatedAt = laterConfigRevision(job.ConfigUpdatedAt, now)
 		}
 	default:
 		job.LastError = boundedError(executionErr)

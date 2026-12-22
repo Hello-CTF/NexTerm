@@ -140,3 +140,35 @@ func TestForwardRuleAssetEnvironmentDatabase(t *testing.T) {
 		t.Fatal("blank asset accepted")
 	}
 }
+
+// A synced edit keeps auto-start only while the rule leads to the same place.
+func TestForwardRuleSyncedEditAndAutoStartDatabase(t *testing.T) {
+	db := openForwardRuleDatabase(t)
+	ctx := ipc.WithUserID(context.Background(), "forward-synced-owner")
+	asset, other := createForwardRuleAsset(t, db, ctx, "synced-host"), createForwardRuleAsset(t, db, ctx, "synced-other")
+	for name, test := range map[string]struct {
+		change func(*store.ForwardRuleRow)
+		want   bool
+	}{
+		"name and port": {func(r *store.ForwardRuleRow) { r.Name, r.ListenPort = "renamed", 23400 }, true},
+		"asset":         {func(r *store.ForwardRuleRow) { r.AssetID = other.ID }, false},
+		"target host":   {func(r *store.ForwardRuleRow) { r.TargetHost = "other.internal" }, false},
+		"target port":   {func(r *store.ForwardRuleRow) { r.TargetPort = 5433 }, false},
+	} {
+		rule, err := db.ForwardRuleSave(ctx, store.ForwardRuleInput{AssetID: asset.ID, Name: "auto", ListenPort: 23306, TargetHost: "db.internal", TargetPort: 5432, AutoStart: true})
+		if err != nil {
+			t.Fatal(err)
+		}
+		test.change(&rule)
+		rule.UpdatedAt++
+		if err := db.ForwardRulePutSynced(ctx, rule); err != nil {
+			t.Fatal(err)
+		}
+		if got, err := db.ForwardRuleGet(ctx, rule.ID); err != nil || got.AutoStart != test.want {
+			t.Errorf("%s changed: autoStart=%v, %v; want %v", name, got.AutoStart, err, test.want)
+		}
+		if err := db.ForwardRuleDelete(ctx, rule.ID); err != nil {
+			t.Fatal(err)
+		}
+	}
+}

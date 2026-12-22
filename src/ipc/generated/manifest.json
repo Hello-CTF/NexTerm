@@ -2349,6 +2349,12 @@
       "channel": false,
       "stream": "none"
     },
+    "sync_cron_bound_jobs": {
+      "scope": "sync",
+      "nested": false,
+      "channel": false,
+      "stream": "none"
+    },
     "sync_cron_foreign_adopt": {
       "scope": "sync",
       "nested": true,

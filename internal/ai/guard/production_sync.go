@@ -3,6 +3,8 @@ package guard
 import (
 	"context"
 	"encoding/json"
+	"errors"
+	"fmt"
 	"slices"
 	"strings"
 	"sync"
@@ -20,6 +22,9 @@ const productionSharedSettingKey = "ai.production_environments_shared"
 
 // ProductionEnvironmentMaxLength bounds one name.
 const ProductionEnvironmentMaxLength = 64
+
+// ErrProductionListDamaged reports stored names that cannot be read.
+var ErrProductionListDamaged = errors.New("production environment names are damaged")
 
 // productionSetMu makes a change of the shared names and the list one step.
 var productionSetMu sync.Mutex
@@ -51,7 +56,7 @@ func loadSharedProduction(ctx context.Context, settings Settings) (sharedProduct
 	}
 	var shared sharedProduction
 	if err := json.Unmarshal([]byte(raw), &shared); err != nil {
-		return sharedProduction{}, false, err
+		return sharedProduction{}, false, fmt.Errorf("%w: %w", ErrProductionListDamaged, err)
 	}
 	return shared, true, nil
 }
@@ -71,7 +76,7 @@ func listProductionEnvironments(ctx context.Context, settings Settings) ([]strin
 	}
 	var values []string
 	if err := json.Unmarshal([]byte(raw), &values); err != nil {
-		return nil, err
+		return nil, fmt.Errorf("%w: %w", ErrProductionListDamaged, err)
 	}
 	return NormalizeProductionEnvironments(values), nil
 }
@@ -178,6 +183,12 @@ func ApplySharedProductionEnvironments(ctx context.Context, settings Settings, a
 	productionSetMu.Lock()
 	defer productionSetMu.Unlock()
 	shared, _, err := sharedForAccountLocked(ctx, settings, account)
+	if _, _, loadErr := loadSharedProduction(ctx, settings); errors.Is(loadErr, ErrProductionListDamaged) {
+		// The account's copy is at hand: start over from the names of this device, which can only add some to it.
+		if err = saveSharedProduction(ctx, settings, sharedProduction{}); err == nil {
+			shared, _, err = sharedForAccountLocked(ctx, settings, account)
+		}
+	}
 	if err != nil {
 		return mergeset.Outcome{}, err
 	}

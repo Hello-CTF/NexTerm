@@ -66,7 +66,7 @@ func (e *Engine) collectPreferenceKeys(ctx context.Context, s *Service, key stri
 		return "", err
 	}
 	objects := map[string]localObject{}
-	if err := e.collectPreferences(ctx, userID, objects); err != nil {
+	if err := e.collectPreferences(ctx, userID, objects, &SyncReport{}); err != nil {
 		return "", err
 	}
 	object, ok := objects[preferenceObjectPrefix+key]

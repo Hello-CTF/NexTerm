@@ -184,6 +184,9 @@ func (s *Scheduler) SetEnabled(ctx context.Context, sessionID, jobID string, ena
 			return Job{}, fmt.Errorf("%w: no occurrence within ten years", ErrInvalidSchedule)
 		}
 		job.NextRunAt = next
+		if job.LastError == ErrAdoptionDropped.Error() {
+			job.LastError = ""
+		}
 	}
 	job.Enabled = enabled
 	job.UpdatedAt = now

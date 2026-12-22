@@ -174,3 +174,40 @@ func TestSyncedJobBoundToThisDeviceArrivesDisabledDatabase(t *testing.T) {
 		t.Fatalf("remote re-enable held=%v err=%v", held, err)
 	}
 }
+
+// A one-time task whose time has passed is stored without a next run; bound here it is also disabled.
+func TestSyncedJobWithoutAnOccurrenceDatabase(t *testing.T) {
+	ctx := context.Background()
+	jobs := openDatabaseStore(t)
+	now := time.Date(2026, time.March, 1, 8, 0, 0, 0, time.UTC)
+	for _, test := range []struct {
+		id, device          string
+		enabled, wantEnable bool
+	}{
+		{"job-past-elsewhere", "elsewhere", true, true},
+		{"job-past-disabled", jobs.Device().ID, false, false},
+		{"job-past-here", jobs.Device().ID, true, false},
+	} {
+		synced := SyncedJob{
+			ID: test.id, SessionID: "session", Prompt: "check disks", Schedule: AtExpression(now.Add(-time.Hour)), Timezone: "UTC",
+			Enabled: test.enabled, Timeout: time.Minute, DeviceID: test.device,
+			CreatedAt: now.Add(-2 * time.Hour), ConfigUpdatedAt: now.Add(-time.Minute),
+		}
+		held, err := jobs.PutSynced(ctx, synced, nil, now)
+		if err != nil || held != (test.enabled && !test.wantEnable) {
+			t.Fatalf("%s: held=%v err=%v", test.id, held, err)
+		}
+		listed, err := jobs.List(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, job := range listed {
+			if job.ID == test.id && (job.Enabled != test.wantEnable || !job.NextRunAt.IsZero()) {
+				t.Errorf("%s stored as %+v", test.id, job)
+			}
+		}
+	}
+	if due, err := jobs.ListDueIdle(WithInternalAccess(ctx), now, 10); err != nil || len(due) != 0 {
+		t.Fatalf("due jobs = %+v, %v; want none", due, err)
+	}
+}

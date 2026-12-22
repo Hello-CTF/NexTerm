@@ -18,6 +18,17 @@ type Write struct {
 	vars    []any
 }
 
+type bookkeepingKey struct{}
+
+// Bookkeeping marks the writes made with the context as this device's own records, such as a lease or the time of the
+// last run, although they go to a table whose content syncs.
+func Bookkeeping(ctx context.Context) context.Context {
+	return context.WithValue(ctx, bookkeepingKey{}, true)
+}
+
+// Bookkeeping reports whether the write was marked with Bookkeeping.
+func (w Write) Bookkeeping() bool { return w.Context.Value(bookkeepingKey{}) != nil }
+
 // Names reports whether the statement names the column.
 func (w Write) Names(column string) bool { return strings.Contains(w.sql, column) }
 

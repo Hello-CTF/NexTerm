@@ -65,7 +65,7 @@ type localChanges struct {
 // written, whichever command, AI tool or background task wrote it.
 func (s *Service) watchLocalChanges() {
 	s.stopWatching = s.store.WatchWrites(func(write store.Write) {
-		if write.Context.Value(applyingRemoteKey{}) != nil || !syncedWrite(write) {
+		if write.Bookkeeping() || write.Context.Value(applyingRemoteKey{}) != nil || !syncedWrite(write) {
 			return
 		}
 		s.noteLocalChange(ipc.OwnerID(write.Context))

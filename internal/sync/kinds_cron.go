@@ -15,6 +15,7 @@ const (
 	CommandCronForeignList   = "sync_cron_foreign_list"
 	CommandCronForeignRemove = "sync_cron_foreign_remove"
 	CommandCronForeignAdopt  = "sync_cron_foreign_adopt"
+	CommandCronBoundJobs     = "sync_cron_bound_jobs"
 )
 
 // cronObject is a scheduled AI job's configuration. DeviceID binds it to
@@ -280,7 +281,8 @@ func (s *Service) ForeignCronRemove(ctx context.Context, request ForeignCronRemo
 
 // ForeignCronAdopt binds a job of another device to this device, for example
 // when this installation replaces that device or runs a copied database. The
-// change syncs, so the job then runs here only (cron_handover.go).
+// change syncs, so the other device stops running the job if it still syncs
+// scheduled jobs (cron_handover.go).
 func (s *Service) ForeignCronAdopt(ctx context.Context, request ForeignCronAdoptRequest) error {
 	if err := lockContext(ctx, &s.engine.opMu); err != nil {
 		return err

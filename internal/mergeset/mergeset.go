@@ -11,7 +11,8 @@ import (
 )
 
 const (
-	// MaxItems and MaxBytes bound a list; MaxRemoved bounds the removals it remembers, the newest first.
+	// MaxItems and MaxBytes bound a list; MaxRemoved bounds the removals it remembers, the newest first. NewWithin
+	// gives a list another byte limit.
 	MaxItems   = 1000
 	MaxRemoved = 200
 	MaxBytes   = 48 << 10
@@ -29,6 +30,8 @@ type Item struct {
 // Set is sorted by ID and holds each ID once.
 type Set struct {
 	Items []Item `json:"items"`
+	// maxBytes is the byte limit of this list; zero is MaxBytes.
+	maxBytes int
 }
 
 // wins orders two versions of one entry: the later one, on a tie the one that is not removed, then the larger value.
@@ -43,7 +46,11 @@ func (i Item) wins(other Item) bool {
 }
 
 // New builds a set from items in any order, keeping the winning version of a repeated ID.
-func New(items []Item) Set {
+func New(items []Item) Set { return NewWithin(0, items) }
+
+// NewWithin is New for a list that may hold maxBytes instead of MaxBytes. Every copy of one list needs the same limit,
+// or copies forget different removals.
+func NewWithin(maxBytes int, items []Item) Set {
 	byID := make(map[string]Item, len(items))
 	for _, item := range items {
 		if item.Removed {
@@ -53,7 +60,7 @@ func New(items []Item) Set {
 			byID[item.ID] = item
 		}
 	}
-	set := Set{Items: make([]Item, 0, len(byID))}
+	set := Set{Items: make([]Item, 0, len(byID)), maxBytes: maxBytes}
 	for _, item := range byID {
 		set.Items = append(set.Items, item)
 	}
@@ -61,6 +68,8 @@ func New(items []Item) Set {
 	slices.SortFunc(set.Items, func(a, b Item) int { return cmp.Compare(a.ID, b.ID) })
 	return set
 }
+
+func (s Set) byteLimit() int { return cmp.Or(s.maxBytes, MaxBytes) }
 
 // trim forgets the oldest removals above the limits. Entries that are not removed always stay.
 func (s *Set) trim() {
@@ -82,7 +91,7 @@ func (s *Set) trim() {
 	slices.SortFunc(removed, func(a, b Item) int { return cmp.Or(cmp.Compare(b.At, a.At), cmp.Compare(a.ID, b.ID)) })
 	for index, item := range removed {
 		size += itemSize(item)
-		if index >= MaxRemoved || len(kept) >= MaxItems || size > MaxBytes {
+		if index >= MaxRemoved || len(kept) >= MaxItems || size > s.byteLimit() {
 			break
 		}
 		kept = append(kept, item)
@@ -90,8 +99,9 @@ func (s *Set) trim() {
 	s.Items = kept
 }
 
-// Parse reads a set strictly. value checks and normalizes the value of an entry that is not removed.
-func Parse(raw json.RawMessage, value func(id string, raw json.RawMessage) (json.RawMessage, bool)) (Set, bool) {
+// Parse reads a set strictly. value checks and normalizes the value of an entry that is not removed; maxBytes is the
+// limit of the list, zero for MaxBytes.
+func Parse(raw json.RawMessage, maxBytes int, value func(id string, raw json.RawMessage) (json.RawMessage, bool)) (Set, bool) {
 	var wire Set
 	decoder := json.NewDecoder(bytes.NewReader(raw))
 	decoder.DisallowUnknownFields()
@@ -112,11 +122,11 @@ func Parse(raw json.RawMessage, value func(id string, raw json.RawMessage) (json
 		}
 		item.Value = normalized
 	}
-	return New(wire.Items), true
+	return NewWithin(maxBytes, wire.Items), true
 }
 
 // Fits reports whether the entries that are not removed stay within the limits.
-func (s Set) Fits() bool { return len(s.Items) <= MaxItems && len(s.JSON()) <= MaxBytes }
+func (s Set) Fits() bool { return len(s.Items) <= MaxItems && len(s.JSON()) <= s.byteLimit() }
 
 // JSON is the canonical encoding: equal sets have equal bytes.
 func (s Set) JSON() string {
@@ -146,7 +156,9 @@ func (s Set) Get(id string) (Item, bool) {
 }
 
 // Merge is commutative, associative and idempotent, so copies converge whatever the order they meet in.
-func Merge(a, b Set) Set { return New(append(slices.Clone(a.Items), b.Items...)) }
+func Merge(a, b Set) Set {
+	return NewWithin(max(a.maxBytes, b.maxBytes), append(slices.Clone(a.Items), b.Items...))
+}
 
 // Outcome says what to do with the local copy after a remote one arrived.
 type Outcome struct {

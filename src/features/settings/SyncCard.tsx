@@ -49,7 +49,8 @@ import { ServerSecurityLink } from "./ServerSecurityLink";
 import { showSettingsSection } from "./settingsNavigation";
 import { isImeKeyEvent } from "../../ui/imeKeyEvent";
 import { SYNC_AUTO_BADGE, SYNC_CONSOLE_TITLE, SYNC_INTERVAL_LABEL, SYNC_MERGE_GUIDE, SyncIgnoredNotice, SyncOptInSection, type SyncIgnoredCounts } from "./syncOptIns";
-import { ForeignCronSection } from "./syncForeignCron";
+import { joinSentences } from "../../ui/listText";
+import { ForeignCronSection, confirmCronSyncOff, cronKeepsRunningNote } from "./syncForeignCron";
 import { COMPARE_KIND_LABELS, CompareDetails, type UndecryptableAction } from "./syncCompareRows";
 import {
   IconChevronDown,
@@ -357,7 +358,7 @@ function DesktopLinkCard() {
         // Exposure is unsupported or unreadable here; the plain confirmation applies.
       }
       const exposureNote = exposing ? tr("Exposing this machine's terminals stops while you are signed out.") : "";
-      if (!(await ask(tr("Sign out? This device will stop signing in and syncing automatically. Data on this device and on the server is kept. {exposureNote}", { exposureNote }), {
+      if (!(await ask(tr("Sign out? This device will stop signing in and syncing automatically. Data on this device and on the server is kept. {exposureNote}", { exposureNote: joinSentences([exposureNote, await cronKeepsRunningNote()].filter(Boolean)) }), {
         title: tr("Sign out"), kind: "warning",
       })) || !active.current || currentAccount.current !== account) return;
       setBusy("logout");
@@ -871,6 +872,7 @@ function DesktopSyncConsole() {
     setOptInBusy(true);
     setError(null);
     try {
+      if (patch.cron === false && !(await confirmCronSyncOff())) return;
       setKindOptIn(await syncApi.kindOptInSet(patch));
     } catch (e) {
       setError(describeError(e));
@@ -1457,6 +1459,10 @@ async function loadLocalEntities(optIn: SyncKindOptIn, dek: Uint8Array): Promise
     byId.set(m.id, await localEntity(m.id, "ai_grant", `${m.deviceId} ${m.mode}`, m.updatedAt, null, aiGrantModePayload(m)));
   }
   for (const p of preferences) {
+    if (p.warning) {
+      warnings.push(translateMessage(p.warning));
+      continue;
+    }
     byId.set(p.id, await localEntity(p.id, "preference", p.key, p.updatedAt, null, preferencePayload(p)));
   }
   warnings.push(...generic.warnings);
@@ -2173,6 +2179,7 @@ function CompareConsole() {
   };
 
   const updateKindOptIn = async (patch: Partial<SyncKindOptIn>) => {
+    if (patch.cron === false && !(await confirmCronSyncOff())) return;
     const epoch = ++optInEpochRef.current;
     setOptInBusy(true);
     setRefreshBusy(true);

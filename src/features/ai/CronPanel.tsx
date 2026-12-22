@@ -718,7 +718,7 @@ export function CronPanel({
                       {lastRun ? t(" · Last run {lastRun}", { lastRun }) : ""}
                     </div>
                     {job.waitingForSync && (
-                      <div className="nx-hint text-[11px]">{t("This task runs once sync has confirmed that it still belongs to this device. Check your connection and sync sign-in.")}</div>
+                      <div className="nx-hint text-[11px]">{t("This task runs once sync has confirmed that it still belongs to this device. Check your connection and sync sign-in, and unlock the credential vault if it is locked.")}</div>
                     )}
                     {job.lastError && (
                       <div

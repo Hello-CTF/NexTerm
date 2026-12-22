@@ -957,6 +957,15 @@ func (e *Engine) syncStatePut(ctx context.Context, userID, objectID string, payl
 	return nil
 }
 
+// syncStateForget makes the next full listing fetch the object again.
+func (e *Engine) syncStateForget(ctx context.Context, userID, objectID string) error {
+	state := e.store.Query().SyncState
+	if _, err := state.WithContext(ctx).Where(state.UserID.Eq(userID), state.ObjectID.Eq(objectID)).Delete(); err != nil {
+		return ipc.WrapError(ipc.CodeDB, msg.Sprintf("Database error: %s", err.Error()), err)
+	}
+	return nil
+}
+
 type syncTombstoneRow struct {
 	ID        string
 	Kind      string

@@ -137,12 +137,15 @@ function RuleScreenPicker({ onScreen }: { onScreen: (screen: StateRuleScreenDTO 
 
 function RuleEditor({
   initial,
+  asNew = false,
   hosts,
   hostLabel,
   onSaved,
   onCancel,
 }: {
   initial: StateRuleDraftForm;
+  // Saves the form as a new rule: the one it was opened for no longer exists.
+  asNew?: boolean;
   hosts: readonly HostOption[];
   hostLabel: (id: string | undefined) => string;
   onSaved: (rule: StateRuleDTO) => void;
@@ -160,7 +163,7 @@ function RuleEditor({
     setSaving(true);
     setSaveError(null);
     try {
-      onSaved(await stateRuleApi.save(saveRequestFromForm(form)));
+      onSaved(await stateRuleApi.save(saveRequestFromForm(asNew ? { ...form, id: undefined } : form)));
     } catch (cause) {
       setSaveError(describeError(cause));
       setSaving(false);
@@ -191,8 +194,8 @@ export function SessionRulesCard() {
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [query, setQuery] = useState("");
-  // "new" for the create form, a rule id for an edit, null when no editor is open.
-  const [editing, setEditing] = useState<string | null>(null);
+  // "new" for the create form, the rule as it was opened for an edit, null when no editor is open.
+  const [editing, setEditing] = useState<"new" | StateRuleDTO | null>(null);
   const aliveRef = useRef(true);
   const loadGenRef = useRef(0);
   useEffect(() => {
@@ -260,7 +263,10 @@ export function SessionRulesCard() {
   const remove = async (rule: StateRuleDTO) => {
     const ok = await ask(t("Delete the status rule \"{name}\"?", { name: rule.name }), { title: t("Delete status rule"), kind: "warning" });
     if (!ok) return;
-    await run(() => stateRuleApi.delete(rule.id), t("Delete failed"));
+    await run(async () => {
+      await stateRuleApi.delete(rule.id);
+      setEditing((current) => (current !== null && current !== "new" && current.id === rule.id ? null : current));
+    }, t("Delete failed"));
   };
 
   const exportRules = async () => {
@@ -314,9 +320,12 @@ export function SessionRulesCard() {
   };
 
   const q = query.trim().toLowerCase();
-  const visible = (rules ?? [])
+  // The rule being edited stays in the list, whatever the search or a sync does, so its unsaved changes stay too.
+  const edited = editing === "new" ? null : editing;
+  const editedGone = !!edited && !!rules && !rules.some((rule) => rule.id === edited.id);
+  const visible = [...(rules ?? []), ...(editedGone ? [edited] : [])]
     .map((rule, index) => ({ rule, index }))
-    .filter(({ rule }) => !q || [rule.name, rule.pattern, stateLabel(rule.state), hostName(rule.assetId)].some((text) => text.toLowerCase().includes(q)));
+    .filter(({ rule }) => !q || rule.id === edited?.id || [rule.name, rule.pattern, stateLabel(rule.state), hostName(rule.assetId)].some((text) => text.toLowerCase().includes(q)));
   const sortable = !q;
 
   return (
@@ -384,12 +393,17 @@ export function SessionRulesCard() {
 
       {rules === null ? (
         !error && <div className="nx-hint py-2 text-[12px]">{t("Reading…")}</div>
-      ) : rules.length === 0 ? (
+      ) : rules.length === 0 && !editedGone ? (
         <div className="nx-hint py-2 text-[12px]">{t("No status rules.")}</div>
       ) : (
         <ol className="flex flex-col gap-1.5" aria-label={t("Status rules")}>
           {visible.map(({ rule, index }) => (
             <li key={rule.id} data-rule-id={rule.id}>
+              {editedGone && rule.id === edited?.id ? (
+                <div className="nx-hint text-[12px]" role="status">
+                  {t("The rule \"{name}\" was deleted elsewhere. Saving adds it again as a new rule.", { name: rule.name })}
+                </div>
+              ) : (
               <div className="flex items-start gap-2">
                 <input
                   type="checkbox"
@@ -433,7 +447,7 @@ export function SessionRulesCard() {
                     className="nx-icon-btn"
                     aria-label={t("Edit {name}", { name: rule.name })}
                     disabled={editing !== null}
-                    onClick={() => setEditing(rule.id)}
+                    onClick={() => setEditing(rule)}
                   >
                     <IconEdit size={12} />
                   </button>
@@ -442,10 +456,12 @@ export function SessionRulesCard() {
                   </button>
                 </div>
               </div>
-              {editing === rule.id && (
+              )}
+              {edited?.id === rule.id && (
                 <div className="mt-2">
                   <RuleEditor
                     initial={formFromRule(rule)}
+                    asNew={editedGone}
                     hosts={hosts}
                     hostLabel={hostName}
                     onCancel={() => setEditing(null)}

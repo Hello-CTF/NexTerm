@@ -61,11 +61,11 @@ func TestTrimForgetsOldRemovalsOnly(t *testing.T) {
 
 func TestParseRejectsUnusableSets(t *testing.T) {
 	for _, raw := range []string{`null`, `[]`, `{}`, `{"items":[{"id":"","at":1}]}`, `{"items":[{"id":"a","at":0}]}`, `{"items":[],"x":1}`} {
-		if _, ok := Parse(json.RawMessage(raw), anyValue); ok {
+		if _, ok := Parse(json.RawMessage(raw), 0, anyValue); ok {
 			t.Errorf("%s was accepted", raw)
 		}
 	}
-	set, ok := Parse(json.RawMessage(`{"items":[{"id":"b","at":2},{"id":"a","at":1,"removed":true,"value":1}]}`), anyValue)
+	set, ok := Parse(json.RawMessage(`{"items":[{"id":"b","at":2},{"id":"a","at":1,"removed":true,"value":1}]}`), 0, anyValue)
 	if !ok || set.JSON() != `{"items":[{"id":"a","at":1,"removed":true},{"id":"b","at":2}]}` {
 		t.Fatalf("canonical = %s, %v", set.JSON(), ok)
 	}

@@ -8,9 +8,28 @@ import { t } from "../../i18n";
 
 const NO_HOST = "console";
 
+// cronKeepsRunningNote warns before scheduled jobs stop syncing here: this side then no longer learns that another
+// device took a job over. It is empty when no synced job runs here.
+export async function cronKeepsRunningNote(): Promise<string> {
+  try {
+    if ((await syncApi.cronBoundJobs()).count === 0) return "";
+  } catch {
+    // The number of jobs is unknown, so the warning applies.
+  }
+  return t("Scheduled tasks that run here keep running. Other devices of your account can still take them over and would then run them as well.");
+}
+
+// confirmCronSyncOff asks only when a synced job runs here.
+export async function confirmCronSyncOff(): Promise<boolean> {
+  const note = await cronKeepsRunningNote();
+  if (!note) return true;
+  const { ask } = await import("../../ui/dialogs");
+  return ask(t("Turn off sync for AI scheduled jobs? {note}", { note }), { title: t("Sync AI scheduled jobs"), kind: "warning" });
+}
+
 // ForeignCronSection lists synced scheduled jobs bound to other devices. They never run here.
-// Adopting one binds it to this device (it then runs here only, for example after replacing that device
-// or opening a copied database); removing one deletes it on every device.
+// Adopting one binds it to this device, for example after replacing that device or opening a copied database; the
+// other device stops only while it still syncs scheduled jobs. Removing one deletes it on every device.
 export function ForeignCronSection() {
   const [jobs, setJobs] = useState<SyncForeignCronJob[] | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -67,7 +86,7 @@ export function ForeignCronSection() {
   const adopt = async (job: SyncForeignCronJob, assetId?: string) => {
     const { ask } = await import("../../ui/dialogs");
     const label = job.name || job.prompt;
-    if (!(await ask(t("Run the scheduled task \"{label}\" on this device instead? It starts here after the next sync and stops on {value} once that device has synced.", { label, value: job.deviceName || job.deviceId }), {
+    if (!(await ask(t("Run the scheduled task \"{label}\" on this device instead? It starts here after the next sync. It stops on {value} when that device syncs, but only while scheduled jobs still sync there; otherwise both devices run it.", { label, value: job.deviceName || job.deviceId }), {
       title: t("Run scheduled tasks on this device instead"), kind: "warning",
     }))) return;
     setBusy(job.id);

@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/Hello-CTF/NexTerm/internal/ai/cron"
+	"github.com/Hello-CTF/NexTerm/internal/store"
 )
 
 // cronDevice is a desktop signed in to the test account with scheduled job sync on. Its rounds run only when asked.
@@ -205,33 +206,168 @@ func TestLocalCronJobsRunWithoutAsking(t *testing.T) {
 	}
 }
 
-// Turning job sync off before the account learned of the adoption leaves the job with the other device.
-func TestUnsentCronAdoptionDoesNotStart(t *testing.T) {
+// adoptUnconfirmed leaves device B with a job of device A whose adoption no round has confirmed.
+func adoptUnconfirmed(t *testing.T) (server *testSyncServer, a, b *testInstance) {
+	t.Helper()
+	server = newTestSyncServer(t)
+	server.createUser(t, "alice", "alice-pw-123")
+	a, b = cronDevice(t, server, server.URL), cronDevice(t, server, server.URL)
+	createCronJob(t, a, "job")
+	cronRound(t, a)
+	cronRound(t, b)
+	if err := b.service.ForeignCronAdopt(context.Background(), ForeignCronAdoptRequest{ID: "job", Console: true}); err != nil {
+		t.Fatal(err)
+	}
+	return server, a, b
+}
+
+func signOut(t *testing.T, instance *testInstance) {
+	t.Helper()
+	if _, err := instance.service.LinkSet(context.Background(), LinkPatch{Username: testPtr(""), Password: testPtr("")}); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// An adoption nobody can confirm any more leaves the job disabled with the reason, never enabled and held.
+func TestOpenCronAdoptionEndsWithJobSync(t *testing.T) {
+	ctx := context.Background()
+	for name, stop := range map[string]func(*testing.T, *testSyncServer, *testInstance){
+		"switch off": func(t *testing.T, _ *testSyncServer, b *testInstance) {
+			if _, err := b.service.KindOptInSet(ctx, KindOptInPatch{Cron: testPtr(false)}); err != nil {
+				t.Fatal(err)
+			}
+		},
+		"sign out": func(t *testing.T, _ *testSyncServer, b *testInstance) { signOut(t, b) },
+		"switch off interrupted": func(t *testing.T, server *testSyncServer, b *testInstance) {
+			if err := b.db.SetCronSyncOptIn(ctx, serverUserID(t, server, "alice", "alice-pw-123"), false); err != nil {
+				t.Fatal(err)
+			}
+			if mayRun(t, b, "job", time.Now()) {
+				t.Fatal("an unconfirmed adoption ran")
+			}
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			server, a, b := adoptUnconfirmed(t)
+			stop(t, server, b)
+			jobs, list := instanceCron(t, b)
+			job := list["job"]
+			if job.ForeignDevice || job.Enabled || job.LastError != cron.ErrAdoptionDropped.Error() {
+				t.Fatalf("job = %+v, want it here, disabled, with the reason", job)
+			}
+			if adoptions, err := b.service.cronAdoptions(ctx); err != nil || len(adoptions) != 0 {
+				t.Fatalf("open adoptions = %v, %v", adoptions, err)
+			}
+			scheduler, err := cron.NewScheduler(jobs, idleExecutor{}, cron.Options{})
+			if err != nil {
+				t.Fatal(err)
+			}
+			enabled, err := scheduler.SetEnabled(ctx, job.SessionID, "job", true)
+			if err != nil || enabled.LastError != "" {
+				t.Fatalf("enabling by hand: %+v, %v", enabled, err)
+			}
+			if b.service.CronJobWaiting(ctx, enabled) || !mayRun(t, b, "job", time.Now()) {
+				t.Fatal("the job is held although nothing can release it")
+			}
+			cronRound(t, a)
+			if !mayRun(t, a, "job", time.Now().Add(-time.Second)) {
+				t.Fatal("the account learned of an adoption that never took place")
+			}
+		})
+	}
+}
+
+// Turning job sync on again must leave the job to the device that kept running it.
+func TestDroppedAdoptionGivesWayToTheAccount(t *testing.T) {
+	ctx := context.Background()
+	_, a, b := adoptUnconfirmed(t)
+	for _, on := range []bool{false, true} {
+		if _, err := b.service.KindOptInSet(ctx, KindOptInPatch{Cron: testPtr(on)}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	cronRound(t, b)
+	cronRound(t, a)
+	cronRound(t, b)
+	_, onA := instanceCron(t, a)
+	if job := onA["job"]; job.ForeignDevice || !job.Enabled {
+		t.Fatalf("on the device that ran it: %+v", job)
+	}
+	_, onB := instanceCron(t, b)
+	if job := onB["job"]; !job.ForeignDevice || !job.Enabled || job.LastError != "" {
+		t.Fatalf("on the device that gave up the adoption: %+v", job)
+	}
+	due := time.Now().Add(-time.Second)
+	if !mayRun(t, a, "job", due) || mayRun(t, b, "job", due) {
+		t.Fatal("not exactly one device runs the job")
+	}
+}
+
+type idleExecutor struct{}
+
+func (idleExecutor) Execute(context.Context, cron.Trigger) error { return nil }
+
+// A signed-out device keeps its server address and runs its jobs without asking anyone.
+func TestSignedOutDeviceRunsItsJobs(t *testing.T) {
+	ctx := context.Background()
+	server := newTestSyncServer(t)
+	server.createUser(t, "alice", "alice-pw-123")
+	device := cronDevice(t, server, server.URL)
+	createCronJob(t, device, "job")
+	cronRound(t, device)
+	if bound, err := device.service.CronBoundJobs(ctx); err != nil || bound.Count != 1 {
+		t.Fatalf("bound jobs = %+v, %v; want 1", bound, err)
+	}
+	signOut(t, device)
+	if !mayRun(t, device, "job", time.Now().Add(time.Second)) {
+		t.Fatal("a job waits for an account this device is not signed in to")
+	}
+	if bound, err := device.service.CronBoundJobs(ctx); err != nil || bound.Count != 0 {
+		t.Fatalf("bound jobs without an account = %+v, %v; want 0", bound, err)
+	}
+}
+
+// A new occurrence asks at once; the same one, for example offline, only every cronAskInterval.
+func TestCronAsksPerOccurrence(t *testing.T) {
+	start := time.Date(2026, time.March, 1, 8, 0, 0, 0, time.UTC)
+	var confirmation cronConfirmation
+	for _, step := range []struct {
+		id         string
+		due, after time.Duration
+		want       bool
+	}{
+		{"a", 0, 0, true},
+		{"b", 0, 100 * time.Millisecond, false},
+		{"b", 0, cronAskFloor, true},
+		{"a", 0, 2 * cronAskFloor, false},
+		{"a", time.Second, 2 * cronAskFloor, true},
+		{"a", time.Second, cronAskInterval, false},
+		{"a", time.Second, cronAskInterval + 2*cronAskFloor, true},
+	} {
+		if got := confirmation.ask(step.id, start.Add(step.due), start.Add(step.after)); got != step.want {
+			t.Errorf("job %s due +%s asked at +%s = %v, want %v", step.id, step.due, step.after, got, step.want)
+		}
+	}
+}
+
+// Applying a past one-time task once settles it, instead of failing in every round.
+func TestPastOneTimeCronJobSettles(t *testing.T) {
 	ctx := context.Background()
 	server := newTestSyncServer(t)
 	server.createUser(t, "alice", "alice-pw-123")
 	a, b := cronDevice(t, server, server.URL), cronDevice(t, server, server.URL)
 	createCronJob(t, a, "job")
-	cronRound(t, a)
-	cronRound(t, b)
-	if err := b.service.ForeignCronAdopt(ctx, ForeignCronAdoptRequest{ID: "job", Console: true}); err != nil {
+	if err := a.db.GORM().Model(&store.CronJob{}).Where("id = ?", "job").UpdateColumn("schedule", cron.AtExpression(time.Now().Add(-time.Hour))).Error; err != nil {
 		t.Fatal(err)
 	}
-	userID := serverUserID(t, server, "alice", "alice-pw-123")
-	if err := b.db.SetCronSyncOptIn(ctx, userID, false); err != nil {
-		t.Fatal(err)
-	}
-	cronRound(t, b)
 	cronRound(t, a)
-	if mayRun(t, b, "job", time.Now().Add(-time.Second)) || !mayRun(t, a, "job", time.Now().Add(-time.Second)) {
-		t.Fatal("the job left device A although the account never learned of the adoption")
+	for range 2 {
+		report, err := b.service.Sync(ctx)
+		if err != nil || len(report.Warnings) != 0 || report.pending() {
+			t.Fatalf("round: %v, warnings=%q pending=%v", err, report.Warnings, report.pending())
+		}
 	}
-	if err := b.db.SetCronSyncOptIn(ctx, userID, true); err != nil {
-		t.Fatal(err)
-	}
-	cronRound(t, b)
-	cronRound(t, a)
-	if !mayRun(t, b, "job", time.Now().Add(-time.Second)) || mayRun(t, a, "job", time.Now().Add(-time.Second)) {
-		t.Fatal("the job did not move once the adoption was sent")
+	if _, list := instanceCron(t, b); !list["job"].ForeignDevice || !list["job"].NextRunAt.IsZero() {
+		t.Fatalf("received job = %+v", list["job"])
 	}
 }
