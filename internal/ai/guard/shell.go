@@ -150,6 +150,10 @@ func (c *classifier) classifyStmt(stmt *syntax.Stmt, pipeIn pipeInput) Ruling {
 
 		result = Worst(result, c.classifyTestExpr(cmd.X))
 	case *syntax.DeclClause:
+		// Prefix assignments ("a=$(cmd) export b") run their substitutions too.
+		for _, assign := range cmd.Assigns {
+			result = Worst(result, c.classifyAssign(assign))
+		}
 		for _, assign := range cmd.Args {
 			result = Worst(result, c.classifyAssign(assign))
 		}
@@ -525,6 +529,10 @@ func (c *classifier) classifyHeredoc(r *syntax.Redirect) (Ruling, bool, string, 
 		return Indeterminate(msg.T("The here-document content is missing")), false, "", nil
 	}
 	result := Allow()
+	if !r.ClosePos.IsValid() {
+		// A terminal keeps reading the body from whatever is typed next.
+		result = Indeterminate(UnparsableCommandReason)
+	}
 	text, ok := c.literalWord(r.Hdoc, &result)
 	if !ok {
 		result = Worst(result, Indeterminate(msg.T("The here-document contains dynamic substitution")))

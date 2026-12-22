@@ -43,6 +43,12 @@ func TestR1ShellAdversarialClassifications(t *testing.T) {
 		{`sudo -P rm -rf /home/user`, Forbidden},
 		{`docker --host tcp://127.0.0.1 exec c redis-cli FLUSHALL`, Danger},
 		{`redis-cli -s /tmp/redis.sock FLUSHALL`, Danger},
+		{`a=$(rm -rf /home/user) export b=1`, Forbidden},
+		{`a=$(reboot) declare b`, Danger},
+		{`LD_PRELOAD=/tmp/x.so readonly b=1`, Danger},
+		{"cat <<EOF\nbody\n", Unknowable},
+		{"bash <<EOF\nrm -rf /home/user\n", Forbidden},
+		{"cat <<EOF\nbody\nEOF\n", Safe},
 	}
 	for _, test := range tests {
 		t.Run(test.command, func(t *testing.T) {
