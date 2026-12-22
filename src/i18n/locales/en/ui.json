@@ -499,10 +499,6 @@
     "one": "This conversation: {runs} reply · retryable errors {retries} ({value}) · failures {failures} ({value2})",
     "other": "This conversation: {runs} replies · retryable errors {retries} ({value}) · failures {failures} ({value2})"
   },
-  "This host has {backgroundCount} background sessions": {
-    "one": "This host has {backgroundCount} background session",
-    "other": "This host has {backgroundCount} background sessions"
-  },
   "Titles {runs} runs · input {value} · output {value2}{value3} (counted separately)": {
     "one": "Titles {runs} run · input {value} · output {value2}{value3} (counted separately)",
     "other": "Titles {runs} runs · input {value} · output {value2}{value3} (counted separately)"

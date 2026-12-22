@@ -425,7 +425,7 @@ describe("desktop command envelopes", () => {
       }
       return { ok: true, data: { modelsOk: true, modelsError: null, chatOk: true, chatError: null } };
     });
-    const { aiApi, modelApi } = await import("../ipc/commands");
+    const { modelApi } = await import("../ipc/commands");
     const profile = {
       id: "p1",
       name: "p1",
@@ -449,8 +449,6 @@ describe("desktop command envelopes", () => {
       chatError: null,
     });
     expect(requestAt(1)).toEqual({ cmd: "ai_test_provider", args: { id: "p1" } });
-    await aiApi.testProvider();
-    expect(requestAt(2)).toEqual({ cmd: "ai_test_provider", args: null });
   });
 
   it("passes connectivity test error strings through unchanged", async () => {

@@ -26,7 +26,7 @@ vi.mock("../../ipc/commands", async (importOriginal) => {
   const actual = await importOriginal<typeof import("../../ipc/commands")>();
   return {
     ...actual,
-    aiApi: { getPermission: mocks.getPermission, setPermission: vi.fn(), testProvider: vi.fn() },
+    aiApi: { getPermission: mocks.getPermission, setPermission: vi.fn() },
     vaultApi: {
       status: mocks.vaultStatus,
       initDpapi: vi.fn(),

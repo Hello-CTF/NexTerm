@@ -9,7 +9,6 @@ const mocks = vi.hoisted(() => {
   return {
     getPermission: vi.fn(),
     setPermission: vi.fn(),
-    testProvider: vi.fn(),
     vaultStatus: vi.fn(),
     auditQuery: vi.fn(),
     ask: vi.fn(),
@@ -25,7 +24,6 @@ vi.mock("../../ipc/commands", async (importOriginal) => {
     aiApi: {
       getPermission: mocks.getPermission,
       setPermission: mocks.setPermission,
-      testProvider: mocks.testProvider,
     },
     vaultApi: {
       status: mocks.vaultStatus,
@@ -77,7 +75,6 @@ beforeEach(() => {
   mocks.getPermission.mockResolvedValue(PERMISSIONS);
   mocks.vaultStatus.mockResolvedValue(VAULT);
   mocks.auditQuery.mockResolvedValue([]);
-  mocks.testProvider.mockResolvedValue({ modelsOk: true, chatOk: true });
 });
 
 afterEach(() => {
@@ -140,7 +137,7 @@ describe("SettingsView responsive structure", () => {
     }
   });
 
-  it("collapses appearance advanced settings and connectivity testing by default and expands them on demand", async () => {
+  it("collapses appearance and terminal advanced settings by default and expands them on demand", async () => {
     mounted = withClient(createElement(SettingsView));
     await flush();
     const appearance = document.getElementById("settings-appearance")!;
@@ -162,32 +159,15 @@ describe("SettingsView responsive structure", () => {
     click(terminalToggle);
     expect(terminal.querySelector('[aria-label="Terminal GPU acceleration"]')).not.toBeNull();
     expect(terminal.querySelector('button[aria-label="Scrollback history lines"]')).not.toBeNull();
-
-    const aiModel = document.getElementById("settings-ai-model")!;
-    const connToggle = [...aiModel.querySelectorAll("button")].find(
-      (b) => b.textContent?.trim() === "Connectivity test",
-    )!;
-    expect(connToggle.getAttribute("aria-expanded")).toBe("false");
-    expect(aiModel.textContent).not.toContain("Test connectivity");
-    click(connToggle);
-    expect(connToggle.getAttribute("aria-expanded")).toBe("true");
-    expect(aiModel.textContent).toContain("Test connectivity");
   });
 
-  it("wraps the AI model card header and connectivity test button", async () => {
+  it("wraps the AI model card header", async () => {
     mounted = withClient(createElement(SettingsView));
     await flush();
     const title = [...mounted.container.querySelectorAll(".nx-card-title")].find(
       (s) => s.textContent === "AI model",
     );
     expect(title?.parentElement?.className).toContain("flex-wrap");
-    clickButton(document.getElementById("settings-ai-model")!, "Connectivity test");
-    const button = [...mounted.container.querySelectorAll("button")].find((b) =>
-      b.textContent?.includes("Test connectivity"),
-    );
-    expect(button?.className).toContain("whitespace-normal");
-    expect(button?.className).toContain("h-auto");
-    expect(button?.className).toContain("shrink");
   });
 
   it("distinguishes Web key storage location from sync conditions in the AI model card copy", async () => {
@@ -199,33 +179,6 @@ describe("SettingsView responsive structure", () => {
     expect(text).toContain("synced (encrypted)");
     expect(text).not.toContain("not uploaded");
     expect(text).not.toContain("plain text");
-  });
-
-  it("uses success styling for successful connectivity and danger styling for failures", async () => {
-    mounted = withClient(createElement(SettingsView));
-    await flush();
-    clickButton(mounted.container, "Connectivity test");
-    clickButton(mounted.container, "Test connectivity");
-    await flush();
-    const okAlert = [...mounted.container.querySelectorAll(".nx-alert")].find((el) =>
-      el.textContent?.includes("Test result"),
-    );
-    expect(okAlert?.className).toContain("nx-alert-success");
-    expect(okAlert?.className).not.toContain("nx-alert-danger");
-
-    mocks.testProvider.mockResolvedValueOnce({
-      modelsOk: false,
-      chatOk: false,
-      modelsError: "boom",
-      chatError: "bang",
-    });
-    clickButton(mounted.container, "Test connectivity");
-    await flush();
-    const failAlert = [...mounted.container.querySelectorAll(".nx-alert")].find((el) =>
-      el.textContent?.includes("Test result"),
-    );
-    expect(failAlert?.className).toContain("nx-alert-danger");
-    expect(failAlert?.textContent).toContain("boom");
   });
 
   it("submits new rules on Enter but not during IME composition", async () => {

@@ -17,6 +17,7 @@ import { describeError } from "../../ui/errorText";
 import { formatTime } from "../../ui/format";
 import { ListPager, usePagedList } from "./ListPager";
 import { PasswordChangeForm } from "../../ui/PasswordChangeForm";
+import { SecretInput } from "../../ui/SecretInput";
 import {
   IconCheckCircle,
   IconCopy,
@@ -880,15 +881,17 @@ function TotpCard() {
                 </form>
               ) : rebindOpen ? (
                 <form onSubmit={(e) => void submitRebind(e)} className="flex flex-col gap-2">
-                  <input
-                    className="nx-input max-w-[280px]"
-                    placeholder={t("Current authenticator code, recovery code or sign-in password")}
-                    aria-label={t("Current authenticator code, recovery code or sign-in password")}
-                    autoFocus
-                    value={reverify}
-                    autoComplete="off"
-                    onChange={(e) => setReverify(e.target.value)}
-                  />
+                  <div className="w-full max-w-[280px]">
+                    <SecretInput
+                      kind="password"
+                      placeholder={t("Current authenticator code, recovery code or sign-in password")}
+                      aria-label={t("Current authenticator code, recovery code or sign-in password")}
+                      autoFocus
+                      value={reverify}
+                      autoComplete="off"
+                      onChange={setReverify}
+                    />
+                  </div>
                   {error && (
                     <div className="nx-alert nx-alert-danger flex items-center gap-2">
                       <IconXCircle size={13} className="shrink-0" />

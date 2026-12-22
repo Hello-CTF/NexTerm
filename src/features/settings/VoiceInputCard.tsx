@@ -4,6 +4,7 @@ import { DESKTOP, WEB } from "../../ipc/env";
 import { modelApi, type ModelProfile } from "../../ipc/commands";
 import { describeError } from "../../ui/errorText";
 import { Select, type SelectOption } from "../../ui/Select";
+import { SecretInput } from "../../ui/SecretInput";
 import { t } from "../../i18n";
 import { SyncScopeBadge } from "./SyncScopeBadge";
 import { AdvancedSettings } from "./AdvancedSettings";
@@ -689,24 +690,14 @@ export function VoiceInputCard() {
                 setting="voice-api-key"
                 hint={t("Stored encrypted; recording never sends it to the browser. With voice input sync on, it is included in the account's encrypted sync data, which in browser mode the browser encrypts before uploading.")}
               >
-                <input
-                  className="nx-input nx-input-sm"
-                  type="password"
-                  autoComplete="off"
+                <SecretInput
+                  className="nx-input-sm"
                   aria-label={t("API Key")}
                   value={draft.apiKey}
                   placeholder={draft.provider === "openai" ? t("Can be left empty for a local service") : ""}
-                  onFocus={() => {
-                    if (draft.apiKey === VOICE_MASKED_KEY) update({ apiKey: "" });
-                  }}
-                  onBlur={() => {
-                    if (draft.apiKey === "" && savedProfile?.apiKey === VOICE_MASKED_KEY && savedProfile.provider === draft.provider) {
-                      update({ apiKey: VOICE_MASKED_KEY });
-                    }
-                  }}
-                  onChange={(event) => update({ apiKey: event.target.value })}
+                  onChange={(apiKey) => update({ apiKey })}
                 />
-                {savedProfile?.apiKey === VOICE_MASKED_KEY && savedProfile.provider === draft.provider && (
+                {draft.apiKey === VOICE_MASKED_KEY && savedProfile?.apiKey === VOICE_MASKED_KEY && savedProfile.provider === draft.provider && (
                   <button type="button" className="nx-btn nx-btn-ghost nx-btn-xs self-start" onClick={() => update({ apiKey: "" })}>
                     {t("Clear the saved key")}
                   </button>

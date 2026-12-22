@@ -147,7 +147,7 @@ export const SECTION_SEARCH: Record<SettingsSectionId, SettingsSearchMeta> = {
   },
   "settings-ai-model": {
     description: t("AI model profiles, keys, and connectivity tests"),
-    keywords: ["ai", "model", "api key", "openai", "ollama", "llm", t("Model"), t("Secret key"), t("Large language model"), t("Connectivity")],
+    keywords: ["ai", "model", "api key", "openai", "ollama", "llm", t("Model"), t("Secret key"), t("Large language model"), t("Connectivity"), "test connection", t("Test connection")],
   },
   "settings-ai-privacy": {
     description: t("Use a local model to detect sensitive information, replace it with placeholders and restore it in replies; download or delete local models"),

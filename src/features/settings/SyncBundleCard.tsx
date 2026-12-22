@@ -10,6 +10,7 @@ import { useUi } from "../../app/store";
 import { WEB } from "../../ipc/env";
 import { promptText } from "../../ui/dialogs";
 import { describeError } from "../../ui/errorText";
+import { SecretInput } from "../../ui/SecretInput";
 import { ImportReportView } from "./SyncCardReport";
 import {
   IconArchive,
@@ -426,27 +427,17 @@ export function SyncBundleCard() {
               <label className="sm:w-[76px] sm:shrink-0 text-[12px] text-neutral-400" htmlFor="bundle-password">
                 {t("Export passphrase")}
               </label>
-              <input
-                id="bundle-password"
-                type="password"
-                className="nx-input min-w-0 flex-1 font-mono"
-                autoComplete="off"
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-              />
+              <div className="min-w-0 flex-1">
+                <SecretInput id="bundle-password" kind="password" autoComplete="off" value={password} onChange={setPassword} />
+              </div>
             </div>
             <div className="flex flex-col gap-1 sm:flex-row sm:items-center sm:gap-2">
               <label className="sm:w-[76px] sm:shrink-0 text-[12px] text-neutral-400" htmlFor="bundle-password2">
                 {t("Confirm passphrase")}
               </label>
-              <input
-                id="bundle-password2"
-                type="password"
-                className="nx-input min-w-0 flex-1 font-mono"
-                autoComplete="off"
-                value={password2}
-                onChange={(e) => setPassword2(e.target.value)}
-              />
+              <div className="min-w-0 flex-1">
+                <SecretInput id="bundle-password2" kind="password" autoComplete="off" value={password2} onChange={setPassword2} />
+              </div>
             </div>
             {password !== password2 && (
               <span className="text-[12px] text-amber-300">{t("The two export passphrases do not match")}</span>

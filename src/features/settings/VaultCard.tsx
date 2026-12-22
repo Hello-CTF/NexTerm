@@ -6,6 +6,7 @@ import { DESKTOP } from "../../ipc/env";
 import { isMobileShell } from "../../app/shell";
 import { ask, promptText } from "../../ui/dialogs";
 import { PasswordChangeForm } from "../../ui/PasswordChangeForm";
+import { SecretInput } from "../../ui/SecretInput";
 import { describeError } from "../../ui/errorText";
 import { IconLock } from "../../ui/icons";
 import { t } from "../../i18n";
@@ -190,16 +191,17 @@ export function VaultCard() {
 
           {pendingEnable && !vaultPasswordProtected && (
             <div className="mt-3 flex flex-wrap items-center gap-2">
-              <input
-                type="password"
-                className="nx-input max-w-[240px]"
-                aria-label={t("Protection password")}
-                placeholder={t("Protection password (8+ characters, leave blank for none)")}
-                value={protPwd}
-                autoComplete="off"
-                disabled={busy}
-                onChange={(e) => setProtPwd(e.target.value)}
-              />
+              <div className="w-full max-w-[240px]">
+                <SecretInput
+                  kind="password"
+                  aria-label={t("Protection password")}
+                  placeholder={t("Protection password (8+ characters, leave blank for none)")}
+                  value={protPwd}
+                  autoComplete="off"
+                  disabled={busy}
+                  onChange={setProtPwd}
+                />
+              </div>
               <button
                 type="button"
                 className="nx-btn nx-btn-primary"

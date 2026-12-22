@@ -336,18 +336,26 @@ describe("voice input settings card", () => {
     );
   });
 
-  it("clears a stored key on request and keeps it when the field is left empty", async () => {
+  it("shows a stored key like the AI model key field and clears it on request", async () => {
     await open();
     const key = input("API Key")!;
-    act(() => key.focus());
-    expect(input("API Key")!.value).toBe("");
-    act(() => key.blur());
-    expect(input("API Key")!.value).toBe(VOICE_MASKED_KEY);
+    expect(key.type).toBe("password");
+    const eye = mounted!.container.querySelector<HTMLButtonElement>('button[title="A saved key cannot be viewed, only replaced"]');
+    expect(eye?.disabled).toBe(true);
     act(() => [...mounted!.container.querySelectorAll("button")].find((b) => b.textContent === "Clear the saved key")!.click());
     expect(input("API Key")!.value).toBe("");
+    expect(mounted!.container.textContent).not.toContain("Clear the saved key");
     setInputValue(input("API Key")!, "sk-new");
     await click(saveProfileButton());
     expect(mocks.saveProfile).toHaveBeenCalledWith(expect.objectContaining({ apiKey: "sk-new" }), undefined);
+  });
+
+  it("replaces the stored key with what is typed into the mask, without the mask characters", async () => {
+    await open();
+    setInputValue(input("API Key")!, `${VOICE_MASKED_KEY}sk-typed`);
+    expect(input("API Key")!.value).toBe("sk-typed");
+    await click(saveProfileButton());
+    expect(mocks.saveProfile).toHaveBeenCalledWith(expect.objectContaining({ apiKey: "sk-typed" }), undefined);
   });
 
   it("starts with a new browser profile when none exists and explains its privacy", async () => {
