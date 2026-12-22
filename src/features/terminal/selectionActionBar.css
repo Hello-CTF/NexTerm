@@ -2,6 +2,8 @@
   position: fixed;
   z-index: 70;
   display: flex;
+  width: max-content;
+  max-width: calc(100vw - 16px);
   align-items: center;
   gap: 2px;
   padding: 3px;
@@ -28,4 +30,23 @@
 .nx-selection-bar button:hover,
 .nx-selection-bar button:active {
   background: var(--nx-bg-hover);
+}
+
+@media (pointer: coarse) {
+  .nx-selection-bar button {
+    min-width: 44px;
+    min-height: 44px;
+    justify-content: center;
+  }
+}
+
+/* Four labelled actions do not fit beside each other on a narrow phone in every language. */
+@media (max-width: 480px) {
+  .nx-selection-bar button {
+    padding: 0 8px;
+  }
+
+  .nx-selection-bar button > svg:not(:only-child) {
+    display: none;
+  }
 }

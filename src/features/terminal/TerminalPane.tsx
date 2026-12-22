@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type MouseEvent as ReactMouseEvent } from "react";
 import { useCollapseOnOverflow } from "./toolbarCollapse";
-import { XtermView, type TerminalHandle, type TerminalLinkMenuRequest, type TerminalSearchApi } from "./XtermView";
+import { XtermView, type TerminalHandle, type TerminalLinkMenuRequest, type TerminalSearchApi, type TerminalTouchMenuRequest } from "./XtermView";
 import { SEARCH_HIGHLIGHT_LIMIT, type TerminalSearchFlags, type TerminalSearchResults } from "./xtermAddons";
 import { EARLIER_HISTORY_PANEL_ATTRIBUTE, EarlierHistory } from "./EarlierHistoryPanel";
 import { NO_TERMINAL_HISTORY, terminalHistoryInfo, type TerminalHistoryInfo } from "./earlierHistory";
@@ -17,6 +17,9 @@ import { Lazy } from "../../ui/LazyBoundary";
 import { openHostDetail } from "../hosts/hostDetail";
 import { TerminalCommandBlocks } from "./TerminalCommandBlocks";
 import { SessionSidebar } from "./SessionSidebar";
+import { BarDialog } from "./BarDialog";
+import { pickInputFiles } from "./trzsz/trzszPickers";
+import { isCoarsePointerDevice } from "./SelectionActionBar";
 import { useSessionSidebarHost } from "./sessionSidebarHost";
 import { setSessionSidebarOpen, getCtrlVPaste, useSessionSidebarOpen } from "../../app/preferences";
 import { FollowerSizeBadge } from "./FollowerSizeBadge";
@@ -129,6 +132,7 @@ import {
   IconGlobe,
   IconList,
   IconPanelRight,
+  IconUpload,
   IconMergeH,
   IconPlug,
   IconSettings,
@@ -1178,8 +1182,20 @@ export function TerminalPane({
     </button>
   ));
 
+  // A pane too narrow for the sidebar shows it in a dialog; the stored open state is for wide panes only.
+  const [sidebarSheet, setSidebarSheet] = useState(false);
+  const closeSidebarSheet = useCallback(() => setSidebarSheet(false), []);
+  // Widening the pane ends the dialog, so it does not come back by itself at the next narrow width.
+  useEffect(() => {
+    if (!paneNarrow) setSidebarSheet(false);
+  }, [paneNarrow]);
+
   // Closes the sidebar when this pane shows it; otherwise moves it here and keeps it open.
   const toggleSidebarHere = useCallback(() => {
+    if (paneNarrowRef.current) {
+      setSidebarSheet(true);
+      return;
+    }
     const { shown, workspaceId: ws, paneId } = sidebarCtl.current;
     if (shown) {
       setSessionSidebarOpen(false);
@@ -1214,7 +1230,7 @@ export function TerminalPane({
       if (e.target instanceof Element && e.target.closest(`[${EARLIER_HISTORY_PANEL_ATTRIBUTE}]`)) return;
       e.preventDefault();
       e.stopPropagation();
-      if (paneNarrowRef.current) {
+      if (paneNarrowRef.current && !isCoarsePointerDevice()) {
         pushToast("info", tr("The pane is too narrow to show the session sidebar"));
         return;
       }
@@ -2065,10 +2081,18 @@ export function TerminalPane({
     if (run.transfer) void fsApi.cancel(run.transfer.taskId, run.transfer.attemptId).catch(() => undefined);
   };
 
+  const pickFilesForTerminal = async () => {
+    const files = await pickInputFiles(false);
+    if (files) await handlePasteFiles(files);
+  };
+
   const pasteImagesFromClipboard = async () => {
     if (!kernelTabId) return;
     const pasteKey = pasteShortcutLabel(getCtrlVPaste());
-    const pasteHint = tr("Press {pasteKey} in the terminal to paste a file, or drag the file into the terminal", { pasteKey });
+    const touch = isCoarsePointerDevice();
+    const pasteHint = touch
+      ? tr("Choose \"Upload files or photos…\" in the terminal menu instead")
+      : tr("Press {pasteKey} in the terminal to paste a file, or drag the file into the terminal", { pasteKey });
     if (typeof navigator.clipboard?.read !== "function") {
       handleRef.current?.focus();
       pushToast("info", tr("This environment does not support reading clipboard images directly; {pasteHint}", { pasteHint }));
@@ -2094,7 +2118,8 @@ export function TerminalPane({
       return;
     }
     if (files.length === 0) {
-      pushToast("info", tr("There is no image on the clipboard: take a screenshot or copy an image file first, then press {pasteKey} in the terminal or drag it in", { pasteKey }));
+      if (touch) pushToast("info", tr("There is no image on the clipboard. Choose \"Upload files or photos…\" in the terminal menu instead."));
+      else pushToast("info", tr("There is no image on the clipboard: take a screenshot or copy an image file first, then press {pasteKey} in the terminal or drag it in", { pasteKey }));
       return;
     }
     await handlePasteFiles(files);
@@ -2176,6 +2201,8 @@ export function TerminalPane({
       ? ([{ kind: "group", label: tr("Status") }, ...narrowStatusItems, { kind: "separator" }] satisfies MenuItem[])
       : []),
     { kind: "group", label: tr("Actions") },
+    // Touch has no right-click, so what the context menu does without a selection is offered here as well.
+    ...(isCoarsePointerDevice() ? [...pasteMenuItems(), commandInputItem()] : []),
     {
       kind: "item",
       label: tr("Search terminal content"),
@@ -2322,6 +2349,9 @@ export function TerminalPane({
         onSelect: () => void applyEncoding(enc),
       })),
     },
+    ...(isCoarsePointerDevice()
+      ? ([{ kind: "separator" }, { kind: "group", label: tr("Terminal") }, clearScreenItem(), ...sessionMenuItems()] satisfies MenuItem[])
+      : []),
     ...(sessionKind === "ssh"
       ? ([
           { kind: "separator" },
@@ -2402,6 +2432,84 @@ export function TerminalPane({
     askAiAboutSelection(selected, { storeTabId, title, host: sessionName });
   };
 
+  // The items below are in the context menu and, on touch, also in the toolbar's menu button.
+  const pasteMenuItems = (): MenuItem[] => [
+    {
+      kind: "item",
+      label: tr("Paste"),
+      disabled: !kernelTabId,
+      onSelect: () => void pasteIntoTerminal(),
+    },
+    {
+      kind: "item",
+      label: tr("Paste image"),
+      hint: tr("Upload to /tmp on this host and insert the link"),
+      disabled: !kernelTabId,
+      onSelect: () => void pasteImagesFromClipboard(),
+    },
+    // Dropping files needs a pointer; WinRM, containers and Telnet have no file channel to upload through.
+    ...(isCoarsePointerDevice() && !effectiveWinrm && !containerId && sessionKind !== "docker" && hostToolsSupported(sessionKind)
+      ? ([
+          {
+            kind: "item",
+            label: tr("Upload files or photos…"),
+            icon: <IconUpload size={13} />,
+            hint: tr("Upload to /tmp on this host and insert the link"),
+            disabled: !kernelTabId,
+            onSelect: () => void pickFilesForTerminal(),
+          },
+        ] satisfies MenuItem[])
+      : []),
+  ];
+
+  const commandInputItem = (): MenuItem => ({
+    kind: "item",
+    label: tr("Command input"),
+    icon: <IconCommand size={13} />,
+    hint: tr("Multiple lines, run directly"),
+    disabled: !kernelTabId,
+    onSelect: () => void inputCommand(),
+  });
+
+  const clearScreenItem = (): MenuItem => ({
+    kind: "item",
+    label: tr("Clear screen"),
+    disabled: !kernelTabId,
+    onSelect: () => handleRef.current?.clear(),
+  });
+
+  const sessionMenuItems = (): MenuItem[] => {
+    // A session record the backend no longer has is replaced by a fresh connection; a known one is re-dialed.
+    const staleSession = sessionStatus === undefined;
+    return [
+      {
+        kind: "item",
+        label: tr("Export current output…"),
+        icon: <IconSave size={13} />,
+        hint: tr("Screen and scrollback"),
+        disabled: !kernelTabId,
+        onSelect: () => void saveLogToFile(),
+      },
+      {
+        kind: "item",
+        label: tr("Reconnect"),
+        icon: <IconRefresh size={13} />,
+        hint: reconnecting ? tr("Reconnecting…") : statusText,
+        disabled: reconnecting || (!staleSession && !canReconnect),
+        onSelect: () => void (staleSession ? reconnectHost() : reconnectSession()),
+      },
+      {
+        kind: "item",
+        label: tr("Disconnect"),
+        icon: <IconPlug size={13} />,
+        danger: true,
+        disabled: !canDisconnect,
+        hint: canDisconnect ? undefined : statusText,
+        onSelect: () => void disconnectSession(),
+      },
+    ];
+  };
+
   const buildTerminalMenu = (): MenuItem[] => {
     const selected = (handleRef.current?.getSelection() ?? "").trim();
     const hasSel = selected.length > 0;
@@ -2412,8 +2520,6 @@ export function TerminalPane({
     );
     const pane = ws?.panes.find((p) => p.tabs.some((t) => t.id === storeTabId));
     const isSplit = (ws?.panes.length ?? 1) > 1;
-    // A session record the backend no longer has is replaced by a fresh connection; a known one is re-dialed.
-    const staleSession = sessionStatus === undefined;
 
     return [
       { kind: "group", label: tr("Actions") },
@@ -2424,19 +2530,7 @@ export function TerminalPane({
         disabled: !hasSel,
         onSelect: () => void copyTextWithToast(selected),
       },
-      {
-        kind: "item",
-        label: tr("Paste"),
-        disabled: !kernelTabId,
-        onSelect: () => void pasteIntoTerminal(),
-      },
-      {
-        kind: "item",
-        label: tr("Paste image"),
-        hint: tr("Upload to /tmp on this host and insert the link"),
-        disabled: !kernelTabId,
-        onSelect: () => void pasteImagesFromClipboard(),
-      },
+      ...pasteMenuItems(),
       {
         kind: "item",
         label: tr("Paste selected text"),
@@ -2463,22 +2557,10 @@ export function TerminalPane({
           searchFor(firstLine);
         },
       },
-      {
-        kind: "item",
-        label: tr("Command input"),
-        icon: <IconCommand size={13} />,
-        hint: tr("Multiple lines, run directly"),
-        disabled: !kernelTabId,
-        onSelect: () => void inputCommand(),
-      },
+      commandInputItem(),
       { kind: "separator" },
       { kind: "group", label: tr("Terminal") },
-      {
-        kind: "item",
-        label: tr("Clear screen"),
-        disabled: !kernelTabId,
-        onSelect: () => handleRef.current?.clear(),
-      },
+      clearScreenItem(),
       {
         kind: "item",
         label: recording?.state === "running" ? tr("Stop recording") : recording?.state === "failed" ? tr("Restart recording…") : tr("Starting recording…"),
@@ -2487,31 +2569,7 @@ export function TerminalPane({
         disabled: !kernelTabId,
         onSelect: () => void (recording?.state === "running" ? stopRecording() : startRecording()),
       },
-      {
-        kind: "item",
-        label: tr("Export current output…"),
-        icon: <IconSave size={13} />,
-        hint: tr("Screen and scrollback"),
-        disabled: !kernelTabId,
-        onSelect: () => void saveLogToFile(),
-      },
-      {
-        kind: "item",
-        label: tr("Reconnect"),
-        icon: <IconRefresh size={13} />,
-        hint: reconnecting ? tr("Reconnecting…") : statusText,
-        disabled: reconnecting || (!staleSession && !canReconnect),
-        onSelect: () => void (staleSession ? reconnectHost() : reconnectSession()),
-      },
-      {
-        kind: "item",
-        label: tr("Disconnect"),
-        icon: <IconPlug size={13} />,
-        danger: true,
-        disabled: !canDisconnect,
-        hint: canDisconnect ? undefined : statusText,
-        onSelect: () => void disconnectSession(),
-      },
+      ...sessionMenuItems(),
       { kind: "separator" },
       { kind: "group", label: tr("Split panes") },
       ...([
@@ -2547,12 +2605,18 @@ export function TerminalPane({
 
   const openTerminalMenu = (e: ReactMouseEvent<HTMLDivElement>) => {
     e.preventDefault();
-    const selected = (handleRef.current?.getSelection() ?? "").trim();
     const link = handleRef.current?.hoveredLink?.() ?? null;
-    const target = link ? null : (handleRef.current?.hoveredTarget?.() ?? null);
+    showTerminalMenu(e.clientX, e.clientY, link, link ? null : (handleRef.current?.hoveredTarget?.() ?? null));
+  };
+
+  // Touch has no hover: a long press reports the address it hit, and a link opens its own menu (openLinkMenu).
+  const openTouchMenu = (request: TerminalTouchMenuRequest) => showTerminalMenu(request.x, request.y, null, request.target);
+
+  const showTerminalMenu = (x: number, y: number, link: string | null, target: DetectedTarget | null) => {
+    const selected = (handleRef.current?.getSelection() ?? "").trim();
     setMenu({
-      x: e.clientX,
-      y: e.clientY,
+      x,
+      y,
       title: link
         ? displayTerminalLink(link)
         : target
@@ -3142,6 +3206,8 @@ export function TerminalPane({
               onRequestPaste={() => void pasteIntoTerminal()}
               onTouchTap={() => takeTapForComposer(composerRef.current)}
               onLinkMenu={openLinkMenu}
+              onTouchMenu={openTouchMenu}
+              onAskAi={askAiSelection}
               registerSearch={(api) => {
                 searchApi.current = api;
                 // A rebuilt terminal (reconnect, reattach) has no highlights: search its buffer again.
@@ -3385,6 +3451,24 @@ export function TerminalPane({
         )}
       </div>
 
+      {sidebarSheet && paneNarrow && visible !== false && (
+        <BarDialog label={tr("Session sidebar")} onClose={closeSidebarSheet}>
+          <SessionSidebar
+            workspaceId={workspaceId}
+            storeTabId={storeTabId}
+            kernelTabId={kernelTabId}
+            title={title}
+            visible
+            sheet
+            commandBlocks={blocksSupported ? <TerminalCommandBlocks {...commandBlockProps} onLocate={(i) => {
+              closeSidebarSheet();
+              commandBlockProps.onLocate(i);
+            }} embedded /> : null}
+            onClose={closeSidebarSheet}
+          />
+        </BarDialog>
+      )}
+
       {helperPanelOpen && helperOperation && visible !== false && (
           <HelperOperationDialog
             onClose={closeHelperPanel}
@@ -3420,6 +3504,7 @@ export function TerminalPane({
           if (text && handle) handle.paste(text, submit);
           else if (text || submit) void sendData(`${text}${submit ? "\r" : ""}`);
         }}
+        onPaste={kernelTabId ? () => void pasteIntoTerminal() : undefined}
         composerRef={composerRef}
         broadcastCount={memberBroadcastCount}
         voiceButton={terminalVoice.button}

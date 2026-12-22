@@ -82,6 +82,26 @@ function typeInto(input: HTMLInputElement, value: string) {
   });
 }
 
+describe("RemoteToolbar send files", () => {
+  it("offers files to an RDP desktop only where it is asked to", () => {
+    const onSendFiles = vi.fn();
+    const ui = render(props({ onSendFiles }));
+    click(button("Clipboard"));
+    click(menuItem("Send files…"));
+    expect(onSendFiles).toHaveBeenCalledTimes(1);
+    ui.rerender(props());
+    click(button("Clipboard"));
+    expect(() => menuItem("Send files…")).toThrow();
+  });
+
+  it("says why VNC cannot take files", () => {
+    render(props({ protocol: "vnc", onSendFiles: vi.fn() }));
+    click(button("Clipboard"));
+    expect(isDisabled(menuItem("Send files…"))).toBe(true);
+    expect(menuItem("Send files…").textContent).toContain("VNC carries text only");
+  });
+});
+
 describe("RemoteToolbar visibility", () => {
   it("is hidden when not revealed and nothing pins it", () => {
     render(props({ visible: false }));

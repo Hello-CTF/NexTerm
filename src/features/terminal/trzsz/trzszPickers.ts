@@ -8,10 +8,12 @@ import { ANDROID_PUBLIC_FOLDER, isAndroidShell, mobileDownloadDir, publishAndroi
 import { t } from "../../../i18n";
 import { useUi } from "../../../app/store";
 import { isWindows } from "../../../app/platform";
+import { isCoarsePointerDevice } from "../SelectionActionBar";
 import { installTrzszPickers, type TrzszFileDeps } from "./trzszFiles";
 import { currentTrzszRequestContext, reportTrzszDeclined } from "./trzszSession";
 
-function pickInputFiles(directory: boolean): Promise<File[] | null> {
+// pickInputFiles opens the platform's file chooser through a file input; null when the user cancels.
+export function pickInputFiles(directory: boolean): Promise<File[] | null> {
   return new Promise((resolve) => {
     const input = document.createElement("input");
     input.type = "file";
@@ -33,7 +35,8 @@ function pickInputFiles(directory: boolean): Promise<File[] | null> {
     const onFocus = () => {
       window.setTimeout(() => {
         if (!input.files || input.files.length === 0) finish(null);
-      }, 800);
+        // A phone converts and copies the chosen photos after its picker closes, before the change event.
+      }, isCoarsePointerDevice() ? 30_000 : 800);
     };
     window.addEventListener("focus", onFocus);
     input.click();

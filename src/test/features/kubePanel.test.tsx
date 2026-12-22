@@ -236,6 +236,7 @@ describe("KubePanel", () => {
     await flushUntil(() => mounted!.container.textContent?.includes("kind: Pod") === true);
     const remove = [...mounted!.container.querySelectorAll<HTMLButtonElement>("button")].find((button) => button.textContent === "Delete")!;
     expect(remove.disabled).toBe(true);
+    expect(remove.dataset.disabledReason).toBe("Your cluster permissions do not allow this");
     expect(mocks.delete).not.toHaveBeenCalled();
   });
 

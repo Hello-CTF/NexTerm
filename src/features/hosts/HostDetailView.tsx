@@ -7,6 +7,7 @@ import { useQuery } from "@tanstack/react-query";
 import { connectAsset, connectDevice, DB_KIND_LABEL, dbKindOf, useUi } from "../../app/store";
 import { copyHostDeepLink } from "../../app/deepLink";
 import { assetApi, type Asset } from "../../ipc/commands";
+import { isTouchShell } from "../../app/shell";
 import { WEB } from "../../ipc/env";
 import type { FleetDevice } from "../../ipc/fleetApi";
 import { describeError } from "../../ui/errorText";
@@ -148,7 +149,7 @@ function CopyLinkButton({ assetId }: { assetId: string }) {
 }
 
 export function HostDetailView({ assetId, visible }: { assetId: string | undefined; visible: boolean }) {
-  if (!assetId) return <Notice title={t("No host selected")} hint={t("In a host workspace, click \"Host details\" in the left navigation bar, or right-click a host in the asset tree and choose \"Host details\".")} />;
+  if (!assetId) return <Notice title={t("No host selected")} hint={isTouchShell() ? t("In a host workspace, tap \"Host details\" in the navigation bar, or choose \"Host details\" in the menu of a host in the asset tree.") : t("In a host workspace, click \"Host details\" in the left navigation bar, or right-click a host in the asset tree and choose \"Host details\".")} />;
   const deviceId = deviceIdOfHost(assetId);
   return deviceId ? (
     <DeviceDetail key={assetId} assetId={assetId} deviceId={deviceId} visible={visible} />

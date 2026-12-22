@@ -30,6 +30,7 @@ import { fleetClient } from "./clients";
 import { useFleetAccount } from "./useFleetAccount";
 import { isOnline, ONLINE_THRESHOLD_MS } from "./format";
 import { t } from "../../i18n";
+import { isTouchShell } from "../../app/shell";
 
 function deviceRowKeyDown(event: React.KeyboardEvent<HTMLElement>): void {
   if (event.key !== "ArrowDown" && event.key !== "ArrowUp") return;
@@ -291,7 +292,7 @@ export function DeviceTreeRow({
     device.name,
     agent?.platform || "",
     pathNote ?? "",
-    disabledReason ?? t("Click to open workspace · Right-click to manage"),
+    disabledReason ?? (isTouchShell() ? t("Tap to open workspace · Long-press to manage") : t("Click to open workspace · Right-click to manage")),
   ]
     .filter(Boolean)
     .join(" · ");

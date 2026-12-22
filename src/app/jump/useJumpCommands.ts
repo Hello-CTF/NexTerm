@@ -18,6 +18,8 @@ import { terminalLinkCommands } from "./terminalLinkCommands";
 import { terminalLinkSource } from "../../features/terminal/terminalLinkRegistry";
 import { workspaceLayoutTree } from "../paneLayout";
 import { resolveActivePane } from "../splitTree";
+import { connectHostFirstText } from "../connectHint";
+import { toggleShortcutsOverlay } from "../shell/ShortcutsOverlay";
 import { requestAppLock } from "../appLock";
 import { canSaveLayoutTemplate, layoutTemplatePanes, useLayoutTemplates } from "../layoutTemplates";
 import { openLayoutTemplate, saveWorkspaceAsLayoutTemplate } from "../layoutTemplateOpen";
@@ -208,7 +210,7 @@ export function useJumpCommands({ assets, snippets, onEditAsset, onShowHosts }: 
           const current = useUi.getState();
           const workspace = current.workspaces.find((item) => item.id === current.activeWorkspaceId);
           if (!workspace) {
-            pushToast("info", t("Connect a host first (double-click an asset on the left)"));
+            pushToast("info", connectHostFirstText());
             return;
           }
           current.splitPane(direction, undefined, workspace.id);
@@ -227,6 +229,21 @@ export function useJumpCommands({ assets, snippets, onEditAsset, onShowHosts }: 
             return;
           }
           current.closePane(workspace.activePaneId, workspace.id);
+        },
+      },
+      {
+        id: "equalize-panes",
+        label: t("Equalize all panes"),
+        hint: keyHint("equalizeSplits"),
+        icon: IconSplitV,
+        run: () => {
+          const current = useUi.getState();
+          const workspace = current.workspaces.find((item) => item.id === current.activeWorkspaceId);
+          if (!workspace || workspace.panes.length < 2) {
+            pushToast("info", t("The current workspace has no split panes"));
+            return;
+          }
+          current.equalizeSplits(workspace.id);
         },
       },
       // Keyboard equivalents of dropping the current tab on the current pane's right or bottom edge.
@@ -265,7 +282,7 @@ export function useJumpCommands({ assets, snippets, onEditAsset, onShowHosts }: 
             current.workspaces[current.workspaces.length - 1];
           const sessionId = workspace?.kind === "session" ? workspace.sessionId : undefined;
           if (!sessionId) {
-            current.pushToast("info", t("Connect a host first (double-click an asset on the left)"));
+            current.pushToast("info", connectHostFirstText());
             return;
           }
           current.addTab({
@@ -326,6 +343,13 @@ export function useJumpCommands({ assets, snippets, onEditAsset, onShowHosts }: 
         run: () => addTab({ id: "settings", kind: "settings", title: t("Settings"), closable: true }),
       },
       {
+        id: "keyboard-shortcuts",
+        label: t("Keyboard shortcuts"),
+        hint: keyHint("showShortcuts"),
+        icon: IconCommand,
+        run: () => toggleShortcutsOverlay(),
+      },
+      {
         id: "lock-app",
         label: t("Lock NexTerm"),
         hint: keyHint("lockApp", t("Hides the interface until you enter your password; terminals keep running")),
@@ -343,7 +367,7 @@ export function useJumpCommands({ assets, snippets, onEditAsset, onShowHosts }: 
             current.workspaces.find((item) => item.id === current.activeWorkspaceId) ??
             current.workspaces[current.workspaces.length - 1];
           if (workspace?.kind !== "session" || !workspace.sessionId) {
-            current.pushToast("info", t("Connect a host first (double-click an asset on the left)"));
+            current.pushToast("info", connectHostFirstText());
             return;
           }
           current.addTab({

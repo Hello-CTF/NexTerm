@@ -1,8 +1,8 @@
 /** @vitest-environment jsdom */
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { createElement } from "react";
-import { mount, type MountedView } from "../features/reactTestUtils";
+import { act, createElement } from "react";
+import { mount, mountWithClient, type MountedView } from "../features/reactTestUtils";
 import { workspaceBodyProps } from "../helpers/splitViewHarness";
 
 vi.mock("../../ui/dialogs", () => ({ ask: vi.fn(async () => true), askChoice: vi.fn() }));
@@ -101,5 +101,28 @@ describe("terminal-only hosts have no host tools in the rail", () => {
   it("keeps them on an SSH host", () => {
     const labels = railLabels("ssh");
     for (const label of ["Containers", "Port forwarding", "Logs"]) expect(labels).toContain(label);
+  });
+});
+
+describe("landscape phones without the rail and header", () => {
+  const menu = () => view!.container.querySelector<HTMLButtonElement>(".nx-landscape-menu button");
+
+  it("offers the menu on a page without a tab strip", () => {
+    useUi.setState({ workspaces: [], activeWorkspaceId: null, sessions: [], toasts: [] });
+    const setLeftOpen = vi.fn();
+    const props = workspaceBodyProps([], true);
+    view = mountWithClient(createElement(WorkspaceBody, { ...props, landscapeFull: true, docks: { ...props.docks, setLeftOpen } }));
+    act(() => menu()!.click());
+    expect(setLeftOpen).toHaveBeenCalledWith(true);
+  });
+
+  it("takes no row from an open terminal, and none anywhere else outside landscape", () => {
+    useUi.setState({ workspaces: [workspace("ssh")], activeWorkspaceId: "ws", sessions: [], toasts: [] });
+    const props = workspaceBodyProps(useUi.getState().workspaces, true);
+    view = mount(createElement(WorkspaceBody, { ...props, landscapeFull: true }));
+    expect(menu()).toBeNull();
+    view.unmount();
+    view = mountWithClient(createElement(WorkspaceBody, workspaceBodyProps([], true)));
+    expect(menu()).toBeNull();
   });
 });

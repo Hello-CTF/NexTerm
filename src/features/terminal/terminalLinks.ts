@@ -554,6 +554,15 @@ export function attachLinkLongPress(host: HTMLElement, options: LinkLongPressOpt
   };
 }
 
+// hoverTerminalLink makes xterm look for a link at a viewport point. It looks once
+// per cell the mouse enters, so a second press on the same cell needs a visit to
+// another one first.
+export function hoverTerminalLink(screen: Element, x: number, y: number): void {
+  const box = screen.getBoundingClientRect();
+  const away = y < box.top + box.height / 2 ? box.bottom - 1 : box.top + 1;
+  for (const clientY of [away, y]) screen.dispatchEvent(new MouseEvent("mousemove", { clientX: x, clientY, bubbles: false }));
+}
+
 // probeTerminalLink asks xterm for the link at a viewport point by sending its
 // link detection a mousemove there, then forgets the hover so no tooltip stays
 // behind. The event is dispatched on the screen element without bubbling: the
@@ -566,7 +575,7 @@ export function probeTerminalLink(
   y: number,
 ): string | null {
   if (!screen) return null;
-  screen.dispatchEvent(new MouseEvent("mousemove", { clientX: x, clientY: y, bubbles: false }));
+  hoverTerminalLink(screen, x, y);
   const uri = controller.hovered();
   controller.clear();
   return uri;

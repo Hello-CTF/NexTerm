@@ -381,7 +381,7 @@ describe("asset row actions on coarse pointers", () => {
 
     openOverflow(rowByName(mounted!.container, "web-1"));
     await flush();
-    expect(menuLabels()).toEqual(["Connect", "Host details", "Edit", "Clone", "Copy SSH command", "Copy asset link", "Hide from list", "Delete asset..."]);
+    expect(menuLabels()).toEqual(["Connect", "Host details", "Edit", "Move to group", "Clone", "Copy SSH command", "Copy asset link", "Hide from list", "Delete asset..."]);
     await waitForRendered(() => expect(document.activeElement?.textContent).toContain("Connect"));
   });
 
@@ -462,7 +462,7 @@ describe("asset row actions on coarse pointers", () => {
       );
     });
     await flush();
-    expect(menuLabels()).toEqual(["Connect", "Host details", "Edit", "Clone", "Copy SSH command", "Copy asset link", "Hide from list", "Delete asset..."]);
+    expect(menuLabels()).toEqual(["Connect", "Host details", "Edit", "Move to group", "Clone", "Copy SSH command", "Copy asset link", "Hide from list", "Delete asset..."]);
   });
 
   it("collapses group row actions into an overflow menu as well", async () => {

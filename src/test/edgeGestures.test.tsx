@@ -1,6 +1,6 @@
 /** @vitest-environment jsdom */
 
-import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { createElement } from "react";
 import { mount, type MountedView } from "./features/reactTestUtils";
 import { useEdgeGestures } from "../app/edgeGestures";
@@ -162,6 +162,51 @@ describe("edge swipe gestures", () => {
       const { handlers, view } = harness(null);
       current = view;
       swipe(60, 200, 150, 205);
+      expect(handlers.openLeft).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  describe("over content at the screen edge", () => {
+    let content: HTMLElement;
+    beforeEach(() => {
+      content = document.createElement("div");
+      document.body.append(content);
+    });
+    afterEach(() => {
+      content.remove();
+      vi.restoreAllMocks();
+    });
+
+    it("opens the drawer from content that stops its touches, like the terminal", () => {
+      for (const type of ["touchstart", "touchmove", "touchend"]) content.addEventListener(type, (event) => event.stopPropagation());
+      const { handlers, view } = harness(null);
+      current = view;
+      swipe(10, 200, 90, 205, content);
+      expect(handlers.openLeft).toHaveBeenCalledTimes(1);
+    });
+
+    it("leaves a selection handle dragged from the edge alone", () => {
+      content.className = "nx-touch-handle";
+      const { handlers, view } = harness(null);
+      current = view;
+      swipe(10, 200, 90, 205, content);
+      expect(handlers.openLeft).not.toHaveBeenCalled();
+    });
+
+    it("leaves a long press that extends a selection from the edge alone", () => {
+      let clock = 1000;
+      vi.spyOn(performance, "now").mockImplementation(() => clock);
+      const { handlers, view } = harness(null);
+      current = view;
+      const drag = (heldMs: number) => {
+        fireTouch("touchstart", 10, 200, content);
+        clock += heldMs;
+        fireTouch("touchmove", 60, 200, content);
+        fireTouch("touchend", 90, 200, content);
+      };
+      drag(600);
+      expect(handlers.openLeft).not.toHaveBeenCalled();
+      drag(50);
       expect(handlers.openLeft).toHaveBeenCalledTimes(1);
     });
   });

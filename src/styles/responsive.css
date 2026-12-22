@@ -35,7 +35,7 @@
     backdrop-filter: blur(1px);
   }
 
-  .nx-command-blocks {
+  .nx-command-blocks:not([data-layout="embedded"]) {
     position: absolute;
     top: 0;
     right: 0;

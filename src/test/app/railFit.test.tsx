@@ -91,6 +91,18 @@ describe("a rail too short for its entries", () => {
     expect(props.setOverlayDock).toHaveBeenCalledWith(null);
   });
 
+  it("carries the header's entries while landscape fullscreen hides the header", () => {
+    vi.spyOn(HTMLElement.prototype, "clientHeight", "get").mockReturnValue(330);
+    vi.stubGlobal("matchMedia", (query: string) => ({ matches: query.includes("pointer: coarse"), media: query, addEventListener: () => undefined, removeEventListener: () => undefined }));
+    const headerActions = { onOpenPalette: vi.fn(), onOpenWorkspaceSwitcher: vi.fn(), onOpenAi: vi.fn() };
+    mounted = mount(createElement(AppRail, { ...railProps(), headerActions }));
+    for (const name of ["Settings", "Assets", "Credentials", "Jump palette", "Switch workspace"]) expect(railButton(name), name).not.toBeNull();
+    act(() => railButton("Jump palette")!.click());
+    act(() => railButton("Switch workspace")!.click());
+    expect(headerActions.onOpenPalette).toHaveBeenCalledTimes(1);
+    expect(headerActions.onOpenWorkspaceSwitcher).toHaveBeenCalledTimes(1);
+  });
+
   it("leaves the rail of a mouse-driven window alone", () => {
     mountRail(330, false);
     expect(railButton("More")).toBeNull();

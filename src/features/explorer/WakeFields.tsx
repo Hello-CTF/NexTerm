@@ -2,6 +2,7 @@ import { useId } from "react";
 import type { WakeErrors, WakeOptions } from "./wakeOptions";
 import { DEFAULT_WAKE_BROADCAST, DEFAULT_WAKE_PORT } from "./wakeOptions";
 import { t } from "../../i18n";
+import { isTouchShell } from "../../app/shell";
 
 // The Wake-on-LAN part of the asset form: an optional MAC and, for hosts on another subnet, the broadcast address.
 export function WakeFields({
@@ -71,7 +72,7 @@ export function WakeFields({
         </p>
       )}
       <p className="nx-hint mt-1">
-        {t("When filled in, \"Wake\" is available in the right-click menu. For another subnet, enter that subnet's broadcast address; Wake-on-LAN must be enabled in the host's BIOS and network adapter.")}
+        {isTouchShell() ? t("When filled in, \"Wake\" is available in the asset's menu. For another subnet, enter that subnet's broadcast address; Wake-on-LAN must be enabled in the host's BIOS and network adapter.") : t("When filled in, \"Wake\" is available in the right-click menu. For another subnet, enter that subnet's broadcast address; Wake-on-LAN must be enabled in the host's BIOS and network adapter.")}
       </p>
     </div>
   );

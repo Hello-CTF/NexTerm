@@ -1,5 +1,6 @@
 /** @vitest-environment jsdom */
 
+import { stubCoarsePointer } from "../lib/coarsePointer";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, createElement } from "react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
@@ -501,6 +502,31 @@ describe("jump palette number keys and split", () => {
 
     expect(onClose).toHaveBeenCalledTimes(1);
     expect(useUi.getState().workspaces.find((item) => item.id === "ws-a")!.panes).toHaveLength(2);
+  });
+
+  it("offers the split as a button on a touch screen, for rows that can split only", async () => {
+    stubCoarsePointer();
+    try {
+      const view = await mountPalette();
+      setInputValue(combobox(view), "logs");
+      expect(view.container.querySelector('button[aria-label^="Split "]')).toBeNull();
+      setInputValue(combobox(view), "deploy");
+      const split = view.container.querySelector<HTMLButtonElement>('button[aria-label^="Split "][aria-label$=" to the right"]');
+      expect(split).not.toBeNull();
+      act(() => split!.click());
+      expect(useUi.getState().workspaces.find((item) => item.id === "ws-a")!.panes).toHaveLength(2);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("lists equalizing panes and the shortcut sheet as commands", async () => {
+    const view = await mountPalette();
+    const texts = () => [...view.container.querySelectorAll('[role="option"]')].map((row) => row.textContent ?? "");
+    setInputValue(combobox(view), "Equalize all panes");
+    expect(texts().some((text) => text.includes("Equalize all panes"))).toBe(true);
+    setInputValue(combobox(view), "Keyboard shortcuts");
+    expect(texts().some((text) => text.includes("Keyboard shortcuts"))).toBe(true);
   });
 
   it("plain Enter on a session does not split", async () => {

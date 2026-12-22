@@ -19,6 +19,7 @@ import { onRemoteChange } from "./app/layout";
 import { applyBackendPlatform, setLocalWindowsBuild } from "./app/platform";
 import { isMobileShell } from "./app/shell";
 import { installFoldPosture } from "./app/foldPosture";
+import { installDisabledReasonTap } from "./app/disabledReason";
 import { installLongPressContextMenu } from "./app/longPress";
 import { installAndroidBack, isAndroidUserAgent } from "./app/androidBack";
 import { installMobileFiles } from "./features/files/mobileRecovery";
@@ -140,6 +141,7 @@ function wireDesktopShell(): void {
     e.preventDefault();
   });
   installLongPressContextMenu();
+  installDisabledReasonTap();
 }
 
 async function bootstrapApp(): Promise<void> {

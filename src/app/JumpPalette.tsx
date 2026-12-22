@@ -29,14 +29,15 @@ import { ReachabilityDot } from "../features/explorer/ReachabilityDot";
 import { isInventoryOnlyKind } from "../features/explorer/inventory";
 import { AssetEditor } from "../features/explorer/AssetTree";
 import { SshImportDialog } from "../features/explorer/SshImportDialog";
-import { useShell } from "./shell";
+import { useCoarsePointer, useShell } from "./shell";
+import { isSinglePaneViewport } from "./shell/shellMode";
 import { workspaceLayoutTree } from "./paneLayout";
 import { resolveActivePane } from "./splitTree";
 import { ProgressRing, TabAttentionBadge } from "./workspace/tabStrip";
 import { awarenessBadge, useTabAwareness } from "./sessionAwarenessStore";
 import { hideMobileHome } from "./shell/mobileHome";
 import { isMac } from "./platform";
-import { IconDownload, IconLoader, IconPlus, IconSave, IconSearch, IconSettings, IconSparkles, IconTerminal, assetIcon } from "../ui/icons";
+import { IconDownload, IconLoader, IconPlus, IconSave, IconSearch, IconSettings, IconSparkles, IconSplitV, IconTerminal, assetIcon } from "../ui/icons";
 import {
   formatQuickConnectTarget,
   isSshCommandQuery,
@@ -304,6 +305,7 @@ export function JumpPalette({
     (asset) => dbKindOf(asset.kind) !== null && hiddenIds.includes(asset.id),
   ).length;
   const mobile = useShell() === "mobile";
+  const coarse = useCoarsePointer();
   const text = SCOPE_TEXT[scope];
 
   const changeScope = useCallback((next: JumpScope) => {
@@ -570,7 +572,7 @@ export function JumpPalette({
       return;
     }
     if (mobile && asset.kind === "local") {
-      useUi.getState().pushToast("info", t("Local terminals are not supported on mobile. Double-click an asset to connect to a remote host."));
+      useUi.getState().pushToast("info", t("Local terminals are not supported on mobile. Double-tap an asset to connect to a remote host."));
       return;
     }
     if (useUi.getState().connectingAssetIds.includes(asset.id)) return;
@@ -707,26 +709,35 @@ export function JumpPalette({
     }
   };
 
-  // Shift+Enter: put the session or host to the right of the current pane. Panes belong to one host, so only the
-  // active workspace's own sessions and host can split; anything else opens normally and says so.
-  const openInSplit = (row: JumpRow) => {
-    if (closedRef.current) return;
+  // Panes belong to one host, so only the active workspace's own sessions and host can split to the right of the
+  // current pane; for anything else this is null.
+  const splitAction = (row: JumpRow): (() => void) | null => {
     const st = useUi.getState();
     const current = st.workspaces.find((item) => item.id === st.activeWorkspaceId);
     const tree = current ? workspaceLayoutTree(current) : null;
     const paneId = current && tree ? resolveActivePane(tree, current.activePaneId) : null;
-    if (row.kind === "session" && row.entry.target.source === "tab" && current && paneId && row.entry.target.workspaceId === current.id) {
-      closeOverlay();
-      st.splitPaneWithTab(row.entry.target.tabId, paneId, "right", current.id);
-      return;
+    if (!current || !paneId) return null;
+    if (row.kind === "session" && row.entry.target.source === "tab" && row.entry.target.workspaceId === current.id) {
+      const { tabId } = row.entry.target;
+      return () => st.splitPaneWithTab(tabId, paneId, "right", current.id);
     }
-    if (row.kind === "asset" && current && paneId && current.kind === "session" && current.assetId === row.asset.id && current.sessionId) {
+    if (row.kind === "asset" && current.kind === "session" && current.assetId === row.asset.id && current.sessionId) {
+      return () => st.splitPane("right", paneId, current.id);
+    }
+    return null;
+  };
+
+  // Shift+Enter: put the session or host to the right of the current pane; what cannot split opens normally and says so.
+  const openInSplit = (row: JumpRow) => {
+    if (closedRef.current) return;
+    const split = splitAction(row);
+    if (split) {
       closeOverlay();
-      st.splitPane("right", paneId, current.id);
+      split();
       return;
     }
     if (row.kind === "session" || row.kind === "asset") {
-      st.pushToast("info", t("Only terminals in the current workspace or on the same host can be split to the right, so it was opened directly"));
+      useUi.getState().pushToast("info", t("Only terminals in the current workspace or on the same host can be split to the right, so it was opened directly"));
     }
     activate(row);
   };
@@ -954,13 +965,34 @@ export function JumpPalette({
     );
   };
 
+  // A finger has no Shift+Enter, so on a tablet a row that can split carries a button for it.
+  const splitButtons = coarse && !isSinglePaneViewport();
+  const withSplitButton = (row: JumpRow, option: ReactNode) => {
+    if (!splitButtons || !splitAction(row)) return option;
+    const name = row.kind === "session" ? row.entry.label : row.kind === "asset" ? row.asset.name : "";
+    return (
+      <div role="presentation" className="flex items-center gap-1 [&>[role=option]]:min-w-0 [&>[role=option]]:flex-1">
+        {option}
+        <button
+          type="button"
+          className="nx-icon-btn min-h-11 min-w-11 shrink-0"
+          aria-label={t("Split {name} to the right", { name })}
+          onMouseDown={(event) => event.preventDefault()}
+          onClick={() => openInSplit(row)}
+        >
+          <IconSplitV size={15} />
+        </button>
+      </div>
+    );
+  };
+
   const renderEntry = (entry: ListEntry) =>
     entry.type === "header" ? (
       <div role="presentation" className="px-3 pb-1 pt-2 text-[10.5px] font-medium text-neutral-500" data-command-section={entry.label}>
         {entry.label}
       </div>
     ) : (
-      renderRow(entry.row, entry.index)
+      withSplitButton(entry.row, renderRow(entry.row, entry.index))
     );
 
   const errorBanner = (message: string, onRetry: () => void, key?: string) => (
@@ -1196,27 +1228,27 @@ export function JumpPalette({
         <div className="nx-sr-only" aria-live="polite" aria-atomic="true">{announcement}</div>
         {!historyMode && (
         <div id={helpId} className="nx-command-help flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-neutral-800/70 bg-neutral-950/40 px-4 py-2 text-[10.5px]">
-          <span className="flex items-center gap-1.5">
+          <span className="flex items-center gap-1.5 pointer-coarse:hidden">
             <span className="nx-kbd">↑</span>
             <span className="nx-kbd">↓</span> {t("Select")}
           </span>
-          <span className="flex items-center gap-1.5">
+          <span className="flex items-center gap-1.5 pointer-coarse:hidden">
             <span className="nx-kbd">Enter</span> {showAll ? t("Open") : t("Connect")}
           </span>
           {tabSwitchesScope && (
-            <span className="flex items-center gap-1.5">
+            <span className="flex items-center gap-1.5 pointer-coarse:hidden">
               <span className="nx-kbd">Tab</span> {showAll ? t("Hosts only") : t("All")}
             </span>
           )}
-          <span className="flex items-center gap-1.5">
+          <span className="flex items-center gap-1.5 pointer-coarse:hidden">
             <span className="nx-kbd">{isMac() ? "⌥" : "Alt"}</span>
             <span className="nx-kbd">1-9</span> {t("Go to")}
           </span>
-          <span className="flex items-center gap-1.5">
+          <span className="flex items-center gap-1.5 pointer-coarse:hidden">
             <span className="nx-kbd">Shift</span>
             <span className="nx-kbd">Enter</span> {t("Split to the right")}
           </span>
-          <span className="flex items-center gap-1.5">
+          <span className="flex items-center gap-1.5 pointer-coarse:hidden">
             <span className="nx-kbd">Esc</span> {t("Close")}
           </span>
           {showAll && (

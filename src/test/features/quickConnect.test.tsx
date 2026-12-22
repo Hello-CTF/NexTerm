@@ -1163,7 +1163,7 @@ describe("QuickConnect first connection and returning paths", () => {
     expect(onClose).not.toHaveBeenCalled();
     expect(mocks.toast).toHaveBeenCalledWith(
       "info",
-      "Local terminals are not supported on mobile. Double-click an asset to connect to a remote host.",
+      "Local terminals are not supported on mobile. Double-tap an asset to connect to a remote host.",
     );
   });
 });

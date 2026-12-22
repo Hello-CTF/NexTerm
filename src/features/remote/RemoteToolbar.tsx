@@ -22,6 +22,8 @@ export interface RemoteToolbarProps {
   clipboardEnabled: boolean;
   onSendClipboard: () => void;
   onFetchClipboard: () => void;
+  // Chooses files to send; given on touch, where nothing can be dropped on the desktop.
+  onSendFiles?: () => void;
   resolution: ResolutionChoice;
   onResolution: (choice: ResolutionChoice) => void;
   // Asks for a typed width and height; absent where the host cannot prompt.
@@ -189,6 +191,15 @@ export function RemoteToolbar(props: RemoteToolbarProps) {
   const clipboardItems = (): MenuItem[] => [
     { kind: "item", label: t("Send local clipboard to remote"), disabled: !props.clipboardEnabled || props.viewOnly, onSelect: props.onSendClipboard },
     { kind: "item", label: t("Fetch remote clipboard to local"), disabled: !props.clipboardEnabled, onSelect: props.onFetchClipboard },
+    ...(props.onSendFiles
+      ? [{
+          kind: "item" as const,
+          label: t("Send files…"),
+          hint: protocol === "rdp" ? undefined : t("VNC carries text only"),
+          disabled: protocol !== "rdp" || !props.clipboardEnabled || props.viewOnly,
+          onSelect: props.onSendFiles,
+        }]
+      : []),
     ...(props.clipboardEnabled ? [] : [{ kind: "item" as const, label: t("The clipboard is turned off for this asset"), disabled: true }]),
   ];
 

@@ -15,6 +15,7 @@ import {
   type Workspace,
 } from "../store";
 import { assetApi, sessionApi } from "../../ipc/commands";
+import { connectHostFirstText } from "../connectHint";
 import { describeError } from "../../ui/errorText";
 import { showSettingsSection } from "../../features/settings/settingsNavigation";
 import { createMultiHostLogTabId } from "../../features/logs/logTailTab";
@@ -41,12 +42,12 @@ export function useWorkspaceActions({ ws, backgroundAvailable, openDatabasePicke
   const activeSessionId = ws?.kind === "session" ? ws.sessionId : undefined;
 
   const needSession = useCallback(() => {
-    pushToast("info", t("Connect a host first (double-click an asset on the left)"));
+    pushToast("info", connectHostFirstText());
   }, [pushToast]);
 
   const openLocalTerminal = useCallback(async () => {
     if (isMobileShell()) {
-      pushToast("info", t("Local terminals are not supported on mobile. Double-click an asset to connect to a remote host."));
+      pushToast("info", t("Local terminals are not supported on mobile. Double-tap an asset to connect to a remote host."));
       return;
     }
     const epoch = useUi.getState().workspaceRuntimeEpoch;
@@ -257,7 +258,7 @@ export function useWorkspaceActions({ ws, backgroundAvailable, openDatabasePicke
       return;
     }
     if (isMobileShell()) {
-      pushToast("info", t("Local terminals are not supported on mobile. Double-click an asset on the left to connect to a remote host."));
+      pushToast("info", t("Local terminals are not supported on mobile. Double-tap an asset to connect to a remote host."));
       return;
     }
     void openLocalTerminal();

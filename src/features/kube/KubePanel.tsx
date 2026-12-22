@@ -31,6 +31,7 @@ import { firstPort } from "./kubeForward";
 import { KubeHelm } from "./KubeHelm";
 import { KubeSignIn } from "./KubeSignIn";
 import { clearKubeFocus, useKubeFocus, type KubeFocusTarget } from "./kubeFocus";
+import { disabledReasonProps } from "../../app/disabledReason";
 
 const SERVICES: KubeResourceRef = { group: "", version: "v1", resource: "services" };
 
@@ -337,18 +338,18 @@ export function KubePanel({ assetId, visible }: { assetId: string; visible: bool
                   {selected.namespace ? `${selected.namespace}/` : ""}
                   {selected.name}
                 </span>
-                <button type="button" className="nx-btn nx-btn-outline" disabled={!can.patch} title={can.patch ? undefined : denied} onClick={() => setYamlDialog("edit")}>{t("Edit")}</button>
+                <button type="button" className="nx-btn nx-btn-outline" {...disabledReasonProps(can.patch, denied)} onClick={() => setYamlDialog("edit")}>{t("Edit")}</button>
                 {/* Port forwarding is desktop only: in the browser its port would open on the NexTerm host. */}
                 {forwardKind && !WEB && (
-                  <button type="button" className="nx-btn nx-btn-outline" disabled={!can.portForward} title={can.portForward ? undefined : denied} onClick={() => setYamlDialog("forward")}>{t("Port forward")}</button>
+                  <button type="button" className="nx-btn nx-btn-outline" {...disabledReasonProps(can.portForward, denied)} onClick={() => setYamlDialog("forward")}>{t("Port forward")}</button>
                 )}
                 {isScalable(resource) && (
-                  <button type="button" className="nx-btn nx-btn-outline" disabled={!can.scale} title={can.scale ? undefined : denied} onClick={() => void scaleRow(selected)}>{t("Scale replicas")}</button>
+                  <button type="button" className="nx-btn nx-btn-outline" {...disabledReasonProps(can.scale, denied)} onClick={() => void scaleRow(selected)}>{t("Scale replicas")}</button>
                 )}
                 {isRestartable(resource) && (
-                  <button type="button" className="nx-btn nx-btn-outline" disabled={!can.patch} title={can.patch ? undefined : denied} onClick={() => void restartRow(selected)}>{t("Restart")}</button>
+                  <button type="button" className="nx-btn nx-btn-outline" {...disabledReasonProps(can.patch, denied)} onClick={() => void restartRow(selected)}>{t("Restart")}</button>
                 )}
-                <button type="button" className="nx-btn nx-btn-danger" disabled={!can.delete} title={can.delete ? undefined : denied} onClick={() => void deleteRow(selected)}>{t("Delete")}</button>
+                <button type="button" className="nx-btn nx-btn-danger" {...disabledReasonProps(can.delete, denied)} onClick={() => void deleteRow(selected)}>{t("Delete")}</button>
                 <button type="button" className="nx-btn nx-btn-ghost" aria-label={t("Close details")} onClick={() => setSelectedUid(null)}>×</button>
               </div>
               <KubeDetail

@@ -477,6 +477,25 @@ describe("session sidebar placement", () => {
     expect(sidebar()).toBeNull();
   });
 
+  it("does not bring the dialog back after the pane was widened in between", async () => {
+    const ro = stubControllableObservers();
+    await mountPane();
+    ro.resize(0, 400);
+    await flush();
+    await act(async () => mounted!.container.querySelector<HTMLButtonElement>('button[aria-label="More terminal actions"]')!.click());
+    const item = [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].find((entry) => entry.textContent?.includes("Session sidebar"));
+    await act(async () => item!.click());
+    await flush();
+    const dialog = () => document.querySelector('[role="dialog"][aria-label="Session sidebar"]');
+    expect(dialog()).not.toBeNull();
+    ro.resize(0, 1200);
+    await flush();
+    expect(dialog()).toBeNull();
+    ro.resize(0, 400);
+    await flush();
+    expect(dialog()).toBeNull();
+  });
+
   it("shows a single copy of the command blocks when the sidebar is open", async () => {
     setSessionSidebarOpen(true);
     await mountPane();
@@ -484,5 +503,19 @@ describe("session sidebar placement", () => {
     await act(async () => list!.click());
     expect(mounted!.container.querySelectorAll("[data-testid='command-blocks']")).toHaveLength(1);
     expect(sidebar()?.querySelector("[data-testid='command-blocks']")).not.toBeNull();
+  });
+
+  it("opens in a dialog from the menu of a narrow pane without touching the stored state", async () => {
+    stubPaneWidth(400);
+    await mountPane();
+    await act(async () => mounted!.container.querySelector<HTMLButtonElement>('button[aria-label="More terminal actions"]')!.click());
+    const item = [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].find((entry) => entry.textContent?.includes("Session sidebar"));
+    await act(async () => item!.click());
+    await flush();
+    const dialog = document.querySelector('[role="dialog"][aria-label="Session sidebar"]');
+    expect(dialog?.querySelector('[data-testid="session-sidebar"]')).not.toBeNull();
+    expect(localStorage.getItem(SESSION_SIDEBAR_STORAGE_KEY)).not.toBe("1");
+    await act(async () => dialog!.querySelector<HTMLButtonElement>("[aria-label='stub-close']")!.click());
+    expect(document.querySelector('[role="dialog"][aria-label="Session sidebar"]')).toBeNull();
   });
 });
