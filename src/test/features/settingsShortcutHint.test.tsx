@@ -36,7 +36,6 @@ vi.mock("../../ipc/commands", () => ({
   aiApi: {
     getPermission: vi.fn().mockResolvedValue({ mode: "read_write", dangerRules: [] }),
     setPermission: vi.fn(),
-    testProvider: vi.fn(),
   },
 }));
 

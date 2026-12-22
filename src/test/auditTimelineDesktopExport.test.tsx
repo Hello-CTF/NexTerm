@@ -1,6 +1,6 @@
 /** @vitest-environment jsdom */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { createElement } from "react";
+import { act, createElement } from "react";
 import { clickButton, flush, flushUntil as flushUntilBase, mount, type MountedView } from "./features/reactTestUtils";
 import type { AuditTimelineItem, AuditTimelinePage } from "../ipc/auditTimelineApi";
 import { AuditTimelineView } from "../features/settings/AuditTimelineView";
@@ -53,6 +53,17 @@ const ROW: AuditTimelineItem = {
 };
 const PAGE: AuditTimelinePage = { items: [ROW], nextCursor: null };
 
+// Export is one menu; its items render in the menu layer outside the view.
+async function exportAs(container: ParentNode, label: "Export CSV" | "Export JSON"): Promise<void> {
+  clickButton(container, "Export");
+  await flush();
+  const item = [...document.querySelectorAll<HTMLButtonElement>('[role="menu"] [role="menuitem"]')].find((b) => b.textContent === label);
+  if (!item) throw new Error(`Menu item not found: ${label}`);
+  await act(async () => {
+    item.click();
+  });
+}
+
 let mounted: MountedView | undefined;
 const text = () => mounted!.container.textContent ?? "";
 
@@ -85,7 +96,7 @@ describe("AuditTimelineView desktop export", () => {
   it("saves the CSV to the picked path", async () => {
     mocks.pickSavePath.mockResolvedValue("/tmp/out.csv");
     await openView();
-    clickButton(mounted!.container, "Export CSV");
+    await exportAs(mounted!.container, "Export CSV");
     await flushUntil(() => mocks.save.mock.calls.length > 0);
     const [path, content] = mocks.save.mock.calls[0] as [string, string];
     expect(path).toBe("/tmp/out.csv");
@@ -97,7 +108,7 @@ describe("AuditTimelineView desktop export", () => {
   it("does nothing visible when the save dialog is cancelled", async () => {
     mocks.pickSavePath.mockResolvedValue(null);
     await openView();
-    clickButton(mounted!.container, "Export CSV");
+    await exportAs(mounted!.container, "Export CSV");
     await flushUntil(() => mocks.pickSavePath.mock.calls.length > 0);
     await flush();
     expect(mocks.save).not.toHaveBeenCalled();

@@ -90,8 +90,10 @@ describe("SyncCard desktop link form narrow-screen layout", () => {
     );
     for (const id of ["sync-url", "sync-user", "sync-pass"]) {
       const input = mounted.container.querySelector<HTMLInputElement>(`#${id}`)!;
-      expect(input.className).toContain("min-w-0");
-      expect(input.className).toContain("flex-1");
+      // A secret field sits in an nx-field wrapper; the row's flex item is that wrapper's container.
+      const item = input.closest(".nx-field")?.parentElement ?? input;
+      expect(item.className).toContain("min-w-0");
+      expect(item.className).toContain("flex-1");
     }
     const label = mounted.container.querySelector('label[for="sync-url"]')!;
     expect(label.className).toContain("shrink-0");

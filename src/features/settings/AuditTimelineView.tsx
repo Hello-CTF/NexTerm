@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type MouseEvent } from "react";
 import { assetApi, type Asset } from "../../ipc/commands";
 import { fleetApi, type FleetDevice } from "../../ipc/fleetApi";
 import {
@@ -16,11 +16,15 @@ import { pickSavePath } from "../../ui/dialogs";
 import { describeError } from "../../ui/errorText";
 import { Select } from "../../ui/Select";
 import { IconDownload, IconHistory, IconRefresh } from "../../ui/icons";
+import { ContextMenu, type ContextMenuState } from "../../ui/ContextMenu";
 import { useAuth } from "../auth/store";
 import { KIND_LABELS } from "./auditLabels";
 import { collectTimelineExport, timelineToCsv, timelineToJson, TIMELINE_EXPORT_MAX } from "./auditTimelineExport";
-import { useCompactWidth } from "../../lib/useCompactWidth";
 import { t } from "../../i18n";
+import { useNow } from "../sharing/previewTime";
+import { AuditDetails, ExpandToggle, ResultBadge, rowToggle, useAuditCompact } from "./auditRowParts";
+import { summarizeAudit } from "./auditSummary";
+import { auditTime, formatDuration } from "./auditTime";
 
 const PAGE_SIZE = 100;
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -88,8 +92,12 @@ function toRequest(f: Filters): Omit<AuditTimelineRequest, "limit" | "cursor"> {
   return req;
 }
 
-function payloadText(payload: unknown): string {
-  return payload === null || payload === undefined ? "" : (JSON.stringify(payload) ?? "");
+const COLUMNS = 6;
+// Time, source, host, action and result take 63em of the 11px header font (about 690px); the details column keeps about 22em.
+const TABLE_MIN_WIDTH = 950;
+
+function itemKey(e: AuditTimelineItem): string {
+  return `${e.stream}:${e.id}`;
 }
 
 function mergeItems(prev: AuditTimelineItem[], rows: AuditTimelineItem[]): AuditTimelineItem[] {
@@ -110,7 +118,10 @@ function timestampForFile(): string {
 }
 
 export function AuditTimelineView({ onShowAudit, onShowCommand }: { onShowAudit: () => void; onShowCommand: () => void }) {
-  const [bodyRef, compact] = useCompactWidth(640);
+  const [bodyRef, compact] = useAuditCompact(TABLE_MIN_WIDTH);
+  const now = useNow(60_000);
+  const [expanded, setExpanded] = useState<ReadonlySet<string>>(() => new Set());
+  const [exportMenu, setExportMenu] = useState<ContextMenuState | null>(null);
   const user = useAuth((s) => s.user);
   const pushToast = useUi((s) => s.pushToast);
   const [filters, setFilters] = useState<Filters>({ assetId: "", origin: "", range: "all", fromDate: "", toDate: "" });
@@ -252,16 +263,51 @@ export function AuditTimelineView({ onShowAudit, onShowCommand }: { onShowAudit:
 
   const patch = (p: Partial<Filters>) => setFilters((f) => ({ ...f, ...p }));
   const hostLabel = (e: AuditTimelineItem) => (e.assetId ? (hostName(e.assetId) ?? e.assetId) : "—");
-  const action = (e: AuditTimelineItem) => (e.stream === "command" ? (e.command ?? "") : (KIND_LABELS[e.kind] ?? e.kind));
-
-  const exitCell = (e: AuditTimelineItem) =>
-    e.exitCode === null ? (
-      <span className="text-neutral-500">—</span>
-    ) : e.exitCode === 0 ? (
-      <span className="text-green-300" title={t("Success")}>✓ 0</span>
-    ) : (
-      <span className="text-red-300" title={t("Failed")}>✗ {e.exitCode}</span>
+  // Other rows show their kind label, or the kind id when it has none.
+  const action = (e: AuditTimelineItem): { text: string; title: string; mono: boolean } => {
+    if (e.stream === "command") return { text: t("Command"), title: t("Command"), mono: false };
+    const label = KIND_LABELS[e.kind];
+    return label ? { text: label, title: `${label} (${e.kind})`, mono: false } : { text: e.kind, title: e.kind, mono: true };
+  };
+  // The host has its own column and card line, so the summary leaves it out; a command row's summary is the command.
+  const summary = (e: AuditTimelineItem) => (e.stream === "command" ? (e.command ?? "") : summarizeAudit(e.kind, e.payload));
+  const toggle = (key: string) =>
+    setExpanded((prev) => {
+      const next = new Set(prev);
+      if (next.has(key)) next.delete(key);
+      else next.add(key);
+      return next;
+    });
+  const details = (e: AuditTimelineItem) => {
+    const host = e.assetId ? hostName(e.assetId) : undefined;
+    return (
+      <AuditDetails
+        record={e}
+        payload={e.payload}
+        fields={[
+          { label: t("Time"), value: auditTime(e.ts, now).title },
+          { label: t("Kind"), value: e.kind, mono: true },
+          { label: t("Source"), value: originLabel(e.origin) },
+          ...(e.command ? [{ label: t("Command"), value: e.command, mono: true }] : []),
+          ...(e.sessionId ? [{ label: t("Session ID"), value: e.sessionId, mono: true }] : []),
+          ...(e.assetId ? [{ label: t("Host"), value: host ? `${host} (${e.assetId})` : e.assetId, mono: !host }] : []),
+          ...(e.exitCode !== null && e.exitCode !== undefined ? [{ label: t("Exit code"), value: String(e.exitCode), mono: true }] : []),
+          ...(e.durationMs !== null && e.durationMs !== undefined ? [{ label: t("Duration"), value: formatDuration(e.durationMs), mono: true }] : []),
+        ]}
+      />
     );
+  };
+  const openExportMenu = (event: MouseEvent<HTMLButtonElement>) => {
+    const rect = event.currentTarget.getBoundingClientRect();
+    setExportMenu({
+      x: rect.left,
+      y: rect.bottom,
+      items: [
+        { kind: "item", label: t("Export CSV"), onSelect: () => void exportTimeline("csv") },
+        { kind: "item", label: t("Export JSON"), onSelect: () => void exportTimeline("json") },
+      ],
+    });
+  };
 
   const scopeText = !WEB ? t("Showing all records on this device") : user ? t("Shows only records under your account") : t("Showing all records on this server");
 
@@ -320,32 +366,39 @@ export function AuditTimelineView({ onShowAudit, onShowCommand }: { onShowAudit:
               {r.label}
             </button>
           ))}
+          <button
+            className={`nx-segment-item ${filters.range === "custom" ? "is-active" : ""}`}
+            aria-pressed={filters.range === "custom"}
+            onClick={() => patch({ range: "custom" })}
+          >
+            {t("Custom")}
+          </button>
         </div>
-        <input
-          type="date"
-          className="nx-input w-[130px]"
-          aria-label={t("Start date")}
-          value={filters.fromDate}
-          onChange={(e) => patch({ fromDate: e.target.value, range: "custom" })}
-        />
-        <input
-          type="date"
-          className="nx-input w-[130px]"
-          aria-label={t("End date")}
-          value={filters.toDate}
-          onChange={(e) => patch({ toDate: e.target.value, range: "custom" })}
-        />
+        {filters.range === "custom" && (
+          <>
+            <input
+              type="date"
+              className="nx-input w-[130px]"
+              aria-label={t("Start date")}
+              value={filters.fromDate}
+              onChange={(e) => patch({ fromDate: e.target.value, range: "custom" })}
+            />
+            <input
+              type="date"
+              className="nx-input w-[130px]"
+              aria-label={t("End date")}
+              value={filters.toDate}
+              onChange={(e) => patch({ toDate: e.target.value, range: "custom" })}
+            />
+          </>
+        )}
         <button className="nx-btn nx-btn-ghost" onClick={() => void loadFirstPage(filters)} disabled={loading}>
           <IconRefresh size={13} className={loading ? "animate-spin" : ""} />
           {t("Refresh")}
         </button>
-        <button className="nx-btn nx-btn-ghost" onClick={() => void exportTimeline("csv")} disabled={exporting}>
+        <button className="nx-btn nx-btn-ghost" aria-haspopup="menu" onClick={openExportMenu} disabled={exporting}>
           <IconDownload size={13} />
-          {t("Export CSV")}
-        </button>
-        <button className="nx-btn nx-btn-ghost" onClick={() => void exportTimeline("json")} disabled={exporting}>
-          <IconDownload size={13} />
-          {t("Export JSON")}
+          {t("Export")}
         </button>
         <span className="nx-hint min-w-0 break-words">{t("The exported file may contain sensitive content from command lines")}</span>
       </div>
@@ -353,20 +406,32 @@ export function AuditTimelineView({ onShowAudit, onShowCommand }: { onShowAudit:
       <div ref={bodyRef} className="min-h-0 flex-1 overflow-auto">
         {compact ? (
           <ul className="m-0 flex list-none flex-col p-0" aria-label={t("Audit timeline")} data-testid="timeline-cards">
-            {items.map((e) => (
-              <li key={`${e.stream}:${e.id}`} className="flex flex-col gap-1 border-b border-neutral-800/60 px-3 py-2.5">
-                <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-                  <span className={`nx-badge ${originBadge(e.origin)}`}>{originLabel(e.origin)}</span>
-                  <span className="min-w-0 flex-1 break-words text-[12.5px] font-medium text-neutral-200">{action(e)}</span>
-                  {e.exitCode !== null && <span className="text-[12px]">{exitCell(e)}</span>}
-                  {e.durationMs !== null && <span className="nx-mono text-[11px] text-neutral-500">{e.durationMs}ms</span>}
-                </div>
-                <div className="nx-mono text-[11px] text-neutral-500">
-                  {new Date(e.ts).toLocaleString()} · {hostLabel(e)}
-                </div>
-                <div className="nx-mono line-clamp-3 break-all text-[11.5px] text-neutral-400">{payloadText(e.payload)}</div>
-              </li>
-            ))}
+            {items.map((e) => {
+              const key = itemKey(e);
+              const act = action(e);
+              const time = auditTime(e.ts, now);
+              const line = summary(e);
+              const open = expanded.has(key);
+              return (
+                <li key={key} className="nx-audit-card flex flex-col gap-1 border-b border-neutral-800/60 px-3 py-2.5" onClick={rowToggle(() => toggle(key))}>
+                  <div className="flex items-center gap-x-2">
+                    <ExpandToggle expanded={open} onToggle={() => toggle(key)} />
+                    <span className={`nx-badge ${originBadge(e.origin)}`}>{originLabel(e.origin)}</span>
+                    <span className={`min-w-0 flex-1 truncate text-[12.5px] font-medium text-neutral-200 ${act.mono ? "font-mono" : ""}`} title={act.title}>
+                      {act.text}
+                    </span>
+                    <span className="shrink-0 text-[12px]">
+                      <ResultBadge exitCode={e.exitCode} durationMs={e.durationMs} />
+                    </span>
+                  </div>
+                  <div className="truncate text-[11px] text-neutral-500" title={time.title}>
+                    {time.text} · {hostLabel(e)}
+                  </div>
+                  {line && <div className="nx-mono line-clamp-2 break-all text-[11.5px] text-neutral-400">{line}</div>}
+                  {open && details(e)}
+                </li>
+              );
+            })}
             {items.length === 0 && loading && <li className="nx-hint px-3 py-4 text-center">{t("Loading…")}</li>}
             {items.length === 0 && !loading && error && (
               <li className="px-3 py-4 text-center text-[12px]">
@@ -380,45 +445,62 @@ export function AuditTimelineView({ onShowAudit, onShowCommand }: { onShowAudit:
           <table className="nx-table nx-table-fixed">
             <thead>
               <tr>
-                <th style={{ width: 168 }}>{t("Time")}</th>
-                <th style={{ width: 72 }}>{t("Source")}</th>
-                <th style={{ width: 140 }}>{t("Host")}</th>
-                <th style={{ width: 200 }}>{t("Actions")}</th>
+                <th style={{ width: "17em" }}>{t("Time")}</th>
+                <th style={{ width: "7em" }}>{t("Source")}</th>
+                <th style={{ width: "12em" }}>{t("Host")}</th>
+                <th style={{ width: "17em" }}>{t("Actions")}</th>
                 <th>{t("Details")}</th>
-                <th style={{ width: 84 }} className="nx-right">{t("Exit code")}</th>
-                <th style={{ width: 84 }} className="nx-right">{t("Duration")}</th>
+                <th style={{ width: "10em" }} className="nx-right">{t("Result")}</th>
               </tr>
             </thead>
             <tbody>
-              {items.map((e) => (
-                <tr key={`${e.stream}:${e.id}`}>
-                  <td className="nx-mono whitespace-nowrap">{new Date(e.ts).toLocaleString()}</td>
-                  <td>
-                    <span className={`nx-badge ${originBadge(e.origin)}`}>{originLabel(e.origin)}</span>
-                  </td>
-                  <td className="truncate" title={e.assetId ?? undefined}>{hostLabel(e)}</td>
-                  <td className="truncate font-mono text-[11.5px] text-neutral-200" title={action(e)}>{action(e)}</td>
-                  <td className="nx-mono max-w-[520px] truncate" title={payloadText(e.payload)}>{payloadText(e.payload)}</td>
-                  <td className="nx-right">{exitCell(e)}</td>
-                  <td className="nx-right nx-mono">
-                    {e.durationMs === null ? <span className="text-neutral-500">—</span> : `${e.durationMs}ms`}
-                  </td>
-                </tr>
-              ))}
+              {items.map((e) => {
+                const key = itemKey(e);
+                const act = action(e);
+                const time = auditTime(e.ts, now);
+                const line = summary(e);
+                const open = expanded.has(key);
+                return (
+                  <Fragment key={key}>
+                    <tr className={`nx-audit-row ${open ? "is-expanded" : ""}`} onClick={rowToggle(() => toggle(key))}>
+                      <td className="truncate whitespace-nowrap" title={time.title}>
+                        <ExpandToggle expanded={open} onToggle={() => toggle(key)} />
+                        {time.text}
+                      </td>
+                      <td>
+                        <span className={`nx-badge ${originBadge(e.origin)}`}>{originLabel(e.origin)}</span>
+                      </td>
+                      <td className="truncate" title={e.assetId ?? undefined}>{hostLabel(e)}</td>
+                      <td className={`truncate text-neutral-200 ${act.mono ? "nx-mono" : ""}`} title={act.title}>{act.text}</td>
+                      <td className="nx-mono truncate" title={line || undefined}>
+                        {line || <span className="text-neutral-500">—</span>}
+                      </td>
+                      <td className="nx-right">
+                        <ResultBadge exitCode={e.exitCode} durationMs={e.durationMs} />
+                      </td>
+                    </tr>
+                    {open && (
+                      <tr className="nx-audit-detail-row">
+                        <td colSpan={COLUMNS}>{details(e)}</td>
+                      </tr>
+                    )}
+                  </Fragment>
+                );
+              })}
               {items.length === 0 && loading ? (
                 <tr>
-                  <td colSpan={7} className="nx-table-empty">{t("Loading…")}</td>
+                  <td colSpan={COLUMNS} className="nx-table-empty">{t("Loading…")}</td>
                 </tr>
               ) : items.length === 0 && error ? (
                 <tr>
-                  <td colSpan={7} className="nx-table-empty">
+                  <td colSpan={COLUMNS} className="nx-table-empty">
                     <span className="text-red-300">{t("Could not load the timeline: {error}", { error })}</span>
                     {retry}
                   </td>
                 </tr>
               ) : items.length === 0 ? (
                 <tr>
-                  <td colSpan={7} className="nx-table-empty">{emptyText}</td>
+                  <td colSpan={COLUMNS} className="nx-table-empty">{emptyText}</td>
                 </tr>
               ) : null}
             </tbody>
@@ -458,6 +540,8 @@ export function AuditTimelineView({ onShowAudit, onShowCommand }: { onShowAudit:
           {exportNote.text}
         </div>
       )}
+
+      <ContextMenu state={exportMenu} onClose={() => setExportMenu(null)} />
 
       <div className="flex shrink-0 items-center gap-3 border-t border-neutral-800/60 bg-neutral-950/40 px-3 py-1.5 text-[11px] text-neutral-500">
         <span className="min-w-0 break-words">

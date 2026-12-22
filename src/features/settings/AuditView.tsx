@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useRef, useState } from "react";
-import { assetApi } from "../../ipc/commands";
+import { Fragment, useCallback, useEffect, useRef, useState } from "react";
+import { assetApi, type Asset } from "../../ipc/commands";
 import type { AuditEntryDto } from "../../ipc/types";
 import { fleetApi, type FleetDevice } from "../../ipc/fleetApi";
 import { useAuth } from "../auth/store";
@@ -10,8 +10,11 @@ import { IconHistory, IconRefresh } from "../../ui/icons";
 import { KIND_LABELS } from "./auditLabels";
 import { AuditTimelineView } from "./AuditTimelineView";
 import { CommandLogView } from "./CommandLogView";
-import { useCompactWidth } from "../../lib/useCompactWidth";
 import { t } from "../../i18n";
+import { useNow } from "../sharing/previewTime";
+import { AuditDetails, ExpandToggle, ResultBadge, rowToggle, useAuditCompact } from "./auditRowParts";
+import { summarizeAudit } from "./auditSummary";
+import { auditTime, formatDuration } from "./auditTime";
 
 interface AuditEntry {
   id: number;
@@ -89,9 +92,6 @@ function AuditSkeletonRows() {
             <span className="nx-skeleton w-3/4" />
           </td>
           <td>
-            <span className="nx-skeleton ml-auto w-1/3" />
-          </td>
-          <td>
             <span className="nx-skeleton ml-auto w-1/2" />
           </td>
         </tr>
@@ -100,9 +100,25 @@ function AuditSkeletonRows() {
   );
 }
 
+const COLUMNS = 5;
+// Time, source, action and result take 49em of the 11px header font (about 540px); the details column keeps about 22em.
+const TABLE_MIN_WIDTH = 800;
+
+function sourceBadge(source: string): string {
+  return source === "ai" ? "nx-badge-purple" : source === "fleet" ? "nx-badge-green" : "nx-badge-blue";
+}
+
+function kindLabel(kind: string): { text: string; title: string; labelled: boolean } {
+  const label = KIND_LABELS[kind];
+  return label ? { text: label, title: `${label} (${kind})`, labelled: true } : { text: kind, title: kind, labelled: false };
+}
+
 export function AuditView() {
-  const [bodyRef, compact] = useCompactWidth(640);
+  const [bodyRef, compact] = useAuditCompact(TABLE_MIN_WIDTH);
   const user = useAuth((s) => s.user);
+  const now = useNow(60_000);
+  const [assets, setAssets] = useState<Asset[] | null>(null);
+  const [expanded, setExpanded] = useState<ReadonlySet<number>>(() => new Set());
   const [view, setView] = useState<"audit" | "command" | "timeline">("audit");
   const [entries, setEntries] = useState<AuditEntry[]>([]);
   const [source, setSource] = useState<SourceFilter>("");
@@ -134,6 +150,22 @@ export function AuditView() {
       cancelled = true;
     };
   }, [user]);
+
+  // Asset names label the records' hosts; without the list the details keep the raw asset id.
+  useEffect(() => {
+    let cancelled = false;
+    Promise.resolve()
+      .then(() => assetApi.list())
+      .then((list) => {
+        if (!cancelled) setAssets(Array.isArray(list) ? list : null);
+      })
+      .catch(() => {
+        if (!cancelled) setAssets(null);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   // With a device selected, query that device's full timeline by assetId (the source filter yields);
   // with none selected, keep filtering by source.
@@ -185,6 +217,34 @@ export function AuditView() {
   if (view === "timeline") {
     return <AuditTimelineView onShowAudit={() => setView("audit")} onShowCommand={() => setView("command")} />;
   }
+
+  const hostName = (id: string | null | undefined): string | undefined =>
+    id ? (devices?.find((d) => d.id === id)?.name ?? assets?.find((a) => a.id === id)?.name) : undefined;
+  const toggle = (id: number) =>
+    setExpanded((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  const details = (e: AuditEntry) => {
+    const host = hostName(e.assetId);
+    return (
+      <AuditDetails
+        record={e}
+        payload={e.payload}
+        fields={[
+          { label: t("Time"), value: auditTime(e.ts, now).title },
+          { label: t("Kind"), value: e.kind, mono: true },
+          { label: t("Source"), value: sourceLabel(e.source) },
+          ...(e.sessionId ? [{ label: t("Session ID"), value: e.sessionId, mono: true }] : []),
+          ...(e.assetId ? [{ label: t("Host"), value: host ? `${host} (${e.assetId})` : e.assetId, mono: !host }] : []),
+          ...(e.exitCode !== null && e.exitCode !== undefined ? [{ label: t("Exit code"), value: String(e.exitCode), mono: true }] : []),
+          ...(e.durationMs !== null && e.durationMs !== undefined ? [{ label: t("Duration"), value: formatDuration(e.durationMs), mono: true }] : []),
+        ]}
+      />
+    );
+  };
 
   const knownTotal = total !== null ? total : lastPageFull ? null : entries.length;
   const hasMore = lastPageFull && (knownTotal === null || entries.length < knownTotal);
@@ -270,28 +330,33 @@ export function AuditView() {
       <div ref={bodyRef} className="min-h-0 flex-1 overflow-auto">
         {compact ? (
         <ul className="m-0 flex list-none flex-col p-0" aria-label={t("Audit records")} data-testid="audit-cards">
-          {entries.map((e) => (
-            <li key={e.id} className="flex flex-col gap-1 border-b border-neutral-800/60 px-3 py-2.5">
-              <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-                <span className={`nx-badge ${e.source === "ai" ? "nx-badge-purple" : e.source === "fleet" ? "nx-badge-green" : "nx-badge-blue"}`}>
-                  {sourceLabel(e.source)}
-                </span>
-                <span className="min-w-0 flex-1 break-words text-[12.5px] font-medium text-neutral-200" title={e.kind}>
-                  {KIND_LABELS[e.kind] ?? e.kind}
-                </span>
-                {e.exitCode !== null && (
-                  <span className={`text-[12px] ${e.exitCode === 0 ? "text-green-300" : "text-red-300"}`} title={e.exitCode === 0 ? t("Success") : t("Failed")}>
-                    {e.exitCode === 0 ? "✓ 0" : `✗ ${e.exitCode}`}
+          {entries.map((e) => {
+            const kind = kindLabel(e.kind);
+            const time = auditTime(e.ts, now);
+            const host = hostName(e.assetId);
+            const summary = summarizeAudit(e.kind, e.payload, { host });
+            const open = expanded.has(e.id);
+            return (
+              <li key={e.id} className="nx-audit-card flex flex-col gap-1 border-b border-neutral-800/60 px-3 py-2.5" onClick={rowToggle(() => toggle(e.id))}>
+                <div className="flex items-center gap-x-2">
+                  <ExpandToggle expanded={open} onToggle={() => toggle(e.id)} />
+                  <span className={`nx-badge ${sourceBadge(e.source)}`}>{sourceLabel(e.source)}</span>
+                  <span className={`min-w-0 flex-1 truncate text-[12.5px] font-medium text-neutral-200 ${kind.labelled ? "" : "font-mono"}`} title={kind.title}>
+                    {kind.text}
                   </span>
-                )}
-                {e.durationMs !== null && <span className="nx-mono text-[11px] text-neutral-500">{e.durationMs}ms</span>}
-              </div>
-              <div className="nx-mono text-[11px] text-neutral-500">{new Date(e.ts).toLocaleString()}</div>
-              <div className="nx-mono line-clamp-3 break-all text-[11.5px] text-neutral-400" title={JSON.stringify(e.payload)}>
-                {JSON.stringify(e.payload)}
-              </div>
-            </li>
-          ))}
+                  <span className="shrink-0 text-[12px]">
+                    <ResultBadge exitCode={e.exitCode} durationMs={e.durationMs} />
+                  </span>
+                </div>
+                <div className="truncate text-[11px] text-neutral-500" title={time.title}>
+                  {time.text}
+                  {host ? ` · ${host}` : ""}
+                </div>
+                {summary && <div className="nx-mono line-clamp-2 break-all text-[11.5px] text-neutral-400">{summary}</div>}
+                {open && details(e)}
+              </li>
+            );
+          })}
           {entries.length === 0 && loading && <li className="nx-hint px-3 py-4 text-center">{t("Loading…")}</li>}
           {entries.length === 0 && !loading && error && (
             <li className="flex flex-wrap items-center justify-center gap-2 px-3 py-4 text-center text-[12px]">
@@ -310,56 +375,54 @@ export function AuditView() {
         <table className="nx-table nx-table-fixed">
           <thead>
             <tr>
-              <th style={{ width: 168 }}>{t("Time")}</th>
-              <th style={{ width: 72 }}>{t("Source")}</th>
-              <th style={{ width: 140 }}>{t("Actions")}</th>
+              <th style={{ width: "17em" }}>{t("Time")}</th>
+              <th style={{ width: "7em" }}>{t("Source")}</th>
+              <th style={{ width: "15em" }}>{t("Actions")}</th>
               <th>{t("Details")}</th>
-              <th style={{ width: 84 }} className="nx-right">
-                {t("Exit code")}
-              </th>
-              <th style={{ width: 84 }} className="nx-right">
-                {t("Duration")}
+              <th style={{ width: "10em" }} className="nx-right">
+                {t("Result")}
               </th>
             </tr>
           </thead>
           <tbody>
-            {entries.map((e) => (
-              <tr key={e.id}>
-                <td className="nx-mono whitespace-nowrap">{new Date(e.ts).toLocaleString()}</td>
-                <td>
-                  <span className={`nx-badge ${e.source === "ai" ? "nx-badge-purple" : e.source === "fleet" ? "nx-badge-green" : "nx-badge-blue"}`}>
-                    {sourceLabel(e.source)}
-                  </span>
-                </td>
-                <td className="font-mono text-[11.5px] text-neutral-200" title={e.kind}>
-                  {KIND_LABELS[e.kind] ?? e.kind}
-                </td>
-                <td className="nx-mono max-w-[520px] truncate" title={JSON.stringify(e.payload)}>
-                  {JSON.stringify(e.payload)}
-                </td>
-                <td className="nx-right">
-                  {e.exitCode === null ? (
-                    <span className="text-neutral-600">—</span>
-                  ) : e.exitCode === 0 ? (
-                    <span className="text-green-300" title={t("Success")}>
-                      ✓ 0
-                    </span>
-                  ) : (
-                    <span className="text-red-300" title={t("Failed")}>
-                      ✗ {e.exitCode}
-                    </span>
+            {entries.map((e) => {
+              const kind = kindLabel(e.kind);
+              const time = auditTime(e.ts, now);
+              const summary = summarizeAudit(e.kind, e.payload, { host: hostName(e.assetId) });
+              const open = expanded.has(e.id);
+              return (
+                <Fragment key={e.id}>
+                  <tr className={`nx-audit-row ${open ? "is-expanded" : ""}`} onClick={rowToggle(() => toggle(e.id))}>
+                    <td className="truncate whitespace-nowrap" title={time.title}>
+                      <ExpandToggle expanded={open} onToggle={() => toggle(e.id)} />
+                      {time.text}
+                    </td>
+                    <td>
+                      <span className={`nx-badge ${sourceBadge(e.source)}`}>{sourceLabel(e.source)}</span>
+                    </td>
+                    <td className={`truncate text-neutral-200 ${kind.labelled ? "" : "nx-mono"}`} title={kind.title}>
+                      {kind.text}
+                    </td>
+                    <td className="nx-mono truncate" title={summary || undefined}>
+                      {summary || <span className="text-neutral-500">—</span>}
+                    </td>
+                    <td className="nx-right">
+                      <ResultBadge exitCode={e.exitCode} durationMs={e.durationMs} />
+                    </td>
+                  </tr>
+                  {open && (
+                    <tr className="nx-audit-detail-row">
+                      <td colSpan={COLUMNS}>{details(e)}</td>
+                    </tr>
                   )}
-                </td>
-                <td className="nx-right nx-mono">
-                  {e.durationMs === null ? <span className="text-neutral-600">—</span> : `${e.durationMs}ms`}
-                </td>
-              </tr>
-            ))}
+                </Fragment>
+              );
+            })}
             {entries.length === 0 && loading ? (
               <AuditSkeletonRows />
             ) : entries.length === 0 && error ? (
               <tr>
-                <td colSpan={6} className="nx-table-empty">
+                <td colSpan={COLUMNS} className="nx-table-empty">
                   <span className="text-red-300">{t("Could not load audit records: {error}", { error })}</span>
                   <button
                     className="nx-btn nx-btn-ghost nx-btn-sm ml-2"
@@ -373,7 +436,7 @@ export function AuditView() {
               </tr>
             ) : entries.length === 0 ? (
               <tr>
-                <td colSpan={6} className="nx-table-empty">
+                <td colSpan={COLUMNS} className="nx-table-empty">
                   {t("No records yet. They appear after you connect to a host, run a command or run an AI action.")}
                 </td>
               </tr>

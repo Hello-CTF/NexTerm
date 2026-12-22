@@ -25,7 +25,6 @@ vi.mock("../../ipc/commands", async (importOriginal) => {
     aiApi: {
       getPermission: mocks.getPermission,
       setPermission: vi.fn(),
-      testProvider: vi.fn(),
     },
     vaultApi: {
       status: mocks.vaultStatus,

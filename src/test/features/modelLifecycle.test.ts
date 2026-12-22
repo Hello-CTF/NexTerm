@@ -290,15 +290,26 @@ describe("ModelManager timeouts and connectivity testing", () => {
     });
   });
 
-  it("tests the selected saved profile and renders the result", async () => {
+  function testResult(): HTMLElement {
+    const result = view3!.container.querySelector<HTMLElement>("[data-connection-test-result]");
+    if (!result) throw new Error("connection test result not found");
+    return result;
+  }
+
+  it("tests the selected saved profile and reports both checks with success styling", async () => {
     click(testButton());
     await flush();
     expect(mocks.test).toHaveBeenCalledOnce();
     expect(mocks.test).toHaveBeenCalledWith("p1");
-    expect(view3!.container.textContent).toContain("Connection OK");
+    const result = testResult();
+    expect(result.textContent).toContain("Connection OK");
+    expect(result.textContent).toContain("Model list: Available");
+    expect(result.textContent).toContain("Actual conversation: Available");
+    expect(result.className).toContain("nx-alert-success");
+    expect(result.className).not.toContain("nx-alert-danger");
   });
 
-  it("renders honest failure details from the test result", async () => {
+  it("renders honest failure details for each check with danger styling", async () => {
     mocks.test.mockResolvedValue({
       modelsOk: false,
       modelsError: "HTTP 401: bad key",
@@ -307,7 +318,30 @@ describe("ModelManager timeouts and connectivity testing", () => {
     });
     click(testButton());
     await flush();
-    expect(view3!.container.textContent).toContain("Failed to get model list: HTTP 401: bad key");
+    const result = testResult();
+    expect(result.textContent).toContain("Connection failed");
+    expect(result.textContent).toContain("Model list: Failed (HTTP 401: bad key)");
+    expect(result.textContent).toContain("Actual conversation: Available");
+    expect(result.className).toContain("nx-alert-danger");
+  });
+
+  it("names an unidentified cause when a failed check carries no reason", async () => {
+    mocks.test.mockResolvedValue({ modelsOk: true, modelsError: null, chatOk: false, chatError: null });
+    click(testButton());
+    await flush();
+    expect(testResult().textContent).toContain("Actual conversation: Failed (Cause not identified)");
+  });
+
+  it("shows a thrown test error inline next to the button as well as in a toast", async () => {
+    mocks.test.mockRejectedValue(new Error("network unreachable"));
+    click(testButton());
+    await flush();
+    const result = testResult();
+    expect(result.textContent).toContain("Connection failed");
+    expect(result.textContent).toContain("Call failed: network unreachable");
+    expect(result.className).toContain("nx-alert-danger");
+    expect(mocks.toast).toHaveBeenCalledWith("error", expect.stringContaining("network unreachable"));
+    expect(testButton().disabled).toBe(false);
   });
 
   it("disables the test button for unsaved or dirty drafts", async () => {

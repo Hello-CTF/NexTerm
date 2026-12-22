@@ -1,7 +1,7 @@
 /** @vitest-environment jsdom */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, createElement } from "react";
-import { chooseSelectOption, clickButton, flush, flushUntil as flushUntilBase, mount, type MountedView } from "./features/reactTestUtils";
+import { chooseSelectOption, clickButton, setInputValue, flush, flushUntil as flushUntilBase, mount, type MountedView } from "./features/reactTestUtils";
 import type { AuditTimelineItem, AuditTimelinePage } from "../ipc/auditTimelineApi";
 import { AuditView } from "../features/settings/AuditView";
 import { useAuth } from "../features/auth/store";
@@ -63,6 +63,17 @@ const FIRST: AuditTimelinePage = {
   items: [item("audit", 1), item("command", 2, { exitCode: 0, durationMs: 5 }), item("device", 3)],
   nextCursor: { ts: 1700000003000, stream: "device", id: 3 },
 };
+
+// Export is one menu; its items render in the menu layer outside the view.
+async function exportAs(container: ParentNode, label: "Export CSV" | "Export JSON"): Promise<void> {
+  clickButton(container, "Export");
+  await flush();
+  const item = [...document.querySelectorAll<HTMLButtonElement>('[role="menu"] [role="menuitem"]')].find((b) => b.textContent === label);
+  if (!item) throw new Error(`Menu item not found: ${label}`);
+  await act(async () => {
+    item.click();
+  });
+}
 
 let mounted: MountedView | undefined;
 const rows = () => [...mounted!.container.querySelectorAll("tbody tr")];
@@ -136,7 +147,7 @@ describe("AuditTimelineView", () => {
       r.limit === 500 ? big(r.cursor?.id ?? 1) : FIRST,
     );
     await openTimeline();
-    clickButton(mounted!.container, "Export CSV");
+    await exportAs(mounted!.container, "Export CSV");
     await flushUntil(() => mocks.saveBrowserBlob.mock.calls.length > 0 && text().includes("Only the latest 10000 are exported"));
     const [name, blob] = mocks.saveBrowserBlob.mock.calls[0] as [string, Blob];
     expect(name).toMatch(/^nexterm-audit-timeline-.+\.csv$/);
@@ -162,6 +173,18 @@ describe("AuditTimelineView", () => {
     } finally {
       now.mockRestore();
     }
+  });
+
+  it("shows the date inputs only for a custom range and sends the chosen days", async () => {
+    await openTimeline();
+    const dateInput = () => mounted!.container.querySelector<HTMLInputElement>('input[aria-label="Start date"]');
+    expect(dateInput()).toBeNull();
+    clickButton(mounted!.container, "Custom");
+    await flushUntil(() => dateInput() !== null);
+    setInputValue(dateInput()!, "2026-03-01");
+    await flushUntil(() => mocks.page.mock.calls.some(([r]) => (r as { from?: number }).from === new Date(2026, 2, 1).getTime()));
+    clickButton(mounted!.container, "7 days");
+    await flushUntil(() => dateInput() === null);
   });
 
   it("explains that AI-initiated terminal commands show as user", async () => {

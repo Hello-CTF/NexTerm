@@ -1,6 +1,7 @@
 import { useId, useState, type FormEvent } from "react";
 import { describeError } from "./errorText";
-import { IconCheck, IconEye, IconEyeOff, IconXCircle } from "./icons";
+import { IconCheck, IconXCircle } from "./icons";
+import { SecretInput } from "./SecretInput";
 import { t } from "../i18n";
 import { labeled } from "./listText";
 
@@ -36,7 +37,6 @@ export function PasswordChangeForm({ requireCurrent, submitLabel, allowEmpty = f
   const [current, setCurrent] = useState("");
   const [next, setNext] = useState("");
   const [confirm, setConfirm] = useState("");
-  const [visible, setVisible] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const checksId = useId();
@@ -61,52 +61,38 @@ export function PasswordChangeForm({ requireCurrent, submitLabel, allowEmpty = f
     }
   };
 
-  const type = visible ? "text" : "password";
   return (
     <form onSubmit={(event) => void submit(event)} className="flex max-w-[320px] flex-col gap-2">
       {requireCurrent && (
-        <input
-          className="nx-input"
-          type={type}
+        <SecretInput
+          kind="password"
           placeholder={t("Current password")}
           aria-label={t("Current password")}
           value={current}
           autoComplete="current-password"
           autoFocus
-          onChange={(event) => setCurrent(event.target.value)}
+          onChange={setCurrent}
         />
       )}
-      <div className="relative">
-        <input
-          className="nx-input w-full pr-8"
-          type={type}
-          placeholder={t("New password (at least {MIN_PASSWORD_LENGTH} characters)", { MIN_PASSWORD_LENGTH })}
-          aria-label={t("New password")}
-          aria-describedby={checksId}
-          value={next}
-          autoComplete="new-password"
-          autoFocus={!requireCurrent}
-          onChange={(event) => setNext(event.target.value)}
-        />
-        <button
-          type="button"
-          className="nx-icon-btn nx-icon-btn-sm absolute right-1 top-1/2 -translate-y-1/2"
-          title={visible ? t("Hide password") : t("Show password")}
-          aria-label={visible ? t("Hide password") : t("Show password")}
-          onClick={() => setVisible((value) => !value)}
-        >
-          {visible ? <IconEyeOff size={12} /> : <IconEye size={12} />}
-        </button>
-      </div>
-      <input
-        className={`nx-input ${mismatch ? "border-red-500/60" : matches ? "border-green-500/50" : ""}`}
-        type={type}
+      <SecretInput
+        kind="password"
+        placeholder={t("New password (at least {MIN_PASSWORD_LENGTH} characters)", { MIN_PASSWORD_LENGTH })}
+        aria-label={t("New password")}
+        aria-describedby={checksId}
+        value={next}
+        autoComplete="new-password"
+        autoFocus={!requireCurrent}
+        onChange={setNext}
+      />
+      <SecretInput
+        kind="password"
+        className={mismatch ? "border-red-500/60" : matches ? "border-green-500/50" : ""}
         placeholder={t("Enter the new password again")}
         aria-label={t("Confirm new password")}
         aria-invalid={mismatch}
         value={confirm}
         autoComplete="new-password"
-        onChange={(event) => setConfirm(event.target.value)}
+        onChange={setConfirm}
       />
       {removing ? (
         <div id={checksId} className="text-[11px] text-amber-300">

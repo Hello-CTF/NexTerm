@@ -63,6 +63,14 @@ useUi.subscribe((state, previous) => {
   }
 });
 
+// Opening a host (from the asset tree, the jump palette or a quick connection) shows that host's file tree again: a
+// switch to the asset tree or credentials made to pick the host does not outlive the pick. Switching between open
+// workspaces keeps the switch.
+useUi.subscribe((state, previous) => {
+  if (state.connectFocusRevision === previous.connectFocusRevision || state.leftOverride === null) return;
+  useUi.setState({ leftOverride: null });
+});
+
 useUi.subscribe((state, previous) => {
   if (
     state.rightOpen !== previous.rightOpen ||

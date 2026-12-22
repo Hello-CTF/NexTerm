@@ -380,6 +380,42 @@ describe("App workspace actions", () => {
     expect(tree("file-tree")).toBeNull();
   });
 
+  it("collapses the docked sidebar when the active panel is clicked outside a host workspace, and reopens it on the next click", async () => {
+    useUi.setState({ workspaces: [nonHostWorkspace("tools")], activeWorkspaceId: "ws-tools", leftOpen: true });
+    mounted = mountApp();
+    await flush();
+    expect(active("Assets")).toBe(true);
+
+    await clickRail("Assets");
+    expect(useUi.getState().leftOpen).toBe(false);
+    expect(tree("asset-tree")).toBeNull();
+
+    await clickRail("Assets");
+    expect(useUi.getState().leftOpen).toBe(true);
+    expect(tree("asset-tree")).not.toBeNull();
+
+    // Another panel switches without collapsing.
+    await clickRail("Credentials");
+    expect(useUi.getState().leftOpen).toBe(true);
+    expect(tree("credentials-sidebar")).not.toBeNull();
+  });
+
+  it("labels each rail tooltip with the button name and the click-again hint while a host workspace override is shown", async () => {
+    useUi.setState({
+      sessions: [sessionOf("s1")],
+      workspaces: [hostWorkspace("ws-a", "s1")],
+      activeWorkspaceId: "ws-a",
+      leftOpen: true,
+    });
+    mounted = mountApp();
+    await flush();
+    expect(railButton("Assets").getAttribute("data-tip")).toBe("Assets · Hosts and databases");
+
+    await clickRail("Assets");
+    expect(railButton("Assets").getAttribute("data-tip")).toBe("Assets · Click again to return to the file tree");
+    expect(railButton("Credentials").getAttribute("data-tip")).toBe("Credentials · Passwords and private keys");
+  });
+
   describe("temporary sidebar override in a host workspace", () => {
     async function mountHost() {
       useUi.setState({
@@ -426,13 +462,14 @@ describe("App workspace actions", () => {
       expect(active("Assets")).toBe(true);
     });
 
-    it("keeps the asset tree when something is connected or opened from it (connect focus)", async () => {
+    it("returns to the file tree when a host is opened (connect focus)", async () => {
       await mountHost();
       await clickRail("Assets");
       act(() => useUi.getState().bumpConnectFocusRevision());
       await flush();
-      expect(tree("asset-tree")).not.toBeNull();
-      expect(useUi.getState().leftOverride).toBe("assets");
+      expect(tree("file-tree")).not.toBeNull();
+      expect(active("Assets")).toBe(false);
+      expect(useUi.getState().leftOverride).toBeNull();
     });
 
     it("keeps the asset tree while the user works in the main area", async () => {

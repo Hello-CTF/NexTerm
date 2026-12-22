@@ -23,6 +23,7 @@ import {
 } from "../../ui/icons";
 import { t, translateMessage } from "../../i18n";
 import { joinClauses } from "../../ui/listText";
+import { SecretInput } from "../../ui/SecretInput";
 
 function stateBadge(user: AccountUser, deleting: boolean): { text: string; tone: string } {
   // A deletion in flight, or one the server has not finished, is not an ordinary disabled account.
@@ -360,14 +361,15 @@ export function AccountCard() {
             />
           </div>
           <div className="flex flex-wrap items-center gap-2">
-            <input
-              className="nx-input min-w-0 flex-1 basis-40 font-mono"
-              type="password"
-              placeholder={t("Initial password (at least 8 characters)")}
-              value={password}
-              autoComplete="new-password"
-              onChange={(e) => setPassword(e.target.value)}
-            />
+            <div className="min-w-0 flex-1 basis-40">
+              <SecretInput
+                kind="password"
+                placeholder={t("Initial password (at least 8 characters)")}
+                value={password}
+                autoComplete="new-password"
+                onChange={setPassword}
+              />
+            </div>
             <button className="nx-btn nx-btn-primary" disabled={createBusy || !username.trim() || !password}>
               {createBusy ? t("Creating…") : t("Create")}
             </button>

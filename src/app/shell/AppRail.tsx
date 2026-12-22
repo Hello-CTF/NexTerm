@@ -81,34 +81,39 @@ export function AppRail({
     if (!overlaySidebars) hideMobileHome();
   };
 
+  // A click on a panel button opens the sidebar on that panel or switches to it. In a host workspace with a file tree,
+  // a click on the panel already shown returns to the file tree; elsewhere it collapses the docked sidebar, as there
+  // is no other view to return to. Mod+B and the pane header still collapse it everywhere.
+  // The rail tooltip is the only place the name shows on hover, so every tip leads with it.
+  const tip = (label: string, hint: string) => `${label} · ${hint}`;
+
+  const openPanel = (key: "assets" | "credentials") => {
+    if (!overlaySidebars && leftDockOpen && !homeOpen && !hostTools && railActive === key) {
+      setLeftOpen(false);
+      return;
+    }
+    leaveHomeForDockedPanel();
+    if (showLeftPanel(key, leftDockOpen)) setLeftOpen(true);
+  };
+  const returnsToFiles = (key: string) => hostTools && railActive === key;
+
   const railPanels: {
-    key: string;
+    key: "assets" | "credentials";
     label: string;
     hint: string;
     icon: typeof IconServer;
-    onClick: () => void;
   }[] = [
     {
       key: "assets",
       label: t("Assets"),
-      hint: hasHost
-        ? t("Switch to the asset tree; click again to return to the file tree; double-click to collapse the sidebar")
-        : t("Manage hosts and databases; double-click to collapse the sidebar"),
+      hint: returnsToFiles("assets") ? t("Click again to return to the file tree") : t("Hosts and databases"),
       icon: IconServer,
-      onClick: () => {
-        leaveHomeForDockedPanel();
-        if (showLeftPanel("assets", leftDockOpen)) setLeftOpen(true);
-      },
     },
     {
       key: "credentials",
       label: t("Credentials"),
-      hint: t("Manage passwords and private keys; double-click to collapse the sidebar"),
+      hint: returnsToFiles("credentials") ? t("Click again to return to the file tree") : t("Passwords and private keys"),
       icon: IconKey,
-      onClick: () => {
-        leaveHomeForDockedPanel();
-        if (showLeftPanel("credentials", leftDockOpen)) setLeftOpen(true);
-      },
     },
   ];
 
@@ -126,14 +131,14 @@ export function AppRail({
     {
       key: "history",
       label: t("Terminal history"),
-      hint: hasHost && workspace?.assetId ? t("Review and search the terminal history of the current host") : t("Review and search terminal history"),
+      hint: hasHost && workspace?.assetId ? t("Search this host's terminal output") : t("Search past terminal output"),
       icon: IconClock,
       onClick: openHistory,
     },
     {
       key: "ai-workbench",
       label: t("AI workbench"),
-      hint: hasHost && workspace?.assetId ? t("View the AI conversation history of the current host") : t("View and filter all AI conversation history"),
+      hint: hasHost && workspace?.assetId ? t("AI conversations of this host") : t("All AI conversations"),
       icon: IconBot,
       onClick: openAiWorkbench,
     },
@@ -156,8 +161,8 @@ export function AppRail({
       key: "background",
       label: t("Background sessions"),
       hint: backgroundCount
-        ? t("This host has {backgroundCount} background sessions", { backgroundCount })
-        : t("View and take over this host's background sessions"),
+        ? t("{backgroundCount} running on this host", { backgroundCount })
+        : t("Take over this host's background sessions"),
       icon: IconActivity,
       onClick: openBackground,
       badge: backgroundCount ?? undefined,
@@ -167,7 +172,7 @@ export function AppRail({
           {
             key: "host-detail",
             label: t("Host details"),
-            hint: t("Sessions, containers, ports, processes and metrics of the current host"),
+            hint: t("Sessions, containers, ports, processes, metrics"),
             icon: IconInfo,
             onClick: () => openHostDetail(hostAssetId),
           },
@@ -178,7 +183,7 @@ export function AppRail({
           {
             key: "docker",
             label: t("Containers"),
-            hint: t("View container status and logs, and open container terminals"),
+            hint: t("Status, logs and container terminals"),
             icon: IconBox,
             onClick: openDocker,
           },
@@ -189,7 +194,7 @@ export function AppRail({
       : [{
           key: "mount",
           label: t("Disk mount"),
-          hint: t("Mount the remote directory of an SSH asset locally and access it as a local disk"),
+          hint: t("Mount a remote directory as a local disk"),
           icon: IconDrive,
           onClick: openMount,
         }]),
@@ -198,14 +203,14 @@ export function AppRail({
           {
             key: "forward",
             label: t("Port forwarding"),
-            hint: t("Local forwarding, remote forwarding and SOCKS5 proxies"),
+            hint: t("Local, remote and SOCKS5 forwarding"),
             icon: IconNetwork,
             onClick: openForward,
           },
           {
             key: "logs",
             label: t("Logs"),
-            hint: t("View log files, journalctl or container logs in real time"),
+            hint: t("Tail log files, journalctl or container logs"),
             icon: IconList,
             onClick: openLogs,
           },
@@ -219,7 +224,7 @@ export function AppRail({
     <button
       key={it.key}
       className="nx-rail-btn"
-      data-tip={it.hint}
+      data-tip={tip(it.label, it.hint)}
       aria-label={it.label}
       onClick={() => {
         // Overlay drawers would otherwise stay on top of the page the rail item opens.
@@ -233,9 +238,9 @@ export function AppRail({
   );
 
   const railBottom = [
-    { key: "devices", label: t("Devices"), hint: t("Manage enrolled devices and open remote terminals"), icon: IconMonitor, onClick: actions.openDevices },
-    { key: "audit", label: t("Audit log"), hint: t("View records of user and AI actions"), icon: IconShieldCheck, onClick: actions.openAudit },
-    { key: "settings", label: t("Settings"), hint: t("Appearance, shortcuts, AI, credential vault and account sync"), icon: IconSettings, onClick: actions.openSettings },
+    { key: "devices", label: t("Devices"), hint: t("Enrolled devices and remote terminals"), icon: IconMonitor, onClick: actions.openDevices },
+    { key: "audit", label: t("Audit log"), hint: t("Records of user and AI actions"), icon: IconShieldCheck, onClick: actions.openAudit },
+    { key: "settings", label: t("Settings"), hint: t("Appearance, shortcuts, AI, vault, sync"), icon: IconSettings, onClick: actions.openSettings },
   ];
 
   return (
@@ -247,18 +252,20 @@ export function AppRail({
         <button
           key={it.key}
           className={`nx-rail-btn ${railActive === it.key ? "is-active" : ""}`}
-          data-tip={it.hint}
+          data-tip={tip(it.label, it.hint)}
           aria-label={it.label}
           aria-current={railActive === it.key ? "true" : undefined}
-          onClick={it.onClick}
-          onDoubleClick={() => setLeftOpen(false)}
+          onClick={() => openPanel(it.key)}
         >
           <it.icon size={17} />
         </button>
       ))}
       <button
         className={`nx-rail-btn ${homeOpen ? "is-active" : ""}`}
-        data-tip={needsMe > 0 ? t("Status of all terminals at a glance ({needsMe} need attention)", { needsMe }) : t("Status of all terminals at a glance")}
+        data-tip={tip(
+          t("Terminal overview"),
+          needsMe > 0 ? t("All terminals at a glance ({needsMe} need attention)", { needsMe }) : t("All terminals at a glance"),
+        )}
         aria-label={t("Terminal overview")}
         aria-pressed={homeOpen}
         onClick={() => {
@@ -276,9 +283,12 @@ export function AppRail({
       </button>
       <button
         className={`nx-rail-btn ${aiConsoleActive ? "is-active" : ""}`}
-        data-tip={aiWaiting > 0
-          ? t("Multiple AI assistants work at the same time, across hosts; {aiWaiting} waiting for your confirmation or answer", { aiWaiting })
-          : t("Multiple AI assistants work at the same time, across hosts")}
+        data-tip={tip(
+          t("AI assistant workspace"),
+          aiWaiting > 0
+            ? t("Run several AI assistants across hosts; {aiWaiting} waiting for you", { aiWaiting })
+            : t("Run several AI assistants across hosts"),
+        )}
         aria-label={t("AI assistant workspace")}
         aria-current={aiConsoleActive ? "true" : undefined}
         onClick={() => {
@@ -300,7 +310,7 @@ export function AppRail({
         <button
           key={it.key}
           className={`nx-rail-btn ${railActive === it.key ? "is-active" : ""}`}
-          data-tip={it.hint}
+          data-tip={tip(it.label, it.hint)}
           aria-label={it.label}
           onClick={() => {
             if (overlaySidebars) setOverlayDock(null);

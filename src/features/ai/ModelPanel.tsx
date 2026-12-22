@@ -5,6 +5,7 @@ import { useUi } from "../../app/store";
 import { ask } from "../../ui/dialogs";
 import { Combobox } from "../../ui/Combobox";
 import { Select } from "../../ui/Select";
+import { SecretInput } from "../../ui/SecretInput";
 import { describeError } from "../../ui/errorText";
 import { isImeKeyEvent, trapOverlayTab, useOverlayFocus } from "../../ui/DialogHost";
 import {
@@ -27,7 +28,6 @@ import {
   maxTokensFromInput,
   maxTokensLabel,
   MODEL_PARAM_DEFAULTS,
-  profileKeyUnavailable,
   requestTimeoutLabel,
   sameModelProfile,
   selectModelProfileId,
@@ -38,12 +38,11 @@ import {
 import { formatTokens } from "./UsageRing";
 import {
   IconCheck,
+  IconCheckCircle,
   IconCopy,
   IconChevronDown,
   IconChevronRight,
   IconClose,
-  IconEye,
-  IconEyeOff,
   IconKey,
   IconLoader,
   IconPlus,
@@ -51,8 +50,17 @@ import {
   IconSave,
   IconSparkles,
   IconTrash,
+  IconXCircle,
+  IconZap,
 } from "../../ui/icons";
 import { t } from "../../i18n";
+
+/** A connection test either returns both checks or fails before reporting them. */
+type ConnectionTestOutcome = ProviderTestResult | { fatal: string };
+
+function connectionCheckLabel(ok: boolean, error: string | null): string {
+  return ok ? t("Available") : t("Failed ({value})", { value: error || t("Cause not identified") });
+}
 
 interface ModelPreset {
   id: string;
@@ -139,17 +147,17 @@ export function ModelManager({
   const [loadError, setLoadError] = useState<string | null>(null);
   const [draft, setDraft] = useState<ModelDraft | null>(null);
   const [busy, setBusy] = useState(false);
-  const [showKey, setShowKey] = useState(false);
   const [models, setModels] = useState<string[]>([]);
   const [modelsOpen, setModelsOpen] = useState(false);
   const [testing, setTesting] = useState(false);
-  const [testResult, setTestResult] = useState<ProviderTestResult | null>(null);
+  const [testResult, setTestResult] = useState<ConnectionTestOutcome | null>(null);
   const [circuitNonce, setCircuitNonce] = useState(0);
 
   const isNew = !!draft && draft.id === "";
   const anthropic = !!draft && isAnthropicProfile(draft);
   const savedProfile = view?.profiles.find((p) => p.id === draft?.id) ?? null;
   const dirty = !!draft && (!savedProfile || !sameModelProfile(savedProfile, draft as ModelProfile));
+  const testPassed = !!testResult && !("fatal" in testResult) && testResult.modelsOk && testResult.chatOk;
   const dirtyRef = useRef(dirty);
   dirtyRef.current = dirty;
   const isActive = !!draft && !!draft.id && view?.activeId === draft.id;
@@ -385,7 +393,9 @@ export function ModelManager({
       setTestResult(await modelApi.test(draft.id));
       setCircuitNonce((n) => n + 1);
     } catch (e) {
-      pushToast("error", t("Failed to complete the connection test: {value}", { value: describeError(e) }));
+      const fatal = describeError(e);
+      setTestResult({ fatal });
+      pushToast("error", t("Failed to complete the connection test: {value}", { value: fatal }));
     } finally {
       setTesting(false);
     }
@@ -565,34 +575,12 @@ export function ModelManager({
               </Field>
 
               <Field label="API Key" htmlFor={`${fieldId}-api-key`}>
-                <div className="nx-field">
-                  <span className="nx-field-icon">
-                    <IconKey size={12} />
-                  </span>
-                  <input
-                    id={`${fieldId}-api-key`}
-                    className="nx-input pr-8 font-mono"
-                    type={showKey ? "text" : "password"}
-                    placeholder="sk-..."
-                    value={draft.apiKey}
-                    autoComplete="off"
-                    onChange={(e) => patch({ apiKey: e.target.value })}
-                  />
-                  <button
-                    className="nx-icon-btn nx-icon-btn-sm pointer-coarse:min-h-6 pointer-coarse:min-w-6 absolute top-1/2 right-1 -translate-y-1/2 disabled:opacity-40"
-                    title={
-                      profileKeyUnavailable(draft)
-                        ? t("A saved key cannot be viewed, only replaced")
-                        : showKey
-                          ? t("Hide key")
-                          : t("Show key")
-                    }
-                    disabled={profileKeyUnavailable(draft)}
-                    onClick={() => setShowKey((v) => !v)}
-                  >
-                    {showKey ? <IconEyeOff size={12} /> : <IconEye size={12} />}
-                  </button>
-                </div>
+                <SecretInput
+                  id={`${fieldId}-api-key`}
+                  placeholder="sk-..."
+                  value={draft.apiKey}
+                  onChange={(apiKey) => patch({ apiKey })}
+                />
               </Field>
 
               <Field label={t("Model name")} htmlFor={`${fieldId}-model`}>
@@ -923,18 +911,20 @@ export function ModelManager({
 
       {testResult && (
         <div
-          className={`rounded-md border px-2.5 py-2 text-[11px] ${
-            testResult.modelsOk && testResult.chatOk
-              ? "nx-alert-success"
-              : "nx-alert-danger"
-          }`}
+          role="status"
+          data-connection-test-result
+          className={`rounded-md border px-2.5 py-2 text-[11px] ${testPassed ? "nx-alert-success" : "nx-alert-danger"}`}
         >
-          {testResult.modelsOk && testResult.chatOk ? (
-            t("Connection OK; ready to use")
+          <div className="mb-0.5 flex items-center gap-1.5 font-semibold">
+            {testPassed ? <IconCheckCircle size={12} className="shrink-0" /> : <IconXCircle size={12} className="shrink-0" />}
+            {testPassed ? t("Connection OK; ready to use") : t("Connection failed")}
+          </div>
+          {"fatal" in testResult ? (
+            <span className="break-words">{t("Call failed: {fatal}", { fatal: testResult.fatal })}</span>
           ) : (
-            <div className="flex flex-col gap-0.5">
-              {!testResult.modelsOk && <span>{t("Failed to get model list: {value}", { value: testResult.modelsError || t("Reason unknown") })}</span>}
-              {!testResult.chatOk && <span>{t("Could not start the chat: {value}", { value: testResult.chatError || t("Reason unknown") })}</span>}
+            <div className="flex flex-col gap-0.5 break-words">
+              <span>{t("Model list: {value}", { value: connectionCheckLabel(testResult.modelsOk, testResult.modelsError) })}</span>
+              <span>{t("Actual conversation: {value}", { value: connectionCheckLabel(testResult.chatOk, testResult.chatError) })}</span>
             </div>
           )}
         </div>
@@ -974,7 +964,7 @@ export function ModelManager({
               disabled={busy || testing || isNew || dirty}
               onClick={() => void testConnection()}
             >
-              {testing ? <IconLoader size={12} className="animate-spin" /> : <IconRefresh size={12} />}
+              {testing ? <IconLoader size={12} className="animate-spin" /> : <IconZap size={12} />}
               {testing ? t("Testing…") : t("Test connection")}
             </button>
             <button

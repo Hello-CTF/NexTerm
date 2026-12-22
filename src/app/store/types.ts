@@ -391,8 +391,8 @@ export interface UiState {
   leftOpen: boolean;
   leftMode: LeftMode;
   // leftOverride is the user's switch of a host workspace sidebar from its file tree to the asset tree or credentials.
-  // It stays across connects, workspace switches and work in the main area until the user picks the file tree again
-  // from the rail; it is not persisted across restarts.
+  // It stays across workspace switches and work in the main area until the user opens a host (connectFocusRevision) or
+  // picks the file tree again from the rail; it is not persisted across restarts.
   leftOverride: LeftMode | null;
   setLeftOverride: (m: LeftMode | null) => void;
   rightOpen: boolean;

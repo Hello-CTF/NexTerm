@@ -1,5 +1,5 @@
 import { useEffect, useId, useMemo, useRef, useState } from "react";
-import { aiApi, desktopTrayApi } from "../../ipc/commands";
+import { desktopTrayApi } from "../../ipc/commands";
 import { useUi } from "../../app/store";
 import {
   setTerminalCloseAction,
@@ -85,8 +85,6 @@ import { describeError } from "../../ui/errorText";
 import { DESKTOP } from "../../ipc/env";
 import {
   IconBell,
-  IconCheckCircle,
-  IconChevronDown,
   IconChevronLeft,
   IconChevronRight,
   IconCommand,
@@ -94,14 +92,11 @@ import {
   IconLayers,
   IconLock,
   IconMonitor,
-  IconRefresh,
   IconSearch,
   IconServer,
   IconSettings,
   IconSparkles,
   IconTerminal,
-  IconXCircle,
-  IconZap,
 } from "../../ui/icons";
 import { formatNumber, getLocale, t } from "../../i18n";
 
@@ -310,17 +305,6 @@ export function SettingsView({ active = true }: { active?: boolean }) {
     }).finally(() => setCloseToTraySaving(false));
   };
 
-  const [testing, setTesting] = useState(false);
-  const [testResult, setTestResult] = useState<{
-    modelsOk: boolean;
-    chatOk: boolean;
-    modelsError?: string | null;
-    chatError?: string | null;
-    fatal?: string;
-  } | null>(null);
-  const connTestPanelId = useId();
-  const [connTestOpen, setConnTestOpen] = useState(false);
-
   const [navOpen, setNavOpenState] = useState(loadNavOpen);
   const setNavOpen = (open: boolean) => {
     setNavOpenState(open);
@@ -509,34 +493,6 @@ export function SettingsView({ active = true }: { active?: boolean }) {
       if (frame !== null) cancelAnimationFrame(frame);
     };
   }, [group]);
-
-  const test = async () => {
-    setTesting(true);
-    setTestResult(null);
-    try {
-      const r = await aiApi.testProvider();
-      setTestResult({
-        modelsOk: r.modelsOk,
-        chatOk: r.chatOk,
-        modelsError: r.modelsError,
-        chatError: r.chatError,
-      });
-    } catch (e) {
-      setTestResult({ modelsOk: false, chatOk: false, fatal: describeError(e) });
-    } finally {
-      setTesting(false);
-    }
-  };
-
-  const testPassed = !!testResult && testResult.modelsOk && testResult.chatOk;
-  const testDetail = testResult
-    ? testResult.fatal
-      ? t("Call failed: {fatal}", { fatal: testResult.fatal })
-      : [
-          t("Model list: {value}", { value: testResult.modelsOk ? t("Available") : t("Failed ({value})", { value: testResult.modelsError ?? t("Cause not identified") }) }),
-          t("Actual conversation: {value}", { value: testResult.chatOk ? t("Available") : t("Failed ({value})", { value: testResult.chatError ?? t("Cause not identified") }) }),
-        ].join("\n")
-    : "";
 
   return (
     <div className="nx-pane nx-settings-view h-full" onKeyDown={onViewKeyDown}>
@@ -1068,60 +1024,6 @@ export function SettingsView({ active = true }: { active?: boolean }) {
           </p>
 
           <ModelManager />
-
-          <div className="mt-4 border-t border-neutral-800/60 pt-3.5">
-            <button
-              type="button"
-              className="flex items-center gap-1.5 text-[12px] text-neutral-400 transition-colors hover:text-neutral-100"
-              aria-expanded={connTestOpen}
-              aria-controls={connTestPanelId}
-              onClick={() => setConnTestOpen((v) => !v)}
-            >
-              {connTestOpen ? (
-                <IconChevronDown size={12} className="shrink-0" />
-              ) : (
-                <IconChevronRight size={12} className="shrink-0" />
-              )}
-              {t("Connectivity test")}
-            </button>
-            {connTestOpen && (
-              <div id={connTestPanelId}>
-                <div className="mt-2 flex flex-wrap items-center gap-2">
-                  <button
-                    className="nx-btn nx-btn-outline h-auto min-h-7 shrink py-1 text-left whitespace-normal"
-                    disabled={testing}
-                    onClick={() => void test()}
-                  >
-                    {testing ? (
-                      <IconRefresh size={13} className="shrink-0 animate-spin" />
-                    ) : (
-                      <IconZap size={13} className="shrink-0" />
-                    )}
-                    {testing ? t("Testing…") : t("Test connectivity")}
-                  </button>
-                  <span className="nx-hint">
-                    {t("Tests only the active model. To check unsaved changes, use \"Refresh model list\" above.")}
-                  </span>
-                </div>
-
-                {testResult && (
-                  <div
-                    className={`mt-3.5 nx-alert ${
-                      testPassed
-                        ? "nx-alert-success"
-                        : "nx-alert-danger"
-                    }`}
-                  >
-                    <div className="mb-1 flex items-center gap-1.5 font-semibold">
-                      {testPassed ? <IconCheckCircle size={13} /> : <IconXCircle size={13} />}
-                      {t("Test result")}
-                    </div>
-                    <pre className="whitespace-pre-wrap font-mono text-[11px]">{testDetail}</pre>
-                  </div>
-                )}
-              </div>
-            )}
-          </div>
         </section>
 
         <div className="nx-settings-half">

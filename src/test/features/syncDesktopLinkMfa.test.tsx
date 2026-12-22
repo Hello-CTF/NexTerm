@@ -221,7 +221,7 @@ describe("Desktop login - reset_required branch", () => {
     expect(finish.disabled).toBe(true);
 
     // The show toggle reveals the key; entry is allowed only after copying
-    click([...document.querySelectorAll("button")].find((b) => b.textContent?.trim() === "Show") as HTMLButtonElement);
+    click(document.querySelector('button[aria-label="Show key"]') as HTMLButtonElement);
     await flushUntil(() => document.body.textContent?.includes(RECOVERY_KEY) ?? false);
     click([...document.querySelectorAll("button")].find((b) => b.textContent?.trim() === "Copy") as HTMLButtonElement);
     await flushUntil(() => writeText.mock.calls.length === 1 && !finish.disabled);

@@ -257,7 +257,7 @@ describe("AuditView query states", () => {
       },
     ]);
     mounted = withClient(createElement(AuditView));
-    await flushUntil(() => text().includes("exec"));
+    await flushUntil(() => text().includes("Command run"));
     expect(text()).toContain("1 in total");
   });
 });

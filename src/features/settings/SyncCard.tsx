@@ -37,6 +37,7 @@ import { WEB_SYNC_ERROR_EVENT, WEB_SYNC_REQUEST_EVENT, WEB_SYNC_RESULT_EVENT } f
 import { WEB } from "../../ipc/env";
 import { listenEvent } from "../../ipc/events";
 import { describeError } from "../../ui/errorText";
+import { SecretInput } from "../../ui/SecretInput";
 import { Select } from "../../ui/Select";
 import { formatTime } from "../../ui/format";
 import { AuthCard } from "./AuthCard";
@@ -53,6 +54,8 @@ import {
   IconChevronDown,
   IconChevronRight,
   IconCopy,
+  IconEye,
+  IconEyeOff,
   IconInfo,
   IconLock,
   IconRefresh,
@@ -473,15 +476,16 @@ function DesktopLinkCard() {
               <label className="sm:w-[76px] sm:shrink-0 text-[12px] text-neutral-400" htmlFor="sync-pass">
                 {tr("Password")}
               </label>
-              <input
-                id="sync-pass"
-                type="password"
-                className="nx-input min-w-0 flex-1"
-                placeholder={link?.hasPassword ? tr("Leave empty to keep the saved password") : tr("Account password")}
-                value={draft.password}
-                autoComplete="current-password"
-                onChange={(e) => updateDraft({ password: e.target.value })}
-              />
+              <div className="min-w-0 flex-1">
+                <SecretInput
+                  id="sync-pass"
+                  kind="password"
+                  placeholder={link?.hasPassword ? tr("Leave empty to keep the saved password") : tr("Account password")}
+                  value={draft.password}
+                  autoComplete="current-password"
+                  onChange={(password) => updateDraft({ password })}
+                />
+              </div>
             </div>
             <div className="mt-1 border-t border-neutral-800/60 pt-2">
               <button
@@ -567,24 +571,25 @@ function DesktopLinkCard() {
                         <label className="sm:w-[76px] sm:shrink-0 text-[12px] text-neutral-400" htmlFor="sync-proxy-pass">
                           {tr("Proxy password")}
                         </label>
-                        <input
-                          id="sync-proxy-pass"
-                          type="password"
-                          className="nx-input min-w-0 flex-1"
-                          disabled={draft.proxyType === "socks4" || !draft.proxyUsername.trim()}
-                          placeholder={
-                            draft.proxyType === "socks4"
-                              ? tr("SOCKS4 does not support passwords")
-                              : !draft.proxyUsername.trim()
-                                ? tr("Enter a proxy username first")
-                                : savedProxyPassword
-                                  ? tr("Leave empty to keep the saved password")
-                                  : tr("Optional")
-                          }
-                          value={draft.proxyType === "socks4" ? "" : draft.proxyPassword}
-                          autoComplete="new-password"
-                          onChange={(e) => updateDraft({ proxyPassword: e.target.value })}
-                        />
+                        <div className="min-w-0 flex-1">
+                          <SecretInput
+                            id="sync-proxy-pass"
+                            kind="password"
+                            disabled={draft.proxyType === "socks4" || !draft.proxyUsername.trim()}
+                            placeholder={
+                              draft.proxyType === "socks4"
+                                ? tr("SOCKS4 does not support passwords")
+                                : !draft.proxyUsername.trim()
+                                  ? tr("Enter a proxy username first")
+                                  : savedProxyPassword
+                                    ? tr("Leave empty to keep the saved password")
+                                    : tr("Optional")
+                            }
+                            value={draft.proxyType === "socks4" ? "" : draft.proxyPassword}
+                            autoComplete="new-password"
+                            onChange={(proxyPassword) => updateDraft({ proxyPassword })}
+                          />
+                        </div>
                       </div>
                     </>
                   )}
@@ -662,33 +667,35 @@ function DesktopLinkCard() {
             <label className="sm:w-[76px] sm:shrink-0 text-[12px] text-neutral-400" htmlFor="sync-new-pass">
               {tr("New password")}
             </label>
-            <input
-              id="sync-new-pass"
-              type="password"
-              className="nx-input min-w-0 flex-1"
-              placeholder={tr("At least 8 characters")}
-              value={newPassword}
-              autoComplete="new-password"
-              autoFocus
-              onChange={(e) => setNewPassword(e.target.value)}
-            />
+            <div className="min-w-0 flex-1">
+              <SecretInput
+                id="sync-new-pass"
+                kind="password"
+                placeholder={tr("At least 8 characters")}
+                value={newPassword}
+                autoComplete="new-password"
+                autoFocus
+                onChange={setNewPassword}
+              />
+            </div>
           </div>
           <div className="flex flex-col gap-1 sm:flex-row sm:items-center sm:gap-2">
             <label className="sm:w-[76px] sm:shrink-0 text-[12px] text-neutral-400" htmlFor="sync-new-pass2">
               {tr("Confirm password")}
             </label>
-            <input
-              id="sync-new-pass2"
-              type="password"
-              className="nx-input min-w-0 flex-1"
-              placeholder={tr("Enter again")}
-              value={confirmPassword}
-              autoComplete="new-password"
-              onChange={(e) => setConfirmPassword(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === "Enter" && newPassword && confirmPassword && busy === null && !isImeKeyEvent(e)) void submitReset();
-              }}
-            />
+            <div className="min-w-0 flex-1">
+              <SecretInput
+                id="sync-new-pass2"
+                kind="password"
+                placeholder={tr("Enter again")}
+                value={confirmPassword}
+                autoComplete="new-password"
+                onChange={setConfirmPassword}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter" && newPassword && confirmPassword && busy === null && !isImeKeyEvent(e)) void submitReset();
+                }}
+              />
+            </div>
           </div>
           <div className="mt-1 flex flex-wrap items-center gap-2">
             <button
@@ -720,8 +727,15 @@ function DesktopLinkCard() {
               {keyRevealed ? step.recoveryKey : "•".repeat(step.recoveryKey.length)}
             </code>
             <div className="flex flex-wrap items-center gap-2">
-              <button type="button" className="nx-btn nx-btn-ghost nx-btn-sm" onClick={() => setKeyRevealed((v) => !v)}>
-                {keyRevealed ? tr("Hide") : tr("Show")}
+              <button
+                type="button"
+                className="nx-icon-btn nx-icon-btn-sm pointer-coarse:min-h-6 pointer-coarse:min-w-6"
+                title={keyRevealed ? tr("Hide key") : tr("Show key")}
+                aria-label={keyRevealed ? tr("Hide key") : tr("Show key")}
+                aria-pressed={keyRevealed}
+                onClick={() => setKeyRevealed((v) => !v)}
+              >
+                {keyRevealed ? <IconEyeOff size={12} /> : <IconEye size={12} />}
               </button>
               <button type="button" className="nx-btn nx-btn-outline nx-btn-sm" onClick={() => void copyRecoveryKey(step.recoveryKey)}>
                 <IconCopy size={12} />
@@ -1934,17 +1948,18 @@ function UnlockDEKCard() {
         {tr("Enter your account password to unlock the data key on this machine (takes a few seconds). The key never leaves this machine.")}
       </p>
       <div className="flex flex-wrap items-center gap-2">
-        <input
-          className="nx-input min-w-0 flex-1 max-w-[280px]"
-          type="password"
-          placeholder={tr("Account password")}
-          value={password}
-          autoComplete="current-password"
-          onChange={(e) => setPassword(e.target.value)}
-          onKeyDown={(e) => {
-            if (e.key === "Enter" && password && !busy && !isImeKeyEvent(e)) void submit();
-          }}
-        />
+        <div className="min-w-0 max-w-[280px] flex-1">
+          <SecretInput
+            kind="password"
+            placeholder={tr("Account password")}
+            value={password}
+            autoComplete="current-password"
+            onChange={setPassword}
+            onKeyDown={(e) => {
+              if (e.key === "Enter" && password && !busy && !isImeKeyEvent(e)) void submit();
+            }}
+          />
+        </div>
         <button className="nx-btn nx-btn-primary" disabled={busy || !password} onClick={() => void submit()}>
           {busy ? tr("Unlocking…") : tr("Unlock")}
         </button>

@@ -1,0 +1,71 @@
+/* Audit, command and timeline logs: expandable rows and their detail grid. */
+.nx-audit-expand {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  margin-right: 4px;
+  border-radius: 4px;
+  color: var(--nx-fg-tertiary);
+  vertical-align: middle;
+}
+.nx-audit-expand:hover {
+  background: color-mix(in srgb, var(--color-neutral-700) 50%, transparent);
+  color: var(--nx-fg);
+}
+.nx-audit-expand:focus-visible {
+  outline: 2px solid var(--color-blue-500);
+  outline-offset: 1px;
+}
+
+.nx-audit-row {
+  cursor: pointer;
+}
+.nx-table tbody tr.nx-audit-row.is-expanded td,
+.nx-table tbody tr.nx-audit-detail-row td {
+  background: color-mix(in srgb, var(--color-neutral-800) 35%, transparent);
+}
+.nx-table tbody tr.nx-audit-detail-row:hover td {
+  background: color-mix(in srgb, var(--color-neutral-800) 35%, transparent);
+}
+
+.nx-audit-details {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 4px 0 4px 22px;
+  cursor: auto;
+}
+.nx-audit-details-grid {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: 4px 16px;
+  width: 100%;
+  margin: 0;
+  font-size: calc(11.5px * var(--nx-ui-text-factor));
+}
+.nx-audit-details-grid dt {
+  color: var(--nx-fg-tertiary);
+}
+.nx-audit-details-grid dd {
+  min-width: 0;
+  margin: 0;
+  color: var(--nx-fg-soft);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  word-break: break-all;
+}
+.nx-audit-details-grid .nx-mono {
+  font-family: var(--font-mono);
+}
+
+/* Cards: the header line opens the same details. */
+.nx-audit-card {
+  cursor: pointer;
+}
+.nx-audit-card .nx-audit-details {
+  padding-left: 0;
+}

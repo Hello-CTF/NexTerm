@@ -1659,7 +1659,6 @@ export const aiApi = {
   runEvents: (jobId: string, afterSeq: number, limit?: number) =>
     call<import("./types").AiRunEventDto[]>("ai_run_events", { jobId, afterSeq, limit }),
   models: () => call<string[]>("ai_models"),
-  testProvider: () => call<import("./types").ProviderTestResult>("ai_test_provider"),
   presets: () => call<string[]>("ai_presets"),
   takeoverEnter: (tabId: string) => call<{ token: string }>("ai_takeover_enter", { tabId }),
   takeoverExit: (tabId: string, token: string, reason?: string) =>

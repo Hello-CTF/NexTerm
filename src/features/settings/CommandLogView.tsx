@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { Fragment, useCallback, useEffect, useRef, useState } from "react";
 import { assetApi, type Asset } from "../../ipc/commands";
 import type { CommandEntryDto } from "../../ipc/types";
 import { WEB } from "../../ipc/env";
@@ -6,8 +6,10 @@ import { useAuth } from "../auth/store";
 import { describeError } from "../../ui/errorText";
 import { Select } from "../../ui/Select";
 import { IconRefresh, IconTerminal } from "../../ui/icons";
-import { useCompactWidth } from "../../lib/useCompactWidth";
 import { t } from "../../i18n";
+import { useNow } from "../sharing/previewTime";
+import { AuditDetails, ExpandToggle, ResultBadge, rowToggle, shortId, useAuditCompact } from "./auditRowParts";
+import { auditTime, formatDuration } from "./auditTime";
 
 interface CommandEntry {
   id: number;
@@ -66,10 +68,10 @@ function CommandSkeletonRows() {
             <span className="nx-skeleton w-4/5" />
           </td>
           <td>
-            <span className="nx-skeleton nx-skeleton-chip w-3/5" />
+            <span className="nx-skeleton w-3/5" />
           </td>
           <td>
-            <span className="nx-skeleton w-3/5" />
+            <span className="nx-skeleton w-3/4" />
           </td>
           <td>
             <span className="nx-skeleton w-3/4" />
@@ -89,10 +91,20 @@ function CommandSkeletonRows() {
   );
 }
 
+const COLUMNS = 7;
+// Time, device, user, session, source and result take 56em of the 11px header font (about 620px); the command column keeps about 22em.
+const TABLE_MIN_WIDTH = 880;
+
+function durationOf(e: CommandEntry): number | null {
+  return e.finishedAt > 0 && e.startedAt > 0 && e.finishedAt >= e.startedAt ? e.finishedAt - e.startedAt : null;
+}
+
 // Command audit track: structured records of commands executed in sessions (device/user/session/exit code);
 // data comes from OSC 133 shell integration observation; plain output and other sources are not included.
 export function CommandLogView({ onShowAudit, onShowTimeline }: { onShowAudit: () => void; onShowTimeline?: () => void }) {
-  const [bodyRef, compact] = useCompactWidth(640);
+  const [bodyRef, compact] = useAuditCompact(TABLE_MIN_WIDTH);
+  const now = useNow(60_000);
+  const [expanded, setExpanded] = useState<ReadonlySet<number>>(() => new Set());
   // In server multi-user mode, non-superadmins can only read their own command records (server-enforced), so the user filter entry is not offered.
   const account = useAuth((s) => s.user);
   const userFilterLocked = WEB && account !== null && account.role !== "superadmin";
@@ -196,6 +208,35 @@ export function CommandLogView({ onShowAudit, onShowTimeline }: { onShowAudit: (
   };
 
   const assetName = (id: string) => assets?.find((a) => a.id === id)?.name ?? id;
+  // The signed-in account's own records read as its name; other users keep a short id with the full one in the title.
+  const userLabel = (id: string | null): string | null =>
+    id === null ? null : account && id === account.id ? `${account.display_name || account.username} ${t("(you)")}` : shortId(id);
+  const toggle = (id: number) =>
+    setExpanded((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  const details = (e: CommandEntry) => {
+    const duration = durationOf(e);
+    const host = assetName(e.assetId);
+    return (
+      <AuditDetails
+        record={e}
+        fields={[
+          { label: t("Time"), value: auditTime(e.finishedAt, now).title },
+          { label: t("Command"), value: e.command, mono: true },
+          { label: t("Device"), value: host === e.assetId ? e.assetId : `${host} (${e.assetId})` },
+          ...(e.userId ? [{ label: t("User ID"), value: e.userId, mono: true }] : []),
+          { label: t("Session ID"), value: e.sessionId, mono: true },
+          { label: t("Source"), value: SOURCE_LABELS[e.source] ?? e.source },
+          ...(e.exitCode !== null ? [{ label: t("Exit code"), value: String(e.exitCode), mono: true }] : []),
+          ...(duration !== null ? [{ label: t("Duration"), value: formatDuration(duration), mono: true }] : []),
+        ]}
+      />
+    );
+  };
 
   return (
     <div className="nx-pane">
@@ -264,30 +305,40 @@ export function CommandLogView({ onShowAudit, onShowTimeline }: { onShowAudit: (
       <div ref={bodyRef} className="min-h-0 flex-1 overflow-auto">
         {compact ? (
         <ul className="m-0 flex list-none flex-col p-0" aria-label={t("Command log")} data-testid="command-cards">
-          {entries.map((e) => (
-            <li key={e.id} className="flex flex-col gap-1 border-b border-neutral-800/60 px-3 py-2.5">
-              <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-                <span className={`nx-badge ${e.source === "exec" ? "nx-badge-green" : "nx-badge-blue"}`}>
-                  {SOURCE_LABELS[e.source] ?? e.source}
-                </span>
-                <span className="min-w-0 flex-1 truncate text-[12.5px] font-medium text-neutral-200" title={assetName(e.assetId)}>
-                  {assetName(e.assetId)}
-                </span>
-                {e.exitCode !== null && (
-                  <span className={`text-[12px] ${e.exitCode === 0 ? "text-green-300" : "text-red-300"}`} title={e.exitCode === 0 ? t("Success") : t("Failed")}>
-                    {e.exitCode === 0 ? "✓ 0" : `✗ ${e.exitCode}`}
+          {entries.map((e) => {
+            const time = auditTime(e.finishedAt, now);
+            const user = userLabel(e.userId);
+            const open = expanded.has(e.id);
+            return (
+              <li key={e.id} className="nx-audit-card flex flex-col gap-1 border-b border-neutral-800/60 px-3 py-2.5" onClick={rowToggle(() => toggle(e.id))}>
+                <div className="flex items-center gap-x-2">
+                  <ExpandToggle expanded={open} onToggle={() => toggle(e.id)} />
+                  <span className={`nx-badge ${e.source === "exec" ? "nx-badge-green" : "nx-badge-blue"}`}>
+                    {SOURCE_LABELS[e.source] ?? e.source}
                   </span>
-                )}
-              </div>
-              <div className="nx-mono line-clamp-3 break-all text-[11.5px] text-neutral-300" title={e.command}>
-                {e.command}
-              </div>
-              <div className="nx-mono break-all text-[11px] text-neutral-500">
-                {new Date(e.finishedAt).toLocaleString()} · {e.sessionId}
-                {e.userId ? ` · ${e.userId}` : ""}
-              </div>
-            </li>
-          ))}
+                  <span className="min-w-0 flex-1 truncate text-[12.5px] font-medium text-neutral-200" title={assetName(e.assetId)}>
+                    {assetName(e.assetId)}
+                  </span>
+                  <span className="shrink-0 text-[12px]">
+                    <ResultBadge exitCode={e.exitCode} durationMs={durationOf(e)} />
+                  </span>
+                </div>
+                <div className="nx-mono line-clamp-2 break-all text-[11.5px] text-neutral-300" title={e.command}>
+                  {e.command}
+                </div>
+                <div className="truncate text-[11px] text-neutral-500" title={time.title}>
+                  {time.text} · <span title={e.sessionId}>{shortId(e.sessionId)}</span>
+                  {user && e.userId ? (
+                    <>
+                      {" · "}
+                      <span title={e.userId}>{user}</span>
+                    </>
+                  ) : null}
+                </div>
+                {open && details(e)}
+              </li>
+            );
+          })}
           {entries.length === 0 && loading && <li className="nx-hint px-3 py-4 text-center">{t("Loading…")}</li>}
           {entries.length === 0 && !loading && error && (
             <li className="flex flex-wrap items-center justify-center gap-2 px-3 py-4 text-center text-[12px]">
@@ -306,58 +357,63 @@ export function CommandLogView({ onShowAudit, onShowTimeline }: { onShowAudit: (
         <table className="nx-table nx-table-fixed">
           <thead>
             <tr>
-              <th style={{ width: 168 }}>{t("Time")}</th>
-              <th style={{ width: 110 }}>{t("Device")}</th>
-              <th style={{ width: 90 }}>{t("User")}</th>
-              <th style={{ width: 110 }}>{t("Sessions")}</th>
+              <th style={{ width: "17em" }}>{t("Time")}</th>
+              <th style={{ width: "9em" }}>{t("Device")}</th>
+              <th style={{ width: "8em" }}>{t("User")}</th>
+              <th style={{ width: "7em" }}>{t("Sessions")}</th>
               <th>{t("Commands")}</th>
-              <th style={{ width: 72 }}>{t("Source")}</th>
-              <th style={{ width: 84 }} className="nx-right">
-                {t("Exit code")}
+              <th style={{ width: "6em" }}>{t("Source")}</th>
+              <th style={{ width: "9em" }} className="nx-right">
+                {t("Result")}
               </th>
             </tr>
           </thead>
           <tbody>
-            {entries.map((e) => (
-              <tr key={e.id}>
-                <td className="nx-mono whitespace-nowrap">{new Date(e.finishedAt).toLocaleString()}</td>
-                <td className="max-w-[110px] truncate" title={assetName(e.assetId)}>
-                  {assetName(e.assetId)}
-                </td>
-                <td className="nx-mono max-w-[90px] truncate" title={e.userId ?? ""}>
-                  {e.userId ?? <span className="text-neutral-600">—</span>}
-                </td>
-                <td className="nx-mono max-w-[110px] truncate" title={e.sessionId}>
-                  {e.sessionId}
-                </td>
-                <td className="nx-mono max-w-[520px] truncate" title={e.command}>
-                  {e.command}
-                </td>
-                <td>
-                  <span className={`nx-badge ${e.source === "exec" ? "nx-badge-green" : "nx-badge-blue"}`}>
-                    {SOURCE_LABELS[e.source] ?? e.source}
-                  </span>
-                </td>
-                <td className="nx-right">
-                  {e.exitCode === null ? (
-                    <span className="text-neutral-600">—</span>
-                  ) : e.exitCode === 0 ? (
-                    <span className="text-green-300" title={t("Success")}>
-                      ✓ 0
-                    </span>
-                  ) : (
-                    <span className="text-red-300" title={t("Failed")}>
-                      ✗ {e.exitCode}
-                    </span>
+            {entries.map((e) => {
+              const time = auditTime(e.finishedAt, now);
+              const user = userLabel(e.userId);
+              const open = expanded.has(e.id);
+              return (
+                <Fragment key={e.id}>
+                  <tr className={`nx-audit-row ${open ? "is-expanded" : ""}`} onClick={rowToggle(() => toggle(e.id))}>
+                    <td className="truncate whitespace-nowrap" title={time.title}>
+                      <ExpandToggle expanded={open} onToggle={() => toggle(e.id)} />
+                      {time.text}
+                    </td>
+                    <td className="truncate" title={assetName(e.assetId)}>
+                      {assetName(e.assetId)}
+                    </td>
+                    <td className="truncate" title={e.userId ?? ""}>
+                      {user ?? <span className="text-neutral-600">—</span>}
+                    </td>
+                    <td className="nx-mono truncate" title={e.sessionId}>
+                      {shortId(e.sessionId)}
+                    </td>
+                    <td className="nx-mono truncate" title={e.command}>
+                      {e.command}
+                    </td>
+                    <td>
+                      <span className={`nx-badge ${e.source === "exec" ? "nx-badge-green" : "nx-badge-blue"}`}>
+                        {SOURCE_LABELS[e.source] ?? e.source}
+                      </span>
+                    </td>
+                    <td className="nx-right">
+                      <ResultBadge exitCode={e.exitCode} durationMs={durationOf(e)} />
+                    </td>
+                  </tr>
+                  {open && (
+                    <tr className="nx-audit-detail-row">
+                      <td colSpan={COLUMNS}>{details(e)}</td>
+                    </tr>
                   )}
-                </td>
-              </tr>
-            ))}
+                </Fragment>
+              );
+            })}
             {entries.length === 0 && loading ? (
               <CommandSkeletonRows />
             ) : entries.length === 0 && error ? (
               <tr>
-                <td colSpan={7} className="nx-table-empty">
+                <td colSpan={COLUMNS} className="nx-table-empty">
                   <span className="text-red-300">{t("Could not load command records: {error}", { error })}</span>
                   <button
                     className="nx-btn nx-btn-ghost nx-btn-sm ml-2"
@@ -371,7 +427,7 @@ export function CommandLogView({ onShowAudit, onShowTimeline }: { onShowAudit: (
               </tr>
             ) : entries.length === 0 ? (
               <tr>
-                <td colSpan={7} className="nx-table-empty">
+                <td colSpan={COLUMNS} className="nx-table-empty">
                   {t("No records yet. Only commands run in shells with OSC 133 integration enabled are recorded.")}
                 </td>
               </tr>

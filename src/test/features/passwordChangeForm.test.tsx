@@ -59,13 +59,20 @@ describe("PasswordChangeForm", () => {
     expect(view.container.querySelector('[role="alert"]')?.textContent).toContain("当前密码不正确");
   });
 
-  it("reveals both new fields with one toggle", async () => {
+  it("reveals each field with its own toggle", async () => {
     view = mount(createElement(PasswordChangeForm, { requireCurrent: false, submitLabel: "Set password", onSubmit: vi.fn(), onCancel: vi.fn() }));
     expect(passwordField(view.container, "Current password")).toBeNull();
-    expect(passwordField(view.container, "New password")!.type).toBe("password");
-    click(view.container.querySelector<HTMLButtonElement>('button[aria-label="Show password"]')!);
+    const next = passwordField(view.container, "New password")!;
+    const confirm = passwordField(view.container, "Confirm new password")!;
+    expect(next.type).toBe("password");
+    expect(confirm.type).toBe("password");
+    click(next.parentElement!.querySelector<HTMLButtonElement>('button[aria-label="Show password"]')!);
     await flush();
-    expect(passwordField(view.container, "New password")!.type).toBe("text");
-    expect(passwordField(view.container, "Confirm new password")!.type).toBe("text");
+    expect(next.type).toBe("text");
+    expect(confirm.type).toBe("password");
+    click(confirm.parentElement!.querySelector<HTMLButtonElement>('button[aria-label="Show password"]')!);
+    await flush();
+    expect(confirm.type).toBe("text");
+    expect(next.parentElement!.querySelector('button[aria-label="Hide password"]')).not.toBeNull();
   });
 });
