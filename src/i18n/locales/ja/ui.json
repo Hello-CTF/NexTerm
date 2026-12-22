@@ -192,7 +192,6 @@
   "A save is in progress; reload the file after it finishes": "保存中のため、完了するまでファイルを再読み込みできません",
   "A save is in progress; switch the encoding after it finishes": "保存中のため、完了するまでエンコードを切り替えられません",
   "A saved key cannot be viewed, only replaced": "保存済みのキーは表示できません。置き換えのみ可能です",
-  "A saved password cannot be viewed, only replaced": "保存済みのパスワードは表示できません。置き換えのみ可能です",
   "A sign-in is extended automatically when there is activity within 12 hours, for up to 7 days. After the password is changed or reset by a super administrator, all sign-ins become invalid immediately.": "ログイン後 12 時間以内に操作があると自動的に延長され、最長で 7 日間です。パスワードを変更した場合やスーパー管理者にパスワードをリセットされた場合、すべてのログインが直ちに無効になります。",
   "A single batch probes at most {MAX_TARGETS} hosts; the other {size} stay in the grid and are marked as not probed.": "1 回で確認できるのは最大 {MAX_TARGETS} 台です。超過した {size} 台はグリッドに残り、未確認として表示されます。",
   "A single key needs at least one modifier (Ctrl / Shift / Alt)": "単独のキーには修飾キー（Ctrl / Shift / Alt）が 1 つ以上必要です",

@@ -68,6 +68,8 @@ function FloatingVoicePanel({ voice, onOpenAi }: { voice: FloatingVoice; onOpenA
   const terminal = useSyncExternalStore(subscribeVoiceTargets, () => terminalVoiceTarget(tabId));
 
   const copy = async (text: string) => {
+    // Until the clipboard has it: a new recording must not replace this panel while a permission prompt is open.
+    voice.unsaved = true;
     // Nothing leaves for the clipboard while the app is locked.
     await unlocked();
     if (controller.state.phase !== "done") return;
@@ -77,7 +79,6 @@ function FloatingVoicePanel({ voice, onOpenAi }: { voice: FloatingVoice; onOpenA
       setOutcome({ kind: "copied" });
       useUi.getState().pushToast("success", t("Voice text copied to the clipboard"));
     } catch (cause) {
-      voice.unsaved = true;
       setOutcome({ kind: "copy-failed", error: describeError(cause) });
     }
   };

@@ -16,8 +16,10 @@ vi.mock("../app/platform", async (importOriginal) => ({
 let docks: OverlayDocks | null = null;
 let view: MountedView | null = null;
 
+let overlay = false;
+
 function Docks() {
-  docks = useOverlayDocks(false);
+  docks = useOverlayDocks(overlay);
   return null;
 }
 
@@ -35,6 +37,7 @@ afterEach(() => {
   view?.unmount();
   view = null;
   docks = null;
+  overlay = false;
 });
 
 describe("docked sidebars on a mobile device", () => {
@@ -76,5 +79,15 @@ describe("docked sidebars on a mobile device", () => {
     view?.unmount();
     open(false, 841);
     expect([docks?.leftDockOpen, docks?.rightDockOpen]).toEqual([true, true]);
+  });
+
+  it("does not store that a drawer was closed, so the sidebar is back on the unfolded screen", () => {
+    overlay = true;
+    open(true, 412);
+    act(() => docks?.setLeftOpen(true));
+    expect(docks?.leftDockOpen).toBe(true);
+    act(() => docks?.setLeftOpen(false));
+    expect(docks?.leftDockOpen).toBe(false);
+    expect(useUi.getState().leftOpen).toBe(true);
   });
 });

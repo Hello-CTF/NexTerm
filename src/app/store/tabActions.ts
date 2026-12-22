@@ -308,7 +308,9 @@ export function showLeftPanel(mode: LeftMode, dockOpen = true): boolean {
 }
 
 export function openCredentialsSidebar() {
-  if (showLeftPanel("credentials", useUi.getState().leftOpen)) useUi.getState().setLeftOpen(true);
+  // This asks to show the panel, never to toggle it: a narrow tablet can hide a sidebar that is stored as open.
+  showLeftPanel("credentials", false);
+  useUi.getState().setLeftOpen(true);
 }
 
 export function openCredentialsTab(credId?: string) {

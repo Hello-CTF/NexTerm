@@ -57,16 +57,18 @@ export function useOverlayDocks(overlaySidebars: boolean): OverlayDocks {
     ? false
     : overlaySidebars ? overlayDock === "right" && rightOpen : rightOpen && hiddenDock !== "right";
 
+  // Closing a drawer hides it for now; the stored choice is about the docked sidebar, which returns on a wider window
+  // (an unfolded phone).
   const setLeftOpen = useCallback(
     (open: boolean) => {
-      setLeftOpenStore(open);
+      if (open || !overlaySidebars) setLeftOpenStore(open);
       setOverlayDock(overlaySidebars && open ? "left" : null);
     },
     [setLeftOpenStore, overlaySidebars],
   );
   const setRightOpen = useCallback(
     (open: boolean) => {
-      setRightOpenStore(open);
+      if (open || !overlaySidebars) setRightOpenStore(open);
       setOverlayDock(overlaySidebars && open ? "right" : null);
     },
     [setRightOpenStore, overlaySidebars],

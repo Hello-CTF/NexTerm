@@ -227,7 +227,6 @@
   "A save is in progress; reload the file after it finishes": "Идёт сохранение, перечитать файл можно после его завершения",
   "A save is in progress; switch the encoding after it finishes": "Идёт сохранение, сменить кодировку можно после его завершения",
   "A saved key cannot be viewed, only replaced": "Сохранённый ключ нельзя просмотреть, только заменить",
-  "A saved password cannot be viewed, only replaced": "Сохранённый пароль нельзя просмотреть, только заменить",
   "A sign-in is extended automatically when there is activity within 12 hours, for up to 7 days. After the password is changed or reset by a super administrator, all sign-ins become invalid immediately.": "Если в течение 12 часов после входа есть активность, срок продлевается автоматически, максимум до 7 дней; после смены пароля или сброса пароля суперадминистратором все входы сразу становятся недействительными.",
   "A single batch probes at most {MAX_TARGETS} hosts; the other {size} stay in the grid and are marked as not probed.": "За один пакет проверяется не более {MAX_TARGETS} хостов; остальные ({size}) остаются в сетке и помечаются как непроверенные.",
   "A single key needs at least one modifier (Ctrl / Shift / Alt)": "Для одиночной клавиши нужен хотя бы один модификатор (Ctrl / Shift / Alt)",

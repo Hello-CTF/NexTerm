@@ -50,11 +50,19 @@ function startVoiceAt(element: Element): VoiceController | null {
 export function installVoiceShortcut(): () => void {
   let pressed: { at: number; code: string; started: VoiceController | null } | null = null;
 
+  // The key of the last press until it is released: once a modifier is up, its repeats no longer match the shortcut.
+  let heldCode: string | null = null;
+
+  // Dialogs and menus listen on the window too, so Escape must not reach them after it cancelled a recording.
   const consume = (event: KeyboardEvent) => {
     event.preventDefault();
-    event.stopPropagation();
+    event.stopImmediatePropagation();
   };
   const onKeyDown = (event: KeyboardEvent) => {
+    if (event.repeat && event.code === heldCode) {
+      consume(event);
+      return;
+    }
     if (event.isComposing || isAppLocked() || isKeyboardCaptured()) return;
     const element = focusedElement(event);
     // The shortcut settings are reading a chord.
@@ -71,11 +79,13 @@ export function installVoiceShortcut(): () => void {
     }
     consume(event);
     if (event.repeat) return;
+    heldCode = event.code;
     const recording = recordingVoice();
     if (recording) void recording.stop();
     pressed = { at: Date.now(), code: event.code, started: recording ? null : startVoiceAt(element) };
   };
   const onKeyUp = (event: KeyboardEvent) => {
+    if (event.code === heldCode) heldCode = null;
     if (!pressed || (event.code !== pressed.code && !isModifierKey(event.key))) return;
     const press = pressed;
     pressed = null;
@@ -84,6 +94,7 @@ export function installVoiceShortcut(): () => void {
   // A key released while the window had no focus never reports keyup: forget the press, keep recording.
   const onBlur = () => {
     pressed = null;
+    heldCode = null;
   };
   // Behind the lock screen nobody can end the recording: finish it, so the microphone is off and the text is kept.
   const onLock = () => {

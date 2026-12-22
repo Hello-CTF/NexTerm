@@ -28,7 +28,8 @@ import { useComposerVoice } from "../../../features/voice/ComposerVoice";
 import { useTerminalVoice } from "../../../features/voice/TerminalVoice";
 import { VoiceHost } from "../../../features/voice/VoiceHost";
 import { recordingVoice } from "../../../features/voice/voiceSession";
-import { useOverlayFocus } from "../../../ui/DialogHost";
+import { DialogHost, useOverlayFocus } from "../../../ui/DialogHost";
+import { voiceApi } from "../../../features/voice/voiceApi";
 import type { TerminalHandle } from "../../../features/terminal/XtermView";
 
 const primary = isMac() ? { metaKey: true } : { ctrlKey: true };
@@ -263,5 +264,62 @@ describe("terminal and composer targets", () => {
     closed = false;
     await speak(byLabel("terminal"), "again");
     expect(paste).toHaveBeenCalledWith("again", true);
+  });
+});
+
+describe("shortcut edge cases", () => {
+  function key(target: Element, type: "keydown" | "keyup", init: KeyboardEventInit): boolean {
+    return !target.dispatchEvent(new KeyboardEvent(type, { bubbles: true, cancelable: true, ...init }));
+  }
+
+  it("swallows the repeats of the held key after a modifier is released, and only those", async () => {
+    const field = byLabel<HTMLInputElement>("field");
+    field.focus();
+    const seen: boolean[] = [];
+    await act(async () => {
+      key(field, "keydown", { code: "Space", key: " ", shiftKey: true, ...primary });
+      key(field, "keyup", { code: "ControlLeft", key: "Control", shiftKey: true });
+      seen.push(key(field, "keydown", { code: "Space", key: " ", repeat: true, shiftKey: true }));
+      key(field, "keyup", { code: "Space", key: " " });
+      seen.push(key(field, "keydown", { code: "Space", key: " ", repeat: true }));
+    });
+    await act(async () => recordingVoice()?.cancel());
+    await flush();
+    expect(seen).toEqual([true, false]);
+  });
+
+  it("cancels only the recording when Escape is pressed over a dialog", async () => {
+    const dialogs = mount(createElement(DialogHost));
+    await act(async () => useUi.setState({ appDialog: { kind: "ask", title: "t", message: "m", resolve: () => {} } } as never));
+    await tap(document.activeElement!);
+    expect(recordingVoice()).not.toBeNull();
+    await act(async () => void key(document.activeElement!, "keydown", { code: "Escape", key: "Escape" }));
+    const open = useUi.getState().appDialog;
+    await act(async () => useUi.setState({ appDialog: null } as never));
+    dialogs.unmount();
+    expect(recordingVoice()).toBeNull();
+    expect(open).not.toBeNull();
+  });
+
+  it("leaves nothing recording when the settings fail to load after a cancel", async () => {
+    let reject!: (cause: Error) => void;
+    vi.mocked(voiceApi.settings).mockImplementationOnce(() => new Promise((_resolve, fail) => { reject = fail; }));
+    const terminal = byLabel("terminal");
+    terminal.focus();
+    await tap(terminal);
+    await tap(terminal);
+    await act(async () => reject(new Error("offline")));
+    await flush();
+    expect(recordingVoice()).toBeNull();
+  });
+
+  it("keeps the text while the clipboard has not answered, also when a second recording starts", async () => {
+    let reject!: (cause: Error) => void;
+    mocks.copy.mockImplementationOnce(() => new Promise((_resolve, fail) => { reject = fail; }));
+    await speak(document.body, "first text");
+    await speak(document.body, "second");
+    await act(async () => reject(new Error("denied")));
+    await flush();
+    expect(host()!.textContent).toContain("first text");
   });
 });

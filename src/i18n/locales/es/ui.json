@@ -210,7 +210,6 @@
   "A save is in progress; reload the file after it finishes": "Guardado en curso; podrás volver a leer el archivo cuando termine",
   "A save is in progress; switch the encoding after it finishes": "Guardado en curso; podrás cambiar la codificación cuando termine",
   "A saved key cannot be viewed, only replaced": "Una clave guardada no se puede ver, solo reemplazar",
-  "A saved password cannot be viewed, only replaced": "Una contraseña guardada no se puede ver, solo reemplazar",
   "A sign-in is extended automatically when there is activity within 12 hours, for up to 7 days. After the password is changed or reset by a super administrator, all sign-ins become invalid immediately.": "La sesión se prolonga automáticamente si hay actividad en las 12 horas posteriores al inicio de sesión, hasta un máximo de 7 días; al cambiar la contraseña o si un superadministrador la restablece, todos los inicios de sesión dejan de ser válidos de inmediato.",
   "A single batch probes at most {MAX_TARGETS} hosts; the other {size} stay in the grid and are marked as not probed.": "Cada lote sondea como máximo {MAX_TARGETS} equipos; los {size} restantes se mantienen en la cuadrícula marcados como no sondeados.",
   "A single key needs at least one modifier (Ctrl / Shift / Alt)": "Una tecla suelta necesita al menos un modificador (Ctrl / Shift / Alt)",
