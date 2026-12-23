@@ -49,13 +49,23 @@ function request(cmd: string, args?: Record<string, unknown>) {
   };
 }
 
-export async function callDesktop<T>(cmd: string, args?: Record<string, unknown>): Promise<T> {
+export async function callDesktop<T>(cmd: string, args?: Record<string, unknown>, signal?: AbortSignal): Promise<T> {
   // The gate exists so a channel is subscribed before the backend can push on it; only the channel this call
   // hands over needs it, so unrelated calls no longer wait on other channels' subscription.
   const target = args?.channel;
   if (target instanceof WailsChannel) await target.ready;
   const { Call } = await bindings();
-  const response = (await Call(request(cmd, args))) as WailsResponse | null;
+  const pending = Call(request(cmd, args)) as Promise<unknown> & { cancel?: () => unknown };
+  // Ends the backend's request context as well.
+  const cancel = () => void pending.cancel?.();
+  if (signal?.aborted) cancel();
+  signal?.addEventListener("abort", cancel, { once: true });
+  let response: WailsResponse | null;
+  try {
+    response = (await pending) as WailsResponse | null;
+  } finally {
+    signal?.removeEventListener("abort", cancel);
+  }
   if (!response || response.ok !== true) {
     throw response?.error ?? appError("internal", t("The app returned an invalid response"));
   }

@@ -237,8 +237,8 @@ describe("FileTree tilde handling", () => {
   it("starts WinRM sessions at / and marks ~ as unsupported on the home button", async () => {
     useUi.setState({ sessions: [session(SID, "winrm")] });
     mounted = mountWithClient(createElement(FileTree, { sessionId: SID }));
-    await waitFor(() => expect(mocks.list).toHaveBeenCalledWith(SID, "/"));
-    expect(mocks.list).not.toHaveBeenCalledWith(SID, "~");
+    await waitFor(() => expect(mocks.list).toHaveBeenCalledWith(SID, "/", expect.any(AbortSignal)));
+    expect(mocks.list).not.toHaveBeenCalledWith(SID, "~", expect.any(AbortSignal));
     const home = mounted!.container.querySelector<HTMLButtonElement>(
       'button[title="WinRM hosts do not support ~ (home directory)"]',
     );
@@ -251,13 +251,13 @@ describe("FileTree tilde handling", () => {
       p === "~" ? Promise.reject(new Error("tilde unsupported")) : Promise.resolve([]),
     );
     mounted = mountWithClient(createElement(FileTree, { sessionId: SID }));
-    await waitFor(() => expect(mocks.list).toHaveBeenCalledWith(SID, "~"));
+    await waitFor(() => expect(mocks.list).toHaveBeenCalledWith(SID, "~", expect.any(AbortSignal)));
 
     act(() => {
       useUi.setState({ sessions: [session(SID, "winrm")] });
     });
 
-    await waitFor(() => expect(mocks.list).toHaveBeenCalledWith(SID, "/"));
+    await waitFor(() => expect(mocks.list).toHaveBeenCalledWith(SID, "/", expect.any(AbortSignal)));
     expect(mounted!.container.textContent).not.toContain("tilde unsupported");
     const home = mounted!.container.querySelector<HTMLButtonElement>(
       'button[title="WinRM hosts do not support ~ (home directory)"]',
@@ -272,8 +272,8 @@ describe("FileTree tilde handling", () => {
     await waitFor(() =>
       expect(mounted!.container.textContent).toContain("connection reset"),
     );
-    expect(mocks.list).toHaveBeenCalledWith(SID, "~");
-    expect(mocks.list).not.toHaveBeenCalledWith(SID, "/");
+    expect(mocks.list).toHaveBeenCalledWith(SID, "~", expect.any(AbortSignal));
+    expect(mocks.list).not.toHaveBeenCalledWith(SID, "/", expect.any(AbortSignal));
     expect(mocks.toast).not.toHaveBeenCalledWith("info", expect.stringMatching(/not supported|does not support|unsupported/i));
     expect(
       mounted!.container.querySelector('button[title="Go to home directory (~)"]'),

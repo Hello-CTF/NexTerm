@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 interface Pending {
   cmd: string;
   args: unknown;
+  signal?: AbortSignal | null;
   respond: (body: unknown) => void;
 }
 
@@ -18,6 +19,7 @@ function deferredRpc() {
           pending.push({
             cmd: sent.cmd,
             args: sent.args,
+            signal: init.signal,
             respond: (body) =>
               resolve({ ok: true, status: 200, text: async () => JSON.stringify(body) }),
           });
@@ -80,6 +82,40 @@ describe("web /rpc in-flight read sharing", () => {
     expect(a).not.toBe(b);
     a[0].id = "mutated";
     expect(b[0].id).toBe("a");
+  });
+
+  it("starts a new request after a caller gave up, and leaves the other waiters their answer", async () => {
+    const pending = deferredRpc();
+    const { commands } = await load();
+    const listing = (name: string) => ({ ok: true, data: [{ name, path: `/x/${name}`, kind: "file" }] });
+    const impatient = new AbortController();
+
+    const abandoned = commands.fsApi.list("s", "/x", impatient.signal);
+    const patient = commands.fsApi.list("s", "/x");
+    await flush();
+    expect(pending).toHaveLength(1);
+    impatient.abort();
+    await expect(abandoned).rejects.toMatchObject({ code: "cancelled" });
+    expect(pending[0].signal?.aborted).toBe(false);
+
+    const again = commands.fsApi.list("s", "/x");
+    await flush();
+    expect(pending).toHaveLength(2);
+    pending[0].respond(listing("old"));
+    pending[1].respond(listing("new"));
+    expect((await patient)[0].name).toBe("old");
+    expect((await again)[0].name).toBe("new");
+  });
+
+  it("cancels the request itself once nobody waits for it", async () => {
+    const pending = deferredRpc();
+    const { commands } = await load();
+    const only = new AbortController();
+    const abandoned = commands.fsApi.list("s", "/x", only.signal);
+    await flush();
+    only.abort();
+    await expect(abandoned).rejects.toMatchObject({ code: "cancelled" });
+    expect(pending[0].signal?.aborted).toBe(true);
   });
 
   it("does not share reads with different args or different commands", async () => {

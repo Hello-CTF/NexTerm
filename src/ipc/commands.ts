@@ -85,6 +85,9 @@ const SHAREABLE_READS = new Set([
 interface SharedRead {
   promise: Promise<unknown>;
   waiters: number;
+  // Waiters that have not given up; the request itself is cancelled when the last one does.
+  active: number;
+  request: AbortController;
 }
 
 const sharedReads = new Map<string, SharedRead>();
@@ -93,7 +96,8 @@ const sharedReads = new Map<string, SharedRead>();
 // epoch, so a result is never delivered across an account switch; rejections reach every waiter. Only settled-by-then
 // waiters beyond the first receive a structuredClone, so no waiter can mutate another's result. Any other command
 // clears the table (on start and on settle) so a read issued after a write is never served by a request that may
-// predate it. Requests have no AbortSignal or per-call timeout, so there is nothing per-waiter to preserve.
+// predate it. A waiter that aborts through its signal leaves alone: the others still get the answer, but later identical
+// reads start a new request instead of joining one that somebody gave up on.
 // Responses are plain JSON, so a JSON round trip is a safe copy where structuredClone does not exist (older iOS and
 // Android WebViews).
 function cloneShared<V>(value: V): V {
@@ -101,21 +105,26 @@ function cloneShared<V>(value: V): V {
   return JSON.parse(JSON.stringify(value)) as V;
 }
 
-function callShared<T>(cmd: string, args: Record<string, unknown> | undefined, execute: () => Promise<T>): Promise<T> {
+function callShared<T>(
+  cmd: string,
+  args: Record<string, unknown> | undefined,
+  execute: (signal?: AbortSignal) => Promise<T>,
+  signal?: AbortSignal,
+): Promise<T> {
   if (!SHAREABLE_READS.has(cmd)) {
     sharedReads.clear();
-    return execute().finally(() => sharedReads.clear());
+    return execute(signal).finally(() => sharedReads.clear());
   }
   let key: string;
   try {
     key = `${currentAuthSessionEpoch()}\u0000${cmd}\u0000${args ? JSON.stringify(args) : ""}`;
   } catch {
-    return execute();
+    return execute(signal);
   }
   let entry = sharedReads.get(key);
   if (!entry) {
-    const created: SharedRead = { promise: Promise.resolve(), waiters: 0 };
-    created.promise = execute().finally(() => {
+    const created: SharedRead = { promise: Promise.resolve(), waiters: 0, active: 0, request: new AbortController() };
+    created.promise = execute(created.request.signal).finally(() => {
       if (sharedReads.get(key) === created) sharedReads.delete(key);
     });
     // Waiters observe rejections themselves; this keeps the shared promise from reporting as unhandled.
@@ -124,17 +133,33 @@ function callShared<T>(cmd: string, args: Record<string, unknown> | undefined, e
     entry = created;
   }
   entry.waiters += 1;
+  entry.active += 1;
   const shared = entry;
-  return shared.promise.then((value) => (shared.waiters > 1 ? cloneShared(value) : value) as T);
+  const answer = shared.promise.then((value) => (shared.waiters > 1 ? cloneShared(value) : value) as T);
+  if (!signal) return answer;
+  return new Promise<T>((resolve, reject) => {
+    const giveUp = () => {
+      if (sharedReads.get(key) === shared) sharedReads.delete(key);
+      shared.active -= 1;
+      if (shared.active === 0) shared.request.abort();
+      reject(appError("cancelled", t("Operation canceled")));
+    };
+    if (signal.aborted) {
+      giveUp();
+      return;
+    }
+    signal.addEventListener("abort", giveUp, { once: true });
+    void answer.then(resolve, reject).finally(() => signal.removeEventListener("abort", giveUp));
+  });
 }
 
-async function invoke<T>(cmd: string, args?: Record<string, unknown>): Promise<T> {
+async function invoke<T>(cmd: string, args?: Record<string, unknown>, signal?: AbortSignal): Promise<T> {
   noteIpcCall(cmd);
   try {
     if (WEB) {
-      return await callShared<T>(cmd, args, () => callWeb<T>(cmd, args));
+      return await callShared<T>(cmd, args, (request) => callWeb<T>(cmd, args, request), signal);
     }
-    return await callShared<T>(cmd, args, () => callDesktop<T>(cmd, args));
+    return await callShared<T>(cmd, args, (request) => callDesktop<T>(cmd, args, request), signal);
   } catch (e) {
     throw toAppError(e);
   }
@@ -169,7 +194,7 @@ async function webTransport<T>(operation: Promise<T>): Promise<T> {
   }
 }
 
-function postRpc(payload: string, csrf: string | null): Promise<Response> {
+function postRpc(payload: string, csrf: string | null, signal?: AbortSignal): Promise<Response> {
   return webTransport(
     authedFetch(httpUrl("/rpc"), {
       method: "POST",
@@ -178,6 +203,7 @@ function postRpc(payload: string, csrf: string | null): Promise<Response> {
         ...(csrf ? { [CSRF_HEADER]: csrf } : {}),
       },
       body: payload,
+      ...(signal ? { signal } : {}),
     }),
   );
 }
@@ -196,7 +222,7 @@ function bootstrapCsrfToken(): Promise<unknown> {
   return csrfBootstrap;
 }
 
-async function callWeb<T>(cmd: string, args?: Record<string, unknown>): Promise<T> {
+async function callWeb<T>(cmd: string, args?: Record<string, unknown>, signal?: AbortSignal): Promise<T> {
   const startedEpoch = currentAuthSessionEpoch();
   const ensureCurrent = () => {
     if (currentAuthSessionEpoch() !== startedEpoch) {
@@ -216,7 +242,7 @@ async function callWeb<T>(cmd: string, args?: Record<string, unknown>): Promise<
     await bootstrapCsrfToken();
   }
   ensureCurrent();
-  let res = await postRpc(requestPayload, getCsrfToken());
+  let res = await postRpc(requestPayload, getCsrfToken(), signal);
   ensureCurrent();
   let text = await webTransport(res.text());
   ensureCurrent();
@@ -225,7 +251,7 @@ async function callWeb<T>(cmd: string, args?: Record<string, unknown>): Promise<
     // CSRF rejection happens in middleware before the command handler, so retrying has no duplicate side effects.
     await authApi.me();
     ensureCurrent();
-    res = await postRpc(requestPayload, getCsrfToken());
+    res = await postRpc(requestPayload, getCsrfToken(), signal);
     ensureCurrent();
     text = await webTransport(res.text());
     ensureCurrent();
@@ -1070,8 +1096,8 @@ export interface FileRootsDto extends Omit<import("./generated/types").FSRootsDT
 }
 
 export const fsApi = {
-  roots: async (sessionId: string) => {
-    const result = await call("fs_roots", { sessionId });
+  roots: async (sessionId: string, signal?: AbortSignal) => {
+    const result = await invoke<IPCOutput<"fs_roots">>("fs_roots", { sessionId }, signal);
     noteFsRoots(sessionId, result);
     return {
       ...result,
@@ -1080,11 +1106,9 @@ export const fsApi = {
       homePath: result.homePath == null ? null : normFsPath(result.homePath, result.pathStyle),
     };
   },
-  list: async (sessionId: string, path: string) => {
-    const list = await call("fs_list", {
-      sessionId,
-      path,
-    });
+  // Aborting signal gives the listing up, on the backend too.
+  list: async (sessionId: string, path: string, signal?: AbortSignal) => {
+    const list = await invoke<IPCOutput<"fs_list">>("fs_list", { sessionId, path }, signal);
     const pathStyle = cachedFsRoots(sessionId)?.pathStyle;
     return list.map((entry) => normEntryPath(entry, pathStyle));
   },

@@ -37,12 +37,9 @@ func (f *FileSystem) AtomicRename(ctx context.Context, from, to string) error {
 }
 
 func (f *FileSystem) statInfo(ctx context.Context, path string) (deviceproto.StatInfoReply, error) {
-	client, done, err := f.client(ctx)
-	if err != nil {
-		return deviceproto.StatInfoReply{}, err
-	}
-	defer done()
-	info, err := client.StatInfo(ctx, path)
+	info, err := lookup(ctx, f, func(ctx context.Context, client *deviceproto.Client) (deviceproto.StatInfoReply, error) {
+		return client.StatInfo(ctx, path)
+	})
 	return info, f.unsupportedRequest(err, msg.T("reading file information"))
 }
 

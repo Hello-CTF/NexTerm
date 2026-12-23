@@ -21,6 +21,12 @@ import (
 
 const archiveExecTimeout = 10 * time.Minute
 
+// answerTimeout is how long a short lookup waits for the host while nothing arrives. A host whose directory holds a
+// dead mount, or shows a permission prompt nobody answers, never replies; a current server reports that itself after
+// local.ReadStallTimeout, an older one stays silent. Transfers, checksums, archives and changes
+// are not bounded here: they may run long, or are part of a transfer.
+const answerTimeout = fslocal.ReadStallTimeout + 5*time.Second
+
 // Options configures a FileSystem client.
 type Options struct {
 	// Dial opens the connection for one operation: a fleet bridge for a
@@ -41,10 +47,12 @@ type FileSystem struct {
 	exec     func(ctx context.Context, command string, options base.ExecOptions) (base.ExecResult, error)
 	platform string
 	channel  string
+	// answerTimeout is a field so tests can shorten it.
+	answerTimeout time.Duration
 }
 
 func NewFileSystem(options Options) *FileSystem {
-	return &FileSystem{dial: options.Dial, exec: options.Exec, platform: options.Platform, channel: options.Channel}
+	return &FileSystem{dial: options.Dial, exec: options.Exec, platform: options.Platform, channel: options.Channel, answerTimeout: answerTimeout}
 }
 
 // FileChannel names the channel serving this file system.
@@ -69,13 +77,38 @@ func (f *FileSystem) client(ctx context.Context) (*deviceproto.Client, func(), e
 	return deviceproto.NewClient(conn), func() { _ = conn.Close() }, nil
 }
 
-func (f *FileSystem) Roots(ctx context.Context) (base.FileSystemRoots, error) {
-	client, done, err := f.client(ctx)
-	if err != nil {
-		return base.FileSystemRoots{}, err
+// progressConn reports every received byte, so a long answer that keeps arriving is not taken for a silent host.
+type progressConn struct {
+	net.Conn
+	progress func()
+}
+
+func (c progressConn) Read(p []byte) (int, error) {
+	n, err := c.Conn.Read(p)
+	if n > 0 {
+		c.progress()
 	}
-	defer done()
-	roots, err := client.Roots(ctx)
+	return n, err
+}
+
+// lookup runs one read-only request, dialing included, and gives up with a *base.NoAnswerError once the host stays
+// silent for answerTimeout; the connection is closed then.
+func lookup[T any](ctx context.Context, f *FileSystem, request func(context.Context, *deviceproto.Client) (T, error)) (T, error) {
+	return base.AwaitAnswer(ctx, f.answerTimeout, false, func(ctx context.Context, progress func()) (T, error) {
+		var zero T
+		conn, err := f.dial(ctx)
+		if err != nil {
+			return zero, err
+		}
+		defer func() { _ = conn.Close() }()
+		return request(ctx, deviceproto.NewClient(progressConn{Conn: conn, progress: progress}))
+	})
+}
+
+func (f *FileSystem) Roots(ctx context.Context) (base.FileSystemRoots, error) {
+	roots, err := lookup(ctx, f, func(ctx context.Context, client *deviceproto.Client) (base.FileSystemRoots, error) {
+		return client.Roots(ctx)
+	})
 	if err != nil {
 		return base.FileSystemRoots{}, err
 	}
@@ -84,12 +117,9 @@ func (f *FileSystem) Roots(ctx context.Context) (base.FileSystemRoots, error) {
 }
 
 func (f *FileSystem) List(ctx context.Context, path string) ([]base.FileEntry, error) {
-	client, done, err := f.client(ctx)
-	if err != nil {
-		return nil, err
-	}
-	defer done()
-	entries, err := client.List(ctx, path)
+	entries, err := lookup(ctx, f, func(ctx context.Context, client *deviceproto.Client) ([]base.FileEntry, error) {
+		return client.List(ctx, path)
+	})
 	if f.platform != "windows" {
 		// Agents that predate the hidden flag still follow the POSIX dot convention.
 		for index := range entries {
@@ -199,12 +229,7 @@ func (f *FileSystem) PrefixChecksum(ctx context.Context, path string, length int
 }
 
 func (f *FileSystem) Exists(ctx context.Context, path string) (bool, error) {
-	client, done, err := f.client(ctx)
-	if err != nil {
-		return false, err
-	}
-	defer done()
-	if _, err := client.Stat(ctx, path); err != nil {
+	if _, err := f.Size(ctx, path); err != nil {
 		if errors.Is(err, fs.ErrNotExist) {
 			return false, nil
 		}
@@ -214,12 +239,9 @@ func (f *FileSystem) Exists(ctx context.Context, path string) (bool, error) {
 }
 
 func (f *FileSystem) Size(ctx context.Context, path string) (int64, error) {
-	client, done, err := f.client(ctx)
-	if err != nil {
-		return 0, err
-	}
-	defer done()
-	return client.Stat(ctx, path)
+	return lookup(ctx, f, func(ctx context.Context, client *deviceproto.Client) (int64, error) {
+		return client.Stat(ctx, path)
+	})
 }
 
 func (f *FileSystem) OpenRead(ctx context.Context, path string) (base.RemoteReader, error) {
