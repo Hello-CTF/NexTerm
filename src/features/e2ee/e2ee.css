@@ -151,3 +151,17 @@
   color: var(--nx-fg-strong);
   overflow-wrap: anywhere;
 }
+
+.nx-e2ee-lost {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-height: 260px;
+  overflow-y: auto;
+}
+
+.nx-e2ee-progress {
+  width: 100%;
+  height: 8px;
+  accent-color: var(--color-accent);
+}

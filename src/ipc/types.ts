@@ -216,6 +216,8 @@ export type SyncStatus = {
   lastError: string,
   lastAttemptAt?: string,
   lastSuccessAt?: string,
+  // Sync waits for the credential vault to be unlocked; the kind of the account is not known then.
+  paused?: boolean,
   // Objects of the account this device skips because their sync switch is off, by switch.
   ignored?: Partial<Record<keyof SyncKindOptIn, number>>,
   // Set for an account this device knows as end-to-end encrypted; every value but "active" stops sync.

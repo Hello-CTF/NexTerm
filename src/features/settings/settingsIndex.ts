@@ -304,8 +304,8 @@ export const SETTINGS_ITEMS: readonly SettingsItem[] = [
   {
     id: "account-encryption",
     section: "settings-account",
-    label: t("Encrypted account"),
-    description: t("Devices that can read the account, approving a new device, and the account key"),
+    label: t("End-to-end encryption"),
+    description: t("Turn it on or off, approve devices, and manage the account key"),
     keywords: ["e2ee", "end-to-end", "encryption", "device", "approve", "account key", "fingerprint", "qr", t("Encryption"), t("Account key"), t("Fingerprint")],
     available: () => DESKTOP && reportedVisible("account-encryption"),
   },

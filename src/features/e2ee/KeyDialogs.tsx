@@ -12,7 +12,7 @@ import { NewAccountKey } from "./NewAccountKey";
 import { DeviceList, Notice, ProblemNotice } from "./parts";
 
 /** One change of the account and what came of it. A problem leaves everything in place, so the call can be repeated. */
-function useChange() {
+export function useChange() {
   const [problem, setProblem] = useState<E2EEProblem | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);

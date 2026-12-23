@@ -44,7 +44,7 @@ import { formatTime } from "../../ui/format";
 import { AuthCard } from "./AuthCard";
 import { DesktopAccountSummary } from "./DesktopAccountSummary";
 import { AccountCard } from "./AccountCard";
-import { EncryptionCard } from "../e2ee/EncryptionCard";
+import { BrowserEncryptionNote, EncryptionCard } from "../e2ee/EncryptionCard";
 import { ForgotPassword } from "../e2ee/ForgotPassword";
 import { EraseLocalDataCard } from "./EraseLocalDataCard";
 import { ServerSecurityLink } from "./ServerSecurityLink";
@@ -80,6 +80,7 @@ export function SyncCard() {
     return (
       <>
         <AuthCard sync={<WebSyncConsole />} />
+        <BrowserEncryptionNote />
         <AccountCard />
       </>
     );

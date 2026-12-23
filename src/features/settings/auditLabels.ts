@@ -26,6 +26,8 @@ export const KIND_LABELS: Record<string, string> = {
   session_revoke: t("Session revoked"),
   password_change: t("Change password"),
   password_recovery_reset: t("Password reset with recovery key"),
+  e2ee_enable: t("End-to-end encryption turned on"),
+  e2ee_disable: t("End-to-end encryption turned off"),
   e2ee_device_add: t("Device approved for the encrypted account"),
   e2ee_device_remove: t("Device removed from the encrypted account"),
   e2ee_key_replace: t("Account key replaced"),
