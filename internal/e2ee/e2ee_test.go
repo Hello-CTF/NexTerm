@@ -153,6 +153,12 @@ func TestLogRejectsAnyChangedByte(t *testing.T) {
 	a, first := newAccount(t)
 	a.take(a.state.Add(first.Signer(), a.ring, device(t).Member("second"), 1001))
 	prefix := must[*State](t)(OpenLog(a.entries[:1]))
+	if !prefix.Follows(a.entries[1]) || prefix.Follows(a.entries[0]) || a.state.Follows(a.entries[1]) || prefix.Follows(nil) {
+		t.Fatal("Follows does not recognize the next entry")
+	}
+	if prefix.LastAction() != ActionCreate || a.state.LastAction() != ActionAdd {
+		t.Fatal("wrong last action")
+	}
 	for i := range a.entries[1] {
 		changed := bytes.Clone(a.entries[1])
 		changed[i] ^= 1

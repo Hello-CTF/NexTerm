@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"context"
 	"database/sql"
-	"encoding/binary"
 	"encoding/hex"
 	"errors"
 	"math"
@@ -142,6 +141,7 @@ func (o *e2eeStore) position(ctx context.Context, userID string) (e2eePosition, 
 type e2eeState struct {
 	e2eePosition
 	MaxSeq        int64
+	ResetToken    string // the stored hash
 	Log           [][]byte
 	LogMore       bool
 	Manifests     []E2EEManifest
@@ -154,7 +154,7 @@ func (o *e2eeStore) state(ctx context.Context, userID string, knownLog, knownMan
 		if err != nil {
 			return err
 		}
-		out = e2eeState{MaxSeq: row.MaxSeq, Log: [][]byte{}, Manifests: []E2EEManifest{}, e2eePosition: e2eePosition{
+		out = e2eeState{MaxSeq: row.MaxSeq, ResetToken: row.ResetTokenHash, Log: [][]byte{}, Manifests: []E2EEManifest{}, e2eePosition: e2eePosition{
 			Mode: row.Mode, Generation: row.Generation, LogLength: row.LogLength, ManifestVersion: row.ManifestVersion}}
 		if out.Log, out.LogMore, err = o.logPage(ctx, tx, userID, max(knownLog, 0)); err != nil {
 			return err
@@ -535,7 +535,7 @@ func appendE2EELog(state *e2ee.State, log [][]byte) (after *e2ee.State, rows []s
 	for i, data := range log {
 		next, err := state.Append(data)
 		switch {
-		case errors.Is(err, e2ee.ErrInvalidLog) && i == 0 && !followsLog(state.Point(), data):
+		case errors.Is(err, e2ee.ErrInvalidLog) && i == 0 && !state.Follows(data):
 			return nil, nil, false, e2eeConflict()
 		case errors.Is(err, e2ee.ErrInvalidLog):
 			return nil, nil, false, e2eeUnsigned()
@@ -544,25 +544,12 @@ func appendE2EELog(state *e2ee.State, log [][]byte) (after *e2ee.State, rows []s
 		case next.Disabled():
 			return nil, nil, false, e2eeInvalid("encryption cannot be turned off with a commit")
 		}
-		// Only replacing the account key starts an epoch and keeps the members; Append has checked both.
-		if next.Epoch() != state.Epoch() && len(next.Members()) == len(state.Members()) {
-			replacedKey = true
-		}
+		replacedKey = replacedKey || next.LastAction() == e2ee.ActionReplaceKey
 		point := next.Point()
 		rows = append(rows, store.UserE2EELog{Idx: int64(point.Length) - 1, Entry: data, EntryHash: point.Head[:]})
 		state = next
 	}
 	return state, rows, replacedKey, nil
-}
-
-// followsLog reports whether an entry was made for this position of the log. False means that another device was faster
-// or that the logs forked, which State.Append reports with the same error as a bad signature.
-//
-// TODO(e2ee): replace with a helper of package e2ee, which owns the format. The offsets are those of the entry header:
-// magic (4), suite (1), account tag (32), index (8), previous hash (32).
-func followsLog(point e2ee.Point, entry []byte) bool {
-	return len(entry) >= 77 && bytes.Equal(entry[5:37], point.Tag[:]) && binary.BigEndian.Uint64(entry[37:45]) == point.Length &&
-		bytes.Equal(entry[45:77], point.Head[:])
 }
 
 func checkResetTokenHash(hash, stored string, replacedKey bool) error {
