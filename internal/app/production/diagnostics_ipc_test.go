@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/Hello-CTF/NexTerm/internal/ai/owner"
@@ -14,7 +15,7 @@ import (
 
 func newDiagnosticsTestDispatcher(t *testing.T, desktop bool) (*ipc.Dispatcher, *diagnosticsService) {
 	t.Helper()
-	service := newDiagnosticsService(t.TempDir(), desktop)
+	service := newDiagnosticsService(t.TempDir(), desktop, nil, nil)
 	var opened []string
 	service.openPath = func(path string) error { opened = append(opened, path); return nil }
 	dispatcher := ipc.NewDispatcher()
@@ -154,32 +155,30 @@ func TestDiagnosticsFrontendReportIsValidatedAndOnlyAcceptedDuringACapture(t *te
 	for i := range long {
 		long[i] = 'a'
 	}
+	fps, lag, focused := 58.5, 0.0, true
 	report := diagnosticsFrontendReport{
-		Kind: "window", Fps: 58.5, Agent: string(long), Focused: true,
-		IPC: []diagnosticsNamedValue{{Name: "terminal_list\n" + string(long), Value: 3}},
+		Kind: "window", Fps: &fps, LagMaxMs: &lag, Focused: &focused, Agent: string(long), Navigation: "to prod.example.com",
+		IPC:      []diagnosticsNamedValue{{Name: "terminal_list", Value: 3}, {Name: "terminal_list\n" + string(long), Value: 1}},
+		DomChurn: []diagnosticsNamedValue{{Name: "div.nx-pane", Value: 1}, {Name: "/home/alice/prod", Value: 1}, {Name: "203.0.113.9", Value: 1}},
 	}
 	line, err := report.encode()
 	if err != nil {
 		t.Fatal(err)
 	}
-	var decoded struct {
-		Agent   string                  `json:"agent"`
-		Fps     float64                 `json:"fps"`
-		Focused bool                    `json:"focused"`
-		IPC     []diagnosticsNamedValue `json:"ipc"`
+	for _, private := range []string{"alice", "example.com", "203.0.113.9", string(long)} {
+		if strings.Contains(string(line), private) {
+			t.Fatalf("free text %q reached the recording: %s", private, line)
+		}
 	}
-	if err := json.Unmarshal(line, &decoded); err != nil {
-		t.Fatal(err)
+	for _, want := range []string{`"terminal_list"`, `"div.nx-pane"`, `"fps":58.5`, `"focused":true`, `"lagMaxMs":0`} {
+		if !strings.Contains(string(line), want) {
+			t.Fatalf("missing %s: %s", want, line)
+		}
 	}
-	if !decoded.Focused {
-		t.Fatal("focused state must be preserved in the capture")
-	}
-	if len([]rune(decoded.Agent)) != diagnosticsMaxName || len([]rune(decoded.IPC[0].Name)) != diagnosticsMaxName || decoded.Fps != 58.5 {
-		t.Fatalf("report was not bounded: %+v", decoded)
-	}
-	for _, r := range decoded.IPC[0].Name {
-		if r == '\n' {
-			t.Fatal("control characters must be stripped from names")
+	// Zero was measured, absent was not.
+	for _, unmeasured := range []string{"maxFrameGapMs", "longTasks", "hidden"} {
+		if strings.Contains(string(line), unmeasured) {
+			t.Fatalf("%s was not measured but is in the recording: %s", unmeasured, line)
 		}
 	}
 	items := make([]diagnosticsNamedValue, diagnosticsMaxItems+10)

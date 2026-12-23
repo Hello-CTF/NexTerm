@@ -1,3 +1,4 @@
+//go:debug tracebacklabels=0
 package main
 
 import (

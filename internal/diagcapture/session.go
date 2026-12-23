@@ -18,6 +18,8 @@ import (
 	"time"
 
 	"github.com/Hello-CTF/NexTerm/internal/applog"
+	"github.com/Hello-CTF/NexTerm/internal/ipc"
+	"github.com/Hello-CTF/NexTerm/internal/logmask"
 	"github.com/Hello-CTF/NexTerm/internal/platform"
 	"github.com/Hello-CTF/NexTerm/internal/store"
 	"github.com/Hello-CTF/NexTerm/internal/version"
@@ -36,6 +38,7 @@ type Options struct {
 	ThinAfter        time.Duration // after this, goroutine and profile snapshots are ThinFactor times sparser
 	ThinFactor       int           // keeps a long capture within MaxBytes; 0 or 1 never thins
 	StatsEvery       time.Duration // runtime-stats.jsonl cadence
+	CheckpointEvery  time.Duration // summary and status cadence
 	MaxDuration      time.Duration // hard stop
 	MaxBytes         int64         // soft folder cap; writes beyond it are dropped
 	MutexFraction    int
@@ -49,7 +52,7 @@ func DefaultOptions() Options {
 		CPUFirst: 60 * time.Second, CPULaterAt: 5 * time.Minute, CPULater: 30 * time.Second,
 		TraceFor:      20 * time.Second,
 		GoroutineFast: 10 * time.Second, GoroutineFastFor: 2 * time.Minute, GoroutineSlow: time.Minute,
-		ProfileEvery: time.Minute, StatsEvery: 5 * time.Second,
+		ProfileEvery: time.Minute, StatsEvery: 5 * time.Second, CheckpointEvery: time.Minute,
 		ThinAfter: 30 * time.Minute, ThinFactor: 10,
 		MaxDuration: 24 * time.Hour, MaxBytes: 500 << 20,
 		MutexFraction: 5, BlockRate: time.Millisecond,
@@ -88,6 +91,16 @@ type Session struct {
 	eventFile *os.File
 	events    *eventAggregator
 	ipc       *ipcAggregator
+	calls     *callLog
+
+	masker     *logmask.Masker
+	nameSource atomic.Pointer[func() []logmask.Name]
+
+	finishMu sync.Mutex // orders the last checkpoint before the final files
+	finished bool
+
+	packMu sync.Mutex
+	pack   *packRun
 }
 
 var (
@@ -121,6 +134,7 @@ func Start(ctx context.Context, paths platform.Paths, logger *applog.Logger, inf
 	if err := os.MkdirAll(root, 0o700); err != nil {
 		return nil, fmt.Errorf("create capture folder: %w", err)
 	}
+	removeLeftovers(root, "")
 	startTime := o.Now().UTC()
 	dir, err := makeUniqueDir(root, startTime.Format("20060102T150405Z"))
 	if err != nil {
@@ -130,7 +144,7 @@ func Start(ctx context.Context, paths platform.Paths, logger *applog.Logger, inf
 	if logger != nil && logger.Logger != nil {
 		slogger = logger.Logger
 	}
-	s := &Session{dir: dir, opts: o, logger: slogger, start: time.Now(), done: make(chan struct{})}
+	s := &Session{dir: dir, opts: o, logger: slogger, start: time.Now(), done: make(chan struct{}), masker: logmask.New(logmask.Options{Home: o.HomeDir})}
 	if err := s.writeMeta(startTime, info); err != nil {
 		return nil, fmt.Errorf("write meta: %w", err)
 	}
@@ -148,8 +162,9 @@ func Start(ctx context.Context, paths platform.Paths, logger *applog.Logger, inf
 	}
 	s.events = newEventAggregator(s.eventFile, o.Now)
 	s.ipc = newIPCAggregator()
+	s.calls = newCallLog(slogger, s.ipc, time.Now, s.dumpHang)
 	if logger != nil {
-		s.detachTee = logger.AttachDebugTee(&capWriter{s: s, w: newHomeScrubber(s.logFile, o.HomeDir)})
+		s.detachTee = logger.AttachDebugTee(&capWriter{s: s, w: s.logFile}, s.masker)
 	}
 	if o.MutexFraction > 0 {
 		s.prevMutex = runtime.SetMutexProfileFraction(o.MutexFraction)
@@ -163,9 +178,7 @@ func Start(ctx context.Context, paths platform.Paths, logger *applog.Logger, inf
 	s.cancel = cancel
 	active = s
 	eventSink.Store(s.events)
-	applog.SetIPCObserver(func(c applog.IPCCall) {
-		s.ipc.add(ipcCall{cmd: c.Cmd, elapsedMs: c.ElapsedMs, ok: c.OK, argsBytes: c.ArgsBytes, resultLen: c.ResultBytes, at: c.Time})
-	})
+	ipc.SetCallObserver(s.calls.observe)
 	store.SetSlowQueryCapture(true)
 	s.spawn(runCtx)
 	return s, nil
@@ -222,7 +235,7 @@ func (s *Session) writeMeta(start time.Time, info Info) error {
 	fmt.Fprintf(&b, "num_cpu: %d\n", runtime.NumCPU())
 	fmt.Fprintf(&b, "start_utc: %s\n", start.Format(time.RFC3339))
 	fmt.Fprintf(&b, "trigger: %s\n", info.Source)
-	fmt.Fprintf(&b, "args: %s\n", string(scrubHome(homePattern(s.opts.HomeDir), []byte(strings.Join(sanitizeArgs(info.Args), " ")))))
+	fmt.Fprintf(&b, "args: %s\n", strings.Join(sanitizeArgs(s.masker, info.Args), " "))
 	o := s.opts
 	fmt.Fprintf(&b, "settings: cpu_first=%s cpu_later_at=%s cpu_later=%s trace=%s goroutine_fast=%s/%s goroutine_slow=%s profile_every=%s thin_after=%s thin_factor=%d stats_every=%s max_duration=%s max_bytes=%d mutex_fraction=%d block_rate=%s\n",
 		o.CPUFirst, o.CPULaterAt, o.CPULater, o.TraceFor, o.GoroutineFast, o.GoroutineFastFor, o.GoroutineSlow, o.ProfileEvery, o.ThinAfter, o.ThinFactor, o.StatsEvery, o.MaxDuration, o.MaxBytes, o.MutexFraction, o.BlockRate)
@@ -235,29 +248,45 @@ const filesLegend = `files:
   runtime-stats.jsonl: every stats interval, Go runtime plus process CPU, RSS, open file descriptors, GC pause and thread counts
   event-stats.jsonl: per stats window, count and bytes of events emitted to the web view per topic (stream:binary is terminal output)
   frontend-perf.jsonl: performance windows reported by the web view
-  ipc-summary.json: written at stop; per IPC command count, errors, total/p50/p95/max ms, byte totals and the slowest calls
+  ipc-summary.json: rewritten every minute and at stop; per IPC command count, errors, total/p50/p95/max ms, byte totals and the slowest calls
   cpu-*.pprof, trace-first-20s.out, profiles/, goroutines/: Go profiles and goroutine dumps
-  only names, counts, sizes and durations are recorded; never arguments, results, terminal bytes, commands or hosts; the home directory in logged paths is written as ~
+  capture-status.txt: whether the recording ended, and how; rewritten every minute while it runs
+privacy: arguments and results of calls, terminal content and typed text are never recorded. In the log, addresses,
+  host and user names, paths, URLs, fingerprints and the names of your assets are replaced with placeholders such as
+  <host-1>; the same placeholder always means the same value within one recording, and the original values are not
+  stored. Masking works with patterns and your asset list, so read app.debug.log before you share it.
 `
 
-// sanitizeArgs masks connection strings and anything the log redactor recognises; the environment is never read.
-func sanitizeArgs(args []string) []string {
+// sanitizeArgs masks connection strings, private values and anything the log redactor recognises; the environment is
+// never read.
+func sanitizeArgs(masker *logmask.Masker, args []string) []string {
 	out := make([]string, 0, len(args))
-	maskNext := false
+	previous := "" // flag that expects this argument as its value
 	for _, arg := range args {
+		name, value, hasValue := strings.Cut(arg, "=")
+		isFlag := strings.HasPrefix(arg, "-")
 		switch {
-		case maskNext:
-			arg = "***"
-			maskNext = false
-		case arg == "--db-dsn":
-			maskNext = true
-		case strings.HasPrefix(arg, "--db-dsn="):
-			arg = "--db-dsn=***"
+		case previous == "db-dsn":
+			arg, previous = "***", ""
+		case isFlag && hasValue:
+			previous = ""
+			if key := strings.TrimLeft(name, "-"); key == "db-dsn" {
+				arg = name + "=***"
+			} else {
+				arg = name + "=" + masker.Attr(argKind(key), applog.RedactText(value))
+			}
+		case isFlag:
+			previous = strings.TrimLeft(arg, "-")
+		default:
+			arg, previous = masker.Attr(argKind(previous), applog.RedactText(arg)), ""
 		}
 		out = append(out, applog.RedactText(arg))
 	}
 	return out
 }
+
+// argKind is what the last word of a flag says about its value: --data-dir holds a dir.
+func argKind(flag string) string { return flag[strings.LastIndexByte(flag, '-')+1:] }
 
 // capWriter drops writes once the folder cap is reached instead of failing the writer's owner.
 type capWriter struct {
@@ -318,6 +347,14 @@ func (s *Session) spawn(ctx context.Context) {
 	run("goroutines", s.runGoroutines)
 	run("profiles", s.runProfiles)
 	run("stats", s.runStats)
+	run("calls", s.runCalls)
+	if s.opts.CheckpointEvery > 0 {
+		run("checkpoint", func(ctx context.Context) {
+			for s.Checkpoint(); sleep(ctx, s.opts.CheckpointEvery); {
+				s.Checkpoint()
+			}
+		})
+	}
 	run("events", func(ctx context.Context) { s.runEventStats(ctx, s.events) })
 	go func() {
 		if sleep(ctx, s.opts.MaxDuration) {
@@ -346,36 +383,49 @@ func (s *Session) cpuProfile(ctx context.Context, name string, d time.Duration) 
 	if s.overCap() {
 		return
 	}
-	f, err := s.create(name)
+	s.writePartial(name, func(w io.Writer) error {
+		if err := pprof.StartCPUProfile(w); err != nil {
+			return fmt.Errorf("another profiler may be running: %w", err)
+		}
+		sleep(ctx, d)
+		pprof.StopCPUProfile()
+		return nil
+	}, false)
+}
+
+// writePartial gives a file its name once it is complete, so that packing a running capture never picks up half of one.
+func (s *Session) writePartial(name string, write func(io.Writer) error, force bool) {
+	path := filepath.Join(s.dir, name)
+	f, err := os.OpenFile(path+partialSuffix, os.O_CREATE|os.O_TRUNC|os.O_WRONLY, 0o600)
 	if err != nil {
 		s.warn("create "+name, err)
 		return
 	}
-	defer f.Close()
-	if err := pprof.StartCPUProfile(&capWriter{s: s, w: f}); err != nil {
-		s.warn("start cpu profile (another profiler may be running)", err)
-		return
+	err = write(&capWriter{s: s, w: f, force: force})
+	if closeErr := f.Close(); err == nil {
+		err = closeErr
 	}
-	sleep(ctx, d)
-	pprof.StopCPUProfile()
+	if err == nil {
+		err = os.Rename(path+partialSuffix, path)
+	}
+	if err != nil {
+		_ = os.Remove(path + partialSuffix)
+		s.warn("write "+name, err)
+	}
 }
 
 func (s *Session) runTrace(ctx context.Context) {
 	if s.opts.TraceFor <= 0 || s.overCap() {
 		return
 	}
-	f, err := s.create("trace-first-20s.out")
-	if err != nil {
-		s.warn("create trace", err)
-		return
-	}
-	defer f.Close()
-	if err := trace.Start(&capWriter{s: s, w: f}); err != nil {
-		s.warn("start trace (another trace may be running)", err)
-		return
-	}
-	sleep(ctx, s.opts.TraceFor)
-	trace.Stop()
+	s.writePartial("trace-first-20s.out", func(w io.Writer) error {
+		if err := trace.Start(w); err != nil {
+			return fmt.Errorf("another trace may be running: %w", err)
+		}
+		sleep(ctx, s.opts.TraceFor)
+		trace.Stop()
+		return nil
+	}, false)
 }
 
 // writeProfile saves one snapshot; force writes it even past the size cap.
@@ -392,15 +442,7 @@ func (s *Session) writeProfile(sub, name, profile string, debug int, force bool)
 		s.warn("create "+sub, err)
 		return
 	}
-	f, err := os.OpenFile(filepath.Join(dir, name), os.O_CREATE|os.O_TRUNC|os.O_WRONLY, 0o600)
-	if err != nil {
-		s.warn("create "+name, err)
-		return
-	}
-	defer f.Close()
-	if err := p.WriteTo(&capWriter{s: s, w: f, force: force}, debug); err != nil {
-		s.warn("write "+name, err)
-	}
+	s.writePartial(filepath.Join(sub, name), func(w io.Writer) error { return p.WriteTo(w, debug) }, force)
 }
 
 func stamp(d time.Duration) string { return fmt.Sprintf("%06ds", int64(d.Seconds())) }
@@ -473,6 +515,24 @@ func threadCount() int {
 	return 0
 }
 
+func userHome() string {
+	home, err := os.UserHomeDir()
+	if err != nil {
+		return ""
+	}
+	return home
+}
+
+// StopWithin is Stop for a process that is about to end: it gives up waiting after limit. The last checkpoint then
+// remains as the status.
+func (s *Session) StopWithin(limit time.Duration) {
+	go s.finish("the app quit")
+	select {
+	case <-s.done:
+	case <-time.After(limit):
+	}
+}
+
 // Stop ends the capture, waits for workers, restores process-wide profiler settings and writes the status file.
 func (s *Session) Stop() {
 	s.finish("stopped")
@@ -485,8 +545,12 @@ func (s *Session) finish(reason string) {
 		s.cancel()
 		s.wg.Wait()
 		eventSink.Store(nil)
-		applog.SetIPCObserver(nil)
+		ipc.SetCallObserver(nil)
 		store.SetSlowQueryCapture(false)
+		s.finishMu.Lock()
+		s.finished = true
+		s.finishMu.Unlock()
+		s.calls.check()
 		s.events.flush()
 		if err := s.ipc.write(s.dir); err != nil {
 			s.warn("write "+IPCSummaryFile, err)
@@ -503,13 +567,8 @@ func (s *Session) finish(reason string) {
 		if s.opts.BlockRate > 0 {
 			runtime.SetBlockProfileRate(0)
 		}
-		status := fmt.Sprintf("end_utc: %s\nreason: %s\nbytes_written: %d\nsize_cap_bytes: %d\nsize_cap_reached: %t\n",
-			time.Now().UTC().Format(time.RFC3339), reason, s.bytes.Load(), s.opts.MaxBytes, s.capped.Load())
-		if s.capped.Load() {
-			status += "note: size cap reached; later log lines and snapshots were not recorded, except the final snapshots\n"
-		}
-		if err := os.WriteFile(filepath.Join(s.dir, "capture-status.txt"), []byte(status), 0o600); err != nil {
-			s.warn("write capture-status.txt", err)
+		if err := replaceFile(filepath.Join(s.dir, statusFile), s.statusText("stopped", reason, "end_utc")); err != nil {
+			s.warn("write "+statusFile, err)
 		}
 		_ = s.logFile.Close()
 		_ = s.statsFile.Close()

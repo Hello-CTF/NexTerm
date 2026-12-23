@@ -4,17 +4,23 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"io"
+	"log/slog"
 	"math"
 	"os"
+	"path/filepath"
+	"slices"
 	"strings"
 	"time"
-	"unicode"
 
 	"github.com/Hello-CTF/NexTerm/internal/ai/owner"
+	"github.com/Hello-CTF/NexTerm/internal/atomicfile"
 	"github.com/Hello-CTF/NexTerm/internal/diagcapture"
 	"github.com/Hello-CTF/NexTerm/internal/ipc"
+	"github.com/Hello-CTF/NexTerm/internal/logmask"
 	"github.com/Hello-CTF/NexTerm/internal/msg"
 	"github.com/Hello-CTF/NexTerm/internal/platform"
+	"github.com/Hello-CTF/NexTerm/internal/store"
 )
 
 type diagnosticsCaptureDTO struct {
@@ -44,35 +50,48 @@ type diagnosticsPathRequest struct {
 
 type diagnosticsPackDTO struct {
 	Path string `json:"path"`
+	// Recording says that the capture goes on; the archive holds everything up to UntilMs.
+	Recording bool  `json:"recording"`
+	UntilMs   int64 `json:"untilMs"`
+}
+
+// diagnosticsSaveRequest copies an archive to where the user can reach it: a staged download in the browser, the app
+// downloads folder on a phone or tablet, the chosen file on a desktop.
+type diagnosticsSaveRequest struct {
+	Path   string `json:"path"`
+	Target string `json:"target"`
 }
 
 // diagnosticsFrontendReport is one performance window (or the start line) sent by the web view while a capture
 // runs. Everything is numbers or short names; the server re-encodes it field by field instead of storing the raw
-// request, so nothing free-form can reach the capture folder.
+// request, so nothing free-form can reach the capture folder. A pointer is nil when the page did not measure the value,
+// which is not the same as zero.
 type diagnosticsFrontendReport struct {
 	Kind          string                  `json:"kind"`
 	Agent         string                  `json:"agent,omitempty"`
+	Navigation    string                  `json:"navigation,omitempty"`   // start only: navigate, reload, back_forward
+	PreviousPage  string                  `json:"previousPage,omitempty"` // start only: none, closed, lost
 	ViewWidth     float64                 `json:"viewWidth,omitempty"`
 	ViewHeight    float64                 `json:"viewHeight,omitempty"`
 	WindowMs      float64                 `json:"windowMs,omitempty"`
-	LagMaxMs      float64                 `json:"lagMaxMs,omitempty"`
-	LagP95Ms      float64                 `json:"lagP95Ms,omitempty"`
-	Fps           float64                 `json:"fps,omitempty"`
-	MaxFrameGapMs float64                 `json:"maxFrameGapMs,omitempty"`
+	LagMaxMs      *float64                `json:"lagMaxMs,omitempty"`
+	LagP95Ms      *float64                `json:"lagP95Ms,omitempty"`
+	Fps           *float64                `json:"fps,omitempty"`
+	MaxFrameGapMs *float64                `json:"maxFrameGapMs,omitempty"`
 	Mutations     float64                 `json:"mutations,omitempty"`
 	DomChurn      []diagnosticsNamedValue `json:"domChurn,omitempty"`
-	Animations    float64                 `json:"animations,omitempty"`
+	Animations    *float64                `json:"animations,omitempty"`
 	IPC           []diagnosticsNamedValue `json:"ipc,omitempty"`
 	Events        []diagnosticsNamedValue `json:"events,omitempty"`
 	StoreSets     float64                 `json:"storeSets,omitempty"`
 	StoreKeys     []diagnosticsNamedValue `json:"storeKeys,omitempty"`
-	DomNodes      float64                 `json:"domNodes,omitempty"`
-	Xterms        float64                 `json:"xterms,omitempty"`
-	Hidden        bool                    `json:"hidden,omitempty"`
-	Focused       bool                    `json:"focused,omitempty"`
-	LongTasks     float64                 `json:"longTasks,omitempty"`
-	LongTaskMsMax float64                 `json:"longTaskMsMax,omitempty"`
-	HeapUsedMB    float64                 `json:"heapUsedMB,omitempty"`
+	DomNodes      *float64                `json:"domNodes,omitempty"`
+	Xterms        *float64                `json:"xterms,omitempty"`
+	Hidden        *bool                   `json:"hidden,omitempty"`
+	Focused       *bool                   `json:"focused,omitempty"`
+	LongTasks     *float64                `json:"longTasks,omitempty"`
+	LongTaskMsMax *float64                `json:"longTaskMsMax,omitempty"`
+	HeapUsedMB    *float64                `json:"heapUsedMB,omitempty"`
 }
 
 type diagnosticsNamedValue struct {
@@ -81,22 +100,22 @@ type diagnosticsNamedValue struct {
 }
 
 const (
-	diagnosticsMaxName  = 64
 	diagnosticsMaxItems = 24
 )
 
-// sanitizeName keeps a short printable label; anything else about the string is discarded.
-func sanitizeName(value string) string {
-	value = strings.Map(func(r rune) rune {
-		if unicode.IsControl(r) {
-			return -1
-		}
-		return r
-	}, value)
-	if runes := []rune(value); len(runes) > diagnosticsMaxName {
-		value = string(runes[:diagnosticsMaxName])
+func given(value *float64) float64 {
+	if value == nil {
+		return 0
 	}
-	return value
+	return *value
+}
+
+// oneOf returns value when it is one of the allowed words and nothing otherwise.
+func oneOf(value string, allowed ...string) string {
+	if slices.Contains(allowed, value) {
+		return value
+	}
+	return ""
 }
 
 func finiteNumbers(values ...float64) bool {
@@ -117,7 +136,7 @@ func sanitizeNamed(items []diagnosticsNamedValue) ([]diagnosticsNamedValue, bool
 		if !finiteNumbers(item.Value) {
 			return nil, false
 		}
-		out = append(out, diagnosticsNamedValue{Name: sanitizeName(item.Name), Value: item.Value})
+		out = append(out, diagnosticsNamedValue{Name: diagcapture.CleanLabel(item.Name), Value: item.Value})
 	}
 	return out, true
 }
@@ -127,8 +146,8 @@ func (r diagnosticsFrontendReport) encode() ([]byte, error) {
 	if r.Kind != "start" && r.Kind != "window" {
 		return nil, ipc.NewError(ipc.CodeBadParam, msg.T("Invalid frontend performance data type"))
 	}
-	if !finiteNumbers(r.ViewWidth, r.ViewHeight, r.WindowMs, r.LagMaxMs, r.LagP95Ms, r.Fps, r.MaxFrameGapMs, r.Mutations,
-		r.Animations, r.StoreSets, r.DomNodes, r.Xterms, r.LongTasks, r.LongTaskMsMax, r.HeapUsedMB) {
+	if !finiteNumbers(r.ViewWidth, r.ViewHeight, r.WindowMs, given(r.LagMaxMs), given(r.LagP95Ms), given(r.Fps), given(r.MaxFrameGapMs),
+		r.Mutations, given(r.Animations), r.StoreSets, given(r.DomNodes), given(r.Xterms), given(r.LongTasks), given(r.LongTaskMsMax), given(r.HeapUsedMB)) {
 		return nil, ipc.NewError(ipc.CodeBadParam, msg.T("The frontend performance data contains an invalid number"))
 	}
 	var ok bool
@@ -144,7 +163,9 @@ func (r diagnosticsFrontendReport) encode() ([]byte, error) {
 	if r.StoreKeys, ok = sanitizeNamed(r.StoreKeys); !ok {
 		return nil, ipc.NewError(ipc.CodeBadParam, msg.T("The frontend performance data contains an invalid number"))
 	}
-	r.Agent = sanitizeName(r.Agent)
+	r.Agent = diagcapture.CleanLabel(r.Agent)
+	r.Navigation = oneOf(r.Navigation, "navigate", "reload", "back_forward", "prerender")
+	r.PreviousPage = oneOf(r.PreviousPage, "none", "closed", "lost")
 	line, err := json.Marshal(struct {
 		TimeMs int64 `json:"t"`
 		diagnosticsFrontendReport
@@ -161,12 +182,16 @@ type diagnosticsService struct {
 	openPath   func(string) error
 	revealPath func(string) error
 	activeDir  func() string
+	staged     StagedBlobResolver
+	names      func(context.Context) []logmask.Name
 }
 
-func newDiagnosticsService(dataDir string, desktop bool) *diagnosticsService {
+func newDiagnosticsService(dataDir string, desktop bool, staged StagedBlobResolver, database *store.Store) *diagnosticsService {
 	return &diagnosticsService{
 		paths:      platform.NewPaths(dataDir),
 		desktop:    desktop,
+		staged:     staged,
+		names:      func(ctx context.Context) []logmask.Name { return privateNames(ctx, database) },
 		openPath:   diagcapture.OpenFolder,
 		revealPath: diagcapture.RevealFile,
 		activeDir: func() string {
@@ -221,6 +246,58 @@ func diagnosticsIPCError(err error) error {
 	}
 }
 
+// packError keeps the reason and says what still stands: a failed pack changes nothing.
+func (s *diagnosticsService) packError(err error, dir string) error {
+	if _, resolveErr := diagcapture.ResolveCapture(s.paths, dir); resolveErr != nil {
+		return diagnosticsIPCError(err)
+	}
+	if active := s.activeDir(); active != "" && filepath.Base(active) == filepath.Base(dir) {
+		return ipc.WrapError(ipc.CodeIO, msg.Sprintf("Packaging failed: %s. The recording continues and the earlier archive is unchanged.", err.Error()), err)
+	}
+	return ipc.WrapError(ipc.CodeIO, msg.Sprintf("Packaging failed: %s. The earlier archive is unchanged.", err.Error()), err)
+}
+
+func (s *diagnosticsService) saveArchive(ctx context.Context, input diagnosticsSaveRequest) error {
+	archive, err := diagcapture.ResolveArchive(s.paths, input.Path)
+	if err != nil {
+		return diagnosticsIPCError(err)
+	}
+	if strings.TrimSpace(input.Target) == "" {
+		return ipc.NewError(ipc.CodeBadParam, msg.T("The save path is empty"))
+	}
+	source, err := os.Open(archive)
+	if err != nil {
+		return diagnosticsIPCError(err)
+	}
+	defer source.Close()
+	info, err := source.Stat()
+	if err != nil {
+		return diagnosticsIPCError(err)
+	}
+	target, err := resolveStagedLocalPath(ctx, s.staged, input.Target)
+	if err != nil {
+		return err
+	}
+	limit, release, err := reserveStagedWrite(ctx, s.staged, target, info.Size())
+	if err != nil {
+		return err
+	}
+	defer release()
+	if limit > 0 && info.Size() > limit {
+		return ipc.NewError(ipc.CodeIO, msg.T("The archive is larger than the download area of the server allows. Copy it from the server instead."))
+	}
+	if existing, err := os.Stat(target); err == nil && os.SameFile(existing, info) {
+		return nil // the user picked the archive itself
+	}
+	if err := atomicfile.Write(target, 0o600, func(w io.Writer) error {
+		_, err := io.Copy(w, source)
+		return err
+	}); err != nil {
+		return ipc.WrapError(ipc.CodeIO, msg.Sprintf("Unable to save the archive: %s", err.Error()), err)
+	}
+	return nil
+}
+
 func registerDiagnosticsCommands(dispatcher *ipc.Dispatcher, s *diagnosticsService) error {
 	registrations := []func() error{
 		func() error {
@@ -254,7 +331,7 @@ func registerDiagnosticsCommands(dispatcher *ipc.Dispatcher, s *diagnosticsServi
 					return nil, err
 				}
 				if !s.desktop {
-					return nil, ipc.NewError(ipc.CodeUnsupported, msg.T("Web mode cannot open folders on the server. Use \"Package\" and retrieve the archive from the server."))
+					return nil, ipc.NewError(ipc.CodeUnsupported, msg.T("Web mode cannot open folders on the server. Use \"Package\", then \"Save\" to download the archive."))
 				}
 				target := diagcapture.Root(s.paths)
 				if input.Path != "" {
@@ -295,15 +372,34 @@ func registerDiagnosticsCommands(dispatcher *ipc.Dispatcher, s *diagnosticsServi
 				if err := s.authorize(ctx); err != nil {
 					return diagnosticsPackDTO{}, err
 				}
-				archive, err := diagcapture.Pack(s.paths, input.Path)
+				packed, err := diagcapture.Pack(ctx, s.paths, input.Path, s.names(ctx))
 				if err != nil {
-					return diagnosticsPackDTO{}, diagnosticsIPCError(err)
+					return diagnosticsPackDTO{}, s.packError(err, input.Path)
 				}
-				return diagnosticsPackDTO{Path: archive}, nil
+				return diagnosticsPackDTO{Path: packed.Path, Recording: packed.Recording, UntilMs: packed.At.UnixMilli()}, nil
 			})
 		},
 	}
 	registrations = append(registrations,
+		func() error {
+			return ipc.Register(dispatcher, "diagnostics_stop", func(ctx context.Context, _ *ipc.Call, _ struct{}) (diagnosticsStatusDTO, error) {
+				if err := s.authorize(ctx); err != nil {
+					return diagnosticsStatusDTO{}, err
+				}
+				if session := diagcapture.Active(); session != nil {
+					session.Stop()
+				}
+				return s.status()
+			})
+		},
+		func() error {
+			return ipc.Register(dispatcher, "diagnostics_save_archive", func(ctx context.Context, _ *ipc.Call, input diagnosticsSaveRequest) (any, error) {
+				if err := s.authorize(ctx); err != nil {
+					return nil, err
+				}
+				return nil, s.saveArchive(ctx, input)
+			})
+		},
 		func() error {
 			return ipc.Register(dispatcher, "diagnostics_delete", func(ctx context.Context, _ *ipc.Call, input diagnosticsPathRequest) (diagnosticsStatusDTO, error) {
 				if err := s.authorize(ctx); err != nil {
@@ -337,6 +433,9 @@ func registerDiagnosticsCommands(dispatcher *ipc.Dispatcher, s *diagnosticsServi
 				line, err := input.encode()
 				if err != nil {
 					return nil, err
+				}
+				if input.Kind == "start" {
+					slog.Debug("page loaded", "navigation", oneOf(input.Navigation, "navigate", "reload", "back_forward", "prerender"), "previous_page", oneOf(input.PreviousPage, "none", "closed", "lost"))
 				}
 				if err := diagcapture.AppendFrontend(line); err != nil {
 					switch {

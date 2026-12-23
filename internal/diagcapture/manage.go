@@ -56,6 +56,7 @@ func removeCapture(dir string) error {
 	if err := os.RemoveAll(dir); err != nil {
 		return err
 	}
+	removeLeftovers(filepath.Dir(dir), filepath.Base(dir)+".zip.")
 	if err := os.Remove(dir + ".zip"); err != nil && !errors.Is(err, os.ErrNotExist) {
 		return err
 	}
