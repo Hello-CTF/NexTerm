@@ -931,19 +931,17 @@ var (
 // awaitHost runs one short file request and gives up with a *base.NoAnswerError when the host does not answer, or with
 // ctx's error as soon as the caller gives up, even where the request itself cannot be interrupted.
 func awaitHost[T any](ctx context.Context, filesystem base.FileSystem, change bool, request func(context.Context) (T, error)) (T, error) {
-	limit := fsAnswerTimeout
-	channel := base.FileChannelLocal
+	limit := fsSlowAnswerTimeout
 	if reporter, ok := filesystem.(base.FileChannelReporter); ok {
-		channel = reporter.FileChannel()
-	}
-	remoteService := channel == base.FileChannelDevice || channel == base.FileChannelHelper
-	if remoteService && !change {
-		// These lookups give up by themselves once nothing arrives; a long listing may take longer than any fixed limit.
-		return request(ctx)
-	}
-	// A local listing also gives up by itself, so for it the long limit is only a last resort.
-	if !change || !remoteService && channel != base.FileChannelLocal {
-		limit = fsSlowAnswerTimeout
+		switch reporter.FileChannel() {
+		case base.FileChannelDevice, base.FileChannelHelper, base.FileChannelLocal:
+			if !change {
+				// These lookups give up by themselves once nothing advances; a long listing may take longer than any
+				// fixed limit.
+				return request(ctx)
+			}
+			limit = fsAnswerTimeout
+		}
 	}
 	return base.AwaitAnswer(ctx, limit, change, func(ctx context.Context, _ func()) (T, error) { return request(ctx) })
 }

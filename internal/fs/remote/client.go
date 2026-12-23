@@ -21,11 +21,18 @@ import (
 
 const archiveExecTimeout = 10 * time.Minute
 
-// answerTimeout is how long a short lookup waits for the host while nothing arrives. A host whose directory holds a
-// dead mount, or shows a permission prompt nobody answers, never replies; a current server reports that itself after
-// local.ReadStallTimeout, an older one stays silent. Transfers, checksums, archives and changes
-// are not bounded here: they may run long, or are part of a transfer.
-const answerTimeout = fslocal.ReadStallTimeout + 5*time.Second
+// How long a short lookup waits for the host. A host whose directory holds a dead mount, or shows a permission prompt
+// nobody answers, never replies; a current server reports that itself after local.ReadStallTimeout, an older one stays
+// silent. Transfers, checksums, archives and changes are not bounded here: they may run long, or are part of a transfer.
+const (
+	// answerTimeout bounds the silence of a host that answers at once or shows that it is still working.
+	answerTimeout = fslocal.ReadStallTimeout + 5*time.Second
+	// firstChunkTimeout bounds the silence before a listing's first byte. A current server sends an empty chunk at
+	// once, an older one nothing until it has read the whole directory, which can rightly take long.
+	firstChunkTimeout = 3 * time.Minute
+	// connectTimeout is a last resort for opening the channel; its steps have shorter limits of their own.
+	connectTimeout = 2 * time.Minute
+)
 
 // Options configures a FileSystem client.
 type Options struct {
@@ -47,12 +54,13 @@ type FileSystem struct {
 	exec     func(ctx context.Context, command string, options base.ExecOptions) (base.ExecResult, error)
 	platform string
 	channel  string
-	// answerTimeout is a field so tests can shorten it.
-	answerTimeout time.Duration
+	// The limits are fields so tests can shorten them.
+	answerTimeout, firstChunkTimeout, connectTimeout time.Duration
 }
 
 func NewFileSystem(options Options) *FileSystem {
-	return &FileSystem{dial: options.Dial, exec: options.Exec, platform: options.Platform, channel: options.Channel, answerTimeout: answerTimeout}
+	return &FileSystem{dial: options.Dial, exec: options.Exec, platform: options.Platform, channel: options.Channel,
+		answerTimeout: answerTimeout, firstChunkTimeout: firstChunkTimeout, connectTimeout: connectTimeout}
 }
 
 // FileChannel names the channel serving this file system.
@@ -91,22 +99,23 @@ func (c progressConn) Read(p []byte) (int, error) {
 	return n, err
 }
 
-// lookup runs one read-only request, dialing included, and gives up with a *base.NoAnswerError once the host stays
-// silent for answerTimeout; the connection is closed then.
-func lookup[T any](ctx context.Context, f *FileSystem, request func(context.Context, *deviceproto.Client) (T, error)) (T, error) {
-	return base.AwaitAnswer(ctx, f.answerTimeout, false, func(ctx context.Context, progress func()) (T, error) {
+// lookup runs one read-only request and gives up with a *base.NoAnswerError once the connected host stays silent, for
+// first before anything arrived and for answerTimeout after that; the connection is closed then.
+func lookup[T any](ctx context.Context, f *FileSystem, first time.Duration, request func(context.Context, *deviceproto.Client) (T, error)) (T, error) {
+	return base.AwaitPhases(ctx, f.connectTimeout, false, func(ctx context.Context, wait func(time.Duration)) (T, error) {
 		var zero T
 		conn, err := f.dial(ctx)
 		if err != nil {
 			return zero, err
 		}
 		defer func() { _ = conn.Close() }()
-		return request(ctx, deviceproto.NewClient(progressConn{Conn: conn, progress: progress}))
+		wait(first)
+		return request(ctx, deviceproto.NewClient(progressConn{Conn: conn, progress: func() { wait(f.answerTimeout) }}))
 	})
 }
 
 func (f *FileSystem) Roots(ctx context.Context) (base.FileSystemRoots, error) {
-	roots, err := lookup(ctx, f, func(ctx context.Context, client *deviceproto.Client) (base.FileSystemRoots, error) {
+	roots, err := lookup(ctx, f, f.answerTimeout, func(ctx context.Context, client *deviceproto.Client) (base.FileSystemRoots, error) {
 		return client.Roots(ctx)
 	})
 	if err != nil {
@@ -117,7 +126,7 @@ func (f *FileSystem) Roots(ctx context.Context) (base.FileSystemRoots, error) {
 }
 
 func (f *FileSystem) List(ctx context.Context, path string) ([]base.FileEntry, error) {
-	entries, err := lookup(ctx, f, func(ctx context.Context, client *deviceproto.Client) ([]base.FileEntry, error) {
+	entries, err := lookup(ctx, f, f.firstChunkTimeout, func(ctx context.Context, client *deviceproto.Client) ([]base.FileEntry, error) {
 		return client.List(ctx, path)
 	})
 	if f.platform != "windows" {
@@ -239,7 +248,7 @@ func (f *FileSystem) Exists(ctx context.Context, path string) (bool, error) {
 }
 
 func (f *FileSystem) Size(ctx context.Context, path string) (int64, error) {
-	return lookup(ctx, f, func(ctx context.Context, client *deviceproto.Client) (int64, error) {
+	return lookup(ctx, f, f.answerTimeout, func(ctx context.Context, client *deviceproto.Client) (int64, error) {
 		return client.Stat(ctx, path)
 	})
 }

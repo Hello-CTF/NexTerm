@@ -94,7 +94,7 @@ func TestFileRequestsGiveUpOnAHostThatNeverAnswers(t *testing.T) {
 		{"fs_delete", `"path":"/x"`, changeText},
 	}
 	for channel, requests := range map[string][]request{
-		base.FileChannelLocal:  append(lookups, changes...),
+		base.FileChannelLocal:  changes,
 		base.FileChannelSFTP:   append(lookups, changes...),
 		base.FileChannelDevice: changes,
 	} {
@@ -109,7 +109,7 @@ func TestFileRequestsGiveUpOnAHostThatNeverAnswers(t *testing.T) {
 }
 
 func TestListingEndsWhenItsCallerGivesUp(t *testing.T) {
-	dispatch := silentHost(t, base.FileChannelLocal)
+	dispatch := silentHost(t, base.FileChannelSFTP)
 	ctx, cancel := context.WithCancel(t.Context())
 	time.AfterFunc(20*time.Millisecond, cancel)
 	response := dispatch(ctx, "fs_list", `"path":"/x"`)

@@ -84,9 +84,10 @@ func (w *dirWatch) Set(requested []string) error {
 		w.mu.Unlock()
 		return errWatchClosed
 	}
+	var dropped []string
 	for resolved := range w.dirs {
 		if _, ok := wanted[resolved]; !ok {
-			_ = w.notify.Remove(resolved)
+			dropped = append(dropped, resolved)
 			delete(w.dirs, resolved)
 			delete(w.pending, resolved)
 		}
@@ -100,6 +101,9 @@ func (w *dirWatch) Set(requested []string) error {
 		w.dirs[resolved] = names
 	}
 	w.mu.Unlock()
+	for _, resolved := range dropped {
+		_ = w.notify.Remove(resolved)
+	}
 	var adding sync.WaitGroup
 	reasons := make([]string, len(added))
 	// Side by side, so a directory that does not answer does not hold up the others.
@@ -133,20 +137,28 @@ var errWatchClosed = errors.New("file watch closed")
 
 // add starts watching dir and returns why it cannot be watched, or "".
 func (w *dirWatch) add(dir string) string {
-	reason, err := readDirectory(w.ctx, dir, watchStallTimeout, func(ctx context.Context, _ func()) (string, error) {
+	noAnswer := msg.T("The directory does not answer, checking on a timer instead")
+	if watchStarts.stalled(dir) {
+		// Every start waiting its time out again would hold up the changes of this watch's other directories.
+		return noAnswer
+	}
+	reason, err := readDirectory(w.ctx, &watchStarts, dir, watchStallTimeout, nil, func(ctx context.Context, _ func()) (string, error) {
 		reason := addWatch(w.notify, w.stat, dir)
 		if ctx.Err() != nil {
 			// Given up on meanwhile, so nobody asked for this watch any more, unless a later Set did.
 			w.mu.Lock()
-			if _, wanted := w.dirs[dir]; !wanted {
+			_, wanted := w.dirs[dir]
+			w.mu.Unlock()
+			if !wanted {
+				// A Set that wants it by now starts it again once this start is over.
 				_ = w.notify.Remove(dir)
 			}
-			w.mu.Unlock()
 		}
 		return reason, nil
 	})
 	if err != nil {
-		return msg.T("The directory does not answer, checking on a timer instead")
+		watchStarts.markStalled(dir)
+		return noAnswer
 	}
 	return reason
 }
