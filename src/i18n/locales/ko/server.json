@@ -1512,7 +1512,6 @@
   "SSH jump asset \"%s\" must be an SSH asset": "SSH 점프 자산 \"%s\"은(는) SSH 자산이어야 합니다",
   "SSH jump asset %s does not exist": "SSH 점프 자산 %s이(가) 존재하지 않습니다",
   "SSH jump assets form a cycle: %s": "SSH 점프 자산이 순환합니다: %s",
-  "SSH jump chain diagnostics are unavailable": "SSH 점프 체인 진단을 사용할 수 없습니다",
   "SSH jump dialing is not configured": "SSH 점프 연결이 구성되지 않았습니다",
   "SSH key authentication needs a private key path or a private-key credential": "SSH 개인 키 인증에는 개인 키 경로 또는 개인 키 자격 증명이 필요합니다",
   "Safari browser": "Safari 브라우저",

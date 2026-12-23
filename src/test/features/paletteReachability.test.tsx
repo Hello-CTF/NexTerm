@@ -148,6 +148,16 @@ describe("Command palette reachability and quick connect", () => {
     });
   });
 
+  it("marks a host that the automatic check leaves out as not checked", async () => {
+    mocks.probeBatch.mockResolvedValue({ results: [{ assetId: "a-web", reachable: false, kind: "not_checked", durationMs: 0 }] });
+    const view = await mountPalette({ onClose: vi.fn() });
+    await waitForRendered(() => {
+      const row = optionByText(view.container, "web-01");
+      expect(row.querySelector('[aria-label^="Not checked automatically"]')).toBeTruthy();
+      expect(row.querySelector('[aria-label="Unreachable"]')).toBeNull();
+    });
+  });
+
   it("does not duplicate the manual probe action in asset actions", async () => {
     const view = await mountPalette({ onClose: vi.fn() });
     await waitForRendered(() => expect(mocks.probeBatch).toHaveBeenCalledTimes(1));

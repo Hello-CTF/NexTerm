@@ -6,7 +6,6 @@ import (
 	"errors"
 	"log/slog"
 	"net"
-	"runtime"
 	"strconv"
 	"strings"
 	"sync"
@@ -26,6 +25,9 @@ const (
 	maxAssetProbeBatch     = 256
 	defaultAssetProbeLimit = 8
 	maxAssetProbeLimit     = 16
+
+	// assetProbeNotChecked marks a host that only a connection the user starts can reach.
+	assetProbeNotChecked = "not_checked"
 )
 
 type hostKeyProbeRequest struct {
@@ -320,6 +322,12 @@ func (s *terminalCommandService) probeAssetTarget(ctx context.Context, target as
 		result.Error = msg.T("The asset has no host address")
 		return result
 	}
+	// The command palette starts this check for every host it lists. Without a choice of the user it must not run a
+	// command on this computer or send a credential to a jump host: hosts also come from sync and imports.
+	if target.options.JumpAssetID != "" || strings.TrimSpace(target.options.ProxyCommand) != "" {
+		result.Kind = assetProbeNotChecked
+		return result
+	}
 	err := s.probeReachability(ctx, target, timeout)
 	if err == nil {
 		result.Reachable = true
@@ -359,25 +367,6 @@ func probeFailureKind(err error) string {
 }
 
 func (s *terminalCommandService) probeSSHReachability(ctx context.Context, target assetProbeTarget, timeout time.Duration) error {
-	if target.options.JumpAssetID != "" {
-		if s.sshConnector == nil {
-			return ipc.NewError(ipc.CodeUnsupported, msg.T("SSH jump chain diagnostics are unavailable"))
-		}
-		config, err := s.sshConnector.sshConfig(ctx, target.options, 0, []string{target.assetID})
-		if err != nil {
-			return err
-		}
-		stripProbeAgentForwarding(&config)
-		return ssh.ProbeReachability(ctx, config, timeout)
-	}
-	if (s.sshConnector != nil && s.sshConnector.restricted(ctx)) || ipc.OwnerID(ctx) != "" {
-		if err := store.RejectServerSSHFields(store.ServerSSHFields{ProxyCommand: target.options.ProxyCommand}); err != nil {
-			return err
-		}
-	}
-	if err := mobileProxyCommandError(target.options.ProxyCommand, runtime.GOOS); err != nil {
-		return err
-	}
 	port := target.options.Port
 	if target.kind != session.KindSSH && target.kind != session.KindDocker && port == 0 {
 		switch target.kind {
@@ -401,8 +390,8 @@ func (s *terminalCommandService) probeSSHReachability(ctx context.Context, targe
 	}
 	return ssh.ProbeReachability(ctx, ssh.Config{
 		Host: target.options.Host, Port: port,
-		ProxyURL: target.options.Proxy, ProxyCommand: target.options.ProxyCommand,
-		Dial: s.egress.Dialer(ctx, nil),
+		ProxyURL: target.options.Proxy,
+		Dial:     s.egress.Dialer(ctx, nil),
 	}, timeout)
 }
 

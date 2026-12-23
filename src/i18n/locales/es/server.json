@@ -1512,7 +1512,6 @@
   "SSH jump asset \"%s\" must be an SSH asset": "El activo de salto SSH «%s» debe ser un activo SSH",
   "SSH jump asset %s does not exist": "El activo de salto SSH %s no existe",
   "SSH jump assets form a cycle: %s": "Los activos de salto SSH forman un ciclo: %s",
-  "SSH jump chain diagnostics are unavailable": "El diagnóstico de la cadena de salto SSH no está disponible",
   "SSH jump dialing is not configured": "La marcación mediante host de salto SSH no está configurada",
   "SSH key authentication needs a private key path or a private-key credential": "La autenticación SSH por clave requiere una ruta de clave privada o una credencial de clave privada",
   "Safari browser": "Navegador Safari",

@@ -3816,6 +3816,7 @@
   "Not all device connections could be closed: {join}": "一部のデバイス接続を閉じられませんでした: {join}",
   "Not applied: {error}": "適用されていません：{error}",
   "Not checked": "未検査",
+  "Not checked automatically: reaching this host runs a command or signs in to a jump host.": "自動確認の対象外：このホストへの接続にはコマンドの実行または踏み台ホストへのサインインが必要です。",
   "Not configured: new devices cannot enroll. Contact a super administrator.": "未設定: 新しいデバイスを登録できません。スーパー管理者に連絡してください",
   "Not configured: new devices cannot enroll. Expand to add one.": "未設定: 新しいデバイスを登録できません。展開して追加してください",
   "Not connected": "未接続",
