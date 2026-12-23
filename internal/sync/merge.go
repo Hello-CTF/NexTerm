@@ -457,6 +457,11 @@ func (e *Engine) applyRemoteObject(ctx context.Context, userID string, object Wi
 		}
 	}
 	payloadHash := objectPayloadHash(plaintext)
+	delete(report.kept, object.ID)
+	if report.compared == nil {
+		report.compared = map[string]bool{}
+	}
+	report.compared[object.ID] = true
 	warningsBefore := len(report.Warnings)
 	applied, identical := e.applyDecryptedObject(ctx, object.ID, kind, plaintext, report, userID)
 	report.PullSkipped++
@@ -480,6 +485,10 @@ func (e *Engine) applyRemoteObject(ctx context.Context, userID string, object Wi
 			}
 		}
 	case applied || identical:
+		if kept, ok := report.kept[object.ID]; ok {
+			payloadHash = kept
+			delete(report.compared, object.ID)
+		}
 		e.syncStatePut(ctx, userID, object.ID, &payloadHash, hashBlob(object.Blob))
 	default:
 		e.syncStatePut(ctx, userID, object.ID, nil, hashBlob(object.Blob))
@@ -636,6 +645,15 @@ func (e *Engine) applyGroupObject(ctx context.Context, plaintext []byte, report 
 				}
 			}
 		}
+		if lost, whole := lostReferences(local, payload); !degradedLocal && lost.any() && reflect.DeepEqual(whole, payload) {
+			return e.keepReferences(payload.ID, localPayload, lost, report, func() error {
+				row := groupObjectFromRow(local)
+				row.UpdatedAt++
+				row.ParentID, row.DefaultCredID = local.ParentID, local.DefaultCredID
+				row.pendingParentID, row.pendingCredID, row.pendingJumpAssetID = local.PendingParentID, local.PendingDefaultCredID, local.PendingDefaultJumpAssetID
+				return e.groupUpsert(ctx, row, local.ParentID, &local)
+			})
+		}
 		if !degradedLocal && !remoteWins(payload.UpdatedAt, local.UpdatedAt, plaintext, localPayload) {
 			return false, false
 		}
@@ -781,12 +799,75 @@ func strippedSnippet(whole, stripped snippetObject) bool {
 	return lost && reflect.DeepEqual(whole, stripped)
 }
 
+// lostReference tells what an incomplete copy lacks: a parent group or something else whose target is on this device,
+// or only targets this device waits for itself.
+type lostReference struct{ parent, resolved, waiting bool }
+
+func (l *lostReference) add(whole, stripped, resolved *string, parent bool) (lost bool) {
+	switch {
+	case whole == nil || stripped != nil:
+		return false
+	case resolved == nil:
+		l.waiting = true
+	case parent:
+		l.parent = true
+	default:
+		l.resolved = true
+	}
+	return true
+}
+
+func (l *lostReference) any() bool { return l.parent || l.resolved || l.waiting }
+
+// lostReferences returns the references a group payload lacks and the local payload without them.
+func lostReferences(local store.AssetGroupRow, payload groupObject) (lost lostReference, rest groupObject) {
+	rest = groupObjectFromRow(local)
+	if lost.add(rest.ParentID, payload.ParentID, local.ParentID, true) {
+		rest.ParentID = nil
+	}
+	if lost.add(rest.DefaultCredID, payload.DefaultCredID, local.DefaultCredID, false) {
+		rest.DefaultCredID = nil
+	}
+	return lost, rest
+}
+
+type keptReference struct {
+	count int
+	last  time.Time
+}
+
+const (
+	keptReferenceBurst = 3
+	keptReferencePause = time.Minute
+)
+
 // keepReferences answers an object that differs from the local one only by missing references, at the same time of the
 // last change. Every edit sets a new time, and so does the deletion of a group or credential for everything that refers
 // to it, so this is what a release before 2.1 pushes: after the object arrived before its group or credential, and
 // also after one of those releases deleted the credential. In the second case the marker of the deletion clears the
-// reference again. The local form stays and gets a newer time, which those releases accept.
-func (e *Engine) keepReferences(id string, report *SyncReport, write func() error) (applied, identical bool) {
+// reference again.
+//
+// With a target of a missing reference on this device the local form stays and gets a newer time, which those releases
+// accept. A device whose own reference still waits must not answer: the target may be gone for good, and the other
+// device would clear it again without end. It keeps the reference to itself and records the object as reconciled; once
+// the target arrives, settlePendingReferences has the object compared again.
+//
+// An older device that cannot open its vault clears the reference each time, so after a few answers they pause. A
+// parent group is then left alone: the other device may have cleared it because of a cycle, which no answer resolves.
+func (e *Engine) keepReferences(id string, local []byte, lost lostReference, report *SyncReport, write func() error) (applied, identical bool) {
+	answers := e.keptReferences[id]
+	exhausted := answers.count >= keptReferenceBurst
+	if !lost.resolved && (!lost.parent || exhausted) {
+		if report.kept == nil {
+			report.kept = map[string]string{}
+		}
+		report.kept[id] = objectPayloadHash(local)
+		return false, true
+	}
+	if exhausted && time.Since(answers.last) < keptReferencePause {
+		report.markUnresolvedRef(id)
+		return false, false
+	}
 	if err := write(); err != nil {
 		if !errors.Is(err, store.ErrWriteConflict) {
 			e.logger.Warn("sync could not keep the references of an object", "id", id, "error", err)
@@ -794,6 +875,10 @@ func (e *Engine) keepReferences(id string, report *SyncReport, write func() erro
 		report.markUnresolvedRef(id)
 		return false, false
 	}
+	if e.keptReferences == nil {
+		e.keptReferences = map[string]keptReference{}
+	}
+	e.keptReferences[id] = keptReference{count: answers.count + 1, last: time.Now()}
 	return true, false
 }
 
@@ -858,7 +943,10 @@ func (e *Engine) applyAssetObject(ctx context.Context, plaintext []byte, report 
 			if strippedAsset(localObject, payload) {
 				row := local
 				row.UpdatedAt = objectRevision(local.UpdatedAt, local.DeletedAt) + 1
-				return e.keepReferences(payload.ID, report, func() error {
+				var lost lostReference
+				lost.add(localObject.GroupID, payload.GroupID, local.GroupID, false)
+				lost.add(localObject.CredID, payload.CredID, local.CredID, false)
+				return e.keepReferences(payload.ID, localPayload, lost, report, func() error {
 					_, err := e.store.AssetUpsertGuarded(ctx, row, &local)
 					return err
 				})
@@ -1076,7 +1164,9 @@ func (e *Engine) applySnippetObject(ctx context.Context, plaintext []byte, repor
 			if strippedSnippet(localObject, payload) {
 				row := local
 				row.UpdatedAt++
-				return e.keepReferences(payload.ID, report, func() error { return e.snippetUpsert(ctx, row, &local) })
+				var lost lostReference
+				lost.add(localObject.GroupID, payload.GroupID, local.GroupID, false)
+				return e.keepReferences(payload.ID, localPayload, lost, report, func() error { return e.snippetUpsert(ctx, row, &local) })
 			}
 			if !remoteWins(payload.UpdatedAt, local.UpdatedAt, plaintext, localPayload) {
 				return false, false
