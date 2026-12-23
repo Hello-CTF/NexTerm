@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/Hello-CTF/NexTerm/internal/applog"
 	"github.com/Hello-CTF/NexTerm/internal/msg"
 	"io"
 	"log/slog"
@@ -115,7 +116,7 @@ func (a *Application) Serve(ctx context.Context, config ServeConfig) (returnErr 
 		ReadHeaderTimeout: 10 * time.Second,
 		IdleTimeout:       120 * time.Second,
 		// net/http reports accept failures, handler panics and protocol misuse here; keep them in the app log.
-		ErrorLog: slog.NewLogLogger(a.logger.With("component", "http").Handler(), slog.LevelWarn),
+		ErrorLog: applog.LibraryLog(a.logger.With("component", "http"), slog.LevelWarn),
 		// Requests outlive ctx until the transport has closed its WebSockets: a hijacked connection whose read
 		// context is cancelled is dropped without a close frame, so the going-away close would never arrive.
 		BaseContext: func(net.Listener) context.Context {

@@ -151,10 +151,33 @@ func TestMessageAndCodeStayReadable(t *testing.T) {
 	if in := "AI history summary failed; this run trims earlier content instead"; m.Message(in) != in {
 		t.Errorf("message changed: %q", m.Message(in))
 	}
-	// The output of libraries arrives as a message.
+	// Assets may be called like a word of the app's own messages, which an analysis looks for.
+	named := New(Options{})
+	named.SetNames([]Name{{"asset", "call"}, {"asset", "page"}, {"group", "web"}, {"host", "capture"}, {"asset", "Build Box"}})
+	for _, in := range []string{"ipc call", "page loaded", "the web view process ended; the page is loaded again", "debug capture: worker panicked"} {
+		if got := named.Message(in); got != in {
+			t.Errorf("message changed: %q", got)
+		}
+		line := `time=2026-01-02T03:04:05Z level=DEBUG msg="` + in + `" navigation=reload elapsed_ms=2`
+		if got := named.LogLine(line); got != line {
+			t.Errorf("line changed: %q", got)
+		}
+		if got := named.Text(in); got == in {
+			t.Errorf("free text kept its names: %q", got)
+		}
+	}
+	if got := named.Message("Build Box at 203.0.113.9 is gone"); got != "<asset-3> at <ip-1> is gone" {
+		t.Errorf("message: %q", got)
+	}
+	for _, extra := range []string{"", " component=http"} {
+		if got := m.LogLine(`time=2026-01-02T03:04:05Z level=WARN msg="http: panic serving zeus: bad"` + extra); strings.Contains(got, "zeus") {
+			t.Errorf("output of a library leaks: %q", got)
+		}
+	}
+	// The output of libraries.
 	for _, in := range []string{"http: proxy error: dial tcp: lookup db7.example.com: no such host", "http: proxy error: dial tcp: lookup buildhost: no such host",
 		`cannot open "Build Box"`, "zeus is gone"} {
-		if got := strings.ToLower(m.Message(in)); strings.Contains(got, "example") || strings.Contains(got, "build") || strings.Contains(got, "zeus") {
+		if got := strings.ToLower(m.Text(in)); strings.Contains(got, "example") || strings.Contains(got, "build") || strings.Contains(got, "zeus") {
 			t.Errorf("message leaks: %q", got)
 		}
 	}

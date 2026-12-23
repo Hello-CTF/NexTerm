@@ -61,9 +61,9 @@ func New(options Options) *Masker {
 // Text masks free text, typically an error.
 func (m *Masker) Text(value string) string { return m.guard(value, m.text) }
 
-// Message masks a log message. The app's own messages are fixed sentences without private values, but the output of
-// libraries arrives in messages as well.
-func (m *Masker) Message(value string) string { return m.Text(value) }
+// Message masks a fixed sentence of the app itself. Names of one word are left alone: an asset called "page" would
+// otherwise remove "page loaded" from the log and give its name away. Output of libraries needs Text.
+func (m *Masker) Message(value string) string { return m.guard(value, m.sentence) }
 
 // Code masks a stack dump, whose function names and source positions must stay readable.
 func (m *Masker) Code(value string) string {
@@ -251,7 +251,11 @@ func (p *pass) restoreBelow(text string, limit int) string {
 	return b.String()
 }
 
-func (m *Masker) text(value string) string {
+func (m *Masker) text(value string) string { return m.mask(value, true) }
+
+func (m *Masker) sentence(value string) string { return m.mask(value, false) }
+
+func (m *Masker) mask(value string, words bool) string {
 	names := m.names.Load()
 	if !strings.ContainsAny(value, `/\.:@~"'%_ `) && !names.any(value) {
 		return value
@@ -276,7 +280,9 @@ func (m *Masker) text(value string) string {
 	p.fileErrors()
 	p.addresses()
 	p.absolutePaths()
-	p.knownWords(names)
+	if words {
+		p.knownWords(names)
+	}
 	p.contextNames()
 	p.hostPorts()
 	p.domains()

@@ -29,13 +29,21 @@ func (h *maskHandler) record(record slog.Record) (out slog.Record) {
 			out = slog.NewRecord(record.Time, record.Level, logmask.Failed, record.PC)
 		}
 	}()
-	out = slog.NewRecord(record.Time, record.Level, h.masker.Message(record.Message), record.PC)
+	mask := h.masker.Message
+	if fromLogPackage(record) {
+		mask = h.masker.Text
+	}
+	out = slog.NewRecord(record.Time, record.Level, mask(record.Message), record.PC)
 	record.Attrs(func(attr slog.Attr) bool {
 		out.AddAttrs(h.attr(attr))
 		return true
 	})
 	return out
 }
+
+// fromLogPackage tells free text, which libraries write with the log package, from the fixed messages of a structured
+// logger. slog passes the former on without the place of the call, and so does LibraryLog.
+func fromLogPackage(record slog.Record) bool { return record.PC == 0 }
 
 func (h *maskHandler) attr(attr slog.Attr) (out slog.Attr) {
 	defer func() {

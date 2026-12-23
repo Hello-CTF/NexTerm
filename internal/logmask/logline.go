@@ -22,7 +22,9 @@ func (m *Masker) LogLine(line string) string {
 		}
 		var b strings.Builder
 		end := 0
-		for i, at := range logField.FindAllStringSubmatchIndex(line, -1) {
+		fields := logField.FindAllStringSubmatchIndex(line, -1)
+		free := len(fields) == 3 || len(fields) == 4 && line[fields[3][0]:fields[3][1]] == "component=http"
+		for i, at := range fields {
 			b.WriteString(m.gap(line[end:at[0]]))
 			end = at[1]
 			key, raw := line[at[2]:at[3]], line[at[4]:at[5]]
@@ -32,7 +34,7 @@ func (m *Masker) LogLine(line string) string {
 				b.WriteString(raw) // time and level; an attribute may have the same name
 				continue
 			}
-			b.WriteString(m.field(key, raw))
+			b.WriteString(m.field(key, raw, free))
 		}
 		b.WriteString(m.gap(line[end:]))
 		return b.String()
@@ -47,7 +49,8 @@ func (m *Masker) gap(text string) string {
 	return m.text(text)
 }
 
-func (m *Masker) field(key, raw string) string {
+// field masks one value. free says that the line has only a message, as output of a library has.
+func (m *Masker) field(key, raw string, free bool) string {
 	value := raw
 	if strings.HasPrefix(raw, `"`) {
 		unquoted, err := strconv.Unquote(raw)
@@ -59,7 +62,11 @@ func (m *Masker) field(key, raw string) string {
 	var masked string
 	switch key {
 	case "msg":
-		masked = m.Message(value)
+		if free && strings.ContainsAny(value, `:"'`) {
+			masked = m.text(value)
+		} else {
+			masked = m.sentence(value)
+		}
 	default:
 		if number(value) {
 			return raw
