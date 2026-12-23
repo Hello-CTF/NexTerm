@@ -666,6 +666,8 @@ func (s *channelOwnerBinaryStream) jsonStream() (ipc.JSONStream, bool) {
 	return stream, ok
 }
 
+func (s *channelOwnerBinaryStream) UnwrapStream() any { return s.BinaryStream }
+
 func (s *channelOwnerBinaryStream) CloseGracefully() error {
 	stream, ok := s.BinaryStream.(interface{ CloseGracefully() error })
 	if !ok {
@@ -695,6 +697,8 @@ func (s *channelOwnerJSONStream) Close() error {
 	s.sessions.UnregisterChannelOwner(s.channelID, s.generation)
 	return err
 }
+
+func (s *channelOwnerJSONStream) UnwrapStream() any { return s.JSONStream }
 
 func (s *channelOwnerJSONStream) CloseGracefully() error {
 	stream, ok := s.JSONStream.(interface{ CloseGracefully() error })

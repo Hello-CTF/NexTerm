@@ -3,6 +3,7 @@ package production
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"strings"
 
 	"github.com/Hello-CTF/NexTerm/internal/docker"
@@ -83,6 +84,7 @@ func (s *terminalCommandService) registerDocker(dispatcher *ipc.Dispatcher) erro
 					return "", terminalIPCError(err)
 				}
 				s.watchDockerStream(id, stream)
+				s.endWithPage(id, stream)
 				return id, nil
 			})
 		},
@@ -111,6 +113,7 @@ func (s *terminalCommandService) registerDocker(dispatcher *ipc.Dispatcher) erro
 				}
 				s.mu.Unlock()
 				s.watchDockerStream(id, stream)
+				s.endWithPage(id, stream)
 				return id, nil
 			})
 		},
@@ -222,6 +225,16 @@ func (s dockerExecSink) Send(ctx context.Context, frame []byte) error {
 	return s.stream.SendBinary(ctx, frame)
 }
 
+// unattendedSink lets a redeploy finish when its page was replaced: failing the send would abort it half way.
+type unattendedSink struct{ docker.FrameSink }
+
+func (s unattendedSink) Send(ctx context.Context, frame []byte) error {
+	if err := s.FrameSink.Send(ctx, frame); err != nil && !errors.Is(err, ipc.ErrPageReplaced) {
+		return err
+	}
+	return nil
+}
+
 func (s dockerExecSink) AnnounceReplay(ctx context.Context, bytes int) error {
 	frame, err := json.Marshal(struct {
 		Type  string `json:"type"`
@@ -240,6 +253,19 @@ func (s dockerExecSink) AnnounceReplay(ctx context.Context, bytes int) error {
 		return nil
 	}
 	return stream.SendJSON(ctx, frame)
+}
+
+// endWithPage ends a log stream when its page is replaced and detaches an exec, which goes on and buffers its output
+// until the new page resumes it.
+func (s *terminalCommandService) endWithPage(id string, stream ipc.BinaryStream) {
+	ipc.OnPageReplaced(stream, func() {
+		s.mu.Lock()
+		current := s.sinks[id] == stream
+		s.mu.Unlock()
+		if current {
+			_ = s.docker.DetachStream(id)
+		}
+	})
 }
 
 func (s *terminalCommandService) watchDockerStream(id string, stream ipc.BinaryStream) {
@@ -279,6 +305,7 @@ func (s *terminalCommandService) attachDocker(ctx context.Context, call *ipc.Cal
 		return attachedTabDTO{}, terminalIPCError(err)
 	}
 	s.watchDockerStream(id, stream)
+	s.endWithPage(id, stream)
 	sessionID, err := s.docker.StreamSession(id)
 	if err != nil {
 		return attachedTabDTO{}, terminalIPCError(err)

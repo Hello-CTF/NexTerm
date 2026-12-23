@@ -61,6 +61,9 @@ func (s *logTailIPCService) register(dispatcher *ipc.Dispatcher) error {
 			_ = rawStream.Close()
 			return logtail.StartResult{}, logTailIPCError(err)
 		}
+		// A quiet log would notice only with its next line that its page is gone.
+		cancelCtx, owner := context.WithoutCancel(ctx), ipc.OwnerID(ctx)
+		ipc.OnPageReplaced(rawStream, func() { _, _ = s.tails.Cancel(cancelCtx, owner, result.RunID) })
 		return result, nil
 	}); err != nil {
 		return err

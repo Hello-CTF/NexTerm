@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"errors"
+	"log/slog"
 	"net/http"
 	"runtime"
 	"time"
@@ -18,6 +19,8 @@ type Service struct {
 	streams *desktopStreamFactory
 	links   deepLinkRelay
 	tunnel  streamTunnel
+	relays  pageRelays
+	logger  *slog.Logger
 }
 
 func (s *Service) ServiceName() string {

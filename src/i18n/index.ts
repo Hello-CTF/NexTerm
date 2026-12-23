@@ -1,3 +1,4 @@
+import { reloadPage } from "../ipc/pageEpoch";
 import { isLocale, LOCALE_NAMES, LOCALES, resolveLocale, SOURCE_LOCALE, storeLocale, storedLocale, type Locale } from "./locales";
 import englishUi from "./locales/en/ui.json";
 import { compileServerCatalog, labelArgument, matchServer, relabel, translateServer, type ServerCatalog } from "./server";
@@ -83,7 +84,7 @@ export function getLocale(): Locale {
 // setLocale saves the choice (null follows the system) and reloads, because text is built as modules load.
 export function setLocale(locale: Locale | null): void {
   storeLocale(locale);
-  globalThis.location?.reload();
+  reloadPage("language");
 }
 
 // Values are converted the way a template literal converts them, so wrapping a template in t() keeps its output.

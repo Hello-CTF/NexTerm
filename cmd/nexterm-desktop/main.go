@@ -180,7 +180,7 @@ func run(args []string) int {
 		fmt.Fprintln(os.Stderr, "nexterm-desktop:", applog.RedactText(err.Error()))
 		return showStartupError(paths, logger.FilePath(), err, logger.Logger, brandIcon)
 	}
-	service := &Service{app: production.Application, streams: streams, erase: erase}
+	service := &Service{app: production.Application, streams: streams, erase: erase, logger: logger.Logger}
 	assets = erase.guard(assets, service.ServiceShutdown)
 	appOptions := application.Options{
 		Name:        "NexTerm",
@@ -216,7 +216,7 @@ func run(args []string) int {
 	wailsApp = application.New(appOptions)
 	liveWork.Store(newBackgroundWork(production.Services.Sessions))
 	if production.Services.RemoteDesktop != nil {
-		registerRemoteDesktopStream(wailsApp, production.Services.RemoteDesktop, liveWork.Load())
+		registerRemoteDesktopStream(wailsApp, production.Services.RemoteDesktop, liveWork.Load(), &service.relays)
 	}
 	registerMobileLifecycle(wailsApp.Event, mobileLifecycleTargets(production.Services))
 	pprofServer, err := pprof.Start(logger.Logger, invocation.PprofAddr)
