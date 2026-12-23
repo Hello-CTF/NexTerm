@@ -94,9 +94,9 @@ var routePolicies = map[string]routePolicy{
 	"POST /share/remote-sessions":              routeClosed,
 	"GET /share/remote-sessions/{id}/feed":     routeClosed,
 	"DELETE /share/remote-sessions/{id}":       routeClosed,
-	"GET /share/transcripts":                   routeClosed,
+	"GET /share/transcripts":                   routeOpen, // names links and holds no content: a share can always be ended
 	"POST /share/transcripts":                  routeClosed,
-	"POST /share/transcripts/{id}/revoke":      routeClosed,
+	"POST /share/transcripts/{id}/revoke":      routeOpen,
 	"GET /share/preview/{token}":               routeOwnCredential, // sharing.Service checks the link's owner
 	"GET /share/replay/{token}":                routeOwnCredential, // static page
 	"GET /share/replay/{token}/data":           routeOwnCredential, // ciphertext; the key is in the URL fragment
