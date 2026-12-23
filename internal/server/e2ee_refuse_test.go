@@ -406,6 +406,24 @@ func TestE2EEAdminResetAuditsKeptData(t *testing.T) {
 	}
 }
 
+// A supporting client learns the mode at sign-in and from /auth/me; other accounts get no such field.
+func TestE2EESessionAnswersNameTheMode(t *testing.T) {
+	for _, test := range []struct{ mode, want string }{{"", ""}, {"enabling", ""}, {"active", "active"}, {"disabling", "disabling"}, {"from-a-later-version", "active"}} {
+		fixture := newE2EEFixture(t, AuthOn)
+		userID, _ := fixture.createKeyedUser(t, "alice")
+		if test.mode != "" {
+			fixture.setMode(t, userID, test.mode)
+		}
+		login := fixture.call(t, http.MethodPost, "/auth/login", oldLoginBody("alice"), nil, "", e2eeClient)
+		me := fixture.call(t, http.MethodGet, "/auth/me", nil, captureSession(t, login), "", nil)
+		for name, call := range map[string]accountCall{"login": login, "me": me} {
+			if got, sent := call.body["e2ee_mode"]; call.status != http.StatusOK || sent != (test.want != "") || sent && got != test.want {
+				t.Errorf("mode %q: %s = %d %v", test.mode, name, call.status, call.body)
+			}
+		}
+	}
+}
+
 // Ordinary and enabling accounts keep working with released clients.
 func TestE2EEOrdinaryAccountsAreUnchanged(t *testing.T) {
 	for _, mode := range []string{"", "enabling"} {

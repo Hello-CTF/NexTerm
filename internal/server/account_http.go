@@ -272,6 +272,8 @@ type accountSessionView struct {
 	SessionTag string `json:"session_tag"`
 	// MFARequired delivers the mfa_required policy with the session, letting the frontend gate unbound sessions into forced binding.
 	MFARequired bool `json:"mfa_required"`
+	// E2EEMode is sent only for an end-to-end encrypted account, so nothing changes for ordinary ones.
+	E2EEMode string `json:"e2ee_mode,omitempty"`
 }
 
 func (s *Server) newAccountSessionView(r *http.Request, user *account.User, sessionID string) (accountSessionView, error) {
@@ -289,7 +291,15 @@ func (s *Server) newAccountSessionView(r *http.Request, user *account.User, sess
 	if err != nil {
 		return accountSessionView{}, err
 	}
-	return accountSessionView{User: view, CSRFToken: csrfToken, SessionTag: accountSessionTag(sessionID), MFARequired: required}, nil
+	session := accountSessionView{User: view, CSRFToken: csrfToken, SessionTag: accountSessionTag(sessionID), MFARequired: required}
+	mode, err := s.accounts.E2EEMode(r.Context(), user.ID)
+	if err != nil {
+		return accountSessionView{}, err
+	}
+	if mode.Encrypted() {
+		session.E2EEMode = string(mode)
+	}
+	return session, nil
 }
 
 // accountSessionTag is a one-way tag of the session ID. Unlike the CSRF token
