@@ -1570,7 +1570,7 @@ describe("Device management view - remote terminal switch and version note", () 
 
     for (const name of ["granted-01", "linux-01"]) expect(cardWith(name)?.textContent).not.toContain("Full Disk Access");
     const card = cardWith("denied-01");
-    expect(card?.textContent).toContain("has not given the device agent Full Disk Access");
+    expect(card?.textContent).toContain("has not given nexterm-agent Full Disk Access");
     expect(card?.textContent).not.toContain(path);
     click([...(card?.querySelectorAll("button") ?? [])].find((button) => button.textContent === "How to fix") as HTMLButtonElement);
     await flushUntil(() => cardWith("denied-01")?.textContent?.includes(path) ?? false);

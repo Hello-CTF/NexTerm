@@ -300,3 +300,52 @@ func TestSyncMapsServerFailureShape(t *testing.T) {
 		t.Fatal("isForbidden must recognize the mapped failure")
 	}
 }
+
+// Servers released before the disk access report refuse a sync that carries it; the rest of the report must arrive.
+func TestSyncReachesAServerThatRefusesUnknownFields(t *testing.T) {
+	var requests, reported atomic.Int32
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		requests.Add(1)
+		var body struct {
+			DeviceID     string          `json:"device_id"`
+			Secret       string          `json:"secret"`
+			Sample       json.RawMessage `json:"sample"`
+			ServiceState *struct {
+				Installed       bool   `json:"installed"`
+				Enabled         bool   `json:"enabled"`
+				Active          bool   `json:"active"`
+				LastReconcileAt int64  `json:"last_reconcile_at"`
+				LastError       string `json:"last_error"`
+			} `json:"service_state"`
+		}
+		decoder := json.NewDecoder(r.Body)
+		decoder.DisallowUnknownFields()
+		if err := decoder.Decode(&body); err != nil {
+			w.WriteHeader(http.StatusBadRequest)
+			_, _ = w.Write([]byte(`{"ok":false,"error":{"code":"bad_param","message":"unknown field"}}`))
+			return
+		}
+		if body.ServiceState != nil && body.ServiceState.Installed && body.ServiceState.LastError == "unit failed" {
+			reported.Add(1)
+		}
+		_, _ = w.Write([]byte(`{"terminal_enabled":true}`))
+	}))
+	defer server.Close()
+	client, err := NewEndpointClient(BaseURLEntry{URL: server.URL})
+	if err != nil {
+		t.Fatal(err)
+	}
+	state := &ServiceState{Installed: true, LastError: "unit failed", FullDiskAccess: FullDiskAccessDenied, Executable: "/a/nexterm-agent"}
+	for range 2 {
+		response, err := client.Sync(t.Context(), SyncRequest{DeviceID: "d", Secret: "s", ServiceState: state})
+		if err != nil || !response.TerminalEnabled {
+			t.Fatalf("sync = %+v %v", response, err)
+		}
+	}
+	if requests.Load() != 3 || reported.Load() != 2 {
+		t.Fatalf("%d requests, %d reports; want one refused request and two reports", requests.Load(), reported.Load())
+	}
+	if state.FullDiskAccess != FullDiskAccessDenied {
+		t.Fatal("the caller's state was changed")
+	}
+}

@@ -85,7 +85,7 @@ func TestAgentSyncRecordsMetricsAndState(t *testing.T) {
 	response := f.call(t, "POST", "/agent/sync", map[string]any{
 		"device_id": deviceID, "secret": secret,
 		"sample":        map[string]any{"ts": time.Now().UnixMilli(), "cpu_pct": 12.5, "mem_used": 100, "mem_total": 200, "disk_used": 300, "disk_total": 400, "uptime_s": 42},
-		"service_state": map[string]any{"installed": true, "enabled": true, "active": true, "full_disk_access": "denied", "executable": "/Users/a/.local/bin/nexterm-agent"},
+		"service_state": map[string]any{"installed": true, "enabled": true, "active": true, "full_disk_access": "denied", "executable": "/Users/a/.local/bin/nexterm-agent", "field_of_a_later_release": 1},
 	}, nil, "")
 	if response.status != http.StatusOK {
 		t.Fatalf("sync: HTTP %d %v", response.status, response.body)

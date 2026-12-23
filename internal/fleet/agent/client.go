@@ -3,11 +3,14 @@ package agent
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
 	"net/url"
 	"strings"
+	"sync/atomic"
+	"time"
 )
 
 const maxResponseBody = 1 << 20
@@ -37,10 +40,16 @@ func (e *ServerError) forbidden() bool {
 	return e.Status == http.StatusForbidden
 }
 
+// plainSyncFor is how long a server that refused the optional sync fields is not offered them, so it gets them after
+// its own upgrade without a refused request on every sync.
+const plainSyncFor = time.Hour
+
 type EndpointClient struct {
 	entry BaseURLEntry
 	base  string
 	http  *http.Client
+	// plainSyncUntil is when to offer the server the optional sync fields again, in Unix nanoseconds.
+	plainSyncUntil atomic.Int64
 }
 
 func NewEndpointClient(entry BaseURLEntry) (*EndpointClient, error) {
@@ -170,9 +179,28 @@ type SyncResponse struct {
 	TerminalEnabled   bool  `json:"terminal_enabled"`
 }
 
+// Sync reports the device. Servers up to 2.0.1-rc.3 refuse a request with fields they do not know, so a refused
+// request is repeated without the disk access report, and the report is left out for a while.
 func (c *EndpointClient) Sync(ctx context.Context, request SyncRequest) (*SyncResponse, error) {
+	optional := request.ServiceState != nil && (request.ServiceState.FullDiskAccess != "" || request.ServiceState.Executable != "")
+	plain := func() {
+		state := *request.ServiceState
+		state.FullDiskAccess, state.Executable = "", ""
+		request.ServiceState, optional = &state, false
+	}
+	if optional && time.Now().UnixNano() < c.plainSyncUntil.Load() {
+		plain()
+	}
 	var response SyncResponse
-	if err := c.doJSON(ctx, http.MethodPost, PathSync, request, &response); err != nil {
+	err := c.doJSON(ctx, http.MethodPost, PathSync, request, &response)
+	var refused *ServerError
+	if optional && errors.As(err, &refused) && refused.Status == http.StatusBadRequest {
+		plain()
+		if err = c.doJSON(ctx, http.MethodPost, PathSync, request, &response); err == nil {
+			c.plainSyncUntil.Store(time.Now().Add(plainSyncFor).UnixNano())
+		}
+	}
+	if err != nil {
 		return nil, err
 	}
 	return &response, nil

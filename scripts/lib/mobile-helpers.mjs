@@ -4,6 +4,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { helperTargets } from "../../.github/scripts/helper-matrix.mjs";
 import { readHostHelperProtocolMetadata } from "../../.github/scripts/helper-metadata.mjs";
+import { requiredSignatureProblems } from "./macos-signing.mjs";
 import { binaryManifestProblems, helperMetadataManifestProblems, loadManifest } from "./build-manifest.mjs";
 
 export const MOBILE_HELPER_BUNDLE_PATH = "internal/helperbundle/helpers.bundle";
@@ -31,6 +32,7 @@ export function helperProblems({ helpersDir, version, commit, protocol }) {
     problems.push(...[
       ...binaryManifestProblems({ manifest, file, expect }),
       ...helperMetadataManifestProblems({ manifest, goos: target.os, goarch: target.arch, protocol }),
+      ...requiredSignatureProblems({ file, kind: "helper", goos: target.os }),
     ].map((problem) => `${target.name}: ${problem}`));
   }
   return problems;
