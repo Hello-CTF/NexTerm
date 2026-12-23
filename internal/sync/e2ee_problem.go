@@ -251,7 +251,7 @@ func e2eeProblemOf(err error) *E2EEProblem {
 	switch {
 	case errors.As(err, &known):
 		found := problem(known.reason, known.cause.Message)
-		found.MemberID = known.memberID
+		found.MemberID, found.State = known.memberID, e2eeStateOf(err)
 		return found
 	case errors.As(err, &unanswered):
 		return problem(E2EEReasonUnconfirmed, msg.T("The answer of the server was lost, so it is not known whether the change took effect. Try again to find out, and keep both account keys until then."))
