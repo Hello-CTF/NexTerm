@@ -36,6 +36,7 @@ vi.mock("../../ipc/commands", async (importOriginal) => {
 vi.mock("../../app/preferences", () => ({
   createHttpPreferenceStore: vi.fn(() => ({})),
   registerAccountPreferenceStore: mocks.registerStore,
+  terminalDefaultUsesAccount: () => false,
 }));
 
 function Probe() {

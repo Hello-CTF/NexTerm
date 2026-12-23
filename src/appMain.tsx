@@ -20,6 +20,7 @@ import { onRemoteChange } from "./app/layout";
 import { applyBackendPlatform, setLocalWindowsBuild } from "./app/platform";
 import { isMobileShell } from "./app/shell";
 import { installFoldPosture } from "./app/foldPosture";
+import { resetScreenProtect } from "./app/screenProtect";
 import { installDisabledReasonTap } from "./app/disabledReason";
 import { installLongPressContextMenu } from "./app/longPress";
 import { installAndroidBack, isAndroidUserAgent } from "./app/androidBack";
@@ -43,6 +44,7 @@ const queryClient = new QueryClient({
 });
 
 bindTransferQueryClient(queryClient);
+resetScreenProtect();
 
 const eventVersions = new EventVersionGate();
 

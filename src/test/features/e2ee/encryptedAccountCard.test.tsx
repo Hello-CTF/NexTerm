@@ -495,8 +495,7 @@ describe("this device is new", () => {
     mocks.api.pairCode.mockResolvedValue({ pairing: flow({ approver: false, state: "waiting", label: "Work laptop", fingerprint: FINGERPRINT }) });
     await choose("Use a short code");
     expect(mocks.api.pairCode).toHaveBeenCalledWith({ label: "Work laptop" });
-    expect(text()).toContain("choose the newest entry");
-    expect(text()).toContain("calls itself \"Work laptop\"");
+    expect(text()).toContain("choose \"Work laptop\"");
     mocks.api.pairPoll.mockResolvedValue({ pairing: flow({ approver: false, state: "show_code", label: "Work laptop", code: "12345678", fingerprint: FINGERPRINT }) });
     await advance(2000);
     expect(dialog()!.querySelector(".nx-e2ee-code")!.textContent).toBe("12345678");
@@ -678,6 +677,27 @@ describe("account key and removal", () => {
     act(() => setHidden(false));
     await advance();
     expect(mocks.copy).toHaveBeenLastCalledWith("");
+  });
+
+  it("gives a second copy its own minute and tries again when the clipboard could not be read", async () => {
+    await mountCard("active");
+    await press("Replace the account key…", view!.container);
+    await press("Create a new account key");
+    await press("Copy");
+    await advance(40_000);
+    await press("Copy");
+    mocks.read.mockResolvedValue(KEY);
+    await advance(30_000);
+    expect(mocks.read).not.toHaveBeenCalled();
+    mocks.read.mockRejectedValueOnce(new Error("not in front"));
+    await advance(30_000);
+    expect(mocks.copy).toHaveBeenCalledTimes(2);
+    act(() => void window.dispatchEvent(new Event("focus")));
+    await advance();
+    expect(mocks.copy).toHaveBeenLastCalledWith("");
+    act(() => void window.dispatchEvent(new Event("focus")));
+    await advance();
+    expect(mocks.read).toHaveBeenCalledTimes(2);
   });
 
   it("protects the screen exactly while the key is shown", async () => {

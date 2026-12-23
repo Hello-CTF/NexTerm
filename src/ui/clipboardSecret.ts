@@ -26,27 +26,47 @@ function mark(text: string): string {
   return `${text.length}:${4294967296 * (2097151 & b) + (a >>> 0)}`;
 }
 
+let stopPending: (() => void) | undefined;
+
 /**
  * Copies a secret and clears the clipboard a minute later if it still holds it. The timer keeps a hash, not the text.
- * Android lets only the app in front read the clipboard, so a hidden app does it when it returns. A clipboard history
- * and a clipboard shared with other devices are out of reach.
+ * Android and some desktops let only the app in front read the clipboard, so a failed attempt is repeated when the app
+ * returns to the front. A clipboard history and a clipboard shared with other devices are out of reach.
  */
 export async function copySecretText(text: string): Promise<void> {
   await copyText(text);
+  stopPending?.(); // A new copy has its own minute.
   if (!clearsSecretCopies()) return;
   const copied = mark(text);
+  const stop = () => {
+    clearTimeout(timer);
+    window.removeEventListener("focus", attempt);
+    document.removeEventListener("visibilitychange", attempt);
+    if (stopPending === stop) stopPending = undefined;
+  };
   const clear = async () => {
     if (document.hidden) return;
-    document.removeEventListener("visibilitychange", onVisible);
+    let now: string;
     try {
-      if (mark(await readText()) === copied) await copyText("");
+      now = await readText();
     } catch {
-      // Nothing more can be done; the text next to the copy button tells the user about it.
+      return; // Tried again when the app comes to the front.
     }
+    if (stopPending !== stop) return;
+    if (mark(now) === copied) {
+      try {
+        await copyText("");
+      } catch {
+        return;
+      }
+    }
+    stop();
   };
-  const onVisible = () => void clear();
-  setTimeout(() => {
-    document.addEventListener("visibilitychange", onVisible);
-    void clear();
+  const attempt = () => void clear();
+  const timer = setTimeout(() => {
+    window.addEventListener("focus", attempt);
+    document.addEventListener("visibilitychange", attempt);
+    attempt();
   }, CLEAR_AFTER_MS);
+  stopPending = stop;
 }
