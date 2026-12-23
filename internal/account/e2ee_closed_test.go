@@ -3,11 +3,21 @@ package account
 import (
 	"context"
 	"errors"
+	"strings"
 	"testing"
 
 	"github.com/Hello-CTF/NexTerm/internal/dbtest"
 	"github.com/Hello-CTF/NexTerm/internal/store"
 )
+
+// The web page tells these refusals from other forbidden answers by this phrase.
+func TestEncryptedAccountRefusalsNameTheReason(t *testing.T) {
+	for _, err := range []error{ErrE2EEAccount, ErrE2EEServerClosed} {
+		if !strings.Contains(err.Error(), "end-to-end encrypted") {
+			t.Errorf("refusal %q does not say that the account is end-to-end encrypted", err)
+		}
+	}
+}
 
 func TestSessionClosureDatabase(t *testing.T) {
 	database := dbtest.NewFixture(t).OpenStore(t)
