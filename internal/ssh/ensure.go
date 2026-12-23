@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"log/slog"
 	"path"
 	"path/filepath"
 	"strconv"
@@ -140,6 +141,11 @@ func (r *Resolver) ensureOnHostWithClient(ctx context.Context, host Host, client
 			return daemon, nil
 		}
 		lastErr = cycleErr
+		if errors.Is(operationCtx.Err(), context.Canceled) && !errors.Is(cycleErr, context.Canceled) {
+			// Stopping an upload also fails its reads and writes; the cancellation is the cause to report.
+			cycleErr = fmt.Errorf("%w: %v", context.Canceled, cycleErr)
+			lastErr = cycleErr
+		}
 		if operationCtx.Err() != nil || attempt == maxEnsureAttempts || permanentHelperFailure(cycleErr) {
 			r.reportProgress(attemptCtx, HelperProgress{Step: helperProgressSteps, Stage: "failed", Done: true, Cause: cycleErr.Error()})
 			return daemon, lastErr
@@ -690,6 +696,7 @@ func (r *Resolver) awaitUnreachableDaemon(ctx context.Context, host Host, locati
 // of binaries, PATH and the cached helper that reaches it. bridged reports
 // that some binary ran a bridge which then failed to reach a helper.
 func (r *Resolver) probeRunningBinaries(ctx context.Context, host Host, location deploymentLocation, source *UploadSource, binaries []string) (connection *daemonConnection, bridged bool, err error) {
+	running := len(binaries) > 0
 	binaries = append(binaries, lookupPathBinaries(ctx, host, location.target)...)
 	if source != nil && source.ValidateForTarget(location.target) == nil {
 		if cached, err := location.paths.Helper(source.Digest); err == nil {
@@ -704,6 +711,12 @@ func (r *Resolver) probeRunningBinaries(ctx context.Context, host Host, location
 	}
 	seen := make(map[string]bool)
 	var lastErr error
+	reject := func(binary string, cause error) {
+		lastErr = cause
+		if running && ctx.Err() == nil {
+			logRejectedHelper(ctx, location, binary, cause)
+		}
+	}
 	for _, binary := range binaries {
 		if seen[binary] {
 			continue
@@ -711,12 +724,12 @@ func (r *Resolver) probeRunningBinaries(ctx context.Context, host Host, location
 		seen[binary] = true
 		r.reportProgress(ctx, HelperProgress{Step: 2, Stage: "probe", Path: binary})
 		if err := probeTargetBinary(ctx, host, location.target, binary); err != nil {
-			lastErr = err
+			reject(binary, err)
 			continue
 		}
 		if source != nil && strings.Contains(binary, strings.ToLower(source.Digest)) {
 			if err := verifyTargetBinary(ctx, host, location.target, binary, source.Digest); err != nil {
-				lastErr = err
+				reject(binary, err)
 				continue
 			}
 		}
@@ -726,7 +739,8 @@ func (r *Resolver) probeRunningBinaries(ctx context.Context, host Host, location
 			if daemonRefusal(err) {
 				return nil, true, fmt.Errorf("%w: running supervisor daemon is incompatible or owns different state; refusing to replace it: %w", durable.ErrUnavailable, err)
 			}
-			lastErr, bridged = err, true
+			reject(binary, err)
+			bridged = true
 			continue
 		}
 		metadata, known, err := r.remoteClient(daemon).RuntimeMetadata(ctx)
@@ -737,6 +751,17 @@ func (r *Resolver) probeRunningBinaries(ctx context.Context, host Host, location
 		return &daemonConnection{daemon: daemon, metadata: metadata, known: known, running: true}, true, nil
 	}
 	return nil, bridged, lastErr
+}
+
+// logRejectedHelper records, once per cause and ensure cycle, why a binary did not reach the helper that runs on the
+// host. The data root is left out, because it names the account.
+func logRejectedHelper(ctx context.Context, location deploymentLocation, binary string, cause error) {
+	reason := strings.ReplaceAll(cause.Error(), location.target.DataRoot, "<data root>")
+	if !cycleCacheFrom(ctx).firstReport(binary + "\x00" + reason) {
+		return
+	}
+	slog.Warn("a running persistent terminal component was not reachable through this binary",
+		"binary", remoteTargetBase(location.target, binary), "error", reason)
 }
 
 func newTargetDaemon(host Host, location deploymentLocation, binary string) *Daemon {
@@ -1017,6 +1042,23 @@ func (r *Resolver) updateRunningDaemon(ctx context.Context, host Host, location 
 		current.daemon.Update.Reason = "running helper version is not provable; compatible daemon retained"
 		return current.daemon, nil
 	}
+	deferUpdate := func(kind HelperDeferReason, reason string) (*Daemon, error) {
+		current.daemon.Update.Deferred = true
+		current.daemon.Update.DeferReason = kind
+		current.daemon.Update.Reason = reason
+		r.reportProgress(ctx, HelperProgress{Step: 5, Stage: "deferred", Cause: reason, Path: current.daemon.StateDir})
+		return current.daemon, nil
+	}
+	// A busy helper cannot be replaced yet, so nothing is uploaded that the caller would wait for in vain. The
+	// checks after the upload stay: terminals may start while it runs.
+	check, err := r.updateIdleAllowed(ctx, current.daemon, options)
+	if err != nil {
+		return nil, err
+	}
+	if !check.allowed {
+		current.daemon.Update.WaitingForIdle = true
+		return deferUpdate(check.deferReason, check.reason)
+	}
 	r.reportProgress(ctx, HelperProgress{Step: 4, Stage: "install_update", Path: location.paths.BinDir})
 	candidate, err := r.installTargetHelper(ctx, host, location, *source)
 	if err != nil {
@@ -1041,17 +1083,10 @@ func (r *Resolver) updateRunningDaemon(ctx context.Context, host Host, location 
 		}
 	}()
 
-	deferUpdate := func(kind HelperDeferReason, reason string) (*Daemon, error) {
-		current.daemon.Update.Deferred = true
-		current.daemon.Update.DeferReason = kind
-		current.daemon.Update.Reason = reason
-		r.reportProgress(ctx, HelperProgress{Step: 5, Stage: "deferred", Cause: reason, Path: current.daemon.StateDir})
-		return current.daemon, nil
-	}
 	if err := r.recheckUpdateDaemon(ctx, current.daemon, current.metadata); err != nil {
 		return nil, err
 	}
-	check, err := r.updateIdleAllowed(ctx, current.daemon, options)
+	check, err = r.updateIdleAllowed(ctx, current.daemon, options)
 	if err != nil {
 		return nil, err
 	}
