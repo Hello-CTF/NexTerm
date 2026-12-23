@@ -724,3 +724,32 @@ func TestGridRuntimeSupersededResizeIsNotCancelled(t *testing.T) {
 		})
 	}
 }
+
+// The channel a reconnect gives up may never answer, so waiting for its resize would hold the reconnect up.
+func TestGridRuntimeReconnectGivesUpAnUnansweredResize(t *testing.T) {
+	for _, hidden := range []bool{false, true} {
+		manager, connector, _, session := openGridTestSession(t, make(chan ControlEvent, 32))
+		tab := openTestTab(t, manager, session, "client-a", "a-1")
+		started := make(chan struct{})
+		connector.transport(0).channel(0).resizeHook = func(ctx context.Context, _, _ uint32) error {
+			close(started)
+			<-ctx.Done()
+			return ctx.Err()
+		}
+		result := resizeAsync(manager, tab.ID, "client-a", 95, 35)
+		<-started
+		if hidden {
+			if err := manager.SetVisible(tab.ID, false); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if err := manager.Reconnect(context.Background(), session.ID); err != nil {
+			t.Fatal(err)
+		}
+		select {
+		case <-result:
+		case <-time.After(5 * time.Second):
+			t.Fatalf("hidden=%v: the resize on the old channel is still waited for", hidden)
+		}
+	}
+}

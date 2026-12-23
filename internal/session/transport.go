@@ -1,6 +1,7 @@
 package session
 
 import (
+	"context"
 	"sync"
 	"sync/atomic"
 
@@ -37,6 +38,11 @@ func (t *transportHandle) IsAlive() bool {
 
 type channelHandle struct {
 	base.Channel
+	// attached ends when a reconnect or disconnect gives the channel up;
+	// requests on it need not be waited for any longer.
+	attached context.Context
+	abandon  context.CancelFunc
+
 	mu       sync.Mutex
 	complete bool
 	err      error
@@ -50,7 +56,8 @@ type channelHandle struct {
 }
 
 func newChannelHandle(channel base.Channel) *channelHandle {
-	return &channelHandle{Channel: channel}
+	attached, abandon := context.WithCancel(context.Background())
+	return &channelHandle{Channel: channel, attached: attached, abandon: abandon}
 }
 
 func (c *channelHandle) Close() error {

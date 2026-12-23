@@ -963,6 +963,7 @@ func (s *Session) detachChannelsLocked() []*channelHandle {
 			tab.cancelPump()
 		}
 		if tab.channel != nil {
+			tab.channel.abandon()
 			channels = append(channels, tab.channel)
 			tab.channel = nil
 		}
