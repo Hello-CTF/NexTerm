@@ -88,6 +88,11 @@ func e2eeStateOf(err error) E2EEState {
 	return ""
 }
 
+// errE2EEConflicts is the cause of giving up after other devices changed the account again and again.
+var errE2EEConflicts = errors.New("too many conflicting changes of an encrypted account")
+
+var errE2EENewerVersion = errors.New("encrypted account changed by a newer version")
+
 func e2eeNewerVersion() error {
-	return ipc.NewError(ipc.CodeUnsupported, msg.T("This end-to-end encrypted account was changed by a newer version of NexTerm. Update NexTerm on this device."))
+	return ipc.WrapError(ipc.CodeUnsupported, msg.T("This end-to-end encrypted account was changed by a newer version of NexTerm. Update NexTerm on this device."), errE2EENewerVersion)
 }

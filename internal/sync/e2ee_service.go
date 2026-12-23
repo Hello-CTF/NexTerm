@@ -90,7 +90,7 @@ func (s *Service) withEncrypted(ctx context.Context, fn func(config RemoteConfig
 				return err
 			}
 		}
-		return ipc.NewError(ipc.CodeForbidden, msg.T("Too many sync conflicts; try again later"))
+		return ipc.WrapError(ipc.CodeForbidden, msg.T("Too many sync conflicts; try again later"), errE2EEConflicts)
 	})
 }
 
@@ -414,46 +414,70 @@ func (s *Service) E2EESnapshot(ctx context.Context) (state *e2ee.State, device *
 // the call succeeds if the entry is there. An error after a failed look at the log leaves the outcome open; the next
 // E2EESnapshot shows it.
 func (s *Service) E2EEChangeLog(ctx context.Context, build func(*e2ee.State, *e2ee.Keyring, *e2ee.Device) (*e2ee.Change, string, error)) error {
+	return s.changeLog(ctx, func(state *e2ee.State, keys *e2ee.Keyring, device *e2ee.Device) (e2eeStep, error) {
+		change, resetTokenHash, err := build(state, keys, device)
+		return e2eeStep{change: change, resetTokenHash: resetTokenHash}, err
+	})
+}
+
+// e2eeUnanswered marks an error after which a sent change may have taken effect.
+type e2eeUnanswered struct{ error }
+
+func (e *e2eeUnanswered) Unwrap() error { return e.error }
+
+// changeLog is E2EEChangeLog for several entries that count together, with e2eeStep.before. A step without a change
+// means that the log already says what the caller wants; a reset token hash in it is the one of the current account key.
+func (s *Service) changeLog(ctx context.Context, build func(*e2ee.State, *e2ee.Keyring, *e2ee.Device) (e2eeStep, error)) error {
 	type sentChange struct {
 		entry          []byte
 		resetTokenHash string
 	}
 	var sent []sentChange
 	return s.withEncrypted(ctx, func(config RemoteConfig, session *remoteSession, a *encryptedAccount) error {
+		keepHash := func(resetTokenHash string) error {
+			if resetTokenHash == "" || resetTokenHash == a.device.resetTokenHash {
+				return nil
+			}
+			next := *a.device
+			next.resetTokenHash = resetTokenHash
+			if err := a.save(ctx, e2eeSave{previous: a.device, next: &next}); err != nil {
+				return err
+			}
+			a.device = &next
+			return nil
+		}
 		applied := func() (bool, error) {
 			if err := session.verify(ctx, config, session); err != nil {
 				return false, err
 			}
 			for _, change := range sent {
-				if !slices.ContainsFunc(a.device.log, func(entry []byte) bool { return bytes.Equal(entry, change.entry) }) {
-					continue
+				if slices.ContainsFunc(a.device.log, func(entry []byte) bool { return bytes.Equal(entry, change.entry) }) {
+					err := keepHash(change.resetTokenHash)
+					return err == nil, err
 				}
-				if change.resetTokenHash == "" || change.resetTokenHash == a.device.resetTokenHash {
-					return true, nil
-				}
-				next := *a.device
-				next.resetTokenHash = change.resetTokenHash
-				if err := a.save(ctx, e2eeSave{previous: a.device, next: &next}); err != nil {
-					return false, err
-				}
-				a.device = &next
-				return true, nil
 			}
 			return false, nil
 		}
 		if done, err := applied(); err != nil || done {
 			return err
 		}
-		change, resetTokenHash, err := build(a.device.state, a.keys, a.device.device)
+		step, err := build(a.device.state, a.keys, a.device.device)
 		if err != nil {
 			return err
 		}
-		sent = append(sent, sentChange{change.Entry, resetTokenHash})
-		_, commitErr := a.commit(ctx, e2eeStep{change: change, resetTokenHash: resetTokenHash})
+		if step.change == nil {
+			return keepHash(step.resetTokenHash)
+		}
+		sent = append(sent, sentChange{step.change.Entry, step.resetTokenHash})
+		_, commitErr := a.commit(ctx, step)
 		if commitErr == nil || errors.Is(commitErr, errHeadMismatch) || errors.Is(commitErr, errSessionExpired) {
 			return commitErr
 		}
-		if done, err := applied(); err == nil && done {
+		done, err := applied()
+		switch {
+		case err != nil:
+			return &e2eeUnanswered{commitErr}
+		case done:
 			return nil
 		}
 		return commitErr

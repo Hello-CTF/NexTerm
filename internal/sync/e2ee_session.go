@@ -422,7 +422,9 @@ type e2eeAnswer struct {
 	state    *e2ee.State
 	chain    *e2ee.Chain
 	manifest []byte
-	last     E2EEStateResponse
+	// manifests are those the chain took, in order.
+	manifests [][]byte
+	last      E2EEStateResponse
 }
 
 // fetchState reads the log after the known entries and the manifests after version. The last page is one snapshot of
@@ -476,6 +478,9 @@ func (a *encryptedAccount) fetchState(ctx context.Context, log [][]byte, state *
 				}
 			}
 			answer.manifest = manifest.Manifest
+			if chain != nil {
+				answer.manifests = append(answer.manifests, manifest.Manifest)
+			}
 		}
 		complete := !response.LogMore && !response.ManifestsMore && int64(len(answer.log)) == response.LogLength &&
 			(chain == nil || version == response.ManifestVersion)
@@ -667,8 +672,10 @@ func (a *encryptedAccount) remove(ctx context.Context, knownHead, id, blobHash s
 
 // e2eeStep is one signed change of the account. Ids are wire ids.
 type e2eeStep struct {
-	objects        []WireObject
-	deletes        []string
+	objects []WireObject
+	deletes []string
+	// before are the log entries that change builds on; the server takes all of them or none.
+	before         [][]byte
 	change         *e2ee.Change
 	resetTokenHash string
 }
@@ -701,8 +708,9 @@ func (a *encryptedAccount) commit(ctx context.Context, step e2eeStep) (*E2EEComm
 		request.ResetTokenHash = cmp.Or(step.resetTokenHash, a.refill.resetTokenHash)
 	}
 	if step.change != nil {
-		request.Log = append(slices.Clip(request.Log), step.change.Entry)
-		next.state, next.log, keys = step.change.State, append(slices.Clip(next.log), step.change.Entry), step.change.Keys
+		entries := append(slices.Clip(step.before), step.change.Entry)
+		request.Log = append(slices.Clip(request.Log), entries...)
+		next.state, next.log, keys = step.change.State, append(slices.Clip(next.log), entries...), step.change.Keys
 		next.resetTokenHash = cmp.Or(step.resetTokenHash, next.resetTokenHash)
 	}
 	if a.refill != nil {
