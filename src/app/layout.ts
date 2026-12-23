@@ -607,7 +607,8 @@ let saveErrorNotified = false;
 let fetchInFlight = false;
 let writing = false;
 let dirty = false;
-let remoteEventDuringWrite = false;
+// The highest layout revision announced while a save was on its way; null when none was.
+let revisionDuringWrite: number | null = null;
 let pendingRemoteRev: number | null = null;
 let deviceStorageKey = deviceLayoutStorageKey(layoutAccountId());
 let pendingDeviceLayout: DeviceLayoutState | null = null;
@@ -1346,10 +1347,12 @@ export async function flushLayout(): Promise<void> {
   } finally {
     writing = false;
   }
-  if (remoteEventDuringWrite) {
-    remoteEventDuringWrite = false;
+  // The server also announces this client's own save, usually before it answers it: only a newer revision is news.
+  const announced = revisionDuringWrite;
+  revisionDuringWrite = null;
+  if (announced !== null && announced > revision) {
     if (fetchInFlight) {
-      pendingRemoteRev = Number.MAX_SAFE_INTEGER;
+      pendingRemoteRev = Math.max(pendingRemoteRev ?? announced, announced);
     } else {
       await pullLatest("remote");
     }
@@ -1415,7 +1418,7 @@ export function advanceLayoutAccount(): void {
   baseInitialized = false;
   conflictCount = 0;
   dirty = false;
-  remoteEventDuringWrite = false;
+  revisionDuringWrite = null;
   pendingRemoteRev = null;
   retryCount = 0;
   saveErrorNotified = false;
@@ -1449,7 +1452,7 @@ export function resetLayoutSyncForTest(): void {
   fetchInFlight = false;
   writing = false;
   dirty = false;
-  remoteEventDuringWrite = false;
+  revisionDuringWrite = null;
   pendingRemoteRev = null;
   pendingDeviceLayout = null;
   pendingDeviceLayoutLoaded = false;
@@ -1484,16 +1487,14 @@ export function onRemoteChange(payload: { revision?: number } | null) {
   const rev = payload?.revision;
   if (typeof rev === "number" && rev <= revision) return;
   conflictCount = 0;
+  // An event without a revision may be about anything, so it always leads to a pull.
+  const announced = typeof rev === "number" ? rev : Number.MAX_SAFE_INTEGER;
   if (writing) {
-    remoteEventDuringWrite = true;
+    revisionDuringWrite = Math.max(revisionDuringWrite ?? announced, announced);
     return;
   }
   if (fetchInFlight) {
-    if (typeof rev === "number") {
-      pendingRemoteRev = pendingRemoteRev === null ? rev : Math.max(pendingRemoteRev, rev);
-    } else {
-      pendingRemoteRev = Number.MAX_SAFE_INTEGER;
-    }
+    pendingRemoteRev = Math.max(pendingRemoteRev ?? announced, announced);
     return;
   }
   void pullLatest("remote");
