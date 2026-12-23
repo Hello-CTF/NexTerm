@@ -99,6 +99,7 @@ import { LocalShellFields } from "./LocalShellFields";
 import { formatShellArgs, parseShellArgs, readShellArgs, shellArgsError } from "./shellArgs";
 import {
   GroupDefaultsFields,
+  editedGroupDefaults,
   groupDefaultsFrom,
   groupDefaultsRequest,
   inheritanceChangesOnMove,
@@ -2866,11 +2867,16 @@ export function AssetEditor({
         const hasDefaults = Object.values(defaults).some((value) => !!value);
         // Sync may fill in a parent or a default that was missing when the editor opened. An edit sends only what was
         // changed here, so saving does not remove it again.
-        const unchanged = initialGroup && JSON.stringify(defaults) === JSON.stringify(groupDefaultsRequest(groupDefaultsFrom(initialGroup)));
         if (initialGroup) {
-          await assetApi.groupUpdate(initialGroup.id, name, (initialGroup.parentId ?? null) === groupId ? undefined : groupId, unchanged ? undefined : defaults);
-        }
-        else if (groupId) await (hasDefaults ? assetApi.groupCreate(name, groupId, defaults) : assetApi.groupCreate(name, groupId));
+          const opened = groupDefaultsRequest(groupDefaultsFrom(initialGroup));
+          let changed: typeof defaults | undefined;
+          if (JSON.stringify(defaults) !== JSON.stringify(opened)) {
+            const now = (await assetApi.groupList()).find((group) => group.id === initialGroup.id) ?? initialGroup;
+            if (stale()) return;
+            changed = editedGroupDefaults(opened, defaults, groupDefaultsRequest(groupDefaultsFrom(now)));
+          }
+          await assetApi.groupUpdate(initialGroup.id, name, (initialGroup.parentId ?? null) === groupId ? undefined : groupId, changed);
+        } else if (groupId) await (hasDefaults ? assetApi.groupCreate(name, groupId, defaults) : assetApi.groupCreate(name, groupId));
         else await (hasDefaults ? assetApi.groupCreate(name, undefined, defaults) : assetApi.groupCreate(name));
         if (stale()) return;
         onSaved();
@@ -3045,15 +3051,14 @@ export function AssetEditor({
         note,
       };
       // The group or the credential may have been missing when the editor opened and arrive by sync before the save.
-      // One that is still empty is not sent, unless the way to authenticate changed.
+      // One that was empty and still is, is not sent.
       const { groupId: savedGroupId, credId: savedCredId, ...others } = fields;
-      const sameAuth = fields.kind === initial?.kind && (fields.authKind ?? "") === (initial?.authKind ?? "") && (fields.keyPath ?? "") === (initial?.keyPath ?? "");
       const saved = initial
         ? await assetApi.update({
             id: initial.id,
             ...others,
             ...(savedGroupId || initial.groupId ? { groupId: savedGroupId } : {}),
-            ...(savedCredId || initial.credId || !sameAuth ? { credId: savedCredId } : {}),
+            ...(savedCredId || initial.credId ? { credId: savedCredId } : {}),
           })
         : await assetApi.create(fields);
       if (stale()) return;

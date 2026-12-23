@@ -136,6 +136,21 @@ export function groupDefaultsRequest(state: GroupDefaultsState): GroupDefaults {
   };
 }
 
+// Saving replaces all defaults of a group, and sync may have filled one in since the editor opened. So a default that
+// was not changed in the editor is taken from the group as it is now.
+export function editedGroupDefaults(opened: GroupDefaults, edited: GroupDefaults, now: GroupDefaults): GroupDefaults {
+  const pick = (field: keyof GroupDefaults) => ((edited[field] ?? "") === (opened[field] ?? "") ? now[field] : edited[field]);
+  const authKind = pick("authKind");
+  return {
+    username: pick("username"),
+    authKind,
+    // Without an authentication method there is no key and no credential.
+    keyPath: authKind ? pick("keyPath") : "",
+    credId: authKind ? pick("credId") : "",
+    jumpAssetId: pick("jumpAssetId"),
+  };
+}
+
 // The Connection defaults section of the group editor. Assets in the group (and its subgroups) that leave a field empty use it.
 export function GroupDefaultsFields({
   value,
