@@ -1,0 +1,157 @@
+import type { SyncEncryptionState } from "../../ipc/types";
+import type { E2EEProblem } from "../../ipc/generated/types";
+import { currentDeviceSignals, isAndroidDevice, isMobileDevice } from "../../app/device";
+import { t, translateMessage } from "../../i18n";
+
+export interface EncryptionStateText {
+  badge: string;
+  tone: "green" | "amber" | "red";
+  /** What happened. */
+  text: string;
+  /** What the user can do now. */
+  next: string;
+  /** This device can ask to be approved. */
+  join?: boolean;
+}
+
+const KEPT = t("The data on this device is kept.");
+
+const STATES: Record<SyncEncryptionState, EncryptionStateText> = {
+  active: {
+    badge: t("On"),
+    tone: "green",
+    text: t("Your data is encrypted before it leaves this device. Only the devices listed here can read it; the server cannot."),
+    next: "",
+  },
+  needs_approval: {
+    badge: t("Approval needed"),
+    tone: "amber",
+    text: t("This account is end-to-end encrypted, and this device cannot read its data yet. Sync has not started."),
+    next: t("Approve this device with another device that already syncs, or type the account key."),
+    join: true,
+  },
+  removed: {
+    badge: t("Removed"),
+    tone: "red",
+    text: t("This device was removed from the encrypted account, so it no longer syncs."),
+    next: t("If you still want to use it here, have it approved again. If you did not remove it, check the device list on another device."),
+    join: true,
+  },
+  switched_elsewhere: {
+    badge: t("Approval needed"),
+    tone: "amber",
+    text: t("The server shows this account as encrypted with the keys of another device. Sync has stopped."),
+    next: t("If you turned encryption on there, have this device approved by it. If you did not, the server may be wrong: keep the keys on this device and ask whoever runs the server."),
+    join: true,
+  },
+  rollback: {
+    badge: t("Sync stopped"),
+    tone: "red",
+    text: t("The server sent data that your devices did not write. NexTerm did not use it and stopped syncing."),
+    next: t("Ask whoever runs the server what changed. Do not type your account key until this is explained. Sync continues when the server shows the right data again."),
+  },
+  restored: {
+    badge: t("Sync stopped"),
+    tone: "amber",
+    text: t("The server shows an older or different copy of your data than this device has already seen. This happens after a backup was restored, but also when someone tampers with the server."),
+    next: t("Ask whoever runs the server whether a backup was restored. If not, change your sign-in password and stop using this server."),
+  },
+  downgraded: {
+    badge: t("Sync stopped"),
+    tone: "red",
+    text: t("This account is encrypted, but the server says that it is not. NexTerm sent nothing and stopped syncing."),
+    next: t("Ask whoever runs the server what changed. If it cannot be explained, do not trust this server."),
+  },
+  disabled: {
+    badge: t("Turned off elsewhere"),
+    tone: "amber",
+    text: t("Encryption was turned off for this account on another device. This device stopped syncing, because the server could read its data from now on."),
+    next: t("Check that you turned it off yourself. If you did not, change your sign-in password now and check your other devices."),
+  },
+  switching: {
+    badge: t("Not finished"),
+    tone: "amber",
+    text: t("Turning on encryption was interrupted, and it is not known whether the server finished it. Sync waits until this is settled."),
+    next: t("Check the connection to the server and leave NexTerm open."),
+  },
+  other_account: {
+    badge: t("Different account"),
+    tone: "red",
+    text: t("This device has keys for this sign-in, but the server shows a different account under the same name. Sync has stopped."),
+    next: t("Check the server address and the username. If the account was deleted and created again, ask whoever runs the server."),
+  },
+  unconfirmed_ordinary: {
+    badge: t("Not encrypted"),
+    tone: "amber",
+    text: t("This device also holds an encrypted account, but the account you are signed in to is not encrypted: its server could read the data of this device. Nothing was sent."),
+    next: t("If this is not the account you expected, sign out and check the server address and the username."),
+  },
+  unreadable_keys: {
+    badge: t("Keys damaged"),
+    tone: "red",
+    text: t("The keys of this account on this device are damaged or incomplete, so it cannot sync."),
+    next: t("Keep using your other devices. If you have a backup of the NexTerm data of this device, restore it."),
+  },
+};
+
+const UNKNOWN_STATE: EncryptionStateText = {
+  badge: t("Sync stopped"),
+  tone: "amber",
+  text: t("Encrypted sync has stopped on this device for a reason this version does not know."),
+  next: t("Update NexTerm on this device."),
+};
+
+/** What a state of the encrypted account means. Every state but "active" keeps the local data, which the text says. */
+export function encryptionStateText(state: string): EncryptionStateText {
+  const known = Object.hasOwn(STATES, state) ? STATES[state as SyncEncryptionState] : UNKNOWN_STATE;
+  return state === "active" ? known : { ...known, text: t("{first} {second}", { first: known.text, second: KEPT }) };
+}
+
+// Where the interface knows better than the backend what the user should do next. Every other reason shows the
+// backend's own message, which is written for the user as well.
+const REASONS: Record<string, string> = {
+  already_added: t("The new device had already been added to your account when you cancelled."),
+  busy: t("Another approval is still open on this device. Finish it or cancel it first."),
+  key_not_prepared: t("The new account key is no longer valid here, because it was not used in time or belongs to another change. Use \"Check an account key\" to see which of your saved keys counts, or start again."),
+  members_changed: t("The devices of this account have changed in the meantime. Nothing was done. Look at the new list and decide again."),
+  no_request: t("This approval is no longer open. Start again."),
+  unknown_device: t("This device is not in the list of this account. Close this window and look at the list again."),
+  wrong_key: t("This is not the current account key. If you have replaced it, use the newest one."),
+};
+
+/** A helpful sentence for an expected failure. It never contains what the user typed. */
+export function problemText(problem: E2EEProblem): string {
+  if (problem.reason === "stopped" && problem.state) {
+    const { text, next } = encryptionStateText(problem.state);
+    return next ? t("{first} {second}", { first: text, second: next }) : text;
+  }
+  const own = Object.hasOwn(REASONS, problem.reason) ? REASONS[problem.reason] : "";
+  return own || translateMessage(problem.message) || t("This did not work. Try again in a moment.");
+}
+
+/** Names that read the same, so that the list can point at the fingerprints. */
+export function sameNames(labels: readonly string[]): Set<string> {
+  const key = (label: string) => label.normalize("NFKC").toLowerCase().replace(/\s+/g, "");
+  const seen = new Map<string, number>();
+  for (const label of labels) seen.set(key(label), (seen.get(key(label)) ?? 0) + 1);
+  return new Set(labels.filter((label) => (seen.get(key(label)) ?? 0) > 1));
+}
+
+/**
+ * A name to start from. A phone's host name says nothing ("localhost"), so the model is offered instead; a computer
+ * returns "", which stands for its host name.
+ */
+export function suggestedDeviceName(): string {
+  const signals = currentDeviceSignals();
+  if (!isMobileDevice(signals)) return "";
+  if (isAndroidDevice(signals)) {
+    const model = /Android [^;)]+; ([^;)]+?)(?: Build\/[^;)]*)?[;)]/.exec(signals.userAgent)?.[1]?.trim();
+    return model && model !== "K" && model !== "wv" ? model : t("Android device");
+  }
+  return /iPhone|iPod/.test(signals.userAgent) ? "iPhone" : "iPad";
+}
+
+/** Whether the user has to give the name: only a computer has a host name worth showing. */
+export function deviceNameRequired(): boolean {
+  return isMobileDevice(currentDeviceSignals());
+}

@@ -1,0 +1,45 @@
+import { useCallback, useEffect, useState } from "react";
+import { syncApi } from "../../ipc/commands";
+import { WEB } from "../../ipc/env";
+import { listenEvent } from "../../ipc/events";
+import type { SyncStatus } from "../../ipc/types";
+
+/**
+ * The sync status of an account this device knows as end-to-end encrypted, or null for every other account and in the
+ * browser. `version` rises with every reading, also when only the devices of the account changed.
+ */
+export function useSyncEncryption(): { status: SyncStatus | null; version: number; reload: () => void } {
+  const [read, setRead] = useState<{ status: SyncStatus | null; version: number }>({ status: null, version: 0 });
+  const [request, setRequest] = useState(0);
+  const reload = useCallback(() => setRequest((n) => n + 1), []);
+
+  useEffect(() => {
+    if (WEB) return;
+    let off: (() => void) | undefined;
+    let disposed = false;
+    void listenEvent("sync://status", reload).then((stop) => {
+      if (disposed) stop();
+      else off = stop;
+    });
+    return () => {
+      disposed = true;
+      off?.();
+    };
+  }, [reload]);
+
+  useEffect(() => {
+    if (WEB) return;
+    let current = true;
+    syncApi.status().then(
+      (status) => {
+        if (current) setRead((last) => ({ status: status?.encryption ? status : null, version: last.version + 1 }));
+      },
+      () => undefined, // The account card reports that the status cannot be read; the last known one stays here.
+    );
+    return () => {
+      current = false;
+    };
+  }, [request]);
+
+  return { ...read, reload };
+}
