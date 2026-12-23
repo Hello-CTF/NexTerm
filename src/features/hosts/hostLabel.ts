@@ -35,6 +35,12 @@ export function resolveHostLabel(id: string | undefined, src: HostLabelSources):
   return t("Unnamed host …{slice}", { slice: id.slice(-4) });
 }
 
+// Devices are polled and their last_seen_at moves every time. Selecting what a label needs lets React Query hand out the
+// same list until an id or a name changes, so the views using labels do not render on every poll.
+function deviceNames(result: Awaited<ReturnType<ReturnType<typeof fleetClient>["devices"]>>) {
+  return result.devices.map(({ id, name }) => ({ id, name }));
+}
+
 // useHostLabeler resolves host ids against assets and, when signed in, managed devices (shared fleet-devices cache).
 export function useHostLabeler(): (id: string | undefined) => string {
   const account = useFleetAccount();
@@ -44,11 +50,12 @@ export function useHostLabeler(): (id: string | undefined) => string {
     queryKey: ["fleet-devices", userId],
     queryFn: () => fleetClient().devices(),
     enabled: Boolean(userId),
+    select: deviceNames,
     refetchOnWindowFocus: false,
   });
   const loading = assetsQuery.isLoading || account.loading || (Boolean(userId) && devicesQuery.isLoading);
   const assets = assetsQuery.data;
-  const devices = devicesQuery.data?.devices;
+  const devices = devicesQuery.data;
   return useCallback(
     (id: string | undefined) => resolveHostLabel(id, { assets, devices, loading }),
     [assets, devices, loading],
