@@ -71,7 +71,7 @@ const LOST_ANSWER = new Set(["offline", "unconfirmed", "cancelled"]);
 
 const PAGE = 200;
 
-/** Why a setting that protects the user is not taken over from a server that may be manipulated. */
+/** The reason of every setting that a transfer leaves out as a precaution, because the server may be manipulated. */
 const SAFEGUARD = "safeguard";
 
 /** Where a saved file goes, said before the place is chosen. */
@@ -503,7 +503,7 @@ export function ServerDataDialog({ onClose }: { onClose: () => void }) {
             </Notice>
           )}
           {inventory.deletable === 0 && view.groups.unknown.length === 0 && <Notice tone="success">{t("There is nothing left that can be deleted here.")}</Notice>}
-          {view.stuck > 0 && <Notice tone="info">{t("Some items cannot be copied or saved (records: {n}). Look at them, and give them up only if you do not need them.", { n: view.stuck })}</Notice>}
+          {view.stuck > 0 && <Notice tone="info">{t("Some items are not copied or saved (records: {n}). The reason is shown with the items. Look at them before you give them up.", { n: view.stuck })}</Notice>}
           {view.locked > 0 && <Notice tone="info">{t("Some of them are only locked ({n}): the server runs without the key of its credential vault. Ask whoever runs it to unlock the vault, then look again.", { n: view.locked })}</Notice>}
           <Section title={t("Copy into the encrypted account")} entries={view.groups.transfer} onItems={(kind, undo) => { setItems({ kind, undo }); setStep("items"); }}>
             {view.toCopy > 0 && <button type="button" className="nx-btn nx-btn-primary" onClick={guarded(() => void transfer())}>{t("Copy now ({n})", { n: view.toCopy })}</button>}
@@ -650,7 +650,7 @@ function Section({ title, hint, entries, onItems, children }: { title: string; h
             ...(entry.givenUp > 0 ? [t("given up: {n}", { n: entry.givenUp })] : []),
             ...(entry.accountKept > 0 ? [t("version of the encrypted account kept: {n}", { n: entry.accountKept })] : []),
             ...(entry.open > 0 ? [t("without a decision: {n}", { n: entry.open })] : []),
-            ...(entry.unavailable > 0 ? [t("cannot be copied or saved: {n}", { n: entry.unavailable })] : []),
+            ...(entry.unavailable > 0 ? [t("will not be copied or saved: {n}", { n: entry.unavailable })] : []),
           ];
           return (
             <li key={entry.kind} className="nx-e2ee-data-row">
@@ -836,7 +836,6 @@ function GiveUp({ frame, kind, undo, onBack, onDone }: { frame: Frame; kind: str
 
   const guarded = useGuardedPress("items");
   const safeguards = items.filter((item) => item.unavailable === SAFEGUARD);
-  const wideSafeguards = safeguards.filter((item) => !isWholeList(item));
   const chosen = items.filter((item) => given.has(itemKey(item)));
   const apply = async () => {
     setBusy(true);
@@ -874,6 +873,7 @@ function GiveUp({ frame, kind, undo, onBack, onDone }: { frame: Frame; kind: str
     }
   };
 
+  /** Without `all`, the button for the whole group is below the list, so the list shows every name without a scroll area. */
   const group = (title: string, all: ((n: number) => string) | null, list: readonly E2EEWorkspaceItem[]) => {
     if (list.length === 0) return null;
     // What stands for a whole list is only given up by its own tick: nobody has seen its entries.
@@ -896,7 +896,7 @@ function GiveUp({ frame, kind, undo, onBack, onDone }: { frame: Frame; kind: str
             <span>{all(recordsOf(wide))}</span>
           </label>
         )}
-        <ul className="nx-e2ee-lost">
+        <ul className={all ? "nx-e2ee-lost" : "nx-e2ee-lost nx-e2ee-lost-full"}>
           {list.map((item) => (
             <li key={itemKey(item)}>
               <label className="flex items-start gap-2">
@@ -939,8 +939,9 @@ function GiveUp({ frame, kind, undo, onBack, onDone }: { frame: Frame; kind: str
       {!undo && safeguards.length > 0 && (
         <div className="flex flex-col gap-2">
           <p className="text-amber-300">{unavailableText(SAFEGUARD)}</p>
-          {wideSafeguards.length > 0 && <button type="button" className="nx-btn nx-btn-danger h-auto self-start whitespace-normal py-1.5 text-left" disabled={busy} onClick={guarded(() => void giveUpAll(wideSafeguards))}>{t("Give up the copies of all these settings in the list ({n})", { n: wideSafeguards.length })}</button>}
-          {group(t("Settings that protect you"), null, safeguards)}
+          {group(t("Not taken over from the server"), null, safeguards)}
+          {/* Below the names, so that nobody gives up settings without having seen which. */}
+          <button type="button" className="nx-btn nx-btn-danger h-auto self-start whitespace-normal py-1.5 text-left" disabled={busy} onClick={guarded(() => void giveUpAll(safeguards))}>{t("Give up the copies of all settings listed above ({n})", { n: safeguards.length })}</button>
         </div>
       )}
       {!undo && group(t("Cannot be copied or saved"), (n) => t("Give up all items of this list that cannot be copied or saved ({n})", { n }), items.filter((item) => item.unavailable && item.unavailable !== SAFEGUARD))}

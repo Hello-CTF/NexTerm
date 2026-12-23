@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { KEYBINDING_ACTIONS } from "../../../app/keybindings";
 import { SYNCED_PREFERENCE_KEYS } from "../../../app/syncedPreferenceKeys";
 import type { E2EEWorkspaceEntry } from "../../../ipc/generated/types";
-import { dataKindLabel, deletionBlocked, groupOf, itemName, viewOf } from "../../../features/e2ee/serverData";
+import { dataKindLabel, deletionBlocked, groupOf, isWholeList, itemName, viewOf } from "../../../features/e2ee/serverData";
 
 const entry = (kind: string, fate: string, more: Partial<E2EEWorkspaceEntry> = {}): E2EEWorkspaceEntry =>
   ({ kind, fate, undecided: false, items: 1, bytes: 0, transferred: 0, exported: 0, givenUp: 0, accountKept: 0, open: 0, unavailable: 0, locked: 0, ...more });
@@ -41,5 +41,13 @@ describe("the names of settings", () => {
       .map((key) => itemName({ kind: "preferences", id: key, hash: "h", name: `prefs.user.${key}` }));
     expect(named.filter((name) => name.includes("another version"))).toEqual([]);
     expect(itemName({ kind: "preferences", id: "x", hash: "h", name: "prefs.user.future.key" })).toContain("future.key");
+  });
+
+  it.each([["terminal.quickCommands", "Quick commands"], ["workspace.layoutTemplates", "Layout templates"], ["explorer.connectTemplates", "Connection templates"]])("names an entry of %s, and tells a list that cannot be read from one held back", (key, label) => {
+    const item = { kind: "preferences", id: `prefs.user.u.${key}`, hash: "h", name: `prefs.user.${key}` };
+    expect(itemName({ ...item, name: `${item.name}: Restart: web` })).toBe(`${label}: Restart: web`);
+    expect(isWholeList({ ...item, name: `${item.name}: Restart: web` })).toBe(false);
+    expect(isWholeList({ ...item, unavailable: "damaged" })).toBe(true);
+    expect(isWholeList({ ...item, unavailable: "safeguard" })).toBe(false);
   });
 });

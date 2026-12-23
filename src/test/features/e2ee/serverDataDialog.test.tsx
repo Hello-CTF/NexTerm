@@ -39,7 +39,7 @@ const READY = {
   entries: [entry("hosts", "transfer", { items: 3, transferred: 3 }), entry("credentials", "transfer", { items: 3, transferred: 1, givenUp: 1, accountKept: 1 }), entry("conversations", "export", { items: 3, exported: 3 }), entry("web_layout", "lost"), ...STAYS],
 };
 const conflict = (id: string, more = {}) => ({ kind: "hosts", id, hash: `hash-${id}`, name: `host ${id}`, serverUpdatedAt: 1_700_000_000_000, accountUpdatedAt: 1_700_000_100_000, accountDeleted: false, ...more });
-const idle = { state: "", total: 0, deleted: 0, left: 0 };
+const idle = { state: "", total: 0, deleted: 0, left: 0, missing: 0 };
 const problem = (reason: string, message = "") => ({ reason, message });
 
 let view: MountedView | undefined;
@@ -104,7 +104,7 @@ describe("the readable data on the server", () => {
   it("shows every group with its numbers and names what stays", async () => {
     await open();
     for (const part of ["Hosts: 3", "Credentials: 2", "AI conversations: 3", "Window layout of the browser: 1", "its operator can read it", "Records of AI actions: 6",
-      "complete commands and arguments", "Audit log: 40", "backups of the server", "what AI providers received", "Some items cannot be copied or saved (records: 1)", "only locked (1)"]) expect(text()).toContain(part);
+      "complete commands and arguments", "Audit log: 40", "backups of the server", "what AI providers received", "Some items are not copied or saved (records: 1)", "only locked (1)"]) expect(text()).toContain(part);
     expect(button("Delete from the server…")!.disabled).toBe(true);
     expect(button("Delete from the server…")!.title).toContain("8");
     expect(mocks.api.workspaceTransfer).not.toHaveBeenCalled();
@@ -353,24 +353,40 @@ describe("the readable data on the server", () => {
     expect(text()).toContain("Given up: 2. Nothing is deleted yet.");
   });
 
-  it("does not take a protecting setting over, and gives all of them up with one button without losing other ticks", async () => {
+  it("names the settings that are not taken over before one button gives all of them up, and keeps the other ticks", async () => {
     const item = (id: string, name: string, more = {}) => ({ kind: "preferences", id, hash: `h-${id}`, name, bytes: 5, records: 1, state: "open", ...more });
-    mocks.api.workspaceInventory.mockResolvedValue({ ...OPEN, entries: [entry("preferences", "transfer", { items: 3, open: 3, unavailable: 2 })] });
+    mocks.api.workspaceInventory.mockResolvedValue({ ...OPEN, entries: [entry("preferences", "transfer", { items: 4, open: 4, unavailable: 3 })] });
     mocks.api.workspaceItems.mockResolvedValue({ items: [
       item("1", "prefs.user.terminal.confirmMultilinePaste", { unavailable: "safeguard" }), item("2", "ai.max_turns.user", { unavailable: "safeguard" }), item("3", "prefs.user.appearance.accent"),
+      item("4", "prefs.user.terminal.quickCommands", { unavailable: "safeguard" }),
     ] });
-    mocks.api.workspaceGiveUp.mockResolvedValue({ givenUp: 2, changed: 0, missing: 0 });
+    mocks.api.workspaceGiveUp.mockResolvedValue({ givenUp: 3, changed: 0, missing: 0 });
     await open();
     click(dialog().querySelector('[aria-label="Give up items: Preferences"]')!);
     await advance();
-    expect(text()).toContain("set it yourself in the app");
-    expect(text()).toContain("Multiline paste confirmation");
+    expect(text()).toContain("as a precaution");
+    expect(text()).not.toContain("the whole list");
+    for (const name of ["Multiline paste confirmation", "Maximum steps per answer", "Quick commands"]) {
+      expect(text().indexOf(name)).toBeGreaterThan(-1);
+      expect(text().indexOf(name)).toBeLessThan(text().indexOf("Give up the copies of all settings"));
+    }
     await tick("Accent color");
-    await press("Give up the copies of all these settings in the list (2)");
-    expect(mocks.api.workspaceGiveUp).toHaveBeenCalledExactlyOnceWith([{ kind: "preferences", id: "1", hash: "h-1" }, { kind: "preferences", id: "2", hash: "h-2" }]);
-    expect(text()).toContain("Given up: 2. Nothing is deleted yet.");
+    await press("Give up the copies of all settings listed above (3)");
+    expect(mocks.api.workspaceGiveUp).toHaveBeenCalledExactlyOnceWith([{ kind: "preferences", id: "1", hash: "h-1" }, { kind: "preferences", id: "2", hash: "h-2" }, { kind: "preferences", id: "4", hash: "h-4" }]);
+    expect(text()).toContain("Given up: 3. Nothing is deleted yet.");
     expect(text()).not.toContain("Multiline paste confirmation");
     expect(button("Give up (1)")!.disabled).toBe(false);
+  });
+
+  it("says what a copy leaves out before it starts", async () => {
+    mocks.api.workspaceInventory.mockResolvedValue({ ...OPEN, entries: [
+      entry("preferences", "transfer", { open: 1, partial: ["Whether dictation presses Enter in the terminal and sends recent text to the provider. Both arrive turned off."] }),
+      entry("recognition_rules", "transfer", { open: 1, partial: ["The order of the rules"] }),
+    ] });
+    await open();
+    const row = (kind: string) => dialog().querySelector(`[aria-label="Give up items: ${kind}"]`)!.closest("li")!.textContent;
+    expect(row("Preferences")).toContain("Not copied: Whether dictation presses Enter");
+    expect(row("Status rules")).toContain("Not copied: The order of the rules");
   });
 
   it("says that a memory entry with a secret can only be given up", async () => {

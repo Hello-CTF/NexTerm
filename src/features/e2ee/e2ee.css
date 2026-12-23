@@ -160,6 +160,11 @@
   overflow-y: auto;
 }
 
+.nx-e2ee-lost-full {
+  max-height: none;
+  overflow: visible;
+}
+
 /* A second scroll area inside a low window would leave no place to scroll the window itself. */
 @media (max-height: 600px) {
   .nx-e2ee-lost {

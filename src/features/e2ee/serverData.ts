@@ -200,10 +200,11 @@ export function itemName(item: E2EEWorkspaceItemRef & { name: string; updatedAt?
 }
 
 const LISTS = new Set(["forwards", "ai_profiles", "ai_skills", "voice_profiles"]);
-const LIST_SETTINGS = new Set(["explorer.connectTemplates", "explorer.hiddenAssets", "ai.production_environments.user", "ai.production_environments_shared.user"]);
+const LIST_SETTINGS = new Set(["explorer.connectTemplates", "explorer.hiddenAssets", "terminal.quickCommands", "workspace.layoutTemplates", "ai.production_environments.user", "ai.production_environments_shared.user"]);
 
 /** A list the server cannot take apart is one item, so a choice about it reaches entries that nobody has seen. */
-export function isWholeList(item: E2EEWorkspaceItemRef & { name: string }): boolean {
+export function isWholeList(item: E2EEWorkspaceItemRef & { name: string; unavailable?: string }): boolean {
+  if (item.unavailable === "safeguard") return false; // held back on purpose, not unreadable
   return (item.id === ALL && LISTS.has(item.kind)) || (item.kind === "preferences" && LIST_SETTINGS.has(item.name.replace(PREFERENCE, "")));
 }
 
@@ -228,7 +229,7 @@ const UNAVAILABLE: Record<string, string> = {
   secret: t("The server cannot decrypt its secret, so it cannot be copied."),
   locked: t("The credential vault of the server is locked. Only whoever runs the server can unlock it; after that this item can be copied."),
   damaged: t("What the server stored is damaged and cannot be read."),
-  safeguard: t("This setting protects you, so NexTerm does not take it over from the server. If you want it, set it yourself in the app, and give up the copy of the server."),
+  safeguard: t("NexTerm does not take these settings over from the server, as a precaution: a manipulated server could have changed them. Set the ones you want yourself in the app, and then give up the copies on the server."),
   redacted: t("This memory entry contains a secret that the copy would hide. It can only be given up."),
   unsupported: t("The encrypted account has no form for this item."),
 };
