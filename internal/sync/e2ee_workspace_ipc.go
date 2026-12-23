@@ -28,14 +28,19 @@ const (
 	// E2EEWorkspaceDone: everything that was confirmed is deleted. Left counts what changed after the confirmation and
 	// was therefore kept; it needs a new decision.
 	E2EEWorkspaceDone E2EEWorkspaceState = "done"
+	// E2EEWorkspaceUnclear: the server did not say, see Problem. Never present this as a deletion that did not begin; ask
+	// for the status again.
+	E2EEWorkspaceUnclear E2EEWorkspaceState = "unknown"
 )
 
 // E2EEWorkspaceStatus is cheap to read. It counts nothing on the server.
 type E2EEWorkspaceStatus struct {
-	State   E2EEWorkspaceState `json:"state"`
-	Total   int64              `json:"total"`
-	Deleted int64              `json:"deleted"`
-	Left    int64              `json:"left"`
+	State E2EEWorkspaceState `json:"state"`
+	// Digest is the one the user confirmed for this deletion.
+	Digest  string `json:"digest,omitempty"`
+	Total   int64  `json:"total"`
+	Deleted int64  `json:"deleted"`
+	Left    int64  `json:"left"`
 	// Progress is set while this device transfers, exports or asks for the deletion.
 	Progress *E2EEWorkspaceProgress `json:"progress,omitempty"`
 	Problem  *E2EEProblem           `json:"problem,omitempty"`
@@ -80,13 +85,18 @@ type E2EEWorkspaceEntry struct {
 	Undecided bool  `json:"undecided"`
 	Items     int64 `json:"items"`
 	Bytes     int64 `json:"bytes"`
-	// Transferred, Exported, GivenUp and Open add up to Items for the fates transfer and export. Unavailable is the part of
+	// All counts are records, so the command history counts its commands and not one item. Transferred, Exported, GivenUp and
+	// Open add up to Items for the fates transfer and export. Unavailable is the part of
 	// Open that cannot be transferred, such as a secret the server cannot decrypt: it can only be given up.
 	Transferred int64 `json:"transferred"`
 	Exported    int64 `json:"exported"`
 	GivenUp     int64 `json:"givenUp"`
 	Open        int64 `json:"open"`
 	Unavailable int64 `json:"unavailable"`
+	// Locked is the part of Unavailable that is only locked away: the operator of the server started it without the master
+	// key, or with a wrong one, so its credential vault is locked. No user can unlock it. The user waits for the operator or
+	// gives the items up.
+	Locked int64 `json:"locked"`
 	// Partial names what a transfer or an export of this kind leaves out.
 	Partial []string `json:"partial,omitempty"`
 }
@@ -123,11 +133,14 @@ type E2EEWorkspaceItemRef struct {
 
 type E2EEWorkspaceItem struct {
 	E2EEWorkspaceItemRef
-	Name      string                 `json:"name"`
-	Bytes     int64                  `json:"bytes"`
+	Name  string `json:"name"`
+	Bytes int64  `json:"bytes"`
+	// Records is more than 1 for an item that stands for a whole kind, such as the command history.
+	Records   int64                  `json:"records"`
 	UpdatedAt int64                  `json:"updatedAt,omitempty"`
 	State     E2EEWorkspaceItemState `json:"state"`
-	// Unavailable is why the item cannot be transferred or exported: secret, damaged or unsupported.
+	// Unavailable is why the item cannot be transferred or exported: secret, damaged, unsupported or locked, which
+	// E2EEWorkspaceEntry.Locked explains. Such an item can still be given up.
 	Unavailable string `json:"unavailable,omitempty"`
 }
 
@@ -165,20 +178,25 @@ type E2EEWorkspaceExportRequest struct {
 
 type E2EEWorkspaceExportResult struct {
 	// Path is where the file is. It was read back and compared before an item counted as exported.
-	Path     string       `json:"path,omitempty"`
-	Exported int64        `json:"exported"`
-	Bytes    int64        `json:"bytes"`
-	Problem  *E2EEProblem `json:"problem,omitempty"`
+	Path     string `json:"path,omitempty"`
+	Exported int64  `json:"exported"`
+	// Unavailable counts records that cannot be exported and stay open.
+	Unavailable int64        `json:"unavailable"`
+	Bytes       int64        `json:"bytes"`
+	Problem     *E2EEProblem `json:"problem,omitempty"`
 }
 
-// E2EEWorkspaceGiveUpRequest agrees to lose items.
+// E2EEWorkspaceGiveUpRequest agrees to lose items. Undo makes items that were given up open again, which is possible
+// until the deletion is confirmed.
 type E2EEWorkspaceGiveUpRequest struct {
 	Items []E2EEWorkspaceItemRef `json:"items"`
+	Undo  bool                   `json:"undo,omitempty"`
 }
 
 type E2EEWorkspaceGiveUpResult struct {
+	// GivenUp counts the records given up, or with Undo those that are open again.
 	GivenUp int64 `json:"givenUp"`
-	// Changed counts items that are not given up because their content is not the one the request named.
+	// Changed counts items that were left alone because their content is not the one the request named.
 	Changed int64        `json:"changed"`
 	Problem *E2EEProblem `json:"problem,omitempty"`
 }

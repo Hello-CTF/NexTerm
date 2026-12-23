@@ -1499,6 +1499,7 @@ export type E2EEWorkspaceEntry = {
   givenUp: number;
   open: number;
   unavailable: number;
+  locked: number;
   partial?: string[];
 };
 
@@ -1510,12 +1511,14 @@ export type E2EEWorkspaceExportRequest = {
 export type E2EEWorkspaceExportResult = {
   path?: string;
   exported: number;
+  unavailable: number;
   bytes: number;
   problem?: E2EEProblem | null;
 };
 
 export type E2EEWorkspaceGiveUpRequest = {
   items: E2EEWorkspaceItemRef[];
+  undo?: boolean;
 };
 
 export type E2EEWorkspaceGiveUpResult = {
@@ -1536,6 +1539,7 @@ export type E2EEWorkspaceInventory = {
 export type E2EEWorkspaceItem = E2EEWorkspaceItemRef & {
   name: string;
   bytes: number;
+  records: number;
   updatedAt?: number;
   state: string;
   unavailable?: string;
@@ -1568,6 +1572,7 @@ export type E2EEWorkspaceProgress = {
 
 export type E2EEWorkspaceStatus = {
   state: string;
+  digest?: string;
   total: number;
   deleted: number;
   left: number;
