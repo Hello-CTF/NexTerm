@@ -754,14 +754,16 @@ func (r *Resolver) probeRunningBinaries(ctx context.Context, host Host, location
 }
 
 // logRejectedHelper records, once per cause and ensure cycle, why a binary did not reach the helper that runs on the
-// host. The data root is left out, because it names the account.
+// host. The directories are left out, because they can name the account.
 func logRejectedHelper(ctx context.Context, location deploymentLocation, binary string, cause error) {
-	reason := strings.ReplaceAll(cause.Error(), location.target.DataRoot, "<data root>")
+	name := remoteTargetBase(location.target, binary)
+	reason := strings.ReplaceAll(cause.Error(), binary, name)
+	reason = strings.ReplaceAll(reason, location.target.DataRoot, "<data root>")
 	if !cycleCacheFrom(ctx).firstReport(binary + "\x00" + reason) {
 		return
 	}
 	slog.Warn("a running persistent terminal component was not reachable through this binary",
-		"binary", remoteTargetBase(location.target, binary), "error", reason)
+		"binary", name, "error", reason)
 }
 
 func newTargetDaemon(host Host, location deploymentLocation, binary string) *Daemon {

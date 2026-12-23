@@ -260,8 +260,8 @@ func TestEnsureDaemonLogsWhyARunningHelperCouldNotBeUsed(t *testing.T) {
 	if !strings.Contains(logged, "nexterm-helper-old") || !strings.Contains(logged, "reported protocol") {
 		t.Fatalf("log = %q, want the binary and the probe error", logged)
 	}
-	if strings.Contains(logged, h.location.target.DataRoot) {
-		t.Fatalf("log names the account's data root: %q", logged)
+	if strings.Contains(logged, h.location.target.DataRoot) || strings.Contains(logged, h.oldBinary) {
+		t.Fatalf("log names a directory of the host: %q", logged)
 	}
 }
 

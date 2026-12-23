@@ -145,21 +145,42 @@ func TestReleaseIdleWaitsForARetriedHelperUpdate(t *testing.T) {
 }
 
 func TestASessionUsedAgainDuringADeploymentIsNotReleased(t *testing.T) {
-	resolver := newUploadingResolver()
-	manager, _ := newDeployingManager(t, resolver, Config{})
-	connected := connectDeploying(t, manager, resolver, "reopened")
-	assertReleased(t, manager, connected, true, false)
-	if again := connectForRelease(t, manager, "reopened"); again != connected {
-		t.Fatal("connecting again did not reuse the session")
-	}
-	connected.mu.Lock()
-	running := connected.transport.helperRun()
-	connected.mu.Unlock()
-	resolver.finish <- nil
-	<-running
-	time.Sleep(50 * time.Millisecond)
-	if status := connected.Info().Status; status != StatusConnected {
-		t.Fatalf("the reopened session is %s, want connected", status)
+	for name, use := range map[string]func(*testing.T, *Manager, *Session){
+		"connect": func(t *testing.T, manager *Manager, connected *Session) {
+			if again := connectForRelease(t, manager, "reopened"); again != connected {
+				t.Fatal("connecting again did not reuse the session")
+			}
+		},
+		"files or another service": func(t *testing.T, manager *Manager, connected *Session) {
+			if _, err := manager.Transport(t.Context(), connected.ID); err != nil {
+				t.Fatal(err)
+			}
+		},
+		"restored terminal": func(t *testing.T, manager *Manager, connected *Session) {
+			ctx, cancel := context.WithTimeout(t.Context(), 10*time.Millisecond)
+			defer cancel()
+			// The restore waits for the deployment; giving up here does not matter.
+			_, _ = manager.RecoverRemoteDurable(ctx, "0123456789abcdef0123456789abcdef", OpenTabOptions{
+				SessionID: connected.ID, ClientID: "client-a", ChannelID: "restored", Cols: 80, Rows: 24,
+			})
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			resolver := newUploadingResolver()
+			manager, _ := newDeployingManager(t, resolver, Config{})
+			connected := connectDeploying(t, manager, resolver, "reopened")
+			assertReleased(t, manager, connected, true, false)
+			use(t, manager, connected)
+			connected.mu.Lock()
+			running := connected.transport.helperRun()
+			connected.mu.Unlock()
+			resolver.finish <- nil
+			<-running
+			time.Sleep(50 * time.Millisecond)
+			if status := connected.Info().Status; status != StatusConnected {
+				t.Fatalf("the reopened session is %s, want connected", status)
+			}
+		})
 	}
 }
 
