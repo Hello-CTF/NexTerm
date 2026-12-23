@@ -220,12 +220,12 @@ describe("states", () => {
 
 describe("approving a device", () => {
   it("starts only the request the user picks, and shows the second code until the user closes it", async () => {
-    mocks.api.requests.mockResolvedValue({ requests: [{ id: "r1", name: "NexTerm desktop", label: "Pixel", origin: "192.0.2.4", createdAt: 1, expiresInMs: 1000 }] });
+    mocks.api.requests.mockResolvedValue({ requests: [{ id: "r1", name: "NexTerm mobile", label: "Pixel", platform: "android", origin: "192.0.2.4", createdAt: 1, expiresInMs: 1000 }] });
     await mountCard("active");
     await advance(20_000);
     expect(mocks.api.pairCode).not.toHaveBeenCalled();
     expect(text()).toContain("Calls itself \"Pixel\"");
-    expect(text()).toContain("NexTerm desktop");
+    expect(text()).toContain("NexTerm mobile · Android");
     expect(text()).toContain("192.0.2.4");
     mocks.api.pairCode.mockResolvedValue({ pairing: flow({ state: "enter_code", attemptsLeft: 3 }) });
     click(document.querySelector('button[aria-label="Continue with Pixel"]')!);
@@ -325,6 +325,25 @@ describe("approving a device", () => {
     await press("Cancel");
     expect(mocks.api.pairConfirm).not.toHaveBeenCalled();
     expect(mocks.api.pairCancel).not.toHaveBeenCalled();
+  });
+
+  it("ends only its own approval", async () => {
+    await mountCard("active");
+    await press("Approve a new device…");
+    mocks.api.pairShow.mockResolvedValue({ pairing: flow(), qrText: "x" });
+    await choose("Show a QR code");
+    mocks.api.pairCancel.mockResolvedValue({ pairing: flow({ id: "f2", state: "confirm_device", label: "Other" }), problem: problem("no_request") });
+    await press("Cancel");
+    expect(mocks.api.pairCancel).toHaveBeenCalledExactlyOnceWith("f1");
+    expect(dialog()).toBeNull();
+  });
+
+  it("describes a waiting device without a name of its own by what is known", async () => {
+    mocks.api.requests.mockResolvedValue({ requests: [{ id: "r9", name: "NexTerm desktop", origin: "192.0.2.9", createdAt: Date.now() - 180_000, expiresInMs: 100_000 }] });
+    await mountCard("active");
+    expect(text()).not.toContain("Calls itself");
+    expect(text()).toContain("Address 192.0.2.9");
+    expect(text()).toContain("waiting for 3 min");
   });
 
   it("stays open when cancelling met another running step", async () => {
@@ -721,7 +740,7 @@ describe("forgotten password", () => {
     await fill();
     mocks.api.resetPassword.mockResolvedValue({ reset: true, link: { connect: "mfa_required" } });
     await press("Set new password");
-    expect(mocks.api.resetPassword).toHaveBeenCalledWith({ url: "https://srv.example", username: "alice", ...CONNECTION, accountKey: KEY, newPassword: "new-password" });
+    expect(mocks.api.resetPassword).toHaveBeenCalledWith({ url: "https://srv.example", username: "alice", insecure: true, proxy: { ...CONNECTION.proxy, password: null }, accountKey: KEY, newPassword: "new-password" });
     expect(text()).toContain("Your password was changed.");
     setInputValue(dialog()!.querySelector("input")!, "123456");
     mocks.mfa.mockResolvedValue({ connect: "connected" });
@@ -746,7 +765,7 @@ describe("forgotten password", () => {
     expect(text()).not.toContain("certificate of this server is not checked");
     mocks.api.resetPassword.mockResolvedValue({ reset: false, problem: problem("offline", { message: "x" }) });
     await press("Set new password");
-    expect(mocks.api.resetPassword).toHaveBeenCalledWith(expect.objectContaining({ url: "https://other.example", insecure: false, proxy: CONNECTION.proxy }));
+    expect(mocks.api.resetPassword).toHaveBeenCalledWith(expect.objectContaining({ url: "https://other.example", insecure: false, proxy: { ...CONNECTION.proxy, password: null } }));
   });
 
   it("answers a refusal without telling what was wrong, and an unknown outcome as unknown", async () => {

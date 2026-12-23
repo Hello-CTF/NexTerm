@@ -56,7 +56,7 @@ export function usePairing(): PairingFlow {
       return;
     }
     // Another window opened its own approval. Nothing here may act on it, and it is not cancelled with this window.
-    if (polled && before && next && next.id !== before.id) {
+    if ((polled || result.problem) && before && next && next.id !== before.id) {
       latest.current = null;
       setPairing(null);
       setQrText("");
@@ -89,7 +89,7 @@ export function usePairing(): PairingFlow {
       const result = await action();
       if (!live.current) {
         // The window was closed meanwhile: nobody would see the flow any more.
-        if (result.pairing && !decided(result.pairing)) void e2eeApi.pairCancel().catch(() => undefined);
+        if (result.pairing && !decided(result.pairing)) void e2eeApi.pairCancel(result.pairing.id).catch(() => undefined);
         return null;
       }
       show(result, false);
@@ -120,7 +120,7 @@ export function usePairing(): PairingFlow {
       live.current = false;
       const open = latest.current;
       // Leaving the page gives up. A decided approval goes on, and the card offers to finish it.
-      if (open && !decided(open) && !running.current) void e2eeApi.pairCancel().catch(() => undefined);
+      if (open && !decided(open) && !running.current) void e2eeApi.pairCancel(open.id).catch(() => undefined);
       latest.current = null;
     };
   }, []);

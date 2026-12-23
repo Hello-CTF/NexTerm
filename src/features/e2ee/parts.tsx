@@ -148,9 +148,14 @@ export function DeviceNameField({ value, required, onChange }: { value: string; 
 
 const PLATFORMS: Record<string, string> = { darwin: "macOS", macos: "macOS", windows: "Windows", linux: "Linux", android: "Android", ios: "iOS", ipados: "iPadOS" };
 
+/** The name of an operating system; the backend sends the one Go uses. */
+export function platformName(platform: string | undefined): string {
+  return platform ? PLATFORMS[platform.toLowerCase()] ?? platform : "";
+}
+
 function facts(member: E2EEMember): string[] {
   const list: string[] = [];
-  if (member.platform) list.push(PLATFORMS[member.platform.toLowerCase()] ?? member.platform);
+  if (member.platform) list.push(platformName(member.platform));
   if (member.addedAt) list.push(t("Added {time}", { time: formatTime(member.addedAt) }));
   if (member.lastSeenAt) list.push(t("Last seen {time}", { time: formatTime(member.lastSeenAt) }));
   return list;

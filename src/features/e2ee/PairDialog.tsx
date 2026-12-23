@@ -215,8 +215,9 @@ export function PairDialog({ approver, requestId, resume = false, onClose, onRem
     if (!pairing) return onClose();
     setCancelFailed(false);
     const wasOver = pairingOver(pairing);
-    const result = await run(() => e2eeApi.pairCancel());
+    const result = await run(() => e2eeApi.pairCancel(pairing.id));
     if (wasOver) return onClose(); // The backend only forgets the ended flow.
+    if (result?.problem?.reason === "no_request") return onClose(); // It had ended before.
     if (!result || result.problem?.reason === "syncing") return setCancelFailed(true);
     if (!result.problem && !result.pairing) return onClose();
     if (!result.pairing) return setLeft(result.problem ?? null);
@@ -235,12 +236,12 @@ export function PairDialog({ approver, requestId, resume = false, onClose, onRem
   const compared = pairing !== null && comparedId === pairing.id;
   const restart = async () => {
     setLeft(null);
-    if (pairing) await run(() => e2eeApi.pairCancel());
+    if (pairing) await run(() => e2eeApi.pairCancel(pairing.id));
     back();
   };
 
   const remove = async (memberId: string) => {
-    if (pairing) await run(() => e2eeApi.pairCancel()); // The backend forgets the ended flow.
+    if (pairing) await run(() => e2eeApi.pairCancel(pairing.id)); // The backend forgets the ended flow.
     onRemove(memberId);
   };
 

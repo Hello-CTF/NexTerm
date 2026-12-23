@@ -22,8 +22,6 @@ export interface ConnectionSettings {
   proxy: AccountLinkProxyPatch;
 }
 
-type ResetRequest = E2EEResetPasswordRequest & Partial<ConnectionSettings>;
-
 type Step = "ways" | "form" | "mfa" | "changed" | "done";
 
 /**
@@ -112,8 +110,8 @@ export function ForgotPasswordDialog({ account, onClose }: {
 
   const reset = () =>
     void attempt(async () => {
-      const request: ResetRequest = {
-        ...(account ? { url: withHttps(url), username: username.trim(), insecure, proxy: account.connection.proxy } : {}),
+      const request: E2EEResetPasswordRequest = {
+        ...(account ? { url: withHttps(url), username: username.trim(), insecure, proxy: { ...account.connection.proxy, password: account.connection.proxy.password ?? null } } : {}),
         accountKey,
         newPassword: password,
       };

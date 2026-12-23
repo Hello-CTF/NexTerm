@@ -290,7 +290,7 @@ export function RemoveDeviceDialog({ account, memberId, members: seen, onReplace
         <NewAccountKey account={account} onSaved={setKeyId} />
       ) : (
         <>
-          <p>{lost ? t("\"{name}\" is removed and the new account key becomes valid in one step.", { name }) : t("\"{name}\" is removed. The account key stays the same.", { name })}</p>
+          <p>{lost ? t("\"{name}\" will be removed, and the new account key becomes valid in one step.", { name }) : t("\"{name}\" will be removed. The account key stays the same.", { name })}</p>
           <p className="nx-hint">{t("Check characters")} <span className="nx-e2ee-check-chars">{member.fingerprint}</span></p>
           {review !== null && (
             <>

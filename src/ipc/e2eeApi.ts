@@ -15,7 +15,8 @@ export const e2eeApi = {
   pairPoll: () => call("sync_e2ee_pair_poll"),
   pairEnterCode: (id: string, code: string) => call("sync_e2ee_pair_enter_code", { args: { id, code } }),
   pairConfirm: (id: string) => call("sync_e2ee_pair_confirm", { args: { id } }),
-  pairCancel: () => call("sync_e2ee_pair_cancel"),
+  /** Ends the flow with this id and no other one. */
+  pairCancel: (id: string) => call("sync_e2ee_pair_cancel", { id }),
 
   /** Creates a key and shows it this once. Each call makes the key of the previous one useless. */
   keyNew: () => call("sync_e2ee_key_new"),
