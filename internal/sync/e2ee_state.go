@@ -30,8 +30,8 @@ const (
 	// E2EEStateSwitching: this device may have asked the server to turn encryption on and does not know the outcome. The
 	// flow goes on with E2EEResumeSwitch; E2EECancelSwitch needs the user's decision.
 	E2EEStateSwitching E2EEState = "switching"
-	// E2EEStateSwitchedElsewhere: this device asked, or may have asked, to turn encryption on, and the account is encrypted
-	// with the keys of another device. The keys stay here until E2EEInstallDevice replaces them after an approval, or
+	// E2EEStateSwitchedElsewhere: this device asked, or may have asked, to turn encryption on, and the server shows the
+	// account as encrypted with the keys of another device. That can be true or a lie. The keys stay here until E2EEInstallDevice replaces them after an approval, or
 	// E2EEForget removes them.
 	E2EEStateSwitchedElsewhere E2EEState = "switched_elsewhere"
 	// E2EEStateOtherAccount: this device holds keys for the linked account, and the server presents another account under
@@ -65,7 +65,7 @@ func e2eeStopError(state E2EEState) error {
 	case E2EEStateSwitching:
 		text = msg.T("Turning on end-to-end encryption was interrupted, and it is not known whether the server finished it. Sync has stopped until this is settled.")
 	case E2EEStateSwitchedElsewhere:
-		text = msg.T("Another device turned on end-to-end encryption for this account, and this device has to be approved there. The encryption keys prepared on this device are kept until then. Sync has stopped.")
+		text = msg.T("The server shows this account as end-to-end encrypted with the keys of another device. If you turned encryption on there, have this device approved there. If you did not, the server may be wrong: do not remove the encryption keys on this device. Sync has stopped.")
 	case E2EEStateOtherAccount:
 		text = msg.T("This device holds encryption keys for this sign-in, but the server presents a different account. Sync has stopped.")
 	case E2EEStateUnconfirmed:
@@ -88,6 +88,11 @@ func e2eeStateOf(err error) E2EEState {
 	return ""
 }
 
+// errE2EEConflicts is the cause of giving up after other devices changed the account again and again.
+var errE2EEConflicts = errors.New("too many conflicting changes of an encrypted account")
+
+var errE2EENewerVersion = errors.New("encrypted account changed by a newer version")
+
 func e2eeNewerVersion() error {
-	return ipc.NewError(ipc.CodeUnsupported, msg.T("This end-to-end encrypted account was changed by a newer version of NexTerm. Update NexTerm on this device."))
+	return ipc.WrapError(ipc.CodeUnsupported, msg.T("This end-to-end encrypted account was changed by a newer version of NexTerm. Update NexTerm on this device."), errE2EENewerVersion)
 }

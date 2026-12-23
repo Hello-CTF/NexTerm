@@ -30,7 +30,12 @@ func newUserE2EERequest(db *gorm.DB, opts ...gen.DOOption) userE2EERequest {
 	_userE2EERequest.ID = field.NewString(tableName, "id")
 	_userE2EERequest.UserID = field.NewString(tableName, "user_id")
 	_userE2EERequest.Kind = field.NewString(tableName, "kind")
+	_userE2EERequest.Label = field.NewString(tableName, "label")
+	_userE2EERequest.SessionID = field.NewString(tableName, "session_id")
+	_userE2EERequest.PeerSessionID = field.NewString(tableName, "peer_session_id")
 	_userE2EERequest.Payload = field.NewBytes(tableName, "payload")
+	_userE2EERequest.Offer = field.NewBytes(tableName, "offer")
+	_userE2EERequest.Reveal = field.NewBytes(tableName, "reveal")
 	_userE2EERequest.Reply = field.NewBytes(tableName, "reply")
 	_userE2EERequest.State = field.NewString(tableName, "state")
 	_userE2EERequest.Attempts = field.NewInt64(tableName, "attempts")
@@ -50,17 +55,22 @@ func newUserE2EERequest(db *gorm.DB, opts ...gen.DOOption) userE2EERequest {
 type userE2EERequest struct {
 	userE2EERequestDo userE2EERequestDo
 
-	ALL       field.Asterisk
-	ID        field.String
-	UserID    field.String
-	Kind      field.String
-	Payload   field.Bytes
-	Reply     field.Bytes
-	State     field.String
-	Attempts  field.Int64
-	CreatedAt field.Int64
-	ExpiresAt field.Int64
-	User      userE2EERequestBelongsToUser
+	ALL           field.Asterisk
+	ID            field.String
+	UserID        field.String
+	Kind          field.String
+	Label         field.String
+	SessionID     field.String
+	PeerSessionID field.String
+	Payload       field.Bytes
+	Offer         field.Bytes
+	Reveal        field.Bytes
+	Reply         field.Bytes
+	State         field.String
+	Attempts      field.Int64
+	CreatedAt     field.Int64
+	ExpiresAt     field.Int64
+	User          userE2EERequestBelongsToUser
 
 	fieldMap map[string]field.Expr
 }
@@ -80,7 +90,12 @@ func (u *userE2EERequest) updateTableName(table string) *userE2EERequest {
 	u.ID = field.NewString(table, "id")
 	u.UserID = field.NewString(table, "user_id")
 	u.Kind = field.NewString(table, "kind")
+	u.Label = field.NewString(table, "label")
+	u.SessionID = field.NewString(table, "session_id")
+	u.PeerSessionID = field.NewString(table, "peer_session_id")
 	u.Payload = field.NewBytes(table, "payload")
+	u.Offer = field.NewBytes(table, "offer")
+	u.Reveal = field.NewBytes(table, "reveal")
 	u.Reply = field.NewBytes(table, "reply")
 	u.State = field.NewString(table, "state")
 	u.Attempts = field.NewInt64(table, "attempts")
@@ -114,11 +129,16 @@ func (u *userE2EERequest) GetFieldByName(fieldName string) (field.OrderExpr, boo
 }
 
 func (u *userE2EERequest) fillFieldMap() {
-	u.fieldMap = make(map[string]field.Expr, 10)
+	u.fieldMap = make(map[string]field.Expr, 15)
 	u.fieldMap["id"] = u.ID
 	u.fieldMap["user_id"] = u.UserID
 	u.fieldMap["kind"] = u.Kind
+	u.fieldMap["label"] = u.Label
+	u.fieldMap["session_id"] = u.SessionID
+	u.fieldMap["peer_session_id"] = u.PeerSessionID
 	u.fieldMap["payload"] = u.Payload
+	u.fieldMap["offer"] = u.Offer
+	u.fieldMap["reveal"] = u.Reveal
 	u.fieldMap["reply"] = u.Reply
 	u.fieldMap["state"] = u.State
 	u.fieldMap["attempts"] = u.Attempts

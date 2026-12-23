@@ -129,6 +129,17 @@ type Service struct {
 	// cronAdoptMu makes recording, confirming and ending adoptions one step each. It is taken after engine.opMu.
 	cronAdoptMu    stdsync.Mutex
 	blockedNoticed bool
+
+	// pairMu guards the device flows of an encrypted account (e2ee_pairing.go, e2ee_devices.go). It is taken after
+	// engine.opMu; see e2ee_steps.go.
+	pairMu stdsync.Mutex
+	// stepGate ends the steps that hold pairMu without engine.opMu.
+	stepGate stepGate
+	// leftJoin is a typed-key join that was dropped although its entry had gone to the server; pairMu guards it.
+	leftJoin leftJoin
+	pairing  *e2eePairing
+	keyJoin  *e2eeKeyJoin
+	newKey   *e2eeNewKey
 }
 
 // syncRoundStatus is the in-memory state of the most recent Service.Sync round, shaped after store.RetentionStatus.
@@ -612,6 +623,7 @@ func (s *Service) LinkSet(ctx context.Context, patch LinkPatch) (LinkResult, err
 		s.engine.clearPersistedSession(ctx)
 		if secret.URL != previous.URL || secret.Username != previous.Username {
 			s.engine.clearDevice(ctx)
+			s.endFlows()
 		}
 		if secret.URL != previous.URL || secret.Username != previous.Username || secret.Password == "" {
 			s.dropCronAdoptions(ctx)
@@ -638,25 +650,8 @@ func (s *Service) LinkSet(ctx context.Context, patch LinkPatch) (LinkResult, err
 	return result, nil
 }
 
-// writeLinkPatch applies patch to the saved link under settingsMu and returns
-// the saved secret and the one it replaced.
-func (s *Service) writeLinkPatch(ctx context.Context, patch LinkPatch) (linkSecret, linkSecret, error) {
-	s.settingsMu.Lock()
-	defer s.settingsMu.Unlock()
-	secret := linkSecret{}
-	// Envelope values are merged field by field; a stored value that is not an envelope is replaced.
-	if value, found, err := s.store.SettingGet(ctx, settingLink); err != nil {
-		return linkSecret{}, linkSecret{}, err
-	} else if found && strings.HasPrefix(strings.TrimSpace(value), store.SecretEnvelopePrefix) {
-		plaintext, err := s.revealSettingSecret(ctx, value)
-		if err != nil {
-			return linkSecret{}, linkSecret{}, err
-		}
-		if err := json.Unmarshal([]byte(plaintext), &secret); err != nil {
-			return linkSecret{}, linkSecret{}, ipc.WrapError(ipc.CodeInternal, msg.T("The sync link settings are corrupted"), err)
-		}
-	}
-	previous := secret
+// apply returns secret with the fields of the patch.
+func (patch LinkPatch) apply(secret linkSecret) (linkSecret, error) {
 	if patch.URL != nil {
 		secret.URL = linkURLWithScheme(*patch.URL)
 	}
@@ -680,9 +675,35 @@ func (s *Service) writeLinkPatch(ctx context.Context, patch LinkPatch) (linkSecr
 		}
 		normalized, err := proxy.Normalize()
 		if err != nil {
-			return linkSecret{}, linkSecret{}, ipc.WrapError(ipc.CodeBadParam, err.Error(), err)
+			return linkSecret{}, ipc.WrapError(ipc.CodeBadParam, err.Error(), err)
 		}
 		secret.Proxy = normalized
+	}
+	return secret, nil
+}
+
+// writeLinkPatch applies patch to the saved link under settingsMu and returns
+// the saved secret and the one it replaced.
+func (s *Service) writeLinkPatch(ctx context.Context, patch LinkPatch) (linkSecret, linkSecret, error) {
+	s.settingsMu.Lock()
+	defer s.settingsMu.Unlock()
+	secret := linkSecret{}
+	// Envelope values are merged field by field; a stored value that is not an envelope is replaced.
+	if value, found, err := s.store.SettingGet(ctx, settingLink); err != nil {
+		return linkSecret{}, linkSecret{}, err
+	} else if found && strings.HasPrefix(strings.TrimSpace(value), store.SecretEnvelopePrefix) {
+		plaintext, err := s.revealSettingSecret(ctx, value)
+		if err != nil {
+			return linkSecret{}, linkSecret{}, err
+		}
+		if err := json.Unmarshal([]byte(plaintext), &secret); err != nil {
+			return linkSecret{}, linkSecret{}, ipc.WrapError(ipc.CodeInternal, msg.T("The sync link settings are corrupted"), err)
+		}
+	}
+	previous := secret
+	secret, err := patch.apply(secret)
+	if err != nil {
+		return linkSecret{}, linkSecret{}, err
 	}
 	if err := s.saveLinkSecret(ctx, secret); err != nil {
 		return linkSecret{}, linkSecret{}, err
@@ -1038,6 +1059,9 @@ type Status struct {
 	Ignored map[string]int `json:"ignored,omitempty"`
 	// Encryption is set for an account this device knows as end-to-end encrypted.
 	Encryption E2EEState `json:"encryption,omitempty"`
+	// EncryptionElsewhere are the other addresses of an account whose keys this device holds but does not use for the linked
+	// one, which has the same account id. E2EERejoin tries the keys; E2EEForgetEverywhere removes them.
+	EncryptionElsewhere []E2EEAddress `json:"encryptionElsewhere,omitempty"`
 	// EncryptionServer describes the server while Encryption is E2EEStateRestored, once a round of this process saw it.
 	EncryptionServer *E2EEServerState `json:"encryptionServer,omitempty"`
 }
@@ -1093,6 +1117,9 @@ func (s *Service) Status(ctx context.Context) (Status, error) {
 	}
 	if link.IsConfigured() {
 		status.Encryption = s.engine.encryptionState(ctx, link, session)
+		if records, err := s.engine.loadE2EERecords(ctx); err == nil && status.UserID != "" {
+			status.EncryptionElsewhere = records.keptElsewhere(e2eeLink(RemoteConfig{URL: link.URL, Username: link.Username}), status.UserID)
+		}
 		if session != nil && status.Encryption == E2EEStateRestored {
 			if a, ok := session.accountProtocol.(*encryptedAccount); ok {
 				status.EncryptionServer = a.restoredState()

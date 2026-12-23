@@ -2,7 +2,10 @@ package store_test
 
 import (
 	"bytes"
+	"context"
+	"fmt"
 	"testing"
+	"time"
 
 	"github.com/Hello-CTF/NexTerm/internal/dbtest"
 	"github.com/Hello-CTF/NexTerm/internal/store"
@@ -21,6 +24,18 @@ type releasedSyncHead struct {
 }
 
 func (releasedSyncHead) TableName() string { return "user_sync_head" }
+
+// releasedSession is user_session as 2.0 created it, as far as rows need it.
+type releasedSession struct {
+	ID        string `gorm:"size:191;column:id;primaryKey"`
+	UserID    string `gorm:"size:191;column:user_id;not null"`
+	TokenHash string `gorm:"column:token_hash;not null;size:191"`
+	CreatedAt int64  `gorm:"column:created_at;not null"`
+	TouchedAt int64  `gorm:"column:touched_at;not null"`
+	ExpiresAt int64  `gorm:"column:expires_at;not null"`
+}
+
+func (releasedSession) TableName() string { return "user_session" }
 
 func TestDatabaseE2EEMigratesReleasedDatabase(t *testing.T) {
 	fixture := dbtest.NewFixture(t)
@@ -43,7 +58,7 @@ func TestDatabaseE2EEMigratesReleasedDatabase(t *testing.T) {
 	if fixture.Backend == store.BackendMySQL || fixture.Backend == store.BackendMariaDB {
 		migration = migration.Set("gorm:table_options", "CHARACTER SET utf8mb4 COLLATE utf8mb4_bin")
 	}
-	if err := migration.AutoMigrate(&store.AppUser{}, &releasedSyncHead{}); err != nil {
+	if err := migration.AutoMigrate(&store.AppUser{}, &releasedSyncHead{}, &releasedSession{}); err != nil {
 		t.Fatal(err)
 	}
 	if released.Migrator().HasColumn(&store.UserSyncHead{}, "sealed") {
@@ -53,6 +68,9 @@ func TestDatabaseE2EEMigratesReleasedDatabase(t *testing.T) {
 		t.Fatal(err)
 	}
 	if err := released.Omit("User").Create(&releasedSyncHead{UserID: "u1", HeadHash: "released-head"}).Error; err != nil {
+		t.Fatal(err)
+	}
+	if err := released.Create(&releasedSession{ID: "s1", UserID: "u1", TokenHash: "h", CreatedAt: 1, TouchedAt: 1, ExpiresAt: 2}).Error; err != nil {
 		t.Fatal(err)
 	}
 	sqlDB, err := released.DB()
@@ -70,6 +88,11 @@ func TestDatabaseE2EEMigratesReleasedDatabase(t *testing.T) {
 	}
 	if head.HeadHash != "released-head" || head.Sealed {
 		t.Fatalf("migrated head = %+v, want the released hash and sealed=false", head)
+	}
+
+	var session store.UserSession
+	if err := db.Where("id = ? AND e2ee_member = ''", "s1").First(&session).Error; err != nil {
+		t.Fatalf("migrated session: %v; want it without a member", err)
 	}
 
 	blob := bytes.Repeat([]byte{0, 255, 1}, 40_000) // larger than a 64 KiB BLOB column
@@ -114,5 +137,58 @@ func TestDatabaseE2EEMigratesReleasedDatabase(t *testing.T) {
 		if err := db.Model(model).Count(&count).Error; err != nil || count != 0 {
 			t.Errorf("%T rows after deleting the account = %d, %v", model, count, err)
 		}
+	}
+}
+
+func TestDatabaseE2EERetention(t *testing.T) {
+	ctx := context.Background()
+	db := dbtest.NewFixture(t).OpenStore(t)
+	now := time.Now()
+	recent, old := now.Add(-time.Hour).UnixMilli(), now.Add(-store.E2EEStagingMaxAge-time.Hour).UnixMilli()
+	create := func(row any) {
+		t.Helper()
+		if err := db.GORM().Create(row).Error; err != nil {
+			t.Fatal(err)
+		}
+	}
+	// staged is still being uploaded, abandoned was given up, switched has the generation before the last left over.
+	for id, state := range map[string]store.UserE2EE{
+		"staged":    {Mode: "enabling", Generation: 0, StagingGeneration: 1, UpdatedAt: recent},
+		"abandoned": {Mode: "enabling", Generation: 0, StagingGeneration: 1, UpdatedAt: old},
+		"switched":  {Mode: "active", Generation: 2, UpdatedAt: old},
+	} {
+		create(&store.AppUser{ID: id, Username: id, Role: "user", PasswordHash: "x", State: "active", CreatedAt: 1, UpdatedAt: 1})
+		state.UserID, state.CreatedAt = id, 1
+		create(&state)
+		for i := range 200 { // more than one batch
+			create(&store.UserE2EEObject{UserID: id, Generation: 1, WireID: fmt.Sprintf("%064d", i), BlobHash: []byte{1}, Blob: []byte("sealed")})
+		}
+	}
+	create(&store.UserE2EEObject{UserID: "switched", Generation: 2, WireID: fmt.Sprintf("%064d", 1), BlobHash: []byte{1}, Blob: []byte("live")})
+	for id, expires := range map[string]time.Time{"over": now.Add(-store.E2EERequestGrace - time.Second), "finishing": now.Add(-time.Second), "waiting": now.Add(time.Minute)} {
+		create(&store.UserE2EERequest{ID: id, UserID: "switched", Kind: "code", Payload: []byte("x"), State: "open", CreatedAt: 1, ExpiresAt: expires.UnixMilli()})
+	}
+	result, err := db.EnforceRetention(ctx, store.RetentionPolicy{UserSessionMaxAge: time.Hour})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if result.E2EERequestsDeleted != 1 || result.E2EEObjectsDeleted != 400 {
+		t.Fatalf("deleted = %+v, want 1 request and 400 objects", result)
+	}
+	count := func(model any, where string, args ...any) (n int64) {
+		t.Helper()
+		if err := db.GORM().Model(model).Where(where, args...).Count(&n).Error; err != nil {
+			t.Fatal(err)
+		}
+		return n
+	}
+	if staged, live := count(&store.UserE2EEObject{}, "user_id = ?", "staged"), count(&store.UserE2EEObject{}, "user_id = ?", "switched"); staged != 200 || live != 1 {
+		t.Fatalf("left: %d staged and %d live objects", staged, live)
+	}
+	if left := count(&store.UserE2EERequest{}, "id IN ?", []string{"finishing", "waiting"}); left != 2 {
+		t.Fatalf("requests left = %d", left)
+	}
+	if again, err := db.EnforceRetention(ctx, store.RetentionPolicy{UserSessionMaxAge: time.Hour}); err != nil || again.E2EEObjectsDeleted+again.E2EERequestsDeleted != 0 {
+		t.Fatalf("second run = %+v, %v", again, err)
 	}
 }

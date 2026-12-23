@@ -185,18 +185,20 @@ func (e *Engine) remoteCall(ctx context.Context, config RemoteConfig, fn func(ct
 	for attempt := 0; attempt < maxSyncAttempts; attempt++ {
 		session := e.cachedSession(config)
 		if session == nil || session == expired {
-			e.opMu.Lock()
+			release, err := e.holdOp(ctx)
+			if err != nil {
+				return err
+			}
 			current := e.cachedSession(config)
 			if current != nil && current != expired {
 				session = current
-				e.opMu.Unlock()
+				release()
 			} else {
 				if expired != nil && current == expired {
 					e.dropSession(expired)
 				}
-				var err error
 				session, err = e.ensureSession(ctx, config)
-				e.opMu.Unlock()
+				release()
 				if err != nil {
 					return err
 				}

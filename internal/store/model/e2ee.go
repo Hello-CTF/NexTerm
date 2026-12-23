@@ -67,12 +67,23 @@ type UserE2EEObject struct {
 
 func (UserE2EEObject) TableName() string { return "user_e2ee_object" }
 
-// UserE2EERequest is a device waiting for a member device to approve it; Reply is empty until one answers.
+// UserE2EERequest carries the messages of one device approval between two login sessions of an account. The server cannot
+// read them; internal/account decides which session may write which one, each of them once.
 type UserE2EERequest struct {
-	ID        string  `gorm:"size:191;column:id;primaryKey" json:"id"`
-	UserID    string  `gorm:"size:191;column:user_id;not null;index:idx_user_e2ee_request_user" json:"userId"`
-	Kind      string  `gorm:"size:191;column:kind;not null" json:"kind"`
+	ID     string `gorm:"size:191;column:id;primaryKey" json:"id"`
+	UserID string `gorm:"size:191;column:user_id;not null;index:idx_user_e2ee_request_user" json:"userId"`
+	Kind   string `gorm:"size:191;column:kind;not null" json:"kind"`
+	// Label is the name the new device gave itself in the code flow. Nothing proves it before the codes match.
+	Label string `gorm:"size:191;column:label;not null;default:''" json:"label"`
+	// SessionID is the login session that made the request, PeerSessionID the first one that answered it. They are not
+	// foreign keys: a request whose session is gone is refused and expires.
+	SessionID     string `gorm:"size:191;column:session_id;not null;default:''" json:"sessionId"`
+	PeerSessionID string `gorm:"size:191;column:peer_session_id;not null;default:''" json:"peerSessionId"`
+	// Payload is the first message of the new device, Offer the approver's answer in the code flow, Reveal the new
+	// device's second message there, and Reply the approver's last message.
 	Payload   []byte  `gorm:"column:payload;not null" json:"payload"`
+	Offer     []byte  `gorm:"column:offer" json:"offer"`
+	Reveal    []byte  `gorm:"column:reveal" json:"reveal"`
 	Reply     []byte  `gorm:"column:reply" json:"reply"`
 	State     string  `gorm:"size:191;column:state;not null" json:"state"`
 	Attempts  int64   `gorm:"column:attempts;not null;default:0" json:"attempts"`

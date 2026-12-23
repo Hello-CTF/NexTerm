@@ -69,6 +69,7 @@ func (s *Service) SignOutForErase(ctx context.Context) (EraseSignOut, error) {
 	s.engine.resetSessionLocked()
 	s.engine.clearPersistedSession(ctx)
 	s.engine.clearDevice(ctx)
+	s.endFlows()
 	s.settingsMu.Lock()
 	err := errors.Join(s.engine.clearE2EE(ctx), s.store.SettingDelete(ctx, settingLink))
 	s.settingsMu.Unlock()

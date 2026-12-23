@@ -1142,6 +1142,144 @@ export type DurableReadinessDTO = {
   reason?: string;
 };
 
+export type E2EEActionResult = {
+  problem?: E2EEProblem | null;
+};
+
+export type E2EEAddress = {
+  url: string;
+  username: string;
+};
+
+export type E2EEDeviceRemoveRequest = {
+  memberId: string;
+  seenMemberIds: string[];
+  keyId?: string;
+  keepAccountKey?: boolean;
+};
+
+export type E2EEDevicesResult = {
+  members: E2EEMember[];
+  unlinkedSessions: number;
+  problem?: E2EEProblem | null;
+};
+
+export type E2EEKeyCheckResult = {
+  current: boolean;
+  problem?: E2EEProblem | null;
+};
+
+export type E2EEKeyJoinConfirmRequest = {
+  id: string;
+  label?: string;
+};
+
+export type E2EEKeyJoinResult = {
+  id?: string;
+  members: E2EEMember[];
+  joined: boolean;
+  problem?: E2EEProblem | null;
+};
+
+export type E2EEKeyReplaceRequest = {
+  keyId: string;
+};
+
+export type E2EEMember = {
+  id: string;
+  label: string;
+  fingerprint: string;
+  thisDevice: boolean;
+  nameTaken?: boolean;
+  addedAt?: number;
+  platform?: string;
+  sessions: number;
+  lastSeenAt?: number;
+};
+
+export type E2EENewKeyResult = {
+  id?: string;
+  accountKey?: string;
+  problem?: E2EEProblem | null;
+};
+
+export type E2EEPairCancelRequest = {
+  id?: string;
+};
+
+export type E2EEPairCodeRequest = {
+  requestId?: string;
+  label?: string;
+};
+
+export type E2EEPairConfirmRequest = {
+  id: string;
+};
+
+export type E2EEPairEnterCodeRequest = {
+  id: string;
+  code: string;
+};
+
+export type E2EEPairResult = {
+  pairing: E2EEPairing | null;
+  qrText?: string;
+  problem?: E2EEProblem | null;
+};
+
+export type E2EEPairScanRequest = {
+  qrText: string;
+  label?: string;
+};
+
+export type E2EEPairShowRequest = {
+  label?: string;
+};
+
+export type E2EEPairing = {
+  id: string;
+  approver: boolean;
+  state: string;
+  label?: string;
+  fingerprint?: string;
+  nameTaken?: boolean;
+  code?: string;
+  attemptsLeft?: number;
+  expiresInMs: number;
+  problem?: E2EEProblem | null;
+};
+
+export type E2EEProblem = {
+  reason: string;
+  state?: string;
+  message: string;
+  memberId?: string;
+};
+
+export type E2EERequestIDRequest = {
+  requestId: string;
+};
+
+export type E2EERequestsResult = {
+  requests: E2EEWaiting[];
+  problem?: E2EEProblem | null;
+};
+
+export type E2EEResetPasswordRequest = {
+  url?: string;
+  username?: string;
+  accountKey: string;
+  newPassword: string;
+  insecure?: boolean | null;
+  proxy?: LinkProxyPatch | null;
+};
+
+export type E2EEResetPasswordResult = {
+  reset: boolean;
+  link?: LinkResult | null;
+  problem?: E2EEProblem | null;
+};
+
 export type E2EEServerState = {
   token: string;
   logLength: number;
@@ -1149,6 +1287,20 @@ export type E2EEServerState = {
   knownLogLength: number;
   knownManifestVersion: number;
   removalLost: boolean;
+};
+
+export type E2EETypedKeyRequest = {
+  accountKey: string;
+};
+
+export type E2EEWaiting = {
+  id: string;
+  label?: string;
+  platform?: string;
+  name: string;
+  origin: string;
+  createdAt: number;
+  expiresInMs: number;
 };
 
 export type EmbedCheck = {
@@ -4024,6 +4176,7 @@ export type Status = {
   vaultLocked: boolean;
   ignored?: Record<string, number>;
   encryption?: string;
+  encryptionElsewhere?: E2EEAddress[];
   encryptionServer?: E2EEServerState | null;
 };
 

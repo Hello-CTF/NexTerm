@@ -222,6 +222,8 @@ type accountThrottles struct {
 	init      *account.LoginThrottle
 	register  *account.LoginThrottle
 	mfa       *account.LoginThrottle
+	// approvalSession and approvalAccount bound the device approval requests one session and one account can open.
+	approvalSession, approvalAccount *account.LoginThrottle
 	// mcpBearer bounds MCP requests per client address whose bearer secret opens no token.
 	mcpBearer *account.LoginThrottle
 	// mcpBad remembers secrets that opened no token, so a throttled address repeating one costs no database lookup.
@@ -356,14 +358,16 @@ func New(config Config) (*Server, error) {
 		forwardTargetsChanged: config.ForwardTargetsChanged,
 		egressTargetsChanged:  config.EgressTargetsChanged,
 		accountThrottle: accountThrottles{
-			login:     account.NewLoginThrottle(),
-			loginIP:   account.NewLoginThrottleWithPolicy(account.LoginIPThrottlePolicy),
-			loginUser: account.NewLoginThrottleWithPolicy(account.LoginUserThrottlePolicy),
-			recovery:  account.NewLoginThrottle(),
-			init:      account.NewLoginThrottle(),
-			register:  account.NewLoginThrottle(),
-			mfa:       account.NewLoginThrottle(),
-			mcpBearer: account.NewLoginThrottleWithPolicy(account.LoginIPThrottlePolicy),
+			login:           account.NewLoginThrottle(),
+			loginIP:         account.NewLoginThrottleWithPolicy(account.LoginIPThrottlePolicy),
+			loginUser:       account.NewLoginThrottleWithPolicy(account.LoginUserThrottlePolicy),
+			recovery:        account.NewLoginThrottle(),
+			init:            account.NewLoginThrottle(),
+			register:        account.NewLoginThrottle(),
+			mfa:             account.NewLoginThrottle(),
+			mcpBearer:       account.NewLoginThrottleWithPolicy(account.LoginIPThrottlePolicy),
+			approvalSession: account.NewLoginThrottleWithPolicy(approvalSessionPolicy),
+			approvalAccount: account.NewLoginThrottleWithPolicy(approvalAccountPolicy),
 		},
 		mfaTickets:        newMFATicketStore(),
 		mfaLock:           newMFALockout(),
@@ -459,7 +463,11 @@ func (s *Server) routes(config Config) *routeMux {
 					writeAccountError(w, http.StatusUnauthorized, ipc.NewError(ipc.CodeForbidden, sessionReloginMessage))
 					return
 				}
-				next.ServeHTTP(w, r.WithContext(syncservice.WithUserID(r.Context(), identity.UserID)))
+				ctx := syncservice.WithUserID(r.Context(), identity.UserID)
+				ctx = syncservice.WithE2EESession(ctx, syncservice.E2EESession{ID: identity.SessionID, Committed: func(change syncservice.E2EEMembership) {
+					s.membershipChanged(r, identity, change)
+				}})
+				next.ServeHTTP(w, r.WithContext(ctx))
 			})
 		}
 		mux.Handle("POST /sync/v2/push", s.accountGuard(s.requireAccountSession(s.requireAccountCSRF(inject(config.SyncObjects)))))
@@ -468,6 +476,7 @@ func (s *Server) routes(config Config) *routeMux {
 		mux.Handle("POST /sync/v2/ids", s.accountGuard(s.requireAccountSession(inject(config.SyncObjects))))
 		mux.Handle("POST /sync/v2/wait", s.accountGuard(s.requireAccountSession(inject(config.SyncObjects))))
 		mux.Handle("POST /sync/e2ee/commit", s.accountGuard(s.requireAccountSession(s.requireAccountCSRF(inject(config.SyncObjects)))))
+		mux.Handle("POST /sync/e2ee/session", s.accountGuard(s.requireAccountSession(s.requireAccountCSRF(s.requireNativeSession(inject(config.SyncObjects))))))
 		mux.Handle("POST /sync/e2ee/state", s.accountGuard(s.requireAccountSession(inject(config.SyncObjects))))
 		mux.Handle("POST /sync/e2ee/ids", s.accountGuard(s.requireAccountSession(inject(config.SyncObjects))))
 		mux.Handle("POST /sync/e2ee/pull", s.accountGuard(s.requireAccountSession(inject(config.SyncObjects))))

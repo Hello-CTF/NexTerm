@@ -121,7 +121,7 @@ func openForEncrypted(pattern string) bool {
 		path = pattern
 	}
 	return slices.Contains(openToEncryptedAccounts, pattern) || strings.HasPrefix(path, "/auth/totp") || strings.HasPrefix(path, "/auth/devices") ||
-		strings.HasPrefix(path, "/auth/e2ee/") || strings.HasPrefix(path, "/sync/e2ee/") || strings.HasPrefix(path, "/sync/v2/") || strings.HasPrefix(path, "/admin/")
+		path == "/auth/e2ee/reset" || strings.HasPrefix(path, "/sync/e2ee/") || strings.HasPrefix(path, "/sync/v2/") || strings.HasPrefix(path, "/admin/")
 }
 
 func TestEveryRouteHasAnEncryptionPolicy(t *testing.T) {

@@ -55,7 +55,9 @@ type encryptedAccount struct {
 	// linked is false while the mark does not name this link: the server only claims the user id until its log is verified.
 	linked bool
 	// excepted is set when the user separated the link from the account this device holds keys for.
-	excepted   bool
+	excepted bool
+	// rejoining is set while E2EERejoin tries the kept keys: nothing is stored before everything is verified.
+	rejoining  bool
 	device     *e2eeDevice
 	keys       *e2ee.Keyring
 	generation int64
@@ -111,7 +113,11 @@ func (e *Engine) openEncrypted(ctx context.Context, config RemoteConfig, client 
 func (e *Engine) rememberEncrypted(ctx context.Context, records *e2eeRecords, config RemoteConfig, userID string) (phase e2eePhase, linked bool, err error) {
 	link := e2eeLink(config)
 	if records.excepted(link, userID) {
-		return e2eePhaseActive, false, nil
+		row, err := records.marks[userID].claimRow(link)
+		if err == nil && row != "" {
+			err = e.store.SettingSet(ctx, settingE2EEAccount+userID, row)
+		}
+		return e2eePhaseActive, false, err
 	}
 	if own := records.marks[userID]; own != nil && own.keys && (own.damaged || !own.names(link)) {
 		return e2eePhaseActive, false, nil
@@ -307,7 +313,11 @@ func (a *encryptedAccount) refresh(ctx context.Context, config RemoteConfig) err
 	if err != nil || manifest.Version != uint64(answer.last.ManifestVersion) {
 		return a.classify(ctx)
 	}
-	return a.advance(ctx, answer, pin, manifest, false)
+	if err := a.advance(ctx, answer, pin, manifest, false); err != nil {
+		return err
+	}
+	a.nameSession(ctx, answer.last.SessionID, answer.last.SessionMember)
+	return nil
 }
 
 // save stores a step of this device and starts over from the stored state when something else changed it.
@@ -362,6 +372,9 @@ func (a *encryptedAccount) advance(ctx context.Context, answer *e2eeAnswer, pin 
 // checkMembership handles a verified log that ends this device's part in the account.
 func (a *encryptedAccount) checkMembership(ctx context.Context, answer *e2eeAnswer) error {
 	if a.device.pin.CheckDisabled(answer.state) == nil {
+		if a.rejoining {
+			return e2eeStopError(E2EEStateDisabled) // the kept keys still serve another address, which may not know the entry
+		}
 		// The server stops serving the log once the account is ordinary, so the proof is kept for the confirmation.
 		proof := *a.device
 		proof.log, proof.state = answer.log, answer.state
@@ -422,7 +435,9 @@ type e2eeAnswer struct {
 	state    *e2ee.State
 	chain    *e2ee.Chain
 	manifest []byte
-	last     E2EEStateResponse
+	// manifests are those the chain took, in order.
+	manifests [][]byte
+	last      E2EEStateResponse
 }
 
 // fetchState reads the log after the known entries and the manifests after version. The last page is one snapshot of
@@ -476,6 +491,9 @@ func (a *encryptedAccount) fetchState(ctx context.Context, log [][]byte, state *
 				}
 			}
 			answer.manifest = manifest.Manifest
+			if chain != nil {
+				answer.manifests = append(answer.manifests, manifest.Manifest)
+			}
 		}
 		complete := !response.LogMore && !response.ManifestsMore && int64(len(answer.log)) == response.LogLength &&
 			(chain == nil || version == response.ManifestVersion)
@@ -667,10 +685,14 @@ func (a *encryptedAccount) remove(ctx context.Context, knownHead, id, blobHash s
 
 // e2eeStep is one signed change of the account. Ids are wire ids.
 type e2eeStep struct {
-	objects        []WireObject
-	deletes        []string
+	objects []WireObject
+	deletes []string
+	// before are the log entries that change builds on; the server takes all of them or none.
+	before         [][]byte
 	change         *e2ee.Change
 	resetTokenHash string
+	// posting is called right before the request leaves; from then on the server can have the change.
+	posting func()
 }
 
 // commit signs the complete list after the step and sends both. The pin moves after the server accepted it. Nothing is
@@ -701,8 +723,9 @@ func (a *encryptedAccount) commit(ctx context.Context, step e2eeStep) (*E2EEComm
 		request.ResetTokenHash = cmp.Or(step.resetTokenHash, a.refill.resetTokenHash)
 	}
 	if step.change != nil {
-		request.Log = append(slices.Clip(request.Log), step.change.Entry)
-		next.state, next.log, keys = step.change.State, append(slices.Clip(next.log), step.change.Entry), step.change.Keys
+		entries := append(slices.Clip(step.before), step.change.Entry)
+		request.Log = append(slices.Clip(request.Log), entries...)
+		next.state, next.log, keys = step.change.State, append(slices.Clip(next.log), entries...), step.change.Keys
 		next.resetTokenHash = cmp.Or(step.resetTokenHash, next.resetTokenHash)
 	}
 	if a.refill != nil {
@@ -728,6 +751,9 @@ func (a *encryptedAccount) commit(ctx context.Context, step e2eeStep) (*E2EEComm
 	}
 
 	a.refs = nil // whatever happens next, the list is no longer known until the server confirmed the step
+	if step.posting != nil {
+		step.posting()
+	}
 	var response E2EECommitResponse
 	if err := e2eePost(ctx, a.client, "commit", request, &response); err != nil {
 		return nil, a.noted(a.refused(ctx, err))

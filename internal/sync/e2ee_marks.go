@@ -39,6 +39,8 @@ type e2eeAccountMark struct {
 	// Except are links the user separated from this account with E2EEForget. A server there that names this user id
 	// stands for some other account.
 	Except []e2eeAccountLink `json:"except,omitempty"`
+	// Claimed are separated links whose server called that other account encrypted. The memory of it outlives this mark.
+	Claimed []e2eeAccountLink `json:"claimed,omitempty"`
 
 	// damaged stands for a row that is gone or cannot be read. It names every link, because its own ones are unknown.
 	damaged bool
@@ -192,8 +194,8 @@ func (r *e2eeRecords) bar(link e2eeAccountLink, userID string, encrypted bool) E
 		return ""
 	}
 	if own := r.own(link, userID); own != nil && own.protects() {
-		if r.phase(link, userID) == e2eePhaseSwitching {
-			return E2EEStateSwitching
+		if own.Phase == e2eePhaseSwitching {
+			return E2EEStateSwitching // also at another address of the account, where its outcome is just as open
 		}
 		return E2EEStateDowngraded
 	}
@@ -216,14 +218,15 @@ func (r *e2eeRecords) markRows(link e2eeAccountLink, userID string, phase e2eePh
 	known := r.marks[userID]
 	changed := true
 	if known != nil && !known.damaged {
-		mark.Links, mark.Except = slices.Clone(known.Links), slices.Clone(known.Except)
+		mark.Links, mark.Except, mark.Claimed = slices.Clone(known.Links), slices.Clone(known.Except), slices.Clone(known.Claimed)
 		changed = known.Phase != phase
 	}
 	if !(&mark).names(link) {
 		mark.Links, changed = append(mark.Links, link), true
 	}
 	if mark.excepts(link) {
-		mark.Except, changed = slices.DeleteFunc(mark.Except, func(other e2eeAccountLink) bool { return other == link }), true
+		mark.Except, changed = withoutLink(mark.Except, link), true
+		mark.Claimed = withoutLink(mark.Claimed, link)
 	}
 	rows := map[string]string{}
 	if changed {
@@ -261,7 +264,7 @@ func (r *e2eeRecords) markRows(link e2eeAccountLink, userID string, phase e2eePh
 // separate returns the mark row without the link, or false when the mark names no other link.
 func (m *e2eeAccountMark) separate(link e2eeAccountLink, except bool) (string, bool, error) {
 	kept := *m
-	kept.Links = slices.DeleteFunc(slices.Clone(m.Links), func(known e2eeAccountLink) bool { return canonicalLink(known) == link })
+	kept.Links = withoutLink(m.Links, link)
 	if m.damaged || len(kept.Links) == 0 {
 		return "", false, nil
 	}
@@ -290,6 +293,33 @@ func (r *e2eeRecords) replaceKeyless(link e2eeAccountLink, userID string, rows m
 		}
 	}
 	return removed, nil
+}
+
+// withoutLink returns list without the link in any spelling.
+func withoutLink(list []e2eeAccountLink, link e2eeAccountLink) []e2eeAccountLink {
+	return slices.DeleteFunc(slices.Clone(list), func(known e2eeAccountLink) bool { return canonicalLink(known) == link })
+}
+
+// claimRow returns the mark row that remembers an encrypted account at a separated link, or "" when nothing changes.
+func (m *e2eeAccountMark) claimRow(link e2eeAccountLink) (string, error) {
+	if m.damaged || slices.Contains(m.Claimed, link) {
+		return "", nil
+	}
+	claimed := *m
+	claimed.Claimed = append(slices.Clone(m.Claimed), link)
+	encoded, err := json.Marshal(claimed)
+	return string(encoded), err
+}
+
+// successorRow returns the mark that takes the place of a removed one, or "": it knows that the accounts at the
+// separated links are encrypted, except where the user confirmed an ordinary one, and holds no keys.
+func (r *e2eeRecords) successorRow(mark *e2eeAccountMark, link e2eeAccountLink) (string, error) {
+	links := slices.DeleteFunc(withoutLink(mark.Claimed, link), func(claimed e2eeAccountLink) bool { return r.isOrdinary(claimed, mark.UserID) })
+	if len(links) == 0 {
+		return "", nil
+	}
+	encoded, err := json.Marshal(e2eeAccountMark{UserID: mark.UserID, Links: links})
+	return string(encoded), err
 }
 
 func withOrdinary(list []ordinaryLink, link e2eeAccountLink, userID string) []ordinaryLink {
