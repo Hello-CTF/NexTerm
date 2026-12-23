@@ -61,6 +61,8 @@ const (
 	E2EEReasonConflict E2EEReason = "conflict"
 	// E2EEReasonStopped: sync is stopped; E2EEProblem.State says why.
 	E2EEReasonStopped E2EEReason = "stopped"
+	// E2EEReasonSignInFailed: the password was reset, and then saving it or signing in with it failed.
+	E2EEReasonSignInFailed E2EEReason = "sign_in_failed"
 )
 
 // passing reports whether the same call can succeed later without anything new from the user.

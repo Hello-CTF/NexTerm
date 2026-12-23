@@ -6,6 +6,7 @@ import (
 	"errors"
 	"math"
 	"net/http"
+	"runtime"
 	"slices"
 	"strings"
 	"time"
@@ -30,6 +31,14 @@ type E2EEMember struct {
 	// Fingerprint is a short form of the device's keys, as both devices show it during an approval.
 	Fingerprint string `json:"fingerprint"`
 	ThisDevice  bool   `json:"thisDevice"`
+	// NameTaken is set on every device whose name reads like that of another one in the list.
+	NameTaken bool `json:"nameTaken,omitempty"`
+	// AddedAt comes from the verified key log, in Unix milliseconds. The device that added this one signed it, so it is as
+	// right as that device's clock.
+	AddedAt int64 `json:"addedAt,omitempty"`
+	// Platform is the operating system as Go names it. Only this device's own is known: neither the key log nor the
+	// server records it for the others.
+	Platform string `json:"platform,omitempty"`
 	// Sessions and LastSeenAt describe the sign-ins the server links to the device. They are the server's word.
 	Sessions   int   `json:"sessions"`
 	LastSeenAt int64 `json:"lastSeenAt,omitempty"`
@@ -44,9 +53,17 @@ type E2EEDevicesResult struct {
 }
 
 func membersOf(state *e2ee.State, own string) []E2EEMember {
-	members := []E2EEMember{}
+	members, names := []E2EEMember{}, map[string]int{}
 	for _, member := range state.Members() {
-		members = append(members, E2EEMember{ID: member.ID(), Label: memberName(member), Fingerprint: member.Fingerprint(), ThisDevice: member.ID() == own})
+		view := E2EEMember{ID: member.ID(), Label: memberName(member), Fingerprint: member.Fingerprint(), ThisDevice: member.ID() == own, AddedAt: state.AddedAt(member.ID())}
+		if view.ThisDevice {
+			view.Platform = runtime.GOOS
+		}
+		names[nameKey(view.Label)]++
+		members = append(members, view)
+	}
+	for i := range members {
+		members[i].NameTaken = names[nameKey(members[i].Label)] > 1
 	}
 	return members
 }
@@ -567,7 +584,8 @@ type E2EEResetPasswordRequest struct {
 }
 
 type E2EEResetPasswordResult struct {
-	// Reset is set once the server took the new password, also when signing in with it did not finish.
+	// Reset is set once the server took the new password. With a Problem as well, the password is changed and only what
+	// came after failed: the problem says what. Doing it again is not needed; signing in with the new password is.
 	Reset bool `json:"reset"`
 	// Link is the result of signing in again, as from sync_link_set: a second factor is still asked for.
 	Link    *LinkResult  `json:"link,omitempty"`
@@ -636,10 +654,26 @@ func (s *Service) E2EEResetPassword(ctx context.Context, request E2EEResetPasswo
 	}
 	result.Reset = true
 	link, err := s.LinkSet(ctx, patch)
-	if err != nil {
-		result.Problem, err = e2eeResult(err)
-		return result, err
+	if err == nil {
+		result.Link = &link
+		if link.Connect != "" || link.LastError == "" {
+			return result, nil
+		}
+		result.Problem = passwordChanged(E2EEReasonSignInFailed, link.LastError)
+		return result, nil
 	}
-	result.Link = &link
+	// An error would hide from the caller that the old password is gone.
+	if result.Problem = e2eeProblemOf(err); result.Problem != nil {
+		state := result.Problem.State
+		result.Problem = passwordChanged(result.Problem.Reason, result.Problem.Message)
+		result.Problem.State = state
+		return result, nil
+	}
+	s.engine.logger.Warn("sign-in after a password reset failed", "error", err)
+	result.Problem = passwordChanged(E2EEReasonSignInFailed, ipc.NormalizeError(err).Message)
 	return result, nil
+}
+
+func passwordChanged(reason E2EEReason, cause string) *E2EEProblem {
+	return &E2EEProblem{Reason: reason, Message: msg.Sprintf("The password was changed, but this device could not save it or sign in with it: %s", cause)}
 }

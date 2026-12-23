@@ -1190,6 +1190,9 @@ export type E2EEMember = {
   label: string;
   fingerprint: string;
   thisDevice: boolean;
+  nameTaken?: boolean;
+  addedAt?: number;
+  platform?: string;
   sessions: number;
   lastSeenAt?: number;
 };

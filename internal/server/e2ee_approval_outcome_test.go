@@ -5,9 +5,11 @@ import (
 	"context"
 	"net/http"
 	"net/http/httptest"
+	"runtime"
 	"strings"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/Hello-CTF/NexTerm/internal/account"
 	"github.com/Hello-CTF/NexTerm/internal/e2ee"
@@ -490,5 +492,59 @@ func TestResetPasswordTakesTheAddressAsTyped(t *testing.T) {
 		URL: " " + w.url + " ", Username: " alice ", AccountKey: w.key.Text(), NewPassword: "another-password-1"})
 	if err != nil || result.Problem != nil || !result.Reset || result.Link.URL != w.url || result.Link.Username != "alice" {
 		t.Fatalf("reset = %+v, %v", result, err)
+	}
+}
+
+// The list tells apart devices with the same name and says when each was added, which only the key log decides.
+func TestDeviceListDetails(t *testing.T) {
+	w := newApprovalWorld(t)
+	first := w.firstApp(t)
+	before := time.Now().UnixMilli()
+	w.approve(t, first, "FIRST")
+	w.approve(t, first, "other")
+	members := first.members(t)
+	if len(members) != 3 || !members[0].NameTaken || !members[1].NameTaken || members[2].NameTaken {
+		t.Fatalf("members = %+v", members)
+	}
+	if members[0].AddedAt != 1 || members[1].AddedAt < before || members[2].AddedAt < members[1].AddedAt || members[2].AddedAt > time.Now().UnixMilli() {
+		t.Fatalf("added at = %d, %d, %d", members[0].AddedAt, members[1].AddedAt, members[2].AddedAt)
+	}
+	if members[0].Platform != runtime.GOOS || members[1].Platform != "" {
+		t.Fatalf("platforms = %q, %q", members[0].Platform, members[1].Platform)
+	}
+}
+
+// Whatever fails after the server took the new password, the answer says that it is changed.
+func TestResetPasswordSaysThatItWasChanged(t *testing.T) {
+	ctx := context.Background()
+	w := newApprovalWorld(t)
+	w.firstApp(t)
+	reset := func(app *nativeApp, password string, after func()) syncservice.E2EEResetPasswordResult {
+		t.Helper()
+		w.server.accountThrottle.login = account.NewLoginThrottle()
+		w.tamper(t, func(r *http.Request, _ []byte, next func() *httptest.ResponseRecorder) *httptest.ResponseRecorder {
+			if r.URL.Path == "/auth/e2ee/reset" {
+				answer := next()
+				after()
+				return answer
+			}
+			return next()
+		})
+		result, err := app.E2EEResetPassword(ctx, syncservice.E2EEResetPasswordRequest{URL: w.url, Username: "alice", AccountKey: w.key.Text(), NewPassword: password})
+		if err != nil || !result.Reset || result.Problem == nil || result.Problem.Message == "" {
+			t.Fatalf("reset = %+v, %v", result, err)
+		}
+		return result
+	}
+	app := w.app(t, "alice")
+	result := reset(app, "another-password-1", func() {
+		w.tamper(t, func(*http.Request, []byte, func() *httptest.ResponseRecorder) *httptest.ResponseRecorder { return nil })
+	})
+	if result.Problem.Reason != "sign_in_failed" || result.Link == nil {
+		t.Fatalf("no connection = %+v", result.Problem)
+	}
+	result = reset(app, "another-password-2", func() { _ = app.db.Close() })
+	if result.Problem.Reason != "sign_in_failed" || result.Link != nil {
+		t.Fatalf("not saved = %+v", result.Problem)
 	}
 }

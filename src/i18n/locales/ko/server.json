@@ -2434,6 +2434,7 @@
   "The password cannot be empty and cannot exceed 1024 characters": "암호는 비워 둘 수 없으며 길이가 1024를 초과할 수 없습니다",
   "The password cannot contain newlines or NUL characters": "암호에 줄바꿈 또는 NUL 문자를 포함할 수 없습니다",
   "The password must be at least %d characters": "암호는 %d자 이상이어야 합니다",
+  "The password was changed, but this device could not save it or sign in with it: %s": "비밀번호가 변경되었지만 이 기기에서 새 비밀번호를 저장하거나 새 비밀번호로 로그인하지 못했습니다: %s",
   "The paste and Enter are submitted under the same write lock, so the paste block may have been written while Enter was not sent; check the screen and do not blindly resend: %w": "paste와 Enter가 같은 쓰기 잠금 안에서 제출되었으므로 paste 블록은 기록되었지만 Enter는 전송되지 않았을 수 있습니다. 화면을 확인하고 무작정 다시 보내지 마세요: %w",
   "The paste block was written but Enter was not sent; check the screen and do not blindly resend: %w": "paste 블록은 기록되었지만 Enter는 전송되지 않았습니다. 화면을 확인하고 무작정 다시 보내지 마세요: %w",
   "The paste block was written but sending Enter failed; check the screen and do not blindly resend: %w": "paste 블록은 기록되었지만 Enter 전송에 실패했습니다. 화면을 확인하고 무작정 다시 보내지 마세요: %w",
