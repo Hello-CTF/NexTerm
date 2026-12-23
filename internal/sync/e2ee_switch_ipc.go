@@ -14,6 +14,7 @@ import (
 // shows their progress at any time, and ipc.TopicSyncStatus is sent when they end.
 const (
 	CommandE2EEEnableCheck      = "sync_e2ee_enable_check"
+	CommandE2EEEnableRetired    = "sync_e2ee_enable_retired"
 	CommandE2EEEnablePrepare    = "sync_e2ee_enable_prepare"
 	CommandE2EEEnableConfirmKey = "sync_e2ee_enable_confirm_key"
 	CommandE2EEEnableStart      = "sync_e2ee_enable_start"
@@ -47,6 +48,14 @@ func (s *Service) registerE2EESwitchCommands(dispatcher *ipc.Dispatcher) error {
 					return E2EEEnableCheckResult{}, err
 				}
 				return s.E2EEEnableCheck(ctx)
+			})
+		},
+		func() error {
+			return ipc.Register(dispatcher, CommandE2EEEnableRetired, func(ctx context.Context, _ *ipc.Call, _ struct{}) (E2EERetiredResult, error) {
+				if err := s.requireDesktop(); err != nil {
+					return E2EERetiredResult{}, err
+				}
+				return s.E2EEEnableRetired(ctx)
 			})
 		},
 		func() error {
@@ -106,11 +115,11 @@ func (s *Service) registerE2EESwitchCommands(dispatcher *ipc.Dispatcher) error {
 			})
 		},
 		func() error {
-			return ipc.Register(dispatcher, CommandE2EEDisableCancel, func(ctx context.Context, _ *ipc.Call, _ struct{}) (E2EEActionResult, error) {
+			return ipc.Register(dispatcher, CommandE2EEDisableCancel, func(ctx context.Context, _ *ipc.Call, _ struct{}) (E2EEDisableCancelResult, error) {
 				if err := s.requireDesktop(); err != nil {
-					return E2EEActionResult{}, err
+					return E2EEDisableCancelResult{}, err
 				}
-				return e2eeAction(s.E2EEDisableCancel(ctx))
+				return s.E2EEDisableCancel(ctx)
 			})
 		},
 		func() error {

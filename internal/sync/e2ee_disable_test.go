@@ -268,8 +268,10 @@ func TestE2EEDisableCancel(t *testing.T) {
 	w, a := newEncryptedSwitchWorld(t, "one")
 	b := w.approve(t, a, "phone")
 	want := w.encrypted(t, a)
+	var sent []byte
 	w.setCut(func(request proxiedRequest) cutConnection {
 		if request.path == e2eePathPrefix+e2eeSwitchDisablePath {
+			sent = request.body
 			return cutBefore
 		}
 		return cutNever
@@ -285,8 +287,33 @@ func TestE2EEDisableCancel(t *testing.T) {
 	requireReason(t, b.startDisable(t, b.prepareDisable(t).ID).Problem, E2EEReasonSwitchBusy)
 	// Any device can stop it, also when the operator allows no encryption any more.
 	w.switches.refusal = E2EEReasonForbidden
-	if problem, err := b.service.E2EEDisableCancel(ctx); problem != nil || err != nil {
-		t.Fatalf("cancel = %+v, %v", problem, err)
+	var signed E2EESwitchDisableRequest
+	if err := json.Unmarshal(sent, &signed); err != nil {
+		t.Fatal(err)
+	}
+	lost := false
+	w.setCut(func(request proxiedRequest) cutConnection {
+		if lost = lost || request.path == e2eePathPrefix+"commit"; lost {
+			return cutBefore
+		}
+		return cutNever
+	})
+	if result, err := b.service.E2EEDisableCancel(ctx); err != nil || !result.Cancelled || !result.EntryValid || result.Problem == nil {
+		t.Fatalf("cancel = %+v, %v", result, err)
+	}
+	w.setCut(nil)
+	if result, err := b.service.E2EEDisableCancel(ctx); err != nil || !result.Cancelled || result.EntryValid || result.Problem != nil {
+		t.Fatalf("cancel = %+v, %v", result, err)
+	}
+	if len(b.rows(settingE2EEOperation)) != 0 {
+		t.Fatal("the cancelled operation is still stored")
+	}
+	// The signed entry of the first device does not continue the log any more.
+	a.round(t)
+	for _, client := range []*e2eeClient{a, b} {
+		if _, err := client.saved(t).state.Append(signed.Entry); err == nil {
+			t.Fatal("the signed end of encryption is still valid")
+		}
 	}
 	if w.mode(t) != account.E2EEActive || w.count(t, &store.UserSyncObject{}, "user_id = ?") != 0 {
 		t.Fatalf("mode %q", w.mode(t))

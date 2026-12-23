@@ -2,7 +2,9 @@ package sync
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
+	"maps"
 	"math/rand/v2"
 	"slices"
 	"strings"
@@ -47,8 +49,8 @@ func (s *Service) dropEnabling() {
 type E2EEEnableCheckResult struct {
 	// Kinds counts the readable objects on the server by kind. Deletions are of the kind "tombstone".
 	Kinds map[string]int `json:"kinds"`
-	// Retired counts objects of features that no longer exist; they are not copied.
-	Retired    int              `json:"retired"`
+	// Unreadable are the objects that stay behind. Each needs the user's decision; E2EEEnableRetired returns the content of
+	// those with a kind.
 	Unreadable []E2EEUnreadable `json:"unreadable"`
 	// VaultUnprotected: this device stores its keys without a password, so whoever can read its app data can open them. The
 	// user has to know this before turning encryption on.
@@ -117,13 +119,56 @@ func (s *Service) E2EEEnableCheck(ctx context.Context) (E2EEEnableCheckResult, e
 		}
 		check := newE2EECopy(s, target)
 		err = check.catchUp(ctx)
-		result.Kinds, result.Retired = check.counts()
+		result.Kinds = check.counts()
 		result.Unreadable = check.unreadable()
 		return err
 	})
 	var problemErr error
 	result.Problem, problemErr = e2eeResult(err)
 	return result, problemErr
+}
+
+// E2EERetiredObject is an object of a feature that no longer exists, for the user to keep a copy of.
+type E2EERetiredObject struct {
+	ID      string          `json:"id"`
+	Kind    string          `json:"kind"`
+	Content json.RawMessage `json:"content"`
+}
+
+type E2EERetiredResult struct {
+	Objects []E2EERetiredObject `json:"objects"`
+	Problem *E2EEProblem        `json:"problem,omitempty"`
+}
+
+// E2EEEnableRetired returns the content of the retired objects that E2EEEnableCheck listed.
+func (s *Service) E2EEEnableRetired(ctx context.Context) (E2EERetiredResult, error) {
+	result := E2EERetiredResult{Objects: []E2EERetiredObject{}}
+	err := s.switchRun(ctx, func(ctx context.Context) error {
+		target, err := s.ordinaryPlace(ctx)
+		if err != nil {
+			return err
+		}
+		check := newE2EECopy(s, target)
+		objects := map[string]E2EERetiredObject{}
+		check.keepRetired = func(opened openedObject) {
+			content := json.RawMessage(opened.plaintext)
+			if !json.Valid(content) {
+				content, _ = json.Marshal(string(opened.plaintext))
+			}
+			objects[opened.id] = E2EERetiredObject{ID: opened.id, Kind: opened.kind, Content: content}
+		}
+		if err := check.catchUp(ctx); err != nil {
+			return err
+		}
+		for _, id := range slices.Sorted(maps.Keys(objects)) {
+			if _, listed := check.unread[id]; listed {
+				result.Objects = append(result.Objects, objects[id])
+			}
+		}
+		return nil
+	})
+	result.Problem, err = e2eeResult(err)
+	return result, err
 }
 
 type E2EEEnablePrepareResult struct {

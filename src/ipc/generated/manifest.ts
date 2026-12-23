@@ -3150,6 +3150,11 @@ export const ipcContractManifest = {
       channel: false,
       stream: "none",
     },
+    "sync_e2ee_enable_retired": {
+      nested: false,
+      channel: false,
+      stream: "none",
+    },
     "sync_e2ee_enable_start": {
       nested: true,
       channel: false,
@@ -4112,6 +4117,7 @@ export const ipcContractManifest = {
     "sync_e2ee_enable_check",
     "sync_e2ee_enable_confirm_key",
     "sync_e2ee_enable_prepare",
+    "sync_e2ee_enable_retired",
     "sync_e2ee_enable_start",
     "sync_e2ee_switch_give_up",
     "sync_e2ee_switch_resume",

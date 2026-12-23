@@ -6,6 +6,8 @@ import (
 	"errors"
 	"time"
 
+	"github.com/Hello-CTF/NexTerm/internal/account"
+	"github.com/Hello-CTF/NexTerm/internal/e2ee"
 	"github.com/Hello-CTF/NexTerm/internal/ipc"
 	"github.com/Hello-CTF/NexTerm/internal/msg"
 	"github.com/Hello-CTF/NexTerm/internal/vault"
@@ -58,7 +60,7 @@ func (s *Service) E2EEDisableCheck(ctx context.Context) (E2EEDisableCheckResult,
 		result.Running, result.Own = status.Mode == "disabling", status.Own
 		check := s.disableCopy(place.e2eeTarget)
 		err = check.catchUp(ctx)
-		result.Kinds, _ = check.counts()
+		result.Kinds = check.counts()
 		result.Unreadable = check.unreadable()
 		return err
 	})
@@ -281,28 +283,84 @@ func (s *Service) commitDisable(ctx context.Context, disable *e2eeCopy, operatio
 	return nil
 }
 
-// E2EEDisableCancel stops an attempt, also that of another device. The account stays encrypted.
-func (s *Service) E2EEDisableCancel(ctx context.Context) (*E2EEProblem, error) {
-	if err := s.requireDesktop(); err != nil {
-		return nil, err
+type E2EEDisableCancelResult struct {
+	// Cancelled is set when the account stays encrypted.
+	Cancelled bool `json:"cancelled"`
+	// EntryValid is set when the attempt was cancelled, but the entry that takes back a signed end of encryption could not
+	// be added. Until it is, the server could show other devices that signed end; the same call tries again.
+	EntryValid bool         `json:"entryValid"`
+	Problem    *E2EEProblem `json:"problem,omitempty"`
+}
+
+// E2EEDisableCancel stops an attempt, also that of another device. The account stays encrypted. The server deletes the
+// copy at once and stores the wrapped data key only with the switch. It has received both by then, though, and possibly
+// the signed entry: a server that does not follow the rules can keep them. An entry in the log takes the signed one back
+// for every device that syncs afterwards. The interface has to say this before E2EEDisableStart.
+func (s *Service) E2EEDisableCancel(ctx context.Context) (E2EEDisableCancelResult, error) {
+	result := E2EEDisableCancelResult{}
+	err := s.requireDesktop()
+	if err == nil {
+		err = s.stopSwitchRun(ctx)
 	}
-	if err := s.stopSwitchRun(ctx); err != nil {
-		return e2eeResult(err)
-	}
-	return e2eeResult(s.flowStep(ctx, e2eeChangeTimeout, true, func(ctx context.Context) error {
-		s.dropDisabling()
-		return s.withEncrypted(ctx, func(_ RemoteConfig, session *remoteSession, _ *encryptedAccount) error {
-			if err := session.blocked(); err != nil {
-				return err
-			}
-			var answer E2EESwitchCancelResponse
-			if err := switchPost(ctx, session.client, e2eePathPrefix+e2eeSwitchCancelPath, E2EESwitchStatusRequest{Protocol: E2EEProtocolVersion}, &answer); err != nil {
-				return err
-			}
-			if !encryptedMode(answer.Mode) {
-				return e2eeFail(E2EEReasonNotEncrypted)
-			}
-			return s.store.SettingDelete(ctx, settingE2EEOperation+session.userID)
+	if err == nil {
+		err = s.flowStep(ctx, e2eeChangeTimeout, true, func(ctx context.Context) error {
+			s.dropDisabling()
+			return s.cancelDisable(ctx, &result)
 		})
-	}))
+	}
+	result.Problem, err = e2eeResult(err)
+	return result, err
+}
+
+func (s *Service) cancelDisable(ctx context.Context, result *E2EEDisableCancelResult) error {
+	var target e2eeTarget
+	pending := false
+	err := s.withEncrypted(ctx, func(config RemoteConfig, session *remoteSession, _ *encryptedAccount) error {
+		if err := session.blocked(); err != nil {
+			return err
+		}
+		target = e2eeTarget{remoteConfigKey(config), session.userID}
+		operation, err := s.engine.loadE2EEOperation(ctx, target.userID)
+		if err != nil {
+			return err
+		}
+		var status E2EESwitchStatusResponse
+		if err := switchPost(ctx, session.client, e2eePathPrefix+e2eeSwitchStatusPath, E2EESwitchStatusRequest{Protocol: E2EEProtocolVersion}, &status); err != nil {
+			return err
+		}
+		// The row stays until the signed entry is taken back, also when the attempt belongs to another device.
+		pending = operation != nil && operation.Disable
+		if !pending && status.Mode == string(account.E2EEDisabling) {
+			operation = &e2eeOperation{Disable: true}
+			if operation.ID, err = newOperationID(); err != nil {
+				return err
+			}
+			if err := s.engine.saveE2EEOperation(ctx, target.userID, operation); err != nil {
+				return err
+			}
+			pending = true
+		}
+		var answer E2EESwitchCancelResponse
+		if err := switchPost(ctx, session.client, e2eePathPrefix+e2eeSwitchCancelPath, E2EESwitchStatusRequest{Protocol: E2EEProtocolVersion}, &answer); err != nil {
+			return err
+		}
+		if !encryptedMode(answer.Mode) {
+			return e2eeFail(E2EEReasonNotEncrypted)
+		}
+		result.Cancelled = true
+		return nil
+	})
+	if err != nil || !pending {
+		return err
+	}
+	result.EntryValid = true
+	err = s.changeLog(ctx, &target, func(state *e2ee.State, keys *e2ee.Keyring, device *e2ee.Device) (e2eeStep, error) {
+		change, err := state.Keep(device.Signer(), keys, time.Now().UnixMilli())
+		return e2eeStep{change: change}, err
+	})
+	if err != nil {
+		return err
+	}
+	result.EntryValid = false
+	return s.store.SettingDelete(ctx, settingE2EEOperation+target.userID)
 }

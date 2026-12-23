@@ -186,15 +186,24 @@ func TestE2EEEnableEveryKind(t *testing.T) {
 	unknown, unreadable, retired := ids.New(), ids.New(), ids.New()
 	w.putOrdinary(t, WireObject{ID: unknown, Blob: must(sealObject(w.dek, []byte(`{"from":"3.0"}`), unknown, "hologram"))},
 		WireObject{ID: unreadable, Blob: randomBlob(80)},
-		WireObject{ID: retired, Blob: must(sealObject(w.dek, []byte(`{}`), retired, retiredKinds[0]))})
+		WireObject{ID: retired, Blob: must(sealObject(w.dek, []byte(`{"name":"restart api"}`), retired, retiredKinds[0]))})
 	before := w.ordinary(t)
 
 	check, err := a.service.E2EEEnableCheck(ctx)
 	if err != nil || check.Problem != nil {
 		t.Fatalf("check = %+v, %v", check.Problem, err)
 	}
-	if len(check.Unreadable) != 2 || check.Retired != 1 || check.Running || check.VaultUnprotected {
+	if len(check.Unreadable) != 3 || check.Running || check.VaultUnprotected {
 		t.Fatalf("check = %+v", check)
+	}
+	for _, object := range check.Unreadable {
+		if (object.Kind == retiredKinds[0]) != (object.ID == retired) {
+			t.Fatalf("unreadable = %+v", object)
+		}
+	}
+	kept, err := a.service.E2EEEnableRetired(ctx)
+	if err != nil || kept.Problem != nil || len(kept.Objects) != 1 || kept.Objects[0].ID != retired || string(kept.Objects[0].Content) != `{"name":"restart api"}` {
+		t.Fatalf("retired = %+v, %v", kept, err)
 	}
 	for _, kind := range objectKinds {
 		if check.Kinds[kind] == 0 {

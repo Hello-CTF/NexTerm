@@ -139,10 +139,12 @@ func switchPost(ctx context.Context, c *remoteClient, path string, request, resp
 	return remoteAPIError(status, rpcErr)
 }
 
-// E2EEUnreadable is an object on the server that this device cannot open. BlobHash is part of the user's decision about
-// it: an object that changed since is asked about again.
+// E2EEUnreadable is an object on the server that would be lost: this device cannot open it, or it belongs to a feature
+// that no longer exists, which Kind names then. BlobHash is part of the user's decision about it: an object that changed
+// since is asked about again.
 type E2EEUnreadable struct {
 	ID       string `json:"id"`
+	Kind     string `json:"kind,omitempty"`
 	BlobHash string `json:"blobHash"`
 	Bytes    int    `json:"bytes"`
 }
@@ -155,7 +157,7 @@ type e2eeCopied struct {
 	id     string // the id of the original, as a request names it
 	target string // the id of the copy; empty when the object was left out
 	hash   [32]byte
-	kind   string // empty when the object could not be read or is of a retired kind
+	kind   string // empty when the object was left out
 }
 
 // e2eeCopy is the copy of an account in progress. It lives in memory only: a new run starts with an empty one.
@@ -166,7 +168,6 @@ type e2eeCopy struct {
 	giveUp  []E2EEUnreadable
 	copied  map[string]e2eeCopied // by the key of the original
 	kinds   map[string]int
-	retired int
 	unread  map[string]E2EEUnreadable
 	// key is a name of the original that stays the same between listings.
 	key func(session *remoteSession, listed string) string
@@ -174,6 +175,8 @@ type e2eeCopy struct {
 	// It is nil for a check, which uploads nothing.
 	convert func(id string, object localObject) (WireObject, error)
 	upload  func(ctx context.Context, session *remoteSession, objects []WireObject, deletes []string) error
+	// keepRetired gets the objects of retired kinds, if set. An object that changes meanwhile comes again.
+	keepRetired func(openedObject)
 }
 
 // maxCopyPageBytes keeps one step small enough for a phone.
@@ -314,8 +317,14 @@ func (c *e2eeCopy) page(ctx context.Context, session *remoteSession, listing *ID
 			done.copied.id = key
 		}
 		opened, err := session.open(object)
-		retired := opened.retired && !c.disable
-		if err == nil && opened.kind == "" && !retired {
+		retiredKind := ""
+		if err == nil && opened.retired && !c.disable {
+			if retiredKind = opened.kind; c.keepRetired != nil {
+				c.keepRetired(opened)
+			}
+		}
+		retired := retiredKind != ""
+		if err == nil && opened.kind == "" {
 			err = e2ee.ErrUnsupported // authentic, but in a format of a newer version
 		}
 		if err == nil && !retired && c.convert != nil {
@@ -324,10 +333,10 @@ func (c *e2eeCopy) page(ctx context.Context, session *remoteSession, listing *ID
 				uploads, done.copied.target, done.copied.hash = append(uploads, wire), wire.ID, e2ee.BlobHash(wire.Blob)
 			}
 		}
-		switch unread := (E2EEUnreadable{ID: done.copied.id, BlobHash: hash, Bytes: len(object.Blob)}); {
+		switch unread := (E2EEUnreadable{ID: done.copied.id, BlobHash: hash, Kind: retiredKind, Bytes: len(object.Blob)}); {
 		case err == nil && !retired:
 			done.copied.kind = opened.kind
-		case err != nil && !slices.ContainsFunc(c.giveUp, func(given E2EEUnreadable) bool { return given.key() == unread.key() }):
+		case !slices.ContainsFunc(c.giveUp, func(given E2EEUnreadable) bool { return given.key() == unread.key() }):
 			done.copied, done.unread = nil, unread
 		}
 		target := ""
@@ -376,17 +385,15 @@ func (c *e2eeCopy) unreadable() []E2EEUnreadable {
 	return list
 }
 
-// counts are the read objects by kind, and those of kinds nobody reads any more.
-func (c *e2eeCopy) counts() (kinds map[string]int, retired int) {
-	kinds = map[string]int{}
+// counts are the read objects by kind.
+func (c *e2eeCopy) counts() map[string]int {
+	kinds := map[string]int{}
 	for _, copied := range c.copied {
-		if copied.kind == "" {
-			retired++
-		} else {
+		if copied.kind != "" {
 			kinds[copied.kind]++
 		}
 	}
-	return kinds, retired
+	return kinds
 }
 
 // result returns the ids of the originals without a copy, and the copies.

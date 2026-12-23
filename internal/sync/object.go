@@ -96,15 +96,15 @@ func openObject(dek, blob []byte, id, kind string) ([]byte, error) {
 // a server; they are recognized only so they are left alone rather than reported as undecryptable.
 var retiredKinds = []string{"runbook_template"}
 
-// isRetiredObject reports whether blob is an object of a retired kind. AAD binds the kind, so only authenticating
-// the blob against a retired kind identifies it; the plaintext is discarded.
-func isRetiredObject(dek, blob []byte, id string) bool {
+// openRetired opens an object of a retired kind. AAD binds the kind, so only authenticating the blob against a retired
+// kind identifies it. The content is for the user's own copy; nothing in this build reads it.
+func openRetired(dek, blob []byte, id string) (kind string, plaintext []byte, ok bool) {
 	for _, kind := range retiredKinds {
-		if _, err := openObject(dek, blob, id, kind); err == nil {
-			return true
+		if plaintext, err := openObject(dek, blob, id, kind); err == nil {
+			return kind, plaintext, true
 		}
 	}
-	return false
+	return "", nil, false
 }
 
 func tryOpenObject(dek, blob []byte, id string) (string, []byte, error) {

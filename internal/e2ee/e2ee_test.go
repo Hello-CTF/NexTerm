@@ -245,6 +245,10 @@ func TestLogRejectsForbiddenChanges(t *testing.T) {
 			rekey(e)
 		}},
 		"disable removes a member": {first.Signer(), func(e *entry) { e.action, e.members = ActionDisable, e.members[:1] }},
+		"keep removes a member":    {first.Signer(), func(e *entry) { e.action, e.members = ActionKeep, e.members[:1] }},
+		"keep names a device":      {first.Signer(), func(e *entry) { e.action, e.subject = ActionKeep, second.id }},
+		"keep changes the epoch":   {first.Signer(), func(e *entry) { e.action = ActionKeep; rekey(e) }},
+		"keep by an outsider":      {outsider.Signer(), func(e *entry) { e.action = ActionKeep }},
 		"second create":            {first.Signer(), func(e *entry) { e.action = ActionCreate }},
 		"unknown action":           {first.Signer(), func(e *entry) { e.action = 9 }},
 	}
@@ -257,6 +261,38 @@ func TestLogRejectsForbiddenChanges(t *testing.T) {
 	if _, err := a.state.Revoke(first.Signer(), a.ring, removed.ID(), 1004); !errors.Is(err, ErrNotMember) {
 		t.Fatalf("revoking a removed device: %v", err)
 	}
+}
+
+// A disable entry that was signed and then taken back.
+func TestKeepTakesBackDisable(t *testing.T) {
+	a, first := newAccount(t)
+	pin := must[Pin](t)(signedPin(a, first))
+	disabled := must[*Change](t)(a.state.Disable(first.Signer(), a.ring, 1001))
+	kept := must[*Change](t)(a.state.Keep(first.Signer(), a.ring, 1002))
+	if err := pin.CheckDisabled(disabled.State); err != nil {
+		t.Fatal(err) // whoever has not seen the new entry can still be shown the old one
+	}
+	if _, err := kept.State.Append(disabled.Entry); !errors.Is(err, ErrInvalidLog) {
+		t.Fatalf("append = %v", err)
+	}
+	_, after, err := kept.State.SignManifest(first, &pin, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := after.CheckDisabled(disabled.State); !errors.Is(err, ErrRollback) {
+		t.Fatalf("check = %v", err)
+	}
+	if kept.State.Epoch() != a.state.Epoch() || kept.State.Disabled() || !kept.State.Has(first) {
+		t.Fatal("keep changed the account")
+	}
+	if _, err := kept.State.Disable(first.Signer(), kept.Keys, 1003); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func signedPin(a *account, d *Device) (Pin, error) {
+	_, pin, err := a.state.SignManifest(d, nil, nil)
+	return pin, err
 }
 
 // The server knows the recovery public keys. It must not be able to use them in a log of its own.
