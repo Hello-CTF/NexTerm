@@ -6,6 +6,8 @@ export type TouchMode = "direct" | "trackpad";
 export const TAP_SLOP_PX = 10;
 export const LONG_PRESS_MS = 500;
 export const PINCH_THRESHOLD = 0.06;
+// One finger often starts a few pixels ahead of the other, so a pinch also needs this much change.
+const PINCH_SLOP_PX = 16;
 
 export interface Point {
   x: number;
@@ -45,6 +47,8 @@ export class GestureRecognizer {
   // Where the two fingers were when the gesture began: a pinch of normal speed changes little from one move to the next.
   private startDistance = 0;
   private startCenter: Point = { x: 0, y: 0 };
+  // The farthest the two fingers have travelled together.
+  private travelled = 0;
   private lastDistance = 0;
   private lastCenter: Point | null = null;
   private timer: ReturnType<typeof setTimeout> | null = null;
@@ -84,10 +88,7 @@ export class GestureRecognizer {
       this.dragging = false;
       this.multi = true;
       this.pinching = false;
-      this.lastDistance = distance(points[0], points[1]);
-      this.lastCenter = midpoint(points[0], points[1]);
-      this.startDistance = this.lastDistance;
-      this.startCenter = this.lastCenter;
+      this.startPair(points);
       return;
     }
     if (this.multi) return;
@@ -107,21 +108,36 @@ export class GestureRecognizer {
     }, LONG_PRESS_MS);
   }
 
+  private startPair(points: readonly Point[]): void {
+    this.lastDistance = distance(points[0], points[1]);
+    this.lastCenter = midpoint(points[0], points[1]);
+    this.startDistance = this.lastDistance;
+    this.startCenter = this.lastCenter;
+    this.travelled = 0;
+  }
+
   // Fingers that scroll drift apart a little, so the spread must also change more than the fingers travelled together.
   private isPinch(spread: number, center: Point): boolean {
     const change = Math.abs(spread - this.startDistance);
-    return change > this.startDistance * PINCH_THRESHOLD && change > distance(center, this.startCenter);
+    this.travelled = Math.max(this.travelled, distance(center, this.startCenter));
+    return change > Math.max(this.startDistance * PINCH_THRESHOLD, PINCH_SLOP_PX, this.travelled);
   }
 
   touchMove(points: readonly Point[]): void {
     if (points.length >= 2 && this.multi) {
+      // A third finger was lifted, so these may be two other fingers than before.
+      if (this.lastCenter === null) {
+        this.startPair(points);
+        return;
+      }
       const center = midpoint(points[0], points[1]);
       const spread = distance(points[0], points[1]);
       if (this.lastDistance > 0) {
-        const factor = spread / this.lastDistance;
-        if (this.pinching || this.isPinch(spread, center)) {
+        const begins = !this.pinching && this.isPinch(spread, center);
+        if (this.pinching || begins) {
           this.pinching = true;
-          this.emit({ type: "pinch", factor, center });
+          // The first step carries the whole change since the fingers touched.
+          this.emit({ type: "pinch", factor: spread / (begins ? this.startDistance : this.lastDistance), center });
           if (this.lastCenter) this.emit({ type: "pan", dx: center.x - this.lastCenter.x, dy: center.y - this.lastCenter.y });
         } else if (this.lastCenter) {
           this.emit({ type: "wheel", deltaX: -(center.x - this.lastCenter.x), deltaY: -(center.y - this.lastCenter.y), at: this.target(center) });
@@ -157,8 +173,8 @@ export class GestureRecognizer {
       if (remaining === 0) {
         this.multi = false;
         this.pinching = false;
-        this.lastCenter = null;
       }
+      this.lastCenter = null;
       return;
     }
     if (remaining > 0 || !this.start) return;

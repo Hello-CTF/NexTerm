@@ -13,7 +13,8 @@ const UNITS_PER_LINE = 40;
 // high-resolution wheels split it into parts. Other devices fill it differently, which shows in the units per pixel:
 // macOS trackpads have 3 like UNITS_PER_PIXEL, Chromium touchpads elsewhere 1, WebKitGTK touchpads on Wayland 48, and
 // Chromium reports a whole notch for every small step of a pinch.
-const WHEEL_MIN_RATIO = 1.05;
+// The count is a whole number, so a match with a distance is within one unit.
+const matches = (count: number, distance: number) => Math.abs(Math.abs(count) - Math.abs(distance)) <= 1;
 // A slow notch in Chrome on macOS is a whole notch over 4 pixels.
 const NOTCH_MAX_RATIO = 40;
 const PART_MAX_RATIO = 12;
@@ -50,9 +51,11 @@ function rotationOf(event: WheelInput, vertical: boolean): Rotation {
   // Events the touch layer creates carry a distance only.
   const native = (event.isTrusted && (vertical ? event.wheelDeltaY : event.wheelDeltaX)) || 0;
   const ratio = Math.abs(native / delta);
-  const limit = event.ctrlKey ? CTRL_MAX_RATIO : native % WHEEL_STEP_UNITS === 0 ? NOTCH_MAX_RATIO : PART_MAX_RATIO;
-  if (ratio >= WHEEL_MIN_RATIO && ratio <= limit) {
-    return { units: -native, counted: Math.abs(ratio - UNITS_PER_PIXEL) > 0.1 };
+  const notches = native % WHEEL_STEP_UNITS === 0;
+  const limit = event.ctrlKey ? CTRL_MAX_RATIO : notches ? NOTCH_MAX_RATIO : PART_MAX_RATIO;
+  // Notches of any length count, also the long ones of a wheel set to scroll many lines.
+  if (native !== 0 && ratio <= limit && (notches || !matches(native, delta))) {
+    return { units: -native, counted: !matches(native, delta * UNITS_PER_PIXEL) };
   }
   return { units: delta * UNITS_PER_PIXEL, counted: false };
 }
