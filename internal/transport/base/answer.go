@@ -3,6 +3,7 @@ package base
 import (
 	"context"
 	"fmt"
+	"sync"
 	"time"
 )
 
@@ -29,15 +30,22 @@ func (e *NoAnswerError) Unwrap() error { return context.DeadlineExceeded }
 // restarts the wait, so a long answer that keeps arriving is not cut off. The ctx given to call ends with the wait; a
 // call that ignores it is abandoned and its late result discarded, so call must release what it opened itself.
 func AwaitAnswer[T any](ctx context.Context, limit time.Duration, change bool, call func(ctx context.Context, progress func()) (T, error)) (T, error) {
+	return AwaitPhases(ctx, limit, change, func(ctx context.Context, wait func(time.Duration)) (T, error) {
+		return call(ctx, func() { wait(limit) })
+	})
+}
+
+// AwaitPhases is AwaitAnswer for a call whose phases have limits of their own: wait restarts the wait with a new limit.
+func AwaitPhases[T any](ctx context.Context, limit time.Duration, change bool, call func(ctx context.Context, wait func(time.Duration)) (T, error)) (T, error) {
 	var zero T
 	if err := ctx.Err(); err != nil {
 		return zero, err
 	}
-	bounded, cancel := context.WithCancelCause(ctx)
-	defer cancel(nil)
-	noAnswer := &NoAnswerError{Wait: limit, Change: change}
-	timer := time.AfterFunc(limit, func() { cancel(noAnswer) })
-	defer timer.Stop()
+	bounded, cancel := context.WithCancel(ctx)
+	defer cancel()
+	silence := silenceTimer{change: change, giveUp: cancel}
+	silence.wait(limit)
+	defer silence.stop()
 	type outcome struct {
 		value    T
 		err      error
@@ -51,21 +59,86 @@ func AwaitAnswer[T any](ctx context.Context, limit time.Duration, change bool, c
 			result.panicked = recover()
 			done <- result
 		}()
-		result.value, result.err = call(bounded, func() { timer.Reset(limit) })
+		result.value, result.err = call(bounded, silence.wait)
 	}()
 	select {
 	case result := <-done:
 		if result.panicked != nil {
 			panic(result.panicked)
 		}
-		if result.err != nil && context.Cause(bounded) == error(noAnswer) {
-			return zero, noAnswer
+		if result.err != nil {
+			if noAnswer := silence.ended(); noAnswer != nil {
+				return zero, noAnswer
+			}
 		}
 		return result.value, result.err
 	case <-bounded.Done():
-		if context.Cause(bounded) == error(noAnswer) {
+		if noAnswer := silence.ended(); noAnswer != nil {
 			return zero, noAnswer
 		}
 		return zero, ctx.Err()
 	}
+}
+
+// suspendSlack is how late a timer may fire before the process counts as having been suspended.
+const suspendSlack = 2 * time.Second
+
+// silenceTimer gives up once nothing restarted it for its limit.
+type silenceTimer struct {
+	change bool
+	giveUp func()
+
+	mu       sync.Mutex
+	timer    *time.Timer
+	limit    time.Duration
+	since    time.Time
+	noAnswer *NoAnswerError
+}
+
+func (s *silenceTimer) wait(limit time.Duration) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.start(limit)
+}
+
+func (s *silenceTimer) start(limit time.Duration) {
+	s.limit, s.since = limit, time.Now()
+	if s.timer == nil {
+		s.timer = time.AfterFunc(limit, s.expired)
+	} else {
+		s.timer.Reset(limit)
+	}
+}
+
+func (s *silenceTimer) expired() {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.noAnswer != nil {
+		return
+	}
+	silent := time.Since(s.since)
+	if silent < s.limit {
+		// Restarted while this expiry was on its way.
+		return
+	}
+	if silent > s.limit+suspendSlack {
+		// A phone suspended the app meanwhile: the answer may be waiting to be read, so listen once more.
+		s.start(s.limit)
+		return
+	}
+	s.noAnswer = &NoAnswerError{Wait: s.limit, Change: s.change}
+	s.giveUp()
+}
+
+func (s *silenceTimer) stop() {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.timer.Stop()
+}
+
+// ended returns the error of a wait that was given up, or nil.
+func (s *silenceTimer) ended() *NoAnswerError {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.noAnswer
 }

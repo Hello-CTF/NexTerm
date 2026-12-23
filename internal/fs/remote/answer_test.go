@@ -7,12 +7,14 @@ import (
 	"net"
 	"os"
 	"path/filepath"
+	"sync"
 	"testing"
 	"time"
 
 	"github.com/hashicorp/yamux"
 
 	"github.com/Hello-CTF/NexTerm/internal/deviceproto"
+	fslocal "github.com/Hello-CTF/NexTerm/internal/fs/local"
 	"github.com/Hello-CTF/NexTerm/internal/transport/base"
 )
 
@@ -65,7 +67,7 @@ func TestLookupsGiveUpOnASilentHost(t *testing.T) {
 		_, err := conn.Read(make([]byte, 1))
 		closed <- err
 	})
-	files.answerTimeout = 50 * time.Millisecond
+	files.answerTimeout, files.firstChunkTimeout = 50*time.Millisecond, 50*time.Millisecond
 	for name, request := range map[string]func() error{
 		"list":  func() error { _, err := files.List(t.Context(), "/x"); return err },
 		"roots": func() error { _, err := files.Roots(t.Context()); return err },
@@ -90,7 +92,7 @@ func TestLookupGivesUpOnADialThatNeverReturns(t *testing.T) {
 		<-release
 		return nil, net.ErrClosed
 	}})
-	files.answerTimeout = 50 * time.Millisecond
+	files.connectTimeout = 50 * time.Millisecond
 	err := within(t, func() error { _, err := files.List(t.Context(), "/x"); return err })
 	var noAnswer *base.NoAnswerError
 	if !errors.As(err, &noAnswer) {
@@ -98,10 +100,8 @@ func TestLookupGivesUpOnADialThatNeverReturns(t *testing.T) {
 	}
 }
 
-func TestServerSignalsAListingThatAdvances(t *testing.T) {
-	interval := listSignInterval
-	listSignInterval = 0
-	t.Cleanup(func() { listSignInterval = interval })
+// The client only counts on signs of progress from a server that showed it sends them.
+func TestServerSignalsAtOnceThatItListsWithProgress(t *testing.T) {
 	dir := t.TempDir()
 	if err := os.WriteFile(filepath.Join(dir, "a"), nil, 0o600); err != nil {
 		t.Fatal(err)
@@ -133,6 +133,73 @@ func TestServerSignalsAListingThatAdvances(t *testing.T) {
 			t.Fatal(err)
 		}
 		names += len(chunk.Entries)
+	}
+}
+
+// Another listing of the same directory is slow but advances; the one waiting for it must not look like a dead host.
+func TestListingOverTheWireOutlastsTheReadItWaitsFor(t *testing.T) {
+	interval := listSignInterval
+	listSignInterval = 50 * time.Millisecond
+	t.Cleanup(func() { listSignInterval = interval })
+	dir := t.TempDir()
+	for index := range 20 {
+		if err := os.WriteFile(filepath.Join(dir, string(rune('a'+index))), nil, 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	files := muxFileSystem(t, func(conn net.Conn) { _ = NewServer().ServeConn(t.Context(), conn) })
+	files.answerTimeout = 700 * time.Millisecond
+	started, slow := make(chan struct{}), make(chan error, 1)
+	var once sync.Once
+	go func() {
+		_, err := fslocal.New().ListProgress(t.Context(), dir, func() {
+			once.Do(func() { close(started) })
+			time.Sleep(100 * time.Millisecond)
+		})
+		slow <- err
+	}()
+	<-started
+	if entries, err := files.List(t.Context(), dir); err != nil || len(entries) != 20 {
+		t.Fatalf("List = %d entries, %v", len(entries), err)
+	}
+	if err := <-slow; err != nil {
+		t.Fatal(err)
+	}
+}
+
+// A server that predates the signs of progress stays silent until it has read the whole directory.
+func TestListingWaitsLongerForAServerThatShowsNoProgress(t *testing.T) {
+	files := muxFileSystem(t, func(conn net.Conn) {
+		defer func() { _ = conn.Close() }()
+		if _, _, err := deviceproto.ReadFrame(conn); err != nil {
+			return
+		}
+		time.Sleep(400 * time.Millisecond)
+		_ = deviceproto.WriteMessage(conn, deviceproto.FrameListed, deviceproto.ListChunk{Entries: []base.FileEntry{{Name: "a"}}})
+		_ = deviceproto.WriteFrame(conn, deviceproto.FrameEnd, nil)
+	})
+	files.answerTimeout = 100 * time.Millisecond
+	if entries, err := files.List(t.Context(), "/x"); err != nil || len(entries) != 1 {
+		t.Fatalf("List = %d entries, %v; want the one entry", len(entries), err)
+	}
+}
+
+func TestLookupLeavesConnectingToItsOwnLimits(t *testing.T) {
+	mux := NewMux(func(ctx context.Context) (net.Conn, error) {
+		select {
+		case <-time.After(400 * time.Millisecond):
+		case <-ctx.Done():
+			return nil, ctx.Err()
+		}
+		client, server := net.Pipe()
+		go func() { _ = ServeMux(context.Background(), server) }()
+		return client, nil
+	})
+	defer mux.Close()
+	files := NewFileSystem(Options{Dial: mux.Open})
+	files.answerTimeout = 200 * time.Millisecond
+	if _, err := files.Roots(t.Context()); err != nil {
+		t.Fatalf("Roots over a slow connection = %v", err)
 	}
 }
 

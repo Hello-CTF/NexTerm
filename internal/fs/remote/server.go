@@ -145,28 +145,43 @@ func (s *Server) serveList(ctx context.Context, conn net.Conn, payload []byte) e
 		cancel()
 	}()
 	defer func() { _ = conn.SetReadDeadline(time.Now()) }()
-	// A long listing sends empty chunks while it advances, so the client can tell it from a host that hangs.
-	var signs struct {
-		sync.Mutex
-		last time.Time
-		over bool
+	// A long listing sends empty chunks while it advances, so the client can tell it from a host that hangs. The first
+	// one goes out at once and tells the client that it can count on them.
+	sign := func() error {
+		return deviceproto.WriteMessage(conn, deviceproto.FrameListed, deviceproto.ListChunk{Entries: []base.FileEntry{}})
 	}
-	signs.last = time.Now()
-	entries, err := s.files.ListProgress(ctx, msg.Path, func() {
-		signs.Lock()
-		defer signs.Unlock()
-		// A read given up on may still advance once: it must not write into the answer.
-		if signs.over || time.Since(signs.last) < listSignInterval {
-			return
-		}
-		signs.last = time.Now()
-		if deviceproto.WriteMessage(conn, deviceproto.FrameListed, deviceproto.ListChunk{Entries: []base.FileEntry{}}) != nil {
-			cancel()
+	if err := sign(); err != nil {
+		return err
+	}
+	advanced := make(chan struct{}, 1)
+	listed := make(chan struct{})
+	var signs sync.WaitGroup
+	signs.Go(func() {
+		last := time.Now()
+		for {
+			select {
+			case <-listed:
+				return
+			case <-advanced:
+			}
+			if time.Since(last) < listSignInterval {
+				continue
+			}
+			last = time.Now()
+			if sign() != nil {
+				cancel()
+				return
+			}
 		}
 	})
-	signs.Lock()
-	signs.over = true
-	signs.Unlock()
+	entries, err := s.files.ListProgress(ctx, msg.Path, func() {
+		select {
+		case advanced <- struct{}{}:
+		default:
+		}
+	})
+	close(listed)
+	signs.Wait()
 	if err != nil {
 		return deviceproto.WriteError(conn, err)
 	}

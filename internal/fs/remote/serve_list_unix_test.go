@@ -34,6 +34,10 @@ func TestServerStopsAListingWhenItsClientHangsUp(t *testing.T) {
 	if err := deviceproto.WriteMessage(client, deviceproto.FrameList, deviceproto.PathMsg{Path: path}); err != nil {
 		t.Fatal(err)
 	}
+	// The sign that the listing runs; the client hangs up after it.
+	if _, _, err := deviceproto.ReadFrame(client); err != nil {
+		t.Fatal(err)
+	}
 	_ = client.Close()
 	select {
 	case <-served:

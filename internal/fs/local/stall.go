@@ -24,6 +24,10 @@ var readStallTimeout = ReadStallTimeout
 // for the blocked read instead of each holding one more system thread.
 var directoryReads = readSlots{busy: map[string]*readSlot{}}
 
+// watchStarts does the same for starting to watch a directory. It is separate because a start can take long on a
+// directory that lists at once: kqueue opens every entry.
+var watchStarts = readSlots{busy: map[string]*readSlot{}}
+
 type readSlots struct {
 	mu   sync.Mutex
 	busy map[string]*readSlot
@@ -34,6 +38,8 @@ type readSlot struct {
 	// waiting holds the progress reports of the reads waiting for this one: while it advances, the directory answers.
 	waiting map[int]func()
 	next    int
+	// stalled is set once somebody gave up waiting for this read.
+	stalled bool
 }
 
 func (s *readSlots) take(ctx context.Context, dir string, advanced func()) error {
@@ -62,6 +68,23 @@ func (s *readSlots) take(ctx context.Context, dir string, advanced func()) error
 	}
 }
 
+// markStalled notes that the read of dir that still runs was given up on.
+func (s *readSlots) markStalled(dir string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if running, ok := s.busy[dir]; ok {
+		running.stalled = true
+	}
+}
+
+// stalled reports whether a read of dir that was given up on still blocks.
+func (s *readSlots) stalled(dir string) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	running, ok := s.busy[dir]
+	return ok && running.stalled
+}
+
 // advance passes the progress of the read of dir on to those waiting for it.
 func (s *readSlots) advance(dir string) {
 	s.mu.Lock()
@@ -78,18 +101,26 @@ func (s *readSlots) release(dir string) {
 	delete(s.busy, dir)
 }
 
-// readDirectory runs read, which touches dir, once no other read of dir runs, and gives up with a *base.NoAnswerError
-// after limit without progress. A read given up on keeps the directory taken until the system lets it go.
-func readDirectory[T any](ctx context.Context, dir string, limit time.Duration, read func(ctx context.Context, advanced func()) (T, error)) (T, error) {
-	return base.AwaitAnswer(ctx, limit, false, func(ctx context.Context, advanced func()) (T, error) {
-		if err := directoryReads.take(ctx, dir, advanced); err != nil {
+// readDirectory runs read, which touches dir, once no other read of dir in slots runs, and gives up with a
+// *base.NoAnswerError after limit without progress. A read given up on keeps the directory taken until the system lets
+// it go. progress is also called for a read this one waits for, while a lock is held, so it must not block; it can come
+// once more after readDirectory returned.
+func readDirectory[T any](ctx context.Context, slots *readSlots, dir string, limit time.Duration, progress func(), read func(ctx context.Context, advanced func()) (T, error)) (T, error) {
+	return base.AwaitAnswer(ctx, limit, false, func(ctx context.Context, restart func()) (T, error) {
+		advanced := func() {
+			restart()
+			if progress != nil {
+				progress()
+			}
+		}
+		if err := slots.take(ctx, dir, advanced); err != nil {
 			var zero T
 			return zero, err
 		}
-		defer directoryReads.release(dir)
+		defer slots.release(dir)
 		return read(ctx, func() {
 			advanced()
-			directoryReads.advance(dir)
+			slots.advance(dir)
 		})
 	})
 }

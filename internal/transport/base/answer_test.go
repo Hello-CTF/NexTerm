@@ -59,3 +59,41 @@ func TestAwaitAnswerRaisesPanicsInTheCaller(t *testing.T) {
 	}()
 	_, _ = AwaitAnswer(t.Context(), time.Hour, false, func(context.Context, func()) (int, error) { panic("boom") })
 }
+
+func TestAwaitPhasesGivesEachPhaseItsOwnLimit(t *testing.T) {
+	const short = 200 * time.Millisecond
+	begin := time.Now()
+	_, err := AwaitPhases(t.Context(), time.Hour, false, func(ctx context.Context, wait func(time.Duration)) (int, error) {
+		time.Sleep(2 * short)
+		wait(short)
+		<-ctx.Done()
+		return 0, ctx.Err()
+	})
+	var noAnswer *NoAnswerError
+	if !errors.As(err, &noAnswer) || noAnswer.Wait != short || time.Since(begin) < 3*short {
+		t.Fatalf("err = %v after %v, want the second phase to end by its own limit", err, time.Since(begin))
+	}
+}
+
+func TestSilenceTimerListensOnceMoreAfterASuspension(t *testing.T) {
+	gaveUp := make(chan struct{}, 1)
+	silence := silenceTimer{giveUp: func() { gaveUp <- struct{}{} }}
+	silence.wait(time.Hour)
+	defer silence.stop()
+	// The process was suspended past the limit; its timer fires on resume.
+	silence.mu.Lock()
+	silence.since = time.Now().Add(-2 * time.Hour)
+	silence.mu.Unlock()
+	silence.expired()
+	if silence.ended() != nil || len(gaveUp) != 0 {
+		t.Fatal("gave up on resume, before an answer could be read")
+	}
+	// Still silent after listening again.
+	silence.mu.Lock()
+	silence.since = time.Now().Add(-time.Hour)
+	silence.mu.Unlock()
+	silence.expired()
+	if silence.ended() == nil || len(gaveUp) != 1 {
+		t.Fatal("a host that stays silent is waited for without end")
+	}
+}

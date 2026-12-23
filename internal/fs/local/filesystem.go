@@ -87,7 +87,8 @@ func (f *FileSystem) List(ctx context.Context, path string) ([]base.FileEntry, e
 	return f.ListProgress(ctx, path, nil)
 }
 
-// ListProgress is List calling progress as the listing advances, never after the wait for it ended with ctx.
+// ListProgress is List calling progress as the directory answers, also to a listing this one waits for. progress must
+// not block, and can be called once more after ListProgress returned.
 func (f *FileSystem) ListProgress(ctx context.Context, path string, progress func()) ([]base.FileEntry, error) {
 	root := real(path)
 	if root != "" {
@@ -97,13 +98,8 @@ func (f *FileSystem) ListProgress(ctx context.Context, path string, progress fun
 		}
 		root = absoluteRoot
 	}
-	return readDirectory(ctx, root, readStallTimeout, func(ctx context.Context, advanced func()) ([]base.FileEntry, error) {
-		return listDirectory(ctx, root, func() {
-			advanced()
-			if progress != nil {
-				progress()
-			}
-		})
+	return readDirectory(ctx, &directoryReads, root, readStallTimeout, progress, func(ctx context.Context, advanced func()) ([]base.FileEntry, error) {
+		return listDirectory(ctx, root, advanced)
 	})
 }
 

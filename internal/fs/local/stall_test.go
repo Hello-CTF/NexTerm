@@ -23,7 +23,7 @@ func TestBlockedDirectoryHoldsOneReadAndRecovers(t *testing.T) {
 		return 1, nil
 	}
 	for range 4 {
-		_, err := readDirectory(t.Context(), dir, 30*time.Millisecond, blocked)
+		_, err := readDirectory(t.Context(), &directoryReads, dir, 30*time.Millisecond, nil, blocked)
 		var noAnswer *base.NoAnswerError
 		if !errors.As(err, &noAnswer) {
 			t.Fatalf("read = %v, want a NoAnswerError", err)
@@ -44,7 +44,7 @@ func TestWaitingReadLastsWhileTheRunningOneAdvances(t *testing.T) {
 	started := make(chan struct{})
 	first := make(chan error, 1)
 	go func() {
-		_, err := readDirectory(t.Context(), dir, limit, func(_ context.Context, advanced func()) (int, error) {
+		_, err := readDirectory(t.Context(), &directoryReads, dir, limit, nil, func(_ context.Context, advanced func()) (int, error) {
 			close(started)
 			for range 8 {
 				time.Sleep(limit / 4)
@@ -55,7 +55,7 @@ func TestWaitingReadLastsWhileTheRunningOneAdvances(t *testing.T) {
 		first <- err
 	}()
 	<-started
-	if _, err := readDirectory(t.Context(), dir, limit, func(context.Context, func()) (int, error) { return 0, nil }); err != nil {
+	if _, err := readDirectory(t.Context(), &directoryReads, dir, limit, nil, func(context.Context, func()) (int, error) { return 0, nil }); err != nil {
 		t.Fatalf("a read waiting for one that advances = %v", err)
 	}
 	if err := <-first; err != nil {
@@ -122,9 +122,24 @@ func TestWatchGivesUpOnABlockedDirectory(t *testing.T) {
 	if event := <-events; !event.Unwatchable || event.Dir != stuck || event.Reason == "" {
 		t.Fatalf("event = %+v, want the directory refused with a reason", event)
 	}
+	// Asked again while the start still blocks, it is refused without waiting: the stuck stat would panic if repeated.
+	watchStallTimeout = time.Hour
+	if err := w.Set(nil); err != nil {
+		t.Fatal(err)
+	}
+	go func() { _ = w.Set([]string{stuck}) }()
+	select {
+	case event := <-events:
+		if !event.Unwatchable {
+			t.Fatalf("event = %+v, want the directory refused again", event)
+		}
+	case <-time.After(5 * time.Second):
+		close(release)
+		t.Fatal("Set waits again for a directory known to block")
+	}
 	// The read given up on must not leave a watch behind once the directory answers.
 	close(release)
-	_, _ = readDirectory(t.Context(), filepath.Clean(stuck), 5*time.Second, func(context.Context, func()) (int, error) { return 0, nil })
+	_, _ = readDirectory(t.Context(), &watchStarts, filepath.Clean(stuck), 5*time.Second, nil, func(context.Context, func()) (int, error) { return 0, nil })
 	if left := w.notify.WatchList(); len(left) != 0 {
 		t.Fatalf("still watching %v", left)
 	}
@@ -166,5 +181,28 @@ func TestWatchOfABlockedDirectoryHoldsUpNeitherTheOthersNorClose(t *testing.T) {
 	}
 	if err := <-set; err == nil {
 		t.Fatal("Set on a closed watch reported success")
+	}
+}
+
+// kqueue opens every entry to watch a directory, which can take long where listing it does not.
+func TestListingDoesNotWaitForAWatchToStart(t *testing.T) {
+	limit := readStallTimeout
+	readStallTimeout = 300 * time.Millisecond
+	t.Cleanup(func() { readStallTimeout = limit })
+	dir := t.TempDir()
+	blocked, release := make(chan struct{}), make(chan struct{})
+	w, _ := stuckWatch(t, dir, blocked, release)
+	go w.run(w.ctx, nil)
+	defer w.Close()
+	set := make(chan error, 1)
+	go func() { set <- w.Set([]string{dir}) }()
+	<-blocked
+	_, err := New().List(t.Context(), dir)
+	close(release)
+	if err != nil {
+		t.Fatalf("List while the watch starts = %v", err)
+	}
+	if err := <-set; err != nil {
+		t.Fatal(err)
 	}
 }
