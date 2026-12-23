@@ -31,7 +31,7 @@ interface Report {
 const ASK_AGAIN = new Set(["wrong_password", "two_factor_code_required", "wrong_two_factor_code", "throttled", "workspace_in_use"]);
 
 /** Without a real answer the request may still have arrived. */
-const LOST_ANSWER = new Set(["offline", "unconfirmed"]);
+const LOST_ANSWER = new Set(["offline", "unconfirmed", "cancelled"]);
 
 const PAGE = 200;
 
@@ -76,8 +76,9 @@ export function ServerDataDialog({ onClose }: { onClose: () => void }) {
       if (!live.current) return;
       setStatus(now);
       if (now.problem) return setFailed({ problem: now.problem });
-      if (now.state === "unknown") return setFailed({ error: t("The server did not answer. Try again later.") });
+      // While this device works the server is not asked, so the state next to a progress is "unknown".
       if (now.progress) return setStep("run");
+      if (now.state === "unknown") return setFailed({ error: t("The server did not answer. Try again later.") });
       if (now.state === "deleting") return setStep("deleting");
       const read = await e2eeApi.workspaceInventory();
       if (!live.current) return;
@@ -240,6 +241,11 @@ export function ServerDataDialog({ onClose }: { onClose: () => void }) {
     try {
       const result = await e2eeApi.workspaceDelete({ digest: seen.digest, deletable: seen.deletable, lost: seen.lost, password, ...(code.trim() ? { code: code.trim() } : {}) });
       if (!live.current) return;
+      if (result.problem && result.state === "unknown" && LOST_ANSWER.has(result.problem.reason)) {
+        // The request may still arrive, so not even a status without a deletion would be an answer.
+        setReport({ problem: result.problem });
+        return setStep("unknown");
+      }
       if (result.problem) return await settleDeletion({ problem: result.problem }, seen.digest);
       setStatus(result);
       setStep(result.state === "done" ? "done" : "deleting");
@@ -395,7 +401,8 @@ function Progress({ text, done, total }: { text: string; done: number; total: nu
 
 /** The progress of the backend, for the window and the card. */
 export function dataProgressText(progress: E2EEWorkspaceProgress | null): string {
-  if (!progress) return t("Working…");
+  // The steps that count nothing have the total 0.
+  if (!progress || progress.total <= 0) return t("Working…");
   const { done, total } = progress;
   const kind = progress.kind ? dataKindLabel(progress.kind) : "";
   const text = progress.step === "reading" ? t("Reading from the server: {done} of {total}", { done, total })

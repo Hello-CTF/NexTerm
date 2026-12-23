@@ -22,8 +22,8 @@ export function ServerDataSection({ paused, ending, onOpen }: {
   const read = async () => {
     try {
       const next = await e2eeApi.workspaceStatus();
-      // An answer that does not know the state keeps the last one that did.
-      if (live.current && !next.problem && next.state !== "unknown") setStatus(next);
+      // An answer that knows neither the state nor a run of this device keeps the last one that did.
+      if (live.current && !next.problem && (next.progress || next.state !== "unknown")) setStatus(next);
     } catch {
       // Older servers and lost connections: the window says so.
     }

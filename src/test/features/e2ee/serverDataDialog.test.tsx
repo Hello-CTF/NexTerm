@@ -114,7 +114,7 @@ describe("the readable data on the server", () => {
     const run = deferred<unknown>();
     mocks.api.workspaceTransfer.mockReturnValue(run.promise);
     await open();
-    mocks.api.workspaceStatus.mockResolvedValue({ ...idle, progress: { step: "sending", kind: "hosts", done: 2, total: 4 } });
+    mocks.api.workspaceStatus.mockResolvedValue({ ...idle, state: "unknown", progress: { step: "sending", kind: "hosts", done: 2, total: 4 } });
     await press("Copy now (4)");
     await advance(1500);
     expect(text()).toContain("2 of 4");
@@ -127,7 +127,7 @@ describe("the readable data on the server", () => {
   });
 
   it("goes on showing a run that another window started, and reads the result", async () => {
-    mocks.api.workspaceStatus.mockResolvedValue({ ...idle, progress: { step: "saving", done: 1, total: 3 } });
+    mocks.api.workspaceStatus.mockResolvedValue({ ...idle, state: "unknown", progress: { step: "saving", done: 1, total: 3 } });
     await open();
     expect(text()).toContain("Saving to the file: 1 of 3");
     expect(mocks.api.workspaceInventory).not.toHaveBeenCalled();
@@ -311,10 +311,10 @@ describe("the deletion", () => {
   });
 
   it("does not claim an outcome after a lost answer", async () => {
-    mocks.api.workspaceDelete.mockResolvedValue({ ...idle, problem: problem("offline", "No connection.") });
+    mocks.api.workspaceDelete.mockResolvedValue({ ...idle, state: "unknown", problem: problem("offline", "No connection.") });
     await toConfirm();
-    mocks.api.workspaceStatus.mockResolvedValue({ ...idle, problem: problem("offline", "No connection.") });
     await press(DELETE);
+    // The status without a deletion is no answer: the request may still arrive.
     expect(text()).toContain("It is not known whether the deletion has started.");
     mocks.api.workspaceStatus.mockResolvedValue({ state: "deleting", total: 9, deleted: 1, left: 0 });
     await press("Ask the server again");
@@ -396,6 +396,12 @@ describe("the entry in the settings", () => {
     mocks.api.workspaceStatus.mockResolvedValue({ state: "done", total: 9, deleted: 7, left: 2 });
     await advance(5000);
     expect(text()).toContain("still there: 2");
+  });
+
+  it("follows a run of this device, although the state of the server is unknown then", async () => {
+    mocks.api.workspaceStatus.mockResolvedValue({ ...idle, state: "unknown", progress: { step: "sending", kind: "hosts", done: 2, total: 4 } });
+    await show();
+    expect(text()).toContain("2 of 4");
   });
 
   it("says why it is closed while encryption is being turned off", async () => {
