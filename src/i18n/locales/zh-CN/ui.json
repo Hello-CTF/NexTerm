@@ -2108,6 +2108,7 @@
   "Each host can ask up to 32 questions; beyond that the host fails. Steps, progress and messages are rate-limited, and only the latest progress value is kept.": "每台主机最多提问 32 次，超出则该主机失败；步骤、进度和消息有频率限制，进度只保留最新值。",
   "Each host is asked and answers separately. Waiting for an answer does not count toward the command timeout, and a host that does not answer within 5 minutes fails.": "每台主机分别提问、分别回答；等待回答不计入命令超时，超过 5 分钟没有回答则该主机失败。",
   "Each host runs ss -ltnp (netstat -ltnp if missing) and ps -eo pid,user,%cpu,%mem,etime,args. Filtering is done on the server, and the query is never passed to a shell for parsing.": "每台主机执行 ss -ltnp（缺失时 netstat -ltnp）与 ps -eo pid,user,%cpu,%mem,etime,args；过滤在服务端完成，查询内容不会交给 Shell 解析。",
+  "Each of your other devices asks you to confirm this before it syncs. The account key no longer works.": "你的其他每台设备都会在同步前请你确认这一更改。账号密钥不再有效。",
   "Each of your other devices asks you to confirm this before it syncs. The account key no longer works; keep the recovery key.": "你的其他每台设备都会先请你确认，然后才同步。账号密钥不再有效；请保管好恢复密钥。",
   "Each pane opens a terminal; a snippet runs once its terminal is ready and you confirm.": "每个窗格打开一个终端；片段在终端就绪并经你确认后运行。",
   "Each shell argument can be at most {count} bytes": "单个 Shell 启动参数不能超过 {count} 字节",

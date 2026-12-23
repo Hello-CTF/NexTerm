@@ -639,7 +639,25 @@ describe("turning encryption off", () => {
     expect(blocked("Go on without the check")).toBe(true);
     await tick("data may be missing for good");
     await press("Go on without the check");
+    expect(mocks.api.confirmDisabled).toHaveBeenCalledExactlyOnceWith(ACCOUNT, true);
+  });
+
+  it("says that the recovery key of the earlier attempt is the valid one", async () => {
+    await toStart();
+    mocks.api.disableStart.mockResolvedValue({ done: true, unreadable: [], copied: 0, leftOut: 0, retired: 0, earlierKey: true, message: "The earlier recovery key is valid." });
+    await press("Turn off encryption");
+    expect(text()).toContain("The earlier recovery key is valid.");
+    expect(text()).not.toContain("keep the recovery key");
+  });
+
+  it("passes that on from a confirmation, too", async () => {
+    mocks.api.confirmDisabled.mockResolvedValue({ earlierKey: true, message: "The earlier recovery key is valid." });
+    await mountCard("disabled");
+    await press("I turned it off: sync without encryption…");
+    await tick("I turned encryption off myself");
+    await press("Sync without encryption");
     expect(mocks.api.confirmDisabled).toHaveBeenCalledExactlyOnceWith(ACCOUNT);
+    expect(text()).toContain("The earlier recovery key is valid.");
   });
 
   it("deletes unencrypted changes only for the number the user agreed to", async () => {

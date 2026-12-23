@@ -81,4 +81,9 @@ describe("e2eeApi", () => {
     expect(call).toHaveBeenCalledOnce();
     expect(call.mock.calls[0]).toEqual(fields ? [command, nested ? { args: fields } : fields] : [command]);
   });
+
+  it("accepts a damaged copy only when told to", async () => {
+    await e2eeApi.confirmDisabled(account, true);
+    expect(call).toHaveBeenLastCalledWith("sync_e2ee_confirm_disabled", { args: { account, acceptDamage: true } });
+  });
 });

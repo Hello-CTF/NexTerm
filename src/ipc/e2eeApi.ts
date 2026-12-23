@@ -49,7 +49,8 @@ export const e2eeApi = {
 
   // Decisions about a stopped account (internal/sync/e2ee_decisions.go). Each names the account the user was shown.
   acceptRestored: (args: E2EERestoreRequest) => call("sync_e2ee_accept_restored", { args }),
-  confirmDisabled: (account: E2EEAddress) => call("sync_e2ee_confirm_disabled", { args: { account } }),
+  /** Reads the copy of an own request back first. `acceptDamage` goes on after "copy_damaged", and only from its warning. */
+  confirmDisabled: (account: E2EEAddress, acceptDamage = false) => call("sync_e2ee_confirm_disabled", { args: { account, ...(acceptDamage ? { acceptDamage } : {}) } }),
   confirmOrdinary: (account: E2EEAddress) => call("sync_e2ee_confirm_ordinary", { args: { account } }),
   forget: (account: E2EEAddress) => call("sync_e2ee_forget", { args: { account } }),
   /** Without `confirmed` it only tells which addresses lose their keys. */

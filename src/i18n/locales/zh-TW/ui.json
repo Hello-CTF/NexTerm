@@ -2108,6 +2108,7 @@
   "Each host can ask up to 32 questions; beyond that the host fails. Steps, progress and messages are rate-limited, and only the latest progress value is kept.": "每台主機最多提問 32 次，超出則該主機失敗；步驟、進度和訊息有頻率限制，進度只保留最新值。",
   "Each host is asked and answers separately. Waiting for an answer does not count toward the command timeout, and a host that does not answer within 5 minutes fails.": "每台主機分別提問、分別回答；等待回答不計入指令逾時，超過 5 分鐘沒有回答則該主機失敗。",
   "Each host runs ss -ltnp (netstat -ltnp if missing) and ps -eo pid,user,%cpu,%mem,etime,args. Filtering is done on the server, and the query is never passed to a shell for parsing.": "每台主機執行 ss -ltnp（缺少時使用 netstat -ltnp）與 ps -eo pid,user,%cpu,%mem,etime,args；篩選在伺服器端完成，查詢內容不會交給 Shell 解析。",
+  "Each of your other devices asks you to confirm this before it syncs. The account key no longer works.": "你的其他每部裝置都會在同步前請你確認這項變更。帳號金鑰不再有效。",
   "Each of your other devices asks you to confirm this before it syncs. The account key no longer works; keep the recovery key.": "你的其他每台裝置都會先請你確認，然後才同步。帳號金鑰不再有效；請保管好復原金鑰。",
   "Each pane opens a terminal; a snippet runs once its terminal is ready and you confirm.": "每個窗格開啟一個終端；片段在終端就緒並經你確認後執行。",
   "Each shell argument can be at most {count} bytes": "單個 Shell 啟動參數不能超過 {count} 位元組",

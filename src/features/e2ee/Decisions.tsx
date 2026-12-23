@@ -5,7 +5,7 @@ import type { E2EEActionResult, E2EEAddress, E2EEKeptAddresses, E2EEProblem, E2E
 import type { SyncStatus } from "../../ipc/types";
 import { disabledReasonProps } from "../../app/disabledReason";
 import { describeError } from "../../ui/errorText";
-import { t } from "../../i18n";
+import { t, translateMessage } from "../../i18n";
 import { E2eeDialog } from "./E2eeDialog";
 import { useChange } from "./KeyDialogs";
 import { Notice, ProblemNotice, useGuardedPress } from "./parts";
@@ -44,7 +44,7 @@ function ConfirmDialog({ title, tick, action, danger = false, done, run, onProbl
   action: string;
   danger?: boolean;
   done: string;
-  run: (account: E2EEAddress) => Promise<E2EEActionResult>;
+  run: (account: E2EEAddress) => Promise<E2EEActionResult & { message?: string }>;
   /** Another window may explain a failure better. */
   onProblem?: (problem: E2EEProblem) => void;
   children: ReactNode;
@@ -54,6 +54,7 @@ function ConfirmDialog({ title, tick, action, danger = false, done, run, onProbl
   const change = useChange();
   const [sure, setSure] = useState(false);
   const [finished, setFinished] = useState(false);
+  const [message, setMessage] = useState("");
   const { account } = shown;
   const guarded = useGuardedPress(finished ? "done" : "ask");
   return (
@@ -68,7 +69,11 @@ function ConfirmDialog({ title, tick, action, danger = false, done, run, onProbl
           <button
             type="button"
             className={`nx-btn ${danger ? "nx-btn-danger" : "nx-btn-primary"}`}
-            onClick={guarded(() => { if (account) void change.run(() => run(account), () => setFinished(true), async (problem) => onProblem?.(problem)); })}
+            onClick={guarded(() => { if (account) void change.run(async () => {
+              const result = await run(account);
+              if (change.live.current) setMessage(result.message ?? "");
+              return result;
+            }, () => setFinished(true), async (problem) => onProblem?.(problem)); })}
             {...disabledReasonProps(sure && account !== null && !change.busy, change.busy || !account ? t("Working…") : t("Confirm the note above first."))}
           >
             {change.busy ? t("Working…") : action}
@@ -78,7 +83,12 @@ function ConfirmDialog({ title, tick, action, danger = false, done, run, onProbl
       )}
     >
       <ProblemNotice problem={change.problem} error={change.error ?? shown.error} />
-      {finished ? <Notice tone="success">{done}</Notice> : (
+      {finished ? (
+        <>
+          <Notice tone="success">{done}</Notice>
+          {message && <Notice tone="warning">{translateMessage(message)}</Notice>}
+        </>
+      ) : (
         <>
           {children}
           {account && <AccountLine account={account} />}
@@ -352,7 +362,7 @@ export function DecisionDialog({ decision, status, onDecide, onClose }: {
           action={t("Go on without the check")}
           danger
           done={t("This device syncs with the ordinary account now. Compare its data with your other devices before you delete anything.")}
-          run={(account) => e2eeApi.confirmDisabled(account)}
+          run={(account) => e2eeApi.confirmDisabled(account, true)}
           onClose={onClose}
         >
           <Notice tone="danger">{t("The server did not return the data this device uploaded. NexTerm does not check it again after this step. What only other devices had may be lost, and the server can read what this device sends.")}</Notice>

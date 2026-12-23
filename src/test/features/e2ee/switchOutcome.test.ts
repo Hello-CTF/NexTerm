@@ -11,7 +11,7 @@ describe("switchOutcome", () => {
   });
 
   it.each(["switched_by_other", "copy_damaged", "not_encrypted"])("knows that %s means off although the request stays open", (reason) => {
-    expect(switchOutcome(true, problem(reason), status({ unconfirmed: true, mode: "active" }), true)).toBe("off");
+    expect(switchOutcome(true, problem(reason), status({ unconfirmed: true, disable: true, mode: "active" }), true)).toBe("off");
   });
 
   it.each(["key_stored", "account_key_needed", "switch_moved", "forbidden_by_operator", "key_not_prepared", "key_not_confirmed"])("knows that %s means still off", (reason) => {
@@ -21,6 +21,10 @@ describe("switchOutcome", () => {
   it("stays open while the phase of turning on is, also after a clear refusal", () => {
     expect(switchOutcome(false, problem("forbidden_by_operator"), status({ phase: "switching", unconfirmed: true }), true)).toBe("unknown");
     expect(switchOutcome(false, problem("switch_moved"), status({ phase: "prepared" }), true)).toBe("off");
+  });
+
+  it("does not take an open request to turn encryption off for one to turn it on", () => {
+    expect(switchOutcome(false, problem("copy_damaged"), status({ unconfirmed: true, disable: true }), false)).toBe("off");
   });
 
   it("follows the status for every other reason", () => {

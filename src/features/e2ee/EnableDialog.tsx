@@ -128,7 +128,7 @@ export function EnableDialog({ account, onRefused, onForget, onClose }: {
     const status = await ask(() => e2eeApi.switchStatus());
     if (!status) return;
     if (status.progress) return setStep("watch");
-    if (status.unconfirmed || status.phase === "switching") return setStep("unknown");
+    if (status.phase === "switching") return setStep("unknown");
     setEarlier(status.phase === "prepared" ? "prepared" : status.phase === "cancelled" ? "kept" : null);
     const result = await ask(() => e2eeApi.enableCheck());
     if (!result || result.problem) {

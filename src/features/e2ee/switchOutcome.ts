@@ -13,7 +13,8 @@ const OFF = new Set(["switched_by_other", "copy_damaged", "not_encrypted", "key_
 export function switchOutcome(disable: boolean, problem: E2EEProblem | null, status: E2EESwitchStatus | null, sent: boolean): Outcome {
   const reason = problem?.reason ?? "";
   if (reason === "unconfirmed" || problem?.state === "switching") return "unknown";
-  const open = !!status?.unconfirmed || status?.phase === "switching";
+  // An open request to turn encryption off says nothing about turning it on.
+  const open = (!!status?.unconfirmed && status.disable === disable) || status?.phase === "switching";
   // The server can refuse a request to turn encryption on with a clear reason while the phase is still open: this device
   // sends nothing then, and only "switch_moved" ends the phase.
   if (open && !disable) return "unknown";

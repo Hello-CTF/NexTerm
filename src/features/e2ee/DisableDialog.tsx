@@ -4,7 +4,7 @@ import type { E2EEDisableCheckResult, E2EEProblem, E2EEUnreadable } from "../../
 import { disabledReasonProps } from "../../app/disabledReason";
 import { useScreenProtect } from "../../app/screenProtect";
 import { describeError } from "../../ui/errorText";
-import { t } from "../../i18n";
+import { t, translateMessage } from "../../i18n";
 import { E2eeDialog } from "./E2eeDialog";
 import { plainKey, SecretCopy, twoGroups, TypeBack } from "./NewAccountKey";
 import { Notice, ProblemNotice, useGuardedPress } from "./parts";
@@ -119,7 +119,7 @@ export function DisableDialog({ account, begin, onReplaceKey, onDecide, onClose 
       const result = await e2eeApi.disableCancel();
       if (!live.current || finished.current) return;
       // The request of this device had already taken effect, and the copy is complete.
-      if (result.off) return await settle({ done: true, unreadable: [], copied: 0, leftOut: 0, retired: 0 });
+      if (result.off) return await settle({ done: true, unreadable: [], copied: 0, leftOut: 0, retired: 0, earlierKey: false });
       setProblem(result.problem ?? null);
       setEnded({ cancelled: result.cancelled, entryValid: result.entryValid });
       if (result.cancelled) {
@@ -374,7 +374,9 @@ export function DisableDialog({ account, begin, onReplaceKey, onDecide, onClose 
         <>
           <Notice tone="success">{t("End-to-end encryption is off. The server can read the synced data of this account again.")}</Notice>
           {result && <CopiedCounts result={result} />}
-          <p>{t("Each of your other devices asks you to confirm this before it syncs. The account key no longer works; keep the recovery key.")}</p>
+          {/* An earlier request took effect: the recovery key shown last is not the valid one. */}
+          {result?.message && <Notice tone="warning">{translateMessage(result.message)}</Notice>}
+          <p>{result?.earlierKey ? t("Each of your other devices asks you to confirm this before it syncs. The account key no longer works.") : t("Each of your other devices asks you to confirm this before it syncs. The account key no longer works; keep the recovery key.")}</p>
         </>
       ) : null}
     </E2eeDialog>

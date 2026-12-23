@@ -2108,6 +2108,7 @@
   "Each host can ask up to 32 questions; beyond that the host fails. Steps, progress and messages are rate-limited, and only the latest progress value is kept.": "호스트마다 최대 32번 질문할 수 있으며 초과하면 해당 호스트는 실패합니다. 단계, 진행률, 메시지에는 빈도 제한이 있고 진행률은 최신 값만 유지됩니다.",
   "Each host is asked and answers separately. Waiting for an answer does not count toward the command timeout, and a host that does not answer within 5 minutes fails.": "호스트마다 따로 질문하고 따로 답변합니다. 답변을 기다리는 시간은 명령 시간 제한에 포함되지 않으며, 5분이 지나도록 답변이 없으면 해당 호스트는 실패로 처리됩니다.",
   "Each host runs ss -ltnp (netstat -ltnp if missing) and ps -eo pid,user,%cpu,%mem,etime,args. Filtering is done on the server, and the query is never passed to a shell for parsing.": "각 호스트에서 ss -ltnp(없으면 netstat -ltnp)와 ps -eo pid,user,%cpu,%mem,etime,args를 실행합니다. 필터링은 서버 측에서 처리되며 쿼리 내용은 셸이 해석하지 않습니다.",
+  "Each of your other devices asks you to confirm this before it syncs. The account key no longer works.": "다른 각 장치는 동기화하기 전에 이 변경을 확인하도록 요청합니다. 계정 키는 더 이상 작동하지 않습니다.",
   "Each of your other devices asks you to confirm this before it syncs. The account key no longer works; keep the recovery key.": "다른 모든 장치는 동기화하기 전에 이 변경을 확인하도록 요청합니다. 계정 키는 더 이상 작동하지 않습니다. 복구 키를 보관하세요.",
   "Each pane opens a terminal; a snippet runs once its terminal is ready and you confirm.": "창마다 터미널 하나를 엽니다. 스니펫은 터미널이 준비되고 확인한 후에 실행됩니다.",
   "Each shell argument can be at most {count} bytes": "셸 시작 인수 하나는 {count}바이트를 넘을 수 없습니다",

@@ -2108,6 +2108,7 @@
   "Each host can ask up to 32 questions; beyond that the host fails. Steps, progress and messages are rate-limited, and only the latest progress value is kept.": "各ホストで質問できるのは最大 32 回で、超えるとそのホストは失敗となります。ステップ、進捗、メッセージには頻度の制限があり、進捗は最新の値のみ保持されます。",
   "Each host is asked and answers separately. Waiting for an answer does not count toward the command timeout, and a host that does not answer within 5 minutes fails.": "質問と回答はホストごとに個別に行われます。回答待ちの時間はコマンドのタイムアウトに含まれず、5 分以上回答がない場合、そのホストは失敗となります。",
   "Each host runs ss -ltnp (netstat -ltnp if missing) and ps -eo pid,user,%cpu,%mem,etime,args. Filtering is done on the server, and the query is never passed to a shell for parsing.": "各ホストで ss -ltnp（ない場合は netstat -ltnp）と ps -eo pid,user,%cpu,%mem,etime,args を実行します。フィルターはサーバー側で処理され、クエリの内容がシェルで解釈されることはありません。",
+  "Each of your other devices asks you to confirm this before it syncs. The account key no longer works.": "他の各デバイスでは、同期の前にこの変更の確認を求められます。アカウントキーは使えなくなりました。",
   "Each of your other devices asks you to confirm this before it syncs. The account key no longer works; keep the recovery key.": "他の各デバイスは、同期する前にこの変更の確認を求めます。アカウントキーは使えなくなります。復旧キーを保管してください。",
   "Each pane opens a terminal; a snippet runs once its terminal is ready and you confirm.": "各ペインでターミナルを開きます。スニペットはターミナルの準備ができ、確認した後に実行されます。",
   "Each shell argument can be at most {count} bytes": "シェルの起動引数は 1 つあたり {count} バイト以内です",
