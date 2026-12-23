@@ -77,7 +77,7 @@ var (
 		error err errno warning failed failure closed close open timeout refused reset canceled cancelled denied
 		line code status exit port pid id tab level count step stage version revision generation attempt row column index offset size
 		test default main new old unknown internal remote address addresses target process command stream channel handshake
-		linux windows macos darwin android ios`)
+		linux windows macos darwin android ios mobile desktop runner`)
 	quotedWords = words(`ssh sftp rdp vnc telnet tcp udp http https device local docker kubernetes linux windows darwin
 		android ios amd64 arm64 true false null none password publickey keyboard-interactive ssh-ed25519 ssh-rsa rsa-sha2-256
 		rsa-sha2-512 root exec shell`)

@@ -354,7 +354,7 @@ func cleanJSON(value any, changed *bool) any {
 }
 
 var (
-	ownLabel = regexp.MustCompile(`^(?:[A-Za-z][A-Za-z0-9-]*://[A-Za-z0-9_:/-]+|#?[A-Za-z_][A-Za-z0-9_:-]*|[a-z0-9]+\.nx-[A-Za-z0-9_-]+|\d{4}-\d\d-\d\dT[\d:.]+Z?)$`)
+	ownLabel = regexp.MustCompile(`^(?:[A-Za-z][A-Za-z0-9-]*://[A-Za-z0-9_:/-]+|#?[A-Za-z_][A-Za-z0-9_:-]*|[a-z0-9]+\.(?:nx-|xterm)[A-Za-z0-9_-]*|\d{4}-\d\d-\d\dT[\d:.]+Z?)$`)
 	engine   = regexp.MustCompile(`^(?:[A-Za-z]+/[\d.]+(?: |$))+$`)
 )
 

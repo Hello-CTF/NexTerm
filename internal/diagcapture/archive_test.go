@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/Hello-CTF/NexTerm/internal/logmask"
+	"github.com/Hello-CTF/NexTerm/internal/platform"
 )
 
 func readArchive(t *testing.T, path string) map[string]string {
@@ -60,7 +61,9 @@ func startQuiet(t *testing.T, change func(*Options)) (*Session, func(string, ...
 	return s, logger.Debug
 }
 
-func (s *Session) testPack(ctx context.Context) (Packed, error) { return s.packRunning(ctx, nil) }
+func (s *Session) testPack(ctx context.Context) (Packed, error) {
+	return Pack(ctx, platform.Paths{LogDir: filepath.Dir(filepath.Dir(s.dir))}, s.dir, nil)
+}
 
 func TestPackingARunningCaptureIsConsistentAndItKeepsRecording(t *testing.T) {
 	s, debug := startQuiet(t, nil)
@@ -127,6 +130,22 @@ func TestPackingARunningCaptureIsConsistentAndItKeepsRecording(t *testing.T) {
 	log := readArchive(t, second.Path)["app.debug.log"]
 	if !strings.HasPrefix(log, files["app.debug.log"]) || !strings.Contains(log, "after the first archive") {
 		t.Error("the second archive must hold the first one and what came after it")
+	}
+}
+
+func TestPackingLeavesOutALineThatIsStillWritten(t *testing.T) {
+	s, debug := startQuiet(t, nil)
+	debug("whole line")
+	if _, err := s.logFile.WriteString("time=half a li"); err != nil {
+		t.Fatal(err)
+	}
+	packed, err := s.testPack(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	log := readArchive(t, packed.Path)["app.debug.log"]
+	if !strings.HasSuffix(log, "\n") || !strings.Contains(log, "whole line") || strings.Contains(log, "half a li") {
+		t.Fatalf("log: %q", log)
 	}
 }
 
@@ -385,7 +404,7 @@ func TestLeftoverTemporaryArchivesAreRemoved(t *testing.T) {
 }
 
 func TestCleanLabel(t *testing.T) {
-	for _, keep := range []string{"terminal_list", "session://status", "stream:binary", "#root", "section.nx-card", "helperProgress",
+	for _, keep := range []string{"terminal_list", "session://status", "stream:binary", "#root", "section.nx-card", "div.xterm", "div.xterm-rows", "helperProgress",
 		"AppleWebKit/605.1.15 Version/18.1", "_other", "xterm", ""} {
 		if got := CleanLabel(keep); got != keep {
 			t.Errorf("%q became %q", keep, got)
