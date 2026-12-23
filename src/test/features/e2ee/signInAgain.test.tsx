@@ -113,14 +113,29 @@ describe("a step that needs another sign-in", () => {
     mocks.linkSet.mockResolvedValue({ ...LINK, connect: "", lastError: "Too many attempts; try again later" });
     await open("active");
     await takeOffer("Turn off end-to-end encryption…");
-    setInputValue(password()!, "pw-123456");
     await press("Sign in", card());
-    expect(mocks.linkSet.mock.calls).toEqual([[{ password: "pw-123456" }]]);
     await flushUntil(() => card().textContent!.includes("Too many attempts"));
     expect(mocks.toast).not.toHaveBeenCalled();
     await press("Cancel", card());
     expect(password()).toBeNull();
     expect(has(card(), "Sign out")).toBe(true);
+  });
+
+  // The backend saves a changed password and drops the old session before the server checks it.
+  it("shows the full form when a changed password was refused", async () => {
+    mocks.linkSet.mockImplementation(async () => {
+      mocks.status.mockResolvedValue({ configured: true, loggedIn: false, seq: 0, verifiedAt: 0, lastError: "Wrong password" });
+      return { ...LINK, connect: "", lastError: "Wrong password" };
+    });
+    await open();
+    await takeOffer("Turn on end-to-end encryption…");
+    setInputValue(password()!, "pw-123456");
+    await press("Sign in", card());
+    expect(mocks.linkSet.mock.calls).toEqual([[{ password: "pw-123456" }]]);
+    await flushUntil(() => card().querySelector("#sync-url") !== null);
+    expect(card().querySelector<HTMLInputElement>("#sync-user")!.value).toBe("alice");
+    expect(card().textContent!.split("Wrong password")).toHaveLength(2);
+    expect(mocks.toast).not.toHaveBeenCalled();
   });
 
   it("offers it also while the outcome of an earlier request is open", async () => {
