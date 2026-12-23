@@ -86,7 +86,7 @@ describe("loading the web page", () => {
     await flush();
     expect(document.querySelector("[data-testid=encrypted-account-page]")).not.toBeNull();
     expect(document.querySelector("[data-testid=workspace]")).toBeNull();
-    expect([...new Set(sent)].sort()).toEqual(["GET /auth/devices", "GET /auth/me", "GET /auth/sessions", "GET /auth/status", "GET /auth/totp"]);
+    expect([...new Set(sent)].sort()).toEqual(["GET /auth/devices", "GET /auth/me", "GET /auth/sessions", "GET /auth/status", "GET /auth/totp", "GET /share/transcripts"]);
   }, 20000);
 
   it("starts the workspace for a live session of an ordinary account", async () => {

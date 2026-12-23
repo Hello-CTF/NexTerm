@@ -45,6 +45,7 @@ import { AuthCard } from "./AuthCard";
 import { DesktopAccountSummary } from "./DesktopAccountSummary";
 import { AccountCard } from "./AccountCard";
 import { BrowserEncryptionNote, EncryptionCard } from "../e2ee/EncryptionCard";
+import { OpenSignIn } from "../e2ee/openSignIn";
 import { ForgotPassword } from "../e2ee/ForgotPassword";
 import { EraseLocalDataCard } from "./EraseLocalDataCard";
 import { ServerSecurityLink } from "./ServerSecurityLink";
@@ -77,6 +78,8 @@ import { t as tr, translateMessage } from "../../i18n";
 // On desktop the connection card is the account; AuthCard then adds only the security cards.
 // visible is false while the settings group it belongs to is not on screen.
 export function SyncCard({ visible = true }: { visible?: boolean }) {
+  const [signInRequest, setSignInRequest] = useState(0);
+  const openSignIn = useCallback(() => setSignInRequest((n) => n + 1), []);
   if (WEB) {
     return (
       <>
@@ -88,8 +91,8 @@ export function SyncCard({ visible = true }: { visible?: boolean }) {
   }
   return (
     <>
-      <DesktopLinkCard visible={visible} />
-      <EncryptionCard />
+      <DesktopLinkCard visible={visible} signInRequest={signInRequest} />
+      <OpenSignIn.Provider value={openSignIn}><EncryptionCard /></OpenSignIn.Provider>
       <AuthCard />
       <AccountCard />
       <EraseLocalDataCard />
@@ -154,7 +157,7 @@ function proxyPatch(draft: LinkDraft): AccountLinkProxyPatch {
   };
 }
 
-function DesktopLinkCard({ visible }: { visible: boolean }) {
+function DesktopLinkCard({ visible, signInRequest }: { visible: boolean; /** Rises when the user wants to sign in again while signed in. */ signInRequest: number }) {
   const pushToast = useUi((s) => s.pushToast);
   const qc = useQueryClient();
 
@@ -163,6 +166,8 @@ function DesktopLinkCard({ visible }: { visible: boolean }) {
   const [draft, setDraft] = useState<LinkDraft>(EMPTY_LINK_DRAFT);
   const draftEdited = useRef(false);
   const [step, setStep] = useState<LinkStep>({ kind: "form" });
+  const [again, setAgain] = useState(false);
+  const cardRef = useRef<HTMLElement>(null);
   const [busy, setBusy] = useState<null | "login" | "mfa" | "reset" | "logout">(null);
   const [loaded, setLoaded] = useState(false);
   const active = useRef(true);
@@ -235,13 +240,27 @@ function DesktopLinkCard({ visible }: { visible: boolean }) {
     };
   }, [load]);
 
+  // The old session goes on syncing until the new one takes its place, so nothing is signed out here.
+  const repeating = again && !!status?.loggedIn;
+  useEffect(() => {
+    if (signInRequest === 0) return;
+    setError(null);
+    setAgain(true);
+    const frame = requestAnimationFrame(() => {
+      cardRef.current?.scrollIntoView?.({ block: "center" });
+      cardRef.current?.querySelector<HTMLElement>("#sync-pass, #sync-mfa-code")?.focus({ preventScroll: true });
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [signInRequest]);
+
   const finishLogin = async () => {
+    setAgain(false);
     setStep({ kind: "form" });
     setLoaded(false);
     void qc.invalidateQueries({ queryKey: ["sync-link"] });
     refreshDesktopSyncAccess();
     await load();
-    pushToast("success", tr("Sign-in details saved. Automatic sync is on."));
+    pushToast("success", again ? tr("Signed in again. You can repeat the step now.") : tr("Sign-in details saved. Automatic sync is on."));
   };
 
   const login = async () => {
@@ -250,7 +269,7 @@ function DesktopLinkCard({ visible }: { visible: boolean }) {
     const url = withHttps(draft.url);
     if (url !== draft.url) setDraft((d) => ({ ...d, url }));
     try {
-      const r = await remoteLinkApi.linkSet({
+      const r = await remoteLinkApi.linkSet(repeating ? { ...(draft.password ? { password: draft.password } : {}) } : {
         url,
         username: draft.username.trim(),
         ...(draft.password ? { password: draft.password } : {}),
@@ -267,6 +286,11 @@ function DesktopLinkCard({ visible }: { visible: boolean }) {
         setNewPassword("");
         setConfirmPassword("");
         setStep({ kind: "reset" });
+        return;
+      }
+      if (repeating && r.connect !== "connected") {
+        await load();
+        setError(translateMessage(r.lastError) || tr("Sign-in did not work. Try again in a moment."));
         return;
       }
       await finishLogin();
@@ -366,6 +390,7 @@ function DesktopLinkCard({ visible }: { visible: boolean }) {
       loadSequence.current += 1;
       const cleared = await remoteLinkApi.linkSet({ username: "", password: "" });
       if (!active.current) return;
+      setAgain(false);
       setLink(cleared);
       setStatus(null);
       setLoaded(false);
@@ -388,11 +413,11 @@ function DesktopLinkCard({ visible }: { visible: boolean }) {
   const proxyReady = !draft.proxyType || (!!draft.proxyHost.trim() && proxyPort(draft.proxyPort) !== null);
   const proxyPortInvalid = !!draft.proxyType && !!draft.proxyPort.trim() && proxyPort(draft.proxyPort) === null;
   const savedProxyPassword = !!link?.proxy?.hasPassword && link.proxy.type === draft.proxyType;
-  const loginReady = busy === null && !!draft.url.trim() && !!draft.username.trim() && (!!draft.password || !!link?.hasPassword) && proxyReady;
+  const loginReady = busy === null && (repeating || (!!draft.url.trim() && !!draft.username.trim() && proxyReady)) && (!!draft.password || !!link?.hasPassword);
 
   return (
     <>
-    <section className="nx-card">
+    <section ref={cardRef} className="nx-card" data-testid="server-account-card">
       <div className="mb-1 flex flex-wrap items-center gap-x-2 gap-y-1.5">
         <IconServer size={15} className="text-neutral-400" />
         <span className="nx-card-title">{tr("Server account")}</span>
@@ -422,7 +447,7 @@ function DesktopLinkCard({ visible }: { visible: boolean }) {
 
       {!loaded && !loadError && <p role="status" className="nx-hint">{tr("Checking sign-in status…")}</p>}
 
-      {step.kind === "form" && status?.loggedIn && (
+      {step.kind === "form" && status?.loggedIn && !repeating && (
         <>
           <DesktopAccountSummary />
           <div className="mt-2 flex flex-wrap items-center gap-2">
@@ -436,7 +461,7 @@ function DesktopLinkCard({ visible }: { visible: boolean }) {
         </>
       )}
 
-      {step.kind === "form" && loaded && !status?.loggedIn && (
+      {step.kind === "form" && loaded && (!status?.loggedIn || repeating) && (
         <form
           onSubmit={(e) => {
             e.preventDefault();
@@ -444,36 +469,45 @@ function DesktopLinkCard({ visible }: { visible: boolean }) {
           }}
         >
           <div className="flex flex-col gap-2">
-            <div className="flex flex-col gap-1 sm:flex-row sm:items-center sm:gap-2">
-              <label className="sm:w-[76px] sm:shrink-0 text-[12px] text-neutral-400" htmlFor="sync-url">
-                {tr("Server")}
-              </label>
-              <input
-                id="sync-url"
-                className="nx-input min-w-0 flex-1 font-mono"
-                placeholder="nexterm.example.com"
-                value={draft.url}
-                autoComplete="url"
-                onChange={(e) => updateDraft({ url: e.target.value })}
-                onBlur={() => {
-                  const url = withHttps(draft.url);
-                  if (url !== draft.url) updateDraft({ url });
-                }}
-              />
-            </div>
-            <div className="flex flex-col gap-1 sm:flex-row sm:items-center sm:gap-2">
-              <label className="sm:w-[76px] sm:shrink-0 text-[12px] text-neutral-400" htmlFor="sync-user">
-                {tr("Account")}
-              </label>
-              <input
-                id="sync-user"
-                className="nx-input min-w-0 flex-1"
-                placeholder={tr("Username")}
-                value={draft.username}
-                autoComplete="username"
-                onChange={(e) => updateDraft({ username: e.target.value })}
-              />
-            </div>
+            {repeating ? (
+              <>
+                <p className="nx-hint">{tr("Sign in again to this account. This device keeps its data, its keys and its unsent changes.")}</p>
+                <p className="nx-hint break-all">{link?.url}</p>
+              </>
+            ) : (
+              <>
+                <div className="flex flex-col gap-1 sm:flex-row sm:items-center sm:gap-2">
+                  <label className="sm:w-[76px] sm:shrink-0 text-[12px] text-neutral-400" htmlFor="sync-url">
+                    {tr("Server")}
+                  </label>
+                  <input
+                    id="sync-url"
+                    className="nx-input min-w-0 flex-1 font-mono"
+                    placeholder="nexterm.example.com"
+                    value={draft.url}
+                    autoComplete="url"
+                    onChange={(e) => updateDraft({ url: e.target.value })}
+                    onBlur={() => {
+                      const url = withHttps(draft.url);
+                      if (url !== draft.url) updateDraft({ url });
+                    }}
+                  />
+                </div>
+                <div className="flex flex-col gap-1 sm:flex-row sm:items-center sm:gap-2">
+                  <label className="sm:w-[76px] sm:shrink-0 text-[12px] text-neutral-400" htmlFor="sync-user">
+                    {tr("Account")}
+                  </label>
+                  <input
+                    id="sync-user"
+                    className="nx-input min-w-0 flex-1"
+                    placeholder={tr("Username")}
+                    value={draft.username}
+                    autoComplete="username"
+                    onChange={(e) => updateDraft({ username: e.target.value })}
+                  />
+                </div>
+              </>
+            )}
             <div className="flex flex-col gap-1 sm:flex-row sm:items-center sm:gap-2">
               <label className="sm:w-[76px] sm:shrink-0 text-[12px] text-neutral-400" htmlFor="sync-pass">
                 {tr("Password")}
@@ -489,7 +523,7 @@ function DesktopLinkCard({ visible }: { visible: boolean }) {
                 />
               </div>
             </div>
-            <div className="mt-1 border-t border-neutral-800/60 pt-2">
+            {!repeating && <div className="mt-1 border-t border-neutral-800/60 pt-2">
               <button
                 type="button"
                 className="flex items-center gap-1.5 text-[12px] text-neutral-400 transition-colors hover:text-neutral-100"
@@ -611,7 +645,7 @@ function DesktopLinkCard({ visible }: { visible: boolean }) {
                   </label>
                 </div>
               )}
-            </div>
+            </div>}
           </div>
 
           <div className="mt-3 flex flex-wrap items-center gap-2">
@@ -619,7 +653,8 @@ function DesktopLinkCard({ visible }: { visible: boolean }) {
               {busy === "login" ? <IconRefresh size={12} className="animate-spin" /> : <IconLock size={12} />}
               {busy === "login" ? tr("Signing in…") : tr("Sign in")}
             </button>
-            {status?.lastError && !syncPaused && <span className="nx-hint text-amber-300">{tr("Last failure: {lastError}", { lastError: status.lastError })}</span>}
+            {repeating && <button type="button" className="nx-btn nx-btn-ghost nx-btn-sm" disabled={busy !== null} onClick={() => { setAgain(false); setError(null); }}>{tr("Cancel")}</button>}
+            {status?.lastError && !syncPaused && !(again && error) && <span className="nx-hint text-amber-300">{tr("Last failure: {lastError}", { lastError: status.lastError })}</span>}
           </div>
         </form>
       )}

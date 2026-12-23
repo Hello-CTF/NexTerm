@@ -52,6 +52,8 @@ const server = {
   state: "active",
   role: "user",
   hasDek: true,
+  links: [] as Record<string, unknown>[],
+  linksFail: false,
   sent: [] as Sent[],
 };
 
@@ -119,6 +121,8 @@ function answer({ line, headers }: Sent): { status: number; body: unknown } {
       ] });
     case "GET /auth/devices":
       return ok({ devices: [{ id: "d-1", name: "laptop", kind: "desktop", created_at: 1, last_seen_at: 1, revoked_at: 0 }] });
+    case "GET /share/transcripts":
+      return server.linksFail ? refuse(500, "internal", "The share is temporarily unavailable") : ok({ links: server.links });
     case "GET /admin/users":
       return ok({ users: [sessionView().user] });
     case "GET /admin/settings":
@@ -126,6 +130,12 @@ function answer({ line, headers }: Sent): { status: number; body: unknown } {
     case "GET /admin/mcp/tokens":
       return ok({ tokens: [] });
     default:
+      if (/^POST \/share\/transcripts\/[^/]+\/revoke$/.test(line)) {
+        const link = server.links.find((item) => line.includes(`/${String(item.id)}/`));
+        if (!link || headers["X-NexTerm-CSRF"] !== `csrf-${server.session}`) return refuse(403, "forbidden", "CSRF");
+        link.revoked_at = Date.now();
+        return ok();
+      }
       return line.startsWith("DELETE /auth/") ? ok() : refuse(404, "not_found", line);
   }
 }
@@ -200,7 +210,7 @@ async function openWorkspace(): Promise<void> {
 }
 
 function expectNoWorkspaceAccess(): void {
-  const forbidden = sentLines().filter((line) => !/ \/(auth|admin)\//.test(line) || /\/auth\/(dek|preferences)/.test(line));
+  const forbidden = sentLines().filter((line) => !/ \/(auth|admin)\/| \/share\/transcripts$/.test(line) || /\/auth\/(dek|preferences)/.test(line));
   expect(forbidden).toEqual([]);
   expect(FakeWebSocket.opened).toEqual([]);
   expect(startWorkspace).not.toHaveBeenCalled();
@@ -224,7 +234,7 @@ beforeEach(() => {
   sessionStorage.clear();
   FakeWebSocket.opened = [];
   Object.assign(server, {
-    auth: "on", mode: "active", signedIn: false, totp: false, mfaRequired: false, state: "active", role: "user", hasDek: true, sent: [],
+    auth: "on", mode: "active", signedIn: false, totp: false, mfaRequired: false, state: "active", role: "user", hasDek: true, links: [], linksFail: false, sent: [],
   });
   setCsrfToken(null);
   setWorkspaceClosed(false);
@@ -255,6 +265,42 @@ afterEach(async () => {
   vi.unstubAllGlobals();
 });
 
+describe("replay links from before the switch", () => {
+  const link = (id: string, days: number, more = {}) => ({
+    id, owner_id: "u-1", transcript_id: "t-1", label: "Secret host", size: 2048, created_at: Date.now() - 86_400_000, expires_at: Date.now() + days * 86_400_000, ...more,
+  });
+  const linkCard = () => document.querySelector<HTMLElement>("[data-testid=replay-links-card]")!;
+  const shown = () => [...linkCard().querySelectorAll<HTMLElement>("[data-link-id]")].map((item) => item.dataset.linkId);
+
+  it("lists the working ones by times alone and revokes one after a question", async () => {
+    server.links = [link("l-2", 5), link("l-1", 2, { last_accessed_at: Date.now() }), link("l-3", 9, { revoked_at: 1 }), link("l-4", -1)];
+    await openAccountPage();
+    await flushUntil(() => shown().length > 0);
+    expect(shown()).toEqual(["l-1", "l-2"]);
+    expect(linkCard().textContent).not.toContain("Secret host");
+    expect(linkCard().querySelector("a, input")).toBeNull();
+
+    await press("Revoke link", linkCard());
+    expect(sentTo("POST /share/transcripts/l-1/revoke")).toEqual([]);
+    await flushUntil(() => document.querySelector("[role=alertdialog], [role=dialog]") !== null);
+    await press("Revoke link", document.querySelector("[role=alertdialog], [role=dialog]")!);
+    await flushUntil(() => shown().length === 1);
+    expect(sentTo("POST /share/transcripts/l-1/revoke")).toHaveLength(1);
+    expect(shown()).toEqual(["l-2"]);
+  });
+
+  it("says when there are none, and does not say so when the list could not be read", async () => {
+    server.linksFail = true;
+    await openAccountPage();
+    await flushUntil(() => linkCard().querySelector("[role=alert]") !== null);
+    expect(linkCard().textContent).not.toContain("No replay link");
+    server.linksFail = false;
+    await press("Retry", linkCard());
+    await flushUntil(() => linkCard().textContent!.includes("No replay link of this account works any more."));
+    expect(linkCard().querySelector("[role=alert]")).toBeNull();
+  });
+});
+
 describe("signing in to an encrypted account", () => {
   it("opens the account page and asks for nothing but account data", async () => {
     openPage();
@@ -263,7 +309,7 @@ describe("signing in to an encrypted account", () => {
 
     expect(sentTo("POST /auth/login")[0].headers["X-NexTerm-E2EE"]).toBe("1");
     expect([...new Set(sentLines())].sort()).toEqual([
-      "GET /auth/devices", "GET /auth/me", "GET /auth/sessions", "GET /auth/status", "GET /auth/totp", "POST /auth/login",
+      "GET /auth/devices", "GET /auth/me", "GET /auth/sessions", "GET /auth/status", "GET /auth/totp", "GET /share/transcripts", "POST /auth/login",
     ]);
     expectNoWorkspaceAccess();
     expectNoKey();

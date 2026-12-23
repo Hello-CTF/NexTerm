@@ -14,7 +14,7 @@ describe("switchOutcome", () => {
     expect(switchOutcome(true, problem(reason), status({ unconfirmed: true, disable: true, mode: "active" }), true)).toBe("off");
   });
 
-  it.each(["key_stored", "account_key_needed", "switch_moved", "forbidden_by_operator", "key_not_prepared", "key_not_confirmed"])("knows that %s means still off", (reason) => {
+  it.each(["key_stored", "account_key_needed", "switch_moved", "forbidden_by_operator", "key_not_prepared", "key_not_confirmed", "sign_in_again"])("knows that %s means still off", (reason) => {
     expect(switchOutcome(false, problem(reason), null, true)).toBe("off");
   });
 
@@ -22,6 +22,16 @@ describe("switchOutcome", () => {
   it("does not read a refusal to turn encryption off as off", () => {
     expect(switchOutcome(true, problem("switch_moved"), status({ mode: "disabling" }), true)).toBe("on");
     expect(switchOutcome(true, problem("switch_moved"), null, true)).toBe("on");
+  });
+
+  // The server refuses the old session before it looks at the request, so only an earlier request can leave it open.
+  it.each([null, status(), status({ mode: "active" })])("takes a session that must be renewed as nothing done (%j)", (known) => {
+    expect(switchOutcome(true, problem("sign_in_again"), known, true)).toBe("on");
+    expect(switchOutcome(false, problem("sign_in_again"), known && { ...known, mode: undefined }, true)).toBe("off");
+  });
+  it("keeps an earlier request open when the session must be renewed", () => {
+    expect(switchOutcome(true, problem("sign_in_again"), status({ unconfirmed: true, disable: true }), true)).toBe("unknown");
+    expect(switchOutcome(false, problem("sign_in_again"), status({ phase: "switching", unconfirmed: true }), true)).toBe("unknown");
   });
 
   it("believes the state that the key log of the account proves", () => {

@@ -286,6 +286,8 @@ export function DisableDialog({ account, begin, onReplaceKey, onDecide, onClose 
     <E2eeDialog title={t("Turn off end-to-end encryption")} step={step} onClose={running || stopping || (busy && step !== "check") ? null : onClose} footer={footer()}>
       {!(problem && (step === "unknown" || step === "damaged")) && <ProblemNotice problem={step === "stopped" && problem?.reason === "cancelled" ? null : problem} error={error} />}
       {(problem || error || step === "off") && !busy && !stopping && !(step === "stopped" && ended?.cancelled) && !["run", "unknown", "damaged"].includes(step) && <OutcomeLine outcome={outcome} />}
+      {/* The two steps explain themselves, but not that asking again needs another sign-in. */}
+      {problem?.reason === "sign_in_again" && !busy && (step === "unknown" || step === "damaged") && <ProblemNotice problem={problem} />}
       {step === "unknown" ? (
         <>
           <Notice tone="warning">{t("It is not known whether encryption is off. The server was asked to turn it off, but its answer did not arrive.")}</Notice>
