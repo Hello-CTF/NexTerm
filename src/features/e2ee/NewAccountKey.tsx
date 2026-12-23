@@ -13,11 +13,12 @@ import { t } from "../../i18n";
 import { Notice, ProblemNotice } from "./parts";
 
 /** How the backend reads a typed key: any case, and the letters that look like digits. */
-function plain(text: string): string {
+export function plainKey(text: string): string {
   return text.toUpperCase().replace(/[\s-]/g, "").replace(/O/g, "0").replace(/[IL]/g, "1");
 }
 
-function twoGroups(count: number): [number, number] {
+/** Which two groups to ask back, counted from 0. */
+export function twoGroups(count: number): [number, number] {
   const random = crypto.getRandomValues(new Uint32Array(2));
   const first = random[0] % count;
   const second = (first + 1 + (random[1] % (count - 1))) % count;
@@ -116,7 +117,7 @@ export function TypeBack({ groups, wrong, busy = false, onChange, onBack, onSubm
   // Focusing a field on a touch screen would open the keyboard over the text that explains it.
   const coarse = useCoarsePointer();
   const [typed, setTyped] = useState<string[]>(() => groups.map(() => ""));
-  const complete = typed.every((part) => plain(part).length === 4);
+  const complete = typed.every((part) => plainKey(part).length === 4);
   return (
     <form
       className="flex flex-col gap-3"
@@ -243,7 +244,7 @@ export function NewAccountKey({ account, onSaved }: { account: string; onSaved: 
         onBack={() => { setAsked(null); setWrong(false); }}
         onSubmit={(typed) => {
           const groups = created.key.split("-");
-          if (asked.some((group, i) => plain(typed[i]) !== plain(groups[group]))) return setWrong(true);
+          if (asked.some((group, i) => plainKey(typed[i]) !== plainKey(groups[group]))) return setWrong(true);
           const { id } = created;
           setCreated(null);
           onSaved(id);

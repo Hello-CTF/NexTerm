@@ -147,6 +147,10 @@ function OrdinaryAccount({ prepared, running, refused, onEnable, onRetry, reload
 }) {
   const change = useChange();
   const unfinished = prepared || running;
+  // Also when the server refuses to go on: the attempt and its keys are still there.
+  const cancel = unfinished && (
+    <button type="button" className="nx-btn nx-btn-ghost" disabled={change.busy} onClick={() => void change.run(() => e2eeApi.enableCancel(), reload)}>{t("Cancel the attempt")}</button>
+  );
   return (
     <section className="nx-card" data-setting="account-encryption" data-encryption="off">
       <div className="mb-1 flex flex-wrap items-center gap-x-2 gap-y-1.5">
@@ -159,7 +163,11 @@ function OrdinaryAccount({ prepared, running, refused, onEnable, onRetry, reload
       {refused ? (
         <div className="mt-3 flex flex-col items-start gap-2">
           <p className="text-[12.5px] text-neutral-200" role="status">{refused}</p>
-          <button type="button" className="nx-btn nx-btn-ghost nx-btn-sm" onClick={onRetry}>{t("Check again")}</button>
+          <ProblemNotice problem={change.problem} error={change.error} />
+          <div className="flex flex-wrap gap-2">
+            <button type="button" className="nx-btn nx-btn-outline" disabled={change.busy} onClick={onRetry}>{t("Check again")}</button>
+            {cancel}
+          </div>
         </div>
       ) : (
         <>
@@ -167,7 +175,7 @@ function OrdinaryAccount({ prepared, running, refused, onEnable, onRetry, reload
           <div className="mt-2 empty:hidden"><ProblemNotice problem={change.problem} error={change.error} /></div>
           <div className="mt-3 flex flex-wrap gap-2">
             <button type="button" className="nx-btn nx-btn-outline" disabled={change.busy} onClick={onEnable}>{unfinished ? t("Continue…") : t("Turn on end-to-end encryption…")}</button>
-            {unfinished && <button type="button" className="nx-btn nx-btn-ghost" disabled={change.busy} onClick={() => void change.run(() => e2eeApi.enableCancel(), reload)}>{t("Cancel the attempt")}</button>}
+            {cancel}
           </div>
         </>
       )}
@@ -188,7 +196,7 @@ export function BrowserEncryptionNote() {
         <span className="nx-badge">{t("Off")}</span>
         <span className="nx-badge">{t("Preview feature")}</span>
       </div>
-      <p className="nx-hint">{t("With end-to-end encryption the server can no longer read your data. You can turn it on only in the NexTerm app, because a browser cannot keep the keys. Afterwards the browser can only manage the account.")}</p>
+      <p className="nx-hint">{t("With end-to-end encryption the server can no longer read your data. If this server and your account allow it, you turn it on in the NexTerm app, because a browser cannot keep the keys. Afterwards the browser can only manage the account.")}</p>
     </section>
   );
 }

@@ -8,7 +8,7 @@ import { t } from "../../i18n";
 import { E2eeDialog } from "./E2eeDialog";
 import { deviceNameRequired, problemText, suggestedDeviceName } from "./e2eeText";
 import { AccountKeyCopy, TypeBack } from "./NewAccountKey";
-import { DeviceNameField, Notice, ProblemNotice } from "./parts";
+import { DeviceNameField, Notice, ProblemNotice, useGuardedPress } from "./parts";
 import { KindCounts, SignInAgain, SwitchProgress, UnreadableChoices, unreadableKey, useSwitchProgress } from "./switchParts";
 
 type Step = "about" | "check" | "name" | "key" | "type" | "confirm" | "run" | "done" | "stopped" | "watch";
@@ -39,6 +39,7 @@ function About() {
       <Notice tone="warning">{t("If you lose the account key and all your devices, your data is gone. Nobody can restore it, not even whoever runs the server.")}</Notice>
       <p>{t("This is a preview. It has not been reviewed by outside cryptography experts yet. Try it with a test account first.")}</p>
       <p>{t("What you created in the browser, such as hosts, conversations and recordings, stays on the server in readable form for now. NexTerm cannot delete it yet.")}</p>
+      <p>{t("Copies made before the switch can stay readable: backups and logs of the server, what AI providers received, and data on other devices. After the switch, change important passwords and keys.")}</p>
       <p className="nx-hint">{t("At the switch all other sign-ins of the account end, and so do its MCP tokens and preview links. Every other device then needs your approval.")}</p>
     </>
   );
@@ -59,8 +60,12 @@ export function EnableDialog({ account, onRefused, onClose }: {
   const [unreadable, setUnreadable] = useState<readonly E2EEUnreadable[]>([]);
   const [given, setGiven] = useState<ReadonlySet<string>>(new Set());
   const [vaultKnown, setVaultKnown] = useState(false);
-  // Keys of an earlier attempt: "prepared" ones can be replaced, "kept" ones may still take effect on the server.
+  // Account keys this device has stored. "prepared" ones are replaced only after enableCancel dropped them: another key
+  // shown meanwhile would be the one the user keeps, while the account gets the stored one. "kept" ones may still take
+  // effect on the server.
   const [earlier, setEarlier] = useState<"prepared" | "kept" | null>(null);
+  // The stored key was typed back in this window, so there is no need to speak of an earlier attempt.
+  const [provedHere, setProvedHere] = useState(false);
   const [label, setLabel] = useState(suggestedDeviceName);
   const [key, setKey] = useState<{ id: string; text: string; ask: number[] } | null>(null);
   const [wrong, setWrong] = useState(false);
@@ -82,14 +87,14 @@ export function EnableDialog({ account, onRefused, onClose }: {
   }, []);
 
   /** One command; an answer that arrives after the window closed is dropped. */
-  async function ask<T extends { problem?: E2EEProblem | null }>(command: () => Promise<T>): Promise<T | null> {
+  async function ask<T extends object>(command: () => Promise<T>): Promise<T | null> {
     setBusy(true);
     setProblem(null);
     setError(null);
     try {
       const result = await command();
       if (!live.current) return null;
-      setProblem(result.problem ?? null);
+      setProblem((result as { problem?: E2EEProblem | null }).problem ?? null);
       return result;
     } catch (cause) {
       if (live.current) setError(describeError(cause));
@@ -102,19 +107,28 @@ export function EnableDialog({ account, onRefused, onClose }: {
   const check = async () => {
     setStep("check");
     setChecked(null);
-    const status = await e2eeApi.switchStatus().catch(() => null);
-    if (!live.current) return;
-    if (status?.progress) return setStep("watch");
+    // Without it the keys this device has stored would go unnoticed, so its failure ends the check.
+    const status = await ask(() => e2eeApi.switchStatus());
+    if (!status) return;
+    if (status.progress) return setStep("watch");
+    setEarlier(status.phase === "prepared" ? "prepared" : status.phase === "cancelled" ? "kept" : null);
     const result = await ask(() => e2eeApi.enableCheck());
     if (!result) return;
     setChecked(result);
     setUnreadable(result.unreadable);
     if (result.problem && REFUSED.has(result.problem.reason)) onRefused(problemText(result.problem));
-    setEarlier(status?.phase === "prepared" ? "prepared" : status?.phase === "cancelled" ? "kept" : null);
   };
   const progress = useSwitchProgress((step === "check" && busy) || step === "run" || step === "watch", step === "watch" ? () => void check() : undefined);
 
   const prepare = async () => {
+    // The answer to an earlier confirmation may have been lost although the key was stored.
+    const status = await ask(() => e2eeApi.switchStatus());
+    if (!status) return;
+    if (status.phase === "prepared") {
+      setEarlier("prepared");
+      setSaved(false);
+      return setStep("confirm");
+    }
     const result = await ask(() => e2eeApi.enablePrepare(label.trim() || undefined));
     if (!result || result.problem) return;
     setSaved(false); // The tick was about another key.
@@ -135,6 +149,8 @@ export function EnableDialog({ account, onRefused, onClose }: {
     if (!result) return;
     if (!result.problem) {
       setKey(null);
+      setEarlier("prepared");
+      setProvedHere(true);
       setStep("confirm");
     } else if (result.problem.reason === "key_not_confirmed") {
       setProblem(null);
@@ -150,6 +166,8 @@ export function EnableDialog({ account, onRefused, onClose }: {
     const result = await ask(() => e2eeApi.enableCancel());
     if (result && !result.problem) {
       setBegun(false);
+      setEarlier(null);
+      setProvedHere(false);
       next();
     }
   };
@@ -197,6 +215,7 @@ export function EnableDialog({ account, onRefused, onClose }: {
   const vaultOpen = !!checked?.vaultUnprotected && !vaultKnown;
   const checkReady = checked !== null && !problem || problem?.reason === "unreadable_objects";
   const otherAttempt = !!checked?.running && !checked.own;
+  const guarded = useGuardedPress(step);
   const named = !deviceNameRequired() || label.trim() !== "";
   // Once the server was asked to switch, only its answer settles what happened; the card goes on from there.
   const switching = problem?.reason === "stopped" && problem.state === "switching";
@@ -230,14 +249,14 @@ export function EnableDialog({ account, onRefused, onClose }: {
       case "name":
         return <><button type="button" className="nx-btn nx-btn-primary" onClick={() => void prepare()} {...disabledReasonProps(named && !busy, busy ? t("Working…") : t("Give this device a name first."))}>{t("Create the account key")}</button>{back("check")}{close(t("Cancel"))}</>;
       case "key":
-        return <><button type="button" className="nx-btn nx-btn-primary" onClick={() => setStep("type")}>{t("I have saved the key")}</button>{close(t("Cancel"))}</>;
+        return <><button type="button" className="nx-btn nx-btn-primary" onClick={guarded(() => setStep("type"))}>{t("I have saved the key")}</button>{close(t("Cancel"))}</>;
       case "type":
         return close(t("Cancel"));
       case "confirm": {
         const ready = saved && (begun || password !== "");
         return (
           <>
-            <button type="button" className="nx-btn nx-btn-primary" onClick={() => void start()} {...disabledReasonProps(ready && !busy, saved ? t("Enter the password first.") : t("Confirm the note about the account key first."))}>{begun ? t("Try again") : t("Turn on encryption")}</button>
+            <button type="button" className="nx-btn nx-btn-primary" onClick={guarded(() => void start())} {...disabledReasonProps(ready && !busy, saved ? t("Enter the password first.") : t("Confirm the note about the account key first."))}>{begun ? t("Try again") : t("Turn on encryption")}</button>
             {back("check")}
             {close(t("Later"))}
           </>
@@ -245,9 +264,9 @@ export function EnableDialog({ account, onRefused, onClose }: {
       }
       case "run":
       case "watch":
-        return <button type="button" className="nx-btn nx-btn-outline" onClick={() => void stop()} {...disabledReasonProps(!stopping && !atSwitch, stopping ? t("Stopping…") : t("The switch itself cannot be stopped."))}>{stopping ? t("Stopping…") : t("Stop")}</button>;
+        return <button type="button" className="nx-btn nx-btn-outline" onClick={guarded(() => void stop())} {...disabledReasonProps(!stopping && !atSwitch, stopping ? t("Stopping…") : t("The switch itself cannot be stopped."))}>{stopping ? t("Stopping…") : t("Stop")}</button>;
       default:
-        return <button type="button" className="nx-btn nx-btn-primary" onClick={onClose}>{t("Done")}</button>;
+        return <button type="button" className="nx-btn nx-btn-primary" onClick={guarded(onClose)}>{t("Done")}</button>;
     }
   };
 
@@ -298,13 +317,13 @@ export function EnableDialog({ account, onRefused, onClose }: {
       ) : step === "confirm" ? (
         <>
           <p>{t("NexTerm now copies the account in encrypted form and then switches it. This can take a few minutes. Keep NexTerm open and in front. Until the switch nothing changes.")}</p>
-          {earlier && (
+          {earlier && (earlier === "kept" || !provedHere) && (
             <div className="flex flex-col items-start gap-2">
               <Notice tone="info">{earlier === "prepared"
                 ? t("This goes on with the account key you saved in the earlier attempt.")
                 : t("The earlier attempt may still take effect on the server, so its account key is used again. If you no longer have that key, replace the account key right after the switch.")}</Notice>
               {earlier === "prepared" && (
-                <button type="button" className="nx-btn nx-btn-ghost nx-btn-sm" disabled={busy} onClick={() => void cancelAttempt(() => { setEarlier(null); setSaved(false); setStep("name"); })}>{t("I no longer have it: create a new one")}</button>
+                <button type="button" className="nx-btn nx-btn-ghost nx-btn-sm" disabled={busy} onClick={() => void cancelAttempt(() => { setSaved(false); setStep("name"); })}>{t("I no longer have it: create a new one")}</button>
               )}
             </div>
           )}
@@ -329,6 +348,7 @@ export function EnableDialog({ account, onRefused, onClose }: {
         <>
           <Notice tone="success">{t("End-to-end encryption is on. Only your approved devices can read your data now.")}</Notice>
           <p>{t("On each of your other devices, sign in again and choose \"Get this device approved\". Then approve it here.")}</p>
+          <p>{t("Copies made before the switch can still be readable: backups and logs of the server, what AI providers received, and data on other devices. Change important passwords and keys now.")}</p>
           <p className="nx-hint">{t("What you created in the browser before stays on the server in readable form for now. NexTerm cannot delete it yet.")}</p>
         </>
       )}

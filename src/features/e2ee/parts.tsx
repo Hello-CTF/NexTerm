@@ -40,6 +40,14 @@ export function useSettled(step: string): () => boolean {
   return useCallback(() => performance.now() - shown.current.at >= SETTLE_MS, []);
 }
 
+/** Drops a press that was meant for the step before, for buttons whose action cannot be taken back. */
+export function useGuardedPress(step: string): (action: () => void) => () => void {
+  const settled = useSettled(step);
+  return useCallback((action) => () => {
+    if (settled()) action();
+  }, [settled]);
+}
+
 /**
  * Twelve characters that two screens show during one approval, for comparing only: nothing asks for them. The device gets
  * new ones when it is approved again, so they are not shown as an identity of the device.

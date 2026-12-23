@@ -8,7 +8,7 @@ import { describeError } from "../../ui/errorText";
 import { t } from "../../i18n";
 import { E2eeDialog } from "./E2eeDialog";
 import { useChange } from "./KeyDialogs";
-import { Notice, ProblemNotice } from "./parts";
+import { Notice, ProblemNotice, useGuardedPress } from "./parts";
 import { kindLabel, SwitchProgress, useSwitchProgress } from "./switchParts";
 
 export type Decision = "restored" | "disabled" | "ordinary" | "forget" | "forget-everywhere" | "rejoin" | "resume" | "give-up";
@@ -52,19 +52,20 @@ function ConfirmDialog({ title, tick, action, danger = false, done, run, childre
   const [sure, setSure] = useState(false);
   const [finished, setFinished] = useState(false);
   const { account } = shown;
+  const guarded = useGuardedPress(finished ? "done" : "ask");
   return (
     <E2eeDialog
       title={title}
       step={finished ? "done" : "ask"}
       onClose={change.busy ? null : onClose}
       footer={finished ? (
-        <button type="button" className="nx-btn nx-btn-primary" onClick={onClose}>{t("Done")}</button>
+        <button type="button" className="nx-btn nx-btn-primary" onClick={guarded(onClose)}>{t("Done")}</button>
       ) : (
         <>
           <button
             type="button"
             className={`nx-btn ${danger ? "nx-btn-danger" : "nx-btn-primary"}`}
-            onClick={() => account && void change.run(() => run(account), () => setFinished(true))}
+            onClick={guarded(() => { if (account) void change.run(() => run(account), () => setFinished(true)); })}
             {...disabledReasonProps(sure && account !== null && !change.busy, change.busy || !account ? t("Working…") : t("Confirm the note above first."))}
           >
             {change.busy ? t("Working…") : action}
@@ -110,16 +111,21 @@ function RestoredDialog({ status, onClose }: { status: SyncStatus; onClose: () =
     }, () => undefined);
   };
   const ready = unknown ? choice !== null : sure;
+  const step = finished ? "done" : unknown ? "unknown" : "ask";
+  const guarded = useGuardedPress(step);
+  // An answer counts only for the state on screen. The own command changes the state, too.
+  const shown = status.encryptionServer?.token;
+  const outdated = !finished && !change.busy && (status.encryption !== "restored" || (!!shown && shown !== server?.token));
   return (
     <E2eeDialog
       title={t("Continue with this server?")}
-      step={finished ? "done" : unknown ? "unknown" : "ask"}
+      step={step}
       onClose={change.busy ? null : onClose}
       footer={finished ? (
-        <button type="button" className="nx-btn nx-btn-primary" onClick={onClose}>{t("Done")}</button>
+        <button type="button" className="nx-btn nx-btn-primary" onClick={guarded(onClose)}>{t("Done")}</button>
       ) : (
         <>
-          <button type="button" className="nx-btn nx-btn-primary" onClick={accept} {...disabledReasonProps(ready && !!server && !change.busy, change.busy ? t("Working…") : unknown ? t("Choose one of the two first.") : t("Confirm the note above first."))}>
+          <button type="button" className="nx-btn nx-btn-danger" onClick={guarded(accept)} {...disabledReasonProps(ready && !!server && !outdated && !change.busy, outdated ? t("Close this window and open it again.") : change.busy ? t("Working…") : unknown ? t("Choose one of the two first.") : t("Confirm the note above first."))}>
             {change.busy ? t("Working…") : t("Continue with this server")}
           </button>
           <button type="button" className="nx-btn nx-btn-ghost" disabled={change.busy} onClick={onClose}>{t("Cancel")}</button>
@@ -127,6 +133,7 @@ function RestoredDialog({ status, onClose }: { status: SyncStatus; onClose: () =
       )}
     >
       <ProblemNotice problem={change.problem} error={change.error} />
+      {outdated && <Notice tone="warning">{t("The server shows something else than when this window was opened. Close the window and look at the settings again.")}</Notice>}
       {finished ? (
         <Notice tone="success">{t("This device syncs with the server again. It sends what the server lost, as far as this device has it.")}</Notice>
       ) : unknown ? (
@@ -182,6 +189,8 @@ function ForgetEverywhereDialog({ onClose }: { onClose: () => void }) {
   const [found, setFound] = useState<E2EEKeptAddresses | null>(null);
   const [sure, setSure] = useState(false);
   const [finished, setFinished] = useState(false);
+  // Another list of addresses is another question.
+  const guarded = useGuardedPress(finished ? "done" : `ask:${JSON.stringify(found)}`);
   const forget = (address: E2EEAddress, confirmed?: E2EEKeptAddresses) =>
     void change.run(async () => {
       const result = await e2eeApi.forgetEverywhere(address, confirmed);
@@ -204,10 +213,10 @@ function ForgetEverywhereDialog({ onClose }: { onClose: () => void }) {
       step={finished ? "done" : "ask"}
       onClose={change.busy ? null : onClose}
       footer={finished ? (
-        <button type="button" className="nx-btn nx-btn-primary" onClick={onClose}>{t("Done")}</button>
+        <button type="button" className="nx-btn nx-btn-primary" onClick={guarded(onClose)}>{t("Done")}</button>
       ) : (
         <>
-          <button type="button" className="nx-btn nx-btn-danger" onClick={() => account && found && forget(account, found)} {...disabledReasonProps(sure && !!found && !change.busy, change.busy ? t("Working…") : t("Confirm the note above first."))}>
+          <button type="button" className="nx-btn nx-btn-danger" onClick={guarded(() => { if (account && found) forget(account, found); })} {...disabledReasonProps(sure && !!found && !change.busy, change.busy ? t("Working…") : t("Confirm the note above first."))}>
             {change.busy ? t("Working…") : t("Remove the keys")}
           </button>
           <button type="button" className="nx-btn nx-btn-ghost" disabled={change.busy} onClick={onClose}>{t("Cancel")}</button>
@@ -243,13 +252,14 @@ function ResumeDialog({ onGiveUp, onClose }: { onGiveUp: () => void; onClose: ()
   const change = useChange();
   const [finished, setFinished] = useState(false);
   const progress = useSwitchProgress(change.busy);
+  const guarded = useGuardedPress(finished ? "done" : "ask");
   return (
     <E2eeDialog
       title={t("Turning on encryption is not finished")}
       step={finished ? "done" : "ask"}
       onClose={change.busy ? null : onClose}
       footer={finished ? (
-        <button type="button" className="nx-btn nx-btn-primary" onClick={onClose}>{t("Done")}</button>
+        <button type="button" className="nx-btn nx-btn-primary" onClick={guarded(onClose)}>{t("Done")}</button>
       ) : (
         <>
           <button type="button" className="nx-btn nx-btn-primary" disabled={change.busy} onClick={() => void change.run(() => e2eeApi.switchResume(), () => setFinished(true))}>

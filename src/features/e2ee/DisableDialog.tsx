@@ -6,11 +6,11 @@ import { useScreenProtect } from "../../app/screenProtect";
 import { describeError } from "../../ui/errorText";
 import { t } from "../../i18n";
 import { E2eeDialog } from "./E2eeDialog";
-import { SecretCopy } from "./NewAccountKey";
-import { Notice, ProblemNotice } from "./parts";
+import { plainKey, SecretCopy, twoGroups, TypeBack } from "./NewAccountKey";
+import { Notice, ProblemNotice, useGuardedPress } from "./parts";
 import { KindCounts, SignInAgain, SwitchProgress, UnreadableChoices, unreadableKey, useSwitchProgress } from "./switchParts";
 
-type Step = "about" | "check" | "key" | "confirm" | "run" | "done" | "stopped" | "watch";
+type Step = "about" | "check" | "key" | "type" | "confirm" | "run" | "done" | "stopped" | "watch";
 
 const OPEN_ATTEMPT = new Set(["unreadable_objects", "conflict", "switch_moved"]);
 
@@ -28,7 +28,9 @@ export function DisableDialog({ account, cancel = false, onReplaceKey, onClose }
   const [checked, setChecked] = useState<E2EEDisableCheckResult | null>(null);
   const [unreadable, setUnreadable] = useState<readonly E2EEUnreadable[]>([]);
   const [given, setGiven] = useState<ReadonlySet<string>>(new Set());
-  const [recovery, setRecovery] = useState<{ id: string; text: string } | null>(null);
+  // Every attempt has a recovery key of its own. `proved` is set after the user typed parts of it back.
+  const [recovery, setRecovery] = useState<{ id: string; text: string; ask: [number, number]; proved: boolean } | null>(null);
+  const [wrong, setWrong] = useState(false);
   const [password, setPassword] = useState("");
   const [code, setCode] = useState("");
   const [sure, setSure] = useState(false);
@@ -108,7 +110,8 @@ export function DisableDialog({ account, cancel = false, onReplaceKey, onClose }
     const result = await ask(() => e2eeApi.disablePrepare());
     if (result?.id && result.recoveryKey) {
       setSure(false); // The tick was about another key.
-      setRecovery({ id: result.id, text: result.recoveryKey });
+      setRecovery({ id: result.id, text: result.recoveryKey, ask: twoGroups(result.recoveryKey.split("-").length), proved: false });
+      setWrong(false);
       setStep("key");
     }
   };
@@ -136,6 +139,15 @@ export function DisableDialog({ account, cancel = false, onReplaceKey, onClose }
     setStep((now) => (now !== "run" ? now : reason === "switch_expired" ? "check" : "confirm"));
   };
 
+  const typeBack = (typed: string[]) => {
+    if (!recovery) return;
+    const groups = recovery.text.split("-");
+    if (recovery.ask.some((group, i) => plainKey(typed[i]) !== plainKey(groups[group]))) return setWrong(true);
+    setRecovery({ ...recovery, proved: true });
+    setStep("confirm");
+  };
+
+  const guarded = useGuardedPress(step);
   const allGiven = unreadable.every((item) => given.has(unreadableKey(item)));
   const checkReady = checked !== null && (!problem || problem.reason === "unreadable_objects" || problem.reason === "switch_expired");
   const running = step === "run" || step === "watch";
@@ -153,24 +165,26 @@ export function DisableDialog({ account, cancel = false, onReplaceKey, onClose }
           <>
             {!busy && !checkReady && <button type="button" className="nx-btn nx-btn-outline" onClick={() => void check()}>{t("Check again")}</button>}
             {checkReady && !otherAttempt && (
-              <button type="button" className="nx-btn nx-btn-primary" onClick={() => (recovery ? setStep("confirm") : void prepare())} {...disabledReasonProps(allGiven && !busy, busy ? t("Working…") : t("Decide about every item in the list first."))}>{t("Continue")}</button>
+              <button type="button" className="nx-btn nx-btn-primary" onClick={() => (recovery ? setStep(recovery.proved ? "confirm" : "key") : void prepare())} {...disabledReasonProps(allGiven && !busy, busy ? t("Working…") : t("Decide about every item in the list first."))}>{t("Continue")}</button>
             )}
             {close(t("Cancel"))}
           </>
         );
       case "key":
-        return <><button type="button" className="nx-btn nx-btn-primary" onClick={() => setStep("confirm")}>{t("I have saved the key")}</button>{back("check")}{close(t("Cancel"))}</>;
+        return <><button type="button" className="nx-btn nx-btn-primary" onClick={guarded(() => { setWrong(false); setStep("type"); })}>{t("I have saved the key")}</button>{back("check")}{close(t("Cancel"))}</>;
+      case "type":
+        return close(t("Cancel"));
       case "confirm":
         return (
           <>
-            <button type="button" className="nx-btn nx-btn-danger" onClick={() => void start()} {...disabledReasonProps(sure && (begun || password !== "") && !busy, sure ? t("Enter the password first.") : t("Confirm the note above first."))}>{begun ? t("Try again") : t("Turn off encryption")}</button>
+            <button type="button" className="nx-btn nx-btn-danger" onClick={guarded(() => void start())} {...disabledReasonProps(sure && (begun || password !== "") && !busy, sure ? t("Enter the password first.") : t("Confirm the note above first."))}>{begun ? t("Try again") : t("Turn off encryption")}</button>
             {back("key")}
             {begun ? <button type="button" className="nx-btn nx-btn-outline" disabled={stopping} onClick={() => void stop()}>{t("Keep encryption on")}</button> : close(t("Cancel"))}
           </>
         );
       case "run":
       case "watch":
-        return <button type="button" className="nx-btn nx-btn-outline" onClick={() => void stop()} {...disabledReasonProps(!stopping && !atSwitch, stopping ? t("Stopping…") : t("The switch itself cannot be stopped."))}>{stopping ? t("Stopping…") : t("Stop")}</button>;
+        return <button type="button" className="nx-btn nx-btn-outline" onClick={guarded(() => void stop())} {...disabledReasonProps(!stopping && !atSwitch, stopping ? t("Stopping…") : t("The switch itself cannot be stopped."))}>{stopping ? t("Stopping…") : t("Stop")}</button>;
       case "stopped":
         return (
           <>
@@ -180,7 +194,7 @@ export function DisableDialog({ account, cancel = false, onReplaceKey, onClose }
           </>
         );
       default:
-        return <button type="button" className="nx-btn nx-btn-primary" onClick={onClose}>{t("Done")}</button>;
+        return <button type="button" className="nx-btn nx-btn-primary" onClick={guarded(onClose)}>{t("Done")}</button>;
     }
   };
 
@@ -208,13 +222,18 @@ export function DisableDialog({ account, cancel = false, onReplaceKey, onClose }
           {checkReady && !otherAttempt && unreadable.length > 0 && <UnreadableChoices items={unreadable} given={given} onChange={setGiven} />}
         </>
       ) : step === "key" && recovery ? (
-        <SecretCopy
-          secret={recovery.text}
-          label={t("Recovery key")}
-          fileName="nexterm-recovery-key.txt"
-          fileText={(key) => `${t("NexTerm recovery key")}\n${account}\n\n${key}\n`}
-          intro={t("Save this recovery key now. After the change it opens the account if you forget the sign-in password, and the account key no longer works. Nobody can show it to you again.")}
-        />
+        <>
+          <Notice tone="warning">{t("Only this key counts. Delete recovery keys from earlier attempts.")}</Notice>
+          <SecretCopy
+            secret={recovery.text}
+            label={t("Recovery key")}
+            fileName="nexterm-recovery-key.txt"
+            fileText={(key) => `${t("NexTerm recovery key")}\n${account}\n\n${key}\n`}
+            intro={t("Save this recovery key now. After the change it opens the account if you forget the sign-in password, and the account key no longer works. Nobody can show it to you again.")}
+          />
+        </>
+      ) : step === "type" && recovery ? (
+        <TypeBack groups={recovery.ask.map((group) => group + 1)} wrong={wrong} onChange={() => setWrong(false)} onBack={() => { setWrong(false); setStep("key"); }} onSubmit={typeBack} />
       ) : step === "confirm" ? (
         <>
           {begun
