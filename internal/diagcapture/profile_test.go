@@ -28,8 +28,8 @@ func unpackProfile(t *testing.T, content string) string {
 func privateProfile(t *testing.T) []byte {
 	t.Helper()
 	mapping := []*profile.Mapping{
-		{ID: 1, Start: 1, Limit: 2, File: `C:\Users\bob\Apps\NexTerm.exe`, BuildID: "abc123"},
-		{ID: 2, Start: 3, Limit: 4, File: "/home/bob/lib/libx.so"},
+		{ID: 1, Start: 1, Limit: 2, File: `C:\Users\bob\Apps\NexTerm.exe`, BuildID: `C:\Users\bob\Apps\NexTerm.exe2026-12-23 04:05:06.789 +0800 CST`},
+		{ID: 2, Start: 3, Limit: 4, File: "/home/bob/lib/libx.so", BuildID: "0123456789abcdef"},
 	}
 	var functions []*profile.Function
 	var locations []*profile.Location
@@ -39,6 +39,7 @@ func privateProfile(t *testing.T) []byte {
 		locations = append(locations, &profile.Location{ID: id, Address: 1, Mapping: mapping[i%2], Line: []profile.Line{{Function: functions[i], Line: 7}}})
 	}
 	p := &profile.Profile{
+		DropFrames: "bob.*", KeepFrames: "bob", DocURL: "https://bob.example", Comments: []string{"made by bob"},
 		SampleType: []*profile.ValueType{{Type: "cpu", Unit: "nanoseconds"}}, Mapping: mapping, Function: functions, Location: locations,
 		Sample: []*profile.Sample{{Location: locations, Value: []int64{42}, Label: map[string][]string{"query": {"bob"}}}},
 	}
@@ -65,7 +66,7 @@ func TestCleanProfileKeepsWhatAnAnalysisNeeds(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if p.Mapping[0].File != "NexTerm.exe" || p.Mapping[1].File != "libx.so" || p.Mapping[0].BuildID != "abc123" || p.Sample[0].Value[0] != 42 {
+	if p.Mapping[0].File != "NexTerm.exe" || p.Mapping[1].File != "libx.so" || p.Mapping[0].BuildID != "" || p.Mapping[1].BuildID != "0123456789abcdef" || p.Sample[0].Value[0] != 42 {
 		t.Errorf("%+v", p.Mapping)
 	}
 	for i, want := range []string{"runtime/proc.go", "github.com/x/y@v1.2.3/z.go", "github.com/x/w@v1.0.0/w.go", "tab.go"} {

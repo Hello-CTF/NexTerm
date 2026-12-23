@@ -41,6 +41,10 @@ func cleanProfile(data []byte) (out []byte, err error) {
 	}
 	for _, mapping := range p.Mapping {
 		mapping.File = baseName(mapping.File)
+		// On Windows the runtime uses the path and the time of the executable as its build id.
+		if strings.ContainsAny(mapping.BuildID, `/\`) {
+			mapping.BuildID = ""
+		}
 	}
 	for _, function := range p.Function {
 		function.Filename = sourceName(function.Filename)
@@ -48,9 +52,8 @@ func cleanProfile(data []byte) (out []byte, err error) {
 			function.Name = baseName(function.Name)
 		}
 	}
-	for i, comment := range p.Comments {
-		p.Comments[i] = baseName(comment)
-	}
+	// Free text that the runtime does not fill in.
+	p.Comments, p.DocURL, p.DropFrames, p.KeepFrames = nil, "", "", ""
 	for _, sample := range p.Sample {
 		// Labels are text of the program, and it has none to offer here.
 		sample.Label = nil
