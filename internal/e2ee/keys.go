@@ -72,7 +72,8 @@ type AccountKey struct {
 	secret [keySize]byte
 }
 
-// redacted keeps the secrets of the type it is embedded in out of logs and error messages.
+// redacted keeps the secrets of the type it is embedded in out of logs and error messages. fmt cannot use it for a value
+// in an unexported field of another struct, so other packages hold these types by pointer.
 type redacted struct{}
 
 func (redacted) Format(f fmt.State, _ rune) { _, _ = f.Write([]byte("[secret]")) }
@@ -153,6 +154,7 @@ func (k *AccountKey) recovery() (*keyPair, error) {
 
 // keyPair is a sealing key and a signing key that belong to the same party.
 type keyPair struct {
+	redacted
 	sealSeed []byte
 	signSeed []byte
 	seal     hpke.PrivateKey
