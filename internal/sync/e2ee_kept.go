@@ -73,7 +73,8 @@ func (s *Service) E2EERejoin(ctx context.Context) error {
 			}
 		}
 		excepted := a.excepted
-		a.excepted = false
+		a.excepted, a.rejoining = false, excepted
+		defer func() { a.rejoining = false }()
 		// The step that stores the verified state also takes the link back.
 		err := session.verify(ctx, config, session)
 		if err == nil || !excepted {
@@ -92,10 +93,17 @@ func (s *Service) E2EERejoin(ctx context.Context) error {
 	return err
 }
 
-// E2EEForgetEverywhere removes the keys for the linked account id at every address, for good. When the device knows the
-// account at other addresses, confirmed has to name exactly those: otherwise nothing changes and they are returned for
-// the user to confirm. Every one of them needs an approval again afterwards.
-func (s *Service) E2EEForgetEverywhere(ctx context.Context, confirmed []E2EEAddress) (unconfirmed []E2EEAddress, err error) {
+// E2EEKeptAddresses are the addresses whose keys E2EEForgetEverywhere removes besides the linked one.
+type E2EEKeptAddresses struct {
+	Addresses []E2EEAddress `json:"addresses"`
+	// Unknown is set when the record of the addresses is damaged, so that there may be others.
+	Unknown bool `json:"unknown,omitempty"`
+}
+
+// E2EEForgetEverywhere removes the keys for the linked account id at every address, for good. Every address needs an
+// approval again afterwards, so the user has to confirm them: unless confirmed says exactly what this device knows,
+// nothing changes and that is returned. A nil confirmed only asks. The answer is nil once the keys are gone.
+func (s *Service) E2EEForgetEverywhere(ctx context.Context, confirmed *E2EEKeptAddresses) (unconfirmed *E2EEKeptAddresses, err error) {
 	if err := s.requireDesktop(); err != nil {
 		return nil, err
 	}
@@ -122,13 +130,17 @@ func (s *Service) E2EEForgetEverywhere(ctx context.Context, confirmed []E2EEAddr
 	if mark == nil {
 		return nil, e2eeFail(E2EEReasonNoKeys)
 	}
+	others := mark.elsewhere(link)
+	known := &E2EEKeptAddresses{Addresses: others, Unknown: mark.damaged}
+	if confirmed == nil || confirmed.Unknown != known.Unknown {
+		return known, nil
+	}
 	named := map[e2eeAccountLink]bool{}
-	for _, address := range confirmed {
+	for _, address := range confirmed.Addresses {
 		named[address.link()] = true
 	}
-	others := mark.elsewhere(link)
 	if len(named) != len(others) || slices.ContainsFunc(others, func(address E2EEAddress) bool { return !named[address.link()] }) {
-		return others, nil
+		return known, nil
 	}
 	rows := map[string]string{}
 	removed, err := s.engine.dropMark(ctx, records, mark, link, rows)

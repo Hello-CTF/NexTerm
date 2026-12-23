@@ -54,6 +54,8 @@ type UserSession struct {
 	Origin     string  `gorm:"column:origin;not null;default:''" json:"origin"`
 	// NativeApp records that the client declared itself a native app when it signed in; see account.SessionMetadata.
 	NativeApp bool `gorm:"column:native_app;not null;default:false" json:"nativeApp"`
+	// Platform is the operating system a native app named when it signed in, or empty; see account.SessionPlatform.
+	Platform string `gorm:"size:191;column:platform;not null;default:''" json:"platform"`
 	// E2EEMember is the key log member this session belongs to, or empty. It only decides which sessions end when a
 	// member is removed; it is no proof and must not decide about keys or data.
 	E2EEMember string      `gorm:"size:191;column:e2ee_member;not null;default:''" json:"e2eeMember"`

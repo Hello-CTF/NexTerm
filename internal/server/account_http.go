@@ -89,6 +89,7 @@ type accountSessionInfoView struct {
 	ExpiresAt  int64  `json:"expires_at"`
 	Current    bool   `json:"current"`
 	NativeApp  bool   `json:"native_app,omitempty"`
+	Platform   string `json:"platform,omitempty"`
 	E2EEMember string `json:"e2ee_member,omitempty"`
 }
 
@@ -347,7 +348,7 @@ func (s *Server) writeAccountSession(w http.ResponseWriter, r *http.Request, use
 		return ""
 	}
 	token, session, err := s.accounts.IssueSessionWithMetadata(r.Context(), user.ID, deviceID, account.SessionMetadata{
-		ClientName: sessionClientName(r), Origin: clientIP(r), NativeApp: declaresNativeApp(r),
+		ClientName: sessionClientName(r), Origin: clientIP(r), NativeApp: declaresNativeApp(r), Platform: sessionPlatform(r),
 	})
 	if err != nil {
 		writeAccountFailure(w, err)
@@ -785,7 +786,7 @@ func (s *Server) serveAccountSessionList(w http.ResponseWriter, r *http.Request)
 			ID: session.ID, Name: name, Origin: origin,
 			DeviceID: session.DeviceID, DeviceName: session.DeviceName,
 			CreatedAt: session.CreatedAt, LastSeenAt: session.LastSeenAt, ExpiresAt: session.ExpiresAt,
-			Current: session.ID == identity.SessionID, NativeApp: session.NativeApp, E2EEMember: session.E2EEMember,
+			Current: session.ID == identity.SessionID, NativeApp: session.NativeApp, Platform: session.Platform, E2EEMember: session.E2EEMember,
 		})
 	}
 	writeAccountJSON(w, http.StatusOK, map[string][]accountSessionInfoView{"sessions": views})

@@ -3,6 +3,7 @@ package sync
 import (
 	"context"
 	"encoding/json"
+	"slices"
 	"strings"
 	"testing"
 
@@ -91,7 +92,7 @@ func TestE2EEForgetCommands(t *testing.T) {
 	}
 	var everywhere E2EEForgetEverywhereResult
 	a.command(t, CommandE2EEForgetEverywhere, E2EEForgetEverywhereRequest{Account: w.address()}, &everywhere)
-	if everywhere.Problem != nil || len(everywhere.Unconfirmed) != 1 || everywhere.Unconfirmed[0] != home || a.service.disabling == nil {
+	if everywhere.Problem != nil || everywhere.Unconfirmed == nil || !slices.Equal(everywhere.Unconfirmed.Addresses, []E2EEAddress{home}) || a.service.disabling == nil {
 		t.Fatalf("unconfirmed = %+v", everywhere)
 	}
 	if problem := a.decideOn(t, CommandE2EEForget, w.address()); problem != nil || a.service.disabling != nil {
@@ -104,8 +105,10 @@ func TestE2EEForgetCommands(t *testing.T) {
 		t.Fatalf("rejoin = %+v", problem)
 	}
 	a.round(t)
-	a.command(t, CommandE2EEForgetEverywhere, E2EEForgetEverywhereRequest{Account: w.address(), Confirmed: []E2EEAddress{home}}, &everywhere)
-	if everywhere.Problem != nil || len(everywhere.Unconfirmed) != 0 || len(a.rows(settingE2EEDevice)) != 0 {
+	confirmed := everywhere.Unconfirmed
+	everywhere = E2EEForgetEverywhereResult{}
+	a.command(t, CommandE2EEForgetEverywhere, E2EEForgetEverywhereRequest{Account: w.address(), Confirmed: confirmed}, &everywhere)
+	if everywhere.Problem != nil || everywhere.Unconfirmed != nil || len(a.rows(settingE2EEDevice)) != 0 {
 		t.Fatalf("everywhere = %+v", everywhere)
 	}
 }

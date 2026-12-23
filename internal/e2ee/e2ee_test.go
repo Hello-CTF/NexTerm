@@ -141,7 +141,7 @@ func TestDeviceAndMemberRoundTrip(t *testing.T) {
 	restored := must[*Device](t)(ParseDevice(d.Marshal()))
 	must[*Keyring](t)(a.state.Unlock(restored))
 	m := d.Member(strings.Repeat("机", 100))
-	if len(m.Label) > maxLabelBytes || !strings.HasPrefix(strings.Repeat("机", 100), m.Label) {
+	if len(m.Label) > MaxLabelBytes || !strings.HasPrefix(strings.Repeat("机", 100), m.Label) {
 		t.Fatalf("label was cut wrongly: %q", m.Label)
 	}
 	if got := must[Member](t)(ParseMember(m.Marshal())); !got.equal(m) {
@@ -345,7 +345,7 @@ func TestUnlockRejectsWrongEpochKey(t *testing.T) {
 
 func TestMemberLimitFitsOneEntry(t *testing.T) {
 	a, first := newAccount(t)
-	label := strings.Repeat("n", maxLabelBytes)
+	label := strings.Repeat("n", MaxLabelBytes)
 	for len(a.state.Members()) < MaxMembers {
 		a.take(a.state.Add(first.Signer(), a.ring, device(t).Member(label), 1))
 	}

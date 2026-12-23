@@ -55,7 +55,9 @@ type encryptedAccount struct {
 	// linked is false while the mark does not name this link: the server only claims the user id until its log is verified.
 	linked bool
 	// excepted is set when the user separated the link from the account this device holds keys for.
-	excepted   bool
+	excepted bool
+	// rejoining is set while E2EERejoin tries the kept keys: nothing is stored before everything is verified.
+	rejoining  bool
 	device     *e2eeDevice
 	keys       *e2ee.Keyring
 	generation int64
@@ -397,6 +399,9 @@ func (a *encryptedAccount) advance(ctx context.Context, answer *e2eeAnswer, pin 
 // checkMembership handles a verified log that ends this device's part in the account.
 func (a *encryptedAccount) checkMembership(ctx context.Context, answer *e2eeAnswer) error {
 	if a.device.pin.CheckDisabled(answer.state) == nil {
+		if a.rejoining {
+			return e2eeStopError(E2EEStateDisabled) // the kept keys still serve another address, which may not know the entry
+		}
 		// The next encryption replaces the log on the server, so the proof is kept for the confirmation.
 		proof := *a.device
 		proof.log, proof.state = answer.log, answer.state
@@ -718,6 +723,8 @@ type e2eeStep struct {
 	before         [][]byte
 	change         *e2ee.Change
 	resetTokenHash string
+	// posting is called right before the request leaves; from then on the server can have the change.
+	posting func()
 }
 
 // commit signs the complete list after the step and sends both. The pin moves after the server accepted it. Nothing is
@@ -776,6 +783,9 @@ func (a *encryptedAccount) commit(ctx context.Context, step e2eeStep) (*E2EEComm
 	}
 
 	a.refs = nil // whatever happens next, the list is no longer known until the server confirmed the step
+	if step.posting != nil {
+		step.posting()
+	}
 	var response E2EECommitResponse
 	if err := e2eePost(ctx, a.client, "commit", request, &response); err != nil {
 		return nil, a.noted(a.refused(ctx, err))

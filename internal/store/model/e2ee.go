@@ -73,6 +73,8 @@ type UserE2EERequest struct {
 	ID     string `gorm:"size:191;column:id;primaryKey" json:"id"`
 	UserID string `gorm:"size:191;column:user_id;not null;index:idx_user_e2ee_request_user" json:"userId"`
 	Kind   string `gorm:"size:191;column:kind;not null" json:"kind"`
+	// Label is the name the new device gave itself in the code flow. Nothing proves it before the codes match.
+	Label string `gorm:"size:191;column:label;not null;default:''" json:"label"`
 	// SessionID is the login session that made the request, PeerSessionID the first one that answered it. They are not
 	// foreign keys: a request whose session is gone is refused and expires.
 	SessionID     string `gorm:"size:191;column:session_id;not null;default:''" json:"sessionId"`

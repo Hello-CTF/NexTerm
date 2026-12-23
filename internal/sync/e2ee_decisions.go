@@ -23,16 +23,16 @@ type E2EEAccountRequest struct {
 	Account E2EEAddress `json:"account"`
 }
 
-// E2EEForgetEverywhereRequest names in Confirmed every other address that loses its keys as well.
+// E2EEForgetEverywhereRequest without Confirmed only asks what else would be removed.
 type E2EEForgetEverywhereRequest struct {
-	Account   E2EEAddress   `json:"account"`
-	Confirmed []E2EEAddress `json:"confirmed,omitempty"`
+	Account   E2EEAddress        `json:"account"`
+	Confirmed *E2EEKeptAddresses `json:"confirmed,omitempty"`
 }
 
 type E2EEForgetEverywhereResult struct {
-	// Unconfirmed is not empty when nothing was removed, because the user has to confirm exactly these addresses first.
-	Unconfirmed []E2EEAddress `json:"unconfirmed"`
-	Problem     *E2EEProblem  `json:"problem,omitempty"`
+	// Unconfirmed is set when nothing was removed. The user has to confirm it, and the next call returns it as Confirmed.
+	Unconfirmed *E2EEKeptAddresses `json:"unconfirmed,omitempty"`
+	Problem     *E2EEProblem       `json:"problem,omitempty"`
 }
 
 type E2EEAcceptRestoredResult struct {
@@ -89,13 +89,13 @@ func (s *Service) acceptRestored(ctx context.Context, request E2EERestoreRequest
 }
 
 func (s *Service) forgetEverywhere(ctx context.Context, request E2EEForgetEverywhereRequest) (E2EEForgetEverywhereResult, error) {
-	result := E2EEForgetEverywhereResult{Unconfirmed: []E2EEAddress{}}
+	result := E2EEForgetEverywhereResult{}
 	err := s.decide(ctx, request.Account, false, func(ctx context.Context) error {
 		unconfirmed, err := s.E2EEForgetEverywhere(ctx, request.Confirmed)
-		if err == nil && len(unconfirmed) == 0 {
+		if err == nil && unconfirmed == nil {
 			s.endFlowsLocked()
 		}
-		result.Unconfirmed = append(result.Unconfirmed, unconfirmed...)
+		result.Unconfirmed = unconfirmed
 		return err
 	})
 	result.Problem, err = e2eeResult(err)

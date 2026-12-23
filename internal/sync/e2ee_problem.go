@@ -61,6 +61,8 @@ const (
 	E2EEReasonConflict E2EEReason = "conflict"
 	// E2EEReasonStopped: sync is stopped; E2EEProblem.State says why.
 	E2EEReasonStopped E2EEReason = "stopped"
+	// E2EEReasonSignInFailed: the password was reset, and then saving it or signing in with it failed.
+	E2EEReasonSignInFailed E2EEReason = "sign_in_failed"
 
 	// The reasons below belong to turning encryption on or off.
 
@@ -119,7 +121,7 @@ type E2EEProblem struct {
 	Reason  E2EEReason `json:"reason"`
 	State   E2EEState  `json:"state,omitempty"`
 	Message string     `json:"message"`
-	// MemberID is the device a problem of an approval is about.
+	// MemberID is the new device a flow ended for although the account lists it, or may list it. It can accompany any reason.
 	MemberID string `json:"memberId,omitempty"`
 }
 
@@ -231,7 +233,7 @@ func e2eeFail(reason E2EEReason) error {
 // approvalUnknown is E2EEReasonUnconfirmed for a device that may have been added.
 func approvalUnknown(memberID string) error {
 	return &e2eeReasonError{E2EEReasonUnconfirmed, ipc.NewError(ipc.CodeDisconnected,
-		msg.T("It is not known whether the new device was added. Check the device list of that account, and remove the device there if you do not want it.")), memberID}
+		msg.T("It is not known whether the new device was added. Check the device list of that account, and remove the device there if you do not want it. A server can also hide it from the list: replacing the account key shuts such a device out of new data.")), memberID}
 }
 
 // e2eeProblemOf sorts an expected failure. It returns nil for any other error, which the caller passes on.

@@ -132,10 +132,14 @@ type Service struct {
 
 	// pairMu guards the device flows of an encrypted account (e2ee_pairing.go, e2ee_devices.go). It is taken after
 	// engine.opMu; see e2ee_steps.go.
-	pairMu  stdsync.Mutex
-	pairing *e2eePairing
-	keyJoin *e2eeKeyJoin
-	newKey  *e2eeNewKey
+	pairMu stdsync.Mutex
+	// stepGate ends the steps that hold pairMu without engine.opMu.
+	stepGate stepGate
+	// leftJoin is a typed-key join that was dropped although its entry had gone to the server; pairMu guards it.
+	leftJoin leftJoin
+	pairing  *e2eePairing
+	keyJoin  *e2eeKeyJoin
+	newKey   *e2eeNewKey
 	// enabling is a new account key before the user confirmed it (e2ee_enable.go), also under pairMu.
 	enabling *e2eeEnabling
 	// disabling is the data key of an account about to become ordinary (e2ee_disable.go), also under pairMu.
@@ -651,25 +655,8 @@ func (s *Service) LinkSet(ctx context.Context, patch LinkPatch) (LinkResult, err
 	return result, nil
 }
 
-// writeLinkPatch applies patch to the saved link under settingsMu and returns
-// the saved secret and the one it replaced.
-func (s *Service) writeLinkPatch(ctx context.Context, patch LinkPatch) (linkSecret, linkSecret, error) {
-	s.settingsMu.Lock()
-	defer s.settingsMu.Unlock()
-	secret := linkSecret{}
-	// Envelope values are merged field by field; a stored value that is not an envelope is replaced.
-	if value, found, err := s.store.SettingGet(ctx, settingLink); err != nil {
-		return linkSecret{}, linkSecret{}, err
-	} else if found && strings.HasPrefix(strings.TrimSpace(value), store.SecretEnvelopePrefix) {
-		plaintext, err := s.revealSettingSecret(ctx, value)
-		if err != nil {
-			return linkSecret{}, linkSecret{}, err
-		}
-		if err := json.Unmarshal([]byte(plaintext), &secret); err != nil {
-			return linkSecret{}, linkSecret{}, ipc.WrapError(ipc.CodeInternal, msg.T("The sync link settings are corrupted"), err)
-		}
-	}
-	previous := secret
+// apply returns secret with the fields of the patch.
+func (patch LinkPatch) apply(secret linkSecret) (linkSecret, error) {
 	if patch.URL != nil {
 		secret.URL = linkURLWithScheme(*patch.URL)
 	}
@@ -693,9 +680,35 @@ func (s *Service) writeLinkPatch(ctx context.Context, patch LinkPatch) (linkSecr
 		}
 		normalized, err := proxy.Normalize()
 		if err != nil {
-			return linkSecret{}, linkSecret{}, ipc.WrapError(ipc.CodeBadParam, err.Error(), err)
+			return linkSecret{}, ipc.WrapError(ipc.CodeBadParam, err.Error(), err)
 		}
 		secret.Proxy = normalized
+	}
+	return secret, nil
+}
+
+// writeLinkPatch applies patch to the saved link under settingsMu and returns
+// the saved secret and the one it replaced.
+func (s *Service) writeLinkPatch(ctx context.Context, patch LinkPatch) (linkSecret, linkSecret, error) {
+	s.settingsMu.Lock()
+	defer s.settingsMu.Unlock()
+	secret := linkSecret{}
+	// Envelope values are merged field by field; a stored value that is not an envelope is replaced.
+	if value, found, err := s.store.SettingGet(ctx, settingLink); err != nil {
+		return linkSecret{}, linkSecret{}, err
+	} else if found && strings.HasPrefix(strings.TrimSpace(value), store.SecretEnvelopePrefix) {
+		plaintext, err := s.revealSettingSecret(ctx, value)
+		if err != nil {
+			return linkSecret{}, linkSecret{}, err
+		}
+		if err := json.Unmarshal([]byte(plaintext), &secret); err != nil {
+			return linkSecret{}, linkSecret{}, ipc.WrapError(ipc.CodeInternal, msg.T("The sync link settings are corrupted"), err)
+		}
+	}
+	previous := secret
+	secret, err := patch.apply(secret)
+	if err != nil {
+		return linkSecret{}, linkSecret{}, err
 	}
 	if err := s.saveLinkSecret(ctx, secret); err != nil {
 		return linkSecret{}, linkSecret{}, err

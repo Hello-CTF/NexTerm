@@ -30,6 +30,9 @@ func validName(name string) bool {
 		strings.ContainsFunc(name, func(r rune) bool { return unicode.In(r, unicode.L, unicode.N, unicode.P, unicode.S) })
 }
 
+// ValidDeviceLabel reports whether a name may be shown as it is and fits the key log.
+func ValidDeviceLabel(label string) bool { return len(label) <= e2ee.MaxLabelBytes && validName(label) }
+
 // cleanName is the part of a name that may be shown, or "".
 func cleanName(name string) string {
 	name = strings.Map(func(r rune) rune {
@@ -63,8 +66,10 @@ func memberName(member e2ee.Member) string {
 
 // nameTaken reports whether a member has a name that reads the same.
 func nameTaken(state *e2ee.State, name string) bool {
-	key := func(name string) string {
-		return strings.ReplaceAll(cases.Fold().String(norm.NFKC.String(cleanName(name))), " ", "")
-	}
-	return slices.ContainsFunc(state.Members(), func(member e2ee.Member) bool { return key(member.Label) == key(name) })
+	return slices.ContainsFunc(state.Members(), func(member e2ee.Member) bool { return nameKey(member.Label) == nameKey(name) })
+}
+
+// nameKey is the same for names that differ only in case, width or spaces.
+func nameKey(name string) string {
+	return strings.ReplaceAll(cases.Fold().String(norm.NFKC.String(cleanName(name))), " ", "")
 }

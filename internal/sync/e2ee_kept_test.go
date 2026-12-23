@@ -5,6 +5,8 @@ import (
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/Hello-CTF/NexTerm/internal/store"
 )
 
 func (w *e2eeWorld) address() E2EEAddress { return E2EEAddress{URL: w.URL, Username: "alice"} }
@@ -109,12 +111,12 @@ func TestKeptKeysAreRemovedEverywhere(t *testing.T) {
 	if err := a.service.E2EEInstallDevice(ctx, w.firstKeys(w.serverLog(t))); err == nil || !strings.Contains(err.Error(), home.URL) {
 		t.Fatalf("install = %v, want the address %s", err, home.URL)
 	}
-	for _, confirmed := range [][]E2EEAddress{nil, {w.address()}, {home, w.address()}} {
-		if left := must(a.service.E2EEForgetEverywhere(ctx, confirmed)); !slices.Equal(left, []E2EEAddress{home}) || len(a.rows(settingE2EEDevice)) != 1 {
+	for _, confirmed := range []*E2EEKeptAddresses{nil, {}, {Addresses: []E2EEAddress{w.address()}}, {Addresses: []E2EEAddress{home, w.address()}}, {Addresses: []E2EEAddress{home}, Unknown: true}} {
+		if left := must(a.service.E2EEForgetEverywhere(ctx, confirmed)); left == nil || left.Unknown || !slices.Equal(left.Addresses, []E2EEAddress{home}) || len(a.rows(settingE2EEDevice)) != 1 {
 			t.Fatalf("confirmed %v: left %v, keys %d", confirmed, left, len(a.rows(settingE2EEDevice)))
 		}
 	}
-	if left := must(a.service.E2EEForgetEverywhere(ctx, []E2EEAddress{home})); len(left) != 0 || len(a.rows(settingE2EEDevice)) != 0 {
+	if left := must(a.service.E2EEForgetEverywhere(ctx, &E2EEKeptAddresses{Addresses: []E2EEAddress{home}})); left != nil || len(a.rows(settingE2EEDevice)) != 0 {
 		t.Fatalf("left %v, keys %d", left, len(a.rows(settingE2EEDevice)))
 	}
 	if err := a.service.E2EEInstallDevice(ctx, w.firstKeys(w.serverLog(t))); err != nil {
@@ -144,7 +146,7 @@ func TestSeparatedAccountStaysEncrypted(t *testing.T) {
 		good.makeOrdinary(t)
 		good.link(t, a)
 		if everywhere {
-			if left := must(a.service.E2EEForgetEverywhere(ctx, nil)); len(left) != 0 {
+			if left := must(a.service.E2EEForgetEverywhere(ctx, &E2EEKeptAddresses{})); left != nil {
 				t.Fatalf("left = %v", left)
 			}
 		} else if err := a.service.E2EEForget(ctx); err != nil {
@@ -164,4 +166,65 @@ func TestSeparatedAccountStaysEncrypted(t *testing.T) {
 		}
 		a.round(t)
 	}
+}
+
+// A damaged record can hide addresses, so the keys do not go before the user confirmed that.
+func TestKeptKeysWithADamagedRecord(t *testing.T) {
+	ctx := context.Background()
+	w := newE2EEWorld(t)
+	a := w.firstDevice(t)
+	a.round(t)
+	if err := a.db.SettingSet(ctx, settingE2EEAccount+w.account.userID, "{"); err != nil {
+		t.Fatal(err)
+	}
+	for _, confirmed := range []*E2EEKeptAddresses{nil, {}} {
+		if left := must(a.service.E2EEForgetEverywhere(ctx, confirmed)); left == nil || !left.Unknown || len(a.rows(settingE2EEDevice)) != 1 {
+			t.Fatalf("confirmed %+v: left %+v, keys %d", confirmed, left, len(a.rows(settingE2EEDevice)))
+		}
+	}
+	if left := must(a.service.E2EEForgetEverywhere(ctx, &E2EEKeptAddresses{Unknown: true})); left != nil || len(a.rows(settingE2EEDevice)) != 0 {
+		t.Fatalf("left %+v, keys %d", left, len(a.rows(settingE2EEDevice)))
+	}
+}
+
+// A failed attempt with the kept keys changes nothing for the address they belong to, whatever the server proves.
+func TestFailedRejoinKeepsTheAccountAtHome(t *testing.T) {
+	ctx := context.Background()
+	w := newE2EEWorld(t)
+	a := w.firstDevice(t)
+	b := w.approve(t, a, "second")
+	a.round(t)
+	b.round(t)
+	home := w.URL
+	w.URL = strings.Replace(w.URL, "127.0.0.1", "localhost", 1)
+	w.link(t, a)
+	if err := a.service.E2EEForget(ctx); err != nil {
+		t.Fatal(err)
+	}
+	backup, before := w.backup(t), a.rows(settingE2EEPrefix)
+	saved := b.saved(t)
+	entry := must(saved.state.Disable(saved.device.Signer(), must(saved.state.Unlock(saved.device)), 20))
+	head := entry.State.Point()
+	if err := w.db.GORM().Create(&store.UserE2EELog{UserID: w.account.userID, Idx: int64(head.Length) - 1, Entry: entry.Entry, EntryHash: head.Head[:], CreatedAt: 1}).Error; err != nil {
+		t.Fatal(err)
+	}
+	if err := w.db.GORM().Model(&store.UserE2EE{}).Where("user_id = ?", w.account.userID).
+		Updates(map[string]any{"log_length": int64(head.Length), "log_head": head.Head[:], "mode": "disabling"}).Error; err != nil {
+		t.Fatal(err)
+	}
+	if err := a.service.E2EERejoin(ctx); e2eeStateOf(err) != E2EEStateDisabled {
+		t.Fatalf("rejoin = %v", err)
+	}
+	for key, value := range a.rows(settingE2EEPrefix) {
+		if strings.HasPrefix(key, settingE2EEAccount) {
+			continue // it also remembers that the separated account is encrypted
+		}
+		if before[key] != value {
+			t.Errorf("%s was changed", key)
+		}
+	}
+	w.restore(t, backup) // the server at home never saw the entry
+	w.URL = home
+	w.link(t, a)
+	a.round(t)
 }

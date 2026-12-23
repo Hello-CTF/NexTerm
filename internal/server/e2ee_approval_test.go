@@ -588,7 +588,7 @@ func TestPasswordAloneDoesNotBlockApprovals(t *testing.T) {
 		post(thief, map[string]any{"id": fmt.Sprintf("%032x", i), "kind": "code", "message": []byte("c")})
 	}
 	expectPair(t, "waiting", "")(joiner.E2EEPairShow(ctx, "new"))
-	need(joiner.E2EEPairCancel(ctx))
+	need(joiner.E2EEPairCancel(ctx, ""))
 	// Enough sessions to use up what is there for new devices.
 	for i := range 10 {
 		w.server.accountThrottle.login = account.NewLoginThrottle()
@@ -646,11 +646,11 @@ func TestApprovalCodesAndRefusals(t *testing.T) {
 
 	// Either side can give up.
 	open()
-	need(joiner.E2EEPairCancel(ctx))
+	need(joiner.E2EEPairCancel(ctx, ""))
 	expectPair(t, "failed", "cancelled")(first.E2EEPairPoll(ctx))
 	shown := expectPair(t, "waiting", "")(joiner.E2EEPairShow(ctx, "new"))
 	expectPair(t, "confirm_device", "")(first.E2EEPairScan(ctx, shown.QRText, ""))
-	need(first.E2EEPairCancel(ctx))
+	need(first.E2EEPairCancel(ctx, ""))
 	expectPair(t, "failed", "refused")(joiner.E2EEPairPoll(ctx))
 	expectPair(t, "", "refused")(first.E2EEPairScan(ctx, shown.QRText, ""))
 
@@ -662,7 +662,7 @@ func TestApprovalCodesAndRefusals(t *testing.T) {
 	expectPair(t, "failed", "used")(joiner.E2EEPairScan(ctx, shown.QRText, ""))
 	shown = expectPair(t, "waiting", "")(first.E2EEPairShow(ctx, ""))
 	expectPair(t, "done", "wrong_role")(second.E2EEPairScan(ctx, shown.QRText, ""))
-	need(first.E2EEPairCancel(ctx))
+	need(first.E2EEPairCancel(ctx, ""))
 
 	// An expired request. The clock of the device does not matter: the server says how much is left.
 	shown = expectPair(t, "waiting", "")(joiner.E2EEPairShow(ctx, "new"))
@@ -865,7 +865,7 @@ func TestDishonestServerCannotGetADeviceApproved(t *testing.T) {
 		old := expectPair(t, "waiting", "")(joiner.E2EEPairShow(ctx, "new"))
 		_ = old
 		replay := w.dumpRequests(t)[0].Payload
-		need(joiner.E2EEPairCancel(ctx))
+		need(joiner.E2EEPairCancel(ctx, ""))
 		shown := expectPair(t, "waiting", "")(joiner.E2EEPairShow(ctx, "new"))
 		w.editRequest(t, func(_ *http.Request, view map[string]any) { view["payload"] = replay })
 		expectPair(t, "", "not_verified")(first.E2EEPairScan(ctx, shown.QRText, ""))

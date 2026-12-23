@@ -198,6 +198,8 @@ type State struct {
 	links      map[uint32][]byte
 	// used remembers every id and key, so a removed device cannot return under its old identity.
 	used map[string]bool
+	// added is the creation time of the entry that added each device, by its id.
+	added map[string]int64
 }
 
 // OpenLog verifies a whole log from its first entry. See State for what that does not prove.
@@ -205,7 +207,7 @@ func OpenLog(entries [][]byte) (*State, error) {
 	if len(entries) == 0 {
 		return nil, invalid("no entries")
 	}
-	s := &State{epochCheck: map[uint32][hashSize]byte{}, links: map[uint32][]byte{}, used: map[string]bool{}}
+	s := &State{epochCheck: map[uint32][hashSize]byte{}, links: map[uint32][]byte{}, used: map[string]bool{}, added: map[string]int64{}}
 	for _, data := range entries {
 		if err := s.apply(data); err != nil {
 			return nil, err
@@ -221,6 +223,7 @@ func (s *State) Append(data []byte) (*State, error) {
 	next.epochCheck = maps.Clone(s.epochCheck)
 	next.links = maps.Clone(s.links)
 	next.used = maps.Clone(s.used)
+	next.added = maps.Clone(s.added)
 	if err := next.apply(data); err != nil {
 		return nil, err
 	}
@@ -327,6 +330,7 @@ func (s *State) apply(data []byte) error {
 			}
 			s.used[key] = true
 		}
+		s.added[m.ID()] = e.createdAt
 	}
 	if s.last == nil || e.epoch != s.last.epoch {
 		s.rekeyed = e.index
