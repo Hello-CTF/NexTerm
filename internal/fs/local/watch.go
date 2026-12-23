@@ -120,6 +120,8 @@ func addWatch(notify *fsnotify.Watcher, dir string) string {
 		}
 	}
 	if err := notify.Add(dir); err != nil {
+		// kqueue may have opened part of the entries before it failed.
+		_ = notify.Remove(dir)
 		if errors.Is(err, syscall.ENOSPC) || errors.Is(err, syscall.EMFILE) {
 			return msg.T("The system limit on file watches was reached, checking on a timer instead")
 		}
