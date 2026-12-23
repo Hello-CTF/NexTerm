@@ -1477,6 +1477,12 @@ func (m *Manager) emit(ctx context.Context, topic string, payload any) {
 			m.attentionExited(event)
 		}
 	}
+	if topic == TopicSessionStatus {
+		if event, ok := payload.(StatusEvent); ok {
+			m.logger.Debug("session status", "session", event.SessionID, "status", string(event.Status), "err_code", string(event.ErrorCode),
+				"attempt", event.Attempt, "liveness", string(event.Liveness), "version", event.Version, "error", event.Error)
+		}
+	}
 	ownerID, resourceID, closed := m.eventOwner(topic, payload)
 	if ownerID != "" {
 		ctx = ipc.WithEventOwner(ctx, ownerID)
