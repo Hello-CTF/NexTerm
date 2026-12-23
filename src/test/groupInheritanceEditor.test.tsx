@@ -111,9 +111,18 @@ describe("group editor connection defaults", () => {
     chooseSelectOption(mounted!.container, "Default jump host", "(don't set)");
     clickButton(mounted!.container, "Save");
     await flush();
-    expect(mocks.groupUpdate).toHaveBeenCalledWith("g1", "Production environment", null, {
+    expect(mocks.groupUpdate).toHaveBeenCalledWith("g1", "Production environment", undefined, {
       username: "", authKind: "key", keyPath: "~/.ssh/id", credId: "", jumpAssetId: "",
     });
+  });
+
+  // A parent or a default may arrive by sync while the editor is open.
+  it("does not send a parent and defaults that were not changed", async () => {
+    mountEditor({ kind: "group", initialGroup: { id: "g1", parentId: null, name: "Production environment", sort: 0, createdAt: 1, updatedAt: 1 } as AssetGroup });
+    await flush();
+    clickButton(mounted!.container, "Save");
+    await flush();
+    expect(mocks.groupUpdate).toHaveBeenCalledWith("g1", "Production environment", undefined, undefined);
   });
 });
 
@@ -177,8 +186,10 @@ describe("asset editor inherited values", () => {
     clickButton(mounted!.container, "Save");
     await flush();
     expect(mocks.update).toHaveBeenCalledWith(expect.objectContaining({
-      id: "a1", username: null, authKind: null, keyPath: null, credId: null,
+      id: "a1", username: null, authKind: null, keyPath: null,
     }));
+    // Not sent, because the credential may have arrived by sync since the editor opened.
+    expect(mocks.update.mock.calls[0]![0]).not.toHaveProperty("credId");
   });
 
   it("shows a group default that cannot be used as an error naming the group", async () => {

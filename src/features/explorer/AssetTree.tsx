@@ -2864,7 +2864,12 @@ export function AssetEditor({
         const defaults = groupDefaultsRequest(groupDefaults);
         // A new group with no defaults is created exactly as before; an edit always sends them so they can be cleared.
         const hasDefaults = Object.values(defaults).some((value) => !!value);
-        if (initialGroup) await assetApi.groupUpdate(initialGroup.id, name, groupId, defaults);
+        // Sync may fill in a parent or a default that was missing when the editor opened. An edit sends only what was
+        // changed here, so saving does not remove it again.
+        const unchanged = initialGroup && JSON.stringify(defaults) === JSON.stringify(groupDefaultsRequest(groupDefaultsFrom(initialGroup)));
+        if (initialGroup) {
+          await assetApi.groupUpdate(initialGroup.id, name, (initialGroup.parentId ?? null) === groupId ? undefined : groupId, unchanged ? undefined : defaults);
+        }
         else if (groupId) await (hasDefaults ? assetApi.groupCreate(name, groupId, defaults) : assetApi.groupCreate(name, groupId));
         else await (hasDefaults ? assetApi.groupCreate(name, undefined, defaults) : assetApi.groupCreate(name));
         if (stale()) return;
@@ -3039,8 +3044,17 @@ export function AssetEditor({
         tags: normalizeAssetTags(tags),
         note,
       };
+      // The group or the credential may have been missing when the editor opened and arrive by sync before the save.
+      // One that is still empty is not sent, unless the way to authenticate changed.
+      const { groupId: savedGroupId, credId: savedCredId, ...others } = fields;
+      const sameAuth = fields.kind === initial?.kind && (fields.authKind ?? "") === (initial?.authKind ?? "") && (fields.keyPath ?? "") === (initial?.keyPath ?? "");
       const saved = initial
-        ? await assetApi.update({ id: initial.id, ...fields })
+        ? await assetApi.update({
+            id: initial.id,
+            ...others,
+            ...(savedGroupId || initial.groupId ? { groupId: savedGroupId } : {}),
+            ...(savedCredId || initial.credId || !sameAuth ? { credId: savedCredId } : {}),
+          })
         : await assetApi.create(fields);
       if (stale()) return;
       // Every editor entry point (asset tree, jump palette, terminal pane) tells about a live connection the edit
