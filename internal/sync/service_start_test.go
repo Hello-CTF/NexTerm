@@ -292,7 +292,7 @@ func TestServiceStartRestoresPersistedSession(t *testing.T) {
 	service.engine.sessionMu.Lock()
 	session := service.engine.session
 	service.engine.sessionMu.Unlock()
-	if session == nil || !bytes.Equal(session.dek, dek) {
+	if session == nil || !bytes.Equal(session.credentialKey(), dek) {
 		t.Fatal("restored session DEK does not match the server-issued DEK")
 	}
 	if _, err := service.Sync(ctx); err != nil {

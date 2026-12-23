@@ -283,7 +283,7 @@ func (s *Service) Compare(ctx context.Context) (CompareResult, error) {
 		if err != nil {
 			return CompareResult{}, err
 		}
-		if err := s.engine.verifySessionDEK(ctx, config, session); err != nil {
+		if err := session.verify(ctx, config, session); err != nil {
 			if errors.Is(err, errSessionExpired) && attempt == 0 {
 				s.engine.dropSession(session.key)
 				continue
@@ -313,7 +313,7 @@ func (s *Service) compareWithSession(ctx context.Context, session *remoteSession
 	for id, object := range collected {
 		local[id] = newCompareEntity(id, object.kind, object.plaintext)
 	}
-	idsResponse, err := session.client.ids(ctx)
+	idsResponse, err := session.list(ctx, "")
 	if err != nil {
 		return CompareResult{}, err
 	}
@@ -371,7 +371,7 @@ func (s *Service) fetchRemoteEntities(ctx context.Context, session *remoteSessio
 			for _, entry := range batch {
 				lookup = append(lookup, entry.ID)
 			}
-			response, err := session.client.pull(ctx, idsResponse.MaxSeq, lookup, maxPullBytes)
+			response, err := session.pull(ctx, idsResponse.MaxSeq, lookup, maxPullBytes)
 			if err != nil {
 				return nil, nil, 0, err
 			}
@@ -385,18 +385,15 @@ func (s *Service) fetchRemoteEntities(ctx context.Context, session *remoteSessio
 					next = append(next, entry)
 					continue
 				}
-				kind, plaintext, err := tryOpenObject(session.dek, wire.Blob, entry.ID)
-				if err != nil && isRetiredObject(session.dek, wire.Blob, entry.ID) {
-					continue
-				}
+				opened, err := session.open(wire)
 				if err != nil {
 					undecryptable[entry.ID] = true
 					continue
 				}
-				if !optIn.allowsRemote(kind, plaintext) {
+				if opened.retired || !optIn.allowsRemote(opened.kind, opened.plaintext) {
 					continue
 				}
-				remote[entry.ID] = newCompareEntity(entry.ID, kind, plaintext)
+				remote[entry.ID] = newCompareEntity(entry.ID, opened.kind, opened.plaintext)
 			}
 		}
 		pending = next

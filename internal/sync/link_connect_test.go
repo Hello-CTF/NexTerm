@@ -371,7 +371,7 @@ func TestRemoteCall401WaitsForSyncBeforeClearingDEK(t *testing.T) {
 	if held == nil {
 		t.Fatal("session missing after initial sync")
 	}
-	wantDEK := bytes.Clone(held.dek)
+	wantDEK := bytes.Clone(held.credentialKey())
 
 	idsReached := make(chan struct{})
 	releaseSync := make(chan struct{})
@@ -407,7 +407,7 @@ func TestRemoteCall401WaitsForSyncBeforeClearingDEK(t *testing.T) {
 	case <-time.After(3 * time.Second):
 		t.Fatal("remoteCall did not run")
 	}
-	if !bytes.Equal(held.dek, wantDEK) {
+	if !bytes.Equal(held.credentialKey(), wantDEK) {
 		t.Fatal("remoteCall cleared the session DEK while a sync round was still using it")
 	}
 
@@ -422,7 +422,7 @@ func TestRemoteCall401WaitsForSyncBeforeClearingDEK(t *testing.T) {
 		t.Fatalf("remoteCall fn calls = %d, want 2", calls.Load())
 	}
 	refreshed := deviceA.engine.cachedSession(config)
-	if refreshed == nil || refreshed == held || !bytes.Equal(refreshed.dek, wantDEK) {
+	if refreshed == nil || refreshed == held || !bytes.Equal(refreshed.credentialKey(), wantDEK) {
 		t.Fatal("re-login did not restore a valid session with the account DEK")
 	}
 }
