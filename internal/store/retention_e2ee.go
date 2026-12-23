@@ -82,7 +82,8 @@ func (s *Store) enforceE2EERetention(ctx context.Context, now time.Time, result 
 	_, stagingErr := state.WithContext(ctx).Where(state.Mode.Eq("enabling"), state.StagingGeneration.Neq(0),
 		state.UpdatedAt.Lt(now.Add(-E2EEStagingMaxAge).UnixMilli())).UpdateColumns(map[string]any{"staging_generation": 0})
 	if stagingErr == nil {
-		_, stagingErr = state.WithContext(ctx).Where(state.Mode.Eq("off"), state.Generation.Neq(0),
+		// Also while a later attempt to turn it on again lies there unfinished.
+		_, stagingErr = state.WithContext(ctx).Where(state.Mode.In("off", "enabling"), state.Generation.Neq(0),
 			state.UpdatedAt.Lt(now.Add(-E2EEDisabledMaxAge).UnixMilli())).UpdateColumns(map[string]any{"generation": 0})
 	}
 	if stagingErr != nil {

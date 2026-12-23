@@ -1161,6 +1161,17 @@ export type E2EEAddress = {
   username: string;
 };
 
+export type E2EEConfirmDisabledRequest = {
+  account: E2EEAddress;
+  acceptDamage?: boolean;
+};
+
+export type E2EEConfirmDisabledResult = {
+  earlierKey: boolean;
+  message?: string;
+  problem?: E2EEProblem | null;
+};
+
 export type E2EEDeviceRemoveRequest = {
   memberId: string;
   seenMemberIds: string[];
@@ -1409,6 +1420,8 @@ export type E2EESwitchResult = {
   copied: number;
   leftOut: number;
   retired: number;
+  earlierKey: boolean;
+  message?: string;
   problem?: E2EEProblem | null;
 };
 

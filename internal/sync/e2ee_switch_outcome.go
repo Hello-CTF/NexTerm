@@ -2,6 +2,7 @@ package sync
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"crypto/sha256"
 	"slices"
@@ -23,6 +24,58 @@ type e2eeSentDisable struct {
 	KeyHash []byte `json:"keyHash"`
 	// Targets names the objects of the copy in a short form, so that a missing one is noticed after a restart too.
 	Targets []byte `json:"targets"`
+	// PreparedID names the preparation whose recovery key belongs to the request.
+	PreparedID string `json:"preparedId,omitempty"`
+	// Damaged and Other remember what was found and told: the copy is not complete, or another request was faster.
+	Damaged bool `json:"damaged,omitempty"`
+	Other   bool `json:"other,omitempty"`
+}
+
+func earlierKeyText() string {
+	return msg.T("End-to-end encryption is off through your earlier attempt. The recovery key shown for that attempt is valid. Do not use the one shown last.")
+}
+
+// recallRefused opens a refused request again when the key log ends with its entry.
+func (s *Service) recallRefused(ctx context.Context) error {
+	userID := s.linkedUser(ctx)
+	operation, err := s.engine.loadE2EEOperation(ctx, userID)
+	if err != nil || operation == nil || operation.Sent != nil || operation.Refused == nil {
+		return err
+	}
+	took := false
+	err = s.withEncrypted(ctx, func(config RemoteConfig, session *remoteSession, a *encryptedAccount) error {
+		if err := session.verify(ctx, config, session); e2eeStateOf(err) != E2EEStateDisabled {
+			return err
+		}
+		log := a.device.log
+		took = len(log) > 0 && bytes.Equal(log[len(log)-1], operation.Refused.Entry)
+		return nil
+	})
+	if err != nil || !took {
+		return err
+	}
+	operation.Sent, operation.Refused = operation.Refused, nil
+	return s.engine.saveE2EEOperation(ctx, userID, operation)
+}
+
+// confirmDisabled is the user's decision that this device goes on with an ordinary account. While a request of this
+// device is open, that request and its copy are checked first. Only acceptDamage goes on without the copy.
+func (s *Service) confirmDisabled(ctx context.Context, acceptDamage bool) (earlier bool, err error) {
+	if err := s.recallRefused(ctx); err != nil {
+		return false, err
+	}
+	userID, operation, err := s.sentDisable(ctx)
+	if err != nil {
+		return false, err
+	}
+	switch {
+	case acceptDamage && (operation == nil || !operation.Sent.Damaged):
+		return false, ipc.BadParam(msg.Errorf("No damage was found that you could accept"))
+	case operation == nil || acceptDamage || operation.Sent.Other:
+		return false, s.E2EEConfirmDisabled(ctx)
+	}
+	earlier = s.disabling != nil && s.disabling.id != operation.Sent.PreparedID
+	return earlier, s.askDisable(ctx, userID, operation)
 }
 
 const targetMarkSize = 8
@@ -85,7 +138,14 @@ func (s *Service) finishDisable(ctx context.Context, disable *e2eeCopy, sent *e2
 
 // askDisable finds out what became of a request whose answer was lost. It returns nil when encryption is off by that
 // request and this device has finished, and E2EEReasonStillEncrypted when the request can no longer do anything.
-func (s *Service) askDisable(ctx context.Context, userID string, operation *e2eeOperation) error {
+func (s *Service) askDisable(ctx context.Context, userID string, operation *e2eeOperation) (err error) {
+	defer func() {
+		damaged, other := hasReason(err, E2EEReasonCopyDamaged), hasReason(err, E2EEReasonSwitchedByOther)
+		if sent := operation.Sent; sent != nil && (damaged || other) && (sent.Damaged != damaged || sent.Other != other) {
+			sent.Damaged, sent.Other = damaged, other
+			err = cmp.Or(s.engine.saveE2EEOperation(ctx, userID, operation), err)
+		}
+	}()
 	release, err := s.engine.holdOp(ctx)
 	if err != nil {
 		return err
@@ -117,7 +177,7 @@ func (s *Service) askDisable(ctx context.Context, userID string, operation *e2ee
 	if err := s.finishDisable(ctx, disable, operation.Sent); !hasReason(err, E2EEReasonStillEncrypted) {
 		return err
 	}
-	operation.Sent = nil
+	operation.Refused, operation.Sent = operation.Sent, nil
 	if err := s.engine.saveE2EEOperation(ctx, userID, operation); err != nil {
 		return err
 	}

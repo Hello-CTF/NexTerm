@@ -23,6 +23,20 @@ type E2EEAccountRequest struct {
 	Account E2EEAddress `json:"account"`
 }
 
+// E2EEConfirmDisabledRequest confirms that encryption is off. AcceptDamage goes on although this device got
+// E2EEReasonCopyDamaged; it is refused when no damage was reported.
+type E2EEConfirmDisabledRequest struct {
+	Account      E2EEAddress `json:"account"`
+	AcceptDamage bool        `json:"acceptDamage,omitempty"`
+}
+
+type E2EEConfirmDisabledResult struct {
+	// EarlierKey and Message are those of E2EESwitchResult.
+	EarlierKey bool         `json:"earlierKey"`
+	Message    string       `json:"message,omitempty"`
+	Problem    *E2EEProblem `json:"problem,omitempty"`
+}
+
 // E2EEForgetEverywhereRequest without Confirmed only asks what else would be removed.
 type E2EEForgetEverywhereRequest struct {
 	Account   E2EEAddress        `json:"account"`
@@ -102,6 +116,19 @@ func (s *Service) forgetEverywhere(ctx context.Context, request E2EEForgetEveryw
 	return result, err
 }
 
+func (s *Service) confirmDisabledCommand(ctx context.Context, request E2EEConfirmDisabledRequest) (E2EEConfirmDisabledResult, error) {
+	result := E2EEConfirmDisabledResult{}
+	err := s.decide(ctx, request.Account, true, func(ctx context.Context) (err error) {
+		result.EarlierKey, err = s.confirmDisabled(ctx, request.AcceptDamage)
+		return err
+	})
+	if err == nil && result.EarlierKey {
+		result.Message = earlierKeyText()
+	}
+	result.Problem, err = e2eeResult(err)
+	return result, err
+}
+
 func (s *Service) registerE2EEDecisionCommands(dispatcher *ipc.Dispatcher) error {
 	registrations := []func() error{
 		func() error {
@@ -110,8 +137,8 @@ func (s *Service) registerE2EEDecisionCommands(dispatcher *ipc.Dispatcher) error
 			})
 		},
 		func() error {
-			return ipc.RegisterNested(dispatcher, CommandE2EEConfirmDisabled, func(ctx context.Context, _ *ipc.Call, input E2EEAccountRequest) (E2EEActionResult, error) {
-				return e2eeAction(e2eeResult(s.decide(ctx, input.Account, true, s.E2EEConfirmDisabled)))
+			return ipc.RegisterNested(dispatcher, CommandE2EEConfirmDisabled, func(ctx context.Context, _ *ipc.Call, input E2EEConfirmDisabledRequest) (E2EEConfirmDisabledResult, error) {
+				return s.confirmDisabledCommand(ctx, input)
 			})
 		},
 		func() error {

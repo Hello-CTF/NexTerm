@@ -514,7 +514,7 @@ func (o *e2eeStore) endOtherSessions(ctx context.Context, tx *gorm.DB, userID, s
 
 // cancelSwitch ends a running operation and reports whether there was one. It never undoes a finished switch. The copy
 // made so far is dropped later: housekeeping deletes sealed objects no generation names.
-func (o *e2eeStore) cancelSwitch(ctx context.Context, userID string) (cancelled bool, mode account.E2EEMode, err error) {
+func (o *e2eeStore) cancelSwitch(ctx context.Context, userID, operation string) (cancelled bool, mode account.E2EEMode, err error) {
 	err = o.transaction(ctx, func(tx *gorm.DB) error {
 		cancelled = false
 		var err error
@@ -527,7 +527,11 @@ func (o *e2eeStore) cancelSwitch(ctx context.Context, userID string) (cancelled 
 			if err := o.dropCopy(ctx, tx, row); err != nil {
 				return err
 			}
-			return o.updateRow(ctx, tx, userID, map[string]any{"mode": string(account.E2EEActive), "operation_id": "", "staging_generation": 0})
+			return o.updateRow(ctx, tx, userID, map[string]any{"mode": string(account.E2EEActive), "operation_id": "", "cancelled_operation": row.OperationID, "staging_generation": 0})
+		}
+		if mode == account.E2EEActive && row.Mode == string(mode) && operation != "" {
+			// Its begin may still be on the way.
+			return o.updateRow(ctx, tx, userID, map[string]any{"cancelled_operation": operation})
 		}
 		if mode != account.E2EEEnabling {
 			return err

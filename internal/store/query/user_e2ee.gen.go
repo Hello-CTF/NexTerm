@@ -30,6 +30,7 @@ func newUserE2EE(db *gorm.DB, opts ...gen.DOOption) userE2EE {
 	_userE2EE.UserID = field.NewString(tableName, "user_id")
 	_userE2EE.Mode = field.NewString(tableName, "mode")
 	_userE2EE.OperationID = field.NewString(tableName, "operation_id")
+	_userE2EE.CancelledOperation = field.NewString(tableName, "cancelled_operation")
 	_userE2EE.Generation = field.NewInt64(tableName, "generation")
 	_userE2EE.StagingGeneration = field.NewInt64(tableName, "staging_generation")
 	_userE2EE.LogLength = field.NewInt64(tableName, "log_length")
@@ -56,23 +57,24 @@ func newUserE2EE(db *gorm.DB, opts ...gen.DOOption) userE2EE {
 type userE2EE struct {
 	userE2EEDo userE2EEDo
 
-	ALL               field.Asterisk
-	UserID            field.String
-	Mode              field.String
-	OperationID       field.String
-	Generation        field.Int64
-	StagingGeneration field.Int64
-	LogLength         field.Int64
-	LogHead           field.Bytes
-	Manifest          field.Bytes
-	ManifestVersion   field.Int64
-	MaxSeq            field.Int64
-	ResetTokenHash    field.String
-	CleanupState      field.String
-	CleanupSeq        field.Int64
-	CreatedAt         field.Int64
-	UpdatedAt         field.Int64
-	User              userE2EEBelongsToUser
+	ALL                field.Asterisk
+	UserID             field.String
+	Mode               field.String
+	OperationID        field.String
+	CancelledOperation field.String
+	Generation         field.Int64
+	StagingGeneration  field.Int64
+	LogLength          field.Int64
+	LogHead            field.Bytes
+	Manifest           field.Bytes
+	ManifestVersion    field.Int64
+	MaxSeq             field.Int64
+	ResetTokenHash     field.String
+	CleanupState       field.String
+	CleanupSeq         field.Int64
+	CreatedAt          field.Int64
+	UpdatedAt          field.Int64
+	User               userE2EEBelongsToUser
 
 	fieldMap map[string]field.Expr
 }
@@ -92,6 +94,7 @@ func (u *userE2EE) updateTableName(table string) *userE2EE {
 	u.UserID = field.NewString(table, "user_id")
 	u.Mode = field.NewString(table, "mode")
 	u.OperationID = field.NewString(table, "operation_id")
+	u.CancelledOperation = field.NewString(table, "cancelled_operation")
 	u.Generation = field.NewInt64(table, "generation")
 	u.StagingGeneration = field.NewInt64(table, "staging_generation")
 	u.LogLength = field.NewInt64(table, "log_length")
@@ -128,10 +131,11 @@ func (u *userE2EE) GetFieldByName(fieldName string) (field.OrderExpr, bool) {
 }
 
 func (u *userE2EE) fillFieldMap() {
-	u.fieldMap = make(map[string]field.Expr, 16)
+	u.fieldMap = make(map[string]field.Expr, 17)
 	u.fieldMap["user_id"] = u.UserID
 	u.fieldMap["mode"] = u.Mode
 	u.fieldMap["operation_id"] = u.OperationID
+	u.fieldMap["cancelled_operation"] = u.CancelledOperation
 	u.fieldMap["generation"] = u.Generation
 	u.fieldMap["staging_generation"] = u.StagingGeneration
 	u.fieldMap["log_length"] = u.LogLength

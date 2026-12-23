@@ -166,10 +166,17 @@ func plainCopy(dek []byte) func(id string, object localObject) (WireObject, erro
 func (s *Service) E2EEDisableStart(ctx context.Context, request E2EEDisableStartRequest) (E2EESwitchResult, error) {
 	result := E2EESwitchResult{}
 	return result.finish(s.switchRun(ctx, func(ctx context.Context) error {
+		if err := s.recallRefused(ctx); err != nil {
+			return err
+		}
 		if userID, operation, err := s.sentDisable(ctx); err != nil {
 			return err
 		} else if operation != nil {
+			earlier := operation.Sent.PreparedID != request.ID
 			if err := s.askDisable(ctx, userID, operation); !hasReason(err, E2EEReasonStillEncrypted) {
+				if err == nil && earlier {
+					result.EarlierKey, result.Message = true, earlierKeyText()
+				}
 				return err
 			}
 		}
@@ -242,8 +249,18 @@ func (s *Service) beginDisable(ctx context.Context, target e2eeTarget, request E
 		if operation, err = s.engine.loadE2EEOperation(ctx, target.userID); err != nil {
 			return err
 		}
-		if operation == nil || !operation.Disable {
+		if operation != nil && operation.Disable {
+			var status E2EESwitchStatusResponse
+			if err := switchPost(ctx, session.client, e2eePathPrefix+e2eeSwitchStatusPath, E2EESwitchStatusRequest{Protocol: E2EEProtocolVersion}, &status); err != nil {
+				return err
+			}
+			if status.Mode == string(account.E2EEActive) {
+				operation.ID = "" // somebody cancelled it, or it never began: the server takes a cancelled one only once
+			}
+		} else {
 			operation = &e2eeOperation{Disable: true}
+		}
+		if operation.ID == "" {
 			if operation.ID, err = newOperationID(); err != nil {
 				return err
 			}
@@ -294,7 +311,7 @@ func (s *Service) commitDisable(ctx context.Context, disable *e2eeCopy, operatio
 			CopyHash: plainCopyHash(operation.ID, run, prepared.envelopes, copied), ManifestVersion: a.version, Skipped: leftOut,
 			Entry: change.Entry, Password: prepared.password, DEKEnvelope: envelopes.DEKEnvelope, KDFSalt: envelopes.KDFSalt, KDFParams: envelopes.KDFParams,
 			RecoveryEnvelope: envelopes.RecoveryEnvelope, RecoveryHash: envelopes.RecoveryHash}
-		operation.Sent = &e2eeSentDisable{Entry: change.Entry, KeyHash: dataKeyHash(prepared.dek), Targets: disable.targetMarks()}
+		operation.Sent = &e2eeSentDisable{PreparedID: prepared.id, Entry: change.Entry, KeyHash: dataKeyHash(prepared.dek), Targets: disable.targetMarks()}
 		return s.engine.saveE2EEOperation(ctx, disable.place.userID, operation)
 	})
 	if err != nil {
@@ -316,8 +333,8 @@ func (s *Service) commitDisable(ctx context.Context, disable *e2eeCopy, operatio
 	case !errors.As(sent, &refused):
 		return switchUnconfirmed(true, sent)
 	}
-	// The server refused it before it changed anything.
-	operation.Sent = nil
+	// The server says that it refused it before it changed anything.
+	operation.Refused, operation.Sent = operation.Sent, nil
 	if err := s.engine.saveE2EEOperation(ctx, disable.place.userID, operation); err != nil {
 		return err
 	}
@@ -462,8 +479,12 @@ func (s *Service) cancelDisabling(ctx context.Context, result *E2EEDisableCancel
 			}
 			pending = true
 		}
+		cancelled := ""
+		if pending {
+			cancelled = operation.ID
+		}
 		var answer E2EESwitchCancelResponse
-		if err := switchPost(ctx, session.client, e2eePathPrefix+e2eeSwitchCancelPath, E2EESwitchStatusRequest{Protocol: E2EEProtocolVersion}, &answer); err != nil {
+		if err := switchPost(ctx, session.client, e2eePathPrefix+e2eeSwitchCancelPath, E2EESwitchStatusRequest{Protocol: E2EEProtocolVersion, OperationID: cancelled}, &answer); err != nil {
 			return err
 		}
 		if !encryptedMode(answer.Mode) {

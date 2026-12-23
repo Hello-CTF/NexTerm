@@ -361,7 +361,11 @@ func (h *ObjectHandler) serveSwitchCancel(w http.ResponseWriter, r *http.Request
 	if !decodeSyncRequest(w, r, &request) || !e2eeProtocolOK(w, request.Protocol) {
 		return
 	}
-	cancelled, mode, err := h.e2ee.cancelSwitch(r.Context(), userID)
+	operation := request.OperationID
+	if !validOperation(operation) {
+		operation = "" // most callers name none
+	}
+	cancelled, mode, err := h.e2ee.cancelSwitch(r.Context(), userID, operation)
 	if err != nil {
 		h.switchFailed(w, "cancel", userID, err)
 		return
