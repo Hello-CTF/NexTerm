@@ -27,6 +27,9 @@ var (
 	ErrPreviewInvalid = ipc.NewError(ipc.CodeForbidden, msg.T("The share link is invalid"))
 	ErrPreviewRevoked = ipc.NewError(ipc.CodeForbidden, msg.T("The share link has been revoked"))
 	ErrPreviewExpired = ipc.NewError(ipc.CodeForbidden, msg.T("The share link has expired"))
+	// ErrPreviewOwnerEncrypted refuses a link whose owner turned on end-to-end encryption: this server would render
+	// the terminal. The link row stays.
+	ErrPreviewOwnerEncrypted = ipc.NewError(ipc.CodeForbidden, msg.T("This share link is not available because the account that shared it is end-to-end encrypted"))
 )
 
 // PreviewLink is a remote preview link: it binds one terminal
@@ -176,6 +179,11 @@ func (s *Service) ResolvePreview(ctx context.Context, token string) (*PreviewGra
 	case s.now() >= link.ExpiresAt:
 		return deny("expired", ErrPreviewExpired)
 	}
+	if err := s.accounts.RefuseEncrypted(ctx, link.OwnerID); errors.Is(err, account.ErrE2EEServerClosed) {
+		return deny("owner_encrypted", ErrPreviewOwnerEncrypted)
+	} else if err != nil {
+		return nil, err
+	}
 	if _, err := sharePreviewLink.WithContext(ctx).Where(sharePreviewLink.ID.Eq(link.ID)).UpdateColumns(map[string]any{"last_accessed_at": s.now()}); err != nil {
 		return nil, dbError(err)
 	}
@@ -216,6 +224,11 @@ func (s *Service) revalidatePreview(ctx context.Context, grant *PreviewGrant) (*
 		return nil, "revoked", ErrPreviewRevoked
 	case s.now() >= row.ExpiresAt:
 		return nil, "expired", ErrPreviewExpired
+	}
+	if err := s.accounts.RefuseEncrypted(ctx, row.OwnerID); errors.Is(err, account.ErrE2EEServerClosed) {
+		return nil, "owner_encrypted", ErrPreviewOwnerEncrypted
+	} else if err != nil {
+		return nil, "", err
 	}
 	refreshed := *grant
 	refreshed.Permission = previewPermission(row.Permission)

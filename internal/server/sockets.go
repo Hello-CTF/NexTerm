@@ -15,6 +15,8 @@ var errServerClosed = errors.New("server is closed")
 // shutdownCloseReason accompanies the 1001 going-away close frame sent on shutdown.
 const shutdownCloseReason = "server shutting down"
 
+const viewerCloseWait = time.Second
+
 // socketEntry is one tracked connection. The account fields stay empty for
 // open-access and gateway connections, which never close per user or session.
 type socketEntry struct {
@@ -24,8 +26,10 @@ type socketEntry struct {
 	userID   string
 	session  string
 	deviceID string
-	revoked  chan struct{}
-	revoke   sync.Once
+	// ownerID is the account whose content an anonymous viewer watches through a share link.
+	ownerID string
+	revoked chan struct{}
+	revoke  sync.Once
 }
 
 func (e *socketEntry) signalRevoked() { e.revoke.Do(func() { close(e.revoked) }) }
@@ -54,12 +58,61 @@ func (t *socketTracker) track(parent context.Context, kind string, conn *websock
 	return ctx, release, err
 }
 
+// trackViewer registers the connection of a share link viewer under the account that shared the link.
+func (t *socketTracker) trackViewer(parent context.Context, conn *websocket.Conn, ownerID string) (context.Context, func(), error) {
+	ctx, _, release, err := t.trackEntry(parent, &socketEntry{kind: socketKindPreview, conn: conn, ownerID: ownerID})
+	return ctx, release, err
+}
+
+// closeViewers ends the connections of the viewers of the account's share links. A viewer that does not answer the
+// close frame is cut off after viewerCloseWait.
+func (t *socketTracker) closeViewers(ownerID string) {
+	t.mu.Lock()
+	var viewers []*socketEntry
+	for _, entry := range t.entries {
+		if entry.ownerID != "" && entry.ownerID == ownerID {
+			viewers = append(viewers, entry)
+		}
+	}
+	t.mu.Unlock()
+	for _, entry := range viewers {
+		go func() {
+			// Ending the handler's context drops the connection; CloseNow would only wait for the running Close.
+			cut := time.AfterFunc(viewerCloseWait, entry.cancel)
+			defer cut.Stop()
+			_ = entry.conn.Close(websocket.StatusPolicyViolation, "sharing ended")
+			entry.cancel()
+		}()
+	}
+}
+
+// countOwned returns the account's open connections, those of its share link viewers included.
+func (t *socketTracker) countOwned(ownerID string) int {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	count := 0
+	for _, entry := range t.entries {
+		if ownerID != "" && (entry.userID == ownerID || entry.ownerID == ownerID) {
+			count++
+		}
+	}
+	return count
+}
+
 // trackAccount registers a connection. The returned channel closes when the
 // connection's login session or device is revoked; the owner is expected to
 // close the socket with a close code instead of just dropping it, so the
 // context is deliberately not cancelled by a revocation. A non-nil conn
 // receives a going-away close frame when the tracker shuts down.
 func (t *socketTracker) trackAccount(parent context.Context, kind string, conn *websocket.Conn, identity *account.Identity) (context.Context, <-chan struct{}, func(), error) {
+	entry := &socketEntry{kind: kind, conn: conn}
+	if identity != nil {
+		entry.userID, entry.session, entry.deviceID = identity.UserID, identity.SessionID, identity.DeviceID
+	}
+	return t.trackEntry(parent, entry)
+}
+
+func (t *socketTracker) trackEntry(parent context.Context, entry *socketEntry) (context.Context, <-chan struct{}, func(), error) {
 	t.mu.Lock()
 	if t.closed {
 		t.mu.Unlock()
@@ -68,10 +121,7 @@ func (t *socketTracker) trackAccount(parent context.Context, kind string, conn *
 	t.nextID++
 	id := t.nextID
 	ctx, cancel := context.WithCancel(parent)
-	entry := &socketEntry{kind: kind, cancel: cancel, conn: conn, revoked: make(chan struct{})}
-	if identity != nil {
-		entry.userID, entry.session, entry.deviceID = identity.UserID, identity.SessionID, identity.DeviceID
-	}
+	entry.cancel, entry.revoked = cancel, make(chan struct{})
 	if t.entries == nil {
 		t.entries = make(map[uint64]*socketEntry)
 	}

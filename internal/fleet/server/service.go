@@ -161,7 +161,7 @@ func New(config Config, options ...Option) (*Service, error) {
 		onlineDevices: make(map[string]bool),
 
 		shareRevalidateInterval: defaultShareRevalidateInterval,
-		bridges:                 newBridgeSessions(config.Accounts.CheckSession),
+		bridges:                 newBridgeSessions(config.Accounts.CheckNativeSession),
 		p2p:                     newP2PService(),
 		relay:                   newRelayService(),
 	}

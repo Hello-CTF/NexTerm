@@ -67,6 +67,10 @@ type AccountCleanupPrepareFunc func(ctx context.Context, ownerID, cleanupID stri
 // disabled and every row it owns is removed afterwards.
 type AccountPurgeFunc func(ctx context.Context, ownerID string) error
 
+// AccountStopFunc ends everything that runs for an account outside its requests, deletes nothing and returns what it
+// could not stop.
+type AccountStopFunc func(ctx context.Context, ownerID string) error
+
 type Config struct {
 	Options    Options
 	Dispatcher *ipc.Dispatcher
@@ -105,6 +109,8 @@ type Config struct {
 	AccountCleanupPrepare AccountCleanupPrepareFunc
 	// AccountPurge stops an account's live server-side state when an administrator deletes it; nil skips it.
 	AccountPurge AccountPurgeFunc
+	// AccountStop ends what runs for an account in the background; StopAccount calls it.
+	AccountStop AccountStopFunc
 	// MCP is served at /mcp when the server has accounts and is not sync-only; nil serves no MCP endpoint.
 	MCP MCPService
 	// ForwardTargetsChanged is called after the administrator changes the remote forward target settings; nil
@@ -142,6 +148,7 @@ type Server struct {
 	handler               http.Handler
 	logger                *slog.Logger
 	sockets               socketTracker
+	ownerCalls            ownerCalls
 	closeOnce             sync.Once
 	closeErr              error
 	webSocket             WebSocketConfig
@@ -185,6 +192,9 @@ type Server struct {
 	accountCleanup        AccountCleanupFunc
 	accountCleanupPrepare AccountCleanupPrepareFunc
 	accountPurge          AccountPurgeFunc
+	accountStop           AccountStopFunc
+	// stopWait is defaultStopWait outside tests.
+	stopWait time.Duration
 	// mcp is the mounted MCP endpoint; nil without one.
 	mcp MCPService
 	// blobStore is the staging store mounted under /files/blob, purged per owner when an account is deleted.
@@ -373,6 +383,8 @@ func New(config Config) (*Server, error) {
 		accountCleanup:            config.AccountCleanup,
 		accountCleanupPrepare:     config.AccountCleanupPrepare,
 		accountPurge:              config.AccountPurge,
+		accountStop:               config.AccountStop,
+		stopWait:                  defaultStopWait,
 		metrics:                   newServerMetrics(),
 	}
 	if config.Accounts != nil {
@@ -413,7 +425,7 @@ func New(config Config) (*Server, error) {
 		s.stopTranscriptSweep = s.startTranscriptSweep()
 	}
 
-	s.handler = s.metrics.countRequests(s.transportGuard(captureRoute(s.routes(config))))
+	s.handler = s.metrics.countRequests(s.transportGuard(captureRoute(s.encryptedGate(s.routes(config)))))
 	// routes resolved the staging store; expire its abandoned uploads.
 	if s.blobStore != nil && !s.options.SyncOnly {
 		sweepCtx, stop := context.WithCancel(context.Background())
@@ -434,8 +446,8 @@ func New(config Config) (*Server, error) {
 	return s, nil
 }
 
-func (s *Server) routes(config Config) http.Handler {
-	mux := http.NewServeMux()
+func (s *Server) routes(config Config) *routeMux {
+	mux := newRouteMux()
 	mux.HandleFunc("GET /healthz", s.serveHealth)
 	mux.HandleFunc("GET /livez", s.serveLive)
 	s.mountAccountRoutes(mux)

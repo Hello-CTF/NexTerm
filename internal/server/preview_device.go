@@ -174,6 +174,19 @@ func (s *Server) dropDeviceHold(tabID string, hold *deviceHold) {
 	}
 }
 
+// ofOwner returns the terminals held for the account.
+func (h *deviceHolds) ofOwner(ownerID string) map[string]*deviceHold {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	owned := map[string]*deviceHold{}
+	for tabID, hold := range h.holds {
+		if hold.ownerID == ownerID {
+			owned[tabID] = hold
+		}
+	}
+	return owned
+}
+
 // releaseUnlinkedHold releases the hold of tabID when no live link of its owner names it any more.
 func (s *Server) releaseUnlinkedHold(ctx context.Context, tabID string) {
 	unlock := s.deviceHolds.lock(tabID)

@@ -152,7 +152,7 @@ func (s *Server) adminRoutes() []adminRoute {
 	}
 }
 
-func (s *Server) mountAdminRoutes(mux *http.ServeMux) {
+func (s *Server) mountAdminRoutes(mux *routeMux) {
 	for _, route := range s.adminRoutes() {
 		inner := route.handler
 		if route.csrfRequired {
@@ -166,7 +166,7 @@ func (s *Server) mountAdminRoutes(mux *http.ServeMux) {
 	}
 }
 
-func (s *Server) mountAccountRoutes(mux *http.ServeMux) {
+func (s *Server) mountAccountRoutes(mux *routeMux) {
 	if s.accounts == nil {
 		return
 	}
@@ -334,7 +334,7 @@ func (s *Server) writeAccountSession(w http.ResponseWriter, r *http.Request, use
 		return ""
 	}
 	token, session, err := s.accounts.IssueSessionWithMetadata(r.Context(), user.ID, deviceID, account.SessionMetadata{
-		ClientName: sessionClientName(r), Origin: clientIP(r),
+		ClientName: sessionClientName(r), Origin: clientIP(r), NativeApp: declaresNativeApp(r),
 	})
 	if err != nil {
 		writeAccountFailure(w, err)

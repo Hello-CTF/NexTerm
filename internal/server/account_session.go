@@ -155,6 +155,13 @@ func clientIP(r *http.Request) string {
 	return realip.FromRequest(r)
 }
 
+// declaresNativeApp reports whether the client says it is a native app. The desktop and mobile apps send "desktop";
+// the web page sends "browser", or "mobile" on a phone. Unlike sessionClientName it does not guess from the user
+// agent.
+func declaresNativeApp(r *http.Request) bool {
+	return strings.EqualFold(strings.TrimSpace(r.Header.Get("X-NexTerm-Client")), "desktop")
+}
+
 func sessionClientName(r *http.Request) string {
 	switch strings.ToLower(strings.TrimSpace(r.Header.Get("X-NexTerm-Client"))) {
 	case "desktop":
@@ -227,6 +234,10 @@ func (s *Server) accountGuard(next http.Handler) http.Handler {
 		}
 		if token, ok := sessionCookie(r); ok {
 			if identity, err := s.accounts.ValidateSession(r.Context(), token); err == nil {
+				if err := s.bindOwnerCall(r.Context(), identity); err != nil {
+					writeAccountFailure(w, err)
+					return
+				}
 				r = r.WithContext(withAccountIdentity(r.Context(), identity))
 			}
 		}
