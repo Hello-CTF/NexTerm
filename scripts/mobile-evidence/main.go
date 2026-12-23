@@ -710,7 +710,7 @@ var semverPattern = regexp.MustCompile(`^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*
 
 type releaseVersion struct{ core, major, minor, patch, rc string }
 
-var rcPrerelease = regexp.MustCompile(`^rc\.([1-9]\d*)$`)
+var rcPrerelease = regexp.MustCompile(`^rc\.(0|[1-9]\d*)$`)
 
 // parseReleaseVersion mirrors releaseVersionProblem in scripts/lib/semver.mjs: x.y.z or
 // x.y.z-rc.N other than the 0.0.0 placeholder.

@@ -14,6 +14,8 @@ test("versionCode strictly increases rc.1 < rc.2 < rc.10 < final < next core", (
 });
 
 test("versionCode values and bounds", () => {
+  assert.equal(code("1.4.0-rc.0"), 100400000);
+  assert.ok(code("1.4.0-rc.0") > code("1.3.999"));
   assert.equal(code("1.4.0-rc.1"), 100400001);
   assert.equal(code("1.4.0"), 100400099);
   assert.equal(code("20.999.999"), 2099999999);
@@ -21,12 +23,12 @@ test("versionCode values and bounds", () => {
   assert.throws(() => code("21.0.0"), /major/);
   assert.throws(() => code("1.1000.0"), /999/);
   assert.throws(() => code("1.0.1000"), /999/);
-  assert.throws(() => code("1.4.0-rc.99"), /between 1 and 98/);
+  assert.throws(() => code("1.4.0-rc.99"), /between 0 and 98/);
 });
 
 test("only x.y.z and x.y.z-rc.N are release versions", () => {
-  for (const ok of ["1.4.0", "1.4.0-rc.1", "1.4.0-rc.12"]) assert.equal(releaseVersionProblem(ok), null, ok);
-  for (const bad of ["0.0.0", "v1.4.0", "1.4", "1.4.0-beta.1", "1.4.0-alpha", "1.4.0-rc", "1.4.0-rc.0", "1.4.0-rc.01", "1.4.0-rc.1.2", "1.4.0-rc.x", "1.4.0-RC.1"]) {
+  for (const ok of ["1.4.0", "1.4.0-rc.0", "1.4.0-rc.1", "1.4.0-rc.12"]) assert.equal(releaseVersionProblem(ok), null, ok);
+  for (const bad of ["0.0.0", "v1.4.0", "1.4", "1.4.0-beta.1", "1.4.0-alpha", "1.4.0-rc", "1.4.0-rc.01", "1.4.0-rc.1.2", "1.4.0-rc.x", "1.4.0-RC.1"]) {
     assert.notEqual(releaseVersionProblem(bad), null, bad);
     assert.equal(parseReleaseVersion(bad), null, bad);
   }
