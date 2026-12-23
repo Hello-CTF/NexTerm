@@ -133,6 +133,7 @@ vi.mock("../app/JumpPalette", () => ({ JumpPalette: () => null }));
 vi.mock("../app/TakeoverBanner", () => ({ TakeoverBanner: () => null }));
 
 import App from "../app/App";
+import { AuthGate } from "../features/auth/AuthGate";
 import { useUi } from "../app/store";
 import { useAuth } from "../features/auth/store";
 import { SESSION_IDENTITY_CHANGED_EVENT } from "../ipc/authApi";
@@ -180,12 +181,15 @@ let authed = false;
 
 let mounted: MountedView | undefined;
 
+// WebRoot shows the gate next to a workspace that is already running, so a sign-out and the next sign-in in the same
+// page go through these transitions with the app mounted.
 function mountApp(client = new QueryClient({ defaultOptions: { queries: { retry: false } } })): MountedView {
   return mount(
     createElement(
       QueryClientProvider,
       { client },
       createElement(App),
+      createElement(AuthGate),
     ),
   );
 }
@@ -221,10 +225,10 @@ async function logout(): Promise<void> {
   });
 }
 
-// The account gate and the asset tree load through dynamic imports. A cold import transforms the module
+// The asset tree loads through a dynamic import. A cold import transforms the module
 // in real time, which no tick budget bounds under machine load, so warm them before flushUntil counts ticks.
 beforeAll(async () => {
-  await Promise.all([import("../features/auth/AuthGate"), import("../features/explorer/AssetTree")]);
+  await import("../features/explorer/AssetTree");
 });
 
 beforeEach(() => {

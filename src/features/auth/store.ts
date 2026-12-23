@@ -1,11 +1,13 @@
-// In-memory state of the account session and sync DEK. The DEK is never persisted and never leaves memory;
-// the session stores only the HttpOnly cookie (browser-managed); the CSRF token and DEK are memory-only,
-// the CSRF token is refetched via /auth/me after a page refresh, and the DEK must be unlocked again with the password.
+// State of the account session and the sync DEK. The session itself is only the HttpOnly cookie (browser-managed); the
+// CSRF token is memory-only and refetched via /auth/me after a page refresh. The DEK never goes to the server in the
+// clear, but a copy stays in this tab's sessionStorage so that a refresh does not ask for the password again.
+// An end-to-end encrypted account has no DEK here: this page never requests, creates or keeps one for it.
 
 import { create } from "zustand";
 import {
   authApi,
   AuthApiError,
+  isEncryptedSession,
   isMfaChallenge,
   setCsrfToken,
   MFA_ENROLLMENT_REQUIRED_EVENT,
@@ -27,6 +29,7 @@ import {
   type DekEnvelopes,
 } from "./crypto";
 import { DESKTOP, WEB } from "../../ipc/env";
+import { ACCOUNT_ENCRYPTED_EVENT, isEncryptedAccountRefusal, setWorkspaceClosed } from "../../ipc/encryptedAccount";
 import { currentAuthSessionEpoch } from "../../ipc/authSessionEpoch";
 import { createHttpPreferenceStore, registerAccountPreferenceStore } from "../../app/preferences";
 import type { AppError } from "../../ipc/commands";
@@ -37,7 +40,7 @@ import {
   type DeviceSessionCleanupFailure,
 } from "../fleet/deviceSessionCleanup";
 import { t } from "../../i18n";
-import { ownText } from "../../ui/errorText";
+import { ownError, ownText } from "../../ui/errorText";
 
 const ACCOUNTS_OFF_MESSAGE = /--auth=off|Shared workspace mode is active|当前为共享工作区模式/;
 
@@ -50,7 +53,8 @@ function syncPreferenceStore(loggedIn: boolean): void {
   }
 }
 
-export type AuthGateKind = "loading" | "ready" | "setup" | "login" | "reset_required" | "mfa_enroll";
+// "account" is a signed-in end-to-end encrypted account: the page offers account management only, never the workspace.
+export type AuthGateKind = "loading" | "ready" | "account" | "setup" | "login" | "reset_required" | "mfa_enroll";
 
 export interface RecoveryKeyIssue {
   formatted: string;
@@ -67,6 +71,8 @@ export interface PendingMfa {
 interface AuthState {
   status: AccountStatus | null;
   user: AccountUser | null;
+  /** The signed-in account is end-to-end encrypted, whatever the gate shows. */
+  encrypted: boolean;
   dek: Uint8Array | null;
   gate: AuthGateKind;
   /** Recovery key issued by the latest init/register/password change; cleared by the UI after one display. */
@@ -91,12 +97,14 @@ interface AuthState {
   initSuperadmin: (code: string, username: string, password: string) => Promise<void>;
   register: (username: string, password: string, displayName: string) => Promise<void>;
   completeResetRequired: (tempPassword: string, newPassword: string) => Promise<void>;
-  changePassword: (oldPassword: string, newPassword: string) => Promise<RecoveryKeyIssue>;
+  /** Returns the new recovery key, or null for an end-to-end encrypted account, which has none on the server. */
+  changePassword: (oldPassword: string, newPassword: string) => Promise<RecoveryKeyIssue | null>;
   recoveryReset: (username: string, recoveryKey: string, newPassword: string) => Promise<void>;
   unlockDEK: (password: string) => Promise<void>;
   /**
    * Proves the signed-in user knows the account password by opening the account's data key envelope locally; the
    * password never leaves the browser. A data key opened this way is adopted when none was unlocked yet.
+   * An end-to-end encrypted account has no envelope: there only a new sign-in proves the password.
    */
   verifyPassword: (password: string) => Promise<void>;
   lockDEK: () => void;
@@ -133,6 +141,14 @@ function restoreDek(userId: string): Uint8Array | null {
 function clearPersistedDek(userId: string): void {
   try {
     sessionStorage.removeItem(DEK_SESSION_PREFIX + userId);
+  } catch {
+    // Ignore
+  }
+}
+
+function clearAllPersistedDeks(): void {
+  try {
+    for (const key of Object.keys(sessionStorage)) if (key.startsWith(DEK_SESSION_PREFIX)) sessionStorage.removeItem(key);
   } catch {
     // Ignore
   }
@@ -214,12 +230,55 @@ async function fetchAndUnwrapDEK(password: string): Promise<Uint8Array> {
 }
 
 type AuthSet = (partial: Partial<AuthState>) => void;
+type AuthGet = () => AuthState;
+
+// sessionGate is the gate a live session leads to.
+function sessionGate(session: AccountSession): AuthGateKind {
+  if (session.user.state === "reset_required") return "reset_required";
+  if (!session.user.mfa_enabled && session.mfa_required) return "mfa_enroll";
+  return isEncryptedSession(session) ? "account" : "ready";
+}
+
+// enterEncryptedAccount takes over the session of an end-to-end encrypted account and drops every key an earlier
+// ordinary session left in this tab. It returns false for an ordinary account and leaves the state alone.
+function enterEncryptedAccount(set: AuthSet, get: AuthGet, session: AccountSession): boolean {
+  if (!isEncryptedSession(session)) return false;
+  setWorkspaceClosed(true);
+  clearAllPersistedDeks();
+  zeroize(get().dek);
+  set({
+    user: session.user,
+    encrypted: true,
+    dek: null,
+    gate: sessionGate(session),
+    pendingRecoveryKey: null,
+    mfaEnrollmentPassword: null,
+  });
+  syncPreferenceStore(false);
+  return true;
+}
+
+// adoptDek keeps an unlocked data key, unless the account became encrypted while it was being unlocked.
+function adoptDek(set: AuthSet, get: AuthGet, userId: string | undefined, dek: Uint8Array, more: Partial<AuthState> = {}): void {
+  if (get().encrypted) {
+    zeroize(dek);
+    throw encryptedAccountError();
+  }
+  set({ dek, ...more });
+  if (userId) persistDek(userId, dek);
+}
+
+function encryptedAccountError(): Error {
+  return ownError(t("This account is end-to-end encrypted, so the browser has no key for it. Sign in again."));
+}
 
 // finishPasswordLogin is the shared wrap-up after password authentication: record the CSRF token, fetch/init the DEK envelope, and enter the app.
 // An unenrolled session under the mfa_required policy enters the forced enrollment gate (the server has already locked the session to enrollment only).
-async function finishPasswordLogin(set: AuthSet, session: AccountSession, password: string): Promise<void> {
+async function finishPasswordLogin(set: AuthSet, get: AuthGet, session: AccountSession, password: string): Promise<void> {
   setCsrfToken(session.csrf_token, session.session_tag);
-  set({ user: session.user });
+  if (enterEncryptedAccount(set, get, session)) return;
+  setWorkspaceClosed(false);
+  set({ user: session.user, encrypted: false });
   if (session.user.state === "reset_required") {
     set({ gate: "reset_required" });
     return;
@@ -240,14 +299,14 @@ async function finishPasswordLogin(set: AuthSet, session: AccountSession, passwo
     await authApi.dekUpload(built.fields);
     recovery = built.recovery;
   }
-  set({ dek, gate: "ready", ...(recovery ? { pendingRecoveryKey: recovery } : {}) });
-  persistDek(session.user.id, dek);
+  adoptDek(set, get, session.user.id, dek, { gate: "ready", ...(recovery ? { pendingRecoveryKey: recovery } : {}) });
   syncPreferenceStore(true);
 }
 
 export const useAuth = create<AuthState>((set, get) => ({
   status: null,
   user: null,
+  encrypted: false,
   dek: null,
   gate: "loading",
   pendingRecoveryKey: null,
@@ -280,6 +339,7 @@ export const useAuth = create<AuthState>((set, get) => ({
         const sessionEpoch = currentAuthSessionEpoch();
         const session = await authApi.me();
         if (currentAuthSessionEpoch() !== sessionEpoch) return;
+        if (enterEncryptedAccount(set, get, session)) return;
         set({ user: session.user });
         if (session.user.state === "reset_required") {
           set({ gate: "reset_required" });
@@ -299,6 +359,7 @@ export const useAuth = create<AuthState>((set, get) => ({
             const sessionEpoch = currentAuthSessionEpoch();
             const session = await authApi.platformSession();
             if (currentAuthSessionEpoch() !== sessionEpoch) return;
+            if (enterEncryptedAccount(set, get, session)) return;
             set({
               user: session.user,
               gate: session.user.state === "reset_required" ? "reset_required" : "ready",
@@ -340,7 +401,7 @@ export const useAuth = create<AuthState>((set, get) => ({
         });
         return;
       }
-      await finishPasswordLogin(set, result, password);
+      await finishPasswordLogin(set, get, result, password);
       set({ error: get().cleanupError });
     } catch (e) {
       set({ error: toAppError(e) });
@@ -355,7 +416,7 @@ export const useAuth = create<AuthState>((set, get) => ({
     set({ error: null });
     try {
       const session = await authApi.totpLogin(pending.ticket, code);
-      await finishPasswordLogin(set, session, pending.password);
+      await finishPasswordLogin(set, get, session, pending.password);
       set({ pendingMfa: null, error: get().cleanupError });
     } catch (e) {
       set({ error: toAppError(e) });
@@ -372,8 +433,8 @@ export const useAuth = create<AuthState>((set, get) => ({
       const session = await authApi.me();
       const password = get().mfaEnrollmentPassword;
       if (password) {
-        await finishPasswordLogin(set, session, password);
-      } else {
+        await finishPasswordLogin(set, get, session, password);
+      } else if (!enterEncryptedAccount(set, get, session)) {
         setCsrfToken(session.csrf_token, session.session_tag);
         set({ user: session.user, gate: "ready" });
         syncPreferenceStore(true);
@@ -389,7 +450,7 @@ export const useAuth = create<AuthState>((set, get) => ({
     const logoutEpoch = currentAuthSessionEpoch();
     const logoutUserId = get().user?.id;
     const logoutDek = get().dek;
-    const cleanupFailures = WEB ? await cleanupDeviceSessions() : [];
+    const cleanupFailures = WEB && !get().encrypted ? await cleanupDeviceSessions() : [];
     if (currentAuthSessionEpoch() !== logoutEpoch) return;
     let revocationError: unknown = null;
     try {
@@ -402,9 +463,11 @@ export const useAuth = create<AuthState>((set, get) => ({
     if (logoutUserId) clearPersistedDek(logoutUserId);
     zeroize(logoutDek);
     setCsrfToken(null);
+    setWorkspaceClosed(false);
     const error = logoutFailure(cleanupFailures, revocationError);
     set({
       user: null,
+      encrypted: false,
       dek: null,
       gate: get().status?.auth === "on" ? "login" : "ready",
       pendingRecoveryKey: null,
@@ -465,13 +528,29 @@ export const useAuth = create<AuthState>((set, get) => ({
 
   // reset_required (admin reset): the envelope was deleted by the server; issue a brand-new DEK with the new password.
   // changePassword validates the temporary password and upserts the envelope in one transaction; do not dekUpload first (insert-only), or a retry deadlocks on 409 because the envelope already exists.
+  // An end-to-end encrypted account keeps its data and has no envelope here: only the password changes.
   completeResetRequired: async (tempPassword, newPassword) => {
     set({ error: null });
+    if (get().encrypted) {
+      try {
+        await authApi.changePassword({ oldPassword: tempPassword, newPassword });
+        const session = await authApi.me();
+        if (!enterEncryptedAccount(set, get, session)) applySession(session);
+      } catch (e) {
+        set({ error: toAppError(e) });
+        throw e;
+      }
+      return;
+    }
     const dek = generateDEK();
     try {
       const { fields, recovery } = await buildEnvelopes(newPassword, dek);
       await authApi.changePassword({ oldPassword: tempPassword, newPassword, ...fields });
       const session = await authApi.me();
+      if (enterEncryptedAccount(set, get, session)) {
+        zeroize(dek);
+        return;
+      }
       set({ user: session.user, dek, pendingRecoveryKey: recovery });
       if (!session.user.mfa_enabled && session.mfa_required) {
         set({ gate: "mfa_enroll", mfaEnrollmentPassword: newPassword });
@@ -490,12 +569,14 @@ export const useAuth = create<AuthState>((set, get) => ({
   changePassword: async (oldPassword, newPassword) => {
     set({ error: null });
     try {
+      if (get().encrypted) {
+        await authApi.changePassword({ oldPassword, newPassword });
+        return null;
+      }
       const dek = get().dek ?? (await fetchAndUnwrapDEK(oldPassword));
       const { fields, recovery } = await buildEnvelopes(newPassword, dek);
       await authApi.changePassword({ oldPassword, newPassword, ...fields });
-      set({ dek, pendingRecoveryKey: recovery });
-      const userId = get().user?.id;
-      if (userId) persistDek(userId, dek);
+      adoptDek(set, get, get().user?.id, dek, { pendingRecoveryKey: recovery });
       return recovery;
     } catch (e) {
       set({ error: toAppError(e) });
@@ -513,9 +594,13 @@ export const useAuth = create<AuthState>((set, get) => ({
       const { fields, recovery } = await buildEnvelopes(newPassword, dek);
       await authApi.recoveryReset({ username, recoveryKey, newPassword, ...fields });
       await get().login(username, newPassword);
-      set({ pendingRecoveryKey: recovery });
-    } catch (e) {
+      if (!get().encrypted) set({ pendingRecoveryKey: recovery });
+    } catch (cause) {
       zeroize(dek);
+      // The server's text asks for a newer app, which is not what helps here.
+      const e = isEncryptedAccountRefusal(cause as AppError)
+        ? ownError(t("This account is end-to-end encrypted. Set a new password in the NexTerm app with the account key."))
+        : cause;
       set({ error: toAppError(e) });
       throw e;
     }
@@ -524,10 +609,9 @@ export const useAuth = create<AuthState>((set, get) => ({
   unlockDEK: async (password) => {
     set({ error: null });
     try {
+      if (get().encrypted) throw encryptedAccountError();
       const dek = await fetchAndUnwrapDEK(password);
-      set({ dek });
-      const userId = get().user?.id;
-      if (userId) persistDek(userId, dek);
+      adoptDek(set, get, get().user?.id, dek);
     } catch (e) {
       set({ error: toAppError(e) });
       throw e;
@@ -535,14 +619,13 @@ export const useAuth = create<AuthState>((set, get) => ({
   },
 
   verifyPassword: async (password) => {
+    if (get().encrypted) throw encryptedAccountError();
     const dek = await fetchAndUnwrapDEK(password);
     if (get().dek !== null) {
       zeroize(dek);
       return;
     }
-    set({ dek });
-    const userId = get().user?.id;
-    if (userId) persistDek(userId, dek);
+    adoptDek(set, get, get().user?.id, dek);
   },
 
   lockDEK: () => {
@@ -558,28 +641,55 @@ export const useAuth = create<AuthState>((set, get) => ({
   },
 }));
 
+// applySession switches this tab to the account a session answer names: another user, or the same one whose encryption
+// was turned on or off meanwhile. An encrypted account is taken over even when no user was known.
+function applySession(session: AccountSession): void {
+  const state = useAuth.getState();
+  const encrypted = isEncryptedSession(session);
+  const sameUser = state.user?.id === session.user.id;
+  if (sameUser && state.encrypted === encrypted) return;
+  if (state.user && !sameUser) clearPersistedDek(state.user.id);
+  if (encrypted) {
+    enterEncryptedAccount(useAuth.setState, useAuth.getState, session);
+    useAuth.setState({ pendingMfa: null, error: state.cleanupError });
+    return;
+  }
+  if (!state.user) return;
+  zeroize(state.dek);
+  setWorkspaceClosed(false);
+  useAuth.setState({
+    user: session.user,
+    encrypted: false,
+    dek: restoreDek(session.user.id),
+    gate: sessionGate(session),
+    pendingRecoveryKey: null,
+    pendingMfa: null,
+    mfaEnrollmentPassword: null,
+    error: state.cleanupError,
+  });
+  syncPreferenceStore(true);
+}
+
+let modeCheck: Promise<void> | null = null;
+
+/** Asks the server who is signed in and how, and follows a change. A failed request changes nothing by itself. */
+export function recheckAccount(): Promise<void> {
+  modeCheck ??= authApi.me().then(applySession, () => undefined).finally(() => {
+    modeCheck = null;
+  });
+  return modeCheck;
+}
+
 // On session expiry (401), notify the gate to re-login; mounted and listened to by AuthGate in appMain.tsx.
 if (typeof window !== "undefined") {
   window.addEventListener(SESSION_IDENTITY_CHANGED_EVENT, (event) => {
     const session = (event as CustomEvent<AccountSession>).detail;
-    if (!session?.user) return;
+    if (session?.user) applySession(session);
+  });
+  // The server refused something because the account is encrypted, and this tab did not know.
+  window.addEventListener(ACCOUNT_ENCRYPTED_EVENT, () => {
     const state = useAuth.getState();
-    if (!state.user || state.user.id === session.user.id) return;
-    clearPersistedDek(state.user.id);
-    zeroize(state.dek);
-    const nextGate = session.user.state === "reset_required"
-      ? "reset_required"
-      : (!session.user.mfa_enabled && session.mfa_required ? "mfa_enroll" : "ready");
-    useAuth.setState({
-      user: session.user,
-      dek: restoreDek(session.user.id),
-      gate: nextGate,
-      pendingRecoveryKey: null,
-      pendingMfa: null,
-      mfaEnrollmentPassword: null,
-      error: state.cleanupError,
-    });
-    syncPreferenceStore(true);
+    if (!state.encrypted && (state.user || state.gate === "ready")) void recheckAccount();
   });
   window.addEventListener(SESSION_EXPIRED_EVENT, () => {
     const state = useAuth.getState();
@@ -587,7 +697,8 @@ if (typeof window !== "undefined") {
       clearPersistedDek(state.user.id);
       zeroize(state.dek);
       setCsrfToken(null);
-      useAuth.setState({ user: null, dek: null, gate: state.status?.auth === "on" ? "login" : "ready", pendingMfa: null, mfaEnrollmentPassword: null });
+      setWorkspaceClosed(false);
+      useAuth.setState({ user: null, encrypted: false, dek: null, gate: state.status?.auth === "on" ? "login" : "ready", pendingMfa: null, mfaEnrollmentPassword: null });
       syncPreferenceStore(false);
     }
   });

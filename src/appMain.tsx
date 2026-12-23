@@ -3,6 +3,7 @@ import React, { lazy } from "react";
 import ReactDOM from "react-dom/client";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import App from "./app/App";
+import { WebRoot } from "./app/WebRoot";
 import { registerPreviewIntegrations } from "./features/browser/registerPreviewIntegrations";
 import "./styles.css";
 import { listenEvent, EVENTS, EventVersionGate, type AINotificationEvent, type AppErrorEvent, type ConnectProgressEvent, type HelperProgressEvent, type SessionStatusEvent, type TerminalExitEvent } from "./ipc/events";
@@ -148,7 +149,9 @@ function wireDesktopShell(): void {
   installDisabledReasonTap();
 }
 
-async function bootstrapApp(): Promise<void> {
+// startWorkspace connects the page to the backend's workspace. In the browser it runs only after the account state is
+// known, because the server closes the workspace to an end-to-end encrypted account.
+async function startWorkspace(): Promise<void> {
   wireDesktopShell();
   registerPreviewIntegrations();
   void wireMobileInsets();
@@ -162,9 +165,13 @@ async function bootstrapApp(): Promise<void> {
     if (os === "windows") setLocalWindowsBuild(await systemApi.windowsBuild());
   } catch {
   }
+}
+
+async function bootstrapApp(): Promise<void> {
+  if (!WEB) await startWorkspace();
   mount(
     <QueryClientProvider client={queryClient}>
-      <App />
+      {WEB ? <WebRoot startWorkspace={startWorkspace} workspace={<App />} /> : <App />}
     </QueryClientProvider>,
   );
 }

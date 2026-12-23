@@ -11,21 +11,12 @@ import { promptUpdateIfNeeded } from "../updatePrompt";
 import { listenEvent } from "../../ipc/events";
 import { onAssetDataChanged } from "../../ipc/assetEvents";
 import { emitShellSyncStatus } from "../syncEvents";
-import { TRANSPORT, WEB } from "../../ipc/env";
+import { TRANSPORT } from "../../ipc/env";
 import { registerPromptHandler, registerDialogHandlers, registerDialogEpochSource, type ChoiceResult } from "../../ui/dialogs";
 import { t } from "../../i18n";
 
 export function dialogLevelForKind(kind?: string): "info" | "warning" {
   return kind === "info" ? "info" : "warning";
-}
-
-// useWebAuthRefresh refreshes the browser account state once the shell mounts.
-export function useWebAuthRefresh(): void {
-  useEffect(() => {
-    if (WEB) {
-      void import("../../features/auth/store").then((m) => m.useAuth.getState().refresh());
-    }
-  }, []);
 }
 
 // useAppDialogHandlers routes the ui/dialogs prompt, ask, confirm, message and choose calls to the in-app dialog host.

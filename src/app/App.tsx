@@ -8,7 +8,7 @@ import { useBackgroundSessionsAccess } from "../features/terminal/backgroundSess
 import { ErrorBoundary } from "../ui/ErrorBoundary";
 import { useShellLayout } from "./shell";
 import { singlePaneFor } from "./shell/shellMode";
-import { useAppBootEffects, useAppDialogHandlers, useWebAuthRefresh } from "./shell/AppBootEffects";
+import { useAppBootEffects, useAppDialogHandlers } from "./shell/AppBootEffects";
 import type { JumpScope } from "./JumpPalette";
 import { useTabRecencyTracker } from "./jump/tabRecency";
 import { aiToastPlacement, useAiToastInset, useKeysToolbarHeight } from "./shell/chromeInsets";
@@ -99,7 +99,6 @@ function AppShell() {
     reconcileDeletedTargets(assetsQuery.data, accountEpoch);
   }, [assetsQuery.data, accountEpoch, reconcileDeletedTargets]);
   const sync = useSyncStatusSummary(vaultLocked);
-  useWebAuthRefresh();
 
   const layout = useShellLayout();
   const { viewport, overlaySidebars } = layout;
