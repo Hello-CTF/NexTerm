@@ -3018,6 +3018,7 @@
   "This device is set to always use the relay": "Cet appareil est configuré pour toujours utiliser le relais",
   "This device is unavailable": "Cet appareil n'est pas disponible",
   "This device runs with the NexTerm desktop app and does not use an auto-start service": "Cet appareil s'exécute avec l'application de bureau NexTerm et n'utilise pas de service de démarrage automatique",
+  "This device signed in before the server was updated. Sign in again in the sync settings, then repeat this step.": "Cet appareil s'est connecté avant la mise à jour du serveur. Reconnectez-vous dans les paramètres de synchronisation, puis recommencez cette étape.",
   "This device was removed from the end-to-end encrypted account. Sync has stopped; the data on this device is kept.": "Cet appareil a été retiré du compte chiffré de bout en bout. La synchronisation est arrêtée ; les données de cet appareil sont conservées.",
   "This end-to-end encrypted account was changed by a newer version of NexTerm. Update NexTerm on this device.": "Ce compte chiffré de bout en bout a été modifié par une version plus récente de NexTerm. Mettez NexTerm à jour sur cet appareil.",
   "This endpoint does not provide speech transcription (HTTP %d). Make sure the service supports /audio/transcriptions and check the model name.": "Cette API ne propose pas de transcription vocale (HTTP %d). Vérifiez que le service prend en charge /audio/transcriptions et contrôlez le nom du modèle",

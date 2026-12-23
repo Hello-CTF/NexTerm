@@ -13,6 +13,16 @@ import (
 // recognizes both errors by the words "end-to-end encrypted" (src/ipc/encryptedAccount.ts) and then asks for the mode.
 var ErrE2EEServerClosed = ipc.NewError(ipc.CodeForbidden, msg.T("This feature is not available on the server for an end-to-end encrypted account. Use the NexTerm app instead."))
 
+// SessionNotNative is the reason in the detail of a refusal that only a session of a native app would not get. Servers
+// up to 2.0 did not record what a session belongs to, so an app that gets it signs in again. It changes nothing for the
+// session that is refused.
+const SessionNotNative = "session_not_native"
+
+// ForNativeSessions marks a refusal with SessionNotNative.
+func ForNativeSessions(refusal *ipc.Error) *ipc.Error {
+	return refusal.WithDetail(map[string]any{"reason": SessionNotNative})
+}
+
 // RefuseEncrypted returns ErrE2EEServerClosed when the account is encrypted. Everything that acts for an account
 // without a login session (jobs, tokens, links, reconnects) asks it before it starts. A failed read refuses too.
 func (a *Accounts) RefuseEncrypted(ctx context.Context, userID string) error {

@@ -3018,6 +3018,7 @@
   "This device is set to always use the relay": "Это устройство настроено всегда использовать ретранслятор",
   "This device is unavailable": "Текущее устройство недоступно",
   "This device runs with the NexTerm desktop app and does not use an auto-start service": "Это устройство работает вместе с настольным приложением NexTerm и не использует службу автозапуска",
+  "This device signed in before the server was updated. Sign in again in the sync settings, then repeat this step.": "Это устройство выполнило вход до обновления сервера. Войдите снова в настройках синхронизации, затем повторите этот шаг.",
   "This device was removed from the end-to-end encrypted account. Sync has stopped; the data on this device is kept.": "Это устройство удалено из учётной записи со сквозным шифрованием. Синхронизация остановлена; данные на этом устройстве сохранены.",
   "This end-to-end encrypted account was changed by a newer version of NexTerm. Update NexTerm on this device.": "Эта учётная запись со сквозным шифрованием изменена более новой версией NexTerm. Обновите NexTerm на этом устройстве.",
   "This endpoint does not provide speech transcription (HTTP %d). Make sure the service supports /audio/transcriptions and check the model name.": "Этот интерфейс не поддерживает транскрипцию речи (HTTP %d); убедитесь, что служба поддерживает /audio/transcriptions, и проверьте имя модели",

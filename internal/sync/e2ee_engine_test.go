@@ -1849,3 +1849,20 @@ func TestE2EENewcomerOnAnOlderServer(t *testing.T) {
 		t.Fatalf("link = %+v", result)
 	}
 }
+
+func TestE2EERenewingNeedsAPassword(t *testing.T) {
+	ctx := context.Background()
+	w := newE2EEWorld(t)
+	a := w.newcomer(t)
+	session := a.engine.cachedSession(w.config())
+	w.takeRequests()
+	config := w.config()
+	config.Password = ""
+	refusal := &sessionNotNative{account.ErrE2EEServerClosed}
+	if err := a.engine.renewSession(ctx, config, session, refusal); !hasReason(err, E2EEReasonSignInAgain) {
+		t.Fatalf("renew = %v", err)
+	}
+	if paths := w.takePaths(); len(paths) != 0 || a.engine.cachedSession(w.config()) != session {
+		t.Fatalf("requests = %v, or the session is gone", paths)
+	}
+}

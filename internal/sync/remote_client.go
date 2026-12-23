@@ -19,6 +19,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/Hello-CTF/NexTerm/internal/account"
 	"github.com/Hello-CTF/NexTerm/internal/ipc"
 	"github.com/Hello-CTF/NexTerm/internal/msg"
 	"github.com/Hello-CTF/NexTerm/internal/netproxy"
@@ -56,6 +57,51 @@ type remoteClient struct {
 	userID string
 	// encrypted says that the client belongs to an encrypted session.
 	encrypted atomic.Bool
+	// renewal says what became of signing in again for a sessionNotNative refusal.
+	renewal atomic.Int32
+	// unrenewed is the last failure to renew the session that says nothing about the password.
+	unrenewed atomic.Pointer[renewalFailure]
+}
+
+type renewalFailure struct {
+	at  time.Time
+	err error
+}
+
+// renewalPause is the time between two attempts after such a failure. All devices of a user renew their sessions right
+// after the upgrade of the server, which limits sign-ins.
+const renewalPause = time.Minute
+
+// recentFailure returns the failure within renewalPause, if any.
+func (c *remoteClient) recentFailure() *renewalFailure {
+	if failure := c.unrenewed.Load(); failure != nil && time.Since(failure.at) < renewalPause {
+		return failure
+	}
+	return nil
+}
+
+// errSignInLater marks an answer to a sign-in that says nothing about the password: too many attempts, or an error of
+// the server or of something in front of it.
+var errSignInLater = errors.New("sync: the server does not take sign-ins now")
+
+const (
+	// renewalOpen: not tried for this session.
+	renewalOpen int32 = iota
+	// renewalDone: this session is the result, so another refusal has a different reason.
+	renewalDone
+	// renewalNeedsUser: the saved password is not enough.
+	renewalNeedsUser
+)
+
+// sessionNotNative is the refusal of a session that the server does not know as one of a native app, because it was
+// issued by a server up to 2.0, which did not record it. Signing in again solves it; see Engine.renewSession.
+type sessionNotNative struct{ error }
+
+func (e *sessionNotNative) Unwrap() error { return e.error }
+
+func isSessionNotNative(err error) bool {
+	var refused *sessionNotNative
+	return errors.As(err, &refused)
 }
 
 // errWebPage marks an answer that was a web page instead of data. A server up to 2.0 answers an unknown GET so.
@@ -585,12 +631,18 @@ func (c *remoteClient) doOnce(request *http.Request, out any, csrf bool) (int, h
 			Error *ipc.Error `json:"error"`
 		}
 		if err := json.Unmarshal(raw, &failure); err == nil && failure.Error != nil {
+			if detail, ok := failure.Error.Detail.(map[string]any); ok && response.StatusCode == http.StatusForbidden && detail["reason"] == account.SessionNotNative {
+				return 0, nil, nil, &sessionNotNative{ipc.NewError(failure.Error.Code, failure.Error.Message)}
+			}
 			return response.StatusCode, response.Header, failure.Error, nil
 		}
 		return response.StatusCode, response.Header, nil, nil
 	}
 	if out != nil {
 		if err := json.Unmarshal(raw, out); err != nil {
+			if mediaType, _, _ := mime.ParseMediaType(response.Header.Get("Content-Type")); mediaType == "text/html" {
+				err = errors.Join(errWebPage, err)
+			}
 			return 0, nil, nil, ipc.WrapError(ipc.CodeInternal, invalidResponseMessage(response.Header.Get("Content-Type")), err)
 		}
 	}
@@ -620,6 +672,10 @@ func remoteStatusError(status int, rpcErr *ipc.Error) error {
 }
 
 func accountRouteError(response *http.Response) error {
+	var cause error
+	if response.StatusCode == http.StatusTooManyRequests || response.StatusCode >= http.StatusInternalServerError {
+		cause = errSignInLater
+	}
 	raw, err := io.ReadAll(io.LimitReader(response.Body, 1<<20))
 	if err != nil {
 		return ipc.WrapError(ipc.CodeDisconnected, msg.T("Failed to read the remote sign-in response"), err)
@@ -628,9 +684,9 @@ func accountRouteError(response *http.Response) error {
 		Error *ipc.Error `json:"error"`
 	}
 	if err := json.Unmarshal(raw, &failure); err == nil && failure.Error != nil {
-		return ipc.NewError(failure.Error.Code, msg.Sprintf("Remote sign-in failed: %s", failure.Error.Message))
+		return ipc.WrapError(failure.Error.Code, msg.Sprintf("Remote sign-in failed: %s", failure.Error.Message), cause)
 	}
-	return ipc.NewError(ipc.CodeForbidden, msg.T("Remote sign-in failed"))
+	return ipc.WrapError(ipc.CodeForbidden, msg.T("Remote sign-in failed"), cause)
 }
 
 func normalizeBase(raw string) (string, error) {
@@ -643,9 +699,6 @@ func normalizeBase(raw string) (string, error) {
 	if (scheme != "http" && scheme != "https") || parsed.Host == "" {
 		return "", ipc.NewError(ipc.CodeBadParam, msg.T("A sync link must explicitly use http:// or https:// and include a host name"))
 	}
-			if mediaType, _, _ := mime.ParseMediaType(response.Header.Get("Content-Type")); mediaType == "text/html" {
-				err = errors.Join(errWebPage, err)
-			}
 	if parsed.User != nil || parsed.RawQuery != "" || parsed.Fragment != "" || parsed.ForceQuery {
 		return "", ipc.NewError(ipc.CodeBadParam, msg.T("A sync link cannot contain user info, query parameters or a fragment"))
 	}

@@ -3018,6 +3018,7 @@
   "This device is set to always use the relay": "该设备已设置为始终使用中转",
   "This device is unavailable": "当前设备不可用",
   "This device runs with the NexTerm desktop app and does not use an auto-start service": "该设备随 NexTerm 桌面应用运行，不使用自启动服务",
+  "This device signed in before the server was updated. Sign in again in the sync settings, then repeat this step.": "此设备是在服务器更新之前登录的。请在同步设置中重新登录，然后重试此步骤。",
   "This device was removed from the end-to-end encrypted account. Sync has stopped; the data on this device is kept.": "此设备已从端到端加密账号中移除。同步已停止，此设备上的数据均已保留。",
   "This end-to-end encrypted account was changed by a newer version of NexTerm. Update NexTerm on this device.": "此端到端加密账号已被更新版本的 NexTerm 更改。请在此设备上更新 NexTerm。",
   "This endpoint does not provide speech transcription (HTTP %d). Make sure the service supports /audio/transcriptions and check the model name.": "该接口不提供语音转写（HTTP %d），请确认服务支持 /audio/transcriptions 并检查模型名",

@@ -184,6 +184,9 @@ func (s *Server) encryptedGate(mux *routeMux) http.Handler {
 			closure, err := s.accounts.SessionClosure(r.Context(), token)
 			if err == nil && closure == account.SessionClosed || closure == account.SessionNativeOnly && policy != routeNative {
 				err = account.ErrE2EEServerClosed
+				if closure == account.SessionClosed && policy == routeNative {
+					err = account.ForNativeSessions(account.ErrE2EEServerClosed)
+				}
 			}
 			if err != nil {
 				r.Pattern = pattern

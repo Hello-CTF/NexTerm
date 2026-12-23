@@ -319,8 +319,7 @@ func (a *encryptedAccount) refresh(ctx context.Context, config RemoteConfig) err
 	if err := a.advance(ctx, answer, pin, manifest, false); err != nil {
 		return err
 	}
-	a.nameSession(ctx, answer.last.SessionID, answer.last.SessionMember)
-	return nil
+	return a.nameSession(ctx, answer.last.SessionID, answer.last.SessionMember)
 }
 
 // proveDisabled looks for the signed end of encryption when the server calls the account ordinary. The request holds

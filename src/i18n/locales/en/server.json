@@ -3018,6 +3018,7 @@
   "This device is set to always use the relay": "This device is set to always use the relay",
   "This device is unavailable": "This device is unavailable",
   "This device runs with the NexTerm desktop app and does not use an auto-start service": "This device runs with the NexTerm desktop app and does not use an auto-start service",
+  "This device signed in before the server was updated. Sign in again in the sync settings, then repeat this step.": "This device signed in before the server was updated. Sign in again in the sync settings, then repeat this step.",
   "This device was removed from the end-to-end encrypted account. Sync has stopped; the data on this device is kept.": "This device was removed from the end-to-end encrypted account. Sync has stopped; the data on this device is kept.",
   "This end-to-end encrypted account was changed by a newer version of NexTerm. Update NexTerm on this device.": "This end-to-end encrypted account was changed by a newer version of NexTerm. Update NexTerm on this device.",
   "This endpoint does not provide speech transcription (HTTP %d). Make sure the service supports /audio/transcriptions and check the model name.": "This endpoint does not provide speech transcription (HTTP %d). Make sure the service supports /audio/transcriptions and check the model name.",
