@@ -754,11 +754,10 @@ func (r *Resolver) probeRunningBinaries(ctx context.Context, host Host, location
 }
 
 // logRejectedHelper records, once per cause and ensure cycle, why a binary did not reach the helper that runs on the
-// host. The directories are left out, because they can name the account.
+// host.
 func logRejectedHelper(ctx context.Context, location deploymentLocation, binary string, cause error) {
 	name := remoteTargetBase(location.target, binary)
-	reason := strings.ReplaceAll(cause.Error(), binary, name)
-	reason = strings.ReplaceAll(reason, location.target.DataRoot, "<data root>")
+	reason := ErrorClass(cause)
 	if !cycleCacheFrom(ctx).firstReport(binary + "\x00" + reason) {
 		return
 	}

@@ -221,7 +221,7 @@ func (r *Resolver) ResolveDurable(ctx context.Context, transport base.Transport)
 	}
 	daemon, err := r.EnsureDaemon(ctx, client)
 	if err != nil {
-		return nil, err
+		return nil, classifiedError{err}
 	}
 	// An update that found another one running is tried again too: the other one may not finish.
 	if daemon.Update.WaitingForIdle || daemon.Update.DeferReason == DeferLocked {

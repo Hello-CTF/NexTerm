@@ -678,6 +678,8 @@ func StageUploadLimited(ctx context.Context, host Host, target Target, source Up
 		if !errors.Is(err, fs.ErrExist) {
 			return "", transferError(TransferStagePrepare, lock, err)
 		}
+		// Another install won the lock that was released here: what is left on the host may be its work.
+		tookOver = false
 		exists, existsErr := host.Exists(ctx, lock)
 		if existsErr != nil {
 			return "", transferError(TransferStagePrepare, lock, existsErr)
@@ -688,7 +690,7 @@ func StageUploadLimited(ctx context.Context, host Host, target Target, source Up
 		// An install that lost its connection cannot remove its lock, which would then block every later install.
 		if time.Since(staleCheckedAt) >= installLockStaleCheckEvery {
 			staleCheckedAt = time.Now()
-			if releaseStaleInstallLock(ctx, host, target, paths.BinDir, lock) || watch.releaseInterrupted(ctx, host, target, paths.BinDir, lock, source.Digest) {
+			if releaseStaleInstallLock(ctx, host, target, paths.BinDir, lock) || watch.releaseInterrupted(ctx, host, target, paths.BinDir, lock, targetPath, source.Digest) {
 				tookOver = true
 				continue
 			}
@@ -699,9 +701,14 @@ func StageUploadLimited(ctx context.Context, host Host, target Target, source Up
 		case <-time.After(installLockPollEvery):
 		}
 	}
+	created := lockCreated(ctx, host, lock)
 	defer func() {
 		cleanupCtx, cancel := context.WithTimeout(context.Background(), probeTimeout)
 		defer cancel()
+		if now := lockCreated(cleanupCtx, host, lock); !created.IsZero() && !now.IsZero() && !now.Equal(created) {
+			// This install stood still for so long that another one took over; the lock is the other one's now.
+			return
+		}
 		if err := host.Delete(cleanupCtx, lock, true); err != nil && !errors.Is(err, fs.ErrNotExist) {
 			retErr = errors.Join(retErr, transferError(TransferStageCleanupLock, lock, err))
 		}
@@ -824,6 +831,17 @@ func hostModTime(ctx context.Context, host any, path string) (time.Time, error) 
 	return timed.ModTime(ctx, path)
 }
 
+// lockCreated tells one holder's lock from the next one's: nothing is ever written into the lock directory, and a lock
+// is taken over only minutes after its creation. The host's time is cut to seconds, which is what every host reports;
+// it is zero when the host cannot tell.
+func lockCreated(ctx context.Context, host Host, lock string) time.Time {
+	created, err := hostModTime(ctx, host, lock)
+	if err != nil {
+		return time.Time{}
+	}
+	return created.Truncate(time.Second)
+}
+
 // releaseStaleInstallLock removes an install lock older than installLockStaleAfter and reports whether it did. The
 // age is measured on the host's clock: a probe directory created now gives the host's current time, so clock skew
 // between this machine and the host cannot make a live lock look stale. Any failure keeps the lock.
@@ -870,37 +888,41 @@ func partialPattern(binDir, digest string) string {
 	return quoteShell(binDir+"/.nexterm-helper-"+strings.ToLower(digest)+".") + "*"
 }
 
-// releaseInterrupted removes the lock once an unfinished partial file has not changed for installLockQuietAfter and
-// reports whether it did. A complete partial file is being verified, which changes nothing and can take long, and an
-// install without one may be hashing the installed helper: both keep the lock. So does a Windows host, where the
-// listed size of a file that is still open lags behind; there only the age of the lock counts.
-func (w *installLockWatch) releaseInterrupted(ctx context.Context, host Host, target Target, binDir, lock, digest string) bool {
+// releaseInterrupted removes the lock once nothing has changed for installLockQuietAfter while the upload is unfinished
+// or has not begun, and reports whether it did. A complete partial file is being verified, which changes nothing and
+// can take long, and with the helper installed its content may be hashed: both keep the lock. So does a Windows host,
+// where the listed size of a file that is still open lags behind; there only the age of the lock counts.
+func (w *installLockWatch) releaseInterrupted(ctx context.Context, host Host, target Target, binDir, lock, helper, digest string) bool {
 	if target.GOOS == "windows" || w.size <= 0 {
 		return false
 	}
-	list := "LC_ALL=C ls -dlni " + quoteShell(lock) + " " + partialPattern(binDir, digest) + " 2>/dev/null"
+	// One line, because csh rejects a quoted string with a line break.
+	list := "LC_ALL=C ls -dlni " + quoteShell(lock) + " " + partialPattern(binDir, digest) + ` 2>/dev/null | tr "\n" "|"`
 	listing, _, err := host.Run(ctx, "sh -c "+quoteShell(list), probeTimeout)
 	if err != nil {
 		return false
 	}
-	listing = strings.TrimRight(listing, "\n")
+	listing = strings.TrimSpace(listing)
 	if listing != w.listing || w.since.IsZero() {
 		w.listing, w.since = listing, time.Now()
 		return false
 	}
-	if time.Since(w.since) < installLockQuietAfter || !unfinishedPartial(listing, w.size) {
+	if time.Since(w.since) < installLockQuietAfter || !interruptedListing(listing, lock, w.size) {
 		return false
 	}
 	// Another waiting install may have taken the lock over since: it is removed only if the listing is still the same.
-	remove := "[ \"$(" + list + ")\" = " + quoteShell(listing) + " ] && rmdir " + quoteShell(lock) + " && echo removed"
+	remove := "if test -e " + quoteShell(helper) + "; then :; elif test \"$(" + list + ")\" = " + quoteShell(listing) + "; then rmdir " + quoteShell(lock) + " && echo removed; fi"
 	output, code, err := host.Run(ctx, "sh -c "+quoteShell(remove), probeTimeout)
 	return err == nil && code == 0 && strings.TrimSpace(output) == "removed"
 }
 
-// unfinishedPartial reports whether the ls -dlni listing has partial files and none of them holds size bytes yet.
-func unfinishedPartial(listing string, size int64) bool {
-	found := false
-	for _, line := range strings.Split(listing, "\n") {
+// interruptedListing reports whether listing, the ls -dlni lines joined with "|", shows the lock and no partial file
+// that holds size bytes already.
+func interruptedListing(listing, lock string, size int64) bool {
+	if !strings.Contains(listing, " "+lock+"|") {
+		return false
+	}
+	for _, line := range strings.Split(listing, "|") {
 		if !strings.HasSuffix(line, ".partial") && !strings.HasSuffix(line, ".partial.gz") {
 			continue
 		}
@@ -913,9 +935,8 @@ func unfinishedPartial(listing string, size int64) bool {
 		if err != nil || length >= size {
 			return false
 		}
-		found = true
 	}
-	return found
+	return true
 }
 
 // removeOrphanedPartials deletes what the install whose lock was taken over left behind. The caller holds the lock, so
