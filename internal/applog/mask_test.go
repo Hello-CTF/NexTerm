@@ -3,6 +3,8 @@ package applog
 import (
 	"bytes"
 	"errors"
+	"io"
+	"log"
 	"log/slog"
 	"strings"
 	"testing"
@@ -64,5 +66,37 @@ func TestAFailureWhileMaskingDropsTheValue(t *testing.T) {
 	slog.New(&maskHandler{next: slog.NewTextHandler(&out, nil)}).Info("text 203.0.113.9", "a", "203.0.113.9") // no masker: every use panics
 	if strings.Contains(out.String(), "203.0") || !strings.Contains(out.String(), logmask.Failed) {
 		t.Fatalf("got %s", out.String())
+	}
+}
+
+func TestOnlyLibraryOutputLosesOneWordNamesInMessages(t *testing.T) {
+	logger, err := NewLogger(platform.NewPaths(t.TempDir()), io.Discard)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer logger.Close()
+	masker := logmask.New(logmask.Options{})
+	masker.SetNames([]logmask.Name{{Kind: "asset", Value: "page"}, {Kind: "host", Value: "buildhost"}})
+	var tee bytes.Buffer
+	defer logger.AttachDebugTee(&tee, masker)()
+	previous, flags, writer := slog.Default(), log.Flags(), log.Writer()
+	defer func() {
+		slog.SetDefault(previous)
+		log.SetFlags(flags)
+		log.SetOutput(writer)
+	}()
+	slog.SetDefault(logger.Logger)
+
+	slog.Info("page loaded", "error", "page is gone")
+	if got := tee.String(); !strings.Contains(got, `msg="page loaded" error="<asset-1> is gone"`) {
+		t.Errorf("own message: %s", got)
+	}
+	server := LibraryLog(logger.With("component", "http"), slog.LevelWarn)
+	for name, print := range map[string]func(string, ...any){"log": log.Printf, "ErrorLog": server.Printf} {
+		tee.Reset()
+		print("panic serving %s", "buildhost")
+		if got := tee.String(); !strings.Contains(got, "panic serving <host-1>") {
+			t.Errorf("%s: %s", name, got)
+		}
 	}
 }
