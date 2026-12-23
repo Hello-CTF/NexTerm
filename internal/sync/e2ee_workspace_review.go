@@ -55,9 +55,13 @@ func workspaceReviewFields(objects []E2EEWorkspaceObject) (fields []E2EEWorkspac
 				}
 			}
 		case KindStateRule:
+			// An enabled rule works at once: it decides what the app says about a session, and can offer to type something.
 			var rule stateRuleObject
-			_ = json.Unmarshal(object.Payload, &rule)
-			add("keys", rule.Keys)
+			if json.Unmarshal(object.Payload, &rule) == nil && rule.Enabled {
+				add("pattern", rule.Pattern)
+				add("state", rule.State)
+				add("keys", rule.Keys)
+			}
 		case KindSkill:
 			// A skill of the app that says something else, or that is off, changes what the user already relies on.
 			var skill skillObject

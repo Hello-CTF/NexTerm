@@ -186,6 +186,7 @@ func (p *Profile) UnmarshalJSON(data []byte) error {
 		Privacy provider.PrivacyOverride `json:"privacy"`
 
 		UpdatedAt int64 `json:"updatedAt"`
+		Received  bool  `json:"received"`
 	}
 	if err := json.Unmarshal(data, &wire); err != nil {
 		return err
@@ -217,6 +218,7 @@ func (p *Profile) UnmarshalJSON(data []byte) error {
 	p.CircuitCooldownSeconds = wire.CircuitCooldownSeconds
 	p.Privacy = wire.Privacy
 	p.UpdatedAt = wire.UpdatedAt
+	p.Received = wire.Received
 	return nil
 }
 

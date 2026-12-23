@@ -60,11 +60,6 @@ type baseChatModelClient interface {
 
 func activeProfileModel(manager *profiles.Manager) ModelFactory {
 	return func(ctx context.Context) (model.BaseChatModel, uint64, error) {
-		if _, ok, err := manager.ActiveProfile(ctx); err != nil {
-			return nil, 0, err
-		} else if !ok {
-			return nil, 0, msg.New("No active AI model configured")
-		}
 		client, err := manager.ActiveClient(ctx)
 		if err != nil {
 			return nil, 0, err

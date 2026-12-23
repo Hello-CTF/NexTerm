@@ -99,6 +99,13 @@ type unlockListenerSource interface {
 	AddUnlockListener(listener func())
 }
 
+// notChosenError is ErrNoActiveProfile for a device that has models, but only received ones.
+type notChosenError struct{ error }
+
+func (notChosenError) Is(target error) bool { return target == ErrNoActiveProfile }
+
+var errNotChosen = notChosenError{msg.New("A model has to be chosen on this device: the ones here came from your encrypted account. Enable one in Settings first")}
+
 type loadResult struct {
 	state     state
 	needsSave bool
@@ -227,7 +234,11 @@ func (m *Manager) ActiveClient(ctx context.Context, options ...provider.Option) 
 	}
 	m.mu.RLock()
 	profile, ok := entry.state.active()
+	received := len(entry.state.Profiles) > 0
 	m.mu.RUnlock()
+	if !ok && received {
+		return nil, errNotChosen
+	}
 	if !ok {
 		return nil, ErrNoActiveProfile
 	}

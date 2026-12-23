@@ -950,6 +950,45 @@ func TestReferencesAreFilledOnlyIntoTheSameVersion(t *testing.T) {
 	if row, err := device.db.AssetGet(ctx, host); err != nil || !sameReference(row.PendingGroupID, &group) {
 		t.Fatalf("%+v, %v", row, err)
 	}
+	// Local data can get an owner, when the user signs in, without a new time.
+	if err := device.engine.eachPendingReference(ctx, func(_, _ string, _ map[string]reference, row pendingRow) error {
+		if err := device.db.GORM().Exec("UPDATE asset SET owner_id = 'somebody' WHERE id = ?", host).Error; err != nil {
+			return err
+		}
+		if changed, err := row.update(map[string]any{"pending_group_id": nil}); err != nil || changed {
+			t.Errorf("written into the row of another owner: %v, %v", changed, err)
+		}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// Only an object that got a reference back is compared with the account once more.
+func TestReferencesThatEndNeedNoSecondLook(t *testing.T) {
+	ctx := context.Background()
+	device := newTestDevice(t)
+	group, arrived, ended, filled := ids.New(), ids.New(), ids.New(), ids.New()
+	putDeviceGroup(t, device, arrived, nil, "arrived", 100)
+	putDeviceAsset(t, device, store.AssetRow{ID: ended, PendingGroupID: &group, Kind: "ssh", Name: "ended", CreatedAt: 100, UpdatedAt: 100})
+	putDeviceAsset(t, device, store.AssetRow{ID: filled, PendingGroupID: &arrived, Kind: "ssh", Name: "filled", CreatedAt: 100, UpdatedAt: 100})
+	if err := device.engine.syncTombstonePut(ctx, group, KindGroup, 500); err != nil {
+		t.Fatal(err)
+	}
+	for _, id := range []string{ended, filled} {
+		if err := device.db.GORM().Create(&store.SyncState{UserID: "u", ObjectID: id, BlobHash: []byte{1}}).Error; err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := device.engine.settlePendingReferences(ctx, &SyncReport{}); err != nil {
+		t.Fatal(err)
+	}
+	if row := must(device.db.AssetGet(ctx, ended)); row.PendingGroupID != nil || row.GroupID != nil {
+		t.Fatalf("the wait did not end: %+v", row)
+	}
+	if states := must(device.engine.syncStateMap(ctx, "u")); len(states) != 1 || states[ended].blobHash == "" {
+		t.Fatalf("states = %+v", states)
+	}
 }
 
 // What the user chooses for a group ends the wait for the old target, so it does not come back when the choice is
