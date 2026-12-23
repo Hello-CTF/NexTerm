@@ -543,6 +543,10 @@ func TestE2EEOrdinaryNextToEncrypted(t *testing.T) {
 		encrypted, ordinary := newE2EEWorld(t), ordinaryWorld(t)
 		a := ordinary.newcomer(t)
 		a.round(t)
+		// An entry from before the first mark does not count, wherever it comes from.
+		if err := a.engine.rememberOrdinary(ctx, ordinary.config(), ordinary.account.userID); err != nil {
+			t.Fatal(err)
+		}
 		encrypted.link(t, a)
 		if err := a.service.E2EEInstallDevice(ctx, encrypted.firstKeys(encrypted.serverLog(t))); err != nil {
 			t.Fatal(err)
@@ -1234,14 +1238,14 @@ func TestE2EEChangeLogAppliedAfterAll(t *testing.T) {
 	w := newE2EEWorld(t)
 	a := w.firstDevice(t)
 	a.round(t)
-	lose := func(also ...string) {
-		w.setAnswer(func(request proxiedRequest, response *httptest.ResponseRecorder) {
-			if request.path == "/sync/e2ee/commit" || slices.Contains(also, request.path) {
-				response.Code = http.StatusBadGateway
-			}
-		})
-	}
-	lose()
+	w.setAnswer(func(request proxiedRequest, response *httptest.ResponseRecorder) {
+		switch request.path {
+		case "/sync/e2ee/commit":
+			response.Code = http.StatusBadGateway
+		case "/sync/e2ee/state": // the caller knows the hash better than the server
+			rewrite(t, response, func(answer *E2EEStateResponse) { answer.ResetTokenHash = strings.Repeat("ab", 32) })
+		}
+	})
 	key := e2ee.NewAccountKey()
 	if err := a.replaceKey(t, key); err != nil {
 		t.Fatal(err)
