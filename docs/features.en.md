@@ -24,7 +24,7 @@ What NexTerm does, where to set it up and what the limits are, by area. The imag
 
 - **Preview links**: a terminal can get a time-limited public "Preview link", read-only by default and revocable at any time; you can "Allow control", see the viewers and "Take back control". A terminal can also be shared with registered users.
 - **Replay links**: share a synced terminal history as an expiring replay link anyone can watch in a browser without signing in. The replay is encrypted on your device, the key stays in the link's `#` fragment, the server stores only ciphertext, and keyboard input is left out. Requires the self-hosted server; open the link over HTTPS.
-- **Encrypted accounts**: an [end-to-end encrypted account](e2ee.en.md) cannot create preview links or replay links. Sharing a terminal with registered users works in the apps, and the server can read it.
+- **Encrypted accounts**: an [end-to-end encrypted account](e2ee.en.md) cannot create preview links or replay links; existing replay links keep working and can be revoked. Sharing a terminal with registered users works in the apps, and the server can read it.
 
 ## AI assistant
 

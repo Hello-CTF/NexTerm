@@ -43,7 +43,7 @@ The sign-in password still reaches the server. It no longer opens your data, but
 
 - **In the browser** you can only manage the account: password, two-factor authentication, sessions, devices, and administration for administrators. Terminals, files, the AI assistant, managed devices and shared terminals need the app.
 - **On the server** the scheduled jobs, AI runs and watches of the account no longer run, and MCP access to the account ends.
-- **Everywhere**, new preview links and replay links are refused for an encrypted account, also from the apps. Preview links end at the switch. Existing replay links are encrypted and keep working until they expire, but you cannot revoke them while the account is encrypted. Revoke those you no longer want before you turn it on.
+- **Everywhere**, new preview links and replay links are refused for an encrypted account, also from the apps. Preview links end at the switch. Replay links made before the switch are encrypted and keep working until they expire. You can still list and revoke them, in the app and in the browser.
 
 ### What was written before
 
@@ -97,7 +97,7 @@ The removed device gets no new data, but it keeps what it had already received. 
 
 If you used NexTerm in the browser before, the server still holds that data in readable form: hosts, credentials, AI conversations, recordings and more. The switch does not delete it. In the app, open Settings → Account and sync → "Data from the browser" and choose "Look at the data on the server…".
 
-- **Copy into the encrypted account**: hosts, groups, credentials, snippets, port forwarding rules, AI models, skills and memory, scheduled jobs, preferences and similar. If the account already has another version of an item, you choose which one to keep. Taking the version of the server replaces the current one on all your devices, and that cannot be undone. An item that refers to something the account lacks, such as a host whose group was not copied, needs a decision until that is copied or given up.
+- **Copy into the encrypted account**: hosts, groups, credentials, snippets, port forwarding rules, AI models, skills and memory, scheduled jobs, preferences and similar. If the account already has another version of an item, you choose which one to keep. Taking the version of the server replaces the current one on all your devices, and that cannot be undone. An item that refers to something the account lacks, such as a host whose group was not copied, needs a decision until that is copied or given up, or until you leave the copy as it is, without what is missing.
 - **Save to a file**: AI conversations, session records, command and batch history, target sets and kept files. The file is a zip that is **not encrypted** and that NexTerm cannot import again. On Android it goes to Downloads/NexTerm, on iPhone and iPad to the NexTerm folder in the Files app; on a computer you choose the place. You can save everything again; NexTerm writes another file and never replaces an earlier one.
 - **Lost with the deletion**: the browser's window layout, AI watches and AI run records can be neither copied nor saved.
 - **Give up**: what you do not want to keep, or what cannot be copied. You can take that back until you confirm the deletion.

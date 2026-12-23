@@ -74,7 +74,7 @@ const copy = {
     securityKicker: "安全", securityTitle: "做了什么，没做什么，都写清楚",
     security: [
       ["凭据", "桌面和移动端用保护密码或系统级保护（DPAPI / Keychain）加密保存，移动端支持生物识别。保护密码忘了，已保存的凭据无法恢复。"],
-      ["同步", "数据在客户端加密，服务端只存密文。但默认不是端到端加密：登录时密码会发给服务端，请只登录你信任的服务端，并使用 HTTPS。2.1 版的账号可在 App 中开启端到端加密（预览，默认关闭）；2.1 版目前是候选版本。"],
+      ["同步", "数据在客户端加密，服务端只存密文。但默认不是端到端加密：登录时密码会发给服务端，请只登录你信任的服务端，并使用 HTTPS。2.1 版的账号可在 App 中开启端到端加密（预览，默认关闭）；2.1 版目前是候选版本，尚未提供 iPhone 和 iPad 版。"],
       ["更新", "桌面版安装更新前验证 Minisign 签名。Windows 安装包没有 Authenticode 代码签名，首次运行会提示未知发布者。"],
       ["服务端出站", "多用户服务端替账号发起的连接会逐个检查地址：云元数据地址始终拒绝，服务器本机默认拒绝，由管理员放行。"],
     ] as Item[],
@@ -146,7 +146,7 @@ const copy = {
     securityKicker: "Security", securityTitle: "What it does, and what it doesn't",
     security: [
       ["Credentials", "Desktop and mobile store credentials under a protection password or OS protection (DPAPI / Keychain), with biometrics on mobile. A forgotten protection password cannot be recovered."],
-      ["Sync", "Data is encrypted on the client and the server stores only ciphertext. By default it is not end-to-end encrypted: your password reaches the server at sign-in, so use only a server you trust, over HTTPS. With version 2.1, at present a release candidate, an account can turn on end-to-end encryption in the app (Preview, off by default)."],
+      ["Sync", "Data is encrypted on the client and the server stores only ciphertext. By default it is not end-to-end encrypted: your password reaches the server at sign-in, so use only a server you trust, over HTTPS. With version 2.1, at present a release candidate and not yet available for iPhone and iPad, an account can turn on end-to-end encryption in the app (Preview, off by default)."],
       ["Updates", "Desktop updates are verified against a Minisign signature before install. The Windows installer has no Authenticode signature, so the first run shows an unknown-publisher prompt."],
       ["Server egress", "A multi-user server checks every address it connects to for an account: cloud metadata addresses are always refused, and the server host itself is refused until an administrator allows it."],
     ] as Item[],
