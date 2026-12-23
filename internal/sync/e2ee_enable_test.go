@@ -247,6 +247,19 @@ func TestE2EEEnableEveryKind(t *testing.T) {
 	b.stopped(t, w.e2eeWorld, E2EEStateRemoved)
 	a.round(t)
 	requireSameObjects(t, "after removal", want, w.encrypted(t, a))
+	if a.saved(t).state.Epoch() == 1 {
+		t.Fatal("the removal did not change the keys")
+	}
+
+	// The way back opens objects of both keys.
+	requireDone(t, a.startDisable(t, a.prepareDisable(t).ID))
+	w.ordinaryAgain(t)
+	requireSameObjects(t, "switched back", want, w.ordinary(t))
+	// The removed device learns about it as well. Its user has to confirm, and the login password protects the account again.
+	b.stopped(t, w.e2eeWorld, E2EEStateDisabled)
+	a.round(t)
+	requireSameObjects(t, "first ordinary round", want, w.ordinary(t))
+	requireSameObjects(t, "local copy after the way back", want, a.objects(t, w.account.userID))
 }
 
 func TestE2EEEnableCheckReportsUnprotectedVault(t *testing.T) {
