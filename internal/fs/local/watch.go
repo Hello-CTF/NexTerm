@@ -38,7 +38,7 @@ func (f *FileSystem) Watch(ctx context.Context, sink func(base.WatchEvent), done
 	}
 	ctx, cancel := context.WithCancel(ctx)
 	w := &dirWatch{
-		notify: notify, sink: sink, cancel: cancel,
+		notify: notify, sink: sink, ctx: ctx, cancel: cancel, stat: os.Stat,
 		dirs: map[string][]string{}, pending: map[string]map[string]struct{}{},
 		finished: make(chan struct{}),
 	}
@@ -49,9 +49,14 @@ func (f *FileSystem) Watch(ctx context.Context, sink func(base.WatchEvent), done
 type dirWatch struct {
 	notify *fsnotify.Watcher
 	sink   func(base.WatchEvent)
+	ctx    context.Context
 	cancel context.CancelFunc
+	// stat is a field so tests can hold a directory that does not answer.
+	stat func(string) (os.FileInfo, error)
 
-	mu sync.Mutex
+	// setMu orders Set calls. mu is never held while a directory is touched, which may block for long.
+	setMu sync.Mutex
+	mu    sync.Mutex
 	// dirs maps a watched real directory to the paths the caller named it by.
 	dirs map[string][]string
 	// pending holds the changed names per real directory; a nil set asks for
@@ -72,10 +77,12 @@ func (w *dirWatch) Set(requested []string) error {
 		}
 		wanted[resolved] = append(wanted[resolved], dir)
 	}
+	w.setMu.Lock()
+	defer w.setMu.Unlock()
 	w.mu.Lock()
 	if w.closed {
 		w.mu.Unlock()
-		return errors.New("file watch closed")
+		return errWatchClosed
 	}
 	for resolved := range w.dirs {
 		if _, ok := wanted[resolved]; !ok {
@@ -84,29 +91,59 @@ func (w *dirWatch) Set(requested []string) error {
 			delete(w.pending, resolved)
 		}
 	}
+	var added []string
 	for resolved, names := range wanted {
-		if _, ok := w.dirs[resolved]; ok {
-			w.dirs[resolved] = names
-			continue
+		if _, ok := w.dirs[resolved]; !ok {
+			added = append(added, resolved)
 		}
-		if reason := addWatch(w.notify, resolved); reason != "" {
-			for _, name := range names {
-				refused = append(refused, base.WatchEvent{Dir: name, Unwatchable: true, Reason: reason})
-			}
-			continue
-		}
+		// Known before it is watched, so no change after that is lost.
 		w.dirs[resolved] = names
 	}
 	w.mu.Unlock()
+	var adding sync.WaitGroup
+	reasons := make([]string, len(added))
+	// Side by side, so a directory that does not answer does not hold up the others.
+	for index, resolved := range added {
+		adding.Go(func() { reasons[index] = w.add(resolved) })
+	}
+	adding.Wait()
+	w.mu.Lock()
+	closed := w.closed
+	for index, resolved := range added {
+		if reasons[index] == "" {
+			continue
+		}
+		for _, name := range w.dirs[resolved] {
+			refused = append(refused, base.WatchEvent{Dir: name, Unwatchable: true, Reason: reasons[index]})
+		}
+		delete(w.dirs, resolved)
+		delete(w.pending, resolved)
+	}
+	w.mu.Unlock()
+	if closed {
+		return errWatchClosed
+	}
 	for _, event := range refused {
 		w.sink(event)
 	}
 	return nil
 }
 
-// addWatch starts watching dir and returns why it cannot be watched, or "".
-func addWatch(notify *fsnotify.Watcher, dir string) string {
-	info, err := os.Stat(dir)
+var errWatchClosed = errors.New("file watch closed")
+
+// add starts watching dir and returns why it cannot be watched, or "".
+func (w *dirWatch) add(dir string) string {
+	reason, err := readDirectory(w.ctx, dir, watchStallTimeout, func(context.Context, func()) (string, error) {
+		return addWatch(w.notify, w.stat, dir), nil
+	})
+	if err != nil {
+		return msg.T("The directory does not answer, checking on a timer instead")
+	}
+	return reason
+}
+
+func addWatch(notify *fsnotify.Watcher, stat func(string) (os.FileInfo, error), dir string) string {
+	info, err := stat(dir)
 	if err != nil {
 		return err.Error()
 	}

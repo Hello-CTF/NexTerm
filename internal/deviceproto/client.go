@@ -8,6 +8,7 @@ import (
 	"io/fs"
 	"net"
 	"sync"
+	"time"
 
 	"github.com/Hello-CTF/NexTerm/internal/transport/base"
 )
@@ -32,8 +33,15 @@ func NewClient(conn net.Conn, dial ...func(ctx context.Context, purpose string) 
 	return c
 }
 
-// exchange tracks one in-flight operation: the ctx-cancel escape closes the
-// conn so a blocked read always unblocks, and stop releases that hook.
+// hangUp closes conn and ends a read blocked on it. File operations run on yamux streams, whose Close only half-closes:
+// a blocked read would go on until the peer closes too, or for the five minutes of yamux's StreamCloseTimeout.
+func hangUp(conn net.Conn) error {
+	_ = conn.SetReadDeadline(time.Now())
+	return conn.Close()
+}
+
+// exchange tracks one in-flight operation: the ctx-cancel escape hangs up
+// so a blocked read always unblocks, and stop releases that hook.
 type exchange struct {
 	ctx  context.Context
 	conn net.Conn
@@ -45,7 +53,7 @@ func (c *Client) begin(ctx context.Context, kind FrameType, message any) (*excha
 		return nil, err
 	}
 	ex := &exchange{ctx: ctx, conn: c.conn}
-	ex.stop = context.AfterFunc(ctx, func() { _ = c.conn.Close() })
+	ex.stop = context.AfterFunc(ctx, func() { _ = hangUp(c.conn) })
 	if err := WriteMessage(c.conn, kind, message); err != nil {
 		ex.stop()
 		return nil, ex.err(err)
@@ -396,7 +404,7 @@ func (s *ReadStream) Read(p []byte) (int, error) {
 func (s *ReadStream) Close() error {
 	s.closeOnce.Do(func() {
 		s.finish()
-		s.closeErr = s.conn.Close()
+		s.closeErr = hangUp(s.conn)
 	})
 	return s.closeErr
 }
@@ -509,7 +517,7 @@ func (s *streamExchange) wait() error {
 // shutdown releases the cancel hook, closes the conn, and joins the reader.
 func (s *streamExchange) shutdown() error {
 	s.finish()
-	_ = s.conn.Close()
+	_ = hangUp(s.conn)
 	<-s.readerDone
 	return nil
 }
@@ -704,7 +712,7 @@ func (s *DialStream) CloseWrite() error {
 func (s *DialStream) Close() error {
 	s.closeOnce.Do(func() {
 		s.finish()
-		s.closeErr = s.conn.Close()
+		s.closeErr = hangUp(s.conn)
 	})
 	return s.closeErr
 }
@@ -797,7 +805,7 @@ func (l *Listener) Accept() (net.Conn, error) {
 func (l *Listener) Close() error {
 	l.closeOnce.Do(func() {
 		l.finish()
-		l.closeErr = l.conn.Close()
+		l.closeErr = hangUp(l.conn)
 	})
 	return l.closeErr
 }

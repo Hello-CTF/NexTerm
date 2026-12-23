@@ -252,7 +252,7 @@ describe("FileTree desktop multi-select", () => {
     expect(selectedNames()).toEqual(["b.txt", "c.txt"]);
     click(row("sub"));
     expect(selectedNames()).toEqual(["sub"]);
-    expect(mocks.list).toHaveBeenCalledWith(SID, "~/sub");
+    expect(mocks.list).toHaveBeenCalledWith(SID, "~/sub", expect.any(AbortSignal));
   });
 
   it("does not expand a directory on modifier clicks", async () => {
@@ -260,7 +260,7 @@ describe("FileTree desktop multi-select", () => {
     click(row("a.txt"));
     clickWith(row("sub"), { ctrlKey: true });
     expect(selectedNames()).toEqual(["sub", "a.txt"]);
-    expect(mocks.list).not.toHaveBeenCalledWith(SID, "~/sub");
+    expect(mocks.list).not.toHaveBeenCalledWith(SID, "~/sub", expect.any(AbortSignal));
   });
 
   it("selects everything with Ctrl+A and clears with Escape", async () => {
@@ -382,7 +382,7 @@ describe("FileTree touch multi-select", () => {
     expect(selectedNames()).toEqual(["a.txt", "b.txt"]);
     expect(mounted!.container.textContent).toContain("2 selected");
     click(row("sub"));
-    expect(mocks.list).not.toHaveBeenCalledWith(SID, "~/sub");
+    expect(mocks.list).not.toHaveBeenCalledWith(SID, "~/sub", expect.any(AbortSignal));
     expect(selectedNames()).toEqual(["sub", "a.txt", "b.txt"]);
 
     const bar = mounted!.container.querySelector('[aria-label="Multi-select actions"]')!;

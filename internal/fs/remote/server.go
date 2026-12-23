@@ -8,14 +8,20 @@ import (
 	"io"
 	"net"
 	"os"
+	"sync"
+	"time"
 
 	"github.com/Hello-CTF/NexTerm/internal/deviceproto"
 	"github.com/Hello-CTF/NexTerm/internal/fs/local"
+	"github.com/Hello-CTF/NexTerm/internal/transport/base"
 )
 
 // ListChunkEntries bounds one FrameListed batch so a chunk stays well under
 // the frame payload cap.
 const ListChunkEntries = 256
+
+// listSignInterval is how often a listing that still advances says so.
+const listSignInterval = 5 * time.Second
 
 // Server serves filesystem operations through the local file system as the
 // user it runs as: the device agent serves it per fleet bridge, and the helper
@@ -131,7 +137,36 @@ func (s *Server) serveList(ctx context.Context, conn net.Conn, payload []byte) e
 	if err := deviceproto.UnmarshalPayload(payload, &msg); err != nil {
 		return deviceproto.WriteError(conn, err)
 	}
-	entries, err := s.files.List(ctx, msg.Path)
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	// The client sends nothing after its request, so a read only ends when it hung up: stop reading for nobody.
+	go func() {
+		_, _ = conn.Read(make([]byte, 1))
+		cancel()
+	}()
+	defer func() { _ = conn.SetReadDeadline(time.Now()) }()
+	// A long listing sends empty chunks while it advances, so the client can tell it from a host that hangs.
+	var signs struct {
+		sync.Mutex
+		last time.Time
+		over bool
+	}
+	signs.last = time.Now()
+	entries, err := s.files.ListProgress(ctx, msg.Path, func() {
+		signs.Lock()
+		defer signs.Unlock()
+		// A read given up on may still advance once: it must not write into the answer.
+		if signs.over || time.Since(signs.last) < listSignInterval {
+			return
+		}
+		signs.last = time.Now()
+		if deviceproto.WriteMessage(conn, deviceproto.FrameListed, deviceproto.ListChunk{Entries: []base.FileEntry{}}) != nil {
+			cancel()
+		}
+	})
+	signs.Lock()
+	signs.over = true
+	signs.Unlock()
 	if err != nil {
 		return deviceproto.WriteError(conn, err)
 	}
