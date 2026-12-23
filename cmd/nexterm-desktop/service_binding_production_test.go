@@ -29,6 +29,7 @@ func TestServiceBindingFQNMatchesDesktopRuntime(t *testing.T) {
 	}{
 		{method: "Call", fqn: "main.Service.Call", id: 2349242617},
 		{method: "ConsumeDeepLinks", fqn: "main.Service.ConsumeDeepLinks", id: 3490772380},
+		{method: "StartPage", fqn: "main.Service.StartPage", id: 2616235956},
 	} {
 		selection := types.NewMethodSet(types.NewPointer(object.Type())).Lookup(object.Pkg(), test.method)
 		if selection == nil {

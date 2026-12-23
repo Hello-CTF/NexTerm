@@ -8,6 +8,46 @@ import (
 
 var ErrStreamsUnavailable = errors.New("stream adapter is not configured")
 
+// ErrPageReplaced is returned for a stream whose page was reloaded or replaced: nobody can receive it any more. Work
+// that must finish without a viewer drops the data and goes on.
+var ErrPageReplaced = errors.New("the page of this stream was replaced")
+
+// PageStream is a stream that belongs to one load of an app page. Browser-mode streams do not implement it.
+type PageStream interface {
+	PageReplaced() bool
+	// OnPageReplaced calls fn once when the page is replaced, at once when it already was. stop withdraws fn.
+	OnPageReplaced(fn func()) (stop func())
+}
+
+// pageStream finds the PageStream behind wrappers that expose the wrapped stream with UnwrapStream.
+func pageStream(stream any) (PageStream, bool) {
+	for stream != nil {
+		if page, ok := stream.(PageStream); ok {
+			return page, true
+		}
+		wrapper, ok := stream.(interface{ UnwrapStream() any })
+		if !ok {
+			return nil, false
+		}
+		stream = wrapper.UnwrapStream()
+	}
+	return nil, false
+}
+
+// PageReplaced reports a stream whose page is gone.
+func PageReplaced(stream any) bool {
+	page, ok := pageStream(stream)
+	return ok && page.PageReplaced()
+}
+
+// OnPageReplaced registers fn on a stream that belongs to a page and does nothing for others.
+func OnPageReplaced(stream any, fn func()) (stop func()) {
+	if page, ok := pageStream(stream); ok {
+		return page.OnPageReplaced(fn)
+	}
+	return func() {}
+}
+
 type BinaryStream interface {
 	SendBinary(context.Context, []byte) error
 	Close() error

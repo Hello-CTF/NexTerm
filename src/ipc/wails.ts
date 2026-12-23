@@ -1,6 +1,7 @@
 import { currentDeviceSignals, isAndroidDevice, isMobileDevice } from "../app/device";
 import { installAndroidStreams } from "./androidStreams";
 import { clientId, DESKTOP } from "./env";
+import { PAGE_EPOCH, takeReloadReason } from "./pageEpoch";
 import { t } from "../i18n";
 import { decodeBase64 } from "../ui/base64";
 import { appError } from "../ui/errorText";
@@ -36,6 +37,18 @@ function runtime(): Promise<WailsRuntime> {
 function bindings(): Promise<WailsService> {
   bindingsPromise ??= import("./bindings/github.com/Hello-CTF/NexTerm/cmd/nexterm-desktop/service");
   return bindingsPromise;
+}
+
+let pageStart: Promise<void> | null = null;
+
+// startPage tells the backend once that this page took over the window, which ends what the page before a reload left
+// open. Channels and remote desktop streams wait for it. A failure must not keep the app from working.
+export function startPage(): Promise<void> {
+  pageStart ??= (async () => {
+    const { StartPage } = await bindings();
+    await StartPage(PAGE_EPOCH, takeReloadReason());
+  })().catch((error) => console.warn("page start failed", error));
+  return pageStart;
 }
 
 function request(cmd: string, args?: Record<string, unknown>) {
@@ -110,6 +123,7 @@ export async function openExternalURL(url: string): Promise<void> {
 
 // openWailsStreams returns the constructor of Wails streams, with a transport that works on this platform.
 export async function openWailsStreams(): Promise<WailsRuntime["Stream"]> {
+  await startPage();
   const { Stream } = await runtime();
   if (androidHost()) {
     const { StreamRequest } = await bindings();
@@ -142,6 +156,7 @@ export class WailsChannel {
   }
 
   private async listen(): Promise<void> {
+    await startPage();
     const { Events } = await runtime();
     if (this.disposed) return;
     this.off = Events.On(`${CHANNEL_TOPIC_PREFIX}${this.id}`, (message) => {
@@ -155,7 +170,7 @@ let channelSequence = 0;
 export function newWailsChannel(): WailsChannel {
   channelSequence += 1;
   const random = Math.random().toString(36).slice(2, 10);
-  const id = `${clientId()}-c${channelSequence}-${random}`;
+  const id = `page-${PAGE_EPOCH}-${clientId()}-c${channelSequence}-${random}`;
   const channel = new WailsChannel(id);
   void channel.ready.catch(() => disposeWailsChannel(channel));
   return channel;
