@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { localHelperApi, type LocalHelperExposure } from "../../ipc/commands";
 import { useDesktopSyncLoggedIn } from "../auth/syncStatusAccess";
 import { useUi } from "../../app/store";
@@ -31,40 +31,57 @@ const EXPOSE_HINT =
 // The status changes on its own while exposure is on (connecting, online, revoked), so it is polled while shown.
 const POLL_MS = 5000;
 
+function sameExposure(a: LocalHelperExposure | null, b: LocalHelperExposure): boolean {
+  if (!a) return false;
+  const keys = new Set([...Object.keys(a), ...Object.keys(b)]) as Set<keyof LocalHelperExposure>;
+  return [...keys].every((key) => a[key] === b[key]);
+}
+
 // LocalHelperExposureSettings lets this desktop expose its local terminals to the server account it is linked to,
 // so that account's browsers and phones can list and attach them. It renders nothing where exposure is unsupported,
 // nor while no account is logged in and exposure is off: there is nothing to expose to. Exposure that is on stays
 // visible so it can always be turned off.
-export function LocalHelperExposureSettings() {
+// visible is false while the settings group it belongs to is not on screen: the status is still read once then, because
+// settings search has to know whether the setting exists.
+export function LocalHelperExposureSettings({ visible = true }: { visible?: boolean }) {
   const pushToast = useUi((s) => s.pushToast);
   const [status, setStatus] = useState<LocalHelperExposure | null>(null);
   const [busy, setBusy] = useState(false);
   // The login state comes from the shared desktop sync store, which follows sync://status without a listener per view.
   const loggedIn = useDesktopSyncLoggedIn();
 
+  const loadedRef = useRef(false);
+  // Set where polling has nothing more to learn; showing the setting again does not start it again.
+  const settledRef = useRef(false);
   useEffect(() => {
+    if (settledRef.current || (!visible && loadedRef.current)) return;
     let cancelled = false;
-    const timer = window.setInterval(() => void load(), POLL_MS);
+    const timer = visible ? window.setInterval(() => void load(), POLL_MS) : undefined;
+    const settle = () => {
+      settledRef.current = true;
+      window.clearInterval(timer);
+    };
     const load = () =>
       Promise.resolve()
         .then(() => localHelperApi.getExposure())
         .then((value) => {
           if (cancelled) return;
-          setStatus(value);
+          loadedRef.current = true;
+          setStatus((current) => (sameExposure(current, value) ? current : value));
           // Where exposure is unsupported it never changes.
-          if (!value.enabled && value.state === "unavailable") window.clearInterval(timer);
+          if (!value.enabled && value.state === "unavailable") settle();
         })
         .catch(() => {
           if (cancelled) return;
           setStatus(null);
-          window.clearInterval(timer);
+          settle();
         });
     void load();
     return () => {
       cancelled = true;
       window.clearInterval(timer);
     };
-  }, []);
+  }, [visible]);
 
   const hidden = !status || (!status.enabled && (status.state === "unavailable" || !loggedIn));
   // Settings search (and the jump palette) only offer this setting while it is shown.
