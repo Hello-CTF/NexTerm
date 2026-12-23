@@ -9,7 +9,8 @@ import (
 )
 
 // ErrE2EEServerClosed refuses a server feature that needs to read an account's content. It does not mean the login
-// session ended, so callers must not clean the session up on it. The text rules of ErrE2EEAccount apply.
+// session ended, so callers must not clean the session up on it. The text rules of ErrE2EEAccount apply. The web page
+// recognizes both errors by the words "end-to-end encrypted" (src/ipc/encryptedAccount.ts) and then asks for the mode.
 var ErrE2EEServerClosed = ipc.NewError(ipc.CodeForbidden, msg.T("This feature is not available on the server for an end-to-end encrypted account. Use the NexTerm app instead."))
 
 // RefuseEncrypted returns ErrE2EEServerClosed when the account is encrypted. Everything that acts for an account
