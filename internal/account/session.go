@@ -55,6 +55,8 @@ type SessionInfo struct {
 	ExpiresAt  int64
 	// NativeApp is the session's SessionMetadata.NativeApp.
 	NativeApp bool
+	// E2EEMember is the member of the encrypted account the session is linked to, or empty; no proof.
+	E2EEMember string
 }
 
 type Identity struct {
@@ -163,7 +165,7 @@ func (a *Accounts) ListUserSessions(ctx context.Context, userID string) ([]Sessi
 	for _, row := range rows {
 		info := SessionInfo{
 			ID: row.ID, ClientName: row.ClientName, Origin: row.Origin,
-			CreatedAt: row.CreatedAt, LastSeenAt: row.TouchedAt, ExpiresAt: row.ExpiresAt, NativeApp: row.NativeApp,
+			CreatedAt: row.CreatedAt, LastSeenAt: row.TouchedAt, ExpiresAt: row.ExpiresAt, NativeApp: row.NativeApp, E2EEMember: row.E2EEMember,
 		}
 		if row.DeviceID != nil {
 			info.DeviceID = *row.DeviceID
@@ -387,3 +389,7 @@ func (a *Accounts) RevokeUserSessionsWithIDs(ctx context.Context, userID, except
 	}
 	return sessionIDs, nil
 }
+
+// SessionsEnded has to follow a revocation that another service made in its own transaction, so that sign-ins and
+// uploads in flight notice it.
+func (a *Accounts) SessionsEnded(userID string) { a.epochs.bump(userID) }
