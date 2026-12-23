@@ -36,6 +36,9 @@ type e2eeAccountMark struct {
 	UserID string            `json:"userId"`
 	Links  []e2eeAccountLink `json:"links"`
 	Phase  e2eePhase         `json:"phase,omitempty"`
+	// Except are links the user separated from this account with E2EEForget. A server there that names this user id
+	// stands for some other account.
+	Except []e2eeAccountLink `json:"except,omitempty"`
 
 	// damaged stands for a row that is gone or cannot be read. It names every link, because its own ones are unknown.
 	damaged bool
@@ -52,8 +55,10 @@ func (m *e2eeAccountMark) names(link e2eeAccountLink) bool {
 	return m.damaged || slices.ContainsFunc(m.Links, func(known e2eeAccountLink) bool { return canonicalLink(known) == link })
 }
 
-// ordinaryLink is a link that synced as an ordinary account before this device knew an encrypted one, or that the user
-// confirmed since.
+func (m *e2eeAccountMark) excepts(link e2eeAccountLink) bool { return slices.Contains(m.Except, link) }
+
+// ordinaryLink is a link the user decided about: its server may read the data of this device although the device knows
+// an encrypted account. Nothing else may add one, or a server could plant it before the first mark is written.
 type ordinaryLink struct {
 	e2eeAccountLink
 	UserID string `json:"userId"`
@@ -144,7 +149,7 @@ func (r *e2eeRecords) protecting() bool {
 // others returns the encrypted accounts the link stood for under another user id. A damaged mark does not count for a
 // link this device has recorded with this user id.
 func (r *e2eeRecords) others(link e2eeAccountLink, userID string) (others []*e2eeAccountMark) {
-	own := r.marks[userID]
+	own := r.own(link, userID)
 	recorded := r.isOrdinary(link, userID) || own != nil && !own.damaged && own.names(link)
 	for _, mark := range r.marks {
 		if mark.UserID != userID && mark.protects() && mark.names(link) && !(mark.damaged && recorded) {
@@ -154,8 +159,23 @@ func (r *e2eeRecords) others(link e2eeAccountLink, userID string) (others []*e2e
 	return others
 }
 
-func (r *e2eeRecords) phase(userID string) e2eePhase {
-	if mark := r.marks[userID]; mark != nil {
+// own returns the mark of the user id, unless the link was separated from that account.
+func (r *e2eeRecords) own(link e2eeAccountLink, userID string) *e2eeAccountMark {
+	if mark := r.marks[userID]; mark != nil && !mark.excepts(link) {
+		return mark
+	}
+	return nil
+}
+
+func (r *e2eeRecords) excepted(link e2eeAccountLink, userID string) bool {
+	mark := r.marks[userID]
+	return mark != nil && mark.excepts(link)
+}
+
+// phase is the phase of the account at a link its mark names. Another server that merely claims the user id takes no part
+// in a switch.
+func (r *e2eeRecords) phase(link e2eeAccountLink, userID string) e2eePhase {
+	if mark := r.own(link, userID); mark != nil && mark.names(link) {
 		return mark.Phase
 	}
 	return e2eePhaseActive
@@ -171,8 +191,8 @@ func (r *e2eeRecords) bar(link e2eeAccountLink, userID string, encrypted bool) E
 	if encrypted {
 		return ""
 	}
-	if own := r.marks[userID]; own != nil && own.protects() {
-		if own.Phase == e2eePhaseSwitching {
+	if own := r.own(link, userID); own != nil && own.protects() {
+		if r.phase(link, userID) == e2eePhaseSwitching {
 			return E2EEStateSwitching
 		}
 		return E2EEStateDowngraded
@@ -190,16 +210,20 @@ func (r *e2eeRecords) isOrdinary(link e2eeAccountLink, userID string) bool {
 	return slices.Contains(r.ordinary, ordinaryLink{link, userID})
 }
 
-// markRows returns the changed rows for remembering the account in a phase.
-func (e *Engine) markRows(ctx context.Context, records *e2eeRecords, link e2eeAccountLink, userID string, phase e2eePhase) (map[string]string, error) {
+// markRows returns the changed rows for remembering the account at a link in a phase.
+func (r *e2eeRecords) markRows(link e2eeAccountLink, userID string, phase e2eePhase) (map[string]string, error) {
 	mark := e2eeAccountMark{UserID: userID, Phase: phase}
+	known := r.marks[userID]
 	changed := true
-	if known := records.marks[userID]; known != nil && !known.damaged {
-		mark.Links = slices.Clone(known.Links)
+	if known != nil && !known.damaged {
+		mark.Links, mark.Except = slices.Clone(known.Links), slices.Clone(known.Except)
 		changed = known.Phase != phase
 	}
 	if !(&mark).names(link) {
 		mark.Links, changed = append(mark.Links, link), true
+	}
+	if mark.excepts(link) {
+		mark.Except, changed = slices.DeleteFunc(mark.Except, func(other e2eeAccountLink) bool { return other == link }), true
 	}
 	rows := map[string]string{}
 	if changed {
@@ -209,26 +233,22 @@ func (e *Engine) markRows(ctx context.Context, records *e2eeRecords, link e2eeAc
 		}
 		rows[settingE2EEAccount+userID] = string(encoded)
 	}
-	ordinary := slices.Clone(records.ordinary)
-	if !mark.protects() {
+	ordinary := slices.Clone(r.ordinary)
+	switch {
+	case !mark.protects():
 		// A cancelled switch: the user decided that the account is ordinary.
-		if known := records.marks[userID]; known != nil && known.protects() {
+		if known != nil && known.protects() {
 			ordinary = withOrdinary(ordinary, link, userID)
 		}
-	} else {
-		if !records.protecting() {
-			// The first encrypted account of this device. The link used until now is known to be ordinary, also when an
-			// older version synced it and recorded nothing else.
-			if raw, found, err := e.store.SettingGet(ctx, settingLinkAccount); err != nil {
-				return nil, err
-			} else if last := (linkAccount{}); found && json.Unmarshal([]byte(raw), &last) == nil && last.UserID != "" {
-				address, username, _ := strings.Cut(last.Key, "\x00")
-				ordinary = withOrdinary(ordinary, canonicalLink(e2eeAccountLink{URL: address, Username: username}), last.UserID)
-			}
-		}
-		ordinary = slices.DeleteFunc(ordinary, func(known ordinaryLink) bool { return known.e2eeAccountLink == link || known.UserID == userID })
+	case !r.protecting():
+		// The first encrypted account of this device. Every other link needs a decision from now on.
+		ordinary = nil
+	default:
+		ordinary = slices.DeleteFunc(ordinary, func(known ordinaryLink) bool {
+			return known.e2eeAccountLink == link || known.UserID == userID && !mark.excepts(known.e2eeAccountLink)
+		})
 	}
-	if !slices.Equal(ordinary, records.ordinary) {
+	if !slices.Equal(ordinary, r.ordinary) {
 		encoded, err := json.Marshal(ordinary)
 		if err != nil {
 			return nil, err
@@ -236,6 +256,40 @@ func (e *Engine) markRows(ctx context.Context, records *e2eeRecords, link e2eeAc
 		rows[settingE2EEOrdinary] = string(encoded)
 	}
 	return rows, nil
+}
+
+// separate returns the mark row without the link, or false when the mark names no other link.
+func (m *e2eeAccountMark) separate(link e2eeAccountLink, except bool) (string, bool, error) {
+	kept := *m
+	kept.Links = slices.DeleteFunc(slices.Clone(m.Links), func(known e2eeAccountLink) bool { return canonicalLink(known) == link })
+	if m.damaged || len(kept.Links) == 0 {
+		return "", false, nil
+	}
+	if except && !m.excepts(link) {
+		kept.Except = append(slices.Clone(m.Except), link)
+	}
+	encoded, err := json.Marshal(kept)
+	return string(encoded), err == nil, err
+}
+
+// replaceKeyless takes the link out of the marks without keys of other user ids, before the newest one gets it. A server
+// could otherwise add a mark with every sign-in.
+func (r *e2eeRecords) replaceKeyless(link e2eeAccountLink, userID string, rows map[string]string) (removed []string, err error) {
+	for _, mark := range r.marks {
+		if mark.UserID == userID || mark.keys || mark.damaged || !mark.names(link) {
+			continue
+		}
+		row, kept, err := mark.separate(link, false)
+		if err != nil {
+			return nil, err
+		}
+		if kept {
+			rows[settingE2EEAccount+mark.UserID] = row
+		} else {
+			removed = append(removed, settingE2EEAccount+mark.UserID)
+		}
+	}
+	return removed, nil
 }
 
 func withOrdinary(list []ordinaryLink, link e2eeAccountLink, userID string) []ordinaryLink {
@@ -246,49 +300,30 @@ func withOrdinary(list []ordinaryLink, link e2eeAccountLink, userID string) []or
 	return append(slices.Clip(list), entry)
 }
 
-// rememberOrdinary records that the link synced, or may sync, as an ordinary account.
+// rememberOrdinary records the user's decision that the link may sync as an ordinary account.
 func (e *Engine) rememberOrdinary(ctx context.Context, config RemoteConfig, userID string) error {
-	entry := ordinaryLink{e2eeLink(config), userID}
-	if e.ordinaryKnown == entry {
-		return nil
-	}
 	records, err := e.loadE2EERecords(ctx)
 	if err != nil {
 		return err
 	}
-	if !records.isOrdinary(entry.e2eeAccountLink, userID) {
-		encoded, err := json.Marshal(withOrdinary(records.ordinary, entry.e2eeAccountLink, userID))
-		if err != nil {
-			return err
-		}
-		if err := e.store.SettingSet(ctx, settingE2EEOrdinary, string(encoded)); err != nil {
-			return err
-		}
+	link := e2eeLink(config)
+	if records.isOrdinary(link, userID) {
+		return nil
 	}
-	e.ordinaryKnown = entry
-	return nil
-}
-
-// settledRows ends the phases before active once the server's verified log holds this device's keys.
-func (e *Engine) settledRows(records *e2eeRecords, userID string) (map[string]string, error) {
-	mark := e2eeAccountMark{UserID: userID}
-	if known := records.marks[userID]; known != nil {
-		mark.Links = known.Links
-	}
-	encoded, err := json.Marshal(mark)
+	encoded, err := json.Marshal(withOrdinary(records.ordinary, link, userID))
 	if err != nil {
-		return nil, err
+		return err
 	}
-	return map[string]string{settingE2EEAccount + userID: string(encoded)}, nil
+	return e.store.SettingSet(ctx, settingE2EEOrdinary, string(encoded))
 }
 
 // dropPrepared removes keys that never became part of the account and keeps the mark that it is encrypted.
-func (e *Engine) dropPrepared(ctx context.Context, userID string) error {
+func (e *Engine) dropPrepared(ctx context.Context, link e2eeAccountLink, userID string) error {
 	records, err := e.loadE2EERecords(ctx)
 	if err != nil {
 		return err
 	}
-	rows, err := e.settledRows(records, userID)
+	rows, err := records.markRows(link, userID, e2eePhaseActive)
 	if err != nil {
 		return err
 	}

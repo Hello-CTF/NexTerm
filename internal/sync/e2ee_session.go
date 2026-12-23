@@ -37,6 +37,7 @@ type encryptedAccount struct {
 	engine *Engine
 	client *remoteClient
 	userID string
+	link   e2eeAccountLink
 	// secret stands in for a data key where only a digest key is needed.
 	secret []byte
 
@@ -50,7 +51,11 @@ type encryptedAccount struct {
 	barred E2EEState
 
 	// phase is this device's phase from the mark row.
-	phase      e2eePhase
+	phase e2eePhase
+	// linked is false while the mark does not name this link: the server only claims the user id until its log is verified.
+	linked bool
+	// excepted is set when the user separated the link from the account this device holds keys for.
+	excepted   bool
 	device     *e2eeDevice
 	keys       *e2ee.Keyring
 	generation int64
@@ -89,7 +94,7 @@ func (e *Engine) openEncrypted(ctx context.Context, config RemoteConfig, client 
 	if !e.native {
 		return nil, account.ErrE2EEAccount
 	}
-	a := &encryptedAccount{engine: e, client: client, userID: userID, secret: make([]byte, 32)}
+	a := &encryptedAccount{engine: e, client: client, userID: userID, link: e2eeLink(config), secret: make([]byte, 32), excepted: records.excepted(e2eeLink(config), userID)}
 	if _, err := rand.Read(a.secret); err != nil {
 		return nil, err
 	}
@@ -97,13 +102,21 @@ func (e *Engine) openEncrypted(ctx context.Context, config RemoteConfig, client 
 		a.status, a.barred = barred, barred
 		return a, nil
 	}
-	a.phase, err = e.rememberEncrypted(ctx, records, config, userID)
+	a.phase, a.linked, err = e.rememberEncrypted(ctx, records, config, userID)
 	return a, err
 }
 
-// rememberEncrypted records that the server called the account encrypted, and returns its phase.
-func (e *Engine) rememberEncrypted(ctx context.Context, records *e2eeRecords, config RemoteConfig, userID string) (e2eePhase, error) {
-	phase := records.phase(userID)
+// rememberEncrypted records that the server called the account encrypted, and returns its phase. linked is false when this
+// device holds keys for the user id but does not know it at this link: only a verified log adds the link then.
+func (e *Engine) rememberEncrypted(ctx context.Context, records *e2eeRecords, config RemoteConfig, userID string) (phase e2eePhase, linked bool, err error) {
+	link := e2eeLink(config)
+	if records.excepted(link, userID) {
+		return e2eePhaseActive, false, nil
+	}
+	if own := records.marks[userID]; own != nil && own.keys && (own.damaged || !own.names(link)) {
+		return e2eePhaseActive, false, nil
+	}
+	phase = records.phase(link, userID)
 	switch phase {
 	case e2eePhasePrepared:
 		phase = e2eePhaseClaimed
@@ -111,12 +124,15 @@ func (e *Engine) rememberEncrypted(ctx context.Context, records *e2eeRecords, co
 		// The request landed after all, or the server says so: only a log with the keys of this device settles it.
 		phase = e2eePhaseSwitching
 	}
-	rows, err := e.markRows(ctx, records, e2eeLink(config), userID, phase)
+	rows, err := records.markRows(link, userID, phase)
 	if err != nil {
-		return phase, err
+		return phase, false, err
 	}
-	e.ordinaryKnown = ordinaryLink{}
-	return phase, e.store.SettingSetMany(ctx, rows)
+	removed, err := records.replaceKeyless(link, userID, rows)
+	if err != nil {
+		return phase, false, err
+	}
+	return phase, true, e.store.SettingSetManyDelete(ctx, rows, removed...)
 }
 
 // adoptEncrypted makes a the current session. The one it replaces is wiped; the caller holds opMu.
@@ -137,6 +153,19 @@ func (e *Engine) adoptEncrypted(ctx context.Context, config RemoteConfig, a *enc
 	return session
 }
 
+// replaceSession opens the cached session again under the records of this device, with the same server session. The
+// caller asks for the session again because of the returned error.
+func (e *Engine) replaceSession(ctx context.Context, config RemoteConfig, session *remoteSession) error {
+	a, err := e.openEncrypted(ctx, config, session.client, session.userID)
+	if err != nil {
+		return err
+	}
+	if a != nil {
+		e.adoptEncrypted(ctx, config, a)
+	}
+	return errSessionExpired
+}
+
 // encryptedMeanwhile handles the refusal an ordinary session gets once another device encrypted the account.
 func (e *Engine) encryptedMeanwhile(ctx context.Context, config RemoteConfig, session *remoteSession, refusal error) error {
 	var refused *ipc.Error
@@ -146,12 +175,7 @@ func (e *Engine) encryptedMeanwhile(ctx context.Context, config RemoteConfig, se
 	if _, err := session.client.me(ctx); err != nil || !encryptedMode(session.client.accountMode()) {
 		return refusal
 	}
-	a, err := e.openEncrypted(ctx, config, session.client, session.userID)
-	if err != nil {
-		return err
-	}
-	e.adoptEncrypted(ctx, config, a)
-	return errSessionExpired // the caller asks for the session again and gets the new one
+	return e.replaceSession(ctx, config, session)
 }
 
 // blocked returns the error of a session whose server must not receive anything.
@@ -224,7 +248,7 @@ func (a *encryptedAccount) recheck(ctx context.Context, config RemoteConfig) err
 	if userID != a.userID || !encrypted {
 		return errSessionExpired
 	}
-	if a.phase, err = a.engine.rememberEncrypted(ctx, records, config, userID); err != nil {
+	if a.phase, a.linked, err = a.engine.rememberEncrypted(ctx, records, config, userID); err != nil {
 		return err
 	}
 	a.mu.Lock()
@@ -235,7 +259,7 @@ func (a *encryptedAccount) recheck(ctx context.Context, config RemoteConfig) err
 
 func (a *encryptedAccount) refresh(ctx context.Context, config RemoteConfig) error {
 	a.refs, a.manifest = nil, nil
-	if a.device == nil {
+	if a.device == nil && !a.excepted {
 		device, err := a.engine.loadE2EEDevice(ctx, a.userID)
 		if errors.Is(err, errE2EEKeysUnreadable) {
 			if a.barError() != nil {
@@ -314,21 +338,21 @@ func (a *encryptedAccount) advance(ctx context.Context, answer *e2eeAnswer, pin 
 		// Nobody signs the hash; it is taken only when a member replaced the key it belongs to.
 		next.resetTokenHash = answer.last.ResetTokenHash
 	}
-	if logChanged || next.pin != known.pin || a.phase != e2eePhaseActive {
+	if logChanged || next.pin != known.pin || a.phase != e2eePhaseActive || !a.linked {
 		step := e2eeSave{previous: known, next: next, log: logChanged, accepted: accepted}
-		if a.phase != e2eePhaseActive {
+		if a.phase != e2eePhaseActive || !a.linked {
 			records, err := a.engine.loadE2EERecords(ctx)
 			if err != nil {
 				return err
 			}
-			if step.marks, err = a.engine.settledRows(records, a.userID); err != nil {
+			if step.marks, err = records.markRows(a.link, a.userID, e2eePhaseActive); err != nil {
 				return err
 			}
 		}
 		if err := a.save(ctx, step); err != nil {
 			return err
 		}
-		a.phase = e2eePhaseActive
+		a.phase, a.linked = e2eePhaseActive, true
 	}
 	a.device, a.keys, a.manifest = next, keys, manifest
 	a.generation, a.version, a.maxSeq = answer.last.Generation, answer.last.ManifestVersion, answer.last.MaxSeq
@@ -375,13 +399,17 @@ func (a *encryptedAccount) classify(ctx context.Context) error {
 	}
 	if a.phase == e2eePhaseClaimed && !ahead {
 		// Another device turned encryption on first. The keys prepared here never belonged to the account.
-		if err := a.engine.dropPrepared(ctx, a.userID); err != nil {
+		if err := a.engine.dropPrepared(ctx, a.link, a.userID); err != nil {
 			return err
 		}
 		a.device, a.keys, a.phase = nil, nil, e2eePhaseActive
 		return e2eeStopError(E2EEStateNeedsApproval)
 	}
 	if !ahead && !behind {
+		if a.phase == e2eePhaseSwitching {
+			// This device never saw the account encrypted, so another device may simply have been faster.
+			return e2eeStopError(E2EEStateSwitchedElsewhere)
+		}
 		return e2eeStopError(E2EEStateRollback)
 	}
 	a.show(newest)

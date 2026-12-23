@@ -213,8 +213,6 @@ type Engine struct {
 	aiShared          bool
 	// native is false in browser mode, which never handles an end-to-end encrypted account.
 	native bool
-	// ordinaryKnown is the last link rememberOrdinary found recorded. The holder of opMu owns it.
-	ordinaryKnown ordinaryLink
 
 	// skills is the AI skill manager whose per-owner cache synced overrides go through.
 	skillsMu sync.Mutex
@@ -318,11 +316,6 @@ func (e *Engine) syncLocked(ctx context.Context, config RemoteConfig) (SyncRepor
 			return report, err
 		}
 		if !conflict {
-			if _, ordinary := session.accountProtocol.(*ordinaryAccount); ordinary && e.native {
-				if err := e.rememberOrdinary(ctx, config, userID); err != nil {
-					e.logger.Warn("sync account record failed", "error", err)
-				}
-			}
 			e.logSyncRound(userID, report, nil)
 			return report, nil
 		}

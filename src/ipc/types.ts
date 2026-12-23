@@ -225,7 +225,7 @@ export type SyncStatus = {
 };
 
 export type SyncEncryptionState =
-  | "active" | "needs_approval" | "removed" | "rollback" | "restored" | "downgraded" | "switching" | "other_account"
+  | "active" | "needs_approval" | "removed" | "rollback" | "restored" | "downgraded" | "switching" | "switched_elsewhere" | "other_account"
   | "unconfirmed_ordinary" | "disabled" | "unreadable_keys";
 
 export type SyncEncryptionServer = {

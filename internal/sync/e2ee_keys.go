@@ -36,7 +36,11 @@ var errE2EEKeysUnreadable = errors.New("saved encryption keys unreadable")
 type e2eeDevice struct {
 	device *e2ee.Device
 	pin    e2ee.Pin
-	// resetTokenHash is the hash of the current account key's reset token, which no device can compute again.
+	// resetTokenHash is the hash of the current account key's reset token, which no device can compute again. No signature
+	// covers it: a device that learns of a replaced account key from the server's log takes the hash of the same answer. A
+	// wrong one reaches the server again only when this device repairs a restored server, and makes the new account key
+	// useless for a password reset, or lets somebody who knows the token of the wrong hash reset the password. It opens no
+	// data.
 	resetTokenHash string
 	log            [][]byte
 	// state is the opened log, or nil when the saved log is missing or damaged; the server has to send it again then.
