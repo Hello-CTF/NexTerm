@@ -227,6 +227,9 @@ func (h *ObjectHandler) serveSwitchBegin(w http.ResponseWriter, r *http.Request,
 	}
 	h.logger.Info("encryption switch began", "user", userID, "disable", request.Disable, "generation", generation)
 	session.Switch.Began(request.Disable)
+	if request.Disable {
+		notifyHeadChanged(userID) // every device shows that its changes are refused
+	}
 	writeSyncJSON(w, http.StatusOK, E2EESwitchBeginResponse{Protocol: E2EEProtocolVersion, Generation: generation})
 }
 

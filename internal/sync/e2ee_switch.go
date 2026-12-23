@@ -32,6 +32,8 @@ type e2eeOperation struct {
 	Disable bool   `json:"disable,omitempty"`
 	// Request is what this device last asked the server to do, without the password. Sending it again is safe.
 	Request *E2EESwitchCommitRequest `json:"request,omitempty"`
+	// Sent is set while the outcome of a request to turn encryption off is open.
+	Sent *e2eeSentDisable `json:"sent,omitempty"`
 	// KeyConfirmed is set when the user entered the account key of an attempt that was given up before.
 	KeyConfirmed bool `json:"keyConfirmed,omitempty"`
 }
@@ -78,6 +80,9 @@ type e2eeSwitchRun struct {
 	mu       stdsync.Mutex
 	progress atomic.Pointer[E2EESwitchProgress]
 	cancel   atomic.Pointer[context.CancelFunc]
+	// server is what the server said last; asking keeps the requests for it apart.
+	server atomic.Pointer[e2eeServerSwitch]
+	asking stdsync.Mutex
 }
 
 // switchRun runs fn as the only switch of this device. E2EESwitchStop ends its context.
@@ -95,6 +100,7 @@ func (s *Service) switchRun(ctx context.Context, fn func(ctx context.Context) er
 	defer func() {
 		s.switching.cancel.Store(nil)
 		s.switching.progress.Store(nil)
+		s.switching.server.Store(nil)
 		s.statusChanged(context.WithoutCancel(ctx))
 	}()
 	err := fn(ctx)
@@ -483,8 +489,17 @@ func (s *Service) settleSwitch(ctx context.Context, operation *e2eeOperation) er
 	switch {
 	case done:
 		return s.finishEnable(ctx)
+	case err != nil && leavesOpen(err):
+		return switchUnconfirmed(false, err)
 	case err != nil:
 		return err
+	case hasReason(sent, E2EEReasonSwitchMoved):
+		if err := s.backToPrepared(ctx, operation); err != nil {
+			return err
+		}
+		return sent
+	case sent != nil && leavesOpen(sent):
+		return switchUnconfirmed(false, sent)
 	case sent != nil:
 		return sent
 	}

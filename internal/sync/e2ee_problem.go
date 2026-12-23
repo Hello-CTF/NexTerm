@@ -99,6 +99,8 @@ const (
 	E2EEReasonUnexpectedObjects E2EEReason = "unexpected_objects"
 	// E2EEReasonAccountKeyNeeded: an earlier attempt was given up and is continued, so the user has to enter the account key.
 	E2EEReasonAccountKeyNeeded E2EEReason = "account_key_needed"
+	// E2EEReasonKeyStored: a confirmed account key is already stored for the start.
+	E2EEReasonKeyStored E2EEReason = "key_stored"
 	// E2EEReasonSwitchedByOther: encryption is off, but by another request than the one of this run.
 	E2EEReasonSwitchedByOther E2EEReason = "switched_by_other"
 	// E2EEReasonCopyDamaged: encryption is off, but the server does not return the copy this device made.
@@ -232,6 +234,8 @@ func e2eeFail(reason E2EEReason) error {
 		text = msg.T("The server holds changes that an older version of the app or the server stored without end-to-end encryption. Turning encryption off would delete them. Check again to see their number.")
 	case E2EEReasonAccountKeyNeeded:
 		text = msg.T("Enter the account key you saved in the earlier attempt. If you no longer have it, remove the encryption keys from this device and start again.")
+	case E2EEReasonKeyStored:
+		text = msg.T("The account key you confirmed is already stored for turning on encryption. Start with it, or cancel to create a new one.")
 	case E2EEReasonSwitchedByOther:
 		text = msg.T("End-to-end encryption was turned off by another request than this one. The recovery key you just saved may not belong to the account. Confirm the change on this device, then create a new recovery key.")
 	case E2EEReasonCopyDamaged:

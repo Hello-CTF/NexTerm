@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/Hello-CTF/NexTerm/internal/account"
 	"github.com/Hello-CTF/NexTerm/internal/e2ee"
 	"github.com/Hello-CTF/NexTerm/internal/ipc"
 	"github.com/Hello-CTF/NexTerm/internal/msg"
@@ -201,7 +202,8 @@ const (
 	accountKeyAskSize = 3
 )
 
-// E2EEEnablePrepare creates the account key. It stays in memory until the user confirmed it.
+// E2EEEnablePrepare creates the account key. While a confirmed one is stored it refuses with E2EEReasonKeyStored; only
+// E2EEEnableCancel makes room for another. The key stays in memory until the user confirmed it.
 func (s *Service) E2EEEnablePrepare(ctx context.Context, label string) (E2EEEnablePrepareResult, error) {
 	result := E2EEEnablePrepareResult{}
 	err := s.flowStep(ctx, e2eePairStepTimeout, true, func(ctx context.Context) error {
@@ -214,6 +216,9 @@ func (s *Service) E2EEEnablePrepare(ctx context.Context, label string) (E2EEEnab
 		} else if phase == e2eePhaseCancelled {
 			result.KeyKept = true
 			return nil
+		} else if phase == e2eePhasePrepared {
+			// The user has saved that key. A second one would be saved over it and never be used.
+			return e2eeFail(E2EEReasonKeyStored)
 		}
 		next := &e2eeEnabling{e2eeTarget: target, key: e2ee.NewAccountKey(), expires: keyExpiry()}
 		if next.device, err = e2ee.NewDevice(); err != nil {
@@ -505,11 +510,22 @@ func (s *Service) commitEnable(ctx context.Context, enable *e2eeCopy, operation 
 	return s.settleSwitch(ctx, operation)
 }
 
-// E2EESwitchResume asks again for the outcome of a switch that was requested, and repeats the request when the server
-// still shows the account unchanged.
+// E2EESwitchResume asks again for the outcome of a switch that was requested, in either direction. When turning encryption
+// on it repeats the request if the server still shows the account unchanged. When turning it off it makes sure that the
+// request can do nothing any more in that case, and answers with E2EEReasonStillEncrypted.
 func (s *Service) E2EESwitchResume(ctx context.Context) (E2EESwitchResult, error) {
 	result := E2EESwitchResult{}
 	return result.finish(s.switchRun(ctx, func(ctx context.Context) error {
+		if userID, sent, err := s.sentDisable(ctx); err != nil {
+			return err
+		} else if sent != nil {
+			return s.askDisable(ctx, userID, sent)
+		}
+		if operation, err := s.engine.loadE2EEOperation(ctx, s.linkedUser(ctx)); err != nil {
+			return err
+		} else if operation != nil && operation.Disable {
+			return e2eeFail(E2EEReasonStillEncrypted) // nothing was requested yet; start again or cancel
+		}
 		release, err := s.engine.holdOp(ctx)
 		if err != nil {
 			return err
@@ -517,6 +533,13 @@ func (s *Service) E2EESwitchResume(ctx context.Context) (E2EESwitchResult, error
 		defer release()
 		ctx = withOpMode(ctx, opHeld)
 		done, err := s.E2EEResumeSwitch(ctx)
+		if err != nil && leavesOpen(err) {
+			if target, targetErr := s.linkedTarget(ctx, s.linkedUser(ctx)); targetErr == nil {
+				if phase, phaseErr := s.linkedPhase(ctx, target); phaseErr == nil && phase == e2eePhaseSwitching {
+					return switchUnconfirmed(false, err)
+				}
+			}
+		}
 		if err != nil {
 			return err
 		}
@@ -570,12 +593,13 @@ func (s *Service) E2EESwitchGiveUp(ctx context.Context) (*E2EEProblem, error) {
 			// The next attempt asks for the account key.
 			return s.store.SettingDelete(ctx, settingE2EEOperation+s.linkedUser(ctx))
 		}()
+		s.switching.server.Store(nil)
 	}
 	return e2eeResult(err)
 }
 
-// E2EEEnableCancel stops an attempt before the switch and forgets its keys. It also cancels the attempt of another
-// device. Nothing of the account has changed until then.
+// E2EEEnableCancel stops an attempt before the switch and forgets its keys. While another device is turning encryption on,
+// it cancels that attempt instead and keeps what was prepared here. Nothing of the account has changed until then.
 func (s *Service) E2EEEnableCancel(ctx context.Context) (*E2EEProblem, error) {
 	if err := s.requireDesktop(); err != nil {
 		return nil, err
@@ -584,11 +608,21 @@ func (s *Service) E2EEEnableCancel(ctx context.Context) (*E2EEProblem, error) {
 		return e2eeResult(err)
 	}
 	return e2eeResult(s.flowStep(ctx, e2eeChangeTimeout, true, func(ctx context.Context) error {
-		s.dropEnabling()
+		defer s.switching.server.Store(nil)
 		var forget *RemoteConfig
 		userID := ""
 		err := s.withLinkedSession(ctx, func(config RemoteConfig, session *remoteSession) error {
 			if err := session.blocked(); err != nil {
+				return err
+			}
+			status := E2EESwitchStatusRequest{Protocol: E2EEProtocolVersion}
+			if operation, err := s.engine.loadE2EEOperation(ctx, session.userID); err != nil {
+				return err
+			} else if operation != nil {
+				status.OperationID = operation.ID
+			}
+			var before E2EESwitchStatusResponse
+			if err := switchPost(ctx, session.client, e2eePathPrefix+e2eeSwitchStatusPath, status, &before); err != nil {
 				return err
 			}
 			var answer E2EESwitchCancelResponse
@@ -598,6 +632,10 @@ func (s *Service) E2EEEnableCancel(ctx context.Context) (*E2EEProblem, error) {
 			if encryptedMode(answer.Mode) {
 				return e2eeFail(E2EEReasonAlreadyOn)
 			}
+			if before.Mode == string(account.E2EEEnabling) && !before.Own {
+				return nil
+			}
+			s.dropEnabling()
 			records, err := s.engine.loadE2EERecords(ctx)
 			if err != nil {
 				return err
@@ -642,7 +680,8 @@ func (e *Engine) reopenCurrent(ctx context.Context, config RemoteConfig) {
 	}
 }
 
-// E2EESwitchStatus is what this device knows about turning encryption on or off, without asking the server.
+// E2EESwitchStatus is what this device knows about turning encryption on or off. Mode, Elsewhere and Refusal come from the
+// server; they are up to a minute old and empty until this device has a session.
 type E2EESwitchStatus struct {
 	// Phase is empty, "prepared" (the keys are stored, start or cancel), "switching" (resume or give up) or "cancelled" (given
 	// up; the stored keys are used again by the next attempt).
@@ -650,6 +689,17 @@ type E2EESwitchStatus struct {
 	// Started is set when this device opened an operation that is not finished; Disable says which one.
 	Started bool `json:"started"`
 	Disable bool `json:"disable"`
+	// Unconfirmed is set while the outcome of a request of this device is open; it stays after a restart. E2EESwitchResume
+	// asks the server again. With Disable, the recovery key of that attempt may be the valid one until then.
+	Unconfirmed bool `json:"unconfirmed"`
+	// Mode is ordinary, enabling, active or disabling. While it is disabling, the server refuses the changes of every device.
+	Mode string `json:"mode,omitempty"`
+	// Elsewhere is set while another device is turning encryption on or off. This one can cancel that with E2EEEnableCancel
+	// or E2EEDisableCancel.
+	Elsewhere bool `json:"elsewhere"`
+	// Refusal is why encryption cannot be turned on for this account, such as E2EEReasonForbidden or
+	// E2EEReasonServerOutdated.
+	Refusal *E2EEProblem `json:"refusal,omitempty"`
 	// Progress is set while a run is active in this process.
 	Progress *E2EESwitchProgress `json:"progress,omitempty"`
 }
@@ -672,10 +722,18 @@ func (s *Service) E2EESwitchStatus(ctx context.Context) (E2EESwitchStatus, error
 	if phase == e2eePhasePrepared || phase == e2eePhaseSwitching || phase == e2eePhaseCancelled {
 		status.Phase = string(phase)
 	}
+	status.Unconfirmed = phase == e2eePhaseSwitching
+	if secret, err := s.readLinkSecret(ctx); err == nil {
+		if server := s.serverSwitch(ctx, remoteConfigFromSecret(secret)); server != nil {
+			status.Mode, status.Refusal = server.mode, server.refusal
+			status.Elsewhere = !server.own && (server.mode == string(account.E2EEEnabling) || server.mode == string(account.E2EEDisabling))
+		}
+	}
 	operation, err := s.engine.loadE2EEOperation(ctx, userID)
 	if err != nil || operation == nil {
 		return status, err
 	}
+	status.Unconfirmed = status.Unconfirmed || operation.Disable && operation.Sent != nil
 	// An operation to turn encryption on is over once the account is encrypted, also when a sync round found that out.
 	status.Started, status.Disable = operation.Disable || status.Phase != "", operation.Disable
 	return status, nil

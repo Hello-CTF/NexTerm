@@ -524,8 +524,7 @@ func (o *e2eeStore) cancelSwitch(ctx context.Context, userID string) (cancelled 
 		}
 		if mode == account.E2EEDisabling && row.Mode == string(mode) {
 			cancelled, mode = true, account.E2EEActive
-			object := o.q.UserSyncObject
-			if _, err := store.QueryOn(o.db, tx, object.WithContext(ctx)).Where(object.UserID.Eq(userID), object.Seq.Gt(row.CleanupSeq), object.Seq.Lte(row.MaxSeq)).Delete(); err != nil {
+			if err := o.dropCopy(ctx, tx, row); err != nil {
 				return err
 			}
 			return o.updateRow(ctx, tx, userID, map[string]any{"mode": string(account.E2EEActive), "operation_id": "", "staging_generation": 0})

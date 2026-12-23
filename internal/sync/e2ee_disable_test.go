@@ -39,6 +39,12 @@ func (c *e2eeClient) prepareDisable(t *testing.T) E2EEDisablePrepareResult {
 	return prepared
 }
 
+// askAgain settles a request whose answer was lost and that did not take effect.
+func (c *e2eeClient) askAgain(t *testing.T) {
+	t.Helper()
+	requireReason(t, must(c.service.E2EESwitchResume(context.Background())).Problem, E2EEReasonStillEncrypted)
+}
+
 func (c *e2eeClient) startDisable(t *testing.T, id string, giveUp ...E2EEUnreadable) E2EESwitchResult {
 	t.Helper()
 	result, err := c.service.E2EEDisableStart(context.Background(), E2EEDisableStartRequest{ID: id, Password: e2eeTestPassword, GiveUp: giveUp})
@@ -244,6 +250,9 @@ func TestE2EEDisableInterruptedAtEveryRequest(t *testing.T) {
 					}
 				default:
 					a.round(t) // the account syncs encrypted as before
+					if a.switchStatus(t).Unconfirmed {
+						a.askAgain(t)
+					}
 					requireDone(t, a.startDisable(t, a.prepareDisable(t).ID))
 				}
 				w.ordinaryAgain(t)
@@ -321,6 +330,7 @@ func TestE2EEDisableCancel(t *testing.T) {
 	b.put(t, "after the cancellation")
 	b.round(t)
 	requireSameObjects(t, "cancelled", want, withoutKeys(w.encrypted(t, a), want))
+	a.askAgain(t) // it does not know yet that its request can do nothing any more
 	requireDone(t, a.startDisable(t, a.prepareDisable(t).ID))
 	w.ordinaryAgain(t)
 	if len(w.ordinary(t)) != len(want)+1 {

@@ -137,12 +137,6 @@ func (w *switchWorld) prepare(t *testing.T, client *e2eeClient) {
 	w.account.key = must(e2ee.ParseAccountKey(prepared.AccountKey))
 }
 
-// startAgain goes on after an attempt that was given up.
-func (w *switchWorld) startAgain(t *testing.T, client *e2eeClient) E2EESwitchResult {
-	t.Helper()
-	return must(client.service.E2EEEnableStart(context.Background(), E2EEEnableStartRequest{Password: e2eeTestPassword, AccountKey: w.account.key.Text()}))
-}
-
 func (c *e2eeClient) start(t *testing.T, giveUp ...E2EEUnreadable) E2EESwitchResult {
 	t.Helper()
 	result, err := c.service.E2EEEnableStart(context.Background(), E2EEEnableStartRequest{Password: e2eeTestPassword, GiveUp: giveUp})
@@ -393,28 +387,13 @@ func TestE2EEEnableRefusesChangedAccount(t *testing.T) {
 	})
 	refused := a.start(t)
 	requireReason(t, refused.Problem, E2EEReasonSwitchMoved)
-	if w.mode(t) != account.E2EEEnabling || must(a.service.Status(ctx)).Encryption != E2EEStateSwitching {
-		t.Fatalf("mode %q", w.mode(t))
+	// Nothing was switched, so the account syncs as before and the confirmed key stays for the next start.
+	if status := a.switchStatus(t); w.mode(t) != account.E2EEEnabling || status.Phase != string(e2eePhasePrepared) || status.Unconfirmed || must(a.service.Status(ctx)).Encryption != "" {
+		t.Fatalf("mode %q, status %+v", w.mode(t), status)
 	}
+	a.round(t)
 	before := w.ordinary(t)
-	// The same request is refused again, and an ordinary sync round stays barred until the user decides.
-	again, err := a.service.E2EESwitchResume(ctx)
-	if err != nil {
-		t.Fatal(err)
-	}
-	requireReason(t, again.Problem, E2EEReasonSwitchMoved)
-	a.stopped(t, w.e2eeWorld, E2EEStateSwitching)
-	if problem, err := a.service.E2EESwitchGiveUp(ctx); problem != nil || err != nil {
-		t.Fatalf("give up = %+v, %v", problem, err)
-	}
-	if w.mode(t) != account.E2EEOrdinary {
-		t.Fatalf("mode %q", w.mode(t))
-	}
-	prepared, err := a.service.E2EEEnablePrepare(ctx, "")
-	if err != nil || prepared.Problem != nil || !prepared.KeyKept || prepared.AccountKey != "" {
-		t.Fatalf("prepare = %+v, %v", prepared, err)
-	}
-	requireDone(t, w.startAgain(t, a))
+	requireDone(t, a.start(t))
 	requireSameObjects(t, "second attempt", before, w.encrypted(t, a))
 }
 
@@ -450,16 +429,12 @@ func TestE2EEEnableRacesWithPushes(t *testing.T) {
 		}
 	})
 	for {
-		result := w.startAgain(t, a)
+		result := a.start(t)
 		if result.Done {
 			break
 		}
 		switch result.Problem.Reason {
-		case E2EEReasonSwitchMoved:
-			if problem, err := a.service.E2EESwitchGiveUp(ctx); problem != nil || err != nil {
-				t.Fatalf("give up = %+v, %v", problem, err)
-			}
-		case E2EEReasonConflict:
+		case E2EEReasonSwitchMoved, E2EEReasonConflict:
 		default:
 			t.Fatalf("problem = %+v", result.Problem)
 		}
@@ -534,6 +509,12 @@ func TestE2EEEnableRefusals(t *testing.T) {
 	// One operation at a time; any device may cancel it, and its app finds out.
 	must(newE2EEStore(w.db.GORM()).beginEnable(ctx, w.account.userID, "somebody-elses-operation"))
 	requireReason(t, a.start(t).Problem, E2EEReasonSwitchBusy)
+	if problem, err := b.service.E2EEEnableCancel(ctx); problem != nil || err != nil {
+		t.Fatalf("cancel = %+v, %v", problem, err)
+	}
+	if len(b.rows(settingE2EEDevice)) != 1 || w.mode(t) != account.E2EEOrdinary {
+		t.Fatalf("the keys prepared here are gone, or the attempt goes on: %q", w.mode(t))
+	}
 	if problem, err := b.service.E2EEEnableCancel(ctx); problem != nil || err != nil {
 		t.Fatalf("cancel = %+v, %v", problem, err)
 	}

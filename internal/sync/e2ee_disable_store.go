@@ -87,11 +87,7 @@ func (o *e2eeStore) beginDisable(ctx context.Context, userID, operation string, 
 // restartPlain gives the operation a new run with an empty copy. A late request of an earlier run carries its number and
 // is refused: that run sealed its objects with a data key that no longer exists.
 func (o *e2eeStore) restartPlain(ctx context.Context, tx *gorm.DB, row *store.UserE2EE) (int64, error) {
-	if err := o.onlyCopy(ctx, tx, row); err != nil {
-		return 0, err
-	}
-	object := o.q.UserSyncObject
-	if _, err := store.QueryOn(o.db, tx, object.WithContext(ctx)).Where(object.UserID.Eq(row.UserID)).Delete(); err != nil {
+	if err := o.dropCopy(ctx, tx, row); err != nil {
 		return 0, err
 	}
 	run, err := o.freshGeneration(ctx, tx, row)
@@ -99,6 +95,13 @@ func (o *e2eeStore) restartPlain(ctx context.Context, tx *gorm.DB, row *store.Us
 		return 0, err
 	}
 	return run, o.updateRow(ctx, tx, row.UserID, map[string]any{"staging_generation": run, "cleanup_seq": row.MaxSeq})
+}
+
+// dropCopy deletes the copy of a running attempt and leaves unexpected objects, which stop the next batch.
+func (o *e2eeStore) dropCopy(ctx context.Context, tx *gorm.DB, row *store.UserE2EE) error {
+	object := o.q.UserSyncObject
+	_, err := store.QueryOn(o.db, tx, object.WithContext(ctx)).Where(object.UserID.Eq(row.UserID), object.Seq.Gt(row.CleanupSeq), object.Seq.Lte(row.MaxSeq)).Delete()
+	return err
 }
 
 // onlyCopy makes sure that user_sync_object holds nothing but the copy. A cancel keeps the other objects.

@@ -97,6 +97,10 @@ type E2EEDisablePrepareResult struct {
 func (s *Service) E2EEDisablePrepare(ctx context.Context) (E2EEDisablePrepareResult, error) {
 	result := E2EEDisablePrepareResult{}
 	err := s.flowStep(ctx, e2eePairStepTimeout, true, func(ctx context.Context) error {
+		// The recovery key of that request may be the valid one, so there must not be a second one next to it.
+		if _, operation, err := s.sentDisable(ctx); err != nil || operation != nil {
+			return cmp.Or(err, switchUnconfirmed(true, nil))
+		}
 		place, err := s.memberPlace(ctx)
 		if err != nil {
 			return err
@@ -157,10 +161,18 @@ func plainCopy(dek []byte) func(id string, object localObject) (WireObject, erro
 	}
 }
 
-// E2EEDisableStart runs until the account is an ordinary one or something needs the user.
+// E2EEDisableStart runs until the account is an ordinary one or something needs the user. When the answer to an earlier
+// request was lost, it first asks what became of that one.
 func (s *Service) E2EEDisableStart(ctx context.Context, request E2EEDisableStartRequest) (E2EESwitchResult, error) {
 	result := E2EESwitchResult{}
 	return result.finish(s.switchRun(ctx, func(ctx context.Context) error {
+		if userID, operation, err := s.sentDisable(ctx); err != nil {
+			return err
+		} else if operation != nil {
+			if err := s.askDisable(ctx, userID, operation); !hasReason(err, E2EEReasonStillEncrypted) {
+				return err
+			}
+		}
 		prepared, err := s.takeDisabling(ctx, request.ID)
 		if err != nil {
 			return err
@@ -282,7 +294,8 @@ func (s *Service) commitDisable(ctx context.Context, disable *e2eeCopy, operatio
 			CopyHash: plainCopyHash(operation.ID, run, prepared.envelopes, copied), ManifestVersion: a.version, Skipped: leftOut,
 			Entry: change.Entry, Password: prepared.password, DEKEnvelope: envelopes.DEKEnvelope, KDFSalt: envelopes.KDFSalt, KDFParams: envelopes.KDFParams,
 			RecoveryEnvelope: envelopes.RecoveryEnvelope, RecoveryHash: envelopes.RecoveryHash}
-		return nil
+		operation.Sent = &e2eeSentDisable{Entry: change.Entry, KeyHash: dataKeyHash(prepared.dek)}
+		return s.engine.saveE2EEOperation(ctx, disable.place.userID, operation)
 	})
 	if err != nil {
 		return err
@@ -295,46 +308,24 @@ func (s *Service) commitDisable(ctx context.Context, disable *e2eeCopy, operatio
 	})
 	// The signed log says what became of the request. The keys go only after this device has seen that the account took its
 	// own request and returns its own copy; until then the user can still decide otherwise.
-	if err := s.checkDisabled(ctx, disable, prepared, request); err != nil {
-		if sent != nil && e2eeProblemOf(err) != nil && e2eeProblemOf(err).Reason == E2EEReasonStillEncrypted {
-			return sent
-		}
+	err = s.finishDisable(ctx, disable, operation.Sent)
+	var refused *e2eeReasonError
+	switch {
+	case !hasReason(err, E2EEReasonStillEncrypted):
+		return err
+	case !errors.As(sent, &refused):
+		return switchUnconfirmed(true, sent)
+	}
+	// The server refused it before it changed anything.
+	operation.Sent = nil
+	if err := s.engine.saveE2EEOperation(ctx, disable.place.userID, operation); err != nil {
 		return err
 	}
-	return s.E2EEConfirmDisabled(ctx)
+	return sent
 }
 
 // maxCheckedCopyBytes is how much of the ordinary copy is read back after the switch. The hashes of all of it are compared.
 const maxCheckedCopyBytes = 64 << 20
-
-// checkDisabled finds out whether the account became an ordinary one by this request and with this copy.
-func (s *Service) checkDisabled(ctx context.Context, disable *e2eeCopy, prepared *e2eeDisabling, request *E2EESwitchDisableRequest) error {
-	return s.withEncrypted(ctx, func(config RemoteConfig, session *remoteSession, a *encryptedAccount) error {
-		if err := disable.place.check(config, session); err != nil {
-			return err
-		}
-		if err := session.verify(ctx, config, session); e2eeStateOf(err) != E2EEStateDisabled {
-			if err != nil {
-				return err
-			}
-			return e2eeFail(E2EEReasonStillEncrypted)
-		}
-		if log := a.device.log; len(log) == 0 || !bytes.Equal(log[len(log)-1], request.Entry) {
-			return e2eeFail(E2EEReasonSwitchedByOther)
-		}
-		envelopes, err := session.client.dekEnvelopes(ctx)
-		if err != nil {
-			return err
-		}
-		dek, err := vault.UnwrapUserDEK(prepared.password, envelopes.DEKEnvelope, envelopes.KDFSalt, envelopes.KDFParams)
-		same := err == nil && bytes.Equal(dek, prepared.dek)
-		clear(dek)
-		if !same {
-			return e2eeFail(E2EEReasonSwitchedByOther)
-		}
-		return disable.checkPlain(ctx, session.client, prepared.dek)
-	})
-}
 
 // checkPlain compares the server's listing with the copy and opens objects in random order until the limit is reached. An
 // object that another device has changed since has to open with the new data key.
@@ -389,6 +380,9 @@ func (c *e2eeCopy) checkPlain(ctx context.Context, client *remoteClient, dek []b
 }
 
 type E2EEDisableCancelResult struct {
+	// Off is set when there was nothing to cancel any more: the lost request of this device had turned encryption off, and
+	// this device has finished. The recovery key of that attempt is the valid one.
+	Off bool `json:"off"`
 	// Cancelled is set when the account stays encrypted.
 	Cancelled bool `json:"cancelled"`
 	// EntryValid is set when the attempt was cancelled, but the entry that takes back a signed end of encryption could not
@@ -409,15 +403,35 @@ func (s *Service) E2EEDisableCancel(ctx context.Context) (E2EEDisableCancelResul
 	}
 	if err == nil {
 		err = s.flowStep(ctx, e2eeChangeTimeout, true, func(ctx context.Context) error {
-			s.dropDisabling()
 			return s.cancelDisable(ctx, &result)
 		})
 	}
+	s.switching.server.Store(nil)
 	result.Problem, err = e2eeResult(err)
 	return result, err
 }
 
 func (s *Service) cancelDisable(ctx context.Context, result *E2EEDisableCancelResult) error {
+	userID, sent, err := s.sentDisable(ctx)
+	if err != nil {
+		return err
+	}
+	err = s.cancelDisabling(ctx, result)
+	if sent == nil || result.Cancelled {
+		return err
+	}
+	if leavesOpen(err) {
+		return switchUnconfirmed(true, err)
+	}
+	// Nothing is left to cancel. The request of this device may be the reason.
+	if err := s.askDisable(ctx, userID, sent); err != nil {
+		return err
+	}
+	result.Off = true
+	return nil
+}
+
+func (s *Service) cancelDisabling(ctx context.Context, result *E2EEDisableCancelResult) error {
 	var target e2eeTarget
 	pending := false
 	err := s.withEncrypted(ctx, func(config RemoteConfig, session *remoteSession, _ *encryptedAccount) error {
@@ -435,6 +449,7 @@ func (s *Service) cancelDisable(ctx context.Context, result *E2EEDisableCancelRe
 		}
 		// The row stays until the signed entry is taken back, also when the attempt belongs to another device.
 		pending = operation != nil && operation.Disable
+		own := pending || status.Mode != string(account.E2EEDisabling)
 		if !pending && status.Mode == string(account.E2EEDisabling) {
 			operation = &e2eeOperation{Disable: true}
 			if operation.ID, err = newOperationID(); err != nil {
@@ -453,6 +468,13 @@ func (s *Service) cancelDisable(ctx context.Context, result *E2EEDisableCancelRe
 			return e2eeFail(E2EEReasonNotEncrypted)
 		}
 		result.Cancelled = true
+		if own { // what the user prepared here stays when only the attempt of another device was cancelled
+			s.dropDisabling()
+		}
+		if pending && operation.Sent != nil {
+			operation.Sent = nil // the server refuses the request from here on
+			return s.engine.saveE2EEOperation(ctx, target.userID, operation)
+		}
 		return nil
 	})
 	if err != nil || !pending {

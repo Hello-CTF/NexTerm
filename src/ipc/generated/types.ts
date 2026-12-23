@@ -1175,6 +1175,7 @@ export type E2EEDevicesResult = {
 };
 
 export type E2EEDisableCancelResult = {
+  off: boolean;
   cancelled: boolean;
   entryValid: boolean;
   problem?: E2EEProblem | null;
@@ -1415,6 +1416,10 @@ export type E2EESwitchStatus = {
   phase: string;
   started: boolean;
   disable: boolean;
+  unconfirmed: boolean;
+  mode?: string;
+  elsewhere: boolean;
+  refusal?: E2EEProblem | null;
   progress?: E2EESwitchProgress | null;
 };
 
@@ -4328,6 +4333,7 @@ export type Status = {
   vaultLocked: boolean;
   ignored?: Record<string, number>;
   encryption?: string;
+  encryptionEnding?: boolean;
   encryptionElsewhere?: E2EEAddress[];
   encryptionServer?: E2EEServerState | null;
 };

@@ -100,6 +100,7 @@ func TestE2EEDisableLateCommitOfAnEarlierRun(t *testing.T) {
 		t.Fatal("setup")
 	}
 	a.restart(t)
+	a.askAgain(t)
 	requireDone(t, a.startDisable(t, a.prepareDisable(t).ID))
 	w.setCut(nil)
 	w.ordinaryAgain(t)
@@ -248,7 +249,8 @@ func TestE2EEDisableAsksAboutUnexpectedObjects(t *testing.T) {
 		t.Fatal(err)
 	}
 	stray(1)
-	if check := must(a.service.E2EEDisableCheck(ctx)); check.Unexpected != 1 || !check.Own {
+	a.askAgain(t)
+	if check := must(a.service.E2EEDisableCheck(ctx)); strays() != 1 || check.Unexpected != 1 || !check.Own {
 		t.Fatalf("check = %+v", check)
 	}
 	requireReason(t, start(0).Problem, E2EEReasonUnexpectedObjects)
