@@ -917,6 +917,27 @@ describe("applySet deduplication and second-sync convergence (P1-2)", () => {
     expect(mocks.syncPush).not.toHaveBeenCalled();
   });
 
+  it("has the backend answer an account copy that lost its references instead of pushing at the same time", async () => {
+    const { sealSyncObject, bytesToBase64, utf8Bytes } = await import("../features/auth/crypto");
+    const base = { optionsJson: "{}", tags: "", note: "", sort: 0, createdAt: 1, updatedAt: 100 };
+    const hosts = Array.from({ length: 20 }, (_, i) => ({ id: `h-${i}`, groupId: "g-1", kind: "ssh", name: `web-${i}`, credId: "c-1", ...base }));
+    const objects = await Promise.all(hosts.map(async ({ groupId: _group, credId: _credential, ...host }, i) => ({
+      id: host.id, seq: i + 1, blob: bytesToBase64(await sealSyncObject(DEK, utf8Bytes(JSON.stringify(host)), host.id, "asset")),
+    })));
+    mocks.syncIds.mockResolvedValue({ protocol: 2, entries: objects.map((o) => ({ id: o.id, seq: o.seq, blob_hash: `${o.id}-stripped` })), head: "head-stripped", max_seq: 20 });
+    mocks.syncPull.mockResolvedValue({ protocol: 2, objects, head: "head-stripped", max_seq: 20, next_seq: 20, cursor_done: true });
+    // A workspace that still waits for the group keeps its copy as it is. Nothing is pushed then.
+    mocks.collectAssets.mockResolvedValue({ assets: hosts, hasMore: false });
+    await runAutoSync();
+    expect(mocks.applyObjects.mock.calls[0]![0]).toHaveLength(hosts.length);
+    expect(mocks.syncPush).not.toHaveBeenCalled();
+    // With the group there, the backend raises the time and the browser sends that.
+    mocks.collectAssets.mockResolvedValueOnce({ assets: hosts, hasMore: false })
+      .mockResolvedValue({ assets: hosts.map((host) => ({ ...host, updatedAt: 101 })), hasMore: false });
+    await runAutoSync();
+    expect(mocks.syncPush).toHaveBeenCalledTimes(1);
+  });
+
   it("skips already-identical objects with matching hashes and never calls applyObjects for them", async () => {
     // The remote is real Go fixture bytes; local collect gathers the same asset, payload byte-identical to Go -> same hash
     mocks.collectAssets.mockResolvedValue({

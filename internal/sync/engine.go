@@ -65,6 +65,11 @@ type SyncReport struct {
 	// degraded holds the pulled groups, assets and snippets applied with a reference cleared because its target had not
 	// arrived yet; settleDegradedRefs re-applies them once a later object of the same round supplies it.
 	degraded map[string]degradedObject
+	// kept holds the payload hash of the local form of objects that stay as they are although the account has a form
+	// without a reference; see keepReferences.
+	kept map[string]string
+	// compared names the other objects that this round compared with the account and recorded.
+	compared map[string]bool
 	// leftPending marks an object this round deliberately left unreconciled
 	// (a credential while the vault is locked, or a page limit), so the next
 	// round must list every server ID again instead of trusting the head.
@@ -232,6 +237,9 @@ type Engine struct {
 	// pendingRounds counts the rounds an object has waited for a dependency.
 	pendingMu     sync.Mutex
 	pendingRounds map[string]int
+
+	// keptReferences paces the answers of keepReferences per object. opMu guards it.
+	keptReferences map[string]keptReference
 
 	// relay carries device streams over the server's multiplexed relay when it offers one.
 	relay *relayclient.Dialer
@@ -600,6 +608,8 @@ func (e *Engine) syncOnce(ctx context.Context, session *remoteSession, report *S
 	// Unresolved-ref marks are valid for this round only: objects applied degraded during the pull phase are neither reconciled nor re-pushed; conflict retries clear and recompute them.
 	report.unresolvedRefs = nil
 	report.degraded = nil
+	report.kept = nil
+	report.compared = nil
 	report.ignored = nil
 	optIn, err := e.loadKindOptIn(ctx, userID)
 	if err != nil {
