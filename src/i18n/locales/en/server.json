@@ -1115,7 +1115,7 @@
   "Inventory item key %q is duplicated": "Inventory item key %q is duplicated",
   "Inventory source %s contains a duplicate asset key %q. Clean up the duplicate assets first.": "Inventory source %s contains a duplicate asset key %q. Clean up the duplicate assets first.",
   "Inventory source marker": "Inventory source marker",
-  "It is not known whether the new device was added. Check the device list of that account, and remove the device there if you do not want it.": "It is not known whether the new device was added. Check the device list of that account, and remove the device there if you do not want it.",
+  "It is not known whether the new device was added. Check the device list of that account, and remove the device there if you do not want it. A server can also hide it from the list: replacing the account key shuts such a device out of new data.": "It is not known whether the new device was added. Check the device list of that account, and remove the device there if you do not want it. A server can also hide it from the list: replacing the account key shuts such a device out of new data.",
   "Jump chain loops through %q": "Jump chain loops through %q",
   "Jump host": "Jump host",
   "Jump host %q cannot be imported": "Jump host %q cannot be imported",

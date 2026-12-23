@@ -1115,7 +1115,7 @@
   "Inventory item key %q is duplicated": "清單項 key %q 重複",
   "Inventory source %s contains a duplicate asset key %q. Clean up the duplicate assets first.": "清單來源 %s 中存在重複資產鍵 %q，請先清理重複資產",
   "Inventory source marker": "清單來源標記",
-  "It is not known whether the new device was added. Check the device list of that account, and remove the device there if you do not want it.": "無法確定新裝置是否已新增。請查看該帳號的裝置清單，如果不需要該裝置，請在那裡移除它。",
+  "It is not known whether the new device was added. Check the device list of that account, and remove the device there if you do not want it. A server can also hide it from the list: replacing the account key shuts such a device out of new data.": "無法確定新裝置是否已新增。請查看該帳號的裝置清單，如果不需要該裝置，請在那裡移除它。伺服器也可能在清單中隱藏它：更換帳號金鑰後，這樣的裝置將無法讀取新資料。",
   "Jump chain loops through %q": "跳板鏈經由 %q 形成循環",
   "Jump host": "跳板機",
   "Jump host %q cannot be imported": "跳板 %q 不可匯入",

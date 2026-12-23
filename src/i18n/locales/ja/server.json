@@ -1115,7 +1115,7 @@
   "Inventory item key %q is duplicated": "インベントリ項目の key %q が重複しています",
   "Inventory source %s contains a duplicate asset key %q. Clean up the duplicate assets first.": "インベントリソース %s に重複したアセットキー %q があります。先に重複したアセットを整理してください",
   "Inventory source marker": "インベントリソースのマーク",
-  "It is not known whether the new device was added. Check the device list of that account, and remove the device there if you do not want it.": "新しいデバイスが追加されたかどうかは不明です。そのアカウントのデバイス一覧を確認し、不要であればそこでデバイスを削除してください。",
+  "It is not known whether the new device was added. Check the device list of that account, and remove the device there if you do not want it. A server can also hide it from the list: replacing the account key shuts such a device out of new data.": "新しいデバイスが追加されたかどうかは不明です。そのアカウントのデバイス一覧を確認し、不要であればそこでデバイスを削除してください。サーバーが一覧でデバイスを隠している可能性もあります。アカウントキーを置き換えると、そのようなデバイスは新しいデータを読めなくなります。",
   "Jump chain loops through %q": "踏み台チェーンが %q を経由して循環しています",
   "Jump host": "踏み台ホスト",
   "Jump host %q cannot be imported": "踏み台ホスト %q はインポートできません",

@@ -1115,7 +1115,7 @@
   "Inventory item key %q is duplicated": "La key %q del elemento de inventario está duplicada",
   "Inventory source %s contains a duplicate asset key %q. Clean up the duplicate assets first.": "En el origen de inventario %s hay claves de recurso duplicadas %q; limpia primero los recursos duplicados",
   "Inventory source marker": "Marca del origen de inventario",
-  "It is not known whether the new device was added. Check the device list of that account, and remove the device there if you do not want it.": "No se sabe si el nuevo dispositivo se añadió. Revisa la lista de dispositivos de esa cuenta y quita allí el dispositivo si no lo quieres.",
+  "It is not known whether the new device was added. Check the device list of that account, and remove the device there if you do not want it. A server can also hide it from the list: replacing the account key shuts such a device out of new data.": "No se sabe si el nuevo dispositivo se añadió. Revisa la lista de dispositivos de esa cuenta y quita allí el dispositivo si no lo quieres. Un servidor también puede ocultarlo en la lista: al reemplazar la clave de la cuenta, ese dispositivo ya no puede leer los datos nuevos.",
   "Jump chain loops through %q": "La cadena de salto forma un bucle a través de %q",
   "Jump host": "Host de salto",
   "Jump host %q cannot be imported": "El host de salto %q no se puede importar",

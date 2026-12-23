@@ -103,9 +103,9 @@ type e2eePairing struct {
 
 	// The approving device.
 	approval *e2ee.CodeApprover
-	// sent is set before the log entry is sent, and added once the log holds it. lost means that the flow ends without
-	// knowing which it is.
-	sent, added, lost bool
+	// sent is set when the approval is decided, posted before the log entry goes to the server, and added once the log
+	// holds it. lost means that the flow ends without knowing which it is.
+	sent, posted, added, lost bool
 }
 
 func (p *e2eePairing) over() bool { return p.state == E2EEPairDone || p.state == E2EEPairFailed }
@@ -348,10 +348,11 @@ func (s *Service) pairingFree(ctx context.Context) error {
 	return p.leftover()
 }
 
-// outcome finds out from the key log whether an approval whose answer was lost took effect. An error means that the
-// flow has to stay open, because asking again can still tell.
+// outcome finds out from the key log whether an approval whose answer was lost took effect. Only a yes is certain: the
+// server holds a signed entry and can show the state from before it, so an entry that is missing leaves the flow lost. An
+// error means that the flow has to stay open, because asking again can still tell.
 func (s *Service) outcome(ctx context.Context, p *e2eePairing) error {
-	if !p.sent || p.added {
+	if !p.posted || p.added {
 		return nil
 	}
 	state, _, _, err := s.snapshot(ctx, &p.e2eeTarget)
@@ -359,7 +360,9 @@ func (s *Service) outcome(ctx context.Context, p *e2eePairing) error {
 		return err
 	}
 	if err == nil {
-		if p.added = slices.Contains(memberIDs(state), p.member.ID()); p.added {
+		p.added = slices.Contains(memberIDs(state), p.member.ID())
+		p.lost = !p.added
+		if p.added {
 			s.statusChanged(ctx)
 		}
 		return nil
@@ -377,11 +380,11 @@ func (s *Service) outcome(ctx context.Context, p *e2eePairing) error {
 // leftover is what the user must know about a flow that ends without having finished: the account may hold the device.
 func (p *e2eePairing) leftover() error {
 	switch {
-	case p.added:
+	case p.added, p.pin != nil: // the approver proves that it added this device before it sends its pin
 		err := e2eeFail(E2EEReasonAlreadyAdded).(*e2eeReasonError)
 		err.memberID = p.member.ID()
 		return err
-	case p.sent && p.lost:
+	case p.posted && p.lost:
 		return approvalUnknown(p.member.ID())
 	}
 	return nil
@@ -389,6 +392,7 @@ func (p *e2eePairing) leftover() error {
 
 // endFlows ends everything that belongs to the account that was linked until now. The caller holds opMu.
 func (s *Service) endFlows() {
+	defer s.stepGate.stop()()
 	s.pairMu.Lock()
 	defer s.pairMu.Unlock()
 	if p := s.pairing; p != nil && !p.over() {
@@ -621,7 +625,7 @@ func (s *Service) E2EEPairCancel(ctx context.Context) (E2EEPairResult, error) {
 			return "", err
 		}
 		left := p.leftover()
-		if left == nil && s.closeRequest(ctx, p) != nil {
+		if !p.added && p.pin == nil && s.closeRequest(ctx, p) != nil {
 			s.engine.logger.Info("approval request not closed: no open session")
 		}
 		s.pairing = nil
@@ -702,9 +706,14 @@ func (s *Service) settle(ctx context.Context, p *e2eePairing, err error) error {
 	if err := s.outcome(ctx, p); err != nil {
 		return err
 	}
-	if left := p.leftover(); left != nil {
+	left := p.leftover()
+	switch {
+	case p.pin != nil:
+		problem.MemberID = p.member.ID() // what went wrong matters more to the new device
+	case left != nil:
 		problem = e2eeProblemOf(left)
-	} else if problem.Reason != E2EEReasonExpired {
+	}
+	if !p.added && problem.Reason != E2EEReasonExpired {
 		if err := s.closeRequest(ctx, p); err != nil {
 			return err
 		}
@@ -846,7 +855,7 @@ func (s *Service) approve(ctx context.Context, p *e2eePairing) error {
 			case err != nil:
 				return e2eeStep{}, pairingError(err)
 			}
-			return e2eeStep{change: change}, nil
+			return e2eeStep{change: change, posting: func() { p.posted = true }}, nil
 		})
 		if err != nil {
 			return err

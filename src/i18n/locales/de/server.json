@@ -1115,7 +1115,7 @@
   "Inventory item key %q is duplicated": "Inventareintrag-Schlüssel %q ist doppelt vorhanden.",
   "Inventory source %s contains a duplicate asset key %q. Clean up the duplicate assets first.": "In der Inventarquelle %s gibt es doppelte Asset-Schlüssel %q. Bitte bereinigen Sie zuerst die doppelten Assets.",
   "Inventory source marker": "Markierung der Inventarquelle",
-  "It is not known whether the new device was added. Check the device list of that account, and remove the device there if you do not want it.": "Es ist nicht bekannt, ob das neue Gerät hinzugefügt wurde. Prüfen Sie die Geräteliste dieses Kontos und entfernen Sie das Gerät dort, wenn Sie es nicht möchten.",
+  "It is not known whether the new device was added. Check the device list of that account, and remove the device there if you do not want it. A server can also hide it from the list: replacing the account key shuts such a device out of new data.": "Es ist nicht bekannt, ob das neue Gerät hinzugefügt wurde. Prüfen Sie die Geräteliste dieses Kontos und entfernen Sie das Gerät dort, wenn Sie es nicht möchten. Ein Server kann es in der Liste auch verbergen: Wenn Sie den Kontoschlüssel ersetzen, kann ein solches Gerät neue Daten nicht mehr lesen.",
   "Jump chain loops through %q": "Jump-Kette bildet über %q eine Schleife",
   "Jump host": "Jump-Host",
   "Jump host %q cannot be imported": "Jump-Host %q kann nicht importiert werden",

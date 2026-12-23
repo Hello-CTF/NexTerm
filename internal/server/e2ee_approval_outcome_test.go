@@ -1,6 +1,7 @@
 package server
 
 import (
+	"bytes"
 	"context"
 	"net/http"
 	"net/http/httptest"
@@ -24,6 +25,30 @@ func (w *approvalWorld) loseCommit(t *testing.T, deliver bool) {
 		}
 		if down.Load() {
 			return nil
+		}
+		return next()
+	})
+}
+
+// hideCommit takes the next commit, loses its answer and shows the account as it was before.
+func (w *approvalWorld) hideCommit(t *testing.T) {
+	var before atomic.Pointer[[]byte]
+	hidden := atomic.Bool{}
+	w.tamper(t, func(r *http.Request, _ []byte, next func() *httptest.ResponseRecorder) *httptest.ResponseRecorder {
+		switch {
+		case r.URL.Path == "/sync/e2ee/commit":
+			next()
+			hidden.Store(true)
+			return nil
+		case r.URL.Path == "/sync/e2ee/state" && hidden.Load():
+			answer := httptest.NewRecorder()
+			_, _ = answer.Write(*before.Load())
+			return answer
+		case r.URL.Path == "/sync/e2ee/state":
+			answer := next()
+			body := bytes.Clone(answer.Body.Bytes())
+			before.Store(&body)
+			return answer
 		}
 		return next()
 	})
@@ -93,7 +118,7 @@ func TestDeviceFlowsEndWithTheLink(t *testing.T) {
 	key := w.newKey(t, first)
 	w.relink(t, first, "bob")
 	poll := expectPair(t, "failed", "unconfirmed")(first.E2EEPairPoll(ctx))
-	if poll.Pairing.Problem.MemberID == "" || strings.Contains(poll.Pairing.Problem.Message, "account key") {
+	if poll.Pairing.Problem.MemberID == "" || strings.Contains(poll.Pairing.Problem.Message, "both account keys") {
 		t.Fatalf("problem = %+v", poll.Pairing.Problem)
 	}
 	expectReason(t, "key_not_prepared")(first.E2EEReplaceKey(ctx, key.ID))
@@ -157,11 +182,50 @@ func TestEndedFlowReportsAnAddedDevice(t *testing.T) {
 	t.Run("cancelled before it arrived", func(t *testing.T) {
 		w, first, joiner := lost(t, false)
 		w.honest()
-		expectPair(t, "", "")(first.E2EEPairCancel(ctx))
+		// It looks the same as a server that hides the entry it took.
+		if result := expectPair(t, "", "unconfirmed")(first.E2EEPairCancel(ctx)); result.Problem.MemberID == "" {
+			t.Fatalf("problem = %+v", result.Problem)
+		}
 		expectPair(t, "failed", "refused")(joiner.E2EEPairPoll(ctx))
 		if w.logLength(t) != 1 {
 			t.Fatal("the device was added")
 		}
+	})
+	t.Run("cancelled while the server hides it", func(t *testing.T) {
+		w := newApprovalWorld(t)
+		first := w.firstApp(t)
+		w.confirming(t, first)
+		w.hideCommit(t)
+		expectPair(t, "finishing", "offline")(first.E2EEPairConfirm(ctx, first.flow))
+		result := expectPair(t, "", "unconfirmed")(first.E2EEPairCancel(ctx))
+		expectMember(t, result.Problem, "unconfirmed", w.newestMember(t))
+	})
+	t.Run("cancelled before anything was sent", func(t *testing.T) {
+		w := newApprovalWorld(t)
+		first := w.firstApp(t)
+		w.confirming(t, first)
+		w.tamper(t, func(r *http.Request, _ []byte, next func() *httptest.ResponseRecorder) *httptest.ResponseRecorder {
+			if r.URL.Path == "/sync/e2ee/state" {
+				return nil
+			}
+			return next()
+		})
+		expectPair(t, "finishing", "offline")(first.E2EEPairConfirm(ctx, first.flow))
+		expectPair(t, "", "")(first.E2EEPairCancel(ctx))
+	})
+	t.Run("cancelled on the new device", func(t *testing.T) {
+		w := newApprovalWorld(t)
+		first := w.firstApp(t)
+		joiner := w.confirming(t, first)
+		expectPair(t, "done", "")(first.E2EEPairConfirm(ctx, first.flow))
+		w.tamper(t, func(r *http.Request, _ []byte, next func() *httptest.ResponseRecorder) *httptest.ResponseRecorder {
+			if r.URL.Path == "/sync/e2ee/state" {
+				return nil
+			}
+			return next()
+		})
+		expectPair(t, "finishing", "offline")(joiner.E2EEPairPoll(ctx))
+		expectMember(t, expectPair(t, "", "already_added")(joiner.E2EEPairCancel(ctx)).Problem, "already_added", w.newestMember(t))
 	})
 	t.Run("last message refused", func(t *testing.T) {
 		w := newApprovalWorld(t)
@@ -323,6 +387,43 @@ func TestCancelledTypedKeyNamesItsDevice(t *testing.T) {
 	}
 	expectMember(t, need(joiner.E2EEKeyJoinCancel(ctx)), "unconfirmed", w.newestMember(t))
 	expectReason(t, "")(joiner.E2EEKeyJoinCancel(ctx))
+}
+
+// A typed key that is dropped after its entry was sent names the device, and typing it again goes on with the same one.
+func TestLostTypedJoinIsNamedOrContinued(t *testing.T) {
+	ctx := context.Background()
+	lost := func(t *testing.T) (*approvalWorld, *nativeApp, *nativeApp, string) {
+		w := newApprovalWorld(t)
+		first, joiner := w.firstApp(t), w.app(t, "alice")
+		check := need(joiner.E2EEKeyJoinCheck(ctx, w.key.Text()))
+		w.loseCommit(t, true)
+		if result := need(joiner.E2EEKeyJoinConfirm(ctx, check.ID, "")); result.Problem == nil {
+			t.Fatalf("confirm = %+v", result)
+		}
+		w.honest()
+		return w, first, joiner, check.ID
+	}
+	t.Run("the key was replaced", func(t *testing.T) {
+		w, first, joiner, id := lost(t)
+		expectReason(t, "")(first.E2EEReplaceKey(ctx, w.newKey(t, first).ID))
+		expectMember(t, need(joiner.E2EEKeyJoinConfirm(ctx, id, "")).Problem, "wrong_key", w.newestMember(t))
+	})
+	t.Run("the link changed", func(t *testing.T) {
+		w, _, joiner, id := lost(t)
+		// The link is saved although this device asks before it uses an ordinary account next to an encrypted one.
+		bob := "bob"
+		need(joiner.LinkSet(ctx, syncservice.LinkPatch{Username: &bob}))
+		expectMember(t, need(joiner.E2EEKeyJoinConfirm(ctx, id, "")).Problem, "no_request", w.newestMember(t))
+	})
+	t.Run("typed again", func(t *testing.T) {
+		w, _, joiner, _ := lost(t)
+		check := need(joiner.E2EEKeyJoinCheck(ctx, w.key.Text()))
+		if result := need(joiner.E2EEKeyJoinConfirm(ctx, check.ID, "")); !result.Joined || w.logLength(t) != 2 {
+			t.Fatalf("confirm = %+v, key log %d", result, w.logLength(t))
+		}
+		expectReason(t, "")(joiner.E2EEKeyJoinCancel(ctx))
+		joiner.sync(t)
+	})
 }
 
 // The answer to a removal gets lost; doing it again succeeds, also in an app that started again.

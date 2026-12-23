@@ -62,11 +62,70 @@ func lockStep(ctx context.Context, mu *stdsync.Mutex) error {
 	return nil
 }
 
+// errLinkChanged is why stepGate cancels a step.
+var errLinkChanged = errors.New("sync: the link changed")
+
+// stepGate lets a change of the link, which holds opMu, cancel the steps that work without opMu. Those that hold opMu are
+// over by then.
+type stepGate struct {
+	mu      stdsync.Mutex
+	closed  bool
+	next    int
+	running map[int]context.CancelCauseFunc
+}
+
+func (g *stepGate) enter(ctx context.Context) (context.Context, func()) {
+	ctx, cancel := context.WithCancelCause(ctx)
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	if g.closed {
+		cancel(errLinkChanged)
+	}
+	if g.running == nil {
+		g.running = map[int]context.CancelCauseFunc{}
+	}
+	id := g.next
+	g.next++
+	g.running[id] = cancel
+	return ctx, func() {
+		g.mu.Lock()
+		defer g.mu.Unlock()
+		delete(g.running, id)
+		cancel(nil)
+	}
+}
+
+// stop cancels the running steps and those that start before the returned function is called.
+func (g *stepGate) stop() func() {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	g.closed = true
+	for _, cancel := range g.running {
+		cancel(errLinkChanged)
+	}
+	return func() {
+		g.mu.Lock()
+		defer g.mu.Unlock()
+		g.closed = false
+	}
+}
+
 // flowStep runs fn under pairMu, and under opMu as well when needOp is set or fn asks for it with errNeedOp.
 func (s *Service) flowStep(ctx context.Context, limit time.Duration, needOp bool, fn func(ctx context.Context) error) error {
 	ctx, cancel := context.WithTimeout(ctx, limit)
 	defer cancel()
-	run := func(mode opMode) error {
+	run := func(mode opMode) (err error) {
+		ctx := ctx
+		if mode == opAvoided {
+			var release func()
+			ctx, release = s.stepGate.enter(ctx)
+			defer release()
+			defer func() {
+				if err != nil && errors.Is(context.Cause(ctx), errLinkChanged) {
+					err = e2eeFail(E2EEReasonCancelled)
+				}
+			}()
+		}
 		if mode == opHeld {
 			release, err := s.engine.holdOp(ctx)
 			if err != nil {

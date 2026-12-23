@@ -1115,7 +1115,7 @@
   "Inventory item key %q is duplicated": "La clé d'élément d'inventaire %q est en double",
   "Inventory source %s contains a duplicate asset key %q. Clean up the duplicate assets first.": "La source d'inventaire %s contient une clé de ressource en double %q ; nettoyez d'abord les ressources en double",
   "Inventory source marker": "Marqueur de source d'inventaire",
-  "It is not known whether the new device was added. Check the device list of that account, and remove the device there if you do not want it.": "On ne sait pas si le nouvel appareil a été ajouté. Vérifiez la liste des appareils de ce compte et retirez-y l'appareil si vous n'en voulez pas.",
+  "It is not known whether the new device was added. Check the device list of that account, and remove the device there if you do not want it. A server can also hide it from the list: replacing the account key shuts such a device out of new data.": "On ne sait pas si le nouvel appareil a été ajouté. Vérifiez la liste des appareils de ce compte et retirez-y l'appareil si vous n'en voulez pas. Un serveur peut aussi le masquer dans la liste : remplacer la clé du compte empêche un tel appareil de lire les nouvelles données.",
   "Jump chain loops through %q": "La chaîne de rebond boucle via %q",
   "Jump host": "Hôte de rebond",
   "Jump host %q cannot be imported": "L'hôte de rebond %q ne peut pas être importé",

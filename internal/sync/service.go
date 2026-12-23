@@ -132,10 +132,14 @@ type Service struct {
 
 	// pairMu guards the device flows of an encrypted account (e2ee_pairing.go, e2ee_devices.go). It is taken after
 	// engine.opMu; see e2ee_steps.go.
-	pairMu  stdsync.Mutex
-	pairing *e2eePairing
-	keyJoin *e2eeKeyJoin
-	newKey  *e2eeNewKey
+	pairMu stdsync.Mutex
+	// stepGate ends the steps that hold pairMu without engine.opMu.
+	stepGate stepGate
+	// leftJoin is a typed-key join that was dropped although its entry had gone to the server; pairMu guards it.
+	leftJoin leftJoin
+	pairing  *e2eePairing
+	keyJoin  *e2eeKeyJoin
+	newKey   *e2eeNewKey
 }
 
 // syncRoundStatus is the in-memory state of the most recent Service.Sync round, shaped after store.RetentionStatus.

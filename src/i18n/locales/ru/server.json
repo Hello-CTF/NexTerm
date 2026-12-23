@@ -1115,7 +1115,7 @@
   "Inventory item key %q is duplicated": "Ключ элемента инвентаря %q повторяется",
   "Inventory source %s contains a duplicate asset key %q. Clean up the duplicate assets first.": "В источнике инвентаря %s есть повторяющиеся ключи ресурсов %q, сначала очистите дубликаты",
   "Inventory source marker": "Метка источника инвентаря",
-  "It is not known whether the new device was added. Check the device list of that account, and remove the device there if you do not want it.": "Неизвестно, было ли добавлено новое устройство. Проверьте список устройств той учётной записи и удалите там устройство, если оно вам не нужно.",
+  "It is not known whether the new device was added. Check the device list of that account, and remove the device there if you do not want it. A server can also hide it from the list: replacing the account key shuts such a device out of new data.": "Неизвестно, было ли добавлено новое устройство. Проверьте список устройств той учётной записи и удалите там устройство, если оно вам не нужно. Сервер также может скрыть его в списке: после замены ключа учётной записи такое устройство не сможет читать новые данные.",
   "Jump chain loops through %q": "Цепочка промежуточных хостов замыкается через %q",
   "Jump host": "Промежуточный хост",
   "Jump host %q cannot be imported": "Промежуточный хост %q нельзя импортировать",

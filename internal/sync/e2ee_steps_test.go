@@ -106,22 +106,31 @@ func TestExpiredApprovalReportsAnAddedDevice(t *testing.T) {
 	w := newE2EEWorld(t)
 	service := w.firstDevice(t).service
 	place := must(service.memberPlace(ctx))
-	expired := func(member e2ee.Member) {
-		service.pairing = &e2eePairing{e2eeTarget: place.e2eeTarget, approver: true, state: E2EEPairFinishing, sent: true, member: member}
+	expired := func(member e2ee.Member, posted bool) {
+		service.pairing = &e2eePairing{e2eeTarget: place.e2eeTarget, approver: true, state: E2EEPairFinishing, sent: true, posted: posted, member: member}
 	}
 	added, absent := place.device.Member("x"), must(e2ee.NewDevice()).Member("y")
 
-	expired(added)
+	expired(added, true)
 	if poll := must(service.E2EEPairPoll(ctx)); poll.Pairing == nil || reasonOfTest(poll.Pairing.Problem) != E2EEReasonAlreadyAdded || poll.Pairing.Problem.MemberID != added.ID() {
 		t.Fatalf("poll = %+v", poll.Pairing)
 	}
-	expired(added)
+	expired(added, true)
 	if next := must(service.E2EEPairShow(ctx, "")); reasonOfTest(next.Problem) != E2EEReasonAlreadyAdded || next.Problem.MemberID != added.ID() || next.Pairing != nil {
 		t.Fatalf("next flow = %+v", next.Problem)
 	}
-	expired(absent)
+	expired(absent, false)
 	if poll := must(service.E2EEPairPoll(ctx)); poll.Pairing == nil || reasonOfTest(poll.Pairing.Problem) != E2EEReasonExpired {
 		t.Fatalf("poll = %+v", poll.Pairing)
+	}
+	// The server had the entry and does not show it.
+	expired(absent, true)
+	if poll := must(service.E2EEPairPoll(ctx)); poll.Pairing == nil || reasonOfTest(poll.Pairing.Problem) != E2EEReasonUnconfirmed || poll.Pairing.Problem.MemberID != absent.ID() {
+		t.Fatalf("poll = %+v", poll.Pairing)
+	}
+	expired(absent, true)
+	if next := must(service.E2EEPairShow(ctx, "")); reasonOfTest(next.Problem) != E2EEReasonUnconfirmed || next.Problem.MemberID != absent.ID() {
+		t.Fatalf("next flow = %+v", next.Problem)
 	}
 }
 
@@ -170,5 +179,32 @@ func TestAccountKeysDoNotStayInMemory(t *testing.T) {
 	}
 	if joiner.keyJoin != nil || key.Text() != wiped {
 		t.Fatal("a typed key that is not valid any more stays in memory")
+	}
+}
+
+// A step that waits for a slow server ends at once when the link changes.
+func TestLinkChangeEndsARunningStep(t *testing.T) {
+	ctx := context.Background()
+	service := newTestInstance(t, true).service
+	running, result := make(chan struct{}), make(chan error, 1)
+	go func() {
+		result <- service.flowStep(ctx, time.Minute, false, func(ctx context.Context) error {
+			close(running)
+			<-ctx.Done()
+			return ctx.Err()
+		})
+	}()
+	<-running
+	within(t, "changing the link", func() struct{} {
+		service.engine.opMu.Lock()
+		defer service.engine.opMu.Unlock()
+		service.endFlows()
+		return struct{}{}
+	})
+	if err := within(t, "the step", func() error { return <-result }); reasonOfTest(e2eeProblemOf(err)) != E2EEReasonCancelled {
+		t.Fatalf("step = %v", err)
+	}
+	if err := service.flowStep(ctx, time.Minute, false, func(ctx context.Context) error { return ctx.Err() }); err != nil {
+		t.Fatalf("the next step = %v", err)
 	}
 }
