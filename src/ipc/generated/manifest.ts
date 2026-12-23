@@ -3163,7 +3163,7 @@ export const ipcContractManifest = {
       nested: false,
       channel: false,
       stream: "none",
-      input: { go: "struct{}", ts: "Record<string, never>" },
+      input: { go: "github.com/Hello-CTF/NexTerm/internal/sync.E2EEPairCancelRequest", ts: "E2EEPairCancelRequest" },
       output: { go: "github.com/Hello-CTF/NexTerm/internal/sync.E2EEPairResult", ts: "E2EEPairResult" },
     },
     "sync_e2ee_pair_code": {
@@ -5668,7 +5668,7 @@ export interface IPCCommandTypeMap {
     output: contractTypes.E2EEActionResult;
   };
   "sync_e2ee_pair_cancel": {
-    input: Record<string, never>;
+    input: contractTypes.E2EEPairCancelRequest;
     output: contractTypes.E2EEPairResult;
   };
   "sync_e2ee_pair_code": {

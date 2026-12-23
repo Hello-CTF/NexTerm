@@ -619,10 +619,14 @@ func (p *e2eePairing) wrongCode(err error) error {
 
 // E2EEPairCancel ends the flow and tells the other device. On the approving device this is the refusal. It does not
 // undo an approval that is already in the key log: the answer is then E2EEReasonAlreadyAdded with the member to remove.
-// While that is not known the flow stays open.
-func (s *Service) E2EEPairCancel(ctx context.Context) (E2EEPairResult, error) {
+// While that is not known the flow stays open. id names the flow the user saw: when another one or none is open, nothing
+// happens and the answer is E2EEReasonNoRequest. Without an id the open flow ends, whichever it is.
+func (s *Service) E2EEPairCancel(ctx context.Context, id string) (E2EEPairResult, error) {
 	return s.pairStep(ctx, false, func(ctx context.Context) (string, error) {
 		p := s.pairing
+		if id != "" && (p == nil || p.id != id) {
+			return "", e2eeFail(E2EEReasonNoRequest)
+		}
 		if p == nil || p.over() {
 			s.pairing = nil
 			return "", nil

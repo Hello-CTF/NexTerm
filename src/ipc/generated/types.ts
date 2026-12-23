@@ -1203,6 +1203,10 @@ export type E2EENewKeyResult = {
   problem?: E2EEProblem | null;
 };
 
+export type E2EEPairCancelRequest = {
+  id?: string;
+};
+
 export type E2EEPairCodeRequest = {
   requestId?: string;
   label?: string;

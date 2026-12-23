@@ -180,16 +180,16 @@ func TestEndedFlowReportsAnAddedDevice(t *testing.T) {
 	t.Run("cancelled", func(t *testing.T) {
 		w, first, _ := lost(t, true)
 		// The log cannot be read yet, so the flow stays.
-		expectMember(t, expectPair(t, "finishing", "unconfirmed")(first.E2EEPairCancel(ctx)).Problem, "unconfirmed", w.newestMember(t))
+		expectMember(t, expectPair(t, "finishing", "unconfirmed")(first.E2EEPairCancel(ctx, "")).Problem, "unconfirmed", w.newestMember(t))
 		w.honest()
-		expectMember(t, expectPair(t, "", "already_added")(first.E2EEPairCancel(ctx)).Problem, "already_added", w.newestMember(t))
+		expectMember(t, expectPair(t, "", "already_added")(first.E2EEPairCancel(ctx, "")).Problem, "already_added", w.newestMember(t))
 		expectReason(t, "")(first.E2EERemoveDevice(ctx, w.newestMember(t), first.seen(), "", true))
 	})
 	t.Run("cancelled before it arrived", func(t *testing.T) {
 		w, first, joiner := lost(t, false)
 		w.honest()
 		// It looks the same as a server that hides the entry it took.
-		if result := expectPair(t, "", "unconfirmed")(first.E2EEPairCancel(ctx)); result.Problem.MemberID == "" {
+		if result := expectPair(t, "", "unconfirmed")(first.E2EEPairCancel(ctx, "")); result.Problem.MemberID == "" {
 			t.Fatalf("problem = %+v", result.Problem)
 		}
 		expectPair(t, "failed", "refused")(joiner.E2EEPairPoll(ctx))
@@ -203,7 +203,7 @@ func TestEndedFlowReportsAnAddedDevice(t *testing.T) {
 		w.confirming(t, first)
 		w.hideCommit(t)
 		expectPair(t, "finishing", "offline")(first.E2EEPairConfirm(ctx, first.flow))
-		result := expectPair(t, "", "unconfirmed")(first.E2EEPairCancel(ctx))
+		result := expectPair(t, "", "unconfirmed")(first.E2EEPairCancel(ctx, ""))
 		expectMember(t, result.Problem, "unconfirmed", w.newestMember(t))
 	})
 	t.Run("cancelled before anything was sent", func(t *testing.T) {
@@ -217,7 +217,7 @@ func TestEndedFlowReportsAnAddedDevice(t *testing.T) {
 			return next()
 		})
 		expectPair(t, "finishing", "offline")(first.E2EEPairConfirm(ctx, first.flow))
-		expectPair(t, "", "")(first.E2EEPairCancel(ctx))
+		expectPair(t, "", "")(first.E2EEPairCancel(ctx, ""))
 	})
 	t.Run("cancelled on the new device", func(t *testing.T) {
 		w := newApprovalWorld(t)
@@ -231,7 +231,7 @@ func TestEndedFlowReportsAnAddedDevice(t *testing.T) {
 			return next()
 		})
 		expectPair(t, "finishing", "offline")(joiner.E2EEPairPoll(ctx))
-		expectMember(t, expectPair(t, "", "already_added")(joiner.E2EEPairCancel(ctx)).Problem, "already_added", w.newestMember(t))
+		expectMember(t, expectPair(t, "", "already_added")(joiner.E2EEPairCancel(ctx, "")).Problem, "already_added", w.newestMember(t))
 	})
 	t.Run("last message refused", func(t *testing.T) {
 		w := newApprovalWorld(t)
@@ -251,7 +251,7 @@ func TestEndedFlowReportsAnAddedDevice(t *testing.T) {
 	t.Run("refused by the new device", func(t *testing.T) {
 		w, first, joiner := lost(t, true)
 		w.honest()
-		expectPair(t, "", "")(joiner.E2EEPairCancel(ctx))
+		expectPair(t, "", "")(joiner.E2EEPairCancel(ctx, ""))
 		result := expectPair(t, "failed", "already_added")(first.E2EEPairPoll(ctx))
 		expectMember(t, result.Pairing.Problem, "already_added", w.newestMember(t))
 	})
@@ -335,7 +335,7 @@ func TestNamesShownForApproval(t *testing.T) {
 		if got.NameTaken != taken || got.Fingerprint != member.Fingerprint() {
 			t.Fatalf("%q = %+v", name, got)
 		}
-		need(first.E2EEPairCancel(ctx))
+		need(first.E2EEPairCancel(ctx, ""))
 	}
 
 	// Both devices show the same fingerprint, and the list shows it afterwards. Code flow, with a name that needs cleaning.
@@ -358,7 +358,7 @@ func TestConfirmationNamesItsFlow(t *testing.T) {
 	first := w.firstApp(t)
 	w.confirming(t, first)
 	earlier := first.flow
-	need(first.E2EEPairCancel(ctx))
+	need(first.E2EEPairCancel(ctx, ""))
 	joiner := w.confirming(t, first)
 	for _, id := range []string{"", earlier} {
 		expectPair(t, "confirm_device", "no_request")(first.E2EEPairConfirm(ctx, id))
@@ -366,8 +366,8 @@ func TestConfirmationNamesItsFlow(t *testing.T) {
 	if w.logLength(t) != 1 {
 		t.Fatal("another flow was confirmed")
 	}
-	need(first.E2EEPairCancel(ctx))
-	need(joiner.E2EEPairCancel(ctx))
+	need(first.E2EEPairCancel(ctx, ""))
+	need(joiner.E2EEPairCancel(ctx, ""))
 
 	expectPair(t, "waiting", "")(joiner.E2EEPairCode(ctx, "", "new"))
 	expectPair(t, "waiting", "")(first.E2EEPairCode(ctx, w.onlyRequest(t, first), ""))
@@ -586,7 +586,7 @@ func TestDevicesSayWhatTheyAre(t *testing.T) {
 		if got := waiting(); got.Label != want || got.Platform != "ios" || got.Name != "NexTerm mobile" || got.CreatedAt == 0 {
 			t.Fatalf("waiting = %+v", got)
 		}
-		need(phone.E2EEPairCancel(ctx))
+		need(phone.E2EEPairCancel(ctx, ""))
 	}
 
 	w.approveByCode(t, first, phone, "my phone")
@@ -616,7 +616,7 @@ func TestDevicesSayWhatTheyAre(t *testing.T) {
 			t.Fatalf("label %q = %+v", label, got)
 		}
 	}
-	need(other.E2EEPairCancel(ctx))
+	need(other.E2EEPairCancel(ctx, ""))
 
 	// The label of a device that shows a QR code is part of its proof only.
 	w.tamper(t, func(r *http.Request, body []byte, next func() *httptest.ResponseRecorder) *httptest.ResponseRecorder {
@@ -719,4 +719,26 @@ func TestResetPasswordConnectsAsChosen(t *testing.T) {
 	if proxied.Load() < 2 || result.Link.Proxy.Port != port {
 		t.Fatalf("proxy used %d times, link %+v", proxied.Load(), result.Link)
 	}
+}
+
+// A window that closes late ends only the flow it showed.
+func TestCancelNamesItsFlow(t *testing.T) {
+	ctx := context.Background()
+	w := newApprovalWorld(t)
+	first := w.firstApp(t)
+	expectPair(t, "", "no_request")(first.E2EEPairCancel(ctx, "unknown"))
+	earlier := expectPair(t, "waiting", "")(first.E2EEPairShow(ctx, "")).Pairing.ID
+	expectPair(t, "", "")(first.E2EEPairCancel(ctx, earlier))
+	joiner := w.confirming(t, first)
+	flow := first.flow
+	if result := expectPair(t, "confirm_device", "no_request")(first.E2EEPairCancel(ctx, earlier)); result.Pairing.ID != flow {
+		t.Fatalf("pairing = %+v", result.Pairing)
+	}
+	expectPair(t, "waiting", "")(joiner.E2EEPairPoll(ctx))
+	expectPair(t, "", "")(first.E2EEPairCancel(ctx, flow))
+	failed := expectPair(t, "failed", "refused")(joiner.E2EEPairPoll(ctx)).Pairing.ID
+	expectPair(t, "failed", "no_request")(joiner.E2EEPairCancel(ctx, earlier))
+	expectPair(t, "", "")(joiner.E2EEPairCancel(ctx, failed))
+	w.confirming(t, first)
+	expectPair(t, "", "")(first.E2EEPairCancel(ctx, ""))
 }
