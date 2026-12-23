@@ -1,6 +1,9 @@
 package main
 
-import "github.com/Hello-CTF/NexTerm/internal/app/production"
+import (
+	"github.com/Hello-CTF/NexTerm/internal/app/production"
+	"github.com/Hello-CTF/NexTerm/internal/diagcapture"
+)
 
 // lifecycleTargets lets several services follow the app between foreground and background.
 type lifecycleTargets []backgroundTarget
@@ -12,7 +15,7 @@ func (t lifecycleTargets) SetBackground(background bool) {
 }
 
 func mobileLifecycleTargets(services production.ProductionServices) lifecycleTargets {
-	var targets lifecycleTargets
+	targets := lifecycleTargets{captureCheckpoint{}}
 	if services.DevicePaths != nil {
 		targets = append(targets, services.DevicePaths)
 	}
@@ -20,4 +23,13 @@ func mobileLifecycleTargets(services production.ProductionServices) lifecycleTar
 		targets = append(targets, services.Sync)
 	}
 	return targets
+}
+
+// captureCheckpoint saves the state of a diagnostic recording before the system may end the app in the background.
+type captureCheckpoint struct{}
+
+func (captureCheckpoint) SetBackground(background bool) {
+	if capture := diagcapture.Active(); background && capture != nil {
+		capture.Checkpoint()
+	}
 }

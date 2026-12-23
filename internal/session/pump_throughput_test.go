@@ -42,13 +42,14 @@ func TestPumpThroughputStopsWhenDebugLoggingIsDetached(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = logger.Close() })
-	detach := logger.AttachDebugTee(out)
+	detach := logger.AttachDebugTee(out, nil)
 	t.Cleanup(detach)
 	debugDone, debugWorkerDone, registered := applog.RegisterDebugWorker(logger.Logger)
 	if !registered {
 		t.Fatal("debug tee worker was not registered")
 	}
 	var bytesSeen, chunks atomic.Int64
+	chunks.Store(1)
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	done := make(chan struct{})

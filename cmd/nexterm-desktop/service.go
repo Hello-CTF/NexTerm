@@ -8,6 +8,7 @@ import (
 	"time"
 
 	core "github.com/Hello-CTF/NexTerm/internal/app"
+	"github.com/Hello-CTF/NexTerm/internal/diagcapture"
 	"github.com/Hello-CTF/NexTerm/internal/ipc"
 	"github.com/wailsapp/wails/v3/pkg/application"
 )
@@ -35,11 +36,18 @@ func (s *Service) ServiceStartup(ctx context.Context, _ application.ServiceOptio
 // ignores its context still waits for the deadline plus grace. The real fix is running Shutdown off the UI thread.
 const serviceShutdownTimeout = 5 * time.Second
 
+// captureStopTimeout bounds the last files of a diagnostic recording; the checkpoint of the last minute stays otherwise.
+const captureStopTimeout = 3 * time.Second
+
 func (s *Service) ServiceShutdown() error {
 	ctx, cancel := context.WithTimeout(context.Background(), serviceShutdownTimeout)
 	defer cancel()
 	streamsErr := s.streams.Close()
 	appErr := s.app.Shutdown(ctx)
+	// macOS, iOS and Android end the process without returning from Run, so deferred calls in main never run there.
+	if capture := diagcapture.Active(); capture != nil {
+		capture.StopWithin(captureStopTimeout)
+	}
 	return errors.Join(appErr, streamsErr)
 }
 

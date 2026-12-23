@@ -1,3 +1,4 @@
+//go:debug tracebacklabels=0
 package main
 
 import (
@@ -268,6 +269,10 @@ func run(args []string) int {
 	setWindowIconWhenReady(window, brandIcon, logger.Logger)
 	window.OnWindowEvent(wailsevents.Common.WindowFilesDropped, func(event *application.WindowEvent) {
 		emitFilesDropped(wailsApp, event)
+	})
+	// macOS only; WebKit loads the page again by itself. Windows logs this through Wails.
+	window.OnWindowEvent(wailsevents.Mac.WebViewWebContentProcessDidTerminate, func(*application.WindowEvent) {
+		logger.Warn("the web view process ended; the page is loaded again")
 	})
 	streams.SetWindow(window)
 	setupTray(wailsApp, window, brandIcon, production.Services.Store, logger.Logger)
