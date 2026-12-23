@@ -40,8 +40,12 @@ const (
 	E2EEReasonAlreadyMember   E2EEReason = "already_member"
 	// E2EEReasonAlreadyAdded: the flow ended after the device had become a member. E2EEProblem.MemberID names it, for
 	// removing it.
-	E2EEReasonAlreadyAdded   E2EEReason = "already_added"
-	E2EEReasonNotMember      E2EEReason = "not_member"
+	E2EEReasonAlreadyAdded E2EEReason = "already_added"
+	E2EEReasonNotMember    E2EEReason = "not_member"
+	// E2EEReasonUnknownDevice: the device to remove was never a member.
+	E2EEReasonUnknownDevice E2EEReason = "unknown_device"
+	// E2EEReasonInvalidName: the new device has no readable name, or one with hidden characters.
+	E2EEReasonInvalidName    E2EEReason = "invalid_name"
 	E2EEReasonThisDevice     E2EEReason = "this_device"
 	E2EEReasonNotEncrypted   E2EEReason = "not_encrypted"
 	E2EEReasonUpdateRequired E2EEReason = "update_required"
@@ -58,6 +62,16 @@ const (
 	// E2EEReasonStopped: sync is stopped; E2EEProblem.State says why.
 	E2EEReasonStopped E2EEReason = "stopped"
 )
+
+// passing reports whether the same call can succeed later without anything new from the user.
+func (r E2EEReason) passing() bool {
+	switch r {
+	case E2EEReasonOffline, E2EEReasonUnconfirmed, E2EEReasonConflict, E2EEReasonVaultLocked, E2EEReasonSyncing,
+		E2EEReasonMembersChanged, E2EEReasonTooManyDevices:
+		return true
+	}
+	return false
+}
 
 // E2EEProblem is an expected failure. The message is for the user and never holds a key, a code or an invite.
 type E2EEProblem struct {
@@ -121,6 +135,10 @@ func e2eeFail(reason E2EEReason) error {
 		text = msg.T("This device is already approved for this account.")
 	case E2EEReasonNotMember:
 		code, text = ipc.CodeNotFound, msg.T("This device is not part of the end-to-end encrypted account.")
+	case E2EEReasonUnknownDevice:
+		code, text = ipc.CodeNotFound, msg.T("The device to remove is not in the device list of this account.")
+	case E2EEReasonInvalidName:
+		text = msg.T("The new device was refused because its name is empty or contains hidden characters. Give it another name and start again.")
 	case E2EEReasonThisDevice:
 		text = msg.T("A device cannot remove itself. Sign out here, then remove it on another device.")
 	case E2EEReasonSyncing:

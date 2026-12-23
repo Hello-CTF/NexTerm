@@ -60,7 +60,13 @@ type E2EEPairCodeRequest struct {
 	Label     string `json:"label,omitempty"`
 }
 
+// E2EEPairConfirmRequest names the flow the user confirmed by E2EEPairing.ID.
+type E2EEPairConfirmRequest struct {
+	ID string `json:"id"`
+}
+
 type E2EEPairEnterCodeRequest struct {
+	ID   string `json:"id"`
 	Code string `json:"code"`
 }
 
@@ -78,11 +84,12 @@ type E2EEKeyJoinConfirmRequest struct {
 }
 
 // E2EEDeviceRemoveRequest needs the id of a prepared account key unless KeepAccountKey is set, which is only for a
-// device the user still has.
+// device the user still has. SeenMemberIDs are the ids of all members in the list the user decided by.
 type E2EEDeviceRemoveRequest struct {
-	MemberID       string `json:"memberId"`
-	KeyID          string `json:"keyId,omitempty"`
-	KeepAccountKey bool   `json:"keepAccountKey,omitempty"`
+	MemberID       string   `json:"memberId"`
+	SeenMemberIDs  []string `json:"seenMemberIds"`
+	KeyID          string   `json:"keyId,omitempty"`
+	KeepAccountKey bool     `json:"keepAccountKey,omitempty"`
 }
 
 func (s *Service) registerE2EECommands(dispatcher *ipc.Dispatcher) error {
@@ -148,15 +155,15 @@ func (s *Service) registerE2EECommands(dispatcher *ipc.Dispatcher) error {
 				if err := s.requireDesktop(); err != nil {
 					return E2EEPairResult{}, err
 				}
-				return s.E2EEPairEnterCode(ctx, input.Code)
+				return s.E2EEPairEnterCode(ctx, input.ID, input.Code)
 			})
 		},
 		func() error {
-			return ipc.Register(dispatcher, CommandE2EEPairConfirm, func(ctx context.Context, _ *ipc.Call, _ struct{}) (E2EEPairResult, error) {
+			return ipc.RegisterNested(dispatcher, CommandE2EEPairConfirm, func(ctx context.Context, _ *ipc.Call, input E2EEPairConfirmRequest) (E2EEPairResult, error) {
 				if err := s.requireDesktop(); err != nil {
 					return E2EEPairResult{}, err
 				}
-				return s.E2EEPairConfirm(ctx)
+				return s.E2EEPairConfirm(ctx, input.ID)
 			})
 		},
 		func() error {
@@ -220,7 +227,7 @@ func (s *Service) registerE2EECommands(dispatcher *ipc.Dispatcher) error {
 				if err := s.requireDesktop(); err != nil {
 					return E2EEActionResult{}, err
 				}
-				return e2eeAction(s.E2EERemoveDevice(ctx, input.MemberID, input.KeyID, input.KeepAccountKey))
+				return e2eeAction(s.E2EERemoveDevice(ctx, input.MemberID, input.SeenMemberIDs, input.KeyID, input.KeepAccountKey))
 			})
 		},
 		func() error {

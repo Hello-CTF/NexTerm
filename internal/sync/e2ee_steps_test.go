@@ -58,7 +58,7 @@ func TestDeviceStepsDoNotWaitForASyncRound(t *testing.T) {
 		"show":          func() *E2EEProblem { return must(service.E2EEPairShow(ctx, "")).Problem },
 		"new key":       func() *E2EEProblem { return must(service.E2EENewAccountKey(ctx)).Problem },
 		"replace key":   func() *E2EEProblem { return must(service.E2EEReplaceKey(ctx, "x")) },
-		"remove":        func() *E2EEProblem { return must(service.E2EERemoveDevice(ctx, "x", "", true)) },
+		"remove":        func() *E2EEProblem { return must(service.E2EERemoveDevice(ctx, "x", nil, "", true)) },
 		"devices":       func() *E2EEProblem { return must(service.E2EEDevices(ctx)).Problem },
 		"typed key":     func() *E2EEProblem { return must(service.E2EEKeyJoinCheck(ctx, e2ee.NewAccountKey().Text())).Problem },
 		"confirm typed": func() *E2EEProblem { return must(service.E2EEKeyJoinConfirm(ctx, "x", "")).Problem },
@@ -122,5 +122,53 @@ func TestExpiredApprovalReportsAnAddedDevice(t *testing.T) {
 	expired(absent)
 	if poll := must(service.E2EEPairPoll(ctx)); poll.Pairing == nil || reasonOfTest(poll.Pairing.Problem) != E2EEReasonExpired {
 		t.Fatalf("poll = %+v", poll.Pairing)
+	}
+}
+
+// The keys leave the memory by themselves, and at once when they cannot be used any more.
+func TestAccountKeysDoNotStayInMemory(t *testing.T) {
+	ctx := context.Background()
+	w := newE2EEWorld(t)
+	first, joiner := w.firstDevice(t).service, w.newcomer(t).service
+	wiped := new(e2ee.AccountKey).Text()
+	ttl := e2eeKeyTTL
+	t.Cleanup(func() { e2eeKeyTTL = ttl })
+
+	e2eeKeyTTL = 200 * time.Millisecond
+	created := must(first.E2EENewAccountKey(ctx))
+	checked := must(joiner.E2EEKeyJoinCheck(ctx, w.account.key.Text()))
+	if created.Problem != nil || checked.Problem != nil {
+		t.Fatalf("new key %+v, typed key %+v", created.Problem, checked.Problem)
+	}
+	gone := func(service *Service, held func() bool) func() bool {
+		return func() bool {
+			service.pairMu.Lock()
+			defer service.pairMu.Unlock()
+			return !held()
+		}
+	}
+	for name, done := range map[string]func() bool{
+		"new key":   gone(first, func() bool { return first.newKey != nil }),
+		"typed key": gone(joiner, func() bool { return joiner.keyJoin != nil }),
+	} {
+		for limit := time.Now().Add(5 * time.Second); !done(); time.Sleep(time.Millisecond) {
+			if time.Now().After(limit) {
+				t.Fatalf("the %s stays in memory", name)
+			}
+		}
+	}
+
+	e2eeKeyTTL = ttl
+	checked = must(joiner.E2EEKeyJoinCheck(ctx, w.account.key.Text()))
+	key := joiner.keyJoin.key
+	replacement := must(first.E2EENewAccountKey(ctx))
+	if problem := must(first.E2EEReplaceKey(ctx, replacement.ID)); problem != nil {
+		t.Fatalf("replace = %+v", problem)
+	}
+	if result := must(joiner.E2EEKeyJoinConfirm(ctx, checked.ID, "")); reasonOfTest(result.Problem) != E2EEReasonWrongKey {
+		t.Fatalf("confirm = %+v", result.Problem)
+	}
+	if joiner.keyJoin != nil || key.Text() != wiped {
+		t.Fatal("a typed key that is not valid any more stays in memory")
 	}
 }

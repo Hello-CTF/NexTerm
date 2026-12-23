@@ -154,6 +154,7 @@ type nativeApp struct {
 	*syncservice.Service
 	db    *store.Store
 	vault *vault.Vault
+	flow  string // the id of the last flow
 }
 
 func (w *approvalWorld) app(t *testing.T, username string) *nativeApp {
@@ -169,7 +170,7 @@ func (w *approvalWorld) app(t *testing.T, username string) *nativeApp {
 		t.Fatal(err)
 	}
 	logger := slog.New(slog.NewTextHandler(&w.log, &slog.HandlerOptions{Level: slog.LevelDebug}))
-	app := &nativeApp{syncservice.New(db, secrets, syncservice.WithMetadata("test", true), syncservice.WithLogger(logger)), db, secrets}
+	app := &nativeApp{syncservice.New(db, secrets, syncservice.WithMetadata("test", true), syncservice.WithLogger(logger)), db, secrets, ""}
 	w.server.accountThrottle.login = account.NewLoginThrottle()
 	password := e2eePassword
 	if result, err := app.LinkSet(ctx, syncservice.LinkPatch{URL: &w.url, Username: &username, Password: &password}); err != nil || result.Connect != syncservice.LinkConnectConnected {
@@ -288,12 +289,12 @@ func (w *approvalWorld) approveByCode(t *testing.T, member, joiner *nativeApp, l
 	expectPair(t, "waiting", "")(member.E2EEPairCode(ctx, w.onlyRequest(t, member), ""))
 	shown := expectPair(t, "show_code", "")(joiner.E2EEPairPoll(ctx)).Pairing.Code
 	expectPair(t, "enter_code", "")(member.E2EEPairPoll(ctx))
-	done := expectPair(t, "done", "")(member.E2EEPairEnterCode(ctx, shown[:4]+" "+shown[4:]))
+	done := expectPair(t, "done", "")(member.E2EEPairEnterCode(ctx, member.flow, shown[:4]+" "+shown[4:]))
 	if len(shown) != 8 || len(done.Pairing.Code) != 4 || done.Pairing.Label != label {
 		t.Fatalf("codes %q and %+v", shown, done.Pairing)
 	}
 	expectPair(t, "enter_code", "")(joiner.E2EEPairPoll(ctx))
-	expectPair(t, "done", "")(joiner.E2EEPairEnterCode(ctx, done.Pairing.Code))
+	expectPair(t, "done", "")(joiner.E2EEPairEnterCode(ctx, joiner.flow, done.Pairing.Code))
 	return []string{shown, done.Pairing.Code}
 }
 
@@ -338,7 +339,7 @@ func TestApproveDevices(t *testing.T) {
 	if w.logLength(t) != 2 {
 		t.Fatal("the device was added before the user confirmed it")
 	}
-	expectPair(t, "done", "")(byCode.E2EEPairConfirm(ctx))
+	expectPair(t, "done", "")(byCode.E2EEPairConfirm(ctx, byCode.flow))
 	expectPair(t, "done", "")(scanned.E2EEPairPoll(ctx))
 	secrets = append(secrets, shown.QRText)
 
@@ -346,7 +347,7 @@ func TestApproveDevices(t *testing.T) {
 	shows := w.app(t, "alice")
 	shown = expectPair(t, "waiting", "")(shows.E2EEPairShow(ctx, "shows"))
 	expectPair(t, "confirm_device", "")(scanned.E2EEPairScan(ctx, shown.QRText, ""))
-	expectPair(t, "done", "")(scanned.E2EEPairConfirm(ctx))
+	expectPair(t, "done", "")(scanned.E2EEPairConfirm(ctx, scanned.flow))
 	expectPair(t, "done", "")(shows.E2EEPairPoll(ctx))
 	secrets = append(secrets, shown.QRText)
 
@@ -619,10 +620,10 @@ func TestApprovalCodesAndRefusals(t *testing.T) {
 
 	// Three wrong codes on the approving device end the request on both sides.
 	code := open()
-	expectPair(t, "enter_code", "wrong_code")(first.E2EEPairEnterCode(ctx, wrong(code)))
-	expectPair(t, "enter_code", "wrong_code")(first.E2EEPairEnterCode(ctx, wrong(code)))
-	expectPair(t, "failed", "too_many_attempts")(first.E2EEPairEnterCode(ctx, wrong(code)))
-	expectPair(t, "failed", "no_request")(first.E2EEPairEnterCode(ctx, code))
+	expectPair(t, "enter_code", "wrong_code")(first.E2EEPairEnterCode(ctx, first.flow, wrong(code)))
+	expectPair(t, "enter_code", "wrong_code")(first.E2EEPairEnterCode(ctx, first.flow, wrong(code)))
+	expectPair(t, "failed", "too_many_attempts")(first.E2EEPairEnterCode(ctx, first.flow, wrong(code)))
+	expectPair(t, "failed", "no_request")(first.E2EEPairEnterCode(ctx, first.flow, code))
 	expectPair(t, "failed", "refused")(joiner.E2EEPairPoll(ctx))
 	if w.logLength(t) != 1 {
 		t.Fatal("a wrong code added a device")
@@ -633,12 +634,12 @@ func TestApprovalCodesAndRefusals(t *testing.T) {
 	expectPair(t, "enter_code", "busy")(first.E2EEPairShow(ctx, ""))
 	expectPair(t, "show_code", "busy")(joiner.E2EEPairCode(ctx, "", ""))
 	// The approver answers with its code; the new device does not take a wrong one.
-	done := expectPair(t, "done", "")(first.E2EEPairEnterCode(ctx, code))
+	done := expectPair(t, "done", "")(first.E2EEPairEnterCode(ctx, first.flow, code))
 	expectPair(t, "enter_code", "")(joiner.E2EEPairPoll(ctx))
 	for range 2 {
-		expectPair(t, "enter_code", "wrong_code")(joiner.E2EEPairEnterCode(ctx, wrong(done.Pairing.Code)))
+		expectPair(t, "enter_code", "wrong_code")(joiner.E2EEPairEnterCode(ctx, joiner.flow, wrong(done.Pairing.Code)))
 	}
-	expectPair(t, "failed", "too_many_attempts")(joiner.E2EEPairEnterCode(ctx, wrong(done.Pairing.Code)))
+	expectPair(t, "failed", "too_many_attempts")(joiner.E2EEPairEnterCode(ctx, joiner.flow, wrong(done.Pairing.Code)))
 	if state := need(joiner.Status(ctx)).Encryption; state != syncservice.E2EEStateNeedsApproval {
 		t.Fatalf("state = %q", state)
 	}
@@ -677,7 +678,7 @@ func (w *approvalWorld) approveScan(t *testing.T, member, joiner *nativeApp, qrT
 	ctx := context.Background()
 	expectPair(t, "waiting", "")(joiner.E2EEPairScan(ctx, qrText, label))
 	expectPair(t, "confirm_device", "")(member.E2EEPairPoll(ctx))
-	expectPair(t, "done", "")(member.E2EEPairConfirm(ctx))
+	expectPair(t, "done", "")(member.E2EEPairConfirm(ctx, member.flow))
 	expectPair(t, "done", "")(joiner.E2EEPairPoll(ctx))
 }
 
@@ -706,7 +707,7 @@ func TestSeveralDevicesWaitSeparately(t *testing.T) {
 	expectPair(t, "waiting", "")(two.E2EEPairPoll(ctx))
 	code := expectPair(t, "show_code", "")(one.E2EEPairPoll(ctx)).Pairing.Code
 	expectPair(t, "enter_code", "")(first.E2EEPairPoll(ctx))
-	expectPair(t, "done", "")(first.E2EEPairEnterCode(ctx, code))
+	expectPair(t, "done", "")(first.E2EEPairEnterCode(ctx, first.flow, code))
 	if got := labels(first.members(t)); got != "first,one" {
 		t.Fatalf("members = %s", got)
 	}
@@ -783,7 +784,7 @@ func TestDishonestServerCannotGetADeviceApproved(t *testing.T) {
 		expectPair(t, "waiting", "")(first.E2EEPairCode(ctx, id, ""))
 		code := expectPair(t, "show_code", "")(joiner.E2EEPairPoll(ctx)).Pairing.Code
 		expectPair(t, "enter_code", "")(first.E2EEPairPoll(ctx))
-		expectPair(t, "enter_code", "wrong_code")(first.E2EEPairEnterCode(ctx, code))
+		expectPair(t, "enter_code", "wrong_code")(first.E2EEPairEnterCode(ctx, first.flow, code))
 		unchanged(t, w)
 	})
 
@@ -919,9 +920,9 @@ func TestDishonestServerCannotMoveANewDeviceToItsLog(t *testing.T) {
 		expectPair(t, "enter_code", "")(joiner.E2EEPairPoll(ctx))
 		// The user has nothing to type: no device shows the second code. A guess does not get far.
 		for i := range 2 {
-			expectPair(t, "enter_code", "wrong_code")(joiner.E2EEPairEnterCode(ctx, fmt.Sprintf("%d", i)))
+			expectPair(t, "enter_code", "wrong_code")(joiner.E2EEPairEnterCode(ctx, joiner.flow, fmt.Sprintf("%d", i)))
 		}
-		expectPair(t, "failed", "too_many_attempts")(joiner.E2EEPairEnterCode(ctx, "12"))
+		expectPair(t, "failed", "too_many_attempts")(joiner.E2EEPairEnterCode(ctx, joiner.flow, "12"))
 		stillNew(t, joiner)
 	})
 	t.Run("a hidden approval", func(t *testing.T) {
@@ -951,7 +952,7 @@ func TestDishonestServerCannotMoveANewDeviceToItsLog(t *testing.T) {
 		for _, row := range rows {
 			oldLog = append(oldLog, row.Entry)
 		}
-		expectPair(t, "done", "")(first.E2EEPairConfirm(ctx))
+		expectPair(t, "done", "")(first.E2EEPairConfirm(ctx, first.flow))
 		stale := httptest.NewRecorder()
 		_ = json.NewEncoder(stale).Encode(syncservice.E2EEStateResponse{Protocol: 1, Mode: "active", Generation: old.Generation, LogLength: old.LogLength,
 			ManifestVersion: old.ManifestVersion, Log: oldLog, Manifests: []syncservice.E2EEManifest{{Version: old.ManifestVersion, Manifest: old.Manifest}}})
@@ -995,7 +996,7 @@ func TestApprovalSurvivesLostAnswers(t *testing.T) {
 					case member.Pairing == nil:
 						member, err = first.E2EEPairCode(ctx, id, "")
 					case member.Pairing.State == "enter_code" && code != "":
-						member, err = first.E2EEPairEnterCode(ctx, code)
+						member, err = first.E2EEPairEnterCode(ctx, first.flow, code)
 					}
 					if err != nil {
 						t.Fatal(err)
@@ -1010,7 +1011,7 @@ func TestApprovalSurvivesLostAnswers(t *testing.T) {
 						t.Fatal(err)
 					}
 					if device.Pairing.State == "enter_code" && confirm != "" {
-						if device, err = joiner.E2EEPairEnterCode(ctx, confirm); err != nil {
+						if device, err = joiner.E2EEPairEnterCode(ctx, joiner.flow, confirm); err != nil {
 							t.Fatal(err)
 						}
 					}
@@ -1084,9 +1085,9 @@ func TestRetiredDeviceIsRemoved(t *testing.T) {
 	second, third := w.approve(t, first, "second"), w.approve(t, first, "third")
 	web := w.loginAs(t, "alice", "browser")
 	secondID := second.memberID(t)
-	expectReason(t, "this_device")(first.E2EERemoveDevice(ctx, first.memberID(t), "", true))
-	expectReason(t, "key_not_prepared")(first.E2EERemoveDevice(ctx, secondID, "", false))
-	expectReason(t, "not_member")(first.E2EERemoveDevice(ctx, "unknown", "", true))
+	expectReason(t, "this_device")(first.E2EERemoveDevice(ctx, first.memberID(t), first.seen(), "", true))
+	expectReason(t, "key_not_prepared")(first.E2EERemoveDevice(ctx, secondID, first.seen(), "", false))
+	expectReason(t, "unknown_device")(first.E2EERemoveDevice(ctx, "unknown", first.seen(), "", true))
 	if w.logLength(t) != 3 {
 		t.Fatal("a refused removal changed the key log")
 	}
@@ -1100,7 +1101,7 @@ func TestRetiredDeviceIsRemoved(t *testing.T) {
 		t.Fatal("no session is linked to the second device")
 	}
 	w.endedNow()
-	expectReason(t, "")(first.E2EERemoveDevice(ctx, secondID, "", true))
+	expectReason(t, "")(first.E2EERemoveDevice(ctx, secondID, first.seen(), "", true))
 	if ended := w.endedNow(); !slices.Equal(ended, []string{secondSession}) {
 		t.Fatalf("ended connections = %v, want those of %s", ended, secondSession)
 	}
@@ -1158,7 +1159,7 @@ func TestLostDeviceIsRemovedWithItsAccountKey(t *testing.T) {
 	if err := w.database.GORM().First(&before).Error; err != nil {
 		t.Fatal(err)
 	}
-	expectReason(t, "")(first.E2EERemoveDevice(ctx, lostID, key.ID, false))
+	expectReason(t, "")(first.E2EERemoveDevice(ctx, lostID, first.seen(), key.ID, false))
 	var after store.UserE2EE
 	if err := w.database.GORM().First(&after).Error; err != nil {
 		t.Fatal(err)
@@ -1212,7 +1213,7 @@ func TestRemovalRacesOtherChanges(t *testing.T) {
 		}
 		return next()
 	})
-	expectReason(t, "")(first.E2EERemoveDevice(ctx, secondID, own.ID, false))
+	expectReason(t, "")(first.E2EERemoveDevice(ctx, secondID, first.seen(), own.ID, false))
 	if !raced.Load() {
 		t.Fatal("nothing raced")
 	}
@@ -1256,7 +1257,7 @@ func TestRemovalDuringPushes(t *testing.T) {
 	}()
 	<-started
 	for {
-		problem, err := first.E2EERemoveDevice(ctx, secondID, key.ID, false)
+		problem, err := first.E2EERemoveDevice(ctx, secondID, first.seen(), key.ID, false)
 		if err == nil && problem == nil {
 			break
 		}
@@ -1294,11 +1295,11 @@ func TestLostAnswerToAKeyReplacement(t *testing.T) {
 		}
 		return next()
 	})
-	expectReason(t, "unconfirmed")(first.E2EERemoveDevice(ctx, secondID, key.ID, false))
-	expectReason(t, "offline")(first.E2EERemoveDevice(ctx, secondID, key.ID, false))
+	expectReason(t, "unconfirmed")(first.E2EERemoveDevice(ctx, secondID, first.seen(), key.ID, false))
+	expectReason(t, "offline")(first.E2EERemoveDevice(ctx, secondID, first.seen(), key.ID, false))
 	w.honest()
 	length := w.logLength(t)
-	expectReason(t, "")(first.E2EERemoveDevice(ctx, secondID, key.ID, false))
+	expectReason(t, "")(first.E2EERemoveDevice(ctx, secondID, first.seen(), key.ID, false))
 	if w.logLength(t) != length {
 		t.Fatal("the change was made twice")
 	}
@@ -1354,7 +1355,13 @@ func TestJoinWithTheTypedAccountKey(t *testing.T) {
 	w.honest()
 	w.approve(t, first, "in between")
 	result, err = joiner.E2EEKeyJoinConfirm(ctx, shown.ID, "typed")
-	expect("after a change", result, err, "members_changed", "first,in between")
+	changed := expect("after a change", result, err, "members_changed", "first,in between")
+	// A second press of the button the user saw with the old list adds nothing.
+	result, err = joiner.E2EEKeyJoinConfirm(ctx, shown.ID, "typed")
+	expect("the old list again", result, err, "no_request", "")
+	if w.logLength(t) != 2 || changed.ID == shown.ID {
+		t.Fatalf("key log = %d entries, id changed %v", w.logLength(t), changed.ID != shown.ID)
+	}
 	// The answer to the entry gets lost, and then the connection.
 	down := atomic.Bool{}
 	w.tamper(t, func(r *http.Request, _ []byte, next func() *httptest.ResponseRecorder) *httptest.ResponseRecorder {
@@ -1367,11 +1374,11 @@ func TestJoinWithTheTypedAccountKey(t *testing.T) {
 		}
 		return next()
 	})
-	if result, err = joiner.E2EEKeyJoinConfirm(ctx, shown.ID, "typed"); err != nil || reasonOf(result.Problem) != "offline" || result.Joined {
+	if result, err = joiner.E2EEKeyJoinConfirm(ctx, changed.ID, "typed"); err != nil || reasonOf(result.Problem) != "offline" || result.Joined {
 		t.Fatalf("lost answer = %+v, %v", result, err)
 	}
 	w.honest()
-	result, err = joiner.E2EEKeyJoinConfirm(ctx, shown.ID, "typed")
+	result, err = joiner.E2EEKeyJoinConfirm(ctx, changed.ID, "typed")
 	if expect("the same call again", result, err, "", "first,in between,typed"); !result.Joined {
 		t.Fatal("not joined")
 	}
@@ -1458,7 +1465,7 @@ func TestDeviceFlowsWithoutAnAnswer(t *testing.T) {
 
 // restart ends the app without any warning and starts it again on the same data.
 func (w *approvalWorld) restart(app *nativeApp) *nativeApp {
-	return &nativeApp{syncservice.New(app.db, app.vault, syncservice.WithMetadata("test", true)), app.db, app.vault}
+	return &nativeApp{syncservice.New(app.db, app.vault, syncservice.WithMetadata("test", true)), app.db, app.vault, ""}
 }
 
 // The app of one side ends right after the approval is in the key log. The account then lists a device without keys,
@@ -1475,7 +1482,7 @@ func TestAppEndsDuringAnApproval(t *testing.T) {
 		}
 		return next()
 	})
-	expectPair(t, "finishing", "offline")(first.E2EEPairConfirm(ctx))
+	expectPair(t, "finishing", "offline")(first.E2EEPairConfirm(ctx, first.flow))
 	first, joiner = w.restart(first), w.restart(joiner)
 	w.honest()
 	expectPair(t, "", "")(first.E2EEPairPoll(ctx))
@@ -1489,7 +1496,7 @@ func TestAppEndsDuringAnApproval(t *testing.T) {
 	if ghost.ThisDevice || ghost.Sessions != 0 {
 		t.Fatalf("ghost = %+v", ghost)
 	}
-	expectReason(t, "")(first.E2EERemoveDevice(ctx, ghost.ID, "", true))
+	expectReason(t, "")(first.E2EERemoveDevice(ctx, ghost.ID, first.seen(), "", true))
 	w.approveByCode(t, first, joiner, "again")
 	joiner.sync(t)
 	if got := labels(joiner.members(t)); got != "first,again" {
@@ -1563,11 +1570,11 @@ func TestUsedKeyDoesNotPassForARemoval(t *testing.T) {
 	})
 	expectReason(t, "unconfirmed")(first.E2EEReplaceKey(ctx, key.ID))
 	w.honest()
-	expectReason(t, "key_not_prepared")(first.E2EERemoveDevice(ctx, secondID, key.ID, false))
+	expectReason(t, "key_not_prepared")(first.E2EERemoveDevice(ctx, secondID, first.seen(), key.ID, false))
 	if got := labels(first.members(t)); got != "first,second" {
 		t.Fatalf("members = %s", got)
 	}
-	expectReason(t, "")(first.E2EERemoveDevice(ctx, secondID, w.newKey(t, first).ID, false))
+	expectReason(t, "")(first.E2EERemoveDevice(ctx, secondID, first.seen(), w.newKey(t, first).ID, false))
 	if got := labels(first.members(t)); got != "first" {
 		t.Fatalf("members = %s", got)
 	}
@@ -1586,7 +1593,7 @@ func TestSessionCannotClaimADeviceWithoutItsKeys(t *testing.T) {
 			t.Errorf("claim = %d %v", call.status, call.body)
 		}
 	}
-	expectReason(t, "")(first.E2EERemoveDevice(ctx, lostID, w.newKey(t, first).ID, false))
+	expectReason(t, "")(first.E2EERemoveDevice(ctx, lostID, first.seen(), w.newKey(t, first).ID, false))
 	if call := w.call(t, http.MethodGet, "/auth/me", nil, thief, "", nil); call.status != http.StatusUnauthorized {
 		t.Fatalf("the session after the removal of the lost device = %d", call.status)
 	}

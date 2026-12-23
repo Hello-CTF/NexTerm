@@ -7,7 +7,6 @@ import (
 	"errors"
 	"net/http"
 	"net/url"
-	"os"
 	"slices"
 	"strings"
 	"time"
@@ -55,7 +54,11 @@ type E2EEPairing struct {
 	Approver bool          `json:"approver"`
 	State    E2EEPairState `json:"state"`
 	// Label is the name of the device that is to be, or was, approved; empty until it is verified.
-	Label        string       `json:"label,omitempty"`
+	Label string `json:"label,omitempty"`
+	// Fingerprint is a short form of that device's keys. Both devices show it for the user to compare.
+	Fingerprint string `json:"fingerprint,omitempty"`
+	// NameTaken is set on the approving device when a member already has a name that reads like Label.
+	NameTaken    bool         `json:"nameTaken,omitempty"`
 	Code         string       `json:"code,omitempty"`
 	AttemptsLeft int          `json:"attemptsLeft,omitempty"`
 	ExpiresInMS  int64        `json:"expiresInMs"`
@@ -84,6 +87,7 @@ type e2eePairing struct {
 	state       E2EEPairState
 	problem     *E2EEProblem
 	label, code string
+	nameTaken   bool
 	attempts    int
 
 	// outgoing is a message the server has not confirmed yet.
@@ -118,6 +122,9 @@ func (p *e2eePairing) finish(state E2EEPairState, problem *E2EEProblem) {
 func (p *e2eePairing) view(now time.Time) *E2EEPairing {
 	view := &E2EEPairing{ID: p.id, Approver: p.approver, State: p.state, Label: p.label, Code: p.code, Problem: p.problem,
 		ExpiresInMS: max(p.deadline.Sub(now), 0).Milliseconds()}
+	if p.label != "" {
+		view.Fingerprint, view.NameTaken = p.member.Fingerprint(), p.nameTaken
+	}
 	if p.approver && !p.added {
 		view.Code = "" // it tells the new device to trust the account, so the account has to list it first
 	}
@@ -258,17 +265,6 @@ func (s *Service) newcomerPlace(ctx context.Context) (*e2eePlace, error) {
 		return nil, e2eeFail(E2EEReasonAlreadyMember)
 	}
 	return place, err
-}
-
-func deviceLabel(label string) string {
-	label = strings.TrimSpace(label)
-	if label == "" {
-		label, _ = os.Hostname()
-	}
-	if label = strings.TrimSpace(label); label == "" {
-		label = "NexTerm"
-	}
-	return label
 }
 
 func newApprovalID() (string, error) {
@@ -481,7 +477,7 @@ func (s *Service) E2EEPairScan(ctx context.Context, text, label string) (E2EEPai
 			return "", e2eeFail(E2EEReasonUsed)
 		}
 		if p.approver {
-			if err := p.openJoin(view.Payload); err != nil {
+			if err := p.openJoin(view.Payload, place.state); err != nil {
 				return "", err
 			}
 		} else {
@@ -555,11 +551,12 @@ func (s *Service) E2EEPairPoll(ctx context.Context) (E2EEPairResult, error) {
 	})
 }
 
-// E2EEPairConfirm approves the device the flow shows. Only the interface calls it, after the user pressed the button.
-func (s *Service) E2EEPairConfirm(ctx context.Context) (E2EEPairResult, error) {
+// E2EEPairConfirm approves the device the flow shows. Only the interface calls it, after the user pressed the button. id
+// names the flow the user saw, so that a late press cannot confirm another one.
+func (s *Service) E2EEPairConfirm(ctx context.Context, id string) (E2EEPairResult, error) {
 	return s.pairStep(ctx, true, func(ctx context.Context) (string, error) {
 		p := s.pairing
-		if p == nil || p.state != E2EEPairConfirm {
+		if p == nil || p.id != id || p.state != E2EEPairConfirm {
 			return "", e2eeFail(E2EEReasonNoRequest)
 		}
 		return "", s.settle(ctx, p, s.approve(ctx, p))
@@ -567,21 +564,28 @@ func (s *Service) E2EEPairConfirm(ctx context.Context) (E2EEPairResult, error) {
 }
 
 // E2EEPairEnterCode takes the code the user read from the other device. On the approving device the right code approves.
-func (s *Service) E2EEPairEnterCode(ctx context.Context, code string) (E2EEPairResult, error) {
+func (s *Service) E2EEPairEnterCode(ctx context.Context, id, code string) (E2EEPairResult, error) {
 	return s.pairStep(ctx, true, func(ctx context.Context) (string, error) {
 		p := s.pairing
-		if p == nil || p.state != E2EEPairEnterCode {
+		if p == nil || p.id != id || p.state != E2EEPairEnterCode {
 			return "", e2eeFail(E2EEReasonNoRequest)
 		}
 		if p.expired(time.Now()) {
 			return "", s.settle(ctx, p, e2eeFail(E2EEReasonExpired))
 		}
 		if p.approver {
+			state, _, _, err := s.snapshot(ctx, &p.e2eeTarget)
+			if err != nil {
+				return "", s.settle(ctx, p, err)
+			}
 			member, confirm, err := p.approval.Check(code)
 			if err != nil {
 				return "", s.settle(ctx, p, p.wrongCode(err))
 			}
-			p.member, p.label, p.code = member, member.Label, confirm
+			if err := p.recognize(member, state); err != nil {
+				return "", s.settle(ctx, p, err)
+			}
+			p.code = confirm
 			return "", s.settle(ctx, p, s.approve(ctx, p))
 		}
 		pin, err := p.joiner.Confirm(code)
@@ -756,7 +760,11 @@ func (s *Service) advancePairing(ctx context.Context, p *e2eePairing) error {
 	}
 	switch {
 	case p.approver && p.kind == account.E2EERequestMemberShown && p.state == E2EEPairWaiting && view.State == account.E2EERequestJoined:
-		return p.openJoin(view.Payload)
+		state, _, _, err := s.snapshot(ctx, &p.e2eeTarget)
+		if err != nil {
+			return err
+		}
+		return p.openJoin(view.Payload, state)
 	case p.approver && p.kind == account.E2EERequestCode && p.state == E2EEPairWaiting && view.State == account.E2EERequestRevealed:
 		if err := p.approval.Receive(view.Reveal); err != nil {
 			return pairingError(err)
@@ -784,12 +792,25 @@ func (s *Service) advancePairing(ctx context.Context, p *e2eePairing) error {
 
 // openJoin reads the new device's keys from its invite message. They are genuine; whether the device is wanted is the
 // user's decision.
-func (p *e2eePairing) openJoin(message []byte) error {
+func (p *e2eePairing) openJoin(message []byte, state *e2ee.State) error {
 	member, err := p.invite.OpenJoin(message)
 	if err != nil {
 		return pairingError(err)
 	}
-	p.member, p.label, p.state = member, member.Label, E2EEPairConfirm
+	if err := p.recognize(member, state); err != nil {
+		return err
+	}
+	p.state = E2EEPairConfirm
+	return nil
+}
+
+// recognize takes over the verified new device if the user can be shown what it is called.
+func (p *e2eePairing) recognize(member e2ee.Member, state *e2ee.State) error {
+	if !validName(member.Label) {
+		return e2eeFail(E2EEReasonInvalidName)
+	}
+	p.member, p.label = member, member.Label
+	p.nameTaken = !slices.Contains(memberIDs(state), member.ID()) && nameTaken(state, member.Label)
 	return nil
 }
 

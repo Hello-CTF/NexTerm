@@ -7,6 +7,7 @@ import (
 	"math"
 	"net/http"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/Hello-CTF/NexTerm/internal/e2ee"
@@ -24,9 +25,11 @@ import (
 
 // E2EEMember is a device of the account.
 type E2EEMember struct {
-	ID         string `json:"id"`
-	Label      string `json:"label"`
-	ThisDevice bool   `json:"thisDevice"`
+	ID    string `json:"id"`
+	Label string `json:"label"`
+	// Fingerprint is a short form of the device's keys, as both devices show it during an approval.
+	Fingerprint string `json:"fingerprint"`
+	ThisDevice  bool   `json:"thisDevice"`
 	// Sessions and LastSeenAt describe the sign-ins the server links to the device. They are the server's word.
 	Sessions   int   `json:"sessions"`
 	LastSeenAt int64 `json:"lastSeenAt,omitempty"`
@@ -43,7 +46,7 @@ type E2EEDevicesResult struct {
 func membersOf(state *e2ee.State, own string) []E2EEMember {
 	members := []E2EEMember{}
 	for _, member := range state.Members() {
-		members = append(members, E2EEMember{ID: member.ID(), Label: member.Label, ThisDevice: member.ID() == own})
+		members = append(members, E2EEMember{ID: member.ID(), Label: memberName(member), Fingerprint: member.Fingerprint(), ThisDevice: member.ID() == own})
 	}
 	return members
 }
@@ -117,7 +120,22 @@ func (s *Service) E2EERequests(ctx context.Context) (E2EERequestsResult, error) 
 }
 
 // e2eeKeyTTL bounds how long a new or typed account key stays in memory.
-const e2eeKeyTTL = 30 * time.Minute
+var e2eeKeyTTL = 30 * time.Minute
+
+// expireKey runs drop after e2eeKeyTTL when current still reports the key as the kept one. A step that uses the key holds
+// pairMu, so the key never disappears under it.
+func (s *Service) expireKey(current func() bool, drop func()) *time.Timer {
+	return time.AfterFunc(e2eeKeyTTL, func() {
+		s.pairMu.Lock()
+		defer s.pairMu.Unlock()
+		if current() {
+			drop()
+		}
+	})
+}
+
+// keyExpiry is a wall clock time: the timer stands still while the computer sleeps, this does not.
+func keyExpiry() time.Time { return time.Now().Add(e2eeKeyTTL).Round(0) }
 
 // e2eeNewKey is an account key the interface has shown and the account does not use yet.
 type e2eeNewKey struct {
@@ -125,6 +143,7 @@ type e2eeNewKey struct {
 	e2eeTarget
 	key     *e2ee.AccountKey
 	expires time.Time
+	timer   *time.Timer
 }
 
 type E2EENewKeyResult struct {
@@ -149,7 +168,9 @@ func (s *Service) E2EENewAccountKey(ctx context.Context) (E2EENewKeyResult, erro
 			return err
 		}
 		s.dropNewKey()
-		s.newKey = &e2eeNewKey{id: id, e2eeTarget: place.e2eeTarget, key: e2ee.NewAccountKey(), expires: time.Now().Add(e2eeKeyTTL)}
+		s.newKey = &e2eeNewKey{id: id, e2eeTarget: place.e2eeTarget, key: e2ee.NewAccountKey(), expires: keyExpiry()}
+		key := s.newKey
+		key.timer = s.expireKey(func() bool { return s.newKey == key }, s.dropNewKey)
 		result.ID, result.AccountKey = id, s.newKey.key.Text()
 		return nil
 	})
@@ -159,6 +180,7 @@ func (s *Service) E2EENewAccountKey(ctx context.Context) (E2EENewKeyResult, erro
 
 func (s *Service) dropNewKey() {
 	if s.newKey != nil {
+		s.newKey.timer.Stop()
 		s.newKey.key.Wipe()
 		s.newKey = nil
 	}
@@ -177,37 +199,39 @@ func (s *Service) preparedKey(place *e2eePlace, id string) (*e2ee.AccountKey, er
 // E2EEReplaceKey makes a prepared account key valid instead of the current one. After a problem the same call goes on
 // or finds out that it is done.
 func (s *Service) E2EEReplaceKey(ctx context.Context, keyID string) (*E2EEProblem, error) {
-	return e2eeResult(s.changeMembers(ctx, "", keyID))
+	return e2eeResult(s.changeMembers(ctx, "", nil, keyID))
 }
 
 // E2EERemoveDevice removes another device and ends its sign-ins on the server. A device that is lost or was not under
 // the user's control needs a new account key in the same step, which is the normal case: without one, the device and a
 // dishonest server could continue the key log from before the removal for somebody who enrols with the old key.
-// keepAccountKey is only for a device the user still has and retires.
+// keepAccountKey is only for a device the user still has and retires. seen are the members the user decided by: if there is
+// another one by now, nothing is removed, because the lost device may have added it. A device that was removed before
+// counts as success, so a call whose answer was lost can be repeated.
 //
 // The device keeps the data it already has, and its saved sign-in password still works. After losing a device the user
 // has to change that password too; the interface says so.
-func (s *Service) E2EERemoveDevice(ctx context.Context, memberID, keyID string, keepAccountKey bool) (*E2EEProblem, error) {
+func (s *Service) E2EERemoveDevice(ctx context.Context, memberID string, seen []string, keyID string, keepAccountKey bool) (*E2EEProblem, error) {
 	switch {
 	case memberID == "":
-		return e2eeResult(e2eeFail(E2EEReasonNotMember))
+		return e2eeResult(e2eeFail(E2EEReasonUnknownDevice))
 	case !keepAccountKey && keyID == "":
 		return e2eeResult(e2eeFail(E2EEReasonKeyNotPrepared))
 	case keepAccountKey:
 		keyID = ""
 	}
-	return e2eeResult(s.changeMembers(ctx, memberID, keyID))
+	return e2eeResult(s.changeMembers(ctx, memberID, seen, keyID))
 }
 
 // changeMembers removes a member, replaces the account key, or both in one step of the server: a manifest signed after
 // the last entry covers them together, so no failure leaves a lost device removed under the old key.
-func (s *Service) changeMembers(ctx context.Context, memberID, keyID string) error {
+func (s *Service) changeMembers(ctx context.Context, memberID string, seen []string, keyID string) error {
 	return s.flowStep(ctx, e2eeChangeTimeout, true, func(ctx context.Context) error {
-		return s.changeMembersLocked(ctx, memberID, keyID)
+		return s.changeMembersLocked(ctx, memberID, seen, keyID)
 	})
 }
 
-func (s *Service) changeMembersLocked(ctx context.Context, memberID, keyID string) error {
+func (s *Service) changeMembersLocked(ctx context.Context, memberID string, seen []string, keyID string) error {
 	place, err := s.memberPlace(ctx)
 	if err != nil {
 		return err
@@ -223,8 +247,8 @@ func (s *Service) changeMembersLocked(ctx context.Context, memberID, keyID strin
 		}
 		hash = e2ee.ResetTokenHash(key.ResetToken())
 	}
-	if memberID != "" && !slices.Contains(memberIDs(place.state), memberID) && (key == nil || !place.state.MatchesAccountKey(key)) {
-		return e2eeFail(E2EEReasonNotMember)
+	if memberID != "" && !slices.Contains(memberIDs(place.state), memberID) && !place.state.Removed(memberID) {
+		return e2eeFail(E2EEReasonUnknownDevice)
 	}
 	err = s.changeLog(ctx, &place.e2eeTarget, func(state *e2ee.State, keys *e2ee.Keyring, device *e2ee.Device) (e2eeStep, error) {
 		if key != nil && state.MatchesAccountKey(key) {
@@ -232,6 +256,12 @@ func (s *Service) changeMembersLocked(ctx context.Context, memberID, keyID strin
 				return e2eeStep{}, e2eeFail(E2EEReasonKeyNotPrepared) // the key went into another change, without this removal
 			}
 			return e2eeStep{resetTokenHash: hash}, nil // an earlier attempt arrived
+		}
+		if key == nil && !slices.Contains(memberIDs(state), memberID) {
+			return e2eeStep{}, nil // it is removed already
+		}
+		if memberID != "" && slices.ContainsFunc(memberIDs(state), func(id string) bool { return !slices.Contains(seen, id) }) {
+			return e2eeStep{}, e2eeFail(E2EEReasonMembersChanged)
 		}
 		step, now := e2eeStep{}, time.Now().UnixMilli()
 		if memberID != "" && slices.Contains(memberIDs(state), memberID) {
@@ -307,6 +337,7 @@ type e2eeKeyJoin struct {
 	device  *e2ee.Device
 	shown   e2ee.Point
 	expires time.Time
+	timer   *time.Timer
 }
 
 type E2EEKeyJoinResult struct {
@@ -319,6 +350,7 @@ type E2EEKeyJoinResult struct {
 
 func (s *Service) dropKeyJoin() {
 	if s.keyJoin != nil {
+		s.keyJoin.timer.Stop()
 		s.keyJoin.key.Wipe()
 		s.keyJoin = nil
 	}
@@ -333,7 +365,12 @@ func (s *Service) E2EEKeyJoinCheck(ctx context.Context, typed string) (E2EEKeyJo
 		if err != nil {
 			return err
 		}
-		join := &e2eeKeyJoin{key: key, expires: time.Now().Add(e2eeKeyTTL)}
+		join := &e2eeKeyJoin{key: key, expires: keyExpiry()}
+		defer func() {
+			if s.keyJoin != join {
+				key.Wipe()
+			}
+		}()
 		place, err := s.newcomerPlace(ctx)
 		if err != nil {
 			return err
@@ -358,6 +395,7 @@ func (s *Service) E2EEKeyJoinCheck(ctx context.Context, typed string) (E2EEKeyJo
 			return err
 		}
 		s.dropKeyJoin()
+		join.timer = s.expireKey(func() bool { return s.keyJoin == join }, s.dropKeyJoin)
 		s.keyJoin, result.ID = join, join.id
 		return nil
 	})
@@ -391,10 +429,11 @@ func (j *e2eeKeyJoin) open(ctx context.Context, config RemoteConfig, session *re
 }
 
 // E2EEKeyJoinConfirm adds this device after the user recognized the devices of E2EEKeyJoinCheck. When the list changed
-// since, it returns the new one and adds nothing. After a problem the same call goes on.
+// since, it returns the new one with a new id and adds nothing. After a problem that can pass the same call goes on; any
+// other one forgets the key.
 func (s *Service) E2EEKeyJoinConfirm(ctx context.Context, id, label string) (E2EEKeyJoinResult, error) {
 	result := E2EEKeyJoinResult{ID: id, Members: []E2EEMember{}}
-	err := s.flowStep(ctx, e2eeChangeTimeout, true, func(ctx context.Context) error {
+	err := s.flowStep(ctx, e2eeChangeTimeout, true, func(ctx context.Context) (err error) {
 		if err := s.requireDesktop(); err != nil {
 			return err
 		}
@@ -405,6 +444,11 @@ func (s *Service) E2EEKeyJoinConfirm(ctx context.Context, id, label string) (E2E
 		if join == nil || id == "" || join.id != id {
 			return e2eeFail(E2EEReasonNoRequest)
 		}
+		defer func() {
+			if problem := e2eeProblemOf(err); problem != nil && !problem.Reason.passing() {
+				s.dropKeyJoin()
+			}
+		}()
 		var joined E2EEDevice
 		if err := s.withEncrypted(ctx, func(config RemoteConfig, session *remoteSession, a *encryptedAccount) error {
 			answer, pin, err := join.open(ctx, config, session, a)
@@ -420,7 +464,12 @@ func (s *Service) E2EEKeyJoinConfirm(ctx context.Context, id, label string) (E2E
 				return nil
 			}
 			if answer.state.Point() != join.shown {
-				join.shown = answer.state.Point()
+				// Only a user who has seen the new list knows the new id.
+				id, err := newApprovalID()
+				if err != nil {
+					return err
+				}
+				join.id, join.shown, result.ID = id, answer.state.Point(), id
 				return e2eeFail(E2EEReasonMembersChanged)
 			}
 			if err := join.add(ctx, a, answer, deviceLabel(label)); err != nil {
@@ -518,9 +567,11 @@ func (s *Service) E2EEResetPassword(ctx context.Context, request E2EEResetPasswo
 			return err
 		}
 		if request.URL != "" {
+			request.URL = linkURLWithScheme(request.URL)
 			patch.URL = &request.URL
 		}
 		if request.Username != "" {
+			request.Username = strings.TrimSpace(request.Username)
 			patch.Username = &request.Username
 		}
 		config.URL, config.Username = cmp.Or(request.URL, config.URL), cmp.Or(request.Username, config.Username)

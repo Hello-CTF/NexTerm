@@ -88,7 +88,7 @@ func TestDeviceFlowsEndWithTheLink(t *testing.T) {
 
 	w.confirming(t, first)
 	w.loseCommit(t, false)
-	expectPair(t, "finishing", "unconfirmed")(first.E2EEPairConfirm(ctx))
+	expectPair(t, "finishing", "unconfirmed")(first.E2EEPairConfirm(ctx, first.flow))
 	w.honest()
 	key := w.newKey(t, first)
 	w.relink(t, first, "bob")
@@ -128,7 +128,7 @@ func TestDeviceFlowsEndWithTheLink(t *testing.T) {
 	if _, err := first.LinkSet(ctx, syncservice.LinkPatch{Password: &password}); err != nil {
 		t.Fatal(err)
 	}
-	expectPair(t, "done", "")(first.E2EEPairConfirm(ctx))
+	expectPair(t, "done", "")(first.E2EEPairConfirm(ctx, first.flow))
 	expectPair(t, "done", "")(joiner.E2EEPairPoll(ctx))
 }
 
@@ -140,7 +140,7 @@ func TestEndedFlowReportsAnAddedDevice(t *testing.T) {
 		first := w.firstApp(t)
 		joiner := w.confirming(t, first)
 		w.loseCommit(t, deliver)
-		result := expectPair(t, "finishing", "unconfirmed")(first.E2EEPairConfirm(ctx))
+		result := expectPair(t, "finishing", "unconfirmed")(first.E2EEPairConfirm(ctx, first.flow))
 		if deliver {
 			expectMember(t, result.Problem, "unconfirmed", w.newestMember(t))
 		}
@@ -152,7 +152,7 @@ func TestEndedFlowReportsAnAddedDevice(t *testing.T) {
 		expectMember(t, expectPair(t, "finishing", "unconfirmed")(first.E2EEPairCancel(ctx)).Problem, "unconfirmed", w.newestMember(t))
 		w.honest()
 		expectMember(t, expectPair(t, "", "already_added")(first.E2EEPairCancel(ctx)).Problem, "already_added", w.newestMember(t))
-		expectReason(t, "")(first.E2EERemoveDevice(ctx, w.newestMember(t), "", true))
+		expectReason(t, "")(first.E2EERemoveDevice(ctx, w.newestMember(t), first.seen(), "", true))
 	})
 	t.Run("cancelled before it arrived", func(t *testing.T) {
 		w, first, joiner := lost(t, false)
@@ -175,7 +175,7 @@ func TestEndedFlowReportsAnAddedDevice(t *testing.T) {
 			}
 			return next()
 		})
-		result := expectPair(t, "failed", "already_added")(first.E2EEPairConfirm(ctx))
+		result := expectPair(t, "failed", "already_added")(first.E2EEPairConfirm(ctx, first.flow))
 		expectMember(t, result.Pairing.Problem, "already_added", w.newestMember(t))
 	})
 	t.Run("refused by the new device", func(t *testing.T) {
@@ -201,4 +201,164 @@ func TestApprovalAfterANewSignIn(t *testing.T) {
 	// The new device has no keys, so it can refuse nobody.
 	expectPair(t, "waiting", "")(joiner.E2EEPairCode(ctx, "", "new"))
 	expectReason(t, "not_member")(w.app(t, "alice").E2EEPairRefuse(ctx, w.onlyRequest(t, first)))
+}
+
+// The flow a start command opened, as an interface that shows it knows it.
+func (a *nativeApp) opened(result syncservice.E2EEPairResult, err error) (syncservice.E2EEPairResult, error) {
+	if err == nil && result.Pairing != nil {
+		a.flow = result.Pairing.ID
+	}
+	return result, err
+}
+
+func (a *nativeApp) E2EEPairShow(ctx context.Context, label string) (syncservice.E2EEPairResult, error) {
+	return a.opened(a.Service.E2EEPairShow(ctx, label))
+}
+
+func (a *nativeApp) E2EEPairScan(ctx context.Context, text, label string) (syncservice.E2EEPairResult, error) {
+	return a.opened(a.Service.E2EEPairScan(ctx, text, label))
+}
+
+func (a *nativeApp) E2EEPairCode(ctx context.Context, requestID, label string) (syncservice.E2EEPairResult, error) {
+	return a.opened(a.Service.E2EEPairCode(ctx, requestID, label))
+}
+
+// seen are the members of the list an interface shows right now.
+func (a *nativeApp) seen() []string {
+	ids := []string{}
+	if result, err := a.E2EEDevices(context.Background()); err == nil {
+		for _, member := range result.Members {
+			ids = append(ids, member.ID)
+		}
+	}
+	return ids
+}
+
+// The name comes from the other side, so one that hides something is refused, and one that is taken is pointed out.
+func TestNamesShownForApproval(t *testing.T) {
+	ctx := context.Background()
+	w := newApprovalWorld(t)
+	first := w.firstApp(t)
+	joiner := w.loginAs(t, "alice", "desktop")
+	joinAs := func(member e2ee.Member) {
+		t.Helper()
+		invite := need(e2ee.ParseInvite(expectPair(t, "waiting", "")(first.E2EEPairShow(ctx, "")).QRText))
+		body := map[string]any{"step": "join", "message": invite.Join(member)}
+		if call := w.call(t, http.MethodPost, "/auth/e2ee/requests/"+invite.RequestID, body, joiner, joiner.csrf, nil); call.status != http.StatusOK {
+			t.Fatalf("join = %d %v", call.status, call.body)
+		}
+	}
+	for _, name := range []string{"", " ", "\u202eenohp", "phone\n\nVerified by NexTerm", "\u3164"} {
+		joinAs(attacker(name))
+		if got := expectPair(t, "failed", "invalid_name")(first.E2EEPairPoll(ctx)); got.Pairing.Label != "" {
+			t.Fatalf("shown = %+v", got.Pairing)
+		}
+		expectPair(t, "failed", "no_request")(first.E2EEPairConfirm(ctx, first.flow))
+	}
+	if w.logLength(t) != 1 {
+		t.Fatal("a refused device was added")
+	}
+	for name, taken := range map[string]bool{"First ": true, "other": false} {
+		member := attacker(name)
+		joinAs(member)
+		got := expectPair(t, "confirm_device", "")(first.E2EEPairPoll(ctx)).Pairing
+		if got.NameTaken != taken || got.Fingerprint != member.Fingerprint() {
+			t.Fatalf("%q = %+v", name, got)
+		}
+		need(first.E2EEPairCancel(ctx))
+	}
+
+	// Both devices show the same fingerprint, and the list shows it afterwards. Code flow, with a name that needs cleaning.
+	second := w.app(t, "alice")
+	own := expectPair(t, "waiting", "")(second.E2EEPairCode(ctx, "", "my\n\u200bphone")).Pairing
+	expectPair(t, "waiting", "")(first.E2EEPairCode(ctx, w.onlyRequest(t, first), ""))
+	code := expectPair(t, "show_code", "")(second.E2EEPairPoll(ctx)).Pairing.Code
+	expectPair(t, "enter_code", "")(first.E2EEPairPoll(ctx))
+	done := expectPair(t, "done", "")(first.E2EEPairEnterCode(ctx, first.flow, code)).Pairing
+	members := first.members(t)
+	if newest := members[len(members)-1]; own.Label != "my phone" || own.Fingerprint == "" || done.Fingerprint != own.Fingerprint || newest.Fingerprint != own.Fingerprint || newest.Label != own.Label {
+		t.Fatalf("new device %+v, approver %+v, list %+v", own, done, newest)
+	}
+}
+
+// A press of a button that belongs to an earlier flow does nothing to the open one.
+func TestConfirmationNamesItsFlow(t *testing.T) {
+	ctx := context.Background()
+	w := newApprovalWorld(t)
+	first := w.firstApp(t)
+	w.confirming(t, first)
+	earlier := first.flow
+	need(first.E2EEPairCancel(ctx))
+	joiner := w.confirming(t, first)
+	for _, id := range []string{"", earlier} {
+		expectPair(t, "confirm_device", "no_request")(first.E2EEPairConfirm(ctx, id))
+	}
+	if w.logLength(t) != 1 {
+		t.Fatal("another flow was confirmed")
+	}
+	need(first.E2EEPairCancel(ctx))
+	need(joiner.E2EEPairCancel(ctx))
+
+	expectPair(t, "waiting", "")(joiner.E2EEPairCode(ctx, "", "new"))
+	expectPair(t, "waiting", "")(first.E2EEPairCode(ctx, w.onlyRequest(t, first), ""))
+	code := expectPair(t, "show_code", "")(joiner.E2EEPairPoll(ctx)).Pairing.Code
+	expectPair(t, "enter_code", "")(first.E2EEPairPoll(ctx))
+	expectPair(t, "enter_code", "no_request")(first.E2EEPairEnterCode(ctx, earlier, code))
+	expectPair(t, "done", "")(first.E2EEPairEnterCode(ctx, first.flow, code))
+}
+
+// The answer to a removal gets lost; doing it again succeeds, also in an app that started again.
+func TestRemovalIsRepeatedAfterALostAnswer(t *testing.T) {
+	ctx := context.Background()
+	w := newApprovalWorld(t)
+	first := w.firstApp(t)
+	id := w.approve(t, first, "second").memberID(t)
+	seen := first.seen()
+	w.loseCommit(t, true)
+	expectReason(t, "unconfirmed")(first.E2EERemoveDevice(ctx, id, seen, "", true))
+	w.honest()
+	for _, app := range []*nativeApp{first, w.restart(first)} {
+		expectReason(t, "")(app.E2EERemoveDevice(ctx, id, seen, "", true))
+	}
+	if w.logLength(t) != 3 {
+		t.Fatalf("key log = %d entries, want 3", w.logLength(t))
+	}
+}
+
+// A lost device can add another one before it is removed. The user has to see that one first.
+func TestRemovalNoticesDevicesTheUserHasNotSeen(t *testing.T) {
+	ctx := context.Background()
+	w := newApprovalWorld(t)
+	first := w.firstApp(t)
+	lost := w.approve(t, first, "lost")
+	lostID, seen := lost.memberID(t), first.seen()
+	helper := w.confirming(t, lost)
+	key, raced := w.newKey(t, first), atomic.Bool{}
+	w.tamper(t, func(r *http.Request, _ []byte, next func() *httptest.ResponseRecorder) *httptest.ResponseRecorder {
+		if r.URL.Path == "/sync/e2ee/commit" && raced.CompareAndSwap(false, true) {
+			expectPair(t, "done", "")(lost.E2EEPairConfirm(ctx, lost.flow))
+		}
+		return next()
+	})
+	expectReason(t, "members_changed")(first.E2EERemoveDevice(ctx, lostID, seen, key.ID, false))
+	w.honest()
+	expectReason(t, "members_changed")(first.E2EERemoveDevice(ctx, lostID, nil, key.ID, false))
+	if got := labels(first.members(t)); got != "first,lost,new" {
+		t.Fatalf("members = %s", got)
+	}
+	expectPair(t, "done", "")(helper.E2EEPairPoll(ctx))
+	// With the list as it is now, the prepared key still counts.
+	expectReason(t, "")(first.E2EERemoveDevice(ctx, lostID, first.seen(), key.ID, false))
+}
+
+func TestResetPasswordTakesTheAddressAsTyped(t *testing.T) {
+	w := newApprovalWorld(t)
+	w.firstApp(t)
+	app := w.app(t, "bob")
+	w.server.accountThrottle.login = account.NewLoginThrottle()
+	result, err := app.E2EEResetPassword(context.Background(), syncservice.E2EEResetPasswordRequest{
+		URL: " " + w.url + " ", Username: " alice ", AccountKey: w.key.Text(), NewPassword: "another-password-1"})
+	if err != nil || result.Problem != nil || !result.Reset || result.Link.URL != w.url || result.Link.Username != "alice" {
+		t.Fatalf("reset = %+v, %v", result, err)
+	}
 }
