@@ -699,6 +699,16 @@ describe("turning encryption off", () => {
     expect(text()).toContain("It is not known whether encryption is off.");
   });
 
+  it("does not say that its own request did it, and shows when another one did", async () => {
+    mocks.api.switchStatus.mockResolvedValue(LOST_ANSWER);
+    mocks.api.switchResume.mockResolvedValue(answer("switched_by_other"));
+    await mountCard("disabled");
+    expect(text()).toContain("has not checked yet whether its own request did it");
+    await press("Ask the server again");
+    expect(outcome()).toBe("off");
+    expect(text()).toContain("Do not rely on the recovery key");
+  });
+
   it("tells every device that another one is turning encryption off", async () => {
     mocks.api.switchStatus.mockResolvedValue({ phase: "", started: false, disable: false, unconfirmed: false, elsewhere: true, mode: "disabling" });
     await mountCard("active", { encryptionEnding: true });
@@ -713,7 +723,7 @@ describe("turning encryption off", () => {
     mocks.api.switchStatus.mockResolvedValue(LOST_ANSWER);
     mocks.api.switchResume.mockResolvedValue({ done: true, unreadable: [], copied: 0, leftOut: 0, retired: 0 });
     await mountCard("disabled");
-    expect(text()).toContain("it has not checked yet that the server has all the data");
+    expect(text()).toContain("whether its own request did it");
     expect(button("I turned it off: sync without encryption…")).toBeUndefined();
     await press("Ask the server again");
     expect(mocks.api.switchResume).toHaveBeenCalledOnce();

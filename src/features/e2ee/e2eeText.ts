@@ -107,12 +107,12 @@ export function encryptionStateText(state: string): EncryptionStateText {
   return state === "active" ? known : { ...known, text: t("{first} {second}", { first: known.text, second: KEPT }) };
 }
 
-/** "disabled" by the request of this very device, whose copy it has not read back yet. */
+/** "disabled" while a request of this device is open: it may have been another one, and nobody has read the copy back. */
 export function uncheckedStateText(): EncryptionStateText {
   return {
     badge: t("Turned off"),
     tone: "amber",
-    text: t("This device turned encryption off, but it has not checked yet that the server has all the data. Sync waits until then."),
+    text: t("Encryption is off. This device had asked for that, but it has not checked yet whether its own request did it and whether the server has all the data. Sync waits until then."),
     next: t("Ask the server again. Until then keep this device, the account key and the new recovery key."),
   };
 }

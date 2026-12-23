@@ -18,6 +18,11 @@ describe("switchOutcome", () => {
     expect(switchOutcome(false, problem(reason), null, true)).toBe("off");
   });
 
+  it("stays open while the phase of turning on is, also after a clear refusal", () => {
+    expect(switchOutcome(false, problem("forbidden_by_operator"), status({ phase: "switching", unconfirmed: true }), true)).toBe("unknown");
+    expect(switchOutcome(false, problem("switch_moved"), status({ phase: "prepared" }), true)).toBe("off");
+  });
+
   it("follows the status for every other reason", () => {
     expect(switchOutcome(false, problem("throttled"), status({ unconfirmed: true }), true)).toBe("unknown");
     expect(switchOutcome(false, null, status({ phase: "switching" }), false)).toBe("unknown");

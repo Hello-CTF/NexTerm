@@ -22,6 +22,8 @@ const REFUSED = new Set(["forbidden_by_operator", "platform_account", "server_ou
 const OPEN_ATTEMPT = new Set(["unreadable_objects", "conflict", "switch_moved"]);
 /** About the account key of an attempt that was given up. */
 const KEY_REASONS = new Set(["account_key_needed", "invalid_key", "wrong_key"]);
+/** Answers of the server to a start, which it gets only after the key was found right. */
+const AFTER_KEY = new Set([...OPEN_ATTEMPT, "wrong_password", "two_factor_code_required", "wrong_two_factor_code", "throttled"]);
 
 type SwitchResult = Awaited<ReturnType<typeof e2eeApi.enableStart>>;
 
@@ -223,8 +225,8 @@ export function EnableDialog({ account, onRefused, onForget, onClose }: {
     if (!live.current) return;
     if (next) return setStep((now) => (now === "run" || now === "unknown" ? next : now));
     setBegun(OPEN_ATTEMPT.has(reason));
-    // The backend remembers that the key was right, also when the password was not.
-    setKeyKnown((known) => (KEY_REASONS.has(reason) ? false : known || answer !== null));
+    // The backend checks the key before it asks the server, and remembers that it was right.
+    setKeyKnown((known) => !KEY_REASONS.has(reason) && (known || AFTER_KEY.has(reason)));
     if (reason === "account_key_needed") setEarlier("kept");
     if (reason === "unreadable_objects" && answer) {
       setUnreadable(answer.unreadable);
