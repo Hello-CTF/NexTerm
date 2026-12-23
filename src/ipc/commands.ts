@@ -7,6 +7,7 @@ import { authedFetch } from "./serverAuth";
 import { callDesktop } from "./wails";
 import { currentAuthSessionEpoch } from "./authSessionEpoch";
 import { notifyAssetDataChanged } from "./assetEvents";
+import { forgetTabClosing, whileClosingTab } from "./closingTabs";
 import { cachedFsRoots, noteFsRoots } from "./fsRootsCache";
 import type {
   ipcContractManifest,
@@ -658,8 +659,10 @@ export const terminalApi = {
     resume?: StreamResumeAnchor,
     sessionId?: string,
     durable?: boolean,
-  ) =>
-    call<AttachedTabInfo>("terminal_attach_tab", {
+  ) => {
+    // The tab is opened again: from here on a lost stream is a real one.
+    forgetTabClosing(tabId);
+    return call<AttachedTabInfo>("terminal_attach_tab", {
       tabId,
       replayBytes,
       channel,
@@ -667,7 +670,8 @@ export const terminalApi = {
       ...(resume ? { fromSeq: resume.seq, fromEpoch: resume.epoch } : {}),
       ...(sessionId === undefined ? {} : { sessionId }),
       ...(durable === undefined ? {} : { durable }),
-    }),
+    });
+  },
   prepareBroadcast: (
     tabIds: readonly string[],
     data: Uint8Array,
@@ -743,7 +747,9 @@ export const terminalApi = {
   helperOffline: (sessionId: string, path: string, sha256?: string, confirmed = false) =>
     call("terminal_helper_offline", { sessionId, path, sha256, confirmed }).then(normalizeHelperOperationResult),
   closeTab: (tabId: string, mode?: "kill" | "detach", sessionId?: string) =>
-    call<void>("terminal_close_tab", { tabId, mode, clientId: clientId(), ...(sessionId === undefined ? {} : { sessionId }) }),
+    whileClosingTab(tabId, () =>
+      call<void>("terminal_close_tab", { tabId, mode, clientId: clientId(), ...(sessionId === undefined ? {} : { sessionId }) }),
+    ),
   renameTab: (tabId: string, title: string, at?: number) =>
     call("terminal_rename_tab", { tabId, title, at }) as Promise<AttachedTabInfo>,
   // The attention state of every terminal tab; tabs whose state cannot be known are "unknown".
