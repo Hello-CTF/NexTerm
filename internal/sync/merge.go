@@ -407,10 +407,11 @@ func (e *Engine) transcriptChunksAll(ctx context.Context, transcriptID string) (
 // applyRemoteObject decrypts and LWW-applies one remote object; apply failures are isolated as warnings and do not block the whole sync round.
 // identical means remote and local content match, counted as reconciled; when local wins, payload_hash is left empty so the blob hash difference drives the re-push.
 // known_host/AI profiles (including their tombstones) with opt-in hard-off are only counted and skipped: not applied and not reconciled, staying unreconciled for a later re-pull once enabled.
-func (e *Engine) applyRemoteObject(ctx context.Context, userID string, object WireObjectSeq, dek []byte, report *SyncReport, optIn kindOptIn) error {
+func (e *Engine) applyRemoteObject(ctx context.Context, session *remoteSession, object WireObjectSeq, report *SyncReport, optIn kindOptIn) error {
 	report.Pulled++
-	kind, plaintext, err := tryOpenObject(dek, object.Blob, object.ID)
-	if err != nil && isRetiredObject(dek, object.Blob, object.ID) {
+	userID := session.userID
+	opened, err := session.open(object)
+	if err == nil && opened.retired {
 		// Recorded as seen so it is not pulled again; nothing local is collected for it, so it is never pushed.
 		report.PullSkipped++
 		return e.syncStatePut(ctx, userID, object.ID, nil, hashBlob(object.Blob))
@@ -420,6 +421,7 @@ func (e *Engine) applyRemoteObject(ctx context.Context, userID string, object Wi
 		report.warnf(msg.T("Failed to decrypt object %s (key mismatch or corrupted data); quarantined"), object.ID)
 		return e.quarantineObject(ctx, userID, object.ID, hashBlob(object.Blob))
 	}
+	kind, plaintext := opened.kind, opened.plaintext
 	delete(report.ignored, object.ID)
 	if !optIn.allowsRemote(kind, plaintext) {
 		report.PullSkipped++

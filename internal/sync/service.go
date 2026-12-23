@@ -250,24 +250,24 @@ const (
 // sync round within moments rather than on the next polling period.
 func (s *Service) watchRemote(ctx context.Context) {
 	ctx = vault.WithBackground(ctx)
-	// handled is the newest head this loop already reacted to; it follows the
-	// saved cursor whenever a round moves it, so this device's own pushes do
+	// handled is the newest position this loop already reacted to; it follows
+	// the session whenever a round moves it, so this device's own pushes do
 	// not trigger another round, and a failed round is not re-triggered for
-	// the same head.
-	handled, seenCursor := "", ""
+	// the same position.
+	handled, seenPosition := "", ""
 	backoff := time.Second
 	for ctx.Err() == nil {
 		waitCtx, done := s.remoteWait.begin(ctx)
-		client, cursorHead, ok, err := s.engine.remoteWaitTarget(waitCtx)
+		session, position, ok, err := s.engine.remoteWaitTarget(waitCtx)
 		if err != nil || !ok {
 			_ = sleepContext(waitCtx, remoteWaitIdleRetry)
 			done()
 			continue
 		}
-		if cursorHead != seenCursor {
-			seenCursor, handled = cursorHead, cursorHead
+		if position != seenPosition {
+			seenPosition, handled = position, position
 		}
-		response, err := client.wait(waitCtx, handled)
+		current, changed, err := session.wait(waitCtx, handled)
 		if err != nil && !interrupted(waitCtx) {
 			_ = sleepContext(waitCtx, backoff)
 			backoff = min(backoff*2, remoteWaitMaxBackoff)
@@ -281,8 +281,8 @@ func (s *Service) watchRemote(ctx context.Context) {
 			continue
 		}
 		backoff = time.Second
-		if response.Changed && response.Head != handled {
-			handled = response.Head
+		if changed && current != handled {
+			handled = current
 			s.wake()
 		}
 	}
@@ -477,7 +477,7 @@ func (s *Service) Shutdown(ctx context.Context) error {
 	s.engine.sessionMu.Lock()
 	defer s.engine.sessionMu.Unlock()
 	if s.engine.session != nil {
-		clear(s.engine.session.dek)
+		s.engine.session.wipe()
 		s.engine.session = nil
 	}
 	s.engine.relay.Reset()

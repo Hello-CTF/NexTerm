@@ -30,7 +30,7 @@ type RepairUndecryptableResult struct {
 }
 
 func syncCompareToken(session *remoteSession, optIn kindOptIn) string {
-	mac := hmac.New(sha256.New, session.dek)
+	mac := hmac.New(sha256.New, session.credentialKey())
 	_, _ = mac.Write([]byte("nexterm/sync/compare/v1\x00" + session.key + "\x00" + session.userID + "\x00" + session.credentialHash))
 	for _, spec := range optInSpecs {
 		if optIn[spec.id] {
@@ -86,7 +86,7 @@ func (s *Service) RepairUndecryptable(ctx context.Context, request RepairUndecry
 	if currentUserID != session.userID {
 		return RepairUndecryptableResult{}, repairStale()
 	}
-	if err := s.engine.verifySessionDEK(ctx, remoteConfigFromSecret(secret), session); err != nil {
+	if err := session.verify(ctx, remoteConfigFromSecret(secret), session); err != nil {
 		return RepairUndecryptableResult{}, err
 	}
 	optIn, err := s.engine.loadKindOptIn(ctx, session.userID)
@@ -97,7 +97,7 @@ func (s *Service) RepairUndecryptable(ctx context.Context, request RepairUndecry
 	if session.userID != request.UserID || subtle.ConstantTimeCompare([]byte(expectedToken), []byte(request.CompareToken)) != 1 {
 		return RepairUndecryptableResult{}, repairStale()
 	}
-	idsResponse, err := session.client.ids(ctx)
+	idsResponse, err := session.list(ctx, "")
 	if err != nil {
 		return RepairUndecryptableResult{}, err
 	}
@@ -113,7 +113,7 @@ func (s *Service) RepairUndecryptable(ctx context.Context, request RepairUndecry
 	if !found || entry.Seq != request.RemoteSeq || entry.BlobHash != request.RemoteBlobHash {
 		return RepairUndecryptableResult{}, repairStale()
 	}
-	pullResponse, err := session.client.pull(ctx, idsResponse.MaxSeq, []string{request.ID}, maxPullBytes)
+	pullResponse, err := session.pull(ctx, idsResponse.MaxSeq, []string{request.ID}, maxPullBytes)
 	if err != nil {
 		return RepairUndecryptableResult{}, err
 	}
@@ -122,7 +122,7 @@ func (s *Service) RepairUndecryptable(ctx context.Context, request RepairUndecry
 		hashBlobHex(pullResponse.Objects[0].Blob) != entry.BlobHash {
 		return RepairUndecryptableResult{}, repairStale()
 	}
-	if _, _, err := tryOpenObject(session.dek, pullResponse.Objects[0].Blob, request.ID); err == nil {
+	if opened, err := session.open(pullResponse.Objects[0]); err == nil && !opened.retired {
 		return RepairUndecryptableResult{}, ipc.NewError(ipc.CodeForbidden, msg.T("The server data can now be read. Refresh the comparison."))
 	}
 
@@ -142,14 +142,14 @@ func (s *Service) RepairUndecryptable(ctx context.Context, request RepairUndecry
 		if !localFound || local.kind != request.LocalKind || objectPayloadHash(local.plaintext) != request.LocalPayloadHash {
 			return RepairUndecryptableResult{}, repairStale()
 		}
-		blob, err := sealObject(session.dek, local.plaintext, request.ID, local.kind)
+		blob, err := session.seal(request.ID, local, false)
 		if err != nil {
 			return RepairUndecryptableResult{}, err
 		}
-		if err := s.engine.verifySessionDEK(ctx, remoteConfigFromSecret(secret), session); err != nil {
+		if err := session.verify(ctx, remoteConfigFromSecret(secret), session); err != nil {
 			return RepairUndecryptableResult{}, err
 		}
-		response, err := session.client.push(ctx, idsResponse.Head, []WireObject{{ID: request.ID, Blob: blob}})
+		response, err := session.push(ctx, idsResponse.Head, []WireObject{{ID: request.ID, Blob: blob}})
 		if errors.Is(err, errHeadMismatch) {
 			return RepairUndecryptableResult{}, repairStale()
 		}
@@ -176,10 +176,10 @@ func (s *Service) RepairUndecryptable(ctx context.Context, request RepairUndecry
 	} else if !isNotFound(err) {
 		return RepairUndecryptableResult{}, err
 	}
-	if err := s.engine.verifySessionDEK(ctx, remoteConfigFromSecret(secret), session); err != nil {
+	if err := session.verify(ctx, remoteConfigFromSecret(secret), session); err != nil {
 		return RepairUndecryptableResult{}, err
 	}
-	response, err := session.client.deleteObject(ctx, idsResponse.Head, request.ID, entry.BlobHash)
+	response, err := session.remove(ctx, idsResponse.Head, request.ID, entry.BlobHash)
 	if errors.Is(err, errHeadMismatch) {
 		return RepairUndecryptableResult{}, repairStale()
 	}

@@ -12,11 +12,11 @@ import (
 func syncedWaitClient(t *testing.T, server *testSyncServer, device *testDevice) (*remoteClient, string) {
 	t.Helper()
 	syncDevice(t, device, server, "alice", "alice-pw-123")
-	client, head, ok, err := device.engine.remoteWaitTarget(context.Background())
+	session, head, ok, err := device.engine.remoteWaitTarget(context.Background())
 	if err != nil || !ok || head == "" {
 		t.Fatalf("wait target ok=%v head=%q err=%v", ok, head, err)
 	}
-	return client, head
+	return session.client, head
 }
 
 func TestHeadWaitAnswersAtOnceWhenTheHeadAlreadyMoved(t *testing.T) {
