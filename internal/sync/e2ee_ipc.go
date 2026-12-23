@@ -65,6 +65,11 @@ type E2EEPairConfirmRequest struct {
 	ID string `json:"id"`
 }
 
+// E2EEPairCancelRequest names the flow to end by E2EEPairing.ID. Without it the open flow ends.
+type E2EEPairCancelRequest struct {
+	ID string `json:"id,omitempty"`
+}
+
 type E2EEPairEnterCodeRequest struct {
 	ID   string `json:"id"`
 	Code string `json:"code"`
@@ -167,11 +172,11 @@ func (s *Service) registerE2EECommands(dispatcher *ipc.Dispatcher) error {
 			})
 		},
 		func() error {
-			return ipc.Register(dispatcher, CommandE2EEPairCancel, func(ctx context.Context, _ *ipc.Call, _ struct{}) (E2EEPairResult, error) {
+			return ipc.Register(dispatcher, CommandE2EEPairCancel, func(ctx context.Context, _ *ipc.Call, input E2EEPairCancelRequest) (E2EEPairResult, error) {
 				if err := s.requireDesktop(); err != nil {
 					return E2EEPairResult{}, err
 				}
-				return s.E2EEPairCancel(ctx)
+				return s.E2EEPairCancel(ctx, input.ID)
 			})
 		},
 		func() error {

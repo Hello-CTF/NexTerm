@@ -1203,6 +1203,10 @@ export type E2EENewKeyResult = {
   problem?: E2EEProblem | null;
 };
 
+export type E2EEPairCancelRequest = {
+  id?: string;
+};
+
 export type E2EEPairCodeRequest = {
   requestId?: string;
   label?: string;
@@ -1266,6 +1270,8 @@ export type E2EEResetPasswordRequest = {
   username?: string;
   accountKey: string;
   newPassword: string;
+  insecure?: boolean | null;
+  proxy?: LinkProxyPatch | null;
 };
 
 export type E2EEResetPasswordResult = {
@@ -1289,6 +1295,8 @@ export type E2EETypedKeyRequest = {
 
 export type E2EEWaiting = {
   id: string;
+  label?: string;
+  platform?: string;
   name: string;
   origin: string;
   createdAt: number;

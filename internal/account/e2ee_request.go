@@ -95,14 +95,15 @@ type E2EERequest struct {
 	ID, Kind, State               string
 	Payload, Offer, Reveal, Reply []byte
 	Mine                          bool
-	ClientName, Origin            string
-	CreatedAt                     int64
-	ExpiresIn                     time.Duration
+	// Label is what the new device calls itself; ClientName and Platform are what its sign-in said.
+	Label, ClientName, Origin, Platform string
+	CreatedAt                           int64
+	ExpiresIn                           time.Duration
 }
 
 func (a *Accounts) e2eeRequestView(row *store.UserE2EERequest, sessionID string) *E2EERequest {
 	now := a.now()
-	view := &E2EERequest{ID: row.ID, Kind: row.Kind, State: row.State, Payload: row.Payload, Mine: row.SessionID == sessionID,
+	view := &E2EERequest{ID: row.ID, Kind: row.Kind, State: row.State, Label: row.Label, Payload: row.Payload, Mine: row.SessionID == sessionID,
 		CreatedAt: row.CreatedAt, ExpiresIn: time.Duration(max(row.ExpiresAt-now, 0)) * time.Millisecond}
 	if view.Mine || row.PeerSessionID == sessionID {
 		view.Offer, view.Reveal, view.Reply = row.Offer, row.Reveal, row.Reply
@@ -173,13 +174,14 @@ func validE2EERequestID(id string) bool {
 
 // CreateE2EERequest opens a request. The device chooses the id, because its first message already covers it. A session
 // has one request at a time: a new one takes the place of the last. Only an approved device shows a code as a member.
-// admit is asked once, for a valid request that is not a repetition.
-func (a *Accounts) CreateE2EERequest(ctx context.Context, identity *Identity, id, kind string, message []byte, admit func() bool) (*E2EERequest, error) {
-	if _, known := e2eeRequestSteps[kind]; !known || !validE2EERequestID(id) || len(message) > maxE2EERequestBytes || (len(message) == 0) != (kind == E2EERequestMemberShown) {
+// label is the name of a device that waits in the list; the caller has checked it. admit is asked once, for a valid
+// request that is not a repetition.
+func (a *Accounts) CreateE2EERequest(ctx context.Context, identity *Identity, id, kind, label string, message []byte, admit func() bool) (*E2EERequest, error) {
+	if _, known := e2eeRequestSteps[kind]; !known || !validE2EERequestID(id) || len(message) > maxE2EERequestBytes || (len(message) == 0) != (kind == E2EERequestMemberShown) || label != "" && kind != E2EERequestCode {
 		return nil, ipc.NewError(ipc.CodeBadParam, msg.T("The approval request is invalid"))
 	}
 	now := a.now()
-	row := store.UserE2EERequest{ID: id, UserID: identity.UserID, Kind: kind, SessionID: identity.SessionID, Payload: append([]byte{}, message...),
+	row := store.UserE2EERequest{ID: id, UserID: identity.UserID, Kind: kind, Label: label, SessionID: identity.SessionID, Payload: append([]byte{}, message...),
 		State: E2EERequestOpen, CreatedAt: now, ExpiresAt: now + E2EERequestTTL.Milliseconds()}
 	admitted := false
 	err := a.changeE2EERequests(ctx, identity, func(tx *gorm.DB) error {
@@ -279,7 +281,7 @@ func (a *Accounts) E2EERequests(ctx context.Context, identity *Identity) ([]*E2E
 	for _, row := range rows {
 		if session, ok := live[row.SessionID]; ok {
 			view := a.e2eeRequestView(row, identity.SessionID)
-			view.ClientName, view.Origin = session.ClientName, session.Origin
+			view.ClientName, view.Origin, view.Platform = session.ClientName, session.Origin, session.Platform
 			result = append(result, view)
 		}
 	}

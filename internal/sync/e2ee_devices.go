@@ -1,7 +1,6 @@
 package sync
 
 import (
-	"cmp"
 	"context"
 	"errors"
 	"math"
@@ -11,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/Hello-CTF/NexTerm/internal/account"
 	"github.com/Hello-CTF/NexTerm/internal/e2ee"
 	"github.com/Hello-CTF/NexTerm/internal/ipc"
 	"github.com/Hello-CTF/NexTerm/internal/msg"
@@ -36,8 +36,8 @@ type E2EEMember struct {
 	// AddedAt comes from the verified key log, in Unix milliseconds. The device that added this one signed it, so it is as
 	// right as that device's clock.
 	AddedAt int64 `json:"addedAt,omitempty"`
-	// Platform is the operating system as Go names it. Only this device's own is known: neither the key log nor the
-	// server records it for the others.
+	// Platform is the operating system as Go names it: windows, darwin, linux, android or ios. Of this device it is a
+	// fact, of any other one the server's word for what its last sign-in said, and empty when that is not known.
 	Platform string `json:"platform,omitempty"`
 	// Sessions and LastSeenAt describe the sign-ins the server links to the device. They are the server's word.
 	Sessions   int   `json:"sessions"`
@@ -82,6 +82,7 @@ func (s *Service) E2EEDevices(ctx context.Context) (E2EEDevicesResult, error) {
 		Sessions []struct {
 			LastSeenAt int64  `json:"last_seen_at"`
 			NativeApp  bool   `json:"native_app"`
+			Platform   string `json:"platform"`
 			Member     string `json:"e2ee_member"`
 		} `json:"sessions"`
 	}
@@ -92,8 +93,12 @@ func (s *Service) E2EEDevices(ctx context.Context) (E2EEDevicesResult, error) {
 	for _, session := range answer.Sessions {
 		i := slices.IndexFunc(result.Members, func(member E2EEMember) bool { return member.ID == session.Member })
 		if i >= 0 {
-			result.Members[i].Sessions++
-			result.Members[i].LastSeenAt = max(result.Members[i].LastSeenAt, session.LastSeenAt)
+			member := &result.Members[i]
+			member.Sessions++
+			if platform := account.SessionPlatform(session.Platform); platform != "" && !member.ThisDevice && (member.Platform == "" || session.LastSeenAt > member.LastSeenAt) {
+				member.Platform = platform
+			}
+			member.LastSeenAt = max(member.LastSeenAt, session.LastSeenAt)
 		} else if session.NativeApp {
 			result.UnlinkedSessions++
 		}
@@ -101,10 +106,14 @@ func (s *Service) E2EEDevices(ctx context.Context) (E2EEDevicesResult, error) {
 	return result, nil
 }
 
-// E2EEWaiting is a device that waits to be picked. Name and Origin are what its sign-in said, not proof: only the code
-// identifies it.
+// E2EEWaiting is a device that waits to be picked. Everything here is the word of the server and of whoever asks, not
+// proof: only the code identifies the device, and E2EEPairing.Label is its proven name.
 type E2EEWaiting struct {
-	ID          string `json:"id"`
+	ID string `json:"id"`
+	// Label is the name typed on the new device; empty when it sent none or one that must not be shown.
+	Label string `json:"label,omitempty"`
+	// Platform is the operating system as Go names it, or empty; see E2EEMember.Platform.
+	Platform    string `json:"platform,omitempty"`
 	Name        string `json:"name"`
 	Origin      string `json:"origin"`
 	CreatedAt   int64  `json:"createdAt"`
@@ -129,7 +138,10 @@ func (s *Service) E2EERequests(ctx context.Context) (E2EERequestsResult, error) 
 	}
 	err := s.approvalCall(ctx, e2eeTarget{}, http.MethodGet, approvalPath, nil, &answer)
 	for _, request := range answer.Requests {
-		result.Requests = append(result.Requests, E2EEWaiting{ID: request.ID, Name: request.Name, Origin: request.Origin,
+		if !ValidDeviceLabel(request.Label) {
+			request.Label = ""
+		}
+		result.Requests = append(result.Requests, E2EEWaiting{ID: request.ID, Label: request.Label, Platform: account.SessionPlatform(request.Platform), Name: request.Name, Origin: request.Origin,
 			CreatedAt: request.CreatedAt, ExpiresInMS: request.ExpiresInMS})
 	}
 	result.Problem, err = e2eeResult(err)
@@ -575,12 +587,18 @@ func (s *Service) E2EEKeyJoinCancel(ctx context.Context) (*E2EEProblem, error) {
 	}))
 }
 
-// E2EEResetPasswordRequest names the account by the saved link unless URL and Username are given.
+// E2EEResetPasswordRequest names the account by the saved link unless URL and Username are given. How to connect is saved
+// with the new password.
 type E2EEResetPasswordRequest struct {
 	URL         string `json:"url,omitempty"`
 	Username    string `json:"username,omitempty"`
 	AccountKey  string `json:"accountKey"`
 	NewPassword string `json:"newPassword"`
+	// Insecure skips the check of the server's certificate. Without it the saved choice counts, but only for the address
+	// it was made for.
+	Insecure *bool `json:"insecure,omitempty"`
+	// Proxy replaces the saved proxy, as in LinkPatch; without it the saved one is used.
+	Proxy *LinkProxyPatch `json:"proxy,omitempty"`
 }
 
 type E2EEResetPasswordResult struct {
@@ -602,7 +620,7 @@ func (s *Service) E2EEResetPassword(ctx context.Context, request E2EEResetPasswo
 		return result, err
 	}
 	request.URL, request.Username = linkURLWithScheme(request.URL), strings.TrimSpace(request.Username)
-	patch := LinkPatch{Password: &request.NewPassword}
+	patch := LinkPatch{Password: &request.NewPassword, Proxy: request.Proxy}
 	err := func() error {
 		key, err := parseTypedKey(request.AccountKey)
 		if err != nil {
@@ -616,11 +634,12 @@ func (s *Service) E2EEResetPassword(ctx context.Context, request E2EEResetPasswo
 		if _, err := s.protectSettingSecret(ctx, "probe"); err != nil {
 			return err
 		}
-		config := RemoteConfig{}
-		if secret, err := s.readLinkSecret(ctx); err == nil {
-			config = remoteConfigFromSecret(secret)
-		} else if paused, _ := vaultPauseState(err); paused || request.URL == "" || request.Username == "" {
-			return err
+		saved, err := s.readLinkSecret(ctx)
+		if err != nil {
+			if paused, _ := vaultPauseState(err); paused || request.URL == "" || request.Username == "" {
+				return err
+			}
+			saved = linkSecret{}
 		}
 		if request.URL != "" {
 			patch.URL = &request.URL
@@ -628,7 +647,18 @@ func (s *Service) E2EEResetPassword(ctx context.Context, request E2EEResetPasswo
 		if request.Username != "" {
 			patch.Username = &request.Username
 		}
-		config.URL, config.Username = cmp.Or(request.URL, config.URL), cmp.Or(request.Username, config.Username)
+		link, err := patch.apply(saved)
+		if err != nil {
+			return err
+		}
+		if request.Insecure != nil {
+			link.Insecure = *request.Insecure
+		} else if !sameAddress(link.URL, saved.URL) {
+			link.Insecure = false
+		}
+		// The address and the choice are saved together, also if the link changes meanwhile.
+		patch.URL, patch.Username, patch.Insecure = &link.URL, &link.Username, &link.Insecure
+		config := remoteConfigFromSecret(link)
 		client, err := newRemoteClient(config)
 		if err != nil {
 			return err
@@ -672,6 +702,12 @@ func (s *Service) E2EEResetPassword(ctx context.Context, request E2EEResetPasswo
 	s.engine.logger.Warn("sign-in after a password reset failed", "error", err)
 	result.Problem = passwordChanged(E2EEReasonSignInFailed, ipc.NormalizeError(err).Message)
 	return result, nil
+}
+
+func sameAddress(a, b string) bool {
+	first, err := normalizeBase(a)
+	second, otherErr := normalizeBase(b)
+	return err == nil && otherErr == nil && first == second
 }
 
 func passwordChanged(reason E2EEReason, cause string) *E2EEProblem {

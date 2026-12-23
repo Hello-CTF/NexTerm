@@ -7,6 +7,8 @@ import (
 	"time"
 
 	"github.com/Hello-CTF/NexTerm/internal/account"
+	"github.com/Hello-CTF/NexTerm/internal/ipc"
+	"github.com/Hello-CTF/NexTerm/internal/msg"
 	syncservice "github.com/Hello-CTF/NexTerm/internal/sync"
 )
 
@@ -30,8 +32,11 @@ type approvalRequestView struct {
 	Offer   []byte `json:"offer,omitempty"`
 	Reveal  []byte `json:"reveal,omitempty"`
 	Reply   []byte `json:"reply,omitempty"`
-	// Name and Origin are what the session said about itself at sign-in and the address the server saw.
+	// Label is the name the new device gave itself, Name and Platform what its session said at sign-in, and Origin the
+	// address the server saw. Nothing proves any of them.
+	Label     string `json:"label,omitempty"`
 	Name      string `json:"name,omitempty"`
+	Platform  string `json:"platform,omitempty"`
 	Origin    string `json:"origin,omitempty"`
 	CreatedAt int64  `json:"created_at"`
 	// ExpiresInMS is a duration, so that a wrong clock on a device does not matter.
@@ -40,7 +45,7 @@ type approvalRequestView struct {
 
 func newApprovalRequestView(request *account.E2EERequest) approvalRequestView {
 	return approvalRequestView{ID: request.ID, Kind: request.Kind, State: request.State, Mine: request.Mine, Payload: request.Payload,
-		Offer: request.Offer, Reveal: request.Reveal, Reply: request.Reply, Name: request.ClientName, Origin: request.Origin,
+		Offer: request.Offer, Reveal: request.Reveal, Reply: request.Reply, Label: request.Label, Name: request.ClientName, Platform: request.Platform, Origin: request.Origin,
 		CreatedAt: request.CreatedAt, ExpiresInMS: request.ExpiresIn.Milliseconds()}
 }
 
@@ -82,13 +87,18 @@ func (s *Server) serveApprovalCreate(w http.ResponseWriter, r *http.Request) {
 	var body struct {
 		ID      string `json:"id"`
 		Kind    string `json:"kind"`
+		Label   string `json:"label"`
 		Message []byte `json:"message"`
 	}
 	if err := decodeAccountJSON(w, r, &body); err != nil {
 		writeAccountFailure(w, err)
 		return
 	}
-	request, err := s.accounts.CreateE2EERequest(r.Context(), identity, body.ID, body.Kind, body.Message, func() bool {
+	if body.Label != "" && !syncservice.ValidDeviceLabel(body.Label) {
+		writeAccountFailure(w, ipc.NewError(ipc.CodeBadParam, msg.T("The approval request is invalid")))
+		return
+	}
+	request, err := s.accounts.CreateE2EERequest(r.Context(), identity, body.ID, body.Kind, body.Label, body.Message, func() bool {
 		if !s.accountThrottle.approvalSession.Allow(identity.SessionID) {
 			return false
 		}

@@ -3,9 +3,13 @@ package server
 import (
 	"bytes"
 	"context"
+	"encoding/json"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"runtime"
+	"strconv"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -176,16 +180,16 @@ func TestEndedFlowReportsAnAddedDevice(t *testing.T) {
 	t.Run("cancelled", func(t *testing.T) {
 		w, first, _ := lost(t, true)
 		// The log cannot be read yet, so the flow stays.
-		expectMember(t, expectPair(t, "finishing", "unconfirmed")(first.E2EEPairCancel(ctx)).Problem, "unconfirmed", w.newestMember(t))
+		expectMember(t, expectPair(t, "finishing", "unconfirmed")(first.E2EEPairCancel(ctx, "")).Problem, "unconfirmed", w.newestMember(t))
 		w.honest()
-		expectMember(t, expectPair(t, "", "already_added")(first.E2EEPairCancel(ctx)).Problem, "already_added", w.newestMember(t))
+		expectMember(t, expectPair(t, "", "already_added")(first.E2EEPairCancel(ctx, "")).Problem, "already_added", w.newestMember(t))
 		expectReason(t, "")(first.E2EERemoveDevice(ctx, w.newestMember(t), first.seen(), "", true))
 	})
 	t.Run("cancelled before it arrived", func(t *testing.T) {
 		w, first, joiner := lost(t, false)
 		w.honest()
 		// It looks the same as a server that hides the entry it took.
-		if result := expectPair(t, "", "unconfirmed")(first.E2EEPairCancel(ctx)); result.Problem.MemberID == "" {
+		if result := expectPair(t, "", "unconfirmed")(first.E2EEPairCancel(ctx, "")); result.Problem.MemberID == "" {
 			t.Fatalf("problem = %+v", result.Problem)
 		}
 		expectPair(t, "failed", "refused")(joiner.E2EEPairPoll(ctx))
@@ -199,7 +203,7 @@ func TestEndedFlowReportsAnAddedDevice(t *testing.T) {
 		w.confirming(t, first)
 		w.hideCommit(t)
 		expectPair(t, "finishing", "offline")(first.E2EEPairConfirm(ctx, first.flow))
-		result := expectPair(t, "", "unconfirmed")(first.E2EEPairCancel(ctx))
+		result := expectPair(t, "", "unconfirmed")(first.E2EEPairCancel(ctx, ""))
 		expectMember(t, result.Problem, "unconfirmed", w.newestMember(t))
 	})
 	t.Run("cancelled before anything was sent", func(t *testing.T) {
@@ -213,7 +217,7 @@ func TestEndedFlowReportsAnAddedDevice(t *testing.T) {
 			return next()
 		})
 		expectPair(t, "finishing", "offline")(first.E2EEPairConfirm(ctx, first.flow))
-		expectPair(t, "", "")(first.E2EEPairCancel(ctx))
+		expectPair(t, "", "")(first.E2EEPairCancel(ctx, ""))
 	})
 	t.Run("cancelled on the new device", func(t *testing.T) {
 		w := newApprovalWorld(t)
@@ -227,7 +231,7 @@ func TestEndedFlowReportsAnAddedDevice(t *testing.T) {
 			return next()
 		})
 		expectPair(t, "finishing", "offline")(joiner.E2EEPairPoll(ctx))
-		expectMember(t, expectPair(t, "", "already_added")(joiner.E2EEPairCancel(ctx)).Problem, "already_added", w.newestMember(t))
+		expectMember(t, expectPair(t, "", "already_added")(joiner.E2EEPairCancel(ctx, "")).Problem, "already_added", w.newestMember(t))
 	})
 	t.Run("last message refused", func(t *testing.T) {
 		w := newApprovalWorld(t)
@@ -247,7 +251,7 @@ func TestEndedFlowReportsAnAddedDevice(t *testing.T) {
 	t.Run("refused by the new device", func(t *testing.T) {
 		w, first, joiner := lost(t, true)
 		w.honest()
-		expectPair(t, "", "")(joiner.E2EEPairCancel(ctx))
+		expectPair(t, "", "")(joiner.E2EEPairCancel(ctx, ""))
 		result := expectPair(t, "failed", "already_added")(first.E2EEPairPoll(ctx))
 		expectMember(t, result.Pairing.Problem, "already_added", w.newestMember(t))
 	})
@@ -331,7 +335,7 @@ func TestNamesShownForApproval(t *testing.T) {
 		if got.NameTaken != taken || got.Fingerprint != member.Fingerprint() {
 			t.Fatalf("%q = %+v", name, got)
 		}
-		need(first.E2EEPairCancel(ctx))
+		need(first.E2EEPairCancel(ctx, ""))
 	}
 
 	// Both devices show the same fingerprint, and the list shows it afterwards. Code flow, with a name that needs cleaning.
@@ -354,7 +358,7 @@ func TestConfirmationNamesItsFlow(t *testing.T) {
 	first := w.firstApp(t)
 	w.confirming(t, first)
 	earlier := first.flow
-	need(first.E2EEPairCancel(ctx))
+	need(first.E2EEPairCancel(ctx, ""))
 	joiner := w.confirming(t, first)
 	for _, id := range []string{"", earlier} {
 		expectPair(t, "confirm_device", "no_request")(first.E2EEPairConfirm(ctx, id))
@@ -362,8 +366,8 @@ func TestConfirmationNamesItsFlow(t *testing.T) {
 	if w.logLength(t) != 1 {
 		t.Fatal("another flow was confirmed")
 	}
-	need(first.E2EEPairCancel(ctx))
-	need(joiner.E2EEPairCancel(ctx))
+	need(first.E2EEPairCancel(ctx, ""))
+	need(joiner.E2EEPairCancel(ctx, ""))
 
 	expectPair(t, "waiting", "")(joiner.E2EEPairCode(ctx, "", "new"))
 	expectPair(t, "waiting", "")(first.E2EEPairCode(ctx, w.onlyRequest(t, first), ""))
@@ -509,7 +513,7 @@ func TestDeviceListDetails(t *testing.T) {
 	if members[0].AddedAt != 1 || members[1].AddedAt < before || members[2].AddedAt < members[1].AddedAt || members[2].AddedAt > time.Now().UnixMilli() {
 		t.Fatalf("added at = %d, %d, %d", members[0].AddedAt, members[1].AddedAt, members[2].AddedAt)
 	}
-	if members[0].Platform != runtime.GOOS || members[1].Platform != "" {
+	if members[0].Platform != runtime.GOOS || members[1].Platform != runtime.GOOS {
 		t.Fatalf("platforms = %q, %q", members[0].Platform, members[1].Platform)
 	}
 }
@@ -547,4 +551,194 @@ func TestResetPasswordSaysThatItWasChanged(t *testing.T) {
 	if result.Problem.Reason != "sign_in_failed" || result.Link != nil {
 		t.Fatalf("not saved = %+v", result.Problem)
 	}
+}
+
+// signsInAs changes the platform the apps name at sign-in.
+func (w *approvalWorld) signsInAs(t *testing.T, platform string) {
+	w.tamper(t, func(r *http.Request, _ []byte, next func() *httptest.ResponseRecorder) *httptest.ResponseRecorder {
+		if r.URL.Path == "/auth/login" {
+			r.Header.Set("X-NexTerm-Platform", platform)
+		}
+		return next()
+	})
+}
+
+// A waiting device and a member are told apart by what they say about themselves, which a server can change but not turn
+// into text that must not be shown.
+func TestDevicesSayWhatTheyAre(t *testing.T) {
+	ctx := context.Background()
+	w := newApprovalWorld(t)
+	first := w.firstApp(t)
+	waiting := func() syncservice.E2EEWaiting {
+		t.Helper()
+		list := need(first.E2EERequests(ctx))
+		if list.Problem != nil || len(list.Requests) != 1 {
+			t.Fatalf("requests = %+v", list)
+		}
+		return list.Requests[0]
+	}
+	w.signsInAs(t, "ios")
+	phone := w.app(t, "alice")
+	w.honest()
+	long := strings.Repeat("机", 60)
+	for typed, want := range map[string]string{"my\n\u200bphone": "my phone", long: long[:126]} {
+		expectPair(t, "waiting", "")(phone.E2EEPairCode(ctx, "", typed))
+		if got := waiting(); got.Label != want || got.Platform != "ios" || got.Name != "NexTerm mobile" || got.CreatedAt == 0 {
+			t.Fatalf("waiting = %+v", got)
+		}
+		need(phone.E2EEPairCancel(ctx, ""))
+	}
+
+	w.approveByCode(t, first, phone, "my phone")
+	phone.sync(t) // links its sign-in to the device
+	if members := first.members(t); members[1].Platform != "ios" || members[0].Platform != runtime.GOOS {
+		t.Fatalf("members = %+v", members)
+	}
+
+	// An app or a server from before, or one that sends anything else.
+	w.signsInAs(t, "<b>beos</b>")
+	other := w.app(t, "alice")
+	w.honest()
+	expectPair(t, "waiting", "")(other.E2EEPairCode(ctx, "", "other"))
+	if got := waiting(); got.Platform != "" || got.Name != "NexTerm desktop" || got.Label != "other" {
+		t.Fatalf("waiting = %+v", got)
+	}
+	for _, label := range []string{"a\u202eb", strings.Repeat("x", 200), " "} {
+		w.tamper(t, func(r *http.Request, _ []byte, next func() *httptest.ResponseRecorder) *httptest.ResponseRecorder {
+			answer := next()
+			if r.URL.Path == "/auth/e2ee/requests" {
+				quoted := string(need(json.Marshal(label)))
+				answer.Body = bytes.NewBufferString(strings.Replace(answer.Body.String(), `"label":"other"`, `"platform":"\u202e","label":`+quoted, 1))
+			}
+			return answer
+		})
+		if got := waiting(); got.Label != "" || got.Platform != "" {
+			t.Fatalf("label %q = %+v", label, got)
+		}
+	}
+	need(other.E2EEPairCancel(ctx, ""))
+
+	// The label of a device that shows a QR code is part of its proof only.
+	w.tamper(t, func(r *http.Request, body []byte, next func() *httptest.ResponseRecorder) *httptest.ResponseRecorder {
+		if r.Method == http.MethodPost && bytes.Contains(body, []byte("label")) {
+			t.Errorf("the server learns a label: %s", body)
+		}
+		return next()
+	})
+	expectPair(t, "waiting", "")(other.E2EEPairShow(ctx, "other"))
+}
+
+func TestApprovalRequestLabelIsChecked(t *testing.T) {
+	w := newApprovalWorld(t)
+	w.firstApp(t)
+	asker := w.loginAs(t, "alice", "desktop")
+	create := func(id, kind, label string, message []byte) int {
+		return w.call(t, http.MethodPost, "/auth/e2ee/requests", map[string]any{"id": strings.Repeat(id, 32), "kind": kind, "label": label, "message": message}, asker, asker.csrf, nil).status
+	}
+	for _, label := range []string{"a\u202eb", "a\nb", " ", strings.Repeat("x", 129)} {
+		if status := create("a", "code", label, []byte("m")); status != http.StatusBadRequest {
+			t.Errorf("label %q = %d", label, status)
+		}
+	}
+	if status := create("a", "joiner_shown", "phone", []byte("m")); status != http.StatusBadRequest {
+		t.Errorf("label of a QR code = %d", status)
+	}
+	if status := create("a", "code", strings.Repeat("x", 128), []byte("m")); status != http.StatusOK {
+		t.Errorf("good label = %d", status)
+	}
+	if status := create("b", "code", "", []byte("m")); status != http.StatusOK {
+		t.Errorf("no label = %d", status)
+	}
+}
+
+// Skipping the certificate check is a choice for one address: a reset sends the account key's token elsewhere only after
+// a real check or a new choice, and saves what it used.
+func TestResetPasswordConnectsAsChosen(t *testing.T) {
+	ctx := context.Background()
+	w := newApprovalWorld(t)
+	w.firstApp(t)
+	serve := func() (*httptest.Server, *atomic.Int32) {
+		resets := &atomic.Int32{}
+		server := httptest.NewTLSServer(http.HandlerFunc(func(out http.ResponseWriter, r *http.Request) {
+			if r.URL.Path == "/auth/e2ee/reset" {
+				resets.Add(1)
+			}
+			w.server.Handler().ServeHTTP(out, r)
+		}))
+		server.Config.ErrorLog = slog.NewLogLogger(slog.DiscardHandler, slog.LevelError)
+		t.Cleanup(server.Close)
+		return server, resets
+	}
+	home, homeResets := serve()
+	other, otherResets := serve()
+	app := w.app(t, "alice")
+	password, yes, no := e2eePassword, true, false
+	link := need(app.LinkSet(ctx, syncservice.LinkPatch{URL: &home.URL, Password: &password, Insecure: &yes}))
+	if link.Connect != syncservice.LinkConnectConnected {
+		t.Fatalf("link = %+v", link)
+	}
+	reset := func(address string, insecure *bool, proxy *syncservice.LinkProxyPatch, password string) syncservice.E2EEResetPasswordResult {
+		t.Helper()
+		w.server.accountThrottle.recovery, w.server.accountThrottle.login = account.NewLoginThrottle(), account.NewLoginThrottle()
+		return need(app.E2EEResetPassword(ctx, syncservice.E2EEResetPasswordRequest{
+			URL: address, AccountKey: w.key.Text(), NewPassword: password, Insecure: insecure, Proxy: proxy}))
+	}
+	refused := func(name string, result syncservice.E2EEResetPasswordResult) {
+		t.Helper()
+		saved := need(app.LinkGet(ctx))
+		if result.Reset || reasonOf(result.Problem) != "offline" || saved.URL != home.URL || !saved.Insecure {
+			t.Fatalf("%s = %+v, link %+v", name, result.Problem, saved)
+		}
+	}
+	done := func(name string, result syncservice.E2EEResetPasswordResult, address string, insecure bool) {
+		t.Helper()
+		if !result.Reset || result.Problem != nil || result.Link.Connect != syncservice.LinkConnectConnected || result.Link.URL != address || result.Link.Insecure != insecure {
+			t.Fatalf("%s = %+v, %+v", name, result.Problem, result.Link)
+		}
+	}
+	refused("another address", reset(other.URL, nil, nil, "another-password-1"))
+	refused("no skipping asked", reset("", &no, nil, "another-password-1"))
+	refused("dead proxy", reset("", nil, &syncservice.LinkProxyPatch{Type: "http", Host: "127.0.0.1", Port: 1}, "another-password-1"))
+	if homeResets.Load() != 0 || otherResets.Load() != 0 {
+		t.Fatal("a refused reset arrived")
+	}
+	done("saved address", reset(home.URL+"/", nil, nil, "another-password-1"), home.URL+"/", true)
+	done("chosen anew", reset(other.URL, &yes, nil, "another-password-2"), other.URL, true)
+	done("back to a checked address", reset(w.url, nil, nil, "another-password-3"), w.url, false)
+
+	proxied := atomic.Int32{}
+	proxy := httptest.NewServer(http.HandlerFunc(func(out http.ResponseWriter, r *http.Request) {
+		proxied.Add(1)
+		w.server.Handler().ServeHTTP(out, r)
+	}))
+	t.Cleanup(proxy.Close)
+	address := need(url.Parse(proxy.URL))
+	port := need(strconv.Atoi(address.Port()))
+	result := reset("", nil, &syncservice.LinkProxyPatch{Type: "http", Host: address.Hostname(), Port: port}, "another-password-4")
+	done("proxy", result, w.url, false)
+	if proxied.Load() < 2 || result.Link.Proxy.Port != port {
+		t.Fatalf("proxy used %d times, link %+v", proxied.Load(), result.Link)
+	}
+}
+
+// A window that closes late ends only the flow it showed.
+func TestCancelNamesItsFlow(t *testing.T) {
+	ctx := context.Background()
+	w := newApprovalWorld(t)
+	first := w.firstApp(t)
+	expectPair(t, "", "no_request")(first.E2EEPairCancel(ctx, "unknown"))
+	earlier := expectPair(t, "waiting", "")(first.E2EEPairShow(ctx, "")).Pairing.ID
+	expectPair(t, "", "")(first.E2EEPairCancel(ctx, earlier))
+	joiner := w.confirming(t, first)
+	flow := first.flow
+	if result := expectPair(t, "confirm_device", "no_request")(first.E2EEPairCancel(ctx, earlier)); result.Pairing.ID != flow {
+		t.Fatalf("pairing = %+v", result.Pairing)
+	}
+	expectPair(t, "waiting", "")(joiner.E2EEPairPoll(ctx))
+	expectPair(t, "", "")(first.E2EEPairCancel(ctx, flow))
+	failed := expectPair(t, "failed", "refused")(joiner.E2EEPairPoll(ctx)).Pairing.ID
+	expectPair(t, "failed", "no_request")(joiner.E2EEPairCancel(ctx, earlier))
+	expectPair(t, "", "")(joiner.E2EEPairCancel(ctx, failed))
+	w.confirming(t, first)
+	expectPair(t, "", "")(first.E2EEPairCancel(ctx, ""))
 }

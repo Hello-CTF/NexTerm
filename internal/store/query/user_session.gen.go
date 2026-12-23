@@ -33,6 +33,7 @@ func newUserSession(db *gorm.DB, opts ...gen.DOOption) userSession {
 	_userSession.ClientName = field.NewString(tableName, "client_name")
 	_userSession.Origin = field.NewString(tableName, "origin")
 	_userSession.NativeApp = field.NewBool(tableName, "native_app")
+	_userSession.Platform = field.NewString(tableName, "platform")
 	_userSession.E2EEMember = field.NewString(tableName, "e2ee_member")
 	_userSession.TokenHash = field.NewString(tableName, "token_hash")
 	_userSession.CreatedAt = field.NewInt64(tableName, "created_at")
@@ -71,6 +72,7 @@ type userSession struct {
 	ClientName field.String
 	Origin     field.String
 	NativeApp  field.Bool
+	Platform   field.String
 	E2EEMember field.String
 	TokenHash  field.String
 	CreatedAt  field.Int64
@@ -102,6 +104,7 @@ func (u *userSession) updateTableName(table string) *userSession {
 	u.ClientName = field.NewString(table, "client_name")
 	u.Origin = field.NewString(table, "origin")
 	u.NativeApp = field.NewBool(table, "native_app")
+	u.Platform = field.NewString(table, "platform")
 	u.E2EEMember = field.NewString(table, "e2ee_member")
 	u.TokenHash = field.NewString(table, "token_hash")
 	u.CreatedAt = field.NewInt64(table, "created_at")
@@ -134,13 +137,14 @@ func (u *userSession) GetFieldByName(fieldName string) (field.OrderExpr, bool) {
 }
 
 func (u *userSession) fillFieldMap() {
-	u.fieldMap = make(map[string]field.Expr, 14)
+	u.fieldMap = make(map[string]field.Expr, 15)
 	u.fieldMap["id"] = u.ID
 	u.fieldMap["user_id"] = u.UserID
 	u.fieldMap["device_id"] = u.DeviceID
 	u.fieldMap["client_name"] = u.ClientName
 	u.fieldMap["origin"] = u.Origin
 	u.fieldMap["native_app"] = u.NativeApp
+	u.fieldMap["platform"] = u.Platform
 	u.fieldMap["e2ee_member"] = u.E2EEMember
 	u.fieldMap["token_hash"] = u.TokenHash
 	u.fieldMap["created_at"] = u.CreatedAt

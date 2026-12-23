@@ -142,7 +142,9 @@ type approvalRequestView struct {
 	Offer       []byte `json:"offer"`
 	Reveal      []byte `json:"reveal"`
 	Reply       []byte `json:"reply"`
+	Label       string `json:"label"`
 	Name        string `json:"name"`
+	Platform    string `json:"platform"`
 	Origin      string `json:"origin"`
 	CreatedAt   int64  `json:"created_at"`
 	ExpiresInMS int64  `json:"expires_in_ms"`
@@ -316,7 +318,11 @@ func (s *Service) pairStep(ctx context.Context, needOp bool, fn func(ctx context
 // never take the place of the one the user is looking at.
 func (s *Service) startPairing(ctx context.Context, p *e2eePairing, message []byte) error {
 	var view approvalRequestView
-	if err := s.approvalCall(ctx, p.e2eeTarget, http.MethodPost, approvalPath, map[string]any{"id": p.id, "kind": p.kind, "message": message}, &view); err != nil {
+	request := map[string]any{"id": p.id, "kind": p.kind, "message": message}
+	if p.kind == account.E2EERequestCode {
+		request["label"] = p.label // the user picks this device from a list; with a QR code only the code leads to it
+	}
+	if err := s.approvalCall(ctx, p.e2eeTarget, http.MethodPost, approvalPath, request, &view); err != nil {
 		return err
 	}
 	s.openPairing(p, view)
@@ -613,10 +619,14 @@ func (p *e2eePairing) wrongCode(err error) error {
 
 // E2EEPairCancel ends the flow and tells the other device. On the approving device this is the refusal. It does not
 // undo an approval that is already in the key log: the answer is then E2EEReasonAlreadyAdded with the member to remove.
-// While that is not known the flow stays open.
-func (s *Service) E2EEPairCancel(ctx context.Context) (E2EEPairResult, error) {
+// While that is not known the flow stays open. id names the flow the user saw: when another one or none is open, nothing
+// happens and the answer is E2EEReasonNoRequest. Without an id the open flow ends, whichever it is.
+func (s *Service) E2EEPairCancel(ctx context.Context, id string) (E2EEPairResult, error) {
 	return s.pairStep(ctx, false, func(ctx context.Context) (string, error) {
 		p := s.pairing
+		if id != "" && (p == nil || p.id != id) {
+			return "", e2eeFail(E2EEReasonNoRequest)
+		}
 		if p == nil || p.over() {
 			s.pairing = nil
 			return "", nil
