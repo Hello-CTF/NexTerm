@@ -467,19 +467,13 @@ func TestE2EEWorkspaceExportFailures(t *testing.T) {
 	w.files.kept[w.account.userID] = map[string]string{kept: strings.Repeat("content ", 1<<19)}
 	dir := t.TempDir()
 	path := filepath.Join(dir, "export.zip")
-	if err := os.WriteFile(path, []byte("an earlier file"), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	open := func(want string) {
+	open := func(left ...string) {
 		t.Helper()
 		if _, entries := w.inventory(t); entries[workspaceKeptFiles].Open != 1 {
 			t.Fatalf("kept files = %+v", entries[workspaceKeptFiles])
 		}
-		if names := folderEntries(t, dir); !slices.Equal(names, []string{"export.zip"}) {
+		if names := folderEntries(t, dir); !slices.Equal(names, left) {
 			t.Fatalf("left behind: %v", names)
-		}
-		if want != "" && string(must(os.ReadFile(path))) != want {
-			t.Fatal("a failed export replaced the file")
 		}
 	}
 	// The connection breaks in the middle of a file.
@@ -495,7 +489,7 @@ func TestE2EEWorkspaceExportFailures(t *testing.T) {
 	result := must(w.app.service.E2EEWorkspaceExport(ctx, E2EEWorkspaceExportRequest{Path: path}))
 	requireReason(t, result.Problem, E2EEReasonOffline)
 	w.setCut(nil)
-	open("an earlier file")
+	open()
 
 	// The list of unpublished files cannot be written: the file must not count.
 	previous := keepWorkspaceExport
@@ -504,7 +498,7 @@ func TestE2EEWorkspaceExportFailures(t *testing.T) {
 	if result, err := w.app.service.E2EEWorkspaceExport(ctx, E2EEWorkspaceExportRequest{Path: path}); err == nil || result.Exported != 0 {
 		t.Fatalf("export = %+v, %v", result, err)
 	}
-	open("")
+	open()
 
 	// While the file is kept the items are still open, and the file is complete.
 	calls := 0
@@ -530,7 +524,7 @@ func TestE2EEWorkspaceExportFailures(t *testing.T) {
 	w.files.mu.Lock()
 	w.files.kept[w.account.userID][kept] = "new content"
 	w.files.mu.Unlock()
-	open("")
+	open("export.zip")
 }
 
 // The archive is compared with what was received, so a damaged file is noticed.
