@@ -4,6 +4,9 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"net/http"
+	"strings"
+	"sync/atomic"
 	"testing"
 
 	"github.com/Hello-CTF/NexTerm/internal/ids"
@@ -248,4 +251,54 @@ func TestReferencesCanBeRemoved(t *testing.T) {
 		}
 		requireDeviceQuiescent(t, device, w.server, "alice", "alice-pw-123")
 	}
+}
+
+// The connection breaks after any number of pulled objects and the app starts again: what arrived without its group or
+// credential so far is completed later, and the server keeps the complete objects.
+func TestReferencesSurviveAnInterruptedPull(t *testing.T) {
+	previous := maxPullBytes
+	maxPullBytes = 1 // one object per page
+	defer func() { maxPullBytes = previous }()
+	w := newReferenceWorld(t)
+	var left atomic.Int64
+	left.Store(1 << 30)
+	next := w.server.Config.Handler
+	w.server.Config.Handler = http.HandlerFunc(func(rw http.ResponseWriter, r *http.Request) {
+		if strings.HasSuffix(r.URL.Path, "/pull") && left.Add(-1) < 0 {
+			http.Error(rw, "cut", http.StatusBadGateway)
+			return
+		}
+		next.ServeHTTP(rw, r)
+	})
+	w.fill(t)
+	w.sync(t, w.author)
+	putDeviceGroup(t, w.author, w.group, nil, "renamed", 200)
+	putDeviceCredential(t, w.author, w.credential, "renamed", "s3cret", 200)
+	w.sync(t, w.author)
+	before := w.blobs(t)
+
+	device := newTestDevice(t)
+	interrupted := 0
+	for ; ; interrupted++ {
+		left.Store(5)
+		_, err := device.engine.Sync(context.Background(), device.config(w.server, "alice", "alice-pw-123"))
+		device.engine = NewEngine(device.db, device.vault, nil)
+		for id, blob := range w.blobs(t) {
+			if blob != before[id] {
+				t.Fatalf("%s was replaced after %d interruptions", id, interrupted)
+			}
+		}
+		if err == nil {
+			break
+		}
+		if interrupted > 2*referenceCount {
+			t.Fatal(err)
+		}
+	}
+	if interrupted < 2 {
+		t.Fatalf("only %d rounds were interrupted", interrupted)
+	}
+	left.Store(1 << 30)
+	w.intact(t, device)
+	requireDeviceQuiescent(t, device, w.server, "alice", "alice-pw-123")
 }
