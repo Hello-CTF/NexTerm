@@ -43,6 +43,9 @@ import (
 	"github.com/Hello-CTF/NexTerm/internal/version"
 )
 
+// captureStopTimeout bounds the last files of a diagnostic recording; the checkpoint of the last minute stays otherwise.
+const captureStopTimeout = 5 * time.Second
+
 func init() {
 	fleetagent.PurposeHandlerWirer = func(r *fleetagent.Runtime) {
 		dial := purpose.BridgeDialerFunc(r.DialPurposeBridge)
@@ -201,7 +204,7 @@ func run(args []string) int {
 	slog.SetDefault(logger.Logger)
 	defer slog.SetDefault(previousLogger)
 	if capture := diagcapture.StartIfRequested(context.Background(), paths, logger, diagcapture.Info{Mode: "server", Args: args}, invocation.DebugCapture); capture != nil {
-		defer capture.Stop()
+		defer capture.StopWithin(captureStopTimeout)
 	}
 	pprofServer, err := pprof.Start(logger.Logger, invocation.PprofAddr)
 	if err != nil {
