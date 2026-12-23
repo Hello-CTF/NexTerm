@@ -942,6 +942,10 @@ export interface AssetGroup {
   defaultKeyPath?: string | null;
   defaultCredId?: string | null;
   defaultJumpAssetId?: string | null;
+  // References whose target is not here yet; only sync reads them.
+  pendingParentId?: string;
+  pendingDefaultCredId?: string;
+  pendingDefaultJumpAssetId?: string;
 }
 
 export type GroupDefaults = import("./generated/types").GroupDefaultsRequest;

@@ -561,7 +561,7 @@ func TestGroupUpdateDoesNotReAddClearedCredentialDatabase(t *testing.T) {
 	// Sync tombstone delete path clears the reference too.
 	cred2 := f.credential(ctx, "pw2", "password")
 	g2 := f.group(ctx, "g2", nil, &store.GroupDefaults{AuthKind: "password", CredID: cred2})
-	if err := f.db.CredentialDeleteRow(ctx, cred2); err != nil {
+	if err := f.db.CredentialDeleteRow(ctx, cred2, 1); err != nil {
 		t.Fatal(err)
 	}
 	got, err = f.db.GroupGet(ctx, g2.ID)

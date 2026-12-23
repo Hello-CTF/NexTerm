@@ -153,6 +153,11 @@ func (e *Engine) applyPlainObjects(ctx context.Context, request ApplyObjectsRequ
 		}
 		result.Objects[index] = entry
 	}
+	arrived := &SyncReport{changedKinds: result.changed}
+	if err := e.settlePendingReferences(ctx, arrived); err != nil {
+		return result, err
+	}
+	result.changed = arrived.changedKinds
 	return result, nil
 }
 

@@ -184,6 +184,11 @@ func (s *Store) assetUpdateValues(ctx context.Context, db *gorm.DB, id string, p
 			}
 		}
 		values["group_id"] = patch.GroupID.Value
+		// Only another group replaces the one that is still to arrive: the editor saves "no group" with every change
+		// while it cannot show that group.
+		if patch.GroupID.Value != nil {
+			values["pending_group_id"] = nil
+		}
 	}
 	if patch.Host.Set {
 		values["host"] = patch.Host.Value
@@ -202,6 +207,9 @@ func (s *Store) assetUpdateValues(ctx context.Context, db *gorm.DB, id string, p
 	}
 	if patch.CredID.Set {
 		values["cred_id"] = patch.CredID.Value
+		if patch.CredID.Value != nil {
+			values["pending_cred_id"] = nil
+		}
 	}
 	if patch.Name != nil {
 		values["name"] = strings.TrimSpace(*patch.Name)
@@ -264,6 +272,7 @@ func (s *Store) assetUpdate(ctx context.Context, db *gorm.DB, id string, patch A
 		if err != nil {
 			return AssetRow{}, err
 		}
+		replacePendingCredential(current, values)
 		// A save that changes nothing neither rewrites the row nor moves its revision, so an unrelated editor save
 		// cannot make sync see a new version.
 		if assetValuesUnchanged(current, values) {
@@ -287,6 +296,15 @@ func (s *Store) assetUpdate(ctx context.Context, db *gorm.DB, id string, patch A
 		}
 	}
 	return AssetRow{}, ErrWriteConflict
+}
+
+// replacePendingCredential drops the credential that is still to arrive when the update chooses another way to
+// authenticate.
+func replacePendingCredential(current AssetRow, values map[string]any) {
+	authKind, set := values["auth_kind"].(*string)
+	if set && current.PendingCredID != nil && trimmed(authKind) != trimmed(current.AuthKind) {
+		values["pending_cred_id"] = nil
+	}
 }
 
 // patchedAssetKind returns the kind an update leaves the asset with. The editor may switch a host between protocols;
@@ -357,6 +375,7 @@ func (s *Store) assetUpdateCAS(ctx context.Context, db *gorm.DB, id string, expe
 	if err != nil {
 		return AssetRow{}, err
 	}
+	replacePendingCredential(current, values)
 	asset := s.q.AssetRow
 	info, err := s.queryOn(db, asset.WithContext(ctx)).
 		Where(asset.ID.Eq(id), asset.UpdatedAt.Eq(expectedUpdatedAt), asset.DeletedAt.IsNull()).
@@ -727,7 +746,7 @@ func (s *Store) assetUpsert(ctx context.Context, db *gorm.DB, row AssetRow) (boo
 	row.OptionsJSON = normalizeAssetOptionsJSON(row.OptionsJSON)
 	if err := s.upsertWithDB(ctx, db, &row, []string{
 		"group_id", "kind", "name", "host", "port", "username", "auth_kind", "key_path", "cred_id",
-		"options_json", "tags", "note", "sort", "updated_at", "deleted_at",
+		"options_json", "tags", "note", "sort", "updated_at", "deleted_at", "pending_group_id", "pending_cred_id",
 	}); err != nil {
 		return false, err
 	}
@@ -805,6 +824,7 @@ func (s *Store) AssetUpsertGuardedTx(ctx context.Context, tx *gorm.DB, row Asset
 		"key_path": row.KeyPath, "cred_id": row.CredID, "options_json": row.OptionsJSON,
 		"tags": row.Tags, "note": row.Note, "sort": row.Sort,
 		"updated_at": row.UpdatedAt, "deleted_at": row.DeletedAt,
+		"pending_group_id": row.PendingGroupID, "pending_cred_id": row.PendingCredID,
 	}
 	asset := s.q.AssetRow
 	// The guarded UPDATE binds every sync-visible column of the base snapshot in the same
@@ -898,6 +918,7 @@ func (s *Store) assetRowMatches(ctx context.Context, tx *gorm.DB, row AssetRow) 
 		optionalInt32Equal(stored.Port, row.Port) &&
 		optionalStringEqual(stored.Username, row.Username) &&
 		optionalStringEqual(stored.AuthKind, row.AuthKind) &&
+		optionalStringEqual(stored.PendingGroupID, row.PendingGroupID) && optionalStringEqual(stored.PendingCredID, row.PendingCredID) &&
 		optionalStringEqual(stored.KeyPath, row.KeyPath) &&
 		optionalStringEqual(stored.CredID, row.CredID) &&
 		stored.OptionsJSON == row.OptionsJSON && stored.Tags == row.Tags &&
@@ -968,6 +989,10 @@ func assetValuesUnchanged(current AssetRow, values map[string]any) bool {
 			}
 			next, ok := text(value)
 			same = ok && next == stored(existing)
+		case "pending_group_id": // only ever written to clear it
+			same = current.PendingGroupID == nil
+		case "pending_cred_id":
+			same = current.PendingCredID == nil
 		case "port":
 			next, ok := value.(*int32)
 			same = ok && ((next == nil && current.Port == nil) || (next != nil && current.Port != nil && *next == *current.Port))
