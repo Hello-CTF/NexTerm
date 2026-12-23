@@ -129,7 +129,7 @@ func e2eeHistory(row *store.UserE2EE, err error) (*store.UserE2EE, error) {
 }
 
 func e2eeChanging() error {
-	return ipc.NewError(ipc.CodeForbidden, msg.T("The end-to-end encryption of this account is being changed. Try again later."))
+	return ipc.NewError(ipc.CodeForbidden, msg.T("The end-to-end encryption of this account is being changed. Try again later, or cancel the change on any device."))
 }
 
 type e2eePosition struct {

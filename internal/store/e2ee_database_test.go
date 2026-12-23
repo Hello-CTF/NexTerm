@@ -9,6 +9,7 @@ import (
 
 	"github.com/Hello-CTF/NexTerm/internal/dbtest"
 	"github.com/Hello-CTF/NexTerm/internal/store"
+	"github.com/Hello-CTF/NexTerm/internal/store/query"
 	"github.com/glebarez/sqlite"
 	"gorm.io/driver/mysql"
 	"gorm.io/driver/postgres"
@@ -155,7 +156,10 @@ func TestDatabaseE2EERetention(t *testing.T) {
 	for id, state := range map[string]store.UserE2EE{
 		"staged":    {Mode: "enabling", Generation: 0, StagingGeneration: 1, UpdatedAt: recent},
 		"abandoned": {Mode: "enabling", Generation: 0, StagingGeneration: 1, UpdatedAt: old},
-		"switched":  {Mode: "active", Generation: 2, UpdatedAt: old},
+		"switched":  {Mode: "active", Generation: 2, UpdatedAt: old, CleanupState: store.E2EECleanupOrdinaryObjects, CleanupSeq: 300},
+		// Encryption was turned off: the sealed objects stay for a while.
+		"off-recently": {Mode: "off", Generation: 1, UpdatedAt: recent},
+		"off-long-ago": {Mode: "off", Generation: 1, UpdatedAt: old},
 	} {
 		create(&store.AppUser{ID: id, Username: id, Role: "user", PasswordHash: "x", State: "active", CreatedAt: 1, UpdatedAt: 1})
 		state.UserID, state.CreatedAt = id, 1
@@ -164,6 +168,11 @@ func TestDatabaseE2EERetention(t *testing.T) {
 			create(&store.UserE2EEObject{UserID: id, Generation: 1, WireID: fmt.Sprintf("%064d", i), BlobHash: []byte{1}, Blob: []byte("sealed")})
 		}
 	}
+	// A cleanup that failed goes on, and leaves what arrived after the switch.
+	for i := range 301 {
+		create(&store.UserSyncObject{UserID: "switched", ID: fmt.Sprint(i), Seq: int64(i + 1), Blob: []byte("old"), BlobHash: []byte{1}})
+	}
+	create(&store.UserSyncObject{UserID: "off-long-ago", ID: "mine", Seq: 1, Blob: []byte("ordinary"), BlobHash: []byte{1}})
 	create(&store.UserE2EEObject{UserID: "switched", Generation: 2, WireID: fmt.Sprintf("%064d", 1), BlobHash: []byte{1}, Blob: []byte("live")})
 	for id, expires := range map[string]time.Time{"over": now.Add(-store.E2EERequestGrace - time.Second), "finishing": now.Add(-time.Second), "waiting": now.Add(time.Minute)} {
 		create(&store.UserE2EERequest{ID: id, UserID: "switched", Kind: "code", Payload: []byte("x"), State: "open", CreatedAt: 1, ExpiresAt: expires.UnixMilli()})
@@ -172,8 +181,8 @@ func TestDatabaseE2EERetention(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if result.E2EERequestsDeleted != 1 || result.E2EEObjectsDeleted != 400 {
-		t.Fatalf("deleted = %+v, want 1 request and 400 objects", result)
+	if result.E2EERequestsDeleted != 1 || result.E2EEObjectsDeleted != 600 {
+		t.Fatalf("deleted = %+v, want 1 request and 600 objects", result)
 	}
 	count := func(model any, where string, args ...any) (n int64) {
 		t.Helper()
@@ -185,10 +194,53 @@ func TestDatabaseE2EERetention(t *testing.T) {
 	if staged, live := count(&store.UserE2EEObject{}, "user_id = ?", "staged"), count(&store.UserE2EEObject{}, "user_id = ?", "switched"); staged != 200 || live != 1 {
 		t.Fatalf("left: %d staged and %d live objects", staged, live)
 	}
+	if kept := count(&store.UserE2EEObject{}, "user_id = ?", "off-recently"); kept != 200 {
+		t.Fatalf("%d sealed objects left after encryption was turned off", kept)
+	}
+	if newer, ordinary := count(&store.UserSyncObject{}, "user_id = ?", "switched"), count(&store.UserSyncObject{}, "user_id = ?", "off-long-ago"); newer != 1 || ordinary != 1 {
+		t.Fatalf("left: %d newer and %d ordinary objects", newer, ordinary)
+	}
 	if left := count(&store.UserE2EERequest{}, "id IN ?", []string{"finishing", "waiting"}); left != 2 {
 		t.Fatalf("requests left = %d", left)
 	}
 	if again, err := db.EnforceRetention(ctx, store.RetentionPolicy{UserSessionMaxAge: time.Hour}); err != nil || again.E2EEObjectsDeleted+again.E2EERequestsDeleted != 0 {
 		t.Fatalf("second run = %+v, %v", again, err)
+	}
+}
+
+// An older server version numbers objects after the newest one it finds, and from 1 in an emptied table. The cleanup must be
+// over by then.
+func TestDatabaseE2EECleanupEndsWithItsLastBatch(t *testing.T) {
+	ctx := context.Background()
+	db := dbtest.NewFixture(t).OpenStore(t)
+	for _, row := range []any{
+		&store.AppUser{ID: "u1", Username: "u1", Role: "user", PasswordHash: "x", State: "active", CreatedAt: 1, UpdatedAt: 1},
+		&store.UserE2EE{UserID: "u1", Mode: "active", Generation: 1, CleanupState: store.E2EECleanupOrdinaryObjects, CleanupSeq: 2, CreatedAt: 1, UpdatedAt: 1},
+		&store.UserSyncObject{UserID: "u1", ID: "a", Seq: 1, Blob: []byte("old"), BlobHash: []byte{1}},
+		&store.UserSyncObject{UserID: "u1", ID: "b", Seq: 2, Blob: []byte("old"), BlobHash: []byte{1}},
+	} {
+		if err := db.GORM().Create(row).Error; err != nil {
+			t.Fatal(err)
+		}
+	}
+	drop := func() (done bool) {
+		t.Helper()
+		if err := db.GORM().Transaction(func(tx *gorm.DB) (err error) {
+			done, err = store.DropReplacedObjects(ctx, db.GORM(), tx, query.Use(db.GORM()), "u1", 10)
+			return err
+		}); err != nil {
+			t.Fatal(err)
+		}
+		return done
+	}
+	drop()
+	if err := db.GORM().Create(&store.UserSyncObject{UserID: "u1", ID: "new", Seq: 1, Blob: []byte("new"), BlobHash: []byte{1}}).Error; err != nil {
+		t.Fatal(err)
+	}
+	for !drop() {
+	}
+	var left int64
+	if err := db.GORM().Model(&store.UserSyncObject{}).Count(&left).Error; err != nil || left != 1 {
+		t.Fatalf("%d objects left, %v", left, err)
 	}
 }

@@ -137,6 +137,12 @@ func (w *switchWorld) prepare(t *testing.T, client *e2eeClient) {
 	w.account.key = must(e2ee.ParseAccountKey(prepared.AccountKey))
 }
 
+// startAgain goes on after an attempt that was given up.
+func (w *switchWorld) startAgain(t *testing.T, client *e2eeClient) E2EESwitchResult {
+	t.Helper()
+	return must(client.service.E2EEEnableStart(context.Background(), E2EEEnableStartRequest{Password: e2eeTestPassword, AccountKey: w.account.key.Text()}))
+}
+
 func (c *e2eeClient) start(t *testing.T, giveUp ...E2EEUnreadable) E2EESwitchResult {
 	t.Helper()
 	result, err := c.service.E2EEEnableStart(context.Background(), E2EEEnableStartRequest{Password: e2eeTestPassword, GiveUp: giveUp})
@@ -227,7 +233,11 @@ func TestE2EEEnableEveryKind(t *testing.T) {
 	requireReason(t, refused.Problem, E2EEReasonUnreadableObjects)
 
 	w.takeRequests()
-	requireDone(t, a.start(t, check.Unreadable...))
+	done := a.start(t, check.Unreadable...)
+	requireDone(t, done)
+	if done.LeftOut != 3 || done.Retired != 1 || done.Copied != len(before)-3 {
+		t.Fatalf("counts = %+v of %d objects", done, len(before))
+	}
 	want := maps.Clone(before)
 	for _, id := range []string{unknown, unreadable, retired} {
 		delete(want, id)
@@ -404,7 +414,7 @@ func TestE2EEEnableRefusesChangedAccount(t *testing.T) {
 	if err != nil || prepared.Problem != nil || !prepared.KeyKept || prepared.AccountKey != "" {
 		t.Fatalf("prepare = %+v, %v", prepared, err)
 	}
-	requireDone(t, a.start(t))
+	requireDone(t, w.startAgain(t, a))
 	requireSameObjects(t, "second attempt", before, w.encrypted(t, a))
 }
 
@@ -440,7 +450,7 @@ func TestE2EEEnableRacesWithPushes(t *testing.T) {
 		}
 	})
 	for {
-		result := a.start(t)
+		result := w.startAgain(t, a)
 		if result.Done {
 			break
 		}
@@ -672,17 +682,17 @@ func TestE2EECleanupResumes(t *testing.T) {
 		if err := w.db.GORM().Create(rows).Error; err != nil {
 			t.Fatal(err)
 		}
-		if err := w.db.GORM().Model(&store.UserE2EE{}).Where("user_id = ?", w.account.userID).Updates(map[string]any{"mode": mode, "cleanup_state": cleanup}).Error; err != nil {
+		if err := w.db.GORM().Model(&store.UserE2EE{}).Where("user_id = ?", w.account.userID).Updates(map[string]any{"mode": mode, "cleanup_state": cleanup, "cleanup_seq": rows[0].Seq}).Error; err != nil {
 			t.Fatal(err)
 		}
 	}
 	handler := NewObjectHandler(w.db.GORM(), nil)
-	restore(string(account.E2EEActive), cleanupOrdinaryObjects)
+	restore(string(account.E2EEActive), store.E2EECleanupOrdinaryObjects)
 	if err := handler.ResumeE2EECleanups(ctx); err != nil || w.count(t, &store.UserSyncObject{}, "user_id = ?") != 0 {
 		t.Fatalf("cleanup: %v", err)
 	}
 	for _, mode := range []string{account.StoredE2EEOff, string(account.E2EEDisabling), string(account.E2EEEnabling)} {
-		restore(mode, cleanupOrdinaryObjects)
+		restore(mode, store.E2EECleanupOrdinaryObjects)
 		if err := handler.ResumeE2EECleanups(ctx); err != nil {
 			t.Fatal(err)
 		}

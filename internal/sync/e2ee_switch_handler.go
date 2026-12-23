@@ -22,6 +22,9 @@ type E2EESwitchAuthority struct {
 	VerifyPassword func(ctx context.Context, password string) (passwordHash string, refused E2EEReason, err error)
 	// Exclusive runs the switch in order with sign-ins and other revocations.
 	Exclusive func(fn func() error) error
+	// Began and Cancelled are called after an operation was begun or cancelled, for the audit log.
+	Began     func(disable bool)
+	Cancelled func(disable bool)
 	// Switched is called after the switch was committed, without locks and before the answer.
 	Switched func(E2EESwitched)
 }
@@ -49,6 +52,8 @@ type E2EESwitchStatusResponse struct {
 	Generation int64 `json:"generation"`
 	Staged     int64 `json:"staged"`
 	Sources    int64 `json:"sources"`
+	// Unexpected counts objects in the old format that arrived after the account was encrypted.
+	Unexpected int64 `json:"unexpected,omitempty"`
 	UpdatedAt  int64 `json:"updated_at"`
 	// Refusal is why this account cannot turn encryption on, or empty.
 	Refusal E2EEReason `json:"refusal,omitempty"`
@@ -59,8 +64,10 @@ type E2EESwitchBeginRequest struct {
 	// OperationID is a random value of the device that switches. It resumes the operation and is not told to others.
 	OperationID string `json:"operation_id"`
 	// Disable turns encryption off.
-	Disable  bool   `json:"disable,omitempty"`
-	Password string `json:"password"`
+	Disable bool `json:"disable,omitempty"`
+	// DiscardUnexpected is the number of unexpected objects the user agreed to delete.
+	DiscardUnexpected int64  `json:"discard_unexpected,omitempty"`
+	Password          string `json:"password"`
 	// Code is the second factor of an account that has one.
 	Code string `json:"code,omitempty"`
 }
@@ -98,8 +105,11 @@ type E2EESwitchCommitRequest struct {
 
 // E2EESwitchDisableRequest is the switch back to an ordinary account. The envelopes wrap its new data key with Password.
 type E2EESwitchDisableRequest struct {
-	Protocol         int      `json:"protocol"`
-	OperationID      string   `json:"operation_id"`
+	Protocol    int    `json:"protocol"`
+	OperationID string `json:"operation_id"`
+	// Generation is the run that made the copy, and CopyHash the plainCopyHash of that copy.
+	Generation       int64    `json:"generation"`
+	CopyHash         []byte   `json:"copy_hash"`
 	ManifestVersion  int64    `json:"manifest_version"`
 	Skipped          []string `json:"skipped,omitempty"`
 	Entry            []byte   `json:"entry"`
@@ -156,13 +166,13 @@ func (h *ObjectHandler) serveE2EESwitch(w http.ResponseWriter, r *http.Request, 
 	case e2eeSwitchBeginPath:
 		h.serveSwitchBegin(w, r, userID, session)
 	case e2eeSwitchStagePath:
-		h.serveSwitchStage(w, r, userID)
+		h.serveSwitchStage(w, r, userID, session)
 	case e2eeSwitchCommitPath:
 		h.serveSwitchCommit(w, r, userID, session)
 	case e2eeSwitchDisablePath:
 		h.serveSwitchDisable(w, r, userID, session)
 	case e2eeSwitchCancelPath:
-		h.serveSwitchCancel(w, r, userID)
+		h.serveSwitchCancel(w, r, userID, session)
 	default:
 		http.NotFound(w, r)
 	}
@@ -184,7 +194,7 @@ func (h *ObjectHandler) serveSwitchStatus(w http.ResponseWriter, r *http.Request
 	}
 	writeSyncJSON(w, http.StatusOK, E2EESwitchStatusResponse{Protocol: E2EEProtocolVersion, Mode: string(status.Mode),
 		Own:        request.OperationID != "" && request.OperationID == status.Operation,
-		Generation: status.Generation, Staged: status.Staged, Sources: status.Sources, UpdatedAt: status.UpdatedAt, Refusal: refusal})
+		Generation: status.Generation, Staged: status.Staged, Sources: status.Sources, Unexpected: status.Unexpected, UpdatedAt: status.UpdatedAt, Refusal: refusal})
 }
 
 func (h *ObjectHandler) serveSwitchBegin(w http.ResponseWriter, r *http.Request, userID string, session E2EESession) {
@@ -200,12 +210,14 @@ func (h *ObjectHandler) serveSwitchBegin(w http.ResponseWriter, r *http.Request,
 			if refusal, err := session.Switch.Refusal(r.Context()); err != nil || refusal != "" {
 				return 0, orRefused(err, refusal)
 			}
+		} else if err := h.e2ee.requireMember(r.Context(), userID, session.ID); err != nil {
+			return 0, err
 		}
 		if _, refusal, err := session.Switch.Verify(r.Context(), request.Password, request.Code); err != nil || refusal != "" {
 			return 0, orRefused(err, refusal)
 		}
 		if request.Disable {
-			return 0, h.e2ee.beginDisable(r.Context(), userID, request.OperationID)
+			return 0, h.e2ee.beginDisable(r.Context(), userID, request.OperationID, request.DiscardUnexpected)
 		}
 		return h.e2ee.beginEnable(r.Context(), userID, request.OperationID)
 	}()
@@ -214,6 +226,7 @@ func (h *ObjectHandler) serveSwitchBegin(w http.ResponseWriter, r *http.Request,
 		return
 	}
 	h.logger.Info("encryption switch began", "user", userID, "disable", request.Disable, "generation", generation)
+	session.Switch.Began(request.Disable)
 	writeSyncJSON(w, http.StatusOK, E2EESwitchBeginResponse{Protocol: E2EEProtocolVersion, Generation: generation})
 }
 
@@ -224,12 +237,16 @@ func orRefused(err error, reason E2EEReason) error {
 	return switchRefused(reason)
 }
 
-func (h *ObjectHandler) serveSwitchStage(w http.ResponseWriter, r *http.Request, userID string) {
+func (h *ObjectHandler) serveSwitchStage(w http.ResponseWriter, r *http.Request, userID string, session E2EESession) {
 	var request E2EESwitchStageRequest
 	if !decodeSyncRequest(w, r, &request) || !e2eeProtocolOK(w, request.Protocol) {
 		return
 	}
-	generation, err := request.Generation, error(nil)
+	generation, err := request.Generation, h.e2ee.requireMember(r.Context(), userID, session.ID)
+	if err != nil {
+		h.switchFailed(w, "stage", userID, err)
+		return
+	}
 	if request.Restart {
 		generation, err = h.e2ee.restartStaging(r.Context(), userID, request.OperationID)
 	} else {
@@ -249,8 +266,19 @@ func (h *ObjectHandler) serveSwitchCommit(w http.ResponseWriter, r *http.Request
 	}
 	// The client may go away while the switch runs. It is finished then, and the client finds that out.
 	ctx := context.WithoutCancel(r.Context())
+	enable := e2eeEnable{Operation: request.OperationID, Generation: request.Generation, KnownHead: request.KnownHead,
+		Skipped: request.Skipped, Entry: request.Entry, Manifest: request.Manifest, ResetTokenHash: request.ResetTokenHash, SessionID: session.ID}
+	// Exclusive holds up the whole server, so a request that cannot succeed is refused before it.
+	_, _, err := checkEnable(enable)
+	if err == nil {
+		err = h.e2ee.ready(ctx, userID, request.OperationID, request.Generation)
+	}
+	if err != nil {
+		h.switchFailed(w, "commit", userID, err)
+		return
+	}
 	var result e2eeSwitched
-	err := session.Switch.Exclusive(func() (err error) {
+	err = session.Switch.Exclusive(func() (err error) {
 		status, err := h.e2ee.switchStatus(ctx, userID)
 		if err != nil {
 			return err
@@ -260,8 +288,7 @@ func (h *ObjectHandler) serveSwitchCommit(w http.ResponseWriter, r *http.Request
 				return orRefused(err, refusal)
 			}
 		}
-		result, err = h.e2ee.enable(ctx, userID, e2eeEnable{Operation: request.OperationID, Generation: request.Generation, KnownHead: request.KnownHead,
-			Skipped: request.Skipped, Entry: request.Entry, Manifest: request.Manifest, ResetTokenHash: request.ResetTokenHash, SessionID: session.ID})
+		result, err = h.e2ee.enable(ctx, userID, enable)
 		return err
 	})
 	if err != nil {
@@ -287,6 +314,14 @@ func (h *ObjectHandler) serveSwitchDisable(w http.ResponseWriter, r *http.Reques
 	if !decodeSyncRequest(w, r, &request) || !e2eeProtocolOK(w, request.Protocol) {
 		return
 	}
+	err := h.e2ee.ready(r.Context(), userID, request.OperationID, request.Generation)
+	if err == nil {
+		err = h.e2ee.requireMember(r.Context(), userID, session.ID)
+	}
+	if err != nil {
+		h.switchFailed(w, "disable", userID, err)
+		return
+	}
 	// The password matters because it wraps the new data key; the second factor was checked at the start.
 	hash, refusal, err := session.Switch.VerifyPassword(r.Context(), request.Password)
 	if err != nil || refusal != "" {
@@ -296,7 +331,11 @@ func (h *ObjectHandler) serveSwitchDisable(w http.ResponseWriter, r *http.Reques
 	ctx := context.WithoutCancel(r.Context())
 	var result e2eeSwitched
 	err = session.Switch.Exclusive(func() (err error) {
-		result, err = h.e2ee.disable(ctx, userID, e2eeDisable{Operation: request.OperationID, ManifestVersion: request.ManifestVersion, Skipped: request.Skipped,
+		// Again: a removal of the device may have come in between.
+		if err := h.e2ee.requireMember(ctx, userID, session.ID); err != nil {
+			return err
+		}
+		result, err = h.e2ee.disable(ctx, userID, e2eeDisable{Operation: request.OperationID, Run: request.Generation, CopyHash: request.CopyHash, ManifestVersion: request.ManifestVersion, Skipped: request.Skipped,
 			Entry: request.Entry, PasswordHash: hash, Envelopes: &vault.UserDEKEnvelopes{DEKEnvelope: request.DEKEnvelope, KDFSalt: request.KDFSalt,
 				KDFParams: request.KDFParams, RecoveryEnvelope: request.RecoveryEnvelope, RecoveryHash: request.RecoveryHash}})
 		return err
@@ -314,7 +353,7 @@ func (h *ObjectHandler) serveSwitchDisable(w http.ResponseWriter, r *http.Reques
 	writeSyncJSON(w, http.StatusOK, E2EESwitchCommitResponse{Protocol: E2EEProtocolVersion})
 }
 
-func (h *ObjectHandler) serveSwitchCancel(w http.ResponseWriter, r *http.Request, userID string) {
+func (h *ObjectHandler) serveSwitchCancel(w http.ResponseWriter, r *http.Request, userID string, session E2EESession) {
 	var request E2EESwitchStatusRequest
 	if !decodeSyncRequest(w, r, &request) || !e2eeProtocolOK(w, request.Protocol) {
 		return
@@ -326,6 +365,7 @@ func (h *ObjectHandler) serveSwitchCancel(w http.ResponseWriter, r *http.Request
 	}
 	if cancelled {
 		h.logger.Info("encryption switch cancelled", "user", userID)
+		session.Switch.Cancelled(mode.Encrypted())
 		notifyHeadChanged(userID)
 		if err := h.e2ee.dropOrdinaryObjects(context.WithoutCancel(r.Context()), userID); err != nil {
 			h.logger.Warn("delete the copy of a cancelled switch", "user", userID, "error", err)

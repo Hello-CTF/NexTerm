@@ -32,6 +32,8 @@ type e2eeOperation struct {
 	Disable bool   `json:"disable,omitempty"`
 	// Request is what this device last asked the server to do, without the password. Sending it again is safe.
 	Request *E2EESwitchCommitRequest `json:"request,omitempty"`
+	// KeyConfirmed is set when the user entered the account key of an attempt that was given up before.
+	KeyConfirmed bool `json:"keyConfirmed,omitempty"`
 }
 
 func (e *Engine) loadE2EEOperation(ctx context.Context, userID string) (*e2eeOperation, error) {
@@ -125,8 +127,6 @@ func switchPost(ctx context.Context, c *remoteClient, path string, request, resp
 		return nil
 	case status == http.StatusUnauthorized:
 		return errSessionExpired
-	case status == http.StatusNotFound:
-		return e2eeFail(E2EEReasonServerOutdated)
 	}
 	if rpcErr != nil {
 		if detail, ok := rpcErr.Detail.(map[string]any); ok {
@@ -135,6 +135,9 @@ func switchPost(ctx context.Context, c *remoteClient, path string, request, resp
 				return refused
 			}
 		}
+	}
+	if status == http.StatusNotFound {
+		return e2eeFail(E2EEReasonServerOutdated)
 	}
 	return remoteAPIError(status, rpcErr)
 }
@@ -147,6 +150,8 @@ type E2EEUnreadable struct {
 	Kind     string `json:"kind,omitempty"`
 	BlobHash string `json:"blobHash"`
 	Bytes    int    `json:"bytes"`
+	// TooLarge is set when the object can be read, but its copy would exceed the size limit of the server.
+	TooLarge bool `json:"tooLarge,omitempty"`
 }
 
 func (u E2EEUnreadable) key() E2EEUnreadable { return E2EEUnreadable{ID: u.ID, BlobHash: u.BlobHash} }
@@ -158,6 +163,8 @@ type e2eeCopied struct {
 	target string // the id of the copy; empty when the object was left out
 	hash   [32]byte
 	kind   string // empty when the object was left out
+	// retired is set when it was left out as an object of a retired kind.
+	retired bool
 }
 
 // e2eeCopy is the copy of an account in progress. It lives in memory only: a new run starts with an empty one.
@@ -175,6 +182,8 @@ type e2eeCopy struct {
 	// It is nil for a check, which uploads nothing.
 	convert func(id string, object localObject) (WireObject, error)
 	upload  func(ctx context.Context, session *remoteSession, objects []WireObject, deletes []string) error
+	// maxBlob is the largest object the server takes.
+	maxBlob int
 	// keepRetired gets the objects of retired kinds, if set. An object that changes meanwhile comes again.
 	keepRetired func(openedObject)
 }
@@ -323,17 +332,23 @@ func (c *e2eeCopy) page(ctx context.Context, session *remoteSession, listing *ID
 				c.keepRetired(opened)
 			}
 		}
-		retired := retiredKind != ""
+		retired, tooLarge := retiredKind != "", false
+		done.copied.retired = retired
 		if err == nil && opened.kind == "" {
 			err = e2ee.ErrUnsupported // authentic, but in a format of a newer version
 		}
 		if err == nil && !retired && c.convert != nil {
 			var wire WireObject
 			if wire, err = c.convert(opened.id, localObject{kind: opened.kind, plaintext: opened.plaintext}); err == nil {
-				uploads, done.copied.target, done.copied.hash = append(uploads, wire), wire.ID, e2ee.BlobHash(wire.Blob)
+				// Sealing adds padding, so an object near the limit can grow beyond it.
+				if tooLarge = len(wire.Blob) > c.maxBlob; tooLarge {
+					err = errCopyTooLarge
+				} else {
+					uploads, done.copied.target, done.copied.hash = append(uploads, wire), wire.ID, e2ee.BlobHash(wire.Blob)
+				}
 			}
 		}
-		switch unread := (E2EEUnreadable{ID: done.copied.id, BlobHash: hash, Kind: retiredKind, Bytes: len(object.Blob)}); {
+		switch unread := (E2EEUnreadable{ID: done.copied.id, BlobHash: hash, Kind: retiredKind, Bytes: len(object.Blob), TooLarge: tooLarge}); {
 		case err == nil && !retired:
 			done.copied.kind = opened.kind
 		case !slices.ContainsFunc(c.giveUp, func(given E2EEUnreadable) bool { return given.key() == unread.key() }):
@@ -396,6 +411,19 @@ func (c *e2eeCopy) counts() map[string]int {
 	return kinds
 }
 
+// leftOut counts the objects without a copy, and those of retired kinds among them.
+func (c *e2eeCopy) leftOut() (all, retired int) {
+	for _, copied := range c.copied {
+		if copied.target == "" {
+			all++
+			if copied.retired {
+				retired++
+			}
+		}
+	}
+	return all, retired
+}
+
 // result returns the ids of the originals without a copy, and the copies.
 func (c *e2eeCopy) result() (leftOut []string, refs []e2ee.BlobRef) {
 	for _, copied := range c.copied {
@@ -410,9 +438,11 @@ func (c *e2eeCopy) result() (leftOut []string, refs []e2ee.BlobRef) {
 }
 
 func newE2EECopy(s *Service, place e2eeTarget) *e2eeCopy {
-	return &e2eeCopy{s: s, place: place, copied: map[string]e2eeCopied{}, unread: map[string]E2EEUnreadable{},
+	return &e2eeCopy{s: s, place: place, maxBlob: maxSyncObjectBytes, copied: map[string]e2eeCopied{}, unread: map[string]E2EEUnreadable{},
 		key: func(_ *remoteSession, listed string) string { return listed }}
 }
+
+var errCopyTooLarge = errors.New("sync: the sealed copy is too large")
 
 var errCopyDiffers = errors.New("sync: the sealed copy does not open to the same content")
 

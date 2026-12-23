@@ -360,9 +360,13 @@ func TestE2EEDisableChecks(t *testing.T) {
 		t.Fatal(err)
 	}
 	o := newE2EEStore(w.db.GORM())
-	request := e2eeDisable{Operation: captured.OperationID, ManifestVersion: captured.ManifestVersion, Entry: captured.Entry, PasswordHash: hash,
+	request := e2eeDisable{Operation: captured.OperationID, Run: captured.Generation, CopyHash: captured.CopyHash, ManifestVersion: captured.ManifestVersion, Entry: captured.Entry, PasswordHash: hash,
 		Envelopes: &vault.UserDEKEnvelopes{DEKEnvelope: captured.DEKEnvelope, KDFSalt: captured.KDFSalt, KDFParams: captured.KDFParams,
 			RecoveryEnvelope: captured.RecoveryEnvelope, RecoveryHash: captured.RecoveryHash}}
+	_, otherEnvelopes, _, err := vault.GenerateUserDEKEnvelopes(e2eeTestPassword)
+	if err != nil {
+		t.Fatal(err)
+	}
 	saved := a.saved(t)
 	keys := must(saved.state.Unlock(saved.device))
 	rotated, err := saved.state.ReplaceAccountKey(saved.device.Signer(), keys, e2ee.NewAccountKey(), 5)
@@ -371,6 +375,10 @@ func TestE2EEDisableChecks(t *testing.T) {
 	}
 	for name, change := range map[string]func(*e2eeDisable){
 		"another operation":     func(r *e2eeDisable) { r.Operation = "somebody-elses-operation" },
+		"another run":           func(r *e2eeDisable) { r.Run-- },
+		"another copy":          func(r *e2eeDisable) { r.CopyHash = make([]byte, 32) },
+		"no copy hash":          func(r *e2eeDisable) { r.CopyHash = nil },
+		"another data key":      func(r *e2eeDisable) { r.Envelopes = otherEnvelopes },
 		"another version":       func(r *e2eeDisable) { r.ManifestVersion++ },
 		"an unknown skipped id": func(r *e2eeDisable) { r.Skipped = []string{strings.Repeat("a", 64)} },
 		"a skipped copy":        func(r *e2eeDisable) { r.Skipped = []string{keys.WireID(slices.Sorted(maps.Keys(want))[0])} },

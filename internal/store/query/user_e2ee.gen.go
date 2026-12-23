@@ -39,6 +39,7 @@ func newUserE2EE(db *gorm.DB, opts ...gen.DOOption) userE2EE {
 	_userE2EE.MaxSeq = field.NewInt64(tableName, "max_seq")
 	_userE2EE.ResetTokenHash = field.NewString(tableName, "reset_token_hash")
 	_userE2EE.CleanupState = field.NewString(tableName, "cleanup_state")
+	_userE2EE.CleanupSeq = field.NewInt64(tableName, "cleanup_seq")
 	_userE2EE.CreatedAt = field.NewInt64(tableName, "created_at")
 	_userE2EE.UpdatedAt = field.NewInt64(tableName, "updated_at")
 	_userE2EE.User = userE2EEBelongsToUser{
@@ -68,6 +69,7 @@ type userE2EE struct {
 	MaxSeq            field.Int64
 	ResetTokenHash    field.String
 	CleanupState      field.String
+	CleanupSeq        field.Int64
 	CreatedAt         field.Int64
 	UpdatedAt         field.Int64
 	User              userE2EEBelongsToUser
@@ -99,6 +101,7 @@ func (u *userE2EE) updateTableName(table string) *userE2EE {
 	u.MaxSeq = field.NewInt64(table, "max_seq")
 	u.ResetTokenHash = field.NewString(table, "reset_token_hash")
 	u.CleanupState = field.NewString(table, "cleanup_state")
+	u.CleanupSeq = field.NewInt64(table, "cleanup_seq")
 	u.CreatedAt = field.NewInt64(table, "created_at")
 	u.UpdatedAt = field.NewInt64(table, "updated_at")
 
@@ -125,7 +128,7 @@ func (u *userE2EE) GetFieldByName(fieldName string) (field.OrderExpr, bool) {
 }
 
 func (u *userE2EE) fillFieldMap() {
-	u.fieldMap = make(map[string]field.Expr, 15)
+	u.fieldMap = make(map[string]field.Expr, 16)
 	u.fieldMap["user_id"] = u.UserID
 	u.fieldMap["mode"] = u.Mode
 	u.fieldMap["operation_id"] = u.OperationID
@@ -138,6 +141,7 @@ func (u *userE2EE) fillFieldMap() {
 	u.fieldMap["max_seq"] = u.MaxSeq
 	u.fieldMap["reset_token_hash"] = u.ResetTokenHash
 	u.fieldMap["cleanup_state"] = u.CleanupState
+	u.fieldMap["cleanup_seq"] = u.CleanupSeq
 	u.fieldMap["created_at"] = u.CreatedAt
 	u.fieldMap["updated_at"] = u.UpdatedAt
 

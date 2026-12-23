@@ -5,6 +5,7 @@ import (
 	"errors"
 	"time"
 
+	"github.com/Hello-CTF/NexTerm/internal/store/query"
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
 )
@@ -16,7 +17,44 @@ const (
 	// E2EEStagingMaxAge is how long an unfinished attempt to turn encryption on keeps its sealed copy after the last
 	// change of its user_e2ee row.
 	E2EEStagingMaxAge = 7 * 24 * time.Hour
+	// E2EEDisabledMaxAge is how long the sealed objects stay after encryption was turned off. Together with the key log
+	// they can be opened with the account key and by devices that still have their keys.
+	E2EEDisabledMaxAge = 7 * 24 * time.Hour
+	// E2EECleanupOrdinaryObjects in user_e2ee.cleanup_state: the rows of user_sync_object up to cleanup_seq are no longer
+	// the account's data and wait to be deleted.
+	E2EECleanupOrdinaryObjects = "ordinary_objects"
 )
+
+// DropReplacedObjects deletes one batch of the ordinary objects that a sealed copy has replaced, in the transaction tx of
+// db, and reports whether nothing is left. It checks under the lock that they are still replaced ones, so an interrupted
+// cleanup that goes on later never meets the objects of an account that became ordinary again. The oldest go first: a
+// server of an older version numbers a new object after the newest one it finds, so that it stays above cleanup_seq.
+func DropReplacedObjects(ctx context.Context, db, tx *gorm.DB, q *query.Query, userID string, batch int) (done bool, err error) {
+	state, object := q.UserE2EE, q.UserSyncObject
+	row, err := QueryOn(db, tx, state.WithContext(ctx)).Clauses(clause.Locking{Strength: "UPDATE"}).Where(state.UserID.Eq(userID)).First()
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return true, nil
+	}
+	if err != nil || row.Mode != "active" || row.CleanupState != E2EECleanupOrdinaryObjects {
+		return true, err
+	}
+	var ids []string
+	if err := QueryOn(db, tx, object.WithContext(ctx)).Where(object.UserID.Eq(userID), object.Seq.Lte(row.CleanupSeq)).Order(object.Seq).Limit(batch).Pluck(object.ID, &ids); err != nil {
+		return false, err
+	}
+	if len(ids) > 0 {
+		if _, err := QueryOn(db, tx, object.WithContext(ctx)).Where(object.UserID.Eq(userID), object.ID.In(ids...), object.Seq.Lte(row.CleanupSeq)).Delete(); err != nil {
+			return false, err
+		}
+	}
+	if len(ids) == batch {
+		return false, nil
+	}
+	// Together with the last batch: in an empty table the numbers start again at 1, and a later batch would take a new
+	// object for a replaced one.
+	_, err = QueryOn(db, tx, state.WithContext(ctx)).Where(state.UserID.Eq(userID)).UpdateColumns(map[string]any{"cleanup_state": ""})
+	return true, err
+}
 
 // enforceE2EERetention deletes approval requests that are over and sealed objects no generation of their account
 // refers to. A writer has to name a new generation in user_e2ee before it stores the first object of it, and has to
@@ -41,9 +79,14 @@ func (s *Store) enforceE2EERetention(ctx context.Context, now time.Time, result 
 	state := s.q.UserE2EE
 	_, stagingErr := state.WithContext(ctx).Where(state.Mode.Eq("enabling"), state.StagingGeneration.Neq(0),
 		state.UpdatedAt.Lt(now.Add(-E2EEStagingMaxAge).UnixMilli())).UpdateColumns(map[string]any{"staging_generation": 0})
+	if stagingErr == nil {
+		_, stagingErr = state.WithContext(ctx).Where(state.Mode.Eq("off"), state.Generation.Neq(0),
+			state.UpdatedAt.Lt(now.Add(-E2EEDisabledMaxAge).UnixMilli())).UpdateColumns(map[string]any{"generation": 0})
+	}
 	if stagingErr != nil {
 		return errors.Join(requestErr, stagingErr)
 	}
+	replacedErr := s.dropReplacedObjects(ctx)
 	object := s.q.UserE2EEObject
 	var unused []struct {
 		UserID     string
@@ -51,7 +94,7 @@ func (s *Store) enforceE2EERetention(ctx context.Context, now time.Time, result 
 	}
 	if err := object.WithContext(ctx).Distinct(object.UserID, object.Generation).Join(state, state.UserID.EqCol(object.UserID)).
 		Where(object.Generation.NeqCol(state.Generation), object.Generation.NeqCol(state.StagingGeneration)).Scan(&unused); err != nil {
-		return errors.Join(requestErr, err)
+		return errors.Join(requestErr, replacedErr, err)
 	}
 	var objectErr error
 	for _, generation := range unused {
@@ -59,7 +102,29 @@ func (s *Store) enforceE2EERetention(ctx context.Context, now time.Time, result 
 		result.E2EEObjectsDeleted += deleted
 		objectErr = errors.Join(objectErr, err)
 	}
-	return errors.Join(requestErr, objectErr)
+	return errors.Join(requestErr, replacedErr, objectErr)
+}
+
+// dropReplacedObjects goes on with cleanups that failed after a switch.
+func (s *Store) dropReplacedObjects(ctx context.Context) error {
+	state := s.q.UserE2EE
+	var userIDs []string
+	if err := state.WithContext(ctx).Where(state.CleanupState.Eq(E2EECleanupOrdinaryObjects)).Pluck(state.UserID, &userIDs); err != nil {
+		return err
+	}
+	var errs []error
+	for _, userID := range userIDs {
+		for done := false; !done; {
+			err := s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) (err error) {
+				done, err = DropReplacedObjects(ctx, s.db, tx, s.q, userID, retentionBatchSize)
+				return err
+			})
+			if err != nil {
+				errs, done = append(errs, err), true
+			}
+		}
+	}
+	return errors.Join(errs...)
 }
 
 func (s *Store) deleteUnusedE2EEGeneration(ctx context.Context, userID string, generation int64) (int64, error) {

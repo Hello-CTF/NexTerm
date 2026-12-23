@@ -141,6 +141,43 @@ func TestEnableThroughTheServer(t *testing.T) {
 	}
 }
 
+// Somebody who knows the password but holds no keys can stop an attempt, and start none.
+func TestOnlyMembersTurnEncryptionOff(t *testing.T) {
+	ctx := context.Background()
+	w := newApprovalWorld(t)
+	first := w.firstApp(t)
+	first.sync(t)
+	stranger := w.loginAs(t, "alice", "desktop")
+	begin := map[string]any{"protocol": 1, "disable": true, "operation_id": strings.Repeat("x", 32), "password": e2eePassword}
+	stage := map[string]any{"protocol": 1, "operation_id": strings.Repeat("x", 32), "generation": 0, "objects": []map[string]any{{"id": "junk", "blob": []byte("junk")}}}
+	for action, body := range map[string]map[string]any{"begin": begin, "stage": stage, "disable": {"protocol": 1, "operation_id": strings.Repeat("x", 32), "password": e2eePassword}} {
+		if call := w.call(t, http.MethodPost, switchPath+action, body, stranger, stranger.csrf, nil); call.status == http.StatusOK {
+			t.Fatalf("%s = %d %v", action, call.status, call.body)
+		}
+		if mode := need(w.accounts.E2EEMode(ctx, w.userID)); mode != account.E2EEActive {
+			t.Fatalf("%s: mode %q", action, mode)
+		}
+	}
+	prepared := need(first.E2EEDisablePrepare(ctx))
+	if started := need(first.E2EEDisableStart(ctx, syncservice.E2EEDisableStartRequest{ID: prepared.ID, Password: e2eePassword, GiveUp: nil, DiscardUnexpected: 1})); started.Done {
+		t.Fatal("deleted objects that do not exist")
+	}
+	if _, err := w.db.Exec("UPDATE user_e2ee SET mode = 'disabling', operation_id = ?, staging_generation = 7 WHERE user_id = ?", strings.Repeat("x", 32), w.userID); err != nil {
+		t.Fatal(err)
+	}
+	stage["generation"] = 7
+	if call := w.call(t, http.MethodPost, switchPath+"stage", stage, stranger, stranger.csrf, nil); call.status == http.StatusOK {
+		t.Fatal("a stranger wrote into the copy")
+	}
+	if call := w.call(t, http.MethodPost, switchPath+"cancel", map[string]any{"protocol": 1}, stranger, stranger.csrf, nil); call.status != http.StatusOK || need(w.accounts.E2EEMode(ctx, w.userID)) != account.E2EEActive {
+		t.Fatalf("cancel = %d %v", call.status, call.body)
+	}
+	var cancelled int64
+	if err := w.db.QueryRow("SELECT COUNT(*) FROM audit_log WHERE owner_id = ? AND kind = 'e2ee_switch_cancel'", w.userID).Scan(&cancelled); err != nil || cancelled != 1 {
+		t.Fatalf("%d cancellations in the audit log, %v", cancelled, err)
+	}
+}
+
 func TestSwitchIsNotForThePlatformAccount(t *testing.T) {
 	f := newE2EEFixture(t, AuthPlatform)
 	ctx := context.Background()

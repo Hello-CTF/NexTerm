@@ -2,8 +2,12 @@ package sync
 
 import (
 	"bytes"
+	"cmp"
 	"context"
+	"encoding/hex"
 	"errors"
+	"math/rand/v2"
+	"slices"
 	"time"
 
 	"github.com/Hello-CTF/NexTerm/internal/account"
@@ -40,9 +44,12 @@ func (s *Service) dropDisabling() {
 type E2EEDisableCheckResult struct {
 	Kinds      map[string]int   `json:"kinds"`
 	Unreadable []E2EEUnreadable `json:"unreadable"`
-	Running    bool             `json:"running"`
-	Own        bool             `json:"own"`
-	Problem    *E2EEProblem     `json:"problem,omitempty"`
+	// Unexpected counts changes that an older app or server version stored without encryption after the account was
+	// encrypted. Nobody has seen them on an encrypted device. E2EEDisableStartRequest.DiscardUnexpected agrees to lose them.
+	Unexpected int64        `json:"unexpected"`
+	Running    bool         `json:"running"`
+	Own        bool         `json:"own"`
+	Problem    *E2EEProblem `json:"problem,omitempty"`
 }
 
 // E2EEDisableCheck tells the user what would become readable for the server and what stands in the way.
@@ -57,7 +64,7 @@ func (s *Service) E2EEDisableCheck(ctx context.Context) (E2EEDisableCheckResult,
 		if err != nil {
 			return err
 		}
-		result.Running, result.Own = status.Mode == "disabling", status.Own
+		result.Running, result.Own, result.Unexpected = status.Mode == "disabling", status.Own, status.Unexpected
 		check := s.disableCopy(place.e2eeTarget)
 		err = check.catchUp(ctx)
 		result.Kinds = check.counts()
@@ -120,6 +127,8 @@ type E2EEDisableStartRequest struct {
 	Password string           `json:"password"`
 	Code     string           `json:"code,omitempty"`
 	GiveUp   []E2EEUnreadable `json:"giveUp,omitempty"`
+	// DiscardUnexpected repeats E2EEDisableCheckResult.Unexpected after the user agreed to lose these changes.
+	DiscardUnexpected int64 `json:"discardUnexpected,omitempty"`
 }
 
 // plainCopy seals an object with the data key of the ordinary account and opens the result again.
@@ -164,7 +173,7 @@ func (s *Service) E2EEDisableStart(ctx context.Context, request E2EEDisableStart
 		if place.e2eeTarget != prepared.e2eeTarget {
 			return e2eeFail(E2EEReasonCancelled)
 		}
-		operation, err := s.beginDisable(ctx, place.e2eeTarget, request)
+		operation, run, err := s.beginDisable(ctx, place.e2eeTarget, request)
 		if err != nil {
 			return err
 		}
@@ -172,7 +181,7 @@ func (s *Service) E2EEDisableStart(ctx context.Context, request E2EEDisableStart
 		disable.giveUp, disable.convert = request.GiveUp, plainCopy(prepared.dek)
 		disable.upload = func(ctx context.Context, session *remoteSession, objects []WireObject, deletes []string) error {
 			return switchPost(ctx, session.client, e2eePathPrefix+e2eeSwitchStagePath, E2EESwitchStageRequest{Protocol: E2EEProtocolVersion,
-				OperationID: operation.ID, Objects: objects, Deletes: deletes}, &E2EESwitchStageResponse{})
+				OperationID: operation.ID, Generation: run, Objects: objects, Deletes: deletes}, &E2EESwitchStageResponse{})
 		}
 		for attempt := 0; attempt < maxSyncAttempts; attempt++ {
 			if err := disable.catchUp(ctx); err != nil {
@@ -181,7 +190,10 @@ func (s *Service) E2EEDisableStart(ctx context.Context, request E2EEDisableStart
 			if result.Unreadable = disable.unreadable(); len(result.Unreadable) > 0 {
 				return e2eeFail(E2EEReasonUnreadableObjects)
 			}
-			if err := s.commitDisable(ctx, disable, operation, prepared); !errors.Is(err, errCopyBehind) && !errors.Is(err, errHeadMismatch) {
+			if err := s.commitDisable(ctx, disable, operation, run, prepared); !errors.Is(err, errCopyBehind) && !errors.Is(err, errHeadMismatch) {
+				if err == nil {
+					result.count(disable)
+				}
 				return err
 			}
 		}
@@ -205,9 +217,13 @@ func (s *Service) takeDisabling(ctx context.Context, id string) (*e2eeDisabling,
 	return taken, err
 }
 
-func (s *Service) beginDisable(ctx context.Context, target e2eeTarget, request E2EEDisableStartRequest) (operation *e2eeOperation, err error) {
+func (s *Service) beginDisable(ctx context.Context, target e2eeTarget, request E2EEDisableStartRequest) (operation *e2eeOperation, run int64, err error) {
 	err = s.withLinkedSession(ctx, func(config RemoteConfig, session *remoteSession) error {
 		if err := target.check(config, session); err != nil {
+			return err
+		}
+		// This also links a new session to the device, which the server asks for.
+		if err := session.verify(ctx, config, session); err != nil {
 			return err
 		}
 		var err error
@@ -225,18 +241,21 @@ func (s *Service) beginDisable(ctx context.Context, target e2eeTarget, request E
 		}
 		if request.Password != "" {
 			if err := switchPost(ctx, session.client, e2eePathPrefix+e2eeSwitchBeginPath, E2EESwitchBeginRequest{Protocol: E2EEProtocolVersion, Disable: true,
-				OperationID: operation.ID, Password: request.Password, Code: request.Code}, &E2EESwitchBeginResponse{}); err != nil {
+				OperationID: operation.ID, Password: request.Password, Code: request.Code, DiscardUnexpected: request.DiscardUnexpected}, &E2EESwitchBeginResponse{}); err != nil {
 				return err
 			}
 			request.Password = ""
 		}
-		return switchPost(ctx, session.client, e2eePathPrefix+e2eeSwitchStagePath, E2EESwitchStageRequest{Protocol: E2EEProtocolVersion,
-			OperationID: operation.ID, Restart: true}, &E2EESwitchStageResponse{})
+		var answer E2EESwitchStageResponse
+		err = switchPost(ctx, session.client, e2eePathPrefix+e2eeSwitchStagePath, E2EESwitchStageRequest{Protocol: E2EEProtocolVersion,
+			OperationID: operation.ID, Restart: true}, &answer)
+		run = answer.Generation
+		return err
 	})
-	return operation, err
+	return operation, run, err
 }
 
-func (s *Service) commitDisable(ctx context.Context, disable *e2eeCopy, operation *e2eeOperation, prepared *e2eeDisabling) error {
+func (s *Service) commitDisable(ctx context.Context, disable *e2eeCopy, operation *e2eeOperation, run int64, prepared *e2eeDisabling) error {
 	release, err := s.engine.holdOp(ctx)
 	if err != nil {
 		return err
@@ -257,9 +276,10 @@ func (s *Service) commitDisable(ctx context.Context, disable *e2eeCopy, operatio
 		if err != nil {
 			return cryptoFailed(err)
 		}
-		leftOut, _ := disable.result()
+		leftOut, copied := disable.result()
 		envelopes := prepared.envelopes
-		request = &E2EESwitchDisableRequest{Protocol: E2EEProtocolVersion, OperationID: operation.ID, ManifestVersion: a.version, Skipped: leftOut,
+		request = &E2EESwitchDisableRequest{Protocol: E2EEProtocolVersion, OperationID: operation.ID, Generation: run,
+			CopyHash: plainCopyHash(operation.ID, run, prepared.envelopes, copied), ManifestVersion: a.version, Skipped: leftOut,
 			Entry: change.Entry, Password: prepared.password, DEKEnvelope: envelopes.DEKEnvelope, KDFSalt: envelopes.KDFSalt, KDFParams: envelopes.KDFParams,
 			RecoveryEnvelope: envelopes.RecoveryEnvelope, RecoveryHash: envelopes.RecoveryHash}
 		return nil
@@ -273,12 +293,97 @@ func (s *Service) commitDisable(ctx context.Context, disable *e2eeCopy, operatio
 	sent := disable.session(ctx, func(_ RemoteConfig, session *remoteSession) error {
 		return switchPost(ctx, session.client, e2eePathPrefix+e2eeSwitchDisablePath, request, &E2EESwitchCommitResponse{})
 	})
-	// The signed log says what became of the request; confirming is what the user has just decided.
-	if err := s.E2EEConfirmDisabled(ctx); err != nil {
-		if sent != nil {
+	// The signed log says what became of the request. The keys go only after this device has seen that the account took its
+	// own request and returns its own copy; until then the user can still decide otherwise.
+	if err := s.checkDisabled(ctx, disable, prepared, request); err != nil {
+		if sent != nil && e2eeProblemOf(err) != nil && e2eeProblemOf(err).Reason == E2EEReasonStillEncrypted {
 			return sent
 		}
 		return err
+	}
+	return s.E2EEConfirmDisabled(ctx)
+}
+
+// maxCheckedCopyBytes is how much of the ordinary copy is read back after the switch. The hashes of all of it are compared.
+const maxCheckedCopyBytes = 64 << 20
+
+// checkDisabled finds out whether the account became an ordinary one by this request and with this copy.
+func (s *Service) checkDisabled(ctx context.Context, disable *e2eeCopy, prepared *e2eeDisabling, request *E2EESwitchDisableRequest) error {
+	return s.withEncrypted(ctx, func(config RemoteConfig, session *remoteSession, a *encryptedAccount) error {
+		if err := disable.place.check(config, session); err != nil {
+			return err
+		}
+		if err := session.verify(ctx, config, session); e2eeStateOf(err) != E2EEStateDisabled {
+			if err != nil {
+				return err
+			}
+			return e2eeFail(E2EEReasonStillEncrypted)
+		}
+		if log := a.device.log; len(log) == 0 || !bytes.Equal(log[len(log)-1], request.Entry) {
+			return e2eeFail(E2EEReasonSwitchedByOther)
+		}
+		envelopes, err := session.client.dekEnvelopes(ctx)
+		if err != nil {
+			return err
+		}
+		dek, err := vault.UnwrapUserDEK(prepared.password, envelopes.DEKEnvelope, envelopes.KDFSalt, envelopes.KDFParams)
+		same := err == nil && bytes.Equal(dek, prepared.dek)
+		clear(dek)
+		if !same {
+			return e2eeFail(E2EEReasonSwitchedByOther)
+		}
+		return disable.checkPlain(ctx, session.client, prepared.dek)
+	})
+}
+
+// checkPlain compares the server's listing with the copy and opens objects in random order until the limit is reached. An
+// object that another device has changed since has to open with the new data key.
+func (c *e2eeCopy) checkPlain(ctx context.Context, client *remoteClient, dek []byte) error {
+	listing, err := client.ids(ctx, "")
+	if err != nil {
+		return err
+	}
+	listed, ids := map[string]string{}, []string{}
+	for _, entry := range listing.Entries {
+		listed[entry.ID], ids = entry.BlobHash, append(ids, entry.ID)
+	}
+	want := map[string]string{}
+	for _, copied := range c.copied {
+		if copied.target == "" {
+			continue
+		}
+		hash, found := listed[copied.target]
+		if !found {
+			return e2eeFail(E2EEReasonCopyDamaged)
+		}
+		if want[copied.target] = hex.EncodeToString(copied.hash[:]); hash != want[copied.target] {
+			want[copied.target] = "" // changed since; it is opened first
+		}
+	}
+	rand.Shuffle(len(ids), func(i, j int) { ids[i], ids[j] = ids[j], ids[i] })
+	slices.SortStableFunc(ids, func(a, b string) int {
+		return cmp.Compare(min(len(want[a]), 1), min(len(want[b]), 1))
+	})
+	for read := 0; len(ids) > 0 && read < maxCheckedCopyBytes; {
+		answer, err := client.pull(ctx, listing.MaxSeq, ids[:min(len(ids), maxPullIDLookup)], maxCopyPageBytes)
+		if err != nil {
+			return err
+		}
+		if len(answer.Objects) == 0 {
+			return errHeadMismatch // all of them changed meanwhile
+		}
+		done := map[string]bool{}
+		for _, object := range answer.Objects {
+			done[object.ID], read = true, read+len(object.Blob)
+			if len(object.Blob) == 0 || want[object.ID] != "" && want[object.ID] == hashBlobHex(object.Blob) {
+				continue // opened when it was sealed
+			}
+			account := &ordinaryAccount{dek: dek}
+			if _, err := account.open(object); err != nil {
+				return e2eeFail(E2EEReasonCopyDamaged)
+			}
+		}
+		ids = slices.DeleteFunc(ids, func(id string) bool { return done[id] })
 	}
 	return nil
 }

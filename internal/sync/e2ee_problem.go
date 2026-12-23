@@ -94,6 +94,16 @@ const (
 	// E2EEReasonSwitchRunning: this device is turning encryption on or off right now.
 	E2EEReasonSwitchRunning E2EEReason = "switch_running"
 
+	// E2EEReasonUnexpectedObjects: the server holds objects in the old format that arrived after the account was encrypted.
+	// E2EEDisableCheckResult.Unexpected is their number; the start needs the user's agreement to delete them.
+	E2EEReasonUnexpectedObjects E2EEReason = "unexpected_objects"
+	// E2EEReasonAccountKeyNeeded: an earlier attempt was given up and is continued, so the user has to enter the account key.
+	E2EEReasonAccountKeyNeeded E2EEReason = "account_key_needed"
+	// E2EEReasonSwitchedByOther: encryption is off, but by another request than the one of this run.
+	E2EEReasonSwitchedByOther E2EEReason = "switched_by_other"
+	// E2EEReasonCopyDamaged: encryption is off, but the server does not return the copy this device made.
+	E2EEReasonCopyDamaged E2EEReason = "copy_damaged"
+
 	// The reasons below belong to the decisions of the user about a stopped account.
 
 	// E2EEReasonAccountChanged: another account is linked than the one the user decided about.
@@ -203,7 +213,7 @@ func e2eeFail(reason E2EEReason) error {
 	case E2EEReasonThrottled:
 		text = msg.T("Too many attempts; try again later")
 	case E2EEReasonSwitchBusy:
-		text = msg.T("Another device is changing the end-to-end encryption of this account right now. Finish or cancel it first.")
+		text = msg.T("Another device is changing the end-to-end encryption of this account right now. Finish it there, or cancel it on any device.")
 	case E2EEReasonSwitchExpired:
 		text = msg.T("This attempt was cancelled or has expired, so the server did not change the encryption of the account. Start again.")
 	case E2EEReasonSwitchMoved:
@@ -218,6 +228,14 @@ func e2eeFail(reason E2EEReason) error {
 		text = msg.T("The typed parts do not match the new account key. Check the key you saved.")
 	case E2EEReasonSwitchRunning:
 		text = msg.T("This device is already changing the end-to-end encryption of the account.")
+	case E2EEReasonUnexpectedObjects:
+		text = msg.T("The server holds changes that an older version of the app or the server stored without end-to-end encryption. Turning encryption off would delete them. Check again to see their number.")
+	case E2EEReasonAccountKeyNeeded:
+		text = msg.T("Enter the account key you saved in the earlier attempt. If you no longer have it, remove the encryption keys from this device and start again.")
+	case E2EEReasonSwitchedByOther:
+		text = msg.T("End-to-end encryption was turned off by another request than this one. The recovery key you just saved may not belong to the account. Confirm the change on this device, then create a new recovery key.")
+	case E2EEReasonCopyDamaged:
+		text = msg.T("End-to-end encryption is off, but the server does not return the data as this device uploaded it. This device keeps its keys. The server keeps the encrypted data for 7 days; do not remove any device until this is solved.")
 	case E2EEReasonAccountChanged:
 		text = msg.T("Another account is linked now, so nothing was changed. Check the account and decide again.")
 	case E2EEReasonNoKeys:

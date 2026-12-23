@@ -52,6 +52,9 @@ type E2EEEnableCheckResult struct {
 	// Unreadable are the objects that stay behind. Each needs the user's decision; E2EEEnableRetired returns the content of
 	// those with a kind.
 	Unreadable []E2EEUnreadable `json:"unreadable"`
+	// Missing are ids of objects this device has synced before and the server no longer lists. The copy is made from what the
+	// server shows, so the user should know when it shows less than it did. This device uploads its own copies again.
+	Missing []string `json:"missing"`
 	// VaultUnprotected: this device stores its keys without a password, so whoever can read its app data can open them. The
 	// user has to know this before turning encryption on.
 	VaultUnprotected bool `json:"vaultUnprotected"`
@@ -102,7 +105,7 @@ func (s *Service) switchStatus(ctx context.Context, target e2eeTarget) (response
 
 // E2EEEnableCheck tells the user what would be copied and what stands in the way.
 func (s *Service) E2EEEnableCheck(ctx context.Context) (E2EEEnableCheckResult, error) {
-	result := E2EEEnableCheckResult{Kinds: map[string]int{}, Unreadable: []E2EEUnreadable{}}
+	result := E2EEEnableCheckResult{Kinds: map[string]int{}, Unreadable: []E2EEUnreadable{}, Missing: []string{}}
 	err := s.switchRun(ctx, func(ctx context.Context) error {
 		target, err := s.ordinaryPlace(ctx)
 		if err != nil {
@@ -121,6 +124,16 @@ func (s *Service) E2EEEnableCheck(ctx context.Context) (E2EEEnableCheckResult, e
 		err = check.catchUp(ctx)
 		result.Kinds = check.counts()
 		result.Unreadable = check.unreadable()
+		if err != nil {
+			return err
+		}
+		known, err := s.engine.syncStateMap(ctx, target.userID)
+		for _, id := range slices.Sorted(maps.Keys(known)) {
+			_, copied := check.copied[id]
+			if _, unread := check.unread[id]; !copied && !unread {
+				result.Missing = append(result.Missing, id)
+			}
+		}
 		return err
 	})
 	var problemErr error
@@ -298,13 +311,25 @@ type E2EEEnableStartRequest struct {
 	Password string           `json:"password,omitempty"`
 	Code     string           `json:"code,omitempty"`
 	GiveUp   []E2EEUnreadable `json:"giveUp,omitempty"`
+	// AccountKey is needed once when E2EEEnablePrepareResult.KeyKept is set: the user has to prove that the key of the
+	// attempt that was given up is still there.
+	AccountKey string `json:"accountKey,omitempty"`
 }
 
 type E2EESwitchResult struct {
 	// Done is set when the account is switched and this device has verified it.
 	Done       bool             `json:"done"`
 	Unreadable []E2EEUnreadable `json:"unreadable"`
-	Problem    *E2EEProblem     `json:"problem,omitempty"`
+	// Copied, LeftOut and Retired count the objects of a finished run; Retired is a part of LeftOut.
+	Copied  int          `json:"copied"`
+	LeftOut int          `json:"leftOut"`
+	Retired int          `json:"retired"`
+	Problem *E2EEProblem `json:"problem,omitempty"`
+}
+
+func (r *E2EESwitchResult) count(c *e2eeCopy) {
+	r.LeftOut, r.Retired = c.leftOut()
+	r.Copied = len(c.copied) - r.LeftOut
 }
 
 func (r *E2EESwitchResult) finish(err error) (E2EESwitchResult, error) {
@@ -343,7 +368,13 @@ func (s *Service) E2EEEnableStart(ctx context.Context, request E2EEEnableStartRe
 		if err != nil {
 			return cryptoFailed(err)
 		}
-		operation, generation, err := s.beginEnable(ctx, target, request)
+		confirmed := false
+		if phase == e2eePhaseCancelled {
+			if confirmed, err = s.keyConfirmed(ctx, target.userID, device.state, request.AccountKey); err != nil {
+				return err
+			}
+		}
+		operation, generation, err := s.beginEnable(ctx, target, request, confirmed)
 		if err != nil {
 			return err
 		}
@@ -361,6 +392,9 @@ func (s *Service) E2EEEnableStart(ctx context.Context, request E2EEEnableStartRe
 				return e2eeFail(E2EEReasonUnreadableObjects)
 			}
 			if err := s.commitEnable(ctx, enable, operation, generation, device); !errors.Is(err, errCopyBehind) {
+				if err == nil {
+					result.count(enable)
+				}
 				return err
 			}
 		}
@@ -368,8 +402,29 @@ func (s *Service) E2EEEnableStart(ctx context.Context, request E2EEEnableStartRe
 	}))
 }
 
+// keyConfirmed makes sure that the user has the account key of the stored log. The log cannot be replaced while the
+// request of the earlier attempt may still take effect, and without its key nobody could recover the account.
+func (s *Service) keyConfirmed(ctx context.Context, userID string, state *e2ee.State, typed string) (bool, error) {
+	operation, err := s.engine.loadE2EEOperation(ctx, userID)
+	if err != nil || operation != nil && operation.KeyConfirmed {
+		return err == nil, err
+	}
+	if strings.TrimSpace(typed) == "" {
+		return false, e2eeFail(E2EEReasonAccountKeyNeeded)
+	}
+	key, err := e2ee.ParseAccountKey(typed)
+	if err != nil {
+		return false, e2eeFail(E2EEReasonInvalidKey)
+	}
+	defer key.Wipe()
+	if !state.MatchesAccountKey(key) {
+		return false, e2eeFail(E2EEReasonWrongKey)
+	}
+	return true, nil
+}
+
 // beginEnable opens the operation on the server, or goes on with the open one, and returns an empty generation.
-func (s *Service) beginEnable(ctx context.Context, target e2eeTarget, request E2EEEnableStartRequest) (operation *e2eeOperation, generation int64, err error) {
+func (s *Service) beginEnable(ctx context.Context, target e2eeTarget, request E2EEEnableStartRequest, keyConfirmed bool) (operation *e2eeOperation, generation int64, err error) {
 	err = s.withLinkedSession(ctx, func(config RemoteConfig, session *remoteSession) error {
 		if err := target.check(config, session); err != nil {
 			return err
@@ -381,11 +436,14 @@ func (s *Service) beginEnable(ctx context.Context, target e2eeTarget, request E2
 		if operation, err = s.engine.loadE2EEOperation(ctx, target.userID); err != nil {
 			return err
 		}
-		if operation == nil || operation.Disable {
-			operation = &e2eeOperation{}
-			if operation.ID, err = newOperationID(); err != nil {
-				return err
+		if operation == nil || operation.Disable || operation.KeyConfirmed != keyConfirmed {
+			if operation == nil || operation.Disable {
+				operation = &e2eeOperation{}
+				if operation.ID, err = newOperationID(); err != nil {
+					return err
+				}
 			}
+			operation.KeyConfirmed = keyConfirmed
 			// Stored first: an operation the server knows can always be continued from here.
 			if err := s.engine.saveE2EEOperation(ctx, target.userID, operation); err != nil {
 				return err
@@ -506,7 +564,11 @@ func (s *Service) E2EESwitchGiveUp(ctx context.Context) (*E2EEProblem, error) {
 			if err := s.E2EESwitchRequest(ctx, e2eePathPrefix+e2eeSwitchCancelPath, E2EESwitchStatusRequest{Protocol: E2EEProtocolVersion}, &answer); err != nil {
 				return err
 			}
-			return s.E2EECancelSwitch(ctx)
+			if err := s.E2EECancelSwitch(ctx); err != nil {
+				return err
+			}
+			// The next attempt asks for the account key.
+			return s.store.SettingDelete(ctx, settingE2EEOperation+s.linkedUser(ctx))
 		}()
 	}
 	return e2eeResult(err)
