@@ -2,6 +2,8 @@ package server
 
 import (
 	"context"
+	"errors"
+	"io"
 	"net/http"
 	"strings"
 	"testing"
@@ -55,6 +57,37 @@ func TestRemoteDesktopWebSocketCarriesBinaryFramesAndTicket(t *testing.T) {
 	// No terminal compression context is negotiated for desktop frames.
 	if err := connection.Close(websocket.StatusNormalClosure, ""); err != nil {
 		t.Fatal(err)
+	}
+}
+
+type endingRemoteDesktop struct{ ended chan error }
+
+func (r endingRemoteDesktop) Serve(_ context.Context, conn remotedesktop.FrameConn, _ remotedesktop.Identity, _ string) error {
+	_, err := conn.ReadFrame()
+	r.ended <- err
+	return err
+}
+
+// The desktop relay takes io.EOF for a viewer that left; a closed tab or a lost network sends no close frame.
+func TestRemoteDesktopWebSocketEndsWithEOF(t *testing.T) {
+	handler := endingRemoteDesktop{ended: make(chan error, 1)}
+	config := testConfig(t, false)
+	config.RemoteDesktop = handler
+	_, httpServer := newTestHTTP(t, config)
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	connection, _, err := websocket.Dial(ctx, strings.Replace(httpServer.URL, "http", "ws", 1)+"/ws/remotedesktop?ticket=abc", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = connection.CloseNow()
+	select {
+	case err := <-handler.ended:
+		if !errors.Is(err, io.EOF) {
+			t.Fatalf("end = %v, want io.EOF", err)
+		}
+	case <-ctx.Done():
+		t.Fatal("the read did not end")
 	}
 }
 

@@ -174,7 +174,7 @@ func (r *shareWSReader) Read(p []byte) (int, error) {
 		}
 		kind, payload, err := r.conn.Read(context.Background())
 		if err != nil {
-			return 0, err
+			return 0, wscompress.EndOfStream(err)
 		}
 		// Viewer input accepts only binary frames; text control frames never enter the terminal byte stream.
 		if kind != websocket.MessageBinary {

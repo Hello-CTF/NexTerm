@@ -217,7 +217,7 @@ func (c *wsConn) Read(p []byte) (int, error) {
 		c.mu.Unlock()
 		messageType, payload, err := c.conn.Read(context.Background())
 		if err != nil {
-			return 0, err
+			return 0, wscompress.EndOfStream(err)
 		}
 		// The bridge byte stream carries only binary frames (supervisor protocol); text control frames (hello_ok
 		// and friends) never enter the byte stream.

@@ -63,9 +63,24 @@ func checkReads(t *testing.T, conn *websocket.Conn, whole []byte) {
 // A compressed client message whose connection ends inside its frame must fail. Taken for the end of the message,
 // the read returns the last chunk still masked, and a bridge forwards those bytes as stream data.
 func TestAcceptedConnRejectsTruncatedCompressedMessage(t *testing.T) {
+	conn, raw := acceptRaw(t, Device)
+	whole := randomPayload(t, 8000)
+	if _, err := raw.Write(deflatedFrame(whole, true)); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := raw.Write(deflatedFrame(randomPayload(t, 8000), true)[:6000]); err != nil {
+		t.Fatal(err)
+	}
+	_ = raw.CloseWrite()
+	checkReads(t, conn, whole)
+}
+
+// acceptRaw upgrades one connection with Upgrade and returns it with the client's TCP connection.
+func acceptRaw(t *testing.T, purpose Purpose) (*websocket.Conn, *net.TCPConn) {
+	t.Helper()
 	conns := make(chan *websocket.Conn, 1)
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		conn, err := Upgrade(w, r, Device, nil)
+		conn, err := Upgrade(w, r, purpose, nil)
 		if err != nil {
 			t.Error(err)
 			close(conns)
@@ -73,12 +88,12 @@ func TestAcceptedConnRejectsTruncatedCompressedMessage(t *testing.T) {
 		}
 		conns <- conn
 	}))
-	defer server.Close()
+	t.Cleanup(server.Close)
 	raw, err := net.Dial("tcp", strings.TrimPrefix(server.URL, "http://"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer func() { _ = raw.Close() }()
+	t.Cleanup(func() { _ = raw.Close() })
 	request := "GET / HTTP/1.1\r\nHost: test\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n" +
 		"Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\nSec-WebSocket-Version: 13\r\n" +
 		"Sec-WebSocket-Extensions: permessage-deflate\r\n\r\n"
@@ -89,23 +104,104 @@ func TestAcceptedConnRejectsTruncatedCompressedMessage(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if response.StatusCode != http.StatusSwitchingProtocols || !strings.Contains(response.Header.Get("Sec-WebSocket-Extensions"), "permessage-deflate") {
+	if response.StatusCode != http.StatusSwitchingProtocols || strings.Contains(response.Header.Get("Sec-WebSocket-Extensions"), "permessage-deflate") != (purpose != Opaque) {
 		t.Fatalf("upgrade = %d %v", response.StatusCode, response.Header)
 	}
 	conn, ok := <-conns
 	if !ok {
 		t.FailNow()
 	}
-	defer conn.CloseNow()
-	whole := randomPayload(t, 8000)
-	if _, err := raw.Write(deflatedFrame(whole, true)); err != nil {
+	t.Cleanup(func() { _ = conn.CloseNow() })
+	return conn, raw.(*net.TCPConn)
+}
+
+// plainFrame is payload as one uncompressed client message.
+func plainFrame(payload []byte) []byte {
+	key := [4]byte{0x5a, 0xc3, 0x96, 0x2f}
+	frame := append(binary.BigEndian.AppendUint16([]byte{0x82, 0x80 | 126}, uint16(len(payload))), key[:]...)
+	for i, b := range payload {
+		frame = append(frame, b^key[i%4])
+	}
+	return frame
+}
+
+// Without compression a connection that ends where the reader starts a new piece also passed for the end of the
+// message.
+func TestAcceptedConnRejectsTruncatedPlainMessage(t *testing.T) {
+	for _, sent := range []int{0, 512, 700} {
+		conn, raw := acceptRaw(t, Opaque)
+		whole, frame := randomPayload(t, 2000), plainFrame(randomPayload(t, 2000))
+		header := len(frame) - 2000
+		if _, err := raw.Write(append(plainFrame(whole), frame[:header+sent]...)); err != nil {
+			t.Fatal(err)
+		}
+		_ = raw.CloseWrite()
+		checkReads(t, conn, whole)
+	}
+}
+
+// A NetConn reads a message in pieces: the piece the connection ended in is still masked and must not be returned.
+func TestNetConnDropsThePieceTheConnectionEndedIn(t *testing.T) {
+	conn, raw := acceptRaw(t, Opaque)
+	sent := randomPayload(t, 2000)
+	frame := plainFrame(sent)
+	if _, err := raw.Write(frame[:len(frame)-300]); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := raw.Write(deflatedFrame(randomPayload(t, 8000), true)[:6000]); err != nil {
-		t.Fatal(err)
+	_ = raw.CloseWrite()
+	stream := NetConn(context.Background(), conn)
+	var got []byte
+	buffer := make([]byte, 500)
+	for {
+		n, err := stream.Read(buffer)
+		got = append(got, buffer[:n]...)
+		if err != nil {
+			if !errors.Is(err, io.EOF) {
+				t.Fatalf("end = %v, want io.EOF", err)
+			}
+			break
+		}
 	}
-	_ = raw.(*net.TCPConn).CloseWrite()
-	checkReads(t, conn, whole)
+	if !bytes.Equal(got, sent[:1500]) {
+		t.Fatalf("read %d bytes, want the 1500 of the complete pieces", len(got))
+	}
+}
+
+// A connection that ends without a close frame is an end of file for stream code, but not a clean one: io.Copy
+// must keep reporting it.
+func TestNetConnEndsWithWrappedEOF(t *testing.T) {
+	for _, purpose := range []Purpose{File, Opaque} {
+		server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			conn, err := Upgrade(w, r, purpose, nil)
+			if err != nil {
+				t.Error(err)
+				return
+			}
+			_ = conn.CloseNow()
+		}))
+		conn, _, err := websocket.Dial(context.Background(), server.URL, Dial(purpose, nil))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := io.Copy(io.Discard, NetConn(context.Background(), conn)); !errors.Is(err, io.EOF) {
+			t.Errorf("purpose %d: end = %v, want an error matching io.EOF", purpose, err)
+		}
+		_ = conn.CloseNow()
+		server.Close()
+	}
+}
+
+func TestUpgradeRefusesAWriterWithoutHijack(t *testing.T) {
+	request := httptest.NewRequest(http.MethodGet, "/", nil)
+	for key, value := range map[string]string{
+		"Connection": "Upgrade", "Upgrade": "websocket", "Sec-WebSocket-Version": "13", "Sec-WebSocket-Key": "dGhlIHNhbXBsZSBub25jZQ==",
+	} {
+		request.Header.Set(key, value)
+	}
+	recorder := httptest.NewRecorder()
+	if _, err := Upgrade(recorder, request, Terminal, nil); err == nil || recorder.Code != http.StatusNotImplemented {
+		t.Fatalf("Upgrade = %v, HTTP %d; want HTTP 501", err, recorder.Code)
+	}
 }
 
 // The same cut in a server's message must fail on the dialing side too: a part of a message is not the message.
@@ -153,6 +249,9 @@ func TestEndErrorHidesEndOfFile(t *testing.T) {
 		if !errors.Is(got, errConnectionEnded) || errors.Is(got, io.EOF) || errors.Is(got, io.ErrUnexpectedEOF) {
 			t.Errorf("endError(%v) = %v", err, got)
 		}
+	}
+	if got := EndOfStream(endError(io.ErrUnexpectedEOF)); !errors.Is(got, io.EOF) {
+		t.Errorf("EndOfStream = %v, want io.EOF", got)
 	}
 	if endError(nil) != nil || endError(net.ErrClosed) != net.ErrClosed {
 		t.Error("endError changed another error")
