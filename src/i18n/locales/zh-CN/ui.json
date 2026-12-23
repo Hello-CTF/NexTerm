@@ -4023,6 +4023,7 @@
   "Open the Releases page": "打开 Releases 页面",
   "Open the global AI workbench to see conversations across all hosts": "打开全局 AI 工作台，查看全部主机的对话",
   "Open the global terminal history in the tools workspace": "在工具工作区打开全局终端历史",
+  "Open the host and choose Check to check it.": "打开主机详情并选择「检查」即可检查。",
   "Open the panel you need from the left sidebar or the jump palette.": "从左侧栏或跳转面板打开所需的面板。",
   "Open the target host from the asset tree first to see its background sessions": "请先从资产树打开目标主机，才能查看它上面的后台会话",
   "Open this asset with NexTerm": "用 NexTerm 打开此资产",

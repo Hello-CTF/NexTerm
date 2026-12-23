@@ -1512,6 +1512,7 @@
   "SSH jump asset \"%s\" must be an SSH asset": "SSH 跳板资产「%s」必须是 SSH 资产",
   "SSH jump asset %s does not exist": "SSH 跳板资产 %s 不存在",
   "SSH jump assets form a cycle: %s": "SSH 跳板资产形成循环: %s",
+  "SSH jump chain diagnostics are unavailable": "SSH 跳板链诊断不可用",
   "SSH jump dialing is not configured": "SSH 跳板拨号未配置",
   "SSH key authentication needs a private key path or a private-key credential": "SSH 私钥认证需要私钥路径或私钥凭据",
   "Safari browser": "Safari 浏览器",

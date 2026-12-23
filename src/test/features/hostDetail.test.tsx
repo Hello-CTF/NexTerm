@@ -340,6 +340,10 @@ describe("host detail page for an asset", () => {
     mountView("a-web");
     await flushUntil(() => text().includes("web-01"));
     expect(section("host-metrics").textContent).toContain("sign in to the jump host");
+    mocks.healthProbe.mockResolvedValue({ batchId: "b", results: [{ assetId: "a-web", reachable: true, latencyMs: 4, status: "transport_error" }] });
+    clickButton(section("host-metrics"), "Check");
+    await flushUntil(() => !!section("host-metrics").textContent?.includes("Recheck"));
+    expect(mocks.healthProbe).toHaveBeenCalledWith(expect.objectContaining({ userStarted: true }));
   });
 
   it("labels databases by why they are listed", async () => {

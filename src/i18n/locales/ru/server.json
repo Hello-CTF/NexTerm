@@ -1512,6 +1512,7 @@
   "SSH jump asset \"%s\" must be an SSH asset": "Промежуточный SSH-ресурс «%s» должен быть SSH-ресурсом",
   "SSH jump asset %s does not exist": "Промежуточный SSH-ресурс %s не существует",
   "SSH jump assets form a cycle: %s": "Промежуточные SSH-ресурсы образуют цикл: %s",
+  "SSH jump chain diagnostics are unavailable": "Диагностика цепочки промежуточных SSH-хостов недоступна",
   "SSH jump dialing is not configured": "Подключение через промежуточный SSH-хост не настроено",
   "SSH key authentication needs a private key path or a private-key credential": "Для аутентификации по ключу SSH нужен путь к закрытому ключу или учётные данные с закрытым ключом",
   "Safari browser": "Браузер Safari",

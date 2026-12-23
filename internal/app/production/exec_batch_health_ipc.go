@@ -216,7 +216,7 @@ func (s *execBatchHealthIPCService) probeDisconnected(ctx context.Context, input
 		timeoutMS = 5000
 	}
 	probed, err := s.probeAssets(ctx, assetProbeBatchRequest{
-		AssetIDs: assetIDs, TimeoutMS: timeoutMS, MaxConcurrent: input.MaxConcurrent,
+		AssetIDs: assetIDs, TimeoutMS: timeoutMS, MaxConcurrent: input.MaxConcurrent, UserStarted: input.UserStarted,
 	})
 	if ctx.Err() != nil {
 		return
@@ -236,6 +236,11 @@ func (s *execBatchHealthIPCService) probeDisconnected(ctx context.Context, input
 		probe, exists := byAsset[result.AssetID]
 		if !exists {
 			result.Error = msg.T("The asset reachability probe returned no result")
+			continue
+		}
+		if probe.Kind == assetProbeNotChecked {
+			result.NotChecked = true
+			result.Error = ""
 			continue
 		}
 		result.Reachable = probe.Reachable

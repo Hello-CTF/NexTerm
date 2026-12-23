@@ -4025,6 +4025,7 @@
   "Open the Releases page": "Releases ページを開く",
   "Open the global AI workbench to see conversations across all hosts": "グローバル AI ワークベンチを開き、全ホストの会話を表示",
   "Open the global terminal history in the tools workspace": "ツールワークスペースで全体のターミナル履歴を開く",
+  "Open the host and choose Check to check it.": "ホストを開いて「確認」を選ぶと確認できます。",
   "Open the panel you need from the left sidebar or the jump palette.": "左サイドバーまたはジャンプパネルから、必要なパネルを開いてください。",
   "Open the target host from the asset tree first to see its background sessions": "まずアセットツリーから対象ホストを開いてください。そうすればそのホストのバックグラウンドセッションを表示できます",
   "Open this asset with NexTerm": "NexTerm でこのアセットを開く",
