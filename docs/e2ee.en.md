@@ -43,7 +43,7 @@ The sign-in password still reaches the server. It no longer opens your data, but
 
 - **In the browser** you can only manage the account: password, two-factor authentication, sessions, devices, and administration for administrators. Terminals, files, the AI assistant, managed devices and shared terminals need the app.
 - **On the server** the scheduled jobs, AI runs and watches of the account no longer run, and MCP access to the account ends.
-- **Everywhere**, new preview links and replay links are refused for an encrypted account, also from the apps. Preview links end at the switch. Replay links made before the switch are encrypted and keep working until they expire. You can still list and revoke them, in the app and in the browser.
+- **Everywhere**, new preview links and replay links are refused for an encrypted account, also from the apps. Preview links end at the switch. Replay links made before the switch are encrypted and keep working until they expire. You can still list and revoke them: all of them on the account page in the browser, and in the app those of a record in the terminal history of that device.
 
 ### What was written before
 
