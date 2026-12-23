@@ -698,8 +698,14 @@ if (typeof window !== "undefined") {
       zeroize(state.dek);
       setCsrfToken(null);
       setWorkspaceClosed(false);
-      useAuth.setState({ user: null, encrypted: false, dek: null, gate: state.status?.auth === "on" ? "login" : "ready", pendingMfa: null, mfaEnrollmentPassword: null });
+      const platform = state.status?.auth === "platform";
+      // "loading" keeps the workspace closed until the account behind the gateway is known again.
+      const gate = state.status?.auth === "on" ? "login" : platform && state.encrypted ? "loading" : "ready";
+      useAuth.setState({ user: null, encrypted: false, dek: null, gate, pendingMfa: null, mfaEnrollmentPassword: null });
       syncPreferenceStore(false);
+      // There is no sign-in form behind the platform's gateway, so a revoked session is replaced by a new one. It also
+      // tells whether the account was revoked because its encryption was turned on or off.
+      if (platform) void state.refresh();
     }
   });
   // The server rejects with mfa_enrollment_required (e.g. policy enabled mid-session): a logged-in unenrolled session switches to the forced enrollment gate.

@@ -316,6 +316,18 @@ describe("signing in to an encrypted account", () => {
     expectNoWorkspaceAccess();
   });
 
+  it("stays on the account page when a platform session ended", async () => {
+    server.auth = "platform";
+    openPage();
+    await flushUntil(() => accountPage() !== null);
+    server.signedIn = false;
+    act(() => void document.dispatchEvent(new Event("visibilitychange")));
+    await flushUntil(() => sentTo("POST /auth/platform-session").length === 2);
+    await flushUntil(() => accountPage() !== null);
+    expect(useAuth.getState().user?.id).toBe("u-1");
+    expectNoWorkspaceAccess();
+  });
+
   it("asks for a new sign-in when the browser was locked", async () => {
     lockApp();
     server.signedIn = true;
@@ -495,6 +507,21 @@ describe("a mode change while the page is open", () => {
     await submitSignIn();
     await flushUntil(() => reloadPage.mock.calls.length > 0);
     expect(sentLines()).not.toContain("GET /auth/dek");
+    expect(workspaceShown()).toBe(false);
+    expectNoKey();
+  });
+
+  it("leaves the workspace when the switch revoked a platform session", async () => {
+    server.mode = "";
+    server.auth = "platform";
+    await openWorkspace();
+    server.mode = "active";
+    server.signedIn = false;
+    await act(async () => {
+      await call("asset_list").catch(() => undefined);
+    });
+    await flushUntil(() => reloadPage.mock.calls.length > 0);
+    expect(sentLines()).toEqual(["POST /rpc", "GET /auth/status", "GET /auth/me", "POST /auth/platform-session"]);
     expect(workspaceShown()).toBe(false);
     expectNoKey();
   });
