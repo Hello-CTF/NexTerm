@@ -1046,6 +1046,9 @@ type Status struct {
 	Ignored map[string]int `json:"ignored,omitempty"`
 	// Encryption is set for an account this device knows as end-to-end encrypted.
 	Encryption E2EEState `json:"encryption,omitempty"`
+	// EncryptionElsewhere are the other addresses of an account whose keys this device holds but does not use for the linked
+	// one, which has the same account id. E2EERejoin tries the keys; E2EEForgetEverywhere removes them.
+	EncryptionElsewhere []E2EEAddress `json:"encryptionElsewhere,omitempty"`
 	// EncryptionServer describes the server while Encryption is E2EEStateRestored, once a round of this process saw it.
 	EncryptionServer *E2EEServerState `json:"encryptionServer,omitempty"`
 }
@@ -1101,6 +1104,9 @@ func (s *Service) Status(ctx context.Context) (Status, error) {
 	}
 	if link.IsConfigured() {
 		status.Encryption = s.engine.encryptionState(ctx, link, session)
+		if records, err := s.engine.loadE2EERecords(ctx); err == nil && status.UserID != "" {
+			status.EncryptionElsewhere = records.keptElsewhere(e2eeLink(RemoteConfig{URL: link.URL, Username: link.Username}), status.UserID)
+		}
 		if session != nil && status.Encryption == E2EEStateRestored {
 			if a, ok := session.accountProtocol.(*encryptedAccount); ok {
 				status.EncryptionServer = a.restoredState()

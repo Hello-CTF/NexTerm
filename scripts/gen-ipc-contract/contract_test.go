@@ -367,7 +367,7 @@ func TestSyncVerticalContracts(t *testing.T) {
 		{name: "sync_e2ee_key_replace", nested: true},
 		{name: "sync_e2ee_pair_cancel"},
 		{name: "sync_e2ee_pair_code", nested: true},
-		{name: "sync_e2ee_pair_confirm"},
+		{name: "sync_e2ee_pair_confirm", nested: true},
 		{name: "sync_e2ee_pair_enter_code", nested: true},
 		{name: "sync_e2ee_pair_poll"},
 		{name: "sync_e2ee_pair_scan", nested: true},

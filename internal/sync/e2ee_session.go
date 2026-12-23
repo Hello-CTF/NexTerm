@@ -111,7 +111,11 @@ func (e *Engine) openEncrypted(ctx context.Context, config RemoteConfig, client 
 func (e *Engine) rememberEncrypted(ctx context.Context, records *e2eeRecords, config RemoteConfig, userID string) (phase e2eePhase, linked bool, err error) {
 	link := e2eeLink(config)
 	if records.excepted(link, userID) {
-		return e2eePhaseActive, false, nil
+		row, err := records.marks[userID].claimRow(link)
+		if err == nil && row != "" {
+			err = e.store.SettingSet(ctx, settingE2EEAccount+userID, row)
+		}
+		return e2eePhaseActive, false, err
 	}
 	if own := records.marks[userID]; own != nil && own.keys && (own.damaged || !own.names(link)) {
 		return e2eePhaseActive, false, nil

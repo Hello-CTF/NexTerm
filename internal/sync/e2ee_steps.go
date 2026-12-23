@@ -3,6 +3,7 @@ package sync
 import (
 	"context"
 	"errors"
+	"fmt"
 	stdsync "sync"
 	"time"
 )
@@ -51,13 +52,14 @@ func (e *Engine) holdOp(ctx context.Context) (func(), error) {
 	return e.opMu.Unlock, nil
 }
 
-// lockStep is lockContext with the user's reason: running out of time here says nothing about the server.
+// errLockWait marks a context error from waiting for a lock: it says nothing about the server.
+var errLockWait = errors.New("sync is still running on this device")
+
 func lockStep(ctx context.Context, mu *stdsync.Mutex) error {
-	err := lockContext(ctx, mu)
-	if errors.Is(err, context.DeadlineExceeded) {
-		return e2eeFail(E2EEReasonSyncing)
+	if err := lockContext(ctx, mu); err != nil {
+		return fmt.Errorf("%w: %w", errLockWait, err)
 	}
-	return err
+	return nil
 }
 
 // flowStep runs fn under pairMu, and under opMu as well when needOp is set or fn asks for it with errNeedOp.

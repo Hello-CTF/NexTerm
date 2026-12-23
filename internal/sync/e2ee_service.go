@@ -24,6 +24,9 @@ func (e *Engine) encryptionState(ctx context.Context, link Link, session *remote
 			if state := a.state(); state != "" {
 				return state
 			}
+			if a.excepted {
+				return E2EEStateNeedsApproval // the keys here are not used for this link
+			}
 		}
 	}
 	records, err := e.loadE2EERecords(ctx)
@@ -169,7 +172,11 @@ func (s *Service) storeKeys(ctx context.Context, config RemoteConfig, session *r
 	}
 	if previous != nil && !own.names(link) && (phase != e2eePhaseActive || !pinContinues(previous.pin, next, false)) {
 		// The keys belong to an account at another address, and the server here only claims its user id.
-		return ipc.NewError(ipc.CodeForbidden, msg.T("This device already holds encryption keys for this account ID at another server address. Link that address and remove its keys first."))
+		others := own.elsewhere(link)
+		if len(others) == 0 { // the memory of the address is damaged
+			return ipc.NewError(ipc.CodeForbidden, msg.T("This device already holds encryption keys for this account ID at another server address. Remove these keys completely first."))
+		}
+		return ipc.NewError(ipc.CodeForbidden, msg.Sprintf("This device already holds encryption keys for this account ID at another server address: %s. Link that address and remove its keys there, or remove these keys completely.", addressText(others)))
 	}
 	if previous != nil && next.resetTokenHash == "" && !replacedKeySince(previous.pin, next.log) {
 		next.resetTokenHash = previous.resetTokenHash
@@ -317,7 +324,7 @@ func (s *Service) E2EESwitchRequest(ctx context.Context, path string, request, r
 			return err
 		}
 		if records.phase(e2eeLink(config), session.userID) != e2eePhaseSwitching {
-			return ipc.NewError(ipc.CodeBadParam, msg.T("End-to-end encryption is not being turned on for this account"))
+			return records.notSwitching(e2eeLink(config), session.userID)
 		}
 		return a.client.api(ctx, http.MethodPost, path, request, response)
 	})
@@ -356,7 +363,7 @@ func (s *Service) E2EECancelSwitch(ctx context.Context) error {
 			return err
 		}
 		if records.phase(e2eeLink(config), session.userID) != e2eePhaseSwitching {
-			return ipc.NewError(ipc.CodeBadParam, msg.T("End-to-end encryption is not being turned on for this account"))
+			return records.notSwitching(e2eeLink(config), session.userID)
 		}
 		rows, err := records.markRows(e2eeLink(config), session.userID, e2eePhaseCancelled)
 		if err != nil {
@@ -602,10 +609,11 @@ func (e *Engine) forgetE2EE(ctx context.Context, config RemoteConfig, everywhere
 			rows[settingE2EEAccount+mark.UserID] = row
 			continue
 		}
-		if err := e.resetSyncProgress(ctx, mark.UserID); err != nil {
+		gone, err := e.dropMark(ctx, records, mark, link, rows)
+		if err != nil {
 			return err
 		}
-		removed = append(removed, append(e2eeKeyRows(mark.UserID), settingE2EEAccount+mark.UserID)...)
+		removed = append(removed, gone...)
 	}
 	if len(rows)+len(removed) == 0 {
 		return ipc.NewError(ipc.CodeNotFound, msg.T("This device holds no encryption keys for this account"))

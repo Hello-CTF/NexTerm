@@ -307,6 +307,24 @@ func TestConfirmationNamesItsFlow(t *testing.T) {
 	expectPair(t, "done", "")(first.E2EEPairEnterCode(ctx, first.flow, code))
 }
 
+// Giving up a typed key after the answer to its entry was lost names the device that may be listed now.
+func TestCancelledTypedKeyNamesItsDevice(t *testing.T) {
+	ctx := context.Background()
+	w := newApprovalWorld(t)
+	w.firstApp(t)
+	joiner := w.app(t, "alice")
+	check, err := joiner.E2EEKeyJoinCheck(ctx, w.key.Text())
+	if err != nil || check.Problem != nil {
+		t.Fatalf("check = %+v, %v", check.Problem, err)
+	}
+	w.loseCommit(t, true)
+	if result, err := joiner.E2EEKeyJoinConfirm(ctx, check.ID, ""); err != nil || result.Problem == nil {
+		t.Fatalf("confirm = %+v, %v", result, err)
+	}
+	expectMember(t, need(joiner.E2EEKeyJoinCancel(ctx)), "unconfirmed", w.newestMember(t))
+	expectReason(t, "")(joiner.E2EEKeyJoinCancel(ctx))
+}
+
 // The answer to a removal gets lost; doing it again succeeds, also in an app that started again.
 func TestRemovalIsRepeatedAfterALostAnswer(t *testing.T) {
 	ctx := context.Background()
@@ -355,6 +373,17 @@ func TestResetPasswordTakesTheAddressAsTyped(t *testing.T) {
 	w := newApprovalWorld(t)
 	w.firstApp(t)
 	app := w.app(t, "bob")
+	w.server.accountThrottle.login = account.NewLoginThrottle()
+	// Without a scheme the address means HTTPS, which this server does not speak: the attempt fails on the connection.
+	bare := syncservice.E2EEResetPasswordRequest{URL: strings.TrimPrefix(w.url, "http://"), Username: "alice", AccountKey: w.key.Text(), NewPassword: "another-password-1"}
+	if result, err := app.E2EEResetPassword(context.Background(), bare); err != nil || reasonOf(result.Problem) != "offline" {
+		t.Fatalf("reset without a scheme = %+v, %v", result.Problem, err)
+	}
+	blank := bare
+	blank.URL, blank.Username = " ", " "
+	if result, err := app.E2EEResetPassword(context.Background(), blank); err != nil || result.Reset || need(app.LinkGet(context.Background())).Username != "bob" {
+		t.Fatalf("reset with blanks = %+v, %v", result, err) // it means the linked account, which has another key
+	}
 	w.server.accountThrottle.login = account.NewLoginThrottle()
 	result, err := app.E2EEResetPassword(context.Background(), syncservice.E2EEResetPasswordRequest{
 		URL: " " + w.url + " ", Username: " alice ", AccountKey: w.key.Text(), NewPassword: "another-password-1"})

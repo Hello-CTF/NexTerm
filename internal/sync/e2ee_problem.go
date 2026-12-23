@@ -174,6 +174,8 @@ func e2eeProblemOf(err error) *E2EEProblem {
 		return found
 	case errors.As(err, &unanswered):
 		return problem(E2EEReasonUnconfirmed, msg.T("The answer of the server was lost, so it is not known whether the change took effect. Try again to find out, and keep both account keys until then."))
+	case errors.Is(err, errLockWait) && errors.Is(err, context.DeadlineExceeded):
+		return e2eeProblemOf(e2eeFail(E2EEReasonSyncing))
 	case paused:
 		return problem(E2EEReasonVaultLocked, ipc.NormalizeError(err).Message)
 	case e2eeStateOf(err) != "":

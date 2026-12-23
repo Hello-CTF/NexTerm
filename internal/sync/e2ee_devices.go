@@ -333,9 +333,11 @@ func parseTypedKey(typed string) (*e2ee.AccountKey, error) {
 type e2eeKeyJoin struct {
 	id string
 	e2eeTarget
-	key     *e2ee.AccountKey
-	device  *e2ee.Device
-	shown   e2ee.Point
+	key    *e2ee.AccountKey
+	device *e2ee.Device
+	shown  e2ee.Point
+	// sent is set before the entry that adds the device is sent.
+	sent    bool
 	expires time.Time
 	timer   *time.Timer
 }
@@ -509,14 +511,20 @@ func (j *e2eeKeyJoin) add(ctx context.Context, a *encryptedAccount, answer *e2ee
 	if err != nil {
 		return cryptoFailed(err)
 	}
+	j.sent = true
 	var response E2EECommitResponse
 	return e2eePost(ctx, a.client, "commit", E2EECommitRequest{Protocol: E2EEProtocolVersion, Generation: answer.last.Generation, Log: [][]byte{change.Entry}}, &response)
 }
 
-// E2EEKeyJoinCancel forgets a typed key that was not used.
+// E2EEKeyJoinCancel forgets the typed key. When the answer to adding this device was lost, it reports
+// E2EEReasonUnconfirmed with the member id: the account may list a device whose keys are gone now.
 func (s *Service) E2EEKeyJoinCancel(ctx context.Context) (*E2EEProblem, error) {
 	return e2eeResult(s.flowStep(ctx, e2eePairStepTimeout, false, func(context.Context) error {
+		join := s.keyJoin
 		s.dropKeyJoin()
+		if join != nil && join.sent {
+			return approvalUnknown(join.device.ID())
+		}
 		return nil
 	}))
 }
@@ -546,6 +554,7 @@ func (s *Service) E2EEResetPassword(ctx context.Context, request E2EEResetPasswo
 	if err := s.requireDesktop(); err != nil {
 		return result, err
 	}
+	request.URL, request.Username = linkURLWithScheme(request.URL), strings.TrimSpace(request.Username)
 	patch := LinkPatch{Password: &request.NewPassword}
 	err := func() error {
 		key, err := parseTypedKey(request.AccountKey)
@@ -567,11 +576,9 @@ func (s *Service) E2EEResetPassword(ctx context.Context, request E2EEResetPasswo
 			return err
 		}
 		if request.URL != "" {
-			request.URL = linkURLWithScheme(request.URL)
 			patch.URL = &request.URL
 		}
 		if request.Username != "" {
-			request.Username = strings.TrimSpace(request.Username)
 			patch.Username = &request.Username
 		}
 		config.URL, config.Username = cmp.Or(request.URL, config.URL), cmp.Or(request.Username, config.Username)

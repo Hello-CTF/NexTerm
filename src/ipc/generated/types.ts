@@ -1146,8 +1146,14 @@ export type E2EEActionResult = {
   problem?: E2EEProblem | null;
 };
 
+export type E2EEAddress = {
+  url: string;
+  username: string;
+};
+
 export type E2EEDeviceRemoveRequest = {
   memberId: string;
+  seenMemberIds: string[];
   keyId?: string;
   keepAccountKey?: boolean;
 };
@@ -1182,6 +1188,7 @@ export type E2EEKeyReplaceRequest = {
 export type E2EEMember = {
   id: string;
   label: string;
+  fingerprint: string;
   thisDevice: boolean;
   sessions: number;
   lastSeenAt?: number;
@@ -1198,7 +1205,12 @@ export type E2EEPairCodeRequest = {
   label?: string;
 };
 
+export type E2EEPairConfirmRequest = {
+  id: string;
+};
+
 export type E2EEPairEnterCodeRequest = {
+  id: string;
   code: string;
 };
 
@@ -1222,6 +1234,8 @@ export type E2EEPairing = {
   approver: boolean;
   state: string;
   label?: string;
+  fingerprint?: string;
+  nameTaken?: boolean;
   code?: string;
   attemptsLeft?: number;
   expiresInMs: number;
@@ -1232,6 +1246,7 @@ export type E2EEProblem = {
   reason: string;
   state?: string;
   message: string;
+  memberId?: string;
 };
 
 export type E2EERequestIDRequest = {
@@ -4150,6 +4165,7 @@ export type Status = {
   vaultLocked: boolean;
   ignored?: Record<string, number>;
   encryption?: string;
+  encryptionElsewhere?: E2EEAddress[];
   encryptionServer?: E2EEServerState | null;
 };
 
