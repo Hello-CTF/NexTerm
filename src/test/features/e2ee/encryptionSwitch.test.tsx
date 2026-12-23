@@ -713,6 +713,21 @@ describe("turning encryption off", () => {
     expect(mocks.api.disableStart.mock.calls[1][0]).toMatchObject({ discardUnexpected: 3 });
   });
 
+  it("counts objects that are not encrypted on the card, and names no way to delete them alone", async () => {
+    mocks.api.switchStatus.mockResolvedValue({ phase: "", started: false, disable: false, mode: "active", unexpected: 3 });
+    await mountCard("active");
+    const notice = document.querySelector('[data-testid="unexpected-objects"]')!;
+    expect(notice.textContent).toContain("not end-to-end encrypted: 3.");
+    expect(notice.textContent).toContain("only when you turn encryption off");
+    expect(notice.querySelector("button")).toBeNull();
+  });
+
+  it("says nothing about such objects when there are none", async () => {
+    mocks.api.switchStatus.mockResolvedValue({ phase: "", started: false, disable: false, mode: "active" });
+    await mountCard("active");
+    expect(document.querySelector('[data-testid="unexpected-objects"]')).toBeNull();
+  });
+
   it("asks what became of an earlier request before it creates another recovery key", async () => {
     mocks.api.switchStatus.mockResolvedValue(LOST_ANSWER);
     mocks.api.switchResume.mockResolvedValue(answer("still_encrypted"));

@@ -6992,6 +6992,7 @@
   "The server has no server-side apply; the change is sent as a merge patch": "Le serveur ne prend pas en charge l’application côté serveur ; la modification est envoyée en correctif de fusion",
   "The server has not answered this clearly yet. Try again later, or give up.": "Le serveur n'a pas encore répondu clairement. Réessayez plus tard ou abandonnez.",
   "The server has turned off direct connections": "Le serveur a désactivé les connexions directes",
+  "The server holds objects of this account that are not end-to-end encrypted: {n}. That happens when the server ran an older version of NexTerm for a while and an older app synced with it.": "Le serveur contient des objets de ce compte qui ne sont pas chiffrés de bout en bout : {n}. Cela arrive lorsque le serveur a exécuté pendant un temps une ancienne version de NexTerm et qu'une ancienne application s'est synchronisée avec lui.",
   "The server layout is kept. This device will not write the account layout for now.": "La disposition du serveur est conservée ; cet appareil n'écrit pas pour l'instant la disposition du compte",
   "The server may have kept the copy it received. If you do not trust it, replace the account key now. Then change your sign-in password and the passwords and keys stored in the account.": "Le serveur a peut-être gardé la copie reçue. Si vous ne lui faites pas confiance, remplacez la clé du compte maintenant. Changez ensuite votre mot de passe de connexion ainsi que les mots de passe et les clés stockés dans le compte.",
   "The server no longer lists items that this device has synced before ({n}). If you or another device deleted them, all is well. If not, ask whoever runs the server before you continue. This device uploads its own copies again.": "Le serveur n'affiche plus certains éléments que cet appareil a déjà synchronisés ({n}). Si vous ou un autre appareil les avez supprimés, tout va bien. Sinon, interrogez la personne qui gère le serveur avant de continuer. Cet appareil envoie de nouveau ses propres copies.",
@@ -7580,6 +7581,7 @@
     "other": "{count} commandes rapides enregistrées au maximum."
   },
   "Update": "Mettre à jour",
+  "Update NexTerm on the server and on all your devices, so that no more are added. NexTerm deletes these objects only when you turn encryption off, and then the server can read all your synced data. If you do not want that, you can leave them there, but change the passwords and keys that you saved at that time.": "Mettez à jour NexTerm sur le serveur et sur tous vos appareils, afin qu'aucun autre ne s'ajoute. NexTerm ne supprime ces objets que lorsque vous désactivez le chiffrement, et le serveur peut alors lire toutes vos données synchronisées. Si vous ne le souhaitez pas, vous pouvez les y laisser, mais changez les mots de passe et les clés que vous avez enregistrés à cette période.",
   "Update NexTerm on this device.": "Mettez à jour NexTerm sur cet appareil.",
   "Update available": "Mise à jour disponible",
   "Update available · cannot be installed": "Mise à jour disponible · installation impossible",
@@ -7879,6 +7881,7 @@
   "While recording, the audio is relayed in real time through your NexTerm server to {destination}. It is not saved to disk or logs.": "Pendant l'enregistrement, votre serveur NexTerm transmet l'audio en temps réel à {destination}. Il n'est enregistré ni sur le disque ni dans les journaux.",
   "While the change runs, your devices can read the synced data but not change it. You need the sign-in password and, if the account uses one, a two-factor code.": "Pendant l'opération, vos appareils peuvent lire les données synchronisées, mais pas les modifier. Il vous faut le mot de passe de connexion et, si le compte en utilise un, un code à deux facteurs.",
   "Whoever has this key can read all synced data of this account. Type it only in the NexTerm app.": "Quiconque possède cette clé peut lire toutes les données synchronisées de ce compte. Saisissez-la uniquement dans l'application NexTerm.",
+  "Whoever runs the server can read them. Your devices do not use them, so a change made at that time may be missing here: make it again.": "La personne qui gère le serveur peut les lire. Vos appareils ne les utilisent pas ; une modification faite à cette période peut donc manquer ici : refaites-la.",
   "Whole word": "Mot entier",
   "Width": "Largeur",
   "Wildcard Host not imported as a host": "Host générique non importé seul",

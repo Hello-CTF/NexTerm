@@ -7020,6 +7020,7 @@
   "The server has no server-side apply; the change is sent as a merge patch": "Сервер не поддерживает серверное применение; изменение отправляется как merge-патч",
   "The server has not answered this clearly yet. Try again later, or give up.": "Сервер пока не дал ясного ответа. Повторите попытку позже или откажитесь.",
   "The server has turned off direct connections": "На сервере прямые подключения выключены",
+  "The server holds objects of this account that are not end-to-end encrypted: {n}. That happens when the server ran an older version of NexTerm for a while and an older app synced with it.": "На сервере есть объекты этой учётной записи без сквозного шифрования: {n}. Так бывает, если на сервере некоторое время работала старая версия NexTerm и с ним синхронизировалось старое приложение.",
   "The server layout is kept. This device will not write the account layout for now.": "Макет на сервере сохранён, это устройство пока не записывает макет учётной записи",
   "The server may have kept the copy it received. If you do not trust it, replace the account key now. Then change your sign-in password and the passwords and keys stored in the account.": "Сервер мог сохранить полученную копию. Если вы ему не доверяете, замените ключ учётной записи сейчас. Затем смените пароль для входа, а также пароли и ключи, хранящиеся в учётной записи.",
   "The server no longer lists items that this device has synced before ({n}). If you or another device deleted them, all is well. If not, ask whoever runs the server before you continue. This device uploads its own copies again.": "Сервер больше не показывает элементы, которые это устройство раньше синхронизировало ({n}). Если их удалили вы или другое устройство, всё в порядке. Если нет, спросите того, кто управляет сервером, прежде чем продолжать. Это устройство снова отправит свои копии.",
@@ -7622,6 +7623,7 @@
     "other": "Можно сохранить не более {count} быстрых команд."
   },
   "Update": "Обновить",
+  "Update NexTerm on the server and on all your devices, so that no more are added. NexTerm deletes these objects only when you turn encryption off, and then the server can read all your synced data. If you do not want that, you can leave them there, but change the passwords and keys that you saved at that time.": "Обновите NexTerm на сервере и на всех своих устройствах, чтобы таких объектов не стало больше. NexTerm удаляет эти объекты только при выключении шифрования, а после этого сервер может читать все ваши синхронизированные данные. Если вы этого не хотите, их можно оставить, но смените пароли и ключи, которые вы сохранили в то время.",
   "Update NexTerm on this device.": "Обновите NexTerm на этом устройстве.",
   "Update available": "Доступно обновление",
   "Update available · cannot be installed": "Есть обновление · установка недоступна",
@@ -7922,6 +7924,7 @@
   "While recording, the audio is relayed in real time through your NexTerm server to {destination}. It is not saved to disk or logs.": "Во время записи звук в реальном времени пересылается через ваш сервер NexTerm в {destination}; он не сохраняется на диск и в журналы.",
   "While the change runs, your devices can read the synced data but not change it. You need the sign-in password and, if the account uses one, a two-factor code.": "Во время изменения ваши устройства могут читать синхронизируемые данные, но не изменять их. Понадобится пароль для входа и, если он используется, код двухфакторной аутентификации.",
   "Whoever has this key can read all synced data of this account. Type it only in the NexTerm app.": "Тот, у кого есть этот ключ, может прочитать все синхронизированные данные учётной записи. Вводите его только в приложении NexTerm.",
+  "Whoever runs the server can read them. Your devices do not use them, so a change made at that time may be missing here: make it again.": "Тот, кто управляет сервером, может их прочитать. Ваши устройства их не используют, поэтому изменения, сделанные в то время, могут здесь отсутствовать: внесите их ещё раз.",
   "Whole word": "Целое слово",
   "Width": "Ширина",
   "Wildcard Host not imported as a host": "Шаблонный Host не импортируется отдельно",
