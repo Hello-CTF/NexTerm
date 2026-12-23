@@ -2276,6 +2276,22 @@ export const ipcContractManifest = {
       input: { go: "github.com/Hello-CTF/NexTerm/internal/app/production.productionSettingsUpdateRequest", ts: "ProductionSettingsUpdateRequest" },
       output: { go: "github.com/Hello-CTF/NexTerm/internal/app/production.productionSettingsDTO", ts: "ProductionSettingsDTO" },
     },
+    "qr_open_settings": {
+      scope: "qr-scan",
+      nested: false,
+      channel: false,
+      stream: "none",
+      input: { go: "struct{}", ts: "Record<string, never>" },
+      output: { go: "bool", ts: "boolean" },
+    },
+    "qr_scan": {
+      scope: "qr-scan",
+      nested: false,
+      channel: false,
+      stream: "none",
+      input: { go: "github.com/Hello-CTF/NexTerm/internal/qrscan.Labels", ts: "QrScanLabels" },
+      output: { go: "github.com/Hello-CTF/NexTerm/internal/qrscan.Result", ts: "QrScanAnswer" },
+    },
     "redis_command": {
       scope: "redis",
       nested: false,
@@ -5076,6 +5092,14 @@ export interface IPCCommandTypeMap {
   "production_settings_set": {
     input: contractTypes.ProductionSettingsUpdateRequest;
     output: contractTypes.ProductionSettingsDTO;
+  };
+  "qr_open_settings": {
+    input: Record<string, never>;
+    output: boolean;
+  };
+  "qr_scan": {
+    input: contractTypes.QrScanLabels;
+    output: contractTypes.QrScanAnswer;
   };
   "redis_command": {
     input: contractTypes.RedisCommandRequest;

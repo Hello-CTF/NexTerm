@@ -1772,6 +1772,18 @@
       "channel": false,
       "stream": "none"
     },
+    "qr_open_settings": {
+      "scope": "qr-scan",
+      "nested": false,
+      "channel": false,
+      "stream": "none"
+    },
+    "qr_scan": {
+      "scope": "qr-scan",
+      "nested": false,
+      "channel": false,
+      "stream": "none"
+    },
     "redis_command": {
       "scope": "redis",
       "nested": false,

@@ -27,6 +27,7 @@ var contractScopes = []scopeSpec{
 		"open_external_url"}},
 	{name: "update", commands: []string{"app_update_check", "app_update_install", "app_update_state", "app_restart", "app_update_channel_get", "app_update_channel_set"}},
 	{name: "biometric", commands: []string{"biometric_status", "biometric_unlock", "biometric_enable", "biometric_disable"}},
+	{name: "qr-scan", commands: []string{"qr_scan", "qr_open_settings"}},
 	{name: "host-share", prefixes: []string{"host_share_"}},
 	{name: "exec-batch", prefixes: []string{"exec_batch_"}},
 	{name: "target-set", prefixes: []string{"target_set_"}},
