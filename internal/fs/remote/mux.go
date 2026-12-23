@@ -96,11 +96,21 @@ type Mux struct {
 
 	mu      sync.Mutex
 	session *yamux.Session
+	// opening is the attempt to connect that runs now, or nil.
+	opening *muxOpening
 	closed  bool
 }
 
+// muxOpening is one attempt to connect the channel, shared by the operations waiting for it.
+type muxOpening struct {
+	done   chan struct{}
+	err    error
+	cancel context.CancelFunc
+}
+
 // NewMux returns a Mux over the channels dial opens. dial's ctx only bounds
-// opening the channel; the channel must outlive it.
+// opening the channel; the channel must outlive it. That ctx does not end with
+// the operation that asked first: on a slow path the next one finds the channel.
 func NewMux(dial func(ctx context.Context) (net.Conn, error)) *Mux {
 	return &Mux{dial: dial}
 }
@@ -109,25 +119,63 @@ var errMuxClosed = errors.New("file channel closed")
 
 // Open returns a new stream for one operation.
 func (m *Mux) Open(ctx context.Context) (net.Conn, error) {
+	for {
+		if err := ctx.Err(); err != nil {
+			return nil, err
+		}
+		stream, opening, err := m.openStream(ctx)
+		if opening == nil {
+			return stream, err
+		}
+		select {
+		case <-opening.done:
+			if opening.err != nil {
+				return nil, opening.err
+			}
+		case <-ctx.Done():
+			return nil, ctx.Err()
+		}
+	}
+}
+
+// openStream opens a stream on the connected channel, or returns the attempt to connect it, which it starts if none runs.
+func (m *Mux) openStream(ctx context.Context) (net.Conn, *muxOpening, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	if m.closed {
-		return nil, errMuxClosed
+		return nil, nil, errMuxClosed
 	}
 	if m.session == nil || m.session.IsClosed() {
-		session, err := m.connect(ctx)
-		if err != nil {
-			return nil, err
+		if m.opening == nil {
+			dialCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), connectTimeout)
+			m.opening = &muxOpening{done: make(chan struct{}), cancel: cancel}
+			go m.open(dialCtx, m.opening)
 		}
-		m.session = session
+		return nil, m.opening, nil
 	}
 	stream, err := m.session.OpenStream()
 	if err != nil {
 		_ = m.session.Close()
 		m.session = nil
-		return nil, fmt.Errorf("open file channel stream: %w", err)
+		return nil, nil, fmt.Errorf("open file channel stream: %w", err)
 	}
-	return stream, nil
+	return stream, nil, nil
+}
+
+func (m *Mux) open(ctx context.Context, opening *muxOpening) {
+	defer opening.cancel()
+	session, err := m.connect(ctx)
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.closed {
+		if session != nil {
+			_ = session.Close()
+		}
+		session, err = nil, errMuxClosed
+	}
+	m.session, m.opening = session, nil
+	opening.err = err
+	close(opening.done)
 }
 
 // Ready reports whether the channel is connected now.
@@ -210,6 +258,9 @@ func (m *Mux) Close() error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	m.closed = true
+	if m.opening != nil {
+		m.opening.cancel()
+	}
 	if m.session != nil {
 		_ = m.session.Close()
 		m.session = nil

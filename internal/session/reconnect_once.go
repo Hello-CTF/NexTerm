@@ -93,7 +93,7 @@ func (m *Manager) beginReconnectOnce(ctx context.Context, id string) (*Session, 
 	oldCancel()
 	closeChannels(channels)
 	if oldTransport != nil {
-		_ = oldTransport.Close()
+		_ = m.closeTransport(oldTransport)
 	}
 	m.emit(context.Background(), TopicSessionStatus, reconnectingEvent)
 	m.transcriptEnded(session)

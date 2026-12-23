@@ -1,10 +1,8 @@
 package diagcapture
 
 import (
-	"archive/zip"
 	"errors"
 	"fmt"
-	"io"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -120,67 +118,4 @@ func ResolveArchive(paths platform.Paths, file string) (string, error) {
 		return "", errors.New("archive is not a plain file")
 	}
 	return candidate, nil
-}
-
-// Pack zips a capture folder into <root>/<name>.zip and returns the archive path.
-func Pack(paths platform.Paths, dir string) (string, error) {
-	src, err := ResolveCapture(paths, dir)
-	if err != nil {
-		return "", err
-	}
-	target := src + ".zip"
-	// A unique temp name keeps concurrent packs of the same capture from corrupting each other.
-	out, err := os.CreateTemp(filepath.Dir(target), filepath.Base(target)+".*.tmp")
-	if err != nil {
-		return "", err
-	}
-	tmp := out.Name()
-	zw := zip.NewWriter(out)
-	base := filepath.Base(src)
-	walkErr := filepath.WalkDir(src, func(path string, d fs.DirEntry, err error) error {
-		if err != nil {
-			return err
-		}
-		if d.IsDir() || !d.Type().IsRegular() {
-			return nil
-		}
-		rel, err := filepath.Rel(src, path)
-		if err != nil {
-			return err
-		}
-		info, err := d.Info()
-		if err != nil {
-			return err
-		}
-		header, err := zip.FileInfoHeader(info)
-		if err != nil {
-			return err
-		}
-		header.Name = base + "/" + filepath.ToSlash(rel)
-		header.Method = zip.Deflate
-		w, err := zw.CreateHeader(header)
-		if err != nil {
-			return err
-		}
-		f, err := os.Open(path)
-		if err != nil {
-			return err
-		}
-		defer f.Close()
-		_, err = io.Copy(w, f)
-		return err
-	})
-	closeErr := zw.Close()
-	if err := out.Close(); closeErr == nil {
-		closeErr = err
-	}
-	if walkErr != nil || closeErr != nil {
-		_ = os.Remove(tmp)
-		return "", errors.Join(walkErr, closeErr)
-	}
-	if err := os.Rename(tmp, target); err != nil {
-		_ = os.Remove(tmp)
-		return "", err
-	}
-	return target, nil
 }

@@ -716,6 +716,10 @@ func (w *transcriptWriter) flushPending(period *transcriptPeriod) {
 	} else {
 		if w.keyframer != nil {
 			w.keyframer.chunks(period.writeCtx, period.transcriptID, period.pending)
+			if period.capped {
+				// Nothing follows, so the modelled screen need not wait for the terminal to close.
+				w.keyframer.control(period.transcriptID, false)
+			}
 		}
 		period.batches++
 		period.flushedChunks += int64(chunks)

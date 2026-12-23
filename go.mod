@@ -25,6 +25,7 @@ require (
 	github.com/gomlx/compute v0.1.45
 	github.com/gomlx/gomlx v0.28.52
 	github.com/gomlx/onnx-gomlx v0.5.49
+	github.com/google/pprof v0.0.0-20261016150608-1facf8f91b50
 	github.com/hashicorp/yamux v0.1.2
 	github.com/jackc/pgx/v5 v5.13.0
 	github.com/jcmturner/gofork v1.7.6

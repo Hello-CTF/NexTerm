@@ -62,6 +62,7 @@ import { AppLockCard } from "./AppLockCard";
 import { AppearanceCard } from "./AppearanceCard";
 import { LocalHelperSettings } from "./LocalHelperSettings";
 import { NotificationSettings } from "../inbox/NotificationSettings";
+import { usePageVisible } from "../../ui/usePageVisible";
 import { LocalHelperExposureSettings } from "./LocalHelperExposureSettings";
 import { KnownHostsCard } from "./KnownHostsCard";
 import { MemoryCard } from "./MemoryCard";
@@ -230,6 +231,7 @@ function saveNavOpen(open: boolean): void {
 
 export function SettingsView({ active = true }: { active?: boolean }) {
   const inputPrefs = useInputPrefs();
+  const pageVisible = usePageVisible();
   const showLinkOpenMode = !isMobileShell();
   const pushToast = useUi((s) => s.pushToast);
   const terminalOsc52 = useUi((s) => s.terminalOsc52);
@@ -499,6 +501,9 @@ export function SettingsView({ active = true }: { active?: boolean }) {
       if (frame !== null) cancelAnimationFrame(frame);
     };
   }, [group]);
+
+  // The pane and every group stay mounted while hidden; costly cards of this group rest then.
+  const accountShown = active && pageVisible && group === "account";
 
   return (
     <div className="nx-pane nx-settings-view h-full" onKeyDown={onViewKeyDown}>
@@ -1076,8 +1081,8 @@ export function SettingsView({ active = true }: { active?: boolean }) {
         </div>
         <div className="nx-settings-group flex flex-col gap-4" hidden={group !== "account"} data-settings-group="account">
         <div id="settings-account" className="flex scroll-mt-12 flex-col gap-4">
-          <SyncCard />
-          <LocalHelperExposureSettings />
+          <SyncCard visible={accountShown} />
+          <LocalHelperExposureSettings visible={accountShown} />
           {!DESKTOP && <McpServerCard />}
           {!DESKTOP && <McpAdminCard />}
         </div>

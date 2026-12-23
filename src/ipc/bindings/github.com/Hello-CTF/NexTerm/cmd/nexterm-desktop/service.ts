@@ -22,6 +22,14 @@ export function ConsumeDeepLinks(): $CancellablePromise<string[] | null> {
 }
 
 /**
+ * StartPage announces a new load of the app page before it opens a channel. reason names the reload the interface
+ * started, "" when it started none.
+ */
+export function StartPage(epoch: string, reason: string): $CancellablePromise<void> {
+    return $Call.ByID(2616235956, epoch, reason);
+}
+
+/**
  * StreamRequest serves one request of the Wails stream transport for a page whose own requests cannot carry it, which is
  * the case on Android only.
  */

@@ -12,13 +12,14 @@ type cycleCache struct {
 	mu       sync.Mutex
 	path     map[string][]string
 	probes   map[string]error
+	reported map[string]bool
 	disabled bool
 }
 
 type cycleCacheContextKey struct{}
 
 func withCycleCache(ctx context.Context) context.Context {
-	return context.WithValue(ctx, cycleCacheContextKey{}, &cycleCache{path: map[string][]string{}, probes: map[string]error{}})
+	return context.WithValue(ctx, cycleCacheContextKey{}, &cycleCache{path: map[string][]string{}, probes: map[string]error{}, reported: map[string]bool{}})
 }
 
 // cycleCacheFrom returns a cache that remembers nothing when ctx carries none.
@@ -74,4 +75,18 @@ func (c *cycleCache) forgetProbe(binary string) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	delete(c.probes, binary)
+}
+
+// firstReport says whether this cycle has not reported key yet; without a cache every report counts as the first.
+func (c *cycleCache) firstReport(key string) bool {
+	if c.disabled {
+		return true
+	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.reported[key] {
+		return false
+	}
+	c.reported[key] = true
+	return true
 }

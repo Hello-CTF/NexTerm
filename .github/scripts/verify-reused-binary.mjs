@@ -6,6 +6,7 @@ import { fileURLToPath } from "node:url";
 import { readHostHelperProtocolMetadata } from "./helper-metadata.mjs";
 import { helperTarget } from "./helper-matrix.mjs";
 import { agentManifestKeyProblems, minisignPublicKeyDigest, normalizeMinisignPublicKey } from "../../scripts/lib/release-signing.mjs";
+import { requiredSignatureProblems } from "../../scripts/lib/macos-signing.mjs";
 import { binaryManifestProblems, helperMetadataManifestProblems, loadManifest } from "../../scripts/lib/build-manifest.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
@@ -45,6 +46,7 @@ if (id.startsWith("helper-")) {
   }
   problems.push(...helperMetadataManifestProblems({ manifest, goos, goarch, protocol: expected.protocol }));
 }
+problems.push(...requiredSignatureProblems({ file, kind: id.split("-")[0], goos }));
 if (problems.length) die(`reused binary manifest validation failed:\n${problems.map((problem) => `  - ${problem}`).join("\n")}`);
 if (id.startsWith("helper-") && manifest.binary_metadata_verified === false) {
   console.warn(`${id}: untested cross-compiled helper; metadata not-run; sha256:${manifest.artifact.sha256}`);

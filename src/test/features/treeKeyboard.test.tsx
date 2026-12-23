@@ -532,7 +532,7 @@ describe("FileTree keyboard navigation", () => {
     keyDown(dir, "ArrowRight");
     await waitFor(() => expect(mounted!.container.textContent).toContain("app.log"));
     expect(dir.getAttribute("aria-expanded")).toBe("true");
-    expect(mocks.fsList).toHaveBeenCalledWith("s1", "~/logs");
+    expect(mocks.fsList).toHaveBeenCalledWith("s1", "~/logs", expect.any(AbortSignal));
 
     keyDown(dir, "ArrowLeft");
     expect(dir.getAttribute("aria-expanded")).toBe("false");

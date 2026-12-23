@@ -1,5 +1,6 @@
 import { Component, Suspense, isValidElement, type ReactNode } from "react";
 import { PanelFallback } from "./PanelFallback";
+import { reloadPage } from "../ipc/pageEpoch";
 import { t } from "../i18n";
 
 const CHUNK_ERROR_PATTERN =
@@ -66,7 +67,7 @@ export class ChunkLoadBoundary extends Component<ChunkBoundaryProps, ChunkBounda
         <button
           type="button"
           className="nx-btn nx-btn-primary nx-btn-sm"
-          onClick={() => (this.props.onReload ? this.props.onReload() : window.location.reload())}
+          onClick={() => (this.props.onReload ? this.props.onReload() : reloadPage("module load failed"))}
         >
           {t("Reload")}
         </button>

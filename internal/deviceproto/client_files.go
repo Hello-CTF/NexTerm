@@ -147,7 +147,7 @@ func (s *WatchStream) Close() error {
 		s.writeMu.Lock()
 		s.closed = true
 		s.writeMu.Unlock()
-		_ = s.conn.Close()
+		_ = hangUp(s.conn)
 	})
 	<-s.finished
 	return nil

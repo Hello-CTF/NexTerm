@@ -2,10 +2,10 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { diagnosticsApi, type DiagnosticsCapture, type DiagnosticsStatus } from "../../ipc/diagnosticsApi";
 import { toAppError } from "../../ipc/commands";
 import { describeError } from "../../ui/errorText";
-import { ask } from "../../ui/dialogs";
+import { announceMobileSave, ask, discardStaged, finishSave, isNativeMobileShell, pickSavePath } from "../../ui/dialogs";
 import { copyText } from "../../ui/clipboard";
 import { formatBytes } from "../../ui/format";
-import { IconActivity, IconArchive, IconCopy, IconFolderOpen, IconLoader, IconTrash } from "../../ui/icons";
+import { IconActivity, IconArchive, IconCopy, IconDownload, IconFolderOpen, IconLoader, IconStop, IconTrash } from "../../ui/icons";
 import { t } from "../../i18n";
 import { labeled } from "../../ui/listText";
 
@@ -104,11 +104,50 @@ export function DiagnosticsCard() {
 
   const pack = (capture: DiagnosticsCapture) =>
     run(t("Packing…"), capture.name, async () => {
-      const result = await diagnosticsApi.pack(capture.path);
+      let result = await diagnosticsApi.pack(capture.path);
+      if (!result.path) {
+        const question = t("The names of your assets, groups and accounts could not be read, so nothing was packaged. The archive could show these names.\n\nPackage without masking them?");
+        if (!(await ask(question, { kind: "warning" }))) return t("Not packaged. Try again later.");
+        result = await diagnosticsApi.pack(capture.path, true);
+      }
+      const gap = result.namesMissing ? " " + t("The names of your assets, groups and accounts are not masked in it.") : "";
       if (mounted.current) setPacked((prev) => ({ ...prev, [capture.name]: result.path }));
       const next = await diagnosticsApi.status();
       if (mounted.current) setStatus(next);
-      return t("Packed {name}: {path}", { name: capture.name, path: result.path });
+      if (result.recording) {
+        return t("Packed up to {time}: {path}. Recording continues; package again to include what happens later.", {
+          time: new Date(result.untilMs).toLocaleTimeString(),
+          path: result.path,
+        }) + gap;
+      }
+      return t("Packed {name}: {path}", { name: capture.name, path: result.path }) + gap;
+    });
+
+  const stop = () =>
+    run(t("Stopping the debug recording…"), undefined, async () => {
+      const next = await diagnosticsApi.stop();
+      if (mounted.current) setStatus(next);
+      return t("The debug recording has stopped. You can package it now.");
+    });
+
+  // A phone, a tablet and the browser have no folder to open, so the archive is handed over as a download.
+  const saveArchive = (name: string, archive: string) =>
+    run(t("Saving…"), name, async () => {
+      const fileName = `nexterm-debug-${name}.zip`;
+      const target = await pickSavePath(fileName);
+      if (!target) return;
+      try {
+        await diagnosticsApi.saveArchive(archive, target);
+      } catch (e) {
+        void discardStaged(target);
+        throw e;
+      }
+      if (isNativeMobileShell()) {
+        await announceMobileSave(target, fileName);
+        return;
+      }
+      const saved = await finishSave(target, fileName);
+      return saved ? t("Saved to {path}", { path: saved }) : undefined;
     });
 
   const remove = async (capture: DiagnosticsCapture) => {
@@ -176,13 +215,19 @@ export function DiagnosticsCard() {
               <IconArchive size={12} />
               {t("Package")}
             </button>
+            <button type="button" className="nx-btn nx-btn-outline nx-btn-sm" disabled={busy} onClick={() => void stop()}>
+              <IconStop size={12} />
+              {t("Stop debug recording")}
+            </button>
           </div>
+          <div className="nx-hint mt-2">{t("Packaging does not stop the recording.")}</div>
         </div>
       )}
 
       <p className="nx-hint">
-        {t("Takes effect at the next launch; records up to 24 hours or 500 MB, and restarting the app ends it early. May slow the app slightly. Captures performance data, debug logs and system info, never terminal input or output; passwords, tokens and private keys are redacted. Check host names, paths and similar details before sharing.")}
+        {t("Takes effect at the next launch and records for up to 24 hours or 500 MB; stop it here or restart the app to end it earlier. May slow the app slightly. Captures performance data, debug logs and system info, never terminal input or output. Passwords, tokens and private keys are removed; addresses, host and user names, paths and the names of your assets are replaced with placeholders, also when you package an earlier record. Masking can miss something, so look through the archive before sharing it.")}
       </p>
+      <p className="nx-hint mt-2">{t("Share the packaged archive, not the folder: only the archive is fully cleaned.")}</p>
       <div className="mt-3 flex flex-wrap items-center gap-2">
         {status?.armed ? (
           <>
@@ -290,6 +335,18 @@ export function DiagnosticsCard() {
                       >
                         <IconFolderOpen size={12} />
                         {t("Show in folder")}
+                      </button>
+                    )}
+                    {!canOpen && (
+                      <button
+                        type="button"
+                        className="nx-btn nx-btn-primary nx-btn-sm"
+                        aria-label={t("Save {name}", { name: capture.name })}
+                        disabled={busy}
+                        onClick={() => void saveArchive(capture.name, packed[capture.name] || capture.archive || "")}
+                      >
+                        <IconDownload size={12} />
+                        {t("Save")}
                       </button>
                     )}
                     <button

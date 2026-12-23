@@ -306,35 +306,35 @@ func TestPackRejectsOutsideRoot(t *testing.T) {
 		nested, filepath.Join(root, "missing"),
 	}
 	for _, dir := range bad {
-		if _, err := Pack(paths, dir); err == nil {
+		if _, err := Pack(t.Context(), paths, dir, Names{}); err == nil {
 			t.Errorf("Pack(%q) should be rejected", dir)
 		}
 	}
 	if runtime.GOOS != "windows" {
 		link := filepath.Join(root, "link")
 		if err := os.Symlink(outside, link); err == nil {
-			if _, err := Pack(paths, link); err == nil {
+			if _, err := Pack(t.Context(), paths, link, Names{}); err == nil {
 				t.Error("symlinked capture folder must be rejected")
 			}
 		}
 	}
-	archive, err := Pack(paths, good)
+	archive, err := Pack(t.Context(), paths, good, Names{})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if archive != good+".zip" {
-		t.Fatalf("archive %s", archive)
+	if archive.Path != good+".zip" {
+		t.Fatalf("archive %+v", archive)
 	}
-	zr, err := zip.OpenReader(archive)
+	zr, err := zip.OpenReader(archive.Path)
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer zr.Close()
-	if len(zr.File) != 1 || zr.File[0].Name != "20260101T000000Z/meta.txt" {
+	if len(zr.File) != 2 || zr.File[0].Name != "20260101T000000Z/meta.txt" || zr.File[1].Name != "20260101T000000Z/packed.txt" {
 		t.Fatalf("zip entries: %+v", zr.File)
 	}
 	// Relative names are accepted when they are a direct child.
-	if _, err := Pack(paths, "20260101T000000Z"); err != nil {
+	if _, err := Pack(t.Context(), paths, "20260101T000000Z", Names{}); err != nil {
 		t.Fatalf("relative direct child: %v", err)
 	}
 	entries, err := List(paths)

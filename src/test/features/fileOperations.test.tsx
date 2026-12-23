@@ -1639,14 +1639,14 @@ describe("FileTree entry points and state migration", () => {
   it("moves expansion and selection state to the new path after renaming a directory", async () => {
     click(rowByPath(mounted!.container, "~/sub"));
     await waitFor(() =>
-      expect(mocks.list).toHaveBeenCalledWith(SID, "~/sub"),
+      expect(mocks.list).toHaveBeenCalledWith(SID, "~/sub", expect.any(AbortSignal)),
     );
     mocks.promptText.mockResolvedValue("sub2");
     openRowMenu(mounted!.container, "~/sub");
     clickMenuItem(mounted!.container, "Rename");
     await flush();
     expect(mocks.rename).toHaveBeenCalledWith(SID, "~/sub", "~/sub2");
-    await waitFor(() => expect(mocks.list).toHaveBeenCalledWith(SID, "~/sub2"));
+    await waitFor(() => expect(mocks.list).toHaveBeenCalledWith(SID, "~/sub2", expect.any(AbortSignal)));
   });
 });
 
@@ -2053,7 +2053,7 @@ describe("Windows backslash paths (review P2-2 / R2 regression)", () => {
       expect(rowByPath(mounted!.container, "~\\sub\\a.txt")).toBeTruthy(),
     );
     click(rowByPath(mounted!.container, "~\\sub\\inner"));
-    await waitFor(() => expect(mocks.list).toHaveBeenCalledWith(SID, "~\\sub\\inner"));
+    await waitFor(() => expect(mocks.list).toHaveBeenCalledWith(SID, "~\\sub\\inner", expect.any(AbortSignal)));
   });
 
   it("shows the usual overwrite confirmation for name conflicts in nested backslash directories", async () => {
@@ -2074,8 +2074,8 @@ describe("Windows backslash paths (review P2-2 / R2 regression)", () => {
     clickMenuItem(mounted!.container, "Rename");
     await flush();
     expect(mocks.rename).toHaveBeenCalledWith(SID, "~\\sub", "~/sub2");
-    await waitFor(() => expect(mocks.list).toHaveBeenCalledWith(SID, "~\\sub2"));
-    await waitFor(() => expect(mocks.list).toHaveBeenCalledWith(SID, "~\\sub2\\inner"));
+    await waitFor(() => expect(mocks.list).toHaveBeenCalledWith(SID, "~\\sub2", expect.any(AbortSignal)));
+    await waitFor(() => expect(mocks.list).toHaveBeenCalledWith(SID, "~\\sub2\\inner", expect.any(AbortSignal)));
     await waitFor(() =>
       expect(rowByPath(mounted!.container, "~\\sub2").className).toContain("is-selected"),
     );
@@ -2091,7 +2091,7 @@ describe("Windows backslash paths (review P2-2 / R2 regression)", () => {
     clickMenuItem(mounted!.container, "Rename");
     await flush();
     expect(mocks.rename).toHaveBeenCalledWith(SID, "~\\sub", "~/sub2");
-    await waitFor(() => expect(mocks.list).toHaveBeenCalledWith(SID, "~\\sub2"));
+    await waitFor(() => expect(mocks.list).toHaveBeenCalledWith(SID, "~\\sub2", expect.any(AbortSignal)));
     expect(rowByPath(mounted!.container, "~\\other\\o.txt")).toBeTruthy();
   });
 });

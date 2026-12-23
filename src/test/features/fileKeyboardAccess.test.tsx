@@ -292,7 +292,7 @@ describe("FileTree keyboard accessibility", () => {
     const sub = itemByName(mounted!.container, "sub");
     act(() => sub.focus());
     keyDown(sub, "Enter");
-    await waitForRendered(() => expect(mocks.list).toHaveBeenCalledWith(SID, "~/sub"));
+    await waitForRendered(() => expect(mocks.list).toHaveBeenCalledWith(SID, "~/sub", expect.any(AbortSignal)));
   });
 
   it("moves focus between rows with ArrowDown/ArrowUp", () => {
