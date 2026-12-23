@@ -133,6 +133,34 @@ func TestStopAccountEndsRunningRequests(t *testing.T) {
 	}
 }
 
+// A device asks for a stop of its own account in a request: that one is not waited for, another one is.
+func TestStopSparesTheRequestThatAsksForIt(t *testing.T) {
+	fixture := newClosedFixture(t)
+	fixture.server.stopWait = 50 * time.Millisecond
+	aliceID, _ := fixture.createKeyedUser(t, "alice")
+	calls := &fixture.server.ownerCalls
+	begin := func() (*ownerCall, context.Context) {
+		call := calls.begin()
+		ctx, cancel := context.WithCancel(context.WithValue(t.Context(), ownerCallKey{}, call))
+		call.cancel = cancel
+		calls.bind(call, aliceID)
+		return call, ctx
+	}
+	self, ctx := begin()
+	if err := fixture.server.StopAccount(ctx, aliceID); err != nil || ctx.Err() != nil {
+		t.Fatalf("stop from its own request = %v, context %v", err, ctx.Err())
+	}
+	other, otherCtx := begin()
+	if err := fixture.server.StopAccount(ctx, aliceID); err == nil || !strings.Contains(err.Error(), "1 requests") {
+		t.Fatalf("stop with another request = %v", err)
+	}
+	if ctx.Err() != nil || otherCtx.Err() == nil {
+		t.Fatal("the stop ended the wrong request")
+	}
+	calls.end(self)
+	calls.end(other)
+}
+
 // A request that passed the gate just before the switch reads the mode again when it registers after the stop.
 func TestRequestAdmittedDuringAStopIsRefused(t *testing.T) {
 	fixture := newClosedFixture(t)

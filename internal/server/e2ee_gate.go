@@ -252,7 +252,9 @@ func (c *ownerCalls) end(call *ownerCall) {
 	}
 }
 
-func (c *ownerCalls) markStopped(owner string) {
+// markStopped counts a stop of the account. self is the request that asks for it, or nil: it goes on afterwards, so the
+// stop neither ends it nor waits for it.
+func (c *ownerCalls) markStopped(owner string, self *ownerCall) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	c.stops++
@@ -260,6 +262,9 @@ func (c *ownerCalls) markStopped(owner string) {
 		c.stopped = map[string]uint64{}
 	}
 	c.stopped[owner] = c.stops
+	if self != nil && self.owner == owner {
+		self.since = c.stops
+	}
 }
 
 func (c *ownerCalls) cancelOwner(owner string) {
