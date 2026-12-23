@@ -13,7 +13,7 @@ import { reportSettingVisible } from "../settings/settingsIndex";
 import { DecisionDialog, FORGETTABLE, type Decision } from "./Decisions";
 import { DisableDialog } from "./DisableDialog";
 import { E2eeDialog } from "./E2eeDialog";
-import { encryptionStateText, problemText, uncheckedStateText } from "./e2eeText";
+import { encryptionStateText, problemText, uncheckedStateText, unknownStateText } from "./e2eeText";
 import { EnableDialog } from "./EnableDialog";
 import { ForgotPasswordDialog } from "./ForgotPassword";
 import { CheckKeyDialog, RemoveDeviceDialog, ReplaceKeyDialog, useChange } from "./KeyDialogs";
@@ -237,7 +237,7 @@ function EncryptedAccount({ status, version, reload, changing, unfinished: known
   const elsewhere = active && known !== null && !disabling && (!!status.encryptionEnding || known.elsewhere);
   // The request of this device took effect, and its copy was not read back yet.
   const unchecked = status.encryption === "disabled" && !!known?.unconfirmed && known.disable;
-  const state = unchecked ? uncheckedStateText() : encryptionStateText(status.encryption ?? "");
+  const state = unchecked ? uncheckedStateText() : disabling && known.unconfirmed ? unknownStateText() : encryptionStateText(status.encryption ?? "");
   const [open, setOpen] = useState<Open | null>(null);
   const [unfinished, setUnfinished] = useState<{ approver: boolean } | null>(null);
   // Devices that earlier attempts with the typed key may have added, until the user has shut them out.
@@ -303,9 +303,7 @@ function EncryptedAccount({ status, version, reload, changing, unfinished: known
       )}
       {disabling && (
         <div className="mt-3 flex flex-wrap items-center gap-2" role="status">
-          <span className="w-full text-[12.5px] text-amber-300">{known?.unconfirmed
-            ? t("It is not known whether encryption is off: the answer of the server was lost. Keep the recovery key and the account key.")
-            : t("Turning off encryption was started and is not finished. The account is still encrypted, and its data can be read but not changed.")}</span>
+          {!known?.unconfirmed && <span className="w-full text-[12.5px] text-amber-300">{t("Turning off encryption was started and is not finished. The account is still encrypted, and its data can be read but not changed.")}</span>}
           {known?.unconfirmed
             ? <button type="button" className="nx-btn nx-btn-outline nx-btn-sm" onClick={() => onChange({ kind: "disable", begin: "resume" })}>{t("Ask the server again")}</button>
             : <button type="button" className="nx-btn nx-btn-outline nx-btn-sm" onClick={() => onChange({ kind: "disable" })}>{t("Continue…")}</button>}

@@ -117,6 +117,16 @@ export function uncheckedStateText(): EncryptionStateText {
   };
 }
 
+/** "active" is only the last thing this device knows while its own request to turn encryption off has no answer. */
+export function unknownStateText(): EncryptionStateText {
+  return {
+    badge: t("Not known"),
+    tone: "amber",
+    text: t("It is not known whether encryption is off: the answer of the server was lost. Keep the recovery key and the account key."),
+    next: "",
+  };
+}
+
 // Where the interface knows better than the backend what the user should do next. Every other reason shows the
 // backend's own message, which is written for the user as well.
 const REASONS: Record<string, string> = {

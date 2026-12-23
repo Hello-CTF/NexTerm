@@ -378,7 +378,7 @@ export function EnableDialog({ account, onRefused, onForget, onClose }: {
               </label>
             </div>
           )}
-          {checkReady && !otherAttempt && unreadable.length === 0 && !checked?.vaultUnprotected && <Notice tone="success">{t("This account is ready.")}</Notice>}
+          {checkReady && !otherAttempt && unreadable.length === 0 && !checked?.vaultUnprotected && !checked?.missing?.length && <Notice tone="success">{t("This account is ready.")}</Notice>}
         </>
       ) : step === "name" ? (
         <>

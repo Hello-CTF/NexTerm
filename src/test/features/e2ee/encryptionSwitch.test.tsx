@@ -670,6 +670,8 @@ describe("turning encryption off", () => {
     mocks.api.switchStatus.mockResolvedValue(LOST_ANSWER);
     mocks.api.switchResume.mockResolvedValue(answer("still_encrypted"));
     await mountCard("active");
+    expect(text()).toContain("Not known");
+    expect(text()).not.toContain("Your data is encrypted before it leaves this device");
     expect(text()).toContain("It is not known whether encryption is off");
     expect(button("Continue…")).toBeUndefined();
     mocks.api.switchStatus.mockResolvedValue({ ...LOST_ANSWER, unconfirmed: false });
