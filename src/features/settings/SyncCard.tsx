@@ -1691,7 +1691,9 @@ function localWins(l: LocalEntity, r: RemoteObject): boolean {
   if (l.kind === r.kind && (l.kind === "group" || l.kind === "asset" || l.kind === "snippet")) {
     const text = l.payloadText ?? marshalSyncPayload(l.payload);
     if (lacksReferences(r.plaintext, text)) return false;
-    if (lacksReferences(text, r.plaintext)) return true;
+    // The backend keeps the complete copy and gives it a newer time. Pushed at the same time, it would lose to an
+    // older device whose copy has the higher hash, and come back stripped.
+    if (lacksReferences(text, r.plaintext)) return false;
   }
   return l.payloadHash > r.payloadHash;
 }
