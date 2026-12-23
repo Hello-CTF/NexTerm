@@ -434,6 +434,9 @@ func TestDatabaseE2EELogChanges(t *testing.T) {
 	if err := a.db.Where("user_id = ?", a.userID).First(&row).Error; err != nil || row.ResetTokenHash != hash {
 		t.Fatalf("reset token hash = %q, %v; want the new one", row.ResetTokenHash, err)
 	}
+	if state, err := newE2EEStore(a.db).state(context.Background(), a.userID, 0, 0); err != nil || state.ResetToken != hash {
+		t.Fatalf("state returned the reset token hash %q, %v; want the new one", state.ResetToken, err)
+	}
 
 	// Several entries in one commit, one of them signed with the account key, covered by one manifest.
 	third := must(e2ee.NewDevice())

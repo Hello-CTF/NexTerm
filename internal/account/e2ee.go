@@ -2,12 +2,11 @@ package account
 
 import (
 	"context"
-	"crypto/sha256"
 	"crypto/subtle"
-	"encoding/hex"
 	"errors"
 	"strings"
 
+	"github.com/Hello-CTF/NexTerm/internal/e2ee"
 	"github.com/Hello-CTF/NexTerm/internal/ipc"
 	"github.com/Hello-CTF/NexTerm/internal/msg"
 	"github.com/Hello-CTF/NexTerm/internal/store"
@@ -81,13 +80,6 @@ func e2eeMode(row *store.UserE2EE, err error) (E2EEMode, error) {
 	}
 }
 
-// e2eeResetTokenHash is what user_e2ee.reset_token_hash holds for a reset token. It is a copy of
-// e2ee.ResetTokenHash, which is not on this branch yet; use that one once the branches meet.
-func e2eeResetTokenHash(token string) string {
-	digest := sha256.Sum256([]byte("nexterm/e2ee/reset-token-hash/v1\x00" + token))
-	return hex.EncodeToString(digest[:])
-}
-
 // E2EEReset is a password reset of an encrypted account by its account key, whose new password hash was derived by
 // PrepareE2EEReset, outside RevocationMu.
 type E2EEReset struct {
@@ -102,7 +94,7 @@ func (a *Accounts) PrepareE2EEReset(ctx context.Context, username, resetToken, n
 	if err := validatePassword(newPassword); err != nil {
 		return nil, err
 	}
-	reset := &E2EEReset{username: username, tokenHash: e2eeResetTokenHash(resetToken)}
+	reset := &E2EEReset{username: username, tokenHash: e2ee.ResetTokenHash(resetToken)}
 	if _, err := a.e2eeResetTarget(ctx, a.db, reset); err != nil {
 		return nil, err
 	}
