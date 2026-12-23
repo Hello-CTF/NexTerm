@@ -79,6 +79,15 @@ afterEach(() => {
 });
 
 describe("RemoteTouchLayer", () => {
+  it("passes the wheel of an attached trackpad or mouse on to the remote screen", () => {
+    const { layer } = mountLayer("direct");
+    const event = new WheelEvent("wheel", { bubbles: true, cancelable: true, clientX: 7, clientY: 9, deltaY: 12 });
+    layer.dispatchEvent(event);
+    expect(event.defaultPrevented).toBe(true);
+    expect(seen.map((entry) => entry.type)).toEqual(["mousemove", "wheel"]);
+    expect(seen[1]).toMatchObject({ x: 7, y: 9, deltaY: 12 });
+  });
+
   it("turns a direct tap into one move, press and release at the touched point, and asks for focus", () => {
     const { layer } = mountLayer("direct");
     const start = touch(layer, "touchstart", [{ x: 30, y: 40 }]);

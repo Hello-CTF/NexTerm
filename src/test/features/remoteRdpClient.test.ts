@@ -73,6 +73,7 @@ const wasm = vi.hoisted(() => {
     pastes: [] as ClipboardData[],
     inputs: [] as InputTransaction[],
     applyInputs: true,
+    lockKeys: [] as boolean[][],
     // Extensions the client invoked on the running session.
     invoked: [] as unknown[],
     ClipboardData,
@@ -96,6 +97,7 @@ const wasm = vi.hoisted(() => {
           state.pastes.push(data);
         },
         ...(state.applyInputs ? { applyInputs: (transaction: InputTransaction) => state.inputs.push(transaction) } : {}),
+        synchronizeLockKeys: (...states: boolean[]) => state.lockKeys.push(states),
         invokeExtension: (ext: unknown) => state.invoked.push(ext),
       };
     }
@@ -1116,6 +1118,8 @@ describe("RdpClient wheel and read-only input", () => {
     await connected();
     const component = vi.fn();
     scenario.canvas.addEventListener("wheel", component);
+    scroll({ deltaY: 40 });
+    wasm.state.inputs = [];
     for (let i = 0; i < 3; i += 1) scroll({ deltaY: 10 });
     expect(sent()).toEqual([]);
     expect(scroll({ deltaY: 10 }).defaultPrevented).toBe(true);
@@ -1133,7 +1137,8 @@ describe("RdpClient wheel and read-only input", () => {
   });
 
   it("lets no input of the component through in read-only mode", async () => {
-    let session: { applyInputs(transaction: unknown): void } | null = null;
+    let session: { applyInputs(transaction: unknown): void; synchronizeLockKeys(...states: boolean[]): void } | null = null;
+    wasm.state.lockKeys = [];
     wasm.state.inputs = [];
     scenario.connect = async () => {
       const element = document.querySelector("iron-remote-desktop") as HTMLElement & { module: { SessionBuilder: new () => { connect(): Promise<unknown> } } };
@@ -1143,9 +1148,13 @@ describe("RdpClient wheel and read-only input", () => {
     const { client } = await connected();
     client.setViewOnly(true);
     session!.applyInputs(new wasm.Backend.InputTransaction());
-    scroll({ deltaY: 400 });
+    session!.synchronizeLockKeys(false, true, false, false);
+    expect(scroll({ deltaY: 400 }).defaultPrevented).toBe(true);
     expect(sent()).toEqual([]);
+    expect(wasm.state.lockKeys).toEqual([]);
     client.setViewOnly(false);
+    session!.synchronizeLockKeys(false, true, false, false);
+    expect(wasm.state.lockKeys).toEqual([[false, true, false, false]]);
     session!.applyInputs(new wasm.Backend.InputTransaction());
     expect(sent()).toHaveLength(1);
   });
