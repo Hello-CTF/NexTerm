@@ -234,6 +234,16 @@ func (s *State) Contains(p Point) bool {
 	return p.Tag == s.tag && p.Length > 0 && p.Length <= uint64(len(s.heads)) && s.heads[p.Length-1] == p.Head
 }
 
+// Follows reports whether an entry was made for the end of this log. False means that another device was faster or that
+// the logs forked, which Append reports with the same error as an entry that breaks the rules.
+func (s *State) Follows(data []byte) bool {
+	e, _, err := parseEntry(data)
+	return err == nil && e.tag == s.tag && e.index == uint64(len(s.heads)) && e.prev == s.heads[len(s.heads)-1]
+}
+
+// LastAction is what the newest entry did.
+func (s *State) LastAction() Action { return s.last.action }
+
 func (s *State) Epoch() uint32     { return s.last.epoch }
 func (s *State) Disabled() bool    { return s.disabled }
 func (s *State) Members() []Member { return slices.Clone(s.last.members) }

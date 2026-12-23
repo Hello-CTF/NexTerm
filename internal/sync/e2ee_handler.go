@@ -32,16 +32,19 @@ type E2EEStateRequest struct {
 // E2EEStateResponse is one page. While LogMore or ManifestsMore is set, the client asks again after the entries it has,
 // and follows the manifests against the complete log.
 type E2EEStateResponse struct {
-	Protocol        int            `json:"protocol"`
-	Mode            string         `json:"mode"`
-	Generation      int64          `json:"generation"`
-	LogLength       int64          `json:"log_length"`
-	ManifestVersion int64          `json:"manifest_version"`
-	MaxSeq          int64          `json:"max_seq"`
-	Log             [][]byte       `json:"log"`
-	LogMore         bool           `json:"log_more"`
-	Manifests       []E2EEManifest `json:"manifests"`
-	ManifestsMore   bool           `json:"manifests_more"`
+	Protocol        int    `json:"protocol"`
+	Mode            string `json:"mode"`
+	Generation      int64  `json:"generation"`
+	LogLength       int64  `json:"log_length"`
+	ManifestVersion int64  `json:"manifest_version"`
+	MaxSeq          int64  `json:"max_seq"`
+	// ResetTokenHash lets a device keep the value beside its pin. After a restore from a backup that predates a new
+	// account key, the device has to send it again, and the key itself is not on any device.
+	ResetTokenHash string         `json:"reset_token_hash"`
+	Log            [][]byte       `json:"log"`
+	LogMore        bool           `json:"log_more"`
+	Manifests      []E2EEManifest `json:"manifests"`
+	ManifestsMore  bool           `json:"manifests_more"`
 }
 
 type E2EEIDsRequest struct {
@@ -163,7 +166,7 @@ func (h *ObjectHandler) serveE2EEState(w http.ResponseWriter, r *http.Request, u
 		return
 	}
 	writeSyncJSON(w, http.StatusOK, E2EEStateResponse{Protocol: E2EEProtocolVersion, Mode: state.Mode, Generation: state.Generation,
-		LogLength: state.LogLength, ManifestVersion: state.ManifestVersion, MaxSeq: state.MaxSeq,
+		LogLength: state.LogLength, ManifestVersion: state.ManifestVersion, MaxSeq: state.MaxSeq, ResetTokenHash: state.ResetToken,
 		Log: state.Log, LogMore: state.LogMore, Manifests: state.Manifests, ManifestsMore: state.ManifestsMore})
 }
 
