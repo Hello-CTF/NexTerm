@@ -85,7 +85,7 @@ func TestAgentSyncRecordsMetricsAndState(t *testing.T) {
 	response := f.call(t, "POST", "/agent/sync", map[string]any{
 		"device_id": deviceID, "secret": secret,
 		"sample":        map[string]any{"ts": time.Now().UnixMilli(), "cpu_pct": 12.5, "mem_used": 100, "mem_total": 200, "disk_used": 300, "disk_total": 400, "uptime_s": 42},
-		"service_state": map[string]any{"installed": true, "enabled": true, "active": true},
+		"service_state": map[string]any{"installed": true, "enabled": true, "active": true, "full_disk_access": "denied", "executable": "/Users/a/.local/bin/nexterm-agent"},
 	}, nil, "")
 	if response.status != http.StatusOK {
 		t.Fatalf("sync: HTTP %d %v", response.status, response.body)
@@ -111,6 +111,9 @@ func TestAgentSyncRecordsMetricsAndState(t *testing.T) {
 	}
 	if len(devices) != 1 || devices[0].Agent == nil || !devices[0].Agent.ServiceState.Installed {
 		t.Fatalf("devices = %+v", devices)
+	}
+	if state := devices[0].Agent.ServiceState; state.FullDiskAccess != "denied" || state.Executable != "/Users/a/.local/bin/nexterm-agent" {
+		t.Fatalf("disk access report was not kept: %+v", state)
 	}
 }
 

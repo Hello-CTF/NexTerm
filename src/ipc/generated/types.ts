@@ -3382,6 +3382,8 @@ export type RemoteFleetServiceState = {
   active: boolean;
   last_reconcile_at?: number;
   last_error?: string;
+  full_disk_access?: string;
+  executable?: string;
 };
 
 export type RemoteHostShare = {

@@ -31,3 +31,10 @@ The agent resolves the account's login shell and its environment at runtime (thr
 - **Rollback on failure**: the new version must connect to the server within 120 seconds, otherwise the previous program is restored and Devices shows a background service error. When the server asks for that version again, the agent waits 1 hour after the first failure before retrying by itself, doubling with each further failure up to 24 hours.
 - **No rollback**: with no installed service, a failed restart, or a reboot during the wait, the new program is kept.
 - **Log**: the replace and restart outcomes are recorded in `upgrade.log` in the data directory.
+
+## macOS permissions
+
+macOS records folder access for a program's path and code signature. When a terminal opens Desktop, Documents, Downloads or another protected folder and the device agent has no permission, macOS asks on the Mac's own screen; the prompt is not visible remotely and the terminal waits.
+
+- **Granting it**: add `nexterm-agent` (the enrollment script installs it in `~/.local/bin` by default) in System Settings → Privacy & Security → Full Disk Access and turn it on. Access given to NexTerm.app does not apply to the device agent. If a prompt names `nexterm-helper`, add that too. Devices shows a notice with the path to add while the device agent lacks this permission.
+- **Earlier grants stop matching**: earlier releases of the device agent and the persistent terminal component had no certificate signature, so every update invalidated the grant. After moving to a release signed with the certificate, remove the old entry from the list and add it once more.

@@ -9,6 +9,7 @@ import { COMMIT, HOST_ARCH, HOST_OS, RELEASE_REF, ROOT, SOURCE_DATE_EPOCH, VERSI
 import { buildEnvironment, compileEnvironment } from "./build-targets.mjs";
 import { desktopMinisignPublicKeyDigest } from "./build-ldflags.mjs";
 import { sha256 } from "./build-report.mjs";
+import { requiredSignatureProblems } from "./macos-signing.mjs";
 
 let cachedHelperProtocolMetadata;
 const cachedHelperBinaryMetadata = new Map();
@@ -135,6 +136,7 @@ export function validateBinaryForPackaging(outputPath, kind, goos, goarch, reuse
     const expected = helperProtocolMetadata();
     problems.push(...helperMetadataManifestProblems({ manifest, goos, goarch, protocol: expected.protocol }));
   }
+  problems.push(...requiredSignatureProblems({ file: outputPath, kind, goos }));
   if (problems.length) die(`--package-only binary manifest validation failed:\n${problems.map((problem) => `  - ${problem}`).join("\n")}`);
   if (kind === "helper" && manifest.binary_metadata_verified === false) {
     log(`${kind}-${goos}-${goarch}: reusing untested cross-compiled helper; metadata not-run; sha256:${manifest.artifact.sha256}`);

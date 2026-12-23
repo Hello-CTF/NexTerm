@@ -15,6 +15,9 @@ export interface FleetServiceState {
   active: boolean;
   last_reconcile_at?: number;
   last_error?: string;
+  // macOS only: whether the device agent may enter protected folders, and what to add in System Settings when not.
+  full_disk_access?: string;
+  executable?: string;
 }
 
 export interface FleetAgentInfo {

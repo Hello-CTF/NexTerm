@@ -171,6 +171,7 @@ function DeviceCard({ device, serverVersion: listServerVersion, now, online, isA
   const pushToast = useUi((s) => s.pushToast);
   const [detailsOpen, setDetailsOpen] = useState(false);
   const [reasonOpen, setReasonOpen] = useState(false);
+  const [diskAccessOpen, setDiskAccessOpen] = useState(false);
   const [menu, setMenu] = useState<ContextMenuState | null>(null);
   const [busy, setBusy] = useState(false);
   const revoked = device.revoked_at !== 0;
@@ -265,6 +266,9 @@ function DeviceCard({ device, serverVersion: listServerVersion, now, online, isA
   const localHelper = device.kind === "local-helper";
   const autostartDrift = Boolean(agent && hasServiceReport && agent.desired_autostart !== autostartActual && !revoked && !localHelper);
   const { service: serviceError, upgrade: upgradeError } = splitServiceError(serviceState?.last_error);
+
+  const diskAccessMissing = Boolean(!revoked && serviceState?.full_disk_access === "denied" && serviceState.executable);
+  const permissionPath = serviceState?.executable ?? "";
 
   const openMenu = (e: ReactMouseEvent<HTMLButtonElement>) => {
     const rect = e.currentTarget.getBoundingClientRect();
@@ -406,6 +410,29 @@ function DeviceCard({ device, serverVersion: listServerVersion, now, online, isA
           >
             {t("View details")}
           </button>
+        </div>
+      )}
+      {diskAccessMissing && (
+        <div className="mt-2 text-[12px]" role="note">
+          <div className="flex flex-wrap items-center gap-2 text-amber-300">
+            <span>{t("This Mac has not given the device agent Full Disk Access, so terminals can freeze on a permission prompt")}</span>
+            <button type="button" className="nx-btn nx-btn-ghost nx-btn-xs shrink-0" onClick={() => setDiskAccessOpen(!diskAccessOpen)} aria-expanded={diskAccessOpen}>
+              {t("How to fix")}
+            </button>
+          </div>
+          {diskAccessOpen && (
+            <div className="nx-alert nx-alert-info mt-2">
+              <div>{t("When a terminal on this Mac opens Desktop, Documents, Downloads or another protected folder, macOS asks on the Mac's own screen and the terminal waits until someone answers there.")}</div>
+              <div className="mt-1">
+                {rich(t("On the Mac, open System Settings → Privacy & Security → Full Disk Access, add {path} and turn it on. If it is already in the list, remove it and add it again."), {
+                  path: <code className="nx-code break-all font-mono">{permissionPath}</code>,
+                })}
+              </div>
+              <button type="button" className="nx-btn nx-btn-ghost nx-btn-xs mt-1" onClick={() => copyText(permissionPath, pushToast, t("Path"))}>
+                {t("Copy path")}
+              </button>
+            </div>
+          )}
         </div>
       )}
       {!revoked && serviceError && (

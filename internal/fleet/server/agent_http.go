@@ -41,6 +41,8 @@ func (s *Service) serveAgentSync(w http.ResponseWriter, r *http.Request) {
 			Active:          request.ServiceState.Active,
 			LastReconcileAt: request.ServiceState.LastReconcileAt,
 			LastError:       request.ServiceState.LastError,
+			FullDiskAccess:  request.ServiceState.FullDiskAccess,
+			Executable:      request.ServiceState.Executable,
 		}); err != nil {
 			writeFleetFailure(w, err)
 			return

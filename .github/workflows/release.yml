@@ -100,6 +100,8 @@ jobs:
       NEXTERM_IOS_P12_BASE64: ${{ secrets.NEXTERM_IOS_P12_BASE64 }}
       NEXTERM_IOS_P12_PASSWORD: ${{ secrets.NEXTERM_IOS_P12_PASSWORD }}
       NEXTERM_IOS_PROVISIONING_PROFILE: ${{ secrets.NEXTERM_IOS_PROVISIONING_PROFILE }}
+      NEXTERM_MACOS_P12_BASE64: ${{ secrets.NEXTERM_MACOS_P12_BASE64 }}
+      NEXTERM_MACOS_P12_PASSWORD: ${{ secrets.NEXTERM_MACOS_P12_PASSWORD }}
     with:
       release_version: ${{ github.ref_name }}
       updater_public_key: ${{ vars.NEXTERM_MINISIGN_PUBLIC_KEY }}
@@ -218,25 +220,11 @@ jobs:
           done < <(node .github/scripts/helper-matrix.mjs --shell)
       - name: Import the macOS signing identity (optional)
         if: matrix.os == 'darwin' && env.NEXTERM_MACOS_SIGNING == 'true'
-        shell: bash
-        env:
-          P12_BASE64: ${{ secrets.NEXTERM_MACOS_P12_BASE64 }}
-          P12_PASSWORD: ${{ secrets.NEXTERM_MACOS_P12_PASSWORD }}
-        run: |
-          set -euo pipefail
-          umask 077
-          KEYCHAIN="$RUNNER_TEMP/nexterm-macos-signing.keychain-db"
-          KEYCHAIN_PASSWORD="$(openssl rand -hex 32)"
-          P12="$RUNNER_TEMP/nexterm-signing.p12"
-          echo "$P12_BASE64" | base64 --decode > "$P12"
-          security create-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN"
-          security set-keychain-settings -lut 21600 "$KEYCHAIN"
-          security import "$P12" -k "$KEYCHAIN" -P "$P12_PASSWORD" -T /usr/bin/codesign
-          security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$KEYCHAIN_PASSWORD" "$KEYCHAIN"
-          security list-keychains -d user -s "$KEYCHAIN" $(security list-keychains -d user | tr -d '"')
-          security unlock-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN"
-          rm -f "$P12"
-          printf 'NEXTERM_MACOS_SIGN_IDENTITY=%s\n' "$NEXTERM_MACOS_SIGN_IDENTITY" >> "$GITHUB_ENV"
+        uses: ./.github/actions/macos-signing
+        with:
+          p12-base64: ${{ secrets.NEXTERM_MACOS_P12_BASE64 }}
+          p12-password: ${{ secrets.NEXTERM_MACOS_P12_PASSWORD }}
+          identity: ${{ vars.NEXTERM_MACOS_SIGN_IDENTITY }}
       - name: Prepare macOS notarization credentials (optional)
         if: matrix.os == 'darwin' && env.NEXTERM_MACOS_SIGNING == 'true'
         shell: bash
@@ -383,6 +371,7 @@ jobs:
         shell: bash
         env:
           NEXTERM_MINISIGN_PUBLIC_KEY: ${{ vars.NEXTERM_MINISIGN_PUBLIC_KEY }}
+          NEXTERM_MACOS_SIGNING: ${{ vars.NEXTERM_MACOS_SIGNING }}
         run: |
           set -euo pipefail
           mkdir -p target/go-build

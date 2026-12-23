@@ -28,6 +28,10 @@ on:
         required: false
       NEXTERM_IOS_PROVISIONING_PROFILE:
         required: false
+      NEXTERM_MACOS_P12_BASE64:
+        required: false
+      NEXTERM_MACOS_P12_PASSWORD:
+        required: false
 
 permissions:
   contents: read
@@ -458,11 +462,29 @@ jobs:
           DIST_SOURCE: target/ci-work/verified-dist/dist
           DIST_MANIFEST: target/ci-work/verified-dist/target/dist-manifest.json
         run: node scripts/test-production.mjs
+      - name: Check that macOS permissions survive an update
+        if: github.event_name == 'pull_request' && matrix.os == 'darwin' && matrix.arch == 'arm64' && contains(matrix.kinds, 'helper')
+        run: bash .github/scripts/macos-signing-check.sh
+      # Release builds only: the agent and the terminal component get the certificate here, before their manifests, so
+      # every package (also the Linux and Windows ones that carry the macOS component) ships the signed bytes.
+      - name: Import the macOS signing identity
+        if: matrix.os == 'darwin' && inputs.release_version != '' && vars.NEXTERM_MACOS_SIGNING == 'true' && (contains(matrix.kinds, 'agent') || contains(matrix.kinds, 'helper'))
+        uses: ./.github/actions/macos-signing
+        with:
+          p12-base64: ${{ secrets.NEXTERM_MACOS_P12_BASE64 }}
+          p12-password: ${{ secrets.NEXTERM_MACOS_P12_PASSWORD }}
+          identity: ${{ vars.NEXTERM_MACOS_SIGN_IDENTITY }}
       - name: Build production binaries and verify artifact evidence
         env:
+          NEXTERM_MACOS_SIGNING: ${{ inputs.release_version != '' && vars.NEXTERM_MACOS_SIGNING || '' }}
           NATIVE_TARGET: ${{ toJSON(matrix) }}
           REPRO_CHECK: ${{ fromJSON(needs.version.outputs.scope).repro }}
         run: node .github/scripts/build-native.mjs
+      - name: Remove the macOS signing identity
+        if: always() && matrix.os == 'darwin' && inputs.release_version != ''
+        run: |
+          security delete-keychain "$RUNNER_TEMP/nexterm-macos-signing.keychain-db" 2>/dev/null || true
+          rm -f "$RUNNER_TEMP/nexterm-signing.p12"
       - name: Run Go two-process server acceptance
         if: contains(matrix.kinds, 'server')
         run: go run ./scripts/e2e-harness sync --bin target/go-build/nexterm-server-${{ matrix.os }}-${{ matrix.arch }} --no-build
