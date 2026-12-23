@@ -123,11 +123,32 @@ func (w *referenceWorld) intact(t *testing.T, devices ...*testDevice) {
 // of the last change, so the next round pushes that form.
 func (w *referenceWorld) strip(t *testing.T, device *testDevice) {
 	t.Helper()
-	for _, statement := range []string{"UPDATE asset SET group_id = NULL, cred_id = NULL WHERE builtin = 0", "UPDATE snippet SET group_id = NULL"} {
+	for _, statement := range []string{
+		"UPDATE asset SET group_id = NULL, cred_id = NULL, pending_group_id = NULL, pending_cred_id = NULL WHERE builtin = 0",
+		"UPDATE snippet SET group_id = NULL, pending_group_id = NULL",
+		"UPDATE asset_group SET parent_id = NULL, default_cred_id = NULL, pending_parent_id = NULL, pending_default_cred_id = NULL",
+	} {
 		if err := device.db.GORM().Exec(statement).Error; err != nil {
 			t.Fatal(err)
 		}
 	}
+}
+
+// stripAndPush is a round of v2.0.0 after it stored objects without their references: it calls that round complete and
+// pushes what it has.
+func (w *referenceWorld) stripAndPush(t *testing.T, device *testDevice, more ...string) {
+	t.Helper()
+	w.strip(t, device)
+	var rows []store.UserSyncObject
+	if err := w.server.db.GORM().Where("id IN ?", append(append(more, w.hosts...), w.snippets...)).Find(&rows).Error; err != nil {
+		t.Fatal(err)
+	}
+	for _, row := range rows {
+		if err := device.engine.syncStatePut(context.Background(), row.UserID, row.ID, nil, hashBlob(row.Blob)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	w.sync(t, device)
 }
 
 // A group and a credential that were changed after the hosts reach a new device behind them.
@@ -632,5 +653,170 @@ func TestReferencesOfAnImportedFile(t *testing.T) {
 			t.Errorf("device %d waits for a target that nobody has: %+v, %v", index, row, err)
 		}
 		requireDeviceQuiescent(t, device, w.server, "alice", "alice-pw-123")
+	}
+}
+
+// hold takes objects off the server, as if the device that has them did not send them yet, and returns how to add them.
+func (w *referenceWorld) hold(t *testing.T, targets ...string) (release func()) {
+	t.Helper()
+	var held []store.UserSyncObject
+	if err := w.server.db.GORM().Where("id IN ?", targets).Find(&held).Error; err != nil || len(held) != len(targets) {
+		t.Fatalf("%d objects, %v", len(held), err)
+	}
+	if err := w.server.db.GORM().Where("id IN ?", targets).Delete(&store.UserSyncObject{}).Error; err != nil {
+		t.Fatal(err)
+	}
+	return func() {
+		t.Helper()
+		if err := w.server.db.GORM().Create(&held).Error; err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+// A device that waits for a target itself must not defend the reference against an older release that clears it: both
+// would push without end when the target is gone for good. It still keeps what it knows, and gives it back to the
+// account when the target arrives.
+func TestReferencesThatWaitAreNotDefendedButKept(t *testing.T) {
+	ctx := context.Background()
+	w := newReferenceWorld(t)
+	w.fill(t)
+	child := ids.New()
+	putDeviceGroup(t, w.author, child, &w.group, "child", 100)
+	if err := w.author.db.GORM().Exec("UPDATE asset_group SET default_auth_kind = 'password', default_cred_id = ? WHERE id = ?", w.credential, child).Error; err != nil {
+		t.Fatal(err)
+	}
+	w.sync(t, w.author)
+	release := w.hold(t, w.group, w.credential)
+	device, old := newTestDevice(t), newTestDevice(t)
+	w.sync(t, device)
+	for round := range 8 {
+		w.sync(t, old)
+		w.stripAndPush(t, old, child)
+		if report := w.sync(t, device); report.Pushed != 0 {
+			t.Fatalf("round %d: the waiting device pushed %d objects", round, report.Pushed)
+		}
+	}
+	if _, remote := w.stripped(t, device); remote != 2*referenceCount {
+		t.Fatalf("%d objects are stripped on the server, the test expects all", remote)
+	}
+	if report := w.sync(t, old); report.Pushed != 0 {
+		t.Fatalf("the older device still pushes %d objects", report.Pushed)
+	}
+	release()
+	// A change moves the head of the account. It comes from a device that never saw the references.
+	fresh := newTestDevice(t)
+	putDeviceGroup(t, fresh, ids.New(), nil, "new", 100)
+	w.sync(t, fresh)
+	for range 3 {
+		w.sync(t, device)
+		w.sync(t, old)
+	}
+	w.sync(t, w.author)
+	w.intact(t, device, old, w.author)
+	for index, device := range []*testDevice{device, old, w.author} {
+		if group, err := device.db.GroupGet(ctx, child); err != nil || !sameReference(group.ParentID, &w.group) || !sameReference(group.DefaultCredID, &w.credential) {
+			t.Fatalf("device %d: group %+v, %v", index, group, err)
+		}
+	}
+	requireSettled(t, w.server, w.author, device, old)
+}
+
+// An older release that cannot open its vault clears the credential again in every round.
+func TestReferencesAreDefendedAtAPace(t *testing.T) {
+	w := newReferenceWorld(t)
+	w.fill(t)
+	w.sync(t, w.author)
+	old := newTestDevice(t)
+	rounds := 0
+	for range 10 {
+		w.sync(t, old)
+		w.stripAndPush(t, old)
+		if w.sync(t, w.author).Pushed > 0 {
+			rounds++
+		}
+	}
+	if rounds != keptReferenceBurst {
+		t.Fatalf("answered in %d rounds without a pause, want %d", rounds, keptReferenceBurst)
+	}
+	if local, _ := w.stripped(t, w.author); local != 0 {
+		t.Fatalf("%d objects lost a reference", local)
+	}
+	for id, answers := range w.author.engine.keptReferences {
+		answers.last = answers.last.Add(-keptReferencePause)
+		w.author.engine.keptReferences[id] = answers
+	}
+	w.sync(t, w.author)
+	w.sync(t, old)
+	w.intact(t, w.author, old)
+	requireSettled(t, w.server, w.author, old)
+}
+
+// Two groups that were put into each other on two devices. Each device takes one of them out again, which looks like a
+// lost parent to the other.
+func TestReferencesOfGroupsInACycleSettle(t *testing.T) {
+	w := newReferenceWorld(t)
+	a, b := ids.New(), ids.New()
+	putDeviceGroup(t, w.author, a, nil, "a", 100)
+	putDeviceGroup(t, w.author, b, nil, "b", 100)
+	w.sync(t, w.author)
+	other := newTestDevice(t)
+	w.sync(t, other)
+	putDeviceGroup(t, w.author, a, &b, "a", 200)
+	putDeviceGroup(t, other, b, &a, "b", 200)
+	pushed := 0
+	for range 12 {
+		pushed = w.sync(t, w.author).Pushed + w.sync(t, other).Pushed
+	}
+	if pushed != 0 {
+		t.Fatalf("still %d pushes", pushed)
+	}
+}
+
+// The database was used by an older release for a while: the user chose another group and credential there, and the
+// columns for the missing ones, which that release does not know, still name the old ones.
+func TestReferencesChosenInAnOlderReleaseStay(t *testing.T) {
+	ctx := context.Background()
+	w := newReferenceWorld(t)
+	w.fill(t)
+	group, credential, child := ids.New(), ids.New(), ids.New()
+	putDeviceGroup(t, w.author, group, nil, "other", 100)
+	putDeviceCredential(t, w.author, credential, "other", "s3cret", 100)
+	putDeviceGroup(t, w.author, child, &w.group, "child", 100)
+	if err := w.author.db.GORM().Exec("UPDATE asset_group SET default_auth_kind = 'password', default_cred_id = ?, default_jump_asset_id = ? WHERE id = ?", w.credential, w.hosts[0], child).Error; err != nil {
+		t.Fatal(err)
+	}
+	w.sync(t, w.author)
+	release := w.hold(t, w.group, w.credential)
+	device := newTestDevice(t)
+	w.sync(t, device)
+	for _, statement := range []string{
+		"UPDATE asset SET group_id = @group, cred_id = @credential, updated_at = 500 WHERE builtin = 0",
+		"UPDATE snippet SET group_id = @group, updated_at = 500",
+		"UPDATE asset_group SET parent_id = @group, default_cred_id = @credential, default_jump_asset_id = @jump, pending_default_jump_asset_id = @old, updated_at = 500 WHERE id = @child",
+	} {
+		if err := device.db.GORM().Exec(statement, map[string]any{"group": group, "credential": credential, "jump": w.hosts[1], "old": w.hosts[0], "child": child}).Error; err != nil {
+			t.Fatal(err)
+		}
+	}
+	release()
+	w.sync(t, device)
+	w.sync(t, w.author)
+	for index, device := range []*testDevice{device, w.author} {
+		for _, id := range w.hosts {
+			if row, err := device.db.AssetGet(ctx, id); err != nil || !sameReference(row.GroupID, &group) || !sameReference(row.CredID, &credential) || row.PendingGroupID != nil || row.PendingCredID != nil {
+				t.Fatalf("device %d: host %+v, %v", index, row, err)
+			}
+		}
+		for _, id := range w.snippets {
+			if row, err := device.db.SnippetGet(ctx, id); err != nil || !sameReference(row.GroupID, &group) || row.PendingGroupID != nil {
+				t.Fatalf("device %d: snippet %+v, %v", index, row, err)
+			}
+		}
+		row, err := device.db.GroupGet(ctx, child)
+		if err != nil || !sameReference(row.ParentID, &group) || !sameReference(row.DefaultCredID, &credential) || !sameReference(row.DefaultJumpAssetID, &w.hosts[1]) ||
+			row.PendingParentID != nil || row.PendingDefaultCredID != nil || row.PendingDefaultJumpAssetID != nil {
+			t.Fatalf("device %d: group %+v, %v", index, row, err)
+		}
 	}
 }

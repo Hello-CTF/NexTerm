@@ -2,6 +2,8 @@ package sync
 
 import (
 	"context"
+	"maps"
+	"slices"
 
 	"github.com/Hello-CTF/NexTerm/internal/ipc"
 	"github.com/Hello-CTF/NexTerm/internal/msg"
@@ -14,6 +16,7 @@ import (
 type reference struct {
 	id, pending *string
 	deletedAt   int64
+	set         bool // the column of the reference itself is not empty
 }
 
 // arrivedGroup resolves a reference to a group. A deletion gives everything in the group its own time, so an older
@@ -72,11 +75,15 @@ func (e *Engine) arrivedJumpAsset(ctx context.Context, assetID *string) (referen
 
 // settle returns the columns that take a pending reference to its target, or that clear it when the target was
 // deleted. Filling a reference in does not change the time of the object: its payload named the target all along.
+// A reference that is set already stays: an older release, which does not know the pending column, let the user choose it.
 func (r reference) settle(column string, values map[string]any, revision *int64) {
 	if r.pending != nil {
 		return
 	}
 	values["pending_"+column] = nil
+	if r.set {
+		return
+	}
 	if r.id != nil {
 		values[column] = r.id
 	}
@@ -105,7 +112,7 @@ func (e *Engine) settlePendingReferences(ctx context.Context, report *SyncReport
 				}
 			}
 			// The same unit that deleting the credential here would have cleared.
-			if references["default_cred_id"].deletedAt > 0 && (group.DefaultAuthKind == nil || *group.DefaultAuthKind != "key" || group.DefaultKeyPath == nil) {
+			if credential := references["default_cred_id"]; credential.deletedAt > 0 && !credential.set && (group.DefaultAuthKind == nil || *group.DefaultAuthKind != "key" || group.DefaultKeyPath == nil) {
 				values["default_auth_kind"], values["default_key_path"] = nil, nil
 			}
 		}
@@ -113,10 +120,25 @@ func (e *Engine) settlePendingReferences(ctx context.Context, report *SyncReport
 			values["updated_at"] = revision
 		}
 		changed, err := row.update(values)
-		if err == nil && changed {
-			report.markChanged(kind)
+		if err != nil || !changed {
+			return err
 		}
-		return err
+		report.markChanged(kind)
+		filled := slices.ContainsFunc(slices.Collect(maps.Values(references)), func(target reference) bool { return target.id != nil && !target.set })
+		if !filled || report.compared[id] {
+			return nil
+		}
+		// The account may hold a form without the reference that this device let pass while it waited, see
+		// keepReferences. The next round compares the object again.
+		state := e.store.Query().SyncState
+		forgotten, err := state.WithContext(ctx).Where(state.ObjectID.Eq(id)).Delete()
+		if err != nil {
+			return ipc.WrapError(ipc.CodeDB, msg.Sprintf("Database error: %s", err.Error()), err)
+		}
+		if forgotten.RowsAffected > 0 {
+			report.markUnresolvedRef(id)
+		}
+		return nil
 	})
 }
 
@@ -178,11 +200,15 @@ func (e *Engine) eachPendingReference(ctx context.Context, visit func(id, kind s
 		}
 		return ipc.WrapError(ipc.CodeDB, msg.Sprintf("Database error: %s", err.Error()), err)
 	}
-	find := func(resolve func(context.Context, *string, int64) (reference, error), id *string, revision int64) func() (reference, error) {
+	find := func(resolve func(context.Context, *string, int64) (reference, error), current, id *string, revision int64) func() (reference, error) {
 		if id == nil {
 			return nil
 		}
-		return func() (reference, error) { return resolve(ctx, id, revision) }
+		return func() (reference, error) {
+			target, err := resolve(ctx, id, revision)
+			target.set = current != nil
+			return target, err
+		}
 	}
 	groupTable := e.store.Query().AssetGroupRow
 	groups, err := groupTable.WithContext(ctx).Where(ownerConditions(ctx, groupTable.TableName())...).
@@ -193,9 +219,9 @@ func (e *Engine) eachPendingReference(ctx context.Context, visit func(id, kind s
 	for _, row := range groups {
 		jump := func(ctx context.Context, id *string, _ int64) (reference, error) { return e.arrivedJumpAsset(ctx, id) }
 		if err := each(row.ID, KindGroup, row.TableName(), row.UpdatedAt, row, map[string]func() (reference, error){
-			"parent_id":             find(e.arrivedGroup, row.PendingParentID, row.UpdatedAt),
-			"default_cred_id":       find(e.arrivedCredential, row.PendingDefaultCredID, row.UpdatedAt),
-			"default_jump_asset_id": find(jump, row.PendingDefaultJumpAssetID, row.UpdatedAt),
+			"parent_id":             find(e.arrivedGroup, row.ParentID, row.PendingParentID, row.UpdatedAt),
+			"default_cred_id":       find(e.arrivedCredential, row.DefaultCredID, row.PendingDefaultCredID, row.UpdatedAt),
+			"default_jump_asset_id": find(jump, row.DefaultJumpAssetID, row.PendingDefaultJumpAssetID, row.UpdatedAt),
 		}); err != nil {
 			return err
 		}
@@ -208,8 +234,8 @@ func (e *Engine) eachPendingReference(ctx context.Context, visit func(id, kind s
 	}
 	for _, row := range assets {
 		if err := each(row.ID, KindAsset, row.TableName(), row.UpdatedAt, nil, map[string]func() (reference, error){
-			"group_id": find(e.arrivedGroup, row.PendingGroupID, row.UpdatedAt),
-			"cred_id":  find(e.arrivedCredential, row.PendingCredID, row.UpdatedAt),
+			"group_id": find(e.arrivedGroup, row.GroupID, row.PendingGroupID, row.UpdatedAt),
+			"cred_id":  find(e.arrivedCredential, row.CredID, row.PendingCredID, row.UpdatedAt),
 		}); err != nil {
 			return err
 		}
@@ -222,7 +248,7 @@ func (e *Engine) eachPendingReference(ctx context.Context, visit func(id, kind s
 	}
 	for _, row := range snippets {
 		if err := each(row.ID, KindSnippet, row.TableName(), row.UpdatedAt, nil, map[string]func() (reference, error){
-			"group_id": find(e.arrivedGroup, row.PendingGroupID, row.UpdatedAt),
+			"group_id": find(e.arrivedGroup, row.GroupID, row.PendingGroupID, row.UpdatedAt),
 		}); err != nil {
 			return err
 		}
