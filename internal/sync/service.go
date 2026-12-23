@@ -619,6 +619,7 @@ func (s *Service) LinkSet(ctx context.Context, patch LinkPatch) (LinkResult, err
 		s.engine.clearPersistedSession(ctx)
 		if secret.URL != previous.URL || secret.Username != previous.Username {
 			s.engine.clearDevice(ctx)
+			s.endFlows()
 		}
 		if secret.URL != previous.URL || secret.Username != previous.Username || secret.Password == "" {
 			s.dropCronAdoptions(ctx)

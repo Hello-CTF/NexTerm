@@ -195,11 +195,21 @@ func (s *Service) storeKeys(ctx context.Context, config RemoteConfig, session *r
 // after that means that the keys are stored and sync is stopped. A pin this device already holds is never moved back;
 // E2EEAcceptRestored and E2EEForget are the ways out then.
 func (s *Service) E2EEInstallDevice(ctx context.Context, device E2EEDevice) error {
+	return s.installDevice(ctx, nil, device)
+}
+
+// installDevice is E2EEInstallDevice for the account the keys were made for; target may be nil.
+func (s *Service) installDevice(ctx context.Context, target *e2eeTarget, device E2EEDevice) error {
 	next, err := device.check()
 	if err != nil {
 		return err
 	}
 	err = s.withLinkedSession(ctx, func(config RemoteConfig, session *remoteSession) error {
+		if target != nil {
+			if err := target.check(config, session); err != nil {
+				return err
+			}
+		}
 		if err := session.accountID(ctx); err != nil {
 			return err
 		}
@@ -397,7 +407,17 @@ func (s *Service) E2EEConfirmOrdinary(ctx context.Context) error {
 // E2EESnapshot returns the verified key log, the keys of this device and its pin, for showing members and approving a
 // device.
 func (s *Service) E2EESnapshot(ctx context.Context) (state *e2ee.State, device *e2ee.Device, pin e2ee.Pin, err error) {
+	return s.snapshot(ctx, nil)
+}
+
+// snapshot is E2EESnapshot of the target account only, unless target is nil.
+func (s *Service) snapshot(ctx context.Context, target *e2eeTarget) (state *e2ee.State, device *e2ee.Device, pin e2ee.Pin, err error) {
 	err = s.withEncrypted(ctx, func(config RemoteConfig, session *remoteSession, a *encryptedAccount) error {
+		if target != nil {
+			if err := target.check(config, session); err != nil {
+				return err
+			}
+		}
 		if err := session.verify(ctx, config, session); err != nil {
 			return err
 		}
@@ -417,7 +437,7 @@ func (s *Service) E2EESnapshot(ctx context.Context) (state *e2ee.State, device *
 // the call succeeds if the entry is there. An error after a failed look at the log leaves the outcome open; the next
 // E2EESnapshot shows it.
 func (s *Service) E2EEChangeLog(ctx context.Context, build func(*e2ee.State, *e2ee.Keyring, *e2ee.Device) (*e2ee.Change, string, error)) error {
-	return s.changeLog(ctx, func(state *e2ee.State, keys *e2ee.Keyring, device *e2ee.Device) (e2eeStep, error) {
+	return s.changeLog(ctx, nil, func(state *e2ee.State, keys *e2ee.Keyring, device *e2ee.Device) (e2eeStep, error) {
 		change, resetTokenHash, err := build(state, keys, device)
 		return e2eeStep{change: change, resetTokenHash: resetTokenHash}, err
 	})
@@ -430,13 +450,19 @@ func (e *e2eeUnanswered) Unwrap() error { return e.error }
 
 // changeLog is E2EEChangeLog for several entries that count together, with e2eeStep.before. A step without a change
 // means that the log already says what the caller wants; a reset token hash in it is the one of the current account key.
-func (s *Service) changeLog(ctx context.Context, build func(*e2ee.State, *e2ee.Keyring, *e2ee.Device) (e2eeStep, error)) error {
+// With a target every attempt first checks that this is still the linked account.
+func (s *Service) changeLog(ctx context.Context, target *e2eeTarget, build func(*e2ee.State, *e2ee.Keyring, *e2ee.Device) (e2eeStep, error)) error {
 	type sentChange struct {
 		entry          []byte
 		resetTokenHash string
 	}
 	var sent []sentChange
 	return s.withEncrypted(ctx, func(config RemoteConfig, session *remoteSession, a *encryptedAccount) error {
+		if target != nil {
+			if err := target.check(config, session); err != nil {
+				return err
+			}
+		}
 		keepHash := func(resetTokenHash string) error {
 			if resetTokenHash == "" || resetTokenHash == a.device.resetTokenHash {
 				return nil

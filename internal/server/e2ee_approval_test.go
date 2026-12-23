@@ -182,32 +182,39 @@ func (w *approvalWorld) app(t *testing.T, username string) *nativeApp {
 func (w *approvalWorld) firstApp(t *testing.T) *nativeApp {
 	t.Helper()
 	w.key = e2ee.NewAccountKey()
+	first := w.encrypt(t, w.userID, w.key, "first")
+	app := w.app(t, "alice")
+	if err := app.E2EEInstallDevice(context.Background(), first); err != nil {
+		t.Fatal(err)
+	}
+	app.sync(t)
+	return app
+}
+
+// encrypt turns encryption on for an account and returns its first device.
+func (w *approvalWorld) encrypt(t *testing.T, userID string, key *e2ee.AccountKey, label string) syncservice.E2EEDevice {
+	t.Helper()
 	device := need(e2ee.NewDevice())
-	created := need(e2ee.CreateLog(w.key, device, "first", 1))
+	created := need(e2ee.CreateLog(key, device, label, 1))
 	manifest, pin, err := created.State.SignManifest(device, nil, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
-	head, hash := created.State.Point().Head, e2ee.ResetTokenHash(w.key.ResetToken())
+	head, hash := created.State.Point().Head, e2ee.ResetTokenHash(key.ResetToken())
 	db := w.database.GORM()
-	if err := db.Where("user_id = ?", w.userID).Delete(&store.UserDEK{}).Error; err != nil {
+	if err := db.Where("user_id = ?", userID).Delete(&store.UserDEK{}).Error; err != nil {
 		t.Fatal(err)
 	}
 	for _, row := range []any{
-		&store.UserE2EE{UserID: w.userID, Mode: "active", Generation: 1, LogLength: 1, LogHead: head[:], Manifest: manifest, ManifestVersion: 1, ResetTokenHash: hash, CreatedAt: 1, UpdatedAt: 1},
-		&store.UserE2EELog{UserID: w.userID, Entry: created.Entry, EntryHash: head[:], CreatedAt: 1},
-		&store.UserE2EEManifest{UserID: w.userID, Version: 1, Manifest: manifest, CreatedAt: 1},
+		&store.UserE2EE{UserID: userID, Mode: "active", Generation: 1, LogLength: 1, LogHead: head[:], Manifest: manifest, ManifestVersion: 1, ResetTokenHash: hash, CreatedAt: 1, UpdatedAt: 1},
+		&store.UserE2EELog{UserID: userID, Entry: created.Entry, EntryHash: head[:], CreatedAt: 1},
+		&store.UserE2EEManifest{UserID: userID, Version: 1, Manifest: manifest, CreatedAt: 1},
 	} {
 		if err := db.Create(row).Error; err != nil {
 			t.Fatal(err)
 		}
 	}
-	app := w.app(t, "alice")
-	if err := app.E2EEInstallDevice(context.Background(), syncservice.E2EEDevice{Keys: device, Pin: pin, Log: [][]byte{created.Entry}, ResetTokenHash: hash}); err != nil {
-		t.Fatal(err)
-	}
-	app.sync(t)
-	return app
+	return syncservice.E2EEDevice{Keys: device, Pin: pin, Log: [][]byte{created.Entry}, ResetTokenHash: hash}
 }
 
 func (a *nativeApp) sync(t *testing.T) {

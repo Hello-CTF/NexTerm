@@ -79,13 +79,12 @@ type e2eeOutgoing struct {
 type e2eePairing struct {
 	id, kind string
 	approver bool
-	// link and userID name the account the flow belongs to.
-	link, userID string
-	deadline     time.Time
-	state        E2EEPairState
-	problem      *E2EEProblem
-	label, code  string
-	attempts     int
+	e2eeTarget
+	deadline    time.Time
+	state       E2EEPairState
+	problem     *E2EEProblem
+	label, code string
+	attempts    int
 
 	// outgoing is a message the server has not confirmed yet.
 	outgoing *e2eeOutgoing
@@ -100,8 +99,9 @@ type e2eePairing struct {
 
 	// The approving device.
 	approval *e2ee.CodeApprover
-	// sent is set before the log entry is sent, and added once the log holds it.
-	sent, added bool
+	// sent is set before the log entry is sent, and added once the log holds it. lost means that the flow ends without
+	// knowing which it is.
+	sent, added, lost bool
 }
 
 func (p *e2eePairing) over() bool { return p.state == E2EEPairDone || p.state == E2EEPairFailed }
@@ -145,18 +145,36 @@ const approvalPath = "/auth/e2ee/requests"
 
 // approvalCall sends one request about approvals with the session of the linked account. With an open session it does
 // not take engine.opMu, so a long sync round does not hold up a waiting flow.
-func (s *Service) approvalCall(ctx context.Context, link, userID, method, path string, payload, out any) error {
+func (s *Service) approvalCall(ctx context.Context, target e2eeTarget, method, path string, payload, out any) error {
+	err := s.approvalCallOnce(ctx, target, method, path, payload, out)
+	if errors.Is(err, errSessionUnlinked) {
+		// The app signed in again since. Verifying the account states which device the session belongs to.
+		if _, err := s.memberPlace(ctx); err != nil {
+			return err
+		}
+		err = s.approvalCallOnce(ctx, target, method, path, payload, out)
+	}
+	if errors.Is(err, errSessionUnlinked) {
+		return e2eeFail(E2EEReasonNotMember)
+	}
+	return err
+}
+
+// errSessionUnlinked: the server knows no device behind this session.
+var errSessionUnlinked = errors.New("sync: the session is linked to no device")
+
+func (s *Service) approvalCallOnce(ctx context.Context, target e2eeTarget, method, path string, payload, out any) error {
 	secret, err := s.readLinkSecret(ctx)
 	if err != nil {
 		return err
 	}
 	config := remoteConfigFromSecret(secret)
-	if link != "" && remoteConfigKey(config) != link {
+	if target.link != "" && remoteConfigKey(config) != target.link {
 		return e2eeFail(E2EEReasonCancelled) // the user linked another account meanwhile
 	}
 	return s.engine.remoteCall(ctx, config, func(ctx context.Context, client *remoteClient) error {
-		if userID != "" {
-			if session := s.engine.cachedSession(config); session != nil && session.userID != userID {
+		if target.userID != "" {
+			if session := s.engine.cachedSession(config); session != nil && session.userID != target.userID {
 				return e2eeFail(E2EEReasonCancelled)
 			}
 		}
@@ -176,15 +194,26 @@ func (s *Service) approvalCall(ctx context.Context, link, userID, method, path s
 		case status == http.StatusTooManyRequests:
 			return e2eeFail(E2EEReasonTooManyRequests)
 		case status == http.StatusPreconditionFailed:
-			return e2eeFail(E2EEReasonNotMember) // the server knows no device behind this session
+			return errSessionUnlinked
 		}
 		return remoteAPIError(status, rpcErr)
 	})
 }
 
+// e2eeTarget is the account a flow, a new key or a typed key belongs to. Every step checks it again, because the user can
+// link another account between two steps, and the server can answer for another one.
+type e2eeTarget struct{ link, userID string }
+
+func (t e2eeTarget) check(config RemoteConfig, session *remoteSession) error {
+	if remoteConfigKey(config) != t.link || session.userID != t.userID {
+		return e2eeFail(E2EEReasonCancelled)
+	}
+	return nil
+}
+
 // e2eePlace is where this device stands in the linked account.
 type e2eePlace struct {
-	link, userID string
+	e2eeTarget
 	// state, device and pin are set on a member.
 	state  *e2ee.State
 	device *e2ee.Device
@@ -202,7 +231,7 @@ func (s *Service) place(ctx context.Context) (*e2eePlace, error) {
 		if !ok {
 			return e2eeFail(E2EEReasonNotEncrypted)
 		}
-		place.link, place.userID = remoteConfigKey(config), session.userID
+		place.e2eeTarget = e2eeTarget{remoteConfigKey(config), session.userID}
 		err := session.verify(ctx, config, session)
 		if err == nil {
 			place.state, place.device, place.pin = a.device.state, a.device.device, a.device.pin
@@ -291,7 +320,7 @@ func (s *Service) pairStep(ctx context.Context, needOp bool, fn func(ctx context
 // never take the place of the one the user is looking at.
 func (s *Service) startPairing(ctx context.Context, p *e2eePairing, message []byte) error {
 	var view approvalRequestView
-	if err := s.approvalCall(ctx, p.link, p.userID, http.MethodPost, approvalPath, map[string]any{"id": p.id, "kind": p.kind, "message": message}, &view); err != nil {
+	if err := s.approvalCall(ctx, p.e2eeTarget, http.MethodPost, approvalPath, map[string]any{"id": p.id, "kind": p.kind, "message": message}, &view); err != nil {
 		return err
 	}
 	s.openPairing(p, view)
@@ -308,25 +337,88 @@ func (s *Service) openPairing(p *e2eePairing, view approvalRequestView) {
 	s.pairing = p
 }
 
-func (s *Service) pairingFree() error {
-	if s.pairing != nil && !s.pairing.over() && time.Now().Before(s.pairing.deadline.Add(account.E2EERequestGrace)) {
+func (s *Service) pairingFree(ctx context.Context) error {
+	p := s.pairing
+	if p == nil || p.over() {
+		return nil
+	}
+	if time.Now().Before(p.deadline.Add(account.E2EERequestGrace)) {
 		return e2eeFail(E2EEReasonBusy)
 	}
+	if err := s.outcome(ctx, p); err != nil {
+		return err
+	}
+	s.pairing = nil
+	return p.leftover()
+}
+
+// outcome finds out from the key log whether an approval whose answer was lost took effect. An error means that the
+// flow has to stay open, because asking again can still tell.
+func (s *Service) outcome(ctx context.Context, p *e2eePairing) error {
+	if !p.sent || p.added {
+		return nil
+	}
+	state, _, _, err := s.snapshot(ctx, &p.e2eeTarget)
+	if errors.Is(err, errNeedOp) {
+		return err
+	}
+	if err == nil {
+		if p.added = slices.Contains(memberIDs(state), p.member.ID()); p.added {
+			s.statusChanged(ctx)
+		}
+		return nil
+	}
+	if problem := e2eeProblemOf(err); problem != nil {
+		switch problem.Reason {
+		case E2EEReasonStopped, E2EEReasonCancelled, E2EEReasonUpdateRequired:
+			p.lost = true // this device cannot read the log any more
+			return nil
+		}
+	}
+	return approvalUnknown(p.member.ID())
+}
+
+// leftover is what the user must know about a flow that ends without having finished: the account may hold the device.
+func (p *e2eePairing) leftover() error {
+	switch {
+	case p.added:
+		err := e2eeFail(E2EEReasonAlreadyAdded).(*e2eeReasonError)
+		err.memberID = p.member.ID()
+		return err
+	case p.sent && p.lost:
+		return approvalUnknown(p.member.ID())
+	}
 	return nil
+}
+
+// endFlows ends everything that belongs to the account that was linked until now. The caller holds opMu.
+func (s *Service) endFlows() {
+	s.pairMu.Lock()
+	defer s.pairMu.Unlock()
+	if p := s.pairing; p != nil && !p.over() {
+		p.lost = !p.added
+		err := p.leftover()
+		if err == nil {
+			err = e2eeFail(E2EEReasonCancelled)
+		}
+		p.finish(E2EEPairFailed, e2eeProblemOf(err))
+	}
+	s.dropNewKey()
+	s.dropKeyJoin()
 }
 
 // E2EEPairShow starts a flow with a QR code for the other device to scan. Whether this device approves or is approved
 // follows from its place in the account. label names this device when it is the new one.
 func (s *Service) E2EEPairShow(ctx context.Context, label string) (E2EEPairResult, error) {
 	return s.pairStep(ctx, true, func(ctx context.Context) (string, error) {
-		if err := s.pairingFree(); err != nil {
+		if err := s.pairingFree(ctx); err != nil {
 			return "", err
 		}
 		place, err := s.place(ctx)
 		if err != nil {
 			return "", err
 		}
-		p := &e2eePairing{link: place.link, userID: place.userID, approver: place.member(), kind: account.E2EERequestMemberShown}
+		p := &e2eePairing{e2eeTarget: place.e2eeTarget, approver: place.member(), kind: account.E2EERequestMemberShown}
 		if p.id, err = newApprovalID(); err != nil {
 			return "", err
 		}
@@ -360,7 +452,7 @@ func (p *e2eePairing) newDevice(label string) (err error) {
 // E2EEPairScan answers a scanned QR code of either direction.
 func (s *Service) E2EEPairScan(ctx context.Context, text, label string) (E2EEPairResult, error) {
 	return s.pairStep(ctx, true, func(ctx context.Context) (string, error) {
-		if err := s.pairingFree(); err != nil {
+		if err := s.pairingFree(ctx); err != nil {
 			return "", err
 		}
 		invite, err := e2ee.ParseInvite(strings.TrimSpace(text))
@@ -374,7 +466,7 @@ func (s *Service) E2EEPairScan(ctx context.Context, text, label string) (E2EEPai
 		if err != nil {
 			return "", err
 		}
-		p := &e2eePairing{id: invite.RequestID, invite: invite, link: place.link, userID: place.userID, approver: place.member()}
+		p := &e2eePairing{id: invite.RequestID, invite: invite, e2eeTarget: place.e2eeTarget, approver: place.member()}
 		view, err := s.approvalRequest(ctx, p)
 		if err != nil {
 			return "", err
@@ -407,7 +499,7 @@ func (s *Service) E2EEPairScan(ctx context.Context, text, label string) (E2EEPai
 // the approved devices. An approved device names the request the user picked there.
 func (s *Service) E2EEPairCode(ctx context.Context, requestID, label string) (E2EEPairResult, error) {
 	return s.pairStep(ctx, true, func(ctx context.Context) (string, error) {
-		if err := s.pairingFree(); err != nil {
+		if err := s.pairingFree(ctx); err != nil {
 			return "", err
 		}
 		if requestID == "" {
@@ -415,7 +507,7 @@ func (s *Service) E2EEPairCode(ctx context.Context, requestID, label string) (E2
 			if err != nil {
 				return "", err
 			}
-			p := &e2eePairing{link: place.link, userID: place.userID, kind: account.E2EERequestCode}
+			p := &e2eePairing{e2eeTarget: place.e2eeTarget, kind: account.E2EERequestCode}
 			if p.id, err = newApprovalID(); err != nil {
 				return "", err
 			}
@@ -430,7 +522,7 @@ func (s *Service) E2EEPairCode(ctx context.Context, requestID, label string) (E2
 		if err != nil {
 			return "", err
 		}
-		p := &e2eePairing{id: requestID, link: place.link, userID: place.userID, approver: true, kind: account.E2EERequestCode}
+		p := &e2eePairing{id: requestID, e2eeTarget: place.e2eeTarget, approver: true, kind: account.E2EERequestCode}
 		view, err := s.approvalRequest(ctx, p)
 		if err != nil {
 			return "", err
@@ -512,17 +604,24 @@ func (p *e2eePairing) wrongCode(err error) error {
 }
 
 // E2EEPairCancel ends the flow and tells the other device. On the approving device this is the refusal. It does not
-// undo an approval that is already in the key log; the device can be removed then.
+// undo an approval that is already in the key log: the answer is then E2EEReasonAlreadyAdded with the member to remove.
+// While that is not known the flow stays open.
 func (s *Service) E2EEPairCancel(ctx context.Context) (E2EEPairResult, error) {
 	return s.pairStep(ctx, false, func(ctx context.Context) (string, error) {
 		p := s.pairing
-		if p != nil && !p.over() && !p.added {
-			if err := s.closeRequest(ctx, p); err != nil {
-				s.engine.logger.Info("approval request not closed: no open session")
-			}
+		if p == nil || p.over() {
+			s.pairing = nil
+			return "", nil
+		}
+		if err := s.outcome(ctx, p); err != nil {
+			return "", err
+		}
+		left := p.leftover()
+		if left == nil && s.closeRequest(ctx, p) != nil {
+			s.engine.logger.Info("approval request not closed: no open session")
 		}
 		s.pairing = nil
-		return "", nil
+		return "", left
 	})
 }
 
@@ -533,12 +632,12 @@ func (s *Service) E2EEPairRefuse(ctx context.Context, requestID string) (*E2EEPr
 	}
 	ctx, cancel := context.WithTimeout(ctx, e2eePairStepTimeout)
 	defer cancel()
-	return e2eeResult(s.approvalCall(ctx, "", "", http.MethodDelete, approvalPath+"/"+url.PathEscape(requestID), nil, nil))
+	return e2eeResult(s.approvalCall(ctx, e2eeTarget{}, http.MethodDelete, approvalPath+"/"+url.PathEscape(requestID), nil, nil))
 }
 
 // closeRequest is a courtesy to the other device; the request expires without it. The only error is errNeedOp.
 func (s *Service) closeRequest(ctx context.Context, p *e2eePairing) error {
-	err := s.approvalCall(ctx, p.link, p.userID, http.MethodDelete, approvalPath+"/"+url.PathEscape(p.id), nil, nil)
+	err := s.approvalCall(ctx, p.e2eeTarget, http.MethodDelete, approvalPath+"/"+url.PathEscape(p.id), nil, nil)
 	if errors.Is(err, errNeedOp) {
 		return err
 	}
@@ -557,7 +656,7 @@ func e2eeResult(err error) (*E2EEProblem, error) {
 
 func (s *Service) approvalRequest(ctx context.Context, p *e2eePairing) (*approvalRequestView, error) {
 	var view approvalRequestView
-	if err := s.approvalCall(ctx, p.link, p.userID, http.MethodGet, approvalPath+"/"+url.PathEscape(p.id), nil, &view); err != nil {
+	if err := s.approvalCall(ctx, p.e2eeTarget, http.MethodGet, approvalPath+"/"+url.PathEscape(p.id), nil, &view); err != nil {
 		return nil, err
 	}
 	return &view, nil
@@ -591,10 +690,17 @@ func (s *Service) settle(ctx context.Context, p *e2eePairing, err error) error {
 		return err
 	}
 	switch problem.Reason {
-	case E2EEReasonWrongCode, E2EEReasonOffline, E2EEReasonUnconfirmed, E2EEReasonConflict, E2EEReasonVaultLocked, E2EEReasonStopped, E2EEReasonSyncing:
+	case E2EEReasonUnconfirmed:
+		return approvalUnknown(p.member.ID())
+	case E2EEReasonWrongCode, E2EEReasonOffline, E2EEReasonConflict, E2EEReasonVaultLocked, E2EEReasonStopped, E2EEReasonSyncing:
 		return err
 	}
-	if !p.added && problem.Reason != E2EEReasonExpired {
+	if err := s.outcome(ctx, p); err != nil {
+		return err
+	}
+	if left := p.leftover(); left != nil {
+		problem = e2eeProblemOf(left)
+	} else if problem.Reason != E2EEReasonExpired {
 		if err := s.closeRequest(ctx, p); err != nil {
 			return err
 		}
@@ -616,7 +722,7 @@ func (s *Service) sendOutgoing(ctx context.Context, p *e2eePairing) error {
 	if p.outgoing == nil {
 		return nil
 	}
-	err := s.approvalCall(ctx, p.link, p.userID, http.MethodPost, approvalPath+"/"+url.PathEscape(p.id),
+	err := s.approvalCall(ctx, p.e2eeTarget, http.MethodPost, approvalPath+"/"+url.PathEscape(p.id),
 		map[string]any{"step": p.outgoing.step, "message": p.outgoing.message}, nil)
 	if err != nil {
 		return s.settle(ctx, p, err)
@@ -708,7 +814,7 @@ func (s *Service) approve(ctx context.Context, p *e2eePairing) error {
 		p.sent = true
 	}
 	if !p.added {
-		err := s.changeLog(ctx, func(state *e2ee.State, keys *e2ee.Keyring, device *e2ee.Device) (e2eeStep, error) {
+		err := s.changeLog(ctx, &p.e2eeTarget, func(state *e2ee.State, keys *e2ee.Keyring, device *e2ee.Device) (e2eeStep, error) {
 			if slices.Contains(memberIDs(state), p.member.ID()) {
 				return e2eeStep{}, nil
 			}
@@ -729,7 +835,7 @@ func (s *Service) approve(ctx context.Context, p *e2eePairing) error {
 	}
 	message := []byte{1} // in the code flow the new device already has the pin and waits for the user
 	if p.kind != account.E2EERequestCode {
-		_, _, pin, err := s.E2EESnapshot(ctx)
+		_, _, pin, err := s.snapshot(ctx, &p.e2eeTarget)
 		if err != nil {
 			return err
 		}
@@ -744,8 +850,8 @@ func (s *Service) approve(ctx context.Context, p *e2eePairing) error {
 func (s *Service) join(ctx context.Context, p *e2eePairing) error {
 	var joined E2EEDevice
 	err := s.withEncrypted(ctx, func(config RemoteConfig, session *remoteSession, a *encryptedAccount) error {
-		if remoteConfigKey(config) != p.link || session.userID != p.userID {
-			return e2eeFail(E2EEReasonCancelled)
+		if err := p.check(config, session); err != nil {
+			return err
 		}
 		answer, err := a.fetchState(ctx, nil, nil, p.pin.Chain(), int64(p.pin.Version()))
 		if errors.Is(err, errE2EEHistory) {
@@ -764,7 +870,7 @@ func (s *Service) join(ctx context.Context, p *e2eePairing) error {
 	if err != nil {
 		return err
 	}
-	if err := s.E2EEInstallDevice(ctx, joined); err != nil {
+	if err := s.installDevice(ctx, &p.e2eeTarget, joined); err != nil {
 		return err
 	}
 	p.finish(E2EEPairDone, nil)

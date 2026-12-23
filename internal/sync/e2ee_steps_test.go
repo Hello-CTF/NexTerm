@@ -75,3 +75,52 @@ func shortSteps(t *testing.T) {
 	e2eePairStepTimeout, e2eeChangeTimeout = 50*time.Millisecond, 50*time.Millisecond
 	t.Cleanup(func() { e2eePairStepTimeout, e2eeChangeTimeout = pair, change })
 }
+
+// Every attempt checks the account, also when the link changed between the look at the members and the change.
+func TestChangesStayWithTheirAccount(t *testing.T) {
+	ctx := context.Background()
+	w := newE2EEWorld(t)
+	service := w.firstDevice(t).service
+	own := must(service.memberPlace(ctx)).e2eeTarget
+	for name, target := range map[string]e2eeTarget{"other link": {own.link + "x", own.userID}, "other account": {own.link, "other"}} {
+		built := false
+		err := service.changeLog(ctx, &target, func(*e2ee.State, *e2ee.Keyring, *e2ee.Device) (e2eeStep, error) {
+			built = true
+			return e2eeStep{}, nil
+		})
+		if problem := e2eeProblemOf(err); reasonOfTest(problem) != E2EEReasonCancelled || built {
+			t.Errorf("change for the %s = %+v, %v; built %v", name, problem, err, built)
+		}
+		if _, _, _, err := service.snapshot(ctx, &target); reasonOfTest(e2eeProblemOf(err)) != E2EEReasonCancelled {
+			t.Errorf("snapshot of the %s = %v", name, err)
+		}
+		if err := service.installDevice(ctx, &target, E2EEDevice{Keys: w.first.device, Pin: w.first.pin, Log: w.serverLog(t)}); reasonOfTest(e2eeProblemOf(err)) != E2EEReasonCancelled {
+			t.Errorf("install for the %s = %v", name, err)
+		}
+	}
+}
+
+// Time running out does not hide that the device was added, neither to a poll nor to the next flow.
+func TestExpiredApprovalReportsAnAddedDevice(t *testing.T) {
+	ctx := context.Background()
+	w := newE2EEWorld(t)
+	service := w.firstDevice(t).service
+	place := must(service.memberPlace(ctx))
+	expired := func(member e2ee.Member) {
+		service.pairing = &e2eePairing{e2eeTarget: place.e2eeTarget, approver: true, state: E2EEPairFinishing, sent: true, member: member}
+	}
+	added, absent := place.device.Member("x"), must(e2ee.NewDevice()).Member("y")
+
+	expired(added)
+	if poll := must(service.E2EEPairPoll(ctx)); poll.Pairing == nil || reasonOfTest(poll.Pairing.Problem) != E2EEReasonAlreadyAdded || poll.Pairing.Problem.MemberID != added.ID() {
+		t.Fatalf("poll = %+v", poll.Pairing)
+	}
+	expired(added)
+	if next := must(service.E2EEPairShow(ctx, "")); reasonOfTest(next.Problem) != E2EEReasonAlreadyAdded || next.Problem.MemberID != added.ID() || next.Pairing != nil {
+		t.Fatalf("next flow = %+v", next.Problem)
+	}
+	expired(absent)
+	if poll := must(service.E2EEPairPoll(ctx)); poll.Pairing == nil || reasonOfTest(poll.Pairing.Problem) != E2EEReasonExpired {
+		t.Fatalf("poll = %+v", poll.Pairing)
+	}
+}

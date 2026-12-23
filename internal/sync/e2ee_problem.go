@@ -38,15 +38,19 @@ const (
 	E2EEReasonTooManyRequests E2EEReason = "too_many_requests"
 	E2EEReasonTooManyDevices  E2EEReason = "too_many_devices"
 	E2EEReasonAlreadyMember   E2EEReason = "already_member"
-	E2EEReasonNotMember       E2EEReason = "not_member"
-	E2EEReasonThisDevice      E2EEReason = "this_device"
-	E2EEReasonNotEncrypted    E2EEReason = "not_encrypted"
-	E2EEReasonUpdateRequired  E2EEReason = "update_required"
-	E2EEReasonOffline         E2EEReason = "offline"
+	// E2EEReasonAlreadyAdded: the flow ended after the device had become a member. E2EEProblem.MemberID names it, for
+	// removing it.
+	E2EEReasonAlreadyAdded   E2EEReason = "already_added"
+	E2EEReasonNotMember      E2EEReason = "not_member"
+	E2EEReasonThisDevice     E2EEReason = "this_device"
+	E2EEReasonNotEncrypted   E2EEReason = "not_encrypted"
+	E2EEReasonUpdateRequired E2EEReason = "update_required"
+	E2EEReasonOffline        E2EEReason = "offline"
 	// E2EEReasonSyncing: sync or another step is still running on this device. Nothing was done.
 	E2EEReasonSyncing E2EEReason = "syncing"
 	// E2EEReasonUnconfirmed: the server's answer to a change was lost. The same call again settles it. Until then a new
-	// account key may or may not be the valid one, so the user keeps both.
+	// account key may or may not be the valid one, so the user keeps both. For an approval MemberID names the device that
+	// may have been added.
 	E2EEReasonUnconfirmed E2EEReason = "unconfirmed"
 	E2EEReasonVaultLocked E2EEReason = "vault_locked"
 	// E2EEReasonConflict: other devices kept changing the account; the same call can be repeated.
@@ -60,12 +64,15 @@ type E2EEProblem struct {
 	Reason  E2EEReason `json:"reason"`
 	State   E2EEState  `json:"state,omitempty"`
 	Message string     `json:"message"`
+	// MemberID is the device a problem of an approval is about.
+	MemberID string `json:"memberId,omitempty"`
 }
 
 // e2eeReasonError carries a reason to the edge of the service.
 type e2eeReasonError struct {
-	reason E2EEReason
-	cause  *ipc.Error
+	reason   E2EEReason
+	cause    *ipc.Error
+	memberID string
 }
 
 func (e *e2eeReasonError) Error() string { return e.cause.Error() }
@@ -108,6 +115,8 @@ func e2eeFail(reason E2EEReason) error {
 		text = msg.T("Too many devices are waiting for approval. Try again in a few minutes.")
 	case E2EEReasonTooManyDevices:
 		text = msg.T("This account already has the largest number of devices. Remove one first.")
+	case E2EEReasonAlreadyAdded:
+		text = msg.T("The new device was already added to the account. If you do not want that, remove it in the device list.")
 	case E2EEReasonAlreadyMember:
 		text = msg.T("This device is already approved for this account.")
 	case E2EEReasonNotMember:
@@ -119,7 +128,13 @@ func e2eeFail(reason E2EEReason) error {
 	case E2EEReasonNotEncrypted:
 		text = msg.T("This account is not end-to-end encrypted.")
 	}
-	return &e2eeReasonError{reason, ipc.NewError(code, text)}
+	return &e2eeReasonError{reason: reason, cause: ipc.NewError(code, text)}
+}
+
+// approvalUnknown is E2EEReasonUnconfirmed for a device that may have been added.
+func approvalUnknown(memberID string) error {
+	return &e2eeReasonError{E2EEReasonUnconfirmed, ipc.NewError(ipc.CodeDisconnected,
+		msg.T("It is not known whether the new device was added. Check the device list of that account, and remove the device there if you do not want it.")), memberID}
 }
 
 // e2eeProblemOf sorts an expected failure. It returns nil for any other error, which the caller passes on.
@@ -136,7 +151,9 @@ func e2eeProblemOf(err error) *E2EEProblem {
 	paused, _ := vaultPauseState(err)
 	switch {
 	case errors.As(err, &known):
-		return problem(known.reason, known.cause.Message)
+		found := problem(known.reason, known.cause.Message)
+		found.MemberID = known.memberID
+		return found
 	case errors.As(err, &unanswered):
 		return problem(E2EEReasonUnconfirmed, msg.T("The answer of the server was lost, so it is not known whether the change took effect. Try again to find out, and keep both account keys until then."))
 	case paused:

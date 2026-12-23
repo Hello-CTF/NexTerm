@@ -65,7 +65,7 @@ func (s *Service) E2EEDevices(ctx context.Context) (E2EEDevicesResult, error) {
 			Member     string `json:"e2ee_member"`
 		} `json:"sessions"`
 	}
-	if err := s.approvalCall(ctx, place.link, place.userID, http.MethodGet, "/auth/sessions", nil, &answer); err != nil {
+	if err := s.approvalCall(ctx, place.e2eeTarget, http.MethodGet, "/auth/sessions", nil, &answer); err != nil {
 		s.engine.logger.Info("sign-ins of the devices not read", "error", err)
 		return result, nil
 	}
@@ -107,7 +107,7 @@ func (s *Service) E2EERequests(ctx context.Context) (E2EERequestsResult, error) 
 	var answer struct {
 		Requests []approvalRequestView `json:"requests"`
 	}
-	err := s.approvalCall(ctx, "", "", http.MethodGet, approvalPath, nil, &answer)
+	err := s.approvalCall(ctx, e2eeTarget{}, http.MethodGet, approvalPath, nil, &answer)
 	for _, request := range answer.Requests {
 		result.Requests = append(result.Requests, E2EEWaiting{ID: request.ID, Name: request.Name, Origin: request.Origin,
 			CreatedAt: request.CreatedAt, ExpiresInMS: request.ExpiresInMS})
@@ -121,9 +121,10 @@ const e2eeKeyTTL = 30 * time.Minute
 
 // e2eeNewKey is an account key the interface has shown and the account does not use yet.
 type e2eeNewKey struct {
-	id, link, userID string
-	key              *e2ee.AccountKey
-	expires          time.Time
+	id string
+	e2eeTarget
+	key     *e2ee.AccountKey
+	expires time.Time
 }
 
 type E2EENewKeyResult struct {
@@ -148,7 +149,7 @@ func (s *Service) E2EENewAccountKey(ctx context.Context) (E2EENewKeyResult, erro
 			return err
 		}
 		s.dropNewKey()
-		s.newKey = &e2eeNewKey{id: id, link: place.link, userID: place.userID, key: e2ee.NewAccountKey(), expires: time.Now().Add(e2eeKeyTTL)}
+		s.newKey = &e2eeNewKey{id: id, e2eeTarget: place.e2eeTarget, key: e2ee.NewAccountKey(), expires: time.Now().Add(e2eeKeyTTL)}
 		result.ID, result.AccountKey = id, s.newKey.key.Text()
 		return nil
 	})
@@ -167,7 +168,7 @@ func (s *Service) preparedKey(place *e2eePlace, id string) (*e2ee.AccountKey, er
 	if s.newKey != nil && time.Now().After(s.newKey.expires) {
 		s.dropNewKey()
 	}
-	if s.newKey == nil || id == "" || s.newKey.id != id || s.newKey.link != place.link || s.newKey.userID != place.userID {
+	if s.newKey == nil || id == "" || s.newKey.id != id || s.newKey.e2eeTarget != place.e2eeTarget {
 		return nil, e2eeFail(E2EEReasonKeyNotPrepared)
 	}
 	return s.newKey.key, nil
@@ -225,7 +226,7 @@ func (s *Service) changeMembersLocked(ctx context.Context, memberID, keyID strin
 	if memberID != "" && !slices.Contains(memberIDs(place.state), memberID) && (key == nil || !place.state.MatchesAccountKey(key)) {
 		return e2eeFail(E2EEReasonNotMember)
 	}
-	err = s.changeLog(ctx, func(state *e2ee.State, keys *e2ee.Keyring, device *e2ee.Device) (e2eeStep, error) {
+	err = s.changeLog(ctx, &place.e2eeTarget, func(state *e2ee.State, keys *e2ee.Keyring, device *e2ee.Device) (e2eeStep, error) {
 		if key != nil && state.MatchesAccountKey(key) {
 			if memberID != "" && slices.Contains(memberIDs(state), memberID) {
 				return e2eeStep{}, e2eeFail(E2EEReasonKeyNotPrepared) // the key went into another change, without this removal
@@ -300,11 +301,12 @@ func parseTypedKey(typed string) (*e2ee.AccountKey, error) {
 
 // e2eeKeyJoin is an enrolment with the typed account key between showing the members and the user's confirmation.
 type e2eeKeyJoin struct {
-	id, link, userID string
-	key              *e2ee.AccountKey
-	device           *e2ee.Device
-	shown            e2ee.Point
-	expires          time.Time
+	id string
+	e2eeTarget
+	key     *e2ee.AccountKey
+	device  *e2ee.Device
+	shown   e2ee.Point
+	expires time.Time
 }
 
 type E2EEKeyJoinResult struct {
@@ -336,7 +338,7 @@ func (s *Service) E2EEKeyJoinCheck(ctx context.Context, typed string) (E2EEKeyJo
 		if err != nil {
 			return err
 		}
-		join.link, join.userID = place.link, place.userID
+		join.e2eeTarget = place.e2eeTarget
 		if join.device, err = e2ee.NewDevice(); err != nil {
 			return err
 		}
@@ -365,8 +367,8 @@ func (s *Service) E2EEKeyJoinCheck(ctx context.Context, typed string) (E2EEKeyJo
 
 // open reads the account and checks it with the typed key only. The pin is the first contact of this device.
 func (j *e2eeKeyJoin) open(ctx context.Context, config RemoteConfig, session *remoteSession, a *encryptedAccount) (*e2eeAnswer, e2ee.Pin, error) {
-	if remoteConfigKey(config) != j.link || session.userID != j.userID {
-		return nil, e2ee.Pin{}, e2eeFail(E2EEReasonCancelled)
+	if err := j.check(config, session); err != nil {
+		return nil, e2ee.Pin{}, err
 	}
 	answer, err := a.fetchState(ctx, nil, nil, nil, math.MaxInt64)
 	if errors.Is(err, errE2EEHistory) {
@@ -428,7 +430,7 @@ func (s *Service) E2EEKeyJoinConfirm(ctx context.Context, id, label string) (E2E
 		}); err != nil {
 			return err
 		}
-		if err := s.E2EEInstallDevice(ctx, joined); err != nil {
+		if err := s.installDevice(ctx, &join.e2eeTarget, joined); err != nil {
 			return err
 		}
 		s.dropKeyJoin()
@@ -535,9 +537,9 @@ func (s *Service) E2EEResetPassword(ctx context.Context, request E2EEResetPasswo
 		case status == http.StatusOK:
 			return nil
 		case status == http.StatusForbidden && rpcErr != nil:
-			return &e2eeReasonError{E2EEReasonWrongKey, ipc.NewError(ipc.CodeForbidden, rpcErr.Message)}
+			return &e2eeReasonError{reason: E2EEReasonWrongKey, cause: ipc.NewError(ipc.CodeForbidden, rpcErr.Message)}
 		case status == http.StatusTooManyRequests:
-			return &e2eeReasonError{E2EEReasonTooManyRequests, ipc.NewError(ipc.CodeForbidden, msg.T("Too many attempts; try again later"))}
+			return &e2eeReasonError{reason: E2EEReasonTooManyRequests, cause: ipc.NewError(ipc.CodeForbidden, msg.T("Too many attempts; try again later"))}
 		}
 		return remoteAPIError(status, rpcErr)
 	}()
