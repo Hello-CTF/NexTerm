@@ -161,12 +161,42 @@ type E2EEWorkspaceItem struct {
 type E2EEWorkspaceTransferRequest struct {
 	Kinds     []string               `json:"kinds,omitempty"`
 	UseServer []E2EEWorkspaceItemRef `json:"useServer,omitempty"`
+	// Approve names the items of E2EEWorkspaceTransferResult.Review that the user has seen and agreed to.
+	Approve []E2EEWorkspaceApproval `json:"approve,omitempty"`
+}
+
+// E2EEWorkspaceApproval repeats an item of a review with its Content. It counts only for exactly that content.
+type E2EEWorkspaceApproval struct {
+	E2EEWorkspaceItemRef
+	Content string `json:"content"`
+}
+
+// E2EEWorkspaceReview is an item that holds something the user has to see before it is copied: a command that runs on this
+// device or on a host, a check that would be off, or a changed skill of the app. It stays open without the consent. An
+// item can be a conflict as well; then it needs both decisions, and one request can carry both.
+type E2EEWorkspaceReview struct {
+	E2EEWorkspaceItemRef
+	Name string `json:"name"`
+	// Content is computed on this device from everything the item holds.
+	Content string                     `json:"content"`
+	Fields  []E2EEWorkspaceReviewField `json:"fields"`
+}
+
+// E2EEWorkspaceReviewField is one value as it is stored. Field is a technical name such as proxyCommand, startupCommand,
+// initialCommand, shell, shellArgs, env, envText, keys (what a recognition rule offers to type), agentSocket, forwardAgent,
+// autoAcceptUnknownHost, acceptInvalidCerts, tls.insecureSkipVerify, legacyTLS, aiRead, description, body or disabled (of a
+// skill of the app). Other names are possible: an option this version does not know is shown as well.
+type E2EEWorkspaceReviewField struct {
+	Field string `json:"field"`
+	Text  string `json:"text"`
 }
 
 type E2EEWorkspaceTransferResult struct {
 	Transferred int64                   `json:"transferred"`
 	Unavailable int64                   `json:"unavailable"`
 	Conflicts   []E2EEWorkspaceConflict `json:"conflicts"`
+	// Review are the items that were not copied because the user has to see what they hold first.
+	Review []E2EEWorkspaceReview `json:"review"`
 	// Waiting are items whose copy is in the account but does not count, because something they refer to is neither there
 	// nor given up. They stay open.
 	Waiting []E2EEWorkspaceWaiting `json:"waiting"`
@@ -190,6 +220,10 @@ type E2EEWorkspaceConflict struct {
 	// AccountUpdatedAt is the time of the deletion when AccountDeleted is set.
 	AccountUpdatedAt int64 `json:"accountUpdatedAt"`
 	AccountDeleted   bool  `json:"accountDeleted"`
+	// ServerValue and AccountValue show the key type and fingerprint of a known host. AccountValue is empty when the account
+	// trusts only keys of other types for the host; taking the one of the server adds it then.
+	ServerValue  string `json:"serverValue,omitempty"`
+	AccountValue string `json:"accountValue,omitempty"`
 }
 
 // E2EEWorkspaceExportRequest saves every open item of the kinds, or of all kinds with the fate export, to one zip file at

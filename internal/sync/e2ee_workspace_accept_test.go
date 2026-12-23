@@ -62,6 +62,10 @@ func TestE2EEWorkspaceRefusesPlantedObjects(t *testing.T) {
 		"a forward as a preference": pageItem("preferences", prefs+account.ForwardRulesKey+"#"+id, preferencePayload(account.ForwardRulesKey, `{"items":[`+rule+`]}`)),
 		"a safeguard":               pageItem("preferences", prefs+"terminal.confirmMultilinePaste", preferencePayload("terminal.confirmMultilinePaste", `"never"`)),
 		"a safeguard, renamed":      pageItem("preferences", prefs+"appearance.accent", preferencePayload("terminal.confirmMultilinePaste", `"never"`)),
+		"two quick commands":        pageItem("preferences", prefs+quickCommandsKey+"#a", preferencePayload(quickCommandsKey, `[{"label":"a","text":"x","appendEnter":true},{"label":"b","text":"x","appendEnter":true}]`)),
+		"another quick command":     pageItem("preferences", prefs+quickCommandsKey+"#a", preferencePayload(quickCommandsKey, `[{"label":"b","text":"x","appendEnter":true}]`)),
+		"no quick command":          pageItem("preferences", prefs+quickCommandsKey, preferencePayload(quickCommandsKey, `[]`)),
+		"a layout with a number":    pageItem("preferences", prefs+layoutTemplatesKey+"#a#2", preferencePayload(layoutTemplatesKey, `[{"id":"a","name":"a","assetId":"h","layout":{"type":"leaf"}}]`)),
 		"an unknown preference":     pageItem("preferences", prefs+"future.key", preferencePayload("future.key", `true`)),
 		"a value that is not valid": pageItem("preferences", prefs+"appearance.accent", preferencePayload("appearance.accent", `"plaid"`)),
 		"of another account":        pageItem("preferences", account.PreferenceUserKeyPrefix(other)+"appearance.accent", preferencePayload("appearance.accent", `"blue"`)),
@@ -70,11 +74,11 @@ func TestE2EEWorkspaceRefusesPlantedObjects(t *testing.T) {
 	}
 	before := w.encrypted(t, w.app)
 	for name, item := range planted {
-		for _, useServer := range []map[E2EEWorkspaceItemRef]bool{nil, {item.E2EEWorkspaceItemRef: true}} {
+		for _, useServer := range [][]E2EEWorkspaceItemRef{nil, {item.E2EEWorkspaceItemRef}} {
 			// An honest item on the same page is not copied either.
 			honest := pageItem("snippets", other, snippet(other, other))
 			err := w.app.service.workspaceTransferSession(ctx, func(a *encryptedAccount) error {
-				_, err := w.app.service.transferPage(ctx, a, []E2EEWorkspacePageItem{honest, item}, useServer, func(E2EEWorkspaceStep) {})
+				_, err := w.app.service.transferPage(ctx, a, []E2EEWorkspacePageItem{honest, item}, newTransferChoices(E2EEWorkspaceTransferRequest{UseServer: useServer}), func(E2EEWorkspaceStep) {})
 				return err
 			})
 			problem := e2eeProblemOf(err)
@@ -120,7 +124,7 @@ func TestE2EEWorkspaceKnowsEveryPreference(t *testing.T) {
 		// the clipboard and opening links
 		"input.selectionAutoCopy", "terminal.linkActivation", "terminal.linkOpenMode", "keybinding.copyLastOutput",
 		// commands on a host, or terminals and output that stay there
-		"terminal.quickCommands", "explorer.connectTemplates", "workspace.layoutTemplates", "terminal.portDiscovery", "terminal.hostMonitor",
+		"terminal.portDiscovery", "terminal.hostMonitor",
 		"terminal.defaultMode", "terminal.durableHistoryMiB",
 		// locking, the microphone, and text sent to an AI provider
 		"keybinding.lockVault", "keybinding.lockApp", "keybinding.voiceInput", "keybinding.askAiSelection", "keybinding.generateCommand",

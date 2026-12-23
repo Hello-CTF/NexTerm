@@ -3339,7 +3339,7 @@
   "Web mode cannot open folders on the server": "웹 모드에서는 서버에서 폴더를 열 수 없습니다",
   "Web mode cannot open folders on the server. Use \"Package\", then \"Save\" to download the archive.": "웹 모드에서는 서버의 폴더를 열 수 없습니다. \"패키징\" 후 \"저장\"을 눌러 압축 파일을 다운로드하세요.",
   "When filling in the corresponding path in the terminal, you must also fill in the paste upload directory": "터미널에서 해당 경로를 입력할 때는 붙여넣기 업로드 디렉터리도 함께 입력해야 합니다",
-  "Whether dictation presses Enter in the terminal and sends recent text to the provider. Both arrive turned off.": "음성 입력 후 터미널에서 Enter를 누를지, 최근 텍스트를 제공업체에 보낼지 여부. 전송 후에는 둘 다 꺼져 있습니다.",
+  "Whether dictation presses Enter in the terminal, sends recent text to the provider, or has a model tidy the text: all three arrive turned off. The replacements for misheard words are left out.": "음성 입력 후 터미널에서 Enter를 누를지, 최근 텍스트를 제공업체에 보낼지, 모델로 텍스트를 다듬을지 여부. 전송 후에는 셋 다 꺼져 있습니다. 잘못 인식된 단어의 바꾸기 목록은 포함되지 않습니다.",
   "Which model profile is the active one": "사용 중인 모델 프로필이 무엇인지",
   "Wildcard Host pattern %q is not imported as a host; its settings apply to matching hosts": "와일드카드 Host 패턴 %q는 호스트로 가져오지 않으며, 그 설정은 일치하는 호스트에 적용됩니다",
   "Windows hosts can only follow Windows event logs (tail, journalctl and docker commands depend on POSIX tools)": "Windows 호스트는 Windows 이벤트 로그만 추적할 수 있습니다(tail, journalctl, docker 명령은 POSIX 도구에 의존합니다)",

@@ -1002,3 +1002,38 @@ func TestReferencesOfImportedGroupsAndDeletions(t *testing.T) {
 		t.Errorf("a host whose credential was deleted: %+v, %v", row, err)
 	}
 }
+
+// Filling in what arrived must not put two groups into each other, and a group whose default credential was deleted
+// loses the authentication kind that belongs to it, like on the device that deleted it.
+func TestReferencesOfGroupsAreFilledWithCare(t *testing.T) {
+	ctx := context.Background()
+	device := newTestDevice(t)
+	outer, inner, plain, credential := ids.New(), ids.New(), ids.New(), ids.New()
+	putDeviceGroup(t, device, outer, nil, "outer", 100)
+	putDeviceGroup(t, device, inner, &outer, "inner", 100)
+	putDeviceGroup(t, device, plain, nil, "plain", 100)
+	for _, statement := range []struct {
+		text string
+		args []any
+	}{
+		{"UPDATE asset_group SET pending_parent_id = ? WHERE id = ?", []any{inner, outer}},
+		{"UPDATE asset_group SET default_auth_kind = 'password', default_username = 'root', pending_default_cred_id = ? WHERE id = ?", []any{credential, plain}},
+	} {
+		if err := device.db.GORM().Exec(statement.text, statement.args...).Error; err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := device.db.GORM().Create(&store.CredentialTombstone{ID: credential, OwnerID: ipc.OwnerID(ctx), DeletedAt: 500}).Error; err != nil {
+		t.Fatal(err)
+	}
+	if err := device.engine.settlePendingReferences(ctx, &SyncReport{}); err != nil {
+		t.Fatal(err)
+	}
+	if row, err := device.db.GroupGet(ctx, outer); err != nil || row.ParentID != nil {
+		t.Errorf("the outer group is inside the inner one: %+v, %v", row, err)
+	}
+	row, err := device.db.GroupGet(ctx, plain)
+	if err != nil || row.DefaultAuthKind != nil || row.DefaultCredID != nil || row.PendingDefaultCredID != nil || row.DefaultUsername == nil || row.UpdatedAt != 500 {
+		t.Errorf("a group whose credential was deleted: %+v, %v", row, err)
+	}
+}

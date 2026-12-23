@@ -397,6 +397,7 @@ func (m *Manager) Save(ctx context.Context, profile Profile) (Overview, error) {
 			profile.APIKey = ""
 		}
 	}
+	profile.Received = false
 	updated := false
 	for index := range next.Profiles {
 		if next.Profiles[index].ID == profile.ID {
@@ -443,7 +444,7 @@ func (m *Manager) Duplicate(ctx context.Context, id, name string) (Profile, erro
 		copied.Name = name
 	}
 	copied = copied.Normalized()
-	copied.UpdatedAt = nextProfileStamp(0)
+	copied.UpdatedAt, copied.Received = nextProfileStamp(0), false
 	next := entry.state.clone()
 	next.Profiles = append(next.Profiles, copied)
 	saved, err := save(ctx, m.settings, m.protector, ownerID, next)
@@ -482,6 +483,11 @@ func (m *Manager) Activate(ctx context.Context, id string) (Overview, error) {
 	}
 	next := entry.state.clone()
 	next.ActiveID = cloneString(&id)
+	for index := range next.Profiles {
+		if next.Profiles[index].ID == id {
+			next.Profiles[index].Received = false
+		}
+	}
 	saved, err := save(ctx, m.settings, m.protector, ownerID, next)
 	if err != nil {
 		return entry.state.overview(), err
@@ -692,11 +698,13 @@ func (s *state) ensureActive() {
 			}
 		}
 	}
-	if len(s.Profiles) == 0 {
-		s.ActiveID = nil
-		return
+	s.ActiveID = nil
+	for _, profile := range s.Profiles {
+		if !profile.Received {
+			s.ActiveID = cloneString(&profile.ID)
+			return
+		}
 	}
-	s.ActiveID = cloneString(&s.Profiles[0].ID)
 }
 
 func (s state) active() (Profile, bool) {

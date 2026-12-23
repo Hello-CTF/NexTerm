@@ -21,11 +21,8 @@ import (
 // E2EEWorkspaceTransfer copies the open items into the encrypted account. An item counts as transferred only after the
 // objects that carry it were read back from the account and compared.
 func (s *Service) E2EEWorkspaceTransfer(ctx context.Context, request E2EEWorkspaceTransferRequest) (result E2EEWorkspaceTransferResult, err error) {
-	result.Conflicts, result.Waiting = []E2EEWorkspaceConflict{}, []E2EEWorkspaceWaiting{}
-	useServer := map[E2EEWorkspaceItemRef]bool{}
-	for _, ref := range request.UseServer {
-		useServer[ref] = true
-	}
+	result.Conflicts, result.Waiting, result.Review = []E2EEWorkspaceConflict{}, []E2EEWorkspaceWaiting{}, []E2EEWorkspaceReview{}
+	choices := newTransferChoices(request)
 	err = s.workspaceRun(ctx, func(ctx context.Context) error {
 		s.workspacing.report(E2EEWorkspaceReading, "", 0, 0)
 		kinds, total, err := s.workspaceOpenKinds(ctx, E2EEWorkspaceTransfer, request.Kinds, false)
@@ -50,7 +47,7 @@ func (s *Service) E2EEWorkspaceTransfer(ctx context.Context, request E2EEWorkspa
 				var moved transferredPage
 				if err := s.workspaceTransferSession(ctx, func(a *encryptedAccount) error {
 					var err error
-					moved, err = s.transferPage(ctx, a, page.Items, useServer, func(step E2EEWorkspaceStep) {
+					moved, err = s.transferPage(ctx, a, page.Items, choices, func(step E2EEWorkspaceStep) {
 						s.workspacing.report(step, kind.Kind, done, total)
 					})
 					return err
@@ -63,6 +60,7 @@ func (s *Service) E2EEWorkspaceTransfer(ctx context.Context, request E2EEWorkspa
 					return err
 				}
 				result.Conflicts = append(result.Conflicts, moved.conflicts...)
+				result.Review = append(result.Review, moved.review...)
 				result.Replaced += moved.replaced
 				waiting = append(waiting, moved.waiting...)
 				for _, item := range page.Items {
@@ -189,6 +187,7 @@ func checkReferences(ctx context.Context, a *encryptedAccount, items []E2EEWorks
 type transferredPage struct {
 	copied, waiting []E2EEWorkspacePageItem
 	conflicts       []E2EEWorkspaceConflict
+	review          []E2EEWorkspaceReview
 	replaced        int64
 }
 
@@ -203,6 +202,11 @@ func readAccount(ctx context.Context, a *encryptedAccount, ids []string) (map[st
 	if err := a.loadRefs(ctx); err != nil {
 		return nil, err
 	}
+	return pullAccount(ctx, a, ids)
+}
+
+// pullAccount is readAccount on the list that was verified last.
+func pullAccount(ctx context.Context, a *encryptedAccount, ids []string) (map[string]accountObject, error) {
 	var missing []string
 	for _, id := range ids {
 		if _, listed := a.refs[a.wireID(id)]; listed {
@@ -233,10 +237,14 @@ func readAccount(ctx context.Context, a *encryptedAccount, ids []string) (map[st
 	return found, nil
 }
 
-func (s *Service) transferPage(ctx context.Context, a *encryptedAccount, items []E2EEWorkspacePageItem, useServer map[E2EEWorkspaceItemRef]bool,
+func (s *Service) transferPage(ctx context.Context, a *encryptedAccount, items []E2EEWorkspacePageItem, choices *transferChoices,
 	report func(E2EEWorkspaceStep)) (moved transferredPage, err error) {
-	seen, ids := map[string]bool{}, []string{}
+	if choices == nil {
+		choices = newTransferChoices(E2EEWorkspaceTransferRequest{})
+	}
+	seen, ids, hostKeys := map[string]bool{}, []string{}, false
 	for _, item := range items {
+		hostKeys = hostKeys || item.Kind == "known_hosts"
 		for _, object := range item.Objects {
 			if !seen[object.ID] {
 				seen[object.ID], ids = true, append(ids, object.ID)
@@ -250,6 +258,12 @@ func (s *Service) transferPage(ctx context.Context, a *encryptedAccount, items [
 	if err != nil {
 		return transferredPage{}, err
 	}
+	if hostKeys {
+		if err := choices.keys.load(ctx, a); err != nil {
+			return transferredPage{}, err
+		}
+	}
+	var newKeys []knownHostObject
 	now := time.Now().UnixMilli()
 	// want is what the account shall hold after this page, push what it does not hold yet.
 	want, push := map[string]localObject{}, map[string]localObject{}
@@ -257,30 +271,76 @@ func (s *Service) transferPage(ctx context.Context, a *encryptedAccount, items [
 		if item.Unavailable != "" || len(item.Objects) == 0 {
 			continue
 		}
-		next, conflict := map[string]localObject{}, (*E2EEWorkspaceConflict)(nil)
+		useServer := choices.useServer[item.E2EEWorkspaceItemRef]
+		next, conflict, replaced := map[string]localObject{}, (*E2EEWorkspaceConflict)(nil), int64(0)
 		changed := map[string]bool{}
+		var hostKey *knownHostObject
 		for _, object := range item.Objects {
 			current, exists := held[object.ID]
 			if planned, ok := want[object.ID]; ok { // another item of the page has the same object
 				current, exists = accountObject{openedObject: openedObject{id: object.ID, kind: planned.kind, plaintext: planned.plaintext}}, true
 			}
-			plan, differs := planTransfer(object, current, exists, useServer[item.E2EEWorkspaceItemRef], now)
+			if object.Kind == KindKnownHost && !exists {
+				var key knownHostObject
+				if err := json.Unmarshal(object.Payload, &key); err != nil {
+					return transferredPage{}, err
+				}
+				same, known := choices.keys.find(key, newKeys)
+				switch {
+				case same != nil: // it takes the place of the key under another id
+					held, err := marshalObject(*same)
+					if err != nil {
+						return transferredPage{}, err
+					}
+					key.ID = same.ID
+					if object.Payload, err = marshalObject(key); err != nil {
+						return transferredPage{}, err
+					}
+					object.ID, current, exists = same.ID, accountObject{openedObject: openedObject{id: same.ID, kind: KindKnownHost, plaintext: held}}, true
+				case known && !useServer: // a key of another type would be trusted next to the one the user checked
+					conflict = transferConflict(item, object, current)
+				default:
+					hostKey = &key
+				}
+			}
+			if conflict != nil {
+				changed[object.ID] = true
+				break
+			}
+			plan, differs := planTransfer(object, current, exists, useServer, now)
 			if differs {
+				changed[object.ID] = true
 				conflict = transferConflict(item, object, current)
 				break
 			}
-			if useServer[item.E2EEWorkspaceItemRef] && exists {
+			if useServer && exists && !addsQuickCommand(object) {
 				if _, differs := planTransfer(object, current, exists, false, now); differs && !transferConflict(item, object, current).AccountDeleted {
-					moved.replaced++
+					replaced++
 				}
 			}
 			next[object.ID], changed[object.ID] = plan, !exists || !bytes.Equal(plan.plaintext, current.plaintext)
 		}
+		unseen := false
+		if slices.Contains(slices.Collect(maps.Values(changed)), true) {
+			fields, content := workspaceReviewFields(item.Objects), workspaceContent(item.Objects)
+			if unseen = len(fields) > 0 && choices.approved[item.E2EEWorkspaceItemRef] != content; unseen {
+				moved.review = append(moved.review, E2EEWorkspaceReview{E2EEWorkspaceItemRef: item.E2EEWorkspaceItemRef, Name: item.Name, Content: content, Fields: fields})
+			}
+		}
 		if conflict != nil {
 			moved.conflicts = append(moved.conflicts, *conflict)
+		}
+		if conflict != nil || unseen {
 			continue
 		}
+		moved.replaced += replaced
+		if hostKey != nil {
+			newKeys = append(newKeys, *hostKey)
+		}
 		for id, object := range next {
+			if !seen[id] {
+				seen[id], ids = true, append(ids, id)
+			}
 			want[id] = object
 			if changed[id] {
 				push[id] = object
@@ -317,6 +377,9 @@ func (s *Service) transferPage(ctx context.Context, a *encryptedAccount, items [
 			return transferredPage{}, ipc.WrapError(ipc.CodeCrypto, msg.T("The copy in the encrypted account does not match the data on the server. Nothing was marked as transferred."), errCopyDiffers)
 		}
 	}
+	for _, key := range newKeys {
+		choices.keys.added[key.ID] = true
+	}
 	complete, waiting, err := checkReferences(ctx, a, moved.copied)
 	if err != nil {
 		return transferredPage{}, err
@@ -340,10 +403,16 @@ func (s *Service) transferPage(ctx context.Context, a *encryptedAccount, items [
 func transferConflict(item E2EEWorkspacePageItem, object E2EEWorkspaceObject, current accountObject) *E2EEWorkspaceConflict {
 	conflict := &E2EEWorkspaceConflict{E2EEWorkspaceItemRef: item.E2EEWorkspaceItemRef, Name: item.Name,
 		ServerUpdatedAt: localRevision(object.Kind, object.Payload), AccountDeleted: current.kind == KindTombstone}
+	if object.Kind == KindKnownHost {
+		conflict.ServerValue = hostKeyText(object.Payload)
+	}
 	if current.unreadable || current.unknown {
 		return conflict
 	}
 	conflict.AccountUpdatedAt = localRevision(current.kind, current.plaintext)
+	if object.Kind == KindKnownHost && current.kind == KindKnownHost {
+		conflict.AccountValue = hostKeyText(current.plaintext)
+	}
 	if theirs, ours, ok := mergedLists(object.Payload, current.plaintext); ok && len(theirs.Items) == 1 {
 		if entry, found := ours.Get(theirs.Items[0].ID); found {
 			conflict.ServerUpdatedAt, conflict.AccountUpdatedAt, conflict.AccountDeleted = theirs.Items[0].At, entry.At, entry.Removed
@@ -357,7 +426,8 @@ func transferConflict(item E2EEWorkspacePageItem, object E2EEWorkspaceObject, cu
 func planTransfer(object E2EEWorkspaceObject, current accountObject, exists, useServer bool, now int64) (plan localObject, differs bool) {
 	incoming := localObject{object.Kind, object.Payload}
 	if !exists {
-		return incoming, false
+		payload, err := withoutFuture(object, now)
+		return localObject{object.Kind, payload}, err != nil
 	}
 	if current.unreadable || current.unknown || current.retired {
 		return incoming, true // never replace what a newer version may have written
@@ -367,14 +437,16 @@ func planTransfer(object E2EEWorkspaceObject, current accountObject, exists, use
 		if sameContent(object.Payload, current.plaintext) {
 			return held, false
 		}
-		if merged, all, ok := mergedTransfer(object.Payload, current.plaintext, useServer, now); ok && all {
-			return localObject{object.Kind, merged}, false
+		if isListPreference(object.Payload) {
+			// The object holds one entry. It must never take the place of the whole list of the account.
+			merged, all, ok := mergedTransfer(object.Payload, current.plaintext, useServer, now)
+			return localObject{object.Kind, merged}, !ok || !all
 		}
 	}
 	if !useServer {
 		return incoming, true
 	}
-	next, err := withRevision(object.Kind, object.Payload, max(now, localRevision(current.kind, current.plaintext)+1))
+	next, err := withRevision(object, max(now, localRevision(current.kind, current.plaintext)+1))
 	if err != nil {
 		return incoming, true
 	}
@@ -402,17 +474,42 @@ func sameContent(a, b []byte) bool {
 }
 
 // withRevision gives the payload a newer time, so that every device takes it.
-func withRevision(kind string, payload []byte, revision int64) ([]byte, error) {
+func withRevision(object E2EEWorkspaceObject, revision int64) ([]byte, error) {
 	var fields map[string]json.RawMessage
-	if err := json.Unmarshal(payload, &fields); err != nil {
+	if err := json.Unmarshal(object.Payload, &fields); err != nil {
 		return nil, err
 	}
 	name := "updatedAt"
-	if spec, ok := lookupKind(kind); ok && spec.revision == revisionAdded {
+	if spec, ok := lookupKind(object.Kind); ok && spec.revision == revisionAdded {
 		name = "addedAt"
 	}
 	fields[name] = strconv.AppendInt(nil, revision, 10)
-	return json.Marshal(fields)
+	payload, err := json.Marshal(fields)
+	if err != nil {
+		return nil, err
+	}
+	return canonicalApplyPayload(ApplyObject{ID: object.ID, Kind: object.Kind, Payload: payload})
+}
+
+// withoutFuture limits the times of a new object to now. Devices refuse an object from the future, and its time would win
+// over every later edit.
+func withoutFuture(object E2EEWorkspaceObject, now int64) ([]byte, error) {
+	if set, _, ok := mergedLists(object.Payload, object.Payload); ok {
+		preference := preferenceOf(object.Payload)
+		for index := range set.Items {
+			set.Items[index].At = min(set.Items[index].At, now)
+		}
+		preference.Value = json.RawMessage(set.JSON())
+		payload, err := marshalObject(preference)
+		if err != nil {
+			return nil, err
+		}
+		object.Payload = payload
+	}
+	if localRevision(object.Kind, object.Payload) <= now {
+		return object.Payload, nil
+	}
+	return withRevision(object, now)
 }
 
 // mergedLists reads two payloads of one preference that is a list of entries.
@@ -429,6 +526,9 @@ func mergedLists(server, held []byte) (theirs, ours mergeset.Set, ok bool) {
 // mergedTransfer joins a preference that is a list of entries. all is false when an entry of the server would not be in
 // the result as it is; with useServer the entries of the server win.
 func mergedTransfer(server, held []byte, useServer bool, now int64) (merged []byte, all, ok bool) {
+	if merged, all, ok = orderedTransfer(server, held, useServer, now); ok {
+		return merged, all, ok
+	}
 	theirs, ours, ok := mergedLists(server, held)
 	if !ok {
 		return nil, false, false

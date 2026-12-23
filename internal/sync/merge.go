@@ -1599,6 +1599,7 @@ func (e *Engine) applyAIProfileObject(ctx context.Context, plaintext []byte, rep
 		}
 		record.APIKey = envelope
 	}
+	record.Received = local.Received || !exists && receivesEncrypted(ctx)
 	state.upsert(record)
 	state.ensureActive()
 	// The record keeps the remote edit time, so it never looks newer locally. The row time is only the fallback clock

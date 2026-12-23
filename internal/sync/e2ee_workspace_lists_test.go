@@ -443,3 +443,117 @@ func TestE2EEWorkspaceIgnoresADanglingReference(t *testing.T) {
 		t.Fatalf("transfer = %+v", result)
 	}
 }
+
+// Quick commands and layout templates are plain lists that sync replaces as a whole. A transfer joins them entry by
+// entry, and never drops one that only the account has.
+func TestE2EEWorkspacePlainListsAreDecidedPerEntry(t *testing.T) {
+	ctx := context.Background()
+	w := newWorkspaceWorld(t)
+	user, host := w.account.userID, ids.New()
+	w.leave(t, host, KindAsset, hostPayload(host, nil, nil))
+	command := func(label, text string) string {
+		return fmt.Sprintf(`{"label":%q,"text":%q,"appendEnter":true}`, label, text)
+	}
+	layout := func(id, name string) string {
+		return fmt.Sprintf(`{"id":%q,"name":%q,"assetId":%q,"layout":{"type":"leaf"}}`, id, name, host)
+	}
+	lists := map[string][2][]string{
+		quickCommandsKey:   {{command("disk", "df"), command("logs", "tail"), command("logs", "less"), command("up", "uptime")}, {command("disk", "df"), command("up", "w"), command("mine", "ls")}},
+		layoutTemplatesKey: {{layout("a", "same"), layout("b", "theirs"), layout("c", "only theirs")}, {layout("a", "same"), layout("b", "mine"), layout("d", "only mine")}},
+	}
+	for key, list := range lists {
+		if err := w.db.SettingSet(ctx, account.PreferenceUserKeyPrefix(user)+key, "["+strings.Join(list[0], ",")+"]"); err != nil {
+			t.Fatal(err)
+		}
+		id := account.PreferenceObjectID(key)
+		w.store(t, w.app, func(keys *e2ee.Keyring) []WireObject {
+			return []WireObject{sealed(keys, KindPreference, id, must(marshalObject(preferenceObject{ID: id, Key: key, Value: json.RawMessage("[" + strings.Join(list[1], ",") + "]"), UpdatedAt: 50})))}
+		})
+	}
+	names := func(key string) (names []string) {
+		t.Helper()
+		var payload preferenceObject
+		text := w.encrypted(t, w.app)[account.PreferenceObjectID(key)]
+		if err := json.Unmarshal([]byte(text[max(0, strings.Index(text, "{")):]), &payload); err != nil {
+			t.Fatal(err)
+		}
+		var entries []map[string]any
+		if err := json.Unmarshal(payload.Value, &entries); err != nil {
+			t.Fatal(err)
+		}
+		for _, entry := range entries {
+			if key == quickCommandsKey {
+				names = append(names, fmt.Sprint(entry["label"], "=", entry["text"]))
+			} else {
+				names = append(names, fmt.Sprint(entry["name"]))
+			}
+		}
+		return names
+	}
+	require := func(key string, want ...string) {
+		t.Helper()
+		if got := names(key); !slices.Equal(got, want) {
+			t.Fatalf("%s = %q, want %q", key, got, want)
+		}
+	}
+	items := w.items(t, "preferences")
+	if len(items) != 7 {
+		t.Fatalf("items = %+v", items)
+	}
+	for _, item := range items {
+		if item.Unavailable != "" || strings.HasSuffix(item.Name, ": ") || strings.Contains(item.ID, layoutTemplatesKey) != (len(item.References) == 1) {
+			t.Errorf("item = %+v", item)
+		}
+	}
+	result := w.transfer(t, E2EEWorkspaceTransferRequest{})
+	// "up" and the layout "b" differ, and the second "logs" differs from the first.
+	if len(result.Conflicts) != 3 || result.Replaced != 0 {
+		t.Fatalf("transfer = %+v", result)
+	}
+	require(quickCommandsKey, "disk=df", "up=w", "mine=ls", "logs=tail")
+	require(layoutTemplatesKey, "same", "mine", "only mine", "only theirs")
+
+	var conflicts []E2EEWorkspaceItemRef
+	for _, conflict := range result.Conflicts {
+		conflicts = append(conflicts, conflict.E2EEWorkspaceItemRef)
+	}
+	if kept := w.giveUp(t, E2EEWorkspaceGiveUpRequest{KeepAccount: true, Items: conflicts}); kept.GivenUp != 3 || kept.Missing != 0 {
+		t.Fatalf("for the version of the account: %+v", kept)
+	}
+	w.giveUp(t, E2EEWorkspaceGiveUpRequest{Undo: true, Items: conflicts})
+	if result = w.transfer(t, E2EEWorkspaceTransferRequest{UseServer: conflicts}); len(result.Conflicts) != 0 || result.Replaced != 1 {
+		t.Fatalf("for the version of the server: %+v", result)
+	}
+	// A layout has an id and is replaced. A label is no identity, so both commands stay.
+	require(quickCommandsKey, "disk=df", "up=w", "mine=ls", "logs=tail", "logs=less", "up=uptime")
+	require(layoutTemplatesKey, "same", "theirs", "only mine", "only theirs")
+	if inventory, _ := w.inventory(t); inventory.Open != 0 || inventory.Lost != 0 {
+		t.Fatalf("inventory = %+v", inventory)
+	}
+}
+
+// One entry never takes the place of the whole list, also when the user prefers the server and the list of the account
+// is full or cannot be read here.
+func TestTransferNeverReplacesAList(t *testing.T) {
+	object := func(key, value string) E2EEWorkspaceObject { return preferencePayload(key, value) }
+	var full, rules []string
+	for index := range 50 {
+		full = append(full, fmt.Sprintf(`{"label":"c%d","text":"x","appendEnter":false}`, index))
+	}
+	for range mergeset.MaxItems {
+		rules = append(rules, forwardRuleEntry(ids.New(), "h", 5, 8080))
+	}
+	for name, test := range map[string]struct{ theirs, ours E2EEWorkspaceObject }{
+		"full commands":     {object(quickCommandsKey, `[{"label":"new","text":"x","appendEnter":false}]`), object(quickCommandsKey, "["+strings.Join(full, ",")+"]")},
+		"unreadable layout": {object(layoutTemplatesKey, `[{"id":"a","name":"a","assetId":"h","layout":{"type":"leaf"}}]`), object(layoutTemplatesKey, `{"newer":"form"}`)},
+		"full rules":        {object(account.ForwardRulesKey, `{"items":[`+forwardRuleEntry(ids.New(), "h", 5, 8080)+`]}`), object(account.ForwardRulesKey, `{"items":[`+strings.Join(rules, ",")+`]}`)},
+		"unreadable rules":  {object(account.ForwardRulesKey, `{"items":[`+forwardRuleEntry(ids.New(), "h", 5, 8080)+`]}`), object(account.ForwardRulesKey, `{"items":"newer"}`)},
+	} {
+		current := accountObject{openedObject: openedObject{id: test.ours.ID, kind: KindPreference, plaintext: test.ours.Payload}}
+		for _, useServer := range []bool{false, true} {
+			if plan, differs := planTransfer(test.theirs, current, true, useServer, 9); !differs {
+				t.Errorf("%s, server preferred %v: the account would hold %.200s", name, useServer, plan.plaintext)
+			}
+		}
+	}
+}

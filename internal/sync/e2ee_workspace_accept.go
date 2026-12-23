@@ -11,6 +11,7 @@ import (
 	"github.com/Hello-CTF/NexTerm/internal/account"
 	"github.com/Hello-CTF/NexTerm/internal/ai/skills"
 	"github.com/Hello-CTF/NexTerm/internal/store"
+	"github.com/Hello-CTF/NexTerm/internal/voice"
 )
 
 // The server chooses what the pages of a transfer hold, and the device seals it into the account, where every device
@@ -36,6 +37,11 @@ var workspaceHarmlessPreferences = map[string]bool{
 	"terminal.keyBar":                   true, // names of built-in keys
 	"terminal.keywordHighlights":        true,
 	"explorer.hiddenAssets":             true,
+
+	// The user wrote these, like snippets and hosts, and nothing in them runs before the user chooses the entry.
+	"terminal.quickCommands":    true,
+	"explorer.connectTemplates": true,
+	"workspace.layoutTemplates": true,
 
 	// A transfer only adds environments, and each one makes the assistant ask more often.
 	account.ProductionEnvironmentsKey: true,
@@ -109,13 +115,22 @@ func workspaceSafeguard(userID string, item *workspaceItem) bool {
 	return item.kind.name == "preferences" && account.PreferenceKeySynced(key) && !workspaceHarmlessPreferences[key]
 }
 
-// unguardedVoice switches off what makes dictation run commands or sends text of the terminal to a provider.
+// bareShortcut reports whether a shortcut takes a key away that the user types with.
+func bareShortcut(payload []byte) bool {
+	preference, binding := preferenceOf(payload), ""
+	return strings.HasPrefix(preference.Key, "keybinding.") && json.Unmarshal(preference.Value, &binding) == nil && binding != "" &&
+		!slices.ContainsFunc([]string{"Mod+", "Primary+", "Ctrl+", "Meta+", "Alt+"}, func(modifier string) bool { return strings.Contains(binding, modifier) })
+}
+
+// unguardedVoice switches off what makes dictation run commands, changes what was said, or sends it or text of the
+// terminal somewhere.
 func unguardedVoice(payload []byte) ([]byte, error) {
 	var preferences voicePreferencesObject
 	if err := json.Unmarshal(payload, &preferences); err != nil {
 		return nil, err
 	}
 	preferences.TerminalEnter, preferences.UseContext = false, false
+	preferences.Cleanup, preferences.CleanupProfileID, preferences.Corrections = string(voice.CleanupOff), "", []voiceCorrectionObject{}
 	return marshalObject(preferences)
 }
 
@@ -132,14 +147,17 @@ func acceptWorkspacePage(userID string, items []E2EEWorkspacePageItem) error {
 // acceptWorkspaceObjects reports whether the objects are ones that carry the item.
 func acceptWorkspaceObjects(userID, kind, itemID string, objects []E2EEWorkspaceObject) error {
 	seen := map[string]bool{}
-	for _, object := range objects {
+	for index, object := range objects {
 		if seen[object.ID] || !slices.Contains(workspaceSyncKinds[kind], object.Kind) {
 			return fmt.Errorf("an object of the kind %q", object.Kind)
 		}
 		seen[object.ID] = true
-		if _, err := canonicalApplyPayload(ApplyObject{ID: object.ID, Kind: object.Kind, Payload: object.Payload}); err != nil {
+		payload, err := canonicalApplyPayload(ApplyObject{ID: object.ID, Kind: object.Kind, Payload: object.Payload})
+		if err != nil {
 			return err
 		}
+		// What is checked is what is copied: a name in another case or twice reads differently elsewhere.
+		object.Payload, objects[index].Payload = payload, payload
 		if !carriesWorkspaceItem(userID, kind, itemID, object) {
 			return errors.New("an object that does not belong to its item")
 		}
@@ -156,11 +174,18 @@ func carriesWorkspaceItem(userID, kind, itemID string, object E2EEWorkspaceObjec
 	case KindVoiceProfile:
 		return object.ID == itemID || itemID == "user.voice."+userID // the settings of an old version hold several
 	case KindVoicePreferences:
-		var preferences voicePreferencesObject
-		return object.ID == voicePreferencesObjectID && json.Unmarshal(object.Payload, &preferences) == nil && !preferences.TerminalEnter && !preferences.UseContext &&
+		unguarded, err := unguardedVoice(object.Payload)
+		return object.ID == voicePreferencesObjectID && err == nil && sameContent(unguarded, object.Payload) &&
 			(kind == "voice_profiles" && itemID == "user.voice."+userID || kind == "preferences" && itemID == "user.voice_prefs."+userID)
 	case KindPreference:
 		return carriesWorkspacePreference(userID, kind, itemID, object)
+	}
+	if object.Kind == KindAsset {
+		var asset assetObject
+		var options map[string]json.RawMessage
+		if json.Unmarshal(object.Payload, &asset) != nil || asset.OptionsJSON != "" && json.Unmarshal([]byte(asset.OptionsJSON), &options) != nil {
+			return false
+		}
 	}
 	return object.ID == itemID
 }
@@ -176,9 +201,14 @@ func carriesWorkspacePreference(userID, kind, itemID string, object E2EEWorkspac
 	if json.Unmarshal(object.Payload, &preference) != nil || preference.Key != key || object.ID != account.PreferenceObjectID(key) || !account.PreferenceKeySynced(key) {
 		return false
 	}
+	if workspaceOrderedList(key) {
+		entries, ok := orderedListEntries(key, preference.Value)
+		_, err := account.NormalizePreferenceValue(key, preference.Value)
+		return ok && err == nil && len(entries) == 1 && ofOrderedEntry(entries[0].id, itemID, setting)
+	}
 	if !account.PreferenceKeyMerged(key) {
 		_, err := account.NormalizePreferenceValue(key, preference.Value)
-		return err == nil && itemID == setting
+		return err == nil && itemID == setting && !bareShortcut(object.Payload)
 	}
 	// A list arrives one entry at a time. An entry marked as removed would delete the one of the account.
 	set, ok := account.ParseMergedPreference(key, preference.Value)
