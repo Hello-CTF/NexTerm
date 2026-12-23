@@ -1178,6 +1178,7 @@ export type E2EEKeyJoinResult = {
   id?: string;
   members: E2EEMember[];
   joined: boolean;
+  unconfirmedIds?: string[];
   problem?: E2EEProblem | null;
 };
 

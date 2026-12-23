@@ -135,11 +135,12 @@ type Service struct {
 	pairMu stdsync.Mutex
 	// stepGate ends the steps that hold pairMu without engine.opMu.
 	stepGate stepGate
-	// leftJoin is a typed-key join that was dropped although its entry had gone to the server; pairMu guards it.
-	leftJoin leftJoin
-	pairing  *e2eePairing
-	keyJoin  *e2eeKeyJoin
-	newKey   *e2eeNewKey
+	// leftJoins are typed-key joins that were dropped although their entry had gone to the server, oldest first; pairMu
+	// guards them.
+	leftJoins []leftJoin
+	pairing   *e2eePairing
+	keyJoin   *e2eeKeyJoin
+	newKey    *e2eeNewKey
 }
 
 // syncRoundStatus is the in-memory state of the most recent Service.Sync round, shaped after store.RetentionStatus.
