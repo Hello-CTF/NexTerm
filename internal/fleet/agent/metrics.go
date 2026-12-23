@@ -18,6 +18,9 @@ type ServiceState struct {
 	Active          bool   `json:"active"`
 	LastReconcileAt int64  `json:"last_reconcile_at,omitempty"`
 	LastError       string `json:"last_error,omitempty"`
+	// FullDiskAccess is "granted" or "denied" on macOS; Executable is then what to add in System Settings.
+	FullDiskAccess string `json:"full_disk_access,omitempty"`
+	Executable     string `json:"executable,omitempty"`
 }
 
 // Collector samples host metrics without elevated privileges.

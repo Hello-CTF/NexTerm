@@ -301,7 +301,7 @@ var helperRestoreWait = 15 * time.Second
 // helper of protocol serves. It reports whether that helper is the process
 // it started rather than one another client started meanwhile.
 func restoreHelper(ctx context.Context, stateDir, executable string, protocol int) (bool, error) {
-	process, err := spawnDetached(executable, []string{HelperCommand, "--state-dir", stateDir}, filepath.Join(stateDir, "helper.log"))
+	process, err := spawnDetached(helperLaunchPath(stateDir, executable), []string{HelperCommand, "--state-dir", stateDir}, filepath.Join(stateDir, "helper.log"))
 	if err != nil {
 		return false, err
 	}

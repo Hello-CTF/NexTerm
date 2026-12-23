@@ -1549,6 +1549,34 @@ describe("Device management view - remote terminal switch and version note", () 
     expect(cardWith("old-01")?.textContent).toContain(legacyUpgrade);
   });
 
+  it("explains missing Full Disk Access only for a Mac that reported it", async () => {
+    const path = "/Users/ops/.local/bin/nexterm-agent";
+    const reported = { installed: true, enabled: true, active: true, executable: path };
+    route(
+      fleetHandler({
+        devices: {
+          server_version: "0.3.0",
+          devices: [
+            { ...AGENT_DEVICE, id: "d-no", name: "denied-01", agent: { ...AGENT_DEVICE.agent, service_state: { ...reported, full_disk_access: "denied" } } },
+            { ...AGENT_DEVICE, id: "d-yes", name: "granted-01", agent: { ...AGENT_DEVICE.agent, service_state: { ...reported, full_disk_access: "granted" } } },
+            { ...AGENT_DEVICE, id: "d-none", name: "linux-01" },
+          ],
+        },
+      }),
+    );
+    seedUser(SUPERADMIN);
+    mounted = mountWithClient(createElement(DevicesView));
+    await flushUntil(() => document.body.textContent?.includes("denied-01") ?? false);
+
+    for (const name of ["granted-01", "linux-01"]) expect(cardWith(name)?.textContent).not.toContain("Full Disk Access");
+    const card = cardWith("denied-01");
+    expect(card?.textContent).toContain("has not given the device agent Full Disk Access");
+    expect(card?.textContent).not.toContain(path);
+    click([...(card?.querySelectorAll("button") ?? [])].find((button) => button.textContent === "How to fix") as HTMLButtonElement);
+    await flushUntil(() => cardWith("denied-01")?.textContent?.includes(path) ?? false);
+    expect(cardWith("denied-01")?.textContent).toContain("System Settings");
+  });
+
   it("hints an outdated agent only when it is older than the server, both are release versions and the device is online", async () => {
     route(
       fleetHandler({
