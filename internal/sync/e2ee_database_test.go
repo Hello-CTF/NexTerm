@@ -905,7 +905,10 @@ func TestDatabaseE2EESwitchThereAndBack(t *testing.T) {
 	if cancelled, _, err := o.cancelSwitch(ctx, userID); err != nil || !cancelled {
 		t.Fatalf("cancel = %v, %v", cancelled, err)
 	}
-	must(o.beginEnable(ctx, userID, "op-2"))
+	replaced := must(o.beginEnable(ctx, userID, "op-2"))
+	if err := o.stage(ctx, userID, "op-2", replaced, []WireObject{seal("a")}, nil); err != nil {
+		t.Fatal(err)
+	}
 	generation := must(o.restartStaging(ctx, userID, "op-2"))
 	if err := o.stage(ctx, userID, "op-2", generation, []WireObject{seal("a"), seal("b"), seal("x")}, nil); err != nil {
 		t.Fatal(err)
@@ -914,6 +917,9 @@ func TestDatabaseE2EESwitchThereAndBack(t *testing.T) {
 		t.Fatal(err)
 	}
 	var rows []store.UserE2EEObject
+	if err := db.Where("user_id = ? AND generation = ?", userID, replaced).Find(&rows).Error; err != nil || len(rows) != 0 {
+		t.Fatalf("the replaced run left %d objects, %v", len(rows), err)
+	}
 	if err := db.Where("user_id = ? AND generation = ?", userID, generation).Find(&rows).Error; err != nil {
 		t.Fatal(err)
 	}
@@ -957,15 +963,22 @@ func TestDatabaseE2EESwitchThereAndBack(t *testing.T) {
 		}
 		return n
 	}
+	run := int64(0)
 	for _, operation := range []string{"op-3", "op-4"} {
-		if err := o.beginDisable(ctx, userID, operation); err != nil {
+		if err := o.beginDisable(ctx, userID, operation, 0); err != nil {
 			t.Fatal(err)
 		}
-		must(o.restartStaging(ctx, userID, operation))
-		if err := o.stage(ctx, userID, operation, 0, []WireObject{{ID: "a", Blob: []byte("5")}, {ID: "b", Blob: []byte("6")}, {ID: "x", Blob: []byte("7")}}, nil); err != nil {
+		earlier := must(o.restartStaging(ctx, userID, operation))
+		if run = must(o.restartStaging(ctx, userID, operation)); run <= earlier {
+			t.Fatalf("run %d after %d", run, earlier)
+		}
+		if err := o.stage(ctx, userID, operation, earlier, []WireObject{{ID: "a", Blob: []byte("5")}}, nil); err == nil {
+			t.Fatal("a batch of an earlier run was stored")
+		}
+		if err := o.stage(ctx, userID, operation, run, []WireObject{{ID: "a", Blob: []byte("5")}, {ID: "b", Blob: []byte("6")}, {ID: "x", Blob: []byte("7")}}, nil); err != nil {
 			t.Fatal(err)
 		}
-		if err := o.stage(ctx, userID, operation, 0, []WireObject{{ID: "a", Blob: []byte("8")}}, []string{"x"}); err != nil {
+		if err := o.stage(ctx, userID, operation, run, []WireObject{{ID: "a", Blob: []byte("8")}}, []string{"x"}); err != nil {
 			t.Fatal(err)
 		}
 		if operation == "op-4" {
@@ -979,7 +992,8 @@ func TestDatabaseE2EESwitchThereAndBack(t *testing.T) {
 		}
 	}
 	entry := must(created.State.Disable(device.Signer(), created.Keys, 2))
-	disable := e2eeDisable{Operation: "op-4", ManifestVersion: int64(pin.Version()), Entry: entry.Entry, Envelopes: envelopes, PasswordHash: "x"}
+	copied := []e2ee.BlobRef{{WireID: "b", Hash: hashBlob([]byte("6"))}, {WireID: "a", Hash: hashBlob([]byte("8"))}}
+	disable := e2eeDisable{Operation: "op-4", Run: run, CopyHash: plainCopyHash("op-4", run, envelopes, copied), ManifestVersion: int64(pin.Version()), Entry: entry.Entry, Envelopes: envelopes, PasswordHash: "x"}
 	if result, err := o.disable(ctx, userID, disable); err != nil || result.Repeated || result.Objects != 2 {
 		t.Fatalf("disable = %+v, %v", result, err)
 	}

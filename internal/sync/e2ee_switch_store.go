@@ -28,10 +28,6 @@ import (
 //
 // Lock order: user_e2ee, app_user, user_dek, user_sync_head. A push takes only the last of them.
 
-// cleanupOrdinaryObjects in user_e2ee.cleanup_state: the rows of user_sync_object are no longer the account's data and
-// wait to be deleted.
-const cleanupOrdinaryObjects = "ordinary_objects"
-
 // e2eeSwitchRefusal is the detail of an expected refusal, for the client to tell them apart.
 type e2eeSwitchRefusal struct {
 	Reason E2EEReason `json:"reason"`
@@ -49,6 +45,8 @@ type e2eeSwitchStatus struct {
 	Generation int64 // where the objects of the running operation go
 	Staged     int64
 	Sources    int64
+	// Unexpected counts ordinary objects that arrived after the account was encrypted.
+	Unexpected int64
 	UpdatedAt  int64
 }
 
@@ -117,9 +115,14 @@ func (o *e2eeStore) switchStatus(ctx context.Context, userID string) (out e2eeSw
 			if out.Sources, err = o.ordinaryCount(ctx, tx, userID); err == nil && out.Mode == account.E2EEEnabling {
 				out.Staged, err = o.sealedCount(ctx, tx, userID, out.Generation)
 			}
+		case account.E2EEActive:
+			out.Unexpected, err = o.unexpected(ctx, tx, row)
 		case account.E2EEDisabling:
 			if out.Sources, err = o.sealedCount(ctx, tx, userID, row.Generation); err == nil {
-				out.Staged, err = o.ordinaryCount(ctx, tx, userID)
+				if out.Unexpected, err = o.unexpected(ctx, tx, row); err == nil {
+					out.Staged, err = o.ordinaryCount(ctx, tx, userID)
+					out.Staged -= out.Unexpected
+				}
 			}
 		default:
 			return nil
@@ -127,6 +130,21 @@ func (o *e2eeStore) switchStatus(ctx context.Context, userID string) (out e2eeSw
 		return err
 	})
 	return out, err
+}
+
+// unexpected counts the ordinary objects of an encrypted account that neither wait for a cleanup nor belong to the copy of
+// a running attempt to turn encryption off. A server that ran an older version for a while can hold some. That version
+// numbers an object after the newest one it finds, so in an emptied table it starts again at 1.
+func (o *e2eeStore) unexpected(ctx context.Context, tx *gorm.DB, row *store.UserE2EE) (int64, error) {
+	object := o.q.UserSyncObject
+	all := store.QueryOn(o.db, tx, object.WithContext(ctx)).Where(object.UserID.Eq(row.UserID))
+	switch {
+	case row.Mode == string(account.E2EEDisabling):
+		all = all.Where(o.q.UserSyncObject.WithContext(ctx).Where(object.Seq.Lte(row.CleanupSeq)).Or(object.Seq.Gt(row.MaxSeq)))
+	case row.CleanupState == store.E2EECleanupOrdinaryObjects:
+		all = all.Where(object.Seq.Gt(row.CleanupSeq))
+	}
+	return all.Count()
 }
 
 // beginEnable names a fresh generation in user_e2ee before anything is stored in it. The same operation gets its
@@ -175,13 +193,16 @@ func (o *e2eeStore) freshGeneration(ctx context.Context, tx *gorm.DB, row *store
 // restartStaging gives a running operation an empty generation. An app that was closed in between no longer knows what it
 // staged, and a commit of the earlier run is refused from here on.
 func (o *e2eeStore) restartStaging(ctx context.Context, userID, operation string) (generation int64, err error) {
+	replaced := int64(0)
 	err = o.transaction(ctx, func(tx *gorm.DB) error {
+		replaced = 0
 		row, mode, err := o.running(ctx, tx, userID, operation)
 		if err != nil {
 			return err
 		}
 		if mode == account.E2EEDisabling {
-			return o.restartPlain(ctx, tx, userID)
+			generation, err = o.restartPlain(ctx, tx, row)
+			return err
 		}
 		if row.StagingGeneration == 0 {
 			return switchRefused(E2EEReasonSwitchExpired)
@@ -189,8 +210,12 @@ func (o *e2eeStore) restartStaging(ctx context.Context, userID, operation string
 		if generation, err = o.freshGeneration(ctx, tx, row); err != nil {
 			return err
 		}
+		replaced = row.StagingGeneration
 		return o.updateRow(ctx, tx, userID, map[string]any{"staging_generation": generation})
 	})
+	if err == nil && replaced != 0 {
+		err = o.dropGeneration(ctx, userID, replaced)
+	}
 	return generation, err
 }
 
@@ -213,11 +238,11 @@ func (o *e2eeStore) stage(ctx context.Context, userID, operation string, generat
 		if err != nil {
 			return err
 		}
-		if mode == account.E2EEDisabling {
-			return o.stagePlain(ctx, tx, row, objects, deletes)
-		}
 		if row.StagingGeneration == 0 || row.StagingGeneration != generation {
 			return switchRefused(E2EEReasonSwitchExpired)
+		}
+		if mode == account.E2EEDisabling {
+			return o.stagePlain(ctx, tx, row, objects, deletes)
 		}
 		return o.stageSealed(ctx, tx, row, objects, deletes)
 	})
@@ -279,22 +304,31 @@ func (o *e2eeStore) sameEntry(ctx context.Context, tx *gorm.DB, userID string, e
 	return err == nil && slices.Equal(row.Entry, entry), err
 }
 
-// enable is the switch. Every check comes before the first change of the account.
-func (o *e2eeStore) enable(ctx context.Context, userID string, request e2eeEnable) (result e2eeSwitched, err error) {
+// checkEnable verifies what the request proves by itself.
+func checkEnable(request e2eeEnable) (*e2ee.State, *e2ee.Manifest, error) {
 	created, err := e2ee.OpenLog([][]byte{request.Entry})
 	if err != nil {
-		return result, e2eeInvalid("log: " + err.Error())
+		return nil, nil, e2eeInvalid("log: " + err.Error())
 	}
 	manifest, err := created.VerifyManifest(request.Manifest)
 	switch {
 	case err != nil:
-		return result, e2eeInvalid("manifest: " + err.Error())
+		return nil, nil, e2eeInvalid("manifest: " + err.Error())
 	case manifest.Version != 1 || created.Epoch() != 1 || len(created.Members()) != 1:
-		return result, e2eeInvalid("not a first state")
+		return nil, nil, e2eeInvalid("not a first state")
 	case !validWireID(request.ResetTokenHash):
-		return result, e2eeInvalid("reset token hash")
+		return nil, nil, e2eeInvalid("reset token hash")
 	case len(request.Skipped) > maxIDListEntries:
-		return result, e2eeInvalid("too many skipped objects")
+		return nil, nil, e2eeInvalid("too many skipped objects")
+	}
+	return created, manifest, nil
+}
+
+// enable is the switch. Every check comes before the first change of the account.
+func (o *e2eeStore) enable(ctx context.Context, userID string, request e2eeEnable) (result e2eeSwitched, err error) {
+	created, manifest, err := checkEnable(request)
+	if err != nil {
+		return result, err
 	}
 	err = o.transaction(ctx, func(tx *gorm.DB) error {
 		result = e2eeSwitched{}
@@ -371,7 +405,7 @@ func (o *e2eeStore) enable(ctx context.Context, userID string, request e2eeEnabl
 			"mode": string(account.E2EEActive), "generation": row.StagingGeneration, "staging_generation": 0,
 			"log_length": 1, "log_head": point.Head[:], "manifest": request.Manifest, "manifest_version": 1,
 			// Sequence numbers go on where the ordinary ones ended, so that no store ever gives one out twice.
-			"max_seq": max(row.MaxSeq, seq), "reset_token_hash": request.ResetTokenHash, "cleanup_state": cleanupOrdinaryObjects,
+			"max_seq": max(row.MaxSeq, seq), "reset_token_hash": request.ResetTokenHash, "cleanup_state": store.E2EECleanupOrdinaryObjects, "cleanup_seq": seq,
 		}); err != nil {
 			return err
 		}
@@ -490,7 +524,10 @@ func (o *e2eeStore) cancelSwitch(ctx context.Context, userID string) (cancelled 
 		}
 		if mode == account.E2EEDisabling && row.Mode == string(mode) {
 			cancelled, mode = true, account.E2EEActive
-			return o.updateRow(ctx, tx, userID, map[string]any{"mode": string(account.E2EEActive), "operation_id": "", "cleanup_state": cleanupOrdinaryObjects})
+			if err := o.dropCopy(ctx, tx, row); err != nil {
+				return err
+			}
+			return o.updateRow(ctx, tx, userID, map[string]any{"mode": string(account.E2EEActive), "operation_id": "", "staging_generation": 0})
 		}
 		if mode != account.E2EEEnabling {
 			return err
@@ -501,42 +538,98 @@ func (o *e2eeStore) cancelSwitch(ctx context.Context, userID string) (cancelled 
 	return cancelled, mode, err
 }
 
-// dropOrdinaryObjects deletes the ordinary objects of an account whose sealed copy is its data now. Every batch checks
-// that again under the lock, so an interrupted cleanup that goes on later never meets the objects of an account that
-// became ordinary again.
+// dropOrdinaryObjects deletes the ordinary objects that a sealed copy has replaced. Objects that arrived later stay.
 func (o *e2eeStore) dropOrdinaryObjects(ctx context.Context, userID string) error {
-	for {
-		done := false
-		if err := o.transaction(ctx, func(tx *gorm.DB) error {
-			row, mode, err := o.switchRow(ctx, tx, userID)
-			if err != nil {
-				return err
-			}
-			if row == nil || mode != account.E2EEActive || row.CleanupState != cleanupOrdinaryObjects {
-				done = true
-				return nil
-			}
-			object := o.q.UserSyncObject
-			var ids []string
-			if err := store.QueryOn(o.db, tx, object.WithContext(ctx)).Where(object.UserID.Eq(userID)).Limit(e2eeWriteBatchRows).Pluck(object.ID, &ids); err != nil {
-				return err
-			}
-			if done = len(ids) == 0; done {
-				state := o.q.UserE2EE
-				_, err := store.QueryOn(o.db, tx, state.WithContext(ctx)).Where(state.UserID.Eq(userID)).UpdateColumns(map[string]any{"cleanup_state": ""})
-				return err
-			}
-			_, err = store.QueryOn(o.db, tx, object.WithContext(ctx)).Where(object.UserID.Eq(userID), object.ID.In(ids...)).Delete()
+	for done := false; !done; {
+		if err := o.transaction(ctx, func(tx *gorm.DB) (err error) {
+			done, err = store.DropReplacedObjects(ctx, o.db, tx, o.q, userID, e2eeWriteBatchRows)
 			return err
-		}); err != nil || done {
+		}); err != nil {
 			return err
 		}
 	}
+	return nil
+}
+
+// requireMember refuses a session that no current member has signed for.
+func (o *e2eeStore) requireMember(ctx context.Context, userID, sessionID string) error {
+	return o.snapshot(ctx, func(tx *gorm.DB) error {
+		row, err := store.QueryOn(o.db, tx, o.q.UserE2EE.WithContext(ctx)).Where(o.q.UserE2EE.UserID.Eq(userID)).First()
+		if errors.Is(err, gorm.ErrRecordNotFound) || err == nil && !account.StoredE2EEMode(row.Mode).Encrypted() {
+			return nil // there is nothing to protect, and the operation itself says why it cannot go on
+		}
+		if err != nil {
+			return err
+		}
+		session := o.q.UserSession
+		named, err := store.QueryOn(o.db, tx, session.WithContext(ctx)).Select(session.E2EEMember).
+			Where(session.ID.Eq(sessionID), session.UserID.Eq(userID), session.RevokedAt.IsNull()).First()
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return switchRefused(E2EEReasonNotMember)
+		}
+		if err != nil {
+			return err
+		}
+		log, err := o.openLog(ctx, tx, row)
+		if err != nil {
+			return err
+		}
+		if !slices.Contains(memberIDs(log), named.E2EEMember) {
+			return switchRefused(E2EEReasonNotMember)
+		}
+		return nil
+	})
+}
+
+// ready finds out without a lock whether a switch request can succeed or repeats a finished one.
+func (o *e2eeStore) ready(ctx context.Context, userID, operation string, generation int64) error {
+	state := o.q.UserE2EE
+	row, err := state.WithContext(ctx).Where(state.UserID.Eq(userID)).First()
+	if err != nil && !errors.Is(err, gorm.ErrRecordNotFound) {
+		return syncDBError(err)
+	}
+	if err != nil || operation == "" || row.OperationID != operation {
+		return switchRefused(E2EEReasonSwitchExpired)
+	}
+	mode := account.StoredE2EEMode(row.Mode)
+	if (mode == account.E2EEEnabling || mode == account.E2EEDisabling) && (generation == 0 || row.StagingGeneration != generation) {
+		return switchRefused(E2EEReasonSwitchExpired)
+	}
+	return nil
+}
+
+// dropGeneration deletes the sealed objects of a run that was started over.
+func (o *e2eeStore) dropGeneration(ctx context.Context, userID string, generation int64) error {
+	object := o.q.UserE2EEObject
+	for done := false; !done; {
+		if err := o.transaction(ctx, func(tx *gorm.DB) error {
+			row, _, err := o.switchRow(ctx, tx, userID)
+			if err != nil {
+				return err
+			}
+			if done = row == nil || row.Generation == generation || row.StagingGeneration == generation; done {
+				return nil
+			}
+			var ids []string
+			mine := store.QueryOn(o.db, tx, object.WithContext(ctx)).Where(object.UserID.Eq(userID), object.Generation.Eq(generation))
+			if err := mine.Limit(e2eeWriteBatchRows).Pluck(object.WireID, &ids); err != nil {
+				return err
+			}
+			if done = len(ids) == 0; done {
+				return nil
+			}
+			_, err = store.QueryOn(o.db, tx, object.WithContext(ctx)).Where(object.UserID.Eq(userID), object.Generation.Eq(generation), object.WireID.In(ids...)).Delete()
+			return err
+		}); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // pendingCleanups lists the accounts whose old ordinary objects are not deleted yet.
 func (o *e2eeStore) pendingCleanups(ctx context.Context) (userIDs []string, err error) {
 	state := o.q.UserE2EE
-	err = state.WithContext(ctx).Where(state.CleanupState.Eq(cleanupOrdinaryObjects)).Pluck(state.UserID, &userIDs)
+	err = state.WithContext(ctx).Where(state.CleanupState.Eq(store.E2EECleanupOrdinaryObjects)).Pluck(state.UserID, &userIDs)
 	return userIDs, syncDBError(err)
 }

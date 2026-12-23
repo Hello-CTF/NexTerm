@@ -389,7 +389,7 @@ func TestE2EEAdminResetAuditsKeptData(t *testing.T) {
 	bobID, _ := fixture.createKeyedUser(t, "bob")
 	fixture.setMode(t, aliceID, "active")
 	for _, id := range []string{aliceID, bobID} {
-		if call := fixture.call(t, http.MethodPost, "/admin/users/"+id+"/reset", map[string]any{}, admin, admin.csrf, nil); call.status != http.StatusOK || fmt.Sprint(call.body) != "map[ok:true]" {
+		if call := fixture.call(t, http.MethodPost, "/admin/users/"+id+"/reset", map[string]any{}, admin, admin.csrf, nil); call.status != http.StatusOK || call.body["ok"] != true || call.body["encrypted_data_kept"] != (id == aliceID) {
 			t.Fatalf("reset = %d %v", call.status, call.body)
 		}
 	}
@@ -502,6 +502,40 @@ func TestE2EERefusalTextDoesNotTriggerReleasedClients(t *testing.T) {
 	for path, text := range texts {
 		if text == "" || releasedClientTriggers.MatchString(text) {
 			t.Errorf("%s: refusal text %q is missing or triggers a released client", path, text)
+		}
+	}
+}
+
+// The administrator sees which accounts are encrypted, and what a reset leaves behind.
+func TestAdminSeesTheEncryptionOfAccounts(t *testing.T) {
+	fixture := newE2EEFixture(t, AuthOn)
+	admin, _ := fixture.initSuperadmin(t, "root", "root-password-123")
+	want := map[string]string{"root": "ordinary"}
+	ids := map[string]string{}
+	for username, mode := range map[string]string{"plain": "", "enabling": "enabling", "active": "active", "disabling": "disabling", "off": "off"} {
+		ids[username], _ = fixture.createKeyedUser(t, username)
+		want[username] = "ordinary"
+		if mode != "" {
+			fixture.setMode(t, ids[username], mode)
+			if mode != "off" {
+				want[username] = mode
+			}
+		}
+	}
+	list := fixture.call(t, http.MethodGet, "/admin/users", nil, admin, "", nil)
+	users, _ := list.body["users"].([]any)
+	if list.status != http.StatusOK || len(users) != len(want) {
+		t.Fatalf("users = %d %v", list.status, list.body)
+	}
+	for _, entry := range users {
+		user, _ := entry.(map[string]any)
+		if name, _ := user["username"].(string); user["e2ee_mode"] != want[name] {
+			t.Errorf("%s: mode %v, want %s", name, user["e2ee_mode"], want[name])
+		}
+	}
+	for username, kept := range map[string]bool{"plain": false, "active": true} {
+		if call := fixture.call(t, http.MethodPost, "/admin/users/"+ids[username]+"/reset", nil, admin, admin.csrf, nil); call.status != http.StatusOK || call.body["encrypted_data_kept"] != kept {
+			t.Errorf("reset %s = %d %v", username, call.status, call.body)
 		}
 	}
 }

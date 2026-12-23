@@ -76,6 +76,12 @@ func (s *Server) switchAuthority(r *http.Request, identity *account.Identity) *s
 			s.accounts.SessionsEnded(identity.UserID)
 			return nil
 		},
+		Began: func(disable bool) {
+			s.auditSelf(r, identity.UserID, "e2ee_switch_begin", map[string]any{"session_id": identity.SessionID, "disable": disable})
+		},
+		Cancelled: func(disable bool) {
+			s.auditSelf(r, identity.UserID, "e2ee_switch_cancel", map[string]any{"session_id": identity.SessionID, "disable": disable})
+		},
 		Switched: func(change syncservice.E2EESwitched) { s.encryptionSwitched(r, identity, change) },
 	}
 }

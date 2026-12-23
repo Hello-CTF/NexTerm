@@ -3,6 +3,7 @@ package sync
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"math"
 	"slices"
@@ -351,6 +352,12 @@ func (s *Service) E2EEResumeSwitch(ctx context.Context) (done bool, err error) {
 // stay: if the request still takes effect later, this device recognizes its own account. E2EEBeginSwitch tries again with
 // them; E2EEPrepare refuses to replace them, and E2EEForget is the way to a fresh start.
 func (s *Service) E2EECancelSwitch(ctx context.Context) error {
+	return s.endSwitching(ctx, e2eePhaseCancelled, nil)
+}
+
+// endSwitching leaves the switching phase for one in which the account syncs as an ordinary one. operation replaces the
+// stored one in the same step, or is nil.
+func (s *Service) endSwitching(ctx context.Context, phase e2eePhase, operation *e2eeOperation) error {
 	err := s.withLinkedSession(ctx, func(config RemoteConfig, session *remoteSession) error {
 		if err := session.accountID(ctx); err != nil {
 			return err
@@ -365,9 +372,16 @@ func (s *Service) E2EECancelSwitch(ctx context.Context) error {
 		if records.phase(e2eeLink(config), session.userID) != e2eePhaseSwitching {
 			return records.notSwitching(e2eeLink(config), session.userID)
 		}
-		rows, err := records.markRows(e2eeLink(config), session.userID, e2eePhaseCancelled)
+		rows, err := records.markRows(e2eeLink(config), session.userID, phase)
 		if err != nil {
 			return err
+		}
+		if operation != nil {
+			encoded, err := json.Marshal(operation)
+			if err != nil {
+				return err
+			}
+			rows[settingE2EEOperation+session.userID] = string(encoded)
 		}
 		if err := s.engine.store.SettingSetMany(ctx, rows); err != nil {
 			return err

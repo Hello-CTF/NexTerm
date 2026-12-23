@@ -1,15 +1,18 @@
 package sync
 
 import (
+	"bytes"
 	"cmp"
 	"context"
 	"crypto/sha256"
+	"encoding/binary"
 	"encoding/hex"
 	"errors"
 	"fmt"
 	"slices"
 
 	"github.com/Hello-CTF/NexTerm/internal/account"
+	"github.com/Hello-CTF/NexTerm/internal/e2ee"
 	"github.com/Hello-CTF/NexTerm/internal/ipc"
 	"github.com/Hello-CTF/NexTerm/internal/msg"
 	"github.com/Hello-CTF/NexTerm/internal/store"
@@ -27,9 +30,9 @@ import (
 // While disabling, the encrypted objects can be read and not changed. The key log stays after the switch with the entry
 // that turned encryption off, because other devices believe nothing else.
 
-// beginDisable starts the operation, or goes on with it.
-func (o *e2eeStore) beginDisable(ctx context.Context, userID, operation string) error {
-	// What an earlier switch or attempt left in user_sync_object would count as part of the copy.
+// beginDisable starts the operation, or goes on with it. Ordinary objects that arrived after the account was encrypted
+// would count as part of the copy. They are deleted only when discard is their number, which the user has seen.
+func (o *e2eeStore) beginDisable(ctx context.Context, userID, operation string, discard int64) error {
 	if err := o.dropOrdinaryObjects(ctx, userID); err != nil {
 		return err
 	}
@@ -50,22 +53,96 @@ func (o *e2eeStore) beginDisable(ctx context.Context, userID, operation string) 
 		if _, err := o.usableAccount(ctx, tx, userID); err != nil {
 			return err
 		}
-		return o.updateRow(ctx, tx, userID, map[string]any{"mode": string(account.E2EEDisabling), "operation_id": operation})
+		if _, err := o.lockHead(ctx, tx, userID); err != nil { // a push of an older server version takes this lock
+			return err
+		}
+		count, err := o.unexpected(ctx, tx, row)
+		if err != nil {
+			return err
+		}
+		if count != discard {
+			return switchRefused(E2EEReasonUnexpectedObjects)
+		}
+		if mode == account.E2EEDisabling && count == 0 {
+			return nil
+		}
+		seq, err := o.ordinaryMaxSeq(ctx, tx, userID)
+		if err != nil {
+			return err
+		}
+		object := o.q.UserSyncObject
+		if _, err := store.QueryOn(o.db, tx, object.WithContext(ctx)).Where(object.UserID.Eq(userID)).Delete(); err != nil {
+			return err
+		}
+		run, err := o.freshGeneration(ctx, tx, row)
+		if err != nil {
+			return err
+		}
+		seq = max(row.MaxSeq, seq)
+		return o.updateRow(ctx, tx, userID, map[string]any{"mode": string(account.E2EEDisabling), "operation_id": operation,
+			"staging_generation": run, "max_seq": seq, "cleanup_seq": seq})
 	})
 }
 
-func (o *e2eeStore) restartPlain(ctx context.Context, tx *gorm.DB, userID string) error {
-	object := o.q.UserSyncObject
-	if _, err := store.QueryOn(o.db, tx, object.WithContext(ctx)).Where(object.UserID.Eq(userID)).Delete(); err != nil {
-		return err
+// restartPlain gives the operation a new run with an empty copy. A late request of an earlier run carries its number and
+// is refused: that run sealed its objects with a data key that no longer exists.
+func (o *e2eeStore) restartPlain(ctx context.Context, tx *gorm.DB, row *store.UserE2EE) (int64, error) {
+	if err := o.dropCopy(ctx, tx, row); err != nil {
+		return 0, err
 	}
-	return o.updateRow(ctx, tx, userID, map[string]any{})
+	run, err := o.freshGeneration(ctx, tx, row)
+	if err != nil {
+		return 0, err
+	}
+	return run, o.updateRow(ctx, tx, row.UserID, map[string]any{"staging_generation": run, "cleanup_seq": row.MaxSeq})
+}
+
+// dropCopy deletes the copy of a running attempt and leaves unexpected objects, which stop the next batch.
+func (o *e2eeStore) dropCopy(ctx context.Context, tx *gorm.DB, row *store.UserE2EE) error {
+	object := o.q.UserSyncObject
+	_, err := store.QueryOn(o.db, tx, object.WithContext(ctx)).Where(object.UserID.Eq(row.UserID), object.Seq.Gt(row.CleanupSeq), object.Seq.Lte(row.MaxSeq)).Delete()
+	return err
+}
+
+// onlyCopy makes sure that user_sync_object holds nothing but the copy. A cancel keeps the other objects.
+func (o *e2eeStore) onlyCopy(ctx context.Context, tx *gorm.DB, row *store.UserE2EE) error {
+	count, err := o.unexpected(ctx, tx, row)
+	if err == nil && count > 0 {
+		return switchRefused(E2EEReasonUnexpectedObjects)
+	}
+	return err
+}
+
+// plainCopyHash is what a request to turn encryption off says about its copy, for the server to compare with what it
+// holds. It covers the data key as well: the server cannot tell whether that opens the objects.
+func plainCopyHash(operation string, run int64, envelopes *vault.UserDEKEnvelopes, objects []e2ee.BlobRef) []byte {
+	objects = slices.Clone(objects)
+	slices.SortFunc(objects, func(a, b e2ee.BlobRef) int { return cmp.Compare(a.WireID, b.WireID) })
+	hash := sha256.New()
+	field := func(data []byte) {
+		hash.Write(binary.BigEndian.AppendUint64(nil, uint64(len(data))))
+		hash.Write(data)
+	}
+	field([]byte("nexterm/e2ee/plain-copy/v1"))
+	field([]byte(operation))
+	field(binary.BigEndian.AppendUint64(nil, uint64(run)))
+	for _, part := range [][]byte{envelopes.DEKEnvelope, envelopes.KDFSalt, []byte(envelopes.KDFParams), envelopes.RecoveryEnvelope, []byte(envelopes.RecoveryHash)} {
+		field(part)
+	}
+	for _, object := range objects {
+		field([]byte(object.WireID))
+		field(object.Hash[:])
+	}
+	return hash.Sum(nil)
 }
 
 // stagePlain stores a batch of objects sealed with the new data key of the ordinary account.
 func (o *e2eeStore) stagePlain(ctx context.Context, tx *gorm.DB, row *store.UserE2EE, objects []WireObject, deletes []string) error {
 	if len(objects) > maxPushObjects || len(deletes) > maxPushObjects {
 		return ipc.NewError(ipc.CodeBadParam, msg.Sprintf("A single push contains more than %d objects", maxPushObjects))
+	}
+	if err := o.onlyCopy(ctx, tx, row); err != nil {
+		return err
 	}
 	seen, seq := map[string]bool{}, row.MaxSeq
 	rows := make([]store.UserSyncObject, 0, len(objects))
@@ -110,6 +187,9 @@ func (o *e2eeStore) stagePlain(ctx context.Context, tx *gorm.DB, row *store.User
 
 type e2eeDisable struct {
 	Operation string
+	Run       int64
+	// CopyHash is the plainCopyHash of the copy that the envelopes open.
+	CopyHash []byte
 	// ManifestVersion names the state the copy was made from.
 	ManifestVersion int64
 	// Skipped are the wire ids of the objects the copy leaves out.
@@ -146,6 +226,9 @@ func (o *e2eeStore) disable(ctx context.Context, userID string, request e2eeDisa
 			return err
 		}
 		if mode != account.E2EEDisabling || row.CleanupState != "" {
+			return switchRefused(E2EEReasonSwitchExpired)
+		}
+		if row.StagingGeneration == 0 || row.StagingGeneration != request.Run {
 			return switchRefused(E2EEReasonSwitchExpired)
 		}
 		user, err := o.usableAccount(ctx, tx, userID)
@@ -199,6 +282,16 @@ func (o *e2eeStore) disable(ctx context.Context, userID string, request e2eeDisa
 		if !known || int64(len(staged)+len(request.Skipped)) != sources {
 			return switchRefused(E2EEReasonSwitchMoved)
 		}
+		copied := make([]e2ee.BlobRef, 0, len(staged))
+		for _, row := range staged {
+			if len(row.BlobHash) != sha256.Size {
+				return switchRefused(E2EEReasonSwitchMoved)
+			}
+			copied = append(copied, e2ee.BlobRef{WireID: row.ID, Hash: [sha256.Size]byte(row.BlobHash)})
+		}
+		if !bytes.Equal(plainCopyHash(request.Operation, request.Run, request.Envelopes, copied), request.CopyHash) {
+			return switchRefused(E2EEReasonSwitchMoved)
+		}
 
 		// Every check has passed; only writes follow.
 		now, point := o.now().UnixMilli(), after.Point()
@@ -206,8 +299,8 @@ func (o *e2eeStore) disable(ctx context.Context, userID string, request e2eeDisa
 			return err
 		}
 		if err := o.updateRow(ctx, tx, userID, map[string]any{
-			// Without a generation, housekeeping deletes the encrypted objects.
-			"mode": account.StoredE2EEOff, "generation": 0, "staging_generation": 0,
+			// Housekeeping deletes the encrypted objects after store.E2EEDisabledMaxAge.
+			"mode": account.StoredE2EEOff, "staging_generation": 0,
 			"log_length": int64(point.Length), "log_head": point.Head[:], "reset_token_hash": "",
 		}); err != nil {
 			return err

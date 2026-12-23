@@ -1175,6 +1175,7 @@ export type E2EEDevicesResult = {
 };
 
 export type E2EEDisableCancelResult = {
+  off: boolean;
   cancelled: boolean;
   entryValid: boolean;
   problem?: E2EEProblem | null;
@@ -1183,6 +1184,7 @@ export type E2EEDisableCancelResult = {
 export type E2EEDisableCheckResult = {
   kinds: Record<string, number>;
   unreadable: E2EEUnreadable[];
+  unexpected: number;
   running: boolean;
   own: boolean;
   problem?: E2EEProblem | null;
@@ -1199,11 +1201,13 @@ export type E2EEDisableStartRequest = {
   password: string;
   code?: string;
   giveUp?: E2EEUnreadable[];
+  discardUnexpected?: number;
 };
 
 export type E2EEEnableCheckResult = {
   kinds: Record<string, number>;
   unreadable: E2EEUnreadable[];
+  missing: string[];
   vaultUnprotected: boolean;
   running: boolean;
   own: boolean;
@@ -1231,6 +1235,7 @@ export type E2EEEnableStartRequest = {
   password?: string;
   code?: string;
   giveUp?: E2EEUnreadable[];
+  accountKey?: string;
 };
 
 export type E2EEForgetEverywhereRequest = {
@@ -1401,6 +1406,9 @@ export type E2EESwitchProgress = {
 export type E2EESwitchResult = {
   done: boolean;
   unreadable: E2EEUnreadable[];
+  copied: number;
+  leftOut: number;
+  retired: number;
   problem?: E2EEProblem | null;
 };
 
@@ -1408,6 +1416,10 @@ export type E2EESwitchStatus = {
   phase: string;
   started: boolean;
   disable: boolean;
+  unconfirmed: boolean;
+  mode?: string;
+  elsewhere: boolean;
+  refusal?: E2EEProblem | null;
   progress?: E2EESwitchProgress | null;
 };
 
@@ -1435,6 +1447,7 @@ export type E2EEUnreadable = {
   kind?: string;
   blobHash: string;
   bytes: number;
+  tooLarge?: boolean;
 };
 
 export type E2EEWaiting = {
@@ -4320,6 +4333,7 @@ export type Status = {
   vaultLocked: boolean;
   ignored?: Record<string, number>;
   encryption?: string;
+  encryptionEnding?: boolean;
   encryptionElsewhere?: E2EEAddress[];
   encryptionServer?: E2EEServerState | null;
 };

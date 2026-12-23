@@ -39,6 +39,12 @@ func (c *e2eeClient) prepareDisable(t *testing.T) E2EEDisablePrepareResult {
 	return prepared
 }
 
+// askAgain settles a request whose answer was lost and that did not take effect.
+func (c *e2eeClient) askAgain(t *testing.T) {
+	t.Helper()
+	requireReason(t, must(c.service.E2EESwitchResume(context.Background())).Problem, E2EEReasonStillEncrypted)
+}
+
 func (c *e2eeClient) startDisable(t *testing.T, id string, giveUp ...E2EEUnreadable) E2EESwitchResult {
 	t.Helper()
 	result, err := c.service.E2EEDisableStart(context.Background(), E2EEDisableStartRequest{ID: id, Password: e2eeTestPassword, GiveUp: giveUp})
@@ -244,6 +250,9 @@ func TestE2EEDisableInterruptedAtEveryRequest(t *testing.T) {
 					}
 				default:
 					a.round(t) // the account syncs encrypted as before
+					if a.switchStatus(t).Unconfirmed {
+						a.askAgain(t)
+					}
 					requireDone(t, a.startDisable(t, a.prepareDisable(t).ID))
 				}
 				w.ordinaryAgain(t)
@@ -321,6 +330,7 @@ func TestE2EEDisableCancel(t *testing.T) {
 	b.put(t, "after the cancellation")
 	b.round(t)
 	requireSameObjects(t, "cancelled", want, withoutKeys(w.encrypted(t, a), want))
+	a.askAgain(t) // it does not know yet that its request can do nothing any more
 	requireDone(t, a.startDisable(t, a.prepareDisable(t).ID))
 	w.ordinaryAgain(t)
 	if len(w.ordinary(t)) != len(want)+1 {
@@ -360,9 +370,13 @@ func TestE2EEDisableChecks(t *testing.T) {
 		t.Fatal(err)
 	}
 	o := newE2EEStore(w.db.GORM())
-	request := e2eeDisable{Operation: captured.OperationID, ManifestVersion: captured.ManifestVersion, Entry: captured.Entry, PasswordHash: hash,
+	request := e2eeDisable{Operation: captured.OperationID, Run: captured.Generation, CopyHash: captured.CopyHash, ManifestVersion: captured.ManifestVersion, Entry: captured.Entry, PasswordHash: hash,
 		Envelopes: &vault.UserDEKEnvelopes{DEKEnvelope: captured.DEKEnvelope, KDFSalt: captured.KDFSalt, KDFParams: captured.KDFParams,
 			RecoveryEnvelope: captured.RecoveryEnvelope, RecoveryHash: captured.RecoveryHash}}
+	_, otherEnvelopes, _, err := vault.GenerateUserDEKEnvelopes(e2eeTestPassword)
+	if err != nil {
+		t.Fatal(err)
+	}
 	saved := a.saved(t)
 	keys := must(saved.state.Unlock(saved.device))
 	rotated, err := saved.state.ReplaceAccountKey(saved.device.Signer(), keys, e2ee.NewAccountKey(), 5)
@@ -371,6 +385,10 @@ func TestE2EEDisableChecks(t *testing.T) {
 	}
 	for name, change := range map[string]func(*e2eeDisable){
 		"another operation":     func(r *e2eeDisable) { r.Operation = "somebody-elses-operation" },
+		"another run":           func(r *e2eeDisable) { r.Run-- },
+		"another copy":          func(r *e2eeDisable) { r.CopyHash = make([]byte, 32) },
+		"no copy hash":          func(r *e2eeDisable) { r.CopyHash = nil },
+		"another data key":      func(r *e2eeDisable) { r.Envelopes = otherEnvelopes },
 		"another version":       func(r *e2eeDisable) { r.ManifestVersion++ },
 		"an unknown skipped id": func(r *e2eeDisable) { r.Skipped = []string{strings.Repeat("a", 64)} },
 		"a skipped copy":        func(r *e2eeDisable) { r.Skipped = []string{keys.WireID(slices.Sorted(maps.Keys(want))[0])} },

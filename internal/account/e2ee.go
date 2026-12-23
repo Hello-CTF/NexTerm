@@ -49,6 +49,20 @@ func (a *Accounts) E2EEMode(ctx context.Context, userID string) (E2EEMode, error
 	return ReadE2EEMode(ctx, a.q, a.db, a.db, userID)
 }
 
+// E2EEModes returns the mode of every account that was encrypted or is being encrypted. The others are ordinary.
+func (a *Accounts) E2EEModes(ctx context.Context) (map[string]E2EEMode, error) {
+	state := a.q.UserE2EE
+	rows := []store.UserE2EE{}
+	if err := state.WithContext(ctx).Select(state.UserID, state.Mode).Scan(&rows); err != nil {
+		return nil, dbError(err)
+	}
+	modes := make(map[string]E2EEMode, len(rows))
+	for _, row := range rows {
+		modes[row.UserID] = StoredE2EEMode(row.Mode)
+	}
+	return modes, nil
+}
+
 // ReadE2EEMode is E2EEMode on the connection of db, a transaction or session of root, which q belongs to. Inside a
 // transaction it is a plain read, so it decides correctly only when the transaction made no plain read before it
 // took the lock the mode changes under.

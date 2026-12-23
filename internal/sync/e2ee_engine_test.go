@@ -887,7 +887,7 @@ func TestE2EERacesAreRetried(t *testing.T) {
 		if !errors.As(err, &refused) || e2eeStateOf(err) != "" {
 			t.Fatalf("endless race = %v", err)
 		}
-		if paths := w.takePaths(); len(paths) != 2*maxSyncAttempts {
+		if paths := w.takePaths(); len(paths) != 2*maxSyncAttempts+1 { // and the one that links the session
 			t.Fatalf("requests = %v", paths)
 		}
 	})
@@ -1022,11 +1022,12 @@ func TestE2EERemovedDeviceStops(t *testing.T) {
 	putDeviceSnippet(t, a.testDevice, after, "after", "true", 100)
 	a.round(t)
 	putDeviceSnippet(t, b.testDevice, ids.New(), "too late", "true", 100)
-	local, remote := b.dump(t), w.account.rows(t)
+	// The removal ended its session, so it signs in again.
+	local, remote := b.dump(t, settingLinkSession), w.account.rows(t)
 	for range 2 {
 		b.stopped(t, w, E2EEStateRemoved)
 	}
-	if b.dump(t) != local || w.account.rows(t) != remote || b.snippet(t, id) != "shared" {
+	if b.dump(t, settingLinkSession) != local || w.account.rows(t) != remote || b.snippet(t, id) != "shared" {
 		t.Fatal("the removed device changed something")
 	}
 	if a.round(t); a.saved(t).state.Epoch() != 2 {

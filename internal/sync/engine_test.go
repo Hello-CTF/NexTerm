@@ -78,6 +78,8 @@ type testSwitches struct {
 
 func (s *testSyncServer) switchAuthority(userID string) *E2EESwitchAuthority {
 	return &E2EESwitchAuthority{
+		Began:     func(bool) {},
+		Cancelled: func(bool) {},
 		Refusal: func(context.Context) (E2EEReason, error) {
 			s.switches.mu.Lock()
 			defer s.switches.mu.Unlock()
@@ -239,13 +241,16 @@ func newTestSyncServerOn(t *testing.T, db *store.Store) *testSyncServer {
 	mux.Handle("POST /sync/v2/pull", server.requireSession(NewObjectHandler(db.GORM(), nil)))
 	mux.Handle("POST /sync/v2/ids", server.requireSession(server.maybePostIDs(NewObjectHandler(db.GORM(), nil))))
 	mux.Handle("POST /sync/v2/wait", server.requireSession(NewObjectHandler(db.GORM(), nil)))
-	mux.Handle("POST /sync/e2ee/", server.requireSession(NewObjectHandler(db.GORM(), nil)))
-	mux.Handle("POST /sync/e2ee/commit", server.requireSession(server.requireCSRF(NewObjectHandler(db.GORM(), nil))))
-	mux.Handle("POST /sync/e2ee/switch/", server.requireSession(server.requireCSRF(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	// As in the real server, every encrypted request names its session.
+	encrypted := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		identity, _ := r.Context().Value(testIdentityKey{}).(*account.Identity)
 		NewObjectHandler(db.GORM(), nil).ServeHTTP(w, r.WithContext(WithE2EESession(r.Context(),
 			E2EESession{ID: identity.SessionID, Switch: server.switchAuthority(identity.UserID)})))
-	}))))
+	})
+	mux.Handle("POST /sync/e2ee/", server.requireSession(encrypted))
+	for _, path := range []string{"commit", "session", "switch/"} {
+		mux.Handle("POST /sync/e2ee/"+path, server.requireSession(server.requireCSRF(encrypted)))
+	}
 	server.Server = httptest.NewServer(server.proxy(mux))
 	t.Cleanup(server.Server.Close)
 	return server
