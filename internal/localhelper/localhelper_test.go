@@ -640,3 +640,44 @@ func TestServiceReportsUntrustedEndpointWithoutBusyRetry(t *testing.T) {
 		})
 	}
 }
+
+// Whoever ended or restarted the helper may ask for a terminal at once: the
+// answer must not describe the helper that just ended.
+func TestATerminalAskedForRightAfterEndingAHelperGetsTheNewOne(t *testing.T) {
+	for range 100 {
+		world := newFakeWorld()
+		world.inspectErr = &supervisor.UnreachableHelperError{PID: 11, StartTime: 7, Sessions: 1, SessionsKnown: true}
+		config := world.config(t)
+		config.stopUnreachable = func(context.Context, string, string) error {
+			world.mu.Lock()
+			defer world.mu.Unlock()
+			world.inspectErr = nil
+			return nil
+		}
+		service := startService(t, config)
+		status := waitState(t, service, StateFailed)
+		if err := service.EndUnreachable(context.Background(), status.UnreachableToken); err != nil {
+			t.Fatal(err)
+		}
+		ready(t, service)
+		service.Close()
+	}
+	for range 100 {
+		world := newFakeWorld()
+		world.running = &supervisor.RunningHelper{Protocol: supervisor.ProtocolVersion, PID: 11, ActivityKnown: true, Activity: supervisor.ActivitySnapshot{PTY: 1}, StateDigest: "abcd1234",
+			Runtime: &supervisor.RuntimeMetadata{Version: "1.2.9", SHA256: "other"}}
+		service := startService(t, world.config(t))
+		status := waitState(t, service, StateReady)
+		old, err := service.Provider()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := service.Restart(context.Background(), status.ConsentToken); err != nil {
+			t.Fatal(err)
+		}
+		if provider, err := service.WaitReady(context.Background(), 10*time.Second); err != nil || provider == old {
+			t.Fatalf("terminal after a restart = %v, %v, want the new helper", provider, err)
+		}
+		service.Close()
+	}
+}
