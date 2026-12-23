@@ -158,6 +158,10 @@ export function ServerDataDialog({ onClose }: { onClose: () => void }) {
         const result = await e2eeApi.workspaceTransfer({ kinds: [...new Set(take.map((item) => item.kind))], useServer: take.map(itemRef) });
         if (result.problem) return finish({ problem: result.problem });
         if (last.tone === "success") last = copied(result.transferred);
+        // Only what the account holds in a form that must not be replaced comes back unchanged.
+        const asked = new Set(take.map(itemKey));
+        const refused = result.conflicts.filter((item) => asked.has(itemKey(item))).length;
+        if (refused > 0) last = { tone: "warning", text: joinSentences([last.text ?? "", t("The version of the server could not be used for these items: {n}. The encrypted account holds something here that this version of NexTerm cannot read. Keep the version of the account, or update NexTerm.", { n: refused })].filter(Boolean)) };
         const known = new Set(open.map(itemKey));
         open = [...open, ...result.conflicts.filter((item) => !known.has(itemKey(item)))];
       }
@@ -182,6 +186,7 @@ export function ServerDataDialog({ onClose }: { onClose: () => void }) {
     try {
       const result = await e2eeApi.workspaceExport({ path });
       if (result.problem && !result.path) return finish({ problem: result.problem });
+      if (!result.path) return finish({ tone: "warning", text: t("Nothing could be saved, so there is no file. Look at the numbers again.") });
       // Also after the window was closed: on a phone the file only gets to its visible place here.
       const where = (await finishSave(path, name)) ?? result.path ?? "";
       takeDownloadShare(path); // The file is readable, so no button offers to pass it on.
@@ -386,6 +391,8 @@ interface Frame {
 
 function ReportNotice({ report }: { report: Report }) {
   if (report.problem?.reason === "cancelled") return <Notice tone="info">{t("Stopped. What was finished before stays finished.")}</Notice>;
+  // The backend uses this reason for a change of the encryption too; here it is always a copy, an export or a decision.
+  if (report.problem?.reason === "switch_running") return <Notice tone="warning">{t("This device is still working on the data on the server. Wait until that is done, then try again.")}</Notice>;
   if (report.problem || report.error) return <><ProblemNotice problem={report.problem} error={report.error} />{report.text && <p>{report.text}</p>}</>;
   return report.text ? <Notice tone={report.tone ?? "info"}><span className="break-words">{report.text}</span></Notice> : null;
 }

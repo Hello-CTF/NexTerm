@@ -237,6 +237,34 @@ describe("the readable data on the server", () => {
     expect(text()).toContain("do not count as saved");
   });
 
+  it("claims no file when there was nothing to save", async () => {
+    mocks.api.workspaceExport.mockResolvedValue({ exported: 0, unavailable: 3, bytes: 0 });
+    await open();
+    await press("Save to a file (3)…");
+    await press("Save without encryption…");
+    expect(mocks.finish).not.toHaveBeenCalled();
+    expect(text()).toContain("there is no file");
+    expect(text()).not.toContain("Saved to");
+  });
+
+  it("says why a chosen version of the server was not used", async () => {
+    mocks.api.workspaceTransfer.mockResolvedValue({ transferred: 0, unavailable: 0, conflicts: [conflict("a")] });
+    await open();
+    await press("Copy now (4)");
+    await tick("Version of the server");
+    await press("Apply (1)");
+    expect(text()).toContain("could not be used for these items: 1");
+    expect(dialog().querySelectorAll("li")).toHaveLength(1);
+  });
+
+  it("does not blame a change of the encryption when a copy is still running", async () => {
+    mocks.api.workspaceTransfer.mockResolvedValue({ transferred: 0, unavailable: 0, conflicts: [], problem: problem("switch_running", "This device is already changing the end-to-end encryption of the account.") });
+    await open();
+    await press("Copy now (4)");
+    expect(text()).toContain("still working on the data on the server");
+    expect(text()).not.toContain("already changing");
+  });
+
   it("does not export when no place was chosen, and names the place of a phone", async () => {
     mocks.mobile = true;
     mocks.savePath.mockResolvedValue(null);
