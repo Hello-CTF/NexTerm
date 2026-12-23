@@ -3907,6 +3907,7 @@
   "Not all device connections could be closed: {join}": "Toutes les connexions de l'appareil n'ont pas pu être fermées : {join}",
   "Not applied: {error}": "Non appliquée : {error}",
   "Not checked": "Non vérifié",
+  "Not checked automatically: reaching this host runs a command or signs in to a jump host.": "Non vérifié automatiquement : joindre cet hôte exécute une commande ou ouvre une session sur un hôte de rebond.",
   "Not configured: new devices cannot enroll. Contact a super administrator.": "Non configuré : les nouveaux appareils ne peuvent pas être enrôlés ; contactez le super-administrateur",
   "Not configured: new devices cannot enroll. Expand to add one.": "Non configuré : les nouveaux appareils ne peuvent pas être enrôlés ; développez pour en ajouter",
   "Not connected": "Non connecté",

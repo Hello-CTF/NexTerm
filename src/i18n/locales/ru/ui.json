@@ -3934,6 +3934,7 @@
   "Not all device connections could be closed: {join}": "Не все подключения устройств удалось закрыть: {join}",
   "Not applied: {error}": "Не применяется: {error}",
   "Not checked": "Не проверено",
+  "Not checked automatically: reaching this host runs a command or signs in to a jump host.": "Не проверяется автоматически: для доступа к этому хосту выполняется команда или вход на промежуточный хост.",
   "Not configured: new devices cannot enroll. Contact a super administrator.": "Не настроено: новые устройства не смогут подключиться, обратитесь к суперадминистратору",
   "Not configured: new devices cannot enroll. Expand to add one.": "Не настроено: новые устройства не смогут подключиться, разверните, чтобы добавить",
   "Not connected": "Не подключено",

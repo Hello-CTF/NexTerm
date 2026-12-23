@@ -1512,7 +1512,6 @@
   "SSH jump asset \"%s\" must be an SSH asset": "SSH 踏み台アセット「%s」は SSH アセットである必要があります",
   "SSH jump asset %s does not exist": "SSH 踏み台アセット %s は存在しません",
   "SSH jump assets form a cycle: %s": "SSH 踏み台アセットが循環しています: %s",
-  "SSH jump chain diagnostics are unavailable": "SSH 踏み台チェーンの診断は利用できません",
   "SSH jump dialing is not configured": "SSH 踏み台ダイヤルが設定されていません",
   "SSH key authentication needs a private key path or a private-key credential": "SSH 秘密鍵認証には秘密鍵のパスまたは秘密鍵の資格情報が必要です",
   "Safari browser": "Safari ブラウザー",

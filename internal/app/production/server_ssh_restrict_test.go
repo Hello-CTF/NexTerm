@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 
 	"github.com/Hello-CTF/NexTerm/internal/ipc"
 	"github.com/Hello-CTF/NexTerm/internal/session"
@@ -272,17 +273,16 @@ func TestDesktopConnectorKeepsServerSSHOptions(t *testing.T) {
 	}
 }
 
-func TestMultiUserProbeRejectsProxyCommandWithoutJump(t *testing.T) {
+func TestMultiUserProbeNeverRunsAProxyCommand(t *testing.T) {
 	marker := filepath.Join(t.TempDir(), "marker")
+	target := assetProbeTarget{kind: session.KindSSH, options: productionAssetOptions{Host: "127.0.0.1", Port: 1, ProxyCommand: "touch " + marker}}
 	service := &terminalCommandService{sshConnector: &productionConnector{multiUser: true}}
-	err := service.probeSSHReachability(t.Context(), assetProbeTarget{kind: session.KindSSH, options: productionAssetOptions{Host: "127.0.0.1", Port: 1, ProxyCommand: "touch " + marker}}, 0)
-	requireUnsupported(t, err, "probe")
+	if result := service.probeAssetTarget(t.Context(), target, time.Second); result.Kind != assetProbeNotChecked {
+		t.Fatalf("result = %+v", result)
+	}
 	if _, err := os.Stat(marker); err == nil {
 		t.Fatal("proxyCommand was executed")
 	}
-	owner := ipc.WithUserID(t.Context(), "user-a")
-	err = (&terminalCommandService{}).probeSSHReachability(owner, assetProbeTarget{kind: session.KindSSH, options: productionAssetOptions{Host: "127.0.0.1", Port: 1, ProxyCommand: "touch " + marker}}, 0)
-	requireUnsupported(t, err, "probe owner")
 }
 
 func TestMultiUserRejectsLocalAssets(t *testing.T) {

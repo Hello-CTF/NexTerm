@@ -3899,6 +3899,7 @@
   "Not all device connections could be closed: {join}": "No se pudieron cerrar todas las conexiones del dispositivo: {join}",
   "Not applied: {error}": "No aplicada: {error}",
   "Not checked": "No comprobado",
+  "Not checked automatically: reaching this host runs a command or signs in to a jump host.": "No se comprueba automáticamente: llegar a este host ejecuta un comando o inicia sesión en un host de salto.",
   "Not configured: new devices cannot enroll. Contact a super administrator.": "Sin configurar: no se pueden inscribir dispositivos nuevos. Ponte en contacto con un superadministrador.",
   "Not configured: new devices cannot enroll. Expand to add one.": "Sin configurar: no se pueden inscribir dispositivos nuevos; expande para añadir",
   "Not connected": "Sin conexión",

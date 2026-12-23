@@ -3816,6 +3816,7 @@
   "Not all device connections could be closed: {join}": "장치 연결을 모두 닫지 못했습니다: {join}",
   "Not applied: {error}": "적용되지 않음: {error}",
   "Not checked": "검사 안 함",
+  "Not checked automatically: reaching this host runs a command or signs in to a jump host.": "자동으로 확인하지 않음: 이 호스트에 연결하려면 명령을 실행하거나 점프 호스트에 로그인해야 합니다.",
   "Not configured: new devices cannot enroll. Contact a super administrator.": "구성 안 됨: 새 장치를 등록할 수 없습니다. 최고 관리자에게 문의하세요",
   "Not configured: new devices cannot enroll. Expand to add one.": "구성 안 됨: 새 장치를 등록할 수 없습니다. 펼쳐서 추가하세요",
   "Not connected": "연결 안 됨",

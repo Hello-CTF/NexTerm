@@ -21,6 +21,10 @@ export function ReachabilityDot({ entry }: { entry: ReachabilityEntry | undefine
       />
     );
   }
+  if (entry.state === "unchecked") {
+    const label = t("Not checked automatically: reaching this host runs a command or signs in to a jump host.");
+    return <span className="h-1.5 w-1.5 shrink-0 rounded-full border border-neutral-500" role="img" aria-label={label} title={label} />;
+  }
   return (
     <span
       className="h-1.5 w-1.5 shrink-0 rounded-full bg-red-400"

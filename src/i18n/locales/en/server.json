@@ -1512,7 +1512,6 @@
   "SSH jump asset \"%s\" must be an SSH asset": "SSH jump asset \"%s\" must be an SSH asset",
   "SSH jump asset %s does not exist": "SSH jump asset %s does not exist",
   "SSH jump assets form a cycle: %s": "SSH jump assets form a cycle: %s",
-  "SSH jump chain diagnostics are unavailable": "SSH jump chain diagnostics are unavailable",
   "SSH jump dialing is not configured": "SSH jump dialing is not configured",
   "SSH key authentication needs a private key path or a private-key credential": "SSH key authentication needs a private key path or a private-key credential",
   "Safari browser": "Safari browser",

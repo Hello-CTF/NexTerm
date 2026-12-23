@@ -106,12 +106,12 @@ func TestGroupInheritanceJumpCycleIsDetected(t *testing.T) {
 	}
 }
 
-func TestGroupInheritanceProbeUsesInheritedJump(t *testing.T) {
+// A jump host from the defaults of a group counts like one of the host itself: the automatic check leaves it out.
+func TestGroupInheritanceProbeLeavesOutInheritedJump(t *testing.T) {
 	production := newHostKeyTestProduction(t)
 	initConnectorTestVault(t, production)
 	credID := createConnectorTestCredential(t, production, "probe-password", "secret")
-	jumpPort := closedProbePort(t)
-	jumpAssetID := createConnectorTestAsset(t, production, "probe-jump", "127.0.0.1", jumpPort, "password", credID,
+	jumpAssetID := createConnectorTestAsset(t, production, "probe-jump", "127.0.0.1", closedProbePort(t), "password", credID,
 		`{"autoAcceptUnknownHost":true}`)
 	groupID := createInheritanceGroup(t, production, "探测组",
 		`{"username":"test","authKind":"password","credId":"`+credID+`","jumpAssetId":"`+jumpAssetID+`"}`)
@@ -120,8 +120,8 @@ func TestGroupInheritanceProbeUsesInheritedJump(t *testing.T) {
 	response := dispatchHostKeyTest(t, production, "asset_probe_batch", `{"args":{"assetIds":["`+memberID+`"],"timeoutMs":2000}}`)
 	var batch assetProbeBatchDTO
 	requireStoreTestResponse(t, response, &batch)
-	if len(batch.Results) != 1 || batch.Results[0].Reachable || !strings.Contains(batch.Results[0].Error, ":"+jsonInt(jumpPort)) {
-		t.Fatalf("the probe did not go through the inherited jump host: %+v", batch.Results)
+	if len(batch.Results) != 1 || batch.Results[0].Reachable || batch.Results[0].Kind != assetProbeNotChecked {
+		t.Fatalf("the check did not notice the inherited jump host: %+v", batch.Results)
 	}
 }
 

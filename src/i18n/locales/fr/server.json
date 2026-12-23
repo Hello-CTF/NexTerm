@@ -1512,7 +1512,6 @@
   "SSH jump asset \"%s\" must be an SSH asset": "La ressource de rebond SSH « %s » doit être une ressource SSH",
   "SSH jump asset %s does not exist": "La ressource de rebond SSH %s n'existe pas",
   "SSH jump assets form a cycle: %s": "Les ressources de rebond SSH forment un cycle : %s",
-  "SSH jump chain diagnostics are unavailable": "Le diagnostic de la chaîne de rebond SSH n'est pas disponible",
   "SSH jump dialing is not configured": "La composition de rebond SSH n'est pas configurée",
   "SSH key authentication needs a private key path or a private-key credential": "L'authentification SSH par clé nécessite un chemin de clé privée ou un identifiant de clé privée",
   "Safari browser": "Navigateur Safari",

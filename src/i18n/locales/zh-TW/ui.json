@@ -3814,6 +3814,7 @@
   "Not all device connections could be closed: {join}": "裝置連線未能全部關閉：{join}",
   "Not applied: {error}": "未生效：{error}",
   "Not checked": "未檢測",
+  "Not checked automatically: reaching this host runs a command or signs in to a jump host.": "未自動檢查：連線這台主機需要執行命令或登入跳板機。",
   "Not configured: new devices cannot enroll. Contact a super administrator.": "未設定：新裝置無法接入，請聯絡超級管理員",
   "Not configured: new devices cannot enroll. Expand to add one.": "未設定：新裝置無法接入，展開以新增",
   "Not connected": "未連線",
