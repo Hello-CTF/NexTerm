@@ -742,11 +742,14 @@ func (s *Service) E2EESwitchStatus(ctx context.Context) (E2EESwitchStatus, error
 	phase := records.phase(e2eeLink(RemoteConfig{URL: link.URL, Username: link.Username}), userID)
 	if phase == e2eePhasePrepared || phase == e2eePhaseSwitching || phase == e2eePhaseCancelled {
 		status.Phase = string(phase)
+	// Unexpected counts the objects on the server of an encrypted account that were stored without end-to-end encryption,
+	// by a server of an older version. No device syncs them; turning encryption off deletes them.
+	Unexpected int64 `json:"unexpected,omitempty"`
 	}
 	status.Unconfirmed = phase == e2eePhaseSwitching
 	if secret, err := s.readLinkSecret(ctx); err == nil {
 		if server := s.serverSwitch(ctx, remoteConfigFromSecret(secret)); server != nil {
-			status.Mode, status.Refusal = server.mode, server.refusal
+			status.Mode, status.Refusal, status.Unexpected = server.mode, server.refusal, server.unexpected
 			status.Elsewhere = !server.own && (server.mode == string(account.E2EEEnabling) || server.mode == string(account.E2EEDisabling))
 		}
 	}

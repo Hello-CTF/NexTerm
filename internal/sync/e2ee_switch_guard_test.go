@@ -203,6 +203,9 @@ func TestE2EEDisableAsksAboutUnexpectedObjects(t *testing.T) {
 	if check := must(a.service.E2EEDisableCheck(ctx)); check.Unexpected != 1 || check.Problem != nil {
 		t.Fatalf("check = %+v", check)
 	}
+	if status := a.switchStatus(t); status.Unexpected != 1 || status.Mode != "active" {
+		t.Fatalf("status = %+v", status)
+	}
 	requireReason(t, a.startDisable(t, a.prepareDisable(t).ID).Problem, E2EEReasonUnexpectedObjects)
 	if strays() != 1 || w.mode(t) != account.E2EEActive {
 		t.Fatalf("%d left, mode %q", strays(), w.mode(t))
