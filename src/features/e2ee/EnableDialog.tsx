@@ -176,19 +176,31 @@ export function EnableDialog({ account, onRefused, onClose }: {
    * After a failure: whether the server may have switched all the same. The error alone does not tell, because the
    * connection can also break after the request. Only a command that names its refusal is believed without the status.
    */
-  const outcomeOpen = async (reason: string): Promise<boolean> => {
+  const outcomeOpen = async (last: E2EEProblem | null): Promise<boolean> => {
     const status = await e2eeApi.switchStatus().catch(() => null);
     if (!live.current) return true;
-    const open = status ? status.phase === "switching" : reason === "" || reason === "offline" || reason === "stopped";
+    const open = status ? status.phase === "switching" : !last || last.reason === "offline" || last.state === "switching";
     if (open) setStep("unknown");
     return open;
   };
 
-  const askAgain = async () => {
-    const result = await ask(() => e2eeApi.switchResume());
+  /** Where to go after the server was asked to switch, or asked what became of it. */
+  const settle = async (result: Awaited<ReturnType<typeof e2eeApi.enableStart>> | null) => {
     if (!live.current) return;
     if (result?.done) return setStep("done");
-    if (!(await outcomeOpen(result?.problem?.reason ?? ""))) setStep("confirm");
+    if (await outcomeOpen(result?.problem ?? null)) return;
+    const reason = result?.problem?.reason ?? "";
+    setBegun(OPEN_ATTEMPT.has(reason));
+    if (reason === "unreadable_objects" && result) {
+      setUnreadable(result.unreadable);
+      setChecked((last) => last && { ...last, unreadable: result.unreadable });
+      return setStep("check");
+    }
+    if (reason === "key_not_prepared") {
+      setEarlier(null);
+      setProvedHere(false);
+    }
+    setStep((now) => (now !== "run" && now !== "unknown" ? now : reason === "key_not_prepared" ? "name" : "confirm"));
   };
 
   const start = async () => {
@@ -197,18 +209,7 @@ export function EnableDialog({ account, onRefused, onClose }: {
     const secrets = begun ? {} : { password, ...(code.trim() ? { code: code.trim() } : {}) };
     setPassword("");
     setCode("");
-    const result = await ask(() => e2eeApi.enableStart({ ...secrets, giveUp }));
-    if (!live.current) return;
-    if (result?.done) return setStep("done");
-    const reason = result?.problem?.reason ?? "";
-    if (await outcomeOpen(reason)) return;
-    setBegun(OPEN_ATTEMPT.has(reason));
-    if (reason === "unreadable_objects" && result) {
-      setUnreadable(result.unreadable);
-      setChecked((last) => last && { ...last, unreadable: result.unreadable });
-      return setStep("check");
-    }
-    setStep((now) => (now !== "run" ? now : reason === "key_not_prepared" ? "name" : "confirm"));
+    await settle(await ask(() => e2eeApi.enableStart({ ...secrets, giveUp })));
   };
 
   const stop = async () => {
@@ -282,7 +283,7 @@ export function EnableDialog({ account, onRefused, onClose }: {
         );
       }
       case "unknown":
-        return <><button type="button" className="nx-btn nx-btn-primary" disabled={busy} onClick={guarded(() => void askAgain())}>{busy ? t("Working…") : t("Ask the server again")}</button>{close(t("Close"))}</>;
+        return <><button type="button" className="nx-btn nx-btn-primary" disabled={busy} onClick={guarded(() => void ask(() => e2eeApi.switchResume()).then(settle))}>{busy ? t("Working…") : t("Ask the server again")}</button>{close(t("Close"))}</>;
       case "run":
       case "watch":
         return <button type="button" className="nx-btn nx-btn-outline" onClick={guarded(() => void stop())} {...disabledReasonProps(!stopping && !atSwitch, stopping ? t("Stopping…") : t("The switch itself cannot be stopped."))}>{stopping ? t("Stopping…") : t("Stop")}</button>;

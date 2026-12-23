@@ -262,10 +262,10 @@ function ResumeDialog({ onGiveUp, onClose }: { onGiveUp: () => void; onClose: ()
         <button type="button" className="nx-btn nx-btn-primary" onClick={guarded(onClose)}>{t("Done")}</button>
       ) : (
         <>
-          <button type="button" className="nx-btn nx-btn-primary" disabled={change.busy} onClick={() => void change.run(() => e2eeApi.switchResume(), () => setFinished(true))}>
+          <button type="button" className="nx-btn nx-btn-primary" disabled={change.busy} onClick={guarded(() => void change.run(() => e2eeApi.switchResume(), () => setFinished(true)))}>
             {change.busy ? t("Working…") : change.problem || change.error ? t("Try again") : t("Ask the server and continue")}
           </button>
-          <button type="button" className="nx-btn nx-btn-outline" disabled={change.busy} onClick={onGiveUp}>{t("Give up…")}</button>
+          <button type="button" className="nx-btn nx-btn-outline" disabled={change.busy} onClick={guarded(onGiveUp)}>{t("Give up…")}</button>
           <button type="button" className="nx-btn nx-btn-ghost" disabled={change.busy} onClick={onClose}>{t("Close")}</button>
         </>
       )}

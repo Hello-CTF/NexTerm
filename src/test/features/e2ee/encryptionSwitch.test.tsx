@@ -309,6 +309,38 @@ describe("turning encryption on", () => {
     expect(text()).toContain("End-to-end encryption is on.");
   });
 
+  it("handles the answer of asking again like the one of the start", async () => {
+    mocks.api.enableStart.mockResolvedValue({ done: false, unreadable: [], problem: problem("offline", { message: "No connection." }) });
+    await mountCard(undefined);
+    await toConfirm();
+    typePassword("secret");
+    await tick("I have the account key in a safe place");
+    mocks.api.switchStatus.mockResolvedValue({ phase: "switching", started: true, disable: false });
+    await press("Turn on encryption");
+    mocks.api.switchStatus.mockResolvedValue({ phase: "prepared", started: true, disable: false });
+    mocks.api.switchResume.mockResolvedValue({ done: false, unreadable: [{ id: "late", blobHash: "h", bytes: 9 }], problem: problem("unreadable_objects") });
+    await press("Ask the server again");
+    expect(text()).toContain("Items that would be lost");
+    expect(blocked("Continue")).toBe(true);
+    await tick("Give up:");
+    await press("Continue");
+    // The attempt is open on the server, so no password is asked for.
+    expect(button("Try again")).toBeDefined();
+  });
+
+  it("asks for a new key when the prepared one is gone", async () => {
+    mocks.api.enableStart.mockResolvedValue({ done: false, unreadable: [], problem: problem("key_not_prepared") });
+    await mountCard(undefined);
+    await toConfirm();
+    typePassword("secret");
+    await tick("I have the account key in a safe place");
+    await press("Turn on encryption");
+    await press("Back");
+    await press("Check again");
+    await press("Continue");
+    expect(button("Create the account key")).toBeDefined();
+  });
+
   it("goes back to the password when the request never left", async () => {
     mocks.api.enableStart.mockRejectedValue(new Error("no answer"));
     await mountCard(undefined);
