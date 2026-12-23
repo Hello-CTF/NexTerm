@@ -289,6 +289,35 @@ describe("turning encryption on", () => {
     expect(text()).toContain("delete your copies of it");
   });
 
+  it("keeps the account key when the status cannot be read after stopping", async () => {
+    const run = deferred<unknown>();
+    mocks.api.enableStart.mockReturnValue(run.promise);
+    await mountCard(undefined);
+    await toConfirm();
+    typePassword("secret");
+    await tick("I have the account key in a safe place");
+    await press("Turn on encryption");
+    mocks.api.switchStatus.mockRejectedValue(new Error("no status"));
+    await press("Stop");
+    run.resolve({ done: false, unreadable: [], problem: problem("cancelled") });
+    await advance();
+    expect(text()).toContain("Keep the account key");
+    expect(text()).not.toContain("delete your copies of it");
+  });
+
+  it("names a refusal and the way out while the outcome is not known", async () => {
+    mocks.api.enableStart.mockResolvedValue({ done: false, unreadable: [], problem: problem("forbidden_by_operator", { message: "Backend text." }) });
+    await mountCard(undefined);
+    await toConfirm();
+    typePassword("secret");
+    await tick("I have the account key in a safe place");
+    mocks.api.switchStatus.mockResolvedValue({ phase: "switching", started: true, disable: false });
+    await press("Turn on encryption");
+    expect(text()).toContain("It is not known whether encryption is on.");
+    expect(text()).toContain("Backend text.");
+    expect(text()).toContain("give up later in the settings");
+  });
+
   it.each([
     ["the command says so", { problem: problem("stopped", { state: "switching" }) }],
     ["only the connection failed", { problem: problem("offline", { message: "No connection." }) }],
@@ -522,7 +551,7 @@ describe("turning encryption off", () => {
     await press("Check this account");
     await press("Continue");
     expect(text()).toContain("RRRR");
-    expect(text()).toContain("Delete recovery keys from earlier attempts.");
+    expect(text()).toContain("Delete those only once encryption is off.");
     await press("I have saved the key");
     expect(text()).not.toContain("RRRR");
     await typeBack("AAAA-BBBB-CCCC-DDDD");
@@ -603,7 +632,7 @@ describe("turning encryption off", () => {
     expect(text()).toContain("It is not known whether encryption is off.");
   });
 
-  it.each(["still_encrypted", "not_member", "wrong_password", "switch_busy", "throttled", "conflict", "vault_locked"])("says that encryption is still on after %s", async (reason) => {
+  it.each(["still_encrypted", "not_member", "wrong_password", "switch_busy", "throttled", "conflict", "vault_locked", "switch_moved"])("says that encryption is still on after %s", async (reason) => {
     await toStart();
     mocks.api.disableStart.mockResolvedValue(answer(reason));
     await press("Turn off encryption");

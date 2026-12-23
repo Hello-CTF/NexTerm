@@ -334,7 +334,7 @@ export function DisableDialog({ account, begin, onReplaceKey, onDecide, onClose 
         </>
       ) : step === "key" && recovery ? (
         <>
-          <Notice tone="warning">{t("Only this key counts. Delete recovery keys from earlier attempts.")}</Notice>
+          <Notice tone="warning">{t("This key replaces the recovery keys of earlier attempts. Delete those only once encryption is off.")}</Notice>
           <SecretCopy
             secret={recovery.text}
             label={t("Recovery key")}

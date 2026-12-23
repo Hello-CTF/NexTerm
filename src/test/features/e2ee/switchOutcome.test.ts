@@ -18,6 +18,18 @@ describe("switchOutcome", () => {
     expect(switchOutcome(false, problem(reason), null, true)).toBe("off");
   });
 
+  // The server refuses a request to turn encryption off with "switch_moved" when its copy changed: nothing was switched.
+  it("does not read a refusal to turn encryption off as off", () => {
+    expect(switchOutcome(true, problem("switch_moved"), status({ mode: "disabling" }), true)).toBe("on");
+    expect(switchOutcome(true, problem("switch_moved"), null, true)).toBe("on");
+  });
+
+  it("believes the state that the key log of the account proves", () => {
+    const stopped = (state: string): E2EEProblem => ({ ...problem("stopped"), state });
+    expect(switchOutcome(true, stopped("disabled"), null, false)).toBe("off");
+    for (const state of ["needs_approval", "removed", "switched_elsewhere"]) expect(switchOutcome(false, stopped(state), null, true)).toBe("on");
+  });
+
   it("stays open while the phase of turning on is, also after a clear refusal", () => {
     expect(switchOutcome(false, problem("forbidden_by_operator"), status({ phase: "switching", unconfirmed: true }), true)).toBe("unknown");
     expect(switchOutcome(false, problem("switch_moved"), status({ phase: "prepared" }), true)).toBe("off");

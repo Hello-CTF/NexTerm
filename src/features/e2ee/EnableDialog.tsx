@@ -269,7 +269,7 @@ export function EnableDialog({ account, onRefused, onForget, onClose }: {
       // Keys that may still take effect on the server stay here, and the next attempt uses them again.
       const status = await e2eeApi.switchStatus().catch(() => null);
       if (!live.current) return;
-      setEarlier(status?.phase === "cancelled" ? "kept" : null);
+      setEarlier(!status || status.phase === "cancelled" ? "kept" : null);
       setStep("stopped");
     } catch (cause) {
       if (live.current) setError(describeError(cause));
@@ -351,7 +351,8 @@ export function EnableDialog({ account, onRefused, onForget, onClose }: {
         <>
           <Notice tone="warning">{t("It is not known whether encryption is on. The server was asked to turn it on, but its answer did not arrive.")}</Notice>
           {busy && <SwitchProgress progress={progress} />}
-          <p>{t("Keep the account key. Until this is settled, this device sends nothing. You can also close this window and continue later in the settings.")}</p>
+          {!busy && !["offline", "unconfirmed"].includes(problem?.reason ?? "") && <ProblemNotice problem={problem} error={error} />}
+          <p>{t("Keep the account key. Until this is settled, this device sends nothing. You can also close this window and continue or give up later in the settings.")}</p>
         </>
       ) : step === "already" ? (
         <p>{t("If another device turned it on, this device needs an approval. Close this window; the settings show the next step.")}</p>
