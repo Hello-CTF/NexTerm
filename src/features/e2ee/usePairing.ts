@@ -49,6 +49,21 @@ export function usePairing(): PairingFlow {
   const show = useCallback((result: E2EEPairResult, polled: boolean) => {
     const before = latest.current;
     const next = result.pairing;
+    // Another step was still running: nothing was done, and the approval is as open as before.
+    if (before && !next && result.problem?.reason === "syncing") {
+      setStepProblem(result.problem);
+      setError(null);
+      return;
+    }
+    // Another window opened its own approval. Nothing here may act on it, and it is not cancelled with this window.
+    if (polled && before && next && next.id !== before.id) {
+      latest.current = null;
+      setPairing(null);
+      setQrText("");
+      setStepProblem(null);
+      setPollProblem({ reason: "busy", message: "" });
+      return;
+    }
     latest.current = next;
     setPairing(next);
     if (next) setUntil(performance.now() + next.expiresInMs);

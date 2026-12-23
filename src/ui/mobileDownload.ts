@@ -243,9 +243,10 @@ export function shareAction(share: DownloadShare | undefined): { label: string; 
 }
 
 // announceMobileSave completes a mobile target for a caller whose own message does not name the location. It does
-// nothing for the paths a desktop save dialog returns.
-export async function announceMobileSave(target: string, name: string, options: { keepPrivate?: boolean } = {}): Promise<void> {
+// nothing for the paths a desktop save dialog returns. share: false leaves the share button out, for a file with a secret.
+export async function announceMobileSave(target: string, name: string, options: { keepPrivate?: boolean; share?: boolean } = {}): Promise<void> {
   if (!target.startsWith(MOBILE_DOWNLOAD_PREFIX)) return;
   const path = await finishMobileDownload(target, name, options);
-  await pushToast("success", t("Saved to {path}", { path }), shareAction(takeDownloadShare(target)));
+  const share = takeDownloadShare(target);
+  await pushToast("success", t("Saved to {path}", { path }), options.share === false ? undefined : shareAction(share));
 }

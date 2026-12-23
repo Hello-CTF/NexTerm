@@ -1,5 +1,6 @@
-import { useEffect, useId, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import type { E2EEMember, E2EEProblem } from "../../ipc/generated/types";
+import { useScreenProtect } from "../../app/screenProtect";
 import { disabledReasonProps } from "../../app/disabledReason";
 import { formatTime } from "../../ui/format";
 import { IconAlert } from "../../ui/icons";
@@ -15,19 +16,42 @@ export function Notice({ tone, children }: { tone: "danger" | "warning" | "info"
 export function ProblemNotice({ problem, error }: { problem?: E2EEProblem | null; error?: string | null }) {
   if (error) return <Notice tone="danger">{error}</Notice>;
   if (!problem) return null;
-  return <Notice tone={problem.reason === "not_verified" ? "danger" : "warning"}>{problemText(problem)}</Notice>;
+  // These two reasons say themselves that the device was, or may have been, added.
+  const alsoAdded = !!problem.memberId && problem.reason !== "already_added" && problem.reason !== "unconfirmed";
+  return (
+    <Notice tone={problem.reason === "not_verified" ? "danger" : "warning"}>
+      {problemText(problem)}
+      {alsoAdded && <> {t("The new device may already be in the device list of the account. Remove it there if you do not want it.")}</>}
+    </Notice>
+  );
+}
+
+const SETTLE_MS = 1000;
+
+/**
+ * False for a moment after a step appears. The steps change by themselves, and a press that was meant for the previous
+ * one must not decide the next.
+ */
+export function useSettled(step: string): () => boolean {
+  const shown = useRef({ step: "", at: 0 });
+  useLayoutEffect(() => {
+    if (shown.current.step !== step) shown.current = { step, at: performance.now() };
+  }, [step]);
+  return useCallback(() => performance.now() - shown.current.at >= SETTLE_MS, []);
 }
 
 /**
  * Twelve characters that two screens show during one approval, for comparing only: nothing asks for them. The device gets
  * new ones when it is approved again, so they are not shown as an identity of the device.
  */
-export function Fingerprint({ value }: { value: string }) {
+export function CheckCharacters({ value, afterCode = false }: { value: string; /** Typed codes are the check here. */ afterCode?: boolean }) {
   return (
     <div>
-      <div className="nx-hint">{t("Fingerprint of this approval")}</div>
-      <span className="nx-e2ee-fingerprint nx-e2ee-fingerprint-large">{value}</span>
-      <p className="nx-hint mt-1">{t("Both devices show it. Compare all 12 characters; you do not type them anywhere. If one differs, do not continue.")}</p>
+      <div className="nx-hint">{t("Check characters of this approval")}</div>
+      <span className="nx-e2ee-check-chars nx-e2ee-check-chars-large">{value}</span>
+      <p className="nx-hint mt-1">{afterCode
+        ? t("The typed codes already make sure that it is the right device. You can also compare these characters on both devices; you do not type them anywhere.")
+        : t("Both devices show them. Compare all 12; you do not type them anywhere. If one differs, do not continue.")}</p>
     </div>
   );
 }
@@ -47,6 +71,7 @@ export function Countdown({ until }: { until: number }) {
 }
 
 export function BigCode({ code }: { code: string }) {
+  useScreenProtect(true);
   const groups = code.match(/.{1,4}/g) ?? [];
   return (
     <div className="nx-e2ee-code" role="img" aria-label={t("Code {code}", { code: [...code].join(" ") })}>
@@ -55,23 +80,31 @@ export function BigCode({ code }: { code: string }) {
   );
 }
 
-export function CodeEntry({ digits, label, submitLabel, busy, onSubmit }: {
+export function CodeEntry({ digits, label, submitLabel, busy, wrong, onSubmit }: {
   digits: number;
   label: string;
   submitLabel: string;
   busy: boolean;
+  /** The last code did not match. */
+  wrong: boolean;
   onSubmit: (code: string) => void;
 }) {
   const id = useId();
   const [text, setText] = useState("");
   const code = text.normalize("NFKC").replace(/\D/g, "");
   const complete = code.length === digits;
+  const [sent, setSent] = useState("");
+  // Sending the same wrong code again would only use up an attempt.
+  const refused = wrong && code === sent;
+  const ready = complete && !busy && !refused;
   return (
     <form
       className="flex flex-col gap-2"
       onSubmit={(event) => {
         event.preventDefault();
-        if (complete && !busy) onSubmit(code);
+        if (!ready) return;
+        setSent(code);
+        onSubmit(code);
       }}
     >
       <label htmlFor={id}>{label}</label>
@@ -85,9 +118,12 @@ export function CodeEntry({ digits, label, submitLabel, busy, onSubmit }: {
         value={text}
         maxLength={digits + 4}
         onChange={(event) => setText(event.target.value)}
+        onKeyDown={(event) => {
+          if (event.key === "Enter" && event.repeat) event.preventDefault();
+        }}
       />
       <div>
-        <button type="submit" className="nx-btn nx-btn-primary" aria-busy={busy} {...disabledReasonProps(complete && !busy, complete ? t("Working…") : t("Type the whole code first."))}>
+        <button type="submit" className="nx-btn nx-btn-primary" aria-busy={busy} {...disabledReasonProps(ready, busy ? t("Working…") : refused ? t("This code was wrong. Type the code again.") : t("Type the whole code first."))}>
           {busy ? t("Working…") : submitLabel}
         </button>
       </div>
@@ -110,12 +146,9 @@ export function DeviceNameField({ value, required, onChange }: { value: string; 
   );
 }
 
-/** A device of the list. The newer fields are missing where the backend does not know them. */
-export type DeviceEntry = E2EEMember & { platform?: string; addedAt?: number; nameTaken?: boolean };
-
 const PLATFORMS: Record<string, string> = { darwin: "macOS", macos: "macOS", windows: "Windows", linux: "Linux", android: "Android", ios: "iOS", ipados: "iPadOS" };
 
-function facts(member: DeviceEntry): string[] {
+function facts(member: E2EEMember): string[] {
   const list: string[] = [];
   if (member.platform) list.push(PLATFORMS[member.platform.toLowerCase()] ?? member.platform);
   if (member.addedAt) list.push(t("Added {time}", { time: formatTime(member.addedAt) }));
@@ -125,9 +158,9 @@ function facts(member: DeviceEntry): string[] {
 
 /** The devices of an account. `action` renders what can be done with one of them. */
 export function DeviceList({ members, isNew, action }: {
-  members: readonly DeviceEntry[];
-  isNew?: (member: DeviceEntry) => boolean;
-  action?: (member: DeviceEntry) => ReactNode;
+  members: readonly E2EEMember[];
+  isNew?: (member: E2EEMember) => boolean;
+  action?: (member: E2EEMember) => ReactNode;
 }) {
   const ambiguous = sameNames(members.map((member) => member.label));
   return (
@@ -141,14 +174,14 @@ export function DeviceList({ members, isNew, action }: {
               {isNew?.(member) && <span className="nx-badge nx-badge-amber">{t("New in this list")}</span>}
             </div>
             <div className="nx-hint">
-              {t("Fingerprint")} <span className="nx-e2ee-fingerprint">{member.fingerprint}</span>
+              {t("Check characters")} <span className="nx-e2ee-check-chars">{member.fingerprint}</span>
             </div>
             {/* Without a time nothing is claimed: the device may be signed out, or its sign-ins could not be read. */}
             {facts(member).length > 0 && <div className="nx-hint">{joinStats(facts(member))}</div>}
             {(member.nameTaken || ambiguous.has(member.label)) && (
               <div className="nx-hint flex items-start gap-1 text-amber-300">
                 <IconAlert size={12} className="mt-0.5 shrink-0" />
-                {t("Another device has the same name. Tell them apart by the fingerprint.")}
+                {t("Another device has the same name. Tell them apart by the check characters.")}
               </div>
             )}
           </div>

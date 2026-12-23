@@ -2,15 +2,27 @@ import { useEffect, useId, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { e2eeApi } from "../../ipc/e2eeApi";
 import { remoteLinkApi } from "../../ipc/remoteApi";
-import type { E2EEProblem } from "../../ipc/generated/types";
+import type { E2EEProblem, E2EEResetPasswordRequest } from "../../ipc/generated/types";
+import type { AccountLinkProxyPatch } from "../../ipc/types";
 import { disabledReasonProps } from "../../app/disabledReason";
 import { describeError } from "../../ui/errorText";
 import { MIN_PASSWORD_LENGTH } from "../../ui/PasswordChangeForm";
 import { SecretInput } from "../../ui/SecretInput";
-import { t } from "../../i18n";
+import { useScreenProtect } from "../../app/screenProtect";
+import { t, translateMessage } from "../../i18n";
+import { sameServer, withHttps } from "../settings/serverAddress";
 import { refreshDesktopSyncAccess } from "../auth/syncStatusAccess";
 import { E2eeDialog } from "./E2eeDialog";
+import { outcomeUnknown } from "./e2eeText";
 import { Notice, ProblemNotice } from "./parts";
+
+/** How the sign-in form reaches the server. It may differ from what is saved, or nothing is saved yet. */
+export interface ConnectionSettings {
+  insecure: boolean;
+  proxy: AccountLinkProxyPatch;
+}
+
+type ResetRequest = E2EEResetPasswordRequest & Partial<ConnectionSettings>;
 
 type Step = "ways" | "form" | "mfa" | "changed" | "done";
 
@@ -18,11 +30,12 @@ type Step = "ways" | "form" | "mfa" | "changed" | "done";
  * The quiet link of the sign-in form. It explains both ways without asking the server anything, and the server refuses
  * an unknown name, an account that is not encrypted and a wrong key alike, so nothing here tells them apart either.
  */
-export function ForgotPassword({ show, url, username, disabled }: {
+export function ForgotPassword({ show, url, username, connection, disabled }: {
   /** Whether the sign-in form is on screen. The window stays when signing in at its end replaces the form. */
   show: boolean;
   url: string;
   username: string;
+  connection: ConnectionSettings;
   disabled: boolean;
 }) {
   const [open, setOpen] = useState(false);
@@ -33,17 +46,21 @@ export function ForgotPassword({ show, url, username, disabled }: {
           {t("Forgot your password?")}
         </button>
       )}
-      {open && <ForgotPasswordDialog url={url} username={username} onClose={() => setOpen(false)} />}
+      {open && <ForgotPasswordDialog account={{ url, username, connection }} onClose={() => setOpen(false)} />}
     </>
   );
 }
 
-function ForgotPasswordDialog({ url: savedUrl, username: savedName, onClose }: { url: string; username: string; onClose: () => void }) {
+/** Without `account` it resets the password of the account that is signed in here, which the backend knows. */
+export function ForgotPasswordDialog({ account, onClose }: {
+  account?: { url: string; username: string; connection: ConnectionSettings };
+  onClose: () => void;
+}) {
   const id = useId();
   const qc = useQueryClient();
-  const [step, setStep] = useState<Step>("ways");
-  const [url, setUrl] = useState(savedUrl);
-  const [username, setUsername] = useState(savedName);
+  const [step, setStep] = useState<Step>(account ? "ways" : "form");
+  const [url, setUrl] = useState(account?.url ?? "");
+  const [username, setUsername] = useState(account?.username ?? "");
   const [accountKey, setAccountKey] = useState("");
   const [password, setPassword] = useState("");
   const [repeated, setRepeated] = useState("");
@@ -53,6 +70,11 @@ function ForgotPasswordDialog({ url: savedUrl, username: savedName, onClose }: {
   // The answer was lost or unreadable, so the new password may be valid already.
   const [unsure, setUnsure] = useState(false);
   const [busy, setBusy] = useState(false);
+  useScreenProtect(accountKey !== "");
+  // The user agreed to skip the certificate check for the server in the sign-in form, not for any other one.
+  const insecure = !!account?.connection.insecure && sameServer(url, account.url);
+  // What came after the change of the password.
+  const [after, setAfter] = useState("");
   const live = useRef(true);
   useEffect(() => {
     live.current = true;
@@ -71,7 +93,7 @@ function ForgotPasswordDialog({ url: savedUrl, username: savedName, onClose }: {
     refreshDesktopSyncAccess();
     if (live.current) setStep("done");
   };
-  const attempt = async (action: () => Promise<void>, failed?: () => void) => {
+  const attempt = async (action: () => Promise<void>, failed?: (cause: unknown) => void) => {
     if (busy) return;
     setBusy(true);
     setProblem(null);
@@ -82,7 +104,7 @@ function ForgotPasswordDialog({ url: savedUrl, username: savedName, onClose }: {
     } catch (cause) {
       if (!live.current) return;
       setError(describeError(cause));
-      failed?.();
+      failed?.(cause);
     } finally {
       if (live.current) setBusy(false);
     }
@@ -90,18 +112,26 @@ function ForgotPasswordDialog({ url: savedUrl, username: savedName, onClose }: {
 
   const reset = () =>
     void attempt(async () => {
-      const result = await e2eeApi.resetPassword({ url: url.trim(), username: username.trim(), accountKey, newPassword: password });
+      const request: ResetRequest = {
+        ...(account ? { url: withHttps(url), username: username.trim(), insecure, proxy: account.connection.proxy } : {}),
+        accountKey,
+        newPassword: password,
+      };
+      const result = await e2eeApi.resetPassword(request);
       if (!live.current) return;
-      setProblem(result.problem ?? null);
       if (!result.reset) {
+        setProblem(result.problem ?? null);
         setUnsure(result.problem?.reason === "offline" || result.problem?.reason === "unconfirmed");
         return;
       }
       forget();
-      if (result.link?.connect === "mfa_required") setStep("mfa");
+      if (result.problem) {
+        setAfter(result.problem.message);
+        setStep("changed");
+      } else if (result.link?.connect === "mfa_required") setStep("mfa");
       else if (result.link?.connect === "connected") signedIn();
       else setStep("changed");
-    }, () => setUnsure(true));
+    }, (cause) => setUnsure(outcomeUnknown(cause)));
   const verify = () =>
     void attempt(async () => {
       await remoteLinkApi.mfa(code.trim());
@@ -110,7 +140,7 @@ function ForgotPasswordDialog({ url: savedUrl, username: savedName, onClose }: {
     });
 
   const missing =
-    !url.trim() || !username.trim() ? t("Enter the server and the username first.")
+    account && (!url.trim() || !username.trim()) ? t("Enter the server and the username first.")
     : !accountKey.trim() ? t("Type the account key first.")
     : password.length < MIN_PASSWORD_LENGTH ? t("The new password must be at least 8 characters")
     : password !== repeated ? t("The two passwords do not match")
@@ -128,13 +158,13 @@ function ForgotPasswordDialog({ url: savedUrl, username: savedName, onClose }: {
         <button type="button" className={`nx-btn ${over ? "nx-btn-primary" : "nx-btn-ghost"}`} onClick={onClose}>{over ? t("Done") : t("Close")}</button>
       ) : (
         <>
-          <button type="button" className="nx-btn nx-btn-ghost" disabled={busy} onClick={onClose}>{step === "mfa" ? t("Later") : t("Cancel")}</button>
-          {step === "form" && (
-            <button type="button" className="nx-btn nx-btn-outline" disabled={busy} onClick={() => { forget(); setProblem(null); setError(null); setUnsure(false); setStep("ways"); }}>{t("Back")}</button>
-          )}
           <button type="submit" form={`${id}-form`} className="nx-btn nx-btn-primary" {...disabledReasonProps(submitReason === null, submitReason ?? "")}>
             {busy ? t("Working…") : step === "mfa" ? t("Verify and sign in") : t("Set new password")}
           </button>
+          {step === "form" && account && (
+            <button type="button" className="nx-btn nx-btn-outline" disabled={busy} onClick={() => { forget(); setProblem(null); setError(null); setUnsure(false); setStep("ways"); }}>{t("Back")}</button>
+          )}
+          <button type="button" className="nx-btn nx-btn-ghost" disabled={busy} onClick={onClose}>{step === "mfa" ? t("Later") : t("Cancel")}</button>
         </>
       )}
     >
@@ -169,15 +199,18 @@ function ForgotPasswordDialog({ url: savedUrl, username: savedName, onClose }: {
             if (submitReason === null) reset();
           }}
         >
+          {account ? <>
           <div className="flex flex-col gap-1">
             <label htmlFor={`${id}-url`}>{t("Server")}</label>
             <input id={`${id}-url`} className="nx-input" value={url} autoComplete="url" autoCapitalize="none" spellCheck={false} placeholder="nexterm.example.com" disabled={busy} onChange={(event) => setUrl(event.target.value)} />
             {plainHttp && <p className="nx-hint text-amber-300">{t("This address does not use HTTPS, so others in the network could read the new password.")}</p>}
+            {insecure && <p className="nx-hint text-amber-300">{t("The certificate of this server is not checked, as set in the sign-in form.")}</p>}
           </div>
           <div className="flex flex-col gap-1">
             <label htmlFor={`${id}-user`}>{t("Username")}</label>
             <input id={`${id}-user`} className="nx-input" value={username} autoComplete="username" autoCapitalize="none" spellCheck={false} disabled={busy} onChange={(event) => setUsername(event.target.value)} />
           </div>
+          </> : <p>{t("The account key replaces the password you forgot.")}</p>}
           <div className="flex flex-col gap-1">
             <label htmlFor={`${id}-key`}>{t("Account key")}</label>
             <SecretInput id={`${id}-key`} value={accountKey} disabled={busy} spellCheck={false} autoCapitalize="characters" onChange={setAccountKey} />
@@ -209,8 +242,8 @@ function ForgotPasswordDialog({ url: savedUrl, username: savedName, onClose }: {
       )}
       {step === "changed" && (
         <>
-          <Notice tone="success">{t("Your password was changed.")}</Notice>
-          <p>{t("Signing in did not finish. Close this window and sign in with the new password.")}</p>
+          <Notice tone={after ? "warning" : "success"}>{after ? translateMessage(after) : t("Your password was changed.")}</Notice>
+          <p>{t("The new password is valid now. Close this window and sign in with it if you are asked to.")}</p>
         </>
       )}
       {step === "done" && <Notice tone="success">{t("Your password was changed and you are signed in. Your other devices ask for the new password.")}</Notice>}

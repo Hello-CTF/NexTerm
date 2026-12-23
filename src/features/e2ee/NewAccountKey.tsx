@@ -3,7 +3,9 @@ import { e2eeApi } from "../../ipc/e2eeApi";
 import { logTailApi } from "../../ipc/logTailApi";
 import type { E2EEProblem } from "../../ipc/generated/types";
 import { disabledReasonProps } from "../../app/disabledReason";
-import { copyText } from "../../ui/clipboard";
+import { useScreenProtect } from "../../app/screenProtect";
+import { useCoarsePointer } from "../../app/shell";
+import { clearsSecretCopies, copySecretText } from "../../ui/clipboardSecret";
 import { announceMobileSave, pickSavePath } from "../../ui/dialogs";
 import { describeError } from "../../ui/errorText";
 import { IconCopy, IconDownload } from "../../ui/icons";
@@ -42,6 +44,9 @@ export function NewAccountKey({ account, onSaved }: { account: string; onSaved: 
   // A second call would make the key that is already on screen useless.
   const requested = useRef(false);
   const root = useRef<HTMLDivElement>(null);
+  // Focusing a field on a touch screen would open the keyboard over the text that explains it.
+  const coarse = useCoarsePointer();
+  useScreenProtect(created !== null);
 
   useEffect(() => {
     live.current = true;
@@ -95,8 +100,13 @@ export function NewAccountKey({ account, onSaved }: { account: string; onSaved: 
 
   const groups = created.key.split("-");
   const copy = () =>
-    copyText(created.key).then(
-      () => live.current && setNote({ ok: true, text: t("Copied. Paste it into your password manager now, and then copy something else so that it does not stay in the clipboard.") }),
+    copySecretText(created.key).then(
+      () => live.current && setNote({
+        ok: true,
+        text: clearsSecretCopies()
+          ? t("Copied. Paste it into your password manager now. NexTerm clears the clipboard after a minute if the key is still in it and the app is open. It cannot clear a clipboard history or a clipboard shared with other devices.")
+          : t("Copied. Paste it into your password manager now, and then copy something else. NexTerm cannot clear the clipboard here, and your other Apple devices may share it."),
+      }),
       () => live.current && setNote({ ok: false, text: t("Copying did not work. Write the key down or save it to a file.") }),
     );
   const save = async () => {
@@ -105,8 +115,8 @@ export function NewAccountKey({ account, onSaved }: { account: string; onSaved: 
       if (!path) return;
       const text = `${t("NexTerm account key")}\n${account}\n\n${created.key}\n\n${t("Whoever has this key can read all synced data of this account. Type it only in the NexTerm app.")}\n`;
       await logTailApi.save(path, text);
-      await announceMobileSave(path, FILE_NAME);
-      if (live.current) setNote({ ok: true, text: t("Saved. The file is not protected: move it to a safe place, away from this device.") });
+      await announceMobileSave(path, FILE_NAME, { share: false });
+      if (live.current) setNote({ ok: true, text: t("Saved. Move the file to a safe place, away from this device.") });
     } catch (cause) {
       if (live.current) setNote({ ok: false, text: describeError(cause) });
     }
@@ -134,6 +144,7 @@ export function NewAccountKey({ account, onSaved }: { account: string; onSaved: 
             {t("Save to a file")}
           </button>
         </div>
+        <p className="nx-hint">{t("A saved file is not protected: whoever can open it can read all data of the account.")}</p>
         {note && <Notice tone={note.ok ? "info" : "warning"}>{note.text}</Notice>}
         <div>
           <button type="button" className="nx-btn nx-btn-primary" onClick={() => setAsked(twoGroups(groups.length))}>{t("I have saved the key")}</button>
@@ -157,13 +168,13 @@ export function NewAccountKey({ account, onSaved }: { account: string; onSaved: 
           onSaved(id);
         }}
       >
-        <p>{t("Type two parts of the key from the copy you saved. This shows that the copy is complete.")}</p>
+        <p tabIndex={-1} data-step-focus={coarse ? "" : undefined}>{t("Type two parts of the key from the copy you saved. This shows that the copy is complete.")}</p>
         {asked.map((group, i) => (
           <div key={group} className="flex flex-col gap-1">
             <label htmlFor={`${inputId}-${i}`}>{t("Group {n} of the key", { n: group + 1 })}</label>
             <input
               id={`${inputId}-${i}`}
-              data-step-focus={i === 0 ? "" : undefined}
+              data-step-focus={i === 0 && !coarse ? "" : undefined}
               data-no-dictation=""
               className="nx-input nx-e2ee-code-input"
               autoComplete="off"

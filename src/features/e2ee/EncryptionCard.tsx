@@ -2,31 +2,47 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { e2eeApi } from "../../ipc/e2eeApi";
 import { syncApi } from "../../ipc/commands";
 import { useUi } from "../../app/store";
-import type { E2EEDevicesResult, E2EEProblem, E2EEWaiting } from "../../ipc/generated/types";
+import type { E2EEDevicesResult, E2EEMember, E2EEProblem, E2EEWaiting } from "../../ipc/generated/types";
 import type { SyncStatus } from "../../ipc/types";
 import { describeError } from "../../ui/errorText";
 import { IconRefresh, IconShieldCheck } from "../../ui/icons";
 import { joinNames } from "../../ui/listText";
 import { t } from "../../i18n";
 import { reportSettingVisible } from "../settings/settingsIndex";
+import { E2eeDialog } from "./E2eeDialog";
 import { encryptionStateText } from "./e2eeText";
+import { ForgotPasswordDialog } from "./ForgotPassword";
 import { CheckKeyDialog, RemoveDeviceDialog, ReplaceKeyDialog } from "./KeyDialogs";
 import { PairDialog } from "./PairDialog";
-import { DeviceList, Notice, ProblemNotice, type DeviceEntry } from "./parts";
+import { DeviceList, Notice, ProblemNotice } from "./parts";
 import { pairingOver } from "./usePairing";
 import { useSyncEncryption } from "./useSyncEncryption";
 import { WaitingRequests } from "./WaitingRequests";
 
 type Open =
   | { kind: "pair"; approver: boolean; requestId?: string; resume?: boolean }
-  | { kind: "remove"; memberId: string; members: readonly DeviceEntry[] }
+  | { kind: "remove"; memberId: string; members: readonly E2EEMember[] }
   | { kind: "replace-key" }
-  | { kind: "check-key" };
+  | { kind: "check-key" }
+  | { kind: "reset-password" }
+  | { kind: "ask-join" };
 
 function showPasswordCard(): void {
   const card = document.querySelector<HTMLElement>('[data-setting="account-password"]');
   card?.scrollIntoView({ block: "center" });
   card?.querySelector<HTMLElement>("button, input")?.focus({ preventScroll: true });
+}
+
+/**
+ * Rises when another account takes the place of the shown one. The id is missing while a session starts, and an open
+ * window with a new account key must survive that, so only a change from one known id to another counts.
+ */
+function useAccountGeneration(userId: string | undefined): number {
+  const [known, setKnown] = useState({ userId, generation: 0 });
+  if (!userId || userId === known.userId) return known.generation;
+  const generation = known.generation + (known.userId ? 1 : 0);
+  setKnown({ userId, generation });
+  return generation;
 }
 
 /**
@@ -39,9 +55,9 @@ export function EncryptionCard() {
   const visible = status !== null;
   useEffect(() => reportSettingVisible("account-encryption", visible), [visible]);
   useEffect(() => () => reportSettingVisible("account-encryption", false), []);
+  const generation = useAccountGeneration(status?.userId);
   if (!status) return null;
-  // Another account starts from nothing: no list and no window of the previous one stays.
-  return <EncryptedAccount key={`${status.username ?? ""}\u0000${status.userId ?? ""}`} status={status} version={version} reload={reload} />;
+  return <EncryptedAccount key={generation} status={status} version={version} reload={reload} />;
 }
 
 function EncryptedAccount({ status, version, reload }: { status: SyncStatus; version: number; reload: () => void }) {
@@ -90,7 +106,7 @@ function EncryptedAccount({ status, version, reload }: { status: SyncStatus; ver
       {state.next && <p className="mt-2 text-[12.5px] text-neutral-200">{state.next}</p>}
       {status.encryption === "restored" && status.encryptionServer?.removalLost && (
         <div className="mt-2">
-          <Notice tone="warning">{t("The server also lost the removal of a device or of an old account key. A device you removed may have written to it since then.")}</Notice>
+          <Notice tone="warning">{t("The server forgot that you removed a device or replaced the key. A removed device may have written to it since then.")}</Notice>
         </div>
       )}
       {elsewhere.length > 0 && (
@@ -104,7 +120,7 @@ function EncryptedAccount({ status, version, reload }: { status: SyncStatus; ver
         </div>
       )}
 
-      <StateActions state={status.encryption ?? ""} join={state.join ?? false} onJoin={() => setOpen({ kind: "pair", approver: false })} />
+      <StateActions state={status.encryption ?? ""} join={state.join} onJoin={() => setOpen(state.join === "ask" ? { kind: "ask-join" } : { kind: "pair", approver: false })} />
       {active && (
         <Devices version={version} paused={open !== null} onOpen={setOpen} />
       )}
@@ -124,6 +140,7 @@ function EncryptedAccount({ status, version, reload }: { status: SyncStatus; ver
           memberId={open.memberId}
           members={open.members}
           onClose={close}
+          onReplaceKey={() => setOpen({ kind: "replace-key" })}
           onChangePassword={() => {
             close();
             requestAnimationFrame(showPasswordCard);
@@ -132,12 +149,29 @@ function EncryptedAccount({ status, version, reload }: { status: SyncStatus; ver
       )}
       {open?.kind === "replace-key" && <ReplaceKeyDialog account={account} onClose={close} />}
       {open?.kind === "check-key" && <CheckKeyDialog onClose={close} />}
+      {open?.kind === "reset-password" && <ForgotPasswordDialog onClose={close} />}
+      {open?.kind === "ask-join" && (
+        <E2eeDialog
+          title={t("Did you turn on encryption?")}
+          step="ask"
+          onClose={close}
+          footer={
+            <>
+              <button type="button" className="nx-btn nx-btn-outline" onClick={() => setOpen({ kind: "pair", approver: false })}>{t("Yes, on another device")}</button>
+              <button type="button" className="nx-btn nx-btn-primary" onClick={close}>{t("No, keep the keys")}</button>
+            </>
+          }
+        >
+          <p>{t("If you turned on encryption for this account on another of your devices, that device can approve this one. The keys kept here are then replaced.")}</p>
+          <p>{t("If you did not, choose No and ask whoever runs the server. Your keys and data stay on this device.")}</p>
+        </E2eeDialog>
+      )}
     </section>
   );
 }
 
 /** The way out of a state in which this device does not sync. */
-function StateActions({ state, join, onJoin }: { state: string; join: boolean; onJoin: () => void }) {
+function StateActions({ state, join, onJoin }: { state: string; join?: "yes" | "ask"; onJoin: () => void }) {
   const pushToast = useUi((s) => s.pushToast);
   const [busy, setBusy] = useState(false);
   if (state === "active") return null;
@@ -161,8 +195,12 @@ function StateActions({ state, join, onJoin }: { state: string; join: boolean; o
   return (
     <div className="mt-3 flex flex-wrap gap-2">
       {join ? (
-        <button type="button" className="nx-btn nx-btn-primary" onClick={onJoin}>{t("Approve this device")}</button>
-      ) : (
+        // Where the server may be wrong, joining would give up the keys on this device: that is no main action.
+        <button type="button" className={`nx-btn ${join === "yes" ? "nx-btn-primary" : "nx-btn-outline"}`} onClick={onJoin}>
+          {join === "yes" ? t("Get this device approved") : t("Get this device approved…")}
+        </button>
+      ) : null}
+      {join !== "yes" && (
         <button type="button" className="nx-btn nx-btn-outline" disabled={busy} onClick={() => void again()}>
           <IconRefresh size={12} />
           {t("Check again")}
@@ -229,7 +267,7 @@ function Devices({ version, paused, onOpen }: { version: number; paused: boolean
                 )
               }
             />
-            <p className="nx-hint">{t("The fingerprint belongs to one approval: a device gets a new one when it is approved again. To remove this device, sign out here and remove it on another device.")}</p>
+            <p className="nx-hint">{t("A device gets new check characters with every approval. To remove this device, sign out here and remove it on another one.")}</p>
             {devices.unlinkedSessions > 0 && (
               <p className="nx-hint">{t("{count} signed-in apps belong to none of these devices. They may be waiting for approval, and they cannot read your data.", { count: devices.unlinkedSessions })}</p>
             )}
@@ -249,6 +287,7 @@ function Devices({ version, paused, onOpen }: { version: number; paused: boolean
         <div className="mt-1 flex flex-wrap gap-2">
           <button type="button" className="nx-btn nx-btn-outline" onClick={() => onOpen({ kind: "replace-key" })}>{t("Replace the account key…")}</button>
           <button type="button" className="nx-btn nx-btn-outline" onClick={() => onOpen({ kind: "check-key" })}>{t("Check an account key…")}</button>
+          <button type="button" className="nx-btn nx-btn-ghost" onClick={() => onOpen({ kind: "reset-password" })}>{t("Forgot the sign-in password…")}</button>
         </div>
       </div>
     </div>

@@ -13,7 +13,7 @@ const mocks = vi.hoisted(() => {
   return {
     api: Object.fromEntries(names.map((name) => [name, vi.fn()])) as Record<(typeof names)[number], ReturnType<typeof vi.fn>>,
     status: vi.fn(), wake: vi.fn(), mfa: vi.fn(), listeners: new Set<() => void>(), toast: vi.fn(),
-    unsupported: vi.fn(), scan: vi.fn(), openSettings: vi.fn(), copy: vi.fn(), savePath: vi.fn(), saveText: vi.fn(),
+    unsupported: vi.fn(), scan: vi.fn(), openSettings: vi.fn(), copy: vi.fn(), read: vi.fn(), announce: vi.fn(), savePath: vi.fn(), saveText: vi.fn(),
   };
 });
 
@@ -34,8 +34,8 @@ vi.mock("../../../ipc/events", async (original) => ({
   },
 }));
 vi.mock("../../../features/qr/qrScan", () => ({ qrScanUnsupportedReason: mocks.unsupported, scanQrCode: mocks.scan, openCameraSettings: mocks.openSettings }));
-vi.mock("../../../ui/clipboard", () => ({ copyText: mocks.copy }));
-vi.mock("../../../ui/dialogs", () => ({ pickSavePath: mocks.savePath, announceMobileSave: vi.fn(async () => undefined), registerDialogEpochSource: vi.fn(), ask: vi.fn() }));
+vi.mock("../../../ui/clipboard", () => ({ copyText: mocks.copy, readText: mocks.read }));
+vi.mock("../../../ui/dialogs", () => ({ pickSavePath: mocks.savePath, announceMobileSave: mocks.announce, registerDialogEpochSource: vi.fn(), ask: vi.fn() }));
 vi.mock("../../../ipc/logTailApi", () => ({ logTailApi: { save: mocks.saveText } }));
 
 import { EncryptionCard } from "../../../features/e2ee/EncryptionCard";
@@ -64,6 +64,13 @@ async function advance(ms = 0): Promise<void> {
 async function press(name: string, scope: ParentNode = dialog() ?? document.body): Promise<void> {
   clickButton(scope, name);
   await advance();
+}
+/** What the buttons at the bottom say, in their order. */
+const footer = () => [...dialog()!.querySelectorAll(".nx-modal-footer button")].map((button) => button.textContent);
+/** The user has compared the check characters, and the step has been on screen for a moment. */
+async function compared(): Promise<void> {
+  click(dialog()!.querySelector('input[type="checkbox"]')!);
+  await advance(1000);
 }
 /** A choice button carries a hint after its title. */
 async function choose(title: string): Promise<void> {
@@ -126,7 +133,7 @@ describe("states", () => {
   });
 
   it.each([
-    "needs_approval", "removed", "rollback", "restored", "downgraded", "switching", "switched_elsewhere", "other_account", "unconfirmed_ordinary", "disabled", "unreadable_keys", "from_the_future",
+    "needs_approval", "removed", "rollback", "restored", "downgraded", "switching", "other_account", "unconfirmed_ordinary", "disabled", "unreadable_keys", "from_the_future",
   ])("explains %s, says the data is kept, and offers one step", async (state) => {
     await mountCard(state);
     const info = encryptionStateText(state);
@@ -136,6 +143,44 @@ describe("states", () => {
     expect(text()).toContain("The data on this device is kept.");
     expect(view!.container.querySelectorAll("button:not(:disabled)")).toHaveLength(1);
     expect(mocks.api.devices).not.toHaveBeenCalled();
+  });
+
+  it("asks who turned encryption on before the keys of this device can be replaced", async () => {
+    await mountCard("switched_elsewhere");
+    expect(text()).toContain("Sync stopped");
+    expect(view!.container.querySelector(".nx-btn-primary")).toBeNull();
+    await press("Get this device approved…");
+    expect(text()).toContain("Did you turn on encryption?");
+    await press("No, keep the keys");
+    expect(dialog()).toBeNull();
+    await press("Get this device approved…");
+    await press("Yes, on another device");
+    expect(text()).toContain("Use a short code");
+    expect(mocks.api.pairCode).not.toHaveBeenCalled();
+  });
+
+  it("keeps a window with a new key open while the vault locks and while the id of the account is unknown", async () => {
+    const report = async (more: object) => {
+      mocks.status.mockResolvedValue({ configured: true, loggedIn: true, username: "alice", userId: "u1", seq: 1, verifiedAt: 1, lastError: "", encryption: "active", ...more });
+      act(() => mocks.listeners.forEach((listener) => listener()));
+      await advance();
+    };
+    await mountCard("active", { userId: undefined, loggedIn: false });
+    await press("Replace the account key…", view!.container);
+    await saveNewKey();
+    await report({});
+    mocks.api.keyReplace.mockResolvedValue({ problem: problem("unconfirmed") });
+    await press("Replace the account key");
+    expect(text()).toContain("Keep both account keys");
+    await report({ encryption: undefined, paused: true, vaultLocked: true });
+    expect(text()).toContain("Keep both account keys");
+    await report({});
+    expect(text()).toContain("Keep both account keys");
+    // Another account starts from nothing.
+    await report({ userId: "u2", username: "bob" });
+    expect(dialog()).toBeNull();
+    await report({ encryption: undefined, paused: true, userId: "u3" });
+    expect(view!.container.textContent).toBe("");
   });
 
   it("lists the devices with what is known about them and is found by the search", async () => {
@@ -156,6 +201,9 @@ describe("states", () => {
       expect(problemText(problem(reason)).length).toBeGreaterThan(10);
     }
     expect(problemText(problem("stopped", { state: "restored" }))).toContain("backup");
+    // Only a change of the key has two keys to keep.
+    expect(problemText(problem("unconfirmed", { message: "Keep both account keys until then." }))).not.toContain("both");
+    expect(problemText(problem("already_added", { message: "From the backend" }))).toBe("From the backend");
     expect(sameNames(["My Mac", "ｍｙ mac", "Phone"]).size).toBe(2);
   });
 
@@ -172,10 +220,13 @@ describe("states", () => {
 
 describe("approving a device", () => {
   it("starts only the request the user picks, and shows the second code until the user closes it", async () => {
-    mocks.api.requests.mockResolvedValue({ requests: [{ id: "r1", name: "Pixel", origin: "192.0.2.4", createdAt: 1, expiresInMs: 1000 }] });
+    mocks.api.requests.mockResolvedValue({ requests: [{ id: "r1", name: "NexTerm desktop", label: "Pixel", origin: "192.0.2.4", createdAt: 1, expiresInMs: 1000 }] });
     await mountCard("active");
     await advance(20_000);
     expect(mocks.api.pairCode).not.toHaveBeenCalled();
+    expect(text()).toContain("Calls itself \"Pixel\"");
+    expect(text()).toContain("NexTerm desktop");
+    expect(text()).toContain("192.0.2.4");
     mocks.api.pairCode.mockResolvedValue({ pairing: flow({ state: "enter_code", attemptsLeft: 3 }) });
     click(document.querySelector('button[aria-label="Continue with Pixel"]')!);
     await advance();
@@ -193,6 +244,15 @@ describe("approving a device", () => {
     await advance(2000);
     expect(text()).toContain("The code does not match.");
     expect(text()).toContain("Attempts left: 2");
+    // The same wrong code is not sent again.
+    act(() => dialog()!.querySelector("form")!.requestSubmit());
+    await advance();
+    expect(mocks.api.pairEnterCode).toHaveBeenCalledOnce();
+    setInputValue(input, "1234 5671");
+    // A held Enter key sends nothing.
+    const held = new KeyboardEvent("keydown", { key: "Enter", repeat: true, bubbles: true, cancelable: true });
+    act(() => void input.dispatchEvent(held));
+    expect(held.defaultPrevented).toBe(true);
 
     mocks.api.pairEnterCode.mockResolvedValue({ pairing: flow({ state: "done", label: "Pixel", fingerprint: FINGERPRINT, code: "4821" }) });
     await press("Approve with this code");
@@ -208,7 +268,8 @@ describe("approving a device", () => {
     expect(mocks.api.pairCancel).not.toHaveBeenCalled();
     await press("Continue…");
     expect(dialog()!.querySelector(".nx-e2ee-code")!.textContent).toBe("4821");
-    await press("Done");
+    await advance(1000);
+    await press("I have typed the code");
     expect(mocks.api.pairCancel).toHaveBeenCalledOnce();
     expect(dialog()).toBeNull();
   });
@@ -226,8 +287,84 @@ describe("approving a device", () => {
     expect(mocks.api.pairConfirm).not.toHaveBeenCalled();
     mocks.api.pairConfirm.mockResolvedValue({ pairing: flow({ state: "done", label: "Pixel" }) });
     await press("Approve");
+    expect(mocks.api.pairConfirm).not.toHaveBeenCalled();
+    await compared();
+    await press("Approve");
     expect(mocks.api.pairConfirm).toHaveBeenCalledExactlyOnceWith("f1");
     expect(document.body.innerHTML).not.toContain("invite-secret");
+  });
+
+  it("never puts Approve where Cancel was, and ignores a press meant for the step before", async () => {
+    await mountCard("active");
+    await press("Approve a new device…");
+    mocks.api.pairShow.mockResolvedValue({ pairing: flow(), qrText: "x" });
+    await choose("Show a QR code");
+    expect(footer().at(-1)).toBe("Cancel");
+    mocks.api.pairPoll.mockResolvedValue({ pairing: flow({ state: "confirm_device", label: "Pixel", fingerprint: FINGERPRINT }) });
+    await advance(2000);
+    expect(footer()).toEqual(["Approve", "Refuse"]);
+    click(dialog()!.querySelector('input[type="checkbox"]')!);
+    await press("Approve");
+    expect(mocks.api.pairConfirm).not.toHaveBeenCalled();
+    mocks.api.pairConfirm.mockResolvedValue({ pairing: flow({ state: "done", label: "Pixel" }) });
+    await advance(1000);
+    await press("Approve");
+    expect(mocks.api.pairConfirm).toHaveBeenCalledOnce();
+  });
+
+  it("does not take over the approval of another window", async () => {
+    await mountCard("active");
+    await press("Approve a new device…");
+    mocks.api.pairShow.mockResolvedValue({ pairing: flow({ state: "confirm_device", label: "Mine", fingerprint: FINGERPRINT }), qrText: "x" });
+    await choose("Show a QR code");
+    await compared();
+    mocks.api.pairPoll.mockResolvedValue({ pairing: flow({ id: "f2", state: "confirm_device", label: "Other", fingerprint: FINGERPRINT }) });
+    await advance(2000);
+    expect(text()).toContain("Another approval is still open");
+    expect(footer()).toEqual(["Cancel"]);
+    await press("Cancel");
+    expect(mocks.api.pairConfirm).not.toHaveBeenCalled();
+    expect(mocks.api.pairCancel).not.toHaveBeenCalled();
+  });
+
+  it("stays open when cancelling met another running step", async () => {
+    await mountCard("active");
+    await press("Approve a new device…");
+    mocks.api.pairShow.mockResolvedValue({ pairing: flow(), qrText: "x" });
+    await choose("Show a QR code");
+    mocks.api.pairCancel.mockResolvedValueOnce({ pairing: null, problem: problem("syncing", { message: "NexTerm is still syncing." }) });
+    await press("Cancel");
+    expect(text()).toContain("NexTerm is still syncing.");
+    expect(dialog()!.querySelector("svg.nx-qr")).not.toBeNull();
+    await press("Cancel");
+    expect(dialog()).toBeNull();
+    expect(mocks.api.pairCancel).toHaveBeenCalledTimes(2);
+  });
+
+  it("offers the removal for every failure that names a device", async () => {
+    await mountCard("active");
+    await press("Approve a new device…");
+    mocks.api.pairShow.mockResolvedValueOnce({ pairing: null, problem: problem("not_verified", { memberId: "m2", message: "Not verified." }) });
+    await choose("Show a QR code");
+    expect(text()).toContain("may already be in the device list");
+    expect(footer()).toEqual(["Remove this device…", "Cancel"]);
+    mocks.api.pairShow.mockResolvedValueOnce({ pairing: flow({ state: "failed", problem: problem("expired", { memberId: "m2", message: "Expired." }) }) });
+    await choose("Show a QR code");
+    expect(text()).toContain("may already be in the device list");
+    await press("Remove this device…");
+    expect(text()).toContain("What happened to \"Phone\"?");
+  });
+
+  it("offers a new account key at once for a device the list does not show", async () => {
+    await mountCard("active");
+    await press("Approve a new device…");
+    mocks.api.pairShow.mockResolvedValue({ pairing: null, problem: problem("unconfirmed", { memberId: "m9", message: "It is not known." }) });
+    await choose("Show a QR code");
+    await press("Remove this device…");
+    expect(text()).toContain("not in the device list");
+    await press("Replace the account key…");
+    expect(text()).toContain("Create a new account key");
+    expect(mocks.api.removeDevice).not.toHaveBeenCalled();
   });
 
   it("leads on without a camera after it was refused", async () => {
@@ -295,8 +432,8 @@ describe("approving a device", () => {
     await choose("Show a QR code");
     mocks.api.pairPoll.mockResolvedValueOnce({ pairing: flow({ state: "confirm_device", label: "Pixel" }) }).mockReturnValueOnce(late.promise);
     await advance(2000);
-    await advance(2000);
     mocks.api.pairConfirm.mockResolvedValue({ pairing: flow({ state: "done", label: "Pixel" }) });
+    await compared();
     await press("Approve");
     late.resolve({ pairing: flow({ state: "confirm_device", label: "Pixel" }) });
     await advance();
@@ -312,10 +449,11 @@ describe("approving a device", () => {
     await press("Cancel");
     expect(text()).toContain("It is not known");
     expect(text()).toContain("Close anyway");
-    mocks.api.pairCancel.mockResolvedValue({ pairing: null, problem: problem("already_added", { memberId: "m3" }) });
+    mocks.api.pairCancel.mockResolvedValue({ pairing: null, problem: problem("already_added", { memberId: "m3", message: "The new device was already added to the account." }) });
     mocks.api.devices.mockResolvedValue({ members: [LAPTOP, PHONE, TABLET], unlinkedSessions: 0 });
     await press("Cancel");
-    expect(text()).toContain("already been added");
+    expect(text()).toContain("already added");
+    expect(footer()).toEqual(["Remove this device…", "Keep it"]);
     await press("Remove this device…");
     expect(text()).toContain("What happened to \"Tablet\"?");
   });
@@ -331,12 +469,13 @@ describe("approving a device", () => {
 describe("this device is new", () => {
   it("sends its name, shows the code, and takes the second one", async () => {
     await mountCard("needs_approval");
-    await press("Approve this device", view!.container);
+    await press("Get this device approved", view!.container);
     setInputValue(dialog()!.querySelector("input")!, " Work laptop ");
     mocks.api.pairCode.mockResolvedValue({ pairing: flow({ approver: false, state: "waiting", label: "Work laptop", fingerprint: FINGERPRINT }) });
     await choose("Use a short code");
     expect(mocks.api.pairCode).toHaveBeenCalledWith({ label: "Work laptop" });
-    expect(text()).toContain("Under \"Waiting for approval\", choose \"Work laptop\".");
+    expect(text()).toContain("choose the newest entry");
+    expect(text()).toContain("calls itself \"Work laptop\"");
     mocks.api.pairPoll.mockResolvedValue({ pairing: flow({ approver: false, state: "show_code", label: "Work laptop", code: "12345678", fingerprint: FINGERPRINT }) });
     await advance(2000);
     expect(dialog()!.querySelector(".nx-e2ee-code")!.textContent).toBe("12345678");
@@ -351,7 +490,7 @@ describe("this device is new", () => {
 
   it("joins with the typed key only after the list was confirmed, again when it changed, and keeps no key", async () => {
     await mountCard("needs_approval");
-    await press("Approve this device", view!.container);
+    await press("Get this device approved", view!.container);
     await choose("Type the account key");
     setInputValue(dialog()!.querySelector("input")!, KEY);
     mocks.api.keyJoinCheck.mockResolvedValue({ id: "j1", members: [LAPTOP], joined: false });
@@ -379,7 +518,7 @@ describe("this device is new", () => {
 
   it("tells about a device left behind when a key join with a lost answer is cancelled", async () => {
     await mountCard("removed");
-    await press("Approve this device", view!.container);
+    await press("Get this device approved", view!.container);
     await choose("Type the account key");
     setInputValue(dialog()!.querySelector("input")!, KEY);
     mocks.api.keyJoinCheck.mockResolvedValue({ id: "j1", members: [LAPTOP], joined: false });
@@ -402,7 +541,7 @@ describe("account key and removal", () => {
     await press("Create a new account key");
     expect(dialog()!.querySelectorAll(".nx-e2ee-key li")).toHaveLength(14);
     await press("Copy");
-    expect(mocks.copy).toHaveBeenCalledWith(KEY);
+    expect(mocks.copy).toHaveBeenCalledExactlyOnceWith(KEY);
     await press("I have saved the key");
     const inputs = dialog()!.querySelectorAll<HTMLInputElement>("form input");
     for (const input of inputs) setInputValue(input, "ZZZZ");
@@ -424,6 +563,8 @@ describe("account key and removal", () => {
     mocks.api.devices.mockResolvedValue({ members: [LAPTOP, PHONE, TABLET], unlinkedSessions: 0 });
     await press("Remove \"Phone\"");
     expect(text()).toContain("New in this list");
+    expect([...dialog()!.querySelectorAll<HTMLButtonElement>("button")].find((b) => b.textContent === "Try again")!.disabled).toBe(true);
+    click(dialog()!.querySelector('input[type="checkbox"]')!);
     mocks.api.removeDevice.mockResolvedValueOnce({ problem: problem("unconfirmed") });
     await press("Try again");
     expect(text()).toContain("Keep both account keys");
@@ -436,6 +577,7 @@ describe("account key and removal", () => {
     ]);
     expect(mocks.api.keyNew).toHaveBeenCalledOnce();
     expect(text()).toContain("change your sign-in password");
+    expect(text()).toContain("A lost device may have added others");
     expect(JSON.stringify(mocks.toast.mock.calls)).not.toContain("AAAA");
     expect(JSON.stringify({ ...sessionStorage, ...localStorage })).not.toContain("BBBB-CCCC");
   });
@@ -463,6 +605,7 @@ describe("account key and removal", () => {
     await press("Remove \"Phone\"");
     expect([...dialog()!.querySelectorAll("button")].map((b) => b.textContent)).not.toContain("Try again");
     await press("Load the list again");
+    click(dialog()!.querySelector('input[type="checkbox"]')!);
     await press("Try again");
     expect(mocks.api.removeDevice).toHaveBeenCalledTimes(2);
   });
@@ -488,11 +631,62 @@ describe("account key and removal", () => {
     await press("Create a new account key");
     mocks.savePath.mockResolvedValue("/home/me/key.txt");
     mocks.saveText.mockResolvedValue(undefined);
+    expect(text()).toContain("A saved file is not protected");
     await press("Save to a file");
     expect(mocks.saveText).toHaveBeenCalledWith("/home/me/key.txt", expect.stringContaining(KEY));
-    expect(text()).toContain("The file is not protected");
+    expect(mocks.announce).toHaveBeenCalledWith("/home/me/key.txt", expect.any(String), { share: false });
+    expect(text()).toContain("Move the file to a safe place");
     await press("Cancel");
     expect(document.body.innerHTML).not.toContain("GGGG");
+  });
+
+  it("clears the clipboard after a minute, but only if the key is still in it", async () => {
+    await mountCard("active");
+    await press("Replace the account key…", view!.container);
+    await press("Create a new account key");
+    await press("Copy");
+    mocks.read.mockResolvedValue("something else");
+    await advance(60_000);
+    expect(mocks.copy).toHaveBeenCalledExactlyOnceWith(KEY);
+    await press("Copy");
+    await press("Cancel");
+    mocks.read.mockResolvedValue(KEY);
+    act(() => setHidden(true));
+    await advance(60_000);
+    expect(mocks.copy).toHaveBeenCalledTimes(2);
+    act(() => setHidden(false));
+    await advance();
+    expect(mocks.copy).toHaveBeenLastCalledWith("");
+  });
+
+  it("protects the screen exactly while the key is shown", async () => {
+    const protect = vi.fn(async () => true);
+    (window as unknown as { wails?: object }).wails = { setScreenProtect: protect };
+    try {
+      await mountCard("active");
+      await press("Replace the account key…", view!.container);
+      expect(protect).not.toHaveBeenCalled();
+      await press("Create a new account key");
+      expect(protect.mock.calls).toEqual([[true]]);
+      await press("Cancel");
+      expect(protect.mock.calls).toEqual([[true], [false]]);
+    } finally {
+      delete (window as unknown as { wails?: object }).wails;
+    }
+  });
+
+  it("resets the forgotten password of the signed-in account", async () => {
+    await mountCard("active");
+    await press("Forgot the sign-in password…", view!.container);
+    const inputs = dialog()!.querySelectorAll("input");
+    expect(inputs).toHaveLength(3);
+    setInputValue(inputs[0], KEY);
+    setInputValue(inputs[1], "new-password");
+    setInputValue(inputs[2], "new-password");
+    mocks.api.resetPassword.mockResolvedValue({ reset: true, link: { connect: "connected" } });
+    await press("Set new password");
+    expect(mocks.api.resetPassword).toHaveBeenCalledWith({ accountKey: KEY, newPassword: "new-password" });
+    expect(text()).toContain("you are signed in");
   });
 
   it("checks a saved key and clears the field", async () => {
@@ -509,8 +703,9 @@ describe("account key and removal", () => {
 });
 
 describe("forgotten password", () => {
+  const CONNECTION = { insecure: true, proxy: { type: "socks5" as const, host: "127.0.0.1", port: 1080, username: "" } };
   async function fill(): Promise<void> {
-    view = mountWithClient(createElement(ForgotPassword, { show: true, url: "https://srv.example", username: "alice", disabled: false }));
+    view = mountWithClient(createElement(ForgotPassword, { show: true, url: "https://srv.example", username: "alice", connection: CONNECTION, disabled: false }));
     await press("Forgot your password?", view!.container);
     expect(mocks.api.resetPassword).not.toHaveBeenCalled();
     expect(text()).toContain("ask the administrator");
@@ -526,7 +721,7 @@ describe("forgotten password", () => {
     await fill();
     mocks.api.resetPassword.mockResolvedValue({ reset: true, link: { connect: "mfa_required" } });
     await press("Set new password");
-    expect(mocks.api.resetPassword).toHaveBeenCalledWith({ url: "https://srv.example", username: "alice", accountKey: KEY, newPassword: "new-password" });
+    expect(mocks.api.resetPassword).toHaveBeenCalledWith({ url: "https://srv.example", username: "alice", ...CONNECTION, accountKey: KEY, newPassword: "new-password" });
     expect(text()).toContain("Your password was changed.");
     setInputValue(dialog()!.querySelector("input")!, "123456");
     mocks.mfa.mockResolvedValue({ connect: "connected" });
@@ -537,10 +732,21 @@ describe("forgotten password", () => {
 
   it("says that the password was changed although signing in failed", async () => {
     await fill();
-    mocks.api.resetPassword.mockResolvedValue({ reset: true, problem: problem("offline", { message: "The server does not answer." }) });
+    mocks.api.resetPassword.mockResolvedValue({ reset: true, problem: problem("stopped", { state: "needs_approval", message: "The password was changed, but this device could not sign in." }) });
     await press("Set new password");
-    expect(text()).toContain("Your password was changed.");
-    expect(text()).toContain("sign in with the new password");
+    expect(text()).toContain("The password was changed, but this device could not sign in.");
+    expect(text()).toContain("The new password is valid now");
+    expect(text()).not.toContain("cannot read its data yet");
+  });
+
+  it("checks the certificate of any server but the one the user exempted", async () => {
+    await fill();
+    expect(text()).toContain("certificate of this server is not checked");
+    setInputValue(dialog()!.querySelectorAll("input")[0], "other.example");
+    expect(text()).not.toContain("certificate of this server is not checked");
+    mocks.api.resetPassword.mockResolvedValue({ reset: false, problem: problem("offline", { message: "x" }) });
+    await press("Set new password");
+    expect(mocks.api.resetPassword).toHaveBeenCalledWith(expect.objectContaining({ url: "https://other.example", insecure: false, proxy: CONNECTION.proxy }));
   });
 
   it("answers a refusal without telling what was wrong, and an unknown outcome as unknown", async () => {
@@ -548,6 +754,9 @@ describe("forgotten password", () => {
     mocks.api.resetPassword.mockResolvedValueOnce({ reset: false, problem: problem("wrong_key", { message: "x" }) });
     await press("Set new password");
     expect(text()).toContain("Check the server, the username and the account key");
+    mocks.api.resetPassword.mockRejectedValueOnce({ code: "bad_param", message: "The new password is too short" });
+    await press("Set new password");
+    expect(text()).not.toContain("It is not known whether");
     mocks.api.resetPassword.mockRejectedValueOnce(new Error("bridge closed"));
     await press("Set new password");
     expect(text()).toContain("It is not known whether the password was changed");

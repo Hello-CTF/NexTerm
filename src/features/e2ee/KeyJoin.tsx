@@ -5,6 +5,7 @@ import { disabledReasonProps } from "../../app/disabledReason";
 import { describeError } from "../../ui/errorText";
 import { SecretInput } from "../../ui/SecretInput";
 import { t } from "../../i18n";
+import { useScreenProtect } from "../../app/screenProtect";
 import { E2eeDialog } from "./E2eeDialog";
 import { DeviceList, Notice, ProblemNotice } from "./parts";
 
@@ -23,6 +24,8 @@ export function KeyJoin({ label, onBack, onClose }: { label?: string; onBack: ()
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [left, setLeft] = useState<E2EEProblem | null>(null);
+  // The field can show what is typed.
+  useScreenProtect(typed !== "");
   const live = useRef(true);
   const waiting = useRef(false);
 
@@ -87,6 +90,8 @@ export function KeyJoin({ label, onBack, onClose }: { label?: string; onBack: ()
   const cancel = () => {
     if (!waiting.current) return onClose();
     void step(() => e2eeApi.keyJoinCancel(), (result) => {
+      // Another step was still running: nothing was cancelled.
+      if (result.problem?.reason === "syncing") return setProblem(result.problem);
       waiting.current = false;
       if (result.problem) setLeft(result.problem);
       else onClose();
@@ -103,19 +108,19 @@ export function KeyJoin({ label, onBack, onClose }: { label?: string; onBack: ()
         <button type="button" className="nx-btn nx-btn-primary" onClick={onClose}>{t("Done")}</button>
       ) : (
         <>
-          <button type="button" className="nx-btn nx-btn-ghost" disabled={busy} onClick={cancel}>{t("Cancel")}</button>
           {open ? (
             <button type="button" className="nx-btn nx-btn-primary" onClick={confirm} {...disabledReasonProps(known && !busy, busy ? t("Working…") : t("Confirm first that you know all these devices."))}>
               {busy ? t("Working…") : t("Add this device")}
             </button>
           ) : (
             <>
-              <button type="button" className="nx-btn nx-btn-outline" disabled={busy} onClick={onBack}>{t("Back")}</button>
               <button type="submit" form={`${keyId}-form`} className="nx-btn nx-btn-primary" {...disabledReasonProps(typed.trim() !== "" && !busy, busy ? t("Working…") : t("Type the account key first."))}>
                 {busy ? t("Working…") : t("Continue")}
               </button>
+              <button type="button" className="nx-btn nx-btn-outline" disabled={busy} onClick={onBack}>{t("Back")}</button>
             </>
           )}
+          <button type="button" className="nx-btn nx-btn-ghost" disabled={busy} onClick={cancel}>{t("Cancel")}</button>
         </>
       )}
     >

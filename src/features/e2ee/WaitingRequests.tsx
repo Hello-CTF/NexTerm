@@ -3,7 +3,8 @@ import { e2eeApi } from "../../ipc/e2eeApi";
 import type { E2EEProblem, E2EEWaiting } from "../../ipc/generated/types";
 import { usePolling } from "../../app/usePolling";
 import { describeError } from "../../ui/errorText";
-import { t } from "../../i18n";
+import { t, translateMessage } from "../../i18n";
+import { joinStats } from "../../ui/listText";
 import { ProblemNotice } from "./parts";
 
 const POLL_MS = 5000;
@@ -14,13 +15,28 @@ export function isShown(element: Element | null): boolean {
   return typeof element.checkVisibility === "function" ? element.checkVisibility() : true;
 }
 
+/** The name the new device gave itself. Nobody checked it, and older servers do not pass it on. */
+type Waiting = E2EEWaiting & { label?: string };
+
+function waitingTime(request: Waiting): string | null {
+  const minutes = Math.floor((Date.now() - request.createdAt) / 60_000);
+  // The clock of the server may differ; a time that cannot be right is left out.
+  if (!request.createdAt || minutes < -1 || minutes > 60) return null;
+  return minutes < 1 ? t("waiting for less than a minute") : t("waiting for {n} min", { n: minutes });
+}
+
+/** What the list calls a request in its buttons. */
+function requestName(request: Waiting): string {
+  return request.label || translateMessage(request.name) || t("Unnamed device");
+}
+
 /**
  * The devices that wait for a short code. The name and address are what the sign-in said and prove nothing, so picking
  * one only starts the comparison of the codes.
  */
 export function WaitingRequests({ onPick }: { onPick: (request: E2EEWaiting) => void }) {
   const root = useRef<HTMLDivElement>(null);
-  const [requests, setRequests] = useState<E2EEWaiting[]>([]);
+  const [requests, setRequests] = useState<Waiting[]>([]);
   const [problem, setProblem] = useState<E2EEProblem | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [refusing, setRefusing] = useState<string | null>(null);
@@ -66,14 +82,16 @@ export function WaitingRequests({ onPick }: { onPick: (request: E2EEWaiting) => 
             {requests.map((request) => (
               <li key={request.id} className="nx-e2ee-device">
                 <div className="nx-e2ee-device-main">
-                  <div className="font-medium text-neutral-100">{request.name || t("Unnamed device")}</div>
-                  <div className="nx-hint">{t("Address {origin}", { origin: request.origin })}</div>
+                  <div className="font-medium text-neutral-100">{request.label ? t("Calls itself \"{name}\"", { name: request.label }) : requestName(request)}</div>
+                  <div className="nx-hint">
+                    {joinStats([request.label ? translateMessage(request.name) : "", t("Address {origin}", { origin: request.origin }), waitingTime(request) ?? ""].filter(Boolean))}
+                  </div>
                 </div>
                 <div className="flex gap-2">
-                  <button type="button" className="nx-btn nx-btn-ghost nx-btn-sm" disabled={refusing !== null} aria-label={t("Refuse {name}", { name: request.name || t("Unnamed device") })} onClick={() => void refuse(request)}>
+                  <button type="button" className="nx-btn nx-btn-ghost nx-btn-sm" disabled={refusing !== null} aria-label={t("Refuse {name}", { name: requestName(request) })} onClick={() => void refuse(request)}>
                     {t("Refuse")}
                   </button>
-                  <button type="button" className="nx-btn nx-btn-outline nx-btn-sm" disabled={refusing !== null} aria-label={t("Continue with {name}", { name: request.name || t("Unnamed device") })} onClick={() => onPick(request)}>
+                  <button type="button" className="nx-btn nx-btn-outline nx-btn-sm" disabled={refusing !== null} aria-label={t("Continue with {name}", { name: requestName(request) })} onClick={() => onPick(request)}>
                     {t("Continue…")}
                   </button>
                 </div>

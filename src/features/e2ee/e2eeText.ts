@@ -10,8 +10,8 @@ export interface EncryptionStateText {
   text: string;
   /** What the user can do now. */
   next: string;
-  /** This device can ask to be approved. */
-  join?: boolean;
+  /** This device can ask to be approved: at once, or only after the user confirmed the change of the account. */
+  join?: "yes" | "ask";
 }
 
 const KEPT = t("The data on this device is kept.");
@@ -27,22 +27,22 @@ const STATES: Record<SyncEncryptionState, EncryptionStateText> = {
     badge: t("Approval needed"),
     tone: "amber",
     text: t("This account is end-to-end encrypted, and this device cannot read its data yet. Sync has not started."),
-    next: t("Approve this device with another device that already syncs, or type the account key."),
-    join: true,
+    next: t("Have another device that already syncs approve this one, or type the account key."),
+    join: "yes",
   },
   removed: {
     badge: t("Removed"),
     tone: "red",
     text: t("This device was removed from the encrypted account, so it no longer syncs."),
     next: t("If you still want to use it here, have it approved again. If you did not remove it, check the device list on another device."),
-    join: true,
+    join: "yes",
   },
   switched_elsewhere: {
-    badge: t("Approval needed"),
-    tone: "amber",
+    badge: t("Sync stopped"),
+    tone: "red",
     text: t("The server shows this account as encrypted with the keys of another device. Sync has stopped."),
-    next: t("If you turned encryption on there, have this device approved by it. If you did not, the server may be wrong: keep the keys on this device and ask whoever runs the server."),
-    join: true,
+    next: t("Did you turn on encryption on another device? If not, the server may be wrong: keep the keys on this device and ask whoever runs the server."),
+    join: "ask",
   },
   rollback: {
     badge: t("Sync stopped"),
@@ -53,8 +53,8 @@ const STATES: Record<SyncEncryptionState, EncryptionStateText> = {
   restored: {
     badge: t("Sync stopped"),
     tone: "amber",
-    text: t("The server shows an older or different copy of your data than this device has already seen. This happens after a backup was restored, but also when someone tampers with the server."),
-    next: t("Ask whoever runs the server whether a backup was restored. If not, change your sign-in password and stop using this server."),
+    text: t("The server shows an older or different copy of your data. A restored backup looks like this, but so does tampering."),
+    next: t("Ask whoever runs the server. If no backup was restored, change your sign-in password and stop using this server."),
   },
   downgraded: {
     badge: t("Sync stopped"),
@@ -83,8 +83,8 @@ const STATES: Record<SyncEncryptionState, EncryptionStateText> = {
   unconfirmed_ordinary: {
     badge: t("Not encrypted"),
     tone: "amber",
-    text: t("This device also holds an encrypted account, but the account you are signed in to is not encrypted: its server could read the data of this device. Nothing was sent."),
-    next: t("If this is not the account you expected, sign out and check the server address and the username."),
+    text: t("This device has the keys of an encrypted account, but this account is not encrypted. Nothing was sent, because the server could read it."),
+    next: t("If you expected the encrypted account, sign out and check the server address and the username."),
   },
   unreadable_keys: {
     badge: t("Keys damaged"),
@@ -110,14 +110,21 @@ export function encryptionStateText(state: string): EncryptionStateText {
 // Where the interface knows better than the backend what the user should do next. Every other reason shows the
 // backend's own message, which is written for the user as well.
 const REASONS: Record<string, string> = {
-  already_added: t("The new device had already been added to your account when you cancelled."),
   busy: t("Another approval is still open on this device. Finish it or cancel it first."),
-  key_not_prepared: t("The new account key is no longer valid here, because it was not used in time or belongs to another change. Use \"Check an account key\" to see which of your saved keys counts, or start again."),
+  key_not_prepared: t("The new account key is no longer valid here, because it was not used in time or belongs to another change. Use \"Check an account key\" to see which of your saved keys is valid, or start again."),
   members_changed: t("The devices of this account have changed in the meantime. Nothing was done. Look at the new list and decide again."),
   no_request: t("This approval is no longer open. Start again."),
-  unknown_device: t("This device is not in the list of this account. Close this window and look at the list again."),
   wrong_key: t("This is not the current account key. If you have replaced it, use the newest one."),
 };
+
+// Codes of errors that say the change was refused before it was made.
+const REFUSALS = new Set(["bad_param", "forbidden", "not_found", "unsupported", "needs_confirm", "vault_locked", "vault_not_init", "decrypt", "crypto"]);
+
+/** Whether a change may have been made although its command failed: everything but a clear refusal leaves that open. */
+export function outcomeUnknown(cause: unknown): boolean {
+  const code = (cause as { code?: unknown } | null)?.code;
+  return typeof code !== "string" || !REFUSALS.has(code.toLowerCase());
+}
 
 /** A helpful sentence for an expected failure. It never contains what the user typed. */
 export function problemText(problem: E2EEProblem): string {
@@ -125,11 +132,15 @@ export function problemText(problem: E2EEProblem): string {
     const { text, next } = encryptionStateText(problem.state);
     return next ? t("{first} {second}", { first: text, second: next }) : text;
   }
+  // The backend's text speaks of two account keys, which only a change of the key has; its windows say so themselves.
+  if (problem.reason === "unconfirmed" && !problem.memberId) {
+    return t("The answer of the server was lost, so it is not known whether the change took effect. Try again to find out.");
+  }
   const own = Object.hasOwn(REASONS, problem.reason) ? REASONS[problem.reason] : "";
   return own || translateMessage(problem.message) || t("This did not work. Try again in a moment.");
 }
 
-/** Names that read the same, so that the list can point at the fingerprints. */
+/** Names that read the same, so that the list can point at the check characters. */
 export function sameNames(labels: readonly string[]): Set<string> {
   const key = (label: string) => label.normalize("NFKC").toLowerCase().replace(/\s+/g, "");
   const seen = new Map<string, number>();

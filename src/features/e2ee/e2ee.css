@@ -91,7 +91,7 @@
   letter-spacing: 0.12em;
 }
 
-.nx-e2ee-fingerprint {
+.nx-e2ee-check-chars {
   font-family: var(--font-mono);
   color: var(--nx-fg-strong);
   letter-spacing: 0.04em;
@@ -142,7 +142,7 @@
   overflow-wrap: anywhere;
 }
 
-.nx-e2ee-fingerprint-large {
+.nx-e2ee-check-chars-large {
   font-size: calc(17px * var(--nx-ui-text-factor));
 }
 .nx-e2ee-name {

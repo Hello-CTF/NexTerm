@@ -96,6 +96,45 @@ static void nxReportFold(UIViewController *vc, UIView *webView) {
 #endif
 }
 
+// While the page shows a secret, a plain view covers the window before the system takes its picture for the app switcher.
+// iOS has no way to block a screenshot. The page says so over window.webkit.messageHandlers.nextermScreenCover
+// (src/app/screenProtect.ts).
+static BOOL nxCoverWanted = NO;
+
+@interface NexTermScreenCover : NSObject <WKScriptMessageHandler>
+@end
+
+@implementation NexTermScreenCover
+- (void)userContentController:(WKUserContentController *)controller didReceiveScriptMessage:(WKScriptMessage *)message {
+    if (!message.frameInfo.mainFrame || ![message.body isKindOfClass:[NSNumber class]]) return;
+    nxCoverWanted = [message.body boolValue];
+}
+@end
+
+static void nxInstallScreenCover(UIView *webView) {
+    static char key;
+    if (![webView isKindOfClass:[WKWebView class]] || objc_getAssociatedObject(webView, &key)) return;
+    objc_setAssociatedObject(webView, &key, @YES, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    // The controller keeps the handler.
+    NexTermScreenCover *cover = [[[NexTermScreenCover alloc] init] autorelease];
+    [((WKWebView *)webView).configuration.userContentController addScriptMessageHandler:cover name:@"nextermScreenCover"];
+}
+
+static const NSInteger nxCoverTag = 0x4E58;
+
+static void nxCoverWindow(UIWindow *window) {
+    if (!nxCoverWanted || !window || [window viewWithTag:nxCoverTag]) return;
+    UIView *cover = [[[UIView alloc] initWithFrame:window.bounds] autorelease];
+    cover.tag = nxCoverTag;
+    cover.backgroundColor = window.backgroundColor;
+    cover.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
+    [window addSubview:cover];
+}
+
+static void nxUncoverWindow(UIWindow *window) {
+    [[window viewWithTag:nxCoverTag] removeFromSuperview];
+}
+
 // WailsViewController insets the WebView to the safe area, so the home-indicator
 // zone shows the raw window background. Wrap its layout to re-pin the WebView to
 // the full window; notch/gesture-bar avoidance is handled by CSS safe-area rules.
@@ -115,6 +154,7 @@ static void nxSwizzleFullScreenWebViewLayout(void) {
             UIView *webView = [vc valueForKey:@"webView"];
             if (webView) webView.frame = UIEdgeInsetsInsetRect(vc.view.bounds, UIEdgeInsetsMake(0, 0, bottom, 0));
             nxReportFold(vc, webView);
+            nxInstallScreenCover(webView);
         });
         method_setImplementation(method, replacement);
     });
@@ -177,12 +217,14 @@ static void nxOpenURLs(NSSet<UIOpenURLContext *> *contexts) {
 }
 
 - (void)sceneDidBecomeActive:(UIScene *)scene {
+    nxUncoverWindow(self.window);
     if (hasListeners(WailsEventApplicationDidBecomeActive)) {
         processApplicationEvent(WailsEventApplicationDidBecomeActive, NULL);
     }
 }
 
 - (void)sceneWillResignActive:(UIScene *)scene {
+    nxCoverWindow(self.window);
     if (hasListeners(WailsEventApplicationWillResignActive)) {
         processApplicationEvent(WailsEventApplicationWillResignActive, NULL);
     }

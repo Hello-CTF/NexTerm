@@ -1,13 +1,15 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { e2eeApi } from "../../ipc/e2eeApi";
-import type { E2EEActionResult, E2EEProblem } from "../../ipc/generated/types";
+import type { E2EEActionResult, E2EEMember, E2EEProblem } from "../../ipc/generated/types";
 import { disabledReasonProps } from "../../app/disabledReason";
 import { describeError } from "../../ui/errorText";
 import { SecretInput } from "../../ui/SecretInput";
 import { t } from "../../i18n";
+import { useScreenProtect } from "../../app/screenProtect";
 import { E2eeDialog } from "./E2eeDialog";
+import { outcomeUnknown } from "./e2eeText";
 import { NewAccountKey } from "./NewAccountKey";
-import { DeviceList, Notice, ProblemNotice, type DeviceEntry } from "./parts";
+import { DeviceList, Notice, ProblemNotice } from "./parts";
 
 /** One change of the account and what came of it. A problem leaves everything in place, so the call can be repeated. */
 function useChange() {
@@ -43,7 +45,7 @@ function useChange() {
     } catch (cause) {
       if (!live.current) return;
       setError(describeError(cause));
-      setUnsure(true);
+      if (outcomeUnknown(cause)) setUnsure(true);
     } finally {
       if (live.current) setBusy(false);
     }
@@ -52,7 +54,7 @@ function useChange() {
 }
 
 function KeepBoth() {
-  return <Notice tone="warning">{t("Keep both account keys, the old one and the new one. Try again to find out which one counts.")}</Notice>;
+  return <Notice tone="warning">{t("Keep both account keys, the old one and the new one. Try again to find out which one is valid.")}</Notice>;
 }
 
 /** Replaces the account key without removing a device. */
@@ -70,12 +72,12 @@ export function ReplaceKeyDialog({ account, onClose }: { account: string; onClos
         <button type="button" className="nx-btn nx-btn-primary" onClick={onClose}>{t("Done")}</button>
       ) : (
         <>
-          <button type="button" className="nx-btn nx-btn-ghost" disabled={change.busy} onClick={onClose}>{change.unsure ? t("Close") : t("Cancel")}</button>
           {keyId && !startOver && (
             <button type="button" className="nx-btn nx-btn-primary" disabled={change.busy} onClick={() => void change.run(() => e2eeApi.keyReplace(keyId), () => setDone(true))}>
               {change.busy ? t("Working…") : change.problem || change.error ? t("Try again") : t("Replace the account key")}
             </button>
           )}
+          <button type="button" className="nx-btn nx-btn-ghost" disabled={change.busy} onClick={onClose}>{change.unsure ? t("Close") : t("Cancel")}</button>
         </>
       )}
     >
@@ -98,6 +100,7 @@ export function CheckKeyDialog({ onClose }: { onClose: () => void }) {
   const [typed, setTyped] = useState("");
   const [current, setCurrent] = useState<boolean | null>(null);
   const change = useChange();
+  useScreenProtect(typed !== "");
   const check = () =>
     void change.run(async () => {
       const result = await e2eeApi.keyCheck(typed);
@@ -114,10 +117,10 @@ export function CheckKeyDialog({ onClose }: { onClose: () => void }) {
       onClose={onClose}
       footer={
         <>
-          <button type="button" className="nx-btn nx-btn-ghost" onClick={onClose}>{t("Close")}</button>
           <button type="submit" form={`${id}-form`} className="nx-btn nx-btn-primary" {...disabledReasonProps(typed.trim() !== "" && !change.busy, change.busy ? t("Working…") : t("Type the account key first."))}>
             {change.busy ? t("Working…") : t("Check")}
           </button>
+          <button type="button" className="nx-btn nx-btn-ghost" onClick={onClose}>{t("Close")}</button>
         </>
       }
     >
@@ -141,11 +144,13 @@ export function CheckKeyDialog({ onClose }: { onClose: () => void }) {
 }
 
 /** Removes another device: a lost one together with a new account key, or one the user still has and retires. */
-export function RemoveDeviceDialog({ account, memberId, members: seen, onChangePassword, onClose }: {
+export function RemoveDeviceDialog({ account, memberId, members: seen, onReplaceKey, onChangePassword, onClose }: {
   account: string;
   memberId: string;
   /** The devices on screen when the user chose this one. */
-  members: readonly DeviceEntry[];
+  members: readonly E2EEMember[];
+  /** Shuts out a device that the list does not show, so that it cannot be removed by itself. */
+  onReplaceKey: () => void;
   onChangePassword: () => void;
   onClose: () => void;
 }) {
@@ -156,12 +161,15 @@ export function RemoveDeviceDialog({ account, memberId, members: seen, onChangeP
   // Set when the list has to be read again before the user can decide.
   const [listStale, setListStale] = useState(!seen.some((member) => member.id === memberId));
   const [listProblem, setListProblem] = useState<{ problem?: E2EEProblem | null; error?: string } | null>(null);
+  // Set after the list changed under the user: the devices on screen have to be confirmed before the next try.
+  const [review, setReview] = useState<"known" | "open" | null>(null);
+  const [hidden, setHidden] = useState(false);
   const [lost, setLost] = useState(true);
   const [chosen, setChosen] = useState(false);
   const [keyId, setKeyId] = useState<string | null>(null);
   const [done, setDone] = useState(false);
   const member = members.find((item) => item.id === memberId);
-  const name = member?.label ?? t("Unnamed device");
+  const name = member?.label ?? "";
 
   const reload = async () => {
     setListProblem(null);
@@ -173,6 +181,7 @@ export function RemoveDeviceDialog({ account, memberId, members: seen, onChangeP
       setFresh(new Set(before.size ? result.members.filter((item) => !before.has(item.id)).map((item) => item.id) : []));
       setMembers(result.members);
       setListStale(false);
+      setHidden(!result.members.some((item) => item.id === memberId));
     } catch (cause) {
       if (change.live.current) setListProblem({ error: describeError(cause) });
     }
@@ -190,14 +199,16 @@ export function RemoveDeviceDialog({ account, memberId, members: seen, onChangeP
       () => setDone(true),
       async (problem) => {
         if (problem.reason === "key_not_prepared") setKeyId(null);
+        if (problem.reason === "unknown_device") setHidden(true);
         if (problem.reason !== "members_changed") return;
+        setReview("open");
         setListStale(true);
         await reload();
       },
     );
 
   const ready = chosen && (!lost || keyId !== null);
-  const step = done ? "done" : !chosen ? "choose" : ready ? "confirm" : "key";
+  const step = done ? "done" : hidden ? "hidden" : !member ? "reading" : !chosen ? "choose" : ready ? "confirm" : "key";
   return (
     <E2eeDialog
       title={t("Remove a device")}
@@ -205,24 +216,32 @@ export function RemoveDeviceDialog({ account, memberId, members: seen, onChangeP
       onClose={change.busy ? null : onClose}
       footer={done ? (
         <>
-          {lost && <button type="button" className="nx-btn nx-btn-outline" onClick={onClose}>{t("Later")}</button>}
           <button type="button" className="nx-btn nx-btn-primary" onClick={lost ? onChangePassword : onClose}>{lost ? t("Change the sign-in password") : t("Done")}</button>
+          {lost && <button type="button" className="nx-btn nx-btn-ghost" onClick={onClose}>{t("Later")}</button>}
         </>
       ) : (
         <>
-          <button type="button" className="nx-btn nx-btn-ghost" disabled={change.busy} onClick={onClose}>{change.unsure ? t("Close") : t("Cancel")}</button>
-          {!chosen && <button type="button" className="nx-btn nx-btn-primary" onClick={() => setChosen(true)}>{t("Continue")}</button>}
-          {ready && (listStale ? (
+          {hidden ? (
+            <button type="button" className="nx-btn nx-btn-primary" onClick={onReplaceKey}>{t("Replace the account key…")}</button>
+          ) : (listStale || !member) && (ready || !member) ? (
             <button type="button" className="nx-btn nx-btn-outline" disabled={change.busy} onClick={() => void reload()}>{t("Load the list again")}</button>
-          ) : (
-            <button type="button" className="nx-btn nx-btn-danger" disabled={change.busy} onClick={remove}>
+          ) : !chosen ? (
+            <button type="button" className="nx-btn nx-btn-primary" onClick={() => setChosen(true)}>{t("Continue")}</button>
+          ) : ready && (
+            <button
+              type="button"
+              className="nx-btn nx-btn-danger"
+              onClick={remove}
+              {...disabledReasonProps(!change.busy && review !== "open", change.busy ? t("Working…") : t("Look at the new list first."))}
+            >
               {change.busy ? t("Working…") : change.problem || change.error ? t("Try again") : t("Remove \"{name}\"", { name })}
             </button>
-          ))}
+          )}
+          <button type="button" className="nx-btn nx-btn-ghost" disabled={change.busy} onClick={onClose}>{change.unsure ? t("Close") : t("Cancel")}</button>
         </>
       )}
     >
-      <ProblemNotice problem={change.problem} error={change.error} />
+      <ProblemNotice problem={hidden ? null : change.problem} error={change.error} />
       <ProblemNotice problem={listProblem?.problem} error={listProblem?.error} />
       {change.unsure && lost && <KeepBoth />}
       {done ? (
@@ -231,12 +250,24 @@ export function RemoveDeviceDialog({ account, memberId, members: seen, onChangeP
           <p>{t("It keeps what it had already received.")}</p>
           {lost && (
             <>
+              {review !== null && <Notice tone="warning">{t("A lost device may have added others. Remove every device you do not know, too.")}</Notice>}
               <p>{t("Now change your sign-in password. It may be saved on the lost device, and whoever knows it can sign in again, although without reading your data.")}</p>
               <p>{t("The new account key is valid. The old one no longer works; delete your copies of it.")}</p>
               <p className="nx-hint">{t("If someone could open the device, also replace the passwords and keys of your hosts.")}</p>
             </>
           )}
         </>
+      ) : hidden ? (
+        <>
+          <Notice tone="warning">
+            {seen.some((item) => item.id === memberId)
+              ? t("This device is no longer in the device list of the account. Another of your devices may have removed it.")
+              : t("This device is not in the device list of the account, so it cannot be removed on its own.")}
+          </Notice>
+          <p>{t("A server can also hide a device from the list. Replacing the account key shuts such a device out of new data.")}</p>
+        </>
+      ) : !member ? (
+        <p className="nx-hint" role="status">{listProblem ? t("The device list could not be read.") : t("Reading the devices…")}</p>
       ) : !chosen ? (
         <fieldset className="flex flex-col gap-2">
           <legend className="mb-2">{t("What happened to \"{name}\"?", { name })}</legend>
@@ -260,12 +291,16 @@ export function RemoveDeviceDialog({ account, memberId, members: seen, onChangeP
       ) : (
         <>
           <p>{lost ? t("\"{name}\" is removed and the new account key becomes valid in one step.", { name }) : t("\"{name}\" is removed. The account key stays the same.", { name })}</p>
-          {member && <p className="nx-hint">{t("Fingerprint")} <span className="nx-e2ee-fingerprint">{member.fingerprint}</span></p>}
-          {(fresh.size > 0 || listStale || change.problem?.reason === "members_changed") && (
+          <p className="nx-hint">{t("Check characters")} <span className="nx-e2ee-check-chars">{member.fingerprint}</span></p>
+          {review !== null && (
             <>
               <p>{t("These are the devices of your account now:")}</p>
               <DeviceList members={members} isNew={(item) => fresh.has(item.id)} />
-              {fresh.size > 0 && <p className="nx-hint text-amber-300">{t("A lost device may have added others. Remove every device you do not know, too.")}</p>}
+              {lost && <p className="nx-hint text-amber-300">{t("A lost device may have added others. Remove every device you do not know, too.")}</p>}
+              <label className="flex items-start gap-2">
+                <input type="checkbox" className="mt-1 h-4 w-4 shrink-0" checked={review === "known"} disabled={change.busy || listStale} onChange={(event) => setReview(event.target.checked ? "known" : "open")} />
+                <span>{t("I have looked at this list.")}</span>
+              </label>
             </>
           )}
         </>
