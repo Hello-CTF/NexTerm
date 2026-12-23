@@ -24,6 +24,8 @@ import (
 type localDiskHost struct {
 	spawnProcessHost
 	beforeRun  func(command string)
+	midUpload  func()        // runs after the first bytes of an upload
+	lockAge    time.Duration // backdates the locks this host creates
 	lockMkdirs atomic.Int32
 }
 
@@ -42,9 +44,22 @@ func (h *localDiskHost) Exists(_ context.Context, path string) (bool, error) {
 	return err == nil, err
 }
 
+func (h *localDiskHost) ModTime(_ context.Context, path string) (time.Time, error) {
+	info, err := os.Stat(path)
+	if err != nil {
+		return time.Time{}, err
+	}
+	return info.ModTime(), nil
+}
+
 func (h *localDiskHost) Mkdir(_ context.Context, path string) error {
 	if strings.HasSuffix(path, ".install") {
 		h.lockMkdirs.Add(1)
+		if err := os.Mkdir(path, 0o700); err != nil {
+			return err
+		}
+		created := time.Now().Add(-h.lockAge)
+		return os.Chtimes(path, created, created)
 	}
 	return os.Mkdir(path, 0o700)
 }
@@ -57,6 +72,12 @@ func (h *localDiskHost) Upload(_ context.Context, from, to string) (int64, error
 	data, err := os.ReadFile(from)
 	if err != nil {
 		return 0, err
+	}
+	if h.midUpload != nil {
+		if err := os.WriteFile(to, data[:10], 0o600); err != nil {
+			return 0, err
+		}
+		h.midUpload()
 	}
 	return int64(len(data)), os.WriteFile(to, data, 0o600)
 }
@@ -194,6 +215,107 @@ func TestInstallLeavesARunningInstallAlone(t *testing.T) {
 	}
 }
 
+func TestInstallTakesOverALockWhoseUploadNeverBegan(t *testing.T) {
+	install := newLockedInstall(t, 10)
+	if err := os.Remove(install.partial); err != nil {
+		t.Fatal(err)
+	}
+	if err := install.stage(t, install.host, 20*time.Second); err != nil {
+		t.Fatalf("install after one that ended before its upload: %v", err)
+	}
+	install.assertNoLeftovers(t)
+}
+
+func TestInstallWaitsWhileTheInstalledHelperMayBeVerified(t *testing.T) {
+	install := newLockedInstall(t, 10)
+	helper := filepath.Join(filepath.Dir(install.lock), "nexterm-helper-"+install.source.Digest)
+	if err := os.Rename(install.partial, helper); err != nil {
+		t.Fatal(err)
+	}
+	if err := install.stage(t, install.host, 2*time.Second); !errors.Is(err, context.DeadlineExceeded) {
+		t.Fatalf("install beside one that verifies the helper = %v, want it to wait", err)
+	}
+	if _, err := os.Stat(install.lock); err != nil {
+		t.Fatalf("a running install lost its lock: %v", err)
+	}
+}
+
+// The listing travels inside a quoted string through the account's own shell, and csh allows no line break there.
+func TestInstallTakeoverCommandsAreSingleLines(t *testing.T) {
+	install := newLockedInstall(t, 10)
+	install.host.beforeRun = func(command string) {
+		if strings.Contains(command, "\n") {
+			t.Errorf("command has a line break: %q", command)
+		}
+	}
+	if err := install.stage(t, install.host, 20*time.Second); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestAStalledInstallKeepsTheLockOfItsSuccessor(t *testing.T) {
+	install := newLockedInstall(t, 10)
+	for _, path := range []string{install.partial, install.lock} {
+		if err := os.Remove(path); err != nil {
+			t.Fatal(err)
+		}
+	}
+	pausing := func() (host *localDiskHost, entered, resume chan struct{}) {
+		entered, resume = make(chan struct{}), make(chan struct{})
+		host = &localDiskHost{spawnProcessHost: spawnProcessHost{fakeHost: &fakeHost{}}}
+		host.midUpload = func() {
+			close(entered)
+			<-resume
+		}
+		return host, entered, resume
+	}
+	await := func(what string, done <-chan struct{}) {
+		t.Helper()
+		select {
+		case <-done:
+		case <-time.After(20 * time.Second):
+			t.Fatalf("%s did not happen", what)
+		}
+	}
+	stalled, stalledEntered, stalledResume := pausing()
+	// A real takeover comes minutes after the lock was created.
+	stalled.lockAge = 5 * time.Minute
+	successor, successorEntered, successorResume := pausing()
+	stalledDone, successorErr := make(chan struct{}), make(chan error, 1)
+	go func() {
+		defer close(stalledDone)
+		_ = install.stage(t, stalled, 60*time.Second)
+	}()
+	await("the first upload", stalledEntered)
+	go func() { successorErr <- install.stage(t, successor, 60*time.Second) }()
+	await("the takeover", successorEntered)
+	close(stalledResume)
+	await("the end of the stalled install", stalledDone)
+	if _, err := os.Stat(install.lock); err != nil {
+		t.Errorf("the stalled install removed the lock of its successor: %v", err)
+	}
+	close(successorResume)
+	if err := <-successorErr; err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestErrorClassLeavesHostTextOut(t *testing.T) {
+	err := helperUnavailable("install", transferError(TransferStageProbe, "/home/alice/bin/helper", remoteCommandFailure(126, "", "/home/alice: noexec")))
+	class := ErrorClass(err)
+	if strings.Contains(class, "alice") {
+		t.Fatalf("class quotes the host: %q", class)
+	}
+	for _, want := range []string{"probe", "126", ErrNoExec.Error()} {
+		if !strings.Contains(class, want) {
+			t.Fatalf("class = %q, want it to name %q", class, want)
+		}
+	}
+	if class := ErrorClass(errors.New("/home/alice")); strings.Contains(class, "alice") {
+		t.Fatalf("class of an unknown error quotes it: %q", class)
+	}
+}
+
 func TestInstallPollsAHeldLockSlowly(t *testing.T) {
 	install := newLockedInstall(t, 1<<20)
 	if err := install.stage(t, install.host, 1200*time.Millisecond); !errors.Is(err, context.DeadlineExceeded) {
@@ -257,8 +379,8 @@ func TestEnsureDaemonLogsWhyARunningHelperCouldNotBeUsed(t *testing.T) {
 	t.Cleanup(func() { remoteUnreachableWait = wait })
 	_, _ = h.ensure(t.Context(), false)
 	logged := output.String()
-	if !strings.Contains(logged, "nexterm-helper-old") || !strings.Contains(logged, "reported protocol") {
-		t.Fatalf("log = %q, want the binary and the probe error", logged)
+	if !strings.Contains(logged, "nexterm-helper-old") || !strings.Contains(logged, ErrProtocol.Error()) {
+		t.Fatalf("log = %q, want the binary and the class of the probe error", logged)
 	}
 	if strings.Contains(logged, h.location.target.DataRoot) || strings.Contains(logged, h.oldBinary) {
 		t.Fatalf("log names a directory of the host: %q", logged)
