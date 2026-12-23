@@ -115,7 +115,7 @@ export function viewOf(inventory: E2EEWorkspaceInventory): DataView {
 /** Why the deletion cannot be confirmed yet, or "". The server checks the same again. */
 export function deletionBlocked(inventory: E2EEWorkspaceInventory, view: DataView): string {
   if (view.groups.unknown.length > 0) return t("This version of NexTerm does not know some of the data. Update NexTerm first.");
-  if (inventory.open > 0) return t("Decide about every item first. Without a decision: {n}", { n: inventory.open });
+  if (inventory.open > 0) return t("Decide about every item first. Records without a decision: {n}", { n: inventory.open });
   return "";
 }
 

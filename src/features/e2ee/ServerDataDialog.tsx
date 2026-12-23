@@ -180,11 +180,17 @@ export function ServerDataDialog({ onClose }: { onClose: () => void }) {
     begin();
     try {
       const result = await e2eeApi.workspaceExport({ path });
-      if (result.problem) return finish({ problem: result.problem });
+      if (result.problem && !result.path) return finish({ problem: result.problem });
       // Also after the window was closed: on a phone the file only gets to its visible place here.
       const where = (await finishSave(path, name)) ?? result.path ?? "";
       takeDownloadShare(path); // The file is readable, so no button offers to pass it on.
-      const text = t("Saved to {path}, read back and compared. Items: {n}, size: {size}. The file is not encrypted.", { path: where, n: result.exported, size: formatBytes(result.bytes) });
+      if (result.problem) {
+        // The file is complete, but the server did not note it, so the deletion stays blocked.
+        const unnoted = t("The file is at {path} and is not encrypted, but its records do not count as saved. Save again before you delete the data.", { path: where });
+        if (!live.current) return pushToast("error", unnoted);
+        return finish({ problem: result.problem, text: unnoted });
+      }
+      const text = t("Saved to {path}, read back and compared. Records: {n}, size: {size}. The file is not encrypted.", { path: where, n: result.exported, size: formatBytes(result.bytes) });
       if (!live.current) return pushToast("success", text);
       finish(result.unavailable > 0 ? { tone: "warning", text: joinSentences([text, t("Could not be saved and still need a decision: {n}", { n: result.unavailable })]) } : { tone: "success", text });
     } catch (cause) {
@@ -221,7 +227,7 @@ export function ServerDataDialog({ onClose }: { onClose: () => void }) {
     if (refused) return setFailedDeletion(failure);
     // An earlier deletion can be done as well, so the digest says which one it is.
     if (now.state === "done" && now.digest === digest) return setStep("done");
-    void look({ ...failure, text: t("The server has not started to delete anything.") });
+    void look({ ...failure, text: t("The server shows no deletion. Look at the numbers again before you confirm once more.") });
   };
   const setFailedDeletion = (failure: Report) => {
     if (failure.problem && ASK_AGAIN.has(failure.problem.reason)) return setReport(failure);
@@ -299,7 +305,7 @@ export function ServerDataDialog({ onClose }: { onClose: () => void }) {
   if (step === "ended") {
     return (
       <E2eeDialog {...frame} footer={<>{again(t("Look again"))}{close}</>}>
-        <Notice tone="warning">{t("The deletion ended before everything was deleted, for example because encryption was turned off. What was deleted by then is gone; the rest is still on the server.")}</Notice>
+        <Notice tone="warning">{t("The deletion ended before everything was deleted, for example because encryption is being turned off or an administrator reset the account. What was deleted by then is gone; the rest is still on the server.")}</Notice>
       </E2eeDialog>
     );
   }
@@ -307,7 +313,7 @@ export function ServerDataDialog({ onClose }: { onClose: () => void }) {
     const left = status?.left ?? 0;
     return (
       <E2eeDialog {...frame} footer={<><button type="button" className="nx-btn nx-btn-primary" onClick={guarded(onClose)}>{t("Done")}</button><button type="button" className="nx-btn nx-btn-outline" onClick={guarded(() => void look())}>{left > 0 ? t("Look again") : t("Show what stays…")}</button></>}>
-        <Notice tone={left > 0 ? "info" : "success"}>{t("Deleted from the server: {done} of {total}", { done: status?.deleted ?? 0, total: status?.total ?? 0 })}</Notice>
+        <Notice tone={left > 0 ? "info" : "success"}>{t("Records deleted from the server: {done} of {total}", { done: status?.deleted ?? 0, total: status?.total ?? 0 })}</Notice>
         {left > 0 && <Notice tone="warning">{t("Still there, because it changed or arrived after you confirmed: {n}. Look again and decide about it.", { n: left })}</Notice>}
         <p>{t("Some data stays on the server in readable form, such as AI permissions and records of AI actions. The list of what the server holds names all of it.")}</p>
         <NobodyCan />
@@ -336,6 +342,7 @@ export function ServerDataDialog({ onClose }: { onClose: () => void }) {
       {inventory && view && (
         <>
           <p>{t("The browser stored this data before encryption was turned on. The server, and whoever runs it, can read it. Nothing is deleted before you confirm it at the end.")}</p>
+          <p className="nx-hint">{t("The numbers count records. The command history, for example, has one for each command.")}</p>
           {view.groups.unknown.length > 0 && (
             <Notice tone="warning">
               <p>{t("This version of NexTerm does not know the data below. It stays on the server, and nothing can be deleted before NexTerm is updated on this device.")}</p>
@@ -343,7 +350,7 @@ export function ServerDataDialog({ onClose }: { onClose: () => void }) {
             </Notice>
           )}
           {inventory.deletable === 0 && view.groups.unknown.length === 0 && <Notice tone="success">{t("There is nothing left that can be deleted here.")}</Notice>}
-          {view.stuck > 0 && <Notice tone="info">{t("Some items cannot be copied or saved ({n}). Look at them, and give them up only if you do not need them.", { n: view.stuck })}</Notice>}
+          {view.stuck > 0 && <Notice tone="info">{t("Some items cannot be copied or saved (records: {n}). Look at them, and give them up only if you do not need them.", { n: view.stuck })}</Notice>}
           {view.locked > 0 && <Notice tone="info">{t("Some of them are only locked ({n}): the server runs without the key of its credential vault. Ask whoever runs it to unlock the vault, then look again.", { n: view.locked })}</Notice>}
           <Section title={t("Copy into the encrypted account")} entries={view.groups.transfer} onItems={(kind, undo) => { setItems({ kind, undo }); setStep("items"); }}>
             {view.toCopy > 0 && <button type="button" className="nx-btn nx-btn-primary" onClick={guarded(() => void transfer())}>{t("Copy now ({n})", { n: view.toCopy })}</button>}
@@ -712,7 +719,7 @@ function Confirm({ frame, top, inventory, view, busy, back, onDelete }: {
       {top}
       <Notice tone="danger">{t("The server deletes this data for good. Nobody can bring it back.")}</Notice>
       <ul className="nx-e2ee-data">
-        <li>{t("Deleted from the server: {n}", { n: inventory.deletable })}</li>
+        <li>{t("Records that will be deleted from the server: {n}", { n: inventory.deletable })}</li>
         {copied > 0 && <li>{t("Of these, copied into the encrypted account: {n}", { n: copied })}</li>}
         {saved > 0 && <li>{t("Of these, only in the file you saved: {n}", { n: saved })}</li>}
         <li className={inventory.lost > 0 ? "text-amber-300" : ""}>

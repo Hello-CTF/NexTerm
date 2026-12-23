@@ -97,7 +97,7 @@ describe("the readable data on the server", () => {
   it("shows every group with its numbers and names what stays", async () => {
     await open();
     for (const part of ["Hosts: 3", "Credentials: 2", "AI conversations: 3", "Window layout of the browser: 1", "its operator can read it", "Records of AI actions: 6",
-      "complete commands and arguments", "Audit log: 40", "backups of the server", "what AI providers received", "Some items cannot be copied or saved (1)", "only locked (1)"]) expect(text()).toContain(part);
+      "complete commands and arguments", "Audit log: 40", "backups of the server", "what AI providers received", "Some items cannot be copied or saved (records: 1)", "only locked (1)"]) expect(text()).toContain(part);
     expect(button("Delete from the server…")!.disabled).toBe(true);
     expect(button("Delete from the server…")!.title).toContain("8");
     expect(mocks.api.workspaceTransfer).not.toHaveBeenCalled();
@@ -226,6 +226,17 @@ describe("the readable data on the server", () => {
     expect(mocks.toast.mock.calls[0][1]).toContain("/home/me/data.zip");
   });
 
+  it("tells of a file that was written but does not count as saved", async () => {
+    mocks.api.workspaceExport.mockResolvedValue({ path: "/home/me/data.zip", exported: 0, unavailable: 0, bytes: 9, problem: problem("offline", "No connection.") });
+    await open();
+    await press("Save to a file (3)…");
+    await press("Save without encryption…");
+    expect(mocks.finish).toHaveBeenCalledOnce();
+    expect(text()).toContain("No connection.");
+    expect(text()).toContain("The file is at /home/me/data.zip");
+    expect(text()).toContain("do not count as saved");
+  });
+
   it("does not export when no place was chosen, and names the place of a phone", async () => {
     mocks.mobile = true;
     mocks.savePath.mockResolvedValue(null);
@@ -243,7 +254,7 @@ describe("the deletion", () => {
     mocks.api.workspaceInventory.mockResolvedValue(READY);
     await open();
     await press("Delete from the server…");
-    for (const part of ["Deleted from the server: 9", "copied into the encrypted account: 4", "only in the file you saved: 3", "no copy: 2", "Credentials: 1", "Records of AI actions"]) expect(text()).toContain(part);
+    for (const part of ["Records that will be deleted from the server: 9", "copied into the encrypted account: 4", "only in the file you saved: 3", "no copy: 2", "Credentials: 1", "Records of AI actions"]) expect(text()).toContain(part);
     expect(button(DELETE)!.disabled).toBe(true);
     await tick("I still have the saved file");
     await tick("Delete the data for good, also what has no copy (2).");
@@ -323,7 +334,7 @@ describe("the deletion", () => {
     setInputValue(passwordField(), "secret");
     mocks.api.workspaceStatus.mockResolvedValue({ state: "done", digest: "earlier", total: 4, deleted: 4, left: 0 });
     await press(DELETE);
-    expect(text()).toContain("The server has not started to delete anything.");
+    expect(text()).toContain("The server shows no deletion. Look at the numbers again before you confirm once more.");
   });
 
   it("never presents an unclear state as a deletion that did not begin", async () => {
@@ -333,14 +344,14 @@ describe("the deletion", () => {
     mocks.api.workspaceStatus.mockResolvedValue(status);
     await press(DELETE);
     expect(text()).toContain("It is not known whether the deletion has started.");
-    expect(text()).not.toContain("not started to delete");
+    expect(text()).not.toContain("shows no deletion");
   });
 
-  it("says that nothing was started when the server knows of no deletion", async () => {
+  it("says so when the server knows of no deletion", async () => {
     mocks.api.workspaceDelete.mockRejectedValue(new Error("lost"));
     await toConfirm();
     await press(DELETE);
-    expect(text()).toContain("The server has not started to delete anything.");
+    expect(text()).toContain("The server shows no deletion. Look at the numbers again before you confirm once more.");
   });
 
   it("goes on after a restart, and does not call a called-off deletion done", async () => {

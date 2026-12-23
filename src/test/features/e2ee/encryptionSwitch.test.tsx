@@ -540,6 +540,25 @@ describe("turning encryption on", () => {
   });
 });
 
+describe("the readable data on the server", () => {
+  const entry = () => [...document.querySelectorAll("button")].find((item) => item.textContent === "Look at the data on the server…")!;
+
+  it("opens from the card of the encrypted account", async () => {
+    mocks.api.workspaceStatus.mockResolvedValue({ state: "", total: 0, deleted: 0, left: 0 });
+    mocks.api.workspaceInventory.mockResolvedValue({ digest: "d", entries: [], deletable: 0, lost: 0, open: 0 });
+    await mountCard("active");
+    click(entry());
+    await advance();
+    expect(dialog()!.textContent).toContain("Readable data on the server");
+  });
+
+  it("is closed while encryption is being turned off", async () => {
+    mocks.api.switchStatus.mockResolvedValue({ phase: "", started: true, disable: true });
+    await mountCard("active");
+    expect(entry().disabled).toBe(true);
+  });
+});
+
 describe("turning encryption off", () => {
   async function toRecoveryKey(): Promise<void> {
     await press("Turn off end-to-end encryption…");

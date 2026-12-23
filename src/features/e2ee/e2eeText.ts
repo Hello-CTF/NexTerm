@@ -134,6 +134,7 @@ const REASONS: Record<string, string> = {
   key_not_prepared: t("The new account key is no longer valid here, because it was not used in time or belongs to another change. Use \"Check an account key\" to see which of your saved keys is valid, or start again."),
   members_changed: t("The devices of this account have changed in the meantime. Nothing was done. Look at the new list and decide again."),
   no_request: t("This approval is no longer open. Start again."),
+  workspace_open: t("Some data on the server has no decision yet. Copy it, save it or give it up. Nothing was deleted."),
   wrong_key: t("This is not the current account key. If you have replaced it, use the newest one."),
 };
 
