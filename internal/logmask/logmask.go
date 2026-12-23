@@ -41,11 +41,6 @@ type Options struct {
 	FirstID int
 }
 
-type nameSet struct {
-	words   map[string]string // one run of letters and digits, lower case, to its kind
-	phrases []Name            // everything else, lower case
-}
-
 type Masker struct {
 	home  *regexp.Regexp
 	first int
@@ -63,47 +58,22 @@ func New(options Options) *Masker {
 	return &Masker{home: homePattern(options.Home), first: options.FirstID, ids: map[string]string{}, counts: map[string]int{}}
 }
 
-// SetNames replaces the known names. Short names and everyday technical words are ignored: masking "ssh" because an
-// asset is called that hides nothing and makes the log unreadable.
-func (m *Masker) SetNames(names []Name) {
-	set := &nameSet{words: make(map[string]string, len(names))}
-	seen := make(map[string]bool, len(names))
-	for _, name := range names {
-		value := strings.ToLower(strings.TrimSpace(name.Value))
-		if seen[value] || everydayWords[value] || utf8.RuneCountInString(value) < 2 || isASCII(value) && len(value) < 3 {
-			continue
-		}
-		seen[value] = true
-		if isASCII(value) && strings.IndexFunc(value, func(r rune) bool { return !alphanumeric(r) }) < 0 {
-			set.words[value] = name.Kind
-			continue
-		}
-		set.phrases = append(set.phrases, Name{Kind: name.Kind, Value: value})
-	}
-	m.names.Store(set)
-}
-
 // Text masks free text, typically an error.
 func (m *Masker) Text(value string) string { return m.guard(value, m.text) }
 
-// Message masks a log message. Messages are fixed English sentences, so only unmistakable patterns are replaced.
-func (m *Masker) Message(value string) string {
-	return m.guard(value, func(value string) string {
-		if !strings.ContainsAny(value, `/\.:@~`) {
-			return value
-		}
-		p := &pass{m: m, text: m.scrubHome(value)}
-		p.addresses()
-		p.absolutePaths()
-		return p.result()
-	})
-}
+// Message masks a log message. The app's own messages are fixed sentences without private values, but the output of
+// libraries arrives in messages as well.
+func (m *Masker) Message(value string) string { return m.Text(value) }
 
 // Code masks a stack dump, whose function names and source positions must stay readable.
 func (m *Masker) Code(value string) string {
 	return m.guard(value, func(value string) string {
 		lines := strings.SplitAfter(m.scrubHome(value), "\n")
 		for i, line := range lines {
+			if !stackFrame.MatchString(line) {
+				lines[i] = m.text(line) // the reason of a panic is free text
+				continue
+			}
 			if !strings.ContainsAny(line, `/\:`) && strings.Count(line, ".") < 3 {
 				continue
 			}
@@ -119,13 +89,13 @@ func (m *Masker) Code(value string) string {
 
 // Attr masks the string value of a log attribute.
 func (m *Masker) Attr(key, value string) string {
-	if vocabularyKeys[key] && vocabularyValue.MatchString(value) {
+	if vocabularyKeys[key] && vocabularyValue.MatchString(value) || key == "fqn" && qualifiedName.MatchString(value) {
 		return value
 	}
 	if codeKeys[key] {
 		return m.Code(value)
 	}
-	if kind := keyKinds[key]; kind != "" {
+	if kind := keyKinds[plainKey.Replace(strings.ToLower(key))]; kind != "" {
 		return m.guard(value, func(value string) string { return m.whole(kind, value) })
 	}
 	return m.Text(value)
@@ -139,6 +109,9 @@ func (m *Masker) whole(kind, value string) string {
 	}
 	if isPlaceholder(value) {
 		return value
+	}
+	if _, err := netip.ParseAddr(value); err == nil {
+		return m.host(value)
 	}
 	switch kind {
 	case "path":
@@ -159,10 +132,8 @@ func (m *Masker) whole(kind, value string) string {
 		}
 		return m.host(value)
 	}
-	if names := m.names.Load(); names != nil {
-		if known, ok := names.words[strings.ToLower(value)]; ok {
-			kind = known
-		}
+	if known := m.names.Load().kind(value); known != "" {
+		kind = known
 	}
 	return m.placeholder(kind, value)
 }
@@ -282,7 +253,7 @@ func (p *pass) restoreBelow(text string, limit int) string {
 
 func (m *Masker) text(value string) string {
 	names := m.names.Load()
-	if !strings.ContainsAny(value, `/\.:@~"'`) && !strings.Contains(value, " ") && !names.any(value) {
+	if !strings.ContainsAny(value, `/\.:@~"'%_ `) && !names.any(value) {
 		return value
 	}
 	if generatedID.MatchString(value) {
@@ -294,10 +265,13 @@ func (m *Masker) text(value string) string {
 	}
 	p := &pass{m: m, text: m.scrubHome(value)}
 	p.keep(placeholderPattern)
+	p.keep(fixedText)
+	p.replace(secretToken, func(match string) string { return p.named("token", match) })
 	p.times()
 	// Names come first, while they still stand on their own: "asset zeus is down" and "zeus:22" both hold one.
 	p.knownPhrases(names)
 	p.replace(urlPattern, p.url)
+	p.replace(encodedPath, func(match string) string { return p.named("path", match) })
 	p.quoted(names)
 	p.fileErrors()
 	p.addresses()
@@ -355,7 +329,7 @@ func (p *pass) ips() {
 	})
 	p.text = replaceIndexed(ipv4Pattern, p.text, func(match, before string) string {
 		// Chrome/131.0.0.0 and v1.2.3.4 are versions.
-		if last, _ := utf8.DecodeLastRuneInString(before); last == '.' || last == 'v' || alphanumeric(last) || versionPrefix.MatchString(before) {
+		if last, _ := utf8.DecodeLastRuneInString(before); last == '.' || last < utf8.RuneSelf && alphanumeric(last) || versionPrefix.MatchString(before) {
 			return match
 		}
 		if _, err := netip.ParseAddr(match); err != nil {
@@ -365,13 +339,15 @@ func (p *pass) ips() {
 	})
 }
 
+const beforeBytes = 24
+
 // replaceIndexed also passes the few bytes before a match.
 func replaceIndexed(pattern *regexp.Regexp, text string, mask func(match, before string) string) string {
 	var b strings.Builder
 	end := 0
 	for _, at := range pattern.FindAllStringIndex(text, -1) {
 		b.WriteString(text[end:at[0]])
-		b.WriteString(mask(text[at[0]:at[1]], text[max(0, at[0]-utf8.UTFMax):at[0]]))
+		b.WriteString(mask(text[at[0]:at[1]], text[max(0, at[0]-beforeBytes):at[0]]))
 		end = at[1]
 	}
 	b.WriteString(text[end:])
@@ -382,12 +358,12 @@ func replaceIndexed(pattern *regexp.Regexp, text string, mask func(match, before
 func (p *pass) quoted(names *nameSet) {
 	mask := func(inner string) string {
 		switch {
-		case inner == "", quotedWords[strings.ToLower(inner)], generatedID.MatchString(inner), digits(inner):
+		case utf8.RuneCountInString(inner) < 2, quotedWords[strings.ToLower(inner)], everydayWords[strings.ToLower(inner)], generatedID.MatchString(inner), digits(inner):
 			return p.park(inner)
 		case strings.IndexFunc(inner, func(r rune) bool { return !isParked(r) }) < 0:
 			return inner
-		case names != nil && names.words[strings.ToLower(inner)] != "":
-			return p.park(p.named(names.words[strings.ToLower(inner)], inner))
+		case names.kind(inner) != "":
+			return p.park(p.named(names.kind(inner), inner))
 		case absolutePath.MatchString(inner) && !strings.ContainsAny(inner, "\n"):
 			return p.park(p.path(inner))
 		case netipOrDomain(inner):
@@ -396,7 +372,11 @@ func (p *pass) quoted(names *nameSet) {
 		return p.park(p.named("text", inner))
 	}
 	p.text = doubleQuoted.ReplaceAllStringFunc(p.text, func(match string) string {
-		return `"` + mask(match[1:len(match)-1]) + `"`
+		inner, closed := strings.CutSuffix(match[1:], `"`)
+		if !closed { // a value that was cut off
+			return `"` + mask(inner)
+		}
+		return `"` + mask(inner) + `"`
 	})
 	p.text = otherQuoted.ReplaceAllStringFunc(p.text, func(match string) string {
 		g := otherQuoted.FindStringSubmatch(match)
@@ -477,69 +457,6 @@ func (p *pass) relativePaths() {
 	})
 }
 
-func (n *nameSet) any(value string) bool {
-	if n == nil {
-		return false
-	}
-	lower := strings.ToLower(value)
-	if _, ok := n.words[lower]; ok {
-		return true
-	}
-	for _, token := range strings.FieldsFunc(lower, func(r rune) bool { return !alphanumeric(r) }) {
-		if _, ok := n.words[token]; ok {
-			return true
-		}
-	}
-	for _, phrase := range n.phrases {
-		if strings.Contains(lower, phrase.Value) {
-			return true
-		}
-	}
-	return false
-}
-
-func (p *pass) knownPhrases(names *nameSet) {
-	if names == nil {
-		return
-	}
-	lower := strings.ToLower(p.text)
-	for _, name := range names.phrases {
-		if !strings.Contains(lower, name.Value) {
-			continue
-		}
-		pattern := regexp.MustCompile(`(?i)` + regexp.QuoteMeta(name.Value))
-		kind, wide := name.Kind, !isASCII(name.Value) // Chinese and similar text has no spaces between words
-		source := p.text
-		var b strings.Builder
-		end := 0
-		for _, at := range pattern.FindAllStringIndex(source, -1) {
-			before, _ := utf8.DecodeLastRuneInString(source[:at[0]])
-			after, _ := utf8.DecodeRuneInString(source[at[1]:])
-			if !wide && (at[0] > 0 && alphanumeric(before) || at[1] < len(source) && alphanumeric(after)) {
-				continue
-			}
-			b.WriteString(source[end:at[0]])
-			b.WriteString(p.park(p.m.placeholder(kind, name.Value)))
-			end = at[1]
-		}
-		b.WriteString(source[end:])
-		p.text = b.String()
-		lower = strings.ToLower(p.text)
-	}
-}
-
-func (p *pass) knownWords(names *nameSet) {
-	if names == nil || len(names.words) == 0 {
-		return
-	}
-	p.text = wordPattern.ReplaceAllStringFunc(p.text, func(match string) string {
-		if kind, ok := names.words[strings.ToLower(match)]; ok {
-			return p.park(p.m.placeholder(kind, match))
-		}
-		return match
-	})
-}
-
 // host keeps loopback addresses and well-known public hosts, and says whether an address is a private one.
 func (m *Masker) host(host string) string {
 	bare := strings.Trim(host, "[]")
@@ -556,12 +473,11 @@ func (m *Masker) host(host string) string {
 	if bare == "" || strings.EqualFold(bare, "localhost") || publicHosts[strings.ToLower(bare)] || isPlaceholder(bare) {
 		return host
 	}
-	if names := m.names.Load(); names != nil {
-		if kind, ok := names.words[strings.ToLower(bare)]; ok {
-			return m.placeholder(kind, bare)
-		}
+	bare = strings.TrimSuffix(bare, ".")
+	if kind := m.names.Load().kind(bare); kind != "" {
+		return m.placeholder(kind, bare)
 	}
-	return m.placeholder("host", strings.TrimSuffix(bare, "."))
+	return m.placeholder("host", bare)
 }
 
 func (m *Masker) url(match string) string {

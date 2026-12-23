@@ -1,6 +1,9 @@
 package logmask
 
 import (
+	"fmt"
+	"regexp"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -46,6 +49,9 @@ func TestTextHidesPrivateValues(t *testing.T) {
 		`resolve staging target /srv/payroll/secret (owner "", asset:device/01MAGM4JHW6HPDJBX1G6CABXFX): session not found`,
 		`db7.example.com refused the key`,
 		`copy team/payroll/secret.txt failed`,
+		`连接10.1.2.3失败`, `无法连接到203.0.113.9`, `peer tcp/10.1.2.3 lost`, `udp/203.0.113.9`, `via proxy/10.1.2.3`,
+		`copy payroll%2Fsecret%20plan.txt`, `"unclosed payroll`, `Permission denied for bob on buildhost`,
+		`eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiJwYXlyb2xsIn0.c2lnbmF0dXJl`, `Build\nBox`,
 	} {
 		out := m.Text(in)
 		for _, secret := range secrets {
@@ -74,6 +80,9 @@ func TestTextKeepsWhatDiagnosisNeeds(t *testing.T) {
 		`p2p leg: ice connectivity failed: connecting canceled by caller`,
 		`helper-f87987f4e7131f95`, `/tmp/nexterm-paste-0b9d2c1e-1111-4222-8333-444455556666`,
 		`HTTP 502`, `01MAGM4JHW6HPDJBX1G6CABXFX`, `ssh: handshake failed: EOF`, `application/json`, `i/o timeout`,
+		`Edg/131.0.0.0`, `libwebkit 2.44.1.1`, `v10.1.2.3`,
+		`read /dev/ptmx: input/output error`, `os/signal`, `net/http: aborted`, `goroutine:12 step:3 try:4 phase:2`, `state "reconnecting" to "failed"`,
+		`json: cannot unmarshal string into Go struct field Foo.bar of type int`, `invalid character 'x' looking for the beginning of a value`,
 		`read: connection reset by peer`, `write: broken pipe`, `terminal_write`, `asset:device/01MAGM4JHW6HPDJBX1G6CABXFX`,
 	} {
 		if out := m.Text(in); out != in {
@@ -97,6 +106,9 @@ func TestPlaceholdersAreStableAndSayWhatTheyReplace(t *testing.T) {
 	first, second := m.Text(`open /srv/Build Box a/x.txt: denied`), m.Text(`open /srv/生产库 a/x.txt: denied`)
 	if first == second {
 		t.Fatalf("two folders became one: %q", first)
+	}
+	if got := m.Text(`tcp/10.1.2.3, route 10.1.2.4/24`); got != `tcp/<lan-ip-1>, route <lan-ip-2>/24` {
+		t.Fatalf("got %q", got)
 	}
 	if again := m.Text(`dial <lan-ip-1>:22`); again != `dial <lan-ip-1>:22` {
 		t.Fatalf("placeholder was masked again: %q", again)
@@ -122,6 +134,11 @@ func TestAttrMasksWholeValuesByKey(t *testing.T) {
 		{"path", "/assets/index-DwFx1a2b.js", "/assets/index-DwFx1a2b.js"},
 		{"cmd", "terminal_write", "terminal_write"},
 		{"cmd", "open /srv/payroll", "open /<name-2>/<name-3>"},
+		{"state", "db7.example.com", "<host-2>"},
+		{"code", "db7.example.com", "<host-2>"},
+		{"fqn", "main.Service.Call", "main.Service.Call"},
+		{"remote_addr", "buildbox:22", "<host-1>:22"},
+		{"hostName", "buildbox", "<host-1>"},
 	} {
 		if got := m.Attr(c[0], c[1]); got != c[2] {
 			t.Errorf("%s=%q became %q, want %q", c[0], c[1], got, c[2])
@@ -131,8 +148,19 @@ func TestAttrMasksWholeValuesByKey(t *testing.T) {
 
 func TestMessageAndCodeStayReadable(t *testing.T) {
 	m := testMasker()
-	if in := "wails: Binding call complete: a/b name is ready"; m.Message(in) != in {
+	if in := "AI history summary failed; this run trims earlier content instead"; m.Message(in) != in {
 		t.Errorf("message changed: %q", m.Message(in))
+	}
+	// The output of libraries arrives as a message.
+	for _, in := range []string{"http: proxy error: dial tcp: lookup db7.example.com: no such host", "http: proxy error: dial tcp: lookup buildhost: no such host",
+		`cannot open "Build Box"`, "zeus is gone"} {
+		if got := strings.ToLower(m.Message(in)); strings.Contains(got, "example") || strings.Contains(got, "build") || strings.Contains(got, "zeus") {
+			t.Errorf("message leaks: %q", got)
+		}
+	}
+	if got := m.Attr("stack", "panic: open Build Box as bob@example.com via db7.example.com\n\ngoroutine 1 [running]:\nmain.main()\n"); !strings.HasSuffix(got, "\n\ngoroutine 1 [running]:\nmain.main()\n") ||
+		strings.Contains(got, "Box") || strings.Contains(got, "example") {
+		t.Errorf("stack: %q", got)
 	}
 	if got := m.Message("connect to 203.0.113.9 as bob@example.com"); strings.Contains(got, "203.0") || strings.Contains(got, "bob") {
 		t.Errorf("message leaks: %q", got)
@@ -234,5 +262,70 @@ func BenchmarkLongValue(b *testing.B) {
 	b.SetBytes(int64(len(value)))
 	for b.Loop() {
 		m.Text(value)
+	}
+}
+
+func TestTheLongestKnownNameWins(t *testing.T) {
+	m := New(Options{})
+	m.SetNames([]Name{{"asset", "acme-bank"}, {"asset", "acme-bank-payroll"}, {"asset", "生产"}, {"asset", "生产支付库"},
+		{"host", "acme.example"}, {"asset", "Büro"}, {"host", "buildbox"}, {"asset", "peer"}, {"host", "[zeus.test]:2222"}, {"host", "10.1.2.3"}})
+	for in, want := range map[string]string{
+		"login to acme-bank-payroll failed": "login to <asset-1> failed",
+		"acme-bank":                         "<asset-2>",
+		"生产支付库 失败":                          "<asset-3> 失败",
+		"BÜRO x":                            "<asset-4> x",
+		// The rest of a host name around a known host would tell as much as the host.
+		"payroll.acme.example down":              "<host-1> down",
+		"https://payroll.acme.example/":          "https://<host-1>/",
+		"lookup payroll.acme.example: no":        "lookup <host-1>: no",
+		"bob@payroll.acme.example":               "<user-1>@<host-1>",
+		"backup-buildbox.corp is gone":           "<host-2> is gone",
+		"zeus.test:2222":                         "<host-3>:2222",
+		"connection reset by peer":               "connection reset by peer",
+		"dial 10.1.2.3:22":                       "dial <lan-ip-1>:22",
+		"acme-bankers and xacme.example remain ": "acme-bankers and <host-4> remain ",
+	} {
+		out := m.Text(in)
+		if number := regexp.MustCompile(`-\d+>`); number.ReplaceAllString(out, "-N>") != number.ReplaceAllString(want, "-N>") {
+			t.Errorf("%q became %q, want %q", in, out, want)
+		}
+	}
+	if whole, attr := m.Text("payroll.acme.example"), m.Attr("host", "payroll.acme.example"); whole != attr {
+		t.Errorf("text %q, attribute %q", whole, attr)
+	}
+}
+
+func TestFoldKeepsPositions(t *testing.T) {
+	for _, in := range []string{"İstanbul K\xff\xfeÀ\nẞ", "生产 ABC\t", ""} {
+		if out := fold(in); len(out) != len(in) {
+			t.Errorf("%q became %q", in, out)
+		}
+	}
+}
+
+func TestALaterTimeOrLevelIsMasked(t *testing.T) {
+	m := testMasker()
+	if got := m.LogLine(`time=2026-01-02T03:04:05Z level=INFO msg=a time=zeus level=db7.example.com`); got != `time=2026-01-02T03:04:05Z level=INFO msg=a time=<asset-1> level=<host-1>` {
+		t.Fatal(got)
+	}
+	if got := m.LogLine(`time=zeus level=INFO msg=a`); strings.Contains(got, "zeus") {
+		t.Fatal(got)
+	}
+}
+
+// Thousands of assets must not make each log line slower.
+func BenchmarkManyNames(b *testing.B) {
+	for _, count := range []int{0, 100, 10000} {
+		b.Run(strconv.Itoa(count), func(b *testing.B) {
+			m := New(Options{})
+			names := make([]Name, 0, 2*count)
+			for i := range count {
+				names = append(names, Name{"asset", fmt.Sprintf("prod-web-%d", i)}, Name{"host", fmt.Sprintf("web%d.corp.example.com", i)})
+			}
+			m.SetNames(names)
+			for b.Loop() {
+				m.LogLine(`time=2026-01-02T03:04:05.678+08:00 level=WARN msg="session status" session=01MAGM4JHW6HPDJBX1G6CABXFX status=failed error="dial tcp 10.1.2.3:22: i/o timeout"`)
+			}
+		})
 	}
 }
