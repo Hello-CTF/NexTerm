@@ -23,11 +23,11 @@ import { ServerDataDialog } from "../../../features/e2ee/ServerDataDialog";
 import { ServerDataSection } from "../../../features/e2ee/ServerDataSection";
 
 const entry = (kind: string, fate: string, more = {}) =>
-  ({ kind, fate, undecided: false, items: 1, bytes: 10, transferred: 0, exported: 0, givenUp: 0, open: 0, unavailable: 0, ...more });
+  ({ kind, fate, undecided: false, items: 1, bytes: 10, transferred: 0, exported: 0, givenUp: 0, open: 0, unavailable: 0, locked: 0, ...more });
 const STAYS = [entry("ai_action_records", "keep", { undecided: true, items: 6 }), entry("audit_log", "keep", { items: 40 })];
 const OPEN = {
   digest: "d1", deletable: 9, lost: 1, open: 8,
-  entries: [entry("hosts", "transfer", { items: 3, open: 3 }), entry("credentials", "transfer", { items: 2, open: 2, unavailable: 1 }), entry("conversations", "export", { items: 3, open: 3 }), entry("web_layout", "lost"), ...STAYS],
+  entries: [entry("hosts", "transfer", { items: 3, open: 3 }), entry("credentials", "transfer", { items: 2, open: 2, unavailable: 1, locked: 1 }), entry("conversations", "export", { items: 3, open: 3 }), entry("web_layout", "lost"), ...STAYS],
 };
 const READY = {
   digest: "d2", deletable: 9, lost: 2, open: 0,
@@ -97,7 +97,7 @@ describe("the readable data on the server", () => {
   it("shows every group with its numbers and names what stays", async () => {
     await open();
     for (const part of ["Hosts: 3", "Credentials: 2", "AI conversations: 3", "Window layout of the browser: 1", "its operator can read it", "Records of AI actions: 6",
-      "complete commands and arguments", "Audit log: 40", "backups of the server", "what AI providers received", "Some items cannot be copied or saved (1)"]) expect(text()).toContain(part);
+      "complete commands and arguments", "Audit log: 40", "backups of the server", "what AI providers received", "Some items cannot be copied or saved (1)", "only locked (1)"]) expect(text()).toContain(part);
     expect(button("Delete from the server…")!.disabled).toBe(true);
     expect(button("Delete from the server…")!.title).toContain("8");
     expect(mocks.api.workspaceTransfer).not.toHaveBeenCalled();
@@ -167,20 +167,46 @@ describe("the readable data on the server", () => {
   });
 
   it("gives up only what is ticked, and the wide tick covers only the list it names", async () => {
-    const item = (id: string, more = {}) => ({ kind: "credentials", id, hash: `h-${id}`, name: `key ${id}`, bytes: 5, state: "open", ...more });
+    const item = (id: string, more = {}) => ({ kind: "credentials", id, hash: `h-${id}`, name: `key ${id}`, bytes: 5, records: 1, state: "open", ...more });
     mocks.api.workspaceItems.mockResolvedValueOnce({ items: [item("1", { unavailable: "secret" }), item("2", { unavailable: "locked" }), item("3")], next: "3" }).mockResolvedValue({ items: [item("4", { unavailable: "damaged" })] });
     mocks.api.workspaceGiveUp.mockResolvedValue({ givenUp: 2, changed: 0 });
     await open();
     click(dialog().querySelector('[aria-label="Give up items: Credentials"]')!);
     await advance();
     expect(dialog().querySelectorAll("input:checked")).toHaveLength(0);
-    expect(text()).toContain("After it is unlocked");
+    expect(text()).toContain("after that this item can be copied");
     await tick("that cannot be copied or saved (2)");
     await press("Show more");
     expect(mocks.api.workspaceItems).toHaveBeenLastCalledWith({ kind: "credentials", onlyOpen: true, after: "3" });
     await press("Give up (2)");
-    expect(mocks.api.workspaceGiveUp).toHaveBeenCalledExactlyOnceWith([{ kind: "credentials", id: "1", hash: "h-1" }, { kind: "credentials", id: "2", hash: "h-2" }]);
+    expect(mocks.api.workspaceGiveUp).toHaveBeenCalledExactlyOnceWith([{ kind: "credentials", id: "1", hash: "h-1" }, { kind: "credentials", id: "2", hash: "h-2" }], false);
     expect(text()).toContain("Given up: 2. Nothing is deleted yet.");
+  });
+
+  it("counts the records behind an item that stands for a whole kind", async () => {
+    mocks.api.workspaceInventory.mockResolvedValue({ ...OPEN, entries: [entry("command_history", "export", { items: 1212, open: 1212 })] });
+    mocks.api.workspaceItems.mockResolvedValue({ items: [{ kind: "command_history", id: "all", hash: "h", name: "", bytes: 5, records: 1212, state: "open" }] });
+    await open();
+    click(dialog().querySelector('[aria-label="Give up items: Command history"]')!);
+    await advance();
+    await tick("Give up: Command history");
+    expect(button("Give up (1212)")!.disabled).toBe(false);
+  });
+
+  it("takes a decision back, also when the item is on a later page", async () => {
+    const item = (id: string, state: string) => ({ kind: "credentials", id, hash: `h-${id}`, name: `key ${id}`, bytes: 5, records: 1, state });
+    mocks.api.workspaceInventory.mockResolvedValue(READY);
+    mocks.api.workspaceItems.mockResolvedValueOnce({ items: [item("1", "transferred")], next: "1" }).mockResolvedValue({ items: [item("2", "given_up")] });
+    mocks.api.workspaceGiveUp.mockResolvedValue({ givenUp: 1, changed: 0 });
+    await open();
+    click(dialog().querySelector('[aria-label="Take back items: Credentials"]')!);
+    await advance();
+    expect(mocks.api.workspaceItems).toHaveBeenLastCalledWith({ kind: "credentials", after: "1" });
+    expect(text()).not.toContain("key 1");
+    await tick("key 2");
+    await press("Take back (1)");
+    expect(mocks.api.workspaceGiveUp).toHaveBeenCalledExactlyOnceWith([{ kind: "credentials", id: "2", hash: "h-2" }], true);
+    expect(text()).toContain("Taken back: 1.");
   });
 
   it("says that the file is not encrypted and where it goes, and finishes it after the window is closed", async () => {
@@ -282,6 +308,32 @@ describe("the deletion", () => {
     mocks.api.workspaceStatus.mockResolvedValue({ state: "deleting", total: 9, deleted: 1, left: 0 });
     await press("Ask the server again");
     expect(text()).toContain("1 of 9");
+  });
+
+  it("tells its own finished deletion from an earlier one after a lost answer", async () => {
+    mocks.api.workspaceDelete.mockRejectedValue(new Error("lost"));
+    await toConfirm();
+    mocks.api.workspaceStatus.mockResolvedValue({ state: "done", digest: "d2", total: 9, deleted: 9, left: 0 });
+    await press(DELETE);
+    expect(text()).toContain("9 of 9");
+    await press("Show what stays…");
+    await press("Delete from the server…");
+    await tick("I still have the saved file");
+    await tick("Delete the data for good, also what has no copy (2).");
+    setInputValue(passwordField(), "secret");
+    mocks.api.workspaceStatus.mockResolvedValue({ state: "done", digest: "earlier", total: 4, deleted: 4, left: 0 });
+    await press(DELETE);
+    expect(text()).toContain("The server has not started to delete anything.");
+  });
+
+  it("never presents an unclear state as a deletion that did not begin", async () => {
+    const status = { state: "unknown", total: 0, deleted: 0, left: 0 };
+    mocks.api.workspaceDelete.mockResolvedValue({ ...status, problem: problem("unconfirmed") });
+    await toConfirm();
+    mocks.api.workspaceStatus.mockResolvedValue(status);
+    await press(DELETE);
+    expect(text()).toContain("It is not known whether the deletion has started.");
+    expect(text()).not.toContain("not started to delete");
   });
 
   it("says that nothing was started when the server knows of no deletion", async () => {

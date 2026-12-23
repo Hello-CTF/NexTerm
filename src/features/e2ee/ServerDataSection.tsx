@@ -23,7 +23,7 @@ export function ServerDataSection({ paused, ending, onOpen }: {
     try {
       const next = await e2eeApi.workspaceStatus();
       // An answer that does not know the state keeps the last one that did.
-      if (live.current && !next.problem) setStatus(next);
+      if (live.current && !next.problem && next.state !== "unknown") setStatus(next);
     } catch {
       // Older servers and lost connections: the window says so.
     }

@@ -9,12 +9,12 @@ import { usePolling } from "../../app/usePolling";
 import { finishSave, isNativeMobileShell, pickSavePath } from "../../ui/dialogs";
 import { describeError } from "../../ui/errorText";
 import { formatBytes, formatTime } from "../../ui/format";
-import { joinNames, joinStats, labeled } from "../../ui/listText";
+import { joinNames, joinSentences, joinStats, labeled } from "../../ui/listText";
 import { isAndroidShell, takeDownloadShare } from "../../ui/mobileDownload";
 import { t, translateMessage } from "../../i18n";
 import { E2eeDialog } from "./E2eeDialog";
 import { Notice, ProblemNotice, useGuardedPress } from "./parts";
-import { dataKindLabel, dataKindWhat, deletionBlocked, itemKey, itemRef, unavailableText, viewOf, type DataView } from "./serverData";
+import { dataKindLabel, dataKindWhat, deletionBlocked, itemKey, itemRef, recordsOf, unavailableText, viewOf, type DataView } from "./serverData";
 import { SignInAgain } from "./switchParts";
 
 type Step = "look" | "run" | "conflicts" | "items" | "export" | "confirm" | "deleting" | "ended" | "unknown" | "done";
@@ -58,7 +58,7 @@ export function ServerDataDialog({ onClose }: { onClose: () => void }) {
   const [own, setOwn] = useState(false);
   const [stopping, setStopping] = useState(false);
   const [conflicts, setConflicts] = useState<readonly E2EEWorkspaceConflict[]>([]);
-  const [kind, setKind] = useState("");
+  const [items, setItems] = useState({ kind: "", undo: false });
   const live = useRef(true);
   const pushToast = useUi((s) => s.pushToast);
 
@@ -76,6 +76,7 @@ export function ServerDataDialog({ onClose }: { onClose: () => void }) {
       if (!live.current) return;
       setStatus(now);
       if (now.problem) return setFailed({ problem: now.problem });
+      if (now.state === "unknown") return setFailed({ error: t("The server did not answer. Try again later.") });
       if (now.progress) return setStep("run");
       if (now.state === "deleting") return setStep("deleting");
       const read = await e2eeApi.workspaceInventory();
@@ -107,7 +108,7 @@ export function ServerDataDialog({ onClose }: { onClose: () => void }) {
     } else if (!now.problem) {
       // Only "done" means that everything was deleted. Turning encryption off, for example, calls a deletion off.
       if (now.state === "done") setStep("done");
-      else if (now.state !== "deleting") setStep("ended");
+      else if (now.state === "") setStep("ended");
     }
   }, { intervalMs: 1500, enabled: step === "run" || step === "deleting" });
 
@@ -185,7 +186,7 @@ export function ServerDataDialog({ onClose }: { onClose: () => void }) {
       takeDownloadShare(path); // The file is readable, so no button offers to pass it on.
       const text = t("Saved to {path}, read back and compared. Items: {n}, size: {size}. The file is not encrypted.", { path: where, n: result.exported, size: formatBytes(result.bytes) });
       if (!live.current) return pushToast("success", text);
-      finish({ tone: "success", text });
+      finish(result.unavailable > 0 ? { tone: "warning", text: joinSentences([text, t("Could not be saved and still need a decision: {n}", { n: result.unavailable })]) } : { tone: "success", text });
     } catch (cause) {
       if (!live.current) return pushToast("error", t("Export failed: {value}", { value: describeError(cause) }));
       finish({ error: describeError(cause) });
@@ -205,10 +206,10 @@ export function ServerDataDialog({ onClose }: { onClose: () => void }) {
   };
 
   /** After a failure the server is asked what it does, because the request may have arrived although its answer did not. */
-  const settleDeletion = async (failure: Report, before: string) => {
+  const settleDeletion = async (failure: Report, digest: string) => {
     const now = await e2eeApi.workspaceStatus().catch(() => null);
     if (!live.current) return;
-    if (!now || now.problem) {
+    if (!now || now.problem || now.state === "unknown") {
       // A refusal by name was made before anything was deleted; without an answer nothing is known.
       if (failure.problem && !LOST_ANSWER.has(failure.problem.reason)) return setFailedDeletion(failure);
       setReport(failure);
@@ -218,10 +219,9 @@ export function ServerDataDialog({ onClose }: { onClose: () => void }) {
     if (now.state === "deleting") return setStep("deleting");
     const refused = !!failure.problem && !LOST_ANSWER.has(failure.problem.reason);
     if (refused) return setFailedDeletion(failure);
-    if (now.state !== "done") return void look({ ...failure, text: t("The server has not started to delete anything.") });
-    // "done" is this request, unless an earlier deletion was done before.
-    if (before !== "done") return setStep("done");
-    void look({ ...failure, text: t("It is not known whether this deletion was done. Compare the numbers below.") });
+    // An earlier deletion can be done as well, so the digest says which one it is.
+    if (now.state === "done" && now.digest === digest) return setStep("done");
+    void look({ ...failure, text: t("The server has not started to delete anything.") });
   };
   const setFailedDeletion = (failure: Report) => {
     if (failure.problem && ASK_AGAIN.has(failure.problem.reason)) return setReport(failure);
@@ -229,17 +229,16 @@ export function ServerDataDialog({ onClose }: { onClose: () => void }) {
   };
 
   const remove = async (seen: E2EEWorkspaceInventory, password: string, code: string) => {
-    const before = status?.state ?? "";
     setBusy(true);
     setReport(null);
     try {
       const result = await e2eeApi.workspaceDelete({ digest: seen.digest, deletable: seen.deletable, lost: seen.lost, password, ...(code.trim() ? { code: code.trim() } : {}) });
       if (!live.current) return;
-      if (result.problem) return await settleDeletion({ problem: result.problem }, before);
+      if (result.problem) return await settleDeletion({ problem: result.problem }, seen.digest);
       setStatus(result);
       setStep(result.state === "done" ? "done" : "deleting");
     } catch (cause) {
-      if (live.current) await settleDeletion({ error: describeError(cause) }, before);
+      if (live.current) await settleDeletion({ error: describeError(cause) }, seen.digest);
     } finally {
       if (live.current) setBusy(false);
     }
@@ -254,7 +253,7 @@ export function ServerDataDialog({ onClose }: { onClose: () => void }) {
   const frame = { title: t("Readable data on the server"), step, onClose };
 
   if (step === "conflicts") return <Conflicts key={conflicts.map(itemKey).join()} frame={frame} top={top} items={conflicts} onLater={() => void look()} onApply={(keep, take) => void settleConflicts(keep, take)} />;
-  if (step === "items") return <GiveUp frame={frame} kind={kind} onBack={() => void look()} onDone={(last) => void look(last)} />;
+  if (step === "items") return <GiveUp frame={frame} kind={items.kind} undo={items.undo} onBack={() => void look()} onDone={(last) => void look(last)} />;
   if (step === "confirm" && inventory && view) return <Confirm key={inventory.digest} frame={frame} top={top} inventory={inventory} view={view} busy={busy} back={back} onDelete={(password, code) => void remove(inventory, password, code)} />;
 
   if (step === "export" && view) {
@@ -345,10 +344,11 @@ export function ServerDataDialog({ onClose }: { onClose: () => void }) {
           )}
           {inventory.deletable === 0 && view.groups.unknown.length === 0 && <Notice tone="success">{t("There is nothing left that can be deleted here.")}</Notice>}
           {view.stuck > 0 && <Notice tone="info">{t("Some items cannot be copied or saved ({n}). Look at them, and give them up only if you do not need them.", { n: view.stuck })}</Notice>}
-          <Section title={t("Copy into the encrypted account")} entries={view.groups.transfer} onDecide={(name) => { setKind(name); setStep("items"); }}>
+          {view.locked > 0 && <Notice tone="info">{t("Some of them are only locked ({n}): the server runs without the key of its credential vault. Ask whoever runs it to unlock the vault, then look again.", { n: view.locked })}</Notice>}
+          <Section title={t("Copy into the encrypted account")} entries={view.groups.transfer} onItems={(kind, undo) => { setItems({ kind, undo }); setStep("items"); }}>
             {view.toCopy > 0 && <button type="button" className="nx-btn nx-btn-primary" onClick={guarded(() => void transfer())}>{t("Copy now ({n})", { n: view.toCopy })}</button>}
           </Section>
-          <Section title={t("Save to a file")} hint={t("The encrypted account has no place for these. You can keep them in a file.")} entries={view.groups.export} onDecide={(name) => { setKind(name); setStep("items"); }}>
+          <Section title={t("Save to a file")} hint={t("The encrypted account has no place for these. You can keep them in a file.")} entries={view.groups.export} onItems={(kind, undo) => { setItems({ kind, undo }); setStep("items"); }}>
             {view.toSave > 0 && <button type="button" className="nx-btn nx-btn-outline" onClick={guarded(() => { setReport(null); setStep("export"); })}>{t("Save to a file ({n})…", { n: view.toSave })}</button>}
           </Section>
           {view.groups.lost.length > 0 && (
@@ -418,7 +418,7 @@ function Lines({ entries, count = (entry) => entry.items }: { entries: readonly 
   );
 }
 
-function Section({ title, hint, entries, onDecide, children }: { title: string; hint?: string; entries: readonly E2EEWorkspaceEntry[]; onDecide: (kind: string) => void; children: ReactNode }) {
+function Section({ title, hint, entries, onItems, children }: { title: string; hint?: string; entries: readonly E2EEWorkspaceEntry[]; onItems: (kind: string, undo: boolean) => void; children: ReactNode }) {
   if (entries.length === 0) return null;
   return (
     <section className="flex flex-col items-start gap-1.5">
@@ -440,7 +440,8 @@ function Section({ title, hint, entries, onDecide, children }: { title: string; 
                 <span className="nx-hint block">{joinStats(stats)}</span>
                 {(entry.partial ?? []).map((part) => <span key={part} className="nx-hint block">{t("Not copied: {what}", { what: translateMessage(part) })}</span>)}
               </span>
-              {entry.open > 0 && <button type="button" className="nx-btn nx-btn-ghost nx-btn-sm" aria-label={t("Give up items: {kind}", { kind: dataKindLabel(entry.kind) })} onClick={() => onDecide(entry.kind)}>{t("Give up…")}</button>}
+              {entry.open > 0 && <button type="button" className="nx-btn nx-btn-ghost nx-btn-sm" aria-label={t("Give up items: {kind}", { kind: dataKindLabel(entry.kind) })} onClick={() => onItems(entry.kind, false)}>{t("Give up…")}</button>}
+              {entry.givenUp > 0 && <button type="button" className="nx-btn nx-btn-ghost nx-btn-sm" aria-label={t("Take back items: {kind}", { kind: dataKindLabel(entry.kind) })} onClick={() => onItems(entry.kind, true)}>{t("Take back…")}</button>}
             </li>
           );
         })}
@@ -534,8 +535,11 @@ function Conflicts({ frame, top, items, onLater, onApply }: {
   );
 }
 
-/** The items of one kind without a decision. Each needs its own tick, or the one that names the list it stands above. */
-function GiveUp({ frame, kind, onBack, onDone }: { frame: Frame; kind: string; onBack: () => void; onDone: (report: Report) => void }) {
+/**
+ * The items of one kind without a decision, or with `undo` those that were given up. Each needs its own tick, or the one
+ * that names the list it stands above.
+ */
+function GiveUp({ frame, kind, undo, onBack, onDone }: { frame: Frame; kind: string; undo: boolean; onBack: () => void; onDone: (report: Report) => void }) {
   const [items, setItems] = useState<readonly E2EEWorkspaceItem[]>([]);
   const [next, setNext] = useState<string | null>(null);
   const [given, setGiven] = useState<ReadonlySet<string>>(new Set());
@@ -544,17 +548,24 @@ function GiveUp({ frame, kind, onBack, onDone }: { frame: Frame; kind: string; o
   const live = useRef(true);
 
   const load = useCallback(async (after: string) => {
+    const first = after === "";
     setBusy(true);
     setFailed(null);
     try {
-      const page = await e2eeApi.workspaceItems({ kind, onlyOpen: true, ...(after ? { after } : {}) });
-      if (!live.current) return;
-      if (page.problem) {
-        setNext(after);
-        return setFailed({ problem: page.problem });
-      }
-      setItems((last) => (after ? [...last, ...page.items] : page.items));
-      setNext(page.next || null);
+      let found: E2EEWorkspaceItem[] = [];
+      // The server has no list of only the given up items, so pages without one are passed over.
+      do {
+        const page = await e2eeApi.workspaceItems({ kind, ...(undo ? {} : { onlyOpen: true }), ...(after ? { after } : {}) });
+        if (!live.current) return;
+        if (page.problem) {
+          setNext(after);
+          return setFailed({ problem: page.problem });
+        }
+        found = undo ? page.items.filter((item) => item.state === "given_up") : page.items;
+        after = page.next ?? "";
+      } while (after && found.length === 0);
+      setItems((last) => (first ? found : [...last, ...found]));
+      setNext(after || null);
     } catch (cause) {
       if (!live.current) return;
       setNext(after);
@@ -562,7 +573,7 @@ function GiveUp({ frame, kind, onBack, onDone }: { frame: Frame; kind: string; o
     } finally {
       if (live.current) setBusy(false);
     }
-  }, [kind]);
+  }, [kind, undo]);
   useEffect(() => {
     live.current = true;
     void load("");
@@ -572,16 +583,17 @@ function GiveUp({ frame, kind, onBack, onDone }: { frame: Frame; kind: string; o
   }, [load]);
 
   const guarded = useGuardedPress("items");
-  const giveUp = async () => {
+  const chosen = items.filter((item) => given.has(itemKey(item)));
+  const apply = async () => {
     setBusy(true);
     setFailed(null);
     try {
-      const result = await e2eeApi.workspaceGiveUp(items.filter((item) => given.has(itemKey(item))).map(itemRef));
+      const result = await e2eeApi.workspaceGiveUp(chosen.map(itemRef), undo);
       if (!live.current) return;
       if (result.problem) return onDone({ problem: result.problem });
       onDone(result.changed > 0
         ? { tone: "warning", text: t("Changed on the server in the meantime, so they still need a decision: {n}", { n: result.changed }) }
-        : { tone: "info", text: t("Given up: {n}. Nothing is deleted yet.", { n: result.givenUp }) });
+        : { tone: "info", text: undo ? t("Taken back: {n}. These items need a decision again.", { n: result.givenUp }) : t("Given up: {n}. Nothing is deleted yet.", { n: result.givenUp }) });
     } catch (cause) {
       // Some of them may be given up by now; the list is read again.
       if (live.current) onDone({ error: describeError(cause) });
@@ -605,7 +617,7 @@ function GiveUp({ frame, kind, onBack, onDone }: { frame: Frame; kind: string; o
         {list.length > 1 && (
           <label className="flex items-start gap-2">
             <input type="checkbox" className="mt-0.5 h-4 w-4 shrink-0" disabled={busy} checked={whole} onChange={() => set(list.map(itemKey), !whole)} />
-            <span>{all(list.length)}</span>
+            <span>{all(recordsOf(list))}</span>
           </label>
         )}
         <ul className="nx-e2ee-lost">
@@ -614,8 +626,8 @@ function GiveUp({ frame, kind, onBack, onDone }: { frame: Frame; kind: string; o
               <label className="flex items-start gap-2">
                 <input type="checkbox" className="mt-0.5 h-4 w-4 shrink-0" disabled={busy} checked={given.has(itemKey(item))} onChange={(event) => set([itemKey(item)], event.target.checked)} />
                 <span className="min-w-0 [overflow-wrap:anywhere]">
-                  {t("Give up: {name}", { name: item.name || dataKindLabel(item.kind) })}
-                  <span className="nx-hint block">{joinStats([formatBytes(item.bytes), ...(item.updatedAt ? [formatTime(item.updatedAt)] : [])])}</span>
+                  {undo ? item.name || dataKindLabel(item.kind) : t("Give up: {name}", { name: item.name || dataKindLabel(item.kind) })}
+                  <span className="nx-hint block">{joinStats([...(item.records > 1 ? [t("Records: {n}", { n: item.records })] : []), formatBytes(item.bytes), ...(item.updatedAt ? [formatTime(item.updatedAt)] : [])])}</span>
                   {item.unavailable && <span className="block text-amber-300">{unavailableText(item.unavailable)}</span>}
                 </span>
               </label>
@@ -631,18 +643,23 @@ function GiveUp({ frame, kind, onBack, onDone }: { frame: Frame; kind: string; o
       {...frame}
       footer={
         <>
-          <button type="button" className="nx-btn nx-btn-danger" onClick={guarded(() => void giveUp())} {...disabledReasonProps(given.size > 0 && !busy, busy ? t("Working…") : t("Choose the items first."))}>{t("Give up ({n})", { n: given.size })}</button>
+          <button type="button" className={`nx-btn ${undo ? "nx-btn-primary" : "nx-btn-danger"}`} onClick={guarded(() => void apply())} {...disabledReasonProps(chosen.length > 0 && !busy, busy ? t("Working…") : t("Choose the items first."))}>
+            {undo ? t("Take back ({n})", { n: recordsOf(chosen) }) : t("Give up ({n})", { n: recordsOf(chosen) })}
+          </button>
           <button type="button" className="nx-btn nx-btn-outline" onClick={onBack}>{t("Back")}</button>
         </>
       }
     >
       <h3 className="font-medium text-neutral-200">{dataKindLabel(kind)}</h3>
-      <p>{t("Items you give up are not copied or saved. The deletion at the end removes them for good; until then they stay on the server.")}</p>
+      <p>{undo
+        ? t("You gave these items up. Until you confirm the deletion you can take that back; they then need a decision again.")
+        : t("Items you give up are not copied or saved. The deletion at the end removes them for good; until then they stay on the server, and you can take the decision back.")}</p>
       {failed && <ReportNotice report={failed} />}
-      {group(t("Cannot be copied or saved"), (n) => t("Give up all items of this list that cannot be copied or saved ({n})", { n }), items.filter((item) => item.unavailable))}
-      {group(t("Can still be copied or saved"), (n) => t("Give up all items of this list that can still be copied or saved ({n})", { n }), items.filter((item) => !item.unavailable))}
+      {undo && group(t("Given up"), (n) => t("Take back all items of this list ({n})", { n }), items)}
+      {!undo && group(t("Cannot be copied or saved"), (n) => t("Give up all items of this list that cannot be copied or saved ({n})", { n }), items.filter((item) => item.unavailable))}
+      {!undo && group(t("Can still be copied or saved"), (n) => t("Give up all items of this list that can still be copied or saved ({n})", { n }), items.filter((item) => !item.unavailable))}
       {busy && <p role="status">{t("Working…")}</p>}
-      {!busy && !failed && items.length === 0 && <p>{t("Every item of this kind has a decision.")}</p>}
+      {!busy && !failed && items.length === 0 && <p>{undo ? t("Nothing of this kind is given up.") : t("Every item of this kind has a decision.")}</p>}
       {!busy && next !== null && <button type="button" className="nx-btn nx-btn-ghost nx-btn-sm self-start" onClick={() => void load(next)}>{failed ? t("Try again") : t("Show more")}</button>}
     </E2eeDialog>
   );

@@ -1,4 +1,4 @@
-import type { E2EEWorkspaceEntry, E2EEWorkspaceInventory, E2EEWorkspaceItemRef } from "../../ipc/generated/types";
+import type { E2EEWorkspaceEntry, E2EEWorkspaceInventory, E2EEWorkspaceItem, E2EEWorkspaceItemRef } from "../../ipc/generated/types";
 import { t } from "../../i18n";
 
 /** What becomes of one kind of readable server data, as the window groups it. */
@@ -94,8 +94,9 @@ export interface DataView {
   /** Items a transfer can still copy, and items an export can still save. */
   toCopy: number;
   toSave: number;
-  /** Open items that can only be given up. */
+  /** Open items that can only be given up, and how many of them the operator of the server could still make readable. */
   stuck: number;
+  locked: number;
 }
 
 export function viewOf(inventory: E2EEWorkspaceInventory): DataView {
@@ -107,6 +108,7 @@ export function viewOf(inventory: E2EEWorkspaceInventory): DataView {
     toCopy: left(groups.transfer),
     toSave: left(groups.export),
     stuck: [...groups.transfer, ...groups.export].reduce((sum, entry) => sum + entry.unavailable, 0),
+    locked: groups.transfer.reduce((sum, entry) => sum + entry.locked, 0),
   };
 }
 
@@ -121,9 +123,12 @@ export function deletionBlocked(inventory: E2EEWorkspaceInventory, view: DataVie
 export const itemKey = (item: E2EEWorkspaceItemRef) => `${item.kind}\u0000${item.id}\u0000${item.hash}`;
 export const itemRef = ({ kind, id, hash }: E2EEWorkspaceItemRef): E2EEWorkspaceItemRef => ({ kind, id, hash });
 
+/** The number the overview counts: an item can stand for a whole kind, such as the command history. */
+export const recordsOf = (items: readonly E2EEWorkspaceItem[]) => items.reduce((sum, item) => sum + Math.max(1, item.records), 0);
+
 const UNAVAILABLE: Record<string, string> = {
   secret: t("The server cannot decrypt its secret, so it cannot be copied."),
-  locked: t("The credential vault of the server is locked. After it is unlocked, this item can be copied."),
+  locked: t("The credential vault of the server is locked. Only whoever runs the server can unlock it; after that this item can be copied."),
   damaged: t("What the server stored is damaged and cannot be read."),
   unsupported: t("The encrypted account has no form for this item."),
 };

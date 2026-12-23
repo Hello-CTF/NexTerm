@@ -67,7 +67,8 @@ export const e2eeApi = {
   workspaceItems: (args: E2EEWorkspaceItemsRequest) => call("sync_e2ee_workspace_items", args),
   workspaceTransfer: (args: E2EEWorkspaceTransferRequest = {}) => call("sync_e2ee_workspace_transfer", args),
   workspaceExport: (args: E2EEWorkspaceExportRequest) => call("sync_e2ee_workspace_export", args),
-  workspaceGiveUp: (items: E2EEWorkspaceItemRef[]) => call("sync_e2ee_workspace_give_up", { items }),
+  /** With `undo` the items are open again, which is possible until the deletion is confirmed. */
+  workspaceGiveUp: (items: E2EEWorkspaceItemRef[], undo = false) => call("sync_e2ee_workspace_give_up", { items, ...(undo ? { undo } : {}) }),
   /** Repeats the values of the inventory the user saw; the server refuses any other. */
   workspaceDelete: (args: E2EEWorkspaceDeleteRequest) => call("sync_e2ee_workspace_delete", args),
   workspaceStop: () => call("sync_e2ee_workspace_stop"),
