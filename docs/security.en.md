@@ -5,7 +5,7 @@
 ## Key points
 
 - Synced data is encrypted on the client, but by default sync is **not end-to-end encrypted**: sign in only to servers you trust, over HTTPS.
-- An account can turn on [end-to-end encryption](#end-to-end-encrypted-accounts-preview), a preview that is off by default.
+- With version 2.1, an account can turn on [end-to-end encryption](#end-to-end-encrypted-accounts-preview), a preview that is off by default.
 - The protection password only unlocks this device; if you forget it, saved credentials cannot be recovered.
 - On the server, `/etc/nexterm/master.key` protects the credentials saved in browser mode. Back it up separately.
 - `--auth off` lets anyone who can reach the listen address operate the server. Never use it on a public network.
@@ -18,7 +18,7 @@ This is not end-to-end encryption: the password is sent to the server at sign-in
 
 ## End-to-end encrypted accounts (Preview)
 
-Off by default, from version 2.1, turned on per account in the desktop and mobile apps. It has not been reviewed by outside cryptography experts; try it with a test account first. [End-to-end encrypted accounts](e2ee.en.md) explains how to use it.
+Needs version 2.1, at present available as a release candidate (RC update channel). Off by default, turned on per account in the desktop and mobile apps. It has not been reviewed by outside cryptography experts; try it with a test account first. [End-to-end encrypted accounts](e2ee.en.md) explains how to use it.
 
 - **Protected**: synced data that approved devices write after the switch. The server operator, a stolen database or an intercepted sign-in cannot open it, because the keys exist only on approved devices and in the account key you keep.
 - **Still visible to the server**: account name, sign-in times and addresses, devices, the number, size and change times of items, and the audit log. Data of managed devices, streams the server relays from them, and terminals shared with registered users are readable by the server.

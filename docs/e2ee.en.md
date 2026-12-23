@@ -2,7 +2,7 @@
 
 **English** | [中文](e2ee.md) · [Security](security.en.md) · [Back to README](../README_EN.md)
 
-An account on a self-hosted server can turn on end-to-end encryption. Its data is then encrypted with keys that only your approved devices hold, so the server stores the synced data but cannot read it.
+From version 2.1, an account on a self-hosted server can turn on end-to-end encryption. Its data is then encrypted with keys that only your approved devices hold, so the server stores the synced data but cannot read it.
 
 > [!WARNING]
 > This is a preview, and it is off by default. It has not been reviewed by outside cryptography experts. Try it with a test account first.
@@ -13,7 +13,7 @@ Accounts that do not turn it on stay as they are: the server operator can read t
 
 ## Before you start
 
-- **You need** NexTerm 2.1 or newer on the server and in the desktop, Android, iPhone or iPad app. Older apps cannot sign in to an encrypted account. See [Updating from 2.0](#updating-from-20) for the order.
+- **You need** NexTerm 2.1 or newer on the server and in the desktop, Android, iPhone or iPad app. Version 2.1 is at present available as a release candidate: set "Update channel" to RC in the update settings of the app, and get the server from [Releases](https://github.com/Hello-CTF/NexTerm/releases). A release candidate may contain undiscovered bugs. Older apps cannot sign in to an encrypted account. See [Updating from 2.0](#updating-from-20) for the order.
 - **Not possible** in a browser, because a browser cannot keep the keys; on a server without accounts (`--auth off`); for an account that is managed by the platform the server runs on; and where the operator does not allow it.
 - **On this device** the keys are stored with the app's data. Unless saved credentials are protected with a password (Settings → Credential protection), whoever can read the files of NexTerm can also read the keys. The app says so before you continue.
 

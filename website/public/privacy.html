@@ -41,7 +41,7 @@
 <div class="wrap">
   <nav class="nav" aria-label="Language and home"><a href="/">← NexTerm</a><span class="nav-links"><a href="#zh">中文</a><a href="#en">English</a></span></nav>
   <h1 id="zh">NexTerm 隐私政策</h1>
-  <p class="meta">生效日期：2026 年 11 月 3 日 · 适用版本：NexTerm 全平台（桌面端、iOS、Android、服务端）</p>
+  <p class="meta">生效日期：2026 年 12 月 24 日 · 适用版本：NexTerm 全平台（桌面端、iOS、Android、服务端）</p>
 
   <p>NexTerm 是一个本地优先、可自托管的远程终端与运维工具。本政策说明应用会处理哪些数据、存在哪里。<strong>桌面和移动端的数据可保存在当前设备；使用浏览器模式时，你部署的服务端会处理连接、工作区和账号数据。</strong>项目维护者不代你托管服务端。</p>
 
@@ -57,7 +57,7 @@
   <ul>
     <li><strong>本地数据</strong>：桌面和移动端在应用数据目录保存资产、设置、终端历史和 AI 对话。凭据库可使用系统保护或你设置的保护密码；终端历史可能含敏感输入，请保护应用数据目录和备份。</li>
     <li><strong>加密同步</strong>：桌面端使用跨设备同步时，资产、分组、片段、凭据和可选配置在客户端加密后作为同步对象上传，服务端只保存密文、不持久化明文。默认情况下这不是端到端加密：登录时密码会发送给服务端，服务端同时保存用该密码保护的数据密钥，服务端运营者或能截获登录请求的人可以据此解密同步对象。请只登录你信任的服务端，并使用 HTTPS。</li>
-    <li><strong>端到端加密账号</strong>（预览，2.1 版起，默认关闭）：你可以在桌面或移动端 App 中为账号开启端到端加密。之后同步数据的密钥只保存在你已批准的设备上，以及由你保管的账号密钥中，服务端运营者无法读取这些数据，也无法为你恢复。服务端仍会处理账号名、登录时间和地址、设备列表，同步项目的数量、大小和更改时间，受管设备的数据以及审计日志。开启之前的备份和日志不受影响；以前在浏览器模式下创建的内容会以可读形式留在服务端，直到你转移或删除它，其中一部分（例如 AI 权限和 AI 操作的记录）之后仍会保留<!-- e2ee-server-data -->。该功能尚未经过外部密码学专家审查。</li>
+    <li><strong>端到端加密账号</strong>（预览，需要 2.1 版，目前以候选版本提供；默认关闭）：你可以在桌面或移动端 App 中为账号开启端到端加密。之后同步数据的密钥只保存在你已批准的设备上，以及由你保管的账号密钥中，服务端运营者无法读取这些数据，也无法为你恢复。服务端仍会处理账号名、登录时间和地址、设备列表，同步项目的数量、大小和更改时间，受管设备的数据以及审计日志。开启之前的备份和日志不受影响；以前在浏览器模式下创建的内容会以可读形式留在服务端，直到你转移或删除它，其中一部分（例如 AI 权限和 AI 操作的记录）之后仍会保留<!-- e2ee-server-data -->。该功能尚未经过外部密码学专家审查。</li>
     <li><strong>终端历史</strong>：历史记录默认不参与跨设备同步；你可以对单条记录单独开启上述加密同步，也可以逐条删除。浏览器模式的会话和历史由你部署的服务端处理和保存。</li>
     <li><strong>自托管服务端</strong>：服务端由你或你的团队部署，账号、工作区、会话及 AI 对话等数据保存在其数据目录或数据库（SQLite / PostgreSQL / MySQL / MariaDB）中。浏览器模式保存的凭据由服务端 master key 保护的凭据库加密，与上述加密同步不同；服务端可解密凭据以建立连接。服务端管理员应控制访问权限，并保护数据目录、master key 和备份。</li>
   </ul>
@@ -83,7 +83,7 @@
 
   <div class="lang" id="en" lang="en">
     <h1>NexTerm Privacy Policy</h1>
-    <p class="meta">Effective date: November 3, 2026 · Applies to NexTerm on all platforms (desktop, iOS, Android, server)</p>
+    <p class="meta">Effective date: December 24, 2026 · Applies to NexTerm on all platforms (desktop, iOS, Android, server)</p>
 
     <p>NexTerm is a local-first, self-hostable remote terminal and operations tool. This policy explains what the app processes and where it is stored. <strong>Desktop and mobile data can stay on the current device; in browser mode, the server you deploy processes connections, workspaces, and account data.</strong> The project maintainers do not host your server for you.</p>
 
@@ -99,7 +99,7 @@
     <ul>
       <li><strong>Local data</strong>: desktop and mobile apps store assets, settings, terminal history, and AI conversations in the app data directory. The credential vault can use OS protection or a protection password you set. Terminal history may contain sensitive input; protect the app data directory and its backups.</li>
       <li><strong>Encrypted sync</strong>: when you use desktop cross-device sync, assets, groups, snippets, credentials, and optional settings are encrypted on the client and uploaded as sync objects; the server stores only ciphertext and never persists plaintext. By default this is not end-to-end encryption: the password is sent to the server at sign-in, and the server also stores the data key protected by that password, so the server operator, or anyone who can intercept a sign-in request, can decrypt the sync objects. Sign in only to servers you trust, over HTTPS.</li>
-      <li><strong>End-to-end encrypted accounts</strong> (Preview, from version 2.1, off by default): you can turn on end-to-end encryption for an account in the desktop or mobile app. The keys of its synced data are then kept only on the devices you approved and in the account key you keep, so the server operator cannot read that data or restore it for you. The server still processes the account name, sign-in times and addresses, the device list, the number, size and change times of synced items, data of managed devices, and the audit log. Backups and logs from before the switch are not affected. Content created earlier in browser mode stays on the server in readable form until you move or delete it, and part of it, such as AI permissions and records of AI actions, remains after that<!-- e2ee-server-data -->. The feature has not been reviewed by outside cryptography experts.</li>
+      <li><strong>End-to-end encrypted accounts</strong> (Preview, needs version 2.1, at present available as a release candidate; off by default): you can turn on end-to-end encryption for an account in the desktop or mobile app. The keys of its synced data are then kept only on the devices you approved and in the account key you keep, so the server operator cannot read that data or restore it for you. The server still processes the account name, sign-in times and addresses, the device list, the number, size and change times of synced items, data of managed devices, and the audit log. Backups and logs from before the switch are not affected. Content created earlier in browser mode stays on the server in readable form until you move or delete it, and part of it, such as AI permissions and records of AI actions, remains after that<!-- e2ee-server-data -->. The feature has not been reviewed by outside cryptography experts.</li>
       <li><strong>Terminal history</strong>: recordings are excluded from cross-device sync by default. You may enable the encrypted sync above per entry or delete entries individually. In browser mode, sessions and history are processed and stored by the server you deploy.</li>
       <li><strong>Self-hosted server</strong>: you or your team deploy the server. Accounts, workspaces, sessions, AI conversations, and related data live in its data directory or database (SQLite / PostgreSQL / MySQL / MariaDB). In browser mode, credentials are encrypted by the server-side vault protected by its master key, separately from the encrypted sync above; the server can decrypt credentials to establish connections. Server administrators should control access and protect the data directory, master key, and backups.</li>
     </ul>
