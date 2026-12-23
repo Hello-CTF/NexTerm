@@ -1142,6 +1142,16 @@ export type DurableReadinessDTO = {
   reason?: string;
 };
 
+export type E2EEAcceptRestoredResult = {
+  report: SyncReport;
+  unknown?: E2EEUnknownObjects | null;
+  problem?: E2EEProblem | null;
+};
+
+export type E2EEAccountRequest = {
+  account: E2EEAddress;
+};
+
 export type E2EEActionResult = {
   problem?: E2EEProblem | null;
 };
@@ -1162,6 +1172,80 @@ export type E2EEDevicesResult = {
   members: E2EEMember[];
   unlinkedSessions: number;
   problem?: E2EEProblem | null;
+};
+
+export type E2EEDisableCancelResult = {
+  cancelled: boolean;
+  entryValid: boolean;
+  problem?: E2EEProblem | null;
+};
+
+export type E2EEDisableCheckResult = {
+  kinds: Record<string, number>;
+  unreadable: E2EEUnreadable[];
+  running: boolean;
+  own: boolean;
+  problem?: E2EEProblem | null;
+};
+
+export type E2EEDisablePrepareResult = {
+  id?: string;
+  recoveryKey?: string;
+  problem?: E2EEProblem | null;
+};
+
+export type E2EEDisableStartRequest = {
+  id: string;
+  password: string;
+  code?: string;
+  giveUp?: E2EEUnreadable[];
+};
+
+export type E2EEEnableCheckResult = {
+  kinds: Record<string, number>;
+  unreadable: E2EEUnreadable[];
+  vaultUnprotected: boolean;
+  running: boolean;
+  own: boolean;
+  problem?: E2EEProblem | null;
+};
+
+export type E2EEEnableConfirmKeyRequest = {
+  id: string;
+  groups: string[];
+};
+
+export type E2EEEnablePrepareRequest = {
+  label?: string;
+};
+
+export type E2EEEnablePrepareResult = {
+  id?: string;
+  accountKey?: string;
+  askGroups?: number[];
+  keyKept: boolean;
+  problem?: E2EEProblem | null;
+};
+
+export type E2EEEnableStartRequest = {
+  password?: string;
+  code?: string;
+  giveUp?: E2EEUnreadable[];
+};
+
+export type E2EEForgetEverywhereRequest = {
+  account: E2EEAddress;
+  confirmed?: E2EEKeptAddresses | null;
+};
+
+export type E2EEForgetEverywhereResult = {
+  unconfirmed?: E2EEKeptAddresses | null;
+  problem?: E2EEProblem | null;
+};
+
+export type E2EEKeptAddresses = {
+  addresses: E2EEAddress[];
+  unknown?: boolean;
 };
 
 export type E2EEKeyCheckResult = {
@@ -1280,6 +1364,23 @@ export type E2EEResetPasswordResult = {
   problem?: E2EEProblem | null;
 };
 
+export type E2EERestoreRequest = {
+  token: string;
+  unknown?: string;
+  unknownToken?: string;
+};
+
+export type E2EERetiredObject = {
+  id: string;
+  kind: string;
+  content: unknown;
+};
+
+export type E2EERetiredResult = {
+  objects: E2EERetiredObject[];
+  problem?: E2EEProblem | null;
+};
+
 export type E2EEServerState = {
   token: string;
   logLength: number;
@@ -1289,8 +1390,50 @@ export type E2EEServerState = {
   removalLost: boolean;
 };
 
+export type E2EESwitchProgress = {
+  disable: boolean;
+  step: string;
+  done: number;
+  total: number;
+};
+
+export type E2EESwitchResult = {
+  done: boolean;
+  unreadable: E2EEUnreadable[];
+  problem?: E2EEProblem | null;
+};
+
+export type E2EESwitchStatus = {
+  phase: string;
+  started: boolean;
+  disable: boolean;
+  progress?: E2EESwitchProgress | null;
+};
+
 export type E2EETypedKeyRequest = {
   accountKey: string;
+};
+
+export type E2EEUnknownObject = {
+  id: string;
+  kind: string;
+  name: string;
+  switchedOff: boolean;
+};
+
+export type E2EEUnknownObjects = {
+  token: string;
+  count: number;
+  kinds: Record<string, number>;
+  switchedOff: number;
+  objects: E2EEUnknownObject[];
+};
+
+export type E2EEUnreadable = {
+  id: string;
+  kind?: string;
+  blobHash: string;
+  bytes: number;
 };
 
 export type E2EEWaiting = {
@@ -4277,6 +4420,18 @@ export type SyncDigest = {
   appVersion: string;
   desktop: boolean;
   assets: DigestEntry[];
+};
+
+export type SyncReport = {
+  pulled: number;
+  applied: number;
+  pullSkipped: number;
+  decryptFailed: number;
+  pushed: number;
+  conflicts: number;
+  head: string;
+  seq: number;
+  warnings?: string[];
 };
 
 export type SystemNotification = {

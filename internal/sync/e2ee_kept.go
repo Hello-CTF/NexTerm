@@ -2,6 +2,7 @@ package sync
 
 import (
 	"context"
+	"errors"
 	"slices"
 	"strings"
 
@@ -85,7 +86,8 @@ func (s *Service) E2EERejoin(ctx context.Context) error {
 			return err
 		}
 		a.setState(E2EEStateNeedsApproval)
-		return e2eeFail(E2EEReasonOtherKeys)
+		refused := ipc.NormalizeError(errors.Unwrap(e2eeFail(E2EEReasonOtherKeys)))
+		return &e2eeReasonError{reason: E2EEReasonOtherKeys, cause: ipc.WrapError(refused.Code, refused.Message, err)}
 	})
 	if err == nil {
 		s.wake()
