@@ -13,7 +13,10 @@ Accounts that do not turn it on stay as they are: the server operator can read t
 
 ## Before you start
 
-- **You need** NexTerm 2.1 or newer on the server and in the desktop, Android, iPhone or iPad app. Version 2.1 is at present available as a release candidate: set "Update channel" to RC in the update settings of the app, and get the server from [Releases](https://github.com/Hello-CTF/NexTerm/releases). A release candidate may contain undiscovered bugs. Older apps cannot sign in to an encrypted account. See [Updating from 2.0](#updating-from-20) for the order.
+- **You need** NexTerm 2.1 or newer on the server and in the desktop, Android, iPhone or iPad app. Version 2.1 is at present available as a release candidate, which may contain undiscovered bugs:
+  - Desktop and Android: set "Update channel" to RC under "Software update".
+  - iPhone and iPad: through [TestFlight](https://testflight.apple.com/join/ds62pzPz).
+  - Server: the install script installs the latest stable release by default, so add `--version` with the version of the release candidate from [Releases](https://github.com/Hello-CTF/NexTerm/releases). Older apps cannot sign in to an encrypted account. See [Updating from 2.0](#updating-from-20) for the order.
 - **Not possible** in a browser, because a browser cannot keep the keys; on a server without accounts (`--auth off`); for an account that is managed by the platform the server runs on; and where the operator does not allow it.
 - **On this device** the keys are stored with the app's data. Unless saved credentials are protected with a password (Settings → Credential protection), whoever can read the files of NexTerm can also read the keys. The app says so before you continue.
 

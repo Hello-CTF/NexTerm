@@ -13,7 +13,10 @@
 
 ## 开始之前
 
-- **需要**：服务端以及桌面、Android、iPhone 或 iPad App 均为 NexTerm 2.1 或更新版本。2.1 版目前以候选版本提供：在 App 的软件更新设置中，把「更新通道」设为 RC；服务端从 [Releases](https://github.com/Hello-CTF/NexTerm/releases) 获取。候选版本可能有未发现的问题。旧版 App 无法登录加密账号。更新顺序见[从 2.0 更新](#从-20-更新)。
+- **需要**：服务端以及桌面、Android、iPhone 或 iPad App 均为 NexTerm 2.1 或更新版本。2.1 版目前以候选版本提供，可能有未发现的问题，获取方式如下：
+  - 桌面和 Android：在「软件更新」中把「更新通道」设为 RC。
+  - iPhone 和 iPad：通过 [TestFlight](https://testflight.apple.com/join/ds62pzPz)。
+  - 服务端：安装脚本默认安装最新的稳定版，因此请加上 `--version` 和 [Releases](https://github.com/Hello-CTF/NexTerm/releases) 中候选版本的版本号。旧版 App 无法登录加密账号。更新顺序见[从 2.0 更新](#从-20-更新)。
 - **不能使用**：浏览器（无法保存密钥）、没有账号的服务端（`--auth off`）、由服务端所在平台管理的账号，以及运营者不允许的服务端。
 - **本机的密钥**：与 App 的数据存放在一起。如果没有为已保存的凭据设置密码（设置 → 凭据保护），能读取 NexTerm 文件的人也能读取密钥。继续之前 App 会提示。
 
