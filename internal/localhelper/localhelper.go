@@ -895,14 +895,16 @@ func (s *Service) awaitRetry(ticks <-chan time.Time) bool {
 			}
 			if req.kind == requestEndUnreachable {
 				err := s.endUnreachable(req.token)
-				req.reply <- err
-				if err == nil {
-					// Its terminals ended with it: start a new helper now.
-					s.setWanted(true)
-					s.setStatus(Status{State: StateStarting, Reason: msg.T("The local persistent terminal component is starting")}, nil)
-					return true
+				if err != nil {
+					req.reply <- err
+					continue
 				}
-				continue
+				// Its terminals ended with it: start a new helper now. The
+				// failure is left before answering, as for a retry.
+				s.setWanted(true)
+				s.setStatus(Status{State: StateStarting, Reason: msg.T("The local persistent terminal component is starting")}, nil)
+				req.reply <- nil
+				return true
 			}
 			req.reply <- ErrNotOutdated
 		}
@@ -1015,10 +1017,14 @@ func (s *Service) watch(helper helperHandle) watchOutcome {
 					continue
 				}
 				stopped, err := s.restartWith(req.token)
-				req.reply <- err
 				if stopped {
+					// Withdraw the ended helper's provider before answering,
+					// so the caller's next terminal waits for the new one.
+					s.setStatus(Status{State: StateStarting, Reason: msg.T("The local persistent terminal component is starting")}, nil)
+					req.reply <- err
 					return watchRestarted
 				}
+				req.reply <- err
 				if current, err := s.config.inspect(s.ctx, s.dir()); err == nil {
 					running = current
 					status = s.readyStatus(helper, running, true)
