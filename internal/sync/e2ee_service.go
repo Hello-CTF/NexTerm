@@ -148,7 +148,9 @@ func (s *Service) storeKeys(ctx context.Context, config RemoteConfig, session *r
 	own, known := records.marks[session.userID], records.phase(link, session.userID)
 	replace := known == e2eePhasePrepared || known == e2eePhaseClaimed
 	switch {
-	case phase == e2eePhasePrepared && known == e2eePhaseCancelled:
+	case known == e2eePhaseCancelled && phase == e2eePhaseActive && encryptedMode(session.client.accountMode()):
+		return e.replaceSession(ctx, config, session) // comes back as switching
+	case known == e2eePhaseCancelled && phase != e2eePhaseSwitching:
 		return ipc.NewError(ipc.CodeForbidden, msg.T("The encryption keys of the cancelled attempt can still take effect on the server. Turn on end-to-end encryption with them again, or remove them from this device first."))
 	case phase == e2eePhaseActive && known == e2eePhaseSwitching:
 		// Only a verified look at the server tells that the keys here are not the ones of the account.

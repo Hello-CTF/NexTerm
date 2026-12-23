@@ -14,6 +14,7 @@ import (
 	"slices"
 	"strings"
 	gosync "sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -319,6 +320,20 @@ func TestE2EESwitchPhases(t *testing.T) {
 		w.makeOrdinary(t)
 		a.barred(t, w, E2EEStateDowngraded)
 	})
+	t.Run("cancelled, and approved before the next round", func(t *testing.T) {
+		w, a, _ := begun(t)
+		if err := a.service.E2EECancelSwitch(ctx); err != nil {
+			t.Fatal(err)
+		}
+		w.encrypt(t, w.account.userID)
+		if err := a.service.E2EEInstallDevice(ctx, w.firstKeys(w.serverLog(t))); err != nil {
+			t.Fatal(err)
+		}
+		if a.deviceID(t) != w.first.device.ID() {
+			t.Fatal("the prepared keys are still used")
+		}
+		a.round(t)
+	})
 	t.Run("cancelled, then a foreign account", func(t *testing.T) {
 		w, a, _ := begun(t)
 		if err := a.service.E2EECancelSwitch(ctx); err != nil {
@@ -347,6 +362,9 @@ func TestE2EESwitchPhases(t *testing.T) {
 		other := newE2EEWorld(t)
 		if err := a.service.E2EEPrepare(ctx, other.firstKeys(other.serverLog(t))); err == nil {
 			t.Fatal("keys that can still take effect were replaced")
+		}
+		if err := a.service.E2EEInstallDevice(ctx, other.firstKeys(other.serverLog(t))); err == nil {
+			t.Fatal("keys that can still take effect were replaced by an approval")
 		}
 		w.makeEncrypted(t, encrypted)
 		a.round(t)
@@ -565,6 +583,12 @@ func TestE2EEOrdinaryNextToEncrypted(t *testing.T) {
 		w.link(t, a)
 		a.barred(t, w, E2EEStateUnconfirmed)
 	})
+	t.Run("a device that was never approved", func(t *testing.T) {
+		encrypted, ordinary := newE2EEWorld(t), ordinaryWorld(t)
+		a := encrypted.newcomer(t)
+		ordinary.link(t, a)
+		a.barred(t, ordinary, E2EEStateUnconfirmed)
+	})
 	t.Run("only ordinary accounts", func(t *testing.T) {
 		first, second := ordinaryWorld(t), ordinaryWorld(t)
 		a := first.newcomer(t)
@@ -588,13 +612,14 @@ func TestE2EEInstallFailsAfterTheSave(t *testing.T) {
 	ctx := context.Background()
 	w, a, keys, _ := ordinaryWithKeys(t)
 	a.put(t, "secret")
-	stored, failed := false, false
+	var stored, failed atomic.Bool
 	see := func(tx *gorm.DB) {
-		stored = stored || strings.Contains(fmt.Sprintf("%+v %v", tx.Statement.Dest, tx.Statement.Vars), settingE2EEPin)
+		if strings.Contains(fmt.Sprintf("%+v %v", tx.Statement.Dest, tx.Statement.Vars), settingE2EEPin) {
+			stored.Store(true)
+		}
 	}
 	fail := func(tx *gorm.DB) {
-		if stored && !failed {
-			failed = true
+		if stored.Load() && failed.CompareAndSwap(false, true) {
 			_ = tx.AddError(errors.New("database is locked"))
 		}
 	}
@@ -606,8 +631,12 @@ func TestE2EEInstallFailsAfterTheSave(t *testing.T) {
 	}
 	w.takeRequests()
 	installErr := a.service.E2EEInstallDevice(ctx, keys)
-	if !failed || len(a.rows(settingE2EEAccount)) != 1 {
+	if !failed.Load() || len(a.rows(settingE2EEAccount)) != 1 {
 		t.Fatalf("no error was injected after the save: %v", installErr)
+	}
+	// Requests outside of a round do not look at the records, so no ordinary session may be left.
+	if _, err := a.service.Remote().ListDevices(ctx); e2eeStateOf(err) != E2EEStateDowngraded {
+		t.Fatalf("remote call = %v", err)
 	}
 	a.stopped(t, w, E2EEStateDowngraded)
 	for _, request := range w.takeRequests() {
