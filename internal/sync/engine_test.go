@@ -2,6 +2,7 @@ package sync
 
 import (
 	"bytes"
+	"compress/gzip"
 	"context"
 	"crypto/aes"
 	"crypto/cipher"
@@ -12,9 +13,12 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"io"
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	gosync "sync"
 	"sync/atomic"
 	"testing"
 
@@ -44,6 +48,87 @@ type testSyncServer struct {
 	failNextPushWith409 bool
 	dropObjectID        string
 	afterIDs            func()
+
+	// proxyMu guards the proxy between the clients and the routes: it records every request, and answer may change a
+	// response before the client gets it.
+	proxyMu  gosync.Mutex
+	requests []proxiedRequest
+	answer   func(request proxiedRequest, response *httptest.ResponseRecorder)
+}
+
+type proxiedRequest struct {
+	path   string
+	header http.Header
+	body   []byte
+}
+
+func (s *testSyncServer) proxy(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		body, err := io.ReadAll(r.Body)
+		if err != nil {
+			http.Error(w, err.Error(), http.StatusBadRequest)
+			return
+		}
+		r.Body = io.NopCloser(bytes.NewReader(body))
+		request := proxiedRequest{path: r.URL.Path, header: r.Header.Clone(), body: body}
+		if r.Header.Get("Content-Encoding") == "gzip" {
+			if reader, err := gzip.NewReader(bytes.NewReader(body)); err == nil {
+				request.body, _ = io.ReadAll(reader)
+			}
+		}
+		s.proxyMu.Lock()
+		s.requests = append(s.requests, request)
+		answer := s.answer
+		s.proxyMu.Unlock()
+		if answer == nil {
+			next.ServeHTTP(w, r)
+			return
+		}
+		r.Header.Del("Accept-Encoding")
+		recorder := httptest.NewRecorder()
+		next.ServeHTTP(recorder, r)
+		answer(request, recorder)
+		maps.Copy(w.Header(), recorder.Header())
+		w.Header().Del("Content-Length")
+		w.WriteHeader(recorder.Code)
+		_, _ = w.Write(recorder.Body.Bytes())
+	})
+}
+
+func (s *testSyncServer) setAnswer(answer func(request proxiedRequest, response *httptest.ResponseRecorder)) {
+	s.proxyMu.Lock()
+	defer s.proxyMu.Unlock()
+	s.answer = answer
+}
+
+// takeRequests returns the requests since the last call.
+func (s *testSyncServer) takeRequests() []proxiedRequest {
+	s.proxyMu.Lock()
+	defer s.proxyMu.Unlock()
+	requests := s.requests
+	s.requests = nil
+	return requests
+}
+
+func (s *testSyncServer) takePaths() []string {
+	paths := []string{}
+	for _, request := range s.takeRequests() {
+		paths = append(paths, request.path)
+	}
+	return paths
+}
+
+// sessionView is the account part of a session answer; the mode is sent only for an encrypted account.
+func (s *testSyncServer) sessionView(ctx context.Context, user *account.User, sessionID string) (map[string]any, error) {
+	mode, err := s.accounts.E2EEMode(ctx, user.ID)
+	view := map[string]any{
+		"user":       map[string]string{"id": user.ID, "username": user.Username},
+		"csrf_token": testCSRFToken(sessionID),
+	}
+	if mode.Encrypted() {
+		view["e2ee_mode"] = string(mode)
+	}
+	return view, err
 }
 
 func testCSRFToken(sessionID string) string {
@@ -75,7 +160,9 @@ func newTestSyncServerOn(t *testing.T, db *store.Store) *testSyncServer {
 	mux.Handle("POST /sync/v2/pull", server.requireSession(NewObjectHandler(db.GORM(), nil)))
 	mux.Handle("POST /sync/v2/ids", server.requireSession(server.maybePostIDs(NewObjectHandler(db.GORM(), nil))))
 	mux.Handle("POST /sync/v2/wait", server.requireSession(NewObjectHandler(db.GORM(), nil)))
-	server.Server = httptest.NewServer(mux)
+	mux.Handle("POST /sync/e2ee/", server.requireSession(NewObjectHandler(db.GORM(), nil)))
+	mux.Handle("POST /sync/e2ee/commit", server.requireSession(server.requireCSRF(NewObjectHandler(db.GORM(), nil))))
+	server.Server = httptest.NewServer(server.proxy(mux))
 	t.Cleanup(server.Server.Close)
 	return server
 }
@@ -142,10 +229,12 @@ func (s *testSyncServer) serveLogin(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	http.SetCookie(w, &http.Cookie{Name: sessionCookieName, Value: token, Path: "/"})
-	writeSyncJSON(w, http.StatusOK, map[string]any{
-		"user":       map[string]string{"id": user.ID, "username": user.Username},
-		"csrf_token": testCSRFToken(session.ID),
-	})
+	view, err := s.sessionView(r.Context(), user, session.ID)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	writeSyncJSON(w, http.StatusOK, view)
 }
 
 func (s *testSyncServer) requireSession(next http.Handler) http.Handler {
@@ -186,10 +275,12 @@ func (s *testSyncServer) serveMe(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	identity, _ := r.Context().Value(testIdentityKey{}).(*account.Identity)
-	writeSyncJSON(w, http.StatusOK, map[string]any{
-		"user":       map[string]string{"id": user.ID, "username": user.Username},
-		"csrf_token": testCSRFToken(identity.SessionID),
-	})
+	view, err := s.sessionView(r.Context(), user, identity.SessionID)
+	if err != nil {
+		writeSyncError(w, http.StatusInternalServerError, err)
+		return
+	}
+	writeSyncJSON(w, http.StatusOK, view)
 }
 
 func (s *testSyncServer) serveDEK(w http.ResponseWriter, r *http.Request) {
