@@ -643,6 +643,7 @@ jobs:
     if: github.event_name != 'pull_request'
     timeout-minutes: 60
     env:
+      NEXTERM_MACOS_SIGNING: ${{ inputs.release_version != '' && vars.NEXTERM_MACOS_SIGNING || '' }}
       NEXTERM_RELEASE_VERSION: ${{ needs.version.outputs.version }}
       GITHUB_TOKEN: ${{ github.token }}
     # The unsigned iOS simulator build has no consumer when ios-dist builds the signed device app.
@@ -768,6 +769,7 @@ jobs:
     runs-on: xcode-27
     timeout-minutes: 60
     env:
+      NEXTERM_MACOS_SIGNING: ${{ inputs.release_version != '' && vars.NEXTERM_MACOS_SIGNING || '' }}
       NEXTERM_RELEASE_VERSION: ${{ needs.version.outputs.version }}
       GITHUB_TOKEN: ${{ github.token }}
     steps:

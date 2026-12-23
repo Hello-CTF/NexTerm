@@ -2787,7 +2787,7 @@
   "Idle auto-lock turned off": "アイドル時の自動ロックをオフにしました",
   "Idle: no open terminals, disconnects automatically after 30 minutes; Background: background sessions are still running": "アイドル: 開いているターミナルがなく、30 分後に自動的に切断。バックグラウンド: バックグラウンドセッションが実行中",
   "Idle: {join}": "アイドル: {join}",
-  "If a prompt names nexterm-helper, add that program too. If this notice stays, sign out of the Mac and back in.": "確認画面に nexterm-helper と表示される場合は、そのプログラムも追加してください。この通知が消えない場合は、Mac でログアウトしてからログインし直してください。",
+  "If a prompt names nexterm-helper, add that program too. If this notice stays, sign out of the Mac and back in; this can end terminals running on it.": "確認画面に nexterm-helper と表示される場合は、そのプログラムも追加してください。この通知が消えない場合は、Mac でログアウトしてからログインし直してください。実行中のターミナルが終了することがあります。",
   "If both new password fields are left empty, this will remove the password.": "新しいパスワードを 2 つとも空欄にすると、パスワードが削除されます。",
   "If both new password fields are left empty, this will turn off password protection.": "新しいパスワードを 2 つとも空欄にすると、パスワード保護がオフになります。",
   "If nexterm-agent is already installed on the device, run these two commands in order:": "デバイスに nexterm-agent がインストール済みの場合は、次の 2 つのコマンドを順に実行してください:",

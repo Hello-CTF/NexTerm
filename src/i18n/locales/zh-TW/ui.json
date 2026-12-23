@@ -2787,7 +2787,7 @@
   "Idle auto-lock turned off": "已關閉閒置自動鎖定",
   "Idle: no open terminals, disconnects automatically after 30 minutes; Background: background sessions are still running": "閒置：沒有開啟的終端，30 分鐘後自動中斷連線；背景：仍有背景工作階段在執行",
   "Idle: {join}": "閒置：{join}",
-  "If a prompt names nexterm-helper, add that program too. If this notice stays, sign out of the Mac and back in.": "如果提示中的名稱是 nexterm-helper，也請加入該程式。如果此提示一直存在，請在這台 Mac 上登出後重新登入。",
+  "If a prompt names nexterm-helper, add that program too. If this notice stays, sign out of the Mac and back in; this can end terminals running on it.": "如果提示中的名稱是 nexterm-helper，也請加入該程式。如果此提示一直存在，請在這台 Mac 上登出後重新登入，這可能會結束其中正在執行的終端機。",
   "If both new password fields are left empty, this will remove the password.": "兩個新密碼都留空，將移除密碼。",
   "If both new password fields are left empty, this will turn off password protection.": "兩個新密碼都留空，將關閉密碼保護。",
   "If nexterm-agent is already installed on the device, run these two commands in order:": "裝置已安裝 nexterm-agent 時，依序執行以下兩條指令：",
