@@ -114,6 +114,7 @@ type UserE2EEWorkspace struct {
 	Total     int64   `gorm:"column:total;not null;default:0" json:"total"`
 	Deleted   int64   `gorm:"column:deleted;not null;default:0" json:"deleted"`
 	Remaining int64   `gorm:"column:remaining;not null;default:0" json:"remaining"`
+	Missing   int64   `gorm:"column:missing;not null;default:0" json:"missing"`
 	UpdatedAt int64   `gorm:"column:updated_at;not null" json:"updatedAt"`
 	User      AppUser `gorm:"foreignKey:UserID;references:ID;constraint:OnDelete:CASCADE" json:"-"`
 }

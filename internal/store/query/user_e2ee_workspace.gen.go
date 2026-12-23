@@ -35,6 +35,7 @@ func newUserE2EEWorkspace(db *gorm.DB, opts ...gen.DOOption) userE2EEWorkspace {
 	_userE2EEWorkspace.Total = field.NewInt64(tableName, "total")
 	_userE2EEWorkspace.Deleted = field.NewInt64(tableName, "deleted")
 	_userE2EEWorkspace.Remaining = field.NewInt64(tableName, "remaining")
+	_userE2EEWorkspace.Missing = field.NewInt64(tableName, "missing")
 	_userE2EEWorkspace.UpdatedAt = field.NewInt64(tableName, "updated_at")
 	_userE2EEWorkspace.User = userE2EEWorkspaceBelongsToUser{
 		db: db.Session(&gorm.Session{}),
@@ -59,6 +60,7 @@ type userE2EEWorkspace struct {
 	Total     field.Int64
 	Deleted   field.Int64
 	Remaining field.Int64
+	Missing   field.Int64
 	UpdatedAt field.Int64
 	User      userE2EEWorkspaceBelongsToUser
 
@@ -85,6 +87,7 @@ func (u *userE2EEWorkspace) updateTableName(table string) *userE2EEWorkspace {
 	u.Total = field.NewInt64(table, "total")
 	u.Deleted = field.NewInt64(table, "deleted")
 	u.Remaining = field.NewInt64(table, "remaining")
+	u.Missing = field.NewInt64(table, "missing")
 	u.UpdatedAt = field.NewInt64(table, "updated_at")
 
 	u.fillFieldMap()
@@ -114,7 +117,7 @@ func (u *userE2EEWorkspace) GetFieldByName(fieldName string) (field.OrderExpr, b
 }
 
 func (u *userE2EEWorkspace) fillFieldMap() {
-	u.fieldMap = make(map[string]field.Expr, 10)
+	u.fieldMap = make(map[string]field.Expr, 11)
 	u.fieldMap["user_id"] = u.UserID
 	u.fieldMap["state"] = u.State
 	u.fieldMap["revision"] = u.Revision
@@ -123,6 +126,7 @@ func (u *userE2EEWorkspace) fillFieldMap() {
 	u.fieldMap["total"] = u.Total
 	u.fieldMap["deleted"] = u.Deleted
 	u.fieldMap["remaining"] = u.Remaining
+	u.fieldMap["missing"] = u.Missing
 	u.fieldMap["updated_at"] = u.UpdatedAt
 
 }

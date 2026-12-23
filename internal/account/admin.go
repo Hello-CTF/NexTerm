@@ -49,6 +49,11 @@ func (a *Accounts) SetUserDisabled(ctx context.Context, userID string, disabled 
 	}
 	var reenabled *User
 	err := a.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		if disabled {
+			if err := a.haltWorkspaceDeletion(ctx, tx, userID); err != nil {
+				return err
+			}
+		}
 		appUser := a.q.AppUser
 		current, err := store.QueryOn(a.db, tx, appUser.WithContext(ctx)).Where(appUser.ID.Eq(userID)).First()
 		if err == gorm.ErrRecordNotFound {
@@ -175,4 +180,16 @@ func (a *Accounts) E2EEForbidden(ctx context.Context) (bool, error) {
 
 func (a *Accounts) SetE2EEForbidden(ctx context.Context, forbidden bool) error {
 	return a.setBoolSetting(ctx, e2eeForbiddenSettingKey, forbidden)
+}
+
+// haltWorkspaceDeletion ends a running deletion of the readable data of an encrypted account, so that it does not go on
+// by itself when the account can be used again. Call it before the first write of the transaction.
+func (a *Accounts) haltWorkspaceDeletion(ctx context.Context, tx *gorm.DB, userID string) error {
+	if _, err := a.lockE2EE(ctx, tx, userID); err != nil && !errors.Is(err, gorm.ErrRecordNotFound) {
+		return dbError(err)
+	}
+	if err := store.HaltE2EEWorkspaceDeletion(ctx, a.db, tx, a.q, userID); err != nil {
+		return dbError(err)
+	}
+	return nil
 }

@@ -12,6 +12,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/Hello-CTF/NexTerm/internal/account"
+	"github.com/Hello-CTF/NexTerm/internal/ai/memory"
 	"github.com/Hello-CTF/NexTerm/internal/ai/skills"
 	"github.com/Hello-CTF/NexTerm/internal/ipc"
 	"github.com/Hello-CTF/NexTerm/internal/msg"
@@ -25,6 +26,8 @@ const (
 	workspaceLocked      = "locked"      // the credential vault of the server is locked; it works again after an unlock
 	workspaceDamaged     = "damaged"     // the stored form cannot be read
 	workspaceUnsupported = "unsupported" // no encrypted form exists for it
+	workspaceGuarded     = "safeguard"   // it protects the user, who sets it again in the app
+	workspaceRedacted    = "redacted"    // the copy would hide a secret in it
 )
 
 // E2EEWorkspaceObject is one sync object of an item, in the readable form.
@@ -57,9 +60,17 @@ func workspacePartial(kind string) []string {
 	case "scheduled_jobs":
 		return []string{msg.T("The times and the last error of earlier runs")}
 	case "voice_profiles":
-		return []string{msg.T("Recording options that belong to a device")}
+		return []string{msg.T("Recording options that belong to a device"), workspacePartialVoice()}
+	case "preferences":
+		return []string{workspacePartialVoice()}
+	case "recognition_rules":
+		return []string{msg.T("The order of the rules")}
 	}
 	return nil
+}
+
+func workspacePartialVoice() string {
+	return msg.T("Whether dictation presses Enter in the terminal and sends recent text to the provider. Both arrive turned off.")
 }
 
 // workspaceSources returns the items of the kinds with the sync objects that carry them. The switches that leave a kind
@@ -111,6 +122,12 @@ func (o *workspaceStore) sources(ctx context.Context, engine *Engine, userID str
 					if source.unavailable == workspaceNoSecret && collector.requireVault(ctx) != nil {
 						source.unavailable = workspaceLocked
 					}
+					if source.unavailable == "" {
+						if err := acceptWorkspaceObjects(userID, kind.name, unit.id, source.objects); err != nil {
+							engine.logger.Warn("server data has no form that a device accepts", "user", userID, "kind", kind.name, "error", err)
+							source.unavailable = workspaceUnsupported
+						}
+					}
 					if source.unavailable != "" {
 						source.objects = nil
 					}
@@ -159,6 +176,19 @@ func workspaceSourceOf(ctx context.Context, view *store.Store, item *workspaceIt
 		source.unavailable = workspaceDamaged
 		return source, nil
 	}
+	if workspaceSafeguard(userID, item) {
+		source.unavailable = workspaceGuarded
+		return source, nil
+	}
+	voicePreferences := func() error {
+		object, ok := collected.objects[voicePreferencesObjectID]
+		if !ok || object.kind != KindVoicePreferences {
+			return nil
+		}
+		payload, err := unguardedVoice(object.plaintext)
+		source.objects = append(source.objects, E2EEWorkspaceObject{ID: voicePreferencesObjectID, Kind: object.kind, Payload: payload})
+		return err
+	}
 	switch item.kind.name {
 	case "hosts":
 		add(KindAsset, item.id, workspaceUnsupported)
@@ -191,6 +221,14 @@ func workspaceSourceOf(ctx context.Context, view *store.Store, item *workspaceIt
 		add(KindKnownHost, item.id, workspaceUnsupported)
 	case "ai_memory":
 		add(KindMemory, item.id, workspaceUnsupported)
+		entries := view.Query().MemoryEntry
+		row, err := entries.WithContext(ctx).Where(entries.ID.Eq(item.id)).First()
+		if err != nil {
+			return source, err
+		}
+		if content, _ := memory.RedactText(row.Content); source.unavailable == "" && content != row.Content {
+			source.unavailable = workspaceRedacted
+		}
 	case "scheduled_jobs":
 		add(KindCron, item.id, workspaceUnsupported)
 	case "ai_profiles":
@@ -205,8 +243,8 @@ func workspaceSourceOf(ctx context.Context, view *store.Store, item *workspaceIt
 				source.unavailable = workspaceUnsupported
 				return source, nil
 			}
-			if object, ok := collected.objects[voicePreferencesObjectID]; ok {
-				source.objects = append(source.objects, E2EEWorkspaceObject{ID: voicePreferencesObjectID, Kind: object.kind, Payload: object.plaintext})
+			if err := voicePreferences(); err != nil {
+				return source, err
 			}
 			all(KindVoiceProfile)
 		}
@@ -221,40 +259,18 @@ func workspaceSourceOf(ctx context.Context, view *store.Store, item *workspaceIt
 		}
 		switch item.id {
 		case "user.voice_prefs." + userID:
-			add(KindVoicePreferences, voicePreferencesObjectID, workspaceDamaged)
-		case "ai.max_turns.user." + userID:
-			return workspaceRunSetting(ctx, view, item, collected, "ai.maxTurns")
-		case "ai.record_evidence.user." + userID:
-			return workspaceRunSetting(ctx, view, item, collected, "ai.recordEvidence")
+			if err := voicePreferences(); err != nil {
+				return source, err
+			}
+			if len(source.objects) == 0 {
+				source.unavailable = workspaceDamaged
+			}
 		default:
 			add(KindPreference, preferenceObjectPrefix+strings.TrimPrefix(item.id, account.PreferenceUserKeyPrefix(userID)), workspaceUnsupported)
 		}
 	default:
 		source.unavailable = workspaceUnsupported
 	}
-	return source, nil
-}
-
-// workspaceRunSetting carries a run setting that was stored before it became an account preference. The preference wins
-// where it exists: the old row is only its last copy then.
-func workspaceRunSetting(ctx context.Context, view *store.Store, item *workspaceItem, collected *localCollection, key string) (source workspaceSource, err error) {
-	id := preferenceObjectPrefix + key
-	object, ok := collected.objects[id]
-	if !ok {
-		value, found, err := view.SettingGet(ctx, item.id)
-		if err != nil {
-			return source, err
-		}
-		normalized, err := account.NormalizePreferenceValue(key, json.RawMessage(value))
-		if err != nil || !found {
-			source.unavailable = workspaceUnsupported
-			return source, nil
-		}
-		if object.plaintext, err = marshalObject(preferenceObject{ID: id, Key: key, Value: json.RawMessage(normalized), UpdatedAt: item.updated}); err != nil {
-			return source, err
-		}
-	}
-	source.objects = []E2EEWorkspaceObject{{ID: id, Kind: KindPreference, Payload: object.plaintext}}
 	return source, nil
 }
 

@@ -631,6 +631,23 @@ func TestDatabaseE2EEWorkspaceResumeAndHalt(t *testing.T) {
 				t.Fatal(err)
 			}
 		},
+		"disabled by an administrator": func(t *testing.T, f *workspaceFixture) {
+			if err := account.New(f.db.GORM()).SetUserDisabled(ctx, f.userID, true); err != nil {
+				t.Fatal(err)
+			}
+		},
+		"disabled and enabled again": func(t *testing.T, f *workspaceFixture) {
+			for _, disabled := range []bool{true, false} {
+				if err := account.New(f.db.GORM()).SetUserDisabled(ctx, f.userID, disabled); err != nil {
+					t.Fatal(err)
+				}
+			}
+		},
+		"account deletion begins": func(t *testing.T, f *workspaceFixture) {
+			if _, err := account.New(f.db.GORM()).BeginDeleteUser(ctx, f.userID, ""); err != nil {
+				t.Fatal(err)
+			}
+		},
 		"account disabled": func(t *testing.T, f *workspaceFixture) {
 			if err := f.db.GORM().Exec("UPDATE app_user SET state = 'disabled' WHERE id = ?", f.userID).Error; err != nil {
 				t.Fatal(err)
@@ -653,7 +670,25 @@ func TestDatabaseE2EEWorkspaceResumeAndHalt(t *testing.T) {
 			if _, err := f.store.remove(ctx, f.userID); !errors.Is(err, errWorkspaceHalted) {
 				t.Fatalf("remove = %v", err)
 			}
-			if !reflect.DeepEqual(f.dump(t), before) || len(f.files.kept[f.userID]) != 1 {
+			// Whatever stopped it, it does not go on by itself once the account can be used again.
+			if ids := must(f.store.unfinished(ctx)); len(ids) != 0 {
+				t.Fatalf("unfinished = %v", ids)
+			}
+			if err := f.db.GORM().Exec("UPDATE app_user SET state = 'active', must_change_password = ?, deleting_at = NULL WHERE id = ?", false, f.userID).Error; err != nil {
+				t.Fatal(err)
+			}
+			if err := f.db.GORM().Model(&store.UserE2EE{}).Where("user_id = ?", f.userID).Update("mode", string(account.E2EEActive)).Error; err != nil {
+				t.Fatal(err)
+			}
+			if _, err := f.store.remove(ctx, f.userID); !errors.Is(err, errWorkspaceHalted) {
+				t.Fatalf("remove after the account was usable again = %v", err)
+			}
+			after := f.dump(t)
+			for _, table := range []string{"app_user", "user_e2ee", "user_e2ee_workspace", "user_e2ee_workspace_item"} {
+				delete(before, table)
+				delete(after, table)
+			}
+			if !reflect.DeepEqual(after, before) || len(f.files.kept[f.userID]) != 1 {
 				t.Fatal("a halted deletion deleted something")
 			}
 		})
@@ -677,6 +712,45 @@ func TestDatabaseE2EEWorkspaceResumeAndHalt(t *testing.T) {
 			t.Fatalf("unfinished = %v", ids)
 		}
 	})
+}
+
+// Two servers can share the database and not the data directory. A file that is not found is not reported as deleted.
+func TestDatabaseE2EEWorkspaceCountsAFileThatIsNotThere(t *testing.T) {
+	ctx := context.Background()
+	f := newWorkspaceFixture(t)
+	view := f.begin(t)
+	second := &workspaceStore{e2eeStore: newE2EEStore(f.db.GORM()), files: &fakeWorkspaceFiles{kept: map[string]map[string]string{}, others: map[string]map[string][2]int64{}}}
+	done, err := second.remove(ctx, f.userID)
+	if err != nil || done.Missing != 1 || done.Deleted != view.deletable-1 || done.Total != view.deletable {
+		t.Fatalf("done = %+v of %d, %v", done, view.deletable, err)
+	}
+	if len(f.files.kept[f.userID]) != 1 || f.view(t).open != 1 {
+		t.Fatal("the file of the first server is not open again")
+	}
+}
+
+// A deletion and an administrator who disables the account do not block each other, and nothing goes on afterwards.
+func TestDatabaseE2EEWorkspaceDisabledWhileDeleting(t *testing.T) {
+	ctx := context.Background()
+	f := newWorkspaceFixture(t)
+	f.begin(t)
+	removed := make(chan error, 1)
+	go func() {
+		_, err := f.store.remove(ctx, f.userID)
+		removed <- err
+	}()
+	accounts := account.New(f.db.GORM())
+	for _, disabled := range []bool{true, false} {
+		if err := accounts.SetUserDisabled(ctx, f.userID, disabled); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := <-removed; err != nil && !errors.Is(err, errWorkspaceHalted) {
+		t.Fatal(err)
+	}
+	if ids := must(f.store.unfinished(ctx)); len(ids) != 0 {
+		t.Fatalf("unfinished = %v", ids)
+	}
 }
 
 // A row that arrives between the read and the deletion of its item keeps the item.

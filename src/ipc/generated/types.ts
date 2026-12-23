@@ -1610,6 +1610,7 @@ export type E2EEWorkspaceStatus = {
   total: number;
   deleted: number;
   left: number;
+  missing: number;
   progress?: E2EEWorkspaceProgress | null;
   problem?: E2EEProblem | null;
 };

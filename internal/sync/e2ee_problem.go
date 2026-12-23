@@ -113,6 +113,9 @@ const (
 	E2EEReasonWorkspaceInUse E2EEReason = "workspace_in_use"
 	// E2EEReasonWorkspaceDeleting: the deletion runs; decisions wait until it is done.
 	E2EEReasonWorkspaceDeleting E2EEReason = "workspace_deleting"
+	// E2EEReasonWorkspaceUnexpected: the server sent something that does not belong to the data this device asked for.
+	// Nothing of that page was copied.
+	E2EEReasonWorkspaceUnexpected E2EEReason = "workspace_unexpected"
 	// E2EEReasonWorkspaceFileExists: the target of an export exists. The result suggests another path.
 	E2EEReasonWorkspaceFileExists E2EEReason = "workspace_file_exists"
 
@@ -256,6 +259,8 @@ func e2eeFail(reason E2EEReason) error {
 		text = msg.T("Some data on the server is neither transferred, exported nor given up. Nothing was deleted.")
 	case E2EEReasonWorkspaceInUse:
 		text = msg.T("Something is still running for this account on the server. Nothing was deleted. Try again later.")
+	case E2EEReasonWorkspaceUnexpected:
+		text = msg.T("The server sent something that does not belong to the data this device asked for. Nothing of it was copied. If this version of NexTerm is older than the server, update it. Otherwise ask who operates the server.")
 	case E2EEReasonWorkspaceFileExists:
 		text = msg.T("A file with this name exists already. It may hold data you saved before, so it was not replaced. Choose another name.")
 	case E2EEReasonWorkspaceDeleting:
@@ -270,6 +275,21 @@ func e2eeFail(reason E2EEReason) error {
 		text = msg.T("End-to-end encryption is still turned on for this account")
 	}
 	return &e2eeReasonError{reason: reason, cause: ipc.NewError(code, text)}
+}
+
+// e2eeFailBecause is e2eeFail with the cause for the log.
+func e2eeFailBecause(reason E2EEReason, cause error) error {
+	failed := e2eeFail(reason)
+	var refused *e2eeReasonError
+	if errors.As(failed, &refused) {
+		code, text := ipc.CodeForbidden, failed.Error()
+		var shown *ipc.Error
+		if errors.As(refused.cause, &shown) {
+			code, text = shown.Code, shown.Message
+		}
+		refused.cause = ipc.WrapError(code, text, cause)
+	}
+	return failed
 }
 
 // approvalUnknown is E2EEReasonUnconfirmed for a device that may have been added.

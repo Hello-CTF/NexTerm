@@ -88,7 +88,7 @@ func (s *Service) workspaceStatus(ctx context.Context) (status E2EEWorkspaceStat
 		return status, err
 	}
 	return E2EEWorkspaceStatus{State: E2EEWorkspaceState(response.State), Digest: response.Digest, Total: response.Total,
-		Deleted: response.Deleted, Left: response.Left}, nil
+		Deleted: response.Deleted, Left: response.Left, Missing: response.Missing}, nil
 }
 
 // E2EEWorkspaceStatus answers at once while this device works on the data, without asking the server.
@@ -148,13 +148,20 @@ func (s *Service) itemsInAccount(ctx context.Context, refs []E2EEWorkspaceItemRe
 		wanted[ref.Kind] = append(wanted[ref.Kind], ref)
 	}
 	for kind, refs := range wanted {
+		var pages workspacePaging
 		for after := ""; ; {
 			var page E2EEWorkspacePageResponse
 			if err := s.workspacePost(ctx, e2eeWorkspaceItemsPath, E2EEWorkspacePageRequest{Protocol: E2EEProtocolVersion, Kind: kind, After: after, Objects: true}, &page); err != nil {
 				return nil, 0, err
 			}
-			items := slices.DeleteFunc(page.Items, func(item E2EEWorkspacePageItem) bool { return !slices.Contains(refs, item.E2EEWorkspaceItemRef) })
+			if err := pages.follows(kind, after, page); err != nil {
+				return nil, 0, err
+			}
+			items := slices.DeleteFunc(slices.Clone(page.Items), func(item E2EEWorkspacePageItem) bool { return !slices.Contains(refs, item.E2EEWorkspaceItemRef) })
 			if err := s.workspaceSession(ctx, func(_ *remoteSession, a *encryptedAccount) error {
+				if err := acceptWorkspacePage(a.userID, page.Items); err != nil {
+					return err
+				}
 				var ids []string
 				for _, item := range items {
 					for _, object := range item.Objects {
@@ -239,7 +246,7 @@ func (s *Service) E2EEWorkspaceDelete(ctx context.Context, request E2EEWorkspace
 	})
 	if err == nil {
 		return E2EEWorkspaceStatus{State: E2EEWorkspaceState(response.State), Digest: response.Digest, Total: response.Total,
-			Deleted: response.Deleted, Left: response.Left}, nil
+			Deleted: response.Deleted, Left: response.Left, Missing: response.Missing}, nil
 	}
 	var refused *e2eeReasonError
 	lost := sent && (!errors.As(err, &refused) || refused.reason == E2EEReasonCancelled)
