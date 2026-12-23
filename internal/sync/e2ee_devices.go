@@ -1,0 +1,548 @@
+package sync
+
+import (
+	"cmp"
+	"context"
+	"errors"
+	"math"
+	"net/http"
+	"slices"
+	"time"
+
+	"github.com/Hello-CTF/NexTerm/internal/e2ee"
+	"github.com/Hello-CTF/NexTerm/internal/ipc"
+	"github.com/Hello-CTF/NexTerm/internal/msg"
+)
+
+// The devices of an encrypted account and its account key: listing, removing, replacing the key, enrolling with the
+// typed key and resetting the sign-in password with it.
+//
+// Removing a device and replacing the key start a new epoch. Nothing is uploaded again for it: the old epoch key stays
+// readable for the remaining devices through the key log, a removed device could have read the old objects anyway, and
+// everything written from then on is sealed with the new key. A sync round seals what it uploads under the key log it has
+// just verified and stores no sealed objects, so a round the change interrupts simply seals them again.
+
+// E2EEMember is a device of the account.
+type E2EEMember struct {
+	ID         string `json:"id"`
+	Label      string `json:"label"`
+	ThisDevice bool   `json:"thisDevice"`
+	// Sessions and LastSeenAt describe the sign-ins the server links to the device. They are the server's word.
+	Sessions   int   `json:"sessions"`
+	LastSeenAt int64 `json:"lastSeenAt,omitempty"`
+}
+
+type E2EEDevicesResult struct {
+	Members []E2EEMember `json:"members"`
+	// UnlinkedSessions counts the sign-ins of apps that the server links to no device: a device that waits for approval, or
+	// one that never said which it is.
+	UnlinkedSessions int          `json:"unlinkedSessions"`
+	Problem          *E2EEProblem `json:"problem,omitempty"`
+}
+
+func membersOf(state *e2ee.State, own string) []E2EEMember {
+	members := []E2EEMember{}
+	for _, member := range state.Members() {
+		members = append(members, E2EEMember{ID: member.ID(), Label: member.Label, ThisDevice: member.ID() == own})
+	}
+	return members
+}
+
+// E2EEDevices lists the verified members. A failure to read the sign-ins leaves them at zero.
+func (s *Service) E2EEDevices(ctx context.Context) (E2EEDevicesResult, error) {
+	place, err := s.memberPlace(ctx)
+	if err != nil {
+		problem, err := e2eeResult(err)
+		return E2EEDevicesResult{Members: []E2EEMember{}, Problem: problem}, err
+	}
+	result := E2EEDevicesResult{Members: membersOf(place.state, place.device.ID())}
+	var answer struct {
+		Sessions []struct {
+			LastSeenAt int64  `json:"last_seen_at"`
+			NativeApp  bool   `json:"native_app"`
+			Member     string `json:"e2ee_member"`
+		} `json:"sessions"`
+	}
+	if err := s.approvalCall(ctx, place.link, place.userID, http.MethodGet, "/auth/sessions", nil, &answer); err != nil {
+		s.engine.logger.Info("sign-ins of the devices not read", "error", err)
+		return result, nil
+	}
+	for _, session := range answer.Sessions {
+		i := slices.IndexFunc(result.Members, func(member E2EEMember) bool { return member.ID == session.Member })
+		if i >= 0 {
+			result.Members[i].Sessions++
+			result.Members[i].LastSeenAt = max(result.Members[i].LastSeenAt, session.LastSeenAt)
+		} else if session.NativeApp {
+			result.UnlinkedSessions++
+		}
+	}
+	return result, nil
+}
+
+// E2EEWaiting is a device that waits to be picked. Name and Origin are what its sign-in said, not proof: only the code
+// identifies it.
+type E2EEWaiting struct {
+	ID          string `json:"id"`
+	Name        string `json:"name"`
+	Origin      string `json:"origin"`
+	CreatedAt   int64  `json:"createdAt"`
+	ExpiresInMS int64  `json:"expiresInMs"`
+}
+
+type E2EERequestsResult struct {
+	Requests []E2EEWaiting `json:"requests"`
+	Problem  *E2EEProblem  `json:"problem,omitempty"`
+}
+
+// E2EERequests lists every waiting request, so that the user sees when there is more than the one they expect.
+func (s *Service) E2EERequests(ctx context.Context) (E2EERequestsResult, error) {
+	result := E2EERequestsResult{Requests: []E2EEWaiting{}}
+	if err := s.requireDesktop(); err != nil {
+		return result, err
+	}
+	var answer struct {
+		Requests []approvalRequestView `json:"requests"`
+	}
+	err := s.approvalCall(ctx, "", "", http.MethodGet, approvalPath, nil, &answer)
+	for _, request := range answer.Requests {
+		result.Requests = append(result.Requests, E2EEWaiting{ID: request.ID, Name: request.Name, Origin: request.Origin,
+			CreatedAt: request.CreatedAt, ExpiresInMS: request.ExpiresInMS})
+	}
+	result.Problem, err = e2eeResult(err)
+	return result, err
+}
+
+// e2eeKeyTTL bounds how long a new or typed account key stays in memory.
+const e2eeKeyTTL = 30 * time.Minute
+
+// e2eeNewKey is an account key the interface has shown and the account does not use yet.
+type e2eeNewKey struct {
+	id, link, userID string
+	key              *e2ee.AccountKey
+	expires          time.Time
+}
+
+type E2EENewKeyResult struct {
+	ID string `json:"id,omitempty"`
+	// AccountKey is returned by this call only. No other call and no device can show it again.
+	AccountKey string       `json:"accountKey,omitempty"`
+	Problem    *E2EEProblem `json:"problem,omitempty"`
+}
+
+// E2EENewAccountKey creates the key for E2EEReplaceKey or E2EERemoveDevice. Nothing changes yet. The interface shows it
+// and lets the user save it before it calls either of them, because the change can take effect although its answer is
+// lost. A new call drops the previous unused key.
+func (s *Service) E2EENewAccountKey(ctx context.Context) (E2EENewKeyResult, error) {
+	s.pairMu.Lock()
+	defer s.pairMu.Unlock()
+	place, err := s.memberPlace(ctx)
+	if err != nil {
+		problem, err := e2eeResult(err)
+		return E2EENewKeyResult{Problem: problem}, err
+	}
+	id, err := newApprovalID()
+	if err != nil {
+		return E2EENewKeyResult{}, err
+	}
+	s.dropNewKey()
+	s.newKey = &e2eeNewKey{id: id, link: place.link, userID: place.userID, key: e2ee.NewAccountKey(), expires: time.Now().Add(e2eeKeyTTL)}
+	return E2EENewKeyResult{ID: id, AccountKey: s.newKey.key.Text()}, nil
+}
+
+func (s *Service) dropNewKey() {
+	if s.newKey != nil {
+		s.newKey.key.Wipe()
+		s.newKey = nil
+	}
+}
+
+func (s *Service) preparedKey(place *e2eePlace, id string) (*e2ee.AccountKey, error) {
+	if s.newKey != nil && time.Now().After(s.newKey.expires) {
+		s.dropNewKey()
+	}
+	if s.newKey == nil || id == "" || s.newKey.id != id || s.newKey.link != place.link || s.newKey.userID != place.userID {
+		return nil, e2eeFail(E2EEReasonKeyNotPrepared)
+	}
+	return s.newKey.key, nil
+}
+
+// E2EEReplaceKey makes a prepared account key valid instead of the current one. After a problem the same call goes on
+// or finds out that it is done.
+func (s *Service) E2EEReplaceKey(ctx context.Context, keyID string) (*E2EEProblem, error) {
+	s.pairMu.Lock()
+	defer s.pairMu.Unlock()
+	return e2eeResult(s.changeMembers(ctx, "", keyID))
+}
+
+// E2EERemoveDevice removes another device and ends its sign-ins on the server. A device that is lost or was not under
+// the user's control needs a new account key in the same step, which is the normal case: without one, the device and a
+// dishonest server could continue the key log from before the removal for somebody who enrols with the old key.
+// keepAccountKey is only for a device the user still has and retires.
+//
+// The device keeps the data it already has, and its saved sign-in password still works. After losing a device the user
+// has to change that password too; the interface says so.
+func (s *Service) E2EERemoveDevice(ctx context.Context, memberID, keyID string, keepAccountKey bool) (*E2EEProblem, error) {
+	s.pairMu.Lock()
+	defer s.pairMu.Unlock()
+	switch {
+	case memberID == "":
+		return e2eeResult(e2eeFail(E2EEReasonNotMember))
+	case !keepAccountKey && keyID == "":
+		return e2eeResult(e2eeFail(E2EEReasonKeyNotPrepared))
+	case keepAccountKey:
+		keyID = ""
+	}
+	return e2eeResult(s.changeMembers(ctx, memberID, keyID))
+}
+
+// changeMembers removes a member, replaces the account key, or both in one step of the server: a manifest signed after
+// the last entry covers them together, so no failure leaves a lost device removed under the old key.
+func (s *Service) changeMembers(ctx context.Context, memberID, keyID string) error {
+	place, err := s.memberPlace(ctx)
+	if err != nil {
+		return err
+	}
+	if memberID == place.device.ID() {
+		return e2eeFail(E2EEReasonThisDevice)
+	}
+	var key *e2ee.AccountKey
+	hash := ""
+	if keyID != "" {
+		if key, err = s.preparedKey(place, keyID); err != nil {
+			return err
+		}
+		hash = e2ee.ResetTokenHash(key.ResetToken())
+	}
+	if memberID != "" && !slices.Contains(memberIDs(place.state), memberID) && (key == nil || !place.state.MatchesAccountKey(key)) {
+		return e2eeFail(E2EEReasonNotMember)
+	}
+	err = s.changeLog(ctx, func(state *e2ee.State, keys *e2ee.Keyring, device *e2ee.Device) (e2eeStep, error) {
+		if key != nil && state.MatchesAccountKey(key) {
+			if memberID != "" && slices.Contains(memberIDs(state), memberID) {
+				return e2eeStep{}, e2eeFail(E2EEReasonKeyNotPrepared) // the key went into another change, without this removal
+			}
+			return e2eeStep{resetTokenHash: hash}, nil // an earlier attempt arrived
+		}
+		step, now := e2eeStep{}, time.Now().UnixMilli()
+		if memberID != "" && slices.Contains(memberIDs(state), memberID) {
+			change, err := state.Revoke(device.Signer(), keys, memberID, now)
+			if err != nil {
+				return e2eeStep{}, cryptoFailed(err)
+			}
+			step.change = change
+		}
+		if key != nil {
+			if step.change != nil {
+				step.before, state, keys = [][]byte{step.change.Entry}, step.change.State, step.change.Keys
+			}
+			change, err := state.ReplaceAccountKey(device.Signer(), keys, key, now)
+			if err != nil {
+				return e2eeStep{}, cryptoFailed(err)
+			}
+			step.change, step.resetTokenHash = change, hash
+		}
+		return step, nil
+	})
+	if err != nil {
+		return err
+	}
+	if key != nil {
+		s.dropNewKey()
+	}
+	s.statusChanged(ctx)
+	s.wake()
+	return nil
+}
+
+func cryptoFailed(err error) error {
+	return ipc.WrapError(ipc.CodeCrypto, msg.T("The change could not be signed with the encryption keys of this device"), err)
+}
+
+type E2EEKeyCheckResult struct {
+	Current bool         `json:"current"`
+	Problem *E2EEProblem `json:"problem,omitempty"`
+}
+
+// E2EECheckKey tells whether a typed account key is the current one, against the verified key log. It answers which of
+// two saved keys counts after an interrupted replacement.
+func (s *Service) E2EECheckKey(ctx context.Context, typed string) (E2EEKeyCheckResult, error) {
+	result := E2EEKeyCheckResult{}
+	key, err := parseTypedKey(typed)
+	if err == nil {
+		defer key.Wipe()
+		var place *e2eePlace
+		if place, err = s.memberPlace(ctx); err == nil {
+			result.Current = place.state.MatchesAccountKey(key)
+		}
+	}
+	result.Problem, err = e2eeResult(err)
+	return result, err
+}
+
+func parseTypedKey(typed string) (*e2ee.AccountKey, error) {
+	key, err := e2ee.ParseAccountKey(typed)
+	if errors.Is(err, e2ee.ErrAccountKey) {
+		return nil, e2eeFail(E2EEReasonInvalidKey)
+	}
+	return key, err
+}
+
+// e2eeKeyJoin is an enrolment with the typed account key between showing the members and the user's confirmation.
+type e2eeKeyJoin struct {
+	id, link, userID string
+	key              *e2ee.AccountKey
+	device           *e2ee.Device
+	shown            e2ee.Point
+	expires          time.Time
+}
+
+type E2EEKeyJoinResult struct {
+	ID string `json:"id,omitempty"`
+	// Members are the devices the account lists now. The user has to recognize all of them before this device joins.
+	Members []E2EEMember `json:"members"`
+	Joined  bool         `json:"joined"`
+	Problem *E2EEProblem `json:"problem,omitempty"`
+}
+
+func (s *Service) dropKeyJoin() {
+	if s.keyJoin != nil {
+		s.keyJoin.key.Wipe()
+		s.keyJoin = nil
+	}
+}
+
+// E2EEKeyJoinCheck opens the account with the typed key and returns its devices. It sends nothing but reads: the key
+// proves the log only up to its own introduction, so a stranger among the later devices shows only in this list.
+func (s *Service) E2EEKeyJoinCheck(ctx context.Context, typed string) (E2EEKeyJoinResult, error) {
+	s.pairMu.Lock()
+	defer s.pairMu.Unlock()
+	result := E2EEKeyJoinResult{Members: []E2EEMember{}}
+	err := func() error {
+		key, err := parseTypedKey(typed)
+		if err != nil {
+			return err
+		}
+		join := &e2eeKeyJoin{key: key, expires: time.Now().Add(e2eeKeyTTL)}
+		place, err := s.newcomerPlace(ctx)
+		if err != nil {
+			return err
+		}
+		join.link, join.userID = place.link, place.userID
+		if join.device, err = e2ee.NewDevice(); err != nil {
+			return err
+		}
+		if join.id, err = newApprovalID(); err != nil {
+			return err
+		}
+		err = s.withEncrypted(ctx, func(config RemoteConfig, session *remoteSession, a *encryptedAccount) error {
+			answer, _, err := join.open(ctx, config, session, a)
+			if err != nil {
+				return err
+			}
+			join.shown = answer.state.Point()
+			result.Members = membersOf(answer.state, "")
+			return nil
+		})
+		if err != nil {
+			return err
+		}
+		s.dropKeyJoin()
+		s.keyJoin, result.ID = join, join.id
+		return nil
+	}()
+	result.Problem, err = e2eeResult(err)
+	return result, err
+}
+
+// open reads the account and checks it with the typed key only. The pin is the first contact of this device.
+func (j *e2eeKeyJoin) open(ctx context.Context, config RemoteConfig, session *remoteSession, a *encryptedAccount) (*e2eeAnswer, e2ee.Pin, error) {
+	if remoteConfigKey(config) != j.link || session.userID != j.userID {
+		return nil, e2ee.Pin{}, e2eeFail(E2EEReasonCancelled)
+	}
+	answer, err := a.fetchState(ctx, nil, nil, nil, math.MaxInt64)
+	if errors.Is(err, errE2EEHistory) {
+		err = e2eeStopError(E2EEStateRollback)
+	}
+	if err != nil {
+		return nil, e2ee.Pin{}, err
+	}
+	if !answer.state.MatchesAccountKey(j.key) {
+		return nil, e2ee.Pin{}, e2eeFail(E2EEReasonWrongKey)
+	}
+	pin, _, err := answer.state.Trust(answer.manifest)
+	if errors.Is(err, e2ee.ErrUnsupported) {
+		return nil, e2ee.Pin{}, e2eeNewerVersion()
+	}
+	if err != nil {
+		return nil, e2ee.Pin{}, e2eeStopError(E2EEStateRollback)
+	}
+	return answer, pin, nil
+}
+
+// E2EEKeyJoinConfirm adds this device after the user recognized the devices of E2EEKeyJoinCheck. When the list changed
+// since, it returns the new one and adds nothing. After a problem the same call goes on.
+func (s *Service) E2EEKeyJoinConfirm(ctx context.Context, id, label string) (E2EEKeyJoinResult, error) {
+	s.pairMu.Lock()
+	defer s.pairMu.Unlock()
+	if s.keyJoin != nil && time.Now().After(s.keyJoin.expires) {
+		s.dropKeyJoin()
+	}
+	join := s.keyJoin
+	result := E2EEKeyJoinResult{ID: id, Members: []E2EEMember{}}
+	err := func() error {
+		if err := s.requireDesktop(); err != nil {
+			return err
+		}
+		if join == nil || id == "" || join.id != id {
+			return e2eeFail(E2EEReasonNoRequest)
+		}
+		var joined E2EEDevice
+		if err := s.withEncrypted(ctx, func(config RemoteConfig, session *remoteSession, a *encryptedAccount) error {
+			answer, pin, err := join.open(ctx, config, session, a)
+			if err != nil {
+				return err
+			}
+			result.Members = membersOf(answer.state, join.device.ID())
+			if answer.state.Has(join.device) {
+				if !answer.state.Contains(join.shown) {
+					return e2eeStopError(E2EEStateRollback)
+				}
+				joined = E2EEDevice{Keys: join.device, Pin: pin, Log: answer.log, ResetTokenHash: e2ee.ResetTokenHash(join.key.ResetToken())}
+				return nil
+			}
+			if answer.state.Point() != join.shown {
+				join.shown = answer.state.Point()
+				return e2eeFail(E2EEReasonMembersChanged)
+			}
+			if err := join.add(ctx, a, answer, deviceLabel(label)); err != nil {
+				return err
+			}
+			return errHeadMismatch // read the account again: it lists this device now
+		}); err != nil {
+			return err
+		}
+		return s.E2EEInstallDevice(ctx, joined)
+	}()
+	if err == nil {
+		s.dropKeyJoin()
+		result.ID, result.Joined = "", true
+		s.statusChanged(ctx)
+	}
+	result.Problem, err = e2eeResult(err)
+	return result, err
+}
+
+// add sends the log entry alone, without a manifest: this device has not checked the objects yet, so it signs nothing
+// about them.
+func (j *e2eeKeyJoin) add(ctx context.Context, a *encryptedAccount, answer *e2eeAnswer, label string) error {
+	keys, err := answer.state.UnlockWithAccountKey(j.key)
+	if err != nil {
+		return cryptoFailed(err)
+	}
+	signer, err := j.key.Signer()
+	if err != nil {
+		return cryptoFailed(err)
+	}
+	change, err := answer.state.Add(signer, keys, j.device.Member(label), time.Now().UnixMilli())
+	if errors.Is(err, e2ee.ErrTooManyMembers) {
+		return e2eeFail(E2EEReasonTooManyDevices)
+	}
+	if err != nil {
+		return cryptoFailed(err)
+	}
+	var response E2EECommitResponse
+	return e2eePost(ctx, a.client, "commit", E2EECommitRequest{Protocol: E2EEProtocolVersion, Generation: answer.last.Generation, Log: [][]byte{change.Entry}}, &response)
+}
+
+// E2EEKeyJoinCancel forgets a typed key that was not used.
+func (s *Service) E2EEKeyJoinCancel() error {
+	s.pairMu.Lock()
+	defer s.pairMu.Unlock()
+	s.dropKeyJoin()
+	return nil
+}
+
+// E2EEResetPasswordRequest names the account by the saved link unless URL and Username are given.
+type E2EEResetPasswordRequest struct {
+	URL         string `json:"url,omitempty"`
+	Username    string `json:"username,omitempty"`
+	AccountKey  string `json:"accountKey"`
+	NewPassword string `json:"newPassword"`
+}
+
+type E2EEResetPasswordResult struct {
+	// Reset is set once the server took the new password, also when signing in with it did not finish.
+	Reset bool `json:"reset"`
+	// Link is the result of signing in again, as from sync_link_set: a second factor is still asked for.
+	Link    *LinkResult  `json:"link,omitempty"`
+	Problem *E2EEProblem `json:"problem,omitempty"`
+}
+
+// E2EEResetPassword sets a new sign-in password with the account key and signs in with it. Only a token derived from the
+// key leaves the device; it opens no data. The server ends every session of the account. It refuses an unknown name, an
+// ordinary account and a wrong key alike, so the answer tells no more than that. The key is not compared with what this
+// device knows first: another device may have replaced it since.
+func (s *Service) E2EEResetPassword(ctx context.Context, request E2EEResetPasswordRequest) (E2EEResetPasswordResult, error) {
+	result := E2EEResetPasswordResult{}
+	if err := s.requireDesktop(); err != nil {
+		return result, err
+	}
+	patch := LinkPatch{Password: &request.NewPassword}
+	err := func() error {
+		key, err := parseTypedKey(request.AccountKey)
+		if err != nil {
+			return err
+		}
+		defer key.Wipe()
+		if request.NewPassword == "" {
+			return ipc.NewError(ipc.CodeBadParam, msg.T("The new password cannot be empty"))
+		}
+		// The new password has to be saved here afterwards, so find out first whether that is possible.
+		if _, err := s.protectSettingSecret(ctx, "probe"); err != nil {
+			return err
+		}
+		config := RemoteConfig{}
+		if secret, err := s.readLinkSecret(ctx); err == nil {
+			config = remoteConfigFromSecret(secret)
+		} else if paused, _ := vaultPauseState(err); paused || request.URL == "" || request.Username == "" {
+			return err
+		}
+		if request.URL != "" {
+			patch.URL = &request.URL
+		}
+		if request.Username != "" {
+			patch.Username = &request.Username
+		}
+		config.URL, config.Username = cmp.Or(request.URL, config.URL), cmp.Or(request.Username, config.Username)
+		client, err := newRemoteClient(config)
+		if err != nil {
+			return err
+		}
+		status, rpcErr, err := client.request(ctx, http.MethodPost, "/auth/e2ee/reset", map[string]string{
+			"username": config.Username, "reset_token": key.ResetToken(), "new_password": request.NewPassword}, nil)
+		if err != nil {
+			return err
+		}
+		switch {
+		case status == http.StatusOK:
+			return nil
+		case status == http.StatusForbidden && rpcErr != nil:
+			return &e2eeReasonError{E2EEReasonWrongKey, ipc.NewError(ipc.CodeForbidden, rpcErr.Message)}
+		case status == http.StatusTooManyRequests:
+			return &e2eeReasonError{E2EEReasonTooManyRequests, ipc.NewError(ipc.CodeForbidden, msg.T("Too many attempts; try again later"))}
+		}
+		return remoteAPIError(status, rpcErr)
+	}()
+	if err != nil {
+		result.Problem, err = e2eeResult(err)
+		return result, err
+	}
+	result.Reset = true
+	link, err := s.LinkSet(ctx, patch)
+	if err != nil {
+		result.Problem, err = e2eeResult(err)
+		return result, err
+	}
+	result.Link = &link
+	return result, nil
+}

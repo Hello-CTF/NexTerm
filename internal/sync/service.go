@@ -129,6 +129,13 @@ type Service struct {
 	// cronAdoptMu makes recording, confirming and ending adoptions one step each. It is taken after engine.opMu.
 	cronAdoptMu    stdsync.Mutex
 	blockedNoticed bool
+
+	// pairMu guards the device flows of an encrypted account (e2ee_pairing.go, e2ee_devices.go). It is taken before
+	// engine.opMu.
+	pairMu  stdsync.Mutex
+	pairing *e2eePairing
+	keyJoin *e2eeKeyJoin
+	newKey  *e2eeNewKey
 }
 
 // syncRoundStatus is the in-memory state of the most recent Service.Sync round, shaped after store.RetentionStatus.
