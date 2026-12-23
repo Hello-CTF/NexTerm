@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
+import { KEYBINDING_ACTIONS } from "../../../app/keybindings";
+import { SYNCED_PREFERENCE_KEYS } from "../../../app/syncedPreferenceKeys";
 import type { E2EEWorkspaceEntry } from "../../../ipc/generated/types";
-import { dataKindLabel, deletionBlocked, groupOf, viewOf } from "../../../features/e2ee/serverData";
+import { dataKindLabel, deletionBlocked, groupOf, itemName, viewOf } from "../../../features/e2ee/serverData";
 
 const entry = (kind: string, fate: string, more: Partial<E2EEWorkspaceEntry> = {}): E2EEWorkspaceEntry =>
   ({ kind, fate, undecided: false, items: 1, bytes: 0, transferred: 0, exported: 0, givenUp: 0, open: 0, unavailable: 0, locked: 0, ...more });
@@ -30,5 +32,14 @@ describe("readable server data", () => {
     expect(deletionBlocked(found, viewOf(found))).toContain("7");
     const done = inventory([entry("web_layout", "lost")]);
     expect(deletionBlocked(done, viewOf(done))).toBe("");
+  });
+});
+
+describe("the names of settings", () => {
+  it("knows every synced setting", () => {
+    const named = [...SYNCED_PREFERENCE_KEYS, ...KEYBINDING_ACTIONS.map(({ id }) => `keybinding.${id}`)]
+      .map((key) => itemName({ kind: "preferences", id: key, hash: "h", name: `prefs.user.${key}` }));
+    expect(named.filter((name) => name.includes("another version"))).toEqual([]);
+    expect(itemName({ kind: "preferences", id: "x", hash: "h", name: "prefs.user.future.key" })).toContain("future.key");
   });
 });

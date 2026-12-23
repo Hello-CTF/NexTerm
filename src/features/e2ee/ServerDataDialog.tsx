@@ -10,11 +10,11 @@ import { finishSave, isNativeMobileShell, pickSavePath } from "../../ui/dialogs"
 import { describeError } from "../../ui/errorText";
 import { formatBytes, formatTime } from "../../ui/format";
 import { joinNames, joinSentences, joinStats, labeled } from "../../ui/listText";
-import { isAndroidShell, takeDownloadShare } from "../../ui/mobileDownload";
+import { ANDROID_PUBLIC_FOLDER, canShareDownload, isAndroidShell, shareDownload, takeDownloadShare, type DownloadShare } from "../../ui/mobileDownload";
 import { t, translateMessage } from "../../i18n";
 import { E2eeDialog } from "./E2eeDialog";
 import { Notice, ProblemNotice, useGuardedPress } from "./parts";
-import { dataKindLabel, dataKindWhat, deletionBlocked, itemKey, itemRef, recordsOf, unavailableText, viewOf, type DataView } from "./serverData";
+import { dataKindLabel, dataKindWhat, deletionBlocked, isWholeList, itemKey, itemName, itemRef, recordsOf, unavailableText, viewOf, type DataView } from "./serverData";
 import { SignInAgain } from "./switchParts";
 
 type Step = "look" | "run" | "conflicts" | "items" | "export" | "confirm" | "deleting" | "ended" | "unknown" | "done";
@@ -25,6 +25,8 @@ interface Report {
   text?: string;
   problem?: E2EEProblem | null;
   error?: string;
+  /** A saved file that only NexTerm can reach; passing it on is the way to get it. */
+  share?: DownloadShare;
 }
 
 /** Refusals that leave the confirmation open: the same numbers can be confirmed again. */
@@ -173,7 +175,9 @@ export function ServerDataDialog({ onClose }: { onClose: () => void }) {
 
   const save = async () => {
     const day = new Date();
-    const name = `nexterm-server-data-${day.getFullYear()}${String(day.getMonth() + 1).padStart(2, "0")}${String(day.getDate()).padStart(2, "0")}.zip`;
+    const two = (n: number) => String(n).padStart(2, "0");
+    // With the time, so that a second export does not take the name of the first one, whose items are not in it.
+    const name = `nexterm-server-data-${day.getFullYear()}${two(day.getMonth() + 1)}${two(day.getDate())}-${two(day.getHours())}${two(day.getMinutes())}${two(day.getSeconds())}.zip`;
     let path: string | null;
     try {
       path = await pickSavePath(name);
@@ -189,16 +193,26 @@ export function ServerDataDialog({ onClose }: { onClose: () => void }) {
       if (!result.path) return finish({ tone: "warning", text: t("Nothing could be saved, so there is no file. Look at the numbers again.") });
       // Also after the window was closed: on a phone the file only gets to its visible place here.
       const where = (await finishSave(path, name)) ?? result.path ?? "";
-      takeDownloadShare(path); // The file is readable, so no button offers to pass it on.
+      const taken = takeDownloadShare(path);
+      const hidden = isAndroidShell() && !taken?.published;
+      // A readable file gets no button to pass it on, unless the user cannot reach it otherwise.
+      const share = hidden && canShareDownload(taken) ? taken : undefined;
+      const place = hidden
+        ? t("The file could not be put into {folder}. It is only inside NexTerm, where other apps do not see it, and it is not encrypted. Restart NexTerm and look in {folder}, or share the file from here if there is a button for it. Do not delete the data from the server before you have the file.", { folder: ANDROID_PUBLIC_FOLDER })
+        : t("The file is at {path} and is not encrypted.", { path: where });
       if (result.problem) {
-        // The file is complete, but the server did not note it, so the deletion stays blocked.
-        const unnoted = t("The file is at {path} and is not encrypted, but its records do not count as saved. Save again before you delete the data.", { path: where });
+        // The file is complete, but the server did not note it, or its answer was lost.
+        const unnoted = joinSentences([place, LOST_ANSWER.has(result.problem.reason)
+          ? t("It is not known whether its records count as saved. The numbers show it once the server answers.")
+          : t("Its records do not count as saved. Save again before you delete the data.")]);
         if (!live.current) return pushToast("error", unnoted);
-        return finish({ problem: result.problem, text: unnoted });
+        return finish({ problem: result.problem, text: unnoted, share });
       }
-      const text = t("Saved to {path}, read back and compared. Records: {n}, size: {size}. The file is not encrypted.", { path: where, n: result.exported, size: formatBytes(result.bytes) });
-      if (!live.current) return pushToast("success", text);
-      finish(result.unavailable > 0 ? { tone: "warning", text: joinSentences([text, t("Could not be saved and still need a decision: {n}", { n: result.unavailable })]) } : { tone: "success", text });
+      const text = hidden ? place : t("Saved to {path}, read back and compared. Records: {n}, size: {size}. The file is not encrypted.", { path: where, n: result.exported, size: formatBytes(result.bytes) });
+      if (!live.current) return pushToast(hidden ? "error" : "success", text);
+      finish(result.unavailable > 0
+        ? { tone: "warning", text: joinSentences([text, t("Could not be saved and still need a decision: {n}", { n: result.unavailable })]), share }
+        : { tone: hidden ? "warning" : "success", text, share });
     } catch (cause) {
       if (!live.current) return pushToast("error", t("Export failed: {value}", { value: describeError(cause) }));
       finish({ error: describeError(cause) });
@@ -390,10 +404,21 @@ interface Frame {
 }
 
 function ReportNotice({ report }: { report: Report }) {
-  if (report.problem?.reason === "cancelled") return <Notice tone="info">{t("Stopped. What was finished before stays finished.")}</Notice>;
+  const { share } = report;
+  return (
+    <>
+      <ReportText report={report} />
+      {share && <button type="button" className="nx-btn nx-btn-outline self-start" onClick={() => shareDownload(share)}>{t("Share")}</button>}
+    </>
+  );
+}
+
+function ReportText({ report }: { report: Report }) {
+  // A stop can come after the file was written, so the text with its place stays.
+  if (report.problem?.reason === "cancelled") return <Notice tone="info"><p>{t("Stopped. What was finished before stays finished.")}</p>{report.text && <p className="break-words">{report.text}</p>}</Notice>;
   // The backend uses this reason for a change of the encryption too; here it is always a copy, an export or a decision.
   if (report.problem?.reason === "switch_running") return <Notice tone="warning">{t("This device is still working on the data on the server. Wait until that is done, then try again.")}</Notice>;
-  if (report.problem || report.error) return <><ProblemNotice problem={report.problem} error={report.error} />{report.text && <p>{report.text}</p>}</>;
+  if (report.problem || report.error) return <><ProblemNotice problem={report.problem} error={report.error} />{report.text && <p className="break-words">{report.text}</p>}</>;
   return report.text ? <Notice tone={report.tone ?? "info"}><span className="break-words">{report.text}</span></Notice> : null;
 }
 
@@ -507,45 +532,74 @@ function Conflicts({ frame, top, items, onLater, onApply }: {
 }) {
   const [choices, setChoices] = useState<ReadonlyMap<string, "account" | "server">>(new Map());
   const [pages, setPages] = useState(1);
+  const [sure, setSure] = useState(false);
   const shown = items.slice(0, pages * PAGE);
-  const guarded = useGuardedPress("conflicts");
+  const guarded = useGuardedPress(sure ? "replace" : "conflicts");
   const chosen = (what: "account" | "server") => items.filter((item) => choices.get(itemKey(item)) === what);
-  const all = (what: "account" | "server") => setChoices(new Map(shown.map((item) => [itemKey(item), what])));
+  // One entry can stand for a whole list with other changes in it, so such a choice is made on its own.
+  const single = shown.filter((item) => !isWholeList(item));
+  const all = (what: "account" | "server") => setChoices(new Map([...choices, ...single.map((item) => [itemKey(item), what] as const)]));
+  const replaced = chosen("server").filter((item) => !item.accountDeleted).length;
+  const apply = () => onApply(chosen("account"), chosen("server"));
+  if (sure) {
+    const back = chosen("server").length - replaced;
+    return (
+      <E2eeDialog
+        {...frame}
+        step="replace"
+        footer={
+          <>
+            <button type="button" className="nx-btn nx-btn-danger" onClick={guarded(apply)}>{t("Replace in the encrypted account ({n})", { n: replaced })}</button>
+            <button type="button" className="nx-btn nx-btn-outline" onClick={() => setSure(false)}>{t("Back")}</button>
+          </>
+        }
+      >
+        <Notice tone="danger">{t("The version of the server replaces the current data in the encrypted account, on all your devices: {n}. Nobody can bring the replaced version back.", { n: replaced })}</Notice>
+        {back > 0 && <p>{t("Deleted items that come back on all your devices: {n}", { n: back })}</p>}
+      </E2eeDialog>
+    );
+  }
   return (
     <E2eeDialog
       {...frame}
       footer={
         <>
-          <button type="button" className="nx-btn nx-btn-primary" onClick={guarded(() => onApply(chosen("account"), chosen("server")))} {...disabledReasonProps(choices.size > 0, t("Choose a version first."))}>{t("Apply ({n})", { n: choices.size })}</button>
+          <button type="button" className="nx-btn nx-btn-primary" onClick={guarded(() => (replaced > 0 ? setSure(true) : apply()))} {...disabledReasonProps(choices.size > 0, t("Choose a version first."))}>{t("Apply ({n})", { n: choices.size })}</button>
           <button type="button" className="nx-btn nx-btn-ghost" onClick={onLater}>{t("Decide later")}</button>
         </>
       }
     >
       {top}
-      <p>{t("These items exist in the encrypted account as well, but with another content ({n}). Choose which version you want to keep. The other one is lost.", { n: items.length })}</p>
-      {shown.length > 1 && (
+      <p>{t("These items exist in the encrypted account as well, but with another content ({n}). Choose which version you want to keep.", { n: items.length })}</p>
+      <p className="nx-hint">{t("If you keep the version of the encrypted account, the one on the server is given up. You can take that back until you confirm the deletion.")}</p>
+      {single.length > 1 && (
         <div className="flex flex-wrap gap-2">
-          <button type="button" className="nx-btn nx-btn-outline nx-btn-sm" onClick={() => all("account")}>{t("Encrypted account for all in the list ({n})", { n: shown.length })}</button>
-          <button type="button" className="nx-btn nx-btn-outline nx-btn-sm" onClick={() => all("server")}>{t("Server for all in the list ({n})", { n: shown.length })}</button>
+          <button type="button" className="nx-btn nx-btn-outline nx-btn-sm" onClick={() => all("account")}>{t("Encrypted account for all in the list ({n})", { n: single.length })}</button>
+          <button type="button" className="nx-btn nx-btn-outline nx-btn-sm" onClick={() => all("server")}>{t("Server for all in the list ({n})", { n: single.length })}</button>
         </div>
       )}
       <ul className="nx-e2ee-lost">
         {shown.map((item) => {
           const key = itemKey(item);
-          const choice = (what: "account" | "server", label: string, time: number) => (
+          const choice = (what: "account" | "server", label: string, time: number, effect = "") => (
             <label className="flex items-start gap-2">
               <input type="radio" className="mt-0.5 h-4 w-4 shrink-0" name={key} checked={choices.get(key) === what} onChange={() => setChoices(new Map(choices).set(key, what))} />
-              <span>{time > 0 ? t("{label} ({time})", { label, time: formatTime(time) }) : label}</span>
+              <span>
+                {time > 0 ? t("{label} ({time})", { label, time: formatTime(time) }) : label}
+                {effect && <span className="nx-hint block">{effect}</span>}
+              </span>
             </label>
           );
           return (
             <li key={key}>
               <fieldset className="flex flex-col gap-1">
-                <legend className="text-neutral-200 [overflow-wrap:anywhere]">{labeled(dataKindLabel(item.kind), item.name || item.id)}</legend>
+                <legend className="text-neutral-200 [overflow-wrap:anywhere]">{labeled(dataKindLabel(item.kind), itemName(item))}</legend>
+                {isWholeList(item) && <p className="nx-hint">{t("This is one entry for a whole list. Your choice applies to all of it.")}</p>}
                 {item.accountDeleted
                   ? choice("account", t("Leave it deleted, as in the encrypted account"), item.accountUpdatedAt)
                   : choice("account", t("Version of the encrypted account"), item.accountUpdatedAt)}
-                {choice("server", item.accountDeleted ? t("Bring back the version of the server") : t("Version of the server"), item.serverUpdatedAt)}
+                {choice("server", item.accountDeleted ? t("Bring back the version of the server") : t("Version of the server"), item.serverUpdatedAt,
+                  item.accountDeleted ? t("It comes back on all your devices.") : t("It replaces the current data in the encrypted account on all your devices."))}
               </fieldset>
             </li>
           );
@@ -647,7 +701,7 @@ function GiveUp({ frame, kind, undo, onBack, onDone }: { frame: Frame; kind: str
               <label className="flex items-start gap-2">
                 <input type="checkbox" className="mt-0.5 h-4 w-4 shrink-0" disabled={busy} checked={given.has(itemKey(item))} onChange={(event) => set([itemKey(item)], event.target.checked)} />
                 <span className="min-w-0 [overflow-wrap:anywhere]">
-                  {undo ? item.name || dataKindLabel(item.kind) : t("Give up: {name}", { name: item.name || dataKindLabel(item.kind) })}
+                  {undo ? itemName(item) : t("Give up: {name}", { name: itemName(item) })}
                   <span className="nx-hint block">{joinStats([...(item.records > 1 ? [t("Records: {n}", { n: item.records })] : []), formatBytes(item.bytes), ...(item.updatedAt ? [formatTime(item.updatedAt)] : [])])}</span>
                   {item.unavailable && <span className="block text-amber-300">{unavailableText(item.unavailable)}</span>}
                 </span>
@@ -735,7 +789,7 @@ function Confirm({ frame, top, inventory, view, busy, back, onDelete }: {
       <ul className="nx-e2ee-data">
         <li>{t("Records that will be deleted from the server: {n}", { n: inventory.deletable })}</li>
         {copied > 0 && <li>{t("Of these, copied into the encrypted account: {n}", { n: copied })}</li>}
-        {saved > 0 && <li>{t("Of these, only in the file you saved: {n}", { n: saved })}</li>}
+        {saved > 0 && <li>{t("Of these, only in the files you saved: {n}", { n: saved })}</li>}
         <li className={inventory.lost > 0 ? "text-amber-300" : ""}>
           {t("Of these, lost because there is no copy: {n}", { n: inventory.lost })}
           {inventory.lost > 0 && <span className="nx-hint block">{joinNames(lost)}</span>}
@@ -748,7 +802,7 @@ function Confirm({ frame, top, inventory, view, busy, back, onDelete }: {
       {saved > 0 && (
         <label className="flex items-start gap-2">
           <input type="checkbox" className="mt-0.5 h-4 w-4 shrink-0" disabled={busy} checked={hasFile} onChange={(event) => setHasFile(event.target.checked)} />
-          <span>{t("I still have the saved file and can open it.")}</span>
+          <span>{t("I still have all saved files and can open them. Each time I saved, NexTerm wrote another file.")}</span>
         </label>
       )}
       <label className="flex items-start gap-2">

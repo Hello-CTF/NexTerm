@@ -9,13 +9,18 @@ const mocks = vi.hoisted(() => {
   const names = ["workspaceStatus", "workspaceInventory", "workspaceItems", "workspaceTransfer", "workspaceExport", "workspaceGiveUp", "workspaceDelete", "workspaceStop"] as const;
   return {
     api: Object.fromEntries(names.map((name) => [name, vi.fn()])) as Record<(typeof names)[number], ReturnType<typeof vi.fn>>,
-    savePath: vi.fn(), finish: vi.fn(), toast: vi.fn(), mobile: false,
+    savePath: vi.fn(), finish: vi.fn(), toast: vi.fn(), mobile: false, android: false, taken: vi.fn(), share: vi.fn(),
   };
 });
 
 vi.mock("../../../ipc/e2eeApi", () => ({ e2eeApi: mocks.api }));
 vi.mock("../../../ui/dialogs", () => ({
   pickSavePath: mocks.savePath, finishSave: mocks.finish, isNativeMobileShell: () => mocks.mobile, registerDialogEpochSource: vi.fn(), ask: vi.fn(),
+}));
+
+vi.mock("../../../ui/mobileDownload", async (original) => ({
+  ...(await original<typeof import("../../../ui/mobileDownload")>()),
+  isAndroidShell: () => mocks.android, takeDownloadShare: mocks.taken, canShareDownload: (share: unknown) => share !== undefined, shareDownload: mocks.share,
 }));
 
 import { useUi } from "../../../app/store";
@@ -68,7 +73,7 @@ async function toConfirm(): Promise<void> {
   mocks.api.workspaceInventory.mockResolvedValue(READY);
   await open();
   await press("Delete from the server…");
-  await tick("I still have the saved file");
+  await tick("I still have all saved files");
   await tick("Delete the data for good, also what has no copy (2).");
   setInputValue(passwordField(), "secret");
 }
@@ -82,7 +87,9 @@ beforeEach(() => {
   mocks.savePath.mockReset().mockResolvedValue("/home/me/data.zip");
   mocks.finish.mockReset().mockImplementation(async (path: string) => path);
   mocks.toast.mockReset();
-  mocks.mobile = false;
+  mocks.mobile = mocks.android = false;
+  mocks.taken.mockReset();
+  mocks.share.mockReset();
   onClose.mockReset();
   useUi.setState({ pushToast: mocks.toast });
 });
@@ -166,6 +173,49 @@ describe("the readable data on the server", () => {
     expect(text()).toContain("host c");
   });
 
+  it("asks once more before the version of the server replaces data, and Back keeps the choices", async () => {
+    mocks.api.workspaceTransfer.mockResolvedValueOnce({ transferred: 0, unavailable: 0, conflicts: [conflict("a"), conflict("b"), conflict("c", { accountDeleted: true })] });
+    await open();
+    await press("Copy now (4)");
+    expect(text()).toContain("It replaces the current data in the encrypted account on all your devices.");
+    await press("Server for all in the list (3)");
+    await press("Apply (3)");
+    expect(text()).toContain("on all your devices: 2");
+    expect(text()).toContain("Deleted items that come back on all your devices: 1");
+    expect(mocks.api.workspaceTransfer).toHaveBeenCalledOnce();
+    clickButton(dialog(), "Replace in the encrypted account (2)"); // a double press of "Apply"
+    await advance();
+    expect(mocks.api.workspaceTransfer).toHaveBeenCalledOnce();
+    await press("Back");
+    expect(dialog().querySelectorAll("input:checked")).toHaveLength(3);
+    await press("Apply (3)");
+    mocks.api.workspaceTransfer.mockResolvedValue({ transferred: 3, unavailable: 0, conflicts: [] });
+    await press("Replace in the encrypted account (2)");
+    expect(mocks.api.workspaceTransfer).toHaveBeenCalledTimes(2);
+  });
+
+  it("leaves whole lists out of the choice for all, and names settings and items without a title", async () => {
+    mocks.api.workspaceTransfer.mockResolvedValueOnce({ transferred: 0, unavailable: 0, conflicts: [
+      conflict("a"), conflict("b", { name: "", serverUpdatedAt: 0 }), conflict("all", { kind: "forwards", name: "" }), conflict("m", { kind: "ai_profiles", name: "user.ai.models" }),
+      conflict("s", { kind: "preferences", name: "prefs.user.explorer.connectTemplates" }), conflict("f", { kind: "preferences", name: "prefs.user.appearance.terminalFontSize" }),
+    ] });
+    await open();
+    await press("Copy now (4)");
+    expect(text()).toContain("Preferences: Terminal font size");
+    expect(text()).toContain("Hosts: No title (b)");
+    expect(text()).not.toContain("user.ai.models");
+    expect(text()).not.toContain("prefs.user");
+    await tick("Version of the encrypted account", dialog().querySelectorAll("li")[2]);
+    await press("Server for all in the list (3)");
+    expect(button("Apply (4)")).toBeDefined();
+    mocks.api.workspaceGiveUp.mockResolvedValue({ givenUp: 1, changed: 0 });
+    mocks.api.workspaceTransfer.mockResolvedValue({ transferred: 3, unavailable: 0, conflicts: [] });
+    await press("Apply (4)");
+    await press("Replace in the encrypted account (3)");
+    expect(mocks.api.workspaceGiveUp.mock.calls[0][0].map((item: { kind: string }) => item.kind)).toEqual(["forwards"]);
+    expect(mocks.api.workspaceTransfer.mock.calls[1][0].useServer.map((item: { id: string }) => item.id)).toEqual(["a", "b", "f"]);
+  });
+
   it("gives up only what is ticked, and the wide tick covers only the list it names", async () => {
     const item = (id: string, more = {}) => ({ kind: "credentials", id, hash: `h-${id}`, name: `key ${id}`, bytes: 5, records: 1, state: "open", ...more });
     mocks.api.workspaceItems.mockResolvedValueOnce({ items: [item("1", { unavailable: "secret" }), item("2", { unavailable: "locked" }), item("3")], next: "3" }).mockResolvedValue({ items: [item("4", { unavailable: "damaged" })] });
@@ -234,7 +284,56 @@ describe("the readable data on the server", () => {
     expect(mocks.finish).toHaveBeenCalledOnce();
     expect(text()).toContain("No connection.");
     expect(text()).toContain("The file is at /home/me/data.zip");
+    expect(text()).toContain("It is not known whether its records count as saved.");
+  });
+
+  it("says that the records do not count when the server refused them", async () => {
+    mocks.api.workspaceExport.mockResolvedValue({ path: "/home/me/data.zip", exported: 0, unavailable: 0, bytes: 9, problem: problem("workspace_deleting") });
+    await open();
+    await press("Save to a file (3)…");
+    await press("Save without encryption…");
     expect(text()).toContain("do not count as saved");
+  });
+
+  it("names the readable file also when it was stopped after the file was written", async () => {
+    mocks.api.workspaceExport.mockResolvedValue({ path: "/home/me/data.zip", exported: 0, unavailable: 0, bytes: 9, problem: problem("cancelled") });
+    await open();
+    await press("Save to a file (3)…");
+    await press("Save without encryption…");
+    expect(text()).toContain("Stopped.");
+    expect(text()).toContain("The file is at /home/me/data.zip and is not encrypted.");
+  });
+
+  it("warns on Android when the file did not reach the public folder, and offers it there only", async () => {
+    mocks.android = mocks.mobile = true;
+    mocks.finish.mockResolvedValue("App downloads folder/data.zip");
+    mocks.api.workspaceExport.mockResolvedValue({ path: "/data/data.zip", exported: 3, unavailable: 0, bytes: 9 });
+    const share = { source: "/data/data.zip", mime: "application/zip", published: false };
+    mocks.taken.mockReturnValue(share);
+    await open();
+    await press("Save to a file (3)…");
+    await press("Save without encryption…");
+    expect(text()).toContain("could not be put into Downloads/NexTerm");
+    expect(text()).not.toContain("App downloads folder");
+    await press("Share");
+    expect(mocks.share).toHaveBeenCalledExactlyOnceWith(share);
+    mocks.taken.mockReturnValue({ ...share, published: true });
+    mocks.finish.mockResolvedValue("Downloads/NexTerm");
+    await press("Save to a file (3)…");
+    await press("Save without encryption…");
+    expect(text()).toContain("Saved to Downloads/NexTerm");
+    expect(button("Share")).toBeUndefined();
+  });
+
+  it("suggests another file name for every export", async () => {
+    mocks.savePath.mockResolvedValue(null);
+    await open();
+    await press("Save to a file (3)…");
+    await press("Save without encryption…");
+    await press("Save without encryption…");
+    const [first, second] = mocks.savePath.mock.calls.map(([name]) => name as string);
+    expect(first).toMatch(/^nexterm-server-data-\d{8}-\d{6}\.zip$/);
+    expect(second).not.toBe(first);
   });
 
   it("claims no file when there was nothing to save", async () => {
@@ -253,6 +352,7 @@ describe("the readable data on the server", () => {
     await press("Copy now (4)");
     await tick("Version of the server");
     await press("Apply (1)");
+    await press("Replace in the encrypted account (1)");
     expect(text()).toContain("could not be used for these items: 1");
     expect(dialog().querySelectorAll("li")).toHaveLength(1);
   });
@@ -282,9 +382,9 @@ describe("the deletion", () => {
     mocks.api.workspaceInventory.mockResolvedValue(READY);
     await open();
     await press("Delete from the server…");
-    for (const part of ["Records that will be deleted from the server: 9", "copied into the encrypted account: 4", "only in the file you saved: 3", "no copy: 2", "Credentials: 1", "Records of AI actions"]) expect(text()).toContain(part);
+    for (const part of ["Records that will be deleted from the server: 9", "copied into the encrypted account: 4", "only in the files you saved: 3", "no copy: 2", "Credentials: 1", "Records of AI actions"]) expect(text()).toContain(part);
     expect(button(DELETE)!.disabled).toBe(true);
-    await tick("I still have the saved file");
+    await tick("I still have all saved files");
     await tick("Delete the data for good, also what has no copy (2).");
     expect(button(DELETE)!.title).toContain("password");
     setInputValue(passwordField(), "secret");
@@ -303,7 +403,7 @@ describe("the deletion", () => {
     await toConfirm();
     await press("Back");
     await press("Delete from the server…");
-    await tick("I still have the saved file");
+    await tick("I still have all saved files");
     await tick("Delete the data for good, also what has no copy (2).");
     setInputValue(passwordField(), "secret");
     clickButton(dialog(), DELETE);
@@ -357,7 +457,7 @@ describe("the deletion", () => {
     expect(text()).toContain("9 of 9");
     await press("Show what stays…");
     await press("Delete from the server…");
-    await tick("I still have the saved file");
+    await tick("I still have all saved files");
     await tick("Delete the data for good, also what has no copy (2).");
     setInputValue(passwordField(), "secret");
     mocks.api.workspaceStatus.mockResolvedValue({ state: "done", digest: "earlier", total: 4, deleted: 4, left: 0 });

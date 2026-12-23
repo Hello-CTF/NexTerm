@@ -1,5 +1,7 @@
 import type { E2EEWorkspaceEntry, E2EEWorkspaceInventory, E2EEWorkspaceItem, E2EEWorkspaceItemRef } from "../../ipc/generated/types";
+import { KEYBINDING_ACTIONS } from "../../app/keybindings";
 import { t } from "../../i18n";
+import { formatTime } from "../../ui/format";
 
 /** What becomes of one kind of readable server data, as the window groups it. */
 export type DataGroup = "transfer" | "export" | "lost" | "undecided" | "kept" | "unknown";
@@ -117,6 +119,83 @@ export function deletionBlocked(inventory: E2EEWorkspaceInventory, view: DataVie
   if (view.groups.unknown.length > 0) return t("This version of NexTerm does not know some of the data. Update NexTerm first.");
   if (inventory.open > 0) return t("Decide about every item first. Records without a decision: {n}", { n: inventory.open });
   return "";
+}
+
+/** Kinds that the server lists as one item, whatever they hold. */
+const WHOLE = new Set(["forwards", "command_history", "batch_history", "target_lists"]);
+
+const SETTING_LABELS: Record<string, string> = {
+  "user.voice_prefs": t("Voice input"),
+  "ai.production_environments.user": t("Custom production environment names"),
+  "ai.production_environments_shared.user": t("Custom production environment names"),
+  "ai.max_turns.user": t("Maximum steps per answer"),
+  "ai.record_evidence.user": t("Record run evidence"),
+};
+
+const PREFERENCE_LABELS: Record<string, string> = {
+  "ai.maxTurns": t("Maximum steps per answer"),
+  "ai.recordEvidence": t("Record run evidence"),
+  "appearance.accent": t("Accent color"),
+  "appearance.mobileTerminalFontSize": t("Terminal font size on phones"),
+  "appearance.terminalContrast": t("Terminal contrast"),
+  "appearance.terminalCustomSchemes": t("Custom schemes"),
+  "appearance.terminalFontFamily": t("Terminal font"),
+  "appearance.terminalFontSize": t("Terminal font size"),
+  "appearance.terminalSchemeDark": t("Dark terminal scheme"),
+  "appearance.terminalSchemeLight": t("Light terminal scheme"),
+  "appearance.terminalTheme": t("Terminal and editor theme"),
+  "appearance.themeMode": t("Interface theme"),
+  "appearance.uiFontPreset": t("Interface font size"),
+  "explorer.connectTemplates": t("Connection templates"),
+  "explorer.hiddenAssets": t("Hidden hosts"),
+  "input.selectionAutoCopy": t("Copy on select"),
+  "notifications.ai": t("AI notifications"),
+  "notifications.deviceAlerts": t("Device alerts"),
+  "notifications.finished": t("Long command finished"),
+  "notifications.needsMe": t("Needs attention"),
+  "terminal.closeAction": t("When closing a tab with a running terminal"),
+  "terminal.confirmMultilinePaste": t("Multiline paste confirmation"),
+  "terminal.defaultMode": t("Default terminal mode"),
+  "terminal.durableHistoryMiB": t("Persistent terminal history limit"),
+  "terminal.gpuAcceleration": t("Terminal GPU acceleration"),
+  "terminal.hostMonitor": t("Host monitor"),
+  "terminal.keyBar": t("Key bar"),
+  "terminal.keywordHighlights": t("Keyword highlighting"),
+  "terminal.linkActivation": t("How links open"),
+  "terminal.linkOpenMode": t("Where links open"),
+  "terminal.mutedSessions": t("Muted sessions"),
+  "terminal.portDiscovery": t("Port discovery"),
+  "terminal.quickCommands": t("Quick commands"),
+  "workspace.layoutTemplates": t("Layout templates"),
+};
+const PREFERENCE = "prefs.user.";
+const KEYBINDING = "keybinding.";
+
+/** The name a user knows. The server names a setting by its key, and some items have no name at all. */
+export function itemName(item: E2EEWorkspaceItemRef & { name: string; updatedAt?: number; serverUpdatedAt?: number }): string {
+  const { name } = item;
+  if (WHOLE.has(item.kind)) return dataKindLabel(item.kind);
+  if (item.kind === "preferences") {
+    if (Object.hasOwn(SETTING_LABELS, name)) return SETTING_LABELS[name];
+    const key = name.startsWith(PREFERENCE) ? name.slice(PREFERENCE.length) : name;
+    if (Object.hasOwn(PREFERENCE_LABELS, key)) return PREFERENCE_LABELS[key];
+    const action = key.startsWith(KEYBINDING) && KEYBINDING_ACTIONS.find(({ id }) => id === key.slice(KEYBINDING.length));
+    if (action) return t("Shortcut: {name}", { name: action.label });
+    return t("Setting of another version: {key}", { key });
+  }
+  // The list of all entries of the kind is one setting.
+  if (LISTS.has(item.kind) && name.startsWith("user.")) return dataKindLabel(item.kind);
+  if (name.trim() !== "") return name;
+  const time = item.updatedAt || item.serverUpdatedAt || 0;
+  return t("No title ({detail})", { detail: time > 0 ? formatTime(time) : item.id });
+}
+
+const LISTS = new Set(["forwards", "ai_profiles", "ai_skills", "voice_profiles"]);
+const LIST_SETTINGS = new Set(["explorer.connectTemplates", "explorer.hiddenAssets", "ai.production_environments.user", "ai.production_environments_shared.user"]);
+
+/** One item that holds a whole list: a choice about it reaches entries that nobody has looked at. */
+export function isWholeList(item: E2EEWorkspaceItemRef & { name: string }): boolean {
+  return LISTS.has(item.kind) || (item.kind === "preferences" && LIST_SETTINGS.has(item.name.replace(PREFERENCE, "")));
 }
 
 /** What names one decision: an item that changed since is another one. */
