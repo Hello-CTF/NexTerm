@@ -148,6 +148,22 @@ describe("GestureRecognizer edge cases", () => {
     expect(actions.some((action) => action.type === "wheel")).toBe(false);
   });
 
+  it("recognizes a pinch of normal speed, also with one finger resting", () => {
+    for (const resting of [true, false]) {
+      const { actions, recognizer } = run("direct");
+      recognizer.touchStart([{ x: 100, y: 100 }, { x: 300, y: 100 }]);
+      for (let i = 1; i <= 20; i += 1) recognizer.touchMove([{ x: resting ? 100 : 100 - i * 4, y: 100 }, { x: 300 + i * 4, y: 100 }]);
+      expect(actions.filter((action) => action.type === "pinch").length).toBeGreaterThan(15);
+    }
+  });
+
+  it("keeps scrolling when the fingers drift apart a little", () => {
+    const { actions, recognizer } = run("direct");
+    recognizer.touchStart([{ x: 100, y: 500 }, { x: 200, y: 500 }]);
+    for (let i = 1; i <= 30; i += 1) recognizer.touchMove([{ x: 100, y: 500 - i * 8 }, { x: 200 + i, y: 500 - i * 8 }]);
+    expect(actions.every((action) => action.type === "wheel")).toBe(true);
+  });
+
   it("treats a wobble within the tap slop as a tap at the touch-down point", () => {
     const { actions, recognizer } = run("direct");
     recognizer.touchStart([{ x: 10, y: 10 }]);

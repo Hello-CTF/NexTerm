@@ -42,6 +42,9 @@ export class GestureRecognizer {
   private longPressed = false;
   private multi = false;
   private pinching = false;
+  // Where the two fingers were when the gesture began: a pinch of normal speed changes little from one move to the next.
+  private startDistance = 0;
+  private startCenter: Point = { x: 0, y: 0 };
   private lastDistance = 0;
   private lastCenter: Point | null = null;
   private timer: ReturnType<typeof setTimeout> | null = null;
@@ -83,6 +86,8 @@ export class GestureRecognizer {
       this.pinching = false;
       this.lastDistance = distance(points[0], points[1]);
       this.lastCenter = midpoint(points[0], points[1]);
+      this.startDistance = this.lastDistance;
+      this.startCenter = this.lastCenter;
       return;
     }
     if (this.multi) return;
@@ -102,13 +107,19 @@ export class GestureRecognizer {
     }, LONG_PRESS_MS);
   }
 
+  // Fingers that scroll drift apart a little, so the spread must also change more than the fingers travelled together.
+  private isPinch(spread: number, center: Point): boolean {
+    const change = Math.abs(spread - this.startDistance);
+    return change > this.startDistance * PINCH_THRESHOLD && change > distance(center, this.startCenter);
+  }
+
   touchMove(points: readonly Point[]): void {
     if (points.length >= 2 && this.multi) {
       const center = midpoint(points[0], points[1]);
       const spread = distance(points[0], points[1]);
       if (this.lastDistance > 0) {
         const factor = spread / this.lastDistance;
-        if (this.pinching || Math.abs(factor - 1) > PINCH_THRESHOLD) {
+        if (this.pinching || this.isPinch(spread, center)) {
           this.pinching = true;
           this.emit({ type: "pinch", factor, center });
           if (this.lastCenter) this.emit({ type: "pan", dx: center.x - this.lastCenter.x, dy: center.y - this.lastCenter.y });
