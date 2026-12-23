@@ -85,6 +85,7 @@ type DeleteResponse struct {
 // ObjectHandler is the HTTP entry of the server-side blind store: it only recognizes the session identity, never interprets object content, and never records object details.
 type ObjectHandler struct {
 	store  *objectStore
+	e2ee   *e2eeStore
 	logger *slog.Logger
 	events ipc.Emitter
 }
@@ -93,7 +94,7 @@ func NewObjectHandler(db *gorm.DB, logger *slog.Logger) *ObjectHandler {
 	if logger == nil {
 		logger = slog.Default()
 	}
-	return &ObjectHandler{store: newObjectStore(db), logger: logger}
+	return &ObjectHandler{store: newObjectStore(db), e2ee: newE2EEStore(db), logger: logger}
 }
 
 func (h *ObjectHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -106,6 +107,11 @@ func (h *ObjectHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	userID, ok := UserIDFromContext(r.Context())
 	if !ok || userID == "" {
 		writeSyncError(w, http.StatusUnauthorized, ipc.NewError(ipc.CodeForbidden, msg.T("The session is invalid or missing; sign in again")))
+		return
+	}
+	if strings.HasPrefix(r.URL.Path, e2eePathPrefix) {
+		w.Header().Del(protocolHeader)
+		h.serveE2EE(w, r, userID)
 		return
 	}
 	switch r.URL.Path {

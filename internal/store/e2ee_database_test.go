@@ -78,6 +78,8 @@ func TestDatabaseE2EEMigratesReleasedDatabase(t *testing.T) {
 		&store.UserE2EE{UserID: "u1", Mode: "enabling", CreatedAt: 1, UpdatedAt: 1},
 		&store.UserE2EELog{UserID: "u1", Idx: 0, Entry: blob, EntryHash: []byte{1}, CreatedAt: 1},
 		&store.UserE2EELog{UserID: "u1", Idx: 1, Entry: blob, EntryHash: []byte{2}, CreatedAt: 1},
+		&store.UserE2EEManifest{UserID: "u1", Version: 1, Manifest: blob, CreatedAt: 1},
+		&store.UserE2EEManifest{UserID: "u1", Version: 2, Manifest: blob, CreatedAt: 1},
 		&store.UserE2EEObject{UserID: "u1", Generation: 1, WireID: "object", Seq: 1, Blob: blob, BlobHash: []byte{3}},
 		&store.UserE2EEObject{UserID: "u1", Generation: 2, WireID: "object", Seq: 1, Blob: blob, BlobHash: []byte{3}},
 		&store.UserE2EERequest{ID: "r1", UserID: "u1", Kind: "device", Payload: blob, State: "pending", CreatedAt: 1, ExpiresAt: 2},
@@ -107,7 +109,7 @@ func TestDatabaseE2EEMigratesReleasedDatabase(t *testing.T) {
 	if err := db.Where("id = ?", "u1").Delete(&store.AppUser{}).Error; err != nil {
 		t.Fatal(err)
 	}
-	for _, model := range []any{&store.UserSyncHead{}, &store.UserE2EE{}, &store.UserE2EELog{}, &store.UserE2EEObject{}, &store.UserE2EERequest{}} {
+	for _, model := range []any{&store.UserSyncHead{}, &store.UserE2EE{}, &store.UserE2EELog{}, &store.UserE2EEManifest{}, &store.UserE2EEObject{}, &store.UserE2EERequest{}} {
 		var count int64
 		if err := db.Model(model).Count(&count).Error; err != nil || count != 0 {
 			t.Errorf("%T rows after deleting the account = %d, %v", model, count, err)

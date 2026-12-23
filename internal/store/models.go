@@ -48,6 +48,7 @@ type UserTOTP = model.UserTOTP
 type UserTOTPRecoveryCode = model.UserTOTPRecoveryCode
 type UserE2EE = model.UserE2EE
 type UserE2EELog = model.UserE2EELog
+type UserE2EEManifest = model.UserE2EEManifest
 type UserE2EEObject = model.UserE2EEObject
 type UserE2EERequest = model.UserE2EERequest
 type SharePreviewLink = model.SharePreviewLink

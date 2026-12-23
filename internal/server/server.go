@@ -455,6 +455,11 @@ func (s *Server) routes(config Config) http.Handler {
 		mux.Handle("POST /sync/v2/pull", s.accountGuard(s.requireAccountSession(inject(config.SyncObjects))))
 		mux.Handle("POST /sync/v2/ids", s.accountGuard(s.requireAccountSession(inject(config.SyncObjects))))
 		mux.Handle("POST /sync/v2/wait", s.accountGuard(s.requireAccountSession(inject(config.SyncObjects))))
+		mux.Handle("POST /sync/e2ee/commit", s.accountGuard(s.requireAccountSession(s.requireAccountCSRF(inject(config.SyncObjects)))))
+		mux.Handle("POST /sync/e2ee/state", s.accountGuard(s.requireAccountSession(inject(config.SyncObjects))))
+		mux.Handle("POST /sync/e2ee/ids", s.accountGuard(s.requireAccountSession(inject(config.SyncObjects))))
+		mux.Handle("POST /sync/e2ee/pull", s.accountGuard(s.requireAccountSession(inject(config.SyncObjects))))
+		mux.Handle("POST /sync/e2ee/wait", s.accountGuard(s.requireAccountSession(inject(config.SyncObjects))))
 	}
 	if s.options.SyncOnly {
 		// Peer sync RPC surface: only the digest/export/import three commands, under the same session and CSRF checks as the account RPC;

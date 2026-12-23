@@ -15,7 +15,10 @@ type UserE2EE struct {
 	LogHead           []byte `gorm:"column:log_head" json:"logHead"`
 	Manifest          []byte `gorm:"column:manifest" json:"manifest"`
 	ManifestVersion   int64  `gorm:"column:manifest_version;not null;default:0" json:"manifestVersion"`
-	ResetTokenHash    string `gorm:"size:191;column:reset_token_hash;not null;default:''" json:"-"`
+	// MaxSeq is the last sequence number given to an object. It is stored, not derived from the rows, because removing
+	// the newest row must not make its number available again: a client that saw it would skip the next object.
+	MaxSeq         int64  `gorm:"column:max_seq;not null;default:0" json:"maxSeq"`
+	ResetTokenHash string `gorm:"size:191;column:reset_token_hash;not null;default:''" json:"-"`
 	// CleanupState is the progress of the resumable workspace cleanup; empty means nothing is pending.
 	CleanupState string  `gorm:"size:191;column:cleanup_state;not null;default:''" json:"cleanupState"`
 	CreatedAt    int64   `gorm:"column:created_at;not null" json:"createdAt"`
@@ -37,15 +40,29 @@ type UserE2EELog struct {
 
 func (UserE2EELog) TableName() string { return "user_e2ee_log" }
 
+// UserE2EEManifest is one signed manifest of an account. All of them are kept: a device follows the chain from the one
+// it accepted last, and could not notice a server that shows two histories otherwise.
+type UserE2EEManifest struct {
+	UserID    string  `gorm:"size:191;column:user_id;primaryKey" json:"userId"`
+	Version   int64   `gorm:"column:version;primaryKey" json:"version"`
+	Manifest  []byte  `gorm:"column:manifest;not null" json:"manifest"`
+	CreatedAt int64   `gorm:"column:created_at;not null" json:"createdAt"`
+	User      AppUser `gorm:"foreignKey:UserID;references:ID;constraint:OnDelete:CASCADE" json:"-"`
+}
+
+func (UserE2EEManifest) TableName() string { return "user_e2ee_manifest" }
+
 // UserE2EEObject is one sealed sync object of an account within a generation.
 type UserE2EEObject struct {
-	UserID     string  `gorm:"size:191;column:user_id;primaryKey;index:idx_user_e2ee_object_seq,priority:1" json:"userId"`
-	Generation int64   `gorm:"column:generation;primaryKey;index:idx_user_e2ee_object_seq,priority:2" json:"generation"`
-	WireID     string  `gorm:"size:191;column:wire_id;primaryKey" json:"wireId"`
-	Seq        int64   `gorm:"column:seq;not null;index:idx_user_e2ee_object_seq,priority:3" json:"seq"`
-	Blob       []byte  `gorm:"column:blob;not null" json:"blob"`
-	BlobHash   []byte  `gorm:"column:blob_hash;not null" json:"blobHash"`
-	User       AppUser `gorm:"foreignKey:UserID;references:ID;constraint:OnDelete:CASCADE" json:"-"`
+	UserID     string `gorm:"size:191;column:user_id;primaryKey;index:idx_user_e2ee_object_seq,priority:1" json:"userId"`
+	Generation int64  `gorm:"column:generation;primaryKey;index:idx_user_e2ee_object_seq,priority:2" json:"generation"`
+	WireID     string `gorm:"size:191;column:wire_id;primaryKey" json:"wireId"`
+	Seq        int64  `gorm:"column:seq;not null;index:idx_user_e2ee_object_seq,priority:3" json:"seq"`
+	BlobHash   []byte `gorm:"column:blob_hash;not null" json:"blobHash"`
+	// Blob is the last column: SQLite reads through a large value to reach the columns after it, and every commit
+	// reads all hashes.
+	Blob []byte  `gorm:"column:blob;not null" json:"blob"`
+	User AppUser `gorm:"foreignKey:UserID;references:ID;constraint:OnDelete:CASCADE" json:"-"`
 }
 
 func (UserE2EEObject) TableName() string { return "user_e2ee_object" }

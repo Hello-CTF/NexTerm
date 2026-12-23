@@ -89,6 +89,7 @@ func TestDatabasePurgeUserDataRemovesE2EERows(t *testing.T) {
 		for _, row := range []any{
 			&store.UserE2EE{UserID: userID, Mode: string(E2EEActive), Generation: 1, StagingGeneration: 2, CreatedAt: 1, UpdatedAt: 1},
 			&store.UserE2EELog{UserID: userID, Idx: 0, Entry: []byte("entry"), EntryHash: []byte("hash"), CreatedAt: 1},
+			&store.UserE2EEManifest{UserID: userID, Version: 1, Manifest: []byte("manifest"), CreatedAt: 1},
 			&store.UserE2EEObject{UserID: userID, Generation: 1, WireID: "same", Seq: 1, Blob: []byte("live"), BlobHash: []byte("hash")},
 			&store.UserE2EEObject{UserID: userID, Generation: 2, WireID: "same", Seq: 1, Blob: []byte("staged"), BlobHash: []byte("hash")},
 			&store.UserE2EERequest{ID: "request-" + userID, UserID: userID, Kind: "device", Payload: []byte("payload"), State: "pending", CreatedAt: 1, ExpiresAt: 2},
@@ -108,7 +109,7 @@ func TestDatabasePurgeUserDataRemovesE2EERows(t *testing.T) {
 		model any
 		kept  int64
 	}{
-		{&store.UserE2EE{}, 1}, {&store.UserE2EELog{}, 1}, {&store.UserE2EEObject{}, 2}, {&store.UserE2EERequest{}, 1},
+		{&store.UserE2EE{}, 1}, {&store.UserE2EELog{}, 1}, {&store.UserE2EEManifest{}, 1}, {&store.UserE2EEObject{}, 2}, {&store.UserE2EERequest{}, 1},
 	} {
 		if n := countUserRows(t, a, table.model, "user_id", target.ID); n != 0 {
 			t.Errorf("%T keeps %d rows of the purged account", table.model, n)
