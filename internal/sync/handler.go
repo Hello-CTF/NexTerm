@@ -88,6 +88,8 @@ type ObjectHandler struct {
 	e2ee   *e2eeStore
 	logger *slog.Logger
 	events ipc.Emitter
+	// workspace is nil without an engine, which reads the data of the browser workspace.
+	workspace *workspaceServer
 }
 
 func NewObjectHandler(db *gorm.DB, logger *slog.Logger) *ObjectHandler {

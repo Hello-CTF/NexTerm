@@ -546,6 +546,7 @@ func run(args []string) int {
 	if err := transport.ResumeAccountDeletions(ctx); err != nil {
 		logger.Error("resume account deletions", "error", err)
 	}
+	transport.UseWorkspaceFiles(application.SyncObjectHandler())
 	if err := transport.ResumeEncryptionCleanups(ctx, application.SyncObjectHandler()); err != nil {
 		logger.Error("resume encryption cleanups", "error", err)
 	}

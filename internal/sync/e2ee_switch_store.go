@@ -430,7 +430,7 @@ func (o *e2eeStore) enable(ctx context.Context, userID string, request e2eeEnabl
 			return err
 		}
 		result.Tokens, result.Links, result.Objects = tokens.RowsAffected, links.RowsAffected, int64(len(refs))
-		return nil
+		return store.ForgetE2EEWorkspace(ctx, o.db, tx, o.q, userID)
 	})
 	if err != nil {
 		return e2eeSwitched{}, err
@@ -565,24 +565,30 @@ func (o *e2eeStore) requireMember(ctx context.Context, userID, sessionID string)
 		if err != nil {
 			return err
 		}
-		session := o.q.UserSession
-		named, err := store.QueryOn(o.db, tx, session.WithContext(ctx)).Select(session.E2EEMember).
-			Where(session.ID.Eq(sessionID), session.UserID.Eq(userID), session.RevokedAt.IsNull()).First()
-		if errors.Is(err, gorm.ErrRecordNotFound) {
-			return switchRefused(E2EEReasonNotMember)
-		}
-		if err != nil {
-			return err
-		}
-		log, err := o.openLog(ctx, tx, row)
-		if err != nil {
-			return err
-		}
-		if !slices.Contains(memberIDs(log), named.E2EEMember) {
-			return switchRefused(E2EEReasonNotMember)
-		}
-		return nil
+		_, err = o.sessionMemberOf(ctx, tx, row, sessionID)
+		return err
 	})
+}
+
+// sessionMemberOf returns the member of the encrypted account that signed for the session, or refuses.
+func (o *e2eeStore) sessionMemberOf(ctx context.Context, tx *gorm.DB, row *store.UserE2EE, sessionID string) (string, error) {
+	session := o.q.UserSession
+	named, err := store.QueryOn(o.db, tx, session.WithContext(ctx)).Select(session.E2EEMember).
+		Where(session.ID.Eq(sessionID), session.UserID.Eq(row.UserID), session.RevokedAt.IsNull()).First()
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return "", switchRefused(E2EEReasonNotMember)
+	}
+	if err != nil {
+		return "", err
+	}
+	log, err := o.openLog(ctx, tx, row)
+	if err != nil {
+		return "", err
+	}
+	if !slices.Contains(memberIDs(log), named.E2EEMember) {
+		return "", switchRefused(E2EEReasonNotMember)
+	}
+	return named.E2EEMember, nil
 }
 
 // ready finds out without a lock whether a switch request can succeed or repeats a finished one.

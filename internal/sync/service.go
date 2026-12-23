@@ -120,6 +120,9 @@ type Service struct {
 	remoteWait   interruptible
 	resumeGrace  time.Duration
 
+	workspaceOnce stdsync.Once
+	workspace     *workspaceServer
+
 	// hooksMu serializes the reload hooks run after a sync round.
 	hooksMu stdsync.Mutex
 
@@ -514,6 +517,9 @@ func (s *Service) Shutdown(ctx context.Context) error {
 func (s *Service) ObjectHandler() *ObjectHandler {
 	handler := NewObjectHandler(s.store.GORM(), s.engine.logger)
 	handler.events = s.events
+	// Every handler of this service shares it: one of them is told about the files, resumes deletions and serves.
+	s.workspaceOnce.Do(func() { s.workspace = newWorkspaceServer(handler.e2ee, s.engine) })
+	handler.workspace = s.workspace
 	return handler
 }
 

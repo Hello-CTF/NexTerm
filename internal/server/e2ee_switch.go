@@ -33,6 +33,7 @@ func (s *Server) mountSwitchRoutes(mux *routeMux, sync http.Handler) {
 	mux.Handle("POST /sync/e2ee/switch/stage", guard(native(sync)))
 	mux.Handle("POST /sync/e2ee/switch/commit", guard(native(sync)))
 	mux.Handle("POST /sync/e2ee/switch/disable", guard(native(sync)))
+	s.mountWorkspaceRoutes(mux, func(next http.Handler) http.Handler { return guard(native(next)) }, sync)
 }
 
 // switchAuthority answers for one request what the account layer has to say about a switch.
@@ -83,6 +84,11 @@ func (s *Server) switchAuthority(r *http.Request, identity *account.Identity) *s
 			s.auditSelf(r, identity.UserID, "e2ee_switch_cancel", map[string]any{"session_id": identity.SessionID, "disable": disable})
 		},
 		Switched: func(change syncservice.E2EESwitched) { s.encryptionSwitched(r, identity, change) },
+		Stop:     func(ctx context.Context) error { return s.StopAccount(ctx, identity.UserID) },
+		Audit: func(kind string, detail map[string]any) {
+			detail["session_id"] = identity.SessionID
+			s.auditSelf(r, identity.UserID, kind, detail)
+		},
 	}
 }
 
