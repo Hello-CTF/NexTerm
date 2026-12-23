@@ -323,6 +323,33 @@ func TestRunnerRecoverRunsScannedRunningPendingCancel(t *testing.T) {
 	}
 }
 
+func TestRecoverRunsLeavesRunsOfARefusedOwner(t *testing.T) {
+	storage := restartStore(t)
+	deps := tools.Dependencies{DockerAct: func(context.Context, string, string, string) error { return nil }}
+	runner := durableRunner(t, storage, dockerConfirmChat(), deps, nil)
+	stream := &SliceStream{}
+	response := startTestJob(t, runner, stream, "go")
+	_ = waitEvent(t, stream, "confirmRequired")
+	if err := storage.RunUpdateStatus(context.Background(), response.JobID, store.RunStatusRunning); err != nil {
+		t.Fatal(err)
+	}
+	if err := storage.GORM().Model(&store.RunRow{}).Where("id = ?", response.JobID).Update("owner_id", "alice").Error; err != nil {
+		t.Fatal(err)
+	}
+	restarted := durableRunner(t, storage, sequenceModel(schema.AssistantMessage("done", nil)), deps, nil)
+	closed := ipc.NewError(ipc.CodeForbidden, "closed")
+	unread := ipc.NewError(ipc.CodeDB, "mode unreadable")
+	for _, test := range []struct{ refusal, want error }{{closed, nil}, {unread, unread}} {
+		restarted.config.RefuseOwner = func(context.Context, string) error { return test.refusal }
+		if err := restarted.RecoverRuns(context.Background()); !errors.Is(err, test.want) {
+			t.Fatalf("recovery with %v = %v, want %v", test.refusal, err, test.want)
+		}
+		if row, err := storage.RunGet(context.Background(), response.JobID); err != nil || row.Status != store.RunStatusRunning {
+			t.Fatalf("row = %+v, %v; want it unchanged", row, err)
+		}
+	}
+}
+
 func TestRunnerTypedNilStoreCapabilities(t *testing.T) {
 	runner := NewRunner(Config{Store: (*store.Store)(nil), Runs: (*store.Store)(nil)})
 	t.Cleanup(func() { _ = runner.Close() })

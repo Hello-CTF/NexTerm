@@ -55,12 +55,13 @@ func withInventoryWatchInterval(interval time.Duration) inventoryServiceOption {
 	}
 }
 
-// withInventoryMultiUser marks the service as part of a multi-user server so
-// server-path sources are refused even for requests without an owner context.
+// withInventoryOwnerGate keeps the watches of encrypted accounts from being restored.
 func withInventoryOwnerGate(gate ownerGate) inventoryServiceOption {
 	return func(service *inventoryService) { service.gate = gate }
 }
 
+// withInventoryMultiUser marks the service as part of a multi-user server so
+// server-path sources are refused even for requests without an owner context.
 func withInventoryMultiUser(multiUser bool) inventoryServiceOption {
 	return func(service *inventoryService) { service.multiUser = multiUser }
 }
