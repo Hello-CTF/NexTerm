@@ -661,10 +661,6 @@ func TestE2EEHostileServer(t *testing.T) {
 			if w.account.rows(t) != remote {
 				t.Fatal("the server data changed")
 			}
-			if _, err := a.service.RepairUndecryptable(context.Background(), RepairUndecryptableRequest{ID: ids.New(), Action: "clear-cloud",
-				UserID: w.account.userID, RemoteSeq: 1, RemoteBlobHash: strings.Repeat("a", 64)}); err == nil {
-				t.Fatal("a repair was accepted")
-			}
 		})
 	}
 }
@@ -843,7 +839,9 @@ func TestE2EERacesAreRetried(t *testing.T) {
 			var raced atomic.Bool
 			w.setAnswer(func(request proxiedRequest, _ *httptest.ResponseRecorder) {
 				if request.path == path && raced.CompareAndSwap(false, true) {
-					b.round(t)
+					if _, err := b.service.Sync(context.Background()); err != nil {
+						t.Error(err)
+					}
 				}
 			})
 			report := a.round(t)
@@ -1229,6 +1227,11 @@ func TestE2EEDisabledNeedsConfirmation(t *testing.T) {
 		KDFParams: envelopes.KDFParams, RecoveryEnvelope: envelopes.RecoveryEnvelope, RecoveryHash: envelopes.RecoveryHash, CreatedAt: 1, UpdatedAt: 1}).Error; err != nil {
 		t.Fatal(err)
 	}
+	restarted := New(a.db, a.vault, WithMetadata("test", true))
+	if !restarted.probeSavedLinkLocked(ctx) {
+		t.Fatal("no link")
+	}
+	a.service, a.engine = restarted, restarted.engine
 	w.takeRequests()
 	a.stopped(t, w, E2EEStateDisabled)
 	requireNoOrdinaryRequests(t, w.takePaths())
@@ -1315,12 +1318,25 @@ func TestE2EEStoredKeysAreProtected(t *testing.T) {
 		}
 	}
 	t.Run("log missing", func(t *testing.T) {
-		_, a := prepare(t)
+		w, a := prepare(t)
 		length := len(a.saved(t).log)
 		if err := a.db.SettingDelete(ctx, rowKey(a, settingE2EELog)); err != nil {
 			t.Fatal(err)
 		}
 		restart(a)
+		if !a.service.probeSavedLinkLocked(ctx) {
+			t.Fatal("no link")
+		}
+		// Without the log the pin still tells another account's log from this one.
+		var foreign E2EEStateResponse
+		newE2EEWorld(t).account.post(t, "state", E2EEStateRequest{Protocol: 1}, &foreign)
+		w.setAnswer(func(request proxiedRequest, response *httptest.ResponseRecorder) {
+			if request.path == "/sync/e2ee/state" {
+				response.Body = bytes.NewBuffer(must(json.Marshal(foreign)))
+			}
+		})
+		a.stopped(t, w, E2EEStateRollback)
+		w.setAnswer(nil)
 		a.round(t)
 		if len(a.saved(t).log) != length {
 			t.Fatal("the log was not fetched again")
@@ -1336,15 +1352,25 @@ func TestE2EEStoredKeysAreProtected(t *testing.T) {
 			t.Fatalf("report = %+v", report)
 		}
 	})
-	t.Run("erase removes everything", func(t *testing.T) {
-		_, a := prepare(t)
-		if _, err := a.service.SignOutForErase(ctx); err != nil {
-			t.Fatal(err)
-		}
-		if rows := must(a.db.SettingListPrefix(ctx, settingE2EEPrefix)); len(rows) != 0 {
-			t.Fatalf("%d rows left", len(rows))
-		}
-	})
+	for _, signedOut := range []bool{false, true} {
+		t.Run(fmt.Sprintf("erase removes everything, signed out before: %v", signedOut), func(t *testing.T) {
+			_, a := prepare(t)
+			if signedOut {
+				if _, err := a.service.LinkSet(ctx, LinkPatch{Username: testPtr(""), Password: testPtr("")}); err != nil {
+					t.Fatal(err)
+				}
+				if rows := must(a.db.SettingListPrefix(ctx, settingE2EEPrefix)); len(rows) != 4 {
+					t.Fatalf("%d rows after the sign-out", len(rows))
+				}
+			}
+			if _, err := a.service.SignOutForErase(ctx); err != nil {
+				t.Fatal(err)
+			}
+			if rows := must(a.db.SettingListPrefix(ctx, settingE2EEPrefix)); len(rows) != 0 {
+				t.Fatalf("%d rows left", len(rows))
+			}
+		})
+	}
 	t.Run("locked vault is a pause", func(t *testing.T) {
 		w := newE2EEWorld(t)
 		instance := newMasterTestInstance(t)
@@ -1546,6 +1572,87 @@ func TestE2EECompareAndRepair(t *testing.T) {
 	}
 	w.open(t, a, unknown)
 	requireNoOrdinaryRequests(t, w.takePaths())
+}
+
+// A confirmed repair must not reach the server once its answers no longer verify, although the row and the token of the
+// comparison are still right.
+func TestE2EERepairNeedsAVerifiedServer(t *testing.T) {
+	ctx := context.Background()
+	for name, answer := range map[string]func(*testing.T, *e2eeWorld) func(proxiedRequest, *httptest.ResponseRecorder){
+		"invented log entry": func(t *testing.T, w *e2eeWorld) func(proxiedRequest, *httptest.ResponseRecorder) {
+			return func(request proxiedRequest, response *httptest.ResponseRecorder) {
+				if request.path == "/sync/e2ee/state" {
+					rewrite(t, response, func(answer *E2EEStateResponse) {
+						answer.LogLength, answer.Log = answer.LogLength+1, append(answer.Log, []byte("made up"))
+					})
+				}
+			}
+		},
+		"incomplete list": func(t *testing.T, w *e2eeWorld) func(proxiedRequest, *httptest.ResponseRecorder) {
+			return func(request proxiedRequest, response *httptest.ResponseRecorder) {
+				if request.path == "/sync/e2ee/ids" {
+					rewrite(t, response, func(answer *E2EEIDsResponse) {
+						answer.Entries = append(answer.Entries, IDEntry{ID: strings.Repeat("0", 64), Seq: 1, BlobHash: strings.Repeat("0", 64)})
+					})
+				}
+			}
+		},
+		"ordinary account": func(t *testing.T, w *e2eeWorld) func(proxiedRequest, *httptest.ResponseRecorder) {
+			return func(request proxiedRequest, response *httptest.ResponseRecorder) {
+				if request.path == "/sync/e2ee/state" {
+					rewrite(t, response, func(answer *E2EEStateResponse) { answer.Mode = "ordinary" })
+				}
+			}
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			w := newE2EEWorld(t)
+			a := w.firstDevice(t)
+			broken, orphan := ids.New(), ids.New()
+			putDeviceSnippet(t, a.testDevice, broken, "good copy", "true", 100)
+			w.store(t, a, func(keys *e2ee.Keyring) []WireObject {
+				objects := []WireObject{sealed(keys, KindSnippet, broken, nil), sealed(keys, KindSnippet, orphan, nil)}
+				objects[0].Blob[100] ^= 1
+				objects[1].Blob[100] ^= 1
+				return objects
+			})
+			result, err := a.service.Compare(ctx)
+			if err != nil {
+				t.Fatal(err)
+			}
+			requests := []RepairUndecryptableRequest{}
+			for _, row := range result.Rows {
+				if row.State != CompareStateRemoteUndecryptable {
+					continue
+				}
+				request := RepairUndecryptableRequest{ID: row.ID, Action: "clear-cloud", UserID: result.UserID, CompareToken: result.CompareToken,
+					RemoteSeq: row.RemoteSeq, RemoteBlobHash: row.RemoteBlobHash}
+				if row.ID == broken {
+					request.Action, request.LocalKind, request.LocalPayloadHash = "restore-local", row.Kind, row.LocalPayloadHash
+				}
+				requests = append(requests, request)
+			}
+			if len(requests) != 2 {
+				t.Fatalf("rows = %+v", result.Rows)
+			}
+			before := w.account.rows(t)
+			w.setAnswer(answer(t, w))
+			w.takeRequests()
+			for _, request := range requests {
+				if _, err := a.service.RepairUndecryptable(ctx, request); e2eeStateOf(err) == "" {
+					t.Errorf("%s = %v", request.Action, err)
+				}
+			}
+			if paths := w.takePaths(); w.account.rows(t) != before || slices.Contains(paths, "/sync/e2ee/commit") {
+				t.Fatalf("the repair wrote to the server: %v", paths)
+			}
+			// The same confirmations are accepted when the server is honest again.
+			w.setAnswer(nil)
+			if result, err := a.service.RepairUndecryptable(ctx, requests[0]); err != nil || !result.Repaired {
+				t.Fatalf("repair = %v", err)
+			}
+		})
+	}
 }
 
 func TestE2EEWait(t *testing.T) {
