@@ -272,7 +272,7 @@ describe("FileTree keyboard navigation", () => {
       act(() => target.focus());
       keyDown(target, "Backspace", { metaKey: true });
       await waitForRendered(() => expect(mocks.remove).toHaveBeenCalledWith(SID, "~/a.zip", false));
-      expect(mocks.list).not.toHaveBeenCalledWith(SID, "/", expect.any(AbortSignal));
+      expect(mocks.list.mock.calls.map((call) => call[1])).not.toContain("/");
     } finally {
       setMacPlatform(false);
     }
@@ -298,7 +298,7 @@ describe("FileTree keyboard navigation", () => {
     });
     await waitForRendered(() => expect(mocks.rename).toHaveBeenCalledWith(SID, "~/a\\b", "~/c"));
     await waitForRendered(() => expect(mocks.list).toHaveBeenCalledWith(SID, "~/c", expect.any(AbortSignal)));
-    expect(mocks.list).not.toHaveBeenCalledWith(SID, "~\\c", expect.any(AbortSignal));
+    expect(mocks.list.mock.calls.map((call) => call[1])).not.toContain("~\\c");
     await flush();
   });
 
@@ -326,7 +326,7 @@ describe("FileTree keyboard navigation", () => {
     const input = mounted!.container.querySelector<HTMLInputElement>(".nx-pathbar input")!;
     keyDown(input, "Backspace");
     await flush();
-    expect(mocks.list).not.toHaveBeenCalledWith(SID, "/", expect.any(AbortSignal));
+    expect(mocks.list.mock.calls.map((call) => call[1])).not.toContain("/");
   });
 });
 

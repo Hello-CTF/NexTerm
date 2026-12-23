@@ -238,7 +238,7 @@ describe("FileTree tilde handling", () => {
     useUi.setState({ sessions: [session(SID, "winrm")] });
     mounted = mountWithClient(createElement(FileTree, { sessionId: SID }));
     await waitFor(() => expect(mocks.list).toHaveBeenCalledWith(SID, "/", expect.any(AbortSignal)));
-    expect(mocks.list).not.toHaveBeenCalledWith(SID, "~", expect.any(AbortSignal));
+    expect(mocks.list.mock.calls.map((call) => call[1])).not.toContain("~");
     const home = mounted!.container.querySelector<HTMLButtonElement>(
       'button[title="WinRM hosts do not support ~ (home directory)"]',
     );
@@ -273,7 +273,7 @@ describe("FileTree tilde handling", () => {
       expect(mounted!.container.textContent).toContain("connection reset"),
     );
     expect(mocks.list).toHaveBeenCalledWith(SID, "~", expect.any(AbortSignal));
-    expect(mocks.list).not.toHaveBeenCalledWith(SID, "/", expect.any(AbortSignal));
+    expect(mocks.list.mock.calls.map((call) => call[1])).not.toContain("/");
     expect(mocks.toast).not.toHaveBeenCalledWith("info", expect.stringMatching(/not supported|does not support|unsupported/i));
     expect(
       mounted!.container.querySelector('button[title="Go to home directory (~)"]'),

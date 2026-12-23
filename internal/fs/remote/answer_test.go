@@ -5,6 +5,8 @@ import (
 	"errors"
 	"io"
 	"net"
+	"os"
+	"path/filepath"
 	"testing"
 	"time"
 
@@ -93,6 +95,44 @@ func TestLookupGivesUpOnADialThatNeverReturns(t *testing.T) {
 	var noAnswer *base.NoAnswerError
 	if !errors.As(err, &noAnswer) {
 		t.Fatalf("List = %v, want a NoAnswerError", err)
+	}
+}
+
+func TestServerSignalsAListingThatAdvances(t *testing.T) {
+	interval := listSignInterval
+	listSignInterval = 0
+	t.Cleanup(func() { listSignInterval = interval })
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "a"), nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	client, server := net.Pipe()
+	defer client.Close()
+	go func() { _ = NewServer().ServeConn(t.Context(), server) }()
+	if err := deviceproto.WriteMessage(client, deviceproto.FrameList, deviceproto.PathMsg{Path: dir}); err != nil {
+		t.Fatal(err)
+	}
+	kind, payload, err := deviceproto.ReadFrame(client)
+	var first deviceproto.ListChunk
+	if err != nil || kind != deviceproto.FrameListed || deviceproto.UnmarshalPayload(payload, &first) != nil || len(first.Entries) != 0 {
+		t.Fatalf("first answer = frame %d, %s, %v; want an empty chunk", kind, payload, err)
+	}
+	for names := 0; ; {
+		kind, payload, err := deviceproto.ReadFrame(client)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if kind == deviceproto.FrameEnd {
+			if names != 1 {
+				t.Fatalf("listed %d entries, want 1", names)
+			}
+			return
+		}
+		var chunk deviceproto.ListChunk
+		if err := deviceproto.UnmarshalPayload(payload, &chunk); err != nil {
+			t.Fatal(err)
+		}
+		names += len(chunk.Entries)
 	}
 }
 

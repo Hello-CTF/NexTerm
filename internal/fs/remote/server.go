@@ -20,8 +20,8 @@ import (
 // the frame payload cap.
 const ListChunkEntries = 256
 
-// listSignInterval is how often a listing that still advances says so.
-const listSignInterval = 5 * time.Second
+// listSignInterval is how often a listing that still advances says so; a variable so tests can shorten it.
+var listSignInterval = 5 * time.Second
 
 // Server serves filesystem operations through the local file system as the
 // user it runs as: the device agent serves it per fleet bridge, and the helper

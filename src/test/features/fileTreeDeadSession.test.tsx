@@ -654,7 +654,7 @@ describe("FileTree Windows roots and navigation", () => {
     setInputValue(input!, "D:relative");
     pressEnter(input!);
     await waitForRendered(() => expect(toastTexts()).toContain("an absolute path is required"));
-    expect(mocks.list).not.toHaveBeenCalledWith(SID, "D:relative", expect.any(AbortSignal));
+    expect(mocks.list.mock.calls.map((call) => call[1])).not.toContain("D:relative");
   });
 
   it("treats an unclassified not_found as an ordinary error without automatic or manual reconnect", async () => {
@@ -723,7 +723,7 @@ describe("FileTree Windows roots and navigation", () => {
     await waitForRendered(() => expect(mocks.list).toHaveBeenCalledWith(SID, "//server/share", expect.any(AbortSignal)));
     click(toolbarButton("Parent directory This PC")!);
     await waitForRendered(() => expect(treeItem("D:/")).toBeDefined());
-    expect(mocks.list).not.toHaveBeenCalledWith(SID, "//server", expect.any(AbortSignal));
+    expect(mocks.list.mock.calls.map((call) => call[1])).not.toContain("//server");
   });
 
   it.each([
