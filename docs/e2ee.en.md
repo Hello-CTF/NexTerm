@@ -37,14 +37,14 @@ The sign-in password still reaches the server. It no longer opens your data, but
 
 The switch does not reach copies made earlier: backups and logs of the server, what AI providers received, and data on other devices. Change important passwords and keys after the switch.
 
-What you created in the browser also stays on the server in readable form until you [move or delete it](#data-from-the-browser).
+What you created in the browser also stays on the server in readable form until you [move or delete it](#data-from-the-browser)<!-- e2ee-server-data -->.
 
 ## The keys
 
 | | What it does | If you lose it |
 | --- | --- | --- |
 | **Account key** (14 groups of 4 characters) | Adds a device when no other one is at hand, and resets a forgotten sign-in password | With an approved device: replace the account key. Without one: the data is gone |
-| **Recovery key** (only after you turn encryption off) | Resets a forgotten sign-in password of the ordinary account, in the browser. The account then gets a new data key: what the server had stored can no longer be opened, and only the copies on your devices remain | Create a new one while you can still sign in. While encryption is on, a recovery key does not work |
+| **Recovery key** (ordinary accounts only) | Resets a forgotten sign-in password of the ordinary account, in the browser. The account then gets a new data key: what the server had stored can no longer be opened, and only the copies on your devices remain | Change the sign-in password with "Change password" in the browser: that creates a new recovery key and voids the old one. A recovery key saved earlier stops working when encryption is turned on; turning encryption off gives you a new one |
 
 The app shows each key only once and cannot show it again. Keep it away from your devices, for example in a password manager or on paper. Never type the account key on a website; NexTerm asks for it only in the app.
 
@@ -91,7 +91,7 @@ If you used NexTerm in the browser before, the server still holds that data in r
 - **Lost with the deletion**: the browser's window layout, AI watches and AI run records can be neither copied nor saved.
 - **Give up**: what you do not want to keep, or what cannot be copied. You can take that back until you confirm the deletion.
 
-Once every item has a decision, "Delete from the server…" shows the exact counts and asks for your password. A confirmed deletion cannot be stopped from the app and goes on when you close it. What changed or arrived later stays, and you decide about it again.
+Once every item has a decision, "Delete from the server…" shows the exact counts and asks for your password and, if the account uses one, a two-factor code. A confirmed deletion cannot be stopped from the app and goes on when you close it. What changed or arrived later stays, and you decide about it again.
 
 **What stays on the server, readable by its operator**: AI permissions and switches, records and results of AI actions, interrupted AI runs, bookkeeping of sync and transfers, and settings of old versions. The window lists all of it. Sign-in data, devices and their metrics, and the audit log stay because the account needs them. Backups, logs already written, remains in the database files and what AI providers received cannot be removed from the app.
 <!-- /e2ee-server-data -->

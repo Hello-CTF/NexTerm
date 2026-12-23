@@ -20,9 +20,9 @@ This is not end-to-end encryption: the password is sent to the server at sign-in
 
 Off by default, from version 2.1, turned on per account in the desktop and mobile apps. It has not been reviewed by outside cryptography experts; try it with a test account first. [End-to-end encrypted accounts](e2ee.en.md) explains how to use it.
 
-- **Protected**: synced data written after the switch. The server operator, a stolen database or an intercepted sign-in cannot open it, because the keys exist only on approved devices and in the account key you keep.
+- **Protected**: synced data that approved devices write after the switch. The server operator, a stolen database or an intercepted sign-in cannot open it, because the keys exist only on approved devices and in the account key you keep.
 - **Still visible to the server**: account name, sign-in times and addresses, devices, the number, size and change times of items, and the audit log. Data of managed devices, streams the server relays from them, and terminals shared with registered users are readable by the server.
-- **Not prevented**: the server can refuse service, hold back changes or delete data. Whoever has the sign-in password can still sign in and manage the account.
+- **Not prevented**: the server can refuse service, hold back changes or delete data. If it hides the switch, a device that has not yet seen the account encrypted keeps sending data the server can read, so approve your other devices soon. Whoever has the sign-in password can still sign in and manage the account.
 - **No recovery by the operator**: without the account key and without an approved device the data is gone. An administrator can end the sessions and clear the two-factor binding, but not open the data.
 - **Older copies**: backups and logs from before the switch, and what AI providers received, are not protected by it. Change important passwords and keys after the switch.
 - **Browser workspace**: what was created in browser mode stays on the server in readable form until the user moves or deletes it<!-- e2ee-server-data -->. Some of it, such as AI permissions and records of AI actions, stays readable even then<!-- e2ee-server-data -->.
