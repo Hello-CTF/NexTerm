@@ -318,6 +318,7 @@ describe("turning encryption off", () => {
     await press("Continue");
     expect(text()).toContain("VVVV");
     await press("I have saved the key");
+    typePassword("secret");
     expect(blocked("Turn off encryption")).toBe(true);
   });
 
@@ -394,6 +395,23 @@ describe("decisions about a stopped account", () => {
     await tick("Remove the keys for all of these addresses.");
     await press("Remove the keys");
     expect(mocks.api.forgetEverywhere).toHaveBeenLastCalledWith(ACCOUNT, found);
+  });
+
+  it("uses kept keys at a new address only for the account on screen", async () => {
+    mocks.api.rejoin.mockResolvedValueOnce({ problem: problem("other_keys", { message: "Other keys." }) });
+    await mountCard("needs_approval", { encryptionElsewhere: [{ url: "https://other.example.com", username: "alice" }] });
+    await press("Use these keys here…");
+    expect(blocked("Use the keys")).toBe(true);
+    await tick("Both addresses belong to the same server and account.");
+    await press("Use the keys");
+    expect(mocks.api.rejoin).toHaveBeenCalledExactlyOnceWith(ACCOUNT);
+    expect(text()).toContain("Other keys.");
+    expect(text()).not.toContain("The keys fit.");
+  });
+
+  it("does not offer to remove the keys when only the user knows who turned encryption on", async () => {
+    await mountCard("switched_elsewhere");
+    expect(button("Remove the encryption keys here…")).toBeUndefined();
   });
 
   it("asks the server again after a lost answer, and gives up only with a tick", async () => {

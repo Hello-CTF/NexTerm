@@ -47,6 +47,9 @@ function egressPrivate(settings: AdminSettings): boolean {
   return settings.egress_private_targets !== false;
 }
 
+/** As the server decides it: an account that is still being switched on is an ordinary one, and an unknown mode is not. */
+const isEncrypted = (user: AccountUser) => !!user.e2ee_mode && user.e2ee_mode !== "ordinary" && user.e2ee_mode !== "enabling";
+
 export function AccountCard() {
   const pushToast = useUi((s) => s.pushToast);
   const sessionUser = useAuth((s) => s.user);
@@ -205,7 +208,7 @@ export function AccountCard() {
     const actionEpoch = identityEpoch.current;
     const stillCurrent = () => currentIdentity.current === actionIdentity && identityEpoch.current === actionEpoch;
     const ok = await ask(
-      target.e2ee_mode ? t("Reset the user \"{username}\"?\n\nAll their sessions and two-factor binding are cleared, and they must set a new password at next sign-in.\nThe account is end-to-end encrypted. Its encrypted data and approved devices are kept, and you still cannot read the data.", { username: target.username })
+      isEncrypted(target) ? t("Reset the user \"{username}\"?\n\nAll their sessions and two-factor binding are cleared, and they must set a new password at next sign-in.\nThe account is end-to-end encrypted. Its encrypted data and approved devices are kept, and you still cannot read the data.", { username: target.username })
         : t("Reset the user \"{username}\"?\n\nTheir data key, all sessions and two-factor binding are cleared.\nThey must set a new password at next sign-in, and server ciphertext must be re-synced from a device that still holds the data.", { username: target.username }),
       { title: t("Reset user"), kind: "warning" },
     );
@@ -269,7 +272,7 @@ export function AccountCard() {
     const items: MenuItem[] = [];
     if (target.state === "active") items.push({ kind: "item", label: t("Disable"), onSelect: () => void disableUser(target) });
     items.push(
-      { kind: "item", label: t("Reset"), hint: target.e2ee_mode ? t("Clears all sessions and the two-factor authentication binding. The user must set a new password at the next sign-in. The encrypted data is kept.") : t("Clears the data key, all sessions and the two-factor authentication binding. The user must set a new password at the next sign-in."), onSelect: () => void resetUser(target) },
+      { kind: "item", label: t("Reset"), hint: isEncrypted(target) ? t("Clears all sessions and the two-factor authentication binding. The user must set a new password at the next sign-in. The encrypted data is kept.") : t("Clears the data key, all sessions and the two-factor authentication binding. The user must set a new password at the next sign-in."), onSelect: () => void resetUser(target) },
       { kind: "separator" },
       { kind: "item", label: t("Delete"), hint: t("Permanently delete this user and all of their data on the server"), icon: <IconTrash size={13} />, danger: true, onSelect: () => void deleteUser(target) },
     );
@@ -421,7 +424,7 @@ export function AccountCard() {
                   </span>
                   {u.role === "superadmin" && <span className="nx-badge shrink-0 nx-badge-blue">{t("Super administrator")}</span>}
                   <span className={`nx-badge shrink-0 ${st.tone}`}>{st.text}</span>
-                  {u.e2ee_mode && <span className="nx-badge shrink-0 nx-badge-green">{t("End-to-end encrypted")}</span>}
+                  {isEncrypted(u) && <span className="nx-badge shrink-0 nx-badge-green">{t("End-to-end encrypted")}</span>}
                   {u.mfa_enabled ? (
                     <span className="nx-badge shrink-0 nx-badge-green">{t("Two-factor authentication is on")}</span>
                   ) : settings?.mfa_required ? (

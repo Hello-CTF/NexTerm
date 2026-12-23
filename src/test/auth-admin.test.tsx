@@ -499,7 +499,7 @@ describe("AccountCard outbound connection switches", () => {
   });
 
   it("offers the encryption switch only to a server that has it, and tells what a reset keeps", async () => {
-    mocks.users.mockResolvedValue({ users: [SELF, { ...ALICE, e2ee_mode: "e2ee" }] });
+    mocks.users.mockResolvedValue({ users: [{ ...SELF, e2ee_mode: "ordinary" }, { ...ALICE, e2ee_mode: "active" }] });
     mocks.settingsGet.mockResolvedValue({ registration_open: false, mfa_required: false, e2ee_allowed: true });
     mocks.settingsPut.mockImplementation(async (next: { e2eeAllowed?: boolean }) => ({ registration_open: false, mfa_required: false, e2ee_allowed: next.e2eeAllowed }));
     mocks.ask.mockResolvedValue(false);
@@ -507,6 +507,7 @@ describe("AccountCard outbound connection switches", () => {
     const { container } = mounted;
     await flushUntil(() => container.querySelector('[data-setting="e2ee-allowed"]') !== null && !!userRow(container, "alice"));
     expect(userRow(container, "alice")!.textContent).toContain("End-to-end encrypted");
+    expect(userRow(container, "root")!.textContent).not.toContain("End-to-end encrypted");
     act(() => container.querySelector<HTMLInputElement>('[data-setting="e2ee-allowed"] input')!.click());
     expect(container.textContent).toContain("Accounts that already use it keep it");
     clickButton(container, "Save");

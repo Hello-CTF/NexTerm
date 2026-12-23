@@ -14,7 +14,7 @@ import { kindLabel, SwitchProgress, useSwitchProgress } from "./switchParts";
 export type Decision = "restored" | "disabled" | "ordinary" | "forget" | "forget-everywhere" | "rejoin" | "resume" | "give-up";
 
 /** The states whose way out is to give up the keys on this device. */
-export const FORGETTABLE = new Set(["other_account", "unreadable_keys", "downgraded", "rollback", "switched_elsewhere"]);
+export const FORGETTABLE = new Set(["other_account", "unreadable_keys", "downgraded", "rollback"]);
 
 /** The linked account as the user is shown it. The decision is refused if another one is linked by then. */
 function useShownAccount(): { account: E2EEAddress | null; error: string | null } {
@@ -334,14 +334,16 @@ export function DecisionDialog({ decision, status, onDecide, onClose }: {
       return (
         <ConfirmDialog
           title={t("Remove the encryption keys here?")}
-          tick={t("I have asked whoever runs the server, or I know the reason myself.")}
+          tick={status.encryption === "unreadable_keys" ? t("I have no backup to restore.") : t("I have asked whoever runs the server, or I know the reason myself.")}
           action={t("Remove the keys")}
           danger
           done={t("The keys for this address are gone from this device. NexTerm asks the server again how the account is protected.")}
           run={(account) => e2eeApi.forget(account)}
           onClose={onClose}
         >
-          <p>{t("Do this only if the account was deleted and created again, or if its encryption was turned off and this device cannot verify that.")}</p>
+          <p>{status.encryption === "unreadable_keys"
+            ? t("The damaged keys can no longer be used. Do this only if you have no backup of this device to restore.")
+            : t("Do this only if the account was deleted and created again, or if its encryption was turned off and this device cannot verify that.")}</p>
           <Notice tone="warning">{t("Afterwards the server alone says whether the account is encrypted. If it says no, this device sends its data in readable form. If it says yes, this device needs a new approval.")}</Notice>
           <p className="nx-hint">{t("The data on this device is kept.")}</p>
         </ConfirmDialog>

@@ -25,7 +25,7 @@ export interface AccountUser {
   created_at: number;
   updated_at: number;
   last_login_at: number;
-  /** Present only for an end-to-end encrypted account, in the list of the administrator. Older servers leave it out. */
+  /** account.E2EEMode ("ordinary", "enabling", "active", "disabling"), in the list of the administrator. Older servers leave it out. */
   e2ee_mode?: string;
   // deleting marks an account whose deletion has not finished on the server; its state stays "disabled".
   deleting?: boolean;

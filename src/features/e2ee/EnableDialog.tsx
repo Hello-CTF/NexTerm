@@ -117,10 +117,12 @@ export function EnableDialog({ account, onRefused, onClose }: {
   const prepare = async () => {
     const result = await ask(() => e2eeApi.enablePrepare(label.trim() || undefined));
     if (!result || result.problem) return;
+    setSaved(false); // The tick was about another key.
     if (result.keyKept) {
       setEarlier("kept");
       setStep("confirm");
     } else if (result.id && result.accountKey) {
+      setEarlier(null);
       setKey({ id: result.id, text: result.accountKey, ask: result.askGroups ?? [] });
       setWrong(false);
       setStep("key");

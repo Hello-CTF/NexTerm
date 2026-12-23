@@ -107,6 +107,7 @@ export function DisableDialog({ account, cancel = false, onReplaceKey, onClose }
   const prepare = async () => {
     const result = await ask(() => e2eeApi.disablePrepare());
     if (result?.id && result.recoveryKey) {
+      setSure(false); // The tick was about another key.
       setRecovery({ id: result.id, text: result.recoveryKey });
       setStep("key");
     }
