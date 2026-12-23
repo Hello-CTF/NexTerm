@@ -35,6 +35,7 @@ type E2EEWorkspaceStatusResponse struct {
 	Total    int64  `json:"total"`
 	Deleted  int64  `json:"deleted"`
 	Left     int64  `json:"left"`
+	Missing  int64  `json:"missing"`
 }
 
 type E2EEWorkspaceInventoryResponse struct {
@@ -101,6 +102,8 @@ type E2EEWorkspaceConfirmRequest struct {
 type E2EEWorkspaceDeleted struct {
 	Digest, MemberID     string
 	Total, Deleted, Left int64
+	// Missing are files that were not found.
+	Missing int64
 }
 
 // workspaceServer runs the deletions of all accounts, one per account.
@@ -148,9 +151,9 @@ func (h *ObjectHandler) run(userID string) {
 		case err != nil:
 			h.logger.Error("deletion of readable server data was interrupted", "user", userID, "error", err)
 		default:
-			h.logger.Info("readable server data deleted", "user", userID, "total", done.Total, "deleted", done.Deleted, "left", done.Remaining)
+			h.logger.Info("readable server data deleted", "user", userID, "total", done.Total, "deleted", done.Deleted, "left", done.Remaining, "missing", done.Missing)
 			if w.finished != nil {
-				w.finished(userID, E2EEWorkspaceDeleted{Digest: done.Digest, MemberID: done.MemberID, Total: done.Total, Deleted: done.Deleted, Left: done.Remaining})
+				w.finished(userID, E2EEWorkspaceDeleted{Digest: done.Digest, MemberID: done.MemberID, Total: done.Total, Deleted: done.Deleted, Left: done.Remaining, Missing: done.Missing})
 			}
 		}
 	})
@@ -290,7 +293,7 @@ func (h *ObjectHandler) serveWorkspaceStatus(w http.ResponseWriter, r *http.Requ
 	if row.State == store.E2EEWorkspaceDeleting {
 		h.run(userID)
 	}
-	writeSyncJSON(w, http.StatusOK, E2EEWorkspaceStatusResponse{Protocol: E2EEProtocolVersion, State: row.State, Digest: row.Digest, Total: row.Total, Deleted: row.Deleted, Left: row.Remaining})
+	writeSyncJSON(w, http.StatusOK, E2EEWorkspaceStatusResponse{Protocol: E2EEProtocolVersion, State: row.State, Digest: row.Digest, Total: row.Total, Deleted: row.Deleted, Left: row.Remaining, Missing: row.Missing})
 }
 
 func transferKinds() (kinds []*workspaceKind) {

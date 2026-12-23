@@ -169,6 +169,9 @@ export type AssetGroupDTO = {
   defaultKeyPath: string | null;
   defaultCredId: string | null;
   defaultJumpAssetId: string | null;
+  pendingParentId?: string | null;
+  pendingDefaultCredId?: string | null;
+  pendingDefaultJumpAssetId?: string | null;
 };
 
 export type AssetGroupInputRequest = {
@@ -1607,6 +1610,7 @@ export type E2EEWorkspaceStatus = {
   total: number;
   deleted: number;
   left: number;
+  missing: number;
   progress?: E2EEWorkspaceProgress | null;
   problem?: E2EEProblem | null;
 };
@@ -4224,6 +4228,7 @@ export type SnippetDTO = {
   updatedAt: number;
   description: string;
   steps: SnippetStep[];
+  pendingGroupId?: string | null;
 };
 
 export type SnippetInputRequest = {

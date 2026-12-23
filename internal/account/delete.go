@@ -30,6 +30,9 @@ func (a *Accounts) BeginDeleteUser(ctx context.Context, userID, actorID string) 
 	}
 	var target *User
 	err := a.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		if err := a.haltWorkspaceDeletion(ctx, tx, userID); err != nil {
+			return err
+		}
 		appUser := a.q.AppUser
 		row, err := store.QueryOn(a.db, tx, appUser.WithContext(ctx)).Where(appUser.ID.Eq(userID)).First()
 		if errors.Is(err, gorm.ErrRecordNotFound) {

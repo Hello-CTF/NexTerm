@@ -99,6 +99,7 @@ import { LocalShellFields } from "./LocalShellFields";
 import { formatShellArgs, parseShellArgs, readShellArgs, shellArgsError } from "./shellArgs";
 import {
   GroupDefaultsFields,
+  editedGroupDefaults,
   groupDefaultsFrom,
   groupDefaultsRequest,
   inheritanceChangesOnMove,
@@ -2864,8 +2865,18 @@ export function AssetEditor({
         const defaults = groupDefaultsRequest(groupDefaults);
         // A new group with no defaults is created exactly as before; an edit always sends them so they can be cleared.
         const hasDefaults = Object.values(defaults).some((value) => !!value);
-        if (initialGroup) await assetApi.groupUpdate(initialGroup.id, name, groupId, defaults);
-        else if (groupId) await (hasDefaults ? assetApi.groupCreate(name, groupId, defaults) : assetApi.groupCreate(name, groupId));
+        // Sync may fill in a parent or a default that was missing when the editor opened. An edit sends only what was
+        // changed here, so saving does not remove it again.
+        if (initialGroup) {
+          const opened = groupDefaultsRequest(groupDefaultsFrom(initialGroup));
+          let changed: typeof defaults | undefined;
+          if (JSON.stringify(defaults) !== JSON.stringify(opened)) {
+            const now = (await assetApi.groupList()).find((group) => group.id === initialGroup.id) ?? initialGroup;
+            if (stale()) return;
+            changed = editedGroupDefaults(opened, defaults, groupDefaultsRequest(groupDefaultsFrom(now)));
+          }
+          await assetApi.groupUpdate(initialGroup.id, name, (initialGroup.parentId ?? null) === groupId ? undefined : groupId, changed);
+        } else if (groupId) await (hasDefaults ? assetApi.groupCreate(name, groupId, defaults) : assetApi.groupCreate(name, groupId));
         else await (hasDefaults ? assetApi.groupCreate(name, undefined, defaults) : assetApi.groupCreate(name));
         if (stale()) return;
         onSaved();
@@ -3039,8 +3050,16 @@ export function AssetEditor({
         tags: normalizeAssetTags(tags),
         note,
       };
+      // The group or the credential may have been missing when the editor opened and arrive by sync before the save.
+      // One that was empty and still is, is not sent.
+      const { groupId: savedGroupId, credId: savedCredId, ...others } = fields;
       const saved = initial
-        ? await assetApi.update({ id: initial.id, ...fields })
+        ? await assetApi.update({
+            id: initial.id,
+            ...others,
+            ...(savedGroupId || initial.groupId ? { groupId: savedGroupId } : {}),
+            ...(savedCredId || initial.credId ? { credId: savedCredId } : {}),
+          })
         : await assetApi.create(fields);
       if (stale()) return;
       // Every editor entry point (asset tree, jump palette, terminal pane) tells about a live connection the edit

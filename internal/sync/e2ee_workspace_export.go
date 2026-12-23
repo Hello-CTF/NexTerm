@@ -127,9 +127,13 @@ func (s *Service) E2EEWorkspaceExport(ctx context.Context, request E2EEWorkspace
 func (s *Service) fillWorkspaceArchive(ctx context.Context, archive *workspaceArchive, kinds []E2EEWorkspaceEntry, total int64, again bool) (unavailable int64, err error) {
 	done := int64(0)
 	for _, kind := range kinds {
+		var pages workspacePaging
 		for after := ""; ; {
 			var page E2EEWorkspacePageResponse
 			if err := s.workspacePost(ctx, e2eeWorkspaceItemsPath, E2EEWorkspacePageRequest{Protocol: E2EEProtocolVersion, Kind: kind.Kind, After: after, OnlyOpen: !again}, &page); err != nil {
+				return 0, err
+			}
+			if err := pages.follows(kind.Kind, after, page); err != nil {
 				return 0, err
 			}
 			for _, item := range page.Items {
@@ -162,7 +166,7 @@ func (s *Service) archiveItem(ctx context.Context, archive *workspaceArchive, it
 	if err := archive.begin(item, whole); err != nil {
 		return workspaceFileError(err)
 	}
-	for cursor := ""; ; {
+	for cursor, count := "", 0; ; count++ {
 		var response E2EEWorkspaceReadResponse
 		if err := s.workspacePost(ctx, e2eeWorkspaceExportPath, E2EEWorkspaceReadRequest{Protocol: E2EEProtocolVersion, Kind: item.Kind, ID: item.ID, Cursor: cursor}, &response); err != nil {
 			return err
@@ -175,8 +179,8 @@ func (s *Service) archiveItem(ctx context.Context, archive *workspaceArchive, it
 		if response.Next == "" {
 			break
 		}
-		if response.Next == cursor {
-			return e2eeInvalid("export cursor")
+		if response.Next == cursor || count >= maxWorkspacePages {
+			return e2eeFailBecause(E2EEReasonWorkspaceUnexpected, errors.New("the export does not end"))
 		}
 		cursor = response.Next
 	}

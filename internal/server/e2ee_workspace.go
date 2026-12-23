@@ -44,7 +44,7 @@ func (s *Server) UseWorkspaceFiles(sync http.Handler) {
 		ctx, cancel := context.WithTimeout(ipc.WithUserID(context.Background(), userID), 5*time.Second)
 		defer cancel()
 		if err := s.audit(ctx, authAuditSource, "e2ee_workspace_deleted", map[string]any{"actor_id": userID, "target_user_id": userID,
-			"digest": result.Digest, "member_id": result.MemberID, "items": result.Total, "items_deleted": result.Deleted, "items_left": result.Left}); err != nil {
+			"digest": result.Digest, "member_id": result.MemberID, "items": result.Total, "items_deleted": result.Deleted, "items_left": result.Left, "items_missing": result.Missing}); err != nil {
 			s.logger.Warn("write account audit record", "kind", "e2ee_workspace_deleted", "error", err)
 		}
 	})

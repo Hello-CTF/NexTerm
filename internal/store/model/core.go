@@ -11,38 +11,47 @@ type AssetGroupRow struct {
 	// Connection defaults inherited by the assets below this group. NULL means the group sets nothing.
 	// The credential and jump references carry no foreign key: the credential delete path clears them and
 	// resolution re-checks existence and ownership on every connect.
-	DefaultUsername    *string        `gorm:"column:default_username" json:"defaultUsername"`
-	DefaultAuthKind    *string        `gorm:"column:default_auth_kind" json:"defaultAuthKind"`
-	DefaultKeyPath     *string        `gorm:"column:default_key_path" json:"defaultKeyPath"`
-	DefaultCredID      *string        `gorm:"column:default_cred_id;size:191" json:"defaultCredId"`
-	DefaultJumpAssetID *string        `gorm:"column:default_jump_asset_id;size:191" json:"defaultJumpAssetId"`
-	Parent             *AssetGroupRow `gorm:"foreignKey:ParentID;references:ID;constraint:OnDelete:CASCADE" json:"-"`
+	DefaultUsername    *string `gorm:"column:default_username" json:"defaultUsername"`
+	DefaultAuthKind    *string `gorm:"column:default_auth_kind" json:"defaultAuthKind"`
+	DefaultKeyPath     *string `gorm:"column:default_key_path" json:"defaultKeyPath"`
+	DefaultCredID      *string `gorm:"column:default_cred_id;size:191" json:"defaultCredId"`
+	DefaultJumpAssetID *string `gorm:"column:default_jump_asset_id;size:191" json:"defaultJumpAssetId"`
+	// The Pending columns hold references whose target is not on this device yet, so the reference itself has to stay
+	// empty. They belong to this device: sync sends them in place of the empty reference and fills it in once the
+	// target arrives. A Pending column is only ever set while its reference is empty.
+	PendingParentID           *string        `gorm:"column:pending_parent_id;size:191" json:"-"`
+	PendingDefaultCredID      *string        `gorm:"column:pending_default_cred_id;size:191" json:"-"`
+	PendingDefaultJumpAssetID *string        `gorm:"column:pending_default_jump_asset_id;size:191" json:"-"`
+	Parent                    *AssetGroupRow `gorm:"foreignKey:ParentID;references:ID;constraint:OnDelete:CASCADE" json:"-"`
 }
 
 func (AssetGroupRow) TableName() string { return "asset_group" }
 
 type AssetRow struct {
-	ID          string         `gorm:"column:id;primaryKey" json:"id"`
-	GroupID     *string        `gorm:"size:191;column:group_id;index:idx_asset_group" json:"groupId"`
-	Kind        string         `gorm:"column:kind;not null;index:idx_asset_kind" json:"kind"`
-	Name        string         `gorm:"column:name;not null" json:"name"`
-	Host        *string        `gorm:"column:host" json:"host"`
-	Port        *int32         `gorm:"column:port" json:"port"`
-	Username    *string        `gorm:"column:username" json:"username"`
-	AuthKind    *string        `gorm:"column:auth_kind" json:"authKind"`
-	KeyPath     *string        `gorm:"column:key_path" json:"keyPath"`
-	CredID      *string        `gorm:"column:cred_id;size:191" json:"credId"`
-	OptionsJSON string         `gorm:"column:options_json;not null;default:'{}'" json:"optionsJson"`
-	Tags        string         `gorm:"column:tags;not null;default:''" json:"tags"`
-	Note        string         `gorm:"column:note;not null;default:''" json:"note"`
-	Sort        int64          `gorm:"column:sort;not null" json:"sort"`
-	CreatedAt   int64          `gorm:"column:created_at;not null" json:"createdAt"`
-	UpdatedAt   int64          `gorm:"column:updated_at;not null" json:"updatedAt"`
-	DeletedAt   *int64         `gorm:"column:deleted_at" json:"deletedAt"`
-	Builtin     bool           `gorm:"column:builtin;not null;default:0" json:"builtin"`
-	OwnerID     string         `gorm:"size:191;column:owner_id;not null;default:'';index:idx_asset_owner" json:"owner_id"`
-	Group       *AssetGroupRow `gorm:"foreignKey:GroupID;references:ID;constraint:OnDelete:SET NULL" json:"-"`
-	Credential  *CredentialRow `gorm:"foreignKey:CredID;references:ID;constraint:OnDelete:SET NULL" json:"-"`
+	ID          string  `gorm:"column:id;primaryKey" json:"id"`
+	GroupID     *string `gorm:"size:191;column:group_id;index:idx_asset_group" json:"groupId"`
+	Kind        string  `gorm:"column:kind;not null;index:idx_asset_kind" json:"kind"`
+	Name        string  `gorm:"column:name;not null" json:"name"`
+	Host        *string `gorm:"column:host" json:"host"`
+	Port        *int32  `gorm:"column:port" json:"port"`
+	Username    *string `gorm:"column:username" json:"username"`
+	AuthKind    *string `gorm:"column:auth_kind" json:"authKind"`
+	KeyPath     *string `gorm:"column:key_path" json:"keyPath"`
+	CredID      *string `gorm:"column:cred_id;size:191" json:"credId"`
+	OptionsJSON string  `gorm:"column:options_json;not null;default:'{}'" json:"optionsJson"`
+	Tags        string  `gorm:"column:tags;not null;default:''" json:"tags"`
+	Note        string  `gorm:"column:note;not null;default:''" json:"note"`
+	Sort        int64   `gorm:"column:sort;not null" json:"sort"`
+	CreatedAt   int64   `gorm:"column:created_at;not null" json:"createdAt"`
+	UpdatedAt   int64   `gorm:"column:updated_at;not null" json:"updatedAt"`
+	DeletedAt   *int64  `gorm:"column:deleted_at" json:"deletedAt"`
+	Builtin     bool    `gorm:"column:builtin;not null;default:0" json:"builtin"`
+	OwnerID     string  `gorm:"size:191;column:owner_id;not null;default:'';index:idx_asset_owner" json:"owner_id"`
+	// See AssetGroupRow for the Pending columns.
+	PendingGroupID *string        `gorm:"column:pending_group_id;size:191" json:"-"`
+	PendingCredID  *string        `gorm:"column:pending_cred_id;size:191" json:"-"`
+	Group          *AssetGroupRow `gorm:"foreignKey:GroupID;references:ID;constraint:OnDelete:SET NULL" json:"-"`
+	Credential     *CredentialRow `gorm:"foreignKey:CredID;references:ID;constraint:OnDelete:SET NULL" json:"-"`
 }
 
 func (AssetRow) TableName() string { return "asset" }
@@ -141,6 +150,8 @@ type SnippetRow struct {
 	Description string `gorm:"column:description;not null;default:''" json:"description"`
 	// Steps is a JSON array of store.SnippetStep; an empty string is a plain single-step snippet.
 	Steps string `gorm:"column:steps;not null;default:''" json:"steps"`
+	// See AssetGroupRow for the Pending columns.
+	PendingGroupID *string `gorm:"column:pending_group_id;size:191" json:"-"`
 }
 
 func (SnippetRow) TableName() string { return "snippet" }

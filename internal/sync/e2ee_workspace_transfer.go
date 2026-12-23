@@ -36,11 +36,15 @@ func (s *Service) E2EEWorkspaceTransfer(ctx context.Context, request E2EEWorkspa
 		slices.SortStableFunc(kinds, func(a, b E2EEWorkspaceEntry) int { return cmp.Compare(transferRank(a.Kind), transferRank(b.Kind)) })
 		done, waiting := int64(0), []E2EEWorkspacePageItem(nil)
 		for _, kind := range kinds {
+			var pages workspacePaging
 			for after := ""; ; {
 				var page E2EEWorkspacePageResponse
 				s.workspacing.report(E2EEWorkspaceReading, kind.Kind, done, total)
 				if err := s.workspacePost(ctx, e2eeWorkspaceItemsPath, E2EEWorkspacePageRequest{Protocol: E2EEProtocolVersion, Kind: kind.Kind, After: after,
 					OnlyOpen: true, Objects: true}, &page); err != nil {
+					return err
+				}
+				if err := pages.follows(kind.Kind, after, page); err != nil {
 					return err
 				}
 				var moved transferredPage
@@ -112,6 +116,22 @@ func (s *Service) workspaceTransferSession(ctx context.Context, fn func(a *encry
 			return err
 		}
 	}
+}
+
+// maxWorkspacePages ends a list or an export that a server never lets end.
+const maxWorkspacePages = 1 << 20
+
+// workspacePaging follows the pages of one kind. They go forward and hold nothing else.
+type workspacePaging struct{ count int }
+
+func (p *workspacePaging) follows(kind, after string, page E2EEWorkspacePageResponse) error {
+	if slices.ContainsFunc(page.Items, func(item E2EEWorkspacePageItem) bool { return item.Kind != kind }) {
+		return e2eeFailBecause(E2EEReasonWorkspaceUnexpected, errors.New("items of another kind"))
+	}
+	if p.count++; page.Next != "" && (page.Next <= after || p.count >= maxWorkspacePages) {
+		return e2eeFailBecause(E2EEReasonWorkspaceUnexpected, errors.New("the pages do not end"))
+	}
+	return nil
 }
 
 func transferRank(kind string) int {
@@ -222,6 +242,9 @@ func (s *Service) transferPage(ctx context.Context, a *encryptedAccount, items [
 				seen[object.ID], ids = true, append(ids, object.ID)
 			}
 		}
+	}
+	if err := acceptWorkspacePage(a.userID, items); err != nil {
+		return transferredPage{}, err
 	}
 	held, err := readAccount(ctx, a, ids)
 	if err != nil {
@@ -414,12 +437,18 @@ func mergedTransfer(server, held []byte, useServer bool, now int64) (merged []by
 	if json.Unmarshal(held, &current) != nil {
 		return nil, false, false
 	}
-	if useServer {
-		for index := range theirs.Items {
-			item := &theirs.Items[index]
-			if other, found := ours.Get(item.ID); found && !item.Removed {
-				item.At = max(item.At, other.At+1)
-			}
+	for index := range theirs.Items {
+		item := &theirs.Items[index]
+		item.At = min(item.At, now) // a time in the future would win over every later edit
+		other, found := ours.Get(item.ID)
+		switch {
+		case item.Removed || !found:
+		case !other.Removed && bytes.Equal(other.Value, item.Value):
+			item.At = other.At
+		case !useServer:
+			return nil, false, true // the user decides, whatever time the server names
+		default:
+			item.At = max(item.At, other.At+1)
 		}
 	}
 	joined := mergeset.Merge(ours, theirs)

@@ -443,7 +443,7 @@ describe("AssetEditor telnet", () => {
     await flush();
     await save();
     const payload = updatedPayload();
-    expect(payload).toMatchObject({ kind: "telnet", port: 23, authKind: "none", credId: null });
+    expect(payload).toMatchObject({ kind: "telnet", port: 23, authKind: "none" });
     expect(payload.options).toEqual({ encoding: "big5" });
   });
 

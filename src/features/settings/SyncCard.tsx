@@ -25,6 +25,7 @@ import {
   collectAssetPayload,
   credentialPayload,
   groupPayload,
+  lacksReferences,
   knownHostPayload,
   marshalSyncPayload,
   preferencePayload,
@@ -1704,6 +1705,13 @@ function localWins(l: LocalEntity, r: RemoteObject): boolean {
   const lr = revisionOf(l.updatedAt, l.deletedAt);
   const rr = revisionOf(r.updatedAt, r.deletedAt);
   if (lr !== rr) return lr > rr;
+  if (l.kind === r.kind && (l.kind === "group" || l.kind === "asset" || l.kind === "snippet")) {
+    const text = l.payloadText ?? marshalSyncPayload(l.payload);
+    if (lacksReferences(r.plaintext, text)) return false;
+    // The backend keeps the complete copy and gives it a newer time. Pushed at the same time, it would lose to an
+    // older device whose copy has the higher hash, and come back stripped.
+    if (lacksReferences(text, r.plaintext)) return false;
+  }
   return l.payloadHash > r.payloadHash;
 }
 

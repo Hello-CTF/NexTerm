@@ -41,6 +41,9 @@ type E2EEWorkspaceStatus struct {
 	Total   int64  `json:"total"`
 	Deleted int64  `json:"deleted"`
 	Left    int64  `json:"left"`
+	// Missing counts confirmed files that the server did not find when it came to delete them. They may be in the data
+	// directory of another server that uses the same database.
+	Missing int64 `json:"missing"`
 	// Progress is set while this device transfers, exports or asks for the deletion.
 	Progress *E2EEWorkspaceProgress `json:"progress,omitempty"`
 	Problem  *E2EEProblem           `json:"problem,omitempty"`
@@ -145,8 +148,9 @@ type E2EEWorkspaceItem struct {
 	Records   int64                  `json:"records"`
 	UpdatedAt int64                  `json:"updatedAt,omitempty"`
 	State     E2EEWorkspaceItemState `json:"state"`
-	// Unavailable is why the item cannot be transferred or exported: secret, damaged, unsupported or locked, which
-	// E2EEWorkspaceEntry.Locked explains. Such an item can still be given up.
+	// Unavailable is why the item cannot be transferred or exported: secret, damaged, unsupported, locked, which
+	// E2EEWorkspaceEntry.Locked explains, safeguard for a setting that protects the user and that only the user sets, or
+	// redacted for a text whose copy would hide a secret. Such an item can still be given up.
 	Unavailable string `json:"unavailable,omitempty"`
 	// References are the items of the server that this one refers to, with their state.
 	References []E2EEWorkspaceReference `json:"references,omitempty"`

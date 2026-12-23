@@ -631,6 +631,23 @@ func TestDatabaseE2EEWorkspaceResumeAndHalt(t *testing.T) {
 				t.Fatal(err)
 			}
 		},
+		"disabled by an administrator": func(t *testing.T, f *workspaceFixture) {
+			if err := account.New(f.db.GORM()).SetUserDisabled(ctx, f.userID, true); err != nil {
+				t.Fatal(err)
+			}
+		},
+		"disabled and enabled again": func(t *testing.T, f *workspaceFixture) {
+			for _, disabled := range []bool{true, false} {
+				if err := account.New(f.db.GORM()).SetUserDisabled(ctx, f.userID, disabled); err != nil {
+					t.Fatal(err)
+				}
+			}
+		},
+		"account deletion begins": func(t *testing.T, f *workspaceFixture) {
+			if _, err := account.New(f.db.GORM()).BeginDeleteUser(ctx, f.userID, ""); err != nil {
+				t.Fatal(err)
+			}
+		},
 		"account disabled": func(t *testing.T, f *workspaceFixture) {
 			if err := f.db.GORM().Exec("UPDATE app_user SET state = 'disabled' WHERE id = ?", f.userID).Error; err != nil {
 				t.Fatal(err)
@@ -653,7 +670,25 @@ func TestDatabaseE2EEWorkspaceResumeAndHalt(t *testing.T) {
 			if _, err := f.store.remove(ctx, f.userID); !errors.Is(err, errWorkspaceHalted) {
 				t.Fatalf("remove = %v", err)
 			}
-			if !reflect.DeepEqual(f.dump(t), before) || len(f.files.kept[f.userID]) != 1 {
+			// Whatever stopped it, it does not go on by itself once the account can be used again.
+			if ids := must(f.store.unfinished(ctx)); len(ids) != 0 {
+				t.Fatalf("unfinished = %v", ids)
+			}
+			if err := f.db.GORM().Exec("UPDATE app_user SET state = 'active', must_change_password = ?, deleting_at = NULL WHERE id = ?", false, f.userID).Error; err != nil {
+				t.Fatal(err)
+			}
+			if err := f.db.GORM().Model(&store.UserE2EE{}).Where("user_id = ?", f.userID).Update("mode", string(account.E2EEActive)).Error; err != nil {
+				t.Fatal(err)
+			}
+			if _, err := f.store.remove(ctx, f.userID); !errors.Is(err, errWorkspaceHalted) {
+				t.Fatalf("remove after the account was usable again = %v", err)
+			}
+			after := f.dump(t)
+			for _, table := range []string{"app_user", "user_e2ee", "user_e2ee_workspace", "user_e2ee_workspace_item"} {
+				delete(before, table)
+				delete(after, table)
+			}
+			if !reflect.DeepEqual(after, before) || len(f.files.kept[f.userID]) != 1 {
 				t.Fatal("a halted deletion deleted something")
 			}
 		})
@@ -677,6 +712,45 @@ func TestDatabaseE2EEWorkspaceResumeAndHalt(t *testing.T) {
 			t.Fatalf("unfinished = %v", ids)
 		}
 	})
+}
+
+// Two servers can share the database and not the data directory. A file that is not found is not reported as deleted.
+func TestDatabaseE2EEWorkspaceCountsAFileThatIsNotThere(t *testing.T) {
+	ctx := context.Background()
+	f := newWorkspaceFixture(t)
+	view := f.begin(t)
+	second := &workspaceStore{e2eeStore: newE2EEStore(f.db.GORM()), files: &fakeWorkspaceFiles{kept: map[string]map[string]string{}, others: map[string]map[string][2]int64{}}}
+	done, err := second.remove(ctx, f.userID)
+	if err != nil || done.Missing != 1 || done.Deleted != view.deletable-1 || done.Total != view.deletable {
+		t.Fatalf("done = %+v of %d, %v", done, view.deletable, err)
+	}
+	if len(f.files.kept[f.userID]) != 1 || f.view(t).open != 1 {
+		t.Fatal("the file of the first server is not open again")
+	}
+}
+
+// A deletion and an administrator who disables the account do not block each other, and nothing goes on afterwards.
+func TestDatabaseE2EEWorkspaceDisabledWhileDeleting(t *testing.T) {
+	ctx := context.Background()
+	f := newWorkspaceFixture(t)
+	f.begin(t)
+	removed := make(chan error, 1)
+	go func() {
+		_, err := f.store.remove(ctx, f.userID)
+		removed <- err
+	}()
+	accounts := account.New(f.db.GORM())
+	for _, disabled := range []bool{true, false} {
+		if err := accounts.SetUserDisabled(ctx, f.userID, disabled); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := <-removed; err != nil && !errors.Is(err, errWorkspaceHalted) {
+		t.Fatal(err)
+	}
+	if ids := must(f.store.unfinished(ctx)); len(ids) != 0 {
+		t.Fatalf("unfinished = %v", ids)
+	}
 }
 
 // A row that arrives between the read and the deletion of its item keeps the item.
@@ -718,5 +792,86 @@ func TestDatabaseE2EEWorkspaceConcurrentConfirmations(t *testing.T) {
 	status := must(f.store.status(ctx, f.userID))
 	if status.State != store.E2EEWorkspaceDone || status.Deleted != view.deletable || status.Remaining != 0 {
 		t.Fatalf("status = %+v of %d", status, view.deletable)
+	}
+}
+
+// Between the inventory and the lock another device may decide something.
+func TestDatabaseE2EEWorkspaceConfirmSeesAnotherDecision(t *testing.T) {
+	ctx := context.Background()
+	f := newWorkspaceFixture(t)
+	f.decide(t)
+	view, reads := f.view(t), 0
+	const name = "test:another-decision"
+	if err := f.db.GORM().Callback().Query().Before("gorm:query").Register(name, func(tx *gorm.DB) {
+		// The first read of the state belongs to the inventory of the confirmation, the second to its lock. The
+		// inventory also counts the rows of the table.
+		if _, counts := tx.Statement.Dest.(*int64); !counts && tx.Statement.Table == "user_e2ee_workspace" {
+			if reads++; reads == 2 {
+				tx.AddError(tx.Session(&gorm.Session{NewDB: true}).Exec("UPDATE user_e2ee_workspace SET revision = revision + 1 WHERE user_id = ?", f.userID).Error)
+			}
+		}
+	}); err != nil {
+		t.Fatal(err)
+	}
+	err := f.store.confirm(ctx, f.userID, f.request(view))
+	if removed := f.db.GORM().Callback().Query().Remove(name); removed != nil {
+		t.Fatal(removed)
+	}
+	requireWorkspaceRefusal(t, err, E2EEReasonWorkspaceChanged)
+	if reads < 2 {
+		t.Fatal("the test did not reach the lock")
+	}
+}
+
+// While a deletion runs its list is complete: no decision changes it. Taking a decision back counts as one.
+func TestDatabaseE2EEWorkspaceDecisionsAndTheirRevision(t *testing.T) {
+	ctx := context.Background()
+	f := newWorkspaceFixture(t)
+	f.decide(t)
+	view := f.view(t)
+	snippet := view.units[slices.IndexFunc(view.units, func(item *workspaceItem) bool { return item.kind.name == "snippets" })].ref()
+	if _, _, err := f.store.settle(ctx, f.userID, f.session, E2EEWorkspaceOpen, []E2EEWorkspaceItemRef{snippet}); err != nil {
+		t.Fatal(err)
+	}
+	if again := f.view(t); again.revision != view.revision+1 || again.open != 1 {
+		t.Fatalf("revision %d after %d, %d open", again.revision, view.revision, again.open)
+	}
+	f.begin(t)
+	count := f.ledger(t)
+	for _, status := range []E2EEWorkspaceItemState{E2EEWorkspaceOpen, E2EEWorkspaceTransferred, E2EEWorkspaceAccountKept, E2EEWorkspaceGivenUp} {
+		_, _, err := f.store.settle(ctx, f.userID, f.session, status, []E2EEWorkspaceItemRef{snippet})
+		requireWorkspaceRefusal(t, err, E2EEReasonWorkspaceDeleting)
+	}
+	if f.ledger(t) != count {
+		t.Fatal("a decision changed the list of a running deletion")
+	}
+}
+
+// A row of another account that depends on an item keeps it, and a row of another account is never deleted, whatever the
+// item names.
+func TestDatabaseE2EEWorkspaceLeavesOtherAccounts(t *testing.T) {
+	ctx := context.Background()
+	f := newWorkspaceFixture(t)
+	credential := f.seeder.parent["credential|"+f.userID]["id"]
+	if err := f.db.GORM().Exec("UPDATE asset SET cred_id = ? WHERE owner_id = ?", credential, f.other).Error; err != nil {
+		t.Fatal(err)
+	}
+	f.begin(t)
+	if _, err := f.store.remove(ctx, f.userID); err != nil {
+		t.Fatal(err)
+	}
+	var left, bound int64
+	f.db.GORM().Table("credential").Where("id = ?", credential).Count(&left)
+	f.db.GORM().Table("asset").Where("owner_id = ? AND cred_id = ?", f.other, credential).Count(&bound)
+	if left != 1 || bound != 1 {
+		t.Fatalf("%d credentials and %d hosts of the other account that use it are left", left, bound)
+	}
+
+	foreign := f.seeder.parent["snippet|"+f.other]["id"]
+	item := &workspaceItem{kind: workspaceKindNamed("snippets"), id: foreign, rows: map[string][]string{"snippet": {foreign}}, counts: map[string]int64{"snippet": 1}}
+	err := f.db.GORM().Transaction(func(tx *gorm.DB) error { return deleteWorkspaceRows(ctx, tx, f.userID, item) })
+	f.db.GORM().Table("snippet").Where("id = ?", foreign).Count(&left)
+	if !errors.Is(err, errWorkspaceHeld) || left != 1 {
+		t.Fatalf("err = %v, %d left", err, left)
 	}
 }

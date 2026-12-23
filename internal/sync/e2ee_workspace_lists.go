@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"crypto/sha256"
 	"encoding/json"
-	"fmt"
 	"io"
 	"slices"
 	"strings"
@@ -65,10 +64,7 @@ func splitWorkspaceList(item *workspaceItem, userID string, rows []*workspaceIte
 				updated: entry.updated, setting: key, secret: entry.secret}
 			if !item.kind.whole {
 				// Entries of several settings share the kind.
-				unit.id, unit.entry = key+"#"+entry.id, entry.id
-				if len(unit.id) > 191 {
-					unit.id = fmt.Sprintf("%s#%x", key, sha256.Sum256([]byte(entry.id)))
-				}
+				unit.id, unit.entry = workspaceEntryID(key, entry.id), entry.id
 				unit.name = strings.TrimPrefix(item.name, ".") + ": " + entry.name
 			}
 			entries = append(entries, unit)

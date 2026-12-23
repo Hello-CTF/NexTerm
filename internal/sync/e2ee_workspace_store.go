@@ -460,7 +460,7 @@ func (o *workspaceStore) confirm(ctx context.Context, userID string, request wor
 			}
 		}
 		return o.updateWorkspace(ctx, tx, userID, map[string]any{"state": store.E2EEWorkspaceDeleting, "revision": workspace.Revision + 1,
-			"digest": view.digest, "member_id": member, "total": view.deletable, "deleted": 0, "remaining": 0})
+			"digest": view.digest, "member_id": member, "total": view.deletable, "deleted": 0, "remaining": 0, "missing": 0})
 	})
 }
 
@@ -500,9 +500,27 @@ func (o *workspaceStore) deleting(ctx context.Context, tx *gorm.DB, userID strin
 	return workspace, err
 }
 
-// remove deletes the confirmed items one by one and can go on after an interruption at any point. An item that changed
-// after the confirmation stays.
+// remove goes on with a confirmed deletion. One that may not go on ends for good: whatever stopped it, the rest needs a
+// new confirmation, also when the account can be used again later.
 func (o *workspaceStore) remove(ctx context.Context, userID string) (done *store.UserE2EEWorkspace, err error) {
+	done, err = o.removeConfirmed(ctx, userID)
+	if !errors.Is(err, errWorkspaceHalted) {
+		return done, err
+	}
+	if halted := o.transaction(ctx, func(tx *gorm.DB) error {
+		if _, err := o.deleting(ctx, tx, userID); !errors.Is(err, errWorkspaceHalted) {
+			return err
+		}
+		return store.HaltE2EEWorkspaceDeletion(ctx, o.db, tx, o.q, userID)
+	}); halted != nil {
+		return nil, halted
+	}
+	return nil, err
+}
+
+// removeConfirmed deletes the confirmed items one by one and can go on after an interruption at any point. An item that
+// changed after the confirmation stays.
+func (o *workspaceStore) removeConfirmed(ctx context.Context, userID string) (done *store.UserE2EEWorkspace, err error) {
 	if err := validWorkspaceUser(userID); err != nil {
 		return nil, err
 	}
@@ -584,7 +602,7 @@ func (o *workspaceStore) removeItem(ctx context.Context, userID, name, id string
 		if err != nil {
 			return err
 		}
-		kind, deleted := workspaceKindNamed(name), int64(0)
+		kind, deleted, missing := workspaceKindNamed(name), int64(0), int64(0)
 		allowed := kind != nil && kind.deletable() && (kind.fate == E2EEWorkspaceLost && decision.Status == store.E2EEWorkspaceItemLost ||
 			workspaceStatusAllowed(kind, E2EEWorkspaceItemState(decision.Status)))
 		if allowed && !leave {
@@ -593,7 +611,11 @@ func (o *workspaceStore) removeItem(ctx context.Context, userID, name, id string
 				return err
 			}
 			switch {
-			case len(items) == 0: // a file goes before its decision, so an interruption can end here
+			case len(items) == 0 && kind.name == workspaceKeptFiles:
+				// It went before its decision when an earlier attempt was interrupted here. It can also be in the data
+				// directory of another server, so it does not count as deleted.
+				missing = decision.Records
+			case len(items) == 0:
 				deleted = decision.Records
 			case len(items) == 1 && bytes.Equal(items[0].hash, decision.Hash):
 				if kind.name == workspaceKeptFiles {
@@ -610,10 +632,10 @@ func (o *workspaceStore) removeItem(ctx context.Context, userID, name, id string
 		if _, err := store.QueryOn(o.db, tx, q.WithContext(ctx)).Where(q.UserID.Eq(userID), q.Kind.Eq(name), q.ItemID.Eq(id)).Delete(); err != nil {
 			return err
 		}
-		if deleted == 0 {
+		if deleted+missing == 0 {
 			return nil
 		}
-		return o.updateWorkspace(ctx, tx, userID, map[string]any{"deleted": workspace.Deleted + deleted})
+		return o.updateWorkspace(ctx, tx, userID, map[string]any{"deleted": workspace.Deleted + deleted, "missing": workspace.Missing + missing})
 	})
 }
 

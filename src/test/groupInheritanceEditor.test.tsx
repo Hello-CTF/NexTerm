@@ -38,6 +38,7 @@ vi.mock("../ipc/commands", async (importOriginal) => {
 });
 
 import { AssetEditor } from "../features/explorer/AssetTree";
+import { editedGroupDefaults } from "../features/explorer/groupInheritance";
 import { useUi } from "../app/store";
 import type { Asset, AssetGroup } from "../ipc/commands";
 
@@ -101,6 +102,7 @@ describe("group editor connection defaults", () => {
       id: "g1", parentId: null, name: "Production environment", sort: 0, createdAt: 1, updatedAt: 1,
       defaultUsername: "deploy", defaultAuthKind: "key", defaultKeyPath: "~/.ssh/id", defaultCredId: null, defaultJumpAssetId: "jump-1",
     };
+    mocks.groupList.mockResolvedValue([group]);
     mountEditor({ kind: "group", initialGroup: group });
     await flush();
     expect(mounted!.container.textContent).toContain("Edit group");
@@ -111,9 +113,40 @@ describe("group editor connection defaults", () => {
     chooseSelectOption(mounted!.container, "Default jump host", "(don't set)");
     clickButton(mounted!.container, "Save");
     await flush();
-    expect(mocks.groupUpdate).toHaveBeenCalledWith("g1", "Production environment", null, {
+    expect(mocks.groupUpdate).toHaveBeenCalledWith("g1", "Production environment", undefined, {
       username: "", authKind: "key", keyPath: "~/.ssh/id", credId: "", jumpAssetId: "",
     });
+  });
+
+  it("keeps defaults that arrive by sync while another one is edited", async () => {
+    const group = { id: "g1", parentId: null, name: "Production environment", sort: 0, createdAt: 1, updatedAt: 1, defaultUsername: "deploy", defaultAuthKind: "password", defaultCredId: null } as unknown as AssetGroup;
+    mocks.groupList.mockResolvedValue([group]);
+    mountEditor({ kind: "group", initialGroup: group });
+    await flush();
+    mocks.groupList.mockResolvedValue([{ ...group, defaultCredId: "pw-1", defaultJumpAssetId: "jump-1" }]);
+    setInputValue(mounted!.container.querySelector<HTMLInputElement>('input[placeholder="Leave empty to leave unset"]')!, "root");
+    clickButton(mounted!.container, "Save");
+    await flush();
+    expect(mocks.groupUpdate).toHaveBeenCalledWith("g1", "Production environment", undefined, {
+      username: "root", authKind: "password", keyPath: "", credId: "pw-1", jumpAssetId: "jump-1",
+    });
+  });
+
+  it("clears the credential it showed when the authentication method is changed or removed", () => {
+    const opened = { username: "", authKind: "password", keyPath: "", credId: "pw-1", jumpAssetId: "" };
+    expect(editedGroupDefaults(opened, { ...opened, authKind: "agent", credId: "" }, opened)).toEqual({ ...opened, authKind: "agent", credId: "" });
+    const unseen = { ...opened, credId: "" };
+    expect(editedGroupDefaults(unseen, { ...unseen, authKind: "agent" }, opened)).toEqual({ ...opened, authKind: "agent" });
+    expect(editedGroupDefaults(unseen, { ...unseen, authKind: "" }, opened)).toEqual({ ...unseen, authKind: "" });
+  });
+
+  // A parent or a default may arrive by sync while the editor is open.
+  it("does not send a parent and defaults that were not changed", async () => {
+    mountEditor({ kind: "group", initialGroup: { id: "g1", parentId: null, name: "Production environment", sort: 0, createdAt: 1, updatedAt: 1 } as AssetGroup });
+    await flush();
+    clickButton(mounted!.container, "Save");
+    await flush();
+    expect(mocks.groupUpdate).toHaveBeenCalledWith("g1", "Production environment", undefined, undefined);
   });
 });
 
@@ -177,8 +210,26 @@ describe("asset editor inherited values", () => {
     clickButton(mounted!.container, "Save");
     await flush();
     expect(mocks.update).toHaveBeenCalledWith(expect.objectContaining({
-      id: "a1", username: null, authKind: null, keyPath: null, credId: null,
+      id: "a1", username: null, authKind: null, keyPath: null,
     }));
+    // Not sent, because the credential may have arrived by sync since the editor opened.
+    expect(mocks.update.mock.calls[0]![0]).not.toHaveProperty("credId");
+  });
+
+  it("sends a credential only when it showed one or chose one, also when the authentication method changes", async () => {
+    for (const credId of [null, "pw-1"]) {
+      mocks.update.mockClear();
+      mountEditor({ kind: "asset", initial: { ...member, authKind: "password", credId } });
+      await flush();
+      chooseSelectOption(mounted!.container, "Authentication method", "SSH Agent");
+      await flush();
+      clickButton(mounted!.container, "Save");
+      await flush();
+      const sent = mocks.update.mock.calls[0]![0] as Record<string, unknown>;
+      expect(sent.authKind).toBe("agent");
+      expect("credId" in sent).toBe(credId !== null);
+      mounted!.unmount();
+    }
   });
 
   it("shows a group default that cannot be used as an error naming the group", async () => {
@@ -227,7 +278,7 @@ describe("asset editor never invents connection values", () => {
     chooseSelectOption(mounted!.container, "Password", "No password");
     clickButton(mounted!.container, "Save");
     await flush();
-    expect(mocks.update).toHaveBeenCalledWith(expect.objectContaining({ id: "r1", authKind: "none", credId: null }));
+    expect(mocks.update).toHaveBeenCalledWith(expect.objectContaining({ id: "r1", authKind: "none" }));
   });
 
   it("an RDP asset stored as none opens with No password selected and previews as its own authentication", async () => {

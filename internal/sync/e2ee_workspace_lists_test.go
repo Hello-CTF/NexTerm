@@ -334,6 +334,12 @@ func TestE2EEWorkspaceTransferMeetsAnotherDevice(t *testing.T) {
 // Another device gets a complete copy whatever the order of arrival, and never sends a stripped one back. This is
 // TestReferencesSurviveTheOrderOfArrival for an encrypted account.
 func TestE2EEReferencesSurviveTheOrderOfArrival(t *testing.T) {
+	for _, interrupted := range []bool{false, true} {
+		t.Run(fmt.Sprint("interrupted=", interrupted), func(t *testing.T) { testE2EEReferenceOrder(t, interrupted) })
+	}
+}
+
+func testE2EEReferenceOrder(t *testing.T, interrupted bool) {
 	w := newWorkspaceWorld(t)
 	group, credential := ids.New(), ids.New()
 	var hosts []string
@@ -356,10 +362,29 @@ func TestE2EEReferencesSurviveTheOrderOfArrival(t *testing.T) {
 	device := w.approve(t, w.app, "phone")
 	device.round(t)
 	device.round(t)
+	before := w.encrypted(t, w.app)
 	put(group, credential)
+	if interrupted { // the group and the credential do not get through, and the app starts again
+		w.setCut(func(r proxiedRequest) cutConnection {
+			if r.path == e2eePathPrefix+"pull" {
+				return cutBefore
+			}
+			return cutNever
+		})
+		if report, err := device.service.Sync(context.Background()); err == nil {
+			t.Fatalf("the round was not interrupted: %+v", report)
+		}
+		w.setCut(nil)
+		device.restart(t)
+	}
 	device.round(t)
 	device.round(t)
 	want := w.encrypted(t, w.app)
+	for _, id := range hosts {
+		if before[id] == "" || want[id] != before[id] {
+			t.Fatalf("the device replaced %s in the account", id)
+		}
+	}
 	complete := 0
 	for _, id := range hosts {
 		row, err := device.db.AssetGet(context.Background(), id)
@@ -378,5 +403,43 @@ func TestE2EEReferencesSurviveTheOrderOfArrival(t *testing.T) {
 	}
 	if complete != len(hosts) || sealedComplete != len(hosts) {
 		t.Fatalf("%d of %d hosts are complete on the device, %d in the account", complete, len(hosts), sealedComplete)
+	}
+}
+
+// Only a version that the account really has can be kept. A missing object and a deleted one need the plain decision.
+func TestE2EEWorkspaceKeepsOnlyWhatTheAccountHas(t *testing.T) {
+	w := newWorkspaceWorld(t)
+	absent, deleted, present := ids.New(), ids.New(), ids.New()
+	for _, id := range []string{absent, deleted, present} {
+		w.leave(t, id, KindAsset, hostPayload(id, nil, nil))
+	}
+	w.store(t, w.app, func(keys *e2ee.Keyring) []WireObject {
+		return []WireObject{
+			sealed(keys, KindTombstone, deleted, must(marshalObject(tombstoneObject{TargetKind: KindAsset, DeletedAt: 200}))),
+			sealed(keys, KindAsset, present, []byte(strings.Replace(string(hostPayload(present, nil, nil)), `"web"`, `"other"`, 1))),
+		}
+	})
+	items := w.kindItems(t, "hosts")
+	result := w.giveUp(t, E2EEWorkspaceGiveUpRequest{KeepAccount: true, Items: []E2EEWorkspaceItemRef{
+		items[absent].E2EEWorkspaceItemRef, items[deleted].E2EEWorkspaceItemRef, items[present].E2EEWorkspaceItemRef}})
+	if _, entries := w.inventory(t); result.GivenUp != 1 || result.Missing != 2 || entries["hosts"].AccountKept != 1 || entries["hosts"].Open != 2 {
+		t.Fatalf("result = %+v, hosts = %+v", result, entries["hosts"])
+	}
+	if items = w.kindItems(t, "hosts"); items[present].State != E2EEWorkspaceAccountKept {
+		t.Fatalf("items = %+v", items)
+	}
+}
+
+// A reference to something that no longer exists on the server either does not hold the item back.
+func TestE2EEWorkspaceIgnoresADanglingReference(t *testing.T) {
+	w := newWorkspaceWorld(t)
+	host, gone := ids.New(), ids.New()
+	payload := strings.Replace(string(hostPayload(host, nil, nil)), `"optionsJson":"{}"`, `"optionsJson":"{\"jumpAssetId\":\"`+gone+`\"}"`, 1)
+	if !strings.Contains(payload, gone) {
+		t.Fatal(payload)
+	}
+	w.leave(t, host, KindAsset, []byte(payload))
+	if result := w.transfer(t, E2EEWorkspaceTransferRequest{}); result.Transferred != 1 || len(result.Waiting) != 0 {
+		t.Fatalf("transfer = %+v", result)
 	}
 }

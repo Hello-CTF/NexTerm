@@ -44,7 +44,7 @@ func TestCredentialDeleteRowLeavesTombstoneUntouched(t *testing.T) {
 		}
 	}
 	put()
-	if err := db.CredentialDeleteRow(ctx, "cred-row"); err != nil {
+	if err := db.CredentialDeleteRow(ctx, "cred-row", 1); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := db.CredentialGetRow(ctx, "cred-row"); err == nil {
