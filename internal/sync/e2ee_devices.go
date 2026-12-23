@@ -725,6 +725,8 @@ func (s *Service) E2EEResetPassword(ctx context.Context, request E2EEResetPasswo
 		switch {
 		case status == http.StatusOK:
 			return nil
+		case missingRoute(status, rpcErr):
+			return &e2eeReasonError{reason: E2EEReasonServerOutdated, cause: ipc.NewError(ipc.CodeForbidden, msg.T("This server does not support end-to-end encrypted accounts. Update NexTerm on the server."))}
 		case status == http.StatusForbidden && rpcErr != nil:
 			return &e2eeReasonError{reason: E2EEReasonWrongKey, cause: ipc.NewError(ipc.CodeForbidden, rpcErr.Message)}
 		case status == http.StatusTooManyRequests:

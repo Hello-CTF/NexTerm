@@ -89,6 +89,9 @@ const (
 	E2EEReasonUnreadableObjects E2EEReason = "unreadable_objects"
 	// E2EEReasonServerOutdated: the server does not know how to turn end-to-end encryption on or off.
 	E2EEReasonServerOutdated E2EEReason = "server_outdated"
+	// E2EEReasonSignInAgain: the session is older than the server's knowledge of encryption, and the saved password alone
+	// cannot replace it. The user signs in again in the sync settings and repeats the step.
+	E2EEReasonSignInAgain E2EEReason = "sign_in_again"
 	// E2EEReasonKeyNotConfirmed: the user has not typed back the asked parts of the new key, or typed them wrongly.
 	E2EEReasonKeyNotConfirmed E2EEReason = "key_not_confirmed"
 	// E2EEReasonSwitchRunning: this device is turning encryption on or off right now.
@@ -226,6 +229,8 @@ func e2eeFail(reason E2EEReason) error {
 		text = msg.T("Some data on the server cannot be read by this device, so the encryption of the account was not changed. Update NexTerm, repair the data, or give up each item in the list.")
 	case E2EEReasonServerOutdated:
 		text = msg.T("This server cannot turn end-to-end encryption on or off. Update NexTerm on the server.")
+	case E2EEReasonSignInAgain:
+		text = msg.T("This device signed in before the server was updated. Sign in again in the sync settings, then repeat this step.")
 	case E2EEReasonKeyNotConfirmed:
 		text = msg.T("The typed parts do not match the new account key. Check the key you saved.")
 	case E2EEReasonSwitchRunning:

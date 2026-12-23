@@ -43,6 +43,9 @@ func (m E2EEMode) Encrypted() bool {
 // mode is active". Its code must stay forbidden: on not_found the released web page creates a new data key.
 var ErrE2EEAccount = ipc.NewError(ipc.CodeForbidden, msg.T("This account is end-to-end encrypted and needs NexTerm 2.1 or newer. Update NexTerm on this device."))
 
+// ErrE2EEAccountBrowser is ErrE2EEAccount for a client that is no native app, where an update would not help.
+var ErrE2EEAccountBrowser = ipc.WrapError(ipc.CodeForbidden, msg.T("This account is end-to-end encrypted, so a browser cannot open its data. Use the NexTerm app instead."), ErrE2EEAccount)
+
 // E2EEMode reads the mode of an account from the database. Access decisions must use this value, never a client
 // header or a cached identity: a header is only a compatibility hint, and an identity can predate the switch.
 func (a *Accounts) E2EEMode(ctx context.Context, userID string) (E2EEMode, error) {

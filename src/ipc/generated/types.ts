@@ -1448,6 +1448,7 @@ export type E2EESwitchStatus = {
   mode?: string;
   elsewhere: boolean;
   refusal?: E2EEProblem | null;
+  unexpected?: number;
   progress?: E2EESwitchProgress | null;
 };
 

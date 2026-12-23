@@ -226,6 +226,12 @@ func (s *Service) E2EEEnablePrepare(ctx context.Context, label string) (E2EEEnab
 			// The user has saved that key. A second one would be saved over it and never be used.
 			return e2eeFail(E2EEReasonKeyStored)
 		}
+		// On a server that cannot switch the user would save a key that opens nothing.
+		if status, err := s.switchStatus(ctx, target); err != nil {
+			return err
+		} else if status.Refusal != "" {
+			return e2eeFail(status.Refusal)
+		}
 		next := &e2eeEnabling{e2eeTarget: target, key: e2ee.NewAccountKey(), expires: keyExpiry()}
 		if next.device, err = e2ee.NewDevice(); err != nil {
 			return err
@@ -643,19 +649,27 @@ func (s *Service) E2EEEnableCancel(ctx context.Context) (*E2EEProblem, error) {
 				status.OperationID = operation.ID
 			}
 			var before E2EESwitchStatusResponse
-			if err := switchPost(ctx, session.client, e2eePathPrefix+e2eeSwitchStatusPath, status, &before); err != nil {
+			outdated := switchPost(ctx, session.client, e2eePathPrefix+e2eeSwitchStatusPath, status, &before)
+			if outdated != nil && !hasReason(outdated, E2EEReasonServerOutdated) {
+				return outdated
+			}
+			if outdated == nil {
+				var answer E2EESwitchCancelResponse
+				if err := switchPost(ctx, session.client, e2eePathPrefix+e2eeSwitchCancelPath, E2EESwitchStatusRequest{Protocol: E2EEProtocolVersion}, &answer); err != nil {
+					return err
+				}
+				if encryptedMode(answer.Mode) {
+					return e2eeFail(E2EEReasonAlreadyOn)
+				}
+				if before.Mode == string(account.E2EEEnabling) && !before.Own {
+					return nil
+				}
+			} else if err := session.accountID(ctx); err != nil {
 				return err
+			} else if encryptedMode(session.client.accountMode()) {
+				return outdated // something between here and the server answered
 			}
-			var answer E2EESwitchCancelResponse
-			if err := switchPost(ctx, session.client, e2eePathPrefix+e2eeSwitchCancelPath, E2EESwitchStatusRequest{Protocol: E2EEProtocolVersion}, &answer); err != nil {
-				return err
-			}
-			if encryptedMode(answer.Mode) {
-				return e2eeFail(E2EEReasonAlreadyOn)
-			}
-			if before.Mode == string(account.E2EEEnabling) && !before.Own {
-				return nil
-			}
+			unconfirmed := s.enabling != nil
 			s.dropEnabling()
 			records, err := s.engine.loadE2EERecords(ctx)
 			if err != nil {
@@ -665,6 +679,13 @@ func (s *Service) E2EEEnableCancel(ctx context.Context) (*E2EEProblem, error) {
 			if records.phase(e2eeLink(config), userID) == e2eePhasePrepared {
 				forget = &config
 				return s.engine.dropUnused(ctx, records, e2eeLink(config), userID)
+			}
+			if outdated != nil {
+				// Only keys that were never part of a request go without the word of the server.
+				if unconfirmed {
+					return nil
+				}
+				return outdated
 			}
 			return s.store.SettingDelete(ctx, settingE2EEOperation+userID)
 		})
@@ -721,6 +742,9 @@ type E2EESwitchStatus struct {
 	// Refusal is why encryption cannot be turned on for this account, such as E2EEReasonForbidden or
 	// E2EEReasonServerOutdated.
 	Refusal *E2EEProblem `json:"refusal,omitempty"`
+	// Unexpected counts the objects on the server of an encrypted account that were stored without end-to-end encryption,
+	// by a server of an older version. No device syncs them; turning encryption off deletes them.
+	Unexpected int64 `json:"unexpected,omitempty"`
 	// Progress is set while a run is active in this process.
 	Progress *E2EESwitchProgress `json:"progress,omitempty"`
 }
@@ -746,7 +770,7 @@ func (s *Service) E2EESwitchStatus(ctx context.Context) (E2EESwitchStatus, error
 	status.Unconfirmed = phase == e2eePhaseSwitching
 	if secret, err := s.readLinkSecret(ctx); err == nil {
 		if server := s.serverSwitch(ctx, remoteConfigFromSecret(secret)); server != nil {
-			status.Mode, status.Refusal = server.mode, server.refusal
+			status.Mode, status.Refusal, status.Unexpected = server.mode, server.refusal, server.unexpected
 			status.Elsewhere = !server.own && (server.mode == string(account.E2EEEnabling) || server.mode == string(account.E2EEDisabling))
 		}
 	}

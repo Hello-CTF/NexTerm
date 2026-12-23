@@ -330,7 +330,8 @@ func (s *Service) commitDisable(ctx context.Context, disable *e2eeCopy, operatio
 	switch {
 	case !hasReason(err, E2EEReasonStillEncrypted):
 		return err
-	case !errors.As(sent, &refused):
+	case !errors.As(sent, &refused) || refused.reason == E2EEReasonServerOutdated:
+		// Without a refusal of NexTerm itself, the request may have gone through.
 		return switchUnconfirmed(true, sent)
 	}
 	// The server says that it refused it before it changed anything.

@@ -308,6 +308,13 @@ func (e *Engine) syncLocked(ctx context.Context, config RemoteConfig) (SyncRepor
 			e.dropSession(session)
 			continue
 		}
+		if isSessionNotNative(err) {
+			// Sync does not need the new session: without one it goes on with the old one.
+			if err := e.renewSession(ctx, config, session, err); err != nil {
+				e.logger.Warn("sync session not renewed", "error", err)
+			}
+			continue
+		}
 		if errors.Is(err, errHeadMismatch) {
 			conflict, err = true, nil
 		}
