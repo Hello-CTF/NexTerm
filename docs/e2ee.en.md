@@ -1,0 +1,113 @@
+# End-to-end encrypted accounts (Preview)
+
+**English** | [中文](e2ee.md) · [Security](security.en.md) · [Back to README](../README_EN.md)
+
+An account on a self-hosted server can turn on end-to-end encryption. Its data is then encrypted with keys that only your approved devices hold, so the server stores the synced data but cannot read it.
+
+> [!WARNING]
+> This is a preview, and it is off by default. It has not been reviewed by outside cryptography experts. Try it with a test account first.
+>
+> If you lose the account key and all your devices, your data is gone. Nobody can restore it, not even whoever runs the server.
+
+Accounts that do not turn it on stay as they are: the server operator can read their synced data, as described in [Security](security.en.md#what-sync-encryption-covers).
+
+## Before you start
+
+- **You need** NexTerm 2.1 or newer on the server and in the desktop, Android, iPhone or iPad app. Older apps cannot sign in to an encrypted account.
+- **Not possible** in a browser, because a browser cannot keep the keys; on a server without accounts (`--auth off`); for an account that is managed by the platform the server runs on; and where the operator does not allow it.
+- **On this device** the keys are stored with the app's data. Unless saved credentials are protected with a password (Settings → Credential protection), whoever can read the files of NexTerm can also read the keys. The app says so before you continue.
+
+### What the server can and cannot read
+
+| | After the switch |
+| --- | --- |
+| No longer readable | Everything that syncs: hosts, credentials, snippets, AI settings, session records you sync, and the rest |
+| Still visible | Account name; sign-in times and addresses; your devices; how many items you have, how large they are and when they change; the audit log |
+| Passes through the server in readable form | Managed devices (names, metrics, alerts, and terminals and files relayed by the server) and terminals you share with registered users |
+
+The sign-in password still reaches the server. It no longer opens your data, but whoever has it can sign in and manage the account, so keep using HTTPS. The server can also refuse service, hold back changes or delete data; encryption does not prevent that.
+
+### What stops working
+
+- **In the browser** you can only manage the account: password, two-factor authentication, sessions, devices, and administration for administrators. Terminals, files, the AI assistant, managed devices and shared terminals need the app.
+- **On the server** the scheduled jobs, AI runs and watches of the account no longer run, and MCP access to the account ends.
+- **Everywhere**, new preview links and replay links are refused for an encrypted account, also from the apps. Preview links end at the switch. Existing replay links are encrypted and keep working until they expire, but you cannot revoke them while the account is encrypted. Revoke those you no longer want before you turn it on.
+
+### What was written before
+
+The switch does not reach copies made earlier: backups and logs of the server, what AI providers received, and data on other devices. Change important passwords and keys after the switch.
+
+What you created in the browser also stays on the server in readable form until you [move or delete it](#data-from-the-browser).
+
+## The keys
+
+| | What it does | If you lose it |
+| --- | --- | --- |
+| **Account key** (14 groups of 4 characters) | Adds a device when no other one is at hand, and resets a forgotten sign-in password | With an approved device: replace the account key. Without one: the data is gone |
+| **Recovery key** (only after you turn encryption off) | Resets a forgotten sign-in password of the ordinary account, in the browser. The account then gets a new data key: what the server had stored can no longer be opened, and only the copies on your devices remain | Create a new one while you can still sign in. While encryption is on, a recovery key does not work |
+
+The app shows each key only once and cannot show it again. Keep it away from your devices, for example in a password manager or on paper. Never type the account key on a website; NexTerm asks for it only in the app.
+
+## Turn on
+
+1. In the app, open Settings → Account and sync. In "End-to-end encryption", choose "Turn on end-to-end encryption…" and read what changes.
+2. NexTerm checks the account. Items that this device cannot carry over are listed under "Items that would be lost"; nothing continues until you have ticked each one you give up.
+3. Name the device if asked. NexTerm shows the account key: save it, then type three of its groups back.
+4. Enter your sign-in password, and a two-factor code if the account uses one. NexTerm copies the account in encrypted form, compares the copy and then switches.
+
+Keep NexTerm open and in front while it copies. Until the switch the account is unchanged; you can stop, and continue later or "Cancel the attempt". If the answer of the server is lost, the app says that it is not known whether encryption is on and offers "Ask the server again".
+
+At the switch all other sign-ins of the account end, and so do its MCP tokens and preview links.
+
+## Add a device
+
+Sign in on the new device and choose "Get this device approved". Then use one of these ways:
+
+- **Short code**: choose "Use a short code" on the new device. On an approved device, choose "Approve a new device…" and pick the new one under "Waiting for approval". Type the 8-digit code of the new device there, then the 4-digit code it answers with on the new device.
+- **QR code**: one of the two shows it, a phone or tablet scans it. Before you approve, compare the check characters on both devices. The desktop apps can show a code but not scan one.
+- **Account key**: choose "Type the account key" when no approved device is at hand. Look at the device list first and continue only if you know every device in it. With the key alone, a new device cannot tell whether the server shows it an older state.
+
+## Lost device
+
+1. On another approved device, open "Your devices", choose "Remove…" and then "It is lost, was stolen, or I do not know it". NexTerm creates a new account key; save it. The old one stops working.
+2. Remove every other device you do not know.
+3. Change the sign-in password, and replace the passwords and keys of your hosts if someone could open the device.
+
+The removed device gets no new data, but it keeps what it had already received. If it was your only device, add a new one with the account key first, then remove the lost one. For a device you still have, "I still have it and no longer use it" removes it and keeps the account key.
+
+## Lost key or password
+
+- **Account key lost, or seen by someone else**: on an approved device choose "Replace the account key…". "Check an account key…" tells whether a copy you kept is the current one.
+- **Sign-in password forgotten**: in the app choose "Forgot your password?" at sign-in, then "Use the account key…". Your data does not change, and your devices stay approved. If the account key is lost too, replace it on an approved device that is still signed in, and then use the new one. An administrator cannot set a new password for you.
+- **Account key and all devices lost**: the data cannot be recovered, not even by an administrator.
+
+<!-- e2ee-server-data: this section and the links to it need the server data card (feat/e2ee-workspace, feat/e2ee-workspace-ui) -->
+## Data from the browser
+
+If you used NexTerm in the browser before, the server still holds that data in readable form: hosts, credentials, AI conversations, recordings and more. The switch does not delete it. In the app, open Settings → Account and sync → "Data from the browser" and choose "Look at the data on the server…".
+
+- **Copy into the encrypted account**: hosts, groups, credentials, snippets, port forwarding rules, AI models, skills and memory, scheduled jobs, preferences and similar. If the account already has another version of an item, you choose which one to keep.
+- **Save to a file**: AI conversations, session records, command and batch history, target sets and kept files. The file is a zip that is **not encrypted** and that NexTerm cannot import again. On Android it goes to Downloads/NexTerm, on iPhone and iPad to the NexTerm folder in the Files app; on a computer you choose the place.
+- **Lost with the deletion**: the browser's window layout, AI watches and AI run records can be neither copied nor saved.
+- **Give up**: what you do not want to keep, or what cannot be copied. You can take that back until you confirm the deletion.
+
+Once every item has a decision, "Delete from the server…" shows the exact counts and asks for your password. A confirmed deletion cannot be stopped from the app and goes on when you close it. What changed or arrived later stays, and you decide about it again.
+
+**What stays on the server, readable by its operator**: AI permissions and switches, records and results of AI actions, interrupted AI runs, bookkeeping of sync and transfers, and settings of old versions. The window lists all of it. Sign-in data, devices and their metrics, and the audit log stay because the account needs them. Backups, logs already written, remains in the database files and what AI providers received cannot be removed from the app.
+<!-- /e2ee-server-data -->
+
+## Turn off
+
+1. In "Encrypted account", choose "Turn off end-to-end encryption…". The server, and whoever runs it, can then read all synced data again, and the browser works again for the account.
+2. Save the recovery key and type two of its groups back. It replaces the account key, which no longer works once encryption is off.
+3. Enter your sign-in password, and a two-factor code if the account uses one.
+
+While the change runs, your devices can read the synced data but not change it. Each of your other devices asks you to confirm the change before it syncs again. The server keeps the encrypted objects for 7 days, or until encryption is turned on again, and then deletes them.
+
+If you cancel, the account stays encrypted, but the server may have kept the copy it received, which your sign-in password opens. If you do not trust the server, replace the account key, then change the sign-in password and the passwords and keys stored in the account.
+
+## For server operators
+
+- "Allow end-to-end encryption (Preview)" in the user management is on by default. Turning it off stops new accounts from using it; accounts that already do keep it.
+- You cannot read or restore the synced data of an encrypted account. Resetting the user ends all sessions and clears the two-factor binding, and keeps the encrypted data. The user still needs the old password or the account key.
+- After you restore a backup of the server, encrypted devices stop syncing and ask their users to confirm that a backup was restored.

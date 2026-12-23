@@ -4,7 +4,8 @@
 
 ## Key points
 
-- Synced data is encrypted on the client, but sync is **not end-to-end encrypted**: sign in only to servers you trust, over HTTPS.
+- Synced data is encrypted on the client, but by default sync is **not end-to-end encrypted**: sign in only to servers you trust, over HTTPS.
+- An account can turn on [end-to-end encryption](#end-to-end-encrypted-accounts-preview), a preview that is off by default.
 - The protection password only unlocks this device; if you forget it, saved credentials cannot be recovered.
 - On the server, `/etc/nexterm/master.key` protects the credentials saved in browser mode. Back it up separately.
 - `--auth off` lets anyone who can reach the listen address operate the server. Never use it on a public network.
@@ -13,7 +14,21 @@
 
 Sync objects are encrypted on the client with the account's data key before upload, and the data key is stored on the server wrapped by a key derived from the account password. The server stores only ciphertext and never persists plaintext, so a leaked database or backup does not expose plaintext directly, though a weak password can still be guessed offline.
 
-This is not end-to-end encryption: the password is sent to the server at sign-in, so the server operator, or anyone who can intercept a sign-in request, can use it to decrypt the synced data.
+This is not end-to-end encryption: the password is sent to the server at sign-in, so the server operator, or anyone who can intercept a sign-in request, can use it to decrypt the synced data. This applies to every account that has not turned on end-to-end encryption.
+
+## End-to-end encrypted accounts (Preview)
+
+Off by default, from version 2.1, turned on per account in the desktop and mobile apps. It has not been reviewed by outside cryptography experts; try it with a test account first. [End-to-end encrypted accounts](e2ee.en.md) explains how to use it.
+
+- **Protected**: synced data written after the switch. The server operator, a stolen database or an intercepted sign-in cannot open it, because the keys exist only on approved devices and in the account key you keep.
+- **Still visible to the server**: account name, sign-in times and addresses, devices, the number, size and change times of items, and the audit log. Data of managed devices, streams the server relays from them, and terminals shared with registered users are readable by the server.
+- **Not prevented**: the server can refuse service, hold back changes or delete data. Whoever has the sign-in password can still sign in and manage the account.
+- **No recovery by the operator**: without the account key and without an approved device the data is gone. An administrator can end the sessions and clear the two-factor binding, but not open the data.
+- **Older copies**: backups and logs from before the switch, and what AI providers received, are not protected by it. Change important passwords and keys after the switch.
+- **Browser workspace**: what was created in browser mode stays on the server in readable form until the user moves or deletes it<!-- e2ee-server-data -->. Some of it, such as AI permissions and records of AI actions, stays readable even then<!-- e2ee-server-data -->.
+- **Browser**: it holds no keys and can only manage an encrypted account. Never type an account key on a website.
+- **Keys on the device**: unless saved credentials are protected with a password, whoever can read the app's files can also read the keys.
+- **Turning it off**: the server can read the synced data again.
 
 ## Stored credentials
 
@@ -60,7 +75,7 @@ See the [server guide](../deploy/systemd/README.md#outbound-connections) for the
 The MCP server is off by default on the desktop and on the server. Every request needs a bearer token, including requests from `127.0.0.1`. A token secret is shown once, and only its SHA-256 is stored. A token's scope limits its client to read-only calls, or makes every operation that needs confirmation wait for you, or follows your AI permission settings; results pass through AI data masking like the assistant's.
 
 - **Desktop**: the setting and tokens stay on this computer and never sync; an `Origin` header is accepted only from the machine itself. Listening on all network interfaces uses plain HTTP, so use it only on a trusted network.
-- **Browser mode**: tokens belong to one account and are separate from login sessions, so signing out does not end them. They are revoked when the account's credentials change or an administrator disables or resets it, and refused while the account is disabled, awaiting a password reset, or without two-factor authentication when the administrator requires it. Wrong secrets are rate limited per client address, answered with 429 once an address keeps guessing, and recorded in the audit log.
+- **Browser mode**: tokens belong to one account and are separate from login sessions, so signing out does not end them. They are revoked when the account's credentials change, when it turns on end-to-end encryption, or when an administrator disables or resets it, and refused while the account is disabled, awaiting a password reset, or without two-factor authentication when the administrator requires it. Wrong secrets are rate limited per client address, answered with 429 once an address keeps guessing, and recorded in the audit log.
 
 ## AI data masking
 

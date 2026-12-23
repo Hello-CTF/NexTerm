@@ -35,7 +35,7 @@ NexTerm brings SSH, remote desktops, files, containers, databases, Kubernetes an
 - **Self-hosted**: multi-user, two-factor authentication, audit logs, encrypted sync, on SQLite, PostgreSQL, MySQL or MariaDB
 - **Nine interface languages**: Simplified and Traditional Chinese, English, Japanese, Korean, German, French, Spanish, Russian
 
-See [Features](docs/features.en.md) for details. Sync is not end-to-end encrypted: sign in only to servers you trust, over HTTPS (see [Security](docs/security.en.md)).
+See [Features](docs/features.en.md) for details. By default, sync is not end-to-end encrypted and the server operator can read it: sign in only to servers you trust, over HTTPS (see [Security](docs/security.en.md)). From version 2.1, an account can turn on [end-to-end encryption](docs/e2ee.en.md) in the app. This is a preview without an external cryptographic review; try it with a test account first.
 
 ## Install
 
@@ -88,6 +88,7 @@ See the [server guide](deploy/systemd/README.md) for upgrades, backup, reverse p
 | --- | --- |
 | [Features](docs/features.en.md) | What each feature does, its scope and limits |
 | [Security](docs/security.en.md) | Sync encryption, stored credentials, the server outbound policy, MCP tokens, AI data masking |
+| [End-to-end encrypted accounts](docs/e2ee.en.md) | Preview: what the server still sees, keys, adding and losing devices, turning it on and off |
 | [Device enrollment](docs/device-agent.en.md) | Installing the device agent, its shell environment and self-upgrade |
 | [Server guide](deploy/systemd/README.md) | Install, upgrade, configuration, reverse proxy, backup and troubleshooting |
 | [Development environment](deploy/dev/README.md) | Toolchain, a local server and the test databases |
