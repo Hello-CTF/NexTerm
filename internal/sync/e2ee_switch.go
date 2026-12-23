@@ -145,7 +145,7 @@ func switchPost(ctx context.Context, c *remoteClient, path string, request, resp
 			}
 		}
 	}
-	if status == http.StatusNotFound {
+	if status == http.StatusNotFound || missingRoute(status, rpcErr) {
 		return e2eeFail(E2EEReasonServerOutdated)
 	}
 	return remoteAPIError(status, rpcErr)

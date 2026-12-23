@@ -58,6 +58,9 @@ type remoteClient struct {
 	encrypted atomic.Bool
 }
 
+// errWebPage marks an answer that was a web page instead of data. A server up to 2.0 answers an unknown GET so.
+var errWebPage = errors.New("sync: the answer is a web page")
+
 func (c *remoteClient) sessionTokens() (cookie, csrf string) {
 	c.authMu.RLock()
 	defer c.authMu.RUnlock()
@@ -640,6 +643,9 @@ func normalizeBase(raw string) (string, error) {
 	if (scheme != "http" && scheme != "https") || parsed.Host == "" {
 		return "", ipc.NewError(ipc.CodeBadParam, msg.T("A sync link must explicitly use http:// or https:// and include a host name"))
 	}
+			if mediaType, _, _ := mime.ParseMediaType(response.Header.Get("Content-Type")); mediaType == "text/html" {
+				err = errors.Join(errWebPage, err)
+			}
 	if parsed.User != nil || parsed.RawQuery != "" || parsed.Fragment != "" || parsed.ForceQuery {
 		return "", ipc.NewError(ipc.CodeBadParam, msg.T("A sync link cannot contain user info, query parameters or a fragment"))
 	}
