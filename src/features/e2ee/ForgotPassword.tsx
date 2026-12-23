@@ -182,8 +182,12 @@ export function ForgotPasswordDialog({ account, onClose }: {
             </div>
           </section>
           <section className="flex flex-col gap-1">
-            <h3 className="nx-e2ee-choice-title">{t("If you have a recovery key, or no key at all")}</h3>
-            <p>{t("Open the server's address in a browser and choose \"Reset password with recovery key\" there. Without a recovery key, ask the administrator of the server to reset the password.")}</p>
+            <h3 className="nx-e2ee-choice-title">{t("If you have a recovery key")}</h3>
+            <p>{t("Accounts without end-to-end encryption have a recovery key. Open the server's address in a browser and choose \"Reset password with recovery key\" there. The synced data on the server can then no longer be opened; what your devices hold stays.")}</p>
+          </section>
+          <section className="flex flex-col gap-1">
+            <h3 className="nx-e2ee-choice-title">{t("If you have neither key")}</h3>
+            <p>{t("Nobody can set a new password for you, not even an administrator. If an administrator resets the account, you still need the old password to sign in. For an account without end-to-end encryption, the reset also deletes the synced data on the server.")}</p>
           </section>
           <p className="nx-hint">{t("Never type an account key on a website.")}</p>
         </>

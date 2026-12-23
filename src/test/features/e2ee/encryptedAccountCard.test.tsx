@@ -780,7 +780,8 @@ describe("forgotten password", () => {
     view = mountWithClient(createElement(ForgotPassword, { show: true, url: "https://srv.example", username: "alice", connection: CONNECTION, disabled: false }));
     await press("Forgot your password?", view!.container);
     expect(mocks.api.resetPassword).not.toHaveBeenCalled();
-    expect(text()).toContain("ask the administrator");
+    expect(text()).toContain("If an administrator resets the account, you still need the old password");
+    expect(dialog()!.querySelector("h3")!.textContent).toBe("If you have an account key");
     await press("Use the account key…");
     const inputs = dialog()!.querySelectorAll("input");
     setInputValue(inputs[2], KEY);

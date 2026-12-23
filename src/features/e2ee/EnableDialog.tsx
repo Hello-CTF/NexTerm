@@ -38,11 +38,15 @@ function About() {
       </div>
       <div>
         <h3 className="font-medium text-neutral-200">{t("What it still sees")}</h3>
-        <p>{t("Your account name, your devices and their addresses, when they sign in, and how many items you have, how large they are and when they change. Managed devices, shared terminals and preview links that you use in the apps still pass through the server in readable form.")}</p>
+        <p>{t("Your account name, your devices and their addresses, when they sign in, and how many items you have, how large they are and when they change. Managed devices and terminals you share with registered users still pass through the server in readable form.")}</p>
       </div>
       <div>
         <h3 className="font-medium text-neutral-200">{t("What stops working in the browser")}</h3>
         <p>{t("Terminals, files, the AI assistant, live previews, managed devices and shared terminals. In the browser you can then only manage the account. Use the NexTerm app for the rest.")}</p>
+      </div>
+      <div>
+        <h3 className="font-medium text-neutral-200">{t("What stops working everywhere")}</h3>
+        <p>{t("You cannot create preview links or replay links for this account any more, not from the apps either.")}</p>
       </div>
       <Notice tone="warning">{t("If you lose the account key and all your devices, your data is gone. Nobody can restore it, not even whoever runs the server.")}</Notice>
       <p>{t("This is a preview. It has not been reviewed by outside cryptography experts yet. Try it with a test account first.")}</p>
