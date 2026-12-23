@@ -388,6 +388,12 @@ describe("the readable data on the server", () => {
     await press("Copy now (4)");
     expect(text()).toContain("faulty or manipulated");
     expect(text()).toContain("If it happens again, stop");
+
+    mocks.api.workspaceItems.mockResolvedValue({ items: [], problem: problem("workspace_unexpected") });
+    click(dialog().querySelector('[aria-label="Give up items: Hosts"]')!);
+    await advance();
+    expect(text()).toContain("faulty or manipulated");
+    expect(button("Try again")).toBeUndefined();
   });
 
   it("counts the records behind an item that stands for a whole kind", async () => {

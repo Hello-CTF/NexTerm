@@ -947,7 +947,8 @@ function GiveUp({ frame, kind, undo, onBack, onDone }: { frame: Frame; kind: str
       {!undo && group(t("Can still be copied or saved"), (n) => t("Give up all items of this list that can still be copied or saved ({n})", { n }), items.filter((item) => !item.unavailable))}
       {busy && <p role="status">{t("Working…")}</p>}
       {!busy && !failed && items.length === 0 && <p>{undo ? t("There is nothing of this kind to take back.") : t("Every item of this kind has a decision.")}</p>}
-      {!busy && next !== null && <button type="button" className="nx-btn nx-btn-ghost nx-btn-sm self-start" onClick={() => void load(next)}>{failed ? t("Try again") : t("Show more")}</button>}
+      {/* A server that sends something else is not asked again and again. */}
+      {!busy && next !== null && failed?.problem?.reason !== "workspace_unexpected" && <button type="button" className="nx-btn nx-btn-ghost nx-btn-sm self-start" onClick={() => void load(next)}>{failed ? t("Try again") : t("Show more")}</button>}
     </E2eeDialog>
   );
 }
