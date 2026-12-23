@@ -9,6 +9,12 @@ const mocks = vi.hoisted(() => ({
   arm: vi.fn(),
   openFolder: vi.fn(),
   pack: vi.fn(),
+  stop: vi.fn(),
+  saveArchive: vi.fn(),
+  pickSavePath: vi.fn(),
+  finishSave: vi.fn(),
+  announceMobileSave: vi.fn(),
+  mobileShell: vi.fn(),
   remove: vi.fn(),
   clear: vi.fn(),
   ask: vi.fn(),
@@ -22,7 +28,14 @@ vi.mock("../../ipc/diagnosticsApi", () => ({
 vi.mock("../../ui/clipboard", () => ({ copyText: mocks.copyText }));
 vi.mock("../../ui/dialogs", async (importOriginal) => {
   const actual = await importOriginal<typeof import("../../ui/dialogs")>();
-  return { ...actual, ask: mocks.ask };
+  return {
+    ...actual,
+    ask: mocks.ask,
+    pickSavePath: mocks.pickSavePath,
+    finishSave: mocks.finishSave,
+    announceMobileSave: mocks.announceMobileSave,
+    isNativeMobileShell: mocks.mobileShell,
+  };
 });
 
 import { DiagnosticsCard } from "../../features/settings/DiagnosticsCard";
@@ -53,6 +66,7 @@ function text(): string {
 beforeEach(() => {
   for (const fn of Object.values(mocks)) fn.mockReset();
   mocks.ask.mockResolvedValue(true);
+  mocks.mobileShell.mockReturnValue(false);
 });
 
 afterEach(() => {
@@ -67,7 +81,7 @@ describe("DiagnosticsCard", () => {
     mounted = mount(createElement(DiagnosticsCard));
     await flushUntil(() => hasButton("Turn on debug mode for the next launch") && !button("Turn on debug mode for the next launch").disabled);
     expect(mounted.container.querySelector('input[type="checkbox"]')).toBeNull();
-    expect(text()).toContain("Check host names, paths and similar details before sharing");
+    expect(text()).toContain("look through the archive before sharing it");
 
     await act(async () => {
       button("Turn on debug mode for the next launch").click();
@@ -142,7 +156,7 @@ describe("DiagnosticsCard", () => {
       captures: [{ name: "20260101T000000Z", path: dir, sizeBytes: 2048, timeMs: 1_700_000_000_000 }],
     };
     mocks.status.mockResolvedValue(active);
-    mocks.pack.mockResolvedValue({ path: `${dir}.zip` });
+    mocks.pack.mockResolvedValue({ path: `${dir}.zip`, recording: true, untilMs: 1_700_000_000_000 });
     mocks.openFolder.mockResolvedValue(null);
     mounted = mount(createElement(DiagnosticsCard));
     await flushUntil(() => text().includes("Debug information is being recorded for this launch"));
@@ -154,7 +168,41 @@ describe("DiagnosticsCard", () => {
     clickButton(mounted.container, "Package");
     await flush();
     expect(mocks.pack).toHaveBeenCalledWith(dir);
-    await flushUntil(() => text().includes(`${dir}.zip`));
+    await flushUntil(() => text().includes("Recording continues; package again"));
+    expect(text()).toContain(`${dir}.zip`);
+    expect(mocks.stop).not.toHaveBeenCalled();
+
+    mocks.stop.mockResolvedValue({ ...active, active: false, activeDir: undefined });
+    await flushUntil(() => !button("Stop debug recording").disabled);
+    clickButton(mounted.container, "Stop debug recording");
+    await flushUntil(() => text().includes("The debug recording has stopped"));
+    expect(hasButton("Stop debug recording")).toBe(false);
+  });
+
+  it("hands the archive over as a download where no folder can be opened", async () => {
+    const archive = "/logs/debug-capture/a.zip";
+    mocks.status.mockResolvedValue({ ...idle, canOpenFolder: false, captures: [{ name: "a", path: "/logs/debug-capture/a", sizeBytes: 1, timeMs: 0, archive }] });
+    mocks.pickSavePath.mockResolvedValue("target");
+    mocks.saveArchive.mockResolvedValue(null);
+    mocks.finishSave.mockResolvedValue("nexterm-debug-a.zip");
+    mounted = mount(createElement(DiagnosticsCard));
+    await flushUntil(() => hasButton("Save"));
+    clickButton(mounted.container, "Save");
+    await flushUntil(() => text().includes("Saved to nexterm-debug-a.zip"));
+    expect(mocks.saveArchive).toHaveBeenCalledWith(archive, "target");
+
+    mocks.mobileShell.mockReturnValue(true);
+    mocks.finishSave.mockClear();
+    await flushUntil(() => !button("Save").disabled);
+    clickButton(mounted.container, "Save");
+    await flushUntil(() => mocks.announceMobileSave.mock.calls.length === 1);
+    expect(mocks.announceMobileSave).toHaveBeenCalledWith("target", "nexterm-debug-a.zip");
+    expect(mocks.finishSave).not.toHaveBeenCalled();
+
+    mocks.saveArchive.mockRejectedValue({ code: "io", message: "Unable to save the archive: disk full" });
+    await flushUntil(() => !button("Save").disabled);
+    clickButton(mounted.container, "Save");
+    await flushUntil(() => text().includes("disk full"));
   });
 
   it("hides open-folder actions when the host cannot open folders", async () => {

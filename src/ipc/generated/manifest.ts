@@ -832,7 +832,23 @@ export const ipcContractManifest = {
       input: { go: "github.com/Hello-CTF/NexTerm/internal/app/production.diagnosticsPathRequest", ts: "DiagnosticsPathRequest" },
       output: { go: "any", ts: "unknown" },
     },
+    "diagnostics_save_archive": {
+      scope: "diagnostics",
+      nested: false,
+      channel: false,
+      stream: "none",
+      input: { go: "github.com/Hello-CTF/NexTerm/internal/app/production.diagnosticsSaveRequest", ts: "DiagnosticsSaveRequest" },
+      output: { go: "any", ts: "unknown" },
+    },
     "diagnostics_status": {
+      scope: "diagnostics",
+      nested: false,
+      channel: false,
+      stream: "none",
+      input: { go: "struct{}", ts: "Record<string, never>" },
+      output: { go: "github.com/Hello-CTF/NexTerm/internal/app/production.diagnosticsStatusDTO", ts: "DiagnosticsStatusDTO" },
+    },
+    "diagnostics_stop": {
       scope: "diagnostics",
       nested: false,
       channel: false,
@@ -4241,7 +4257,15 @@ export interface IPCCommandTypeMap {
     input: contractTypes.DiagnosticsPathRequest;
     output: unknown;
   };
+  "diagnostics_save_archive": {
+    input: contractTypes.DiagnosticsSaveRequest;
+    output: unknown;
+  };
   "diagnostics_status": {
+    input: Record<string, never>;
+    output: contractTypes.DiagnosticsStatusDTO;
+  };
+  "diagnostics_stop": {
     input: Record<string, never>;
     output: contractTypes.DiagnosticsStatusDTO;
   };
