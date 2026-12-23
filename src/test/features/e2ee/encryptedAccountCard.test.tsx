@@ -8,7 +8,7 @@ const mocks = vi.hoisted(() => {
   (window as unknown as Record<string, unknown>).__NEXTERM_TRANSPORT__ = "desktop";
   const names = [
     "devices", "requests", "refuseRequest", "pairShow", "pairScan", "pairCode", "pairPoll", "pairEnterCode", "pairConfirm", "pairCancel",
-    "keyNew", "keyReplace", "keyCheck", "keyJoinCheck", "keyJoinConfirm", "keyJoinCancel", "removeDevice", "resetPassword",
+    "keyNew", "keyReplace", "keyCheck", "keyJoinCheck", "keyJoinConfirm", "keyJoinCancel", "removeDevice", "resetPassword", "switchStatus",
   ] as const;
   return {
     api: Object.fromEntries(names.map((name) => [name, vi.fn()])) as Record<(typeof names)[number], ReturnType<typeof vi.fn>>,
@@ -93,6 +93,7 @@ beforeEach(() => {
   vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "setInterval", "clearInterval", "performance", "Date"] });
   mocks.listeners.clear();
   for (const mock of Object.values(mocks.api)) mock.mockResolvedValue({});
+  mocks.api.switchStatus.mockResolvedValue({ phase: "", started: false, disable: false });
   mocks.api.devices.mockResolvedValue({ members: [LAPTOP, PHONE], unlinkedSessions: 0 });
   mocks.api.requests.mockResolvedValue({ requests: [] });
   mocks.api.pairPoll.mockResolvedValue({ pairing: null });
@@ -124,8 +125,8 @@ async function saveNewKey(): Promise<void> {
 }
 
 describe("states", () => {
-  it("shows nothing and asks for nothing on an ordinary account", async () => {
-    await mountCard(undefined);
+  it("shows nothing and asks for nothing without an account", async () => {
+    await mountCard(undefined, { loggedIn: false });
     expect(view!.container.textContent).toBe("");
     expect(mocks.api.devices).not.toHaveBeenCalled();
     expect(mocks.api.requests).not.toHaveBeenCalled();
@@ -134,14 +135,16 @@ describe("states", () => {
 
   it.each([
     "needs_approval", "removed", "rollback", "restored", "downgraded", "switching", "other_account", "unconfirmed_ordinary", "disabled", "unreadable_keys", "from_the_future",
-  ])("explains %s, says the data is kept, and offers one step", async (state) => {
+  ])("explains %s, says the data is kept, and offers a way on", async (state) => {
     await mountCard(state);
     const info = encryptionStateText(state);
     expect(info.next).not.toBe("");
     expect(text()).toContain(info.text);
     expect(text()).toContain(info.next);
     expect(text()).toContain("The data on this device is kept.");
-    expect(view!.container.querySelectorAll("button:not(:disabled)")).toHaveLength(1);
+    // The decisions that give up protection stand beside the ordinary way on, never as the main action.
+    expect(view!.container.querySelectorAll("button:not(:disabled)").length).toBeGreaterThan(0);
+    expect(view!.container.querySelectorAll(".nx-btn-primary").length).toBeLessThanOrEqual(1);
     expect(mocks.api.devices).not.toHaveBeenCalled();
   });
 
@@ -534,6 +537,34 @@ describe("this device is new", () => {
     expect(text()).toContain("This device is approved");
     await press("Done");
     expect(mocks.api.keyJoinCancel).not.toHaveBeenCalled();
+  });
+
+  it("asks to shut out the devices of earlier key joins, also one the server hides", async () => {
+    const joinWith = { id: "j1", members: [PHONE], joined: false, unconfirmedIds: ["m2", "m9"] };
+    await mountCard("needs_approval", { userId: "u-left" });
+    await press("Get this device approved", view!.container);
+    await choose("Type the account key");
+    setInputValue(dialog()!.querySelector("input")!, KEY);
+    mocks.api.keyJoinCheck.mockResolvedValue(joinWith);
+    await press("Continue");
+    expect(dialog()!.querySelector('[data-member="m2"]')!.textContent).toContain("From an earlier attempt");
+    expect(text()).toContain("that the server does not list here");
+    click(dialog()!.querySelector('input[type="checkbox"]')!);
+    mocks.api.keyJoinConfirm.mockResolvedValue({ members: [LAPTOP, PHONE], joined: true, unconfirmedIds: ["m2", "m9"] });
+    await press("Add this device");
+    mocks.status.mockResolvedValue({ configured: true, loggedIn: true, username: "alice", userId: "u-left", seq: 1, verifiedAt: 1, lastError: "", encryption: "active" });
+    await press("Done");
+    expect(view!.container.querySelector('[data-member="m2"]')!.textContent).toContain("From an earlier attempt");
+    expect(view!.container.querySelector('[data-member="m1"]')!.textContent).not.toContain("From an earlier attempt");
+    await press("Replace the account key…", view!.container.querySelector('[role="alert"] ~ [role="alert"]')!);
+    await saveNewKey();
+    mocks.api.keyReplace.mockResolvedValue({});
+    await press("Replace the account key");
+    await press("Done");
+    expect(text()).not.toContain("the server does not list");
+    view!.unmount();
+    await mountCard("active", { userId: "u-left" });
+    expect(text()).toContain("It is marked in the list");
   });
 
   it("tells about a device left behind when a key join with a lost answer is cancelled", async () => {

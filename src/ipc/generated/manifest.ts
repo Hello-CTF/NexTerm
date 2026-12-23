@@ -813,7 +813,7 @@ export const ipcContractManifest = {
       nested: false,
       channel: false,
       stream: "none",
-      input: { go: "github.com/Hello-CTF/NexTerm/internal/app/production.diagnosticsPathRequest", ts: "DiagnosticsPathRequest" },
+      input: { go: "github.com/Hello-CTF/NexTerm/internal/app/production.diagnosticsPackRequest", ts: "DiagnosticsPackRequest" },
       output: { go: "github.com/Hello-CTF/NexTerm/internal/app/production.diagnosticsPackDTO", ts: "DiagnosticsPackDTO" },
     },
     "diagnostics_report_frontend": {
@@ -832,7 +832,23 @@ export const ipcContractManifest = {
       input: { go: "github.com/Hello-CTF/NexTerm/internal/app/production.diagnosticsPathRequest", ts: "DiagnosticsPathRequest" },
       output: { go: "any", ts: "unknown" },
     },
+    "diagnostics_save_archive": {
+      scope: "diagnostics",
+      nested: false,
+      channel: false,
+      stream: "none",
+      input: { go: "github.com/Hello-CTF/NexTerm/internal/app/production.diagnosticsSaveRequest", ts: "DiagnosticsSaveRequest" },
+      output: { go: "any", ts: "unknown" },
+    },
     "diagnostics_status": {
+      scope: "diagnostics",
+      nested: false,
+      channel: false,
+      stream: "none",
+      input: { go: "struct{}", ts: "Record<string, never>" },
+      output: { go: "github.com/Hello-CTF/NexTerm/internal/app/production.diagnosticsStatusDTO", ts: "DiagnosticsStatusDTO" },
+    },
+    "diagnostics_stop": {
       scope: "diagnostics",
       nested: false,
       channel: false,
@@ -3107,8 +3123,8 @@ export const ipcContractManifest = {
       nested: true,
       channel: false,
       stream: "none",
-      input: { go: "github.com/Hello-CTF/NexTerm/internal/sync.E2EEAccountRequest", ts: "E2EEAccountRequest" },
-      output: { go: "github.com/Hello-CTF/NexTerm/internal/sync.E2EEActionResult", ts: "E2EEActionResult" },
+      input: { go: "github.com/Hello-CTF/NexTerm/internal/sync.E2EEConfirmDisabledRequest", ts: "E2EEConfirmDisabledRequest" },
+      output: { go: "github.com/Hello-CTF/NexTerm/internal/sync.E2EEConfirmDisabledResult", ts: "E2EEConfirmDisabledResult" },
     },
     "sync_e2ee_confirm_ordinary": {
       scope: "sync",
@@ -4542,7 +4558,7 @@ export interface IPCCommandTypeMap {
     output: unknown;
   };
   "diagnostics_pack": {
-    input: contractTypes.DiagnosticsPathRequest;
+    input: contractTypes.DiagnosticsPackRequest;
     output: contractTypes.DiagnosticsPackDTO;
   };
   "diagnostics_report_frontend": {
@@ -4553,7 +4569,15 @@ export interface IPCCommandTypeMap {
     input: contractTypes.DiagnosticsPathRequest;
     output: unknown;
   };
+  "diagnostics_save_archive": {
+    input: contractTypes.DiagnosticsSaveRequest;
+    output: unknown;
+  };
   "diagnostics_status": {
+    input: Record<string, never>;
+    output: contractTypes.DiagnosticsStatusDTO;
+  };
+  "diagnostics_stop": {
     input: Record<string, never>;
     output: contractTypes.DiagnosticsStatusDTO;
   };
@@ -5792,8 +5816,8 @@ export interface IPCCommandTypeMap {
     output: contractTypes.E2EEAcceptRestoredResult;
   };
   "sync_e2ee_confirm_disabled": {
-    input: contractTypes.E2EEAccountRequest;
-    output: contractTypes.E2EEActionResult;
+    input: contractTypes.E2EEConfirmDisabledRequest;
+    output: contractTypes.E2EEConfirmDisabledResult;
   };
   "sync_e2ee_confirm_ordinary": {
     input: contractTypes.E2EEAccountRequest;

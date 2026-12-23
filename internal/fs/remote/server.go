@@ -8,14 +8,20 @@ import (
 	"io"
 	"net"
 	"os"
+	"sync"
+	"time"
 
 	"github.com/Hello-CTF/NexTerm/internal/deviceproto"
 	"github.com/Hello-CTF/NexTerm/internal/fs/local"
+	"github.com/Hello-CTF/NexTerm/internal/transport/base"
 )
 
 // ListChunkEntries bounds one FrameListed batch so a chunk stays well under
 // the frame payload cap.
 const ListChunkEntries = 256
+
+// listSignInterval is how often a listing that still advances says so; a variable so tests can shorten it.
+var listSignInterval = 5 * time.Second
 
 // Server serves filesystem operations through the local file system as the
 // user it runs as: the device agent serves it per fleet bridge, and the helper
@@ -131,7 +137,51 @@ func (s *Server) serveList(ctx context.Context, conn net.Conn, payload []byte) e
 	if err := deviceproto.UnmarshalPayload(payload, &msg); err != nil {
 		return deviceproto.WriteError(conn, err)
 	}
-	entries, err := s.files.List(ctx, msg.Path)
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	// The client sends nothing after its request, so a read only ends when it hung up: stop reading for nobody.
+	go func() {
+		_, _ = conn.Read(make([]byte, 1))
+		cancel()
+	}()
+	defer func() { _ = conn.SetReadDeadline(time.Now()) }()
+	// A long listing sends empty chunks while it advances, so the client can tell it from a host that hangs. The first
+	// one goes out at once and tells the client that it can count on them.
+	sign := func() error {
+		return deviceproto.WriteMessage(conn, deviceproto.FrameListed, deviceproto.ListChunk{Entries: []base.FileEntry{}})
+	}
+	if err := sign(); err != nil {
+		return err
+	}
+	advanced := make(chan struct{}, 1)
+	listed := make(chan struct{})
+	var signs sync.WaitGroup
+	signs.Go(func() {
+		last := time.Now()
+		for {
+			select {
+			case <-listed:
+				return
+			case <-advanced:
+			}
+			if time.Since(last) < listSignInterval {
+				continue
+			}
+			last = time.Now()
+			if sign() != nil {
+				cancel()
+				return
+			}
+		}
+	})
+	entries, err := s.files.ListProgress(ctx, msg.Path, func() {
+		select {
+		case advanced <- struct{}{}:
+		default:
+		}
+	})
+	close(listed)
+	signs.Wait()
 	if err != nil {
 		return deviceproto.WriteError(conn, err)
 	}

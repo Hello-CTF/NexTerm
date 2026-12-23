@@ -82,10 +82,14 @@ func real(path string) string {
 	return filepath.Join(home, rest)
 }
 
+// List reports a *base.NoAnswerError when the directory stops answering for ReadStallTimeout.
 func (f *FileSystem) List(ctx context.Context, path string) ([]base.FileEntry, error) {
-	if err := ctx.Err(); err != nil {
-		return nil, err
-	}
+	return f.ListProgress(ctx, path, nil)
+}
+
+// ListProgress is List calling progress as the directory answers, also to a listing this one waits for. progress must
+// not block, and can be called once more after ListProgress returned.
+func (f *FileSystem) ListProgress(ctx context.Context, path string, progress func()) ([]base.FileEntry, error) {
 	root := real(path)
 	if root != "" {
 		absoluteRoot, err := filepath.Abs(root)
@@ -94,12 +98,48 @@ func (f *FileSystem) List(ctx context.Context, path string) ([]base.FileEntry, e
 		}
 		root = absoluteRoot
 	}
-	entries, err := os.ReadDir(root)
+	return readDirectory(ctx, &directoryReads, root, readStallTimeout, progress, func(ctx context.Context, advanced func()) ([]base.FileEntry, error) {
+		return listDirectory(ctx, root, advanced)
+	})
+}
+
+// readBatch is how many names one step of reading a directory asks for.
+const readBatch = 1024
+
+func readEntries(ctx context.Context, root string, advanced func()) ([]fs.DirEntry, error) {
+	directory, err := os.Open(root)
+	if err != nil {
+		return nil, err
+	}
+	defer directory.Close()
+	var entries []fs.DirEntry
+	for {
+		batch, err := directory.ReadDir(readBatch)
+		entries = append(entries, batch...)
+		if errors.Is(err, io.EOF) {
+			return entries, nil
+		}
+		if err != nil {
+			return nil, err
+		}
+		if err := ctx.Err(); err != nil {
+			return nil, err
+		}
+		advanced()
+	}
+}
+
+func listDirectory(ctx context.Context, root string, advanced func()) ([]base.FileEntry, error) {
+	entries, err := readEntries(ctx, root, advanced)
 	if err != nil {
 		return nil, normalizeFilesystemError(fmt.Errorf("list %s: %w", root, err))
 	}
 	result := make([]base.FileEntry, 0, len(entries))
 	for _, entry := range entries {
+		if err := ctx.Err(); err != nil {
+			return nil, err
+		}
+		advanced()
 		path := filepath.Join(root, entry.Name())
 		item := base.FileEntry{Name: entry.Name(), Path: path, Kind: base.FileOther}
 		info, err := entry.Info()

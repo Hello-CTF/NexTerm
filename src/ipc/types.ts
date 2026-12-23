@@ -216,10 +216,14 @@ export type SyncStatus = {
   lastError: string,
   lastAttemptAt?: string,
   lastSuccessAt?: string,
+  // Sync waits for the credential vault to be unlocked; the kind of the account is not known then.
+  paused?: boolean,
   // Objects of the account this device skips because their sync switch is off, by switch.
   ignored?: Partial<Record<keyof SyncKindOptIn, number>>,
   // Set for an account this device knows as end-to-end encrypted; every value but "active" stops sync.
   encryption?: SyncEncryptionState,
+  // Set while a device is turning encryption off: the account is still encrypted, and the server refuses changes.
+  encryptionEnding?: boolean,
   // Set while encryption is "restored": what the server shows, for the question to the user.
   encryptionServer?: SyncEncryptionServer,
   // Other addresses of this account whose keys this device keeps without using them for the linked one.

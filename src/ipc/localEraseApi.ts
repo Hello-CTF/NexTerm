@@ -5,6 +5,7 @@
 // shows the given screen. Registered in internal/app/production/local_erase.go.
 
 import { call } from "./commands";
+import { reloadPage } from "./pageEpoch";
 
 export interface LocalErasePrepareResult {
   // none: this device held no server session; failed: it stays valid on the server until it expires.
@@ -31,6 +32,6 @@ export const localEraseApi = {
   // unsaved changes must not hold it up: capture listeners run before the editor's own.
   reload: () => {
     window.addEventListener("beforeunload", (event) => event.stopImmediatePropagation(), { capture: true });
-    window.location.reload();
+    reloadPage("local erase");
   },
 };

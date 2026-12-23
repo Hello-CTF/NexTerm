@@ -2,9 +2,11 @@ package remote
 
 import (
 	"context"
+	"errors"
 	"io"
 	"net"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -95,3 +97,59 @@ func (pipeConn) RemoteAddr() net.Addr             { return &net.UnixAddr{} }
 func (pipeConn) SetDeadline(time.Time) error      { return nil }
 func (pipeConn) SetReadDeadline(time.Time) error  { return nil }
 func (pipeConn) SetWriteDeadline(time.Time) error { return nil }
+
+func TestMuxKeepsConnectingForTheNextOperation(t *testing.T) {
+	var dials atomic.Int32
+	release := make(chan struct{})
+	mux := NewMux(func(ctx context.Context) (net.Conn, error) {
+		dials.Add(1)
+		select {
+		case <-release:
+		case <-ctx.Done():
+			return nil, ctx.Err()
+		}
+		client, server := net.Pipe()
+		go func() { _ = ServeMux(context.Background(), server) }()
+		return client, nil
+	})
+	defer mux.Close()
+	impatient, cancel := context.WithTimeout(t.Context(), 20*time.Millisecond)
+	defer cancel()
+	if _, err := mux.Open(impatient); !errors.Is(err, context.DeadlineExceeded) {
+		t.Fatalf("Open = %v, want the caller's deadline", err)
+	}
+	close(release)
+	stream, err := mux.Open(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = stream.Close()
+	if dials.Load() != 1 {
+		t.Fatalf("dialed %d times, want the first attempt to go on", dials.Load())
+	}
+}
+
+func TestMuxCloseEndsAnAttemptToConnect(t *testing.T) {
+	dialing, ended := make(chan struct{}), make(chan struct{})
+	mux := NewMux(func(ctx context.Context) (net.Conn, error) {
+		close(dialing)
+		<-ctx.Done()
+		close(ended)
+		return nil, ctx.Err()
+	})
+	opened := make(chan error, 1)
+	go func() {
+		_, err := mux.Open(t.Context())
+		opened <- err
+	}()
+	<-dialing
+	_ = mux.Close()
+	select {
+	case <-ended:
+	case <-time.After(5 * time.Second):
+		t.Fatal("the attempt goes on after Close")
+	}
+	if err := <-opened; !errors.Is(err, errMuxClosed) {
+		t.Fatalf("Open = %v, want the closed channel", err)
+	}
+}

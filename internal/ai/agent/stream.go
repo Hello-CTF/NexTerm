@@ -66,7 +66,15 @@ func (s *ipcStream) Send(ctx context.Context, event Event) error {
 	if err != nil {
 		return err
 	}
-	return s.stream.SendJSON(ctx, data)
+	return dropWithoutPage(s.stream.SendJSON(ctx, data))
+}
+
+// dropWithoutPage lets a run go on when the page that showed it was reloaded.
+func dropWithoutPage(err error) error {
+	if errors.Is(err, ipc.ErrPageReplaced) {
+		return nil
+	}
+	return err
 }
 
 func (s *ipcStream) Close() error {
@@ -107,7 +115,7 @@ func (s *resilientIPCStream) Send(ctx context.Context, event Event) error {
 	for attempt := 0; ; attempt++ {
 		try, ok := s.stream.(tryJSONSender)
 		if !ok {
-			return s.stream.SendJSON(ctx, data)
+			return dropWithoutPage(s.stream.SendJSON(ctx, data))
 		}
 		err = try.TrySendJSON(ctx, data)
 		if errors.Is(err, hub.ErrQueueFull) {
@@ -115,7 +123,7 @@ func (s *resilientIPCStream) Send(ctx context.Context, event Event) error {
 			return nil
 		}
 		if !errors.Is(err, hub.ErrClosed) {
-			return err
+			return dropWithoutPage(err)
 		}
 		if attempt >= 2 {
 			return nil

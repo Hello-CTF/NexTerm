@@ -1,6 +1,7 @@
 import { currentDeviceSignals, isAndroidDevice, isMobileDevice } from "../app/device";
 import { installAndroidStreams } from "./androidStreams";
 import { clientId, DESKTOP } from "./env";
+import { pageEpoch, takeReloadReason } from "./pageEpoch";
 import { t } from "../i18n";
 import { decodeBase64 } from "../ui/base64";
 import { appError } from "../ui/errorText";
@@ -38,6 +39,26 @@ function bindings(): Promise<WailsService> {
   return bindingsPromise;
 }
 
+const PAGE_START_TIMEOUT_MS = 5000;
+
+let pageStart: Promise<void> | null = null;
+
+// startPage tells the backend once that this page took over the window, which ends what the page before a reload left
+// open. Channels and remote desktop streams wait for it, but a failure or a missing answer must not keep the app from
+// working.
+export function startPage(): Promise<void> {
+  pageStart ??= (async () => {
+    const { StartPage } = await bindings();
+    const answer = Promise.resolve(StartPage(pageEpoch(), takeReloadReason()));
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const timeout = new Promise<never>((_, reject) => {
+      timer = setTimeout(() => reject(new Error("no answer")), PAGE_START_TIMEOUT_MS);
+    });
+    await Promise.race([answer, timeout]).finally(() => clearTimeout(timer));
+  })().catch((error) => console.warn("page start failed", error));
+  return pageStart;
+}
+
 function request(cmd: string, args?: Record<string, unknown>) {
   if (!args) return { cmd, args: null };
   const { channel, clientId: stableClientId, ...body } = args;
@@ -49,13 +70,23 @@ function request(cmd: string, args?: Record<string, unknown>) {
   };
 }
 
-export async function callDesktop<T>(cmd: string, args?: Record<string, unknown>): Promise<T> {
+export async function callDesktop<T>(cmd: string, args?: Record<string, unknown>, signal?: AbortSignal): Promise<T> {
   // The gate exists so a channel is subscribed before the backend can push on it; only the channel this call
   // hands over needs it, so unrelated calls no longer wait on other channels' subscription.
   const target = args?.channel;
   if (target instanceof WailsChannel) await target.ready;
   const { Call } = await bindings();
-  const response = (await Call(request(cmd, args))) as WailsResponse | null;
+  const pending = Call(request(cmd, args)) as Promise<unknown> & { cancel?: () => unknown };
+  // Ends the backend's request context as well.
+  const cancel = () => void pending.cancel?.();
+  if (signal?.aborted) cancel();
+  signal?.addEventListener("abort", cancel, { once: true });
+  let response: WailsResponse | null;
+  try {
+    response = (await pending) as WailsResponse | null;
+  } finally {
+    signal?.removeEventListener("abort", cancel);
+  }
   if (!response || response.ok !== true) {
     throw response?.error ?? appError("internal", t("The app returned an invalid response"));
   }
@@ -110,6 +141,7 @@ export async function openExternalURL(url: string): Promise<void> {
 
 // openWailsStreams returns the constructor of Wails streams, with a transport that works on this platform.
 export async function openWailsStreams(): Promise<WailsRuntime["Stream"]> {
+  await startPage();
   const { Stream } = await runtime();
   if (androidHost()) {
     const { StreamRequest } = await bindings();
@@ -142,6 +174,7 @@ export class WailsChannel {
   }
 
   private async listen(): Promise<void> {
+    await startPage();
     const { Events } = await runtime();
     if (this.disposed) return;
     this.off = Events.On(`${CHANNEL_TOPIC_PREFIX}${this.id}`, (message) => {
@@ -155,7 +188,7 @@ let channelSequence = 0;
 export function newWailsChannel(): WailsChannel {
   channelSequence += 1;
   const random = Math.random().toString(36).slice(2, 10);
-  const id = `${clientId()}-c${channelSequence}-${random}`;
+  const id = `page-${pageEpoch()}-${clientId()}-c${channelSequence}-${random}`;
   const channel = new WailsChannel(id);
   void channel.ready.catch(() => disposeWailsChannel(channel));
   return channel;

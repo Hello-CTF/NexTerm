@@ -156,6 +156,7 @@ type Runtime struct {
 	mu           sync.Mutex
 	desired      ConfigUpdate
 	serviceState ServiceState
+	diskAccess   *diskAccess
 	currentURL   string
 	// upgradeFailure describes the last failed or rolled-back self-upgrade; it is appended to the reported
 	// service state error so the server shows why the device still runs the old version.
@@ -251,6 +252,7 @@ func New(options Options) (*Runtime, error) {
 		prober:                  options.Prober,
 		manager:                 options.Manager,
 		collector:               collector,
+		diskAccess:              &diskAccess{probe: probeFullDiskAccess, wait: diskAccessWait},
 		ensureHelper:            ensureHelper,
 		checkBuild:              checkBuild,
 		bridge:                  bridge,
@@ -580,11 +582,15 @@ func (r *Runtime) applyDesired(update ConfigUpdate) {
 }
 
 func (r *Runtime) serviceStateSnapshot() *ServiceState {
+	access := r.diskAccess.state()
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	snapshot := r.serviceState
 	if r.upgradeFailure != "" {
 		snapshot.LastError = strings.TrimPrefix(snapshot.LastError+"; "+r.upgradeFailure, "; ")
+	}
+	if access != "" {
+		snapshot.FullDiskAccess, snapshot.Executable = access, permissionTarget(r.executable)
 	}
 	return &snapshot
 }

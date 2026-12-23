@@ -290,6 +290,46 @@ describe("two-client layout controller", () => {
     expect(allTabIds(serverLayout()).sort()).toEqual(["base", "tab-a", "tab-b"]);
   });
 
+  it("does not pull its own save back when the server announces it before answering", async () => {
+    server.revision = 1;
+    server.data = JSON.stringify(layout([workspace("ws", "asset", [pane("pane", [terminal("base")])])]));
+    const a = await openClient();
+    addTab(a, terminal("tab-a"), "ws", "pane");
+    server.holdNextPut = true;
+    const pulls = server.getCalls;
+
+    const writing = a.layout.flushLayout();
+    await vi.waitFor(() => expect(server.heldPutRelease).not.toBeNull());
+    a.layout.onRemoteChange({ revision: 2 });
+    server.heldPutRelease?.();
+    await writing;
+
+    expect(server.revision).toBe(2);
+    expect(server.getCalls).toBe(pulls);
+  });
+
+  it.each([
+    ["a newer revision", { revision: 3 }],
+    ["no revision", {}],
+  ])("pulls after its save when an event with %s arrived meanwhile", async (_case, event) => {
+    server.revision = 1;
+    server.data = JSON.stringify(layout([workspace("ws", "asset", [pane("pane", [terminal("base")])])]));
+    const a = await openClient();
+    addTab(a, terminal("tab-a"), "ws", "pane");
+    server.holdNextPut = true;
+    const pulls = server.getCalls;
+
+    const writing = a.layout.flushLayout();
+    await vi.waitFor(() => expect(server.heldPutRelease).not.toBeNull());
+    a.layout.onRemoteChange(event);
+    // The client's own announcement does not hide the other one.
+    a.layout.onRemoteChange({ revision: 2 });
+    server.heldPutRelease?.();
+    await writing;
+
+    expect(server.getCalls).toBe(pulls + 1);
+  });
+
   it("retains concurrent additions through a real PUT conflict and converges both clients", async () => {
     const base = layout([workspace("ws", "asset", [pane("pane", [terminal("base")])])]);
     server.revision = 1;

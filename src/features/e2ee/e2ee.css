@@ -151,3 +151,45 @@
   color: var(--nx-fg-strong);
   overflow-wrap: anywhere;
 }
+
+.nx-e2ee-lost {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-height: 260px;
+  overflow-y: auto;
+}
+
+/* A second scroll area inside a low window would leave no place to scroll the window itself. */
+@media (max-height: 600px) {
+  .nx-e2ee-lost {
+    max-height: none;
+    overflow: visible;
+  }
+}
+
+.nx-e2ee-progress {
+  appearance: none;
+  width: 100%;
+  height: 6px;
+  overflow: hidden;
+  border: 0;
+  border-radius: 3px;
+  background: var(--color-neutral-700);
+}
+
+.nx-e2ee-progress::-webkit-progress-bar {
+  background: transparent;
+}
+
+.nx-e2ee-progress::-webkit-progress-value {
+  background: var(--color-accent);
+}
+
+.nx-e2ee-progress::-moz-progress-bar {
+  background: var(--color-accent);
+}
+
+.nx-e2ee-progress:not([value]) {
+  opacity: 0.6;
+}

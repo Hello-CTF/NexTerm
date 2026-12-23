@@ -12,7 +12,7 @@ import { mountApi, syncApi, systemApi } from "./ipc/commands";
 import { DESKTOP, WEB } from "./ipc/env";
 import { setInputFailureHandler } from "./ipc/inputFailure";
 import { describeError } from "./ui/errorText";
-import { listenWailsEvent } from "./ipc/wails";
+import { listenWailsEvent, startPage } from "./ipc/wails";
 import { installDeepLinks } from "./app/deepLinkInbox";
 import { applySessionStatusEvent, noteHelperProgress, probeForegroundSessions, useUi } from "./app/store";
 import { installForegroundResume } from "./app/foregroundResume";
@@ -170,6 +170,7 @@ async function startWorkspace(): Promise<void> {
 }
 
 async function bootstrapApp(): Promise<void> {
+  if (DESKTOP) void startPage();
   if (!WEB) await startWorkspace();
   mount(
     <QueryClientProvider client={queryClient}>

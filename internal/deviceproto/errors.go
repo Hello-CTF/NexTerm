@@ -27,12 +27,18 @@ const (
 	CodeNoMedia     = "no_media"
 	// CodeVersionMismatch reports a conditional write whose file changed.
 	CodeVersionMismatch = "version_mismatch"
+	// CodeTimeout reports a lookup the file system did not answer in time. A
+	// client that predates it shows the message as an internal error.
+	CodeTimeout = "timeout"
 )
 
 // ErrorCode maps a server-side failure to its wire code, preserving the
 // os/fs error semantics the client maps back from.
 func ErrorCode(err error) string {
+	var noAnswer *base.NoAnswerError
 	switch {
+	case errors.As(err, &noAnswer):
+		return CodeTimeout
 	case errors.Is(err, ErrProtocol):
 		return CodeProtocol
 	case errors.Is(err, ErrInvalid):
@@ -78,6 +84,8 @@ func errorSentinel(code string) error {
 		return base.ErrNoMedia
 	case CodeVersionMismatch:
 		return conditional.ErrVersionMismatch
+	case CodeTimeout:
+		return &base.NoAnswerError{}
 	default:
 		return fmt.Errorf("%w (%s)", ErrProtocol, code)
 	}

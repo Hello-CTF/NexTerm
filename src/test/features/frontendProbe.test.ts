@@ -7,6 +7,7 @@ vi.mock("../../ipc/diagnosticsApi", () => ({ diagnosticsApi: mocks }));
 vi.mock("../../app/store", () => ({ useUi: { subscribe: vi.fn(() => () => undefined) } }));
 
 import {
+  FRAME_SAMPLE_MS,
   PROBE_WINDOW_MS,
   WindowStats,
   mutationLabel,
@@ -23,7 +24,7 @@ describe("WindowStats", () => {
   it("summarises lag, frames, counters and resets for the next window", () => {
     const stats = new WindowStats();
     for (const lag of [1, 2, 3, 4, 100]) stats.noteLag(lag);
-    for (const t of [0, 16, 32, 100]) stats.noteFrame(t);
+    stats.noteFrames(30, 500, 68);
     stats.noteIpc("terminal_list");
     stats.noteIpc("terminal_list");
     stats.noteIpc("sync_status");
@@ -34,9 +35,9 @@ describe("WindowStats", () => {
     stats.noteMutations(2, "div.nx-pane");
     stats.noteLongTask(80);
 
-    const report = stats.snapshot({ windowMs: 2000, hidden: false, domNodes: 1200, xterms: 2, animations: 3, heapUsedMB: 31.26 });
+    const report = stats.snapshot({ windowMs: 2000, hidden: false, domNodes: 1200, xterms: 2, animations: 3, heapUsedMB: 31.26, longTasks: true });
     expect(report).toMatchObject({
-      kind: "window", windowMs: 2000, lagMaxMs: 100, lagP95Ms: 100, fps: 2, maxFrameGapMs: 68,
+      kind: "window", windowMs: 2000, lagMaxMs: 100, lagP95Ms: 100, fps: 60, maxFrameGapMs: 68,
       mutations: 7, storeSets: 2, longTasks: 1, longTaskMsMax: 80, domNodes: 1200, xterms: 2, animations: 3,
       heapUsedMB: 31.3, hidden: false,
     });
@@ -46,16 +47,10 @@ describe("WindowStats", () => {
     expect(report.events).toEqual([{ name: "session://status", value: 1 }]);
 
     const next = stats.snapshot({ windowMs: 1000, hidden: true });
-    expect(next).toMatchObject({ lagMaxMs: 0, fps: 0, mutations: 0, storeSets: 0, hidden: true, ipc: [], domChurn: [] });
-    expect("domNodes" in next).toBe(false);
-  });
-
-  it("does not report a frame gap across a hidden period", () => {
-    const stats = new WindowStats();
-    stats.noteFrame(0);
-    stats.resetFrameClock();
-    stats.noteFrame(60_000);
-    expect(stats.snapshot({ windowMs: 1000, hidden: false }).maxFrameGapMs).toBe(0);
+    expect(next).toMatchObject({ mutations: 0, storeSets: 0, hidden: true, ipc: [], domChurn: [] });
+    for (const unmeasured of ["domNodes", "fps", "maxFrameGapMs", "lagMaxMs", "lagP95Ms", "longTasks", "longTaskMsMax"]) {
+      expect(next).not.toHaveProperty(unmeasured);
+    }
   });
 
   it("caps the top lists", () => {
@@ -140,6 +135,8 @@ function fakeEnv(report: ProbeEnv["report"]): ProbeEnv {
     observeMutations: () => null,
     observeLongTasks: () => null,
     subscribeStore: () => () => undefined,
+    pageStart: () => ({ navigation: "reload", previousPage: "lost" }),
+    onPageHide: () => () => undefined,
   };
 }
 
@@ -156,7 +153,7 @@ describe("startFrontendProbe", () => {
   it("sends a start line, then one window per interval, counting IPC names but not diagnostics calls", async () => {
     const sent: FrontendPerfReport[] = [];
     const stop = startFrontendProbe(fakeEnv((r) => (sent.push(r), Promise.resolve())));
-    expect(sent[0]).toMatchObject({ kind: "start", agent: "AppleWebKit/1 Version/2", viewWidth: 1200, viewHeight: 800 });
+    expect(sent[0]).toMatchObject({ kind: "start", agent: "AppleWebKit/1 Version/2", viewWidth: 1200, viewHeight: 800, navigation: "reload", previousPage: "lost" });
 
     noteIpcCall("terminal_list");
     noteIpcCall("diagnostics_report_frontend");
@@ -201,9 +198,56 @@ describe("startFrontendProbe", () => {
     await vi.advanceTimersByTimeAsync(PROBE_WINDOW_MS - 3000);
 
     expect(sent).toHaveLength(2);
-    expect(sent[1]).toMatchObject({ kind: "window", mutations: 12, lagMaxMs: 0, focused: false });
+    expect(sent[1]).toMatchObject({ kind: "window", mutations: 12, focused: false });
+    expect(sent[1].lagMaxMs ?? 0).toBe(0);
     expect(sent[1].domChurn).toEqual([{ name: "xterm", value: 12 }]);
     stop();
+  });
+
+  it("asks for frames during a short sample only, not all the time", async () => {
+    const sent: FrontendPerfReport[] = [];
+    let requested = 0;
+    const stop = startFrontendProbe({
+      ...fakeEnv((r) => (sent.push(r), Promise.resolve())),
+      requestFrame: (callback) => {
+        requested += 1;
+        return setTimeout(() => callback(performance.now()), 20) as unknown as number;
+      },
+      cancelFrame: (id) => clearTimeout(id),
+    });
+    await vi.advanceTimersByTimeAsync(PROBE_WINDOW_MS - 1);
+    expect(requested).toBe(FRAME_SAMPLE_MS / 20);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(sent[1]).toMatchObject({ fps: 50, maxFrameGapMs: 20 });
+    await vi.advanceTimersByTimeAsync(PROBE_WINDOW_MS);
+    expect(sent[2]).toMatchObject({ fps: 50 });
+    expect(requested).toBe((2 * FRAME_SAMPLE_MS) / 20 + 1); // the third sample has just begun
+    stop();
+  });
+
+  it("reports a page that stopped drawing, and no frame rate in the background", async () => {
+    const sent: FrontendPerfReport[] = [];
+    let hidden = false;
+    const stop = startFrontendProbe({ ...fakeEnv((r) => (sent.push(r), Promise.resolve())), hidden: () => hidden });
+    await vi.advanceTimersByTimeAsync(PROBE_WINDOW_MS);
+    expect(sent[1]).toMatchObject({ fps: 0, maxFrameGapMs: PROBE_WINDOW_MS });
+    hidden = true;
+    await vi.advanceTimersByTimeAsync(PROBE_WINDOW_MS);
+    expect(sent[2]).not.toHaveProperty("fps");
+    await vi.advanceTimersByTimeAsync(PROBE_WINDOW_MS);
+    expect(sent[3]).not.toHaveProperty("lagMaxMs");
+    stop();
+  });
+
+  it("tells a page that closed from one that vanished", () => {
+    const sent: FrontendPerfReport[] = [];
+    const { pageStart: _pageStart, onPageHide: _onPageHide, ...env } = fakeEnv((r) => (sent.push(r), Promise.resolve()));
+    window.sessionStorage.clear();
+    startFrontendProbe(env)();
+    startFrontendProbe(env); // the first page never said goodbye
+    window.dispatchEvent(new Event("pagehide"));
+    startFrontendProbe(env)();
+    expect(sent.map((report) => report.previousPage)).toEqual(["none", "lost", "closed"]);
   });
 
   it("stops itself after repeated send failures", async () => {

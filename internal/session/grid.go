@@ -3,9 +3,14 @@ package session
 import (
 	"context"
 	"errors"
+	"time"
 
 	"github.com/Hello-CTF/NexTerm/internal/terminalgrid"
 )
+
+// resizeAnswerLimit matches how long a connection may stay silent: a host that
+// takes longer to answer a resize no longer serves the terminal.
+const resizeAnswerLimit = 90 * time.Second
 
 func (m *Manager) initGrid(tab *Tab, channel *channelHandle, generation uint64) error {
 	grid, err := terminalgrid.New(terminalgrid.Config{
@@ -43,7 +48,7 @@ func (m *Manager) applyGrid(ctx context.Context, tab *Tab, channel *channelHandl
 			return ErrStaleGeneration
 		}
 		if channel != nil {
-			if err := resizeChannel(ctx, tab, channel, desired); err != nil {
+			if err := resizeChannel(tab, channel, desired); err != nil {
 				return err
 			}
 		}
@@ -79,8 +84,14 @@ func (m *Manager) applyGrid(ctx context.Context, tab *Tab, channel *channelHandl
 	return nil
 }
 
-func resizeChannel(ctx context.Context, tab *Tab, channel *channelHandle, desired terminalgrid.Grid) error {
+// resizeChannel waits for the answer of a resize already sent, even when the
+// tab is hidden or changes its size owner meanwhile: a persistent terminal
+// cannot match a late answer, so giving up on the request closes its stream
+// and reconnects the whole session. The caller discards an outdated result.
+func resizeChannel(tab *Tab, channel *channelHandle, desired terminalgrid.Grid) error {
 	result := make(chan error, 1)
+	ctx, cancel := context.WithTimeout(channel.attached, resizeAnswerLimit)
+	defer cancel()
 	go func() {
 		result <- channel.Resize(ctx, uint32(desired.Cols), uint32(desired.Rows))
 	}()

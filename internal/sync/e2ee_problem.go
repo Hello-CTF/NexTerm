@@ -239,7 +239,7 @@ func e2eeFail(reason E2EEReason) error {
 	case E2EEReasonSwitchedByOther:
 		text = msg.T("End-to-end encryption was turned off by another request than this one. The recovery key you just saved may not belong to the account. Confirm the change on this device, then create a new recovery key.")
 	case E2EEReasonCopyDamaged:
-		text = msg.T("End-to-end encryption is off, but the server does not return the data as this device uploaded it. This device keeps its keys. The server keeps the encrypted data for 7 days; do not remove any device until this is solved.")
+		text = msg.T("End-to-end encryption is off, but the server does not return the data as this device uploaded it. This device keeps its keys. The server keeps the encrypted data for 7 days, or until encryption is turned on again. Until this is solved, do not turn it on and do not remove any device.")
 	case E2EEReasonAccountChanged:
 		text = msg.T("Another account is linked now, so nothing was changed. Check the account and decide again.")
 	case E2EEReasonNoKeys:

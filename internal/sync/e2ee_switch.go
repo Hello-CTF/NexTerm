@@ -34,6 +34,9 @@ type e2eeOperation struct {
 	Request *E2EESwitchCommitRequest `json:"request,omitempty"`
 	// Sent is set while the outcome of a request to turn encryption off is open.
 	Sent *e2eeSentDisable `json:"sent,omitempty"`
+	// Refused is the last such request that did not take effect as far as the server said. If it did after all, its
+	// recovery key is the valid one, although the user may have been shown another one since.
+	Refused *e2eeSentDisable `json:"refused,omitempty"`
 	// KeyConfirmed is set when the user entered the account key of an attempt that was given up before.
 	KeyConfirmed bool `json:"keyConfirmed,omitempty"`
 }

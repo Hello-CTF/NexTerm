@@ -687,7 +687,17 @@ export const KIND_ICON_MAP = {
 
 export type AssetKind = keyof typeof KIND_ICON_MAP;
 
-export function assetIcon(kind: string, icon?: string): (p: IconProps) => ReactElement {
+type AssetIconComponent = (p: IconProps) => ReactElement;
+const assetIcons = new Map<unknown, AssetIconComponent>();
+
+// assetIcon returns the same component for the same icon every time: a new one per call would make React remount the
+// drawing on every render. The wrapper gives picked icons, whose own default is larger, the size of the others.
+export function assetIcon(kind: string, icon?: string): AssetIconComponent {
   const Base = (icon && ASSET_ICON_COMPONENTS[icon]) || KIND_ICON_MAP[kind as AssetKind] || IconServer;
-  return ({ size = 16, className }: IconProps) => <Base size={size} className={className} />;
+  let component = assetIcons.get(Base);
+  if (!component) {
+    component = ({ size = 16, className }: IconProps) => <Base size={size} className={className} />;
+    assetIcons.set(Base, component);
+  }
+  return component;
 }

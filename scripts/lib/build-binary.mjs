@@ -2,12 +2,13 @@
 import fs from "node:fs";
 import path from "node:path";
 import { helperTargets } from "../../.github/scripts/helper-matrix.mjs";
-import { ROOT, RSRC_VERSION, command, die, flag, option, options, run, targetArch, targetOS } from "./build-context.mjs";
+import { HOST_OS, ROOT, RSRC_VERSION, command, die, flag, option, options, run, targetArch, targetOS } from "./build-context.mjs";
 import { assertTarget, buildEnvironment, compileEnvironment, defaultBinaryPath } from "./build-targets.mjs";
 import { buildFrontend, consumeDist, distManifest, treeHashOrDie } from "./build-frontend.mjs";
 import { desktopReuseEvidence, ldflags } from "./build-ldflags.mjs";
 import { reproduceBinary, validateBinaryForPackaging, writeBinaryManifest } from "./build-evidence.mjs";
 import { requireReportPassed, writeArtifactReport } from "./build-report.mjs";
+import { DARWIN_TOOL_KINDS, darwinToolSignArgs, macSigningRequired, requiredSignatureProblems } from "./macos-signing.mjs";
 import { packageDesktop } from "./build-package.mjs";
 
 function stageWindowsResource(goarch) {
@@ -17,6 +18,22 @@ function stageWindowsResource(goarch) {
   fs.rmSync(syso, { force: true });
   run("go", ["run", `github.com/akavel/rsrc@${RSRC_VERSION}`, "-arch", goarch, "-ico", icon, "-o", syso]);
   return syso;
+}
+
+// signDarwinTool replaces the linker's ad-hoc signature. It runs after the reproducibility comparison, because a
+// certificate signature carries a timestamp, and before the manifest, so every package ships and verifies the signed
+// bytes. Without a certificate the signature stays ad-hoc, but the step itself is still exercised.
+function signDarwinTool(file, kind) {
+  if (HOST_OS !== "darwin") {
+    if (macSigningRequired()) die(`signing the macOS ${kind} requires a macOS host`);
+    return;
+  }
+  const identity = process.env.NEXTERM_MACOS_SIGN_IDENTITY || "";
+  if (macSigningRequired() && !identity) die("NEXTERM_MACOS_SIGNING is on but NEXTERM_MACOS_SIGN_IDENTITY is empty");
+  run("codesign", darwinToolSignArgs(identity, file));
+  run("codesign", ["--verify", "--strict", file]);
+  const problems = requiredSignatureProblems({ file, kind, goos: "darwin" });
+  if (problems.length) die(`macOS ${kind} signature check failed:\n${problems.map((problem) => `  - ${problem}`).join("\n")}`);
 }
 
 export function buildBinary(kind) {
@@ -69,6 +86,7 @@ export function buildBinary(kind) {
   }
   if (!fs.existsSync(outputPath)) die(`Go linker did not produce ${outputPath}`);
   if (goos !== "windows") fs.chmodSync(outputPath, 0o755);
+  if (release && goos === "darwin" && DARWIN_TOOL_KINDS.includes(kind)) signDarwinTool(outputPath, kind);
   if (!packageOnly) {
     writeBinaryManifest(outputPath, {
       id: `${kind}-${goos}-${goarch}`,

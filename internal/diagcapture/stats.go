@@ -312,5 +312,5 @@ func (a *ipcAggregator) write(dir string) error {
 	if err != nil {
 		return err
 	}
-	return os.WriteFile(filepath.Join(dir, IPCSummaryFile), data, 0o600)
+	return replaceFile(filepath.Join(dir, IPCSummaryFile), string(data))
 }

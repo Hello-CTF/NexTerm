@@ -40,6 +40,14 @@ export function useSettled(step: string): () => boolean {
   return useCallback(() => performance.now() - shown.current.at >= SETTLE_MS, []);
 }
 
+/** Drops a press that was meant for the step before, for buttons whose action cannot be taken back. */
+export function useGuardedPress(step: string): (action: () => void) => () => void {
+  const settled = useSettled(step);
+  return useCallback((action) => () => {
+    if (settled()) action();
+  }, [settled]);
+}
+
 /**
  * Twelve characters that two screens show during one approval, for comparing only: nothing asks for them. The device gets
  * new ones when it is approved again, so they are not shown as an identity of the device.
@@ -162,8 +170,10 @@ function facts(member: E2EEMember): string[] {
 }
 
 /** The devices of an account. `action` renders what can be done with one of them. */
-export function DeviceList({ members, isNew, action }: {
+export function DeviceList({ members, isNew, isLeftover, action }: {
   members: readonly E2EEMember[];
+  /** Added by an attempt whose keys are gone, so nobody uses it. */
+  isLeftover?: (member: E2EEMember) => boolean;
   isNew?: (member: E2EEMember) => boolean;
   action?: (member: E2EEMember) => ReactNode;
 }) {
@@ -177,6 +187,7 @@ export function DeviceList({ members, isNew, action }: {
               <span className="font-medium text-neutral-100">{member.label}</span>
               {member.thisDevice && <span className="nx-badge nx-badge-blue">{t("This device")}</span>}
               {isNew?.(member) && <span className="nx-badge nx-badge-amber">{t("New in this list")}</span>}
+              {isLeftover?.(member) && <span className="nx-badge nx-badge-amber">{t("From an earlier attempt")}</span>}
             </div>
             <div className="nx-hint">
               {t("Check characters")} <span className="nx-e2ee-check-chars">{member.fingerprint}</span>

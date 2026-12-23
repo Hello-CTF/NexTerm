@@ -10,6 +10,9 @@ const reset = { url: "https://nexterm.example", username: "user", newPassword: "
   typeof e2eeApi.resetPassword
 >[0];
 
+const account = { url: "https://nexterm.example", username: "user" };
+const lost = { id: "o1", blobHash: "h1", bytes: 1 };
+
 // One entry per wrapper: how the interface calls it, the command and the fields the backend reads.
 const cases: Record<keyof typeof e2eeApi, [() => unknown, string, Record<string, unknown>?]> = {
   devices: [() => e2eeApi.devices(), "sync_e2ee_devices"],
@@ -38,6 +41,33 @@ const cases: Record<keyof typeof e2eeApi, [() => unknown, string, Record<string,
     { memberId: "m1", seenMemberIds: ["m1", "m2"], keyId: "k1" },
   ],
   resetPassword: [() => e2eeApi.resetPassword(reset), "sync_e2ee_reset_password", { ...reset }],
+  enableCheck: [() => e2eeApi.enableCheck(), "sync_e2ee_enable_check"],
+  enableRetired: [() => e2eeApi.enableRetired(), "sync_e2ee_enable_retired"],
+  enablePrepare: [() => e2eeApi.enablePrepare("Phone"), "sync_e2ee_enable_prepare", { label: "Phone" }],
+  enableConfirmKey: [() => e2eeApi.enableConfirmKey("k1", ["AAAA"]), "sync_e2ee_enable_confirm_key", { id: "k1", groups: ["AAAA"] }],
+  enableStart: [() => e2eeApi.enableStart({ password: "p", code: "1", giveUp: [lost] }), "sync_e2ee_enable_start", { password: "p", code: "1", giveUp: [lost] }],
+  enableCancel: [() => e2eeApi.enableCancel(), "sync_e2ee_enable_cancel"],
+  disableCheck: [() => e2eeApi.disableCheck(), "sync_e2ee_disable_check"],
+  disablePrepare: [() => e2eeApi.disablePrepare(), "sync_e2ee_disable_prepare"],
+  disableStart: [() => e2eeApi.disableStart({ id: "d1", password: "p" }), "sync_e2ee_disable_start", { id: "d1", password: "p" }],
+  disableCancel: [() => e2eeApi.disableCancel(), "sync_e2ee_disable_cancel"],
+  switchStatus: [() => e2eeApi.switchStatus(), "sync_e2ee_switch_status"],
+  switchResume: [() => e2eeApi.switchResume(), "sync_e2ee_switch_resume"],
+  switchGiveUp: [() => e2eeApi.switchGiveUp(), "sync_e2ee_switch_give_up"],
+  acceptRestored: [
+    () => e2eeApi.acceptRestored({ token: "s1", unknown: "remove", unknownToken: "u1" }),
+    "sync_e2ee_accept_restored",
+    { token: "s1", unknown: "remove", unknownToken: "u1" },
+  ],
+  confirmDisabled: [() => e2eeApi.confirmDisabled(account), "sync_e2ee_confirm_disabled", { account }],
+  confirmOrdinary: [() => e2eeApi.confirmOrdinary(account), "sync_e2ee_confirm_ordinary", { account }],
+  forget: [() => e2eeApi.forget(account), "sync_e2ee_forget", { account }],
+  forgetEverywhere: [
+    () => e2eeApi.forgetEverywhere(account, { addresses: [account] }),
+    "sync_e2ee_forget_everywhere",
+    { account, confirmed: { addresses: [account] } },
+  ],
+  rejoin: [() => e2eeApi.rejoin(account), "sync_e2ee_rejoin", { account }],
 };
 
 describe("e2eeApi", () => {
@@ -50,5 +80,10 @@ describe("e2eeApi", () => {
     const { nested } = ipcContractManifest.commands[command as keyof typeof ipcContractManifest.commands];
     expect(call).toHaveBeenCalledOnce();
     expect(call.mock.calls[0]).toEqual(fields ? [command, nested ? { args: fields } : fields] : [command]);
+  });
+
+  it("accepts a damaged copy only when told to", async () => {
+    await e2eeApi.confirmDisabled(account, true);
+    expect(call).toHaveBeenLastCalledWith("sync_e2ee_confirm_disabled", { args: { account, acceptDamage: true } });
   });
 });

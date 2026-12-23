@@ -13,13 +13,20 @@ import { DeviceList, Notice, ProblemNotice } from "./parts";
 const REPEATABLE = new Set(["offline", "unconfirmed", "conflict", "vault_locked", "syncing", "members_changed", "too_many_devices"]);
 
 /** Adds this device with the typed account key, after the user has recognized every device of the account. */
-export function KeyJoin({ label, onBack, onClose }: { label?: string; onBack: () => void; onClose: () => void }) {
+export function KeyJoin({ label, onBack, onLeftover, onClose }: {
+  label?: string;
+  onBack: () => void;
+  /** Names devices that earlier attempts may have added; only an approved device can remove them. */
+  onLeftover: (memberIds: readonly string[]) => void;
+  onClose: () => void;
+}) {
   const keyId = useId();
   const [typed, setTyped] = useState("");
   const [open, setOpen] = useState<E2EEKeyJoinResult | null>(null);
   const [known, setKnown] = useState(false);
   const [changed, setChanged] = useState<ReadonlySet<string>>(new Set());
   const [joined, setJoined] = useState(false);
+  const [leftover, setLeftover] = useState<readonly string[]>([]);
   const [problem, setProblem] = useState<E2EEProblem | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -72,6 +79,9 @@ export function KeyJoin({ label, onBack, onClose }: { label?: string; onBack: ()
       if (result.joined) {
         waiting.current = false;
         setJoined(true);
+        // The backend names them for the last time here.
+        setLeftover(result.unconfirmedIds ?? []);
+        if (result.unconfirmedIds?.length) onLeftover(result.unconfirmedIds);
         return;
       }
       setProblem(result.problem ?? null);
@@ -98,6 +108,7 @@ export function KeyJoin({ label, onBack, onClose }: { label?: string; onBack: ()
     });
   };
 
+  const earlier = open?.unconfirmedIds ?? [];
   const over = joined || left !== null;
   return (
     <E2eeDialog
@@ -126,13 +137,21 @@ export function KeyJoin({ label, onBack, onClose }: { label?: string; onBack: ()
     >
       <ProblemNotice problem={problem} error={error} />
       {joined ? (
-        <Notice tone="success">{t("This device is approved. It syncs from now on.")}</Notice>
+        <>
+          <Notice tone="success">{t("This device is approved. It syncs from now on.")}</Notice>
+          {leftover.length > 0 && <Notice tone="warning">{t("An earlier attempt may have left a device behind in the account. Close this window; the settings show how to shut it out.")}</Notice>}
+        </>
       ) : left ? (
         <ProblemNotice problem={left} />
       ) : open ? (
         <>
           <p>{t("These devices can read your account. Check that you know every one of them before this device joins.")}</p>
-          <DeviceList members={open.members} isNew={(member) => changed.has(member.id)} />
+          <DeviceList members={open.members} isNew={(member) => changed.has(member.id)} isLeftover={(member) => earlier.includes(member.id)} />
+          {earlier.length > 0 && (
+            <Notice tone="warning">{earlier.every((id) => open.members.some((member) => member.id === id))
+              ? t("An earlier attempt on this device was not answered, but the device was added. It is marked in the list, and its keys no longer exist. Remove it after this device has joined.")
+              : t("An earlier attempt on this device was not answered. It may have added a device that the server does not list here. After this device has joined, replace the account key.")}</Notice>
+          )}
           <label className="flex items-start gap-2">
             <input type="checkbox" className="mt-1 h-4 w-4 shrink-0" checked={known} disabled={busy} onChange={(event) => setKnown(event.target.checked)} />
             <span>{t("I know all of these devices, and none that I added recently is missing.")}</span>

@@ -8,6 +8,9 @@ type UserE2EE struct {
 	// readers treat a mode they do not know as encrypted.
 	Mode        string `gorm:"size:191;column:mode;not null" json:"mode"`
 	OperationID string `gorm:"size:191;column:operation_id;not null;default:''" json:"operationId"`
+	// CancelledOperation is the last operation to turn encryption off that was cancelled. A late request must not start it
+	// again.
+	CancelledOperation string `gorm:"size:191;column:cancelled_operation;not null;default:''" json:"cancelledOperation"`
 	// Generation is the live generation of UserE2EEObject, also for a while after encryption was turned off;
 	// StagingGeneration is the one being filled. While encryption is being turned off it only numbers the runs.
 	Generation        int64  `gorm:"column:generation;not null;default:0" json:"generation"`

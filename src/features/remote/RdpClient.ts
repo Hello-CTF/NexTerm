@@ -2,7 +2,9 @@ import type { IronError, UserInteraction } from "@devolutions/iron-remote-deskto
 import { prepareRdpTransport, remoteProxyAddress } from "./remoteSocket";
 import { RemoteEngineError, type ClientCallbacks, type ClipboardOutcome, type ClientOptions, type EngineFailure, type RemoteClient, type RemoteSecret, type ScaleMode } from "./remoteTypes";
 import { stripBuildPaths } from "./rdpFailure";
+import { onThumbnailDemandChange, thumbnailsWanted } from "./remoteStatus";
 import { drawThumbnail } from "./thumbnail";
+import { WHEEL_STEP_UNITS, WheelAccumulator } from "./wheelSteps";
 import { pasteUploadFiles } from "../terminal/imagePaste";
 import { saveRemoteFiles, type RemoteFileEntry } from "./remoteFileSave";
 import { copyText, isNativeWebKit, readText } from "../../ui/clipboard";
@@ -30,15 +32,21 @@ interface WasmSession {
   onClipboardPaste(content: WasmClipboardData): Promise<void>;
   invokeExtension?(ext: unknown): unknown;
   applyInputs?(transaction: WasmInputTransaction): void;
+  synchronizeLockKeys?(...states: boolean[]): void;
 }
 
 interface WasmInputTransaction {
   addEvent(event: unknown): void;
+  free?(): void;
 }
 
 interface WasmInputApi {
   InputTransaction: new () => WasmInputTransaction;
-  DeviceEvent: { unicodePressed(unicode: string): unknown; unicodeReleased(unicode: string): unknown };
+  DeviceEvent: {
+    unicodePressed(unicode: string): unknown;
+    unicodeReleased(unicode: string): unknown;
+    wheelRotations?(vertical: boolean, amount: number, unit: number): unknown;
+  };
 }
 
 interface FileTransferLike {
@@ -122,6 +130,13 @@ const OVERRIDE_CSS = `
   .screen-wrapper { height: auto !important; width: auto !important; overflow: visible !important; }
   .capturing-inputs { outline: none !important; }
 `;
+
+// How long a tab may be off screen before the server stops drawing for it: a quick switch between tabs then costs no
+// repaint of the whole desktop, and a session that comes up in the background has time for a first picture.
+const BACKGROUND_PAUSE_DELAY_MS = 1500;
+
+// RotationUnit.Pixel of the component, which passes the amount through unchanged.
+const ROTATION_UNIT_RDP = 0;
 
 const KEY_NAMES: Record<string, string> = {
   ControlLeft: "Control",
@@ -242,8 +257,10 @@ export class RdpClient implements RemoteClient {
   // Values that must never appear in a failure report; kept after the login secret itself is dropped.
   private redact: string[] = [];
   private readonly held = new Set<string>();
+  private readonly wheel = new WheelAccumulator();
   private releasePermissionPatch: (() => void) | null = null;
-  private stopVisibilityWatch: (() => void) | null = null;
+  private syncDisplayUpdates: (() => void) | null = null;
+  private stopDisplayWatch: (() => void) | null = null;
 
   private readonly options: ClientOptions;
 
@@ -319,7 +336,7 @@ export class RdpClient implements RemoteClient {
       // The handshake is over: the password is no longer held; the ticket stays for later reports.
       this.redact = this.redact.slice(1);
       this.connected = true;
-      this.watchVisibility(rdp.displayUpdates);
+      this.watchDisplay(rdp.displayUpdates);
       this.guardFocus();
       const canvas = this.canvas();
       if (canvas) {
@@ -339,11 +356,13 @@ export class RdpClient implements RemoteClient {
         .then((info) => {
           if (this.closed) return;
           this.connected = false;
+          this.stopDisplayWatch?.();
           this.callbacks.onDisconnected({ protocol: "rdp", stage: "closed", clean: true, wasConnected: true, message: redactSecrets(info.reason(), this.redact) || ownText(t("The remote desktop is disconnected")) });
         })
         .catch((error: unknown) => {
           if (this.closed) return;
           this.connected = false;
+          this.stopDisplayWatch?.();
           this.callbacks.onDisconnected({ ...engineFailureOf(error, this.redact), stage: "closed", wasConnected: true });
         });
     } catch (error) {
@@ -393,6 +412,7 @@ export class RdpClient implements RemoteClient {
                 for (const ext of provider.getBuilderExtensions()) inner.extension(ext);
               }
               const session = (await inner.connect()) as WasmSession;
+              client.guardInput(session);
               client.wasmSession = session;
               client.fileTransfer?.setSession(session);
               return session;
@@ -433,6 +453,8 @@ export class RdpClient implements RemoteClient {
         },
         { once: true },
       );
+      // Ahead of the component, which hands the browser's distances to the server as if they were RDP wheel units.
+      element.addEventListener("wheel", (event) => this.onWheel(event), { capture: true, passive: false });
       const sizer = document.createElement("div");
       const holder = document.createElement("div");
       sizer.style.cssText = "position:absolute;left:0;top:0";
@@ -440,6 +462,7 @@ export class RdpClient implements RemoteClient {
       holder.appendChild(element);
       sizer.appendChild(holder);
       this.stage.style.overflow = "auto";
+      this.stage.style.overscrollBehavior = "contain";
       this.stage.appendChild(sizer);
       this.sizer = sizer;
       this.holder = holder;
@@ -455,6 +478,48 @@ export class RdpClient implements RemoteClient {
       this.observer.observe(this.stage);
       this.observer.observe(element);
     });
+  }
+
+  // The component listens to the mouse and the keyboard itself, so read-only mode is enforced where all of its input
+  // meets the session: input, and the lock key state it sends when the pointer enters. Releasing held input is a call
+  // of its own and still works.
+  private guardInput(session: WasmSession): void {
+    const synchronize = session.synchronizeLockKeys;
+    if (typeof synchronize === "function") {
+      session.synchronizeLockKeys = (...states) => {
+        if (!this.viewOnly) synchronize.apply(session, states);
+      };
+    }
+    const apply = session.applyInputs;
+    if (typeof apply !== "function") return;
+    session.applyInputs = (transaction) => {
+      if (this.viewOnly) {
+        transaction.free?.();
+        return;
+      }
+      apply.call(session, transaction);
+    };
+  }
+
+  private onWheel(event: WheelEvent): void {
+    const session = this.wasmSession;
+    const api = this.inputApi;
+    if (!api || typeof api.DeviceEvent.wheelRotations !== "function" || typeof session?.applyInputs !== "function") return;
+    event.stopPropagation();
+    // A picture larger than the pane keeps scrolling in the pane as well; otherwise the page must not move or go back.
+    const { scrollWidth, clientWidth, scrollHeight, clientHeight } = this.stage;
+    const sideways = Math.abs(event.deltaX) > Math.abs(event.deltaY);
+    if (sideways ? scrollWidth <= clientWidth : scrollHeight <= clientHeight) event.preventDefault();
+    if (this.viewOnly || !this.connected) return;
+    const turn = this.wheel.add(event);
+    if (!turn) return;
+    const amount = Math.sign(turn.steps) * WHEEL_STEP_UNITS;
+    // One notch per event: some servers count events, and an event cannot carry more than two notches.
+    for (let left = Math.abs(turn.steps); left > 0; left -= 1) {
+      const transaction = new api.InputTransaction();
+      transaction.addEvent(api.DeviceEvent.wheelRotations(turn.vertical, amount, ROTATION_UNIT_RDP));
+      session.applyInputs(transaction);
+    }
   }
 
   private canvas(): HTMLCanvasElement | null {
@@ -538,30 +603,51 @@ export class RdpClient implements RemoteClient {
     this.teardown();
   }
 
-  // While the page is hidden the server stops sending the desktop, as for a minimized desktop client, and repaints all
-  // of it once the page is shown. Besides the bandwidth, this covers H.264: a browser may reclaim the WebCodecs decoder
-  // of a hidden page, and the session then drops pictures until the next key frame, which the repaint brings.
-  private watchVisibility(displayUpdates: (allow: boolean) => unknown): void {
-    this.stopVisibilityWatch?.();
+  // While nobody sees the picture the server stops sending the desktop, as for a minimized desktop client, and repaints
+  // all of it on resume. The picture is seen in a tab in front, and on the overview, which shows small pictures of the
+  // tabs it covers. Besides the bandwidth, this covers H.264: a browser may reclaim the WebCodecs decoder of a hidden
+  // page, and the session then drops pictures until the next key frame, which the repaint brings.
+  private watchDisplay(displayUpdates: (allow: boolean) => unknown): void {
+    this.stopDisplayWatch?.();
     let allowed = true;
-    const apply = () => {
-      const visible = document.visibilityState !== "hidden";
-      if (visible === allowed || !this.wasmSession?.invokeExtension) return;
+    let pause: number | null = null;
+    const pageVisible = () => document.visibilityState !== "hidden";
+    const wanted = () => pageVisible() && (this.foreground || thumbnailsWanted());
+    const cancelPause = () => {
+      if (pause !== null) window.clearTimeout(pause);
+      pause = null;
+    };
+    const send = (allow: boolean) => {
+      cancelPause();
+      if (allow === allowed || !this.wasmSession?.invokeExtension) return;
       try {
-        this.wasmSession.invokeExtension(displayUpdates(visible));
-        allowed = visible;
+        // IronRDP ignores the call when the server does not support Suppress Output.
+        this.wasmSession.invokeExtension(displayUpdates(allow));
+        allowed = allow;
       } catch (error) {
         console.warn("rdp: display updates", error);
       }
     };
-    document.addEventListener("visibilitychange", apply);
-    this.stopVisibilityWatch = () => document.removeEventListener("visibilitychange", apply);
-    apply();
+    const sync = () => {
+      // A hidden page stops at once: a phone suspends the app, so a timer might not run any more.
+      if (wanted() || !pageVisible()) send(wanted());
+      else if (allowed && pause === null) pause = window.setTimeout(() => send(wanted()), BACKGROUND_PAUSE_DELAY_MS);
+    };
+    document.addEventListener("visibilitychange", sync);
+    const stopDemandWatch = onThumbnailDemandChange(sync);
+    this.syncDisplayUpdates = sync;
+    this.stopDisplayWatch = () => {
+      cancelPause();
+      document.removeEventListener("visibilitychange", sync);
+      stopDemandWatch();
+      this.syncDisplayUpdates = null;
+      this.stopDisplayWatch = null;
+    };
+    sync();
   }
 
   private teardown(): void {
-    this.stopVisibilityWatch?.();
-    this.stopVisibilityWatch = null;
+    this.stopDisplayWatch?.();
     this.releasePermissionPatch?.();
     this.releasePermissionPatch = null;
     this.observer?.disconnect();
@@ -599,8 +685,9 @@ export class RdpClient implements RemoteClient {
   }
 
   setViewOnly(viewOnly: boolean): void {
-    this.viewOnly = viewOnly;
+    // Held keys are let go while input still reaches the session.
     if (viewOnly) this.releaseAllKeys();
+    this.viewOnly = viewOnly;
   }
 
   resize(width: number, height: number): ResizeOutcome {
@@ -892,6 +979,7 @@ export class RdpClient implements RemoteClient {
 
   setForeground(foreground: boolean): void {
     this.foreground = foreground;
+    this.syncDisplayUpdates?.();
   }
 
   async fetchClipboard(): Promise<ClipboardOutcome> {

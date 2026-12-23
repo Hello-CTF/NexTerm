@@ -160,6 +160,9 @@ func TestDatabaseE2EERetention(t *testing.T) {
 		// Encryption was turned off: the sealed objects stay for a while.
 		"off-recently": {Mode: "off", Generation: 1, UpdatedAt: recent},
 		"off-long-ago": {Mode: "off", Generation: 1, UpdatedAt: old},
+		// An attempt to turn it on again lies there unfinished.
+		"on-again-abandoned": {Mode: "enabling", Generation: 1, StagingGeneration: 2, UpdatedAt: old},
+		"on-again":           {Mode: "enabling", Generation: 1, StagingGeneration: 2, UpdatedAt: recent},
 	} {
 		create(&store.AppUser{ID: id, Username: id, Role: "user", PasswordHash: "x", State: "active", CreatedAt: 1, UpdatedAt: 1})
 		state.UserID, state.CreatedAt = id, 1
@@ -181,8 +184,8 @@ func TestDatabaseE2EERetention(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if result.E2EERequestsDeleted != 1 || result.E2EEObjectsDeleted != 600 {
-		t.Fatalf("deleted = %+v, want 1 request and 600 objects", result)
+	if result.E2EERequestsDeleted != 1 || result.E2EEObjectsDeleted != 800 {
+		t.Fatalf("deleted = %+v, want 1 request and 800 objects", result)
 	}
 	count := func(model any, where string, args ...any) (n int64) {
 		t.Helper()
@@ -196,6 +199,9 @@ func TestDatabaseE2EERetention(t *testing.T) {
 	}
 	if kept := count(&store.UserE2EEObject{}, "user_id = ?", "off-recently"); kept != 200 {
 		t.Fatalf("%d sealed objects left after encryption was turned off", kept)
+	}
+	if kept := count(&store.UserE2EEObject{}, "user_id = ?", "on-again"); kept != 200 {
+		t.Fatalf("%d sealed objects left while encryption is turned on again", kept)
 	}
 	if newer, ordinary := count(&store.UserSyncObject{}, "user_id = ?", "switched"), count(&store.UserSyncObject{}, "user_id = ?", "off-long-ago"); newer != 1 || ordinary != 1 {
 		t.Fatalf("left: %d newer and %d ordinary objects", newer, ordinary)

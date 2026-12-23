@@ -287,7 +287,7 @@ describe("IME guards for single-line Enter-to-submit forms", () => {
     expect(mocks.fsList.mock.calls.length).toBe(callsBefore);
 
     keyDown(input, "Enter");
-    await waitFor(() => expect(mocks.fsList).toHaveBeenCalledWith("s1", "/var"));
+    await waitFor(() => expect(mocks.fsList).toHaveBeenCalledWith("s1", "/var", expect.any(AbortSignal)));
   });
 
   it("MountPanel remote path: Enter during IME composition does not create; regular Enter creates", async () => {

@@ -310,7 +310,7 @@ func stopHelper(ctx context.Context, stateDir string, expected RunningHelper) (S
 		return result, fmt.Errorf("%w: the helper now runs %d sessions, consent covered %d", ErrHelperChanged, current.Activity.Total(), expected.Activity.Total())
 	}
 	if path, err := helperProcessExecutable(current.PID); err == nil {
-		result.Executable = path
+		result.Executable = helperStoreSource(absolute, path)
 	}
 	reverify := func(ctx context.Context) (int, net.Conn, error) {
 		helper, conn, err := inspectHelperConn(ctx, absolute, expected.Protocol)

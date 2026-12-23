@@ -67,6 +67,12 @@ type E2EEEnableCheckResult struct {
 
 // ordinaryPlace is the linked account, which must be an ordinary one without an open question.
 func (s *Service) ordinaryPlace(ctx context.Context) (target e2eeTarget, err error) {
+	// Turning encryption on again deletes the log that the kept data needs.
+	if _, operation, err := s.sentDisable(ctx); err != nil {
+		return target, err
+	} else if operation != nil && operation.Sent.Damaged {
+		return target, e2eeFail(E2EEReasonCopyDamaged)
+	}
 	err = s.withLinkedSession(ctx, func(config RemoteConfig, session *remoteSession) error {
 		if err := session.accountID(ctx); err != nil {
 			return err
@@ -326,10 +332,14 @@ type E2EESwitchResult struct {
 	Done       bool             `json:"done"`
 	Unreadable []E2EEUnreadable `json:"unreadable"`
 	// Copied, LeftOut and Retired count the objects of a finished run; Retired is a part of LeftOut.
-	Copied  int          `json:"copied"`
-	LeftOut int          `json:"leftOut"`
-	Retired int          `json:"retired"`
-	Problem *E2EEProblem `json:"problem,omitempty"`
+	Copied  int `json:"copied"`
+	LeftOut int `json:"leftOut"`
+	Retired int `json:"retired"`
+	// EarlierKey is set when encryption was turned off by an earlier request of this device. The recovery key shown for
+	// that one is valid, not the one shown last. Message says so.
+	EarlierKey bool         `json:"earlierKey"`
+	Message    string       `json:"message,omitempty"`
+	Problem    *E2EEProblem `json:"problem,omitempty"`
 }
 
 func (r *E2EESwitchResult) count(c *e2eeCopy) {

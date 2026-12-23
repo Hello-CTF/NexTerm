@@ -169,7 +169,7 @@ function FlowStep({ flow, pairing, way, compared, onCompared }: {
  * Approving a device, on either side. The approved device picks a request, shows a QR code or scans one; the new device
  * can also type the account key. Nothing is approved without a press on Approve or the code the user types.
  */
-export function PairDialog({ approver, requestId, resume = false, onClose, onRemove }: {
+export function PairDialog({ approver, requestId, resume = false, onClose, onRemove, onLeftover }: {
   approver: boolean;
   /** The waiting request the user pressed. */
   requestId?: string;
@@ -178,6 +178,7 @@ export function PairDialog({ approver, requestId, resume = false, onClose, onRem
   onClose: () => void;
   /** Leads to the removal of a device that turned out to be added. */
   onRemove: (memberId: string) => void;
+  onLeftover: (memberIds: readonly string[]) => void;
 }) {
   const flow = usePairing();
   const { pairing, run } = flow;
@@ -295,7 +296,7 @@ export function PairDialog({ approver, requestId, resume = false, onClose, onRem
   );
 
   if (!approver && way === "key" && !pairing) {
-    return <KeyJoin label={label} onBack={back} onClose={onClose} />;
+    return <KeyJoin label={label} onBack={back} onLeftover={onLeftover} onClose={onClose} />;
   }
 
   const scanReason = qrScanUnsupportedReason();

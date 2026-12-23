@@ -45,6 +45,8 @@ func (o *e2eeStore) beginDisable(ctx context.Context, userID, operation string, 
 			return switchRefused(E2EEReasonNotEncrypted)
 		case mode == account.E2EEDisabling && row.OperationID != operation:
 			return switchRefused(E2EEReasonSwitchBusy)
+		case row.CancelledOperation == operation:
+			return switchRefused(E2EEReasonSwitchExpired)
 		case row.Mode != string(account.E2EEActive) && row.Mode != string(account.E2EEDisabling):
 			return e2eeChanging() // a mode of a later version
 		case row.CleanupState != "":

@@ -12,7 +12,7 @@ import { NewAccountKey } from "./NewAccountKey";
 import { DeviceList, Notice, ProblemNotice } from "./parts";
 
 /** One change of the account and what came of it. A problem leaves everything in place, so the call can be repeated. */
-function useChange() {
+export function useChange() {
   const [problem, setProblem] = useState<E2EEProblem | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -58,7 +58,7 @@ function KeepBoth() {
 }
 
 /** Replaces the account key without removing a device. */
-export function ReplaceKeyDialog({ account, onClose }: { account: string; onClose: () => void }) {
+export function ReplaceKeyDialog({ account, onReplaced, onClose }: { account: string; onReplaced?: () => void; onClose: () => void }) {
   const change = useChange();
   const [keyId, setKeyId] = useState<string | null>(null);
   const [done, setDone] = useState(false);
@@ -73,7 +73,7 @@ export function ReplaceKeyDialog({ account, onClose }: { account: string; onClos
       ) : (
         <>
           {keyId && !startOver && (
-            <button type="button" className="nx-btn nx-btn-primary" disabled={change.busy} onClick={() => void change.run(() => e2eeApi.keyReplace(keyId), () => setDone(true))}>
+            <button type="button" className="nx-btn nx-btn-primary" disabled={change.busy} onClick={() => void change.run(() => e2eeApi.keyReplace(keyId), () => { setDone(true); onReplaced?.(); })}>
               {change.busy ? t("Working…") : change.problem || change.error ? t("Try again") : t("Replace the account key")}
             </button>
           )}
@@ -144,11 +144,12 @@ export function CheckKeyDialog({ onClose }: { onClose: () => void }) {
 }
 
 /** Removes another device: a lost one together with a new account key, or one the user still has and retires. */
-export function RemoveDeviceDialog({ account, memberId, members: seen, onReplaceKey, onChangePassword, onClose }: {
+export function RemoveDeviceDialog({ account, memberId, members: seen, onRemoved, onReplaceKey, onChangePassword, onClose }: {
   account: string;
   memberId: string;
   /** The devices on screen when the user chose this one. */
   members: readonly E2EEMember[];
+  onRemoved?: () => void;
   /** Shuts out a device that the list does not show, so that it cannot be removed by itself. */
   onReplaceKey: () => void;
   onChangePassword: () => void;
@@ -196,7 +197,10 @@ export function RemoveDeviceDialog({ account, memberId, members: seen, onReplace
   const remove = () =>
     void change.run(
       () => e2eeApi.removeDevice({ memberId, seenMemberIds: members.map((item) => item.id), ...(lost ? { keyId: keyId ?? "" } : { keepAccountKey: true }) }),
-      () => setDone(true),
+      () => {
+        setDone(true);
+        onRemoved?.();
+      },
       async (problem) => {
         if (problem.reason === "key_not_prepared") setKeyId(null);
         if (problem.reason === "unknown_device") setHidden(true);
