@@ -220,10 +220,24 @@ export type SyncStatus = {
   ignored?: Partial<Record<keyof SyncKindOptIn, number>>,
   // Set for an account this device knows as end-to-end encrypted; every value but "active" stops sync.
   encryption?: SyncEncryptionState,
+  // Set while encryption is "restored": what the server shows, for the question to the user.
+  encryptionServer?: SyncEncryptionServer,
 };
 
 export type SyncEncryptionState =
-  | "active" | "needs_approval" | "removed" | "rollback" | "restored" | "downgraded" | "disabled" | "unreadable_keys";
+  | "active" | "needs_approval" | "removed" | "rollback" | "restored" | "downgraded" | "switching" | "other_account"
+  | "unconfirmed_ordinary" | "disabled" | "unreadable_keys";
+
+export type SyncEncryptionServer = {
+  // Names exactly this state; accepting takes it back.
+  token: string,
+  logLength: number,
+  manifestVersion: number,
+  knownLogLength: number,
+  knownManifestVersion: number,
+  // The server lost the removal of a device or account key, so a removed device may have written to it.
+  removalLost: boolean,
+};
 
 export type SyncReport = {
   pulled: number,

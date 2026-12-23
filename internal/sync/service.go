@@ -412,8 +412,8 @@ func (s *Service) probeSavedLinkLocked(ctx context.Context) bool {
 	if err != nil || !s.linkView(secret).IsConfigured() {
 		return false
 	}
-	if s.probePersistedSession(ctx, secret) {
-		s.recordProbe(ctx, secret, nil)
+	if restored, barred := s.probePersistedSession(ctx, secret); restored {
+		s.recordProbe(ctx, secret, barred)
 		return true
 	}
 	connect, err := s.engine.connectLocked(ctx, remoteConfigFromSecret(secret))
@@ -435,22 +435,26 @@ func (s *Service) probeSavedLinkLocked(ctx context.Context) bool {
 // probePersistedSession prefers restoring the account session from the persisted session: a passing me() check restores without login.
 // When the envelope does not match the current link identity (link reconfigured) or the server has revoked the session (401), it clears the envelope and falls back
 // to password re-login; other failures such as network errors keep the envelope and also fall back to password re-login.
-func (s *Service) probePersistedSession(ctx context.Context, secret linkSecret) bool {
+// barred is why a restored session must not be used; signing in again would not change that.
+func (s *Service) probePersistedSession(ctx context.Context, secret linkSecret) (restored bool, barred error) {
 	persisted, found := s.engine.loadPersistedSession(ctx)
 	if !found {
-		return false
+		return false, nil
 	}
 	if persisted.URL != secret.URL || persisted.Username != secret.Username {
 		s.engine.clearPersistedSession(ctx)
-		return false
+		return false, nil
 	}
 	if _, err := s.engine.restoreSession(ctx, remoteConfigFromSecret(secret), persisted); err != nil {
+		if e2eeStateOf(err) != "" {
+			return true, err
+		}
 		if errors.Is(err, errSessionExpired) {
 			s.engine.clearPersistedSession(ctx)
 		}
-		return false
+		return false, nil
 	}
-	return true
+	return true, nil
 }
 
 func (s *Service) Shutdown(ctx context.Context) error {
@@ -1034,6 +1038,8 @@ type Status struct {
 	Ignored map[string]int `json:"ignored,omitempty"`
 	// Encryption is set for an account this device knows as end-to-end encrypted.
 	Encryption E2EEState `json:"encryption,omitempty"`
+	// EncryptionServer describes the server while Encryption is E2EEStateRestored.
+	EncryptionServer *E2EEServerState `json:"encryptionServer,omitempty"`
 }
 
 func (s *Service) Status(ctx context.Context) (Status, error) {
@@ -1087,6 +1093,11 @@ func (s *Service) Status(ctx context.Context) (Status, error) {
 	}
 	if link.IsConfigured() {
 		status.Encryption = s.engine.encryptionState(ctx, link, session)
+		if session != nil && status.Encryption == E2EEStateRestored {
+			if a, ok := session.accountProtocol.(*encryptedAccount); ok {
+				status.EncryptionServer = a.restoredState()
+			}
+		}
 	}
 	return status, nil
 }

@@ -141,13 +141,14 @@ func (e *Engine) completeResetPasswordLocked(ctx context.Context, config RemoteC
 	}
 	// An encrypted account keeps its objects and has no DEK. One this device knows as encrypted must not get a DEK
 	// either when the server says that it is ordinary.
-	marks, err := e.e2eeMarks(ctx, e2eeLink(config), "")
+	records, err := e.loadE2EERecords(ctx)
 	if err != nil {
 		return LinkConnectResult{}, err
 	}
 	encrypted := encryptedMode(pending.client.accountMode())
-	if len(marks) > 0 && !encrypted {
-		return LinkConnectResult{}, e2eeStopError(E2EEStateDowngraded)
+	// The password of an unconfirmed ordinary account may be set; its first round still asks.
+	if barred := records.bar(e2eeLink(config), pending.client.accountID(), encrypted); barred != "" && barred != E2EEStateUnconfirmed {
+		return LinkConnectResult{}, e2eeStopError(barred)
 	}
 	var envelopes *vault.UserDEKEnvelopes
 	recoveryKey := ""
@@ -166,14 +167,12 @@ func (e *Engine) completeResetPasswordLocked(ctx context.Context, config RemoteC
 	}
 	connectedConfig := config
 	connectedConfig.Password = newPassword
-	session, err := e.establishSession(ctx, connectedConfig, pending.client, newPassword)
-	if err != nil {
+	// The password is changed on the server now, so the caller has to save it and show the recovery key also when the
+	// session is barred; the next round reports that.
+	if _, err := e.establishSession(ctx, connectedConfig, pending.client, newPassword); err != nil {
 		return LinkConnectResult{}, err
 	}
 	e.clearPending(key)
-	if err := session.blocked(); err != nil {
-		return LinkConnectResult{}, err
-	}
 	return LinkConnectResult{State: LinkConnectConnected, RecoveryKey: recoveryKey}, nil
 }
 

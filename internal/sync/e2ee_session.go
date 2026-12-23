@@ -45,7 +45,12 @@ type encryptedAccount struct {
 	mu     stdsync.Mutex
 	status E2EEState
 	seen   e2eePosition
+	shown  E2EEServerState
+	// barred is set while the server must not receive anything for this account; see e2eeRecords.bar.
+	barred E2EEState
 
+	// phase is this device's phase from the mark row.
+	phase      e2eePhase
 	device     *e2eeDevice
 	keys       *e2ee.Keyring
 	generation int64
@@ -59,20 +64,26 @@ type encryptedAccount struct {
 	refill *e2eeRefill
 }
 
+// maxRestoredLead bounds the signatures a commit makes to get past the version of a restored server.
+const maxRestoredLead = 10_000
+
 type e2eeRefill struct {
 	log            [][]byte
 	resetTokenHash string
+	// removal is set when the log entries remove a device or an account key.
+	removal bool
 }
 
 // openEncrypted returns the encrypted protocol for a signed-in account, or nil for an ordinary one. An account this
-// device knows as encrypted never becomes ordinary because the server says so: it stays encrypted and blocked.
+// device knows as encrypted never becomes ordinary because the server says so: it stays encrypted and barred.
 func (e *Engine) openEncrypted(ctx context.Context, config RemoteConfig, client *remoteClient, userID string) (*encryptedAccount, error) {
-	marks, err := e.e2eeMarks(ctx, e2eeLink(config), userID)
+	records, err := e.loadE2EERecords(ctx)
 	if err != nil {
 		return nil, err
 	}
 	encrypted := encryptedMode(client.accountMode())
-	if !encrypted && len(marks) == 0 {
+	barred := records.bar(e2eeLink(config), userID, encrypted)
+	if !encrypted && barred == "" {
 		return nil, nil
 	}
 	if !e.native {
@@ -82,11 +93,26 @@ func (e *Engine) openEncrypted(ctx context.Context, config RemoteConfig, client 
 	if _, err := rand.Read(a.secret); err != nil {
 		return nil, err
 	}
-	if !encrypted {
-		a.status = E2EEStateDowngraded
+	if barred != "" {
+		a.status, a.barred = barred, barred
 		return a, nil
 	}
-	return a, e.rememberE2EEAccount(ctx, config, userID)
+	a.phase, err = e.rememberEncrypted(ctx, records, config, userID)
+	return a, err
+}
+
+// rememberEncrypted records that the server called the account encrypted, and returns its phase.
+func (e *Engine) rememberEncrypted(ctx context.Context, records *e2eeRecords, config RemoteConfig, userID string) (e2eePhase, error) {
+	phase := records.phase(userID)
+	if phase == e2eePhasePrepared {
+		phase = e2eePhaseClaimed
+	}
+	rows, err := e.markRows(ctx, records, e2eeLink(config), userID, phase)
+	if err != nil {
+		return phase, err
+	}
+	e.ordinaryKnown = ordinaryLink{}
+	return phase, e.store.SettingSetMany(ctx, rows)
 }
 
 // adoptEncrypted makes a the current session. The one it replaces is wiped; the caller holds opMu.
@@ -126,10 +152,19 @@ func (e *Engine) encryptedMeanwhile(ctx context.Context, config RemoteConfig, se
 
 // blocked returns the error of a session whose server must not receive anything.
 func (s *remoteSession) blocked() error {
-	if a, ok := s.accountProtocol.(*encryptedAccount); ok && a.state() == E2EEStateDowngraded {
-		return e2eeStopError(E2EEStateDowngraded)
+	if a, ok := s.accountProtocol.(*encryptedAccount); ok {
+		return a.barError()
 	}
 	return nil
+}
+
+func (a *encryptedAccount) barError() error {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if a.barred == "" {
+		return nil
+	}
+	return e2eeStopError(a.barred)
 }
 
 func (a *encryptedAccount) state() E2EEState {
@@ -152,15 +187,58 @@ func (a *encryptedAccount) noted(err error) error {
 	return err
 }
 
-func (a *encryptedAccount) verify(ctx context.Context, _ RemoteConfig, _ *remoteSession) error {
-	return a.noted(a.refresh(ctx))
+func (a *encryptedAccount) verify(ctx context.Context, config RemoteConfig, session *remoteSession) error {
+	unsettled := a.barError() != nil || a.phase != e2eePhaseActive
+	if err := a.refresh(ctx, config); err != nil {
+		return a.noted(err)
+	}
+	if unsettled {
+		a.engine.persistSession(ctx, config, session)
+		a.engine.rememberAccount(ctx, session.key, session.userID)
+	}
+	return nil
 }
 
-func (a *encryptedAccount) refresh(ctx context.Context) error {
+// recheck asks a server that is barred again. It clears the bar when the server calls the account encrypted, and ends the
+// session when it no longer fits what this device remembers.
+func (a *encryptedAccount) recheck(ctx context.Context, config RemoteConfig) error {
+	userID, err := a.client.me(ctx)
+	if err != nil {
+		return err
+	}
+	records, err := a.engine.loadE2EERecords(ctx)
+	if err != nil {
+		return err
+	}
+	encrypted := encryptedMode(a.client.accountMode())
+	if barred := records.bar(e2eeLink(config), userID, encrypted); barred != "" {
+		a.mu.Lock()
+		a.barred = barred
+		a.mu.Unlock()
+		return e2eeStopError(barred)
+	}
+	if userID != a.userID || !encrypted {
+		return errSessionExpired
+	}
+	if a.phase, err = a.engine.rememberEncrypted(ctx, records, config, userID); err != nil {
+		return err
+	}
+	a.mu.Lock()
+	a.barred, a.status = "", ""
+	a.mu.Unlock()
+	return nil
+}
+
+func (a *encryptedAccount) refresh(ctx context.Context, config RemoteConfig) error {
 	a.refs, a.manifest = nil, nil
 	if a.device == nil {
 		device, err := a.engine.loadE2EEDevice(ctx, a.userID)
 		if errors.Is(err, errE2EEKeysUnreadable) {
+			if a.barError() != nil {
+				if err := a.recheck(ctx, config); err != nil {
+					return err
+				}
+			}
 			return e2eeStopError(E2EEStateUnreadable)
 		}
 		if err != nil {
@@ -171,14 +249,10 @@ func (a *encryptedAccount) refresh(ctx context.Context) error {
 	if a.device != nil && a.device.state != nil && a.device.state.Disabled() {
 		return e2eeStopError(E2EEStateDisabled)
 	}
-	if a.state() == E2EEStateDowngraded {
-		if _, err := a.client.me(ctx); err != nil {
+	if a.barError() != nil {
+		if err := a.recheck(ctx, config); err != nil {
 			return err
 		}
-		if !encryptedMode(a.client.accountMode()) {
-			return e2eeStopError(E2EEStateDowngraded)
-		}
-		a.setState("")
 	}
 	if a.device == nil {
 		return e2eeStopError(E2EEStateNeedsApproval)
@@ -205,13 +279,25 @@ func (a *encryptedAccount) refresh(ctx context.Context) error {
 	if err != nil || manifest.Version != uint64(answer.last.ManifestVersion) {
 		return a.classify(ctx)
 	}
-	return a.advance(ctx, answer, pin, manifest)
+	return a.advance(ctx, answer, pin, manifest, false)
+}
+
+// save stores a step of this device and starts over from the stored state when something else changed it.
+func (a *encryptedAccount) save(ctx context.Context, save e2eeSave) error {
+	err := a.engine.saveE2EEDevice(ctx, a.userID, save)
+	if errors.Is(err, errHeadMismatch) {
+		a.device = nil
+	}
+	if errors.Is(err, errE2EEPinBackwards) {
+		return e2eeStopError(E2EEStateRollback)
+	}
+	return err
 }
 
 // advance stores a verified server state as the new pin and uses it from now on.
-func (a *encryptedAccount) advance(ctx context.Context, answer *e2eeAnswer, pin e2ee.Pin, manifest *e2ee.Manifest) error {
+func (a *encryptedAccount) advance(ctx context.Context, answer *e2eeAnswer, pin e2ee.Pin, manifest *e2ee.Manifest, accepted bool) error {
 	known := a.device
-	next := &e2eeDevice{device: known.device, pin: pin, resetTokenHash: answer.last.ResetTokenHash, log: answer.log, state: answer.state}
+	next := &e2eeDevice{device: known.device, pin: pin, resetTokenHash: known.resetTokenHash, log: answer.log, state: answer.state, savedPin: known.savedPin}
 	keys := a.keys
 	if keys == nil || known.state == nil || known.state.Point() != next.state.Point() {
 		var err error
@@ -220,10 +306,25 @@ func (a *encryptedAccount) advance(ctx context.Context, answer *e2eeAnswer, pin 
 		}
 	}
 	logChanged := known.state == nil || known.state.Point() != next.state.Point()
-	if logChanged || next.pin != known.pin || next.resetTokenHash != known.resetTokenHash {
-		if err := a.engine.saveE2EEDevice(ctx, a.userID, next, false, logChanged); err != nil {
+	if logChanged && replacedKeySince(known.pin, answer.log) {
+		// Nobody signs the hash; it is taken only when a member replaced the key it belongs to.
+		next.resetTokenHash = answer.last.ResetTokenHash
+	}
+	if logChanged || next.pin != known.pin || a.phase != e2eePhaseActive {
+		step := e2eeSave{previous: known, next: next, log: logChanged, accepted: accepted}
+		if a.phase != e2eePhaseActive {
+			records, err := a.engine.loadE2EERecords(ctx)
+			if err != nil {
+				return err
+			}
+			if step.marks, err = a.engine.settledRows(records, a.userID); err != nil {
+				return err
+			}
+		}
+		if err := a.save(ctx, step); err != nil {
 			return err
 		}
+		a.phase = e2eePhaseActive
 	}
 	a.device, a.keys, a.manifest = next, keys, manifest
 	a.generation, a.version, a.maxSeq = answer.last.Generation, answer.last.ManifestVersion, answer.last.MaxSeq
@@ -236,7 +337,7 @@ func (a *encryptedAccount) checkMembership(ctx context.Context, answer *e2eeAnsw
 		// The server stops serving the log once the account is ordinary, so the proof is kept for the confirmation.
 		proof := *a.device
 		proof.log, proof.state = answer.log, answer.state
-		if err := a.engine.saveE2EEDevice(ctx, a.userID, &proof, false, true); err != nil {
+		if err := a.save(ctx, e2eeSave{previous: a.device, next: &proof, log: true}); err != nil {
 			return err
 		}
 		a.device = &proof
@@ -265,9 +366,21 @@ func (a *encryptedAccount) classify(ctx context.Context) error {
 		}
 	}
 	behind := a.device.state != nil && a.device.state.Contains(newest.state.Point())
-	if _, err := newest.state.VerifyManifest(newest.manifest); err != nil || (!ahead && !behind) {
+	if _, err := newest.state.VerifyManifest(newest.manifest); err != nil {
 		return e2eeStopError(E2EEStateRollback)
 	}
+	if a.phase == e2eePhaseClaimed && !ahead {
+		// Another device turned encryption on first. The keys prepared here never belonged to the account.
+		if err := a.engine.dropPrepared(ctx, a.userID); err != nil {
+			return err
+		}
+		a.device, a.keys, a.phase = nil, nil, e2eePhaseActive
+		return e2eeStopError(E2EEStateNeedsApproval)
+	}
+	if !ahead && !behind {
+		return e2eeStopError(E2EEStateRollback)
+	}
+	a.show(newest)
 	return e2eeStopError(E2EEStateRestored)
 }
 
@@ -560,8 +673,21 @@ func (a *encryptedAccount) commit(ctx context.Context, step e2eeStep) (*E2EEComm
 		next.state, next.log, keys = step.change.State, append(slices.Clip(next.log), step.change.Entry), step.change.Keys
 		next.resetTokenHash = cmp.Or(step.resetTokenHash, next.resetTokenHash)
 	}
+	if a.refill != nil {
+		// Other devices may have continued the backup past the version this device knows.
+		if a.version-int64(next.pin.Version()) > maxRestoredLead {
+			return nil, ipc.NewError(ipc.CodeUnsupported, msg.T("The restored server was changed too often since the backup to be repaired from this device"))
+		}
+		for next.pin.Version() < uint64(a.version) {
+			_, pin, err := next.state.SignManifest(next.device, &next.pin, nil)
+			if err != nil {
+				return nil, ipc.WrapError(ipc.CodeCrypto, msg.T("The change could not be signed with the encryption keys of this device"), err)
+			}
+			next.pin = pin
+		}
+	}
 	var err error
-	if request.Manifest, next.pin, err = next.state.SignManifest(next.device, &a.device.pin, list); err != nil {
+	if request.Manifest, next.pin, err = next.state.SignManifest(next.device, &next.pin, list); err != nil {
 		return nil, ipc.WrapError(ipc.CodeCrypto, msg.T("The change could not be signed with the encryption keys of this device"), err)
 	}
 	manifest, err := next.state.VerifyManifest(request.Manifest)
@@ -577,7 +703,7 @@ func (a *encryptedAccount) commit(ctx context.Context, step e2eeStep) (*E2EEComm
 	if response.ManifestVersion != int64(next.pin.Version()) || response.LogLength != int64(next.state.Point().Length) {
 		return nil, errHeadMismatch
 	}
-	if err := a.engine.saveE2EEDevice(ctx, a.userID, &next, false, step.change != nil || a.refill != nil); err != nil {
+	if err := a.save(ctx, e2eeSave{previous: a.device, next: &next, log: step.change != nil || a.refill != nil}); err != nil {
 		return nil, err
 	}
 	a.device, a.keys, a.manifest, a.refs, a.refill = &next, keys, manifest, refs, nil
@@ -606,8 +732,8 @@ func (a *encryptedAccount) position(syncCursor) string {
 
 // wait also runs for a device without keys, which has to notice its approval. It sends only counters.
 func (a *encryptedAccount) wait(ctx context.Context, known string) (string, bool, error) {
-	if a.state() == E2EEStateDowngraded {
-		return "", false, e2eeStopError(E2EEStateDowngraded)
+	if err := a.barError(); err != nil {
+		return "", false, err
 	}
 	var seen e2eePosition
 	// An unknown mode is empty and ends the scan early.

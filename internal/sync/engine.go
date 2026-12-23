@@ -213,6 +213,8 @@ type Engine struct {
 	aiShared          bool
 	// native is false in browser mode, which never handles an end-to-end encrypted account.
 	native bool
+	// ordinaryKnown is the last link rememberOrdinary found recorded. The holder of opMu owns it.
+	ordinaryKnown ordinaryLink
 
 	// skills is the AI skill manager whose per-owner cache synced overrides go through.
 	skillsMu sync.Mutex
@@ -316,6 +318,11 @@ func (e *Engine) syncLocked(ctx context.Context, config RemoteConfig) (SyncRepor
 			return report, err
 		}
 		if !conflict {
+			if _, ordinary := session.accountProtocol.(*ordinaryAccount); ordinary && e.native {
+				if err := e.rememberOrdinary(ctx, config, userID); err != nil {
+					e.logger.Warn("sync account record failed", "error", err)
+				}
+			}
 			e.logSyncRound(userID, report, nil)
 			return report, nil
 		}
@@ -405,7 +412,7 @@ func (e *Engine) establishSession(ctx context.Context, config RemoteConfig, clie
 	if err == nil {
 		encrypted, err = e.openEncrypted(ctx, config, client, userID)
 	}
-	if encrypted == nil || encrypted.state() != E2EEStateDowngraded {
+	if encrypted == nil || encrypted.barred == "" {
 		e.rememberDevice(ctx, config, client.deviceTokenValue())
 	}
 	if err != nil {
@@ -422,6 +429,7 @@ func (e *Engine) establishSession(ctx context.Context, config RemoteConfig, clie
 	if err != nil {
 		return nil, err
 	}
+	client.encrypted.Store(false)
 	e.sessionMu.Lock()
 	e.session = &remoteSession{key: remoteConfigKey(config), userID: userID, client: client, credentialHash: linkCredentialHash(config, dek),
 		accountProtocol: &ordinaryAccount{engine: e, client: client, dek: dek, envelopeHash: dekEnvelopeHash(envelopes)}}

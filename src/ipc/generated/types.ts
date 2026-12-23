@@ -1142,6 +1142,15 @@ export type DurableReadinessDTO = {
   reason?: string;
 };
 
+export type E2EEServerState = {
+  token: string;
+  logLength: number;
+  manifestVersion: number;
+  knownLogLength: number;
+  knownManifestVersion: number;
+  removalLost: boolean;
+};
+
 export type EmbedCheck = {
   status: string;
   reason?: string;
@@ -4004,6 +4013,7 @@ export type Status = {
   vaultLocked: boolean;
   ignored?: Record<string, number>;
   encryption?: string;
+  encryptionServer?: E2EEServerState | null;
 };
 
 export type Step = {

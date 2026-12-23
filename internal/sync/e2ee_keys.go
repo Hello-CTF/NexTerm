@@ -1,12 +1,12 @@
 package sync
 
 import (
+	"bytes"
 	"context"
 	"encoding/base64"
 	"encoding/json"
 	"errors"
-	"slices"
-	"strings"
+	"maps"
 
 	"github.com/Hello-CTF/NexTerm/internal/e2ee"
 	"github.com/Hello-CTF/NexTerm/internal/ipc"
@@ -26,69 +26,11 @@ const (
 	settingE2EEPin     = settingE2EEPrefix + "pin."
 	// The log holds the key log up to the pin. A server restored from a backup gets the entries it lost from here.
 	settingE2EELog = settingE2EEPrefix + "log."
+	// The ordinary row lists the links that may sync readable data next to an encrypted account; see e2eeRecords.
+	settingE2EEOrdinary = settingE2EEPrefix + "ordinary"
 )
 
 var errE2EEKeysUnreadable = errors.New("saved encryption keys unreadable")
-
-type e2eeAccountLink struct {
-	URL      string `json:"url"`
-	Username string `json:"username"`
-}
-
-type e2eeAccountMark struct {
-	UserID string            `json:"userId"`
-	Links  []e2eeAccountLink `json:"links"`
-}
-
-func e2eeLink(config RemoteConfig) e2eeAccountLink {
-	base, username := deviceIdentity(config)
-	return e2eeAccountLink{URL: base, Username: username}
-}
-
-// e2eeMarks returns the accounts this device knows as encrypted that the link or the user id names. Both count: the user
-// id comes from the server, which could present the same sign-in as a new account, and an address can change.
-func (e *Engine) e2eeMarks(ctx context.Context, link e2eeAccountLink, userID string) ([]e2eeAccountMark, error) {
-	rows, err := e.store.SettingListPrefix(ctx, settingE2EEAccount)
-	if err != nil {
-		return nil, err
-	}
-	var marks []e2eeAccountMark
-	for key, value := range rows {
-		mark := e2eeAccountMark{}
-		if json.Unmarshal([]byte(value), &mark) != nil {
-			mark = e2eeAccountMark{}
-		}
-		mark.UserID = strings.TrimPrefix(key, settingE2EEAccount)
-		if mark.UserID == userID || slices.Contains(mark.Links, link) {
-			marks = append(marks, mark)
-		}
-	}
-	return marks, nil
-}
-
-func (e *Engine) rememberE2EEAccount(ctx context.Context, config RemoteConfig, userID string) error {
-	link := e2eeLink(config)
-	marks, err := e.e2eeMarks(ctx, link, userID)
-	if err != nil {
-		return err
-	}
-	mark := e2eeAccountMark{UserID: userID}
-	for _, known := range marks {
-		if known.UserID != userID {
-			continue
-		}
-		if slices.Contains(known.Links, link) {
-			return nil
-		}
-		mark = known
-	}
-	mark.Links = append(mark.Links, link)
-	encoded, err := json.Marshal(mark)
-	if err != nil {
-		return err
-	}
-	return e.store.SettingSet(ctx, settingE2EEAccount+userID, string(encoded))
-}
 
 // e2eeDevice is this device's place in an encrypted account.
 type e2eeDevice struct {
@@ -99,6 +41,8 @@ type e2eeDevice struct {
 	log            [][]byte
 	// state is the opened log, or nil when the saved log is missing or damaged; the server has to send it again then.
 	state *e2ee.State
+	// savedPin is the stored pin row this was read from or written to.
+	savedPin string
 }
 
 type savedE2EEPin struct {
@@ -106,36 +50,36 @@ type savedE2EEPin struct {
 	ResetTokenHash string `json:"resetTokenHash"`
 }
 
-func (e *Engine) loadE2EESecret(ctx context.Context, key string) (value string, found bool, err error) {
-	raw, found, err := e.store.SettingGet(ctx, key)
+func (e *Engine) loadE2EESecret(ctx context.Context, key string) (value, raw string, found bool, err error) {
+	raw, found, err = e.store.SettingGet(ctx, key)
 	if err != nil || !found {
-		return "", false, err
+		return "", "", false, err
 	}
 	if e.vault == nil {
-		return "", true, ipc.NewError(ipc.CodeVaultNotInit, msg.T("The credential vault has not been initialized"))
+		return "", raw, true, ipc.NewError(ipc.CodeVaultNotInit, msg.T("The credential vault has not been initialized"))
 	}
 	value, err = e.vault.DecryptSecret(ctx, raw)
 	if paused, _ := vaultPauseState(err); paused {
-		return "", true, err
+		return "", raw, true, err
 	}
 	if err != nil {
-		return "", true, errE2EEKeysUnreadable
+		return "", raw, true, errE2EEKeysUnreadable
 	}
-	return value, true, nil
+	return value, raw, true, nil
 }
 
 // loadE2EEDevice returns nil without an error when this device never got keys for the account. Keys without a pin, or
 // the reverse, are errE2EEKeysUnreadable and never a first contact.
 func (e *Engine) loadE2EEDevice(ctx context.Context, userID string) (*e2eeDevice, error) {
-	keys, haveKeys, err := e.loadE2EESecret(ctx, settingE2EEDevice+userID)
+	keys, _, haveKeys, err := e.loadE2EESecret(ctx, settingE2EEDevice+userID)
 	if err != nil {
 		return nil, err
 	}
-	savedPin, havePin, err := e.loadE2EESecret(ctx, settingE2EEPin+userID)
+	savedPin, rawPin, havePin, err := e.loadE2EESecret(ctx, settingE2EEPin+userID)
 	if err != nil {
 		return nil, err
 	}
-	savedLog, haveLog, logErr := e.loadE2EESecret(ctx, settingE2EELog+userID)
+	savedLog, _, haveLog, logErr := e.loadE2EESecret(ctx, settingE2EELog+userID)
 	if logErr != nil && !errors.Is(logErr, errE2EEKeysUnreadable) {
 		return nil, logErr
 	}
@@ -145,7 +89,7 @@ func (e *Engine) loadE2EEDevice(ctx context.Context, userID string) (*e2eeDevice
 	if !haveKeys || !havePin {
 		return nil, errE2EEKeysUnreadable
 	}
-	loaded := &e2eeDevice{}
+	loaded := &e2eeDevice{savedPin: rawPin}
 	var pin savedE2EEPin
 	raw, err := base64.StdEncoding.DecodeString(keys)
 	if err == nil {
@@ -182,34 +126,107 @@ func pinInLog(pin e2ee.Pin, state *e2ee.State) bool {
 	return !errors.Is(err, e2ee.ErrRollback)
 }
 
-// saveE2EEDevice stores the pin, and with keys or log set those as well, in one transaction.
-func (e *Engine) saveE2EEDevice(ctx context.Context, userID string, device *e2eeDevice, keys, log bool) error {
+// e2eeSave is one durable step of this device in an encrypted account.
+type e2eeSave struct {
+	// previous is what next was derived from, or nil when nothing was stored.
+	previous, next *e2eeDevice
+	// keys and log store those as well as the pin.
+	keys, log bool
+	// marks are further rows of the same transaction.
+	marks map[string]string
+	// accepted lets another manifest take the place of the pinned one with the same version, after the user accepted a
+	// restored server.
+	accepted bool
+	// replace drops the previous pin, which no server ever confirmed.
+	replace bool
+}
+
+var errE2EEPinBackwards = errors.New("the new pin does not continue the stored one")
+
+// saveE2EEDevice stores all of it in one transaction. A pin never moves back: next has to continue previous, and the
+// stored row must still be the one previous stands for. Otherwise nothing is written; errHeadMismatch asks the caller to
+// read the stored state again.
+func (e *Engine) saveE2EEDevice(ctx context.Context, userID string, save e2eeSave) error {
 	if e.vault == nil {
 		return ipc.NewError(ipc.CodeVaultNotInit, msg.T("The credential vault has not been initialized"))
 	}
-	pin, err := json.Marshal(savedE2EEPin{Pin: device.pin.Marshal(), ResetTokenHash: device.resetTokenHash})
+	next := save.next
+	expected := ""
+	if save.previous != nil {
+		expected = save.previous.savedPin
+		if !save.replace && !pinContinues(save.previous.pin, next, save.accepted) {
+			return errE2EEPinBackwards
+		}
+	}
+	pin, err := json.Marshal(savedE2EEPin{Pin: next.pin.Marshal(), ResetTokenHash: next.resetTokenHash})
 	if err != nil {
 		return err
 	}
 	plain := map[string]string{settingE2EEPin + userID: string(pin)}
-	if keys {
+	if save.keys {
 		// DecryptSecret returns text and would change binary data.
-		plain[settingE2EEDevice+userID] = base64.StdEncoding.EncodeToString(device.device.Marshal())
+		plain[settingE2EEDevice+userID] = base64.StdEncoding.EncodeToString(next.device.Marshal())
 	}
-	if log {
-		encoded, err := json.Marshal(device.log)
+	if save.log {
+		encoded, err := json.Marshal(next.log)
 		if err != nil {
 			return err
 		}
 		plain[settingE2EELog+userID] = string(encoded)
 	}
-	rows := make(map[string]string, len(plain))
+	rows := maps.Clone(save.marks)
+	if rows == nil {
+		rows = map[string]string{}
+	}
 	for key, value := range plain {
 		if rows[key], err = e.vault.EncryptSecret(ctx, value); err != nil {
 			return err
 		}
 	}
-	return e.store.SettingSetMany(ctx, rows)
+	written, err := e.store.SettingSetManyIf(ctx, settingE2EEPin+userID, expected, rows)
+	if err != nil {
+		return err
+	}
+	if !written {
+		return errHeadMismatch
+	}
+	next.savedPin = rows[settingE2EEPin+userID]
+	return nil
+}
+
+func pinContinues(old e2ee.Pin, next *e2eeDevice, accepted bool) bool {
+	if next.state == nil || !pinInLog(old, next.state) || next.pin.Version() < old.Version() {
+		return false
+	}
+	return accepted || next.pin.Version() > old.Version() || samePinnedManifest(old, next.pin)
+}
+
+// samePinnedManifest compares the manifest hashes, which are the last 32 bytes of a stored pin.
+func samePinnedManifest(a, b e2ee.Pin) bool {
+	x, y := a.Marshal(), b.Marshal()
+	return bytes.Equal(x[len(x)-32:], y[len(y)-32:])
+}
+
+// replacedKeySince reports whether the log replaces the account key after the position of the pin.
+func replacedKeySince(pin e2ee.Pin, log [][]byte) bool {
+	var state *e2ee.State
+	known := false
+	for _, entry := range log {
+		var err error
+		if state == nil {
+			state, err = e2ee.OpenLog([][]byte{entry})
+		} else {
+			state, err = state.Append(entry)
+		}
+		if err != nil {
+			return false
+		}
+		if known && state.LastAction() == e2ee.ActionReplaceKey {
+			return true
+		}
+		known = known || pinInLog(pin, state)
+	}
+	return false
 }
 
 func e2eeKeyRows(userID string) []string {

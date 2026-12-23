@@ -1,9 +1,10 @@
 package sync
 
 import (
+	"bytes"
 	"context"
 	"errors"
-	"math"
+	"slices"
 
 	"github.com/Hello-CTF/NexTerm/internal/e2ee"
 	"github.com/Hello-CTF/NexTerm/internal/ipc"
@@ -24,12 +25,22 @@ func (e *Engine) encryptionState(ctx context.Context, link Link, session *remote
 			}
 		}
 	}
-	marks, err := e.e2eeMarks(ctx, e2eeLink(config), userID)
-	if err != nil || len(marks) == 0 {
+	records, err := e.loadE2EERecords(ctx)
+	if err != nil {
+		return ""
+	}
+	marks := records.others(e2eeLink(config), userID)
+	if own := records.marks[userID]; own != nil && own.protects() {
+		marks = append(marks, own)
+	}
+	if len(marks) == 0 {
 		return ""
 	}
 	for _, mark := range marks {
-		if _, found, err := e.store.SettingGet(ctx, settingE2EEDevice+mark.UserID); err != nil || found {
+		if mark.Phase == e2eePhaseSwitching {
+			return E2EEStateSwitching
+		}
+		if mark.keys {
 			return E2EEStateActive
 		}
 	}
@@ -92,30 +103,253 @@ type E2EEDevice struct {
 	ResetTokenHash string
 }
 
-// E2EEInstallDevice stores the keys of this device for the linked account and starts to use them. It may run before the
-// server switches the account, so that no crash can leave an encrypted account whose only keys are lost; the session
-// then becomes encrypted once the server says so.
-func (s *Service) E2EEInstallDevice(ctx context.Context, device E2EEDevice) error {
-	state, err := e2ee.OpenLog(device.Log)
-	if err != nil {
-		return ipc.WrapError(ipc.CodeBadParam, msg.T("The encryption keys do not belong to this account"), err)
+func (d E2EEDevice) check() (*e2eeDevice, error) {
+	foreign := func(cause error) error {
+		return ipc.WrapError(ipc.CodeBadParam, msg.T("The encryption keys do not belong to this account"), cause)
 	}
-	if device.Keys == nil || !state.Has(device.Keys) || !pinInLog(device.Pin, state) {
-		return ipc.NewError(ipc.CodeBadParam, msg.T("The encryption keys do not belong to this account"))
+	state, err := e2ee.OpenLog(d.Log)
+	if err != nil {
+		return nil, foreign(err)
+	}
+	if d.Keys == nil || !state.Has(d.Keys) || !pinInLog(d.Pin, state) {
+		return nil, foreign(e2ee.ErrNotMember)
+	}
+	return &e2eeDevice{device: d.Keys, pin: d.Pin, resetTokenHash: d.ResetTokenHash, log: d.Log, state: state}, nil
+}
+
+// accountID asks the server for the account again and refuses an answer for another one.
+func (s *remoteSession) accountID(ctx context.Context) error {
+	userID, err := s.client.me(ctx)
+	if err == nil && userID != s.userID {
+		return errSessionExpired
+	}
+	return err
+}
+
+// storeKeys installs next in a phase, together with the mark, and makes the matching session current.
+func (s *Service) storeKeys(ctx context.Context, config RemoteConfig, session *remoteSession, next *e2eeDevice, phase e2eePhase) error {
+	e := s.engine
+	records, err := e.loadE2EERecords(ctx)
+	if err != nil {
+		return err
+	}
+	link := e2eeLink(config)
+	if records.bar(link, session.userID, true) == E2EEStateOtherAccount {
+		return e2eeStopError(E2EEStateOtherAccount)
+	}
+	previous, err := e.loadE2EEDevice(ctx, session.userID)
+	if errors.Is(err, errE2EEKeysUnreadable) {
+		return e2eeStopError(E2EEStateUnreadable)
+	}
+	if err != nil {
+		return err
+	}
+	known := records.phase(session.userID)
+	if phase == e2eePhaseActive && known == e2eePhaseSwitching {
+		return e2eeStopError(E2EEStateSwitching)
+	}
+	if previous != nil && next.resetTokenHash == "" && !replacedKeySince(previous.pin, next.log) {
+		next.resetTokenHash = previous.resetTokenHash
+	}
+	marks, err := e.markRows(ctx, records, link, session.userID, phase)
+	if err != nil {
+		return err
+	}
+	e.ordinaryKnown = ordinaryLink{}
+	err = e.saveE2EEDevice(ctx, session.userID, e2eeSave{previous: previous, next: next, keys: true, log: true, marks: marks,
+		replace: known == e2eePhasePrepared || known == e2eePhaseClaimed})
+	if errors.Is(err, errE2EEPinBackwards) {
+		return ipc.WrapError(ipc.CodeForbidden, msg.T("The encryption keys belong to an older or different state of this account than the one this device already knows"), err)
+	}
+	if err != nil {
+		return err
+	}
+	a, err := e.openEncrypted(ctx, config, session.client, session.userID)
+	if err != nil || a == nil {
+		return err
+	}
+	e.adoptEncrypted(ctx, config, a)
+	return nil
+}
+
+// E2EEInstallDevice stores the keys this device got from an approval or with the typed account key, and starts to use
+// them. The account counts as encrypted on this device from then on, whatever the server says: an error with a state
+// after that means that the keys are stored and sync is stopped. A pin this device already holds is never moved back;
+// E2EEAcceptRestored and E2EEForget are the ways out then.
+func (s *Service) E2EEInstallDevice(ctx context.Context, device E2EEDevice) error {
+	next, err := device.check()
+	if err != nil {
+		return err
 	}
 	err = s.withLinkedSession(ctx, func(config RemoteConfig, session *remoteSession) error {
-		if _, err := session.client.me(ctx); err != nil {
+		if err := session.accountID(ctx); err != nil {
 			return err
 		}
-		if err := s.engine.saveE2EEDevice(ctx, session.userID, &e2eeDevice{device: device.Keys, pin: device.Pin,
-			resetTokenHash: device.ResetTokenHash, log: device.Log}, true, true); err != nil {
+		if err := s.storeKeys(ctx, config, session, next, e2eePhaseActive); err != nil {
 			return err
 		}
-		a, err := s.engine.openEncrypted(ctx, config, session.client, session.userID)
-		if err != nil || a == nil {
+		return s.engine.currentBar()
+	})
+	if err == nil {
+		s.wake()
+	}
+	return err
+}
+
+func (e *Engine) currentBar() error {
+	e.sessionMu.Lock()
+	session := e.session
+	e.sessionMu.Unlock()
+	if session == nil {
+		return nil
+	}
+	return session.blocked()
+}
+
+// reopen signs in to the account again with the same server session, after what this device remembers about it changed.
+// Without the server the next round does it.
+func (e *Engine) reopen(ctx context.Context, config RemoteConfig, session *remoteSession) {
+	client := session.client
+	e.dropSession(session)
+	if _, err := e.establishSession(ctx, config, client, config.Password); err != nil {
+		e.logger.Warn("sync session not reopened", "error", err)
+	}
+}
+
+// Turning encryption on goes through three durable phases. E2EEPrepare stores the keys while the account stays ordinary.
+// E2EEBeginSwitch must return before the switch request is sent; from then on nothing readable leaves this device. The
+// phase ends in a round, or in E2EEResumeSwitch, when the server's verified log holds the prepared keys, or with
+// E2EECancelSwitch. The request itself goes over the session of withLinkedSession, because RemoteProxy is closed then.
+
+// E2EEPrepare stores the keys for turning encryption on, or replaces the ones prepared before.
+func (s *Service) E2EEPrepare(ctx context.Context, device E2EEDevice) error {
+	next, err := device.check()
+	if err != nil {
+		return err
+	}
+	return s.withLinkedSession(ctx, func(config RemoteConfig, session *remoteSession) error {
+		if err := session.accountID(ctx); err != nil {
 			return err
 		}
-		s.engine.adoptEncrypted(ctx, config, a)
+		if err := session.blocked(); err != nil {
+			return err
+		}
+		if _, ordinary := session.accountProtocol.(*ordinaryAccount); !ordinary || encryptedMode(session.client.accountMode()) {
+			return e2eeAlreadyOn()
+		}
+		return s.storeKeys(ctx, config, session, next, e2eePhasePrepared)
+	})
+}
+
+func e2eeAlreadyOn() error {
+	return ipc.NewError(ipc.CodeForbidden, msg.T("End-to-end encryption is already turned on for this account"))
+}
+
+// E2EEBeginSwitch records that the switch request is about to be sent. pin names the manifest the request carries.
+// Ordinary sync, requests to the server and the data key are closed until the switch is settled.
+func (s *Service) E2EEBeginSwitch(ctx context.Context, pin e2ee.Pin) error {
+	return s.withLinkedSession(ctx, func(config RemoteConfig, session *remoteSession) error {
+		if err := session.accountID(ctx); err != nil {
+			return err
+		}
+		if err := session.blocked(); err != nil {
+			return err
+		}
+		records, err := s.engine.loadE2EERecords(ctx)
+		if err != nil {
+			return err
+		}
+		if encryptedMode(session.client.accountMode()) {
+			return e2eeAlreadyOn()
+		}
+		prepared, err := s.engine.loadE2EEDevice(ctx, session.userID)
+		if errors.Is(err, errE2EEKeysUnreadable) {
+			return e2eeStopError(E2EEStateUnreadable)
+		}
+		if err != nil {
+			return err
+		}
+		if prepared == nil || prepared.state == nil || records.phase(session.userID) != e2eePhasePrepared || !pinInLog(pin, prepared.state) {
+			return ipc.NewError(ipc.CodeBadParam, msg.T("The encryption keys do not belong to this account"))
+		}
+		next := *prepared
+		next.pin = pin
+		return s.storeKeys(ctx, config, session, &next, e2eePhaseSwitching)
+	})
+}
+
+// E2EEResumeSwitch asks the server for the outcome of an interrupted switch. done is true when the server's verified log
+// holds the keys of this device. False means that the server still calls the account ordinary: the request may not have
+// arrived, may still be on its way, or the server hides the switch. Sending the same request again is safe.
+func (s *Service) E2EEResumeSwitch(ctx context.Context) (done bool, err error) {
+	err = s.withEncrypted(ctx, func(config RemoteConfig, session *remoteSession, _ *encryptedAccount) error {
+		return session.verify(ctx, config, session)
+	})
+	if e2eeStateOf(err) == E2EEStateSwitching {
+		return false, nil
+	}
+	if err == nil {
+		s.wake()
+	}
+	return err == nil, err
+}
+
+// E2EECancelSwitch goes back to an ordinary account while the outcome of the switch is unknown. Nothing proves that the
+// server did not switch, so it may only be called after the user decided that readable data may be sent again. The keys
+// stay prepared: if the request still takes effect later, this device recognizes its own account.
+func (s *Service) E2EECancelSwitch(ctx context.Context) error {
+	err := s.withLinkedSession(ctx, func(config RemoteConfig, session *remoteSession) error {
+		if err := session.accountID(ctx); err != nil {
+			return err
+		}
+		if encryptedMode(session.client.accountMode()) {
+			return e2eeAlreadyOn()
+		}
+		records, err := s.engine.loadE2EERecords(ctx)
+		if err != nil {
+			return err
+		}
+		if records.phase(session.userID) != e2eePhaseSwitching {
+			return ipc.NewError(ipc.CodeBadParam, msg.T("End-to-end encryption is not being turned on for this account"))
+		}
+		rows, err := s.engine.markRows(ctx, records, e2eeLink(config), session.userID, e2eePhasePrepared)
+		if err != nil {
+			return err
+		}
+		if err := s.engine.store.SettingSetMany(ctx, rows); err != nil {
+			return err
+		}
+		s.engine.reopen(ctx, config, session)
+		return nil
+	})
+	if err == nil {
+		s.wake()
+	}
+	return err
+}
+
+// E2EEConfirmOrdinary lets the linked ordinary account sync next to an encrypted one, after the user confirmed that its
+// server may read the data of this device. It is remembered for this link and account.
+func (s *Service) E2EEConfirmOrdinary(ctx context.Context) error {
+	err := s.withLinkedSession(ctx, func(config RemoteConfig, session *remoteSession) error {
+		if err := session.accountID(ctx); err != nil {
+			return err
+		}
+		records, err := s.engine.loadE2EERecords(ctx)
+		if err != nil {
+			return err
+		}
+		switch barred := records.bar(e2eeLink(config), session.userID, encryptedMode(session.client.accountMode())); barred {
+		case E2EEStateUnconfirmed:
+		case "":
+			return nil
+		default:
+			return e2eeStopError(barred)
+		}
+		if err := s.engine.rememberOrdinary(ctx, config, session.userID); err != nil {
+			return err
+		}
+		s.engine.reopen(ctx, config, session)
 		return nil
 	})
 	if err == nil {
@@ -137,119 +371,60 @@ func (s *Service) E2EESnapshot(ctx context.Context) (state *e2ee.State, device *
 	return state, device, pin, err
 }
 
-// E2EEChangeLog adds one entry to the key log together with a manifest for the state after it. build is called again
-// with the newer state when another device was faster. It returns the reset token hash with a new account key and ""
-// otherwise. The change must keep this device a member and must not turn encryption off.
+// E2EEChangeLog adds one entry to the key log together with a manifest for the state after it. It returns the reset token
+// hash with a new account key and "" otherwise. The change must keep this device a member and must not turn encryption
+// off.
+//
+// build may run several times: it is called again with the newer state when another device was faster, and only its last
+// change can count. A new account key must be created and shown to the user, or saved, before the call, because the
+// change can take effect although this function fails. When the answer to the change is lost, the server's log decides:
+// the call succeeds if the entry is there. An error after a failed look at the log leaves the outcome open; the next
+// E2EESnapshot shows it.
 func (s *Service) E2EEChangeLog(ctx context.Context, build func(*e2ee.State, *e2ee.Keyring, *e2ee.Device) (*e2ee.Change, string, error)) error {
+	type sentChange struct {
+		entry          []byte
+		resetTokenHash string
+	}
+	var sent []sentChange
 	return s.withEncrypted(ctx, func(config RemoteConfig, session *remoteSession, a *encryptedAccount) error {
-		if err := session.verify(ctx, config, session); err != nil {
+		applied := func() (bool, error) {
+			if err := session.verify(ctx, config, session); err != nil {
+				return false, err
+			}
+			for _, change := range sent {
+				if !slices.ContainsFunc(a.device.log, func(entry []byte) bool { return bytes.Equal(entry, change.entry) }) {
+					continue
+				}
+				if change.resetTokenHash == "" || change.resetTokenHash == a.device.resetTokenHash {
+					return true, nil
+				}
+				next := *a.device
+				next.resetTokenHash = change.resetTokenHash
+				if err := a.save(ctx, e2eeSave{previous: a.device, next: &next}); err != nil {
+					return false, err
+				}
+				a.device = &next
+				return true, nil
+			}
+			return false, nil
+		}
+		if done, err := applied(); err != nil || done {
 			return err
 		}
 		change, resetTokenHash, err := build(a.device.state, a.keys, a.device.device)
 		if err != nil {
 			return err
 		}
-		_, err = a.commit(ctx, e2eeStep{change: change, resetTokenHash: resetTokenHash})
-		return err
-	})
-}
-
-// E2EEAcceptRestored continues with a server in the state E2EEStateRestored after the user confirmed it. When the server
-// is behind this device, everything it lost that this device has is uploaded again.
-func (s *Service) E2EEAcceptRestored(ctx context.Context) (SyncReport, error) {
-	report := SyncReport{}
-	err := s.withEncrypted(ctx, func(config RemoteConfig, session *remoteSession, a *encryptedAccount) (returnErr error) {
-		err := session.verify(ctx, config, session)
-		if err == nil || e2eeStateOf(err) != E2EEStateRestored {
-			return err // nil: another device repaired the server in the meantime
+		sent = append(sent, sentChange{change.Entry, resetTokenHash})
+		_, commitErr := a.commit(ctx, e2eeStep{change: change, resetTokenHash: resetTokenHash})
+		if commitErr == nil || errors.Is(commitErr, errHeadMismatch) || errors.Is(commitErr, errSessionExpired) {
+			return commitErr
 		}
-		defer func() {
-			if a.refill != nil || returnErr != nil {
-				a.refill, a.device = nil, nil // read the stored state again
-			}
-		}()
-		if err := a.adoptRestored(ctx); err != nil {
-			return a.noted(err)
-		}
-		cursor, err := s.engine.loadCursor(ctx, a.userID)
-		if err != nil {
-			return err
-		}
-		if err := s.engine.saveCursor(ctx, a.userID, syncCursor{Ignored: cursor.Ignored}); err != nil {
-			return err
-		}
-		if a.refill == nil {
+		if done, err := applied(); err == nil && done {
 			return nil
 		}
-		conflict, err := s.engine.syncOnce(applyingRemote(ctx), session, &report)
-		if conflict {
-			return errHeadMismatch
-		}
-		if err == nil && a.refill != nil {
-			_, err = a.commit(ctx, e2eeStep{}) // nothing to upload, but the server has to continue this device's history
-		}
-		return err
+		return commitErr
 	})
-	s.reloadAfterSync(ctx, report)
-	if err != nil {
-		return report, err
-	}
-	return s.Sync(ctx)
-}
-
-// adoptRestored prepares a round with a restored server. A server that is not behind the pin becomes the new pin at
-// once. Otherwise the pin stays, the round verifies the server's list with the server's own manifest, and the first
-// commit continues the pin, so devices that saw the same state as this one need no confirmation.
-func (a *encryptedAccount) adoptRestored(ctx context.Context) error {
-	newest, err := a.fetchState(ctx, nil, nil, nil, math.MaxInt64)
-	if errors.Is(err, errE2EEHistory) {
-		return e2eeStopError(E2EEStateRollback)
-	}
-	if err != nil {
-		return err
-	}
-	manifest, err := newest.state.VerifyManifest(newest.manifest)
-	if err != nil || manifest.Version != uint64(newest.last.ManifestVersion) {
-		return e2eeStopError(E2EEStateRollback)
-	}
-	ahead := pinInLog(a.device.pin, newest.state)
-	if ahead {
-		if err := a.checkMembership(ctx, newest); err != nil {
-			return err
-		}
-		if manifest.Version >= a.device.pin.Version() {
-			pin, manifest, err := a.device.pin.AcceptRestored(newest.state, newest.manifest)
-			if err != nil {
-				return e2eeStopError(E2EEStateRollback)
-			}
-			return a.advance(ctx, newest, pin, manifest)
-		}
-	}
-	next := *a.device
-	if ahead {
-		next.state, next.log = newest.state, newest.log
-	} else if next.state == nil || !next.state.Contains(newest.state.Point()) {
-		return e2eeStopError(E2EEStateRollback)
-	}
-	refill := &e2eeRefill{log: next.log[len(newest.log):]}
-	if len(refill.log) > maxCommitLogEntries {
-		return ipc.NewError(ipc.CodeUnsupported, msg.T("The restored server is missing too many changes of the device list to be repaired from this device"))
-	}
-	state := newest.state
-	for _, entry := range refill.log {
-		if state, err = state.Append(entry); err != nil {
-			return e2eeStopError(E2EEStateRollback)
-		}
-		if state.LastAction() == e2ee.ActionReplaceKey {
-			refill.resetTokenHash = next.resetTokenHash
-		}
-	}
-	if a.keys, err = next.state.Unlock(next.device); err != nil {
-		return e2eeStopError(E2EEStateRollback)
-	}
-	a.device, a.manifest, a.refs, a.refill = &next, manifest, nil, refill
-	a.generation, a.version, a.maxSeq = newest.last.Generation, newest.last.ManifestVersion, newest.last.MaxSeq
-	return nil
 }
 
 // E2EEConfirmDisabled turns the account into an ordinary one on this device after the user confirmed it. It needs both
@@ -268,7 +443,14 @@ func (s *Service) E2EEConfirmDisabled(ctx context.Context) error {
 		if encryptedMode(session.client.accountMode()) {
 			return e2eeChanging()
 		}
-		return s.engine.forgetE2EE(ctx, config, session.userID)
+		if err := s.engine.forgetE2EE(ctx, config, session.userID); err != nil {
+			return err
+		}
+		if err := s.engine.rememberOrdinary(ctx, config, session.userID); err != nil {
+			return err
+		}
+		s.engine.reopen(ctx, config, session)
+		return nil
 	})
 	if err == nil {
 		s.wake()
@@ -289,25 +471,49 @@ func (s *Service) E2EEForget(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	return s.engine.forgetE2EE(ctx, remoteConfigFromSecret(secret), "")
+	config := remoteConfigFromSecret(secret)
+	userIDs := []string{s.rememberedAccount(ctx)}
+	s.engine.sessionMu.Lock()
+	session := s.engine.session
+	s.engine.sessionMu.Unlock()
+	if session != nil && session.key == remoteConfigKey(config) {
+		userIDs = append(userIDs, session.userID)
+	} else {
+		session = nil
+	}
+	if err := s.engine.forgetE2EE(ctx, config, userIDs...); err != nil {
+		return err
+	}
+	if session != nil {
+		s.engine.reopen(ctx, config, session)
+	}
+	s.wake()
+	return nil
 }
 
-// forgetE2EE makes the next sign-in start from what the server says. The caller holds opMu.
-func (e *Engine) forgetE2EE(ctx context.Context, config RemoteConfig, userID string) error {
-	marks, err := e.e2eeMarks(ctx, e2eeLink(config), userID)
+// forgetE2EE removes everything this device remembers about the encrypted accounts behind the link or the user ids, also
+// keys without a mark and prepared ones. The caller holds opMu and opens the session again.
+func (e *Engine) forgetE2EE(ctx context.Context, config RemoteConfig, userIDs ...string) error {
+	records, err := e.loadE2EERecords(ctx)
 	if err != nil {
 		return err
 	}
+	link := e2eeLink(config)
 	rows := []string{settingLinkSession}
-	for _, mark := range marks {
+	for _, mark := range records.marks {
+		// Another account whose mark is damaged goes only when it stands in the way of this one.
+		inTheWay := slices.ContainsFunc(userIDs, func(userID string) bool { return slices.Contains(records.others(link, userID), mark) })
+		if !inTheWay && !slices.Contains(userIDs, mark.UserID) && (mark.damaged || !mark.names(link)) {
+			continue
+		}
 		if err := e.resetSyncProgress(ctx, mark.UserID); err != nil {
 			return err
 		}
 		rows = append(rows, append(e2eeKeyRows(mark.UserID), settingE2EEAccount+mark.UserID)...)
 	}
-	if err := e.store.SettingSetManyDelete(ctx, nil, rows...); err != nil {
-		return err
+	if len(rows) == 1 {
+		return ipc.NewError(ipc.CodeNotFound, msg.T("This device holds no encryption keys for this account"))
 	}
-	e.resetSessionLocked()
-	return nil
+	e.ordinaryKnown = ordinaryLink{}
+	return e.store.SettingSetManyDelete(ctx, nil, rows...)
 }

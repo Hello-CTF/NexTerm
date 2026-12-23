@@ -25,6 +25,12 @@ func (c *remoteClient) accountMode() string {
 	return c.mode
 }
 
+func (c *remoteClient) accountID() string {
+	c.authMu.RLock()
+	defer c.authMu.RUnlock()
+	return c.userID
+}
+
 // e2eeRefusal is an answer that a server also gives when it does not treat the account as encrypted.
 type e2eeRefusal struct{ error }
 
