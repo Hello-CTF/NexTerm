@@ -1,6 +1,8 @@
 package supervisor
 
 import (
+	"bytes"
+	"fmt"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -24,18 +26,29 @@ func helperLaunchPath(stateDir, executable string) string {
 	if !helperFixedLaunchPath || filepath.Dir(executable) != dir || !strings.HasPrefix(filepath.Base(executable), helperStorePrefix) {
 		return executable
 	}
-	digest, err := fileSHA256(executable)
-	if err != nil {
-		return executable
-	}
 	target := filepath.Join(dir, helperLaunchName)
-	if fileDigestOrEmpty(target) == digest {
-		return target
-	}
-	if err := copyHelperExecutable(dir, executable, target, digest); err != nil {
+	if err := updateLaunchFile(stateDir, executable, target); err != nil {
+		logHelperRequest(stateDir, "launch_path_fallback", "error", err.Error())
 		return executable
 	}
 	return target
+}
+
+// updateLaunchFile holds the store lock, because an install by another program removes unfinished copies.
+func updateLaunchFile(stateDir, executable, target string) error {
+	unlock, err := lockHelperStore(stateDir)
+	if err != nil {
+		return err
+	}
+	defer unlock()
+	digest, err := fileSHA256(executable)
+	if err != nil {
+		return err
+	}
+	if fileDigestOrEmpty(target) == digest {
+		return nil
+	}
+	return copyHelperExecutable(filepath.Dir(target), executable, target, digest)
 }
 
 // helperStoreSource returns the store's own file of a helper that runs from the fixed launch path, whose content the
@@ -47,6 +60,11 @@ func helperStoreSource(stateDir, path string) string {
 	if !helperFixedLaunchPath || !sameHelperFile(path, launch) {
 		return path
 	}
+	unlock, err := lockHelperStore(stateDir)
+	if err != nil {
+		return path
+	}
+	defer unlock()
 	digest, err := fileSHA256(launch)
 	if err != nil {
 		return path
@@ -70,4 +88,16 @@ func sameHelperFile(a, b string) bool {
 	}
 	second, err := os.Stat(b)
 	return err == nil && os.SameFile(first, second)
+}
+
+// procargsExecutable reads the executable path from a macOS kern.procargs2 record: a 32-bit argument count, then the
+// path the program was started with, ended by a zero byte.
+func procargsExecutable(record []byte) (string, error) {
+	const countSize = 4
+	if len(record) > countSize {
+		if path, _, ended := bytes.Cut(record[countSize:], []byte{0}); ended && filepath.IsAbs(string(path)) {
+			return string(path), nil
+		}
+	}
+	return "", fmt.Errorf("%w: the helper process record names no absolute executable", ErrUnavailable)
 }

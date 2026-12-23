@@ -95,3 +95,15 @@ func TestOtherHelpersRunFromTheirOwnFile(t *testing.T) {
 		t.Fatalf("store source of a program outside the store = %q", got)
 	}
 }
+
+func TestProcargsExecutable(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "nexterm-helper")
+	if got, err := procargsExecutable([]byte("\x02\x00\x00\x00" + path + "\x00\x00\x00nexterm-helper\x00supervisor-helper\x00")); err != nil || got != path {
+		t.Fatalf("executable = %q %v, want %q", got, err, path)
+	}
+	for _, record := range []string{"", "\x01\x00\x00\x00", "\x01\x00\x00\x00relative\x00", "\x01\x00\x00\x00" + path} {
+		if got, err := procargsExecutable([]byte(record)); err == nil {
+			t.Errorf("record %q gave %q", record, got)
+		}
+	}
+}

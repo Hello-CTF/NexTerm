@@ -415,7 +415,7 @@ function DeviceCard({ device, serverVersion: listServerVersion, now, online, isA
       {diskAccessMissing && (
         <div className="mt-2 text-[12px]" role="note">
           <div className="flex flex-wrap items-center gap-2 text-amber-300">
-            <span>{t("This Mac has not given the device agent Full Disk Access, so terminals can freeze on a permission prompt")}</span>
+            <span>{t("This Mac has not given {name} Full Disk Access, so terminals can freeze on a permission prompt", { name: permissionPath.split("/").pop() ?? "" })}</span>
             <button type="button" className="nx-btn nx-btn-ghost nx-btn-xs shrink-0" onClick={() => setDiskAccessOpen(!diskAccessOpen)} aria-expanded={diskAccessOpen}>
               {t("How to fix")}
             </button>
@@ -424,10 +424,11 @@ function DeviceCard({ device, serverVersion: listServerVersion, now, online, isA
             <div className="nx-alert nx-alert-info mt-2">
               <div>{t("When a terminal on this Mac opens Desktop, Documents, Downloads or another protected folder, macOS asks on the Mac's own screen and the terminal waits until someone answers there.")}</div>
               <div className="mt-1">
-                {rich(t("On the Mac, open System Settings → Privacy & Security → Full Disk Access, add {path} and turn it on. If it is already in the list, remove it and add it again."), {
+                {rich(t("On the Mac, open System Settings → Privacy & Security → Full Disk Access, add {path} and turn it on; press Cmd+Shift+G in the file dialog to paste the path. If it is already in the list, remove it and add it again."), {
                   path: <code className="nx-code break-all font-mono">{permissionPath}</code>,
                 })}
               </div>
+              <div className="mt-1">{t("If a prompt names nexterm-helper, add that program too. If this notice stays, sign out of the Mac and back in.")}</div>
               <button type="button" className="nx-btn nx-btn-ghost nx-btn-xs mt-1" onClick={() => copyText(permissionPath, pushToast, t("Path"))}>
                 {t("Copy path")}
               </button>
