@@ -288,7 +288,10 @@ function DesktopLinkCard({ visible, signInRequest }: { visible: boolean; /** Ris
         setStep({ kind: "reset" });
         return;
       }
-      if (repeating && r.connect !== "connected") {
+      // The form always sends a complete link, which is saved and then tried. So any other answer is a failed sign-in.
+      if (r.connect !== "connected") {
+        void qc.invalidateQueries({ queryKey: ["sync-link"] });
+        refreshDesktopSyncAccess();
         await load();
         setError(translateMessage(r.lastError) || tr("Sign-in did not work. Try again in a moment."));
         return;
@@ -654,7 +657,7 @@ function DesktopLinkCard({ visible, signInRequest }: { visible: boolean; /** Ris
               {busy === "login" ? tr("Signing in…") : tr("Sign in")}
             </button>
             {repeating && <button type="button" className="nx-btn nx-btn-ghost nx-btn-sm" disabled={busy !== null} onClick={() => { setAgain(false); setError(null); }}>{tr("Cancel")}</button>}
-            {status?.lastError && !syncPaused && !(again && error) && <span className="nx-hint text-amber-300">{tr("Last failure: {lastError}", { lastError: status.lastError })}</span>}
+            {status?.lastError && !syncPaused && !error && <span className="nx-hint text-amber-300">{tr("Last failure: {lastError}", { lastError: status.lastError })}</span>}
           </div>
         </form>
       )}

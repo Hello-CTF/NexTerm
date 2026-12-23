@@ -6,7 +6,7 @@ import { clickButton, flush, flushUntil, mountWithClient, setInputValue, type Mo
 
 const mocks = vi.hoisted(() => {
   (window as unknown as Record<string, unknown>).__NEXTERM_TRANSPORT__ = "desktop";
-  const names = ["devices", "requests", "pairPoll", "enableCheck", "disableCheck", "switchStatus", "switchResume"] as const;
+  const names = ["devices", "requests", "pairPoll", "enableCheck", "disableCheck", "switchStatus", "switchResume", "enableRetired"] as const;
   return {
     api: Object.fromEntries(names.map((name) => [name, vi.fn()])) as Record<(typeof names)[number], ReturnType<typeof vi.fn>>,
     status: vi.fn(), linkGet: vi.fn(), linkSet: vi.fn(), mfa: vi.fn(), toast: vi.fn(),
@@ -27,6 +27,9 @@ vi.mock("../../../features/settings/AuthCard", () => ({ AuthCard: () => null }))
 vi.mock("../../../features/settings/AccountCard", () => ({ AccountCard: () => null }));
 vi.mock("../../../features/settings/DesktopAccountSummary", () => ({ DesktopAccountSummary: () => null }));
 
+import { OpenSignIn } from "../../../features/e2ee/openSignIn";
+import { UnreadableChoices } from "../../../features/e2ee/switchParts";
+import { WaitingRequests } from "../../../features/e2ee/WaitingRequests";
 import { SyncCard } from "../../../features/settings/SyncCard";
 import { useUi } from "../../../app/store";
 
@@ -135,7 +138,49 @@ describe("a step that needs another sign-in", () => {
     await flushUntil(() => card().querySelector("#sync-url") !== null);
     expect(card().querySelector<HTMLInputElement>("#sync-user")!.value).toBe("alice");
     expect(card().textContent!.split("Wrong password")).toHaveLength(2);
+
+    setInputValue(password()!, "pw-654321");
+    await press("Sign in", card());
+    await flushUntil(() => mocks.linkSet.mock.calls.length === 2 && !card().textContent!.includes("Signing in…"));
+    expect(card().textContent!.split("Wrong password")).toHaveLength(2);
     expect(mocks.toast).not.toHaveBeenCalled();
+
+    mocks.linkSet.mockImplementation(async () => {
+      mocks.status.mockResolvedValue({ configured: true, loggedIn: true, username: "alice", userId: "u1", seq: 1, verifiedAt: 1, lastError: "" });
+      return { ...LINK, connect: "connected" };
+    });
+    setInputValue(password()!, "pw-right1");
+    await press("Sign in", card());
+    await flushUntil(() => mocks.toast.mock.calls.length > 0);
+    expect(mocks.toast.mock.calls).toEqual([["success", "Signed in again. You can repeat the step now."]]);
+  });
+
+  it("does not call a refused first sign-in saved", async () => {
+    mocks.status.mockResolvedValue({ configured: true, loggedIn: false, seq: 0, verifiedAt: 0, lastError: "" });
+    mocks.linkSet.mockResolvedValue({ ...LINK, connect: "", lastError: "Wrong password" });
+    view = mountWithClient(createElement(SyncCard));
+    await flushUntil(() => password() !== null);
+    setInputValue(password()!, "pw-123456");
+    await press("Sign in", card());
+    await flushUntil(() => card().textContent!.includes("Wrong password"));
+    expect(mocks.toast).not.toHaveBeenCalled();
+  });
+
+  it("does not say that no device waits when the list could not be read", async () => {
+    mocks.api.requests.mockResolvedValue({ requests: [], problem: RENEW });
+    view = mountWithClient(createElement(WaitingRequests, { onPick: vi.fn() }));
+    await flushUntil(() => document.body.textContent!.includes("before the server was updated"));
+    expect(document.body.textContent).not.toContain("No device is waiting");
+  });
+
+  it("offers the sign-in when saving the old templates needs it", async () => {
+    mocks.api.enableRetired.mockResolvedValue({ objects: [], problem: RENEW });
+    const openSignIn = vi.fn();
+    const item = { id: "r", kind: "runbook_template", blobHash: "h" } as never;
+    view = mountWithClient(createElement(OpenSignIn.Provider, { value: openSignIn }, createElement(UnreadableChoices, { items: [item], given: new Set<string>(), onChange: vi.fn() })));
+    await press("Save the old templates…", document.body);
+    await press("Sign in again…", document.body);
+    expect(openSignIn).toHaveBeenCalledOnce();
   });
 
   it("offers it also while the outcome of an earlier request is open", async () => {
