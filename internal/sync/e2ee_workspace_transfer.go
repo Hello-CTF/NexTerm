@@ -2,9 +2,13 @@ package sync
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/json"
+	"errors"
+	"maps"
 	"reflect"
+	"slices"
 	"strconv"
 	"time"
 
@@ -17,18 +21,20 @@ import (
 // E2EEWorkspaceTransfer copies the open items into the encrypted account. An item counts as transferred only after the
 // objects that carry it were read back from the account and compared.
 func (s *Service) E2EEWorkspaceTransfer(ctx context.Context, request E2EEWorkspaceTransferRequest) (result E2EEWorkspaceTransferResult, err error) {
-	result.Conflicts = []E2EEWorkspaceConflict{}
+	result.Conflicts, result.Waiting = []E2EEWorkspaceConflict{}, []E2EEWorkspaceWaiting{}
 	useServer := map[E2EEWorkspaceItemRef]bool{}
 	for _, ref := range request.UseServer {
 		useServer[ref] = true
 	}
 	err = s.workspaceRun(ctx, func(ctx context.Context) error {
 		s.workspacing.report(E2EEWorkspaceReading, "", 0, 0)
-		kinds, total, err := s.workspaceOpenKinds(ctx, E2EEWorkspaceTransfer, request.Kinds)
+		kinds, total, err := s.workspaceOpenKinds(ctx, E2EEWorkspaceTransfer, request.Kinds, false)
 		if err != nil {
 			return err
 		}
-		done := int64(0)
+		// What others refer to goes first.
+		slices.SortStableFunc(kinds, func(a, b E2EEWorkspaceEntry) int { return cmp.Compare(transferRank(a.Kind), transferRank(b.Kind)) })
+		done, waiting := int64(0), []E2EEWorkspacePageItem(nil)
 		for _, kind := range kinds {
 			for after := ""; ; {
 				var page E2EEWorkspacePageResponse
@@ -37,23 +43,24 @@ func (s *Service) E2EEWorkspaceTransfer(ctx context.Context, request E2EEWorkspa
 					OnlyOpen: true, Objects: true}, &page); err != nil {
 					return err
 				}
-				var copied []E2EEWorkspaceItemRef
-				var conflicts []E2EEWorkspaceConflict
-				if err := s.workspaceSession(ctx, func(session *remoteSession, a *encryptedAccount) error {
+				var moved transferredPage
+				if err := s.workspaceTransferSession(ctx, func(a *encryptedAccount) error {
 					var err error
-					copied, conflicts, err = s.transferPage(ctx, a, page.Items, useServer, func(step E2EEWorkspaceStep) {
+					moved, err = s.transferPage(ctx, a, page.Items, useServer, func(step E2EEWorkspaceStep) {
 						s.workspacing.report(step, kind.Kind, done, total)
 					})
 					return err
 				}); err != nil {
 					return err
 				}
-				settled, _, err := s.settleItems(ctx, E2EEWorkspaceTransferred, copied)
+				settled, _, err := s.settleItems(ctx, E2EEWorkspaceTransferred, itemRefs(moved.copied))
 				result.Transferred += settled
 				if err != nil {
 					return err
 				}
-				result.Conflicts = append(result.Conflicts, conflicts...)
+				result.Conflicts = append(result.Conflicts, moved.conflicts...)
+				result.Replaced += moved.replaced
+				waiting = append(waiting, moved.waiting...)
 				for _, item := range page.Items {
 					done += item.Records
 					if item.Unavailable != "" {
@@ -66,14 +73,103 @@ func (s *Service) E2EEWorkspaceTransfer(ctx context.Context, request E2EEWorkspa
 				after = page.Next
 			}
 		}
-		return nil
+		if len(waiting) == 0 {
+			return nil
+		}
+		// Items can refer to each other, so only now everything had its turn.
+		var complete []E2EEWorkspacePageItem
+		if err := s.workspaceTransferSession(ctx, func(a *encryptedAccount) error {
+			var err error
+			complete, result.Waiting, err = checkReferences(ctx, a, waiting)
+			return err
+		}); err != nil {
+			return err
+		}
+		settled, _, err := s.settleItems(ctx, E2EEWorkspaceTransferred, itemRefs(complete))
+		result.Transferred += settled
+		return err
 	})
+	if result.Waiting == nil {
+		result.Waiting = []E2EEWorkspaceWaiting{}
+	}
 	if result.Transferred > 0 {
 		// The objects reach this device like those of any other one.
 		s.wake()
 	}
 	result.Problem, err = e2eeResult(err)
 	return result, err
+}
+
+// workspaceTransferSession runs fn again when another device changed the account meanwhile: nothing of its push was taken
+// then, and the next attempt reads what the other device wrote.
+func (s *Service) workspaceTransferSession(ctx context.Context, fn func(a *encryptedAccount) error) error {
+	for attempt := 0; ; attempt++ {
+		err := s.workspaceSession(ctx, func(_ *remoteSession, a *encryptedAccount) error { return fn(a) })
+		if !errors.Is(err, errHeadMismatch) || attempt == 5 {
+			return err
+		}
+		if err := sleepContext(ctx, conflictBackoff(attempt)); err != nil {
+			return err
+		}
+	}
+}
+
+func transferRank(kind string) int {
+	if index := slices.Index([]string{"credentials", "groups", "hosts", "ai_profiles", "voice_profiles", "snippets"}, kind); index >= 0 {
+		return index
+	}
+	return len(workspaceTargetKinds)
+}
+
+func itemRefs(items []E2EEWorkspacePageItem) []E2EEWorkspaceItemRef {
+	refs := make([]E2EEWorkspaceItemRef, 0, len(items))
+	for _, item := range items {
+		refs = append(refs, item.E2EEWorkspaceItemRef)
+	}
+	return refs
+}
+
+func (o accountObject) live() bool {
+	return !o.unreadable && !o.unknown && !o.retired && o.kind != KindTombstone
+}
+
+// checkReferences separates the items whose references the account can follow. A reference counts when its target is in
+// the account, or when the user gave the target up and so knows that it is gone. A target the server does not have
+// either is not a reference: the copy is as complete as the original then.
+func checkReferences(ctx context.Context, a *encryptedAccount, items []E2EEWorkspacePageItem) (complete []E2EEWorkspacePageItem, waiting []E2EEWorkspaceWaiting, err error) {
+	needed := map[string]bool{}
+	for _, item := range items {
+		for _, reference := range item.References {
+			if reference.State != E2EEWorkspaceGivenUp {
+				needed[reference.ID] = true
+			}
+		}
+	}
+	held, err := readAccount(ctx, a, slices.Sorted(maps.Keys(needed)))
+	if err != nil {
+		return nil, nil, err
+	}
+	for _, item := range items {
+		var missing []E2EEWorkspaceReference
+		for _, reference := range item.References {
+			if object, ok := held[reference.ID]; reference.State != E2EEWorkspaceGivenUp && (!ok || !object.live()) {
+				missing = append(missing, reference)
+			}
+		}
+		if len(missing) > 0 {
+			waiting = append(waiting, E2EEWorkspaceWaiting{E2EEWorkspaceItemRef: item.E2EEWorkspaceItemRef, Name: item.Name, Missing: missing})
+		} else {
+			complete = append(complete, item)
+		}
+	}
+	return complete, waiting, nil
+}
+
+// transferredPage is what became of a page. waiting are the items that refer to something the account does not have yet.
+type transferredPage struct {
+	copied, waiting []E2EEWorkspacePageItem
+	conflicts       []E2EEWorkspaceConflict
+	replaced        int64
 }
 
 // accountObject is what the encrypted account holds under an id.
@@ -118,7 +214,7 @@ func readAccount(ctx context.Context, a *encryptedAccount, ids []string) (map[st
 }
 
 func (s *Service) transferPage(ctx context.Context, a *encryptedAccount, items []E2EEWorkspacePageItem, useServer map[E2EEWorkspaceItemRef]bool,
-	report func(E2EEWorkspaceStep)) (copied []E2EEWorkspaceItemRef, conflicts []E2EEWorkspaceConflict, err error) {
+	report func(E2EEWorkspaceStep)) (moved transferredPage, err error) {
 	seen, ids := map[string]bool{}, []string{}
 	for _, item := range items {
 		for _, object := range item.Objects {
@@ -129,7 +225,7 @@ func (s *Service) transferPage(ctx context.Context, a *encryptedAccount, items [
 	}
 	held, err := readAccount(ctx, a, ids)
 	if err != nil {
-		return nil, nil, err
+		return transferredPage{}, err
 	}
 	now := time.Now().UnixMilli()
 	// want is what the account shall hold after this page, push what it does not hold yet.
@@ -147,17 +243,18 @@ func (s *Service) transferPage(ctx context.Context, a *encryptedAccount, items [
 			}
 			plan, differs := planTransfer(object, current, exists, useServer[item.E2EEWorkspaceItemRef], now)
 			if differs {
-				conflict = &E2EEWorkspaceConflict{E2EEWorkspaceItemRef: item.E2EEWorkspaceItemRef, Name: item.Name,
-					ServerUpdatedAt: localRevision(object.Kind, object.Payload), AccountDeleted: current.kind == KindTombstone}
-				if !current.unreadable && !current.unknown {
-					conflict.AccountUpdatedAt = localRevision(current.kind, current.plaintext)
-				}
+				conflict = transferConflict(item, object, current)
 				break
+			}
+			if useServer[item.E2EEWorkspaceItemRef] && exists {
+				if _, differs := planTransfer(object, current, exists, false, now); differs && !transferConflict(item, object, current).AccountDeleted {
+					moved.replaced++
+				}
 			}
 			next[object.ID], changed[object.ID] = plan, !exists || !bytes.Equal(plan.plaintext, current.plaintext)
 		}
 		if conflict != nil {
-			conflicts = append(conflicts, *conflict)
+			moved.conflicts = append(moved.conflicts, *conflict)
 			continue
 		}
 		for id, object := range next {
@@ -166,7 +263,7 @@ func (s *Service) transferPage(ctx context.Context, a *encryptedAccount, items [
 				push[id] = object
 			}
 		}
-		copied = append(copied, item.E2EEWorkspaceItemRef)
+		moved.copied = append(moved.copied, item)
 	}
 	if len(push) > 0 {
 		report(E2EEWorkspaceSending)
@@ -174,7 +271,7 @@ func (s *Service) transferPage(ctx context.Context, a *encryptedAccount, items [
 		for _, id := range sortObjectsForPush(push) {
 			blob, err := a.seal(id, push[id], true)
 			if err != nil {
-				return nil, nil, err
+				return transferredPage{}, err
 			}
 			objects = append(objects, WireObject{ID: id, Blob: blob})
 		}
@@ -183,21 +280,53 @@ func (s *Service) transferPage(ctx context.Context, a *encryptedAccount, items [
 			var batch []WireObject
 			batch, _, objects, hashes = takePushBatch(objects, hashes)
 			if _, err := a.push(ctx, a.head(), batch); err != nil {
-				return nil, nil, err
+				return transferredPage{}, err
 			}
 		}
 	}
 	report(E2EEWorkspaceComparing)
 	stored, err := readAccount(ctx, a, ids)
 	if err != nil {
-		return nil, nil, err
+		return transferredPage{}, err
 	}
 	for id, object := range want {
 		if got, ok := stored[id]; !ok || got.unreadable || got.kind != object.kind || !bytes.Equal(got.plaintext, object.plaintext) {
-			return nil, nil, ipc.WrapError(ipc.CodeCrypto, msg.T("The copy in the encrypted account does not match the data on the server. Nothing was marked as transferred."), errCopyDiffers)
+			return transferredPage{}, ipc.WrapError(ipc.CodeCrypto, msg.T("The copy in the encrypted account does not match the data on the server. Nothing was marked as transferred."), errCopyDiffers)
 		}
 	}
-	return copied, conflicts, nil
+	complete, waiting, err := checkReferences(ctx, a, moved.copied)
+	if err != nil {
+		return transferredPage{}, err
+	}
+	if len(waiting) > 0 {
+		late := map[E2EEWorkspaceItemRef]bool{}
+		for _, item := range waiting {
+			late[item.E2EEWorkspaceItemRef] = true
+		}
+		for _, item := range moved.copied {
+			if late[item.E2EEWorkspaceItemRef] {
+				moved.waiting = append(moved.waiting, item)
+			}
+		}
+	}
+	moved.copied = complete
+	return moved, nil
+}
+
+// transferConflict describes the version of the account. In a list that is one entry of it.
+func transferConflict(item E2EEWorkspacePageItem, object E2EEWorkspaceObject, current accountObject) *E2EEWorkspaceConflict {
+	conflict := &E2EEWorkspaceConflict{E2EEWorkspaceItemRef: item.E2EEWorkspaceItemRef, Name: item.Name,
+		ServerUpdatedAt: localRevision(object.Kind, object.Payload), AccountDeleted: current.kind == KindTombstone}
+	if current.unreadable || current.unknown {
+		return conflict
+	}
+	conflict.AccountUpdatedAt = localRevision(current.kind, current.plaintext)
+	if theirs, ours, ok := mergedLists(object.Payload, current.plaintext); ok && len(theirs.Items) == 1 {
+		if entry, found := ours.Get(theirs.Items[0].ID); found {
+			conflict.ServerUpdatedAt, conflict.AccountUpdatedAt, conflict.AccountDeleted = theirs.Items[0].At, entry.At, entry.Removed
+		}
+	}
+	return conflict
 }
 
 // planTransfer returns what the account shall hold for the object of the server. differs is set when that would replace
@@ -263,16 +392,26 @@ func withRevision(kind string, payload []byte, revision int64) ([]byte, error) {
 	return json.Marshal(fields)
 }
 
-// mergedTransfer joins a preference that is a list of entries. all is false when an entry of the server would not be in
-// the result as it is; with useServer the entries of the server win.
-func mergedTransfer(server, held []byte, useServer bool, now int64) (merged []byte, all, ok bool) {
+// mergedLists reads two payloads of one preference that is a list of entries.
+func mergedLists(server, held []byte) (theirs, ours mergeset.Set, ok bool) {
 	var incoming, current preferenceObject
 	if json.Unmarshal(server, &incoming) != nil || json.Unmarshal(held, &current) != nil || incoming.Key != current.Key || !account.PreferenceKeyMerged(incoming.Key) {
-		return nil, false, false
+		return theirs, ours, false
 	}
 	theirs, first := account.ParseMergedPreference(incoming.Key, incoming.Value)
 	ours, second := account.ParseMergedPreference(current.Key, current.Value)
-	if !first || !second {
+	return theirs, ours, first && second
+}
+
+// mergedTransfer joins a preference that is a list of entries. all is false when an entry of the server would not be in
+// the result as it is; with useServer the entries of the server win.
+func mergedTransfer(server, held []byte, useServer bool, now int64) (merged []byte, all, ok bool) {
+	theirs, ours, ok := mergedLists(server, held)
+	if !ok {
+		return nil, false, false
+	}
+	var current preferenceObject
+	if json.Unmarshal(held, &current) != nil {
 		return nil, false, false
 	}
 	if useServer {

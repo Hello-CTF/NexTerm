@@ -2,13 +2,16 @@ package sync
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"slices"
 	stdsync "sync"
 	"sync/atomic"
 	"time"
 
+	"github.com/Hello-CTF/NexTerm/internal/account"
 	"github.com/Hello-CTF/NexTerm/internal/ipc"
+	"github.com/Hello-CTF/NexTerm/internal/mergeset"
 	"github.com/Hello-CTF/NexTerm/internal/msg"
 )
 
@@ -134,13 +137,88 @@ func (s *Service) settleItems(ctx context.Context, status E2EEWorkspaceItemState
 	return settled, changed, nil
 }
 
+// itemsInAccount returns the items of which the account has a version, as it is stored there now. An item that changed
+// passes, so that the server reports it.
+func (s *Service) itemsInAccount(ctx context.Context, refs []E2EEWorkspaceItemRef) (held []E2EEWorkspaceItemRef, missing int64, err error) {
+	wanted, absent := map[string][]E2EEWorkspaceItemRef{}, map[string]bool{}
+	for _, ref := range refs {
+		if kind := workspaceKindNamed(ref.Kind); kind == nil || kind.fate != E2EEWorkspaceTransfer {
+			return nil, 0, ipc.BadParam(msg.Errorf("This data cannot be marked like that"))
+		}
+		wanted[ref.Kind] = append(wanted[ref.Kind], ref)
+	}
+	for kind, refs := range wanted {
+		for after := ""; ; {
+			var page E2EEWorkspacePageResponse
+			if err := s.workspacePost(ctx, e2eeWorkspaceItemsPath, E2EEWorkspacePageRequest{Protocol: E2EEProtocolVersion, Kind: kind, After: after, Objects: true}, &page); err != nil {
+				return nil, 0, err
+			}
+			items := slices.DeleteFunc(page.Items, func(item E2EEWorkspacePageItem) bool { return !slices.Contains(refs, item.E2EEWorkspaceItemRef) })
+			if err := s.workspaceSession(ctx, func(_ *remoteSession, a *encryptedAccount) error {
+				var ids []string
+				for _, item := range items {
+					for _, object := range item.Objects {
+						ids = append(ids, object.ID)
+					}
+				}
+				objects, err := readAccount(ctx, a, slices.Compact(slices.Sorted(slices.Values(ids))))
+				for _, item := range items {
+					absent[workspaceKey(kind, item.ID)] = len(item.Objects) == 0 || slices.ContainsFunc(item.Objects, func(object E2EEWorkspaceObject) bool {
+						current, ok := objects[object.ID]
+						return !ok || !current.live() || !holdsEntries(object, current)
+					})
+				}
+				return err
+			}); err != nil {
+				return nil, 0, err
+			}
+			if page.Next == "" {
+				break
+			}
+			after = page.Next
+		}
+	}
+	for _, ref := range refs {
+		if absent[workspaceKey(ref.Kind, ref.ID)] {
+			missing++
+		} else {
+			held = append(held, ref)
+		}
+	}
+	return held, missing, nil
+}
+
+// holdsEntries reports whether the list of the account has a version of every entry in the object.
+func holdsEntries(object E2EEWorkspaceObject, current accountObject) bool {
+	theirs, ours, ok := mergedLists(object.Payload, current.plaintext)
+	if !ok {
+		return current.kind == object.Kind && object.Kind != KindPreference || object.Kind == KindPreference && !isMergedPreference(object.Payload)
+	}
+	return !slices.ContainsFunc(theirs.Live(), func(item mergeset.Item) bool {
+		held, found := ours.Get(item.ID)
+		return !found || held.Removed
+	})
+}
+
+func isMergedPreference(payload []byte) bool {
+	var preference preferenceObject
+	return json.Unmarshal(payload, &preference) == nil && account.PreferenceKeyMerged(preference.Key)
+}
+
 func (s *Service) E2EEWorkspaceGiveUp(ctx context.Context, request E2EEWorkspaceGiveUpRequest) (result E2EEWorkspaceGiveUpResult, err error) {
 	status := E2EEWorkspaceGivenUp
 	if request.Undo {
 		status = E2EEWorkspaceOpen
 	}
 	err = s.workspaceRun(ctx, func(ctx context.Context) error {
-		result.GivenUp, result.Changed, err = s.settleItems(ctx, status, request.Items)
+		items := request.Items
+		if request.KeepAccount && !request.Undo {
+			status = E2EEWorkspaceAccountKept
+			if items, result.Missing, err = s.itemsInAccount(ctx, items); err != nil {
+				return err
+			}
+		}
+		result.GivenUp, result.Changed, err = s.settleItems(ctx, status, items)
 		return err
 	})
 	result.Problem, err = e2eeResult(err)
@@ -156,7 +234,7 @@ func (s *Service) E2EEWorkspaceDelete(ctx context.Context, request E2EEWorkspace
 		return s.workspaceSession(ctx, func(session *remoteSession, _ *encryptedAccount) error {
 			sent = true
 			return workspaceCall(ctx, session, e2eeWorkspaceDeletePath, E2EEWorkspaceConfirmRequest{Protocol: E2EEProtocolVersion, Digest: request.Digest,
-				Deletable: request.Deletable, Lost: request.Lost, Password: request.Password, Code: request.Code}, &response)
+				Deletable: request.Deletable, Lost: request.Lost, Account: request.AccountKept, Password: request.Password, Code: request.Code}, &response)
 		})
 	})
 	if err == nil {
@@ -192,7 +270,7 @@ func (s *Service) E2EEWorkspaceStop(ctx context.Context) (E2EEWorkspaceStatus, e
 
 // workspaceOpenKinds reads the inventory and returns the open records of each kind with the fate, limited to the kinds
 // that are asked for.
-func (s *Service) workspaceOpenKinds(ctx context.Context, fate E2EEWorkspaceFate, only []string) (kinds []E2EEWorkspaceEntry, total int64, err error) {
+func (s *Service) workspaceOpenKinds(ctx context.Context, fate E2EEWorkspaceFate, only []string, exported bool) (kinds []E2EEWorkspaceEntry, total int64, err error) {
 	for _, name := range only {
 		if kind := workspaceKindNamed(name); kind == nil || kind.fate != fate {
 			return nil, 0, ipc.BadParam(msg.Errorf("This data cannot be marked like that"))
@@ -203,8 +281,12 @@ func (s *Service) workspaceOpenKinds(ctx context.Context, fate E2EEWorkspaceFate
 		return nil, 0, err
 	}
 	for _, entry := range response.Inventory.Entries {
-		if entry.Fate == fate && entry.Open > 0 && (len(only) == 0 || slices.Contains(only, entry.Kind)) {
-			kinds, total = append(kinds, entry), total+entry.Open
+		count := entry.Open
+		if exported {
+			count += entry.Exported
+		}
+		if entry.Fate == fate && count > 0 && (len(only) == 0 || slices.Contains(only, entry.Kind)) {
+			kinds, total = append(kinds, entry), total+count
 		}
 	}
 	return kinds, total, nil

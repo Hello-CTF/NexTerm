@@ -102,6 +102,14 @@ type workspaceItem struct {
 	counts   map[string]int64    // the rows per table
 	settings []string            // complete keys
 	content  hash.Hash
+
+	// entries are set for an item that is a list (see units).
+	entries []*workspaceItem
+	// unreadable marks a list with entries that cannot be told apart.
+	unreadable bool
+	// setting and entry say where an entry of a list is stored, secret that it holds one.
+	setting, entry string
+	secret         bool
 }
 
 func (i *workspaceItem) ref() E2EEWorkspaceItemRef {
@@ -219,7 +227,7 @@ func (t workspaceTable) ordered(query *gorm.DB) *gorm.DB {
 }
 
 // readWorkspaceItems returns the items of a kind, or only the one with the id, sorted by id. With lock the rows stay as
-// they are until the transaction ends. Files are read by the caller.
+// they are until the transaction ends. Files are read by the caller. Without an id lists get their entries.
 func readWorkspaceItems(ctx context.Context, tx *gorm.DB, userID string, kind *workspaceKind, only string, lock bool) ([]*workspaceItem, error) {
 	tx = tx.WithContext(ctx)
 	if lock {
@@ -237,6 +245,7 @@ func readWorkspaceItems(ctx context.Context, tx *gorm.DB, userID string, kind *w
 		}
 		return item
 	}
+	var rules []*workspaceItem
 	for index, name := range kind.tables {
 		table := workspaceTables[name]
 		if table.derived {
@@ -260,6 +269,9 @@ func readWorkspaceItems(ctx context.Context, tx *gorm.DB, userID string, kind *w
 			if keys := item.rows[name]; len(keys) == 0 || keys[len(keys)-1] != by {
 				item.rows[name] = append(keys, by)
 			}
+			if name == "forward_rule" {
+				rules = append(rules, workspaceRowEntry(kind, by, row))
+			}
 			_, _ = io.WriteString(item.content, "row\x00"+name+"\x00")
 			for _, column := range slices.Sorted(maps.Keys(row)) {
 				size := hashWorkspaceField(item.content, column, row[column])
@@ -282,6 +294,7 @@ func readWorkspaceItems(ctx context.Context, tx *gorm.DB, userID string, kind *w
 			return nil, err
 		}
 	}
+	values := map[string]string{}
 	if len(kind.settings) > 0 {
 		settings, err := readWorkspaceSettings(tx, userID)
 		if err != nil {
@@ -291,6 +304,7 @@ func readWorkspaceItems(ctx context.Context, tx *gorm.DB, userID string, kind *w
 			if matchWorkspaceSetting(setting.Key, userID) != kind || only != "" && !kind.whole && setting.Key != only {
 				continue
 			}
+			values[setting.Key] = setting.Value
 			item := at(setting.Key)
 			item.settings = append(item.settings, setting.Key)
 			_, _ = io.WriteString(item.content, "setting\x00")
@@ -307,8 +321,23 @@ func readWorkspaceItems(ctx context.Context, tx *gorm.DB, userID string, kind *w
 	for _, item := range result {
 		item.hash, item.content = item.content.Sum(nil), nil
 		item.records = max(item.records, 1)
+		if only == "" && len(kind.settings) > 0 {
+			splitWorkspaceList(item, userID, rules, values)
+		}
 	}
 	return result, nil
+}
+
+// workspaceRowEntry is the entry of a list that is a row of its own.
+func workspaceRowEntry(kind *workspaceKind, id string, row map[string]any) *workspaceItem {
+	entry, content := &workspaceItem{kind: kind, id: id, records: 1}, sha256.New()
+	for _, column := range slices.Sorted(maps.Keys(row)) {
+		entry.bytes += hashWorkspaceField(content, column, row[column])
+	}
+	entry.hash = content.Sum(nil)
+	entry.name, _ = workspaceText(row["name"])
+	entry.updated, _ = asInt64(row["updated_at"])
+	return entry
 }
 
 func asInt64(value any) (int64, bool) {

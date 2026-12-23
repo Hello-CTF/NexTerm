@@ -45,6 +45,21 @@ func keepExport(goos string, saves *platform.MobileSaves, path string) error {
 	return saves.Ready(path, filepath.Base(path))
 }
 
+// freeExportPath returns a path next to the wanted one that no file has.
+func freeExportPath(path string, now time.Time) string {
+	extension := filepath.Ext(path)
+	stem := strings.TrimSuffix(path, extension) + " " + now.Format("2006-01-02 15-04-05")
+	for index := 1; ; index++ {
+		candidate := stem + extension
+		if index > 1 {
+			candidate = fmt.Sprintf("%s (%d)%s", stem, index, extension)
+		}
+		if _, err := os.Lstat(candidate); errors.Is(err, os.ErrNotExist) || index == 1000 {
+			return candidate
+		}
+	}
+}
+
 func workspaceFileError(err error) error {
 	return ipc.WrapError(ipc.CodeBadParam, msg.Sprintf("Unable to save the export: %v", err), err)
 }
@@ -62,8 +77,12 @@ func (s *Service) E2EEWorkspaceExport(ctx context.Context, request E2EEWorkspace
 		return result, ipc.BadParam(msg.Errorf("The save path must be absolute"))
 	}
 	err = s.workspaceRun(ctx, func(ctx context.Context) error {
+		if _, err := os.Lstat(path); err == nil {
+			result.Suggested = freeExportPath(path, time.Now())
+			return e2eeFail(E2EEReasonWorkspaceFileExists)
+		}
 		s.workspacing.report(E2EEWorkspaceReading, "", 0, 0)
-		kinds, total, err := s.workspaceOpenKinds(ctx, E2EEWorkspaceExport, request.Kinds)
+		kinds, total, err := s.workspaceOpenKinds(ctx, E2EEWorkspaceExport, request.Kinds, request.Again)
 		if err != nil || len(kinds) == 0 {
 			return err
 		}
@@ -72,22 +91,30 @@ func (s *Service) E2EEWorkspaceExport(ctx context.Context, request E2EEWorkspace
 			return workspaceFileError(err)
 		}
 		defer archive.discard()
-		if result.Unavailable, err = s.fillWorkspaceArchive(ctx, archive, kinds, total); err != nil || len(archive.items) == 0 {
+		if result.Unavailable, err = s.fillWorkspaceArchive(ctx, archive, kinds, total, request.Again); err != nil || len(archive.items) == 0 {
 			return err
 		}
 		s.workspacing.report(E2EEWorkspaceChecking, "", 0, 0)
 		size, err := archive.finish(ctx)
+		if errors.Is(err, os.ErrExist) {
+			result.Suggested = freeExportPath(path, time.Now())
+			return e2eeFail(E2EEReasonWorkspaceFileExists)
+		}
 		if err != nil {
 			return err
 		}
 		if err := keepWorkspaceExport(path); err != nil {
+			_ = os.Remove(path)
 			return workspaceFileError(err)
 		}
 		// From here on the user has the file, whatever happens to the marks.
 		result.Path, result.Bytes = path, size
 		refs := make([]E2EEWorkspaceItemRef, 0, len(archive.items))
 		for _, item := range archive.items {
-			refs = append(refs, item.E2EEWorkspaceItemRef)
+			result.Saved += item.records
+			if !item.exported {
+				refs = append(refs, item.E2EEWorkspaceItemRef)
+			}
 		}
 		// The server compares the content again: an item that changed while it was read stays open.
 		result.Exported, _, err = s.settleItems(ctx, E2EEWorkspaceExported, refs)
@@ -97,15 +124,18 @@ func (s *Service) E2EEWorkspaceExport(ctx context.Context, request E2EEWorkspace
 	return result, err
 }
 
-func (s *Service) fillWorkspaceArchive(ctx context.Context, archive *workspaceArchive, kinds []E2EEWorkspaceEntry, total int64) (unavailable int64, err error) {
+func (s *Service) fillWorkspaceArchive(ctx context.Context, archive *workspaceArchive, kinds []E2EEWorkspaceEntry, total int64, again bool) (unavailable int64, err error) {
 	done := int64(0)
 	for _, kind := range kinds {
 		for after := ""; ; {
 			var page E2EEWorkspacePageResponse
-			if err := s.workspacePost(ctx, e2eeWorkspaceItemsPath, E2EEWorkspacePageRequest{Protocol: E2EEProtocolVersion, Kind: kind.Kind, After: after, OnlyOpen: true}, &page); err != nil {
+			if err := s.workspacePost(ctx, e2eeWorkspaceItemsPath, E2EEWorkspacePageRequest{Protocol: E2EEProtocolVersion, Kind: kind.Kind, After: after, OnlyOpen: !again}, &page); err != nil {
 				return 0, err
 			}
 			for _, item := range page.Items {
+				if item.State != E2EEWorkspaceOpen && item.State != E2EEWorkspaceExported {
+					continue
+				}
 				s.workspacing.report(E2EEWorkspaceSaving, kind.Kind, done, total)
 				done += item.Records
 				if item.Unavailable != "" {
@@ -176,6 +206,9 @@ type workspaceArchiveItem struct {
 	E2EEWorkspaceItemRef
 	Name  string                 `json:"name"`
 	Files []workspaceArchiveFile `json:"files"`
+
+	records  int64
+	exported bool // by an earlier export
 }
 
 // workspaceArchive writes a zip file next to its final place. manifest.json in it lists every item with its files.
@@ -288,7 +321,8 @@ func (a *workspaceArchive) begin(item E2EEWorkspaceItem, whole bool) error {
 	if !whole {
 		a.folder += "/" + archiveName(item.ID)
 	}
-	a.items = append(a.items, workspaceArchiveItem{E2EEWorkspaceItemRef: item.E2EEWorkspaceItemRef, Name: item.Name, Files: []workspaceArchiveFile{}})
+	a.items = append(a.items, workspaceArchiveItem{E2EEWorkspaceItemRef: item.E2EEWorkspaceItemRef, Name: item.Name, Files: []workspaceArchiveFile{},
+		records: item.Records, exported: item.State == E2EEWorkspaceExported})
 	return nil
 }
 
@@ -383,10 +417,16 @@ func (a *workspaceArchive) finish(ctx context.Context) (size int64, err error) {
 		return 0, workspaceFileError(err)
 	}
 	info, err := os.Stat(a.file.Name())
-	if err == nil {
-		err = os.Rename(a.file.Name(), a.path)
-	}
 	if err != nil {
+		return 0, workspaceFileError(err)
+	}
+	// Taking the name first keeps a file that appeared meanwhile: it may hold the only copy of an earlier export.
+	place, err := os.OpenFile(a.path, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600)
+	if err != nil {
+		return 0, workspaceFileError(err)
+	}
+	if err = errors.Join(place.Close(), os.Rename(a.file.Name(), a.path)); err != nil {
+		_ = os.Remove(a.path)
 		return 0, workspaceFileError(err)
 	}
 	a.file = nil

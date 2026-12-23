@@ -113,6 +113,8 @@ const (
 	E2EEReasonWorkspaceInUse E2EEReason = "workspace_in_use"
 	// E2EEReasonWorkspaceDeleting: the deletion runs; decisions wait until it is done.
 	E2EEReasonWorkspaceDeleting E2EEReason = "workspace_deleting"
+	// E2EEReasonWorkspaceFileExists: the target of an export exists. The result suggests another path.
+	E2EEReasonWorkspaceFileExists E2EEReason = "workspace_file_exists"
 
 	// The reasons below belong to the decisions of the user about a stopped account.
 
@@ -254,6 +256,8 @@ func e2eeFail(reason E2EEReason) error {
 		text = msg.T("Some data on the server is neither transferred, exported nor given up. Nothing was deleted.")
 	case E2EEReasonWorkspaceInUse:
 		text = msg.T("Something is still running for this account on the server. Nothing was deleted. Try again later.")
+	case E2EEReasonWorkspaceFileExists:
+		text = msg.T("A file with this name exists already. It may hold data you saved before, so it was not replaced. Choose another name.")
 	case E2EEReasonWorkspaceDeleting:
 		text = msg.T("The server is still deleting the data you confirmed")
 	case E2EEReasonAccountChanged:

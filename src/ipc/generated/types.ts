@@ -1499,6 +1499,7 @@ export type E2EEWorkspaceDeleteRequest = {
   digest: string;
   deletable: number;
   lost: number;
+  accountKept: number;
   password: string;
   code?: string;
 };
@@ -1512,6 +1513,7 @@ export type E2EEWorkspaceEntry = {
   transferred: number;
   exported: number;
   givenUp: number;
+  accountKept: number;
   open: number;
   unavailable: number;
   locked: number;
@@ -1521,11 +1523,14 @@ export type E2EEWorkspaceEntry = {
 export type E2EEWorkspaceExportRequest = {
   path: string;
   kinds?: string[];
+  again?: boolean;
 };
 
 export type E2EEWorkspaceExportResult = {
   path?: string;
+  saved: number;
   exported: number;
+  suggested?: string;
   unavailable: number;
   bytes: number;
   problem?: E2EEProblem | null;
@@ -1534,11 +1539,13 @@ export type E2EEWorkspaceExportResult = {
 export type E2EEWorkspaceGiveUpRequest = {
   items: E2EEWorkspaceItemRef[];
   undo?: boolean;
+  keepAccount?: boolean;
 };
 
 export type E2EEWorkspaceGiveUpResult = {
   givenUp: number;
   changed: number;
+  missing: number;
   problem?: E2EEProblem | null;
 };
 
@@ -1547,6 +1554,7 @@ export type E2EEWorkspaceInventory = {
   entries: E2EEWorkspaceEntry[];
   deletable: number;
   lost: number;
+  accountKept: number;
   open: number;
   problem?: E2EEProblem | null;
 };
@@ -1558,6 +1566,7 @@ export type E2EEWorkspaceItem = E2EEWorkspaceItemRef & {
   updatedAt?: number;
   state: string;
   unavailable?: string;
+  references?: E2EEWorkspaceReference[];
 };
 
 export type E2EEWorkspaceItemRef = {
@@ -1585,6 +1594,13 @@ export type E2EEWorkspaceProgress = {
   total: number;
 };
 
+export type E2EEWorkspaceReference = {
+  kind: string;
+  id: string;
+  name: string;
+  state: string;
+};
+
 export type E2EEWorkspaceStatus = {
   state: string;
   digest?: string;
@@ -1604,7 +1620,14 @@ export type E2EEWorkspaceTransferResult = {
   transferred: number;
   unavailable: number;
   conflicts: E2EEWorkspaceConflict[];
+  waiting: E2EEWorkspaceWaiting[];
+  replaced: number;
   problem?: E2EEProblem | null;
+};
+
+export type E2EEWorkspaceWaiting = E2EEWorkspaceItemRef & {
+  name: string;
+  missing: E2EEWorkspaceReference[];
 };
 
 export type EmbedCheck = {
