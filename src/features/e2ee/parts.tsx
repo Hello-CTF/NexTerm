@@ -162,8 +162,10 @@ function facts(member: E2EEMember): string[] {
 }
 
 /** The devices of an account. `action` renders what can be done with one of them. */
-export function DeviceList({ members, isNew, action }: {
+export function DeviceList({ members, isNew, isLeftover, action }: {
   members: readonly E2EEMember[];
+  /** Added by an attempt whose keys are gone, so nobody uses it. */
+  isLeftover?: (member: E2EEMember) => boolean;
   isNew?: (member: E2EEMember) => boolean;
   action?: (member: E2EEMember) => ReactNode;
 }) {
@@ -177,6 +179,7 @@ export function DeviceList({ members, isNew, action }: {
               <span className="font-medium text-neutral-100">{member.label}</span>
               {member.thisDevice && <span className="nx-badge nx-badge-blue">{t("This device")}</span>}
               {isNew?.(member) && <span className="nx-badge nx-badge-amber">{t("New in this list")}</span>}
+              {isLeftover?.(member) && <span className="nx-badge nx-badge-amber">{t("From an earlier attempt")}</span>}
             </div>
             <div className="nx-hint">
               {t("Check characters")} <span className="nx-e2ee-check-chars">{member.fingerprint}</span>

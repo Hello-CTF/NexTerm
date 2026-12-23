@@ -539,6 +539,34 @@ describe("this device is new", () => {
     expect(mocks.api.keyJoinCancel).not.toHaveBeenCalled();
   });
 
+  it("asks to shut out the devices of earlier key joins, also one the server hides", async () => {
+    const joinWith = { id: "j1", members: [PHONE], joined: false, unconfirmedIds: ["m2", "m9"] };
+    await mountCard("needs_approval", { userId: "u-left" });
+    await press("Get this device approved", view!.container);
+    await choose("Type the account key");
+    setInputValue(dialog()!.querySelector("input")!, KEY);
+    mocks.api.keyJoinCheck.mockResolvedValue(joinWith);
+    await press("Continue");
+    expect(dialog()!.querySelector('[data-member="m2"]')!.textContent).toContain("From an earlier attempt");
+    expect(text()).toContain("that the server does not list here");
+    click(dialog()!.querySelector('input[type="checkbox"]')!);
+    mocks.api.keyJoinConfirm.mockResolvedValue({ members: [LAPTOP, PHONE], joined: true, unconfirmedIds: ["m2", "m9"] });
+    await press("Add this device");
+    mocks.status.mockResolvedValue({ configured: true, loggedIn: true, username: "alice", userId: "u-left", seq: 1, verifiedAt: 1, lastError: "", encryption: "active" });
+    await press("Done");
+    expect(view!.container.querySelector('[data-member="m2"]')!.textContent).toContain("From an earlier attempt");
+    expect(view!.container.querySelector('[data-member="m1"]')!.textContent).not.toContain("From an earlier attempt");
+    await press("Replace the account key…", view!.container.querySelector('[role="alert"] ~ [role="alert"]')!);
+    await saveNewKey();
+    mocks.api.keyReplace.mockResolvedValue({});
+    await press("Replace the account key");
+    await press("Done");
+    expect(text()).not.toContain("the server does not list");
+    view!.unmount();
+    await mountCard("active", { userId: "u-left" });
+    expect(text()).toContain("It is marked in the list");
+  });
+
   it("tells about a device left behind when a key join with a lost answer is cancelled", async () => {
     await mountCard("removed");
     await press("Get this device approved", view!.container);

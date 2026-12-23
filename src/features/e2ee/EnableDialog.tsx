@@ -251,7 +251,10 @@ export function EnableDialog({ account, onRefused, onClose }: {
 
   return (
     <E2eeDialog title={t("Turn on end-to-end encryption")} step={step} onClose={running || (busy && step !== "check") ? null : onClose} footer={footer()}>
-      {!switching && <ProblemNotice problem={step === "stopped" && problem?.reason === "cancelled" ? null : problem} error={error} />}
+      {problem?.reason === "key_not_prepared"
+        // The usual text is about replacing a key that the account already has.
+        ? <Notice tone="warning">{t("The account key of this attempt is no longer prepared on this device. Create a new one and delete your copies of the earlier one.")}</Notice>
+        : !switching && <ProblemNotice problem={step === "stopped" && problem?.reason === "cancelled" ? null : problem} error={error} />}
       {switching ? (
         <>
           <Notice tone="warning">{t("The server was asked to turn encryption on, but its answer did not arrive. Close this window and choose \"Continue\" in the settings to find out what happened.")}</Notice>

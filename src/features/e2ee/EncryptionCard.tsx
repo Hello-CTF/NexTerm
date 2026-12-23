@@ -26,7 +26,7 @@ import { WaitingRequests } from "./WaitingRequests";
 type Open =
   | { kind: "pair"; approver: boolean; requestId?: string; resume?: boolean }
   | { kind: "remove"; memberId: string; members: readonly E2EEMember[] }
-  | { kind: "replace-key" }
+  | { kind: "replace-key"; /** Devices of earlier attempts that a new key shuts out. */ shutsOut?: readonly string[] }
   | { kind: "check-key" }
   | { kind: "reset-password" }
   | { kind: "ask-join" };
@@ -193,6 +193,9 @@ export function BrowserEncryptionNote() {
   );
 }
 
+/** By account, for as long as the app runs: the backend has forgotten them, and the settings may be closed in between. */
+const leftoverDevices = new Map<string, readonly string[]>();
+
 function EncryptedAccount({ status, version, reload, changing, disabling, onChange }: {
   status: SyncStatus;
   version: number;
@@ -207,6 +210,14 @@ function EncryptedAccount({ status, version, reload, changing, disabling, onChan
   const active = status.encryption === "active";
   const [open, setOpen] = useState<Open | null>(null);
   const [unfinished, setUnfinished] = useState<{ approver: boolean } | null>(null);
+  // Devices that earlier attempts with the typed key may have added, until the user has shut them out.
+  const userId = status.userId ?? "";
+  const [leftover, setLeftover] = useState<readonly string[]>(() => leftoverDevices.get(userId) ?? []);
+  const keepLeftover = (ids: readonly string[]) => {
+    leftoverDevices.set(userId, ids);
+    setLeftover(ids);
+  };
+  const settle = (ids: readonly string[]) => keepLeftover(leftover.filter((id) => !ids.includes(id)));
   const live = useRef(true);
 
   // An approval that was already decided when the settings were closed still has to be finished.
@@ -262,7 +273,7 @@ function EncryptedAccount({ status, version, reload, changing, disabling, onChan
       )}
       {disabling && (
         <div className="mt-3 flex flex-wrap items-center gap-2" role="status">
-          <span className="min-w-0 flex-1 basis-48 text-[12.5px] text-amber-300">{t("Turning off encryption was started and is not finished. The account is still encrypted, and its data can be read but not changed.")}</span>
+          <span className="w-full text-[12.5px] text-amber-300">{t("Turning off encryption was started and is not finished. The account is still encrypted, and its data can be read but not changed.")}</span>
           <button type="button" className="nx-btn nx-btn-outline nx-btn-sm" onClick={() => onChange({ kind: "disable" })}>{t("Continue…")}</button>
           <button type="button" className="nx-btn nx-btn-outline nx-btn-sm" onClick={() => onChange({ kind: "disable", cancel: true })}>{t("Keep encryption on")}</button>
         </div>
@@ -277,7 +288,7 @@ function EncryptedAccount({ status, version, reload, changing, disabling, onChan
 
       <StateActions state={status.encryption ?? ""} shown={!!status.encryptionServer} onDecide={(decision) => onChange({ kind: "decide", decision })} join={state.join} onJoin={() => setOpen(state.join === "ask" ? { kind: "ask-join" } : { kind: "pair", approver: false })} />
       {active && (
-        <Devices version={version} paused={open !== null || changing} onOpen={setOpen} />
+        <Devices version={version} leftover={leftover} paused={open !== null || changing} onOpen={setOpen} />
       )}
       {active && (
         <div className="mt-4 flex flex-col gap-1">
@@ -300,6 +311,7 @@ function EncryptedAccount({ status, version, reload, changing, disabling, onChan
           resume={open.resume}
           onClose={close}
           onRemove={(memberId) => setOpen({ kind: "remove", memberId, members: [] })}
+          onLeftover={(ids) => keepLeftover([...new Set([...leftover, ...ids])])}
         />
       )}
       {open?.kind === "remove" && (
@@ -308,14 +320,15 @@ function EncryptedAccount({ status, version, reload, changing, disabling, onChan
           memberId={open.memberId}
           members={open.members}
           onClose={close}
-          onReplaceKey={() => setOpen({ kind: "replace-key" })}
+          onRemoved={() => settle([open.memberId])}
+          onReplaceKey={() => setOpen({ kind: "replace-key", shutsOut: [open.memberId] })}
           onChangePassword={() => {
             close();
             requestAnimationFrame(showPasswordCard);
           }}
         />
       )}
-      {open?.kind === "replace-key" && <ReplaceKeyDialog account={account} onClose={close} />}
+      {open?.kind === "replace-key" && <ReplaceKeyDialog account={account} onReplaced={() => settle(open.shutsOut ?? [])} onClose={close} />}
       {open?.kind === "check-key" && <CheckKeyDialog onClose={close} />}
       {open?.kind === "reset-password" && <ForgotPasswordDialog onClose={close} />}
       {open?.kind === "ask-join" && (
@@ -401,7 +414,7 @@ function StateActions({ state, join, shown, onDecide, onJoin }: {
   );
 }
 
-function Devices({ version, paused, onOpen }: { version: number; paused: boolean; onOpen: (open: Open) => void }) {
+function Devices({ version, leftover, paused, onOpen }: { version: number; leftover: readonly string[]; paused: boolean; onOpen: (open: Open) => void }) {
   const [devices, setDevices] = useState<E2EEDevicesResult | null>(null);
   const [problem, setProblem] = useState<E2EEProblem | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -427,10 +440,22 @@ function Devices({ version, paused, onOpen }: { version: number; paused: boolean
     };
   }, [load, version]);
 
+  // A dishonest server can hide a device it was sent; a new account key shuts such a device out.
+  const unlisted = devices ? leftover.filter((id) => !devices.members.some((member) => member.id === id)) : [];
+  const listed = devices ? leftover.length - unlisted.length : 0;
+  const replaceKey = () => onOpen({ kind: "replace-key", shutsOut: unlisted });
+
   return (
     <div className="mt-3 flex flex-col gap-4">
       <div className="flex flex-col gap-1">
         <h3 className="text-[12.5px] font-medium text-neutral-200">{t("Your devices")}</h3>
+        {listed > 0 && <Notice tone="warning">{t("An earlier attempt to add this device left another one behind. It is marked in the list, and its keys no longer exist. Remove it.")}</Notice>}
+        {unlisted.length > 0 && (
+          <Notice tone="warning">
+            <p>{t("An earlier attempt to add this device may have added one that the server does not list. Replace the account key to shut it out of new data.")}</p>
+            <button type="button" className="nx-btn nx-btn-outline nx-btn-sm mt-2" onClick={replaceKey}>{t("Replace the account key…")}</button>
+          </Notice>
+        )}
         <ProblemNotice problem={problem} error={error} />
         {(problem || error) && (
           <div>
@@ -445,6 +470,7 @@ function Devices({ version, paused, onOpen }: { version: number; paused: boolean
           <>
             <DeviceList
               members={devices.members}
+              isLeftover={(member) => leftover.includes(member.id)}
               action={(member) =>
                 member.thisDevice ? null : (
                   <button
@@ -476,7 +502,7 @@ function Devices({ version, paused, onOpen }: { version: number; paused: boolean
         <h3 className="text-[12.5px] font-medium text-neutral-200">{t("Account key")}</h3>
         <p className="nx-hint">{t("With it you can add a device when no other one is at hand, and reset a forgotten sign-in password. If you lost it or someone else saw it, replace it.")}</p>
         <div className="mt-1 flex flex-wrap gap-2">
-          <button type="button" className="nx-btn nx-btn-outline" onClick={() => onOpen({ kind: "replace-key" })}>{t("Replace the account key…")}</button>
+          <button type="button" className="nx-btn nx-btn-outline" onClick={replaceKey}>{t("Replace the account key…")}</button>
           <button type="button" className="nx-btn nx-btn-outline" onClick={() => onOpen({ kind: "check-key" })}>{t("Check an account key…")}</button>
           <button type="button" className="nx-btn nx-btn-ghost" onClick={() => onOpen({ kind: "reset-password" })}>{t("Forgot the sign-in password…")}</button>
         </div>
