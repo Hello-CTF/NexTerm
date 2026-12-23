@@ -392,7 +392,10 @@ func (m *Manager) Connect(ctx context.Context, asset Asset) (*Session, error) {
 				if err := ipc.CheckAccountSession(ctx); err != nil {
 					return nil, err
 				}
-				m.keepSession(existing.ID)
+				if !m.keepSession(existing) {
+					// A release ended the session after its state was read.
+					return m.Connect(ctx, asset)
+				}
 				return existing, nil
 			}
 			if status != StatusConnected && status != StatusReconnecting {
@@ -920,12 +923,22 @@ func (m *Manager) ReleaseIdleFor(ctx context.Context, id string, keepDurable boo
 	if session == nil {
 		return false, nil
 	}
-	return m.releaseIdle(ctx, session, keepDurable)
+	return m.releaseIdle(ctx, session, keepDurable, nil)
 }
 
-func (m *Manager) releaseIdle(ctx context.Context, session *Session, keepDurable bool) (bool, error) {
+// releaseIdle is ReleaseIdleFor after its authorization. request is nil for a new release and names the waiting one
+// when releaseAfterHelperRun continues it. A keepDurable release asks the host before it disconnects, so it stays
+// registered until then and gives up when the session was used again in between.
+func (m *Manager) releaseIdle(ctx context.Context, session *Session, keepDurable bool, request *releaseRequest) (bool, error) {
 	id := session.ID
 	session.mu.Lock()
+	if request == nil {
+		request = new(releaseRequest)
+		session.pendingRelease = request
+	} else if session.pendingRelease != request {
+		session.mu.Unlock()
+		return false, nil
+	}
 	kind, status, tabs, idleSince := session.asset.Kind, session.status, len(session.tabs), session.idleSince
 	transport := session.transport
 	session.mu.Unlock()
@@ -938,14 +951,14 @@ func (m *Manager) releaseIdle(ctx context.Context, session *Session, keepDurable
 			return false, nil
 		}
 		if running := transport.helperRun(); running != nil {
-			m.releaseAfterHelperRun(session, running)
+			m.releaseAfterHelperRun(session, running, request)
 			return false, nil
 		}
 		if m.holdsDurable(ctx, session) {
 			return false, nil
 		}
 		guard = func(session *Session) bool {
-			return session.status == StatusConnected && len(session.tabs) == 0 && session.durableOpening == 0 &&
+			return session.pendingRelease == request && session.status == StatusConnected && len(session.tabs) == 0 && session.durableOpening == 0 &&
 				session.idleSince.Equal(idleSince) && transport.helperRun() == nil
 		}
 	} else {
@@ -974,48 +987,31 @@ func (m *Manager) releaseIdle(ctx context.Context, session *Session, keepDurable
 	return true, err
 }
 
-// releaseRequest is one waiting release; its address tells requests apart, so it must not have size zero.
+// releaseRequest is one release that has not disconnected yet; its address tells requests apart, so it must not have size zero.
 type releaseRequest struct{ _ byte }
 
 // releaseAfterHelperRun releases session once running is closed, with every condition of a keepDurable release checked
 // again then. A session that was used meanwhile is kept.
-func (m *Manager) releaseAfterHelperRun(session *Session, running <-chan struct{}) {
-	request := new(releaseRequest)
-	session.mu.Lock()
-	session.pendingRelease = request
-	session.mu.Unlock()
+func (m *Manager) releaseAfterHelperRun(session *Session, running <-chan struct{}, request *releaseRequest) {
 	m.startGoroutine(func() {
 		select {
 		case <-running:
 		case <-m.ctx.Done():
 			return
 		}
-		session.mu.Lock()
-		wanted := session.pendingRelease == request
-		if wanted {
-			session.pendingRelease = nil
-		}
-		session.mu.Unlock()
-		if !wanted {
-			return
-		}
-		if _, err := m.releaseIdle(m.ctx, session, true); err != nil {
+		if _, err := m.releaseIdle(m.ctx, session, true, request); err != nil {
 			m.logger.Warn("release after a helper deployment failed", "session", session.ID, "error", err)
 		}
 	})
 }
 
-// keepSession drops a release that waits for a helper deployment, because the session is used again.
-func (m *Manager) keepSession(id string) {
-	m.mu.Lock()
-	session := m.sessions[id]
-	m.mu.Unlock()
-	if session == nil {
-		return
-	}
+// keepSession drops a release that has not disconnected yet, because the session is used again. It reports whether the
+// session is still connected.
+func (m *Manager) keepSession(session *Session) bool {
 	session.mu.Lock()
+	defer session.mu.Unlock()
 	session.pendingRelease = nil
-	session.mu.Unlock()
+	return !session.closed && session.status == StatusConnected
 }
 
 // defaultHelperCleanupWait is how long a connection that is no longer wanted stays open for a canceled helper

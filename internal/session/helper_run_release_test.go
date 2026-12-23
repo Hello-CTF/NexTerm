@@ -184,6 +184,121 @@ func TestASessionUsedAgainDuringADeploymentIsNotReleased(t *testing.T) {
 	}
 }
 
+// slowListingProvider holds the question which persistent terminals the host has.
+type slowListingProvider struct {
+	*listingDurableProvider
+	asked, answer chan struct{}
+}
+
+func (p *slowListingProvider) ListDurableDescriptors(context.Context) ([]base.DurableDescriptor, error) {
+	p.asked <- struct{}{}
+	<-p.answer
+	return nil, nil
+}
+
+func TestASessionUsedAgainWhileTheHostIsAskedIsNotReleased(t *testing.T) {
+	for _, afterDeployment := range []bool{true, false} {
+		for name, use := range map[string]func(*testing.T, *Manager, *Session){
+			"connect": func(t *testing.T, manager *Manager, connected *Session) {
+				if again := connectForRelease(t, manager, "reopened"); again != connected {
+					t.Error("connecting again did not reuse the session")
+				}
+			},
+			"transport": func(t *testing.T, manager *Manager, connected *Session) {
+				if _, err := manager.Transport(t.Context(), connected.ID); err != nil {
+					t.Error(err)
+				}
+			},
+		} {
+			t.Run(name+" after deployment "+strconv.FormatBool(afterDeployment), func(t *testing.T) {
+				provider := &slowListingProvider{
+					listingDurableProvider: &listingDurableProvider{fakeDurableProvider: newFakeDurableProvider()},
+					asked:                  make(chan struct{}, 1), answer: make(chan struct{}),
+				}
+				started, finish := make(chan struct{}, 1), make(chan struct{})
+				resolver := DurableResolverFunc(func(context.Context, base.Transport) (base.DurableProvider, error) {
+					started <- struct{}{}
+					<-finish
+					return provider, nil
+				})
+				manager, _ := newDeployingManager(t, resolver, Config{})
+				connected := connectDeploying(t, manager, &uploadingResolver{started: started}, "reopened")
+				connected.mu.Lock()
+				running := connected.transport.helperRun()
+				connected.mu.Unlock()
+				released := make(chan bool, 1)
+				if afterDeployment {
+					assertReleased(t, manager, connected, true, false)
+					close(finish)
+				} else {
+					close(finish)
+					<-running
+					go func() {
+						done, _ := manager.ReleaseIdleFor(WithOpenAccess(context.Background()), connected.ID, true)
+						released <- done
+					}()
+				}
+				select {
+				case <-provider.asked:
+				case <-time.After(10 * time.Second):
+					t.Fatal("the release did not ask the host")
+				}
+				use(t, manager, connected)
+				close(provider.answer)
+				if afterDeployment {
+					time.Sleep(100 * time.Millisecond)
+				} else if <-released {
+					t.Error("the release reports the reused session as released")
+				}
+				if status := connected.Info().Status; status != StatusConnected {
+					t.Fatalf("the reopened session is %s, want connected", status)
+				}
+			})
+		}
+	}
+}
+
+func TestConnectDoesNotReturnASessionReleasedMeanwhile(t *testing.T) {
+	manager := newReleaseManager(t)
+	connected := connectForRelease(t, manager, "released")
+	if !manager.keepSession(connected) {
+		t.Fatal("a connected session is reported as gone")
+	}
+	assertReleased(t, manager, connected, true, true)
+	if manager.keepSession(connected) {
+		t.Fatal("a released session is reported as still connected")
+	}
+	if again := connectForRelease(t, manager, "released"); again == connected || again.Info().Status != StatusConnected {
+		t.Fatal("connecting again returned the released session")
+	}
+}
+
+func TestAnExplicitReconnectDropsAWaitingRelease(t *testing.T) {
+	for name, reconnect := range map[string]func(*Manager, *Session) error{
+		"start": func(m *Manager, s *Session) error { return m.StartReconnect(s.ID) },
+		"wait":  func(m *Manager, s *Session) error { return m.Reconnect(context.Background(), s.ID) },
+		"once": func(m *Manager, s *Session) error {
+			return m.ReconnectOnceFor(WithOpenAccess(context.Background()), s.ID, s.Asset())
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			resolver := newUploadingResolver()
+			manager, _ := newDeployingManager(t, resolver, Config{ReconnectBackoff: []time.Duration{time.Millisecond}})
+			connected := connectDeploying(t, manager, resolver, "reconnected")
+			assertReleased(t, manager, connected, true, false)
+			if err := reconnect(manager, connected); err != nil {
+				t.Fatal(err)
+			}
+			resolver.awaitCleanup(t)
+			waitFor(t, func() bool { return connected.Info().Status == StatusConnected })
+			time.Sleep(100 * time.Millisecond)
+			if status := connected.Info().Status; status != StatusConnected {
+				t.Fatalf("the reconnected session is %s, want connected", status)
+			}
+		})
+	}
+}
+
 func TestIdleSweepKeepsASessionWhileItsHelperIsDeployed(t *testing.T) {
 	clock := newSessionTestClock()
 	resolver := newUploadingResolver()
@@ -216,7 +331,10 @@ func TestEndingAConnectionLetsACanceledDeploymentCleanUp(t *testing.T) {
 			return err
 		},
 		"reconnect": func(m *Manager, id string) error { return m.StartReconnect(id) },
-		"quit":      func(m *Manager, _ string) error { return m.Close() },
+		"reconnect once": func(m *Manager, id string) error {
+			return m.ReconnectOnceFor(WithOpenAccess(context.Background()), id, Asset{ID: "ending", Kind: KindSSH})
+		},
+		"quit": func(m *Manager, _ string) error { return m.Close() },
 	} {
 		t.Run(name, func(t *testing.T) {
 			resolver := newUploadingResolver()

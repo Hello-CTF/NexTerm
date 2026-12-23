@@ -442,8 +442,8 @@ type Session struct {
 	durableFailure       error
 	durableFailureAt     time.Time
 	durableCreateFailure error
-	// pendingRelease (guarded by mu) identifies the ReleaseIdleFor request that waits for a helper deployment to end;
-	// nil when none waits or the session was used again since.
+	// pendingRelease (guarded by mu) identifies the latest ReleaseIdleFor request that has not disconnected yet; nil
+	// when there is none or the session was used again since.
 	pendingRelease *releaseRequest
 	// helperUpdateRetrying (guarded by mu) marks a running retryWaitingHelperUpdate.
 	helperUpdateRetrying bool
