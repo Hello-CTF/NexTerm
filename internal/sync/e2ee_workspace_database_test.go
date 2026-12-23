@@ -729,8 +729,9 @@ func TestDatabaseE2EEWorkspaceConfirmSeesAnotherDecision(t *testing.T) {
 	view, reads := f.view(t), 0
 	const name = "test:another-decision"
 	if err := f.db.GORM().Callback().Query().Before("gorm:query").Register(name, func(tx *gorm.DB) {
-		// The first read belongs to the inventory of the confirmation, the second to its lock.
-		if tx.Statement.Table == "user_e2ee_workspace" {
+		// The first read of the state belongs to the inventory of the confirmation, the second to its lock. The
+		// inventory also counts the rows of the table.
+		if _, counts := tx.Statement.Dest.(*int64); !counts && tx.Statement.Table == "user_e2ee_workspace" {
 			if reads++; reads == 2 {
 				tx.AddError(tx.Session(&gorm.Session{NewDB: true}).Exec("UPDATE user_e2ee_workspace SET revision = revision + 1 WHERE user_id = ?", f.userID).Error)
 			}

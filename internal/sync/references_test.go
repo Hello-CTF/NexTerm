@@ -820,3 +820,33 @@ func TestReferencesChosenInAnOlderReleaseStay(t *testing.T) {
 		}
 	}
 }
+
+// An older release compares the time and then the hash. Only a newer time makes it take the complete copy for sure.
+func TestReferencesAreGivenBackWithANewerTime(t *testing.T) {
+	w := newReferenceWorld(t)
+	w.fill(t)
+	child := ids.New()
+	putDeviceGroup(t, w.author, child, &w.group, "child", 100)
+	w.sync(t, w.author)
+	old := newTestDevice(t)
+	w.sync(t, old)
+	w.stripAndPush(t, old, child)
+	w.sync(t, w.author)
+	var rows []store.UserSyncObject
+	if err := w.server.db.GORM().Where("id IN ?", append(append([]string{child}, w.hosts...), w.snippets...)).Find(&rows).Error; err != nil {
+		t.Fatal(err)
+	}
+	dek := mustDEK(t, w.server, "alice", "alice-pw-123")
+	for _, row := range rows {
+		kind, plaintext, err := tryOpenObject(dek, row.Blob, row.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if revision := localRevision(kind, plaintext); revision <= 100 {
+			t.Errorf("%s %s was given back with the time %d of the incomplete copy", kind, row.ID, revision)
+		}
+	}
+	if len(rows) != 2*referenceCount+1 {
+		t.Fatalf("%d objects", len(rows))
+	}
+}
