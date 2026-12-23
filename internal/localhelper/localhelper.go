@@ -682,7 +682,6 @@ func (s *Service) run() {
 			continue
 		case watchRestarted:
 			// The user restarted it onto this build: start the new one now.
-			s.setWanted(true)
 			continue
 		}
 		lived := s.config.now().Sub(readyAt)
@@ -895,11 +894,14 @@ func (s *Service) awaitRetry(ticks <-chan time.Time) bool {
 			}
 			if req.kind == requestEndUnreachable {
 				err := s.endUnreachable(req.token)
-				req.reply <- err
 				if err == nil {
-					// Its terminals ended with it: start a new helper now.
+					// Its terminals ended with it: start a new helper now. As
+					// for a retry, the failure goes before the answer.
 					s.setWanted(true)
 					s.setStatus(Status{State: StateStarting, Reason: msg.T("The local persistent terminal component is starting")}, nil)
+				}
+				req.reply <- err
+				if err == nil {
 					return true
 				}
 				continue
@@ -1015,6 +1017,12 @@ func (s *Service) watch(helper helperHandle) watchOutcome {
 					continue
 				}
 				stopped, err := s.restartWith(req.token)
+				if stopped {
+					// The stopped helper's provider goes before the answer: a
+					// terminal opened right after must wait for the new one.
+					s.setWanted(true)
+					s.setStatus(Status{State: StateStarting, Reason: msg.T("The local persistent terminal component is starting")}, nil)
+				}
 				req.reply <- err
 				if stopped {
 					return watchRestarted
