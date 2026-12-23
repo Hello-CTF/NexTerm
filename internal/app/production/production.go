@@ -590,6 +590,9 @@ func productionModules(services ProductionServices) []Module {
 	modules = append(modules, Module{Name: "biometric", RegisterCommands: func(dispatcher *ipc.Dispatcher) error {
 		return registerBiometricCommands(dispatcher, platformBiometric{}, biometricVaultState(services))
 	}})
+	modules = append(modules, Module{Name: "qr-scan", RegisterCommands: func(dispatcher *ipc.Dispatcher) error {
+		return registerQRScanCommands(dispatcher, platformQRScan{})
+	}})
 	if services.dataDir != "" {
 		diagnostics := newDiagnosticsService(services.dataDir, services.desktop)
 		modules = append(modules, Module{Name: "diagnostics", RegisterCommands: func(dispatcher *ipc.Dispatcher) error {

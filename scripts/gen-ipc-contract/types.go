@@ -75,6 +75,8 @@ var tsNameOverrides = map[string]string{
 	"github.com/Hello-CTF/NexTerm/internal/mount.RemoveArgs":                         "MountRemoveArgs",
 	"github.com/Hello-CTF/NexTerm/internal/mount.listRequest":                        "MountListRequest",
 	"github.com/Hello-CTF/NexTerm/internal/store.ForwardRuleInput":                   "ForwardRuleInput",
+	"github.com/Hello-CTF/NexTerm/internal/qrscan.Labels":                            "QrScanLabels",
+	"github.com/Hello-CTF/NexTerm/internal/qrscan.Result":                            "QrScanAnswer",
 	"github.com/Hello-CTF/NexTerm/internal/biometric.Status":                         "BiometricStatus",
 	"github.com/Hello-CTF/NexTerm/internal/update.Result":                            "UpdateResult",
 	"github.com/Hello-CTF/NexTerm/internal/update.Status":                            "UpdateStatus",

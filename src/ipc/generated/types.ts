@@ -3054,6 +3054,17 @@ export type PruneResult = {
   freedBytes: number;
 };
 
+export type QrScanAnswer = {
+  kind: string;
+  text?: string;
+};
+
+export type QrScanLabels = {
+  hint: string;
+  cancel: string;
+  unavailable: string;
+};
+
 export type QueryResult = {
   columns: string[];
   rows: unknown[][];
