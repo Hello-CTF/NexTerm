@@ -11,6 +11,7 @@ const reset = { url: "https://nexterm.example", username: "user", newPassword: "
 >[0];
 
 const account = { url: "https://nexterm.example", username: "user" };
+const item = { kind: "hosts", id: "h1", hash: "x" };
 const lost = { id: "o1", blobHash: "h1", bytes: 1 };
 
 // One entry per wrapper: how the interface calls it, the command and the fields the backend reads.
@@ -68,6 +69,18 @@ const cases: Record<keyof typeof e2eeApi, [() => unknown, string, Record<string,
     { account, confirmed: { addresses: [account] } },
   ],
   rejoin: [() => e2eeApi.rejoin(account), "sync_e2ee_rejoin", { account }],
+  workspaceStatus: [() => e2eeApi.workspaceStatus(), "sync_e2ee_workspace_status"],
+  workspaceInventory: [() => e2eeApi.workspaceInventory(), "sync_e2ee_workspace_inventory"],
+  workspaceItems: [() => e2eeApi.workspaceItems({ kind: "hosts", onlyOpen: true }), "sync_e2ee_workspace_items", { kind: "hosts", onlyOpen: true }],
+  workspaceTransfer: [() => e2eeApi.workspaceTransfer({ useServer: [item] }), "sync_e2ee_workspace_transfer", { useServer: [item] }],
+  workspaceExport: [() => e2eeApi.workspaceExport({ path: "/tmp/a.zip" }), "sync_e2ee_workspace_export", { path: "/tmp/a.zip" }],
+  workspaceGiveUp: [() => e2eeApi.workspaceGiveUp([item]), "sync_e2ee_workspace_give_up", { items: [item] }],
+  workspaceDelete: [
+    () => e2eeApi.workspaceDelete({ digest: "d", deletable: 2, lost: 1, password: "p" }),
+    "sync_e2ee_workspace_delete",
+    { digest: "d", deletable: 2, lost: 1, password: "p" },
+  ],
+  workspaceStop: [() => e2eeApi.workspaceStop(), "sync_e2ee_workspace_stop"],
 };
 
 describe("e2eeApi", () => {

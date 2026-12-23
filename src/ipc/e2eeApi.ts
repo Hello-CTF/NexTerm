@@ -1,5 +1,8 @@
 import { call } from "./commands";
-import type { E2EEAddress, E2EEDisableStartRequest, E2EEEnableStartRequest, E2EEKeptAddresses, E2EEResetPasswordRequest, E2EERestoreRequest } from "./generated/types";
+import type {
+  E2EEAddress, E2EEDisableStartRequest, E2EEEnableStartRequest, E2EEKeptAddresses, E2EEResetPasswordRequest, E2EERestoreRequest, E2EEWorkspaceDeleteRequest,
+  E2EEWorkspaceExportRequest, E2EEWorkspaceItemRef, E2EEWorkspaceItemsRequest, E2EEWorkspaceTransferRequest,
+} from "./generated/types";
 
 // The devices and the account key of an end-to-end encrypted account (internal/sync/e2ee_ipc.go). Native apps only: the
 // server refuses every one of these commands, because a browser never holds the keys. Expected failures come back as
@@ -56,4 +59,16 @@ export const e2eeApi = {
   /** Without `confirmed` it only tells which addresses lose their keys. */
   forgetEverywhere: (account: E2EEAddress, confirmed?: E2EEKeptAddresses) => call("sync_e2ee_forget_everywhere", { args: { account, confirmed } }),
   rejoin: (account: E2EEAddress) => call("sync_e2ee_rejoin", { args: { account } }),
+
+  // The readable data the server still holds for an encrypted account (internal/sync/e2ee_workspace_ipc.go). Transfer and
+  // export answer when they are done; workspaceStatus shows their progress and the one of the deletion on the server.
+  workspaceStatus: () => call("sync_e2ee_workspace_status"),
+  workspaceInventory: () => call("sync_e2ee_workspace_inventory"),
+  workspaceItems: (args: E2EEWorkspaceItemsRequest) => call("sync_e2ee_workspace_items", args),
+  workspaceTransfer: (args: E2EEWorkspaceTransferRequest = {}) => call("sync_e2ee_workspace_transfer", args),
+  workspaceExport: (args: E2EEWorkspaceExportRequest) => call("sync_e2ee_workspace_export", args),
+  workspaceGiveUp: (items: E2EEWorkspaceItemRef[]) => call("sync_e2ee_workspace_give_up", { items }),
+  /** Repeats the values of the inventory the user saw; the server refuses any other. */
+  workspaceDelete: (args: E2EEWorkspaceDeleteRequest) => call("sync_e2ee_workspace_delete", args),
+  workspaceStop: () => call("sync_e2ee_workspace_stop"),
 };
