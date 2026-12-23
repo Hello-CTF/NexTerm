@@ -269,7 +269,7 @@ func (s *Service) transferPage(ctx context.Context, a *encryptedAccount, items [
 				conflict = transferConflict(item, object, current)
 				break
 			}
-			if useServer[item.E2EEWorkspaceItemRef] && exists {
+			if useServer[item.E2EEWorkspaceItemRef] && exists && !addsQuickCommand(object) {
 				if _, differs := planTransfer(object, current, exists, false, now); differs && !transferConflict(item, object, current).AccountDeleted {
 					moved.replaced++
 				}
@@ -367,8 +367,10 @@ func planTransfer(object E2EEWorkspaceObject, current accountObject, exists, use
 		if sameContent(object.Payload, current.plaintext) {
 			return held, false
 		}
-		if merged, all, ok := mergedTransfer(object.Payload, current.plaintext, useServer, now); ok && all {
-			return localObject{object.Kind, merged}, false
+		if isListPreference(object.Payload) {
+			// The object holds one entry. It must never take the place of the whole list of the account.
+			merged, all, ok := mergedTransfer(object.Payload, current.plaintext, useServer, now)
+			return localObject{object.Kind, merged}, !ok || !all
 		}
 	}
 	if !useServer {
@@ -429,6 +431,9 @@ func mergedLists(server, held []byte) (theirs, ours mergeset.Set, ok bool) {
 // mergedTransfer joins a preference that is a list of entries. all is false when an entry of the server would not be in
 // the result as it is; with useServer the entries of the server win.
 func mergedTransfer(server, held []byte, useServer bool, now int64) (merged []byte, all, ok bool) {
+	if merged, all, ok = orderedTransfer(server, held, useServer, now); ok {
+		return merged, all, ok
+	}
 	theirs, ours, ok := mergedLists(server, held)
 	if !ok {
 		return nil, false, false

@@ -134,7 +134,12 @@ func workspaceListEntries(key, userID string, settings map[string]string, taken 
 		names, _ := workspaceProductionNames(settings["ai.production_environments.user."+userID])
 		return repeated(func(id string) bool { return slices.Contains(names, id) })
 	}
-	if name, found := strings.CutPrefix(key, account.PreferenceUserKeyPrefix(userID)); found && account.PreferenceKeyMerged(name) {
+	name, found := strings.CutPrefix(key, account.PreferenceUserKeyPrefix(userID))
+	if found && workspaceOrderedList(name) {
+		entries, ok := orderedListEntries(name, raw)
+		return entries, true, ok
+	}
+	if found && account.PreferenceKeyMerged(name) {
 		return merged(func(raw json.RawMessage) (mergeset.Set, bool) { return account.ParseMergedPreference(name, raw) })
 	}
 	return nil, false, true
@@ -185,15 +190,24 @@ func workspaceEntryObject(collected *localCollection, key, id string) (object E2
 	if json.Unmarshal(held.plaintext, &payload) != nil {
 		return object, false
 	}
-	set, ok := account.ParseMergedPreference(key, payload.Value)
-	if !ok {
-		return object, false
+	if workspaceOrderedList(key) {
+		entries, ok := orderedListEntries(key, payload.Value)
+		index := slices.IndexFunc(entries, func(entry workspaceListEntry) bool { return entry.id == id })
+		if !ok || index < 0 {
+			return object, false
+		}
+		payload.Value = json.RawMessage("[" + string(entries[index].raw) + "]")
+	} else {
+		set, ok := account.ParseMergedPreference(key, payload.Value)
+		if !ok {
+			return object, false
+		}
+		item, ok := set.Get(id)
+		if !ok || item.Removed {
+			return object, false
+		}
+		payload.Value = json.RawMessage(mergeset.New([]mergeset.Item{item}).JSON())
 	}
-	item, ok := set.Get(id)
-	if !ok || item.Removed {
-		return object, false
-	}
-	payload.Value = json.RawMessage(mergeset.New([]mergeset.Item{item}).JSON())
 	encoded, err := marshalObject(payload)
 	return E2EEWorkspaceObject{ID: payload.ID, Kind: KindPreference, Payload: encoded}, err == nil
 }

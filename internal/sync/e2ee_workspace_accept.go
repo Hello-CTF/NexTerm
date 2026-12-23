@@ -37,6 +37,11 @@ var workspaceHarmlessPreferences = map[string]bool{
 	"terminal.keywordHighlights":        true,
 	"explorer.hiddenAssets":             true,
 
+	// The user wrote these, like snippets and hosts, and nothing in them runs before the user chooses the entry.
+	"terminal.quickCommands":    true,
+	"explorer.connectTemplates": true,
+	"workspace.layoutTemplates": true,
+
 	// A transfer only adds environments, and each one makes the assistant ask more often.
 	account.ProductionEnvironmentsKey: true,
 
@@ -175,6 +180,11 @@ func carriesWorkspacePreference(userID, kind, itemID string, object E2EEWorkspac
 	var preference preferenceObject
 	if json.Unmarshal(object.Payload, &preference) != nil || preference.Key != key || object.ID != account.PreferenceObjectID(key) || !account.PreferenceKeySynced(key) {
 		return false
+	}
+	if workspaceOrderedList(key) {
+		entries, ok := orderedListEntries(key, preference.Value)
+		_, err := account.NormalizePreferenceValue(key, preference.Value)
+		return ok && err == nil && len(entries) == 1 && ofOrderedEntry(entries[0].id, itemID, setting)
 	}
 	if !account.PreferenceKeyMerged(key) {
 		_, err := account.NormalizePreferenceValue(key, preference.Value)

@@ -197,6 +197,9 @@ func (s *Service) itemsInAccount(ctx context.Context, refs []E2EEWorkspaceItemRe
 
 // holdsEntries reports whether the list of the account has a version of every entry in the object.
 func holdsEntries(object E2EEWorkspaceObject, current accountObject) bool {
+	if held, list := holdsOrderedEntry(object.Payload, current.plaintext); list {
+		return held
+	}
 	theirs, ours, ok := mergedLists(object.Payload, current.plaintext)
 	if !ok {
 		return current.kind == object.Kind && object.Kind != KindPreference || object.Kind == KindPreference && !isMergedPreference(object.Payload)
