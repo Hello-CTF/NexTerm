@@ -107,6 +107,16 @@ export function encryptionStateText(state: string): EncryptionStateText {
   return state === "active" ? known : { ...known, text: t("{first} {second}", { first: known.text, second: KEPT }) };
 }
 
+/** "disabled" by the request of this very device, whose copy it has not read back yet. */
+export function uncheckedStateText(): EncryptionStateText {
+  return {
+    badge: t("Turned off"),
+    tone: "amber",
+    text: t("This device turned encryption off, but it has not checked yet that the server has all the data. Sync waits until then."),
+    next: t("Ask the server again. Until then keep this device, the account key and the new recovery key."),
+  };
+}
+
 // Where the interface knows better than the backend what the user should do next. Every other reason shows the
 // backend's own message, which is written for the user as well.
 const REASONS: Record<string, string> = {

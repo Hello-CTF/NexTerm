@@ -83,6 +83,8 @@ async function changed(): Promise<void> {
   act(() => mocks.listeners.forEach((handler) => handler()));
   await advance(1000);
 }
+const fieldOf = (label: string) =>
+  dialog()!.querySelector<HTMLInputElement>(`#${CSS.escape([...dialog()!.querySelectorAll("label")].find((item) => item.textContent === label)!.htmlFor)}`)!;
 function typePassword(value: string): void {
   setInputValue(dialog()!.querySelector<HTMLInputElement>('input[autocomplete="current-password"]')!, value);
 }
@@ -290,7 +292,7 @@ describe("turning encryption on", () => {
   it.each([
     ["the command says so", { problem: problem("stopped", { state: "switching" }) }],
     ["only the connection failed", { problem: problem("offline", { message: "No connection." }) }],
-    ["the server moved meanwhile", { problem: problem("switch_moved", { message: "Changed." }) }],
+    ["the backend does not know", { problem: problem("unconfirmed", { message: "Lost." }) }],
   ])("does not claim an outcome it does not know: %s", async (_name, answer) => {
     mocks.api.enableStart.mockResolvedValue({ done: false, unreadable: [], ...answer });
     mocks.api.switchResume.mockResolvedValueOnce({ done: false, unreadable: [], problem: problem("offline", { message: "No connection." }) }).mockResolvedValue({ done: true, unreadable: [] });
@@ -352,15 +354,112 @@ describe("turning encryption on", () => {
     expect(button("Turn on encryption")).toBeDefined();
   });
 
-  it("uses the key of an attempt that was given up again", async () => {
-    mocks.api.switchStatus.mockResolvedValue({ phase: "cancelled", started: false, disable: false });
-    mocks.api.enablePrepare.mockResolvedValue({ keyKept: true });
+  it.each([
+    ["switch_moved", "off"], ["key_stored", "off"], ["forbidden_by_operator", "off"], ["wrong_password", "off"], ["throttled", "off"], ["conflict", "off"], ["switch_busy", "off"],
+  ])("says that encryption is still off after %s", async (reason, outcome) => {
+    mocks.api.enableStart.mockResolvedValue({ done: false, unreadable: [], problem: problem(reason, { message: "Backend text." }) });
+    await mountCard(undefined);
+    await toConfirm();
+    typePassword("secret");
+    await tick("I have the account key in a safe place");
+    await press("Turn on encryption");
+    expect(text()).toContain("Backend text.");
+    expect(document.querySelector("[data-outcome]")!.getAttribute("data-outcome")).toBe(outcome);
+    // After switch_moved and conflict the attempt is open on the server and goes on with the confirmed key.
+    expect(button(reason === "switch_moved" || reason === "conflict" ? "Try again" : "Turn on encryption")).toBeDefined();
+  });
+
+  it("says that encryption is on when another device was faster", async () => {
+    mocks.api.enableCheck.mockResolvedValue({ ...CHECK, problem: problem("already_on", { message: "Already on." }) });
+    await mountCard(undefined);
+    await press("Turn on end-to-end encryption…");
+    await press("Check this account");
+    expect(document.querySelector('[data-outcome="on"]')).not.toBeNull();
+    expect(text()).toContain("this device needs an approval");
+    expect(button("Continue")).toBeUndefined();
+  });
+
+  it("goes on with a stored key instead of a second one", async () => {
+    mocks.api.enablePrepare.mockResolvedValue({ problem: problem("key_stored") });
     await mountCard(undefined);
     await press("Turn on end-to-end encryption…");
     await press("Check this account");
     await press("Continue");
     await press("Create the account key");
-    expect(text()).toContain("its account key is used again");
+    expect(text()).toContain("the account key you saved in the earlier attempt");
+  });
+
+  it("asks once for the account key of an attempt that was given up", async () => {
+    mocks.api.switchStatus.mockResolvedValue({ phase: "cancelled", started: true, disable: false, unconfirmed: false, elsewhere: false });
+    mocks.api.enableStart.mockResolvedValueOnce({ done: false, unreadable: [], problem: problem("wrong_key") }).mockResolvedValue({ done: false, unreadable: [], problem: problem("wrong_password") });
+    await mountCard(undefined);
+    expect(text()).toContain("the server may still carry out that request");
+    await press("Turn on end-to-end encryption…");
+    await press("Check this account");
+    await press("Continue");
+    expect(mocks.api.enablePrepare).not.toHaveBeenCalled();
+    const typeKey = () => setInputValue(fieldOf("Account key of the earlier attempt"), KEY);
+    typePassword("secret");
+    await tick("I have the account key in a safe place");
+    expect(blocked("Turn on encryption")).toBe(true);
+    typeKey();
+    await press("Turn on encryption");
+    expect(mocks.api.enableStart).toHaveBeenLastCalledWith({ password: "secret", accountKey: KEY, giveUp: [] });
+    expect(text()).toContain("not the account key of the earlier attempt");
+    expect(fieldOf("Account key of the earlier attempt").value).toBe("");
+    typeKey();
+    typePassword("wrong");
+    await press("Turn on encryption");
+    expect(text()).not.toContain("Account key of the earlier attempt");
+    typePassword("secret");
+    await press("Turn on encryption");
+    expect(mocks.api.enableStart).toHaveBeenLastCalledWith({ password: "secret", giveUp: [] });
+  });
+
+  it("removes the keys of a given up attempt only after a warning", async () => {
+    mocks.api.switchStatus.mockResolvedValue({ phase: "cancelled", started: true, disable: false });
+    await mountCard(undefined);
+    await press("Turn on end-to-end encryption…");
+    await press("Check this account");
+    await press("Continue");
+    await press("I no longer have it: remove the keys of the attempt…");
+    expect(text()).toContain("encrypted with keys that nobody has");
+    expect(blocked("Remove the keys")).toBe(true);
+    await tick("I no longer have the account key");
+    await press("Remove the keys");
+    expect(mocks.api.forget).toHaveBeenCalledExactlyOnceWith(ACCOUNT);
+  });
+
+  it("says what the server no longer lists, what is too large, and what a run carried over", async () => {
+    mocks.api.enableCheck.mockResolvedValue({ ...CHECK, missing: ["a", "b"], unreadable: [{ ...LOST, tooLarge: true }] });
+    mocks.api.enableStart.mockResolvedValue({ done: true, unreadable: [], copied: 7, leftOut: 2, retired: 1 });
+    await mountCard(undefined);
+    await press("Turn on end-to-end encryption…");
+    await press("Check this account");
+    expect(text()).toContain("has synced before (2)");
+    expect(text()).toContain("Too large to be carried over.");
+    await tick("o1");
+    await press("Continue");
+    await press("Create the account key");
+    await press("I have saved the key");
+    await typeBack();
+    typePassword("secret");
+    await tick("I have the account key in a safe place");
+    await press("Turn on encryption");
+    for (const part of ["Items carried over: 7", "Items left out: 2", "old runbook templates: 1"]) expect(text()).toContain(part);
+  });
+
+  it("shows the refusal of the server and the attempt of another device before any check", async () => {
+    mocks.api.switchStatus.mockResolvedValue({ phase: "", started: false, disable: false, unconfirmed: false, elsewhere: false, refusal: problem("forbidden_by_operator", { message: "Not allowed here." }) });
+    await mountCard(undefined);
+    expect(text()).toContain("Not allowed here.");
+    await press("Check again");
+    expect(button("Turn on end-to-end encryption…")).toBeDefined();
+    mocks.api.switchStatus.mockResolvedValue({ phase: "", started: false, disable: false, unconfirmed: false, elsewhere: true, mode: "enabling" });
+    await changed();
+    expect(text()).toContain("Until then encryption is off");
+    await press("End the attempt of the other device");
+    expect(mocks.api.enableCancel).toHaveBeenCalledOnce();
   });
 
   it("continues or drops an attempt left behind on this device", async () => {
@@ -468,6 +567,156 @@ describe("turning encryption off", () => {
     expect(text()).toContain("stays end-to-end encrypted");
     expect(button("Replace the account key…")).toBeDefined();
   });
+
+  const LOST_ANSWER = { phase: "", started: true, disable: true, unconfirmed: true, mode: "active", elsewhere: false };
+  const answer = (reason: string) => ({ done: false, unreadable: [], problem: problem(reason, { message: `Backend: ${reason}.` }) });
+  async function toStart(): Promise<void> {
+    await mountCard("active");
+    await toRecoveryKey();
+    await press("I have saved the key");
+    await typeBack(RECOVERY);
+    typePassword("secret");
+    await tick("I have saved the recovery key");
+  }
+  const outcome = () => document.querySelector("[data-outcome]")?.getAttribute("data-outcome");
+
+  it("does not claim that encryption is on or off while the answer is lost", async () => {
+    await toStart();
+    mocks.api.disableStart.mockResolvedValue(answer("unconfirmed"));
+    mocks.api.switchStatus.mockResolvedValue(LOST_ANSWER);
+    await press("Turn off encryption");
+    expect(text()).toContain("It is not known whether encryption is off.");
+    expect(text()).toContain("Keep the recovery key and the account key");
+    mocks.api.switchResume.mockResolvedValueOnce(answer("unconfirmed")).mockResolvedValue({ done: true, unreadable: [], copied: 0, leftOut: 0, retired: 0 });
+    await press("Ask the server again");
+    expect(text()).toContain("It is not known whether encryption is off.");
+    await press("Ask the server again");
+    expect(text()).toContain("End-to-end encryption is off.");
+    expect(mocks.api.disablePrepare).toHaveBeenCalledOnce();
+  });
+
+  it("treats a failed command as unknown when the status says so", async () => {
+    await toStart();
+    mocks.api.disableStart.mockRejectedValue(new Error("broken"));
+    mocks.api.switchStatus.mockResolvedValue(LOST_ANSWER);
+    await press("Turn off encryption");
+    expect(text()).toContain("It is not known whether encryption is off.");
+  });
+
+  it.each(["still_encrypted", "not_member", "wrong_password", "switch_busy", "throttled", "conflict", "vault_locked"])("says that encryption is still on after %s", async (reason) => {
+    await toStart();
+    mocks.api.disableStart.mockResolvedValue(answer(reason));
+    await press("Turn off encryption");
+    expect(text()).toContain(`Backend: ${reason}.`);
+    expect(outcome()).toBe("on");
+  });
+
+  it.each([["switched_by_other", true], ["not_encrypted", false]])("says that encryption is off after %s", async (reason, confirm) => {
+    await toStart();
+    mocks.api.disableStart.mockResolvedValue(answer(reason));
+    await press("Turn off encryption");
+    expect(outcome()).toBe("off");
+    expect(button("Sync without encryption…") !== undefined).toBe(confirm);
+    if (!confirm) return;
+    expect(text()).toContain("Do not rely on the recovery key");
+    await press("Sync without encryption…");
+    expect(dialog()!.textContent).toContain("Sync without encryption?");
+  });
+
+  it("recommends to wait when the copy is damaged, and goes on only after an own warning", async () => {
+    await toStart();
+    mocks.api.disableStart.mockResolvedValue(answer("copy_damaged"));
+    // The backend keeps the request open until the copy was seen.
+    mocks.api.switchStatus.mockResolvedValue(LOST_ANSWER);
+    await press("Turn off encryption");
+    for (const part of ["End-to-end encryption is off, but", "false alarm", "do not remove any other device", "so do not turn it on before"]) expect(text()).toContain(part);
+    mocks.api.switchResume.mockResolvedValue(answer("unconfirmed"));
+    await press("Ask the server again");
+    expect(text()).toContain("End-to-end encryption is off, but");
+    expect(text()).toContain("The server did not answer.");
+    await press("Go on without the check…");
+    expect(text()).toContain("NexTerm does not check it again after this step");
+    expect(blocked("Go on without the check")).toBe(true);
+    await tick("data may be missing for good");
+    await press("Go on without the check");
+    expect(mocks.api.confirmDisabled).toHaveBeenCalledExactlyOnceWith(ACCOUNT);
+  });
+
+  it("deletes unencrypted changes only for the number the user agreed to", async () => {
+    const check = (unexpected: number) => ({ kinds: { host: 3 }, unreadable: [], unexpected, running: false, own: false });
+    mocks.api.disableCheck.mockResolvedValueOnce(check(2)).mockResolvedValue(check(3));
+    mocks.api.disableStart.mockResolvedValueOnce(answer("unexpected_objects")).mockResolvedValue({ done: true, unreadable: [] });
+    await mountCard("active");
+    await press("Turn off end-to-end encryption…");
+    await press("Check this account");
+    expect(blocked("Continue")).toBe(true);
+    await tick("Delete these changes (2)");
+    await press("Continue");
+    await press("I have saved the key");
+    await typeBack(RECOVERY);
+    typePassword("secret");
+    await tick("I have saved the recovery key");
+    await press("Turn off encryption");
+    expect(mocks.api.disableStart.mock.calls[0][0]).toMatchObject({ discardUnexpected: 2 });
+    expect(blocked("Continue")).toBe(true);
+    await tick("Delete these changes (3)");
+    await press("Continue");
+    typePassword("secret");
+    await press("Turn off encryption");
+    expect(mocks.api.disableStart.mock.calls[1][0]).toMatchObject({ discardUnexpected: 3 });
+  });
+
+  it("asks what became of an earlier request before it creates another recovery key", async () => {
+    mocks.api.switchStatus.mockResolvedValue(LOST_ANSWER);
+    mocks.api.switchResume.mockResolvedValue(answer("still_encrypted"));
+    await mountCard("active");
+    expect(text()).toContain("It is not known whether encryption is off");
+    expect(button("Continue…")).toBeUndefined();
+    mocks.api.switchStatus.mockResolvedValue({ ...LOST_ANSWER, unconfirmed: false });
+    await press("Ask the server again");
+    expect(mocks.api.switchResume).toHaveBeenCalledOnce();
+    expect(outcome()).toBe("on");
+    expect(button("Check again")).toBeDefined();
+    expect(mocks.api.disablePrepare).not.toHaveBeenCalled();
+  });
+
+  it("says that cancelling came too late", async () => {
+    mocks.api.switchStatus.mockResolvedValue(LOST_ANSWER);
+    mocks.api.disableCancel.mockResolvedValue({ off: true, cancelled: false, entryValid: false });
+    await mountCard("active");
+    await press("Keep encryption on");
+    expect(text()).toContain("End-to-end encryption is off.");
+    expect(text()).not.toContain("stays end-to-end encrypted");
+  });
+
+  it("does not know the outcome when cancelling gets no answer either", async () => {
+    mocks.api.switchStatus.mockResolvedValue(LOST_ANSWER);
+    mocks.api.disableCancel.mockResolvedValue({ off: false, cancelled: false, entryValid: false, problem: problem("unconfirmed") });
+    await mountCard("active");
+    await press("Keep encryption on");
+    expect(text()).toContain("It is not known whether encryption is off.");
+  });
+
+  it("tells every device that another one is turning encryption off", async () => {
+    mocks.api.switchStatus.mockResolvedValue({ phase: "", started: false, disable: false, unconfirmed: false, elsewhere: true, mode: "disabling" });
+    await mountCard("active", { encryptionEnding: true });
+    expect(text()).toContain("Encryption is still on, but your changes are not being sent.");
+    expect(button("Turn off end-to-end encryption…")).toBeUndefined();
+    await press("Keep encryption on");
+    expect(mocks.api.disableCancel).toHaveBeenCalledOnce();
+    expect(text()).toContain("stays end-to-end encrypted");
+  });
+
+  it("reads the copy back before it offers to confirm the own request", async () => {
+    mocks.api.switchStatus.mockResolvedValue(LOST_ANSWER);
+    mocks.api.switchResume.mockResolvedValue({ done: true, unreadable: [], copied: 0, leftOut: 0, retired: 0 });
+    await mountCard("disabled");
+    expect(text()).toContain("it has not checked yet that the server has all the data");
+    expect(button("I turned it off: sync without encryption…")).toBeUndefined();
+    await press("Ask the server again");
+    expect(mocks.api.switchResume).toHaveBeenCalledOnce();
+    expect(text()).toContain("End-to-end encryption is off.");
+  });
 });
 
 describe("decisions about a stopped account", () => {
@@ -574,12 +823,31 @@ describe("decisions about a stopped account", () => {
     mocks.api.switchResume.mockResolvedValue({ done: false, unreadable: [], problem: problem("stopped", { state: "switching" }) });
     await mountCard("switching");
     await press("Continue…");
-    await press("Ask the server and continue");
+    await press("Ask the server again");
     expect(text()).toContain("has not answered this clearly yet");
     await press("Give up…");
     expect(blocked("Give up")).toBe(true);
     await tick("sends readable data to the server again");
     await press("Give up");
     expect(mocks.api.switchGiveUp).toHaveBeenCalledOnce();
+  });
+
+  it("says that encryption is off when the lost switch did not happen", async () => {
+    mocks.api.switchResume.mockResolvedValue({ done: false, unreadable: [], problem: problem("switch_moved", { message: "Nothing was switched." }) });
+    await mountCard("switching");
+    await press("Continue…");
+    await press("Ask the server again");
+    expect(text()).toContain("Nothing was switched.");
+    expect(document.querySelector('[data-outcome="off"]')).not.toBeNull();
+    expect(button("Give up…")).toBeUndefined();
+  });
+
+  it("shows the strong warning when a confirmation finds a damaged copy", async () => {
+    mocks.api.confirmDisabled.mockResolvedValue({ problem: problem("copy_damaged") });
+    await mountCard("disabled");
+    await press("I turned it off: sync without encryption…");
+    await tick("I turned encryption off myself");
+    await press("Sync without encryption");
+    expect(text()).toContain("NexTerm does not check it again after this step");
   });
 });

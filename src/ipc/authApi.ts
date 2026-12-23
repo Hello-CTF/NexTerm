@@ -413,8 +413,9 @@ export const adminApi = {
   disableUser: (id: string) =>
     request<{ ok: boolean }>("POST", `/admin/users/${encodeURIComponent(id)}/disable`, {}, { csrf: true }),
 
+  // encrypted_data_kept: the account is end-to-end encrypted, so its data was not deleted. Older servers leave it out.
   resetUser: (id: string) =>
-    request<{ ok: boolean }>("POST", `/admin/users/${encodeURIComponent(id)}/reset`, {}, { csrf: true }),
+    request<{ ok: boolean; encrypted_data_kept?: boolean }>("POST", `/admin/users/${encodeURIComponent(id)}/reset`, {}, { csrf: true }),
 
   // Irreversibly deletes the account and all of its server-side data; warnings lists cleanup steps that did not finish.
   deleteUser: (id: string) =>

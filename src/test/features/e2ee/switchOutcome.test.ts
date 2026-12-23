@@ -1,0 +1,36 @@
+import { describe, expect, it } from "vitest";
+import type { E2EEProblem, E2EESwitchStatus } from "../../../ipc/generated/types";
+import { switchOutcome } from "../../../features/e2ee/switchOutcome";
+
+const problem = (reason: string): E2EEProblem => ({ reason, message: "" });
+const status = (more: Partial<E2EESwitchStatus> = {}): E2EESwitchStatus => ({ phase: "", started: false, disable: false, unconfirmed: false, elsewhere: false, ...more });
+
+describe("switchOutcome", () => {
+  it.each(["already_on", "unexpected_objects", "still_encrypted", "not_member"])("knows that %s means on", (reason) => {
+    for (const disable of [true, false]) expect(switchOutcome(disable, problem(reason), status(), true)).toBe("on");
+  });
+
+  it.each(["switched_by_other", "copy_damaged", "not_encrypted"])("knows that %s means off although the request stays open", (reason) => {
+    expect(switchOutcome(true, problem(reason), status({ unconfirmed: true, mode: "active" }), true)).toBe("off");
+  });
+
+  it.each(["key_stored", "account_key_needed", "switch_moved", "forbidden_by_operator", "key_not_prepared", "key_not_confirmed"])("knows that %s means still off", (reason) => {
+    expect(switchOutcome(false, problem(reason), null, true)).toBe("off");
+  });
+
+  it("follows the status for every other reason", () => {
+    expect(switchOutcome(false, problem("throttled"), status({ unconfirmed: true }), true)).toBe("unknown");
+    expect(switchOutcome(false, null, status({ phase: "switching" }), false)).toBe("unknown");
+    expect(switchOutcome(false, problem("conflict"), status({ mode: "active" }), true)).toBe("on");
+    expect(switchOutcome(true, problem("conflict"), status({ mode: "ordinary" }), true)).toBe("off");
+    expect(switchOutcome(true, problem("conflict"), status(), true)).toBe("on");
+    expect(switchOutcome(false, problem("conflict"), status(), true)).toBe("off");
+  });
+
+  it("leaves the outcome open only for a request that may have been sent", () => {
+    for (const last of [null, problem("offline"), problem("unconfirmed")]) expect(switchOutcome(true, last, null, true)).toBe("unknown");
+    expect(switchOutcome(true, null, null, false)).toBe("on");
+    expect(switchOutcome(false, problem("offline"), null, false)).toBe("off");
+    expect(switchOutcome(false, problem("wrong_password"), null, true)).toBe("off");
+  });
+});

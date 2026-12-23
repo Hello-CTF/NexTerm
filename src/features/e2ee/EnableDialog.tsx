@@ -1,23 +1,29 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { e2eeApi } from "../../ipc/e2eeApi";
 import type { E2EEEnableCheckResult, E2EEProblem, E2EEUnreadable } from "../../ipc/generated/types";
 import { disabledReasonProps } from "../../app/disabledReason";
 import { useScreenProtect } from "../../app/screenProtect";
 import { describeError } from "../../ui/errorText";
+import { SecretInput } from "../../ui/SecretInput";
 import { t } from "../../i18n";
 import { E2eeDialog } from "./E2eeDialog";
 import { deviceNameRequired, problemText, suggestedDeviceName } from "./e2eeText";
 import { AccountKeyCopy, TypeBack } from "./NewAccountKey";
 import { DeviceNameField, Notice, ProblemNotice, useGuardedPress } from "./parts";
-import { KindCounts, SignInAgain, SwitchProgress, UnreadableChoices, unreadableKey, useSwitchProgress } from "./switchParts";
+import { switchOutcome, type Outcome } from "./switchOutcome";
+import { CopiedCounts, KindCounts, OutcomeLine, SignInAgain, SwitchProgress, UnreadableChoices, unreadableKey, useSwitchProgress } from "./switchParts";
 
-type Step = "about" | "check" | "name" | "key" | "type" | "confirm" | "run" | "done" | "stopped" | "watch" | "unknown";
+type Step = "about" | "check" | "name" | "key" | "type" | "confirm" | "run" | "done" | "stopped" | "watch" | "unknown" | "already";
 
 /** Reasons nothing on this device can change; the card shows them instead of its button. */
 const REFUSED = new Set(["forbidden_by_operator", "platform_account", "server_outdated"]);
 
 /** After these the attempt is open on the server, so the next try goes on without the password. */
 const OPEN_ATTEMPT = new Set(["unreadable_objects", "conflict", "switch_moved"]);
+/** About the account key of an attempt that was given up. */
+const KEY_REASONS = new Set(["account_key_needed", "invalid_key", "wrong_key"]);
+
+type SwitchResult = Awaited<ReturnType<typeof e2eeApi.enableStart>>;
 
 /** What changes, in plain words. Nothing has happened yet. */
 function About() {
@@ -49,10 +55,12 @@ function About() {
  * Turns encryption on: explain, check, show and confirm the account key, ask for the password, copy, switch. Until the
  * switch the account stays an ordinary one and syncs as before.
  */
-export function EnableDialog({ account, onRefused, onClose }: {
+export function EnableDialog({ account, onRefused, onForget, onClose }: {
   account: string;
   /** The server does not allow it for a reason that stays. */
   onRefused: (text: string) => void;
+  /** The user no longer has the account key of the given up attempt. */
+  onForget: () => void;
   onClose: () => void;
 }) {
   const [step, setStep] = useState<Step>("about");
@@ -66,6 +74,13 @@ export function EnableDialog({ account, onRefused, onClose }: {
   const [earlier, setEarlier] = useState<"prepared" | "kept" | null>(null);
   // The stored key was typed back in this window, so there is no need to speak of an earlier attempt.
   const [provedHere, setProvedHere] = useState(false);
+  // The server may still carry out the request of a given up attempt, so its stored keys are used again. Without the
+  // account key nobody could recover the account then: the backend asks for it once.
+  const [typedKey, setTypedKey] = useState("");
+  const [keyKnown, setKeyKnown] = useState(false);
+  const [outcome, setOutcome] = useState<Outcome>("off");
+  const [result, setResult] = useState<SwitchResult | null>(null);
+  const keyId = useId();
   const [label, setLabel] = useState(suggestedDeviceName);
   const [key, setKey] = useState<{ id: string; text: string; ask: number[] } | null>(null);
   const [wrong, setWrong] = useState(false);
@@ -78,7 +93,7 @@ export function EnableDialog({ account, onRefused, onClose }: {
   const [busy, setBusy] = useState(false);
   const [stopping, setStopping] = useState(false);
   const live = useRef(true);
-  useScreenProtect(key !== null);
+  useScreenProtect(key !== null || typedKey !== "");
   useEffect(() => {
     live.current = true;
     return () => {
@@ -111,8 +126,14 @@ export function EnableDialog({ account, onRefused, onClose }: {
     const status = await ask(() => e2eeApi.switchStatus());
     if (!status) return;
     if (status.progress) return setStep("watch");
+    if (status.unconfirmed || status.phase === "switching") return setStep("unknown");
     setEarlier(status.phase === "prepared" ? "prepared" : status.phase === "cancelled" ? "kept" : null);
     const result = await ask(() => e2eeApi.enableCheck());
+    if (!result || result.problem) {
+      const next = await landing(result?.problem ?? null, false);
+      if (!live.current) return;
+      if (next) return setStep(next);
+    }
     if (!result) return;
     setChecked(result);
     setUnreadable(result.unreadable);
@@ -130,7 +151,17 @@ export function EnableDialog({ account, onRefused, onClose }: {
       return setStep("confirm");
     }
     const result = await ask(() => e2eeApi.enablePrepare(label.trim() || undefined));
-    if (!result || result.problem) return;
+    if (result?.problem?.reason === "key_stored") {
+      setProblem(null);
+      setEarlier("prepared");
+      setSaved(false);
+      return setStep("confirm");
+    }
+    if (!result || result.problem) {
+      const next = await landing(result?.problem ?? null, false);
+      if (next && live.current) setStep(next);
+      return;
+    }
     setSaved(false); // The tick was about another key.
     if (result.keyKept) {
       setEarlier("kept");
@@ -172,28 +203,32 @@ export function EnableDialog({ account, onRefused, onClose }: {
     }
   };
 
-  /**
-   * After a failure: whether the server may have switched all the same. The error alone does not tell, because the
-   * connection can also break after the request. Only a command that names its refusal is believed without the status.
-   */
-  const outcomeOpen = async (last: E2EEProblem | null): Promise<boolean> => {
+  /** After a failure: notes whether encryption is on, and returns the step for an account that is not simply unchanged. */
+  const landing = async (last: E2EEProblem | null, sent: boolean): Promise<Step | null> => {
     const status = await e2eeApi.switchStatus().catch(() => null);
-    if (!live.current) return true;
-    const open = status ? status.phase === "switching" : !last || last.reason === "offline" || last.state === "switching";
-    if (open) setStep("unknown");
-    return open;
+    const next = switchOutcome(false, last, status, sent);
+    if (live.current) setOutcome(next);
+    return next === "unknown" ? "unknown" : next === "on" ? "already" : null;
   };
 
   /** Where to go after the server was asked to switch, or asked what became of it. */
-  const settle = async (result: Awaited<ReturnType<typeof e2eeApi.enableStart>> | null) => {
+  const settle = async (answer: SwitchResult | null) => {
     if (!live.current) return;
-    if (result?.done) return setStep("done");
-    if (await outcomeOpen(result?.problem ?? null)) return;
-    const reason = result?.problem?.reason ?? "";
+    if (answer?.done) {
+      setResult(answer);
+      return setStep("done");
+    }
+    const reason = answer?.problem?.reason ?? "";
+    const next = await landing(answer?.problem ?? null, true);
+    if (!live.current) return;
+    if (next) return setStep((now) => (now === "run" || now === "unknown" ? next : now));
     setBegun(OPEN_ATTEMPT.has(reason));
-    if (reason === "unreadable_objects" && result) {
-      setUnreadable(result.unreadable);
-      setChecked((last) => last && { ...last, unreadable: result.unreadable });
+    // The backend remembers that the key was right, also when the password was not.
+    setKeyKnown((known) => (KEY_REASONS.has(reason) ? false : known || answer !== null));
+    if (reason === "account_key_needed") setEarlier("kept");
+    if (reason === "unreadable_objects" && answer) {
+      setUnreadable(answer.unreadable);
+      setChecked((last) => last && { ...last, unreadable: answer.unreadable });
       return setStep("check");
     }
     if (reason === "key_not_prepared") {
@@ -203,10 +238,15 @@ export function EnableDialog({ account, onRefused, onClose }: {
     setStep((now) => (now !== "run" && now !== "unknown" ? now : reason === "key_not_prepared" ? "name" : "confirm"));
   };
 
+  const needsKey = earlier === "kept" && !keyKnown;
   const start = async () => {
     setStep("run");
     const giveUp = unreadable.filter((item) => given.has(unreadableKey(item)));
-    const secrets = begun ? {} : { password, ...(code.trim() ? { code: code.trim() } : {}) };
+    const secrets = {
+      ...(begun ? {} : { password, ...(code.trim() ? { code: code.trim() } : {}) }),
+      ...(needsKey ? { accountKey: typedKey.trim() } : {}),
+    };
+    setTypedKey("");
     setPassword("");
     setCode("");
     await settle(await ask(() => e2eeApi.enableStart({ ...secrets, giveUp })));
@@ -219,7 +259,11 @@ export function EnableDialog({ account, onRefused, onClose }: {
       if (!live.current) return;
       setProblem(result.problem ?? null);
       setBegun(false);
-      if (result.problem) return;
+      if (result.problem) {
+        const next = await landing(result.problem, true);
+        if (next && live.current) setStep(next);
+        return;
+      }
       // Keys that may still take effect on the server stay here, and the next attempt uses them again.
       const status = await e2eeApi.switchStatus().catch(() => null);
       if (!live.current) return;
@@ -238,8 +282,6 @@ export function EnableDialog({ account, onRefused, onClose }: {
   const otherAttempt = !!checked?.running && !checked.own;
   const guarded = useGuardedPress(step);
   const named = !deviceNameRequired() || label.trim() !== "";
-  // The step itself says it.
-  const switching = step === "unknown" && problem?.reason === "stopped" && problem.state === "switching";
   const running = step === "run" || step === "watch";
   const atSwitch = progress?.step === "switching";
 
@@ -257,7 +299,7 @@ export function EnableDialog({ account, onRefused, onClose }: {
               <button
                 type="button"
                 className="nx-btn nx-btn-primary"
-                onClick={() => setStep(earlier === "prepared" || begun ? "confirm" : "name")}
+                onClick={() => setStep(earlier || begun ? "confirm" : "name")}
                 {...disabledReasonProps(allGiven && !vaultOpen, !allGiven ? t("Decide about every item in the list first.") : t("Confirm the note about this device first."))}
               >
                 {t("Continue")}
@@ -273,10 +315,10 @@ export function EnableDialog({ account, onRefused, onClose }: {
       case "type":
         return close(t("Cancel"));
       case "confirm": {
-        const ready = saved && (begun || password !== "");
+        const ready = saved && (!needsKey || typedKey.trim() !== "") && (begun || password !== "");
         return (
           <>
-            <button type="button" className="nx-btn nx-btn-primary" onClick={guarded(() => void start())} {...disabledReasonProps(ready && !busy, saved ? t("Enter the password first.") : t("Confirm the note about the account key first."))}>{begun ? t("Try again") : t("Turn on encryption")}</button>
+            <button type="button" className="nx-btn nx-btn-primary" onClick={guarded(() => void start())} {...disabledReasonProps(ready && !busy, !saved ? t("Confirm the note about the account key first.") : needsKey && !typedKey.trim() ? t("Type the account key first.") : t("Enter the password first."))}>{begun ? t("Try again") : t("Turn on encryption")}</button>
             {back("check")}
             {close(t("Later"))}
           </>
@@ -284,6 +326,8 @@ export function EnableDialog({ account, onRefused, onClose }: {
       }
       case "unknown":
         return <><button type="button" className="nx-btn nx-btn-primary" disabled={busy} onClick={guarded(() => void ask(() => e2eeApi.switchResume()).then(settle))}>{busy ? t("Working…") : t("Ask the server again")}</button>{close(t("Close"))}</>;
+      case "already":
+        return <button type="button" className="nx-btn nx-btn-primary" onClick={onClose}>{t("Close")}</button>;
       case "run":
       case "watch":
         return <button type="button" className="nx-btn nx-btn-outline" onClick={guarded(() => void stop())} {...disabledReasonProps(!stopping && !atSwitch, stopping ? t("Stopping…") : t("The switch itself cannot be stopped."))}>{stopping ? t("Stopping…") : t("Stop")}</button>;
@@ -297,19 +341,27 @@ export function EnableDialog({ account, onRefused, onClose }: {
       {problem?.reason === "key_not_prepared"
         // The usual text is about replacing a key that the account already has.
         ? <Notice tone="warning">{t("The account key of this attempt is no longer prepared on this device. Create a new one and delete your copies of the earlier one.")}</Notice>
-        : !switching && <ProblemNotice problem={step === "stopped" && problem?.reason === "cancelled" ? null : problem} error={error} />}
+                : problem?.reason === "wrong_key"
+          ? <Notice tone="warning">{t("This is not the account key of the earlier attempt. If you no longer have that key, remove the keys of the attempt below.")}</Notice>
+          : step !== "unknown" && <ProblemNotice problem={step === "stopped" && problem?.reason === "cancelled" ? null : problem} error={error} />}
+      {(problem || error) && !busy && !["run", "stopped", "unknown"].includes(step) && <OutcomeLine outcome={outcome} />}
       {step === "unknown" ? (
         <>
           <Notice tone="warning">{t("It is not known whether encryption is on. The server was asked to turn it on, but its answer did not arrive.")}</Notice>
           {busy && <SwitchProgress progress={progress} />}
           <p>{t("Keep the account key. Until this is settled, this device sends nothing. You can also close this window and continue later in the settings.")}</p>
         </>
+      ) : step === "already" ? (
+        <p>{t("If another device turned it on, this device needs an approval. Close this window; the settings show the next step.")}</p>
       ) : step === "about" ? (
         <About />
       ) : step === "check" ? (
         <>
           {busy && <SwitchProgress progress={progress} />}
           {checked && !busy && Object.keys(checked.kinds).length > 0 && <KindCounts kinds={checked.kinds} />}
+          {!!checked?.missing?.length && !busy && (
+            <Notice tone="warning">{t("The server no longer lists items that this device has synced before ({n}). If you or another device deleted them, all is well. If not, ask whoever runs the server before you continue. This device uploads its own copies again.", { n: checked.missing.length })}</Notice>
+          )}
           {otherAttempt && !busy && (
             <Notice tone="warning">
               <p>{t("Another device has started to change the encryption of this account and has not finished.")}</p>
@@ -340,13 +392,20 @@ export function EnableDialog({ account, onRefused, onClose }: {
       ) : step === "confirm" ? (
         <>
           <p>{t("NexTerm now copies the account in encrypted form and then switches it. This can take a few minutes. Keep NexTerm open and in front. Until the switch nothing changes.")}</p>
-          {earlier && (earlier === "kept" || !provedHere) && (
+          {(earlier === "kept" ? needsKey : earlier === "prepared" && !provedHere) && (
             <div className="flex flex-col items-start gap-2">
               <Notice tone="info">{earlier === "prepared"
                 ? t("This goes on with the account key you saved in the earlier attempt.")
-                : t("The earlier attempt may still take effect on the server, so its account key is used again. If you no longer have that key, replace the account key right after the switch.")}</Notice>
+                : t("The earlier attempt may still take effect on the server, so its account key is used again. Type it once more: without it nobody could recover the account.")}</Notice>
               {earlier === "prepared" && (
                 <button type="button" className="nx-btn nx-btn-ghost nx-btn-sm" disabled={busy} onClick={() => void cancelAttempt(() => { setSaved(false); setStep("name"); })}>{t("I no longer have it: create a new one")}</button>
+              )}
+              {earlier === "kept" && (
+                <>
+                  <label htmlFor={keyId}>{t("Account key of the earlier attempt")}</label>
+                  <div className="w-full"><SecretInput id={keyId} value={typedKey} disabled={busy} spellCheck={false} autoCapitalize="characters" onChange={setTypedKey} /></div>
+                  <button type="button" className="nx-btn nx-btn-ghost nx-btn-sm" disabled={busy} onClick={onForget}>{t("I no longer have it: remove the keys of the attempt…")}</button>
+                </>
               )}
             </div>
           )}
@@ -370,6 +429,7 @@ export function EnableDialog({ account, onRefused, onClose }: {
       ) : (
         <>
           <Notice tone="success">{t("End-to-end encryption is on. Only your approved devices can read your data now.")}</Notice>
+          {result && <CopiedCounts result={result} />}
           <p>{t("On each of your other devices, sign in again and choose \"Get this device approved\". Then approve it here.")}</p>
           <p>{t("Copies made before the switch can still be readable: backups and logs of the server, what AI providers received, and data on other devices. Change important passwords and keys now.")}</p>
           <p className="nx-hint">{t("What you created in the browser before stays on the server in readable form for now. NexTerm cannot delete it yet.")}</p>

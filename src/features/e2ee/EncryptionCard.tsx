@@ -13,7 +13,7 @@ import { reportSettingVisible } from "../settings/settingsIndex";
 import { DecisionDialog, FORGETTABLE, type Decision } from "./Decisions";
 import { DisableDialog } from "./DisableDialog";
 import { E2eeDialog } from "./E2eeDialog";
-import { encryptionStateText } from "./e2eeText";
+import { encryptionStateText, problemText, uncheckedStateText } from "./e2eeText";
 import { EnableDialog } from "./EnableDialog";
 import { ForgotPasswordDialog } from "./ForgotPassword";
 import { CheckKeyDialog, RemoveDeviceDialog, ReplaceKeyDialog, useChange } from "./KeyDialogs";
@@ -32,7 +32,7 @@ type Open =
   | { kind: "ask-join" };
 
 /** The windows that outlive the state they started in: the account is another kind of account when they end. */
-type Change = { kind: "enable" } | { kind: "disable"; cancel?: boolean } | { kind: "decide"; decision: Decision };
+type Change = { kind: "enable" } | { kind: "disable"; begin?: "cancel" | "resume" } | { kind: "decide"; decision: Decision };
 
 function showPasswordCard(): void {
   const card = document.querySelector<HTMLElement>('[data-setting="account-password"]');
@@ -52,7 +52,9 @@ function useAccountGeneration(userId: string | undefined): number {
   return generation;
 }
 
-/** What this device knows about an unfinished change of the encryption. It asks no server. */
+const NOTHING_KNOWN: E2EESwitchStatus = { phase: "", started: false, disable: false, unconfirmed: false, elsewhere: false };
+
+/** What is known about a change of the encryption. The backend asks the server at most once a minute. */
 function useUnfinishedSwitch(enabled: boolean, version: number): E2EESwitchStatus | null {
   const [status, setStatus] = useState<E2EESwitchStatus | null>(null);
   useEffect(() => {
@@ -60,7 +62,8 @@ function useUnfinishedSwitch(enabled: boolean, version: number): E2EESwitchStatu
     let current = true;
     e2eeApi.switchStatus().then(
       (next) => current && setStatus(next),
-      () => undefined, // The commands of the windows report errors.
+      // The windows ask again and report errors. A card that waits for this answer must not wait forever.
+      () => current && setStatus((last) => last ?? NOTHING_KNOWN),
     );
     return () => {
       current = false;
@@ -84,10 +87,12 @@ export function EncryptionCard() {
 function AccountEncryption({ status, latest, version, reload }: { status: SyncStatus | null; /** Set for a signed-in account whose kind is known. */
   latest: SyncStatus | null; version: number; reload: () => void }) {
   const ordinary = !status && latest !== null;
-  const unfinished = useUnfinishedSwitch(ordinary || status?.encryption === "active", version);
+  const unfinished = useUnfinishedSwitch(ordinary || status?.encryption === "active" || status?.encryption === "disabled", version);
   const [change, setChange] = useState<Change | null>(null);
   const [replaceKey, setReplaceKey] = useState(false);
   const [refused, setRefused] = useState("");
+  // The reason of the server is up to a minute old, so "Check again" shows the button until a check says otherwise.
+  const [recheck, setRecheck] = useState(false);
   const account = (status ?? latest)?.username ?? "";
   const close = () => {
     setChange(null);
@@ -101,25 +106,28 @@ function AccountEncryption({ status, latest, version, reload }: { status: SyncSt
           version={version}
           reload={reload}
           changing={change !== null}
-          disabling={!!unfinished?.started && unfinished.disable}
+          unfinished={unfinished}
           onChange={setChange}
         />
       ) : ordinary ? (
         <OrdinaryAccount
-          prepared={unfinished?.phase === "prepared"}
-          running={!!unfinished?.progress}
-          refused={refused}
+          unfinished={unfinished}
+          refused={refused || (!recheck && unfinished?.refusal ? problemText(unfinished.refusal) : "")}
           onEnable={() => setChange({ kind: "enable" })}
-          onRetry={() => setRefused("")}
+          onRetry={() => {
+            setRefused("");
+            setRecheck(true);
+          }}
           reload={reload}
         />
       ) : null}
-      {change?.kind === "enable" && <EnableDialog account={account} onRefused={setRefused} onClose={close} />}
+      {change?.kind === "enable" && <EnableDialog account={account} onRefused={setRefused} onForget={() => setChange({ kind: "decide", decision: "forget-attempt" })} onClose={close} />}
       {change?.kind === "disable" && (
         <DisableDialog
-          key={String(change.cancel)}
+          key={change.begin}
           account={account}
-          cancel={change.cancel}
+          begin={change.begin}
+          onDecide={(decision) => setChange({ kind: "decide", decision })}
           onReplaceKey={() => {
             close();
             setReplaceKey(true);
@@ -136,9 +144,8 @@ function AccountEncryption({ status, latest, version, reload }: { status: SyncSt
 }
 
 /** The offer to turn encryption on. It says up front that this is a preview, and the window explains the rest. */
-function OrdinaryAccount({ prepared, running, refused, onEnable, onRetry, reload }: {
-  prepared: boolean;
-  running: boolean;
+function OrdinaryAccount({ unfinished: known, refused, onEnable, onRetry, reload }: {
+  unfinished: E2EESwitchStatus | null;
   /** Why this server or account cannot do it, once known. */
   refused: string;
   onEnable: () => void;
@@ -146,7 +153,9 @@ function OrdinaryAccount({ prepared, running, refused, onEnable, onRetry, reload
   reload: () => void;
 }) {
   const change = useChange();
-  const unfinished = prepared || running;
+  const elsewhere = !!known?.elsewhere;
+  const unfinished = known?.phase === "prepared" || !!known?.progress;
+  const givenUp = known?.phase === "cancelled" && !known.progress;
   // Also when the server refuses to go on: the attempt and its keys are still there.
   const cancel = unfinished && (
     <button type="button" className="nx-btn nx-btn-ghost" disabled={change.busy} onClick={() => void change.run(() => e2eeApi.enableCancel(), reload)}>{t("Cancel the attempt")}</button>
@@ -171,11 +180,20 @@ function OrdinaryAccount({ prepared, running, refused, onEnable, onRetry, reload
         </div>
       ) : (
         <>
+          {elsewhere && (
+            <div className="mt-2">
+              <Notice tone="warning">
+                <p>{t("Another device started to turn encryption on and has not finished. Until then encryption is off, and the account syncs as before.")}</p>
+                <button type="button" className="nx-btn nx-btn-outline nx-btn-sm mt-2" disabled={change.busy} onClick={() => void change.run(() => e2eeApi.enableCancel(), reload)}>{t("End the attempt of the other device")}</button>
+              </Notice>
+            </div>
+          )}
+          {givenUp && <p className="mt-2 text-[12.5px] text-amber-300" role="status">{t("An earlier attempt was given up. Encryption is off, but the server may still carry out that request. Keep the account key of that attempt.")}</p>}
           {unfinished && <p className="mt-2 text-[12.5px] text-amber-300" role="status">{t("Turning on encryption was started here and is not finished. The account is unchanged and syncs as before.")}</p>}
           <div className="mt-2 empty:hidden"><ProblemNotice problem={change.problem} error={change.error} /></div>
           <div className="mt-3 flex flex-wrap gap-2">
             <button type="button" className="nx-btn nx-btn-outline" disabled={change.busy} onClick={onEnable}>{unfinished ? t("Continue…") : t("Turn on end-to-end encryption…")}</button>
-            {cancel}
+            {!elsewhere && cancel}
           </div>
         </>
       )}
@@ -204,18 +222,22 @@ export function BrowserEncryptionNote() {
 /** By account, for as long as the app runs: the backend has forgotten them, and the settings may be closed in between. */
 const leftoverDevices = new Map<string, readonly string[]>();
 
-function EncryptedAccount({ status, version, reload, changing, disabling, onChange }: {
+function EncryptedAccount({ status, version, reload, changing, unfinished: known, onChange }: {
   status: SyncStatus;
   version: number;
   reload: () => void;
   /** A window about the whole account is open. */
   changing: boolean;
-  /** This device started to turn encryption off and has not finished. */
-  disabling: boolean;
+  /** Null until it is read. */
+  unfinished: E2EESwitchStatus | null;
   onChange: (change: Change) => void;
 }) {
-  const state = encryptionStateText(status.encryption ?? "");
   const active = status.encryption === "active";
+  const disabling = active && !!known?.started && known.disable;
+  const elsewhere = active && known !== null && !disabling && (!!status.encryptionEnding || known.elsewhere);
+  // The request of this device took effect, and its copy was not read back yet.
+  const unchecked = status.encryption === "disabled" && !!known?.unconfirmed && known.disable;
+  const state = unchecked ? uncheckedStateText() : encryptionStateText(status.encryption ?? "");
   const [open, setOpen] = useState<Open | null>(null);
   const [unfinished, setUnfinished] = useState<{ approver: boolean } | null>(null);
   // Devices that earlier attempts with the typed key may have added, until the user has shut them out.
@@ -254,7 +276,7 @@ function EncryptedAccount({ status, version, reload, changing, disabling, onChan
   };
 
   const account = status.username ?? "";
-  const elsewhere = status.encryptionElsewhere ?? [];
+  const otherAddresses = status.encryptionElsewhere ?? [];
   return (
     <section className="nx-card" data-setting="account-encryption" data-encryption={status.encryption}>
       <div className="mb-1 flex flex-wrap items-center gap-x-2 gap-y-1.5">
@@ -270,10 +292,10 @@ function EncryptedAccount({ status, version, reload, changing, disabling, onChan
           <Notice tone="warning">{t("The server forgot that you removed a device or replaced the key. A removed device may have written to it since then.")}</Notice>
         </div>
       )}
-      {elsewhere.length > 0 && (
-        <p className="nx-hint mt-2">{t("This device also keeps keys of this account for another address, which it does not use here: {addresses}", { addresses: joinNames(elsewhere.map((item) => item.url)) })}</p>
+      {otherAddresses.length > 0 && (
+        <p className="nx-hint mt-2">{t("This device also keeps keys of this account for another address, which it does not use here: {addresses}", { addresses: joinNames(otherAddresses.map((item) => item.url)) })}</p>
       )}
-      {elsewhere.length > 0 && (
+      {otherAddresses.length > 0 && (
         <div className="mt-2 flex flex-wrap gap-2">
           <button type="button" className="nx-btn nx-btn-outline nx-btn-sm" onClick={() => onChange({ kind: "decide", decision: "rejoin" })}>{t("Use these keys here…")}</button>
           <button type="button" className="nx-btn nx-btn-ghost nx-btn-sm" onClick={() => onChange({ kind: "decide", decision: "forget-everywhere" })}>{t("Remove these keys…")}</button>
@@ -281,9 +303,19 @@ function EncryptedAccount({ status, version, reload, changing, disabling, onChan
       )}
       {disabling && (
         <div className="mt-3 flex flex-wrap items-center gap-2" role="status">
-          <span className="w-full text-[12.5px] text-amber-300">{t("Turning off encryption was started and is not finished. The account is still encrypted, and its data can be read but not changed.")}</span>
-          <button type="button" className="nx-btn nx-btn-outline nx-btn-sm" onClick={() => onChange({ kind: "disable" })}>{t("Continue…")}</button>
-          <button type="button" className="nx-btn nx-btn-outline nx-btn-sm" onClick={() => onChange({ kind: "disable", cancel: true })}>{t("Keep encryption on")}</button>
+          <span className="w-full text-[12.5px] text-amber-300">{known?.unconfirmed
+            ? t("It is not known whether encryption is off: the answer of the server was lost. Keep the recovery key and the account key.")
+            : t("Turning off encryption was started and is not finished. The account is still encrypted, and its data can be read but not changed.")}</span>
+          {known?.unconfirmed
+            ? <button type="button" className="nx-btn nx-btn-outline nx-btn-sm" onClick={() => onChange({ kind: "disable", begin: "resume" })}>{t("Ask the server again")}</button>
+            : <button type="button" className="nx-btn nx-btn-outline nx-btn-sm" onClick={() => onChange({ kind: "disable" })}>{t("Continue…")}</button>}
+          <button type="button" className="nx-btn nx-btn-outline nx-btn-sm" onClick={() => onChange({ kind: "disable", begin: "cancel" })}>{t("Keep encryption on")}</button>
+        </div>
+      )}
+      {elsewhere && (
+        <div className="mt-3 flex flex-wrap items-center gap-2" role="status">
+          <span className="w-full text-[12.5px] text-amber-300">{t("Another device started to turn encryption off. Encryption is still on, but your changes are not being sent.")}</span>
+          <button type="button" className="nx-btn nx-btn-outline nx-btn-sm" onClick={() => onChange({ kind: "disable", begin: "cancel" })}>{t("Keep encryption on")}</button>
         </div>
       )}
 
@@ -294,7 +326,13 @@ function EncryptedAccount({ status, version, reload, changing, disabling, onChan
         </div>
       )}
 
-      <StateActions state={status.encryption ?? ""} shown={!!status.encryptionServer} onDecide={(decision) => onChange({ kind: "decide", decision })} join={state.join} onJoin={() => setOpen(state.join === "ask" ? { kind: "ask-join" } : { kind: "pair", approver: false })} />
+      {unchecked && (
+        <div className="mt-3">
+          <button type="button" className="nx-btn nx-btn-primary" onClick={() => onChange({ kind: "disable", begin: "resume" })}>{t("Ask the server again")}</button>
+        </div>
+      )}
+      {/* Confirming the end of encryption is no first step while a request of this device may still need its check. */}
+      {!unchecked && (status.encryption !== "disabled" || known !== null) && <StateActions state={status.encryption ?? ""} shown={!!status.encryptionServer} onDecide={(decision) => onChange({ kind: "decide", decision })} join={state.join} onJoin={() => setOpen(state.join === "ask" ? { kind: "ask-join" } : { kind: "pair", approver: false })} />}
       {active && (
         <Devices version={version} leftover={leftover} paused={open !== null || changing} onOpen={setOpen} />
       )}
@@ -304,7 +342,7 @@ function EncryptedAccount({ status, version, reload, changing, disabling, onChan
           <p className="nx-hint">{t("What you created in the browser before encryption was turned on, such as hosts, conversations and recordings, is still on the server in readable form. NexTerm cannot show or delete it here yet.")}</p>
         </div>
       )}
-      {active && !disabling && (
+      {active && !disabling && !elsewhere && (
         <div className="mt-4 flex flex-col items-start gap-1">
           <h3 className="text-[12.5px] font-medium text-neutral-200">{t("Turn off encryption")}</h3>
           <p className="nx-hint">{t("The account becomes an ordinary one, and the server can read its data again.")}</p>

@@ -516,5 +516,10 @@ describe("AccountCard outbound connection switches", () => {
     chooseUserAction(container, "alice", "Reset");
     await flushUntil(() => mocks.ask.mock.calls.length > 0);
     expect(mocks.ask.mock.calls[0][0]).toContain("Its encrypted data and approved devices are kept");
+    mocks.ask.mockResolvedValue(true);
+    mocks.resetUser.mockResolvedValue({ ok: true, encrypted_data_kept: true });
+    chooseUserAction(container, "alice", "Reset");
+    await flushUntil(() => mocks.resetUser.mock.calls.length > 0);
+    await flushUntil(() => mocks.toast.mock.calls.some((call) => String(call[1]).includes("The encrypted data was kept.")));
   });
 });

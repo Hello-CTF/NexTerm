@@ -214,13 +214,14 @@ export function AccountCard() {
     );
     if (!ok || !stillCurrent()) return;
     try {
+      let kept = false;
       if (DESKTOP) {
         await remoteAccountApi.adminSetUserState(target.id, "reset_required");
       } else {
-        await adminApi.resetUser(target.id);
+        kept = (await adminApi.resetUser(target.id)).encrypted_data_kept === true;
       }
       if (!stillCurrent()) return;
-      pushToast("success", t("Reset \"{username}\"", { username: target.username }));
+      pushToast("success", kept ? t("Reset \"{username}\". The encrypted data was kept.", { username: target.username }) : t("Reset \"{username}\"", { username: target.username }));
       await load();
     } catch (e) {
       if (stillCurrent()) pushToast("error", describeError(e));

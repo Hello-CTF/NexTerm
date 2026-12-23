@@ -1,7 +1,7 @@
 import { useId, useState } from "react";
 import { e2eeApi } from "../../ipc/e2eeApi";
 import { logTailApi } from "../../ipc/logTailApi";
-import type { E2EESwitchProgress, E2EEUnreadable } from "../../ipc/generated/types";
+import type { E2EESwitchProgress, E2EESwitchResult, E2EEUnreadable } from "../../ipc/generated/types";
 import { usePolling } from "../../app/usePolling";
 import { announceMobileSave, pickSavePath } from "../../ui/dialogs";
 import { describeError } from "../../ui/errorText";
@@ -12,10 +12,36 @@ import { t } from "../../i18n";
 import { COMPARE_KIND_LABELS } from "../settings/syncCompareRows";
 import { Notice } from "./parts";
 import { problemText } from "./e2eeText";
+import type { Outcome } from "./switchOutcome";
 
 const RETIRED_LABELS: Record<string, string> = { runbook_template: t("Runbook template of an old version") };
 
 export const kindLabel = (kind: string) => (kind ? COMPARE_KIND_LABELS[kind] ?? RETIRED_LABELS[kind] ?? kind : t("Unreadable item"));
+
+const OUTCOMES: Record<Outcome, string> = {
+  on: t("End-to-end encryption is on for this account."),
+  off: t("End-to-end encryption is off for this account."),
+  unknown: t("It is not known whether end-to-end encryption is on for this account."),
+};
+
+/** Says after a failure where the account stands, so that nobody has to guess it from the error. */
+export function OutcomeLine({ outcome }: { outcome: Outcome }) {
+  return <p className="font-medium text-neutral-200" data-outcome={outcome}>{OUTCOMES[outcome]}</p>;
+}
+
+/** What a finished run carried over. A run that was settled later does not know it. */
+export function CopiedCounts({ result }: { result: Pick<E2EESwitchResult, "copied" | "leftOut" | "retired"> }) {
+  if (!(result.copied + result.leftOut > 0)) return null;
+  return (
+    <p className="nx-hint">
+      {joinStats([
+        t("Items carried over: {n}", { n: result.copied }),
+        ...(result.leftOut > 0 ? [t("Items left out: {n}", { n: result.leftOut })] : []),
+        ...(result.retired > 0 ? [t("Of these, old runbook templates: {n}", { n: result.retired })] : []),
+      ])}
+    </p>
+  );
+}
 
 /** Which items of an account a change concerns, by kind. */
 export function KindCounts({ kinds }: { kinds: Record<string, number> }) {
@@ -102,6 +128,7 @@ export function UnreadableChoices({ items, given, onChange }: {
                 <span className="min-w-0">
                   {t("Give up: {name}", { name: kindLabel(item.kind ?? "") })}
                   <span className="nx-hint block break-all">{joinStats([formatBytes(item.bytes), item.id])}</span>
+                  {item.tooLarge && <span className="block text-amber-300">{t("Too large to be carried over. Make it smaller on a device, let it sync and check again, or give it up.")}</span>}
                 </span>
               </label>
             </li>

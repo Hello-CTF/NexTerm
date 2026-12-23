@@ -1,3 +1,5 @@
+import { t } from "../../i18n";
+
 // summarizeAudit turns an audit record into one readable line for the list: the host or target first, then what was
 // done (tool and arguments, command, path, sign-in method and reason, administrator route and target). The full
 // payload stays in the expanded details; the line never carries the user agent or internal ids and hashes.
@@ -110,6 +112,7 @@ function detail(kind: string, p: Payload): string {
   if (AUTH_PREFIXES.some((prefix) => kind.startsWith(prefix))) {
     return values(p, ["method", "stage", "reason", "purpose", "client_ip"]).join(" · ");
   }
+  if (kind.startsWith("e2ee_switch_")) return p.disable === true ? t("Turn off encryption") : t("Turn on encryption");
   // Only ids of the session and the device; the details show them.
   if (kind.startsWith("e2ee_")) return "";
   if (kind.startsWith("admin_") || kind.startsWith("mcp_token_")) {

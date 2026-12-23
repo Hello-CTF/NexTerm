@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { syncApi } from "../../ipc/commands";
 import { e2eeApi } from "../../ipc/e2eeApi";
-import type { E2EEActionResult, E2EEAddress, E2EEKeptAddresses, E2EEUnknownObjects } from "../../ipc/generated/types";
+import type { E2EEActionResult, E2EEAddress, E2EEKeptAddresses, E2EEProblem, E2EEUnknownObjects } from "../../ipc/generated/types";
 import type { SyncStatus } from "../../ipc/types";
 import { disabledReasonProps } from "../../app/disabledReason";
 import { describeError } from "../../ui/errorText";
@@ -9,9 +9,10 @@ import { t } from "../../i18n";
 import { E2eeDialog } from "./E2eeDialog";
 import { useChange } from "./KeyDialogs";
 import { Notice, ProblemNotice, useGuardedPress } from "./parts";
-import { kindLabel, SwitchProgress, useSwitchProgress } from "./switchParts";
+import { switchOutcome, type Outcome } from "./switchOutcome";
+import { kindLabel, OutcomeLine, SwitchProgress, useSwitchProgress } from "./switchParts";
 
-export type Decision = "restored" | "disabled" | "ordinary" | "forget" | "forget-everywhere" | "rejoin" | "resume" | "give-up";
+export type Decision = "restored" | "disabled" | "ordinary" | "forget" | "forget-everywhere" | "rejoin" | "resume" | "give-up" | "damaged" | "forget-attempt";
 
 /** The states whose way out is to give up the keys on this device. */
 export const FORGETTABLE = new Set(["other_account", "unreadable_keys", "downgraded", "rollback"]);
@@ -37,13 +38,15 @@ function AccountLine({ account }: { account: E2EEAddress }) {
 }
 
 /** One question, one tick, one button. The answer counts only for the account on screen. */
-function ConfirmDialog({ title, tick, action, danger = false, done, run, children, onClose }: {
+function ConfirmDialog({ title, tick, action, danger = false, done, run, onProblem, children, onClose }: {
   title: string;
   tick: string;
   action: string;
   danger?: boolean;
   done: string;
   run: (account: E2EEAddress) => Promise<E2EEActionResult>;
+  /** Another window may explain a failure better. */
+  onProblem?: (problem: E2EEProblem) => void;
   children: ReactNode;
   onClose: () => void;
 }) {
@@ -65,7 +68,7 @@ function ConfirmDialog({ title, tick, action, danger = false, done, run, childre
           <button
             type="button"
             className={`nx-btn ${danger ? "nx-btn-danger" : "nx-btn-primary"}`}
-            onClick={guarded(() => { if (account) void change.run(() => run(account), () => setFinished(true)); })}
+            onClick={guarded(() => { if (account) void change.run(() => run(account), () => setFinished(true), async (problem) => onProblem?.(problem)); })}
             {...disabledReasonProps(sure && account !== null && !change.busy, change.busy || !account ? t("Working…") : t("Confirm the note above first."))}
           >
             {change.busy ? t("Working…") : action}
@@ -250,35 +253,47 @@ function ForgetEverywhereDialog({ onClose }: { onClose: () => void }) {
 /** Asks again what became of a switch whose answer was lost. */
 function ResumeDialog({ onGiveUp, onClose }: { onGiveUp: () => void; onClose: () => void }) {
   const change = useChange();
+  const [outcome, setOutcome] = useState<Outcome>("unknown");
   const [finished, setFinished] = useState(false);
   const progress = useSwitchProgress(change.busy);
-  const guarded = useGuardedPress(finished ? "done" : "ask");
+  const settled = finished || outcome !== "unknown";
+  const guarded = useGuardedPress(settled ? "done" : "ask");
+  const resume = () => void change.run(() => e2eeApi.switchResume(), () => setFinished(true), async (problem) => {
+    const status = await e2eeApi.switchStatus().catch(() => null);
+    if (change.live.current) setOutcome(switchOutcome(false, problem, status, true));
+  });
   return (
     <E2eeDialog
       title={t("Turning on encryption is not finished")}
-      step={finished ? "done" : "ask"}
+      step={settled ? "done" : "ask"}
       onClose={change.busy ? null : onClose}
-      footer={finished ? (
-        <button type="button" className="nx-btn nx-btn-primary" onClick={guarded(onClose)}>{t("Done")}</button>
+      footer={settled ? (
+        <button type="button" className="nx-btn nx-btn-primary" onClick={guarded(onClose)}>{finished ? t("Done") : t("Close")}</button>
       ) : (
         <>
-          <button type="button" className="nx-btn nx-btn-primary" disabled={change.busy} onClick={guarded(() => void change.run(() => e2eeApi.switchResume(), () => setFinished(true)))}>
-            {change.busy ? t("Working…") : change.problem || change.error ? t("Try again") : t("Ask the server and continue")}
+          <button type="button" className="nx-btn nx-btn-primary" disabled={change.busy} onClick={guarded(resume)}>
+            {change.busy ? t("Working…") : t("Ask the server again")}
           </button>
           <button type="button" className="nx-btn nx-btn-outline" disabled={change.busy} onClick={guarded(onGiveUp)}>{t("Give up…")}</button>
           <button type="button" className="nx-btn nx-btn-ghost" disabled={change.busy} onClick={onClose}>{t("Close")}</button>
         </>
       )}
     >
-      {!(change.problem?.reason === "stopped" && change.problem.state === "switching") && <ProblemNotice problem={change.problem} error={change.error} />}
       {finished ? (
         <Notice tone="success">{t("End-to-end encryption is on. Only your approved devices can read your data now.")}</Notice>
       ) : change.busy ? (
         <SwitchProgress progress={progress} />
+      ) : settled ? (
+        <>
+          <ProblemNotice problem={change.problem} error={change.error} />
+          <OutcomeLine outcome={outcome} />
+          <p>{t("Close this window and continue in the settings.")}</p>
+        </>
       ) : (
         <>
-          {change.problem?.reason === "stopped" && change.problem.state === "switching" && <Notice tone="warning">{t("The server has not answered this clearly yet. Try again later, or give up.")}</Notice>}
-          <p>{t("The server was asked to turn encryption on, and the answer was lost. Until it is known, this device sends nothing. Keep the account key.")}</p>
+          {change.error && <ProblemNotice error={change.error} />}
+          {(change.problem || change.error) && <Notice tone="warning">{t("The server has not answered this clearly yet. Try again later, or give up.")}</Notice>}
+          <p>{t("The server was asked to turn encryption on, and the answer was lost. It is not known whether encryption is on. Until then this device sends nothing. Keep the account key.")}</p>
         </>
       )}
     </E2eeDialog>
@@ -305,7 +320,7 @@ export function DecisionDialog({ decision, status, onDecide, onClose }: {
           tick={t("I know that this device sends readable data to the server again.")}
           action={t("Give up")}
           danger
-          done={t("This device treats the account as an ordinary one again. Keep the account key: the next attempt uses it again.")}
+          done={t("This device treats the account as an ordinary one again. Encryption is off, unless the server still carries out the earlier request. Keep the account key: the next attempt asks for it.")}
           run={() => e2eeApi.switchGiveUp()}
           onClose={onClose}
         >
@@ -320,10 +335,43 @@ export function DecisionDialog({ decision, status, onDecide, onClose }: {
           action={t("Sync without encryption")}
           danger
           done={t("This device syncs with the ordinary account now.")}
+          onProblem={(problem) => {
+            if (problem.reason === "copy_damaged") onDecide("damaged");
+          }}
           run={(account) => e2eeApi.confirmDisabled(account)}
           onClose={onClose}
         >
           <p>{t("Another device of this account turned encryption off, and its signature is valid. After you confirm, this device sends its data in a form the server can read, and removes its encryption keys for this account.")}</p>
+        </ConfirmDialog>
+      );
+    case "damaged":
+      return (
+        <ConfirmDialog
+          title={t("Sync without checking the data?")}
+          tick={t("I know that data may be missing for good and that this device removes its encryption keys.")}
+          action={t("Go on without the check")}
+          danger
+          done={t("This device syncs with the ordinary account now. Compare its data with your other devices before you delete anything.")}
+          run={(account) => e2eeApi.confirmDisabled(account)}
+          onClose={onClose}
+        >
+          <Notice tone="danger">{t("The server did not return the data this device uploaded. NexTerm does not check it again after this step. What only other devices had may be lost, and the server can read what this device sends.")}</Notice>
+          <p>{t("It is better to cancel, try again later, and keep this device, the account key and the new recovery key until then.")}</p>
+        </ConfirmDialog>
+      );
+    case "forget-attempt":
+      return (
+        <ConfirmDialog
+          title={t("Remove the keys of the given up attempt?")}
+          tick={t("I no longer have the account key of that attempt.")}
+          action={t("Remove the keys")}
+          danger
+          done={t("The keys of the earlier attempt are gone from this device. You can turn on encryption again with a new account key.")}
+          run={(account) => e2eeApi.forget(account)}
+          onClose={onClose}
+        >
+          <Notice tone="warning">{t("If the server still carries out the earlier request, the account becomes encrypted with keys that nobody has. Its data on the server could then not be read any more.")}</Notice>
+          <p className="nx-hint">{t("The data on this device is kept.")}</p>
         </ConfirmDialog>
       );
     case "ordinary":
