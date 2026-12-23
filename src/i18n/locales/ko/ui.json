@@ -5933,6 +5933,7 @@
   "Stopped containers": "중지된 컨테이너",
   "Stopped receiving file {name}": "파일 {name} 수신을 중지했습니다",
   "Stopped watching \"{name}\"": "\"{name}\" 감시를 취소했습니다",
+  "Stopped. The account is unchanged and syncs as before. Keep the account key: the next attempt uses it again.": "중지했습니다. 계정은 바뀌지 않았고 이전처럼 동기화됩니다. 계정 키를 보관하세요. 다음 시도에서 다시 사용합니다.",
   "Stopped. The account is unchanged and syncs as before. The account key you saved is not used; delete your copies of it.": "중지했습니다. 계정은 바뀌지 않았고 이전처럼 동기화됩니다. 저장한 계정 키는 사용되지 않으니 사본을 삭제하세요.",
   "Stopping": "중지하는 중",
   "Stopping takeover, waiting for the terminal to exit…": "인계를 중지하는 중, 터미널이 종료되기를 기다리는 중…",

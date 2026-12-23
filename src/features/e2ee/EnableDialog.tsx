@@ -178,7 +178,12 @@ export function EnableDialog({ account, onRefused, onClose }: {
       if (!live.current) return;
       setProblem(result.problem ?? null);
       setBegun(false);
-      if (!result.problem) setStep("stopped");
+      if (result.problem) return;
+      // Keys that may still take effect on the server stay here, and the next attempt uses them again.
+      const status = await e2eeApi.switchStatus().catch(() => null);
+      if (!live.current) return;
+      setEarlier(status?.phase === "cancelled" ? "kept" : null);
+      setStep("stopped");
     } catch (cause) {
       if (live.current) setError(describeError(cause));
     } finally {
@@ -246,7 +251,7 @@ export function EnableDialog({ account, onRefused, onClose }: {
 
   return (
     <E2eeDialog title={t("Turn on end-to-end encryption")} step={step} onClose={running || (busy && step !== "check") ? null : onClose} footer={footer()}>
-      {!switching && <ProblemNotice problem={problem} error={error} />}
+      {!switching && <ProblemNotice problem={step === "stopped" && problem?.reason === "cancelled" ? null : problem} error={error} />}
       {switching ? (
         <>
           <Notice tone="warning">{t("The server was asked to turn encryption on, but its answer did not arrive. Close this window and choose \"Continue\" in the settings to find out what happened.")}</Notice>
@@ -312,7 +317,9 @@ export function EnableDialog({ account, onRefused, onClose }: {
           <p className="nx-hint">{t("Keep NexTerm open and in front. If it closes, nothing is lost, and you can continue later.")}</p>
         </>
       ) : step === "stopped" ? (
-        <p>{t("Stopped. The account is unchanged and syncs as before. The account key you saved is not used; delete your copies of it.")}</p>
+        <p>{earlier === "kept"
+          ? t("Stopped. The account is unchanged and syncs as before. Keep the account key: the next attempt uses it again.")
+          : t("Stopped. The account is unchanged and syncs as before. The account key you saved is not used; delete your copies of it.")}</p>
       ) : (
         <>
           <Notice tone="success">{t("End-to-end encryption is on. Only your approved devices can read your data now.")}</Notice>

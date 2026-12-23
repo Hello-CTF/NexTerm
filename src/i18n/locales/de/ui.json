@@ -6009,6 +6009,7 @@
   "Stopped containers": "Gestoppte Container",
   "Stopped receiving file {name}": "Empfang der Datei {name} gestoppt",
   "Stopped watching \"{name}\"": "Überwachung von „{name}“ abgebrochen",
+  "Stopped. The account is unchanged and syncs as before. Keep the account key: the next attempt uses it again.": "Angehalten. Das Konto ist unverändert und synchronisiert wie bisher. Bewahren Sie den Kontoschlüssel auf: Der nächste Versuch verwendet ihn wieder.",
   "Stopped. The account is unchanged and syncs as before. The account key you saved is not used; delete your copies of it.": "Angehalten. Das Konto ist unverändert und synchronisiert wie bisher. Der gespeicherte Kontoschlüssel wird nicht verwendet; löschen Sie Ihre Kopien davon.",
   "Stopping": "Wird beendet",
   "Stopping takeover, waiting for the terminal to exit…": "Übernahme wird beendet, warte auf das Beenden des Terminals …",

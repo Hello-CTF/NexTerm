@@ -5933,6 +5933,7 @@
   "Stopped containers": "停止中のコンテナー",
   "Stopped receiving file {name}": "ファイル {name} の受信を停止しました",
   "Stopped watching \"{name}\"": "「{name}」の監視をキャンセルしました",
+  "Stopped. The account is unchanged and syncs as before. Keep the account key: the next attempt uses it again.": "停止しました。アカウントは変わらず、これまでどおり同期します。アカウントキーは保管しておいてください。次の試行で再び使用します。",
   "Stopped. The account is unchanged and syncs as before. The account key you saved is not used; delete your copies of it.": "停止しました。アカウントは変わらず、これまでどおり同期します。保存したアカウントキーは使用されません。コピーを削除してください。",
   "Stopping": "停止中",
   "Stopping takeover, waiting for the terminal to exit…": "引き継ぎを停止中です。ターミナルの終了を待っています…",

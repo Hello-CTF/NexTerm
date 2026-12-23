@@ -5931,6 +5931,7 @@
   "Stopped containers": "已停止的容器",
   "Stopped receiving file {name}": "檔案 {name} 已停止接收",
   "Stopped watching \"{name}\"": "已取消監看「{name}」",
+  "Stopped. The account is unchanged and syncs as before. Keep the account key: the next attempt uses it again.": "已停止。帳號沒有變化，照常同步。請保管好帳號金鑰：下次嘗試會再次使用它。",
   "Stopped. The account is unchanged and syncs as before. The account key you saved is not used; delete your copies of it.": "已停止。帳號沒有變化，照常同步。你儲存的帳號金鑰不會使用，請刪除它的副本。",
   "Stopping": "正在停止",
   "Stopping takeover, waiting for the terminal to exit…": "正在停止接管，等待終端結束…",

@@ -6071,6 +6071,7 @@
   "Stopped containers": "Остановленные контейнеры",
   "Stopped receiving file {name}": "Приём файла {name} остановлен",
   "Stopped watching \"{name}\"": "Наблюдение «{name}» отменено",
+  "Stopped. The account is unchanged and syncs as before. Keep the account key: the next attempt uses it again.": "Остановлено. Учётная запись не изменилась и синхронизируется как раньше. Сохраните ключ учётной записи: он будет использован при следующей попытке.",
   "Stopped. The account is unchanged and syncs as before. The account key you saved is not used; delete your copies of it.": "Остановлено. Учётная запись не изменилась и синхронизируется как раньше. Сохранённый ключ учётной записи не используется; удалите его копии.",
   "Stopping": "Останавливается",
   "Stopping takeover, waiting for the terminal to exit…": "Остановка управления, ожидание завершения терминала…",

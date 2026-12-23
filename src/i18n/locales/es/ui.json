@@ -6038,6 +6038,7 @@
   "Stopped containers": "Contenedores detenidos",
   "Stopped receiving file {name}": "Se detuvo la recepción del archivo {name}",
   "Stopped watching \"{name}\"": "Vigilancia de «{name}» cancelada",
+  "Stopped. The account is unchanged and syncs as before. Keep the account key: the next attempt uses it again.": "Detenido. La cuenta no ha cambiado y se sincroniza como antes. Guarde la clave de la cuenta: el próximo intento volverá a usarla.",
   "Stopped. The account is unchanged and syncs as before. The account key you saved is not used; delete your copies of it.": "Detenido. La cuenta no ha cambiado y se sincroniza como antes. La clave de la cuenta que guardó no se usa; elimine sus copias.",
   "Stopping": "Deteniendo",
   "Stopping takeover, waiting for the terminal to exit…": "Deteniendo el control; esperando a que el terminal salga…",

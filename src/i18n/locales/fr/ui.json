@@ -6042,6 +6042,7 @@
   "Stopped containers": "Conteneurs arrêtés",
   "Stopped receiving file {name}": "Réception du fichier {name} arrêtée",
   "Stopped watching \"{name}\"": "Surveillance de « {name} » annulée",
+  "Stopped. The account is unchanged and syncs as before. Keep the account key: the next attempt uses it again.": "Arrêté. Le compte est inchangé et se synchronise comme avant. Conservez la clé du compte : la prochaine tentative la réutilisera.",
   "Stopped. The account is unchanged and syncs as before. The account key you saved is not used; delete your copies of it.": "Arrêté. Le compte est inchangé et se synchronise comme avant. La clé du compte que vous avez enregistrée n'est pas utilisée ; supprimez-en les copies.",
   "Stopping": "Arrêt en cours",
   "Stopping takeover, waiting for the terminal to exit…": "Arrêt de la prise de contrôle, en attente de la fermeture du terminal…",

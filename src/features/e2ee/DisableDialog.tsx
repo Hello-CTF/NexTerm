@@ -185,7 +185,7 @@ export function DisableDialog({ account, cancel = false, onReplaceKey, onClose }
 
   return (
     <E2eeDialog title={t("Turn off end-to-end encryption")} step={step} onClose={running || stopping || (busy && step !== "check") ? null : onClose} footer={footer()}>
-      <ProblemNotice problem={problem} error={error} />
+      <ProblemNotice problem={step === "stopped" && problem?.reason === "cancelled" ? null : problem} error={error} />
       {step === "about" ? (
         <>
           <p>{t("The account becomes an ordinary one again. The server, and whoever runs it, can then read all synced data: hosts, credentials, snippets, AI settings, session records and the rest.")}</p>
