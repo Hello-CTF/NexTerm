@@ -20,13 +20,14 @@ type referenceWorld struct {
 	author            *testDevice
 	group, credential string
 	hosts, snippets   []string
+	keyless           map[string]bool // the hosts without a credential
 }
 
 const referenceCount = 12
 
 func newReferenceWorld(t *testing.T) *referenceWorld {
 	t.Helper()
-	w := &referenceWorld{server: newTestSyncServer(t), author: newTestDevice(t), group: ids.New(), credential: ids.New()}
+	w := &referenceWorld{server: newTestSyncServer(t), author: newTestDevice(t), group: ids.New(), credential: ids.New(), keyless: map[string]bool{}}
 	w.server.createUser(t, "alice", "alice-pw-123")
 	return w
 }
@@ -37,7 +38,12 @@ func (w *referenceWorld) fill(t *testing.T) {
 	putDeviceCredential(t, w.author, w.credential, "root", "s3cret", 100)
 	for index := range referenceCount {
 		host, snippet := ids.New(), ids.New()
-		putDeviceAsset(t, w.author, store.AssetRow{ID: host, GroupID: &w.group, CredID: &w.credential, Kind: "ssh", Name: fmt.Sprint("host ", index), CreatedAt: 100, UpdatedAt: 100})
+		credential := &w.credential
+		if index%2 == 1 { // only the group can be missing
+			credential = nil
+			w.keyless[host] = true
+		}
+		putDeviceAsset(t, w.author, store.AssetRow{ID: host, GroupID: &w.group, CredID: credential, Kind: "ssh", Name: fmt.Sprint("host ", index), CreatedAt: 100, UpdatedAt: 100})
 		putDeviceSnippet(t, w.author, snippet, fmt.Sprint("snippet ", index), "uptime", 100)
 		if err := w.author.db.GORM().Model(&store.SnippetRow{}).Where("id = ?", snippet).UpdateColumn("group_id", w.group).Error; err != nil {
 			t.Fatal(err)
@@ -72,7 +78,7 @@ func (w *referenceWorld) stripped(t *testing.T, device *testDevice) (local, remo
 	for _, id := range w.hosts {
 		if row, err := device.db.AssetGet(ctx, id); err != nil {
 			t.Fatal(err)
-		} else if lost(w.group, row.GroupID) || lost(w.credential, row.CredID) {
+		} else if lost(w.group, row.GroupID) || !w.keyless[id] && lost(w.credential, row.CredID) {
 			local++
 		}
 	}
@@ -96,7 +102,7 @@ func (w *referenceWorld) stripped(t *testing.T, device *testDevice) (local, remo
 		if err := json.Unmarshal(plaintext, &object); err != nil {
 			t.Fatal(err)
 		}
-		if lost(w.group, object.GroupID) || kind == KindAsset && lost(w.credential, object.CredID) {
+		if lost(w.group, object.GroupID) || kind == KindAsset && !w.keyless[id] && lost(w.credential, object.CredID) {
 			remote++
 		}
 	}
