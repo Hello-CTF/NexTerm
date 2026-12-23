@@ -3,6 +3,7 @@ import { prepareRdpTransport, remoteProxyAddress } from "./remoteSocket";
 import { RemoteEngineError, type ClientCallbacks, type ClipboardOutcome, type ClientOptions, type EngineFailure, type RemoteClient, type RemoteSecret, type ScaleMode } from "./remoteTypes";
 import { stripBuildPaths } from "./rdpFailure";
 import { drawThumbnail } from "./thumbnail";
+import { WHEEL_STEP_UNITS, WheelAccumulator } from "./wheelSteps";
 import { pasteUploadFiles } from "../terminal/imagePaste";
 import { saveRemoteFiles, type RemoteFileEntry } from "./remoteFileSave";
 import { copyText, isNativeWebKit, readText } from "../../ui/clipboard";
@@ -34,11 +35,16 @@ interface WasmSession {
 
 interface WasmInputTransaction {
   addEvent(event: unknown): void;
+  free?(): void;
 }
 
 interface WasmInputApi {
   InputTransaction: new () => WasmInputTransaction;
-  DeviceEvent: { unicodePressed(unicode: string): unknown; unicodeReleased(unicode: string): unknown };
+  DeviceEvent: {
+    unicodePressed(unicode: string): unknown;
+    unicodeReleased(unicode: string): unknown;
+    wheelRotations?(vertical: boolean, amount: number, unit: number): unknown;
+  };
 }
 
 interface FileTransferLike {
@@ -122,6 +128,9 @@ const OVERRIDE_CSS = `
   .screen-wrapper { height: auto !important; width: auto !important; overflow: visible !important; }
   .capturing-inputs { outline: none !important; }
 `;
+
+// RotationUnit.Pixel of the component, which passes the amount through unchanged.
+const ROTATION_UNIT_RDP = 0;
 
 const KEY_NAMES: Record<string, string> = {
   ControlLeft: "Control",
@@ -242,6 +251,7 @@ export class RdpClient implements RemoteClient {
   // Values that must never appear in a failure report; kept after the login secret itself is dropped.
   private redact: string[] = [];
   private readonly held = new Set<string>();
+  private readonly wheel = new WheelAccumulator();
   private releasePermissionPatch: (() => void) | null = null;
   private stopVisibilityWatch: (() => void) | null = null;
 
@@ -393,6 +403,7 @@ export class RdpClient implements RemoteClient {
                 for (const ext of provider.getBuilderExtensions()) inner.extension(ext);
               }
               const session = (await inner.connect()) as WasmSession;
+              client.guardInput(session);
               client.wasmSession = session;
               client.fileTransfer?.setSession(session);
               return session;
@@ -433,6 +444,8 @@ export class RdpClient implements RemoteClient {
         },
         { once: true },
       );
+      // Ahead of the component, which hands the browser's distances to the server as if they were RDP wheel units.
+      element.addEventListener("wheel", (event) => this.onWheel(event), { capture: true, passive: false });
       const sizer = document.createElement("div");
       const holder = document.createElement("div");
       sizer.style.cssText = "position:absolute;left:0;top:0";
@@ -455,6 +468,40 @@ export class RdpClient implements RemoteClient {
       this.observer.observe(this.stage);
       this.observer.observe(element);
     });
+  }
+
+  // The component listens to the mouse and the keyboard itself, so read-only mode is enforced where all of its input
+  // meets the session. Releasing held input is a call of its own and still works.
+  private guardInput(session: WasmSession): void {
+    const apply = session.applyInputs;
+    if (typeof apply !== "function") return;
+    session.applyInputs = (transaction) => {
+      if (this.viewOnly) {
+        transaction.free?.();
+        return;
+      }
+      apply.call(session, transaction);
+    };
+  }
+
+  private onWheel(event: WheelEvent): void {
+    const session = this.wasmSession;
+    const api = this.inputApi;
+    if (!api || typeof api.DeviceEvent.wheelRotations !== "function" || typeof session?.applyInputs !== "function") return;
+    event.stopPropagation();
+    if (this.viewOnly) return;
+    // A picture larger than the pane keeps scrolling in the pane as well; otherwise the page must not move or go back.
+    const { scrollWidth, clientWidth, scrollHeight, clientHeight } = this.stage;
+    if (scrollWidth <= clientWidth && scrollHeight <= clientHeight) event.preventDefault();
+    const turn = this.wheel.add(event);
+    if (!turn) return;
+    const amount = Math.sign(turn.steps) * WHEEL_STEP_UNITS;
+    // One notch per event: some servers count events, and an event cannot carry more than two notches.
+    for (let left = Math.abs(turn.steps); left > 0; left -= 1) {
+      const transaction = new api.InputTransaction();
+      transaction.addEvent(api.DeviceEvent.wheelRotations(turn.vertical, amount, ROTATION_UNIT_RDP));
+      session.applyInputs(transaction);
+    }
   }
 
   private canvas(): HTMLCanvasElement | null {
@@ -599,8 +646,9 @@ export class RdpClient implements RemoteClient {
   }
 
   setViewOnly(viewOnly: boolean): void {
-    this.viewOnly = viewOnly;
+    // Held keys are let go while input still reaches the session.
     if (viewOnly) this.releaseAllKeys();
+    this.viewOnly = viewOnly;
   }
 
   resize(width: number, height: number): ResizeOutcome {
