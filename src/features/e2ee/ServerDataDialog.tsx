@@ -794,7 +794,9 @@ function GiveUp({ frame, kind, undo, onBack, onDone }: { frame: Frame; kind: str
 
   const group = (title: string, all: (n: number) => string, list: readonly E2EEWorkspaceItem[]) => {
     if (list.length === 0) return null;
-    const whole = list.every((item) => given.has(itemKey(item)));
+    // What stands for a whole list is only given up by its own tick: nobody has seen its entries.
+    const wide = list.filter((item) => !isWholeList(item));
+    const whole = wide.every((item) => given.has(itemKey(item)));
     const set = (keys: readonly string[], on: boolean) => {
       const now = new Set(given);
       for (const key of keys) {
@@ -806,10 +808,10 @@ function GiveUp({ frame, kind, undo, onBack, onDone }: { frame: Frame; kind: str
     return (
       <fieldset className="flex flex-col gap-2">
         <legend className="mb-1 font-medium text-neutral-200">{title}</legend>
-        {list.length > 1 && (
+        {wide.length > 1 && (
           <label className="flex items-start gap-2">
-            <input type="checkbox" className="mt-0.5 h-4 w-4 shrink-0" disabled={busy} checked={whole} onChange={() => set(list.map(itemKey), !whole)} />
-            <span>{all(recordsOf(list))}</span>
+            <input type="checkbox" className="mt-0.5 h-4 w-4 shrink-0" disabled={busy} checked={whole} onChange={() => set(wide.map(itemKey), !whole)} />
+            <span>{all(recordsOf(wide))}</span>
           </label>
         )}
         <ul className="nx-e2ee-lost">

@@ -268,7 +268,7 @@ describe("the readable data on the server", () => {
     mocks.api.workspaceInventory.mockResolvedValue({ ...OPEN, entries: [entry("forwards", "transfer", { items: 2, open: 2 })] });
     mocks.api.workspaceItems.mockResolvedValue({ items: [
       item("1", { references: [{ kind: "hosts", id: "h", name: "web", state: "given_up" }, { kind: "credentials", id: "c", name: "key", state: "transferred" }] }),
-      item("all", { name: "", unavailable: "damaged" }),
+      item("2", { unavailable: "damaged" }), item("3", { unavailable: "damaged" }), item("all", { name: "", unavailable: "damaged" }),
     ] });
     await open();
     click(dialog().querySelector('[aria-label="Give up items: Port forwarding"]')!);
@@ -276,6 +276,8 @@ describe("the readable data on the server", () => {
     expect(text()).toContain("Refers to: Hosts: web (given up)");
     expect(text()).not.toContain("Credentials: key");
     expect(text()).toContain("This stands for the whole list");
+    await tick("that cannot be copied or saved (2)");
+    expect(button("Give up (2)")).toBeDefined();
   });
 
   it("gives up only what is ticked, and the wide tick covers only the list it names", async () => {
