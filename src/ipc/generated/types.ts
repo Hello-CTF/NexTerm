@@ -1266,6 +1266,8 @@ export type E2EEResetPasswordRequest = {
   username?: string;
   accountKey: string;
   newPassword: string;
+  insecure?: boolean | null;
+  proxy?: LinkProxyPatch | null;
 };
 
 export type E2EEResetPasswordResult = {

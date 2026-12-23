@@ -1,7 +1,6 @@
 package sync
 
 import (
-	"cmp"
 	"context"
 	"errors"
 	"math"
@@ -588,12 +587,18 @@ func (s *Service) E2EEKeyJoinCancel(ctx context.Context) (*E2EEProblem, error) {
 	}))
 }
 
-// E2EEResetPasswordRequest names the account by the saved link unless URL and Username are given.
+// E2EEResetPasswordRequest names the account by the saved link unless URL and Username are given. How to connect is saved
+// with the new password.
 type E2EEResetPasswordRequest struct {
 	URL         string `json:"url,omitempty"`
 	Username    string `json:"username,omitempty"`
 	AccountKey  string `json:"accountKey"`
 	NewPassword string `json:"newPassword"`
+	// Insecure skips the check of the server's certificate. Without it the saved choice counts, but only for the address
+	// it was made for.
+	Insecure *bool `json:"insecure,omitempty"`
+	// Proxy replaces the saved proxy, as in LinkPatch; without it the saved one is used.
+	Proxy *LinkProxyPatch `json:"proxy,omitempty"`
 }
 
 type E2EEResetPasswordResult struct {
@@ -615,7 +620,7 @@ func (s *Service) E2EEResetPassword(ctx context.Context, request E2EEResetPasswo
 		return result, err
 	}
 	request.URL, request.Username = linkURLWithScheme(request.URL), strings.TrimSpace(request.Username)
-	patch := LinkPatch{Password: &request.NewPassword}
+	patch := LinkPatch{Password: &request.NewPassword, Proxy: request.Proxy}
 	err := func() error {
 		key, err := parseTypedKey(request.AccountKey)
 		if err != nil {
@@ -629,11 +634,12 @@ func (s *Service) E2EEResetPassword(ctx context.Context, request E2EEResetPasswo
 		if _, err := s.protectSettingSecret(ctx, "probe"); err != nil {
 			return err
 		}
-		config := RemoteConfig{}
-		if secret, err := s.readLinkSecret(ctx); err == nil {
-			config = remoteConfigFromSecret(secret)
-		} else if paused, _ := vaultPauseState(err); paused || request.URL == "" || request.Username == "" {
-			return err
+		saved, err := s.readLinkSecret(ctx)
+		if err != nil {
+			if paused, _ := vaultPauseState(err); paused || request.URL == "" || request.Username == "" {
+				return err
+			}
+			saved = linkSecret{}
 		}
 		if request.URL != "" {
 			patch.URL = &request.URL
@@ -641,7 +647,18 @@ func (s *Service) E2EEResetPassword(ctx context.Context, request E2EEResetPasswo
 		if request.Username != "" {
 			patch.Username = &request.Username
 		}
-		config.URL, config.Username = cmp.Or(request.URL, config.URL), cmp.Or(request.Username, config.Username)
+		link, err := patch.apply(saved)
+		if err != nil {
+			return err
+		}
+		if request.Insecure != nil {
+			link.Insecure = *request.Insecure
+		} else if !sameAddress(link.URL, saved.URL) {
+			link.Insecure = false
+		}
+		// The address and the choice are saved together, also if the link changes meanwhile.
+		patch.URL, patch.Username, patch.Insecure = &link.URL, &link.Username, &link.Insecure
+		config := remoteConfigFromSecret(link)
 		client, err := newRemoteClient(config)
 		if err != nil {
 			return err
@@ -685,6 +702,12 @@ func (s *Service) E2EEResetPassword(ctx context.Context, request E2EEResetPasswo
 	s.engine.logger.Warn("sign-in after a password reset failed", "error", err)
 	result.Problem = passwordChanged(E2EEReasonSignInFailed, ipc.NormalizeError(err).Message)
 	return result, nil
+}
+
+func sameAddress(a, b string) bool {
+	first, err := normalizeBase(a)
+	second, otherErr := normalizeBase(b)
+	return err == nil && otherErr == nil && first == second
 }
 
 func passwordChanged(reason E2EEReason, cause string) *E2EEProblem {

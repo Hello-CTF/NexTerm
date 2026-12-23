@@ -4,9 +4,12 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"runtime"
+	"strconv"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -645,5 +648,75 @@ func TestApprovalRequestLabelIsChecked(t *testing.T) {
 	}
 	if status := create("b", "code", "", []byte("m")); status != http.StatusOK {
 		t.Errorf("no label = %d", status)
+	}
+}
+
+// Skipping the certificate check is a choice for one address: a reset sends the account key's token elsewhere only after
+// a real check or a new choice, and saves what it used.
+func TestResetPasswordConnectsAsChosen(t *testing.T) {
+	ctx := context.Background()
+	w := newApprovalWorld(t)
+	w.firstApp(t)
+	serve := func() (*httptest.Server, *atomic.Int32) {
+		resets := &atomic.Int32{}
+		server := httptest.NewTLSServer(http.HandlerFunc(func(out http.ResponseWriter, r *http.Request) {
+			if r.URL.Path == "/auth/e2ee/reset" {
+				resets.Add(1)
+			}
+			w.server.Handler().ServeHTTP(out, r)
+		}))
+		server.Config.ErrorLog = slog.NewLogLogger(slog.DiscardHandler, slog.LevelError)
+		t.Cleanup(server.Close)
+		return server, resets
+	}
+	home, homeResets := serve()
+	other, otherResets := serve()
+	app := w.app(t, "alice")
+	password, yes, no := e2eePassword, true, false
+	link := need(app.LinkSet(ctx, syncservice.LinkPatch{URL: &home.URL, Password: &password, Insecure: &yes}))
+	if link.Connect != syncservice.LinkConnectConnected {
+		t.Fatalf("link = %+v", link)
+	}
+	reset := func(address string, insecure *bool, proxy *syncservice.LinkProxyPatch, password string) syncservice.E2EEResetPasswordResult {
+		t.Helper()
+		w.server.accountThrottle.recovery, w.server.accountThrottle.login = account.NewLoginThrottle(), account.NewLoginThrottle()
+		return need(app.E2EEResetPassword(ctx, syncservice.E2EEResetPasswordRequest{
+			URL: address, AccountKey: w.key.Text(), NewPassword: password, Insecure: insecure, Proxy: proxy}))
+	}
+	refused := func(name string, result syncservice.E2EEResetPasswordResult) {
+		t.Helper()
+		saved := need(app.LinkGet(ctx))
+		if result.Reset || reasonOf(result.Problem) != "offline" || saved.URL != home.URL || !saved.Insecure {
+			t.Fatalf("%s = %+v, link %+v", name, result.Problem, saved)
+		}
+	}
+	done := func(name string, result syncservice.E2EEResetPasswordResult, address string, insecure bool) {
+		t.Helper()
+		if !result.Reset || result.Problem != nil || result.Link.Connect != syncservice.LinkConnectConnected || result.Link.URL != address || result.Link.Insecure != insecure {
+			t.Fatalf("%s = %+v, %+v", name, result.Problem, result.Link)
+		}
+	}
+	refused("another address", reset(other.URL, nil, nil, "another-password-1"))
+	refused("no skipping asked", reset("", &no, nil, "another-password-1"))
+	refused("dead proxy", reset("", nil, &syncservice.LinkProxyPatch{Type: "http", Host: "127.0.0.1", Port: 1}, "another-password-1"))
+	if homeResets.Load() != 0 || otherResets.Load() != 0 {
+		t.Fatal("a refused reset arrived")
+	}
+	done("saved address", reset(home.URL+"/", nil, nil, "another-password-1"), home.URL+"/", true)
+	done("chosen anew", reset(other.URL, &yes, nil, "another-password-2"), other.URL, true)
+	done("back to a checked address", reset(w.url, nil, nil, "another-password-3"), w.url, false)
+
+	proxied := atomic.Int32{}
+	proxy := httptest.NewServer(http.HandlerFunc(func(out http.ResponseWriter, r *http.Request) {
+		proxied.Add(1)
+		w.server.Handler().ServeHTTP(out, r)
+	}))
+	t.Cleanup(proxy.Close)
+	address := need(url.Parse(proxy.URL))
+	port := need(strconv.Atoi(address.Port()))
+	result := reset("", nil, &syncservice.LinkProxyPatch{Type: "http", Host: address.Hostname(), Port: port}, "another-password-4")
+	done("proxy", result, w.url, false)
+	if proxied.Load() < 2 || result.Link.Proxy.Port != port {
+		t.Fatalf("proxy used %d times, link %+v", proxied.Load(), result.Link)
 	}
 }
