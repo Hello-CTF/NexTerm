@@ -36,7 +36,7 @@ describe("page epoch", () => {
     let announced!: () => void;
     runtime.Call.ByName.mockImplementation(() => new Promise<void>((resolve) => { announced = resolve; }));
     const { newWailsChannel, startPage } = await import("../ipc/wails");
-    const { PAGE_EPOCH } = await import("../ipc/pageEpoch");
+    const PAGE_EPOCH = (await import("../ipc/pageEpoch")).pageEpoch();
 
     void startPage();
     const channels = [newWailsChannel(), newWailsChannel()];
@@ -47,16 +47,45 @@ describe("page epoch", () => {
     await Promise.all(channels.map((channel) => channel.ready));
 
     expect(runtime.Call.ByName.mock.calls).toEqual([[START, PAGE_EPOCH, ""]]);
-    expect(PAGE_EPOCH).toMatch(/^[a-z0-9]{16}$/);
+    expect(PAGE_EPOCH).toMatch(/^[0-9a-z]{19}$/);
     for (const channel of channels) expect(channel.id.startsWith(`page-${PAGE_EPOCH}-`)).toBe(true);
     expect(channels[0].id).not.toBe(channels[1].id);
   });
 
-  it("gives every load its own epoch", async () => {
+  it("gives every load a later epoch, also at the same time and after the clock stepped back", async () => {
     stubPage(true);
-    const first = (await import("../ipc/pageEpoch")).PAGE_EPOCH;
-    vi.resetModules();
-    expect((await import("../ipc/pageEpoch")).PAGE_EPOCH).not.toBe(first);
+    const now = vi.spyOn(Date, "now").mockReturnValue(1_800_000_000_000);
+    const load = async () => {
+      vi.resetModules();
+      return (await import("../ipc/pageEpoch")).pageEpoch().slice(0, 11);
+    };
+    const first = await load();
+    expect(parseInt(first, 36)).toBe(1_800_000_000_000_000);
+    const second = await load();
+    now.mockReturnValue(1_700_000_000_000);
+    const third = await load();
+    now.mockRestore();
+    expect(second > first).toBe(true);
+    expect(third > second).toBe(true);
+  });
+
+  it("subscribes channels when the announcement gets no answer", async () => {
+    stubPage(true);
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    runtime.Call.ByName.mockImplementation(() => new Promise(() => {}));
+    const { newWailsChannel } = await import("../ipc/wails");
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    try {
+      const { ready } = newWailsChannel();
+      while (runtime.Call.ByName.mock.calls.length === 0) await vi.dynamicImportSettled();
+      expect(runtime.Events.On).not.toHaveBeenCalled();
+      await vi.advanceTimersByTimeAsync(5000);
+      await ready;
+    } finally {
+      vi.useRealTimers();
+    }
+    expect(runtime.Events.On).toHaveBeenCalledTimes(1);
+    expect(warn).toHaveBeenCalled();
   });
 
   it("reports the reason of a reload the interface started to the next load only", async () => {

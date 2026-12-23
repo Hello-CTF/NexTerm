@@ -50,6 +50,9 @@ func (s *Service) Call(ctx context.Context, request ipc.Request) ipc.Response {
 	if s.erase.finished() {
 		return ipc.Response{Error: erasedError()}
 	}
+	if request.Channel.ID != "" {
+		s.streams.notePage(windowID(ctx.Value(application.WindowKey)), request.Channel.ID)
+	}
 	clientID := request.ClientID
 	if clientID == "" {
 		clientID = "desktop"

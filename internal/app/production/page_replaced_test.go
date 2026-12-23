@@ -371,3 +371,35 @@ func TestPageReloadEndsAQuietLogTail(t *testing.T) {
 		t.Fatal("the log tail of the replaced page still runs")
 	}
 }
+
+func TestTemporaryTerminalEndsWhenItsNewViewClosesDuringTheAttach(t *testing.T) {
+	production, factory, connected, _ := newPageTestProduction(t, session.KindLocal, time.Hour)
+	tab := openPageTestTab(t, production, connected.ID, "old")
+	manager, bridge := production.Services.Sessions, production.Services.channelBridge
+	attach := func(channelID string) {
+		if err := bridge.Bridge(channelID); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := manager.AttachTabFor(t.Context(), tab.ID, session.AttachOptions{ClientID: "client-a", ChannelID: channelID, ReplayBytes: -1}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	factory.at("old").replacePage()
+
+	// A view whose own page is replaced meanwhile must not end the terminal.
+	attach("middle")
+	factory.at("middle").replacePage()
+	bridge.attached(tab.ID, "middle")
+	if _, err := manager.Tab(tab.ID); err != nil {
+		t.Fatalf("a second reload ended the temporary terminal: %v", err)
+	}
+
+	attach("new")
+	if err := manager.DetachChannel("new"); err != nil {
+		t.Fatal(err)
+	}
+	bridge.attached(tab.ID, "new")
+	if _, err := manager.Tab(tab.ID); !errors.Is(err, session.ErrTabNotFound) {
+		t.Fatalf("temporary terminal without a view = %v, want gone", err)
+	}
+}

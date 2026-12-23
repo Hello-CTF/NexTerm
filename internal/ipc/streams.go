@@ -90,6 +90,8 @@ func NewTypedJSONStream[T any](stream JSONStream) *TypedJSONStream[T] {
 	return &TypedJSONStream[T]{stream: stream}
 }
 
+func (s *TypedJSONStream[T]) UnwrapStream() any { return s.stream }
+
 func OpenTypedJSONStream[T any](ctx context.Context, factory StreamFactory, channel ChannelRef) (*TypedJSONStream[T], error) {
 	if factory == nil {
 		return nil, ErrStreamsUnavailable
