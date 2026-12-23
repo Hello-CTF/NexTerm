@@ -48,11 +48,20 @@ type diagnosticsPathRequest struct {
 	Path string `json:"path"`
 }
 
+type diagnosticsPackRequest struct {
+	Path string `json:"path"`
+	// WithoutNames makes the archive even if the names to mask cannot be read; the user was asked.
+	WithoutNames bool `json:"withoutNames,omitempty"`
+}
+
 type diagnosticsPackDTO struct {
+	// Path is empty when nothing was packed because the names to mask could not be read.
 	Path string `json:"path"`
 	// Recording says that the capture goes on; the archive holds everything up to UntilMs.
 	Recording bool  `json:"recording"`
 	UntilMs   int64 `json:"untilMs"`
+	// NamesMissing says that the names to mask could not be read. With a path the archive was made without them.
+	NamesMissing bool `json:"namesMissing,omitempty"`
 }
 
 // diagnosticsSaveRequest copies an archive to where the user can reach it: a staged download in the browser, the app
@@ -183,7 +192,7 @@ type diagnosticsService struct {
 	revealPath func(string) error
 	activeDir  func() string
 	staged     StagedBlobResolver
-	names      func(context.Context) []logmask.Name
+	names      func(context.Context) ([]logmask.Name, error)
 }
 
 func newDiagnosticsService(dataDir string, desktop bool, staged StagedBlobResolver, database *store.Store) *diagnosticsService {
@@ -191,7 +200,7 @@ func newDiagnosticsService(dataDir string, desktop bool, staged StagedBlobResolv
 		paths:      platform.NewPaths(dataDir),
 		desktop:    desktop,
 		staged:     staged,
-		names:      func(ctx context.Context) []logmask.Name { return privateNames(ctx, database) },
+		names:      func(ctx context.Context) ([]logmask.Name, error) { return privateNames(ctx, database) },
 		openPath:   diagcapture.OpenFolder,
 		revealPath: diagcapture.RevealFile,
 		activeDir: func() string {
@@ -249,7 +258,7 @@ func diagnosticsIPCError(err error) error {
 // packError keeps the reason and says what still stands: a failed pack changes nothing.
 func (s *diagnosticsService) packError(err error, dir string) error {
 	if _, resolveErr := diagcapture.ResolveCapture(s.paths, dir); resolveErr != nil {
-		return diagnosticsIPCError(err)
+		return ipc.WrapError(ipc.CodeNotFound, msg.T("The debug record was deleted while it was being packaged"), err)
 	}
 	if active := s.activeDir(); active != "" && filepath.Base(active) == filepath.Base(dir) {
 		return ipc.WrapError(ipc.CodeIO, msg.Sprintf("Packaging failed: %s. The recording continues and the earlier archive is unchanged.", err.Error()), err)
@@ -368,15 +377,22 @@ func registerDiagnosticsCommands(dispatcher *ipc.Dispatcher, s *diagnosticsServi
 			})
 		},
 		func() error {
-			return ipc.Register(dispatcher, "diagnostics_pack", func(ctx context.Context, _ *ipc.Call, input diagnosticsPathRequest) (diagnosticsPackDTO, error) {
+			return ipc.Register(dispatcher, "diagnostics_pack", func(ctx context.Context, _ *ipc.Call, input diagnosticsPackRequest) (diagnosticsPackDTO, error) {
 				if err := s.authorize(ctx); err != nil {
 					return diagnosticsPackDTO{}, err
 				}
-				packed, err := diagcapture.Pack(ctx, s.paths, input.Path, s.names(ctx))
+				if _, err := diagcapture.ResolveCapture(s.paths, input.Path); err != nil {
+					return diagnosticsPackDTO{}, diagnosticsIPCError(err)
+				}
+				names, namesErr := namesToMask(ctx, s.names)
+				packed, err := diagcapture.Pack(ctx, s.paths, input.Path, diagcapture.Names{Known: names, Incomplete: namesErr != nil, AllowIncomplete: input.WithoutNames})
+				if errors.Is(err, diagcapture.ErrNamesIncomplete) {
+					return diagnosticsPackDTO{NamesMissing: true}, nil
+				}
 				if err != nil {
 					return diagnosticsPackDTO{}, s.packError(err, input.Path)
 				}
-				return diagnosticsPackDTO{Path: packed.Path, Recording: packed.Recording, UntilMs: packed.At.UnixMilli()}, nil
+				return diagnosticsPackDTO{Path: packed.Path, Recording: packed.Recording, UntilMs: packed.At.UnixMilli(), NamesMissing: packed.NamesMissing}, nil
 			})
 		},
 	}

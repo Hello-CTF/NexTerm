@@ -82,6 +82,7 @@ describe("DiagnosticsCard", () => {
     await flushUntil(() => hasButton("Turn on debug mode for the next launch") && !button("Turn on debug mode for the next launch").disabled);
     expect(mounted.container.querySelector('input[type="checkbox"]')).toBeNull();
     expect(text()).toContain("look through the archive before sharing it");
+    expect(text()).toContain("only the archive is fully cleaned");
 
     await act(async () => {
       button("Turn on debug mode for the next launch").click();
@@ -145,6 +146,26 @@ describe("DiagnosticsCard", () => {
     });
     await flushUntil(() => mocks.clear.mock.calls.length === 1);
     await flushUntil(() => !text().includes("History"));
+  });
+
+  it("asks before it packs without masking names that could not be read, and then says so", async () => {
+    const dir = "/logs/debug-capture/20260101T000000Z";
+    mocks.status.mockResolvedValue({ ...idle, captures: [{ name: "20260101T000000Z", path: dir, sizeBytes: 1, timeMs: 0 }] });
+    mocks.pack.mockImplementation(async (_path: string, withoutNames?: boolean) =>
+      ({ path: withoutNames ? `${dir}.zip` : "", recording: false, untilMs: 0, namesMissing: true }));
+    mounted = mount(createElement(DiagnosticsCard));
+    await flushUntil(() => text().includes("History"));
+
+    mocks.ask.mockResolvedValue(false);
+    clickButton(mounted.container, "Package");
+    await flushUntil(() => text().includes("Not packaged. Try again later."));
+    expect(mocks.pack.mock.calls).toEqual([[dir]]);
+
+    mocks.ask.mockResolvedValue(true);
+    clickButton(mounted.container, "Package");
+    await flushUntil(() => text().includes("are not masked in it"));
+    expect(mocks.pack).toHaveBeenLastCalledWith(dir, true);
+    expect(text()).toContain(`Packed 20260101T000000Z: ${dir}.zip`);
   });
 
   it("shows the active banner with folder actions and packs the running capture", async () => {

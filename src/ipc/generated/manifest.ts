@@ -813,7 +813,7 @@ export const ipcContractManifest = {
       nested: false,
       channel: false,
       stream: "none",
-      input: { go: "github.com/Hello-CTF/NexTerm/internal/app/production.diagnosticsPathRequest", ts: "DiagnosticsPathRequest" },
+      input: { go: "github.com/Hello-CTF/NexTerm/internal/app/production.diagnosticsPackRequest", ts: "DiagnosticsPackRequest" },
       output: { go: "github.com/Hello-CTF/NexTerm/internal/app/production.diagnosticsPackDTO", ts: "DiagnosticsPackDTO" },
     },
     "diagnostics_report_frontend": {
@@ -4246,7 +4246,7 @@ export interface IPCCommandTypeMap {
     output: unknown;
   };
   "diagnostics_pack": {
-    input: contractTypes.DiagnosticsPathRequest;
+    input: contractTypes.DiagnosticsPackRequest;
     output: contractTypes.DiagnosticsPackDTO;
   };
   "diagnostics_report_frontend": {

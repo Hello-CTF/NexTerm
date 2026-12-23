@@ -306,19 +306,19 @@ func TestPackRejectsOutsideRoot(t *testing.T) {
 		nested, filepath.Join(root, "missing"),
 	}
 	for _, dir := range bad {
-		if _, err := Pack(t.Context(), paths, dir, nil); err == nil {
+		if _, err := Pack(t.Context(), paths, dir, Names{}); err == nil {
 			t.Errorf("Pack(%q) should be rejected", dir)
 		}
 	}
 	if runtime.GOOS != "windows" {
 		link := filepath.Join(root, "link")
 		if err := os.Symlink(outside, link); err == nil {
-			if _, err := Pack(t.Context(), paths, link, nil); err == nil {
+			if _, err := Pack(t.Context(), paths, link, Names{}); err == nil {
 				t.Error("symlinked capture folder must be rejected")
 			}
 		}
 	}
-	archive, err := Pack(t.Context(), paths, good, nil)
+	archive, err := Pack(t.Context(), paths, good, Names{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -334,7 +334,7 @@ func TestPackRejectsOutsideRoot(t *testing.T) {
 		t.Fatalf("zip entries: %+v", zr.File)
 	}
 	// Relative names are accepted when they are a direct child.
-	if _, err := Pack(t.Context(), paths, "20260101T000000Z", nil); err != nil {
+	if _, err := Pack(t.Context(), paths, "20260101T000000Z", Names{}); err != nil {
 		t.Fatalf("relative direct child: %v", err)
 	}
 	entries, err := List(paths)

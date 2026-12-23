@@ -2031,6 +2031,7 @@
   "The database service is not configured": "Служба базы данных не настроена",
   "The deb member header is corrupted": "Заголовок элемента deb повреждён",
   "The deb package has no data.tar.xz or data.tar.gz": "В пакете deb нет ни data.tar.xz, ни data.tar.gz",
+  "The debug record was deleted while it was being packaged": "Отладочная запись была удалена во время упаковки",
   "The default SSH config file path was not found; specify it manually": "Не найден путь к файлу конфигурации SSH по умолчанию, укажите его вручную",
   "The default SSH directory path was not found; specify it manually": "Не найден путь к каталогу SSH по умолчанию, укажите его вручную",
   "The default credential %s of group %s has not been synced to this machine yet; the reference was cleared temporarily and will be restored automatically after the credential syncs": "Учётные данные по умолчанию %[2]s группы %[1]s ещё не синхронизированы на этот компьютер, ссылка временно очищена, после синхронизации учётных данных она будет восстановлена автоматически",

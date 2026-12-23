@@ -144,7 +144,10 @@ func TestPrivateNamesComeFromTheStore(t *testing.T) {
 	if err := database.Query().AssetGroupRow.WithContext(t.Context()).Create(&model.AssetGroupRow{ID: "g1", Name: "Payroll"}); err != nil {
 		t.Fatal(err)
 	}
-	names := privateNames(t.Context(), database)
+	names, err := privateNames(t.Context(), database)
+	if err != nil {
+		t.Fatal(err)
+	}
 	for _, want := range []logmask.Name{{Kind: "asset", Value: "Billing Server"}, {Kind: "host", Value: host}, {Kind: "user", Value: username}, {Kind: "group", Value: "Payroll"}} {
 		if !slices.Contains(names, want) {
 			t.Errorf("%+v is missing", want)
@@ -159,5 +162,45 @@ func TestPrivateNamesComeFromTheStore(t *testing.T) {
 	log, err := os.ReadFile(filepath.Join(session.Dir(), "app.debug.log"))
 	if err != nil || !strings.Contains(string(log), "asset is gone") || strings.Contains(string(log), "Billing") || strings.Contains(string(log), "payroll") {
 		t.Fatalf("%v: %s", err, log)
+	}
+}
+
+func TestDiagnosticsPackAsksWhenTheNamesCannotBeRead(t *testing.T) {
+	dispatcher, service := newDiagnosticsTestDispatcher(t, true)
+	session, _ := startTestCapture(t, service)
+	session.Stop()
+	database, err := store.Open(t.Context(), filepath.Join(t.TempDir(), "names.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	reads := 0
+	service.names = func(ctx context.Context) ([]logmask.Name, error) {
+		reads++
+		return privateNames(ctx, database)
+	}
+	pack := func(extra string) (packed diagnosticsPackDTO) {
+		requireStoreTestResponse(t, dispatchDiagnostics(t.Context(), dispatcher, "diagnostics_pack", `{"path":`+quote(session.Dir())+extra+`}`), &packed)
+		return packed
+	}
+	if packed := pack(""); packed.NamesMissing || packed.Path == "" || reads != 1 {
+		t.Fatalf("%+v after %d reads", packed, reads)
+	}
+	_ = database.Close()
+	if packed := pack(""); !packed.NamesMissing || packed.Path != "" || reads != 3 {
+		t.Fatalf("%+v after %d reads", packed, reads)
+	}
+	if packed := pack(`,"withoutNames":true`); !packed.NamesMissing || packed.Path == "" {
+		t.Fatalf("%+v", packed)
+	}
+}
+
+func TestDiagnosticsPackSaysThatTheRecordWasDeleted(t *testing.T) {
+	dispatcher, service := newDiagnosticsTestDispatcher(t, true)
+	session, _ := startTestCapture(t, service)
+	session.Stop()
+	service.names = func(context.Context) ([]logmask.Name, error) { return nil, os.RemoveAll(session.Dir()) }
+	response := dispatchDiagnostics(t.Context(), dispatcher, "diagnostics_pack", `{"path":`+quote(session.Dir())+`}`)
+	if response.OK || response.Error.Code != ipc.CodeNotFound || !strings.Contains(response.Error.Message, "deleted while") {
+		t.Fatalf("%+v", response)
 	}
 }
