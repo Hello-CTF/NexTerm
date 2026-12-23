@@ -62,7 +62,7 @@ func startQuiet(t *testing.T, change func(*Options)) (*Session, func(string, ...
 }
 
 func (s *Session) testPack(ctx context.Context) (Packed, error) {
-	return Pack(ctx, platform.Paths{LogDir: filepath.Dir(filepath.Dir(s.dir))}, s.dir, nil)
+	return Pack(ctx, platform.Paths{LogDir: filepath.Dir(filepath.Dir(s.dir))}, s.dir, Names{})
 }
 
 func TestPackingARunningCaptureIsConsistentAndItKeepsRecording(t *testing.T) {
@@ -245,19 +245,112 @@ func TestPackingWhileTheCaptureStops(t *testing.T) {
 		s.Stop()
 	}()
 	for range 3 {
-		packed, err := Pack(t.Context(), paths, s.Dir(), nil)
+		packed, err := Pack(t.Context(), paths, s.Dir(), Names{})
 		if err != nil {
 			t.Fatal(err)
 		}
-		readArchive(t, packed.Path)
+		files := readArchive(t, packed.Path)
+		if running := strings.Contains(files[statusFile], "state: recording"); running != packed.Recording || running != strings.Contains(files[packedFile], "recording_continues: true") {
+			t.Fatalf("%+v\n%s\n%s", packed, files[statusFile], files[packedFile])
+		}
 	}
 	<-stopped
-	packed, err := Pack(t.Context(), paths, s.Dir(), nil)
+	packed, err := Pack(t.Context(), paths, s.Dir(), Names{})
 	if err != nil {
 		t.Fatal(err)
 	}
 	if status := readArchive(t, packed.Path)[statusFile]; packed.Recording || !strings.Contains(status, "state: stopped") {
 		t.Fatalf("%+v, %s", packed, status)
+	}
+}
+
+// stopMidway stops the recording while the packer copies files.
+type stopMidway struct {
+	context.Context
+	stop  func()
+	after int
+}
+
+func (c *stopMidway) Err() error {
+	if c.after--; c.after == 0 {
+		c.stop()
+	}
+	return c.Context.Err()
+}
+
+// The recording is stopped after the archive was begun: the archive must not say that the recording goes on.
+func TestStoppingWhileTheArchiveIsWritten(t *testing.T) {
+	s, _ := startQuiet(t, nil)
+	packed, err := s.testPack(&stopMidway{Context: t.Context(), stop: s.Stop, after: 4})
+	if err != nil {
+		t.Fatal(err)
+	}
+	files := readArchive(t, packed.Path)
+	if packed.Recording || !strings.Contains(files[statusFile], "state: stopped") || !strings.Contains(files[packedFile], "recording_continues: false") {
+		t.Fatalf("%+v\n%s\n%s", packed, files[statusFile], files[packedFile])
+	}
+	if files["goroutines/goroutine-final.txt"] == "" {
+		t.Error("the final snapshots are missing")
+	}
+	if leftovers, _ := filepath.Glob(filepath.Join(filepath.Dir(s.Dir()), "*.tmp")); len(leftovers) != 0 {
+		t.Errorf("left behind: %v", leftovers)
+	}
+}
+
+func TestNamesThatCannotBeRead(t *testing.T) {
+	s, _ := startQuiet(t, nil)
+	first, err := s.testPack(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	before, _ := os.ReadFile(first.Path)
+	paths := platform.Paths{LogDir: filepath.Dir(filepath.Dir(s.dir))}
+	host := []logmask.Name{{Kind: "host", Value: "my-laptop"}}
+	incomplete := Names{Known: host, Incomplete: true}
+	allowed := Names{Known: host, Incomplete: true, AllowIncomplete: true}
+	for _, state := range []string{"running", "stopped"} {
+		if state == "stopped" {
+			s.Stop()
+		}
+		if _, err := Pack(t.Context(), paths, s.dir, incomplete); !errors.Is(err, ErrNamesIncomplete) {
+			t.Fatalf("%s: %v", state, err)
+		}
+		if state == "running" {
+			if after, _ := os.ReadFile(first.Path); string(after) != string(before) {
+				t.Fatal("the earlier archive changed")
+			}
+		}
+		packed, err := Pack(t.Context(), paths, s.dir, allowed)
+		if err != nil || !packed.NamesMissing || !strings.Contains(readArchive(t, packed.Path)[packedFile], "names_not_masked: ") {
+			t.Fatalf("%s: %+v, %v", state, packed, err)
+		}
+	}
+}
+
+// Names that a running recording has read before are enough.
+func TestARunningRecordingRemembersItsNames(t *testing.T) {
+	s, debug := startQuiet(t, nil)
+	fail := true
+	s.SetNameSource(func() ([]logmask.Name, error) {
+		if fail {
+			return nil, errors.New("busy")
+		}
+		return []logmask.Name{{Kind: "asset", Value: "My Zeus"}}, nil
+	})
+	if s.namesRead.Load() {
+		t.Fatal("a failed read counts as read")
+	}
+	fail = false
+	s.refreshNames()
+	fail = true
+	s.refreshNames()
+	debug("gone", "error", "My Zeus is gone")
+	packed, err := Pack(t.Context(), platform.Paths{LogDir: filepath.Dir(filepath.Dir(s.dir))}, s.dir, Names{Incomplete: true})
+	if err != nil || packed.NamesMissing {
+		t.Fatalf("%+v, %v", packed, err)
+	}
+	if log := readArchive(t, packed.Path)["app.debug.log"]; strings.Contains(log, "Zeus") || !strings.Contains(log, "is gone") {
+		t.Fatal(log)
 	}
 }
 
@@ -279,7 +372,7 @@ func TestPackingMasksAnOlderCapture(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	packed, err := Pack(t.Context(), paths, dir, []logmask.Name{{Kind: "asset", Value: "My Zeus"}})
+	packed, err := Pack(t.Context(), paths, dir, Names{Known: []logmask.Name{{Kind: "asset", Value: "My Zeus"}}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -319,9 +412,9 @@ func TestTheRecordingIsMasked(t *testing.T) {
 	logger.Info("moved", "dir", "/Users/alice/Library/Application Support/NexTerm")
 	logger.Warn("dial failed", "error", "dial tcp 203.0.113.9:22: i/o timeout")
 	named := false
-	s.SetNameSource(func() []logmask.Name {
+	s.SetNameSource(func() ([]logmask.Name, error) {
 		named = true
-		return []logmask.Name{{Kind: "asset", Value: "zeus"}}
+		return []logmask.Name{{Kind: "asset", Value: "zeus"}}, nil
 	})
 	if !named {
 		t.Fatal("the names were not read")

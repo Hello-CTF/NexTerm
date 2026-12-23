@@ -28,11 +28,28 @@ const (
 	maxLineBytes = 4 << 20
 )
 
+// Names are the private names to mask while packing.
+type Names struct {
+	Known []logmask.Name
+	// Incomplete says that some could not be read. Then the archive is only made with AllowIncomplete, unless a
+	// running recording has read them before.
+	Incomplete      bool
+	AllowIncomplete bool
+}
+
+// ErrNamesIncomplete means that no archive was made because it could hold names that must be masked.
+var ErrNamesIncomplete = errors.New("the names to mask could not be read")
+
+// errStopping ends the packing of a live recording that is being stopped: its archive would claim that it goes on.
+var errStopping = errors.New("the recording is stopping")
+
 // Packed describes a finished archive.
 type Packed struct {
 	Path      string
 	Recording bool      // the capture is still running; the archive ends at At
 	At        time.Time // everything up to this moment is included
+	// NamesMissing says that the archive was made without the names that could not be read.
+	NamesMissing bool
 }
 
 type packRun struct {
@@ -44,7 +61,7 @@ type packRun struct {
 // Pack writes <root>/<name>.zip. Text files are masked on the way, so a recording made before masking existed can be
 // packed safely as well. The capture that is still running keeps running: the archive holds everything up to the
 // moment of the call. An earlier archive is replaced only when the new one is complete.
-func Pack(ctx context.Context, paths platform.Paths, dir string, names []logmask.Name) (Packed, error) {
+func Pack(ctx context.Context, paths platform.Paths, dir string, names Names) (Packed, error) {
 	src, err := ResolveCapture(paths, dir)
 	if err != nil {
 		return Packed{}, err
@@ -52,14 +69,21 @@ func Pack(ctx context.Context, paths platform.Paths, dir string, names []logmask
 	if session := Active(); session != nil && filepath.Clean(session.Dir()) == src {
 		return session.packRunning(ctx, names)
 	}
+	if names.Incomplete && !names.AllowIncomplete {
+		return Packed{}, ErrNamesIncomplete
+	}
 	masker := logmask.New(logmask.Options{Home: userHome(), FirstID: secondPassID})
-	masker.SetNames(names)
-	p := &packer{ctx: ctx, src: src, masker: masker}
+	masker.SetNames(names.Known)
+	p := &packer{ctx: ctx, src: src, masker: masker, namesMissing: names.Incomplete}
 	return p.write()
 }
 
 // packRunning lets a second request wait for the one in progress and share its result.
-func (s *Session) packRunning(ctx context.Context, names []logmask.Name) (Packed, error) {
+func (s *Session) packRunning(ctx context.Context, names Names) (Packed, error) {
+	missing := names.Incomplete && !s.namesRead.Load()
+	if missing && !names.AllowIncomplete {
+		return Packed{}, ErrNamesIncomplete
+	}
 	for {
 		s.packMu.Lock()
 		run := s.pack
@@ -67,8 +91,8 @@ func (s *Session) packRunning(ctx context.Context, names []logmask.Name) (Packed
 			run = &packRun{done: make(chan struct{})}
 			s.pack = run
 			s.packMu.Unlock()
-			if names != nil {
-				s.masker.SetNames(names)
+			if !names.Incomplete || missing {
+				s.masker.SetNames(names.Known)
 			}
 			run.err = errors.New("packing ended unexpectedly")
 			defer func() {
@@ -77,7 +101,7 @@ func (s *Session) packRunning(ctx context.Context, names []logmask.Name) (Packed
 				s.packMu.Unlock()
 				close(run.done)
 			}()
-			run.result, run.err = (&packer{ctx: ctx, src: s.dir, masker: s.masker, live: s}).write()
+			run.result, run.err = s.packNow(ctx, missing)
 			return run.result, run.err
 		}
 		s.packMu.Unlock()
@@ -94,6 +118,22 @@ func (s *Session) packRunning(ctx context.Context, names []logmask.Name) (Packed
 	}
 }
 
+// packNow packs the recording as it is: still running, or complete when it is stopped meanwhile.
+func (s *Session) packNow(ctx context.Context, missing bool) (Packed, error) {
+	p := &packer{ctx: ctx, src: s.dir, masker: s.masker, live: s, namesMissing: missing}
+	packed, err := p.write()
+	if !errors.Is(err, errStopping) {
+		return packed, err
+	}
+	select {
+	case <-ctx.Done():
+		return Packed{}, ctx.Err()
+	case <-s.done:
+	}
+	p = &packer{ctx: ctx, src: s.dir, masker: s.masker, namesMissing: missing}
+	return p.write()
+}
+
 type packer struct {
 	ctx    context.Context
 	src    string
@@ -106,6 +146,9 @@ type packer struct {
 	unfinished []string // still being written, or cut off by a crash
 	skipped    int      // files the recording did not make
 	failed     []string // extra snapshots that could not be taken
+	unreadable int      // profiles that could not be parsed, and so not cleaned
+
+	namesMissing bool
 }
 
 type packedEntry struct {
@@ -131,7 +174,7 @@ func (p *packer) write() (Packed, error) {
 		err = closeErr
 	}
 	if err == nil {
-		err = p.ctx.Err()
+		err = p.interrupted()
 	}
 	if err == nil {
 		err = os.Rename(tmp, target)
@@ -140,7 +183,17 @@ func (p *packer) write() (Packed, error) {
 		_ = os.Remove(tmp)
 		return Packed{}, err
 	}
-	return Packed{Path: target, Recording: p.live != nil, At: p.at}, nil
+	return Packed{Path: target, Recording: p.live != nil, At: p.at, NamesMissing: p.namesMissing}, nil
+}
+
+func (p *packer) interrupted() error {
+	if err := p.ctx.Err(); err != nil {
+		return err
+	}
+	if p.live != nil && p.live.stopping.Load() {
+		return errStopping
+	}
+	return nil
 }
 
 func (p *packer) fill() error {
@@ -213,7 +266,7 @@ func (p *packer) create(name string, mod time.Time) (io.Writer, error) {
 }
 
 func (p *packer) add(name string, data []byte) error {
-	if err := p.ctx.Err(); err != nil {
+	if err := p.interrupted(); err != nil {
 		return err
 	}
 	w, err := p.create(name, p.at)
@@ -230,17 +283,39 @@ func (p *packer) copyFile(file packedEntry) error {
 		return err
 	}
 	defer f.Close()
+	in := &checkedReader{check: p.interrupted, r: io.LimitReader(f, file.size)}
+	if strings.HasSuffix(file.name, ".pprof") {
+		return p.copyProfile(file, in)
+	}
 	w, err := p.create(file.name, file.mod)
 	if err != nil {
 		return err
 	}
-	in := &contextReader{ctx: p.ctx, r: io.LimitReader(f, file.size)}
 	mask := p.maskFor(file.name)
 	if mask == nil {
 		_, err = io.Copy(w, in)
 		return err
 	}
 	return p.copyLines(w, in, mask)
+}
+
+// copyProfile leaves out a profile that cannot be cleaned.
+func (p *packer) copyProfile(file packedEntry, in io.Reader) error {
+	data, err := io.ReadAll(in)
+	if err != nil {
+		return err
+	}
+	cleaned, err := cleanProfile(data)
+	if err != nil {
+		p.unreadable++
+		return nil
+	}
+	w, err := p.create(file.name, file.mod)
+	if err != nil {
+		return err
+	}
+	_, err = w.Write(cleaned)
+	return err
 }
 
 func (p *packer) copyLines(w io.Writer, in io.Reader, mask func(string) string) error {
@@ -301,7 +376,7 @@ func (p *packer) maskFor(name string) func(string) string {
 	case strings.HasSuffix(name, ".jsonl"):
 		return cleanJSONLine
 	}
-	return nil // numbers, command names and Go profiles
+	return nil // numbers and command names, and the execution trace
 }
 
 // cleanJSONLine drops every name in a statistics line that is not one of the app's own labels. Earlier versions
@@ -403,6 +478,9 @@ func (p *packer) addLiveState() error {
 		content := data.Bytes()
 		if snapshot.debug > 0 {
 			content = []byte(p.masker.Code(data.String()))
+		} else if content, err = cleanProfile(content); err != nil {
+			p.failed = append(p.failed, snapshot.profile)
+			continue
 		}
 		if err := p.add(snapshot.name, content); err != nil {
 			return err
@@ -416,12 +494,19 @@ func (p *packer) summary() string {
 	fmt.Fprintf(&b, "packed_utc: %s\n", p.at.UTC().Format(time.RFC3339))
 	fmt.Fprintf(&b, "utc_offset: %s\n", p.at.Format("-07:00"))
 	fmt.Fprintf(&b, "recording_continues: %t\n", p.live != nil)
-	b.WriteString("masked: yes; <host-1> and the like stand for private values, the same one always for the same value\n")
+	b.WriteString("masked: yes; <host-1> and the like stand for private values, and one placeholder always means the same value\n")
+	fmt.Fprintf(&b, "placeholder_numbers: from %d on they were given while packing; such a value can also have a lower number, from the recording\n", secondPassID)
+	if p.namesMissing {
+		b.WriteString("names_not_masked: the names of assets, groups, credentials, known hosts, accounts and devices could not be read; they can appear in this archive where no pattern finds them\n")
+	}
 	if len(p.unfinished) > 0 {
 		fmt.Fprintf(&b, "left_out_unfinished: %s\n", strings.Join(p.unfinished, ", "))
 	}
 	if len(p.failed) > 0 {
 		fmt.Fprintf(&b, "snapshots_failed: %s\n", strings.Join(p.failed, ", "))
+	}
+	if p.unreadable > 0 {
+		fmt.Fprintf(&b, "left_out_unreadable_profiles: %d\n", p.unreadable)
 	}
 	if p.skipped > 0 {
 		fmt.Fprintf(&b, "left_out_unknown_files: %d\n", p.skipped)
@@ -429,13 +514,13 @@ func (p *packer) summary() string {
 	return b.String()
 }
 
-type contextReader struct {
-	ctx context.Context
-	r   io.Reader
+type checkedReader struct {
+	check func() error
+	r     io.Reader
 }
 
-func (c *contextReader) Read(p []byte) (int, error) {
-	if err := c.ctx.Err(); err != nil {
+func (c *checkedReader) Read(p []byte) (int, error) {
+	if err := c.check(); err != nil {
 		return 0, err
 	}
 	return c.r.Read(p)

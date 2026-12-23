@@ -23,10 +23,13 @@ export interface DiagnosticsNamedValue {
 }
 
 export interface DiagnosticsPacked {
+  /** Empty when nothing was packed because the names to mask could not be read. */
   path: string;
   /** The recording goes on; the archive holds everything up to untilMs. */
   recording: boolean;
   untilMs: number;
+  /** The names to mask could not be read. */
+  namesMissing?: boolean;
 }
 
 // One performance window (or the start line) from the web view; numbers and short names only. A value that was not
@@ -65,7 +68,7 @@ export const diagnosticsApi = {
   arm: (armed: boolean) => call("diagnostics_arm", { armed }) as Promise<DiagnosticsStatus>,
   openFolder: (path = "") => call("diagnostics_open_folder", { path }) as Promise<unknown>,
   revealArchive: (path: string) => call("diagnostics_reveal_archive", { path }) as Promise<unknown>,
-  pack: (path: string) => call("diagnostics_pack", { path }) as Promise<DiagnosticsPacked>,
+  pack: (path: string, withoutNames = false) => call("diagnostics_pack", withoutNames ? { path, withoutNames } : { path }) as Promise<DiagnosticsPacked>,
   stop: () => call("diagnostics_stop") as Promise<DiagnosticsStatus>,
   /** Copies an archive to a target of pickSavePath. */
   saveArchive: (path: string, target: string) => call("diagnostics_save_archive", { path, target }) as Promise<unknown>,

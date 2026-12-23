@@ -67,8 +67,9 @@ func (s *Session) Checkpoint() {
 }
 
 // SetNameSource tells the recording how to learn the names it must mask. The source runs on the recording's own
-// goroutines, never while a log line is written.
-func (s *Session) SetNameSource(source func() []logmask.Name) {
+// goroutines, never while a log line is written. With an error the names it returns are used only until a complete
+// list was read once.
+func (s *Session) SetNameSource(source func() ([]logmask.Name, error)) {
 	s.nameSource.Store(&source)
 	s.refreshNames()
 }
@@ -83,9 +84,15 @@ func (s *Session) refreshNames() {
 			s.logger.Warn("debug capture: the names to mask could not be read")
 		}
 	}()
-	if names := (*source)(); names != nil {
-		s.masker.SetNames(names)
+	names, err := (*source)()
+	if err != nil {
+		if !s.namesRead.Load() {
+			s.masker.SetNames(names)
+		}
+		return
 	}
+	s.masker.SetNames(names)
+	s.namesRead.Store(true)
 }
 
 // removeLeftovers deletes temporary archives of the captures whose name starts with prefix. A crash or a full disk

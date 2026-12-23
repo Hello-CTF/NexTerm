@@ -1026,6 +1026,12 @@ export type DiagnosticsPackDTO = {
   path: string;
   recording: boolean;
   untilMs: number;
+  namesMissing?: boolean;
+};
+
+export type DiagnosticsPackRequest = {
+  path: string;
+  withoutNames?: boolean;
 };
 
 export type DiagnosticsPathRequest = {

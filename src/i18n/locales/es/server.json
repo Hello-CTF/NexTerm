@@ -2031,6 +2031,7 @@
   "The database service is not configured": "El servicio de base de datos no está configurado",
   "The deb member header is corrupted": "El encabezado de miembro deb está dañado",
   "The deb package has no data.tar.xz or data.tar.gz": "El paquete deb no contiene data.tar.xz ni data.tar.gz",
+  "The debug record was deleted while it was being packaged": "El registro de depuración se eliminó mientras se empaquetaba",
   "The default SSH config file path was not found; specify it manually": "No se encontró la ruta del archivo de configuración SSH predeterminado; indíquela manualmente",
   "The default SSH directory path was not found; specify it manually": "No se encontró la ruta del directorio SSH predeterminado; indíquela manualmente",
   "The default credential %s of group %s has not been synced to this machine yet; the reference was cleared temporarily and will be restored automatically after the credential syncs": "La credencial predeterminada %s del grupo %s aún no se ha sincronizado con este equipo; la referencia se borró temporalmente y se restaurará automáticamente cuando se sincronice la credencial",

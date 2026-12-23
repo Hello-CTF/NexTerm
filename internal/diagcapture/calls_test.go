@@ -3,6 +3,8 @@ package diagcapture
 import (
 	"bytes"
 	"log/slog"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -89,5 +91,59 @@ func TestKeystrokesAreCountedPerSecond(t *testing.T) {
 	}
 	if commands := calls.totals.summary().Commands; len(commands) != 2 || commands[0].Cmd != keystrokeCommand || commands[0].Count != 52 {
 		t.Fatalf("totals: %+v", commands)
+	}
+}
+
+func TestACallThatNormallyTakesLongCausesNoDump(t *testing.T) {
+	calls, out, now, dumps := newTestCallLog(t)
+	calls.observe("fs_download", 2)
+	*now = now.Add(20 * time.Second)
+	calls.check()
+	if got := out.String(); *dumps != 0 || !strings.Contains(got, "cmd=fs_download age_ms=20000 usually_long=true") {
+		t.Fatalf("%d dumps, %s", *dumps, got)
+	}
+	var running bytes.Buffer
+	calls.writeRunning(&running)
+	if !strings.Contains(running.String(), "running_call: fs_download 20000ms usually_long\n") {
+		t.Fatal(running.String())
+	}
+	calls.observe("asset_list", 2) // a real hang meanwhile
+	*now = now.Add(20 * time.Second)
+	if calls.check(); *dumps != 1 {
+		t.Fatalf("%d dumps", *dumps)
+	}
+}
+
+func TestLongCallsAreCommands(t *testing.T) {
+	manifest, err := os.ReadFile("../../src/ipc/generated/manifest.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for name := range longCalls {
+		if !strings.Contains(string(manifest), `"`+name+`"`) {
+			t.Errorf("%s is not a command", name)
+		}
+	}
+}
+
+func TestTheDumpOfAHangIsNamedAsItIsStored(t *testing.T) {
+	s, _ := startQuiet(t, nil)
+	s.dumpHang()
+	dumps, _ := filepath.Glob(filepath.Join(s.Dir(), "goroutines", "goroutine-slowcall-*.txt"))
+	log, _ := os.ReadFile(filepath.Join(s.Dir(), "app.debug.log"))
+	if len(dumps) != 1 || !strings.Contains(string(log), "dump="+filepath.Base(dumps[0])) {
+		t.Fatalf("%v\n%s", dumps, log)
+	}
+	// A dump that cannot be stored must not be announced.
+	folder := filepath.Join(s.Dir(), "goroutines")
+	if err := os.Rename(folder, folder+"-old"); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(folder, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	s.dumpHang()
+	if after, _ := os.ReadFile(filepath.Join(s.Dir(), "app.debug.log")); strings.Count(string(after), "goroutines dumped") != 1 {
+		t.Fatalf("%s", after)
 	}
 }

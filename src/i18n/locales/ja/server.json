@@ -2031,6 +2031,7 @@
   "The database service is not configured": "データベースサービスが設定されていません",
   "The deb member header is corrupted": "deb メンバーのヘッダーが破損しています",
   "The deb package has no data.tar.xz or data.tar.gz": "deb パッケージに data.tar.xz も data.tar.gz もありません",
+  "The debug record was deleted while it was being packaged": "パッケージ化中にデバッグ記録が削除されました",
   "The default SSH config file path was not found; specify it manually": "既定の SSH 設定ファイルのパスが見つかりません。手動で指定してください",
   "The default SSH directory path was not found; specify it manually": "既定の SSH ディレクトリのパスが見つかりません。手動で指定してください",
   "The default credential %s of group %s has not been synced to this machine yet; the reference was cleared temporarily and will be restored automatically after the credential syncs": "グループ %s の既定の認証情報 %s がまだこのマシンに同期されていないため、その参照を一時的に消去しました。認証情報の同期後に自動的に復元されます",

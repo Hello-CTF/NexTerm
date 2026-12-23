@@ -94,10 +94,12 @@ type Session struct {
 	calls     *callLog
 
 	masker     *logmask.Masker
-	nameSource atomic.Pointer[func() []logmask.Name]
+	nameSource atomic.Pointer[func() ([]logmask.Name, error)]
+	namesRead  atomic.Bool // the source returned a complete list at least once
 
 	finishMu sync.Mutex // orders the last checkpoint before the final files
 	finished bool
+	stopping atomic.Bool
 
 	packMu sync.Mutex
 	pack   *packRun
@@ -253,8 +255,9 @@ const filesLegend = `files:
   capture-status.txt: whether the recording ended, and how; rewritten every minute while it runs
 privacy: arguments and results of calls, terminal content and typed text are never recorded. In the log, addresses,
   host and user names, paths, URLs, fingerprints and the names of your assets are replaced with placeholders such as
-  <host-1>; the same placeholder always means the same value within one recording, and the original values are not
-  stored. Masking works with patterns and your asset list, so read app.debug.log before you share it.
+  <host-1>; one placeholder always means the same value within one recording, and the original values are not stored. Masking works with patterns and your asset list, so read app.debug.log before you share it.
+  Share the packed archive, not the recording folder: the profiles in the folder hold the full path of the program,
+  which can contain the account name, and only packing removes it.
 `
 
 // sanitizeArgs masks connection strings, private values and anything the log redactor recognises; the environment is
@@ -394,12 +397,12 @@ func (s *Session) cpuProfile(ctx context.Context, name string, d time.Duration) 
 }
 
 // writePartial gives a file its name once it is complete, so that packing a running capture never picks up half of one.
-func (s *Session) writePartial(name string, write func(io.Writer) error, force bool) {
+func (s *Session) writePartial(name string, write func(io.Writer) error, force bool) bool {
 	path := filepath.Join(s.dir, name)
 	f, err := os.OpenFile(path+partialSuffix, os.O_CREATE|os.O_TRUNC|os.O_WRONLY, 0o600)
 	if err != nil {
 		s.warn("create "+name, err)
-		return
+		return false
 	}
 	err = write(&capWriter{s: s, w: f, force: force})
 	if closeErr := f.Close(); err == nil {
@@ -412,6 +415,7 @@ func (s *Session) writePartial(name string, write func(io.Writer) error, force b
 		_ = os.Remove(path + partialSuffix)
 		s.warn("write "+name, err)
 	}
+	return err == nil
 }
 
 func (s *Session) runTrace(ctx context.Context) {
@@ -428,21 +432,21 @@ func (s *Session) runTrace(ctx context.Context) {
 	}, false)
 }
 
-// writeProfile saves one snapshot; force writes it even past the size cap.
-func (s *Session) writeProfile(sub, name, profile string, debug int, force bool) {
+// writeProfile saves one snapshot and reports whether it did; force writes it even past the size cap.
+func (s *Session) writeProfile(sub, name, profile string, debug int, force bool) bool {
 	if !force && s.overCap() {
-		return
+		return false
 	}
 	p := pprof.Lookup(profile)
 	if p == nil {
-		return
+		return false
 	}
 	dir := filepath.Join(s.dir, sub)
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		s.warn("create "+sub, err)
-		return
+		return false
 	}
-	s.writePartial(filepath.Join(sub, name), func(w io.Writer) error { return p.WriteTo(w, debug) }, force)
+	return s.writePartial(filepath.Join(sub, name), func(w io.Writer) error { return p.WriteTo(w, debug) }, force)
 }
 
 func stamp(d time.Duration) string { return fmt.Sprintf("%06ds", int64(d.Seconds())) }
@@ -542,6 +546,7 @@ func (s *Session) Stop() {
 func (s *Session) finish(reason string) {
 	s.stopOnce.Do(func() {
 		defer close(s.done)
+		s.stopping.Store(true)
 		s.cancel()
 		s.wg.Wait()
 		eventSink.Store(nil)

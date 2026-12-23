@@ -104,7 +104,13 @@ export function DiagnosticsCard() {
 
   const pack = (capture: DiagnosticsCapture) =>
     run(t("Packing…"), capture.name, async () => {
-      const result = await diagnosticsApi.pack(capture.path);
+      let result = await diagnosticsApi.pack(capture.path);
+      if (!result.path) {
+        const question = t("The names of your assets, groups and accounts could not be read, so nothing was packaged. The archive could show these names.\n\nPackage without masking them?");
+        if (!(await ask(question, { kind: "warning" }))) return t("Not packaged. Try again later.");
+        result = await diagnosticsApi.pack(capture.path, true);
+      }
+      const gap = result.namesMissing ? " " + t("The names of your assets, groups and accounts are not masked in it.") : "";
       if (mounted.current) setPacked((prev) => ({ ...prev, [capture.name]: result.path }));
       const next = await diagnosticsApi.status();
       if (mounted.current) setStatus(next);
@@ -112,9 +118,9 @@ export function DiagnosticsCard() {
         return t("Packed up to {time}: {path}. Recording continues; package again to include what happens later.", {
           time: new Date(result.untilMs).toLocaleTimeString(),
           path: result.path,
-        });
+        }) + gap;
       }
-      return t("Packed {name}: {path}", { name: capture.name, path: result.path });
+      return t("Packed {name}: {path}", { name: capture.name, path: result.path }) + gap;
     });
 
   const stop = () =>
@@ -221,6 +227,7 @@ export function DiagnosticsCard() {
       <p className="nx-hint">
         {t("Takes effect at the next launch and records for up to 24 hours or 500 MB; stop it here or restart the app to end it earlier. May slow the app slightly. Captures performance data, debug logs and system info, never terminal input or output. Passwords, tokens and private keys are removed; addresses, host and user names, paths and the names of your assets are replaced with placeholders, also when you package an earlier record. Masking can miss something, so look through the archive before sharing it.")}
       </p>
+      <p className="nx-hint mt-2">{t("Share the packaged archive, not the folder: only the archive is fully cleaned.")}</p>
       <div className="mt-3 flex flex-wrap items-center gap-2">
         {status?.armed ? (
           <>

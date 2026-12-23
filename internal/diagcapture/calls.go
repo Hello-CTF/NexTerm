@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
-	"path/filepath"
 	"sort"
 	"sync"
 	"time"
@@ -119,7 +118,7 @@ func (l *callLog) check() {
 			continue
 		}
 		overdue = append(overdue, late{call.command, age})
-		if age >= hangDumpAfter && callAges[noted] <= hangDumpAfter && (l.lastDump.IsZero() || now.Sub(l.lastDump) >= hangDumpEvery) {
+		if !longCalls[call.command] && age >= hangDumpAfter && callAges[noted] <= hangDumpAfter && (l.lastDump.IsZero() || now.Sub(l.lastDump) >= hangDumpEvery) {
 			dump = true
 		}
 	}
@@ -133,7 +132,11 @@ func (l *callLog) check() {
 	}
 	sort.Slice(overdue, func(i, j int) bool { return overdue[i].age > overdue[j].age })
 	for _, call := range overdue {
-		l.logger.Debug("ipc call still running", "cmd", call.command, "age_ms", call.age.Milliseconds())
+		attrs := []any{"cmd", call.command, "age_ms", call.age.Milliseconds()}
+		if longCalls[call.command] {
+			attrs = append(attrs, "usually_long", true)
+		}
+		l.logger.Debug("ipc call still running", attrs...)
 	}
 	if dump {
 		l.dump()
@@ -152,7 +155,11 @@ func (l *callLog) writeRunning(w io.Writer) {
 	sort.Slice(calls, func(i, j int) bool { return calls[i].start.Before(calls[j].start) })
 	fmt.Fprintf(w, "running_calls: %d\n", len(calls))
 	for _, call := range calls {
-		fmt.Fprintf(w, "running_call: %s %dms\n", call.command, now.Sub(call.start).Milliseconds())
+		note := ""
+		if longCalls[call.command] {
+			note = " usually_long"
+		}
+		fmt.Fprintf(w, "running_call: %s %dms%s\n", call.command, now.Sub(call.start).Milliseconds(), note)
 	}
 }
 
@@ -163,6 +170,8 @@ func (s *Session) runCalls(ctx context.Context) {
 }
 
 func (s *Session) dumpHang() {
-	s.writeProfile("goroutines", fmt.Sprintf("goroutine-slowcall-%s.txt", stamp(s.elapsed())), "goroutine", 2, false)
-	s.logger.Debug("goroutines dumped because a call has not returned", "file", filepath.Join("goroutines", "goroutine-slowcall-"+stamp(s.elapsed())+".txt"))
+	name := fmt.Sprintf("goroutine-slowcall-%s.txt", stamp(s.elapsed()))
+	if s.writeProfile("goroutines", name, "goroutine", 2, false) {
+		s.logger.Debug("goroutines dumped because a call has not returned", "dump", name)
+	}
 }
