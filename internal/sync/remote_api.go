@@ -428,15 +428,18 @@ func (c *remoteClient) AdminDeleteUser(ctx context.Context, userID string) (*Rem
 }
 
 // changeMyPassword submits the password change with the new DEK envelope; the caller generates the envelope by re-wrapping with the old and new passwords.
+// An end-to-end encrypted account has no DEK and passes no envelopes.
 func (c *remoteClient) changeMyPassword(ctx context.Context, oldPassword, newPassword string, envelopes *vault.UserDEKEnvelopes) error {
 	payload := map[string]any{
-		"old_password":      oldPassword,
-		"new_password":      newPassword,
-		"dek_envelope":      envelopes.DEKEnvelope,
-		"kdf_salt":          envelopes.KDFSalt,
-		"kdf_params":        envelopes.KDFParams,
-		"recovery_envelope": envelopes.RecoveryEnvelope,
-		"recovery_hash":     envelopes.RecoveryHash,
+		"old_password": oldPassword,
+		"new_password": newPassword,
+	}
+	if envelopes != nil {
+		payload["dek_envelope"] = envelopes.DEKEnvelope
+		payload["kdf_salt"] = envelopes.KDFSalt
+		payload["kdf_params"] = envelopes.KDFParams
+		payload["recovery_envelope"] = envelopes.RecoveryEnvelope
+		payload["recovery_hash"] = envelopes.RecoveryHash
 	}
 	return c.api(ctx, http.MethodPost, "/auth/password", payload, nil)
 }

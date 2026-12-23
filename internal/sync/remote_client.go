@@ -41,12 +41,18 @@ type remoteClient struct {
 	base     string
 	insecure bool
 	proxy    netproxy.Manual
+	// e2ee declares support for end-to-end encrypted accounts at sign-in.
+	e2ee bool
 	// authMu guards the mutable session credentials: concurrent remoteCalls share one client, and me() refreshes the CSRF token in place.
 	authMu      stdsync.RWMutex
 	cookieToken string
 	csrfToken   string
 	// deviceToken is the login device token; it outlives the session cookie across logout and expiry.
 	deviceToken string
+	// mode is the end-to-end encryption mode the server last named for the account, empty for an ordinary one.
+	mode string
+	// encrypted is set for good once the client belongs to an encrypted session.
+	encrypted atomic.Bool
 }
 
 func (c *remoteClient) sessionTokens() (cookie, csrf string) {
@@ -109,6 +115,7 @@ type accountSessionView struct {
 		MustChangePassword bool   `json:"must_change_password"`
 	} `json:"user"`
 	CSRFToken string `json:"csrf_token"`
+	E2EEMode  string `json:"e2ee_mode"`
 }
 
 // loginOutcome classifies the /auth/login 200 response: an established session (optionally with forced password change) or an MFA challenge.
@@ -132,6 +139,9 @@ func (c *remoteClient) login(ctx context.Context, username, password string) (*l
 	request.Header.Set("Content-Type", "application/json")
 	request.Header.Set("Accept", "application/json")
 	request.Header.Set("X-NexTerm-Client", "desktop")
+	if c.e2ee {
+		request.Header.Set(e2eeSupportHeader, "1")
+	}
 	if deviceToken := c.deviceTokenValue(); deviceToken != "" {
 		request.AddCookie(&http.Cookie{Name: loginDeviceCookieName, Value: deviceToken})
 	}
@@ -154,7 +164,7 @@ func (c *remoteClient) login(ctx context.Context, username, password string) (*l
 	if view.Ticket != "" {
 		return &loginOutcome{mfaTicket: view.Ticket, mfaExpiresAt: view.ExpiresAt}, nil
 	}
-	if err := c.holdSession(response, view.CSRFToken); err != nil {
+	if err := c.holdSession(response, view.accountSessionView); err != nil {
 		return nil, err
 	}
 	return &loginOutcome{
@@ -176,6 +186,9 @@ func (c *remoteClient) loginTOTP(ctx context.Context, ticket, code string) error
 	request.Header.Set("Content-Type", "application/json")
 	request.Header.Set("Accept", "application/json")
 	request.Header.Set("X-NexTerm-Client", "desktop")
+	if c.e2ee {
+		request.Header.Set(e2eeSupportHeader, "1")
+	}
 	response, err := c.httpClient().Do(request)
 	if err != nil {
 		return ipc.WrapError(ipc.CodeDisconnected, msg.Sprintf("Unable to connect to the remote sync service: %s", err.Error()), err)
@@ -188,11 +201,11 @@ func (c *remoteClient) loginTOTP(ctx context.Context, ticket, code string) error
 	if err := json.NewDecoder(response.Body).Decode(&session); err != nil {
 		return ipc.WrapError(ipc.CodeInternal, msg.T("The remote sign-in response has an invalid structure"), err)
 	}
-	return c.holdSession(response, session.CSRFToken)
+	return c.holdSession(response, session)
 }
 
-// holdSession takes the login response's session cookie, login device token and CSRF token into memory.
-func (c *remoteClient) holdSession(response *http.Response, csrfToken string) error {
+// holdSession takes the login response's session cookie, login device token, CSRF token and account mode into memory.
+func (c *remoteClient) holdSession(response *http.Response, session accountSessionView) error {
 	cookie := ""
 	deviceToken := ""
 	hasDeviceToken := false
@@ -215,7 +228,7 @@ func (c *remoteClient) holdSession(response *http.Response, csrfToken string) er
 		c.deviceToken = deviceToken
 	}
 	c.cookieToken = cookie
-	c.csrfToken = csrfToken
+	c.csrfToken, c.mode = session.CSRFToken, session.E2EEMode
 	c.authMu.Unlock()
 	return nil
 }
@@ -229,7 +242,7 @@ func (c *remoteClient) me(ctx context.Context) (string, error) {
 		return "", ipc.NewError(ipc.CodeInternal, msg.T("The remote session response is missing the user ID"))
 	}
 	c.authMu.Lock()
-	c.csrfToken = session.CSRFToken
+	c.csrfToken, c.mode = session.CSRFToken, session.E2EEMode
 	c.authMu.Unlock()
 	return session.User.ID, nil
 }

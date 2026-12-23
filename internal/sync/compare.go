@@ -278,24 +278,28 @@ func (s *Service) Compare(ctx context.Context) (CompareResult, error) {
 		return CompareResult{}, ipc.NewError(ipc.CodeBadParam, msg.T("A sync link requires the URL, username and passphrase to be configured together"))
 	}
 	config := remoteConfigFromSecret(secret)
-	for attempt := 0; ; attempt++ {
+	for attempt, conflicts := 0, 0; ; attempt++ {
 		session, err := s.engine.ensureSession(ctx, config)
 		if err != nil {
 			return CompareResult{}, err
 		}
-		if err := session.verify(ctx, config, session); err != nil {
-			if errors.Is(err, errSessionExpired) && attempt == 0 {
-				s.engine.dropSession(session.key)
-				continue
-			}
-			return CompareResult{}, err
+		result := CompareResult{}
+		err = session.verify(ctx, config, session)
+		if err == nil {
+			result, err = s.compareWithSession(ctx, session)
 		}
-		result, compareErr := s.compareWithSession(ctx, session)
-		if errors.Is(compareErr, errSessionExpired) && attempt == 0 {
-			s.engine.dropSession(session.key)
+		if errors.Is(err, errSessionExpired) && attempt == 0 {
+			s.engine.dropSession(session)
 			continue
 		}
-		return result, compareErr
+		if errors.Is(err, errHeadMismatch) {
+			// Another device changed an encrypted account during the comparison.
+			if conflicts++; conflicts < maxSyncAttempts {
+				continue
+			}
+			err = ipc.NewError(ipc.CodeForbidden, msg.T("Too many sync conflicts; try again later"))
+		}
+		return result, err
 	}
 }
 
@@ -317,20 +321,30 @@ func (s *Service) compareWithSession(ctx context.Context, session *remoteSession
 	if err != nil {
 		return CompareResult{}, err
 	}
-	remote, undecryptable, missed, err := s.fetchRemoteEntities(ctx, session, idsResponse, optIn)
+	remote, undecryptable, missed, newer, err := s.fetchRemoteEntities(ctx, session, idsResponse, optIn)
 	if err != nil {
 		return CompareResult{}, err
 	}
 	if missed > 0 {
 		report.warnf(msg.T("%d server entries could not be fetched (over the single-page limit); the comparison does not include them"), missed)
 	}
-	// buildCompareRows shrinks remote/undecryptable as it matches, so the cloud object count must be taken first.
-	remoteCount := len(remote) + len(undecryptable)
-	rows := buildCompareRows(local, remote, undecryptable)
+	if newer > 0 {
+		report.newerSkipped = newer
+		report.flushNewerWarning()
+	}
 	entries := make(map[string]IDEntry, len(idsResponse.Entries))
 	for _, entry := range idsResponse.Entries {
 		entries[entry.ID] = entry
 	}
+	for id := range local {
+		if listed := session.listedID(id); listed != id && undecryptable[listed] {
+			delete(undecryptable, listed)
+			undecryptable[id], entries[id] = true, entries[listed]
+		}
+	}
+	// buildCompareRows shrinks remote/undecryptable as it matches, so the cloud object count must be taken first.
+	remoteCount := len(remote) + len(undecryptable)
+	rows := buildCompareRows(local, remote, undecryptable)
 	for i := range rows {
 		if rows[i].State != CompareStateRemoteUndecryptable {
 			continue
@@ -359,7 +373,7 @@ const (
 // fetchRemoteEntities pulls and decrypts all cloud objects; kinds with opt-in hard-off (including their tombstones) do not participate,
 // matching the sync round's apply filter. The pull is by-ID catch-up (sinceSeq at maxSeq, cursor branch left empty, budget all to catch-up);
 // objects truncated by the single-page budget get bounded retries; decryption failures go into undecryptable and surface as rows via the caller.
-func (s *Service) fetchRemoteEntities(ctx context.Context, session *remoteSession, idsResponse *IDsResponse, optIn kindOptIn) (remote map[string]compareEntity, undecryptable map[string]bool, missed int, returnErr error) {
+func (s *Service) fetchRemoteEntities(ctx context.Context, session *remoteSession, idsResponse *IDsResponse, optIn kindOptIn) (remote map[string]compareEntity, undecryptable map[string]bool, missed, newer int, returnErr error) {
 	remote = map[string]compareEntity{}
 	undecryptable = map[string]bool{}
 	pending := idsResponse.Entries
@@ -373,7 +387,7 @@ func (s *Service) fetchRemoteEntities(ctx context.Context, session *remoteSessio
 			}
 			response, err := session.pull(ctx, idsResponse.MaxSeq, lookup, maxPullBytes)
 			if err != nil {
-				return nil, nil, 0, err
+				return nil, nil, 0, 0, err
 			}
 			objects := make(map[string]WireObjectSeq, len(response.Objects))
 			for _, object := range response.Objects {
@@ -390,13 +404,17 @@ func (s *Service) fetchRemoteEntities(ctx context.Context, session *remoteSessio
 					undecryptable[entry.ID] = true
 					continue
 				}
+				if opened.unknown {
+					newer++
+					continue
+				}
 				if opened.retired || !optIn.allowsRemote(opened.kind, opened.plaintext) {
 					continue
 				}
-				remote[entry.ID] = newCompareEntity(entry.ID, opened.kind, opened.plaintext)
+				remote[opened.id] = newCompareEntity(opened.id, opened.kind, opened.plaintext)
 			}
 		}
 		pending = next
 	}
-	return remote, undecryptable, len(pending), nil
+	return remote, undecryptable, len(pending), newer, nil
 }

@@ -90,6 +90,14 @@ func (report *SyncReport) flushClockSkewWarning() {
 	report.futureSkipped = 0
 }
 
+func (report *SyncReport) flushNewerWarning() {
+	if report.newerSkipped == 0 {
+		return
+	}
+	report.warnf(msg.T("%d objects were written by a newer version of NexTerm. They are kept unchanged in the account; update NexTerm on this device to use them."), report.newerSkipped)
+	report.newerSkipped = 0
+}
+
 func (report *SyncReport) warnf(format string, args ...any) {
 	if len(report.Warnings) >= maxSyncWarnings {
 		return
@@ -411,6 +419,12 @@ func (e *Engine) applyRemoteObject(ctx context.Context, session *remoteSession, 
 	report.Pulled++
 	userID := session.userID
 	opened, err := session.open(object)
+	if err == nil && opened.id != object.ID {
+		if err := e.syncStateForget(ctx, userID, object.ID); err != nil {
+			return err
+		}
+		object.ID = opened.id
+	}
 	if err == nil && opened.retired {
 		// Recorded as seen so it is not pulled again; nothing local is collected for it, so it is never pushed.
 		report.PullSkipped++
@@ -419,6 +433,12 @@ func (e *Engine) applyRemoteObject(ctx context.Context, session *remoteSession, 
 	if err != nil {
 		report.DecryptFailed++
 		report.warnf(msg.T("Failed to decrypt object %s (key mismatch or corrupted data); quarantined"), object.ID)
+		return e.quarantineObject(ctx, userID, object.ID, hashBlob(object.Blob))
+	}
+	if opened.unknown {
+		// Held back like an unreadable object, so nothing overwrites it and an upgrade reads it again.
+		report.PullSkipped++
+		report.newerSkipped++
 		return e.quarantineObject(ctx, userID, object.ID, hashBlob(object.Blob))
 	}
 	kind, plaintext := opened.kind, opened.plaintext

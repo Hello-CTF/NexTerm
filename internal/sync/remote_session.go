@@ -20,15 +20,19 @@ type remoteSession struct {
 
 // accountProtocol is the part of a session that depends on how the account protects its objects. Rounds, comparisons and
 // repairs go through it and never see a key. Ids are object ids as this device knows them. A changed server answers
-// push and remove with errHeadMismatch.
+// push and remove with errHeadMismatch; an encrypted account may answer every method that way.
 type accountProtocol interface {
 	// verify proves that this session may read and write the account. After an error nothing may be read or written.
 	verify(ctx context.Context, config RemoteConfig, session *remoteSession) error
 	// list returns every object of the account, or Unchanged when the server is still at knownHead.
 	list(ctx context.Context, knownHead string) (*IDsResponse, error)
+	// listedID is the id under which list reports the object while this device has not opened it yet.
+	listedID(id string) string
 	pull(ctx context.Context, sinceSeq int64, ids []string, maxBytes int64) (*PullResponse, error)
 	push(ctx context.Context, knownHead string, objects []WireObject) (*PushResponse, error)
 	remove(ctx context.Context, knownHead, id, blobHash string) (*DeleteResponse, error)
+	// revision names the verified state of an encrypted account; it is empty for an ordinary one.
+	revision() string
 	// position is what wait compares with the server.
 	position(cursor syncCursor) string
 	wait(ctx context.Context, known string) (current string, changed bool, err error)
@@ -43,10 +47,14 @@ type accountProtocol interface {
 
 // openedObject is a decrypted object.
 type openedObject struct {
+	// id is the object's own id, which differs from the listed one the first time an encrypted object is opened.
+	id        string
 	kind      string
 	plaintext []byte
 	// retired marks an object of a kind this build no longer reads; it has no kind or plaintext.
 	retired bool
+	// unknown marks an object that a newer version wrote; it is authentic and must be left alone.
+	unknown bool
 }
 
 // ordinaryAccount is an account whose data key the login password opens.
@@ -62,7 +70,7 @@ type ordinaryAccount struct {
 func (a *ordinaryAccount) verify(ctx context.Context, config RemoteConfig, session *remoteSession) error {
 	envelopes, err := a.client.dekEnvelopes(ctx)
 	if err != nil {
-		return err
+		return a.engine.encryptedMeanwhile(ctx, config, session, err)
 	}
 	currentHash := dekEnvelopeHash(envelopes)
 	if a.envelopeHash == currentHash {
@@ -98,6 +106,10 @@ func (a *ordinaryAccount) remove(ctx context.Context, knownHead, id, blobHash st
 	return a.client.deleteObject(ctx, knownHead, id, blobHash)
 }
 
+func (a *ordinaryAccount) listedID(id string) string { return id }
+
+func (a *ordinaryAccount) revision() string { return "" }
+
 func (a *ordinaryAccount) position(cursor syncCursor) string { return cursor.Head }
 
 func (a *ordinaryAccount) wait(ctx context.Context, known string) (string, bool, error) {
@@ -118,9 +130,9 @@ func (a *ordinaryAccount) seal(id string, object localObject, compress bool) ([]
 func (a *ordinaryAccount) open(object WireObjectSeq) (openedObject, error) {
 	kind, plaintext, err := tryOpenObject(a.dek, object.Blob, object.ID)
 	if err != nil && isRetiredObject(a.dek, object.Blob, object.ID) {
-		return openedObject{retired: true}, nil
+		return openedObject{id: object.ID, retired: true}, nil
 	}
-	return openedObject{kind: kind, plaintext: plaintext}, err
+	return openedObject{id: object.ID, kind: kind, plaintext: plaintext}, err
 }
 
 func (a *ordinaryAccount) credentialKey() []byte { return a.dek }

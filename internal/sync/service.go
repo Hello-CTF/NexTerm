@@ -188,7 +188,7 @@ func New(db *store.Store, credentialVault *vault.Vault, options ...Option) *Serv
 		option(s)
 	}
 	s.engine = NewEngine(db, credentialVault, s.logger)
-	s.engine.aiShared = s.desktop
+	s.engine.aiShared, s.engine.native = s.desktop, s.desktop
 	s.engine.deviceInstall = s.deviceInstall
 	s.changes.delay, s.resumeGrace = localChangeDelay, defaultResumeGrace
 	if db != nil {
@@ -945,8 +945,14 @@ func (s *Service) Sync(ctx context.Context) (report SyncReport, returnErr error)
 	if syncErr == nil {
 		s.settleCronAdoptions(ctx, started, report)
 	}
-	// The hooks only reload local state, so they run after engine.opMu is released. What the round stored is there even
-	// when the round itself was cancelled or replaced, so the reload must not be cut short.
+	s.reloadAfterSync(ctx, report)
+	return report, syncErr
+}
+
+// reloadAfterSync runs the hooks for what a round changed locally. They only reload local state, so they run after
+// engine.opMu is released. What the round stored is there even when the round itself was cancelled or replaced, so the
+// reload must not be cut short.
+func (s *Service) reloadAfterSync(ctx context.Context, report SyncReport) {
 	reload := context.WithoutCancel(ctx)
 	s.hooksMu.Lock()
 	defer s.hooksMu.Unlock()
@@ -969,7 +975,6 @@ func (s *Service) Sync(ctx context.Context) (report SyncReport, returnErr error)
 		}
 		_ = ipc.Emit(reload, s.events, ipc.TopicSyncStatus, ipc.SyncStatusEvent{OwnerID: ipc.OwnerID(reload), Applied: true})
 	}
-	return report, syncErr
 }
 
 // syncRound runs the engine round under engine.opMu with the link read after
@@ -1027,6 +1032,8 @@ type Status struct {
 	VaultLocked   bool      `json:"vaultLocked"`
 	// Ignored counts the account's objects this device skips because their sync switch is off here, by switch.
 	Ignored map[string]int `json:"ignored,omitempty"`
+	// Encryption is set for an account this device knows as end-to-end encrypted.
+	Encryption E2EEState `json:"encryption,omitempty"`
 }
 
 func (s *Service) Status(ctx context.Context) (Status, error) {
@@ -1077,6 +1084,9 @@ func (s *Service) Status(ctx context.Context) (Status, error) {
 			status.Seq = cursor.Seq
 			status.Ignored = cursor.Ignored
 		}
+	}
+	if link.IsConfigured() {
+		status.Encryption = s.engine.encryptionState(ctx, link, session)
 	}
 	return status, nil
 }

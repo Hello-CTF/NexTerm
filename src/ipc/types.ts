@@ -218,7 +218,12 @@ export type SyncStatus = {
   lastSuccessAt?: string,
   // Objects of the account this device skips because their sync switch is off, by switch.
   ignored?: Partial<Record<keyof SyncKindOptIn, number>>,
+  // Set for an account this device knows as end-to-end encrypted; every value but "active" stops sync.
+  encryption?: SyncEncryptionState,
 };
+
+export type SyncEncryptionState =
+  | "active" | "needs_approval" | "removed" | "rollback" | "restored" | "downgraded" | "disabled" | "unreadable_keys";
 
 export type SyncReport = {
   pulled: number,

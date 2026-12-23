@@ -73,7 +73,11 @@ func (e *Engine) connectLocked(ctx context.Context, config RemoteConfig) (LinkCo
 		e.sessionMu.Unlock()
 		return LinkConnectResult{State: LinkConnectResetRequired}, nil
 	}
-	if _, err := e.establishSession(ctx, config, client, config.Password); err != nil {
+	session, err := e.establishSession(ctx, config, client, config.Password)
+	if err != nil {
+		return LinkConnectResult{}, err
+	}
+	if err := session.blocked(); err != nil {
 		return LinkConnectResult{}, err
 	}
 	return LinkConnectResult{State: LinkConnectConnected}, nil
@@ -108,10 +112,14 @@ func (e *Engine) completeMFALocked(ctx context.Context, config RemoteConfig, cod
 	if err := pending.client.loginTOTP(ctx, pending.ticket, code); err != nil {
 		return LinkConnectResult{}, err
 	}
-	if _, err := e.establishSession(ctx, config, pending.client, config.Password); err != nil {
+	session, err := e.establishSession(ctx, config, pending.client, config.Password)
+	if err != nil {
 		return LinkConnectResult{}, err
 	}
 	e.clearPending(key)
+	if err := session.blocked(); err != nil {
+		return LinkConnectResult{}, err
+	}
 	return LinkConnectResult{State: LinkConnectConnected}, nil
 }
 
@@ -131,11 +139,25 @@ func (e *Engine) completeResetPasswordLocked(ctx context.Context, config RemoteC
 	if pending == nil {
 		return LinkConnectResult{}, ipc.NewError(ipc.CodeBadParam, msg.T("Your sign-in has expired. Reconnect."))
 	}
-	dek, envelopes, recoveryKey, err := vault.GenerateUserDEKEnvelopes(newPassword)
+	// An encrypted account keeps its objects and has no DEK. One this device knows as encrypted must not get a DEK
+	// either when the server says that it is ordinary.
+	marks, err := e.e2eeMarks(ctx, e2eeLink(config), "")
 	if err != nil {
 		return LinkConnectResult{}, err
 	}
-	defer clear(dek)
+	encrypted := encryptedMode(pending.client.accountMode())
+	if len(marks) > 0 && !encrypted {
+		return LinkConnectResult{}, e2eeStopError(E2EEStateDowngraded)
+	}
+	var envelopes *vault.UserDEKEnvelopes
+	recoveryKey := ""
+	if !encrypted {
+		var dek []byte
+		if dek, envelopes, recoveryKey, err = vault.GenerateUserDEKEnvelopes(newPassword); err != nil {
+			return LinkConnectResult{}, err
+		}
+		clear(dek)
+	}
 	if err := pending.client.changeMyPassword(ctx, config.Password, newPassword, envelopes); err != nil {
 		if errors.Is(err, errSessionExpired) {
 			return LinkConnectResult{}, ipc.NewError(ipc.CodeForbidden, msg.T("Your sign-in has expired. Reconnect."))
@@ -144,10 +166,14 @@ func (e *Engine) completeResetPasswordLocked(ctx context.Context, config RemoteC
 	}
 	connectedConfig := config
 	connectedConfig.Password = newPassword
-	if _, err := e.establishSession(ctx, connectedConfig, pending.client, newPassword); err != nil {
+	session, err := e.establishSession(ctx, connectedConfig, pending.client, newPassword)
+	if err != nil {
 		return LinkConnectResult{}, err
 	}
 	e.clearPending(key)
+	if err := session.blocked(); err != nil {
+		return LinkConnectResult{}, err
+	}
 	return LinkConnectResult{State: LinkConnectConnected, RecoveryKey: recoveryKey}, nil
 }
 
@@ -167,7 +193,7 @@ func (e *Engine) remoteCall(ctx context.Context, config RemoteConfig, fn func(ct
 				e.opMu.Unlock()
 			} else {
 				if expired != nil && current == expired {
-					e.dropSession(expired.key)
+					e.dropSession(expired)
 				}
 				var err error
 				session, err = e.ensureSession(ctx, config)
@@ -176,6 +202,9 @@ func (e *Engine) remoteCall(ctx context.Context, config RemoteConfig, fn func(ct
 					return err
 				}
 			}
+		}
+		if err := session.blocked(); err != nil {
+			return err
 		}
 		err := fn(ctx, session.client)
 		if errors.Is(err, errSessionExpired) {
