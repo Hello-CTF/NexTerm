@@ -120,6 +120,9 @@ type Service struct {
 	remoteWait   interruptible
 	resumeGrace  time.Duration
 
+	workspaceOnce stdsync.Once
+	workspace     *workspaceServer
+
 	// hooksMu serializes the reload hooks run after a sync round.
 	hooksMu stdsync.Mutex
 
@@ -144,8 +147,9 @@ type Service struct {
 	// enabling is a new account key before the user confirmed it (e2ee_enable.go), also under pairMu.
 	enabling *e2eeEnabling
 	// disabling is the data key of an account about to become ordinary (e2ee_disable.go), also under pairMu.
-	disabling *e2eeDisabling
-	switching e2eeSwitchRun
+	disabling   *e2eeDisabling
+	switching   e2eeSwitchRun
+	workspacing workspaceRun
 }
 
 // syncRoundStatus is the in-memory state of the most recent Service.Sync round, shaped after store.RetentionStatus.
@@ -514,6 +518,9 @@ func (s *Service) Shutdown(ctx context.Context) error {
 func (s *Service) ObjectHandler() *ObjectHandler {
 	handler := NewObjectHandler(s.store.GORM(), s.engine.logger)
 	handler.events = s.events
+	// Every handler of this service shares it: one of them is told about the files, resumes deletions and serves.
+	s.workspaceOnce.Do(func() { s.workspace = newWorkspaceServer(handler.e2ee, s.engine) })
+	handler.workspace = s.workspace
 	return handler
 }
 

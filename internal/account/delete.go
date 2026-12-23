@@ -253,6 +253,14 @@ func (a *Accounts) purgeUserRows(ctx context.Context, tx *gorm.DB, userID string
 			return err
 		},
 		func() error {
+			_, err := store.QueryOn(a.db, tx, q.UserE2EEWorkspace.WithContext(ctx)).Where(q.UserE2EEWorkspace.UserID.Eq(userID)).Delete()
+			return err
+		},
+		func() error {
+			_, err := store.QueryOn(a.db, tx, q.UserE2EEWorkspaceItem.WithContext(ctx)).Where(q.UserE2EEWorkspaceItem.UserID.Eq(userID)).Delete()
+			return err
+		},
+		func() error {
 			_, err := store.QueryOn(a.db, tx, q.UserE2EEObject.WithContext(ctx)).Where(q.UserE2EEObject.UserID.Eq(userID)).Delete()
 			return err
 		},

@@ -80,6 +80,8 @@ func Use(db *gorm.DB, opts ...gen.DOOption) *Query {
 		UserE2EEManifest:       newUserE2EEManifest(db, opts...),
 		UserE2EEObject:         newUserE2EEObject(db, opts...),
 		UserE2EERequest:        newUserE2EERequest(db, opts...),
+		UserE2EEWorkspace:      newUserE2EEWorkspace(db, opts...),
+		UserE2EEWorkspaceItem:  newUserE2EEWorkspaceItem(db, opts...),
 		UserSession:            newUserSession(db, opts...),
 		UserSetting:            newUserSetting(db, opts...),
 		UserSyncHead:           newUserSyncHead(db, opts...),
@@ -154,6 +156,8 @@ type Query struct {
 	UserE2EEManifest       userE2EEManifest
 	UserE2EEObject         userE2EEObject
 	UserE2EERequest        userE2EERequest
+	UserE2EEWorkspace      userE2EEWorkspace
+	UserE2EEWorkspaceItem  userE2EEWorkspaceItem
 	UserSession            userSession
 	UserSetting            userSetting
 	UserSyncHead           userSyncHead
@@ -231,6 +235,8 @@ func (q *Query) clone(db *gorm.DB) *Query {
 		UserE2EEManifest:       q.UserE2EEManifest.clone(db),
 		UserE2EEObject:         q.UserE2EEObject.clone(db),
 		UserE2EERequest:        q.UserE2EERequest.clone(db),
+		UserE2EEWorkspace:      q.UserE2EEWorkspace.clone(db),
+		UserE2EEWorkspaceItem:  q.UserE2EEWorkspaceItem.clone(db),
 		UserSession:            q.UserSession.clone(db),
 		UserSetting:            q.UserSetting.clone(db),
 		UserSyncHead:           q.UserSyncHead.clone(db),
@@ -313,6 +319,8 @@ func (q *Query) ReplaceDB(db *gorm.DB) *Query {
 		UserE2EEManifest:       q.UserE2EEManifest.replaceDB(db),
 		UserE2EEObject:         q.UserE2EEObject.replaceDB(db),
 		UserE2EERequest:        q.UserE2EERequest.replaceDB(db),
+		UserE2EEWorkspace:      q.UserE2EEWorkspace.replaceDB(db),
+		UserE2EEWorkspaceItem:  q.UserE2EEWorkspaceItem.replaceDB(db),
 		UserSession:            q.UserSession.replaceDB(db),
 		UserSetting:            q.UserSetting.replaceDB(db),
 		UserSyncHead:           q.UserSyncHead.replaceDB(db),
@@ -385,6 +393,8 @@ type queryCtx struct {
 	UserE2EEManifest       *userE2EEManifestDo
 	UserE2EEObject         *userE2EEObjectDo
 	UserE2EERequest        *userE2EERequestDo
+	UserE2EEWorkspace      *userE2EEWorkspaceDo
+	UserE2EEWorkspaceItem  *userE2EEWorkspaceItemDo
 	UserSession            *userSessionDo
 	UserSetting            *userSettingDo
 	UserSyncHead           *userSyncHeadDo
@@ -457,6 +467,8 @@ func (q *Query) WithContext(ctx context.Context) *queryCtx {
 		UserE2EEManifest:       q.UserE2EEManifest.WithContext(ctx),
 		UserE2EEObject:         q.UserE2EEObject.WithContext(ctx),
 		UserE2EERequest:        q.UserE2EERequest.WithContext(ctx),
+		UserE2EEWorkspace:      q.UserE2EEWorkspace.WithContext(ctx),
+		UserE2EEWorkspaceItem:  q.UserE2EEWorkspaceItem.WithContext(ctx),
 		UserSession:            q.UserSession.WithContext(ctx),
 		UserSetting:            q.UserSetting.WithContext(ctx),
 		UserSyncHead:           q.UserSyncHead.WithContext(ctx),

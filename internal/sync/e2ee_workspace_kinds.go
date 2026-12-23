@@ -30,6 +30,8 @@ type workspaceKind struct {
 	// undecided marks data the user has not decided about. It stays on the server and the inventory names it. Changing the
 	// fate of such a line needs the user's decision, and the change in TestE2EEWorkspaceFates that goes with it.
 	undecided bool
+	// whole makes the kind one item, for data that nobody decides about row by row.
+	whole bool
 	// tables are named with their content. The first one holds the items, the others are parts of them.
 	tables []string
 	// settings are complete keys with "<id>" for the account, or a prefix when they end with "*".
@@ -44,7 +46,7 @@ var workspaceKinds = []workspaceKind{
 	{name: "groups", fate: E2EEWorkspaceTransfer, tables: []string{"asset_group"}},
 	{name: "credentials", fate: E2EEWorkspaceTransfer, tables: []string{"credential"}},
 	{name: "snippets", fate: E2EEWorkspaceTransfer, tables: []string{"snippet"}},
-	{name: "forwards", fate: E2EEWorkspaceTransfer, tables: []string{"forward_rule"}, settings: []string{"forward.rules_shared.user.<id>"}},
+	{name: "forwards", fate: E2EEWorkspaceTransfer, whole: true, tables: []string{"forward_rule"}, settings: []string{"forward.rules_shared.user.<id>"}},
 	{name: "recognition_rules", fate: E2EEWorkspaceTransfer, tables: []string{"state_rule"}},
 	{name: "known_hosts", fate: E2EEWorkspaceTransfer, tables: []string{"known_host"}},
 	{name: "ai_profiles", fate: E2EEWorkspaceTransfer, settings: []string{"user.ai.models.<id>"}},
@@ -57,15 +59,15 @@ var workspaceKinds = []workspaceKind{
 
 	// Deleted without a copy. The runs go before the conversations they belong to.
 	{name: "web_layout", fate: E2EEWorkspaceLost, settings: []string{"user.layout.<id>"}},
-	{name: "ai_watches", fate: E2EEWorkspaceLost, tables: []string{"agent_watch", "agent_watch_target", "agent_watch_outbox"}},
-	{name: "ai_runs", fate: E2EEWorkspaceLost, tables: []string{"ai_run", "ai_run_event"}},
+	{name: "ai_watches", fate: E2EEWorkspaceLost, whole: true, tables: []string{"agent_watch", "agent_watch_target", "agent_watch_outbox"}},
+	{name: "ai_runs", fate: E2EEWorkspaceLost, whole: true, tables: []string{"ai_run", "ai_run_event"}},
 
 	// Saved to a file first.
 	{name: "conversations", fate: E2EEWorkspaceExport, tables: []string{"ai_conversation", "ai_message"}},
 	{name: "recordings", fate: E2EEWorkspaceExport, tables: []string{"transcript", "transcript_chunk", "transcript_chunk_ts", "transcript_ts_index", "transcript_keyframe"}},
-	{name: "command_history", fate: E2EEWorkspaceExport, tables: []string{"command_log"}},
-	{name: "batch_history", fate: E2EEWorkspaceExport, tables: []string{"exec_batch", "exec_batch_result"}},
-	{name: "target_lists", fate: E2EEWorkspaceExport, tables: []string{"exec_target_set", "exec_target_set_item"}},
+	{name: "command_history", fate: E2EEWorkspaceExport, whole: true, tables: []string{"command_log"}},
+	{name: "batch_history", fate: E2EEWorkspaceExport, whole: true, tables: []string{"exec_batch", "exec_batch_result"}},
+	{name: "target_lists", fate: E2EEWorkspaceExport, whole: true, tables: []string{"exec_target_set", "exec_target_set_item"}},
 	{name: "kept_files", fate: E2EEWorkspaceExport, files: []string{"files"}},
 
 	// Readable, and the user has not decided about it. One line each, so that one decision changes one line.
@@ -100,6 +102,7 @@ var workspaceKinds = []workspaceKind{
 	{name: "shared_recordings", fate: E2EEWorkspaceKeep, tables: []string{"share_transcript_link"}, files: []string{"transcript-shares"}},
 	{name: "access_links", fate: E2EEWorkspaceKeep, tables: []string{"mcp_token", "share_preview_link"}}, // revoked by the switch itself
 	{name: "encrypted_sync", fate: E2EEWorkspaceKeep, tables: []string{"user_e2ee", "user_e2ee_log", "user_e2ee_manifest", "user_e2ee_object", "user_e2ee_request",
+		"user_e2ee_workspace", "user_e2ee_workspace_item",
 		"user_sync_object", "user_sync_head", "user_dek"}}, // the switch replaced the old objects and the key
 }
 

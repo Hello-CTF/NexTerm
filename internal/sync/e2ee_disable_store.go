@@ -55,6 +55,9 @@ func (o *e2eeStore) beginDisable(ctx context.Context, userID, operation string, 
 		if _, err := o.usableAccount(ctx, tx, userID); err != nil {
 			return err
 		}
+		if err := store.HaltE2EEWorkspaceDeletion(ctx, o.db, tx, o.q, userID); err != nil {
+			return err
+		}
 		if _, err := o.lockHead(ctx, tx, userID); err != nil { // a push of an older server version takes this lock
 			return err
 		}
@@ -325,7 +328,7 @@ func (o *e2eeStore) disable(ctx context.Context, userID string, request e2eeDisa
 			return err
 		}
 		result.Objects = int64(len(staged))
-		return nil
+		return store.ForgetE2EEWorkspace(ctx, o.db, tx, o.q, userID)
 	})
 	if err != nil {
 		return e2eeSwitched{}, err

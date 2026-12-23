@@ -100,3 +100,38 @@ type UserE2EERequest struct {
 }
 
 func (UserE2EERequest) TableName() string { return "user_e2ee_request" }
+
+// UserE2EEWorkspace is the deletion of the readable data the server still holds for an encrypted account.
+type UserE2EEWorkspace struct {
+	UserID string `gorm:"size:191;column:user_id;primaryKey" json:"userId"`
+	// State is empty, deleting or done.
+	State string `gorm:"size:191;column:state;not null;default:''" json:"state"`
+	// Revision changes with every decision about an item, so that a confirmation meets the decisions the user saw.
+	Revision int64 `gorm:"column:revision;not null;default:0" json:"revision"`
+	// Digest names the inventory the user confirmed, and MemberID the device that did.
+	Digest    string  `gorm:"size:191;column:digest;not null;default:''" json:"digest"`
+	MemberID  string  `gorm:"size:191;column:member_id;not null;default:''" json:"memberId"`
+	Total     int64   `gorm:"column:total;not null;default:0" json:"total"`
+	Deleted   int64   `gorm:"column:deleted;not null;default:0" json:"deleted"`
+	Remaining int64   `gorm:"column:remaining;not null;default:0" json:"remaining"`
+	UpdatedAt int64   `gorm:"column:updated_at;not null" json:"updatedAt"`
+	User      AppUser `gorm:"foreignKey:UserID;references:ID;constraint:OnDelete:CASCADE" json:"-"`
+}
+
+func (UserE2EEWorkspace) TableName() string { return "user_e2ee_workspace" }
+
+// UserE2EEWorkspaceItem is the decision about one readable item. It counts only while the item has this hash. During a
+// deletion these rows are the complete list of what may be deleted; each goes in the transaction that deletes its item.
+type UserE2EEWorkspaceItem struct {
+	UserID string `gorm:"size:191;column:user_id;primaryKey" json:"userId"`
+	Kind   string `gorm:"size:64;column:kind;primaryKey" json:"kind"`
+	ItemID string `gorm:"size:191;column:item_id;primaryKey" json:"itemId"`
+	Hash   []byte `gorm:"column:hash;not null" json:"hash"`
+	// Status is transferred, exported, given_up, or lost for a kind that is deleted without a decision per item.
+	Status    string  `gorm:"size:191;column:status;not null" json:"status"`
+	Records   int64   `gorm:"column:records;not null;default:0" json:"records"`
+	UpdatedAt int64   `gorm:"column:updated_at;not null" json:"updatedAt"`
+	User      AppUser `gorm:"foreignKey:UserID;references:ID;constraint:OnDelete:CASCADE" json:"-"`
+}
+
+func (UserE2EEWorkspaceItem) TableName() string { return "user_e2ee_workspace_item" }

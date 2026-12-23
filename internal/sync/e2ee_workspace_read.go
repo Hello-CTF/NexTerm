@@ -1,0 +1,368 @@
+package sync
+
+import (
+	"context"
+	"encoding/base64"
+	"encoding/json"
+	"errors"
+	"io"
+	"slices"
+	"strconv"
+	"strings"
+	"unicode/utf8"
+
+	"github.com/Hello-CTF/NexTerm/internal/account"
+	"github.com/Hello-CTF/NexTerm/internal/ipc"
+	"github.com/Hello-CTF/NexTerm/internal/msg"
+	"github.com/Hello-CTF/NexTerm/internal/store"
+	"gorm.io/gorm/clause"
+)
+
+// Why an item cannot be transferred.
+const (
+	workspaceNoSecret    = "secret"      // the server cannot decrypt it
+	workspaceLocked      = "locked"      // the credential vault of the server is locked; it works again after an unlock
+	workspaceDamaged     = "damaged"     // the stored form cannot be read
+	workspaceUnsupported = "unsupported" // no encrypted form exists for it
+)
+
+// E2EEWorkspaceObject is one sync object of an item, in the readable form.
+type E2EEWorkspaceObject struct {
+	ID      string `json:"id"`
+	Kind    string `json:"kind"`
+	Payload []byte `json:"payload"`
+}
+
+type workspaceSource struct {
+	objects     []E2EEWorkspaceObject
+	unavailable string
+}
+
+// workspaceSyncKinds names the sync kinds that carry each kind with the fate transfer.
+var workspaceSyncKinds = map[string][]string{
+	"hosts": {KindAsset}, "groups": {KindGroup}, "credentials": {KindCredential}, "snippets": {KindSnippet, KindSnippetSteps},
+	"forwards": {KindPreference}, "recognition_rules": {KindStateRule}, "known_hosts": {KindKnownHost}, "ai_profiles": {KindAIProfile},
+	"voice_profiles": {KindVoiceProfile, KindVoicePreferences}, "ai_skills": {KindSkill}, "ai_memory": {KindMemory}, "scheduled_jobs": {KindCron},
+	"preferences": {KindPreference, KindVoicePreferences},
+}
+
+// workspacePartial names what a transfer leaves out, so that the user can decide with that in mind.
+func workspacePartial(kind string) []string {
+	switch kind {
+	case "known_hosts":
+		return []string{msg.T("The full public keys. The fingerprints are transferred.")}
+	case "scheduled_jobs":
+		return []string{msg.T("The times and the last error of earlier runs")}
+	case "voice_profiles":
+		return []string{msg.T("Recording options that belong to a device")}
+	}
+	return nil
+}
+
+// workspaceSources returns the items of the kinds with the sync objects that carry them. The switches that leave a kind
+// out of the ordinary sync do not matter here. The collectors may repair or migrate what they read, so they work on a
+// view whose writes are undone; the items are read before, from the same state.
+func (o *workspaceStore) sources(ctx context.Context, engine *Engine, userID string, kinds []*workspaceKind) (items []*workspaceItem, sources map[string]workspaceSource, err error) {
+	if err := validWorkspaceUser(userID); err != nil {
+		return nil, nil, err
+	}
+	sources = map[string]workspaceSource{}
+	ctx = applyingRemote(ipc.WithUserID(ctx, userID))
+	err = engine.store.Discarded(ctx, func(view *store.Store) error {
+		for _, kind := range kinds {
+			found, err := readWorkspaceItems(ctx, view.GORM(), userID, kind, "", false)
+			if err != nil {
+				return err
+			}
+			items = append(items, found...)
+		}
+		collector := NewEngine(view, engine.vault, engine.logger)
+		collector.aiShared = false // never the AI data of the server itself
+		collector.deviceInstall = engine.deviceInstall
+		for _, kind := range kinds {
+			collection := &localCollection{objects: map[string]localObject{}, report: &SyncReport{}, optIn: allKindOptIn(), userID: userID}
+			_, migrated, err := view.SettingGet(ctx, "user.voice_device."+userID)
+			if err != nil {
+				return err
+			}
+			for _, name := range workspaceSyncKinds[kind.name] {
+				spec, _ := lookupKind(name)
+				if err := spec.collect(collector, ctx, collection); err != nil {
+					return err
+				}
+			}
+			for _, item := range items {
+				if item.kind != kind {
+					continue
+				}
+				source, err := workspaceSourceOf(ctx, view, item, collection, userID, migrated)
+				if err != nil {
+					return err
+				}
+				if source.unavailable == workspaceNoSecret && collector.requireVault(ctx) != nil {
+					source.unavailable = workspaceLocked
+				}
+				if source.unavailable != "" {
+					source.objects = nil
+				}
+				sources[workspaceKey(kind.name, item.id)] = source
+			}
+		}
+		return nil
+	})
+	return items, sources, syncDBError(err)
+}
+
+func workspaceSourceOf(ctx context.Context, view *store.Store, item *workspaceItem, collected *localCollection, userID string, migrated bool) (source workspaceSource, err error) {
+	add := func(kind, id, missing string) {
+		if object, ok := collected.objects[id]; ok && object.kind == kind {
+			source.objects = append(source.objects, E2EEWorkspaceObject{ID: id, Kind: kind, Payload: object.plaintext})
+		} else if source.unavailable == "" {
+			source.unavailable = missing
+		}
+	}
+	// all takes a list that is stored as one value. A warning means that a part of it was left out.
+	all := func(kind string) {
+		if len(collected.report.Warnings) > 0 {
+			source.unavailable = workspaceNoSecret
+			return
+		}
+		for id, object := range collected.objects {
+			if object.kind == kind {
+				source.objects = append(source.objects, E2EEWorkspaceObject{ID: id, Kind: kind, Payload: object.plaintext})
+			}
+		}
+		slices.SortFunc(source.objects, func(a, b E2EEWorkspaceObject) int { return strings.Compare(a.ID, b.ID) })
+	}
+	switch item.kind.name {
+	case "hosts":
+		add(KindAsset, item.id, workspaceUnsupported)
+	case "groups":
+		add(KindGroup, item.id, workspaceUnsupported)
+	case "credentials":
+		add(KindCredential, item.id, workspaceNoSecret)
+	case "snippets":
+		add(KindSnippet, item.id, workspaceUnsupported)
+		snippets := view.Query().SnippetRow
+		row, err := snippets.WithContext(ctx).Where(snippets.ID.Eq(item.id)).First()
+		if err != nil {
+			return source, err
+		}
+		if row.Steps != "" || row.Description != "" {
+			// Steps that cannot be read are reported; a snippet without steps of its own has no second object.
+			if _, exists, err := snippetStepsObjectFromRow(*row); err != nil {
+				source.unavailable = workspaceDamaged
+			} else if exists {
+				add(KindSnippetSteps, store.SnippetStepsObjectID(item.id), workspaceDamaged)
+			} else if row.Description != "" {
+				source.unavailable = workspaceUnsupported
+			}
+		}
+	case "forwards":
+		add(KindPreference, preferenceObjectPrefix+account.ForwardRulesKey, workspaceDamaged)
+	case "recognition_rules":
+		add(KindStateRule, item.id, workspaceUnsupported)
+	case "known_hosts":
+		add(KindKnownHost, item.id, workspaceUnsupported)
+	case "ai_memory":
+		add(KindMemory, item.id, workspaceUnsupported)
+	case "scheduled_jobs":
+		add(KindCron, item.id, workspaceUnsupported)
+	case "ai_profiles":
+		all(KindAIProfile)
+	case "ai_skills":
+		all(KindSkill)
+	case "voice_profiles":
+		if item.id == "user.voice."+userID {
+			if migrated { // it was converted before, and nothing says whether the result is still there
+				source.unavailable = workspaceUnsupported
+				return source, nil
+			}
+			if object, ok := collected.objects[voicePreferencesObjectID]; ok {
+				source.objects = append(source.objects, E2EEWorkspaceObject{ID: voicePreferencesObjectID, Kind: object.kind, Payload: object.plaintext})
+			}
+		}
+		all(KindVoiceProfile)
+	case "preferences":
+		switch item.id {
+		case "user.voice_prefs." + userID:
+			add(KindVoicePreferences, voicePreferencesObjectID, workspaceDamaged)
+		case "ai.production_environments.user." + userID, "ai.production_environments_shared.user." + userID:
+			add(KindPreference, preferenceObjectPrefix+account.ProductionEnvironmentsKey, workspaceDamaged)
+		case "ai.max_turns.user." + userID:
+			return workspaceRunSetting(ctx, view, item, collected, "ai.maxTurns")
+		case "ai.record_evidence.user." + userID:
+			return workspaceRunSetting(ctx, view, item, collected, "ai.recordEvidence")
+		default:
+			add(KindPreference, preferenceObjectPrefix+strings.TrimPrefix(item.id, account.PreferenceUserKeyPrefix(userID)), workspaceUnsupported)
+		}
+	default:
+		source.unavailable = workspaceUnsupported
+	}
+	return source, nil
+}
+
+// workspaceRunSetting carries a run setting that was stored before it became an account preference. The preference wins
+// where it exists: the old row is only its last copy then.
+func workspaceRunSetting(ctx context.Context, view *store.Store, item *workspaceItem, collected *localCollection, key string) (source workspaceSource, err error) {
+	id := preferenceObjectPrefix + key
+	object, ok := collected.objects[id]
+	if !ok {
+		value, found, err := view.SettingGet(ctx, item.id)
+		if err != nil {
+			return source, err
+		}
+		normalized, err := account.NormalizePreferenceValue(key, json.RawMessage(value))
+		if err != nil || !found {
+			source.unavailable = workspaceUnsupported
+			return source, nil
+		}
+		if object.plaintext, err = marshalObject(preferenceObject{ID: id, Key: key, Value: json.RawMessage(normalized), UpdatedAt: item.updated}); err != nil {
+			return source, err
+		}
+	}
+	source.objects = []E2EEWorkspaceObject{{ID: id, Kind: KindPreference, Payload: object.plaintext}}
+	return source, nil
+}
+
+// E2EEWorkspacePart is a piece of a file of an export. Pieces of one name follow each other.
+type E2EEWorkspacePart struct {
+	Name string `json:"name"`
+	Data []byte `json:"data"`
+}
+
+const (
+	workspacePageBytes = 2 << 20
+	workspacePageRows  = 500
+)
+
+// export returns the next pieces of an item. The cursor starts empty and is empty again after the last piece. The
+// caller compares the content of the item before and after, so pages of different states are never taken for a copy.
+func (o *workspaceStore) export(ctx context.Context, database *store.Store, userID string, kind *workspaceKind, id, cursor string) (parts []E2EEWorkspacePart, next string, err error) {
+	if err := validWorkspaceUser(userID); err != nil {
+		return nil, "", err
+	}
+	step, offset := 0, int64(0)
+	if cursor != "" {
+		first, second, _ := strings.Cut(cursor, ":")
+		step, err = strconv.Atoi(first)
+		if err == nil {
+			offset, err = strconv.ParseInt(second, 10, 64)
+		}
+		if err != nil || step < 0 || offset < 0 {
+			return nil, "", e2eeInvalid("export cursor")
+		}
+	}
+	at := func(step int, offset int64) string { return strconv.Itoa(step) + ":" + strconv.FormatInt(offset, 10) }
+	if kind.name == workspaceKeptFiles {
+		return o.exportFile(userID, id, offset, at)
+	}
+	if step >= len(kind.tables) {
+		return nil, "", nil
+	}
+	name := kind.tables[step]
+	if name == "transcript_chunk" {
+		return exportTranscript(ctx, database, userID, id, offset, step, at)
+	}
+	table := workspaceTables[name]
+	if table.derived {
+		return nil, at(step+1, 0), nil
+	}
+	query := table.ordered(workspaceOwned(o.db.WithContext(ctx), name, userID)).Offset(int(offset)).Limit(workspacePageRows)
+	if !kind.whole {
+		query = query.Where(clause.Eq{Column: workspaceColumn(table.by), Value: id})
+	}
+	var lines []byte
+	count, full := int64(0), false
+	errFull := errors.New("page is full")
+	err = readWorkspaceRows(query, func(row map[string]any) error {
+		line, err := json.Marshal(readableRow(row))
+		if err != nil {
+			return err
+		}
+		lines = append(append(lines, line...), '\n')
+		count++
+		if len(lines) >= workspacePageBytes {
+			full = true
+			return errFull
+		}
+		return nil
+	})
+	if err != nil && !errors.Is(err, errFull) {
+		return nil, "", syncDBError(err)
+	}
+	if len(lines) > 0 {
+		parts = []E2EEWorkspacePart{{Name: name + ".jsonl", Data: lines}}
+	}
+	if full || count == workspacePageRows {
+		return parts, at(step, offset+count), nil
+	}
+	if step+1 < len(kind.tables) {
+		next = at(step+1, 0)
+	}
+	return parts, next, nil
+}
+
+// readableRow keeps text as text. Other bytes become an object with the key base64.
+func readableRow(row map[string]any) map[string]any {
+	for name, value := range row {
+		if data, ok := value.([]byte); ok {
+			row[name] = readableBytes(data)
+		}
+	}
+	return row
+}
+
+func readableBytes(data []byte) any {
+	if utf8.Valid(data) {
+		return string(data)
+	}
+	return map[string]string{"base64": base64.StdEncoding.EncodeToString(data)}
+}
+
+func (o *workspaceStore) exportFile(userID, id string, offset int64, at func(int, int64) string) ([]E2EEWorkspacePart, string, error) {
+	name, file, err := o.files.OpenKept(userID, id)
+	if err != nil {
+		return nil, "", err
+	}
+	defer func() { _ = file.Close() }()
+	if _, err := file.Seek(offset, io.SeekStart); err != nil {
+		return nil, "", err
+	}
+	data, err := io.ReadAll(io.LimitReader(file, workspacePageBytes))
+	if err != nil {
+		return nil, "", err
+	}
+	next := ""
+	if len(data) == workspacePageBytes {
+		next = at(0, offset+int64(len(data)))
+	}
+	return []E2EEWorkspacePart{{Name: name, Data: data}}, next, nil
+}
+
+// exportTranscript writes the recording as the terminal output alone and as events with their times.
+func exportTranscript(ctx context.Context, database *store.Store, userID, id string, offset int64, step int, at func(int, int64) string) ([]E2EEWorkspacePart, string, error) {
+	chunks, err := database.TranscriptChunks(ipc.WithUserID(ctx, userID), id, offset, workspacePageBytes/2)
+	if err != nil {
+		return nil, "", err
+	}
+	if len(chunks) == 0 {
+		return nil, at(step+1, 0), nil
+	}
+	var events, output []byte
+	for _, chunk := range chunks {
+		line, err := json.Marshal(map[string]any{"seq": chunk.Seq, "ts": chunk.TS, "kind": chunk.Kind, "tab": chunk.TabID, "data": readableBytes(chunk.Data)})
+		if err != nil {
+			return nil, "", err
+		}
+		events = append(append(events, line...), '\n')
+		if chunk.Kind == 0 {
+			output = append(output, chunk.Data...)
+		}
+	}
+	parts := []E2EEWorkspacePart{{Name: "events.jsonl", Data: events}}
+	if len(output) > 0 {
+		parts = append(parts, E2EEWorkspacePart{Name: "output.txt", Data: output})
+	}
+	return parts, at(step, chunks[len(chunks)-1].Seq+1), nil
+}

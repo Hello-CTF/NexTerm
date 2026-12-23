@@ -35,3 +35,11 @@ func Write(path string, perm fs.FileMode, encode func(io.Writer) error) error {
 	}
 	return os.Rename(temporaryPath, path)
 }
+
+// SyncDir makes the names in dir durable, where the system can: a rename can be undone by a power loss until then.
+func SyncDir(dir string) {
+	if opened, err := os.Open(dir); err == nil {
+		_ = opened.Sync()
+		_ = opened.Close()
+	}
+}
