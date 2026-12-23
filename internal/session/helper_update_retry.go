@@ -53,12 +53,17 @@ func (m *Manager) retryWaitingHelperUpdate(session *Session) {
 		return
 	}
 	session.helperUpdateRetrying = true
+	endRun := transport.beginHelperRun()
 	baseCtx := session.ctx
 	if baseCtx == nil {
 		baseCtx = m.ctx
 	}
 	session.mu.Unlock()
-	if !m.startGoroutine(func() { m.runWaitingHelperUpdate(baseCtx, session, transport, generation, provider) }) {
+	if !m.startGoroutine(func() {
+		defer endRun()
+		m.runWaitingHelperUpdate(baseCtx, session, transport, generation, provider)
+	}) {
+		endRun()
 		session.mu.Lock()
 		session.helperUpdateRetrying = false
 		session.mu.Unlock()

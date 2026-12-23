@@ -442,6 +442,9 @@ type Session struct {
 	durableFailure       error
 	durableFailureAt     time.Time
 	durableCreateFailure error
+	// pendingRelease (guarded by mu) identifies the ReleaseIdleFor request that waits for a helper deployment to end;
+	// nil when none waits or the session was used again since.
+	pendingRelease *releaseRequest
 	// helperUpdateRetrying (guarded by mu) marks a running retryWaitingHelperUpdate.
 	helperUpdateRetrying bool
 	// durableOpening (guarded by mu) counts OpenTab calls for a durable terminal that are not registered yet; each
