@@ -283,6 +283,9 @@ func (a *encryptedAccount) refresh(ctx context.Context, config RemoteConfig) err
 	}
 	if a.barError() != nil {
 		if err := a.recheck(ctx, config); err != nil {
+			if e2eeStateOf(err) == E2EEStateDowngraded && a.device != nil {
+				return a.proveDisabled(ctx, config, err)
+			}
 			return err
 		}
 	}
@@ -316,6 +319,30 @@ func (a *encryptedAccount) refresh(ctx context.Context, config RemoteConfig) err
 	}
 	a.nameSession(ctx, answer.last.SessionID, answer.last.SessionMember)
 	return nil
+}
+
+// proveDisabled looks for the signed end of encryption when the server calls the account ordinary. The request holds
+// nothing but counters. Without the proof the account stays encrypted and barred.
+func (a *encryptedAccount) proveDisabled(ctx context.Context, config RemoteConfig, downgraded error) error {
+	records, err := a.engine.loadE2EERecords(ctx)
+	if err != nil {
+		return err
+	}
+	if own := records.own(e2eeLink(config), a.userID); own == nil || !own.names(e2eeLink(config)) {
+		return downgraded // the keys here belong to the account at another address
+	}
+	answer, err := a.fetchState(ctx, a.device.log, a.device.state, a.device.pin.Chain(), int64(a.device.pin.Version()))
+	var refusal *e2eeRefusal
+	if errors.As(err, &refusal) || errors.Is(err, errE2EEHistory) {
+		return downgraded
+	}
+	if err != nil {
+		return err
+	}
+	if err := a.checkMembership(ctx, answer); e2eeStateOf(err) == E2EEStateDisabled {
+		return err
+	}
+	return downgraded
 }
 
 // save stores a step of this device and starts over from the stored state when something else changed it.
@@ -370,7 +397,7 @@ func (a *encryptedAccount) advance(ctx context.Context, answer *e2eeAnswer, pin 
 // checkMembership handles a verified log that ends this device's part in the account.
 func (a *encryptedAccount) checkMembership(ctx context.Context, answer *e2eeAnswer) error {
 	if a.device.pin.CheckDisabled(answer.state) == nil {
-		// The server stops serving the log once the account is ordinary, so the proof is kept for the confirmation.
+		// The next encryption replaces the log on the server, so the proof is kept for the confirmation.
 		proof := *a.device
 		proof.log, proof.state = answer.log, answer.state
 		if err := a.save(ctx, e2eeSave{previous: a.device, next: &proof, log: true}); err != nil {
@@ -446,9 +473,7 @@ func (a *encryptedAccount) fetchState(ctx context.Context, log [][]byte, state *
 		if err != nil {
 			return nil, a.refused(ctx, err)
 		}
-		if !encryptedMode(response.Mode) {
-			return nil, e2eeStopError(E2EEStateDowngraded)
-		}
+		ordinary := !encryptedMode(response.Mode)
 		if page > 0 && response.Generation != answer.last.Generation {
 			return nil, errHeadMismatch
 		}
@@ -489,6 +514,13 @@ func (a *encryptedAccount) fetchState(ctx context.Context, log [][]byte, state *
 			if chain != nil {
 				answer.manifests = append(answer.manifests, manifest.Manifest)
 			}
+		}
+		if ordinary && !response.LogMore {
+			// Only the signed entry that ends the log makes the account an ordinary one.
+			if answer.state == nil || a.device == nil || a.device.pin.CheckDisabled(answer.state) != nil {
+				return nil, e2eeStopError(E2EEStateDowngraded)
+			}
+			return answer, nil
 		}
 		complete := !response.LogMore && !response.ManifestsMore && int64(len(answer.log)) == response.LogLength &&
 			(chain == nil || version == response.ManifestVersion)

@@ -24,6 +24,8 @@ import (
 //	enabling -- cancel, admin reset --> off
 //	enabling, 7 days without a batch --> enabling without a staging generation; begin gives it a new one
 //
+// e2ee_disable_store.go has the way back.
+//
 // Lock order: user_e2ee, app_user, user_dek, user_sync_head. A push takes only the last of them.
 
 // cleanupOrdinaryObjects in user_e2ee.cleanup_state: the rows of user_sync_object are no longer the account's data and
@@ -178,7 +180,10 @@ func (o *e2eeStore) restartStaging(ctx context.Context, userID, operation string
 		if err != nil {
 			return err
 		}
-		if mode != account.E2EEEnabling || row.StagingGeneration == 0 {
+		if mode == account.E2EEDisabling {
+			return o.restartPlain(ctx, tx, userID)
+		}
+		if row.StagingGeneration == 0 {
 			return switchRefused(E2EEReasonSwitchExpired)
 		}
 		if generation, err = o.freshGeneration(ctx, tx, row); err != nil {
@@ -201,8 +206,25 @@ func (o *e2eeStore) running(ctx context.Context, tx *gorm.DB, userID, operation 
 	return row, mode, nil
 }
 
-// stageSealed stores a batch of the sealed copy. It sets updated_at, which keeps housekeeping away from the generation.
-func (o *e2eeStore) stageSealed(ctx context.Context, userID, operation string, generation int64, objects []WireObject, deletes []string) error {
+// stage stores a batch of the copy, whichever way the running operation goes.
+func (o *e2eeStore) stage(ctx context.Context, userID, operation string, generation int64, objects []WireObject, deletes []string) error {
+	return o.transaction(ctx, func(tx *gorm.DB) error {
+		row, mode, err := o.running(ctx, tx, userID, operation)
+		if err != nil {
+			return err
+		}
+		if mode == account.E2EEDisabling {
+			return o.stagePlain(ctx, tx, row, objects, deletes)
+		}
+		if row.StagingGeneration == 0 || row.StagingGeneration != generation {
+			return switchRefused(E2EEReasonSwitchExpired)
+		}
+		return o.stageSealed(ctx, tx, row, objects, deletes)
+	})
+}
+
+// stageSealed sets updated_at, which keeps housekeeping away from the generation.
+func (o *e2eeStore) stageSealed(ctx context.Context, tx *gorm.DB, row *store.UserE2EE, objects []WireObject, deletes []string) error {
 	changes, err := checkE2EEChanges(objects, deletes)
 	if err != nil {
 		return err
@@ -213,25 +235,16 @@ func (o *e2eeStore) stageSealed(ctx context.Context, userID, operation string, g
 			return e2eeInvalid("object is not sealed for a new log")
 		}
 	}
-	return o.transaction(ctx, func(tx *gorm.DB) error {
-		row, mode, err := o.running(ctx, tx, userID, operation)
-		if err != nil {
-			return err
-		}
-		if mode != account.E2EEEnabling || row.StagingGeneration == 0 || row.StagingGeneration != generation {
-			return switchRefused(E2EEReasonSwitchExpired)
-		}
-		plan := &e2eePlan{maxSeq: row.MaxSeq, deletes: deletes}
-		for i, object := range objects {
-			plan.maxSeq++
-			plan.upserts = append(plan.upserts, store.UserE2EEObject{UserID: userID, Generation: generation, WireID: object.ID,
-				Seq: plan.maxSeq, Blob: object.Blob, BlobHash: changes.hashes[i][:]})
-		}
-		if err := o.write(ctx, tx, userID, generation, plan); err != nil {
-			return err
-		}
-		return o.updateRow(ctx, tx, userID, map[string]any{"max_seq": plan.maxSeq})
-	})
+	plan := &e2eePlan{maxSeq: row.MaxSeq, deletes: deletes}
+	for i, object := range objects {
+		plan.maxSeq++
+		plan.upserts = append(plan.upserts, store.UserE2EEObject{UserID: row.UserID, Generation: row.StagingGeneration, WireID: object.ID,
+			Seq: plan.maxSeq, Blob: object.Blob, BlobHash: changes.hashes[i][:]})
+	}
+	if err := o.write(ctx, tx, row.UserID, row.StagingGeneration, plan); err != nil {
+		return err
+	}
+	return o.updateRow(ctx, tx, row.UserID, map[string]any{"max_seq": plan.maxSeq})
 }
 
 type e2eeEnable struct {
@@ -471,7 +484,15 @@ func (o *e2eeStore) cancelSwitch(ctx context.Context, userID string) (cancelled 
 	err = o.transaction(ctx, func(tx *gorm.DB) error {
 		cancelled = false
 		var err error
-		if _, mode, err = o.switchRow(ctx, tx, userID); err != nil || mode != account.E2EEEnabling {
+		var row *store.UserE2EE
+		if row, mode, err = o.switchRow(ctx, tx, userID); err != nil {
+			return err
+		}
+		if mode == account.E2EEDisabling && row.Mode == string(mode) {
+			cancelled, mode = true, account.E2EEActive
+			return o.updateRow(ctx, tx, userID, map[string]any{"mode": string(account.E2EEActive), "operation_id": "", "cleanup_state": cleanupOrdinaryObjects})
+		}
+		if mode != account.E2EEEnabling {
 			return err
 		}
 		cancelled, mode = true, account.E2EEOrdinary

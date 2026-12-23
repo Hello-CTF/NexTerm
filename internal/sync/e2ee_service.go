@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"math"
 	"slices"
 
 	"github.com/Hello-CTF/NexTerm/internal/e2ee"
@@ -519,8 +520,8 @@ func (s *Service) changeLog(ctx context.Context, target *e2eeTarget, build func(
 	})
 }
 
-// E2EEConfirmDisabled turns the account into an ordinary one on this device after the user confirmed it. It needs both
-// the verified disable entry and a server that treats the account as ordinary.
+// E2EEConfirmDisabled turns the account into an ordinary one on this device after the user confirmed it. It needs the
+// verified disable entry and a server that has finished with the log it belongs to.
 func (s *Service) E2EEConfirmDisabled(ctx context.Context) error {
 	err := s.withEncrypted(ctx, func(config RemoteConfig, session *remoteSession, a *encryptedAccount) error {
 		if err := session.verify(ctx, config, session); e2eeStateOf(err) != E2EEStateDisabled {
@@ -532,14 +533,24 @@ func (s *Service) E2EEConfirmDisabled(ctx context.Context) error {
 		if _, err := session.client.me(ctx); err != nil {
 			return err
 		}
-		if encryptedMode(session.client.accountMode()) {
-			return e2eeChanging()
+		encrypted := encryptedMode(session.client.accountMode())
+		if encrypted {
+			// Only a new log shows that encryption was turned on again; until then the end of this one is not complete.
+			newest, err := a.fetchState(ctx, nil, nil, nil, math.MaxInt64)
+			if err != nil {
+				return err
+			}
+			if newest.state.Point().Tag == a.device.state.Point().Tag {
+				return e2eeChanging()
+			}
 		}
 		if err := s.engine.forgetE2EE(ctx, config, true, session.userID); err != nil {
 			return err
 		}
-		if err := s.engine.rememberOrdinary(ctx, config, session.userID); err != nil {
-			return err
+		if !encrypted { // otherwise it was turned on again meanwhile, with new keys, and this device needs an approval
+			if err := s.engine.rememberOrdinary(ctx, config, session.userID); err != nil {
+				return err
+			}
 		}
 		s.engine.reopen(ctx, config, session)
 		return nil

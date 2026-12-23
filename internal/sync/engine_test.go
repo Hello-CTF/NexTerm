@@ -99,6 +99,13 @@ func (s *testSyncServer) switchAuthority(userID string) *E2EESwitchAuthority {
 			}
 			return hash, "", nil
 		},
+		VerifyPassword: func(ctx context.Context, password string) (string, E2EEReason, error) {
+			hash, ok, err := s.accounts.VerifyPassword(ctx, userID, password)
+			if err == nil && !ok {
+				return "", E2EEReasonWrongPassword, nil
+			}
+			return hash, "", err
+		},
 		Exclusive: func(fn func() error) error {
 			s.accounts.RevocationMu().Lock()
 			defer s.accounts.RevocationMu().Unlock()

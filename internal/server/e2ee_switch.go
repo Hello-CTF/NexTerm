@@ -32,6 +32,7 @@ func (s *Server) mountSwitchRoutes(mux *routeMux, sync http.Handler) {
 	mux.Handle("POST /sync/e2ee/switch/begin", guard(native(sync)))
 	mux.Handle("POST /sync/e2ee/switch/stage", guard(native(sync)))
 	mux.Handle("POST /sync/e2ee/switch/commit", guard(native(sync)))
+	mux.Handle("POST /sync/e2ee/switch/disable", guard(native(sync)))
 }
 
 // switchAuthority answers for one request what the account layer has to say about a switch.
@@ -59,6 +60,13 @@ func (s *Server) switchAuthority(r *http.Request, identity *account.Identity) *s
 		Verify: func(ctx context.Context, password, code string) (string, syncservice.E2EEReason, error) {
 			return s.verifySwitch(r, identity.UserID, password, code)
 		},
+		VerifyPassword: func(ctx context.Context, password string) (string, syncservice.E2EEReason, error) {
+			hash, refused, err := s.verifySwitchPassword(ctx, identity.UserID, password)
+			if err == nil && refused == "" {
+				s.accountThrottle.mfa.RecordSuccess(switchThrottleKey(identity.UserID))
+			}
+			return hash, refused, err
+		},
 		Exclusive: func(fn func() error) error {
 			s.accountRevocationMu.Lock()
 			defer s.accountRevocationMu.Unlock()
@@ -72,8 +80,10 @@ func (s *Server) switchAuthority(r *http.Request, identity *account.Identity) *s
 	}
 }
 
-func (s *Server) verifySwitch(r *http.Request, userID, password, code string) (string, syncservice.E2EEReason, error) {
-	ctx, key := r.Context(), "e2ee-switch|"+userID
+func switchThrottleKey(userID string) string { return "e2ee-switch|" + userID }
+
+func (s *Server) verifySwitchPassword(ctx context.Context, userID, password string) (string, syncservice.E2EEReason, error) {
+	key := switchThrottleKey(userID)
 	if !s.accountThrottle.mfa.Allow(key) {
 		return "", syncservice.E2EEReasonThrottled, nil
 	}
@@ -84,6 +94,15 @@ func (s *Server) verifySwitch(r *http.Request, userID, password, code string) (s
 	if !ok {
 		s.accountThrottle.mfa.RecordFailure(key)
 		return "", syncservice.E2EEReasonWrongPassword, nil
+	}
+	return hash, "", nil
+}
+
+func (s *Server) verifySwitch(r *http.Request, userID, password, code string) (string, syncservice.E2EEReason, error) {
+	ctx, key := r.Context(), switchThrottleKey(userID)
+	hash, refused, err := s.verifySwitchPassword(ctx, userID, password)
+	if err != nil || refused != "" {
+		return "", refused, err
 	}
 	enabled, err := s.accounts.TOTPEnabled(ctx, userID)
 	if err != nil {

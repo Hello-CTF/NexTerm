@@ -3110,6 +3110,26 @@ export const ipcContractManifest = {
       input: { go: "struct{}", ts: "Record<string, never>" },
       output: { go: "github.com/Hello-CTF/NexTerm/internal/sync.E2EEDevicesResult", ts: "E2EEDevicesResult" },
     },
+    "sync_e2ee_disable_cancel": {
+      nested: false,
+      channel: false,
+      stream: "none",
+    },
+    "sync_e2ee_disable_check": {
+      nested: false,
+      channel: false,
+      stream: "none",
+    },
+    "sync_e2ee_disable_prepare": {
+      nested: false,
+      channel: false,
+      stream: "none",
+    },
+    "sync_e2ee_disable_start": {
+      nested: true,
+      channel: false,
+      stream: "none",
+    },
     "sync_e2ee_enable_cancel": {
       nested: false,
       channel: false,
@@ -4084,6 +4104,10 @@ export const ipcContractManifest = {
     "session_line_exec",
     "session_probe",
     "session_probe_host_key",
+    "sync_e2ee_disable_cancel",
+    "sync_e2ee_disable_check",
+    "sync_e2ee_disable_prepare",
+    "sync_e2ee_disable_start",
     "sync_e2ee_enable_cancel",
     "sync_e2ee_enable_check",
     "sync_e2ee_enable_confirm_key",

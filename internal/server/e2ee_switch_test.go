@@ -103,6 +103,42 @@ func TestEnableThroughTheServer(t *testing.T) {
 	}
 	app.sync(t)
 	bob.sync(t)
+
+	// The way back needs an app and the password too, but not the permission of the operator.
+	web := w.loginAs(t, "bob", "browser")
+	if call := w.call(t, http.MethodPost, switchPath+"disable", map[string]any{"protocol": 1}, web, web.csrf, nil); call.status != http.StatusForbidden {
+		t.Fatalf("disable from a browser = %d", call.status)
+	}
+	if err := w.accounts.SetE2EEForbidden(ctx, true); err != nil {
+		t.Fatal(err)
+	}
+	stop := func(password string) syncservice.E2EESwitchResult {
+		t.Helper()
+		prepared := need(app.E2EEDisablePrepare(ctx))
+		if prepared.Problem != nil {
+			t.Fatalf("prepare = %+v", prepared.Problem)
+		}
+		return need(app.E2EEDisableStart(ctx, syncservice.E2EEDisableStartRequest{ID: prepared.ID, Password: password}))
+	}
+	if reason := reasonOf(stop("wrong").Problem); reason != syncservice.E2EEReasonWrongPassword {
+		t.Fatalf("wrong password: %q", reason)
+	}
+	w.server.accountThrottle.mfa.SetNowForTest(func() time.Time { return time.Now().Add(2 * time.Hour) })
+	if result := stop(e2eePassword); !result.Done {
+		t.Fatalf("disable = %+v", result.Problem)
+	}
+	if mode := need(w.accounts.E2EEMode(ctx, w.userID)); mode != account.E2EEOrdinary {
+		t.Fatalf("mode = %q", mode)
+	}
+	if row := w.only(t, "e2ee_disable"); row.owner != w.userID {
+		t.Fatalf("audit = %+v", row)
+	}
+	app.sync(t)
+	// The browser works again.
+	web = w.loginAs(t, "alice", "browser")
+	if call := w.call(t, http.MethodGet, "/auth/me", nil, web, "", nil); call.status != http.StatusOK {
+		t.Fatalf("browser after the way back = %d", call.status)
+	}
 }
 
 func TestSwitchIsNotForThePlatformAccount(t *testing.T) {
