@@ -345,7 +345,7 @@
   "Account key": "Ключ учётной записи",
   "Account key of the earlier attempt": "Ключ учётной записи предыдущей попытки",
   "Account key replaced": "Ключ учётной записи заменён",
-  "Account name, sign-ins and two-factor settings": "Имя учётной записи, входы и настройки двухфакторной проверки",
+  "Account name, sign-ins and two-factor settings": "Имя учётной записи, входы и настройки двухфакторной аутентификации",
   "Account password": "Пароль учётной записи",
   "Account sync": "Синхронизация учётной записи",
   "Account sync is on for this record. If you turn it off, synced copies on other devices will be deleted and the record on this device is kept.": "Для этой записи включена синхронизация с учётной записью. Если отключить её, синхронизированные копии на других устройствах будут удалены, а запись на этом компьютере сохранится",
