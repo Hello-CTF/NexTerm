@@ -2887,6 +2887,7 @@
   "There is no valid share for this device": "没有该设备的有效分享",
   "This SSH asset is set to a temporary terminal, so a persistent terminal cannot be created. Existing persistent terminals can be restored from background sessions.": "该 SSH 资产已设置为临时终端，不能新建持久终端；已有持久终端可从后台会话恢复",
   "This SSH host is not Windows (Windows PowerShell not detected); not run": "该 SSH 主机不是 Windows（未检测到 Windows PowerShell），未执行",
+  "This account is end-to-end encrypted and needs NexTerm 2.1 or newer. Update NexTerm on this device.": "此账号已启用端到端加密，需要 NexTerm 2.1 或更高版本。请在此设备上更新 NexTerm。",
   "This asset already has an active session. Disconnect the existing session first.": "该资产已有活动会话，请先断开现有会话",
   "This asset cannot be reordered": "该资产不能调整顺序",
   "This asset connects through an SSH jump host, but the wake packet is still sent from the machine running NexTerm and does not go through the jump host": "该资产经 SSH 跳板连接，唤醒包仍从运行 NexTerm 的这台机器发出，不经过跳板",

@@ -12,9 +12,9 @@ import (
 	"gorm.io/gorm"
 )
 
-// gateBeforeCreate pauses every CREATE on the user_dek table until both racers
+// gateBeforeCreate pauses every CREATE on the user_dek table until the racers
 // have arrived, so the two INSERTs hit the unique constraint at the same
-// instant. Setup creates on other tables pass through untouched.
+// instant where the backend admits two writers. Setup creates on other tables pass through untouched.
 func gateBeforeCreate(t *testing.T, db *gorm.DB, arrived chan<- struct{}, release <-chan struct{}) {
 	t.Helper()
 	db.Callback().Create().Before("gorm:create").Register("test:dek_gate", func(tx *gorm.DB) {
@@ -58,7 +58,10 @@ func raceInsertUserDEKEnvelopes(t *testing.T, first, second *Accounts, userID st
 		}(racer.accounts, racer.envelopes)
 	}
 	close(start)
-	for range 2 {
+	<-arrived
+	// SQLite admits one write transaction at a time, so there the second racer
+	// waits at its BEGIN and reaches the insert only after the first commits.
+	if first.db.Name() != "sqlite" {
 		<-arrived
 	}
 	close(release)

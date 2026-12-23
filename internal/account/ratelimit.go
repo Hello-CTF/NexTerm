@@ -171,6 +171,20 @@ func (t *LoginThrottle) allow(key string, own bool) bool {
 	return true
 }
 
+// Refund gives back the attempt Allow spent for key, for a request that proved
+// its credentials but is refused for another reason. The failure streak and a
+// running backoff stay, so refused requests cannot restart guessing. A shared
+// overflow guard is not refunded.
+func (t *LoginThrottle) Refund(key string) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	if element, ok := t.entries[key]; ok {
+		if guard := element.Value.(*loginGuard); guard.windowCount > 0 {
+			guard.windowCount--
+		}
+	}
+}
+
 // RecordFailure extends the key's failure streak. A key limited by an
 // overflow guard records nothing: overflow guards only count attempts, so
 // failures cannot hold a shard shut.

@@ -2,6 +2,7 @@ package server
 
 import (
 	"context"
+	"errors"
 	"net"
 	"net/http"
 	"net/netip"
@@ -22,7 +23,10 @@ const (
 	loginDeviceCookiePath = "/auth"
 	loginDeviceCookieTTL  = 180 * 24 * time.Hour
 	csrfHeaderName        = "X-NexTerm-CSRF"
-	maxAccountBody        = 64 << 10
+	// e2eeHeaderName with the value 1 says that the client supports end-to-end encrypted accounts. It is a
+	// compatibility hint that lets such an account sign in and grants nothing else.
+	e2eeHeaderName = "X-NexTerm-E2EE"
+	maxAccountBody = 64 << 10
 
 	// Session and CSRF failures uniformly give the next step (refresh or re-login); wording stays consistent across server and fleet.
 	// The CSRF text must keep the "CSRF" keyword: the frontend isCsrfRejection (src/ipc/commands.ts, webFiles.ts) relies on it to detect and auto-refresh/retry.
@@ -109,6 +113,30 @@ func (s *Server) setLoginDeviceCookie(w http.ResponseWriter, r *http.Request, us
 func (s *Server) loginDeviceKnown(r *http.Request, username string) bool {
 	cookie, err := r.Cookie(loginDeviceCookieName)
 	return err == nil && cookie.Value != "" && s.accounts.LoginDeviceKnown(cookie.Value, username)
+}
+
+// refuseE2EELogin returns the refusal for a client that does not support encryption signing in to an encrypted
+// account. The mode comes from the database; call it only after the password or ticket proved the account, because
+// the answer reveals the mode.
+func (s *Server) refuseE2EELogin(r *http.Request, userID string) error {
+	if r.Header.Get(e2eeHeaderName) == "1" {
+		return nil
+	}
+	mode, err := s.accounts.E2EEMode(r.Context(), userID)
+	if err != nil {
+		return err
+	}
+	if mode.Encrypted() {
+		return account.ErrE2EEAccount
+	}
+	return nil
+}
+
+func loginErrorResult(err error) string {
+	if errors.Is(err, account.ErrE2EEAccount) {
+		return loginRefused
+	}
+	return loginError
 }
 
 func (s *Server) clearSessionCookie(w http.ResponseWriter, r *http.Request) {

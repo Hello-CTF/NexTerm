@@ -54,17 +54,23 @@ func (a *Accounts) InsertUserDEKEnvelopes(ctx context.Context, userID string, en
 	// the unique-conflict error is the deterministic conflict signal — never
 	// RowsAffected or clientFoundRows semantics. The busy retry also covers
 	// SQLite's single-writer contention so a concurrent loser reaches the
-	// unique error instead of a transient lock error. Skipping the default
-	// transaction keeps a single-row insert atomic while avoiding SQLite's
-	// read-lock-to-write escalation deadlock between concurrent racers.
+	// unique error instead of a transient lock error. The mode is locked first,
+	// so an encrypted account never gets a data key the server can read.
 	err := a.withBusyRetry(ctx, func() error {
-		if err := a.db.WithContext(ctx).Session(&gorm.Session{SkipDefaultTransaction: true}).Create(row).Error; err != nil {
+		return a.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+			mode, err := a.E2EEModeTx(ctx, tx, userID)
+			if err != nil {
+				return err
+			}
+			if mode.Encrypted() {
+				return ErrE2EEAccount
+			}
+			err = tx.Create(row).Error
 			if store.IsUniqueErr(err) {
 				return ipc.WrapError(ipc.CodeBadParam, ErrDEKEnvelopesExist.Error(), ErrDEKEnvelopesExist)
 			}
 			return err
-		}
-		return nil
+		})
 	})
 	if err != nil {
 		return dbError(err)
@@ -75,6 +81,15 @@ func (a *Accounts) InsertUserDEKEnvelopes(ctx context.Context, userID string, en
 func (a *Accounts) GetUserDEKEnvelopes(ctx context.Context, userID string) (*vault.UserDEKEnvelopes, error) {
 	userDEK := a.q.UserDEK
 	row, err := userDEK.WithContext(ctx).Where(userDEK.UserID.Eq(userID)).First()
+	// Read the mode after the row, whether or not there is one: an answer given for an ordinary account then
+	// describes it as it was before any switch, and an encrypted account is never reported as having no key.
+	mode, modeErr := a.E2EEMode(ctx, userID)
+	if modeErr != nil {
+		return nil, modeErr
+	}
+	if mode.Encrypted() {
+		return nil, ErrE2EEAccount
+	}
 	if err == gorm.ErrRecordNotFound {
 		return nil, ipc.NewError(ipc.CodeNotFound, msg.T("The data key does not exist"))
 	}
@@ -85,6 +100,19 @@ func (a *Accounts) GetUserDEKEnvelopes(ctx context.Context, userID string) (*vau
 		DEKEnvelope: row.DEKEnvelope, KDFSalt: row.KDFSalt, KDFParams: row.KDFParams,
 		RecoveryEnvelope: row.RecoveryEnvelope, RecoveryHash: row.RecoveryHash,
 	}, nil
+}
+
+// validatePasswordChangeEnvelopes checks the envelopes of a password change: an ordinary account must replace its
+// data key wrapping, an encrypted one has none and accepts no wrapping field.
+func validatePasswordChangeEnvelopes(mode E2EEMode, envelopes *vault.UserDEKEnvelopes) error {
+	if !mode.Encrypted() {
+		return validateEnvelopes(envelopes)
+	}
+	if envelopes != nil && (len(envelopes.DEKEnvelope) > 0 || len(envelopes.KDFSalt) > 0 || envelopes.KDFParams != "" ||
+		len(envelopes.RecoveryEnvelope) > 0 || envelopes.RecoveryHash != "") {
+		return ErrE2EEAccount
+	}
+	return nil
 }
 
 // PasswordChange is a password change whose key derivation already ran:
@@ -110,7 +138,11 @@ func (a *Accounts) PreparePasswordChange(ctx context.Context, userID, oldPasswor
 	if err := validatePassword(newPassword); err != nil {
 		return nil, err
 	}
-	if err := validateEnvelopes(envelopes); err != nil {
+	mode, err := a.E2EEMode(ctx, userID)
+	if err != nil {
+		return nil, err
+	}
+	if err := validatePasswordChangeEnvelopes(mode, envelopes); err != nil {
 		return nil, err
 	}
 	appUser := a.q.AppUser
@@ -133,7 +165,8 @@ func (a *Accounts) PreparePasswordChange(ctx context.Context, userID, oldPasswor
 
 // CommitPasswordChange applies a prepared change only while the stored hash is
 // still the one the old password was verified against, so a change that
-// landed in between fails as a wrong current password.
+// landed in between fails as a wrong current password. The mode decides again
+// here whether the envelopes are replaced or left alone.
 func (a *Accounts) CommitPasswordChange(ctx context.Context, change *PasswordChange, keepSessionID string) error {
 	if change == nil {
 		return ipc.BadParam(msg.New("Password change is not prepared"))
@@ -152,6 +185,13 @@ func (a *Accounts) CommitPasswordChange(ctx context.Context, change *PasswordCha
 		if user.PasswordHash != change.verifiedHash {
 			return ipc.NewError(ipc.CodeForbidden, msg.T("Incorrect current password"))
 		}
+		mode, err := a.E2EEModeTx(ctx, tx, userID)
+		if err != nil {
+			return err
+		}
+		if err := validatePasswordChangeEnvelopes(mode, envelopes); err != nil {
+			return err
+		}
 		now := a.now()
 		state := user.State
 		if state == string(StateResetRequired) {
@@ -169,14 +209,16 @@ func (a *Accounts) CommitPasswordChange(ctx context.Context, change *PasswordCha
 		if info.RowsAffected == 0 {
 			return ipc.NewError(ipc.CodeForbidden, msg.T("Incorrect current password"))
 		}
-		if err := tx.Clauses(clause.OnConflict{
-			Columns:   []clause.Column{{Name: "user_id"}},
-			DoUpdates: clause.AssignmentColumns([]string{"dek_envelope", "kdf_salt", "kdf_params", "recovery_envelope", "recovery_hash", "updated_at"}),
-		}).Create(&store.UserDEK{
-			UserID: userID, DEKEnvelope: envelopes.DEKEnvelope, KDFSalt: envelopes.KDFSalt, KDFParams: envelopes.KDFParams,
-			RecoveryEnvelope: envelopes.RecoveryEnvelope, RecoveryHash: envelopes.RecoveryHash, CreatedAt: now, UpdatedAt: now,
-		}).Error; err != nil {
-			return dbError(err)
+		if !mode.Encrypted() {
+			if err := tx.Clauses(clause.OnConflict{
+				Columns:   []clause.Column{{Name: "user_id"}},
+				DoUpdates: clause.AssignmentColumns([]string{"dek_envelope", "kdf_salt", "kdf_params", "recovery_envelope", "recovery_hash", "updated_at"}),
+			}).Create(&store.UserDEK{
+				UserID: userID, DEKEnvelope: envelopes.DEKEnvelope, KDFSalt: envelopes.KDFSalt, KDFParams: envelopes.KDFParams,
+				RecoveryEnvelope: envelopes.RecoveryEnvelope, RecoveryHash: envelopes.RecoveryHash, CreatedAt: now, UpdatedAt: now,
+			}).Error; err != nil {
+				return dbError(err)
+			}
 		}
 		userSession := a.q.UserSession
 		q := store.QueryOn(a.db, tx, userSession.WithContext(ctx)).Where(userSession.UserID.Eq(userID), userSession.RevokedAt.IsNull())
@@ -222,8 +264,17 @@ func (a *Accounts) PrepareRecoveryReset(ctx context.Context, username, recoveryK
 	if err := validateEnvelopes(envelopes); err != nil {
 		return nil, err
 	}
-	if _, _, err := a.recoveryTarget(ctx, a.db, username, recoveryKey); err != nil {
+	user, _, err := a.recoveryTarget(ctx, a.db, username, recoveryKey)
+	if err != nil {
 		return nil, err
+	}
+	// Only the holder of a valid recovery key learns that the account is encrypted.
+	mode, err := a.E2EEMode(ctx, user.ID)
+	if err != nil {
+		return nil, err
+	}
+	if mode.Encrypted() {
+		return nil, ErrE2EEAccount
 	}
 	newHash, err := hashPassword(newPassword)
 	if err != nil {
@@ -273,26 +324,23 @@ func (a *Accounts) CommitRecoveryReset(ctx context.Context, reset *RecoveryReset
 		if err != nil {
 			return err
 		}
+		mode, err := a.E2EEModeTx(ctx, tx, user.ID)
+		if err != nil {
+			return err
+		}
+		if mode.Encrypted() {
+			return ErrE2EEAccount
+		}
 		resetUserID = user.ID
-		appUser, userDEK := a.q.AppUser, a.q.UserDEK
-		now := a.now()
-		state := user.State
-		if state == string(StateResetRequired) {
-			state = string(StateActive)
+		if activated, err = a.applyPasswordReset(ctx, tx, user, newHash); err != nil {
+			return err
 		}
-		if user.Role == string(RoleSuperadmin) && user.State == string(StateResetRequired) {
-			activated = &User{Role: RoleSuperadmin, State: State(state)}
-		}
-		if _, err := store.QueryOn(a.db, tx, appUser.WithContext(ctx)).Where(appUser.ID.Eq(user.ID)).UpdateColumns(map[string]any{
-			"password_hash": newHash, "must_change_password": false, "state": state, "updated_at": now,
-		}); err != nil {
-			return dbError(err)
-		}
+		userDEK := a.q.UserDEK
 		info, err := store.QueryOn(a.db, tx, userDEK.WithContext(ctx)).
 			Where(userDEK.UserID.Eq(user.ID), userDEK.RecoveryHash.Eq(dek.RecoveryHash)).
 			UpdateColumns(map[string]any{
 				"dek_envelope": envelopes.DEKEnvelope, "kdf_salt": envelopes.KDFSalt, "kdf_params": envelopes.KDFParams,
-				"recovery_envelope": envelopes.RecoveryEnvelope, "recovery_hash": envelopes.RecoveryHash, "updated_at": now,
+				"recovery_envelope": envelopes.RecoveryEnvelope, "recovery_hash": envelopes.RecoveryHash, "updated_at": a.now(),
 			})
 		if err != nil {
 			return dbError(err)
@@ -300,13 +348,7 @@ func (a *Accounts) CommitRecoveryReset(ctx context.Context, reset *RecoveryReset
 		if info.RowsAffected == 0 {
 			return ipc.NewError(ipc.CodeForbidden, msg.T("Incorrect username or recovery key"))
 		}
-		userSession := a.q.UserSession
-		if _, err := store.QueryOn(a.db, tx, userSession.WithContext(ctx)).
-			Where(userSession.UserID.Eq(user.ID), userSession.RevokedAt.IsNull()).
-			UpdateColumns(map[string]any{"revoked_at": now}); err != nil {
-			return dbError(err)
-		}
-		return nil
+		return a.revokeSessionsTx(ctx, tx, user.ID)
 	})
 	if err != nil {
 		return err
@@ -317,6 +359,14 @@ func (a *Accounts) CommitRecoveryReset(ctx context.Context, reset *RecoveryReset
 }
 
 func (a *Accounts) AdminResetUser(ctx context.Context, userID string) error {
+	_, err := a.AdminResetUserKeeping(ctx, userID)
+	return err
+}
+
+// AdminResetUserKeeping resets an account's state, second factor and sessions. An ordinary account also loses its
+// data key and synced objects, which nobody could open after the reset. The devices of an encrypted account still
+// hold its keys and the server has the only cloud copy, so everything else is kept and keptEncrypted is true.
+func (a *Accounts) AdminResetUserKeeping(ctx context.Context, userID string) (keptEncrypted bool, returnErr error) {
 	err := a.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		appUser := a.q.AppUser
 		current, err := store.QueryOn(a.db, tx, appUser.WithContext(ctx)).Where(appUser.ID.Eq(userID)).First()
@@ -329,6 +379,11 @@ func (a *Accounts) AdminResetUser(ctx context.Context, userID string) error {
 		if current.DeletingAt != nil {
 			return errUserDeleting
 		}
+		mode, err := a.E2EEModeTx(ctx, tx, userID)
+		if err != nil {
+			return err
+		}
+		keptEncrypted = mode.Encrypted()
 		info, err := store.QueryOn(a.db, tx, appUser.WithContext(ctx)).
 			Where(appUser.ID.Eq(userID)).
 			UpdateColumns(map[string]any{"state": string(StateResetRequired), "must_change_password": true, "updated_at": a.now()})
@@ -338,13 +393,19 @@ func (a *Accounts) AdminResetUser(ctx context.Context, userID string) error {
 		if info.RowsAffected == 0 {
 			return ipc.NewError(ipc.CodeNotFound, msg.T("The user does not exist"))
 		}
-		if _, err := store.QueryOn(a.db, tx, a.q.UserDEK.WithContext(ctx)).Where(a.q.UserDEK.UserID.Eq(userID)).Delete(); err != nil {
-			return dbError(err)
-		}
 		if _, err := store.QueryOn(a.db, tx, a.q.UserTOTP.WithContext(ctx)).Where(a.q.UserTOTP.UserID.Eq(userID)).Delete(); err != nil {
 			return dbError(err)
 		}
 		if _, err := store.QueryOn(a.db, tx, a.q.UserTOTPRecoveryCode.WithContext(ctx)).Where(a.q.UserTOTPRecoveryCode.UserID.Eq(userID)).Delete(); err != nil {
+			return dbError(err)
+		}
+		if err := a.revokeSessionsTx(ctx, tx, userID); err != nil {
+			return err
+		}
+		if keptEncrypted {
+			return nil
+		}
+		if _, err := store.QueryOn(a.db, tx, a.q.UserDEK.WithContext(ctx)).Where(a.q.UserDEK.UserID.Eq(userID)).Delete(); err != nil {
 			return dbError(err)
 		}
 		if _, err := store.QueryOn(a.db, tx, a.q.UserSyncObject.WithContext(ctx)).Where(a.q.UserSyncObject.UserID.Eq(userID)).Delete(); err != nil {
@@ -362,19 +423,13 @@ func (a *Accounts) AdminResetUser(ctx context.Context, userID string) error {
 		if _, err := store.QueryOn(a.db, tx, a.q.SyncTombstone.WithContext(ctx)).Where(a.q.SyncTombstone.OwnerID.Eq(userID)).Delete(); err != nil {
 			return dbError(err)
 		}
-		userSession := a.q.UserSession
-		if _, err := store.QueryOn(a.db, tx, userSession.WithContext(ctx)).
-			Where(userSession.UserID.Eq(userID), userSession.RevokedAt.IsNull()).
-			UpdateColumns(map[string]any{"revoked_at": a.now()}); err != nil {
-			return dbError(err)
-		}
 		return nil
 	})
 	if err != nil {
-		return err
+		return false, err
 	}
 	a.epochs.bump(userID)
 	a.epochs.clearPending(userID)
 	a.notifyUserBlocked(userID)
-	return nil
+	return keptEncrypted, nil
 }

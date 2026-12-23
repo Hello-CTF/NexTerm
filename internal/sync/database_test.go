@@ -2,8 +2,10 @@ package sync
 
 import (
 	"context"
+	"errors"
 	"testing"
 
+	"github.com/Hello-CTF/NexTerm/internal/account"
 	"github.com/Hello-CTF/NexTerm/internal/dbtest"
 	"github.com/Hello-CTF/NexTerm/internal/ids"
 	"github.com/Hello-CTF/NexTerm/internal/store"
@@ -254,7 +256,8 @@ func TestDatabaseEngineSyncE2E(t *testing.T) {
 	}
 }
 
-// Only the encryption switch may change the sealed flag, so every write of the head row has to keep it.
+// Only the encryption switch may change the sealed flag: a refused write leaves the head row as it is, and a head
+// created by an ordinary push is not sealed.
 func TestDatabaseObjectStoreHeadWritesKeepSealed(t *testing.T) {
 	db := newDatabaseSyncStore(t)
 	ctx := context.Background()
@@ -268,31 +271,23 @@ func TestDatabaseObjectStoreHeadWritesKeepSealed(t *testing.T) {
 		}
 		return row
 	}
-	if err := db.GORM().Create(&store.UserSyncHead{UserID: userID, HeadHash: genesisHead(userID), Sealed: true}).Error; err != nil {
-		t.Fatal(err)
-	}
-	// push first inserts the row if it is missing, then upserts the new head.
 	_, _, head, _, err := objectStore.push(ctx, userID, genesisHead(userID), []WireObject{{ID: "opaque", Blob: []byte("opaque-data")}})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if row := readHead(); row.HeadHash != head || !row.Sealed {
-		t.Fatalf("head after push = %+v, want %s and sealed", row, head)
-	}
-	head, _, err = objectStore.deleteObject(ctx, userID, "opaque", head, hashBlobHex([]byte("opaque-data")))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if row := readHead(); row.HeadHash != head || !row.Sealed {
-		t.Fatalf("head after delete = %+v, want %s and sealed", row, head)
-	}
-
-	// A head created by an ordinary push is not sealed.
-	userID = createDatabaseSyncUser(t, ctx, db)
-	if _, _, _, _, err := objectStore.push(ctx, userID, genesisHead(userID), []WireObject{{ID: "opaque", Blob: []byte("x")}}); err != nil {
-		t.Fatal(err)
-	}
 	if readHead().Sealed {
 		t.Fatal("an ordinary push sealed the account")
+	}
+	if err := db.GORM().Model(&store.UserSyncHead{}).Where("user_id = ?", userID).Update("sealed", true).Error; err != nil {
+		t.Fatal(err)
+	}
+	if _, _, _, _, err := objectStore.push(ctx, userID, head, []WireObject{{ID: "second", Blob: []byte("x")}}); !errors.Is(err, account.ErrE2EEAccount) {
+		t.Fatalf("push to a sealed head = %v", err)
+	}
+	if _, _, err := objectStore.deleteObject(ctx, userID, "opaque", head, hashBlobHex([]byte("opaque-data"))); !errors.Is(err, account.ErrE2EEAccount) {
+		t.Fatalf("delete from a sealed head = %v", err)
+	}
+	if row := readHead(); row.HeadHash != head || !row.Sealed {
+		t.Fatalf("head after refused writes = %+v, want %s and sealed", row, head)
 	}
 }
