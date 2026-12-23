@@ -2,6 +2,10 @@
   font-size: calc(14px * var(--nx-ui-text-factor));
   font-weight: 600;
   color: var(--nx-fg-strong);
+}
+/* Text that takes the focus when a step begins, for screen readers; it is no control. */
+.nx-overlay .nx-e2ee-title:focus-visible,
+.nx-overlay p[data-step-focus]:focus-visible {
   outline: none;
 }
 
@@ -20,6 +24,14 @@
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 230px), 1fr));
   align-items: center;
   gap: 16px;
+}
+
+/* On a phone held sideways the whole code has to be in view at once: what is cut off cannot be scanned. */
+@media (max-height: 520px) {
+  .nx-e2ee-qr .nx-qr {
+    max-width: calc(100dvh - 170px);
+    margin-inline: auto;
+  }
 }
 
 .nx-e2ee-steps {
@@ -127,5 +139,15 @@
 .nx-e2ee-device-main {
   flex: 1 1 220px;
   min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.nx-e2ee-fingerprint-large {
+  font-size: calc(17px * var(--nx-ui-text-factor));
+}
+.nx-e2ee-name {
+  font-size: calc(16px * var(--nx-ui-text-factor));
+  font-weight: 600;
+  color: var(--nx-fg-strong);
   overflow-wrap: anywhere;
 }

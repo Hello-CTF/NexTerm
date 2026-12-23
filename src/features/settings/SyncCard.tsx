@@ -44,6 +44,8 @@ import { formatTime } from "../../ui/format";
 import { AuthCard } from "./AuthCard";
 import { DesktopAccountSummary } from "./DesktopAccountSummary";
 import { AccountCard } from "./AccountCard";
+import { EncryptionCard } from "../e2ee/EncryptionCard";
+import { ForgotPassword } from "../e2ee/ForgotPassword";
 import { EraseLocalDataCard } from "./EraseLocalDataCard";
 import { ServerSecurityLink } from "./ServerSecurityLink";
 import { showSettingsSection } from "./settingsNavigation";
@@ -84,6 +86,7 @@ export function SyncCard() {
   return (
     <>
       <DesktopLinkCard />
+      <EncryptionCard />
       <AuthCard />
       <AccountCard />
       <EraseLocalDataCard />
@@ -624,6 +627,13 @@ function DesktopLinkCard() {
           </div>
         </form>
       )}
+      {/* Outside the form, whose submit handler would also get the events of the window. */}
+      <ForgotPassword
+        show={step.kind === "form" && loaded && !status?.loggedIn}
+        url={draft.url}
+        username={draft.username}
+        disabled={busy !== null}
+      />
 
       {step.kind === "mfa" && (
         <div className="flex flex-col gap-2">

@@ -1,6 +1,6 @@
 import { useEffect, useId, useRef, type ReactNode } from "react";
 import { createPortal } from "react-dom";
-import { isCoarsePointer } from "../../app/platform";
+import { useCoarsePointer } from "../../app/shell";
 import { isImeKeyEvent, trapOverlayTab, useOverlayFocus } from "../../ui/DialogHost";
 import "./e2ee.css";
 
@@ -28,7 +28,12 @@ export function E2eeDialog({
   const titleId = useId();
   const modalRef = useRef<HTMLDivElement>(null);
   const headingRef = useRef<HTMLHeadingElement>(null);
-  const first = () => (isCoarsePointer() ? null : (modalRef.current?.querySelector<HTMLElement>("[data-autofocus]") ?? null)) ?? headingRef.current;
+  const coarse = useCoarsePointer();
+  // On a touch screen focusing a field would open the keyboard over the text that explains it.
+  const first = () => {
+    const field = coarse ? null : modalRef.current?.querySelector<HTMLElement>("[data-autofocus]");
+    return field ?? headingRef.current;
+  };
   const layer = useOverlayFocus(true, modalRef, { initialFocus: first });
   const shownStep = useRef(step);
   useEffect(() => {

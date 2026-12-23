@@ -301,6 +301,14 @@ export const SETTINGS_ITEMS: readonly SettingsItem[] = [
     keywords: ["mcp", "claude", "cursor", "model context protocol", "token", t("MCP server"), t("Tokens")],
     available: () => reportedVisible("mcp-server"),
   },
+  {
+    id: "account-encryption",
+    section: "settings-account",
+    label: t("Encrypted account"),
+    description: t("Devices that can read the account, approving a new device, and the account key"),
+    keywords: ["e2ee", "end-to-end", "encryption", "device", "approve", "account key", "fingerprint", "qr", t("Encryption"), t("Account key"), t("Fingerprint")],
+    available: () => DESKTOP && reportedVisible("account-encryption"),
+  },
   { id: "local-helper-exposure", section: "settings-account", label: t("Expose local terminals to server accounts"), description: t("Let browsers and phones on the same account take over this machine's terminals"), keywords: ["expose", "remote", "local terminal", t("Expose"), t("Local terminal"), t("remote")], available: () => DESKTOP && reportedVisible("local-helper-exposure") },
 ];
 

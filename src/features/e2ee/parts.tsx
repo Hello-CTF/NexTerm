@@ -3,6 +3,7 @@ import type { E2EEMember, E2EEProblem } from "../../ipc/generated/types";
 import { disabledReasonProps } from "../../app/disabledReason";
 import { formatTime } from "../../ui/format";
 import { IconAlert } from "../../ui/icons";
+import { joinStats } from "../../ui/listText";
 import { t } from "../../i18n";
 import { problemText, sameNames } from "./e2eeText";
 
@@ -17,18 +18,21 @@ export function ProblemNotice({ problem, error }: { problem?: E2EEProblem | null
   return <Notice tone={problem.reason === "not_verified" ? "danger" : "warning"}>{problemText(problem)}</Notice>;
 }
 
-/** Twelve characters that two screens show during one approval. The device gets new ones when it is approved again. */
+/**
+ * Twelve characters that two screens show during one approval, for comparing only: nothing asks for them. The device gets
+ * new ones when it is approved again, so they are not shown as an identity of the device.
+ */
 export function Fingerprint({ value }: { value: string }) {
   return (
     <div>
-      <div className="nx-hint">{t("Check code of this approval")}</div>
-      <span className="nx-e2ee-fingerprint text-[16px]">{value}</span>
-      <p className="nx-hint mt-1">{t("Compare all 12 characters with the other device. If one of them differs, do not continue.")}</p>
+      <div className="nx-hint">{t("Fingerprint of this approval")}</div>
+      <span className="nx-e2ee-fingerprint nx-e2ee-fingerprint-large">{value}</span>
+      <p className="nx-hint mt-1">{t("Both devices show it. Compare all 12 characters; you do not type them anywhere. If one differs, do not continue.")}</p>
     </div>
   );
 }
 
-/** Counts down from what the server left; `onExpired` is not needed, because the backend ends the approval itself. */
+/** Counts down what the server left. It only informs: the backend ends the approval itself. */
 export function Countdown({ until }: { until: number }) {
   const [now, setNow] = useState(() => performance.now());
   useEffect(() => {
@@ -83,7 +87,7 @@ export function CodeEntry({ digits, label, submitLabel, busy, onSubmit }: {
         onChange={(event) => setText(event.target.value)}
       />
       <div>
-        <button type="submit" className="nx-btn nx-btn-primary" aria-busy={busy} {...disabledReasonProps(complete && !busy, complete ? t("Working…") : t("Type all {digits} digits first", { digits }))}>
+        <button type="submit" className="nx-btn nx-btn-primary" aria-busy={busy} {...disabledReasonProps(complete && !busy, complete ? t("Working…") : t("Type the whole code first."))}>
           {busy ? t("Working…") : submitLabel}
         </button>
       </div>
@@ -106,11 +110,24 @@ export function DeviceNameField({ value, required, onChange }: { value: string; 
   );
 }
 
+/** A device of the list. The newer fields are missing where the backend does not know them. */
+export type DeviceEntry = E2EEMember & { platform?: string; addedAt?: number; nameTaken?: boolean };
+
+const PLATFORMS: Record<string, string> = { darwin: "macOS", macos: "macOS", windows: "Windows", linux: "Linux", android: "Android", ios: "iOS", ipados: "iPadOS" };
+
+function facts(member: DeviceEntry): string[] {
+  const list: string[] = [];
+  if (member.platform) list.push(PLATFORMS[member.platform.toLowerCase()] ?? member.platform);
+  if (member.addedAt) list.push(t("Added {time}", { time: formatTime(member.addedAt) }));
+  if (member.lastSeenAt) list.push(t("Last seen {time}", { time: formatTime(member.lastSeenAt) }));
+  return list;
+}
+
 /** The devices of an account. `action` renders what can be done with one of them. */
 export function DeviceList({ members, isNew, action }: {
-  members: readonly E2EEMember[];
-  isNew?: (member: E2EEMember) => boolean;
-  action?: (member: E2EEMember) => ReactNode;
+  members: readonly DeviceEntry[];
+  isNew?: (member: DeviceEntry) => boolean;
+  action?: (member: DeviceEntry) => ReactNode;
 }) {
   const ambiguous = sameNames(members.map((member) => member.label));
   return (
@@ -124,15 +141,14 @@ export function DeviceList({ members, isNew, action }: {
               {isNew?.(member) && <span className="nx-badge nx-badge-amber">{t("New in this list")}</span>}
             </div>
             <div className="nx-hint">
-              {t("Check code")} <span className="nx-e2ee-fingerprint">{member.fingerprint}</span>
+              {t("Fingerprint")} <span className="nx-e2ee-fingerprint">{member.fingerprint}</span>
             </div>
-            <div className="nx-hint">
-              {member.lastSeenAt ? t("Last seen {time}", { time: formatTime(member.lastSeenAt) }) : t("Not signed in at the moment")}
-            </div>
-            {ambiguous.has(member.label) && (
+            {/* Without a time nothing is claimed: the device may be signed out, or its sign-ins could not be read. */}
+            {facts(member).length > 0 && <div className="nx-hint">{joinStats(facts(member))}</div>}
+            {(member.nameTaken || ambiguous.has(member.label)) && (
               <div className="nx-hint flex items-start gap-1 text-amber-300">
                 <IconAlert size={12} className="mt-0.5 shrink-0" />
-                {t("Another device has the same name. Tell them apart by the check code.")}
+                {t("Another device has the same name. Tell them apart by the fingerprint.")}
               </div>
             )}
           </div>
