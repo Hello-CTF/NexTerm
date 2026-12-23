@@ -394,6 +394,9 @@ func TestE2EEEnableRefusesChangedAccount(t *testing.T) {
 	a.round(t)
 	before := w.ordinary(t)
 	requireDone(t, a.start(t))
+	if ordinary := a.rows(settingE2EEOrdinary)[settingE2EEOrdinary]; strings.Contains(ordinary, w.account.userID) {
+		t.Fatalf("the encrypted account may sync readable data: %s", ordinary)
+	}
 	requireSameObjects(t, "second attempt", before, w.encrypted(t, a))
 }
 

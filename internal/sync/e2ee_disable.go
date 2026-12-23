@@ -294,7 +294,7 @@ func (s *Service) commitDisable(ctx context.Context, disable *e2eeCopy, operatio
 			CopyHash: plainCopyHash(operation.ID, run, prepared.envelopes, copied), ManifestVersion: a.version, Skipped: leftOut,
 			Entry: change.Entry, Password: prepared.password, DEKEnvelope: envelopes.DEKEnvelope, KDFSalt: envelopes.KDFSalt, KDFParams: envelopes.KDFParams,
 			RecoveryEnvelope: envelopes.RecoveryEnvelope, RecoveryHash: envelopes.RecoveryHash}
-		operation.Sent = &e2eeSentDisable{Entry: change.Entry, KeyHash: dataKeyHash(prepared.dek)}
+		operation.Sent = &e2eeSentDisable{Entry: change.Entry, KeyHash: dataKeyHash(prepared.dek), Targets: disable.targetMarks()}
 		return s.engine.saveE2EEOperation(ctx, disable.place.userID, operation)
 	})
 	if err != nil {
@@ -329,25 +329,27 @@ const maxCheckedCopyBytes = 64 << 20
 
 // checkPlain compares the server's listing with the copy and opens objects in random order until the limit is reached. An
 // object that another device has changed since has to open with the new data key.
-func (c *e2eeCopy) checkPlain(ctx context.Context, client *remoteClient, dek []byte) error {
+func (c *e2eeCopy) checkPlain(ctx context.Context, client *remoteClient, dek, targets []byte) error {
 	listing, err := client.ids(ctx, "")
 	if err != nil {
 		return err
 	}
-	listed, ids := map[string]string{}, []string{}
+	listed, ids, marks := map[string]string{}, []string{}, map[[targetMarkSize]byte]bool{}
 	for _, entry := range listing.Entries {
 		listed[entry.ID], ids = entry.BlobHash, append(ids, entry.ID)
+		marks[targetMark(entry.ID)] = true
+	}
+	for mark := range slices.Chunk(targets, targetMarkSize) {
+		if len(mark) != targetMarkSize || !marks[[targetMarkSize]byte(mark)] {
+			return e2eeFail(E2EEReasonCopyDamaged)
+		}
 	}
 	want := map[string]string{}
 	for _, copied := range c.copied {
 		if copied.target == "" {
 			continue
 		}
-		hash, found := listed[copied.target]
-		if !found {
-			return e2eeFail(E2EEReasonCopyDamaged)
-		}
-		if want[copied.target] = hex.EncodeToString(copied.hash[:]); hash != want[copied.target] {
+		if want[copied.target] = hex.EncodeToString(copied.hash[:]); listed[copied.target] != want[copied.target] {
 			want[copied.target] = "" // changed since; it is opened first
 		}
 	}

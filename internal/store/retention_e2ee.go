@@ -39,15 +39,17 @@ func DropReplacedObjects(ctx context.Context, db, tx *gorm.DB, q *query.Query, u
 		return true, err
 	}
 	var ids []string
-	if err := QueryOn(db, tx, object.WithContext(ctx)).Where(object.UserID.Eq(userID), object.Seq.Lte(row.CleanupSeq)).Order(object.Seq).Limit(batch).Pluck(object.ID, &ids); err != nil {
+	if err := QueryOn(db, tx, object.WithContext(ctx)).Where(object.UserID.Eq(userID), object.Seq.Lte(row.CleanupSeq)).Order(object.Seq).Limit(batch+1).Pluck(object.ID, &ids); err != nil {
 		return false, err
 	}
+	more := len(ids) > batch
+	ids = ids[:min(len(ids), batch)]
 	if len(ids) > 0 {
 		if _, err := QueryOn(db, tx, object.WithContext(ctx)).Where(object.UserID.Eq(userID), object.ID.In(ids...), object.Seq.Lte(row.CleanupSeq)).Delete(); err != nil {
 			return false, err
 		}
 	}
-	if len(ids) == batch {
+	if more {
 		return false, nil
 	}
 	// Together with the last batch: in an empty table the numbers start again at 1, and a later batch would take a new

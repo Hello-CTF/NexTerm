@@ -351,6 +351,12 @@ func (r *E2EESwitchResult) finish(err error) (E2EESwitchResult, error) {
 func (s *Service) E2EEEnableStart(ctx context.Context, request E2EEEnableStartRequest) (E2EESwitchResult, error) {
 	result := E2EESwitchResult{}
 	return result.finish(s.switchRun(ctx, func(ctx context.Context) error {
+		// A request is still open: its outcome comes first.
+		if target, err := s.linkedTarget(ctx, s.linkedUser(ctx)); err != nil {
+			return err
+		} else if phase, err := s.linkedPhase(ctx, target); err == nil && phase == e2eePhaseSwitching {
+			return s.resumeEnable(ctx)
+		}
 		target, err := s.ordinaryPlace(ctx)
 		if err != nil {
 			return err
@@ -526,32 +532,37 @@ func (s *Service) E2EESwitchResume(ctx context.Context) (E2EESwitchResult, error
 		} else if operation != nil && operation.Disable {
 			return e2eeFail(E2EEReasonStillEncrypted) // nothing was requested yet; start again or cancel
 		}
-		release, err := s.engine.holdOp(ctx)
-		if err != nil {
-			return err
-		}
-		defer release()
-		ctx = withOpMode(ctx, opHeld)
-		done, err := s.E2EEResumeSwitch(ctx)
-		if err != nil && leavesOpen(err) {
-			if target, targetErr := s.linkedTarget(ctx, s.linkedUser(ctx)); targetErr == nil {
-				if phase, phaseErr := s.linkedPhase(ctx, target); phaseErr == nil && phase == e2eePhaseSwitching {
-					return switchUnconfirmed(false, err)
-				}
+		return s.resumeEnable(ctx)
+	}))
+}
+
+// resumeEnable finds out what became of the request to turn encryption on, and repeats it when nothing did.
+func (s *Service) resumeEnable(ctx context.Context) error {
+	release, err := s.engine.holdOp(ctx)
+	if err != nil {
+		return err
+	}
+	defer release()
+	ctx = withOpMode(ctx, opHeld)
+	done, err := s.E2EEResumeSwitch(ctx)
+	if err != nil && leavesOpen(err) {
+		if target, targetErr := s.linkedTarget(ctx, s.linkedUser(ctx)); targetErr == nil {
+			if phase, phaseErr := s.linkedPhase(ctx, target); phaseErr == nil && phase == e2eePhaseSwitching {
+				return switchUnconfirmed(false, err)
 			}
 		}
-		if err != nil {
-			return err
-		}
-		if done {
-			return s.finishEnable(ctx)
-		}
-		operation, err := s.engine.loadE2EEOperation(ctx, s.linkedUser(ctx))
-		if err != nil {
-			return err
-		}
-		return s.settleSwitch(ctx, operation)
-	}))
+	}
+	if err != nil {
+		return err
+	}
+	if done {
+		return s.finishEnable(ctx)
+	}
+	operation, err := s.engine.loadE2EEOperation(ctx, s.linkedUser(ctx))
+	if err != nil {
+		return err
+	}
+	return s.settleSwitch(ctx, operation)
 }
 
 // linkedUser is the account id of the open session, or the remembered one.

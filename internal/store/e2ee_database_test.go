@@ -226,7 +226,7 @@ func TestDatabaseE2EECleanupEndsWithItsLastBatch(t *testing.T) {
 	drop := func() (done bool) {
 		t.Helper()
 		if err := db.GORM().Transaction(func(tx *gorm.DB) (err error) {
-			done, err = store.DropReplacedObjects(ctx, db.GORM(), tx, query.Use(db.GORM()), "u1", 10)
+			done, err = store.DropReplacedObjects(ctx, db.GORM(), tx, query.Use(db.GORM()), "u1", 2)
 			return err
 		}); err != nil {
 			t.Fatal(err)

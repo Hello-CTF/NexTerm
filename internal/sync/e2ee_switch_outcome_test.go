@@ -70,7 +70,7 @@ func TestE2EEEnableLostAnswerIsUnconfirmed(t *testing.T) {
 		}
 		requireReason(t, must(a.service.E2EESwitchResume(ctx)).Problem, E2EEReasonUnconfirmed)
 		online()
-		requireDone(t, must(a.service.E2EESwitchResume(ctx)))
+		requireDone(t, a.start(t)) // it asks about the open request first
 		if status := a.switchStatus(t); status.Unconfirmed || w.mode(t) != account.E2EEActive {
 			t.Fatalf("status = %+v", status)
 		}
@@ -133,6 +133,24 @@ func TestE2EEDisableLostAnswerIsUnconfirmed(t *testing.T) {
 		}
 		off(t, w, a, prepared, want)
 	})
+	for name, damage := range map[string]string{"all lost": "user_id = ?", "one lost": "user_id = ? AND id = (SELECT MAX(id) FROM user_sync_object)"} {
+		t.Run("switched, "+name+", asked again", func(t *testing.T) {
+			w, a, _, _, online := open(t, cutAfter)
+			online()
+			if err := w.db.GORM().Exec("DELETE FROM user_sync_object WHERE "+damage, w.account.userID).Error; err != nil {
+				t.Fatal(err)
+			}
+			requireReason(t, must(a.service.E2EESwitchResume(ctx)).Problem, E2EEReasonCopyDamaged)
+			requireReason(t, must(a.service.E2EEDisableCancel(ctx)).Problem, E2EEReasonCopyDamaged)
+			if status := a.switchStatus(t); !status.Unconfirmed || len(a.rows(settingE2EEDevice)) != 1 {
+				t.Fatalf("the keys are gone: %+v", status)
+			}
+			// Only the user can go on without it.
+			if err := a.service.E2EEConfirmDisabled(ctx); err != nil || len(a.rows(settingE2EEDevice)) != 0 {
+				t.Fatal(err)
+			}
+		})
+	}
 	t.Run("not switched, asked again", func(t *testing.T) {
 		w, a, _, want, online := open(t, cutBefore)
 		online()

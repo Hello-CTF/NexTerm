@@ -33,7 +33,9 @@ func TestE2EEDisableLateStageOfAnEarlierRun(t *testing.T) {
 		}
 		return cutNever
 	})
-	if a.startDisable(t, a.prepareDisable(t).ID).Done || late == nil {
+	done := a.startDisable(t, a.prepareDisable(t).ID).Done
+	w.setCut(nil) // its lock hands late over
+	if done || late == nil {
 		t.Fatal("setup")
 	}
 	a.restart(t)

@@ -21,6 +21,27 @@ type e2eeSentDisable struct {
 	Entry []byte `json:"entry"`
 	// KeyHash recognizes the new data key without keeping it.
 	KeyHash []byte `json:"keyHash"`
+	// Targets names the objects of the copy in a short form, so that a missing one is noticed after a restart too.
+	Targets []byte `json:"targets"`
+}
+
+const targetMarkSize = 8
+
+func targetMark(id string) [targetMarkSize]byte {
+	sum := sha256.Sum256([]byte(id))
+	return [targetMarkSize]byte(sum[:targetMarkSize])
+}
+
+// targetMarks returns the marks of the objects in the copy.
+func (c *e2eeCopy) targetMarks() []byte {
+	marks := []byte{}
+	for _, copied := range c.copied {
+		if copied.target != "" {
+			mark := targetMark(copied.target)
+			marks = append(marks, mark[:]...)
+		}
+	}
+	return marks
 }
 
 func dataKeyHash(dek []byte) []byte {
@@ -147,7 +168,7 @@ func (s *Service) checkDisabled(ctx context.Context, disable *e2eeCopy, sent *e2
 			return e2eeFail(E2EEReasonSwitchedByOther)
 		}
 		defer clear(dek)
-		return disable.checkPlain(ctx, session.client, dek)
+		return disable.checkPlain(ctx, session.client, dek, sent.Targets)
 	})
 }
 
