@@ -53,14 +53,17 @@ type UserSession struct {
 	ClientName string  `gorm:"column:client_name;not null;default:''" json:"clientName"`
 	Origin     string  `gorm:"column:origin;not null;default:''" json:"origin"`
 	// NativeApp records that the client declared itself a native app when it signed in; see account.SessionMetadata.
-	NativeApp bool        `gorm:"column:native_app;not null;default:false" json:"nativeApp"`
-	TokenHash string      `gorm:"column:token_hash;not null;size:191;uniqueIndex:idx_user_session_token_hash" json:"tokenHash"`
-	CreatedAt int64       `gorm:"column:created_at;not null" json:"createdAt"`
-	TouchedAt int64       `gorm:"column:touched_at;not null" json:"touchedAt"`
-	ExpiresAt int64       `gorm:"column:expires_at;not null;index:idx_user_session_expires" json:"expiresAt"`
-	RevokedAt *int64      `gorm:"column:revoked_at" json:"revokedAt"`
-	User      AppUser     `gorm:"foreignKey:UserID;references:ID;constraint:OnDelete:CASCADE" json:"-"`
-	Device    *UserDevice `gorm:"foreignKey:DeviceID;references:ID;constraint:OnDelete:SET NULL" json:"-"`
+	NativeApp bool `gorm:"column:native_app;not null;default:false" json:"nativeApp"`
+	// E2EEMember is the key log member this session belongs to, or empty. It only decides which sessions end when a
+	// member is removed; it is no proof and must not decide about keys or data.
+	E2EEMember string      `gorm:"size:191;column:e2ee_member;not null;default:''" json:"e2eeMember"`
+	TokenHash  string      `gorm:"column:token_hash;not null;size:191;uniqueIndex:idx_user_session_token_hash" json:"tokenHash"`
+	CreatedAt  int64       `gorm:"column:created_at;not null" json:"createdAt"`
+	TouchedAt  int64       `gorm:"column:touched_at;not null" json:"touchedAt"`
+	ExpiresAt  int64       `gorm:"column:expires_at;not null;index:idx_user_session_expires" json:"expiresAt"`
+	RevokedAt  *int64      `gorm:"column:revoked_at" json:"revokedAt"`
+	User       AppUser     `gorm:"foreignKey:UserID;references:ID;constraint:OnDelete:CASCADE" json:"-"`
+	Device     *UserDevice `gorm:"foreignKey:DeviceID;references:ID;constraint:OnDelete:SET NULL" json:"-"`
 }
 
 func (UserSession) TableName() string { return "user_session" }

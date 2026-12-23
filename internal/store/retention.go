@@ -43,6 +43,8 @@ type RetentionResult struct {
 	CommandsDeleted     int64 `json:"commandsDeleted"`
 	ExecBatchesDeleted  int64 `json:"execBatchesDeleted"`
 	UserSessionsDeleted int64 `json:"userSessionsDeleted"`
+	E2EERequestsDeleted int64 `json:"e2eeRequestsDeleted"`
+	E2EEObjectsDeleted  int64 `json:"e2eeObjectsDeleted"`
 }
 
 type RetentionStatus struct {
@@ -275,7 +277,8 @@ func (s *Store) EnforceRetention(ctx context.Context, policy RetentionPolicy) (r
 
 // enforceRetentionBatches runs login session cleanup last and independently:
 // a failure in the earlier tables does not skip it, and its own failure is
-// joined with theirs instead of hiding it.
+// joined with theirs instead of hiding it. The leftovers of end-to-end encrypted
+// accounts follow the same rule.
 func (s *Store) enforceRetentionBatches(ctx context.Context, policy RetentionPolicy, now time.Time, result *RetentionResult) error {
 	tablesErr := s.enforceRetentionTables(ctx, policy, now, result)
 	if policy.UserSessionMaxAge <= 0 {
@@ -286,7 +289,11 @@ func (s *Store) enforceRetentionBatches(ctx context.Context, policy RetentionPol
 	if err != nil {
 		err = fmt.Errorf("user session retention: %w", err)
 	}
-	return errors.Join(tablesErr, err)
+	e2eeErr := s.enforceE2EERetention(ctx, now, result)
+	if e2eeErr != nil {
+		e2eeErr = fmt.Errorf("end-to-end encryption retention: %w", e2eeErr)
+	}
+	return errors.Join(tablesErr, err, e2eeErr)
 }
 
 func (s *Store) enforceRetentionTables(ctx context.Context, policy RetentionPolicy, now time.Time, result *RetentionResult) error {
