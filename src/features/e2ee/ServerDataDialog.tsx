@@ -182,13 +182,14 @@ export function ServerDataDialog({ onClose }: { onClose: () => void }) {
     // A decision can be what another item waited for, so those are tried again.
     const waited = (report?.waiting ?? []).length > 0;
     begin();
+    let settled = 0;
     const notes: string[] = [];
     const warnings: string[] = [];
     let missing: readonly E2EEWorkspaceConflict[] = [];
     let waiting: readonly E2EEWorkspaceWaiting[] = [];
     const summary = (): Report => ({
       tone: warnings.length > 0 ? "warning" : "success",
-      text: joinSentences([...(notes.length > 0 ? notes : [t("Your decisions are noted.")]), ...warnings]),
+      text: joinSentences([...notes, ...(settled > 0 && notes.length === 0 ? [t("Your decisions are noted.")] : []), ...warnings]),
       missing,
       waiting,
     });
@@ -198,6 +199,7 @@ export function ServerDataDialog({ onClose }: { onClose: () => void }) {
         const result = await e2eeApi.workspaceGiveUp(keep.map(itemRef), { keepAccount: true });
         if (result.problem) return finish({ problem: result.problem });
         changed += result.changed;
+        settled += result.givenUp;
         if (result.missing > 0) {
           warnings.push(t("Not decided, because the encrypted account has no version of them that this device can use: {n}. If you do not need the version of the server either, give them up.", { n: result.missing }));
           missing = await stillOpen(keep).catch(() => []);
@@ -207,13 +209,14 @@ export function ServerDataDialog({ onClose }: { onClose: () => void }) {
         const result = await e2eeApi.workspaceGiveUp(drop.map(itemRef));
         if (result.problem) return finish({ ...summary(), problem: result.problem });
         changed += result.changed;
+        settled += result.givenUp;
       }
       if (changed > 0) warnings.push(t("Changed on the server in the meantime, so they still need a decision: {n}", { n: changed }));
       if (take.length > 0 || waited) {
         const result = await e2eeApi.workspaceTransfer({ ...(waited ? {} : { kinds: [...new Set(take.map((item) => item.kind))] }), useServer: take.map(itemRef) });
         // The versions replaced before a stop or an error stay replaced.
         if (result.replaced > 0) notes.push(t("Replaced in the encrypted account by the version of the server: {n}", { n: result.replaced }));
-        if (result.problem) return finish({ ...(notes.length + warnings.length > 0 ? summary() : {}), problem: result.problem });
+        if (result.problem) return finish({ ...(settled + notes.length + warnings.length > 0 ? summary() : {}), problem: result.problem });
         notes.unshift(copiedText(result.transferred));
         waiting = result.waiting;
         // Only what the account holds in a form that must not be replaced comes back unchanged.
@@ -225,7 +228,7 @@ export function ServerDataDialog({ onClose }: { onClose: () => void }) {
       }
       finish(summary(), open);
     } catch (cause) {
-      finish({ ...(notes.length + warnings.length > 0 ? summary() : {}), error: describeError(cause) });
+      finish({ ...(settled + notes.length + warnings.length > 0 ? summary() : {}), error: describeError(cause) });
     }
   };
 

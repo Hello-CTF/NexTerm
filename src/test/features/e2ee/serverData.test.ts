@@ -5,8 +5,8 @@ import type { E2EEWorkspaceEntry } from "../../../ipc/generated/types";
 import { dataKindLabel, deletionBlocked, groupOf, itemName, viewOf } from "../../../features/e2ee/serverData";
 
 const entry = (kind: string, fate: string, more: Partial<E2EEWorkspaceEntry> = {}): E2EEWorkspaceEntry =>
-  ({ kind, fate, undecided: false, items: 1, bytes: 0, transferred: 0, exported: 0, givenUp: 0, open: 0, unavailable: 0, locked: 0, ...more });
-const inventory = (entries: E2EEWorkspaceEntry[], open = 0) => ({ digest: "d", entries, deletable: 1, lost: 0, open });
+  ({ kind, fate, undecided: false, items: 1, bytes: 0, transferred: 0, exported: 0, givenUp: 0, accountKept: 0, open: 0, unavailable: 0, locked: 0, ...more });
+const inventory = (entries: E2EEWorkspaceEntry[], open = 0) => ({ digest: "d", entries, deletable: 1, lost: 0, accountKept: 0, open });
 
 describe("readable server data", () => {
   it("treats a fate it does not know as unknown data that blocks the deletion", () => {

@@ -232,13 +232,15 @@ describe("the readable data on the server", () => {
 
   it("names what could not keep the version of the account, and gives it up only when asked", async () => {
     mocks.api.workspaceTransfer.mockResolvedValueOnce({ transferred: 0, unavailable: 0, waiting: [], replaced: 0, conflicts: [conflict("a"), conflict("b")] });
-    mocks.api.workspaceGiveUp.mockResolvedValue({ givenUp: 1, changed: 0, missing: 1 });
+    mocks.api.workspaceGiveUp.mockResolvedValue({ givenUp: 0, changed: 0, missing: 1 });
     mocks.api.workspaceItems.mockResolvedValueOnce({ items: [conflict("other")], next: "n" }).mockResolvedValue({ items: [conflict("b"), conflict("a", { hash: "newer" })] });
     await open();
     await press("Copy now (4)");
     await press("Encrypted account for all in the list (2)");
     await press("Apply (2)");
     expect(text()).toContain("no version of them that this device can use: 1");
+    expect(text()).not.toContain("Your decisions are noted.");
+    mocks.api.workspaceGiveUp.mockResolvedValue({ givenUp: 1, changed: 0, missing: 0 });
     expect(dialog().querySelector(".nx-e2ee-lost")!.textContent).toBe("Hosts: host b");
     expect(mocks.api.workspaceGiveUp).toHaveBeenCalledOnce();
     await press("Give up (1)");
