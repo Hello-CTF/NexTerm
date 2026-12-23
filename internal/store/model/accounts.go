@@ -113,9 +113,12 @@ type UserSyncObject struct {
 func (UserSyncObject) TableName() string { return "user_sync_object" }
 
 type UserSyncHead struct {
-	UserID   string  `gorm:"size:191;column:user_id;primaryKey" json:"userId"`
-	HeadHash string  `gorm:"column:head_hash;not null" json:"headHash"`
-	User     AppUser `gorm:"foreignKey:UserID;references:ID;constraint:OnDelete:CASCADE" json:"-"`
+	UserID   string `gorm:"size:191;column:user_id;primaryKey" json:"userId"`
+	HeadHash string `gorm:"column:head_hash;not null" json:"headHash"`
+	// Sealed closes the ordinary sync objects of an end-to-end encrypted account. It lives on this row because
+	// every push locks it, so the flag is read under that lock; an upsert of the head must never reset it.
+	Sealed bool    `gorm:"column:sealed;not null;default:0" json:"sealed"`
+	User   AppUser `gorm:"foreignKey:UserID;references:ID;constraint:OnDelete:CASCADE" json:"-"`
 }
 
 func (UserSyncHead) TableName() string { return "user_sync_head" }

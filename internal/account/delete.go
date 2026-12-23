@@ -238,6 +238,23 @@ func (a *Accounts) purgeUserRows(ctx context.Context, tx *gorm.DB, userID string
 			_, err := store.QueryOn(a.db, tx, q.UserSyncHead.WithContext(ctx)).Where(q.UserSyncHead.UserID.Eq(userID)).Delete()
 			return err
 		},
+		// End-to-end encryption: pending approvals, sealed objects, the key log and the mode.
+		func() error {
+			_, err := store.QueryOn(a.db, tx, q.UserE2EERequest.WithContext(ctx)).Where(q.UserE2EERequest.UserID.Eq(userID)).Delete()
+			return err
+		},
+		func() error {
+			_, err := store.QueryOn(a.db, tx, q.UserE2EEObject.WithContext(ctx)).Where(q.UserE2EEObject.UserID.Eq(userID)).Delete()
+			return err
+		},
+		func() error {
+			_, err := store.QueryOn(a.db, tx, q.UserE2EELog.WithContext(ctx)).Where(q.UserE2EELog.UserID.Eq(userID)).Delete()
+			return err
+		},
+		func() error {
+			_, err := store.QueryOn(a.db, tx, q.UserE2EE.WithContext(ctx)).Where(q.UserE2EE.UserID.Eq(userID)).Delete()
+			return err
+		},
 		func() error {
 			_, err := store.QueryOn(a.db, tx, q.SyncState.WithContext(ctx)).Where(q.SyncState.UserID.Eq(userID)).Delete()
 			return err

@@ -12,6 +12,7 @@ var multiUserTables = []string{
 	"app_user", "user_dek", "user_session", "user_device", "sync_credential",
 	"user_setting", "device_enroll_code", "user_sync_object", "user_sync_head",
 	"sync_tombstone", "sync_state",
+	"user_e2ee", "user_e2ee_log", "user_e2ee_object", "user_e2ee_request",
 }
 
 func tableNames(t *testing.T, db *sql.DB) map[string]bool {
