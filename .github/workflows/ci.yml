@@ -167,7 +167,7 @@ jobs:
         run: pnpm install --frozen-lockfile
       - name: Run this shard of the frontend unit tests
         run: >-
-          pnpm exec vitest run --coverage --shard=${{ matrix.shard }}/4 --reporter=blob
+          pnpm exec vitest run --coverage --shard=${{ matrix.shard }}/4 --reporter=blob --reporter=github-actions
           --coverage.thresholds.perFile=false --coverage.thresholds.lines=0 --coverage.thresholds.functions=0
           --coverage.thresholds.branches=0 --coverage.thresholds.statements=0
       - name: Upload this shard's report
