@@ -260,7 +260,7 @@ func (c *remoteClient) dialDeviceBridgeWith(ctx context.Context, deviceID, purpo
 	// deviceproto frames can reach 256KiB+overhead on the wire; the default 32KiB read limit would tear the bridge.
 	conn.SetReadLimit(1 << 20)
 	stream := response != nil && response.Header.Get(rstream.RelayStreamHeader) == "1"
-	return websocket.NetConn(context.Background(), conn, websocket.MessageBinary), stream, nil
+	return wscompress.NetConn(context.Background(), conn), stream, nil
 }
 
 // dialRemoteWS completes the WS upgrade against path with the in-memory session credentials (cookie+CSRF); handshake failures

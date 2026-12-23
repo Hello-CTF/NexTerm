@@ -681,3 +681,77 @@ func TestATerminalAskedForRightAfterEndingAHelperGetsTheNewOne(t *testing.T) {
 		service.Close()
 	}
 }
+
+// A terminal opened right after the user ended a helper must wait for the new one, not get the state of the ended one.
+func TestAConsentedEndLeavesTheOldStateBeforeItAnswers(t *testing.T) {
+	outdated := &supervisor.RunningHelper{Protocol: supervisor.ProtocolVersion, PID: 11, Activity: supervisor.ActivitySnapshot{PTY: 1}, ActivityKnown: true, StateDigest: "abcd1234",
+		Runtime: &supervisor.RuntimeMetadata{Version: "1.2.9", SHA256: "other"}}
+	for name, test := range map[string]struct {
+		prepare func(*fakeWorld)
+		shown   func(Status) bool
+		end     func(*Service, Status) error
+	}{
+		"restart": {
+			prepare: func(world *fakeWorld) { world.running = outdated },
+			shown:   func(status Status) bool { return status.UpdateAvailable },
+			end: func(service *Service, status Status) error {
+				return service.Restart(context.Background(), status.ConsentToken)
+			},
+		},
+		"unreachable": {
+			prepare: func(world *fakeWorld) {
+				world.inspectErr = &supervisor.UnreachableHelperError{PID: 11, Sessions: 1, SessionsKnown: true}
+			},
+			shown: func(status Status) bool { return status.Unreachable },
+			end: func(service *Service, status Status) error {
+				return service.EndUnreachable(context.Background(), status.UnreachableToken)
+			},
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			world := newFakeWorld()
+			test.prepare(world)
+			config := world.config(t)
+			config.PollInterval = time.Hour
+			config.stopUnreachable = func(context.Context, string, string) error {
+				world.mu.Lock()
+				defer world.mu.Unlock()
+				world.inspectErr = nil
+				return nil
+			}
+			var armed atomic.Bool
+			answered := make(chan struct{})
+			early := make(chan bool, 1)
+			config.OnChange = func(status Status) {
+				if status.State != StateStarting || !armed.CompareAndSwap(true, false) {
+					return
+				}
+				select {
+				case <-answered:
+					early <- true
+				case <-time.After(200 * time.Millisecond):
+					early <- false
+				}
+			}
+			service := startService(t, config)
+			if _, err := service.WaitReady(context.Background(), 10*time.Second); err != nil && name == "restart" {
+				t.Fatal(err)
+			}
+			status := service.Status()
+			if !test.shown(status) {
+				t.Fatalf("status = %+v, want the helper offered for ending", status)
+			}
+			armed.Store(true)
+			if err := test.end(service, status); err != nil {
+				t.Fatal(err)
+			}
+			close(answered)
+			if <-early {
+				t.Fatal("the request was answered while the state of the ended helper was still shown")
+			}
+			if _, err := service.WaitReady(context.Background(), 10*time.Second); err != nil {
+				t.Fatal(err)
+			}
+		})
+	}
+}

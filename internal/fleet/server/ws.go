@@ -67,7 +67,7 @@ func writeControlJSON(ctx context.Context, conn *websocket.Conn, message control
 // The first frame must be hello; a protocol mismatch gets version_mismatch, bad credentials get forbidden,
 // and both error frames make the agent stop per the contract (exit on protocol error / treat as revoked).
 func (s *Service) serveDeviceWS(w http.ResponseWriter, r *http.Request) {
-	conn, err := websocket.Accept(w, r, wscompress.Accept(wscompress.Device, nil))
+	conn, err := wscompress.Upgrade(w, r, wscompress.Device, nil)
 	if err != nil {
 		return
 	}
@@ -217,7 +217,7 @@ func (c *wsConn) Read(p []byte) (int, error) {
 		c.mu.Unlock()
 		messageType, payload, err := c.conn.Read(context.Background())
 		if err != nil {
-			return 0, err
+			return 0, wscompress.EndOfStream(err)
 		}
 		// The bridge byte stream carries only binary frames (supervisor protocol); text control frames (hello_ok
 		// and friends) never enter the byte stream.

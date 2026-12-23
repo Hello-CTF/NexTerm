@@ -174,7 +174,7 @@ func (r *shareWSReader) Read(p []byte) (int, error) {
 		}
 		kind, payload, err := r.conn.Read(context.Background())
 		if err != nil {
-			return 0, err
+			return 0, wscompress.EndOfStream(err)
 		}
 		// Viewer input accepts only binary frames; text control frames never enter the terminal byte stream.
 		if kind != websocket.MessageBinary {
@@ -222,7 +222,7 @@ func (s *Service) serveShareTerminalOpen(w http.ResponseWriter, r *http.Request)
 // serveShareTerminal upgrades the viewer WS and establishes the gated data path: it creates a terminal via the
 // host agent (registered shares) and pumps it through the Gate.
 func (s *Service) serveShareTerminal(w http.ResponseWriter, r *http.Request, grant *sharing.Grant, gate *sharing.Gate) {
-	conn, err := websocket.Accept(w, r, wscompress.Accept(wscompress.Public, nil))
+	conn, err := wscompress.Upgrade(w, r, wscompress.Public, nil)
 	if err != nil {
 		return
 	}
