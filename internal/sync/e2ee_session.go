@@ -104,8 +104,12 @@ func (e *Engine) openEncrypted(ctx context.Context, config RemoteConfig, client 
 // rememberEncrypted records that the server called the account encrypted, and returns its phase.
 func (e *Engine) rememberEncrypted(ctx context.Context, records *e2eeRecords, config RemoteConfig, userID string) (e2eePhase, error) {
 	phase := records.phase(userID)
-	if phase == e2eePhasePrepared {
+	switch phase {
+	case e2eePhasePrepared:
 		phase = e2eePhaseClaimed
+	case e2eePhaseCancelled:
+		// The request landed after all, or the server says so: only a log with the keys of this device settles it.
+		phase = e2eePhaseSwitching
 	}
 	rows, err := e.markRows(ctx, records, e2eeLink(config), userID, phase)
 	if err != nil {

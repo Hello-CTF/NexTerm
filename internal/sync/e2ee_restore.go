@@ -52,6 +52,9 @@ type E2EEUnknownObjects struct {
 	Count int    `json:"count"`
 	// Kinds counts them by kind; "" stands for the ones that cannot be opened.
 	Kinds map[string]int `json:"kinds"`
+	// SwitchedOff counts the ones of kinds whose sync is switched off here. This device never keeps track of those, so
+	// they may well be old data of the other devices.
+	SwitchedOff int `json:"switchedOff"`
 	// Objects lists at most maxUnknownListed of them.
 	Objects []E2EEUnknownObject `json:"objects"`
 }
@@ -60,6 +63,8 @@ type E2EEUnknownObject struct {
 	ID   string `json:"id"`
 	Kind string `json:"kind"`
 	Name string `json:"name"`
+	// SwitchedOff is set for a kind whose sync is switched off here.
+	SwitchedOff bool `json:"switchedOff"`
 }
 
 type E2EERestoreResult struct {
@@ -204,7 +209,8 @@ func (s *Service) E2EEAcceptRestored(ctx context.Context, request E2EERestoreReq
 
 // adoptRestored prepares a round with a restored server. A server that is not behind the pin becomes the new pin at
 // once. Otherwise the pin stays, the round verifies the server's list with the server's own manifest, and the first
-// commit continues the pin, so devices that saw the same state as this one need no confirmation.
+// commit continues the pin. Devices that saw the same state as this one need no confirmation then, unless the server was
+// already past that version and the commit had to skip some.
 func (a *encryptedAccount) adoptRestored(ctx context.Context, token string) error {
 	newest, err := a.fetchState(ctx, nil, nil, nil, math.MaxInt64)
 	if errors.Is(err, errE2EEHistory) {
@@ -264,6 +270,7 @@ type unseenObjects struct {
 	// replaced have a copy on this device, foreign have none.
 	replaced, foreign []string
 	hashes            map[string][32]byte
+	optIn             kindOptIn
 }
 
 func (s *Service) unseenObjects(ctx context.Context, session *remoteSession, a *encryptedAccount) (*unseenObjects, error) {
@@ -290,7 +297,7 @@ func (s *Service) unseenObjects(ctx context.Context, session *remoteSession, a *
 	for id := range objects {
 		local[a.keys.WireID(id)] = true
 	}
-	unseen := &unseenObjects{hashes: map[string][32]byte{}}
+	unseen := &unseenObjects{hashes: map[string][32]byte{}, optIn: optIn}
 	for wire, ref := range a.refs {
 		if seen[wire] == hex.EncodeToString(ref.hash[:]) {
 			continue
@@ -335,6 +342,9 @@ func (u *unseenObjects) describe(ctx context.Context, a *encryptedAccount, state
 				entry.ID, entry.Name, entry.Kind = opened.id, opened.id, opened.kind
 				if !opened.unknown && !opened.retired {
 					entry.Name = compareName(opened.id, opened.kind, opened.plaintext)
+				}
+				if entry.SwitchedOff = !opened.unknown && !opened.retired && !u.optIn.allowsRemote(opened.kind, opened.plaintext); entry.SwitchedOff {
+					found.SwitchedOff++
 				}
 			}
 			found.Kinds[entry.Kind]++

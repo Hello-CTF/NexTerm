@@ -21,6 +21,8 @@ const (
 	e2eePhasePrepared e2eePhase = "prepared"
 	// The switch request may have been sent. Whether the account is encrypted is open, so nothing readable is sent.
 	e2eePhaseSwitching e2eePhase = "switching"
+	// The user gave a switch up. The account syncs as an ordinary one, but the request may still take effect.
+	e2eePhaseCancelled e2eePhase = "cancelled"
 	// The server calls the account encrypted while the keys were only prepared, and its log was not seen yet.
 	e2eePhaseClaimed e2eePhase = "claimed"
 )
@@ -42,7 +44,9 @@ type e2eeAccountMark struct {
 }
 
 // protects reports whether the account must not be treated as ordinary.
-func (m *e2eeAccountMark) protects() bool { return m.Phase != e2eePhasePrepared }
+func (m *e2eeAccountMark) protects() bool {
+	return m.Phase != e2eePhasePrepared && m.Phase != e2eePhaseCancelled
+}
 
 func (m *e2eeAccountMark) names(link e2eeAccountLink) bool {
 	return m.damaged || slices.ContainsFunc(m.Links, func(known e2eeAccountLink) bool { return canonicalLink(known) == link })

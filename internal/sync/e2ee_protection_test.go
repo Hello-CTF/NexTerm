@@ -4,6 +4,8 @@ import (
 	"bytes"
 	"context"
 	"encoding/base64"
+	"encoding/json"
+	"fmt"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
@@ -231,6 +233,16 @@ func TestE2EESwitchPhases(t *testing.T) {
 		w, a, encrypted := begun(t)
 		a.put(t, "secret")
 		a.barred(t, w, E2EEStateSwitching)
+		var answer struct {
+			User struct{ ID string }
+		}
+		w.takeRequests()
+		if err := a.service.E2EESwitchRequest(ctx, "/auth/login", map[string]string{"username": "alice", "password": e2eeTestPassword}, &answer); err != nil || answer.User.ID != w.account.userID {
+			t.Fatalf("switch request = %+v, %v", answer, err)
+		}
+		if paths := w.takePaths(); !slices.Equal(paths, []string{"/auth/login"}) {
+			t.Fatalf("requests = %v", paths)
+		}
 		if done, err := a.service.E2EEResumeSwitch(ctx); done || err != nil {
 			t.Fatalf("resume = %v, %v", done, err)
 		}
@@ -271,12 +283,38 @@ func TestE2EESwitchPhases(t *testing.T) {
 		if err := a.service.E2EECancelSwitch(ctx); err == nil {
 			t.Fatal("cancelled twice")
 		}
+		if err := a.service.E2EESwitchRequest(ctx, "/auth/login", nil, nil); err == nil {
+			t.Fatal("the request was sent after the cancellation")
+		}
 		w.makeEncrypted(t, encrypted)
 		if report := a.round(t); report.Pushed != 2 {
 			t.Fatalf("report = %+v", report)
 		}
 		w.makeOrdinary(t)
 		a.barred(t, w, E2EEStateDowngraded)
+	})
+	t.Run("cancelled, then a foreign account", func(t *testing.T) {
+		w, a, _ := begun(t)
+		if err := a.service.E2EECancelSwitch(ctx); err != nil {
+			t.Fatal(err)
+		}
+		w.encrypt(t, w.account.userID)
+		a.stopped(t, w, E2EEStateRollback)
+		if len(a.rows(settingE2EEDevice)) != 1 {
+			t.Fatal("the keys were removed on the word of the server")
+		}
+	})
+	t.Run("cancelled and begun again", func(t *testing.T) {
+		w, a, encrypted := begun(t)
+		if err := a.service.E2EECancelSwitch(ctx); err != nil {
+			t.Fatal(err)
+		}
+		if err := a.service.E2EEBeginSwitch(ctx, a.saved(t).pin); err != nil {
+			t.Fatal(err)
+		}
+		a.stopped(t, w, E2EEStateSwitching)
+		w.makeEncrypted(t, encrypted)
+		a.round(t)
 	})
 	t.Run("not cancelled when the server switched", func(t *testing.T) {
 		w, a, encrypted := begun(t)
@@ -340,7 +378,7 @@ func TestE2EESwitchPhases(t *testing.T) {
 	})
 }
 
-func TestCanonicalLink(t *testing.T) {
+func TestE2EECanonicalLink(t *testing.T) {
 	for _, same := range [][]string{
 		{"https://sync.example.com", "HTTPS://Sync.Example.COM/", "https://sync.example.com:443", "https://sync.example.com.", "https://sync.example.com:0443/", "https://sync.example.com:/", " https://sync.example.com//"},
 		{"http://sync.example.com/base", "http://sync.example.com:80/base/", "http://sync.example.com/x/../base", "http://sync.example.com/b%61se"},
@@ -655,8 +693,24 @@ func TestE2EERestoredWithoutARemoval(t *testing.T) {
 		if shown := must(a.service.Status(ctx)).EncryptionServer; shown == nil || !shown.RemovalLost || shown.LogLength != 3 || shown.KnownLogLength != 4 {
 			t.Fatalf("shown = %+v", shown)
 		}
+		w.takeRequests()
 		if result, err := a.accept(t, ""); err != nil || result.Unknown != nil {
 			t.Fatalf("accept = %+v, %v", result, err)
+		}
+		commits := []E2EECommitRequest{}
+		for _, request := range w.takeRequests() {
+			if request.path == "/sync/e2ee/commit" {
+				var commit E2EECommitRequest
+				if err := json.Unmarshal(request.body, &commit); err != nil {
+					t.Fatal(err)
+				}
+				commits = append(commits, commit)
+			}
+		}
+		saved := a.saved(t)
+		wire := must(saved.state.Unlock(saved.device)).WireID(shared)
+		if len(commits) != 2 || !slices.Equal(commits[0].Deletes, []string{wire}) || len(commits[1].Objects) != 1 || commits[1].Objects[0].ID != wire {
+			t.Fatalf("%d commits; only the replaced object may be sent again", len(commits))
 		}
 		finish(t, w, []*e2eeClient{a, honest}, thief, shared, nil, "")
 	})
@@ -707,27 +761,71 @@ func TestE2EERestoredWithoutARemoval(t *testing.T) {
 			finish(t, w, []*e2eeClient{a, honest}, thief, shared, planted, want)
 		})
 	}
-	t.Run("interrupted", func(t *testing.T) {
-		w, a, honest, thief, shared, planted := plant(t, 2)
+	// The first commit has to skip versions when the removed device wrote more often than this one since the backup.
+	for _, skips := range []bool{false, true} {
+		t.Run(fmt.Sprintf("interrupted, versions skipped: %v", skips), func(t *testing.T) {
+			w, a, honest, thief, shared, planted := plant(t, 2)
+			for range 3 {
+				if skips {
+					planted = append(planted, thief.put(t, "PLANTED"))
+					thief.round(t)
+				}
+			}
+			a.stopped(t, w, E2EEStateRestored)
+			result, err := a.accept(t, "")
+			if err != nil || result.Unknown == nil {
+				t.Fatalf("accept = %+v, %v", result, err)
+			}
+			// The connection breaks right after the first commit reached the server.
+			var broken bool
+			w.setAnswer(func(request proxiedRequest, response *httptest.ResponseRecorder) {
+				broken = broken || request.path == "/sync/e2ee/commit"
+				if broken {
+					response.Code = http.StatusBadGateway
+				}
+			})
+			if _, err := a.accept(t, E2EEUnknownRemove, result.Unknown.Token); err == nil {
+				t.Fatal("no error")
+			}
+			w.setAnswer(nil)
+			a.restart(t)
+			if skips {
+				// Nothing planted is left on the server, so what has to be confirmed again is this device's own commit.
+				for _, client := range []*e2eeClient{a, honest} {
+					client.stopped(t, w, E2EEStateRestored)
+					if result, err := client.accept(t, ""); err != nil || result.Unknown != nil {
+						t.Fatalf("accept = %+v, %v", result, err)
+					}
+				}
+			}
+			finish(t, w, []*e2eeClient{a, honest}, thief, shared, planted, "")
+		})
+	}
+	t.Run("kinds that are switched off here", func(t *testing.T) {
+		w := newE2EEWorld(t)
+		a := w.firstDevice(t)
+		b := w.approve(t, a, "second")
+		thief := w.approve(t, a, "thief")
+		for client, on := range map[*e2eeClient]bool{a: false, b: true} {
+			if err := lookupOptIn(t, KindKnownHost).set(client.db, ctx, w.account.userID, on); err != nil {
+				t.Fatal(err)
+			}
+		}
+		putDeviceKnownHost(t, b.testDevice, ids.New(), "web.example.com", 22, "ssh-ed25519", "SHA256:abc", 100)
+		b.round(t)
+		w.store(t, b, func(keys *e2ee.Keyring) []WireObject {
+			return []WireObject{sealed(keys, "from_the_future", ids.New(), []byte("{}"))}
+		})
+		a.round(t)
+		backup := w.backup(t)
+		a.revoke(t, thief.deviceID(t))
+		w.restore(t, backup)
 		a.stopped(t, w, E2EEStateRestored)
 		result, err := a.accept(t, "")
-		if err != nil || result.Unknown == nil {
-			t.Fatalf("accept = %+v, %v", result, err)
+		if err != nil || result.Unknown == nil || result.Unknown.Count != 1 || result.Unknown.SwitchedOff != 1 ||
+			!result.Unknown.Objects[0].SwitchedOff || result.Unknown.Objects[0].Kind != KindKnownHost {
+			t.Fatalf("accept = %+v, %v", result.Unknown, err)
 		}
-		// The connection breaks right after the first commit reached the server.
-		var broken bool
-		w.setAnswer(func(request proxiedRequest, response *httptest.ResponseRecorder) {
-			broken = broken || request.path == "/sync/e2ee/commit"
-			if broken {
-				response.Code = http.StatusBadGateway
-			}
-		})
-		if _, err := a.accept(t, E2EEUnknownRemove, result.Unknown.Token); err == nil {
-			t.Fatal("no error")
-		}
-		w.setAnswer(nil)
-		a.restart(t)
-		finish(t, w, []*e2eeClient{a, honest}, thief, shared, planted, "")
 	})
 }
 
@@ -1025,4 +1123,19 @@ func unwrapFirst(err error) error {
 		return err.Unwrap()[0]
 	}
 	return nil
+}
+
+func lookupOptIn(t *testing.T, kind string) optInSpec {
+	t.Helper()
+	spec, ok := lookupKind(kind)
+	if !ok {
+		t.Fatalf("unknown kind %s", kind)
+	}
+	for _, candidate := range optInSpecs {
+		if candidate.id == spec.optIn {
+			return candidate
+		}
+	}
+	t.Fatalf("%s has no switch", kind)
+	return optInSpec{}
 }

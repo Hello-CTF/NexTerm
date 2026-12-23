@@ -1038,7 +1038,7 @@ type Status struct {
 	Ignored map[string]int `json:"ignored,omitempty"`
 	// Encryption is set for an account this device knows as end-to-end encrypted.
 	Encryption E2EEState `json:"encryption,omitempty"`
-	// EncryptionServer describes the server while Encryption is E2EEStateRestored.
+	// EncryptionServer describes the server while Encryption is E2EEStateRestored, once a round of this process saw it.
 	EncryptionServer *E2EEServerState `json:"encryptionServer,omitempty"`
 }
 
