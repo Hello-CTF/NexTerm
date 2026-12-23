@@ -663,6 +663,9 @@ func (e *Engine) syncOnce(ctx context.Context, session *remoteSession, report *S
 		}
 		return false, ipc.NewError(ipc.CodeDisconnected, msg.T("The sync data is incomplete (some entries were not returned); try again later"))
 	}
+	if err := e.dropUnknownReferences(ctx, server); err != nil {
+		return false, err
+	}
 	objects, err := e.collectLocalObjects(ctx, report, optIn, session.userID)
 	if err != nil {
 		return false, err
@@ -768,6 +771,9 @@ func (e *Engine) pullAllAndApply(ctx context.Context, session *remoteSession, cu
 		return false, err
 	}
 	// Objects arrive in server order, which need not put a credential before the group or asset referring to it.
+	if err := e.settlePendingReferences(ctx, report); err != nil {
+		return false, err
+	}
 	e.settleDegradedRefs(ctx, session.userID, report)
 	return completed, nil
 }
@@ -1041,6 +1047,8 @@ func (e *Engine) snippetUpsert(ctx context.Context, row store.SnippetRow, snapsh
 	})
 }
 
+var snippetWriteColumns = []string{"group_id", "name", "body", "description", "steps", "sort", "updated_at", "pending_group_id"}
+
 // snippetUpsertTxBound writes one snippet inside a transaction with the write bound to
 // the caller's snapshot: the planner's equal-revision winner lands while a concurrent
 // local write is never overwritten (the conflict leaves the object unreconciled for the
@@ -1049,11 +1057,11 @@ func (e *Engine) snippetUpsert(ctx context.Context, row store.SnippetRow, snapsh
 func (e *Engine) snippetUpsertTxBound(ctx context.Context, tx *gorm.DB, row store.SnippetRow, snapshot *store.SnippetRow) error {
 	row.OwnerID = ipc.OwnerID(ctx)
 	if snapshot == nil {
-		if err := store.UpsertOwnerGuardedExpected(ctx, tx, &row, []string{"group_id", "name", "body", "description", "steps", "sort", "updated_at"}, 0); err != nil {
+		if err := store.UpsertOwnerGuardedExpected(ctx, tx, &row, snippetWriteColumns, 0); err != nil {
 			return err
 		}
 	} else {
-		if _, err := store.UpsertOwnerGuardedExpectedContent(ctx, tx, &row, []string{"group_id", "name", "body", "description", "steps", "sort", "updated_at"}, snapshot); err != nil {
+		if _, err := store.UpsertOwnerGuardedExpectedContent(ctx, tx, &row, snippetWriteColumns, snapshot); err != nil {
 			return err
 		}
 	}

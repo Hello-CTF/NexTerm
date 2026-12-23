@@ -147,7 +147,8 @@ func (s *Store) CredentialDelete(ctx context.Context, id string) error {
 	err := s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		queries := s.q
 		credential := queries.CredentialRow
-		if err := s.clearGroupCredentialDefaults(ctx, tx, id); err != nil {
+		deletedAt := ids.NowMS()
+		if err := s.ClearCredentialReferencesTx(ctx, tx, id, deletedAt); err != nil {
 			return err
 		}
 		if _, err := s.queryOn(tx, credential.WithContext(ctx)).
@@ -162,7 +163,7 @@ func (s *Store) CredentialDelete(ctx context.Context, id string) error {
 				Columns: []clause.Column{{Name: "owner_id"}, {Name: "id"}}, DoUpdates: clause.AssignmentColumns([]string{"deleted_at"}),
 				Where: clause.Where{Exprs: []clause.Expression{clause.Eq{Column: clause.Column{Name: "owner_id"}, Value: ipc.OwnerID(ctx)}}},
 			}).
-			Create(&CredentialTombstone{ID: id, DeletedAt: ids.NowMS(), OwnerID: ipc.OwnerID(ctx)})
+			Create(&CredentialTombstone{ID: id, DeletedAt: deletedAt, OwnerID: ipc.OwnerID(ctx)})
 	})
 	if err != nil {
 		return dbError(err)
@@ -170,13 +171,20 @@ func (s *Store) CredentialDelete(ctx context.Context, id string) error {
 	return nil
 }
 
-// clearGroupCredentialDefaults removes group default references to a credential that is being deleted, mirroring
-// the SET NULL the asset reference gets from its foreign key. The group's revision moves so the cleared default
-// syncs. An authentication unit that cannot work without the credential (password, keyboard-interactive, or a key
+// ClearCredentialReferencesTx removes the references to a credential that is about to be deleted. Assets and groups
+// move to the time of the deletion, the same on every device that applies it, so sync can tell a cleared reference
+// from one that got lost. An authentication unit that cannot work without the credential (password, keyboard-interactive, or a key
 // without a key path) is cleared whole; a key path with a passphrase credential keeps the path.
-func (s *Store) clearGroupCredentialDefaults(ctx context.Context, tx *gorm.DB, id string) error {
+func (s *Store) ClearCredentialReferencesTx(ctx context.Context, tx *gorm.DB, id string, deletedAt int64) error {
+	revision := MaxExpression(tx, "", "updated_at", deletedAt)
+	asset := s.q.AssetRow
+	if _, err := s.queryOn(tx, asset.WithContext(ctx)).
+		Where(asset.CredID.Eq(id)).
+		Where(ownerConditions(ctx, asset.TableName())...).
+		UpdateColumns(map[string]any{"cred_id": nil, "updated_at": revision}); err != nil {
+		return err
+	}
 	group := s.q.AssetGroupRow
-	revision := MaxExpression(tx, "", "updated_at", ids.NowMS())
 	if _, err := s.queryOn(tx, group.WithContext(ctx)).
 		Where(group.DefaultCredID.Eq(id)).
 		Where(ownerConditions(ctx, group.TableName())...).
@@ -193,9 +201,10 @@ func (s *Store) clearGroupCredentialDefaults(ctx context.Context, tx *gorm.DB, i
 	return err
 }
 
-func (s *Store) CredentialDeleteRow(ctx context.Context, id string) error {
+// CredentialDeleteRow removes a credential that another device deleted at deletedAt.
+func (s *Store) CredentialDeleteRow(ctx context.Context, id string, deletedAt int64) error {
 	err := s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		if err := s.clearGroupCredentialDefaults(ctx, tx, id); err != nil {
+		if err := s.ClearCredentialReferencesTx(ctx, tx, id, deletedAt); err != nil {
 			return err
 		}
 		credential := s.q.CredentialRow

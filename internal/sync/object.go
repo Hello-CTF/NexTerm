@@ -1,6 +1,7 @@
 package sync
 
 import (
+	"cmp"
 	"crypto/aes"
 	"crypto/cipher"
 	"crypto/rand"
@@ -137,6 +138,9 @@ type groupObject struct {
 	DefaultKeyPath     *string `json:"defaultKeyPath,omitempty"`
 	DefaultCredID      *string `json:"defaultCredId,omitempty"`
 	DefaultJumpAssetID *string `json:"defaultJumpAssetId,omitempty"`
+
+	// References whose target is not on this device yet; see store.AssetGroupRow. Never part of the payload.
+	pendingParentID, pendingCredID, pendingJumpAssetID *string
 }
 
 // hasDefaults reports whether the payload carries any connection default.
@@ -146,10 +150,11 @@ func (g groupObject) hasDefaults() bool {
 
 func groupObjectFromRow(group store.AssetGroupRow) groupObject {
 	return groupObject{
-		ID: group.ID, ParentID: group.ParentID, Name: group.Name, Sort: group.Sort,
+		ID: group.ID, ParentID: cmp.Or(group.ParentID, group.PendingParentID), Name: group.Name, Sort: group.Sort,
 		CreatedAt: group.CreatedAt, UpdatedAt: group.UpdatedAt,
 		DefaultUsername: group.DefaultUsername, DefaultAuthKind: group.DefaultAuthKind, DefaultKeyPath: group.DefaultKeyPath,
-		DefaultCredID: group.DefaultCredID, DefaultJumpAssetID: group.DefaultJumpAssetID,
+		DefaultCredID:      cmp.Or(group.DefaultCredID, group.PendingDefaultCredID),
+		DefaultJumpAssetID: cmp.Or(group.DefaultJumpAssetID, group.PendingDefaultJumpAssetID),
 	}
 }
 

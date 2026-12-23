@@ -4,10 +4,14 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"net/http"
+	"strings"
+	"sync/atomic"
 	"testing"
 
 	"github.com/Hello-CTF/NexTerm/internal/ids"
 	"github.com/Hello-CTF/NexTerm/internal/store"
+	"gorm.io/gorm/clause"
 )
 
 // referenceWorld has many hosts and snippets that share a group and a credential. Many, because a lost reference used
@@ -17,13 +21,14 @@ type referenceWorld struct {
 	author            *testDevice
 	group, credential string
 	hosts, snippets   []string
+	keyless           map[string]bool // the hosts without a credential
 }
 
 const referenceCount = 12
 
 func newReferenceWorld(t *testing.T) *referenceWorld {
 	t.Helper()
-	w := &referenceWorld{server: newTestSyncServer(t), author: newTestDevice(t), group: ids.New(), credential: ids.New()}
+	w := &referenceWorld{server: newTestSyncServer(t), author: newTestDevice(t), group: ids.New(), credential: ids.New(), keyless: map[string]bool{}}
 	w.server.createUser(t, "alice", "alice-pw-123")
 	return w
 }
@@ -34,7 +39,12 @@ func (w *referenceWorld) fill(t *testing.T) {
 	putDeviceCredential(t, w.author, w.credential, "root", "s3cret", 100)
 	for index := range referenceCount {
 		host, snippet := ids.New(), ids.New()
-		putDeviceAsset(t, w.author, store.AssetRow{ID: host, GroupID: &w.group, CredID: &w.credential, Kind: "ssh", Name: fmt.Sprint("host ", index), CreatedAt: 100, UpdatedAt: 100})
+		credential := &w.credential
+		if index%2 == 1 { // only the group can be missing
+			credential = nil
+			w.keyless[host] = true
+		}
+		putDeviceAsset(t, w.author, store.AssetRow{ID: host, GroupID: &w.group, CredID: credential, Kind: "ssh", Name: fmt.Sprint("host ", index), CreatedAt: 100, UpdatedAt: 100})
 		putDeviceSnippet(t, w.author, snippet, fmt.Sprint("snippet ", index), "uptime", 100)
 		if err := w.author.db.GORM().Model(&store.SnippetRow{}).Where("id = ?", snippet).UpdateColumn("group_id", w.group).Error; err != nil {
 			t.Fatal(err)
@@ -69,7 +79,7 @@ func (w *referenceWorld) stripped(t *testing.T, device *testDevice) (local, remo
 	for _, id := range w.hosts {
 		if row, err := device.db.AssetGet(ctx, id); err != nil {
 			t.Fatal(err)
-		} else if lost(w.group, row.GroupID) || lost(w.credential, row.CredID) {
+		} else if lost(w.group, row.GroupID) || !w.keyless[id] && lost(w.credential, row.CredID) {
 			local++
 		}
 	}
@@ -93,7 +103,7 @@ func (w *referenceWorld) stripped(t *testing.T, device *testDevice) (local, remo
 		if err := json.Unmarshal(plaintext, &object); err != nil {
 			t.Fatal(err)
 		}
-		if lost(w.group, object.GroupID) || kind == KindAsset && lost(w.credential, object.CredID) {
+		if lost(w.group, object.GroupID) || kind == KindAsset && !w.keyless[id] && lost(w.credential, object.CredID) {
 			remote++
 		}
 	}
@@ -245,6 +255,342 @@ func TestReferencesCanBeRemoved(t *testing.T) {
 			if row, err := device.db.SnippetGet(ctx, id); err != nil || row.GroupID != nil {
 				t.Fatalf("%s still has the deleted group: %+v, %v", id, row.GroupID, err)
 			}
+		}
+		requireDeviceQuiescent(t, device, w.server, "alice", "alice-pw-123")
+	}
+}
+
+// The connection breaks after any number of pulled objects and the app starts again: what arrived without its group or
+// credential so far is completed later, and the server keeps the complete objects.
+func TestReferencesSurviveAnInterruptedPull(t *testing.T) {
+	previous := maxPullBytes
+	maxPullBytes = 1 // one object per page
+	defer func() { maxPullBytes = previous }()
+	w := newReferenceWorld(t)
+	var left atomic.Int64
+	left.Store(1 << 30)
+	next := w.server.Config.Handler
+	w.server.Config.Handler = http.HandlerFunc(func(rw http.ResponseWriter, r *http.Request) {
+		if strings.HasSuffix(r.URL.Path, "/pull") && left.Add(-1) < 0 {
+			http.Error(rw, "cut", http.StatusBadGateway)
+			return
+		}
+		next.ServeHTTP(rw, r)
+	})
+	w.fill(t)
+	w.sync(t, w.author)
+	putDeviceGroup(t, w.author, w.group, nil, "renamed", 200)
+	putDeviceCredential(t, w.author, w.credential, "renamed", "s3cret", 200)
+	w.sync(t, w.author)
+	before := w.blobs(t)
+
+	device := newTestDevice(t)
+	interrupted := 0
+	for ; ; interrupted++ {
+		left.Store(5)
+		_, err := device.engine.Sync(context.Background(), device.config(w.server, "alice", "alice-pw-123"))
+		device.engine = NewEngine(device.db, device.vault, nil)
+		for id, blob := range w.blobs(t) {
+			if blob != before[id] {
+				t.Fatalf("%s was replaced after %d interruptions", id, interrupted)
+			}
+		}
+		if err == nil {
+			break
+		}
+		if interrupted > 2*referenceCount {
+			t.Fatal(err)
+		}
+	}
+	if interrupted < 2 {
+		t.Fatalf("only %d rounds were interrupted", interrupted)
+	}
+	left.Store(1 << 30)
+	w.intact(t, device)
+	requireDeviceQuiescent(t, device, w.server, "alice", "alice-pw-123")
+}
+
+// complete fails unless every device and the account have the group and the credential of the host.
+func (w *referenceWorld) complete(t *testing.T, id string, devices ...*testDevice) {
+	t.Helper()
+	for index, device := range devices {
+		row, err := device.db.AssetGet(context.Background(), id)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !sameReference(row.GroupID, &w.group) || !sameReference(row.CredID, &w.credential) || row.PendingGroupID != nil || row.PendingCredID != nil {
+			t.Errorf("device %d: host %q has group %v, credential %v, pending %v and %v", index, row.Name, row.GroupID, row.CredID, row.PendingGroupID, row.PendingCredID)
+		}
+	}
+	kind, plaintext, err := tryOpenObject(mustDEK(t, w.server, "alice", "alice-pw-123"), []byte(w.blobs(t)[id]), id)
+	var object assetObject
+	if err != nil || kind != KindAsset || unmarshalObject(plaintext, &object) != nil {
+		t.Fatalf("%s %v", kind, err)
+	}
+	if !sameReference(object.GroupID, &w.group) || !sameReference(object.CredID, &w.credential) {
+		t.Errorf("the account has group %v and credential %v", object.GroupID, object.CredID)
+	}
+}
+
+// editorPatch is what the host editor sends for a new name: every field it shows, the empty ones included.
+func editorPatch(name string) store.AssetPatch {
+	return store.AssetPatch{Name: &name, GroupID: store.Null[string](), CredID: store.Null[string]()}
+}
+
+// Somebody edits hosts and snippets on a device that does not have their group or credential yet. Wherever the target
+// arrives, before the edit is sent or after, the edit and the reference both survive on every device.
+func TestReferencesSurviveAnEditWhileTheTargetIsMissing(t *testing.T) {
+	ctx := context.Background()
+	for _, sent := range []bool{true, false} {
+		for name, patch := range map[string]func() store.AssetPatch{
+			"name only": func() store.AssetPatch { name := "edited"; return store.AssetPatch{Name: &name} },
+			"editor":    func() store.AssetPatch { return editorPatch("edited") },
+			"order":     func() store.AssetPatch { sort := int64(7); return store.AssetPatch{Sort: &sort} },
+		} {
+			t.Run(fmt.Sprintf("%s sent %v", name, sent), func(t *testing.T) {
+				w := newReferenceWorld(t)
+				w.fill(t)
+				w.sync(t, w.author)
+				var group []store.UserSyncObject
+				if err := w.server.db.GORM().Where("id = ?", w.group).Find(&group).Error; err != nil || len(group) != 1 {
+					t.Fatal(group, err)
+				}
+				w.server.db.GORM().Where("id = ?", w.group).Delete(&store.UserSyncObject{})
+				device := newMasterTestDevice(t)
+				device.vault.Lock()
+				w.sync(t, device)
+				if row, err := device.db.AssetGet(ctx, w.hosts[0]); err != nil || row.GroupID != nil || row.CredID != nil {
+					t.Fatalf("the test expects both targets to be missing: %+v, %v", row, err)
+				}
+				if _, err := device.db.AssetUpdate(ctx, w.hosts[0], patch()); err != nil {
+					t.Fatal(err)
+				}
+				if err := device.db.SnippetUpdateFields(ctx, w.snippets[0], store.SnippetPatch{Name: "edited", Body: "date"}); err != nil {
+					t.Fatal(err)
+				}
+				if sent {
+					w.sync(t, device)
+					w.sync(t, w.author)
+				}
+				if err := w.server.db.GORM().Clauses(clause.OnConflict{DoNothing: true}).Create(&group).Error; err != nil {
+					t.Fatal(err)
+				}
+				if err := device.vault.UnlockMaster(ctx, "device-master-pw"); err != nil {
+					t.Fatal(err)
+				}
+				requireSettled(t, w.server, device, w.author)
+				w.complete(t, w.hosts[0], w.author, device)
+				w.intact(t, w.author, device)
+				want, _ := device.db.AssetGet(ctx, w.hosts[0])
+				if got, err := w.author.db.AssetGet(ctx, w.hosts[0]); err != nil || got.Name != want.Name || got.Sort != want.Sort || got.UpdatedAt <= 100 {
+					t.Fatalf("the edit did not arrive: %+v, %v", got, err)
+				}
+				if got, err := w.author.db.SnippetGet(ctx, w.snippets[0]); err != nil || got.Body != "date" {
+					t.Fatalf("the edit did not arrive: %+v, %v", got, err)
+				}
+				requireDeviceQuiescent(t, device, w.server, "alice", "alice-pw-123")
+			})
+		}
+	}
+}
+
+// What the user chooses while the target is missing wins, also when it is taken back afterwards.
+func TestReferencesFollowTheUserWhileTheTargetIsMissing(t *testing.T) {
+	ctx := context.Background()
+	w := newReferenceWorld(t)
+	w.fill(t)
+	w.sync(t, w.author)
+	device := newMasterTestDevice(t)
+	device.vault.Lock()
+	w.sync(t, device)
+	w.server.db.GORM().Where("id = ?", w.group).Delete(&store.UserSyncObject{})
+	device2 := newMasterTestDevice(t)
+	device2.vault.Lock()
+	w.sync(t, device2)
+
+	other, err := device2.db.GroupCreate(ctx, store.GroupInput{Name: "other"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	update := func(id string, patch store.AssetPatch) {
+		t.Helper()
+		if _, err := device2.db.AssetUpdate(ctx, id, patch); err != nil {
+			t.Fatal(err)
+		}
+	}
+	update(w.hosts[0], store.AssetPatch{GroupID: store.Value(other.ID)})
+	update(w.hosts[2], store.AssetPatch{GroupID: store.Value(other.ID)})
+	update(w.hosts[2], store.AssetPatch{GroupID: store.Null[string]()})
+	update(w.hosts[4], store.AssetPatch{AuthKind: store.Value("agent")})
+	if err := device2.db.SnippetUpdateFields(ctx, w.snippets[0], store.SnippetPatch{Name: "s", Body: "date", GroupID: store.Value(other.ID)}); err != nil {
+		t.Fatal(err)
+	}
+	if err := device2.db.SnippetUpdateFields(ctx, w.snippets[0], store.SnippetPatch{Name: "s", Body: "date", GroupID: store.Null[string]()}); err != nil {
+		t.Fatal(err)
+	}
+	requireSettled(t, w.server, device2, w.author)
+	for id, want := range map[string]*string{w.hosts[0]: &other.ID, w.hosts[2]: nil, w.hosts[4]: &w.group} {
+		row, err := w.author.db.AssetGet(ctx, id)
+		if err != nil || !sameReference(row.GroupID, want) {
+			t.Errorf("group = %v, want %v, %v", row.GroupID, want, err)
+		}
+	}
+	if row, _ := w.author.db.AssetGet(ctx, w.hosts[4]); row.CredID != nil {
+		t.Error("the credential came back after the user chose another authentication")
+	}
+	if row, _ := w.author.db.SnippetGet(ctx, w.snippets[0]); row.GroupID != nil {
+		t.Error("the group came back after the user removed it")
+	}
+}
+
+// The parent, the default credential and the unit it belongs to survive a new name given to a group.
+func TestReferencesOfGroupsSurviveAnEditWhileTheTargetIsMissing(t *testing.T) {
+	ctx := context.Background()
+	w := newReferenceWorld(t)
+	parent, group, credential := ids.New(), ids.New(), ids.New()
+	putDeviceGroup(t, w.author, parent, nil, "parent", 100)
+	putDeviceCredential(t, w.author, credential, "root", "s3cret", 100)
+	putDeviceGroup(t, w.author, group, &parent, "child", 100)
+	if err := w.author.db.GORM().Model(&store.AssetGroupRow{}).Where("id = ?", group).UpdateColumns(map[string]any{"default_cred_id": credential, "default_auth_kind": "password"}).Error; err != nil {
+		t.Fatal(err)
+	}
+	w.sync(t, w.author)
+	var held []store.UserSyncObject
+	w.server.db.GORM().Where("id = ?", parent).Find(&held)
+	w.server.db.GORM().Where("id = ?", parent).Delete(&store.UserSyncObject{})
+	device := newMasterTestDevice(t)
+	device.vault.Lock()
+	w.sync(t, device)
+	name := "edited"
+	if row, err := device.db.GroupUpdate(ctx, group, store.GroupPatch{Name: &name}); err != nil || row.ParentID != nil || row.DefaultCredID != nil {
+		t.Fatalf("%+v, %v", row, err)
+	}
+	w.sync(t, device)
+	w.sync(t, w.author)
+	if err := w.server.db.GORM().Clauses(clause.OnConflict{DoNothing: true}).Create(&held).Error; err != nil {
+		t.Fatal(err)
+	}
+	if err := device.vault.UnlockMaster(ctx, "device-master-pw"); err != nil {
+		t.Fatal(err)
+	}
+	requireSettled(t, w.server, device, w.author)
+	for index, device := range []*testDevice{w.author, device} {
+		row, err := device.db.GroupGet(ctx, group)
+		if err != nil || row.Name != "edited" || !sameReference(row.ParentID, &parent) || !sameReference(row.DefaultCredID, &credential) || row.DefaultAuthKind == nil || *row.DefaultAuthKind != "password" {
+			t.Errorf("device %d: %+v, %v", index, row, err)
+		}
+	}
+}
+
+// A deletion of the missing target ends the wait.
+func TestReferencesToADeletedTargetEnd(t *testing.T) {
+	ctx := context.Background()
+	w := newReferenceWorld(t)
+	w.fill(t)
+	w.sync(t, w.author)
+	device := newMasterTestDevice(t)
+	device.vault.Lock()
+	w.sync(t, device)
+	if row, _ := device.db.AssetGet(ctx, w.hosts[0]); !sameReference(row.PendingCredID, &w.credential) {
+		t.Fatalf("pending = %v", row.PendingCredID)
+	}
+	if err := w.author.db.CredentialDelete(ctx, w.credential); err != nil {
+		t.Fatal(err)
+	}
+	requireSettled(t, w.server, w.author, device)
+	for index, device := range []*testDevice{w.author, device} {
+		for _, id := range w.hosts {
+			if row, err := device.db.AssetGet(ctx, id); err != nil || row.CredID != nil || row.PendingCredID != nil || !sameReference(row.GroupID, &w.group) {
+				t.Fatalf("device %d: %+v, %v", index, row, err)
+			}
+		}
+		requireDeviceQuiescent(t, device, w.server, "alice", "alice-pw-123")
+	}
+}
+
+// A host in the trash keeps its references too: they come back with it.
+func TestReferencesOfAHostInTheTrash(t *testing.T) {
+	ctx := context.Background()
+	w := newReferenceWorld(t)
+	w.fill(t)
+	if err := w.author.db.AssetDelete(ctx, w.hosts[0]); err != nil {
+		t.Fatal(err)
+	}
+	w.sync(t, w.author)
+	old := newTestDevice(t)
+	w.sync(t, old)
+	w.strip(t, old)
+	w.sync(t, old)
+	requireSettled(t, w.server, w.author, old)
+	w.complete(t, w.hosts[0], w.author, old)
+	if row, err := old.db.AssetGet(ctx, w.hosts[0]); err != nil || row.DeletedAt == nil {
+		t.Fatalf("%+v, %v", row, err)
+	}
+}
+
+// The browser applies what it opened and then collects the workspace to see what it has to send. What it collects names
+// the missing targets, in every later round too, and the server fills them in when they come.
+func TestReferencesInTheWorkspaceOfTheBrowser(t *testing.T) {
+	ctx := context.Background()
+	device := newMasterTestDevice(t)
+	service := New(device.db, device.vault)
+	group, credential, host := ids.New(), ids.New(), ids.New()
+	apply := func(kind, id string, object any) ApplyObjectResult {
+		t.Helper()
+		payload, err := marshalObject(object)
+		if err != nil {
+			t.Fatal(err)
+		}
+		result, err := service.ApplyObjects(ctx, ApplyObjectsRequest{Objects: []ApplyObject{{ID: id, Kind: kind, Payload: payload}}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return result.Objects[0]
+	}
+	asset := assetObject{ID: host, GroupID: &group, CredID: &credential, Kind: "ssh", Name: "web", OptionsJSON: "{}", CreatedAt: 100, UpdatedAt: 100}
+	credentialValue := credentialObject{ID: credential, Name: "root", Kind: "password", Secret: "s3cret", UpdatedAt: 200}
+	device.vault.Lock()
+	for range 2 {
+		apply(KindAsset, host, asset)
+		apply(KindCredential, credential, credentialValue)
+		collected, err := service.CollectAssets(ctx, CollectAssetsRequest{IncludeDeleted: true})
+		if err != nil || len(collected.Assets) != 1 || !sameReference(collected.Assets[0].GroupID, &group) || !sameReference(collected.Assets[0].CredID, &credential) || collected.Assets[0].UpdatedAt != 100 {
+			t.Fatalf("collected %+v, %v", collected.Assets, err)
+		}
+	}
+	if err := device.vault.UnlockMaster(ctx, "device-master-pw"); err != nil {
+		t.Fatal(err)
+	}
+	apply(KindCredential, credential, credentialValue)
+	apply(KindGroup, group, groupObject{ID: group, Name: "servers", CreatedAt: 1, UpdatedAt: 300})
+	row, err := device.db.AssetGet(ctx, host)
+	if err != nil || !sameReference(row.GroupID, &group) || !sameReference(row.CredID, &credential) || row.UpdatedAt != 100 {
+		t.Fatalf("%+v, %v", row, err)
+	}
+}
+
+// An imported file keeps the time of its hosts. When their group is in the account but not on this device yet, the
+// import must not send the form without it; a target that nobody has does not stay in the account either.
+func TestReferencesOfAnImportedFile(t *testing.T) {
+	ctx := context.Background()
+	w := newReferenceWorld(t)
+	w.fill(t)
+	w.sync(t, w.author)
+	device := newMasterTestDevice(t)
+	unknown, stray := ids.New(), ids.New()
+	service := New(device.db, device.vault)
+	if _, err := service.ImportBundle(ctx, ImportBundleRequest{Bundle: SyncBundle{Protocol: BundleProtocolVersion, Assets: []SyncBundleAsset{
+		{ID: w.hosts[0], GroupID: &w.group, CredID: &w.credential, Kind: "ssh", Name: "newer in the file", OptionsJSON: "{}", CreatedAt: 100, UpdatedAt: 200},
+		{ID: stray, GroupID: &unknown, CredID: &unknown, Kind: "ssh", Name: "stray", OptionsJSON: "{}", CreatedAt: 100, UpdatedAt: 200},
+	}, Snippets: []SyncBundleSnippet{{ID: w.snippets[0], GroupID: &w.group, Name: "newer in the file", Body: "date", CreatedAt: 1, UpdatedAt: 200}}}}); err != nil {
+		t.Fatal(err)
+	}
+	requireSettled(t, w.server, device, w.author)
+	w.complete(t, w.hosts[0], w.author, device)
+	w.intact(t, w.author, device)
+	for index, device := range []*testDevice{w.author, device} {
+		if row, err := device.db.AssetGet(ctx, stray); err != nil || row.PendingGroupID != nil || row.PendingCredID != nil {
+			t.Errorf("device %d waits for a target that nobody has: %+v, %v", index, row, err)
 		}
 		requireDeviceQuiescent(t, device, w.server, "alice", "alice-pw-123")
 	}

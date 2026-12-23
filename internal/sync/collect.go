@@ -1,6 +1,7 @@
 package sync
 
 import (
+	"cmp"
 	"context"
 	"sort"
 
@@ -140,9 +141,9 @@ func collectPage[T any](entries []T, idOf func(T) string, afterID string, limit 
 
 func collectAssetFromRow(row store.AssetRow) CollectAsset {
 	return CollectAsset{
-		ID: row.ID, GroupID: row.GroupID, Kind: row.Kind, Name: row.Name,
+		ID: row.ID, GroupID: cmp.Or(row.GroupID, row.PendingGroupID), Kind: row.Kind, Name: row.Name,
 		Host: row.Host, Port: row.Port, Username: row.Username, AuthKind: row.AuthKind,
-		KeyPath: row.KeyPath, CredID: row.CredID, OptionsJSON: row.OptionsJSON,
+		KeyPath: row.KeyPath, CredID: cmp.Or(row.CredID, row.PendingCredID), OptionsJSON: row.OptionsJSON,
 		Tags: row.Tags, Note: row.Note, Sort: row.Sort, CreatedAt: row.CreatedAt,
 		UpdatedAt: row.UpdatedAt, DeletedAt: row.DeletedAt,
 	}

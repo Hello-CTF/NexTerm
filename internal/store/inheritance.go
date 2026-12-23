@@ -628,12 +628,23 @@ func (s *Store) validateGroupDefaults(ctx context.Context, ownerID string, defau
 
 // GroupSanitizeDefaults clears group default references that do not resolve for the group's owner (a missing or
 // foreign credential, a missing, deleted or foreign jump asset) and returns one message per cleared reference.
-// Bundle import calls it after the bundle's credentials and assets exist. The group revision is left alone: the
-// cleared form is what the importing side can actually use.
-func (s *Store) GroupSanitizeDefaults(ctx context.Context, id string) ([]string, error) {
+// Bundle import calls it after the bundle's credentials and assets exist. The group revision is left alone, so a
+// reference that may still arrive (expected) stays noted in the group: at the same revision, sync would take the
+// cleared form for the group's content.
+func (s *Store) GroupSanitizeDefaults(ctx context.Context, id string, expected func(kind, id string) (bool, error)) ([]string, error) {
 	row, err := s.GroupGet(ctx, id)
 	if err != nil {
 		return nil, err
+	}
+	pending := func(kind, id string, missing bool) (*string, error) {
+		if !missing {
+			return nil, nil // it is here, and cannot be used
+		}
+		wait, err := expected(kind, id)
+		if err != nil || !wait {
+			return nil, err
+		}
+		return &id, nil
 	}
 	defaults := groupDefaults(row)
 	var messages []string
@@ -646,7 +657,14 @@ func (s *Store) GroupSanitizeDefaults(ctx context.Context, id string) ([]string,
 		}
 		if err != nil || credential.OwnerID != row.OwnerID {
 			messages = append(messages, msg.Sprintf("The default credential of group \"%s\" is unavailable; the default authentication was cleared", row.Name))
-			values["default_cred_id"], values["default_auth_kind"], values["default_key_path"] = nil, nil, nil
+			wait, pendingErr := pending("credential", defaults.CredID, err != nil)
+			if pendingErr != nil {
+				return nil, pendingErr
+			}
+			values["default_cred_id"], values["pending_default_cred_id"] = nil, wait
+			if wait == nil {
+				values["default_auth_kind"], values["default_key_path"] = nil, nil
+			}
 		}
 	}
 	if defaults.JumpAssetID != "" {
@@ -657,7 +675,11 @@ func (s *Store) GroupSanitizeDefaults(ctx context.Context, id string) ([]string,
 		}
 		if err != nil || jump.OwnerID != row.OwnerID || jump.DeletedAt != nil {
 			messages = append(messages, msg.Sprintf("The default jump host of group \"%s\" is unavailable; the default was cleared", row.Name))
-			values["default_jump_asset_id"] = nil
+			wait, pendingErr := pending("asset", defaults.JumpAssetID, err != nil)
+			if pendingErr != nil {
+				return nil, pendingErr
+			}
+			values["default_jump_asset_id"], values["pending_default_jump_asset_id"] = nil, wait
 		}
 	}
 	if len(values) == 0 {

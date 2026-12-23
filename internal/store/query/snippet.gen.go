@@ -37,6 +37,7 @@ func newSnippetRow(db *gorm.DB, opts ...gen.DOOption) snippetRow {
 	_snippetRow.OwnerID = field.NewString(tableName, "owner_id")
 	_snippetRow.Description = field.NewString(tableName, "description")
 	_snippetRow.Steps = field.NewString(tableName, "steps")
+	_snippetRow.PendingGroupID = field.NewString(tableName, "pending_group_id")
 
 	_snippetRow.fillFieldMap()
 
@@ -46,17 +47,18 @@ func newSnippetRow(db *gorm.DB, opts ...gen.DOOption) snippetRow {
 type snippetRow struct {
 	snippetRowDo snippetRowDo
 
-	ALL         field.Asterisk
-	ID          field.String
-	GroupID     field.String
-	Name        field.String
-	Body        field.String
-	Sort        field.Int64
-	CreatedAt   field.Int64
-	UpdatedAt   field.Int64
-	OwnerID     field.String
-	Description field.String
-	Steps       field.String
+	ALL            field.Asterisk
+	ID             field.String
+	GroupID        field.String
+	Name           field.String
+	Body           field.String
+	Sort           field.Int64
+	CreatedAt      field.Int64
+	UpdatedAt      field.Int64
+	OwnerID        field.String
+	Description    field.String
+	Steps          field.String
+	PendingGroupID field.String
 
 	fieldMap map[string]field.Expr
 }
@@ -83,6 +85,7 @@ func (s *snippetRow) updateTableName(table string) *snippetRow {
 	s.OwnerID = field.NewString(table, "owner_id")
 	s.Description = field.NewString(table, "description")
 	s.Steps = field.NewString(table, "steps")
+	s.PendingGroupID = field.NewString(table, "pending_group_id")
 
 	s.fillFieldMap()
 
@@ -109,7 +112,7 @@ func (s *snippetRow) GetFieldByName(fieldName string) (field.OrderExpr, bool) {
 }
 
 func (s *snippetRow) fillFieldMap() {
-	s.fieldMap = make(map[string]field.Expr, 10)
+	s.fieldMap = make(map[string]field.Expr, 11)
 	s.fieldMap["id"] = s.ID
 	s.fieldMap["group_id"] = s.GroupID
 	s.fieldMap["name"] = s.Name
@@ -120,6 +123,7 @@ func (s *snippetRow) fillFieldMap() {
 	s.fieldMap["owner_id"] = s.OwnerID
 	s.fieldMap["description"] = s.Description
 	s.fieldMap["steps"] = s.Steps
+	s.fieldMap["pending_group_id"] = s.PendingGroupID
 }
 
 func (s snippetRow) clone(db *gorm.DB) snippetRow {
