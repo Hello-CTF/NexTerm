@@ -2,11 +2,13 @@ package sync
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"maps"
+	"reflect"
 	"slices"
 	"sort"
 	"strings"
@@ -195,13 +197,7 @@ func (e *Engine) collectAssetObjects(ctx context.Context, c *localCollection) er
 		if asset.Builtin || asset.ID == store.BuiltinLocalAssetID {
 			continue
 		}
-		payload, err := marshalObject(assetObject{
-			ID: asset.ID, GroupID: asset.GroupID, Kind: asset.Kind, Name: asset.Name,
-			Host: asset.Host, Port: asset.Port, Username: asset.Username, AuthKind: asset.AuthKind,
-			KeyPath: asset.KeyPath, CredID: asset.CredID, OptionsJSON: asset.OptionsJSON,
-			Tags: asset.Tags, Note: asset.Note, Sort: asset.Sort, CreatedAt: asset.CreatedAt,
-			UpdatedAt: asset.UpdatedAt, DeletedAt: asset.DeletedAt,
-		})
+		payload, err := marshalObject(assetObjectFromRow(asset))
 		if err != nil {
 			return err
 		}
@@ -483,6 +479,11 @@ func (e *Engine) applyRemoteObject(ctx context.Context, session *remoteSession, 
 		}
 	}
 	payloadHash := objectPayloadHash(plaintext)
+	delete(report.kept, object.ID)
+	if report.compared == nil {
+		report.compared = map[string]bool{}
+	}
+	report.compared[object.ID] = true
 	warningsBefore := len(report.Warnings)
 	applied, identical := e.applyDecryptedObject(ctx, object.ID, kind, plaintext, report, userID)
 	report.PullSkipped++
@@ -492,9 +493,9 @@ func (e *Engine) applyRemoteObject(ctx context.Context, session *remoteSession, 
 	}
 	switch {
 	case report.hasUnresolvedRef(object.ID):
-		// Reference-degraded apply: not reconciled. A group or asset is retried at the end of this pull in case a
+		// Reference-degraded apply: not reconciled. A group, asset or snippet is retried at the end of this pull in case a
 		// later object supplies the reference; otherwise the next round re-pulls and recovers once the dependency arrives.
-		if kind == KindGroup || kind == KindAsset {
+		if kind == KindGroup || kind == KindAsset || kind == KindSnippet {
 			if report.degraded == nil {
 				report.degraded = map[string]degradedObject{}
 			}
@@ -506,6 +507,10 @@ func (e *Engine) applyRemoteObject(ctx context.Context, session *remoteSession, 
 			}
 		}
 	case applied || identical:
+		if kept, ok := report.kept[object.ID]; ok {
+			payloadHash = kept
+			delete(report.compared, object.ID)
+		}
 		e.syncStatePut(ctx, userID, object.ID, &payloadHash, hashBlob(object.Blob))
 	default:
 		e.syncStatePut(ctx, userID, object.ID, nil, hashBlob(object.Blob))
@@ -513,7 +518,7 @@ func (e *Engine) applyRemoteObject(ctx context.Context, session *remoteSession, 
 	return nil
 }
 
-// settleDegradedRefs re-applies the groups and assets this round applied with a cleared reference once the
+// settleDegradedRefs re-applies the groups, assets and snippets this round applied with a cleared reference once the
 // referenced object has arrived later in the same round, through the same degraded-form restore the next round
 // would use. A restored object is reconciled, and the warning that called its reference cleared is withdrawn.
 // It repeats while it makes progress, so a chain of such references settles in one round.
@@ -605,10 +610,10 @@ func (e *Engine) applyGroupObject(ctx context.Context, plaintext []byte, report 
 		}
 	}
 	// A default credential that has not synced yet is cleared like an asset's, and restored once it arrives.
-	unresolvedCred := false
+	missingCred, unresolvedCred := false, false
 	if payload.DefaultCredID != nil {
-		if _, err := e.store.CredentialGetRow(ctx, *payload.DefaultCredID); isNotFound(err) {
-			unresolvedCred = true
+		if credential, err := e.arrivedCredential(ctx, payload.DefaultCredID, payload.UpdatedAt); err == nil && credential.id == nil {
+			missingCred, unresolvedCred = true, credential.pending != nil
 			report.warnf(msg.T("The default credential %s of group %s has not been synced to this machine yet; the reference was cleared temporarily and will be restored automatically after the credential syncs"), *payload.DefaultCredID, payload.ID)
 		} else if err != nil {
 			report.warnf(msg.T("Unable to check the default credential of group %s: %v"), payload.ID, err)
@@ -662,12 +667,27 @@ func (e *Engine) applyGroupObject(ctx context.Context, plaintext []byte, report 
 				}
 			}
 		}
+		if lost, whole := lostReferences(local, payload); !degradedLocal && lost.any() && reflect.DeepEqual(whole, payload) {
+			return e.keepReferences(payload.ID, localPayload, lost, report, func() error {
+				row := groupObjectFromRow(local)
+				row.UpdatedAt++
+				row.ParentID, row.DefaultCredID = local.ParentID, local.DefaultCredID
+				row.pendingParentID, row.pendingCredID, row.pendingJumpAssetID = local.PendingParentID, local.PendingDefaultCredID, local.PendingDefaultJumpAssetID
+				return e.groupUpsert(ctx, row, local.ParentID, &local)
+			})
+		}
 		if !degradedLocal && !remoteWins(payload.UpdatedAt, local.UpdatedAt, plaintext, localPayload) {
 			return false, false
 		}
 	}
 	if unresolvedCred {
+		payload.pendingCredID = payload.DefaultCredID
+	}
+	if missingCred {
 		payload.DefaultCredID = nil
+	}
+	if unresolvedParent {
+		payload.pendingParentID = payload.ParentID
 	}
 	if parentID != nil {
 		parents, err := e.groupParents(ctx)
@@ -752,6 +772,7 @@ func (e *Engine) groupUpsertTxBound(ctx context.Context, tx *gorm.DB, payload gr
 var groupWriteColumns = []string{
 	"parent_id", "name", "sort", "updated_at",
 	"default_username", "default_auth_kind", "default_key_path", "default_cred_id", "default_jump_asset_id",
+	"pending_parent_id", "pending_default_cred_id", "pending_default_jump_asset_id",
 }
 
 func groupRowFromObject(ctx context.Context, payload groupObject, parentID *string) *store.AssetGroupRow {
@@ -761,6 +782,7 @@ func groupRowFromObject(ctx context.Context, payload groupObject, parentID *stri
 		CreatedAt: payload.CreatedAt, UpdatedAt: payload.UpdatedAt, OwnerID: ipc.OwnerID(ctx),
 		DefaultUsername: payload.DefaultUsername, DefaultAuthKind: payload.DefaultAuthKind, DefaultKeyPath: payload.DefaultKeyPath,
 		DefaultCredID: payload.DefaultCredID, DefaultJumpAssetID: payload.DefaultJumpAssetID,
+		PendingParentID: payload.pendingParentID, PendingDefaultCredID: payload.pendingCredID, PendingDefaultJumpAssetID: payload.pendingJumpAssetID,
 	}
 }
 
@@ -776,6 +798,124 @@ func (e *Engine) groupParents(ctx context.Context) (map[string]*string, error) {
 	return parents, nil
 }
 
+func sameReference(a, b *string) bool {
+	return a == b || a != nil && b != nil && *a == *b
+}
+
+// strippedAsset reports whether stripped is whole without one or both of its references and nothing else changed, the
+// time of the last change included.
+func strippedAsset(whole, stripped assetObject) bool {
+	lost := whole.GroupID != nil && stripped.GroupID == nil || whole.CredID != nil && stripped.CredID == nil
+	if stripped.GroupID == nil {
+		whole.GroupID = nil
+	}
+	if stripped.CredID == nil {
+		whole.CredID = nil
+	}
+	return lost && reflect.DeepEqual(whole, stripped)
+}
+
+func strippedSnippet(whole, stripped snippetObject) bool {
+	lost := whole.GroupID != nil && stripped.GroupID == nil
+	whole.GroupID = nil
+	return lost && reflect.DeepEqual(whole, stripped)
+}
+
+// lostReference tells what an incomplete copy lacks: a parent group or something else whose target is on this device,
+// or only targets this device waits for itself.
+type lostReference struct{ parent, resolved, waiting bool }
+
+func (l *lostReference) add(whole, stripped, resolved *string, parent bool) (lost bool) {
+	switch {
+	case whole == nil || stripped != nil:
+		return false
+	case resolved == nil:
+		l.waiting = true
+	case parent:
+		l.parent = true
+	default:
+		l.resolved = true
+	}
+	return true
+}
+
+func (l *lostReference) any() bool { return l.parent || l.resolved || l.waiting }
+
+// lostReferences returns the references a group payload lacks and the local payload without them.
+func lostReferences(local store.AssetGroupRow, payload groupObject) (lost lostReference, rest groupObject) {
+	rest = groupObjectFromRow(local)
+	if lost.add(rest.ParentID, payload.ParentID, local.ParentID, true) {
+		rest.ParentID = nil
+	}
+	if lost.add(rest.DefaultCredID, payload.DefaultCredID, local.DefaultCredID, false) {
+		rest.DefaultCredID = nil
+	}
+	return lost, rest
+}
+
+type keptReference struct {
+	count int
+	last  time.Time
+}
+
+const (
+	keptReferenceBurst = 3
+	keptReferencePause = time.Minute
+)
+
+// keepReferences answers an object that differs from the local one only by missing references, at the same time of the
+// last change. Every edit sets a new time, and so does the deletion of a group or credential for everything that refers
+// to it, so this is what a release before 2.1 pushes: after the object arrived before its group or credential, and
+// also after one of those releases deleted the credential. In the second case the marker of the deletion clears the
+// reference again.
+//
+// With a target of a missing reference on this device the local form stays and gets a newer time, which those releases
+// accept. A device whose own reference still waits must not answer: the target may be gone for good, and the other
+// device would clear it again without end. It keeps the reference to itself and records the object as reconciled; once
+// the target arrives, settlePendingReferences has the object compared again.
+//
+// An older device that cannot open its vault clears the reference each time, so after a few answers they pause. A
+// parent group is then left alone: the other device may have cleared it because of a cycle, which no answer resolves.
+func (e *Engine) keepReferences(id string, local []byte, lost lostReference, report *SyncReport, write func() error) (applied, identical bool) {
+	answers := e.keptReferences[id]
+	exhausted := answers.count >= keptReferenceBurst
+	if !lost.resolved && (!lost.parent || exhausted) {
+		if report.kept == nil {
+			report.kept = map[string]string{}
+		}
+		report.kept[id] = objectPayloadHash(local)
+		return false, true
+	}
+	if exhausted && time.Since(answers.last) < keptReferencePause {
+		report.markUnresolvedRef(id)
+		return false, false
+	}
+	if err := write(); err != nil {
+		if !errors.Is(err, store.ErrWriteConflict) {
+			e.logger.Warn("sync could not keep the references of an object", "id", id, "error", err)
+		}
+		report.markUnresolvedRef(id)
+		return false, false
+	}
+	if e.keptReferences == nil {
+		e.keptReferences = map[string]keptReference{}
+	}
+	e.keptReferences[id] = keptReference{count: answers.count + 1, last: time.Now()}
+	return true, false
+}
+
+// assetObjectFromRow builds the sync payload of an asset. A reference that is still to arrive counts as set, so an edit
+// made here meanwhile does not remove it from the account; groups and snippets do the same.
+func assetObjectFromRow(row store.AssetRow) assetObject {
+	return assetObject{
+		ID: row.ID, GroupID: cmp.Or(row.GroupID, row.PendingGroupID), Kind: row.Kind, Name: row.Name,
+		Host: row.Host, Port: row.Port, Username: row.Username, AuthKind: row.AuthKind,
+		KeyPath: row.KeyPath, CredID: cmp.Or(row.CredID, row.PendingCredID), OptionsJSON: row.OptionsJSON,
+		Tags: row.Tags, Note: row.Note, Sort: row.Sort, CreatedAt: row.CreatedAt,
+		UpdatedAt: row.UpdatedAt, DeletedAt: row.DeletedAt,
+	}
+}
+
 func (e *Engine) applyAssetObject(ctx context.Context, plaintext []byte, report *SyncReport) (bool, bool) {
 	var payload assetObject
 	if err := unmarshalObject(plaintext, &payload); err != nil {
@@ -787,80 +927,79 @@ func (e *Engine) applyAssetObject(ctx context.Context, plaintext []byte, report 
 		return false, false
 	}
 	local, err := e.store.AssetGet(ctx, payload.ID)
-	exists := err == nil
+	exists, degraded := err == nil, false
 	if err != nil && !isNotFound(err) {
 		report.warnf(msg.T("Unable to check asset %s: %v"), payload.ID, err)
 		return false, false
 	}
+	group, err := e.arrivedGroup(ctx, payload.GroupID, payload.UpdatedAt)
+	if err != nil {
+		report.warnf(msg.T("Unable to check the group of asset %s: %v"), payload.ID, err)
+		return false, false
+	}
+	credential, err := e.arrivedCredential(ctx, payload.CredID, payload.UpdatedAt)
+	if err != nil {
+		report.warnf(msg.T("Unable to check the credential of asset %s: %v"), payload.ID, err)
+		return false, false
+	}
+	pending := group.pending != nil || credential.pending != nil
 	if exists {
 		if local.Builtin {
 			return false, false
 		}
-		localPayload, err := marshalObject(assetObject{
-			ID: local.ID, GroupID: local.GroupID, Kind: local.Kind, Name: local.Name,
-			Host: local.Host, Port: local.Port, Username: local.Username, AuthKind: local.AuthKind,
-			KeyPath: local.KeyPath, CredID: local.CredID, OptionsJSON: local.OptionsJSON,
-			Tags: local.Tags, Note: local.Note, Sort: local.Sort, CreatedAt: local.CreatedAt,
-			UpdatedAt: local.UpdatedAt, DeletedAt: local.DeletedAt,
-		})
+		localObject := assetObjectFromRow(local)
+		localPayload, err := marshalObject(localObject)
 		if err != nil {
 			report.warnf(msg.T("Failed to encode the local data of asset %s: %v"), payload.ID, err)
 			return false, false
 		}
 		if bytes.Equal(plaintext, localPayload) {
+			if pending {
+				report.markUnresolvedRef(payload.ID)
+			}
 			return false, true
 		}
-		// Local is the reference-degraded form of the remote payload (reference cleared earlier because the credential had not arrived): if the credential is still missing, leave everything untouched and stay unreconciled,
-		// re-deciding on the next round's re-pull; if it has arrived, bypass LWW and restore directly - the degraded form is not a user edit and does not participate in the revision contest.
-		degraded := payload
-		degraded.CredID = nil
-		degradedPayload, err := marshalObject(degraded)
-		if err != nil {
-			report.warnf(msg.T("Failed to encode the compatibility format of asset %s: %v"), payload.ID, err)
-			return false, false
-		}
-		if bytes.Equal(degradedPayload, localPayload) {
-			if _, err := e.store.CredentialGetRow(ctx, *payload.CredID); isNotFound(err) {
-				report.markUnresolvedRef(payload.ID)
-				return false, false
-			} else if err != nil {
-				report.warnf(msg.T("Unable to check the credential of asset %s: %v"), payload.ID, err)
+		// Local may be the reference-degraded form that a release before 2.1 stored: the group or the credential had not
+		// arrived when it was applied. That is not a user edit and does not take part in the revision contest.
+		if degraded = strippedAsset(payload, localObject); !degraded {
+			if strippedAsset(localObject, payload) {
+				row := local
+				row.UpdatedAt = objectRevision(local.UpdatedAt, local.DeletedAt) + 1
+				var lost lostReference
+				lost.add(localObject.GroupID, payload.GroupID, local.GroupID, false)
+				lost.add(localObject.CredID, payload.CredID, local.CredID, false)
+				return e.keepReferences(payload.ID, localPayload, lost, report, func() error {
+					_, err := e.store.AssetUpsertGuarded(ctx, row, &local)
+					return err
+				})
+			}
+			if !remoteWins(objectRevision(payload.UpdatedAt, payload.DeletedAt), objectRevision(local.UpdatedAt, local.DeletedAt), plaintext, localPayload) {
 				return false, false
 			}
-		} else if !remoteWins(objectRevision(payload.UpdatedAt, payload.DeletedAt), objectRevision(local.UpdatedAt, local.DeletedAt), plaintext, localPayload) {
-			return false, false
 		}
 	}
 	row := store.AssetRow{
-		ID: payload.ID, GroupID: payload.GroupID, Kind: payload.Kind, Name: payload.Name,
+		ID: payload.ID, GroupID: group.id, PendingGroupID: group.pending, Kind: payload.Kind, Name: payload.Name,
 		Host: payload.Host, Port: payload.Port, Username: payload.Username, AuthKind: payload.AuthKind,
-		KeyPath: payload.KeyPath, CredID: payload.CredID, OptionsJSON: payload.OptionsJSON,
+		KeyPath: payload.KeyPath, CredID: credential.id, PendingCredID: credential.pending, OptionsJSON: payload.OptionsJSON,
 		Tags: payload.Tags, Note: payload.Note, Sort: payload.Sort, CreatedAt: payload.CreatedAt,
 		UpdatedAt: payload.UpdatedAt, DeletedAt: payload.DeletedAt,
 	}
-	if row.GroupID != nil {
-		if *row.GroupID == "" {
-			row.GroupID = nil
-		} else if _, err := e.store.GroupGet(ctx, *row.GroupID); isNotFound(err) {
-			report.warnf(msg.T("Asset %s references group %s, which does not exist, so the reference was cleared"), payload.ID, *row.GroupID)
-			row.GroupID = nil
-		} else if err != nil {
-			report.warnf(msg.T("Unable to check the group of asset %s: %v"), payload.ID, err)
-			return false, false
-		}
+	if pending {
+		report.markUnresolvedRef(payload.ID)
 	}
-	if row.CredID != nil {
-		if *row.CredID == "" {
-			row.CredID = nil
-		} else if _, err := e.store.CredentialGetRow(ctx, *row.CredID); isNotFound(err) {
-			// cred_id has an FK constraint (OnDelete:SET NULL); a dangling reference cannot be written to the database and can only be cleared by degradation;
-			// after marking the unresolved reference the engine does not reconcile, and the next round's re-pull restores the reference automatically via the degraded-form check once the credential arrives.
-			report.warnf(msg.T("Asset %s references credential %s, which has not been synced to this device yet. The reference was cleared for now and will be restored after the credential syncs."), payload.ID, *row.CredID)
-			row.CredID = nil
-			report.markUnresolvedRef(payload.ID)
-		} else if err != nil {
-			report.warnf(msg.T("Unable to check the credential of asset %s: %v"), payload.ID, err)
-			return false, false
+	if degraded && sameReference(row.GroupID, local.GroupID) && sameReference(row.CredID, local.CredID) &&
+		sameReference(row.PendingGroupID, local.PendingGroupID) && sameReference(row.PendingCredID, local.PendingCredID) {
+		return false, false // nothing arrived since
+	}
+	if !degraded {
+		if credential.pending != nil {
+			report.warnf(msg.T("Asset %s references credential %s, which has not been synced to this device yet. The reference was cleared for now and will be restored after the credential syncs."), payload.ID, *credential.pending)
+		}
+		if group.pending != nil {
+			report.warnf(msg.T("Asset %s references group %s, which has not been synced to this device yet. The reference was cleared for now and will be restored after the group syncs."), payload.ID, *group.pending)
+		} else if group.id == nil && payload.GroupID != nil && *payload.GroupID != "" {
+			report.warnf(msg.T("Asset %s references group %s, which does not exist, so the reference was cleared"), payload.ID, *payload.GroupID)
 		}
 	}
 	// The LWW decision above was made against the local snapshot; the guarded upsert
@@ -991,7 +1130,7 @@ func (e *Engine) credentialUpsertTxBound(ctx context.Context, tx *gorm.DB, paylo
 // steps; the steps travel in the snippet_steps companion object.
 func snippetObjectFromRow(row store.SnippetRow) snippetObject {
 	return snippetObject{
-		ID: row.ID, GroupID: row.GroupID, Name: row.Name, Body: row.Body,
+		ID: row.ID, GroupID: cmp.Or(row.GroupID, row.PendingGroupID), Name: row.Name, Body: row.Body,
 		Sort: row.Sort, CreatedAt: row.CreatedAt, UpdatedAt: row.UpdatedAt,
 	}
 }
@@ -1013,7 +1152,7 @@ func (e *Engine) applySnippetObject(ctx context.Context, plaintext []byte, repor
 	}
 	row := snippetRowFromObject(payload)
 	local, err := e.store.SnippetGet(ctx, payload.ID)
-	exists := err == nil
+	exists, degraded := err == nil, false
 	if err != nil && !isNotFound(err) {
 		report.warnf(msg.T("Unable to check snippet %s: %v"), payload.ID, err)
 		return false, false
@@ -1024,29 +1163,48 @@ func (e *Engine) applySnippetObject(ctx context.Context, plaintext []byte, repor
 	} else if found && tombstone.DeletedAt >= payload.UpdatedAt {
 		return false, false
 	}
+	group, err := e.arrivedGroup(ctx, payload.GroupID, payload.UpdatedAt)
+	if err != nil {
+		report.warnf(msg.T("Unable to check the group of snippet %s: %v"), payload.ID, err)
+		return false, false
+	}
+	row.GroupID, row.PendingGroupID = group.id, group.pending
 	if exists {
-		localPayload, err := marshalObject(snippetObjectFromRow(local))
+		localObject := snippetObjectFromRow(local)
+		localPayload, err := marshalObject(localObject)
 		if err != nil {
 			report.warnf(msg.T("Failed to encode the local data of snippet %s: %v"), payload.ID, err)
 			return false, false
 		}
 		if bytes.Equal(plaintext, localPayload) {
+			if group.pending != nil {
+				report.markUnresolvedRef(payload.ID)
+			}
 			return false, true
 		}
-		if !remoteWins(payload.UpdatedAt, local.UpdatedAt, plaintext, localPayload) {
-			return false, false
+		if degraded = strippedSnippet(payload, localObject); !degraded {
+			if strippedSnippet(localObject, payload) {
+				row := local
+				row.UpdatedAt++
+				var lost lostReference
+				lost.add(localObject.GroupID, payload.GroupID, local.GroupID, false)
+				return e.keepReferences(payload.ID, localPayload, lost, report, func() error { return e.snippetUpsert(ctx, row, &local) })
+			}
+			if !remoteWins(payload.UpdatedAt, local.UpdatedAt, plaintext, localPayload) {
+				return false, false
+			}
 		}
 	}
-	if row.GroupID != nil {
-		if *row.GroupID == "" {
-			row.GroupID = nil
-		} else if _, err := e.store.GroupGet(ctx, *row.GroupID); isNotFound(err) {
-			report.warnf(msg.T("Group %s referenced by snippet %s does not exist, so the reference was cleared"), payload.ID, *row.GroupID)
-			row.GroupID = nil
-		} else if err != nil {
-			report.warnf(msg.T("Unable to check the group of snippet %s: %v"), payload.ID, err)
-			return false, false
-		}
+	if group.pending != nil {
+		report.markUnresolvedRef(payload.ID)
+	}
+	if degraded && row.GroupID == nil && sameReference(row.PendingGroupID, local.PendingGroupID) {
+		return false, false // nothing arrived since
+	}
+	if group.pending != nil {
+		report.warnf(msg.T("Snippet %s references group %s, which has not been synced to this device yet. The reference was cleared for now and will be restored after the group syncs."), payload.ID, *group.pending)
+	} else if group.id == nil && payload.GroupID != nil && *payload.GroupID != "" {
+		report.warnf(msg.T("Group %s referenced by snippet %s does not exist, so the reference was cleared"), *payload.GroupID, payload.ID)
 	}
 	var snapshot *store.SnippetRow
 	if exists {
@@ -1134,7 +1292,7 @@ func (e *Engine) applyCredentialTombstone(ctx context.Context, objectID string, 
 		return false, false
 	}
 	if exists {
-		if err := e.store.CredentialDeleteRow(ctx, objectID); err != nil {
+		if err := e.store.CredentialDeleteRow(ctx, objectID, deletedAt); err != nil {
 			report.warnf(msg.T("Failed to apply the deletion marker for credential %s: %v"), objectID, err)
 			return false, false
 		}

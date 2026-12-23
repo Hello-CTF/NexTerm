@@ -200,7 +200,7 @@ func TestEngineCredentialPullDeferredWhileVaultLocked(t *testing.T) {
 }
 
 // Browser plaintext apply path: the reference is cleared by degradation when the credential has not arrived (the FK constraint forbids dangling); after the credential arrives,
-// re-applying the same asset restores the reference automatically via the degraded-form check, and the bytes then match exactly.
+// the reference is filled in, and the asset matches the payload the browser sent.
 func TestApplyAssetRestoresCredentialReference(t *testing.T) {
 	instance := newTestInstance(t, true)
 	ctx := context.Background()
@@ -229,8 +229,6 @@ func TestApplyAssetRestoresCredentialReference(t *testing.T) {
 	})})
 	requireApplyResult(t, result.Objects[0], ApplyResultApplied)
 
-	result = mustApplyObjects(t, instance, asset)
-	requireApplyResult(t, result.Objects[0], ApplyResultApplied)
 	row, err = instance.db.AssetGet(ctx, assetID)
 	if err != nil {
 		t.Fatal(err)

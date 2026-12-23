@@ -2,6 +2,7 @@ package sync
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -237,7 +238,7 @@ func (s *Service) ExportBundle(ctx context.Context, request ExportBundleRequest)
 		for index := len(chain) - 1; index >= 0; index-- {
 			group := chain[index]
 			bundle.Groups = append(bundle.Groups, SyncBundleGroup{
-				ID: group.ID, ParentID: group.ParentID, Name: group.Name, Sort: group.Sort,
+				ID: group.ID, ParentID: cmp.Or(group.ParentID, group.PendingParentID), Name: group.Name, Sort: group.Sort,
 				CreatedAt: group.CreatedAt, UpdatedAt: group.UpdatedAt,
 				DefaultUsername: group.DefaultUsername, DefaultAuthKind: group.DefaultAuthKind, DefaultKeyPath: group.DefaultKeyPath,
 				DefaultCredID: group.DefaultCredID, DefaultJumpAssetID: group.DefaultJumpAssetID,
@@ -254,9 +255,9 @@ func (s *Service) ExportBundle(ctx context.Context, request ExportBundleRequest)
 		}
 		collectGroupAncestors(row.GroupID)
 		bundle.Assets = append(bundle.Assets, SyncBundleAsset{
-			ID: row.ID, GroupID: row.GroupID, Kind: row.Kind, Name: row.Name,
+			ID: row.ID, GroupID: cmp.Or(row.GroupID, row.PendingGroupID), Kind: row.Kind, Name: row.Name,
 			Host: row.Host, Port: row.Port, Username: row.Username, AuthKind: row.AuthKind,
-			KeyPath: row.KeyPath, CredID: row.CredID, OptionsJSON: row.OptionsJSON,
+			KeyPath: row.KeyPath, CredID: cmp.Or(row.CredID, row.PendingCredID), OptionsJSON: row.OptionsJSON,
 			Tags: row.Tags, Note: row.Note, Sort: row.Sort, CreatedAt: row.CreatedAt,
 			UpdatedAt: row.UpdatedAt, DeletedAt: row.DeletedAt,
 		})
@@ -278,7 +279,7 @@ func (s *Service) ExportBundle(ctx context.Context, request ExportBundleRequest)
 			return SyncBundle{}, err
 		}
 		bundle.Snippets = append(bundle.Snippets, SyncBundleSnippet{
-			ID: snippet.ID, GroupID: snippet.GroupID, Name: snippet.Name, Body: snippet.Body,
+			ID: snippet.ID, GroupID: cmp.Or(snippet.GroupID, snippet.PendingGroupID), Name: snippet.Name, Body: snippet.Body,
 			Sort: snippet.Sort, CreatedAt: snippet.CreatedAt, UpdatedAt: snippet.UpdatedAt,
 			Description: snippet.Description, Steps: companion.Steps,
 		})
@@ -642,6 +643,9 @@ func (s *Service) ImportBundle(ctx context.Context, request ImportBundleRequest)
 				// The credential is written by this import in the same transaction.
 			} else if _, err := s.store.CredentialGetRow(ctx, *row.CredID); isNotFound(err) {
 				warnf(msg.T("Asset %s references credential %s, which does not exist, so the reference was cleared"), payload.ID, *row.CredID)
+				if row.PendingCredID, err = s.expectedReference(ctx, KindCredential, *row.CredID, row.UpdatedAt); err != nil {
+					return ImportReport{}, err
+				}
 				row.CredID = nil
 			} else if err != nil {
 				return ImportReport{}, err
@@ -654,6 +658,9 @@ func (s *Service) ImportBundle(ctx context.Context, request ImportBundleRequest)
 				// The group is written by this import's group transaction.
 			} else if _, err := s.store.GroupGet(ctx, *row.GroupID); isNotFound(err) {
 				warnf(msg.T("Asset %s references group %s, which does not exist, so the reference was cleared"), payload.ID, *row.GroupID)
+				if row.PendingGroupID, err = s.expectedReference(ctx, KindGroup, *row.GroupID, row.UpdatedAt); err != nil {
+					return ImportReport{}, err
+				}
 				row.GroupID = nil
 			} else if err != nil {
 				return ImportReport{}, err
@@ -775,6 +782,7 @@ func (s *Service) ImportBundle(ctx context.Context, request ImportBundleRequest)
 		if createdAt <= 0 {
 			createdAt = ids.NowMS()
 		}
+		var pendingGroupID *string
 		groupID := payload.GroupID
 		if groupID != nil && *groupID == "" {
 			groupID = nil
@@ -784,6 +792,9 @@ func (s *Service) ImportBundle(ctx context.Context, request ImportBundleRequest)
 				// The group is written by this import's group transaction.
 			} else if _, err := s.store.GroupGet(ctx, *groupID); isNotFound(err) {
 				warnf(msg.T("Group %s referenced by snippet %s does not exist, so the reference was cleared"), id, *groupID)
+				if pendingGroupID, err = s.expectedReference(ctx, KindGroup, *groupID, updatedAt); err != nil {
+					return ImportReport{}, err
+				}
 				groupID = nil
 			} else if err != nil {
 				return ImportReport{}, err
@@ -792,7 +803,7 @@ func (s *Service) ImportBundle(ctx context.Context, request ImportBundleRequest)
 		prepared := preparedSnippet{
 			row: store.SnippetRow{
 				ID: id, GroupID: groupID, Name: name, Body: body, Description: description, Steps: encodedSteps,
-				Sort: sort, CreatedAt: createdAt, UpdatedAt: updatedAt,
+				Sort: sort, CreatedAt: createdAt, UpdatedAt: updatedAt, PendingGroupID: pendingGroupID,
 			},
 			exists: exists,
 		}
@@ -922,6 +933,9 @@ func (s *Service) ImportBundle(ctx context.Context, request ImportBundleRequest)
 	if err := s.inImportTx(ctx, func(tx *gorm.DB) error {
 		credential := s.store.Query().CredentialRow
 		for _, tombstone := range preparedTombstones {
+			if err := s.store.ClearCredentialReferencesTx(ctx, tx, tombstone.id, tombstone.deletedAt); err != nil {
+				return ipc.WrapError(ipc.CodeDB, msg.Sprintf("Database error: %s", err.Error()), err)
+			}
 			if _, err := store.QueryOn(s.store.GORM(), tx, credential.WithContext(ctx)).
 				Where(credential.ID.Eq(tombstone.id)).
 				Where(ownerConditions(ctx, credential.TableName())...).
@@ -996,7 +1010,10 @@ func (s *Service) ImportBundle(ctx context.Context, request ImportBundleRequest)
 		if !plan.importedDefaults {
 			continue
 		}
-		messages, err := s.store.GroupSanitizeDefaults(ctx, plan.id)
+		messages, err := s.store.GroupSanitizeDefaults(ctx, plan.id, func(kind, id string) (bool, error) {
+			expected, err := s.expectedReference(ctx, kind, id, plan.updatedAt)
+			return expected != nil, err
+		})
 		if err != nil {
 			warnf(msg.T("Failed to check the default connection settings of group %s: %v"), plan.id, err)
 			continue
@@ -1006,6 +1023,37 @@ func (s *Service) ImportBundle(ctx context.Context, request ImportBundleRequest)
 		}
 	}
 	return report, nil
+}
+
+// expectedReference returns the target of an imported reference that is not on this device when it may still arrive
+// through sync: the import keeps the revision of the object, and at that revision sync would take the cleared form for
+// its content. In the workspace of a server account the account's own objects tell whether the target exists; a device
+// finds out in its next sync round, see dropUnknownReferences.
+func (s *Service) expectedReference(ctx context.Context, kind, id string, revision int64) (*string, error) {
+	var target reference
+	var err error
+	switch kind {
+	case KindGroup:
+		target, err = s.engine.arrivedGroup(ctx, &id, revision)
+	case KindCredential:
+		target, err = s.engine.arrivedCredential(ctx, &id, revision)
+	default:
+		target, err = s.engine.arrivedJumpAsset(ctx, &id)
+	}
+	if err != nil || target.pending == nil {
+		return nil, err
+	}
+	if owner := ipc.OwnerID(ctx); owner != "" {
+		object := s.store.Query().UserSyncObject
+		count, err := object.WithContext(ctx).Where(object.UserID.Eq(owner), object.ID.Eq(id)).Count()
+		if err != nil {
+			return nil, ipc.WrapError(ipc.CodeDB, msg.Sprintf("Database error: %s", err.Error()), err)
+		}
+		if count == 0 {
+			return nil, nil
+		}
+	}
+	return target.pending, nil
 }
 
 // importAssetTx writes one prepared asset inside the import transaction, demarcated by a
@@ -1262,7 +1310,20 @@ func (s *Service) planGroupImports(ctx context.Context, payloads []SyncBundleGro
 		if incoming.hasDefaults() {
 			plan.defaults, plan.importedDefaults = incoming, true
 		} else if exists {
-			plan.defaults = groupObjectFromRow(existing)
+			plan.defaults = groupObject{
+				DefaultUsername: existing.DefaultUsername, DefaultAuthKind: existing.DefaultAuthKind, DefaultKeyPath: existing.DefaultKeyPath,
+				DefaultCredID: existing.DefaultCredID, DefaultJumpAssetID: existing.DefaultJumpAssetID,
+				pendingCredID: existing.PendingDefaultCredID, pendingJumpAssetID: existing.PendingDefaultJumpAssetID,
+			}
+		}
+		if exists && existing.UpdatedAt == updatedAt {
+			// The same version of the group: what the file lacks was left out of the export.
+			if plan.defaults.DefaultCredID == nil {
+				plan.defaults.DefaultCredID, plan.defaults.pendingCredID = existing.DefaultCredID, existing.PendingDefaultCredID
+			}
+			if plan.defaults.DefaultJumpAssetID == nil {
+				plan.defaults.DefaultJumpAssetID, plan.defaults.pendingJumpAssetID = existing.DefaultJumpAssetID, existing.PendingDefaultJumpAssetID
+			}
 		}
 		if exists {
 			plan.snapshot = &existing
@@ -1283,6 +1344,9 @@ func (s *Service) planGroupImports(ctx context.Context, payloads []SyncBundleGro
 		}
 		if _, err := s.store.GroupGet(ctx, *plan.parentID); isNotFound(err) {
 			warnf(msg.T("The parent %s of group %s does not exist; imported as a top-level group"), plan.id, *plan.parentID)
+			if plan.defaults.pendingParentID, err = s.expectedReference(ctx, KindGroup, *plan.parentID, plan.updatedAt); err != nil {
+				return nil, err
+			}
 			plan.parentID = nil
 		} else if err != nil {
 			return nil, err

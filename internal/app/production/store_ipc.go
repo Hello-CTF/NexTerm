@@ -149,6 +149,10 @@ type groupDTO struct {
 	DefaultKeyPath     *string `json:"defaultKeyPath"`
 	DefaultCredID      *string `json:"defaultCredId"`
 	DefaultJumpAssetID *string `json:"defaultJumpAssetId"`
+	// References whose target is not here yet. The browser's sync sends them in place of the empty ones.
+	PendingParentID           *string `json:"pendingParentId,omitempty"`
+	PendingDefaultCredID      *string `json:"pendingDefaultCredId,omitempty"`
+	PendingDefaultJumpAssetID *string `json:"pendingDefaultJumpAssetId,omitempty"`
 }
 
 // groupDefaultsRequest replaces all of a group's connection defaults; an absent or blank field clears it.
@@ -236,6 +240,8 @@ type snippetDTO struct {
 	// Description and Steps describe a multi-step snippet; Steps is an empty array for a plain snippet.
 	Description string              `json:"description"`
 	Steps       []store.SnippetStep `json:"steps"`
+	// PendingGroupID is a group that is not here yet; see groupDTO.
+	PendingGroupID *string `json:"pendingGroupId,omitempty"`
 }
 
 // snippetInputRequest creates a snippet. With steps the body is derived on the server and any given body is ignored.
@@ -704,6 +710,7 @@ func productionGroupDTO(row store.AssetGroupRow) groupDTO {
 		ID: row.ID, ParentID: row.ParentID, Name: row.Name, Sort: row.Sort, CreatedAt: row.CreatedAt, UpdatedAt: row.UpdatedAt,
 		DefaultUsername: row.DefaultUsername, DefaultAuthKind: row.DefaultAuthKind, DefaultKeyPath: row.DefaultKeyPath,
 		DefaultCredID: row.DefaultCredID, DefaultJumpAssetID: row.DefaultJumpAssetID,
+		PendingParentID: row.PendingParentID, PendingDefaultCredID: row.PendingDefaultCredID, PendingDefaultJumpAssetID: row.PendingDefaultJumpAssetID,
 	}
 }
 
@@ -715,7 +722,7 @@ func productionSnippetDTO(row store.SnippetRow) snippetDTO {
 	}
 	return snippetDTO{
 		ID: row.ID, Name: row.Name, Body: row.Body, GroupID: row.GroupID, Sort: row.Sort,
-		CreatedAt: row.CreatedAt, UpdatedAt: row.UpdatedAt, Description: row.Description, Steps: steps,
+		CreatedAt: row.CreatedAt, UpdatedAt: row.UpdatedAt, Description: row.Description, Steps: steps, PendingGroupID: row.PendingGroupID,
 	}
 }
 

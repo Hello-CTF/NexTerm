@@ -16,15 +16,41 @@ export function marshalSyncPayload(payload: unknown): string {
     .replace(/\u2029/g, "\\u2029");
 }
 
-// groupPayload mirrors groupObject: id, parentId(omitempty), name, sort, createdAt, updatedAt.
+// groupPayload mirrors groupObject. A reference whose target is not here yet is sent like a set one: the empty form
+// would remove it from the account.
 export function groupPayload(g: AssetGroup): unknown {
   const o: Record<string, unknown> = { id: g.id };
-  if (g.parentId !== null) o.parentId = g.parentId;
+  const parentId = g.parentId ?? g.pendingParentId;
+  if (parentId !== undefined) o.parentId = parentId;
   o.name = g.name;
   o.sort = g.sort;
   o.createdAt = g.createdAt;
   o.updatedAt = g.updatedAt;
+  const defaults = {
+    defaultUsername: g.defaultUsername,
+    defaultAuthKind: g.defaultAuthKind,
+    defaultKeyPath: g.defaultKeyPath,
+    defaultCredId: g.defaultCredId ?? g.pendingDefaultCredId,
+    defaultJumpAssetId: g.defaultJumpAssetId ?? g.pendingDefaultJumpAssetId,
+  };
+  for (const [key, value] of Object.entries(defaults)) {
+    if (value !== undefined && value !== null) o[key] = value;
+  }
   return o;
+}
+
+// The fields that a release before 2.1 could lose from an object without changing its time.
+const LOSABLE_FIELDS = ["groupId", "credId", "parentId", "defaultUsername", "defaultAuthKind", "defaultKeyPath", "defaultCredId", "defaultJumpAssetId"];
+
+// lacksReferences reports whether stripped is whole without some of its references and nothing else changed.
+export function lacksReferences(whole: string, stripped: string): boolean {
+  if (stripped.length >= whole.length) return false;
+  const full = JSON.parse(whole) as Record<string, unknown>;
+  const rest = JSON.parse(stripped) as Record<string, unknown>;
+  for (const field of LOSABLE_FIELDS) {
+    if (!(field in rest)) delete full[field];
+  }
+  return JSON.stringify(full) === JSON.stringify(rest);
 }
 
 // collectAssetPayload mirrors assetObject (M141 collect output has the same fields in the same order as the Go struct).
@@ -53,7 +79,8 @@ export function collectAssetPayload(a: SyncCollectAsset): unknown {
 // Multi-step snippets carry their steps in the snippet_steps companion kind, which the server collects.
 export function snippetPayload(s: SnippetDto): unknown {
   const o: Record<string, unknown> = { id: s.id };
-  if (s.groupId !== null) o.groupId = s.groupId;
+  const groupId = s.groupId ?? s.pendingGroupId;
+  if (groupId !== undefined) o.groupId = groupId;
   o.name = s.name;
   o.body = s.body;
   o.sort = s.sort;

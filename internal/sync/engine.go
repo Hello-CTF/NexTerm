@@ -62,9 +62,14 @@ type SyncReport struct {
 	Warnings      []string `json:"warnings,omitempty"`
 
 	unresolvedRefs map[string]bool
-	// degraded holds the pulled groups and assets applied with a reference cleared because its target had not
+	// degraded holds the pulled groups, assets and snippets applied with a reference cleared because its target had not
 	// arrived yet; settleDegradedRefs re-applies them once a later object of the same round supplies it.
 	degraded map[string]degradedObject
+	// kept holds the payload hash of the local form of objects that stay as they are although the account has a form
+	// without a reference; see keepReferences.
+	kept map[string]string
+	// compared names the other objects that this round compared with the account and recorded.
+	compared map[string]bool
 	// leftPending marks an object this round deliberately left unreconciled
 	// (a credential while the vault is locked, or a page limit), so the next
 	// round must list every server ID again instead of trusting the head.
@@ -232,6 +237,9 @@ type Engine struct {
 	// pendingRounds counts the rounds an object has waited for a dependency.
 	pendingMu     sync.Mutex
 	pendingRounds map[string]int
+
+	// keptReferences paces the answers of keepReferences per object. opMu guards it.
+	keptReferences map[string]keptReference
 
 	// relay carries device streams over the server's multiplexed relay when it offers one.
 	relay *relayclient.Dialer
@@ -600,6 +608,8 @@ func (e *Engine) syncOnce(ctx context.Context, session *remoteSession, report *S
 	// Unresolved-ref marks are valid for this round only: objects applied degraded during the pull phase are neither reconciled nor re-pushed; conflict retries clear and recompute them.
 	report.unresolvedRefs = nil
 	report.degraded = nil
+	report.kept = nil
+	report.compared = nil
 	report.ignored = nil
 	optIn, err := e.loadKindOptIn(ctx, userID)
 	if err != nil {
@@ -662,6 +672,9 @@ func (e *Engine) syncOnce(ctx context.Context, session *remoteSession, report *S
 			return false, err
 		}
 		return false, ipc.NewError(ipc.CodeDisconnected, msg.T("The sync data is incomplete (some entries were not returned); try again later"))
+	}
+	if err := e.dropUnknownReferences(ctx, server); err != nil {
+		return false, err
 	}
 	objects, err := e.collectLocalObjects(ctx, report, optIn, session.userID)
 	if err != nil {
@@ -768,6 +781,9 @@ func (e *Engine) pullAllAndApply(ctx context.Context, session *remoteSession, cu
 		return false, err
 	}
 	// Objects arrive in server order, which need not put a credential before the group or asset referring to it.
+	if err := e.settlePendingReferences(ctx, report); err != nil {
+		return false, err
+	}
 	e.settleDegradedRefs(ctx, session.userID, report)
 	return completed, nil
 }
@@ -1041,6 +1057,8 @@ func (e *Engine) snippetUpsert(ctx context.Context, row store.SnippetRow, snapsh
 	})
 }
 
+var snippetWriteColumns = []string{"group_id", "name", "body", "description", "steps", "sort", "updated_at", "pending_group_id"}
+
 // snippetUpsertTxBound writes one snippet inside a transaction with the write bound to
 // the caller's snapshot: the planner's equal-revision winner lands while a concurrent
 // local write is never overwritten (the conflict leaves the object unreconciled for the
@@ -1049,11 +1067,11 @@ func (e *Engine) snippetUpsert(ctx context.Context, row store.SnippetRow, snapsh
 func (e *Engine) snippetUpsertTxBound(ctx context.Context, tx *gorm.DB, row store.SnippetRow, snapshot *store.SnippetRow) error {
 	row.OwnerID = ipc.OwnerID(ctx)
 	if snapshot == nil {
-		if err := store.UpsertOwnerGuardedExpected(ctx, tx, &row, []string{"group_id", "name", "body", "description", "steps", "sort", "updated_at"}, 0); err != nil {
+		if err := store.UpsertOwnerGuardedExpected(ctx, tx, &row, snippetWriteColumns, 0); err != nil {
 			return err
 		}
 	} else {
-		if _, err := store.UpsertOwnerGuardedExpectedContent(ctx, tx, &row, []string{"group_id", "name", "body", "description", "steps", "sort", "updated_at"}, snapshot); err != nil {
+		if _, err := store.UpsertOwnerGuardedExpectedContent(ctx, tx, &row, snippetWriteColumns, snapshot); err != nil {
 			return err
 		}
 	}

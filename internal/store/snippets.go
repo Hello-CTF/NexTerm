@@ -145,11 +145,15 @@ func (s *Store) SnippetUpdateFields(ctx context.Context, id string, patch Snippe
 		if err := s.recordSnippetStepsRemoved(ctx, tx, id, steps != "", now); err != nil {
 			return err
 		}
+		values := map[string]any{"name": row.Name, "body": row.Body, "description": row.Description, "steps": row.Steps, "group_id": row.GroupID, "sort": row.Sort, "updated_at": now}
+		if row.GroupID != nil {
+			values["pending_group_id"] = nil
+		}
 		snippet := s.q.SnippetRow
 		_, err := s.queryOn(tx, snippet.WithContext(ctx)).
 			Where(snippet.ID.Eq(id)).
 			Where(ownerConditions(ctx, snippet.TableName())...).
-			UpdateColumns(map[string]any{"name": row.Name, "body": row.Body, "description": row.Description, "steps": row.Steps, "group_id": row.GroupID, "sort": row.Sort, "updated_at": now})
+			UpdateColumns(values)
 		return err
 	})
 	if err != nil {
