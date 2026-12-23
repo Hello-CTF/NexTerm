@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"net/http"
 	"slices"
 
 	"github.com/Hello-CTF/NexTerm/internal/e2ee"
@@ -157,7 +158,7 @@ func (s *Service) storeKeys(ctx context.Context, config RemoteConfig, session *r
 	}
 	e.ordinaryKnown = ordinaryLink{}
 	err = e.saveE2EEDevice(ctx, session.userID, e2eeSave{previous: previous, next: next, keys: true, log: true, marks: marks,
-		replace: known == e2eePhasePrepared || known == e2eePhaseClaimed})
+		replace: known == e2eePhasePrepared || known == e2eePhaseCancelled || known == e2eePhaseClaimed})
 	if errors.Is(err, errE2EEPinBackwards) {
 		return ipc.WrapError(ipc.CodeForbidden, msg.T("The encryption keys belong to an older or different state of this account than the one this device already knows"), err)
 	}
@@ -219,7 +220,7 @@ func (e *Engine) reopen(ctx context.Context, config RemoteConfig, session *remot
 // Turning encryption on goes through three durable phases. E2EEPrepare stores the keys while the account stays ordinary.
 // E2EEBeginSwitch must return before the switch request is sent; from then on nothing readable leaves this device. The
 // phase ends in a round, or in E2EEResumeSwitch, when the server's verified log holds the prepared keys, or with
-// E2EECancelSwitch. The request itself goes over the session of withLinkedSession, because RemoteProxy is closed then.
+// E2EECancelSwitch. RemoteProxy is closed in between; E2EESwitchRequest sends the request.
 
 // E2EEPrepare stores the keys for turning encryption on, or replaces the ones prepared before.
 func (s *Service) E2EEPrepare(ctx context.Context, device E2EEDevice) error {
@@ -269,12 +270,28 @@ func (s *Service) E2EEBeginSwitch(ctx context.Context, pin e2ee.Pin) error {
 		if err != nil {
 			return err
 		}
-		if prepared == nil || prepared.state == nil || records.phase(session.userID) != e2eePhasePrepared || !pinInLog(pin, prepared.state) {
+		if prepared == nil || prepared.state == nil || !slices.Contains([]e2eePhase{e2eePhasePrepared, e2eePhaseCancelled}, records.phase(session.userID)) || !pinInLog(pin, prepared.state) {
 			return ipc.NewError(ipc.CodeBadParam, msg.T("The encryption keys do not belong to this account"))
 		}
 		next := *prepared
 		next.pin = pin
 		return s.storeKeys(ctx, config, session, &next, e2eePhaseSwitching)
+	})
+}
+
+// E2EESwitchRequest posts the switch request, or sends it again, with the session of the linked account. It works only
+// between E2EEBeginSwitch and the end of that phase, and is the only request to an ordinary account route then. Whatever
+// it returns, E2EEResumeSwitch tells the outcome.
+func (s *Service) E2EESwitchRequest(ctx context.Context, path string, request, response any) error {
+	return s.withEncrypted(ctx, func(_ RemoteConfig, session *remoteSession, a *encryptedAccount) error {
+		records, err := s.engine.loadE2EERecords(ctx)
+		if err != nil {
+			return err
+		}
+		if records.phase(session.userID) != e2eePhaseSwitching {
+			return ipc.NewError(ipc.CodeBadParam, msg.T("End-to-end encryption is not being turned on for this account"))
+		}
+		return a.client.api(ctx, http.MethodPost, path, request, response)
 	})
 }
 
@@ -296,7 +313,8 @@ func (s *Service) E2EEResumeSwitch(ctx context.Context) (done bool, err error) {
 
 // E2EECancelSwitch goes back to an ordinary account while the outcome of the switch is unknown. Nothing proves that the
 // server did not switch, so it may only be called after the user decided that readable data may be sent again. The keys
-// stay prepared: if the request still takes effect later, this device recognizes its own account.
+// stay: if the request still takes effect later, this device recognizes its own account. E2EEBeginSwitch tries again with
+// them, E2EEPrepare replaces them.
 func (s *Service) E2EECancelSwitch(ctx context.Context) error {
 	err := s.withLinkedSession(ctx, func(config RemoteConfig, session *remoteSession) error {
 		if err := session.accountID(ctx); err != nil {
@@ -312,7 +330,7 @@ func (s *Service) E2EECancelSwitch(ctx context.Context) error {
 		if records.phase(session.userID) != e2eePhaseSwitching {
 			return ipc.NewError(ipc.CodeBadParam, msg.T("End-to-end encryption is not being turned on for this account"))
 		}
-		rows, err := s.engine.markRows(ctx, records, e2eeLink(config), session.userID, e2eePhasePrepared)
+		rows, err := s.engine.markRows(ctx, records, e2eeLink(config), session.userID, e2eePhaseCancelled)
 		if err != nil {
 			return err
 		}
