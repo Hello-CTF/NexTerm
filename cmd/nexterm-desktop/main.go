@@ -111,7 +111,7 @@ func run(args []string) int {
 		logger.Warn("previous instance is still running after restart wait", "pid", restartWaitPID, "timeout", restartWaitTimeout)
 	}
 	if capture := diagcapture.StartIfRequested(context.Background(), paths, logger, diagcapture.Info{Mode: "desktop", Args: args}, invocation.DebugCapture); capture != nil {
-		defer capture.Stop()
+		defer capture.StopWithin(captureStopTimeout)
 	}
 	assets, err := newDesktopAssets(invocation.WebRoot)
 	if err != nil {
