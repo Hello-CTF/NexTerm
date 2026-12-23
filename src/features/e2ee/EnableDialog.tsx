@@ -11,7 +11,7 @@ import { AccountKeyCopy, TypeBack } from "./NewAccountKey";
 import { DeviceNameField, Notice, ProblemNotice, useGuardedPress } from "./parts";
 import { KindCounts, SignInAgain, SwitchProgress, UnreadableChoices, unreadableKey, useSwitchProgress } from "./switchParts";
 
-type Step = "about" | "check" | "name" | "key" | "type" | "confirm" | "run" | "done" | "stopped" | "watch";
+type Step = "about" | "check" | "name" | "key" | "type" | "confirm" | "run" | "done" | "stopped" | "watch" | "unknown";
 
 /** Reasons nothing on this device can change; the card shows them instead of its button. */
 const REFUSED = new Set(["forbidden_by_operator", "platform_account", "server_outdated"]);
@@ -118,7 +118,7 @@ export function EnableDialog({ account, onRefused, onClose }: {
     setUnreadable(result.unreadable);
     if (result.problem && REFUSED.has(result.problem.reason)) onRefused(problemText(result.problem));
   };
-  const progress = useSwitchProgress((step === "check" && busy) || step === "run" || step === "watch", step === "watch" ? () => void check() : undefined);
+  const progress = useSwitchProgress(((step === "check" || step === "unknown") && busy) || step === "run" || step === "watch", step === "watch" ? () => void check() : undefined);
 
   const prepare = async () => {
     // The answer to an earlier confirmation may have been lost although the key was stored.
@@ -172,6 +172,25 @@ export function EnableDialog({ account, onRefused, onClose }: {
     }
   };
 
+  /**
+   * After a failure: whether the server may have switched all the same. The error alone does not tell, because the
+   * connection can also break after the request. Only a command that names its refusal is believed without the status.
+   */
+  const outcomeOpen = async (reason: string): Promise<boolean> => {
+    const status = await e2eeApi.switchStatus().catch(() => null);
+    if (!live.current) return true;
+    const open = status ? status.phase === "switching" : reason === "" || reason === "offline" || reason === "stopped";
+    if (open) setStep("unknown");
+    return open;
+  };
+
+  const askAgain = async () => {
+    const result = await ask(() => e2eeApi.switchResume());
+    if (!live.current) return;
+    if (result?.done) return setStep("done");
+    if (!(await outcomeOpen(result?.problem?.reason ?? ""))) setStep("confirm");
+  };
+
   const start = async () => {
     setStep("run");
     const giveUp = unreadable.filter((item) => given.has(unreadableKey(item)));
@@ -182,6 +201,7 @@ export function EnableDialog({ account, onRefused, onClose }: {
     if (!live.current) return;
     if (result?.done) return setStep("done");
     const reason = result?.problem?.reason ?? "";
+    if (await outcomeOpen(reason)) return;
     setBegun(OPEN_ATTEMPT.has(reason));
     if (reason === "unreadable_objects" && result) {
       setUnreadable(result.unreadable);
@@ -217,15 +237,14 @@ export function EnableDialog({ account, onRefused, onClose }: {
   const otherAttempt = !!checked?.running && !checked.own;
   const guarded = useGuardedPress(step);
   const named = !deviceNameRequired() || label.trim() !== "";
-  // Once the server was asked to switch, only its answer settles what happened; the card goes on from there.
-  const switching = problem?.reason === "stopped" && problem.state === "switching";
+  // The step itself says it.
+  const switching = step === "unknown" && problem?.reason === "stopped" && problem.state === "switching";
   const running = step === "run" || step === "watch";
   const atSwitch = progress?.step === "switching";
 
   const close = (text: string) => <button type="button" className="nx-btn nx-btn-ghost" disabled={busy && step !== "check"} onClick={onClose}>{text}</button>;
   const back = (to: Step) => <button type="button" className="nx-btn nx-btn-outline" disabled={busy} onClick={() => setStep(to)}>{t("Back")}</button>;
   const footer = () => {
-    if (switching) return close(t("Close"));
     switch (step) {
       case "about":
         return <><button type="button" className="nx-btn nx-btn-primary" onClick={() => void check()}>{t("Check this account")}</button>{close(t("Cancel"))}</>;
@@ -262,6 +281,8 @@ export function EnableDialog({ account, onRefused, onClose }: {
           </>
         );
       }
+      case "unknown":
+        return <><button type="button" className="nx-btn nx-btn-primary" disabled={busy} onClick={guarded(() => void askAgain())}>{busy ? t("Working…") : t("Ask the server again")}</button>{close(t("Close"))}</>;
       case "run":
       case "watch":
         return <button type="button" className="nx-btn nx-btn-outline" onClick={guarded(() => void stop())} {...disabledReasonProps(!stopping && !atSwitch, stopping ? t("Stopping…") : t("The switch itself cannot be stopped."))}>{stopping ? t("Stopping…") : t("Stop")}</button>;
@@ -276,10 +297,11 @@ export function EnableDialog({ account, onRefused, onClose }: {
         // The usual text is about replacing a key that the account already has.
         ? <Notice tone="warning">{t("The account key of this attempt is no longer prepared on this device. Create a new one and delete your copies of the earlier one.")}</Notice>
         : !switching && <ProblemNotice problem={step === "stopped" && problem?.reason === "cancelled" ? null : problem} error={error} />}
-      {switching ? (
+      {step === "unknown" ? (
         <>
-          <Notice tone="warning">{t("The server was asked to turn encryption on, but its answer did not arrive. Close this window and choose \"Continue\" in the settings to find out what happened.")}</Notice>
-          <p>{t("Keep the account key. Until this is settled, this device sends nothing.")}</p>
+          <Notice tone="warning">{t("It is not known whether encryption is on. The server was asked to turn it on, but its answer did not arrive.")}</Notice>
+          {busy && <SwitchProgress progress={progress} />}
+          <p>{t("Keep the account key. Until this is settled, this device sends nothing. You can also close this window and continue later in the settings.")}</p>
         </>
       ) : step === "about" ? (
         <About />

@@ -287,15 +287,37 @@ describe("turning encryption on", () => {
     expect(text()).toContain("delete your copies of it");
   });
 
-  it("says to keep the key when the answer of the switch was lost", async () => {
-    mocks.api.enableStart.mockResolvedValue({ done: false, unreadable: [], problem: problem("stopped", { state: "switching" }) });
+  it.each([
+    ["the command says so", { problem: problem("stopped", { state: "switching" }) }],
+    ["only the connection failed", { problem: problem("offline", { message: "No connection." }) }],
+    ["the server moved meanwhile", { problem: problem("switch_moved", { message: "Changed." }) }],
+  ])("does not claim an outcome it does not know: %s", async (_name, answer) => {
+    mocks.api.enableStart.mockResolvedValue({ done: false, unreadable: [], ...answer });
+    mocks.api.switchResume.mockResolvedValueOnce({ done: false, unreadable: [], problem: problem("offline", { message: "No connection." }) }).mockResolvedValue({ done: true, unreadable: [] });
     await mountCard(undefined);
     await toConfirm();
     typePassword("secret");
     await tick("I have the account key in a safe place");
+    mocks.api.switchStatus.mockResolvedValue({ phase: "switching", started: true, disable: false });
     await press("Turn on encryption");
+    expect(text()).toContain("It is not known whether encryption is on.");
     expect(text()).toContain("Keep the account key.");
     expect(button("Turn on encryption")).toBeUndefined();
+    await press("Ask the server again");
+    expect(text()).toContain("It is not known whether encryption is on.");
+    await press("Ask the server again");
+    expect(text()).toContain("End-to-end encryption is on.");
+  });
+
+  it("goes back to the password when the request never left", async () => {
+    mocks.api.enableStart.mockRejectedValue(new Error("no answer"));
+    await mountCard(undefined);
+    await toConfirm();
+    typePassword("secret");
+    await tick("I have the account key in a safe place");
+    mocks.api.switchStatus.mockResolvedValue({ phase: "prepared", started: true, disable: false });
+    await press("Turn on encryption");
+    expect(button("Turn on encryption")).toBeDefined();
   });
 
   it("uses the key of an attempt that was given up again", async () => {
