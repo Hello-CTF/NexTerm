@@ -366,7 +366,7 @@ func (s *Server) accountSocketSessionInvalid(ctx context.Context, interval time.
 		if s.accounts == nil {
 			return false
 		}
-		check = s.accounts.CheckSession
+		check = s.checkSocketSession
 	}
 	if cookieToken == "" {
 		return false
@@ -380,6 +380,18 @@ func (s *Server) accountSocketSessionInvalid(ctx context.Context, interval time.
 		return confirmedAccountSessionInvalid(err)
 	}
 	return current.SessionID != identity.SessionID || current.UserID != identity.UserID || current.State == account.StateResetRequired
+}
+
+// checkSocketSession is the recheck of a socket no encrypted account may keep.
+func (s *Server) checkSocketSession(ctx context.Context, token string) (*account.Identity, error) {
+	identity, err := s.accounts.CheckSession(ctx, token)
+	if err != nil {
+		return nil, err
+	}
+	if err := s.accounts.RefuseEncrypted(ctx, identity.UserID); err != nil {
+		return nil, err
+	}
+	return identity, nil
 }
 
 // pumpSocket see pumpSocketWithRead; no upstream handling (the read loop discards all upstream bytes).

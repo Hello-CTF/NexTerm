@@ -52,6 +52,10 @@ func watchHead(userID string) (<-chan struct{}, func()) {
 	}
 }
 
+// EndHeadWaits makes the account's waiting /sync/v2/wait requests look again, so one of an account that was just
+// encrypted is refused at once.
+func EndHeadWaits(userID string) { notifyHeadChanged(userID) }
+
 func notifyHeadChanged(userID string) {
 	headWatchers.Lock()
 	defer headWatchers.Unlock()

@@ -23,7 +23,7 @@ type preferenceScopeView struct {
 
 // mountPreferenceRoutes mounts account-level preference routes; like the account routes they are fully disabled under --auth=off,
 // introducing no implicit user or implicit superadmin, and shared workspaces keep using per-end local preferences.
-func (s *Server) mountPreferenceRoutes(mux *http.ServeMux) {
+func (s *Server) mountPreferenceRoutes(mux *routeMux) {
 	mux.Handle("GET /auth/preferences", s.accountGuard(s.requireAccountSession(http.HandlerFunc(s.servePreferencesGet))))
 	mux.Handle("PUT /auth/preferences", s.accountGuard(s.requireAccountSession(s.requireAccountCSRF(http.HandlerFunc(s.servePreferencesPut)))))
 }

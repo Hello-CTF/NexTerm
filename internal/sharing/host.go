@@ -277,7 +277,7 @@ func (s *Service) AuthorizeTerminalOpen(ctx context.Context, identity *account.I
 	if grant.localHelper {
 		return deny("local_helper", errLocalHelperNotShareable)
 	}
-	if err := s.validateHostRecipientSession(ctx, identity.UserID, identity.SessionID); err != nil {
+	if err := s.validateHostRecipientSession(ctx, identity.UserID, identity.SessionID, grant.userID); err != nil {
 		return deny("recipient_session", err)
 	}
 	shares, err := s.loadValidHostShares(ctx, deviceID, identity.UserID)
@@ -315,7 +315,9 @@ func (s *Service) AuthorizeTerminalOpen(ctx context.Context, identity *account.I
 	}, nil
 }
 
-func (s *Service) validateHostRecipientSession(ctx context.Context, userID, sessionID string) error {
+// validateHostRecipientSession checks the recipient's login session. A session that is not a native app's opens no
+// terminal of an encrypted account, whether that is the recipient's own account or the device owner's.
+func (s *Service) validateHostRecipientSession(ctx context.Context, userID, sessionID, ownerID string) error {
 	if userID == "" || sessionID == "" {
 		return ipc.NewError(ipc.CodeForbidden, msg.T("The recipient's session is no longer valid; sign in again"))
 	}
@@ -331,9 +333,16 @@ func (s *Service) validateHostRecipientSession(ctx context.Context, userID, sess
 		return err
 	}
 	for _, session := range sessions {
-		if session.ID == sessionID {
+		if session.ID != sessionID {
+			continue
+		}
+		if session.NativeApp {
 			return nil
 		}
+		if err := s.accounts.RefuseEncrypted(ctx, userID); err != nil {
+			return err
+		}
+		return s.accounts.RefuseEncrypted(ctx, ownerID)
 	}
 	return ipc.NewError(ipc.CodeForbidden, msg.T("The recipient's session is no longer valid; sign in again"))
 }
@@ -345,7 +354,7 @@ func (s *Service) RevalidateHostAccess(ctx context.Context, grant *HostGrant) (*
 	if grant == nil || len(grant.ShareIDs) == 0 || grant.Recipient == "" {
 		return nil, ipc.NewError(ipc.CodeForbidden, msg.T("There is no valid share for this device"))
 	}
-	if err := s.validateHostRecipientSession(ctx, grant.Recipient, grant.RecipientSessionID); err != nil {
+	if err := s.validateHostRecipientSession(ctx, grant.Recipient, grant.RecipientSessionID, grant.OwnerID); err != nil {
 		return nil, err
 	}
 	if _, err := s.checkDeviceBinding(ctx, &grant.Grant); err != nil {

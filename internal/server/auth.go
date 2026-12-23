@@ -57,6 +57,10 @@ func (s *Server) requireAuth(next http.Handler) http.Handler {
 			if cookieToken, ok := sessionCookie(r); ok {
 				identity, err := s.accounts.ValidateSession(r.Context(), cookieToken)
 				if err == nil {
+					if err := s.bindOwnerCall(r.Context(), identity); err != nil {
+						writeAccountFailure(w, err)
+						return
+					}
 					if identity.State == account.StateResetRequired {
 						writeRPCError(w, http.StatusForbidden, ipc.NewError(ipc.CodeForbidden, msg.T("Complete the password reset first")))
 						return
@@ -80,7 +84,7 @@ func (s *Server) requireAuth(next http.Handler) http.Handler {
 					ctx = ipc.WithRole(ctx, string(identity.Role))
 					ctx = ipc.WithAccountSessionID(ctx, identity.SessionID)
 					ctx = ipc.WithAccountSessionCheck(ctx, func(checkCtx context.Context) error {
-						return s.validateAccountSession(checkCtx, cookieToken, identity, func() {
+						return s.validateExecutionSession(checkCtx, cookieToken, identity, func() {
 							s.cleanupAccount(checkCtx, identity.UserID, identity.SessionID)
 						})
 					})
@@ -117,10 +121,21 @@ func (s *Server) validateAccountSession(ctx context.Context, cookieToken string,
 	return nil
 }
 
+// validateExecutionSession is validateAccountSession for work on the account's content, which an encrypted account may
+// not start. Its session stays valid, so that refusal does no cleanup.
+func (s *Server) validateExecutionSession(ctx context.Context, cookieToken string, identity *account.Identity, cleanup func()) error {
+	if err := s.validateAccountSession(ctx, cookieToken, identity, cleanup); err != nil {
+		return err
+	}
+	modeCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
+	defer cancel()
+	return s.accounts.RefuseEncrypted(modeCtx, identity.UserID)
+}
+
 func (s *Server) admitAccountExecution(ctx context.Context, cookieToken string, identity *account.Identity, fn func() error) error {
 	s.accountRevocationMu.Lock()
 	defer s.accountRevocationMu.Unlock()
-	if err := s.validateAccountSession(ctx, cookieToken, identity, func() {
+	if err := s.validateExecutionSession(ctx, cookieToken, identity, func() {
 		s.cleanupAccountLocked(ctx, identity.UserID, identity.SessionID)
 	}); err != nil {
 		return err
@@ -161,6 +176,10 @@ func (s *Server) admitWebSocket(w http.ResponseWriter, r *http.Request) (*accoun
 	identity, authorized := s.authorizeWebSocket(r)
 	if !authorized {
 		http.Error(w, sessionReloginMessage, http.StatusUnauthorized)
+		return nil, false
+	}
+	if err := s.bindOwnerCall(r.Context(), identity); err != nil {
+		writeAccountFailure(w, err)
 		return nil, false
 	}
 	locked, err := s.mfaEnrollmentLockedFor(r, identity)

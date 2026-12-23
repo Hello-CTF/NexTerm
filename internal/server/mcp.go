@@ -40,7 +40,7 @@ func (s *Server) mcpEnabled(ctx context.Context) (bool, error) {
 // mountMCP serves MCP clients when the server has accounts: tokens belong to accounts, so an open deployment without
 // accounts offers no MCP endpoint. Origin checks are the transport guard's: only the server's own and the allowed
 // origins reach the endpoint.
-func (s *Server) mountMCP(mux *http.ServeMux, service MCPService) {
+func (s *Server) mountMCP(mux *routeMux, service MCPService) {
 	if service == nil || s.accounts == nil || s.options.SyncOnly {
 		return
 	}
@@ -242,6 +242,11 @@ func (s *Server) mcpAccountCheck(ctx context.Context, userID string) (string, er
 		return "", mcpserver.RefuseAccount("the token's account must complete a password reset first")
 	case user.State != account.StateActive:
 		return "", mcpserver.RefuseAccount("the token's account is not active")
+	}
+	if err := s.accounts.RefuseEncrypted(ctx, userID); errors.Is(err, account.ErrE2EEServerClosed) {
+		return "", mcpserver.RefuseAccount("the token's account is end-to-end encrypted, so this server cannot act for it; use the NexTerm app")
+	} else if err != nil {
+		return "", err
 	}
 	required, err := s.accounts.MFARequired(ctx)
 	if err != nil {

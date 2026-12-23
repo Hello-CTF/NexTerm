@@ -201,6 +201,10 @@ func (s *Service) authenticateRelayClient(ctx context.Context, token string) (*a
 	if err != nil {
 		return nil, &reloginReply
 	}
+	if err := s.accounts.RefuseWebSession(ctx, token); err != nil {
+		refusal := relayRefusal(err)
+		return nil, &refusal
+	}
 	if identity.State == account.StateResetRequired {
 		refusal := relayReply(http.StatusForbidden, ipc.CodeForbidden, msg.T("Complete the password reset first"))
 		return nil, &refusal

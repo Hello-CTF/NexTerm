@@ -104,14 +104,14 @@ func (s *Service) Handler() http.Handler {
 
 // Mount registers all fleet routes into the shared mux; every pattern points at the same guarded entry,
 // and the guard's --auth=off hard boundary plus device credential auth are unaffected by how mounting is done.
-func (s *Service) Mount(mux *http.ServeMux) {
+func (s *Service) Mount(mux routeRegistrar) {
 	handler := s.Handler()
 	for _, pattern := range fleetRoutePatterns {
 		mux.Handle(pattern, handler)
 	}
 }
 
-// routeRegistrar is the part of http.ServeMux that mountRoutes uses, so a
+// routeRegistrar is the part of http.ServeMux that the fleet routes use, so a
 // test can record the patterns it registers.
 type routeRegistrar interface {
 	Handle(pattern string, handler http.Handler)

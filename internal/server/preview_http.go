@@ -241,7 +241,7 @@ func (s *Server) serveSharePreview(page http.Handler) http.HandlerFunc {
 			return
 		}
 		conn.SetReadLimit(previewViewerReadLimit)
-		ctx, release, err := s.sockets.track(r.Context(), socketKindPreview, conn)
+		ctx, release, err := s.sockets.trackViewer(r.Context(), conn, grant.OwnerID)
 		if err != nil {
 			_ = conn.CloseNow()
 			return
@@ -642,6 +642,9 @@ func (h *previewViewerHandler) rejectInput(err error) {
 	case errors.Is(err, sharing.ErrPreviewExpired):
 		frame = previewErrorFrame{Type: "error", Code: "expired", Message: msg.T("The share link has expired")}
 		h.notifyRelayLink("expired")
+	case errors.Is(err, sharing.ErrPreviewOwnerEncrypted):
+		frame = previewErrorFrame{Type: "error", Code: "account_encrypted", Message: sharing.ErrPreviewOwnerEncrypted.Message}
+		h.notifyRelayLink("revoked")
 	case errors.Is(err, sharing.ErrPreviewInvalid):
 		return
 	case ipc.NormalizeError(err).Code == ipc.CodeForbidden:
@@ -684,6 +687,8 @@ func previewTermination(err error) (string, string) {
 		return "expired", msg.T("The share link has expired")
 	case errors.Is(err, sharing.ErrPreviewRevoked):
 		return "revoked", msg.T("The share link has been revoked")
+	case errors.Is(err, sharing.ErrPreviewOwnerEncrypted):
+		return "account_encrypted", sharing.ErrPreviewOwnerEncrypted.Message
 	case errors.Is(err, sharing.ErrPreviewInvalid), errors.Is(err, sharing.ErrTokenNotFound):
 		return "not_found", msg.T("The share link is invalid")
 	case errors.Is(err, session.ErrTabNotFound), errors.Is(err, session.ErrTabClosed):
