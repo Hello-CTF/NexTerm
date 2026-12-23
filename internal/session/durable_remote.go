@@ -28,6 +28,7 @@ type backgroundHelperDeployment struct {
 	ctx            context.Context
 	cancel         context.CancelFunc
 	stop           func() bool
+	endRun         func()
 	provider       base.DurableProvider
 	err            error
 }
@@ -196,6 +197,7 @@ func (m *Manager) ensureBackgroundHelper(session *Session, transport *transportH
 	helperDeploymentSequence++
 	entry.sequence = helperDeploymentSequence
 	entry.stop = context.AfterFunc(m.ctx, cancel)
+	entry.endRun = transport.beginHelperRun()
 	context.AfterFunc(baseCtx, func() {
 		completedHelperDeployments.Lock()
 		defer completedHelperDeployments.Unlock()
@@ -217,6 +219,7 @@ func (m *Manager) ensureBackgroundHelper(session *Session, transport *transportH
 		backgroundHelperDeployments.Unlock()
 		entry.stop()
 		cancel()
+		entry.endRun()
 		return nil, false, fmt.Errorf("%w: manager is closing", durable.ErrUnavailable)
 	}
 	return entry, true, nil
@@ -245,6 +248,7 @@ func isPureCancellation(err error) bool {
 }
 
 func (m *Manager) runBackgroundHelper(entry *backgroundHelperDeployment) {
+	defer entry.endRun()
 	defer entry.cancel()
 	defer entry.stop()
 	session := entry.session
@@ -258,7 +262,11 @@ func (m *Manager) runBackgroundHelper(entry *backgroundHelperDeployment) {
 	if err != nil {
 		finish = append(finish, "error", err.Error())
 	}
-	m.logger.Debug("background helper deployment finished", finish...)
+	if entry.ctx.Err() != nil && errors.Is(err, context.Canceled) {
+		m.logger.Debug("background helper deployment canceled", finish...)
+	} else {
+		m.logger.Debug("background helper deployment finished", finish...)
+	}
 	entry.provider, entry.err = provider, err
 	if entry.err == nil && entry.provider == nil {
 		entry.err = errors.New("helper resolver returned a nil provider")
@@ -726,6 +734,7 @@ var remoteDurableRecoveries = struct {
 // RecoverRemoteDurableInSessions restricts discovery to session IDs already
 // authorized by the caller. A nil list searches all manager sessions.
 func (m *Manager) RecoverRemoteDurableInSessions(ctx context.Context, tabID string, options OpenTabOptions, sessionIDs []string) (TabInfo, error) {
+	m.keepSession(options.SessionID)
 	key := remoteDurableRecoveryKey{manager: m, sessionID: options.SessionID, tabID: tabID}
 	for {
 		if info, done, err := m.attachSameSessionDurable(ctx, tabID, options, sessionIDs); done {

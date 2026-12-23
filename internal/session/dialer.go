@@ -24,6 +24,7 @@ func (m *Manager) Transport(ctx context.Context, sessionID string) (base.Transpo
 	if session.closed || session.status != StatusConnected || session.transport == nil {
 		return nil, ErrDisconnected
 	}
+	session.pendingRelease = nil
 	return session.transport.Transport, nil
 }
 

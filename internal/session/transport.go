@@ -14,6 +14,12 @@ type transportHandle struct {
 	mu       sync.Mutex
 	complete bool
 	err      error
+
+	// helperMu guards the count of helper deployments that use this connection; helperIdle is closed when it drops to
+	// zero again.
+	helperMu   sync.Mutex
+	helperRuns int
+	helperIdle chan struct{}
 }
 
 func newTransportHandle(transport base.Transport) *transportHandle {
@@ -34,6 +40,32 @@ func (t *transportHandle) Close() error {
 
 func (t *transportHandle) IsAlive() bool {
 	return !t.closed.Load() && t.Transport.IsAlive()
+}
+
+// beginHelperRun marks a helper deployment on this connection until the returned function is called.
+func (t *transportHandle) beginHelperRun() (end func()) {
+	t.helperMu.Lock()
+	defer t.helperMu.Unlock()
+	if t.helperRuns == 0 {
+		t.helperIdle = make(chan struct{})
+	}
+	t.helperRuns++
+	return sync.OnceFunc(func() {
+		t.helperMu.Lock()
+		defer t.helperMu.Unlock()
+		t.helperRuns--
+		if t.helperRuns == 0 {
+			close(t.helperIdle)
+			t.helperIdle = nil
+		}
+	})
+}
+
+// helperRun returns a channel closed when the running helper deployments end, or nil when none runs.
+func (t *transportHandle) helperRun() <-chan struct{} {
+	t.helperMu.Lock()
+	defer t.helperMu.Unlock()
+	return t.helperIdle
 }
 
 type channelHandle struct {
