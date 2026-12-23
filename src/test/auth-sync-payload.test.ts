@@ -14,6 +14,7 @@ import {
   collectAssetPayload,
   credentialPayload,
   groupPayload,
+  lacksReferences,
   knownHostPayload,
   marshalSyncPayload,
   snippetPayload,
@@ -263,4 +264,31 @@ describe("ai_grant payloads match Go byte for byte", () => {
 it("re-encodes a merged preference list exactly like Go", () => {
   const text = readFileSync("internal/sync/testdata/merged_preference_payload.json", "utf8").trim();
   expect(marshalSyncPayload(JSON.parse(text))).toBe(text);
+});
+
+describe("references of an object", () => {
+  const group = { id: "g-2", parentId: null, name: "g", sort: 2, createdAt: 3, updatedAt: 4 };
+
+  it("sends the connection defaults of a group in the order of the Go struct", () => {
+    expect(marshalSyncPayload(groupPayload({
+      ...group, parentId: "g-1", defaultUsername: "root", defaultAuthKind: "key", defaultKeyPath: "/k", defaultCredId: "c-1", defaultJumpAssetId: "a-1",
+    }))).toBe('{"id":"g-2","parentId":"g-1","name":"g","sort":2,"createdAt":3,"updatedAt":4,"defaultUsername":"root","defaultAuthKind":"key","defaultKeyPath":"/k","defaultCredId":"c-1","defaultJumpAssetId":"a-1"}');
+    expect(marshalSyncPayload(groupPayload({ ...group, defaultUsername: null, defaultCredId: null }))).toBe('{"id":"g-2","name":"g","sort":2,"createdAt":3,"updatedAt":4}');
+  });
+
+  it("sends a reference whose target is still missing", () => {
+    expect(groupPayload({ ...group, pendingParentId: "g-1", pendingDefaultCredId: "c-1", pendingDefaultJumpAssetId: "a-1" }))
+      .toMatchObject({ parentId: "g-1", defaultCredId: "c-1", defaultJumpAssetId: "a-1" });
+    expect(snippetPayload({ id: "s-1", groupId: null, pendingGroupId: "g1", name: "s", body: "ls", sort: 0, createdAt: 1, updatedAt: 2, description: "", steps: [] }))
+      .toMatchObject({ groupId: "g1" });
+  });
+
+  it("recognizes a copy that only lost references", () => {
+    const whole = '{"id":"a","groupId":"g","kind":"ssh","credId":"c","updatedAt":1}';
+    expect(lacksReferences(whole, '{"id":"a","kind":"ssh","updatedAt":1}')).toBe(true);
+    expect(lacksReferences(whole, '{"id":"a","groupId":"g","kind":"ssh","updatedAt":1}')).toBe(true);
+    expect(lacksReferences(whole, whole)).toBe(false);
+    expect(lacksReferences(whole, '{"id":"a","kind":"ssh","updatedAt":2}')).toBe(false);
+    expect(lacksReferences(whole, '{"id":"a","groupId":"x","kind":"ssh","updatedAt":1}')).toBe(false);
+  });
 });

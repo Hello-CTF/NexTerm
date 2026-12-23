@@ -25,6 +25,7 @@ import {
   collectAssetPayload,
   credentialPayload,
   groupPayload,
+  lacksReferences,
   knownHostPayload,
   marshalSyncPayload,
   preferencePayload,
@@ -1687,6 +1688,11 @@ function localWins(l: LocalEntity, r: RemoteObject): boolean {
   const lr = revisionOf(l.updatedAt, l.deletedAt);
   const rr = revisionOf(r.updatedAt, r.deletedAt);
   if (lr !== rr) return lr > rr;
+  if (l.kind === r.kind && (l.kind === "group" || l.kind === "asset" || l.kind === "snippet")) {
+    const text = l.payloadText ?? marshalSyncPayload(l.payload);
+    if (lacksReferences(r.plaintext, text)) return false;
+    if (lacksReferences(text, r.plaintext)) return true;
+  }
   return l.payloadHash > r.payloadHash;
 }
 
