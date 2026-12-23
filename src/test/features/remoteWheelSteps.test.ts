@@ -15,7 +15,7 @@ function total(count: number, init: Init, gap = 16): number {
 describe("WheelAccumulator", () => {
   it("sends one step per mouse notch whatever distance the browser reports for it", () => {
     // Chromium on Windows and Linux, WebView2 with another line setting, Chrome on macOS, WebKitGTK.
-    for (const [deltaY, wheelDeltaY] of [[100, -120], [53, -120], [33, -120], [4, -120], [40, -120]]) {
+    for (const [deltaY, wheelDeltaY] of [[100, -120], [53, -120], [33, -120], [4, -120], [40, -120], [133.3, -120], [333, -120]]) {
       expect(total(1, { deltaY, wheelDeltaY })).toBe(-1);
       expect(total(5, { deltaY, wheelDeltaY })).toBe(-5);
     }
@@ -39,11 +39,12 @@ describe("WheelAccumulator", () => {
 
   it("answers every notch of a mouse wheel that macOS reports as a few pixels", () => {
     for (const gap of [400, 250, 150, 100]) expect(total(20, { deltaY: 4, wheelDeltaY: -12 }, gap)).toBe(-20);
+    expect(total(20, { deltaY: 5.2, wheelDeltaY: -15 }, 150)).toBe(-20);
   });
 
   it("adds the parts of a high-resolution mouse wheel up to its notches", () => {
     // Eight or four events per notch, 100 px or 85 px each.
-    for (const [parts, deltaY, wheelDeltaY] of [[8, 12.5, -15], [4, 25, -30], [8, 10.625, -15]]) {
+    for (const [parts, deltaY, wheelDeltaY] of [[8, 12.5, -15], [4, 25, -30], [8, 10.625, -15], [8, 16.7, -15]]) {
       expect(total(parts, { deltaY, wheelDeltaY })).toBe(-1);
       expect(total(parts * 5, { deltaY, wheelDeltaY })).toBe(-5);
       expect(total(parts * 2, { deltaY, wheelDeltaY }, 100)).toBe(-2);

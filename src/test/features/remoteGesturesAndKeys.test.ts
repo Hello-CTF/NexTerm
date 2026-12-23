@@ -157,6 +157,42 @@ describe("GestureRecognizer edge cases", () => {
     }
   });
 
+  it("carries the whole change since the touch in the first pinch step", () => {
+    const { actions, recognizer } = run("direct");
+    recognizer.touchStart([{ x: 100, y: 100 }, { x: 300, y: 100 }]);
+    for (let i = 1; i <= 20; i += 1) recognizer.touchMove([{ x: 100, y: 100 }, { x: 300 + i * 3, y: 100 }]);
+    const factors = actions.flatMap((action) => (action.type === "pinch" ? [action.factor] : []));
+    expect(factors[0]).toBeGreaterThan(1.02);
+    expect(factors.reduce((product, factor) => product * factor, 1)).toBeCloseTo(1.3);
+  });
+
+  it("scrolls when one finger starts ahead of the other", () => {
+    const { actions, recognizer } = run("direct");
+    recognizer.touchStart([{ x: 100, y: 500 }, { x: 105, y: 440 }]);
+    for (let i = 1; i <= 20; i += 1) recognizer.touchMove([{ x: 100, y: 500 - (i - 1) * 6 }, { x: 105, y: 440 - i * 6 }]);
+    expect(actions.every((action) => action.type === "wheel")).toBe(true);
+  });
+
+  it("keeps scrolling back to where the scroll began, with the fingers a little apart", () => {
+    const { actions, recognizer } = run("direct");
+    recognizer.touchStart([{ x: 100, y: 500 }, { x: 160, y: 500 }]);
+    for (let i = 1; i <= 50; i += 1) {
+      const y = 500 - (i <= 25 ? i : 50 - i) * 8;
+      recognizer.touchMove([{ x: 100, y }, { x: 160 + i * 0.5, y }]);
+    }
+    expect(actions.every((action) => action.type === "wheel")).toBe(true);
+  });
+
+  it("does not jump when one of three fingers is lifted", () => {
+    const { actions, recognizer } = run("direct");
+    recognizer.touchStart([{ x: 100, y: 100 }, { x: 150, y: 100 }, { x: 330, y: 100 }]);
+    recognizer.touchEnd(2);
+    recognizer.touchMove([{ x: 150, y: 100 }, { x: 330, y: 100 }]);
+    recognizer.touchMove([{ x: 150, y: 99 }, { x: 330, y: 99 }]);
+    expect(actions).toHaveLength(1);
+    expect(actions[0]).toMatchObject({ type: "wheel", deltaY: 1 });
+  });
+
   it("keeps scrolling when the fingers drift apart a little", () => {
     const { actions, recognizer } = run("direct");
     recognizer.touchStart([{ x: 100, y: 500 }, { x: 200, y: 500 }]);
