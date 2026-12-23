@@ -972,3 +972,33 @@ func TestReferencesOfGroupsFollowTheUser(t *testing.T) {
 		t.Fatalf("%+v, %v", row, err)
 	}
 }
+
+func TestReferencesOfImportedGroupsAndDeletions(t *testing.T) {
+	ctx := context.Background()
+	device := newTestDevice(t)
+	service := New(device.db, device.vault)
+	missing, waiting, same, deleted, credential, host := ids.New(), ids.New(), ids.New(), ids.New(), ids.New(), ids.New()
+	putDeviceCredential(t, device, credential, "root", "s3cret", 100)
+	putDeviceCredential(t, device, deleted, "old", "s3cret", 100)
+	putDeviceGroup(t, device, same, nil, "same", 200)
+	if err := device.db.GORM().Exec("UPDATE asset_group SET default_auth_kind = 'password', default_cred_id = ? WHERE id = ?", credential, same).Error; err != nil {
+		t.Fatal(err)
+	}
+	putDeviceAsset(t, device, store.AssetRow{ID: host, CredID: &deleted, Kind: "ssh", Name: "host", CreatedAt: 100, UpdatedAt: 100})
+	password, user := "password", "root"
+	if _, err := service.ImportBundle(ctx, ImportBundleRequest{Force: true, Bundle: SyncBundle{Protocol: BundleProtocolVersion, Groups: []SyncBundleGroup{
+		{ID: waiting, ParentID: &missing, Name: "waiting", CreatedAt: 100, UpdatedAt: 200, DefaultAuthKind: &password, DefaultCredID: &missing},
+		{ID: same, Name: "same", CreatedAt: 100, UpdatedAt: 200, DefaultAuthKind: &password, DefaultUsername: &user},
+	}, CredTombstones: []SyncCredentialTombstone{{ID: deleted, DeletedAt: 500}}}}); err != nil {
+		t.Fatal(err)
+	}
+	if row, err := device.db.GroupGet(ctx, waiting); err != nil || !sameReference(row.PendingParentID, &missing) || !sameReference(row.PendingDefaultCredID, &missing) || row.ParentID != nil || row.DefaultCredID != nil {
+		t.Errorf("a group whose targets are missing: %+v, %v", row, err)
+	}
+	if row, err := device.db.GroupGet(ctx, same); err != nil || !sameReference(row.DefaultCredID, &credential) || !sameReference(row.DefaultUsername, &user) {
+		t.Errorf("the same version of a group: %+v, %v", row, err)
+	}
+	if row, err := device.db.AssetGet(ctx, host); err != nil || row.CredID != nil || row.UpdatedAt < 500 {
+		t.Errorf("a host whose credential was deleted: %+v, %v", row, err)
+	}
+}
