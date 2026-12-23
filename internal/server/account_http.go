@@ -187,6 +187,7 @@ func (s *Server) mountAccountRoutes(mux *http.ServeMux) {
 	public("POST /auth/totp/login", s.serveAccountTOTPLogin)
 	public("POST /auth/register", s.serveAccountRegister)
 	public("POST /auth/recovery/reset", s.serveAccountRecoveryReset)
+	public("POST /auth/e2ee/reset", s.serveAccountE2EEReset)
 
 	session("GET /auth/me", s.serveAccountMe)
 	session("GET /auth/dek", s.serveAccountDEKGet)
@@ -225,7 +226,11 @@ type accountStatusView struct {
 	Initialized      bool   `json:"initialized"`
 	RegistrationOpen bool   `json:"registration_open"`
 	Auth             string `json:"auth"`
+	// E2EE is the version of end-to-end encrypted accounts this server supports; older servers do not send it.
+	E2EE int `json:"e2ee"`
 }
+
+const e2eeSupportVersion = 1
 
 // effectiveAuthMode reports the effective access-control mode, not the configured value: loopback mode listening on a
 // non-loopback address equals on (consistent with authRequired derivation and the README), and the browser side
@@ -248,7 +253,7 @@ func (s *Server) serveAccountStatus(w http.ResponseWriter, r *http.Request) {
 		writeAccountFailure(w, err)
 		return
 	}
-	writeAccountJSON(w, http.StatusOK, accountStatusView{Initialized: users > 0, RegistrationOpen: registration, Auth: s.effectiveAuthMode()})
+	writeAccountJSON(w, http.StatusOK, accountStatusView{Initialized: users > 0, RegistrationOpen: registration, Auth: s.effectiveAuthMode(), E2EE: e2eeSupportVersion})
 }
 
 type accountInitRequest struct {
@@ -316,6 +321,11 @@ func SetAccountLoginGateForTest(gate func(ctx context.Context, user *account.Use
 func (s *Server) writeAccountSession(w http.ResponseWriter, r *http.Request, user *account.User, deviceID string, epoch uint64) string {
 	if !s.accounts.CheckEpoch(user.ID, epoch) {
 		writeAccountError(w, http.StatusForbidden, ipc.NewError(ipc.CodeForbidden, msg.T("The account status has changed. Sign in again.")))
+		return ""
+	}
+	// Every way to a session ends here, so no sign-in route can skip this check.
+	if err := s.refuseE2EELogin(r, user.ID); err != nil {
+		writeAccountFailure(w, err)
 		return ""
 	}
 	// Stamp the login first so a store error leaves no orphaned session behind.
@@ -473,6 +483,22 @@ func (s *Server) serveAccountLogin(w http.ResponseWriter, r *http.Request) {
 		writeAccountFailure(w, err)
 		return
 	}
+	if err := s.refuseE2EELogin(r, user.ID); err != nil {
+		// Released clients repeat a refused login about once a minute for ever.
+		// Give back the attempt it spent, so old devices do not use up the
+		// window of updated ones behind the same address, but do not record a
+		// success: that would clear the failure streak of somebody guessing
+		// from that address, and for an account with MFA disarm the password
+		// step before the second factor passed. It is not a failure either and
+		// is not audited; the login metric counts it.
+		if errors.Is(err, account.ErrE2EEAccount) {
+			s.accountThrottle.login.Refund(key)
+			s.accountThrottle.loginIP.Refund(ipKey)
+		}
+		s.metrics.login(loginStepPassword, loginErrorResult(err))
+		writeAccountFailure(w, err)
+		return
+	}
 	mfaEnabled, err := s.accounts.TOTPEnabled(r.Context(), user.ID)
 	if err != nil {
 		s.metrics.login(loginStepPassword, loginError)
@@ -577,12 +603,59 @@ func (s *Server) serveAccountRecoveryReset(w http.ResponseWriter, r *http.Reques
 		return
 	}
 	s.accountThrottle.recovery.RecordSuccess(key)
-	if user, lookupErr := s.accounts.GetUserByUsername(r.Context(), request.Username); lookupErr == nil && user != nil {
-		s.unlockMFA(r, user.ID, "recovery_reset", "")
-		revoked := s.revokeMCPTokens(r.Context(), user.ID)
-		audits.self(user.ID, "password_recovery_reset", map[string]any{"mcp_tokens_revoked": revoked})
-		s.closeUserConnections(user.ID, "")
+	s.finishPasswordReset(r, audits, request.Username, map[string]any{})
+	writeAccountJSON(w, http.StatusOK, map[string]bool{"ok": true})
+}
+
+// finishPasswordReset ends what a committed reset invalidates beyond the sessions: the second-factor lock, MCP
+// tokens and live connections. It requires accountRevocationMu.
+func (s *Server) finishPasswordReset(r *http.Request, audits *auditQueue, username string, payload map[string]any) {
+	user, err := s.accounts.GetUserByUsername(r.Context(), username)
+	if err != nil || user == nil {
+		return
 	}
+	s.unlockMFA(r, user.ID, "recovery_reset", "")
+	payload["mcp_tokens_revoked"] = s.revokeMCPTokens(r.Context(), user.ID)
+	audits.self(user.ID, "password_recovery_reset", payload)
+	s.closeUserConnections(user.ID, "")
+}
+
+type accountE2EEResetRequest struct {
+	Username    string `json:"username"`
+	ResetToken  string `json:"reset_token"`
+	NewPassword string `json:"new_password"`
+}
+
+// serveAccountE2EEReset sets a new password for the holder of the account key of an encrypted account. The token is
+// derived from that key and opens no data; the ciphertext, mode and second factor stay.
+func (s *Server) serveAccountE2EEReset(w http.ResponseWriter, r *http.Request) {
+	var request accountE2EEResetRequest
+	if err := decodeAccountJSON(w, r, &request); err != nil {
+		writeAccountFailure(w, err)
+		return
+	}
+	key := recoveryThrottleKey(r, request.Username)
+	if !s.accountThrottle.recovery.Allow(key) {
+		writeAccountError(w, http.StatusTooManyRequests, ipc.NewError(ipc.CodeForbidden, msg.T("Too many attempts; try again later")))
+		return
+	}
+	reset, err := s.accounts.PrepareE2EEReset(r.Context(), request.Username, request.ResetToken, request.NewPassword)
+	if err != nil {
+		s.accountThrottle.recovery.RecordFailure(key)
+		writeAccountFailure(w, err)
+		return
+	}
+	audits := s.newAuditQueue(r)
+	defer audits.flush()
+	s.accountRevocationMu.Lock()
+	defer s.accountRevocationMu.Unlock()
+	if err := s.accounts.CommitE2EEReset(r.Context(), reset); err != nil {
+		s.accountThrottle.recovery.RecordFailure(key)
+		writeAccountFailure(w, err)
+		return
+	}
+	s.accountThrottle.recovery.RecordSuccess(key)
+	s.finishPasswordReset(r, audits, request.Username, map[string]any{"method": "account_key"})
 	writeAccountJSON(w, http.StatusOK, map[string]bool{"ok": true})
 }
 
@@ -986,11 +1059,12 @@ func (s *Server) serveAdminUserDisable(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) serveAdminUserReset(w http.ResponseWriter, r *http.Request) {
-	// Serialize with logins and envelope uploads: the admin reset deletes key
-	// material and bumps the account epoch as one atomic generation change.
+	// Serialize with logins and envelope uploads: the admin reset deletes the key
+	// material of an ordinary account and bumps the account epoch as one atomic generation change.
 	s.accountRevocationMu.Lock()
 	defer s.accountRevocationMu.Unlock()
-	if err := s.accounts.AdminResetUser(r.Context(), r.PathValue("id")); err != nil {
+	keptEncrypted, err := s.accounts.AdminResetUserKeeping(r.Context(), r.PathValue("id"))
+	if err != nil {
 		writeAccountFailure(w, err)
 		return
 	}
@@ -999,7 +1073,12 @@ func (s *Server) serveAdminUserReset(w http.ResponseWriter, r *http.Request) {
 		adminID = identity.UserID
 	}
 	s.unlockMFA(r, r.PathValue("id"), "admin_reset", adminID)
-	noteAdminAudit(r, r.PathValue("id"), "state", "must_change_password", "data_key", "totp", "sessions")
+	noteAdminAudit(r, r.PathValue("id"), "state", "must_change_password", "totp", "sessions")
+	if keptEncrypted {
+		noteAdminAuditDetail(r, "encrypted_data_kept", true)
+	} else {
+		noteAdminAudit(r, r.PathValue("id"), "data_key")
+	}
 	if s.revokeMCPTokens(r.Context(), r.PathValue("id")) > 0 {
 		noteAdminAudit(r, r.PathValue("id"), "mcp_tokens")
 	}

@@ -190,3 +190,45 @@ func TestLoginIPThrottlePolicyAdmitsMoreThanPerCredential(t *testing.T) {
 		t.Fatal("address still refused after the first backoff")
 	}
 }
+
+// A refund gives back one attempt of the window and nothing else: the failure
+// streak, a running backoff and other keys stay.
+func TestLoginThrottleRefund(t *testing.T) {
+	now := time.Unix(1_700_000_000, 0)
+	throttle := NewLoginThrottle()
+	throttle.SetNowForTest(func() time.Time { return now })
+	for i := range 4 * loginWindowLimit {
+		if !throttle.Allow("k") {
+			t.Fatalf("refunded attempt %d was refused", i)
+		}
+		throttle.Refund("k")
+	}
+	throttle.Refund("k")
+	throttle.Refund("unknown")
+	for i := range loginWindowLimit {
+		if !throttle.Allow("k") {
+			t.Fatalf("attempt %d of the full window was refused", i)
+		}
+	}
+	if throttle.Allow("k") {
+		t.Fatal("refunds granted more than the window")
+	}
+
+	now = now.Add(loginWindow)
+	throttle.Allow("k")
+	throttle.RecordFailure("k")
+	throttle.Refund("k")
+	if throttle.Peek("k") {
+		t.Fatal("a refund ended the backoff")
+	}
+	now = now.Add(loginBackoffBase)
+	if !throttle.Allow("k") {
+		t.Fatal("the first backoff did not end")
+	}
+	throttle.Refund("k")
+	throttle.RecordFailure("k")
+	now = now.Add(loginBackoffBase)
+	if throttle.Peek("k") {
+		t.Fatal("a refund cleared the failure streak: the second backoff must be longer")
+	}
+}

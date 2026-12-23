@@ -75,6 +75,11 @@ func (h *ObjectHandler) serveWait(w http.ResponseWriter, r *http.Request, userID
 		writeSyncError(w, http.StatusBadRequest, protocolMismatchError(request.Protocol))
 		return
 	}
+	// currentHead refuses a sealed account on every pass below, so a switch ends this poll at the next recheck, or at
+	// once when the switch calls notifyHeadChanged.
+	if !h.stillOrdinary(w, r, userID) {
+		return
+	}
 	timeout := time.Duration(request.TimeoutMS) * time.Millisecond
 	if timeout <= 0 || timeout > maxHeadWait {
 		timeout = maxHeadWait

@@ -2887,6 +2887,7 @@
   "There is no valid share for this device": "Aucun partage valide pour cet appareil",
   "This SSH asset is set to a temporary terminal, so a persistent terminal cannot be created. Existing persistent terminals can be restored from background sessions.": "Cette ressource SSH est définie comme terminal temporaire ; impossible de créer un terminal persistant. Les terminaux persistants existants peuvent être restaurés depuis les sessions en arrière-plan",
   "This SSH host is not Windows (Windows PowerShell not detected); not run": "Cet hôte SSH n'est pas sous Windows (Windows PowerShell non détecté) ; non exécuté",
+  "This account is end-to-end encrypted and needs NexTerm 2.1 or newer. Update NexTerm on this device.": "Ce compte est chiffré de bout en bout et nécessite NexTerm 2.1 ou une version plus récente. Mettez NexTerm à jour sur cet appareil.",
   "This asset already has an active session. Disconnect the existing session first.": "Cette ressource a déjà une session active ; déconnectez d'abord la session existante",
   "This asset cannot be reordered": "Cet asset ne peut pas être réordonné",
   "This asset connects through an SSH jump host, but the wake packet is still sent from the machine running NexTerm and does not go through the jump host": "Cette ressource se connecte via un hôte de rebond SSH ; le paquet de réveil est toujours envoyé depuis la machine qui exécute NexTerm, sans passer par l'hôte de rebond",

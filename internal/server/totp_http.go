@@ -343,6 +343,13 @@ func (s *Server) serveAccountTOTPLogin(w http.ResponseWriter, r *http.Request) {
 		writeAccountError(w, http.StatusForbidden, ipc.NewError(ipc.CodeForbidden, msg.T("Your sign-in has expired. Sign in again.")))
 		return
 	}
+	// Refuse before the code is checked, so the attempt cannot use up a recovery
+	// code; writeAccountSession decides again under the revocation lock.
+	if err := s.refuseE2EELogin(r, entry.userID); err != nil {
+		s.metrics.login(loginStepTOTP, loginErrorResult(err))
+		writeAccountFailure(w, err)
+		return
+	}
 	key := mfaThrottleKey(r, request.Ticket)
 	if !s.accountThrottle.mfa.Allow(key) {
 		s.metrics.login(loginStepTOTP, loginThrottled)
