@@ -9,6 +9,7 @@ import (
 	"github.com/Hello-CTF/NexTerm/internal/e2ee"
 	"github.com/Hello-CTF/NexTerm/internal/ipc"
 	"github.com/Hello-CTF/NexTerm/internal/store"
+	"github.com/Hello-CTF/NexTerm/internal/vault"
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
 )
@@ -493,8 +494,8 @@ func (o *e2eeStore) closeDEK(tx *gorm.DB, userID string, now int64) error {
 	return tx.Omit(clause.Associations).Clauses(clause.OnConflict{
 		Columns:   []clause.Column{{Name: "user_id"}},
 		DoUpdates: clause.AssignmentColumns([]string{"dek_envelope", "kdf_salt", "kdf_params", "recovery_envelope", "recovery_hash", "updated_at"}),
-	}).Create(&store.UserDEK{UserID: userID, DEKEnvelope: closed, KDFSalt: closed, KDFParams: "end-to-end-encrypted",
-		RecoveryEnvelope: closed, RecoveryHash: "end-to-end-encrypted", CreatedAt: now, UpdatedAt: now}).Error
+	}).Create(&store.UserDEK{UserID: userID, DEKEnvelope: closed, KDFSalt: closed, KDFParams: vault.ClosedKDFParams,
+		RecoveryEnvelope: closed, RecoveryHash: vault.ClosedKDFParams, CreatedAt: now, UpdatedAt: now}).Error
 }
 
 // endOtherSessions revokes every session except the one that switches, and links that one to its member.

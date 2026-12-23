@@ -18,7 +18,7 @@ func (s *Server) mountSwitchRoutes(mux *routeMux, sync http.Handler) {
 	native := func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			if identity := accountIdentityFrom(r.Context()); identity == nil || !identity.NativeApp {
-				writeAccountFailure(w, errSwitchNeedsApp)
+				writeAccountFailure(w, account.ForNativeSessions(errSwitchNeedsApp))
 				return
 			}
 			next.ServeHTTP(w, r)

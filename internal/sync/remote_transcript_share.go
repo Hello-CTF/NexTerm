@@ -41,7 +41,7 @@ type RemoteTranscriptLinkCreate struct {
 var errTranscriptShareUnsupported = ipc.NewError(ipc.CodeUnsupported, msg.T("The connected server does not support terminal history sharing. Make sure it is not in sync-only mode."))
 
 func transcriptShareError(status int, rpcErr *ipc.Error) error {
-	if rpcErr == nil && (status == http.StatusNotFound || status == http.StatusMethodNotAllowed) {
+	if missingRoute(status, rpcErr) {
 		return errTranscriptShareUnsupported
 	}
 	return remoteAPIError(status, rpcErr)

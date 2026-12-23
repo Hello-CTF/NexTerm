@@ -605,7 +605,7 @@ func (s *Server) serveAccountRecoveryReset(w http.ResponseWriter, r *http.Reques
 	reset, err := s.accounts.PrepareRecoveryReset(r.Context(), request.Username, request.RecoveryKey, request.NewPassword, request.toEnvelopes())
 	if err != nil {
 		s.accountThrottle.recovery.RecordFailure(key)
-		writeAccountFailure(w, err)
+		writeAccountFailure(w, forClient(r, err))
 		return
 	}
 	// Serialize with logins and envelope uploads: the recovery reset revokes
@@ -616,7 +616,7 @@ func (s *Server) serveAccountRecoveryReset(w http.ResponseWriter, r *http.Reques
 	defer s.accountRevocationMu.Unlock()
 	if err := s.accounts.CommitRecoveryReset(r.Context(), reset); err != nil {
 		s.accountThrottle.recovery.RecordFailure(key)
-		writeAccountFailure(w, err)
+		writeAccountFailure(w, forClient(r, err))
 		return
 	}
 	s.accountThrottle.recovery.RecordSuccess(key)
@@ -897,7 +897,7 @@ func (s *Server) serveAccountPasswordChange(w http.ResponseWriter, r *http.Reque
 	// lock, as login does; the commit applies only if the hash is unchanged.
 	change, err := s.accounts.PreparePasswordChange(r.Context(), identity.UserID, request.OldPassword, request.NewPassword, request.toEnvelopes())
 	if err != nil {
-		writeAccountFailure(w, err)
+		writeAccountFailure(w, forClient(r, err))
 		return
 	}
 	// Serialize with logins and envelope uploads: the password change revokes
@@ -907,7 +907,7 @@ func (s *Server) serveAccountPasswordChange(w http.ResponseWriter, r *http.Reque
 	s.accountRevocationMu.Lock()
 	defer s.accountRevocationMu.Unlock()
 	if err := s.accounts.CommitPasswordChange(r.Context(), change, identity.SessionID); err != nil {
-		writeAccountFailure(w, err)
+		writeAccountFailure(w, forClient(r, err))
 		return
 	}
 	s.unlockMFA(r, identity.UserID, "password_change", "")
@@ -932,7 +932,7 @@ func (s *Server) serveAccountDEKGet(w http.ResponseWriter, r *http.Request) {
 	epoch := s.accounts.Epoch(identity.UserID)
 	envelopes, err := s.accounts.GetUserDEKEnvelopes(r.Context(), identity.UserID)
 	if err != nil {
-		writeAccountFailure(w, err)
+		writeAccountFailure(w, forClient(r, err))
 		return
 	}
 	s.accountRevocationMu.Lock()
@@ -973,7 +973,7 @@ func (s *Server) serveAccountDEKUpload(w http.ResponseWriter, r *http.Request) {
 			writeAccountError(w, http.StatusConflict, ipc.NewError(ipc.CodeBadParam, msg.T("The data key already exists; no need to upload it again")))
 			return
 		}
-		writeAccountFailure(w, err)
+		writeAccountFailure(w, forClient(r, err))
 		return
 	}
 	writeAccountJSON(w, http.StatusOK, map[string]bool{"ok": true})

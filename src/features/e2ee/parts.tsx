@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { useCallback, useContext, useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import type { E2EEMember, E2EEProblem } from "../../ipc/generated/types";
 import { useScreenProtect } from "../../app/screenProtect";
 import { disabledReasonProps } from "../../app/disabledReason";
@@ -7,6 +7,7 @@ import { IconAlert } from "../../ui/icons";
 import { joinStats } from "../../ui/listText";
 import { t } from "../../i18n";
 import { problemText, sameNames } from "./e2eeText";
+import { OpenSignIn } from "./openSignIn";
 
 export function Notice({ tone, children }: { tone: "danger" | "warning" | "info" | "success"; children: ReactNode }) {
   const role = tone === "danger" || tone === "warning" ? "alert" : "status";
@@ -14,6 +15,7 @@ export function Notice({ tone, children }: { tone: "danger" | "warning" | "info"
 }
 
 export function ProblemNotice({ problem, error }: { problem?: E2EEProblem | null; error?: string | null }) {
+  const openSignIn = useContext(OpenSignIn);
   if (error) return <Notice tone="danger">{error}</Notice>;
   if (!problem) return null;
   // These two reasons say themselves that the device was, or may have been, added.
@@ -22,6 +24,9 @@ export function ProblemNotice({ problem, error }: { problem?: E2EEProblem | null
     <Notice tone={problem.reason === "not_verified" ? "danger" : "warning"}>
       {problemText(problem)}
       {alsoAdded && <> {t("The new device may already be in the device list of the account. Remove it there if you do not want it.")}</>}
+      {problem.reason === "sign_in_again" && openSignIn && (
+        <div className="mt-2"><button type="button" className="nx-btn nx-btn-outline nx-btn-sm pointer-coarse:min-h-11" onClick={openSignIn}>{t("Sign in again…")}</button></div>
+      )}
     </Notice>
   );
 }

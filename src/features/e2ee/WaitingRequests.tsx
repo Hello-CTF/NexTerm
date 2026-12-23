@@ -73,7 +73,7 @@ export function WaitingRequests({ onPick }: { onPick: (request: E2EEWaiting) => 
       <h3 className="text-[12.5px] font-medium text-neutral-200">{t("Waiting for approval")}</h3>
       <ProblemNotice problem={problem} error={error} />
       {requests.length === 0 ? (
-        <p className="nx-hint" role="status">{t("No device is waiting. A new device appears here when it uses a short code.")}</p>
+        !problem && !error && <p className="nx-hint" role="status">{t("No device is waiting. A new device appears here when it uses a short code.")}</p>
       ) : (
         <>
           <ul className="nx-e2ee-devices">

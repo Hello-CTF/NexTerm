@@ -133,6 +133,7 @@ const REASONS: Record<string, string> = {
   busy: t("Another approval is still open on this device. Finish it or cancel it first."),
   key_not_prepared: t("The new account key is no longer valid here, because it was not used in time or belongs to another change. Use \"Check an account key\" to see which of your saved keys is valid, or start again."),
   members_changed: t("The devices of this account have changed in the meantime. Nothing was done. Look at the new list and decide again."),
+  sign_in_again: t("This device signed in before the server was updated. It goes on syncing with that sign-in, but the server does not accept it for this step, and the saved password alone could not renew it. Sign in again, then repeat the step."),
   no_request: t("This approval is no longer open. Start again."),
   workspace_open: t("Some data on the server has no decision yet. Copy it, save it or give it up. Nothing was deleted."),
   workspace_unexpected: t("The server sent something that does not belong to the data NexTerm asked for. NexTerm copied nothing from this answer. If NexTerm is older than the server, update it first. Otherwise the server can be faulty or manipulated. If it happens again, stop, ask whoever runs the server, and delete nothing there until it is explained."),

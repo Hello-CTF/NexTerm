@@ -415,7 +415,7 @@ describe("desktop account sync card", () => {
     mocks.syncLinkGet.mockImplementation(async () =>
       mocks.syncLinkSet.mock.calls.length > 0 ? SAVED_LINK : EMPTY_LINK,
     );
-    mocks.syncLinkSet.mockResolvedValue(SAVED_LINK);
+    mocks.syncLinkSet.mockResolvedValue({ ...SAVED_LINK, connect: "connected" });
   });
 
   it("calls linkSet with the account and password on login without automatically running the first sync", async () => {

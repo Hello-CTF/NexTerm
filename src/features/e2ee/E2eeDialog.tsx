@@ -1,7 +1,8 @@
-import { useEffect, useId, useRef, type ReactNode } from "react";
+import { useContext, useEffect, useId, useRef, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { useCoarsePointer } from "../../app/shell";
 import { isImeKeyEvent, trapOverlayTab, useOverlayFocus } from "../../ui/DialogHost";
+import { OpenSignIn } from "./openSignIn";
 import "./e2ee.css";
 
 /**
@@ -26,6 +27,8 @@ export function E2eeDialog({
   children: ReactNode;
 }) {
   const titleId = useId();
+  const openSignIn = useContext(OpenSignIn);
+  const leaveToSignIn = openSignIn && onClose ? () => { onClose(); openSignIn(); } : null;
   const modalRef = useRef<HTMLDivElement>(null);
   const headingRef = useRef<HTMLHeadingElement>(null);
   const coarse = useCoarsePointer();
@@ -66,7 +69,7 @@ export function E2eeDialog({
         <div className="nx-modal-header">
           <h2 id={titleId} ref={headingRef} tabIndex={-1} className="nx-e2ee-title">{title}</h2>
         </div>
-        <div className="nx-modal-body nx-e2ee-body">{children}</div>
+        <div className="nx-modal-body nx-e2ee-body"><OpenSignIn.Provider value={leaveToSignIn}>{children}</OpenSignIn.Provider></div>
         <div className="nx-modal-footer">{footer}</div>
       </div>
     </div>,

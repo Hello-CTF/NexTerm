@@ -112,12 +112,13 @@ export async function createTranscriptLink(summary: TranscriptSummary, ttlMs: nu
   return transcriptReplayUrl(created.token, encrypted.key);
 }
 
-export async function listTranscriptLinks(transcriptId: string): Promise<TranscriptLinkView[]> {
+/** The links of one transcript, or of the whole account. */
+export async function listTranscriptLinks(transcriptId = ""): Promise<TranscriptLinkView[]> {
   if (!WEB) {
     const result = await call("remote_share_transcript_list", { args: { transcriptId } });
     return result?.links ?? [];
   }
-  const result = await request<{ links?: TranscriptLinkView[] }>("GET", `/share/transcripts?${new URLSearchParams({ transcript_id: transcriptId }).toString()}`);
+  const result = await request<{ links?: TranscriptLinkView[] }>("GET", `/share/transcripts${transcriptId ? `?${new URLSearchParams({ transcript_id: transcriptId }).toString()}` : ""}`);
   return result.links ?? [];
 }
 

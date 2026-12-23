@@ -108,10 +108,10 @@ func apply(p Purpose, o override) Setting {
 // For returns the setting of a purpose, honouring NEXTERM_WS_COMPRESSION (read once).
 func For(p Purpose) Setting { return apply(p, envOverride()) }
 
-// Accept fills the compression fields of a server-side AcceptOptions.
+// acceptOptions fills the compression fields of a server-side AcceptOptions.
 // Browsers and older peers that offer context takeover are still accepted: the server answers with the
 // conservative no-context-takeover parameters and the peer falls back accordingly.
-func Accept(p Purpose, options *websocket.AcceptOptions) *websocket.AcceptOptions {
+func acceptOptions(p Purpose, options *websocket.AcceptOptions) *websocket.AcceptOptions {
 	if options == nil {
 		options = &websocket.AcceptOptions{}
 	}
@@ -121,7 +121,8 @@ func Accept(p Purpose, options *websocket.AcceptOptions) *websocket.AcceptOption
 	return options
 }
 
-// Dial fills the compression fields of a client-side DialOptions.
+// Dial fills the compression fields of a client-side DialOptions and makes a message cut by the end of the
+// connection an error, as Upgrade does.
 func Dial(p Purpose, options *websocket.DialOptions) *websocket.DialOptions {
 	if options == nil {
 		options = &websocket.DialOptions{}
@@ -129,6 +130,7 @@ func Dial(p Purpose, options *websocket.DialOptions) *websocket.DialOptions {
 	setting := For(p)
 	options.CompressionMode = setting.Mode
 	options.CompressionThreshold = setting.Threshold
+	options.HTTPClient = dialedClient(options.HTTPClient)
 	return options
 }
 

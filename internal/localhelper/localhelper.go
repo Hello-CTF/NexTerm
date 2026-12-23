@@ -682,7 +682,6 @@ func (s *Service) run() {
 			continue
 		case watchRestarted:
 			// The user restarted it onto this build: start the new one now.
-			s.setWanted(true)
 			continue
 		}
 		lived := s.config.now().Sub(readyAt)
@@ -1020,6 +1019,7 @@ func (s *Service) watch(helper helperHandle) watchOutcome {
 				if stopped {
 					// Withdraw the ended helper's provider before answering,
 					// so the caller's next terminal waits for the new one.
+					s.setWanted(true)
 					s.setStatus(Status{State: StateStarting, Reason: msg.T("The local persistent terminal component is starting")}, nil)
 					req.reply <- err
 					return watchRestarted

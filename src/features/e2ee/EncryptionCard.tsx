@@ -22,6 +22,7 @@ import { DeviceList, Notice, ProblemNotice } from "./parts";
 import { ServerDataDialog } from "./ServerDataDialog";
 import { ServerDataSection } from "./ServerDataSection";
 import { pairingOver } from "./usePairing";
+import { UnexpectedObjects } from "./UnexpectedObjects";
 import { useSyncEncryption } from "./useSyncEncryption";
 import { WaitingRequests } from "./WaitingRequests";
 
@@ -319,6 +320,8 @@ function EncryptedAccount({ status, version, reload, changing, unfinished: known
           <button type="button" className="nx-btn nx-btn-outline nx-btn-sm" onClick={() => onChange({ kind: "disable", begin: "cancel" })}>{t("Keep encryption on")}</button>
         </div>
       )}
+
+      {active && <UnexpectedObjects count={known?.unexpected ?? 0} />}
 
       {unfinished && !open && (
         <div className="mt-3 flex flex-wrap items-center gap-2" role="status">

@@ -10,10 +10,12 @@ import { IconLock } from "../../ui/icons";
 import { AccountCard } from "../settings/AccountCard";
 import { AuthCard } from "../settings/AuthCard";
 import { McpAdminCard } from "../settings/McpAdminCard";
+import { ReplayLinksCard } from "./ReplayLinksCard";
 import "../settings/settingsLayout.css";
 
 // EncryptedAccountPage is all the browser offers for an end-to-end encrypted account. It shows the account cards of
-// the settings page without the app shell, so it may only use /auth and /admin: the server refuses the rest.
+// the settings page without the app shell. It may only use /auth, /admin and the list of replay links with their
+// revocation: the server refuses the rest.
 export function EncryptedAccountPage() {
   useAppDialogHandlers();
   useEffect(() => installDisabledReasonTap(), []);
@@ -23,6 +25,7 @@ export function EncryptedAccountPage() {
         <div className="nx-settings-column mx-auto flex w-full max-w-[720px] shrink-0 flex-col gap-3 sm:gap-4">
           <h1 className="text-[15px] font-semibold text-neutral-100">NexTerm</h1>
           <AuthCard sync={<EncryptionCard />} />
+          <ReplayLinksCard />
           <AccountCard />
           <McpAdminCard />
         </div>

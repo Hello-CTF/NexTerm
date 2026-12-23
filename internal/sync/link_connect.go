@@ -3,6 +3,7 @@ package sync
 import (
 	"context"
 	"errors"
+	"time"
 
 	"github.com/Hello-CTF/NexTerm/internal/ipc"
 	"github.com/Hello-CTF/NexTerm/internal/msg"
@@ -176,6 +177,72 @@ func (e *Engine) completeResetPasswordLocked(ctx context.Context, config RemoteC
 	return LinkConnectResult{State: LinkConnectConnected, RecoveryKey: recoveryKey}, nil
 }
 
+// renewSession answers a sessionNotNative refusal: it signs in again with the saved password, makes the new session the
+// current one and ends the old one. The link, the keys and the changes that wait are untouched. A session is renewed once.
+// When only the user can sign in, or the server does not take sign-ins now, the old session stays, because it still
+// syncs. The caller holds opMu.
+func (e *Engine) renewSession(ctx context.Context, config RemoteConfig, session *remoteSession, refusal error) error {
+	needsUser := func(cause error) error {
+		session.client.renewal.Store(renewalNeedsUser)
+		if cause != nil {
+			e.logger.Warn("sync session not renewed", "error", cause)
+		}
+		return e2eeFail(E2EEReasonSignInAgain)
+	}
+	switch session.client.renewal.Load() {
+	case renewalDone:
+		return refusal
+	case renewalNeedsUser:
+		return e2eeFail(E2EEReasonSignInAgain)
+	}
+	if config.Password == "" {
+		return needsUser(nil)
+	}
+	unreachable := func(err error) bool {
+		var appErr *ipc.Error
+		return ctx.Err() != nil || errors.As(err, &appErr) && appErr.Code == ipc.CodeDisconnected
+	}
+	if failure := session.client.recentFailure(); failure != nil && !unreachable(failure.err) {
+		return failure.err
+	}
+	later := func(err error) error {
+		session.client.unrenewed.Store(&renewalFailure{at: time.Now(), err: err})
+		return err
+	}
+	client, err := e.newLoginClient(ctx, config)
+	if err != nil {
+		return err
+	}
+	outcome, err := client.login(ctx, config.Username, config.Password)
+	switch {
+	case err != nil && (unreachable(err) || errors.Is(err, errSignInLater)):
+		return later(err)
+	case err != nil:
+		return needsUser(err)
+	case outcome.mfaTicket != "" || outcome.resetRequired:
+		return needsUser(nil)
+	}
+	next, err := e.establishSession(ctx, config, client, config.Password)
+	if err != nil {
+		e.endSession(ctx, client)
+		return later(err)
+	}
+	client.renewal.Store(renewalDone)
+	if next != session {
+		e.sessionMu.Lock()
+		session.wipe()
+		e.sessionMu.Unlock()
+	}
+	e.endSession(ctx, session.client)
+	return nil
+}
+
+func (e *Engine) endSession(ctx context.Context, client *remoteClient) {
+	if _, err := revokeRemoteSession(context.WithoutCancel(ctx), client); err != nil {
+		e.logger.Warn("replaced sync session not ended on the server", "error", err)
+	}
+}
+
 // remoteCall is the session supply and 401 re-login loop for typed remote methods: same semantics as Sync
 // (ensureSession cache reuse, 401 dropSession then re-login with the saved password). Calls holding a valid cached
 // session run fn concurrently without opMu; opMu is taken only to establish or replace a session, so dropSession
@@ -212,7 +279,26 @@ func (e *Engine) remoteCall(ctx context.Context, config RemoteConfig, fn func(ct
 			expired = session
 			continue
 		}
+		if isSessionNotNative(err) {
+			if err := e.renewCurrent(ctx, config, session, err); err != nil {
+				return err
+			}
+			continue
+		}
 		return err
 	}
 	return ipc.NewError(ipc.CodeDisconnected, msg.T("The remote session keeps expiring. Sign in again."))
+}
+
+// renewCurrent is renewSession for a caller without opMu. Another call may have renewed the session meanwhile.
+func (e *Engine) renewCurrent(ctx context.Context, config RemoteConfig, session *remoteSession, refusal error) error {
+	release, err := e.holdOp(ctx)
+	if err != nil {
+		return err
+	}
+	defer release()
+	if e.cachedSession(config) != session {
+		return nil
+	}
+	return e.renewSession(ctx, config, session, refusal)
 }
