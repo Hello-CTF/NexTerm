@@ -1260,6 +1260,8 @@ type accountAdminSettingsView struct {
 	// MCPAvailable reports whether this server can serve MCP clients at all; MCPEnabled is the administrator's switch.
 	MCPAvailable bool `json:"mcp_available"`
 	MCPEnabled   bool `json:"mcp_enabled"`
+	// E2EEAllowed lets accounts turn on end-to-end encryption; it does not touch the ones that have it.
+	E2EEAllowed bool `json:"e2ee_allowed"`
 	// ForwardPrivateTargets lets remote forwards reach private network addresses from the server.
 	ForwardPrivateTargets bool `json:"forward_private_targets"`
 	// ForwardDeniedTargets lists further addresses and CIDRs that no connection from the server may reach: remote
@@ -1280,6 +1282,7 @@ type accountAdminSettingsPutRequest struct {
 	RegistrationOpen         bool      `json:"registration_open"`
 	MFARequired              *bool     `json:"mfa_required"`
 	MCPEnabled               *bool     `json:"mcp_enabled"`
+	E2EEAllowed              *bool     `json:"e2ee_allowed"`
 	ForwardPrivateTargets    *bool     `json:"forward_private_targets"`
 	ForwardDeniedTargets     *[]string `json:"forward_denied_targets"`
 	EgressServerHost         *bool     `json:"egress_server_host"`
@@ -1300,6 +1303,11 @@ func (s *Server) serveAdminSettingsGet(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	mcpEnabled, err := s.accounts.MCPEnabled(r.Context())
+	if err != nil {
+		writeAccountFailure(w, err)
+		return
+	}
+	e2eeForbidden, err := s.accounts.E2EEForbidden(r.Context())
 	if err != nil {
 		writeAccountFailure(w, err)
 		return
@@ -1335,7 +1343,7 @@ func (s *Server) serveAdminSettingsGet(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeAccountJSON(w, http.StatusOK, accountAdminSettingsView{
-		RegistrationOpen: registration, MFARequired: mfaRequired, MCPAvailable: s.mcp != nil, MCPEnabled: mcpEnabled,
+		RegistrationOpen: registration, MFARequired: mfaRequired, MCPAvailable: s.mcp != nil, MCPEnabled: mcpEnabled, E2EEAllowed: !e2eeForbidden,
 		ForwardPrivateTargets: forwardPrivate, ForwardDeniedTargets: forwardDenied,
 		EgressServerHost: egressServerHost, EgressPrivateTargets: egressPrivate, EgressUnresolvedViaProxy: egressUnresolved,
 		EgressPinProxyTargets: egressPin,
@@ -1387,6 +1395,15 @@ func (s *Server) serveAdminSettingsPut(w http.ResponseWriter, r *http.Request) {
 		// Turning MCP off ends the sessions and calls in flight; new requests are refused by the switch.
 		if !*request.MCPEnabled && s.mcp != nil {
 			s.mcp.CloseAll()
+		}
+	}
+	if request.E2EEAllowed != nil {
+		if forbidden, err := s.accounts.E2EEForbidden(r.Context()); err != nil || forbidden == *request.E2EEAllowed {
+			noteAdminAudit(r, "", "e2ee_allowed")
+		}
+		if err := s.accounts.SetE2EEForbidden(r.Context(), !*request.E2EEAllowed); err != nil {
+			writeAccountFailure(w, err)
+			return
 		}
 	}
 	// Once a forward target setting is written, running remote forwards are checked again even if a later write of

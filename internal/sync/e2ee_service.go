@@ -4,7 +4,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
-	"net/http"
+	"math"
 	"slices"
 
 	"github.com/Hello-CTF/NexTerm/internal/e2ee"
@@ -85,7 +85,7 @@ func (s *Service) withEncrypted(ctx context.Context, fn func(config RemoteConfig
 	return s.withLinkedSession(ctx, func(config RemoteConfig, session *remoteSession) error {
 		a, ok := session.accountProtocol.(*encryptedAccount)
 		if !ok {
-			return ipc.NewError(ipc.CodeForbidden, msg.T("This account is not end-to-end encrypted."))
+			return e2eeFail(E2EEReasonNotEncrypted)
 		}
 		for attempt := 0; attempt < maxSyncAttempts; attempt++ {
 			err := fn(config, session, a)
@@ -326,7 +326,7 @@ func (s *Service) E2EESwitchRequest(ctx context.Context, path string, request, r
 		if records.phase(e2eeLink(config), session.userID) != e2eePhaseSwitching {
 			return records.notSwitching(e2eeLink(config), session.userID)
 		}
-		return a.client.api(ctx, http.MethodPost, path, request, response)
+		return switchPost(ctx, a.client, path, request, response)
 	})
 }
 
@@ -520,27 +520,37 @@ func (s *Service) changeLog(ctx context.Context, target *e2eeTarget, build func(
 	})
 }
 
-// E2EEConfirmDisabled turns the account into an ordinary one on this device after the user confirmed it. It needs both
-// the verified disable entry and a server that treats the account as ordinary.
+// E2EEConfirmDisabled turns the account into an ordinary one on this device after the user confirmed it. It needs the
+// verified disable entry and a server that has finished with the log it belongs to.
 func (s *Service) E2EEConfirmDisabled(ctx context.Context) error {
 	err := s.withEncrypted(ctx, func(config RemoteConfig, session *remoteSession, a *encryptedAccount) error {
 		if err := session.verify(ctx, config, session); e2eeStateOf(err) != E2EEStateDisabled {
 			if err != nil {
 				return err
 			}
-			return ipc.NewError(ipc.CodeForbidden, msg.T("End-to-end encryption is still turned on for this account"))
+			return e2eeFail(E2EEReasonStillEncrypted)
 		}
 		if _, err := session.client.me(ctx); err != nil {
 			return err
 		}
-		if encryptedMode(session.client.accountMode()) {
-			return e2eeChanging()
+		encrypted := encryptedMode(session.client.accountMode())
+		if encrypted {
+			// Only a new log shows that encryption was turned on again; until then the end of this one is not complete.
+			newest, err := a.fetchState(ctx, nil, nil, nil, math.MaxInt64)
+			if err != nil {
+				return err
+			}
+			if newest.state.Point().Tag == a.device.state.Point().Tag {
+				return e2eeFail(E2EEReasonStillEncrypted)
+			}
 		}
 		if err := s.engine.forgetE2EE(ctx, config, true, session.userID); err != nil {
 			return err
 		}
-		if err := s.engine.rememberOrdinary(ctx, config, session.userID); err != nil {
-			return err
+		if !encrypted { // otherwise it was turned on again meanwhile, with new keys, and this device needs an approval
+			if err := s.engine.rememberOrdinary(ctx, config, session.userID); err != nil {
+				return err
+			}
 		}
 		s.engine.reopen(ctx, config, session)
 		return nil
@@ -559,8 +569,11 @@ func (s *Service) E2EEForget(ctx context.Context) error {
 	if err := s.requireDesktop(); err != nil {
 		return err
 	}
-	s.engine.opMu.Lock()
-	defer s.engine.opMu.Unlock()
+	release, err := s.engine.holdOp(ctx)
+	if err != nil {
+		return err
+	}
+	defer release()
 	secret, err := s.readLinkSecret(ctx)
 	if err != nil {
 		return err
@@ -616,7 +629,7 @@ func (e *Engine) forgetE2EE(ctx context.Context, config RemoteConfig, everywhere
 		removed = append(removed, gone...)
 	}
 	if len(rows)+len(removed) == 0 {
-		return ipc.NewError(ipc.CodeNotFound, msg.T("This device holds no encryption keys for this account"))
+		return e2eeFail(E2EEReasonNoKeys)
 	}
 	return e.store.SettingSetManyDelete(ctx, rows, append(removed, settingLinkSession)...)
 }

@@ -401,6 +401,11 @@ func (s *Service) endFlows() {
 	defer s.stepGate.stop()()
 	s.pairMu.Lock()
 	defer s.pairMu.Unlock()
+	s.endFlowsLocked()
+}
+
+// endFlowsLocked is endFlows for a caller that holds pairMu too.
+func (s *Service) endFlowsLocked() {
 	if p := s.pairing; p != nil && !p.over() {
 		p.lost = !p.added
 		err := p.leftover()
@@ -411,6 +416,8 @@ func (s *Service) endFlows() {
 	}
 	s.dropNewKey()
 	s.dropKeyJoin()
+	s.dropEnabling()
+	s.dropDisabling()
 }
 
 // E2EEPairShow starts a flow with a QR code for the other device to scan. Whether this device approves or is approved

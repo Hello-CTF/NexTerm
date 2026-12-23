@@ -140,6 +140,11 @@ type Service struct {
 	pairing  *e2eePairing
 	keyJoin  *e2eeKeyJoin
 	newKey   *e2eeNewKey
+	// enabling is a new account key before the user confirmed it (e2ee_enable.go), also under pairMu.
+	enabling *e2eeEnabling
+	// disabling is the data key of an account about to become ordinary (e2ee_disable.go), also under pairMu.
+	disabling *e2eeDisabling
+	switching e2eeSwitchRun
 }
 
 // syncRoundStatus is the in-memory state of the most recent Service.Sync round, shaped after store.RetentionStatus.

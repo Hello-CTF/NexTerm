@@ -466,7 +466,7 @@ func (s *Server) routes(config Config) *routeMux {
 				ctx := syncservice.WithUserID(r.Context(), identity.UserID)
 				ctx = syncservice.WithE2EESession(ctx, syncservice.E2EESession{ID: identity.SessionID, Committed: func(change syncservice.E2EEMembership) {
 					s.membershipChanged(r, identity, change)
-				}})
+				}, Switch: s.switchAuthority(r, identity)})
 				next.ServeHTTP(w, r.WithContext(ctx))
 			})
 		}
@@ -477,6 +477,7 @@ func (s *Server) routes(config Config) *routeMux {
 		mux.Handle("POST /sync/v2/wait", s.accountGuard(s.requireAccountSession(inject(config.SyncObjects))))
 		mux.Handle("POST /sync/e2ee/commit", s.accountGuard(s.requireAccountSession(s.requireAccountCSRF(inject(config.SyncObjects)))))
 		mux.Handle("POST /sync/e2ee/session", s.accountGuard(s.requireAccountSession(s.requireAccountCSRF(s.requireNativeSession(inject(config.SyncObjects))))))
+		s.mountSwitchRoutes(mux, inject(config.SyncObjects))
 		mux.Handle("POST /sync/e2ee/state", s.accountGuard(s.requireAccountSession(inject(config.SyncObjects))))
 		mux.Handle("POST /sync/e2ee/ids", s.accountGuard(s.requireAccountSession(inject(config.SyncObjects))))
 		mux.Handle("POST /sync/e2ee/pull", s.accountGuard(s.requireAccountSession(inject(config.SyncObjects))))

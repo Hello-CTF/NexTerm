@@ -1,0 +1,366 @@
+package sync
+
+import (
+	"bytes"
+	"context"
+	"errors"
+	"time"
+
+	"github.com/Hello-CTF/NexTerm/internal/account"
+	"github.com/Hello-CTF/NexTerm/internal/e2ee"
+	"github.com/Hello-CTF/NexTerm/internal/ipc"
+	"github.com/Hello-CTF/NexTerm/internal/msg"
+	"github.com/Hello-CTF/NexTerm/internal/vault"
+)
+
+// Turning encryption off: E2EEDisableCheck, E2EEDisablePrepare, E2EEDisableStart, E2EEDisableCancel. The account counts as
+// encrypted on every device until the signed entry that ends it is in the server's log, so an interrupted attempt needs
+// no phase of its own. Afterwards this device goes on at once, because its user has just decided it; every other device
+// shows E2EEStateDisabled and needs E2EEConfirmDisabled there.
+
+// e2eeDisabling is the new data key of the ordinary account, before the account uses it.
+type e2eeDisabling struct {
+	id string
+	e2eeTarget
+	dek       []byte
+	envelopes *vault.UserDEKEnvelopes
+	password  string // the one the envelopes were made with
+	expires   time.Time
+	timer     *time.Timer
+}
+
+func (s *Service) dropDisabling() {
+	if s.disabling != nil {
+		s.disabling.timer.Stop()
+		clear(s.disabling.dek)
+		s.disabling = nil
+	}
+}
+
+type E2EEDisableCheckResult struct {
+	Kinds      map[string]int   `json:"kinds"`
+	Unreadable []E2EEUnreadable `json:"unreadable"`
+	Running    bool             `json:"running"`
+	Own        bool             `json:"own"`
+	Problem    *E2EEProblem     `json:"problem,omitempty"`
+}
+
+// E2EEDisableCheck tells the user what would become readable for the server and what stands in the way.
+func (s *Service) E2EEDisableCheck(ctx context.Context) (E2EEDisableCheckResult, error) {
+	result := E2EEDisableCheckResult{Kinds: map[string]int{}, Unreadable: []E2EEUnreadable{}}
+	err := s.switchRun(ctx, func(ctx context.Context) error {
+		place, err := s.memberPlace(ctx)
+		if err != nil {
+			return err
+		}
+		status, err := s.switchStatus(ctx, place.e2eeTarget)
+		if err != nil {
+			return err
+		}
+		result.Running, result.Own = status.Mode == "disabling", status.Own
+		check := s.disableCopy(place.e2eeTarget)
+		err = check.catchUp(ctx)
+		result.Kinds = check.counts()
+		result.Unreadable = check.unreadable()
+		return err
+	})
+	var problemErr error
+	result.Problem, problemErr = e2eeResult(err)
+	return result, problemErr
+}
+
+func (s *Service) disableCopy(target e2eeTarget) *e2eeCopy {
+	copying := newE2EECopy(s, target)
+	copying.disable = true
+	copying.key = func(session *remoteSession, listed string) string {
+		return session.accountProtocol.(*encryptedAccount).wireID(listed)
+	}
+	return copying
+}
+
+type E2EEDisablePrepareResult struct {
+	ID string `json:"id,omitempty"`
+	// RecoveryKey opens the ordinary account when the password is forgotten. It is returned by this call only, and the user
+	// has to save it before the start: the switch can take effect although its answer is lost.
+	RecoveryKey string       `json:"recoveryKey,omitempty"`
+	Problem     *E2EEProblem `json:"problem,omitempty"`
+}
+
+// E2EEDisablePrepare creates the data key of the ordinary account, wrapped with the password of the linked account.
+func (s *Service) E2EEDisablePrepare(ctx context.Context) (E2EEDisablePrepareResult, error) {
+	result := E2EEDisablePrepareResult{}
+	err := s.flowStep(ctx, e2eePairStepTimeout, true, func(ctx context.Context) error {
+		place, err := s.memberPlace(ctx)
+		if err != nil {
+			return err
+		}
+		secret, err := s.readLinkSecret(ctx)
+		if err != nil {
+			return err
+		}
+		next := &e2eeDisabling{e2eeTarget: place.e2eeTarget, password: secret.Password, expires: keyExpiry()}
+		if next.id, err = newApprovalID(); err != nil {
+			return err
+		}
+		if next.dek, next.envelopes, result.RecoveryKey, err = vault.GenerateUserDEKEnvelopes(secret.Password); err != nil {
+			return err
+		}
+		s.dropDisabling()
+		next.timer = s.expireKey(func() bool { return s.disabling == next }, s.dropDisabling)
+		s.disabling, result.ID = next, next.id
+		return nil
+	})
+	result.Problem, err = e2eeResult(err)
+	return result, err
+}
+
+// E2EEDisableStartRequest names the prepared data key and has the password and second factor again.
+type E2EEDisableStartRequest struct {
+	ID       string           `json:"id"`
+	Password string           `json:"password"`
+	Code     string           `json:"code,omitempty"`
+	GiveUp   []E2EEUnreadable `json:"giveUp,omitempty"`
+}
+
+// plainCopy seals an object with the data key of the ordinary account and opens the result again.
+func plainCopy(dek []byte) func(id string, object localObject) (WireObject, error) {
+	return func(id string, object localObject) (WireObject, error) {
+		if !validObjectID(id) {
+			return WireObject{}, errCopyDiffers
+		}
+		blob, err := sealObjectWire(dek, object.plaintext, id, object.kind)
+		if err != nil {
+			return WireObject{}, err
+		}
+		kind, plaintext, err := tryOpenObject(dek, blob, id)
+		if err != nil {
+			// A kind this version does not know, or no longer reads, goes along unchanged.
+			kind = object.kind
+			plaintext, err = openObject(dek, blob, id, kind)
+		}
+		if err != nil {
+			return WireObject{}, err
+		}
+		if kind != object.kind || !bytes.Equal(plaintext, object.plaintext) {
+			return WireObject{}, errCopyDiffers
+		}
+		return WireObject{ID: id, Blob: blob}, nil
+	}
+}
+
+// E2EEDisableStart runs until the account is an ordinary one or something needs the user.
+func (s *Service) E2EEDisableStart(ctx context.Context, request E2EEDisableStartRequest) (E2EESwitchResult, error) {
+	result := E2EESwitchResult{}
+	return result.finish(s.switchRun(ctx, func(ctx context.Context) error {
+		prepared, err := s.takeDisabling(ctx, request.ID)
+		if err != nil {
+			return err
+		}
+		defer clear(prepared.dek)
+		place, err := s.memberPlace(ctx)
+		if err != nil {
+			return err
+		}
+		if place.e2eeTarget != prepared.e2eeTarget {
+			return e2eeFail(E2EEReasonCancelled)
+		}
+		operation, err := s.beginDisable(ctx, place.e2eeTarget, request)
+		if err != nil {
+			return err
+		}
+		disable := s.disableCopy(place.e2eeTarget)
+		disable.giveUp, disable.convert = request.GiveUp, plainCopy(prepared.dek)
+		disable.upload = func(ctx context.Context, session *remoteSession, objects []WireObject, deletes []string) error {
+			return switchPost(ctx, session.client, e2eePathPrefix+e2eeSwitchStagePath, E2EESwitchStageRequest{Protocol: E2EEProtocolVersion,
+				OperationID: operation.ID, Objects: objects, Deletes: deletes}, &E2EESwitchStageResponse{})
+		}
+		for attempt := 0; attempt < maxSyncAttempts; attempt++ {
+			if err := disable.catchUp(ctx); err != nil {
+				return err
+			}
+			if result.Unreadable = disable.unreadable(); len(result.Unreadable) > 0 {
+				return e2eeFail(E2EEReasonUnreadableObjects)
+			}
+			if err := s.commitDisable(ctx, disable, operation, prepared); !errors.Is(err, errCopyBehind) && !errors.Is(err, errHeadMismatch) {
+				return err
+			}
+		}
+		return ipc.WrapError(ipc.CodeForbidden, msg.T("Too many sync conflicts; try again later"), errE2EEConflicts)
+	}))
+}
+
+// takeDisabling copies the prepared key, so that a failed start can be repeated with it.
+func (s *Service) takeDisabling(ctx context.Context, id string) (*e2eeDisabling, error) {
+	var taken *e2eeDisabling
+	err := s.flowStep(ctx, e2eePairStepTimeout, true, func(context.Context) error {
+		if s.disabling != nil && time.Now().After(s.disabling.expires) {
+			s.dropDisabling()
+		}
+		if s.disabling == nil || id == "" || s.disabling.id != id {
+			return e2eeFail(E2EEReasonSwitchExpired)
+		}
+		taken = &e2eeDisabling{id: id, e2eeTarget: s.disabling.e2eeTarget, dek: bytes.Clone(s.disabling.dek), envelopes: s.disabling.envelopes, password: s.disabling.password}
+		return nil
+	})
+	return taken, err
+}
+
+func (s *Service) beginDisable(ctx context.Context, target e2eeTarget, request E2EEDisableStartRequest) (operation *e2eeOperation, err error) {
+	err = s.withLinkedSession(ctx, func(config RemoteConfig, session *remoteSession) error {
+		if err := target.check(config, session); err != nil {
+			return err
+		}
+		var err error
+		if operation, err = s.engine.loadE2EEOperation(ctx, target.userID); err != nil {
+			return err
+		}
+		if operation == nil || !operation.Disable {
+			operation = &e2eeOperation{Disable: true}
+			if operation.ID, err = newOperationID(); err != nil {
+				return err
+			}
+			if err := s.engine.saveE2EEOperation(ctx, target.userID, operation); err != nil {
+				return err
+			}
+		}
+		if request.Password != "" {
+			if err := switchPost(ctx, session.client, e2eePathPrefix+e2eeSwitchBeginPath, E2EESwitchBeginRequest{Protocol: E2EEProtocolVersion, Disable: true,
+				OperationID: operation.ID, Password: request.Password, Code: request.Code}, &E2EESwitchBeginResponse{}); err != nil {
+				return err
+			}
+			request.Password = ""
+		}
+		return switchPost(ctx, session.client, e2eePathPrefix+e2eeSwitchStagePath, E2EESwitchStageRequest{Protocol: E2EEProtocolVersion,
+			OperationID: operation.ID, Restart: true}, &E2EESwitchStageResponse{})
+	})
+	return operation, err
+}
+
+func (s *Service) commitDisable(ctx context.Context, disable *e2eeCopy, operation *e2eeOperation, prepared *e2eeDisabling) error {
+	release, err := s.engine.holdOp(ctx)
+	if err != nil {
+		return err
+	}
+	defer release()
+	ctx = withOpMode(ctx, opHeld)
+	var request *E2EESwitchDisableRequest
+	err = disable.session(ctx, func(_ RemoteConfig, session *remoteSession) error {
+		listing, err := session.list(ctx, "")
+		if err != nil {
+			return err
+		}
+		if missing, gone := disable.behind(session, listing); len(missing)+len(gone) > 0 {
+			return errCopyBehind
+		}
+		a := session.accountProtocol.(*encryptedAccount)
+		change, err := a.device.state.Disable(a.device.device.Signer(), a.keys, time.Now().UnixMilli())
+		if err != nil {
+			return cryptoFailed(err)
+		}
+		leftOut, _ := disable.result()
+		envelopes := prepared.envelopes
+		request = &E2EESwitchDisableRequest{Protocol: E2EEProtocolVersion, OperationID: operation.ID, ManifestVersion: a.version, Skipped: leftOut,
+			Entry: change.Entry, Password: prepared.password, DEKEnvelope: envelopes.DEKEnvelope, KDFSalt: envelopes.KDFSalt, KDFParams: envelopes.KDFParams,
+			RecoveryEnvelope: envelopes.RecoveryEnvelope, RecoveryHash: envelopes.RecoveryHash}
+		return nil
+	})
+	if err != nil {
+		return err
+	}
+	s.switching.progress.Store(&E2EESwitchProgress{Disable: true, Step: E2EESwitchSwitching, Done: len(disable.copied), Total: len(disable.copied)})
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), switchRequestTimeout)
+	defer cancel()
+	sent := disable.session(ctx, func(_ RemoteConfig, session *remoteSession) error {
+		return switchPost(ctx, session.client, e2eePathPrefix+e2eeSwitchDisablePath, request, &E2EESwitchCommitResponse{})
+	})
+	// The signed log says what became of the request; confirming is what the user has just decided.
+	if err := s.E2EEConfirmDisabled(ctx); err != nil {
+		if sent != nil {
+			return sent
+		}
+		return err
+	}
+	return nil
+}
+
+type E2EEDisableCancelResult struct {
+	// Cancelled is set when the account stays encrypted.
+	Cancelled bool `json:"cancelled"`
+	// EntryValid is set when the attempt was cancelled, but the entry that takes back a signed end of encryption could not
+	// be added. Until it is, the server could show other devices that signed end; the same call tries again.
+	EntryValid bool         `json:"entryValid"`
+	Problem    *E2EEProblem `json:"problem,omitempty"`
+}
+
+// E2EEDisableCancel stops an attempt, also that of another device. The account stays encrypted. The server deletes the
+// copy at once and stores the wrapped data key only with the switch. It has received both by then, though, and possibly
+// the signed entry: a server that does not follow the rules can keep them. An entry in the log takes the signed one back
+// for every device that syncs afterwards. The interface has to say this before E2EEDisableStart.
+func (s *Service) E2EEDisableCancel(ctx context.Context) (E2EEDisableCancelResult, error) {
+	result := E2EEDisableCancelResult{}
+	err := s.requireDesktop()
+	if err == nil {
+		err = s.stopSwitchRun(ctx)
+	}
+	if err == nil {
+		err = s.flowStep(ctx, e2eeChangeTimeout, true, func(ctx context.Context) error {
+			s.dropDisabling()
+			return s.cancelDisable(ctx, &result)
+		})
+	}
+	result.Problem, err = e2eeResult(err)
+	return result, err
+}
+
+func (s *Service) cancelDisable(ctx context.Context, result *E2EEDisableCancelResult) error {
+	var target e2eeTarget
+	pending := false
+	err := s.withEncrypted(ctx, func(config RemoteConfig, session *remoteSession, _ *encryptedAccount) error {
+		if err := session.blocked(); err != nil {
+			return err
+		}
+		target = e2eeTarget{remoteConfigKey(config), session.userID}
+		operation, err := s.engine.loadE2EEOperation(ctx, target.userID)
+		if err != nil {
+			return err
+		}
+		var status E2EESwitchStatusResponse
+		if err := switchPost(ctx, session.client, e2eePathPrefix+e2eeSwitchStatusPath, E2EESwitchStatusRequest{Protocol: E2EEProtocolVersion}, &status); err != nil {
+			return err
+		}
+		// The row stays until the signed entry is taken back, also when the attempt belongs to another device.
+		pending = operation != nil && operation.Disable
+		if !pending && status.Mode == string(account.E2EEDisabling) {
+			operation = &e2eeOperation{Disable: true}
+			if operation.ID, err = newOperationID(); err != nil {
+				return err
+			}
+			if err := s.engine.saveE2EEOperation(ctx, target.userID, operation); err != nil {
+				return err
+			}
+			pending = true
+		}
+		var answer E2EESwitchCancelResponse
+		if err := switchPost(ctx, session.client, e2eePathPrefix+e2eeSwitchCancelPath, E2EESwitchStatusRequest{Protocol: E2EEProtocolVersion}, &answer); err != nil {
+			return err
+		}
+		if !encryptedMode(answer.Mode) {
+			return e2eeFail(E2EEReasonNotEncrypted)
+		}
+		result.Cancelled = true
+		return nil
+	})
+	if err != nil || !pending {
+		return err
+	}
+	result.EntryValid = true
+	err = s.changeLog(ctx, &target, func(state *e2ee.State, keys *e2ee.Keyring, device *e2ee.Device) (e2eeStep, error) {
+		change, err := state.Keep(device.Signer(), keys, time.Now().UnixMilli())
+		return e2eeStep{change: change}, err
+	})
+	if err != nil {
+		return err
+	}
+	result.EntryValid = false
+	return s.store.SettingDelete(ctx, settingE2EEOperation+target.userID)
+}

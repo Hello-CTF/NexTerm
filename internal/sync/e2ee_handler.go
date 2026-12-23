@@ -6,6 +6,7 @@ import (
 	"errors"
 	"net/http"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/Hello-CTF/NexTerm/internal/ipc"
@@ -124,7 +125,12 @@ type E2EEWaitResponse struct {
 
 // serveE2EE answers the encrypted object protocol. Like the ordinary handler it never logs ids, blobs or device names.
 func (h *ObjectHandler) serveE2EE(w http.ResponseWriter, r *http.Request, userID string) {
-	switch r.URL.Path[len(e2eePathPrefix):] {
+	action := r.URL.Path[len(e2eePathPrefix):]
+	if strings.HasPrefix(action, "switch/") {
+		h.serveE2EESwitch(w, r, userID, action)
+		return
+	}
+	switch action {
 	case "state":
 		h.serveE2EEState(w, r, userID)
 	case "ids":

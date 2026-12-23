@@ -54,6 +54,75 @@ type testSyncServer struct {
 	proxyMu  gosync.Mutex
 	requests []proxiedRequest
 	answer   func(request proxiedRequest, response *httptest.ResponseRecorder)
+	// cut breaks the connection of a request, before the server gets it or after it handled it.
+	cut func(request proxiedRequest) cutConnection
+
+	// switches is what the account layer allows; see E2EESwitchAuthority.
+	switches testSwitches
+}
+
+type cutConnection int
+
+const (
+	cutNever cutConnection = iota
+	cutBefore
+	cutAfter
+)
+
+type testSwitches struct {
+	mu      gosync.Mutex
+	refusal E2EEReason
+	code    string
+	done    []E2EESwitched
+}
+
+func (s *testSyncServer) switchAuthority(userID string) *E2EESwitchAuthority {
+	return &E2EESwitchAuthority{
+		Refusal: func(context.Context) (E2EEReason, error) {
+			s.switches.mu.Lock()
+			defer s.switches.mu.Unlock()
+			return s.switches.refusal, nil
+		},
+		Verify: func(ctx context.Context, password, code string) (string, E2EEReason, error) {
+			s.switches.mu.Lock()
+			defer s.switches.mu.Unlock()
+			hash, ok, err := s.accounts.VerifyPassword(ctx, userID, password)
+			switch {
+			case err != nil:
+				return "", "", err
+			case !ok:
+				return "", E2EEReasonWrongPassword, nil
+			case s.switches.code != "" && code == "":
+				return "", E2EEReasonCodeRequired, nil
+			case code != s.switches.code:
+				return "", E2EEReasonWrongTwoFactorCode, nil
+			}
+			return hash, "", nil
+		},
+		VerifyPassword: func(ctx context.Context, password string) (string, E2EEReason, error) {
+			hash, ok, err := s.accounts.VerifyPassword(ctx, userID, password)
+			if err == nil && !ok {
+				return "", E2EEReasonWrongPassword, nil
+			}
+			return hash, "", err
+		},
+		Exclusive: func(fn func() error) error {
+			s.accounts.RevocationMu().Lock()
+			defer s.accounts.RevocationMu().Unlock()
+			return fn()
+		},
+		Switched: func(change E2EESwitched) {
+			s.switches.mu.Lock()
+			defer s.switches.mu.Unlock()
+			s.switches.done = append(s.switches.done, change)
+		},
+	}
+}
+
+func (s *testSyncServer) setCut(cut func(request proxiedRequest) cutConnection) {
+	s.proxyMu.Lock()
+	defer s.proxyMu.Unlock()
+	s.cut = cut
 }
 
 type proxiedRequest struct {
@@ -78,8 +147,18 @@ func (s *testSyncServer) proxy(next http.Handler) http.Handler {
 		}
 		s.proxyMu.Lock()
 		s.requests = append(s.requests, request)
-		answer := s.answer
+		answer, cut := s.answer, cutNever
+		if s.cut != nil {
+			cut = s.cut(request)
+		}
 		s.proxyMu.Unlock()
+		switch cut {
+		case cutBefore:
+			panic(http.ErrAbortHandler)
+		case cutAfter:
+			next.ServeHTTP(httptest.NewRecorder(), r)
+			panic(http.ErrAbortHandler)
+		}
 		if answer == nil {
 			next.ServeHTTP(w, r)
 			return
@@ -162,6 +241,11 @@ func newTestSyncServerOn(t *testing.T, db *store.Store) *testSyncServer {
 	mux.Handle("POST /sync/v2/wait", server.requireSession(NewObjectHandler(db.GORM(), nil)))
 	mux.Handle("POST /sync/e2ee/", server.requireSession(NewObjectHandler(db.GORM(), nil)))
 	mux.Handle("POST /sync/e2ee/commit", server.requireSession(server.requireCSRF(NewObjectHandler(db.GORM(), nil))))
+	mux.Handle("POST /sync/e2ee/switch/", server.requireSession(server.requireCSRF(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		identity, _ := r.Context().Value(testIdentityKey{}).(*account.Identity)
+		NewObjectHandler(db.GORM(), nil).ServeHTTP(w, r.WithContext(WithE2EESession(r.Context(),
+			E2EESession{ID: identity.SessionID, Switch: server.switchAuthority(identity.UserID)})))
+	}))))
 	server.Server = httptest.NewServer(server.proxy(mux))
 	t.Cleanup(server.Server.Close)
 	return server
