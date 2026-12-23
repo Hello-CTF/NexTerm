@@ -105,6 +105,14 @@ const (
 	E2EEReasonSwitchedByOther E2EEReason = "switched_by_other"
 	// E2EEReasonCopyDamaged: encryption is off, but the server does not return the copy this device made.
 	E2EEReasonCopyDamaged E2EEReason = "copy_damaged"
+	// E2EEReasonWorkspaceChanged: the server data is not the one the user confirmed. Read the inventory again.
+	E2EEReasonWorkspaceChanged E2EEReason = "workspace_changed"
+	// E2EEReasonWorkspaceOpen: items have no decision yet, or the server holds data this version does not know.
+	E2EEReasonWorkspaceOpen E2EEReason = "workspace_open"
+	// E2EEReasonWorkspaceInUse: something still runs for the account on the server, so nothing was deleted.
+	E2EEReasonWorkspaceInUse E2EEReason = "workspace_in_use"
+	// E2EEReasonWorkspaceDeleting: the deletion runs; decisions wait until it is done.
+	E2EEReasonWorkspaceDeleting E2EEReason = "workspace_deleting"
 
 	// The reasons below belong to the decisions of the user about a stopped account.
 
@@ -240,6 +248,14 @@ func e2eeFail(reason E2EEReason) error {
 		text = msg.T("End-to-end encryption was turned off by another request than this one. The recovery key you just saved may not belong to the account. Confirm the change on this device, then create a new recovery key.")
 	case E2EEReasonCopyDamaged:
 		text = msg.T("End-to-end encryption is off, but the server does not return the data as this device uploaded it. This device keeps its keys. The server keeps the encrypted data for 7 days, or until encryption is turned on again. Until this is solved, do not turn it on and do not remove any device.")
+	case E2EEReasonWorkspaceChanged:
+		text = msg.T("The data on the server has changed since you checked it. Nothing was deleted. Check it again.")
+	case E2EEReasonWorkspaceOpen:
+		text = msg.T("Some data on the server is neither transferred, exported nor given up. Nothing was deleted.")
+	case E2EEReasonWorkspaceInUse:
+		text = msg.T("Something is still running for this account on the server. Nothing was deleted. Try again later.")
+	case E2EEReasonWorkspaceDeleting:
+		text = msg.T("The server is still deleting the data you confirmed")
 	case E2EEReasonAccountChanged:
 		text = msg.T("Another account is linked now, so nothing was changed. Check the account and decide again.")
 	case E2EEReasonNoKeys:

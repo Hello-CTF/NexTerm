@@ -2613,6 +2613,54 @@
       "channel": false,
       "stream": "none"
     },
+    "sync_e2ee_workspace_delete": {
+      "scope": "sync",
+      "nested": false,
+      "channel": false,
+      "stream": "none"
+    },
+    "sync_e2ee_workspace_export": {
+      "scope": "sync",
+      "nested": false,
+      "channel": false,
+      "stream": "none"
+    },
+    "sync_e2ee_workspace_give_up": {
+      "scope": "sync",
+      "nested": false,
+      "channel": false,
+      "stream": "none"
+    },
+    "sync_e2ee_workspace_inventory": {
+      "scope": "sync",
+      "nested": false,
+      "channel": false,
+      "stream": "none"
+    },
+    "sync_e2ee_workspace_items": {
+      "scope": "sync",
+      "nested": false,
+      "channel": false,
+      "stream": "none"
+    },
+    "sync_e2ee_workspace_status": {
+      "scope": "sync",
+      "nested": false,
+      "channel": false,
+      "stream": "none"
+    },
+    "sync_e2ee_workspace_stop": {
+      "scope": "sync",
+      "nested": false,
+      "channel": false,
+      "stream": "none"
+    },
+    "sync_e2ee_workspace_transfer": {
+      "scope": "sync",
+      "nested": false,
+      "channel": false,
+      "stream": "none"
+    },
     "sync_export": {
       "scope": "sync",
       "nested": true,

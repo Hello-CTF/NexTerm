@@ -1473,6 +1473,120 @@ export type E2EEWaiting = {
   expiresInMs: number;
 };
 
+export type E2EEWorkspaceConflict = E2EEWorkspaceItemRef & {
+  name: string;
+  serverUpdatedAt: number;
+  accountUpdatedAt: number;
+  accountDeleted: boolean;
+};
+
+export type E2EEWorkspaceDeleteRequest = {
+  digest: string;
+  deletable: number;
+  lost: number;
+  password: string;
+  code?: string;
+};
+
+export type E2EEWorkspaceEntry = {
+  kind: string;
+  fate: string;
+  undecided: boolean;
+  items: number;
+  bytes: number;
+  transferred: number;
+  exported: number;
+  givenUp: number;
+  open: number;
+  unavailable: number;
+  partial?: string[];
+};
+
+export type E2EEWorkspaceExportRequest = {
+  path: string;
+  kinds?: string[];
+};
+
+export type E2EEWorkspaceExportResult = {
+  path?: string;
+  exported: number;
+  bytes: number;
+  problem?: E2EEProblem | null;
+};
+
+export type E2EEWorkspaceGiveUpRequest = {
+  items: E2EEWorkspaceItemRef[];
+};
+
+export type E2EEWorkspaceGiveUpResult = {
+  givenUp: number;
+  changed: number;
+  problem?: E2EEProblem | null;
+};
+
+export type E2EEWorkspaceInventory = {
+  digest: string;
+  entries: E2EEWorkspaceEntry[];
+  deletable: number;
+  lost: number;
+  open: number;
+  problem?: E2EEProblem | null;
+};
+
+export type E2EEWorkspaceItem = E2EEWorkspaceItemRef & {
+  name: string;
+  bytes: number;
+  updatedAt?: number;
+  state: string;
+  unavailable?: string;
+};
+
+export type E2EEWorkspaceItemRef = {
+  kind: string;
+  id: string;
+  hash: string;
+};
+
+export type E2EEWorkspaceItemsRequest = {
+  kind: string;
+  after?: string;
+  onlyOpen?: boolean;
+};
+
+export type E2EEWorkspaceItemsResult = {
+  items: E2EEWorkspaceItem[];
+  next?: string;
+  problem?: E2EEProblem | null;
+};
+
+export type E2EEWorkspaceProgress = {
+  step: string;
+  kind?: string;
+  done: number;
+  total: number;
+};
+
+export type E2EEWorkspaceStatus = {
+  state: string;
+  total: number;
+  deleted: number;
+  left: number;
+  progress?: E2EEWorkspaceProgress | null;
+  problem?: E2EEProblem | null;
+};
+
+export type E2EEWorkspaceTransferRequest = {
+  kinds?: string[];
+  useServer?: E2EEWorkspaceItemRef[];
+};
+
+export type E2EEWorkspaceTransferResult = {
+  transferred: number;
+  unavailable: number;
+  conflicts: E2EEWorkspaceConflict[];
+  problem?: E2EEProblem | null;
+};
+
 export type EmbedCheck = {
   status: string;
   reason?: string;
