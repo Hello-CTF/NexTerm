@@ -61,7 +61,17 @@ func (v e2eeView) list() []e2ee.BlobRef {
 
 func newE2EEAccount(t *testing.T, db *gorm.DB) (*e2eeAccount, e2eeView) {
 	t.Helper()
-	a := &e2eeAccount{db: db, handler: NewObjectHandler(db, slog.New(slog.DiscardHandler)), userID: ids.New(), key: e2ee.NewAccountKey()}
+	userID := ids.New()
+	if err := db.Create(&store.AppUser{ID: userID, Username: userID, Role: "user", PasswordHash: "x", State: "active", CreatedAt: 1, UpdatedAt: 1}).Error; err != nil {
+		t.Fatal(err)
+	}
+	return encryptE2EEAccount(t, db, userID)
+}
+
+// encryptE2EEAccount turns an existing user into an encrypted account with one device.
+func encryptE2EEAccount(t *testing.T, db *gorm.DB, userID string) (*e2eeAccount, e2eeView) {
+	t.Helper()
+	a := &e2eeAccount{db: db, handler: NewObjectHandler(db, slog.New(slog.DiscardHandler)), userID: userID, key: e2ee.NewAccountKey()}
 	a.ctx = WithUserID(context.Background(), a.userID)
 	device := must(e2ee.NewDevice())
 	created := must(e2ee.CreateLog(a.key, device, "first", 1))
@@ -71,7 +81,6 @@ func newE2EEAccount(t *testing.T, db *gorm.DB) (*e2eeAccount, e2eeView) {
 	}
 	head := created.State.Point().Head
 	for _, row := range []any{
-		&store.AppUser{ID: a.userID, Username: a.userID, Role: "user", PasswordHash: "x", State: "active", CreatedAt: 1, UpdatedAt: 1},
 		&store.UserE2EE{UserID: a.userID, Mode: string(account.E2EEActive), Generation: 3, LogLength: 1, LogHead: head[:], Manifest: manifest,
 			ManifestVersion: 1, ResetTokenHash: e2ee.ResetTokenHash(a.key.ResetToken()), CreatedAt: 1, UpdatedAt: 1},
 		&store.UserE2EELog{UserID: a.userID, Entry: created.Entry, EntryHash: head[:], CreatedAt: 1},
