@@ -1812,8 +1812,8 @@ func TestEnsureDaemonWithOptionsDefersDiscoveredContentAddressedUpdate(t *testin
 	if h.host.sawCommand("kill -TERM") {
 		t.Fatal("active processes were interrupted without explicit permission")
 	}
-	if digest := h.host.digests[h.newBinary]; digest != h.newDigest {
-		t.Fatalf("candidate was not installed before deferral: %q", digest)
+	if len(h.host.uploads) != 0 {
+		t.Fatalf("a busy host was made to wait for uploads it cannot use: %v", h.host.uploads)
 	}
 	if digest := h.host.digests[h.oldBinary]; digest != h.oldDigest {
 		t.Fatalf("old executable was not preserved: %q", digest)

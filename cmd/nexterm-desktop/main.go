@@ -1,3 +1,4 @@
+//go:debug tracebacklabels=0
 package main
 
 import (
@@ -110,7 +111,7 @@ func run(args []string) int {
 		logger.Warn("previous instance is still running after restart wait", "pid", restartWaitPID, "timeout", restartWaitTimeout)
 	}
 	if capture := diagcapture.StartIfRequested(context.Background(), paths, logger, diagcapture.Info{Mode: "desktop", Args: args}, invocation.DebugCapture); capture != nil {
-		defer capture.Stop()
+		defer capture.StopWithin(captureStopTimeout)
 	}
 	assets, err := newDesktopAssets(invocation.WebRoot)
 	if err != nil {
@@ -180,7 +181,7 @@ func run(args []string) int {
 		fmt.Fprintln(os.Stderr, "nexterm-desktop:", applog.RedactText(err.Error()))
 		return showStartupError(paths, logger.FilePath(), err, logger.Logger, brandIcon)
 	}
-	service := &Service{app: production.Application, streams: streams, erase: erase}
+	service := &Service{app: production.Application, streams: streams, erase: erase, logger: logger.Logger}
 	assets = erase.guard(assets, service.ServiceShutdown)
 	appOptions := application.Options{
 		Name:        "NexTerm",
@@ -216,7 +217,7 @@ func run(args []string) int {
 	wailsApp = application.New(appOptions)
 	liveWork.Store(newBackgroundWork(production.Services.Sessions))
 	if production.Services.RemoteDesktop != nil {
-		registerRemoteDesktopStream(wailsApp, production.Services.RemoteDesktop, liveWork.Load())
+		registerRemoteDesktopStream(wailsApp, production.Services.RemoteDesktop, liveWork.Load(), &service.relays)
 	}
 	registerMobileLifecycle(wailsApp.Event, mobileLifecycleTargets(production.Services))
 	pprofServer, err := pprof.Start(logger.Logger, invocation.PprofAddr)
@@ -268,6 +269,10 @@ func run(args []string) int {
 	setWindowIconWhenReady(window, brandIcon, logger.Logger)
 	window.OnWindowEvent(wailsevents.Common.WindowFilesDropped, func(event *application.WindowEvent) {
 		emitFilesDropped(wailsApp, event)
+	})
+	// macOS only; WebKit loads the page again by itself. Windows logs this through Wails.
+	window.OnWindowEvent(wailsevents.Mac.WebViewWebContentProcessDidTerminate, func(*application.WindowEvent) {
+		logger.Warn("the web view process ended; the page is loaded again")
 	})
 	streams.SetWindow(window)
 	setupTray(wailsApp, window, brandIcon, production.Services.Store, logger.Logger)

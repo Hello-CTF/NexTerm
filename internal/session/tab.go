@@ -1961,7 +1961,11 @@ func (m *Manager) Resize(ctx context.Context, tabID, client string, cols, rows u
 	if err != nil {
 		return mapGridError(err)
 	}
-	if err := mapGridError(grid.Wait(ctx, revision)); err != nil {
+	if err := mapGridError(grid.Wait(ctx, revision)); errors.Is(err, ErrStaleGeneration) {
+		// Hidden, taken over or reconnected meanwhile: the grid keeps the
+		// wanted size and applies it when it is due.
+		return nil
+	} else if err != nil {
 		return err
 	}
 	m.transcriptResize(ctx, tab, cols, rows)
@@ -2517,6 +2521,9 @@ func logPumpThroughput(
 				return
 			}
 			b, c := bytes.Load(), chunks.Load()
+			if c == lastChunks {
+				continue // a quiet terminal; the next line covers the time since the last one
+			}
 			logger.Debug("tab output throughput", "session", sessionID, "tab", tabID,
 				"bytes", b-lastBytes, "chunks", c-lastChunks, "interval_ms", pumpThroughputEvery.Milliseconds())
 			lastBytes, lastChunks = b, c
@@ -2670,6 +2677,8 @@ func (m *Manager) runPump(ctx context.Context, tab *Tab, channel *channelHandle,
 	}
 	if shouldReconnect {
 		if durableFault {
+			m.logger.Info("persistent terminal stream ended without an exit; reconnecting the session",
+				"session", tab.session.ID, "tab", tab.ID, "readError", readErr, "waitError", waitErr)
 			if err := m.startReconnectImmediate(tab.session.ID, generation); err != nil &&
 				!errors.Is(err, ErrStaleGeneration) && !errors.Is(err, ErrSessionClosed) {
 				m.logger.Warn("durable terminal stream failed and reconnect could not start; closing the transport",
@@ -2703,6 +2712,9 @@ func (m *Manager) runPump(ctx context.Context, tab *Tab, channel *channelHandle,
 		tab.exitConfirmed = hasExitCode || durableTab && !durableFault
 		durableEnded = durableTab && tab.exitConfirmed
 		if tab.channel == channel {
+			if tab.channel != nil {
+				tab.channel.abandon()
+			}
 			tab.channel = nil
 		}
 		if tab.grid != nil {

@@ -8,6 +8,10 @@ import { useUi } from "../../app/store";
 
 export const PROBE_WINDOW_MS = 5000;
 const LAG_TICK_MS = 100;
+// Frames are sampled for this long at the start of each window. Asking for every frame would keep the page rendering all
+// the time, and the recording would mostly measure itself.
+export const FRAME_SAMPLE_MS = 1000;
+const PAGE_KEY = "nexterm.probe.page";
 const MAX_FAILURES = 3;
 const TOP = 8;
 
@@ -35,6 +39,8 @@ export interface WindowExtras {
   xterms?: number;
   animations?: number;
   heapUsedMB?: number;
+  /** Whether this web view reports long tasks at all. */
+  longTasks?: boolean;
 }
 
 // WindowStats accumulates one window of observations and turns them into a report.
@@ -42,7 +48,7 @@ export class WindowStats {
   private lags: number[] = [];
   private frames = 0;
   private maxFrameGap = 0;
-  private lastFrame: number | null = null;
+  private frameMs = 0;
   private mutations = 0;
   private churn = new Map<string, number>();
   private ipc = new Map<string, number>();
@@ -65,15 +71,11 @@ export class WindowStats {
     if (!focused) this.unfocusedMs += elapsedMs;
   }
 
-  noteFrame(timestamp: number): void {
-    this.frames += 1;
-    if (this.lastFrame !== null) this.maxFrameGap = Math.max(this.maxFrameGap, timestamp - this.lastFrame);
-    this.lastFrame = timestamp;
-  }
-
-  // A hidden page produces no frames; do not report the gap across the hidden period.
-  resetFrameClock(): void {
-    this.lastFrame = null;
+  // noteFrames adds one finished sample: how many frames came in that time and the longest wait for one.
+  noteFrames(count: number, sampledMs: number, maxGapMs: number): void {
+    this.frames += count;
+    this.frameMs += sampledMs;
+    this.maxFrameGap = Math.max(this.maxFrameGap, maxGapMs);
   }
 
   noteMutations(count: number, label?: string): void {
@@ -101,25 +103,31 @@ export class WindowStats {
 
   // snapshot returns the window as a report and starts a fresh window.
   snapshot(extras: WindowExtras): FrontendPerfReport {
-    const seconds = Math.max(extras.windowMs, 1) / 1000;
     const report: FrontendPerfReport = {
       kind: "window",
       windowMs: Math.round(extras.windowMs),
-      lagMaxMs: round(this.lags.length ? Math.max(...this.lags) : 0),
-      lagP95Ms: round(percentile(this.lags, 95)),
-      fps: round(this.frames / seconds),
-      maxFrameGapMs: round(this.maxFrameGap),
       mutations: this.mutations,
       domChurn: topN(this.churn),
       ipc: topN(this.ipc),
       events: topN(this.events),
       storeSets: this.storeSets,
       storeKeys: topN(this.storeKeys),
-      longTasks: this.longTasks,
-      longTaskMsMax: round(this.longTaskMax),
       // A window spent mostly hidden or unfocused is marked so timer clamping is not read as foreground jank.
       hidden: extras.hidden || this.hiddenMs * 2 >= extras.windowMs,
     };
+    // Lag and frames mean nothing in the background, and WebKit reports no long tasks: leave out what was not measured.
+    if (this.lags.length > 0) {
+      report.lagMaxMs = round(Math.max(...this.lags));
+      report.lagP95Ms = round(percentile(this.lags, 95));
+    }
+    if (this.frameMs > 0) {
+      report.fps = round((this.frames * 1000) / this.frameMs);
+      report.maxFrameGapMs = round(this.maxFrameGap);
+    }
+    if (extras.longTasks) {
+      report.longTasks = this.longTasks;
+      report.longTaskMsMax = round(this.longTaskMax);
+    }
     if (extras.focused !== undefined) report.focused = extras.focused && this.unfocusedMs * 2 < extras.windowMs;
     if (extras.domNodes !== undefined) report.domNodes = extras.domNodes;
     if (extras.xterms !== undefined) report.xterms = extras.xterms;
@@ -128,6 +136,7 @@ export class WindowStats {
     this.lags = [];
     this.frames = 0;
     this.maxFrameGap = 0;
+    this.frameMs = 0;
     this.mutations = 0;
     this.churn = new Map();
     this.ipc = new Map();
@@ -187,6 +196,34 @@ export interface ProbeEnv {
   observeMutations: (onRecords: (records: MutationRecord[]) => void) => (() => void) | null;
   observeLongTasks: (onTask: (ms: number) => void) => (() => void) | null;
   subscribeStore: (onSet: (changedKeys: string[]) => void) => () => void;
+  /** How this page came to be loaded, and how the one before it ended. */
+  pageStart: () => Pick<FrontendPerfReport, "navigation" | "previousPage">;
+  onPageHide: (callback: () => void) => () => void;
+}
+
+// The page before this one leaves "open" behind when it did not get to say goodbye: its process ended or was ended.
+function pageStart(): Pick<FrontendPerfReport, "navigation" | "previousPage"> {
+  const entry = performance.getEntriesByType?.("navigation")[0] as PerformanceNavigationTiming | undefined;
+  try {
+    const before = window.sessionStorage.getItem(PAGE_KEY);
+    window.sessionStorage.setItem(PAGE_KEY, "open");
+    return { navigation: entry?.type, previousPage: before === null ? "none" : before === "closed" ? "closed" : "lost" };
+  } catch {
+    return { navigation: entry?.type };
+  }
+}
+
+function onPageHide(callback: () => void): () => void {
+  window.addEventListener("pagehide", callback);
+  return () => window.removeEventListener("pagehide", callback);
+}
+
+function markPageClosed(): void {
+  try {
+    window.sessionStorage.setItem(PAGE_KEY, "closed");
+  } catch {
+    // Without storage the next page reports nothing about this one.
+  }
 }
 
 function browserEnv(): ProbeEnv {
@@ -231,6 +268,8 @@ function browserEnv(): ProbeEnv {
         }
         onSet(changed);
       }),
+    pageStart,
+    onPageHide,
   };
 }
 
@@ -263,7 +302,8 @@ export function startFrontendProbe(overrides: Partial<ProbeEnv> = {}): () => voi
   };
 
   const view = env.viewport();
-  send({ kind: "start", agent: shortAgent(env.userAgent()), viewWidth: view.width, viewHeight: view.height });
+  send({ kind: "start", agent: shortAgent(env.userAgent()), viewWidth: view.width, viewHeight: view.height, ...env.pageStart() });
+  cleanup.push(env.onPageHide(markPageClosed));
 
   setProbeSinks(
     (name) => {
@@ -289,13 +329,40 @@ export function startFrontendProbe(overrides: Partial<ProbeEnv> = {}): () => voi
   cleanup.push(() => clearInterval(lagTimer));
 
   let frameId = 0;
-  const onFrame = (timestamp: number) => {
-    if (stopped) return;
-    if (env.hidden() || !isFocused()) stats.resetFrameClock();
-    else stats.noteFrame(timestamp);
+  let sampleStart: number | null = null;
+  let sampleFrames = 0;
+  let sampleGap = 0;
+  let lastFrame = 0;
+  const foreground = () => !env.hidden() && isFocused();
+  const endSample = (now: number) => {
+    if (sampleStart === null) return;
+    // A page that stands still delivers no frames, so the wait for the next one counts too.
+    if (foreground()) stats.noteFrames(sampleFrames, now - sampleStart, Math.max(sampleGap, now - lastFrame));
+    sampleStart = null;
+    env.cancelFrame(frameId);
+  };
+  const onFrame = () => {
+    if (stopped || sampleStart === null) return;
+    const now = env.now();
+    if (!foreground()) {
+      sampleStart = null; // hidden halfway: this window has no frame rate
+      return;
+    }
+    sampleFrames += 1;
+    sampleGap = Math.max(sampleGap, now - lastFrame);
+    lastFrame = now;
+    if (now - sampleStart >= FRAME_SAMPLE_MS) endSample(now);
+    else frameId = env.requestFrame(onFrame);
+  };
+  const startSample = () => {
+    if (!foreground()) return;
+    sampleStart = env.now();
+    lastFrame = sampleStart;
+    sampleFrames = 0;
+    sampleGap = 0;
     frameId = env.requestFrame(onFrame);
   };
-  frameId = env.requestFrame(onFrame);
+  startSample();
   cleanup.push(() => env.cancelFrame(frameId));
 
   const stopMutations = env.observeMutations((records) => {
@@ -318,6 +385,7 @@ export function startFrontendProbe(overrides: Partial<ProbeEnv> = {}): () => voi
   let windowStart = env.now();
   const windowTimer = setInterval(() => {
     const now = env.now();
+    endSample(now); // still open when the page was too busy to draw
     send(
       stats.snapshot({
         windowMs: now - windowStart,
@@ -327,9 +395,11 @@ export function startFrontendProbe(overrides: Partial<ProbeEnv> = {}): () => voi
         xterms: env.xterms(),
         animations: env.animations(),
         heapUsedMB: env.heapUsedMB(),
+        longTasks: stopLongTasks !== null,
       }),
     );
     windowStart = now;
+    startSample();
   }, PROBE_WINDOW_MS);
   cleanup.push(() => clearInterval(windowTimer));
 

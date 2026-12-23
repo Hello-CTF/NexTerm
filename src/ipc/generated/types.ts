@@ -993,27 +993,29 @@ export type DiagnosticsCaptureDTO = {
 export type DiagnosticsFrontendReport = {
   kind: string;
   agent?: string;
+  navigation?: string;
+  previousPage?: string;
   viewWidth?: number;
   viewHeight?: number;
   windowMs?: number;
-  lagMaxMs?: number;
-  lagP95Ms?: number;
-  fps?: number;
-  maxFrameGapMs?: number;
+  lagMaxMs?: number | null;
+  lagP95Ms?: number | null;
+  fps?: number | null;
+  maxFrameGapMs?: number | null;
   mutations?: number;
   domChurn?: DiagnosticsNamedValue[];
-  animations?: number;
+  animations?: number | null;
   ipc?: DiagnosticsNamedValue[];
   events?: DiagnosticsNamedValue[];
   storeSets?: number;
   storeKeys?: DiagnosticsNamedValue[];
-  domNodes?: number;
-  xterms?: number;
-  hidden?: boolean;
-  focused?: boolean;
-  longTasks?: number;
-  longTaskMsMax?: number;
-  heapUsedMB?: number;
+  domNodes?: number | null;
+  xterms?: number | null;
+  hidden?: boolean | null;
+  focused?: boolean | null;
+  longTasks?: number | null;
+  longTaskMsMax?: number | null;
+  heapUsedMB?: number | null;
 };
 
 export type DiagnosticsNamedValue = {
@@ -1023,10 +1025,23 @@ export type DiagnosticsNamedValue = {
 
 export type DiagnosticsPackDTO = {
   path: string;
+  recording: boolean;
+  untilMs: number;
+  namesMissing?: boolean;
+};
+
+export type DiagnosticsPackRequest = {
+  path: string;
+  withoutNames?: boolean;
 };
 
 export type DiagnosticsPathRequest = {
   path: string;
+};
+
+export type DiagnosticsSaveRequest = {
+  path: string;
+  target: string;
 };
 
 export type DiagnosticsStatusDTO = {
@@ -3725,6 +3740,8 @@ export type RemoteFleetServiceState = {
   active: boolean;
   last_reconcile_at?: number;
   last_error?: string;
+  full_disk_access?: string;
+  executable?: string;
 };
 
 export type RemoteHostShare = {

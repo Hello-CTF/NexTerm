@@ -17,6 +17,7 @@ import "@xterm/xterm/css/xterm.css";
 import "./terminalLinks.css";
 
 import { channelIdOf, createBinaryChannel, disposeChannel, onChannelReopen, sendChannelInput } from "../../ipc/events";
+import { tabIsClosing } from "../../ipc/closingTabs";
 import { WEB, clientId } from "../../ipc/env";
 import { assetApi, call, dockerApi, terminalApi } from "../../ipc/commands";
 import { describeError } from "../../ui/errorText";
@@ -1571,6 +1572,8 @@ export function XtermView(props: XtermViewProps) {
     const reattachOnReopen = () => {
       const id = kernelTabId;
       if (disposed || !id || reattaching) return;
+      // The stream ended because the tab is being closed; a close that fails calls this again.
+      if (tabIsClosing(id, reattachOnReopen)) return;
       // Transport reopen and a drained FIFO share this entry point. An
       // outstanding detach must settle first, even if the transport has
       // already reopened, or it could remove the replacement subscription.

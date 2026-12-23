@@ -687,7 +687,19 @@
       "channel": false,
       "stream": "none"
     },
+    "diagnostics_save_archive": {
+      "scope": "diagnostics",
+      "nested": false,
+      "channel": false,
+      "stream": "none"
+    },
     "diagnostics_status": {
+      "scope": "diagnostics",
+      "nested": false,
+      "channel": false,
+      "stream": "none"
+    },
+    "diagnostics_stop": {
       "scope": "diagnostics",
       "nested": false,
       "channel": false,

@@ -66,12 +66,14 @@ const wasm = vi.hoisted(() => {
   const DeviceEvent = {
     unicodePressed: (unicode: string) => `down:${unicode}`,
     unicodeReleased: (unicode: string) => `up:${unicode}`,
+    wheelRotations: (vertical: boolean, amount: number, unit: number) => `wheel:${vertical ? "y" : "x"}:${amount}:${unit}`,
   };
   const state = {
     remoteCallback: null as ((data: ClipboardData) => void) | null,
     pastes: [] as ClipboardData[],
     inputs: [] as InputTransaction[],
     applyInputs: true,
+    lockKeys: [] as boolean[][],
     // Extensions the client invoked on the running session.
     invoked: [] as unknown[],
     ClipboardData,
@@ -95,6 +97,7 @@ const wasm = vi.hoisted(() => {
           state.pastes.push(data);
         },
         ...(state.applyInputs ? { applyInputs: (transaction: InputTransaction) => state.inputs.push(transaction) } : {}),
+        synchronizeLockKeys: (...states: boolean[]) => state.lockKeys.push(states),
         invokeExtension: (ext: unknown) => state.invoked.push(ext),
       };
     }
@@ -145,6 +148,7 @@ vi.mock("@devolutions/iron-remote-desktop-rdp", () => ({
 
 import { RdpClient } from "../../features/remote/RdpClient";
 import { classifyFailure } from "../../features/remote/connectFlow";
+import { acquireThumbnailDemand, resetRemoteStatusForTest } from "../../features/remote/remoteStatus";
 import { RemoteEngineError, type ClientCallbacks, type ClientOptions } from "../../features/remote/remoteTypes";
 
 interface Scenario {
@@ -740,7 +744,7 @@ describe("RdpClient input", () => {
     expect(calls("withExtension")).not.toContainEqual({ gfxH264: true });
   });
 
-  describe("display updates follow the page visibility", () => {
+  describe("display updates follow what is on screen", () => {
     let visibility: DocumentVisibilityState = "visible";
     const setVisibility = (state: DocumentVisibilityState) => {
       visibility = state;
@@ -760,7 +764,10 @@ describe("RdpClient input", () => {
     });
     afterEach(() => {
       for (const client of clients.splice(0)) client.disconnect();
+      resetRemoteStatusForTest();
     });
+    const off = { displayUpdates: false };
+    const on = { displayUpdates: true };
 
     it("stops them while the page is hidden and resumes them once, when it is shown", async () => {
       await connectedClient();
@@ -780,6 +787,129 @@ describe("RdpClient input", () => {
     it("no longer reaches the session after a disconnect", async () => {
       const client = await connectedClient();
       client.disconnect();
+      setVisibility("hidden");
+      expect(wasm.state.invoked).toEqual([]);
+    });
+
+    it("stops them for a tab in the background after a short delay, and resumes at once when it is shown", async () => {
+      vi.useFakeTimers();
+      const client = await connectedClient();
+      client.setForeground(false);
+      vi.advanceTimersByTime(500);
+      expect(wasm.state.invoked).toEqual([]);
+      vi.advanceTimersByTime(2000);
+      expect(wasm.state.invoked).toEqual([off]);
+      client.setForeground(true);
+      expect(wasm.state.invoked).toEqual([off, on]);
+    });
+
+    it("sends nothing for a quick switch away and back", async () => {
+      vi.useFakeTimers();
+      const client = await connectedClient();
+      client.setForeground(false);
+      vi.advanceTimersByTime(500);
+      client.setForeground(true);
+      vi.advanceTimersByTime(5000);
+      expect(wasm.state.invoked).toEqual([]);
+    });
+
+    it("counts the delay from the moment the tab left the screen, however often it is told so", async () => {
+      vi.useFakeTimers();
+      const client = await connectedClient();
+      for (let step = 0; step < 5; step += 1) {
+        client.setForeground(false);
+        vi.advanceTimersByTime(500);
+      }
+      expect(wasm.state.invoked).toEqual([off]);
+    });
+
+    it("resumes them in the background while the overview wants pictures, until the last one asking is gone", async () => {
+      vi.useFakeTimers();
+      const client = await connectedClient();
+      client.setForeground(false);
+      vi.advanceTimersByTime(2500);
+      const first = acquireThumbnailDemand();
+      expect(wasm.state.invoked).toEqual([off, on]);
+      const second = acquireThumbnailDemand();
+      first();
+      vi.advanceTimersByTime(5000);
+      expect(wasm.state.invoked).toEqual([off, on]);
+      second();
+      expect(wasm.state.invoked).toEqual([off, on]);
+      vi.advanceTimersByTime(2500);
+      expect(wasm.state.invoked).toEqual([off, on, off]);
+    });
+
+    it("sends nothing when the overview closes onto the tab", async () => {
+      vi.useFakeTimers();
+      const client = await connectedClient();
+      const release = acquireThumbnailDemand();
+      client.setForeground(false);
+      vi.advanceTimersByTime(5000);
+      release();
+      client.setForeground(true);
+      vi.advanceTimersByTime(5000);
+      expect(wasm.state.invoked).toEqual([]);
+    });
+
+    it("keeps them stopped in a hidden page, whatever is in front or wanted, and in a background tab once it is shown", async () => {
+      vi.useFakeTimers();
+      const client = await connectedClient();
+      client.setForeground(false);
+      setVisibility("hidden");
+      expect(wasm.state.invoked).toEqual([off]);
+      const release = acquireThumbnailDemand();
+      client.setForeground(true);
+      client.setForeground(false);
+      release();
+      setVisibility("visible");
+      vi.advanceTimersByTime(5000);
+      expect(wasm.state.invoked).toEqual([off]);
+    });
+
+    it("gives a session that comes up in a background tab time for a first picture, then stops it", async () => {
+      vi.useFakeTimers();
+      connectThroughModule();
+      const cb = callbacks();
+      const client = new RdpClient(stage, options(), cb);
+      clients.push(client);
+      client.setForeground(false);
+      await client.connect();
+      // Connected without waiting for a picture.
+      expect(cb.onConnected).toHaveBeenCalledTimes(1);
+      expect(wasm.state.invoked).toEqual([]);
+      vi.advanceTimersByTime(2500);
+      expect(wasm.state.invoked).toEqual([off]);
+    });
+
+    it("drops a waiting stop when the client disconnects", async () => {
+      vi.useFakeTimers();
+      const client = await connectedClient();
+      client.setForeground(false);
+      expect(vi.getTimerCount()).toBe(1);
+      client.disconnect();
+      expect(vi.getTimerCount()).toBe(0);
+      acquireThumbnailDemand();
+      expect(wasm.state.invoked).toEqual([]);
+    });
+
+    it("drops a waiting stop when the session ends by itself", async () => {
+      vi.useFakeTimers();
+      connectThroughModule();
+      const build = scenario.connect;
+      let end = (_info: { reason: () => string }) => undefined as void;
+      scenario.connect = async () => {
+        await build();
+        return { run: () => new Promise((resolve) => (end = resolve)) };
+      };
+      const { client, cb } = await connected();
+      clients.push(client);
+      client.setForeground(false);
+      expect(vi.getTimerCount()).toBe(1);
+      end({ reason: () => "bye" });
+      await flushMutations();
+      expect(cb.onDisconnected).toHaveBeenCalledTimes(1);
+      expect(vi.getTimerCount()).toBe(0);
       setVisibility("hidden");
       expect(wasm.state.invoked).toEqual([]);
     });
@@ -1099,6 +1229,61 @@ describe("RdpClient clipboard", () => {
     client.setViewOnly(true);
     expect(await client.sendClipboard()).toEqual({ status: "refused" });
     expect(wasm.state.pastes).toEqual([]);
+  });
+});
+
+describe("RdpClient wheel and read-only input", () => {
+  const scroll = (init: WheelEventInit) => {
+    const event = new WheelEvent("wheel", { bubbles: true, cancelable: true, composed: true, ...init });
+    scenario.canvas.dispatchEvent(event);
+    return event;
+  };
+  const sent = () => wasm.state.inputs.map((transaction) => transaction.events);
+
+  it("adds small trackpad distances up to whole notches, one per event, and keeps them from the component", async () => {
+    connectThroughModule();
+    await connected();
+    const component = vi.fn();
+    scenario.canvas.addEventListener("wheel", component);
+    scroll({ deltaY: 40 });
+    wasm.state.inputs = [];
+    for (let i = 0; i < 3; i += 1) scroll({ deltaY: 10 });
+    expect(sent()).toEqual([]);
+    expect(scroll({ deltaY: 10 }).defaultPrevented).toBe(true);
+    expect(sent()).toEqual([["wheel:y:-120:0"]]);
+    scroll({ deltaY: -80 });
+    expect(sent().slice(1)).toEqual([["wheel:y:120:0"], ["wheel:y:120:0"]]);
+    expect(component).not.toHaveBeenCalled();
+  });
+
+  it("scrolls right for a move to the right", async () => {
+    connectThroughModule();
+    await connected();
+    scroll({ deltaX: 40, deltaY: 2 });
+    expect(sent()).toEqual([["wheel:x:120:0"]]);
+  });
+
+  it("lets no input of the component through in read-only mode", async () => {
+    let session: { applyInputs(transaction: unknown): void; synchronizeLockKeys(...states: boolean[]): void } | null = null;
+    wasm.state.lockKeys = [];
+    wasm.state.inputs = [];
+    scenario.connect = async () => {
+      const element = document.querySelector("iron-remote-desktop") as HTMLElement & { module: { SessionBuilder: new () => { connect(): Promise<unknown> } } };
+      session = (await new element.module.SessionBuilder().connect()) as typeof session;
+      return { run: () => new Promise(() => undefined) };
+    };
+    const { client } = await connected();
+    client.setViewOnly(true);
+    session!.applyInputs(new wasm.Backend.InputTransaction());
+    session!.synchronizeLockKeys(false, true, false, false);
+    expect(scroll({ deltaY: 400 }).defaultPrevented).toBe(true);
+    expect(sent()).toEqual([]);
+    expect(wasm.state.lockKeys).toEqual([]);
+    client.setViewOnly(false);
+    session!.synchronizeLockKeys(false, true, false, false);
+    expect(wasm.state.lockKeys).toEqual([[false, true, false, false]]);
+    session!.applyInputs(new wasm.Backend.InputTransaction());
+    expect(sent()).toHaveLength(1);
   });
 });
 

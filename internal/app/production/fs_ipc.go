@@ -565,7 +565,7 @@ func registerFSCommandsWithAssets(dispatcher *ipc.Dispatcher, sessions *session.
 				if !ok {
 					return result, nil
 				}
-				roots, err := provider.Roots(ctx)
+				roots, err := awaitHost(ctx, filesystem, false, provider.Roots)
 				if errors.Is(err, base.ErrUnsupported) {
 					return result, nil
 				}
@@ -592,7 +592,9 @@ func registerFSCommandsWithAssets(dispatcher *ipc.Dispatcher, sessions *session.
 				if err != nil {
 					return nil, fsIPCError(kind, err)
 				}
-				entries, err := filesystem.List(ctx, input.Path)
+				entries, err := awaitHost(ctx, filesystem, false, func(ctx context.Context) ([]base.FileEntry, error) {
+					return filesystem.List(ctx, input.Path)
+				})
 				result := make([]fsEntryDTO, len(entries))
 				for index, entry := range entries {
 					result[index] = productionFSEntry(entry)
@@ -667,14 +669,18 @@ func registerFSCommandsWithAssets(dispatcher *ipc.Dispatcher, sessions *session.
 				if err != nil {
 					return nil, fsIPCError(kind, err)
 				}
-				return nil, createFileIPCError(kind, createFile(ctx, filesystem, input.Path))
+				return nil, createFileIPCError(kind, awaitChange(ctx, filesystem, func(ctx context.Context) error {
+					return createFile(ctx, filesystem, input.Path)
+				}))
 			})
 		},
 		func() error {
 			return ipc.Register(dispatcher, "fs_mkdir", func(ctx context.Context, _ *ipc.Call, input fsRequest) (any, error) {
 				filesystem, kind, err := filesystem(ctx, input.SessionID)
 				if err == nil {
-					err = fslocal.EnsureRemoteDir(ctx, filesystem, input.Path)
+					err = awaitChange(ctx, filesystem, func(ctx context.Context) error {
+						return fslocal.EnsureRemoteDir(ctx, filesystem, input.Path)
+					})
 				}
 				return nil, fsIPCError(kind, err)
 			})
@@ -695,14 +701,18 @@ func registerFSCommandsWithAssets(dispatcher *ipc.Dispatcher, sessions *session.
 						options = current
 					}
 				}
-				return nil, privateDirIPCError(kind, mkdirPrivate(ctx, filesystem, input.Path, privateDirParentForPath(options, input.Path)))
+				return nil, privateDirIPCError(kind, awaitChange(ctx, filesystem, func(ctx context.Context) error {
+					return mkdirPrivate(ctx, filesystem, input.Path, privateDirParentForPath(options, input.Path))
+				}))
 			})
 		},
 		func() error {
 			return ipc.Register(dispatcher, "fs_rename", func(ctx context.Context, _ *ipc.Call, input fsRequest) (any, error) {
 				filesystem, kind, err := filesystem(ctx, input.SessionID)
 				if err == nil {
-					err = filesystem.Rename(ctx, input.From, input.To)
+					err = awaitChange(ctx, filesystem, func(ctx context.Context) error {
+						return filesystem.Rename(ctx, input.From, input.To)
+					})
 				}
 				return nil, fsIPCError(kind, err)
 			})
@@ -710,8 +720,15 @@ func registerFSCommandsWithAssets(dispatcher *ipc.Dispatcher, sessions *session.
 		func() error {
 			return ipc.Register(dispatcher, "fs_delete", func(ctx context.Context, _ *ipc.Call, input fsRequest) (any, error) {
 				filesystem, kind, err := filesystem(ctx, input.SessionID)
-				if err == nil {
-					err = filesystem.Delete(ctx, input.Path, input.IsDir)
+				switch {
+				case err != nil:
+				case input.IsDir:
+					// Deleting a tree can rightly take minutes.
+					err = filesystem.Delete(ctx, input.Path, true)
+				default:
+					err = awaitChange(ctx, filesystem, func(ctx context.Context) error {
+						return filesystem.Delete(ctx, input.Path, false)
+					})
 				}
 				return nil, fsIPCError(kind, err)
 			})
@@ -720,7 +737,9 @@ func registerFSCommandsWithAssets(dispatcher *ipc.Dispatcher, sessions *session.
 			return ipc.Register(dispatcher, "fs_chmod", func(ctx context.Context, _ *ipc.Call, input fsRequest) (any, error) {
 				filesystem, kind, err := filesystem(ctx, input.SessionID)
 				if err == nil {
-					err = filesystem.Chmod(ctx, input.Path, fs.FileMode(input.Mode))
+					err = awaitChange(ctx, filesystem, func(ctx context.Context) error {
+						return filesystem.Chmod(ctx, input.Path, fs.FileMode(input.Mode))
+					})
 				}
 				return nil, fsIPCError(kind, err)
 			})
@@ -902,6 +921,36 @@ func registerFSCommandsWithAssets(dispatcher *ipc.Dispatcher, sessions *session.
 	return nil
 }
 
+// How long a listing or a single change waits for the file service. SFTP and WinRM report no progress while a large
+// directory arrives, so their limit only catches a host that stopped answering.
+var (
+	fsAnswerTimeout     = 45 * time.Second
+	fsSlowAnswerTimeout = 3 * time.Minute
+)
+
+// awaitHost runs one short file request and gives up with a *base.NoAnswerError when the host does not answer, or with
+// ctx's error as soon as the caller gives up, even where the request itself cannot be interrupted.
+func awaitHost[T any](ctx context.Context, filesystem base.FileSystem, change bool, request func(context.Context) (T, error)) (T, error) {
+	limit := fsSlowAnswerTimeout
+	if reporter, ok := filesystem.(base.FileChannelReporter); ok {
+		switch reporter.FileChannel() {
+		case base.FileChannelDevice, base.FileChannelHelper, base.FileChannelLocal:
+			if !change {
+				// These lookups give up by themselves once nothing advances; a long listing may take longer than any
+				// fixed limit.
+				return request(ctx)
+			}
+			limit = fsAnswerTimeout
+		}
+	}
+	return base.AwaitAnswer(ctx, limit, change, func(ctx context.Context, _ func()) (T, error) { return request(ctx) })
+}
+
+func awaitChange(ctx context.Context, filesystem base.FileSystem, request func(context.Context) error) error {
+	_, err := awaitHost(ctx, filesystem, true, func(ctx context.Context) (struct{}, error) { return struct{}{}, request(ctx) })
+	return err
+}
+
 // createFile creates an empty file only through a backend that can refuse an existing path atomically; a plain write
 // would truncate whatever is already there.
 func createFile(ctx context.Context, filesystem base.FileSystem, path string) error {
@@ -927,6 +976,14 @@ func fsIPCError(transportKind string, err error) error {
 	}
 	if errors.Is(err, context.Canceled) {
 		return ipc.WrapError(ipc.Code("cancelled"), msg.T("The file transfer was canceled"), err)
+	}
+	var noAnswer *base.NoAnswerError
+	if errors.As(err, &noAnswer) {
+		text := msg.T("The host did not answer in time. Refresh to try again. On a Mac, a permission prompt may be waiting on its screen, or NexTerm may need Full Disk Access there; a network drive that is not reachable can also cause this")
+		if noAnswer.Change {
+			text = msg.T("The host did not answer in time. The change may still take effect there; refresh to check before you try again")
+		}
+		return ipc.WrapError(ipc.CodeTimeout, text, err).WithDetail(map[string]any{"resource": "path", "reason": "no_answer"})
 	}
 	if errors.Is(err, base.ErrTransferTooLarge) {
 		return ipc.WrapError(ipc.CodeIO, base.ErrTransferTooLarge.Error(), err).WithDetail(map[string]any{

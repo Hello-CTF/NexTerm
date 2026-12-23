@@ -211,6 +211,7 @@ func (m *hostShareIPC) Open(ctx context.Context, call *ipc.Call, deviceID, strea
 	m.mu.Unlock()
 	keep = true
 	go m.run(proxy)
+	ipc.OnPageReplaced(stream, func() { _ = m.Close(streamID) })
 	return nil
 }
 

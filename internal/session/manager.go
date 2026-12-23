@@ -99,6 +99,8 @@ type Manager struct {
 	slowConsumerGrace time.Duration
 	// helperUpdateRecheckEvery paces runHelperUpdateRecheck; tests shorten it.
 	helperUpdateRecheckEvery time.Duration
+	// helperCleanupWait bounds the wait for a canceled helper deployment before its connection closes.
+	helperCleanupWait time.Duration
 
 	ctx           context.Context
 	cancel        context.CancelFunc
@@ -152,6 +154,7 @@ func NewManager(config Config) *Manager {
 		livenessClock:            systemLivenessClock{},
 		defaultReplay:            config.DefaultReplay,
 		helperUpdateRecheckEvery: helperUpdateRecheckInterval,
+		helperCleanupWait:        defaultHelperCleanupWait,
 		openAccess:               config.OpenAccess,
 		ctx:                      ctx,
 		cancel:                   cancel,
@@ -388,6 +391,10 @@ func (m *Manager) Connect(ctx context.Context, asset Asset) (*Session, error) {
 			if status == StatusConnected && transport != nil && transport.IsAlive() {
 				if err := ipc.CheckAccountSession(ctx); err != nil {
 					return nil, err
+				}
+				if !m.keepSession(existing) {
+					// A release ended the session after its state was read.
+					return m.Connect(ctx, asset)
 				}
 				return existing, nil
 			}
@@ -866,7 +873,7 @@ func (m *Manager) disconnectIf(id string, guard func(*Session) bool) (bool, erro
 		// A failed close is surfaced instead of swallowed: the session still
 		// completes the disconnect transition, but the caller (IPC, sweeps,
 		// account cleanup) sees the real close result.
-		closeErr = errors.Join(closeErr, transport.Close())
+		closeErr = errors.Join(closeErr, m.closeTransport(transport))
 	}
 	m.emit(context.Background(), TopicSessionStatus, disconnectedEvent)
 	m.transcriptEnded(session)
@@ -903,7 +910,9 @@ func (m *Manager) sessionInUse(id string) bool {
 // also stays while it has any terminal tab, including terminals moved to the background, or while its host holds
 // persistent terminals, which the connection keeps monitored. Without keepDurable it only stays while some client is
 // attached to one of its terminals; background persistent terminals keep running on the host and are listed again by
-// the next connection. It reports whether the session was released.
+// the next connection. A keepDurable release that finds the terminal component being installed or updated lets that
+// finish and releases the session afterwards, unless the session is used again; without keepDurable the user asked to
+// disconnect, so the deployment is canceled. It reports whether the session was released.
 func (m *Manager) ReleaseIdleFor(ctx context.Context, id string, keepDurable bool) (bool, error) {
 	if _, err := m.SessionFor(ctx, id); err != nil {
 		return false, err
@@ -914,19 +923,43 @@ func (m *Manager) ReleaseIdleFor(ctx context.Context, id string, keepDurable boo
 	if session == nil {
 		return false, nil
 	}
+	return m.releaseIdle(ctx, session, keepDurable, nil)
+}
+
+// releaseIdle is ReleaseIdleFor after its authorization. request is nil for a new release and names the waiting one
+// when releaseAfterHelperRun continues it. A keepDurable release asks the host before it disconnects, so it stays
+// registered until then and gives up when the session was used again in between.
+func (m *Manager) releaseIdle(ctx context.Context, session *Session, keepDurable bool, request *releaseRequest) (bool, error) {
+	id := session.ID
 	session.mu.Lock()
+	if request == nil {
+		request = new(releaseRequest)
+		session.pendingRelease = request
+	} else if session.pendingRelease != request {
+		session.mu.Unlock()
+		return false, nil
+	}
 	kind, status, tabs, idleSince := session.asset.Kind, session.status, len(session.tabs), session.idleSince
+	transport := session.transport
 	session.mu.Unlock()
 	if !reconnectable(kind) || status != StatusConnected || m.sessionInUse(id) {
 		return false, nil
 	}
 	var guard func(*Session) bool
 	if keepDurable {
-		if tabs != 0 || idleSince.IsZero() || m.holdsDurable(ctx, session) {
+		if tabs != 0 || idleSince.IsZero() {
+			return false, nil
+		}
+		if running := transport.helperRun(); running != nil {
+			m.releaseAfterHelperRun(session, running, request)
+			return false, nil
+		}
+		if m.holdsDurable(ctx, session) {
 			return false, nil
 		}
 		guard = func(session *Session) bool {
-			return session.status == StatusConnected && len(session.tabs) == 0 && session.idleSince.Equal(idleSince)
+			return session.pendingRelease == request && session.status == StatusConnected && len(session.tabs) == 0 && session.durableOpening == 0 &&
+				session.idleSince.Equal(idleSince) && transport.helperRun() == nil
 		}
 	} else {
 		guard = func(session *Session) bool {
@@ -954,6 +987,89 @@ func (m *Manager) ReleaseIdleFor(ctx context.Context, id string, keepDurable boo
 	return true, err
 }
 
+// releaseRequest is one release that has not disconnected yet; its address tells requests apart, so it must not have size zero.
+type releaseRequest struct{ _ byte }
+
+// releaseAfterHelperRun releases session once running is closed, with every condition of a keepDurable release checked
+// again then. A session that was used meanwhile is kept.
+func (m *Manager) releaseAfterHelperRun(session *Session, running <-chan struct{}, request *releaseRequest) {
+	m.startGoroutine(func() {
+		select {
+		case <-running:
+		case <-m.ctx.Done():
+			return
+		}
+		if _, err := m.releaseIdle(m.ctx, session, true, request); err != nil {
+			m.logger.Warn("release after a helper deployment failed", "session", session.ID, "error", err)
+		}
+	})
+}
+
+// keepSession drops a release that has not disconnected yet, because the session is used again. It reports whether the
+// session is still connected.
+func (m *Manager) keepSession(session *Session) bool {
+	session.mu.Lock()
+	defer session.mu.Unlock()
+	session.pendingRelease = nil
+	return !session.closed && session.status == StatusConnected
+}
+
+// defaultHelperCleanupWait is how long a connection that is no longer wanted stays open for a canceled helper
+// deployment to remove its install lock and partial files from the host.
+const defaultHelperCleanupWait = 3 * time.Second
+
+// closeTransport closes a connection whose session context the caller has already canceled. While a helper deployment
+// still cleans up over a live connection, the close waits for it in the background and its error is only logged.
+func (m *Manager) closeTransport(transport *transportHandle) error {
+	running := transport.helperRun()
+	if running == nil || !transport.IsAlive() {
+		return transport.Close()
+	}
+	closeAfterCleanup := func() error {
+		timer := time.NewTimer(m.helperCleanupWait)
+		defer timer.Stop()
+		select {
+		case <-running:
+		case <-timer.C:
+			m.logger.Warn("helper deployment did not stop in time; its lock and partial files may stay on the host")
+		}
+		return transport.Close()
+	}
+	if m.startGoroutine(func() {
+		if err := closeAfterCleanup(); err != nil {
+			m.logger.Warn("close connection after canceled helper deployment failed", "error", err)
+		}
+	}) {
+		return nil
+	}
+	return closeAfterCleanup()
+}
+
+// awaitHelperCleanup gives the canceled helper deployments of all sessions together helperCleanupWait to clean up.
+func (m *Manager) awaitHelperCleanup() {
+	m.mu.Lock()
+	var running []<-chan struct{}
+	for _, session := range m.sessions {
+		session.mu.Lock()
+		if transport := session.transport; transport != nil && transport.IsAlive() {
+			if run := transport.helperRun(); run != nil {
+				running = append(running, run)
+			}
+		}
+		session.mu.Unlock()
+	}
+	m.mu.Unlock()
+	timer := time.NewTimer(m.helperCleanupWait)
+	defer timer.Stop()
+	for _, run := range running {
+		select {
+		case <-run:
+		case <-timer.C:
+			return
+		}
+	}
+}
+
 func (s *Session) detachChannelsLocked() []*channelHandle {
 	channels := make([]*channelHandle, 0, len(s.tabs))
 	for _, tab := range s.tabs {
@@ -963,6 +1079,7 @@ func (s *Session) detachChannelsLocked() []*channelHandle {
 			tab.cancelPump()
 		}
 		if tab.channel != nil {
+			tab.channel.abandon()
 			channels = append(channels, tab.channel)
 			tab.channel = nil
 		}
@@ -1108,7 +1225,8 @@ func (m *Manager) SweepIdle(ctx context.Context) error {
 		}
 		// A local session holds no network connection to give up, and it is not reconnectable: sweeping it would
 		// remove it and show an open "This device" workspace as disconnected.
-		if session.asset.Kind != KindLocal && session.status == StatusConnected && len(session.tabs) == 0 && !session.idleSince.IsZero() && now.Sub(session.idleSince) >= m.idleTimeout {
+		if session.asset.Kind != KindLocal && session.status == StatusConnected && len(session.tabs) == 0 && !session.idleSince.IsZero() && now.Sub(session.idleSince) >= m.idleTimeout &&
+			(session.transport == nil || session.transport.helperRun() == nil) {
 			candidates = append(candidates, candidate{id: session.ID, idle: session.idleSince, session: session})
 		}
 		session.mu.Unlock()
@@ -1209,6 +1327,7 @@ func (m *Manager) Close() error {
 	}
 	m.mu.Unlock()
 	m.cancel()
+	m.awaitHelperCleanup()
 	errs := make([]error, 0)
 	for _, id := range sessions {
 		if err := m.reap(id); err != nil {
@@ -1356,6 +1475,12 @@ func (m *Manager) emit(ctx context.Context, topic string, payload any) {
 	if topic == TopicTerminalExit {
 		if event, ok := payload.(ExitEvent); ok {
 			m.attentionExited(event)
+		}
+	}
+	if topic == TopicSessionStatus {
+		if event, ok := payload.(StatusEvent); ok {
+			m.logger.Debug("session status", "session", event.SessionID, "status", string(event.Status), "err_code", string(event.ErrorCode),
+				"attempt", event.Attempt, "liveness", string(event.Liveness), "version", event.Version, "error", event.Error)
 		}
 	}
 	ownerID, resourceID, closed := m.eventOwner(topic, payload)

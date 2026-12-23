@@ -5,6 +5,7 @@ import { drawThumbnail } from "../../features/remote/thumbnail";
 import {
   MAX_THUMBNAILS,
   acquireThumbnailDemand,
+  onThumbnailDemandChange,
   clearRemoteStatus,
   resetRemoteStatusForTest,
   setRemoteStatus,
@@ -135,5 +136,19 @@ describe("remote thumbnail store", () => {
     expect(thumbnailsWanted()).toBe(true);
     second();
     expect(thumbnailsWanted()).toBe(false);
+  });
+
+  it("tells listeners when the demand begins and ends, not in between", () => {
+    const seen: boolean[] = [];
+    const stop = onThumbnailDemandChange(() => seen.push(thumbnailsWanted()));
+    const first = acquireThumbnailDemand();
+    const second = acquireThumbnailDemand();
+    first();
+    expect(seen).toEqual([true]);
+    second();
+    expect(seen).toEqual([true, false]);
+    stop();
+    acquireThumbnailDemand()();
+    expect(seen).toEqual([true, false]);
   });
 });

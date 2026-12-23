@@ -668,6 +668,8 @@ func StageUploadLimited(ctx context.Context, host Host, target Target, source Up
 		return "", err
 	}
 	var staleCheckedAt time.Time
+	watch := installLockWatch{size: uploadSourceSize(source.Path)}
+	tookOver := false
 	for {
 		err = host.Mkdir(ctx, lock)
 		if err == nil {
@@ -676,6 +678,8 @@ func StageUploadLimited(ctx context.Context, host Host, target Target, source Up
 		if !errors.Is(err, fs.ErrExist) {
 			return "", transferError(TransferStagePrepare, lock, err)
 		}
+		// Another install won the lock that was released here: what is left on the host may be its work.
+		tookOver = false
 		exists, existsErr := host.Exists(ctx, lock)
 		if existsErr != nil {
 			return "", transferError(TransferStagePrepare, lock, existsErr)
@@ -686,23 +690,33 @@ func StageUploadLimited(ctx context.Context, host Host, target Target, source Up
 		// An install that lost its connection cannot remove its lock, which would then block every later install.
 		if time.Since(staleCheckedAt) >= installLockStaleCheckEvery {
 			staleCheckedAt = time.Now()
-			if releaseStaleInstallLock(ctx, host, target, paths.BinDir, lock) {
+			if releaseStaleInstallLock(ctx, host, target, paths.BinDir, lock) || watch.releaseInterrupted(ctx, host, target, paths.BinDir, lock, targetPath, source.Digest) {
+				tookOver = true
 				continue
 			}
 		}
 		select {
 		case <-ctx.Done():
 			return "", transferError(TransferStagePrepare, lock, context.Cause(ctx))
-		case <-time.After(50 * time.Millisecond):
+		case <-time.After(installLockPollEvery):
 		}
 	}
+	created := lockCreated(ctx, host, lock)
 	defer func() {
 		cleanupCtx, cancel := context.WithTimeout(context.Background(), probeTimeout)
 		defer cancel()
+		if now := lockCreated(cleanupCtx, host, lock); !created.IsZero() && !now.IsZero() && !now.Equal(created) {
+			// This install stood still for so long that another one took over; the lock is the other one's now.
+			return
+		}
 		if err := host.Delete(cleanupCtx, lock, true); err != nil && !errors.Is(err, fs.ErrNotExist) {
 			retErr = errors.Join(retErr, transferError(TransferStageCleanupLock, lock, err))
 		}
 	}()
+
+	if tookOver {
+		removeOrphanedPartials(ctx, host, target, paths.BinDir, source.Digest)
+	}
 
 	exists, err := host.Exists(ctx, targetPath)
 	if err != nil {
@@ -793,8 +807,16 @@ func StageUploadLimited(ctx context.Context, host Host, target Target, source Up
 const (
 	// installLockStaleAfter is how old an install lock must be before it is taken as left behind: longer than the
 	// upload timeout that bounds a live install.
-	installLockStaleAfter      = defaultUploadTimeout + 5*time.Minute
+	installLockStaleAfter = defaultUploadTimeout + 5*time.Minute
+	// installLockPollEvery paces the wait for another install; every round costs two remote calls.
+	installLockPollEvery = 500 * time.Millisecond
+)
+
+var (
 	installLockStaleCheckEvery = 30 * time.Second
+	// installLockQuietAfter is how long an unfinished upload may stand still before its install counts as
+	// interrupted: longer than the keepalive (3 x 30 s) needs to end a dead connection.
+	installLockQuietAfter = 3 * time.Minute
 )
 
 var errModTimeUnsupported = errors.New("host cannot report modification times")
@@ -807,6 +829,17 @@ func hostModTime(ctx context.Context, host any, path string) (time.Time, error) 
 		return time.Time{}, errModTimeUnsupported
 	}
 	return timed.ModTime(ctx, path)
+}
+
+// lockCreated tells one holder's lock from the next one's: nothing is ever written into the lock directory, and a lock
+// is taken over only minutes after its creation. The host's time is cut to seconds, which is what every host reports;
+// it is zero when the host cannot tell.
+func lockCreated(ctx context.Context, host Host, lock string) time.Time {
+	created, err := hostModTime(ctx, host, lock)
+	if err != nil {
+		return time.Time{}
+	}
+	return created.Truncate(time.Second)
 }
 
 // releaseStaleInstallLock removes an install lock older than installLockStaleAfter and reports whether it did. The
@@ -832,6 +865,90 @@ func releaseStaleInstallLock(ctx context.Context, host Host, target Target, binD
 	}
 	err = host.Delete(ctx, lock, true)
 	return err == nil || errors.Is(err, fs.ErrNotExist)
+}
+
+// installLockWatch notices an install whose connection was lost during the upload, long before its lock is old enough
+// for releaseStaleInstallLock. It compares what the host lists for the lock and the partial files with what it listed
+// earlier and measures the time between on this machine only, so no two clocks are compared.
+type installLockWatch struct {
+	size    int64 // of the uncompressed helper
+	listing string
+	since   time.Time
+}
+
+func uploadSourceSize(path string) int64 {
+	info, err := os.Stat(path)
+	if err != nil {
+		return 0
+	}
+	return info.Size()
+}
+
+func partialPattern(binDir, digest string) string {
+	return quoteShell(binDir+"/.nexterm-helper-"+strings.ToLower(digest)+".") + "*"
+}
+
+// releaseInterrupted removes the lock once nothing has changed for installLockQuietAfter while the upload is unfinished
+// or has not begun, and reports whether it did. A complete partial file is being verified, which changes nothing and
+// can take long, and with the helper installed its content may be hashed: both keep the lock. So does a Windows host,
+// where the listed size of a file that is still open lags behind; there only the age of the lock counts.
+func (w *installLockWatch) releaseInterrupted(ctx context.Context, host Host, target Target, binDir, lock, helper, digest string) bool {
+	if target.GOOS == "windows" || w.size <= 0 {
+		return false
+	}
+	// One line, because csh rejects a quoted string with a line break.
+	list := "LC_ALL=C ls -dlni " + quoteShell(lock) + " " + partialPattern(binDir, digest) + ` 2>/dev/null | tr "\n" "|"`
+	listing, _, err := host.Run(ctx, "sh -c "+quoteShell(list), probeTimeout)
+	if err != nil {
+		return false
+	}
+	listing = strings.TrimSpace(listing)
+	if listing != w.listing || w.since.IsZero() {
+		w.listing, w.since = listing, time.Now()
+		return false
+	}
+	if time.Since(w.since) < installLockQuietAfter || !interruptedListing(listing, lock, w.size) {
+		return false
+	}
+	// Another waiting install may have taken the lock over since: it is removed only if the listing is still the same.
+	remove := "if test -e " + quoteShell(helper) + "; then :; elif test \"$(" + list + ")\" = " + quoteShell(listing) + "; then rmdir " + quoteShell(lock) + " && echo removed; fi"
+	output, code, err := host.Run(ctx, "sh -c "+quoteShell(remove), probeTimeout)
+	return err == nil && code == 0 && strings.TrimSpace(output) == "removed"
+}
+
+// interruptedListing reports whether listing, the ls -dlni lines joined with "|", shows the lock and no partial file
+// that holds size bytes already.
+func interruptedListing(listing, lock string, size int64) bool {
+	if !strings.Contains(listing, " "+lock+"|") {
+		return false
+	}
+	for _, line := range strings.Split(listing, "|") {
+		if !strings.HasSuffix(line, ".partial") && !strings.HasSuffix(line, ".partial.gz") {
+			continue
+		}
+		fields := strings.Fields(line)
+		if len(fields) < 6 {
+			return false
+		}
+		// inode, mode, links, owner, group, size
+		length, err := strconv.ParseInt(fields[5], 10, 64)
+		if err != nil || length >= size {
+			return false
+		}
+	}
+	return true
+}
+
+// removeOrphanedPartials deletes what the install whose lock was taken over left behind. The caller holds the lock, so
+// no other install writes partial files of this digest. Leftovers only waste space: a failure is ignored.
+func removeOrphanedPartials(ctx context.Context, host Host, target Target, binDir, digest string) {
+	pattern := partialPattern(binDir, digest)
+	command := "sh -c " + quoteShell("rm -f -- "+pattern+".partial "+pattern+".partial.gz")
+	if target.GOOS == "windows" {
+		command = powerShellCommand("powershell.exe", "Get-ChildItem -LiteralPath "+quotePowerShell(binDir)+" -Force -File | Where-Object { $_.Name -like "+
+			quotePowerShell(".nexterm-helper-"+strings.ToLower(digest)+".*.partial.exe*")+" } | Remove-Item -Force -ErrorAction SilentlyContinue")
+	}
+	_, _, _ = host.Run(ctx, command, probeTimeout)
 }
 
 func ensureStageDirectory(ctx context.Context, host Host, directory string) error {

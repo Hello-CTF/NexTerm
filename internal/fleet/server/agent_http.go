@@ -12,7 +12,7 @@ import (
 // A disabled/reset-required owner also gets 403 but with code owner_unavailable, which current agents treat as temporary.
 func (s *Service) serveAgentSync(w http.ResponseWriter, r *http.Request) {
 	var request agent.SyncRequest
-	if err := decodeFleetJSON(w, r, &request); err != nil {
+	if err := decodeAgentJSON(w, r, &request); err != nil {
 		writeFleetFailure(w, err)
 		return
 	}
@@ -41,6 +41,8 @@ func (s *Service) serveAgentSync(w http.ResponseWriter, r *http.Request) {
 			Active:          request.ServiceState.Active,
 			LastReconcileAt: request.ServiceState.LastReconcileAt,
 			LastError:       request.ServiceState.LastError,
+			FullDiskAccess:  request.ServiceState.FullDiskAccess,
+			Executable:      request.ServiceState.Executable,
 		}); err != nil {
 			writeFleetFailure(w, err)
 			return

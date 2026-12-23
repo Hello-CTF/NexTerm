@@ -594,8 +594,9 @@ func productionModules(services ProductionServices) []Module {
 		return registerQRScanCommands(dispatcher, platformQRScan{})
 	}})
 	if services.dataDir != "" {
-		diagnostics := newDiagnosticsService(services.dataDir, services.desktop)
+		diagnostics := newDiagnosticsService(services.dataDir, services.desktop, services.stagedBlobs, services.Store)
 		modules = append(modules, Module{Name: "diagnostics", RegisterCommands: func(dispatcher *ipc.Dispatcher) error {
+			nameRunningCapture(services.Store)
 			return registerDiagnosticsCommands(dispatcher, diagnostics)
 		}})
 	}

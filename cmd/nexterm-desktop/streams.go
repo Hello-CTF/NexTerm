@@ -46,6 +46,11 @@ type desktopStreamFactory struct {
 	// closing is closed once by Close so senders already blocked in a window
 	// dispatch can return.
 	closing chan struct{}
+	pages   map[uint]string
+	// epochs holds the window of every page that opened a channel or announced itself and was not replaced.
+	epochs map[string]uint
+	// replaced holds the epochs of the pages that a newer page took the place of.
+	replaced map[string]bool
 }
 
 type desktopStream struct {
@@ -61,12 +66,21 @@ type desktopStream struct {
 	dispatchStopOnce sync.Once
 	closed           atomic.Bool
 	closeEventSent   atomic.Bool
+
+	epoch        string
+	pageReplaced atomic.Bool
+	pageMu       sync.Mutex
+	onReplaced   map[int]func()
+	nextReplaced int
 }
 
 func newDesktopStreamFactory() *desktopStreamFactory {
 	return &desktopStreamFactory{
 		channels: make(map[string]*desktopStream),
 		closing:  make(chan struct{}),
+		pages:    make(map[uint]string),
+		epochs:   make(map[string]uint),
+		replaced: make(map[string]bool),
 	}
 }
 
@@ -99,6 +113,10 @@ func (f *desktopStreamFactory) open(ctx context.Context, channel ipc.ChannelRef)
 	if f.window == nil {
 		return nil, ipc.ErrStreamsUnavailable
 	}
+	epoch := channelPageEpoch(channel.ID)
+	if f.replaced[epoch] {
+		return nil, ipc.ErrPageReplaced
+	}
 	if _, exists := f.channels[channel.ID]; exists {
 		return nil, fmt.Errorf("desktop channel %s already has an active producer", channel.ID)
 	}
@@ -109,6 +127,7 @@ func (f *desktopStreamFactory) open(ctx context.Context, channel ipc.ChannelRef)
 		dispatchDone:   make(chan error, 1),
 		dispatchStop:   make(chan struct{}),
 		dispatchExited: make(chan struct{}),
+		epoch:          epoch,
 	}
 	f.channels[channel.ID] = stream
 	go stream.runDispatcher()
@@ -218,6 +237,9 @@ func (s *desktopStream) send(ctx context.Context, payload any) error {
 	if err := ctx.Err(); err != nil {
 		return err
 	}
+	if s.pageReplaced.Load() {
+		return ipc.ErrPageReplaced
+	}
 	if s.closed.Load() || s.factory.closed.Load() {
 		return errDesktopStreamClosed
 	}
@@ -246,7 +268,8 @@ func (s *desktopStream) flushClosedEvent() {
 	if !s.closed.Load() {
 		return
 	}
-	if s.factory.closed.Load() {
+	// Nobody listens to the channels of a replaced page.
+	if s.factory.closed.Load() || s.pageReplaced.Load() {
 		s.stopDispatcher()
 		return
 	}

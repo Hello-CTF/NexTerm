@@ -80,6 +80,8 @@ func (d *Dispatcher) Dispatch(ctx context.Context, request Request, environment 
 	// default response is replaced on every normal path; normalizing it here
 	// would log an error for every successful IPC call.
 	response = Failure(NewError(CodeInternal, "command dispatch did not run"))
+	finished := func(Response) {}
+	defer func() { finished(response) }()
 	defer func() {
 		if recovered := recover(); recovered != nil {
 			response = Failure(WrapError(CodeInternal, msg.T("An internal error occurred while handling the request; try again"), fmt.Errorf("command %s panicked: %v", request.Command, recovered)))
@@ -92,6 +94,8 @@ func (d *Dispatcher) Dispatch(ctx context.Context, request Request, environment 
 	if !ok {
 		return Failure(WrapError(CodeNotFound, msg.T("This version does not support this operation; refresh or update the app and try again"), fmt.Errorf("unknown command %q", request.Command)))
 	}
+
+	finished = observeCall(request.Command, len(request.Args))
 
 	args := request.Args
 	if len(args) == 0 {

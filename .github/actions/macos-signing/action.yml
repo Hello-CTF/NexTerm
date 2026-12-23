@@ -1,0 +1,32 @@
+name: Import the macOS signing identity
+description: Import the release certificate into a temporary keychain and export NEXTERM_MACOS_SIGN_IDENTITY for later steps. Remove the keychain with an always() step.
+inputs:
+  p12-base64:
+    required: true
+  p12-password:
+    required: true
+  identity:
+    required: true
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      env:
+        P12_BASE64: ${{ inputs.p12-base64 }}
+        P12_PASSWORD: ${{ inputs.p12-password }}
+        IDENTITY: ${{ inputs.identity }}
+      run: |
+        set -euo pipefail
+        umask 077
+        KEYCHAIN="$RUNNER_TEMP/nexterm-macos-signing.keychain-db"
+        KEYCHAIN_PASSWORD="$(openssl rand -hex 32)"
+        P12="$RUNNER_TEMP/nexterm-signing.p12"
+        echo "$P12_BASE64" | base64 --decode > "$P12"
+        security create-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN"
+        security set-keychain-settings -lut 21600 "$KEYCHAIN"
+        security import "$P12" -k "$KEYCHAIN" -P "$P12_PASSWORD" -T /usr/bin/codesign
+        security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$KEYCHAIN_PASSWORD" "$KEYCHAIN"
+        security list-keychains -d user -s "$KEYCHAIN" $(security list-keychains -d user | tr -d '"')
+        security unlock-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN"
+        rm -f "$P12"
+        printf 'NEXTERM_MACOS_SIGN_IDENTITY=%s\n' "$IDENTITY" >> "$GITHUB_ENV"

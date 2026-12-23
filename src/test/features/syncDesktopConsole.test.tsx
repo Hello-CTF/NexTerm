@@ -326,3 +326,47 @@ describe("Desktop account sync console", () => {
     );
   });
 });
+
+describe("Desktop sync comparison while the card is not on screen", () => {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const card = (visible: boolean) => createElement(QueryClientProvider, { client }, createElement(SyncCard, { visible }));
+
+  it("compares only while visible and once after rounds that finished unseen, but follows every round", async () => {
+    seedLoggedIn();
+    mounted = mount(card(false));
+    await flushUntil(() => mocks.roundCompleteHandlers.length > 0);
+    await flush();
+    const statusReads = mocks.status.mock.calls.length;
+    fireRoundComplete();
+    fireRoundComplete();
+    await flush();
+    expect(mocks.compare).not.toHaveBeenCalled();
+    expect(mocks.status.mock.calls.length).toBe(statusReads + 2);
+
+    act(() => mounted!.root.render(card(true)));
+    await flush();
+    expect(mocks.compare).toHaveBeenCalledTimes(1);
+    fireRoundComplete();
+    await flush();
+    expect(mocks.compare).toHaveBeenCalledTimes(2);
+
+    // Nothing changed while it was hidden, so showing it again needs no new comparison.
+    act(() => mounted!.root.render(card(false)));
+    act(() => mounted!.root.render(card(true)));
+    await flush();
+    expect(mocks.compare).toHaveBeenCalledTimes(2);
+  });
+
+  it("finishes a sync started before the card was hidden", async () => {
+    seedLoggedIn();
+    mounted = mount(card(true));
+    await waitForConsole();
+    const sync = [...document.querySelectorAll("button")].find((b) => b.textContent?.trim() === "Sync now")!;
+    click(sync);
+    await flush();
+    act(() => mounted!.root.render(card(false)));
+    fireRoundComplete();
+    await flushUntil(() => mocks.toast.mock.calls.length > 0);
+    expect(mocks.toast.mock.calls[0][0]).toBe("success");
+  });
+});
