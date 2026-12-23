@@ -223,7 +223,8 @@ func (r *Resolver) ResolveDurable(ctx context.Context, transport base.Transport)
 	if err != nil {
 		return nil, err
 	}
-	if daemon.Update.WaitingForIdle {
+	// An update that found another one running is tried again too: the other one may not finish.
+	if daemon.Update.WaitingForIdle || daemon.Update.DeferReason == DeferLocked {
 		return daemon.Provider().WithUpdateWaiting(), nil
 	}
 	return daemon.Provider(), nil
