@@ -1,7 +1,7 @@
 /** @vitest-environment jsdom */
 
-import { beforeEach, describe, expect, it, vi } from "vitest";
-import { act, createElement } from "react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { Profiler, act, createElement } from "react";
 
 const mocks = vi.hoisted(() => {
   // The setting exists only in the desktop app, where the login state comes from the shared desktop sync store.
@@ -144,6 +144,72 @@ describe("local terminal exposure setting", () => {
       await flush();
       expect(checkbox(view.container)?.checked).toBe(false);
       expect(useUi.getState().toasts.some((toast) => toast.text.includes("Sign in to a server account in the sync settings first"))).toBe(true);
+    } finally {
+      view.unmount();
+    }
+  });
+});
+
+describe("local terminal exposure polling", () => {
+  let renders = 0;
+  const setting = (visible: boolean) =>
+    createElement(Profiler, { id: "exposure", onRender: () => { renders += 1; } }, createElement(LocalHelperExposureSettings, { visible }));
+  const wait = (ms: number) => act(async () => { await vi.advanceTimersByTimeAsync(ms); });
+
+  beforeEach(() => { vi.useFakeTimers(); });
+  afterEach(() => { vi.useRealTimers(); });
+
+  it("reads once while hidden, for settings search, and polls only while shown", async () => {
+    mocks.getExposure.mockResolvedValue({ enabled: true, state: "online" });
+    const view = mount(setting(false));
+    try {
+      await wait(0);
+      expect(searchFindsExposure()).toBe(true);
+      await wait(20_000);
+      expect(mocks.getExposure).toHaveBeenCalledTimes(1);
+
+      act(() => view.root.render(setting(true)));
+      await wait(0);
+      expect(mocks.getExposure).toHaveBeenCalledTimes(2);
+      await wait(10_000);
+      expect(mocks.getExposure).toHaveBeenCalledTimes(4);
+
+      act(() => view.root.render(setting(false)));
+      await wait(20_000);
+      expect(mocks.getExposure).toHaveBeenCalledTimes(4);
+    } finally {
+      view.unmount();
+    }
+  });
+
+  it("renders only when the status changed", async () => {
+    mocks.getExposure.mockImplementation(async () => ({ enabled: true, state: "connecting" }));
+    const view = mount(setting(true));
+    try {
+      await wait(5000);
+      const settled = renders;
+      await wait(15_000);
+      expect(renders).toBe(settled);
+      mocks.getExposure.mockImplementation(async () => ({ enabled: true, state: "connecting", reason: "The server refused" }));
+      await wait(5000);
+      expect(view.container.textContent).toContain("The server refused");
+    } finally {
+      view.unmount();
+    }
+  });
+
+  it.each([
+    ["exposure is unsupported", () => mocks.getExposure.mockResolvedValue({ enabled: false, state: "unavailable" })],
+    ["the status cannot be read", () => mocks.getExposure.mockRejectedValue(new Error("unsupported"))],
+  ])("stops for good where %s", async (_case, answer) => {
+    answer();
+    const view = mount(setting(true));
+    try {
+      await wait(20_000);
+      act(() => view.root.render(setting(false)));
+      act(() => view.root.render(setting(true)));
+      await wait(20_000);
+      expect(mocks.getExposure).toHaveBeenCalledTimes(1);
     } finally {
       view.unmount();
     }

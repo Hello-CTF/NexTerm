@@ -222,3 +222,30 @@ func TestRestartCanceledRestoredRunJournalsCanceledTerminal(t *testing.T) {
 	waitRunStatus(t, storage, response.JobID, store.RunStatusCanceled)
 	waitTerminalJournal(t, storage, response.JobID, "canceled")
 }
+
+type replacedPageWire struct{}
+
+func (replacedPageWire) SendJSON(context.Context, json.RawMessage) error { return ipc.ErrPageReplaced }
+func (replacedPageWire) Close() error                                    { return nil }
+
+func TestRunGoesOnWhenItsPageWasReplaced(t *testing.T) {
+	storage := restartStore(t)
+	chat := &fakeModel{steps: []fakeStep{{chunks: []*schema.Message{schema.AssistantMessage("answer", nil)}}}}
+	runner := durableRunner(t, storage, chat, tools.Dependencies{}, nil)
+	factory := ipc.StreamFactoryFuncs{JSON: func(context.Context, ipc.ChannelRef) (ipc.JSONStream, error) { return replacedPageWire{}, nil }}
+	response, err := runner.Start(context.Background(), ChatArgs{Message: "go", ChannelID: "channel", Scope: tools.Scope{SessionID: "session"}}, ResilientIPCStreamFactory(factory))
+	if err != nil {
+		t.Fatal(err)
+	}
+	waitRunStatus(t, storage, response.JobID, store.RunStatusCompleted)
+	waitTerminalJournal(t, storage, response.JobID, "done")
+
+	// The terminal takeover uses the plain stream.
+	stream, err := IPCStreamFactory(factory)(context.Background(), "channel", "job")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := stream.Send(context.Background(), Event{Type: "delta"}); err != nil {
+		t.Fatalf("send = %v, want the event dropped", err)
+	}
+}

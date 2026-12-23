@@ -77,6 +77,16 @@ export function RemoteTouchLayer({
       recognizer.touchEnd(event.touches.length);
     };
     const onCancel = () => recognizer.cancel();
+    // A trackpad or mouse attached to a tablet scrolls over the layer, not over the canvas below it.
+    const onWheel = (event: WheelEvent) => {
+      event.preventDefault();
+      const target = handlers.current.getTarget();
+      if (!target) return;
+      const { clientX, clientY, deltaX, deltaY, deltaMode, ctrlKey } = event;
+      dispatchMouse(target, "mousemove", clientX, clientY, 0, pressed);
+      target.dispatchEvent(new WheelEvent("wheel", { bubbles: true, cancelable: true, composed: true, clientX, clientY, deltaX, deltaY, deltaMode, ctrlKey }));
+    };
+    layer.addEventListener("wheel", onWheel, { passive: false });
     // Not passive: the layer must be able to stop the page from scrolling under the finger.
     layer.addEventListener("touchstart", onStart, { passive: false });
     layer.addEventListener("touchmove", onMove, { passive: false });
@@ -84,6 +94,7 @@ export function RemoteTouchLayer({
     layer.addEventListener("touchcancel", onCancel);
     return () => {
       recognizer.cancel();
+      layer.removeEventListener("wheel", onWheel);
       layer.removeEventListener("touchstart", onStart);
       layer.removeEventListener("touchmove", onMove);
       layer.removeEventListener("touchend", onEnd);

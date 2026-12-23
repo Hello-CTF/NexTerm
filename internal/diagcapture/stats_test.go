@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"github.com/Hello-CTF/NexTerm/internal/ipc"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -208,14 +209,13 @@ func TestCaptureWritesNewFiles(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	wails := logger.WailsLogger()
 	const secret = "TOP-SECRET-VALUE-123"
-	for i := 0; i < 3; i++ {
-		id := fmt.Sprintf("call-%d", i)
-		wails.Debug("Binding call started:", "id", id)
-		time.Sleep(2 * time.Millisecond)
-		wails.Debug("Binding call complete:", "id", id,
-			"args", `[{"cmd":"term.write","data":"`+secret+`"}]`, "result", `{"ok":true,"data":"`+secret+`"}`)
+	dispatcher := ipc.NewDispatcher()
+	if err := dispatcher.RegisterRaw("term.write", func(context.Context, *ipc.Call) (any, error) { return secret, nil }); err != nil {
+		t.Fatal(err)
+	}
+	for range 3 {
+		dispatcher.Dispatch(t.Context(), ipc.Request{Command: "term.write", Args: json.RawMessage(`{"data":"` + secret + `"}`)}, ipc.Environment{})
 	}
 	RecordEvent("terminal.output", PayloadSize(secret))
 	RecordEvent("stream:binary", PayloadSize([]byte(secret)))

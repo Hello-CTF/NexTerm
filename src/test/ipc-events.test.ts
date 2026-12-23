@@ -65,8 +65,10 @@ describe("Wails events and channels", () => {
     });
     expect(frames).toEqual([[1, 2], [3]]);
     expect(runtime.Events.On.mock.calls[0][0]).toBe(`channel://${channelIdOf(channel)}`);
+    // The page start (main.Service.StartPage) comes before the subscription, the attach after it.
+    const attach = runtime.Call.ByName.mock.calls.findIndex(([name]) => name === "main.Service.Call");
     expect(runtime.Events.On.mock.invocationCallOrder[0]).toBeLessThan(
-      runtime.Call.ByName.mock.invocationCallOrder[0],
+      runtime.Call.ByName.mock.invocationCallOrder[attach],
     );
   });
 

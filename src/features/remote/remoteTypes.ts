@@ -114,7 +114,8 @@ export interface RemoteClient {
   sendClipboard(data?: DataTransfer | null): Promise<ClipboardOutcome>;
   // Writes the last remote copy to the local clipboard.
   fetchClipboard(): Promise<ClipboardOutcome>;
-  // Whether the tab is the one shown; a tab in the background never writes the local clipboard.
+  // Whether the tab is the one shown; a tab in the background never writes the local clipboard,
+  // and over RDP the server stops drawing for it unless the overview wants pictures.
   setForeground(foreground: boolean): void;
   // The element that receives pointer events, for the touch layer.
   inputElement(): HTMLElement | null;

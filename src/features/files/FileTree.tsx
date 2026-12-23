@@ -97,6 +97,7 @@ import {
   IconXCircle,
 } from "../../ui/icons";
 import { t, translateMessage } from "../../i18n";
+import { ROOTS, abortReads, abortableRead } from "./fsReads";
 import { subscribeFsChanged, useFsWatch, type FsWatchStatus } from "./fsWatch";
 import { joinClauses, withNote } from "../../ui/listText";
 
@@ -564,7 +565,7 @@ function FileTreeInner({ sessionId, follow: followControl, embedded = false }: F
   const rootsQuery = useQuery({
     queryKey: ["fsRoots", sessionId],
     queryFn: async () => {
-      const roots = await fsApi.roots(sessionId);
+      const roots = await abortableRead(sessionId, ROOTS, (signal) => fsApi.roots(sessionId, signal));
       noteFsRoots(sessionId, roots);
       return roots;
     },
@@ -587,6 +588,9 @@ function FileTreeInner({ sessionId, follow: followControl, embedded = false }: F
   const environmentSettled =
     typeof fsApi.roots !== "function" || rootsQuery.isSuccess || rootsQuery.isError;
   const rootsSessionGone = fsErrorResource(rootsQuery.error) === "session";
+  // The roots are only read while connected, so without them a session that is down would load forever.
+  const offline =
+    !environmentSettled && !rootsQuery.data && (sessionStatus === "disconnected" || sessionStatus === "failed");
   const root = rootChoice ?? (windowsComputer ? null : sessionKind === "winrm" ? "/" : HOME);
   const computer = root === null && windowsComputer;
   const homeTarget = rootsData?.homePath ?? HOME;
@@ -667,7 +671,7 @@ function FileTreeInner({ sessionId, follow: followControl, embedded = false }: F
   const results = useQueries({
     queries: dirs.map((dir) => ({
       queryKey: ["fs", sessionId, dir],
-      queryFn: () => fsApi.list(sessionId, dir),
+      queryFn: () => abortableRead(sessionId, dir, (signal) => fsApi.list(sessionId, dir, signal)),
       // Remounting the panel reuses a fresh listing; invalidateQueries ignores staleTime, so refresh and file operations still refetch.
       staleTime: LISTING_STALE_MS,
       gcTime: LISTING_GC_MS,
@@ -732,8 +736,9 @@ function FileTreeInner({ sessionId, follow: followControl, embedded = false }: F
     return map;
   }, [dirs, results]);
 
-  const sessionGone =
+  const refusedSession =
     rootsSessionGone || results.some((result) => fsErrorResource(result.error) === "session");
+  const sessionGone = refusedSession || offline;
   const goneHint = t("The connection is no longer valid. Reconnect to this host");
   const [reconnecting, setReconnecting] = useState(false);
 
@@ -766,14 +771,15 @@ function FileTreeInner({ sessionId, follow: followControl, embedded = false }: F
 
   const autoReconnectRef = useRef<string | null>(null);
   useEffect(() => {
-    if (!sessionGone) {
+    // A session known to be down waits for the user or the app's own reconnect; only a refused read reconnects by itself.
+    if (!refusedSession) {
       autoReconnectRef.current = null;
       return;
     }
     if (autoReconnectRef.current === sessionId) return;
     autoReconnectRef.current = sessionId;
     void reconnectHost();
-  }, [sessionGone, sessionId, reconnectHost]);
+  }, [refusedSession, sessionId, reconnectHost]);
 
   const rows = useMemo(() => {
     const out: {
@@ -876,8 +882,15 @@ function FileTreeInner({ sessionId, follow: followControl, embedded = false }: F
   };
 
   const refresh = () => {
-    void qc.invalidateQueries({ queryKey: ["fsRoots", sessionId] });
-    void qc.invalidateQueries({ queryKey: ["fs", sessionId] });
+    // Invalidating joins a first read that is still running, which may be one the host never answers.
+    const cancelled = [["fsRoots", sessionId], ...dirs.map((dir) => ["fs", sessionId, dir])].map((queryKey) =>
+      qc.cancelQueries({ queryKey, exact: true }),
+    );
+    abortReads(sessionId, [ROOTS, ...dirs]);
+    void Promise.all(cancelled).then(() => {
+      void qc.invalidateQueries({ queryKey: ["fsRoots", sessionId] });
+      void qc.invalidateQueries({ queryKey: ["fs", sessionId] });
+    });
   };
 
   const toggle = (path: string) =>
@@ -1911,7 +1924,7 @@ function FileTreeInner({ sessionId, follow: followControl, embedded = false }: F
   const parent = root ? parentOf(root) : null;
   const upToComputer = root !== null && parent === null && windowsComputer && isRoot(root);
   const up = parent ?? (upToComputer ? t("This PC") : null);
-  const loading = !environmentSettled || dirs.some((_, i) => results[i]?.isLoading);
+  const loading = (!environmentSettled && !offline) || dirs.some((_, i) => results[i]?.isLoading);
 
   // barMenuItems are the file bar actions kept out of its row; a narrow bar also folds upload and follow in here.
   const barMenuItems = (): MenuItem[] => {
@@ -2161,17 +2174,17 @@ function FileTreeInner({ sessionId, follow: followControl, embedded = false }: F
         }}
         onDrop={dropUpload}
       >
-        {rootsQuery.isError && (
+        {(rootsQuery.isError || offline) && (
           <div className="mx-1 my-0.5 flex items-start gap-1.5 rounded border border-red-500/30 bg-red-950/30 px-2 py-1.5">
             <IconXCircle size={12} className="mt-0.5 shrink-0 text-red-300" />
             <div className="min-w-0 flex-1 text-[11px] leading-relaxed text-red-200">
               <div className="break-words">
-                {rootsSessionGone
+                {rootsSessionGone || offline
                   ? t("The connection is no longer valid. Reconnect to this host to continue browsing")
                   : t("Cannot read disk root information: {value}", { value: describeError(rootsQuery.error) })}
               </div>
               <div className="flex gap-2">
-                {!rootsSessionGone && (
+                {!rootsSessionGone && !offline && (
                   <button
                     className="nx-link mt-0.5 text-[11px]"
                     onClick={() => void qc.invalidateQueries({ queryKey: ["fsRoots", sessionId] })}
@@ -2179,7 +2192,7 @@ function FileTreeInner({ sessionId, follow: followControl, embedded = false }: F
                     {t("Retry")}
                   </button>
                 )}
-                {rootsSessionGone && (
+                {(rootsSessionGone || offline) && (
                   <button
                     className="nx-link mt-0.5 text-[11px]"
                     disabled={reconnecting}
@@ -2229,7 +2242,7 @@ function FileTreeInner({ sessionId, follow: followControl, embedded = false }: F
             <span className="nx-sr-only">{t("Loading…")}</span>
           </div>
         )}
-        {!loading && rows.length === 0 && dirErrors.size === 0 && !rootsQuery.isError && (
+        {!loading && rows.length === 0 && dirErrors.size === 0 && !rootsQuery.isError && !offline && (
           <div className="nx-hint px-2 py-6 text-center">{computer ? t("No disks available") : t("This directory is empty")}</div>
         )}
       </div>

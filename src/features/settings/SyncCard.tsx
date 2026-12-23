@@ -75,7 +75,8 @@ import { t as tr, translateMessage } from "../../i18n";
 
 // Account cards in dependency order: the account (login), then sync, then account security, then administration.
 // On desktop the connection card is the account; AuthCard then adds only the security cards.
-export function SyncCard() {
+// visible is false while the settings group it belongs to is not on screen.
+export function SyncCard({ visible = true }: { visible?: boolean }) {
   if (WEB) {
     return (
       <>
@@ -86,7 +87,7 @@ export function SyncCard() {
   }
   return (
     <>
-      <DesktopLinkCard />
+      <DesktopLinkCard visible={visible} />
       <EncryptionCard />
       <AuthCard />
       <AccountCard />
@@ -152,7 +153,7 @@ function proxyPatch(draft: LinkDraft): AccountLinkProxyPatch {
   };
 }
 
-function DesktopLinkCard() {
+function DesktopLinkCard({ visible }: { visible: boolean }) {
   const pushToast = useUi((s) => s.pushToast);
   const qc = useQueryClient();
 
@@ -780,7 +781,7 @@ function DesktopLinkCard() {
       )}
 
     </section>
-    {status?.loggedIn && <DesktopSyncConsole />}
+    {status?.loggedIn && <DesktopSyncConsole visible={visible} />}
     </>
   );
 }
@@ -790,7 +791,7 @@ function DesktopLinkCard() {
 // DesktopSyncConsole is shown after desktop login (link established): sync content switches (kindOptInGet/Set),
 // sync status (last successful sync/latest error), manual trigger (sync_wake wakes the background sync loop),
 // and per-row comparison details (sync_compare: the Go side decrypts cloud objects with the engine session DEK, same judgment as the web).
-function DesktopSyncConsole() {
+function DesktopSyncConsole({ visible }: { visible: boolean }) {
   const pushToast = useUi((s) => s.pushToast);
   const [status, setStatus] = useState<DesktopSyncStatus | null>(null);
   const [kindOptIn, setKindOptIn] = useState<SyncKindOptIn | null>(null);
@@ -818,6 +819,10 @@ function DesktopSyncConsole() {
   const repairBusyRef = useRef(false);
   const compareSeqRef = useRef(0);
 
+  // A comparison pulls and decrypts everything, so it runs only while it can be seen; until then it is stale.
+  const visibleRef = useRef(visible);
+  const compareStaleRef = useRef(true);
+
   const load = useCallback(() => {
     return Promise.all([
       syncApi.status().then((s) => setStatus(s)),
@@ -827,6 +832,7 @@ function DesktopSyncConsole() {
 
   const loadCompare = useCallback(() => {
     const seq = ++compareSeqRef.current;
+    compareStaleRef.current = false;
     setCompareBusy(true);
     setCompareError(null);
     setCompareContext(null);
@@ -852,8 +858,12 @@ function DesktopSyncConsole() {
 
   useEffect(() => {
     void load();
-    void loadCompare();
-  }, [load, loadCompare]);
+  }, [load]);
+
+  useEffect(() => {
+    visibleRef.current = visible;
+    if (visible && compareStaleRef.current) void loadCompare();
+  }, [visible, loadCompare]);
 
   useEffect(() => {
     let disposed = false;
@@ -861,7 +871,8 @@ function DesktopSyncConsole() {
     void listenEvent("sync://round-complete", () => {
       if (disposed) return;
       void load();
-      void loadCompare();
+      compareStaleRef.current = true;
+      if (visibleRef.current) void loadCompare();
       roundWaitRef.current?.();
     }).then((off) => {
       if (disposed) off();

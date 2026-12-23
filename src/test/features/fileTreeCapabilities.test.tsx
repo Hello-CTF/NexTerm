@@ -156,7 +156,7 @@ describe("FileTree symbolic links", () => {
     expect(link.hasAttribute("data-broken-link")).toBe(false);
 
     click(link.querySelector("button.nx-tree-caret")!);
-    await waitForRendered(() => expect(mocks.list).toHaveBeenCalledWith(SID, "~/linkdir"));
+    await waitForRendered(() => expect(mocks.list).toHaveBeenCalledWith(SID, "~/linkdir", expect.any(AbortSignal)));
   });
 
   it("deletes a link to a directory as the link alone, never recursively", async () => {
@@ -259,7 +259,7 @@ describe("FileTree keyboard navigation", () => {
     const target = row("a.zip");
     act(() => target.focus());
     keyDown(target, "Backspace");
-    await waitForRendered(() => expect(mocks.list).toHaveBeenCalledWith(SID, "/"));
+    await waitForRendered(() => expect(mocks.list).toHaveBeenCalledWith(SID, "/", expect.any(AbortSignal)));
     expect(mocks.remove).not.toHaveBeenCalled();
     expect(mocks.ask).not.toHaveBeenCalled();
   });
@@ -272,7 +272,7 @@ describe("FileTree keyboard navigation", () => {
       act(() => target.focus());
       keyDown(target, "Backspace", { metaKey: true });
       await waitForRendered(() => expect(mocks.remove).toHaveBeenCalledWith(SID, "~/a.zip", false));
-      expect(mocks.list).not.toHaveBeenCalledWith(SID, "/");
+      expect(mocks.list.mock.calls.map((call) => call[1])).not.toContain("/");
     } finally {
       setMacPlatform(false);
     }
@@ -283,22 +283,22 @@ describe("FileTree keyboard navigation", () => {
     const target = row("sub");
     act(() => target.focus());
     keyDown(target, "ArrowUp", { altKey: true });
-    await waitForRendered(() => expect(mocks.list).toHaveBeenCalledWith(SID, "/"));
+    await waitForRendered(() => expect(mocks.list).toHaveBeenCalledWith(SID, "/", expect.any(AbortSignal)));
   });
 
   it("keeps POSIX separators when a name with a backslash is renamed", async () => {
     await mountWith(POSIX_CAPS);
     const target = row("a\\b");
     click(target.querySelector("button.nx-tree-caret")!);
-    await waitForRendered(() => expect(mocks.list).toHaveBeenCalledWith(SID, "~/a\\b"));
+    await waitForRendered(() => expect(mocks.list).toHaveBeenCalledWith(SID, "~/a\\b", expect.any(AbortSignal)));
     mocks.promptText.mockResolvedValueOnce("c");
     await act(async () => {
       target.dispatchEvent(new KeyboardEvent("keydown", { key: "F2", bubbles: true, cancelable: true }));
       await Promise.resolve();
     });
     await waitForRendered(() => expect(mocks.rename).toHaveBeenCalledWith(SID, "~/a\\b", "~/c"));
-    await waitForRendered(() => expect(mocks.list).toHaveBeenCalledWith(SID, "~/c"));
-    expect(mocks.list).not.toHaveBeenCalledWith(SID, "~\\c");
+    await waitForRendered(() => expect(mocks.list).toHaveBeenCalledWith(SID, "~/c", expect.any(AbortSignal)));
+    expect(mocks.list.mock.calls.map((call) => call[1])).not.toContain("~\\c");
     await flush();
   });
 
@@ -326,7 +326,7 @@ describe("FileTree keyboard navigation", () => {
     const input = mounted!.container.querySelector<HTMLInputElement>(".nx-pathbar input")!;
     keyDown(input, "Backspace");
     await flush();
-    expect(mocks.list).not.toHaveBeenCalledWith(SID, "/");
+    expect(mocks.list.mock.calls.map((call) => call[1])).not.toContain("/");
   });
 });
 
@@ -337,6 +337,6 @@ describe("FileTree typed path", () => {
     const input = mounted!.container.querySelector<HTMLInputElement>(".nx-pathbar input")!;
     setInputValue(input, "sub");
     keyDown(input, "Enter");
-    await waitForRendered(() => expect(mocks.list).toHaveBeenCalledWith(SID, "~/sub"));
+    await waitForRendered(() => expect(mocks.list).toHaveBeenCalledWith(SID, "~/sub", expect.any(AbortSignal)));
   });
 });

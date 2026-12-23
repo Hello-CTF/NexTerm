@@ -3,6 +3,7 @@ package applog
 import (
 	"context"
 	"fmt"
+	"github.com/Hello-CTF/NexTerm/internal/logmask"
 	"io"
 	"log/slog"
 	"os"
@@ -102,11 +103,12 @@ func (l *Logger) Level() *slog.LevelVar {
 // Records pass through the redacting handler first, so w never sees unmasked secrets. A record enabled for
 // the primary sinks is written to them once; the tee only adds a second copy. The returned function detaches
 // the tee and waits for workers registered with RegisterDebugWorker. Attaching a new tee replaces the previous one.
-func (l *Logger) AttachDebugTee(w io.Writer) (detach func()) {
+// A masker, when given, also masks addresses, paths and names on the way to w.
+func (l *Logger) AttachDebugTee(w io.Writer, masker *logmask.Masker) (detach func()) {
 	if l == nil || l.tee == nil || w == nil {
 		return func() {}
 	}
-	cfg := &teeConfig{w: &lockedWriter{w: w}, done: make(chan struct{})}
+	cfg := &teeConfig{w: &lockedWriter{w: w}, masker: masker, done: make(chan struct{})}
 	if previous := l.tee.cfg.Swap(cfg); previous != nil {
 		previous.stop()
 	}

@@ -6,10 +6,13 @@ import (
 	"log/slog"
 	"sync"
 	"sync/atomic"
+
+	"github.com/Hello-CTF/NexTerm/internal/logmask"
 )
 
 type teeConfig struct {
 	w       io.Writer
+	masker  *logmask.Masker
 	done    chan struct{}
 	mu      sync.Mutex
 	workers sync.WaitGroup
@@ -91,6 +94,9 @@ func (h *fanoutHandler) tee() slog.Handler {
 		return h.cached
 	}
 	var next slog.Handler = slog.NewTextHandler(cfg.w, &slog.HandlerOptions{Level: slog.LevelDebug})
+	if cfg.masker != nil {
+		next = &maskHandler{next: next, masker: cfg.masker}
+	}
 	for _, op := range h.ops {
 		if op.group != "" {
 			next = next.WithGroup(op.group)

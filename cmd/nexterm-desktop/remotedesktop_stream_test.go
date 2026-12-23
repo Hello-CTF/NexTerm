@@ -66,7 +66,7 @@ func TestRemoteDesktopStreamAdaptsFramesWithoutIdentity(t *testing.T) {
 	conn := newFakeStreamConn(1)
 	conn.in <- []byte(remotedesktop.TicketPreamble + "t1")
 	service := &recordingService{}
-	serveRemoteDesktopStream(service, conn)
+	serveRemoteDesktopStream(service, conn, 1, &pageRelays{})
 	if service.ident != (remotedesktop.Identity{}) || service.ticket != "" {
 		t.Fatalf("identity/ticket = %+v %q; the ticket must come from the first frame", service.ident, service.ticket)
 	}
