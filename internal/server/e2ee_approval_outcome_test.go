@@ -4,11 +4,13 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"fmt"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
 	"runtime"
+	"slices"
 	"strconv"
 	"strings"
 	"sync/atomic"
@@ -741,4 +743,87 @@ func TestCancelNamesItsFlow(t *testing.T) {
 	expectPair(t, "", "")(joiner.E2EEPairCancel(ctx, failed))
 	w.confirming(t, first)
 	expectPair(t, "", "")(first.E2EEPairCancel(ctx, ""))
+}
+
+// lostTyped types the account key on a new device and loses the answer to its entry. It returns the id of the check and
+// that of the device the account lists since.
+func (w *approvalWorld) lostTyped(t *testing.T, joiner *nativeApp) (checkID, memberID string) {
+	t.Helper()
+	ctx := context.Background()
+	check := need(joiner.E2EEKeyJoinCheck(ctx, w.key.Text()))
+	w.loseCommit(t, true)
+	if result := need(joiner.E2EEKeyJoinConfirm(ctx, check.ID, "typed")); result.Problem == nil {
+		t.Fatalf("confirm = %+v", result)
+	}
+	w.honest()
+	return check.ID, w.newestMember(t)
+}
+
+// A removed device never comes back, so the user who removes the one that may have been added joins with new keys.
+func TestTypedKeyAfterItsDeviceWasRemoved(t *testing.T) {
+	ctx := context.Background()
+	for _, again := range []bool{true, false} {
+		t.Run(fmt.Sprintf("typed again %t", again), func(t *testing.T) {
+			w := newApprovalWorld(t)
+			first, joiner := w.firstApp(t), w.app(t, "alice")
+			id, lost := w.lostTyped(t, joiner)
+			expectReason(t, "")(first.E2EERemoveDevice(ctx, lost, []string{first.memberID(t), lost}, "", true))
+			if again {
+				check := need(joiner.E2EEKeyJoinCheck(ctx, w.key.Text()))
+				if check.Problem != nil || len(check.UnconfirmedIDs) != 0 {
+					t.Fatalf("check = %+v", check)
+				}
+				expectReason(t, "")(joiner.E2EEKeyJoinCancel(ctx)) // nothing is left behind
+				id = need(joiner.E2EEKeyJoinCheck(ctx, w.key.Text())).ID
+			} else {
+				changed := need(joiner.E2EEKeyJoinConfirm(ctx, id, "typed"))
+				if reasonOf(changed.Problem) != "members_changed" || w.logLength(t) != 3 {
+					t.Fatalf("confirm = %+v", changed.Problem)
+				}
+				id = changed.ID
+			}
+			result, err := joiner.E2EEKeyJoinConfirm(ctx, id, "typed")
+			if err != nil || !result.Joined || w.newestMember(t) == lost {
+				t.Fatalf("confirm = %+v, %v", result, err)
+			}
+			expectReason(t, "")(joiner.E2EEKeyJoinCancel(ctx))
+			joiner.sync(t)
+		})
+	}
+}
+
+// Every device a typed key may have left behind is named until the user was told or the log shows that it is gone.
+func TestEveryLostTypedJoinIsNamed(t *testing.T) {
+	ctx := context.Background()
+	w := newApprovalWorld(t)
+	first, joiner := w.firstApp(t), w.app(t, "alice")
+	unconfirmed := func(want ...string) string {
+		t.Helper()
+		check := need(joiner.E2EEKeyJoinCheck(ctx, w.key.Text()))
+		if check.Problem != nil || !slices.Equal(check.UnconfirmedIDs, want) {
+			t.Fatalf("check = %+v, want %v", check, want)
+		}
+		return check.ID
+	}
+	start := func() { // the typed key is forgotten, as when its time is up
+		bob, alice := "bob", "alice"
+		need(joiner.LinkSet(ctx, syncservice.LinkPatch{Username: &bob}))
+		w.relink(t, joiner, alice)
+	}
+	_, one := w.lostTyped(t, joiner)
+	start()
+	unconfirmed(one)
+	_, two := w.lostTyped(t, joiner)
+	start()
+	unconfirmed(one, two)
+	_, three := w.lostTyped(t, joiner)
+	expectMember(t, need(joiner.E2EEKeyJoinCancel(ctx)), "unconfirmed", three)
+	unconfirmed(one, two)
+	expectReason(t, "")(first.E2EERemoveDevice(ctx, one, append([]string{one, two, three}, first.memberID(t)), "", true))
+	id := unconfirmed(two)
+	result := need(joiner.E2EEKeyJoinConfirm(ctx, id, "typed"))
+	if !result.Joined || !slices.Equal(result.UnconfirmedIDs, []string{two}) {
+		t.Fatalf("confirm = %+v", result)
+	}
+	expectReason(t, "")(joiner.E2EEKeyJoinCancel(ctx))
 }

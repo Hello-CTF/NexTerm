@@ -135,11 +135,12 @@ type Service struct {
 	pairMu stdsync.Mutex
 	// stepGate ends the steps that hold pairMu without engine.opMu.
 	stepGate stepGate
-	// leftJoin is a typed-key join that was dropped although its entry had gone to the server; pairMu guards it.
-	leftJoin leftJoin
-	pairing  *e2eePairing
-	keyJoin  *e2eeKeyJoin
-	newKey   *e2eeNewKey
+	// leftJoins are typed-key joins that were dropped although their entry had gone to the server, oldest first; pairMu
+	// guards them.
+	leftJoins []leftJoin
+	pairing   *e2eePairing
+	keyJoin   *e2eeKeyJoin
+	newKey    *e2eeNewKey
 	// enabling is a new account key before the user confirmed it (e2ee_enable.go), also under pairMu.
 	enabling *e2eeEnabling
 	// disabling is the data key of an account about to become ordinary (e2ee_disable.go), also under pairMu.
