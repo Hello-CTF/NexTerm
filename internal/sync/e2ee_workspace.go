@@ -169,7 +169,23 @@ func (s *Service) itemsInAccount(ctx context.Context, refs []E2EEWorkspaceItemRe
 					}
 				}
 				objects, err := readAccount(ctx, a, slices.Compact(slices.Sorted(slices.Values(ids))))
+				var keys accountHostKeys
+				if err == nil && kind == "known_hosts" {
+					err = keys.load(ctx, a)
+				}
 				for _, item := range items {
+					if kind == "known_hosts" {
+						// The account may hold its key of the host under another id.
+						absent[workspaceKey(kind, item.ID)] = !slices.ContainsFunc(item.Objects, func(object E2EEWorkspaceObject) bool {
+							var key knownHostObject
+							if json.Unmarshal(object.Payload, &key) != nil {
+								return false
+							}
+							_, known := keys.find(key, nil)
+							return known || objects[object.ID].kind == KindKnownHost
+						})
+						continue
+					}
 					absent[workspaceKey(kind, item.ID)] = len(item.Objects) == 0 || slices.ContainsFunc(item.Objects, func(object E2EEWorkspaceObject) bool {
 						current, ok := objects[object.ID]
 						return !ok || !current.live() || !holdsEntries(object, current)

@@ -74,11 +74,11 @@ func TestE2EEWorkspaceRefusesPlantedObjects(t *testing.T) {
 	}
 	before := w.encrypted(t, w.app)
 	for name, item := range planted {
-		for _, useServer := range []map[E2EEWorkspaceItemRef]bool{nil, {item.E2EEWorkspaceItemRef: true}} {
+		for _, useServer := range [][]E2EEWorkspaceItemRef{nil, {item.E2EEWorkspaceItemRef}} {
 			// An honest item on the same page is not copied either.
 			honest := pageItem("snippets", other, snippet(other, other))
 			err := w.app.service.workspaceTransferSession(ctx, func(a *encryptedAccount) error {
-				_, err := w.app.service.transferPage(ctx, a, []E2EEWorkspacePageItem{honest, item}, useServer, func(E2EEWorkspaceStep) {})
+				_, err := w.app.service.transferPage(ctx, a, []E2EEWorkspacePageItem{honest, item}, newTransferChoices(E2EEWorkspaceTransferRequest{UseServer: useServer}), func(E2EEWorkspaceStep) {})
 				return err
 			})
 			problem := e2eeProblemOf(err)

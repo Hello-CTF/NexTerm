@@ -605,6 +605,9 @@ func (e *Engine) hasSession() bool {
 // syncOnce runs a single sync round; conflict=true means the head diverged during push and reconciliation must rerun before retrying.
 func (e *Engine) syncOnce(ctx context.Context, session *remoteSession, report *SyncReport) (bool, error) {
 	userID := session.userID
+	if _, encrypted := session.accountProtocol.(*encryptedAccount); encrypted {
+		ctx = context.WithValue(ctx, receivesEncryptedKey{}, true)
+	}
 	// Unresolved-ref marks are valid for this round only: objects applied degraded during the pull phase are neither reconciled nor re-pushed; conflict retries clear and recompute them.
 	report.unresolvedRefs = nil
 	report.degraded = nil

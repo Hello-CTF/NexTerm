@@ -3335,7 +3335,7 @@
   "Web mode cannot open folders on the server": "網頁模式無法在伺服器上開啟資料夾",
   "Web mode cannot open folders on the server. Use \"Package\", then \"Save\" to download the archive.": "網頁模式無法在伺服器上開啟資料夾，請使用「封裝」，再點「儲存」下載壓縮檔。",
   "When filling in the corresponding path in the terminal, you must also fill in the paste upload directory": "填寫終端中的對應路徑時，必須同時填寫貼上上傳目錄",
-  "Whether dictation presses Enter in the terminal and sends recent text to the provider. Both arrive turned off.": "聽寫後是否在終端機中按 Enter，以及是否將最近的文字傳送給服務商。這兩項在轉移後均為關閉。",
+  "Whether dictation presses Enter in the terminal, sends recent text to the provider, or has a model tidy the text: all three arrive turned off. The replacements for misheard words are left out.": "聽寫後是否在終端機中按 Enter、是否將最近的文字傳送給服務商，以及是否由模型整理文字。這三項在轉移後均為關閉。誤辨識詞語的取代表不會轉移。",
   "Which model profile is the active one": "目前使用的是哪個模型設定",
   "Wildcard Host pattern %q is not imported as a host; its settings apply to matching hosts": "萬用 Host 模式 %q 不作為主機匯入，其設定會套用到相符的主機",
   "Windows hosts can only follow Windows event logs (tail, journalctl and docker commands depend on POSIX tools)": "Windows 主機只能追蹤 Windows 事件記錄（tail、journalctl、docker 指令依賴 POSIX 工具）",

@@ -1491,11 +1491,17 @@ export type E2EEWaiting = {
   expiresInMs: number;
 };
 
+export type E2EEWorkspaceApproval = E2EEWorkspaceItemRef & {
+  content: string;
+};
+
 export type E2EEWorkspaceConflict = E2EEWorkspaceItemRef & {
   name: string;
   serverUpdatedAt: number;
   accountUpdatedAt: number;
   accountDeleted: boolean;
+  serverValue?: string;
+  accountValue?: string;
 };
 
 export type E2EEWorkspaceDeleteRequest = {
@@ -1604,6 +1610,17 @@ export type E2EEWorkspaceReference = {
   state: string;
 };
 
+export type E2EEWorkspaceReview = E2EEWorkspaceItemRef & {
+  name: string;
+  content: string;
+  fields: E2EEWorkspaceReviewField[];
+};
+
+export type E2EEWorkspaceReviewField = {
+  field: string;
+  text: string;
+};
+
 export type E2EEWorkspaceStatus = {
   state: string;
   digest?: string;
@@ -1618,12 +1635,14 @@ export type E2EEWorkspaceStatus = {
 export type E2EEWorkspaceTransferRequest = {
   kinds?: string[];
   useServer?: E2EEWorkspaceItemRef[];
+  approve?: E2EEWorkspaceApproval[];
 };
 
 export type E2EEWorkspaceTransferResult = {
   transferred: number;
   unavailable: number;
   conflicts: E2EEWorkspaceConflict[];
+  review: E2EEWorkspaceReview[];
   waiting: E2EEWorkspaceWaiting[];
   replaced: number;
   problem?: E2EEProblem | null;

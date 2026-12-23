@@ -70,7 +70,7 @@ func workspacePartial(kind string) []string {
 }
 
 func workspacePartialVoice() string {
-	return msg.T("Whether dictation presses Enter in the terminal and sends recent text to the provider. Both arrive turned off.")
+	return msg.T("Whether dictation presses Enter in the terminal, sends recent text to the provider, or has a model tidy the text: all three arrive turned off. The replacements for misheard words are left out.")
 }
 
 // workspaceSources returns the items of the kinds with the sync objects that carry them. The switches that leave a kind
@@ -267,6 +267,9 @@ func workspaceSourceOf(ctx context.Context, view *store.Store, item *workspaceIt
 			}
 		default:
 			add(KindPreference, preferenceObjectPrefix+strings.TrimPrefix(item.id, account.PreferenceUserKeyPrefix(userID)), workspaceUnsupported)
+			if len(source.objects) == 1 && bareShortcut(source.objects[0].Payload) {
+				source.unavailable = workspaceGuarded
+			}
 		}
 	default:
 		source.unavailable = workspaceUnsupported

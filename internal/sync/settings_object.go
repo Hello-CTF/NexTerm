@@ -48,6 +48,8 @@ type aiProfileRecord struct {
 
 	// UpdatedAt is the profile's own LWW clock; zero (data from before it existed) falls back to the setting row time.
 	UpdatedAt int64 `json:"updatedAt,omitempty"`
+	// Received is profiles.Profile.Received.
+	Received bool `json:"received,omitempty"`
 }
 
 // revision is the record's LWW time: its own stamp when present, otherwise the ai.models row time.
@@ -119,12 +121,13 @@ func (s *aiProfilesState) ensureActive() {
 			return
 		}
 	}
-	if len(s.Profiles) == 0 {
-		s.ActiveID = nil
-		return
+	s.ActiveID = nil
+	for _, profile := range s.Profiles {
+		if !profile.Received {
+			s.ActiveID = &profile.ID
+			return
+		}
 	}
-	first := s.Profiles[0].ID
-	s.ActiveID = &first
 }
 
 func (s *aiProfilesState) upsert(record aiProfileRecord) {

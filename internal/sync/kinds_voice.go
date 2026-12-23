@@ -311,8 +311,10 @@ func (e *Engine) applyVoiceProfileObject(ctx context.Context, plaintext []byte, 
 		remote.APIKey = envelope
 	}
 	if index >= 0 {
+		remote.Received = profiles[index].Received
 		profiles[index] = remote
 	} else {
+		remote.Received = receivesEncrypted(ctx)
 		profiles = append(profiles, remote)
 	}
 	encoded, err := voice.EncodeProfiles(profiles)
