@@ -108,7 +108,7 @@ func e2eeAvailable(row *store.UserE2EE, err error) (*store.UserE2EE, error) {
 	if err != nil && !errors.Is(err, gorm.ErrRecordNotFound) {
 		return nil, err
 	}
-	if err != nil || row.Mode == string(account.E2EEEnabling) {
+	if err != nil || !account.StoredE2EEMode(row.Mode).Encrypted() {
 		return nil, ipc.NewError(ipc.CodeForbidden, msg.T("This account is not end-to-end encrypted."))
 	}
 	if row.Mode != string(account.E2EEActive) && row.Mode != string(account.E2EEDisabling) {
@@ -117,8 +117,19 @@ func e2eeAvailable(row *store.UserE2EE, err error) (*store.UserE2EE, error) {
 	return row, nil
 }
 
+// e2eeHistory is e2eeAvailable for the key log alone, which stays readable after encryption was turned off: a device that
+// was away has to see the signed entry that says so. The mode of such an answer is ordinary.
+func e2eeHistory(row *store.UserE2EE, err error) (*store.UserE2EE, error) {
+	if err == nil && row.LogLength > 0 && !account.StoredE2EEMode(row.Mode).Encrypted() {
+		past := *row
+		past.Mode = string(account.E2EEOrdinary)
+		return &past, nil
+	}
+	return e2eeAvailable(row, err)
+}
+
 func e2eeChanging() error {
-	return ipc.NewError(ipc.CodeForbidden, msg.T("The end-to-end encryption of this account is being changed. Try again later."))
+	return ipc.NewError(ipc.CodeForbidden, msg.T("The end-to-end encryption of this account is being changed. Try again later, or cancel the change on any device."))
 }
 
 type e2eePosition struct {
@@ -130,7 +141,7 @@ type e2eePosition struct {
 
 func (o *e2eeStore) position(ctx context.Context, userID string) (e2eePosition, error) {
 	state := o.q.UserE2EE
-	row, err := e2eeAvailable(state.WithContext(ctx).
+	row, err := e2eeHistory(state.WithContext(ctx).
 		Select(state.Mode, state.Generation, state.LogLength, state.ManifestVersion).Where(state.UserID.Eq(userID)).First())
 	if err != nil {
 		return e2eePosition{}, syncDBError(err)
@@ -150,7 +161,7 @@ type e2eeState struct {
 
 func (o *e2eeStore) state(ctx context.Context, userID string, knownLog, knownManifest int64) (out e2eeState, err error) {
 	err = o.snapshot(ctx, func(tx *gorm.DB) error {
-		row, err := o.readable(ctx, tx, userID)
+		row, err := e2eeHistory(store.QueryOn(o.db, tx, o.q.UserE2EE.WithContext(ctx)).Where(o.q.UserE2EE.UserID.Eq(userID)).First())
 		if err != nil {
 			return err
 		}

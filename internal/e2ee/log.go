@@ -43,6 +43,8 @@ const (
 	ActionRevoke
 	ActionReplaceKey
 	ActionDisable
+	// ActionKeep changes nothing but the end of the log; see Keep.
+	ActionKeep
 )
 
 var (
@@ -390,7 +392,7 @@ func (s *State) checkNext(e *entry) error {
 			return invalid("wrong subject")
 		}
 		rekey, sameRecovery = true, false
-	case ActionDisable:
+	case ActionDisable, ActionKeep:
 		if e.subject != none {
 			return invalid("wrong subject")
 		}
@@ -609,6 +611,12 @@ func (s *State) ReplaceAccountKey(by Signer, ring *Keyring, k *AccountKey, now i
 // Disable ends the log. Other devices return to an ordinary account only after they see this entry.
 func (s *State) Disable(by Signer, ring *Keyring, now int64) (*Change, error) {
 	return finish(s, s.next(ActionDisable, now), ring, by, nil)
+}
+
+// Keep takes back a disable entry that was made for this end of the log and has left the device. It stays valid for its
+// signer's key, but it does not continue the log any more, so no device that has seen the new entry accepts it.
+func (s *State) Keep(by Signer, ring *Keyring, now int64) (*Change, error) {
+	return finish(s, s.next(ActionKeep, now), ring, by, nil)
 }
 
 func (s *State) next(action Action, now int64) *entry {

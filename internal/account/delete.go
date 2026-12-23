@@ -148,6 +148,10 @@ func (a *Accounts) purgeUserRows(ctx context.Context, tx *gorm.DB, userID string
 				return err
 			},
 			func() error {
+				_, err := store.QueryOn(a.db, tx, q.DeviceP2PKey.WithContext(ctx)).Where(q.DeviceP2PKey.DeviceID.In(deviceIDs...)).Delete()
+				return err
+			},
+			func() error {
 				_, err := store.QueryOn(a.db, tx, q.DeviceMetrics.WithContext(ctx)).Where(q.DeviceMetrics.DeviceID.In(deviceIDs...)).Delete()
 				return err
 			},
@@ -346,6 +350,10 @@ func (a *Accounts) purgeUserRows(ctx context.Context, tx *gorm.DB, userID string
 		},
 		func() error {
 			_, err := store.QueryOn(a.db, tx, q.SharePreviewLink.WithContext(ctx)).Where(q.SharePreviewLink.OwnerID.Eq(userID)).Delete()
+			return err
+		},
+		func() error {
+			_, err := store.QueryOn(a.db, tx, q.ShareTranscriptLink.WithContext(ctx)).Where(q.ShareTranscriptLink.OwnerID.Eq(userID)).Delete()
 			return err
 		},
 		// Batch execution.

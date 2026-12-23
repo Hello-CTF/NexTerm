@@ -60,7 +60,8 @@ func (m *e2eeAccountMark) names(link e2eeAccountLink) bool {
 func (m *e2eeAccountMark) excepts(link e2eeAccountLink) bool { return slices.Contains(m.Except, link) }
 
 // ordinaryLink is a link the user decided about: its server may read the data of this device although the device knows
-// an encrypted account. Nothing else may add one, or a server could plant it before the first mark is written.
+// an encrypted account. An attempt to turn encryption on that ends without a switch restores the link it took away, because
+// the account synced as an ordinary one until then. Nothing else may add one, or a server could plant it before the first mark is written.
 type ordinaryLink struct {
 	e2eeAccountLink
 	UserID string `json:"userId"`

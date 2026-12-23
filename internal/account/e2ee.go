@@ -19,12 +19,17 @@ import (
 type E2EEMode string
 
 const (
-	// E2EEOrdinary is an account without a user_e2ee row; it is never stored.
+	// E2EEOrdinary is an account without a user_e2ee row, or with one that says StoredE2EEOff; it is never stored.
 	E2EEOrdinary E2EEMode = "ordinary"
 	// E2EEEnabling is still an ordinary account while its sealed copy is staged.
 	E2EEEnabling  E2EEMode = "enabling"
 	E2EEActive    E2EEMode = "active"
 	E2EEDisabling E2EEMode = "disabling"
+
+	// StoredE2EEOff is the stored mode of an account that is ordinary although it has a user_e2ee row: an attempt to turn
+	// encryption on was cancelled, or encryption was turned off and the row still leads to the key log that proves it.
+	// Every reader gets E2EEOrdinary for it.
+	StoredE2EEOff = "off"
 )
 
 // Encrypted reports whether the server treats the account as end-to-end encrypted: every mode except ordinary and
@@ -42,6 +47,20 @@ var ErrE2EEAccount = ipc.NewError(ipc.CodeForbidden, msg.T("This account is end-
 // header or a cached identity: a header is only a compatibility hint, and an identity can predate the switch.
 func (a *Accounts) E2EEMode(ctx context.Context, userID string) (E2EEMode, error) {
 	return ReadE2EEMode(ctx, a.q, a.db, a.db, userID)
+}
+
+// E2EEModes returns the mode of every account that was encrypted or is being encrypted. The others are ordinary.
+func (a *Accounts) E2EEModes(ctx context.Context) (map[string]E2EEMode, error) {
+	state := a.q.UserE2EE
+	rows := []store.UserE2EE{}
+	if err := state.WithContext(ctx).Select(state.UserID, state.Mode).Scan(&rows); err != nil {
+		return nil, dbError(err)
+	}
+	modes := make(map[string]E2EEMode, len(rows))
+	for _, row := range rows {
+		modes[row.UserID] = StoredE2EEMode(row.Mode)
+	}
+	return modes, nil
 }
 
 // ReadE2EEMode is E2EEMode on the connection of db, a transaction or session of root, which q belongs to. Inside a
@@ -71,12 +90,19 @@ func e2eeMode(row *store.UserE2EE, err error) (E2EEMode, error) {
 	if err != nil {
 		return "", dbError(err)
 	}
-	switch mode := E2EEMode(row.Mode); mode {
+	return StoredE2EEMode(row.Mode), nil
+}
+
+// StoredE2EEMode reads the mode column of a user_e2ee row.
+func StoredE2EEMode(stored string) E2EEMode {
+	switch mode := E2EEMode(stored); mode {
 	case E2EEEnabling, E2EEActive, E2EEDisabling:
-		return mode, nil
+		return mode
+	case StoredE2EEOff:
+		return E2EEOrdinary
 	default:
-		// A row with a mode this version does not know, even "ordinary", is an encrypted account.
-		return E2EEActive, nil
+		// A mode this version does not know, even "ordinary", is an encrypted account.
+		return E2EEActive
 	}
 }
 

@@ -1,6 +1,7 @@
 package server
 
 import (
+	"cmp"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
@@ -32,6 +33,8 @@ type accountUserView struct {
 	LastLoginAt        int64         `json:"last_login_at"`
 	// Deleting marks an account whose deletion has not finished; its state stays disabled for older clients.
 	Deleting bool `json:"deleting,omitempty"`
+	// E2EEMode is an account.E2EEMode, sent in the list of the administrator only.
+	E2EEMode account.E2EEMode `json:"e2ee_mode,omitempty"`
 }
 
 func newAccountUserView(user *account.User) accountUserView {
@@ -1015,10 +1018,16 @@ func (s *Server) serveAdminUserList(w http.ResponseWriter, r *http.Request) {
 		writeAccountFailure(w, err)
 		return
 	}
+	modes, err := s.accounts.E2EEModes(r.Context())
+	if err != nil {
+		writeAccountFailure(w, err)
+		return
+	}
 	views := make([]accountUserView, 0, len(users))
 	for _, user := range users {
 		view := newAccountUserView(user)
 		view.MFAEnabled = mfaEnabled[user.ID]
+		view.E2EEMode = cmp.Or(modes[user.ID], account.E2EEOrdinary)
 		views = append(views, view)
 	}
 	writeAccountJSON(w, http.StatusOK, map[string][]accountUserView{"users": views})
@@ -1097,7 +1106,7 @@ func (s *Server) serveAdminUserReset(w http.ResponseWriter, r *http.Request) {
 		noteAdminAudit(r, r.PathValue("id"), "mcp_tokens")
 	}
 	s.closeUserConnections(r.PathValue("id"), "")
-	writeAccountJSON(w, http.StatusOK, map[string]bool{"ok": true})
+	writeAccountJSON(w, http.StatusOK, map[string]bool{"ok": true, "encrypted_data_kept": keptEncrypted})
 }
 
 // accountAdminDeleteView reports a completed deletion; Warnings lists the cleanup steps that did not finish.
@@ -1260,6 +1269,8 @@ type accountAdminSettingsView struct {
 	// MCPAvailable reports whether this server can serve MCP clients at all; MCPEnabled is the administrator's switch.
 	MCPAvailable bool `json:"mcp_available"`
 	MCPEnabled   bool `json:"mcp_enabled"`
+	// E2EEAllowed lets accounts turn on end-to-end encryption; it does not touch the ones that have it.
+	E2EEAllowed bool `json:"e2ee_allowed"`
 	// ForwardPrivateTargets lets remote forwards reach private network addresses from the server.
 	ForwardPrivateTargets bool `json:"forward_private_targets"`
 	// ForwardDeniedTargets lists further addresses and CIDRs that no connection from the server may reach: remote
@@ -1280,6 +1291,7 @@ type accountAdminSettingsPutRequest struct {
 	RegistrationOpen         bool      `json:"registration_open"`
 	MFARequired              *bool     `json:"mfa_required"`
 	MCPEnabled               *bool     `json:"mcp_enabled"`
+	E2EEAllowed              *bool     `json:"e2ee_allowed"`
 	ForwardPrivateTargets    *bool     `json:"forward_private_targets"`
 	ForwardDeniedTargets     *[]string `json:"forward_denied_targets"`
 	EgressServerHost         *bool     `json:"egress_server_host"`
@@ -1300,6 +1312,11 @@ func (s *Server) serveAdminSettingsGet(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	mcpEnabled, err := s.accounts.MCPEnabled(r.Context())
+	if err != nil {
+		writeAccountFailure(w, err)
+		return
+	}
+	e2eeForbidden, err := s.accounts.E2EEForbidden(r.Context())
 	if err != nil {
 		writeAccountFailure(w, err)
 		return
@@ -1335,7 +1352,7 @@ func (s *Server) serveAdminSettingsGet(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeAccountJSON(w, http.StatusOK, accountAdminSettingsView{
-		RegistrationOpen: registration, MFARequired: mfaRequired, MCPAvailable: s.mcp != nil, MCPEnabled: mcpEnabled,
+		RegistrationOpen: registration, MFARequired: mfaRequired, MCPAvailable: s.mcp != nil, MCPEnabled: mcpEnabled, E2EEAllowed: !e2eeForbidden,
 		ForwardPrivateTargets: forwardPrivate, ForwardDeniedTargets: forwardDenied,
 		EgressServerHost: egressServerHost, EgressPrivateTargets: egressPrivate, EgressUnresolvedViaProxy: egressUnresolved,
 		EgressPinProxyTargets: egressPin,
@@ -1387,6 +1404,15 @@ func (s *Server) serveAdminSettingsPut(w http.ResponseWriter, r *http.Request) {
 		// Turning MCP off ends the sessions and calls in flight; new requests are refused by the switch.
 		if !*request.MCPEnabled && s.mcp != nil {
 			s.mcp.CloseAll()
+		}
+	}
+	if request.E2EEAllowed != nil {
+		if forbidden, err := s.accounts.E2EEForbidden(r.Context()); err != nil || forbidden == *request.E2EEAllowed {
+			noteAdminAudit(r, "", "e2ee_allowed")
+		}
+		if err := s.accounts.SetE2EEForbidden(r.Context(), !*request.E2EEAllowed); err != nil {
+			writeAccountFailure(w, err)
+			return
 		}
 	}
 	// Once a forward target setting is written, running remote forwards are checked again even if a later write of

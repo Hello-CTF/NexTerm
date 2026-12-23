@@ -8,7 +8,8 @@ type UserE2EE struct {
 	// readers treat a mode they do not know as encrypted.
 	Mode        string `gorm:"size:191;column:mode;not null" json:"mode"`
 	OperationID string `gorm:"size:191;column:operation_id;not null;default:''" json:"operationId"`
-	// Generation is the live generation of UserE2EEObject; StagingGeneration is the one being filled.
+	// Generation is the live generation of UserE2EEObject, also for a while after encryption was turned off;
+	// StagingGeneration is the one being filled. While encryption is being turned off it only numbers the runs.
 	Generation        int64  `gorm:"column:generation;not null;default:0" json:"generation"`
 	StagingGeneration int64  `gorm:"column:staging_generation;not null;default:0" json:"stagingGeneration"`
 	LogLength         int64  `gorm:"column:log_length;not null;default:0" json:"logLength"`
@@ -20,10 +21,13 @@ type UserE2EE struct {
 	MaxSeq         int64  `gorm:"column:max_seq;not null;default:0" json:"maxSeq"`
 	ResetTokenHash string `gorm:"size:191;column:reset_token_hash;not null;default:''" json:"-"`
 	// CleanupState is the progress of the resumable workspace cleanup; empty means nothing is pending.
-	CleanupState string  `gorm:"size:191;column:cleanup_state;not null;default:''" json:"cleanupState"`
-	CreatedAt    int64   `gorm:"column:created_at;not null" json:"createdAt"`
-	UpdatedAt    int64   `gorm:"column:updated_at;not null" json:"updatedAt"`
-	User         AppUser `gorm:"foreignKey:UserID;references:ID;constraint:OnDelete:CASCADE" json:"-"`
+	CleanupState string `gorm:"size:191;column:cleanup_state;not null;default:''" json:"cleanupState"`
+	// CleanupSeq is the newest ordinary object the cleanup may delete. Newer ones arrived after the switch. While
+	// encryption is being turned off, the objects of the copy are the ones above it, up to MaxSeq.
+	CleanupSeq int64   `gorm:"column:cleanup_seq;not null;default:0" json:"cleanupSeq"`
+	CreatedAt  int64   `gorm:"column:created_at;not null" json:"createdAt"`
+	UpdatedAt  int64   `gorm:"column:updated_at;not null" json:"updatedAt"`
+	User       AppUser `gorm:"foreignKey:UserID;references:ID;constraint:OnDelete:CASCADE" json:"-"`
 }
 
 func (UserE2EE) TableName() string { return "user_e2ee" }

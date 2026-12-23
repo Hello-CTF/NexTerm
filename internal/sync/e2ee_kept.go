@@ -2,6 +2,7 @@ package sync
 
 import (
 	"context"
+	"errors"
 	"slices"
 	"strings"
 
@@ -69,7 +70,7 @@ func (s *Service) E2EERejoin(ctx context.Context) error {
 				return err
 			}
 			if mark := records.marks[a.userID]; mark == nil || !mark.keys {
-				return ipc.NewError(ipc.CodeNotFound, msg.T("This device holds no encryption keys for this account"))
+				return e2eeFail(E2EEReasonNoKeys)
 			}
 		}
 		excepted := a.excepted
@@ -85,7 +86,8 @@ func (s *Service) E2EERejoin(ctx context.Context) error {
 			return err
 		}
 		a.setState(E2EEStateNeedsApproval)
-		return ipc.WrapError(ipc.CodeForbidden, msg.T("The account on this server does not match the encryption keys kept on this device. Nothing was changed."), err)
+		refused := ipc.NormalizeError(errors.Unwrap(e2eeFail(E2EEReasonOtherKeys)))
+		return &e2eeReasonError{reason: E2EEReasonOtherKeys, cause: ipc.WrapError(refused.Code, refused.Message, err)}
 	})
 	if err == nil {
 		s.wake()
@@ -128,7 +130,7 @@ func (s *Service) E2EEForgetEverywhere(ctx context.Context, confirmed *E2EEKeptA
 	}
 	mark, link := records.marks[userID], e2eeLink(config)
 	if mark == nil {
-		return nil, ipc.NewError(ipc.CodeNotFound, msg.T("This device holds no encryption keys for this account"))
+		return nil, e2eeFail(E2EEReasonNoKeys)
 	}
 	others := mark.elsewhere(link)
 	known := &E2EEKeptAddresses{Addresses: others, Unknown: mark.damaged}

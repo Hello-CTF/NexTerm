@@ -6,6 +6,7 @@ import (
 	"context"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"log/slog"
@@ -23,6 +24,7 @@ import (
 	"github.com/Hello-CTF/NexTerm/internal/ids"
 	"github.com/Hello-CTF/NexTerm/internal/ipc"
 	"github.com/Hello-CTF/NexTerm/internal/store"
+	"github.com/Hello-CTF/NexTerm/internal/vault"
 	"gorm.io/gorm"
 )
 
@@ -630,9 +632,20 @@ func TestDatabaseE2EEModes(t *testing.T) {
 			if action == "commit" {
 				want = test.commit
 			}
+			if test.mode == "enabling" && (action == "state" || action == "wait") {
+				want = 200 // the log of an earlier encryption stays readable; see e2eeHistory
+			}
 			if status := a.post(t, action, payload, nil); status != want {
 				t.Errorf("%s in mode %s: status = %d, want %d", action, test.mode, status, want)
 			}
+		}
+	}
+	if err := a.db.Create(&store.UserE2EE{UserID: a.userID, Mode: "enabling"}).Error; err != nil {
+		t.Fatal(err)
+	}
+	for action, payload := range calls { // the first encryption of an account has no log to show
+		if status := a.post(t, action, payload, nil); status != 403 {
+			t.Errorf("%s while encryption is turned on for the first time: status = %d", action, status)
 		}
 	}
 	for action := range calls {
@@ -864,4 +877,139 @@ func TestDatabaseE2EECommitDuringPurge(t *testing.T) {
 		t.Fatalf("%d bytes of rows remain after the purge", len(rows))
 	}
 	a.refuse(t, "commit after the purge", http.StatusForbidden, request)
+}
+
+// TestDatabaseE2EESwitchThereAndBack runs both switches on the store alone, so that every database backend sees their
+// statements. The engine tests cover the content.
+func TestDatabaseE2EESwitchThereAndBack(t *testing.T) {
+	ctx := context.Background()
+	db := newDatabaseSyncStore(t).GORM()
+	userID, o, plain := ids.New(), newE2EEStore(db), newObjectStore(db)
+	if err := db.Create(&store.AppUser{ID: userID, Username: userID, Role: "user", PasswordHash: "x", State: "active", CreatedAt: 1, UpdatedAt: 1}).Error; err != nil {
+		t.Fatal(err)
+	}
+	session := store.UserSession{ID: ids.New(), UserID: userID, TokenHash: ids.New(), CreatedAt: 1, TouchedAt: 1, ExpiresAt: 1 << 50}
+	if err := db.Create(&session).Error; err != nil {
+		t.Fatal(err)
+	}
+	_, _, head, _, err := plain.push(ctx, userID, genesisHead(userID), []WireObject{{ID: "a", Blob: []byte("1")}, {ID: "b", Blob: []byte("2")}, {ID: "c", Blob: []byte("3")}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	key, device := e2ee.NewAccountKey(), must(e2ee.NewDevice())
+	created := must(e2ee.CreateLog(key, device, "first", 1))
+	seal := func(id string) WireObject { return sealed(created.Keys, KindSnippet, id, []byte(id)) }
+
+	// An abandoned attempt, a restart, a replaced and a deleted copy.
+	must(o.beginEnable(ctx, userID, "op-1"))
+	if cancelled, _, err := o.cancelSwitch(ctx, userID); err != nil || !cancelled {
+		t.Fatalf("cancel = %v, %v", cancelled, err)
+	}
+	replaced := must(o.beginEnable(ctx, userID, "op-2"))
+	if err := o.stage(ctx, userID, "op-2", replaced, []WireObject{seal("a")}, nil); err != nil {
+		t.Fatal(err)
+	}
+	generation := must(o.restartStaging(ctx, userID, "op-2"))
+	if err := o.stage(ctx, userID, "op-2", generation, []WireObject{seal("a"), seal("b"), seal("x")}, nil); err != nil {
+		t.Fatal(err)
+	}
+	if err := o.stage(ctx, userID, "op-2", generation, []WireObject{seal("a")}, []string{created.Keys.WireID("x")}); err != nil {
+		t.Fatal(err)
+	}
+	var rows []store.UserE2EEObject
+	if err := db.Where("user_id = ? AND generation = ?", userID, replaced).Find(&rows).Error; err != nil || len(rows) != 0 {
+		t.Fatalf("the replaced run left %d objects, %v", len(rows), err)
+	}
+	if err := db.Where("user_id = ? AND generation = ?", userID, generation).Find(&rows).Error; err != nil {
+		t.Fatal(err)
+	}
+	refs := []e2ee.BlobRef{}
+	for _, row := range rows {
+		refs = append(refs, e2ee.BlobRef{WireID: row.WireID, Hash: e2ee.BlobHash(row.Blob)})
+	}
+	manifest, pin, err := created.State.SignManifest(device, nil, refs)
+	if err != nil {
+		t.Fatal(err)
+	}
+	enable := e2eeEnable{Operation: "op-2", Generation: generation, KnownHead: head, Entry: created.Entry, Manifest: manifest,
+		ResetTokenHash: e2ee.ResetTokenHash(key.ResetToken()), SessionID: session.ID}
+	if _, err := o.enable(ctx, userID, enable); err == nil {
+		t.Fatal("the missing object was not noticed")
+	}
+	enable.Skipped = []string{"c"}
+	if result, err := o.enable(ctx, userID, enable); err != nil || result.Repeated || result.Objects != 2 {
+		t.Fatalf("enable = %+v, %v", result, err)
+	}
+	if result, err := o.enable(ctx, userID, enable); err != nil || !result.Repeated {
+		t.Fatalf("repeated = %+v, %v", result, err)
+	}
+	if _, _, _, _, err := plain.push(ctx, userID, head, []WireObject{{ID: "late", Blob: []byte("4")}}); !errors.Is(err, account.ErrE2EEAccount) {
+		t.Fatalf("late push: %v", err)
+	}
+	if err := o.dropOrdinaryObjects(ctx, userID); err != nil {
+		t.Fatal(err)
+	}
+
+	// The way back, also with an attempt that is cancelled first.
+	_, envelopes, _, err := vault.GenerateUserDEKEnvelopes("a password")
+	if err != nil {
+		t.Fatal(err)
+	}
+	count := func(model any) int64 {
+		t.Helper()
+		var n int64
+		if err := db.Model(model).Where("user_id = ?", userID).Count(&n).Error; err != nil {
+			t.Fatal(err)
+		}
+		return n
+	}
+	run := int64(0)
+	for _, operation := range []string{"op-3", "op-4"} {
+		if err := o.beginDisable(ctx, userID, operation, 0); err != nil {
+			t.Fatal(err)
+		}
+		earlier := must(o.restartStaging(ctx, userID, operation))
+		if run = must(o.restartStaging(ctx, userID, operation)); run <= earlier {
+			t.Fatalf("run %d after %d", run, earlier)
+		}
+		if err := o.stage(ctx, userID, operation, earlier, []WireObject{{ID: "a", Blob: []byte("5")}}, nil); err == nil {
+			t.Fatal("a batch of an earlier run was stored")
+		}
+		if err := o.stage(ctx, userID, operation, run, []WireObject{{ID: "a", Blob: []byte("5")}, {ID: "b", Blob: []byte("6")}, {ID: "x", Blob: []byte("7")}}, nil); err != nil {
+			t.Fatal(err)
+		}
+		if err := o.stage(ctx, userID, operation, run, []WireObject{{ID: "a", Blob: []byte("8")}}, []string{"x"}); err != nil {
+			t.Fatal(err)
+		}
+		if operation == "op-4" {
+			break
+		}
+		if cancelled, mode, err := o.cancelSwitch(ctx, userID); err != nil || !cancelled || mode != account.E2EEActive {
+			t.Fatalf("cancel = %v, %q, %v", cancelled, mode, err)
+		}
+		if err := o.dropOrdinaryObjects(ctx, userID); err != nil || count(&store.UserSyncObject{}) != 0 {
+			t.Fatalf("the cancelled copy stays: %v", err)
+		}
+	}
+	entry := must(created.State.Disable(device.Signer(), created.Keys, 2))
+	copied := []e2ee.BlobRef{{WireID: "b", Hash: hashBlob([]byte("6"))}, {WireID: "a", Hash: hashBlob([]byte("8"))}}
+	disable := e2eeDisable{Operation: "op-4", Run: run, CopyHash: plainCopyHash("op-4", run, envelopes, copied), ManifestVersion: int64(pin.Version()), Entry: entry.Entry, Envelopes: envelopes, PasswordHash: "x"}
+	if result, err := o.disable(ctx, userID, disable); err != nil || result.Repeated || result.Objects != 2 {
+		t.Fatalf("disable = %+v, %v", result, err)
+	}
+	if result, err := o.disable(ctx, userID, disable); err != nil || !result.Repeated {
+		t.Fatalf("repeated = %+v, %v", result, err)
+	}
+	entries, next, _, err := plain.idList(ctx, userID)
+	if err != nil || len(entries) != 2 || next == head {
+		t.Fatalf("ids = %+v, %q, %v", entries, next, err)
+	}
+	if _, _, _, _, err := plain.push(ctx, userID, next, []WireObject{{ID: "a", Blob: []byte("9")}}); err != nil {
+		t.Fatal(err)
+	}
+	if n := count(&store.UserE2EELog{}); n != 2 {
+		t.Fatalf("%d log entries, want 2", n)
+	}
+	// The next encryption starts a new log.
+	must(o.beginEnable(ctx, userID, "op-5"))
 }

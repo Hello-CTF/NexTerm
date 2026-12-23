@@ -135,11 +135,17 @@ type Service struct {
 	pairMu stdsync.Mutex
 	// stepGate ends the steps that hold pairMu without engine.opMu.
 	stepGate stepGate
-	// leftJoin is a typed-key join that was dropped although its entry had gone to the server; pairMu guards it.
-	leftJoin leftJoin
-	pairing  *e2eePairing
-	keyJoin  *e2eeKeyJoin
-	newKey   *e2eeNewKey
+	// leftJoins are typed-key joins that were dropped although their entry had gone to the server, oldest first; pairMu
+	// guards them.
+	leftJoins []leftJoin
+	pairing   *e2eePairing
+	keyJoin   *e2eeKeyJoin
+	newKey    *e2eeNewKey
+	// enabling is a new account key before the user confirmed it (e2ee_enable.go), also under pairMu.
+	enabling *e2eeEnabling
+	// disabling is the data key of an account about to become ordinary (e2ee_disable.go), also under pairMu.
+	disabling *e2eeDisabling
+	switching e2eeSwitchRun
 }
 
 // syncRoundStatus is the in-memory state of the most recent Service.Sync round, shaped after store.RetentionStatus.
@@ -1059,6 +1065,9 @@ type Status struct {
 	Ignored map[string]int `json:"ignored,omitempty"`
 	// Encryption is set for an account this device knows as end-to-end encrypted.
 	Encryption E2EEState `json:"encryption,omitempty"`
+	// EncryptionEnding is set while a device is turning encryption off: the server refuses changes until that is finished, or
+	// cancelled on any device with E2EEDisableCancel.
+	EncryptionEnding bool `json:"encryptionEnding,omitempty"`
 	// EncryptionElsewhere are the other addresses of an account whose keys this device holds but does not use for the linked
 	// one, which has the same account id. E2EERejoin tries the keys; E2EEForgetEverywhere removes them.
 	EncryptionElsewhere []E2EEAddress `json:"encryptionElsewhere,omitempty"`
@@ -1120,9 +1129,12 @@ func (s *Service) Status(ctx context.Context) (Status, error) {
 		if records, err := s.engine.loadE2EERecords(ctx); err == nil && status.UserID != "" {
 			status.EncryptionElsewhere = records.keptElsewhere(e2eeLink(RemoteConfig{URL: link.URL, Username: link.Username}), status.UserID)
 		}
-		if session != nil && status.Encryption == E2EEStateRestored {
+		if session != nil {
 			if a, ok := session.accountProtocol.(*encryptedAccount); ok {
-				status.EncryptionServer = a.restoredState()
+				if status.Encryption == E2EEStateRestored {
+					status.EncryptionServer = a.restoredState()
+				}
+				status.EncryptionEnding = status.LoggedIn && (status.Encryption == "" || status.Encryption == E2EEStateActive) && a.changesEnd()
 			}
 		}
 	}
