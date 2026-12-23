@@ -222,7 +222,7 @@ func (s *Service) serveShareTerminalOpen(w http.ResponseWriter, r *http.Request)
 // serveShareTerminal upgrades the viewer WS and establishes the gated data path: it creates a terminal via the
 // host agent (registered shares) and pumps it through the Gate.
 func (s *Service) serveShareTerminal(w http.ResponseWriter, r *http.Request, grant *sharing.Grant, gate *sharing.Gate) {
-	conn, err := websocket.Accept(w, r, wscompress.Accept(wscompress.Public, nil))
+	conn, err := wscompress.Upgrade(w, r, wscompress.Public, nil)
 	if err != nil {
 		return
 	}

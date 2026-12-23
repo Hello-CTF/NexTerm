@@ -75,10 +75,10 @@ func (s *Server) serveEvents(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	connection, err := websocket.Accept(w, r, wscompress.Accept(wscompress.Events, &websocket.AcceptOptions{
+	connection, err := wscompress.Upgrade(w, r, wscompress.Events, &websocket.AcceptOptions{
 		OriginPatterns: s.options.AllowedOrigins,
 		Subprotocols:   []string{channelSubprotocol},
-	}))
+	})
 	if err != nil {
 		return
 	}
@@ -267,10 +267,10 @@ func (s *Server) serveChannel(w http.ResponseWriter, r *http.Request) {
 		writeAccountError(w, http.StatusForbidden, ipc.NewError(ipc.CodeForbidden, msg.T("You have no permission to access this terminal channel")))
 		return
 	}
-	connection, err := websocket.Accept(w, r, wscompress.Accept(wscompress.Terminal, &websocket.AcceptOptions{
+	connection, err := wscompress.Upgrade(w, r, wscompress.Terminal, &websocket.AcceptOptions{
 		OriginPatterns: s.options.AllowedOrigins,
 		Subprotocols:   []string{channelInputSubprotocol},
-	}))
+	})
 	if err != nil {
 		return
 	}

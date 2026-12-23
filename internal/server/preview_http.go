@@ -236,7 +236,7 @@ func (s *Server) serveSharePreview(page http.Handler) http.HandlerFunc {
 			writeAccountFailure(w, err)
 			return
 		}
-		conn, err := websocket.Accept(w, r, wscompress.Accept(wscompress.Public, nil))
+		conn, err := wscompress.Upgrade(w, r, wscompress.Public, nil)
 		if err != nil {
 			return
 		}
