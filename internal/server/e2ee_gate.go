@@ -60,6 +60,15 @@ var routePolicies = map[string]routePolicy{
 	"GET /auth/dek":  routeOpen,
 	"POST /auth/dek": routeOpen,
 
+	// Approving devices needs keys that only native apps hold. The entries win over the open prefix; the handlers
+	// check the session once more.
+	"POST /auth/e2ee/requests":        routeNative,
+	"GET /auth/e2ee/requests":         routeNative,
+	"GET /auth/e2ee/requests/{id}":    routeNative,
+	"POST /auth/e2ee/requests/{id}":   routeNative,
+	"DELETE /auth/e2ee/requests/{id}": routeNative,
+	"POST /sync/e2ee/session":         routeNative,
+
 	"GET /auth/preferences": routeClosed,
 	"PUT /auth/preferences": routeClosed,
 

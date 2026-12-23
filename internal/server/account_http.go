@@ -88,6 +88,8 @@ type accountSessionInfoView struct {
 	LastSeenAt int64  `json:"last_seen_at"`
 	ExpiresAt  int64  `json:"expires_at"`
 	Current    bool   `json:"current"`
+	NativeApp  bool   `json:"native_app,omitempty"`
+	E2EEMember string `json:"e2ee_member,omitempty"`
 }
 
 func writeAccountJSON(w http.ResponseWriter, status int, payload any) {
@@ -203,6 +205,7 @@ func (s *Server) mountAccountRoutes(mux *routeMux) {
 	sessionCSRF("POST /auth/totp/confirm", s.serveAccountTOTPConfirm)
 	sessionCSRF("DELETE /auth/totp", s.serveAccountTOTPDisable)
 	sessionCSRF("DELETE /auth/devices/{id}", s.serveAccountDeviceRevoke)
+	s.mountApprovalRoutes(session, sessionCSRF)
 
 	s.mountAdminRoutes(mux)
 
@@ -782,7 +785,7 @@ func (s *Server) serveAccountSessionList(w http.ResponseWriter, r *http.Request)
 			ID: session.ID, Name: name, Origin: origin,
 			DeviceID: session.DeviceID, DeviceName: session.DeviceName,
 			CreatedAt: session.CreatedAt, LastSeenAt: session.LastSeenAt, ExpiresAt: session.ExpiresAt,
-			Current: session.ID == identity.SessionID,
+			Current: session.ID == identity.SessionID, NativeApp: session.NativeApp, E2EEMember: session.E2EEMember,
 		})
 	}
 	writeAccountJSON(w, http.StatusOK, map[string][]accountSessionInfoView{"sessions": views})

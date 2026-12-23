@@ -222,6 +222,8 @@ type accountThrottles struct {
 	init      *account.LoginThrottle
 	register  *account.LoginThrottle
 	mfa       *account.LoginThrottle
+	// approval bounds the device approval requests an account can open.
+	approval *account.LoginThrottle
 	// mcpBearer bounds MCP requests per client address whose bearer secret opens no token.
 	mcpBearer *account.LoginThrottle
 	// mcpBad remembers secrets that opened no token, so a throttled address repeating one costs no database lookup.
@@ -364,6 +366,7 @@ func New(config Config) (*Server, error) {
 			register:  account.NewLoginThrottle(),
 			mfa:       account.NewLoginThrottle(),
 			mcpBearer: account.NewLoginThrottleWithPolicy(account.LoginIPThrottlePolicy),
+			approval:  account.NewLoginThrottleWithPolicy(approvalThrottlePolicy),
 		},
 		mfaTickets:        newMFATicketStore(),
 		mfaLock:           newMFALockout(),
@@ -459,7 +462,11 @@ func (s *Server) routes(config Config) *routeMux {
 					writeAccountError(w, http.StatusUnauthorized, ipc.NewError(ipc.CodeForbidden, sessionReloginMessage))
 					return
 				}
-				next.ServeHTTP(w, r.WithContext(syncservice.WithUserID(r.Context(), identity.UserID)))
+				ctx := syncservice.WithUserID(r.Context(), identity.UserID)
+				ctx = syncservice.WithE2EESession(ctx, syncservice.E2EESession{ID: identity.SessionID, Committed: func(change syncservice.E2EEMembership) {
+					s.membershipChanged(r, identity, change)
+				}})
+				next.ServeHTTP(w, r.WithContext(ctx))
 			})
 		}
 		mux.Handle("POST /sync/v2/push", s.accountGuard(s.requireAccountSession(s.requireAccountCSRF(inject(config.SyncObjects)))))
@@ -468,6 +475,7 @@ func (s *Server) routes(config Config) *routeMux {
 		mux.Handle("POST /sync/v2/ids", s.accountGuard(s.requireAccountSession(inject(config.SyncObjects))))
 		mux.Handle("POST /sync/v2/wait", s.accountGuard(s.requireAccountSession(inject(config.SyncObjects))))
 		mux.Handle("POST /sync/e2ee/commit", s.accountGuard(s.requireAccountSession(s.requireAccountCSRF(inject(config.SyncObjects)))))
+		mux.Handle("POST /sync/e2ee/session", s.accountGuard(s.requireAccountSession(s.requireAccountCSRF(s.requireNativeSession(inject(config.SyncObjects))))))
 		mux.Handle("POST /sync/e2ee/state", s.accountGuard(s.requireAccountSession(inject(config.SyncObjects))))
 		mux.Handle("POST /sync/e2ee/ids", s.accountGuard(s.requireAccountSession(inject(config.SyncObjects))))
 		mux.Handle("POST /sync/e2ee/pull", s.accountGuard(s.requireAccountSession(inject(config.SyncObjects))))
