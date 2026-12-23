@@ -6,6 +6,7 @@ import (
 	"errors"
 	"math"
 	"net/http"
+	"runtime"
 	"slices"
 	"strings"
 	"time"
@@ -30,6 +31,14 @@ type E2EEMember struct {
 	// Fingerprint is a short form of the device's keys, as both devices show it during an approval.
 	Fingerprint string `json:"fingerprint"`
 	ThisDevice  bool   `json:"thisDevice"`
+	// NameTaken is set on every device whose name reads like that of another one in the list.
+	NameTaken bool `json:"nameTaken,omitempty"`
+	// AddedAt comes from the verified key log, in Unix milliseconds. The device that added this one signed it, so it is as
+	// right as that device's clock.
+	AddedAt int64 `json:"addedAt,omitempty"`
+	// Platform is the operating system as Go names it. Only this device's own is known: neither the key log nor the
+	// server records it for the others.
+	Platform string `json:"platform,omitempty"`
 	// Sessions and LastSeenAt describe the sign-ins the server links to the device. They are the server's word.
 	Sessions   int   `json:"sessions"`
 	LastSeenAt int64 `json:"lastSeenAt,omitempty"`
@@ -44,9 +53,17 @@ type E2EEDevicesResult struct {
 }
 
 func membersOf(state *e2ee.State, own string) []E2EEMember {
-	members := []E2EEMember{}
+	members, names := []E2EEMember{}, map[string]int{}
 	for _, member := range state.Members() {
-		members = append(members, E2EEMember{ID: member.ID(), Label: memberName(member), Fingerprint: member.Fingerprint(), ThisDevice: member.ID() == own})
+		view := E2EEMember{ID: member.ID(), Label: memberName(member), Fingerprint: member.Fingerprint(), ThisDevice: member.ID() == own, AddedAt: state.AddedAt(member.ID())}
+		if view.ThisDevice {
+			view.Platform = runtime.GOOS
+		}
+		names[nameKey(view.Label)]++
+		members = append(members, view)
+	}
+	for i := range members {
+		members[i].NameTaken = names[nameKey(members[i].Label)] > 1
 	}
 	return members
 }
@@ -354,8 +371,20 @@ func (s *Service) dropKeyJoin() {
 	if s.keyJoin != nil {
 		s.keyJoin.timer.Stop()
 		s.keyJoin.key.Wipe()
+		if s.keyJoin.sent {
+			s.leftJoin = leftJoin{s.keyJoin.id, s.keyJoin.device.ID()}
+		}
 		s.keyJoin = nil
 	}
+}
+
+// leftJoin names the device that may be listed although its keys are gone, until the interface was told.
+type leftJoin struct{ id, memberID string }
+
+func (s *Service) takeLeftJoin() string {
+	memberID := s.leftJoin.memberID
+	s.leftJoin = leftJoin{}
+	return memberID
 }
 
 // E2EEKeyJoinCheck opens the account with the typed key and returns its devices. It sends nothing but reads: the key
@@ -378,7 +407,14 @@ func (s *Service) E2EEKeyJoinCheck(ctx context.Context, typed string) (E2EEKeyJo
 			return err
 		}
 		join.e2eeTarget = place.e2eeTarget
-		if join.device, err = e2ee.NewDevice(); err != nil {
+		// After an entry whose answer was lost the same device goes on, so that no second one is added.
+		earlier := s.keyJoin
+		if earlier != nil && (!earlier.sent || earlier.e2eeTarget != join.e2eeTarget) {
+			earlier = nil
+		}
+		if earlier != nil {
+			join.device, join.sent = earlier.device, true
+		} else if join.device, err = e2ee.NewDevice(); err != nil {
 			return err
 		}
 		if join.id, err = newApprovalID(); err != nil {
@@ -390,11 +426,14 @@ func (s *Service) E2EEKeyJoinCheck(ctx context.Context, typed string) (E2EEKeyJo
 				return err
 			}
 			join.shown = answer.state.Point()
-			result.Members = membersOf(answer.state, "")
+			result.Members = membersOf(answer.state, join.device.ID())
 			return nil
 		})
 		if err != nil {
 			return err
+		}
+		if earlier != nil {
+			earlier.sent = false // join carries it on
 		}
 		s.dropKeyJoin()
 		join.timer = s.expireKey(func() bool { return s.keyJoin == join }, s.dropKeyJoin)
@@ -432,9 +471,9 @@ func (j *e2eeKeyJoin) open(ctx context.Context, config RemoteConfig, session *re
 
 // E2EEKeyJoinConfirm adds this device after the user recognized the devices of E2EEKeyJoinCheck. When the list changed
 // since, it returns the new one with a new id and adds nothing. After a problem that can pass the same call goes on; any
-// other one forgets the key.
+// other one forgets the key. When the entry had gone to the server by then, the problem names this device's member id.
 func (s *Service) E2EEKeyJoinConfirm(ctx context.Context, id, label string) (E2EEKeyJoinResult, error) {
-	result := E2EEKeyJoinResult{ID: id, Members: []E2EEMember{}}
+	result, memberID := E2EEKeyJoinResult{ID: id, Members: []E2EEMember{}}, ""
 	err := s.flowStep(ctx, e2eeChangeTimeout, true, func(ctx context.Context) (err error) {
 		if err := s.requireDesktop(); err != nil {
 			return err
@@ -444,11 +483,15 @@ func (s *Service) E2EEKeyJoinConfirm(ctx context.Context, id, label string) (E2E
 		}
 		join := s.keyJoin
 		if join == nil || id == "" || join.id != id {
+			if id != "" && s.leftJoin.id == id {
+				memberID = s.takeLeftJoin()
+			}
 			return e2eeFail(E2EEReasonNoRequest)
 		}
 		defer func() {
 			if problem := e2eeProblemOf(err); problem != nil && !problem.Reason.passing() {
 				s.dropKeyJoin()
+				memberID = s.takeLeftJoin()
 			}
 		}()
 		var joined E2EEDevice
@@ -484,12 +527,16 @@ func (s *Service) E2EEKeyJoinConfirm(ctx context.Context, id, label string) (E2E
 		if err := s.installDevice(ctx, &join.e2eeTarget, joined); err != nil {
 			return err
 		}
+		join.sent = false // it is settled
 		s.dropKeyJoin()
 		result.ID, result.Joined = "", true
 		s.statusChanged(ctx)
 		return nil
 	})
 	result.Problem, err = e2eeResult(err)
+	if result.Problem != nil && memberID != "" {
+		result.Problem.MemberID = memberID
+	}
 	return result, err
 }
 
@@ -520,10 +567,9 @@ func (j *e2eeKeyJoin) add(ctx context.Context, a *encryptedAccount, answer *e2ee
 // E2EEReasonUnconfirmed with the member id: the account may list a device whose keys are gone now.
 func (s *Service) E2EEKeyJoinCancel(ctx context.Context) (*E2EEProblem, error) {
 	return e2eeResult(s.flowStep(ctx, e2eePairStepTimeout, false, func(context.Context) error {
-		join := s.keyJoin
 		s.dropKeyJoin()
-		if join != nil && join.sent {
-			return approvalUnknown(join.device.ID())
+		if memberID := s.takeLeftJoin(); memberID != "" {
+			return approvalUnknown(memberID)
 		}
 		return nil
 	}))
@@ -538,7 +584,8 @@ type E2EEResetPasswordRequest struct {
 }
 
 type E2EEResetPasswordResult struct {
-	// Reset is set once the server took the new password, also when signing in with it did not finish.
+	// Reset is set once the server took the new password. With a Problem as well, the password is changed and only what
+	// came after failed: the problem says what. Doing it again is not needed; signing in with the new password is.
 	Reset bool `json:"reset"`
 	// Link is the result of signing in again, as from sync_link_set: a second factor is still asked for.
 	Link    *LinkResult  `json:"link,omitempty"`
@@ -607,10 +654,26 @@ func (s *Service) E2EEResetPassword(ctx context.Context, request E2EEResetPasswo
 	}
 	result.Reset = true
 	link, err := s.LinkSet(ctx, patch)
-	if err != nil {
-		result.Problem, err = e2eeResult(err)
-		return result, err
+	if err == nil {
+		result.Link = &link
+		if link.Connect != "" || link.LastError == "" {
+			return result, nil
+		}
+		result.Problem = passwordChanged(E2EEReasonSignInFailed, link.LastError)
+		return result, nil
 	}
-	result.Link = &link
+	// An error would hide from the caller that the old password is gone.
+	if result.Problem = e2eeProblemOf(err); result.Problem != nil {
+		state := result.Problem.State
+		result.Problem = passwordChanged(result.Problem.Reason, result.Problem.Message)
+		result.Problem.State = state
+		return result, nil
+	}
+	s.engine.logger.Warn("sign-in after a password reset failed", "error", err)
+	result.Problem = passwordChanged(E2EEReasonSignInFailed, ipc.NormalizeError(err).Message)
 	return result, nil
+}
+
+func passwordChanged(reason E2EEReason, cause string) *E2EEProblem {
+	return &E2EEProblem{Reason: reason, Message: msg.Sprintf("The password was changed, but this device could not save it or sign in with it: %s", cause)}
 }

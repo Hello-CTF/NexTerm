@@ -32,6 +32,9 @@ func TestSessionStatement(t *testing.T) {
 	if a.state.Removed(second.ID()) {
 		t.Error("a member counts as removed")
 	}
+	if a.state.AddedAt(first.ID()) != 1000 || a.state.AddedAt(second.ID()) != 2000 || a.state.AddedAt("xx") != 0 {
+		t.Errorf("added at %d and %d", a.state.AddedAt(first.ID()), a.state.AddedAt(second.ID()))
+	}
 	a.take(a.state.Revoke(first.Signer(), a.ring, second.ID(), 3000))
 	if a.state.VerifySession(second.ID(), "user", "session", statement) {
 		t.Error("the statement of a removed device verifies")

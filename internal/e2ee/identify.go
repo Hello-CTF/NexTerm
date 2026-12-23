@@ -47,8 +47,14 @@ func (s *State) Removed(deviceID string) bool {
 	return !member
 }
 
-// Fingerprint is a short form of the device's id and keys for people to compare on two screens. 60 bits are enough
-// because the other side has to hit the fingerprint of one given device while the user looks at it.
+// AddedAt is when a device was added, in Unix milliseconds, or 0 for an unknown one. The signer of the entry vouches for it:
+// the server cannot change it, but it is only as right as the clock of the device that signed.
+func (s *State) AddedAt(deviceID string) int64 { return s.added[deviceID] }
+
+// Fingerprint is a short form of the device's id and keys for people to compare on two screens while a device is being
+// approved. All 12 characters have to be compared. 60 bits are enough there, because an attacker has only the few minutes
+// of the approval to find keys with the same fingerprint. It must not be presented as a permanent identity: against a
+// device that has been listed for long, an attacker has unlimited time.
 func (m Member) Fingerprint() string {
 	w := &writer{}
 	w.raw(m.id[:])

@@ -63,8 +63,10 @@ func memberName(member e2ee.Member) string {
 
 // nameTaken reports whether a member has a name that reads the same.
 func nameTaken(state *e2ee.State, name string) bool {
-	key := func(name string) string {
-		return strings.ReplaceAll(cases.Fold().String(norm.NFKC.String(cleanName(name))), " ", "")
-	}
-	return slices.ContainsFunc(state.Members(), func(member e2ee.Member) bool { return key(member.Label) == key(name) })
+	return slices.ContainsFunc(state.Members(), func(member e2ee.Member) bool { return nameKey(member.Label) == nameKey(name) })
+}
+
+// nameKey is the same for names that differ only in case, width or spaces.
+func nameKey(name string) string {
+	return strings.ReplaceAll(cases.Fold().String(norm.NFKC.String(cleanName(name))), " ", "")
 }
