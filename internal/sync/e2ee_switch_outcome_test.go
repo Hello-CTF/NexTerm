@@ -2,11 +2,15 @@ package sync
 
 import (
 	"context"
+	"encoding/json"
+	"errors"
 	"testing"
 	"time"
 
 	"github.com/Hello-CTF/NexTerm/internal/account"
+	"github.com/Hello-CTF/NexTerm/internal/ipc"
 	"github.com/Hello-CTF/NexTerm/internal/store"
+	"github.com/Hello-CTF/NexTerm/internal/vault"
 )
 
 // loseAnswer cuts the connection at the first request to path and keeps it down until the returned function runs.
@@ -146,8 +150,16 @@ func TestE2EEDisableLostAnswerIsUnconfirmed(t *testing.T) {
 				t.Fatalf("the keys are gone: %+v", status)
 			}
 			// Only the user can go on without it.
-			if err := a.service.E2EEConfirmDisabled(ctx); err != nil || len(a.rows(settingE2EEDevice)) != 0 {
-				t.Fatal(err)
+			confirm := func(accept bool) E2EEConfirmDisabledResult {
+				return must(a.service.confirmDisabledCommand(ctx, E2EEConfirmDisabledRequest{Account: w.address(), AcceptDamage: accept}))
+			}
+			requireReason(t, confirm(false).Problem, E2EEReasonCopyDamaged)
+			requireReason(t, must(a.service.E2EEEnablePrepare(ctx, "")).Problem, E2EEReasonCopyDamaged)
+			if len(a.rows(settingE2EEDevice)) != 1 {
+				t.Fatal("the keys are gone")
+			}
+			if result := confirm(true); result.Problem != nil || len(a.rows(settingE2EEDevice)) != 0 {
+				t.Fatalf("confirm = %+v", result)
 			}
 		})
 	}
@@ -292,4 +304,156 @@ func TestE2EESwitchStatusSaysWhyEarly(t *testing.T) {
 	w.setCut(func(proxiedRequest) cutConnection { return cutBefore })
 	requireReason(t, a.switchStatus(t).Refusal, E2EEReasonForbidden)
 	w.setCut(nil)
+}
+
+// Confirming the end of encryption reads the copy back first when this device asked for it and got no answer.
+func TestE2EEConfirmDisabledChecksTheOwnRequest(t *testing.T) {
+	ctx := context.Background()
+	for _, damaged := range []bool{false, true} {
+		w, a := newEncryptedSwitchWorld(t, "one", "two")
+		online := w.loseAnswer(e2eeSwitchDisablePath, cutAfter)
+		a.startDisable(t, a.prepareDisable(t).ID)
+		online()
+		if damaged {
+			if err := w.db.GORM().Exec("DELETE FROM user_sync_object").Error; err != nil {
+				t.Fatal(err)
+			}
+		}
+		a.stopped(t, w.e2eeWorld, E2EEStateDisabled)
+		// Nobody has reported damage yet, so there is nothing to accept.
+		if _, err := a.service.confirmDisabledCommand(ctx, E2EEConfirmDisabledRequest{Account: w.address(), AcceptDamage: true}); err == nil || len(a.rows(settingE2EEDevice)) != 1 {
+			t.Fatalf("accepted unseen damage: %v", err)
+		}
+		result := must(a.service.confirmDisabledCommand(ctx, E2EEConfirmDisabledRequest{Account: w.address()}))
+		if damaged {
+			requireReason(t, result.Problem, E2EEReasonCopyDamaged)
+		} else if result.Problem != nil || result.EarlierKey {
+			t.Fatalf("confirm = %+v", result)
+		}
+		if kept := len(a.rows(settingE2EEDevice)) == 1; kept != damaged {
+			t.Fatalf("damaged %v, keys kept %v", damaged, kept)
+		}
+	}
+}
+
+// Another request was faster. After the user was told, the confirmation goes on.
+func TestE2EEConfirmDisabledByAnotherRequest(t *testing.T) {
+	ctx := context.Background()
+	w, a := newEncryptedSwitchWorld(t, "one")
+	b := w.approve(t, a, "phone")
+	b.round(t)
+	a.loseDisable(t, w)
+	requireDone(t, b.takeOverDisable(t))
+	confirm := func() E2EEConfirmDisabledResult {
+		return must(a.service.confirmDisabledCommand(ctx, E2EEConfirmDisabledRequest{Account: w.address()}))
+	}
+	requireReason(t, confirm().Problem, E2EEReasonSwitchedByOther)
+	if result := confirm(); result.Problem != nil || len(a.rows(settingE2EEDevice)) != 0 {
+		t.Fatalf("confirm = %+v", result)
+	}
+}
+
+func (c *e2eeClient) loseDisable(t *testing.T, w *switchWorld) {
+	t.Helper()
+	online := w.loseAnswer(e2eeSwitchDisablePath, cutBefore)
+	requireReason(t, c.startDisable(t, c.prepareDisable(t).ID).Problem, E2EEReasonUnconfirmed)
+	online()
+}
+
+func (c *e2eeClient) takeOverDisable(t *testing.T) E2EESwitchResult {
+	t.Helper()
+	if result := must(c.service.E2EEDisableCancel(context.Background())); !result.Cancelled || result.Problem != nil {
+		t.Fatalf("cancel = %+v", result)
+	}
+	return c.startDisable(t, c.prepareDisable(t).ID)
+}
+
+// The server says that it refused a request, and it takes effect later. Meanwhile the user was shown a second recovery key.
+func TestE2EEDisableNamesTheValidRecoveryKey(t *testing.T) {
+	ctx := context.Background()
+	for _, confirm := range []bool{false, true} {
+		w, a := newEncryptedSwitchWorld(t, "one", "two")
+		want := w.encrypted(t, a)
+		var late E2EESwitchDisableRequest
+		w.setCut(func(r proxiedRequest) cutConnection {
+			if r.path == e2eePathPrefix+e2eeSwitchDisablePath {
+				if err := json.Unmarshal(r.body, &late); err != nil {
+					t.Error(err)
+				}
+				w.db.GORM().Exec("UPDATE user_e2ee SET staging_generation = staging_generation + 1")
+			}
+			return cutNever
+		})
+		requireReason(t, a.startDisable(t, a.prepareDisable(t).ID).Problem, E2EEReasonSwitchExpired)
+		w.setCut(nil)
+		w.db.GORM().Exec("UPDATE user_e2ee SET staging_generation = staging_generation - 1")
+		second := a.prepareDisable(t)
+		hash, _, err := w.accounts.VerifyPassword(ctx, w.account.userID, late.Password)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := newE2EEStore(w.db.GORM()).disable(ctx, w.account.userID, e2eeDisable{Operation: late.OperationID, Run: late.Generation, CopyHash: late.CopyHash,
+			ManifestVersion: late.ManifestVersion, Skipped: late.Skipped, Entry: late.Entry, PasswordHash: hash, Envelopes: &vault.UserDEKEnvelopes{DEKEnvelope: late.DEKEnvelope,
+				KDFSalt: late.KDFSalt, KDFParams: late.KDFParams, RecoveryEnvelope: late.RecoveryEnvelope, RecoveryHash: late.RecoveryHash}}); err != nil {
+			t.Fatal(err)
+		}
+		earlier, text := false, ""
+		if confirm {
+			a.stopped(t, w.e2eeWorld, E2EEStateDisabled)
+			result := must(a.service.confirmDisabledCommand(ctx, E2EEConfirmDisabledRequest{Account: w.address()}))
+			earlier, text = result.Problem == nil && result.EarlierKey, result.Message
+		} else {
+			result := a.startDisable(t, second.ID)
+			requireDone(t, result)
+			earlier, text = result.EarlierKey, result.Message
+		}
+		if !earlier || text == "" {
+			t.Fatalf("confirm %v: nobody says that the first recovery key is the valid one", confirm)
+		}
+		w.ordinaryAgain(t)
+		requireSameObjects(t, "after the switch", want, w.ordinary(t))
+	}
+}
+
+// A begin that comes after its cancellation does not make the account read-only again.
+func TestE2EEDisableLateBeginAfterCancel(t *testing.T) {
+	ctx := context.Background()
+	for _, arrived := range []bool{true, false} {
+		w, a := newEncryptedSwitchWorld(t, "one")
+		cancels := a
+		var begin E2EESwitchBeginRequest
+		if arrived {
+			cancels = w.approve(t, a, "phone")
+			cancels.round(t)
+		}
+		w.setCut(func(r proxiedRequest) cutConnection {
+			switch {
+			case r.path == e2eePathPrefix+e2eeSwitchBeginPath:
+				if err := json.Unmarshal(r.body, &begin); err != nil {
+					t.Error(err)
+				}
+				if !arrived {
+					return cutBefore
+				}
+			case r.path == e2eePathPrefix+e2eeSwitchDisablePath:
+				return cutBefore
+			}
+			return cutNever
+		})
+		a.startDisable(t, a.prepareDisable(t).ID)
+		w.setCut(nil)
+		if result := must(cancels.service.E2EEDisableCancel(ctx)); !result.Cancelled || result.Problem != nil {
+			t.Fatalf("cancel = %+v", result)
+		}
+		err := newE2EEStore(w.db.GORM()).beginDisable(ctx, w.account.userID, begin.OperationID, 0)
+		var refused *ipc.Error
+		if !errors.As(err, &refused) || refused.Detail != (e2eeSwitchRefusal{Reason: E2EEReasonSwitchExpired}) || w.mode(t) != account.E2EEActive {
+			t.Fatalf("arrived %v: late begin = %v, mode %q", arrived, err, w.mode(t))
+		}
+		// A device that was cancelled starts a new operation.
+		if arrived {
+			a.askAgain(t)
+		}
+		requireDone(t, a.startDisable(t, a.prepareDisable(t).ID))
+	}
 }

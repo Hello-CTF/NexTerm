@@ -3107,8 +3107,8 @@ export const ipcContractManifest = {
       nested: true,
       channel: false,
       stream: "none",
-      input: { go: "github.com/Hello-CTF/NexTerm/internal/sync.E2EEAccountRequest", ts: "E2EEAccountRequest" },
-      output: { go: "github.com/Hello-CTF/NexTerm/internal/sync.E2EEActionResult", ts: "E2EEActionResult" },
+      input: { go: "github.com/Hello-CTF/NexTerm/internal/sync.E2EEConfirmDisabledRequest", ts: "E2EEConfirmDisabledRequest" },
+      output: { go: "github.com/Hello-CTF/NexTerm/internal/sync.E2EEConfirmDisabledResult", ts: "E2EEConfirmDisabledResult" },
     },
     "sync_e2ee_confirm_ordinary": {
       scope: "sync",
@@ -5792,8 +5792,8 @@ export interface IPCCommandTypeMap {
     output: contractTypes.E2EEAcceptRestoredResult;
   };
   "sync_e2ee_confirm_disabled": {
-    input: contractTypes.E2EEAccountRequest;
-    output: contractTypes.E2EEActionResult;
+    input: contractTypes.E2EEConfirmDisabledRequest;
+    output: contractTypes.E2EEConfirmDisabledResult;
   };
   "sync_e2ee_confirm_ordinary": {
     input: contractTypes.E2EEAccountRequest;

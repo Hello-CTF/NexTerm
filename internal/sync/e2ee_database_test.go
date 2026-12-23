@@ -902,7 +902,7 @@ func TestDatabaseE2EESwitchThereAndBack(t *testing.T) {
 
 	// An abandoned attempt, a restart, a replaced and a deleted copy.
 	must(o.beginEnable(ctx, userID, "op-1"))
-	if cancelled, _, err := o.cancelSwitch(ctx, userID); err != nil || !cancelled {
+	if cancelled, _, err := o.cancelSwitch(ctx, userID, ""); err != nil || !cancelled {
 		t.Fatalf("cancel = %v, %v", cancelled, err)
 	}
 	replaced := must(o.beginEnable(ctx, userID, "op-2"))
@@ -984,7 +984,7 @@ func TestDatabaseE2EESwitchThereAndBack(t *testing.T) {
 		if operation == "op-4" {
 			break
 		}
-		if cancelled, mode, err := o.cancelSwitch(ctx, userID); err != nil || !cancelled || mode != account.E2EEActive {
+		if cancelled, mode, err := o.cancelSwitch(ctx, userID, ""); err != nil || !cancelled || mode != account.E2EEActive {
 			t.Fatalf("cancel = %v, %q, %v", cancelled, mode, err)
 		}
 		if err := o.dropOrdinaryObjects(ctx, userID); err != nil || count(&store.UserSyncObject{}) != 0 {
