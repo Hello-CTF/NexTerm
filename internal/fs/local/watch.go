@@ -157,7 +157,11 @@ func (w *dirWatch) add(dir string) string {
 		return reason, nil
 	})
 	if err != nil {
-		watchStarts.markStalled(dir)
+		// A watch closed during its own start says nothing about the directory.
+		var silent *base.NoAnswerError
+		if errors.As(err, &silent) {
+			watchStarts.markStalled(dir)
+		}
 		return noAnswer
 	}
 	return reason

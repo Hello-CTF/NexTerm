@@ -206,3 +206,22 @@ func TestListingDoesNotWaitForAWatchToStart(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestWatchClosedDuringItsStartDoesNotMarkTheDirectory(t *testing.T) {
+	dir := t.TempDir()
+	blocked, release := make(chan struct{}), make(chan struct{})
+	closed, _ := stuckWatch(t, dir, blocked, release)
+	go closed.run(closed.ctx, nil)
+	set := make(chan struct{})
+	go func() {
+		_ = closed.Set([]string{dir})
+		close(set)
+	}()
+	<-blocked
+	_ = closed.Close()
+	<-set
+	if watchStarts.stalled(dir) {
+		t.Error("a watch closed during its start marked the directory as not answering")
+	}
+	close(release)
+}
