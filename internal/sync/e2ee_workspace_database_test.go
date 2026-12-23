@@ -720,3 +720,83 @@ func TestDatabaseE2EEWorkspaceConcurrentConfirmations(t *testing.T) {
 		t.Fatalf("status = %+v of %d", status, view.deletable)
 	}
 }
+
+// Between the inventory and the lock another device may decide something.
+func TestDatabaseE2EEWorkspaceConfirmSeesAnotherDecision(t *testing.T) {
+	ctx := context.Background()
+	f := newWorkspaceFixture(t)
+	f.decide(t)
+	view, reads := f.view(t), 0
+	const name = "test:another-decision"
+	if err := f.db.GORM().Callback().Query().Before("gorm:query").Register(name, func(tx *gorm.DB) {
+		// The first read belongs to the inventory of the confirmation, the second to its lock.
+		if tx.Statement.Table == "user_e2ee_workspace" {
+			if reads++; reads == 2 {
+				tx.AddError(tx.Session(&gorm.Session{NewDB: true}).Exec("UPDATE user_e2ee_workspace SET revision = revision + 1 WHERE user_id = ?", f.userID).Error)
+			}
+		}
+	}); err != nil {
+		t.Fatal(err)
+	}
+	err := f.store.confirm(ctx, f.userID, f.request(view))
+	if removed := f.db.GORM().Callback().Query().Remove(name); removed != nil {
+		t.Fatal(removed)
+	}
+	requireWorkspaceRefusal(t, err, E2EEReasonWorkspaceChanged)
+	if reads < 2 {
+		t.Fatal("the test did not reach the lock")
+	}
+}
+
+// While a deletion runs its list is complete: no decision changes it. Taking a decision back counts as one.
+func TestDatabaseE2EEWorkspaceDecisionsAndTheirRevision(t *testing.T) {
+	ctx := context.Background()
+	f := newWorkspaceFixture(t)
+	f.decide(t)
+	view := f.view(t)
+	snippet := view.units[slices.IndexFunc(view.units, func(item *workspaceItem) bool { return item.kind.name == "snippets" })].ref()
+	if _, _, err := f.store.settle(ctx, f.userID, f.session, E2EEWorkspaceOpen, []E2EEWorkspaceItemRef{snippet}); err != nil {
+		t.Fatal(err)
+	}
+	if again := f.view(t); again.revision != view.revision+1 || again.open != 1 {
+		t.Fatalf("revision %d after %d, %d open", again.revision, view.revision, again.open)
+	}
+	f.begin(t)
+	count := f.ledger(t)
+	for _, status := range []E2EEWorkspaceItemState{E2EEWorkspaceOpen, E2EEWorkspaceTransferred, E2EEWorkspaceAccountKept, E2EEWorkspaceGivenUp} {
+		_, _, err := f.store.settle(ctx, f.userID, f.session, status, []E2EEWorkspaceItemRef{snippet})
+		requireWorkspaceRefusal(t, err, E2EEReasonWorkspaceDeleting)
+	}
+	if f.ledger(t) != count {
+		t.Fatal("a decision changed the list of a running deletion")
+	}
+}
+
+// A row of another account that depends on an item keeps it, and a row of another account is never deleted, whatever the
+// item names.
+func TestDatabaseE2EEWorkspaceLeavesOtherAccounts(t *testing.T) {
+	ctx := context.Background()
+	f := newWorkspaceFixture(t)
+	credential := f.seeder.parent["credential|"+f.userID]["id"]
+	if err := f.db.GORM().Exec("UPDATE asset SET cred_id = ? WHERE owner_id = ?", credential, f.other).Error; err != nil {
+		t.Fatal(err)
+	}
+	f.begin(t)
+	if _, err := f.store.remove(ctx, f.userID); err != nil {
+		t.Fatal(err)
+	}
+	var left, bound int64
+	f.db.GORM().Table("credential").Where("id = ?", credential).Count(&left)
+	f.db.GORM().Table("asset").Where("owner_id = ? AND cred_id = ?", f.other, credential).Count(&bound)
+	if left != 1 || bound != 1 {
+		t.Fatalf("%d credentials and %d hosts of the other account that use it are left", left, bound)
+	}
+
+	foreign := f.seeder.parent["snippet|"+f.other]["id"]
+	item := &workspaceItem{kind: workspaceKindNamed("snippets"), id: foreign, rows: map[string][]string{"snippet": {foreign}}, counts: map[string]int64{"snippet": 1}}
+	err := f.db.GORM().Transaction(func(tx *gorm.DB) error { return deleteWorkspaceRows(ctx, tx, f.userID, item) })
+	f.db.GORM().Table("snippet").Where("id = ?", foreign).Count(&left)
+	if !errors.Is(err, errWorkspaceHeld) || left != 1 {
+		t.Fatalf("err = %v, %d left", err, left)
+	}
+}
