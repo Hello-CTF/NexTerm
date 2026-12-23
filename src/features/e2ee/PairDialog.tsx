@@ -207,6 +207,9 @@ export function PairDialog({ approver, requestId, resume = false, onClose, onRem
   const removable = approver && shownProblem?.memberId ? shownProblem.memberId : null;
   const over = left !== null || pairingOver(pairing);
   const step = left ? "left" : pairing ? `${pairing.id}:${pairing.state}` : way;
+  // Escape or the back gesture must not lose the code that the new device still asks for. The card leads back to it; only
+  // Done forgets it.
+  const codeStillNeeded = pairing?.state === "done" && !!pairing.code;
   const restart = async () => {
     setLeft(null);
     if (pairing) await run(() => e2eeApi.pairCancel());
@@ -254,7 +257,7 @@ export function PairDialog({ approver, requestId, resume = false, onClose, onRem
       title={approver ? t("Approve a new device") : t("Approve this device")}
       step={step}
       wide={flow.qrText !== ""}
-      onClose={flow.busy ? null : () => void (left ? onClose() : cancel())}
+      onClose={flow.busy ? null : () => void (left || codeStillNeeded ? onClose() : cancel())}
       footer={footer}
     >
       {!left && <ProblemNotice problem={pairingOver(pairing) ? null : flow.problem} error={flow.error} />}

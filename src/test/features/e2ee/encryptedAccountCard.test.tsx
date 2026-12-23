@@ -199,7 +199,17 @@ describe("approving a device", () => {
     await advance(60_000);
     expect(dialog()!.querySelector(".nx-e2ee-code")!.textContent).toBe("4821");
     expect(text()).toContain(FINGERPRINT);
+
+    // Escape leaves the code within reach; Done forgets it.
+    mocks.api.pairPoll.mockResolvedValue({ pairing: flow({ state: "done", label: "Pixel", fingerprint: FINGERPRINT, code: "4821" }) });
+    act(() => void dialog()!.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true })));
+    await advance();
+    expect(dialog()).toBeNull();
+    expect(mocks.api.pairCancel).not.toHaveBeenCalled();
+    await press("Continue…");
+    expect(dialog()!.querySelector(".nx-e2ee-code")!.textContent).toBe("4821");
     await press("Done");
+    expect(mocks.api.pairCancel).toHaveBeenCalledOnce();
     expect(dialog()).toBeNull();
   });
 
