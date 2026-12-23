@@ -382,6 +382,7 @@
   "An unmount path cannot start with an option prefix": "An unmount path cannot start with an option prefix",
   "An update is being installed; wait for it to finish before restarting": "An update is being installed; wait for it to finish before restarting",
   "Android does not install updates inside the app. Download the APK and open it to update.": "Android does not install updates inside the app. Download the APK and open it to update.",
+  "Another account is linked now, so nothing was changed. Check the account and decide again.": "Another account is linked now, so nothing was changed. Check the account and decide again.",
   "Another device approval is still open here. Finish or cancel it first.": "Another device approval is still open here. Finish or cancel it first.",
   "Another device changed the account at the same moment, so the server did not change its encryption. Nothing was lost. Try again.": "Another device changed the account at the same moment, so the server did not change its encryption. Nothing was lost. Try again.",
   "Another device is changing the end-to-end encryption of this account right now. Finish or cancel it first.": "Another device is changing the end-to-end encryption of this account right now. Finish or cancel it first.",

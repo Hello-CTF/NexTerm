@@ -210,7 +210,7 @@ func (s *Service) RegisterCommands(dispatcher *ipc.Dispatcher) error {
 			return s.registerBundleCommands(dispatcher)
 		},
 		func() error {
-			return errors.Join(s.registerE2EECommands(dispatcher), s.registerE2EESwitchCommands(dispatcher))
+			return errors.Join(s.registerE2EECommands(dispatcher), s.registerE2EESwitchCommands(dispatcher), s.registerE2EEDecisionCommands(dispatcher))
 		},
 		// Browser collect reads: offline shared workspaces (no account) stay anonymously usable; session and CSRF are enforced by the /rpc transport layer in account mode.
 		func() error {

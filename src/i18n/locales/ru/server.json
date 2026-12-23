@@ -382,6 +382,7 @@
   "An unmount path cannot start with an option prefix": "Путь отключения не может начинаться с префикса параметра",
   "An update is being installed; wait for it to finish before restarting": "Идёт установка обновления, дождитесь её завершения, прежде чем перезапускать",
   "Android does not install updates inside the app. Download the APK and open it to update.": "Android не устанавливает обновления внутри приложения. Скачайте APK и откройте его, чтобы обновить приложение.",
+  "Another account is linked now, so nothing was changed. Check the account and decide again.": "Теперь привязана другая учётная запись, поэтому ничего не изменено. Проверьте учётную запись и примите решение ещё раз.",
   "Another device approval is still open here. Finish or cancel it first.": "Здесь ещё не завершено одобрение другого устройства. Сначала завершите или отмените его.",
   "Another device changed the account at the same moment, so the server did not change its encryption. Nothing was lost. Try again.": "В тот же момент учётную запись изменило другое устройство, поэтому сервер не изменил её шифрование. Ничего не потеряно. Повторите попытку.",
   "Another device is changing the end-to-end encryption of this account right now. Finish or cancel it first.": "Другое устройство сейчас изменяет сквозное шифрование этой учётной записи. Сначала завершите или отмените эту операцию.",

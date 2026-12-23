@@ -85,7 +85,7 @@ func (s *Service) withEncrypted(ctx context.Context, fn func(config RemoteConfig
 	return s.withLinkedSession(ctx, func(config RemoteConfig, session *remoteSession) error {
 		a, ok := session.accountProtocol.(*encryptedAccount)
 		if !ok {
-			return ipc.NewError(ipc.CodeForbidden, msg.T("This account is not end-to-end encrypted."))
+			return e2eeFail(E2EEReasonNotEncrypted)
 		}
 		for attempt := 0; attempt < maxSyncAttempts; attempt++ {
 			err := fn(config, session, a)
@@ -528,7 +528,7 @@ func (s *Service) E2EEConfirmDisabled(ctx context.Context) error {
 			if err != nil {
 				return err
 			}
-			return ipc.NewError(ipc.CodeForbidden, msg.T("End-to-end encryption is still turned on for this account"))
+			return e2eeFail(E2EEReasonStillEncrypted)
 		}
 		if _, err := session.client.me(ctx); err != nil {
 			return err
@@ -541,7 +541,7 @@ func (s *Service) E2EEConfirmDisabled(ctx context.Context) error {
 				return err
 			}
 			if newest.state.Point().Tag == a.device.state.Point().Tag {
-				return e2eeChanging()
+				return e2eeFail(E2EEReasonStillEncrypted)
 			}
 		}
 		if err := s.engine.forgetE2EE(ctx, config, true, session.userID); err != nil {
@@ -569,8 +569,11 @@ func (s *Service) E2EEForget(ctx context.Context) error {
 	if err := s.requireDesktop(); err != nil {
 		return err
 	}
-	s.engine.opMu.Lock()
-	defer s.engine.opMu.Unlock()
+	release, err := s.engine.holdOp(ctx)
+	if err != nil {
+		return err
+	}
+	defer release()
 	secret, err := s.readLinkSecret(ctx)
 	if err != nil {
 		return err
@@ -626,7 +629,7 @@ func (e *Engine) forgetE2EE(ctx context.Context, config RemoteConfig, everywhere
 		removed = append(removed, gone...)
 	}
 	if len(rows)+len(removed) == 0 {
-		return ipc.NewError(ipc.CodeNotFound, msg.T("This device holds no encryption keys for this account"))
+		return e2eeFail(E2EEReasonNoKeys)
 	}
 	return e.store.SettingSetManyDelete(ctx, rows, append(removed, settingLinkSession)...)
 }

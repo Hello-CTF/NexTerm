@@ -382,6 +382,7 @@
   "An unmount path cannot start with an option prefix": "La ruta de desmontaje no puede empezar con un prefijo de opción",
   "An update is being installed; wait for it to finish before restarting": "Se está instalando una actualización; espera a que termine antes de reiniciar",
   "Android does not install updates inside the app. Download the APK and open it to update.": "Android no instala actualizaciones dentro de la aplicación. Descarga el APK y ábrelo para actualizar.",
+  "Another account is linked now, so nothing was changed. Check the account and decide again.": "Ahora hay otra cuenta vinculada, por lo que no se ha cambiado nada. Comprueba la cuenta y decide de nuevo.",
   "Another device approval is still open here. Finish or cancel it first.": "Aquí sigue abierta otra aprobación de dispositivo. Termínala o cancélala primero.",
   "Another device changed the account at the same moment, so the server did not change its encryption. Nothing was lost. Try again.": "Otro dispositivo modificó la cuenta en ese mismo momento, por lo que el servidor no cambió su cifrado. No se ha perdido nada. Inténtalo de nuevo.",
   "Another device is changing the end-to-end encryption of this account right now. Finish or cancel it first.": "Otro dispositivo está cambiando ahora mismo el cifrado de extremo a extremo de esta cuenta. Termina o cancela primero esa operación.",

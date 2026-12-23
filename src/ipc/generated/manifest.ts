@@ -3094,6 +3094,21 @@ export const ipcContractManifest = {
       input: { go: "struct{}", ts: "Record<string, never>" },
       output: { go: "github.com/Hello-CTF/NexTerm/internal/sync.SyncDigest", ts: "SyncDigest" },
     },
+    "sync_e2ee_accept_restored": {
+      nested: true,
+      channel: false,
+      stream: "none",
+    },
+    "sync_e2ee_confirm_disabled": {
+      nested: true,
+      channel: false,
+      stream: "none",
+    },
+    "sync_e2ee_confirm_ordinary": {
+      nested: true,
+      channel: false,
+      stream: "none",
+    },
     "sync_e2ee_device_remove": {
       scope: "sync",
       nested: true,
@@ -3156,6 +3171,16 @@ export const ipcContractManifest = {
       stream: "none",
     },
     "sync_e2ee_enable_start": {
+      nested: true,
+      channel: false,
+      stream: "none",
+    },
+    "sync_e2ee_forget": {
+      nested: true,
+      channel: false,
+      stream: "none",
+    },
+    "sync_e2ee_forget_everywhere": {
       nested: true,
       channel: false,
       stream: "none",
@@ -3263,6 +3288,11 @@ export const ipcContractManifest = {
       stream: "none",
       input: { go: "github.com/Hello-CTF/NexTerm/internal/sync.E2EEPairShowRequest", ts: "E2EEPairShowRequest" },
       output: { go: "github.com/Hello-CTF/NexTerm/internal/sync.E2EEPairResult", ts: "E2EEPairResult" },
+    },
+    "sync_e2ee_rejoin": {
+      nested: true,
+      channel: false,
+      stream: "none",
     },
     "sync_e2ee_request_refuse": {
       scope: "sync",
@@ -4109,6 +4139,9 @@ export const ipcContractManifest = {
     "session_line_exec",
     "session_probe",
     "session_probe_host_key",
+    "sync_e2ee_accept_restored",
+    "sync_e2ee_confirm_disabled",
+    "sync_e2ee_confirm_ordinary",
     "sync_e2ee_disable_cancel",
     "sync_e2ee_disable_check",
     "sync_e2ee_disable_prepare",
@@ -4119,6 +4152,9 @@ export const ipcContractManifest = {
     "sync_e2ee_enable_prepare",
     "sync_e2ee_enable_retired",
     "sync_e2ee_enable_start",
+    "sync_e2ee_forget",
+    "sync_e2ee_forget_everywhere",
+    "sync_e2ee_rejoin",
     "sync_e2ee_switch_give_up",
     "sync_e2ee_switch_resume",
     "sync_e2ee_switch_status",

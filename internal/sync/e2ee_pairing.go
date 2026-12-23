@@ -391,6 +391,11 @@ func (p *e2eePairing) leftover() error {
 func (s *Service) endFlows() {
 	s.pairMu.Lock()
 	defer s.pairMu.Unlock()
+	s.endFlowsLocked()
+}
+
+// endFlowsLocked is endFlows for a caller that holds pairMu too.
+func (s *Service) endFlowsLocked() {
 	if p := s.pairing; p != nil && !p.over() {
 		p.lost = !p.added
 		err := p.leftover()

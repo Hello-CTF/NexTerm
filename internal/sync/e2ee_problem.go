@@ -91,6 +91,17 @@ const (
 	E2EEReasonKeyNotConfirmed E2EEReason = "key_not_confirmed"
 	// E2EEReasonSwitchRunning: this device is turning encryption on or off right now.
 	E2EEReasonSwitchRunning E2EEReason = "switch_running"
+
+	// The reasons below belong to the decisions of the user about a stopped account.
+
+	// E2EEReasonAccountChanged: another account is linked than the one the user decided about.
+	E2EEReasonAccountChanged E2EEReason = "account_changed"
+	// E2EEReasonNoKeys: this device remembers nothing about the account, so there is nothing to forget or to try.
+	E2EEReasonNoKeys E2EEReason = "no_keys"
+	// E2EEReasonOtherKeys: the server's account does not continue what the kept keys have seen.
+	E2EEReasonOtherKeys E2EEReason = "other_keys"
+	// E2EEReasonStillEncrypted: nobody turned encryption off, or the server has not finished doing it.
+	E2EEReasonStillEncrypted E2EEReason = "still_encrypted"
 )
 
 // passing reports whether the same call can succeed later without anything new from the user.
@@ -205,6 +216,14 @@ func e2eeFail(reason E2EEReason) error {
 		text = msg.T("The typed parts do not match the new account key. Check the key you saved.")
 	case E2EEReasonSwitchRunning:
 		text = msg.T("This device is already changing the end-to-end encryption of the account.")
+	case E2EEReasonAccountChanged:
+		text = msg.T("Another account is linked now, so nothing was changed. Check the account and decide again.")
+	case E2EEReasonNoKeys:
+		code, text = ipc.CodeNotFound, msg.T("This device holds no encryption keys for this account")
+	case E2EEReasonOtherKeys:
+		text = msg.T("The account on this server does not match the encryption keys kept on this device. Nothing was changed.")
+	case E2EEReasonStillEncrypted:
+		text = msg.T("End-to-end encryption is still turned on for this account")
 	}
 	return &e2eeReasonError{reason: reason, cause: ipc.NewError(code, text)}
 }

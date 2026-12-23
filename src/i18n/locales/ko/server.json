@@ -382,6 +382,7 @@
   "An unmount path cannot start with an option prefix": "마운트 해제 경로는 옵션 접두사로 시작할 수 없습니다",
   "An update is being installed; wait for it to finish before restarting": "업데이트를 설치하는 중입니다. 설치가 끝난 뒤 다시 시작하세요",
   "Android does not install updates inside the app. Download the APK and open it to update.": "Android에서는 앱 안에서 업데이트를 설치할 수 없습니다. APK를 다운로드한 후 열어서 업데이트하세요.",
+  "Another account is linked now, so nothing was changed. Check the account and decide again.": "지금은 다른 계정이 연결되어 있어 아무것도 변경하지 않았습니다. 계정을 확인한 후 다시 결정하세요.",
   "Another device approval is still open here. Finish or cancel it first.": "이 장치에서 다른 장치 승인이 아직 진행 중입니다. 먼저 완료하거나 취소하세요.",
   "Another device changed the account at the same moment, so the server did not change its encryption. Nothing was lost. Try again.": "같은 순간에 다른 기기가 계정을 변경하여 서버가 암호화 상태를 바꾸지 않았습니다. 잃은 데이터는 없습니다. 다시 시도하세요.",
   "Another device is changing the end-to-end encryption of this account right now. Finish or cancel it first.": "다른 기기가 지금 이 계정의 종단 간 암호화를 변경하고 있습니다. 먼저 그 작업을 완료하거나 취소하세요.",

@@ -382,6 +382,7 @@
   "An unmount path cannot start with an option prefix": "卸载路径不能以选项前缀开头",
   "An update is being installed; wait for it to finish before restarting": "正在安装更新，请等待安装完成后再重启",
   "Android does not install updates inside the app. Download the APK and open it to update.": "Android 不支持在应用内安装更新。请下载 APK 并打开它来完成更新。",
+  "Another account is linked now, so nothing was changed. Check the account and decide again.": "现在关联的是另一个账号，因此没有做任何更改。请核对账号后重新决定。",
   "Another device approval is still open here. Finish or cancel it first.": "此设备上还有一个未完成的设备批准。请先完成或取消它。",
   "Another device changed the account at the same moment, so the server did not change its encryption. Nothing was lost. Try again.": "另一台设备在同一时刻更改了此账号，因此服务器没有更改加密状态。数据没有丢失，请重试。",
   "Another device is changing the end-to-end encryption of this account right now. Finish or cancel it first.": "另一台设备正在更改此账号的端到端加密。请先完成或取消该操作。",

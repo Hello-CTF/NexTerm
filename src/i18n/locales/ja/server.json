@@ -382,6 +382,7 @@
   "An unmount path cannot start with an option prefix": "マウント解除のパスをオプションのプレフィックスで始めることはできません",
   "An update is being installed; wait for it to finish before restarting": "アップデートをインストールしています。インストールが完了してから再起動してください",
   "Android does not install updates inside the app. Download the APK and open it to update.": "Android ではアプリ内で更新をインストールできません。APK をダウンロードし、開いて更新してください。",
+  "Another account is linked now, so nothing was changed. Check the account and decide again.": "現在は別のアカウントがリンクされているため、何も変更されていません。アカウントを確認してから、もう一度決定してください。",
   "Another device approval is still open here. Finish or cancel it first.": "このデバイスでは別のデバイス承認がまだ進行中です。先に完了するかキャンセルしてください。",
   "Another device changed the account at the same moment, so the server did not change its encryption. Nothing was lost. Try again.": "同じタイミングで別のデバイスがアカウントを変更したため、サーバーは暗号化の状態を変更しませんでした。データは失われていません。もう一度お試しください。",
   "Another device is changing the end-to-end encryption of this account right now. Finish or cancel it first.": "別のデバイスがこのアカウントのエンドツーエンド暗号化を変更中です。先にその操作を完了するかキャンセルしてください。",

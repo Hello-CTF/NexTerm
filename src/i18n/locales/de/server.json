@@ -382,6 +382,7 @@
   "An unmount path cannot start with an option prefix": "Der Aushängepfad darf nicht mit einem Optionspräfix beginnen",
   "An update is being installed; wait for it to finish before restarting": "Update wird installiert; bitte warten Sie mit dem Neustart, bis die Installation abgeschlossen ist",
   "Android does not install updates inside the app. Download the APK and open it to update.": "Unter Android werden Updates nicht in der App installiert. Laden Sie die APK herunter und öffnen Sie sie, um zu aktualisieren.",
+  "Another account is linked now, so nothing was changed. Check the account and decide again.": "Inzwischen ist ein anderes Konto verknüpft, daher wurde nichts geändert. Prüfen Sie das Konto und entscheiden Sie erneut.",
   "Another device approval is still open here. Finish or cancel it first.": "Hier ist noch eine andere Gerätegenehmigung offen. Schließen Sie sie zuerst ab oder brechen Sie sie ab.",
   "Another device changed the account at the same moment, so the server did not change its encryption. Nothing was lost. Try again.": "Ein anderes Gerät hat das Konto im selben Moment geändert, daher hat der Server die Verschlüsselung nicht umgestellt. Es ist nichts verloren gegangen. Versuchen Sie es erneut.",
   "Another device is changing the end-to-end encryption of this account right now. Finish or cancel it first.": "Ein anderes Gerät ändert gerade die Ende-zu-Ende-Verschlüsselung dieses Kontos. Schließen Sie das zuerst ab oder brechen Sie es ab.",
