@@ -67,8 +67,11 @@ export const e2eeApi = {
   workspaceItems: (args: E2EEWorkspaceItemsRequest) => call("sync_e2ee_workspace_items", args),
   workspaceTransfer: (args: E2EEWorkspaceTransferRequest = {}) => call("sync_e2ee_workspace_transfer", args),
   workspaceExport: (args: E2EEWorkspaceExportRequest) => call("sync_e2ee_workspace_export", args),
-  /** With `undo` the items are open again, which is possible until the deletion is confirmed. */
-  workspaceGiveUp: (items: E2EEWorkspaceItemRef[], undo = false) => call("sync_e2ee_workspace_give_up", { items, ...(undo ? { undo } : {}) }),
+  /**
+   * Without an option the items are lost with the deletion. `keepAccount` settles them for the version of the encrypted
+   * account, and `undo` takes either back, which is possible until the deletion is confirmed.
+   */
+  workspaceGiveUp: (items: E2EEWorkspaceItemRef[], options: { undo?: boolean; keepAccount?: boolean } = {}) => call("sync_e2ee_workspace_give_up", { items, ...options }),
   /** Repeats the values of the inventory the user saw; the server refuses any other. */
   workspaceDelete: (args: E2EEWorkspaceDeleteRequest) => call("sync_e2ee_workspace_delete", args),
   workspaceStop: () => call("sync_e2ee_workspace_stop"),

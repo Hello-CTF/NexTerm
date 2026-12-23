@@ -1,7 +1,8 @@
-import type { E2EEWorkspaceEntry, E2EEWorkspaceInventory, E2EEWorkspaceItem, E2EEWorkspaceItemRef } from "../../ipc/generated/types";
+import type { E2EEWorkspaceEntry, E2EEWorkspaceInventory, E2EEWorkspaceItem, E2EEWorkspaceItemRef, E2EEWorkspaceReference } from "../../ipc/generated/types";
 import { KEYBINDING_ACTIONS } from "../../app/keybindings";
 import { t } from "../../i18n";
 import { formatTime } from "../../ui/format";
+import { labeled } from "../../ui/listText";
 
 /** What becomes of one kind of readable server data, as the window groups it. */
 export type DataGroup = "transfer" | "export" | "lost" | "undecided" | "kept" | "unknown";
@@ -96,6 +97,8 @@ export interface DataView {
   /** Items a transfer can still copy, and items an export can still save. */
   toCopy: number;
   toSave: number;
+  /** Records that are in a file already and can be saved once more. */
+  saved: number;
   /** Open items that can only be given up, and how many of them the operator of the server could still make readable. */
   stuck: number;
   locked: number;
@@ -109,6 +112,7 @@ export function viewOf(inventory: E2EEWorkspaceInventory): DataView {
     groups,
     toCopy: left(groups.transfer),
     toSave: left(groups.export),
+    saved: groups.export.reduce((sum, entry) => sum + entry.exported, 0),
     stuck: [...groups.transfer, ...groups.export].reduce((sum, entry) => sum + entry.unavailable, 0),
     locked: groups.transfer.reduce((sum, entry) => sum + entry.locked, 0),
   };
@@ -121,8 +125,8 @@ export function deletionBlocked(inventory: E2EEWorkspaceInventory, view: DataVie
   return "";
 }
 
-/** Kinds that the server lists as one item, whatever they hold. */
-const WHOLE = new Set(["forwards", "command_history", "batch_history", "target_lists"]);
+/** The id of an item that stands for its whole kind. */
+const ALL = "all";
 
 const SETTING_LABELS: Record<string, string> = {
   "user.voice_prefs": t("Voice input"),
@@ -171,20 +175,25 @@ const PREFERENCE_LABELS: Record<string, string> = {
 const PREFERENCE = "prefs.user.";
 const KEYBINDING = "keybinding.";
 
+function settingName(name: string): string {
+  if (Object.hasOwn(SETTING_LABELS, name)) return SETTING_LABELS[name];
+  const key = name.startsWith(PREFERENCE) ? name.slice(PREFERENCE.length) : name;
+  if (Object.hasOwn(PREFERENCE_LABELS, key)) return PREFERENCE_LABELS[key];
+  const action = key.startsWith(KEYBINDING) && KEYBINDING_ACTIONS.find(({ id }) => id === key.slice(KEYBINDING.length));
+  return action ? t("Shortcut: {name}", { name: action.label }) : t("Setting of another version: {key}", { key });
+}
+
 /** The name a user knows. The server names a setting by its key, and some items have no name at all. */
 export function itemName(item: E2EEWorkspaceItemRef & { name: string; updatedAt?: number; serverUpdatedAt?: number }): string {
   const { name } = item;
-  if (WHOLE.has(item.kind)) return dataKindLabel(item.kind);
+  if (item.id === ALL) return dataKindLabel(item.kind);
   if (item.kind === "preferences") {
-    if (Object.hasOwn(SETTING_LABELS, name)) return SETTING_LABELS[name];
-    const key = name.startsWith(PREFERENCE) ? name.slice(PREFERENCE.length) : name;
-    if (Object.hasOwn(PREFERENCE_LABELS, key)) return PREFERENCE_LABELS[key];
-    const action = key.startsWith(KEYBINDING) && KEYBINDING_ACTIONS.find(({ id }) => id === key.slice(KEYBINDING.length));
-    if (action) return t("Shortcut: {name}", { name: action.label });
-    return t("Setting of another version: {key}", { key });
+    // An entry of a list has the name of its setting in front. The keys themselves contain no ": ".
+    const at = name.indexOf(": ");
+    return at < 0 ? settingName(name) : labeled(settingName(name.slice(0, at)), name.slice(at + 2));
   }
-  // The list of all entries of the kind is one setting.
-  if (LISTS.has(item.kind) && name.startsWith("user.")) return dataKindLabel(item.kind);
+  // The voice settings of an old version are one value next to the profiles.
+  if (item.kind === "voice_profiles" && item.id.startsWith("user.voice.")) return t("Voice input");
   if (name.trim() !== "") return name;
   const time = item.updatedAt || item.serverUpdatedAt || 0;
   return t("No title ({detail})", { detail: time > 0 ? formatTime(time) : item.id });
@@ -193,9 +202,17 @@ export function itemName(item: E2EEWorkspaceItemRef & { name: string; updatedAt?
 const LISTS = new Set(["forwards", "ai_profiles", "ai_skills", "voice_profiles"]);
 const LIST_SETTINGS = new Set(["explorer.connectTemplates", "explorer.hiddenAssets", "ai.production_environments.user", "ai.production_environments_shared.user"]);
 
-/** One item that holds a whole list: a choice about it reaches entries that nobody has looked at. */
+/** A list the server cannot take apart is one item, so a choice about it reaches entries that nobody has seen. */
 export function isWholeList(item: E2EEWorkspaceItemRef & { name: string }): boolean {
-  return LISTS.has(item.kind) || (item.kind === "preferences" && LIST_SETTINGS.has(item.name.replace(PREFERENCE, "")));
+  return (item.id === ALL && LISTS.has(item.kind)) || (item.kind === "preferences" && LIST_SETTINGS.has(item.name.replace(PREFERENCE, "")));
+}
+
+/** Another item that an item refers to, with what became of it. */
+export function referenceText(reference: E2EEWorkspaceReference): string {
+  const name = labeled(dataKindLabel(reference.kind), itemName({ ...reference, hash: "" }));
+  if (reference.state === "open") return t("{name} (no decision yet)", { name });
+  if (reference.state === "given_up") return t("{name} (given up)", { name });
+  return t("{name} (no longer in the encrypted account)", { name });
 }
 
 /** What names one decision: an item that changed since is another one. */
