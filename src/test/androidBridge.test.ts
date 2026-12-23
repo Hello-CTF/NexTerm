@@ -13,6 +13,7 @@ interface Bridge {
   invokeAsync: (id: string, payload: string) => void;
   foldPosture: () => Promise<string>;
   takeDeepLinks: () => Promise<string[]>;
+  scanQr: (labels: Record<string, string>) => Promise<unknown>;
   shareFile: (path: string, mime: string) => Promise<boolean>;
 }
 
@@ -60,6 +61,15 @@ describe("window.wails on Android", () => {
     native.onmessage!({ data: `value\n${sent(native, 0).id}\n${JSON.stringify('{"a":\n1}')}` });
     await expect(share).resolves.toBe(true);
     await expect(fold).resolves.toBe('{"a":\n1}');
+  });
+
+  it("opens the scanner with the texts of the page and hands its answer to the caller", async () => {
+    const app = page(native);
+    run(app);
+    const scan = app.wails!.scanQr({ hint: "Point", cancel: "Cancel" });
+    expect(sent(native, 0)).toMatchObject({ method: "scanQr", payload: '[{"hint":"Point","cancel":"Cancel"}]' });
+    native.onmessage!({ data: `value\n${sent(native, 0).id}\n{"kind":"scanned","text":"a\\nb"}` });
+    await expect(scan).resolves.toEqual({ kind: "scanned", text: "a\nb" });
   });
 
   it("takes the waiting links", async () => {

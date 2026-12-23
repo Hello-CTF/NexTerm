@@ -129,4 +129,9 @@ dependencies {
     // Hinge and posture of foldables.
     implementation 'androidx.window:window:1.5.1'
     implementation 'androidx.window:window-java:1.5.1'
+    // The QR code scanner; it works offline and without Google Play services.
+    implementation 'androidx.camera:camera-camera2:1.7.0'
+    implementation 'androidx.camera:camera-lifecycle:1.7.0'
+    implementation 'androidx.camera:camera-view:1.7.0'
+    implementation 'com.google.zxing:core:3.5.4'
 }

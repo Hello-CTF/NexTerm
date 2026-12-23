@@ -106,6 +106,7 @@ public class WailsJSBridge implements WebViewCompat.WebMessageListener {
                 break;
             default:
                 if (DocumentFolders.call(bridge.getActivity(), method, payload, value -> answer(replyProxy, id, value))) break;
+                if (QrScanner.call(bridge.getActivity(), method, payload, value -> answer(replyProxy, id, value))) break;
                 ordered.execute(() -> {
                     Object value = null;
                     try {

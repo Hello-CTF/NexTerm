@@ -10,6 +10,8 @@
     <!-- Voice input in the AI composer and terminals; requested at runtime on first use. -->
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
     <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
+    <!-- Scanning a QR code (QrScanner); requested at runtime when the user taps Scan. -->
+    <uses-permission android:name="android.permission.CAMERA" />
 
     <!-- Live sessions keep running in the background (WailsForegroundService). The notification permission is asked
          for on Android 13 and later; the service works without it. -->
@@ -18,10 +20,11 @@
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 
     <!-- Chromebooks, TVs-with-keyboard and tablets without these still install the app:
-         touch, the microphone (voice input) and the camera flash (torch) are optional. -->
+         touch, the microphone (voice input), the camera (QR codes) and its flash (torch) are optional. -->
     <uses-feature android:name="android.hardware.touchscreen" android:required="false" />
     <uses-feature android:name="android.hardware.microphone" android:required="false" />
     <uses-feature android:name="android.hardware.camera" android:required="false" />
+    <uses-feature android:name="android.hardware.camera.autofocus" android:required="false" />
     <uses-feature android:name="android.hardware.camera.flash" android:required="false" />
 
     <!-- Android 11 hides other apps unless they are named here: the speech recognition service of the system. -->
