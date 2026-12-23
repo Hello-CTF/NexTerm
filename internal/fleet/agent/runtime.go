@@ -21,6 +21,7 @@ import (
 	"github.com/Hello-CTF/NexTerm/internal/rstream"
 	"github.com/Hello-CTF/NexTerm/internal/supervisor"
 	"github.com/Hello-CTF/NexTerm/internal/version"
+	"github.com/Hello-CTF/NexTerm/internal/wscompress"
 	"github.com/coder/websocket"
 	"golang.org/x/mod/semver"
 )
@@ -1149,7 +1150,7 @@ func (r *Runtime) DialPurposeBridge(ctx context.Context, bridgeID, purpose strin
 	if err != nil {
 		return nil, err
 	}
-	return websocket.NetConn(ctx, conn, websocket.MessageBinary), nil
+	return wscompress.NetConn(ctx, conn), nil
 }
 
 func claimKey(bridgeID, purpose string) string { return bridgeID + "\x00" + purpose }
@@ -1226,7 +1227,7 @@ func (r *Runtime) handleStreamBridge(bridgeID, purpose string) {
 			return
 		}
 		// The carrier lives as long as the runtime, not as long as this bridge request: a stream outlives it.
-		if err := r.serveCarrier(ctx, websocket.NetConn(ctx, ws, websocket.MessageBinary), bridgeID, purpose, env, handler); err != nil {
+		if err := r.serveCarrier(ctx, wscompress.NetConn(ctx, ws), bridgeID, purpose, env, handler); err != nil {
 			r.logger.Warn("stream bridge refused", "bridge_id", bridgeID, "purpose", purpose, "error", err)
 		}
 	}()

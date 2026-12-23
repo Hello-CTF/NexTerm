@@ -21,6 +21,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/Hello-CTF/NexTerm/internal/deviceproto"
+	"github.com/Hello-CTF/NexTerm/internal/fs/remote"
 	"github.com/Hello-CTF/NexTerm/internal/relaymux"
 	"github.com/Hello-CTF/NexTerm/internal/releasesig"
 	"github.com/Hello-CTF/NexTerm/internal/rstream"
@@ -975,6 +977,57 @@ func TestRuntimePurposeHandlerServesBridge(t *testing.T) {
 	case hello := <-probe.bridgeHello:
 		t.Fatalf("runtime dialed a purpose bridge itself: %+v", hello)
 	case <-time.After(500 * time.Millisecond):
+	}
+}
+
+// The server ends a raw bridge without a close frame when its client is done. The purpose server must see the end
+// of the stream, not a failure, both before a request and inside an open write.
+func TestRuntimePurposeBridgeEndIsNotAFailure(t *testing.T) {
+	for _, writing := range []bool{false, true} {
+		target := filepath.Join(t.TempDir(), "file")
+		server := newFakeFleetServer(t)
+		server.setWSControl(func(conn *websocket.Conn, hello HelloMessage) {
+			if err := writeServerMessage(conn, serverMessage{Type: "hello_ok"}); err != nil {
+				t.Error(err)
+				return
+			}
+			if hello.BridgeID == "" {
+				if err := writeServerMessage(conn, serverMessage{Type: "bridge", BridgeID: "bridge-e1", Purpose: "file"}); err != nil {
+					t.Error(err)
+				}
+				_, _, _ = conn.Read(context.Background())
+				return
+			}
+			if writing {
+				stream := websocket.NetConn(context.Background(), conn, websocket.MessageBinary)
+				file, err := deviceproto.NewClient(stream).OpenWrite(context.Background(), target, false)
+				if err != nil {
+					t.Error(err)
+				} else if err := file.Sync(); err != nil {
+					t.Error(err)
+				}
+			}
+			_ = conn.CloseNow()
+		})
+		agentRuntime := newBridgeProbeRuntime(t, server)
+		served := make(chan error, 4)
+		agentRuntime.RegisterPurposeHandler("file", func(ctx context.Context, bridgeID string) error {
+			conn, err := agentRuntime.DialPurposeBridge(ctx, bridgeID, "file")
+			if err == nil {
+				err = remote.NewServer().ServeConn(ctx, conn)
+			}
+			served <- err
+			return err
+		})
+		runBridgeProbe(t, agentRuntime)
+		select {
+		case err := <-served:
+			if err != nil {
+				t.Errorf("writing=%v: ServeConn = %v, want nil", writing, err)
+			}
+		case <-time.After(15 * time.Second):
+			t.Fatal("the bridge was not served")
+		}
 	}
 }
 

@@ -5,8 +5,11 @@ import (
 	"context"
 	"encoding/binary"
 	"encoding/json"
+	"errors"
+	"io"
 	"net"
 	"net/http"
+	"net/http/httptest"
 	"strings"
 	"sync"
 	"testing"
@@ -719,5 +722,33 @@ func TestTerminalBridgeIsByteTransparent(t *testing.T) {
 	}
 	if stream := readBridgeStream(t, agentWS); !bytes.Equal(stream, frame) {
 		t.Fatalf("an agent that sets the session env itself got %q, want %q", stream, frame)
+	}
+}
+
+// An agent bridge or a share viewer that goes away without a close frame ends the byte stream: the device protocol
+// client and the share gate decide by io.EOF.
+func TestBridgeAndShareReadersEndWithEOF(t *testing.T) {
+	bridge, agentWS := pairTerminalBridge(t)
+	_ = agentWS.CloseNow()
+	if _, err := bridge.Read(make([]byte, 16)); !errors.Is(err, io.EOF) {
+		t.Errorf("bridge end = %v, want io.EOF", err)
+	}
+
+	ended := make(chan error, 1)
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		conn, err := wscompress.Upgrade(w, r, wscompress.Public, nil)
+		if err == nil {
+			_, err = (&shareWSReader{conn: conn}).Read(make([]byte, 16))
+		}
+		ended <- err
+	}))
+	defer server.Close()
+	viewer, _, err := websocket.Dial(context.Background(), server.URL, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = viewer.CloseNow()
+	if err := <-ended; !errors.Is(err, io.EOF) {
+		t.Errorf("viewer end = %v, want io.EOF", err)
 	}
 }

@@ -64,7 +64,7 @@ func TestPolicyByPurpose(t *testing.T) {
 func negotiate(t *testing.T, serverPurpose Purpose, client *websocket.DialOptions, payload []byte) (string, []byte) {
 	t.Helper()
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		conn, err := websocket.Accept(w, r, Accept(serverPurpose, nil))
+		conn, err := Upgrade(w, r, serverPurpose, nil)
 		if err != nil {
 			return
 		}
@@ -161,7 +161,7 @@ func TestIdleConnectionsDoNotRetainFlateWriters(t *testing.T) {
 	var written sync.WaitGroup
 	written.Add(pairs)
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		conn, err := websocket.Accept(w, r, Accept(Device, nil))
+		conn, err := Upgrade(w, r, Device, nil)
 		if err != nil {
 			return
 		}
@@ -234,7 +234,7 @@ func wireBytes(t *testing.T, purpose Purpose, frames [][]byte) int64 {
 	t.Helper()
 	var written atomic.Int64
 	server := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		conn, err := websocket.Accept(w, r, Accept(purpose, nil))
+		conn, err := Upgrade(w, r, purpose, nil)
 		if err != nil {
 			return
 		}

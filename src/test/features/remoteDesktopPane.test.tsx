@@ -76,7 +76,6 @@ import { resetRemoteStatusForTest, useRemoteStatus } from "../../features/remote
 import type { ClientCallbacks, ClientOptions, EngineFailure, RemoteClient } from "../../features/remote/remoteTypes";
 import { RemoteEngineError } from "../../features/remote/remoteTypes";
 import { flush, mount, type MountedView } from "./reactTestUtils";
-import { NATIVE_PASTE_WAIT_MS } from "../../features/remote/remoteKeyboard";
 
 interface FakeClient extends RemoteClient {
   callbacks: ClientCallbacks;
@@ -382,6 +381,16 @@ describe("RemoteDesktopPane", () => {
     return { client, canvas };
   }
 
+  // The paste keys go out after real waits, so this waits for the last key and not for a time a busy machine may exceed.
+  async function untilPasted(client: FakeClient): Promise<void> {
+    await act(() =>
+      vi.waitFor(() => expect(vi.mocked(client.sendKey).mock.calls.at(-1)?.slice(0, 2)).toEqual(["ControlLeft", false]), {
+        timeout: 5000,
+      }),
+    );
+    await flush();
+  }
+
   it("sends the local clipboard before pasting, without handing the paste chord to the remote", async () => {
     const { client, canvas } = await focusedScreen();
     const reachedRemote = vi.fn();
@@ -391,8 +400,7 @@ describe("RemoteDesktopPane", () => {
     });
     // No native paste event follows a synthetic keydown, so the pane reads the clipboard itself after the wait, then
     // gives the remote side a moment to take the clipboard in before the paste keys.
-    await act(() => new Promise((resolve) => setTimeout(resolve, NATIVE_PASTE_WAIT_MS + 200)));
-    await flush();
+    await untilPasted(client);
     expect(reachedRemote).not.toHaveBeenCalled();
     expect(client.sendClipboard).toHaveBeenCalledTimes(1);
     expect(vi.mocked(client.sendKey).mock.calls.map((call) => `${call[0]}:${call[1]}`)).toEqual([
@@ -452,8 +460,7 @@ describe("RemoteDesktopPane", () => {
           listener({ x: 10, y: 20, paths: [{ path: "/Users/me/report.pdf", dir: false }, { path: "/Users/me/photos", dir: true }] });
         }
       });
-      await act(() => new Promise((resolve) => setTimeout(resolve, 300)));
-      await flush();
+      await untilPasted(client);
       expect(elementFromPoint).toHaveBeenCalledWith(10, 20);
       expect(mocks.readLocal).toHaveBeenCalledTimes(1);
       const sent = vi.mocked(client.sendClipboard).mock.calls[0]?.[0];
