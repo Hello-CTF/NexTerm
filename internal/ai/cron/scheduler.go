@@ -24,6 +24,7 @@ type Scheduler struct {
 	mu      sync.Mutex
 	running bool
 	local   map[string]string
+	active  map[string]runningJob
 	wg      sync.WaitGroup
 }
 
@@ -79,7 +80,7 @@ func NewScheduler(store Store, executor Executor, options Options) (*Scheduler, 
 	}
 	return &Scheduler{
 		store: store, executor: executor, options: options, ownerID: options.OwnerID,
-		errCh: make(chan error, 1), local: make(map[string]string),
+		errCh: make(chan error, 1), local: make(map[string]string), active: make(map[string]runningJob),
 		executionSlots: make(chan struct{}, options.MaxConcurrentExecutions),
 	}, nil
 }
@@ -373,7 +374,7 @@ func (s *Scheduler) startDueJobs(ctx context.Context, now time.Time) (int, error
 				progressed = true
 				continue
 			}
-			if s.options.MayRun != nil && !s.options.MayRun(ctx, job, DueAt(job)) {
+			if s.ownerClosed(ctx, job.OwnerID) || s.options.MayRun != nil && !s.options.MayRun(ctx, job, DueAt(job)) {
 				refused = append(refused, job.ID)
 				progressed = true
 				continue
@@ -480,8 +481,14 @@ func (s *Scheduler) claim(ctx context.Context, job Job, now time.Time) (claimed,
 	s.mu.Lock()
 	s.local[stored.ID] = stored.Run.ID
 	s.wg.Add(1)
+	runCtx, stop := context.WithCancelCause(ctx)
+	s.active[stored.ID] = runningJob{ownerID: stored.OwnerID, stop: stop}
 	s.mu.Unlock()
-	go s.execute(ctx, stored)
+	// Registered first and asked again after: a StopOwner in between found nothing to stop.
+	if s.ownerClosed(ctx, stored.OwnerID) {
+		stop(ErrOwnerStopped)
+	}
+	go s.execute(ctx, runCtx, stored)
 	return true, false, nil
 }
 
@@ -497,7 +504,7 @@ func (s *Scheduler) tryAcquireExecutionSlot() bool {
 func (s *Scheduler) releaseExecutionSlot() { <-s.executionSlots }
 
 func (s *Scheduler) recoverIfAbandoned(ctx context.Context, job Job, now time.Time) (bool, error) {
-	if s.locallyRunning(job.ID, job.Run.ID) || leaseHeldByAnyone(job.Lease, now) || now.Before(job.Run.Deadline) {
+	if s.ownerClosed(ctx, job.OwnerID) || s.locallyRunning(job.ID, job.Run.ID) || leaseHeldByAnyone(job.Lease, now) || now.Before(job.Run.Deadline) {
 		return false, nil
 	}
 	job.Lease = Lease{Owner: s.ownerID, ExpiresAt: now.Add(s.options.LeaseDuration)}
@@ -524,6 +531,42 @@ func (s *Scheduler) locallyRunning(jobID, runID string) bool {
 	defer s.mu.Unlock()
 	current, ok := s.local[jobID]
 	return ok && (runID == "" || current == runID)
+}
+
+func (s *Scheduler) ownerClosed(ctx context.Context, ownerID string) bool {
+	return s.options.OwnerClosed != nil && ownerID != "" && s.options.OwnerClosed(ctx, ownerID)
+}
+
+// runningJob is a run of this process that StopOwner can end.
+type runningJob struct {
+	ownerID string
+	stop    context.CancelCauseFunc
+}
+
+// StopOwner ends the account's running jobs and waits for them until ctx ends. The jobs stay enabled and keep their
+// failure count. It returns how many are still running.
+func (s *Scheduler) StopOwner(ctx context.Context, ownerID string) int {
+	ticker := time.NewTicker(10 * time.Millisecond)
+	defer ticker.Stop()
+	for {
+		running := 0
+		s.mu.Lock()
+		for _, job := range s.active {
+			if job.ownerID == ownerID {
+				job.stop(ErrOwnerStopped)
+				running++
+			}
+		}
+		s.mu.Unlock()
+		if running == 0 {
+			return 0
+		}
+		select {
+		case <-ctx.Done():
+			return running
+		case <-ticker.C:
+		}
+	}
 }
 
 func (s *Scheduler) now() time.Time { return s.options.Now() }

@@ -329,6 +329,11 @@ func (r *Runner) Start(ctx context.Context, args ChatArgs, factory StreamFactory
 	}
 	go r.watchHITL(current)
 	go r.runJob(current)
+	// Registered first and asked again after: a CancelOwner in between found nothing to cancel.
+	if err := r.refuseOwner(ctx, ownerID); err != nil {
+		_ = r.CancelContext(WithOpenAccess(ctx), jobID)
+		return StartResponse{}, err
+	}
 	return StartResponse{JobID: jobID, ConversationID: conversationID}, nil
 }
 
@@ -421,6 +426,41 @@ func (r *Runner) CancelContext(ctx context.Context, jobID string) error {
 		r.complete(current, "", 0, usage.Usage{}, context.Canceled)
 	}
 	return err
+}
+
+func (r *Runner) refuseOwner(ctx context.Context, ownerID string) error {
+	if r.config.RefuseOwner == nil || ownerID == "" {
+		return nil
+	}
+	return r.config.RefuseOwner(ctx, ownerID)
+}
+
+// CancelOwner cancels the account's runs, those waiting for a confirmation included, and waits for them until ctx
+// ends. It returns how many are left.
+func (r *Runner) CancelOwner(ctx context.Context, ownerID string) int {
+	if ownerID == "" {
+		return 0
+	}
+	r.mu.Lock()
+	var owned []*job
+	for _, current := range r.jobs {
+		if current.ownerID == ownerID {
+			owned = append(owned, current)
+		}
+	}
+	r.mu.Unlock()
+	for _, current := range owned {
+		_ = r.CancelContext(WithOpenAccess(ctx), current.id)
+	}
+	left := 0
+	for _, current := range owned {
+		select {
+		case <-current.doneCh:
+		case <-ctx.Done():
+			left++
+		}
+	}
+	return left
 }
 
 func (r *Runner) Steer(jobID, message string) error {

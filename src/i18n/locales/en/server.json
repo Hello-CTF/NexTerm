@@ -1594,6 +1594,7 @@
   "Status rule %s: host %s still has not arrived after %d sync rounds, so the rule was skipped. Save the rule again after the host syncs.": "Status rule %s: host %s still has not arrived after %d sync rounds, so the rule was skipped. Save the rule again after the host syncs.",
   "Status rules": "Status rules",
   "Stop the runtime of this rule before editing it": "Stop the runtime of this rule before editing it",
+  "Stopped because this server no longer runs tasks for the account": "Stopped because this server no longer runs tasks for the account",
   "Stopped this turn": "Stopped this turn",
   "Streaming is temporarily unavailable": "Streaming is temporarily unavailable",
   "Subchart values are not resolved: the release's global values are too large to pass down": "Subchart values are not resolved: the release's global values are too large to pass down",

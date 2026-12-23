@@ -560,3 +560,37 @@ func TestFileWatchStoreRejectsCorruptAndDuplicateRecords(t *testing.T) {
 		t.Fatal("ownerless record was accepted")
 	}
 }
+
+func TestWatchManagerPauseAndClosedOwnersKeepTheRecord(t *testing.T) {
+	store := newFakeWatchStore()
+	recorder := newSyncRecorder()
+	manager := newTestWatchManager(t, store, recorder)
+	if _, err := manager.Start(context.Background(), "owner-a", "/a", "group-a"); err != nil {
+		t.Fatal(err)
+	}
+	for range 2 {
+		if err := manager.Pause(context.Background(), "owner-a"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, active := manager.Status("owner-a"); active {
+		t.Fatal("the paused watch still runs")
+	}
+	if owners := store.persistedOwners(); len(owners) != 1 || owners[0] != "owner-a" {
+		t.Fatalf("persisted owners after the pause = %v", owners)
+	}
+	restored, err := NewWatchManager(store, recorder.sync, WithWatchOwnerClosed(func(_ context.Context, ownerID string) bool { return ownerID == "owner-a" }))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = restored.Shutdown(context.Background()) })
+	if err := restored.Restore(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if _, active := restored.Status("owner-a"); active {
+		t.Fatal("the watch of a closed owner was restored")
+	}
+	if owners := store.persistedOwners(); len(owners) != 1 {
+		t.Fatalf("persisted owners after the restore = %v", owners)
+	}
+}

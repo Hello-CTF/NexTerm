@@ -1594,6 +1594,7 @@
   "Status rule %s: host %s still has not arrived after %d sync rounds, so the rule was skipped. Save the rule again after the host syncs.": "状态规则 %s 的主机 %s 在 %d 轮同步后仍未到达，已跳过；主机同步后请重新保存该规则",
   "Status rules": "状态规则",
   "Stop the runtime of this rule before editing it": "请先停止该规则的运行时，再编辑规则",
+  "Stopped because this server no longer runs tasks for the account": "此服务器不再为该账号运行任务，已停止",
   "Stopped this turn": "已停止本轮",
   "Streaming is temporarily unavailable": "推流暂时不可用",
   "Subchart values are not resolved: the release's global values are too large to pass down": "未解析子 chart 的值：release 的全局值过大，无法向下传递",

@@ -879,6 +879,7 @@ export type CronJob = {
   deviceName?: string;
   foreignDevice?: boolean;
   waitingForSync?: boolean;
+  closedReason?: string;
   configUpdatedAt?: string;
 };
 

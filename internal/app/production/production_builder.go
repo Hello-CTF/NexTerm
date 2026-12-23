@@ -195,6 +195,12 @@ func NewProduction(ctx context.Context, config ProductionConfig) (_ *Production,
 		hostKeys = defaultConnector.hostKeys
 		sshConnector = defaultConnector
 	}
+	var gate ownerGate
+	sessionConnector := connector
+	if !shared {
+		gate = newOwnerGate(database)
+		sessionConnector = gatedConnector{Connector: connector, gate: gate}
+	}
 	dockerService = config.Docker
 	var hostPortsService *hostports.Service
 	var hostProcsService *hostprocs.Service
@@ -243,7 +249,7 @@ func NewProduction(ctx context.Context, config ProductionConfig) (_ *Production,
 	}
 	durableResolver = productionDurableResolver{ssh: sshResolver, events: config.Config.Events, helpers: helperService, rules: stateRules}
 	sessionManager = session.NewManager(session.Config{
-		Connector:            connector,
+		Connector:            sessionConnector,
 		Terminals:            config.Terminals,
 		DurableResolver:      durableResolver,
 		LocalDurable:         localDurable,
@@ -468,6 +474,7 @@ func NewProduction(ctx context.Context, config ProductionConfig) (_ *Production,
 		Kube:          kubeService,
 		Wake:          newProductionWakeService(database, sessionManager, egress),
 		Egress:        egress,
+		gate:          gate,
 		Mount: mount.NewService(mount.Config{Auditor: database, MultiUser: !shared, SessionHost: func(ctx context.Context, sessionID string) (string, error) {
 			connected, err := sessionManager.SessionFor(productionSessionRequestContext(ctx), sessionID)
 			if err != nil {

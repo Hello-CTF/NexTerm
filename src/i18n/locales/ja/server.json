@@ -1594,6 +1594,7 @@
   "Status rule %s: host %s still has not arrived after %d sync rounds, so the rule was skipped. Save the rule again after the host syncs.": "ステータスルール %s のホスト %s が %d 回の同期後も到着しなかったため、スキップしました。ホストの同期後にこのルールを保存し直してください",
   "Status rules": "ステータスルール",
   "Stop the runtime of this rule before editing it": "ルールを編集する前に、先にそのルールのランタイムを停止してください",
+  "Stopped because this server no longer runs tasks for the account": "このサーバーではこのアカウントのタスクを実行しなくなったため停止しました",
   "Stopped this turn": "今回のターンを停止しました",
   "Streaming is temporarily unavailable": "ストリーミングは一時的に利用できません",
   "Subchart values are not resolved: the release's global values are too large to pass down": "サブチャートの値は解決されていません: リリースのグローバル値が大きすぎて引き渡せません",

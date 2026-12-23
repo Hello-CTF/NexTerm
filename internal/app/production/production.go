@@ -77,7 +77,10 @@ type ProductionServices struct {
 	Forward       *forward.Service
 	// Egress is the multi-user server's outbound connection policy for the connections the server opens for an
 	// account; nil on the desktop, mobile and a server without accounts.
-	Egress      *netguard.Egress
+	Egress *netguard.Egress
+	// gate refuses background work for encrypted accounts; nil where there are no accounts.
+	gate        ownerGate
+	voice       *voiceRuntime
 	Docker      *docker.Service
 	hostPorts   *hostports.Service
 	hostProcs   *hostprocs.Service
@@ -200,9 +203,12 @@ func NewProductionWithServices(config Config, services ProductionServices) (*Pro
 		services.sessionAggregate.localDigest = localHelperDigest(services.LocalHelper)
 		services.sessionAggregate.localInstance = localHelperInstanceID(services.LocalHelper)
 	}
+	if services.voice == nil && services.Store != nil {
+		services.voice = newVoiceRuntime(services.Store, services.Profiles, services.Privacy, services.desktop)
+	}
 	if services.inventory == nil && services.Store != nil {
 		services.inventory = newInventoryService(services.Store, services.Events, services.desktop, services.dataDir,
-			withInventoryDockerAccess(services.Sessions, services.Docker), withInventoryMultiUser(services.multiUser))
+			withInventoryDockerAccess(services.Sessions, services.Docker), withInventoryMultiUser(services.multiUser), withInventoryOwnerGate(services.gate))
 	}
 	config.Modules = append(productionModules(services), config.Modules...)
 	application, err := core.New(config)
@@ -468,7 +474,7 @@ func productionModules(services ProductionServices) []Module {
 	}
 	modules = append(modules, Module{Name: "ai-command", RegisterCommands: aiCommands.registerCommands})
 	if services.Store != nil {
-		voiceInput := newVoiceRuntime(services.Store, services.Profiles, services.Privacy, services.desktop)
+		voiceInput := services.voice
 		if services.Sync != nil {
 			voiceInput.settings.WithSyncUser(services.Sync.SyncUserID)
 		}

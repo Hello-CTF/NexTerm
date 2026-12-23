@@ -188,6 +188,16 @@ describe("CronPanel", () => {
     expect(mounted.container.textContent).toContain("unlock the credential vault if it is locked");
   });
 
+  it("says why the server does not run the jobs of a closed account", async () => {
+    mocks.list.mockResolvedValue([{ ...JOB_A, waitingForSync: true, closedReason: "Use the NexTerm app instead." }]);
+    mounted = mountPanel();
+    await flush();
+    const badges = [...mounted.container.querySelectorAll(".nx-badge")].map((badge) => badge.textContent);
+    expect(badges).toContain("Not running on the server");
+    expect(badges).not.toContain("Waiting for sync");
+    expect(mounted.container.textContent).toContain("Use the NexTerm app instead.");
+  });
+
   it("shows the bound host name and unattended command guidance", async () => {
     mounted = mount(
       createElement(CronPanel, {

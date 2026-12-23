@@ -57,6 +57,10 @@ func withInventoryWatchInterval(interval time.Duration) inventoryServiceOption {
 
 // withInventoryMultiUser marks the service as part of a multi-user server so
 // server-path sources are refused even for requests without an owner context.
+func withInventoryOwnerGate(gate ownerGate) inventoryServiceOption {
+	return func(service *inventoryService) { service.gate = gate }
+}
+
 func withInventoryMultiUser(multiUser bool) inventoryServiceOption {
 	return func(service *inventoryService) { service.multiUser = multiUser }
 }
@@ -77,6 +81,7 @@ type inventoryService struct {
 	watchInterval  time.Duration
 	sshLimits      sshconfig.Limits
 	kubeconfigGate fleetinventory.KubeconfigAuthorizer
+	gate           ownerGate
 	sessions       inventorySessionResolver
 	docker         inventoryDockerExecutor
 	goos           string
@@ -130,6 +135,7 @@ func newInventoryService(database *store.Store, events ipc.Emitter, desktop bool
 	}
 	manager, err := fleetinventory.NewWatchManager(
 		watchStore, service.syncSSHWatch, fleetinventory.WithWatchInterval(service.watchInterval),
+		fleetinventory.WithWatchOwnerClosed(service.gate.closed),
 	)
 	if err != nil {
 		service.watchStoreErr = err
@@ -233,6 +239,21 @@ func (s *inventoryService) watchStatus(ctx context.Context) inventorySSHWatchDTO
 	}
 	s.mu.Unlock()
 	return dto
+}
+
+// pauseWatch ends the owner's watch but keeps its record, and withdraws the running commands.
+func (s *inventoryService) pauseWatch(ctx context.Context, ownerID string) error {
+	s.execMu.Lock()
+	for key, handle := range s.execCancels {
+		if key.ownerID == ownerID {
+			handle.cancel()
+		}
+	}
+	s.execMu.Unlock()
+	if s.watchManager == nil {
+		return nil
+	}
+	return s.watchManager.Pause(ctx, ownerID)
 }
 
 func (s *inventoryService) stopWatch(ctx context.Context, ownerID string) error {
