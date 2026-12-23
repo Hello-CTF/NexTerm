@@ -60,9 +60,13 @@ func TestRemoteDesktopWebSocketCarriesBinaryFramesAndTicket(t *testing.T) {
 	}
 }
 
-type endingRemoteDesktop struct{ ended chan error }
+type endingRemoteDesktop struct {
+	started chan struct{}
+	ended   chan error
+}
 
 func (r endingRemoteDesktop) Serve(_ context.Context, conn remotedesktop.FrameConn, _ remotedesktop.Identity, _ string) error {
+	close(r.started)
 	_, err := conn.ReadFrame()
 	r.ended <- err
 	return err
@@ -70,7 +74,7 @@ func (r endingRemoteDesktop) Serve(_ context.Context, conn remotedesktop.FrameCo
 
 // The desktop relay takes io.EOF for a viewer that left; a closed tab or a lost network sends no close frame.
 func TestRemoteDesktopWebSocketEndsWithEOF(t *testing.T) {
-	handler := endingRemoteDesktop{ended: make(chan error, 1)}
+	handler := endingRemoteDesktop{started: make(chan struct{}), ended: make(chan error, 1)}
 	config := testConfig(t, false)
 	config.RemoteDesktop = handler
 	_, httpServer := newTestHTTP(t, config)
@@ -79,6 +83,12 @@ func TestRemoteDesktopWebSocketEndsWithEOF(t *testing.T) {
 	connection, _, err := websocket.Dial(ctx, strings.Replace(httpServer.URL, "http", "ws", 1)+"/ws/remotedesktop?ticket=abc", nil)
 	if err != nil {
 		t.Fatal(err)
+	}
+	// A connection that closes before the server has taken it over from net/http cancels the request instead.
+	select {
+	case <-handler.started:
+	case <-ctx.Done():
+		t.Fatal("the relay did not start")
 	}
 	_ = connection.CloseNow()
 	select {
