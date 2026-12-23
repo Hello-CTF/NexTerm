@@ -10,6 +10,7 @@ import (
 	"encoding/base32"
 	"encoding/hex"
 	"errors"
+	"fmt"
 	"strings"
 )
 
@@ -66,12 +67,20 @@ func random32() (out [32]byte) {
 }
 
 // AccountKey is the key the user writes down. Devices use it to enrol and then forget it.
-type AccountKey struct{ secret [keySize]byte }
+type AccountKey struct {
+	redacted
+	secret [keySize]byte
+}
+
+// redacted keeps the secrets of the type it is embedded in out of logs and error messages.
+type redacted struct{}
+
+func (redacted) Format(f fmt.State, _ rune) { _, _ = f.Write([]byte("[secret]")) }
 
 func NewAccountKey() *AccountKey { return &AccountKey{secret: random32()} }
 
-// Format returns the text the user saves: 14 groups of 4 characters.
-func (k *AccountKey) Format() string {
+// Text returns what the user saves: 14 groups of 4 characters.
+func (k *AccountKey) Text() string {
 	raw := append([]byte{accountKeyVersion}, k.secret[:]...)
 	check := labelledHash(labelAccountCheck, raw)
 	text := accountKeyEncoding.EncodeToString(append(raw, check[:accountKeyChecksum]...))
@@ -126,7 +135,8 @@ func ParseAccountKey(text string) (*AccountKey, error) {
 // Wipe clears the key. Copies made by the caller, such as the formatted text, are not covered.
 func (k *AccountKey) Wipe() { clear(k.secret[:]) }
 
-// ResetToken lets the holder of the account key set a new login password. The server stores only ResetTokenHash.
+// ResetToken lets the holder of the account key set a new login password. The server stores only ResetTokenHash,
+// and must replace it in the same step as the account key, or the old key could still reset the password.
 func (k *AccountKey) ResetToken() string {
 	return hex.EncodeToString(derive(k.secret[:], labelResetToken))
 }

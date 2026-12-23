@@ -86,6 +86,7 @@ func ParseMember(data []byte) (Member, error) {
 
 // Device holds the private keys of this device.
 type Device struct {
+	redacted
 	id   [deviceIDSize]byte
 	keys *keyPair
 }

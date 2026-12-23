@@ -1,6 +1,7 @@
 package e2ee
 
 import (
+	"bytes"
 	"encoding/base64"
 	"encoding/json"
 	"flag"
@@ -25,13 +26,16 @@ type vectors struct {
 		ID      string `json:"id"`
 		Content string `json:"content"`
 	} `json:"objects"`
-	Manifest string `json:"manifest"`
-	Pin      string `json:"pin"`
-	Join     struct {
-		Secret  string `json:"secret"`
+	Manifests []string `json:"manifests"`
+	Pin       string   `json:"pin"`
+	Join      struct {
+		Invite  string `json:"invite"`
 		Member  string `json:"member"`
-		MAC     string `json:"mac"`
-		Approve string `json:"approveMac"`
+		Join    string `json:"joinMessage"`
+		Approve string `json:"approveMessage"`
+		Commit  string `json:"commitMessage"`
+		Offer   string `json:"offerMessage"`
+		Reveal  string `json:"revealMessage"`
 		Code    string `json:"code"`
 		Confirm string `json:"confirm"`
 	} `json:"join"`
@@ -68,13 +72,31 @@ func writeVectors(t *testing.T) {
 	for _, e := range a.entries {
 		v.Log = append(v.Log, b64(e))
 	}
-	v.AccountKey, v.ResetHash = a.key.Format(), ResetTokenHash(a.key.ResetToken())
-	manifest, pin := a.sign(first, nil, refs(a, "a1", "a2"))
-	v.Manifest, v.Pin = b64(manifest), b64(pin.Marshal())
-	m, secret := second.Member("second"), NewPairingSecret()
-	v.Join.Secret, v.Join.Member = b64(secret[:]), b64(m.Marshal())
-	v.Join.MAC, v.Join.Approve = b64(secret.JoinMAC("r1", m)), b64(secret.ApproveMAC("r1", m, a.state.Point()))
-	v.Join.Code, v.Join.Confirm = pairCodes("r1", CodeReveal{Member: m, Nonce: secret}, CodeOffer{Nonce: secret, Point: a.state.Point()})
+	v.AccountKey, v.ResetHash = a.key.Text(), ResetTokenHash(a.key.ResetToken())
+	m1, p1 := a.sign(first, nil, refs(a, "a1"))
+	m2, p2 := a.sign(first, &p1, refs(a, "a1", "a2"))
+	v.Manifests, v.Pin = []string{b64(m1), b64(m2)}, b64(p2.Marshal())
+	m, invite := second.Member("second"), NewInvite("r1")
+	v.Join.Invite, v.Join.Member = invite.Text(), b64(m.Marshal())
+	v.Join.Join, v.Join.Approve = b64(invite.Join(m)), b64(invite.Approve(m, a.state.Point()))
+	joiner, commit := NewCodeJoiner("r1", m)
+	approver, offer, err := NewCodeApprover("r1", commit, a.state.Point())
+	if err != nil {
+		t.Fatal(err)
+	}
+	reveal, code, err := joiner.Accept(offer)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := approver.Receive(reveal); err != nil {
+		t.Fatal(err)
+	}
+	_, confirm, err := approver.Check(code)
+	if err != nil {
+		t.Fatal(err)
+	}
+	v.Join.Commit, v.Join.Offer, v.Join.Reveal = b64(commit), b64(offer), b64(reveal)
+	v.Join.Code, v.Join.Confirm = code, confirm
 	data, err := json.MarshalIndent(v, "", "  ")
 	if err != nil {
 		t.Fatal(err)
@@ -107,7 +129,7 @@ func TestFormatVectors(t *testing.T) {
 	state := must[*State](t)(OpenLog(entries))
 	d := must[*Device](t)(ParseDevice(dec(v.Device)))
 	key := must[*AccountKey](t)(ParseAccountKey(v.AccountKey))
-	if key.Format() != v.AccountKey || ResetTokenHash(key.ResetToken()) != v.ResetHash {
+	if key.Text() != v.AccountKey || ResetTokenHash(key.ResetToken()) != v.ResetHash {
 		t.Error("account key derivation changed")
 	}
 	for name, ring := range map[string]*Keyring{
@@ -121,18 +143,32 @@ func TestFormatVectors(t *testing.T) {
 			}
 		}
 	}
-	m := must[*Manifest](t)(state.VerifyManifest(dec(v.Manifest)))
-	if b64(NewPin(state, m).Marshal()) != v.Pin {
-		t.Error("pin format changed")
+	first, _, err := state.Trust(dec(v.Manifests[0]))
+	if err != nil {
+		t.Fatal(err)
+	}
+	pin, _, err := first.Advance(state, [][]byte{dec(v.Manifests[1])})
+	if err != nil || b64(pin.Marshal()) != v.Pin {
+		t.Errorf("manifest or pin format changed: %v", err)
 	}
 	member := must[Member](t)(ParseMember(dec(v.Join.Member)))
-	secret := PairingSecret(dec(v.Join.Secret))
-	if b64(secret.JoinMAC("r1", member)) != v.Join.MAC || b64(secret.ApproveMAC("r1", member, state.Point())) != v.Join.Approve {
-		t.Error("pairing MAC changed")
+	invite := must[*Invite](t)(ParseInvite(v.Join.Invite))
+	if got, err := invite.OpenJoin(dec(v.Join.Join)); err != nil || !got.equal(member) {
+		t.Errorf("join message changed: %v", err)
 	}
-	code, confirm := pairCodes("r1", CodeReveal{Member: member, Nonce: secret}, CodeOffer{Nonce: secret, Point: state.Point()})
-	if code != v.Join.Code || confirm != v.Join.Confirm {
-		t.Error("pairing codes changed")
+	if got, err := invite.OpenApprove(member, dec(v.Join.Approve)); err != nil || got != state.Point() {
+		t.Errorf("approve message changed: %v", err)
+	}
+	offer, reveal := newReader(dec(v.Join.Offer), magicOffer), newReader(dec(v.Join.Reveal), magicReveal)
+	o := codeOffer{nonce: offer.array32(), point: decodePoint(offer)}
+	opened := codeReveal{member: decodeMember(reveal), nonce: reveal.array32()}
+	if offer.done() != nil || reveal.done() != nil {
+		t.Fatal("code messages changed")
+	}
+	commit := pairCommitment("r1", opened)
+	if code, confirm := pairCodes("r1", opened, o); code != v.Join.Code || confirm != v.Join.Confirm ||
+		!bytes.Equal(dec(v.Join.Commit)[magicSize+1:], commit[:]) {
+		t.Error("approval codes changed")
 	}
 }
 
@@ -145,7 +181,7 @@ func FuzzParsers(f *testing.F) {
 	if err := json.Unmarshal(raw, &v); err != nil {
 		f.Fatal(err)
 	}
-	seeds := append([]string{v.Device, v.Manifest, v.Pin, v.Join.Member, v.Objects[0].Blob}, v.Log...)
+	seeds := append([]string{v.Device, v.Manifests[1], v.Pin, v.Join.Member, v.Objects[0].Blob, v.Join.Join, v.Join.Approve, v.Join.Commit, v.Join.Offer, v.Join.Reveal}, v.Log...)
 	for _, s := range seeds {
 		b, err := base64.StdEncoding.DecodeString(s)
 		if err != nil {
@@ -158,6 +194,15 @@ func FuzzParsers(f *testing.F) {
 		f.Fatal(err)
 	}
 	state, err := OpenLog([][]byte{first})
+	if err != nil {
+		f.Fatal(err)
+	}
+	f.Add([]byte(v.Join.Invite))
+	invite, err := ParseInvite(v.Join.Invite)
+	if err != nil {
+		f.Fatal(err)
+	}
+	member, err := invite.OpenJoin(decodeSeed(f, v.Join.Join))
 	if err != nil {
 		f.Fatal(err)
 	}
@@ -181,5 +226,25 @@ func FuzzParsers(f *testing.F) {
 		_, _ = state.VerifyManifest(data)
 		_, _ = ObjectEpoch(data)
 		_, _ = ParseAccountKey(string(data))
+		_, _ = invite.OpenJoin(data)
+		_, _ = invite.OpenApprove(member, data)
+		_, _, _ = NewCodeApprover("r1", data, state.Point())
+		joiner, commit := NewCodeJoiner("r1", member)
+		_, _, _ = joiner.Accept(data)
+		if approver, _, err := NewCodeApprover("r1", commit, state.Point()); err != nil || approver.Receive(data) == nil {
+			t.Error("a reveal that was not committed to was accepted")
+		}
+		if v, err := ParseInvite(string(data)); err == nil && v.Text() != string(data) {
+			t.Error("invite is not canonical")
+		}
 	})
+}
+
+func decodeSeed(f *testing.F, text string) []byte {
+	f.Helper()
+	data, err := base64.StdEncoding.DecodeString(text)
+	if err != nil {
+		f.Fatal(err)
+	}
+	return data
 }

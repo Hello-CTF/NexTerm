@@ -26,7 +26,7 @@ var (
 	ErrInvalidManifest = errors.New("e2ee: invalid manifest")
 	// ErrObjectSet reports a list of objects that differs from the signed one.
 	ErrObjectSet = errors.New("e2ee: objects differ from the signed list")
-	// ErrRollback reports a server state older than, or different from, one this device has already seen.
+	// ErrRollback reports a server state that does not continue the one this device has already seen.
 	ErrRollback = errors.New("e2ee: the server returned an older or different state")
 )
 
@@ -43,10 +43,40 @@ type Manifest struct {
 	Version uint64
 	Count   uint64
 	Signer  string
-	epoch   uint32
-	log     Point
 	root    [hashSize]byte
-	hash    [hashSize]byte
+}
+
+// manifestFields is a decoded manifest whose signature has not been checked.
+type manifestFields struct {
+	Manifest
+	previous  [hashSize]byte
+	epoch     uint32
+	log       Point
+	signer    [deviceIDSize]byte
+	body      []byte
+	signature []byte
+}
+
+func manifestHash(data []byte) [hashSize]byte { return labelledHash(labelManifestHash, data) }
+
+func parseManifest(data []byte) (*manifestFields, error) {
+	r := newReader(data, magicManifest)
+	m := &manifestFields{}
+	m.log.Tag = r.array32()
+	m.Version = r.u64()
+	m.previous = r.array32()
+	m.epoch = r.u32()
+	m.log.Length = r.u64()
+	m.log.Head = r.array32()
+	m.Count = r.u64()
+	m.root = r.array32()
+	copy(m.signer[:], r.raw(deviceIDSize))
+	m.body = data[:len(data)-len(r.buf)]
+	m.signature = r.raw(ed25519.SignatureSize)
+	if r.err == nil && (m.Version == 0 || (m.Version == 1) != (m.previous == [hashSize]byte{})) {
+		r.fail(ErrMalformed)
+	}
+	return m, r.done()
 }
 
 func objectRoot(refs []BlobRef) ([hashSize]byte, error) {
@@ -71,14 +101,19 @@ func objectRoot(refs []BlobRef) ([hashSize]byte, error) {
 
 // SignManifest signs the complete list of objects as the successor of the newest state this device has accepted, which
 // is nil for the first manifest. Building on the pin instead of the server's answer keeps the version rising when a
-// restored server is filled again.
-func (s *State) SignManifest(d *Device, previous *Pin, refs []BlobRef) ([]byte, *Manifest, error) {
-	if !s.Has(d) {
-		return nil, nil, ErrNotMember
+// restored server is filled again. The returned pin may be stored only after the server accepted the manifest.
+func (s *State) SignManifest(d *Device, previous *Pin, refs []BlobRef) ([]byte, Pin, error) {
+	switch {
+	case s.disabled:
+		return nil, Pin{}, ErrDisabled
+	case !s.Has(d):
+		return nil, Pin{}, ErrNotMember
+	case previous != nil && !s.Contains(previous.log):
+		return nil, Pin{}, ErrRollback
 	}
 	root, err := objectRoot(refs)
 	if err != nil {
-		return nil, nil, err
+		return nil, Pin{}, err
 	}
 	version, previousHash := uint64(1), [hashSize]byte{}
 	if previous != nil {
@@ -96,42 +131,26 @@ func (s *State) SignManifest(d *Device, previous *Pin, refs []BlobRef) ([]byte, 
 	w.raw(root[:])
 	w.raw(d.id[:])
 	data := append(w.buf, ed25519.Sign(d.keys.sign, signed(labelManifestSign, w.buf))...)
-	m, err := s.VerifyManifest(data)
-	return data, m, err
+	pin, _, err := s.Trust(data)
+	return data, pin, err
 }
 
 // VerifyManifest accepts only manifests that a current member signed in the current epoch. A removed device could
 // otherwise keep signing together with a dishonest server.
 func (s *State) VerifyManifest(data []byte) (*Manifest, error) {
-	r := newReader(data, magicManifest)
-	m := &Manifest{}
-	m.log.Tag = r.array32()
-	m.Version = r.u64()
-	previousHash := r.array32()
-	m.epoch = r.u32()
-	m.log.Length = r.u64()
-	m.log.Head = r.array32()
-	m.Count = r.u64()
-	m.root = r.array32()
-	var signer [deviceIDSize]byte
-	copy(signer[:], r.raw(deviceIDSize))
-	body := data[:len(data)-len(r.buf)]
-	signature := r.raw(ed25519.SignatureSize)
-	if err := r.done(); err != nil {
+	m, err := parseManifest(data)
+	if err != nil {
 		return nil, err
 	}
-	i, ok := s.member(signer)
+	i, ok := s.member(m.signer)
 	switch {
 	case !ok, m.epoch != s.last.epoch, !s.Contains(m.log), m.log.Length <= s.rekeyed:
 		return nil, ErrInvalidManifest
-	case m.Version == 0, (m.Version == 1) != (previousHash == [hashSize]byte{}):
-		return nil, ErrInvalidManifest
-	case !ed25519.Verify(s.last.members[i].keys.sign, signed(labelManifestSign, body), signature):
+	case !ed25519.Verify(s.last.members[i].keys.sign, signed(labelManifestSign, m.body), m.signature):
 		return nil, ErrInvalidManifest
 	}
 	m.Signer = s.last.members[i].ID()
-	m.hash = labelledHash(labelManifestHash, data)
-	return m, nil
+	return &m.Manifest, nil
 }
 
 // Check compares the server's complete list with the signed one. Each downloaded blob must then match its own hash.
@@ -153,28 +172,56 @@ type Pin struct {
 	manifestHash    [hashSize]byte
 }
 
-// NewPin trusts a state for the first time. When a device was approved, the caller must have checked the state against
-// the point it received during the approval.
-func NewPin(s *State, m *Manifest) Pin {
-	return Pin{log: s.Point(), manifestVersion: m.Version, manifestHash: m.hash}
+// Trust pins a state without comparing it with an earlier one. It is for a device's first contact, after the state was
+// authenticated by VerifyJoined or MatchesAccountKey, and for a user who explicitly accepts a restored server. Every
+// other caller uses Advance.
+func (s *State) Trust(manifest []byte) (Pin, *Manifest, error) {
+	m, err := s.VerifyManifest(manifest)
+	if err != nil {
+		return Pin{}, nil, err
+	}
+	return Pin{log: s.Point(), manifestVersion: m.Version, manifestHash: manifestHash(manifest)}, m, nil
 }
 
-// Advance returns the pin for a newer state, or ErrRollback. A disabled log needs no manifest.
-func (p Pin) Advance(s *State, m *Manifest) (Pin, error) {
-	if !s.Contains(p.log) {
-		return p, ErrRollback
+// Version is the version of the newest accepted manifest. The caller asks the server for every manifest after it.
+func (p Pin) Version() uint64 { return p.manifestVersion }
+
+// Advance returns the pin and the manifest of a newer state. The manifests are all versions after the pin in order, or
+// just the pinned one again when nothing changed. Each must name its predecessor: a higher version alone would let the
+// server show two devices different histories and later continue with one of them, dropping the changes of the other.
+// Only the last one is checked against the state, since its signature covers those before it and their signers may have
+// been removed since.
+func (p Pin) Advance(s *State, manifests [][]byte) (Pin, *Manifest, error) {
+	if !s.Contains(p.log) || len(manifests) == 0 {
+		return p, nil, ErrRollback
 	}
-	if m == nil {
-		if !s.disabled {
-			return p, ErrInvalidManifest
+	if len(manifests) != 1 || manifestHash(manifests[0]) != p.manifestHash {
+		version, hash := p.manifestVersion, p.manifestHash
+		for _, data := range manifests {
+			m, err := parseManifest(data)
+			if err != nil {
+				return p, nil, err
+			}
+			if m.log.Tag != s.tag || m.Version-1 != version || m.previous != hash {
+				return p, nil, ErrRollback
+			}
+			version, hash = m.Version, manifestHash(data)
 		}
-		p.log = s.Point()
-		return p, nil
 	}
-	if m.Version < p.manifestVersion || (m.Version == p.manifestVersion && m.hash != p.manifestHash) {
-		return p, ErrRollback
+	next, m, err := s.Trust(manifests[len(manifests)-1])
+	if err != nil {
+		return p, nil, err
 	}
-	return NewPin(s, m), nil
+	return next, m, nil
+}
+
+// CheckDisabled reports whether the log continues the pinned one and turned encryption off. A device that was removed
+// may have signed this together with the server if the pin is older than the removal, so the user must confirm it.
+func (p Pin) CheckDisabled(s *State) error {
+	if !s.Contains(p.log) || !s.disabled {
+		return ErrRollback
+	}
+	return nil
 }
 
 func (p Pin) Marshal() []byte {

@@ -50,8 +50,10 @@ var (
 	ErrInvalidLog = errors.New("e2ee: invalid key log")
 	// ErrNotMember reports a device that the current state does not list.
 	ErrNotMember = errors.New("e2ee: device is not a member")
-	// ErrDisabled reports a log that ended with a disable entry.
+	// ErrDisabled reports a change of a log that ended with a disable entry.
 	ErrDisabled = errors.New("e2ee: encryption was turned off")
+	// ErrStaleKeys reports a keyring that does not belong to the state it is used with; unlock the state again.
+	ErrStaleKeys = errors.New("e2ee: keys do not belong to this state")
 	// ErrTooManyMembers reports an account that has reached MaxMembers.
 	ErrTooManyMembers = errors.New("e2ee: too many devices")
 	// ErrWrongAccountKey reports a well-formed account key that does not belong to this log.
@@ -179,7 +181,9 @@ type Point struct {
 	Head   [hashSize]byte
 }
 
-// State is a verified key log. It is immutable; Append returns a new one.
+// State is a key log that is consistent in itself. That does not make it the account's log: the server can invent a
+// complete one around a device's public keys. Before use it must be authenticated by the pin of this device, by
+// VerifyJoined after an approval, or by MatchesAccountKey. It is immutable; Append returns a new one.
 type State struct {
 	tag      [hashSize]byte
 	heads    [][hashSize]byte
@@ -194,7 +198,7 @@ type State struct {
 	used map[string]bool
 }
 
-// OpenLog verifies a whole log from its first entry.
+// OpenLog verifies a whole log from its first entry. See State for what that does not prove.
 func OpenLog(entries [][]byte) (*State, error) {
 	if len(entries) == 0 {
 		return nil, invalid("no entries")
@@ -245,8 +249,11 @@ func (s *State) Has(d *Device) bool {
 	return ok && s.last.members[i].keys.equal(d.keys.public())
 }
 
-// MatchesAccountKey reports whether the account key is the current one of this log. Together with the introduction
-// signature this proves that the log is the account's own, although not that it is the latest version.
+// MatchesAccountKey reports whether the account key is the current one of this log. The introduction signature then
+// proves the log up to the entry that introduced the key. Later entries are only as good as the members of that time: a
+// device that was removed since can, together with the server, continue the log from before its removal and add others.
+// Removing a lost device therefore has to come with a new account key, and a device that enrols by typing the key has to
+// show the member list before it uploads anything.
 func (s *State) MatchesAccountKey(k *AccountKey) bool {
 	pair, err := k.recovery()
 	return err == nil && s.recovery.equal(pair.public())
@@ -259,7 +266,7 @@ func (s *State) apply(data []byte) error {
 		return err
 	}
 	if s.disabled {
-		return invalid("entry after disable")
+		return ErrDisabled
 	}
 	if e.index != uint64(len(s.heads)) {
 		return invalid("wrong index")
@@ -313,7 +320,7 @@ func (s *State) apply(data []byte) error {
 		s.rekeyed = e.index
 		s.epochCheck[e.epoch] = e.epochCheck
 		if len(e.link) > 0 {
-			s.links[e.epoch] = e.link
+			s.links[e.epoch] = bytes.Clone(e.link) // do not keep the whole entry in memory
 		}
 	}
 	s.heads = append(s.heads, labelledHash(labelEntryHash, data))
@@ -394,6 +401,7 @@ func (s *State) checkNext(e *entry) error {
 
 // Keyring holds the secrets of an account's epochs.
 type Keyring struct {
+	redacted
 	tag    [hashSize]byte
 	idKey  [keySize]byte
 	epoch  uint32
@@ -448,7 +456,7 @@ func openBox(key, sealed, aad []byte) ([]byte, error) {
 	return box.Open(nil, sealed[:box.NonceSize()], sealed[box.NonceSize():], aad)
 }
 
-// Unlock opens the account's epoch keys with the keys of a member device.
+// Unlock opens the account's epoch keys with the keys of a member device. It works on an unauthenticated State too.
 func (s *State) Unlock(d *Device) (*Keyring, error) {
 	if !s.Has(d) {
 		return nil, ErrNotMember
@@ -502,6 +510,7 @@ func sealLinkAAD(tag [hashSize]byte, epoch uint32) []byte {
 
 // Signer authorizes a change of the log.
 type Signer struct {
+	redacted
 	recovery bool
 	id       [deviceIDSize]byte
 	key      ed25519.PrivateKey
@@ -518,7 +527,8 @@ func (k *AccountKey) Signer() (Signer, error) {
 	return Signer{recovery: true, key: pair.sign}, nil
 }
 
-// Change is a new log entry, the state after it and the keys that state uses.
+// Change is a new log entry, the state after it and the keys that state uses. State and Keys are valid only once the
+// server has accepted the entry. When another device was faster they must be dropped, not merged.
 type Change struct {
 	Entry []byte
 	State *State
@@ -549,7 +559,8 @@ func (s *State) Add(by Signer, ring *Keyring, m Member, now int64) (*Change, err
 }
 
 // Revoke removes a device and starts a new epoch. The caller must publish a manifest signed under the new state in the
-// same step, because manifests of the old epoch stop being valid.
+// same step, because manifests of the old epoch stop being valid. The id key stays, so a removed device that sees the
+// server's data can still test whether an object id it guesses exists.
 func (s *State) Revoke(by Signer, ring *Keyring, deviceID string, now int64) (*Change, error) {
 	i := slices.IndexFunc(s.last.members, func(m Member) bool { return m.ID() == deviceID })
 	if i < 0 {
@@ -558,7 +569,7 @@ func (s *State) Revoke(by Signer, ring *Keyring, deviceID string, now int64) (*C
 	e := s.next(ActionRevoke, now)
 	e.subject = e.members[i].id
 	e.members = slices.Delete(e.members, i, i+1)
-	next, err := ring.rekey(e)
+	next, err := s.rekey(ring, e)
 	if err != nil {
 		return nil, err
 	}
@@ -566,7 +577,7 @@ func (s *State) Revoke(by Signer, ring *Keyring, deviceID string, now int64) (*C
 }
 
 // ReplaceAccountKey makes a new account key valid instead of the current one and starts a new epoch. The manifest rule
-// of Revoke applies.
+// of Revoke applies, and the server's reset token hash must be replaced in the same step.
 func (s *State) ReplaceAccountKey(by Signer, ring *Keyring, k *AccountKey, now int64) (*Change, error) {
 	pair, err := k.recovery()
 	if err != nil {
@@ -574,7 +585,7 @@ func (s *State) ReplaceAccountKey(by Signer, ring *Keyring, k *AccountKey, now i
 	}
 	e := s.next(ActionReplaceKey, now)
 	e.recovery = pair.public()
-	next, err := ring.rekey(e)
+	next, err := s.rekey(ring, e)
 	if err != nil {
 		return nil, err
 	}
@@ -591,9 +602,12 @@ func (s *State) next(action Action, now int64) *entry {
 		epoch: s.last.epoch, members: slices.Clone(s.last.members), recovery: s.recovery}
 }
 
-func (k *Keyring) rekey(e *entry) (*Keyring, error) {
-	if k.epoch != e.epoch || k.epoch == ^uint32(0) {
-		return nil, invalid("keys are not current")
+// rekey checks the old key against the log first. A key left over from a change that lost a race has the right epoch
+// number but another value, and linking it would lock everybody out for good.
+func (s *State) rekey(k *Keyring, e *entry) (*Keyring, error) {
+	if k.tag != s.tag || k.epoch != s.last.epoch || k.epoch == ^uint32(0) ||
+		epochCheck(k.tag, k.epoch, k.epochs[k.epoch]) != s.last.epochCheck || idCheck(k.tag, k.idKey) != s.last.idCheck {
+		return nil, ErrStaleKeys
 	}
 	next := &Keyring{tag: k.tag, idKey: k.idKey, epoch: k.epoch + 1, epochs: maps.Clone(k.epochs)}
 	key, previous := random32(), k.epochs[k.epoch]
@@ -605,7 +619,7 @@ func (k *Keyring) rekey(e *entry) (*Keyring, error) {
 
 func finish(s *State, e *entry, ring *Keyring, by Signer, introduced *keyPair) (*Change, error) {
 	if ring.tag != e.tag || ring.epoch != e.epoch {
-		return nil, invalid("keys are not current")
+		return nil, ErrStaleKeys
 	}
 	key := ring.epochs[ring.epoch]
 	e.epochCheck = epochCheck(e.tag, e.epoch, key)
